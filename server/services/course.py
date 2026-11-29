@@ -40,6 +40,7 @@ MAX_PLACES = 3
 EVENT_SECONDS = 6 * 3600
 AREA_SECONDS = 7 * 86400  # 추정매출은 분기 자료
 KAKAO_SECONDS = 86400
+USE_KAKAO = False         # 카카오 장소(명소 · 문화시설 · 카페 · 음식점) 섞기 — 이번엔 문화행사만(2026-11-29 사용자 결정 ←6 · 켜면 다시 섞는다)
 ANSWER_SECONDS = 600      # 역마다 완성된 답을 이만큼 같이 쓴다(OSRM 걷기 표를 요청마다 부르지 않게)
 FAIL_SECONDS = 600        # 받기에 실패하면 이만큼 뒤에 다시
 WALK_DETOUR, WALK_SPEED = 1.3, 1.2   # services/journey_graph.py 와 같은 값(그 모듈은 import 하면 자료를 읽어서 따로 둔다)
@@ -108,6 +109,7 @@ def slim_event(row: dict[str, Any]) -> dict[str, Any] | None:
     return {"name": str(row.get("TITLE") or "").strip(), "category": str(row.get("CODENAME") or "").strip(),
             "venue": str(row.get("PLACE") or "").strip(), "date": str(row.get("DATE") or "").strip(),
             "start": start, "end": end, "lat": lat, "lng": lng, "link": _link(link),
+            "image": _link(str(row.get("MAIN_IMG") or "").strip()),   # 대표 그림(문화포털 주소 · http(s) 만)
             "free": str(row.get("IS_FREE") or "").strip() == "무료", "fee": str(row.get("USE_FEE") or "").strip()}
 
 
@@ -151,8 +153,9 @@ class CourseService:
     def __init__(self, config: CourseConfig | None = None, *, fetch_all: FetchAll | None = None, fetch: Fetch | None = None,
                  category: Category | None = None, table: Table | None = None, cache: CourseCache | None = None,
                  stations: list[dict[str, Any]] | None = None, clock: Callable[[], datetime] | None = None,
-                 monotonic: Callable[[], float] | None = None, spawn: Spawn | None = None):
+                 monotonic: Callable[[], float] | None = None, spawn: Spawn | None = None, use_kakao: bool = USE_KAKAO):
         self.config = config or CourseConfig.from_env()
+        self._use_kakao = use_kakao
         self._fetch_all = fetch_all or seoul_open.fetch_all
         self._fetch = fetch or seoul_open.fetch
         self._category = category or kakao.category_places
@@ -319,21 +322,28 @@ class CourseService:
                     "lat": lat, "lng": lng, "link": "", "source": "kakao"}
         return None
 
-    def _event_place(self, station: dict[str, Any], today: str) -> dict[str, Any] | None:
+    def _event_places(self, station: dict[str, Any], today: str) -> list[dict[str, Any]]:
+        """오늘 하는 행사 중 역에서 RADIUS_M 안 — 가까운 차례(이름이 같은 것은 한 번)."""
         here = (float(station["lat"]), float(station["lng"]))
-        best: tuple[float, dict[str, Any]] | None = None
+        near: list[tuple[float, dict[str, Any]]] = []
         for event in self._events:
             if not event["start"] <= today <= event["end"]:
                 continue
             metres = _meters(here, (event["lat"], event["lng"]))
-            if metres <= RADIUS_M and (best is None or metres < best[0]):
-                best = (metres, event)
-        if best is None:
-            return None
-        event = best[1]
-        return {"name": event["name"], "kind": "event", "category": event["category"], "lat": event["lat"], "lng": event["lng"],
-                "link": event["link"], "source": "seoul_event",
-                "event": {"venue": event["venue"], "date": event["date"], "free": event["free"], "fee": event["fee"]}}
+            if metres <= RADIUS_M:
+                near.append((metres, event))
+        near.sort(key=lambda pair: pair[0])
+        out: list[dict[str, Any]] = []
+        names: set[str] = set()
+        for _metres, event in near:
+            if event["name"] in names:
+                continue
+            names.add(event["name"])
+            out.append({"name": event["name"], "kind": "event", "category": event["category"], "lat": event["lat"],
+                        "lng": event["lng"], "link": event["link"], "source": "seoul_event",
+                        "event": {"venue": event["venue"], "date": event["date"], "free": event["free"], "fee": event["fee"],
+                                  "image": str(event.get("image") or "")}})   # 옛 파일 캐시 줄에는 image 가 없다
+        return out
 
     def _curated(self, station: dict[str, Any]) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
@@ -406,12 +416,21 @@ class CourseService:
             taken.add(place["name"])
             return True
 
-        if not kinds & {"event", "sight", "culture"}:
-            if not add(self._event_place(station, today)) and not add(self._kakao_place(station, "AT4", taken)):
-                add(self._kakao_place(station, "CT1", taken))
-        for code in ("CE7", "FD6"):
-            if len(places) < MAX_PLACES and KAKAO_KIND[code] not in kinds:
-                add(self._kakao_place(station, code, taken))
+        events = self._event_places(station, today)
+        if self._use_kakao:   # 섞기: 행사(없으면 명소 → 문화시설) 하나 + 카페 + 음식점, 종류마다 하나
+            if not kinds & {"event", "sight", "culture"}:
+                if not add(events[0] if events else None) and not add(self._kakao_place(station, "AT4", taken)):
+                    add(self._kakao_place(station, "CT1", taken))
+            for code in ("CE7", "FD6"):
+                if len(places) < MAX_PLACES and KAKAO_KIND[code] not in kinds:
+                    add(self._kakao_place(station, code, taken))
+        else:   # 문화행사만: 직접 다듬은 곳 뒤로 가까운 행사를 채운다(카카오는 부르지 않는다)
+            for event in events:
+                if len(places) >= MAX_PLACES:
+                    break
+                if event["name"] not in taken:
+                    places.append(event)
+                    taken.add(event["name"])
         for place, minutes in zip(places, self._walk_minutes(station, places) if places else []):
             place["walkMin"] = minutes
         area = self._area(station)

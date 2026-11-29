@@ -25,7 +25,8 @@ STATIONS = [CITY_HALL,
 def event_row(title="덕수궁 야간 음악회", lat="37.5658", lng="126.9751", start="2026-11-20", end="2026-12-05", **extra):
     row = {"TITLE": title, "CODENAME": "클래식", "PLACE": "덕수궁", "DATE": f"{start}~{end}", "STRTDATE": f"{start} 00:00:00.0",
            "END_DATE": f"{end} 00:00:00.0", "LAT": lat, "LOT": lng, "IS_FREE": "무료", "USE_FEE": "",
-           "HMPG_ADDR": "https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode=1", "ORG_LINK": "https://www.instagram.com/x/"}
+           "HMPG_ADDR": "https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode=1", "ORG_LINK": "https://www.instagram.com/x/",
+           "MAIN_IMG": "https://culture.seoul.go.kr/cmmn/file/getImage.do?atchFileId=1"}
     row.update(extra)
     return row
 
@@ -67,13 +68,14 @@ class Fake:
         return {"durations": [[300.0 + index for index in range(len(coords) - 1)]]}
 
 
-def make(fake, tmp, *, seoul_key="seoul", kakao_key="kakao", curated=None, table=None):
+def make(fake, tmp, *, seoul_key="seoul", kakao_key="kakao", curated=None, table=None, use_kakao=False):
     curated_file = Path(tmp) / "curated.json"
     if curated is not None:
         curated_file.write_text(json.dumps({"stations": curated}, ensure_ascii=False), encoding="utf-8")
     config = CourseConfig(seoul_key=seoul_key, kakao_key=kakao_key, cache_dir=Path(tmp) / "cache", curated_file=curated_file)
     return CourseService(config, fetch_all=fake.fetch_all, fetch=fake.fetch, category=fake.category, table=table or fake.table,
-                         stations=STATIONS, clock=lambda: NOW, monotonic=lambda: 1000.0, spawn=lambda job: job())
+                         stations=STATIONS, clock=lambda: NOW, monotonic=lambda: 1000.0, spawn=lambda job: job(),
+                         use_kakao=use_kakao)
 
 
 class CourseTest(unittest.TestCase):
@@ -81,14 +83,42 @@ class CourseTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
+    def test_events_only_by_default_nearest_first_without_kakao(self):
+        rows = [event_row(title="먼 쪽", lat="37.5700", lng="126.9763"), event_row(), event_row(title="중간", lat="37.5670", lng="126.9763"),
+                event_row(title="넷째", lat="37.5710", lng="126.9763"), event_row()]   # 같은 이름은 한 번
+        curated = [{"station": "시청", "places": [{"name": "제휴 카페", "kind": "cafe", "lat": 37.565, "lng": 126.977,
+                                                     "link": "https://example.org/cafe", "source": "슝 제휴"}]}]
+        fake = Fake(events=rows)
+        body = make(fake, self.tmp.name).course(CITY_HALL)
+        self.assertEqual([p["name"] for p in body["places"]], ["덕수궁 야간 음악회", "중간", "먼 쪽"])
+        self.assertTrue(all(p["kind"] == "event" for p in body["places"]))
+        self.assertFalse([call for call in fake.calls if call[0] == "kakao"])   # 카카오는 부르지 않는다
+        self.assertNotIn("카카오맵", body["attribution"])
+        self.assertEqual(body["places"][0]["event"]["image"], "https://culture.seoul.go.kr/cmmn/file/getImage.do?atchFileId=1")
+        other = Path(self.tmp.name) / "c"
+        other.mkdir()
+        withcurated = make(Fake(events=rows), str(other), curated=curated).course(CITY_HALL)
+        self.assertEqual([p["source"] for p in withcurated["places"]], ["curated", "seoul_event", "seoul_event"])   # 제휴 먼저
+
+    def test_event_image_only_http_and_old_cache_rows(self):
+        self.assertEqual(slim_event(event_row(MAIN_IMG="javascript:x"))["image"], "")
+        self.assertEqual(slim_event(event_row(MAIN_IMG=""))["image"], "")
+        old = dict(slim_event(event_row()))
+        old.pop("image")   # 이 칸 없이 저장된 옛 파일 캐시
+        service = make(Fake(), self.tmp.name)
+        service._loaded, service._next_events, service._next_areas = True, 1e12, 1e12   # pyright: ignore — 시험: 받기 없음
+        service._events = [old]
+        self.assertEqual(service.course(CITY_HALL)["places"][0]["event"]["image"], "")
+
     def test_event_then_cafe_then_food_with_walk_and_attribution(self):
         fake = Fake()
-        body = make(fake, self.tmp.name).course(CITY_HALL)
+        body = make(fake, self.tmp.name, use_kakao=True).course(CITY_HALL)
         self.assertTrue(body["ok"])
         self.assertEqual([p["kind"] for p in body["places"]], ["event", "cafe", "food"])
         event = body["places"][0]
         self.assertEqual(event["link"], "https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode=1")   # 문화포털 상세 먼저
-        self.assertEqual(event["event"], {"venue": "덕수궁", "date": "2026-11-20~2026-12-05", "free": True, "fee": ""})
+        self.assertEqual(event["event"], {"venue": "덕수궁", "date": "2026-11-20~2026-12-05", "free": True, "fee": "",
+                                          "image": "https://culture.seoul.go.kr/cmmn/file/getImage.do?atchFileId=1"})
         self.assertEqual([p["walkMin"] for p in body["places"]], [5, 6, 6])   # 300 · 301 · 302 초 → 올림 분
         self.assertEqual(body["places"][1]["source"], "kakao")
         self.assertEqual(body["area"], {"name": "시청역", "kind": "발달상권", "quarter": "20263", "top": ["한식음식점", "커피-음료"],
@@ -101,20 +131,20 @@ class CourseTest(unittest.TestCase):
     def test_no_event_today_falls_back_to_sight_and_org_link(self):
         future = event_row(start="2026-12-10", end="2026-12-20")
         far = event_row(title="먼 행사", lat="37.60", lng="127.05")
-        body = make(Fake(events=[future, far]), self.tmp.name).course(CITY_HALL)
+        body = make(Fake(events=[future, far]), self.tmp.name, use_kakao=True).course(CITY_HALL)
         self.assertEqual([p["kind"] for p in body["places"]], ["sight", "cafe", "food"])
         self.assertEqual(slim_event(event_row(HMPG_ADDR=""))["link"], "https://www.instagram.com/x/")
 
     def test_sight_missing_uses_culture(self):
         fake = Fake(events=[], kakao={"AT4": [], "CT1": [kakao_doc("시립미술관", "CT1")], "CE7": [kakao_doc("카페", "CE7")]})
-        body = make(fake, self.tmp.name).course(CITY_HALL)
+        body = make(fake, self.tmp.name, use_kakao=True).course(CITY_HALL)
         self.assertEqual([p["kind"] for p in body["places"]], ["culture", "cafe"])
 
     def test_curated_first_then_fill_missing_kinds(self):
         curated = [{"station": "시청", "places": [
             {"name": "정동길 산책", "kind": "sight", "lat": 37.566, "lng": 126.973, "link": "https://example.org/jeongdong", "source": "슝 편집"},
             {"name": "깨진 것", "kind": "nope", "lat": 1, "lng": 2}]}]
-        body = make(Fake(), self.tmp.name, curated=curated).course(CITY_HALL)
+        body = make(Fake(), self.tmp.name, curated=curated, use_kakao=True).course(CITY_HALL)
         self.assertEqual([(p["name"], p["source"]) for p in body["places"]],
                          [("정동길 산책", "curated"), ("카페 하나", "kakao"), ("밥집 하나", "kakao")])
         self.assertIn("슝 편집", body["attribution"])
@@ -129,13 +159,13 @@ class CourseTest(unittest.TestCase):
     def test_kakao_failure_and_no_osrm_still_answer(self):
         def broken(coords, query):
             raise OSError("no osrm")
-        body = make(Fake(fail_kakao=True), self.tmp.name, table=broken).course(CITY_HALL)
+        body = make(Fake(fail_kakao=True), self.tmp.name, table=broken, use_kakao=True).course(CITY_HALL)
         self.assertEqual([p["kind"] for p in body["places"]], ["event"])
         self.assertGreaterEqual(body["places"][0]["walkMin"], 1)   # 직선 × 1.3 대신
 
     def test_kakao_cached_per_station(self):
         fake = Fake(events=[])
-        service = make(fake, self.tmp.name)
+        service = make(fake, self.tmp.name, use_kakao=True)
         service.course(CITY_HALL)
         service.course(CITY_HALL)
         self.assertEqual(sum(1 for call in fake.calls if call[0] == "kakao"), 3)   # AT4 · CE7 · FD6 한 번씩
@@ -166,7 +196,7 @@ class CourseTest(unittest.TestCase):
         self.assertEqual(first["places"][0]["link"], "")   # http(s) 아닌 링크는 빈 글자
 
     def test_kakao_places_have_no_link(self):
-        places = make(Fake(events=[]), self.tmp.name).course(CITY_HALL)["places"]
+        places = make(Fake(events=[]), self.tmp.name, use_kakao=True).course(CITY_HALL)["places"]
         kakao = [place for place in places if place["source"] == "kakao"]
         self.assertTrue(kakao)
         self.assertTrue(all(place["link"] == "" for place in kakao))   # 「자세히」는 행사 · 제휴 링크에만
@@ -174,7 +204,7 @@ class CourseTest(unittest.TestCase):
     def test_answer_before_public_data_is_replaced_and_empty_not_cached(self):
         jobs = []
         fake = Fake()
-        service = make(fake, self.tmp.name)
+        service = make(fake, self.tmp.name, use_kakao=True)
         service._spawn = jobs.append   # 공공 자료 받기를 뒤로 미룬다(막 켠 서버)
         early = service.course(CITY_HALL)
         self.assertNotIn("event", [place["kind"] for place in early["places"]])
