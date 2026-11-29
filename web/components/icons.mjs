@@ -1,3 +1,4 @@
+import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 // web/components/icons.tsx
 var WALK = /* @__PURE__ */ a("svg", {
@@ -60,4 +61,5 @@ var EXTERNAL = /* @__PURE__ */ a("svg", {
 	"stroke-linejoin": "round",
 	children: [/* @__PURE__ */ a("path", { d: "M14 4h6v6M20 4l-9 9" }), /* @__PURE__ */ a("path", { d: "M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" })]
 });
-export { BUS, DOWN, EXTERNAL, ROUTE, WALK };
+var EVENT_PIN = /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("path", { d: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" }), /* @__PURE__ */ a("path", { d: "m12 6.6 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z" })] });
+export { BUS, DOWN, EVENT_PIN, EXTERNAL, ROUTE, WALK };

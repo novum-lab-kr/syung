@@ -1,5 +1,6 @@
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
+import { EVENT_PIN } from "./icons.mjs";
 import { MenuItem, SettingSwitch } from "./drawer.mjs";
 import { LoginButton } from "./login_button.mjs";
 // web/components/settings.tsx
@@ -204,7 +205,7 @@ var ICON = {
 		"stroke-linecap": "round",
 		"stroke-linejoin": "round",
 		"aria-hidden": "true",
-		children: [/* @__PURE__ */ a("path", { d: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" }), /* @__PURE__ */ a("path", { d: "m12 6.6 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z" })]
+		children: EVENT_PIN
 	}),
 	sources: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",

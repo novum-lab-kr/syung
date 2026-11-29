@@ -2,9 +2,45 @@ import { eventText, safeLink } from "../lib/course.mjs";
 // web/map/events.mts
 var EVENTS_URL = "/api/course/events";
 var SOURCE = "day-events";
-var EVENT_LAYERS = ["day-events-dot", "day-events-name"];
+var EVENT_LAYERS = [
+	"day-events-dot",
+	"day-events-name",
+	"day-events-pin"
+];
 var REFRESH_MS = 18e5;
 var DOT = "#e8467c";
+var PIN_IMAGE = "day-event-pin";
+var PIN_SHAPE = "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z";
+var PIN_STAR = "m12 6.6 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z";
+var PIN_SCALE = 1.6;
+var PIN_RATIO = 3;
+var PIN_ZOOM = 13;
+function pinImage() {
+	const width = 15 * PIN_SCALE, height = 19 * PIN_SCALE;
+	const canvas = document.createElement("canvas");
+	canvas.width = Math.round(width * PIN_RATIO);
+	canvas.height = Math.round(height * PIN_RATIO);
+	const pen = canvas.getContext("2d");
+	if (!pen) return null;
+	pen.scale(PIN_RATIO * PIN_SCALE, PIN_RATIO * PIN_SCALE);
+	pen.translate(-4.5, -2.6);
+	pen.shadowColor = "rgba(0,0,0,.28)";
+	pen.shadowBlur = 1.2 * PIN_RATIO;
+	pen.shadowOffsetY = .4;
+	pen.fillStyle = DOT;
+	pen.fill(new Path2D(PIN_SHAPE));
+	pen.shadowColor = "transparent";
+	pen.lineWidth = 1.3;
+	pen.lineJoin = "round";
+	pen.strokeStyle = "#ffffff";
+	pen.stroke(new Path2D(PIN_SHAPE));
+	pen.translate(12, 9.7);
+	pen.scale(1.35, 1.35);
+	pen.translate(-12, -9.7);
+	pen.fillStyle = "#ffffff";
+	pen.fill(new Path2D(PIN_STAR));
+	return pen.getImageData(0, 0, canvas.width, canvas.height);
+}
 var LABEL = {
 	light: {
 		color: "#141414",
@@ -113,10 +149,15 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 			data: eventPoints(body)
 		});
 		const before = beforeId && map.getLayer(beforeId) ? beforeId : void 0;
+		if (!map.hasImage(PIN_IMAGE)) {
+			const image = pinImage();
+			if (image) map.addImage(PIN_IMAGE, image, { pixelRatio: PIN_RATIO });
+		}
 		map.addLayer({
 			id: EVENT_LAYERS[0],
 			type: "circle",
 			source: SOURCE,
+			maxzoom: PIN_ZOOM,
 			layout: { visibility: visibility() },
 			paint: {
 				"circle-color": DOT,
@@ -136,6 +177,28 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 			}
 		}, before);
 		map.addLayer({
+			id: EVENT_LAYERS[2],
+			type: "symbol",
+			source: SOURCE,
+			minzoom: PIN_ZOOM,
+			layout: {
+				visibility: visibility(),
+				"icon-image": PIN_IMAGE,
+				"icon-anchor": "bottom",
+				"icon-size": [
+					"interpolate",
+					["linear"],
+					["zoom"],
+					PIN_ZOOM,
+					.8,
+					17,
+					1.1
+				],
+				"icon-allow-overlap": true,
+				"icon-ignore-placement": true
+			}
+		}, before);
+		map.addLayer({
 			id: EVENT_LAYERS[1],
 			type: "symbol",
 			source: SOURCE,
@@ -146,7 +209,7 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 				"text-font": ["Noto Sans Bold"],
 				"text-size": 12,
 				"text-anchor": "top",
-				"text-offset": [0, .9],
+				"text-offset": [0, .25],
 				"text-max-width": 9,
 				"text-optional": true
 			},
