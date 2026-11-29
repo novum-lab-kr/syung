@@ -25,11 +25,14 @@ export type MapMessage =
   | { type: 'busTap'; view: BusSheetView; selection: BusSelection }
   | { type: 'busUpdate'; view: BusSheetView; selection: BusSelection }
   | { type: 'busClosed' }
+  | { type: 'eventTap'; event: EventInfo }
   | { type: 'error'; code: string; message: string; request?: string }
   | { type: 'followChanged'; id: string | null }
   | { type: 'rideChanged'; riding: boolean; id: string | null; text: string }
   // 아는 메시지지만 화면이 아직 쓰지 않는다(줌 · 실시간 글) — 경고 없이 넘긴다
   | { type: 'unused' };
+// 지도 문화행사 층에서 누른 행사 하나(글자는 텍스트로만 그린다 · link · image 는 http(s) 만 남긴다)
+export interface EventInfo { name: string; category: string; venue: string; date: string; free: boolean | null; fee: string | null; link: string | null; image: string | null }
 export interface BusSelection { kind: string; id: string }
 // 칸은 web/ui/app_bridge.mts ThemeState · PrefsState · SkyState 와 같다
 export type ThemeChoice = 'auto' | 'light' | 'dark';
@@ -97,6 +100,15 @@ function busOf(type: 'busTap' | 'busUpdate', data: Fields): MapMessage | null {
   return { type, view: view as unknown as BusSheetView, selection: { kind: selection.kind, id: selection.id } };
 }
 
+const webUrl = (value: unknown): string | null => (isString(value) && /^https?:\/\//i.test(value) ? value : null);
+function eventOf(value: unknown): EventInfo | null {
+  if (!isRecord(value)) return null;
+  const { name, category, venue, date, free, fee, link, image } = value;
+  if (!isString(name) || !isString(category) || !isString(venue) || !isString(date)) return null;
+  if ((free !== null && free !== undefined && typeof free !== 'boolean') || (fee !== null && fee !== undefined && !isString(fee))) return null;
+  return { name, category, venue, date, free: free ?? null, fee: fee ?? null, link: webUrl(link), image: webUrl(image) };
+}
+
 const isNullableString = (value: unknown): value is string | null => value === null || isString(value);
 function themeOf(value: unknown): ThemeState | null {
   if (!isRecord(value) || !isString(value.note)) return null;
@@ -155,6 +167,10 @@ export function parseMapMessage(text: string): MapMessage | null {
       return busOf(data.type, data);
     case 'busClosed':
       return { type: 'busClosed' };
+    case 'eventTap': {
+      const event = eventOf(data.event);
+      return event ? { type: 'eventTap', event } : null;
+    }
     case 'themeChanged': {
       const { type: _type, ...rest } = data;
       const theme = themeOf(rest);

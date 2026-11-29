@@ -11,9 +11,10 @@ import { Menu } from '../components/menu/Menu';
 import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
 import { StationSearch } from '../components/StationSearch';
-import { BRIDGE_VERSION, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
+import { BRIDGE_VERSION, type AppCommand, type BusSelection, type EventInfo, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
 import { BusSheet } from '../sheets/BusSheet';
+import { EventSheet } from '../sheets/EventSheet';
 import { JourneyBar } from '../sheets/JourneyBar';
 import { JourneySheet, type EndKind, type JourneyMemory } from '../sheets/JourneySheet';
 import { RideBar } from '../sheets/RideBar';
@@ -30,6 +31,7 @@ type Selected =
   | { kind: 'station'; station: StationInfo }
   | { kind: 'train'; train: TrainInfo }
   | { kind: 'bus'; view: BusSheetView; selection: BusSelection }
+  | { kind: 'event'; event: EventInfo }
   | { kind: 'journey'; initial?: { end: EndKind; place: { lat: number; lng: number; name: string } } }
   | null;
 
@@ -96,6 +98,7 @@ export default function MapScreen() {
       // 지도에서 사라진 열차: 그 열차 시트만 닫는다(그 사이 다른 시트를 열었으면 둔다)
       case 'trainGone': setSelected((current) => (current?.kind === 'train' && current.train.id === message.id ? null : current)); break;
       case 'busTap': setSelected({ kind: 'bus', view: message.view, selection: message.selection }); break;
+      case 'eventTap': setSelected({ kind: 'event', event: message.event }); break;
       case 'busUpdate': setSelected((current) => (current?.kind === 'bus' ? { ...current, view: message.view, selection: message.selection } : current)); break;
       case 'busClosed':
         if (selectedNow.current?.kind === 'bus') mapClosedBus.current = true;
@@ -266,6 +269,7 @@ export default function MapScreen() {
           <TrainSheet key={selected.train.id} train={selected.train} update={trainUpdate?.id === selected.train.id ? trainUpdate : null} colors={colors} letGo={follow.letGo === selected.train.id} send={sendSheet} onClose={closeSheet} />
         ) : null}
         {selected?.kind === 'bus' ? <BusSheet key={selected.selection.id} view={selected.view} followAgainId={selected.selection.kind === 'bus' && follow.letGo === selected.selection.id ? selected.selection.id : null} send={sendSheet} onClose={closeSheet} /> : null}
+        {selected?.kind === 'event' ? <EventSheet key={`${selected.event.name}|${selected.event.date}`} event={selected.event} onClose={closeSheet} /> : null}
         {selected?.kind === 'journey' ? (
           <JourneySheet colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})}
             memory={journey} onMemory={setJourney} showRoute={showRoute} clearRoute={clearRoute} onClose={closeSheet} />
