@@ -7,6 +7,7 @@ import { appMapMode, serverUrl } from './server_url.mts';   // 앱 지도 모드
 import { endName, findStations, inkOn, mergeHits, sameSpot, swappedEnds, type FoundPlace, type PlaceHit, type SearchableStation } from './place-search.mts';
 import { createTimeWheel, type TimeWheel } from './time-wheel.mts';
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from './ride-along.mts';   // 타고 가기에서 걷는 구간만 다시 찾기(본체가 같은 단계에서 요청)
+import { courseView, type CourseResponse, type CourseView } from './course.mts';   // 도착역 근처 오늘 행사(역 시트 「오늘 뭐 하지?」와 같은 셈 · 본체가 같은 단계에서 요청)
 interface WalkLeg { type:'walk'; seconds:number; metres:number; exit:string; realtime?:undefined; path?:[number, number][] }
 interface TrainLeg { type:'ride'; line:string; from:string; to:string; departs:string; arrives:string; direction:string; destination:string | null; stops:number; wait:number; realtime:boolean; trainNow:string | null; stations:number[]; trainNo?:string | null }
 // 같은 정류장(또는 옆 정류장)에서 타서 같은 곳에 내리는 다른 노선(서버가 먼저 오는 순으로 많아야 3개)
@@ -56,11 +57,20 @@ export interface JourneySummaryView { from:string; to:string; when:string; aria:
 // 시트를 닫은 뒤 지도 아래 막대: 고른 경로의 걸리는 시간 · 도착 · 띠
 export interface JourneyBarView { duration:DurationView; arrives:string; track:TrackSegView[] }
 export interface JourneyBarActions { open():void; clear():void; fresh():void; go():void }   // go: 「이 길로 출발」(타고 가기 — ui/ride_along)
+// 도착역 근처 오늘 행사: 역 이름 · 역 시트 「오늘 뭐 하지?」와 같은 그릴 거리
+export interface ArrivalNearView { station:string; course:CourseView }
+// 경로의 도착역: 마지막 탈것이 지하철일 때 그 내린 역(stations 끝 id · 이름은 to). 마지막이 버스거나 탈것이 없으면 null
+export function arrivalStation(plan:{ legs:readonly { type:string; to?:string; stations?:readonly number[] }[] }):{ id:number; name:string } | null {
+  const ride = plan.legs.filter(leg => leg.type === 'ride' || leg.type === 'bus').at(-1);
+  const id = ride?.type === 'ride' ? ride.stations?.at(-1) : undefined;
+  return ride && Number.isInteger(id) ? { id: id as number, name: ride.to ?? '' } : null;
+}
 // 시트 한 장의 단계: 장소 검색 → 고른 곳의 작은 시트 → 경로 결과
 export interface JourneyView {
   stage:'search' | 'picked' | 'route'; search:PlaceSearchView; picked:PlaceHit | null; done:boolean; summary:JourneySummaryView | null;
   whenText:string; whenAt:boolean; whenOpen:boolean;
   status:{ text:string; sr:boolean }; result:JourneyResultView;
+  near?:ArrivalNearView | null;   // 고른 경로의 도착역 근처 오늘 행사(없으면 숨김)
   notice?:string; canBack?:boolean;   // notice: 찾지 않고 알리는 말(출발과 도착이 같을 때) · canBack: 한 단계 돌아갈 곳이 있다(없으면 닫기)
 }
 // 화면 조각의 단추 · 입력칸이 부르는 것
@@ -321,6 +331,24 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     paint();
     // 지도가 아직 안 떴거나 그리다 실패해도 목록은 쓴다(로그인 복귀가 이 길로 온다)
     try { showRoute?.(last!.d.plans[index]!); } catch (error) { console.warn('지도에 경로를 그리지 못했어요', error); }
+    showNear(last!.d.plans[index]);
+  }
+  // 고른 경로의 도착역 근처 오늘 행사(GET /api/course?station=<역 id> — 역 시트와 같은 답). 역마다 한 번만 받고, 늦게 온 답은 지금 고른 역이 아니면 버린다 · 못 받음 · 0곳이면 숨김
+  const nearAsked = new Map<number, Promise<CourseView | null>>();
+  let nearWant = 0;
+  function showNear(plan:Plan | undefined) {
+    const station = plan ? arrivalStation(plan) : null;
+    nearWant = station?.id ?? 0;
+    view.near = null;
+    if (!station) { paint(); return; }
+    let ask = nearAsked.get(station.id);
+    if (!ask) {
+      ask = fetch(serverUrl(`./api/course?station=${station.id}`), {cache: 'no-store'})
+        .then(async res => res.ok ? courseView(await res.json() as CourseResponse) : null).catch(() => null);
+      nearAsked.set(station.id, ask);
+      ask.then(course => { if (!course) nearAsked.delete(station.id); });   // 못 받음 · 0곳은 다음에 다시 묻는다
+    }
+    ask.then(course => { if (nearWant !== station.id) return; view.near = course ? {station: station.name, course} : null; paint(); });
   }
   // 종류 탭: 지도에 그린 경로가 숨으면 첫 보이는 경로로(카드는 접은 채)
   function filter(kind:string) {

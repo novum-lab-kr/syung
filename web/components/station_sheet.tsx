@@ -38,7 +38,7 @@ function Exits({ exits }:{ exits:ExitItem[] }) {
 // 행사 썸네일: 못 불러오면 그 칸을 숨긴다(글자 줄이 왼쪽으로 붙는다)
 const hideBroken = (event:Event) => { (event.currentTarget as HTMLElement).hidden = true; };
 
-// 행사 카드 하나(썸네일 · 이름 · 분류 · 걷는 분 · 행사 줄 · 「자세히」) — 지도 문화행사 층의 정보창(components/event_sheet.tsx)도 같은 모양으로 쓴다
+// 행사 카드 하나(썸네일 · 이름 · 분류 · 걷는 분 · 행사 줄 · 「자세히」) — 지도 문화행사 목록 줄은 components/event_list.tsx(누르면 자세히 보기 모달 event_modal.tsx)
 export function CoursePlaceCard({ place }:{ place:CoursePlaceView }) {
   return <div class="course-place">
     {place.image && <img class="course-thumb" src={place.image} alt={place.name} loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={hideBroken} />}
@@ -52,10 +52,12 @@ export function CoursePlaceCard({ place }:{ place:CoursePlaceView }) {
 }
 
 // 오늘 뭐 하지?: 문화행사 3곳까지(썸네일 · 이름 · 분류 · 걷는 분 · 행사 줄 · 링크 단추) — 상권 줄은 안 쓴다(2026-11-29 사용자 결정). 출처는 칸에 쓰지 않고 메뉴 「데이터 출처」에 모은다(settings.tsx SourceList · 2026-11-29 ←7). 이름 · 장소 · 링크 · 그림 주소는 텍스트 · 속성으로만(innerHTML 안 씀)
-function Course({ course }:{ course:CourseView }) {
+// where: 이름판 아래 한 줄(길찾기 도착역 근처일 때 「강남역 근처」 — 역 시트는 안 준다)
+export function Course({ course, where = '' }:{ course:CourseView; where?:string }) {
   return (
     <div class="course">
       <div class="course-h"><span>오늘 뭐 하지?</span></div>
+      {where && <p class="course-where">{where}</p>}
       {course.places.map(place => <CoursePlaceCard place={place} />)}
     </div>
   );

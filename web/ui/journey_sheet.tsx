@@ -3,20 +3,26 @@
 // 표시(DOM 모양 · class · id · 문구 · aria)는 옛 HTML 글자와 같다: 스타일(syung.css)과 시트의 '.journey 가 있나' 검사가 그대로 맞는다.
 // 부품은 모두 components/(스토리북에 같은 모양) — 이 파일은 그릴 거리를 부품에 나눠 주고 차례대로 놓기만 한다
 import { render } from 'preact';
-import type { JourneyActions, JourneyBarActions, JourneyBarView, JourneyResultView, JourneyView } from '../lib/journey-ui.mts';
+import type { ArrivalNearView, JourneyActions, JourneyBarActions, JourneyBarView, JourneyResultView, JourneyView } from '../lib/journey-ui.mts';
 import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlacePickedSheet, PlaceSearch, PlaceSearchField } from '../components/place_search.tsx';
 import { JourneyBar, JourneySummary } from '../components/journey_summary.tsx';
 import { JourneyWhen } from '../components/journey_when.tsx';
 import { RouteCard, RouteFailed, RouteLoading, RouteNote } from '../components/route_card.tsx';
 import { Segmented } from '../components/segmented.tsx';
+import { Course } from '../components/station_sheet.tsx';
 
-function Result({ result, actions }:{ result:JourneyResultView; actions:JourneyActions }) {
+// 고른 경로의 도착역 근처 오늘 행사(역 시트 「오늘 뭐 하지?」 칸 그대로 · 이름판 아래 「○○역 근처」)
+const nearWhere = (station:string) => station ? `${station.endsWith('역') ? station : `${station}역`} 근처` : '';
+const Near = ({ near }:{ near:ArrivalNearView }) => <div class="station-sheet jnear"><Course course={near.course} where={nearWhere(near.station)} /></div>;
+
+function Result({ result, near, actions }:{ result:JourneyResultView; near:ArrivalNearView | null; actions:JourneyActions }) {
   if (result.kind === 'none') return null;
   if (result.kind === 'loading') return <RouteLoading />;
   if (result.kind === 'failed') return <RouteFailed message={result.message} onRetry={actions.retry} />;
   return <>
     {result.tabs && <Segmented label="경로 종류" class="jkinds" attr="k" items={result.tabs.map(tab => ({ id: tab.kind, name: tab.name, count: tab.count, pressed: tab.pressed }))} onPick={kind => actions.tab(kind)} />}
     <div class="jplans">{result.cards.map((card, index) => <RouteCard plan={card.plan} index={index} on={card.on} hidden={card.hidden} note={card.note} onPick={pick => actions.card(pick)} onTicket={pick => actions.ticket(pick)} onGo={pick => actions.go(pick)} />)}</div>
+    {near && <Near near={near} />}
     <RouteNote />
   </>;
 }
@@ -38,7 +44,7 @@ export function JourneySheet({ view, actions }:{ view:JourneyView; actions:Journ
       <JourneyWhen text={view.whenText} isSet={view.whenAt} open={view.whenOpen} onRow={actions.whenRow} onNow={actions.whenNow} onGo={actions.whenGo} />
     </div>
     <div class={view.status.sr ? 'jf-status sr' : 'jf-status'} id="jStatus" role="status" aria-live="polite">{view.status.text}</div>
-    <div id="jResult"><Result result={view.result} actions={actions} /></div>
+    <div id="jResult"><Result result={view.result} near={view.near ?? null} actions={actions} /></div>
   </div>;
 }
 

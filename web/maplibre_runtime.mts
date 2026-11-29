@@ -48,7 +48,7 @@ import {StationNameLayer,ExitPillars} from './map/platform.mts';   // 승강장 
 import {createTrainPlanner} from './trains/plan.mts';   // 열차 예측
 import {createLiveFeed} from './trains/live_feed.mts';   // 실시간 열차 받기 · 기록
 import {trainLayerClass,buildingDepthClass} from './trains/draw.mts';   // 열차 그리기 · 건물 깊이
-import {createEventLayer,eventCardView,eventTapInfo} from './map/events.mts';import {drawEventSheet,clearEventSheet} from './components/event_sheet.tsx';import './lib/course.mts';   // 문화행사 층(설정 「지도에 보기」 · 기본 꺼짐)과 누른 행사의 정보창 — 그 둘이 부르는 셈도 같은 단계에서 요청
+import {createEventLayer,eventModalView,eventTapInfo,eventRows,eventRowView,type DayEvent} from './map/events.mts';import {drawEventModal,clearEventModal} from './components/event_modal.tsx';import 'preact/hooks';import './lib/course.mts';import {drawEventList,clearEventList,type EventListState} from './components/event_list.tsx';import {EventButtons} from './components/map_controls.tsx';import {h as viewNode,render as renderView} from 'preact';   // 문화행사 층(설정 「지도에 보기」 · 지도 위 단추 · 기본 꺼짐)과 행사 자세히 보기 모달 · 오늘 행사 목록 — 그것들이 부르는 셈 · 부품도 같은 단계에서 요청
 import {createBusLayer} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
 import {registerBusLook} from './bus/mesh.mts';   // 버스 모양 등록(조선 가마)
 import {AvatarRenderer,createMyMotion,registerAvatar,avatarScale,AVATAR_MINZOOM} from './map/avatar.mts';   // 내 위치 캐릭터(줌 15 부터 점 대신)
@@ -371,7 +371,7 @@ const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devic
 const BASE_PR=map.getPixelRatio(),BASE_FOV=map.getVerticalFieldOfView();   // 지도 캔버스 픽셀 비율 · 시야각(레트로일 때만 바꾼다 — syncPixels)
 let eventLayer:ReturnType<typeof createEventLayer>|null=null;   // 문화행사 층(지도가 뜬 뒤 만든다)
 let busLayer:ReturnType<typeof createBusLayer>|null=null;   // bus: owns its loading, viewport culling and animation lifecycle
-map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
+// 확대/축소(+ −) 단추는 두지 않는다(2026-11-29 사용자 결정) — 휠 · 두 손가락 · 두 번 탭 확대는 그대로
 // My location (no station popup opens by itself; tap a station for its trains).
 const me=createMyMotion();   // 내 위치 캐릭터의 걷기 · 서기 · 미끄러지듯 옮기기(위치마다 fix, 그릴 때 at)
 const GPS:PositionOptions={enableHighAccuracy:true,maximumAge:2000};
@@ -806,6 +806,10 @@ map.on('load',()=>{
   addBasemap();
   // 문화행사 층: 역 이름표 밑 · 켜져 있을 때만 받는다(설정에서 켠 이 기기 값 그대로)
   eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme()});eventLayer.setEnabled(eventsOn);
+  // 지도 위 문화행사 단추 하나: 내 위치 단추 묶음 안(같은 테두리 · 그림자 · 사이 구분선 — 옛 + − 처럼 한 덩어리 · 2026-11-29 사용자 결정) 아래칸. 켜면서 오늘 행사 목록 열기 · 켜진 채 누르면 끄기
+  {const geoGroup=map.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-top-right>.maplibregl-ctrl-group');
+   if(geoGroup)geoGroup.append(eventCtrl);else map.addControl({onAdd:()=>{const group=document.createElement('div');group.className='maplibregl-ctrl maplibregl-ctrl-group';group.append(eventCtrl);return group},onRemove:()=>eventCtrl.remove()},'top-right');
+   drawEventButtons()}
   // bus: below subway lines, using the existing detail sheet and settings controls.
   busLayer=createBusLayer({map,phone:PHONE,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),frameMs,requestRender:()=>trainFrameSoon(0),getExitCoordinates:()=>Object.values(exits).flat() as unknown as ReturnType<BusDeps['getExitCoordinates']&{}>,onSelect:view=>{   // bus: redraw only the train canvas; reserve exit pillars
     if(appBridge){sheetUI.following=null;sheetUI.followBus=null;return appBus(view)}   // 앱 지도 모드: 웹 시트 대신 앱에(busTap · busUpdate)
@@ -1058,10 +1062,29 @@ function setPrebuild(on:boolean){prebuildOn=on;prefs.set('prebuild',on?'on':'off
 function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.press('toggleSaver',on);trainFrameSoon(0);appBridge?.prefsChanged(prefsState())}
 // 문화행사 층 스위치: 바꾸면 이 기기에 저장 · 켜면 그때 받는다 — 앱의 setPref events 도 같은 길(prefsState.events)
 let eventsOn=prefs.get('events')==='on';
-function setEvents(on:boolean){eventsOn=on;prefs.set('events',on?'on':'off');menu.press('toggleEvents',on);eventLayer?.setEnabled(on);appBridge?.prefsChanged(prefsState())}
-// 누른 자리의 행사 → 작은 정보창(역 정보창 행사 카드 모양). 행사가 없으면 false(버스 고르기 · 시트 닫기로 넘어간다)
+function setEvents(on:boolean){eventsOn=on;prefs.set('events',on?'on':'off');menu.press('toggleEvents',on);eventLayer?.setEnabled(on);drawEventButtons();appBridge?.prefsChanged(prefsState())}
+// 지도 위 문화행사 단추 칸(내 위치 단추 묶음 안 · 그리기는 components/map_controls.tsx EventButtons — 메뉴 스위치와 같은 값)
+const eventCtrl=document.createElement('span');eventCtrl.className='event-ctrl';   // 내 위치 묶음 안에 넣는 칸(display:contents — 단추만 묶음의 한 칸이 된다)
+// 꺼져 있으면 층 켜고 목록 열기(목록을 닫아도 점은 남는다) · 켜져 있으면 점만 끈다
+function pressEvents(){if(eventsOn){setEvents(false);return}setEvents(true);openEventList()}
+function drawEventButtons(){renderView(viewNode(EventButtons,{on:eventsOn,onPress:pressEvents}),eventCtrl)}
+// 오늘 행사 목록(아래 시트): 내 위치(없으면 지도 가운데)에서 가까운 차례 · 아직 안 받았으면 받는다(층이 꺼져 있어도) · 줄을 누르면 목록 위에 그 행사 모달(닫으면 목록 그대로)
+function openEventList(){const layer=eventLayer;if(!layer)return;sheetUI.following=null;sheetUI.followBus=null;sheetUI.sheetTrain=null;followBtn.hidden=true;
+  const here=myLocation,from=here?{lng:here[0],lat:here[1]}:map.getCenter(),note=`${here?'내 위치':'지도 가운데'}에서 가까운 차례`;
+  let failed=false;
+  const state=():EventListState=>{const body=layer.body;if(!body)return failed?{kind:'failed'}:{kind:'loading'};const rows=eventRows(body,from);return {kind:'rows',note:`${note} · ${rows.length}곳`,rows:rows.map(row=>({i:row.i,place:eventRowView(row)}))}};
+  const token=openSheetView(body=>{drawEventList(body,{state:state(),onPick:openListedEvent});return ()=>clearEventList(body)});
+  if(!layer.body)layer.load().then(()=>{failed=!layer.body;if(token===sheetUI.sheetToken)drawEventList(sheetBody,{state:state(),onPick:openListedEvent})})}
+// 「가는 길」: 그 행사 자리(좌표)를 길찾기 도착으로 — 역 시트 「여기로 도착」과 같은 흐름(journey.openWith · 출발은 그 흐름의 기본값)
+function routeToEvent(event:{name:string;lat:number;lng:number}){journey.openWith('to',{name:event.name.trim(),lat:event.lat,lng:event.lng})}
+function openListedEvent(i:number){const event=eventLayer?.body?.events[i];if(event)showEventModal(event)}
+// 누른 자리의 행사 → 자세히 보기 모달(목록에서 고른 것과 같은 모양 · 아래 시트는 그대로). 행사가 없으면 false(버스 고르기 · 시트 닫기로 넘어간다)
 function openEvent(point:{x:number;y:number}){const event=eventLayer?.pickAt(point);if(!event)return false;if(appBridge){appBridge.eventTap(eventTapInfo(event));return true}   // 앱 지도 모드: 웹 정보창(.sheet 는 숨김) 대신 앱에(eventTap)
-  sheetUI.following=null;sheetUI.followBus=null;sheetUI.sheetTrain=null;followBtn.hidden=true;openSheetView(body=>{drawEventSheet(body,eventCardView(event));return ()=>clearEventSheet(body)});return true}
+  showEventModal(event);return true}
+// 행사 모달: 화면 전체 위 칸 하나(body 끝 · 한 번에 하나) · 「가는 길」은 닫고 길찾기
+const eventModalBox=document.createElement('div');document.body.append(eventModalBox);
+function closeEventModal(){clearEventModal(eventModalBox)}
+function showEventModal(event:DayEvent){clearEventModal(eventModalBox);drawEventModal(eventModalBox,{view:eventModalView(event),onRoute:()=>{closeEventModal();routeToEvent(event)},onClose:closeEventModal})}
 function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn}}
 menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleEvents',eventsOn);
 menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn)}});
