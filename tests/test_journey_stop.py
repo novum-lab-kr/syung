@@ -58,7 +58,7 @@ class EasyFirstTest(unittest.TestCase):
                 out.append(ride(f"L{len(made)}", WHEN.timestamp() + 1800 + len(made) * 60, legs=legs))
             return out
         with patch.object(graph, "BUS", False), patch.object(graph, "_near_nodes", lambda point: []), \
-                patch.object(graph, "_walk_table", lambda point, nodes, reverse=False: {}), \
+                patch.object(graph, "_walk_ways", lambda point, nodes, reverse=False: {}), \
                 patch.object(graph, "SEARCH_SECONDS", 60.0):
             result = graph.plan((37.50, 127.00), (37.60, 127.10), WHEN, {}, run_batch, 3)
         plans = result["plans"]
@@ -73,7 +73,7 @@ class NoEarlyStopTest(unittest.TestCase):
     def setUp(self):
         patches = [patch.object(graph, "BUS", False),   # 첫 탐색 둘(가장 빠른 · 환승 적은)
                    patch.object(graph, "_near_nodes", lambda point: []),
-                   patch.object(graph, "_walk_table", lambda point, nodes, reverse=False: {}),
+                   patch.object(graph, "_walk_ways", lambda point, nodes, reverse=False: {}),
                    patch.object(graph, "SEARCH_SECONDS", 60.0)]
         for active in patches:
             active.start()

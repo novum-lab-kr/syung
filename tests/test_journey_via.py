@@ -40,7 +40,7 @@ class ViaPlanTest(unittest.TestCase):
     def setUp(self):
         patches = [patch.object(graph, "BUS", False),
                    patch.object(graph, "_near_nodes", lambda point: []),
-                   patch.object(graph, "_walk_table", lambda point, nodes, reverse=False: {}),
+                   patch.object(graph, "_walk_ways", lambda point, nodes, reverse=False: {}),
                    patch.object(graph, "_data", {"transfer": {"7": 150}, "defaultTransfer": 120})]
         for active in patches:
             active.start()
@@ -176,7 +176,7 @@ class StationViaTest(unittest.TestCase):
                    patch.object(graph, "BUS_STATION", {STOP: [(CHEONGDAM, 80.0, (37.5195, 127.0545))]}),
                    patch.object(graph, "BUS_WALK", [[(OTHER, 90.0)], []]),
                    patch.object(graph, "_near_nodes", lambda point: []),
-                   patch.object(graph, "_walk_table", lambda point, nodes, reverse=False: {}),
+                   patch.object(graph, "_walk_ways", lambda point, nodes, reverse=False: {}),
                    patch.object(graph, "_data", {"transfer": {str(CHEONGDAM): 150}, "defaultTransfer": 120})]
         for active in patches:
             active.start()
@@ -262,15 +262,18 @@ class StationViaTest(unittest.TestCase):
         def walk_path(a, b):
             walked.append((a, b))
             return [[a[1], a[0]], [b[1], b[0]]], 240, 280, [0, 0]
-        with patch.object(graph, "_walk_table", lambda point, nodes, reverse=False: goal if point == near_dest else {}), \
+        ways = {node: [(float(walk[0]), walk)] for node, walk in goal.items()}
+        with patch.object(graph, "_walk_ways", lambda point, nodes, reverse=False: ways if point == near_dest else {}), \
                 patch.object(graph, "walk_path", walk_path):
             plans = graph.plan_via(ORIGIN, STATION_VIA, near_dest, WHEN, {}, self.batches(STATION_VIA, first, lambda start, modes: None), 3)["plans"]
         legs = plans[0]["legs"]
         self.assertEqual([l["type"] for l in legs], ["ride", "walk"])
-        # 목적지 걷기 표는 역 걷기에 승강장 시간을 더한 것(_with_access — 2026-11-29) — 표에 없는 역을 다시 잴 때와 같다
-        self.assertEqual((legs[1]["seconds"], legs[1]["exit"], legs[1]["label"]), (200 + graph.STATION_ACCESS, "9", "청담역 9번 출구에서 목적지까지"))
+        # 목적지 걷기 = 땅 위 + 역 안(내린 7호선 승강장 점 → 9번 출구 · _platform_exits 2026-11-30 — 전엔 STATION_ACCESS 90초)
+        inside = round(graph._inside_sec("7호선", CHEONGDAM, (37.5200, 127.0550)) or 0)
+        self.assertGreater(inside, 0)
+        self.assertEqual((legs[1]["seconds"], legs[1]["exit"], legs[1]["label"]), (200 + inside, "9", "청담역 9번 출구에서 목적지까지"))
         self.assertIn(((37.5200, 127.0550), near_dest), walked)
-        self.assertEqual(plans[0]["arrives"], graph._fmt(T0 + 1800 + 200 + graph.STATION_ACCESS))
+        self.assertEqual(plans[0]["arrives"], graph._fmt(T0 + 1800 + 200 + inside))
 
     def test_walking_on_from_a_station_not_in_the_goal_table_is_measured_from_its_exit(self):
         # 목적지 걷기 표에 없는 역이면 경유지 좌표에서 잰 걷기를 빌려 쓰지 않고 목적지에 가장 가까운 출구에서 다시 잰다(Codex 재리뷰 2)
