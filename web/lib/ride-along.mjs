@@ -165,10 +165,7 @@ var hm = (time) => {
 function walkAccessS(legs, index) {
 	const leg = legs[index];
 	if (leg?.type !== "walk" || leg.again) return 0;
-	const before = legs[index - 1]?.type, after = legs[index + 1]?.type;
-	const between = before === "ride" && after === "bus" || before === "bus" && after === "ride";
-	const viaOn = before === "ride" && !after && leg.direct === true;
-	return between || viaOn ? 90 : 0;
+	return legs[index - 1]?.type === "ride" || legs[index + 1]?.type === "ride" ? 90 : 0;
 }
 function walkLengthM(leg) {
 	if (leg?.type !== "walk") return 0;
