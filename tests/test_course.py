@@ -164,6 +164,20 @@ class CourseTest(unittest.TestCase):
         self.assertEqual(sum(1 for call in fake.calls if call[0] == "osrm"), 1)
         self.assertEqual(first["places"][1]["link"], "")
 
+    def test_answer_before_public_data_is_replaced_and_empty_not_cached(self):
+        jobs = []
+        fake = Fake()
+        service = make(fake, self.tmp.name)
+        service._spawn = jobs.append   # 공공 자료 받기를 뒤로 미룬다(막 켠 서버)
+        early = service.course(CITY_HALL)
+        self.assertNotIn("event", [place["kind"] for place in early["places"]])
+        jobs.pop()()
+        self.assertEqual(service.course(CITY_HALL)["places"][0]["kind"], "event")   # 받은 뒤엔 새 답
+
+        empty = make(Fake(fail_kakao=True, events=[]), str(Path(self.tmp.name) / "other"), seoul_key="")
+        self.assertEqual(empty.course(CITY_HALL)["places"], [])
+        self.assertEqual(empty._answers, {})   # 빈 답은 캐시하지 않는다
+
     def test_find_station(self):
         service = make(Fake(), self.tmp.name)
         self.assertEqual(service.find_station("시청역")[0]["id"], 1)

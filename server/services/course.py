@@ -263,6 +263,7 @@ class CourseService:
         self._save("events", {"savedAt": time.time(), "rows": events})
         with self._lock:
             self._events, self._next_events = events, self._monotonic() + EVENT_SECONDS
+            self._answers.clear()   # 막 켠 뒤 공공 자료 없이 만든 답을 버린다
 
     def _refresh_areas(self) -> None:
         key = self.config.seoul_key
@@ -285,6 +286,7 @@ class CourseService:
         self._save("areas", {"savedAt": time.time(), "quarter": quarter, "areas": areas})
         with self._lock:
             self._areas, self._quarter, self._next_areas = areas, quarter, self._monotonic() + AREA_SECONDS
+            self._answers.clear()
 
     # ── 고르기 ──
     def _kakao_docs(self, station: dict[str, Any], code: str) -> list[dict[str, Any]]:
@@ -373,7 +375,8 @@ class CourseService:
         return [max(1, math.ceil(value / 60)) for value in seconds]
 
     def course(self, station: dict[str, Any]) -> dict[str, Any]:
-        """역 하나의 답(바깥 자료가 모두 실패해도 ok:true · 빈 places). 같은 역은 ANSWER_SECONDS 동안 같은 답."""
+        """역 하나의 답(바깥 자료가 모두 실패해도 ok:true · 빈 places). 같은 역은 ANSWER_SECONDS 동안 같은 답
+        (빈 답은 캐시하지 않고, 공공 자료를 새로 받으면 캐시를 비운다)."""
         self._ensure_fresh()
         now = self._monotonic()
         with self._lock:
@@ -381,6 +384,8 @@ class CourseService:
         if hit and now < hit[0]:
             return hit[1]
         body = self._build(station)
+        if not body["places"]:   # 빈 답(바깥 자료 실패 · 아직 못 받음)은 캐시하지 않는다
+            return body
         with self._lock:
             if len(self._answers) > 2000:
                 self._answers.clear()
