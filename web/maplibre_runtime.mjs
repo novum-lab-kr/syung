@@ -3048,8 +3048,9 @@ settingsMenu.on({ switches: {
 		btn.focus({ preventScroll: true });
 	};
 	let coverLeft = null;
+	const sheetPhone = matchMedia("(max-width:780px)");
 	const measureCover = () => {
-		const next = panel.hidden || panel.classList.contains("with-map") ? null : map.getContainer().clientWidth - panel.offsetWidth;
+		const next = panel.hidden || panel.classList.contains("with-map") && sheetPhone.matches ? null : map.getContainer().clientWidth - panel.offsetWidth;
 		if (next !== coverLeft) {
 			coverLeft = next;
 			trainFrameSoon(0);
