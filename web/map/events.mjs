@@ -9,13 +9,14 @@ var EVENT_LAYERS = [
 ];
 var REFRESH_MS = 18e5;
 var DOT = "#e8467c";
-var PIN_IMAGE = "day-event-pin";
+var PIN_IMAGE = "day-event-pin-";
 var PIN_SHAPE = "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z";
-var PIN_STAR = "m12 6.6 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z";
 var PIN_SCALE = 1.6;
 var PIN_RATIO = 3;
 var PIN_ZOOM = 13;
-function pinImage() {
+var ICON_IN_PIN = 7.6;
+function pinImage(look) {
+	const { color, icon } = EVENT_LOOK[look];
 	const width = 15 * PIN_SCALE, height = 19 * PIN_SCALE;
 	const canvas = document.createElement("canvas");
 	canvas.width = Math.round(width * PIN_RATIO);
@@ -27,18 +28,26 @@ function pinImage() {
 	pen.shadowColor = "rgba(0,0,0,.28)";
 	pen.shadowBlur = 1.2 * PIN_RATIO;
 	pen.shadowOffsetY = .4;
-	pen.fillStyle = DOT;
+	pen.fillStyle = color;
 	pen.fill(new Path2D(PIN_SHAPE));
 	pen.shadowColor = "transparent";
 	pen.lineWidth = 1.3;
 	pen.lineJoin = "round";
 	pen.strokeStyle = "#ffffff";
 	pen.stroke(new Path2D(PIN_SHAPE));
-	pen.translate(12, 9.7);
-	pen.scale(1.35, 1.35);
-	pen.translate(-12, -9.7);
-	pen.fillStyle = "#ffffff";
-	pen.fill(new Path2D(PIN_STAR));
+	pen.translate(12, 10);
+	pen.scale(ICON_IN_PIN / 24, ICON_IN_PIN / 24);
+	pen.translate(-12, -12);
+	pen.strokeStyle = pen.fillStyle = "#ffffff";
+	pen.lineWidth = 2.6;
+	pen.lineCap = "round";
+	for (const part of icon) {
+		const path = new Path2D(part.d);
+		if (part.fill) {
+			pen.fill(path);
+			pen.stroke(path);
+		} else pen.stroke(path);
+	}
 	return pen.getImageData(0, 0, canvas.width, canvas.height);
 }
 var LABEL = {
@@ -56,6 +65,114 @@ function eventLabel(name) {
 	const chars = Array.from(name.trim());
 	return chars.length <= LABEL_CHARS ? chars.join("") : `${chars.slice(0, LABEL_CHARS).join("").trimEnd()}…`;
 }
+var EVENT_KINDS = [
+	{
+		id: "all",
+		name: "전체"
+	},
+	{
+		id: "exhibit",
+		name: "전시"
+	},
+	{
+		id: "program",
+		name: "체험"
+	},
+	{
+		id: "stage",
+		name: "공연"
+	},
+	{
+		id: "film",
+		name: "영화"
+	},
+	{
+		id: "festival",
+		name: "축제"
+	}
+];
+var KIND_OF = {
+	"전시/미술": "exhibit",
+	"교육/체험": "program",
+	"콘서트": "stage",
+	"클래식": "stage",
+	"국악": "stage",
+	"뮤지컬/오페라": "stage",
+	"연극": "stage",
+	"무용": "stage",
+	"독주/독창회": "stage",
+	"영화": "film"
+};
+function eventKind(category) {
+	const name = category.trim();
+	if (name.startsWith("축제")) return "festival";
+	return Object.hasOwn(KIND_OF, name) ? KIND_OF[name] ?? "" : "";
+}
+var EVENT_LOOK = {
+	exhibit: {
+		name: "전시",
+		color: "#7048e8",
+		icon: [{ d: "M4 5h16v14H4z" }, {
+			d: "M4 18l5.5-6 4 4 2.5-2.5 4 4.5z",
+			fill: true
+		}]
+	},
+	program: {
+		name: "체험",
+		color: "#0c9a7a",
+		icon: [{ d: "M15 4l5 5L9 20H4v-5z" }, { d: "M12.5 6.5l5 5" }]
+	},
+	stage: {
+		name: "공연",
+		color: DOT,
+		icon: [{ d: "M9 17V6l11-2.5v11" }, {
+			d: "M9 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 14.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+			fill: true
+		}]
+	},
+	film: {
+		name: "영화",
+		color: "#2f5bd3",
+		icon: [{ d: "M3.5 5.5h17v13h-17z" }, {
+			d: "M10 8.8v6.4l5.2-3.2z",
+			fill: true
+		}]
+	},
+	festival: {
+		name: "축제",
+		color: "#e8590c",
+		icon: [{ d: "M6 21V3.5" }, {
+			d: "M6 4h13l-3.5 4.5L19 13H6z",
+			fill: true
+		}]
+	},
+	etc: {
+		name: "기타",
+		color: "#6b7280",
+		icon: [{
+			d: "m12 2.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z",
+			fill: true
+		}]
+	}
+};
+var eventLookId = (kind) => kind === "" || kind === "all" ? "etc" : kind;
+var eventKindColor = (category) => EVENT_LOOK[eventLookId(eventKind(category))].color;
+function eventKindCounts(body) {
+	const counts = {
+		all: 0,
+		exhibit: 0,
+		program: 0,
+		stage: 0,
+		film: 0,
+		festival: 0
+	};
+	for (const feature of eventPoints(body).features) {
+		counts.all += 1;
+		const kind = feature.properties.kind;
+		if (kind) counts[kind] += 1;
+	}
+	return counts;
+}
 function eventPoints(body) {
 	const features = [];
 	(body?.ok ? body.events : []).forEach((event, i) => {
@@ -68,7 +185,8 @@ function eventPoints(body) {
 			},
 			properties: {
 				i,
-				name: eventLabel(event.name)
+				name: eventLabel(event.name),
+				kind: eventKind(event.category)
 			}
 		});
 	});
@@ -107,10 +225,11 @@ function distanceText(metres) {
 	const tens = Math.round(metres / 10) * 10;
 	return tens < 1e3 ? `${Math.max(10, tens)}m` : `${(metres / 1e3).toFixed(1)}km`;
 }
-function eventRows(body, from) {
+function eventRows(body, from, kind = "all") {
 	const rows = [];
 	(body?.ok ? body.events : []).forEach((event, i) => {
 		if (!Number.isFinite(event.lat) || !Number.isFinite(event.lng) || !event.name.trim()) return;
+		if (kind !== "all" && eventKind(event.category) !== kind) return;
 		rows.push({
 			i,
 			event,
@@ -138,9 +257,38 @@ function eventTapInfo(event) {
 		walk: null
 	};
 }
+var LOOK_OF = [
+	"case",
+	[
+		"==",
+		["get", "kind"],
+		""
+	],
+	"etc",
+	["get", "kind"]
+];
+var LOOK_COLOR = [
+	"match",
+	LOOK_OF,
+	...Object.entries(EVENT_LOOK).flatMap(([id, look]) => [id, look.color]),
+	DOT
+];
+var LOOK_IMAGE = [
+	"concat",
+	PIN_IMAGE,
+	LOOK_OF
+];
 function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
-	let body = null, fetchedAt = 0, loading = null, enabled = false, added = false, look = theme;
+	let body = null, fetchedAt = 0, loading = null, enabled = false, added = false, look = theme, kind = "all";
 	const visibility = () => enabled ? "visible" : "none";
+	const filter = () => kind === "all" ? null : [
+		"==",
+		["get", "kind"],
+		kind
+	];
+	const applyFilter = () => {
+		for (const id of EVENT_LAYERS) if (map.getLayer(id)) map.setFilter(id, filter());
+	};
 	function addLayers() {
 		if (added) return;
 		added = true;
@@ -149,9 +297,9 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 			data: eventPoints(body)
 		});
 		const before = beforeId && map.getLayer(beforeId) ? beforeId : void 0;
-		if (!map.hasImage(PIN_IMAGE)) {
-			const image = pinImage();
-			if (image) map.addImage(PIN_IMAGE, image, { pixelRatio: PIN_RATIO });
+		for (const id of Object.keys(EVENT_LOOK)) if (!map.hasImage(PIN_IMAGE + id)) {
+			const image = pinImage(id);
+			if (image) map.addImage(PIN_IMAGE + id, image, { pixelRatio: PIN_RATIO });
 		}
 		map.addLayer({
 			id: EVENT_LAYERS[0],
@@ -160,7 +308,7 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 			maxzoom: PIN_ZOOM,
 			layout: { visibility: visibility() },
 			paint: {
-				"circle-color": DOT,
+				"circle-color": LOOK_COLOR,
 				"circle-radius": [
 					"interpolate",
 					["linear"],
@@ -183,7 +331,7 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 			minzoom: PIN_ZOOM,
 			layout: {
 				visibility: visibility(),
-				"icon-image": PIN_IMAGE,
+				"icon-image": LOOK_IMAGE,
 				"icon-anchor": "bottom",
 				"icon-size": [
 					"interpolate",
@@ -219,6 +367,7 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 				"text-halo-width": 1.6
 			}
 		}, before);
+		if (kind !== "all") applyFilter();
 	}
 	function refresh() {
 		if (!(!body || Date.now() - fetchedAt > REFRESH_MS)) return Promise.resolve();
@@ -242,6 +391,13 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 			return body;
 		},
 		load: refresh,
+		get kind() {
+			return kind;
+		},
+		setKind(next) {
+			kind = next;
+			applyFilter();
+		},
 		setEnabled(on) {
 			enabled = on;
 			if (on) {
@@ -265,4 +421,4 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 		}
 	};
 }
-export { EVENTS_URL, EVENT_LAYERS, createEventLayer, distanceText, eventCardView, eventLabel, eventModalView, eventPoints, eventRowView, eventRows, eventTapInfo };
+export { EVENTS_URL, EVENT_KINDS, EVENT_LAYERS, EVENT_LOOK, createEventLayer, distanceText, eventCardView, eventKind, eventKindColor, eventKindCounts, eventLabel, eventLookId, eventModalView, eventPoints, eventRowView, eventRows, eventTapInfo };

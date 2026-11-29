@@ -86,9 +86,9 @@ import { ExitPillars, StationNameLayer } from "./map/platform.mjs";
 import { createTrainPlanner } from "./trains/plan.mjs";
 import { createLiveFeed } from "./trains/live_feed.mjs";
 import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
-import { createEventLayer, eventModalView, eventRowView, eventRows, eventTapInfo } from "./map/events.mjs";
+import { EVENT_KINDS, createEventLayer, eventKindCounts, eventModalView, eventRowView, eventRows, eventTapInfo } from "./map/events.mjs";
 import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
-import { clearEventList, drawEventList } from "./components/event_list.mjs";
+import { EventKinds, clearEventList, drawEventList } from "./components/event_list.mjs";
 import { EventButtons } from "./components/map_controls.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "./lib/journey_map_style.mjs";
 import { createBusLayer } from "./bus/layer.mjs";
@@ -2294,7 +2294,8 @@ map.on("load", () => {
 	eventLayer = createEventLayer({
 		map,
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
-		theme: effectiveTheme()
+		theme: effectiveTheme(),
+		onLoad: () => drawEventKinds()
 	});
 	eventLayer.setEnabled(eventsOn);
 	{
@@ -3012,19 +3013,22 @@ function setEvents(on) {
 	eventsOn = on;
 	prefs.set("events", on ? "on" : "off");
 	settingsMenu.press("toggleEvents", on);
+	if (!on) eventLayer?.setKind("all");
 	eventLayer?.setEnabled(on);
 	drawEventButtons();
+	drawEventKinds();
 	appBridge?.prefsChanged(prefsState());
 }
 var eventCtrl = document.createElement("span");
 eventCtrl.className = "event-ctrl";
 function pressEvents() {
-	if (eventsOn) {
-		setEvents(false);
-		return;
-	}
-	setEvents(true);
+	if (!eventsOn) setEvents(true);
+	if (eventListRedraw) return;
 	openEventList();
+}
+function hideEvents() {
+	setEvents(false);
+	closeSheet();
 }
 function drawEventButtons() {
 	K(k(EventButtons, {
@@ -3047,30 +3051,67 @@ function openEventList() {
 	const state = () => {
 		const body = layer.body;
 		if (!body) return failed ? { kind: "failed" } : { kind: "loading" };
-		const rows = eventRows(body, from);
+		const rows = eventRows(body, from, layer.kind);
 		return {
 			kind: "rows",
 			note: `${note} · ${rows.length}곳`,
 			rows: rows.map((row) => ({
 				i: row.i,
 				place: eventRowView(row)
-			}))
+			})),
+			filtered: layer.kind !== "all"
 		};
 	};
+	const draw = () => drawEventList(sheetBody, {
+		state: state(),
+		onPick: openListedEvent,
+		onHide: hideEvents
+	});
 	const token = openSheetView((body) => {
+		eventListRedraw = () => {
+			if (token === sheetUI.sheetToken) draw();
+		};
 		drawEventList(body, {
 			state: state(),
-			onPick: openListedEvent
+			onPick: openListedEvent,
+			onHide: hideEvents
 		});
-		return () => clearEventList(body);
+		return () => {
+			eventListRedraw = null;
+			clearEventList(body);
+		};
 	});
 	if (!layer.body) layer.load().then(() => {
 		failed = !layer.body;
-		if (token === sheetUI.sheetToken) drawEventList(sheetBody, {
-			state: state(),
-			onPick: openListedEvent
-		});
+		if (token === sheetUI.sheetToken) draw();
+		drawEventKinds();
 	});
+}
+var eventListRedraw = null;
+function eventKindTabs() {
+	const counts = eventKindCounts(eventLayer?.body ?? null), now = eventLayer?.kind ?? "all";
+	return EVENT_KINDS.map((kind) => ({
+		id: kind.id,
+		name: kind.name,
+		count: counts[kind.id],
+		pressed: kind.id === now
+	}));
+}
+function setEventKind(kind) {
+	eventLayer?.setKind(kind);
+	drawEventKinds();
+	eventListRedraw?.();
+}
+var eventKindBox = document.createElement("div");
+eventKindBox.className = "event-kind-float";
+function drawEventKinds() {
+	if (!eventKindBox.isConnected) document.getElementById("map")?.append(eventKindBox);
+	const show = eventsOn && !!eventLayer?.body;
+	eventKindBox.hidden = !show;
+	K(show ? k(EventKinds, {
+		tabs: eventKindTabs(),
+		onKind: setEventKind
+	}) : null, eventKindBox);
 }
 function routeToEvent(event) {
 	journey.openWith("to", {
