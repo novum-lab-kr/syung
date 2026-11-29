@@ -1,9 +1,9 @@
 import { serverUrl } from "../lib/server_url.mjs";
+import { courseView } from "../lib/course.mjs";
 import { clearPanel, drawStationSheet } from "./station_sheet.mjs";
 import { TRAIN_SHEET_CSS } from "../components/train_sheet.mjs";
 import { drawTrainSheet } from "./train_sheet.mjs";
 import { LIVE_NOTICE_CSS } from "../components/live_notice.mjs";
-import { courseView } from "../lib/course.mjs";
 // web/ui/popups.mts
 function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainPose, trackPoint, mercStop, TRAIN_MIN_PX, TRAIN_ICON_RATIO, trainIcon, trainBodyPx, canRide, laneOffsetPx, cityViaduct, seatPickerHTML, seatLabel, rideRows, rider, openSheetView, follow, sheetUI, sheetBody, followBtn, live }) {
 	function trainState(plan) {

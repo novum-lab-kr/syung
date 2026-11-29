@@ -112,13 +112,20 @@ function CoursePlaceCard({ place }) {
 		]
 	});
 }
-function Course({ course }) {
+function Course({ course, where = "" }) {
 	return /* @__PURE__ */ a("div", {
 		class: "course",
-		children: [/* @__PURE__ */ a("div", {
-			class: "course-h",
-			children: /* @__PURE__ */ a("span", { children: "오늘 뭐 하지?" })
-		}), course.places.map((place) => /* @__PURE__ */ a(CoursePlaceCard, { place }))]
+		children: [
+			/* @__PURE__ */ a("div", {
+				class: "course-h",
+				children: /* @__PURE__ */ a("span", { children: "오늘 뭐 하지?" })
+			}),
+			where && /* @__PURE__ */ a("p", {
+				class: "course-where",
+				children: where
+			}),
+			course.places.map((place) => /* @__PURE__ */ a(CoursePlaceCard, { place }))
+		]
 	});
 }
 function StationSheet({ name, chips, exits, state, course }) {
@@ -183,4 +190,4 @@ function StationSheet({ name, chips, exits, state, course }) {
 		]
 	});
 }
-export { CoursePlaceCard, StationSheet };
+export { Course, CoursePlaceCard, StationSheet };

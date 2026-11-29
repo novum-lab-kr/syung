@@ -2,7 +2,16 @@ import { appMapMode, serverUrl } from "./server_url.mjs";
 import { endName, findStations, inkOn, mergeHits, sameSpot, swappedEnds } from "./place-search.mjs";
 import { createTimeWheel } from "./time-wheel.mjs";
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from "./ride-along.mjs";
+import { courseView } from "./course.mjs";
 // web/lib/journey-ui.mts
+function arrivalStation(plan) {
+	const ride = plan.legs.filter((leg) => leg.type === "ride" || leg.type === "bus").at(-1);
+	const id = ride?.type === "ride" ? ride.stations?.at(-1) : void 0;
+	return ride && Number.isInteger(id) ? {
+		id,
+		name: ride.to ?? ""
+	} : null;
+}
 var HERE_NAME = "내 위치";
 var PICK_ZOOM = 16;
 var SEEK_LIMIT_MS = 1e4;
@@ -484,6 +493,34 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 		} catch (error) {
 			console.warn("지도에 경로를 그리지 못했어요", error);
 		}
+		showNear(last.d.plans[index]);
+	}
+	const nearAsked = /* @__PURE__ */ new Map();
+	let nearWant = 0;
+	function showNear(plan) {
+		const station = plan ? arrivalStation(plan) : null;
+		nearWant = station?.id ?? 0;
+		view.near = null;
+		if (!station) {
+			paint();
+			return;
+		}
+		let ask = nearAsked.get(station.id);
+		if (!ask) {
+			ask = fetch(serverUrl(`./api/course?station=${station.id}`), { cache: "no-store" }).then(async (res) => res.ok ? courseView(await res.json()) : null).catch(() => null);
+			nearAsked.set(station.id, ask);
+			ask.then((course) => {
+				if (!course) nearAsked.delete(station.id);
+			});
+		}
+		ask.then((course) => {
+			if (nearWant !== station.id) return;
+			view.near = course ? {
+				station: station.name,
+				course
+			} : null;
+			paint();
+		});
 	}
 	function filter(kind) {
 		last.tab = kind;
@@ -1013,4 +1050,4 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 		reroute
 	};
 }
-export { initJourney, keepPickable, routeSteps, routeTrack, soonestWhen, trackParts, wheelDate };
+export { arrivalStation, initJourney, keepPickable, routeSteps, routeTrack, soonestWhen, trackParts, wheelDate };

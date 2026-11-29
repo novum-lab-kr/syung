@@ -51,6 +51,44 @@ function eventCardView(event) {
 		image: safeLink(event.image)
 	};
 }
+function eventModalView(event) {
+	return {
+		name: event.name.trim(),
+		kind: event.category.trim(),
+		venue: event.venue.trim(),
+		date: event.date.trim(),
+		fee: event.free ? "무료" : event.fee.trim(),
+		link: safeLink(event.link),
+		image: safeLink(event.image)
+	};
+}
+function metresBetween(lat1, lng1, lat2, lng2) {
+	const rad = Math.PI / 180, dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+	const half = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+	return 12742e3 * Math.asin(Math.min(1, Math.sqrt(half)));
+}
+function distanceText(metres) {
+	const tens = Math.round(metres / 10) * 10;
+	return tens < 1e3 ? `${Math.max(10, tens)}m` : `${(metres / 1e3).toFixed(1)}km`;
+}
+function eventRows(body, from) {
+	const rows = [];
+	(body?.ok ? body.events : []).forEach((event, i) => {
+		if (!Number.isFinite(event.lat) || !Number.isFinite(event.lng) || !event.name.trim()) return;
+		rows.push({
+			i,
+			event,
+			metres: metresBetween(from.lat, from.lng, event.lat, event.lng)
+		});
+	});
+	return rows.sort((left, right) => left.metres - right.metres);
+}
+function eventRowView(row) {
+	return {
+		...eventCardView(row.event),
+		walk: distanceText(row.metres)
+	};
+}
 function eventTapInfo(event) {
 	return {
 		name: event.name.trim(),
@@ -137,6 +175,10 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 		get enabled() {
 			return enabled;
 		},
+		get body() {
+			return body;
+		},
+		load: refresh,
 		setEnabled(on) {
 			enabled = on;
 			if (on) {
@@ -160,4 +202,4 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 		}
 	};
 }
-export { EVENTS_URL, EVENT_LAYERS, createEventLayer, eventCardView, eventLabel, eventPoints, eventTapInfo };
+export { EVENTS_URL, EVENT_LAYERS, createEventLayer, distanceText, eventCardView, eventLabel, eventModalView, eventPoints, eventRowView, eventRows, eventTapInfo };

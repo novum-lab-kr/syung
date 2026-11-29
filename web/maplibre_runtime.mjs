@@ -4,8 +4,9 @@ import { appMapMode, serverUrl } from "./lib/server_url.mjs";
 import "./lib/place-search.mjs";
 import "./lib/time-wheel.mjs";
 import "./lib/ride-along.mjs";
+import "./lib/course.mjs";
 import { initJourney } from "./lib/journey-ui.mjs";
-import "./npm/preact/dist/preact.mjs";
+import { createElement as k, render as K } from "./npm/preact/dist/preact.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
 import "./lib/where_motion.mjs";
 import "./npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
@@ -18,6 +19,7 @@ import "./components/journey_summary.mjs";
 import "./components/time_field.mjs";
 import "./components/journey_when.mjs";
 import "./components/segmented.mjs";
+import "./components/station_sheet.mjs";
 import { clearJourney, drawJourney, drawJourneyBar } from "./ui/journey_sheet.mjs";
 import "./modes/basic/park.mjs";
 import "./modes/coaster/metrics.mjs";
@@ -29,12 +31,10 @@ import { COCKPIT_NEAR_M, nearMatrix, seatLabel, seatPickerHTML } from "./modes/c
 import { createCoasterRide } from "./modes/coaster/ride.mjs";
 import "./components/sheet_frame.mjs";
 import { createBottomSheet } from "./ui/sheet.mjs";
-import "./components/station_sheet.mjs";
 import "./ui/station_sheet.mjs";
 import "./components/train_sheet.mjs";
 import "./ui/train_sheet.mjs";
 import "./components/live_notice.mjs";
-import "./lib/course.mjs";
 import { createPopups } from "./ui/popups.mjs";
 import { clearBusSheet, drawBusSheet } from "./bus/sheet_view.mjs";
 import "./components/drawer.mjs";
@@ -44,6 +44,7 @@ import { settingsMenu } from "./ui/settings_menu.mjs";
 import { createJourneyMap } from "./ui/journey.mjs";
 import { createRideAlong } from "./ui/ride_along.mjs";
 import { rideAlertSink } from "./ui/ride_alerts.mjs";
+import "./npm/preact/hooks/dist/hooks.mjs";
 import "./components/ride_arrival.mjs";
 import "./components/layer_sheet.mjs";
 import { drawRideCard } from "./components/ride_card.mjs";
@@ -85,8 +86,10 @@ import { ExitPillars, StationNameLayer } from "./map/platform.mjs";
 import { createTrainPlanner } from "./trains/plan.mjs";
 import { createLiveFeed } from "./trains/live_feed.mjs";
 import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
-import { createEventLayer, eventCardView, eventTapInfo } from "./map/events.mjs";
-import { clearEventSheet, drawEventSheet } from "./components/event_sheet.mjs";
+import { createEventLayer, eventModalView, eventRowView, eventRows, eventTapInfo } from "./map/events.mjs";
+import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
+import { clearEventList, drawEventList } from "./components/event_list.mjs";
+import { EventButtons } from "./components/map_controls.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "./lib/journey_map_style.mjs";
 import { createBusLayer } from "./bus/layer.mjs";
 import { AvatarRenderer, avatarScale, createMyMotion, registerAvatar } from "./map/avatar.mjs";
@@ -689,7 +692,6 @@ var BASE_PR = map.getPixelRatio();
 var BASE_FOV = map.getVerticalFieldOfView();
 var eventLayer = null;
 var busLayer = null;
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 var me = createMyMotion();
 var GPS = {
 	enableHighAccuracy: true,
@@ -2290,6 +2292,20 @@ map.on("load", () => {
 		theme: effectiveTheme()
 	});
 	eventLayer.setEnabled(eventsOn);
+	{
+		const geoGroup = map.getContainer().querySelector(".maplibregl-ctrl-top-right>.maplibregl-ctrl-group");
+		if (geoGroup) geoGroup.append(eventCtrl);
+		else map.addControl({
+			onAdd: () => {
+				const group = document.createElement("div");
+				group.className = "maplibregl-ctrl maplibregl-ctrl-group";
+				group.append(eventCtrl);
+				return group;
+			},
+			onRemove: () => eventCtrl.remove()
+		}, "top-right");
+		drawEventButtons();
+	}
 	busLayer = createBusLayer({
 		map,
 		phone: PHONE,
@@ -2992,7 +3008,75 @@ function setEvents(on) {
 	prefs.set("events", on ? "on" : "off");
 	settingsMenu.press("toggleEvents", on);
 	eventLayer?.setEnabled(on);
+	drawEventButtons();
 	appBridge?.prefsChanged(prefsState());
+}
+var eventCtrl = document.createElement("span");
+eventCtrl.className = "event-ctrl";
+function pressEvents() {
+	if (eventsOn) {
+		setEvents(false);
+		return;
+	}
+	setEvents(true);
+	openEventList();
+}
+function drawEventButtons() {
+	K(k(EventButtons, {
+		on: eventsOn,
+		onPress: pressEvents
+	}), eventCtrl);
+}
+function openEventList() {
+	const layer = eventLayer;
+	if (!layer) return;
+	sheetUI.following = null;
+	sheetUI.followBus = null;
+	sheetUI.sheetTrain = null;
+	followBtn.hidden = true;
+	const here = myLocation, from = here ? {
+		lng: here[0],
+		lat: here[1]
+	} : map.getCenter(), note = `${here ? "내 위치" : "지도 가운데"}에서 가까운 차례`;
+	let failed = false;
+	const state = () => {
+		const body = layer.body;
+		if (!body) return failed ? { kind: "failed" } : { kind: "loading" };
+		const rows = eventRows(body, from);
+		return {
+			kind: "rows",
+			note: `${note} · ${rows.length}곳`,
+			rows: rows.map((row) => ({
+				i: row.i,
+				place: eventRowView(row)
+			}))
+		};
+	};
+	const token = openSheetView((body) => {
+		drawEventList(body, {
+			state: state(),
+			onPick: openListedEvent
+		});
+		return () => clearEventList(body);
+	});
+	if (!layer.body) layer.load().then(() => {
+		failed = !layer.body;
+		if (token === sheetUI.sheetToken) drawEventList(sheetBody, {
+			state: state(),
+			onPick: openListedEvent
+		});
+	});
+}
+function routeToEvent(event) {
+	journey.openWith("to", {
+		name: event.name.trim(),
+		lat: event.lat,
+		lng: event.lng
+	});
+}
+function openListedEvent(i) {
+	const event = eventLayer?.body?.events[i];
+	if (event) showEventModal(event);
 }
 function openEvent(point) {
 	const event = eventLayer?.pickAt(point);
@@ -3001,15 +3085,24 @@ function openEvent(point) {
 		appBridge.eventTap(eventTapInfo(event));
 		return true;
 	}
-	sheetUI.following = null;
-	sheetUI.followBus = null;
-	sheetUI.sheetTrain = null;
-	followBtn.hidden = true;
-	openSheetView((body) => {
-		drawEventSheet(body, eventCardView(event));
-		return () => clearEventSheet(body);
-	});
+	showEventModal(event);
 	return true;
+}
+var eventModalBox = document.createElement("div");
+document.body.append(eventModalBox);
+function closeEventModal() {
+	clearEventModal(eventModalBox);
+}
+function showEventModal(event) {
+	clearEventModal(eventModalBox);
+	drawEventModal(eventModalBox, {
+		view: eventModalView(event),
+		onRoute: () => {
+			closeEventModal();
+			routeToEvent(event);
+		},
+		onClose: closeEventModal
+	});
 }
 function prefsState() {
 	return {

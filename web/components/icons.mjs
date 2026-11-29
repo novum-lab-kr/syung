@@ -28,4 +28,36 @@ var DOWN = /* @__PURE__ */ a("svg", {
 	"stroke-linejoin": "round",
 	children: /* @__PURE__ */ a("path", { d: "m6 9 6 6 6-6" })
 });
-export { BUS, DOWN, WALK };
+var ROUTE = /* @__PURE__ */ a("svg", {
+	viewBox: "0 0 24 24",
+	"aria-hidden": "true",
+	fill: "none",
+	stroke: "currentColor",
+	"stroke-width": "2",
+	"stroke-linecap": "round",
+	"stroke-linejoin": "round",
+	children: [
+		/* @__PURE__ */ a("circle", {
+			cx: "6",
+			cy: "19",
+			r: "2"
+		}),
+		/* @__PURE__ */ a("circle", {
+			cx: "18",
+			cy: "5",
+			r: "2"
+		}),
+		/* @__PURE__ */ a("path", { d: "M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7" })
+	]
+});
+var EXTERNAL = /* @__PURE__ */ a("svg", {
+	viewBox: "0 0 24 24",
+	"aria-hidden": "true",
+	fill: "none",
+	stroke: "currentColor",
+	"stroke-width": "2",
+	"stroke-linecap": "round",
+	"stroke-linejoin": "round",
+	children: [/* @__PURE__ */ a("path", { d: "M14 4h6v6M20 4l-9 9" }), /* @__PURE__ */ a("path", { d: "M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" })]
+});
+export { BUS, DOWN, EXTERNAL, ROUTE, WALK };

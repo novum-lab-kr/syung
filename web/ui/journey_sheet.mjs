@@ -5,8 +5,17 @@ import { RouteCard, RouteFailed, RouteLoading, RouteNote } from "../components/r
 import { JourneyBar, JourneySummary } from "../components/journey_summary.mjs";
 import { JourneyWhen } from "../components/journey_when.mjs";
 import { Segmented } from "../components/segmented.mjs";
+import { Course } from "../components/station_sheet.mjs";
 // web/ui/journey_sheet.tsx
-function Result({ result, actions }) {
+var nearWhere = (station) => station ? `${station.endsWith("역") ? station : `${station}역`} 근처` : "";
+var Near = ({ near }) => /* @__PURE__ */ a("div", {
+	class: "station-sheet jnear",
+	children: /* @__PURE__ */ a(Course, {
+		course: near.course,
+		where: nearWhere(near.station)
+	})
+});
+function Result({ result, near, actions }) {
 	if (result.kind === "none") return null;
 	if (result.kind === "loading") return /* @__PURE__ */ a(RouteLoading, {});
 	if (result.kind === "failed") return /* @__PURE__ */ a(RouteFailed, {
@@ -39,6 +48,7 @@ function Result({ result, actions }) {
 				onGo: (pick) => actions.go(pick)
 			}))
 		}),
+		near && /* @__PURE__ */ a(Near, { near }),
 		/* @__PURE__ */ a(RouteNote, {})
 	] });
 }
@@ -120,6 +130,7 @@ function JourneySheet({ view, actions }) {
 				id: "jResult",
 				children: /* @__PURE__ */ a(Result, {
 					result: view.result,
+					near: view.near ?? null,
 					actions
 				})
 			})
