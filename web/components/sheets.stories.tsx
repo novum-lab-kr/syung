@@ -49,12 +49,13 @@ const ModalStory = ({ index }:{ index:number }) => { const event = SAMPLE_EVENTS
 export const 행사_모달:StoryObj = { name: '문화행사 모달 · 그림', render: () => <ModalStory index={0} /> };
 export const 행사_모달_그림없음:StoryObj = { name: '문화행사 모달 · 그림 없음 · 링크 없음 · 긴 이름', render: () => <ModalStory index={3} /> };
 // 오늘 문화행사 목록(지도 오른쪽 위 별 단추): 시청 근처에서 가까운 차례
-const listRows = ():EventListState => { const rows = eventRows(SAMPLE_EVENTS, { lat: 37.5657, lng: 126.9769 }); return { kind: 'rows', note: `지도 가운데에서 가까운 차례 · ${rows.length}곳`, rows: rows.map(row => ({ i: row.i, place: eventRowView(row) })) }; };
-const ListStory = ({ state }:{ state:EventListState }) => <Sheet><EventList state={state} onPick={() => {}} /></Sheet>;
+const listRows = ():EventListState => { const rows = eventRows(SAMPLE_EVENTS, { lat: 37.5657, lng: 126.9769 }); return { kind: 'rows', note: `지도 가운데에서 가까운 차례 · ${rows.length}곳`, rows: rows.map(row => ({ i: row.i, place: eventRowView(row) })), filtered: false }; };
+const ListStory = ({ state }:{ state:EventListState }) => <Sheet><EventList state={state} onPick={() => {}} onHide={() => {}} /></Sheet>;
 export const 행사_목록:StoryObj = { name: '오늘 문화행사 목록 · 가까운 차례', render: () => <ListStory state={listRows()} /> };
 export const 행사_목록_받는중:StoryObj = { name: '오늘 문화행사 목록 · 받는 중', render: () => <ListStory state={{ kind: 'loading' }} /> };
 export const 행사_목록_못받음:StoryObj = { name: '오늘 문화행사 목록 · 못 받음', render: () => <ListStory state={{ kind: 'failed' }} /> };
-export const 행사_목록_없음:StoryObj = { name: '오늘 문화행사 목록 · 오늘 0곳', render: () => <ListStory state={{ kind: 'rows', note: '', rows: [] }} /> };
+export const 행사_목록_없음:StoryObj = { name: '오늘 문화행사 목록 · 오늘 0곳', render: () => <ListStory state={{ kind: 'rows', note: '', rows: [], filtered: false }} /> };
+export const 행사_목록_분류없음:StoryObj = { name: '오늘 문화행사 목록 · 고른 분류 0곳', render: () => <ListStory state={{ kind: 'rows', note: '', rows: [], filtered: true }} /> };
 // 길찾기 결과의 도착역 근처(ui/journey_sheet.tsx Near 와 같은 모양)
 const nearCourse = courseView(SAMPLE_COURSE);
 export const 길찾기_도착역_근처:StoryObj = { name: '길찾기 결과 · 도착역 근처 오늘 뭐 하지?', render: () => <Sheet><div class="journey done"><div class="station-sheet jnear">{nearCourse && <Course course={nearCourse} where="시청역 근처" />}</div></div></Sheet> };
