@@ -404,6 +404,19 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .sheet .station-sheet .exits{display:flex;flex-wrap:wrap;gap:5px;margin-top:var(--space-2)}
 .sheet .station-sheet .exit{min-width:24px;height:24px;padding:0 7px;border-radius:var(--radius-8);background:#ffd200;color:#1d1d1d;font-size:var(--text-12);font-weight:var(--weight-extrabold);display:inline-flex;align-items:center;justify-content:center;gap:2px;box-shadow:var(--shadow-edge-chip)}
 .sheet .station-sheet .exit i{font-style:normal;font-size:var(--text-11)}
+/* 역 시트 「내려서 갈 곳」: 노란 칸 하나(제목 · 장소 카드들 · 상권 한 줄 · 출처) — 도착 · 출구 목록 사이에서 한눈에 보이게 */
+.sheet .station-sheet .course{display:grid;gap:var(--space-2);margin-top:18px;padding:14px var(--space-3) var(--space-3);border:1.5px solid var(--syung);border-radius:var(--radius-18);background:var(--selected)}
+.sheet .station-sheet .course-h{font-family:var(--round);font-size:var(--text-18);color:var(--ink);margin-bottom:2px}
+.sheet .station-sheet .course-place{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3);border-radius:var(--radius-14);background:var(--paper);box-shadow:var(--shadow-edge-chip)}
+.sheet .station-sheet .course-thumb{flex:none;width:56px;height:56px;border-radius:var(--radius-12);object-fit:cover;background:var(--selected)}
+.sheet .station-sheet .course-text{display:grid;gap:2px;min-width:0;flex:1}
+.sheet .station-sheet .course-text b{font-size:var(--text-15);font-weight:var(--weight-bold);overflow-wrap:anywhere}
+.sheet .station-sheet .course-text .muted{color:var(--muted);font-size:var(--text-12-5)}
+.sheet .station-sheet .course-event{color:var(--secondary);font-size:var(--text-12-5);overflow-wrap:anywhere}
+.sheet .station-sheet .course-link{flex:none;display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:var(--radius-pill);background:var(--syung);color:var(--syung-ink);font-size:var(--text-13);font-weight:var(--weight-bold);text-decoration:none;box-shadow:var(--shadow-edge)}
+.sheet .station-sheet .course-link:hover{background:var(--syung-deep)}
+.sheet .station-sheet .course-area{color:var(--secondary);font-size:var(--text-12-5);font-weight:var(--weight-semibold)}
+.sheet .station-sheet .course-src{color:var(--muted);font-size:var(--text-11)}
 
 
 /* ---- 길찾기 (lib/journey-ui.mjs) ---- */
