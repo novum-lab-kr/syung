@@ -34,7 +34,8 @@ export interface BusSelection { kind: string; id: string }
 // 칸은 web/ui/app_bridge.mts ThemeState · PrefsState · SkyState 와 같다
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 export interface ThemeState { choice: ThemeChoice; theme: 'light' | 'dark'; note: string }
-export interface PrefsState { prebuild: boolean; saver: boolean; speed: number; speedNote: string }
+// events 는 행사 층을 아는 지도만 준다(옛 지도에는 없다 — 스위치를 숨긴다)
+export interface PrefsState { prebuild: boolean; saver: boolean; speed: number; speedNote: string; events?: boolean }
 export interface SkyMotion { clouds: string | null; fall: string | null; trainSpeed: number }
 export interface SkyState { layers: { back: string; sun: string; front: string }; temp: string | null; sunset: string; sunrise: string; night: boolean; label: string | null; motion: SkyMotion }
 
@@ -52,7 +53,7 @@ export type AppCommand =
   | { type: 'setTheme'; choice: ThemeChoice }
   // 지금 시트 높이(화면 px) — 따라가기 · 경로 맞추기가 이만큼 위로 잡는다
   | { type: 'setPadding'; bottom: number }
-  | { type: 'setPref'; key: 'prebuild' | 'saver'; value: boolean }
+  | { type: 'setPref'; key: 'prebuild' | 'saver' | 'events'; value: boolean }
   | { type: 'setPref'; key: 'speed'; value: number }
   | SheetCommand;
 
@@ -105,8 +106,10 @@ function themeOf(value: unknown): ThemeState | null {
 }
 function prefsOf(value: unknown): PrefsState | null {
   if (!isRecord(value)) return null;
-  const { prebuild, saver, speed, speedNote } = value;
-  return typeof prebuild === 'boolean' && typeof saver === 'boolean' && isNumber(speed) && isString(speedNote) ? { prebuild, saver, speed, speedNote } : null;
+  const { prebuild, saver, speed, speedNote, events } = value;
+  if (typeof prebuild !== 'boolean' || typeof saver !== 'boolean' || !isNumber(speed) || !isString(speedNote)) return null;
+  if (events !== undefined && typeof events !== 'boolean') return null;
+  return { prebuild, saver, speed, speedNote, ...(events === undefined ? {} : { events }) };
 }
 function skyOf(value: Record<string, unknown>): SkyState | null {
   const { layers, temp, sunset, sunrise, night, label, motion } = value;
