@@ -281,3 +281,24 @@ class MemberConfig:
                    apple_client_id=_env("APPLE_CLIENT_ID", "").strip(),
                    apple_client_secret=_env("APPLE_CLIENT_SECRET", "").strip(),
                    developer_ids=frozenset(int(part) for part in _env("SYUNG_DEVELOPER_IDS", "").split(",") if part.strip().isdigit()))
+
+
+@dataclass
+class CourseConfig:
+    """역에서 내려 갈 곳(/api/course, 2026-11-29): 서울 열린데이터광장 문화행사(culturalEventInfo) · 상권 추정매출(VwsmTrdarSelngQq) ·
+    상권영역(TbgisTrdarRelm) + 카카오 카테고리 검색 + 손으로 다듬은 역(data/course/curated.json).
+    SEOUL_OPENAPI_KEY 는 열린데이터광장 「일반 인증키」(openapi.seoul.go.kr:8088) — 없으면 문화행사 · 상권은 빼고 답한다.
+    카카오는 장소 검색과 같은 KAKAO_REST_KEY, 걷는 시간은 길찾기와 같은 OSRM_URL."""
+    seoul_key: str = field(default="", repr=False)
+    kakao_key: str = field(default="", repr=False)
+    osrm_url: str = "http://127.0.0.1:5000"
+    cache_dir: Path = Path("/var/lib/subway-live/course")
+    curated_file: Path = ROOT / "data" / "course" / "curated.json"
+
+    @classmethod
+    def from_env(cls) -> CourseConfig:
+        return cls(seoul_key=_env("SEOUL_OPENAPI_KEY", "").strip(),
+                   kakao_key=_env("KAKAO_REST_KEY", "").strip(),
+                   osrm_url=_env("OSRM_URL", "http://127.0.0.1:5000").rstrip("/"),
+                   cache_dir=Path(_env("SYUNG_COURSE_CACHE_DIR", "/var/lib/subway-live/course")),
+                   curated_file=Path(_env("SYUNG_COURSE_CURATED", str(ROOT / "data/course/curated.json"))))

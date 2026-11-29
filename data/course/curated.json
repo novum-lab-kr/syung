@@ -1,0 +1,4 @@
+{
+  "about": "역 정보창 「내려서 갈 곳」에 먼저 보일 장소(직접 다듬은 것 — 계획서 D2 섞기). 역마다 places 3곳까지, 모자라면 서버가 공공데이터 · 카카오로 채운다. station 은 역 이름(신촌 · 양평처럼 이름이 겹치는 역은 id 로 — data/ktdb-gtfs-2025/capital-metro.json nodes 의 id). place: name · kind(event|sight|culture|cafe|food) · lat · lng · link(상세 · 예매 · 제휴 주소) · source(출처 표시 문구, 없으면 \"슝\")",
+  "stations": []
+}
