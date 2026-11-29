@@ -89,11 +89,12 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		}
 		drawnSigns = items;
 		showSigns(items.length > 0);
+		const still = REDUCED.matches || live.saver;
 		const signOptions = {
 			dpr: SW / Math.max(1, W),
 			dark: effectiveTheme() === "dark",
 			now,
-			still: REDUCED.matches
+			still
 		};
 		drawStationSigns(sctx, lit.size ? items.filter((item) => !lit.has(item)) : items, {
 			...signOptions,
@@ -117,7 +118,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			sctx.restore();
 		}
 		const cover = live.coveredFrom;
-		if ((cover === null || items.some((sign) => signBounds(sctx, sign).left < cover)) && !REDUCED.matches && !signTimer && !document.hidden) signTimer = setTimeout(() => {
+		if ((cover === null || items.some((sign) => signBounds(sctx, sign).left < cover)) && !still && !signTimer && !document.hidden) signTimer = setTimeout(() => {
 			signTimer = 0;
 			if (!map.isMoving() && signMatrix && !(live.trainFrameDue - performance.now() < Math.max(40, live.frameMs))) drawSigns(signMatrix);
 		}, live.frameMs);

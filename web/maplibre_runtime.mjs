@@ -2133,6 +2133,9 @@ map.on("load", () => {
 			get frameMs() {
 				return frameMs();
 			},
+			get saver() {
+				return saverOn;
+			},
 			get trainFrameDue() {
 				return trainTimer ? trainAt : Infinity;
 			},
