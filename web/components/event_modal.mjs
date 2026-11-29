@@ -4,6 +4,16 @@ import { EXTERNAL, ROUTE } from "./icons.mjs";
 import { useEffect as A, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";
 import { LayerSheet } from "./layer_sheet.mjs";
 // web/components/event_modal.tsx
+var ZOOM = /* @__PURE__ */ a("svg", {
+	viewBox: "0 0 24 24",
+	"aria-hidden": "true",
+	fill: "none",
+	stroke: "currentColor",
+	"stroke-width": "2.2",
+	"stroke-linecap": "round",
+	"stroke-linejoin": "round",
+	children: /* @__PURE__ */ a("path", { d: "M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6" })
+});
 var CLOSE = /* @__PURE__ */ a("svg", {
 	viewBox: "0 0 24 24",
 	"aria-hidden": "true",
@@ -14,16 +24,27 @@ var CLOSE = /* @__PURE__ */ a("svg", {
 	children: /* @__PURE__ */ a("path", { d: "M6 6l12 12M18 6L6 18" })
 });
 function EventModal({ view, onRoute, onClose }) {
-	const [open, setOpen] = d(false), [broken, setBroken] = d(false), closeBtn = T(null);
+	const [open, setOpen] = d(false), [broken, setBroken] = d(false), [zoom, setZoom] = d(false);
+	const zoomRef = T(zoom), zoomBtn = T(null), zoomBox = T(null), root = T(null);
+	const zoomByKey = T(false);
+	zoomRef.current = zoom;
 	const hasImage = Boolean(view.image) && !broken;
+	const focusCard = () => {
+		const card = root.current?.querySelector(".login-card");
+		if (!card) return;
+		card.tabIndex = -1;
+		card.focus({ preventScroll: true });
+	};
 	A(() => {
 		const frame = requestAnimationFrame(() => setOpen(true));
-		closeBtn.current?.focus({ preventScroll: true });
+		focusCard();
 		const key = (event) => {
-			if (event.key === "Escape") {
-				event.stopImmediatePropagation();
-				onClose();
-			}
+			if (event.key !== "Escape") return;
+			event.stopImmediatePropagation();
+			if (zoomRef.current) {
+				zoomByKey.current = true;
+				setZoom(false);
+			} else onClose();
 		};
 		window.addEventListener("keydown", key, true);
 		return () => {
@@ -31,39 +52,67 @@ function EventModal({ view, onRoute, onClose }) {
 			window.removeEventListener("keydown", key, true);
 		};
 	}, []);
+	const zoomOpened = T(false);
+	A(() => {
+		if (zoom) zoomBox.current?.focus({ preventScroll: true });
+		else if (zoomOpened.current && zoomByKey.current) zoomBtn.current?.focus({ preventScroll: true });
+		else if (zoomOpened.current) focusCard();
+		zoomOpened.current = zoom;
+		zoomByKey.current = false;
+	}, [zoom]);
 	const facts = [
 		["장소", view.venue],
 		["날짜", view.date],
 		["요금", view.fee]
 	].filter(([, text]) => text);
 	return /* @__PURE__ */ a("div", {
+		ref: root,
 		class: `login-sheet event-modal${open ? " open" : ""}`,
 		onClick: (event) => {
 			if (event.target.classList.contains("login-scrim")) onClose();
 		},
-		children: /* @__PURE__ */ a(LayerSheet, {
+		children: [/* @__PURE__ */ a(LayerSheet, {
 			labelledBy: "eventModalTitle",
 			children: [
 				/* @__PURE__ */ a("div", {
-					class: "em-media",
-					children: [hasImage ? /* @__PURE__ */ a("img", {
-						class: "em-img",
-						src: view.image,
-						alt: "",
-						decoding: "async",
-						referrerpolicy: "no-referrer",
-						onError: () => setBroken(true)
-					}) : /* @__PURE__ */ a("div", {
-						class: "em-face",
-						"aria-hidden": "true"
-					}), /* @__PURE__ */ a("button", {
-						type: "button",
-						class: "profile-x em-x",
-						"aria-label": "닫기",
-						ref: closeBtn,
-						onClick: onClose,
-						children: CLOSE
-					})]
+					class: `em-media${hasImage ? " has-img" : ""}`,
+					children: [
+						hasImage && /* @__PURE__ */ a("img", {
+							class: "em-blur",
+							src: view.image,
+							alt: "",
+							"aria-hidden": "true",
+							decoding: "async",
+							referrerpolicy: "no-referrer"
+						}),
+						hasImage ? /* @__PURE__ */ a("img", {
+							class: "em-img",
+							src: view.image,
+							alt: "",
+							decoding: "async",
+							referrerpolicy: "no-referrer",
+							onError: () => setBroken(true),
+							onClick: () => setZoom(true)
+						}) : /* @__PURE__ */ a("div", {
+							class: "em-face",
+							"aria-hidden": "true"
+						}),
+						hasImage && /* @__PURE__ */ a("button", {
+							type: "button",
+							class: "em-zoom-btn",
+							"aria-label": "그림 크게 보기",
+							ref: zoomBtn,
+							onClick: () => setZoom(true),
+							children: ZOOM
+						}),
+						/* @__PURE__ */ a("button", {
+							type: "button",
+							class: "profile-x em-x",
+							"aria-label": "닫기",
+							onClick: onClose,
+							children: CLOSE
+						})
+					]
 				}),
 				/* @__PURE__ */ a("h2", {
 					id: "eventModalTitle",
@@ -94,7 +143,28 @@ function EventModal({ view, onRoute, onClose }) {
 					})]
 				})
 			]
-		})
+		}), zoom && hasImage && /* @__PURE__ */ a("div", {
+			class: "em-zoom",
+			role: "dialog",
+			"aria-label": "행사 그림 크게 보기",
+			tabIndex: -1,
+			ref: zoomBox,
+			onClick: (event) => {
+				zoomByKey.current = event.detail === 0;
+				setZoom(false);
+			},
+			children: [/* @__PURE__ */ a("img", {
+				src: view.image,
+				alt: view.name,
+				decoding: "async",
+				referrerpolicy: "no-referrer"
+			}), /* @__PURE__ */ a("button", {
+				type: "button",
+				class: "profile-x em-zoom-x",
+				"aria-label": "크게 보기 닫기",
+				children: CLOSE
+			})]
+		})]
 	});
 }
 var drawEventModal = (box, props) => K(/* @__PURE__ */ a(EventModal, { ...props }), box);
