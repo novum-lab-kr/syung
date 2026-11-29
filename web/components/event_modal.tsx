@@ -16,7 +16,7 @@ const CLOSE = <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="cu
 
 export function EventModal({ view, onRoute, onClose }:EventModalProps) {
   const [open, setOpen] = useState(false), [broken, setBroken] = useState(false), [zoom, setZoom] = useState(false), closeBtn = useRef<HTMLButtonElement>(null);
-  const zoomRef = useRef(zoom);
+  const zoomRef = useRef(zoom), zoomBtn = useRef<HTMLButtonElement>(null), zoomClose = useRef<HTMLButtonElement>(null);
   zoomRef.current = zoom;
   const hasImage = Boolean(view.image) && !broken;
   useEffect(() => {
@@ -30,13 +30,20 @@ export function EventModal({ view, onRoute, onClose }:EventModalProps) {
     window.addEventListener('keydown', key, true);
     return () => { cancelAnimationFrame(frame); window.removeEventListener('keydown', key, true); };
   }, []);
+  // 크게 보기를 열면 초점을 그 닫기로, 닫으면 크게 보기 단추로 돌려준다(키보드 · 화면 읽기)
+  const zoomOpened = useRef(false);
+  useEffect(() => {
+    if (zoom) zoomClose.current?.focus({preventScroll: true});
+    else if (zoomOpened.current) zoomBtn.current?.focus({preventScroll: true});
+    zoomOpened.current = zoom;
+  }, [zoom]);
   const facts = [['장소', view.venue], ['날짜', view.date], ['요금', view.fee]].filter(([, text]) => text);
   return <div class={`login-sheet event-modal${open ? ' open' : ''}`} onClick={event => { if ((event.target as HTMLElement).classList.contains('login-scrim')) onClose(); }}>
     <LayerSheet labelledBy="eventModalTitle">
       <div class={`em-media${hasImage ? ' has-img' : ''}`}>
         {hasImage && <img class="em-blur" src={view.image} alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer" />}
         {hasImage ? <img class="em-img" src={view.image} alt="" decoding="async" referrerpolicy="no-referrer" onError={() => setBroken(true)} onClick={() => setZoom(true)} /> : <div class="em-face" aria-hidden="true"></div>}
-        {hasImage && <button type="button" class="em-zoom-btn" aria-label="그림 크게 보기" onClick={() => setZoom(true)}>{ZOOM}</button>}
+        {hasImage && <button type="button" class="em-zoom-btn" aria-label="그림 크게 보기" ref={zoomBtn} onClick={() => setZoom(true)}>{ZOOM}</button>}
         <button type="button" class="profile-x em-x" aria-label="닫기" ref={closeBtn} onClick={onClose}>{CLOSE}</button>
       </div>
       <h2 id="eventModalTitle" class="em-name">{view.name}</h2>
@@ -49,7 +56,7 @@ export function EventModal({ view, onRoute, onClose }:EventModalProps) {
     </LayerSheet>
     {zoom && hasImage && <div class="em-zoom" role="dialog" aria-label="행사 그림 크게 보기" onClick={() => setZoom(false)}>
       <img src={view.image} alt={view.name} decoding="async" referrerpolicy="no-referrer" />
-      <button type="button" class="profile-x em-zoom-x" aria-label="크게 보기 닫기">{CLOSE}</button>
+      <button type="button" class="profile-x em-zoom-x" aria-label="크게 보기 닫기" ref={zoomClose}>{CLOSE}</button>
     </div>}
   </div>;
 }
