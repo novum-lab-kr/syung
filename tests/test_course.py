@@ -170,6 +170,34 @@ class CourseTest(unittest.TestCase):
         self.assertEqual(service.find_station("1")[0]["id"], 1)
         self.assertEqual(service.find_station("신촌"), (None, 2))
         self.assertEqual(service.find_station("없는역"), (None, 0))
+        self.assertEqual(service.find_station("²"), (None, 0))   # isdigit 참 · int 불가 글자
+
+    def test_cache_write_failure_still_delays_next_fetch(self):
+        fake = Fake()
+        service = make(fake, self.tmp.name)
+
+        def broken(name, body):
+            raise PermissionError("read-only")
+        service._cache.write = broken   # pyright: ignore — 시험: 캐시 폴더에 못 쓴다
+        first = service.course(CITY_HALL)
+        self.assertEqual(first["places"][0]["kind"], "event")   # 메모리에는 반영
+        service._answers.clear()
+        service.course(CITY_HALL)
+        self.assertEqual(sum(1 for call in fake.calls if call == ("all", "culturalEventInfo", ())), 1)   # 요청마다 다시 받지 않는다
+
+    def test_unexpected_refresh_error_delays_next_fetch(self):
+        calls = []
+
+        def boom(key, service, *filters):
+            calls.append(service)
+            raise KeyError("odd")
+        service = make(Fake(), self.tmp.name)
+        service._fetch_all = boom
+        service._fetch = lambda *args: (1, [{}])
+        service.course(CITY_HALL)
+        service._answers.clear()
+        service.course(CITY_HALL)
+        self.assertEqual(calls, ["culturalEventInfo"])
 
     def test_route_errors(self):
         services = SimpleNamespace(course=make(Fake(), self.tmp.name))

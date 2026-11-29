@@ -183,7 +183,7 @@ class CourseService:
 
     def find_station(self, raw: str) -> tuple[dict[str, Any] | None, int]:
         """역 이름이나 id(숫자) → (역, 같은 이름 수). 이름이 겹치면(신촌 · 양평) (None, 2)."""
-        if raw.isdigit():
+        if raw.isascii() and raw.isdigit():   # '²' 처럼 isdigit 만 참인 글자는 이름으로 본다(int 가 ValueError)
             hits = [s for s in self.stations() if s["id"] == int(raw)]
         else:
             name = raw.removesuffix("역") if raw.endswith("역") and raw != "역" else raw
@@ -224,12 +224,27 @@ class CourseService:
             self._busy = True
         self._spawn(lambda: self._refresh(want_events, want_areas))
 
+    def _save(self, name: str, body: dict[str, Any]) -> None:
+        """파일 캐시 쓰기 — 실패해도(폴더 권한 · 디스크) 받은 자료는 메모리에 쓰고 다음 받기는 제 수명대로 미룬다."""
+        try:
+            self._cache.write(name, body)
+        except OSError as exc:
+            self._log(f"캐시 쓰기 실패 {name} {type(exc).__name__}")
+
     def _refresh(self, want_events: bool, want_areas: bool) -> None:
         try:
             if want_events:
                 self._refresh_events()
             if want_areas:
                 self._refresh_areas()
+        except Exception as exc:   # 예상 밖 오류도 다음 요청마다 다시 받지 않게 미룬다
+            self._log(f"받기 처리 오류 {type(exc).__name__}")
+            with self._lock:
+                later = self._monotonic() + FAIL_SECONDS
+                if want_events:
+                    self._next_events = max(self._next_events, later)
+                if want_areas:
+                    self._next_areas = max(self._next_areas, later)
         finally:
             with self._lock:
                 self._busy = False
@@ -245,7 +260,7 @@ class CourseService:
             return
         today = self._clock().date().isoformat()
         events = [event for row in rows if (event := slim_event(row)) and event["end"] >= today]
-        self._cache.write("events", {"savedAt": time.time(), "rows": events})
+        self._save("events", {"savedAt": time.time(), "rows": events})
         with self._lock:
             self._events, self._next_events = events, self._monotonic() + EVENT_SECONDS
 
@@ -267,7 +282,7 @@ class CourseService:
                 self._next_areas = self._monotonic() + FAIL_SECONDS
             return
         areas = build_areas(relm, sales)
-        self._cache.write("areas", {"savedAt": time.time(), "quarter": quarter, "areas": areas})
+        self._save("areas", {"savedAt": time.time(), "quarter": quarter, "areas": areas})
         with self._lock:
             self._areas, self._quarter, self._next_areas = areas, quarter, self._monotonic() + AREA_SECONDS
 
