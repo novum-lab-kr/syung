@@ -15,6 +15,11 @@ var LABEL = {
 		halo: "#141414"
 	}
 };
+var LABEL_CHARS = 8;
+function eventLabel(name) {
+	const chars = Array.from(name.trim());
+	return chars.length <= LABEL_CHARS ? chars.join("") : `${chars.slice(0, LABEL_CHARS).join("").trimEnd()}…`;
+}
 function eventPoints(body) {
 	const features = [];
 	(body?.ok ? body.events : []).forEach((event, i) => {
@@ -27,7 +32,7 @@ function eventPoints(body) {
 			},
 			properties: {
 				i,
-				name: event.name.trim()
+				name: eventLabel(event.name)
 			}
 		});
 	});
@@ -155,4 +160,4 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 		}
 	};
 }
-export { EVENTS_URL, EVENT_LAYERS, createEventLayer, eventCardView, eventPoints, eventTapInfo };
+export { EVENTS_URL, EVENT_LAYERS, createEventLayer, eventCardView, eventLabel, eventPoints, eventTapInfo };
