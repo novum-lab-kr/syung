@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {eventPoints,eventCardView,eventTapInfo,createEventLayer,EVENTS_URL} from '../web/map/events.mts';
+import {eventLabel,eventPoints,eventCardView,eventTapInfo,createEventLayer,EVENTS_URL} from '../web/map/events.mts';
 
 const show={name:' 겨울 사진전 ',category:'전시/미술',venue:'구민회관',date:'2026-11-20~2026-12-31',free:true,fee:'',lat:37.5,lng:127.03,link:'https://culture.seoul.go.kr/x',image:'https://culture.seoul.go.kr/img?id=1'};
 const body=events=>({ok:true,date:'2026-11-29',events,attribution:['서울 열린데이터광장 문화행사 정보(OA-15486)'],updatedAt:'2026-11-29T18:00:00+09:00'});
@@ -61,4 +61,14 @@ test('누르기: 켜져 있을 때만 그 자리 행사 · 받기 실패는 조�
   const broken=createEventLayer({map:fakeMap(),fetcher:async()=>{throw new Error('끊김')},theme:'light'});
   broken.setEnabled(true);await new Promise(r=>setTimeout(r,0));
   assert.equal(broken.pickAt({x:1,y:1}),null);
+});
+
+test('지도 이름표는 8글자 넘으면 앞 8글자 + … (정보창은 전체)',()=>{
+  assert.equal(eventLabel(' 겨울 사진전 '),'겨울 사진전');
+  assert.equal(eventLabel('가나다라마바사아'),'가나다라마바사아');
+  assert.equal(eventLabel('2026 서울 빛초롱 축제'),'2026 서울…');
+  assert.equal(eventLabel('서울 겨울 빛 축제와 공연'),'서울 겨울 빛…');
+  const long={...show,name:'2026 서울 빛초롱 축제'};
+  assert.equal(eventPoints(body([long])).features[0].properties.name,'2026 서울…');
+  assert.equal(eventCardView(long).name,'2026 서울 빛초롱 축제');
 });

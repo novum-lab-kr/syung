@@ -20,12 +20,19 @@ const DOT = '#e8467c';
 const LABEL = { light: { color: '#141414', halo: '#ffffff' }, dark: { color: '#f4f1e8', halo: '#141414' } } as const;
 type Theme = keyof typeof LABEL;
 
+// 지도 이름표 글자: 길면 앞 8글자 + 「…」 한 줄(글자 단위로 셈 · 자른 끝 공백은 지움). 정보창은 전체 이름 그대로
+const LABEL_CHARS = 8;
+export function eventLabel(name:string):string {
+  const chars = Array.from(name.trim());
+  return chars.length <= LABEL_CHARS ? chars.join('') : `${chars.slice(0, LABEL_CHARS).join('').trimEnd()}…`;
+}
+
 // 응답 → 지도 점(좌표가 숫자가 아니거나 이름이 빈 행사는 뺀다). i 는 응답 events 의 자리 — 누르면 그 행사를 찾는다
 export function eventPoints(body:EventsResponse | null):EventPoints {
   const features:EventPoint[] = [];
   (body?.ok ? body.events : []).forEach((event, i) => {
     if (!Number.isFinite(event.lat) || !Number.isFinite(event.lng) || !event.name.trim()) return;
-    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [event.lng, event.lat] }, properties: { i, name: event.name.trim() } });
+    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [event.lng, event.lat] }, properties: { i, name: eventLabel(event.name) } });
   });
   return { type: 'FeatureCollection', features };
 }
