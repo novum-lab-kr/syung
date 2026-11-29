@@ -48,6 +48,7 @@ import {StationNameLayer,ExitPillars} from './map/platform.mts';   // 승강장 
 import {createTrainPlanner} from './trains/plan.mts';   // 열차 예측
 import {createLiveFeed} from './trains/live_feed.mts';   // 실시간 열차 받기 · 기록
 import {trainLayerClass,buildingDepthClass} from './trains/draw.mts';   // 열차 그리기 · 건물 깊이
+import {createEventLayer,eventCardView,eventTapInfo} from './map/events.mts';import {drawEventSheet,clearEventSheet} from './components/event_sheet.tsx';import './lib/course.mts';   // 문화행사 층(설정 「지도에 보기」 · 기본 꺼짐)과 누른 행사의 정보창 — 그 둘이 부르는 셈도 같은 단계에서 요청
 import {createBusLayer} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
 import {registerBusLook} from './bus/mesh.mts';   // 버스 모양 등록(조선 가마)
 import {AvatarRenderer,createMyMotion,registerAvatar,avatarScale,AVATAR_MINZOOM} from './map/avatar.mts';   // 내 위치 캐릭터(줌 15 부터 점 대신)
@@ -368,6 +369,7 @@ let repaintTimer=0,repaintAt=0;   // coaster: keep map repaint scheduling outsid
 function repaintSoon(ms:number){const at=performance.now()+ms;if(repaintTimer&&repaintAt<=at)return;clearTimeout(repaintTimer);repaintAt=at;repaintTimer=setTimeout(()=>{repaintTimer=0;for(const f of animFrame)f();map.triggerRepaint()},ms)}
 const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:35,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':'내 위치 찾기','GeolocateControl.LocationNotAvailable':'내 위치를 쓸 수 없어요'}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
 const BASE_PR=map.getPixelRatio(),BASE_FOV=map.getVerticalFieldOfView();   // 지도 캔버스 픽셀 비율 · 시야각(레트로일 때만 바꾼다 — syncPixels)
+let eventLayer:ReturnType<typeof createEventLayer>|null=null;   // 문화행사 층(지도가 뜬 뒤 만든다)
 let busLayer:ReturnType<typeof createBusLayer>|null=null;   // bus: owns its loading, viewport culling and animation lifecycle
 map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
 // My location (no station popup opens by itself; tap a station for its trains).
@@ -785,7 +787,7 @@ map.on('load',()=>{
   // 역 이름표(캔버스 그림)를 눌렀으면 열차보다 역 — 그 아래를 지나는 열차가 먼저 골라지던 것(2026-11-28 사용성 조사 #2). 타고 가기 중엔 지금처럼 역 정보창을 열지 않는다
   const signStation=(point:{x:number,y:number})=>{if(rideAlong.active)return null;const id=overlay.stationSignAt(point);return id==null?null:byId.get(+id)??null};
   const tapStation=(st:MapStation|undefined,lngLat:Parameters<typeof showStationPopup>[1])=>{if(appBridge){if(st)appBridge.stationTap(st)}else showStationPopup(st,lngLat)};
-  map.on('click',e=>{if(rider.ride)return;if(map.queryRenderedFeatures(e.point,{layers:['stations','stations-casing']}).length)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl)openTrain(pl);else if(busLayer?.selectAt(e.point,{stops:!rideAlong.active})){if(busLayer.selection?.kind==='bus')followBusStart(busLayer.selection.id)}else if(!sheetBusy())closeSheet()});   // bus: 누른 버스는 따라간다 · 하는 중인 시트는 빈 곳을 눌러도 둔다   // bus: subway picking keeps priority
+  map.on('click',e=>{if(rider.ride)return;if(map.queryRenderedFeatures(e.point,{layers:['stations','stations-casing']}).length)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl)openTrain(pl);else if(openEvent(e.point)){}else if(busLayer?.selectAt(e.point,{stops:!rideAlong.active})){if(busLayer.selection?.kind==='bus')followBusStart(busLayer.selection.id)}else if(!sheetBusy())closeSheet()});   // bus: 누른 버스는 따라간다 · 하는 중인 시트는 빈 곳을 눌러도 둔다   // bus: subway picking keeps priority
   map.on('click','stations',e=>{if(rider.ride)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl){openTrain(pl);return}if(rideAlong.active)return;   // 타고 가기 중엔 역 정보창을 열지 않는다(열차는 위에서 그대로)
   const p=e.features![0]!.properties;tapStation(byId.get(+p.id),e.lngLat)});
   map.on('mouseenter','stations',()=>map.getCanvas().style.cursor='pointer');
@@ -802,6 +804,8 @@ map.on('load',()=>{
   let sunTimer=0;const sunSoon=()=>{clearTimeout(sunTimer);sunTimer=setTimeout(()=>{if(!map.isMoving())updateSun()},400)};   // not mid-pan (as the walls): moveend runs it
   map.on('moveend',sunSoon);map.on('sourcedata',e=>{if(e.sourceId==='ofm'&&e.isSourceLoaded&&e.tile)sunSoon()});
   addBasemap();
+  // 문화행사 층: 역 이름표 밑 · 켜져 있을 때만 받는다(설정에서 켠 이 기기 값 그대로)
+  eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme()});eventLayer.setEnabled(eventsOn);
   // bus: below subway lines, using the existing detail sheet and settings controls.
   busLayer=createBusLayer({map,phone:PHONE,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),frameMs,requestRender:()=>trainFrameSoon(0),getExitCoordinates:()=>Object.values(exits).flat() as unknown as ReturnType<BusDeps['getExitCoordinates']&{}>,onSelect:view=>{   // bus: redraw only the train canvas; reserve exit pillars
     if(appBridge){sheetUI.following=null;sheetUI.followBus=null;return appBus(view)}   // 앱 지도 모드: 웹 시트 대신 앱에(busTap · busUpdate)
@@ -855,7 +859,7 @@ function appActions(){return {
   startRide:(id:string,seat:{car:number;row:number;side:number})=>{if(!canRide())throw Error('롤코 모드에서만 탈 수 있다');if(rider.ride)throw Error('이미 타는 중');if(!hasTrain(id))throw Error('지금 지도에 없는 열차');
     rider.seat=seat;startRide(id)},
   stopRide:()=>stopRide(false),   // 내려도 웹 열차 시트는 열지 않는다(앱이 연다)
-  setPref:(key:string,value:boolean|number)=>{if(key==='prebuild')setPrebuild(!!value);else if(key==='saver')setSaver(!!value);
+  setPref:(key:string,value:boolean|number)=>{if(key==='prebuild')setPrebuild(!!value);else if(key==='saver')setSaver(!!value);else if(key==='events')setEvents(!!value);
     else{if(modeCtl.current!=='coaster')throw Error('롤코 모드에서만 속도를 바꾼다');void setCoaster(true,value as number)}},   // 웹도 속도 단추는 롤코 모드에서만 보인다
   skyOpen:(open:boolean)=>{if(open)void theme.openSky(false);else theme.closeSky()},   // 날씨를 받아 sky 를 다시 보낸다(움직임은 앱이 그린다)
   closeBus:()=>needBus().clearSelection(),
@@ -892,7 +896,7 @@ html[data-theme=dark] .maplibregl-ctrl-group .map-toggle[aria-pressed=false],htm
 let wallsNow=()=>{};   // the train canvas's building walls, again (set up with it)
 const prefs=createUserPrefs();   // 내 설정: 이 기기에 고른 테마 · 지도 색(허용 값만)
 saverOn=prefs.get('saver')==='on'||location.hash.includes('saver');   // 절전: 이 기기에 고른 값(주소 #saver 로도 — 폰 비교용)
-const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as ThemeDeps['cityPalette'],applyCityStyle:(m,o)=>applyCityStyle(m as unknown as CityStyleMap,{...o,groundLight:nightNow().ground}),applyGroundTexture:applyGroundTexture as unknown as ThemeDeps['applyGroundTexture'],syncCity,updateSun,focusRoute,journeyMap,rider,prefs,onTheme:state=>appBridge?.themeChanged(state),onSky:sky=>appBridge?.sky(sky),live:{get settings(){return modeCtl.settings()},get busLayer(){return busLayer},get ready(){return ready},get myLocation(){return myLocation}}});
+const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as ThemeDeps['cityPalette'],applyCityStyle:(m,o)=>applyCityStyle(m as unknown as CityStyleMap,{...o,groundLight:nightNow().ground}),applyGroundTexture:applyGroundTexture as unknown as ThemeDeps['applyGroundTexture'],syncCity,updateSun,focusRoute,journeyMap,rider,prefs,onTheme:state=>appBridge?.themeChanged(state),onSky:sky=>appBridge?.sky(sky),live:{get settings(){return modeCtl.settings()},get busLayer(){return busLayer},get eventLayer(){return eventLayer},get ready(){return ready},get myLocation(){return myLocation}}});
 // 앞에서 만든 층 · 1인칭이 값으로 받아 간 이름이라 끌어올려지는 함수로 남긴다(부르는 건 테마를 만든 뒤)
 function effectiveTheme(){return theme.effectiveTheme()}
 function mapPalette(t?:Theme){return t===undefined?theme.mapPalette():theme.mapPalette(t)}
@@ -1052,9 +1056,15 @@ const setJoseon=(on:boolean)=>setSimcity(on,true);
 function setPrebuild(on:boolean){prebuildOn=on;prefs.set('prebuild',on?'on':'off');menu.press('togglePrebuild',on);if(on)prebuildCity();appBridge?.prefsChanged(prefsState())}
 // 절전 버튼: 바꾸면 이 기기에 저장, 바로 다음 프레임부터
 function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.press('toggleSaver',on);trainFrameSoon(0);appBridge?.prefsChanged(prefsState())}
-function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote()}}
-menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);
-menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn)}});
+// 문화행사 층 스위치: 바꾸면 이 기기에 저장 · 켜면 그때 받는다 — 앱의 setPref events 도 같은 길(prefsState.events)
+let eventsOn=prefs.get('events')==='on';
+function setEvents(on:boolean){eventsOn=on;prefs.set('events',on?'on':'off');menu.press('toggleEvents',on);eventLayer?.setEnabled(on);appBridge?.prefsChanged(prefsState())}
+// 누른 자리의 행사 → 작은 정보창(역 정보창 행사 카드 모양). 행사가 없으면 false(버스 고르기 · 시트 닫기로 넘어간다)
+function openEvent(point:{x:number;y:number}){const event=eventLayer?.pickAt(point);if(!event)return false;if(appBridge){appBridge.eventTap(eventTapInfo(event));return true}   // 앱 지도 모드: 웹 정보창(.sheet 는 숨김) 대신 앱에(eventTap)
+  sheetUI.following=null;sheetUI.followBus=null;sheetUI.sheetTrain=null;followBtn.hidden=true;openSheetView(body=>{drawEventSheet(body,eventCardView(event));return ()=>clearEventSheet(body)});return true}
+function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn}}
+menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleEvents',eventsOn);
+menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn)}});
 // ---- settings (header hamburger → right drawer): on/off switches ----
 {
   map.on('zoom',syncZoomOut);syncZoomOut();   // 축소하면 기본 지하철

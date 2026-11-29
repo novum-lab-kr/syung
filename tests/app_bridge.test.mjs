@@ -40,7 +40,7 @@ const ride = {type: 'ride', line: '2호선', stations: [1, 2, 3], trainNo: null}
 const bus = {type: 'bus', path: [[127, 37.5], [127.01, 37.51]], route: '472'};
 // ready 에 싣는 지도 상태(다리 v2) — 시험용 가짜 값
 const theme = {choice: 'auto', theme: 'light', note: '지금은 낮이라 밝게'};
-const prefs = {prebuild: false, saver: false, speed: 1, speedNote: '실시간'};
+const prefs = {prebuild: false, saver: false, speed: 1, speedNote: '실시간', events: false};
 const info = (mode = 'basic', modes = ['basic', 'simcity', 'coaster']) => ({mode, modes, colors: {'2호선': '#00A84D'}, theme, prefs});
 
 test('앱 → 지도 메시지: 글자(JSON) · 객체 모두 받고 칸을 검사한다', () => {
@@ -128,6 +128,7 @@ test('다리 v2 앱 → 지도: 새 명령의 칸 검사', () => {
   assert.deepEqual(ok({type: 'startRide', id: 'x', seat: {car: 1, row: 2, side: -1}}).command, {type: 'startRide', id: 'x', seat: {car: 1, row: 2, side: -1}});
   assert.deepEqual(ok({type: 'setPref', key: 'saver', value: true}).command, {type: 'setPref', key: 'saver', value: true});
   assert.deepEqual(ok({type: 'setPref', key: 'speed', value: 20}).command, {type: 'setPref', key: 'speed', value: 20});
+  assert.deepEqual(ok({type: 'setPref', key: 'events', value: true}).command, {type: 'setPref', key: 'events', value: true});   // 문화행사 층(2026-11-29 더하기만)
   assert.deepEqual(ok({type: 'skyOpen', open: false}).command, {type: 'skyOpen', open: false});
   assert.deepEqual(ok({type: 'busRoute', routeId: '100100118'}).command, {type: 'busRoute', routeId: '100100118'});
   assert.deepEqual(ok({type: 'busStopView', what: 'follow'}).command, {type: 'busStopView', what: 'follow'});
@@ -136,7 +137,7 @@ test('다리 v2 앱 → 지도: 새 명령의 칸 검사', () => {
     {type: 'watchTrain', id: ''}, {type: 'followTrain', id: 3}, {type: 'followBus'},
     {type: 'startRide', id: 'x'}, {type: 'startRide', id: 'x', seat: {car: 0, row: 1, side: 1}}, {type: 'startRide', id: 'x', seat: {car: 1, row: 1.5, side: 1}},
     {type: 'startRide', id: 'x', seat: {car: 1, row: 1, side: 0}},
-    {type: 'setPref', key: 'prebuild', value: 'on'}, {type: 'setPref', key: 'speed', value: 3}, {type: 'setPref', key: 'volume', value: 1},
+    {type: 'setPref', key: 'prebuild', value: 'on'}, {type: 'setPref', key: 'events', value: 'on'}, {type: 'setPref', key: 'speed', value: 3}, {type: 'setPref', key: 'volume', value: 1},
     {type: 'skyOpen', open: 1}, {type: 'busRoute'}, {type: 'busStopView', what: 'map'},
   ]) {
     const result = ok(bad);
@@ -154,8 +155,9 @@ test('다리 v2: 지도에 없는 일은 failed · 있는 일은 그대로 넘�
   sent.length = 0;
   bridge.receive({type: 'startRide', id: 'a', seat: {car: 2, row: 3, side: 1}});
   bridge.receive({type: 'setPref', key: 'speed', value: 5});
+  bridge.receive({type: 'setPref', key: 'events', value: true});
   bridge.receive({type: 'busStopView', what: 'route'});
-  assert.deepEqual(done, [['ride', 'a', {car: 2, row: 3, side: 1}], ['speed', 5], ['stop', 'route']]);
+  assert.deepEqual(done, [['ride', 'a', {car: 2, row: 3, side: 1}], ['speed', 5], ['events', true], ['stop', 'route']]);
   const quiet = console.error;console.error = () => {};
   try { bridge.receive({type: 'skyOpen', open: true}) } finally { console.error = quiet }
   assert.equal(sent.pop().code, 'failed');
@@ -171,6 +173,7 @@ test('다리 v2 지도 → 앱: 같은 값은 다시 안 보내고 · ready 전�
   bridge.followChanged('2호선:2045');
   bridge.trainUpdate({id: 'x', dest: '성수행', now: '', raw: null, ride: null});   // ready 전 열차 · 버스 자료는 버린다
   bridge.busTap({}, {kind: 'stop', id: '1'});
+  bridge.eventTap({name: 'x', category: '', venue: '', date: '', free: true, fee: '', link: '', image: '', walk: null});
   assert.equal(sent.length, 0);
   bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
   assert.deepEqual(sent.map(message => message.type), ['ready', 'sky', 'followChanged']);
@@ -257,6 +260,7 @@ function tapEmptyMap({app, hidden = true, following = null, followBus = null, se
     appBridge: app ? {} : null, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
     busLayer: {selection, followView: () => followView, selectAt: () => false},
     rider: {ride: null}, map: {on: (_name, handler) => { context.tap = handler; }, queryRenderedFeatures: () => []},
+    openEvent: () => false,   // 문화행사 층(꺼짐 — 누른 행사 없음)
     pickTrain: () => null, closeSheet: () => closed.push('closed'), rideAlong: {active: false},   // 타고 가기 중이 아님(정류장 누르기 막기와 상관없는 시험)
     signStation: () => sign, tapStation: station => tapped.push(station.name),   // sign: 누른 자리의 역 이름표(없으면 null)
   });
@@ -339,4 +343,17 @@ test('본체: setPadding · showRoute · clearRoute 가 아래 글 자리를 고
   assert.match(runtimeSource, /clearRoute:\(\)=>\{clearRoute\(\);refreshLive\(\);appRouteLift=0;liftAppNotice\(\)\}/);
   assert.equal(css.match(/--app-notice-lift/g).length, 1);
   assert.match(css.split('\n').find(line => line.includes('--app-notice-lift')), /^html\[data-app=map\] /);
+});
+
+// 문화행사 층(2026-11-29 더하기만): 앱 지도 모드에서 누르면 웹 정보창 대신 eventTap — 같은 행사를 또 눌러도 늘 보낸다
+test('다리 eventTap: ready 뒤 누를 때마다 보낸다', () => {
+  const sent = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  sent.length = 0;
+  const event = {name: '겨울 사진전', category: '전시/미술', venue: '구민회관', date: '2026-11-20~2026-12-31', free: false, fee: '1만원', link: 'https://culture.seoul.go.kr/x', image: '', walk: null};
+  bridge.eventTap(event);
+  bridge.eventTap(event);
+  assert.deepEqual(sent, [{type: 'eventTap', event}, {type: 'eventTap', event}]);
+  assert.match(runtimeSource, /if\(appBridge\)\{appBridge\.eventTap\(eventTapInfo\(event\)\);return true\}/);
 });

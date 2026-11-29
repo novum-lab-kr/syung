@@ -1,6 +1,6 @@
 // 앱 ↔ 지도 다리(웹 쪽): 슝 앱(React Native · Expo)이 웹뷰에 이 지도를 앱 지도 모드(주소 #app — index.html 첫 스크립트가 html[data-app=map])로 띄우면
 // 지도 → 앱: window.ReactNativeWebView.postMessage(JSON 글자) — ready · stationTap · trainTap · modeChanged · error
-//   v2(더하기만): themeChanged · trainUpdate · trainGone · followChanged · rideChanged · prefsChanged · status · sky · busTap · busUpdate · busClosed · rideAlerts
+//   v2(더하기만): themeChanged · trainUpdate · trainGone · followChanged · rideChanged · prefsChanged · status · sky · busTap · busUpdate · busClosed · rideAlerts · eventTap
 // 앱 → 지도: 웹뷰의 postMessage(JSON 글자 — iOS 는 window, Android 는 document 의 message 이벤트) — showRoute · clearRoute · focusStation · setMode
 //   v2(더하기만): setTheme · setPadding · watchTrain · unwatchTrain · followTrain · stopFollow · startRide · stopRide · setPref · skyOpen
 //   · closeBus · followBus · busRoute · busRefresh · busStopView
@@ -25,7 +25,8 @@ export interface TrainInfo {
 // v2 상태 칸(값은 본체가 만든다 — 문장은 웹과 같은 글자)
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 export interface ThemeState { choice:string; theme:'light' | 'dark'; note:string }
-export interface PrefsState { prebuild:boolean; saver:boolean; speed:number; speedNote:string }
+// events: 문화행사 층 켬(2026-11-29 더하기만 — 웹 메뉴 「문화행사」와 같은 값 · 기기 저장 subway-events · 없으면 꺼짐)
+export interface PrefsState { prebuild:boolean; saver:boolean; speed:number; speedNote:string; events:boolean }
 export interface LiveStatus { state:string; text:string }   // state: idle · loading · ok · error(trains/live_feed.mts)
 export interface MapStatus { zoom:number; live:LiveStatus }
 export interface SkyMotion { clouds:string|null; fall:string|null; trainSpeed:number }   // 이름 = brand/sky-<이름>.json · 지하철(sky-train)은 늘
@@ -39,6 +40,8 @@ export interface RideState { riding:boolean; id:string|null; text:string }
 // 타고 가기 알림 예약 하나(계획서 plans/feature/20261111-syung-타고-가기-앱-알림.md 6절): id 예약 이름(같은 id 는 같은 알림 — 때 · 글이 바뀌면 다시 건다) ·
 //  at 울릴 때(1970 기준 ms — 이미 지났으면 바로 띄운다) · title 알림 제목 · body 알림 글('' 이면 글 없이)
 export interface RideAlertInfo { id:string; at:number; title:string; body:string }
+// 지도 문화행사 층에서 누른 행사 하나(2026-11-29 더하기만 · map/events.mts eventTapInfo — 글자는 텍스트로만 · link · image 는 http(s) 거나 '' · walk 는 아직 늘 null)
+export interface EventTapInfo { name:string; category:string; venue:string; date:string; free:boolean; fee:string; link:string; image:string; walk:number|null }
 export interface BusSelection { kind:string; id:string }   // stop · route · bus(bus/layer.mts selection)
 export interface ReadyInfo { mode:string; modes:string[]; colors:Record<string, string>; theme:ThemeState; prefs:PrefsState }
 export type MapMessage =
@@ -54,6 +57,7 @@ export type MapMessage =
   | ({ type:'sky' } & SkyState)
   | { type:'busTap' | 'busUpdate'; view:BusSheetView; selection:BusSelection }
   | { type:'busClosed' }
+  | { type:'eventTap'; event:EventTapInfo }
   | { type:'stationTap'; station:StationInfo }
   | { type:'trainTap'; train:TrainInfo }
   | { type:'modeChanged'; mode:string }
@@ -70,7 +74,7 @@ export type AppCommand =
   | { type:'watchTrain' | 'followTrain' | 'followBus'; id:string }
   | { type:'unwatchTrain' | 'stopFollow' | 'stopRide' | 'closeBus' | 'busRefresh' }
   | { type:'startRide'; id:string; seat:Seat }
-  | { type:'setPref'; key:'prebuild' | 'saver'; value:boolean }
+  | { type:'setPref'; key:'prebuild' | 'saver' | 'events'; value:boolean }
   | { type:'setPref'; key:'speed'; value:number }
   | { type:'skyOpen'; open:boolean }
   | { type:'busRoute'; routeId:string }
@@ -169,7 +173,7 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (!isSeat(data.seat)) return bad('seat 는 { car, row (1 이상 정수), side (-1 · 1) }');
       return { ok:true, command:{ type, id:data.id, seat:{ car:data.seat.car, row:data.seat.row, side:data.seat.side } } };
     case 'setPref':
-      if (data.key === 'prebuild' || data.key === 'saver') {
+      if (data.key === 'prebuild' || data.key === 'saver' || data.key === 'events') {
         if (typeof data.value !== 'boolean') return bad(`${data.key} 의 value 는 참 · 거짓`);
         return { ok:true, command:{ type, key:data.key, value:data.value } };
       }
@@ -177,7 +181,7 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
         if (!isNumber(data.value) || !COASTER_SPEEDS.includes(data.value)) return bad('speed 의 value 는 1 · 5 · 20');
         return { ok:true, command:{ type, key:data.key, value:data.value } };
       }
-      return bad('key 는 prebuild · saver · speed');
+      return bad('key 는 prebuild · saver · events · speed');
     case 'skyOpen':
       if (typeof data.open !== 'boolean') return bad('open 은 참 · 거짓');
       return { ok:true, command:{ type, open:data.open } };
@@ -206,7 +210,7 @@ export interface BridgeActions {
   stopFollow?():void;
   startRide?(id:string, seat:Seat):void;
   stopRide?():void;
-  setPref?(key:'prebuild' | 'saver' | 'speed', value:boolean | number):void;
+  setPref?(key:'prebuild' | 'saver' | 'events' | 'speed', value:boolean | number):void;
   skyOpen?(open:boolean):void;
   closeBus?():void;
   followBus?(id:string):void;
@@ -317,6 +321,8 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
       send(message);
     },
     busUpdate(view:BusSheetView, selection:BusSelection):void { if (busOpen) state({ type:'busUpdate', view, selection }) },
+    // 문화행사: 누름은 늘 보낸다(같은 행사여도 새로 연다 · 닫힘 알림은 없다 — 앱 시트가 제가 닫는다)
+    eventTap(event:EventTapInfo):void { if (actions) send({ type:'eventTap', event }) },
     busClosed():void { if (!busOpen) return; busOpen = false; lastSent.delete('busUpdate'); send({ type:'busClosed' }) },
   };
 }
