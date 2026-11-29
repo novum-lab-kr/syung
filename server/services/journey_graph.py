@@ -606,6 +606,12 @@ def _walk_table(origin: tuple[float, float], nodes: list[Node], reverse: bool = 
     return {n: _pick_exit(origin, ways) for n, ways in found.items()}
 
 
+def _with_access(table: dict[Node, Walk]) -> dict[Node, Walk]:
+    """길찾기의 출발 · 도착 걷기 표: 역(출구)까지 걷기에 땅 위 ↔ 승강장(STATION_ACCESS)을 더한다 — 미터는 그대로, 정류장은 그대로
+    (2026-11-29 사용자 결정 — 전엔 갈아타기 · 경유지 역에서 목적지까지 걷기에만 들었다). 다시 찾은 걷기 한 구간(walk_leg)은 _walk_table 그대로."""
+    return {n: (w[0] + STATION_ACCESS, *w[1:]) if n[0] == "at" else w for n, w in table.items()}
+
+
 def _road_side(road: tuple[tuple[float, float], tuple[float, float]], p: tuple[float, float]) -> int:
     """p 가 큰길 선(두 점을 늘린 직선)의 왼쪽이면 1, 오른쪽이면 -1, 선에서 EXIT_SIDE_MIN_M 안이면 0."""
     (alat, alng), (blat, blng) = road
@@ -1324,8 +1330,8 @@ def plan(origin: tuple[float, float], dest: tuple[float, float], when: datetime,
          open_stream: Callable[[], SearchStream] | None = None) -> Row:
     """run_batch(jobs, seconds): 탐색 여럿을 나란히(JourneyPlanner._run_batch), workers: 늘 workers*2 개씩 돌린다.
     open_stream: 끝나는 대로 받는 통로(JourneyPlanner.open_stream) — 없으면 run_batch 로 묶어 돌린다(_BatchStream)."""
-    start = _walk_table(origin, _near_nodes(origin))
-    goal = _walk_table(dest, _near_nodes(dest), reverse=True)
+    start = _with_access(_walk_table(origin, _near_nodes(origin)))
+    goal = _with_access(_walk_table(dest, _near_nodes(dest), reverse=True))
     straight = _meters(origin, dest)
     t_begin = time.monotonic()
     # close enough to just walk
@@ -1566,11 +1572,12 @@ def plan_via(origin: tuple[float, float], via: tuple[float, float], dest: tuple[
     그 길이 경유지에 닿은 시각(+ 갈아타기 여유)부터 뒤 구간 가장 빠른 길을 같은 탈것으로(없으면 둘 다로) 찾아 이어 붙인다.
     경유지가 역 · 정류장이면(_via_nodes) 앞 구간은 그 역 · 정류장에 닿으면 끝, 뒤 구간은 내린 자리에서 탐색의 갈아타기 규칙대로 출발한다.
     이어 붙인 길에 거르기 · 태그 · 5개 고르기 · 환승 많은 길 뒤로를 그대로 쓴다. 응답 모양은 plan 과 같다."""
-    start = _walk_table(origin, _near_nodes(origin))
+    start = _with_access(_walk_table(origin, _near_nodes(origin)))
     stops = _via_nodes(via)
-    to_via = {n: cast("Walk", (0, 0, "", *_node_point(n))) for n in stops} if stops else _walk_table(via, _near_nodes(via), reverse=True)
-    from_via = _walk_table(via, _near_nodes(via))
-    goal = _walk_table(dest, _near_nodes(dest), reverse=True)
+    to_via = {n: cast("Walk", (0, 0, "", *_node_point(n))) for n in stops} if stops else \
+        _with_access(_walk_table(via, _near_nodes(via), reverse=True))
+    from_via = _with_access(_walk_table(via, _near_nodes(via)))
+    goal = _with_access(_walk_table(dest, _near_nodes(dest), reverse=True))
     t_begin = time.monotonic()
     t0 = when.timestamp()
     # 구간이 걸어갈 만큼 가까우면 걷기도 그 구간 길 하나(plan 의 걸어가기와 같은 기준). 걷기 조회(OSRM)는 탐색 전에 다 하고

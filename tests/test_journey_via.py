@@ -267,9 +267,10 @@ class StationViaTest(unittest.TestCase):
             plans = graph.plan_via(ORIGIN, STATION_VIA, near_dest, WHEN, {}, self.batches(STATION_VIA, first, lambda start, modes: None), 3)["plans"]
         legs = plans[0]["legs"]
         self.assertEqual([l["type"] for l in legs], ["ride", "walk"])
-        self.assertEqual((legs[1]["seconds"], legs[1]["exit"], legs[1]["label"]), (200, "9", "청담역 9번 출구에서 목적지까지"))
+        # 목적지 걷기 표는 역 걷기에 승강장 시간을 더한 것(_with_access — 2026-11-29) — 표에 없는 역을 다시 잴 때와 같다
+        self.assertEqual((legs[1]["seconds"], legs[1]["exit"], legs[1]["label"]), (200 + graph.STATION_ACCESS, "9", "청담역 9번 출구에서 목적지까지"))
         self.assertIn(((37.5200, 127.0550), near_dest), walked)
-        self.assertEqual(plans[0]["arrives"], graph._fmt(T0 + 1800 + 200))
+        self.assertEqual(plans[0]["arrives"], graph._fmt(T0 + 1800 + 200 + graph.STATION_ACCESS))
 
     def test_walking_on_from_a_station_not_in_the_goal_table_is_measured_from_its_exit(self):
         # 목적지 걷기 표에 없는 역이면 경유지 좌표에서 잰 걷기를 빌려 쓰지 않고 목적지에 가장 가까운 출구에서 다시 잰다(Codex 재리뷰 2)
