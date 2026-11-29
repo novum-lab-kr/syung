@@ -37,7 +37,7 @@ export function EventKinds({ tabs, onKind }:{ tabs:EventKindTab[]; onKind:(kind:
     // 고른 칸을 보이게(문서 · 지도는 안 움직이게 줄 안에서만)
     const chip = row.querySelector<HTMLElement>('button[aria-pressed=true]');
     if (chip) {
-      const start = chip.offsetLeft - 12, end = chip.offsetLeft + chip.offsetWidth + 12;
+      const start = chip.offsetLeft - 32, end = chip.offsetLeft + chip.offsetWidth + 32;   // 끝 흐림(28px) 밖으로
       if (start < row.scrollLeft) row.scrollLeft = start;
       else if (end > row.scrollLeft + row.clientWidth) row.scrollLeft = end - row.clientWidth;
     }

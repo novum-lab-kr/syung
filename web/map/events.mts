@@ -61,7 +61,7 @@ const KIND_OF:Record<string, EventKind> = { '전시/미술': 'exhibit', '교육/
 export function eventKind(category:string):EventKind | '' {
   const name = category.trim();
   if (name.startsWith('축제')) return 'festival';
-  return KIND_OF[name] ?? '';
+  return Object.hasOwn(KIND_OF, name) ? KIND_OF[name] ?? '' : '';   // constructor · toString 같은 글자는 표에 없는 것으로
 }
 // 분류마다 핀 색 · 핀 머리 안 그림(2026-11-30 사용자 「마커도 카테고리별로 색상이랑 아이콘」 · 색 6개 확정). 핀 모양 · 흰 테두리는 그대로라 행사인 건 모양으로 알아본다.
 // 토큰에 분류 색이 없어 새로 고른 값 — 노선 색(본체 LINE_COLORS)과 같은 값은 피했다. 공연 = 지금 행사 분홍 · 기타(표에 없는 분류) = 회색 + 별(지금 핀 그림)

@@ -101,7 +101,7 @@ test('행사 목록용 받기: 층이 꺼져 있어도 load 로 받고 body 로 
 
 test('분류 칸: 서울시 분류 → 전시 · 체험 · 공연 · 영화 · 축제 · 표에 없거나 기타는 전체에만',()=>{
   assert.deepEqual(EVENT_KINDS.map(kind=>kind.name),['전체','전시','체험','공연','영화','축제']);
-  const cases={'전시/미술':'exhibit','교육/체험':'program','콘서트':'stage','클래식':'stage','국악':'stage','뮤지컬/오페라':'stage','연극':'stage','무용':'stage','독주/독창회':'stage','영화':'film','축제-문화/예술':'festival',' 축제-전통/역사 ':'festival','기타':'','':''};
+  const cases={'전시/미술':'exhibit','교육/체험':'program','콘서트':'stage','클래식':'stage','국악':'stage','뮤지컬/오페라':'stage','연극':'stage','무용':'stage','독주/독창회':'stage','영화':'film','축제-문화/예술':'festival',' 축제-전통/역사 ':'festival','기타':'','':'','constructor':'','toString':''};
   for(const [category,kind] of Object.entries(cases))assert.equal(eventKind(category),kind,category);
 });
 
