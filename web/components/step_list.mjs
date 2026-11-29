@@ -1,8 +1,8 @@
 import "../lib/journey-ui.mjs";
 import { Component as x, Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
-import { Chip } from "./chip.mjs";
 import { BUS, WALK } from "./icons.mjs";
+import { Chip } from "./chip.mjs";
 // web/components/step_list.tsx
 var BusChips = class extends x {
 	state = {

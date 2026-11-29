@@ -4,6 +4,7 @@ var FALLBACK_LINE_COLOR = "#52646a";
 var SAME_STATION_METRES = 500;
 var METRES_PER_DEGREE = 111320;
 var RAD = Math.PI / 180;
+var squeezed = (text) => text.replace(/\s+/g, "");
 var stationQuery = (query) => query.trim().replace(/역$/, "");
 function findStations(stations, query, colors) {
 	const wanted = stationQuery(query);
@@ -21,6 +22,33 @@ function findStations(stations, query, colors) {
 			color: colors[line.name] || FALLBACK_LINE_COLOR
 		})),
 		...station.id === void 0 ? {} : { stationId: station.id }
+	}));
+}
+var EVENT_LIMIT = 5;
+var EVENT_MIN_QUERY = 2;
+function findEvents(events, query) {
+	const wanted = squeezed(query).toLowerCase();
+	if (Array.from(wanted).length < EVENT_MIN_QUERY) return [];
+	const has = (text) => squeezed(text).toLowerCase().includes(wanted);
+	const rank = (event) => {
+		if (squeezed(event.name).toLowerCase().startsWith(wanted)) return 0;
+		if (has(event.name)) return 1;
+		if (has(event.venue)) return 2;
+		return has(event.category) ? 3 : -1;
+	};
+	return events.map((event, i) => ({
+		event,
+		i,
+		rank: rank(event)
+	})).filter(({ event, rank: order }) => order >= 0 && Number.isFinite(event.lat) && Number.isFinite(event.lng) && !!event.name.trim()).sort((one, other) => one.rank - other.rank || one.i - other.i).slice(0, EVENT_LIMIT).map(({ event, i }) => ({
+		name: event.name.trim(),
+		lat: event.lat,
+		lng: event.lng,
+		event: {
+			i,
+			kind: event.category.trim(),
+			venue: event.venue.trim()
+		}
 	}));
 }
 function metresBetween(one, other) {
@@ -51,20 +79,27 @@ function isStationItself(place, station) {
 	if (rest && !rest.split(/\s+/).every((word) => isLineName(word, station))) return false;
 	return metresBetween(place, station) <= SAME_STATION_METRES;
 }
-var squeezed = (text) => text.replace(/\s+/g, "");
-function mergeHits(stationHits, places, { query = "", here = null } = {}) {
+function mergeHits(stationHits, places, { query = "", here = null, eventHits = [] } = {}) {
 	const wanted = squeezed(query), named = (place) => wanted && squeezed(place.name).includes(wanted) ? 0 : 1;
+	const away = (spot) => here ? { metres: metresBetween(here, spot) } : {};
 	const others = places.filter((place) => !stationHits.some((station) => isStationItself(place, station))).sort((one, other) => named(one) - named(other));
-	return [...stationHits, ...others.map(({ name, address, lat, lng }) => ({
-		name,
-		lat,
-		lng,
-		...address ? { address } : {},
-		...here ? { metres: metresBetween(here, {
+	return [
+		...stationHits,
+		...eventHits.map((hit) => ({
+			...hit,
+			...away(hit)
+		})),
+		...others.map(({ name, address, lat, lng }) => ({
+			name,
 			lat,
-			lng
-		}) } : {}
-	}))];
+			lng,
+			...address ? { address } : {},
+			...away({
+				lat,
+				lng
+			})
+		}))
+	];
 }
 function distanceText(metres) {
 	const rounded = Math.round(metres / 10) * 10;
@@ -115,4 +150,4 @@ function swappedEnds(names, picked, start, hereName) {
 		}
 	};
 }
-export { distanceText, endName, findStations, inkOn, mergeHits, metresBetween, nearestFive, sameSpot, stationQuery, swappedEnds, ticketTime };
+export { distanceText, endName, findEvents, findStations, inkOn, mergeHits, metresBetween, nearestFive, sameSpot, stationQuery, swappedEnds, ticketTime };

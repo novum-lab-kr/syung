@@ -2,6 +2,7 @@ import { distanceText, inkOn } from "../lib/place-search.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { startWhereMotion } from "../lib/where_motion.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
+import { EVENT_PIN } from "./icons.mjs";
 // web/components/place_search.tsx
 var SEARCH = /* @__PURE__ */ a("svg", {
 	viewBox: "0 0 24 24",
@@ -66,6 +67,18 @@ var TRAIN = /* @__PURE__ */ a("svg", {
 		/* @__PURE__ */ a("path", { d: "M9 14.5h.01M15 14.5h.01" })
 	]
 });
+var EVENT = /* @__PURE__ */ a("svg", {
+	viewBox: "0 0 24 24",
+	width: "22",
+	height: "22",
+	"aria-hidden": "true",
+	fill: "none",
+	stroke: "currentColor",
+	"stroke-width": "2",
+	"stroke-linecap": "round",
+	"stroke-linejoin": "round",
+	children: EVENT_PIN
+});
 var HERE = /* @__PURE__ */ a("svg", {
 	viewBox: "0 0 24 24",
 	width: "22",
@@ -119,14 +132,47 @@ function PlaceSearchField({ value = "", label = PLACE_SEARCH_LABEL, onInput = no
 		]
 	});
 }
-function Marked({ name, query }) {
-	const wanted = name.includes(query) ? query : query.replace(/역$/, ""), at = wanted ? name.indexOf(wanted) : -1;
-	if (at < 0) return /* @__PURE__ */ a("b", { children: name });
-	return /* @__PURE__ */ a("b", { children: [
-		name.slice(0, at),
+function marks(text, query) {
+	const wanted = text.includes(query) ? query : query.replace(/역$/, ""), at = wanted ? text.indexOf(wanted) : -1;
+	return at < 0 ? text : /* @__PURE__ */ a(M, { children: [
+		text.slice(0, at),
 		/* @__PURE__ */ a("mark", { children: wanted }),
-		name.slice(at + wanted.length)
+		text.slice(at + wanted.length)
 	] });
+}
+var Marked = ({ name, query }) => /* @__PURE__ */ a("b", { children: marks(name, query) });
+var tileOf = (hit) => {
+	if (hit.lines) return /* @__PURE__ */ a("span", {
+		class: "ps-tile station",
+		children: TRAIN
+	});
+	return hit.event ? /* @__PURE__ */ a("span", {
+		class: "ps-tile event",
+		children: EVENT
+	}) : /* @__PURE__ */ a("span", {
+		class: "ps-tile",
+		children: PIN
+	});
+};
+var metresText = (hit) => hit.metres === void 0 ? "" : distanceText(hit.metres);
+function SubLine({ hit, query }) {
+	if (hit.lines) return /* @__PURE__ */ a(Chips, { hit });
+	if (!hit.event) return /* @__PURE__ */ a("small", { children: [hit.address, metresText(hit)].filter(Boolean).join(" · ") });
+	const parts = [
+		{
+			text: hit.event.kind,
+			mark: false
+		},
+		{
+			text: hit.event.venue,
+			mark: true
+		},
+		{
+			text: metresText(hit),
+			mark: false
+		}
+	].filter((part) => part.text);
+	return /* @__PURE__ */ a("small", { children: parts.map((part, index) => /* @__PURE__ */ a(M, { children: [index > 0 && " · ", part.mark ? marks(part.text, query) : part.text] })) });
 }
 var Chips = ({ hit }) => /* @__PURE__ */ a("span", {
 	class: "ps-chips",
@@ -139,15 +185,15 @@ var PlaceRow = ({ hit, query, onPick = noop }) => /* @__PURE__ */ a("button", {
 	type: "button",
 	class: "ps-row",
 	onClick: () => onPick(hit),
-	children: [/* @__PURE__ */ a("span", {
-		class: hit.lines ? "ps-tile station" : "ps-tile",
-		children: hit.lines ? TRAIN : PIN
-	}), /* @__PURE__ */ a("span", {
+	children: [tileOf(hit), /* @__PURE__ */ a("span", {
 		class: "ps-text",
 		children: [/* @__PURE__ */ a(Marked, {
 			name: hit.name,
 			query
-		}), hit.lines ? /* @__PURE__ */ a(Chips, { hit }) : /* @__PURE__ */ a("small", { children: [hit.address, hit.metres === void 0 ? "" : distanceText(hit.metres)].filter(Boolean).join(" · ") })]
+		}), /* @__PURE__ */ a(SubLine, {
+			hit,
+			query
+		})]
 	})]
 });
 var PlaceList = ({ hits, query, onPick, here }) => /* @__PURE__ */ a("ul", {

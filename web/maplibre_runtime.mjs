@@ -10,9 +10,9 @@ import { createElement as k, render as K } from "./npm/preact/dist/preact.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
 import "./lib/where_motion.mjs";
 import "./npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
+import "./components/icons.mjs";
 import "./components/place_search.mjs";
 import "./components/chip.mjs";
-import "./components/icons.mjs";
 import "./components/step_list.mjs";
 import "./components/route_card.mjs";
 import "./components/journey_summary.mjs";
@@ -1605,7 +1605,12 @@ var journey = initJourney({
 		clearRoute();
 		refreshLive();
 	},
-	rideStart: (plan, toName) => rideAlong.start(plan, toName)
+	rideStart: (plan, toName) => rideAlong.start(plan, toName),
+	events: {
+		list: () => eventLayer?.body?.events ?? null,
+		load: () => eventLayer?.load() ?? Promise.resolve(),
+		open: (hit) => openSearchedEvent(hit)
+	}
 });
 document.getElementById("routeButton").addEventListener("click", () => ticketRouteGone?.());
 var ticketRoute = {
@@ -3077,6 +3082,10 @@ function routeToEvent(event) {
 function openListedEvent(i) {
 	const event = eventLayer?.body?.events[i];
 	if (event) showEventModal(event);
+}
+function openSearchedEvent(hit) {
+	const event = hit.event && eventLayer?.body?.events[hit.event.i];
+	if (event && event.name.trim() === hit.name) showEventModal(event);
 }
 function openEvent(point) {
 	const event = eventLayer?.pickAt(point);

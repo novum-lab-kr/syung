@@ -1,5 +1,5 @@
 import { appMapMode, serverUrl } from "./server_url.mjs";
-import { endName, findStations, inkOn, mergeHits, sameSpot, swappedEnds } from "./place-search.mjs";
+import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, swappedEnds } from "./place-search.mjs";
 import { createTimeWheel } from "./time-wheel.mjs";
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from "./ride-along.mjs";
 import { courseView } from "./course.mjs";
@@ -171,7 +171,7 @@ function wheelDate(time, now = /* @__PURE__ */ new Date()) {
 	return at;
 }
 var TICKET_NO_START = "내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.";
-function initJourney({ openSheetView, closeSheet, map, colors, myLocation, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart }) {
+function initJourney({ openSheetView, closeSheet, map, colors, myLocation, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events }) {
 	const picked = {
 		from: null,
 		to: null
@@ -291,6 +291,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 		}));
 	}
 	let seekTimer = 0, seekSeq = 0;
+	let eventsAskedIn = null;
 	function typed(text) {
 		const search = view.search, query = text.trim(), mine = ++seekSeq, stationHits = findStations(stations, query, colors);
 		const merged = () => {
@@ -300,9 +301,19 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 				here: spot ? {
 					lat: spot[1],
 					lng: spot[0]
-				} : null
+				} : null,
+				eventHits: findEvents(events?.list() ?? [], query)
 			});
 		};
+		if (events && !events.list() && query.length >= 2 && eventsAskedIn !== search) {
+			eventsAskedIn = search;
+			events.load().then(() => {
+				if (view.search === search && search.query === text) {
+					search.hits = merged();
+					paint();
+				}
+			}, () => {});
+		}
 		clearTimeout(seekTimer);
 		const asked = search.asked ?? "";
 		if (query.length < 2 || !(query.startsWith(asked) || asked.startsWith(query))) search.places = [];
@@ -349,6 +360,11 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 		lng: hit.lng
 	});
 	function placePicked(hit) {
+		if (hit.event && events && !view.search.fixed) {
+			document.activeElement?.blur?.();
+			events.open(hit);
+			return;
+		}
 		cutSeek();
 		view.notice = "";
 		const fixed = view.search.fixed;

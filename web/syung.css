@@ -1193,6 +1193,7 @@ html[data-app=map] .mode-busy{top:calc(12px + env(safe-area-inset-top,0px))}
 .ps-row:active{background:var(--control)}
 .ps-tile{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-12);background:var(--control);color:var(--secondary)}
 .ps-tile.station{background:var(--syung);color:var(--syung-ink);box-shadow:var(--shadow-edge-brand)}
+.ps-tile.event{background:#e8467c;color:#fff}   /* 오늘 문화행사: 지도 행사 점 · 모달 분류 칩과 같은 분홍 */
 .ps-text{display:flex;flex-direction:column;gap:3px;min-width:0;word-break:keep-all;overflow-wrap:anywhere}   /* 긴 이름이 낱말 가운데(「C구 / 역」)서 끊기지 않게 · 띄어쓰기 없이 긴 것만 아무 데서나 */
 .ps-text b{font-size:var(--text-16);font-weight:var(--weight-bold)}
 .ps-text mark{background:var(--syung-soft);color:inherit;border-radius:4px;box-shadow:inset 0 -2px 0 var(--syung)}
@@ -1244,6 +1245,7 @@ html[data-theme=dark] .ps-field,html[data-theme=dark] .ps-route{border-color:var
 html[data-theme=dark] .ps-field:focus-within,html[data-theme=dark] .ps-route:focus-within{border-color:var(--syung)}
 html[data-theme=dark] .ps-route .ps-end+.ps-field,html[data-theme=dark] .ps-route .ps-field+.ps-end{border-top-color:var(--rule)}
 html[data-theme=dark] .ps-tile.station{background:var(--control);color:var(--syung);box-shadow:none}
+html[data-theme=dark] .ps-tile.event{background:var(--control);color:#e8467c}
 html[data-theme=dark] .ps-text mark{background:none;color:var(--syung);box-shadow:none}
 
 /* 발권 칸 */
