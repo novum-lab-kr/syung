@@ -44,7 +44,7 @@ interface NightNow { bloom:boolean; ground?:boolean; N:{ bloom:BloomTune & { ove
 type Life = LifeOptions['night'];
 // 늦게 생기는 값 · 바뀌는 값(본체가 getter 로 넘긴다). drawTrains · wallsNow 는 이 파일이 채운다(setter)
 interface OverlayLive {
-  placeMarker:readonly number[] | null; me:ReturnType<typeof createMyMotion>; meHidden:boolean; frameStats:FrameStats; frameMs:number; trainFrameDue:number; coveredFrom:number | null; LifeUnits:typeof LifeUnits | undefined; night:NightNow & Life;
+  placeMarker:readonly number[] | null; me:ReturnType<typeof createMyMotion>; meHidden:boolean; frameStats:FrameStats; frameMs:number; saver:boolean; trainFrameDue:number; coveredFrom:number | null; LifeUnits:typeof LifeUnits | undefined; night:NightNow & Life;
   bloomTune:BloomTune | null | undefined; NightBloom:typeof NightBloom | undefined; PixelPalette:typeof PixelPalette | undefined;
   CoasterRidePlacement:typeof CoasterRidePlacement; FestoonLayer:typeof FestoonLayer; RideLayer:typeof RideLayer; busLayer:ReturnType<typeof createBusLayer> | null;
   cityBuildings:CityBuildings | null; cityLandmarks:CityLandmarks | null; settings:OverlaySettings; kitReady:boolean; sampleRideTracks:typeof sampleRideTracks;
@@ -107,7 +107,8 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
       const xs=meShape.map(([x])=>x),ys=meShape.map(([,y])=>y),avoid={left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)};
       for(let i=0;i<items.length;i++){const moved=dodgeSign(items[i]!,signBounds(sctx,items[i]!),avoid);if(lit.delete(items[i]!))lit.add(moved);items[i]=moved}}
     drawnSigns=items;showSigns(items.length>0);
-    const signOptions={dpr:SW/Math.max(1,W),dark:effectiveTheme()==='dark',now,still:REDUCED.matches};
+    const still=REDUCED.matches||live.saver;   // 절전을 켜면 이름표 둥둥도 멈춘다(기본은 흔든다 · 2026-11-29 사용자)
+    const signOptions={dpr:SW/Math.max(1,W),dark:effectiveTheme()==='dark',now,still};
     drawStationSigns(sctx,lit.size?items.filter(item=>!lit.has(item)):items,{...signOptions,alpha:live.stationAlpha});
     if(lit.size)drawStationSigns(sctx,items.filter(item=>lit.has(item)),{...signOptions,alpha:1});
     if(meShape&&meShape.length>2){   // 내 위치 캐릭터가 이름표 앞에 보이게: 캐릭터 윤곽만큼 이름표를 지운다(가장자리 1 px 더)
@@ -117,7 +118,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     // 둥둥 타이머: 열차 층 프레임이 곧(40 ms 안) 그리면 그쪽이 이름표도 그리므로 건너뛴다 — 움직이는 동안 이름표를 1초 60번(열차 30 + 자기 30) 그리던 것. 숨긴 탭은 걸지 않는다
     // 메뉴 서랍이 열려 있으면 서랍 밖 띠에 걸친 이름표가 있을 때만 둥둥(가려진 이름표만이면 멈춤 — 서랍을 닫으면 열차 층 프레임이 다시 그린다 · 사용성 조사 #8)
     const cover=live.coveredFrom,bobVisible=cover===null||items.some(sign=>signBounds(sctx,sign).left<cover);
-    if(bobVisible&&!REDUCED.matches&&!signTimer&&!document.hidden)signTimer=setTimeout(()=>{signTimer=0;if(!map.isMoving()&&signMatrix&&!(live.trainFrameDue-performance.now()<Math.max(40,live.frameMs)))drawSigns(signMatrix)},live.frameMs);   // 둥둥: 팻말 캔버스만 다시(카메라가 움직이면 지도 프레임마다 drawTrains 가 그려요)
+    if(bobVisible&&!still&&!signTimer&&!document.hidden)signTimer=setTimeout(()=>{signTimer=0;if(!map.isMoving()&&signMatrix&&!(live.trainFrameDue-performance.now()<Math.max(40,live.frameMs)))drawSigns(signMatrix)},live.frameMs);   // 둥둥: 팻말 캔버스만 다시(카메라가 움직이면 지도 프레임마다 drawTrains 가 그려요)
   };
   map.on('idle',()=>{signAt=0;if(signMatrix)drawSigns(signMatrix)});   // 멈춘 뒤 마지막 배치로
   const layer=new TrainLayer();layer.onAdd(map,gl);const walls=new BuildingDepth(gl);let lifeUnits:LifeUnits | null=null;
