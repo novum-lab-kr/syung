@@ -250,6 +250,29 @@ class CourseTest(unittest.TestCase):
         service.course(CITY_HALL)
         self.assertEqual(calls, ["culturalEventInfo"])
 
+    def test_events_today_for_map_layer(self):
+        rows = [event_row(), event_row(title="먼 행사", lat="37.60", lng="127.05", MAIN_IMG="javascript:x"),
+                event_row(title="지난 행사", start="2026-11-01", end="2026-11-10"), event_row(title="좌표 없음", lat="", lng=""),
+                event_row(title="", lat="37.5658")]
+        fake = Fake(events=rows)
+        service = make(fake, self.tmp.name)
+        body = service.events_today()
+        self.assertEqual((body["ok"], body["date"]), (True, "2026-11-29"))
+        self.assertEqual([event["name"] for event in body["events"]], ["덕수궁 야간 음악회", "먼 행사"])   # 역 거리와 상관없이 전부
+        self.assertEqual(body["events"][0], {"name": "덕수궁 야간 음악회", "category": "클래식", "venue": "덕수궁",
+                                             "date": "2026-11-20~2026-12-05", "free": True, "fee": "", "lat": 37.5658, "lng": 126.9751,
+                                             "link": "https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode=1",
+                                             "image": "https://culture.seoul.go.kr/cmmn/file/getImage.do?atchFileId=1"})
+        self.assertEqual(body["events"][1]["image"], "")
+        self.assertEqual(body["attribution"], [course_service.SOURCES["seoul_event"]])
+        self.assertIs(service.events_today(), body)   # 같은 날 · 같은 목록이면 다시 만들지 않는다
+        self.assertFalse([call for call in fake.calls if call[0] in ("kakao", "osrm")])
+        services = SimpleNamespace(course=service)
+        self.assertEqual(course_routes.events(services, {}), (body, 200))
+
+        empty = make(Fake(), str(Path(self.tmp.name) / "none"), seoul_key="").events_today()   # 키 없음 · 아직 못 받음
+        self.assertEqual((empty["events"], empty["attribution"]), ([], []))
+
     def test_route_errors(self):
         services = SimpleNamespace(course=make(Fake(), self.tmp.name))
         self.assertEqual(course_routes.course(services, {})[1], 400)

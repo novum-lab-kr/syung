@@ -1,6 +1,6 @@
 """통합 서버(:3113)의 HTTP 처리: 주소 → 담당 route, 응답 쓰기(옛 subway_live_proxy.Handler 와 같은 머리말 · 직렬화).
 
-GET  /live · /health · /api/health · /route · /place · /api/weather · /api/course · /auth · /bus/live · /api/bus/live · /admin/debug/recent · /admin/debug/bus-route
+GET  /live · /health · /api/health · /route · /place · /api/weather · /api/course · /api/course/events · /auth · /bus/live · /api/bus/live · /admin/debug/recent · /admin/debug/bus-route
 POST /login · /logout · /admin/debug/ride · /admin/debug/shot
 OPTIONS PUBLIC_GET(앱 지도 웹뷰의 CORS 사전 요청 — 204, CORS 머리는 Caddy)
 관리(routes/admin.py): GET /admin/status · /admin/members[/stats|/<번호>|/<번호>/avatar(사진)],
@@ -76,11 +76,12 @@ GET_JSON: dict[str, Callable[[Services, Query], tuple[dict[str, Any], int]]] = {
     "/place": journey_routes.place,
     "/api/weather": weather_routes.weather,   # 메뉴 하늘 그림 날씨(기상청 단기예보)
     "/api/course": course_routes.course,   # 역에서 내려 갈 곳(문화행사 · 상권 · 카카오)
+    "/api/course/events": course_routes.events,   # 오늘 하는 문화행사 전체(지도 행사 층)
 }
 
 # 로그인 없이 읽는 주소 중 앱 지도 웹뷰(다른 출처)가 부르는 것 — Caddy 가 /api/live · /api/route · /api/place 를 /live · /route · /place 로 바꿔 넘긴다.
 # 사전 요청(OPTIONS)에 204 만 답한다(do_OPTIONS). 허용 출처 · CORS 머리는 Caddy 한 곳(server/Caddyfile.example @app_cors)
-PUBLIC_GET = ("/live", "/route", "/place", "/api/weather", "/api/course", "/bus/live", "/api/bus/live")
+PUBLIC_GET = ("/live", "/route", "/place", "/api/weather", "/api/course", "/api/course/events", "/bus/live", "/api/bus/live")
 
 # 관리 주소(주인 쿠키만, 앞의 /admin 을 뗀 이름) — 쿠키를 받아야 해서 GET_JSON 과 따로
 ADMIN = "/admin"

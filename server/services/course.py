@@ -174,6 +174,7 @@ class CourseService:
         self._loaded = False
         self._kakao: dict[tuple[int, str], tuple[float, list[dict[str, Any]]]] = {}
         self._answers: dict[int, tuple[float, dict[str, Any]]] = {}
+        self._today_events: tuple[str, int, dict[str, Any]] | None = None   # (날짜, 행사 목록 id, 답) — 지도 행사 층
         self._logged: dict[str, float] = {}
 
     # ── 역 ──
@@ -400,6 +401,25 @@ class CourseService:
             if len(self._answers) > 2000:
                 self._answers.clear()
             self._answers[int(station["id"])] = (now + ANSWER_SECONDS, body)
+        return body
+
+    def events_today(self) -> dict[str, Any]:
+        """오늘 하는 문화행사 전체(지도 행사 층) — 받아 둔 캐시에서만 고른다(바깥을 기다리지 않는다).
+        좌표 없는 · 수도권 밖 행사는 slim_event 가 이미 뺐다. 날짜 · 받은 목록이 같으면 같은 답."""
+        self._ensure_fresh()
+        today = self._clock().date().isoformat()
+        with self._lock:
+            events, kept = self._events, self._today_events
+        if kept and kept[0] == today and kept[1] == id(events):
+            return kept[2]
+        rows = [{"name": event["name"], "category": event["category"], "venue": event["venue"], "date": event["date"],
+                 "free": event["free"], "fee": event["fee"], "lat": event["lat"], "lng": event["lng"],
+                 "link": event["link"], "image": str(event.get("image") or "")}   # 옛 파일 캐시 줄에는 image 가 없다
+                for event in events if event["start"] <= today <= event["end"] and event["name"]]
+        body = {"ok": True, "date": today, "events": rows, "attribution": [SOURCES["seoul_event"]] if rows else [],
+                "updatedAt": self._clock().isoformat(timespec="seconds")}
+        with self._lock:
+            self._today_events = (today, id(events), body)
         return body
 
     def _build(self, station: dict[str, Any]) -> dict[str, Any]:

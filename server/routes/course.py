@@ -1,5 +1,6 @@
 """/api/course?station=<역 이름 | 역 id>: 역에서 내려 갈 곳(services/course.py). 바깥 자료가 실패해도 200(빈 places).
-station 이 없으면 400 bad_station · 모르는 역 404 unknown_station · 이름이 겹치는 역(신촌 · 양평)은 400 ambiguous_station(id 로 다시)."""
+station 이 없으면 400 bad_station · 모르는 역 404 unknown_station · 이름이 겹치는 역(신촌 · 양평)은 400 ambiguous_station(id 로 다시).
+/api/course/events: 오늘 하는 서울 문화행사 전체(지도 행사 층) — 늘 200(못 받았으면 빈 events)."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -20,3 +21,7 @@ def course(services: Services, query: dict[str, list[str]]) -> tuple[dict[str, A
     if station is None:
         return api_error("unknown_station", "모르는 역이에요"), 404
     return services.course.course(station), 200
+
+
+def events(services: Services, query: dict[str, list[str]]) -> tuple[dict[str, Any], int]:
+    return services.course.events_today(), 200
