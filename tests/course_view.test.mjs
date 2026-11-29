@@ -11,7 +11,7 @@ const show={...cafe,name:'전시',kind:'event',category:'전시/미술',source:'
 test('목록은 문화행사만 · 행사 줄: 분류 · 걷는 분 · 링크 · 썸네일', ()=>{
   const view=courseView(body([cafe,show]));
   assert.deepEqual(view.places,[{name:'전시',kind:'전시/미술',walk:'걸어서 3분',event:'구민회관 · 2026-12-01 · 무료',link:'https://place.map.kakao.com/1',image:'https://culture.seoul.go.kr/img?id=1'}]);
-  assert.equal(view.attribution,'카카오맵');
+  assert.equal('attribution' in view,false); // 출처는 칸에 안 쓴다(메뉴 데이터 출처)
 });
 
 test('썸네일: http(s) 만 · 없거나 칸이 없으면 빈 글자', ()=>{
@@ -37,9 +37,9 @@ test('링크는 http(s) 만', ()=>{
   assert.equal(courseView(body([{...show,link:'data:text/html,x'}])).places[0].link,'');
 });
 
-test('상권 한 줄 · 3곳까지 · 행사 0곳이면 null', ()=>{
+test('상권은 화면에 안 씀 · 3곳까지 · 행사 0곳이면 null', ()=>{
   const area={name:'강남역',kind:'발달상권',quarter:'20262',top:['한식음식점','커피-음료'],source:'seoul_area'};
-  assert.equal(courseView(body([show],area)).area,'강남역 · 한식음식점 · 커피-음료');
+  assert.equal('area' in courseView(body([show],area)),false);
   assert.equal(courseView(body([],area)),null);
   assert.equal(courseView(body([cafe,cafe],area)),null);
   assert.equal(courseView(body([show,show,show,show])).places.length,3);

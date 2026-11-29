@@ -1,9 +1,9 @@
 // 역 시트 몸통: 노선 칩 · 역 이름 · 상태 줄 · 길찾기 두 단추, 곧 오는 열차(노선 · 방향마다 두 대), 출구.
 // props 만 받아 그린다 — 도착 정보 받기 · 고르기 · 15초마다 다시 그리기는 ui/popups.mts, 길찾기 단추 누르기는 ui/sheet.mts 가 맡는다.
-// 「내려서 갈 곳」(course)은 주면 출구 아래에 그린다 — 안 주면 옛 모양 그대로. 글자 만들기는 lib/course.mts `courseView`(타입만 import — 첫 화면 요청 단계가 늘지 않게).
+// 「오늘 뭐 하지?」(course)는 주면 출구 아래에 그린다 — 안 주면 옛 모양 그대로. 글자 만들기는 lib/course.mts `courseView`(타입만 import — 첫 화면 요청 단계가 늘지 않게).
 // 표시(DOM 모양 · class · 문구 · aria)는 옛 HTML 글자와 같다: 스타일(syung.css)과 단추 찾기(.st-journey [data-end])가 그대로 맞는다.
 
-import type { CourseView } from '../lib/course.mts';
+import type { CoursePlaceView, CourseView } from '../lib/course.mts';
 
 // 노선 칩 하나 · 곧 오는 열차 한 줄 · 노선 · 방향 하나(ui/popups.mts 가 도착 정보에서 고른다)
 export interface StationChip { name:string; color:string }
@@ -38,22 +38,25 @@ function Exits({ exits }:{ exits:ExitItem[] }) {
 // 행사 썸네일: 못 불러오면 그 칸을 숨긴다(글자 줄이 왼쪽으로 붙는다)
 const hideBroken = (event:Event) => { (event.currentTarget as HTMLElement).hidden = true; };
 
-// 내려서 갈 곳: 문화행사 3곳까지(썸네일 · 이름 · 분류 · 걷는 분 · 행사 줄 · 링크 단추) · 상권 한 줄 · 출처. 이름 · 장소 · 링크 · 그림 주소는 텍스트 · 속성으로만(innerHTML 안 씀)
+// 행사 카드 하나(썸네일 · 이름 · 분류 · 걷는 분 · 행사 줄 · 「자세히」) — 지도 문화행사 층의 정보창(components/event_sheet.tsx)도 같은 모양으로 쓴다
+export function CoursePlaceCard({ place }:{ place:CoursePlaceView }) {
+  return <div class="course-place">
+    {place.image && <img class="course-thumb" src={place.image} alt={place.name} loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={hideBroken} />}
+    <div class="course-text">
+      <b>{place.name}</b>
+      <span class="muted">{[place.kind, place.walk].filter(Boolean).join(' · ')}</span>
+      {place.event && <span class="course-event">{place.event}</span>}
+    </div>
+    {place.link && <a class="course-link" href={place.link} target="_blank" rel="noopener noreferrer">자세히</a>}
+  </div>;
+}
+
+// 오늘 뭐 하지?: 문화행사 3곳까지(썸네일 · 이름 · 분류 · 걷는 분 · 행사 줄 · 링크 단추) — 상권 줄은 안 쓴다(2026-11-29 사용자 결정). 출처는 칸에 쓰지 않고 메뉴 「데이터 출처」에 모은다(settings.tsx SourceList · 2026-11-29 ←7). 이름 · 장소 · 링크 · 그림 주소는 텍스트 · 속성으로만(innerHTML 안 씀)
 function Course({ course }:{ course:CourseView }) {
   return (
     <div class="course">
-      <div class="course-h">내려서 갈 곳</div>
-      {course.places.map(place => <div class="course-place">
-        {place.image && <img class="course-thumb" src={place.image} alt={place.name} loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={hideBroken} />}
-        <div class="course-text">
-          <b>{place.name}</b>
-          <span class="muted">{[place.kind, place.walk].filter(Boolean).join(' · ')}</span>
-          {place.event && <span class="course-event">{place.event}</span>}
-        </div>
-        {place.link && <a class="course-link" href={place.link} target="_blank" rel="noopener noreferrer">자세히</a>}
-      </div>)}
-      {course.area && <div class="course-area">{course.area}</div>}
-      {course.attribution && <div class="course-src">출처 · {course.attribution}</div>}
+      <div class="course-h"><span>오늘 뭐 하지?</span></div>
+      {course.places.map(place => <CoursePlaceCard place={place} />)}
     </div>
   );
 }

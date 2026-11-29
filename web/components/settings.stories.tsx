@@ -1,7 +1,7 @@
 // 메뉴 · 설정 스토리: 메뉴 첫 쪽(테마 · 목록) · 테마 고르기 · 도시 모드 · 성능 · 배터리 · 데이터 출처. 눌러서 바꿔 볼 수 있다. 라이트 · 다크는 위 막대 '테마'
 import type { Meta, StoryObj } from '@storybook/preact-vite';
 import { useState } from 'preact/hooks';
-import { AccountRows, CityModes, DeviceSettings, MenuNav, SourceList, ThemePicker } from './settings.tsx';
+import { AccountRows, CityModes, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from './settings.tsx';
 import type { CityModesProps, ModeSwitchId, ThemePickerProps } from './settings.tsx';
 import { DrawerStage } from './story_drawer.tsx';
 import { focusFirst } from './story_state.mts';
@@ -53,6 +53,13 @@ function Device({ prebuild: first = false, saver: second = false }) {
   const [prebuild, setPrebuild] = useState(first), [saver, setSaver] = useState(second);
   return <DrawerStage title="성능 · 배터리" back><section class="menu-page"><DeviceSettings prebuild={prebuild} saver={saver} onPrebuild={() => setPrebuild(!prebuild)} onSaver={() => setSaver(!saver)} /></section></DrawerStage>;
 }
+// 지도에 보기: 문화행사 층 켜고 끄기(기본 꺼짐)
+function MapShow({ events: first = false }) {
+  const [events, setEvents] = useState(first);
+  return <DrawerStage title="지도에 보기" back><section class="menu-page"><MapLayerSettings events={events} onEvents={() => setEvents(!events)} /></section></DrawerStage>;
+}
+export const 지도에보기_끔:StoryObj = { name: '지도에 보기 · 문화행사 끔(기본)', render: () => <MapShow /> };
+export const 지도에보기_켬:StoryObj = { name: '지도에 보기 · 문화행사 켬', render: () => <MapShow events /> };
 export const 성능_끔:StoryObj = { name: '성능 · 배터리 · 끔', render: () => <Device /> };
 export const 성능_켬:StoryObj = { name: '성능 · 배터리 · 켬', render: () => <Device prebuild saver /> };
 
