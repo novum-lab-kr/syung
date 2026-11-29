@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {eventLabel,eventPoints,eventCardView,eventTapInfo,createEventLayer,EVENTS_URL,distanceText,eventRows,eventRowView,eventModalView} from '../web/map/events.mts';
+import {eventLabel,eventPoints,eventCardView,eventTapInfo,createEventLayer,EVENTS_URL,distanceText,eventRows,eventRowView,eventModalView,eventKind,eventKindCounts,eventLookId,eventKindColor,EVENT_KINDS,EVENT_LOOK} from '../web/map/events.mts';
 
 const show={name:' 겨울 사진전 ',category:'전시/미술',venue:'구민회관',date:'2026-11-20~2026-12-31',free:true,fee:'',lat:37.5,lng:127.03,link:'https://culture.seoul.go.kr/x',image:'https://culture.seoul.go.kr/img?id=1'};
 const body=events=>({ok:true,date:'2026-11-29',events,attribution:['서울 열린데이터광장 문화행사 정보(OA-15486)'],updatedAt:'2026-11-29T18:00:00+09:00'});
@@ -97,4 +97,41 @@ test('행사 목록용 받기: 층이 꺼져 있어도 load 로 받고 body 로 
   assert.deepEqual(calls,[EVENTS_URL]);assert.equal(layer.body.events[0],show);
   assert.equal(map.layers.size,0);assert.equal(layer.enabled,false);
   await layer.load();assert.equal(calls.length,1);   // 막 받았으면 다시 안 받는다
+});
+
+test('분류 칸: 서울시 분류 → 전시 · 체험 · 공연 · 영화 · 축제 · 표에 없거나 기타는 전체에만',()=>{
+  assert.deepEqual(EVENT_KINDS.map(kind=>kind.name),['전체','전시','체험','공연','영화','축제']);
+  const cases={'전시/미술':'exhibit','교육/체험':'program','콘서트':'stage','클래식':'stage','국악':'stage','뮤지컬/오페라':'stage','연극':'stage','무용':'stage','독주/독창회':'stage','영화':'film','축제-문화/예술':'festival',' 축제-전통/역사 ':'festival','기타':'','':'','constructor':'','toString':''};
+  for(const [category,kind] of Object.entries(cases))assert.equal(eventKind(category),kind,category);
+});
+
+test('분류 모양: 칸마다 색 하나씩(겹치지 않음) · 전체 · 기타 · 표에 없는 분류는 기타(회색 별) · 딱지 색은 핀과 같은 색',()=>{
+  const colors=Object.values(EVENT_LOOK).map(look=>look.color);
+  assert.equal(new Set(colors).size,colors.length);
+  assert.equal(eventLookId('all'),'etc');assert.equal(eventLookId(''),'etc');assert.equal(eventLookId('film'),'film');
+  assert.equal(eventKindColor('무용'),EVENT_LOOK.stage.color);
+  assert.equal(eventKindColor('없는 분류'),EVENT_LOOK.etc.color);
+});
+
+test('분류 개수 · 목록 거르기: 지도에 놓이는 행사만 세고 전체 = 모두(기타 포함)',()=>{
+  const answer=body([show,{...show,category:'연극'},{...show,category:'무용',lat:37.6},{...show,category:'기타'},{...show,category:'연극',lat:NaN}]);
+  assert.deepEqual(eventKindCounts(answer),{all:4,exhibit:1,program:0,stage:2,film:0,festival:0});
+  assert.deepEqual(eventKindCounts(null),{all:0,exhibit:0,program:0,stage:0,film:0,festival:0});
+  const from={lat:37.5,lng:127.03};
+  assert.deepEqual(eventRows(answer,from,'stage').map(row=>row.i),[1,2]);
+  assert.deepEqual(eventRows(answer,from,'film'),[]);
+  assert.equal(eventRows(answer,from).length,4);
+  assert.deepEqual(eventPoints(answer).features.map(f=>f.properties.kind),['exhibit','stage','stage','']);
+});
+
+test('분류 고르기: 지도 점 · 핀 · 이름 층에 같은 거르기 · 전체면 거르지 않음 · 켜기 전에 고른 것도 켤 때 건다',async()=>{
+  const map=fakeMap(),filters=new Map();map.setFilter=(id,filter)=>filters.set(id,filter);
+  const layer=createEventLayer({map,fetcher:fetchOnce(body([show])).fetcher,theme:'light'});
+  layer.setKind('stage');
+  assert.equal(layer.kind,'stage');assert.equal(filters.size,0,'층이 없으면 건너뛴다');
+  layer.setEnabled(true);await new Promise(r=>setTimeout(r,0));
+  assert.deepEqual([...filters.keys()].sort(),['day-events-dot','day-events-name','day-events-pin']);
+  for(const filter of filters.values())assert.deepEqual(filter,['==',['get','kind'],'stage']);
+  layer.setKind('all');
+  for(const filter of filters.values())assert.equal(filter,null);
 });

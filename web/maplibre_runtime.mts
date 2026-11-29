@@ -48,7 +48,7 @@ import {StationNameLayer,ExitPillars} from './map/platform.mts';   // 승강장 
 import {createTrainPlanner} from './trains/plan.mts';   // 열차 예측
 import {createLiveFeed} from './trains/live_feed.mts';   // 실시간 열차 받기 · 기록
 import {trainLayerClass,buildingDepthClass} from './trains/draw.mts';   // 열차 그리기 · 건물 깊이
-import {createEventLayer,eventModalView,eventTapInfo,eventRows,eventRowView,type DayEvent} from './map/events.mts';import {drawEventModal,clearEventModal} from './components/event_modal.tsx';import 'preact/hooks';import './lib/course.mts';import {drawEventList,clearEventList,type EventListState} from './components/event_list.tsx';import {EventButtons} from './components/map_controls.tsx';import {h as viewNode,render as renderView} from 'preact';   // 문화행사 층(설정 「지도에 보기」 · 지도 위 단추 · 기본 꺼짐)과 행사 자세히 보기 모달 · 오늘 행사 목록 — 그것들이 부르는 셈 · 부품도 같은 단계에서 요청
+import {createEventLayer,eventModalView,eventTapInfo,eventRows,eventRowView,eventKindCounts,EVENT_KINDS,type DayEvent,type EventKind} from './map/events.mts';import {drawEventModal,clearEventModal} from './components/event_modal.tsx';import 'preact/hooks';import './lib/course.mts';import {drawEventList,clearEventList,EventKinds,type EventListState,type EventKindTab} from './components/event_list.tsx';import {EventButtons} from './components/map_controls.tsx';import {h as viewNode,render as renderView} from 'preact';   // 문화행사 층(설정 「지도에 보기」 · 지도 위 단추 · 기본 꺼짐)과 행사 자세히 보기 모달 · 오늘 행사 목록 — 그것들이 부르는 셈 · 부품도 같은 단계에서 요청
 import {createBusLayer} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
 import {registerBusLook} from './bus/mesh.mts';   // 버스 모양 등록(조선 가마)
 import {AvatarRenderer,createMyMotion,registerAvatar,avatarScale,AVATAR_MINZOOM} from './map/avatar.mts';   // 내 위치 캐릭터(줌 15 부터 점 대신)
@@ -805,8 +805,8 @@ map.on('load',()=>{
   map.on('moveend',sunSoon);map.on('sourcedata',e=>{if(e.sourceId==='ofm'&&e.isSourceLoaded&&e.tile)sunSoon()});
   addBasemap();
   // 문화행사 층: 역 이름표 밑 · 켜져 있을 때만 받는다(설정에서 켠 이 기기 값 그대로)
-  eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme()});eventLayer.setEnabled(eventsOn);
-  // 지도 위 문화행사 단추 하나: 내 위치 단추 묶음 안(같은 테두리 · 그림자 · 사이 구분선 — 옛 + − 처럼 한 덩어리 · 2026-11-29 사용자 결정) 아래칸. 켜면서 오늘 행사 목록 열기 · 켜진 채 누르면 끄기
+  eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme(),onLoad:()=>drawEventKinds()});eventLayer.setEnabled(eventsOn);
+  // 지도 위 문화행사 단추 하나: 내 위치 단추 묶음 안(같은 테두리 · 그림자 · 사이 구분선 — 옛 + − 처럼 한 덩어리 · 2026-11-29 사용자 결정) 아래칸. 누르면 늘 오늘 행사 목록(꺼져 있으면 켬 — pressEvents)
   {const geoGroup=map.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-top-right>.maplibregl-ctrl-group');
    if(geoGroup)geoGroup.append(eventCtrl);else map.addControl({onAdd:()=>{const group=document.createElement('div');group.className='maplibregl-ctrl maplibregl-ctrl-group';group.append(eventCtrl);return group},onRemove:()=>eventCtrl.remove()},'top-right');
    drawEventButtons()}
@@ -1062,19 +1062,30 @@ function setPrebuild(on:boolean){prebuildOn=on;prefs.set('prebuild',on?'on':'off
 function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.press('toggleSaver',on);trainFrameSoon(0);appBridge?.prefsChanged(prefsState())}
 // 문화행사 층 스위치: 바꾸면 이 기기에 저장 · 켜면 그때 받는다 — 앱의 setPref events 도 같은 길(prefsState.events)
 let eventsOn=prefs.get('events')==='on';
-function setEvents(on:boolean){eventsOn=on;prefs.set('events',on?'on':'off');menu.press('toggleEvents',on);eventLayer?.setEnabled(on);drawEventButtons();appBridge?.prefsChanged(prefsState())}
+function setEvents(on:boolean){eventsOn=on;prefs.set('events',on?'on':'off');menu.press('toggleEvents',on);if(!on)eventLayer?.setKind('all');eventLayer?.setEnabled(on);drawEventButtons();drawEventKinds();appBridge?.prefsChanged(prefsState())}
 // 지도 위 문화행사 단추 칸(내 위치 단추 묶음 안 · 그리기는 components/map_controls.tsx EventButtons — 메뉴 스위치와 같은 값)
 const eventCtrl=document.createElement('span');eventCtrl.className='event-ctrl';   // 내 위치 묶음 안에 넣는 칸(display:contents — 단추만 묶음의 한 칸이 된다)
-// 꺼져 있으면 층 켜고 목록 열기(목록을 닫아도 점은 남는다) · 켜져 있으면 점만 끈다
-function pressEvents(){if(eventsOn){setEvents(false);return}setEvents(true);openEventList()}
+// 누르면 늘 오늘 행사 목록(점도 켬 · 2026-11-30 사용자 결정 — 켜진 채 다시 눌러도 목록). 점 끄기는 목록 「지도에서 숨기기」 · 메뉴 스위치.
+// 목록이 이미 열려 있으면 그대로 둔다(닫지 않음): 「어디로 갈까요?」 처럼 시트를 여는 단추는 열기만 하고 닫기는 시트 쪽(바깥 · 손잡이 · Esc)이 맡는 관례
+function pressEvents(){if(!eventsOn)setEvents(true);if(eventListRedraw)return;openEventList()}
+function hideEvents(){setEvents(false);closeSheet()}
 function drawEventButtons(){renderView(viewNode(EventButtons,{on:eventsOn,onPress:pressEvents}),eventCtrl)}
 // 오늘 행사 목록(아래 시트): 내 위치(없으면 지도 가운데)에서 가까운 차례 · 아직 안 받았으면 받는다(층이 꺼져 있어도) · 줄을 누르면 목록 위에 그 행사 모달(닫으면 목록 그대로)
 function openEventList(){const layer=eventLayer;if(!layer)return;sheetUI.following=null;sheetUI.followBus=null;sheetUI.sheetTrain=null;followBtn.hidden=true;
   const here=myLocation,from=here?{lng:here[0],lat:here[1]}:map.getCenter(),note=`${here?'내 위치':'지도 가운데'}에서 가까운 차례`;
   let failed=false;
-  const state=():EventListState=>{const body=layer.body;if(!body)return failed?{kind:'failed'}:{kind:'loading'};const rows=eventRows(body,from);return {kind:'rows',note:`${note} · ${rows.length}곳`,rows:rows.map(row=>({i:row.i,place:eventRowView(row)}))}};
-  const token=openSheetView(body=>{drawEventList(body,{state:state(),onPick:openListedEvent});return ()=>clearEventList(body)});
-  if(!layer.body)layer.load().then(()=>{failed=!layer.body;if(token===sheetUI.sheetToken)drawEventList(sheetBody,{state:state(),onPick:openListedEvent})})}
+  const state=():EventListState=>{const body=layer.body;if(!body)return failed?{kind:'failed'}:{kind:'loading'};const rows=eventRows(body,from,layer.kind);return {kind:'rows',note:`${note} · ${rows.length}곳`,rows:rows.map(row=>({i:row.i,place:eventRowView(row)})),filtered:layer.kind!=='all'}};
+  const draw=()=>drawEventList(sheetBody,{state:state(),onPick:openListedEvent,onHide:hideEvents});
+  const token=openSheetView(body=>{eventListRedraw=()=>{if(token===sheetUI.sheetToken)draw()};drawEventList(body,{state:state(),onPick:openListedEvent,onHide:hideEvents});return ()=>{eventListRedraw=null;clearEventList(body)}});
+  if(!layer.body)layer.load().then(()=>{failed=!layer.body;if(token===sheetUI.sheetToken)draw();drawEventKinds()})}
+// 분류 걸러보기(2026-11-30 사용자 결정): 지도 위쪽(내 위치 단추 묶음 왼쪽)에 떠 있는 칸 줄 — 행사 층이 켜져 있고 목록을 받은 동안 늘. 고른 칸은 지도 점 · 열린 목록이 같이 따른다
+// 고른 칸은 기기에 기억하지 않는다 — 층을 끄면(숨기기 · 메뉴) 전체로 돌아가 다시 켜거나 새로고침하면 전체부터
+let eventListRedraw:(()=>void)|null=null;
+function eventKindTabs():EventKindTab[]{const counts=eventKindCounts(eventLayer?.body??null),now=eventLayer?.kind??'all';return EVENT_KINDS.map(kind=>({id:kind.id,name:kind.name,count:counts[kind.id],pressed:kind.id===now}))}
+function setEventKind(kind:EventKind){eventLayer?.setKind(kind);drawEventKinds();eventListRedraw?.()}
+const eventKindBox=document.createElement('div');eventKindBox.className='event-kind-float';
+function drawEventKinds(){if(!eventKindBox.isConnected)document.getElementById('map')?.append(eventKindBox);const show=eventsOn&&!!eventLayer?.body;eventKindBox.hidden=!show;
+  renderView(show?viewNode(EventKinds,{tabs:eventKindTabs(),onKind:setEventKind}):null,eventKindBox)}
 // 「가는 길」: 그 행사 자리(좌표)를 길찾기 도착으로 — 역 시트 「여기로 도착」과 같은 흐름(journey.openWith · 출발은 그 흐름의 기본값)
 function routeToEvent(event:{name:string;lat:number;lng:number}){journey.openWith('to',{name:event.name.trim(),lat:event.lat,lng:event.lng})}
 function openListedEvent(i:number){const event=eventLayer?.body?.events[i];if(event)showEventModal(event)}
