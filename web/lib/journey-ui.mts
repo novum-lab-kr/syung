@@ -243,11 +243,12 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
 
   // 장소 찾기: 역은 글자를 칠 때마다 바로(받은 자료), 장소는 300 ms 늦춰 두 글자부터 묻고 늦게 온 답(seq)은 버린다. 답이 오면 한 목록으로 합친다
   let seekTimer:ReturnType<typeof setTimeout> | 0 = 0, seekSeq = 0;
+  let eventsAskedIn:PlaceSearchView | null = null;   // 행사를 받아 본 검색: 못 받았어도 그 검색에서는 다시 묻지 않는다(글자마다 요청 안 함 · 검색을 새로 열면 다시)
   function typed(text:string) {
     const search = view.search, query = text.trim(), mine = ++seekSeq, stationHits = findStations(stations, query, colors);
-    // 행사는 받아 둔 목록에서 바로 찾는다 — 아직 안 받았으면 처음 두 글자를 칠 때 한 번 받고, 오면 그때 친 말 그대로면 다시 합친다
+    // 행사는 받아 둔 목록에서 바로 찾는다 — 아직 안 받았으면 처음 두 글자를 칠 때 한 번 받고(검색 하나에 한 번), 오면 그때 친 말 그대로면 다시 합친다
     const merged = () => { const spot = myLocation(); return mergeHits(stationHits, search.places ?? [], {query, here: spot ? {lat: spot[1]!, lng: spot[0]!} : null, eventHits: findEvents(events?.list() ?? [], query)}); };
-    if (events && !events.list() && query.length >= 2) events.load().then(() => { if (view.search === search && search.query === text) { search.hits = merged(); paint(); } }, () => {});
+    if (events && !events.list() && query.length >= 2 && eventsAskedIn !== search) { eventsAskedIn = search; events.load().then(() => { if (view.search === search && search.query === text) { search.hits = merged(); paint(); } }, () => {}); }
     clearTimeout(seekTimer);
     // 이어 적는 중이면 새 답이 올 때까지 앞 장소 줄을 둔다(줄이 사라졌다 나타나 목록이 출렁이지 않게). 다른 말로 바꿨으면 앞 답은 틀린 줄이라 비운다
     const asked = search.asked ?? '';
