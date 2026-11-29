@@ -1067,7 +1067,7 @@ function setEvents(on:boolean){eventsOn=on;prefs.set('events',on?'on':'off');men
 const eventCtrl=document.createElement('span');eventCtrl.className='event-ctrl';   // 내 위치 묶음 안에 넣는 칸(display:contents — 단추만 묶음의 한 칸이 된다)
 // 누르면 늘 오늘 행사 목록(점도 켬 · 2026-11-30 사용자 결정 — 켜진 채 다시 눌러도 목록). 점 끄기는 목록 「지도에서 숨기기」 · 메뉴 스위치.
 // 목록이 이미 열려 있으면 그대로 둔다(닫지 않음): 「어디로 갈까요?」 처럼 시트를 여는 단추는 열기만 하고 닫기는 시트 쪽(바깥 · 손잡이 · Esc)이 맡는 관례
-function pressEvents(){if(!eventsOn)setEvents(true);if(eventListRedraw)return;openEventList()}
+function pressEvents(){if(!eventsOn)setEvents(true);if(eventListShown())return;openEventList()}
 function hideEvents(){setEvents(false);closeSheet()}
 function drawEventButtons(){renderView(viewNode(EventButtons,{on:eventsOn,onPress:pressEvents}),eventCtrl)}
 // 오늘 행사 목록(아래 시트): 내 위치(없으면 지도 가운데)에서 가까운 차례 · 아직 안 받았으면 받는다(층이 꺼져 있어도) · 줄을 누르면 목록 위에 그 행사 모달(닫으면 목록 그대로)
@@ -1076,13 +1076,18 @@ function openEventList(){const layer=eventLayer;if(!layer)return;sheetUI.followi
   let failed=false;
   const state=():EventListState=>{const body=layer.body;if(!body)return failed?{kind:'failed'}:{kind:'loading'};const rows=eventRows(body,from,layer.kind);return {kind:'rows',note:`${note} · ${rows.length}곳`,rows:rows.map(row=>({i:row.i,place:eventRowView(row)})),filtered:layer.kind!=='all'}};
   const draw=()=>drawEventList(sheetBody,{state:state(),onPick:openListedEvent,onHide:hideEvents});
-  const token=openSheetView(body=>{eventListRedraw=()=>{if(token===sheetUI.sheetToken)draw()};drawEventList(body,{state:state(),onPick:openListedEvent,onHide:hideEvents});return ()=>{eventListRedraw=null;clearEventList(body)}});
+  const token=openSheetView(body=>{eventListRedraw=()=>{if(token===sheetUI.sheetToken)draw()};drawEventList(body,{state:state(),onPick:openListedEvent,onHide:hideEvents});return ()=>{eventListRedraw=null;clearEventList(body)}});eventListToken=token;
   if(!layer.body)layer.load().then(()=>{failed=!layer.body;if(token===sheetUI.sheetToken)draw();drawEventKinds()})}
 // 분류 걸러보기(2026-11-30 사용자 결정): 지도 위쪽(내 위치 단추 묶음 왼쪽)에 떠 있는 칸 줄 — 행사 층이 켜져 있고 목록을 받은 동안 늘. 고른 칸은 지도 점 · 열린 목록이 같이 따른다
 // 고른 칸은 기기에 기억하지 않는다 — 층을 끄면(숨기기 · 메뉴) 전체로 돌아가 다시 켜거나 새로고침하면 전체부터
 let eventListRedraw:(()=>void)|null=null;
+// 목록이 지금 떠 있나: 닫기(closeSheet)는 몸통을 치우지 않고 시트 번호만 올려 eventListRedraw 가 남는다 — 그 목록의 시트 번호가 지금 번호일 때만 떠 있다
+// (그 전에는 eventListRedraw 만 봐서 목록을 한 번 닫으면 행사 단추를 다시 눌러도 안 열렸다 · 2026-11-30 운영에서 재현)
+let eventListToken=-1;
+const eventListShown=()=>!!eventListRedraw&&eventListToken===sheetUI.sheetToken;
 function eventKindTabs():EventKindTab[]{const counts=eventKindCounts(eventLayer?.body??null),now=eventLayer?.kind??'all';return EVENT_KINDS.map(kind=>({id:kind.id,name:kind.name,count:counts[kind.id],pressed:kind.id===now}))}
-function setEventKind(kind:EventKind){eventLayer?.setKind(kind);drawEventKinds();eventListRedraw?.()}
+// 칸(탭)을 누르면 그 분류로 거르고 목록을 연다(2026-11-30 사용자 「행사 탭 클릭하면 리스트 나오게」) — 이미 열려 있으면 다시 그리기만
+function setEventKind(kind:EventKind){eventLayer?.setKind(kind);drawEventKinds();if(eventListShown())eventListRedraw?.();else openEventList()}
 const eventKindBox=document.createElement('div');eventKindBox.className='event-kind-float';
 function drawEventKinds(){if(!eventKindBox.isConnected)document.getElementById('map')?.append(eventKindBox);const show=eventsOn&&!!eventLayer?.body;eventKindBox.hidden=!show;
   renderView(show?viewNode(EventKinds,{tabs:eventKindTabs(),onKind:setEventKind}):null,eventKindBox)}
