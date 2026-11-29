@@ -19,8 +19,8 @@ from server.routes import http as http_routes
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CADDYFILE = ROOT / "server" / "Caddyfile.example"
 APP_ORIGIN = "http://127.0.0.1:38127"
-# 계약(계획서 "앱 묶음 → 서버 CORS"): 공개 API 다섯 + 서버 릴리스가 내는 지도 자료
-APP_PATHS = ["/api/live", "/api/route", "/api/place", "/api/weather", "/api/bus/live",
+# 계약(계획서 "앱 묶음 → 서버 CORS"): 공개 API 여섯(+ /api/course 2026-11-29) + 서버 릴리스가 내는 지도 자료
+APP_PATHS = ["/api/live", "/api/route", "/api/place", "/api/weather", "/api/course", "/api/bus/live",
              "/track_shapes.json", "/live-timing.json", "/edge_times.json", "/exits.json",
              "/coaster_buildings.bin", "/coaster_towers.json", "/data/bus/*"]
 ACAO = "Access-Control-Allow-Origin"
