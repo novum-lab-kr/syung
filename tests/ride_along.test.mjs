@@ -76,7 +76,7 @@ test('걷기 · 타기 · 도착 카드 글', () => {
 
 test('남은 시간 · 갈아타기 시간', () => {
   const legs = [walkLeg({path: undefined}), rideLeg()];
-  assert.equal(walkLeftS(legs, 0, 120), 150, '그린 길이 없으면 서버 metres 잣대 — 반 남음 = 300초의 반(출발 걷기라 승강장 시간 없음)');
+  assert.equal(walkLeftS(legs, 0, 120), 195, '그린 길이 없으면 서버 metres 잣대 — 반 남음 = 걷는 210초의 반 + 승강장 90초(출발 역 걷기 300초에 서버가 넣은 90초)');
   // 08:40 내림 · 다음 08:45 탐(기다림 2분) → 타는 곳 08:43 → 3분 + 1분 여유
   assert.equal(transferS(rideLeg(), rideLeg({departs: '08:45', wait: 120})), 240);
   assert.equal(transferS(rideLeg(), rideLeg({departs: '08:40', wait: 0})), 120);   // 최소 1분 + 1분
@@ -117,10 +117,10 @@ test('위치를 못 쓸 때 시각으로 구간 끝', () => {
 
 test('위치를 못 쓸 때 마지막 걷기: 계획보다 늦게 내렸으면 계획 도착 시각이 아니라 걷기를 시작한 뒤 걷는 시간 + 역 밖으로 나오는 시간이 지나야 끝(재생 시험 2026-11-27 시청→잠실 — 6분 늦게 내려 내린 지 1초 만에 「슝 도착!」)', async () => {
   const {walkOverByTime} = await import('../web/lib/ride-along.mts');
-  const legs = [walkLeg(), rideLeg({arrives: '08:40'}), walkLeg({seconds: 250})];
+  const legs = [walkLeg(), rideLeg({arrives: '08:40'}), walkLeg({seconds: 250 + 90})];   // 도착 역 걷기 seconds 에 서버가 승강장 90초를 넣는다(syung#192)
   const since = new Date(2026, 10, 4, 8, 46).getTime();   // 계획(08:40 내림 · 08:44 도착)보다 6분 늦게 내려 걷기 시작
   assert.equal(walkOverByTime(legs, 2, new Date(2026, 10, 4, 8, 46, 1), '08:44', since), false);
-  assert.equal(walkOverByTime(legs, 2, new Date(2026, 10, 4, 8, 51, 39), '08:44', since), false);   // 250 + 90 초 = 08:51:40
+  assert.equal(walkOverByTime(legs, 2, new Date(2026, 10, 4, 8, 51, 39), '08:44', since), false);   // 서버 seconds 340초(250 + 90) = 08:51:40 — 90초를 다시 더하지 않는다
   assert.equal(walkOverByTime(legs, 2, new Date(2026, 10, 4, 8, 51, 40), '08:44', since), true);
   // 제때 내렸으면 그대로 계획 도착 시각 — 계획보다 일찍 끝내지 않는다
   assert.equal(walkOverByTime(legs, 2, new Date(2026, 10, 4, 8, 43), '08:44', new Date(2026, 10, 4, 8, 30).getTime()), false);

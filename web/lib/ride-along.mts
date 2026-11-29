@@ -1,7 +1,7 @@
 // 타고 가기(「이 길로 출발」 뒤 뚜벅이 네비): 셈과 카드 글만 — 위치 · 열차 · 카메라는 ui/ride_along.mts 가 맡고, 카드는 components/ride_card.tsx 가 그린다.
 // 값의 근거는 계획서 plans/feature/20261102-슝-타고-가기.md 4절 「단순 흐름」 · 「더한 것」(2026-11-02 · 2026-11-04 사용자 확정)
 // 걷기 시간 근거(server/services/journey_graph.py): 걷기 seconds · metres 는 OSRM 표 값이고 path 는 따로 다시 잰 선이라 길이가 다르다(사당 602 vs 354m).
-//  땅 위↔승강장 90초(STATION_ACCESS)는 역 ↔ 정류장 갈아타기 · 경유지 역에서 목적지까지 걷기에만 들어 있고 출발 · 도착 역 걷기 · 다시 찾은 걷기(walk=1)에는 없다(walkAccessS).
+//  땅 위↔승강장 90초(STATION_ACCESS)는 지하철 바로 앞뒤 걷기(출발 · 도착 역 걷기 · 역 ↔ 정류장 갈아타기 · 경유지 앞뒤 역 걷기)에 들어 있고 정류장끼리 · 걷기만 · 다시 찾은 걷기(walk=1)에는 없다(walkAccessS).
 //  같은 역 갈아타기는 구간 사이 시각 차(GTFS 최소 환승)
 export type LngLat = readonly [number, number];
 
@@ -163,15 +163,13 @@ export function catchable(arrivalsS:readonly number[], walkS:number):{ missed:bo
 
 // ---- 걷기 시간
 const hm = (time:string) => { const [hours = 0, minutes = 0] = String(time).split(':').map(Number); return hours * 60 + minutes; };
-// 서버가 그 걷기 seconds 에 넣은 땅 위↔승강장 시간(초): 지하철과 버스 사이 걷기(역 ↔ 정류장) · 지하철에서 내려 목적지까지 다시 잰 걷기(경유지 역 — direct)만 90초.
-// 출발 · 도착 역 걷기(OSRM 표) · 정류장끼리 걷기 · 다시 찾은 걷기는 0
+// 서버가 그 걷기 seconds 에 넣은 땅 위↔승강장 시간(초): 지하철 바로 앞뒤 걷기는 90초 — 출발 역까지 · 도착 역에서 목적지까지(서버 _with_access · 2026-11-29 syung#192),
+// 지하철 ↔ 버스 갈아타기, 좌표 경유지 앞뒤 역 걷기(경유지 표도 _with_access), 경유지 역에서 목적지까지(표 · 다시 잰 direct 모두).
+// 정류장끼리 · 정류장 ↔ 좌표 걷기 · 걷기만 · 다시 찾은 걷기(서버 walk=1 은 _with_access 를 거치지 않는다)는 0
 export function walkAccessS(legs:readonly RideLeg[], index:number):number {
   const leg = legs[index];
   if (leg?.type !== 'walk' || leg.again) return 0;
-  const before = legs[index - 1]?.type, after = legs[index + 1]?.type;
-  const between = (before === 'ride' && after === 'bus') || (before === 'bus' && after === 'ride');
-  const viaOn = before === 'ride' && !after && leg.direct === true;
-  return between || viaOn ? STATION_ACCESS_S : 0;
+  return legs[index - 1]?.type === 'ride' || legs[index + 1]?.type === 'ride' ? STATION_ACCESS_S : 0;
 }
 // 걷기 구간 전체 길이(m): 남은 길(leftM)과 같은 잣대 — 그린 길(path)이 있으면 그 길이, 없으면 서버 metres
 export function walkLengthM(leg:RideLeg | undefined):number {
@@ -585,7 +583,7 @@ export function walkOverByTime(legs:readonly RideLeg[], index:number, now:Date, 
   if (!legOverByTime(legs, index, now, planArrives)) return false;
   const leg = legs[index];
   if (leg?.type !== 'walk' || legs[index + 1] || legs[index - 1]?.type !== 'ride' || !Number.isFinite(leg.seconds)) return true;
-  return now.getTime() - walkSinceMs >= (leg.seconds + (walkAccessS(legs, index) ? 0 : STATION_ACCESS_S)) * 1000;   // 경유지 역 걷기는 서버 seconds 에 이미 있다
+  return now.getTime() - walkSinceMs >= (leg.seconds + (walkAccessS(legs, index) ? 0 : STATION_ACCESS_S)) * 1000;   // 서버 seconds 에 이미 있으면 더하지 않는다(다시 찾은 걷기만 더한다)
 }
 
 // ---- 지하철 진행 판단(ui/ride_along 의 tick 이 부른다 — 시험으로 멈춤 · 잘못 고름을 막는다)
