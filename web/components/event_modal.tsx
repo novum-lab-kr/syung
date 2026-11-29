@@ -15,36 +15,41 @@ const ZOOM = <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="cur
 const CLOSE = <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>;
 
 export function EventModal({ view, onRoute, onClose }:EventModalProps) {
-  const [open, setOpen] = useState(false), [broken, setBroken] = useState(false), [zoom, setZoom] = useState(false), closeBtn = useRef<HTMLButtonElement>(null);
-  const zoomRef = useRef(zoom), zoomBtn = useRef<HTMLButtonElement>(null), zoomClose = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false), [broken, setBroken] = useState(false), [zoom, setZoom] = useState(false);
+  const zoomRef = useRef(zoom), zoomBtn = useRef<HTMLButtonElement>(null), zoomBox = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null);
+  const zoomByKey = useRef(false);   // 크게 보기를 키보드(Esc · 닫기 단추 Enter)로 닫았나 — 그때만 크게 보기 단추로 초점을 돌려준다
   zoomRef.current = zoom;
   const hasImage = Boolean(view.image) && !broken;
+  const focusCard = () => { const card = root.current?.querySelector<HTMLElement>('.login-card'); if (!card) return; card.tabIndex = -1; card.focus({preventScroll: true}); };
   useEffect(() => {
     const frame = requestAnimationFrame(() => setOpen(true));
-    closeBtn.current?.focus({preventScroll: true});
+    // 처음 초점은 팝업 카드(tabindex -1 · 테두리 없음)로 — 닫기 단추에 주면 열자마자 초점 테두리(:focus-visible)가 그려진다. Tab 으로 가면 그때 테두리
+    focusCard();
     const key = (event:KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopImmediatePropagation();
-      if (zoomRef.current) setZoom(false); else onClose();
+      if (zoomRef.current) { zoomByKey.current = true; setZoom(false); } else onClose();
     };
     window.addEventListener('keydown', key, true);
     return () => { cancelAnimationFrame(frame); window.removeEventListener('keydown', key, true); };
   }, []);
-  // 크게 보기를 열면 초점을 그 닫기로, 닫으면 크게 보기 단추로 돌려준다(키보드 · 화면 읽기)
+  // 크게 보기를 열면 초점을 그 화면(tabindex -1)으로, 닫으면 키보드로 닫았을 때만 크게 보기 단추로 · 손가락이면 카드로(테두리 안 그려지게)
   const zoomOpened = useRef(false);
   useEffect(() => {
-    if (zoom) zoomClose.current?.focus({preventScroll: true});
-    else if (zoomOpened.current) zoomBtn.current?.focus({preventScroll: true});
+    if (zoom) zoomBox.current?.focus({preventScroll: true});
+    else if (zoomOpened.current && zoomByKey.current) zoomBtn.current?.focus({preventScroll: true});
+    else if (zoomOpened.current) focusCard();
     zoomOpened.current = zoom;
+    zoomByKey.current = false;
   }, [zoom]);
   const facts = [['장소', view.venue], ['날짜', view.date], ['요금', view.fee]].filter(([, text]) => text);
-  return <div class={`login-sheet event-modal${open ? ' open' : ''}`} onClick={event => { if ((event.target as HTMLElement).classList.contains('login-scrim')) onClose(); }}>
+  return <div ref={root} class={`login-sheet event-modal${open ? ' open' : ''}`} onClick={event => { if ((event.target as HTMLElement).classList.contains('login-scrim')) onClose(); }}>
     <LayerSheet labelledBy="eventModalTitle">
       <div class={`em-media${hasImage ? ' has-img' : ''}`}>
         {hasImage && <img class="em-blur" src={view.image} alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer" />}
         {hasImage ? <img class="em-img" src={view.image} alt="" decoding="async" referrerpolicy="no-referrer" onError={() => setBroken(true)} onClick={() => setZoom(true)} /> : <div class="em-face" aria-hidden="true"></div>}
         {hasImage && <button type="button" class="em-zoom-btn" aria-label="그림 크게 보기" ref={zoomBtn} onClick={() => setZoom(true)}>{ZOOM}</button>}
-        <button type="button" class="profile-x em-x" aria-label="닫기" ref={closeBtn} onClick={onClose}>{CLOSE}</button>
+        <button type="button" class="profile-x em-x" aria-label="닫기" onClick={onClose}>{CLOSE}</button>
       </div>
       <h2 id="eventModalTitle" class="em-name">{view.name}</h2>
       {view.kind && <span class="em-kind">{view.kind}</span>}
@@ -54,9 +59,9 @@ export function EventModal({ view, onRoute, onClose }:EventModalProps) {
         {view.link && <a class="sy-btn em-link" href={view.link} target="_blank" rel="noopener noreferrer">{EXTERNAL}<span>행사 홈페이지</span></a>}
       </div>
     </LayerSheet>
-    {zoom && hasImage && <div class="em-zoom" role="dialog" aria-label="행사 그림 크게 보기" onClick={() => setZoom(false)}>
+    {zoom && hasImage && <div class="em-zoom" role="dialog" aria-label="행사 그림 크게 보기" tabIndex={-1} ref={zoomBox} onClick={event => { zoomByKey.current = event.detail === 0; setZoom(false); }}>
       <img src={view.image} alt={view.name} decoding="async" referrerpolicy="no-referrer" />
-      <button type="button" class="profile-x em-zoom-x" aria-label="크게 보기 닫기" ref={zoomClose}>{CLOSE}</button>
+      <button type="button" class="profile-x em-zoom-x" aria-label="크게 보기 닫기">{CLOSE}</button>
     </div>}
   </div>;
 }
