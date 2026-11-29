@@ -693,7 +693,7 @@ const {rideCoords,showRoute,fitRoute,clearRoute,setSubwayOff,setRouteOpacity,foc
 let ticketRouteGone:(()=>void)|null=null;
 let placeMarker:readonly number[]|null=null;   // 장소 검색에서 고른 곳의 슝 마커(overlay 가 열차 캔버스에 그린다)
 let ticketDesk:(()=>Promise<TicketDesk|undefined>)|null=null;   // 승차권 등록: 회원 코드를 받은 뒤의 창구(아래 — 늦게 받는다)
-const journey=initJourney({stations,showStation:station=>showStationPopup(station as MapStation),setPlaceMarker:spot=>{placeMarker=spot;trainFrameSoon(0)},ticketDesk:async()=>ticketDesk?.(),openSheetView,drawJourney,clearJourney,drawJourneyBar,closeSheet:()=>closeSheet(),map,colors,myLocation:()=>myLocation,button:document.getElementById('routeButton')!,showRoute:(...a)=>{ticketRouteGone?.();showRoute(...a);refreshLive()},clearRoute:()=>{ticketRouteGone?.();clearRoute();refreshLive()},rideStart:(plan,toName)=>rideAlong.start(plan,toName)});   // 길찾기 노선만 받기 · 다시 전부
+const journey=initJourney({stations,showStation:station=>showStationPopup(station as MapStation),setPlaceMarker:spot=>{placeMarker=spot;trainFrameSoon(0)},ticketDesk:async()=>ticketDesk?.(),openSheetView,drawJourney,clearJourney,drawJourneyBar,closeSheet:()=>closeSheet(),map,colors,myLocation:()=>myLocation,button:document.getElementById('routeButton')!,showRoute:(...a)=>{ticketRouteGone?.();showRoute(...a);refreshLive()},clearRoute:()=>{ticketRouteGone?.();clearRoute();refreshLive()},rideStart:(plan,toName)=>rideAlong.start(plan,toName),events:{list:()=>eventLayer?.body?.events??null,load:()=>eventLayer?.load()??Promise.resolve(),open:hit=>openSearchedEvent(hit)}});   // 길찾기 노선만 받기 · 다시 전부
 document.getElementById('routeButton')!.addEventListener('click',()=>ticketRouteGone?.());   // 길찾기 시트를 열면 승차권 길은 지운다
 const ticketRoute={show(plan:JourneyPlan,pad?:{bottom:number;right:number}){journey.drop();closeSheet();showRoute(plan,false,false);fitRoute(pad?.bottom??110,pad?.right);refreshLive()},clear(plan:JourneyPlan){if(journeyMap.displayedRoute?.plan===plan){clearRoute();refreshLive()}},onGone(fn:(()=>void)|null){ticketRouteGone=fn}};   // 맞춰 보기는 아래 막대 자리만큼 띄운다(길찾기 막대와 같은 110) · pad: 경로 고르기의 서랍 자리(휴대폰 아래 · 데스크톱 오른쪽)
 // ---- 롤코 1인칭: 고른 자리에 앉아 열차를 타요 ----------------------------------------------------
@@ -1078,6 +1078,8 @@ function openEventList(){const layer=eventLayer;if(!layer)return;sheetUI.followi
 // 「가는 길」: 그 행사 자리(좌표)를 길찾기 도착으로 — 역 시트 「여기로 도착」과 같은 흐름(journey.openWith · 출발은 그 흐름의 기본값)
 function routeToEvent(event:{name:string;lat:number;lng:number}){journey.openWith('to',{name:event.name.trim(),lat:event.lat,lng:event.lng})}
 function openListedEvent(i:number){const event=eventLayer?.body?.events[i];if(event)showEventModal(event)}
+// 지도 검색(길찾기 장소 검색)에서 고른 행사 → 같은 모달. 찾은 뒤 목록을 다시 받았으면 자리가 바뀔 수 있어 이름으로 한 번 더 맞춰 본다
+function openSearchedEvent(hit:{name:string;event?:{i:number}}){const event=hit.event&&eventLayer?.body?.events[hit.event.i];if(event&&event.name.trim()===hit.name)showEventModal(event)}
 // 누른 자리의 행사 → 자세히 보기 모달(목록에서 고른 것과 같은 모양 · 아래 시트는 그대로). 행사가 없으면 false(버스 고르기 · 시트 닫기로 넘어간다)
 function openEvent(point:{x:number;y:number}){const event=eventLayer?.pickAt(point);if(!event)return false;if(appBridge){appBridge.eventTap(eventTapInfo(event));return true}   // 앱 지도 모드: 웹 정보창(.sheet 는 숨김) 대신 앱에(eventTap)
   showEventModal(event);return true}

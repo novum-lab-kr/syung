@@ -1,7 +1,7 @@
-// 장소 검색의 순수 셈(web/lib/place-search.mts): 역 찾기 · 한 목록 합치기 · 가까운 5분
+// 장소 검색의 순수 셈(web/lib/place-search.mts): 역 찾기 · 오늘 행사 찾기 · 한 목록 합치기 · 가까운 5분
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { distanceText, endName, findStations, inkOn, mergeHits, nearestFive, sameSpot, stationQuery, swappedEnds, ticketTime } from '../web/lib/place-search.mts';
+import { distanceText, endName, findEvents, findStations, inkOn, mergeHits, nearestFive, sameSpot, stationQuery, swappedEnds, ticketTime } from '../web/lib/place-search.mts';
 
 const STATIONS = [
   { id: 1, name: '서울대입구', lat: 37.481, lon: 126.952, lines: [{ name: '2호선' }] },
@@ -100,4 +100,31 @@ test('노선 칩 글자 색은 잘 읽히는 쪽이다', () => {
   assert.equal(inkOn('#0052A4'), '#fff');
   assert.equal(inkOn('#F5A200'), '#141414');
   assert.equal(inkOn('#747F00'), '#000');   // 7호선: 흰 글자도 #141414 도 4.5 를 못 넘는다
+});
+
+const EVENTS = [
+  { name: '토요 국악 한마당', category: '국악', venue: '서울남산국악당', lat: 37.558, lng: 126.991 },
+  { name: '덕수궁 야간 산책', category: '축제-전통/역사', venue: '덕수궁', lat: 37.5658, lng: 126.9751 },
+  { name: '국악 콘서트 「봄」', category: '콘서트', venue: '세종문화회관', lat: 37.5725, lng: 126.9757 },
+  { name: '정동 음악회', category: '클래식', venue: '덕수궁 중명전', lat: 37.5654, lng: 126.9717 },
+  { name: '좌표 없는 행사', category: '국악', venue: '어딘가', lat: Number.NaN, lng: 127 },
+  { name: '  ', category: '국악', venue: '덕수궁', lat: 37.5, lng: 127 },
+];
+test('행사는 이름 → 장소 → 분류 차례로 찾고 좌표 · 이름 없는 행사는 뺀다', () => {
+  assert.deepEqual(findEvents(EVENTS, '국악').map(hit => hit.name), ['국악 콘서트 「봄」', '토요 국악 한마당']);
+  assert.deepEqual(findEvents(EVENTS, '덕수궁').map(hit => hit.name), ['덕수궁 야간 산책', '정동 음악회']);
+  assert.deepEqual(findEvents(EVENTS, '클래 식').map(hit => hit.name), ['정동 음악회']);   // 띄어쓰기는 보지 않는다
+});
+test('행사는 두 글자부터 · 다섯 개까지 · 응답 자리(i)와 분류 · 장소를 단다', () => {
+  assert.deepEqual(findEvents(EVENTS, '국'), []);
+  assert.deepEqual(findEvents(EVENTS, '시청'), []);
+  assert.deepEqual(findEvents(EVENTS, '정동')[0], { name: '정동 음악회', lat: 37.5654, lng: 126.9717, event: { i: 3, kind: '클래식', venue: '덕수궁 중명전' } });
+  const many = Array.from({ length: 8 }, (_, index) => ({ name: `국악 ${index}`, category: '', venue: '', lat: 37.5, lng: 127 }));
+  assert.equal(findEvents(many, '국악').length, 5);
+});
+test('한 목록: 역 → 행사 → 장소, 행사에도 거리를 단다', () => {
+  const merged = mergeHits(GANGNAM, [{ name: '덕수궁', lat: 37.5658, lng: 126.9751 }], { eventHits: findEvents(EVENTS, '덕수궁'), here: { lat: 37.5658, lng: 126.9751 } });
+  assert.deepEqual(merged.map(hit => hit.name), ['강남', '덕수궁 야간 산책', '정동 음악회', '덕수궁']);
+  assert.equal(merged[1].metres, 0);
+  assert.ok(merged[2].metres > 0);
 });
