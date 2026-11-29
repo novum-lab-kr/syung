@@ -68,3 +68,15 @@ test('walks in a row (a via point): the next leg is a walk, so follow the server
   assert.equal(steps[2].text, '공릉역까지 걸어서');   // 다음이 지하철이면 그대로 역까지
   assert.equal(routeSteps([{type: 'walk', seconds: 60}, {type: 'walk', seconds: 60}], ends, colors)[1].text, '걸어서 이동');
 });
+
+test('길찾기 도착역: 마지막 탈것이 지하철이면 그 내린 역(stations 끝 id · 이름 to) · 버스로 끝나거나 탈것이 없으면 null', async ()=>{
+  const {arrivalStation}=await import('../web/lib/journey-ui.mts');
+  const walk={type:'walk',seconds:60,metres:80,exit:''};
+  const ride={type:'ride',line:'2호선',from:'시청',to:'강남',stations:[12,13,40]};
+  const bus={type:'bus',route:'472',from:'강남역',to:'신사역',path:[]};
+  assert.deepEqual(arrivalStation({legs:[walk,ride,walk]}),{id:40,name:'강남'});
+  assert.equal(arrivalStation({legs:[walk,ride,bus,walk]}),null);
+  assert.deepEqual(arrivalStation({legs:[bus,{...ride,stations:[5]}]}),{id:5,name:'강남'});
+  assert.equal(arrivalStation({legs:[walk]}),null);
+  assert.equal(arrivalStation({legs:[{...ride,stations:[]}]}),null);
+});
