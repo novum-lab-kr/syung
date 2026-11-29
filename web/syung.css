@@ -725,8 +725,8 @@ button.rg-train.stacked{padding:1px 0}   /* 한 줄에 여럿이 쌓이면 누�
 /* 「이 길로 출발」 · 「승차권 등록」은 한 줄로(2026-11-08 사용자 — 두 줄이던 것): 출발이 넓게 · 승차권은 옆 회색 단추. 승차권 단추가 없으면 출발이 한 줄 다 */
 .jp-go{display:flex;gap:var(--space-2);margin-top:var(--space-2)}
 /* 펼친 카드가 시트보다 길면 단추 줄이 몸통 아래로 밀려 안 보였다(2026-11-28 사용성 조사 #3) — 몸통(스크롤 칸) 아래에 붙인다. 카드 안쪽 여백만큼 넓혀 카드 바탕으로 덮는다 */
-/* 단추 줄 밑으로 지나가는 단계 목록이 흐리게 비치게: 같은 색을 80% 로 · 블러 12px(2026-11-29 사용자 「반투명 + 블러」) */
-.jp.on .jp-go{position:sticky;z-index:1;bottom:0;margin:var(--space-2) -12px -12px;padding:var(--space-2) var(--space-3) var(--space-3);border-radius:0 0 var(--radius-16) var(--radius-16);background:color-mix(in srgb,var(--control) 80%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+/* 단추 줄 밑으로 지나가는 단계 목록이 흐리게 비치게: 같은 색을 50% 로 · 블러 2px(2026-11-29 사용자 값). 위 끝이 가로 선으로 딱 끊기지 않게(사용자 「라인에 딱 짤려서 이상해」) 위쪽 패딩을 40px 로 늘리고 같은 만큼 위로 당겨(자리 그대로) 그 높이에 걸쳐 투명 → 불투명 — 단추는 패딩 아래라 안 가린다 */
+.jp.on .jp-go{position:sticky;z-index:1;bottom:0;margin:calc(var(--space-2) - 32px) -12px -12px;padding:40px var(--space-3) var(--space-3);border-radius:0 0 var(--radius-16) var(--radius-16);background:color-mix(in srgb,var(--control) 50%,transparent);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);-webkit-mask-image:linear-gradient(to bottom,transparent,rgba(0,0,0,.35) 16px,rgba(0,0,0,.8) 30px,#000 40px);mask-image:linear-gradient(to bottom,transparent,rgba(0,0,0,.35) 16px,rgba(0,0,0,.8) 30px,#000 40px)}
 .jp-go .rg-go,.jp-go .jp-ticket{flex:1 1 0;width:auto;min-width:0;height:46px;margin:0}
 .jp-go .rg-go{flex-grow:1.6}
 /* 승차권은 펼친 카드 바탕(--control)과 같으면 글자만 떠 보여(2026-11-08 사용자) 글자색을 조금 섞은 연한 회색으로 채운다 — 다크도 같은 식 */
