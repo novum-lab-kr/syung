@@ -157,12 +157,19 @@ class CourseTest(unittest.TestCase):
         self.assertEqual(stale.course(CITY_HALL)["places"], stale.course(CITY_HALL)["places"])
 
     def test_answer_cached_per_station_and_bad_links_dropped(self):
-        fake = Fake(kakao={"CE7": [dict(kakao_doc("카페", "CE7"), place_url="javascript:alert(1)")]})
+        fake = Fake(events=[event_row(HMPG_ADDR="javascript:alert(1)", ORG_LINK="")])
         service = make(fake, self.tmp.name)
         first = service.course(CITY_HALL)
         self.assertIs(service.course(CITY_HALL), first)   # 10분 안에는 같은 답(OSRM 을 다시 안 부른다)
         self.assertEqual(sum(1 for call in fake.calls if call[0] == "osrm"), 1)
-        self.assertEqual(first["places"][1]["link"], "")
+        self.assertEqual(first["places"][0]["source"], "seoul_event")
+        self.assertEqual(first["places"][0]["link"], "")   # http(s) 아닌 링크는 빈 글자
+
+    def test_kakao_places_have_no_link(self):
+        places = make(Fake(events=[]), self.tmp.name).course(CITY_HALL)["places"]
+        kakao = [place for place in places if place["source"] == "kakao"]
+        self.assertTrue(kakao)
+        self.assertTrue(all(place["link"] == "" for place in kakao))   # 「자세히」는 행사 · 제휴 링크에만
 
     def test_answer_before_public_data_is_replaced_and_empty_not_cached(self):
         jobs = []

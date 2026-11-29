@@ -314,9 +314,9 @@ class CourseService:
             lat, lng = _float(doc.get("y")), _float(doc.get("x"))
             if not name or name in taken or lat is None or lng is None:
                 continue
-            link = str(doc.get("place_url") or "").strip()
+            # 카카오 장소는 링크를 내지 않는다(「자세히」는 문화행사 · 직접 다듬은 제휴 링크에만 — 2026-11-29 사용자 결정)
             return {"name": name, "kind": KAKAO_KIND[code], "category": str(doc.get("category_name") or "").strip(),
-                    "lat": lat, "lng": lng, "link": _link(link), "source": "kakao"}
+                    "lat": lat, "lng": lng, "link": "", "source": "kakao"}
         return None
 
     def _event_place(self, station: dict[str, Any], today: str) -> dict[str, Any] | None:
