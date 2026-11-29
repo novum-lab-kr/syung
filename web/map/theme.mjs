@@ -99,6 +99,7 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 		});
 		const t = effectiveTheme(), P = mapPalette(), S = live.settings;
 		live.busLayer?.setTheme(t);
+		live.eventLayer?.setTheme(t);
 		document.documentElement.dataset.theme = t;
 		for (const l of document.querySelectorAll("link[data-theme-icon]")) l.href = `./brand/favicon-${t}.svg`;
 		document.querySelector("meta[name=theme-color]")?.setAttribute("content", t === "dark" ? "#1b1c1f" : "#ffd400");

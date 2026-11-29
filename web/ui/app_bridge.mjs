@@ -176,7 +176,7 @@ function parseAppMessage(raw, facts) {
 				}
 			};
 		case "setPref":
-			if (data.key === "prebuild" || data.key === "saver") {
+			if (data.key === "prebuild" || data.key === "saver" || data.key === "events") {
 				if (typeof data.value !== "boolean") return bad(`${data.key} 의 value 는 참 · 거짓`);
 				return {
 					ok: true,
@@ -198,7 +198,7 @@ function parseAppMessage(raw, facts) {
 					}
 				};
 			}
-			return bad("key 는 prebuild · saver · speed");
+			return bad("key 는 prebuild · saver · events · speed");
 		case "skyOpen":
 			if (typeof data.open !== "boolean") return bad("open 은 참 · 거짓");
 			return {
@@ -498,6 +498,12 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 				type: "busUpdate",
 				view,
 				selection
+			});
+		},
+		eventTap(event) {
+			if (actions) send({
+				type: "eventTap",
+				event
 			});
 		},
 		busClosed() {

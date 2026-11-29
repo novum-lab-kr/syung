@@ -4,11 +4,13 @@ var PREF_KEYS = Object.freeze({
 	themeChoice: "subway-theme",
 	mapColor: "subway-map-color",
 	prebuild: "subway-prebuild",
-	saver: "subway-saver"
+	saver: "subway-saver",
+	events: "subway-events"
 });
 var DEVICE_PREFERENCES = Object.freeze({
 	prebuild: Object.freeze(["on", "off"]),
-	saver: Object.freeze(["on", "off"])
+	saver: Object.freeze(["on", "off"]),
+	events: Object.freeze(["on", "off"])
 });
 function createUserPrefs(opts = {}) {
 	const allowed = opts.allowed || {

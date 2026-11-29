@@ -404,6 +404,31 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .sheet .station-sheet .exits{display:flex;flex-wrap:wrap;gap:5px;margin-top:var(--space-2)}
 .sheet .station-sheet .exit{min-width:24px;height:24px;padding:0 7px;border-radius:var(--radius-8);background:#ffd200;color:#1d1d1d;font-size:var(--text-12);font-weight:var(--weight-extrabold);display:inline-flex;align-items:center;justify-content:center;gap:2px;box-shadow:var(--shadow-edge-chip)}
 .sheet .station-sheet .exit i{font-style:normal;font-size:var(--text-11)}
+/* 역 시트 「오늘 뭐 하지?」: 노란 칸 하나(제목 · 행사 카드들) — 도착 · 출구 목록 사이에서 한눈에 보이게 */
+/* 「오늘 뭐 하지?」 · 문화행사 정보창 — 노선도 모양(2026-11-29 사용자 B 안): 행사들이 노선 위의 역처럼 굵은 노란 선 · 하얀 역 동그라미(그림) · 제목은 지도 역 이름표 모양 · 분류는 지도 행사 점과 같은 분홍 칩(map/events.mts DOT) */
+.sheet .station-sheet .course{position:relative;display:grid;gap:0;margin-top:18px;padding:4px 0 0}
+/* 제목: 실제 역 이름판처럼 띠 한가운데에 둥근 이름판 · 띠는 양옆으로 곧게 칸 끝까지(사용자 지적 2026-11-29) — 목록 세로 노선과는 떼어 둔다(겹쳐 보이지 않게) */
+.sheet .station-sheet .course-h{position:relative;z-index:1;display:flex;align-items:center;margin:0 0 16px}
+.sheet .station-sheet .course-h:before,.sheet .station-sheet .course-h:after{content:"";flex:1;height:12px;background:var(--syung)}
+.sheet .station-sheet .course-h:before{border-radius:6px 0 0 6px}
+.sheet .station-sheet .course-h:after{border-radius:0 6px 6px 0}
+.sheet .station-sheet .course-h span{flex:none;padding:3px 16px 4px;border:3px solid var(--syung);border-radius:var(--radius-pill);background:var(--paper);font-family:var(--round);font-size:var(--text-17);font-weight:var(--weight-regular);line-height:22px;color:var(--ink);box-shadow:var(--shadow-edge-chip)}
+/* 목록 세로 노선: 첫 행사 동그라미 안쪽에서 시작(제목 4 + 이름판 35 + 틈 16 + 행사 위 여백 12 + 20 — 그림 동그라미 · 빈 동그라미 둘 다 가린다) */
+.sheet .station-sheet .course:before{content:"";position:absolute;left:31px;top:87px;bottom:30px;width:8px;border-radius:4px;background:var(--syung)}
+.sheet .station-sheet .course:after{content:"";position:absolute;left:33px;bottom:4px;height:22px;width:4px;background:radial-gradient(circle,var(--secondary) 1.3px,transparent 1.6px) 0 0/4px 6px repeat-y;opacity:.6}
+.sheet .event-sheet .course{margin-top:0}
+.sheet .station-sheet .course-place{position:relative;display:flex;align-items:flex-start;gap:var(--space-3);padding:12px 0}
+/* 행사 사이 점선은 글자 쪽에만 — 세로 노선 · 역 동그라미를 가로지르지 않게 */
+.sheet .station-sheet .course-place+.course-place:after{content:"";position:absolute;top:0;left:82px;right:0;border-top:1px dashed var(--rule)}
+.sheet .station-sheet .course-thumb{position:relative;z-index:1;flex:none;width:70px;height:70px;border-radius:50%;border:5px solid var(--paper);outline:3px solid var(--syung);outline-offset:-1px;object-fit:cover;background:var(--selected)}
+/* 그림이 없거나 못 불러오면 그 자리에 빈 역 동그라미 */
+.sheet .station-sheet .course-place:not(:has(.course-thumb:not([hidden]))):before{content:"";position:relative;z-index:1;flex:none;width:28px;height:28px;margin:6px 21px 0;border-radius:50%;background:var(--paper);border:5px solid var(--syung);box-sizing:border-box}
+.sheet .station-sheet .course-text{display:grid;gap:4px;min-width:0;flex:1;padding-top:4px}
+.sheet .station-sheet .course-text b{font-family:var(--round);font-weight:var(--weight-regular);font-size:var(--text-18);line-height:1.25;word-break:keep-all;overflow-wrap:anywhere}
+.sheet .station-sheet .course-text .muted{justify-self:start;padding:1px 9px;border-radius:var(--radius-pill);background:#e8467c;color:#fff;font-size:var(--text-11-5);font-weight:var(--weight-bold);line-height:18px}
+.sheet .station-sheet .course-event{color:var(--secondary);font-size:var(--text-12-5);overflow-wrap:anywhere}
+.sheet .station-sheet .course-link{flex:none;align-self:center;display:inline-flex;align-items:center;height:32px;padding:0 12px;border:2px solid var(--syung);border-radius:var(--radius-pill);background:var(--paper);color:var(--ink);font-size:var(--text-13);font-weight:var(--weight-bold);text-decoration:none}
+.sheet .station-sheet .course-link:hover{background:var(--selected)}
 
 
 /* ---- 길찾기 (lib/journey-ui.mjs) ---- */

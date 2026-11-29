@@ -1,7 +1,7 @@
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { DrawerHead } from "../components/drawer.mjs";
-import { AccountRows, CityModes, DeviceSettings, MenuNav, SourceList, ThemePicker } from "../components/settings.mjs";
+import { AccountRows, CityModes, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from "../components/settings.mjs";
 var state = {
 	pressed: Object.fromEntries([
 		"toggleSimcity",
@@ -11,7 +11,8 @@ var state = {
 		"toggleNation",
 		"toggleCoaster",
 		"togglePrebuild",
-		"toggleSaver"
+		"toggleSaver",
+		"toggleEvents"
 	].map((id) => [id, false])),
 	hidden: {
 		starcraftRace: true,
@@ -49,6 +50,10 @@ var Device = () => /* @__PURE__ */ a(DeviceSettings, {
 	onPrebuild: () => handlers.switches.togglePrebuild?.(),
 	onSaver: () => handlers.switches.toggleSaver?.()
 });
+var MapLayers = () => /* @__PURE__ */ a(MapLayerSettings, {
+	events: state.pressed.toggleEvents,
+	onEvents: () => handlers.switches.toggleEvents?.()
+});
 var Theme = () => /* @__PURE__ */ a(ThemePicker, {
 	theme: state.theme,
 	note: state.themeNote,
@@ -58,7 +63,8 @@ var Theme = () => /* @__PURE__ */ a(ThemePicker, {
 var roots = [
 	[document.querySelector("#menuRoot .theme-pick"), () => /* @__PURE__ */ a(Theme, {})],
 	[document.getElementById("menuModes"), () => /* @__PURE__ */ a(Modes, {})],
-	[document.getElementById("menuDevice"), () => /* @__PURE__ */ a(Device, {})]
+	[document.getElementById("menuDevice"), () => /* @__PURE__ */ a(Device, {})],
+	[document.getElementById("menuMapShow"), () => /* @__PURE__ */ a(MapLayers, {})]
 ];
 function paint(patch) {
 	state = {

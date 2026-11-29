@@ -194,6 +194,18 @@ var ICON = {
 			rx: "2.5"
 		}), /* @__PURE__ */ a("path", { d: "M11 18h2" })]
 	}),
+	events: /* @__PURE__ */ a("svg", {
+		viewBox: "0 0 24 24",
+		width: "20",
+		height: "20",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.9",
+		"stroke-linecap": "round",
+		"stroke-linejoin": "round",
+		"aria-hidden": "true",
+		children: [/* @__PURE__ */ a("path", { d: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" }), /* @__PURE__ */ a("path", { d: "m12 6.6 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z" })]
+	}),
 	sources: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",
 		width: "20",
@@ -470,6 +482,14 @@ var DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver }) => /* @__PURE__ 
 	pressed: saver,
 	onClick: onSaver
 })] });
+var MapLayerSettings = ({ events, onEvents }) => /* @__PURE__ */ a(M, { children: /* @__PURE__ */ a(SettingSwitch, {
+	id: "toggleEvents",
+	name: "문화행사",
+	note: "오늘 하는 서울 공연 · 전시 · 축제를 지도에",
+	icon: /* @__PURE__ */ a(Icon, { children: ICON.events }),
+	pressed: events,
+	onClick: onEvents
+}) });
 var Out = ({ href, children }) => /* @__PURE__ */ a("a", {
 	href,
 	target: "_blank",
@@ -517,6 +537,14 @@ var SourceList = () => /* @__PURE__ */ a("ul", {
 			/* @__PURE__ */ a(SourceLink, {
 				href: "https://www.data.go.kr/data/15084084/openapi.do",
 				children: "data.go.kr"
+			})
+		] }),
+		/* @__PURE__ */ a("li", { children: [
+			/* @__PURE__ */ a("b", { children: "문화행사" }),
+			/* @__PURE__ */ a("span", { children: "서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)" }),
+			/* @__PURE__ */ a(SourceLink, {
+				href: "https://data.seoul.go.kr/",
+				children: "data.seoul.go.kr"
 			})
 		] }),
 		/* @__PURE__ */ a("li", { children: [/* @__PURE__ */ a("b", { children: "배경 지도 · 선로" }), /* @__PURE__ */ a("span", { children: [
@@ -577,6 +605,11 @@ var MenuNav = () => /* @__PURE__ */ a(M, { children: [
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.simcity })
 	}),
 	/* @__PURE__ */ a(MenuItem, {
+		page: "menuMapShow",
+		name: "지도에 보기",
+		icon: /* @__PURE__ */ a(Icon, { children: ICON.events })
+	}),
+	/* @__PURE__ */ a(MenuItem, {
 		page: "menuDevice",
 		name: "성능 · 배터리",
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.device })
@@ -587,4 +620,4 @@ var MenuNav = () => /* @__PURE__ */ a(M, { children: [
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.sources })
 	})
 ] });
-export { AccountRows, CityModes, DeviceSettings, ICON, MenuNav, SourceList, ThemePicker };
+export { AccountRows, CityModes, DeviceSettings, ICON, MapLayerSettings, MenuNav, SourceList, ThemePicker };

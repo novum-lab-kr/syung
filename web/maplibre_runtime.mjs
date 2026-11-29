@@ -84,6 +84,9 @@ import { ExitPillars, StationNameLayer } from "./map/platform.mjs";
 import { createTrainPlanner } from "./trains/plan.mjs";
 import { createLiveFeed } from "./trains/live_feed.mjs";
 import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
+import "./lib/course.mjs";
+import { createEventLayer, eventCardView, eventTapInfo } from "./map/events.mjs";
+import { clearEventSheet, drawEventSheet } from "./components/event_sheet.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "./lib/journey_map_style.mjs";
 import { createBusLayer } from "./bus/layer.mjs";
 import { AvatarRenderer, avatarScale, createMyMotion, registerAvatar } from "./map/avatar.mjs";
@@ -684,6 +687,7 @@ var map = new maplibregl.Map({
 });
 var BASE_PR = map.getPixelRatio();
 var BASE_FOV = map.getVerticalFieldOfView();
+var eventLayer = null;
 var busLayer = null;
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 var me = createMyMotion();
@@ -2237,7 +2241,7 @@ map.on("load", () => {
 		}
 		const pl = pickTrain(e.point);
 		if (pl) openTrain(pl);
-		else if (busLayer?.selectAt(e.point, { stops: !rideAlong.active })) {
+		else if (openEvent(e.point)) {} else if (busLayer?.selectAt(e.point, { stops: !rideAlong.active })) {
 			if (busLayer.selection?.kind === "bus") followBusStart(busLayer.selection.id);
 		} else if (!sheetBusy()) closeSheet();
 	});
@@ -2280,6 +2284,12 @@ map.on("load", () => {
 		if (e.sourceId === "ofm" && e.isSourceLoaded && e.tile) sunSoon();
 	});
 	addBasemap();
+	eventLayer = createEventLayer({
+		map,
+		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
+		theme: effectiveTheme()
+	});
+	eventLayer.setEnabled(eventsOn);
 	busLayer = createBusLayer({
 		map,
 		phone: PHONE,
@@ -2505,6 +2515,7 @@ function appActions() {
 		setPref: (key, value) => {
 			if (key === "prebuild") setPrebuild(!!value);
 			else if (key === "saver") setSaver(!!value);
+			else if (key === "events") setEvents(!!value);
 			else {
 				if (modeCtl.current !== "coaster") throw Error("롤코 모드에서만 속도를 바꾼다");
 				setCoaster(true, value);
@@ -2572,6 +2583,9 @@ var theme = createMapTheme({
 		},
 		get busLayer() {
 			return busLayer;
+		},
+		get eventLayer() {
+			return eventLayer;
 		},
 		get ready() {
 			return ready;
@@ -2972,19 +2986,47 @@ function setSaver(on) {
 	trainFrameSoon(0);
 	appBridge?.prefsChanged(prefsState());
 }
+var eventsOn = prefs.get("events") === "on";
+function setEvents(on) {
+	eventsOn = on;
+	prefs.set("events", on ? "on" : "off");
+	settingsMenu.press("toggleEvents", on);
+	eventLayer?.setEnabled(on);
+	appBridge?.prefsChanged(prefsState());
+}
+function openEvent(point) {
+	const event = eventLayer?.pickAt(point);
+	if (!event) return false;
+	if (appBridge) {
+		appBridge.eventTap(eventTapInfo(event));
+		return true;
+	}
+	sheetUI.following = null;
+	sheetUI.followBus = null;
+	sheetUI.sheetTrain = null;
+	followBtn.hidden = true;
+	openSheetView((body) => {
+		drawEventSheet(body, eventCardView(event));
+		return () => clearEventSheet(body);
+	});
+	return true;
+}
 function prefsState() {
 	return {
 		prebuild: prebuildWant(),
 		saver: saverOn,
 		speed: modeCtl.speed,
-		speedNote: speedNote()
+		speedNote: speedNote(),
+		events: eventsOn
 	};
 }
 settingsMenu.press("togglePrebuild", prebuildWant());
 settingsMenu.press("toggleSaver", saverOn);
+settingsMenu.press("toggleEvents", eventsOn);
 settingsMenu.on({ switches: {
 	togglePrebuild: () => setPrebuild(!prebuildWant()),
-	toggleSaver: () => setSaver(!saverOn)
+	toggleSaver: () => setSaver(!saverOn),
+	toggleEvents: () => setEvents(!eventsOn)
 } });
 {
 	map.on("zoom", syncZoomOut);

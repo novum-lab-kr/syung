@@ -72,7 +72,56 @@ function Exits({ exits }) {
 		}))
 	});
 }
-function StationSheet({ name, chips, exits, state }) {
+var hideBroken = (event) => {
+	event.currentTarget.hidden = true;
+};
+function CoursePlaceCard({ place }) {
+	return /* @__PURE__ */ a("div", {
+		class: "course-place",
+		children: [
+			place.image && /* @__PURE__ */ a("img", {
+				class: "course-thumb",
+				src: place.image,
+				alt: place.name,
+				loading: "lazy",
+				decoding: "async",
+				referrerpolicy: "no-referrer",
+				onError: hideBroken
+			}),
+			/* @__PURE__ */ a("div", {
+				class: "course-text",
+				children: [
+					/* @__PURE__ */ a("b", { children: place.name }),
+					/* @__PURE__ */ a("span", {
+						class: "muted",
+						children: [place.kind, place.walk].filter(Boolean).join(" · ")
+					}),
+					place.event && /* @__PURE__ */ a("span", {
+						class: "course-event",
+						children: place.event
+					})
+				]
+			}),
+			place.link && /* @__PURE__ */ a("a", {
+				class: "course-link",
+				href: place.link,
+				target: "_blank",
+				rel: "noopener noreferrer",
+				children: "자세히"
+			})
+		]
+	});
+}
+function Course({ course }) {
+	return /* @__PURE__ */ a("div", {
+		class: "course",
+		children: [/* @__PURE__ */ a("div", {
+			class: "course-h",
+			children: /* @__PURE__ */ a("span", { children: "오늘 뭐 하지?" })
+		}), course.places.map((place) => /* @__PURE__ */ a(CoursePlaceCard, { place }))]
+	});
+}
+function StationSheet({ name, chips, exits, state, course }) {
 	if (state.kind === "failed") return /* @__PURE__ */ a("div", {
 		class: "train-inspect station-sheet",
 		children: /* @__PURE__ */ a(Head, {
@@ -129,8 +178,9 @@ function StationSheet({ name, chips, exits, state }) {
 			exits.length > 0 && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("div", {
 				class: "sec",
 				children: "출구"
-			}), /* @__PURE__ */ a(Exits, { exits })] })
+			}), /* @__PURE__ */ a(Exits, { exits })] }),
+			course && /* @__PURE__ */ a(Course, { course })
 		]
 	});
 }
-export { StationSheet };
+export { CoursePlaceCard, StationSheet };
