@@ -54,7 +54,11 @@ def rides(plan: dict[str, object]) -> list[tuple[str, str, str]]:
 
 class LessWalkTest(unittest.TestCase):
     def setUp(self):
-        for active in (patch.object(graph, "OSRM", _Osrm()), patch.object(graph, "BUS", False)):
+        # 버스 자료 없음과 같게: BUS 만 끄면 탐색 줄만 바뀌고, 서버 클론처럼 git 밖 data/bus.json 이 있으면 정류장(_stops_near)과
+        # 역 ↔ 정류장 갈아타기(STATION_BUS · BUS_STATION)가 살아 버스 길이 가장 빠른 길이 된다(2026-11-29 배포 시험 실패)
+        for active in (patch.object(graph, "OSRM", _Osrm()), patch.object(graph, "BUS", False),
+                       patch.object(graph, "_stops_near", lambda point, radius: []),
+                       patch.object(graph, "STATION_BUS", {}), patch.object(graph, "BUS_STATION", {})):
             active.start()
             self.addCleanup(active.stop)
 
