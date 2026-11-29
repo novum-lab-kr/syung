@@ -1087,10 +1087,10 @@ menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:(
   };
   const close=()=>{if(!isOpen())return;setOpen(false);btn.focus({preventScroll:true})};
   // 서랍이 덮은 곳의 왼쪽 끝은 열 때 · 화면 크기 · 서랍 class(hidden) 가 바뀔 때만 잰다(그릴 때마다 재면 레이아웃을 다시 셈).
-  // 지도 폭 − 서랍 폭(offsetWidth 는 미끄러지는 transform 과 상관없다). 경로 고르기(.with-map)는 휴대폰에서 아래 절반 시트라 오른쪽 서랍이 아니다 — 가린 열차를 따지지 않는다(null).
+  // 지도 폭 − 서랍 폭(offsetWidth 는 미끄러지는 transform 과 상관없다). 경로 고르기(.with-map)는 휴대폰(780px 이하 — syung.css 의 같은 미디어 조건)에서만 아래 절반 시트라 오른쪽 서랍이 아니다 — 그때만 가린 열차를 따지지 않는다(null). 데스크톱에선 오른쪽 서랍 그대로라 잰다. 폭이 780 을 넘나들면 resize 가 다시 잰다
   // 버스 층이 hidden 으로 바로 닫아도 isOpen 이 거짓이라 null — 가려졌던 열차는 1초 안에 다시 움직인다. 덮는 곳이 바뀌면 열차 프레임을 바로 부른다
-  let coverLeft:number|null=null;
-  const measureCover=()=>{const next=panel.hidden||panel.classList.contains('with-map')?null:map.getContainer().clientWidth-panel.offsetWidth;if(next!==coverLeft){coverLeft=next;trainFrameSoon(0)}};
+  let coverLeft:number|null=null;const sheetPhone=matchMedia('(max-width:780px)');
+  const measureCover=()=>{const next=panel.hidden||panel.classList.contains('with-map')&&sheetPhone.matches?null:map.getContainer().clientWidth-panel.offsetWidth;if(next!==coverLeft){coverLeft=next;trainFrameSoon(0)}};
   drawerCover=()=>isOpen()?coverLeft:null;
   new MutationObserver(measureCover).observe(panel,{attributes:true,attributeFilter:['class','hidden']});
   addEventListener('resize',()=>{if(isOpen())measureCover()});
