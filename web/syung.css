@@ -906,9 +906,11 @@ html[data-theme=dark] .social.apple{box-shadow:inset 0 0 0 1px #5a5a5a}
 /* 그림 바탕 · 그림 없음 칸은 슝 새싹 얼굴(연노랑 위) — 서울시 그림 서버가 느려 늦게 오는 동안에도 빈 칸이 아니게(2026-11-29 사용자 「B」) */
 .em-img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--radius-15);background:color-mix(in srgb,var(--syung) 30%,var(--paper)) url(brand/faces/sprout-240.png) center/auto 46% no-repeat}
 .em-face{width:100%;aspect-ratio:16/9;border-radius:var(--radius-15);background:color-mix(in srgb,var(--syung) 30%,var(--paper)) url(brand/faces/sprout-240.png) center/auto 62% no-repeat}
-/* 닫기 X: 그림 오른쪽 위 모서리 안에 작게 · 반투명 종이 바탕(그림 위에서도 보이게 · 다크면 어두운 종이). .profile-x 보다 앞에 와도 이기게 .event-modal 을 붙인다 */
-.event-modal .em-x{top:8px;right:8px;width:32px;height:32px;padding:7px;background:color-mix(in srgb,var(--paper) 82%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 1px 4px rgba(0,0,0,.18)}
-.event-modal .em-x svg{width:18px;height:18px}
+/* 닫기 X: 그림 오른쪽 위 모서리 안에 X 하나만(바탕 원 · 테두리 없이 — 2026-11-30 사용자 「닫기버튼 좀 심플하게」) · 흰 X 에 그림자로 밝은 그림 위에서도 보이게. 크게 보기의 닫기도 같은 모양.
+   .profile-x 보다 앞에 와도 이기게 .event-modal 을 붙인다 */
+.event-modal .em-x,.event-modal .em-zoom-x{width:36px;height:36px;padding:6px;background:none;color:#fff;box-shadow:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6)) drop-shadow(0 0 6px rgba(0,0,0,.25))}
+.event-modal .em-x{top:6px;right:6px}
+.event-modal .em-x svg,.event-modal .em-zoom-x svg{width:24px;height:24px}
 .event-modal .login-card h2.em-name{margin:0 0 var(--space-2);font-size:var(--text-21);line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
 .em-kind{align-self:flex-start;padding:1px 9px;border-radius:var(--radius-pill);background:#e8467c;color:#fff;font-size:var(--text-11-5);font-weight:var(--weight-bold);line-height:18px}   /* 지도 행사 점 · 목록 분류 칩과 같은 분홍(map/events.mts DOT) */
 .em-facts{display:grid;gap:6px;margin:var(--space-3) 0 0}
@@ -920,7 +922,18 @@ html[data-theme=dark] .social.apple{box-shadow:inset 0 0 0 1px #5a5a5a}
 .em-do .sy-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1 1 140px;min-height:44px;font-size:var(--text-15);font-weight:var(--weight-bold);text-decoration:none}
 .em-route{--btn-ink:var(--syung);--btn-on:var(--syung-ink)}
 .em-do .sy-btn svg{width:18px;height:18px}
-.em-link{--btn-rest:var(--control)}   /* 보조: 닫기 X(.profile-x)와 같은 연한 바탕 · 테두리 없음 */
+.em-link{--btn-rest:var(--control)}   /* 보조: 연한 바탕(.profile-x 와 같은 --control) · 테두리 없음 */
+/* 그림 다 보이게(2026-11-30 사용자 「다 보여줄 순 없나?」 → A + C) — 포스터는 대개 세로(서울시 그림 540×770 꼴)라 4:3 cover 면 가운데만 보였다.
+   칸은 정사각 고정 · 그림은 잘리지 않게 전체(contain) · 남는 곳은 같은 그림을 흐리게 깔기. 그림이나 오른쪽 아래 단추를 누르면 그림 전체를 화면 가득 */
+.em-media.has-img{aspect-ratio:1/1;overflow:hidden;border-radius:var(--radius-15);background:color-mix(in srgb,var(--syung) 30%,var(--paper)) url(brand/faces/sprout-240.png) center/auto 46% no-repeat}
+.em-blur{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(18px) saturate(1.15);transform:scale(1.2);opacity:.9}
+.em-media.has-img .em-img{position:relative;width:100%;height:100%;aspect-ratio:auto;object-fit:contain;border-radius:0;background:none;cursor:zoom-in}
+.em-zoom-btn{position:absolute;right:8px;bottom:8px;width:32px;height:32px;padding:7px;box-sizing:border-box;border:0;border-radius:var(--radius-circle);background:color-mix(in srgb,var(--paper) 82%,transparent);color:var(--ink);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 1px 4px rgba(0,0,0,.18);cursor:pointer}
+.em-zoom-btn svg{width:18px;height:18px;display:block}
+.em-zoom{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;padding:var(--space-6) var(--space-4);box-sizing:border-box;background:rgba(10,10,10,.9);cursor:zoom-out}
+.em-zoom img{max-width:100%;max-height:100%;object-fit:contain;border-radius:var(--radius-15)}
+.event-modal .em-zoom-x{top:12px;right:12px}
+.event-modal .login-card:focus,.em-zoom:focus{outline:none}   /* 열 때 초점을 받는 틀(tabindex -1) — 테두리는 Tab 으로 간 단추에만 */
 @media(prefers-reduced-motion:reduce){.event-modal .login-card{transition:none}}
 /* 내 정보 */
 .account-page,.ticket-page{padding:var(--space-1) 10px}
