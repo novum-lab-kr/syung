@@ -692,10 +692,10 @@ function stayedFixes(count, track, nextId, atBoarding) {
 	return reached(track, nextId) || leftStation(track, nextId) ? count + 1 : 0;
 }
 var leftBehind = (count) => count >= 3;
-function boardNow({ nowMs, zeroSinceMs, trainLeft, pickedDueS, trainGone, listLength, listFresh, departsPassed }) {
+function boardNow({ nowMs, zeroSinceMs, trainLeft, pickedDueS, trainGone, pickedMissing = false, listLength, listFresh, departsPassed }) {
 	if (trainLeft && !(pickedDueS !== null && pickedDueS > 60) || trainGone) return true;
 	if (zeroSinceMs && (trainLeft !== null ? nowMs - zeroSinceMs >= 18e4 : nowMs - zeroSinceMs >= 45e3)) return true;
-	return (!listLength || !listFresh) && departsPassed;
+	return (!listLength || !listFresh || pickedMissing) && departsPassed;
 }
 function rideOver(track, stations, timeOver, longOver, sawLeg) {
 	const toId = stations[stations.length - 1];
