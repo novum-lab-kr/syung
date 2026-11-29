@@ -36,7 +36,7 @@ function fakeMap(hits=[]){
   const layers=new Map(),sources=new Map(),set=[];
   return {layers,sources,set,
     addSource:(id,spec)=>sources.set(id,{data:spec.data,setData(d){this.data=d}}),getSource:id=>sources.get(id),
-    addLayer:(spec)=>layers.set(spec.id,{...spec}),getLayer:id=>layers.get(id),
+    addLayer:(spec)=>layers.set(spec.id,{...spec}),getLayer:id=>layers.get(id),hasImage:()=>true,
     setLayoutProperty:(id,k,v)=>{layers.get(id).layout[k]=v},setPaintProperty:(id,k,v)=>set.push([id,k,v]),
     queryRenderedFeatures:()=>hits};
 }
