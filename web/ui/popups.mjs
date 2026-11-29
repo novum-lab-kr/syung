@@ -3,6 +3,7 @@ import { clearPanel, drawStationSheet } from "./station_sheet.mjs";
 import { TRAIN_SHEET_CSS } from "../components/train_sheet.mjs";
 import { drawTrainSheet } from "./train_sheet.mjs";
 import { LIVE_NOTICE_CSS } from "../components/live_notice.mjs";
+import { courseView } from "../lib/course.mjs";
 // web/ui/popups.mts
 function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainPose, trackPoint, mercStop, TRAIN_MIN_PX, TRAIN_ICON_RATIO, trainIcon, trainBodyPx, canRide, laneOffsetPx, cityViaduct, seatPickerHTML, seatLabel, rideRows, rider, openSheetView, follow, sheetUI, sheetBody, followBtn, live }) {
 	function trainState(plan) {
@@ -187,6 +188,7 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 		sheetUI.sheetTrain = null;
 		followBtn.hidden = true;
 		sheetUI.sheetStation = st;
+		let course = null;
 		const view = (state) => ({
 			name: st.name,
 			chips: st.lines.map((x) => ({
@@ -194,7 +196,8 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 				color: colors[x.name] || "#52646a"
 			})),
 			exits: exitItems(st),
-			state
+			state,
+			course
 		});
 		const ready = (d) => ({
 			kind: "ready",
@@ -215,6 +218,9 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 		}, () => {
 			err = true;
 		});
+		const courseAsk = fetch(serverUrl(`./api/course?station=${st.id}`), { cache: "no-store" }).then(async (r) => {
+			if (r.ok) course = courseView(await r.json());
+		}, () => {});
 		await Promise.race([settled, new Promise((r) => setTimeout(r, 700))]);
 		if (seq !== stationSeq) return;
 		const skeleton = {
@@ -229,14 +235,22 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 		const put = (s) => {
 			if (token === sheetUI.sheetToken) drawStationSheet(sheetBody, view(s));
 		};
+		let shown = first;
+		const putState = (s) => {
+			shown = s;
+			put(s);
+		};
+		courseAsk.then(() => {
+			if (course) put(shown);
+		});
 		if (!d && !err) {
 			await settled;
-			put(d ? ready(d) : failed);
+			putState(d ? ready(d) : failed);
 		}
 		if (d) {
 			const timer = setInterval(() => {
 				if (token !== sheetUI.sheetToken) return clearInterval(timer);
-				put(ready(d));
+				putState(ready(d));
 			}, 15e3);
 		}
 	}
