@@ -13,10 +13,32 @@ export interface EventPoints { type:'FeatureCollection'; features:EventPoint[] }
 
 export const EVENTS_URL = '/api/course/events';
 const SOURCE = 'day-events';
-export const EVENT_LAYERS = ['day-events-dot', 'day-events-name'] as const;
+export const EVENT_LAYERS = ['day-events-dot', 'day-events-name', 'day-events-pin'] as const;
 const REFRESH_MS = 30 * 60 * 1000;   // 서버가 받아 둔 목록을 다시 받는 간격(날짜가 바뀌면 그때도)
 // 점 색: 내 위치(노랑) · 노선 색과 겹치지 않는 분홍. 이름표 글자색 · 테두리는 테마마다
 const DOT = '#e8467c';
+// 지도 핀(2026-11-29 사용자 결정 — 줌 12 이하는 지금 점 · 줌 13 부터 핀): 행사 단추 · 설정 메뉴와 같은 핀 + 별(components/icons.tsx EVENT_PIN 모양)을 분홍으로 채워 그림 하나로 만들어 쓴다 — 핀 끝이 행사 자리
+const PIN_IMAGE = 'day-event-pin';
+const PIN_SHAPE = 'M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z';
+const PIN_STAR = 'm12 6.6 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z';
+const PIN_SCALE = 1.6, PIN_RATIO = 3, PIN_ZOOM = 13;
+// 핀 그림(캔버스 · 화면 밀도 3배): 바탕 분홍 + 흰 테두리 + 흰 별(아이콘보다 조금 크게) · 옅은 그림자. 캔버스 아래 끝 = 핀 끝
+function pinImage():ImageData | null {
+  const width = 15 * PIN_SCALE, height = 19 * PIN_SCALE;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * PIN_RATIO); canvas.height = Math.round(height * PIN_RATIO);
+  const pen = canvas.getContext('2d');
+  if (!pen) return null;
+  pen.scale(PIN_RATIO * PIN_SCALE, PIN_RATIO * PIN_SCALE);
+  pen.translate(-4.5, -2.6);
+  pen.shadowColor = 'rgba(0,0,0,.28)'; pen.shadowBlur = 1.2 * PIN_RATIO; pen.shadowOffsetY = 0.4;
+  pen.fillStyle = DOT; pen.fill(new Path2D(PIN_SHAPE));
+  pen.shadowColor = 'transparent';
+  pen.lineWidth = 1.3; pen.lineJoin = 'round'; pen.strokeStyle = '#ffffff'; pen.stroke(new Path2D(PIN_SHAPE));
+  pen.translate(12, 9.7); pen.scale(1.35, 1.35); pen.translate(-12, -9.7);
+  pen.fillStyle = '#ffffff'; pen.fill(new Path2D(PIN_STAR));
+  return pen.getImageData(0, 0, canvas.width, canvas.height);
+}
 const LABEL = { light: { color: '#141414', halo: '#ffffff' }, dark: { color: '#f4f1e8', halo: '#141414' } } as const;
 type Theme = keyof typeof LABEL;
 
@@ -96,10 +118,16 @@ export function createEventLayer({ map, fetcher, beforeId, theme, onLoad }:Event
     added = true;
     map.addSource(SOURCE, { type: 'geojson', data: eventPoints(body) });
     const before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
-    map.addLayer({ id: EVENT_LAYERS[0], type: 'circle', source: SOURCE, layout: { visibility: visibility() },
+    if (!map.hasImage(PIN_IMAGE)) { const image = pinImage(); if (image) map.addImage(PIN_IMAGE, image, { pixelRatio: PIN_RATIO }) }
+    // 멀리 볼 땐(줌 13 아래) 작은 점 — 도심에 몰려도 덜 가린다
+    map.addLayer({ id: EVENT_LAYERS[0], type: 'circle', source: SOURCE, maxzoom: PIN_ZOOM, layout: { visibility: visibility() },
       paint: { 'circle-color': DOT, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 7, 17, 9], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } }, before);
+    // 가까이(줌 13 부터) 핀: 겹쳐도 다 보인다(남쪽이 앞) · 역 이름 같은 다른 글자 자리를 막지 않는다(점일 때와 같게)
+    map.addLayer({ id: EVENT_LAYERS[2], type: 'symbol', source: SOURCE, minzoom: PIN_ZOOM,
+      layout: { visibility: visibility(), 'icon-image': PIN_IMAGE, 'icon-anchor': 'bottom', 'icon-size': ['interpolate', ['linear'], ['zoom'], PIN_ZOOM, 0.8, 17, 1.1],
+        'icon-allow-overlap': true, 'icon-ignore-placement': true } }, before);
     map.addLayer({ id: EVENT_LAYERS[1], type: 'symbol', source: SOURCE, minzoom: 14,
-      layout: { visibility: visibility(), 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.9], 'text-max-width': 9, 'text-optional': true },
+      layout: { visibility: visibility(), 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.25], 'text-max-width': 9, 'text-optional': true },
       paint: { 'text-color': LABEL[look].color, 'text-halo-color': LABEL[look].halo, 'text-halo-width': 1.6 } }, before);
   }
   // 날짜가 바뀌었거나 오래됐으면 다시 받는다(받는 중이면 그것을 기다린다). 실패하면 있던 목록 그대로
