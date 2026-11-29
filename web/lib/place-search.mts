@@ -1,9 +1,13 @@
-// 장소 검색의 순수 셈: 역 찾기 · 역과 카카오 장소를 한 목록으로 합치기 · 시각을 가까운 5분으로 맞추기. 화면 · 요청은 lib/journey-ui.mts.
+// 장소 검색의 순수 셈: 역 찾기 · 오늘 문화행사 찾기 · 역 · 행사 · 카카오 장소를 한 목록으로 합치기 · 시각을 가까운 5분으로 맞추기. 화면 · 요청은 lib/journey-ui.mts.
 export interface PlaceLine { name:string; color:string }
-// 목록 한 줄. lines 가 있으면 역(노란 칸 · 노선 칩), 없으면 장소(핀 칸 · 주소)
-export interface PlaceHit { name:string; address?:string; lat:number; lng:number; lines?:PlaceLine[]; stationId?:number; metres?:number }
+// 목록 한 줄. lines 가 있으면 역(노란 칸 · 노선 칩), event 가 있으면 오늘 문화행사(분홍 핀+별 칸 · 분류 · 장소), 둘 다 없으면 장소(핀 칸 · 주소)
+// event.i 는 행사 층이 받아 둔 응답 events 의 자리(누르면 그 행사 모달 — 본체가 이름으로 한 번 더 맞춰 본다)
+export interface PlaceEvent { i:number; kind:string; venue:string }
+export interface PlaceHit { name:string; address?:string; lat:number; lng:number; lines?:PlaceLine[]; stationId?:number; metres?:number; event?:PlaceEvent }
 export interface SearchableStation { id?:number; name:string; lat:number; lon:number; lines:readonly { name:string }[] }
 export interface FoundPlace { name:string; address?:string; lat:number; lng:number }
+// 찾을 수 있는 행사: 행사 층 응답(map/events.mts DayEvent) 중 이 셈이 읽는 칸만
+export interface SearchableEvent { name:string; category:string; venue:string; lat:number; lng:number }
 
 const STATION_LIMIT = 8;
 const FALLBACK_LINE_COLOR = '#52646a';
@@ -12,6 +16,7 @@ const SAME_STATION_METRES = 500;
 const METRES_PER_DEGREE = 111320;
 const RAD = Math.PI / 180;
 
+const squeezed = (text:string) => text.replace(/\s+/g, '');
 // 찾는 말: 끝의 '역'은 뗀다(강남역 → 강남)
 export const stationQuery = (query:string) => query.trim().replace(/역$/, '');
 
@@ -23,6 +28,26 @@ export function findStations(stations:readonly SearchableStation[], query:string
   return stations.filter(station => station.name.includes(wanted))
     .sort((one, other) => rank(one) - rank(other) || one.name.length - other.name.length).slice(0, STATION_LIMIT)
     .map(station => ({name: station.name, lat: station.lat, lng: station.lon, lines: station.lines.map(line => ({name: line.name, color: colors[line.name] || FALLBACK_LINE_COLOR})), ...(station.id === undefined ? {} : {stationId: station.id})}));
+}
+
+// 오늘 문화행사 찾기: 이름 · 장소 · 분류에 그 말이 든 행사(띄어쓰기 · 영문 대소문자는 보지 않는다). 장소 검색처럼 두 글자부터 —
+// 차례는 이름이 그 말로 시작 → 이름에 포함 → 장소 → 분류, 그 안에서는 받은 차례 그대로. 좌표 · 이름 없는 행사는 뺀다
+const EVENT_LIMIT = 5;
+const EVENT_MIN_QUERY = 2;
+export function findEvents(events:readonly SearchableEvent[], query:string):PlaceHit[] {
+  const wanted = squeezed(query).toLowerCase();
+  if (Array.from(wanted).length < EVENT_MIN_QUERY) return [];
+  const has = (text:string) => squeezed(text).toLowerCase().includes(wanted);
+  const rank = (event:SearchableEvent) => {
+    if (squeezed(event.name).toLowerCase().startsWith(wanted)) return 0;
+    if (has(event.name)) return 1;
+    if (has(event.venue)) return 2;
+    return has(event.category) ? 3 : -1;
+  };
+  return events.map((event, i) => ({ event, i, rank: rank(event) }))
+    .filter(({ event, rank: order }) => order >= 0 && Number.isFinite(event.lat) && Number.isFinite(event.lng) && !!event.name.trim())
+    .sort((one, other) => one.rank - other.rank || one.i - other.i).slice(0, EVENT_LIMIT)
+    .map(({ event, i }) => ({ name: event.name.trim(), lat: event.lat, lng: event.lng, event: { i, kind: event.category.trim(), venue: event.venue.trim() } }));
 }
 
 export function metresBetween(one:{ lat:number; lng:number }, other:{ lat:number; lng:number }) {
@@ -45,13 +70,13 @@ function isStationItself(place:FoundPlace, station:PlaceHit) {
   return metresBetween(place, station) <= SAME_STATION_METRES;
 }
 
-const squeezed = (text:string) => text.replace(/\s+/g, '');
-// 한 목록: 역 먼저, 그 뒤에 역과 겹치지 않는 장소.
-// query 를 주면 장소 중 이름에 그 말이 든 곳을 앞으로(나머지 차례는 받은 그대로), here 를 주면 장소마다 거기서의 거리(metres)를 단다
-export function mergeHits(stationHits:readonly PlaceHit[], places:readonly FoundPlace[], {query = '', here = null}:{ query?:string; here?:{ lat:number; lng:number } | null } = {}):PlaceHit[] {
+// 한 목록: 역 먼저, 그다음 오늘 문화행사(eventHits — findEvents), 그 뒤에 역과 겹치지 않는 장소.
+// query 를 주면 장소 중 이름에 그 말이 든 곳을 앞으로(나머지 차례는 받은 그대로), here 를 주면 행사 · 장소마다 거기서의 거리(metres)를 단다
+export function mergeHits(stationHits:readonly PlaceHit[], places:readonly FoundPlace[], {query = '', here = null, eventHits = []}:{ query?:string; here?:{ lat:number; lng:number } | null; eventHits?:readonly PlaceHit[] } = {}):PlaceHit[] {
   const wanted = squeezed(query), named = (place:FoundPlace) => wanted && squeezed(place.name).includes(wanted) ? 0 : 1;
+  const away = (spot:{ lat:number; lng:number }) => here ? {metres: metresBetween(here, spot)} : {};
   const others = places.filter(place => !stationHits.some(station => isStationItself(place, station))).sort((one, other) => named(one) - named(other));
-  return [...stationHits, ...others.map(({name, address, lat, lng}) => ({name, lat, lng, ...(address ? {address} : {}), ...(here ? {metres: metresBetween(here, {lat, lng})} : {})}))];
+  return [...stationHits, ...eventHits.map(hit => ({...hit, ...away(hit)})), ...others.map(({name, address, lat, lng}) => ({name, lat, lng, ...(address ? {address} : {}), ...away({lat, lng})}))];
 }
 
 // 거리 글자: 1 km 안은 10 m 단위, 그 밖은 km 한 자리

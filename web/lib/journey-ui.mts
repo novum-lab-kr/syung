@@ -4,7 +4,7 @@
 // 바뀔 때마다 본체가 넘긴 drawJourney 로 다시 그린다. 시트 밖 막대(.jbar)는 껍데기만 여기서 만들고 속은 drawJourneyBar 가 그린다.
 // 서버 응답(server/services/journey_graph.py · sources/kakao.py) 중 이 파일이 읽는 칸(path · stations · trainNo 는 여정 지도 표시 ui/journey 가 읽는다)
 import { appMapMode, serverUrl } from './server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로 · 브라우저 뒤로는 웹에서만
-import { endName, findStations, inkOn, mergeHits, sameSpot, swappedEnds, type FoundPlace, type PlaceHit, type SearchableStation } from './place-search.mts';
+import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, swappedEnds, type FoundPlace, type PlaceHit, type SearchableEvent, type SearchableStation } from './place-search.mts';
 import { createTimeWheel, type TimeWheel } from './time-wheel.mts';
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from './ride-along.mts';   // 타고 가기에서 걷는 구간만 다시 찾기(본체가 같은 단계에서 요청)
 import { courseView, type CourseResponse, type CourseView } from './course.mts';   // 도착역 근처 오늘 행사(역 시트 「오늘 뭐 하지?」와 같은 셈 · 본체가 같은 단계에서 요청)
@@ -92,6 +92,8 @@ export interface JourneyDeps {
   drawJourneyBar:(host:HTMLElement, bar:JourneyBarView | null, actions:JourneyBarActions)=>void;
   stations:readonly SearchableStation[]; showStation:(station:SearchableStation)=>void; setPlaceMarker:(spot:readonly [number, number] | null)=>void; ticketDesk?:()=>Promise<TicketDesk | undefined>;
   rideStart?:(plan:Plan, toName:string)=>void;   // 「이 길로 출발」: 타고 가기 카드를 연다(본체가 ui/ride_along 을 잇는다)
+  // 오늘 문화행사(본체가 행사 층 map/events.mts 를 잇는다): list 받아 둔 행사(아직 없으면 null) · load 받기(층이 꺼져 있어도) · open 누른 행사의 모달
+  events?:{ list():readonly SearchableEvent[] | null; load():Promise<void>; open(hit:PlaceHit):void };
 }
 const HERE_NAME = '내 위치';
 const PICK_ZOOM = 16;   // 고른 곳으로 옮길 때 이보다 멀면 이만큼 당긴다
@@ -182,7 +184,7 @@ export function wheelDate(time:string, now = new Date()):Date { const [hours = 0
 
 const TICKET_NO_START = '내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.';   // 펼친 카드는 길어 위 안내 줄이 안 보인다: 단추 바로 위에
 
-export function initJourney({openSheetView, closeSheet, map, colors, myLocation, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart}:JourneyDeps) {
+export function initJourney({openSheetView, closeSheet, map, colors, myLocation, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events}:JourneyDeps) {
   const picked:{ from:End | null; to:End | null } = {from: null, to: null};
   const names:Record<EndKind, string> = {from: HERE_NAME, to: ''};
   let last:LastSearch | null = null;   // the last search: {d, sel, from, to, at} — kept while its route is on the map
@@ -241,9 +243,12 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
 
   // 장소 찾기: 역은 글자를 칠 때마다 바로(받은 자료), 장소는 300 ms 늦춰 두 글자부터 묻고 늦게 온 답(seq)은 버린다. 답이 오면 한 목록으로 합친다
   let seekTimer:ReturnType<typeof setTimeout> | 0 = 0, seekSeq = 0;
+  let eventsAskedIn:PlaceSearchView | null = null;   // 행사를 받아 본 검색: 못 받았어도 그 검색에서는 다시 묻지 않는다(글자마다 요청 안 함 · 검색을 새로 열면 다시)
   function typed(text:string) {
     const search = view.search, query = text.trim(), mine = ++seekSeq, stationHits = findStations(stations, query, colors);
-    const merged = () => { const spot = myLocation(); return mergeHits(stationHits, search.places ?? [], {query, here: spot ? {lat: spot[1]!, lng: spot[0]!} : null}); };
+    // 행사는 받아 둔 목록에서 바로 찾는다 — 아직 안 받았으면 처음 두 글자를 칠 때 한 번 받고(검색 하나에 한 번), 오면 그때 친 말 그대로면 다시 합친다
+    const merged = () => { const spot = myLocation(); return mergeHits(stationHits, search.places ?? [], {query, here: spot ? {lat: spot[1]!, lng: spot[0]!} : null, eventHits: findEvents(events?.list() ?? [], query)}); };
+    if (events && !events.list() && query.length >= 2 && eventsAskedIn !== search) { eventsAskedIn = search; events.load().then(() => { if (view.search === search && search.query === text) { search.hits = merged(); paint(); } }, () => {}); }
     clearTimeout(seekTimer);
     // 이어 적는 중이면 새 답이 올 때까지 앞 장소 줄을 둔다(줄이 사라졌다 나타나 목록이 출렁이지 않게). 다른 말로 바꿨으면 앞 답은 틀린 줄이라 비운다
     const asked = search.asked ?? '';
@@ -269,6 +274,8 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   const endOf = (hit:PlaceHit):End & { name:string } => ({name: endName(hit), lat: hit.lat, lng: hit.lng});
   // 목록에서 고름: 한쪽이 정해져 있으면 다른 쪽을 채워 바로 길찾기, 아니면 그곳으로 옮겨 마커와 작은 시트
   function placePicked(hit:PlaceHit) {
+    // 오늘 문화행사: 검색 목록 · 찾던 장소는 그대로 두고 그 위에 행사 모달(닫으면 목록으로 · 「가는 길」은 모달에서). 한쪽이 정해진 검색이면 아래처럼 그 행사 자리를 끝으로
+    if (hit.event && events && !view.search.fixed) { (document.activeElement as HTMLElement | null)?.blur?.(); events.open(hit); return; }
     cutSeek(); view.notice = '';
     const fixed = view.search.fixed;
     if (fixed) { fillEnd(fixed.which === 'from' ? 'to' : 'from', endOf(hit)); go(); return; }
