@@ -427,7 +427,9 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       // 고른 열차가 곧 올 열차 줄에서 몇 초 남았나(줄이 끊겼거나 빠졌으면 모름)
       const listFresh = nowMs - ride.arrivalsAt < ARRIVALS_STALE_MS;
       const pickedDueS = listFresh && ride.due ? list?.find(item => item.row.trainNo === ride!.due!.trainNo)?.s ?? null : null;
-      const trainGone = !!ride.due && !!list && ride.due.atMs <= ride.arrivalsAt + ARRIVALS_MS && !list.some(item => item.row.trainNo === ride!.due!.trainNo);
+      // 고른 열차가 지금 줄에 없다(올 때가 지났으면 trainGone · 아직이면 예측이 뒤로 가 빠진 것 — 탈 시각이 지났으면 boardNow 가 탄 것으로)
+      const pickedMissing = !!ride.due && !!list && !list.some(item => item.row.trainNo === ride!.due!.trainNo);
+      const trainGone = pickedMissing && ride.due!.atMs <= ride.arrivalsAt + ARRIVALS_MS;
       // 짐작을 새 줄로 바꾸기 전에 — 고른 열차가 들어왔다(또는 올 때가 지나 줄에서 사라졌다): 승강장 시간이 끝났으면 그 순간 탄 것 · 아직이면 놓침 → 그 열차를 빼고 다음 열차로(2026-11-07 사용자 결정)
       // 고른 열차가 들어온 순간 탄 것으로 보고 타는 중 화면으로(출발을 기다리지 않는다 · 2026-11-26 사용자) — 남은 걷기 1분(RUN_S) 이하면 뛰어서 탈 수 있으니 놓침이 아니다
       //  못 탔으면 타는 중의 leftWithoutMe(다음 역 닿은 뒤 탄 역 근처 위치 연달아 3번) · 「못 탔어요」가 되돌린다
@@ -450,7 +452,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       const zeroPlan = ride.zeroSince ? planOf(ride.train) : null;
       // 곧 올 열차를 모르면(못 받음 · 방향 모름 · 비었음 · 갱신이 끊김) 탈 시각 1분 뒤 — 단 승강장 걷기가 끝난 뒤에만. 탈 시각이 지나 닿은 갈아타기는
       // 곧 올 열차를 받기도 전(목록 0)에 바로 탄 것으로 넘어갔다(2026-11-08 운영 10케이스 #3 고속터미널 9호선 — 기다리기 2초)
-      if (boardNow({nowMs, zeroSinceMs: ride.zeroSince, trainLeft: trainLeft ?? (zeroPlan ? leftStation(trackOf(zeroPlan), fromId) : null), pickedDueS, trainGone,
+      if (boardNow({nowMs, zeroSinceMs: ride.zeroSince, trainLeft: trainLeft ?? (zeroPlan ? leftStation(trackOf(zeroPlan), fromId) : null), pickedDueS, trainGone, pickedMissing,
         listLength: list?.length ?? 0, listFresh, departsPassed: walkS <= 0 && !ride.backed && passedTime(leg.departs, now, 1)})) { advance(); return; }
       draw();
       return;

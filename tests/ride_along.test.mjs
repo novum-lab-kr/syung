@@ -167,6 +167,16 @@ test('기다리기: 곧 올 열차 목록 갱신이 끊기면(오래됨) 목록�
   assert.equal(boardNow({...BASE, listFresh: false}), true);
   assert.equal(boardNow({...BASE, listFresh: false, departsPassed: false}), false);
 });
+test('기다리기: 고른 열차가 「5분 뒤」인 채 줄에서 사라지면(줄은 다른 열차로 차 있음) 탈 시각이 지난 뒤 탄 것으로', () => {
+  // 재생 시험 r08#0 1호선 시청: 예측이 뒤로 가 고른 열차가 빠지고 다음 열차로 바꾸기만 해 1시간 기다렸다
+  assert.equal(boardNow({...BASE, listLength: 5, pickedMissing: true}), true);
+  // 탈 시각 전에 사라지면 기다린다(다음 열차로 바꿈)
+  assert.equal(boardNow({...BASE, listLength: 5, pickedMissing: true, departsPassed: false}), false);
+  // 잠깐 사라졌다 다시 나오면(지금 줄에 있음) 예전처럼 늦는 열차를 기다린다
+  assert.equal(boardNow({...BASE, listLength: 5, pickedMissing: false}), false);
+  // 줄에서 1분 넘게 남았다고 하는 열차(지도 예측이 앞서 감)는 그대로 기다린다
+  assert.equal(boardNow({...BASE, listLength: 5, trainLeft: true, pickedDueS: 300}), false);
+});
 test('기다리기: 열차가 아직 오는 중이면 탈 시각이 지나도(늦는 열차) 기다린다', () => {
   assert.equal(boardNow({...BASE, trainLeft: false}), false);
   assert.equal(boardNow(BASE), false);
