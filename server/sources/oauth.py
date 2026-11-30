@@ -40,3 +40,8 @@ def post_form(url: str, fields: dict[str, Any]) -> dict[str, Any]:
 def get_bearer(url: str, access_token: str) -> dict[str, Any]:
     """Authorization: Bearer 로 GET(카카오 사용자 정보)."""
     return _json(urllib.request.Request(url, headers={"Authorization": f"Bearer {access_token}"}))
+
+
+def get_json(url: str) -> dict[str, Any]:
+    """그냥 GET(Apple 공개 열쇠 묶음 https://appleid.apple.com/auth/keys)."""
+    return _json(urllib.request.Request(url, headers={"Accept": "application/json"}))

@@ -42,7 +42,7 @@ const bus = {type: 'bus', path: [[127, 37.5], [127.01, 37.51]], route: '472'};
 // ready 에 싣는 지도 상태(다리 v2) — 시험용 가짜 값
 const theme = {choice: 'auto', theme: 'light', note: '지금은 낮이라 밝게'};
 const prefs = {prebuild: false, saver: false, speed: 1, speedNote: '실시간', events: false};
-const info = (mode = 'basic', modes = ['basic', 'simcity', 'coaster']) => ({mode, modes, colors: {'2호선': '#00A84D'}, theme, prefs});
+const info = (mode = 'basic', modes = ['basic', 'simcity', 'coaster'], ride = null) => ({mode, modes, colors: {'2호선': '#00A84D'}, theme, prefs, ride});
 
 test('앱 → 지도 메시지: 글자(JSON) · 객체 모두 받고 칸을 검사한다', () => {
   const route = parseAppMessage(JSON.stringify({type: 'showRoute', plan: {legs: [walk, ride, bus], minutes: 12}, padding: {bottom: 320}}), facts);
@@ -468,4 +468,13 @@ test('아래 시트 아래 여백: 시트가 아니라 목록 끝 안쪽 칸에 
   assert.match(css, /^\.sheet-body::after\{content:"";display:block;height:var\(--sheet-end\)\}/m, '목록 끝 안쪽 여백');
   assert.match(css, /^\.sheet>\.sheet-follow\{margin-bottom:var\(--sheet-end\)\}/m, '따라가기 단추가 보이면 단추 밑이 맨 아래');
   assert.doesNotMatch(css, /calc\(18px \+ env\(safe-area-inset-bottom/);
+});
+
+test('ready.ride: 다시 뜬 지도가 이어 가는 타고 가기(목적지 이름 · 그린 경로)를 그대로 싣는다 · 없으면 null', () => {
+  for (const resumed of [null, {to: '시청', plan: {arrives: '17:07', legs: [walk, ride]}}]) {
+    const sent = [];
+    const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+    bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info('basic', ['basic'], resumed));
+    assert.deepEqual(sent.pop().ride, resumed);
+  }
 });

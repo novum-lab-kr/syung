@@ -18,6 +18,9 @@
   (TOUCH_EVERY 간격) 끝나는 시각을 그때 + SESSION_AGE 로 민다 — SESSION_AGE 동안 안 쓰면 끝난다. 웹 세션은 만든 때부터 고정 그대로.
 - 계정 · 내 통계(2026-10-27 계획서 D1~D4 — 모양은 services/account.py): 로그인 기기 목록 · 하나 / 다른 기기 모두 로그아웃,
   내 데이터 내려받기(JSON), 날짜별 사용 횟수. 세션의 마지막 사용 시각은 TOUCH_EVERY 초가 지났을 때만 고쳐 쓴다(쓰기를 줄인다).
+- 앱 기본 Apple 로그인(2026-11-30 · iPhone Sign in with Apple 창): 앱이 받은 identityToken + 원래 nonce 를 보내면
+  서명 · 발급자 · 받는 앱 · 만료 · nonce 를 보고(services/apple_token.py) 같은 앱 세션을 바로 준다(finish_apple_native).
+  회원은 웹 Apple 과 같은 (apple, sub) — 같은 sub 면 같은 회원. 같은 nonce 는 토큰이 살아 있는 동안 한 번만(메모리).
 """
 from __future__ import annotations
 
@@ -33,10 +36,12 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, cast
 
 from server.config import MemberConfig, avatar_dir
+from server.services.apple_token import CLOCK_SKEW, AppleTokenVerifier, TokenRejected, nonce_hash
 from server.services.account import (SESSION_ID, USAGE_KINDS, USAGE_MOST, app_device, device_of, session_id,
                                      session_view, stats_view, today_kst)
 from server.services.fare import month_view
-from server.services.login_providers import providers_from_config
+from server.services.login_providers import DEFAULT_NAMES, providers_from_config
+from server.services.profile import NAME_MAX as PROFILE_NAME_MAX
 from server.services.profile import (CHARACTERS, avatar_value, avatar_view, check_photo, clean_name, photo_name)
 from server.sources.oauth import ProviderError
 from server.store.avatars import AvatarFiles
@@ -68,11 +73,14 @@ TOUCH_EVERY = 3600   # 세션 마지막 사용 시각을 고쳐 쓰는 가장 �
 APP_CODE_AGE = 60   # 앱 일회용 코드 수명(딥링크로 돌아온 앱이 곧바로 바꾼다)
 APP_CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")   # PKCE S256 code_challenge(SHA-256 32바이트의 base64url · = 없음)
 APP_VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")   # PKCE code_verifier(RFC 7636 4.1)
+APPLE_NONCE = re.compile(r"[A-Za-z0-9._~-]{16,128}")   # 앱 기본 Apple 로그인의 원래 nonce(앱은 이 값의 SHA-256 hex 를 Apple 창에 넘긴다)
+NAME_PART_MAX = 100   # Apple 이 처음 한 번 주는 이름 칸 하나(서명 없음 — 닉네임으로만 쓴다)
 
 
 class LoginError(Exception):
     """code: state(요청이 맞지 않음) · denied(사용자가 취소) · provider(제공자 실패) · limit(시도 한도) · unknown(없는 제공자)
-    · code(앱 일회용 코드가 없음 · 지남 · 이미 씀 · code_verifier 가 맞지 않음 · 그사이 탈퇴 — 앱에는 하나로만 알린다)."""
+    · code(앱 일회용 코드가 없음 · 지남 · 이미 씀 · code_verifier 가 맞지 않음 · 그사이 탈퇴 — 앱에는 하나로만 알린다)
+    · token(앱 기본 Apple 로그인의 identityToken 이 맞지 않음 · 이미 쓴 nonce — 하나로만 알린다)."""
     def __init__(self, code: str):
         super().__init__(code)
         self.code = code
@@ -85,6 +93,23 @@ def token_hash(token: str) -> str:
 def pkce_challenge(verifier: str) -> str:
     """code_verifier → S256 code_challenge(RFC 7636 4.2 — BASE64URL(SHA256(ASCII(verifier))), = 없음)."""
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+
+
+def apple_name(full_name: object) -> str:
+    """Apple 이 처음 가입할 때만 주는 이름 {givenName, familyName} → 닉네임. 둘 다 한글이면 성 + 이름 붙여서(예 '김민지'),
+    아니면 이름 성 순서로 띄어서. 닉네임 고치기와 같은 검사(clean_name — 보이지 않는 글자 · 12자)를 거치고, 길면 앞 12자만.
+    없거나 남는 글자가 없으면 웹 Apple 과 같은 'Apple 사용자'."""
+    fields = cast("dict[str, Any]", full_name) if isinstance(full_name, dict) else {}
+    given, family = (value.strip()[:NAME_PART_MAX] if isinstance(value, str) else ""
+                     for value in (fields.get("givenName"), fields.get("familyName")))
+    hangul = bool(given and family) and all("\uac00" <= char <= "\ud7a3" for char in given + family)
+    text = family + given if hangul else " ".join(part for part in (given, family) if part)
+    for candidate in (text, text[:PROFILE_NAME_MAX]):
+        try:
+            return clean_name(candidate)
+        except ValueError:
+            continue
+    return DEFAULT_NAMES["apple"]
 
 
 class AppCode(NamedTuple):
@@ -269,9 +294,15 @@ class TicketLimit(Exception):
 
 class MemberService:
     def __init__(self, config: MemberConfig | None = None, *, store: MemberStore | None = None,
-                 providers: dict[str, LoginProvider] | None = None, clock: Callable[[], float] = time.time):
+                 providers: dict[str, LoginProvider] | None = None, clock: Callable[[], float] = time.time,
+                 apple_native: AppleTokenVerifier | None = None):
         self.config = config or MemberConfig.from_env()
         self.providers = providers_from_config(self.config) if providers is None else providers
+        # 앱 기본 Apple 로그인 — 번들 id 설정이 있을 때만(시험은 가짜 열쇠로 만든 것을 넣는다)
+        if apple_native is None and self.config.apple_app_ids:
+            apple_native = AppleTokenVerifier(self.config.apple_app_ids + (self.config.apple_client_id,))
+        self.apple_native = apple_native
+        self._apple_nonces: dict[str, float] = {}   # 쓴 nonce 의 해시 → 토큰이 끝나는 시각
         self.store = store or MemberStore(self.config.db_file)
         self.avatars = AvatarFiles(avatar_dir(self.store.path))   # 사진 폴더는 늘 회원 DB 옆(config.avatar_dir)
         self._clock = clock
@@ -280,8 +311,14 @@ class MemberService:
         self._lock = threading.Lock()
 
     @property
+    def native_providers(self) -> tuple[str, ...]:
+        """앱 기본 창으로 도는 로그인(브라우저 로그인 providers 와 따로 — 웹은 그리지 않는다)."""
+        return ("apple",) if self.apple_native is not None else ()
+
+    @property
     def enabled(self) -> bool:
-        return bool(self.providers)
+        # 앱 기본 Apple 만 켜져 있어도 회원 주소를 연다(그 로그인으로 받은 세션을 /api/me 등에 쓴다)
+        return bool(self.providers) or bool(self.native_providers)
 
     def redirect_uri(self, provider: str) -> str:
         return f"{self.config.public_url}/api/auth/{provider}/callback"
@@ -342,6 +379,35 @@ class MemberService:
             raise LoginError("code")
         token = self._new_session(held.user_id, now, held.device, app=True)
         return token, now + SESSION_AGE, held.created, held.user_id
+
+    def finish_apple_native(self, identity_token: str, nonce: str, full_name: object, address: str,
+                            user_agent: str | None) -> tuple[str, int, bool, int]:
+        """앱 기본 Apple 로그인 → (세션 토큰, 끝나는 시각, 처음 가입했나, 회원 번호) — redeem_app_code 와 같은 앱 세션.
+        실패는 LoginError: unknown(꺼짐) · limit(시도 한도) · token(토큰 · nonce 가 맞지 않음) · provider(Apple 열쇠를 못 받음)."""
+        if self.apple_native is None:
+            raise LoginError("unknown")
+        if not APPLE_NONCE.fullmatch(nonce or "") or not identity_token:
+            raise LoginError("token")
+        if not self._allow(address):
+            raise LoginError("limit")
+        moment = self._clock()
+        try:
+            claims = self.apple_native.verify(identity_token, nonce, moment)
+        except TokenRejected:
+            raise LoginError("token") from None
+        except ProviderError:
+            raise LoginError("provider") from None
+        used = nonce_hash(nonce)
+        with self._lock:
+            for old in [key for key, until in self._apple_nonces.items() if until <= moment]:
+                del self._apple_nonces[old]
+            if used in self._apple_nonces:   # 같은 토큰 · nonce 를 다시 보냈다
+                raise LoginError("token")
+            self._apple_nonces[used] = float(claims["exp"]) + CLOCK_SKEW
+        now = int(moment)
+        user_id, created = self.store.find_or_create_user("apple", claims["sub"], apple_name(full_name), now)
+        token = self._new_session(user_id, now, app_device(user_agent), app=True)
+        return token, now + SESSION_AGE, created, user_id
 
     def _identify(self, provider: str, query: dict[str, list[str]], expected_state: str | None, address: str) -> tuple[int, bool, int]:
         """콜백 쿼리를 확인해 회원을 찾거나 만든다 → (회원 번호, 처음 가입했나, 지금 시각). 웹 · 앱 콜백이 같이 쓴다."""

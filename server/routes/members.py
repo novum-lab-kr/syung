@@ -1,8 +1,11 @@
 """회원 주소(/api/auth/… · /api/me…). 운영 Caddy 는 /api 를 붙인 채 넘긴다(state 쿠키 경로가 /api/auth/ —
 server/Caddyfile.example @member). 떼인 주소(/auth/… · /me…)도 같이 받는다.
 
-GET    /api/auth/providers            → {"providers": ["kakao", …], "me": {"id","name","provider"} | null}(설정이 없으면 빈 목록 · me null — 화면은 로그인 줄을 숨긴다.
-                                         me 를 같이 실어 화면이 요청 한 번으로 메뉴 칸을 그린다)
+GET    /api/auth/providers            → {"providers": ["kakao", …], "native": ["apple"] | [], "me": {"id","name","provider"} | null}
+                                         (설정이 없으면 빈 목록 · me null — 화면은 로그인 줄을 숨긴다. me 를 같이 실어 화면이 요청 한 번으로 메뉴 칸을 그린다.
+                                         providers = 브라우저로 도는 로그인(/start · /callback) — 웹은 이것만 그린다.
+                                         native = 앱 기본 창으로 도는 로그인(2026-11-30 — apple: APPLE_APP_BUNDLE_IDS 가 있으면 POST /api/auth/apple/native).
+                                         iOS 앱은 providers ∪ native 를 그린다 — 웹 Apple(APPLE_CLIENT_ID)이 없어도 앱은 Apple 단추를 낼 수 있다)
 GET    /api/auth/<제공자>/start         → 302 제공자 로그인(state 쿠키)
 GET    /api/auth/<제공자>/callback      → 302 /#login=ok(처음 가입이면 =new, 세션 쿠키) · 실패면 /#login=<코드>
 POST   /api/auth/logout               → 204(세션 지움)
@@ -13,6 +16,10 @@ GET    /api/auth/<제공자>/callback      (앱으로 시작한 로그인) → 3
                                          실패면 syung://login?error=<웹의 #login= 과 같은 코드>. 세션 쿠키는 주지 않는다
 POST   /api/auth/app/token            {code, codeVerifier} → 200 {token, expiresAt(유닉스 초 — 받은 때 + 30일), new(처음 가입), me} ·
                                          400 invalid_code(없음 · 지남 · 이미 씀 · verifier 틀림 — 하나로) · 400 bad_request(본문)
+POST   /api/auth/apple/native     {identityToken, nonce, fullName?:{givenName?, familyName?}}(앱 기본 Apple 로그인 2026-11-30 —
+                                         nonce 는 원래 값 · Apple 창에는 SHA-256 소문자 hex 를 넘긴다. fullName 은 처음 가입 때 닉네임으로만)
+                                      → 200 /auth/app/token 과 같은 모양 · 400 invalid_token(서명 · iss · aud · exp · nonce · 다시 쓴 nonce — 하나로) ·
+                                         400 bad_request(본문) · 404 not_found(APPLE_APP_BUNDLE_IDS 없음) · 429 limit · 503 unavailable(Apple 열쇠)
 앱은 그 뒤 모든 회원 주소에 Authorization: Bearer <token> 을 싣는다(쿠키 대신 — 둘 다 오면 Bearer). 로그아웃 · 기기 목록 · 탈퇴는 웹과 같은 주소.
 앱 토큰은 쓸 때마다 끝나는 시각이 마지막 사용 + 30일로 밀린다(1시간에 한 번 고쳐 쓴다 · 응답에는 다시 싣지 않는다 — 401 이면 다시 로그인).
 GET    /api/me                        → {"id","name","provider","avatar"} · 401
@@ -86,6 +93,8 @@ UNLINK_BODY_LIMIT = 2048   # 웹훅 폼(app_id · user_id · referrer_type · gr
 APP_TOKEN_PATH = "/auth/app/token"
 APP_RETURN = "syung://login"   # 앱 딥링크(app/app.json scheme "syung") — 고정 주소라 열린 넘기기가 아니다
 APP_BODY_LIMIT = 1024   # {code, codeVerifier}
+APPLE_NATIVE_PATH = "/auth/apple/native"
+APPLE_BODY_LIMIT = 12288   # identityToken(1~2 KB) + nonce + 이름 — 앱이 같이 보내는 authorizationCode · email 도 들어갈 만큼
 
 
 def member_path(path: str) -> str | None:
@@ -171,12 +180,15 @@ def _signed_in(members: MemberService, headers: Message) -> dict[str, Any] | Non
 def _route(members: MemberService, method: str, bare: str, query: dict[str, list[str]], headers: Message, read_body: ReadBody,
            address: str) -> Response:
     if bare == "/auth/providers" and method == "GET":
-        return _json({"providers": list(members.providers), "me": _signed_in(members, headers)})
+        return _json({"providers": list(members.providers), "native": list(members.native_providers),
+                      "me": _signed_in(members, headers)})
     if not members.enabled:
         return _error(404, "not_found", "회원 기능이 꺼져 있어요")
     parts = bare.split("/")   # ["", "auth", 제공자, 동작]
     if bare == APP_TOKEN_PATH and method == "POST":
         return _app_token(members, read_body)
+    if bare == APPLE_NATIVE_PATH and method == "POST":
+        return _apple_native(members, read_body, address, headers.get("User-Agent"))
     if len(parts) == 4 and parts[1] == "auth" and method == "GET" and parts[3] in ("start", "callback"):
         return _start(members, parts[2], query) if parts[3] == "start" else _callback(members, parts[2], query, headers, address)
     if bare == "/auth/logout" and method == "POST":
@@ -399,6 +411,33 @@ def _app_token(members: MemberService, read_body: ReadBody) -> Response:
         token, expires_at, created, user_id = members.redeem_app_code(code, verifier)
     except LoginError:
         return _error(400, "invalid_code", "로그인 코드가 맞지 않거나 지났어요. 다시 로그인해 주세요")
+    return _json({"token": token, "expiresAt": expires_at, "new": created, "me": members.me(user_id)})
+
+
+def _apple_native(members: MemberService, read_body: ReadBody, address: str, user_agent: str | None) -> Response:
+    """POST /auth/apple/native — 앱이 받은 Apple identityToken → 앱 세션 토큰(_app_token 과 같은 응답)."""
+    raw = read_body(APPLE_BODY_LIMIT)
+    if raw is None:
+        return _error(413, "too_large", "본문이 없거나 너무 커요")
+    try:
+        body = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return _error(400, "bad_request", "본문은 JSON 이에요")
+    fields: dict[str, Any] = cast("dict[str, Any]", body) if isinstance(body, dict) else {}
+    identity_token, nonce, full_name = fields.get("identityToken"), fields.get("nonce"), fields.get("fullName")
+    if not isinstance(identity_token, str) or not isinstance(nonce, str) or not (full_name is None or isinstance(full_name, dict)):
+        return _error(400, "bad_request", "identityToken · nonce 는 글자, fullName 은 객체예요")
+    try:
+        token, expires_at, created, user_id = members.finish_apple_native(identity_token, nonce, cast("object", full_name), address,
+                                                                               user_agent)
+    except LoginError as error:
+        if error.code == "unknown":
+            return _error(404, "not_found", "없는 로그인 방법이에요")
+        if error.code == "limit":
+            return _error(429, "limit", "로그인 시도가 너무 많아요. 잠시 뒤 다시 해 주세요")
+        if error.code == "provider":
+            return _error(503, "unavailable", "Apple 로그인을 잠시 쓸 수 없어요")
+        return _error(400, "invalid_token", "Apple 로그인을 확인하지 못했어요. 다시 로그인해 주세요")
     return _json({"token": token, "expiresAt": expires_at, "new": created, "me": members.me(user_id)})
 
 
