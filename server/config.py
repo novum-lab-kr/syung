@@ -247,6 +247,8 @@ class MemberConfig:
     실어 보낸다)가 있어야 받는다. KAKAO_APP_ID(앱 ID)를 주면 본문의 app_id 도 맞춰 본다. 로그인을 꺼도 이미 가입한 사람은 지워야 해서
     KAKAO_LOGIN 과 따로 읽는다.
     구글: GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET. Apple: APPLE_CLIENT_ID(Services ID) + APPLE_CLIENT_SECRET(미리 만든 ES256 JWT, 6개월).
+    앱 기본 Apple 로그인(2026-11-30 · POST /api/auth/apple/native): APPLE_APP_BUNDLE_IDS 에 앱 번들 id 를 쉼표로(예 "com.novumlab.syung").
+    identityToken 의 aud 로 이 목록 + APPLE_CLIENT_ID 를 받는다. 비면 그 주소는 꺼진다(404). 시크릿은 따로 없다(Apple 공개 열쇠로 서명을 본다).
     개발자 회원(2026-11-11): SYUNG_DEVELOPER_IDS 에 회원번호를 쉼표로(예 "1,7"). 그 회원은 /api/me 에 developer:true 가 붙고
     지도 타고 가기 기록을 POST /api/me/rides 로 보낼 수 있다. 비었거나 없으면 아무도 개발자가 아니다(숫자가 아닌 값은 버린다).
     """
@@ -260,6 +262,7 @@ class MemberConfig:
     google_client_secret: str = field(default="", repr=False)
     apple_client_id: str = field(default="", repr=False)
     apple_client_secret: str = field(default="", repr=False)
+    apple_app_ids: tuple[str, ...] = ()
     developer_ids: frozenset[int] = frozenset()
 
     @property
@@ -280,6 +283,7 @@ class MemberConfig:
                    google_client_secret=_env("GOOGLE_CLIENT_SECRET", "").strip(),
                    apple_client_id=_env("APPLE_CLIENT_ID", "").strip(),
                    apple_client_secret=_env("APPLE_CLIENT_SECRET", "").strip(),
+                   apple_app_ids=tuple(part.strip() for part in _env("APPLE_APP_BUNDLE_IDS", "").split(",") if part.strip()),
                    developer_ids=frozenset(int(part) for part in _env("SYUNG_DEVELOPER_IDS", "").split(",") if part.strip().isdigit()))
 
 
