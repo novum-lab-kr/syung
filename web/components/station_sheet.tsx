@@ -4,6 +4,7 @@
 // 표시(DOM 모양 · class · 문구 · aria)는 옛 HTML 글자와 같다: 스타일(syung.css)과 단추 찾기(.st-journey [data-end])가 그대로 맞는다.
 
 import type { CoursePlaceView, CourseView } from '../lib/course.mts';
+import { eventKindColor } from '../map/events.mts';   // 분류 딱지 색(지도 핀과 같은 색) — 본체가 같은 단계에서 요청하는 모듈이라 요청 단계가 늘지 않는다
 
 // 노선 칩 하나 · 곧 오는 열차 한 줄 · 노선 · 방향 하나(ui/popups.mts 가 도착 정보에서 고른다)
 export interface StationChip { name:string; color:string }
@@ -44,7 +45,7 @@ export function CoursePlaceCard({ place }:{ place:CoursePlaceView }) {
     {place.image && <img class="course-thumb" src={place.image} alt={place.name} loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={hideBroken} />}
     <div class="course-text">
       <b>{place.name}</b>
-      <span class="muted">{[place.kind, place.walk].filter(Boolean).join(' · ')}</span>
+      <span class="muted" style={place.kind ? { background: eventKindColor(place.kind) } : undefined}>{[place.kind, place.walk].filter(Boolean).join(' · ')}</span>
       {place.event && <span class="course-event">{place.event}</span>}
     </div>
     {place.link && <a class="course-link" href={place.link} target="_blank" rel="noopener noreferrer">자세히</a>}

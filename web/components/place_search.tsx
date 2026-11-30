@@ -4,6 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { distanceText, inkOn, type PlaceHit } from '../lib/place-search.mts';
 import { startWhereMotion } from '../lib/where_motion.mts';
 import { EVENT_PIN } from './icons.tsx';
+import { eventKindColor } from '../map/events.mts';
 
 const SEARCH = <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>;
 const CLEAR = <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
@@ -29,7 +30,7 @@ function marks(text:string, query:string) {
   return at < 0 ? text : <>{text.slice(0, at)}<mark>{wanted}</mark>{text.slice(at + wanted.length)}</>;
 }
 const Marked = ({ name, query }:{ name:string; query:string }) => <b>{marks(name, query)}</b>;
-const tileOf = (hit:PlaceHit) => { if (hit.lines) return <span class="ps-tile station">{TRAIN}</span>; return hit.event ? <span class="ps-tile event">{EVENT}</span> : <span class="ps-tile">{PIN}</span>; };
+const tileOf = (hit:PlaceHit) => { if (hit.lines) return <span class="ps-tile station">{TRAIN}</span>; return hit.event ? <span class="ps-tile event" style={`--ev:${eventKindColor(hit.event.kind)}`}>{EVENT}</span> : <span class="ps-tile">{PIN}</span>; };   // 행사 칸 색 = 그 분류 색(--ev · 지도 핀과 같은 색)
 const metresText = (hit:PlaceHit) => hit.metres === undefined ? '' : distanceText(hit.metres);
 // 이름 아래 줄: 역은 노선 칩, 행사는 분류 · 장소(장소로 찾았으면 거기에 형광펜) · 거리, 장소는 주소 · 거리
 function SubLine({ hit, query }:{ hit:PlaceHit; query:string }) {

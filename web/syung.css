@@ -405,7 +405,7 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .sheet .station-sheet .exit{min-width:24px;height:24px;padding:0 7px;border-radius:var(--radius-8);background:#ffd200;color:#1d1d1d;font-size:var(--text-12);font-weight:var(--weight-extrabold);display:inline-flex;align-items:center;justify-content:center;gap:2px;box-shadow:var(--shadow-edge-chip)}
 .sheet .station-sheet .exit i{font-style:normal;font-size:var(--text-11)}
 /* 역 시트 「오늘 뭐 하지?」: 노란 칸 하나(제목 · 행사 카드들) — 도착 · 출구 목록 사이에서 한눈에 보이게 */
-/* 「오늘 뭐 하지?」 · 문화행사 정보창 — 노선도 모양(2026-11-29 사용자 B 안): 행사들이 노선 위의 역처럼 굵은 노란 선 · 하얀 역 동그라미(그림) · 제목은 지도 역 이름표 모양 · 분류는 지도 행사 점과 같은 분홍 칩(map/events.mts DOT) */
+/* 「오늘 뭐 하지?」 · 문화행사 정보창 — 노선도 모양(2026-11-29 사용자 B 안): 행사들이 노선 위의 역처럼 굵은 노란 선 · 하얀 역 동그라미(그림) · 제목은 지도 역 이름표 모양 · 분류는 지도 핀과 같은 분류 색 칩(map/events.mts eventKindColor — 그리는 쪽이 style 로 · 아래 분홍은 분류 글자가 없을 때) */
 .sheet .station-sheet .course{position:relative;display:grid;gap:0;margin-top:18px;padding:4px 0 0}
 /* 제목: 실제 역 이름판처럼 띠 한가운데에 둥근 이름판 · 띠는 양옆으로 곧게 칸 끝까지(사용자 지적 2026-11-29) — 목록 세로 노선과는 떼어 둔다(겹쳐 보이지 않게) */
 .sheet .station-sheet .course-h{position:relative;z-index:1;display:flex;align-items:center;margin:0 0 16px}
@@ -1227,7 +1227,7 @@ html[data-app=map] .mode-busy{top:calc(12px + env(safe-area-inset-top,0px))}
 .ps-row:active{background:var(--control)}
 .ps-tile{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-12);background:var(--control);color:var(--secondary)}
 .ps-tile.station{background:var(--syung);color:var(--syung-ink);box-shadow:var(--shadow-edge-brand)}
-.ps-tile.event{background:#e8467c;color:#fff}   /* 오늘 문화행사: 지도 행사 점 · 모달 분류 칩과 같은 분홍 */
+.ps-tile.event{background:var(--ev,#e8467c);color:#fff}   /* 오늘 문화행사: 그 분류 색(place_search.tsx --ev · 지도 핀 · 모달 분류 칩과 같은 색) */
 .ps-text{display:flex;flex-direction:column;gap:3px;min-width:0;word-break:keep-all;overflow-wrap:anywhere}   /* 긴 이름이 낱말 가운데(「C구 / 역」)서 끊기지 않게 · 띄어쓰기 없이 긴 것만 아무 데서나 */
 .ps-text b{font-size:var(--text-16);font-weight:var(--weight-bold)}
 .ps-text mark{background:var(--syung-soft);color:inherit;border-radius:4px;box-shadow:inset 0 -2px 0 var(--syung)}
@@ -1279,7 +1279,7 @@ html[data-theme=dark] .ps-field,html[data-theme=dark] .ps-route{border-color:var
 html[data-theme=dark] .ps-field:focus-within,html[data-theme=dark] .ps-route:focus-within{border-color:var(--syung)}
 html[data-theme=dark] .ps-route .ps-end+.ps-field,html[data-theme=dark] .ps-route .ps-field+.ps-end{border-top-color:var(--rule)}
 html[data-theme=dark] .ps-tile.station{background:var(--control);color:var(--syung);box-shadow:none}
-html[data-theme=dark] .ps-tile.event{background:var(--control);color:#e8467c}
+html[data-theme=dark] .ps-tile.event{background:var(--control);color:var(--ev,#e8467c)}
 html[data-theme=dark] .ps-text mark{background:none;color:var(--syung);box-shadow:none}
 
 /* 발권 칸 */

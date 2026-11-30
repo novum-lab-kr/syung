@@ -1,6 +1,6 @@
 // 장소 검색의 순수 셈: 역 찾기 · 오늘 문화행사 찾기 · 역 · 행사 · 카카오 장소를 한 목록으로 합치기 · 시각을 가까운 5분으로 맞추기. 화면 · 요청은 lib/journey-ui.mts.
 export interface PlaceLine { name:string; color:string }
-// 목록 한 줄. lines 가 있으면 역(노란 칸 · 노선 칩), event 가 있으면 오늘 문화행사(분홍 핀+별 칸 · 분류 · 장소), 둘 다 없으면 장소(핀 칸 · 주소)
+// 목록 한 줄. lines 가 있으면 역(노란 칸 · 노선 칩), event 가 있으면 오늘 문화행사(분류 색 핀+별 칸 · 분류 · 장소), 둘 다 없으면 장소(핀 칸 · 주소)
 // event.i 는 행사 층이 받아 둔 응답 events 의 자리(누르면 그 행사 모달 — 본체가 이름으로 한 번 더 맞춰 본다)
 export interface PlaceEvent { i:number; kind:string; venue:string }
 export interface PlaceHit { name:string; address?:string; lat:number; lng:number; lines?:PlaceLine[]; stationId?:number; metres?:number; event?:PlaceEvent }
