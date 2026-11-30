@@ -1,5 +1,5 @@
 import { serverUrl } from "../lib/server_url.mjs";
-import { BOARD_GIVE_UP_MS, HURRY_SHARE, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, shouldReroute, splitPath, stayedFixes, stopsLeft, stopsLeftByTime, transferS, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle } from "../lib/ride-along.mjs";
+import { BOARD_GIVE_UP_MS, HURRY_SHARE, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferS, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle } from "../lib/ride-along.mjs";
 // web/ui/ride_along.mts
 var BUS_ARRIVALS_MS = 3e4;
 var BUS_MISS_MS = 3e4;
@@ -401,6 +401,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			due: null,
 			train: null,
 			missed: new Set(trainNo ? [trainNo] : []),
+			guessed: /* @__PURE__ */ new Set(),
 			waitFrom: {
 				s: 0,
 				at: Date.now()
@@ -508,6 +509,10 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 				return;
 			}
 			if (leg.type !== "ride") return;
+			if (ride.arrivals && nowMs - ride.arrivalsAt < ARRIVALS_STALE_MS) for (const trainNo of stillComing(ride.arrivals, ride.guessed, waitWalkS(), leg.from)) {
+				ride.missed.delete(trainNo);
+				ride.guessed.delete(trainNo);
+			}
 			const list = arrivalSecs(), walkS = waitWalkS(), fromId = leg.stations[0];
 			const pickedPlan = ride.picked === ride.train ? planOf(ride.picked) : null;
 			const pickedTrack = pickedPlan ? trackOf(pickedPlan) : null;
@@ -524,6 +529,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			}
 			if (outcome === "missed" && ride.due) {
 				ride.missed.add(ride.due.trainNo);
+				ride.guessed.add(ride.due.trainNo);
 				ride.picked = null;
 				ride.pickedSaw = false;
 				ride.due = null;
@@ -848,6 +854,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		}
 		if (act === "undo" && ride.undo) {
 			ride.missed.delete(ride.undo.slice(leg.line.length + 1));
+			ride.guessed.delete(ride.undo.slice(leg.line.length + 1));
 			ride.train = ride.undo;
 		} else if (act === "boarded") ride.train = boardedPick(lineTracks(leg), leg.stations) ?? ride.train;
 		advance();
@@ -1024,6 +1031,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			due: null,
 			arrivalsAt: 0,
 			missed: /* @__PURE__ */ new Set(),
+			guessed: /* @__PURE__ */ new Set(),
 			stayed: 0,
 			backed: false,
 			busBoard: null,
@@ -1113,6 +1121,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		due: null,
 		arrivalsAt: 0,
 		missed: /* @__PURE__ */ new Set(),
+		guessed: /* @__PURE__ */ new Set(),
 		stayed: 0,
 		backed: false,
 		busBoard: null,
