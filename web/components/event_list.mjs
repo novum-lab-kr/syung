@@ -99,13 +99,7 @@ var EventPick = ({ place, onPick }) => /* @__PURE__ */ a("div", {
 		children: /* @__PURE__ */ a(EventRowInner, { place })
 	})
 });
-var Hide = ({ onHide }) => /* @__PURE__ */ a(M, { children: [" · ", /* @__PURE__ */ a("button", {
-	type: "button",
-	class: "event-hide",
-	onClick: onHide,
-	children: "지도에서 숨기기"
-})] });
-function Body({ state, onPick, onHide }) {
+function Body({ state, onPick }) {
 	if (state.kind === "loading") return /* @__PURE__ */ a("p", {
 		class: "muted empty",
 		children: "오늘 행사 불러오는 중…"
@@ -118,13 +112,10 @@ function Body({ state, onPick, onHide }) {
 		class: "muted empty",
 		children: state.filtered ? "이 분류의 오늘 행사가 없어요." : "오늘 하는 행사가 없어요."
 	});
-	return /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("p", {
-		class: "course-where",
-		children: [state.note, /* @__PURE__ */ a(Hide, { onHide })]
-	}), state.rows.map((row) => /* @__PURE__ */ a(EventPick, {
+	return /* @__PURE__ */ a(M, { children: state.rows.map((row) => /* @__PURE__ */ a(EventPick, {
 		place: row.place,
 		onPick: () => onPick(row.i)
-	}))] });
+	})) });
 }
 var EventList = (props) => /* @__PURE__ */ a("div", {
 	class: "train-inspect station-sheet event-list",

@@ -451,8 +451,6 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .event-kinds-wrap[data-more=right] .event-kinds{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .event-kinds-wrap[data-more=left] .event-kinds{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
 .event-kinds-wrap[data-more=both] .event-kinds{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent)}
-/* 목록 「지도에서 숨기기」: 안내 줄 끝 글자 단추 */
-.sheet .station-sheet .event-hide{margin:0;padding:6px 2px;border:0;background:none;color:var(--secondary);font:inherit;font-weight:var(--weight-bold);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 /* 오늘 문화행사 목록(components/event_list.tsx): 줄 하나 = 「오늘 뭐 하지?」 카드 모양의 단추 */
 .sheet .station-sheet .event-row{display:flex}   /* 오늘 문화행사 목록 줄: 썸네일 · 글자 칸 전체가 단추(누르면 자세히 보기 모달) */
 .sheet .station-sheet .event-open{display:flex;align-items:flex-start;gap:var(--space-3);flex:1;min-width:0;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}

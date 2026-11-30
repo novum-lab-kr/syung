@@ -3010,6 +3010,7 @@ function setSaver(on) {
 }
 var eventsOn = prefs.get("events") === "on";
 function setEvents(on) {
+	if (!on && eventListShown()) closeSheet();
 	eventsOn = on;
 	prefs.set("events", on ? "on" : "off");
 	settingsMenu.press("toggleEvents", on);
@@ -3022,13 +3023,7 @@ function setEvents(on) {
 var eventCtrl = document.createElement("span");
 eventCtrl.className = "event-ctrl";
 function pressEvents() {
-	if (!eventsOn) setEvents(true);
-	if (eventListShown()) return;
-	openEventList();
-}
-function hideEvents() {
-	setEvents(false);
-	closeSheet();
+	setEvents(!eventsOn);
 }
 function drawEventButtons() {
 	K(k(EventButtons, {
@@ -3046,16 +3041,14 @@ function openEventList() {
 	const here = myLocation, from = here ? {
 		lng: here[0],
 		lat: here[1]
-	} : map.getCenter(), note = `${here ? "내 위치" : "지도 가운데"}에서 가까운 차례`;
+	} : map.getCenter();
 	let failed = false;
 	const state = () => {
 		const body = layer.body;
 		if (!body) return failed ? { kind: "failed" } : { kind: "loading" };
-		const rows = eventRows(body, from, layer.kind);
 		return {
 			kind: "rows",
-			note: `${note} · ${rows.length}곳`,
-			rows: rows.map((row) => ({
+			rows: eventRows(body, from, layer.kind).map((row) => ({
 				i: row.i,
 				place: eventRowView(row)
 			})),
@@ -3064,8 +3057,7 @@ function openEventList() {
 	};
 	const draw = () => drawEventList(sheetBody, {
 		state: state(),
-		onPick: openListedEvent,
-		onHide: hideEvents
+		onPick: openListedEvent
 	});
 	const token = openSheetView((body) => {
 		eventListRedraw = () => {
@@ -3073,8 +3065,7 @@ function openEventList() {
 		};
 		drawEventList(body, {
 			state: state(),
-			onPick: openListedEvent,
-			onHide: hideEvents
+			onPick: openListedEvent
 		});
 		return () => {
 			eventListRedraw = null;
