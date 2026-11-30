@@ -21,6 +21,7 @@ from server.services.debug import ANON_TRIES, ANON_WINDOW, DebugService
 from server.store.debug_log import DebugStore
 from server.routes.http import Server, make_handler
 from server.services import login_providers
+from server.services.journey_limits import MAX_ALTERNATIVES
 from server.services.members import (APP_CODE_AGE, APP_START_LIMIT, SESSION_AGE, STATE_AGE, TICKET_LIMIT, MemberService, TRIES,
                                      clean_ticket, pkce_challenge)
 from server.sources.oauth import ProviderError
@@ -644,8 +645,9 @@ class CleanRouteTest(unittest.TestCase):
             clean_ticket(dict(TICKET, route=dict(ROUTE, legs=legs)))
 
     def test_many_alternatives_are_kept_up_to_the_server_cap(self):
-        # 서버가 12대까지 내려 주므로 승차권에도 그만큼 저장된다(3대 상한이면 저장이 실패했다)
-        alts = [{"route": f"R{n}", "color": "#3d5bab", "departs": "08:55", "arrives": "08:57"} for n in range(12)]
+        # 길찾기가 MAX_ALTERNATIVES 대까지 내려 주므로 승차권에도 그만큼 저장된다(3대 상한이면 저장이 실패했다).
+        # 상한은 journey_limits 한곳 — 길찾기만 올리면 저장이 실패하던 것(2026-10-30 학습 후보)
+        alts = [{"route": f"R{n}", "color": "#3d5bab", "departs": "08:55", "arrives": "08:57"} for n in range(MAX_ALTERNATIVES)]
         legs = [dict(leg) for leg in ROUTE["legs"]]
         legs[2] = dict(legs[2], alternatives=alts)
         saved = json.loads(clean_ticket(dict(TICKET, route=dict(ROUTE, legs=legs)))["route"])["legs"]
