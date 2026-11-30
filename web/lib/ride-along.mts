@@ -25,6 +25,31 @@ export interface RideTrainLeg { type:'ride'; line:string; from:string; to:string
 export interface RideBusLeg { type:'bus'; route:string; color?:string; from:string; to:string; departs:string; arrives:string; toward:string; stops:number; wait:number; path:LngLat[] }
 export type RideLeg = RideWalkLeg | RideTrainLeg | RideBusLeg;
 
+// 바깥(앱 다리 rideBegin)에서 온 경로가 타고 가기에 쓸 칸을 다 갖췄나 — 문제 글(없으면 null). 위 세 interface 의 꼭 있는 칸만 본다
+//  (서버 응답은 늘 갖춘다 — 빠지면 카드에 「NaNm · NaN분」이 떴다 · PR #211 리뷰). direction 은 서버가 null 을 줄 수 있어 글자 · null 둘 다 받는다
+export function ridePlanProblem(plan:unknown):string | null {
+  const isRecord = (value:unknown):value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+  const count = (value:unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  const text = (value:unknown) => typeof value === 'string';
+  if (!isRecord(plan) || !text(plan.arrives)) return 'plan.arrives 는 도착 시각 글자(HH:MM)';
+  const legs = plan.legs;
+  if (!Array.isArray(legs) || !legs.length) return 'plan.legs 는 구간 하나 이상';
+  for (const [index, leg] of legs.entries()) {
+    const at = `plan.legs[${index}]`, missing = (names:readonly string[], check:(value:unknown) => boolean) => names.find(name => !check((leg as Record<string, unknown>)[name]));
+    if (!isRecord(leg)) return `${at} 가 객체가 아니다`;
+    if (leg.type === 'walk') { const name = missing(['seconds', 'metres'], count); if (name) return `${at}.${name} 는 0 이상의 수`; continue; }
+    if (leg.type !== 'ride' && leg.type !== 'bus') return `${at}.type 은 walk · ride · bus`;
+    const words = leg.type === 'ride' ? ['line', 'from', 'to', 'departs', 'arrives'] : ['route', 'from', 'to', 'departs', 'arrives', 'toward'];
+    const word = missing(words, text); if (word) return `${at}.${word} 는 글자`;
+    const number = missing(['stops', 'wait'], count); if (number) return `${at}.${number} 는 0 이상의 수`;
+    if (leg.type === 'ride') {
+      if (leg.direction !== null && !text(leg.direction)) return `${at}.direction 은 글자 · null`;
+      if (!Array.isArray(leg.stations) || leg.stations.length < 2 || !leg.stations.every(id => typeof id === 'number')) return `${at}.stations 는 역 id 둘 이상`;
+    } else if (!Array.isArray(leg.path) || leg.path.length < 2) return `${at}.path 는 [경도, 위도] 둘 이상`;
+  }
+  return null;
+}
+
 // ---- 거리(수도권 안의 짧은 거리라 평면으로 셈)
 const M_PER_DEG = 111320;
 export function metres(from:LngLat, to:LngLat):number {
@@ -260,6 +285,11 @@ export interface RideListTrains { mine:string | null; bus:boolean; others:readon
 // ahead: 이번 역(at 줄)을 떠나 다음 줄(같은 구간의 다음 역)로 가는 중 — 그리는 쪽이 다음 역에 「다음은 여기예요」(2026-11-26 사용자 안 B · 점은 움직이지 않는다 — 배터리). 역에 서 있거나 모르면 false(버스는 아직 늘 false)
 export interface RideListView { rows:RideListRow[]; at:number; ahead:boolean }
 export interface RideSkySpot { name:string; at:[number, number] }
+// 카드(view)의 정보 화면 목록에 누를 수 있게 그린 다른 열차인가(components/ride_card TrainMark 의 단추 — 탄 것 · 버스 · id 없는 것은 단추가 아니다)
+//  바깥(앱 다리 rideAct pick)에서 온 id 는 이것만 받는다 — 아무 id 나 받으면 기다리기에서 없는 열차로 「타는 중」이 됐다(PR #211 리뷰)
+export function ridePickable(view:RideCardView | null, id:string):boolean {
+  return !!view?.info?.list.rows.some(row => row.kind === 'stop' && !!row.marks?.some(mark => !mark.mine && !mark.bus && mark.id === id));
+}
 // dev: 개발자 회원만 — 카드에 [탔음] [안 탔음](answered: 이번 탑승에서 마지막으로 누른 것 · 2026-11-11 계획서 D2)
 export interface RideDevView { answered:'rode' | 'not_rode' | null }
 // fix: 슝의 탑승 판정을 사용자가 바로잡는 창구(지하철 구간의 기다리기 · 타는 중만 — 2026-11-26 사용자 결정 A+B · rideFixView)

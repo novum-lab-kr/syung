@@ -1,15 +1,24 @@
 // 앱 ↔ 지도 다리(웹 쪽): 슝 앱(React Native · Expo)이 웹뷰에 이 지도를 앱 지도 모드(주소 #app — index.html 첫 스크립트가 html[data-app=map])로 띄우면
 // 지도 → 앱: window.ReactNativeWebView.postMessage(JSON 글자) — ready · stationTap · trainTap · modeChanged · error
-//   v2(더하기만): themeChanged · trainUpdate · trainGone · followChanged · rideChanged · prefsChanged · status · sky · busTap · busUpdate · busClosed · rideAlerts · eventTap
+//   v2(더하기만): themeChanged · trainUpdate · trainGone · followChanged · rideChanged · prefsChanged · status · sky · busTap · busUpdate · busClosed · rideAlerts · eventTap · view · rideCard · rideSky
 // 앱 → 지도: 웹뷰의 postMessage(JSON 글자 — iOS 는 window, Android 는 document 의 message 이벤트) — showRoute · clearRoute · focusStation · setMode
 //   v2(더하기만): setTheme · setPadding · watchTrain · unwatchTrain · followTrain · stopFollow · startRide · stopRide · setPref · skyOpen
-//   · closeBus · followBus · busRoute · busRefresh · busStopView
+//   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct
+// 문화행사 앱 네이티브(2026-11-30 더하기만 · version 2 그대로 · 계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←8): 웹 행사 단추 · 칸 줄 · 목록 · 모달은 앱 지도 모드에서 안 쓰고
+//   지도 핀만 웹이 그린다 — 분류 거르기(setEventKind) · 그 자리로 옮기기(focusPoint) · 지도 가운데 묻기(askView → view)는 앱이 부른다
+// 타고 가기 앱 카드(2026-11-30 더하기만 · ←10): 엔진(ui/ride_along)은 웹이 그대로 돌리고 카드만 앱이 그린다 — rideCard(카드 글 · 바뀔 때만 · null = 끝) ·
+//   rideSky(내릴 곳 날씨 — 웹이 받아 보낸다) / rideBegin(지금 showRoute 한 경로로 출발) · rideAct(카드 단추 — ui/ride_along RideCardActionsLike 와 1:1)
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
 import type { MapStation, TrainPlan } from '../trains/types.mts';
 import type { JourneyLeg, JourneyPlan } from './journey.mts';
 import type { BusSheetView } from '../bus/layer.mts';
+import type { EventKind } from '../map/events.mts';
+import type { RideCardView, RideFixAct } from '../lib/ride-along.mts';
+import type { WeatherTalk } from '../map/sky_weather.mts';
+import type { RideCardActionsLike } from './ride_along.mts';
+import type { RideAnswer } from '../user/dev_ride_log.mts';
 
 export const APP_BRIDGE_VERSION = 2;
 // 앱 지도 모드 버스 안내 글의 아래 자리(px): 시트 위로 8px · 경로 막대는 앱이 showRoute padding 으로 잡아 둔 자리, 큰 쪽(둘 다 없으면 0 — 바닥값은 syung.css)
@@ -40,8 +49,17 @@ export interface RideState { riding:boolean; id:string|null; text:string }
 // 타고 가기 알림 예약 하나(계획서 plans/feature/20261111-syung-타고-가기-앱-알림.md 6절): id 예약 이름(같은 id 는 같은 알림 — 때 · 글이 바뀌면 다시 건다) ·
 //  at 울릴 때(1970 기준 ms — 이미 지났으면 바로 띄운다) · title 알림 제목 · body 알림 글('' 이면 글 없이)
 export interface RideAlertInfo { id:string; at:number; title:string; body:string }
-// 지도 문화행사 층에서 누른 행사 하나(2026-11-29 더하기만 · map/events.mts eventTapInfo — 글자는 텍스트로만 · link · image 는 http(s) 거나 '' · walk 는 아직 늘 null)
-export interface EventTapInfo { name:string; category:string; venue:string; date:string; free:boolean; fee:string; link:string; image:string; walk:number|null }
+// 지도 문화행사 층에서 누른 행사 하나(2026-11-29 더하기만 · map/events.mts eventTapInfo — 글자는 텍스트로만 · link · image 는 http(s) 거나 '' · walk 는 아직 늘 null ·
+//  lat · lng 는 행사 자리(2026-11-30 더하기만 — 앱의 「가는 길」 · focusPoint 에 쓴다)
+export interface EventTapInfo { name:string; category:string; venue:string; date:string; free:boolean; fee:string; link:string; image:string; walk:number|null; lat:number; lng:number }
+// 지도 가운데 · 줌(askView 의 대답 — 앱 행사 목록의 가까운 차례 기준점. 웹 목록은 내 위치가 없을 때 이 점)
+export interface MapView { lat:number; lng:number; zoom:number }
+// 타고 가기 카드 단추 하나(앱 → 지도 rideAct): answer · fix · pick 만 value 가 있다
+export type RideAct =
+  | { act:'close' | 'detour' | 'follow' | 'played' }
+  | { act:'answer'; value:RideAnswer }
+  | { act:'fix'; value:RideFixAct }
+  | { act:'pick'; value:string };
 export interface BusSelection { kind:string; id:string }   // stop · route · bus(bus/layer.mts selection)
 export interface ReadyInfo { mode:string; modes:string[]; colors:Record<string, string>; theme:ThemeState; prefs:PrefsState }
 export type MapMessage =
@@ -58,6 +76,9 @@ export type MapMessage =
   | { type:'busTap' | 'busUpdate'; view:BusSheetView; selection:BusSelection }
   | { type:'busClosed' }
   | { type:'eventTap'; event:EventTapInfo }
+  | ({ type:'view' } & MapView)
+  | { type:'rideCard'; view:RideCardView | null }
+  | { type:'rideSky'; at:[number, number]; talk:WeatherTalk | null }
   | { type:'stationTap'; station:StationInfo }
   | { type:'trainTap'; train:TrainInfo }
   | { type:'modeChanged'; mode:string }
@@ -78,7 +99,12 @@ export type AppCommand =
   | { type:'setPref'; key:'speed'; value:number }
   | { type:'skyOpen'; open:boolean }
   | { type:'busRoute'; routeId:string }
-  | { type:'busStopView'; what:'follow' | 'route' | 'stop' };
+  | { type:'busStopView'; what:'follow' | 'route' | 'stop' }
+  | { type:'setEventKind'; kind:EventKind }
+  | { type:'focusPoint'; lat:number; lng:number; zoom:number }
+  | { type:'askView' }
+  | { type:'rideBegin'; to:string }
+  | ({ type:'rideAct' } & RideAct);
 export type ErrorCode = 'bad_message' | 'unknown_type' | 'bad_field' | 'not_ready' | 'failed';
 export type Parsed = { ok:true; command:AppCommand } | { ok:false; code:ErrorCode; message:string; request?:string } | null;
 
@@ -91,6 +117,15 @@ const isId = (value:unknown):value is string => typeof value === 'string' && val
 const isCount = (value:unknown):value is number => isNumber(value) && Number.isInteger(value) && value >= 1;
 const isSeat = (value:unknown):value is Seat => isRecord(value) && isCount(value.car) && isCount(value.row) && (value.side === -1 || value.side === 1);
 export const COASTER_SPEEDS:readonly number[] = [1, 5, 20];   // 메뉴 속도 단추(ui/settings_menu.tsx)
+// 행사 분류 칸(map/events.mts EVENT_KINDS 의 id 와 같은 차례 — 시험이 맞춰 본다 · 값을 가져오면 다리가 행사 층 파일을 부르게 돼 글로 둔다)
+export const EVENT_KIND_IDS:readonly EventKind[] = ['all', 'exhibit', 'program', 'stage', 'film', 'festival'];
+const isEventKind = (value:unknown):value is EventKind => typeof value === 'string' && (EVENT_KIND_IDS as readonly string[]).includes(value);
+export const FOCUS_POINT_ZOOM = 15;   // focusPoint 에 zoom 이 없을 때
+// rideAct 허용 목록(ui/ride_along RideCardActionsLike 의 칸 · 바로잡기 lib/ride-along RideFixAct · 개발자 답 user/dev_ride_log RideAnswer)
+export const RIDE_PLAIN_ACTS = ['close', 'detour', 'follow', 'played'] as const;
+export const RIDE_FIX_ACTS:readonly RideFixAct[] = ['boarded', 'missed', 'other', 'stay', 'undo'];
+export const RIDE_ANSWERS:readonly RideAnswer[] = ['rode', 'not_rode'];
+const isOneOf = <T extends string>(list:readonly T[], value:unknown):value is T => typeof value === 'string' && (list as readonly string[]).includes(value);
 // [경도, 위도] — 유한수이고 경도 -180~180 · 위도 -90~90(틀린 좌표는 GeoJSON · 지도 맞추기를 깨뜨린다)
 const isPosition = (value:unknown):value is Position => Array.isArray(value) && value.length >= 2
   && isNumber(value[0]) && value[0] >= -180 && value[0] <= 180 && isNumber(value[1]) && value[1] >= -90 && value[1] <= 90;
@@ -191,6 +226,25 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
     case 'busStopView':
       if (data.what !== 'follow' && data.what !== 'route' && data.what !== 'stop') return bad('what 은 follow · route · stop');
       return { ok:true, command:{ type, what:data.what } };
+    case 'setEventKind':
+      if (!isEventKind(data.kind)) return bad(`kind 는 ${EVENT_KIND_IDS.join(' · ')}`);
+      return { ok:true, command:{ type, kind:data.kind } };
+    case 'focusPoint':
+      if (!isNumber(data.lat) || data.lat < -90 || data.lat > 90 || !isNumber(data.lng) || data.lng < -180 || data.lng > 180) return bad('lat 은 -90~90 · lng 는 -180~180 의 수');
+      if (data.zoom !== undefined && (!isNumber(data.zoom) || data.zoom < 7 || data.zoom > 20)) return bad('zoom 은 7~20');
+      return { ok:true, command:{ type, lat:data.lat, lng:data.lng, zoom:isNumber(data.zoom) ? data.zoom : FOCUS_POINT_ZOOM } };
+    case 'askView': return { ok:true, command:{ type } };
+    case 'rideBegin':
+      if (typeof data.to !== 'string' || !data.to.trim()) return bad('to 는 목적지 이름(빈 글자 아님 — 카드 「○○까지」 · 「슝 도착!」 글에 쓴다)');
+      return { ok:true, command:{ type, to:data.to.trim() } };
+    case 'rideAct': {
+      const act = data.act, value = data.value;
+      if (isOneOf(RIDE_PLAIN_ACTS, act)) return { ok:true, command:{ type, act } };
+      if (act === 'answer') return isOneOf(RIDE_ANSWERS, value) ? { ok:true, command:{ type, act, value } } : bad(`answer 의 value 는 ${RIDE_ANSWERS.join(' · ')}`);
+      if (act === 'fix') return isOneOf(RIDE_FIX_ACTS, value) ? { ok:true, command:{ type, act, value } } : bad(`fix 의 value 는 ${RIDE_FIX_ACTS.join(' · ')}`);
+      if (act === 'pick') return isId(value) ? { ok:true, command:{ type, act, value } } : bad('pick 의 value 는 카드 목록 열차의 id(RideMark.id)');
+      return bad(`act 는 ${[...RIDE_PLAIN_ACTS, 'answer', 'fix', 'pick'].join(' · ')}`);
+    }
     default: return { ok:false, code:'unknown_type', message:`모르는 type: ${type}`, request:type };
   }
 }
@@ -217,6 +271,12 @@ export interface BridgeActions {
   busRoute?(routeId:string):void;
   busRefresh?():void;
   busStopView?(what:'follow' | 'route' | 'stop'):void;
+  setEventKind?(kind:EventKind):void;
+  focusPoint?(lat:number, lng:number, zoom:number):void;
+  view?():MapView;
+  rideBegin?(to:string):void;
+  // 지금 카드의 단추 묶음(타고 가는 중이 아니면 null — rideAct 는 failed)
+  rideActions?():RideCardActionsLike | null;
 }
 // 받는 곳: iOS 는 window, Android 는 document 에 message 이벤트(react-native-webview). 한 메시지가 두 번 오지 않게 각자 제 대상에서 생긴 것만
 interface MessageTargets { window:EventTarget; document:EventTarget }
@@ -228,7 +288,8 @@ const defaultPost:Post = text => { globalThis.window?.ReactNativeWebView?.postMe
 
 // 명령 하나를 본체의 일로(없는 일은 던져 failed 로 답한다)
 function need<T>(action:T|undefined, type:string):T { if (!action) throw new Error(`이 지도는 ${type} 를 못 한다`); return action }
-function run(actions:BridgeActions, command:AppCommand):void {
+// reply: 묻는 명령(askView)의 대답을 보낸다(같은 값이어도 물을 때마다)
+function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessage) => void):void {
   switch (command.type) {
     case 'showRoute': actions.showRoute(command.plan, command.padding); return;
     case 'clearRoute': actions.clearRoute(); return;
@@ -248,7 +309,28 @@ function run(actions:BridgeActions, command:AppCommand):void {
     case 'setPref': need(actions.setPref, command.type).call(actions, command.key, command.value); return;
     case 'skyOpen': need(actions.skyOpen, command.type).call(actions, command.open); return;
     case 'busRoute': need(actions.busRoute, command.type).call(actions, command.routeId); return;
-    case 'busStopView': need(actions.busStopView, command.type).call(actions, command.what);
+    case 'busStopView': need(actions.busStopView, command.type).call(actions, command.what); return;
+    case 'setEventKind': need(actions.setEventKind, command.type).call(actions, command.kind); return;
+    case 'focusPoint': need(actions.focusPoint, command.type).call(actions, command.lat, command.lng, command.zoom); return;
+    case 'askView': { const view = need(actions.view, command.type).call(actions); reply({ type:'view', lat:view.lat, lng:view.lng, zoom:view.zoom }); return }
+    case 'rideBegin': need(actions.rideBegin, command.type).call(actions, command.to); return;
+    case 'rideAct': {
+      const card = need(actions.rideActions, command.type).call(actions);
+      if (!card) throw new Error('타고 가는 중이 아니다(rideCard 가 null)');
+      runRideAct(card, command);
+    }
+  }
+}
+// 카드 단추 하나 → 그 카드의 일(웹 카드 단추와 같은 함수)
+export function runRideAct(card:RideCardActionsLike, command:RideAct):void {
+  switch (command.act) {
+    case 'close': card.close(); return;
+    case 'detour': card.detour(); return;
+    case 'follow': card.follow(); return;
+    case 'played': card.played(); return;
+    case 'answer': card.answer(command.value); return;
+    case 'fix': card.fix(command.value); return;
+    case 'pick': card.pick(command.value);
   }
 }
 
@@ -275,7 +357,7 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     const command = parsed.command;
     if (!actions) { send({ type:'error', code:'not_ready', message:'지도를 준비하는 중 — ready 를 받은 뒤 보낸다', request:command.type }); return }
     try {
-      run(actions, command);
+      run(actions, command, send);
     } catch (error) {
       console.error('app bridge: 명령 실패', command.type, error);
       send({ type:'error', code:'failed', message:String((error as Error)?.message ?? error), request:command.type });
@@ -323,6 +405,9 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     busUpdate(view:BusSheetView, selection:BusSelection):void { if (busOpen) state({ type:'busUpdate', view, selection }) },
     // 문화행사: 누름은 늘 보낸다(같은 행사여도 새로 연다 · 닫힘 알림은 없다 — 앱 시트가 제가 닫는다)
     eventTap(event:EventTapInfo):void { if (actions) send({ type:'eventTap', event }) },
+    // 타고 가기 카드: 글이 바뀔 때만(null = 끝 · 카드를 앱이 그린다) · 내릴 곳 날씨는 받을 때마다(본체가 자리가 바뀔 때만 받는다 · at 과 함께 — 못 받으면 talk null)
+    rideCard(view:RideCardView | null):void { state({ type:'rideCard', view }) },
+    rideSky(at:[number, number], talk:WeatherTalk | null):void { if (actions) send({ type:'rideSky', at:[at[0], at[1]], talk }) },
     busClosed():void { if (!busOpen) return; busOpen = false; lastSent.delete('busUpdate'); send({ type:'busClosed' }) },
   };
 }

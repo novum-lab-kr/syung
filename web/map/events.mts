@@ -143,10 +143,11 @@ export function eventRowView(row:EventRow):CoursePlaceView {
   return { ...eventCardView(row.event), walk: distanceText(row.metres) };
 }
 
-// 앱 지도 모드에서 누른 행사 → 앱에 보낼 칸(ui/app_bridge.mts EventTapInfo — 앱이 제 시트로 그린다). 글자는 다듬기만 · 링크 · 그림은 http(s) 만 · walk 는 아직 없음(null)
+// 앱 지도 모드에서 누른 행사 → 앱에 보낼 칸(ui/app_bridge.mts EventTapInfo — 앱이 제 시트로 그린다). 글자는 다듬기만 · 링크 · 그림은 http(s) 만 · walk 는 아직 없음(null) ·
+// lat · lng 는 행사 자리 그대로(지도에 놓인 행사만 누를 수 있어 늘 유한수)
 export function eventTapInfo(event:DayEvent) {
   return { name: event.name.trim(), category: event.category.trim(), venue: event.venue.trim(), date: event.date.trim(), free: event.free === true, fee: event.fee.trim(),
-    link: safeLink(event.link), image: safeLink(event.image), walk: null };
+    link: safeLink(event.link), image: safeLink(event.image), walk: null, lat: event.lat, lng: event.lng };
 }
 
 // 본체가 넘기는 것(이 파일이 쓰는 칸만)
