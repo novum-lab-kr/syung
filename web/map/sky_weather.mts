@@ -19,7 +19,7 @@ export interface WeatherArt {
 
 const W = 320, H = 110;   // 하늘 SVG 와 같은 viewBox
 const SEOUL: [number, number] = [37.5665, 126.978];   // 시청 근처(위치를 허락하지 않았을 때)
-const CACHE_MS = 10 * 60 * 1000;
+export const WEATHER_CACHE_MS = 10 * 60 * 1000;   // 같은 자리 날씨를 다시 묻지 않는 동안(타고 가기 날씨 줄은 이만큼마다 다시 받는다 — ride_info_motion SKY_REFRESH_MS)
 
 const SKY_NAME: Record<SkyCover, string> = { clear: '맑음', cloudy: '구름 많음', overcast: '흐림' };
 const PRECIP_NAME: Record<Precip, string> = { none: '', rain: '비', rain_snow: '진눈깨비', snow: '눈', drizzle: '빗방울', sleet_drizzle: '진눈깨비', flurry: '눈날림' };
@@ -169,7 +169,7 @@ export async function fetchWeather(here:[number, number] | null):Promise<Weather
   if (dev) return dev;
   const [lat, lng] = here ? [here[1], here[0]] : SEOUL;
   const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
-  if (cache && cache.key === key && Date.now() - cache.at < CACHE_MS) return cache.weather;
+  if (cache && cache.key === key && Date.now() - cache.at < WEATHER_CACHE_MS) return cache.weather;
   let weather:Weather | null = null;
   try {
     const response = await fetch(serverUrl(`./api/weather?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`), { cache: 'no-store' });

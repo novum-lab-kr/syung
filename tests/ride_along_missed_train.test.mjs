@@ -254,3 +254,28 @@ test('② 다른 열차: 고르는 동안 정보 화면을 걷고 지도에서 �
   assert.equal(view().title, '석계에서 내려요');
   assert.ok(rideAlong.rideTrain({id: '6호선:0099'}), '누른 열차로 바뀐다');
 });
+
+// 한 정거장 구간(다음 역이 곧 내릴 역): 열차만 내릴 역에 닿고 나는 탄 역에 남았으면 도착(rideOver)이 아니라 놓친 것 — 1초 tick 이 돌아도 기다리기 그대로(자동 리뷰 권장 지적 #165)
+const ONE_STOP = {...CITY_LINE, to: '서울역', stations: [1, 2], byId: CITY_LINE.byId.slice(0, 2)};
+test('한 정거장 구간: 열차만 내릴 역(서울역)에 닿고 내 위치는 시청이면 놓친 것 — 시간이 흘러도 기다리기에서 다음 열차', async context => {
+  const ctx = setup(context, ONE_STOP);
+  await boardAtCityHall(ctx, CITY_HALL, '서울역');
+  const {fix, dist, id, view, pass, quiet} = ctx;
+  dist.set(id, 2000);   // 0097 은 서울역(내릴 역)에 닿음 · 나는 시청에 그대로
+  for (let count = 0; count < 3; count++) { pass(5); fix(jitter(CITY_HALL, count)); }
+  assert.match(view().title, /타는 곳으로/, '도착이 아니라 놓친 것으로 기다리기로');
+  await settle();   // 곧 올 열차를 다시 받는다
+  for (let count = 0; count < 5; count++) quiet(1);
+  assert.match(view().title, /타는 곳으로/, '1초 tick 이 돌아도 놓친 0097 로 다시 타거나 도착으로 넘기지 않는다');
+  fix(CITY_HALL);
+  assert.match(view().sub, /다음 열차 7분 뒤/, '놓친 0097 은 빼고 0099');
+});
+test('한 정거장 구간: 열차와 함께 탄 역을 떠났으면 열차가 내릴 역에 닿을 때 그대로 도착', async context => {
+  const ctx = setup(context, ONE_STOP);
+  await boardAtCityHall(ctx, CITY_HALL, '서울역');
+  const {fix, dist, id, view, pass} = ctx;
+  pass(5); fix([126.9746, 37.5610]);   // 시청 ~ 서울역 사이(탄 역을 벗어남)
+  dist.set(id, 2000);   // 서울역에 닿음
+  pass(5); fix(SEOUL);
+  assert.equal(view().title, '슝 도착!');
+});

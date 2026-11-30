@@ -160,7 +160,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   }
   function toast(text:string, error = false) {
     const card = document.createElement('div');
-    card.className = error ? 'acct-toast is-error' : 'acct-toast';   // '.error' 는 index.html 의 지도 오류 화면(inset:0)과 겹친다
+    card.className = error ? 'acct-toast is-error' : 'acct-toast';
     card.innerHTML = `<span class="tt-speed" aria-hidden="true"><i></i><i></i></span><span>${esc(text)}</span>`;
     card.onclick = () => { clearTimeout(toastTimer); hideToast(card); };   // 누르면 바로 닫힘
     toastBox.replaceChildren(card); void card.offsetWidth; card.classList.add('show');   // 연달아 떠도 매번 슝~ 들어온다
