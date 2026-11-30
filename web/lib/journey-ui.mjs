@@ -1052,6 +1052,32 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 		last = null;
 		bar.hidden = true;
 	}
+	function rideSnapshot() {
+		return riding && last ? last : null;
+	}
+	function rideResume(saved) {
+		if (typeof saved !== "object" || saved === null) return null;
+		const search = saved;
+		const plans = search.d?.plans, sel = search.sel;
+		if (!Array.isArray(plans) || typeof sel !== "number" || !Number.isInteger(sel) || !plans[sel] || typeof search.to !== "string" || typeof search.from !== "string" || typeof search.picked !== "object" || search.picked === null) return null;
+		const at = search.when?.k === "at" ? new Date(String(search.when.d)) : null;
+		last = {
+			...search,
+			when: at && !Number.isNaN(+at) ? {
+				k: "at",
+				d: at
+			} : { k: "now" }
+		};
+		riding = true;
+		bar.hidden = true;
+		const plan = plans[sel];
+		try {
+			showRoute?.(plan, false, false);
+		} catch (error) {
+			console.warn("지도에 경로를 그리지 못했어요", error);
+		}
+		return plan;
+	}
 	button.addEventListener("click", start);
 	return {
 		open,
@@ -1063,7 +1089,9 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 		ticketReturn,
 		rideEnded,
 		fromHere,
-		reroute
+		reroute,
+		rideSnapshot,
+		rideResume
 	};
 }
 export { arrivalStation, initJourney, keepPickable, routeSteps, routeTrack, soonestWhen, trackParts, wheelDate };

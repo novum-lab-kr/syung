@@ -12,7 +12,7 @@ var FOLLOW_ZOOM = 16;
 var RIDE_ZOOM = 15;
 var FOLLOW_EASE = .25;
 var EDGE_SHARE = .2;
-function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => void 0, cardPad = () => null }) {
+function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => void 0, cardPad = () => null, remember = () => {} }) {
 	const host = document.createElement("div");
 	host.className = "rg-host";
 	document.body.append(host);
@@ -957,6 +957,33 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		labelMode();
 	}
 	const weatherSpot = () => fix ? [Math.round(fix.spot[0] * 10) / 10, Math.round(fix.spot[1] * 10) / 10] : null;
+	let kept = "";
+	function keep() {
+		const current = step();
+		if (!ride || !current || current.kind === "done") {
+			if (kept) {
+				kept = "";
+				remember(null);
+			}
+			return;
+		}
+		const key = `${ride.startedMs}|${ride.turn}|${ride.at}|${ride.train ?? ""}|${ride.boardedMs}|${[...ride.missed].join()}|${ride.waitFrom.at}`;
+		if (key === kept) return;
+		kept = key;
+		remember({
+			plan: {
+				arrives: ride.arrives,
+				legs: ride.legs
+			},
+			toName: ride.toName,
+			at: ride.at,
+			startedMs: ride.startedMs,
+			train: ride.train,
+			boardedMs: ride.boardedMs,
+			missed: [...ride.missed],
+			waitFrom: { ...ride.waitFrom }
+		});
+	}
 	let painted = "", shown = null;
 	function draw() {
 		const next = view();
@@ -968,6 +995,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		if (log?.recording) log.judge(judgeState(), logInfo());
 		const kind = step()?.kind;
 		if (next && log?.recording && log.developer && (kind === "wait" || kind === "ride")) next.dev = { answered: log.answered };
+		keep();
 		const key = JSON.stringify(next);
 		if (key === painted) return;
 		painted = key;
@@ -1062,51 +1090,52 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		if (current?.kind === "wait" && legAt(current.leg)?.type === "ride") loadArrivals(current.leg);
 		if (current?.kind === "wait" && legAt(current.leg)?.type === "bus") loadBusArrivals(current.leg);
 	});
+	const freshRide = (plan, toName, startedMs) => ({
+		legs: [],
+		arrives: plan.arrives,
+		toName,
+		steps: [],
+		at: 0,
+		startedMs,
+		turn: 0,
+		nearSince: 0,
+		offFixes: 0,
+		rerouting: false,
+		reroutedAt: 0,
+		detour: false,
+		track: [],
+		train: null,
+		zeroSince: 0,
+		arrivals: null,
+		arrivalsFor: -1,
+		picked: null,
+		pickedSaw: false,
+		due: null,
+		arrivalsAt: 0,
+		missed: /* @__PURE__ */ new Set(),
+		stayed: 0,
+		backed: false,
+		busBoard: null,
+		etas: null,
+		etasAt: 0,
+		car: null,
+		missedAt: 0,
+		ridden: null,
+		busAt: 0,
+		boardedMs: 0,
+		settled: false,
+		undo: null,
+		choosing: false,
+		waitFrom: {
+			s: 0,
+			at: Date.now()
+		},
+		leftM: 0
+	});
 	function start(plan, toName) {
 		alerts?.ask();
 		stop();
-		ride = {
-			legs: [],
-			arrives: plan.arrives,
-			toName,
-			steps: [],
-			at: 0,
-			startedMs: Date.now(),
-			turn: 0,
-			nearSince: 0,
-			offFixes: 0,
-			rerouting: false,
-			reroutedAt: 0,
-			detour: false,
-			track: [],
-			train: null,
-			zeroSince: 0,
-			arrivals: null,
-			arrivalsFor: -1,
-			picked: null,
-			pickedSaw: false,
-			due: null,
-			arrivalsAt: 0,
-			missed: /* @__PURE__ */ new Set(),
-			stayed: 0,
-			backed: false,
-			busBoard: null,
-			etas: null,
-			etasAt: 0,
-			car: null,
-			missedAt: 0,
-			ridden: null,
-			busAt: 0,
-			boardedMs: 0,
-			settled: false,
-			undo: null,
-			choosing: false,
-			waitFrom: {
-				s: 0,
-				at: Date.now()
-			},
-			leftM: 0
-		};
+		ride = freshRide(plan, toName, Date.now());
 		begin(plan);
 		bus.routeOnly?.(true);
 		const legs = ride.legs;
@@ -1129,6 +1158,52 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		if (problem) throw new Error(`타고 갈 수 없는 경로 — ${problem}`);
 		start(plan, toName);
 	}
+	function resume(saved) {
+		stop();
+		const legs = saved.plan.legs;
+		ride = {
+			...freshRide(saved.plan, saved.toName, saved.startedMs),
+			legs,
+			steps: rideSteps(legs),
+			at: saved.at,
+			train: saved.train,
+			boardedMs: saved.boardedMs,
+			missed: new Set(saved.missed),
+			waitFrom: { ...saved.waitFrom }
+		};
+		const now = step();
+		if (now.kind === "done") {
+			ride = null;
+			keep();
+			return;
+		}
+		if (now.leg > 0) walked(now.leg - 1, null);
+		if (now.kind === "walk") ride.leftM = walkLengthM(legAt(now.leg));
+		if (now.kind === "wait" && legAt(now.leg)?.type === "ride") {
+			ride.train ??= guessTrain(now.leg);
+			loadArrivals(now.leg);
+		}
+		if (now.kind === "wait" && legAt(now.leg)?.type === "bus") startBusWait(now.leg);
+		if (now.kind === "ride") {
+			const leg = legAt(now.leg);
+			if (leg?.type === "bus") bus.watch(bus.board(leg)?.routeId || null);
+		}
+		bus.routeOnly?.(true);
+		following = true;
+		cam = null;
+		camKey = "";
+		locate();
+		draw();
+		startTimers();
+		tick();
+		const walkPath = now.kind === "walk" ? legAt(now.leg)?.path : null, spot = freshFix() ?? walkPath?.[0];
+		if (spot && step()?.kind !== "ride") map.easeTo({
+			center: [...spot],
+			zoom: Math.max(map.getZoom(), FOLLOW_ZOOM),
+			padding: pad(),
+			duration: 700
+		});
+	}
 	function stop() {
 		if (!ride) return;
 		const log = devLog();
@@ -1139,6 +1214,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		ride = null;
 		painted = "";
 		shown = null;
+		keep();
 		setInfo(false);
 		gpsMode();
 		labelMode();
@@ -1202,6 +1278,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 	return {
 		start,
 		startChecked,
+		resume,
 		stop,
 		tapTrain,
 		rideTrain,

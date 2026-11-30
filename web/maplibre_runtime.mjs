@@ -44,6 +44,7 @@ import "./components/settings.mjs";
 import { settingsMenu } from "./ui/settings_menu.mjs";
 import { createJourneyMap } from "./ui/journey.mjs";
 import { createRideAlong } from "./ui/ride_along.mjs";
+import { loadRide, saveRide } from "./lib/ride_resume.mjs";
 import { rideAlertSink } from "./ui/ride_alerts.mjs";
 import "./npm/preact/hooks/dist/hooks.mjs";
 import "./components/ride_arrival.mjs";
@@ -764,6 +765,7 @@ map.once("load", () => {
 	navigator.geolocation.getCurrentPosition((pos) => {
 		const { longitude: x, latitude: y } = pos.coords, [w, s, e, n] = METRO_AREA;
 		if (x < w || x > e || y < s || y > n) return;
+		if (geolocate._watchState !== "OFF") return;
 		autoLocating = true;
 		geolocate.trigger();
 	}, () => {}, {
@@ -1760,6 +1762,13 @@ function appRideCard(view, actions) {
 		if (appSkyKey === key) appBridge?.rideSky(at, talk);
 	});
 }
+var rideStore = (() => {
+	try {
+		return localStorage;
+	} catch {
+		return null;
+	}
+})();
 var rideAlong = createRideAlong({
 	trainRenamed: (id) => feed.renamed(id),
 	map,
@@ -1812,7 +1821,11 @@ var rideAlong = createRideAlong({
 	trainLeaves: (p, id) => trainLeaves(p, id),
 	gpsLowPower,
 	quietLabels,
-	infoScreen: rideInfoScreen
+	infoScreen: rideInfoScreen,
+	remember: (progress) => saveRide(rideStore, progress && {
+		...progress,
+		journey: appBridge ? null : journey.rideSnapshot()
+	})
 });
 fakeGps?.mount({
 	map,
@@ -1831,6 +1844,22 @@ fakeGps?.mount({
 		if (geolocate._watchState === "OFF") geolocate.trigger();
 	}
 });
+function resumeRide() {
+	const saved = loadRide(rideStore, Date.now());
+	if (!saved) return null;
+	const fromJourney = appBridge ? null : journey.rideResume(saved.journey);
+	const plan = fromJourney && JSON.stringify(fromJourney.legs) === JSON.stringify(saved.plan.legs) ? fromJourney : null;
+	if (!plan) {
+		if (fromJourney) journey.drop();
+		ticketRouteGone?.();
+		showRoute(saved.plan, false, false);
+		refreshLive();
+	}
+	return plan ? {
+		...saved,
+		plan
+	} : saved;
+}
 var openTrain = (plan) => {
 	if (rideAlong.tapTrain(plan)) return;
 	if (appBridge) appBridge.trainTap(plan);
@@ -2408,6 +2437,7 @@ map.on("load", () => {
 		rebuildLabels();
 		refreshLive(true);
 	}
+	const resumed = resumeRide();
 	appBridge?.ready({
 		showRoute: (plan, pad) => {
 			ticketRoute.show(plan, {
@@ -2439,8 +2469,19 @@ map.on("load", () => {
 		modes: modes.list().map((mode) => mode.id),
 		colors,
 		theme: theme.themeState(),
-		prefs: prefsState()
+		prefs: prefsState(),
+		ride: resumed && {
+			to: resumed.toName,
+			plan: resumed.plan
+		}
 	});
+	if (resumed) try {
+		rideAlong.resume(resumed);
+	} catch (error) {
+		console.warn("타고 가기를 이어 가지 못했어요", error);
+		rideAlong.stop();
+		saveRide(rideStore, null);
+	}
 	if (appBridge) {
 		animFrame.push(appFollow);
 		map.on("dragstart", appFollow);
