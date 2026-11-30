@@ -1,8 +1,11 @@
 """회원 주소(/api/auth/… · /api/me…). 운영 Caddy 는 /api 를 붙인 채 넘긴다(state 쿠키 경로가 /api/auth/ —
 server/Caddyfile.example @member). 떼인 주소(/auth/… · /me…)도 같이 받는다.
 
-GET    /api/auth/providers            → {"providers": ["kakao", …], "me": {"id","name","provider"} | null}(설정이 없으면 빈 목록 · me null — 화면은 로그인 줄을 숨긴다.
-                                         me 를 같이 실어 화면이 요청 한 번으로 메뉴 칸을 그린다)
+GET    /api/auth/providers            → {"providers": ["kakao", …], "native": ["apple"] | [], "me": {"id","name","provider"} | null}
+                                         (설정이 없으면 빈 목록 · me null — 화면은 로그인 줄을 숨긴다. me 를 같이 실어 화면이 요청 한 번으로 메뉴 칸을 그린다.
+                                         providers = 브라우저로 도는 로그인(/start · /callback) — 웹은 이것만 그린다.
+                                         native = 앱 기본 창으로 도는 로그인(2026-11-30 — apple: APPLE_APP_BUNDLE_IDS 가 있으면 POST /api/auth/apple/native).
+                                         iOS 앱은 providers ∪ native 를 그린다 — 웹 Apple(APPLE_CLIENT_ID)이 없어도 앱은 Apple 단추를 낼 수 있다)
 GET    /api/auth/<제공자>/start         → 302 제공자 로그인(state 쿠키)
 GET    /api/auth/<제공자>/callback      → 302 /#login=ok(처음 가입이면 =new, 세션 쿠키) · 실패면 /#login=<코드>
 POST   /api/auth/logout               → 204(세션 지움)
@@ -177,7 +180,8 @@ def _signed_in(members: MemberService, headers: Message) -> dict[str, Any] | Non
 def _route(members: MemberService, method: str, bare: str, query: dict[str, list[str]], headers: Message, read_body: ReadBody,
            address: str) -> Response:
     if bare == "/auth/providers" and method == "GET":
-        return _json({"providers": list(members.providers), "me": _signed_in(members, headers)})
+        return _json({"providers": list(members.providers), "native": list(members.native_providers),
+                      "me": _signed_in(members, headers)})
     if not members.enabled:
         return _error(404, "not_found", "회원 기능이 꺼져 있어요")
     parts = bare.split("/")   # ["", "auth", 제공자, 동작]
