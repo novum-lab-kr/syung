@@ -154,3 +154,13 @@ test('성수 이어 타기: 탄 열차 예측이 성수에서 끝나면 그때 �
   const moving = {id: '2호선:3132', track: along([19, 20, 24, 25], 300)};
   assert.equal(ringSuccessor([front, frontNew, moving], LEG, 19, seen), '2호선:3132');
 });
+
+test('자동 선택: 늦은 지도 예측에 아직 탄 역 바로 전 역을 지나 오는 열차가 있으면 다음 역에 이미 닿은 열차보다 그 열차(2026-11-30 합정 6호선)', () => {
+  const coming = {id: '6호선:6327', track: along([-1, 0, 1, 2, 3, 4], 1500)};   // 0 을 지나 탄 역(1) 500m 앞
+  const ahead = {id: '6호선:6325', track: along([2, 3, 4, 5], 600)};             // 다음 역(2)을 지나 3 으로 가는 중
+  const standing = {id: '6호선:6323', track: along([1, 2, 3, 4], 0)};           // 탄 역에 서 있다
+  assert.equal(boardedPick([ahead, coming], STATIONS), '6호선:6327');
+  assert.equal(boardedPick([coming, standing], STATIONS), '6호선:6323', '탄 역에 서 있는 열차가 있으면 그 열차');
+  const twoBack = {id: '6호선:far', track: along([-1, 0, 1, 2, 3, 4], 500)};    // 두 역 전 — 바로 전 역(0)에 아직 안 닿음
+  assert.equal(boardedPick([ahead, twoBack], STATIONS), '6호선:6325');
+});
