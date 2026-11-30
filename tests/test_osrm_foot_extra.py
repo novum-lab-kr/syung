@@ -1,5 +1,8 @@
 """걷기 OSRM 보충 길(server/osrm-foot-extra.osm) — osmium merge 가 받는 모양인지, 빌드가 extract 앞에서 합치는지 본다."""
 
+import shutil
+import subprocess
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -54,6 +57,96 @@ class FootBuildMergesTest(unittest.TestCase):
         script = BUILD.read_text(encoding="utf-8")
         self.assertIn("osrm-foot-extra.osm", script)
         self.assertLess(script.index("osmium merge"), script.index("osrm-extract"))
+
+
+# 가짜 도구 — 실제로 받거나 빌드하지 않고 빌드 스크립트의 바꿔 끼우기 차례만 본다
+FAKE_CURL = """#!/bin/bash
+echo curl >> "$CALLS"
+while [ $# -gt 0 ]; do [ "$1" = -o ] && { echo raw > "$2"; }; shift; done
+"""
+FAKE_OSMIUM = """#!/bin/bash
+echo osmium >> "$CALLS"
+while [ $# -gt 0 ]; do [ "$1" = -o ] && { echo new-pbf > "$2"; }; shift; done
+"""
+FAKE_DOCKER = """#!/bin/bash
+[ "$1" = pull ] && exit 0
+mount=""; step=""
+while [ $# -gt 0 ]; do
+  case "$1" in -v) mount="${2%%:/data}"; shift;; osrm-*) step="$1";; esac
+  shift
+done
+echo "$step" >> "$CALLS"
+[ "$step" = "$FAIL_STEP" ] && exit 3
+echo "new-$step" > "$mount/south-korea-latest.osrm.${step#osrm-}"
+"""
+
+
+class FootBuildSwapTest(unittest.TestCase):
+    """빌드는 임시 폴더에서 끝까지 하고, 다 성공했을 때만 원래 자리로 바꿔 끼운다."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.osrm = self.tmp / "osrm"
+        self.osrm.mkdir()
+        for name in ("south-korea-latest.osm.pbf", "south-korea-latest.osrm.extract", "south-korea-latest.osrm.partition"):
+            (self.osrm / name).write_text("old\n", encoding="utf-8")
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        self.calls = self.tmp / "calls"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def run_build(self, tools: tuple[str, ...] = ("curl", "osmium", "docker"), fail_step: str = "") -> subprocess.CompletedProcess[str]:
+        bodies = {"curl": FAKE_CURL, "osmium": FAKE_OSMIUM, "docker": FAKE_DOCKER}
+        for tool in tools:
+            path = self.bin / tool
+            path.write_text(bodies[tool], encoding="utf-8")
+            path.chmod(0o755)
+        # 가짜 도구 + 기본 명령만(실제 osmium · docker 가 있어도 안 보이게)
+        for real in ("mktemp", "rm", "mv", "ls", "date", "dirname", "cat"):
+            found = shutil.which(real)
+            if found and not (self.bin / real).exists():
+                (self.bin / real).symlink_to(found)
+        env = {"PATH": str(self.bin), "OSRM_DIR": str(self.osrm), "CALLS": str(self.calls), "FAIL_STEP": fail_step}
+        bash = shutil.which("bash") or "/bin/bash"
+        return subprocess.run([bash, str(BUILD)], env=env, capture_output=True, text=True, timeout=30)
+
+    def contents(self) -> dict[str, str]:
+        return {path.name: path.read_text(encoding="utf-8").strip() for path in self.osrm.iterdir() if path.is_file()}
+
+    def leftovers(self) -> list[str]:
+        return [path.name for path in self.osrm.iterdir() if path.name.startswith("build.")]
+
+    def test_success_swaps_in_every_built_file(self):
+        done = self.run_build()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.contents(), {
+            "south-korea-latest.osm.pbf": "new-pbf",
+            "south-korea-latest.osrm.extract": "new-osrm-extract",
+            "south-korea-latest.osrm.partition": "new-osrm-partition",
+            "south-korea-latest.osrm.customize": "new-osrm-customize",
+        })
+        self.assertEqual(self.leftovers(), [], "임시 폴더는 치운다")
+
+    def test_failure_mid_build_keeps_the_old_data(self):
+        done = self.run_build(fail_step="osrm-partition")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.contents(), {
+            "south-korea-latest.osm.pbf": "old",
+            "south-korea-latest.osrm.extract": "old",
+            "south-korea-latest.osrm.partition": "old",
+        }, "반쯤 지은 파일이 원래 자리에 섞이지 않는다")
+        self.assertEqual(self.leftovers(), [])
+        self.assertNotIn("osrm-customize", self.calls.read_text(encoding="utf-8"))
+
+    def test_missing_osmium_stops_before_download(self):
+        done = self.run_build(tools=("curl", "docker"))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("osmium", done.stderr)
+        self.assertFalse(self.calls.exists(), "아무것도 받기 전에 멈춘다")
+        self.assertEqual(set(self.contents().values()), {"old"})
+        self.assertEqual(self.leftovers(), [])
 
 
 if __name__ == "__main__":
