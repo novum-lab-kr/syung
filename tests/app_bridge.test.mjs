@@ -463,7 +463,9 @@ test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 
   assert.match(css, /^html\[data-app=map\] \.rg-host\{display:none\}/m);
 });
 
-test('아래 시트 아래 여백: 홈바 자리와 18 중 큰 쪽(앱 Sheet 와 같은 값 — 더하면 홈바 기기에서 52px 가 빈다)', () => {
-  assert.match(css, /^\s*padding:10px max\(var\(--space-5\),calc\(\(100% - 760px\)\/2\)\) max\(18px,env\(safe-area-inset-bottom,0px\)\)\}/m);
+test('아래 시트 아래 여백: 시트가 아니라 목록 끝 안쪽 칸에 — 홈바 자리와 18 중 큰 쪽(앱 Sheet 와 같은 방법 · 목록이 시트 맨 아래까지 닿는다)', () => {
+  assert.match(css, /^\s*padding:10px max\(var\(--space-5\),calc\(\(100% - 760px\)\/2\)\) 0;--sheet-end:max\(18px,env\(safe-area-inset-bottom,0px\)\)\}/m, '시트 아래 padding 없음 · 여백 값은 --sheet-end');
+  assert.match(css, /^\.sheet-body::after\{content:"";display:block;height:var\(--sheet-end\)\}/m, '목록 끝 안쪽 여백');
+  assert.match(css, /^\.sheet>\.sheet-follow\{margin-bottom:var\(--sheet-end\)\}/m, '따라가기 단추가 보이면 단추 밑이 맨 아래');
   assert.doesNotMatch(css, /calc\(18px \+ env\(safe-area-inset-bottom/);
 });
