@@ -6,6 +6,7 @@
 //   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct
 // 문화행사 앱 네이티브(2026-11-30 더하기만 · version 2 그대로 · 계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←8): 웹 행사 단추 · 칸 줄 · 목록 · 모달은 앱 지도 모드에서 안 쓰고
 //   지도 핀만 웹이 그린다 — 분류 거르기(setEventKind) · 그 자리로 옮기기(focusPoint) · 지도 가운데 묻기(askView → view)는 앱이 부른다
+// 타고 가기 이어 가기(2026-11-30 더하기만): ready.ride — 다시 뜬 지도가 이어 가는 타고 가기(없으면 null · ReadyRide)
 // 타고 가기 앱 카드(2026-11-30 더하기만 · ←10): 엔진(ui/ride_along)은 웹이 그대로 돌리고 카드만 앱이 그린다 — rideCard(카드 글 · 바뀔 때만 · null = 끝) ·
 //   rideSky(내릴 곳 날씨 — 웹이 받아 보낸다) / rideBegin(지금 showRoute 한 경로로 출발) · rideAct(카드 단추 — ui/ride_along RideCardActionsLike 와 1:1)
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
@@ -61,7 +62,11 @@ export type RideAct =
   | { act:'fix'; value:RideFixAct }
   | { act:'pick'; value:string };
 export interface BusSelection { kind:string; id:string }   // stop · route · bus(bus/layer.mts selection)
-export interface ReadyInfo { mode:string; modes:string[]; colors:Record<string, string>; theme:ThemeState; prefs:PrefsState }
+// ride: 지도가 처음부터 다시 떴는데(앱 웹뷰가 백그라운드에서 죽어 다시 읽음) 진행 중이던 타고 가기를 이어 간다 — 그 경로(to = 목적지 이름 · plan = 지도에 그린 경로).
+//  웹이 경로를 이미 그렸으니 앱은 showRoute 를 다시 보내지 않는다(보내면 경로 전체로 맞춰 따라가기 카메라가 멀어진다). 카드는 ready 뒤 rideCard 로 온다 · 없으면 null
+//  (2026-11-30 더하기만 · version 2 그대로 · 계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md)
+export interface ReadyRide { to:string; plan:JourneyPlan }
+export interface ReadyInfo { mode:string; modes:string[]; colors:Record<string, string>; theme:ThemeState; prefs:PrefsState; ride:ReadyRide | null }
 export type MapMessage =
   | ({ type:'ready'; version:number } & ReadyInfo)
   | ({ type:'themeChanged' } & ThemeState)
