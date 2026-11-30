@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from server.clock import KST
 from server.config import JourneyConfig
+from server.services.journey_limits import MAX_ALTERNATIVES
 from server.sources.osrm import OsrmSource
 from server.store import journey_data
 
@@ -44,7 +45,7 @@ if TYPE_CHECKING:   # 타입만
         """탐색을 하나씩 넣고 끝나는 대로 받는 통로(JourneyPlanner.open_stream · 대역은 _BatchStream)."""
         def submit(self, job: Job, stop_at: float) -> int: ...   # stop_at: time.time() 기준 — 넘기면 찾다 만다
         def next(self, timeout: float) -> tuple[int, Row | None] | None: ...   # (submit 번호, 결과) · timeout 안에 끝난 것이 없으면 None
-        def close(self) -> None: ...   # 아직 안 돈 것은 버린다
+        def close(self) -> None: ...   # 아직 안 돈 것은 버리고 돌고 있는 것은 멈추게 한다
 
 
 OSRM = OsrmSource(JourneyConfig.from_env().osrm_url)
@@ -89,7 +90,7 @@ SEOUL_MIN_SHARE = 0.6         # 자리의 이만큼은 맞아야 같은 노선�
 SEOUL_BACK_M = 500            # 서울 노선 차례를 거꾸로 가는 후보는 이만큼 먼 것으로 친다(같은 이름 반대 방향 정류장 가르기)
 STOP_MOVED_M = 15             # 버스 구간 끝이 탐색 때 걷기 끝에서 이보다 옮겨졌으면 그 걷기를 다시 잰다(_bus_stop_walks)
 ALT_ARRIVE_LATE = 15 * 60     # 고른 버스보다 이보다 늦게 닿지 않는 것만
-MAX_ALTERNATIVES = 12         # 안전 상한(응답이 지나치게 커지지 않게) — 2026-10-29 사용자 결정: 같은 구간 다른 버스는 시간 조건에 맞으면 다 보여 준다(웹이 3대까지만 펴 보이고 나머지는 '외 N대')
+# MAX_ALTERNATIVES(같은 구간 다른 버스 상한)는 승차권 저장(members)과 같이 쓰려고 journey_limits 에 있다(위 import)
 BUS_COLORS = {"trunk": "#3d5bab", "branch": "#5bb025", "express": "#e60012", "circular": "#f2b70a",
               "maeul": "#7bc043", "night": "#4a4f8c"}
 
@@ -856,8 +857,9 @@ def _node_name(n: Node) -> str:
 def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live: Live, penalty: int,
             banned: frozenset[Node] = frozenset(), modes: frozenset[str] = frozenset({"subway", "bus"}),
             ceiling: float = math.inf, toward: tuple[float, float] | None = None, walk_weight: float = 1.0,
-            stop_at: float = math.inf) -> Row | None:
+            stop_at: float = math.inf, cancelled: Callable[[], bool] | None = None) -> Row | None:
     """stop_at: 이 시각(time.time())을 넘기면 찾다 말고 None — 요청이 이미 끝난 탐색이 일꾼을 붙잡지 않게.
+    cancelled: 참이 되면 stop_at 전이라도 찾다 말고 None — 응답을 이미 보낸 요청(스트림을 닫음)의 탐색(services/journey.py 취소 깃발).
     walk_weight: 걷는 초(출발 · 도착 · 갈아타며 걷기)를 비용에 이만큼 곱해 넣는다(LESS_WALK_WEIGHT — 시각은 실제 초 그대로).
     A* (Dijkstra when `toward`, the destination, is not given) over stations ("at", sid), bus stops ("bs", stop) and subway riding states
     (line, from, to, end); cost = arrival time (epoch seconds) + a penalty per boarding after the first.
@@ -920,7 +922,7 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
     finish, pops = False, 0
     while heap:
         pops += 1
-        if not pops & 1023 and time.time() > stop_at:   # 시계는 1024번에 한 번만 본다
+        if not pops & 1023 and (time.time() > stop_at or cancelled is not None and cancelled()):   # 시계 · 취소는 1024번에 한 번만 본다
             return None
         bound, changes, _, cost, s = heapq.heappop(heap)
         if best[s][0] < cost:
@@ -1083,9 +1085,9 @@ def _signature(r: Row) -> tuple[Any, ...]:
     return tuple((l.get("line") or l.get("route"), l["from"], l["to"]) for l in r["legs"] if l["type"] != "walk")
 
 
-def _search_job(args: Job, stop_at: float = math.inf) -> Row | None:   # pyright: ignore[reportUnusedFunction] — services/journey.py 가 일꾼에 넘긴다
-    """일꾼 프로세스가 부르는 탐색 하나(모듈 함수라야 forkserver 로 피클된다). stop_at: _search 와 같다."""
-    return _search(*args, stop_at=stop_at)
+def _search_job(args: Job, stop_at: float = math.inf, cancelled: Callable[[], bool] | None = None) -> Row | None:   # pyright: ignore[reportUnusedFunction] — services/journey.py 가 일꾼에 넘긴다
+    """일꾼 프로세스가 부르는 탐색 하나(모듈 함수라야 forkserver 로 피클된다). stop_at · cancelled: _search 와 같다."""
+    return _search(*args, stop_at=stop_at, cancelled=cancelled)
 
 
 def _kind(r: Row) -> str:
