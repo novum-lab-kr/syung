@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import vm from 'node:vm';
 import {APP_SERVER_ORIGIN, serverUrl} from '../web/lib/server_url.mts';
-import {createAppBridge, parseAppMessage, appNoticeLift, APP_BRIDGE_VERSION, STATUS_GAP_MS} from '../web/ui/app_bridge.mts';
+import {createAppBridge, parseAppMessage, appNoticeLift, APP_BRIDGE_VERSION, STATUS_GAP_MS, EVENT_KIND_IDS, FOCUS_POINT_ZOOM} from '../web/ui/app_bridge.mts';
+import {EVENT_KINDS} from '../web/map/events.mts';
 
 const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
 // index.html 의 앱 지도 모드 표시 스크립트를 주소 #… 하나로 돌려 html[data-app] 을 본다
@@ -319,7 +320,7 @@ test('일반 웹: 첫 방문 위치 묻기는 그대로', () => {
   assert.equal(loadAndCountAsks({app: false}), 1);
 });
 
-// 안내 글 자리: 앱 시트 · 막대 위로, 앱 검색창 아래로(앱 값은 app/src 의 StationSearch · RouteButton · JourneyBar · Sheet)
+// 안내 글 자리: 앱 시트 · 막대 위로, 위쪽은 웹과 같이 앱 행사 칩 줄 아래로(앱 값은 app/src 의 app/index.tsx EVENT_KINDS_TOP · EventKinds · RouteButton · JourneyBar · Sheet)
 const css = fs.readFileSync(new URL('../web/syung.css', import.meta.url), 'utf8');
 
 test('appNoticeLift: 시트는 그 위로 8px, 경로 막대는 앱이 잡아 둔 자리(showRoute padding) — 큰 쪽', () => {
@@ -330,10 +331,11 @@ test('appNoticeLift: 시트는 그 위로 8px, 경로 막대는 앱이 잡아 �
   assert.equal(appNoticeLift(300, 174), 308);
 });
 
-test('앱 지도 모드 CSS: 위 글은 앱 검색창(위 10 + 높이 44) 아래, 아래 글은 시트 · 막대 값을 따르되 길찾기 단추 위가 바닥', () => {
-  const top = css.match(/html\[data-app=map\] \.live-notice\{top:(\d+)px!important\}/);
-  assert.ok(top, '앱 지도 모드 .live-notice 규칙이 없다');
-  assert.ok(Number(top[1]) > 10 + 44);
+test('앱 지도 모드 CSS: 위쪽은 웹과 같은 자리(오른쪽 위 단추 14 · 안내 줄 66 = 앱 칩 줄 14 + 44 + 8), 아래 글은 시트 · 막대 값을 따르되 길찾기 단추 위가 바닥', () => {
+  assert.doesNotMatch(css, /html\[data-app=map\] \.(maplibregl-ctrl-top-right|live-notice)\{/, '앱 모드에서 위쪽 자리를 덮어쓰지 않는다(앱 검색칸 없음)');
+  assert.match(html, /\.maplibregl-ctrl-top-right\{top:4px;right:0\}/);
+  assert.match(css, /^\.maplibregl-ctrl-top-right \.maplibregl-ctrl\{margin:10px 10px 0 0\}/m);
+  assert.equal(Number(css.match(/^\.live-notice\{top:(\d+)px!important/m)?.[1]), 14 + 44 + 8);
   assert.match(css, /html\[data-app=map\] \.bus-notice\{bottom:max\(124px,var\(--app-notice-lift,0px\)\)\}/);
 });
 
@@ -351,9 +353,117 @@ test('다리 eventTap: ready 뒤 누를 때마다 보낸다', () => {
   const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
   bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
   sent.length = 0;
-  const event = {name: '겨울 사진전', category: '전시/미술', venue: '구민회관', date: '2026-11-20~2026-12-31', free: false, fee: '1만원', link: 'https://culture.seoul.go.kr/x', image: '', walk: null};
+  const event = {name: '겨울 사진전', category: '전시/미술', venue: '구민회관', date: '2026-11-20~2026-12-31', free: false, fee: '1만원', link: 'https://culture.seoul.go.kr/x', image: '', walk: null, lat: 37.5, lng: 127.03};
   bridge.eventTap(event);
   bridge.eventTap(event);
   assert.deepEqual(sent, [{type: 'eventTap', event}, {type: 'eventTap', event}]);
   assert.match(runtimeSource, /if\(appBridge\)\{appBridge\.eventTap\(eventTapInfo\(event\)\);return true\}/);
+});
+
+// 문화행사 앱 네이티브(2026-11-30 더하기만 · version 2 그대로): 분류 거르기 · 그 자리로 옮기기 · 지도 가운데 묻기
+test('다리 행사: setEventKind · focusPoint · askView 칸 검사', () => {
+  const ok = message => parseAppMessage(message, facts);
+  assert.deepEqual([...EVENT_KIND_IDS], EVENT_KINDS.map(kind => kind.id));   // 행사 층의 칸과 같은 차례
+  for (const kind of EVENT_KIND_IDS) assert.deepEqual(ok({type: 'setEventKind', kind}).command, {type: 'setEventKind', kind});
+  assert.equal(FOCUS_POINT_ZOOM, 15);
+  assert.deepEqual(ok({type: 'focusPoint', lat: 37.5, lng: 127.03}).command, {type: 'focusPoint', lat: 37.5, lng: 127.03, zoom: 15});
+  assert.deepEqual(ok({type: 'focusPoint', lat: 37.5, lng: 127.03, zoom: 17}).command, {type: 'focusPoint', lat: 37.5, lng: 127.03, zoom: 17});
+  assert.deepEqual(ok({type: 'askView'}).command, {type: 'askView'});
+  for (const bad of [
+    {type: 'setEventKind'}, {type: 'setEventKind', kind: 'etc'}, {type: 'setEventKind', kind: '전시'}, {type: 'setEventKind', kind: 'toString'},
+    {type: 'focusPoint', lat: 37.5}, {type: 'focusPoint', lat: '37.5', lng: 127}, {type: 'focusPoint', lat: 91, lng: 127}, {type: 'focusPoint', lat: 37.5, lng: 181},
+    {type: 'focusPoint', lat: 37.5, lng: 127, zoom: 3}, {type: 'focusPoint', lat: 37.5, lng: 127, zoom: null}, {type: 'focusPoint', lat: NaN, lng: 127},
+  ]) {
+    const result = ok(bad);
+    assert.equal(result.code, 'bad_field', JSON.stringify(bad));
+    assert.equal(result.request, bad.type);
+  }
+});
+
+test('다리 행사: 받은 명령을 넘기고 askView 는 물을 때마다 view 로 답한다', () => {
+  const sent = [], done = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.receive({type: 'askView'});
+  assert.deepEqual(sent.pop(), {type: 'error', code: 'not_ready', message: '지도를 준비하는 중 — ready 를 받은 뒤 보낸다', request: 'askView'});
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {},
+    setEventKind: kind => done.push(['kind', kind]), focusPoint: (lat, lng, zoom) => done.push(['focus', lat, lng, zoom]),
+    view: () => ({lat: 37.56, lng: 126.97, zoom: 14.2, extra: 1})}, info());
+  sent.length = 0;
+  bridge.receive(JSON.stringify({type: 'setEventKind', kind: 'film'}));
+  bridge.receive({type: 'focusPoint', lat: 37.5, lng: 127.03});
+  bridge.receive({type: 'askView'});
+  bridge.receive({type: 'askView'});
+  assert.deepEqual(done, [['kind', 'film'], ['focus', 37.5, 127.03, 15]]);
+  assert.deepEqual(sent, [{type: 'view', lat: 37.56, lng: 126.97, zoom: 14.2}, {type: 'view', lat: 37.56, lng: 126.97, zoom: 14.2}]);
+  // 옛 지도(일을 안 넘김)는 failed
+  const old = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  old.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  sent.length = 0;
+  const quiet = console.error;console.error = () => {};
+  try { for (const type of ['setEventKind', 'askView']) old.receive({type, kind: 'all'}) } finally { console.error = quiet }
+  assert.deepEqual(sent.map(message => [message.code, message.request]), [['failed', 'setEventKind'], ['failed', 'askView']]);
+});
+
+test('본체: 앱 지도 모드면 웹 행사 칸 줄 · 목록 · 창을 안 띄우고 행사 일 셋을 넘긴다', () => {
+  assert.match(runtimeSource, /function openEventList\(\)\{const layer=eventLayer;if\(!layer\|\|appBridge\)return;/);
+  assert.match(runtimeSource, /const show=!appBridge&&eventsOn&&/);
+  assert.match(runtimeSource, /function showEventModal\(event\s*\)\{if\(appBridge\)return;/);
+  assert.match(runtimeSource, /setEventKind:\(kind\s*\)=>\{if\(!eventLayer\)throw Error\([^)]*\);eventLayer\.setKind\(kind\)\}/);
+  assert.match(runtimeSource, /focusPoint:\(lat\s*,lng\s*,zoom\s*\)=>\{map\.flyTo\(\{center:\[lng,lat\],zoom\}\)\}/);
+  assert.match(runtimeSource, /view:\(\)=>\{const center=map\.getCenter\(\);return \{lat:center\.lat,lng:center\.lng,zoom:map\.getZoom\(\)\}\}/);
+  assert.match(css, /^html\[data-app=map\] \.event-kind-float\{display:none\}/m);
+  assert.match(css, /^html\[data-app=map\] \.event-ctrl\{display:none\}/m);
+});
+
+test('다리 타고 가기: rideBegin · rideAct 칸 검사(act 는 허용 목록 · value 는 answer · fix · pick 만)', () => {
+  assert.deepEqual(parseAppMessage({type: 'rideBegin', to: ' 잠실 '}, facts), {ok: true, command: {type: 'rideBegin', to: '잠실'}});
+  for (const act of ['close', 'detour', 'follow', 'played']) assert.deepEqual(parseAppMessage({type: 'rideAct', act, value: 'x'}, facts), {ok: true, command: {type: 'rideAct', act}});
+  assert.deepEqual(parseAppMessage({type: 'rideAct', act: 'answer', value: 'not_rode'}, facts).command, {type: 'rideAct', act: 'answer', value: 'not_rode'});
+  for (const value of ['boarded', 'missed', 'other', 'stay', 'undo']) assert.deepEqual(parseAppMessage({type: 'rideAct', act: 'fix', value}, facts).command, {type: 'rideAct', act: 'fix', value});
+  assert.deepEqual(parseAppMessage({type: 'rideAct', act: 'pick', value: '2:2034'}, facts).command, {type: 'rideAct', act: 'pick', value: '2:2034'});
+  for (const bad of [
+    {type: 'rideBegin'}, {type: 'rideBegin', to: '  '}, {type: 'rideBegin', to: 3},
+    {type: 'rideAct'}, {type: 'rideAct', act: 'stop'}, {type: 'rideAct', act: 'toString'}, {type: 'rideAct', act: 'answer'}, {type: 'rideAct', act: 'answer', value: 'yes'},
+    {type: 'rideAct', act: 'fix', value: 'jump'}, {type: 'rideAct', act: 'pick', value: ''}, {type: 'rideAct', act: 'pick', value: 3},
+  ]) {
+    const result = parseAppMessage(bad, facts);
+    assert.equal(result.code, 'bad_field', JSON.stringify(bad));
+    assert.equal(result.request, bad.type);
+  }
+});
+
+test('다리 타고 가기: rideCard 는 바뀔 때만 · rideSky 는 보낼 때마다 · rideAct 는 지금 카드의 단추로 · 타는 중이 아니면 failed', () => {
+  const sent = [], done = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  let card = null;
+  const buttons = Object.fromEntries(['close', 'detour', 'follow', 'played', 'answer', 'fix', 'pick'].map(name => [name, (...args) => done.push([name, ...args])]));
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, rideBegin: to => { done.push(['begin', to]); card = buttons }, rideActions: () => card}, info());
+  sent.length = 0;
+  const quiet = console.error;console.error = () => {};
+  try { bridge.receive({type: 'rideAct', act: 'close'}) } finally { console.error = quiet }
+  assert.deepEqual(sent.map(message => [message.code, message.request]), [['failed', 'rideAct']]);
+  sent.length = 0;
+  bridge.receive({type: 'rideBegin', to: '잠실'});
+  const view = {title: '잠실까지', say: null, sub: '', detour: false, image: 'walk', flip: false, following: true};
+  bridge.rideCard(view); bridge.rideCard({...view}); bridge.rideCard(null);
+  const talk = {icon: 'rain', said: ['비가 와요'], tip: '우산 챙겨요!'};
+  bridge.rideSky([127.1, 37.51], talk); bridge.rideSky([127.1, 37.51], talk);
+  for (const message of [{act: 'follow'}, {act: 'answer', value: 'rode'}, {act: 'fix', value: 'missed'}, {act: 'pick', value: '2:2034'}, {act: 'close'}]) bridge.receive({type: 'rideAct', ...message});
+  assert.deepEqual(sent, [{type: 'rideCard', view}, {type: 'rideCard', view: null}, {type: 'rideSky', at: [127.1, 37.51], talk}, {type: 'rideSky', at: [127.1, 37.51], talk}]);
+  assert.deepEqual(done, [['begin', '잠실'], ['follow'], ['answer', 'rode'], ['fix', 'missed'], ['pick', '2:2034'], ['close']]);
+});
+
+test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 글 · 날씨를 앱에 · 출발은 보여 준 경로로', () => {
+  assert.match(runtimeSource, /drawRideCard:\(host,view,actions\)=>\{if\(appBridge\)\{appRideCard\(view,actions\);drawRideCard\(host,null,actions\);return\}/);
+  assert.match(runtimeSource, /cardPad:\(\)=>appBridge\?appPad:null/);
+  assert.match(runtimeSource, /rideBegin:\(to\s*\)=>\{const shown=journeyMap\.displayedRoute;if\(!shown\|\|shown\.busSelection/);
+  assert.match(runtimeSource, /rideAlong\.startChecked\(shown\.plan\s*,to\)/, '칸 검사는 엔진 startChecked(실제 동작 시험 tests/ride_along_app_pick.test.mjs)');
+  assert.match(runtimeSource, /rideActions:\(\)=>appRideActs/);
+  assert.match(runtimeSource, /motion\.skySay\(at\)\)\.catch\(\(\)=>null\)\.then\(talk=>\{if\(appSkyKey===key\)appBridge\?\.rideSky\(at,talk\)\}\)/);
+  assert.match(css, /^html\[data-app=map\] \.rg-host\{display:none\}/m);
+});
+
+test('아래 시트 아래 여백: 홈바 자리와 18 중 큰 쪽(앱 Sheet 와 같은 값 — 더하면 홈바 기기에서 52px 가 빈다)', () => {
+  assert.match(css, /^\s*padding:10px max\(var\(--space-5\),calc\(\(100% - 760px\)\/2\)\) max\(18px,env\(safe-area-inset-bottom,0px\)\)\}/m);
+  assert.doesNotMatch(css, /calc\(18px \+ env\(safe-area-inset-bottom/);
 });

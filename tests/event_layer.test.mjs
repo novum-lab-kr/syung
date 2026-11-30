@@ -25,8 +25,8 @@ test('자세히 보기 모달: 칸 따로 · 무료면 「무료」 · 링크 ·
   assert.equal(bad.fee,'1만원');assert.equal(bad.link,'');assert.equal(bad.image,'');
 });
 
-test('앱에 보낼 칸(eventTap): 글자 다듬기 · 링크 · 그림은 http(s) 만 · walk null', ()=>{
-  assert.deepEqual(eventTapInfo(show),{name:'겨울 사진전',category:'전시/미술',venue:'구민회관',date:'2026-11-20~2026-12-31',free:true,fee:'',link:'https://culture.seoul.go.kr/x',image:'https://culture.seoul.go.kr/img?id=1',walk:null});
+test('앱에 보낼 칸(eventTap): 글자 다듬기 · 링크 · 그림은 http(s) 만 · walk null · 행사 자리 lat · lng', ()=>{
+  assert.deepEqual(eventTapInfo(show),{name:'겨울 사진전',category:'전시/미술',venue:'구민회관',date:'2026-11-20~2026-12-31',free:true,fee:'',link:'https://culture.seoul.go.kr/x',image:'https://culture.seoul.go.kr/img?id=1',walk:null,lat:37.5,lng:127.03});
   const bad=eventTapInfo({...show,link:'javascript:alert(1)',image:'data:image/png,x'});
   assert.equal(bad.link,'');assert.equal(bad.image,'');
 });
