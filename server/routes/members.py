@@ -11,7 +11,8 @@ GET    /api/auth/<제공자>/callback      → 302 /#login=ok(처음 가입이�
 POST   /api/auth/logout               → 204(세션 지움)
 앱 로그인(2026-10-30 — 앱은 쿠키 세션을 못 쓴다. 흐름은 services/members.py 머리말):
 GET    /api/auth/<제공자>/start?app=1&code_challenge=<S256>&code_challenge_method=S256
-                                      → 302 제공자 로그인(state 쿠키에 code_challenge 를 같이 싣는다) · 400 bad_request(challenge 가 없거나 틀림)
+                                      → 302 제공자 로그인(state 쿠키에 code_challenge 를 같이 싣고, 서버 메모리에도 state 로 10분 둔다 —
+                                         로그인 창이 콜백에 쿠키를 안 실어 와도 앱으로 돌려보낸다) · 400 bad_request(challenge 가 없거나 틀림)
 GET    /api/auth/<제공자>/callback      (앱으로 시작한 로그인) → 302 syung://login?code=<일회용 코드>(60초 · 한 번) ·
                                          실패면 syung://login?error=<웹의 #login= 과 같은 코드>. 세션 쿠키는 주지 않는다
 POST   /api/auth/app/token            {code, codeVerifier} → 200 {token, expiresAt(유닉스 초 — 받은 때 + 30일), new(처음 가입), me} ·
@@ -387,7 +388,7 @@ def _start(members: MemberService, provider: str, query: dict[str, list[str]]) -
             return _error(400, "bad_request", "앱 로그인은 code_challenge(S256)가 있어야 해요")
         held = "." + challenge
     try:
-        state, url = members.start(provider)
+        state, url = members.start(provider, held[1:] or None)
     except LoginError:
         return _error(404, "not_found", "없는 로그인 방법이에요")
     return Response(302, "redirect", location=url,
@@ -449,17 +450,20 @@ def _callback(members: MemberService, provider: str, query: dict[str, list[str]]
     held = (cookie_value(headers.get("Cookie"), STATE_COOKIE) or "").split(".")
     held_provider, held_state = held[0], held[1] if len(held) > 1 else ""
     challenge = held[2] if len(held) == 3 and APP_CHALLENGE.fullmatch(held[2]) else ""
+    expected = held_state if held_provider == provider else None
+    state = query.get("state", [""])[0]
+    started = members.take_app_start(provider, state)   # 서버 메모리의 앱 시작 기록 — 한 번만이라 쿠키가 있어도 꺼내 지운다
+    if started and not held[0]:   # 쿠키가 있으면 쿠키가 먼저(브라우저에 묶임) · 쿠키가 아예 안 실려 왔을 때만 기록으로 앱에
+        challenge, expected = started, state
     clear_state = _cookie(STATE_COOKIE, "", 0, "/api/auth/")
     if challenge:   # 앱으로 시작한 로그인 — 세션 쿠키 대신 일회용 코드를 딥링크로
         try:
-            code = members.finish_app(provider, query, held_state if held_provider == provider else None, address,
-                                      headers.get("User-Agent"), challenge)
+            code = members.finish_app(provider, query, expected, address, headers.get("User-Agent"), challenge)
         except LoginError as error:
             return Response(302, "redirect", location=_app_return(error=error.code), cookie=clear_state)
         return Response(302, "redirect", location=_app_return(code=code), cookie=clear_state)
     try:
-        token, created = members.finish(provider, query, held_state if held_provider == provider else None, address,
-                                        headers.get("User-Agent"))
+        token, created = members.finish(provider, query, expected, address, headers.get("User-Agent"))
     except LoginError as error:
         return Response(302, "redirect", location=f"/#login={error.code}", cookie=clear_state)
     # 처음 가입이면 화면이 발권 화면으로 바로 이어 준다

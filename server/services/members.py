@@ -71,6 +71,7 @@ PHOTO_URL = "/api/me/avatar/{name}"   # 로그인한 본인만 보는 사진 주
 ORPHAN_AGE = 3600   # 정리할 때 이보다 갓 쓴 사진 파일은 건드리지 않는다(올리는 중일 수 있다)
 TOUCH_EVERY = 3600   # 세션 마지막 사용 시각을 고쳐 쓰는 가장 짧은 간격(화면에는 날짜 · 시각만 보인다)
 APP_CODE_AGE = 60   # 앱 일회용 코드 수명(딥링크로 돌아온 앱이 곧바로 바꾼다)
+APP_START_LIMIT = 2000   # 아직 돌아오지 않은 앱 로그인 시작 기록 수(넘치면 오래된 것부터 버린다 — start 를 마구 불러 메모리를 채우지 못하게)
 APP_CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")   # PKCE S256 code_challenge(SHA-256 32바이트의 base64url · = 없음)
 APP_VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")   # PKCE code_verifier(RFC 7636 4.1)
 APPLE_NONCE = re.compile(r"[A-Za-z0-9._~-]{16,128}")   # 앱 기본 Apple 로그인의 원래 nonce(앱은 이 값의 SHA-256 hex 를 Apple 창에 넘긴다)
@@ -110,6 +111,13 @@ def apple_name(full_name: object) -> str:
         except ValueError:
             continue
     return DEFAULT_NAMES["apple"]
+
+
+class AppStart(NamedTuple):
+    """앱으로 시작한 로그인 하나(메모리에 state 의 해시로 둔다). 콜백에 state 쿠키가 안 실려 와도 앱으로 돌려보내려고."""
+    expires: float
+    provider: str
+    challenge: str
 
 
 class AppCode(NamedTuple):
@@ -308,6 +316,7 @@ class MemberService:
         self._clock = clock
         self._tries: dict[str, list[float]] = {}
         self._app_codes: dict[str, AppCode] = {}
+        self._app_starts: dict[str, AppStart] = {}
         self._lock = threading.Lock()
 
     @property
@@ -324,12 +333,34 @@ class MemberService:
         return f"{self.config.public_url}/api/auth/{provider}/callback"
 
     # ---- 로그인 ----
-    def start(self, provider: str) -> tuple[str, str]:
-        """→ (state, 제공자 인가 주소). state 는 쿠키에 담아 콜백에서 맞춰 본다."""
+    def start(self, provider: str, challenge: str | None = None) -> tuple[str, str]:
+        """→ (state, 제공자 인가 주소). state 는 쿠키에 담아 콜백에서 맞춰 본다.
+        challenge: 앱 로그인의 PKCE code_challenge — 쿠키와 따로 서버 메모리에도 STATE_AGE 초 둔다(take_app_start).
+        앱 로그인 창에서 콜백에 state 쿠키가 안 실려 와 웹 화면에 멈춘 일이 있어서(2026-11-30 · 앱 카카오)."""
         if provider not in self.providers:
             raise LoginError("unknown")
         state = secrets.token_urlsafe(24)
+        if challenge:
+            now = self._clock()
+            with self._lock:
+                for old in [key for key, held in self._app_starts.items() if held.expires <= now]:
+                    del self._app_starts[old]
+                while len(self._app_starts) >= APP_START_LIMIT:   # 넣은 차례 = 오래된 차례
+                    del self._app_starts[next(iter(self._app_starts))]
+                self._app_starts[token_hash(state)] = AppStart(now + STATE_AGE, provider, challenge)
         return state, self.providers[provider].authorize_url(state, self.redirect_uri(provider))
+
+    def take_app_start(self, provider: str, state: str) -> str | None:
+        """콜백 쿼리의 state 로 앱 시작 기록을 꺼낸다(한 번만) → code_challenge. 없거나 지났거나 제공자가 다르면 None.
+        state 는 서버가 만든 추측할 수 없는 값이고, 코드를 토큰으로 바꾸는 것은 verifier 를 가진 앱만 할 수 있다(PKCE)."""
+        if not state:
+            return None
+        now = self._clock()
+        with self._lock:
+            held = self._app_starts.pop(token_hash(state), None)
+        if held is None or held.expires <= now or held.provider != provider:
+            return None
+        return held.challenge
 
     def _allow(self, address: str) -> bool:
         """주소마다 TRY_WINDOW 초에 TRIES 번까지. 부를 때마다 한 번으로 센다."""
@@ -354,7 +385,7 @@ class MemberService:
     def finish_app(self, provider: str, query: dict[str, list[str]], expected_state: str | None, address: str,
                    user_agent: str | None, challenge: str) -> str:
         """앱 로그인 콜백 → 일회용 코드(딥링크로 앱에 건넨다). 세션은 앱이 코드를 바꿀 때 연다. 실패는 LoginError(finish 와 같은 code).
-        challenge: start 때 앱이 보낸 PKCE S256 code_challenge(state 쿠키에 실려 돌아온 것)."""
+        challenge: start 때 앱이 보낸 PKCE S256 code_challenge(서버 메모리 기록 또는 state 쿠키에서)."""
         user_id, created, now = self._identify(provider, query, expected_state, address)
         code = secrets.token_urlsafe(32)
         with self._lock:
