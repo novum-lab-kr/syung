@@ -806,7 +806,7 @@ map.on('load',()=>{
   addBasemap();
   // 문화행사 층: 역 이름표 밑 · 켜져 있을 때만 받는다(설정에서 켠 이 기기 값 그대로)
   eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme(),onLoad:()=>drawEventKinds()});eventLayer.setEnabled(eventsOn);
-  // 지도 위 문화행사 단추 하나: 내 위치 단추 묶음 안(같은 테두리 · 그림자 · 사이 구분선 — 옛 + − 처럼 한 덩어리 · 2026-11-29 사용자 결정) 아래칸. 누르면 늘 오늘 행사 목록(꺼져 있으면 켬 — pressEvents)
+  // 지도 위 문화행사 단추 하나: 내 위치 단추 묶음 안(같은 테두리 · 그림자 · 사이 구분선 — 옛 + − 처럼 한 덩어리 · 2026-11-29 사용자 결정) 아래칸. 누르면 지도 행사 점 켜기 ↔ 끄기만(목록은 안 엶 — pressEvents)
   {const geoGroup=map.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-top-right>.maplibregl-ctrl-group');
    if(geoGroup)geoGroup.append(eventCtrl);else map.addControl({onAdd:()=>{const group=document.createElement('div');group.className='maplibregl-ctrl maplibregl-ctrl-group';group.append(eventCtrl);return group},onRemove:()=>eventCtrl.remove()},'top-right');
    drawEventButtons()}
@@ -1062,24 +1062,23 @@ function setPrebuild(on:boolean){prebuildOn=on;prefs.set('prebuild',on?'on':'off
 function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.press('toggleSaver',on);trainFrameSoon(0);appBridge?.prefsChanged(prefsState())}
 // 문화행사 층 스위치: 바꾸면 이 기기에 저장 · 켜면 그때 받는다 — 앱의 setPref events 도 같은 길(prefsState.events)
 let eventsOn=prefs.get('events')==='on';
-function setEvents(on:boolean){eventsOn=on;prefs.set('events',on?'on':'off');menu.press('toggleEvents',on);if(!on)eventLayer?.setKind('all');eventLayer?.setEnabled(on);drawEventButtons();drawEventKinds();appBridge?.prefsChanged(prefsState())}
+// 끌 때 떠 있는 오늘 행사 목록도 같이 닫는다(숨긴 점의 목록이 남지 않게 · 단추 · 메뉴 · 앱 setPref 모두 이 길)
+function setEvents(on:boolean){if(!on&&eventListShown())closeSheet();eventsOn=on;prefs.set('events',on?'on':'off');menu.press('toggleEvents',on);if(!on)eventLayer?.setKind('all');eventLayer?.setEnabled(on);drawEventButtons();drawEventKinds();appBridge?.prefsChanged(prefsState())}
 // 지도 위 문화행사 단추 칸(내 위치 단추 묶음 안 · 그리기는 components/map_controls.tsx EventButtons — 메뉴 스위치와 같은 값)
 const eventCtrl=document.createElement('span');eventCtrl.className='event-ctrl';   // 내 위치 묶음 안에 넣는 칸(display:contents — 단추만 묶음의 한 칸이 된다)
-// 누르면 늘 오늘 행사 목록(점도 켬 · 2026-11-30 사용자 결정 — 켜진 채 다시 눌러도 목록). 점 끄기는 목록 「지도에서 숨기기」 · 메뉴 스위치.
-// 목록이 이미 열려 있으면 그대로 둔다(닫지 않음): 「어디로 갈까요?」 처럼 시트를 여는 단추는 열기만 하고 닫기는 시트 쪽(바깥 · 손잡이 · Esc)이 맡는 관례
-function pressEvents(){if(!eventsOn)setEvents(true);if(eventListShown())return;openEventList()}
-function hideEvents(){setEvents(false);closeSheet()}
+// 누르면 지도 행사 점 보이기 ↔ 숨기기만(메뉴 「문화행사」 스위치와 같은 setEvents · 2026-11-30 사용자 「단추가 보였다 켜졌다 기능만」). 목록은 지도 위 분류 칸(전체 포함)을 누를 때 열린다
+function pressEvents(){setEvents(!eventsOn)}
 function drawEventButtons(){renderView(viewNode(EventButtons,{on:eventsOn,onPress:pressEvents}),eventCtrl)}
 // 오늘 행사 목록(아래 시트): 내 위치(없으면 지도 가운데)에서 가까운 차례 · 아직 안 받았으면 받는다(층이 꺼져 있어도) · 줄을 누르면 목록 위에 그 행사 모달(닫으면 목록 그대로)
 function openEventList(){const layer=eventLayer;if(!layer)return;sheetUI.following=null;sheetUI.followBus=null;sheetUI.sheetTrain=null;followBtn.hidden=true;
-  const here=myLocation,from=here?{lng:here[0],lat:here[1]}:map.getCenter(),note=`${here?'내 위치':'지도 가운데'}에서 가까운 차례`;
+  const here=myLocation,from=here?{lng:here[0],lat:here[1]}:map.getCenter();
   let failed=false;
-  const state=():EventListState=>{const body=layer.body;if(!body)return failed?{kind:'failed'}:{kind:'loading'};const rows=eventRows(body,from,layer.kind);return {kind:'rows',note:`${note} · ${rows.length}곳`,rows:rows.map(row=>({i:row.i,place:eventRowView(row)})),filtered:layer.kind!=='all'}};
-  const draw=()=>drawEventList(sheetBody,{state:state(),onPick:openListedEvent,onHide:hideEvents});
-  const token=openSheetView(body=>{eventListRedraw=()=>{if(token===sheetUI.sheetToken)draw()};drawEventList(body,{state:state(),onPick:openListedEvent,onHide:hideEvents});return ()=>{eventListRedraw=null;clearEventList(body)}});eventListToken=token;
+  const state=():EventListState=>{const body=layer.body;if(!body)return failed?{kind:'failed'}:{kind:'loading'};const rows=eventRows(body,from,layer.kind);return {kind:'rows',rows:rows.map(row=>({i:row.i,place:eventRowView(row)})),filtered:layer.kind!=='all'}};
+  const draw=()=>drawEventList(sheetBody,{state:state(),onPick:openListedEvent});
+  const token=openSheetView(body=>{eventListRedraw=()=>{if(token===sheetUI.sheetToken)draw()};drawEventList(body,{state:state(),onPick:openListedEvent});return ()=>{eventListRedraw=null;clearEventList(body)}});eventListToken=token;
   if(!layer.body)layer.load().then(()=>{failed=!layer.body;if(token===sheetUI.sheetToken)draw();drawEventKinds()})}
 // 분류 걸러보기(2026-11-30 사용자 결정): 지도 위쪽(내 위치 단추 묶음 왼쪽)에 떠 있는 칸 줄 — 행사 층이 켜져 있고 목록을 받은 동안 늘. 고른 칸은 지도 점 · 열린 목록이 같이 따른다
-// 고른 칸은 기기에 기억하지 않는다 — 층을 끄면(숨기기 · 메뉴) 전체로 돌아가 다시 켜거나 새로고침하면 전체부터
+// 고른 칸은 기기에 기억하지 않는다 — 층을 끄면(지도 단추 · 메뉴) 전체로 돌아가 다시 켜거나 새로고침하면 전체부터
 let eventListRedraw:(()=>void)|null=null;
 // 목록이 지금 떠 있나: 닫기(closeSheet)는 몸통을 치우지 않고 시트 번호만 올려 eventListRedraw 가 남는다 — 그 목록의 시트 번호가 지금 번호일 때만 떠 있다
 // (그 전에는 eventListRedraw 만 봐서 목록을 한 번 닫으면 행사 단추를 다시 눌러도 안 열렸다 · 2026-11-30 운영에서 재현)
