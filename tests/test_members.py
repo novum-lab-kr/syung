@@ -243,9 +243,9 @@ class MemberHttpTest(unittest.TestCase):
         self.assertEqual(result.json["error"]["code"], "invalid_code")
 
     def test_providers_list_and_disabled_service_hides_everything(self):
-        self.assertEqual(self.request("GET", "/api/auth/providers").json, {"providers": ["kakao"], "me": None})
+        self.assertEqual(self.request("GET", "/api/auth/providers").json, {"providers": ["kakao"], "native": [], "me": None})
         self.members.providers = {}
-        self.assertEqual(self.request("GET", "/auth/providers").json, {"providers": [], "me": None})
+        self.assertEqual(self.request("GET", "/auth/providers").json, {"providers": [], "native": [], "me": None})
         self.assertEqual(self.request("GET", "/api/me").status, 404)
         self.assertEqual(self.request("GET", "/api/auth/kakao/start").status, 404)
         self.assertFalse(self.db.exists(), "꺼져 있으면 DB 파일을 만들지 않는다")
@@ -265,7 +265,7 @@ class MemberHttpTest(unittest.TestCase):
         self.assertEqual((me.status, me.json), (200, {"id": 1, "name": "민지", "provider": "kakao", "avatar": None}))
         self.assertEqual(me.headers["Cache-Control"], "no-store")
         listed = self.request("GET", "/api/auth/providers", cookie=session)
-        self.assertEqual(listed.json, {"providers": ["kakao"], "me": {"id": 1, "name": "민지", "provider": "kakao", "avatar": None}}, "메뉴는 요청 하나로 그린다")
+        self.assertEqual(listed.json, {"providers": ["kakao"], "native": [], "me": {"id": 1, "name": "민지", "provider": "kakao", "avatar": None}}, "메뉴는 요청 하나로 그린다")
         self.assertEqual(listed.headers["Cache-Control"], "no-store")
         self.assertIsNone(self.request("GET", "/api/auth/providers", cookie="syung_session=nope").json["me"])
         # 같은 사람이 다시 로그인하면 같은 회원

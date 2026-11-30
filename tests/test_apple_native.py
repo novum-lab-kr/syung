@@ -206,18 +206,21 @@ class FakeWebApple:
 
 
 class AppleServer(unittest.TestCase):
-    """임시 DB + 가짜 웹 Apple + 가짜 열쇠로 HTTP 서버를 띄운다. apple=False 면 앱 기본 Apple 이 꺼진 서버."""
+    """임시 DB + 가짜 웹 Apple + 가짜 열쇠로 HTTP 서버를 띄운다. apple=False 면 앱 기본 Apple 이 꺼진 서버,
+    web_apple=False 면 웹 Apple(APPLE_CLIENT_ID)이 없는 서버(운영 2026-11-30 꼴 — 브라우저 로그인 목록이 빈다)."""
     apple = True
+    web_apple = True
 
     def setUp(self):
         apple = self.apple
+        web: dict[str, FakeWebApple] = {"apple": FakeWebApple()} if self.web_apple else {}
         folder = tempfile.TemporaryDirectory(prefix="syung-apple-native-test-")
         self.addCleanup(folder.cleanup)
         self.now = NOW
         self.fetch = Fetcher(KEY)
         verifier = AppleTokenVerifier((BUNDLE, SERVICES), AppleKeys(self.fetch)) if apple else None
         self.members = MemberService(MemberConfig(db_file=Path(folder.name) / "members.sqlite3", public_url="https://syung.test"),
-                                     providers={"apple": FakeWebApple()}, clock=lambda: self.now, apple_native=verifier)
+                                     providers=web, clock=lambda: self.now, apple_native=verifier)
         self.server = Server(("127.0.0.1", 0), make_handler(SimpleNamespace(members=self.members), 0))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -322,7 +325,25 @@ class AppleNativeOffTest(AppleServer):
     def test_off_is_404(self):
         result = self.native()
         self.assertEqual((result.status, result.json["error"]["code"]), (404, "not_found"))
-        self.assertEqual(self.request("GET", "/api/auth/providers").json["providers"], ["apple"])
+        listed = self.request("GET", "/api/auth/providers").json
+        self.assertEqual((listed["providers"], listed["native"]), (["apple"], []))
+
+
+class AppleNativeOnlyTest(AppleServer):
+    """웹 Apple 없이 번들 id 만 있으면 — 웹이 그리는 providers 에는 없고 native 에만 apple(앱만 단추를 낸다).
+    다른 브라우저 로그인이 하나도 없어도 앱 기본 Apple 로 받은 세션으로 회원 주소를 쓴다."""
+    web_apple = False
+
+    def test_listed_as_native_only(self):
+        listed = self.request("GET", "/api/auth/providers").json
+        self.assertEqual((listed["providers"], listed["native"], listed["me"]), ([], ["apple"], None))
+        self.assertEqual(self.request("GET", "/api/auth/apple/start").status, 404, "웹 Apple 시작은 그대로 없는 제공자")
+
+    def test_native_login_works_without_web_providers(self):
+        result = self.native()
+        self.assertEqual(result.status, 200, result.json)
+        self.assertEqual(self.request("GET", "/api/me", token=result.json["token"]).status, 200)
+        self.assertEqual(self.request("GET", "/api/auth/providers", token=result.json["token"]).json["me"]["provider"], "apple")
 
 
 class ConfigTest(unittest.TestCase):

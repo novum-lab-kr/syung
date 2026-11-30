@@ -311,8 +311,14 @@ class MemberService:
         self._lock = threading.Lock()
 
     @property
+    def native_providers(self) -> tuple[str, ...]:
+        """앱 기본 창으로 도는 로그인(브라우저 로그인 providers 와 따로 — 웹은 그리지 않는다)."""
+        return ("apple",) if self.apple_native is not None else ()
+
+    @property
     def enabled(self) -> bool:
-        return bool(self.providers)
+        # 앱 기본 Apple 만 켜져 있어도 회원 주소를 연다(그 로그인으로 받은 세션을 /api/me 등에 쓴다)
+        return bool(self.providers) or bool(self.native_providers)
 
     def redirect_uri(self, provider: str) -> str:
         return f"{self.config.public_url}/api/auth/{provider}/callback"
