@@ -1,0 +1,230 @@
+// 타고 가기 카드: 웹 components/ride_card.tsx + syung.css .rg-*. 엔진은 지도(웹)가 돌리고 글(RideCardView)만 받아 그린다 — 단추는 rideAct 로 돌려보낸다.
+// 말풍선(큰 글 · 한마디 · 작은 글 · 바로잡기 · ✕) + 캐릭터. 지하철 · 버스를 탄 동안엔 지도 대신 여정 전체 역 목록(정보 화면)이 깔린다.
+// 색연필 질감 · 풍경 · 승강장 · 목록 그림은 Crayon.tsx · RideArt.tsx · RideList.tsx · RideScenery.tsx 가 웹 그대로 그린다.
+import { useEffect, useState, type ReactNode } from 'react';
+import { Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { rideSwapAsk, type RideCardView, type RideFixView, type RideMark, type RideSaid } from '../../../web/lib/ride-along.mts';
+import { CloseIcon } from '../components/Icons';
+import type { RideAct, WeatherTalk } from '../map/bridge';
+import { tokens } from '../theme/tokens';
+import { PenLine, PlatformArt, SkyArt, StarArt, PLATFORM_H, PLATFORM_W } from './RideArt';
+import { RideList } from './RideList';
+import { RideScenery } from './RideScenery';
+import { useTheme } from '../theme/useTheme';
+
+const CHARACTERS: Record<string, ImageSourcePropType> = {
+  'sprout-left.webp': require('../../assets/characters/sprout-left.webp') as number,
+  'builder-right.webp': require('../../assets/characters/builder-right.webp') as number,
+  'seonbi-right.webp': require('../../assets/characters/seonbi-right.webp') as number,
+  'visitor-left.webp': require('../../assets/characters/visitor-left.webp') as number,
+};
+const CARD_BOTTOM = 116;   // 웹 .rg-stack bottom: 카드는 화면 아래에서 116px 위 — 그 밑에 캐릭터가 선다
+
+export interface SkyReport { at: [number, number]; talk: WeatherTalk | null }
+export interface RideCardProps {
+  view: RideCardView;
+  sky: SkyReport | null;
+  onAct(act: RideAct): void;
+  // 다른 길 찾기: 카드를 닫고 앱 길찾기를 연다(부모가 한다)
+  onDetour(): void;
+  // 말풍선 쪽이 차지하는 높이(화면 px) — 지도가 열차 · 내 위치를 그 위로 잡게
+  onHeight(height: number): void;
+}
+
+export function RideCard({ view, sky, onAct, onDetour, onHeight }: RideCardProps) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const [stackHeight, setStackHeight] = useState(0);
+  const [asking, setAsking] = useState<RideMark | null>(null);
+  const info = view.info;
+  const talk = info?.talk ?? null;
+  const body = { fontFamily: theme.font.body };
+  const bottom = CARD_BOTTOM + insets.bottom;
+  const night = theme.name === 'dark';
+  const cardWidth = Math.min(560, width - 24);
+
+  useEffect(() => { onHeight(stackHeight ? stackHeight + bottom : 0); }, [bottom, onHeight, stackHeight]);
+  useEffect(() => () => onHeight(0), [onHeight]);
+
+  // 말풍선 글 조각: 노란 색연필 밑줄(line) · 살짝 크게(mark) · 색연필 별(star) — 작은 글(more)에서는 1.14배
+  const said = (parts: readonly RideSaid[], big = false, fixed?: number): ReactNode[] => parts.map((part, order) => {
+    if (typeof part === 'string') return part;
+    const size = fixed ?? (big ? 16 : undefined);
+    if (part.mark === 'line') {
+      return (
+        <View key={order}>
+          <Text style={[styles.bold, { color: theme.color.ink, fontSize: size, paddingBottom: 3 }]}>{part.text}</Text>
+          <View pointerEvents="none" style={styles.underline}><PenLine width="100%" height={7} /></View>
+        </View>
+      );
+    }
+    if (part.mark === 'star') {
+      return (
+        <View key={order} style={styles.starRow}>
+          <Text style={[styles.bold, { color: theme.color.ink, fontSize: size }]}>{part.text}</Text>
+          <StarArt size={(size ?? 22) * 1.3} />
+        </View>
+      );
+    }
+    return <Text key={order} style={[styles.bold, { color: theme.color.ink, fontSize: size }]}>{part.text}</Text>;
+  });
+  const onStack = (event: LayoutChangeEvent) => setStackHeight(Math.round(event.nativeEvent.layout.height));
+  const skyHere = info?.sky && sky?.talk && sky.at.join() === info.sky.at.join() ? { spot: info.sky, talk: sky.talk } : null;
+  const platformRight = Math.max(6, (width - cardWidth) / 2 - 6 + 6) + 48 - 400;   // 웹 .rg-platform right: max(6px, 50% - 286px) + 48px - 400px
+
+  return (
+    <>
+      {info ? (
+        <View style={[styles.info, { backgroundColor: theme.color.board }]} accessibilityLabel="타고 가는 곳">
+          <View pointerEvents="none" style={{ position: 'absolute', width: PLATFORM_W, height: PLATFORM_H, right: platformRight, bottom: 30 + insets.bottom - 200 }}><PlatformArt theme={theme} /></View>
+          <RideScenery here={info.here} />
+          <RideList list={info.list} bottomSpace={stackHeight + bottom + 22} onPick={(mark) => setAsking(mark)} />
+        </View>
+      ) : null}
+      <View pointerEvents="box-none" style={[styles.stack, { bottom }]} onLayout={onStack}>
+        <View pointerEvents="box-none" style={{ width: cardWidth, alignSelf: 'center' }}>
+          {!view.following ? (
+            <Pressable accessibilityRole="button" onPress={() => onAct({ act: 'follow' })} style={[styles.follow, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.DEFAULT }]}>
+              <Text style={[styles.followText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>다시 따라가기</Text>
+            </Pressable>
+          ) : null}
+          <View accessibilityRole="summary" accessibilityLiveRegion="polite" style={[styles.talk, { backgroundColor: theme.color.paper, boxShadow: `${theme.shadow.DEFAULT}` }]}>
+            <Text style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>{talk ? said(talk.title, false, 22) : view.title}</Text>
+            {view.say ? (
+              <View style={styles.sayBox}>
+                <View pointerEvents="none" style={styles.sayPen}><PenLine width="100%" height={16} /></View>
+                <Text style={[styles.say, { color: theme.color.ink, fontFamily: theme.font.round }]}>{view.say}</Text>
+              </View>
+            ) : null}
+            {view.detour ? (
+              <Pressable accessibilityRole="link" onPress={onDetour} hitSlop={6}><Text style={[styles.sub, styles.link, body, { color: theme.color.secondary }]}>다른 길 찾기 ›</Text></Pressable>
+            ) : (talk || view.sub) ? <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{talk ? said(talk.sub) : view.sub}</Text> : <View style={{ height: 6 }} />}
+            {talk?.todo ? <Text style={[styles.more, body, { color: theme.color.ink }]}>{said(talk.todo, true)}</Text> : null}
+            {skyHere ? <SkyLine spot={skyHere.spot.name} talk={skyHere.talk} said={said} night={night} /> : null}
+            {view.fix ? <FixAsk fix={view.fix} onFix={(value) => onAct({ act: 'fix', value })} /> : null}
+            {view.dev ? (
+              <View accessibilityLabel="개발자 기록 — 탔는지 표시" style={styles.askRow}>
+                {([['rode', '탔음'], ['not_rode', '안 탔음']] as const).map(([value, label]) => (
+                  <Chip size="dev" key={value} label={label} main={view.dev?.answered === value} onPress={() => onAct({ act: 'answer', value })} />
+                ))}
+              </View>
+            ) : null}
+            <Pressable accessibilityRole="button" accessibilityLabel="타고 가기 끝내기" onPress={() => onAct({ act: 'close' })} hitSlop={4} style={styles.x}>
+              <View style={[styles.xDisc, { backgroundColor: theme.color.control }]}><CloseIcon size={16} color={theme.color.ink} /></View>
+            </Pressable>
+            <View pointerEvents="none" style={[styles.tail, { backgroundColor: theme.color.paper }]} />
+          </View>
+          <Image source={CHARACTERS[view.image] ?? CHARACTERS['sprout-left.webp']} resizeMode="contain" accessibilityElementsHidden
+            style={[styles.sprout, view.flip && styles.flip]} />
+        </View>
+      </View>
+      {asking ? <SwapAsk mark={asking} yes={() => { const { id } = asking; setAsking(null); if (id) onAct({ act: 'pick', value: id }); }} no={() => setAsking(null)} /> : null}
+    </>
+  );
+}
+
+// 웹 .sy-btn: 채운 단추(sy-btn-primary — 글자색 바탕 · 종이색 글자)와 테두리 단추(sy-btn-secondary — 1.5 테두리). 높이 · 글자는 놓인 자리마다(.rg-ask 38/15 · .rg-dev 30/14 · .rg-swap-do 44/15 + 한 칸씩 가득), 누르면 .94 로 작아진다
+const CHIP_SIZE = { ask: { minHeight: 38, fontSize: tokens.text[15] }, dev: { minHeight: 30, fontSize: tokens.text[14] }, swap: { minHeight: 44, fontSize: tokens.text[15], flex: 1 } } as const;
+function Chip({ label, main, onPress, size = 'ask' }: { label: string; main: boolean; onPress(): void; size?: keyof typeof CHIP_SIZE }) {
+  const theme = useTheme();
+  const { fontSize, ...box } = CHIP_SIZE[size];
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: main }} onPress={onPress}
+      style={({ pressed }) => [styles.chip, box, main ? { backgroundColor: theme.color.ink } : { borderWidth: 1.5, borderColor: theme.color.ink, paddingVertical: 1.5, paddingHorizontal: 8.5 }, pressed && styles.pressed]}>
+      <Text style={[styles.chipText, { fontSize, color: main ? theme.color.paper : theme.color.ink, fontFamily: theme.font.round }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// 바로잡기 창구: 슝이 헷갈려 묻는 단추 · 늘 보이는 글 링크(웹 FixAsk)
+function FixAsk({ fix, onFix }: { fix: RideFixView; onFix(act: RideFixView['links'][number]['act']): void }) {
+  const theme = useTheme();
+  return (
+    <>
+      {fix.buttons.length ? (
+        <View accessibilityLabel="열차에 탔는지 알려 주기" style={styles.askRow}>
+          {fix.buttons.map((button) => <Chip key={button.act} label={button.text} main={button.main} onPress={() => onFix(button.act)} />)}
+        </View>
+      ) : null}
+      {fix.links.length || fix.hint ? (
+        <Text style={[styles.sub, { color: theme.color.secondary, fontFamily: theme.font.body }]}>
+          {fix.hint ? `${fix.hint} · ` : ''}
+          {fix.links.map((link, order) => (
+            <Text key={link.act}>
+              {order > 0 ? ' · ' : ''}
+              <Text accessibilityRole="link" onPress={() => onFix(link.act)} style={styles.link}>{link.text}</Text>
+            </Text>
+          ))}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+// 내릴 곳 날씨 한 줄: 색연필 그림 40 + 「지금 (잠실)엔 (비가 와요), (12도)예요.」 + 한마디 끝의 색연필 별(웹 RideSky · 못 받으면 줄 없이)
+function SkyLine({ spot, talk, said, night }: { spot: string; talk: WeatherTalk; said(parts: readonly RideSaid[], big?: boolean, fixed?: number): ReactNode[]; night: boolean }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.skyRow}>
+      <SkyArt icon={talk.icon} night={night} />
+      <Text style={[styles.more, styles.skyText, { color: theme.color.secondary, fontFamily: theme.font.body }]}>
+        {`지금 ${spot}엔 `}{said(talk.said as readonly RideSaid[], true)}{talk.tip ? said([{ text: talk.tip, mark: 'star' }] as readonly RideSaid[], true) : null}
+      </Text>
+    </View>
+  );
+}
+
+// 목록의 다른 열차를 누르면 바로 바꾸지 않고 묻는다(글은 웹 lib/ride-along rideSwapAsk)
+function SwapAsk({ mark, yes, no }: { mark: RideMark; yes(): void; no(): void }) {
+  const theme = useTheme();
+  const ask = rideSwapAsk(mark.name);
+  return (
+    <Modal transparent animationType="fade" onRequestClose={no} statusBarTranslucent>
+      <View style={styles.backdrop}>
+        <Pressable accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={no} />
+        <View style={[styles.dialog, { backgroundColor: theme.color.paper }]}>
+          <Text accessibilityRole="header" style={[styles.dialogTitle, { color: theme.color.ink, fontFamily: theme.font.round }]}>{ask.title}</Text>
+          {ask.name ? <Text style={[styles.sub, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{ask.name}</Text> : null}
+          <View style={styles.askRow}>
+            <Chip size="swap" label={ask.no} main={false} onPress={no} />
+            <Chip size="swap" label={ask.yes} main onPress={yes} />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  info: { ...StyleSheet.absoluteFill, zIndex: 18 },
+  stack: { position: 'absolute', zIndex: 20, left: 12, right: 12 },
+  follow: { alignSelf: 'center', height: 42, paddingHorizontal: tokens.space[4], marginBottom: 8, justifyContent: 'center', borderRadius: tokens.radius.pill },
+  followText: { fontSize: tokens.text[16] },
+  talk: { paddingTop: 16, paddingBottom: 18, paddingLeft: 16, paddingRight: 52, borderRadius: 22 },
+  title: { fontSize: 22, lineHeight: 27.5 },
+  sayBox: { alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 4 },
+  sayPen: { position: 'absolute', left: 0, right: 0, top: 6, height: 16, opacity: 0.62 },
+  say: { fontSize: 15, lineHeight: 25.5 },
+  sub: { marginTop: 6, fontSize: tokens.text[14], fontWeight: tokens.weight.bold, lineHeight: 21 },
+  link: { textDecorationLine: 'underline' },
+  more: { marginTop: 6, fontSize: tokens.text[14], fontWeight: tokens.weight.bold, lineHeight: 22 },
+  bold: { fontWeight: tokens.weight.extrabold },
+  underline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 7 },
+  starRow: { flexDirection: 'row', alignItems: 'center' },
+  skyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  skyText: { flex: 1, marginTop: 0 },
+  x: { position: 'absolute', top: 6, right: 6, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  xDisc: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  tail: { position: 'absolute', right: 40, bottom: -11, width: 24, height: 24, borderBottomRightRadius: 6, transform: [{ rotate: '45deg' }], boxShadow: '3px 3px 0 rgba(0,0,0,.1)' },
+  askRow: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], marginTop: 10 },
+  chip: { paddingVertical: 3, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
+  chipText: { lineHeight: 17 },
+  pressed: { transform: [{ scale: 0.94 }] },
+  sprout: { position: 'absolute', right: -6, bottom: -110, width: 92, height: 92 },
+  flip: { transform: [{ scaleX: -1 }] },
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: tokens.space[6], backgroundColor: 'rgba(20,20,20,.5)' },
+  dialog: { width: '100%', maxWidth: 320, gap: tokens.space[2], padding: tokens.space[5], borderRadius: tokens.radius[27] },
+  dialogTitle: { fontSize: tokens.text[18] },
+});

@@ -18,6 +18,7 @@ export function Sources() {
     { title: '버스 노선 · 정류장', body: '서울특별시 열린데이터광장 버스 노선 · 정류소 정보 · 공공누리 제1유형(출처표시)', link: ['data.seoul.go.kr', 'https://data.seoul.go.kr/'] },
     { title: '실시간 버스 위치 · 도착', body: '서울특별시 버스 정보 API(ws.bus.go.kr)' },
     { title: '날씨', body: '기상청 단기예보 조회서비스(공공데이터포털) 초단기실황 · 초단기예보 · 공공누리 제1유형(출처표시)', link: ['data.go.kr', 'https://www.data.go.kr/data/15084084/openapi.do'] },
+    { title: '문화행사', body: '서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)', link: ['data.seoul.go.kr', 'https://data.seoul.go.kr/'] },
     {
       title: '배경 지도 · 선로',
       body: <Fragment><Link theme={theme} url="https://openmaptiles.org/">© OpenMapTiles</Link>{' · '}<Link theme={theme} url="https://www.openstreetmap.org/copyright">© OpenStreetMap</Link>{' 기여자(ODbL) · 지도 타일 OpenFreeMap'}</Fragment>,

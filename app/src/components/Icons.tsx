@@ -13,6 +13,8 @@ export const RefreshIcon = (props: IconProps) => <Line {...props} width={2}><Pat
 export const MenuIcon = (props: IconProps) => <Line {...props} width={2}><Path d="M4 7h16M4 12h16M4 17h16" /></Line>;
 export const SearchIcon = (props: IconProps) => <Line {...props} width={2}><Circle cx={11} cy={11} r={7} /><Path d="m16 16 5 5" /></Line>;
 export const RouteIcon = (props: IconProps) => <Line {...props} width={2}><Circle cx={6} cy={19} r={2} /><Circle cx={18} cy={5} r={2} /><Path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7" /></Line>;
+export const ZoomIcon = (props: IconProps) => <Line {...props} width={2.2}><Path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6" /></Line>;
+export const ExternalIcon = (props: IconProps) => <Line {...props} width={2}><Path d="M14 4h6v6M20 4l-9 9" /><Path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></Line>;
 export const BackIcon = (props: IconProps) => <Line {...props} width={2}><Path d="m15 6-6 6 6 6" /></Line>;
 export const CloseIcon = (props: IconProps) => <Line {...props} width={2}><Path d="M6 6l12 12M18 6 6 18" /></Line>;
 export const ChevronIcon = (props: IconProps) => <Line {...props} width={2}><Path d="m9 6 6 6-6 6" /></Line>;
@@ -28,6 +30,7 @@ export function RetroIcon({ size, color }: IconProps) {
 export const SpeedIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M4 17a8 8 0 1 1 16 0" /><Path d="m12 17 4-5" /></Line>;
 export const PrebuildIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M4 21V9l5-3v15M9 21V4h8v17M3 21h18M13 2l-2 4h4l-2 4" /></Line>;
 export const SaverIcon = (props: IconProps) => <Line {...props} width={1.9}><Rect x={3} y={7} width={16} height={10} rx={2} /><Path d="M21 11v2M7 10v4M10 10v4" /></Line>;
+export const EventsIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><Path d="m12 6.6 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z" /></Line>;
 export const DeviceIcon = (props: IconProps) => <Line {...props} width={1.9}><Rect x={6} y={2} width={12} height={20} rx={2.5} /><Path d="M11 18h2" /></Line>;
 export const TicketsIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2z" /><Path d="M15 6v12" strokeDasharray="2 2.4" /></Line>;
 export const LoginGoIcon = (props: IconProps) => <Line {...props} width={2.4}><Path d="M5 12h13M13 6l6 6-6 6" /></Line>;

@@ -1,5 +1,7 @@
 // 앱 ↔ 지도 다리 v2(앱 쪽). 계약 정본: 계획서 plans/feature/20261030-슝-앱-만들기.md 6절 표 · 웹 web/ui/app_bridge.mts.
 // 메시지 이름 · 칸을 바꾸려면 웹과 같이 바꾼다(아테나 승인 · version 을 올린다). 지도에서 온 글자는 바깥 입력이라 여기서 모양을 검사한다.
+import type { RideCardView, RideFixAct } from '../../../web/lib/ride-along.mts';
+import type { EventKind } from '../sheets/eventKinds';
 import type { BusSheetView, LineColors, SheetCommand, TrainUpdate } from '../sheets/types';
 
 export const BRIDGE_VERSION = 2;
@@ -25,16 +27,34 @@ export type MapMessage =
   | { type: 'busTap'; view: BusSheetView; selection: BusSelection }
   | { type: 'busUpdate'; view: BusSheetView; selection: BusSelection }
   | { type: 'busClosed' }
+  | { type: 'eventTap'; event: EventInfo }
+  // 타고 가기 카드(웹 엔진이 만든 글 · 바뀔 때만 · null = 끝) · 내릴 곳 날씨(at 은 [경도, 위도] · 못 받으면 talk null)
+  | { type: 'rideCard'; view: RideCardView | null }
+  | { type: 'rideSky'; at: [number, number]; talk: WeatherTalk | null }
+  // askView 의 답: 지금 지도 가운데 · 줌(행사 목록을 가까운 순으로 셀 기준)
+  | { type: 'view'; lat: number; lng: number; zoom: number }
   | { type: 'error'; code: string; message: string; request?: string }
   | { type: 'followChanged'; id: string | null }
   | { type: 'rideChanged'; riding: boolean; id: string | null; text: string }
   // 아는 메시지지만 화면이 아직 쓰지 않는다(줌 · 실시간 글) — 경고 없이 넘긴다
   | { type: 'unused' };
+// 지도 문화행사 층에서 누른 행사 하나(글자는 텍스트로만 그린다 · link · image 는 http(s) 만 남긴다)
+export interface EventInfo { name: string; category: string; venue: string; date: string; free: boolean | null; fee: string | null; link: string | null; image: string | null; lat: number; lng: number }
+// 날씨 한 줄(웹 map/sky_weather.mts WeatherTalk 와 같은 칸 — 그 파일은 서버 주소 모듈을 끌고 와 글로 둔다)
+export type WeatherSaid = string | { text: string; mark: 'bold' };
+export interface WeatherTalk { icon: 'sun' | 'cloud' | 'rain' | 'snow' | 'bolt'; said: WeatherSaid[]; tip: string | null }
+// 타고 가기 카드 단추 하나(웹 app_bridge RideAct 와 같다)
+export type RideAct =
+  | { act: 'close' | 'detour' | 'follow' | 'played' }
+  | { act: 'answer'; value: 'rode' | 'not_rode' }
+  | { act: 'fix'; value: RideFixAct }
+  | { act: 'pick'; value: string };
 export interface BusSelection { kind: string; id: string }
 // 칸은 web/ui/app_bridge.mts ThemeState · PrefsState · SkyState 와 같다
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 export interface ThemeState { choice: ThemeChoice; theme: 'light' | 'dark'; note: string }
-export interface PrefsState { prebuild: boolean; saver: boolean; speed: number; speedNote: string }
+// events 는 행사 층을 아는 지도만 준다(옛 지도에는 없다 — 스위치를 숨긴다)
+export interface PrefsState { prebuild: boolean; saver: boolean; speed: number; speedNote: string; events?: boolean }
 export interface SkyMotion { clouds: string | null; fall: string | null; trainSpeed: number }
 export interface SkyState { layers: { back: string; sun: string; front: string }; temp: string | null; sunset: string; sunrise: string; night: boolean; label: string | null; motion: SkyMotion }
 
@@ -52,8 +72,15 @@ export type AppCommand =
   | { type: 'setTheme'; choice: ThemeChoice }
   // 지금 시트 높이(화면 px) — 따라가기 · 경로 맞추기가 이만큼 위로 잡는다
   | { type: 'setPadding'; bottom: number }
-  | { type: 'setPref'; key: 'prebuild' | 'saver'; value: boolean }
+  | { type: 'setPref'; key: 'prebuild' | 'saver' | 'events'; value: boolean }
   | { type: 'setPref'; key: 'speed'; value: number }
+  // 행사 핀 분류 거르기(전체 = 'all') · 지도를 한 점으로 옮기기(zoom 기본 15) · 지금 지도 위치 묻기(답 'view')
+  | { type: 'setEventKind'; kind: EventKind }
+  | { type: 'focusPoint'; lat: number; lng: number; zoom?: number }
+  | { type: 'askView' }
+  // 타고 가기: 지금 showRoute 한 경로로 출발(to = 목적지 이름) · 카드 단추
+  | { type: 'rideBegin'; to: string }
+  | ({ type: 'rideAct' } & RideAct)
   | SheetCommand;
 
 type Fields = Record<string, unknown>;
@@ -96,6 +123,16 @@ function busOf(type: 'busTap' | 'busUpdate', data: Fields): MapMessage | null {
   return { type, view: view as unknown as BusSheetView, selection: { kind: selection.kind, id: selection.id } };
 }
 
+const webUrl = (value: unknown): string | null => (isString(value) && /^https?:\/\//i.test(value) ? value : null);
+function eventOf(value: unknown): EventInfo | null {
+  if (!isRecord(value)) return null;
+  const { name, category, venue, date, free, fee, link, image, lat, lng } = value;
+  if (!isNumber(lat) || !isNumber(lng)) return null;
+  if (!isString(name) || !isString(category) || !isString(venue) || !isString(date)) return null;
+  if ((free !== null && free !== undefined && typeof free !== 'boolean') || (fee !== null && fee !== undefined && !isString(fee))) return null;
+  return { name, category, venue, date, free: free ?? null, fee: fee ?? null, link: webUrl(link), image: webUrl(image), lat, lng };
+}
+
 const isNullableString = (value: unknown): value is string | null => value === null || isString(value);
 function themeOf(value: unknown): ThemeState | null {
   if (!isRecord(value) || !isString(value.note)) return null;
@@ -105,8 +142,10 @@ function themeOf(value: unknown): ThemeState | null {
 }
 function prefsOf(value: unknown): PrefsState | null {
   if (!isRecord(value)) return null;
-  const { prebuild, saver, speed, speedNote } = value;
-  return typeof prebuild === 'boolean' && typeof saver === 'boolean' && isNumber(speed) && isString(speedNote) ? { prebuild, saver, speed, speedNote } : null;
+  const { prebuild, saver, speed, speedNote, events } = value;
+  if (typeof prebuild !== 'boolean' || typeof saver !== 'boolean' || !isNumber(speed) || !isString(speedNote)) return null;
+  if (events !== undefined && typeof events !== 'boolean') return null;
+  return { prebuild, saver, speed, speedNote, ...(events === undefined ? {} : { events }) };
 }
 function skyOf(value: Record<string, unknown>): SkyState | null {
   const { layers, temp, sunset, sunrise, night, label, motion } = value;
@@ -152,6 +191,24 @@ export function parseMapMessage(text: string): MapMessage | null {
       return busOf(data.type, data);
     case 'busClosed':
       return { type: 'busClosed' };
+    case 'eventTap': {
+      const event = eventOf(data.event);
+      return event ? { type: 'eventTap', event } : null;
+    }
+    case 'rideCard': {
+      if (data.view === null) return { type: 'rideCard', view: null };
+      const view = data.view;
+      if (!isRecord(view) || !isString(view.title) || !isString(view.sub) || !isString(view.image) || typeof view.detour !== 'boolean' || typeof view.flip !== 'boolean' || typeof view.following !== 'boolean') return null;
+      return { type: 'rideCard', view: view as unknown as RideCardView };   // info · fix · arrival · dev 속 칸은 지도가 만든 값 그대로 글자로만 그린다
+    }
+    case 'rideSky': {
+      const { at, talk } = data;
+      if (!Array.isArray(at) || !isNumber(at[0]) || !isNumber(at[1])) return null;
+      if (talk !== null && (!isRecord(talk) || !Array.isArray(talk.said) || !isString(talk.icon))) return null;
+      return { type: 'rideSky', at: [at[0], at[1]], talk: talk as WeatherTalk | null };
+    }
+    case 'view':
+      return isNumber(data.lat) && isNumber(data.lng) && isNumber(data.zoom) ? { type: 'view', lat: data.lat, lng: data.lng, zoom: data.zoom } : null;
     case 'themeChanged': {
       const { type: _type, ...rest } = data;
       const theme = themeOf(rest);
