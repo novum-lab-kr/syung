@@ -12,7 +12,7 @@ import './ui/station_sheet.tsx';import './bus/sheet_view.tsx';import './ui/journ
 import './components/settings.tsx';   // (메뉴 · 설정 부품: 서랍 몸통과 같은 단계에서 요청)
 import {settingsMenu as menu} from './ui/settings_menu.tsx';   // 설정 서랍의 몸통 칸(테마 · 도시 모드 · 성능) — 눌림 · 숨김은 이 창구로
 import {createJourneyMap} from './ui/journey.mts';   // 여정 지도 표시
-import {createRideAlong} from './ui/ride_along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업)
+import {createRideAlong} from './ui/ride_along.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업)
 import {serverUrl,appMapMode} from './lib/server_url.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
 import {startAnalytics} from './lib/analytics.mts';   // GA4(운영 지도 주소의 웹에서만 · 앱 지도 #app 은 부르지 않는다)
 import {createAppBridge,appNoticeLift} from './ui/app_bridge.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
@@ -722,7 +722,10 @@ const {trainState,riderState,trainNow,showTrainPopup,pickTrain,liveNotice,update
 // 타고 가기: 걷기 → 기다리기 → 타기 → 도착 카드(지도 위 열차를 누르면 탄 열차 바로잡기 — 같은 노선이면 시트를 열지 않는다)
 // devRideLog: 타고 가기 기록기(로그인과 상관없이 — 2026-11-26 C안 · 앱 지도 모드는 만들지 않아 늘 null) · rideDeveloper: 개발자 회원인가(user/account 가 알린다)
 let devRideLog:RideLog|null=null,rideDeveloper=false;
-const rideAlong=createRideAlong({trainRenamed:id=>feed.renamed(id),map,geolocate:geolocate as never,planner,trainPose:trainPose as never,trainLngLat:trainLngLat as never,arrivalRank:arrivalRank as never,byId,animFrame,drawRideCard:(host,view,actions)=>drawRideCard(host,view,actions,map,arrivalHideMe),otherFollow:{active:()=>!!sheetUI.following||!!sheetUI.followBus,stop:()=>sheetUI.stopFollow()},
+// 앱 지도 모드의 타고 가기 카드(←10): 웹 카드는 그리지 않고 글을 앱에 보낸다 · 단추 묶음은 rideAct 가 쓴다 · 내릴 곳 날씨는 웹이 받아(skySay) 보낸다(바뀐 자리만 · 늦게 온 옛 자리 답은 버린다)
+let appRideActs:RideCardActionsLike|null=null,appSkyKey='';
+function appRideCard(view:RideCardView|null,actions:RideCardActionsLike){appRideActs=view?actions:null;appBridge?.rideCard(view);const spot=view?.info?.sky,key=spot?spot.at.join():'';if(key===appSkyKey)return;appSkyKey=key;if(!spot)return;const at=spot.at;void import('./lib/ride_info_motion.mts').then(motion=>motion.skySay(at)).catch(()=>null).then(talk=>{if(appSkyKey===key)appBridge?.rideSky(at,talk)})}
+const rideAlong=createRideAlong({trainRenamed:id=>feed.renamed(id),map,geolocate:geolocate as never,planner,trainPose:trainPose as never,trainLngLat:trainLngLat as never,arrivalRank:arrivalRank as never,byId,animFrame,drawRideCard:(host,view,actions)=>{if(appBridge){appRideCard(view,actions);drawRideCard(host,null,actions);return}drawRideCard(host,view,actions,map,arrivalHideMe)},cardPad:()=>appBridge?appPad:null,otherFollow:{active:()=>!!sheetUI.following||!!sheetUI.followBus,stop:()=>sheetUI.stopFollow()},
   look:()=>modeCtl.settings().me?.look,walked:(leg,cut)=>journeyMap.markWalked(leg,cut&&{done:cut.done.map(([x,y])=>[x,y]),rest:cut.rest.map(([x,y])=>[x,y])}),ended:arrived=>journey.rideEnded(arrived),detour:()=>journey.fromHere(),reroute:(spot,plan,index)=>journey.reroute(spot,plan,index),exitsOf:id=>(exits[id]||[]).map(([lon,lat]):[number,number]=>[lon,lat]),busStopAt:(leg,spot,share)=>busLayer?.journeyStopAt(leg as never,[spot[0],spot[1]],share)??null,busStops:leg=>busLayer?.journeyStops(leg as never)??null,lineColor:line=>colors[line],
   bus:{board:leg=>busLayer?.journeyBoard(leg as never)??null,arrivals:async(arsId,routeId,routeName)=>busLayer?await busLayer.journeyArrivals(arsId,routeId,routeName):null,approach:(routeId,stopId,skip)=>busLayer?.journeyApproach(routeId,stopId,skip)??null,
     atStop:(vehicleId,stopId)=>busLayer?.journeyAtStop(vehicleId,stopId)??null,ride:(vehicleId,spot,riding)=>{busLayer?.rideWith(vehicleId,spot&&[spot[0],spot[1]]);hideMe(riding)},watch:routeId=>busLayer?.watchRoute(routeId),routeOnly:on=>busLayer?.setRouteOnly(on)},devLog:()=>devRideLog,
@@ -871,6 +874,12 @@ function appActions(){return {
   busRoute:(routeId:string)=>needBus().pressRoute(routeId),
   busRefresh:()=>needBus().refreshArrivals(),
   busStopView:(what:string)=>needBus().stopViewAction(what),
+  // 문화행사(앱 네이티브 칸 줄 · 목록 · 창 — 지도 핀만 웹): 분류 거르기는 핀만(목록 · 칸 줄은 앱이) · 층을 끄면 웹처럼 전체로 돌아간다(setEvents)
+  setEventKind:(kind:EventKind)=>{if(!eventLayer)throw Error('행사 층이 아직 없다');eventLayer.setKind(kind)},
+  focusPoint:(lat:number,lng:number,zoom:number)=>{map.flyTo({center:[lng,lat],zoom})},   // 시트 위 가운데는 setPadding 이 잡아 둔 padding 그대로
+  rideBegin:(to:string)=>{const shown=journeyMap.displayedRoute;if(!shown||shown.busSelection||typeof (shown.plan as {arrives?:unknown}).arrives!=='string')throw Error('보여 준 경로가 없다(showRoute 먼저)');rideAlong.start(shown.plan as JourneyPlan&{arrives:string},to)},
+  rideActions:()=>appRideActs,
+  view:()=>{const center=map.getCenter();return {lat:center.lat,lng:center.lng,zoom:map.getZoom()}},   // askView 의 대답 — 앱 행사 목록의 기준점
 }}
 
 // ---- icon buttons ----------------------------------------------------------------------------
@@ -1070,7 +1079,8 @@ const eventCtrl=document.createElement('span');eventCtrl.className='event-ctrl';
 function pressEvents(){setEvents(!eventsOn)}
 function drawEventButtons(){renderView(viewNode(EventButtons,{on:eventsOn,onPress:pressEvents}),eventCtrl)}
 // 오늘 행사 목록(아래 시트): 내 위치(없으면 지도 가운데)에서 가까운 차례 · 아직 안 받았으면 받는다(층이 꺼져 있어도) · 줄을 누르면 목록 위에 그 행사 모달(닫으면 목록 그대로)
-function openEventList(){const layer=eventLayer;if(!layer)return;sheetUI.following=null;sheetUI.followBus=null;sheetUI.sheetTrain=null;followBtn.hidden=true;
+function openEventList(){const layer=eventLayer;if(!layer||appBridge)return;   // 앱 지도 모드: 목록은 앱이 제 시트로
+  sheetUI.following=null;sheetUI.followBus=null;sheetUI.sheetTrain=null;followBtn.hidden=true;
   const here=myLocation,from=here?{lng:here[0],lat:here[1]}:map.getCenter();
   let failed=false;
   const state=():EventListState=>{const body=layer.body;if(!body)return failed?{kind:'failed'}:{kind:'loading'};const rows=eventRows(body,from,layer.kind);return {kind:'rows',rows:rows.map(row=>({i:row.i,place:eventRowView(row)})),filtered:layer.kind!=='all'}};
@@ -1088,7 +1098,7 @@ function eventKindTabs():EventKindTab[]{const counts=eventKindCounts(eventLayer?
 // 칸(탭)을 누르면 그 분류로 거르고 목록을 연다(2026-11-30 사용자 「행사 탭 클릭하면 리스트 나오게」) — 이미 열려 있으면 다시 그리기만
 function setEventKind(kind:EventKind){eventLayer?.setKind(kind);drawEventKinds();if(eventListShown())eventListRedraw?.();else openEventList()}
 const eventKindBox=document.createElement('div');eventKindBox.className='event-kind-float';
-function drawEventKinds(){if(!eventKindBox.isConnected)document.getElementById('map')?.append(eventKindBox);const show=eventsOn&&!!eventLayer?.body;eventKindBox.hidden=!show;
+function drawEventKinds(){if(!eventKindBox.isConnected)document.getElementById('map')?.append(eventKindBox);const show=!appBridge&&eventsOn&&!!eventLayer?.body;eventKindBox.hidden=!show;   // 앱 지도 모드: 칸 줄은 앱이
   renderView(show?viewNode(EventKinds,{tabs:eventKindTabs(),onKind:setEventKind}):null,eventKindBox)}
 // 「가는 길」: 그 행사 자리(좌표)를 길찾기 도착으로 — 역 시트 「여기로 도착」과 같은 흐름(journey.openWith · 출발은 그 흐름의 기본값)
 function routeToEvent(event:{name:string;lat:number;lng:number}){journey.openWith('to',{name:event.name.trim(),lat:event.lat,lng:event.lng})}
@@ -1101,7 +1111,8 @@ function openEvent(point:{x:number;y:number}){const event=eventLayer?.pickAt(poi
 // 행사 모달: 화면 전체 위 칸 하나(body 끝 · 한 번에 하나) · 「가는 길」은 닫고 길찾기
 const eventModalBox=document.createElement('div');document.body.append(eventModalBox);
 function closeEventModal(){clearEventModal(eventModalBox)}
-function showEventModal(event:DayEvent){clearEventModal(eventModalBox);drawEventModal(eventModalBox,{view:eventModalView(event),onRoute:()=>{closeEventModal();routeToEvent(event)},onClose:closeEventModal})}
+function showEventModal(event:DayEvent){if(appBridge)return;clearEventModal(eventModalBox);   // 앱 지도 모드: 행사 창은 앱이(누름은 eventTap)
+  drawEventModal(eventModalBox,{view:eventModalView(event),onRoute:()=>{closeEventModal();routeToEvent(event)},onClose:closeEventModal})}
 function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn}}
 menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleEvents',eventsOn);
 menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn)}});

@@ -64,6 +64,8 @@ export interface RideAlongDeps {
   trainLeaves?:(plan:never, stationId:number) => number | null;
   // 타고 가기 기록기(user/dev_ride_log — 로그인과 상관없이 본체가 만든다 · 앱 지도 모드 · 받기 전이면 없고 그때는 아무것도 기록하지 않는다)
   devLog?:() => RideLog | null;
+  // 카드를 웹이 그리지 않을 때(앱 지도 모드 — 카드는 앱이 그린다) 카메라가 비울 아래 높이(px). null 이면 웹 카드 높이
+  cardPad?:() => number | null;
   // 위치를 덜 정확하게 · 드물게 받기(true) / 원래대로(false) — 본체가 내 위치 단추의 watch 를 다시 건다. 없으면 바꾸지 않는다
   gpsLowPower?:(on:boolean) => void;
   // 탄 열차를 따라가는 동안 이름표를 서서히 나타내지 않기(true) / 원래대로(false) — 카메라가 움직일 때마다 0.3초씩 지도를 프레임마다 다시 그렸다. 없으면 바꾸지 않는다
@@ -86,7 +88,7 @@ const FOLLOW_ZOOM = 16, RIDE_ZOOM = 15, FOLLOW_EASE = 0.25;
 // 걷기 · 기다리기: 내 위치가 화면(카드 위 칸)의 가장자리 이 몫 안으로 들어왔을 때만 카메라를 옮긴다(위치마다 옮기면 1초에 0.6초씩 지도를 다시 그렸다 — 배터리, 2026-11-25 사용자 추천안 B)
 const EDGE_SHARE = 0.2;
 
-export function createRideAlong({trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => undefined}:RideAlongDeps) {
+export function createRideAlong({trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => undefined, cardPad = () => null}:RideAlongDeps) {
   const host = document.createElement('div');
   host.className = 'rg-host';
   document.body.append(host);
@@ -141,7 +143,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   // 같은 노선 열차 모두의 진행(정보 화면 목록의 다른 열차 · 「탔어요」 자동 선택 — 방향은 lib 가 가린다)
   const lineTracks = (leg:RideTrainLeg) => planner.plans.filter(plan => plan.id.startsWith(`${leg.line}:`)).map(plan => ({id: plan.id, track: trackOf(plan)}));
   // 카드 높이만큼 아래를 비워 내 위치 · 열차가 말풍선 위에 오게
-  const pad = () => { const card = host.querySelector('.rg-talk'); return {top: 0, bottom: card ? Math.max(0, innerHeight - card.getBoundingClientRect().top) : 0, left: 0, right: 0}; };
+  const pad = () => { const app = cardPad(); if (app !== null) return {top: 0, bottom: app, left: 0, right: 0}; const card = host.querySelector('.rg-talk'); return {top: 0, bottom: card ? Math.max(0, innerHeight - card.getBoundingClientRect().top) : 0, left: 0, right: 0}; };
 
   // ---- 위치: 내 위치 단추(GeolocateControl)의 위치를 같이 받는다. 꺼져 있었으면 켜고 끝날 때 끈다
   // 출발 전에 받은 위치도 30초 안이면 쓴다(같은 자리면 다시 오지 않는다)
