@@ -1750,15 +1750,21 @@ var devRideLog = null;
 var rideDeveloper = false;
 var appRideActs = null;
 var appSkyKey = "";
+var appSkyAt = 0;
+var appSkyEvery = Infinity;
 function appRideCard(view, actions) {
 	appRideActs = view ? actions : null;
 	appBridge?.rideCard(view);
-	const spot = view?.info?.sky, key = spot ? spot.at.join() : "";
-	if (key === appSkyKey) return;
+	const spot = view?.info?.sky, key = spot ? spot.at.join() : "", nowMs = Date.now();
+	if (key === appSkyKey && nowMs - appSkyAt < appSkyEvery) return;
 	appSkyKey = key;
+	appSkyAt = nowMs;
 	if (!spot) return;
 	const at = spot.at;
-	__vitePreload(() => import("./lib/ride_info_motion.mjs").then((motion) => motion.skySay(at)), [], import.meta.url).catch(() => null).then((talk) => {
+	__vitePreload(() => import("./lib/ride_info_motion.mjs").then((motion) => {
+		appSkyEvery = motion.SKY_REFRESH_MS;
+		return motion.skySay(at);
+	}), [], import.meta.url).catch(() => null).then((talk) => {
 		if (appSkyKey === key) appBridge?.rideSky(at, talk);
 	});
 }
@@ -3363,12 +3369,11 @@ settingsMenu.on({ switches: {
 		pressKeeps = false;
 	}), true);
 	document.addEventListener("click", (e) => {
-		const at = e.target;
 		if (pressKeeps) {
 			pressKeeps = false;
 			return;
 		}
-		if (isOpen() && !panel.contains(at)) setOpen(false);
+		if (isOpen() && !e.composedPath().includes(panel)) setOpen(false);
 	});
 	document.addEventListener("keydown", (e) => {
 		if (!isOpen()) return;

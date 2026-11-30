@@ -3,7 +3,7 @@ import { serverUrl } from "../lib/server_url.mjs";
 var W = 320;
 var H = 110;
 var SEOUL = [37.5665, 126.978];
-var CACHE_MS = 6e5;
+var WEATHER_CACHE_MS = 6e5;
 var SKY_NAME = {
 	clear: "맑음",
 	cloudy: "구름 많음",
@@ -253,7 +253,7 @@ async function fetchWeather(here) {
 	if (dev) return dev;
 	const [lat, lng] = here ? [here[1], here[0]] : SEOUL;
 	const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
-	if (cache && cache.key === key && Date.now() - cache.at < CACHE_MS) return cache.weather;
+	if (cache && cache.key === key && Date.now() - cache.at < 6e5) return cache.weather;
 	let weather = null;
 	try {
 		const response = await fetch(serverUrl(`./api/weather?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`), { cache: "no-store" });
@@ -266,4 +266,4 @@ async function fetchWeather(here) {
 	};
 	return weather;
 }
-export { devNight, devWeather, fetchWeather, sceneFor, weatherArt, weatherLabel, weatherTalk };
+export { WEATHER_CACHE_MS, devNight, devWeather, fetchWeather, sceneFor, weatherArt, weatherLabel, weatherTalk };

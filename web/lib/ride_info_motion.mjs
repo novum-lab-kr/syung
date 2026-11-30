@@ -15,7 +15,7 @@ import sky_sleet_default from "../brand/sky-sleet.json_url.mjs";
 import sky_snow_default from "../brand/sky-snow.json_url.mjs";
 import sky_storm_default from "../brand/sky-storm.json_url.mjs";
 import sky_train_default from "../brand/sky-train.json_url.mjs";
-import { fetchWeather, sceneFor, weatherArt, weatherTalk } from "../map/sky_weather.mjs";
+import { WEATHER_CACHE_MS, fetchWeather, sceneFor, weatherArt, weatherTalk } from "../map/sky_weather.mjs";
 import { nightColors } from "../map/sky_motion.mjs";
 // web/lib/ride_info_motion.mts
 var player = () => globalThis.lottie;
@@ -76,6 +76,7 @@ function paint(node, night) {
 	}
 	Object.values(item).forEach((child) => paint(child, night));
 }
+var SKY_REFRESH_MS = WEATHER_CACHE_MS;
 var skySay = async (at) => {
 	const weather = await fetchWeather(at);
 	return weather ? weatherTalk(weather) : null;
@@ -250,4 +251,4 @@ function startRideMotion(host, here = null) {
 		host.classList.remove("on");
 	};
 }
-export { frameAt, logoScene, rangeFrameAt, skySay, startRideMotion };
+export { SKY_REFRESH_MS, frameAt, logoScene, rangeFrameAt, skySay, startRideMotion };

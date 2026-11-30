@@ -587,7 +587,8 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			}
 			const late = new Date(nowMs - BOARD_GIVE_UP_MS);
 			if (track?.seqIds.some((id) => leg.stations.includes(id))) state.sawLeg = true;
-			if (gotOff(state.offFixes) || rideOver(track, leg.stations, legOverByTime(ride.legs, current.leg, now, ride.arrives), legOverByTime(ride.legs, current.leg, late, ride.arrives), state.sawLeg)) {
+			const leftBehindNow = !ride.settled && ride.stayed > 0 && !!freshFix();
+			if (gotOff(state.offFixes) || !leftBehindNow && rideOver(track, leg.stations, legOverByTime(ride.legs, current.leg, now, ride.arrives), legOverByTime(ride.legs, current.leg, late, ride.arrives), state.sawLeg)) {
 				advance();
 				return;
 			}
