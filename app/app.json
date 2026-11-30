@@ -10,15 +10,17 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "지도에 내 위치를 보여 주고 가까운 곳으로 지도를 옮기려고 위치를 써요."
+        "NSLocationWhenInUseUsageDescription": "지도에 내 위치를 보여 주고 가까운 곳으로 지도를 옮기려고 위치를 써요.",
+        "ITSAppUsesNonExemptEncryption": false
       },
-      "bundleIdentifier": "com.novumlab.syung"
+      "bundleIdentifier": "com.novumlab.syung",
+      "appleTeamId": "AQUDD2QFNC",
+      "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FFD400",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
@@ -32,6 +34,19 @@
       "expo-router",
       "./plugins/with-map-bundle.js",
       "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 96,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFDF6",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#1A1C1F"
+          }
+        }
+      ],
       "expo-web-browser",
       [
         "expo-secure-store",
@@ -39,6 +54,12 @@
           "faceIDPermission": false
         }
       ]
-    ]
+    ],
+    "owner": "mcsung85",
+    "extra": {
+      "eas": {
+        "projectId": "df12ca64-9c77-4640-b4eb-edf2fab76100"
+      }
+    }
   }
 }

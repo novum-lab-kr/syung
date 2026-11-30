@@ -15,12 +15,13 @@ import { clearRoutePreview, previewRoute } from './menuLink';
 import { form, route as routeLook, size, ticket as look } from './literals';
 import { body, makeStyles, round } from './style';
 import { showToast } from './toast';
-import { chosenAfter, nextRideDay, rideSig, routeAt, routeFilterView, usefulRoutes, type RouteKind } from './ticketRoutes';
-import { DAYS, deleteTicket, findPlans, QUICK, saveTicket, slimRoute, ticketById, timeParts } from './tickets';
+import { chosenAfter, nextRideDay, rideSig, routeAt, routeFilterView, routeForTicket, usefulRoutes, type RouteKind } from './ticketRoutes';
+import { clearTicketDraft, DAYS, deleteTicket, findPlans, QUICK, saveTicket, slimRoute, ticketById, ticketDraft, timeParts } from './tickets';
 import { TicketPreview } from './TicketsScreen';
 import { Message, Screen } from './ui';
 
 const NAME_MAX = 12;
+const ROUTE_CHANGED_NOTE = '이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요';   // 웹 account.mts 와 같은 글
 type PlaceKey = 'from' | 'to';
 const PLACE_TEXT: Record<PlaceKey, { label: string; empty: string; aria: string }> = { from: { label: '출발', empty: '출발지 고르기', aria: '출발지' }, to: { label: '도착', empty: '도착지 고르기', aria: '도착지' } };
 const WHEEL_ROW = 40;     // .tw-col 칸 높이
@@ -146,10 +147,12 @@ export function TicketEditScreen() {
   const styles = useStyles();
   const params = useLocalSearchParams<{ id?: string }>();
   const editing = params.id ? ticketById(Number(params.id)) : null;
+  // 길찾기 「승차권 등록」에서 왔으면 출발 · 도착 · 시각을 채워 연다(웹 openFromJourney)
+  const [start] = useState(() => (params.id ? null : ticketDraft()));
   const [name, setName] = useState(editing?.name ?? '');
-  const [from, setFrom] = useState<Place | null>(editing?.from ?? null);
-  const [to, setTo] = useState<Place | null>(editing?.to ?? null);
-  const [time, setTime] = useState(editing?.depart ?? '08:00');
+  const [from, setFrom] = useState<Place | null>(editing?.from ?? start?.from ?? null);
+  const [to, setTo] = useState<Place | null>(editing?.to ?? start?.to ?? null);
+  const [time, setTime] = useState(editing?.depart ?? start?.time ?? '08:00');
   const [days, setDays] = useState<number[]>(editing?.days ?? []);
   const [route, setRoute] = useState<SlimRoute | null>(editing?.route ?? null);
   const [wheelOpen, setWheelOpen] = useState(false);
@@ -157,13 +160,30 @@ export function TicketEditScreen() {
   const [sending, setSending] = useState(false);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const routeSeq = useRef(0);
-  const [hereFlags, setHereFlags] = useState<Record<PlaceKey, boolean>>({ from: false, to: false });   // 그 칸의 곳이 '내 위치'로 넣은 것(칸에서 이름을 고칠 수 있다)
+  const [hereFlags, setHereFlags] = useState<Record<PlaceKey, boolean>>({ from: start?.fromHere ?? false, to: false });   // 그 칸의 곳이 '내 위치'로 넣은 것(칸에서 이름을 고칠 수 있다)
   const hereEpoch = useRef(0);   // 위치를 기다리는 사이 칸을 바꾸거나 곳을 고르거나 화면을 나가면 늦게 온 위치는 버린다
   const toInput = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => () => { hereEpoch.current++; }, []);
+  const prefillSeq = useRef(0);   // 출발 · 도착 · 시각을 바꾸거나 화면을 나가면 늦게 온 채우기 답은 버린다
+  // 채운 시각으로 다시 찾아 같은 길 모양(없으면 가장 빠른 길)을 고른다 — 다음 탈 날은 요일을 아직 안 골랐으니 그 시각이 처음 오는 때
+  useEffect(() => {
+    clearTicketDraft();
+    if (!start) return undefined;
+    const my = ++prefillSeq.current;
+    void (async () => {
+      const found = await findPlans(start.from, start.to, routeAt(nextRideDay([], start.time, new Date())));
+      if (my !== prefillSeq.current) return;
+      const { route: chosen, changed } = routeForTicket(found.ok ? usefulRoutes(found.plans) : [], start.plan);
+      if (!chosen) { showToast(found.ok ? '경로를 찾지 못했어요. 경로를 골라 주세요' : '경로를 찾지 못했어요. 연결을 확인해 주세요.', true); return; }
+      setRoute(slimRoute(chosen));
+      if (changed) showToast(ROUTE_CHANGED_NOTE);
+    })();
+    return () => { prefillSeq.current++; };
+  }, [start]);
 
   // 출발 · 도착 · 시각이 바뀌면 고른 경로는 풀린다
   const routeGone = () => {
+    prefillSeq.current++;
     if (route) showToast('출발 · 도착 · 시각이 바뀌어서 경로를 다시 골라 주세요', true);
     setRoute(null);
   };

@@ -15,7 +15,7 @@ export type BridgeErrorCode = 'bad_message' | 'unknown_type' | 'bad_field' | 'no
 
 // 지도 → 앱
 export type MapMessage =
-  | { type: 'ready'; version: number; mode: string; modes: string[]; colors: LineColors; theme: ThemeState | null; prefs: PrefsState | null }
+  | { type: 'ready'; version: number; mode: string; modes: string[]; colors: LineColors; theme: ThemeState | null; prefs: PrefsState | null; ride: ResumedRide | null }
   | { type: 'themeChanged'; theme: ThemeState }
   | { type: 'prefsChanged'; prefs: PrefsState }
   | { type: 'sky'; sky: SkyState }
@@ -60,6 +60,10 @@ export interface SkyState { layers: { back: string; sun: string; front: string }
 
 // /api/route 응답 plans[] 한 개 — 앱은 칸을 고치지 않고 그대로 지도에 넘긴다(검사는 지도 쪽)
 export type RoutePlan = { legs: unknown[] } & Record<string, unknown>;
+
+// ready.ride(2026-11-30 syung-fe 더하기만): 지도가 다시 뜰 때 웹이 기기에 적어 둔 타고 가기(localStorage subway-ride)를 이어 가면 그 목적지 · 경로.
+// 칸이 없는 옛 지도는 null 과 같다(이어 가는 것이 없다)
+export interface ResumedRide { to: string; plan: RoutePlan }
 
 // 앱 → 지도
 export type AppCommand =
@@ -158,6 +162,12 @@ function skyOf(value: Record<string, unknown>): SkyState | null {
   };
 }
 
+// 모양이 틀리면 이어 가는 타고 가기가 없는 것으로 본다(앱이 평소처럼 경로를 다시 그린다)
+function resumedOf(value: unknown): ResumedRide | null {
+  if (!isRecord(value) || !isString(value.to) || !isRecord(value.plan) || !Array.isArray(value.plan.legs)) return null;
+  return { to: value.to, plan: value.plan as RoutePlan };
+}
+
 // 웹뷰 onMessage 의 글자 하나 → 지도 메시지. 모양이 틀리면 null(버린다 — 지도 쪽 버그는 개발 중 콘솔로 본다)
 export function parseMapMessage(text: string): MapMessage | null {
   let data: unknown;
@@ -166,7 +176,7 @@ export function parseMapMessage(text: string): MapMessage | null {
   switch (data.type) {
     case 'ready':
       if (!isNumber(data.version) || !isString(data.mode) || !isStringList(data.modes)) return null;
-      return { type: 'ready', version: data.version, mode: data.mode, modes: data.modes, colors: isColors(data.colors) ? data.colors : {}, theme: themeOf(data.theme), prefs: prefsOf(data.prefs) };
+      return { type: 'ready', version: data.version, mode: data.mode, modes: data.modes, colors: isColors(data.colors) ? data.colors : {}, theme: themeOf(data.theme), prefs: prefsOf(data.prefs), ride: resumedOf(data.ride) };
     case 'stationTap': {
       const station = stationOf(data.station);
       return station ? { type: 'stationTap', station } : null;

@@ -2,7 +2,7 @@
 // 401 이면 api.ts 가 알려 온다 → 토큰 지우고 로그아웃 상태 + '로그인이 끝났어요' 안내.
 import { useSyncExternalStore } from 'react';
 import { call, meOf, whenExpired, type Me } from './api';
-import { dropReturnNotice, startLogin, type LoginResult, type Provider } from './login';
+import { dropReturnNotice, startLogin, type LoginResult, type LoginWay } from './login';
 import { showToast } from './toast';
 import { clearToken, readToken, saveToken } from './token';
 
@@ -77,8 +77,8 @@ export async function applyLogin(result: LoginResult): Promise<{ text: string; e
   return null;
 }
 
-export async function signIn(provider: Provider) {
-  return applyLogin(await startLogin(provider));
+export async function signIn(way: LoginWay) {
+  return applyLogin(await startLogin(way));
 }
 
 // 로그아웃: 이 기기 토큰을 먼저 지우고 서버 세션을 지운다(실패해도 그대로)

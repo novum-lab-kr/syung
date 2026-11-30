@@ -1,0 +1,146 @@
+// 지도 웹뷰의 navigator.geolocation 을 앱 위치(expo-location)로 바꿔 끼운다.
+// 까닭: WKWebView 는 앱을 켤 때마다 「127.0.0.1 이(가) 위치를 사용하려고 함」을 다시 묻는다. 앱 권한은 한 번 허락하면 기억된다.
+// 웹 코드는 그대로다(내 위치 단추 · 타고 가기 · 승차권 📍 가 부르는 표준 API 를 이 대역이 받는다). 이 글은 앱이 넣는 코드라 다리 v2 메시지와 따로 다룬다.
+//   웹뷰 → 앱: {type:'geoAsk', page, id, watch, high}  ·  {type:'geoStop', page, id}   (page = 페이지가 뜰 때마다 새로 뽑는 글자 — 바뀌면 앞 페이지의 따라가기를 끊는다)
+//   앱 → 웹뷰: window.__syungGeo.fix(id, 위치) · window.__syungGeo.fail(id, 코드)   (코드 1 거부 · 2 못 구함 · 3 시간 초과 — 표준 GeolocationPositionError)
+import type { LocationObject, LocationSubscription } from 'expo-location';
+import { loadLocation } from './useMyLocation';
+
+// 문서를 읽기 전에 돈다(injectedJavaScriptBeforeContentLoaded). 지도 코드가 navigator.geolocation 을 처음 부르기 전에 갈아 끼워 둔다
+export const GEOLOCATION_SHIM = `(function(){
+  if (window.__syungGeo || !window.ReactNativeWebView) return;
+  var waits = {}, seq = 0, page = String(Date.now()) + Math.random().toString(36).slice(2);
+  function post(message){ message.page = page; window.ReactNativeWebView.postMessage(JSON.stringify(message)); }
+  function ask(ok, fail, options, watch){
+    var id = ++seq;
+    waits[id] = {ok: ok, fail: fail, watch: watch};
+    post({type: 'geoAsk', id: id, watch: watch, high: !!(options && options.enableHighAccuracy)});
+    return id;
+  }
+  var geo = {
+    getCurrentPosition: function(ok, fail, options){ ask(ok, fail, options, false); },
+    watchPosition: function(ok, fail, options){ return ask(ok, fail, options, true); },
+    clearWatch: function(id){ if (waits[id]) { delete waits[id]; post({type: 'geoStop', id: id}); } }
+  };
+  var texts = {1: 'User denied Geolocation', 2: 'Position unavailable', 3: 'Timeout expired'};
+  window.__syungGeo = {
+    fix: function(id, fix){
+      var wait = waits[id];
+      if (!wait) return;
+      if (!wait.watch) delete waits[id];
+      try { wait.ok({coords: fix, timestamp: fix.timestamp}); } catch (error) { setTimeout(function(){ throw error; }); }
+    },
+    fail: function(id, code){
+      var wait = waits[id];
+      if (!wait) return;
+      if (!wait.watch || code === 1) delete waits[id];
+      if (typeof wait.fail === 'function') wait.fail({code: code, message: texts[code] || '', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3});
+    }
+  };
+  try { Object.defineProperty(navigator, 'geolocation', {value: geo, configurable: true}); } catch (error) { return; }
+  // MapLibre 내 위치 단추는 권한 상태가 'denied' 면 단추를 끈다 — 웹뷰 자체 권한 대신 앱이 답하니 늘 '물을 수 있음'으로
+  var permissions = navigator.permissions;
+  if (permissions && typeof permissions.query === 'function') {
+    var query = permissions.query.bind(permissions);
+    permissions.query = function(descriptor){
+      if (descriptor && descriptor.name === 'geolocation') return Promise.resolve({state: 'prompt', name: 'geolocation', onchange: null, addEventListener: function(){}, removeEventListener: function(){}});
+      return query(descriptor);
+    };
+  }
+})(); true;`;
+
+export type GeoMessage = { type: 'geoAsk'; page: string; id: number; watch: boolean; high: boolean } | { type: 'geoStop'; page: string; id: number };
+
+// 웹뷰 글자가 위치 대역의 글이면 그 모양을, 아니면 null(다리 v2 로 넘긴다)
+export function parseGeoMessage(text: string): GeoMessage | null {
+  if (!text.includes('"geo')) return null;
+  let data: unknown;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (typeof data !== 'object' || data === null) return null;
+  const { type, page, id, watch, high } = data as Record<string, unknown>;
+  if (typeof page !== 'string' || typeof id !== 'number' || !Number.isInteger(id)) return null;
+  if (type === 'geoStop') return { type, page, id };
+  if (type === 'geoAsk' && typeof watch === 'boolean' && typeof high === 'boolean') return { type, page, id, watch, high };
+  return null;
+}
+
+const FIX_TIMEOUT = 10000;   // 웹 내 위치 단추가 기다리는 만큼(maplibre 기본 timeout 은 없고 승차권 📍 는 8초) — 넘으면 3(시간 초과)
+const WATCH_DISTANCE = 5;     // 내 위치 파란 점 · 타고 가기용이라 작게(웹 watchPosition 은 거리 제한이 없다)
+const WATCH_INTERVAL = 1000;
+
+const fixOf = (position: LocationObject) => ({
+  latitude: position.coords.latitude, longitude: position.coords.longitude,
+  accuracy: position.coords.accuracy ?? 0, altitude: position.coords.altitude, altitudeAccuracy: position.coords.altitudeAccuracy ?? null,
+  heading: position.coords.heading !== null && position.coords.heading >= 0 ? position.coords.heading : null,
+  speed: position.coords.speed !== null && position.coords.speed >= 0 ? position.coords.speed : null,
+  timestamp: position.timestamp,
+});
+
+type Inject = (script: string) => void;
+
+// 웹뷰 하나에 붙는 답하기. 페이지가 다시 뜨면(page 가 바뀌면 · 번호가 1부터 다시) · close()(웹뷰가 사라질 때) 켜 둔 따라가기를 다 끊는다
+export function createGeoAnswer(inject: Inject) {
+  const watches = new Map<number, LocationSubscription | null>();
+  let page = 0;          // 페이지가 다시 뜨면 올린다 — 앞 페이지에 늦게 온 답은 버린다
+  let pageName = '';
+  let closed = false;
+
+  const fix = (id: number, position: LocationObject) => inject(`window.__syungGeo&&window.__syungGeo.fix(${id},${JSON.stringify(fixOf(position))});true;`);
+  const fail = (id: number, code: 1 | 2 | 3) => inject(`window.__syungGeo&&window.__syungGeo.fail(${id},${code});true;`);
+
+  function reset() {
+    page += 1;
+    for (const subscription of watches.values()) subscription?.remove();
+    watches.clear();
+  }
+
+  async function answer(message: Extract<GeoMessage, { type: 'geoAsk' }>) {
+    const { id, watch, high } = message;
+    const asked = page;
+    const stale = () => closed || asked !== page;
+    if (watch) watches.set(id, null);
+    try {
+      const Location = await loadLocation();
+      if (!Location) { fail(id, 2); return; }
+      // 처음 한 번만 창이 뜬다 — 허락하면 앱이 기억해 다음부터는 바로 granted
+      const { granted } = await Location.requestForegroundPermissionsAsync();
+      if (stale()) return;
+      if (!granted) { watches.delete(id); fail(id, 1); return; }
+      const accuracy = high ? Location.Accuracy.High : Location.Accuracy.Balanced;
+      if (!watch) {
+        const position = await Promise.race([
+          Location.getCurrentPositionAsync({ accuracy }),
+          new Promise<null>(resolve => setTimeout(() => resolve(null), FIX_TIMEOUT)),
+        ]);
+        if (stale()) return;
+        if (position) fix(id, position); else fail(id, 3);
+        return;
+      }
+      if (!watches.has(id)) return;   // 묻는 사이 clearWatch 됐다
+      const subscription = await Location.watchPositionAsync(
+        { accuracy, distanceInterval: WATCH_DISTANCE, timeInterval: WATCH_INTERVAL },
+        position => { if (!stale() && watches.has(id)) fix(id, position); },
+      );
+      if (stale() || !watches.has(id)) { subscription.remove(); return; }
+      watches.set(id, subscription);
+    } catch {
+      if (stale()) return;
+      watches.delete(id);
+      fail(id, 2);
+    }
+  }
+
+  return {
+    handle(message: GeoMessage) {
+      if (closed) return;
+      if (message.page !== pageName) { reset(); pageName = message.page; }
+      if (message.type === 'geoAsk') { void answer(message); return; }
+      watches.get(message.id)?.remove();
+      watches.delete(message.id);
+    },
+    close() {
+      closed = true;
+      reset();
+    },
+  };
+}
