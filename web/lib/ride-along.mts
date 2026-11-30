@@ -474,15 +474,28 @@ export function rideTrainSpots(tracks:readonly { id:string; track:PlanTrack }[],
 // 「탔어요 · 벌써 탔어요」를 누르면 탄 열차로 볼 것(2026-11-26 사용자 — 「가는 방향쪽 가장 가까운」): 같은 노선 · 가는 방향 열차 가운데 탄 역에 닿았고(서 있음 · 떠남)
 // 아직 내릴 역 전인 것 중 탄 역에서 가장 가까운 것(서 있으면 0). 먼저 막 지난 역의 구간 차례로, 같은 역 사이면 다음 역까지 남은 거리가 먼 쪽으로 견준다
 // (지난 역은 예측 차례 seqIds 에서 빠지기도 해 지난 역 기준 몫은 못 센다 — 다음 역은 goingAlong 이 차례에 있음을 보장한다 · PR #178 리뷰). 없으면 null(부르는 쪽이 붙든 · 고른 · 길찾기 열차로)
+// 지도 예측은 20초~1분 늦은 줄로 그려 사용자가 이미 탄 열차가 아직 앞 역(탄 역 바로 전)에 보일 수 있다 — 그 열차(coming)는 탄 역을 지난 열차가
+//  탄 역에 서 있거나 탄 역 ~ 다음 역 사이(spot 0)일 때만 진다. 이미 다음 역에 닿은 열차보다는 앞 역 열차가 탄 것이다(2026-11-30 사용자 · 합정 6호선 —
+//  앞 역 망원의 열차를 탔는데 14분 전에 떠난 광흥창 열차를 골라 「지금 광흥창」 · 위치 3번 뒤 기다리기로 되돌아감)
 export function boardedPick(tracks:readonly { id:string; track:PlanTrack }[], stations:readonly number[]):string | null {
-  let best:{ id:string; spot:number; left:number } | null = null;
+  let best:{ id:string; spot:number; left:number } | null = null, coming:{ id:string; away:number } | null = null;
   for (const {id, track} of tracks) {
     const stops = goingAlong(track, stations);
-    if (!stops || stops.next == null) continue;
+    if (!stops) { const away = comingTo(track, stations); if (away !== null && (!coming || away < coming.away)) coming = {id, away}; continue; }
+    if (stops.next == null) continue;
     const spot = stations.indexOf(stops.now), left = track.cum[track.seqIds.indexOf(stops.next)]! - track.dist;
     if (!best || spot < best.spot || (spot === best.spot && left > best.left)) best = {id, spot, left};
   }
+  if (coming && (!best || best.spot >= 1)) return coming.id;
   return best?.id ?? null;
+}
+// 탄 역 바로 전 역을 지나 탄 역으로 오는 중인 열차의 탄 역까지 남은 거리(m — 같은 방향이 아니거나 아직 그 전이면 null)
+function comingTo(track:PlanTrack, stations:readonly number[]):number | null {
+  const board = stations[0], next = stations[1];
+  if (board === undefined || next === undefined) return null;
+  const at = track.seqIds.indexOf(board), previous = track.seqIds[at - 1];
+  if (at < 1 || previous === undefined || track.seqIds.indexOf(next) <= at || reached(track, board) || !reached(track, previous)) return null;
+  return track.cum[at]! - track.dist;
 }
 // 2호선은 성수에서 열차 번호가 바뀐다(같은 열차가 새 번호로 계속 돈다 — 2026-11-25 녹화: 성수에서 끝난 번호 246 가운데 173 이 5분 안에 새 번호로 성수를 떠남, 3078 → 3132).
 //  지도 예측은 행선지 「성수」 열차를 성수에 세워 두고 새 번호는 따로 그려, 성수 너머로 타고 가면 탄 열차를 놓쳐 시각으로만 내렸다(2026-11-27 재생 시험 시청 → 잠실)
@@ -677,6 +690,15 @@ export function arrivedEarly(rows:readonly { message:string; trainNo?:string | n
   if (walkS <= RUN_S) return [];
   const name = station.replace(/\([^)]*\)/g, '').trim();
   return rows.flatMap(row => row.trainNo && (row.message === `${name} 도착` || row.message === `${name} 진입`) ? [row.trainNo] : []);
+}
+// 슝이 스스로 놓친 것으로 본 열차(guessed — 남은 초가 0 이 됐거나 지도 예측이 역에 닿았는데 남은 걷기가 1분 넘게 남았을 때) 가운데
+//  새 줄이 아직 이 역에 안 왔다고 하는 것(「합정 도착 · 진입 · 출발」이 아님): 남은 걷기가 RUN_S(1분) 이하가 됐으면 놓침에서 뺀다(되살린다).
+//  남은 초 · 지도 예측은 20초~1분 늦은 줄로 셈해 실제보다 먼저 0 이 된다 — 한 번 놓침으로 보면 다시 보지 않아, 앞 역(망원)에 있는 열차를 빼고
+//  「승강장 도착 · 다음 열차 14분 뒤」로 보였다(2026-11-30 사용자 · 합정 6호선). 사용자가 「못 탔어요」 한 열차 · 슝이 탄 역에 남은 것을 본 열차는 guessed 가 아니라 그대로 둔다
+export function stillComing(rows:readonly { message:string; trainNo?:string | null }[], guessed:ReadonlySet<string>, walkS:number, station:string):string[] {
+  if (walkS > RUN_S || !guessed.size) return [];
+  const name = station.replace(/\([^)]*\)/g, '').trim(), here = [`${name} 도착`, `${name} 진입`, `${name} 출발`];
+  return rows.flatMap(row => row.trainNo && guessed.has(row.trainNo) && !here.includes(row.message) ? [row.trainNo] : []);
 }
 
 // 탄 것으로 넘긴 뒤 → 사실은 놓침(2026-11-10 사용자 — 열차를 못 타고 승강장에 남았는데 「타는 중」 그대로): 탄 열차가 이 구간의 다음 역에 닿았거나 지났는데
