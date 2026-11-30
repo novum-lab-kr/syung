@@ -21,7 +21,8 @@ from server.services.debug import ANON_TRIES, ANON_WINDOW, DebugService
 from server.store.debug_log import DebugStore
 from server.routes.http import Server, make_handler
 from server.services import login_providers
-from server.services.members import APP_CODE_AGE, SESSION_AGE, TICKET_LIMIT, MemberService, TRIES, clean_ticket, pkce_challenge
+from server.services.members import (APP_CODE_AGE, APP_START_LIMIT, SESSION_AGE, STATE_AGE, TICKET_LIMIT, MemberService, TRIES,
+                                     clean_ticket, pkce_challenge)
 from server.sources.oauth import ProviderError
 from server.store.members import MIGRATIONS, MemberStore
 
@@ -115,7 +116,7 @@ class MemberHttpTest(unittest.TestCase):
         session = next(c for c in done.cookies if c.startswith("syung_session="))
         return session.split(";")[0]
 
-    def app_code(self, subject="42", name="민지", *, verifier=VERIFIER, query=None):
+    def app_code(self, subject="42", name="민지", *, verifier=VERIFIER, query=None, send_cookie=True):
         """앱 로그인: start(app=1 · PKCE) → 콜백 → 딥링크의 쿼리(code 또는 error)."""
         challenge = pkce_challenge(verifier)
         start = self.request("GET", f"/api/auth/kakao/start?app=1&code_challenge={challenge}&code_challenge_method=S256")
@@ -124,7 +125,7 @@ class MemberHttpTest(unittest.TestCase):
         self.assertTrue(state_cookie.endswith("." + challenge), "state 쿠키에 code_challenge 를 싣는다")
         state = urllib.parse.parse_qs(urllib.parse.urlsplit(start.headers["Location"]).query)["state"][0]
         query = query or f"code=who:{subject}:{urllib.parse.quote(name)}&state={state}"
-        done = self.request("GET", f"/api/auth/kakao/callback?{query}", cookie=state_cookie, agent=IPHONE_UA)
+        done = self.request("GET", f"/api/auth/kakao/callback?{query}", cookie=state_cookie if send_cookie else None, agent=IPHONE_UA)
         self.assertEqual(done.status, 302)
         location = done.headers["Location"]
         self.assertTrue(location.startswith("syung://login?"), location)
@@ -227,6 +228,54 @@ class MemberHttpTest(unittest.TestCase):
         self.members.providers["google"] = FakeProvider("google")
         done = self.request("GET", f"/api/auth/google/callback?code=who:1:a&state={state}", cookie=state_cookie)
         self.assertEqual(done.headers["Location"], "syung://login?error=state", "다른 제공자의 state 쿠키로는 안 된다")
+
+    def test_app_login_returns_to_the_app_even_without_the_state_cookie(self):
+        # 앱 로그인 창이 콜백에 state 쿠키를 안 실어 와도(2026-11-30 앱 카카오 — 우리 도메인 웹 화면에 멈춤) 서버 기록으로 앱에 돌려보낸다
+        code = self.app_code(send_cookie=False)["code"]
+        exchanged = self.request("POST", "/api/auth/app/token", body={"code": code, "codeVerifier": VERIFIER})
+        self.assertEqual((exchanged.status, exchanged.json["me"]["id"]), (200, 1))
+        wrong = self.app_code(send_cookie=False)["code"]
+        self.assertEqual(self.request("POST", "/api/auth/app/token", body={"code": wrong, "codeVerifier": "y" * 43}).status, 400,
+                         "쿠키 없이 받은 코드도 verifier 를 가진 앱만 바꾼다")
+
+    def test_app_start_record_is_single_use_short_lived_and_per_provider(self):
+        def started():
+            start = self.request("GET", f"/api/auth/kakao/start?app=1&code_challenge={pkce_challenge(VERIFIER)}&code_challenge_method=S256")
+            return urllib.parse.parse_qs(urllib.parse.urlsplit(start.headers["Location"]).query)["state"][0]
+        state = started()
+        first = self.request("GET", f"/api/auth/kakao/callback?code=who:1:a&state={state}")
+        self.assertTrue(first.headers["Location"].startswith("syung://login?code="))
+        again = self.request("GET", f"/api/auth/kakao/callback?code=who:1:a&state={state}")
+        self.assertEqual(again.headers["Location"], "/#login=state", "기록은 한 번만 — 두 번째는 쿠키 없는 웹 콜백")
+        state = started()
+        self.now = NOW + STATE_AGE
+        self.assertEqual(self.request("GET", f"/api/auth/kakao/callback?code=who:1:a&state={state}").headers["Location"], "/#login=state",
+                         "지난 기록")
+        self.now = NOW
+        state = started()
+        self.members.providers["google"] = FakeProvider("google")
+        self.assertEqual(self.request("GET", f"/api/auth/google/callback?code=who:1:a&state={state}").headers["Location"], "/#login=state",
+                         "다른 제공자의 콜백으로는 안 된다")
+        self.assertEqual(self.request("GET", f"/api/auth/kakao/callback?code=who:1:a&state={state}").headers["Location"], "/#login=state",
+                         "다른 제공자로 한 번 꺼낸 기록은 사라진다")
+        state = started()
+        stale = "syung_login=kakao.other." + pkce_challenge(VERIFIER)
+        self.assertEqual(self.request("GET", f"/api/auth/kakao/callback?code=who:1:a&state={state}", cookie=stale).headers["Location"],
+                         "syung://login?error=state", "쿠키가 실려 오면 쿠키가 먼저 — 기록으로 넘어가지 않는다")
+        self.assertEqual(self.request("GET", f"/api/auth/kakao/callback?code=who:1:a&state={state}").headers["Location"], "/#login=state",
+                         "그때 기록도 지운다")
+        web = self.request("GET", "/api/auth/kakao/start")
+        web_state = web.cookies[0].split(";")[0].split(".", 1)[1]
+        self.assertEqual(self.request("GET", f"/api/auth/kakao/callback?code=who:1:a&state={web_state}").headers["Location"], "/#login=state",
+                         "웹 로그인은 서버 기록을 남기지 않는다(쿠키 그대로)")
+
+    def test_app_start_records_are_capped(self):
+        challenge = pkce_challenge(VERIFIER)
+        oldest, _ = self.members.start("kakao", challenge)
+        for _ in range(APP_START_LIMIT):
+            newest, _ = self.members.start("kakao", challenge)
+        self.assertIsNone(self.members.take_app_start("kakao", oldest), "넘치면 오래된 것부터 버린다")
+        self.assertEqual(self.members.take_app_start("kakao", newest), challenge)
 
     def test_bearer_wins_over_the_cookie(self):
         web = self.login()
