@@ -14,7 +14,8 @@
         "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.novumlab.syung",
-      "appleTeamId": "AQUDD2QFNC"
+      "appleTeamId": "AQUDD2QFNC",
+      "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
