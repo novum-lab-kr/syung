@@ -346,7 +346,7 @@ html[data-theme=dark] .train-inspect .sec{color:var(--ink);border-bottom-color:v
 .sheet{position:absolute;z-index:20;left:0;right:0;bottom:0;max-height:62%;display:flex;flex-direction:column;
   transform:translateY(calc(105% + var(--kb,0px)));transition:transform .32s var(--ease-sheet);   /* past the keyboard too, when it is up */
   background:var(--paper);color:var(--ink);border-radius:var(--radius-22) var(--radius-22) 0 0;box-shadow:0 -10px 30px rgba(40,35,0,.18);
-  padding:10px max(var(--space-5),calc((100% - 760px)/2)) max(18px,env(safe-area-inset-bottom,0px))}   /* 아래 여백은 홈바 자리와 18 중 큰 쪽(더하지 않는다 — 2026-11-30 사용자 「하단 여백 왜 넣은거야? 다 보여지게」 · 앱 Sheet 와 같은 값) */
+  padding:10px max(var(--space-5),calc((100% - 760px)/2)) 0;--sheet-end:max(18px,env(safe-area-inset-bottom,0px))}   /* 아래 여백(홈바 자리와 18 중 큰 쪽 — 더하지 않는다)은 시트가 아니라 몸통 목록의 끝에 둔다(아래 .sheet-body::after) — 시트에 두면 목록이 그 띠 위에서 잘려 보였다(2026-11-30 사용자 「하단에 여백도 없애줘 짤려보여서 이상해」 · 앱 Sheet 와 같은 방법) */
 .sheet.open{transform:none}
 .sheet[hidden]{display:none}
 .sheet-grab{position:relative;display:block;width:calc(100% + 40px);height:26px;margin:-10px -20px 2px;padding:0;border:0;background:none;cursor:grab;touch-action:none}   /* the whole top strip is the handle */
@@ -358,6 +358,9 @@ html[data-theme=dark] .train-inspect .sec{color:var(--ink);border-bottom-color:v
 .sheet-close:hover{background:var(--syung);color:var(--syung-ink)}
 .sheet-body{min-height:0;flex:0 1 auto;overflow:auto;overscroll-behavior:contain}   /* the body scrolls, not the sheet: a scrolling sheet over the WebGL canvas blanked the map above it in Chromium */
 .sheet-grab,.sheet-follow{flex:none}
+.sheet-body::after{content:"";display:block;height:var(--sheet-end)}   /* 목록은 시트 맨 아래까지 닿고, 끝까지 내리면 마지막 줄이 홈바 위로 올라온다 · 몸통마다 padding 을 덮어쓰는 규칙(:has(.journey) 등)과 겹치지 않게 칸으로 둔다 */
+.sheet:has(>.sheet-follow:not([hidden])) .sheet-body::after{display:none}
+.sheet>.sheet-follow{margin-bottom:var(--sheet-end)}   /* 따라가기 단추가 보이면 목록 밑이 아니라 단추 밑이 맨 아래 */
 .sheet h3{font-family:var(--round);font-weight:var(--weight-regular);font-size:var(--text-24);margin:2px 0 6px}
 .sheet-follow{margin-top:var(--space-3);width:100%;height:42px;border:0;border-radius:var(--radius-pill);background:var(--syung);color:var(--syung-ink);font-family:var(--round);font-size:var(--text-16);cursor:pointer;box-shadow:var(--shadow-edge)}
 .sheet .train-inspect .tp-dest{font-size:var(--text-26)!important}
@@ -779,6 +782,7 @@ button.rg-train.stacked{padding:1px 0}   /* 한 줄에 여럿이 쌓이면 누�
 /* 펼친 카드가 시트보다 길면 단추 줄이 몸통 아래로 밀려 안 보였다(2026-11-28 사용성 조사 #3) — 몸통(스크롤 칸) 아래에 붙인다. 카드 안쪽 여백만큼 넓혀 카드 바탕으로 덮는다 */
 /* 단추 줄 밑으로 지나가는 단계 목록이 흐리게 비치게: 같은 색을 50% 로 · 블러 2px(2026-11-29 사용자 값). 위 끝이 가로 선으로 딱 끊기지 않게(사용자 「라인에 딱 짤려서 이상해」) 위쪽 패딩을 40px 로 늘리고 같은 만큼 위로 당겨(자리 그대로) 그 높이에 걸쳐 투명 → 불투명 — 단추는 패딩 아래라 안 가린다 */
 .jp.on .jp-go{position:sticky;z-index:1;bottom:0;margin:calc(var(--space-2) - 32px) -12px -12px;padding:40px var(--space-3) var(--space-3);border-radius:0 0 var(--radius-16) var(--radius-16);background:color-mix(in srgb,var(--control) 50%,transparent);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);-webkit-mask-image:linear-gradient(to bottom,transparent,rgba(0,0,0,.35) 16px,rgba(0,0,0,.8) 30px,#000 40px);mask-image:linear-gradient(to bottom,transparent,rgba(0,0,0,.35) 16px,rgba(0,0,0,.8) 30px,#000 40px)}
+.sheet .jp.on .jp-go{bottom:var(--sheet-end)}   /* 몸통이 시트 맨 아래(홈바)까지 닿으니 붙은 단추 줄은 그 여백만큼 위에 — 목록 끝 칸과 같은 높이 */
 .jp-go .rg-go,.jp-go .jp-ticket{flex:1 1 0;width:auto;min-width:0;height:46px;margin:0}
 .jp-go .rg-go{flex-grow:1.6}
 /* 승차권은 펼친 카드 바탕(--control)과 같으면 글자만 떠 보여(2026-11-08 사용자) 글자색을 조금 섞은 연한 회색으로 채운다 — 다크도 같은 식 */
@@ -814,6 +818,8 @@ html[data-theme=dark] .rac .lm-train-body path{fill:var(--syung)}html[data-theme
 .maplibregl-ctrl-group .event-ctrl>.map-toggle{order:1;border-top:1px solid var(--rule)!important}
 @media(pointer:coarse){.maplibregl-ctrl-group .event-ctrl .map-toggle{width:44px!important;height:44px!important}}   /* 누르는 곳 44px(내 위치 단추와 같게) */
 html[data-app=map] .event-ctrl{display:none}   /* 앱은 제 행사 단추 · 설정 스위치를 쓴다(setPref events) */
+/* 앱은 행사 단추를 웹뷰 밖(네이티브 EventButton)에서 내 위치 단추 바로 밑에 붙여 웹처럼 한 카드로 보인다(2026-11-29 사용자 「단추는 오케이!」 — 별 · 내 위치 한 덩어리): 그래서 앱 지도 모드의 내 위치 카드는 윗칸 모양 — 아래 모서리 0 · 아래로 지는 그림자는 카드 밑변에서 자른다(옆 · 위 그림자는 그대로 · 아랫칸 그림자는 앱 단추가 진다) */
+html[data-app=map] .maplibregl-ctrl-group:has(.maplibregl-ctrl-geolocate){border-radius:var(--radius-16) var(--radius-16) 0 0!important;clip-path:inset(-24px -24px 0 -24px)}
 .maplibregl-ctrl-geolocate{color:var(--ink)}
 .maplibregl-ctrl-geolocate .maplibregl-ctrl-icon{background-image:none!important;background-color:currentColor;
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='black' stroke='none'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3'/%3E%3C/svg%3E") center/20px 20px no-repeat;
@@ -838,7 +844,7 @@ html[data-theme=dark] .brand-icon{content:url(./brand/syung-light.svg)}
 
 /* phone keyboard up: the sheet sits on it (--kb from the runtime), the header and map stay put */
 .sheet{bottom:var(--kb,0px)}   /* no transition on bottom: the keyboard itself is the motion */
-.sheet.kb{max-height:calc(100% - var(--kb,0px) - 8px);border-radius:var(--radius-22) var(--radius-22) 0 0;padding-bottom:10px}
+.sheet.kb{max-height:calc(100% - var(--kb,0px) - 8px);border-radius:var(--radius-22) var(--radius-22) 0 0;--sheet-end:10px}
 @media(prefers-reduced-motion:reduce){.sheet{transition:none}}
 
 /* ㅅ슈슝~ | 어디쯤이슝? — the tagline sits on the name's line, after a thin rule */

@@ -1,4 +1,4 @@
-// 아래 시트: web/ui/sheet.mts + syung.css .sheet. 손잡이를 끌어내리거나 눌러서 닫는다(✕ 는 웹도 숨긴다). 0.32초 미끄러짐.
+// 아래 시트(아래 여백 = 홈 막대 자리와 18 중 큰 쪽을 시트가 아니라 목록 맨 끝 안쪽 여백으로 둔다 — 목록이 시트 맨 아래까지 닿고, 스크롤 끝에서 마지막 줄이 안 가려진다): web/ui/sheet.mts + syung.css .sheet. 손잡이를 끌어내리거나 눌러서 닫는다(✕ 는 웹도 숨긴다). 0.32초 미끄러짐.
 // tall: .sheet:has(.journey) — 최대 72% + 키보드 위로 올리기. bleed: .sheet-body:has(.journey|.bus-rows) — 줄 눌림 배경이 좌우로 나가도 안 잘리게.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Easing, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -82,13 +82,13 @@ export function Sheet({ onClose, children, tall = false, bleed = false }: SheetP
       <View ref={area} style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={(event) => setAreaHeight(event.nativeEvent.layout.height)} />
       <Animated.View onLayout={(event) => setHeight(event.nativeEvent.layout.height)} accessibilityLabel="상세 정보"
         style={[styles.sheet, tall && styles.tall, heightLimit, {
-          paddingBottom: lift > 0 ? 18 : 18 + insets.bottom, backgroundColor: theme.color.paper, transform: [{ translateY: Animated.add(offset, liftOffset) }],
+          backgroundColor: theme.color.paper, transform: [{ translateY: Animated.add(offset, liftOffset) }],
           boxShadow: theme.name === 'dark' ? '0 -10px 30px rgba(0,0,0,.5)' : '0 -10px 30px rgba(40,35,0,.18)',
         }]}>
         <View {...pan.panHandlers} style={styles.grab} accessible accessibilityRole="button" accessibilityLabel="닫기" onAccessibilityTap={close}>
           <View style={[styles.bar, { backgroundColor: theme.color.rule }]} />
         </View>
-        <ScrollView style={[styles.body, bleed && styles.bleed]} contentContainerStyle={bleed ? styles.bleedContent : undefined}
+        <ScrollView style={[styles.body, bleed && styles.bleed]} contentContainerStyle={[bleed && styles.bleedContent, { paddingBottom: lift > 0 ? 18 : Math.max(insets.bottom, 18) }]}
           bounces={false} keyboardShouldPersistTaps={tall ? 'handled' : 'never'}>
           {children}
         </ScrollView>

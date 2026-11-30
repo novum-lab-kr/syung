@@ -1,6 +1,7 @@
 // 웹 지도를 띄우는 웹뷰 하나 + 다리(bridge.ts). 화면은 이 컴포넌트에 명령을 보내고(ref.send) 지도 메시지를 onMessage 로 받는다.
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { AppState, Linking, StyleSheet } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { parseMapMessage, type AppCommand, type MapMessage } from './bridge';
@@ -19,13 +20,18 @@ interface Props {
   onLoadFailed(message: string): void;
 }
 
-// 지도 페이지 밖으로 가는 이동(지도 출처 · 저작권 링크 등)은 웹뷰 안에서 열지 않고 시스템 브라우저로
+// 지도 페이지 밖으로 가는 이동(지도 출처 · 저작권 · 제휴 링크 등)은 웹뷰 안에서 열지 않고 앱 안 브라우저로
 function allowNavigation(request: ShouldStartLoadRequest): boolean {
   const { url } = request;
   if (url.startsWith(`${MAP_ORIGIN}/`) || url.startsWith('about:') || url.startsWith('data:') || url.startsWith('blob:')) return true;
   if (request.isTopFrame === false) return true;
-  if (/^https?:/i.test(url)) Linking.openURL(url).catch(() => undefined);
+  if (/^https?:/i.test(url)) openOutside(url);
   return false;
+}
+
+// 앱 안 브라우저(iOS 앱 위 Safari · Android 커스텀 탭)로 연다 — 못 열면 시스템 브라우저로
+function openOutside(url: string): void {
+  WebBrowser.openBrowserAsync(url).catch(() => { Linking.openURL(url).catch(() => undefined); });
 }
 
 export function MapWebView({ ref, onMessage, onReloading, onLoadFailed }: Props) {

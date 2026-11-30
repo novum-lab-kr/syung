@@ -8,20 +8,21 @@ import { bootSession, useSession } from '../../account/session';
 import type { PrefsState, SkyState, ThemeChoice, ThemeState } from '../../map/bridge';
 import { tokens } from '../../theme/tokens';
 import { useReducedMotion, useTheme } from '../../theme/useTheme';
-import { BackIcon, ChevronIcon, CloseIcon, DeviceIcon, LoginGoIcon, SimcityIcon, SourcesIcon, TicketsIcon } from '../Icons';
+import { BackIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LoginGoIcon, SimcityIcon, SourcesIcon, TicketsIcon } from '../Icons';
 import { Device } from './Device';
+import { MapLayers } from './MapLayers';
 import { Modes } from './Modes';
 import { Sources } from './Sources';
 import { ThemePick } from './ThemePick';
 
-type Page = 'modes' | 'device' | 'sources';
-const TITLES: Record<Page, string> = { modes: '도시 모드', device: '성능 · 배터리', sources: '데이터 출처' };
+type Page = 'modes' | 'layers' | 'device' | 'sources';
+const TITLES: Record<Page, string> = { modes: '도시 모드', layers: '지도에 보기', device: '성능 · 배터리', sources: '데이터 출처' };
 const [x1, y1, x2, y2] = tokens.ease.standard;
 const STANDARD = Easing.bezier(x1, y1, x2, y2);
 
 interface Props {
   open: boolean; covered: boolean; aside: boolean; onClose(): void; wantedMode: string; onPickMode(mode: string): void; onAccount(): void; onTickets(): void;
-  themeState: ThemeState | null; sky: SkyState | null; prefs: PrefsState | null; onTheme(choice: ThemeChoice): void; onPref(key: 'prebuild' | 'saver' | 'speed', value: boolean | number): void;
+  themeState: ThemeState | null; sky: SkyState | null; prefs: PrefsState | null; onTheme(choice: ThemeChoice): void; onPref(key: 'prebuild' | 'saver' | 'events' | 'speed', value: boolean | number): void;
 }
 
 export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, onAccount, onTickets, themeState, sky, prefs, onTheme, onPref }: Props) {
@@ -126,6 +127,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
         <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: tokens.space[4] + insets.bottom }}>
           <Animated.View style={[styles.content, { opacity: pageSlide, transform: [{ translateX: contentX }] }]}>
             {page === 'modes' ? <Modes wanted={wantedMode} onPick={onPickMode} prefs={prefs} onSpeed={(speed) => onPref('speed', speed)} /> : null}
+            {page === 'layers' ? <MapLayers prefs={prefs} onPref={onPref} /> : null}
             {page === 'device' ? <Device prefs={prefs} onPref={onPref} /> : null}
             {page === 'sources' ? <Sources /> : null}
             {page === null ? (
@@ -148,6 +150,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                 ) : null}
                 <View style={[styles.section, rule]}>
                   {row(TITLES.modes, icon(<SimcityIcon size={18} color={iconColor} />), () => go('modes'))}
+                  {prefs?.events === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
                   {row(TITLES.device, icon(<DeviceIcon size={18} color={iconColor} />), () => go('device'))}
                   {row(TITLES.sources, icon(<SourcesIcon size={18} color={iconColor} />), () => go('sources'))}
                 </View>

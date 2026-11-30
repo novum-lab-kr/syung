@@ -5,7 +5,7 @@ const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
 
-config.watchFolders = [...(config.watchFolders ?? []), path.resolve(__dirname, '..', 'web', 'tokens')];
+config.watchFolders = [...(config.watchFolders ?? []), path.resolve(__dirname, '..', 'web', 'tokens'), path.resolve(__dirname, '..', 'web', 'lib')];   // web/lib: 행사 · 코스 글자 셈(course.mts — 순수한 파일, 다른 모듈을 안 끌고 온다)
 config.resolver.sourceExts = [...config.resolver.sourceExts, 'mts'];
 
 module.exports = config;

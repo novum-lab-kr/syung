@@ -8,12 +8,13 @@ import { Track } from './RouteParts';
 import { durationParts, trackParts, type Plan } from './routeView';
 import type { LineColors } from './types';
 
-interface Props { plan: Plan; colors: LineColors; onOpen(): void; onClear(): void }
+// onGo: 「이 길로 출발」(타고 가기) — 도착지 이름을 모르면 없다
+interface Props { plan: Plan; colors: LineColors; onOpen(): void; onClear(): void; onGo?: (() => void) | undefined }
 
 const BAR_MAX_WIDTH = 560;
 const BOTTOM_NARROW = 22;   // 좁은 화면: 맨 아래 출처 위로(@media max-width:780px)
 
-export function JourneyBar({ plan, colors, onOpen, onClear }: Props) {
+export function JourneyBar({ plan, colors, onOpen, onClear, onGo }: Props) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const duration = durationParts(plan.minutes);
@@ -29,6 +30,11 @@ export function JourneyBar({ plan, colors, onOpen, onClear }: Props) {
         </View>
         <Track segs={trackParts(plan.legs, colors, 240)} small />
       </Pressable>
+      {onGo ? (
+        <Pressable accessibilityRole="button" onPress={onGo} style={[styles.go, { backgroundColor: theme.color.syung }]}>
+          <Text style={[styles.goText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>이 길로 출발</Text>
+        </Pressable>
+      ) : null}
       <Pressable accessibilityRole="button" accessibilityLabel="경로 지우기" hitSlop={7} onPress={onClear} style={[styles.close, { backgroundColor: theme.color.control }]}>
         <CloseIcon color={theme.color.secondary} size={14} />
       </Pressable>
@@ -39,6 +45,8 @@ export function JourneyBar({ plan, colors, onOpen, onClear }: Props) {
 const styles = StyleSheet.create({
   bar: { position: 'absolute', zIndex: 15, left: 10, right: 10, alignSelf: 'center', maxWidth: BAR_MAX_WIDTH, borderRadius: tokens.radius[18] },
   open: { gap: 9, paddingTop: tokens.space[3], paddingHorizontal: 14, paddingBottom: 13 },
+  go: { height: 40, marginHorizontal: 14, marginBottom: 13, marginTop: -2, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
+  goText: { fontSize: tokens.text[15] },
   top: { flexDirection: 'row', alignItems: 'baseline', gap: tokens.space[2], paddingRight: 34 },
   minutes: { fontSize: tokens.text[21], lineHeight: 21 },
   unit: { fontSize: tokens.text[13] },
