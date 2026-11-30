@@ -52,11 +52,15 @@ WALK_RADIUS_M = 1600          # stations considered at either end
 MAX_STATIONS = 6
 TRANSFER_PENALTY = 8 * 60     # "fewest transfers" plan: each change weighs as 8 extra minutes
 TIE_PENALTY = 3 * 60          # fastest plan: a change must save 3 minutes to be worth it
+# 덜 걷는 길 탐색(_gather 에 하나 — 지하철만): 걷는 초를 이만큼 곱해 친다(탐색 비용에만 · 결과의 시각은 그대로).
+# 먼 역까지 걸어가는 길과 가까운 역에서 한 정거장 타고 가는 길이 같은 열차를 타면 도착이 같아 환승 벌점만큼 걷는 길이 이기고,
+# 노선을 빼고 다시 찾기로는 못 나온다(2026-11-29 용두 → 개봉: 신설동까지 1010m 걷기만 나오고 2호선 용두 → 신설동 길이 없었다)
+LESS_WALK_WEIGHT = 2.0
 REALTIME_HORIZON = 45 * 60    # use the live feed for boardings up to this far ahead
 BUS_RADIUS_M = 600            # bus stops considered at either end
 MAX_BUS_STOPS = 24
 STATION_BUS_M = 250           # bus stops this close to a station exit are a transfer
-STATION_ACCESS = 90           # extra seconds to get between street and platform
+STATION_ACCESS = 90           # extra seconds to get between street and platform(출발 · 도착 역은 탐색 뒤 _platform_exits 가 승강장 점 → 출구 거리로 바꾼다)
 WALK_DETOUR, WALK_SPEED = 1.3, 1.2   # straight line × detour at m/s, for short transfer walks
 # 같은 역 출구들의 걷는 시간이 가장 빠른 것과 이 안이면 비긴 것 — 그 가운데 큰길 건너편 출구는 뺀다(2026-11-06 사용자 결정 A,
 # 시청 서쪽 → 아현이 길 건너 9번으로: 걷기 길 자료가 큰길을 중앙선 한 줄로만 알아 건너는 데 드는 시간이 없다)
@@ -83,6 +87,7 @@ SEOUL_NAME_M = 120            # 이름(조각)이 같은 정류장을 찾는 범
 SEOUL_NEAR_M = 60             # 이름이 달라도 같은 정류장으로 보는 범위(이름만 바뀐 정류장 — 남대문세무서 → 명동성당.남대문세무서 41 m)
 SEOUL_MIN_SHARE = 0.6         # 자리의 이만큼은 맞아야 같은 노선으로 본다
 SEOUL_BACK_M = 500            # 서울 노선 차례를 거꾸로 가는 후보는 이만큼 먼 것으로 친다(같은 이름 반대 방향 정류장 가르기)
+STOP_MOVED_M = 15             # 버스 구간 끝이 탐색 때 걷기 끝에서 이보다 옮겨졌으면 그 걷기를 다시 잰다(_bus_stop_walks)
 ALT_ARRIVE_LATE = 15 * 60     # 고른 버스보다 이보다 늦게 닿지 않는 것만
 MAX_ALTERNATIVES = 12         # 안전 상한(응답이 지나치게 커지지 않게) — 2026-10-29 사용자 결정: 같은 구간 다른 버스는 시간 조건에 맞으면 다 보여 준다(웹이 3대까지만 펴 보이고 나머지는 '외 N대')
 BUS_COLORS = {"trunk": "#3d5bab", "branch": "#5bb025", "express": "#e60012", "circular": "#f2b70a",
@@ -96,6 +101,10 @@ _exits = journey_data.read(journey_data.EXITS)
 EXIT_ROAD: dict[tuple[float, float], tuple[tuple[float, float], tuple[float, float]]] = {
     (row[1], row[0]): ((row[3], row[2]), (row[5], row[4]))
     for rows in cast("dict[str, list[list[float]]]", journey_data.read_optional(journey_data.EXIT_ROADS, {})).values() for row in rows}
+# (노선, 역) → 그 노선 승강장 점 (lat, lng) — 출발 · 도착 역의 출구를 탈(내린) 노선 승강장에서 가까운 쪽으로 다시 고를 때(_platform_exits)
+PLATFORM: dict[tuple[str, int], tuple[float, float]] = {
+    (key.rsplit(":", 1)[0], int(key.rsplit(":", 1)[1])): (pt[1], pt[0])
+    for key, pt in cast("dict[str, dict[str, list[float]]]", journey_data.read_optional(journey_data.TRACK_SHAPES, {}) or {}).get("stops", {}).items()}
 STATIONS = {n["id"]: n for n in _metro["nodes"]}
 ADJ: dict[str, dict[int, set[int]]] = defaultdict(lambda: defaultdict(set))
 for key in _data["hops"]:
@@ -429,6 +438,9 @@ SEOUL: dict[int, SeoulRun] = seoul_runs(
     BPATS, BROUTES, BSTOPS, cast("list[Row]", _seoul_routes.get("routes", [])),
     {str(row["id"]): row for row in cast("list[Row]", _catalog.get("stops", ()))} if BUS else {}, BSTOPS_RAW)
 BUS_AT = bus_boardings(BPATS, BROUTES, SEOUL)
+# 서울 정류장 id → (lat, lng): 버스가 실제로 서는 자리. KTDB 는 길 양쪽 정류장을 하나로 합친 곳이 있어(노들섬 — 03340 · 03341 이
+# 한 점, bus-stop-fix 가 동쪽 03341 자리에 옮겨 둠) 그 점으로 그리면 남쪽 가는 버스도 길 건너편에 내린다(2026-11-30 운영 재현)
+SEOUL_AT: dict[str, tuple[float, float]] = {str(row["id"]): (row["lat"], row["lng"]) for row in cast("list[Row]", _catalog.get("stops", ()))}
 _bgrid: dict[tuple[int, int], list[int]] = defaultdict(list)
 for _i, (_, _la, _lo) in enumerate(BSTOPS):
     _bgrid[(int(_la / 0.0027), int(_lo / 0.0034))].append(_i)
@@ -465,16 +477,30 @@ def _bus_shaped(pi: int) -> bool:
     return bool(sh and len(sh[1]) == len(BPATS[pi]["s"]))
 
 
+def _stop_point(pi: int, pos: int) -> tuple[float, float]:
+    """패턴 pi 의 pos 번째 자리에서 버스가 서는 곳 (lat, lng): 서울 버스 자료로 맞춘 정류장이 있으면 그 좌표(방향마다 다른 정류장),
+    없으면 탐색 자료(KTDB) 정류장 좌표."""
+    run = SEOUL.get(pi)
+    spot = run[1][pos] if run is not None else None
+    at = SEOUL_AT.get(spot[0]) if spot is not None else None
+    if at is not None:
+        return at
+    stop = BSTOPS[BPATS[pi]["s"][pos]]
+    return (stop[1], stop[2])
+
+
 def _bus_path(pi: int, k: int, j: int) -> list[list[float]]:
     """Where the bus goes from its k-th to its j-th stop: along the roads when shaped, else stop to stop.
 
     Starts and ends at the stops themselves: the shape's own stop points came from matching the
     (often rounded) coordinates onto the road and sat up to ~140 m off (643 at 사당역), so the road
-    path is cut where it passes closest to each stop, between its neighbouring stops' points."""
+    path is cut where it passes closest to each stop, between its neighbouring stops' points.
+    타는 · 내리는 정류장은 _stop_point(그 방향 서울 정류장 — 길 양쪽이 합쳐진 KTDB 정류장이면 바른 쪽), 사이 정류장은 KTDB 그대로."""
     p, sh = BPATS[pi], BUS_SHAPES.get(str(pi))
-    a, b = [BSTOPS[p["s"][k]][2], BSTOPS[p["s"][k]][1]], [BSTOPS[p["s"][j]][2], BSTOPS[p["s"][j]][1]]
+    (alat, alng), (blat, blng) = _stop_point(pi, k), _stop_point(pi, j)
+    a, b = [alng, alat], [blng, blat]
     if not (sh and len(sh[1]) == len(p["s"])):
-        return [[BSTOPS[i][2], BSTOPS[i][1]] for i in p["s"][k:j + 1]]
+        return [a, *[[BSTOPS[i][2], BSTOPS[i][1]] for i in p["s"][k + 1:j]], b]
     line, at = _decode(sh[0]), sh[1]
 
     def closest(stop: list[float], lo: int, hi: int) -> int:
@@ -584,9 +610,9 @@ for _sid in STATIONS:
             EXIT_REF[(_sid, _i)] = _ref
 
 
-def _walk_table(origin: tuple[float, float], nodes: list[Node], reverse: bool = False) -> dict[Node, Walk]:
-    """Walking seconds between a place and each node (a station's best exit, or a bus stop):
-    {node: (seconds, metres, exit, lat, lng)}."""
+def _walk_ways(origin: tuple[float, float], nodes: list[Node], reverse: bool = False) -> dict[Node, list[tuple[float, Walk]]]:
+    """Walking between a place and every way into each node (each exit of a station, or a bus stop):
+    {node: [(OSRM 초, (seconds, metres, exit, lat, lng))]} — 못 가는 칸은 뺀다."""
     pts = [(n, p) for n in nodes for p in (_points(n[1]) if n[0] == "at" else [(BSTOPS[n[1]][1], BSTOPS[n[1]][2], "")])]
     coords = [f"{origin[1]:.6f},{origin[0]:.6f}"] + [f"{p[1]:.6f},{p[0]:.6f}" for _, p in pts]
     q = ("sources=" + ";".join(str(i) for i in range(1, len(coords))) + "&destinations=0") if reverse else \
@@ -603,7 +629,18 @@ def _walk_table(origin: tuple[float, float], nodes: list[Node], reverse: bool = 
     for (n, p), s, m in zip(pts, dur, dist):
         if s is not None:
             found[n].append((s, (round(s), round(m or 0), p[2], p[0], p[1])))
-    return {n: _pick_exit(origin, ways) for n, ways in found.items()}
+    return dict(found)
+
+
+def _picked(origin: tuple[float, float], ways: dict[Node, list[tuple[float, Walk]]]) -> dict[Node, Walk]:
+    """_walk_ways → 노드마다 걷기 하나(_pick_exit)."""
+    return {n: _pick_exit(origin, w) for n, w in ways.items()}
+
+
+def _walk_table(origin: tuple[float, float], nodes: list[Node], reverse: bool = False) -> dict[Node, Walk]:
+    """Walking seconds between a place and each node (a station's best exit, or a bus stop):
+    {node: (seconds, metres, exit, lat, lng)}."""
+    return _picked(origin, _walk_ways(origin, nodes, reverse))
 
 
 def _with_access(table: dict[Node, Walk]) -> dict[Node, Walk]:
@@ -642,6 +679,59 @@ def _pick_exit(place: tuple[float, float], ways: list[tuple[float, Walk]]) -> Wa
     fastest = min(ways, key=lambda sw: sw[0])
     near = [sw for sw in ways if sw[0] <= fastest[0] + EXIT_TIE_S and not _across(place, (sw[1][3], sw[1][4]))]
     return min(near, key=lambda sw: sw[0])[1] if near else fastest[1]
+
+
+def _inside_sec(line: str, sid: int, exit_pt: tuple[float, float]) -> float | None:
+    """그 노선 승강장 점 → 출구 역 안 걷기 초(직선 × WALK_DETOUR ÷ WALK_SPEED — 역 안 통로 자료가 없다). 승강장 점을 모르면 None."""
+    platform = PLATFORM.get((line, sid))
+    return None if platform is None else _meters(platform, exit_pt) * WALK_DETOUR / WALK_SPEED
+
+
+def _repick(place: tuple[float, float], ways: list[tuple[float, Walk]], line: str, sid: int) -> tuple[int, Walk] | None:
+    """한 역 출구들 가운데 땅 위 걷기 + 그 노선 승강장에서 역 안 걷기가 가장 빠른 것(큰길 건너편 비김 규칙은 _pick_exit 그대로)
+    → (땅 위 초 + 역 안 초, 고른 걷기). 승강장 점을 모르거나 출구 걷기가 없으면 None(탐색의 STATION_ACCESS 그대로)."""
+    if (line, sid) not in PLATFORM or not ways:   # 걷기 표에 없는 역(경유지 뒤를 다시 잰 걷기 등)도 그대로
+        return None
+    # 출구 번호가 같은 출구가 한 역에 둘 이상일 수 있어(서울역 1번 · 1호선 쪽과 공항철도 쪽) 자리(lat, lng)로 짝짓는다
+    inside = {(w[3], w[4]): cast("float", _inside_sec(line, sid, (w[3], w[4]))) for _, w in ways}
+    walk = _pick_exit(place, [(sec + inside[(w[3], w[4])], w) for sec, w in ways])
+    return walk[0] + round(inside[(walk[3], walk[4])]), walk
+
+
+def _platform_exits(rows: list[Row], start_ways: dict[Node, list[tuple[float, Walk]]], goal_ways: dict[Node, list[tuple[float, Walk]]],
+                    origin: tuple[float, float], dest: tuple[float, float], t0: float) -> list[Row]:
+    """길을 정한 뒤 첫 걷기(→ 타는 역) · 끝 걷기(내린 역 →)의 출구를 그 노선 승강장 기준으로 다시 고른다(2026-11-30 아테나 결정 A —
+    종로3가 1호선에서 내려 인사동으로 가는데 5호선 쪽 5번 출구로 나갔다). 걷기 초는 땅 위 + 역 안(STATION_ACCESS 90초 대신),
+    미터는 땅 위 그대로. 끝 걷기가 바뀌면 도착 시각도 그만큼, 첫 걷기가 바뀌면 떠날 때 · 첫 열차 기다림도 고친다 — 다만 첫 걷기가 늘어
+    고른 열차를 놓치게 되면(기다림보다 더 늘면) 그 걷기는 그대로 둔다. 탐색 비용에는 넣지 않는다(작은 변경 먼저). rows 를 고쳐 그대로 돌려준다."""
+    for r in rows:
+        legs = r["legs"]
+        if len(legs) < 2:
+            continue
+        first, ride = legs[0], legs[1]
+        if first["type"] == "walk" and "to" in first and "point" in first and ride["type"] == "ride":
+            sid = ride["stations"][0]
+            picked = _repick(origin, start_ways.get(("at", sid), []), ride["line"], sid)
+            if picked is not None:
+                seconds, walk = picked
+                grow = seconds - first["seconds"]
+                if grow <= ride.get("wait", 0):
+                    name = first["to"]
+                    first.update(seconds=seconds, metres=walk[1], exit=walk[2], point=(walk[3], walk[4]),
+                                 label=f"{name}역{f' {walk[2]}번 출구' if walk[2] else ''}까지")
+                    ride["wait"] = ride.get("wait", 0) - grow
+                    r["leave"] = max(t0, ride["_dep"] - seconds)
+        last, ride = legs[-1], legs[-2]
+        if last["type"] == "walk" and "from" in last and "point" in last and ride["type"] == "ride":
+            sid = ride["stations"][-1]
+            picked = _repick(dest, goal_ways.get(("at", sid), []), ride["line"], sid)
+            if picked is not None:
+                seconds, walk = picked
+                name = last["from"]
+                r["arrive"] += seconds - last["seconds"]
+                last.update(seconds=seconds, metres=walk[1], exit=walk[2], point=(walk[3], walk[4]),
+                            label=f"{name}역{f' {walk[2]}번 출구' if walk[2] else ''}에서 목적지까지")
+    return rows
 
 
 # ---- live trains ---------------------------------------------------------------------------
@@ -765,8 +855,10 @@ def _node_name(n: Node) -> str:
 
 def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live: Live, penalty: int,
             banned: frozenset[Node] = frozenset(), modes: frozenset[str] = frozenset({"subway", "bus"}),
-            ceiling: float = math.inf, toward: tuple[float, float] | None = None, stop_at: float = math.inf) -> Row | None:
+            ceiling: float = math.inf, toward: tuple[float, float] | None = None, walk_weight: float = 1.0,
+            stop_at: float = math.inf) -> Row | None:
     """stop_at: 이 시각(time.time())을 넘기면 찾다 말고 None — 요청이 이미 끝난 탐색이 일꾼을 붙잡지 않게.
+    walk_weight: 걷는 초(출발 · 도착 · 갈아타며 걷기)를 비용에 이만큼 곱해 넣는다(LESS_WALK_WEIGHT — 시각은 실제 초 그대로).
     A* (Dijkstra when `toward`, the destination, is not given) over stations ("at", sid), bus stops ("bs", stop) and subway riding states
     (line, from, to, end); cost = arrival time (epoch seconds) + a penalty per boarding after the first.
     ("at"/"bs", id) is getting off there; ("at"/"bs", id, "w") is arriving on foot, which may board
@@ -824,7 +916,7 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
             continue
         if node[0] == "bs" and "bus" not in modes or node[0] == "at" and "subway" not in modes:
             continue
-        push((*node, "w"), T0 + w[0], T0 + w[0], ("start", None, {"w": w}), 0)
+        push((*node, "w"), T0 + w[0] * walk_weight, T0 + w[0], ("start", None, {"w": w}), 0)
     finish, pops = False, 0
     while heap:
         pops += 1
@@ -842,7 +934,7 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
         kind = back[s][0]
         if kind in ("alight", "bus") and s in goal:   # walk to the goal straight off a train or bus
             g = goal[s]
-            push(("goal",), cost + g[0], t + g[0], ("end", s, {"w": g}), changes)
+            push(("goal",), cost + g[0] * walk_weight, t + g[0], ("end", s, {"w": g}), changes)
         if s[0] == "at":
             sid = s[1]
             if "subway" in modes:
@@ -878,7 +970,7 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
             if kind == "alight" and "bus" in modes:
                 for stop, m, pt in STATION_BUS.get(sid, ()):
                     w = _walk_sec(m) + STATION_ACCESS
-                    push(("bs", stop, "w"), cost + w, t + w, ("walk", s, {"seconds": w, "metres": round(m * WALK_DETOUR), "a": pt,
+                    push(("bs", stop, "w"), cost + w * walk_weight, t + w, ("walk", s, {"seconds": w, "metres": round(m * WALK_DETOUR), "a": pt,
                                                                      "b": (BSTOPS[stop][1], BSTOPS[stop][2]),
                                                                      "exit": EXIT_REF.get((sid, stop), "")}), changes)
         elif s[0] == "bs":
@@ -907,12 +999,12 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
             if kind == "bus":
                 for j, m in BUS_WALK[stop]:
                     w = _walk_sec(m)
-                    push(("bs", j, "w"), cost + w, t + w, ("walk", s, {"seconds": w, "metres": round(m * WALK_DETOUR),
+                    push(("bs", j, "w"), cost + w * walk_weight, t + w, ("walk", s, {"seconds": w, "metres": round(m * WALK_DETOUR),
                          "a": (BSTOPS[stop][1], BSTOPS[stop][2]), "b": (BSTOPS[j][1], BSTOPS[j][2])}), changes)
                 if "subway" in modes:
                     for sid, m, pt in BUS_STATION.get(stop, ()):
                         w = _walk_sec(m) + STATION_ACCESS
-                        push(("at", sid, "w"), cost + w, t + w, ("walk", s, {"seconds": w, "metres": round(m * WALK_DETOUR),
+                        push(("at", sid, "w"), cost + w * walk_weight, t + w, ("walk", s, {"seconds": w, "metres": round(m * WALK_DETOUR),
                              "a": (BSTOPS[stop][1], BSTOPS[stop][2]), "b": pt,
                              "exit": EXIT_REF.get((sid, stop), "")}), changes)
         else:
@@ -1079,14 +1171,18 @@ def _gather(when: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], des
     # 탐색은 끝나는 대로 받는다(2026-11-09): 전에는 workers*2 개 묶음을 내고 묶음의 가장 느린 탐색까지 기다린 뒤 다음 묶음을 내서
     # 그동안 일꾼이 놀았다. 이제 하나가 끝나면 그 결과에서 나온 탐색을 바로 넣어 일꾼 몫(workers*2)을 늘 채운다.
     got: list[tuple[int, Row]] = []   # (낸 차례, 결과) — 끝나는 차례는 그때그때 달라 마지막에 낸 차례로 줄 세운다(같은 입력 → 같은 답)
-    seen_sigs, tried = cast("set[tuple[Any, ...]]", set()), cast("set[tuple[frozenset[str], frozenset[Node], int]]", set())
+    seen_sigs, tried = cast("set[tuple[Any, ...]]", set()), cast("set[tuple[frozenset[str], frozenset[Node], int, float]]", set())
     t_start, best_arrive = time.monotonic(), math.inf
     end = t_start + seconds
-    queue: list[tuple[frozenset[str], frozenset[Node], int]] = [(both, frozenset(), TIE_PENALTY), (both, frozenset(), TRANSFER_PENALTY)]
+    # 줄 한 칸: (탈것, 뺀 노선, 환승 벌점, 걷기 가중치)
+    less_walk: tuple[frozenset[str], frozenset[Node], int, float] = (subway, frozenset(), TIE_PENALTY, LESS_WALK_WEIGHT)   # 덜 걷는 길(지하철만 — 싸다)
+    queue: list[tuple[frozenset[str], frozenset[Node], int, float]] = [
+        (both, frozenset(), TIE_PENALTY, 1.0), (both, frozenset(), TRANSFER_PENALTY, 1.0), less_walk]
     if BUS:
         # 지하철만 탐색을 맨 앞에(2026-11-27): 버스 든 탐색 1회는 수백 ms, 지하철만은 수십 ms 라 동시 요청이 몰려도
-        # 요청마다 첫 차례(rank 0)로 이것부터 끝나 '경로 없음'이 되지 않는다(동시 8개 재현 — 계획서 20261127 route-budget)
-        queue = [(subway, frozenset(), TIE_PENALTY), *queue, (bus, frozenset(), TIE_PENALTY)]
+        # 요청마다 첫 차례(rank 0)로 이것부터 끝나 '경로 없음'이 되지 않는다(동시 8개 재현 — 계획서 20261127 route-budget).
+        # 덜 걷는 길도 지하철만이라 바로 뒤에 — 버스 든 탐색이 예산을 다 써도 돈다
+        queue = [(subway, frozenset(), TIE_PENALTY, 1.0), less_walk, *queue[:2], (bus, frozenset(), TIE_PENALTY, 1.0)]
     searches = 0
     running: dict[int, tuple[int, frozenset[str], frozenset[Node]]] = {}   # 스트림 번호 → (낸 차례, 탈것, 뺀 노선)
     try:
@@ -1094,12 +1190,13 @@ def _gather(when: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], des
             now = time.monotonic()
             wait_until = end if seen_sigs else end + grace
             while now < end and queue and len(running) < max(1, workers) * 2 and searches < MAX_SEARCHES:   # 일꾼 0(차례로)도 둘씩
-                modes, banned, pen = item = queue.pop(0)
+                modes, banned, pen, weight = item = queue.pop(0)
                 if item in tried:
                     continue
                 tried.add(item)
-                ceiling = best_arrive + ROUTE_SLACK + 2 * TRANSFER_PENALTY
-                job = (when, start, goal, live, pen, banned, modes, ceiling, dest)
+                # 걷기 가중치가 있으면 비용이 시각보다 커서 도착 시각 상한으로 자르지 않는다(늦게 닿는 길은 아래 ROUTE_SLACK 이 거른다)
+                ceiling = best_arrive + ROUTE_SLACK + 2 * TRANSFER_PENALTY if weight == 1.0 else math.inf
+                job = (when, start, goal, live, pen, banned, modes, ceiling, dest, weight)
                 running[stream.submit(job, time.time() + (wait_until - now))] = (searches, modes, banned)
                 searches += 1
             if not running or now >= wait_until:
@@ -1117,7 +1214,7 @@ def _gather(when: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], des
             if len(banned) < 3:   # route around each line or bus of this one
                 for l in r["legs"]:
                     if l["type"] != "walk":
-                        queue.append((modes, banned | {l["_ban"][1]}, TIE_PENALTY))
+                        queue.append((modes, banned | {l["_ban"][1]}, TIE_PENALTY, 1.0))
     finally:
         stream.close()
     found: list[Row] = []
@@ -1146,6 +1243,56 @@ def _distinct(found: list[Row]) -> list[Row]:
     return _undominated(list(groups.values()))
 
 
+def _walk_ends(legs: list[Row], i: int, origin: tuple[float, float], dest: tuple[float, float]) -> tuple[tuple[float, float], tuple[float, float], bool]:
+    """걷기 legs[i] 의 그릴 끝 (a, b, 버스 끝 때문에 탐색 때 끝에서 STOP_MOVED_M 넘게 옮겨졌나). 버스와 이어지면 그 버스 선의 끝 ·
+    처음(정류장이 선 위에 있다 — KTDB 의 사분의 일은 좌표가 반올림이라 정류장 좌표로 잇으면 ~100 m 떨어졌다, 643 사당역 132 m)."""
+    leg = legs[i]
+    if "a" in leg:
+        a, b = cast("tuple[float, float]", leg["a"]), cast("tuple[float, float]", leg["b"])
+    elif "to" in leg:
+        a, b = origin, cast("tuple[float, float]", leg["point"])
+    else:
+        a, b = cast("tuple[float, float]", leg["point"]), dest
+    moved = False
+    nxt, prv = (legs[i + 1] if i + 1 < len(legs) else None), (legs[i - 1] if i else None)
+    if nxt and nxt["type"] == "bus" and nxt.get("path"):
+        there = (nxt["path"][0][1], nxt["path"][0][0])
+        moved, b = _meters(b, there) > STOP_MOVED_M, there
+    if prv and prv["type"] == "bus" and prv.get("path"):
+        there = (prv["path"][-1][1], prv["path"][-1][0])
+        moved, a = moved or _meters(a, there) > STOP_MOVED_M, there
+    return a, b, moved
+
+
+def _bus_stop_walks(rows: list[Row], origin: tuple[float, float], dest: tuple[float, float], t0: float) -> list[Row]:
+    """버스 선 끝이 탐색 때 걷기 끝과 다른 걷기(_stop_point 가 바른 쪽 서울 정류장으로 옮긴 곳)는 그 정류장에서 다시 잰다 —
+    초 · 미터 · 길(2026-11-30 사용자 결정 A). 마지막 걷기면 도착 시각도 그만큼, 다음이 탈것이면 그 기다림에서 빼고(첫 걷기는 떠날 때도)
+    — 늘어 고른 탈것을 놓치게 되면(기다림보다 더 늘면) 초 · 미터는 그대로 둔다(_platform_exits 와 같은 규칙). 잰 길은 _shaped 가 쓴다.
+    rows 를 고쳐 그대로 돌려준다."""
+    for r in rows:
+        legs = r["legs"]
+        for i, leg in enumerate(legs):
+            if leg["type"] != "walk":
+                continue
+            a, b, moved = _walk_ends(legs, i, origin, dest)
+            if not moved:
+                continue
+            path, seconds, metres, road = walk_path(a, b)
+            leg["_walk"] = (path, road)
+            grow = seconds - leg["seconds"]
+            nxt = legs[i + 1] if i + 1 < len(legs) else None
+            if nxt is None:
+                r["arrive"] += grow
+            elif nxt["type"] != "walk" and grow <= nxt.get("wait", 0):
+                nxt["wait"] = nxt.get("wait", 0) - grow
+                if i == 0:
+                    r["leave"] = max(t0, nxt["_dep"] - seconds)
+            else:
+                continue
+            leg.update(seconds=seconds, metres=metres)
+    return rows
+
+
 def _shaped(found: list[Row], origin: tuple[float, float], dest: tuple[float, float], when: datetime,
             goal: dict[Node, Walk] | None = None) -> list[Row]:
     """길들 → 응답의 plans 칸(태그 · 걷기 모양 · 분 · 환승 …, 차례를 고를 때 쓰는 _arrive 붙임). goal: 목적지 걷기 표 — 마지막 탈것의 다른 버스 후보를 가를 때."""
@@ -1165,18 +1312,15 @@ def _shaped(found: list[Row], origin: tuple[float, float], dest: tuple[float, fl
         legs = r["legs"]
         first_ride = next((l for l in legs if l["type"] != "walk"), None)
         for i, l in enumerate(legs):
-            if l["type"] == "walk":   # walking geometry
-                a, b = (l.pop("a"), l.pop("b")) if "a" in l else (origin, l["point"]) if "to" in l else (l["point"], dest)
-                # to and from a bus: where its drawn path starts / ends (the stop on the kerb of its
-                # road), not the stop's own coordinates — a quarter of KTDB's are rounded to 3
-                # decimals or fewer, so the walk ended ~100 m from where the bus was drawn boarding
-                # (643 at 사당역 132 m, 2016 at 신촌 142 m)
-                nxt, prv = (legs[i + 1] if i + 1 < len(legs) else None), (legs[i - 1] if i else None)
-                if nxt and nxt["type"] == "bus" and nxt.get("path"):
-                    b = (nxt["path"][0][1], nxt["path"][0][0])
-                if prv and prv["type"] == "bus" and prv.get("path"):
-                    a = (prv["path"][-1][1], prv["path"][-1][0])
-                l["path"], _, _, l["road"] = walk_path(a, b)
+            if l["type"] == "walk":   # walking geometry — 버스와 이어지면 그 버스 선 끝에서(_walk_ends)
+                measured = l.pop("_walk", None)   # _bus_stop_walks 가 이미 잰 길
+                if measured is not None:
+                    l["path"], l["road"] = measured
+                else:
+                    a, b, _ = _walk_ends(legs, i, origin, dest)
+                    l["path"], _, _, l["road"] = walk_path(a, b)
+                l.pop("a", None)
+                l.pop("b", None)
                 l.pop("point", None)
             else:
                 if l["type"] == "bus" and l.get("_arr") is not None and not l.get("_stay"):   # 같은 구간 다른 버스는 보여 줄 길을 고른 뒤 _finish 에서 찾는다(타는 정류장 · 내리는 정류장 · 정류장에 닿은 때 · 떠난 때 · 닿은 때)
@@ -1330,15 +1474,16 @@ def plan(origin: tuple[float, float], dest: tuple[float, float], when: datetime,
          open_stream: Callable[[], SearchStream] | None = None) -> Row:
     """run_batch(jobs, seconds): 탐색 여럿을 나란히(JourneyPlanner._run_batch), workers: 늘 workers*2 개씩 돌린다.
     open_stream: 끝나는 대로 받는 통로(JourneyPlanner.open_stream) — 없으면 run_batch 로 묶어 돌린다(_BatchStream)."""
-    start = _with_access(_walk_table(origin, _near_nodes(origin)))
-    goal = _with_access(_walk_table(dest, _near_nodes(dest), reverse=True))
+    start_ways, goal_ways = _walk_ways(origin, _near_nodes(origin)), _walk_ways(dest, _near_nodes(dest), reverse=True)
+    start, goal = _with_access(_picked(origin, start_ways)), _with_access(_picked(dest, goal_ways))
     straight = _meters(origin, dest)
     t_begin = time.monotonic()
     # close enough to just walk
     walk = walk_path(origin, dest) if straight < 2500 else None
     stream = open_stream() if open_stream else _BatchStream(run_batch)
     found, searches = _gather(when, start, goal, dest, live, stream, workers, SEARCH_SECONDS, EMPTY_GRACE)
-    plans = _shaped(_distinct(found), origin, dest, when, goal)
+    found = _distinct(_platform_exits(found, start_ways, goal_ways, origin, dest, when.timestamp()))
+    plans = _shaped(_bus_stop_walks(found, origin, dest, when.timestamp()), origin, dest, when, goal)
     if walk:   # close enough to just walk
         path, sec, metres, road = walk
         if _shows_walk([p["_arrive"] for p in plans], sec, when.timestamp()):
@@ -1572,12 +1717,14 @@ def plan_via(origin: tuple[float, float], via: tuple[float, float], dest: tuple[
     그 길이 경유지에 닿은 시각(+ 갈아타기 여유)부터 뒤 구간 가장 빠른 길을 같은 탈것으로(없으면 둘 다로) 찾아 이어 붙인다.
     경유지가 역 · 정류장이면(_via_nodes) 앞 구간은 그 역 · 정류장에 닿으면 끝, 뒤 구간은 내린 자리에서 탐색의 갈아타기 규칙대로 출발한다.
     이어 붙인 길에 거르기 · 태그 · 5개 고르기 · 환승 많은 길 뒤로를 그대로 쓴다. 응답 모양은 plan 과 같다."""
-    start = _with_access(_walk_table(origin, _near_nodes(origin)))
+    start_ways = _walk_ways(origin, _near_nodes(origin))
+    start = _with_access(_picked(origin, start_ways))
     stops = _via_nodes(via)
     to_via = {n: cast("Walk", (0, 0, "", *_node_point(n))) for n in stops} if stops else \
         _with_access(_walk_table(via, _near_nodes(via), reverse=True))
     from_via = _with_access(_walk_table(via, _near_nodes(via)))
-    goal = _with_access(_walk_table(dest, _near_nodes(dest), reverse=True))
+    goal_ways = _walk_ways(dest, _near_nodes(dest), reverse=True)
+    goal = _with_access(_picked(dest, goal_ways))
     t_begin = time.monotonic()
     t0 = when.timestamp()
     # 구간이 걸어갈 만큼 가까우면 걷기도 그 구간 길 하나(plan 의 걸어가기와 같은 기준). 걷기 조회(OSRM)는 탐색 전에 다 하고
@@ -1606,7 +1753,7 @@ def plan_via(origin: tuple[float, float], via: tuple[float, float], dest: tuple[
         if not todo or left <= 0:
             continue
         jobs = [(at, _start_walks(starts[i]) or from_via, goal, live if (at - when).total_seconds() < REALTIME_HORIZON else {}, TIE_PENALTY,
-                 cast("frozenset[Node]", frozenset()), modes, math.inf, dest)
+                 cast("frozenset[Node]", frozenset()), modes, math.inf, dest, 1.0)
                 for (i, modes), at in ((item, datetime.fromtimestamp(readies[item[0]], KST)) for item in todo)]
         searches += len(jobs)
         for (i, _modes), r in zip(todo, run_batch(jobs, left)):
@@ -1624,7 +1771,8 @@ def plan_via(origin: tuple[float, float], via: tuple[float, float], dest: tuple[
         joined += [_via_join(first, second, via, starts[i]) for second in seconds_]
     best = min((r["arrive"] for r in joined), default=math.inf)
     joined = [r for r in joined if r["arrive"] <= best + ROUTE_SLACK]
-    return _finish(_shaped(_distinct(joined), origin, dest, when, goal), when, _meters(origin, dest), searches, t_begin, goal)
+    joined = _platform_exits(joined, start_ways, goal_ways, origin, dest, t0)
+    return _finish(_shaped(_bus_stop_walks(_distinct(joined), origin, dest, t0), origin, dest, when, goal), when, _meters(origin, dest), searches, t_begin, goal)
 
 
 def _start_walks(start: dict[Node, tuple[Walk, Row | None]] | None) -> dict[Node, Walk]:

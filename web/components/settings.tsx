@@ -3,6 +3,7 @@
 // 첫 화면 코드라 한 파일에 모았다(파일이 늘면 요청이 는다) — 본체가 preact 와 같은 단계에서 요청한다.
 import type { ComponentChildren } from 'preact';
 import { MenuItem, SettingSwitch } from './drawer.tsx';
+import { EVENT_PIN } from './icons.tsx';
 import { LoginButton } from './login_button.tsx';
 
 export const ICON = {
@@ -18,6 +19,7 @@ export const ICON = {
   saver: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2M7 10v4M10 10v4"/></svg>,
   tickets: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2z"/><path d="M15 6v12" stroke-dasharray="2 2.4"/></svg>,
   device: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>,
+  events: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{EVENT_PIN}</svg>,
   sources: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg>,
 };
 
@@ -92,6 +94,12 @@ export const DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver }:DeviceSe
   <SettingSwitch id="toggleSaver" name="절전" note="움직임을 조금 덜 부드럽게 · 배터리 아낌" icon={<Icon>{ICON.saver}</Icon>} pressed={saver} onClick={onSaver} />
 </>;
 
+// ---- 지도에 보기 쪽(켜고 끄는 지도 층 · 기본 꺼짐) ----
+export interface MapLayerSettingsProps { events:boolean; onEvents?:() => void }
+export const MapLayerSettings = ({ events, onEvents }:MapLayerSettingsProps) => <>
+  <SettingSwitch id="toggleEvents" name="문화행사" note="오늘 하는 서울 공연 · 전시 · 축제를 지도에" icon={<Icon>{ICON.events}</Icon>} pressed={events} onClick={onEvents} />
+</>;
+
 // ---- 데이터 출처 쪽 ----
 const Out = ({ href, children }:{ href:string; children:ComponentChildren }) => <a href={href} target="_blank" rel="noopener">{children}</a>;
 const SourceLink = ({ href, children }:{ href:string; children:ComponentChildren }) => <span class="source-link"><Out href={href}>{children}</Out></span>;
@@ -101,6 +109,7 @@ export const SourceList = () => <ul class="source-list">
   <li><b>버스 노선 · 정류장</b><span>서울특별시 열린데이터광장 버스 노선 · 정류소 정보 · 공공누리 제1유형(출처표시)</span><SourceLink href="https://data.seoul.go.kr/">data.seoul.go.kr</SourceLink></li>
   <li><b>실시간 버스 위치 · 도착</b><span>서울특별시 버스 정보 API(ws.bus.go.kr)</span></li>
   <li><b>날씨</b><span>기상청 단기예보 조회서비스(공공데이터포털) 초단기실황 · 초단기예보 · 공공누리 제1유형(출처표시)</span><SourceLink href="https://www.data.go.kr/data/15084084/openapi.do">data.go.kr</SourceLink></li>
+  <li><b>문화행사</b><span>서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)</span><SourceLink href="https://data.seoul.go.kr/">data.seoul.go.kr</SourceLink></li>
   <li><b>배경 지도 · 선로</b><span><Out href="https://openmaptiles.org/">© OpenMapTiles</Out> · <Out href="https://www.openstreetmap.org/copyright">© OpenStreetMap</Out> 기여자(ODbL) · 지도 타일 OpenFreeMap</span></li>
 </ul>;
 
@@ -115,6 +124,7 @@ export const AccountRows = () => <>
 </>;
 export const MenuNav = () => <>
   <MenuItem page="menuModes" name="도시 모드" icon={<Icon>{ICON.simcity}</Icon>} />
+  <MenuItem page="menuMapShow" name="지도에 보기" icon={<Icon>{ICON.events}</Icon>} />
   <MenuItem page="menuDevice" name="성능 · 배터리" icon={<Icon>{ICON.device}</Icon>} />
   <MenuItem page="menuSources" name="데이터 출처" icon={<Icon>{ICON.sources}</Icon>} />
 </>;

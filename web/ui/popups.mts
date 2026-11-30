@@ -11,6 +11,8 @@ import { TRAIN_SHEET_CSS } from '../components/train_sheet.tsx';
 import { LIVE_NOTICE_CSS } from '../components/live_notice.tsx';
 import type { TrainRawView, TrainRideView, TrainSheetProps } from './train_sheet.tsx';
 import type { ArrivalCard, ExitItem, StationSheetProps, StationSheetState } from './station_sheet.tsx';
+import { courseView } from '../lib/course.mts';
+import type { CourseResponse, CourseView } from '../lib/course.mts';
 
 // /api/live?arrivals= 응답 한 줄(server/services/live.py index_arrivals — 이 파일이 읽는 칸)
 interface Arrival { line:string; direction:string; heading:string; destination:string; eta:number|null; message:string; express:boolean; last:boolean; receivedAt:string|null }
@@ -139,7 +141,9 @@ export function createPopups({map,maplibregl,planner,colors,age,destLabel,trainP
     sheetUI.following=null;sheetUI.sheetTrain=null;followBtn.hidden=true;
     sheetUI.sheetStation=st;
     // 시트 몸통은 화면 조각(ui/station_sheet.tsx)이 그린다 — 받는 중 · 못 받음 · 받음
-    const view=(state:StationSheetState):StationSheetProps=>({name:st.name,chips:st.lines.map(x=>({name:x.name,color:colors[x.name]||'#52646a'})),exits:exitItems(st),state});
+    // 「오늘 뭐 하지?」: 웹 역 id = 서버 역 id(capital-metro.json nodes 와 같음). 못 받음 · 0곳이면 null(칸 숨김)
+    let course:CourseView|null=null;
+    const view=(state:StationSheetState):StationSheetProps=>({name:st.name,chips:st.lines.map(x=>({name:x.name,color:colors[x.name]||'#52646a'})),exits:exitItems(st),state,course});
     const ready=(d:ArrivalsAnswer):StationSheetState=>({kind:'ready',time:new Date(d.fetchedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}),cards:arrivalCards(st,d)});
     const failed:StationSheetState={kind:'failed'};
     // Open once the arrivals are in, so the sheet rises at its real height instead of jumping from one line.
@@ -148,14 +152,19 @@ export function createPopups({map,maplibregl,planner,colors,age,destLabel,trainP
     let d:ArrivalsAnswer|null=null,err=false;
     const settled=fetch(serverUrl(`./api/live?arrivals=${encodeURIComponent(st.name.replace(/\([^)]*\)/g,''))}`),{cache:'no-store'})
       .then(async r=>{const x:ArrivalsAnswer=await r.json();if(!r.ok||!x.ok)throw Error();d=x},()=>{err=true});
+    const courseAsk=fetch(serverUrl(`./api/course?station=${st.id}`),{cache:'no-store'})
+      .then(async r=>{if(r.ok)course=courseView(await r.json() as CourseResponse)},()=>{});
     await Promise.race([settled,new Promise(r=>setTimeout(r,700))]);
     if(seq!==stationSeq)return;   // another station was tapped meanwhile
     const skeleton:StationSheetState={kind:'loading',rows:Math.min(4,Math.max(2,st.lines.length*2))};
     const first=d?ready(d):err?failed:skeleton;
     const token=openSheetView(body=>{drawStationSheet(body,view(first));return ()=>clearPanel(body)});
     const put=(s:StationSheetState)=>{if(token===sheetUI.sheetToken)drawStationSheet(sheetBody,view(s))};
-    if(!d&&!err){await settled;put(d?ready(d):failed)}
-    if(d){const timer=setInterval(()=>{if(token!==sheetUI.sheetToken)return clearInterval(timer);put(ready(d!))},15000)}
+    let shown=first;
+    const putState=(s:StationSheetState)=>{shown=s;put(s)};
+    courseAsk.then(()=>{if(course)put(shown)});
+    if(!d&&!err){await settled;putState(d?ready(d):failed)}
+    if(d){const timer=setInterval(()=>{if(token!==sheetUI.sheetToken)return clearInterval(timer);putState(ready(d!))},15000)}
   }
   let stationSeq=0;
   document.head.insertAdjacentHTML('beforeend','<style>.station-pop table{border-collapse:collapse;font-size:12px;margin-top:6px;width:100%}.station-pop th{text-align:left;font-weight:700;padding:5px 10px 5px 0;vertical-align:top;white-space:nowrap}.station-pop td{padding:5px 0}.station-pop td div+div{margin-top:2px}.station-pop tr+tr th,.station-pop tr+tr td{border-top:1px solid rgba(120,140,150,.2)}.station-pop .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:5px}.station-pop .muted{color:#7a8a90;font-weight:500}.station-pop .foot{margin-top:8px;font-size:11px}.station-pop .exits{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(120,140,150,.2)}.station-pop .exits .muted{margin-right:4px;font-size:12px}.station-pop .exit{min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#ffd200;color:#1d1d1d;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:1px}.station-pop .exit i{font-style:normal;font-size:10px}</style>');

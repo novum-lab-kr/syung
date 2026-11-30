@@ -134,8 +134,10 @@ class FirstSearchTest(unittest.TestCase):
         stream = SlowStream(delay=10.0)   # 아무것도 끝나지 않는다 — 낸 차례만 본다
         with patch.object(graph, "BUS", ["가짜 버스 자료"]):
             graph._gather(datetime(2026, 11, 9, 14, 0, tzinfo=KST), {}, {}, (37.5, 127.0), {}, stream, 3, 0.05)
-        self.assertEqual([job[6] for job in stream.jobs],
-                         [frozenset({"subway"}), frozenset({"subway", "bus"}), frozenset({"subway", "bus"}), frozenset({"bus"})])
+        # 둘째는 덜 걷는 길(지하철만 · 걷기 가중치 — 2026-11-29 용두 → 개봉)
+        self.assertEqual([(job[6], job[9]) for job in stream.jobs],
+                         [(frozenset({"subway"}), 1.0), (frozenset({"subway"}), graph.LESS_WALK_WEIGHT),
+                          (frozenset({"subway", "bus"}), 1.0), (frozenset({"subway", "bus"}), 1.0), (frozenset({"bus"}), 1.0)])
 
 
 if __name__ == "__main__":

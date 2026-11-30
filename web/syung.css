@@ -404,6 +404,59 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .sheet .station-sheet .exits{display:flex;flex-wrap:wrap;gap:5px;margin-top:var(--space-2)}
 .sheet .station-sheet .exit{min-width:24px;height:24px;padding:0 7px;border-radius:var(--radius-8);background:#ffd200;color:#1d1d1d;font-size:var(--text-12);font-weight:var(--weight-extrabold);display:inline-flex;align-items:center;justify-content:center;gap:2px;box-shadow:var(--shadow-edge-chip)}
 .sheet .station-sheet .exit i{font-style:normal;font-size:var(--text-11)}
+/* 역 시트 「오늘 뭐 하지?」: 노란 칸 하나(제목 · 행사 카드들) — 도착 · 출구 목록 사이에서 한눈에 보이게 */
+/* 「오늘 뭐 하지?」 · 문화행사 정보창 — 노선도 모양(2026-11-29 사용자 B 안): 행사들이 노선 위의 역처럼 굵은 노란 선 · 하얀 역 동그라미(그림) · 제목은 지도 역 이름표 모양 · 분류는 지도 핀과 같은 분류 색 칩(map/events.mts eventKindColor — 그리는 쪽이 style 로 · 아래 분홍은 분류 글자가 없을 때) */
+.sheet .station-sheet .course{position:relative;display:grid;gap:0;margin-top:18px;padding:4px 0 0}
+/* 제목: 실제 역 이름판처럼 띠 한가운데에 둥근 이름판 · 띠는 양옆으로 곧게 칸 끝까지(사용자 지적 2026-11-29) — 목록 세로 노선과는 떼어 둔다(겹쳐 보이지 않게) */
+.sheet .station-sheet .course-h{position:relative;z-index:1;display:flex;align-items:center;margin:0 0 16px}
+.sheet .station-sheet .course-h:before,.sheet .station-sheet .course-h:after{content:"";flex:1;height:12px;background:var(--syung)}
+.sheet .station-sheet .course-h:before{border-radius:6px 0 0 6px}
+.sheet .station-sheet .course-h:after{border-radius:0 6px 6px 0}
+.sheet .station-sheet .course-h span{flex:none;padding:3px 16px 4px;border:3px solid var(--syung);border-radius:var(--radius-pill);background:var(--paper);font-family:var(--round);font-size:var(--text-17);font-weight:var(--weight-regular);line-height:22px;color:var(--ink);box-shadow:var(--shadow-edge-chip)}
+/* 목록 세로 노선: 첫 행사 동그라미 안쪽에서 시작(제목 4 + 이름판 35 + 틈 16 + 행사 위 여백 12 + 20 — 그림 동그라미 · 빈 동그라미 둘 다 가린다) */
+.sheet .station-sheet .course:before{content:"";position:absolute;left:31px;top:87px;bottom:30px;width:8px;border-radius:4px;background:var(--syung)}
+.sheet .station-sheet .course:after{content:"";position:absolute;left:33px;bottom:4px;height:22px;width:4px;background:radial-gradient(circle,var(--secondary) 1.3px,transparent 1.6px) 0 0/4px 6px repeat-y;opacity:.6}
+.sheet .station-sheet .course-place{position:relative;display:flex;align-items:flex-start;gap:var(--space-3);padding:12px 0}
+/* 행사 사이 점선은 글자 쪽에만 — 세로 노선 · 역 동그라미를 가로지르지 않게 */
+.sheet .station-sheet .course-place+.course-place:after{content:"";position:absolute;top:0;left:82px;right:0;border-top:1px dashed var(--rule)}
+.sheet .station-sheet .course-thumb{position:relative;z-index:1;flex:none;width:70px;height:70px;border-radius:50%;border:5px solid var(--paper);outline:3px solid var(--syung);outline-offset:-1px;object-fit:cover;background:var(--selected)}
+/* 행사 목록 썸네일: 동그라미 바탕이 새싹 얼굴 · 그림은 안쪽을 덮는다(못 받으면 img 숨김 → 새싹) */
+.sheet .station-sheet .event-face{overflow:hidden;background:color-mix(in srgb,var(--syung) 30%,var(--paper)) url(brand/faces/sprout-84.png) center/cover no-repeat}
+.sheet .station-sheet .event-face img{display:block;width:100%;height:100%;object-fit:cover}
+/* 그림이 없거나 못 불러오면 그 자리에 빈 역 동그라미 */
+.sheet .station-sheet .course-place:not(:has(.course-thumb:not([hidden]))):before{content:"";position:relative;z-index:1;flex:none;width:28px;height:28px;margin:6px 21px 0;border-radius:50%;background:var(--paper);border:5px solid var(--syung);box-sizing:border-box}
+.sheet .station-sheet .course-text{display:grid;gap:4px;min-width:0;flex:1;padding-top:4px}
+.sheet .station-sheet .course-text b{font-family:var(--round);font-weight:var(--weight-regular);font-size:var(--text-18);line-height:1.25;word-break:keep-all;overflow-wrap:anywhere}
+.sheet .station-sheet .course-text .muted{justify-self:start;padding:1px 9px;border-radius:var(--radius-pill);background:#e8467c;color:#fff;font-size:var(--text-11-5);font-weight:var(--weight-bold);line-height:18px}
+.sheet .station-sheet .course-event{color:var(--secondary);font-size:var(--text-12-5);overflow-wrap:anywhere}
+.sheet .station-sheet .course-link{flex:none;align-self:center;display:inline-flex;align-items:center;height:32px;padding:0 12px;border:2px solid var(--syung);border-radius:var(--radius-pill);background:var(--paper);color:var(--ink);font-size:var(--text-13);font-weight:var(--weight-bold);text-decoration:none}
+.sheet .station-sheet .course-link:hover{background:var(--selected)}
+.sheet .station-sheet .course-where{margin:-8px 0 4px;text-align:center;color:var(--secondary);font-size:var(--text-12-5)}
+.sheet .station-sheet .course:has(.course-where):before{top:107px}   /* 이름판 아래 한 줄만큼 노선을 내린다(첫 동그라미부터) */
+/* 행사 분류 칸 줄(components/event_list.tsx EventKinds): 지도 위쪽 · 내 위치 단추 묶음 왼쪽에 떠 있다 — 길찾기 경로 종류 탭(.jkinds)과 같은 부품
+   자리: 위는 오른쪽 위 단추 묶음과 같은 높이(index.html .maplibregl-ctrl-top-right top 4 + 단추 바깥 10) · 왼쪽은 단추 오른쪽 여백과 같은 10px · 오른쪽 단추 묶음과는 var(--space-2)
+   줄 높이는 단추 한 칸(34 · 손가락 44)과 같아 위아래 끝이 단추와 맞는다 */
+.event-kind-float{--event-ctrl:34px;position:absolute;z-index:3;top:14px;left:10px;right:calc(10px + var(--event-ctrl) + var(--space-2));display:flex;pointer-events:none}
+@media(pointer:coarse){.event-kind-float{--event-ctrl:44px}}
+.event-kind-float[hidden]{display:none}
+.event-kind-float .event-kinds{box-sizing:border-box;height:var(--event-ctrl);align-items:stretch;background:var(--paper);box-shadow:var(--shadow);pointer-events:auto}
+/* 칸 하나: 표 · 이름 · 개수를 가운데 줄에 나란히(사이 var(--space-1)) · 칸 안 좌우 var(--space-2) — 칸 사이도 그 두 배로 고르다 */
+.jkinds.event-kinds button{flex:none;display:inline-flex;align-items:center;gap:var(--space-1);min-height:0;padding:0 var(--space-2);font-size:var(--text-12);line-height:1}
+.jkinds.event-kinds button b{margin-left:0}
+.event-kind-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:16px;height:16px;border-radius:50%}   /* 분류 표: 핀 머리와 같은 색 동그라미 + 흰 그림(칸 줄 바탕은 종이색이라 핀의 흰 테두리는 뺀다 — 다크에서 튄다) */
+.event-kind-mark svg{display:block;width:10px;height:10px}
+/* 칸 줄이 넘치면 가로로 민다: 칸은 줄지 않고 넘친 쪽 끝을 흐리게(밀 수 있다는 표시) */
+.event-kinds-wrap{display:flex;min-width:0;max-width:100%}
+.event-kinds-wrap .event-kinds{max-width:100%;overscroll-behavior-x:contain}
+.event-kinds-wrap[data-more=right] .event-kinds{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.event-kinds-wrap[data-more=left] .event-kinds{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
+.event-kinds-wrap[data-more=both] .event-kinds{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent)}
+/* 오늘 문화행사 목록(components/event_list.tsx): 줄 하나 = 「오늘 뭐 하지?」 카드 모양의 단추 */
+.sheet .station-sheet .event-row{display:flex}   /* 오늘 문화행사 목록 줄: 썸네일 · 글자 칸 전체가 단추(누르면 자세히 보기 모달) */
+.sheet .station-sheet .event-open{display:flex;align-items:flex-start;gap:var(--space-3);flex:1;min-width:0;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sheet .station-sheet .event-open:hover .course-text b{text-decoration:underline}
+.sheet .station-sheet .event-open:focus-visible{outline:2px solid var(--syung-deep);outline-offset:2px;border-radius:var(--radius-8)}
+.sheet .journey .jnear{margin:4px 0 8px}
 
 
 /* ---- 길찾기 (lib/journey-ui.mjs) ---- */
@@ -446,7 +499,6 @@ html[data-theme=dark] .jdot.from{box-shadow:0 0 0 2px #000}
   .identity h1{font-size:var(--text-22)}
 }
 /* phones: pinch to zoom; the +/− buttons only take room */
-@media(pointer:coarse){.maplibregl-ctrl-top-right .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in){display:none}}
 
 /* ==== 길찾기 results (lib/journey-ui.mjs) ==== */
 .jf-status{font-size:var(--text-13);color:var(--secondary);min-height:18px}
@@ -755,6 +807,13 @@ html[data-theme=dark] .rac .lm-train-body path{fill:var(--syung)}html[data-theme
 
 /* my location: under +/−, in the 슝 palette (the control's own icon is a blue sprite) */
 .maplibregl-ctrl-top-right .maplibregl-ctrl-group+.maplibregl-ctrl-group{margin-top:var(--space-2)}
+.maplibregl-ctrl-group .event-toggle[aria-pressed=true],html[data-theme=dark] .maplibregl-ctrl-group .event-toggle[aria-pressed=true]{background:var(--syung)!important;color:var(--syung-ink)!important}   /* 지도 위 문화행사 단추(켜면 내 위치 켬과 같은 노랑) · 다크의 「켜진 지도 단추 글자 노랑」(위 map-toggle 규칙)이 노랑 바탕 위 별을 지우지 않게 다크도 적는다 */
+/* 문화행사 단추는 내 위치 묶음의 아래칸(GeolocateControl 이 단추를 늦게 붙여도 별이 늘 아래 — order) */
+.maplibregl-ctrl-group:has(>.event-ctrl){display:flex;flex-direction:column}
+.event-ctrl{display:contents}
+.maplibregl-ctrl-group .event-ctrl>.map-toggle{order:1;border-top:1px solid var(--rule)!important}
+@media(pointer:coarse){.maplibregl-ctrl-group .event-ctrl .map-toggle{width:44px!important;height:44px!important}}   /* 누르는 곳 44px(내 위치 단추와 같게) */
+html[data-app=map] .event-ctrl{display:none}   /* 앱은 제 설정 스위치를 쓴다(앱 쪽 단추는 보류) */
 .maplibregl-ctrl-geolocate{color:var(--ink)}
 .maplibregl-ctrl-geolocate .maplibregl-ctrl-icon{background-image:none!important;background-color:currentColor;
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='black' stroke='none'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3'/%3E%3C/svg%3E") center/20px 20px no-repeat;
@@ -856,6 +915,44 @@ html[data-theme=dark] .social.apple{box-shadow:inset 0 0 0 1px #5a5a5a}
 .login-msg{margin:10px 0 0;min-height:1.4em;font-size:var(--text-12);color:var(--secondary);text-align:center}
 .login-msg .acct-toast{margin-top:var(--space-1);text-align:left;box-shadow:none;cursor:default}   /* 팝업 안 안내 — 토스트와 같은 모양, 누를 것 없음 */
 @media (prefers-reduced-motion:reduce){.login-card,.login-scrim{transition:none}}
+/* 문화행사 자세히 보기 모달(components/event_modal.tsx): 로그인 팝업 틀 그대로 · 휴대폰에서도 화면 가운데 카드(손잡이 없음) */
+.event-modal{justify-content:center;align-items:center;padding:var(--space-6)}
+.event-modal .login-card{width:min(360px,100%);max-height:calc(100% - 24px);overflow-y:auto;box-sizing:border-box;align-items:stretch;padding:var(--space-3) var(--space-5) var(--space-5);border-radius:var(--radius-27);box-shadow:0 18px 50px rgba(23,30,24,.22);transform:translateY(18px) scale(.97);opacity:0;transition:transform var(--duration-220) var(--ease-standard),opacity var(--duration-180)}
+.event-modal.open .login-card{transform:none;opacity:1}
+.event-modal .login-grab{display:none}
+.em-media{position:relative;margin:var(--space-2) 0 var(--space-3)}
+/* 그림 바탕 · 그림 없음 칸은 슝 새싹 얼굴(연노랑 위) — 서울시 그림 서버가 느려 늦게 오는 동안에도 빈 칸이 아니게(2026-11-29 사용자 「B」) */
+.em-img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--radius-15);background:color-mix(in srgb,var(--syung) 30%,var(--paper)) url(brand/faces/sprout-240.png) center/auto 46% no-repeat}
+.em-face{width:100%;aspect-ratio:16/9;border-radius:var(--radius-15);background:color-mix(in srgb,var(--syung) 30%,var(--paper)) url(brand/faces/sprout-240.png) center/auto 62% no-repeat}
+/* 닫기 X: 그림 오른쪽 위 모서리 안에 X 하나만(바탕 원 · 테두리 없이 — 2026-11-30 사용자 「닫기버튼 좀 심플하게」) · 흰 X 에 그림자로 밝은 그림 위에서도 보이게. 크게 보기의 닫기도 같은 모양.
+   .profile-x 보다 앞에 와도 이기게 .event-modal 을 붙인다 */
+.event-modal .em-x,.event-modal .em-zoom-x{width:36px;height:36px;padding:6px;background:none;color:#fff;box-shadow:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6)) drop-shadow(0 0 6px rgba(0,0,0,.25))}
+.event-modal .em-x{top:6px;right:6px}
+.event-modal .em-x svg,.event-modal .em-zoom-x svg{width:24px;height:24px}
+.event-modal .login-card h2.em-name{margin:0 0 var(--space-2);font-size:var(--text-21);line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
+.em-kind{align-self:flex-start;padding:1px 9px;border-radius:var(--radius-pill);background:#e8467c;color:#fff;font-size:var(--text-11-5);font-weight:var(--weight-bold);line-height:18px}   /* 지도 행사 점 · 목록 분류 칩과 같은 분홍(map/events.mts DOT) */
+.em-facts{display:grid;gap:6px;margin:var(--space-3) 0 0}
+.em-facts div{display:grid;grid-template-columns:3em 1fr;gap:var(--space-2);font-size:var(--text-14)}
+.em-facts dt{color:var(--muted)}
+.em-facts dd{margin:0;overflow-wrap:anywhere}
+/* 맨 아래 단추 줄: 「가는 길」(노랑 주) + 「행사 홈페이지」(연한 바탕 보조) 나란히 · 한 칸이 140px 보다 좁아지면 위아래(열차 바꾸기 확인 .rg-swap-do 와 같은 줄) */
+.em-do{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-4)}
+.em-do .sy-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1 1 140px;min-height:44px;font-size:var(--text-15);font-weight:var(--weight-bold);text-decoration:none}
+.em-route{--btn-ink:var(--syung);--btn-on:var(--syung-ink)}
+.em-do .sy-btn svg{width:18px;height:18px}
+.em-link{--btn-rest:var(--control)}   /* 보조: 연한 바탕(.profile-x 와 같은 --control) · 테두리 없음 */
+/* 그림 다 보이게(2026-11-30 사용자 「다 보여줄 순 없나?」 → A + C) — 포스터는 대개 세로(서울시 그림 540×770 꼴)라 4:3 cover 면 가운데만 보였다.
+   칸은 정사각 고정 · 그림은 잘리지 않게 전체(contain) · 남는 곳은 같은 그림을 흐리게 깔기. 그림이나 오른쪽 아래 단추를 누르면 그림 전체를 화면 가득 */
+.em-media.has-img{aspect-ratio:1/1;overflow:hidden;border-radius:var(--radius-15);background:color-mix(in srgb,var(--syung) 30%,var(--paper)) url(brand/faces/sprout-240.png) center/auto 46% no-repeat}
+.em-blur{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(18px) saturate(1.15);transform:scale(1.2);opacity:.9}
+.em-media.has-img .em-img{position:relative;width:100%;height:100%;aspect-ratio:auto;object-fit:contain;border-radius:0;background:none;cursor:zoom-in}
+.em-zoom-btn{position:absolute;right:8px;bottom:8px;width:32px;height:32px;padding:7px;box-sizing:border-box;border:0;border-radius:var(--radius-circle);background:color-mix(in srgb,var(--paper) 82%,transparent);color:var(--ink);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 1px 4px rgba(0,0,0,.18);cursor:pointer}
+.em-zoom-btn svg{width:18px;height:18px;display:block}
+.em-zoom{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;padding:var(--space-6) var(--space-4);box-sizing:border-box;background:rgba(10,10,10,.9);cursor:zoom-out}
+.em-zoom img{max-width:100%;max-height:100%;object-fit:contain;border-radius:var(--radius-15)}
+.event-modal .em-zoom-x{top:12px;right:12px}
+.event-modal .login-card:focus,.em-zoom:focus{outline:none}   /* 열 때 초점을 받는 틀(tabindex -1) — 테두리는 Tab 으로 간 단추에만 */
+@media(prefers-reduced-motion:reduce){.event-modal .login-card{transition:none}}
 /* 내 정보 */
 .account-page,.ticket-page{padding:var(--space-1) 10px}
 .account-prof{display:flex;align-items:center;gap:14px;margin:var(--space-1) 0 14px}
@@ -1095,6 +1192,7 @@ html[data-theme=dark] .acct-toast{color:var(--ink);box-shadow:0 10px 24px rgba(0
 html[data-app=map] .app{grid-template-rows:minmax(0,1fr)!important}
 html[data-app=map] :is(.mast,.route-cta,.map-status,.legend,.settings-panel,.menu-scrim,.login-sheet,.acct-live,.sheet,.ride-bar,.jbar,.bus-follow-ui){display:none!important}
 html[data-app=map] .maplibregl-ctrl-top-right{top:54px}   /* 앱 검색창(위 10 + 높이 44) 아래 — 웹이 앱보다 먼저 배포된다 */
+html[data-app=map] .event-kind-float{top:64px}   /* 행사 분류 칸 줄도 내려간 단추 묶음(54 + 바깥 10)과 같은 높이 */
 html[data-app=map] .live-notice{top:62px!important}   /* 앱 검색창(위 10 + 높이 44 — app StationSearch) 아래 8px. 앱이 웹뷰 위에 그리니 글이 그 뒤로 숨지 않게 */
 html[data-app=map] .bus-notice{bottom:max(124px,var(--app-notice-lift,0px))}   /* 124 = 앱 길찾기 단추(아래 16 + 높이 52) + 안전 영역(가장 큰 48 — 웹뷰 env() 는 앱 값과 같다고 믿을 수 없다) + 8. 시트 · 경로 막대는 본체 liftAppNotice */
 html[data-app=map] .mode-busy{top:calc(12px + env(safe-area-inset-top,0px))}
@@ -1127,6 +1225,7 @@ html[data-app=map] .mode-busy{top:calc(12px + env(safe-area-inset-top,0px))}
 .ps-row:active{background:var(--control)}
 .ps-tile{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-12);background:var(--control);color:var(--secondary)}
 .ps-tile.station{background:var(--syung);color:var(--syung-ink);box-shadow:var(--shadow-edge-brand)}
+.ps-tile.event{background:var(--ev,#e8467c);color:#fff}   /* 오늘 문화행사: 그 분류 색(place_search.tsx --ev · 지도 핀 · 모달 분류 칩과 같은 색) */
 .ps-text{display:flex;flex-direction:column;gap:3px;min-width:0;word-break:keep-all;overflow-wrap:anywhere}   /* 긴 이름이 낱말 가운데(「C구 / 역」)서 끊기지 않게 · 띄어쓰기 없이 긴 것만 아무 데서나 */
 .ps-text b{font-size:var(--text-16);font-weight:var(--weight-bold)}
 .ps-text mark{background:var(--syung-soft);color:inherit;border-radius:4px;box-shadow:inset 0 -2px 0 var(--syung)}
@@ -1178,6 +1277,7 @@ html[data-theme=dark] .ps-field,html[data-theme=dark] .ps-route{border-color:var
 html[data-theme=dark] .ps-field:focus-within,html[data-theme=dark] .ps-route:focus-within{border-color:var(--syung)}
 html[data-theme=dark] .ps-route .ps-end+.ps-field,html[data-theme=dark] .ps-route .ps-field+.ps-end{border-top-color:var(--rule)}
 html[data-theme=dark] .ps-tile.station{background:var(--control);color:var(--syung);box-shadow:none}
+html[data-theme=dark] .ps-tile.event{background:var(--control);color:var(--ev,#e8467c)}
 html[data-theme=dark] .ps-text mark{background:none;color:var(--syung);box-shadow:none}
 
 /* 발권 칸 */

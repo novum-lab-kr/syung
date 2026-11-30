@@ -2,6 +2,7 @@
 
 재현 건: 서울역 1번 출구 북쪽 약 55 m → 시청 근처(가짜 OSRM — 직선 × 1.3 · 1.2 m/s). 고치기 전에는
 '서울역 1번 출구까지' 60초 · '시청역 3번 출구에서 목적지까지' 13초로 승강장 시간이 없었다(갈아타기 · 경유지 걷기에만 들었다).
+2026-11-30: 탐색은 90초 그대로, 길을 정한 뒤 출발 · 도착 역 걷기는 그 노선 승강장 점 → 출구 거리로 바꾼다(_platform_exits · 아테나 결정 A).
 """
 
 import unittest
@@ -53,14 +54,19 @@ class PlanStationAccessTest(unittest.TestCase):
             self.addCleanup(active.stop)
 
     def test_start_and_end_station_walks_carry_access(self):
-        raw_start = graph._walk_table(ORIGIN, [("at", SEOUL)])[("at", SEOUL)]
+        # 역 안 시간은 그 노선 승강장 점 → 출구(_platform_exits · 2026-11-30 아테나 결정 A) — 출구도 그 합으로 다시 고른다
+        # (서울역은 1호선 승강장에 가까운 2번). 미터는 땅 위 그대로
         plan = graph.plan(ORIGIN, DEST, WHEN, {}, _run, 2)["plans"][0]
         first, last = plan["legs"][0], plan["legs"][-1]
-        self.assertEqual(first["label"], "서울역 1번 출구까지")
-        self.assertEqual((first["seconds"], first["metres"]), (raw_start[0] + graph.STATION_ACCESS, raw_start[1]))
+        rides = [l for l in plan["legs"] if l["type"] == "ride"]
+        seconds, walk = graph._repick(ORIGIN, graph._walk_ways(ORIGIN, [("at", SEOUL)])[("at", SEOUL)], rides[0]["line"], SEOUL)
+        self.assertEqual(first["label"], f"서울역 {walk[2]}번 출구까지")
+        self.assertEqual((first["seconds"], first["metres"]), (seconds, walk[1]))
+        self.assertGreater(seconds, walk[0], "역 안 시간이 더해진다")
         end_sid = next(sid for sid, s in graph.STATIONS.items() if s["name"] == last["from"])
-        raw_end = graph._walk_table(DEST, [("at", end_sid)], reverse=True)[("at", end_sid)]
-        self.assertEqual((last["seconds"], last["metres"]), (raw_end[0] + graph.STATION_ACCESS, raw_end[1]))
+        ways = graph._walk_ways(DEST, [("at", end_sid)], reverse=True)[("at", end_sid)]
+        seconds, walk = graph._repick(DEST, ways, rides[-1]["line"], end_sid)
+        self.assertEqual((last["seconds"], last["metres"], last["exit"]), (seconds, walk[1], walk[2]))
 
     def test_arrival_and_leave_follow_the_longer_walks(self):
         plan = graph.plan(ORIGIN, DEST, WHEN, {}, _run, 2)["plans"][0]
@@ -83,7 +89,7 @@ class SearchTablesTest(unittest.TestCase):
             seen.extend(jobs)
             return [None for _ in jobs]
         with patch.object(graph, "BUS", False), patch.object(graph, "_near_nodes", lambda point: []), \
-                patch.object(graph, "_walk_table", lambda point, nodes, reverse=False: dict(self.TABLE)), \
+                patch.object(graph, "_walk_ways", lambda point, nodes, reverse=False: {n: [(float(w[0]), w)] for n, w in self.TABLE.items()}), \
                 patch.object(graph, "_via_nodes", lambda point: []), patch.object(graph, "SEARCH_SECONDS", 5.0):
             call(run)
         return seen
