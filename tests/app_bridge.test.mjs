@@ -457,7 +457,7 @@ test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 
   assert.match(runtimeSource, /drawRideCard:\(host,view,actions\)=>\{if\(appBridge\)\{appRideCard\(view,actions\);drawRideCard\(host,null,actions\);return\}/);
   assert.match(runtimeSource, /cardPad:\(\)=>appBridge\?appPad:null/);
   assert.match(runtimeSource, /rideBegin:\(to\s*\)=>\{const shown=journeyMap\.displayedRoute;if\(!shown\|\|shown\.busSelection/);
-  assert.match(runtimeSource, /rideAlong\.start\(shown\.plan\s*,to\)/);
+  assert.match(runtimeSource, /rideAlong\.startChecked\(shown\.plan\s*,to\)/, '칸 검사는 엔진 startChecked(실제 동작 시험 tests/ride_along_app_pick.test.mjs)');
   assert.match(runtimeSource, /rideActions:\(\)=>appRideActs/);
   assert.match(runtimeSource, /motion\.skySay\(at\)\)\.catch\(\(\)=>null\)\.then\(talk=>\{if\(appSkyKey===key\)appBridge\?\.rideSky\(at,talk\)\}\)/);
   assert.match(css, /^html\[data-app=map\] \.rg-host\{display:none\}/m);

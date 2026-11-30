@@ -8,7 +8,7 @@ import { serverUrl } from '../lib/server_url.mts';
 import type { RideAlertSink } from './ride_alerts.mts';
 import {
   BAD_FIX_M, BOARD_GIVE_UP_MS, DEST_NEAR_M, HURRY_SHARE, NEAR_HOLD_MS, NEAR_M, OFF_M, RUN_S, STATION_ACCESS_S,
-  arrivalFits, arrivedEarly, ringEnded, ringSuccessor, RING_SWAP_STATION, catchable, rideAlerts, rideList, arriveOutcome, boardNow, characterOf, leftBehind, lostUnderground, nearBoarding, nearestM, pickedArrived, doneParts, doneSub, rideEndSpot, leftStation, legOverByTime, walkOverByTime, measuredPace, metres, onPath, onPathFrom, pickedLeft, offFixes, rideOver, rideAhead, rideShare, rideSteps, rideStops, shouldReroute, rideSub, rideTalk, stayedFixes, rideTitle, reached, splitPath, stopsLeft, stopsLeftByTime,
+  arrivalFits, arrivedEarly, ringEnded, ringSuccessor, RING_SWAP_STATION, catchable, rideAlerts, rideList, arriveOutcome, boardNow, characterOf, leftBehind, lostUnderground, nearBoarding, nearestM, pickedArrived, doneParts, doneSub, rideEndSpot, leftStation, legOverByTime, walkOverByTime, measuredPace, metres, onPath, onPathFrom, pickedLeft, offFixes, rideOver, rideAhead, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, shouldReroute, rideSub, rideTalk, stayedFixes, rideTitle, reached, splitPath, stopsLeft, stopsLeftByTime,
   transferS, waitText, waitTitle, boardWalkS, walkLeftM, walkLeftS, walkLengthM, walkPaceRatio, walkSub, walkTitle, rideFixView, rideTrainSpots, boardedPick,
   type LngLat, type RideFixAct, type RideBusLeg, type RideCardView, type RideWhere, type RideLeg, type RideStep, type RideTrainLeg,
 } from '../lib/ride-along.mts';
@@ -633,7 +633,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     detour: () => { stop(); detour(); },
     answer: value => { devLog()?.answer(value, logInfo()); draw(); },
     fix: act => fixRide(act),
-    pick: id => { tapTrain({id}); },   // 목록의 열차 그림: 지도에서 누른 것과 같다(그 열차로 바꾸고 따라가기 켜기)
+    // 목록의 열차 그림: 지도에서 누른 것과 같다(그 열차로 바꾸고 따라가기 켜기) — 마지막으로 그린 카드에 누를 수 있게 그린 열차만(앱 다리 rideAct pick 도 이 길)
+    pick: id => { if (ridePickable(shown, id)) tapTrain({id}); },
     follow: () => {
       otherFollow.stop(); following = true; cam = null; camKey = ''; draw();   // camKey 도 비운다 — 그 사이 다른 따라가기가 카메라를 옮겼을 수 있다
       const current = step(), spot = freshFix();
@@ -695,7 +696,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   }
   // 정보 화면의 날씨를 물을 자리: 마지막 내 위치를 0.1° 로 뭉갠다(타고 가는 동안 카드를 다시 그리지 않게) · 없으면 null(서울)
   const weatherSpot = ():[number, number] | null => fix ? [Math.round(fix.spot[0] * 10) / 10, Math.round(fix.spot[1] * 10) / 10] : null;
-  let painted = '';
+  // painted: 마지막으로 그린 카드 글(JSON) · shown: 그 카드(목록 열차 고르기가 본다)
+  let painted = '', shown:RideCardView | null = null;
   function draw() {
     const next = view();
     setInfo(!!next?.info);   // 따라가기 · 이름표(labelMode)보다 먼저 — 정보 화면이면 그쪽은 쉰다
@@ -710,7 +712,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (next && log?.recording && log.developer && (kind === 'wait' || kind === 'ride')) next.dev = {answered: log.answered};
     const key = JSON.stringify(next);
     if (key === painted) return;
-    painted = key;
+    painted = key; shown = next;
     drawRideCard(host, next, actions);
     document.body.classList.toggle('riding-along', !!next);
   }
@@ -770,13 +772,20 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const walkPath = legs[0]?.type === 'walk' ? legs[0].path : null, spot = freshFix() ?? walkPath?.[0];
     if (spot) map.easeTo({center: [...spot], zoom: Math.max(map.getZoom(), FOLLOW_ZOOM), padding: pad(), duration: 700});
   }
+  // 바깥(앱 다리 rideBegin)에서 온 경로로 출발: 타고 가기에 쓸 칸이 빠졌으면 아무것도 바꾸지 않고 던진다(타던 길도 그대로 · lib ridePlanProblem)
+  //  웹의 「이 길로 출발」은 서버 응답을 그대로 넘겨 start 를 바로 부른다
+  function startChecked(plan:RidePlan, toName:string) {
+    const problem = ridePlanProblem(plan);
+    if (problem) throw new Error(`타고 갈 수 없는 경로 — ${problem}`);
+    start(plan, toName);
+  }
   function stop() {
     if (!ride) return;
     const log = devLog();
     if (log?.recording) log.end('그만둠', logInfo());   // 도착 뒤 ✕ 는 이미 끝냈다
     stopTimers();
     clearTimeout(doneTimer); doneTimer = 0;
-    ride = null; painted = '';
+    ride = null; painted = ''; shown = null;
     setInfo(false);
     gpsMode();   // 덜 정확하게 받던 중이면 원래대로(아래 unlocate 가 끄기 전에)
     labelMode();
@@ -814,5 +823,5 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   };
   // 개발 도구(가짜 GPS · web/dev/fake_gps)가 경로를 따라 재생할 거리: 구간 · 지금 단계 · 붙든(없으면 짐작 · 탄) 열차 · 붙들었나(열차가 들어와 탈 수 있다)
   const devPlay = () => { const current = step(); return ride && current ? {legs: ride.legs, step: current, train: ride.train} : null; };
-  return {start, stop, tapTrain, rideTrain, devPlay, get active() { return !!ride; }, get followingTrain() { return followingTrain(); }, get infoScreen() { return infoOn; }, get stationIds() { return stationIds(); }};
+  return {start, startChecked, stop, tapTrain, rideTrain, devPlay, get active() { return !!ride; }, get followingTrain() { return followingTrain(); }, get infoScreen() { return infoOn; }, get stationIds() { return stationIds(); }};
 }

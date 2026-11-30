@@ -877,7 +877,7 @@ function appActions(){return {
   // 문화행사(앱 네이티브 칸 줄 · 목록 · 창 — 지도 핀만 웹): 분류 거르기는 핀만(목록 · 칸 줄은 앱이) · 층을 끄면 웹처럼 전체로 돌아간다(setEvents)
   setEventKind:(kind:EventKind)=>{if(!eventLayer)throw Error('행사 층이 아직 없다');eventLayer.setKind(kind)},
   focusPoint:(lat:number,lng:number,zoom:number)=>{map.flyTo({center:[lng,lat],zoom})},   // 시트 위 가운데는 setPadding 이 잡아 둔 padding 그대로
-  rideBegin:(to:string)=>{const shown=journeyMap.displayedRoute;if(!shown||shown.busSelection||typeof (shown.plan as {arrives?:unknown}).arrives!=='string')throw Error('보여 준 경로가 없다(showRoute 먼저)');rideAlong.start(shown.plan as JourneyPlan&{arrives:string},to)},
+  rideBegin:(to:string)=>{const shown=journeyMap.displayedRoute;if(!shown||shown.busSelection)throw Error('보여 준 경로가 없다(showRoute 먼저)');rideAlong.startChecked(shown.plan as JourneyPlan&{arrives:string},to)},   // 칸이 빠진 경로는 엔진이 시작 전에 거절(타던 길 그대로 · failed)
   rideActions:()=>appRideActs,
   view:()=>{const center=map.getCenter();return {lat:center.lat,lng:center.lng,zoom:map.getZoom()}},   // askView 의 대답 — 앱 행사 목록의 기준점
 }}
