@@ -2,10 +2,10 @@
 // 아래부터 차례로 풍경(ride-scenery) < 하늘 가림막 < 떨어지는 것(비 · 눈) < 구름 < 가운데 로고(달리는 구간만 되풀이).
 // 날씨 받기 · 장면 고르기 · 가림막 값은 웹 map/sky_weather.mts(fetchWeather · sceneFor · weatherArt)와 같은 갈래를 옮겼다(앱 메트로는 web/map 을 안 지켜봐 직접 import 하지 않는다 — 웹 값을 바꾸면 여기도). 못 받으면 풍경만 그린다.
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, UIManager, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import { AppState, StyleSheet, UIManager, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { isJson, loadMotion, loopRangeOf, paint, rgbOf, sceneFor as loginScene } from '../account/LoginMotion';
 import { SERVER_ORIGIN } from '../config';
-import { MAP_ORIGIN } from '../map/source';
+import { MAP_ORIGIN, startMapServer } from '../map/source';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
 
 type LottieModule = typeof import('lottie-react-native');
@@ -65,11 +65,14 @@ function logoSceneFor(text: string, colors: { muted: string; ink: string; syung:
   return copy;
 }
 
+// 앱 안 지도 서버(127.0.0.1)에서 받는다 — 앱이 쉬는 동안 시스템이 서버를 닫았을 수 있어 먼저 띄운다(이미 떠 있으면 바로 끝난다)
 const cache = new Map<string, Promise<string | null>>();
 function loadScene(name: string): Promise<string | null> {
   let pending = cache.get(name);
   if (!pending) {
-    pending = fetch(`${MAP_ORIGIN}/brand/${name}.json`).then((response) => (response.ok ? response.text() : null)).catch(() => null);
+    pending = startMapServer().catch(() => undefined)
+      .then(() => fetch(`${MAP_ORIGIN}/brand/${name}.json`))
+      .then((response) => (response.ok ? response.text() : null)).catch(() => null);
     cache.set(name, pending);
     void pending.then((text) => { if (!text) cache.delete(name); });   // 못 받았으면 다음에 뜰 때 다시
   }
@@ -161,6 +164,8 @@ function LogoLoop({ scene, range, still, style }: { scene: Json; range: { start:
   return <LottieView ref={player} source={scene as unknown as LottieSource} loop autoPlay={false} progress={still ? range.start / Number(scene.op) : undefined} resizeMode="contain" style={style} />;
 }
 
+const RETRY_MS = 3000, RETRY_TIMES = 10;   // 3초마다 10번(30초)까지 — 그 뒤로는 앱으로 돌아올 때만
+
 export function RideScenery({ here }: { here: [number, number] | null }) {
   const theme = useTheme();
   const still = useReducedMotion();
@@ -171,14 +176,19 @@ export function RideScenery({ here }: { here: [number, number] | null }) {
   const [logo, setLogo] = useState<string | null>(null);
   const [weather, setWeather] = useState<{ scene: ReturnType<typeof weatherScene>; fall: string | null; clouds: string | null; weather: Weather } | null>(null);
   const hereKey = here ? here.join() : '';
+  // 받기에 실패한 장면을 다시 받는 차례 — 예전엔 처음 한 번만 받아, 실패하면 그 화면이 닫힐 때까지 로고만 남았다
+  // (2026-11-30 사용자 폰 다크 「가는 길 위 애니메이션이 안 나온다」 — 로고는 앞 화면이 받아 둔 것이라 보였다)
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!lottie) return undefined;
     let alive = true;
-    loadScene('ride-scenery').then((text) => { if (alive) setLand(text); }).catch(() => undefined);
-    loadMotion().then((text) => { if (alive) setLogo(text); }).catch(() => undefined);
+    if (!land) loadScene('ride-scenery').then((text) => { if (alive && text) setLand(text); }).catch(() => undefined);
+    if (!logo) void startMapServer().catch(() => undefined).then(loadMotion).then((text) => { if (alive && text) setLogo(text); }).catch(() => undefined);
     return () => { alive = false; };
-  }, []);
+    // 다시 받기는 retry 로만 — land · logo 가 생기면 다시 돌 일이 없다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retry]);
   // 날씨는 풍경이 뜬 뒤에 얹는다(날씨를 기다리느라 풍경이 늦지 않게)
   useEffect(() => {
     if (!lottie) return undefined;
@@ -193,7 +203,16 @@ export function RideScenery({ here }: { here: [number, number] | null }) {
     return () => { alive = false; };
     // here 는 hereKey 로 본다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hereKey]);
+  }, [hereKey, retry]);
+
+  // 빠진 장면이 있으면 조금 뒤 · 앱으로 돌아올 때 다시 받는다(날씨 자체를 못 받은 것은 풍경만 그리는 게 정해진 동작이라 다시 받지 않는다)
+  const missing = lottie !== null && (!land || !logo || (weather !== null && ((weather.scene.fall !== null && !weather.fall) || (weather.scene.clouds !== null && !weather.clouds))));
+  useEffect(() => {
+    if (!missing) return undefined;
+    const timer = retry < RETRY_TIMES ? setTimeout(() => setRetry((count) => count + 1), RETRY_MS) : null;
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') setRetry((count) => count + 1); });
+    return () => { if (timer) clearTimeout(timer); subscription.remove(); };
+  }, [missing, retry]);
 
   const { muted, ink, syung } = theme.color;
   const landScene = useMemo(() => {
