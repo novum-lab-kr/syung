@@ -2,6 +2,46 @@ var NEAR_HOLD_MS = 5e3;
 var REROUTE_GAP_MS = 1e4;
 var HURRY_SHARE = .8;
 var SPEED_RANGE = [.5, 2.5];
+function ridePlanProblem(plan) {
+	const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+	const count = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+	const text = (value) => typeof value === "string";
+	if (!isRecord(plan) || !text(plan.arrives)) return "plan.arrives 는 도착 시각 글자(HH:MM)";
+	const legs = plan.legs;
+	if (!Array.isArray(legs) || !legs.length) return "plan.legs 는 구간 하나 이상";
+	for (const [index, leg] of legs.entries()) {
+		const at = `plan.legs[${index}]`, missing = (names, check) => names.find((name) => !check(leg[name]));
+		if (!isRecord(leg)) return `${at} 가 객체가 아니다`;
+		if (leg.type === "walk") {
+			const name = missing(["seconds", "metres"], count);
+			if (name) return `${at}.${name} 는 0 이상의 수`;
+			continue;
+		}
+		if (leg.type !== "ride" && leg.type !== "bus") return `${at}.type 은 walk · ride · bus`;
+		const word = missing(leg.type === "ride" ? [
+			"line",
+			"from",
+			"to",
+			"departs",
+			"arrives"
+		] : [
+			"route",
+			"from",
+			"to",
+			"departs",
+			"arrives",
+			"toward"
+		], text);
+		if (word) return `${at}.${word} 는 글자`;
+		const number = missing(["stops", "wait"], count);
+		if (number) return `${at}.${number} 는 0 이상의 수`;
+		if (leg.type === "ride") {
+			if (leg.direction !== null && !text(leg.direction)) return `${at}.direction 은 글자 · null`;
+			if (!Array.isArray(leg.stations) || leg.stations.length < 2 || !leg.stations.every((id) => typeof id === "number")) return `${at}.stations 는 역 id 둘 이상`;
+		} else if (!Array.isArray(leg.path) || leg.path.length < 2) return `${at}.path 는 [경도, 위도] 둘 이상`;
+	}
+	return null;
+}
 var M_PER_DEG = 111320;
 function metres(from, to) {
 	const across = (to[0] - from[0]) * Math.cos((from[1] + to[1]) / 2 * Math.PI / 180), up = to[1] - from[1];
@@ -222,6 +262,9 @@ function rideSteps(legs) {
 	});
 	steps.push({ kind: "done" });
 	return steps;
+}
+function ridePickable(view, id) {
+	return !!view?.info?.list.rows.some((row) => row.kind === "stop" && !!row.marks?.some((mark) => !mark.mine && !mark.bus && mark.id === id));
 }
 function rideFixView({ step, undo, choosing, listed = false }) {
 	if (choosing) return {
@@ -800,4 +843,4 @@ function alertsChanged(next, sent) {
 		return !was || was.text !== `${alert.title}\n${alert.body}` || Math.abs(was.at - alert.at) >= 1e4;
 	});
 }
-export { ALERT_MOVE_MS, BOARD_FALLBACK_MS, BOARD_GIVE_UP_MS, HURRY_SHARE, LOST_FIX_MS, NEAR_HOLD_MS, REROUTE_GAP_MS, RING_SWAP_STATION, WALK_AGAIN_MAX_S, alertsChanged, alightAlertText, alightPlanMs, arrivalFits, arriveOutcome, arrivedEarly, boardAlertText, boardNow, boardWalkS, boardedPick, catchable, characterOf, clockMs, doneParts, doneSub, dueAlerts, freshWalk, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pathLength, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideList, rideNextText, rideOver, rideShare, rideSteps, rideStops, rideSub, rideSwapAsk, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, shouldReroute, spliceWalk, splitPath, stayedFixes, stopsLeft, stopsLeftByTime, talkKind, talkLine, transferS, waitText, waitTitle, walkAccessS, walkEnd, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkQuery, walkShare, walkSub, walkTitle };
+export { ALERT_MOVE_MS, BOARD_FALLBACK_MS, BOARD_GIVE_UP_MS, HURRY_SHARE, LOST_FIX_MS, NEAR_HOLD_MS, REROUTE_GAP_MS, RING_SWAP_STATION, WALK_AGAIN_MAX_S, alertsChanged, alightAlertText, alightPlanMs, arrivalFits, arriveOutcome, arrivedEarly, boardAlertText, boardNow, boardWalkS, boardedPick, catchable, characterOf, clockMs, doneParts, doneSub, dueAlerts, freshWalk, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pathLength, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideList, rideNextText, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideSwapAsk, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, shouldReroute, spliceWalk, splitPath, stayedFixes, stopsLeft, stopsLeftByTime, talkKind, talkLine, transferS, waitText, waitTitle, walkAccessS, walkEnd, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkQuery, walkShare, walkSub, walkTitle };

@@ -254,7 +254,9 @@ function eventTapInfo(event) {
 		fee: event.fee.trim(),
 		link: safeLink(event.link),
 		image: safeLink(event.image),
-		walk: null
+		walk: null,
+		lat: event.lat,
+		lng: event.lng
 	};
 }
 var LOOK_OF = [

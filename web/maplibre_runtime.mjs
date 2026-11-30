@@ -1746,6 +1746,20 @@ var { trainState, riderState, trainNow, showTrainPopup, pickTrain, liveNotice, u
 });
 var devRideLog = null;
 var rideDeveloper = false;
+var appRideActs = null;
+var appSkyKey = "";
+function appRideCard(view, actions) {
+	appRideActs = view ? actions : null;
+	appBridge?.rideCard(view);
+	const spot = view?.info?.sky, key = spot ? spot.at.join() : "";
+	if (key === appSkyKey) return;
+	appSkyKey = key;
+	if (!spot) return;
+	const at = spot.at;
+	__vitePreload(() => import("./lib/ride_info_motion.mjs").then((motion) => motion.skySay(at)), [], import.meta.url).catch(() => null).then((talk) => {
+		if (appSkyKey === key) appBridge?.rideSky(at, talk);
+	});
+}
 var rideAlong = createRideAlong({
 	trainRenamed: (id) => feed.renamed(id),
 	map,
@@ -1756,7 +1770,15 @@ var rideAlong = createRideAlong({
 	arrivalRank,
 	byId,
 	animFrame,
-	drawRideCard: (host, view, actions) => drawRideCard(host, view, actions, map, arrivalHideMe),
+	drawRideCard: (host, view, actions) => {
+		if (appBridge) {
+			appRideCard(view, actions);
+			drawRideCard(host, null, actions);
+			return;
+		}
+		drawRideCard(host, view, actions, map, arrivalHideMe);
+	},
+	cardPad: () => appBridge ? appPad : null,
 	otherFollow: {
 		active: () => !!sheetUI.following || !!sheetUI.followBus,
 		stop: () => sheetUI.stopFollow()
@@ -2554,7 +2576,31 @@ function appActions() {
 		},
 		busRoute: (routeId) => needBus().pressRoute(routeId),
 		busRefresh: () => needBus().refreshArrivals(),
-		busStopView: (what) => needBus().stopViewAction(what)
+		busStopView: (what) => needBus().stopViewAction(what),
+		setEventKind: (kind) => {
+			if (!eventLayer) throw Error("행사 층이 아직 없다");
+			eventLayer.setKind(kind);
+		},
+		focusPoint: (lat, lng, zoom) => {
+			map.flyTo({
+				center: [lng, lat],
+				zoom
+			});
+		},
+		rideBegin: (to) => {
+			const shown = journeyMap.displayedRoute;
+			if (!shown || shown.busSelection) throw Error("보여 준 경로가 없다(showRoute 먼저)");
+			rideAlong.startChecked(shown.plan, to);
+		},
+		rideActions: () => appRideActs,
+		view: () => {
+			const center = map.getCenter();
+			return {
+				lat: center.lat,
+				lng: center.lng,
+				zoom: map.getZoom()
+			};
+		}
 	};
 }
 var svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -3033,7 +3079,7 @@ function drawEventButtons() {
 }
 function openEventList() {
 	const layer = eventLayer;
-	if (!layer) return;
+	if (!layer || appBridge) return;
 	sheetUI.following = null;
 	sheetUI.followBus = null;
 	sheetUI.sheetTrain = null;
@@ -3101,7 +3147,7 @@ var eventKindBox = document.createElement("div");
 eventKindBox.className = "event-kind-float";
 function drawEventKinds() {
 	if (!eventKindBox.isConnected) document.getElementById("map")?.append(eventKindBox);
-	const show = eventsOn && !!eventLayer?.body;
+	const show = !appBridge && eventsOn && !!eventLayer?.body;
 	eventKindBox.hidden = !show;
 	K(show ? k(EventKinds, {
 		tabs: eventKindTabs(),
@@ -3139,6 +3185,7 @@ function closeEventModal() {
 	clearEventModal(eventModalBox);
 }
 function showEventModal(event) {
+	if (appBridge) return;
 	clearEventModal(eventModalBox);
 	drawEventModal(eventModalBox, {
 		view: eventModalView(event),

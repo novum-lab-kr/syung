@@ -1,5 +1,5 @@
 import { serverUrl } from "../lib/server_url.mjs";
-import { BOARD_GIVE_UP_MS, HURRY_SHARE, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideList, rideOver, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, shouldReroute, splitPath, stayedFixes, stopsLeft, stopsLeftByTime, transferS, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle } from "../lib/ride-along.mjs";
+import { BOARD_GIVE_UP_MS, HURRY_SHARE, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, shouldReroute, splitPath, stayedFixes, stopsLeft, stopsLeftByTime, transferS, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle } from "../lib/ride-along.mjs";
 // web/ui/ride_along.mts
 var BUS_ARRIVALS_MS = 3e4;
 var BUS_MISS_MS = 3e4;
@@ -12,7 +12,7 @@ var FOLLOW_ZOOM = 16;
 var RIDE_ZOOM = 15;
 var FOLLOW_EASE = .25;
 var EDGE_SHARE = .2;
-function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => void 0 }) {
+function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => void 0, cardPad = () => null }) {
 	const host = document.createElement("div");
 	host.className = "rg-host";
 	document.body.append(host);
@@ -68,6 +68,13 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		track: trackOf(plan)
 	}));
 	const pad = () => {
+		const app = cardPad();
+		if (app !== null) return {
+			top: 0,
+			bottom: app,
+			left: 0,
+			right: 0
+		};
 		const card = host.querySelector(".rg-talk");
 		return {
 			top: 0,
@@ -866,7 +873,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		},
 		fix: (act) => fixRide(act),
 		pick: (id) => {
-			tapTrain({ id });
+			if (ridePickable(shown, id)) tapTrain({ id });
 		},
 		follow: () => {
 			otherFollow.stop();
@@ -950,7 +957,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		labelMode();
 	}
 	const weatherSpot = () => fix ? [Math.round(fix.spot[0] * 10) / 10, Math.round(fix.spot[1] * 10) / 10] : null;
-	let painted = "";
+	let painted = "", shown = null;
 	function draw() {
 		const next = view();
 		setInfo(!!next?.info);
@@ -964,6 +971,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		const key = JSON.stringify(next);
 		if (key === painted) return;
 		painted = key;
+		shown = next;
 		drawRideCard(host, next, actions);
 		document.body.classList.toggle("riding-along", !!next);
 	}
@@ -1116,6 +1124,11 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			duration: 700
 		});
 	}
+	function startChecked(plan, toName) {
+		const problem = ridePlanProblem(plan);
+		if (problem) throw new Error(`타고 갈 수 없는 경로 — ${problem}`);
+		start(plan, toName);
+	}
 	function stop() {
 		if (!ride) return;
 		const log = devLog();
@@ -1125,6 +1138,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		doneTimer = 0;
 		ride = null;
 		painted = "";
+		shown = null;
 		setInfo(false);
 		gpsMode();
 		labelMode();
@@ -1187,6 +1201,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 	};
 	return {
 		start,
+		startChecked,
 		stop,
 		tapTrain,
 		rideTrain,

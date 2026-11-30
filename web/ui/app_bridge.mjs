@@ -9,6 +9,30 @@ var COASTER_SPEEDS = [
 	5,
 	20
 ];
+var EVENT_KIND_IDS = [
+	"all",
+	"exhibit",
+	"program",
+	"stage",
+	"film",
+	"festival"
+];
+var isEventKind = (value) => typeof value === "string" && EVENT_KIND_IDS.includes(value);
+var RIDE_PLAIN_ACTS = [
+	"close",
+	"detour",
+	"follow",
+	"played"
+];
+var RIDE_FIX_ACTS = [
+	"boarded",
+	"missed",
+	"other",
+	"stay",
+	"undo"
+];
+var RIDE_ANSWERS = ["rode", "not_rode"];
+var isOneOf = (list, value) => typeof value === "string" && list.includes(value);
 var isPosition = (value) => Array.isArray(value) && value.length >= 2 && isNumber(value[0]) && value[0] >= -180 && value[0] <= 180 && isNumber(value[1]) && value[1] >= -90 && value[1] <= 90;
 var isPath = (value) => Array.isArray(value) && value.length >= 2 && value.every(isPosition);
 function stationInfo(station) {
@@ -226,6 +250,80 @@ function parseAppMessage(raw, facts) {
 					what: data.what
 				}
 			};
+		case "setEventKind":
+			if (!isEventKind(data.kind)) return bad(`kind 는 ${EVENT_KIND_IDS.join(" · ")}`);
+			return {
+				ok: true,
+				command: {
+					type,
+					kind: data.kind
+				}
+			};
+		case "focusPoint":
+			if (!isNumber(data.lat) || data.lat < -90 || data.lat > 90 || !isNumber(data.lng) || data.lng < -180 || data.lng > 180) return bad("lat 은 -90~90 · lng 는 -180~180 의 수");
+			if (data.zoom !== void 0 && (!isNumber(data.zoom) || data.zoom < 7 || data.zoom > 20)) return bad("zoom 은 7~20");
+			return {
+				ok: true,
+				command: {
+					type,
+					lat: data.lat,
+					lng: data.lng,
+					zoom: isNumber(data.zoom) ? data.zoom : 15
+				}
+			};
+		case "askView": return {
+			ok: true,
+			command: { type }
+		};
+		case "rideBegin":
+			if (typeof data.to !== "string" || !data.to.trim()) return bad("to 는 목적지 이름(빈 글자 아님 — 카드 「○○까지」 · 「슝 도착!」 글에 쓴다)");
+			return {
+				ok: true,
+				command: {
+					type,
+					to: data.to.trim()
+				}
+			};
+		case "rideAct": {
+			const act = data.act, value = data.value;
+			if (isOneOf(RIDE_PLAIN_ACTS, act)) return {
+				ok: true,
+				command: {
+					type,
+					act
+				}
+			};
+			if (act === "answer") return isOneOf(RIDE_ANSWERS, value) ? {
+				ok: true,
+				command: {
+					type,
+					act,
+					value
+				}
+			} : bad(`answer 의 value 는 ${RIDE_ANSWERS.join(" · ")}`);
+			if (act === "fix") return isOneOf(RIDE_FIX_ACTS, value) ? {
+				ok: true,
+				command: {
+					type,
+					act,
+					value
+				}
+			} : bad(`fix 의 value 는 ${RIDE_FIX_ACTS.join(" · ")}`);
+			if (act === "pick") return isId(value) ? {
+				ok: true,
+				command: {
+					type,
+					act,
+					value
+				}
+			} : bad("pick 의 value 는 카드 목록 열차의 id(RideMark.id)");
+			return bad(`act 는 ${[
+				...RIDE_PLAIN_ACTS,
+				"answer",
+				"fix",
+				"pick"
+			].join(" · ")}`);
+		}
 		default: return {
 			ok: false,
 			code: "unknown_type",
@@ -241,7 +339,7 @@ function need(action, type) {
 	if (!action) throw new Error(`이 지도는 ${type} 를 못 한다`);
 	return action;
 }
-function run(actions, command) {
+function run(actions, command, reply) {
 	switch (command.type) {
 		case "showRoute":
 			actions.showRoute(command.plan, command.padding);
@@ -297,7 +395,56 @@ function run(actions, command) {
 		case "busRoute":
 			need(actions.busRoute, command.type).call(actions, command.routeId);
 			return;
-		case "busStopView": need(actions.busStopView, command.type).call(actions, command.what);
+		case "busStopView":
+			need(actions.busStopView, command.type).call(actions, command.what);
+			return;
+		case "setEventKind":
+			need(actions.setEventKind, command.type).call(actions, command.kind);
+			return;
+		case "focusPoint":
+			need(actions.focusPoint, command.type).call(actions, command.lat, command.lng, command.zoom);
+			return;
+		case "askView": {
+			const view = need(actions.view, command.type).call(actions);
+			reply({
+				type: "view",
+				lat: view.lat,
+				lng: view.lng,
+				zoom: view.zoom
+			});
+			return;
+		}
+		case "rideBegin":
+			need(actions.rideBegin, command.type).call(actions, command.to);
+			return;
+		case "rideAct": {
+			const card = need(actions.rideActions, command.type).call(actions);
+			if (!card) throw new Error("타고 가는 중이 아니다(rideCard 가 null)");
+			runRideAct(card, command);
+		}
+	}
+}
+function runRideAct(card, command) {
+	switch (command.act) {
+		case "close":
+			card.close();
+			return;
+		case "detour":
+			card.detour();
+			return;
+		case "follow":
+			card.follow();
+			return;
+		case "played":
+			card.played();
+			return;
+		case "answer":
+			card.answer(command.value);
+			return;
+		case "fix":
+			card.fix(command.value);
+			return;
+		case "pick": card.pick(command.value);
 	}
 }
 function createAppBridge({ facts, post = defaultPost, targets }) {
@@ -358,7 +505,7 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 			return;
 		}
 		try {
-			run(actions, command);
+			run(actions, command, send);
 		} catch (error) {
 			console.error("app bridge: 명령 실패", command.type, error);
 			send({
@@ -506,6 +653,19 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 				event
 			});
 		},
+		rideCard(view) {
+			state({
+				type: "rideCard",
+				view
+			});
+		},
+		rideSky(at, talk) {
+			if (actions) send({
+				type: "rideSky",
+				at: [at[0], at[1]],
+				talk
+			});
+		},
 		busClosed() {
 			if (!busOpen) return;
 			busOpen = false;
@@ -514,4 +674,4 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 		}
 	};
 }
-export { COASTER_SPEEDS, appNoticeLift, createAppBridge, parseAppMessage, stationInfo, trainInfo };
+export { COASTER_SPEEDS, EVENT_KIND_IDS, RIDE_ANSWERS, RIDE_FIX_ACTS, RIDE_PLAIN_ACTS, appNoticeLift, createAppBridge, parseAppMessage, runRideAct, stationInfo, trainInfo };
