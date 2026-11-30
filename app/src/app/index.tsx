@@ -1,28 +1,35 @@
-// 지도 화면: 머리줄 + 지도(웹뷰) 위 검색 · 길찾기 단추 · 시트 + 메뉴 서랍을 붙인다. 각 조각의 모양은 그 파일에, 여기는 상태와 다리만.
+// 지도 화면: 머리줄 + 지도(웹뷰) 위 분류 칩 · 행사 · 길찾기 단추 · 시트 + 메뉴 서랍을 붙인다. 각 조각의 모양은 그 파일에, 여기는 상태와 다리만.
 import { router, useFocusEffect } from 'expo-router';
 import { linkMenu, linkRouteMap } from '../account/menuLink';
 import { Toast } from '../account/toast';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Appearance, BackHandler, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { EventButton } from '../components/EventButton';
+import { EventKinds } from '../components/EventKinds';
 import { Header } from '../components/Header';
+import { Intro } from '../components/Intro';
 import { Menu } from '../components/menu/Menu';
 import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
-import { StationSearch } from '../components/StationSearch';
-import { BRIDGE_VERSION, type AppCommand, type BusSelection, type EventInfo, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
+import type { RideCardView } from '../../../web/lib/ride-along.mts';
+import { BRIDGE_VERSION, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
 import { BusSheet } from '../sheets/BusSheet';
-import { EventSheet } from '../sheets/EventSheet';
+import { EventListSheet, type EventListState } from '../sheets/EventListSheet';
+import { EventModal } from '../sheets/EventModal';
 import { JourneyBar } from '../sheets/JourneyBar';
 import { JourneySheet, type EndKind, type JourneyMemory } from '../sheets/JourneySheet';
 import { RideBar } from '../sheets/RideBar';
+import { RideCard, type SkyReport } from '../sheets/RideCard';
 import type { Plan } from '../sheets/routeView';
 import { StationSheet } from '../sheets/StationSheet';
 import { TrainSheet } from '../sheets/TrainSheet';
 import type { BusSheetView, LineColors, SendCommand, TrainUpdate } from '../sheets/types';
 import { tokens } from '../theme/tokens';
+import { eventKindCounts, eventModalView, eventRows, fetchEvents, type DayEvent } from '../data/events';
+import type { EventKind } from '../sheets/eventKinds';
 import { setLineColors } from '../account/journey';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
@@ -31,7 +38,7 @@ type Selected =
   | { kind: 'station'; station: StationInfo }
   | { kind: 'train'; train: TrainInfo }
   | { kind: 'bus'; view: BusSheetView; selection: BusSelection }
-  | { kind: 'event'; event: EventInfo }
+  | { kind: 'eventList' }
   | { kind: 'journey'; initial?: { end: EndKind; place: { lat: number; lng: number; name: string } } }
   | null;
 
@@ -39,8 +46,16 @@ type Selected =
 const PADDING_EASE_MS = 350;
 // 경로 막대 높이만큼 지도가 경로를 위로 맞추게(다리 showRoute padding.bottom — 화면 px)
 const ROUTE_BAR_SPACE = 140;
-// 다리에 지도 중심을 묻는 메시지가 없어, 고른 역이 없을 때 장소 검색 기준은 시청역(첫 화면 근처)으로 둔다
+// 장소 검색 기준: 고른 역이 없을 때는 시청역(첫 화면 근처)으로 둔다
 const SEARCH_CENTER = { lat: 37.5645695, lng: 126.976262 };
+
+// 행사 단추 · 분류 칩 줄 자리: 웹 앱 모드와 같은 값 — 내 위치 단추(top 14) 바로 아래 58 · 칩 줄 top 14(웹 .event-kind-float) · 안내 줄은 칩 줄 아래 66
+const EVENT_BUTTON_TOP = 58;   // 내 위치 카드(top 14 · 44) 밑변에 붙임 — 웹 한 카드
+const EVENT_KINDS_TOP = 14;   // 웹 .event-kind-float top 14
+// 행사 창에 넘기는 행사 한 건: 지도 핀(eventTap)이든 목록 줄이든 같은 모양
+type EventPlace = ReturnType<typeof eventModalView> & { lat: number; lng: number };
+const placeOfEvent = (event: DayEvent): EventPlace => ({ ...eventModalView(event), lat: event.lat, lng: event.lng });
+type EventsLoad = { kind: 'idle' } | { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; events: DayEvent[] };
 
 export default function MapScreen() {
   const theme = useTheme();
@@ -49,6 +64,7 @@ export default function MapScreen() {
   const map = useRef<MapWebViewHandle>(null);
   const searchCenter = useRef(SEARCH_CENTER);
   const [ready, setReady] = useState(false);
+  const [introDone, setIntroDone] = useState(false);   // 앱을 켠 뒤 인트로가 한 번 걷혔는지(지도가 다시 뜰 때는 인트로 대신 아래 작은 덮개)
   const [mode, setMode] = useState('basic');
   const [wantedMode, setWantedMode] = useState('basic');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -62,10 +78,20 @@ export default function MapScreen() {
   const [trainUpdate, setTrainUpdate] = useState<TrainUpdate | null>(null);
   const [journey, setJourney] = useState<JourneyMemory | null>(null);
   const [sheetHeight, setSheetHeight] = useState(0);
+  // 오늘 문화행사: 지도 핀은 웹 지도가 그리고, 단추 · 분류 칩 · 목록 · 행사 창은 앱이 그린다(자료는 서버에서 따로 받는다)
+  const [eventsLoad, setEventsLoad] = useState<EventsLoad>({ kind: 'idle' });
+  const [eventKind, setEventKind] = useState<EventKind>('all');
+  const [eventModal, setEventModal] = useState<EventPlace | null>(null);
+  const [mapView, setMapView] = useState<{ lat: number; lng: number } | null>(null);
+  const eventsOn = prefs?.events === true;
   // 지금 따라가는 것 · 방금 놓은 것(끌어서 풀렸을 때만 '다시 따라가기' 단추를 보인다 — 시작하는 동안 깜빡이지 않게)
   const [follow, setFollow] = useState<{ id: string | null; letGo: string | null }>({ id: null, letGo: null });
   // 롤코 탑승 중: 지도 글자와, 내릴 때 다시 열 열차
   const [ride, setRide] = useState<{ text: string; train: TrainInfo | null } | null>(null);
+  // 타고 가기 카드(웹 엔진이 보내는 글 · null = 안 타는 중) · 내릴 곳 날씨 · 말풍선 쪽 높이
+  const [rideCard, setRideCard] = useState<RideCardView | null>(null);
+  const [rideSky, setRideSky] = useState<SkyReport | null>(null);
+  const [rideHeight, setRideHeight] = useState(0);
   const selectedNow = useRef<Selected>(null);
   const mapClosedBus = useRef(false);
 
@@ -75,9 +101,28 @@ export default function MapScreen() {
   const previewed = useRef<{ plan: RoutePlan; bottom: number } | null>(null);
   const routeBottom = ROUTE_BAR_SPACE + insets.bottom;
   const sentHeight = useRef(0);
+  // 지도가 열차 · 내 위치를 위로 잡을 높이: 시트, 타고 가기 말풍선(정보 화면이 지도를 덮을 땐 필요 없다)
+  const padBottom = rideCard && !rideCard.info ? rideHeight : sheetHeight;
 
   const send = useCallback((command: AppCommand) => { if (ready) map.current?.send(command); }, [ready]);
   const sendSheet: SendCommand = send;
+
+  // 행사 자료: 단추를 켜면 받는다(껐다 켜면 다시 · 실패하면 다음에 열 때 다시)
+  const loadEvents = useCallback(() => {
+    setEventsLoad({ kind: 'loading' });
+    fetchEvents().then((list) => setEventsLoad({ kind: 'ready', events: list }), () => setEventsLoad({ kind: 'failed' }));
+  }, []);
+  // 행사 층이 켜졌다 꺼졌다 하는 순간(prefs.events 가 바뀔 때): 켜지면 자료를 받고, 꺼지면 목록 · 창을 닫고 분류를 전체로 되돌린다
+  const eventsWasOn = useRef(false);
+  const followEvents = useCallback((next: PrefsState | null) => {
+    const on = next?.events === true;
+    if (on === eventsWasOn.current) return;
+    eventsWasOn.current = on;
+    if (on) { loadEvents(); return; }
+    setEventKind('all');
+    setEventModal(null);
+    setSelected((current) => (current?.kind === 'eventList' ? null : current));
+  }, [loadEvents]);
 
   const onMessage = useCallback((message: MapMessage) => {
     switch (message.type) {
@@ -86,11 +131,12 @@ export default function MapScreen() {
         setReady(true); setColors(message.colors); setLineColors(message.colors); setMode(message.mode); setWantedMode(message.mode); setLoadError(null);
         if (message.theme) { setThemeState(message.theme); setMapTheme(message.theme.theme); }
         if (message.prefs) setPrefs(message.prefs);
+        followEvents(message.prefs);
         if (previewed.current) map.current?.send({ type: 'showRoute', plan: previewed.current.plan, padding: { bottom: previewed.current.bottom } });
         else if (shownPlan.current) map.current?.send({ type: 'showRoute', plan: shownPlan.current, padding: { bottom: routeBottom } });
         break;
       case 'themeChanged': setThemeState(message.theme); setMapTheme(message.theme.theme); break;
-      case 'prefsChanged': setPrefs(message.prefs); break;
+      case 'prefsChanged': setPrefs(message.prefs); followEvents(message.prefs); break;
       case 'sky': setSky(message.sky); break;
       case 'stationTap': setSelected({ kind: 'station', station: message.station }); break;
       case 'trainTap': setTrainUpdate(null); setSelected({ kind: 'train', train: message.train }); break;
@@ -98,7 +144,17 @@ export default function MapScreen() {
       // 지도에서 사라진 열차: 그 열차 시트만 닫는다(그 사이 다른 시트를 열었으면 둔다)
       case 'trainGone': setSelected((current) => (current?.kind === 'train' && current.train.id === message.id ? null : current)); break;
       case 'busTap': setSelected({ kind: 'bus', view: message.view, selection: message.selection }); break;
-      case 'eventTap': setSelected({ kind: 'event', event: message.event }); break;
+      case 'eventTap': {
+        const { event } = message;
+        setEventModal({ ...eventModalView({ ...event, free: event.free === true, fee: event.fee ?? '', link: event.link ?? '', image: event.image ?? '' }), lat: event.lat, lng: event.lng });
+        break;
+      }
+      case 'rideCard':
+        setRideCard(message.view);
+        if (message.view) setSelected(null); else { setRideSky(null); setRideHeight(0); }
+        break;
+      case 'rideSky': setRideSky({ at: message.at, talk: message.talk }); break;
+      case 'view': setMapView({ lat: message.lat, lng: message.lng }); break;
       case 'busUpdate': setSelected((current) => (current?.kind === 'bus' ? { ...current, view: message.view, selection: message.selection } : current)); break;
       case 'busClosed':
         if (selectedNow.current?.kind === 'bus') mapClosedBus.current = true;
@@ -123,13 +179,14 @@ export default function MapScreen() {
       case 'error':
         console.warn('지도 다리 오류', message.code, message.request ?? '', message.message);
         if (message.request === 'setMode') setWantedMode((current) => (current === mode ? current : mode));
+        if (message.request === 'rideBegin') setNotice('이 경로로는 타고 가기를 시작하지 못했어요');
         if (message.request === 'showRoute') { shownPlan.current = null; previewed.current = null; }
         break;
     }
-  }, [mode, routeBottom]);
+  }, [followEvents, mode, routeBottom]);
 
   // 지도가 처음부터 다시 뜬다 — ready 전에는 명령을 보내지 않는다(그린 경로는 ready 때 다시 그린다)
-  const onReloading = useCallback(() => { setReady(false); setSelected(null); setMenuOpen(false); setRide(null); setFollow({ id: null, letGo: null }); }, []);
+  const onReloading = useCallback(() => { setReady(false); setSelected(null); setMenuOpen(false); setRide(null); setRideCard(null); setRideSky(null); setRideHeight(0); setFollow({ id: null, letGo: null }); }, []);
 
   const clearRoute = useCallback(() => { shownPlan.current = null; send({ type: 'clearRoute' }); }, [send]);
   const showRoute = useCallback((plan: Plan) => {
@@ -139,6 +196,8 @@ export default function MapScreen() {
   const dropJourney = useCallback(() => { setJourney(null); clearRoute(); }, [clearRoute]);
 
   useEffect(() => { selectedNow.current = selected; }, [selected]);
+  // 앱 테마(메뉴 자동/라이트/다크)와 시스템 모양을 맞춘다 — 안 맞추면 폰이 라이트일 때 다크 앱의 상태바 시각 글자가 검정으로 남는다
+  useEffect(() => { Appearance.setColorScheme(theme.name); }, [theme.name]);
 
   // 버스 시트가 어떤 길로든 사라지면(뒤로가기 · 역 · 열차 · 검색) 지도의 버스 선택도 놓는다. 지도가 먼저 닫았으면(busClosed) 다시 보내지 않는다 — 그 사이 고른 다른 버스를 지우지 않게
   const busOpen = useRef(false);
@@ -155,16 +214,16 @@ export default function MapScreen() {
   const refitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!ready) { sentHeight.current = 0; return; }
-    if (sentHeight.current === sheetHeight) return;
-    sentHeight.current = sheetHeight;
-    send({ type: 'setPadding', bottom: sheetHeight });
+    if (sentHeight.current === padBottom) return;
+    sentHeight.current = padBottom;
+    send({ type: 'setPadding', bottom: padBottom });
     if (refitTimer.current) clearTimeout(refitTimer.current);
     refitTimer.current = setTimeout(() => {
       const kind = selectedNow.current?.kind;
       if (previewed.current) { send({ type: 'showRoute', plan: previewed.current.plan, padding: { bottom: previewed.current.bottom } }); return; }
       if (shownPlan.current && (kind === 'journey' || kind === undefined)) send({ type: 'showRoute', plan: shownPlan.current, padding: { bottom: Math.max(routeBottom, sentHeight.current) } });
     }, PADDING_EASE_MS);
-  }, [ready, routeBottom, send, sheetHeight]);
+  }, [padBottom, ready, routeBottom, send]);
   useEffect(() => () => { if (refitTimer.current) clearTimeout(refitTimer.current); }, []);
 
   // 내리기: 웹 '내리기' 처럼 그 열차 시트로 돌아간다(그 사이 없어졌으면 trainGone 이 닫는다)
@@ -186,13 +245,14 @@ export default function MapScreen() {
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (covered) return false;   // 회원 화면이 위에 있으면 그 화면 차례
+      if (rideCard) { send({ type: 'rideAct', act: 'close' }); return true; }
       if (ride) { leaveRide(); return true; }
       if (selected) { setSelected(null); return true; }
       if (journey) { dropJourney(); return true; }
       return false;
     });
     return () => subscription.remove();
-  }, [covered, ride, leaveRide, selected, journey, dropJourney]);
+  }, [covered, ride, rideCard, send, leaveRide, selected, journey, dropJourney]);
 
   const pickStation = (end: EndKind, station: StationInfo) => {
     searchCenter.current = { lat: station.lat, lng: station.lon };
@@ -229,17 +289,42 @@ export default function MapScreen() {
   }, [send]);
 
   const closeSheet = useCallback(() => setSelected(null), []);
+
+  const needEvents = useCallback(() => { if (eventsLoad.kind === 'idle' || eventsLoad.kind === 'failed') loadEvents(); }, [eventsLoad.kind, loadEvents]);
+  useEffect(() => { if (ready && eventsOn) send({ type: 'setEventKind', kind: eventKind }); }, [ready, eventsOn, eventKind, send]);
+  const events = eventsLoad.kind === 'ready' ? eventsLoad.events : null;
+  const eventCounts = useMemo(() => eventKindCounts(events ?? []), [events]);
+  // 목록 기준점: 내 위치 → 지도 가운데(askView) → 검색 기준
+  const listFrom = myLocation ? { lat: myLocation[1], lng: myLocation[0] } : (mapView ?? SEARCH_CENTER);
+  const eventList: EventListState = eventsLoad.kind === 'ready'
+    ? { kind: 'rows', rows: eventRows(eventsLoad.events, listFrom, eventKind), filtered: eventKind !== 'all' }
+    : { kind: eventsLoad.kind === 'failed' ? 'failed' : 'loading' };
+  const pickKind = (kind: EventKind) => {
+    setEventKind(kind);
+    if (!myLocation) send({ type: 'askView' });
+    if (eventsLoad.kind === 'failed') loadEvents();
+    setSelected({ kind: 'eventList' });
+  };
+  const eventRoute = (place: EventPlace) => {
+    setEventModal(null);
+    searchCenter.current = { lat: place.lat, lng: place.lng };
+    setSelected({ kind: 'journey', initial: { end: 'to', place: { lat: place.lat, lng: place.lng, name: place.name } } });
+  };
+  // 타고 가기: 카드의 「다른 길 찾기」는 웹 시트가 앱 모드에서 숨어 있어 카드를 닫고 앱 길찾기를 연다
+  const rideDetour = useCallback(() => { send({ type: 'rideAct', act: 'close' }); setSelected({ kind: 'journey' }); }, [send]);
   const barPlan = journey?.plans[journey.selected] ?? null;
+  const riding = rideCard !== null;
+  const chipsShown = ready && !ride && !riding && eventsOn;   // 행사 분류 칩 줄이 보이면 안내 줄은 그 아래로
   const body = { color: theme.color.secondary, fontFamily: theme.font.body };
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.color.board }]}>
       <StatusBar style={theme.name === 'light' ? 'dark' : 'light'} />
-      <Header menuOpen={menuOpen} onRefresh={() => map.current?.reload()} onMenu={() => openMenu(true)} />
+      <Header menuOpen={menuOpen} onMenu={() => openMenu(true)} />
       <View style={styles.mapArea}>
         <MapWebView ref={map} onMessage={onMessage} onReloading={onReloading} onLoadFailed={setLoadError} />
 
-        {!ready && !loadError ? (
+        {!ready && !loadError && introDone ? (
           <View style={[styles.cover, { backgroundColor: theme.color.board }]} pointerEvents="none">
             <ActivityIndicator size="large" />
             <Text style={[styles.coverText, body]}>지도를 여는 중</Text>
@@ -252,14 +337,17 @@ export default function MapScreen() {
           </View>
         ) : null}
 
-        {ready && !ride ? (
-          <StationSearch onPick={(station) => { searchCenter.current = { lat: station.lat, lng: station.lon }; send({ type: 'focusStation', id: station.id }); setSelected({ kind: 'station', station }); }} />
+        {chipsShown ? <EventKinds kind={eventKind} counts={eventCounts} top={EVENT_KINDS_TOP} right={10 + 44 + 8} onKind={pickKind} /> : null}
+        {ready && !ride && !riding && prefs?.events !== undefined ? (
+          <EventButton on={eventsOn} top={EVENT_BUTTON_TOP} onPress={() => send({ type: 'setPref', key: 'events', value: !eventsOn })} />
         ) : null}
-        {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
+        {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: EVENT_KINDS_TOP + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
 
         {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} /> : null}
-        {ready && !selected && !barPlan && !ride ? <RouteButton onPress={() => setSelected({ kind: 'journey' })} /> : null}
-        {barPlan && !selected && !ride ? <JourneyBar plan={barPlan} colors={colors} onOpen={() => setSelected({ kind: 'journey' })} onClear={dropJourney} /> : null}
+        {ready && !selected && !barPlan && !ride && !riding ? <RouteButton onPress={() => setSelected({ kind: 'journey' })} /> : null}
+        {barPlan && !selected && !ride && !riding ? <JourneyBar plan={barPlan} colors={colors} onOpen={() => setSelected({ kind: 'journey' })} onClear={dropJourney} onGo={journey?.to.trim() ? () => send({ type: 'rideBegin', to: journey.to.trim() }) : undefined} /> : null}
+
+        {rideCard ? <RideCard view={rideCard} sky={rideSky} onAct={(act) => send({ type: 'rideAct', ...act })} onDetour={rideDetour} onHeight={setRideHeight} /> : null}
 
         <SheetHeightContext.Provider value={setSheetHeight}>
         {selected?.kind === 'station' ? (
@@ -269,18 +357,28 @@ export default function MapScreen() {
           <TrainSheet key={selected.train.id} train={selected.train} update={trainUpdate?.id === selected.train.id ? trainUpdate : null} colors={colors} letGo={follow.letGo === selected.train.id} send={sendSheet} onClose={closeSheet} />
         ) : null}
         {selected?.kind === 'bus' ? <BusSheet key={selected.selection.id} view={selected.view} followAgainId={selected.selection.kind === 'bus' && follow.letGo === selected.selection.id ? selected.selection.id : null} send={sendSheet} onClose={closeSheet} /> : null}
-        {selected?.kind === 'event' ? <EventSheet key={`${selected.event.name}|${selected.event.date}`} event={selected.event} onClose={closeSheet} /> : null}
+        {selected?.kind === 'eventList' ? (
+          <EventListSheet state={eventList} onClose={closeSheet} onPick={(index) => {
+            const row = eventsLoad.kind === 'ready' ? eventRows(eventsLoad.events, listFrom, eventKind)[index] : undefined;
+            if (!row) return;
+            send({ type: 'focusPoint', lat: row.event.lat, lng: row.event.lng });
+            setEventModal(placeOfEvent(row.event));
+          }} />
+        ) : null}
         {selected?.kind === 'journey' ? (
           <JourneySheet colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})}
-            memory={journey} onMemory={setJourney} showRoute={showRoute} clearRoute={clearRoute} onClose={closeSheet} />
+            memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }} showRoute={showRoute} clearRoute={clearRoute} onClose={closeSheet} />
         ) : null}
         </SheetHeightContext.Provider>
+        {eventModal ? <EventModal view={eventModal} onRoute={() => eventRoute(eventModal)} onClose={() => setEventModal(null)} /> : null}
       </View>
       <Menu open={menuOpen} covered={covered} aside={menuOpen && menuAside} onClose={() => openMenu(false)} wantedMode={wantedMode} onAccount={openAccount} onTickets={openTickets}
         themeState={themeState} sky={sky} prefs={prefs} onTheme={(choice) => send({ type: 'setTheme', choice })}
         onPref={(key, value) => { if (key === 'speed') send({ type: 'setPref', key, value: Number(value) }); else send({ type: 'setPref', key, value: value === true }); }}
         onPickMode={(next) => { setWantedMode(next); send({ type: 'setMode', mode: next }); }} />
       {covered ? null : <Toast inPanel={menuOpen} />}
+      {/* 첫 실행 인트로: 지도가 준비되면(못 열었으면 그 안내를 보이게 바로) 걷힌다 */}
+      {introDone ? null : <Intro ready={ready || loadError !== null} onDone={() => setIntroDone(true)} />}
     </View>
   );
 }
@@ -291,5 +389,5 @@ const styles = StyleSheet.create({
   cover: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: tokens.space[3], padding: 32 },
   coverText: { fontSize: tokens.text[15], textAlign: 'center' },
   coverButton: { flexDirection: 'row', width: 160 },
-  notice: { position: 'absolute', zIndex: 7, top: 62, left: 10, right: 10, padding: tokens.space[2], borderRadius: tokens.radius[8], fontSize: tokens.text[12] },
+  notice: { position: 'absolute', zIndex: 7, left: 10, right: 62, padding: tokens.space[2], borderRadius: tokens.radius[8], fontSize: tokens.text[12] },
 });

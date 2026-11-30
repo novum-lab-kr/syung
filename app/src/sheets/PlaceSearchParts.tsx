@@ -1,0 +1,266 @@
+// 장소 검색 화면 조각: 웹 components/place_search.tsx + syung.css .ps-* · .jstep 와 같은 구조 · 문구 · 크기. 상태 · 찾기는 JourneySheet 가 들고 여기는 그리기만.
+import { Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
+import type { ComponentRef, Ref } from 'react';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { distanceText, inkOn, type PlaceHit } from '../../../web/lib/place-search.mts';
+import { BackIcon, CloseIcon, SearchIcon } from '../components/Icons';
+import { BrandLogo } from '../account/icons';
+import { LoginLogo } from '../account/LoginMotion';
+import { EventKindMark } from '../components/EventKinds';
+import { eventKind } from './eventKinds';
+import { tokens } from '../theme/tokens';
+import { useTheme } from '../theme/useTheme';
+
+
+export const PLACE_SEARCH_LABEL = '장소 검색';
+const MIN_ASK = 2;
+
+// 웹 .jstep: 시트 맨 위 모서리 44 단추 — 돌아갈 곳이 있으면 왼쪽 「뒤로」, 없으면 오른쪽 「닫기」
+export function JourneyStep({ canBack, onPress }: { canBack: boolean; onPress(): void }) {
+  const theme = useTheme();
+  const Icon = canBack ? BackIcon : CloseIcon;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={canBack ? '뒤로' : '닫기'} onPress={onPress}
+      style={[styles.step, canBack ? styles.stepBack : styles.stepClose]}>
+      <Icon size={24} color={canBack ? theme.color.ink : theme.color.secondary} />
+    </Pressable>
+  );
+}
+
+interface FieldProps { value: string; label?: string; onChange(text: string): void; onEnter?(): void; inputRef?: Ref<ComponentRef<typeof TextInput>>; bare?: boolean }
+// 웹 .ps-field(둥근 칸 · 노란 테두리 · 돋보기 · 지우기)
+export function PlaceSearchField({ value, label = PLACE_SEARCH_LABEL, onChange, onEnter, inputRef, bare = false }: FieldProps) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.field, bare ? null : { borderColor: theme.color.syung, backgroundColor: theme.color.syungSoft }]}>
+      <SearchIcon size={20} color={theme.color.syungInk} />
+      <TextInput ref={inputRef} value={value} onChangeText={onChange} accessibilityLabel={label} placeholder={PLACE_SEARCH_LABEL} placeholderTextColor={theme.color.secondary}
+        autoComplete="off" autoCorrect={false} returnKeyType="go" onSubmitEditing={onEnter}
+        style={[styles.input, { color: theme.color.syungInk, fontFamily: theme.font.body }]} />
+      {value ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="지우기" onPress={() => onChange('')} style={styles.clear}>
+          <CloseIcon size={18} color={theme.color.secondary} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const TrainTile = ({ color }: { color: string }) => (
+  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <Rect x={5} y={3.5} width={14} height={13} rx={3} /><Path d="M5 11h14M9 20l-1.5 1.5M15 20l1.5 1.5" /><Circle cx={9} cy={14} r={0.6} /><Circle cx={15} cy={14} r={0.6} />
+  </Svg>
+);
+const PinTile = ({ color }: { color: string }) => (
+  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round"><Path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z" /><Circle cx={12} cy={9.5} r={2.4} /></Svg>
+);
+const HereTile = ({ color }: { color: string }) => (
+  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round"><Circle cx={12} cy={12} r={6.5} /><Circle cx={12} cy={12} r={1.6} /><Path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></Svg>
+);
+
+// 찾은 글자에 형광펜(「강남역」으로 찾아도 「강남」에)
+function Marked({ text, query, style, color }: { text: string; query: string; style: StyleProp<TextStyle>; color: string }) {
+  const theme = useTheme();
+  const wanted = text.includes(query) ? query : query.replace(/역$/, '');
+  const at = wanted ? text.indexOf(wanted) : -1;
+  if (at < 0) return <Text style={[style, { color }]}>{text}</Text>;
+  return (
+    <Text style={[style, { color }]}>
+      {text.slice(0, at)}<Text style={{ backgroundColor: theme.color.syungSoft, color: theme.color.syungInk }}>{wanted}</Text>{text.slice(at + wanted.length)}
+    </Text>
+  );
+}
+
+function Chips({ hit }: { hit: PlaceHit }) {
+  return (
+    <View style={styles.chips}>
+      {(hit.lines ?? []).map((line) => (
+        <View key={line.name} style={[styles.chip, { backgroundColor: line.color }]}><Text style={[styles.chipText, { color: inkOn(line.color) }]}>{line.name}</Text></View>
+      ))}
+    </View>
+  );
+}
+
+function SubLine({ hit, query }: { hit: PlaceHit; query: string }) {
+  const theme = useTheme();
+  const body = { fontFamily: theme.font.body };
+  if (hit.lines) return <Chips hit={hit} />;
+  const metres = hit.metres === undefined ? '' : distanceText(hit.metres);
+  if (!hit.event) return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[hit.address, metres].filter(Boolean).join(' · ')}</Text>;
+  return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[hit.event.kind, hit.event.venue, metres].filter(Boolean).join(' · ')}</Text>;
+}
+
+function Tile({ hit, here }: { hit: PlaceHit; here?: boolean }) {
+  const theme = useTheme();
+  if (here) return <View style={[styles.tile, { backgroundColor: theme.color.control }]}><HereTile color={theme.color.secondary} /></View>;
+  if (hit.lines) return <View style={[styles.tile, { backgroundColor: theme.color.syung }]}><TrainTile color={theme.color.syungInk} /></View>;
+  if (hit.event) return <EventKindMark kind={eventKind(hit.event.kind)} size={40} />;
+  return <View style={[styles.tile, { backgroundColor: theme.color.control }]}><PinTile color={theme.color.secondary} /></View>;
+}
+
+export function PlaceRow({ hit, query, onPick, last }: { hit: PlaceHit; query: string; onPick(hit: PlaceHit): void; last: boolean }) {
+  const theme = useTheme();
+  return (
+    <Pressable accessibilityRole="button" onPress={() => onPick(hit)} style={({ pressed }) => [styles.row, { borderBottomColor: last ? 'transparent' : theme.color.rule }, pressed ? { backgroundColor: theme.color.control } : null]}>
+      <Tile hit={hit} />
+      <View style={styles.text}>
+        <Marked text={hit.name} query={query} style={styles.name} color={theme.color.ink} />
+        <SubLine hit={hit} query={query} />
+      </View>
+    </Pressable>
+  );
+}
+
+// 출발을 찾을 때 맨 위 한 줄: 내 위치로 되돌리기
+export function PlaceHereRow({ onPick }: { onPick(): void }) {
+  const theme = useTheme();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPick} style={({ pressed }) => [styles.row, { borderBottomColor: theme.color.rule }, pressed ? { backgroundColor: theme.color.control } : null]}>
+      <View style={[styles.tile, { backgroundColor: theme.color.control }]}><HereTile color={theme.color.secondary} /></View>
+      <View style={styles.text}><Text style={[styles.name, { color: theme.color.ink, fontFamily: theme.font.body }]}>내 위치</Text></View>
+    </Pressable>
+  );
+}
+
+// 빈 상태: 아직 안 적음 · 못 찾음 · 찾기 실패
+export function PlaceEmpty({ query, failed, onRetry }: { query: string; failed: boolean; onRetry(): void }) {
+  const theme = useTheme();
+  const round = { fontFamily: theme.font.round };
+  const body = { fontFamily: theme.font.body };
+  return (
+    <View style={styles.empty}>
+      {!failed && !query ? <LoginLogo panel /> : <View style={styles.logo}><BrandLogo /></View>}
+      {failed ? (
+        <>
+          <Text style={[styles.emptyTitle, round, { color: theme.color.ink }]}>검색하지 못했어요</Text>
+          <Text style={[styles.emptySub, body, { color: theme.color.muted }]}>잠시 뒤 다시 찾아 보세요</Text>
+          <Pressable accessibilityRole="button" onPress={onRetry} style={[styles.retry, { backgroundColor: theme.color.control }]}><Text style={[styles.retryText, body, { color: theme.color.ink }]}>다시 찾기</Text></Pressable>
+        </>
+      ) : null}
+      {!failed && query ? (
+        <>
+          <Text style={[styles.emptyTitle, round, { color: theme.color.ink }]}>찾는 곳이 없어요</Text>
+          <Text style={[styles.emptySub, body, { color: theme.color.muted }]}>「{query}」 대신 다른 이름으로 찾아 보세요</Text>
+        </>
+      ) : null}
+      {!failed && !query ? (
+        <>
+          <Text style={[styles.emptyTitle, round, { color: theme.color.ink }]}>어디든 슝!</Text>
+          <Text style={[styles.emptySub, body, { color: theme.color.muted }]}>가는 길은 슝이 함께해요</Text>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+interface SearchProps {
+  title: string; query: string; hits: PlaceHit[]; failed: boolean; pending: boolean; notice: string; here: boolean;
+  fixed: { end: 'from' | 'to'; name: string } | null;
+  inputRef: Ref<ComponentRef<typeof TextInput>>;
+  onQuery(text: string): void; onPick(hit: PlaceHit): void; onHere(): void; onRetry(): void;
+}
+// 웹 PlaceSearch(+ 한쪽이 정해졌으면 PlaceEndsCard)
+export function PlaceSearch({ title, query, hits, failed, pending, notice, here, fixed, inputRef, onQuery, onPick, onHere, onRetry }: SearchProps) {
+  const theme = useTheme();
+  const body = { fontFamily: theme.font.body };
+  const wanted = query.trim();
+  const listed = hits.length > 0 || here;
+  const field = <PlaceSearchField value={query} label={fixed ? (fixed.end === 'from' ? '도착지' : '출발지') : PLACE_SEARCH_LABEL} onChange={onQuery} inputRef={inputRef} bare={fixed !== null} />;
+  const fixedRow = fixed ? (
+    <View style={styles.endRow}>
+      <View style={[styles.endDot, { backgroundColor: fixed.end === 'from' ? theme.color.syung : theme.color.syungInk, borderColor: theme.color.syungInk }]} />
+      <View>
+        <Text style={[styles.endSmall, body, { color: theme.color.secondary }]}>{fixed.end === 'from' ? '출발' : '도착'}</Text>
+        <Text style={[styles.endName, body, { color: theme.color.syungInk }]} numberOfLines={1}>{fixed.name}</Text>
+      </View>
+    </View>
+  ) : null;
+  return (
+    <View style={styles.ps}>
+      <Text accessibilityRole="header" style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>{title}</Text>
+      {fixed ? (
+        <View style={[styles.route, { borderColor: theme.color.syung, backgroundColor: theme.color.syungSoft }]}>
+          {fixed.end === 'from' ? <>{fixedRow}<View style={styles.dashClip}><View style={[styles.dash, { borderColor: theme.color.syungDeep }]} /></View>{field}</> : <>{field}<View style={styles.dashClip}><View style={[styles.dash, { borderColor: theme.color.syungDeep }]} /></View>{fixedRow}</>}
+        </View>
+      ) : field}
+      {notice ? <Text accessibilityRole="alert" style={[styles.note, body, { color: theme.color.ink }]}>{notice}</Text> : null}
+      {listed ? (
+        <View accessibilityLabel="찾은 곳">
+          {here ? <PlaceHereRow onPick={onHere} /> : null}
+          {hits.map((hit, index) => <PlaceRow key={`${hit.name}|${hit.lat}|${hit.lng}|${hit.event?.i ?? ''}`} hit={hit} query={wanted} onPick={onPick} last={index === hits.length - 1} />)}
+        </View>
+      ) : null}
+      {pending ? <Text accessibilityRole="text" style={[styles.note, body, { color: theme.color.secondary }]}>장소를 찾고 있어요</Text> : null}
+      {listed && failed ? (
+        <View style={styles.failed}>
+          <Text style={[styles.note, body, { color: theme.color.secondary, flex: 1 }]}>장소를 찾지 못했어요</Text>
+          <Pressable accessibilityRole="button" onPress={onRetry} style={[styles.retry, { backgroundColor: theme.color.control }]}><Text style={[styles.retryText, body, { color: theme.color.ink }]}>다시 찾기</Text></Pressable>
+        </View>
+      ) : null}
+      {!listed && !pending ? <PlaceEmpty query={wanted.length >= MIN_ASK ? wanted : ''} failed={failed} onRetry={onRetry} /> : null}
+    </View>
+  );
+}
+
+// 고른 뒤 작은 시트: 역이든 장소든 같은 모양. 역은 주소 없이 노선 칩과 「곧 오는 열차」
+export function PlacePickedSheet({ hit, notice, onEnd, onArrivals }: { hit: PlaceHit; notice: string; onEnd(which: 'from' | 'to'): void; onArrivals(): void }) {
+  const theme = useTheme();
+  const body = { fontFamily: theme.font.body };
+  const round = { fontFamily: theme.font.round };
+  return (
+    <View style={styles.picked}>
+      <Text accessibilityRole="header" style={[styles.pickedName, round, { color: theme.color.ink }]}>{hit.name}</Text>
+      {hit.lines ? <Chips hit={hit} /> : hit.address ? <Text style={[styles.pickedAddress, body, { color: theme.color.secondary }]}>{hit.address}</Text> : null}
+      {notice ? <Text accessibilityRole="alert" style={[styles.note, body, { color: theme.color.ink }]}>{notice}</Text> : null}
+      {hit.lines && hit.stationId !== undefined ? (
+        <Pressable accessibilityRole="button" onPress={onArrivals} style={[styles.arrivals, { backgroundColor: theme.color.control }]}><Text style={[styles.arrivalsText, round, { color: theme.color.ink }]}>곧 오는 열차</Text></Pressable>
+      ) : null}
+      <View style={styles.ends}>
+        <Pressable accessibilityRole="button" onPress={() => onEnd('from')} style={[styles.endButton, { backgroundColor: theme.color.control, boxShadow: theme.shadow.DEFAULT }]}><Text style={[styles.endText, round, { color: theme.color.ink }]}>여기서 출발</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => onEnd('to')} style={[styles.endButton, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.DEFAULT }]}><Text style={[styles.endText, round, { color: theme.color.syungInk }]}>여기로 도착</Text></Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  step: { position: 'absolute', zIndex: 3, top: -8, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  stepClose: { right: 6 },
+  stepBack: { left: -6 },
+  ps: { gap: tokens.space[3] },
+  title: { marginHorizontal: 2, fontSize: tokens.text[22], lineHeight: 28 },
+  field: { zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: tokens.space[2], minHeight: 56, paddingLeft: 14, paddingRight: 6, borderWidth: 2, borderColor: 'transparent', borderRadius: tokens.radius[16] },
+  input: { flex: 1, minWidth: 0, height: 44, padding: 0, fontSize: tokens.text[16], fontWeight: tokens.weight.bold },
+  clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  route: { borderWidth: 2, borderRadius: tokens.radius[16], overflow: 'hidden' },
+  dashClip: { height: 2, overflow: 'hidden', marginHorizontal: 14 },   // iOS 는 한 변만 점선을 못 그려 네 변 점선의 윗줄만 보이게 자른다
+  dash: { height: 6, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 1 },
+  endRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[3], minHeight: 56, paddingHorizontal: 14 },
+  endDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
+  endSmall: { fontSize: tokens.text[12], fontWeight: tokens.weight.bold },
+  endName: { fontSize: tokens.text[16], fontWeight: tokens.weight.bold },
+  note: { paddingHorizontal: tokens.space[1], paddingVertical: tokens.space[2], fontSize: tokens.text[14], fontWeight: tokens.weight.semibold },
+  failed: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[2] },
+  retry: { height: 44, paddingHorizontal: tokens.space[3], justifyContent: 'center', borderRadius: tokens.radius.pill },
+  retryText: { fontSize: tokens.text[13], fontWeight: tokens.weight.bold },
+  row: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[3], minHeight: 64, paddingVertical: tokens.space[2], paddingHorizontal: tokens.space[1], borderBottomWidth: 1 },
+  tile: { width: 40, height: 40, borderRadius: tokens.radius[12], alignItems: 'center', justifyContent: 'center' },
+  text: { flex: 1, minWidth: 0, gap: 3 },
+  name: { fontSize: tokens.text[16], fontWeight: tokens.weight.bold },
+  sub: { fontSize: tokens.text[13] },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[1] },
+  chip: { paddingVertical: 2, paddingHorizontal: tokens.space[2], borderRadius: tokens.radius.pill },
+  chipText: { fontSize: tokens.text[11], fontWeight: tokens.weight.bold },
+  empty: { zIndex: 0, alignItems: 'center', gap: tokens.space[2], paddingVertical: tokens.space[6], paddingHorizontal: tokens.space[4] },
+  logo: { width: 47, height: 47, borderRadius: tokens.radius[15] },
+  emptyTitle: { fontSize: tokens.text[18] },
+  emptySub: { fontSize: tokens.text[13] },
+  picked: { gap: 6, paddingHorizontal: 2, paddingBottom: tokens.space[1] },
+  pickedName: { fontSize: tokens.text[26], lineHeight: 32 },
+  pickedAddress: { fontSize: tokens.text[14] },
+  arrivals: { height: 44, marginTop: tokens.space[2], alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
+  arrivalsText: { fontSize: tokens.text[15] },
+  ends: { flexDirection: 'row', gap: tokens.space[2], marginTop: tokens.space[3] },
+  endButton: { flex: 1, height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
+  endText: { fontSize: tokens.text[17] },
+});

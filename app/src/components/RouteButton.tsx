@@ -1,4 +1,4 @@
-// "어디로 갈까요?": syung.css .route-cta(아래 16 + 안전 영역 · 폭 min(360, 100%-132) · 높이 52).
+// "어디로 갈까요?": syung.css .route-cta(아래 30 + 안전 영역 · 폭 min(360, 100%-132) · 높이 52).
 import { Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tokens } from '../theme/tokens';
@@ -13,7 +13,7 @@ export function RouteButton({ onPress }: { onPress(): void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
       style={({ pressed }) => [styles.button, {
-        bottom: tokens.space[4] + insets.bottom, width: buttonWidth, left: (width - buttonWidth) / 2, backgroundColor: theme.color.syung,
+        bottom: 30 + insets.bottom, width: buttonWidth, left: (width - buttonWidth) / 2, backgroundColor: theme.color.syung,
         boxShadow: theme.name === 'dark' ? '0 3px 0 rgba(0,0,0,.4),0 10px 24px rgba(0,0,0,.45)' : '0 3px 0 rgba(20,20,20,.18),0 10px 24px rgba(60,50,0,.22)',
         transform: [{ scale: pressed ? 0.97 : 1 }],
       }]}>

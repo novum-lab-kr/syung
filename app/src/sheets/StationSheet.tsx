@@ -4,10 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Sheet, SheetButton } from '../components/Sheet';
 import { arrivalCards, fetchArrivals, seoulTime, type ArrivalCard, type ArrivalsAnswer } from '../data/arrivals';
+import { fetchCourse, type CourseView } from '../data/events';
 import { loadExits, type ExitItem } from '../data/exits';
 import type { StationInfo } from '../map/bridge';
 import { tokens } from '../theme/tokens';
 import { useTheme, type Theme } from '../theme/useTheme';
+import { CourseSection } from './CourseCard';
 import type { LineColors } from './types';
 import { sheetColors } from './webColors';
 
@@ -19,6 +21,7 @@ export function StationSheet({ station, colors, onClose, onPick }: Props) {
   const theme = useTheme();
   const [load, setLoad] = useState<Load>({ kind: 'waiting' });
   const [exits, setExits] = useState<ExitItem[]>([]);
+  const [course, setCourse] = useState<{ id: number; view: CourseView | null } | null>(null);   // 받은 역 id 와 함께(다른 역 답은 안 그린다)
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -29,7 +32,10 @@ export function StationSheet({ station, colors, onClose, onPick }: Props) {
       () => { if (!controller.signal.aborted) setLoad({ kind: 'failed' }); },
     ).finally(() => clearTimeout(skeleton));
     loadExits(station.id).then(setExits).catch(() => setExits([]));
-    return () => { controller.abort(); clearTimeout(skeleton); };
+    // 「오늘 뭐 하지?」: 역 근처 오늘 행사(웹 popups.mts 와 같이 도착 정보와 따로 받고 · 못 받음 · 0곳이면 칸을 숨긴다)
+    let alive = true;
+    fetchCourse(station.id).then((view) => { if (alive) setCourse({ id: station.id, view }); }).catch(() => undefined);
+    return () => { alive = false; controller.abort(); clearTimeout(skeleton); };
   }, [station.id, station.name]);
 
   const ready = load.kind === 'ready';
@@ -63,6 +69,7 @@ export function StationSheet({ station, colors, onClose, onPick }: Props) {
           </View>
         </>
       ) : null}
+      {load.kind === 'ready' && course?.id === station.id && course.view ? <CourseSection course={course.view} /> : null}
     </Sheet>
   );
 }
