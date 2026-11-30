@@ -42,8 +42,13 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed }: Props)
   const [serving, setServing] = useState(false);
 
   // 지도 안 위치(내 위치 단추 · 타고 가기)는 앱 위치로 답한다 — 웹뷰가 켤 때마다 권한을 다시 묻지 않게(webGeolocation.ts)
-  const [geo] = useState(() => createGeoAnswer(script => webView.current?.injectJavaScript(script)));
-  useEffect(() => () => geo.close(), [geo]);
+  // 그리는 중에는 ref 를 읽지 않게 effect 에서 만든다(react-hooks/refs)
+  const geo = useRef<ReturnType<typeof createGeoAnswer> | null>(null);
+  useEffect(() => {
+    const answer = createGeoAnswer(script => webView.current?.injectJavaScript(script));
+    geo.current = answer;
+    return () => { answer.close(); geo.current = null; };
+  }, []);
 
   const alive = useRef(true);
   // 이미 떠 있으면 바로 끝난다 — 처음 · 앱 복귀 · 다시 열기 때 부른다
@@ -92,7 +97,7 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed }: Props)
       onShouldStartLoadWithRequest={allowNavigation}
       onMessage={(event) => {
         const geoMessage = parseGeoMessage(event.nativeEvent.data);
-        if (geoMessage) { geo.handle(geoMessage); return; }
+        if (geoMessage) { geo.current?.handle(geoMessage); return; }
         const message = parseMapMessage(event.nativeEvent.data);
         if (message) onMessage(message);
         else if (__DEV__) console.warn('지도 메시지 모양이 계약과 다르다', event.nativeEvent.data);

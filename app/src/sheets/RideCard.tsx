@@ -2,7 +2,7 @@
 // 말풍선(큰 글 · 한마디 · 작은 글 · 바로잡기 · ✕) + 캐릭터. 지하철 · 버스를 탄 동안엔 지도 대신 여정 전체 역 목록(정보 화면)이 깔린다.
 // 색연필 질감 · 풍경 · 승강장 · 목록 그림은 Crayon.tsx · RideArt.tsx · RideList.tsx · RideScenery.tsx 가 웹 그대로 그린다.
 import { useEffect, useState, type ReactNode } from 'react';
-import { Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent } from 'react-native';
+import { Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type StyleProp, type TextLayoutEvent, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { rideSwapAsk, type RideCardView, type RideFixView, type RideMark, type RideSaid } from '../../../web/lib/ride-along.mts';
 import { CloseIcon } from '../components/Icons';
@@ -38,6 +38,17 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight }: RideCardProps
   const { width } = useWindowDimensions();
   const [stackHeight, setStackHeight] = useState(0);
   const [asking, setAsking] = useState<RideMark | null>(null);
+  // 말풍선 접기(2026-11-30 사용자 「캐릭터 클릭하면 숨기고 말풍선 아주 작게해서 …만 보여주고 다시 캐릭터 누르면 노출」):
+  // 새싹을 누르면 접힘 ↔ 펼침 · 접히면 새싹 위 작은 말풍선에 「…」만(눌러도 펼침) · ✕(끝내기)는 펼친 말풍선에만
+  const [folded, setFolded] = useState(false);
+  // 답이 필요한 물음(바로잡기 단추 — 「탔어요?」 등)이 새로 오면 접혀 있어도 저절로 펼친다 · 평소 안내 글이 바뀌는 것은 접힌 채(2026-11-30 사용자 결정)
+  // 같은 물음이 이어지는 동안 다시 접으면 접힌 채 둔다 — 물음이 바뀔 때만 본다(그리는 중 앞 값과 견주기 · effect 로 한 번 더 그리지 않게)
+  const askKey = view.fix?.buttons.map(button => button.act).join(' ') ?? '';
+  const [seenAsk, setSeenAsk] = useState(askKey);
+  if (askKey !== seenAsk) {
+    setSeenAsk(askKey);
+    if (askKey) setFolded(false);
+  }
   const info = view.info;
   const talk = info?.talk ?? null;
   const body = { fontFamily: theme.font.body };
@@ -53,12 +64,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight }: RideCardProps
     if (typeof part === 'string') return part;
     const size = fixed ?? (big ? 16 : undefined);
     if (part.mark === 'line') {
-      return (
-        <View key={order}>
-          <Text style={[styles.bold, { color: theme.color.ink, fontSize: size, paddingBottom: 3 }]}>{part.text}</Text>
-          <View pointerEvents="none" style={styles.underline}><PenLine width="100%" height={7} /></View>
-        </View>
-      );
+      return <LinedWord key={order} text={part.text} style={[styles.bold, { color: theme.color.ink, fontSize: size }]} />;
     }
     if (part.mark === 'star') {
       return (
@@ -90,6 +96,13 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight }: RideCardProps
               <Text style={[styles.followText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>다시 따라가기</Text>
             </Pressable>
           ) : null}
+          {folded ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="말풍선 펼치기" onPress={() => setFolded(false)} hitSlop={8}
+              style={({ pressed }) => [styles.mini, { backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }, pressed && styles.pressed]}>
+              <Text style={[styles.miniText, { color: theme.color.ink, fontFamily: theme.font.round }]}>…</Text>
+              <View pointerEvents="none" style={[styles.miniTail, { backgroundColor: theme.color.paper }]} />
+            </Pressable>
+          ) : (
           <View accessibilityRole="summary" accessibilityLiveRegion="polite" style={[styles.talk, { backgroundColor: theme.color.paper, boxShadow: `${theme.shadow.DEFAULT}` }]}>
             <Text style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>{talk ? said(talk.title, false, 22) : view.title}</Text>
             {view.say ? (
@@ -116,12 +129,31 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight }: RideCardProps
             </Pressable>
             <View pointerEvents="none" style={[styles.tail, { backgroundColor: theme.color.paper }]} />
           </View>
-          <Image source={CHARACTERS[view.image] ?? CHARACTERS['sprout-left.webp']} resizeMode="contain" accessibilityElementsHidden
-            style={[styles.sprout, view.flip && styles.flip]} />
+          )}
+          <Pressable accessibilityRole="button" accessibilityLabel={folded ? '말풍선 펼치기' : '말풍선 접기'} onPress={() => setFolded(!folded)} style={styles.sprout}>
+            <Image source={CHARACTERS[view.image] ?? CHARACTERS['sprout-left.webp']} resizeMode="contain" style={[styles.sproutArt, view.flip && styles.flip]} />
+          </Pressable>
         </View>
       </View>
       {asking ? <SwapAsk mark={asking} yes={() => { const { id } = asking; setAsking(null); if (id) onAct({ act: 'pick', value: id }); }} no={() => setAsking(null)} /> : null}
     </>
+  );
+}
+
+// 노란 색연필 밑줄 낱말: 글 줄 속 View 는 아래 끝이 기준선에 붙어 그 안 글자가 (아래 여백 + descent) 만큼 떠 보였다(2026-11-30 사용자 「밑줄 때문에 글자가 살짝 위로」).
+// 글 배치에서 잰 descent 로 그만큼 내려 같은 줄 글자와 기준선을 맞춘다(transform 이라 줄 높이는 그대로)
+const LINE_GAP = 3;
+function LinedWord({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
+  const [drop, setDrop] = useState(0);
+  const onLayout = (event: TextLayoutEvent) => {
+    const line = event.nativeEvent.lines[0];
+    if (line) setDrop(LINE_GAP + Math.abs(line.descender));
+  };
+  return (
+    <View style={{ transform: [{ translateY: drop }] }}>
+      <Text style={[style, { paddingBottom: LINE_GAP }]} onTextLayout={onLayout}>{text}</Text>
+      <View pointerEvents="none" style={styles.underline}><PenLine width="100%" height={7} /></View>
+    </View>
   );
 }
 
@@ -216,6 +248,10 @@ const styles = StyleSheet.create({
   skyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   skyText: { flex: 1, marginTop: 0 },
   x: { position: 'absolute', top: 6, right: 6, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  // 접힌 작은 말풍선: 새싹(오른쪽 -6 · 너비 92 — 가운데가 오른쪽 40) 바로 위 가운데 · 꼬리는 큰 말풍선과 같은 모양을 작게
+  mini: { alignSelf: 'flex-end', marginRight: 40 - 28, width: 56, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  miniText: { fontSize: 20, lineHeight: 22, marginTop: -6 },
+  miniTail: { position: 'absolute', left: 22, bottom: -5, width: 12, height: 12, borderBottomRightRadius: 3, transform: [{ rotate: '45deg' }], boxShadow: '2px 2px 0 rgba(0,0,0,.1)' },
   xDisc: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   tail: { position: 'absolute', right: 40, bottom: -11, width: 24, height: 24, borderBottomRightRadius: 6, transform: [{ rotate: '45deg' }], boxShadow: '3px 3px 0 rgba(0,0,0,.1)' },
   askRow: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], marginTop: 10 },
@@ -223,6 +259,7 @@ const styles = StyleSheet.create({
   chipText: { lineHeight: 17 },
   pressed: { transform: [{ scale: 0.94 }] },
   sprout: { position: 'absolute', right: -6, bottom: -110, width: 92, height: 92 },
+  sproutArt: { width: '100%', height: '100%' },
   flip: { transform: [{ scaleX: -1 }] },
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: tokens.space[6], backgroundColor: 'rgba(20,20,20,.5)' },
   dialog: { width: '100%', maxWidth: 320, gap: tokens.space[2], padding: tokens.space[5], borderRadius: tokens.radius[27] },

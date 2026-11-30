@@ -132,9 +132,10 @@ async function fetchWeather(here: [number, number] | null): Promise<Weather | nu
   return weather;
 }
 
-// 풍경 높이(웹 .rg-info-view): min(화면 폭의 75%, 화면 높이의 30%) · 낮은 화면(720 이하)은 24%
+// 풍경 높이: min(화면 폭의 75%, 화면 높이의 20%) · 낮은 화면(720 이하)은 16%.
+// 웹 .rg-info-view 는 30% · 24% 인데 앱은 아래 역 목록을 더 보이게 줄였다(2026-11-30 사용자 「상단 애니메이션이 너무 많이 차지한다」)
 export function sceneryHeight(width: number, height: number): number {
-  return Math.min(width * 0.75, height * (height <= 720 ? 0.24 : 0.3));
+  return Math.min(width * 0.75, height * (height <= 720 ? 0.16 : 0.2));
 }
 
 // 장면(sw × sh)을 칸 가득(slice) 채우되 가로 가운데 · 세로는 align 쪽에 붙인다 — 웹 preserveAspectRatio xMidYMax / xMidYMin slice
