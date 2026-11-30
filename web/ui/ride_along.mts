@@ -486,7 +486,10 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       }
       const late = new Date(nowMs - BOARD_GIVE_UP_MS);   // 먼 내릴 역이 예측에 아직 안 보일 때는 도착 시각 + 3분까지 열차를 따른다
       if (track?.seqIds.some(id => leg.stations.includes(id))) state.sawLeg = true;
-      if (gotOff(state.offFixes) || rideOver(track, leg.stations, legOverByTime(ride.legs, current.leg, now, ride.arrives), legOverByTime(ride.legs, current.leg, late, ride.arrives), state.sawLeg)) { advance(); return; }
+      // 탄 역을 벗어난 적 없이 탄 역에 남은 새 위치를 세는 중이면(leftWithoutMe) 열차 도착으로 끝내지 않는다 — 한 정거장 구간은 다음 역이 곧 내릴 역이라
+      //  열차만 내릴 역에 닿아도 놓침 판정(3번)보다 먼저 「슝 도착!」이 났다(자동 리뷰 권장 지적 #165). 위치가 끊기면(freshFix 없음) 원래대로
+      const leftBehindNow = !ride.settled && ride.stayed > 0 && !!freshFix();
+      if (gotOff(state.offFixes) || (!leftBehindNow && rideOver(track, leg.stations, legOverByTime(ride.legs, current.leg, now, ride.arrives), legOverByTime(ride.legs, current.leg, late, ride.arrives), state.sawLeg))) { advance(); return; }
     } else if (leg.type === 'bus') {
       bus.ride(ride.ridden, spot, true);
       const goal = leg.path[leg.path.length - 1];

@@ -5,7 +5,7 @@
 // 플레이어(web/vendor/lottie)와 자료는 정보 화면이 처음 뜰 때만 받는다(ride_card.tsx 가 import() 로 부른다 · 첫 화면 코드에 없음).
 // 배터리: 플레이어의 자동 재생(rAF — 화면 주사율만큼 그림)을 쓰지 않고 타이머 하나가 1초에 FPS 번만 모든 장면을 넘긴다(goToAndStop). 화면이 숨으면 멈추고 보이면 이어 간다.
 // 움직임 줄이기면 첫 장면에서 멈춘다. 색: 풍경은 자리 표시 색(make.mjs CODE)을 낮(라이트) · 밤(다크) 색으로 칠하고, 날씨 장면은 밤이면 sky_motion 의 밤 표로 바꾼다
-import { fetchWeather, sceneFor, weatherArt, weatherTalk, type WeatherTalk } from '../map/sky_weather.mts';
+import { WEATHER_CACHE_MS, fetchWeather, sceneFor, weatherArt, weatherTalk, type WeatherTalk } from '../map/sky_weather.mts';
 import { nightColors } from '../map/sky_motion.mts';
 import { panelScene, playRange, type MotionScene } from './where_motion.mts';
 
@@ -43,6 +43,8 @@ function paint(node:unknown, night:boolean):void {
 }
 
 // 내릴 곳 날씨를 말로(「비가 와요, 12도예요.」 · 한마디 「우산 챙겨요!」 · 그림 종류 — map/sky_weather weatherTalk). 못 받으면 null(줄 없음)
+// 내릴 곳 날씨 줄을 다시 받는 간격 — 같은 구간을 오래 타도 처음 날씨를 「지금」으로 두지 않게(날씨 캐시가 풀리는 때마다 · 자동 리뷰 권장 지적 #170)
+export const SKY_REFRESH_MS = WEATHER_CACHE_MS;
 export const skySay = async (at:[number, number]):Promise<WeatherTalk | null> => { const weather = await fetchWeather(at); return weather ? weatherTalk(weather) : null; };
 
 const cache = new Map<string, Promise<RideScene | null>>();

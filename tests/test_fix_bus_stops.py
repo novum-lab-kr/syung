@@ -50,6 +50,15 @@ class MoveTest(unittest.TestCase):
         left, right = ["을", 37.501, 127.00095], ["을", 37.501, 127.00112]   # 서쪽 약 4 m · 동쪽 약 11 m
         self.assertEqual(self.run_fix(stops, [left, right]).get("1"), [right[1], right[2]])
 
+    def test_both_in_box_but_far_apart_nearest_wins_over_right_side(self):
+        # 둘 다 반올림 상자 안이고 거리 차이가 SIDE_TIE_M 보다 크면 오른쪽 표를 보지 않고 가까운 것(자동 리뷰 권장 지적 #164 —
+        #  위 시험의 FAR 는 상자 밖이라 걸러져 이 갈래를 못 봤다)
+        stops = [["갑", 37.5, 127.0011], ["을", 37.501, 127.001], ["병", 37.502, 127.0011]]   # 북쪽으로 가는 버스 · 을 은 3자리
+        near, far_right = ["을", 37.501, 127.00095], ["을", 37.501, 127.00137]   # 서쪽(왼쪽) 약 4 m · 동쪽(오른쪽) 약 33 m
+        self.assertTrue(fix.in_rounding(37.501, 127.001, far_right[1], far_right[2]), "먼 후보도 상자 안")
+        self.assertGreater(fix.local((far_right[1], far_right[2]), (37.501, 127.001))[0] - fix.local((near[1], near[2]), (37.501, 127.001))[0], fix.SIDE_TIE_M)
+        self.assertEqual(self.run_fix(stops, [near, far_right]).get("1"), [near[1], near[2]])
+
     @staticmethod
     def right_votes(cand):
         # fix_bus_stops.right_side 와 같은 셈(앞 → 뒤 직선의 오른쪽이면 +1)

@@ -724,8 +724,9 @@ const {trainState,riderState,trainNow,showTrainPopup,pickTrain,liveNotice,update
 // devRideLog: 타고 가기 기록기(로그인과 상관없이 — 2026-11-26 C안 · 앱 지도 모드는 만들지 않아 늘 null) · rideDeveloper: 개발자 회원인가(user/account 가 알린다)
 let devRideLog:RideLog|null=null,rideDeveloper=false;
 // 앱 지도 모드의 타고 가기 카드(←10): 웹 카드는 그리지 않고 글을 앱에 보낸다 · 단추 묶음은 rideAct 가 쓴다 · 내릴 곳 날씨는 웹이 받아(skySay) 보낸다(바뀐 자리만 · 늦게 온 옛 자리 답은 버린다)
-let appRideActs:RideCardActionsLike|null=null,appSkyKey='';
-function appRideCard(view:RideCardView|null,actions:RideCardActionsLike){appRideActs=view?actions:null;appBridge?.rideCard(view);const spot=view?.info?.sky,key=spot?spot.at.join():'';if(key===appSkyKey)return;appSkyKey=key;if(!spot)return;const at=spot.at;void import('./lib/ride_info_motion.mts').then(motion=>motion.skySay(at)).catch(()=>null).then(talk=>{if(appSkyKey===key)appBridge?.rideSky(at,talk)})}
+// 앱 날씨 줄: 내릴 곳이 바뀔 때 + 같은 곳이어도 날씨 캐시가 풀리는 때마다(SKY_REFRESH_MS — 모듈을 받은 뒤 안다) 다시 받아 보낸다(#170 — 오래 타면 처음 날씨가 「지금」으로 남았다)
+let appRideActs:RideCardActionsLike|null=null,appSkyKey='',appSkyAt=0,appSkyEvery=Infinity;
+function appRideCard(view:RideCardView|null,actions:RideCardActionsLike){appRideActs=view?actions:null;appBridge?.rideCard(view);const spot=view?.info?.sky,key=spot?spot.at.join():'',nowMs=Date.now();if(key===appSkyKey&&nowMs-appSkyAt<appSkyEvery)return;appSkyKey=key;appSkyAt=nowMs;if(!spot)return;const at=spot.at;void import('./lib/ride_info_motion.mts').then(motion=>{appSkyEvery=motion.SKY_REFRESH_MS;return motion.skySay(at)}).catch(()=>null).then(talk=>{if(appSkyKey===key)appBridge?.rideSky(at,talk)})}
 // 타고 가기 이어 가기(lib/ride_resume): 기기 저장소 — 손대기만 해도 던지는 브라우저면 이어 가기 없이
 const rideStore=(()=>{try{return localStorage}catch{return null}})();
 const rideAlong=createRideAlong({trainRenamed:id=>feed.renamed(id),map,geolocate:geolocate as never,planner,trainPose:trainPose as never,trainLngLat:trainLngLat as never,arrivalRank:arrivalRank as never,byId,animFrame,drawRideCard:(host,view,actions)=>{if(appBridge){appRideCard(view,actions);drawRideCard(host,null,actions);return}drawRideCard(host,view,actions,map,arrivalHideMe)},cardPad:()=>appBridge?appPad:null,otherFollow:{active:()=>!!sheetUI.following||!!sheetUI.followBus,stop:()=>sheetUI.stopFollow()},
@@ -1187,7 +1188,8 @@ menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:(
   let pressKeeps=false;
   document.addEventListener('pointerdown',e=>{const at=e.target as Element|null;pressKeeps=panel.classList.contains('with-map')&&!!at&&(panel.contains(at)||map.getCanvasContainer().contains(at)||!!at.closest?.('.maplibregl-ctrl,.sheet'))},true);
   document.addEventListener('pointerup',()=>setTimeout(()=>{pressKeeps=false}),true);   // click 은 손을 뗀 바로 뒤에 오므로 그 뒤에 푼다(끌기만 하고 click 이 안 와도 남지 않게)
-  document.addEventListener('click',e=>{const at=e.target as Node|null;if(pressKeeps){pressKeeps=false;return}if(isOpen()&&!panel.contains(at))setOpen(false)});   // 뒤 가림막(.menu-scrim)을 누르면 여기로 온다
+  // 안쪽인지는 composedPath(누른 순간의 길)로 본다 — 서랍 안 단추의 click 처리가 자기 목록을 다시 그리면 누른 요소가 문서에서 빠져 panel.contains 가 거짓이 된다
+  document.addEventListener('click',e=>{if(pressKeeps){pressKeeps=false;return}if(isOpen()&&!e.composedPath().includes(panel))setOpen(false)});   // 뒤 가림막(.menu-scrim)을 누르면 여기로 온다
   document.addEventListener('keydown',e=>{
     if(!isOpen())return;
     if(e.key==='Escape'){close();return}
