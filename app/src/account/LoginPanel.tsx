@@ -1,5 +1,5 @@
 // 로그인 칸(웹 #loginSheet 와 같은 모양 · 내용 — 손잡이 · 로고 · 제목 · 켜진 제공자 단추 · 개인정보처리방침 · 안내 한 줄).
-// 켜진 제공자는 GET /api/auth/providers(토큰 없이). 단추를 누르면 시스템 브라우저 → syung://login 으로 돌아와 끝난다(login.ts).
+// 켜진 제공자는 GET /api/auth/providers(토큰 없이). 단추를 누르면 시스템 브라우저 → syung://login 으로 돌아와 끝난다(login.ts · iOS 의 Apple 만 기기 기본 창).
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';

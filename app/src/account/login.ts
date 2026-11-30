@@ -2,9 +2,14 @@
 // start?app=1&code_challenge=… → 제공자 → 서버가 syung://login?code=… 로 돌려보냄 → POST /api/auth/app/token {code, codeVerifier} → 토큰.
 // 돌아오는 길이 둘이다 — openAuthSessionAsync 의 결과 주소, 그리고 Android 등에서 Expo Router 가 여는 /login 화면(src/app/login.tsx).
 // 어느 쪽이 먼저 와도 코드 바꾸기는 한 번만 한다(verifier 는 한 번 쓰면 버린다).
+// 예외: iOS 의 Apple 은 기기 기본 창(Sign in with Apple)으로 받은 identityToken 을 POST /api/auth/apple/native 로 바꾼다(계획서 「앱 기본 Apple 로그인 서버」 계약).
+// 그 주소가 꺼져 있으면(404 not_found) 위의 브라우저 방식으로 넘어간다. Android 는 늘 브라우저 방식.
+import * as AppleAuthentication from 'expo-apple-authentication';
+import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
 import { SERVER_ORIGIN } from '../config';
-import { call, errorCode, errorMessage, isRecord, meOf, type Me } from './api';
+import { call, errorCode, errorMessage, isRecord, meOf, type Me, type Reply } from './api';
 import { challengeOf, makeVerifier } from './pkce';
 
 export const REDIRECT = 'syung://login';
@@ -71,14 +76,20 @@ export function finishLogin(back: { code?: string; error?: string }): Promise<Lo
   return exchanging;
 }
 
+// 200 {token, expiresAt, new, me} → 로그인 결과(/api/auth/app/token · /api/auth/apple/native 같은 모양). 모양이 틀리면 null
+function tokenOf(reply: Reply): LoginResult | null {
+  const body = reply.body;
+  if (!reply.ok || !isRecord(body) || typeof body.token !== 'string' || !body.token) return null;
+  const me = meOf(body.me);
+  return me ? { kind: 'ok', token: body.token, me, isNew: body.new === true } : null;
+}
+
 async function exchange(code: string, codeVerifier: string): Promise<LoginResult> {
   try {
     const reply = await call('POST', '/api/auth/app/token', { code, codeVerifier }, { auth: false });
     const body = reply.body;
-    if (reply.ok && isRecord(body) && typeof body.token === 'string' && body.token) {
-      const me = meOf(body.me);
-      if (me) return { kind: 'ok', token: body.token, me, isNew: body.new === true };
-    }
+    const done = tokenOf(reply);
+    if (done) return done;
     // invalid_code: 지남 · 이미 씀 · verifier 틀림 — 하나로, 다시 로그인
     if (errorCode(body) === 'invalid_code') return { kind: 'error', message: LOGIN_EXPIRED };
     return { kind: 'error', message: errorMessage(body) ?? LOGIN_FAILED };
@@ -87,8 +98,65 @@ async function exchange(code: string, codeVerifier: string): Promise<LoginResult
   }
 }
 
-// 로그인 열기 → 결과. 브라우저가 돌아온 주소를 주면 여기서 끝내고, 아니면(/login 화면이 받음) 그 결과를 기다린다
+// ---- iOS 기본 Apple 로그인
+// 지금 이 기기에서 기본 창을 쓸 수 있나(iOS 13+ · 그 밖은 false)
+async function nativeAppleReady(): Promise<boolean> {
+  if (Platform.OS !== 'ios') return false;
+  try { return await AppleAuthentication.isAvailableAsync(); } catch { return false; }
+}
+
+const isCanceled = (error: unknown) => isRecord(error) && error.code === 'ERR_REQUEST_CANCELED';
+
+// 처음 가입 때만 Apple 이 이름을 준다 — 빈 칸은 빼고, 둘 다 없으면 보내지 않는다(서버가 「Apple 사용자」)
+function fullNameOf(name: AppleAuthentication.AppleAuthenticationFullName | null): { givenName?: string; familyName?: string } | undefined {
+  const picked: { givenName?: string; familyName?: string } = {};
+  if (name?.givenName) picked.givenName = name.givenName;
+  if (name?.familyName) picked.familyName = name.familyName;
+  return picked.givenName || picked.familyName ? picked : undefined;
+}
+
+// 기본 창 → 서버. 'browser' = 서버가 이 길을 꺼 둠(404 not_found) → 브라우저 방식으로
+async function nativeApple(): Promise<LoginResult | 'browser'> {
+  const nonce = makeVerifier();   // 원래 값 43자 [A-Za-z0-9_-] — 계약 16~128자 안
+  let credential: AppleAuthentication.AppleAuthenticationCredential;
+  try {
+    // Apple 에는 sha256 소문자 hex 를 넘기고 서버에는 원래 값을 보낸다(서버가 토큰 nonce 와 대조 · 한 번만)
+    const hashed = (await digestStringAsync(CryptoDigestAlgorithm.SHA256, nonce)).toLowerCase();
+    credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
+      nonce: hashed,
+    });
+  } catch (error) {
+    if (isCanceled(error)) return { kind: 'cancel' };   // 사용자가 닫음 — 조용히
+    return { kind: 'error', message: LOGIN_FAILED };
+  }
+  if (!credential.identityToken) return { kind: 'error', message: LOGIN_FAILED };
+  // email · authorizationCode 는 보내지 않는다(계약)
+  const fullName = fullNameOf(credential.fullName);
+  let reply: Reply;
+  try {
+    reply = await call('POST', '/api/auth/apple/native', { identityToken: credential.identityToken, nonce, ...(fullName ? { fullName } : {}) }, { auth: false });
+  } catch {
+    return { kind: 'error', message: '로그인하지 못했어요. 연결을 확인해 주세요.' };
+  }
+  const done = tokenOf(reply);
+  if (done) return done;
+  const code = errorCode(reply.body);
+  if (reply.status === 404 && code === 'not_found') return 'browser';
+  if (code === 'limit') return { kind: 'error', message: LOGIN_ERRORS.limit ?? LOGIN_FAILED };
+  return { kind: 'error', message: errorMessage(reply.body) ?? LOGIN_FAILED };
+}
+
+// 로그인 열기 → 결과. iOS 의 Apple 은 기본 창부터(위). 그 밖은 브라우저 — 돌아온 주소를 주면 여기서 끝내고, 아니면(/login 화면이 받음) 그 결과를 기다린다
 export async function startLogin(provider: Provider): Promise<LoginResult> {
+  if (provider === 'apple' && await nativeAppleReady()) {
+    const native = await nativeApple();
+    if (native !== 'browser') return native;
+  }
+  return startBrowserLogin(provider);
+}
+
+async function startBrowserLogin(provider: Provider): Promise<LoginResult> {
   const verifier = makeVerifier();
   const challenge = await challengeOf(verifier);
   pendingVerifier = verifier;
