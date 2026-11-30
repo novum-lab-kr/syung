@@ -10,9 +10,11 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "지도에 내 위치를 보여 주고 가까운 곳으로 지도를 옮기려고 위치를 써요."
+        "NSLocationWhenInUseUsageDescription": "지도에 내 위치를 보여 주고 가까운 곳으로 지도를 옮기려고 위치를 써요.",
+        "ITSAppUsesNonExemptEncryption": false
       },
-      "bundleIdentifier": "com.novumlab.syung"
+      "bundleIdentifier": "com.novumlab.syung",
+      "appleTeamId": "AQUDD2QFNC"
     },
     "android": {
       "adaptiveIcon": {
@@ -51,6 +53,12 @@
           "faceIDPermission": false
         }
       ]
-    ]
+    ],
+    "owner": "mcsung85",
+    "extra": {
+      "eas": {
+        "projectId": "df12ca64-9c77-4640-b4eb-edf2fab76100"
+      }
+    }
   }
 }

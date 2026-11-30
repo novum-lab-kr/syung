@@ -38,7 +38,8 @@
     "prebuild": "expo prebuild --clean",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "eas-build-post-install": "cd .. && npm ci && npm run build"
   },
   "private": true
 }
