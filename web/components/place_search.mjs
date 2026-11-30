@@ -3,6 +3,7 @@ import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { startWhereMotion } from "../lib/where_motion.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { EVENT_PIN } from "./icons.mjs";
+import { eventKindColor } from "../map/events.mjs";
 // web/components/place_search.tsx
 var SEARCH = /* @__PURE__ */ a("svg", {
 	viewBox: "0 0 24 24",
@@ -148,6 +149,7 @@ var tileOf = (hit) => {
 	});
 	return hit.event ? /* @__PURE__ */ a("span", {
 		class: "ps-tile event",
+		style: `--ev:${eventKindColor(hit.event.kind)}`,
 		children: EVENT
 	}) : /* @__PURE__ */ a("span", {
 		class: "ps-tile",

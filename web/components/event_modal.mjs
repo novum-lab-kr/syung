@@ -1,9 +1,9 @@
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { EXTERNAL, ROUTE } from "./icons.mjs";
+import { eventKindColor } from "../map/events.mjs";
 import { useEffect as A, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";
 import { LayerSheet } from "./layer_sheet.mjs";
-import { eventKindColor } from "../map/events.mjs";
 // web/components/event_modal.tsx
 var ZOOM = /* @__PURE__ */ a("svg", {
 	viewBox: "0 0 24 24",

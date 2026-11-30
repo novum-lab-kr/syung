@@ -1,8 +1,8 @@
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
+import { EVENT_LOOK, eventKindColor, eventLookId } from "../map/events.mjs";
 import { Segmented } from "./segmented.mjs";
 import { useLayoutEffect as F, useRef as T } from "../npm/preact/hooks/dist/hooks.mjs";
-import { EVENT_LOOK, eventKindColor, eventLookId } from "../map/events.mjs";
 // web/components/event_list.tsx
 var EventKindMark = ({ kind }) => {
 	const look = EVENT_LOOK[eventLookId(kind)];

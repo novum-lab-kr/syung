@@ -11,6 +11,7 @@ import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
 import "./lib/where_motion.mjs";
 import "./npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import "./components/icons.mjs";
+import { EVENT_KINDS, createEventLayer, eventKindCounts, eventModalView, eventRowView, eventRows, eventTapInfo } from "./map/events.mjs";
 import "./components/place_search.mjs";
 import "./components/chip.mjs";
 import "./components/step_list.mjs";
@@ -86,7 +87,6 @@ import { ExitPillars, StationNameLayer } from "./map/platform.mjs";
 import { createTrainPlanner } from "./trains/plan.mjs";
 import { createLiveFeed } from "./trains/live_feed.mjs";
 import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
-import { EVENT_KINDS, createEventLayer, eventKindCounts, eventModalView, eventRowView, eventRows, eventTapInfo } from "./map/events.mjs";
 import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
 import { EventKinds, clearEventList, drawEventList } from "./components/event_list.mjs";
 import { EventButtons } from "./components/map_controls.mjs";
@@ -3023,7 +3023,7 @@ var eventCtrl = document.createElement("span");
 eventCtrl.className = "event-ctrl";
 function pressEvents() {
 	if (!eventsOn) setEvents(true);
-	if (eventListRedraw) return;
+	if (eventListShown()) return;
 	openEventList();
 }
 function hideEvents() {
@@ -3081,6 +3081,7 @@ function openEventList() {
 			clearEventList(body);
 		};
 	});
+	eventListToken = token;
 	if (!layer.body) layer.load().then(() => {
 		failed = !layer.body;
 		if (token === sheetUI.sheetToken) draw();
@@ -3088,6 +3089,8 @@ function openEventList() {
 	});
 }
 var eventListRedraw = null;
+var eventListToken = -1;
+var eventListShown = () => !!eventListRedraw && eventListToken === sheetUI.sheetToken;
 function eventKindTabs() {
 	const counts = eventKindCounts(eventLayer?.body ?? null), now = eventLayer?.kind ?? "all";
 	return EVENT_KINDS.map((kind) => ({
@@ -3100,7 +3103,8 @@ function eventKindTabs() {
 function setEventKind(kind) {
 	eventLayer?.setKind(kind);
 	drawEventKinds();
-	eventListRedraw?.();
+	if (eventListShown()) eventListRedraw?.();
+	else openEventList();
 }
 var eventKindBox = document.createElement("div");
 eventKindBox.className = "event-kind-float";
