@@ -15,7 +15,7 @@ import { useTheme } from '../theme/useTheme';
 export const PLACE_SEARCH_LABEL = '장소 검색';
 const MIN_ASK = 2;
 
-// 웹 .jstep: 시트 맨 위 모서리 44 단추 — 돌아갈 곳이 있으면 왼쪽 「뒤로」, 없으면 오른쪽 「닫기」
+// 웹 .jstep: 시트 맨 위 모서리 44 단추(손잡이 줄에 얹는다 — Sheet corner 로 넘겨 시트 기준 top 0 · 옆 6) — 돌아갈 곳이 있으면 왼쪽 「뒤로」, 없으면 오른쪽 「닫기」
 export function JourneyStep({ canBack, onPress }: { canBack: boolean; onPress(): void }) {
   const theme = useTheme();
   const Icon = canBack ? BackIcon : CloseIcon;
@@ -216,17 +216,20 @@ export function PlacePickedSheet({ hit, notice, onEnd, onArrivals }: { hit: Plac
         <Pressable accessibilityRole="button" onPress={onArrivals} style={[styles.arrivals, { backgroundColor: theme.color.control }]}><Text style={[styles.arrivalsText, round, { color: theme.color.ink }]}>곧 오는 열차</Text></Pressable>
       ) : null}
       <View style={styles.ends}>
-        <Pressable accessibilityRole="button" onPress={() => onEnd('from')} style={[styles.endButton, { backgroundColor: theme.color.control, boxShadow: theme.shadow.DEFAULT }]}><Text style={[styles.endText, round, { color: theme.color.ink }]}>여기서 출발</Text></Pressable>
-        <Pressable accessibilityRole="button" onPress={() => onEnd('to')} style={[styles.endButton, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.DEFAULT }]}><Text style={[styles.endText, round, { color: theme.color.syungInk }]}>여기로 도착</Text></Pressable>
+        {/* 웹 .ps-ends button: 출발 --shadow-edge · 도착 --shadow-edge-brand(또렷한 아래 띠) · 누르면 2px 내려가며 그림자를 없앤다 */}
+        <Pressable accessibilityRole="button" onPress={() => onEnd('from')}
+          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.control, boxShadow: theme.shadow.edge }, pressed && styles.endPressed]}><Text style={[styles.endText, round, { color: theme.color.ink }]}>여기서 출발</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => onEnd('to')}
+          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edgeBrand }, pressed && styles.endPressed]}><Text style={[styles.endText, round, { color: theme.color.syungInk }]}>여기로 도착</Text></Pressable>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  step: { position: 'absolute', zIndex: 3, top: -8, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  step: { position: 'absolute', zIndex: 3, top: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   stepClose: { right: 6 },
-  stepBack: { left: -6 },
+  stepBack: { left: 6 },
   ps: { gap: tokens.space[3] },
   title: { marginHorizontal: 2, fontSize: tokens.text[22], lineHeight: 28 },
   field: { zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: tokens.space[2], minHeight: 56, paddingLeft: 14, paddingRight: 6, borderWidth: 2, borderColor: 'transparent', borderRadius: tokens.radius[16] },
@@ -255,12 +258,13 @@ const styles = StyleSheet.create({
   logo: { width: 47, height: 47, borderRadius: tokens.radius[15] },
   emptyTitle: { fontSize: tokens.text[18] },
   emptySub: { fontSize: tokens.text[13] },
-  picked: { gap: 6, paddingHorizontal: 2, paddingBottom: tokens.space[1] },
+  picked: { gap: 6, paddingTop: 2, paddingHorizontal: 2, paddingBottom: tokens.space[1] },   // 웹 .ps-picked padding 2px 2px 4px
   pickedName: { fontSize: tokens.text[26], lineHeight: 32 },
   pickedAddress: { fontSize: tokens.text[14] },
   arrivals: { height: 44, marginTop: tokens.space[2], alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
   arrivalsText: { fontSize: tokens.text[15] },
   ends: { flexDirection: 'row', gap: tokens.space[2], marginTop: tokens.space[3] },
   endButton: { flex: 1, height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
+  endPressed: { transform: [{ translateY: 2 }], boxShadow: 'none' },
   endText: { fontSize: tokens.text[17] },
 });

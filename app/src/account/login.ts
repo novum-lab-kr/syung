@@ -16,6 +16,15 @@ export const REDIRECT = 'syung://login';
 export type Provider = 'kakao' | 'google' | 'apple';
 export const PROVIDER_LABELS: Record<Provider, string> = { kakao: '카카오로 계속하기', google: '구글로 계속하기', apple: 'Apple로 계속하기' };
 export const isProvider = (value: unknown): value is Provider => value === 'kakao' || value === 'google' || value === 'apple';
+// 로그인 방법 하나: browser = 서버 providers(브라우저 로그인) · native = 서버 native(기기 기본 창 — 지금은 iOS 의 apple 만)
+export interface LoginWay { provider: Provider; browser: boolean; native: boolean }
+// GET /api/auth/providers 의 providers · native(옛 서버는 native 칸이 없다 → []) → 그릴 단추.
+// iOS 는 둘을 합치고(겹치면 하나 · providers 순서 뒤에 native), 그 밖은 providers 만(계획서 「Apple 단추 = 서버가 목록에 넣기」 계약 · syung-be 2026-11-30)
+export function loginWays(providers: readonly Provider[], native: readonly Provider[], os: string = Platform.OS): LoginWay[] {
+  const nativeHere = os === 'ios' ? native : [];
+  const order = [...providers, ...nativeHere.filter(provider => !providers.includes(provider))];
+  return order.map(provider => ({ provider, browser: providers.includes(provider), native: nativeHere.includes(provider) }));
+}
 
 // 서버 오류 코드 → 안내(웹 web/user/account.mts LOGIN_ERRORS 와 같은 글 · 그 밖은 기본 글)
 const LOGIN_ERRORS: Record<string, string> = {
@@ -147,12 +156,14 @@ async function nativeApple(): Promise<LoginResult | 'browser'> {
   return { kind: 'error', message: errorMessage(reply.body) ?? LOGIN_FAILED };
 }
 
-// 로그인 열기 → 결과. iOS 의 Apple 은 기본 창부터(위). 그 밖은 브라우저 — 돌아온 주소를 주면 여기서 끝내고, 아니면(/login 화면이 받음) 그 결과를 기다린다
-export async function startLogin(provider: Provider): Promise<LoginResult> {
-  if (provider === 'apple' && await nativeAppleReady()) {
+// 로그인 열기 → 결과. 서버 native 에 든 iOS Apple 은 기본 창부터(위). 그 밖은 브라우저 — 돌아온 주소를 주면 여기서 끝내고, 아니면(/login 화면이 받음) 그 결과를 기다린다
+export async function startLogin(way: LoginWay): Promise<LoginResult> {
+  const { provider } = way;
+  if (way.native && provider === 'apple' && await nativeAppleReady()) {
     const native = await nativeApple();
     if (native !== 'browser') return native;
   }
+  if (!way.browser) return { kind: 'error', message: LOGIN_FAILED };   // 기본 창만 열려 있는데 못 썼다(서버가 그새 끔 · 기기가 못 씀)
   return startBrowserLogin(provider);
 }
 

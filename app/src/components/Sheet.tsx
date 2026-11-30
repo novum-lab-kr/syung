@@ -13,9 +13,10 @@ const SLIDE = Easing.bezier(x1, y1, x2, y2);
 // 지금 열린 시트 높이를 받을 곳(닫히면 0) — 지도 화면이 다리 setPadding 으로 넘긴다
 export const SheetHeightContext = createContext<(height: number) => void>(() => undefined);
 
-interface SheetProps { onClose(): void; children?: ReactNode; tall?: boolean; bleed?: boolean }
+// corner: 시트 자체에 얹는 칸(웹 .jstep 처럼 손잡이 줄 모서리 — 몸통 스크롤에 잘리지 않게 시트 기준으로 놓는다)
+interface SheetProps { onClose(): void; children?: ReactNode; tall?: boolean; bleed?: boolean; corner?: ReactNode }
 
-export function Sheet({ onClose, children, tall = false, bleed = false }: SheetProps) {
+export function Sheet({ onClose, children, tall = false, bleed = false, corner }: SheetProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -92,6 +93,7 @@ export function Sheet({ onClose, children, tall = false, bleed = false }: SheetP
           bounces={false} keyboardShouldPersistTaps={tall ? 'handled' : 'never'}>
           {children}
         </ScrollView>
+        {corner}
       </Animated.View>
     </>
   );

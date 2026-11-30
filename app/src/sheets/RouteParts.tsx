@@ -187,7 +187,15 @@ export function StepList({ steps }: { steps: StepView[] }) {
   return <FadeIn duration={tokens.duration[220]} style={styles.steps}>{steps.map((step, index) => <Step key={index} step={step} next={steps[index + 1]} />)}</FadeIn>;
 }
 
-export function RouteCard({ plan, on, onPick }: { plan: PlanView; on: boolean; onPick(): void }) {
+// 웹 .jp .rg-go+.jp-ticket 의 color-mix(in srgb, var(--ink) 9%, var(--control)) — 두 #rrggbb 를 섞는다
+function mixHex(ink: string, base: string, amount: number): string {
+  const channel = (hex: string, at: number) => parseInt(hex.slice(1 + at * 2, 3 + at * 2), 16);
+  return `#${[0, 1, 2].map(at => Math.round(channel(ink, at) * amount + channel(base, at) * (1 - amount)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+// 펼친 카드 맨 아래 한 줄(웹 route_card .jp-go): 「이 길로 출발」(타고 가기 · 넓게) · 「승차권 등록」(옆 회색). 단추가 없으면 그 칸이 빠진다
+interface RouteCardProps { plan: PlanView; on: boolean; onPick(): void; note?: string | undefined; onGo?: (() => void) | undefined; onTicket?: (() => void) | undefined }
+export function RouteCard({ plan, on, onPick, note, onGo, onTicket }: RouteCardProps) {
   const theme = useTheme();
   const dark = theme.name === 'dark';
   const minutes = <Text style={styles.minUnit}>분</Text>;
@@ -213,6 +221,22 @@ export function RouteCard({ plan, on, onPick }: { plan: PlanView; on: boolean; o
         </View>
       ) : null}
       {on ? <StepList steps={plan.steps} /> : null}
+      {on && note ? <Text accessibilityLiveRegion="polite" style={[styles.cardNote, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{note}</Text> : null}
+      {on && (onGo || onTicket) ? (
+        <View style={styles.cardActs}>
+          {onGo ? (
+            <Pressable accessibilityRole="button" onPress={onGo} style={({ pressed }) => [styles.cardAct, styles.cardGo, { backgroundColor: theme.color.syung }, pressed && styles.cardActPressed]}>
+              <Text style={[styles.cardActText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>이 길로 출발</Text>
+            </Pressable>
+          ) : null}
+          {onTicket ? (
+            <Pressable accessibilityRole="button" onPress={onTicket}
+              style={({ pressed }) => [styles.cardAct, { backgroundColor: onGo ? mixHex(theme.color.ink, theme.color.control, 0.09) : theme.color.syung }, pressed && styles.cardActPressed]}>
+              <Text style={[styles.cardActText, { color: onGo ? theme.color.ink : theme.color.syungInk, fontFamily: theme.font.round }]}>승차권 등록</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -336,6 +360,13 @@ const styles = StyleSheet.create({
   liveDot: { width: 6, height: 6, borderRadius: 3 },
   liveLabel: { fontSize: tokens.text['11.5'], fontWeight: tokens.weight.bold },
   steps: { marginTop: 6, marginBottom: 2 },
+  // 웹 .jp-note(14 / 20 · secondary · 위 8) · .jp-go(한 줄 · 사이 8 · 위 8) · .jp-go .rg-go(flex-grow 1.6) · 단추 46 높이 · 알약 · 16 둥근 글씨
+  cardNote: { marginTop: tokens.space[2] - 7, fontSize: tokens.text[14], lineHeight: 20 },
+  cardActs: { flexDirection: 'row', gap: tokens.space[2], marginTop: tokens.space[2] - 7 },
+  cardAct: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
+  cardGo: { flexGrow: 1.6 },
+  cardActPressed: { opacity: 0.85 },
+  cardActText: { fontSize: tokens.text[16] },
   step: { flexDirection: 'row', columnGap: 10 },
   timeBox: { width: 40 },
   time: { paddingTop: 1, textAlign: 'right', fontSize: tokens.text['12.5'], fontWeight: tokens.weight.bold, fontVariant: ['tabular-nums'] },

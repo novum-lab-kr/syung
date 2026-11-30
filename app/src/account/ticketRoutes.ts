@@ -4,7 +4,7 @@
 const FASTEST = '가장 빠른 길';
 
 interface ShapedLeg { type: string; line?: string; route?: string; from?: string; to?: string }
-interface Shaped { tag?: string; minutes: number; transfers: number; legs: readonly ShapedLeg[] }
+export interface Shaped { tag?: string; minutes: number; transfers: number; legs: readonly ShapedLeg[] }
 
 // 길 모양: 걷기를 뺀 탄 구간마다 노선(버스면 번호) · 탄 역 · 내린 역. 걸어가기만이면 빈 글자
 export const rideSig = (plan: Shaped) => plan.legs
@@ -31,6 +31,15 @@ export function usefulRoutes<P extends Shaped>(plans: readonly P[]): P[] {
 // 같은 모양을 묶은 뒤 가장 빠른 길(없으면 null) — 카드 뒷면이 저장된 경로 없이 길을 찾을 때
 export function quickestRoute<P extends Shaped>(plans: readonly P[]): P | null {
   return usefulRoutes(plans).reduce<P | null>((best, plan) => (!best || ahead(plan, best) ? plan : best), null);
+}
+
+// 길찾기에서 고른 길을 발권 시각으로 다시 찾은 답에서: 같은 길 모양이 있으면 그 길, 없으면 가장 빠른 길(changed — 안내한다 · 웹 routeForTicket)
+export function routeForTicket<P extends Shaped>(plans: readonly P[], chosen: Shaped): { route: P | null; changed: boolean } {
+  const sig = rideSig(chosen);
+  const same = plans.find(plan => rideSig(plan) === sig);
+  if (same) return { route: same, changed: false };
+  const route = quickestRoute(plans);
+  return { route, changed: route !== null };
 }
 
 // 조건 바꾸기: 묶은 뒤 받은 길을 서버의 kind(subway · bus · mixed · walk)로 다시 나눈다. 섞어 타기 · 걸어가기는 '전체'에만

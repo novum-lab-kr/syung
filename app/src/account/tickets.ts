@@ -1,8 +1,8 @@
 // 내 승차권 목록(모듈 저장소 — 목록 화면과 발권 화면이 같이 본다). 서버 /api/me/tickets(웹과 같은 주소 · 모양).
 import { useSyncExternalStore } from 'react';
-import { call, errorMessage, planOf, ticketOf, type Plan, type PlanLeg, type SlimLeg, type SlimRoute, type Ticket, type TicketBody } from './api';
+import { call, errorMessage, planOf, ticketOf, type Place, type Plan, type PlanLeg, type SlimLeg, type SlimRoute, type Ticket, type TicketBody } from './api';
 import { readToken } from './token';
-import { quickestRoute, routeAt, routePath, nextRideDay, shortName } from './ticketRoutes';
+import { quickestRoute, routeAt, routePath, nextRideDay, shortName, type Shaped } from './ticketRoutes';
 
 export type ListState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; tickets: Ticket[] };
 let state: ListState = { status: 'loading' };
@@ -11,6 +11,13 @@ function set(next: ListState) { state = next; listeners.forEach(listener => list
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 export const useTickets = () => useSyncExternalStore(subscribe, () => state);
 export const resetTickets = () => set({ status: 'loading' });
+// 길찾기 「승차권 등록」이 발권 화면에 넘길 값(웹 TicketStart): 출발 · 도착 · 시각(가까운 5분) · 출발이 내 위치였는지 · 고른 길(같은 모양을 다시 고른다).
+// 화면 주소에 싣기엔 길이 커서 여기 한 칸에 두고, 발권 화면이 열릴 때 읽고(ticketDraft) 열린 뒤 비운다(clearTicketDraft — 다음 「+ 예매하기」는 빈 화면)
+export interface TicketDraft { from: Place; to: Place; time: string; fromHere: boolean; plan: Shaped }
+let draft: TicketDraft | null = null;
+export const setTicketDraft = (next: TicketDraft) => { draft = next; };
+export const ticketDraft = () => draft;
+export const clearTicketDraft = () => { draft = null; };
 export const ticketById = (id: number) => (state.status === 'ready' ? state.tickets.find(ticket => ticket.id === id) ?? null : null);
 
 // 요청을 보낼 때의 토큰으로 보내고, 응답 때 토큰이 바뀌었으면(로그아웃 · 다른 계정 로그인) 그 응답은 앞 세션 것이라 목록에 넣지 않는다

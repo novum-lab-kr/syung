@@ -31,6 +31,7 @@ import { tokens } from '../theme/tokens';
 import { eventKindCounts, eventModalView, eventRows, fetchEvents, type DayEvent } from '../data/events';
 import type { EventKind } from '../sheets/eventKinds';
 import { setLineColors } from '../account/journey';
+import { setTicketDraft, type TicketDraft } from '../account/tickets';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
 
@@ -262,6 +263,8 @@ export default function MapScreen() {
   // 로그인은 웹처럼 서랍을 닫고 시트만(account/AccountScreen).
   const openAccount = () => { router.push('/account'); };
   const openTickets = () => { router.push('/account/tickets'); };
+  // 길찾기 「승차권 등록」: 경로 목록은 그대로 두고 그 위에 값이 채워진 발권 화면(로그인 전이면 계정 묶음이 로그인 시트로 돌린다)
+  const openTicketFrom = (draft: TicketDraft) => { setTicketDraft(draft); router.push('/account/ticket'); };
   const [menuAside, setMenuAsideState] = useState(false);
   useEffect(() => {
     linkMenu(menuOpen ? { close: () => openMenu(false), setAside: setMenuAsideState } : null);
@@ -367,7 +370,8 @@ export default function MapScreen() {
         ) : null}
         {selected?.kind === 'journey' ? (
           <JourneySheet colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})}
-            memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }} showRoute={showRoute} clearRoute={clearRoute} onClose={closeSheet} />
+            memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }} showRoute={showRoute} clearRoute={clearRoute} onClose={closeSheet}
+            onRide={(to) => { closeSheet(); send({ type: 'rideBegin', to }); }} onTicket={openTicketFrom} />
         ) : null}
         </SheetHeightContext.Provider>
         {eventModal ? <EventModal view={eventModal} onRoute={() => eventRoute(eventModal)} onClose={() => setEventModal(null)} /> : null}

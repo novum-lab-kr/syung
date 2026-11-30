@@ -1,5 +1,5 @@
 // 로그인 칸(웹 #loginSheet 와 같은 모양 · 내용 — 손잡이 · 로고 · 제목 · 켜진 제공자 단추 · 개인정보처리방침 · 안내 한 줄).
-// 켜진 제공자는 GET /api/auth/providers(토큰 없이). 단추를 누르면 시스템 브라우저 → syung://login 으로 돌아와 끝난다(login.ts · iOS 의 Apple 만 기기 기본 창).
+// 켜진 제공자는 GET /api/auth/providers(토큰 없이 — providers 브라우저 로그인 · native 기기 기본 창, iOS 는 둘을 합쳐 그린다 login.ts loginWays). 단추를 누르면 시스템 브라우저 → syung://login 으로 돌아와 끝난다(login.ts · iOS 의 Apple 만 기기 기본 창).
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
@@ -10,17 +10,18 @@ import { call, isRecord } from './api';
 import { AppleIcon, GoogleIcon, KakaoIcon } from './icons';
 import { size, social } from './literals';
 import { LoginLogo } from './LoginMotion';
-import { dropReturnNotice, isProvider, LOGIN_FAILED, PROVIDER_LABELS, readReturnNotice, type Provider } from './login';
+import { dropReturnNotice, isProvider, LOGIN_FAILED, loginWays, PROVIDER_LABELS, readReturnNotice, type LoginWay, type Provider } from './login';
 import { signIn } from './session';
 import { body, makeStyles, round } from './style';
 
-type Providers = { status: 'loading' } | { status: 'error' } | { status: 'ready'; list: Provider[] };
+type Providers = { status: 'loading' } | { status: 'error' } | { status: 'ready'; list: LoginWay[] };
 
 async function fetchProviders(): Promise<Providers> {
   try {
     const reply = await call('GET', '/api/auth/providers', undefined, { auth: false });
-    const list = isRecord(reply.body) && Array.isArray(reply.body.providers) ? reply.body.providers.filter(isProvider) : null;
-    return list ? { status: 'ready', list } : { status: 'error' };
+    if (!isRecord(reply.body) || !Array.isArray(reply.body.providers)) return { status: 'error' };
+    const native = Array.isArray(reply.body.native) ? reply.body.native.filter(isProvider) : [];   // 옛 서버는 native 칸이 없다
+    return { status: 'ready', list: loginWays(reply.body.providers.filter(isProvider), native) };
   } catch {
     return { status: 'error' };
   }
@@ -63,12 +64,12 @@ export function LoginPanel() {
   }, []);
   useEffect(dropReturnNotice, []);
 
-  const press = async (provider: Provider) => {
+  const press = async (way: LoginWay) => {
     if (busy) return;
-    setBusy(provider);
+    setBusy(way.provider);
     setMessage(null);
     try {
-      setMessage(await signIn(provider));
+      setMessage(await signIn(way));
     } catch {   // 토큰 저장 실패 등
       setMessage({ text: LOGIN_FAILED, error: true });
     } finally {
@@ -90,12 +91,13 @@ export function LoginPanel() {
       {providers.status === 'ready' && (
         <View style={styles.list}>
           {providers.list.length === 0 && <Text style={styles.message}>지금은 로그인을 쓸 수 없어요.</Text>}
-          {providers.list.map(provider => {
+          {providers.list.map(way => {
+            const { provider } = way;
             const look = social[provider];
             const Icon = ICONS[provider];
             const shadow = provider === 'apple' && theme.name === 'dark' ? social.appleDarkShadow : look.shadow;
             return (
-              <Pressable key={provider} onPress={() => void press(provider)} disabled={busy !== null} accessibilityRole="button"
+              <Pressable key={provider} onPress={() => void press(way)} disabled={busy !== null} accessibilityRole="button"
                 accessibilityState={{ disabled: busy !== null, busy: busy === provider }}
                 style={({ pressed }) => [styles.social, { backgroundColor: look.back }, shadow ? { boxShadow: shadow } : null, pressed && styles.pressed, busy !== null && busy !== provider && styles.dim]}>
                 {busy === provider ? <ActivityIndicator color={look.ink} /> : <><Icon /><Text style={[styles.socialText, { color: look.ink }]}>{PROVIDER_LABELS[provider]}</Text></>}
