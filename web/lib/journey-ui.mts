@@ -654,6 +654,22 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   // 다른 길(승차권 경로 지도에서 보기 — user/account)이 지도를 차지했다: 고른 경로 · 아래 막대를 놓는다(지도는 그쪽이 다시 그린다)
   function drop() { last = null; bar.hidden = true; }
 
+  // 타고 가기 이어 가기(lib/ride_resume): 타는 동안 지난 검색을 적어 두고(when 의 Date 는 글자로), 지도가 다시 뜨면 되살린다 —
+  // 끝낸 뒤 아래 막대 · 길 다시 찾기(reroute) · 「다른 길 찾기」가 그 검색으로 이어진다. 되살린 경로는 지도에 맞추지 않고 그린다(따라가기 카메라 그대로)
+  function rideSnapshot():unknown { return riding && last ? last : null; }
+  function rideResume(saved:unknown):Plan | null {
+    if (typeof saved !== 'object' || saved === null) return null;
+    const search = saved as Partial<LastSearch> & { when?:{ k?:unknown; d?:unknown } };
+    const plans = search.d?.plans, sel = search.sel;
+    if (!Array.isArray(plans) || typeof sel !== 'number' || !Number.isInteger(sel) || !plans[sel] || typeof search.to !== 'string' || typeof search.from !== 'string' || typeof search.picked !== 'object' || search.picked === null) return null;
+    const at = search.when?.k === 'at' ? new Date(String(search.when.d)) : null;
+    last = {...(search as LastSearch), when: at && !Number.isNaN(+at) ? {k: 'at', d: at} : {k: 'now'}};
+    riding = true; bar.hidden = true;
+    const plan = plans[sel]!;
+    try { showRoute?.(plan, false, false); } catch (error) { console.warn('지도에 경로를 그리지 못했어요', error); }
+    return plan;
+  }
+
   button.addEventListener('click', start);
-  return {open, openWith, back, sheetClosed, sheetReplaced, drop, ticketReturn, rideEnded, fromHere, reroute};
+  return {open, openWith, back, sheetClosed, sheetReplaced, drop, ticketReturn, rideEnded, fromHere, reroute, rideSnapshot, rideResume};
 }

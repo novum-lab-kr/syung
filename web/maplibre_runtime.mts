@@ -12,7 +12,7 @@ import './ui/station_sheet.tsx';import './bus/sheet_view.tsx';import './ui/journ
 import './components/settings.tsx';   // (메뉴 · 설정 부품: 서랍 몸통과 같은 단계에서 요청)
 import {settingsMenu as menu} from './ui/settings_menu.tsx';   // 설정 서랍의 몸통 칸(테마 · 도시 모드 · 성능) — 눌림 · 숨김은 이 창구로
 import {createJourneyMap} from './ui/journey.mts';   // 여정 지도 표시
-import {createRideAlong} from './ui/ride_along.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업)
+import {createRideAlong} from './ui/ride_along.mts';import {loadRide,saveRide} from './lib/ride_resume.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업)
 import {serverUrl,appMapMode} from './lib/server_url.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
 import {startAnalytics} from './lib/analytics.mts';   // GA4(운영 지도 주소의 웹에서만 · 앱 지도 #app 은 부르지 않는다)
 import {createAppBridge,appNoticeLift} from './ui/app_bridge.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
@@ -415,6 +415,7 @@ map.once('load',()=>{
   navigator.geolocation.getCurrentPosition(pos=>{
     const {longitude:x,latitude:y}=pos.coords,[w,s,e,n]=METRO_AREA;
     if(x<w||x>e||y<s||y>n)return;
+    if((geolocate as unknown as {_watchState:string})._watchState!=='OFF')return;   // 그새 켰다(이어 간 타고 가기 · 손으로 누름): 또 누르면 꺼진다
     autoLocating=true;geolocate.trigger();   // same as pressing the button: blue dot, zoom 16
   },()=>{},{enableHighAccuracy:false,timeout:8000,maximumAge:300000});
 });
@@ -725,13 +726,25 @@ let devRideLog:RideLog|null=null,rideDeveloper=false;
 // 앱 지도 모드의 타고 가기 카드(←10): 웹 카드는 그리지 않고 글을 앱에 보낸다 · 단추 묶음은 rideAct 가 쓴다 · 내릴 곳 날씨는 웹이 받아(skySay) 보낸다(바뀐 자리만 · 늦게 온 옛 자리 답은 버린다)
 let appRideActs:RideCardActionsLike|null=null,appSkyKey='';
 function appRideCard(view:RideCardView|null,actions:RideCardActionsLike){appRideActs=view?actions:null;appBridge?.rideCard(view);const spot=view?.info?.sky,key=spot?spot.at.join():'';if(key===appSkyKey)return;appSkyKey=key;if(!spot)return;const at=spot.at;void import('./lib/ride_info_motion.mts').then(motion=>motion.skySay(at)).catch(()=>null).then(talk=>{if(appSkyKey===key)appBridge?.rideSky(at,talk)})}
+// 타고 가기 이어 가기(lib/ride_resume): 기기 저장소 — 손대기만 해도 던지는 브라우저면 이어 가기 없이
+const rideStore=(()=>{try{return localStorage}catch{return null}})();
 const rideAlong=createRideAlong({trainRenamed:id=>feed.renamed(id),map,geolocate:geolocate as never,planner,trainPose:trainPose as never,trainLngLat:trainLngLat as never,arrivalRank:arrivalRank as never,byId,animFrame,drawRideCard:(host,view,actions)=>{if(appBridge){appRideCard(view,actions);drawRideCard(host,null,actions);return}drawRideCard(host,view,actions,map,arrivalHideMe)},cardPad:()=>appBridge?appPad:null,otherFollow:{active:()=>!!sheetUI.following||!!sheetUI.followBus,stop:()=>sheetUI.stopFollow()},
   look:()=>modeCtl.settings().me?.look,walked:(leg,cut)=>journeyMap.markWalked(leg,cut&&{done:cut.done.map(([x,y])=>[x,y]),rest:cut.rest.map(([x,y])=>[x,y])}),ended:arrived=>journey.rideEnded(arrived),detour:()=>journey.fromHere(),reroute:(spot,plan,index)=>journey.reroute(spot,plan,index),exitsOf:id=>(exits[id]||[]).map(([lon,lat]):[number,number]=>[lon,lat]),busStopAt:(leg,spot,share)=>busLayer?.journeyStopAt(leg as never,[spot[0],spot[1]],share)??null,busStops:leg=>busLayer?.journeyStops(leg as never)??null,lineColor:line=>colors[line],
   bus:{board:leg=>busLayer?.journeyBoard(leg as never)??null,arrivals:async(arsId,routeId,routeName)=>busLayer?await busLayer.journeyArrivals(arsId,routeId,routeName):null,approach:(routeId,stopId,skip)=>busLayer?.journeyApproach(routeId,stopId,skip)??null,
     atStop:(vehicleId,stopId)=>busLayer?.journeyAtStop(vehicleId,stopId)??null,ride:(vehicleId,spot,riding)=>{busLayer?.rideWith(vehicleId,spot&&[spot[0],spot[1]]);hideMe(riding)},watch:routeId=>busLayer?.watchRoute(routeId),routeOnly:on=>busLayer?.setRouteOnly(on)},devLog:()=>devRideLog,
-  alerts:rideAlertSink(appBridge?list=>appBridge.rideAlerts(list):null),trainLeaves:(p,id)=>trainLeaves(p as RuntimePlan,id),gpsLowPower,quietLabels,infoScreen:rideInfoScreen});   // 타고 가기 알림: 앱이면 다리로(앱이 폰에 예약) · 브라우저면 웹 알림(ui/ride_alerts)
+  alerts:rideAlertSink(appBridge?list=>appBridge.rideAlerts(list):null),trainLeaves:(p,id)=>trainLeaves(p as RuntimePlan,id),gpsLowPower,quietLabels,infoScreen:rideInfoScreen,   // 타고 가기 알림: 앱이면 다리로(앱이 폰에 예약) · 브라우저면 웹 알림(ui/ride_alerts)
+  remember:progress=>saveRide(rideStore,progress&&{...progress,journey:appBridge?null:journey.rideSnapshot()})});   // 이어 가기: 웹 길찾기 검색도 같이(앱은 앱이 검색한다)
 fakeGps?.mount({map,ride:()=>rideAlong.devPlay(),trainAt:id=>{const plan=planner.plans.find(p=>p.id===id);if(!plan)return null;const at=trainLngLat(plan as never) as {lng:number;lat:number};return [at.lng,at.lat]},
   stationAt:id=>{const station=byId.get(id);return station?[station.lon,station.lat]:null},locate:()=>{if((geolocate as unknown as {_watchState:string})._watchState==='OFF')geolocate.trigger()}});   // 가짜 GPS 패널(위 · ?fakegps=1)
+// 적어 둔 타고 가기를 지도에 되살린다(경로만 — 맞추지 않고 그린다). 웹은 길찾기 검색도 되살려 같은 경로면 그 경로 그대로(길 다시 찾기가 같은 구간 배열을 찾는다)
+function resumeRide(){
+  const saved=loadRide(rideStore,Date.now());
+  if(!saved)return null;
+  const fromJourney=appBridge?null:journey.rideResume(saved.journey);
+  const plan=fromJourney&&JSON.stringify(fromJourney.legs)===JSON.stringify(saved.plan.legs)?fromJourney:null;
+  if(!plan){if(fromJourney)journey.drop();ticketRouteGone?.();showRoute(saved.plan as JourneyPlan,false,false);refreshLive()}
+  return plan?{...saved,plan:plan as typeof saved.plan}:saved;
+}
 const openTrain=(plan:TrainPlan)=>{if(rideAlong.tapTrain(plan))return;if(appBridge)appBridge.trainTap(plan);else showTrainPopup(plan)};   // 앱 지도 모드: 열차 시트 대신 앱에 알린다
 
 // ---- station labels (DOM markers with box collision) --------------------------------
@@ -830,13 +843,17 @@ map.on('load',()=>{
   applyTheme();
   map.getContainer().append(liveNotice);map.getContainer().parentElement!.append(sheet,rideBar);   // train number and destination live in the train popup, not on the map
   if(pendingLine)filterLine(pendingLine);else{rebuildLabels();refreshLive(true)}
+  // 타고 가기 이어 가기: 지도가 처음부터 다시 떴는데(앱 웹뷰가 백그라운드에서 죽어 다시 읽음 · 새로고침) 적어 둔 타고 가기가 있으면 경로를 맞추지 않고 그린 뒤
+  // 그 단계부터 이어 간다 — 앱에는 ready.ride 로 알리고 카드는 ready 뒤(rideCard · rideSky 가 ready 전이면 버려진다)
+  const resumed=resumeRide();
   // 앱 지도 모드: 지도가 떴다고 알리고 이때부터 앱의 명령을 받는다. 경로는 승차권 경로 보기(ticketRoute)와 같은 자리 · 맞춰 보기
   appBridge?.ready({showRoute:(plan,pad)=>{ticketRoute.show(plan,{bottom:pad.bottom??110,right:pad.right??40});appRouteLift=pad.bottom??110;liftAppNotice()},
     clearRoute:()=>{clearRoute();refreshLive();appRouteLift=0;liftAppNotice()},
     focusStation:(id,zoom)=>{const st=byId.get(id)!;map.flyTo({center:[st.lon,st.lat],zoom:zoom??Math.max(map.getZoom(),15)})},
     // 세계 여행 임시 숨김: 앱이 나라 모드를 보내도 메뉴로 끌 수 없으니 기본 지도로
     setMode:id=>{void modeCtl.request(NATIONS.includes(id)?'basic':id)},...appActions()},
-    {mode:modeCtl.current,modes:modes.list().map(mode=>mode.id),colors,theme:theme.themeState(),prefs:prefsState()});
+    {mode:modeCtl.current,modes:modes.list().map(mode=>mode.id),colors,theme:theme.themeState(),prefs:prefsState(),ride:resumed&&{to:resumed.toName,plan:resumed.plan as JourneyPlan}});
+  if(resumed)try{rideAlong.resume(resumed)}catch(error){console.warn('타고 가기를 이어 가지 못했어요',error);rideAlong.stop();saveRide(rideStore,null)}   // 던지면 지운다(뜰 때마다 같은 오류로 되풀이하지 않게)
   if(appBridge){animFrame.push(appFollow);map.on('dragstart',appFollow);setInterval(()=>{if(busLayer?.selection)busLayer.refreshDetail()},1000)}   // 끌어서 · 버스가 사라져 풀린 따라가기 · 곧 오는 버스 자리(hero.ratio)
 });
 // ---- 다리 v2 앱 → 지도 일(앱 지도 모드 — ui/app_bridge.mts) --------------------------------------------
