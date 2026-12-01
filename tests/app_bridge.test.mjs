@@ -304,23 +304,25 @@ test('역 이름표를 누르면 그 역을 연다 — 아래 열차 · 버스 �
 
 // 앱 지도 모드에서 켜자마자 위치를 묻지 않는다: 본체의 첫 방문 위치 구간을 글자로 잘라 돌린다
 const firstVisitSource = sliceBetween(runtimeSource, "map.once('load',()=>{\n  if(!navigator.geolocation", '\n});');
-function loadAndCountAsks({app}) {
+async function loadAndCountAsks({app, consent = true}) {
   let asks = 0, onLoad = null;
   const context = vm.createContext({
-    appMapMode: () => app, navigator: {geolocation: {getCurrentPosition: () => { asks++; }}},
+    appMapMode: () => app, navigator: {geolocation: {getCurrentPosition: () => { asks++; }}}, locationConsent: {ensure: async () => consent},
     map: {once: (_name, handler) => { onLoad = handler; }}, geolocate: {trigger() {}}, METRO_AREA: [126.3, 36.8, 127.9, 38.3], autoLocating: false,
   });
   vm.runInContext(firstVisitSource, context);
   onLoad();
+  await new Promise(done => setTimeout(done, 0));
   return asks;
 }
 
-test('앱 지도 모드: 지도가 떠도 위치를 묻지 않는다(앱이 expo-location 으로 구한다 — 권한 창 없음)', () => {
-  assert.equal(loadAndCountAsks({app: true}), 0);
+test('앱 지도 모드: 지도가 떠도 위치를 묻지 않는다(앱이 expo-location 으로 구한다 — 권한 창 없음)', async () => {
+  assert.equal(await loadAndCountAsks({app: true}), 0);
 });
 
-test('일반 웹: 첫 방문 위치 묻기는 그대로', () => {
-  assert.equal(loadAndCountAsks({app: false}), 1);
+test('일반 웹: 첫 방문은 동의 시트 뒤에 위치를 묻는다 — 동의하면 한 번 · 취소면 묻지 않는다', async () => {
+  assert.equal(await loadAndCountAsks({app: false}), 1);
+  assert.equal(await loadAndCountAsks({app: false, consent: false}), 0);
 });
 
 // 안내 글 자리: 앱 시트 · 막대 위로, 위쪽은 웹과 같이 앱 행사 칩 줄 아래로(앱 값은 app/src 의 app/index.tsx EVENT_KINDS_TOP · EventKinds · RouteButton · JourneyBar · Sheet)

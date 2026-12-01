@@ -1,8 +1,9 @@
-// 타고 가기 기록(2026-11-11 계획서 D2 · D3 — 개발자 회원만 · 2026-11-26 사용자 C안 — 로그인 안 해도): 「이 길로 출발」 ~ 도착 · ✕ 동안 GPS · 타고 가기 판정
-// (개발자 회원은 가속도 센서도)을 기기(localStorage)에 먼저 쌓고 15초마다 POST /api/me/rides 로 보낸다 — 지하 · 터널에서 끊겨도 잃지 않게(관리 화면 디버깅과 같은 방식).
+// 타고 가기 기록(2026-11-11 계획서 D2 · D3 — 개발자 회원만 · 2026-11-26 C안 「로그인 안 해도」는 2026-12-01 사용자 결정으로 되돌림):
+// 개발자 회원이 「이 길로 출발」 ~ 도착 · ✕ 동안 GPS · 타고 가기 판정 · 가속도 센서를 기기(localStorage)에 먼저 쌓고 15초마다
+// POST /api/me/rides 로 보낸다 — 지하 · 터널에서 끊겨도 잃지 않게(관리 화면 디버깅과 같은 방식).
+// 개발자 회원이 아니면(로그인 안 함 포함) 쌓지도 보내지도 않고, 기기에 쌓여 있던 기록과 옛 기기 id 는 지운다. 기기 id 는 더 만들지 않는다.
 // 사건 모양은 서버 services/debug.py clean_event(디버깅 기록과 같은 칸 + judge{state} · answer{answer}) — 서버가 source "map" 을 붙인다.
-// 본문에 늘 기기 id(device — 이 기기에 한 번 만들어 둔 무작위 값)를 싣는다: 개발자 회원이 아니면(로그인 안 함 포함) 서버가 그 값으로 익명 기록을 남긴다
-// (개발자 회원은 서버가 device 를 버리고 옛 길 그대로). 본체가 지도를 다 그린 뒤 이 파일을 받아 하나만 만들고(앱 지도 모드는 만들지 않는다),
+// 본체가 지도를 다 그린 뒤 이 파일을 받아 하나만 만들고(앱 지도 모드는 만들지 않는다),
 // 개발자 회원인지는 user/account.mts 가 알려 준다(setDeveloper) — 개발자만 센서 권한을 묻고 [탔음] [안 탔음] 을 보인다.
 // 브라우저 것(저장소 · fetch · 시계 · 센서)은 넘겨받아 Node 시험이 그대로 돌린다.
 
@@ -14,21 +15,20 @@ export interface RideLogEvent extends Record<string, unknown> { kind:string; mod
 export interface RideLog {
   // 「이 길로 출발」 누름 안에서 부른다(아이폰은 누르는 순간에만 센서 권한을 물을 수 있다 — 개발자 회원만 센서를 켠다)
   begin(info:RideLogInfo):void;
-  setDeveloper(on:boolean):void;   // 개발자 회원인가(user/account.mts 가 /api/me 를 받을 때마다) — 켜기는 다음 출발부터 센서 · 끄기는 센서를 바로 끈다
+  setDeveloper(on:boolean):void;   // 개발자 회원인가(user/account.mts 가 /api/me 를 받을 때마다) — 켜면 쌓인 것을 보내고, 끄면 타는 중 기록을 끝내고 기기에 쌓인 것을 지운다
   readonly developer:boolean;
   gps(coords:{ latitude:number; longitude:number; accuracy:number; speed?:number | null; heading?:number | null }):void;
   judge(state:string, info:RideLogInfo):void;   // 같은 state 를 연달아 받으면 한 번만 남긴다
   answer(value:RideAnswer, info:RideLogInfo):void;
   end(note:string, info:RideLogInfo):void;   // 도착 · 그만둠 — 센서를 끄고 남은 것을 바로 보낸다
   flush():Promise<void>;   // 쌓인 것을 지금 보낸다(다시 연결 · 화면을 숨길 때)
-  close():void;   // 센서 · 보내기를 멈춘다(쌓인 것은 기기에 둔다 — 다음에 만들 때 보낸다)
+  close():void;   // 센서 · 보내기를 멈춘다(쌓인 것은 기기에 둔다 — 개발자 회원으로 다시 만들면 보낸다)
   readonly recording:boolean;
   readonly answered:RideAnswer | null;   // 이번 탑승에서 마지막으로 누른 정답(카드에 눌림 표시)
 }
 
 export const RIDE_LOG_KEY = 'syung-dev-ride-log';   // 기기에 쌓아 둔 사건 줄
-export const DEVICE_KEY = 'syung-ride-device';   // 이 기기의 기록 id(한 번 만들어 둔다)
-export const DEVICE = /^[A-Za-z0-9_-]{16,64}$/;   // 서버 services/debug.py DEVICE 와 같은 형식
+export const LEGACY_DEVICE_KEY = 'syung-ride-device';   // 옛 익명 기기 id(2026-11-26 ~ 12-01) — 더 만들지 않고 개발자가 아니면 지운다
 export const FLUSH_MS = 15000, MOTION_MS = 5000, GPS_GAP_MS = 4500, GPS_KEEP_MS = 15000;
 export const MAX_QUEUE = 4000;   // 기기에 둘 사건 수 상한(넘으면 오래된 것부터 — 센서 묶음 약 3 KB × 4000 은 저장소 한도를 넘으니 저장 실패면 메모리에만)
 const RIDE_URL = './api/me/rides';
@@ -68,19 +68,8 @@ function infoFields(info:RideLogInfo):Record<string, string> {
   return fields;
 }
 
-// 이 기기의 기록 id: 저장해 둔 것이 서버 형식이면 그대로, 없거나 틀리면 make() 로 새로 만들어 둔다(저장소가 막히면 이 화면 동안만)
-export function rideDevice(storage:RideLogDeps['storage'], make:() => string):string {
-  let saved:string | null = null;
-  try { saved = storage?.getItem(DEVICE_KEY) ?? null; } catch { /* 막힌 저장소 */ }
-  if (saved && DEVICE.test(saved)) return saved;
-  const fresh = make();
-  try { storage?.setItem(DEVICE_KEY, fresh); } catch { /* 막힌 저장소: 이 화면 동안만 */ }
-  return fresh;
-}
-
 export interface RideLogDeps {
-  device:string;   // 본문 device(rideDevice)
-  storage:{ getItem(key:string):string | null; setItem(key:string, value:string):void } | null;
+  storage:{ getItem(key:string):string | null; setItem(key:string, value:string):void; removeItem?(key:string):void } | null;
   send(url:string, init:{ method:'POST'; credentials:'same-origin'; headers:Record<string, string>; body:string }):Promise<{ status:number }>;
   now():number;
   every(run:() => void, ms:number):() => void;   // 되풀이 걸기 → 끄기
@@ -88,12 +77,12 @@ export interface RideLogDeps {
   // 센서: 권한 묻기(아이폰만 함수가 있다 — 없으면 null) · 듣기 걸기 → 끄기. 센서가 없는 기기는 listen 이 null
   askMotion:(() => Promise<string>) | null;
   listenMotion:((on:(event:MotionLike) => void) => () => void) | null;
-  forbidden?():void;   // 401 · 403 — device 를 아직 모르는 옛 서버가 개발자 회원만 받을 때. 기록을 그만둔다
+  forbidden?():void;   // 401 · 403 — 서버가 개발자 회원만 받는다. 기록을 그만둔다
 }
 
 export function createRideLog(deps:RideLogDeps):RideLog {
   const load = ():RideLogEvent[] => { try { const raw = deps.storage?.getItem(RIDE_LOG_KEY); const list:unknown = raw ? JSON.parse(raw) : []; return Array.isArray(list) ? list as RideLogEvent[] : []; } catch { return []; } };
-  let queue = load(), sending = false, stopped = false;
+  let queue = load(), sending = false, stopped = false;   // 쌓인 것은 개발자 회원으로 알려진 뒤에만 보낸다(setDeveloper)
   const save = () => { try { deps.storage?.setItem(RIDE_LOG_KEY, JSON.stringify(queue)); } catch { /* 저장소가 차거나 막힘: 메모리에만 두고 보낸다 */ } };
   let ride:string | null = null, lastState = '', answered:RideAnswer | null = null, gpsAt = 0, developer = false;
   let lastFix:{ t:number; lat:number; lng:number; acc:number } | null = null;
@@ -101,7 +90,7 @@ export function createRideLog(deps:RideLogDeps):RideLog {
   let flushOff:(() => void) | null = null, motionOff:(() => void) | null = null;
 
   function push(kind:string, info:RideLogInfo, extra:Record<string, unknown> = {}) {
-    if (!ride || stopped) return;
+    if (!ride || stopped || !developer) return;
     const t = deps.now(), event:RideLogEvent = {kind, mode: info.mode, ride, t, ...infoFields(info), ...extra};
     // 센서 · 판정 · 정답에도 15초 안의 마지막 위치를 붙인다(디버깅 기록과 같게 — 지하에서 위치가 끊긴 때를 알 수 있게)
     if (kind !== 'gps' && lastFix && t - lastFix.t < GPS_KEEP_MS) Object.assign(event, {lat: lastFix.lat, lng: lastFix.lng, acc: lastFix.acc});
@@ -110,13 +99,13 @@ export function createRideLog(deps:RideLogDeps):RideLog {
     save();
   }
   async function flush() {
-    if (sending || stopped || !queue.length || !deps.online()) return;
+    if (sending || stopped || !developer || !queue.length || !deps.online()) return;
     sending = true;
     const batch = queue.slice(0, batchSize(queue));
     try {
-      const reply = await deps.send(RIDE_URL, {method: 'POST', credentials: 'same-origin', headers: CHANGE, body: JSON.stringify({device: deps.device, events: batch})});
-      // 401 · 403 은 device 를 모르는 옛 서버(개발자 회원만 받음)일 때만 온다
-      if (reply.status === 401) { quit(); deps.forbidden?.(); return; }   // 로그인 안 함 — 더 보내지 않는다(쌓인 것은 다음에 만들 때)
+      const reply = await deps.send(RIDE_URL, {method: 'POST', credentials: 'same-origin', headers: CHANGE, body: JSON.stringify({events: batch})});
+      // 401 · 403: 서버는 개발자 회원만 받는다
+      if (reply.status === 401) { quit(); deps.forbidden?.(); return; }   // 로그인이 끝났다 — 더 보내지 않는다(쌓인 것은 다음 로그인 때)
       if (reply.status === 403) { quit(); queue = []; save(); deps.forbidden?.(); return; }   // 개발자가 아니다 — 받아 줄 곳이 없으니 기기 기록도 지운다
       if (dropAfter(reply.status)) { queue = queue.slice(batch.length); save(); }
     } catch { /* 끊김: 다음 차례에 다시 */ } finally { sending = false; }
@@ -164,11 +153,10 @@ export function createRideLog(deps:RideLogDeps):RideLog {
     ride = null; stopped = true;
   }
 
-  if (queue.length) flushing();   // 지난번에 못 보낸 것
 
   const log:RideLog = {
     begin(info) {
-      if (stopped) return;
+      if (stopped || !developer) return;   // 개발자 회원이 아니면 기록하지 않는다
       if (ride) log.end('다시 출발', infoNow);
       ride = `map-${deps.now()}`; lastState = ''; answered = null; gpsAt = 0; infoNow = info;
       startMotion();   // 맨 먼저(누름 안에서 권한 묻기)
@@ -204,8 +192,16 @@ export function createRideLog(deps:RideLogDeps):RideLog {
       ride = null; lastFix = null;
       void flush();
     },
-    // 타는 도중 개발자 회원이 아니게 되면(로그아웃) 센서와 묶음 타이머를 바로 끄고 기다리던 권한 답도 버린다(stopMotion 이 turn 을 올린다) — 위치 · 판정은 익명으로 이어 간다
-    setDeveloper(on) { if (!on) stopMotion(); developer = on; },
+    // 개발자 회원이 아니게 되면(로그아웃 · 처음부터 아님) 센서 · 묶음 타이머 · 기다리던 권한 답을 바로 버리고(stopMotion 이 turn 을 올린다)
+    // 타는 중 기록을 끝내고 기기에 쌓인 기록과 옛 기기 id 를 지운다. 개발자 회원이면 지난번에 못 보낸 것을 보낸다
+    setDeveloper(on) {
+      developer = on;
+      if (on) { if (queue.length) flushing(); return; }
+      stopMotion();
+      flushOff?.(); flushOff = null;
+      ride = null; lastFix = null; queue = [];
+      try { deps.storage?.removeItem?.(RIDE_LOG_KEY); deps.storage?.removeItem?.(LEGACY_DEVICE_KEY); } catch { /* 막힌 저장소 */ }
+    },
     get developer() { return developer; },
     flush,
     close: quit,
@@ -216,16 +212,12 @@ export function createRideLog(deps:RideLogDeps):RideLog {
 }
 
 // 브라우저에 붙인 기록기(본체가 하나만 만든다). forbidden: 401 · 403 이면 본체에서 떼어 낸다
-// 기기 id 는 crypto.randomUUID(36자) — 없는 옛 브라우저는 getRandomValues 16바이트를 16진수 32자로
-const newDevice = ():string => typeof crypto.randomUUID === 'function' ? crypto.randomUUID()
-  : Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 type AskingMotion = typeof DeviceMotionEvent & { requestPermission?:() => Promise<string> };
 export function browserRideLog(forbidden?:() => void):RideLog {
   let storage:RideLogDeps['storage'] = null;
   try { storage = localStorage; } catch { /* 막힌 저장소: 메모리에만 */ }
   const hasMotion = typeof DeviceMotionEvent !== 'undefined', ask = hasMotion ? (DeviceMotionEvent as AskingMotion).requestPermission : undefined;
   const log = createRideLog({
-    device: rideDevice(storage, newDevice),
     storage,
     send: (url, init) => fetch(url, init),
     now: () => Date.now(),

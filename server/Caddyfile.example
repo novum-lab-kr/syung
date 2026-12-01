@@ -2,7 +2,7 @@
 #   map.syung.novum-lab.com — 지도 앱 + 실시간 열차 프록시(/api). 검색에는 싣지 않는다(noindex)
 #   syung.novum-lab.com     — 소개 사이트(/var/www/syung-landing — novum-web 레포 syung/ 이 관리 · 배포, 2026-10-30 옮김)
 #                             + 관리 화면 /admin(/var/www/syung-admin — novum-web 레포 syung-admin/ 이 관리 · 배포, 2026-10-30 옮김).
-#                             아이콘 · 개인정보처리방침(/brand/* · /privacy.html) · 학습 자료(admin/learning.json) · 디버깅이 읽는 지도 자료는 이 레포 릴리스.
+#                             아이콘 · 개인정보처리방침 · 약관(/brand/* · /privacy.html · /terms.html · /location-terms.html) · 학습 자료(admin/learning.json) · 디버깅이 읽는 지도 자료는 이 레포 릴리스.
 #                             그 밖의 옛 주소는 map. 의 같은 경로로 넘긴다
 # 운영 /etc/caddy/Caddyfile 의 두 블록과 같게 둔다. 고칠 땐: cp Caddyfile Caddyfile.bak-<태그> → caddy validate → systemctl reload caddy
 # 처음 나눌 때의 차례(DNS map. A 레코드가 먼저 있어야 인증서가 나온다):
@@ -207,7 +207,7 @@ syung.novum-lab.com {
 		file_server
 	}
 	# 지도와 같이 쓰는 파일(아이콘 · 개인정보처리방침)
-	@shared path /brand/* /privacy.html
+	@shared path /brand/* /privacy.html /terms.html /location-terms.html
 	handle @shared {
 		root * /var/www/syung
 		header Cache-Control "public, max-age=0, s-maxage=60"

@@ -6,6 +6,7 @@ export { tokens, type Tokens };
 
 // 토큰에 아직 없고 web/syung.css · index.html 에 글자로만 있는 값 — 웹과 같게 보이려고 여기 한 곳에 모은다(토큰으로 올리면 지운다).
 export const webLiterals = {
+  syungDark: '#e3c54f',         // html[data-theme=dark]{--syung} — 토큰 json 은 #ffd400 이지만 웹 다크는 덜 쨍한 노랑으로 덮는다
   mastDark: '#1b1c1f',          // html[data-theme=dark] .mast
   identityLight: '#5b4c00',     // .identity p
   identityDark: '#c9c2a0',      // html[data-theme=dark] .identity p

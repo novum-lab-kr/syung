@@ -8,18 +8,20 @@ import type { ComponentChildren } from 'preact';
 import { DrawerHead } from '../components/drawer.tsx';
 import { AccountRows, CityModes, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from '../components/settings.tsx';
 import type { ModeRowId, ModeSwitchId, ThemeNote } from '../components/settings.tsx';
+import { LOCATION_WITHDRAW_TEXT } from '../user/location_consent.mts';
 
 type SwitchId = ModeSwitchId | 'togglePrebuild' | 'toggleSaver' | 'toggleEvents' | 'toggleCrowd';
 type RowId = ModeRowId;
 export type { ThemeNote };
 interface Handlers {
   switches:Partial<Record<SwitchId, () => void>>;
-  race?:(race:string) => void; nation?:(nation:string) => void; speed?:(speed:number) => void; theme?:(choice:string) => void;
+  race?:(race:string) => void; nation?:(nation:string) => void; speed?:(speed:number) => void; theme?:(choice:string) => void; withdrawLocation?:() => void;
 }
 interface MenuState {
   pressed:Record<SwitchId, boolean>; hidden:Record<RowId, boolean>;
   race?:string; nation?:string; speed?:number; speedNote:string;   // 눌림 기준값(그 값과 같은 버튼이 눌림 · 없으면 aria-pressed 없음)
   icons:{ coaster:string; speed:string };   // 롤코 · 속도 아이콘(본체 ICONS 의 SVG 글자)
+  location:boolean | null;   // 위치 동의 철회 줄: null 이면 줄 없음(앱 지도 모드) · true 동의함 · false 동의 안 함(흐리게)
   theme?:string; themeNote:ThemeNote; sky:{ html:string; night:boolean; label?:string };   // label: 날씨 한 줄(있으면 하늘 그림이 그림 역할 aria-label)
 }
 
@@ -27,13 +29,14 @@ const SWITCHES:SwitchId[] = ['toggleSimcity', 'toggleJoseon', 'toggleStarcraft',
 let state:MenuState = {
   pressed: Object.fromEntries(SWITCHES.map(id => [id, false])) as Record<SwitchId, boolean>,
   hidden: { starcraftRace: true, nationRow: true, coasterSpeed: true },
-  speedNote: '실시간', icons: { coaster: '', speed: '' }, themeNote: '', sky: { html: '', night: false },
+  speedNote: '실시간', icons: { coaster: '', speed: '' }, location: null, themeNote: '', sky: { html: '', night: false },
 };
 const handlers:Handlers = { switches: {} };
 
 const Modes = () => <CityModes pressed={state.pressed} hidden={state.hidden} race={state.race} nation={state.nation} speed={state.speed} speedNote={state.speedNote} icons={state.icons}
   onSwitch={id => handlers.switches[id]?.()} onRace={race => handlers.race?.(race)} onNation={nation => handlers.nation?.(nation)} onSpeed={speed => handlers.speed?.(speed)} />;
-const Device = () => <DeviceSettings prebuild={state.pressed.togglePrebuild} saver={state.pressed.toggleSaver} onPrebuild={() => handlers.switches.togglePrebuild?.()} onSaver={() => handlers.switches.toggleSaver?.()} />;
+const Device = () => <DeviceSettings prebuild={state.pressed.togglePrebuild} saver={state.pressed.toggleSaver} onPrebuild={() => handlers.switches.togglePrebuild?.()} onSaver={() => handlers.switches.toggleSaver?.()}
+  location={state.location === null ? undefined : { agreed: state.location, ...LOCATION_WITHDRAW_TEXT, onWithdraw: () => handlers.withdrawLocation?.() }} />;
 const MapLayers = () => <MapLayerSettings events={state.pressed.toggleEvents} crowd={state.pressed.toggleCrowd} onEvents={() => handlers.switches.toggleEvents?.()} onCrowd={() => handlers.switches.toggleCrowd?.()} />;
 const Theme = () => <ThemePicker theme={state.theme} note={state.themeNote} sky={state.sky} onPick={choice => handlers.theme?.(choice)} />;
 
@@ -57,6 +60,7 @@ export const settingsMenu = {
   speed(speed:number, note:string) { paint({ speed, speedNote: note }) },
   icons(coaster:string, speed:string) { paint({ icons: { coaster, speed } }) },
   theme(choice:string) { paint({ theme: choice }) },
+  location(agreed:boolean | null) { paint({ location: agreed }) },
   themeNote(note:ThemeNote) { paint({ themeNote: note }) },
   sky(html:string, night:boolean, label?:string) { paint({ sky: { html, night, label } }) },
   // 누르면 부를 함수(여러 번 불러 더한다 — 모드 · 미리 짓기 · 절전 · 테마가 따로 건다)
@@ -66,6 +70,7 @@ export const settingsMenu = {
     if (more.nation) handlers.nation = more.nation;
     if (more.speed) handlers.speed = more.speed;
     if (more.theme) handlers.theme = more.theme;
+    if (more.withdrawLocation) handlers.withdrawLocation = more.withdrawLocation;
   },
 };
 export type SettingsMenu = typeof settingsMenu;

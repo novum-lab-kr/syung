@@ -18,5 +18,7 @@ export const LoginSheetBody = ({ message, children }:{ message?:string; children
   <h2 id="loginTitle">로그인</h2>
   <div id="accountProviders" class="login-list">{children}</div>
   <a class="login-privacy" href="./privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>
+  <a class="login-privacy" href="./terms.html" target="_blank" rel="noopener">이용약관</a>
+  <a class="login-privacy" href="./location-terms.html" target="_blank" rel="noopener">위치기반서비스 이용약관</a>
   <p id="loginMsg" class="login-msg" role="status" aria-live="polite">{message}</p>
 </>;

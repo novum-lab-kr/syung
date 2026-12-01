@@ -1,0 +1,65 @@
+// 위치기반서비스 이용 동의(2026-12-01 사용자 「동의 이번에 같이 넣어줘」): 이 기기에서 위치를 처음 쓰려 할 때 브라우저 위치 권한을 묻기 전에 한 번 받는다.
+// 동의한 날짜(ISO)를 기기(localStorage)에 적고, 있으면 다시 묻지 않는다. 취소하면 적지 않아 다음에 위치를 쓰려 할 때 다시 묻는다(그 동작만 멈춘다).
+// 앱 지도 모드(웹뷰)는 앱이 같은 동의를 먼저 받으니(app/src/map/locationConsent.ts — 저장 이름 · 글이 같다) 여기서는 늘 동의한 것으로 본다.
+// 시트 그리기는 components/location_consent.tsx(처음 물을 때만 받는다). 이 파일은 고르기 · 저장만 — 브라우저 것은 넘겨받아 Node 시험이 그대로 돌린다.
+
+export const LOCATION_CONSENT_KEY = 'syung.location-consent';   // 앱(AsyncStorage 아닌 SecureStore)과 같은 이름
+export const LOCATION_CONSENT_TERMS = './location-terms.html';
+
+// 시트 글(앱 app/src/sheets/LocationConsentSheet.tsx 와 같은 글)
+export const LOCATION_CONSENT_TEXT = Object.freeze({
+  title: '내 위치를 써도 될까요?',
+  body: '내 위치 단추 · 길찾기 출발점 · 타고 가기를 누를 때 이 기기의 위치를 받아 지도에 보여 줘요. 길찾기에 쓴 위치는 저장하지 않고, 승차권에 「내 위치」로 담을 때만 그 자리가 저장돼요.',
+  link: '위치기반서비스 이용약관',
+  agree: '동의하고 계속',
+  cancel: '취소',
+});
+
+// 설정의 「위치 동의 철회」 줄 글(앱 app/src/components/menu/Device.tsx 와 같은 글 — 2026-12-01 결정 R3)
+export const LOCATION_WITHDRAW_TEXT = Object.freeze({
+  name: '위치 동의 철회',
+  note: '이 기기에서 위치 받기를 멈추고 동의를 거둬요',
+  noteOff: '동의한 적이 없어요 · 위치를 처음 쓸 때 물어요',
+});
+
+export interface LocationConsentDeps {
+  storage:{ getItem(key:string):string | null; setItem(key:string, value:string):void; removeItem?(key:string):void } | null;
+  now:() => number;
+  appMode:boolean;   // 앱 지도 모드: 앱이 먼저 받았다
+  ask:() => Promise<boolean>;   // 시트를 띄워 [동의하고 계속]이면 true · 취소 · 닫기면 false
+}
+
+export function createLocationConsent(deps:LocationConsentDeps) {
+  const read = () => { try { return Boolean(deps.storage?.getItem(LOCATION_CONSENT_KEY)); } catch { return false; } };
+  let agreed = deps.appMode || read(), pending:Promise<boolean> | null = null;
+  const listeners = new Set<(on:boolean) => void>();
+  const change = (on:boolean) => { agreed = on; listeners.forEach(listener => listener(on)); };
+  return {
+    agreed: () => agreed,
+    // 동의 상태가 바뀔 때마다 부른다(설정의 철회 줄 표시)
+    subscribe(listener:(on:boolean) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    // 동의 철회: 이 기기의 동의 기록을 지운다(앱 지도 모드는 앱이 쥔 동의라 여기서는 아무것도 안 한다) — 위치 받기를 멈추는 것은 부르는 쪽
+    withdraw() {
+      if (deps.appMode) return;
+      try { deps.storage?.removeItem?.(LOCATION_CONSENT_KEY); } catch { /* 못 지워도 이번 방문은 동의 아님 */ }
+      change(false);
+    },
+    // 위치를 처음 묻는 자리마다 브라우저 권한 요청 앞에서 부른다. 동시에 여러 곳이 불러도 시트는 하나
+    ensure():Promise<boolean> {
+      if (agreed) return Promise.resolve(true);
+      pending ??= deps.ask().catch(() => false).then(ok => {
+        pending = null;
+        if (ok) { change(true); try { deps.storage?.setItem(LOCATION_CONSENT_KEY, new Date(deps.now()).toISOString()); } catch { /* 못 적으면 다음에 한 번 더 묻는다 */ } }
+        return ok;
+      });
+      return pending;
+    },
+  };
+}
+
+// 브라우저에 붙인 것: 시트는 처음 물을 때 받는다
+export function browserLocationConsent(appMode:boolean, mount:() => HTMLElement) {
+  let storage:LocationConsentDeps['storage'] = null;
+  try { storage = globalThis.localStorage; } catch { /* 막힌 저장소 */ }
+  return createLocationConsent({storage, now: Date.now, appMode, ask: () => import('../components/location_consent.tsx').then(sheet => sheet.askLocationConsent(mount()))});
+}

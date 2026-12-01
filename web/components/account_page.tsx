@@ -36,7 +36,7 @@ export function AccountPage({ profile, statsShown, stats, safeShown, safe, confi
       <div id="accountStatsBody" aria-live="polite">{stats}</div></section>
     <section id="accountSafe" class="acct-sec" aria-labelledby="accountSafeTitle" hidden={!safeShown}><h4 id="accountSafeTitle" class="pf-l">계정</h4>
       <div id="accountSafeBody">{safe}</div></section>
-    <div class="account-foot"><a href="./privacy.html" target="_blank" rel="noopener">개인정보처리방침</a><button id="accountLogout" type="button" onClick={() => onLogout?.()}>로그아웃</button>
+    <div class="account-foot"><a href="./privacy.html" target="_blank" rel="noopener">개인정보처리방침</a><a href="./terms.html" target="_blank" rel="noopener">이용약관</a><a href="./location-terms.html" target="_blank" rel="noopener">위치기반서비스 이용약관</a><button id="accountLogout" type="button" onClick={() => onLogout?.()}>로그아웃</button>
       <button id="accountDelete" type="button" class="account-delete" onClick={() => onDeleteAsk?.()}>탈퇴</button></div>
     <div id="accountConfirm" class="account-confirm" hidden={!confirmOpen}><p>탈퇴하면 승차권까지 모두 지워져요</p>
       <div><button id="accountConfirmNo" type="button" onClick={() => onDeleteNo?.()}>취소</button><button id="accountConfirmYes" type="button" class="danger" onClick={() => onDeleteYes?.()}>탈퇴</button></div></div>

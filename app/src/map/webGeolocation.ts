@@ -4,6 +4,7 @@
 //   웹뷰 → 앱: {type:'geoAsk', page, id, watch, high}  ·  {type:'geoStop', page, id}   (page = 페이지가 뜰 때마다 새로 뽑는 글자 — 바뀌면 앞 페이지의 따라가기를 끊는다)
 //   앱 → 웹뷰: window.__syungGeo.fix(id, 위치) · window.__syungGeo.fail(id, 코드)   (코드 1 거부 · 2 못 구함 · 3 시간 초과 — 표준 GeolocationPositionError)
 import type { LocationObject, LocationSubscription } from 'expo-location';
+import { ensureLocationConsent, hasConsent, subscribeConsent } from './locationConsent';
 import { loadLocation } from './useMyLocation';
 
 // 문서를 읽기 전에 돈다(injectedJavaScriptBeforeContentLoaded). 지도 코드가 navigator.geolocation 을 처음 부르기 전에 갈아 끼워 둔다
@@ -102,6 +103,9 @@ export function createGeoAnswer(inject: Inject) {
     try {
       const Location = await loadLocation();
       if (!Location) { fail(id, 2); return; }
+      // 이 기기에서 처음이면 OS 권한 앞에 위치 동의 시트가 먼저 뜬다 — 취소는 거부(코드 1)와 같게 알린다
+      if (!await ensureLocationConsent()) { if (!stale()) { watches.delete(id); fail(id, 1); } return; }
+      if (stale()) return;
       // 처음 한 번만 창이 뜬다 — 허락하면 앱이 기억해 다음부터는 바로 granted
       const { granted } = await Location.requestForegroundPermissionsAsync();
       if (stale()) return;
@@ -130,6 +134,14 @@ export function createGeoAnswer(inject: Inject) {
     }
   }
 
+  // 동의를 철회하면 켜 둔 따라가기를 끊고 웹에는 「못 구함」(2)으로 알린다 — 거부(1)로 알리면 웹 내 위치 단추가 꺼진 채 굳어 다시 눌러도 동의 시트가 안 뜬다
+  const stopOnWithdraw = subscribeConsent(() => {
+    if (hasConsent() || watches.size === 0) return;
+    const ids = [...watches.keys()];
+    reset();
+    for (const id of ids) fail(id, 2);
+  });
+
   return {
     handle(message: GeoMessage) {
       if (closed) return;
@@ -140,6 +152,7 @@ export function createGeoAnswer(inject: Inject) {
     },
     close() {
       closed = true;
+      stopOnWithdraw();
       reset();
     },
   };

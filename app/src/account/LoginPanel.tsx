@@ -35,7 +35,8 @@ const useStyles = makeStyles(theme => ({
   socialText: body(theme, tokens.text[13], tokens.weight.semibold),
   pressed: { opacity: 0.8 },
   dim: { opacity: 0.5 },
-  privacy: { ...body(theme, tokens.text[11], tokens.weight.regular, theme.color.muted), marginTop: 14, textDecorationLine: 'underline' },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginTop: 14 },
+  privacy: { ...body(theme, tokens.text[11], tokens.weight.regular, theme.color.muted), textDecorationLine: 'underline' },
   message: { ...body(theme, tokens.text[12], tokens.weight.regular, theme.color.secondary), marginTop: 10, textAlign: 'center' },
   retry: { alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: tokens.radius[12], backgroundColor: theme.color.control },
   retryText: body(theme, tokens.text[13], tokens.weight.semibold),
@@ -106,9 +107,17 @@ export function LoginPanel() {
           })}
         </View>
       )}
-      <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/privacy.html`)} accessibilityRole="link" hitSlop={8}>
-        <Text style={styles.privacy}>개인정보처리방침</Text>
-      </Pressable>
+      <View style={styles.links}>
+        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/privacy.html`)} accessibilityRole="link" hitSlop={8}>
+          <Text style={styles.privacy}>개인정보처리방침</Text>
+        </Pressable>
+        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/terms.html`)} accessibilityRole="link" hitSlop={8}>
+          <Text style={styles.privacy}>이용약관</Text>
+        </Pressable>
+        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/location-terms.html`)} accessibilityRole="link" hitSlop={8}>
+          <Text style={styles.privacy}>위치기반서비스 이용약관</Text>
+        </Pressable>
+      </View>
       {message && <Text style={styles.message} accessibilityLiveRegion="polite">{message.text}</Text>}
     </View>
   );
