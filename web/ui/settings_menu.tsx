@@ -6,11 +6,11 @@
 import { render } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { DrawerHead } from '../components/drawer.tsx';
-import { AccountRows, CityModes, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from '../components/settings.tsx';
+import { AccountRows, CityModes, DevModeSwitch, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from '../components/settings.tsx';
 import type { ModeRowId, ModeSwitchId, ThemeNote } from '../components/settings.tsx';
 import { LOCATION_WITHDRAW_TEXT } from '../user/location_consent.mts';
 
-type SwitchId = ModeSwitchId | 'togglePrebuild' | 'toggleSaver' | 'toggleEvents' | 'toggleCrowd';
+type SwitchId = ModeSwitchId | 'togglePrebuild' | 'toggleSaver' | 'toggleEvents' | 'toggleCrowd' | 'toggleDevMode';
 type RowId = ModeRowId;
 export type { ThemeNote };
 interface Handlers {
@@ -25,7 +25,7 @@ interface MenuState {
   theme?:string; themeNote:ThemeNote; sky:{ html:string; night:boolean; label?:string };   // label: 날씨 한 줄(있으면 하늘 그림이 그림 역할 aria-label)
 }
 
-const SWITCHES:SwitchId[] = ['toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleEvents', 'toggleCrowd'];
+const SWITCHES:SwitchId[] = ['toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleEvents', 'toggleCrowd', 'toggleDevMode'];
 let state:MenuState = {
   pressed: Object.fromEntries(SWITCHES.map(id => [id, false])) as Record<SwitchId, boolean>,
   hidden: { starcraftRace: true, nationRow: true, coasterSpeed: true },
@@ -38,6 +38,7 @@ const Modes = () => <CityModes pressed={state.pressed} hidden={state.hidden} rac
 const Device = () => <DeviceSettings prebuild={state.pressed.togglePrebuild} saver={state.pressed.toggleSaver} onPrebuild={() => handlers.switches.togglePrebuild?.()} onSaver={() => handlers.switches.toggleSaver?.()}
   location={state.location === null ? undefined : { agreed: state.location, ...LOCATION_WITHDRAW_TEXT, onWithdraw: () => handlers.withdrawLocation?.() }} />;
 const MapLayers = () => <MapLayerSettings events={state.pressed.toggleEvents} crowd={state.pressed.toggleCrowd} onEvents={() => handlers.switches.toggleEvents?.()} onCrowd={() => handlers.switches.toggleCrowd?.()} />;
+const DevMode = () => <DevModeSwitch on={state.pressed.toggleDevMode} onClick={() => handlers.switches.toggleDevMode?.()} />;
 const Theme = () => <ThemePicker theme={state.theme} note={state.themeNote} sky={state.sky} onPick={choice => handlers.theme?.(choice)} />;
 
 const roots:[Element | null, () => ComponentChildren][] = [
@@ -45,6 +46,7 @@ const roots:[Element | null, () => ComponentChildren][] = [
   [document.getElementById('menuModes'), () => <Modes />],
   [document.getElementById('menuDevice'), () => <Device />],
   [document.getElementById('menuMapShow'), () => <MapLayers />],
+  [document.getElementById('menuDevMode'), () => <DevMode />],
 ];
 function paint(patch:Partial<MenuState>) {
   state = { ...state, ...patch };

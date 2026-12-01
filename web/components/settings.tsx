@@ -1,4 +1,4 @@
-// 메뉴 · 설정 부품: 테마 고르기 · 도시 모드 쪽 · 성능 · 배터리 쪽 · 데이터 출처 쪽 · 메뉴 첫 쪽의 목록. props 만 받아 그린다(전역 상태 없음).
+// 메뉴 · 설정 부품: 테마 고르기 · 도시 모드 쪽 · 성능 · 배터리 쪽 · 데이터 출처 쪽 · 메뉴 첫 쪽의 목록 · 개발자 모드. props 만 받아 그린다(전역 상태 없음).
 // 상태와 누름 전달은 화면(ui/settings_menu.tsx). DOM · class · id · 문구 · aria 는 옛 index.html 그대로 — 스타일은 syung.css.
 // 첫 화면 코드라 한 파일에 모았다(파일이 늘면 요청이 는다) — 본체가 preact 와 같은 단계에서 요청한다.
 import type { ComponentChildren } from 'preact';
@@ -130,6 +130,10 @@ export const AccountRows = () => <>
   <button id="ticketOpen" type="button" data-menu-page="menuTicket" aria-controls="menuTicket" hidden tabIndex={-1}></button>
   <button id="routeOpen" type="button" data-menu-page="menuRoute" aria-controls="menuRoute" hidden tabIndex={-1}></button>
 </>;
+// ---- 개발자 모드(메뉴 첫 쪽 목록 아래 · 개발자 회원만): 앱 app/src/components/menu/DevMode.tsx 와 같은 이름 · 설명 · 기기 아이콘 ----
+// 켜면 지도가 ?fakegps=1 로 다시 뜬다(본체)
+export const DevModeSwitch = ({ on, onClick }:{ on:boolean; onClick?:() => void }) =>
+  <SettingSwitch id="toggleDevMode" name="개발자 모드" note="가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요" icon={<Icon>{ICON.device}</Icon>} pressed={on} onClick={onClick} />;
 export const MenuNav = () => <>
   <MenuItem page="menuModes" name="도시 모드" icon={<Icon>{ICON.simcity}</Icon>} />
   <MenuItem page="menuMapShow" name="지도에 보기" icon={<Icon>{ICON.events}</Icon>} />

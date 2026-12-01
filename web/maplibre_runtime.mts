@@ -1154,6 +1154,14 @@ if(!appMapMode()){menu.location(locationConsent.agreed());locationConsent.subscr
   if(control._watchState!=='OFF'){control._clearWatch();control._watchState='OFF'}
   myLocation=null;lastFix=null;(map.getSource('me') as maplibregl.GeoJSONSource|undefined)?.setData({type:'FeatureCollection',features:[]});
 }})}
+// 개발자 모드(앱 map/devMode.ts 와 같다): 개발자 회원(/api/me developer)에게만 메뉴 칸이 보이고, 켠 값은 기기에 적는다(같은 이름 syung.dev-mode · on/off).
+// 켜짐 = 지금 주소의 ?fakegps=1 — 누르면 적고 붙이거나 빼서 지도를 다시 연다(# 는 그대로). 켜 둔 개발자 회원이면 회원을 받자마자 ?fakegps=1 로 다시 연다(앱처럼 지도는 그 전에 한 번 뜬다).
+// 앱 지도 모드(#app)는 앱 메뉴에 같은 칸이 있어 웹 칸은 늘 숨김(회원을 받지 않는다 — 아래 !appBridge)
+const DEV_MODE_STORE='syung.dev-mode';
+const devModeStored=()=>{try{return localStorage.getItem(DEV_MODE_STORE)==='on'}catch{return false}};
+const reopenFakeGps=(on:boolean)=>{const url=new URL(location.href);if(on)url.searchParams.set('fakegps','1');else url.searchParams.delete('fakegps');location.assign(url.href)};
+const devModeAllowed=(developer:boolean)=>{document.getElementById('menuDevMode')!.hidden=!developer;if(developer&&devModeStored()&&!fakeGpsPage)reopenFakeGps(true)};
+menu.press('toggleDevMode',fakeGpsPage);menu.on({switches:{toggleDevMode:()=>{try{localStorage.setItem(DEV_MODE_STORE,fakeGpsPage?'off':'on')}catch{/* 못 적으면 다음에 꺼진 채로 시작할 뿐 */}reopenFakeGps(!fakeGpsPage)}}});
 menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn),toggleCrowd:()=>setCrowd(!crowdOn)}});
 // ---- settings (header hamburger → right drawer): on/off switches ----
 {
@@ -1224,7 +1232,7 @@ menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:(
 // 회원(로그인 줄 · 내 정보 · 승차권): 첫 화면 코드에 넣지 않고 지도가 한 번 다 그려진 뒤 받는다. 로그인에서 돌아온 주소(#login=…)면 바로,
 // 그 전에 메뉴 버튼을 누르면 그때 바로(지도를 기다리느라 메뉴 칸이 늦게 뜨지 않게). 한 번만 받는다
 // 회원 기능이 꺼졌거나 못 받아 개발자인지 못 알려도(아래 .then) 기기에 쌓인 타고 가기 기록 · 옛 기기 id 는 지운다
-if(!appBridge){const mapLoaded=new Promise<void>(done=>map.once('load',()=>done()));let desk:Promise<TicketDesk|undefined>|null=null;const go=()=>desk??=import('./user/account.mts').then(m=>m.initAccount({colors,routeMap:ticketRoute,myLocation:()=>myLocation,journeyReturn:search=>journey.ticketReturn(search),mapLoaded,ensureLocation:()=>locationConsent.ensure(),devRides:on=>{rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on)}})).catch(()=>undefined).then(opened=>{if(!rideDeveloperKnown){rideDeveloperKnown=true;rideDeveloper=false;devRideLog?.setDeveloper(false)}return opened});ticketDesk=go;
+if(!appBridge){const mapLoaded=new Promise<void>(done=>map.once('load',()=>done()));let desk:Promise<TicketDesk|undefined>|null=null;const go=()=>desk??=import('./user/account.mts').then(m=>m.initAccount({colors,routeMap:ticketRoute,myLocation:()=>myLocation,journeyReturn:search=>journey.ticketReturn(search),mapLoaded,ensureLocation:()=>locationConsent.ensure(),devRides:on=>{devModeAllowed(on);rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on)}})).catch(()=>undefined).then(opened=>{if(!rideDeveloperKnown){rideDeveloperKnown=true;rideDeveloper=false;devRideLog?.setDeveloper(false)}return opened});ticketDesk=go;
   // 타고 가기 기록기: 회원 받기와 같은 때 한 번(로그인 기능이 꺼져 있어도 · 못 받으면 다음 부를 때 다시). 401 · 403(옛 서버)이면 떼어 낸다
   let rideLogAsked=false;   // 가짜 GPS 페이지(?fakegps=1)는 타고 가기 기록을 만들지 않는다 — 가짜 위치가 서버 기록에 섞이지 않게(2026-11-26 사용자 ⓐ)
   const startRideLog=()=>{if(rideLogAsked||fakeGpsPage)return;rideLogAsked=true;import('./user/dev_ride_log.mts').then(m=>{const log=m.browserRideLog(()=>{if(devRideLog===log)devRideLog=null});if(rideDeveloperKnown)log.setDeveloper(rideDeveloper);devRideLog=log}).catch(()=>{rideLogAsked=false})};
