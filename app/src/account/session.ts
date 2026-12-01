@@ -43,7 +43,7 @@ export async function refreshMe(): Promise<void> {
     const me = reply.ok ? meOf(reply.body) : null;
     if (me) {
       set({ status: 'in', me });
-      if (before !== 'in') countUse('open');   // 웹처럼 연 날 세기(앱은 켤 때 · 로그인할 때 한 번)
+      if (before !== 'in') signedIn();   // 웹처럼 연 날 세기(앱은 켤 때 · 로그인할 때 한 번)
       return;
     }
     if (reply.status === 401) { await clearToken(); set({ status: 'out' }); return; }
@@ -55,6 +55,22 @@ export async function refreshMe(): Promise<void> {
 export function countUse(kind: 'open' | 'route' | 'ticket') {
   if (state.status !== 'in') return;
   call('POST', '/api/me/usage', { kind }).catch(() => undefined);
+}
+
+// 위치 동의 · 철회 기록(서버 server/services/location_consent.py — 로그인 회원만 남긴다 · 익명은 기기에만). countUse 처럼 로그인 중일 때만 조용히 보내고, 못 보내도 동의 흐름은 그대로다
+// at: 기기에서 동의 · 철회한 때(ISO · 시간대 포함). migrated: 기기에 있던 동의를 로그인 때 올린 것(서버는 그 회원 기록이 없을 때만 적는다)
+export interface LocationConsentRecord { action: 'agree' | 'withdraw'; at: string; termsVersion?: string; migrated?: true }
+export function recordLocationConsent(record: LocationConsentRecord) {
+  if (state.status !== 'in') return;
+  call('POST', '/api/me/location-consent', { ...record, source: 'app' }).catch(() => undefined);
+}
+
+// 로그인한 때(앱을 켜 저장한 토큰으로 들어온 때 · 새로 로그인한 때) 한 번씩 부를 곳 — 위치 동의가 기기 동의를 올리려 건다(locationConsent.ts)
+const signedInListeners = new Set<() => void>();
+export function whenSignedIn(listener: () => void) { signedInListeners.add(listener); }
+function signedIn() {
+  countUse('open');
+  signedInListeners.forEach(listener => listener());
 }
 
 export const setMe = (me: Me) => set({ status: 'in', me });
@@ -69,7 +85,7 @@ export async function applyLogin(result: LoginResult): Promise<{ text: string; e
   if (result.kind === 'ok') {
     await saveToken(result.token);
     set({ status: 'in', me: result.me });
-    countUse('open');
+    signedIn();
     return null;
   }
   if (result.kind === 'denied') return { text: '로그인을 취소했어요.', error: false };

@@ -3,8 +3,10 @@
 GET    /members/stats                → {total, today, week, month, providers:[{provider,count}], daily:[{day,count}] 30일}
                                        + withdraw:{total, today, week, month, reasons:[{reason,count}], daily:[{day,count}] 30일}
                                          — 탈퇴 수만(reason: self · kakao_unlink · admin, 누구인지 없음)
-GET    /members?q=&page=             → {total, page, pageSize, members:[{id,name,createdAt,provider,tickets,lastLogin,sessions}]}
-GET    /members/<번호>                → 목록 칸 + avatar · identities · ticketList(장소 · 경로 빼고) · log · 404
+GET    /members?q=&page=             → {total, page, pageSize, members:[{id,name,createdAt,provider,tickets,lastLogin,sessions,
+                                         locationConsent: agreed|withdrawn|null(위치 동의 마지막 기록)}]}
+GET    /members/<번호>                → 목록 칸 + avatar · identities · ticketList(장소 · 경로 빼고) · log ·
+                                         locationConsentLog:[{action,at,termsVersion,source,recordedAt}](최근 것 먼저) · 404
                                        avatar: null(기본 캐릭터) · {type:'character', id} · {type:'photo'}
 GET    /members/<번호>/avatar         → 그 회원이 올린 사진(내리기 전에 보려고 · 볼 때마다 avatar_view 기록) · 404(올린 사진 없음)
 POST   /members/<번호>/places         {reason}            → {places:[{id,name,from:{name,lat,lng},to:{…}}]} — 열람 기록을 남긴다

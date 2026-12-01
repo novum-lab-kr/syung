@@ -27,6 +27,8 @@ import {ticketsView, DAYS, esc, shortName, timeParts} from './tickets_view.tsx';
 import type {Place, FoundPlace, PlaceKey, SlimLeg, SlimRoute, Ticket} from './tickets_view.tsx';
 import type {RouteKind} from './ticket_routes.mts';
 import {usefulRoutes, quickestRoute, rideSig, routeForTicket, nextRideDay, routeAt, routeFilterView, chosenAfter, routeUrl} from './ticket_routes.mts';   // 승차권 경로 고르기(길 모양 · 거르기 · 다음 탈 날)
+import {LOCATION_CONSENT_EVENT, browserDeviceConsentRecord} from './location_consent.mts';   // 위치 동의 서버 기록(본체가 이미 받은 모듈)
+import type {LocationConsentRecord} from './location_consent.mts';
 
 // 서버 응답(server/routes/members.py · /api/auth/providers · /api/route) 가운데 이 파일이 읽는 칸(승차권 · 장소는 tickets_view.tsx)
 interface Reply<B> { status:number; ok?:boolean; body:B | null }
@@ -770,6 +772,13 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   }
   addEventListener('syung:route', () => countUse('route'));
 
+  // ---- 위치 동의 서버 기록(로그인 중일 때만 · 익명은 기기에만) — 못 보내도 동의 흐름은 그대로 ----
+  function sendConsent(entry:LocationConsentRecord | null) {
+    if (!me || !entry) return;
+    send('POST', './api/me/location-consent', entry).catch(() => {});
+  }
+  addEventListener(LOCATION_CONSENT_EVENT, event => sendConsent((event as CustomEvent<LocationConsentRecord>).detail));
+
   // ---- 내 정보: 내 통계 · 계정(내 정보를 열 때만 받는다) ----
   let accountSeq = 0;
   async function loadAccountPage() {
@@ -844,7 +853,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
 
   me = answer.body!.me || null;
   show();
-  if (me) { countUse('open'); await loadTickets(); }
+  if (me) { countUse('open'); sendConsent(browserDeviceConsentRecord()); await loadTickets(); }   // 기기에 있던 동의를 한 번 올린다(서버는 그 회원 기록이 없을 때만 적는다)
 
   // 로그인에서 돌아옴(#login=ok · new · <오류>): 주소를 지운다. 성공(ok · new)이면 서랍 · 발권 화면을 열지 않고 지도 첫 화면 그대로 둔다.
   // 실패인데 이미 로그인돼 있으면 서랍 첫 화면, 로그인이 안 됐으면 서랍 없이 팝업 + 안내(오류 코드 원문은 보이지 않는다 · 취소는 오류 모양 아님)

@@ -42,6 +42,9 @@ DELETE /api/me/sessions/<번호>         → 204(내 기기 하나 로그아웃 
 GET    /api/me/stats                  → 내 통계 {joinedAt,daysTogether,tickets,weeklyRides,recent:{days,openDays,route,ticket},
                                          year:{openDays,route,ticket},daily:[{day,open,route,ticket}]}
 POST   /api/me/usage                  {kind: open|route|ticket} → 204(오늘 그 종류 +1) · 400
+POST   /api/me/location-consent       {action: agree|withdraw, at: ISO 시각(시간대 포함 · 'Z' 됨), termsVersion?: 글자(영문 · 숫자 · . _ - 32자까지),
+                                         source: web|app, migrated?: bool} → 204(덮어쓰지 않고 한 줄 쌓음) · 400 bad_request · 401.
+                                         migrated:true(기기에 있던 동의를 로그인 때 올림)는 내 기록이 하나도 없을 때만 적고, 있으면 적지 않고 204
 POST   /api/me/rides                  {"events":[…]} → 200 {"ok":true,"saved":N} — 개발자 회원(설정 SYUNG_DEVELOPER_IDS · /api/me 의
                                          developer:true)의 지도 타고 가기 기록. 사건 모양은 디버깅 기록과 같고(services/debug.py clean_event)
                                          judge · answer 를 더 받는다. 서버가 source:"map" 을 붙여 디버깅 기록(rides/)에 남긴다 ·
@@ -246,7 +249,7 @@ def _route(members: MemberService, method: str, bare: str, query: dict[str, list
     return _error(405, "method_not_allowed", "이 주소에서 할 수 없는 요청이에요")
 
 
-ACCOUNT_PATHS = ("/me/sessions", "/me/stats", "/me/usage", "/me/export")
+ACCOUNT_PATHS = ("/me/sessions", "/me/stats", "/me/usage", "/me/export", "/me/location-consent")
 RIDES_PATH = "/me/rides"
 
 
@@ -294,6 +297,12 @@ def _account(members: MemberService, method: str, bare: str, session: re.Match[s
                 members.count_usage(user_id, body)
                 return Response(204, "empty")
             return _with_body(read_body, count)
+    elif bare == "/me/location-consent":
+        if method == "POST":
+            def record(body: object) -> Response:
+                members.record_location_consent(user_id, body)
+                return Response(204, "empty")
+            return _with_body(read_body, record)
     elif bare == "/me/export":
         if method == "GET":
             data = members.export(user_id, token)

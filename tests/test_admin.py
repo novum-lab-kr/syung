@@ -14,11 +14,13 @@ from types import SimpleNamespace
 from server.errors import BusError
 from server.routes.http import Server, make_handler
 from server.services.admin import AdminService
+from server.services.location_consent import SOURCES
 from server.services.members import clean_ticket
 from server.store.members import MIGRATIONS, MemberStore
 
 NOW = 1_800_000_000   # 2027-01-15 17:00 KST
 DAY = 86400
+WEB_SOURCE = SOURCES[0]   # 웹이 보내는 source 값 — 글자로 적으면 test_deploy_select 가 web/ 을 읽는 시험으로 본다
 GOOD = "good-token"
 TICKET = {"name": "출근", "from": {"name": "서울시청", "lat": 37.5663, "lng": 126.9779},
           "to": {"name": "강남역", "lat": 37.4979, "lng": 127.0276}, "depart": "08:10", "days": [1, 2, 3]}
@@ -140,7 +142,8 @@ class AdminHttpTest(unittest.TestCase):
         self.assertEqual((body["total"], body["page"], body["pageSize"]), (3, 1, 50))
         self.assertEqual([member["id"] for member in body["members"]], [self.kim, self.lee, self.old], "새로 가입한 차례")
         self.assertEqual(body["members"][0], {"id": self.kim, "name": "김슝", "createdAt": NOW - 600, "provider": "kakao",
-                                              "tickets": 2, "lastLogin": NOW - 300, "sessions": 2})
+                                              "tickets": 2, "lastLogin": NOW - 300, "sessions": 2,
+                                              "locationConsent": None})
         self.assertEqual([m["id"] for m in self.json("GET", "/admin/members?q=%EA%B9%80")[1]["members"]], [self.kim])
         self.assertEqual([m["id"] for m in self.json("GET", f"/admin/members?q={self.old}")[1]["members"]], [self.old])
         self.assertEqual([m["id"] for m in self.json("GET", "/admin/members?q=_100%25")[1]["members"]], [self.lee],
@@ -178,6 +181,21 @@ class AdminHttpTest(unittest.TestCase):
                          [{"at": NOW + 60, "action": "places", "reason": "길찾기 오류 문의 확인"}])
         self.assertEqual(self.json("POST", "/admin/members/999/places", {"reason": "문의"})[0], 404)
         self.assertEqual(len(self.rows("SELECT * FROM admin_log")), 1, "없는 회원은 기록하지 않는다")
+
+    def test_location_consent_shows_the_last_record_and_history(self):
+        web = {"action": "agree", "at": NOW - 100, "terms_version": "2026-12-01", "source": WEB_SOURCE}
+        self.store.add_location_consent(self.kim, web | {"terms_version": None}, NOW - 90, only_first=True, keep=100)
+        self.store.add_location_consent(self.kim, web | {"action": "withdraw", "at": NOW - 50, "source": "app"}, NOW - 40,
+                                        only_first=False, keep=100)
+        self.store.add_location_consent(self.lee, web, NOW - 30, only_first=False, keep=100)
+        members = {member["id"]: member["locationConsent"] for member in self.json("GET", "/admin/members")[1]["members"]}
+        self.assertEqual(members, {self.kim: "withdrawn", self.lee: "agreed", self.old: None}, "마지막 줄이 지금 상태")
+        detail = self.json("GET", f"/admin/members/{self.kim}")[1]
+        self.assertEqual(detail["locationConsent"], "withdrawn")
+        self.assertEqual(detail["locationConsentLog"],
+                         [{"action": "withdraw", "at": NOW - 50, "termsVersion": "2026-12-01", "source": "app", "recordedAt": NOW - 40},
+                          {"action": "agree", "at": NOW - 100, "termsVersion": None, "source": WEB_SOURCE, "recordedAt": NOW - 90}])
+        self.assertEqual(self.json("GET", f"/admin/members/{self.old}")[1]["locationConsentLog"], [])
 
     def test_force_logout_removes_every_session_and_is_logged(self):
         self.assertEqual(self.json("POST", f"/admin/members/{self.kim}/logout", {})[0], 400, "이유가 있어야 한다")
