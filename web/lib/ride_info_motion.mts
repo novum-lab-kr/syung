@@ -1,12 +1,12 @@
 // 타고 가는 동안 정보 화면의 「가고 있다」 풍경 움직임(Lottie): 풍경(web/brand/ride-scenery.json · tools/ride_motion/make.mjs — 건물 · 나무 · 차가 지나간다)
-// + 지금 날씨(메뉴 하늘 그림과 같은 자료 · 장면 — map/sky_weather.mts fetchWeather · sceneFor, web/brand/sky-*.json)
+// 날씨는 그리지 않는다 — 늘 같은 풍경이고 날씨는 말풍선의 내릴 곳 날씨 한 줄만(2026-12-01 사용자 시안 B · 앱 RideScenery 와 같이).
+//   전에는 지금 자리 날씨(가림막 · 비 · 눈 · 구름)를 얹었는데, 말풍선(내릴 곳)과 기준이 달라 위엔 구름 · 아래엔 「맑아요」가 같이 떴다
 // + 가운데 로고: 로그인 화면과 같은 「타고 가는」 로고 움직임(web/brand/login-motion-loop.json — 「어디로 갈까요?」 와 같은 손질 where_motion panelScene · 뛰어가 올라타는 앞부분은 틀지 않고 처음부터 달리는 구간(loop 마커)만 되풀이 · 2026-11-25 사용자).
 //   모양 · 움직임은 그대로, 불러온 뒤 색만 바꾼다(logoScene — 노란 바탕은 빼고 까만 열차는 낮 까망 · 밤 노랑 · 2026-11-25 사용자). 움직임 줄이기면 달리는 구간 첫 장면에서 멈춘다.
 // 플레이어(web/vendor/lottie)와 자료는 정보 화면이 처음 뜰 때만 받는다(ride_card.tsx 가 import() 로 부른다 · 첫 화면 코드에 없음).
 // 배터리: 플레이어의 자동 재생(rAF — 화면 주사율만큼 그림)을 쓰지 않고 타이머 하나가 1초에 FPS 번만 모든 장면을 넘긴다(goToAndStop). 화면이 숨으면 멈추고 보이면 이어 간다.
-// 움직임 줄이기면 첫 장면에서 멈춘다. 색: 풍경은 자리 표시 색(make.mjs CODE)을 낮(라이트) · 밤(다크) 색으로 칠하고, 날씨 장면은 밤이면 sky_motion 의 밤 표로 바꾼다
-import { fetchWeather, sceneFor, weatherArt, weatherTalk, type WeatherTalk } from '../map/sky_weather.mts';
-import { nightColors } from '../map/sky_motion.mts';
+// 움직임 줄이기면 첫 장면에서 멈춘다. 색: 풍경은 자리 표시 색(make.mjs CODE)을 낮(라이트) · 밤(다크) 색으로 칠한다
+import { WEATHER_CACHE_MS, fetchWeather, weatherTalk, type WeatherTalk } from '../map/sky_weather.mts';
 import { panelScene, playRange, type MotionScene } from './where_motion.mts';
 
 interface LottieAnim { destroy():void; goToAndStop(frame:number, isFrame:boolean):void; addEventListener(name:string, listener:()=>void):void }
@@ -18,7 +18,7 @@ export interface RideScene extends Json { layers:Json[]; op:number; fr:number }
 
 const FPS = 20;
 
-// 자리 표시 색(make.mjs CODE) → [낮, 밤]. 메뉴 하늘 그림(map/theme.mts) 팔레트 계열 — 날씨 장면과 같이 놓여도 어울리게
+// 자리 표시 색(make.mjs CODE) → [낮, 밤]. 메뉴 하늘 그림(map/theme.mts) 팔레트 계열
 const PAINT:Record<string, [string, string]> = {
   '#010101': ['#8fd0ff', '#1b2346'], '#010102': ['#d8f0ff', '#3b3f78'], '#010103': ['#9fd39a', '#2b3466'], '#010104': ['#bfe3b4', '#343d74'],
   '#010105': ['#7d8796', '#20264a'], '#010106': ['#ffffff', '#c8d2ff'], '#010107': ['#f3e2a9', '#2c3260'], '#010108': ['#d9c27c', '#4b5487'],
@@ -43,6 +43,8 @@ function paint(node:unknown, night:boolean):void {
 }
 
 // 내릴 곳 날씨를 말로(「비가 와요, 12도예요.」 · 한마디 「우산 챙겨요!」 · 그림 종류 — map/sky_weather weatherTalk). 못 받으면 null(줄 없음)
+// 내릴 곳 날씨 줄을 다시 받는 간격 — 같은 구간을 오래 타도 처음 날씨를 「지금」으로 두지 않게(날씨 캐시가 풀리는 때마다 · 자동 리뷰 권장 지적 #170)
+export const SKY_REFRESH_MS = WEATHER_CACHE_MS;
 export const skySay = async (at:[number, number]):Promise<WeatherTalk | null> => { const weather = await fetchWeather(at); return weather ? weatherTalk(weather) : null; };
 
 const cache = new Map<string, Promise<RideScene | null>>();
@@ -93,9 +95,8 @@ export function logoScene(data:MotionScene, yellow:string, night:boolean):Motion
 // since: 이 장면이 붙은 때(타이머 시간) — 장면 번호는 붙은 때부터 센다
 interface Playing { anim:LottieAnim; fps:number; frameOf:(elapsedMs:number) => number; since:number }
 
-// host 안에 풍경 + 날씨를 그리기 시작하고, 멈추고 치우는 함수를 돌려준다. 풍경이 다 그려지면 host 에 on 을 붙인다.
-// here: 날씨를 물을 자리([lng, lat] · 없으면 서울 — fetchWeather 와 같다). 날씨를 못 받으면 날씨 층 없이 풍경만
-export function startRideMotion(host:HTMLElement, here:[number, number] | null = null):()=>void {
+// host 안에 풍경 + 로고를 그리기 시작하고, 멈추고 치우는 함수를 돌려준다. 풍경이 다 그려지면 host 에 on 을 붙인다.
+export function startRideMotion(host:HTMLElement):()=>void {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches, night = document.documentElement.dataset.theme === 'dark';
   const playing:Playing[] = [];
   let alive = true, timer:ReturnType<typeof setInterval> | 0 = 0, elapsed = 0, last = 0;
@@ -108,7 +109,7 @@ export function startRideMotion(host:HTMLElement, here:[number, number] | null =
   const pause = () => { clearInterval(timer); timer = 0; };
   const onVisible = () => { if (document.hidden) pause(); else run(); };
   document.addEventListener('visibilitychange', onVisible);
-  // 칸 하나에 장면 하나(아래부터 차례로 겹친다 — 풍경 < 가림막 < 떨어지는 것 < 구름)
+  // 칸 하나에 장면 하나(아래부터 차례로 겹친다 — 풍경 < 로고)
   const slot = (name:string) => { const box = document.createElement('div'); box.className = `rg-scene-${name}`; host.append(box); return box; };
   const add = (box:HTMLElement, data:RideScene, fit:string, frameOf = (elapsedMs:number) => frameAt(elapsedMs, data.fr, data.op)) => {
     const api = player();
@@ -118,7 +119,7 @@ export function startRideMotion(host:HTMLElement, here:[number, number] | null =
     playing.push({ anim, fps: data.fr, frameOf, since: elapsed });
     return anim;
   };
-  const boxes = { land: slot('land'), veil: slot('veil'), fall: slot('fall'), clouds: slot('clouds'), logo: slot('logo') };
+  const boxes = { land: slot('land'), logo: slot('logo') };
   boxes.logo.classList.add('login-motion');   // 바람 선 · 먼지 · 글자 색(syung.css .login-motion .lm-*)을 로그인 화면과 같이
   // 가운데 로고: 달리는 구간만(올라타는 앞부분 없음). 움직임 줄이기면 그 첫 장면에서 멈춘다
   const logo = async () => {
@@ -137,19 +138,6 @@ export function startRideMotion(host:HTMLElement, here:[number, number] | null =
       add(boxes.land, copy, 'xMidYMax slice')?.addEventListener('DOMLoaded', () => { if (alive) host.classList.add('on'); });
       run();
       void logo();
-      // 날씨: 메뉴 하늘 그림과 같은 자료 · 같은 고르기. 풍경이 뜬 뒤에 얹는다(날씨를 기다리느라 풍경이 늦지 않게)
-      const weather = await fetchWeather(here);
-      if (!alive || !weather) return;
-      const scene = sceneFor(weather), names = [[boxes.fall, scene.fall], [boxes.clouds, scene.clouds ? `clouds-${scene.clouds}` : null]] as const;
-      boxes.veil.innerHTML = `<svg viewBox="0 0 320 110" preserveAspectRatio="none" aria-hidden="true">${weatherArt(weather, night).back}</svg>`;   // 하늘이 흐려지는 가림막(같은 값)
-      await Promise.all(names.map(async ([box, name]) => {
-        const sky = name ? await loadScene(`sky-${name}`) : null;
-        if (!alive || !sky) return;
-        const skyCopy = structuredClone(sky);
-        if (night) nightColors(skyCopy);
-        add(box, skyCopy, 'xMidYMin slice');
-      }));
-      run();
     } catch { /* 플레이어를 못 받으면 빈 칸(이번 · 다음 역은 그대로) */ }
   })();
   return () => {

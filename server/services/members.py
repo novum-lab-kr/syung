@@ -40,6 +40,7 @@ from server.services.apple_token import CLOCK_SKEW, AppleTokenVerifier, TokenRej
 from server.services.account import (SESSION_ID, USAGE_KINDS, USAGE_MOST, app_device, device_of, session_id,
                                      session_view, stats_view, today_kst)
 from server.services.fare import month_view
+from server.services.journey_limits import MAX_ALTERNATIVES
 from server.services.login_providers import DEFAULT_NAMES, providers_from_config
 from server.services.profile import NAME_MAX as PROFILE_NAME_MAX
 from server.services.profile import (CHARACTERS, avatar_value, avatar_view, check_photo, clean_name, photo_name)
@@ -185,10 +186,10 @@ def _side_stop(value: object) -> dict[str, Any]:
 
 
 def _alternatives(value: object) -> list[dict[str, Any]]:
-    """같은 구간 다른 버스(alternatives) → 많아야 12개(서버 MAX_ALTERNATIVES), 번호 · 색 · 출발 · 도착만. 없으면 빈 목록."""
+    """같은 구간 다른 버스(alternatives) → 많아야 MAX_ALTERNATIVES 개(길찾기와 같은 상한), 번호 · 색 · 출발 · 도착만. 없으면 빈 목록."""
     if value is None:
         return []
-    if not isinstance(value, list) or len(cast("list[Any]", value)) > 12:
+    if not isinstance(value, list) or len(cast("list[Any]", value)) > MAX_ALTERNATIVES:
         raise ValueError("경로의 같은 구간 버스가 틀려요")
     out: list[dict[str, Any]] = []
     for item in cast("list[Any]", value):

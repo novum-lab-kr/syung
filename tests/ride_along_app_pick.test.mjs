@@ -18,7 +18,7 @@ const MINE = '1호선:0097', OTHER = '1호선:0101';
 function setup(context) {
   let onFix = null, clock = Date.now();
   context.mock.timers.enable({apis: ['setInterval']});
-  const realNow = Date.now, realFetch = globalThis.fetch, views = [], acts = [], dist = new Map([[MINE, 0], [OTHER, 3000]]);
+  const realNow = Date.now, realFetch = globalThis.fetch, views = [], acts = [], legs = [], dist = new Map([[MINE, 0], [OTHER, 3000]]);
   Date.now = () => clock;
   globalThis.fetch = async () => ({json: async () => ({arrivals: [{line: '1호선', direction: '하행', destination: null, trainNo: '0097', eta: 120, message: '전역 출발', receivedAt: null}]})});
   const seq = [{id: 0}, {id: 1}, {id: 2}, {id: 3}], cum = [0, 1000, 2000, 3000];
@@ -30,11 +30,12 @@ function setup(context) {
     animFrame: [], drawRideCard: (_host, view, actions) => { views.push(view); acts.push(actions); }, look: () => 'sprout', walked() {}, ended() {}, detour() {},
     otherFollow: {active: () => false, stop() {}}, reroute: async () => null, exitsOf: () => [], busStopAt: () => null,
     bus: {board: () => null, arrivals: async () => null, approach: () => null, atStop: () => null, ride() {}, watch() {}},
+    legState: now => legs.push(now),
   });
   context.after(() => { rideAlong.stop(); Date.now = realNow; globalThis.fetch = realFetch; });
   const fix = ([longitude, latitude]) => onFix({coords: {longitude, latitude, accuracy: 10}});
   const plan = {arrives: at(20), legs: [{type: 'ride', line: '1호선', from: '시청', to: '남영', departs: at(-5), arrives: at(10), direction: '하행', stops: 2, wait: 60, stations: [1, 2, 3], trainNo: '0097'}]};
-  return {rideAlong, plan, fix, dist, view: () => views.at(-1), pick: id => acts.at(-1).pick(id), pass: seconds => { clock += seconds * 1000; }, tick: () => context.mock.timers.tick(1000)};
+  return {rideAlong, plan, fix, dist, legs, view: () => views.at(-1), pick: id => acts.at(-1).pick(id), pass: seconds => { clock += seconds * 1000; }, tick: () => context.mock.timers.tick(1000)};
 }
 
 test('기다리기: 카드에 없는 열차 id(없는 열차 · 지도에 있어도 목록에 안 그린 열차)는 고르지 않는다 — 기다리기 그대로', async context => {
@@ -94,4 +95,21 @@ test('ridePlanProblem: 서버 응답 모양은 통과 · 걷기 seconds · metre
   assert.match(problem({type: 'boat'}), /type/);
   assert.match(ridePlanProblem({legs: [walk]}), /arrives/);
   assert.match(ridePlanProblem({arrives: '08:20', legs: []}), /legs/);
+});
+
+test('지금 자리(앱 다리 rideLeg · 서버 leg · step · trainNo): 걷기는 열차 없이 · 기다리기는 붙든 열차 · 탄 뒤 타는 중 · 그만두면 null', async context => {
+  const {rideAlong, plan, fix, dist, legs, pass, tick} = setup(context);
+  const walk = {type: 'walk', path: [[126.9790, 37.5665], CITY_HALL], seconds: 120, metres: 150, departs: at(-7), arrives: at(-5)};
+  fix([126.9790, 37.5665]);
+  rideAlong.start({...plan, legs: [walk, plan.legs[0]]}, '남영');
+  await settle();
+  assert.deepEqual(legs.at(-1), {leg: 0, step: 'walk', trainNo: null});
+  for (let second = 0; second < 7; second++) { fix(CITY_HALL); pass(1); tick(); }   // 역 100m 안에 5초 넘게 머묾(NEAR_HOLD_MS) → 기다리기
+  await settle();
+  assert.deepEqual(legs.at(-1), {leg: 1, step: 'wait', trainNo: MINE}, '길찾기가 고른 0097 을 붙든다(「노선:번호」 그대로)');
+  pass(100); dist.set(MINE, 1000); fix(CITY_HALL);
+  dist.set(MINE, 1300); pass(1); tick();
+  assert.deepEqual(legs.at(-1), {leg: 1, step: 'ride', trainNo: MINE});
+  rideAlong.stop();
+  assert.equal(legs.at(-1), null);
 });

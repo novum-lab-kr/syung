@@ -9,6 +9,10 @@
 다음 요청의 첫 탐색이 돌았다 — 5개가 몰리면 뒤 요청은 예산(4초) 안에 하나도 못 받아 '경로 없음'(운영 실측 2026-11-09).
 이제 요청마다 몇 번째 탐색인지(rank)로 줄을 세워 모든 요청의 첫 탐색이 먼저 돌고, 일꾼에는 쉬는 만큼만 넘기며(workers 개),
 요청이 끝났거나 시간이 지난 탐색은 돌리지 않는다.
+
+돌고 있는 탐색 멈추기(2026-12-01 · PR #182 리뷰): 요청이 응답을 보내고 스트림을 닫으면 이미 일꾼에서 돌고 있는 탐색도 멈춘다.
+전에는 stop_at(예산 + 유예)까지 돌아 지하철 길을 일찍 찾고 응답한 요청의 무거운 버스 탐색이 최대 2초 더 일꾼을 붙잡았다.
+일꾼마다 자리(slot) 하나 — 공유 바이트 배열의 그 칸을 부모가 1 로 바꾸면 탐색이 1024번에 한 번 보는 검사에서 멈춘다.
 """
 from __future__ import annotations
 
@@ -30,6 +34,22 @@ if TYPE_CHECKING:   # 타입만(실행 때 실시간 서비스를 부르지 않�
     from server.services.live import SubwayLiveService
 
 
+_cancel_flags: Any = None   # 일꾼 프로세스 안: 취소 깃발 배열(_init_worker 가 넣는다 · 부모 쪽은 JourneyPlanner._flags)
+
+
+def _init_worker(flags: Any) -> None:
+    """일꾼 프로세스가 뜰 때 한 번: 부모와 같이 쓰는 취소 깃발 배열을 받아 둔다."""
+    global _cancel_flags
+    _cancel_flags = flags
+
+
+def _pool_search(job: tuple[Any, ...], stop_at: float, slot: int) -> dict[str, Any] | None:
+    """일꾼이 도는 탐색 하나(journey_graph._search_job) — slot 칸이 1 이 되면 stop_at 전이라도 멈춘다."""
+    graph = importlib.import_module("server.services.journey_graph")
+    flags = _cancel_flags
+    return graph._search_job(job, stop_at, (lambda: flags[slot] != 0) if flags is not None else None)
+
+
 def _warm_worker() -> None:
     """일꾼 프로세스 안에서 탐색 자료를 읽어 두고 잠깐 붙잡는다(그동안 다른 일꾼이 다음 것을 받게)."""
     importlib.import_module("server.services.journey_graph")   # import 가 곧 자료 읽기
@@ -38,10 +58,11 @@ def _warm_worker() -> None:
 
 class _Task:
     """줄에 선 탐색 하나: 일꾼에 넘길 인자 · 멈출 시각 · 결과를 넣을 스트림의 받는 곳."""
-    __slots__ = ("cancelled", "job", "out", "stop_at", "tid")
+    __slots__ = ("cancelled", "job", "out", "slot", "stop_at", "tid")
 
     def __init__(self, tid: int, job: tuple[Any, ...], stop_at: float, out: queue.Queue[tuple[int, dict[str, Any] | None]]):
         self.tid, self.job, self.stop_at, self.out, self.cancelled = tid, job, stop_at, out, False
+        self.slot: int | None = None   # 일꾼에서 도는 동안 쓰는 취소 깃발 자리
 
 
 class _PoolStream:
@@ -65,8 +86,8 @@ class _PoolStream:
             return None
 
     def close(self) -> None:
-        for task in self.tasks:   # 아직 줄에 선 것은 돌리지 않는다(돌고 있는 것은 stop_at 에 멈춘다)
-            task.cancelled = True
+        """아직 줄에 선 것은 돌리지 않고 돌고 있는 것은 멈추게 한다(응답을 보낸 뒤 일꾼을 붙잡지 않게)."""
+        self.planner._cancel(self.tasks)   # pyright: ignore[reportPrivateUsage] — 같은 모듈의 짝
 
 
 class JourneyPlanner:
@@ -78,6 +99,12 @@ class JourneyPlanner:
         self._waiting: list[tuple[int, int, _Task]] = []   # (rank, 줄 선 차례, 탐색) 힙
         self._running = 0
         self._seq = itertools.count()
+        # 일꾼마다 취소 깃발 한 칸(돌고 있는 탐색은 많아야 workers 개) — 풀이 깨져 새로 띄워도 같은 배열을 넘긴다
+        self._flags: Any = None
+        self._free_slots: list[int] = list(range(self.config.workers))
+        if self.config.workers:
+            import multiprocessing
+            self._flags = multiprocessing.get_context("forkserver").RawArray("b", self.config.workers)
 
     @staticmethod
     def _graph():
@@ -91,7 +118,8 @@ class JourneyPlanner:
                 import multiprocessing
                 from concurrent.futures import ProcessPoolExecutor
                 # forkserver: a clean process to fork workers from (the proxy is threaded; forking it is not safe)
-                self._pool = ProcessPoolExecutor(self.config.workers, mp_context=multiprocessing.get_context("forkserver"))
+                self._pool = ProcessPoolExecutor(self.config.workers, mp_context=multiprocessing.get_context("forkserver"),
+                                                 initializer=_init_worker, initargs=(self._flags,))
             return self._pool
 
     def open_stream(self) -> Any:
@@ -108,7 +136,7 @@ class JourneyPlanner:
     def _dispatch(self) -> None:
         """쉬는 일꾼만큼 줄 앞에서 넘긴다. 요청이 끝났거나 멈출 시각이 지난 것은 돌리지 않고 빈 결과로.
         넘기기(submit)는 잠금 밖에서 — 풀의 관리 스레드가 끝남 알림(_finished)을 부르며 이 잠금을 잡는다."""
-        search_job = self._graph()._search_job   # pyright: ignore[reportPrivateUsage] — 일꾼에 피클로 보내려면 모듈 함수라야 한다(위 설명)
+        self._graph()   # 부모도 자료를 읽어 둔다(예전과 같은 때)
         while True:
             with self._lock:
                 if self._running >= max(1, self.config.workers) or not self._waiting:
@@ -117,6 +145,8 @@ class JourneyPlanner:
                 skip = task.cancelled or time.time() >= task.stop_at
                 if not skip:
                     self._running += 1   # 자리를 먼저 잡는다
+                    task.slot = self._free_slots.pop()
+                    self._flags[task.slot] = 0
             if skip:
                 task.out.put((task.tid, None))
                 continue
@@ -124,18 +154,35 @@ class JourneyPlanner:
                 ex = self._executor()
                 if ex is None:
                     raise RuntimeError("no pool")
-                fut = ex.submit(search_job, task.job, task.stop_at)
+                fut = ex.submit(_pool_search, task.job, task.stop_at, task.slot)
             except Exception:   # a broken pool: drop it(다음 요청이 새로 띄운다) · 이 탐색은 빈 결과
                 with self._lock:
                     self._running -= 1
+                    self._release(task)
                     self._pool = None
                 task.out.put((task.tid, None))
                 continue
             fut.add_done_callback(lambda done, task=task: self._finished(task, done))
 
+    def _release(self, task: _Task) -> None:
+        """잠금 안에서: 끝난 탐색의 깃발 자리를 돌려준다."""
+        if task.slot is not None:
+            self._free_slots.append(task.slot)
+            task.slot = None
+
+    def _cancel(self, tasks: list[_Task]) -> None:
+        """요청 하나의 탐색을 거둔다: 줄에 선 것은 넘기지 않고(_dispatch) 돌고 있는 것은 깃발을 세운다.
+        자리를 돌려주는 것(_release)과 같은 잠금 안이라 다른 요청이 넘겨받은 자리를 잘못 세우지 않는다."""
+        with self._lock:
+            for task in tasks:
+                task.cancelled = True
+                if task.slot is not None:
+                    self._flags[task.slot] = 1
+
     def _finished(self, task: _Task, fut: Future[dict[str, Any] | None]) -> None:
         with self._lock:
             self._running -= 1
+            self._release(task)
         try:
             result = fut.result()
         except Exception:   # 일꾼이 죽었거나(풀 깨짐) 탐색이 실패 — 이 탐색만 빈 결과

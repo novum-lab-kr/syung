@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from server.clock import KST
 from server.config import JourneyConfig
+from server.services import journey
 from server.services import journey_graph as graph
 from server.services.journey import JourneyPlanner
 
@@ -20,10 +21,12 @@ class FakePool:
 
     def __init__(self):
         self.started: list[tuple[str, Future]] = []
+        self.slots: list[int] = []   # 넘길 때 받은 취소 깃발 자리
 
-    def submit(self, fn, job, stop_at):
+    def submit(self, fn, job, stop_at, slot):
         fut: Future = Future()
         self.started.append((job[0], fut))
+        self.slots.append(slot)
         return fut
 
     def finish(self, index: int, result=None) -> None:
@@ -83,6 +86,55 @@ class FairQueueTest(unittest.TestCase):
         self.assertEqual([name for name, _fut in pool.started], ["now"])
         self.assertEqual(stream.next(1.0)[0], 0)
         self.assertEqual(stream.next(1.0), (late, None))
+
+
+class CancelRunningTest(unittest.TestCase):
+    """응답을 보내고 스트림을 닫으면 이미 일꾼에서 돌고 있는 탐색도 멈춘다(PR #182 리뷰 — 전에는 stop_at 까지 돌았다)."""
+
+    def test_closing_flags_the_running_search_of_that_request_only(self):
+        pool = FakePool()
+        planner = planner_with(pool, workers=2)
+        done, other = planner.open_stream(), planner.open_stream()
+        later = time.time() + 60
+        done.submit(("d0",), later)
+        other.submit(("o0",), later)
+        done_slot, other_slot = pool.slots
+        done.close()
+        self.assertEqual(planner._flags[done_slot], 1)
+        self.assertEqual(planner._flags[other_slot], 0)
+
+    def test_a_reused_slot_starts_clear_and_a_late_close_does_not_touch_it(self):
+        pool = FakePool()
+        planner = planner_with(pool, workers=1)
+        first, second = planner.open_stream(), planner.open_stream()
+        later = time.time() + 60
+        first.submit(("f0",), later)
+        second.submit(("s0",), later)
+        first.close()
+        pool.finish(0)   # 멈춘 탐색이 끝나 자리를 돌려주면 다음 요청이 같은 자리를 받는다
+        self.assertEqual(pool.slots, [0, 0])
+        self.assertEqual(planner._flags[0], 0)
+        first.close()   # 이미 끝난 요청을 또 닫아도 남의 탐색을 멈추지 않는다
+        self.assertEqual(planner._flags[0], 0)
+
+    def test_the_worker_reads_its_slot(self):
+        flags = [0, 1]
+        seen = []
+        fake_graph = type("G", (), {"_search_job": staticmethod(lambda job, stop_at, cancelled: seen.append(cancelled()))})
+        with patch.object(journey, "_cancel_flags", flags), patch.object(journey.importlib, "import_module", return_value=fake_graph):
+            journey._pool_search(("job",), time.time() + 60, 0)
+            journey._pool_search(("job",), time.time() + 60, 1)
+        self.assertEqual(seen, [False, True])
+
+    def test_search_stops_when_cancelled(self):
+        def sid(name: str) -> int:
+            return next(k for k, s in graph.STATIONS.items() if s["name"] == name)
+
+        when = datetime(2026, 12, 1, 10, 0, tzinfo=KST)
+        start, goal = {("at", sid("인천")): (0, 0, "", 0.0, 0.0)}, {("at", sid("소요산")): (0, 0, "", 0.0, 0.0)}   # 1024번 넘게 꺼내는 먼 길
+        subway = frozenset({"subway"})
+        self.assertIsNotNone(graph._search(when, start, goal, {}, graph.TIE_PENALTY, modes=subway, cancelled=lambda: False))
+        self.assertIsNone(graph._search(when, start, goal, {}, graph.TIE_PENALTY, modes=subway, cancelled=lambda: True))
 
 
 class SlowStream:
