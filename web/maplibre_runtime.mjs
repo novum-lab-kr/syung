@@ -13,7 +13,7 @@ import "./lib/where_motion.mjs";
 import "./npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import "./components/icons.mjs";
 import { EVENT_KINDS, createEventLayer, eventKindCounts, eventModalView, eventRowView, eventRows, eventTapInfo } from "./map/events.mjs";
-import { CrowdLegend, drawCrowdTip } from "./components/crowd_line.mjs";
+import { drawCrowdTip } from "./components/crowd_line.mjs";
 import "./components/place_search.mjs";
 import "./components/chip.mjs";
 import "./components/step_list.mjs";
@@ -702,9 +702,6 @@ var showCrowdTip = (on) => {
 	crowdTipOn = on;
 	drawCrowdTip(crowdTip, on?.view ?? null, on ? map.project(on.lngLat) : void 0);
 };
-var crowdLegend = document.createElement("div");
-crowdLegend.className = "maplibregl-ctrl crowd-legend";
-crowdLegend.hidden = true;
 var eventLayer = null;
 var busLayer = null;
 var me = createMyMotion();
@@ -2388,16 +2385,13 @@ map.on("load", () => {
 		map,
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
 		theme: effectiveTheme(),
-		onLegend: (shown) => {
-			crowdLegend.hidden = !shown;
-		}
+		enabled: crowdOn
 	});
 	map.getContainer().append(crowdTip);
 	map.on("move", () => {
 		if (crowdTipOn) showCrowdTip(crowdTipOn);
 	});
 	map.on("dragstart", () => showCrowdTip(null));
-	K(k(CrowdLegend, {}), crowdLegend);
 	eventLayer = createEventLayer({
 		map,
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
@@ -2419,10 +2413,6 @@ map.on("load", () => {
 		}, "top-right");
 		drawEventButtons();
 	}
-	map.addControl({
-		onAdd: () => crowdLegend,
-		onRemove: () => crowdLegend.remove()
-	}, "top-right");
 	busLayer = createBusLayer({
 		map,
 		phone: PHONE,
@@ -3159,6 +3149,7 @@ function setSaver(on) {
 	appBridge?.prefsChanged(prefsState());
 }
 var eventsOn = prefs.get("events") === "on";
+var crowdOn = prefs.get("crowd") !== "off";
 function setEvents(on) {
 	if (!on && eventListShown()) closeSheet();
 	eventsOn = on;
@@ -3174,6 +3165,13 @@ var eventCtrl = document.createElement("span");
 eventCtrl.className = "event-ctrl";
 function pressEvents() {
 	setEvents(!eventsOn);
+}
+function setCrowd(on) {
+	crowdOn = on;
+	prefs.set("crowd", on ? "on" : "off");
+	settingsMenu.press("toggleCrowd", on);
+	if (!on) showCrowdTip(null);
+	crowdLayer?.setEnabled(on);
 }
 function drawEventButtons() {
 	K(k(EventButtons, {
@@ -3312,10 +3310,12 @@ function prefsState() {
 settingsMenu.press("togglePrebuild", prebuildWant());
 settingsMenu.press("toggleSaver", saverOn);
 settingsMenu.press("toggleEvents", eventsOn);
+settingsMenu.press("toggleCrowd", crowdOn);
 settingsMenu.on({ switches: {
 	togglePrebuild: () => setPrebuild(!prebuildWant()),
 	toggleSaver: () => setSaver(!saverOn),
-	toggleEvents: () => setEvents(!eventsOn)
+	toggleEvents: () => setEvents(!eventsOn),
+	toggleCrowd: () => setCrowd(!crowdOn)
 } });
 {
 	map.on("zoom", syncZoomOut);

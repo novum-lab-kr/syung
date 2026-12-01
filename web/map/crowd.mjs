@@ -203,28 +203,6 @@ function mapData(body) {
 		}))
 	};
 }
-function paintedBoxes(body) {
-	const boxes = [];
-	for (const feature of crowdPlaces(body)) {
-		if (feature.properties.level < 2) continue;
-		const box = [
-			Infinity,
-			Infinity,
-			-Infinity,
-			-Infinity
-		];
-		const polygons = feature.geometry.type === "Polygon" ? [feature.geometry.coordinates] : feature.geometry.coordinates;
-		for (const rings of polygons) for (const [lng, lat] of rings[0] ?? []) {
-			box[0] = Math.min(box[0], lng);
-			box[1] = Math.min(box[1], lat);
-			box[2] = Math.max(box[2], lng);
-			box[3] = Math.max(box[3], lat);
-		}
-		if (box[0] <= box[2]) boxes.push(box);
-	}
-	return boxes;
-}
-var anyInView = (boxes, view) => boxes.some((box) => box[0] <= view[2] && box[2] >= view[0] && box[1] <= view[3] && box[3] >= view[1]);
 function pickedPlace(body, hits) {
 	let code = null, smallest = Infinity;
 	for (const hit of hits) if (typeof hit.size === "number" && hit.size < smallest) {
@@ -266,23 +244,9 @@ var FILTER = [
 	["get", "level"],
 	2
 ];
-function createCrowdLayer({ map, fetcher, theme, onLoad, onLegend }) {
-	let body = null, fetchedAt = 0, loading = null, added = false, alpha = 1, now = theme;
-	let boxes = [], legend = false;
-	function legendCheck() {
-		const bounds = map.getBounds();
-		const shown = anyInView(boxes, [
-			bounds.getWest(),
-			bounds.getSouth(),
-			bounds.getEast(),
-			bounds.getNorth()
-		]);
-		if (shown !== legend) {
-			legend = shown;
-			onLegend?.(shown);
-		}
-	}
-	map.on("moveend", legendCheck);
+function createCrowdLayer({ map, fetcher, theme, enabled: on = true, onLoad }) {
+	let body = null, fetchedAt = 0, loading = null, added = false, alpha = 1, now = theme, enabled = on;
+	const visibility = () => enabled ? "visible" : "none";
 	function addLayers() {
 		if (added) return;
 		added = true;
@@ -302,6 +266,7 @@ function createCrowdLayer({ map, fetcher, theme, onLoad, onLegend }) {
 			type: "fill",
 			source: SOURCE,
 			filter: FILTER,
+			layout: { visibility: visibility() },
 			paint: {
 				"fill-color": paint.color,
 				"fill-opacity": paint.fillOpacity
@@ -312,6 +277,7 @@ function createCrowdLayer({ map, fetcher, theme, onLoad, onLegend }) {
 			type: "line",
 			source: SOURCE,
 			filter: FILTER,
+			layout: { visibility: visibility() },
 			paint: {
 				"line-color": paint.color,
 				"line-opacity": .75,
@@ -340,7 +306,8 @@ function createCrowdLayer({ map, fetcher, theme, onLoad, onLegend }) {
 				"text-size": 11.5,
 				"symbol-placement": "point",
 				"text-padding": 6,
-				"symbol-sort-key": ["get", "size"]
+				"symbol-sort-key": ["get", "size"],
+				visibility: visibility()
 			},
 			paint: {
 				"text-color": LABEL[now].color,
@@ -354,8 +321,6 @@ function createCrowdLayer({ map, fetcher, theme, onLoad, onLegend }) {
 		body = next;
 		map.getSource(SOURCE)?.setData(mapData(body));
 		map.getSource(LABEL_SOURCE)?.setData(labelData(body));
-		boxes = paintedBoxes(body);
-		legendCheck();
 	}
 	function current() {
 		if (body && Date.now() - fetchedAt > STALE_MS) show(null);
@@ -399,9 +364,16 @@ function createCrowdLayer({ map, fetcher, theme, onLoad, onLegend }) {
 			return crowdArriveView(crowdAt(current(), lat, lng), arriveMs);
 		},
 		tapAt(point) {
-			if (!map.getLayer(CROWD_LAYERS[0])) return null;
+			if (!enabled || !map.getLayer(CROWD_LAYERS[0])) return null;
 			const hits = map.queryRenderedFeatures([point.x, point.y], { layers: [CROWD_LAYERS[0]] }).map((feature) => feature.properties);
 			return crowdNowView(pickedPlace(current(), hits));
+		},
+		get enabled() {
+			return enabled;
+		},
+		setEnabled(next) {
+			enabled = next;
+			for (const id of CROWD_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visibility());
 		},
 		setFade(next) {
 			alpha = next;
@@ -420,4 +392,4 @@ function createCrowdLayer({ map, fetcher, theme, onLoad, onLegend }) {
 		}
 	};
 }
-export { CROWD_COLORS, CROWD_LAYERS, CROWD_LEVELS, CROWD_URL, anyInView, arrivalMs, createCrowdLayer, crowdArriveView, crowdAt, crowdNowView, crowdPlaces, labelPoint, paintedBoxes, pickedPlace };
+export { CROWD_COLORS, CROWD_LAYERS, CROWD_LEVELS, CROWD_URL, arrivalMs, createCrowdLayer, crowdArriveView, crowdAt, crowdNowView, crowdPlaces, labelPoint, pickedPlace };

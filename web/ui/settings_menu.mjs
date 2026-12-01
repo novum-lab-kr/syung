@@ -12,7 +12,8 @@ var state = {
 		"toggleCoaster",
 		"togglePrebuild",
 		"toggleSaver",
-		"toggleEvents"
+		"toggleEvents",
+		"toggleCrowd"
 	].map((id) => [id, false])),
 	hidden: {
 		starcraftRace: true,
@@ -52,7 +53,9 @@ var Device = () => /* @__PURE__ */ a(DeviceSettings, {
 });
 var MapLayers = () => /* @__PURE__ */ a(MapLayerSettings, {
 	events: state.pressed.toggleEvents,
-	onEvents: () => handlers.switches.toggleEvents?.()
+	crowd: state.pressed.toggleCrowd,
+	onEvents: () => handlers.switches.toggleEvents?.(),
+	onCrowd: () => handlers.switches.toggleCrowd?.()
 });
 var Theme = () => /* @__PURE__ */ a(ThemePicker, {
 	theme: state.theme,

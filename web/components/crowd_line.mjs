@@ -28,19 +28,6 @@ function CrowdArriveLine({ view }) {
 		] })]
 	});
 }
-function CrowdLegend() {
-	return /* @__PURE__ */ a("p", {
-		class: "crowd-legend-line",
-		children: [
-			/* @__PURE__ */ a("span", { children: [/* @__PURE__ */ a(Dot, { level: 2 }), "약간 붐빔"] }),
-			/* @__PURE__ */ a("span", { children: [/* @__PURE__ */ a(Dot, { level: 3 }), "붐빔"] }),
-			/* @__PURE__ */ a("span", {
-				class: "src",
-				children: "· 서울시 실시간"
-			})
-		]
-	});
-}
 function drawCrowdTip(box, view, at) {
 	box.hidden = !view;
 	K(view ? /* @__PURE__ */ a(CrowdNowLine, { view }) : null, box);
@@ -51,4 +38,4 @@ function drawCrowdTip(box, view, at) {
 	box.style.top = `${at.y}px`;
 	box.style.setProperty("--tail", `${at.x - left}px`);
 }
-export { CrowdArriveLine, CrowdLegend, CrowdNowLine, drawCrowdTip };
+export { CrowdArriveLine, CrowdNowLine, drawCrowdTip };

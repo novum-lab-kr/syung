@@ -1259,15 +1259,8 @@ p.crowd-line{display:flex;align-items:center;gap:7px;margin:var(--space-2) 0 0;f
 p.crowd-line i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 28%,transparent)}
 p.crowd-line b{color:var(--ink);font-weight:var(--weight-bold)}
 p.crowd-line.row{margin:6px 0 0;font-size:var(--text-13)}
-/* 지도 범례(지도 위 단추 묶음 아래 · 칠한 영역이 화면에 있을 때만 — map/crowd.mts onLegend) · 앱 지도 모드는 앱의 행사 단추(위 58 · 높이 44) 아래로 */
-.maplibregl-ctrl-top-right .maplibregl-ctrl.crowd-legend{clear:both;margin:var(--space-2) 10px 0 0;padding:3px 10px;border-radius:var(--radius-pill);background:var(--paper);color:var(--secondary);box-shadow:var(--shadow);font-size:var(--text-12);line-height:20px;white-space:nowrap;pointer-events:none}
-.maplibregl-ctrl.crowd-legend[hidden]{display:none}
-html[data-app=map] .maplibregl-ctrl-top-right .maplibregl-ctrl.crowd-legend{margin-top:52px}
-body.riding .crowd-legend,body.riding .crowd-tip{display:none!important}
-.crowd-legend-line{display:flex;align-items:center;gap:var(--space-2);margin:0}
-.crowd-legend-line span{display:inline-flex;align-items:center;gap:5px}
-.crowd-legend-line i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}
-.crowd-legend-line .src{color:var(--muted)}
+/* 타는 중에는 칠한 영역 말풍선을 숨긴다 */
+body.riding .crowd-tip{display:none!important}
 /* 칠한 영역을 누르면 그 자리 위 말풍선(역 시트와 같은 한 줄) — 지도를 움직이거나 다른 곳을 누르면 닫힌다 */
 .crowd-tip{position:absolute;z-index:9;width:max-content;max-width:calc(100% - 24px);word-break:keep-all;box-sizing:border-box;padding:7px 12px;border-radius:var(--radius-12);background:var(--paper);box-shadow:var(--shadow);transform:translate(-50%,calc(-100% - 12px));pointer-events:none}
 .crowd-tip[hidden]{display:none}

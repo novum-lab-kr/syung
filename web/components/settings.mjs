@@ -195,6 +195,26 @@ var ICON = {
 			rx: "2.5"
 		}), /* @__PURE__ */ a("path", { d: "M11 18h2" })]
 	}),
+	crowd: /* @__PURE__ */ a("svg", {
+		viewBox: "0 0 24 24",
+		width: "20",
+		height: "20",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.9",
+		"stroke-linecap": "round",
+		"stroke-linejoin": "round",
+		"aria-hidden": "true",
+		children: [
+			/* @__PURE__ */ a("circle", {
+				cx: "9",
+				cy: "8",
+				r: "3.2"
+			}),
+			/* @__PURE__ */ a("path", { d: "M3.5 19.5a5.5 5.5 0 0 1 11 0" }),
+			/* @__PURE__ */ a("path", { d: "M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.3a5.2 5.2 0 0 1 3 5.2" })
+		]
+	}),
 	events: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",
 		width: "20",
@@ -483,14 +503,21 @@ var DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver }) => /* @__PURE__ 
 	pressed: saver,
 	onClick: onSaver
 })] });
-var MapLayerSettings = ({ events, onEvents }) => /* @__PURE__ */ a(M, { children: /* @__PURE__ */ a(SettingSwitch, {
+var MapLayerSettings = ({ events, crowd, onEvents, onCrowd }) => /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(SettingSwitch, {
 	id: "toggleEvents",
 	name: "문화행사",
 	note: "오늘 하는 서울 공연 · 전시 · 축제를 지도에",
 	icon: /* @__PURE__ */ a(Icon, { children: ICON.events }),
 	pressed: events,
 	onClick: onEvents
-}) });
+}), /* @__PURE__ */ a(SettingSwitch, {
+	id: "toggleCrowd",
+	name: "혼잡도",
+	note: "붐비는 서울 장소를 지도에 색으로",
+	icon: /* @__PURE__ */ a(Icon, { children: ICON.crowd }),
+	pressed: crowd,
+	onClick: onCrowd
+})] });
 var Out = ({ href, children }) => /* @__PURE__ */ a("a", {
 	href,
 	target: "_blank",
