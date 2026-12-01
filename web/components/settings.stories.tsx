@@ -53,13 +53,14 @@ function Device({ prebuild: first = false, saver: second = false }) {
   const [prebuild, setPrebuild] = useState(first), [saver, setSaver] = useState(second);
   return <DrawerStage title="성능 · 배터리" back><section class="menu-page"><DeviceSettings prebuild={prebuild} saver={saver} onPrebuild={() => setPrebuild(!prebuild)} onSaver={() => setSaver(!saver)} /></section></DrawerStage>;
 }
-// 지도에 보기: 문화행사 층 켜고 끄기(기본 꺼짐)
-function MapShow({ events: first = false }) {
-  const [events, setEvents] = useState(first);
-  return <DrawerStage title="지도에 보기" back><section class="menu-page"><MapLayerSettings events={events} onEvents={() => setEvents(!events)} /></section></DrawerStage>;
+// 지도에 보기: 문화행사 층(기본 꺼짐) · 혼잡도 층(기본 켬) 켜고 끄기
+function MapShow({ events: first = false, crowd: firstCrowd = true }) {
+  const [events, setEvents] = useState(first), [crowd, setCrowd] = useState(firstCrowd);
+  return <DrawerStage title="지도에 보기" back><section class="menu-page"><MapLayerSettings events={events} crowd={crowd} onEvents={() => setEvents(!events)} onCrowd={() => setCrowd(!crowd)} /></section></DrawerStage>;
 }
-export const 지도에보기_끔:StoryObj = { name: '지도에 보기 · 문화행사 끔(기본)', render: () => <MapShow /> };
+export const 지도에보기_끔:StoryObj = { name: '지도에 보기 · 문화행사 끔 · 혼잡도 켬(기본)', render: () => <MapShow /> };
 export const 지도에보기_켬:StoryObj = { name: '지도에 보기 · 문화행사 켬', render: () => <MapShow events /> };
+export const 지도에보기_혼잡도끔:StoryObj = { name: '지도에 보기 · 혼잡도 끔', render: () => <MapShow crowd={false} /> };
 export const 성능_끔:StoryObj = { name: '성능 · 배터리 · 끔', render: () => <Device /> };
 export const 성능_켬:StoryObj = { name: '성능 · 배터리 · 켬', render: () => <Device prebuild saver /> };
 

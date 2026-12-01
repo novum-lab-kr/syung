@@ -19,6 +19,7 @@ export const ICON = {
   saver: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2M7 10v4M10 10v4"/></svg>,
   tickets: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2z"/><path d="M15 6v12" stroke-dasharray="2 2.4"/></svg>,
   device: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>,
+  crowd: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.3a5.2 5.2 0 0 1 3 5.2"/></svg>,
   events: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{EVENT_PIN}</svg>,
   sources: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg>,
 };
@@ -94,10 +95,11 @@ export const DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver }:DeviceSe
   <SettingSwitch id="toggleSaver" name="절전" note="움직임을 조금 덜 부드럽게 · 배터리 아낌" icon={<Icon>{ICON.saver}</Icon>} pressed={saver} onClick={onSaver} />
 </>;
 
-// ---- 지도에 보기 쪽(켜고 끄는 지도 층 · 기본 꺼짐) ----
-export interface MapLayerSettingsProps { events:boolean; onEvents?:() => void }
-export const MapLayerSettings = ({ events, onEvents }:MapLayerSettingsProps) => <>
+// ---- 지도에 보기 쪽(켜고 끄는 지도 층 · 문화행사 기본 꺼짐 · 혼잡도 기본 켬) ----
+export interface MapLayerSettingsProps { events:boolean; crowd:boolean; onEvents?:() => void; onCrowd?:() => void }
+export const MapLayerSettings = ({ events, crowd, onEvents, onCrowd }:MapLayerSettingsProps) => <>
   <SettingSwitch id="toggleEvents" name="문화행사" note="오늘 하는 서울 공연 · 전시 · 축제를 지도에" icon={<Icon>{ICON.events}</Icon>} pressed={events} onClick={onEvents} />
+  <SettingSwitch id="toggleCrowd" name="혼잡도" note="붐비는 서울 장소를 지도에 색으로" icon={<Icon>{ICON.crowd}</Icon>} pressed={crowd} onClick={onCrowd} />
 </>;
 
 // ---- 데이터 출처 쪽 ----
