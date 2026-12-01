@@ -114,7 +114,7 @@ export function createLiveFeed({map,stations,liveState,getSelected,getSheetTrain
   const rings=createRingRenames();
   const arrivals=createArrivalMemory(age);
   function liveLines():string[]{
-    // 길찾기 중: 줌과 상관없이 탈 노선만(경로 전체를 보는 줌 11~12 에도 내 열차가 보이게 — 다른 열차는 어차피 숨긴다, journey.mjs trainShown)
+    // 길찾기 중: 줌과 상관없이 탈 노선만 받는다(타고 가기가 줌을 줄여도 열차를 따라가게 — 그리기는 평소처럼 줌 13 이상만, journey.mts trainShown)
     const journey=journeyLines();if(journey){on=true;return journey}
     // hysteresis: trains appear at zoom 13 but only disappear below 12.5, so pinching around 13 doesn't blink them
     on=map.getZoom()>=LIVE_ZOOM||(on&&map.getZoom()>=LIVE_ZOOM-.5);

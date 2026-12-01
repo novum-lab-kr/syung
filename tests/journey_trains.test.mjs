@@ -1,12 +1,12 @@
-// 길찾기 중에는 내가 가는 방향의 열차만 보인다(2026-10-11): web/ui/journey.mjs trainShown(탈 열차 둘레 파장 journeyTrain 은 2026-11-26 뺐다)
+// 길찾기 중에는 내가 가는 방향의 열차만 · 줌 13 이상에서만 보인다(2026-10-11 · 2026-12-01): web/ui/journey.mts trainShown(탈 열차 둘레 파장 journeyTrain 은 2026-11-26 뺐다)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createJourneyMap} from '../web/ui/journey.mts';
 
-function journey() {
+function journey(view = {zoom: 14}) {   // view.zoom: 지도 줌(시험 중에 바꿔 본다)
   globalThis.document ??= {documentElement: {dataset: {}}, querySelector: () => null};
   class Bounds {extend() {return this}}
-  const map = {getSource: () => undefined, addSource() {}, addLayer() {}, getLayer: () => undefined, triggerRepaint() {}, fitBounds() {}, setLayoutProperty() {}};
+  const map = {getSource: () => undefined, addSource() {}, addLayer() {}, getLayer: () => undefined, triggerRepaint() {}, fitBounds() {}, setLayoutProperty() {}, getZoom: () => view.zoom};
   return createJourneyMap({map, maplibregl: {LngLatBounds: Bounds}, colors: {}, byId: new Map(), cityCoords: () => [[127, 37.5], [127.01, 37.5]], stopPos: () => [127, 37.5],
     cityViaduct: null, sheetPad: () => 0, journeyCasingPaint: () => ({}), journeyRidePaint: () => ({}), journeyStopPaint: () => ({}),
     live: {busLayer: null, settings: {track: {kind: 'ground'}}, stationAlpha: 1}});
@@ -29,6 +29,20 @@ test('a journey keeps only the trains coming my way on my line, and its own real
   assert.equal(shown(j, train('0176', '1호선', [-9, -8])), true, 'the train the journey picked');
   j.clearRoute();
   assert.equal(shown(j, train('c', '1호선', [4, 3, 2])), true, 'route cleared: every train again');
+});
+
+test('a journey shows its trains only from zoom 13, like the plain map (appear at 13, gone below 12.5)', () => {
+  const view = {zoom: 11.5}, j = journey(view), mine = train('a', '1호선', [-1, 0, 1, 2, 3, 4]), picked = train('0176', '1호선', [-9, -8]);
+  j.showRoute({legs: [walk, {type: 'ride', line: '1호선', stations: [1, 2, 3], trainNo: '0176'}, walk]});
+  assert.equal(shown(j, mine), false, 'whole route at zoom 11~12: no trains piled up');
+  assert.equal(shown(j, picked), false, 'not even the train the journey picked');
+  view.zoom = 12.9; assert.equal(shown(j, mine), false, 'still below 13');
+  view.zoom = 13; assert.equal(shown(j, mine), true, 'zoom 13: my way again');
+  assert.equal(shown(j, train('c', '1호선', [4, 3, 2, 1, 0])), false, 'zoom 13: still only my direction');
+  view.zoom = 12.6; assert.equal(shown(j, mine), true, 'pinching just under 13 does not blink');
+  view.zoom = 12.4; assert.equal(shown(j, mine), false, 'below 12.5: gone');
+  j.clearRoute();
+  assert.equal(shown(j, mine), true, 'route cleared: back to the plain map (the feed decides by zoom)');
 });
 
 test('a bus-only journey shows no trains; a bus route number leaves the trains to subwayOff', () => {
