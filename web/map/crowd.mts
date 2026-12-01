@@ -158,21 +158,6 @@ function mapData(body:CrowdResponse | null) {
     properties: { code: feature.properties.code, name: feature.properties.name, level: feature.properties.level, levelName: CROWD_LEVELS[feature.properties.level], size: feature.properties.areaM2 } })) };
 }
 
-// 범례를 보일지: 칠한 영역(약간 붐빔 · 붐빔)의 테두리 상자 [서, 남, 동, 북] 중 하나라도 화면 상자와 겹치는가
-export type Box = [number, number, number, number];
-export function paintedBoxes(body:CrowdResponse | null):Box[] {
-  const boxes:Box[] = [];
-  for (const feature of crowdPlaces(body)) {
-    if (feature.properties.level < PAINTED_FROM) continue;
-    const box:Box = [Infinity, Infinity, -Infinity, -Infinity];
-    const polygons = feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
-    for (const rings of polygons) for (const [lng, lat] of rings[0] ?? []) { box[0] = Math.min(box[0], lng); box[1] = Math.min(box[1], lat); box[2] = Math.max(box[2], lng); box[3] = Math.max(box[3], lat); }
-    if (box[0] <= box[2]) boxes.push(box);
-  }
-  return boxes;
-}
-export const anyInView = (boxes:Box[], view:Box) => boxes.some(box => box[0] <= view[2] && box[2] >= view[0] && box[1] <= view[3] && box[3] >= view[1]);
-
 // 누른 자리의 칠한 영역들(지도가 돌려준 속성) 중 가장 작은 곳의 장소 — 응답에서 코드로 다시 찾는다(예보는 지도 속성에 없다)
 export function pickedPlace(body:CrowdResponse | null, hits:{ code?:unknown; size?:unknown }[]):CrowdPlace | null {
   let code:unknown = null, smallest = Infinity;
@@ -191,23 +176,15 @@ function labelData(body:CrowdResponse | null) {
 }
 
 // 본체가 넘기는 것(이 파일이 쓰는 칸만)
-export interface CrowdLayerOptions { map:MapLibre; fetcher:typeof fetch; theme:Theme; onLoad?:()=>void; onLegend?:(shown:boolean)=>void }
+export interface CrowdLayerOptions { map:MapLibre; fetcher:typeof fetch; theme:Theme; onLoad?:()=>void }
 const SOURCE = 'crowd', LABEL_SOURCE = 'crowd-label';
 export const CROWD_LAYERS = ['crowd-fill', 'crowd-line', 'crowd-label'] as const;
 const REFRESH_MS = 5 * 60 * 1000;   // 서버가 5분마다 한 바퀴 모으니 그보다 자주 받지 않는다
 const STALE_MS = 30 * 60 * 1000;   // 이만큼 못 받으면 받아 둔 것을 버린다(서버 STALE_SECONDS 와 같은 30분 — 묵은 「지금」을 보이지 않게)
 const FILTER:FilterSpecification = ['>=', ['get', 'level'], PAINTED_FROM];
 
-export function createCrowdLayer({ map, fetcher, theme, onLoad, onLegend }:CrowdLayerOptions) {
+export function createCrowdLayer({ map, fetcher, theme, onLoad }:CrowdLayerOptions) {
   let body:CrowdResponse | null = null, fetchedAt = 0, loading:Promise<void> | null = null, added = false, alpha = 1, now:Theme = theme;
-  let boxes:Box[] = [], legend = false;
-  // 범례: 칠한 영역이 화면 안에 하나라도 있을 때만(바뀔 때만 알린다) — 지도가 멈출 때 · 자료가 바뀔 때 다시 본다
-  function legendCheck() {
-    const bounds = map.getBounds();
-    const shown = anyInView(boxes, [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]);
-    if (shown !== legend) { legend = shown; onLegend?.(shown); }
-  }
-  map.on('moveend', legendCheck);
   function addLayers() {
     if (added) return;
     added = true;
@@ -228,8 +205,6 @@ export function createCrowdLayer({ map, fetcher, theme, onLoad, onLegend }:Crowd
     body = next;
     map.getSource<GeoJSONSource>(SOURCE)?.setData(mapData(body));
     map.getSource<GeoJSONSource>(LABEL_SOURCE)?.setData(labelData(body));
-    boxes = paintedBoxes(body);
-    legendCheck();
   }
   // 받아 둔 것이 30분 넘게 묵었으면 비운다(연결 실패가 이어질 때)
   function current():CrowdResponse | null {
