@@ -724,6 +724,8 @@ class DeveloperRideTest(unittest.TestCase):
     """개발자 회원(SYUNG_DEVELOPER_IDS)의 지도 타고 가기 기록: /api/me 표시 · POST /api/me/rides → 디버깅 기록(rides/)."""
     request = MemberHttpTest.request
     login = MemberHttpTest.login
+    app_code = MemberHttpTest.app_code
+    app_login = MemberHttpTest.app_login
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory(prefix="syung-dev-rides-test-")
@@ -761,6 +763,14 @@ class DeveloperRideTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/api/me", cookie=self.member).json,
                          {"id": 2, "name": "민지", "provider": "kakao", "avatar": None}, "다른 회원은 옛 모양 그대로")
         self.assertTrue(self.request("GET", "/api/auth/providers", cookie=self.developer).json["me"]["developer"])
+
+    def test_app_token_sees_developer_too(self):
+        """앱(Bearer 토큰 · 2026-12-01 앱 개발자 모드 메뉴)도 같은 칸을 받는다 — 다른 회원은 칸이 아예 없다."""
+        developer = self.app_login("42", "개발자")   # 회원 1(쿠키 로그인과 같은 사람)
+        self.assertTrue(developer["me"]["developer"])
+        self.assertIs(self.request("GET", "/api/me", token=developer["token"]).json.get("developer"), True)
+        member = self.app_login("43", "민지")
+        self.assertNotIn("developer", self.request("GET", "/api/me", token=member["token"]).json)
 
     def test_developer_rides_are_saved_like_debug_rides(self):
         answer = self.request("POST", "/api/me/rides", cookie=self.developer, body={"events": self.events()})

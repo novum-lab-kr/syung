@@ -150,12 +150,13 @@ class BackgroundTest(unittest.TestCase):
 
 
 class AppTest(unittest.TestCase):
-    def run_main(self, every):
+    def run_main(self, every, push=False):
         events = []
         config = SubwayConfig(host="127.0.0.1", port=38199, burst_every=every, response_seconds=1.75)
         services = SimpleNamespace(
             live=SimpleNamespace(load_quota=Mock(side_effect=lambda: events.append("load"))),
             journey=object(), bus=object(), health=object(), debug=object(),
+            ride_activity=SimpleNamespace(enabled=push),   # 길찾기 Live Activity 푸시(APNS_* 가 있을 때만 켜진다)
         )
         threads = []
 
@@ -208,12 +209,18 @@ class AppTest(unittest.TestCase):
                                    (app.baseline_loop, (services.health,), True), (app.prune_loop, ("debug",), True),
                                    (app.probe_loop, (services.live, 30), True)])
 
+    def test_main_starts_ride_activity_loop_only_when_push_is_on(self):
+        events, threads, services = self.run_main(0, push=True)
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 6 + ["handler", "server", "serve"])
+        self.assertEqual(threads[-1], (app.ride_activity_loop, (services.ride_activity,), True))
+
     def test_main_continues_after_journey_creation_fails_in_warm_thread(self):
         events = []
 
         class BrokenServices:
             live = SimpleNamespace(load_quota=Mock(side_effect=lambda: events.append("load")))
             health = object()
+            ride_activity = SimpleNamespace(enabled=False)
 
             @property
             def journey(self):

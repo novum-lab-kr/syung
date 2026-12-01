@@ -306,3 +306,35 @@ class CourseConfig:
                    osrm_url=_env("OSRM_URL", "http://127.0.0.1:5000").rstrip("/"),
                    cache_dir=Path(_env("SYUNG_COURSE_CACHE_DIR", "/var/lib/subway-live/course")),
                    curated_file=Path(_env("SYUNG_COURSE_CURATED", str(ROOT / "data/course/curated.json"))))
+
+
+@dataclass
+class ApnsConfig:
+    """Apple 푸시(APNs) — 길찾기 Live Activity 갱신(2026-12-01). 열쇠가 없으면 꺼진다.
+
+    APNS_KEY_FILE: Apple 개발자 계정에서 받은 .p8 파일 경로(열쇠 글은 여기서 한 번 읽는다 · 못 읽으면 꺼짐).
+    APNS_KEY_ID: 그 열쇠의 Key ID(10자) · APNS_TEAM_ID: 팀 ID(10자) · APNS_BUNDLE_ID: 앱 번들 id(기본 com.novumlab.syung —
+    topic 은 <번들>.push-type.liveactivity). APNS_SANDBOX=1 이면 개발 서버(Xcode 로 바로 깐 개발 빌드) — ad hoc · TestFlight ·
+    스토어 빌드는 운영 서버라 기본은 0."""
+    key_pem: str = field(default="", repr=False)
+    key_id: str = ""
+    team_id: str = ""
+    bundle_id: str = "com.novumlab.syung"
+    sandbox: bool = False
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.key_pem and self.key_id and self.team_id)
+
+    @classmethod
+    def from_env(cls) -> ApnsConfig:
+        key_file = _env("APNS_KEY_FILE", "").strip()
+        try:
+            key_pem = Path(key_file).read_text(encoding="ascii") if key_file else ""
+        except (OSError, ValueError):
+            key_pem = ""
+        return cls(key_pem=key_pem,
+                   key_id=_env("APNS_KEY_ID", "").strip(),
+                   team_id=_env("APNS_TEAM_ID", "").strip(),
+                   bundle_id=_env("APNS_BUNDLE_ID", "com.novumlab.syung").strip() or "com.novumlab.syung",
+                   sandbox=_env("APNS_SANDBOX", "0").strip() == "1")
