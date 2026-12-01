@@ -318,7 +318,7 @@ function RideInfo({ info, pick }:{ info:RideInfoView; pick?:(mark:RideMark) => v
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let gone = false, stop:(() => void) | null = null;
-    void import('../lib/ride_info_motion.mts').then(motion => { if (!gone && box.current) stop = motion.startRideMotion(box.current, info.here); }).catch(() => { /* 풍경 없이 역 목록만 */ });
+    void import('../lib/ride_info_motion.mts').then(motion => { if (!gone && box.current) stop = motion.startRideMotion(box.current); }).catch(() => { /* 풍경 없이 역 목록만 */ });
     return () => { gone = true; stop?.(); };
   }, []);
   return <section class="rg-info" aria-label="타고 가는 곳">

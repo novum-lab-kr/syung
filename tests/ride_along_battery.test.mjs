@@ -162,14 +162,14 @@ test('정보 화면: 탄 뒤 이번 역을 알면 카드에 역 목록 · 말풍
   const ctx = setup(context), {rideAlong, calls, view, dist, id, quiet} = ctx;
   await boardAtCityHall(ctx);   // 0097 은 시청을 떠나 300 m
   const ARRIVES = view().info.talk.sub[3].text;   // 시험 도중 분이 바뀌어도 같은 값으로 본다
-  assert.deepEqual(view().info, {here: [127, 37.6], talk: TALK(['아직 ', {text: '2정거장', mark: 'bold'}, ' 남았어요. ', {text: ARRIVES, mark: 'bold'}, '쯤 도착해요']), list: {rows: MARKED(1, id, 0.3 - 1), at: 0, ahead: true}, sky: {name: '남영', at: [126.9707, 37.5547]}});
+  assert.deepEqual(view().info, {talk: TALK(['아직 ', {text: '2정거장', mark: 'bold'}, ' 남았어요. ', {text: ARRIVES, mark: 'bold'}, '쯤 도착해요']), list: {rows: MARKED(1, id, 0.3 - 1), at: 0, ahead: true}, sky: {name: '남영', at: [126.9707, 37.5547]}});
   assert.equal(rideAlong.infoScreen, true);
   assert.deepEqual(calls.info, [true], '지도 그리기를 멈추라고 한 번');
   assert.equal(rideAlong.followingTrain, false, '지도를 덮었으니 탄 열차를 따라가지 않는다(따라가기 루프가 돌지 않는다)');
   assert.deepEqual(calls.labels, []);
   dist.set(id, 2000);   // 서울역에 닿음
   quiet(1);
-  assert.deepEqual(view().info, {here: [127, 37.6], talk: TALK([{text: '다음 역에서 내려요!', mark: 'star'}]), list: {rows: MARKED(1, id), at: 1, ahead: false}, sky: {name: '남영', at: [126.9707, 37.5547]}});
+  assert.deepEqual(view().info, {talk: TALK([{text: '다음 역에서 내려요!', mark: 'star'}]), list: {rows: MARKED(1, id), at: 1, ahead: false}, sky: {name: '남영', at: [126.9707, 37.5547]}});
   assert.deepEqual(calls.info, [true], '역이 바뀌어도 다시 알리지 않는다');
 });
 
@@ -222,7 +222,7 @@ test('정보 화면: 지하철에서 내려 바로 지하철로 갈아타는 기
   await settle();
   assert.equal(view().title, '4호선 남영 방면 타는 곳으로');
   assert.match(view().sub, /^걸어서 \d+분/, '말풍선 작은 글은 기다리기 카드 그대로');
-  assert.deepEqual(view().info, {here: [127, 37.6], talk: null, list: {rows: [
+  assert.deepEqual(view().info, {talk: null, list: {rows: [
     {kind: 'stop', name: '시청', color: '#888', edge: 'first', off: false}, {kind: 'stop', name: '서울역', color: '#888', edge: 'last', off: false},   // 이미 내렸다 — 「여기서 내려요」 표 없음
     {kind: 'gap'},
     {kind: 'stop', name: '서울역', color: '#888', edge: 'first', off: false}, {kind: 'stop', name: '남영', color: '#888', edge: 'last', off: true},
