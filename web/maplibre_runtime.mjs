@@ -1788,7 +1788,7 @@ var rideAlong = createRideAlong({
 	drawRideCard: (host, view, actions) => {
 		if (appBridge) {
 			appRideCard(view, actions);
-			drawRideCard(host, null, actions);
+			drawRideCard(host, view?.arrival ? view : null, actions, map, arrivalHideMe);
 			return;
 		}
 		drawRideCard(host, view, actions, map, arrivalHideMe);
