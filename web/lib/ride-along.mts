@@ -256,12 +256,22 @@ export function rideSteps(legs:readonly RideLeg[]):RideStep[] {
   return steps;
 }
 
+// 앱에 넘기는 지금 자리(앱 Live Activity 를 서버 푸시로 갱신할 때 서버에 같이 보낸다 — 2026-12-01 syung-be 계약 PUT /api/ride/activity 의 leg · step · trainNo):
+//  leg 구간 차례(plan.legs 의 0부터) · step 단계 · trainNo 붙든 열차 id(「노선:번호」 — 지하철 구간의 기다리기 · 타기만, 걷기 · 버스 · 아직 못 붙들었으면 null)
+export interface RideLegState { leg:number; step:'walk' | 'wait' | 'ride'; trainNo:string | null }
+// 도착(done) · 타고 가는 중이 아니면 null
+export function rideLegState(step:RideStep | null, legs:readonly { type:string }[], train:string | null):RideLegState | null {
+  if (!step || step.kind === 'done') return null;
+  const subway = step.kind !== 'walk' && legs[step.leg]?.type === 'ride';
+  return {leg: step.leg, step: step.kind, trainNo: subway ? train : null};
+}
+
 // ---- 카드 글(components/ride_card.tsx 가 그린다)
 // look: 카드 캐릭터 그림 이름 · detour: 작은 글 자리에 「다른 길 찾기 ›」 · flip: 오른쪽을 보는 그림이라 말풍선 쪽(왼쪽)으로 뒤집는다
 // arrival: 도착 카드에만 — 도착 연기(components/ride_arrival.tsx)가 글을 나눠 쓴다(목적지 · 도착 시각 · 걸린 분)
 export interface RideCardView { title:string; say:string | null; sub:string; detour:boolean; image:string; flip:boolean; following:boolean; arrival?:RideArrivalParts; dev?:RideDevView; info?:RideInfoView; fix?:RideFixView }
 // info: 지하철 · 버스를 탄 동안 지도 대신 보여 주는 정보 화면(여정 전체 역 목록 · 말풍선 글 — 2026-11-25 사용자 결정)
-// here: 풍경의 날씨를 물을 자리([lng, lat] · 모르면 null = 서울)
+// here: 지금 자리를 0.1° 로 뭉갠 것([lng, lat] · 모르면 null) — 웹 풍경은 2026-12-01 부터 날씨를 안 그려 안 쓴다. 앱(app RideScenery)이 아직 이 칸으로 풍경 날씨를 물어 남겨 둔다
 // sky: 내릴 곳 날씨를 물을 자리와 그 이름(자리를 모르면 칸 없음 — 다른 곳 날씨를 보여 주지 않는다)
 export interface RideInfoView { here:[number, number] | null; list:RideListView; talk:RideTalk | null; sky?:RideSkySpot }
 // talk 이 null = 지하철끼리 갈아타는 동안(기다리기 단계) — 말풍선은 기다리기 카드 글(title · say · sub) 그대로
