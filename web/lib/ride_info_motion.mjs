@@ -75,11 +75,25 @@ function paint(node, night) {
 	}
 	Object.values(item).forEach((child) => paint(child, night));
 }
-var SKY_REFRESH_MS = WEATHER_CACHE_MS;
+var SKY_REFRESH_MS = WEATHER_CACHE_MS + 3e4;
 var skySay = async (at) => {
 	const weather = await fetchWeather(at);
 	return weather ? weatherTalk(weather) : null;
 };
+function watchSky(at, show, say = skySay) {
+	let stopped = false;
+	const load = () => {
+		say(at).then((talk) => {
+			if (!stopped) show(talk);
+		}).catch(() => {});
+	};
+	load();
+	const timer = setInterval(load, SKY_REFRESH_MS);
+	return () => {
+		stopped = true;
+		clearInterval(timer);
+	};
+}
 var cache = /* @__PURE__ */ new Map();
 function loadScene(name) {
 	let pending = cache.get(name);
@@ -235,4 +249,4 @@ function startRideMotion(host) {
 		host.classList.remove("on");
 	};
 }
-export { SKY_REFRESH_MS, frameAt, logoScene, rangeFrameAt, skySay, startRideMotion };
+export { SKY_REFRESH_MS, frameAt, logoScene, rangeFrameAt, skySay, startRideMotion, watchSky };

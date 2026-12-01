@@ -1790,22 +1790,23 @@ var rideDeveloper = false;
 var rideDeveloperKnown = false;
 var appRideActs = null;
 var appSkyKey = "";
-var appSkyAt = 0;
-var appSkyEvery = Infinity;
+var appSkyTurn = 0;
+var appSkyStop = () => {};
 function appRideCard(view, actions) {
 	appRideActs = view ? actions : null;
 	appBridge?.rideCard(view);
-	const spot = view?.info?.sky, key = spot ? spot.at.join() : "", nowMs = Date.now();
-	if (key === appSkyKey && nowMs - appSkyAt < appSkyEvery) return;
+	const spot = view?.info?.sky, key = spot ? spot.at.join() : "";
+	if (key === appSkyKey) return;
 	appSkyKey = key;
-	appSkyAt = nowMs;
+	appSkyStop();
+	appSkyStop = () => {};
+	const turn = ++appSkyTurn;
 	if (!spot) return;
 	const at = spot.at;
 	__vitePreload(() => import("./lib/ride_info_motion.mjs").then((motion) => {
-		appSkyEvery = motion.SKY_REFRESH_MS;
-		return motion.skySay(at);
-	}), [], import.meta.url).catch(() => null).then((talk) => {
-		if (appSkyKey === key) appBridge?.rideSky(at, talk);
+		if (appSkyTurn === turn) appSkyStop = motion.watchSky(at, (talk) => appBridge?.rideSky(at, talk));
+	}), [], import.meta.url).catch(() => {
+		if (appSkyTurn === turn) appBridge?.rideSky(at, null);
 	});
 }
 var rideStore = (() => {

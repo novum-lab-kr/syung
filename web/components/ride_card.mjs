@@ -188,19 +188,14 @@ function SkyArt({ icon }) {
 function RideSky({ spot }) {
 	const [sky, setSky] = d(null), key = spot.at.join();
 	A(() => {
-		let gone = false, timer = 0;
+		let gone = false, stop = () => {};
 		setSky(null);
 		__vitePreload(() => import("../lib/ride_info_motion.mjs").then((motion) => {
-			if (gone) return;
-			const load = () => motion.skySay(spot.at).then((talk) => {
-				if (!gone) setSky(talk);
-			}).catch(() => {});
-			load();
-			timer = setInterval(load, motion.SKY_REFRESH_MS);
+			if (!gone) stop = motion.watchSky(spot.at, setSky);
 		}), [], import.meta.url).catch(() => {});
 		return () => {
 			gone = true;
-			clearInterval(timer);
+			stop();
 		};
 	}, [key]);
 	return sky ? /* @__PURE__ */ a("p", {
