@@ -1,10 +1,11 @@
 // 역 도착 시트: web/ui/station_sheet.tsx(문구 · 차례) + popups.mts(0.7초 규칙 · 15초 다시 그리기) + syung.css .station-sheet.
 // 웹과 같이 도착 정보가 오면 그때 올라오고, 0.7초가 넘으면 뼈대 줄로 먼저 연다. 15초마다는 다시 받지 않고 받은 값으로 "N분 후"만 새로 센다.
+// 「곧 오는 열차」는 한 방향 한 줄(왼쪽 방면 · 노선 · 행선지, 오른쪽 다음 열차를 크게 + 「다음 …」) — 웹 components/station_sheet.tsx 와 같은 모양(2026-12-01 사용자 결정 · 시안 C).
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Sheet, SheetButton } from '../components/Sheet';
 import { CROWD_COLORS, crowdNowAt, type CrowdNowView } from '../data/crowd';
-import { arrivalCards, fetchArrivals, seoulTime, type ArrivalCard, type ArrivalsAnswer } from '../data/arrivals';
+import { arrivalCards, fetchArrivals, seoulTime, type ArrivalCard, type ArrivalRow, type ArrivalsAnswer } from '../data/arrivals';
 import { fetchCourse, type CourseView } from '../data/events';
 import { loadExits, type ExitItem } from '../data/exits';
 import type { StationInfo } from '../map/bridge';
@@ -57,7 +58,7 @@ export function StationSheet({ station, colors, onClose, onPick }: Props) {
       <Head theme={theme} station={station} colors={colors} sub={subtitle(load)} crowd={crowd?.id === station.id ? crowd.view : null} onPick={onPick} />
       {load.kind === 'failed' ? null : <SectionTitle theme={theme} title="곧 오는 열차" />}
       {load.kind === 'loading' ? <Skeleton theme={theme} rows={Math.min(4, Math.max(2, station.lines.length * 2))} /> : null}
-      {load.kind === 'ready' && cards.length ? <View style={styles.cards}>{cards.map((card) => <Card key={`${card.line}|${card.direction}`} theme={theme} card={card} color={colors[card.line] ?? theme.literal.lineFallback} />)}</View> : null}
+      {load.kind === 'ready' && cards.length ? <View style={styles.lines}>{cards.map((card, index) => <ArrivalLine key={`${card.line}|${card.direction}`} theme={theme} card={card} color={colors[card.line] ?? theme.literal.lineFallback} first={index === 0} />)}</View> : null}
       {load.kind === 'ready' && !cards.length ? <Text style={[styles.empty, bodyFont(theme), { color: theme.color.muted }]}>지금 도착 예정 열차 정보가 없어요.</Text> : null}
       {load.kind === 'ready' && exits.length ? (
         <>
@@ -127,48 +128,56 @@ function SectionTitle({ theme, title }: { theme: Theme; title: string }) {
   return <Text style={[styles.section, bodyFont(theme), { color: theme.name === 'dark' ? theme.color.ink : theme.color.secondary, borderBottomColor: theme.color.rule }]}>{title}</Text>;
 }
 
-function Card({ theme, card, color: lineColor }: { theme: Theme; card: ArrivalCard; color: string }) {
+// "3분 후" → 큰 글 "3분" + 작은 글 "후"(숫자를 앞세운다). 그 밖의 글("곧 도착" · "신사 도착" · "3번째 전역 (강남)")은 그대로, 긴 글은 작게.
+function splitTime(text: string): { big: string; small: string; long: boolean } {
+  const found = /^(\d+분) 후$/.exec(text);
+  return found?.[1] ? { big: found[1], small: '후', long: false } : { big: text, small: '', long: text.length > 5 };
+}
+
+// 지금 들어오는 열차(곧 도착 · "OO 도착" · 진입 — data/arrivals.ts arrivalRank 가 0 으로 보는 글)는 노선 색으로
+const arrivingNow = (text: string) => text === '곧 도착' || (/도착|진입/.test(text) && !/전역/.test(text));
+
+function ArrivalLine({ theme, card, color: lineColor, first: isFirst }: { theme: Theme; card: ArrivalCard; color: string; first: boolean }) {
+  const [next, after] = card.rows;
+  const time = splitTime(next?.text ?? '-');
+  const tags = (row: ArrivalRow) => `${row.express ? ' · 급행' : ''}${row.last ? ' · 막차' : ''}`;
   return (
-    <View style={styles.card}>
-      <DashedRule color={theme.color.rule} />
-      <View style={styles.cardHead}>
-        <View style={[styles.cardDot, { backgroundColor: lineColor }]} />
-        <Text style={[styles.cardLine, bodyFont(theme), { color: lineColor }]}>{card.line} <Text style={[styles.cardMuted, { color: theme.color.muted }]}>{card.direction}{card.toward ? ` · ${card.toward}` : ''}</Text></Text>
+    <View style={[styles.line, !isFirst && { borderTopWidth: 1, borderTopColor: theme.color.rule }]}>
+      <View style={styles.lineMid}>
+        <Text numberOfLines={1} style={[styles.lineToward, bodyFont(theme), { color: theme.color.ink }]}>{card.toward || card.direction}</Text>
+        <Text numberOfLines={1} style={[styles.lineSub, bodyFont(theme), { color: theme.color.muted }]}>
+          <Text style={[styles.lineName, { color: lineColor }]}>{card.line}</Text> {card.direction}{next ? ` · ${next.destination}행${tags(next)}` : ''}
+        </Text>
       </View>
-      {card.rows.map((row, index) => (
-        <View key={`${row.text}-${index}`} style={styles.row}>
-          <Text style={[styles.rowText, bodyFont(theme), { color: theme.color.ink }]}>{row.text}</Text>
-          <Text style={[styles.rowDest, bodyFont(theme), { color: theme.color.muted }]}>{row.destination}행{row.express ? ' · 급행' : ''}{row.last ? ' · 막차' : ''}</Text>
-        </View>
-      ))}
+      <View style={styles.lineRight}>
+        <Text numberOfLines={1} style={[styles.lineTime, time.long && styles.lineTimeLong, { fontFamily: theme.font.round, color: next && arrivingNow(next.text) ? lineColor : theme.color.ink }]}>
+          {time.big}{time.small ? <Text style={[styles.lineTimeSmall, bodyFont(theme), { color: theme.color.muted }]}> {time.small}</Text> : null}
+        </Text>
+        {after ? <Text numberOfLines={1} style={[styles.lineAfter, bodyFont(theme), { color: theme.color.muted }]}>다음 {after.text}</Text> : null}
+      </View>
     </View>
   );
 }
 
+// 뼈대: 한 방향 한 줄과 같은 높이 · 배치(왼쪽 두 줄 · 오른쪽 큰 시간)
 function Skeleton({ theme, rows }: { theme: Theme; rows: number }) {
   const bone = { backgroundColor: theme.color.control };
   return (
-    <View style={styles.cards} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View style={styles.lines} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {Array.from({ length: rows }, (_unused, index) => (
-        <View key={index} style={[styles.card, styles.boneCard]}>
-          <DashedRule color={theme.color.rule} />
-          <View style={[styles.boneFirst, bone]} />
-          <View style={[styles.boneSecond, bone]} />
-          <View style={[styles.boneThird, bone]} />
+        <View key={index} style={[styles.line, index > 0 && { borderTopWidth: 1, borderTopColor: theme.color.rule }]}>
+          <View style={styles.lineMid}>
+            <View style={[styles.boneToward, bone]} />
+            <View style={[styles.boneSub, bone]} />
+          </View>
+          <View style={[styles.boneTime, bone]} />
         </View>
       ))}
     </View>
   );
 }
 
-// 카드 아래 1px 점선(border-bottom:1px dashed): iOS 는 한 변만 점선을 못 그려, 네 변 점선 상자의 윗변만 잘라 보인다
-function DashedRule({ color }: { color: string }) {
-  return <View style={styles.dashedRule}><View style={[styles.dashedBox, { borderColor: color }]} /></View>;
-}
-
 const styles = StyleSheet.create({
-  dashedRule: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, overflow: 'hidden' },
-  dashedBox: { height: 3, borderWidth: 1, borderStyle: 'dashed' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   chipNext: { marginLeft: tokens.space[1] },   // 웹 .chip+.chip — 줄이 바뀌어도 그대로 4px 밀린다
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: tokens.radius.pill, paddingVertical: 3, paddingRight: 10, paddingLeft: tokens.space[2] },
@@ -181,22 +190,23 @@ const styles = StyleSheet.create({
   crowdText: { flexShrink: 1, fontSize: tokens.text[14], lineHeight: 19 },
   journey: { flexDirection: 'row', gap: tokens.space[2], marginTop: 14 },   // 웹의 아래 여백 4px 은 다음 제목 위 14px 과 겹쳐 사라진다
   section: { marginTop: 14, paddingBottom: tokens.space[1], fontSize: tokens.text[12], lineHeight: 15, fontWeight: tokens.weight.bold, borderBottomWidth: 1 },
-  cards: { marginTop: tokens.space[2], gap: tokens.space[2] },
-  card: { gap: 3, paddingTop: tokens.space[2], paddingBottom: tokens.space[2] + 1 },   // 웹은 아래 점선 1px 이 높이에 든다
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cardDot: { width: 8, height: 8, borderRadius: 4 },
-  cardLine: { flexShrink: 1, fontSize: tokens.text[13], lineHeight: 16, fontWeight: tokens.weight.bold },
-  cardMuted: { fontWeight: tokens.weight.medium },
-  row: { flexDirection: 'row', alignItems: 'baseline', gap: tokens.space[2], paddingLeft: 14 },
-  rowText: { minWidth: 63, fontSize: tokens.text[14], lineHeight: 17, fontWeight: tokens.weight.bold, fontVariant: ['tabular-nums'] },
-  rowDest: { flexShrink: 1, fontSize: tokens.text[13], lineHeight: 16 },
+  lines: { marginTop: tokens.space[1] },
+  line: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[3], paddingVertical: tokens.space[3] },
+  lineMid: { flex: 1, minWidth: 0, gap: 2 },
+  lineToward: { fontSize: tokens.text[16], lineHeight: 20, fontWeight: tokens.weight.bold },
+  lineSub: { fontSize: tokens.text[12], lineHeight: 15 },
+  lineName: { fontWeight: tokens.weight.bold },
+  lineRight: { alignItems: 'flex-end', gap: 1 },
+  lineTime: { fontSize: tokens.text[22], lineHeight: 27 },
+  lineTimeLong: { fontSize: tokens.text[15] },
+  lineTimeSmall: { fontSize: tokens.text[12] },
+  lineAfter: { fontSize: tokens.text[12], lineHeight: 15 },
   empty: { marginTop: tokens.space[2], fontSize: tokens.text[13] },
   exits: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: tokens.space[2] },
   exit: { minWidth: 24, height: 24, paddingHorizontal: 7, borderRadius: tokens.radius[8], flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
   exitText: { fontSize: tokens.text[12], fontWeight: tokens.weight.extrabold },
   exitWheel: { fontSize: tokens.text[11] },
-  boneCard: { gap: 7 },
-  boneFirst: { height: 12, width: '46%', borderRadius: tokens.radius[6] },
-  boneSecond: { height: 15, width: '62%', marginLeft: 14, borderRadius: tokens.radius[6] },
-  boneThird: { height: 15, width: '52%', marginLeft: 14, borderRadius: tokens.radius[6] },
+  boneToward: { height: 16, width: '42%', borderRadius: tokens.radius[6] },
+  boneSub: { height: 12, width: '58%', borderRadius: tokens.radius[6] },
+  boneTime: { height: 24, width: 56, borderRadius: tokens.radius[6] },
 });

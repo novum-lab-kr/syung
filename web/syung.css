@@ -395,14 +395,22 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .sheet .station-sheet .chip{display:inline-flex;align-items:center;gap:5px;font-size:var(--text-12-5);font-weight:var(--weight-bold);color:var(--c)}
 .sheet .station-sheet .chip .dot{width:9px;height:9px;border-radius:var(--radius-circle);background:var(--c)}
 .sheet .station-sheet .chip+.chip{margin-left:var(--space-1)}
-.sheet .arrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--space-2) 18px;margin-top:var(--space-2)}
-.sheet .arr{display:grid;gap:3px;padding:var(--space-2) 0;border-bottom:1px dashed var(--rule)}
-.sheet .arr-h{display:flex;align-items:center;gap:6px;font-size:var(--text-13);font-weight:var(--weight-bold);color:var(--c)}
-.sheet .arr-h .dot{width:8px;height:8px;border-radius:var(--radius-circle);background:var(--c)}
-.sheet .arr-h .muted{color:var(--muted);font-weight:var(--weight-medium)}
-.sheet .arr-t{display:flex;gap:var(--space-2);align-items:baseline;font-size:var(--text-14);padding-left:14px}
-.sheet .arr-t b{min-width:4.5em;font-variant-numeric:tabular-nums}
-.sheet .arr-t .muted{color:var(--muted);font-size:var(--text-13)}
+/* 곧 오는 열차: 한 방향 한 줄(2026-12-01 사용자 결정 · 시안 C — 앱 app/src/sheets/StationSheet.tsx 와 같은 크기 · 배치). 왼쪽 방면 · 노선 줄, 오른쪽 다음 열차 큰 시간 + 「다음 …」 */
+.sheet .arrs{margin-top:var(--space-1)}
+.sheet .arr{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3) 0}
+.sheet .arr+.arr{border-top:1px solid var(--rule)}
+.sheet .arr-mid{display:grid;gap:2px;flex:1;min-width:0}
+.sheet .arr-toward,.sheet .arr-sub,.sheet .arr-after{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet .arr-toward{font-size:var(--text-16);line-height:20px;font-weight:var(--weight-bold);color:var(--ink)}
+.sheet .arr-sub{font-size:var(--text-12);line-height:15px;color:var(--muted)}
+.sheet .arr-sub b{color:var(--c)}
+.sheet .arr-right{display:grid;justify-items:end;gap:1px;flex:none;max-width:60%}
+.sheet .arr-time{line-height:27px;white-space:nowrap}
+.sheet .arr-time b{font-family:var(--round);font-weight:var(--weight-regular);font-size:var(--text-22);color:var(--ink)}
+.sheet .arr-time.long b{font-size:var(--text-15)}
+.sheet .arr-time.now b{color:var(--c)}
+.sheet .arr-time small{font-size:var(--text-12);color:var(--muted)}
+.sheet .arr-after{max-width:100%;font-size:var(--text-12);line-height:15px;color:var(--muted)}
 .sheet .station-sheet .empty{margin-top:var(--space-2);color:var(--muted);font-size:var(--text-13)}
 .sheet .station-sheet .exits{display:flex;flex-wrap:wrap;gap:5px;margin-top:var(--space-2)}
 .sheet .station-sheet .exit{min-width:24px;height:24px;padding:0 7px;border-radius:var(--radius-8);background:#ffd200;color:#1d1d1d;font-size:var(--text-12);font-weight:var(--weight-extrabold);display:inline-flex;align-items:center;justify-content:center;gap:2px;box-shadow:var(--shadow-edge-chip)}
@@ -876,10 +884,10 @@ html[data-theme=dark] .jw-row.set svg:first-child{color:var(--syung)}
 .sheet .station-sheet .chip::before{display:none}
 .sheet .station-sheet .chip{padding:3px 10px 3px var(--space-2)}
 /* arrivals on their way (past 0.7 s): rows shaped like the ones coming */
-.st-sk .arr{gap:7px}
-.st-sk i{display:block;height:12px;width:46%;border-radius:var(--radius-6);background:var(--control)}
-.st-sk i+i{height:15px;width:62%;margin-left:14px}
-.st-sk i+i+i{width:52%}
+.st-sk i{display:block;border-radius:var(--radius-6);background:var(--control)}
+.st-sk .arr-mid i{height:16px;width:42%}
+.st-sk .arr-mid i+i{height:12px;width:58%}
+.st-sk .arr>i{flex:none;height:24px;width:56px}
 
 /* 회원(web/user/account.mjs): 메뉴 테마 아래 [로그인] · 이름 → 내 정보 · 승차권 → 승차권 목록 · 로그인 팝업(서랍 밖 화면 위) · 내 정보(프로필 · 로그아웃 · 탈퇴) · 발권 화면.
    로그인 방법이 설정되지 않으면 맨 위 칸 자체가 hidden. 승차권 모양은 2026-10-27 사용자와 정한 '슝 승차권'(옛 노란 보통권 + 슝 로고) */

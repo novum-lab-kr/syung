@@ -1,7 +1,7 @@
-// 역 시트 몸통: 노선 칩 · 역 이름 · 상태 줄 · 길찾기 두 단추, 곧 오는 열차(노선 · 방향마다 두 대), 출구.
+// 역 시트 몸통: 노선 칩 · 역 이름 · 상태 줄 · 길찾기 두 단추, 곧 오는 열차(노선 · 방향마다 한 줄 — 다음 열차 · 그다음 열차), 출구.
 // props 만 받아 그린다 — 도착 정보 받기 · 고르기 · 15초마다 다시 그리기는 ui/popups.mts, 길찾기 단추 누르기는 ui/sheet.mts 가 맡는다.
 // 「오늘 뭐 하지?」(course)는 주면 출구 아래에 그린다 — 안 주면 옛 모양 그대로. 글자 만들기는 lib/course.mts `courseView`(타입만 import — 첫 화면 요청 단계가 늘지 않게).
-// 표시(DOM 모양 · class · 문구 · aria)는 옛 HTML 글자와 같다: 스타일(syung.css)과 단추 찾기(.st-journey [data-end])가 그대로 맞는다.
+// 표시(DOM 모양 · class · 문구 · aria)는 옛 HTML 글자와 같다: 스타일(syung.css)과 단추 찾기(.st-journey [data-end])가 그대로 맞는다. 곧 오는 열차 줄만 2026-12-01 한 방향 한 줄로 바꿨다(.arr-mid · .arr-right).
 
 import type { CoursePlaceView, CourseView } from '../lib/course.mts';
 import type { CrowdNowView } from '../map/crowd.mts';
@@ -29,10 +29,28 @@ function Head({ name, chips, sub, crowd }:{ name:string; chips:StationChip[]; su
   </>;
 }
 
-function Card({ card }:{ card:ArrivalCard }) {
+// "3분 후" → 큰 글 "3분" + 작은 글 "후"(숫자를 앞세운다). 그 밖의 글("곧 도착" · "신사 도착" · "3번째 전역 (강남)")은 그대로, 긴 글은 작게 — 앱 app/src/sheets/StationSheet.tsx splitTime 과 같다
+function splitTime(text:string):{ big:string; small:string; long:boolean } {
+  const found = /^(\d+분) 후$/.exec(text);
+  return found?.[1] ? { big: found[1], small: '후', long: false } : { big: text, small: '', long: text.length > 5 };
+}
+// 지금 들어오는 열차(곧 도착 · "OO 도착" · 진입 — ui/popups.mts arrivalRank 가 0 으로 보는 글)는 노선 색으로
+const arrivingNow = (text:string):boolean => text === '곧 도착' || (/도착|진입/.test(text) && !/전역/.test(text));
+const rowTags = (row:ArrivalRow):string => `${row.express ? ' · 급행' : ''}${row.last ? ' · 막차' : ''}`;
+
+// 한 방향 한 줄(2026-12-01 사용자 결정 · 시안 C — 앱과 같은 모양): 왼쪽 방면 이름 + 노선 색 노선 이름 · 상행/하행 · 행선지, 오른쪽 다음 열차 시간을 크게 + 그다음 열차 「다음 …」
+function ArrivalLine({ card }:{ card:ArrivalCard }) {
+  const [next, after] = card.rows;
+  const time = splitTime(next?.text ?? '-');
   return <div class="arr" style={`--c:${card.color}`}>
-    <div class="arr-h"><span class="dot"></span>{card.line} <span class="muted">{card.direction}{card.toward ? ' · ' + card.toward : ''}</span></div>
-    {card.rows.map(row => <div class="arr-t"><b>{row.text}</b><span class="muted">{row.destination}행{row.express ? ' · 급행' : ''}{row.last ? ' · 막차' : ''}</span></div>)}
+    <div class="arr-mid">
+      <b class="arr-toward">{card.toward || card.direction}</b>
+      <span class="arr-sub"><b>{card.line}</b> {card.direction}{next ? ` · ${next.destination}행${rowTags(next)}` : ''}</span>
+    </div>
+    <div class="arr-right">
+      <span class={`arr-time${time.long ? ' long' : ''}${next && arrivingNow(next.text) ? ' now' : ''}`}><b>{time.big}</b>{time.small && <small> {time.small}</small>}</span>
+      {after && <span class="arr-after">다음 {after.text}</span>}
+    </div>
   </div>;
 }
 
@@ -73,12 +91,12 @@ export function StationSheet({ name, chips, exits, state, course, crowd }:Statio
   if (state.kind === 'loading') return <div class="train-inspect station-sheet">
     <Head name={name} chips={chips} crowd={crowd} sub="도착 정보 불러오는 중…" />
     <div class="sec">곧 오는 열차</div>
-    <div class="arrs st-sk" aria-hidden="true">{Array.from({ length: state.rows }, () => <div class="arr"><i></i><i></i><i></i></div>)}</div>
+    <div class="arrs st-sk" aria-hidden="true">{Array.from({ length: state.rows }, () => <div class="arr"><div class="arr-mid"><i></i><i></i></div><i></i></div>)}</div>
   </div>;
   return <div class="train-inspect station-sheet">
     <Head name={name} chips={chips} crowd={crowd} sub={`서울시 실시간 도착정보 · ${state.time} 기준`} />
     <div class="sec">곧 오는 열차</div>
-    {state.cards.length ? <div class="arrs">{state.cards.map(card => <Card card={card} />)}</div> : <div class="muted empty">지금 도착 예정 열차 정보가 없어요.</div>}
+    {state.cards.length ? <div class="arrs">{state.cards.map(card => <ArrivalLine card={card} />)}</div> : <div class="muted empty">지금 도착 예정 열차 정보가 없어요.</div>}
     {exits.length > 0 && <><div class="sec">출구</div><Exits exits={exits} /></>}
     {course && <Course course={course} />}
   </div>;
