@@ -453,15 +453,15 @@ test('다리 타고 가기: rideCard 는 바뀔 때만 · rideSky 는 보낼 때
   assert.deepEqual(done, [['begin', '잠실'], ['follow'], ['answer', 'rode'], ['fix', 'missed'], ['pick', '2:2034'], ['close']]);
 });
 
-test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 글 · 날씨를 앱에 · 출발은 보여 준 경로로', () => {
-  assert.match(runtimeSource, /drawRideCard:\(host,view,actions\)=>\{if\(appBridge\)\{appRideCard\(view,actions\);drawRideCard\(host,null,actions\);return\}/);
+test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 글 · 날씨를 앱에(도착 연기만 웹이 그림) · 출발은 보여 준 경로로', () => {
+  assert.match(runtimeSource, /drawRideCard:\(host,view,actions\)=>\{if\(appBridge\)\{appRideCard\(view,actions\);drawRideCard\(host,view\?\.arrival\?view:null,actions,map,arrivalHideMe\);return\}/, '도착(view.arrival)만 웹과 같은 지도 속 연기(2026-12-01 ㉯)');
   assert.match(runtimeSource, /cardPad:\(\)=>appBridge\?appPad:null/);
   assert.match(runtimeSource, /rideBegin:\(to\s*\)=>\{const shown=journeyMap\.displayedRoute;if\(!shown\|\|shown\.busSelection/);
   assert.match(runtimeSource, /rideAlong\.startChecked\(shown\.plan\s*,to\)/, '칸 검사는 엔진 startChecked(실제 동작 시험 tests/ride_along_app_pick.test.mjs)');
   assert.match(runtimeSource, /rideActions:\(\)=>appRideActs/);
   assert.match(runtimeSource, /motion\.skySay\(at\)\}\)\.catch\(\(\)=>null\)\.then\(talk=>\{if\(appSkyKey===key\)appBridge\?\.rideSky\(at,talk\)\}\)/);
   assert.match(runtimeSource, /if\(key===appSkyKey&&nowMs-appSkyAt<appSkyEvery\)return;/, '같은 내릴 곳이어도 날씨 캐시가 풀리면 다시 받는다(#170)');
-  assert.match(css, /^html\[data-app=map\] \.rg-host\{display:none\}/m);
+  assert.match(css, /^html\[data-app=map\] \.rg-host:empty\{display:none\}/m, '카드 자리는 비었을 때만 숨김 — 도착 연기가 들어오면 보인다');
 });
 
 test('아래 시트 아래 여백: 시트가 아니라 목록 끝 안쪽 칸에 — 홈바 자리와 18 중 큰 쪽(앱 Sheet 와 같은 방법 · 목록이 시트 맨 아래까지 닿는다)', () => {
