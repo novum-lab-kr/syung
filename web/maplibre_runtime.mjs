@@ -45,6 +45,7 @@ import "./components/login_button.mjs";
 import "./components/settings.mjs";
 import { browserLocationConsent } from "./user/location_consent.mjs";
 import { settingsMenu } from "./ui/settings_menu.mjs";
+import { createLiveFeed } from "./trains/live_feed.mjs";
 import { createJourneyMap } from "./ui/journey.mjs";
 import { createRideAlong } from "./ui/ride_along.mjs";
 import { loadRide, saveRide } from "./lib/ride_resume.mjs";
@@ -89,7 +90,6 @@ import { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signCollisio
 import { createStationLabels } from "./map/labels.mjs";
 import { ExitPillars, StationNameLayer } from "./map/platform.mjs";
 import { createTrainPlanner } from "./trains/plan.mjs";
-import { createLiveFeed } from "./trains/live_feed.mjs";
 import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
 import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
 import { EventKinds, clearEventList, drawEventList } from "./components/event_list.mjs";

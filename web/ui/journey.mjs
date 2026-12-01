@@ -1,3 +1,4 @@
+import "../trains/live_feed.mjs";
 // web/ui/journey.mts
 var INSIDE_REACH_M = 350;
 var ROUTE_FADE = .35;
@@ -473,9 +474,15 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 		return p.seq.slice(i);
 	};
 	const isJourneyTrain = (p, l) => !!l.trainNo && p.id === `${l.line}:${l.trainNo}`;
+	let zoomOn = false;
+	const zoomShows = () => {
+		const z = map.getZoom();
+		zoomOn = z >= 13 || zoomOn && z >= 12.5;
+		return zoomOn;
+	};
 	function trainShown(p, dist) {
 		const R = rides();
-		return !R || R.some((l) => l.line === p.t.line && (isJourneyTrain(p, l) || passes(ahead(p, dist), l.pairs)));
+		return !R || zoomShows() && R.some((l) => l.line === p.t.line && (isJourneyTrain(p, l) || passes(ahead(p, dist), l.pairs)));
 	}
 	function journeyRides() {
 		return rides();
