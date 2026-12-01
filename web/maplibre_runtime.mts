@@ -48,7 +48,7 @@ import {StationNameLayer,ExitPillars} from './map/platform.mts';   // 승강장 
 import {createTrainPlanner} from './trains/plan.mts';   // 열차 예측
 import {createLiveFeed} from './trains/live_feed.mts';   // 실시간 열차 받기 · 기록
 import {trainLayerClass,buildingDepthClass} from './trains/draw.mts';   // 열차 그리기 · 건물 깊이
-import {createCrowdLayer} from './map/crowd.mts';import './components/crowd_line.tsx';   // 서울 실시간 혼잡도 층(약간 붐빔 · 붐빔만 칠함)과 글 한 줄 조각 — 같은 단계에서 요청
+import {createCrowdLayer,type CrowdNowView} from './map/crowd.mts';import {CrowdLegend,drawCrowdTip} from './components/crowd_line.tsx';   // 서울 실시간 혼잡도 층(약간 붐빔 · 붐빔만 칠함)과 글 한 줄 조각 — 같은 단계에서 요청
 import {createEventLayer,eventModalView,eventTapInfo,eventRows,eventRowView,eventKindCounts,EVENT_KINDS,type DayEvent,type EventKind} from './map/events.mts';import {drawEventModal,clearEventModal} from './components/event_modal.tsx';import 'preact/hooks';import './lib/course.mts';import {drawEventList,clearEventList,EventKinds,type EventListState,type EventKindTab} from './components/event_list.tsx';import {EventButtons} from './components/map_controls.tsx';import {h as viewNode,render as renderView} from 'preact';   // 문화행사 층(설정 「지도에 보기」 · 지도 위 단추 · 기본 꺼짐)과 행사 자세히 보기 모달 · 오늘 행사 목록 — 그것들이 부르는 셈 · 부품도 같은 단계에서 요청
 import {createBusLayer} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
 import {registerBusLook} from './bus/mesh.mts';   // 버스 모양 등록(조선 가마)
@@ -371,6 +371,9 @@ function repaintSoon(ms:number){const at=performance.now()+ms;if(repaintTimer&&r
 const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:35,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':'내 위치 찾기','GeolocateControl.LocationNotAvailable':'내 위치를 쓸 수 없어요'}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
 const BASE_PR=map.getPixelRatio(),BASE_FOV=map.getVerticalFieldOfView();   // 지도 캔버스 픽셀 비율 · 시야각(레트로일 때만 바꾼다 — syncPixels)
 let crowdLayer:ReturnType<typeof createCrowdLayer>|null=null;   // 서울 실시간 혼잡도 층(지도가 뜬 뒤 만든다)
+const crowdTip=document.createElement('div');crowdTip.className='crowd-tip';crowdTip.hidden=true;let crowdTipOn:{view:CrowdNowView;lngLat:{lng:number;lat:number}}|null=null;   // 칠한 영역을 누르면 그 자리 위 말풍선(지도 칸 안 · 웹 · 앱 지도 모드 같은 것) · 누른 땅 자리를 따라간다
+const showCrowdTip=(on:typeof crowdTipOn)=>{crowdTipOn=on;drawCrowdTip(crowdTip,on?.view??null,on?map.project(on.lngLat):undefined)};
+const crowdLegend=document.createElement('div');crowdLegend.className='maplibregl-ctrl crowd-legend';crowdLegend.hidden=true;   // 칠한 색의 뜻(칠한 영역이 화면에 있을 때만)
 let eventLayer:ReturnType<typeof createEventLayer>|null=null;   // 문화행사 층(지도가 뜬 뒤 만든다)
 let busLayer:ReturnType<typeof createBusLayer>|null=null;   // bus: owns its loading, viewport culling and animation lifecycle
 // 확대/축소(+ −) 단추는 두지 않는다(2026-11-29 사용자 결정) — 휠 · 두 손가락 · 두 번 탭 확대는 그대로
@@ -806,7 +809,7 @@ map.on('load',()=>{
   // 역 이름표(캔버스 그림)를 눌렀으면 열차보다 역 — 그 아래를 지나는 열차가 먼저 골라지던 것(2026-11-28 사용성 조사 #2). 타고 가기 중엔 지금처럼 역 정보창을 열지 않는다
   const signStation=(point:{x:number,y:number})=>{if(rideAlong.active)return null;const id=overlay.stationSignAt(point);return id==null?null:byId.get(+id)??null};
   const tapStation=(st:MapStation|undefined,lngLat:Parameters<typeof showStationPopup>[1])=>{if(appBridge){if(st)appBridge.stationTap(st)}else showStationPopup(st,lngLat)};
-  map.on('click',e=>{if(rider.ride)return;if(map.queryRenderedFeatures(e.point,{layers:['stations','stations-casing']}).length)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl)openTrain(pl);else if(openEvent(e.point)){}else if(busLayer?.selectAt(e.point,{stops:!rideAlong.active})){if(busLayer.selection?.kind==='bus')followBusStart(busLayer.selection.id)}else if(!sheetBusy())closeSheet()});   // bus: 누른 버스는 따라간다 · 하는 중인 시트는 빈 곳을 눌러도 둔다   // bus: subway picking keeps priority
+  map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;if(map.queryRenderedFeatures(e.point,{layers:['stations','stations-casing']}).length)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl)openTrain(pl);else if(openEvent(e.point)){}else if(busLayer?.selectAt(e.point,{stops:!rideAlong.active})){if(busLayer.selection?.kind==='bus')followBusStart(busLayer.selection.id)}else{const view=crowdLayer?.tapAt(e.point);if(!sheetBusy())closeSheet();if(view)showCrowdTip({view,lngLat:e.lngLat})}});   // 칠한 혼잡 영역: 역 · 표지 · 열차 · 행사 · 버스 다음(빈 곳 누름처럼 시트는 닫고 말풍선만)   // bus: 누른 버스는 따라간다 · 하는 중인 시트는 빈 곳을 눌러도 둔다   // bus: subway picking keeps priority
   map.on('click','stations',e=>{if(rider.ride)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl){openTrain(pl);return}if(rideAlong.active)return;   // 타고 가기 중엔 역 정보창을 열지 않는다(열차는 위에서 그대로)
   const p=e.features![0]!.properties;tapStation(byId.get(+p.id),e.lngLat)});
   map.on('mouseenter','stations',()=>map.getCanvas().style.cursor='pointer');
@@ -824,13 +827,15 @@ map.on('load',()=>{
   map.on('moveend',sunSoon);map.on('sourcedata',e=>{if(e.sourceId==='ofm'&&e.isSourceLoaded&&e.tile)sunSoon()});
   addBasemap();
   // 서울 실시간 혼잡도 층: 바탕 이름표 · 지하철 선 밑(행사 · 열차 · 역 이름표는 위) · 자료가 있을 때만 그린다(없거나 실패면 층도 글 줄도 없음)
-  crowdLayer=createCrowdLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme()});
+  crowdLayer=createCrowdLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme(),onLegend:shown=>{crowdLegend.hidden=!shown}});
+  map.getContainer().append(crowdTip);map.on('move',()=>{if(crowdTipOn)showCrowdTip(crowdTipOn)});map.on('dragstart',()=>showCrowdTip(null));renderView(viewNode(CrowdLegend,{}),crowdLegend);
   // 문화행사 층: 역 이름표 밑 · 켜져 있을 때만 받는다(설정에서 켠 이 기기 값 그대로)
   eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme(),onLoad:()=>drawEventKinds()});eventLayer.setEnabled(eventsOn);
   // 지도 위 문화행사 단추 하나: 내 위치 단추 묶음 안(같은 테두리 · 그림자 · 사이 구분선 — 옛 + − 처럼 한 덩어리 · 2026-11-29 사용자 결정) 아래칸. 누르면 지도 행사 점 켜기 ↔ 끄기만(목록은 안 엶 — pressEvents)
   {const geoGroup=map.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-top-right>.maplibregl-ctrl-group');
    if(geoGroup)geoGroup.append(eventCtrl);else map.addControl({onAdd:()=>{const group=document.createElement('div');group.className='maplibregl-ctrl maplibregl-ctrl-group';group.append(eventCtrl);return group},onRemove:()=>eventCtrl.remove()},'top-right');
    drawEventButtons()}
+  map.addControl({onAdd:()=>crowdLegend,onRemove:()=>crowdLegend.remove()},'top-right');   // 혼잡도 범례: 내 위치 · 행사 단추 묶음 바로 아래(앱은 앱 행사 단추 아래 — syung.css)
   // bus: below subway lines, using the existing detail sheet and settings controls.
   busLayer=createBusLayer({map,phone:PHONE,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),frameMs,requestRender:()=>trainFrameSoon(0),getExitCoordinates:()=>Object.values(exits).flat() as unknown as ReturnType<BusDeps['getExitCoordinates']&{}>,onSelect:view=>{   // bus: redraw only the train canvas; reserve exit pillars
     if(appBridge){sheetUI.following=null;sheetUI.followBus=null;return appBus(view)}   // 앱 지도 모드: 웹 시트 대신 앱에(busTap · busUpdate)
