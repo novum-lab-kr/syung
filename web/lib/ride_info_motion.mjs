@@ -15,8 +15,7 @@ import sky_sleet_default from "../brand/sky-sleet.json_url.mjs";
 import sky_snow_default from "../brand/sky-snow.json_url.mjs";
 import sky_storm_default from "../brand/sky-storm.json_url.mjs";
 import sky_train_default from "../brand/sky-train.json_url.mjs";
-import { WEATHER_CACHE_MS, fetchWeather, sceneFor, weatherArt, weatherTalk } from "../map/sky_weather.mjs";
-import { nightColors } from "../map/sky_motion.mjs";
+import { WEATHER_CACHE_MS, fetchWeather, weatherTalk } from "../map/sky_weather.mjs";
 // web/lib/ride_info_motion.mts
 var player = () => globalThis.lottie;
 var FPS = 20;
@@ -150,7 +149,7 @@ function logoScene(data, yellow, night) {
 	});
 	return copy;
 }
-function startRideMotion(host, here = null) {
+function startRideMotion(host) {
 	const still = matchMedia("(prefers-reduced-motion: reduce)").matches, night = document.documentElement.dataset.theme === "dark";
 	const playing = [];
 	let alive = true, timer = 0, elapsed = 0, last = 0;
@@ -203,9 +202,6 @@ function startRideMotion(host, here = null) {
 	};
 	const boxes = {
 		land: slot("land"),
-		veil: slot("veil"),
-		fall: slot("fall"),
-		clouds: slot("clouds"),
 		logo: slot("logo")
 	};
 	boxes.logo.classList.add("login-motion");
@@ -227,18 +223,6 @@ function startRideMotion(host, here = null) {
 			});
 			run();
 			logo();
-			const weather = await fetchWeather(here);
-			if (!alive || !weather) return;
-			const scene = sceneFor(weather), names = [[boxes.fall, scene.fall], [boxes.clouds, scene.clouds ? `clouds-${scene.clouds}` : null]];
-			boxes.veil.innerHTML = `<svg viewBox="0 0 320 110" preserveAspectRatio="none" aria-hidden="true">${weatherArt(weather, night).back}</svg>`;
-			await Promise.all(names.map(async ([box, name]) => {
-				const sky = name ? await loadScene(`sky-${name}`) : null;
-				if (!alive || !sky) return;
-				const skyCopy = structuredClone(sky);
-				if (night) nightColors(skyCopy);
-				add(box, skyCopy, "xMidYMin slice");
-			}));
-			run();
 		} catch {}
 	})();
 	return () => {

@@ -876,7 +876,7 @@ function RideInfo({ info, pick }) {
 	A(() => {
 		let gone = false, stop = null;
 		__vitePreload(() => import("../lib/ride_info_motion.mjs").then((motion) => {
-			if (!gone && box.current) stop = motion.startRideMotion(box.current, info.here);
+			if (!gone && box.current) stop = motion.startRideMotion(box.current);
 		}), [], import.meta.url).catch(() => {});
 		return () => {
 			gone = true;

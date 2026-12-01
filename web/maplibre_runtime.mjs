@@ -1794,6 +1794,7 @@ var rideAlong = createRideAlong({
 		drawRideCard(host, view, actions, map, arrivalHideMe);
 	},
 	cardPad: () => appBridge ? appPad : null,
+	legState: (now) => appBridge?.rideLeg(now),
 	otherFollow: {
 		active: () => !!sheetUI.following || !!sheetUI.followBus,
 		stop: () => sheetUI.stopFollow()

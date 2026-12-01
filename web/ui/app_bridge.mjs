@@ -541,7 +541,8 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 				"status",
 				"followChanged",
 				"rideChanged",
-				"rideAlerts"
+				"rideAlerts",
+				"rideLeg"
 			]) {
 				const message = waiting.get(type);
 				if (message) state(message);
@@ -657,6 +658,16 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 			state({
 				type: "rideCard",
 				view
+			});
+		},
+		rideLeg(now) {
+			if (now || lastSent.has("rideLeg") || waiting.has("rideLeg")) state({
+				type: "rideLeg",
+				now: now && {
+					leg: now.leg,
+					step: now.step,
+					trainNo: now.trainNo
+				}
 			});
 		},
 		rideSky(at, talk) {
