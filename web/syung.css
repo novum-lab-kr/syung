@@ -44,6 +44,8 @@ html[data-theme=dark] .settings-button:hover{background:rgba(227,197,79,.12)}
 .menu-head h2{flex:1;min-width:0}
 .menu-list,.menu-page{padding:var(--space-1) 0}
 .menu-nav{margin-top:var(--space-2);padding-top:var(--space-2);border-top:1px solid var(--rule)}   /* 첫 화면: 위는 테마, 선 아래는 들어가는 목록 */
+.menu-dev{margin-top:var(--space-2);padding-top:var(--space-2);border-top:1px solid var(--rule)}   /* 목록 아래 선 + 개발자 모드 스위치(개발자 회원만 · 앱 메뉴 DevMode 와 같은 자리) */
+.menu-dev[hidden]{display:none}
 /* 테마: 하늘 그림 띠(늘) → 넓은 세그먼트(자동 · 라이트 · 다크, 아이콘 + 글, 고른 쪽 노랑 + ✓) → 지금 상태 한 줄. 안 고른 글씨도 진하게 */
 .menu-label{margin:var(--space-1) 10px var(--space-2);font-size:var(--text-12);line-height:1.5;font-weight:var(--weight-bold);color:var(--secondary)}
 .theme-seg{display:flex;margin:0 var(--space-1);padding:var(--space-1);border-radius:var(--radius-pill);background:var(--control)}

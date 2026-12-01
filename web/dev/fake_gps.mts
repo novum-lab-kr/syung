@@ -139,18 +139,37 @@ export function installFakeGps():{ mount(deps:FakeGpsDeps):void } | null {
     //  앱 지도(#app — 머리줄은 웹뷰 밖)는 앱 네이티브 실시간 안내 줄(top 66 · 왼쪽 10 · 한두 줄 — app/src/app/index.tsx notice) 아래로 내린다 · 행사 칩 줄(top 14 · 높이 36)과 아래 단추 · 타고 가기 카드(아래 116 위)는 안 닿는다
     const box = document.createElement('div');
     box.className = 'dev-fake-gps';
+    // 모양은 지도 단추 묶음(.maplibregl-ctrl-group — 종이 바탕 · 선 · 그림자)과 메뉴 스위치(.switch)를 따른다 · 색 · 글자 · 간격은 tokens.css 변수라 다크도 같이 바뀐다
     box.innerHTML = `<style>
-.dev-fake-gps{position:fixed;left:8px;top:76px;z-index:9999;background:#fff;border:1px solid #888;border-radius:8px;padding:6px 8px;font:12px/1.5 sans-serif;color:#222;box-shadow:0 2px 8px #0003;max-width:250px}
+.dev-fake-gps{position:fixed;left:10px;top:76px;z-index:9999;width:240px;box-sizing:border-box;overflow:hidden;background:var(--paper);color:var(--ink);border-radius:var(--radius-16);box-shadow:var(--shadow);font-size:var(--text-13);line-height:1.4}
 html[data-app=map] .dev-fake-gps{top:120px}
-.dev-fake-gps label{display:block}.dev-fake-gps button{font:inherit;margin:2px 2px 2px 0}.dev-fake-gps b{cursor:pointer}
-.dev-fake-gps .on{background:#222;color:#fff}.dev-fake-gps input[type=number]{width:52px}.dev-fake-gps .note{color:#555;word-break:keep-all}
-</style><b data-act="fold">가짜 GPS ▾</b><div data-part="body">
-<label><input type="checkbox" data-act="on"> 가짜 위치 켜기</label>
-<label>정확도 <input type="number" min="1" max="2000" value="10" data-act="accuracy"> m</label>
-<button type="button" data-act="pick">① 지도 눌러 옮기기</button><br>
-<button type="button" data-act="play">② 경로 따라 재생</button><select data-act="speed">${SPEEDS.map(value => `<option value="${value}">×${value}</option>`).join('')}</select>
-<label><input type="checkbox" data-act="under"> ③ 지하(같은 좌표 되풀이)</label>
-<label><input type="checkbox" data-act="cut"> ④ 위치 끊김(오류 보내기)</label>
+html[data-theme=dark] .dev-fake-gps{color-scheme:dark}
+.dev-fake-gps [data-act=fold]{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:40px;padding:0 var(--space-3);border:0;background:transparent;color:inherit;font:inherit;font-size:var(--text-14);font-weight:var(--weight-bold);text-align:left;cursor:pointer}
+.dev-fake-gps [data-part=body]{border-top:1px solid var(--rule)}
+.dev-fake-gps [data-part=body][hidden]{display:none}
+.dev-fake-gps .row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);min-height:36px;padding:0 var(--space-3);font-weight:var(--weight-semibold);cursor:pointer}
+.dev-fake-gps .row+.row,.dev-fake-gps .acts,.dev-fake-gps .acts+.row{border-top:1px solid var(--rule)}
+.dev-fake-gps input[type=checkbox]{appearance:none;flex:none;width:36px;height:22px;margin:0;border-radius:var(--radius-pill);background:radial-gradient(circle at 11px 50%,#fff 8px,transparent 8.5px) var(--rule);cursor:pointer;transition:background-color var(--duration-200)}
+html[data-theme=dark] .dev-fake-gps input[type=checkbox]:not(:checked){background-color:#3a3c40}
+.dev-fake-gps input[type=checkbox]:checked{background:radial-gradient(circle at 25px 50%,#fff 8px,transparent 8.5px) var(--syung)}
+.dev-fake-gps .unit{display:flex;align-items:center;gap:var(--space-1);color:var(--secondary);font-weight:var(--weight-regular)}
+.dev-fake-gps input[type=number],.dev-fake-gps select{height:28px;box-sizing:border-box;border:0;border-radius:var(--radius-8);background:var(--control);color:var(--ink);font:inherit;font-weight:var(--weight-semibold);font-variant-numeric:tabular-nums}
+.dev-fake-gps input[type=number]{width:60px;padding:0 var(--space-2);text-align:right}
+.dev-fake-gps select{padding:0 var(--space-1)}
+.dev-fake-gps .acts{display:grid;grid-template-columns:1fr auto;gap:var(--space-2);padding:var(--space-2) var(--space-3)}
+.dev-fake-gps .acts button{grid-column:1;height:30px;padding:0 var(--space-2);border:0;border-radius:var(--radius-10);background:var(--control);color:var(--ink);font:inherit;font-weight:var(--weight-semibold);text-align:left;cursor:pointer}
+.dev-fake-gps .acts [data-act=pick]{grid-column:1/-1}
+.dev-fake-gps .acts select{height:30px}
+.dev-fake-gps .acts button.on{background:var(--syung);color:var(--syung-ink)}
+.dev-fake-gps :focus-visible{outline:var(--focus-width-thin) solid var(--focus);outline-offset:var(--focus-offset)}
+.dev-fake-gps .note{padding:var(--space-2) var(--space-3);border-top:1px solid var(--rule);background:var(--board);color:var(--secondary);font-size:var(--text-12);font-variant-numeric:tabular-nums;word-break:keep-all}
+</style><button type="button" data-act="fold">가짜 GPS ▾</button><div data-part="body">
+<label class="row">가짜 위치 켜기<input type="checkbox" data-act="on"></label>
+<label class="row">정확도<span class="unit"><input type="number" min="1" max="2000" value="10" data-act="accuracy"> m</span></label>
+<div class="acts"><button type="button" data-act="pick">① 지도 눌러 옮기기</button>
+<button type="button" data-act="play">② 경로 따라 재생</button><select data-act="speed">${SPEEDS.map(value => `<option value="${value}">×${value}</option>`).join('')}</select></div>
+<label class="row">③ 지하(같은 좌표 되풀이)<input type="checkbox" data-act="under"></label>
+<label class="row">④ 위치 끊김(오류 보내기)<input type="checkbox" data-act="cut"></label>
 <div class="note" data-part="note"></div></div>`;
     document.body.append(box);
     const part = <T extends HTMLElement>(selector:string) => box.querySelector<T>(selector)!;
