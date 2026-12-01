@@ -271,9 +271,8 @@ export function rideLegState(step:RideStep | null, legs:readonly { type:string }
 // arrival: 도착 카드에만 — 도착 연기(components/ride_arrival.tsx)가 글을 나눠 쓴다(목적지 · 도착 시각 · 걸린 분)
 export interface RideCardView { title:string; say:string | null; sub:string; detour:boolean; image:string; flip:boolean; following:boolean; arrival?:RideArrivalParts; dev?:RideDevView; info?:RideInfoView; fix?:RideFixView }
 // info: 지하철 · 버스를 탄 동안 지도 대신 보여 주는 정보 화면(여정 전체 역 목록 · 말풍선 글 — 2026-11-25 사용자 결정)
-// here: 지금 자리를 0.1° 로 뭉갠 것([lng, lat] · 모르면 null) — 웹 풍경은 2026-12-01 부터 날씨를 안 그려 안 쓴다. 앱(app RideScenery)이 아직 이 칸으로 풍경 날씨를 물어 남겨 둔다
 // sky: 내릴 곳 날씨를 물을 자리와 그 이름(자리를 모르면 칸 없음 — 다른 곳 날씨를 보여 주지 않는다)
-export interface RideInfoView { here:[number, number] | null; list:RideListView; talk:RideTalk | null; sky?:RideSkySpot }
+export interface RideInfoView { list:RideListView; talk:RideTalk | null; sky?:RideSkySpot }
 // talk 이 null = 지하철끼리 갈아타는 동안(기다리기 단계) — 말풍선은 기다리기 카드 글(title · say · sub) 그대로
 // talk: 정보 화면의 말풍선 글(rideTalk · 2026-11-25 사용자 — 옆 목록과 겹치는 「지금 ○○ · 다음 ○○」 은 빼고 말하듯이). 글 조각마다 표시:
 // line = 손으로 그은 밑줄(color = 그 노선 · 버스 색) · bold = 밑줄 없이 살짝 크게 · 진하게 · star = 별표

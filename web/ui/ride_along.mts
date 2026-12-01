@@ -537,7 +537,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       if (!stops || ride.choosing) return card;   // 고르는 중에는 지도(정보 화면을 걷는다)
       // 이미 내렸으니 갈아타는 역 줄의 「여기서 내려요」 표는 뺀다(2026-11-26 사용자 — 타는 중의 내릴 역 표는 그대로)
       const rows = stops.rows.map((row, order) => order === stops.at && row.kind === 'stop' ? {...row, off: false} : row);
-      return {...card, info: {here: weatherSpot(), talk: null, list: {...stops, rows}}};
+      return {...card, info: {talk: null, list: {...stops, rows}}};
     }
     const {left, where} = rideProgress(transit);
     // 이번 역(정류장)을 알 때만 지도 대신 정보 화면 — 모르면(탄 열차가 지도에 없음 · 버스 위치 없음) 지도 그대로(2026-11-25 사용자 결정) · 고르는 중에는 지도(정보 화면을 걷는다)
@@ -548,7 +548,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const card = {...base, title: asked?.title ?? rideTitle(transit), sub: rideSub(ride.legs, current.leg, left, where), ...(asked ? {fix: asked.fix} : {})};
     if (!list) return card;
     const skyAt = alightSpot(transit);
-    return {...card, info: {here: weatherSpot(), talk: rideTalk(ride.legs, current.leg, left), list,
+    return {...card, info: {talk: rideTalk(ride.legs, current.leg, left), list,
       ...(skyAt ? {sky: {name: transit.to, at: skyAt}} : {})}};
   }
   // 목록의 다른 열차 이름(누르면 뜨는 확인 팝업 — 「7호선 장암행」 · 행선지를 모르면 노선만)
@@ -711,8 +711,6 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     infoScreen(on);
     labelMode();
   }
-  // 정보 화면의 날씨를 물을 자리: 마지막 내 위치를 0.1° 로 뭉갠다(타고 가는 동안 카드를 다시 그리지 않게) · 없으면 null(서울)
-  const weatherSpot = ():[number, number] | null => fix ? [Math.round(fix.spot[0] * 10) / 10, Math.round(fix.spot[1] * 10) / 10] : null;
   // 이어 가기: 이어 갈 칸이 바뀌었을 때만 적는다(경로 · 단계는 turn 이 바뀔 때만 바뀐다) · 도착 · 그만둠은 지운다
   let kept = '';
   function keep() {
