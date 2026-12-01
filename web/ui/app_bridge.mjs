@@ -200,7 +200,7 @@ function parseAppMessage(raw, facts) {
 				}
 			};
 		case "setPref":
-			if (data.key === "prebuild" || data.key === "saver" || data.key === "events") {
+			if (data.key === "prebuild" || data.key === "saver" || data.key === "events" || data.key === "crowd") {
 				if (typeof data.value !== "boolean") return bad(`${data.key} 의 value 는 참 · 거짓`);
 				return {
 					ok: true,
@@ -222,7 +222,7 @@ function parseAppMessage(raw, facts) {
 					}
 				};
 			}
-			return bad("key 는 prebuild · saver · events · speed");
+			return bad("key 는 prebuild · saver · events · crowd · speed");
 		case "skyOpen":
 			if (typeof data.open !== "boolean") return bad("open 은 참 · 거짓");
 			return {

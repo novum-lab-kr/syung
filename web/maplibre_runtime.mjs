@@ -2651,6 +2651,7 @@ function appActions() {
 			if (key === "prebuild") setPrebuild(!!value);
 			else if (key === "saver") setSaver(!!value);
 			else if (key === "events") setEvents(!!value);
+			else if (key === "crowd") setCrowd(!!value);
 			else {
 				if (modeCtl.current !== "coaster") throw Error("롤코 모드에서만 속도를 바꾼다");
 				setCoaster(true, value);
@@ -3172,6 +3173,7 @@ function setCrowd(on) {
 	settingsMenu.press("toggleCrowd", on);
 	if (!on) showCrowdTip(null);
 	crowdLayer?.setEnabled(on);
+	appBridge?.prefsChanged(prefsState());
 }
 function drawEventButtons() {
 	K(k(EventButtons, {
@@ -3304,7 +3306,8 @@ function prefsState() {
 		saver: saverOn,
 		speed: modeCtl.speed,
 		speedNote: speedNote(),
-		events: eventsOn
+		events: eventsOn,
+		crowd: crowdOn
 	};
 }
 settingsMenu.press("togglePrebuild", prebuildWant());
