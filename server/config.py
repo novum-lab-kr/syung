@@ -306,3 +306,23 @@ class CourseConfig:
                    osrm_url=_env("OSRM_URL", "http://127.0.0.1:5000").rstrip("/"),
                    cache_dir=Path(_env("SYUNG_COURSE_CACHE_DIR", "/var/lib/subway-live/course")),
                    curated_file=Path(_env("SYUNG_COURSE_CURATED", str(ROOT / "data/course/curated.json"))))
+
+
+@dataclass
+class CrowdConfig:
+    """서울 실시간 혼잡도(/api/crowd, 2026-12-01): 열린데이터광장 citydata_ppltn(OA-21778 · 한 번에 한 장소) 121곳 +
+    장소 영역(data/crowd/areas.json ← pipeline/build_crowd_areas.py). 키는 문화행사와 같은 SEOUL_OPENAPI_KEY(「일반 인증키」) —
+    없으면 빈 결과. 인구는 5분 단위로 집계돼(매뉴얼 2026-04-14판) 121곳 한 바퀴는 5분보다 자주 돌지 않는다:
+    SYUNG_CROWD_REFRESH 초(300~3600, 기본 300)."""
+    seoul_key: str = field(default="", repr=False)
+    refresh_seconds: int = 300
+    areas_file: Path = ROOT / "data" / "crowd" / "areas.json"
+
+    @classmethod
+    def from_env(cls) -> CrowdConfig:
+        try:
+            refresh = int(_env("SYUNG_CROWD_REFRESH", "300"))
+        except ValueError:
+            refresh = 300
+        return cls(seoul_key=_env("SEOUL_OPENAPI_KEY", "").strip(), refresh_seconds=min(3600, max(300, refresh)),
+                   areas_file=Path(_env("SYUNG_CROWD_AREAS", str(ROOT / "data/crowd/areas.json"))))
