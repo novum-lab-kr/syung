@@ -23,8 +23,8 @@ export default meta;
 const LINE2 = '#00a84d', NEW = '#d4003b';
 const CHIPS:StationChip[] = [{ name: '2호선', color: LINE2 }, { name: '신분당선', color: NEW }];
 const CARDS:ArrivalCard[] = [
-  { line: '2호선', direction: '내선', toward: '역삼 방면', color: LINE2, rows: [{ text: '곧 도착', destination: '성수', express: false, last: false }, { text: '3분', destination: '잠실', express: false, last: false }] },
-  { line: '신분당선', direction: '상행', toward: '', color: NEW, rows: [{ text: '5분', destination: '신사', express: true, last: false }, { text: '12분', destination: '신사', express: false, last: true }] },
+  { line: '2호선', direction: '내선', toward: '역삼 방면', color: LINE2, rows: [{ text: '곧 도착', destination: '성수', express: false, last: false }, { text: '3분 후', destination: '잠실', express: false, last: false }] },
+  { line: '신분당선', direction: '상행', toward: '', color: NEW, rows: [{ text: '5분 후', destination: '신사', express: true, last: false }, { text: '12분 후', destination: '신사', express: false, last: true }] },
 ];
 const EXITS = [{ ref: '1', wheelchair: false }, { ref: '2', wheelchair: true }, { ref: '10-1', wheelchair: false }];
 const LONG = '이름이 아주 아주 아주 길어서 한 줄에 다 들어가지 않는 경우의 제목입니다';
