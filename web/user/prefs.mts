@@ -4,11 +4,12 @@
 // 다른 화면 파일을 import 하지 않는다(본체가 만들어 테마에 넘긴다).
 import { USER_PREFERENCES } from '../modes/index.mts';
 
-export const PREF_KEYS = Object.freeze({ themeChoice: 'subway-theme', mapColor: 'subway-map-color', prebuild: 'subway-prebuild', saver: 'subway-saver', events: 'subway-events' });
+export const PREF_KEYS = Object.freeze({ themeChoice: 'subway-theme', mapColor: 'subway-map-color', prebuild: 'subway-prebuild', saver: 'subway-saver', events: 'subway-events', crowd: 'subway-crowd' });
 // 이 기기에만 두는 항목(모드 설정과 섞지 않는다): 도시 건물 미리 짓기 켬 · 끔(덕배 2026-10-12: 휴대폰 발열 비교 버튼, 없으면 휴대폰 끔 · 컴퓨터 켬)
 // 절전: 켜면 움직임(열차 층 · 이름표 · 따라가기 · 버스)을 1초 20번으로 그린다(덕배 2026-10-23: 발열 · 배터리 — 기본은 꺼짐, 30번 그대로)
 // 문화행사 층: 켜면 오늘 하는 서울 문화행사를 지도에(2026-11-29 사용자 결정 · 기본 꺼짐 — map/events.mts)
-export const DEVICE_PREFERENCES = Object.freeze({ prebuild: Object.freeze(['on', 'off']), saver: Object.freeze(['on', 'off']), events: Object.freeze(['on', 'off']) });
+// 혼잡도 층: 끄면 지도의 혼잡 색 · 이름표 · 누르면 안내를 숨긴다(2026-12-01 사용자 · 기본 켬 — map/crowd.mts)
+export const DEVICE_PREFERENCES = Object.freeze({ prebuild: Object.freeze(['on', 'off']), saver: Object.freeze(['on', 'off']), events: Object.freeze(['on', 'off']), crowd: Object.freeze(['on', 'off']) });
 
 type PrefKey = keyof typeof PREF_KEYS;
 // 항목마다 고를 수 있는 값

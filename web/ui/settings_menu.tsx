@@ -9,7 +9,7 @@ import { DrawerHead } from '../components/drawer.tsx';
 import { AccountRows, CityModes, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from '../components/settings.tsx';
 import type { ModeRowId, ModeSwitchId, ThemeNote } from '../components/settings.tsx';
 
-type SwitchId = ModeSwitchId | 'togglePrebuild' | 'toggleSaver' | 'toggleEvents';
+type SwitchId = ModeSwitchId | 'togglePrebuild' | 'toggleSaver' | 'toggleEvents' | 'toggleCrowd';
 type RowId = ModeRowId;
 export type { ThemeNote };
 interface Handlers {
@@ -23,7 +23,7 @@ interface MenuState {
   theme?:string; themeNote:ThemeNote; sky:{ html:string; night:boolean; label?:string };   // label: 날씨 한 줄(있으면 하늘 그림이 그림 역할 aria-label)
 }
 
-const SWITCHES:SwitchId[] = ['toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleEvents'];
+const SWITCHES:SwitchId[] = ['toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleEvents', 'toggleCrowd'];
 let state:MenuState = {
   pressed: Object.fromEntries(SWITCHES.map(id => [id, false])) as Record<SwitchId, boolean>,
   hidden: { starcraftRace: true, nationRow: true, coasterSpeed: true },
@@ -34,7 +34,7 @@ const handlers:Handlers = { switches: {} };
 const Modes = () => <CityModes pressed={state.pressed} hidden={state.hidden} race={state.race} nation={state.nation} speed={state.speed} speedNote={state.speedNote} icons={state.icons}
   onSwitch={id => handlers.switches[id]?.()} onRace={race => handlers.race?.(race)} onNation={nation => handlers.nation?.(nation)} onSpeed={speed => handlers.speed?.(speed)} />;
 const Device = () => <DeviceSettings prebuild={state.pressed.togglePrebuild} saver={state.pressed.toggleSaver} onPrebuild={() => handlers.switches.togglePrebuild?.()} onSaver={() => handlers.switches.toggleSaver?.()} />;
-const MapLayers = () => <MapLayerSettings events={state.pressed.toggleEvents} onEvents={() => handlers.switches.toggleEvents?.()} />;
+const MapLayers = () => <MapLayerSettings events={state.pressed.toggleEvents} crowd={state.pressed.toggleCrowd} onEvents={() => handlers.switches.toggleEvents?.()} onCrowd={() => handlers.switches.toggleCrowd?.()} />;
 const Theme = () => <ThemePicker theme={state.theme} note={state.themeNote} sky={state.sky} onPick={choice => handlers.theme?.(choice)} />;
 
 const roots:[Element | null, () => ComponentChildren][] = [

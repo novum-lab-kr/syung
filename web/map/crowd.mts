@@ -176,15 +176,16 @@ function labelData(body:CrowdResponse | null) {
 }
 
 // 본체가 넘기는 것(이 파일이 쓰는 칸만)
-export interface CrowdLayerOptions { map:MapLibre; fetcher:typeof fetch; theme:Theme; onLoad?:()=>void }
+export interface CrowdLayerOptions { map:MapLibre; fetcher:typeof fetch; theme:Theme; enabled?:boolean; onLoad?:()=>void }
 const SOURCE = 'crowd', LABEL_SOURCE = 'crowd-label';
 export const CROWD_LAYERS = ['crowd-fill', 'crowd-line', 'crowd-label'] as const;
 const REFRESH_MS = 5 * 60 * 1000;   // 서버가 5분마다 한 바퀴 모으니 그보다 자주 받지 않는다
 const STALE_MS = 30 * 60 * 1000;   // 이만큼 못 받으면 받아 둔 것을 버린다(서버 STALE_SECONDS 와 같은 30분 — 묵은 「지금」을 보이지 않게)
 const FILTER:FilterSpecification = ['>=', ['get', 'level'], PAINTED_FROM];
 
-export function createCrowdLayer({ map, fetcher, theme, onLoad }:CrowdLayerOptions) {
-  let body:CrowdResponse | null = null, fetchedAt = 0, loading:Promise<void> | null = null, added = false, alpha = 1, now:Theme = theme;
+export function createCrowdLayer({ map, fetcher, theme, enabled: on = true, onLoad }:CrowdLayerOptions) {
+  let body:CrowdResponse | null = null, fetchedAt = 0, loading:Promise<void> | null = null, added = false, alpha = 1, now:Theme = theme, enabled = on;
+  const visibility = () => enabled ? 'visible' as const : 'none' as const;
   function addLayers() {
     if (added) return;
     added = true;
@@ -194,11 +195,11 @@ export function createCrowdLayer({ map, fetcher, theme, onLoad }:CrowdLayerOptio
     // 칠하기 · 테두리는 바탕 이름표 아래(지하철 선 · 역 · 행사 · 열차 · 경로 보기 가림막은 위) · 이름표는 바탕 이름표 위 · 지하철 선 아래
     const ground = map.getLayer('bm-label-water') ? 'bm-label-water' : map.getLayer('routes') ? 'routes' : undefined;
     const top = map.getLayer('routes') ? 'routes' : undefined;
-    map.addLayer({ id: CROWD_LAYERS[0], type: 'fill', source: SOURCE, filter: FILTER, paint: { 'fill-color': paint.color, 'fill-opacity': paint.fillOpacity } }, ground);
-    map.addLayer({ id: CROWD_LAYERS[1], type: 'line', source: SOURCE, filter: FILTER,
+    map.addLayer({ id: CROWD_LAYERS[0], type: 'fill', source: SOURCE, filter: FILTER, layout: { visibility: visibility() }, paint: { 'fill-color': paint.color, 'fill-opacity': paint.fillOpacity } }, ground);
+    map.addLayer({ id: CROWD_LAYERS[1], type: 'line', source: SOURCE, filter: FILTER, layout: { visibility: visibility() },
       paint: { 'line-color': paint.color, 'line-opacity': 0.75, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 14, 1.4, 17, 2.2] } }, ground);
     map.addLayer({ id: CROWD_LAYERS[2], type: 'symbol', source: LABEL_SOURCE, filter: FILTER, minzoom: 14,
-      layout: { 'text-field': paint.text, 'text-font': ['Noto Sans Bold'], 'text-size': 11.5, 'symbol-placement': 'point', 'text-padding': 6, 'symbol-sort-key': ['get', 'size'] },
+      layout: { 'text-field': paint.text, 'text-font': ['Noto Sans Bold'], 'text-size': 11.5, 'symbol-placement': 'point', 'text-padding': 6, 'symbol-sort-key': ['get', 'size'], visibility: visibility() },
       paint: { 'text-color': LABEL[now].color, 'text-halo-color': LABEL[now].halo, 'text-halo-width': 1.6, 'text-opacity': alpha } }, top);
   }
   function show(next:CrowdResponse | null) {
@@ -236,9 +237,15 @@ export function createCrowdLayer({ map, fetcher, theme, onLoad }:CrowdLayerOptio
     arriveAt(lat:number, lng:number, arriveMs:number) { return crowdArriveView(crowdAt(current(), lat, lng), arriveMs) },
     // 지도에서 누른 자리(화면 좌표)의 칠한 영역 한 줄(지금 + 다음 바뀌는 때) — 칠한 곳이 아니면 null
     tapAt(point:{ x:number; y:number }) {
-      if (!map.getLayer(CROWD_LAYERS[0])) return null;
+      if (!enabled || !map.getLayer(CROWD_LAYERS[0])) return null;
       const hits = map.queryRenderedFeatures([point.x, point.y], { layers: [CROWD_LAYERS[0]] }).map(feature => feature.properties as { code?:unknown; size?:unknown });
       return crowdNowView(pickedPlace(current(), hits));
+    },
+    // 지도에 그리기 켬 · 끔(설정 「지도에 보기 · 혼잡도」) — 끄면 칠하기 · 테두리 · 이름표를 숨기고 누르면 안내도 없다. 받기는 계속(역 시트 · 장소 카드 · 길찾기 글 한 줄이 같은 자료를 쓴다)
+    get enabled() { return enabled },
+    setEnabled(next:boolean) {
+      enabled = next;
+      for (const id of CROWD_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility());
     },
     // 흐림 정도(1 = 그대로 — 길찾기 경로 보기 때 이름표만. 칠하기는 경로 보기 가림막 아래라 같이 물러난다)
     setFade(next:number) { alpha = next; if (map.getLayer(CROWD_LAYERS[2])) map.setPaintProperty(CROWD_LAYERS[2], 'text-opacity', alpha) },

@@ -826,7 +826,7 @@ map.on('load',()=>{
   map.on('moveend',sunSoon);map.on('sourcedata',e=>{if(e.sourceId==='ofm'&&e.isSourceLoaded&&e.tile)sunSoon()});
   addBasemap();
   // 서울 실시간 혼잡도 층: 바탕 이름표 · 지하철 선 밑(행사 · 열차 · 역 이름표는 위) · 자료가 있을 때만 그린다(없거나 실패면 층도 글 줄도 없음)
-  crowdLayer=createCrowdLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme()});
+  crowdLayer=createCrowdLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme(),enabled:crowdOn});
   map.getContainer().append(crowdTip);map.on('move',()=>{if(crowdTipOn)showCrowdTip(crowdTipOn)});map.on('dragstart',()=>showCrowdTip(null));
   // 문화행사 층: 역 이름표 밑 · 켜져 있을 때만 받는다(설정에서 켠 이 기기 값 그대로)
   eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme(),onLoad:()=>drawEventKinds()});eventLayer.setEnabled(eventsOn);
@@ -1095,13 +1095,15 @@ function setPrebuild(on:boolean){prebuildOn=on;prefs.set('prebuild',on?'on':'off
 // 절전 버튼: 바꾸면 이 기기에 저장, 바로 다음 프레임부터
 function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.press('toggleSaver',on);trainFrameSoon(0);appBridge?.prefsChanged(prefsState())}
 // 문화행사 층 스위치: 바꾸면 이 기기에 저장 · 켜면 그때 받는다 — 앱의 setPref events 도 같은 길(prefsState.events)
-let eventsOn=prefs.get('events')==='on';
+let eventsOn=prefs.get('events')==='on';let crowdOn=prefs.get('crowd')!=='off';   // 혼잡도 층은 기본 켬(끔으로 고른 때만 끔)
 // 끌 때 떠 있는 오늘 행사 목록도 같이 닫는다(숨긴 점의 목록이 남지 않게 · 단추 · 메뉴 · 앱 setPref 모두 이 길)
 function setEvents(on:boolean){if(!on&&eventListShown())closeSheet();eventsOn=on;prefs.set('events',on?'on':'off');menu.press('toggleEvents',on);if(!on)eventLayer?.setKind('all');eventLayer?.setEnabled(on);drawEventButtons();drawEventKinds();appBridge?.prefsChanged(prefsState())}
 // 지도 위 문화행사 단추 칸(내 위치 단추 묶음 안 · 그리기는 components/map_controls.tsx EventButtons — 메뉴 스위치와 같은 값)
 const eventCtrl=document.createElement('span');eventCtrl.className='event-ctrl';   // 내 위치 묶음 안에 넣는 칸(display:contents — 단추만 묶음의 한 칸이 된다)
 // 누르면 지도 행사 점 보이기 ↔ 숨기기만(메뉴 「문화행사」 스위치와 같은 setEvents · 2026-11-30 사용자 「단추가 보였다 켜졌다 기능만」). 목록은 지도 위 분류 칸(전체 포함)을 누를 때 열린다
 function pressEvents(){setEvents(!eventsOn)}
+// 혼잡도 층(설정 「지도에 보기 · 혼잡도」 · 기본 켬 — 끄면 지도 색 · 이름표 · 누르면 안내만 숨김, 역 시트 · 길찾기 글 한 줄은 그대로)
+function setCrowd(on:boolean){crowdOn=on;prefs.set('crowd',on?'on':'off');menu.press('toggleCrowd',on);if(!on)showCrowdTip(null);crowdLayer?.setEnabled(on)}
 function drawEventButtons(){renderView(viewNode(EventButtons,{on:eventsOn,onPress:pressEvents}),eventCtrl)}
 // 오늘 행사 목록(아래 시트): 내 위치(없으면 지도 가운데)에서 가까운 차례 · 아직 안 받았으면 받는다(층이 꺼져 있어도) · 줄을 누르면 목록 위에 그 행사 모달(닫으면 목록 그대로)
 function openEventList(){const layer=eventLayer;if(!layer||appBridge)return;   // 앱 지도 모드: 목록은 앱이 제 시트로
@@ -1139,8 +1141,8 @@ function closeEventModal(){clearEventModal(eventModalBox)}
 function showEventModal(event:DayEvent){if(appBridge)return;clearEventModal(eventModalBox);   // 앱 지도 모드: 행사 창은 앱이(누름은 eventTap)
   drawEventModal(eventModalBox,{view:eventModalView(event),onRoute:()=>{closeEventModal();routeToEvent(event)},onClose:closeEventModal})}
 function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn}}
-menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleEvents',eventsOn);
-menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn)}});
+menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleEvents',eventsOn);menu.press('toggleCrowd',crowdOn);
+menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn),toggleCrowd:()=>setCrowd(!crowdOn)}});
 // ---- settings (header hamburger → right drawer): on/off switches ----
 {
   map.on('zoom',syncZoomOut);syncZoomOut();   // 축소하면 기본 지하철
