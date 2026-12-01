@@ -41,7 +41,7 @@ const ride = {type: 'ride', line: '2호선', stations: [1, 2, 3], trainNo: null}
 const bus = {type: 'bus', path: [[127, 37.5], [127.01, 37.51]], route: '472'};
 // ready 에 싣는 지도 상태(다리 v2) — 시험용 가짜 값
 const theme = {choice: 'auto', theme: 'light', note: '지금은 낮이라 밝게'};
-const prefs = {prebuild: false, saver: false, speed: 1, speedNote: '실시간', events: false};
+const prefs = {prebuild: false, saver: false, speed: 1, speedNote: '실시간', events: false, crowd: true};
 const info = (mode = 'basic', modes = ['basic', 'simcity', 'coaster'], ride = null) => ({mode, modes, colors: {'2호선': '#00A84D'}, theme, prefs, ride});
 
 test('앱 → 지도 메시지: 글자(JSON) · 객체 모두 받고 칸을 검사한다', () => {
@@ -130,6 +130,7 @@ test('다리 v2 앱 → 지도: 새 명령의 칸 검사', () => {
   assert.deepEqual(ok({type: 'setPref', key: 'saver', value: true}).command, {type: 'setPref', key: 'saver', value: true});
   assert.deepEqual(ok({type: 'setPref', key: 'speed', value: 20}).command, {type: 'setPref', key: 'speed', value: 20});
   assert.deepEqual(ok({type: 'setPref', key: 'events', value: true}).command, {type: 'setPref', key: 'events', value: true});   // 문화행사 층(2026-11-29 더하기만)
+  assert.deepEqual(ok({type: 'setPref', key: 'crowd', value: false}).command, {type: 'setPref', key: 'crowd', value: false});   // 혼잡도 층(2026-12-01 더하기만)
   assert.deepEqual(ok({type: 'skyOpen', open: false}).command, {type: 'skyOpen', open: false});
   assert.deepEqual(ok({type: 'busRoute', routeId: '100100118'}).command, {type: 'busRoute', routeId: '100100118'});
   assert.deepEqual(ok({type: 'busStopView', what: 'follow'}).command, {type: 'busStopView', what: 'follow'});
@@ -138,7 +139,7 @@ test('다리 v2 앱 → 지도: 새 명령의 칸 검사', () => {
     {type: 'watchTrain', id: ''}, {type: 'followTrain', id: 3}, {type: 'followBus'},
     {type: 'startRide', id: 'x'}, {type: 'startRide', id: 'x', seat: {car: 0, row: 1, side: 1}}, {type: 'startRide', id: 'x', seat: {car: 1, row: 1.5, side: 1}},
     {type: 'startRide', id: 'x', seat: {car: 1, row: 1, side: 0}},
-    {type: 'setPref', key: 'prebuild', value: 'on'}, {type: 'setPref', key: 'events', value: 'on'}, {type: 'setPref', key: 'speed', value: 3}, {type: 'setPref', key: 'volume', value: 1},
+    {type: 'setPref', key: 'prebuild', value: 'on'}, {type: 'setPref', key: 'events', value: 'on'}, {type: 'setPref', key: 'crowd', value: 1}, {type: 'setPref', key: 'speed', value: 3}, {type: 'setPref', key: 'volume', value: 1},
     {type: 'skyOpen', open: 1}, {type: 'busRoute'}, {type: 'busStopView', what: 'map'},
   ]) {
     const result = ok(bad);
@@ -157,8 +158,9 @@ test('다리 v2: 지도에 없는 일은 failed · 있는 일은 그대로 넘�
   bridge.receive({type: 'startRide', id: 'a', seat: {car: 2, row: 3, side: 1}});
   bridge.receive({type: 'setPref', key: 'speed', value: 5});
   bridge.receive({type: 'setPref', key: 'events', value: true});
+  bridge.receive({type: 'setPref', key: 'crowd', value: false});
   bridge.receive({type: 'busStopView', what: 'route'});
-  assert.deepEqual(done, [['ride', 'a', {car: 2, row: 3, side: 1}], ['speed', 5], ['events', true], ['stop', 'route']]);
+  assert.deepEqual(done, [['ride', 'a', {car: 2, row: 3, side: 1}], ['speed', 5], ['events', true], ['crowd', false], ['stop', 'route']]);
   const quiet = console.error;console.error = () => {};
   try { bridge.receive({type: 'skyOpen', open: true}) } finally { console.error = quiet }
   assert.equal(sent.pop().code, 'failed');

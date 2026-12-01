@@ -891,7 +891,7 @@ function appActions(){return {
   startRide:(id:string,seat:{car:number;row:number;side:number})=>{if(!canRide())throw Error('롤코 모드에서만 탈 수 있다');if(rider.ride)throw Error('이미 타는 중');if(!hasTrain(id))throw Error('지금 지도에 없는 열차');
     rider.seat=seat;startRide(id)},
   stopRide:()=>stopRide(false),   // 내려도 웹 열차 시트는 열지 않는다(앱이 연다)
-  setPref:(key:string,value:boolean|number)=>{if(key==='prebuild')setPrebuild(!!value);else if(key==='saver')setSaver(!!value);else if(key==='events')setEvents(!!value);
+  setPref:(key:string,value:boolean|number)=>{if(key==='prebuild')setPrebuild(!!value);else if(key==='saver')setSaver(!!value);else if(key==='events')setEvents(!!value);else if(key==='crowd')setCrowd(!!value);
     else{if(modeCtl.current!=='coaster')throw Error('롤코 모드에서만 속도를 바꾼다');void setCoaster(true,value as number)}},   // 웹도 속도 단추는 롤코 모드에서만 보인다
   skyOpen:(open:boolean)=>{if(open)void theme.openSky(false);else theme.closeSky()},   // 날씨를 받아 sky 를 다시 보낸다(움직임은 앱이 그린다)
   closeBus:()=>needBus().clearSelection(),
@@ -1103,7 +1103,7 @@ const eventCtrl=document.createElement('span');eventCtrl.className='event-ctrl';
 // 누르면 지도 행사 점 보이기 ↔ 숨기기만(메뉴 「문화행사」 스위치와 같은 setEvents · 2026-11-30 사용자 「단추가 보였다 켜졌다 기능만」). 목록은 지도 위 분류 칸(전체 포함)을 누를 때 열린다
 function pressEvents(){setEvents(!eventsOn)}
 // 혼잡도 층(설정 「지도에 보기 · 혼잡도」 · 기본 켬 — 끄면 지도 색 · 이름표 · 누르면 안내만 숨김, 역 시트 · 길찾기 글 한 줄은 그대로)
-function setCrowd(on:boolean){crowdOn=on;prefs.set('crowd',on?'on':'off');menu.press('toggleCrowd',on);if(!on)showCrowdTip(null);crowdLayer?.setEnabled(on)}
+function setCrowd(on:boolean){crowdOn=on;prefs.set('crowd',on?'on':'off');menu.press('toggleCrowd',on);if(!on)showCrowdTip(null);crowdLayer?.setEnabled(on);appBridge?.prefsChanged(prefsState())}
 function drawEventButtons(){renderView(viewNode(EventButtons,{on:eventsOn,onPress:pressEvents}),eventCtrl)}
 // 오늘 행사 목록(아래 시트): 내 위치(없으면 지도 가운데)에서 가까운 차례 · 아직 안 받았으면 받는다(층이 꺼져 있어도) · 줄을 누르면 목록 위에 그 행사 모달(닫으면 목록 그대로)
 function openEventList(){const layer=eventLayer;if(!layer||appBridge)return;   // 앱 지도 모드: 목록은 앱이 제 시트로
@@ -1140,7 +1140,7 @@ const eventModalBox=document.createElement('div');document.body.append(eventModa
 function closeEventModal(){clearEventModal(eventModalBox)}
 function showEventModal(event:DayEvent){if(appBridge)return;clearEventModal(eventModalBox);   // 앱 지도 모드: 행사 창은 앱이(누름은 eventTap)
   drawEventModal(eventModalBox,{view:eventModalView(event),onRoute:()=>{closeEventModal();routeToEvent(event)},onClose:closeEventModal})}
-function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn}}
+function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn,crowd:crowdOn}}
 menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleEvents',eventsOn);menu.press('toggleCrowd',crowdOn);
 menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn),toggleCrowd:()=>setCrowd(!crowdOn)}});
 // ---- settings (header hamburger → right drawer): on/off switches ----
