@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Sheet, SheetButton } from '../components/Sheet';
+import { CROWD_COLORS, crowdNowAt, type CrowdNowView } from '../data/crowd';
 import { arrivalCards, fetchArrivals, seoulTime, type ArrivalCard, type ArrivalsAnswer } from '../data/arrivals';
 import { fetchCourse, type CourseView } from '../data/events';
 import { loadExits, type ExitItem } from '../data/exits';
@@ -23,6 +24,7 @@ export function StationSheet({ station, colors, onClose, onPick }: Props) {
   const [exits, setExits] = useState<ExitItem[]>([]);
   const [course, setCourse] = useState<{ id: number; view: CourseView | null } | null>(null);   // 받은 역 id 와 함께(다른 역 답은 안 그린다)
   const [now, setNow] = useState(() => Date.now());
+  const [crowd, setCrowd] = useState<{ id: number; view: CrowdNowView | null } | null>(null);   // 역 자리 혼잡도 한 줄(받은 역 id 와 함께 · 자료 없으면 view null)
 
   useEffect(() => {
     const controller = new AbortController();
@@ -35,8 +37,10 @@ export function StationSheet({ station, colors, onClose, onPick }: Props) {
     // 「오늘 뭐 하지?」: 역 근처 오늘 행사(웹 popups.mts 와 같이 도착 정보와 따로 받고 · 못 받음 · 0곳이면 칸을 숨긴다)
     let alive = true;
     fetchCourse(station.id).then((view) => { if (alive) setCourse({ id: station.id, view }); }).catch(() => undefined);
+    // 서울 실시간 혼잡도(웹 popups.mts crowd — 역이 드는 가장 작은 영역의 지금 한 줄 · 없으면 안 그림 · 지도 「혼잡도」 스위치와 상관없이)
+    crowdNowAt(station.lat, station.lon).then((view) => { if (alive) setCrowd({ id: station.id, view }); }).catch(() => undefined);
     return () => { alive = false; controller.abort(); clearTimeout(skeleton); };
-  }, [station.id, station.name]);
+  }, [station.id, station.name, station.lat, station.lon]);
 
   const ready = load.kind === 'ready';
   useEffect(() => {
@@ -50,7 +54,7 @@ export function StationSheet({ station, colors, onClose, onPick }: Props) {
   if (load.kind === 'waiting') return null;
   return (
     <Sheet onClose={onClose}>
-      <Head theme={theme} station={station} colors={colors} sub={subtitle(load)} onPick={onPick} />
+      <Head theme={theme} station={station} colors={colors} sub={subtitle(load)} crowd={crowd?.id === station.id ? crowd.view : null} onPick={onPick} />
       {load.kind === 'failed' ? null : <SectionTitle theme={theme} title="곧 오는 열차" />}
       {load.kind === 'loading' ? <Skeleton theme={theme} rows={Math.min(4, Math.max(2, station.lines.length * 2))} /> : null}
       {load.kind === 'ready' && cards.length ? <View style={styles.cards}>{cards.map((card) => <Card key={`${card.line}|${card.direction}`} theme={theme} card={card} color={colors[card.line] ?? theme.literal.lineFallback} />)}</View> : null}
@@ -82,7 +86,7 @@ function subtitle(load: Load): string {
 
 const bodyFont = (theme: Theme) => ({ fontFamily: theme.font.body });
 
-function Head({ theme, station, colors, sub, onPick }: { theme: Theme; station: StationInfo; colors: LineColors; sub: string; onPick(end: 'from' | 'to'): void }) {
+function Head({ theme, station, colors, sub, crowd, onPick }: { theme: Theme; station: StationInfo; colors: LineColors; sub: string; crowd: CrowdNowView | null; onPick(end: 'from' | 'to'): void }) {
   return (
     <>
       <View style={styles.chips}>
@@ -97,12 +101,25 @@ function Head({ theme, station, colors, sub, onPick }: { theme: Theme; station: 
         })}
       </View>
       <Text style={[styles.name, { color: theme.color.ink, fontFamily: theme.font.round }]} accessibilityRole="header">{station.name}</Text>
+      {crowd ? <CrowdLine theme={theme} view={crowd} /> : null}
       <Text style={[styles.sub, bodyFont(theme), { color: theme.name === 'dark' ? theme.color.secondary : sheetColors.nowLight }]}>{sub}</Text>
       <View style={styles.journey}>
         <SheetButton label="여기서 출발" onPress={() => onPick('from')} />
         <SheetButton label="여기로 도착" primary onPress={() => onPick('to')} />
       </View>
     </>
+  );
+}
+
+// 혼잡도 한 줄: web/components/crowd_line.tsx CrowdNowLine + syung.css p.crowd-line(점 10px · 둘레 2px 28% · 14px · 이름 · 단계만 굵게)
+function CrowdLine({ theme, view }: { theme: Theme; view: CrowdNowView }) {
+  const dot = CROWD_COLORS[theme.name][view.level] ?? theme.color.muted;
+  const bold = { color: theme.color.ink, fontWeight: tokens.weight.bold };
+  return (
+    <View style={styles.crowd}>
+      <View style={[styles.crowdDot, { backgroundColor: dot, boxShadow: `0 0 0 2px ${dot}47` }]} />
+      <Text style={[styles.crowdText, bodyFont(theme), { color: theme.color.muted }]}><Text style={bold}>{view.name}</Text> 지금 <Text style={bold}>{view.levelName}</Text>{view.next ? ` · ${view.next}` : ''}</Text>
+    </View>
   );
 }
 
@@ -159,6 +176,9 @@ const styles = StyleSheet.create({
   chipText: { fontSize: tokens.text['12.5'], fontWeight: tokens.weight.bold },
   name: { fontSize: tokens.text[26], lineHeight: 33, marginTop: tokens.space[1], marginBottom: 2 },
   sub: { fontSize: tokens.text[14], lineHeight: 17 },
+  crowd: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: tokens.space[2] - 2, marginBottom: 2 },   // 웹 margin-top 8px — 이름 아래 여백 2px 를 뺀다
+  crowdDot: { width: 10, height: 10, borderRadius: 5 },
+  crowdText: { flexShrink: 1, fontSize: tokens.text[14], lineHeight: 19 },
   journey: { flexDirection: 'row', gap: tokens.space[2], marginTop: 14 },   // 웹의 아래 여백 4px 은 다음 제목 위 14px 과 겹쳐 사라진다
   section: { marginTop: 14, paddingBottom: tokens.space[1], fontSize: tokens.text[12], lineHeight: 15, fontWeight: tokens.weight.bold, borderBottomWidth: 1 },
   cards: { marginTop: tokens.space[2], gap: tokens.space[2] },
