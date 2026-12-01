@@ -85,6 +85,7 @@ export function createRideLog(deps:RideLogDeps):RideLog {
   let queue = load(), sending = false, stopped = false;   // 쌓인 것은 개발자 회원으로 알려진 뒤에만 보낸다(setDeveloper)
   const save = () => { try { deps.storage?.setItem(RIDE_LOG_KEY, JSON.stringify(queue)); } catch { /* 저장소가 차거나 막힘: 메모리에만 두고 보낸다 */ } };
   let ride:string | null = null, lastState = '', answered:RideAnswer | null = null, gpsAt = 0, developer = false;
+  let generation = 0;   // 기록을 지울 때마다 올린다 — 보내는 도중에 지우고 새로 쌓였으면, 늦게 온 옛 응답이 새 큐를 건드리지 않게
   let lastFix:{ t:number; lat:number; lng:number; acc:number } | null = null;
   const motion:{ bins:(number | null)[][]; cur:MotionCell | null; off:(() => void) | null; turn:number } = {bins: [], cur: null, off: null, turn: 0};
   let flushOff:(() => void) | null = null, motionOff:(() => void) | null = null;
@@ -101,9 +102,10 @@ export function createRideLog(deps:RideLogDeps):RideLog {
   async function flush() {
     if (sending || stopped || !developer || !queue.length || !deps.online()) return;
     sending = true;
-    const batch = queue.slice(0, batchSize(queue));
+    const batch = queue.slice(0, batchSize(queue)), startedIn = generation;
     try {
       const reply = await deps.send(RIDE_URL, {method: 'POST', credentials: 'same-origin', headers: CHANGE, body: JSON.stringify({events: batch})});
+      if (startedIn !== generation) return;   // 보내는 사이 기록이 지워졌다 — 이 응답은 새 큐와 상관없다
       // 401 · 403: 서버는 개발자 회원만 받는다
       if (reply.status === 401) { quit(); deps.forbidden?.(); return; }   // 로그인이 끝났다 — 더 보내지 않는다(쌓인 것은 다음 로그인 때)
       if (reply.status === 403) { quit(); queue = []; save(); deps.forbidden?.(); return; }   // 개발자가 아니다 — 받아 줄 곳이 없으니 기기 기록도 지운다
@@ -199,7 +201,7 @@ export function createRideLog(deps:RideLogDeps):RideLog {
       if (on) { if (queue.length) flushing(); return; }
       stopMotion();
       flushOff?.(); flushOff = null;
-      ride = null; lastFix = null; queue = [];
+      ride = null; lastFix = null; queue = []; generation++;
       try { deps.storage?.removeItem?.(RIDE_LOG_KEY); deps.storage?.removeItem?.(LEGACY_DEVICE_KEY); } catch { /* 막힌 저장소 */ }
     },
     get developer() { return developer; },

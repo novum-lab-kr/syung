@@ -224,3 +224,29 @@ test('보내기 묶음: 500개 · 센서 40개까지 · 200 · 400 · 413 만 �
   assert.deepEqual(chunks.map(chunk => chunk.length), [1400, 100]);
   assert.equal(chunks[0][0], 0);
 });
+
+test('보내는 도중 로그아웃 → 다시 개발자 로그인 → 새 기록이 쌓인 뒤 옛 응답이 와도 새 기록은 남는다', async () => {
+  const box = rig();
+  let answer = null;
+  box.deps.send = () => new Promise(done => { answer = status => done({status}); });
+  const log = createRideLog(box.deps);
+  log.setDeveloper(true);
+  log.begin(SUBWAY);
+  box.fire(FLUSH_MS); await box.settle();   // 옛 기록을 보내는 중(응답 대기)
+  log.setDeveloper(false);
+  log.setDeveloper(true);
+  log.begin(SUBWAY);
+  const fresh = box.saved().length;
+  assert.ok(fresh >= 1);
+  answer(200); await box.settle();
+  assert.equal(box.saved().length, fresh, '옛 응답이 새 큐를 잘라 내지 않는다');
+
+  answer = null;
+  box.fire(FLUSH_MS); await box.settle();
+  log.setDeveloper(false);
+  log.setDeveloper(true);
+  log.begin(SUBWAY);
+  answer(403); await box.settle();
+  assert.equal(box.deps.gone ?? 0, 0, '옛 403 이 새 로그인을 멈추지 않는다');
+  assert.equal(log.recording, true);
+});
