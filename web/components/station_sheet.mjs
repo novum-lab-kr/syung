@@ -36,33 +36,50 @@ function Head({ name, chips, sub, crowd }) {
 		})
 	] });
 }
-function Card({ card }) {
+function splitTime(text) {
+	const found = /^(\d+분) 후$/.exec(text);
+	return found?.[1] ? {
+		big: found[1],
+		small: "후",
+		long: false
+	} : {
+		big: text,
+		small: "",
+		long: text.length > 5
+	};
+}
+var arrivingNow = (text) => text === "곧 도착" || /도착|진입/.test(text) && !/전역/.test(text);
+var rowTags = (row) => `${row.express ? " · 급행" : ""}${row.last ? " · 막차" : ""}`;
+function ArrivalLine({ card }) {
+	const [next, after] = card.rows;
+	const time = splitTime(next?.text ?? "-");
 	return /* @__PURE__ */ a("div", {
 		class: "arr",
 		style: `--c:${card.color}`,
 		children: [/* @__PURE__ */ a("div", {
-			class: "arr-h",
-			children: [
-				/* @__PURE__ */ a("span", { class: "dot" }),
-				card.line,
-				" ",
-				/* @__PURE__ */ a("span", {
-					class: "muted",
-					children: [card.direction, card.toward ? " · " + card.toward : ""]
-				})
-			]
-		}), card.rows.map((row) => /* @__PURE__ */ a("div", {
-			class: "arr-t",
-			children: [/* @__PURE__ */ a("b", { children: row.text }), /* @__PURE__ */ a("span", {
-				class: "muted",
+			class: "arr-mid",
+			children: [/* @__PURE__ */ a("b", {
+				class: "arr-toward",
+				children: card.toward || card.direction
+			}), /* @__PURE__ */ a("span", {
+				class: "arr-sub",
 				children: [
-					row.destination,
-					"행",
-					row.express ? " · 급행" : "",
-					row.last ? " · 막차" : ""
+					/* @__PURE__ */ a("b", { children: card.line }),
+					" ",
+					card.direction,
+					next ? ` · ${next.destination}행${rowTags(next)}` : ""
 				]
 			})]
-		}))]
+		}), /* @__PURE__ */ a("div", {
+			class: "arr-right",
+			children: [/* @__PURE__ */ a("span", {
+				class: `arr-time${time.long ? " long" : ""}${next && arrivingNow(next.text) ? " now" : ""}`,
+				children: [/* @__PURE__ */ a("b", { children: time.big }), time.small && /* @__PURE__ */ a("small", { children: [" ", time.small] })]
+			}), after && /* @__PURE__ */ a("span", {
+				class: "arr-after",
+				children: ["다음 ", after.text]
+			})]
+		})]
 	});
 }
 function Exits({ exits }) {
@@ -160,11 +177,10 @@ function StationSheet({ name, chips, exits, state, course, crowd }) {
 				"aria-hidden": "true",
 				children: Array.from({ length: state.rows }, () => /* @__PURE__ */ a("div", {
 					class: "arr",
-					children: [
-						/* @__PURE__ */ a("i", {}),
-						/* @__PURE__ */ a("i", {}),
-						/* @__PURE__ */ a("i", {})
-					]
+					children: [/* @__PURE__ */ a("div", {
+						class: "arr-mid",
+						children: [/* @__PURE__ */ a("i", {}), /* @__PURE__ */ a("i", {})]
+					}), /* @__PURE__ */ a("i", {})]
 				}))
 			})
 		]
@@ -184,7 +200,7 @@ function StationSheet({ name, chips, exits, state, course, crowd }) {
 			}),
 			state.cards.length ? /* @__PURE__ */ a("div", {
 				class: "arrs",
-				children: state.cards.map((card) => /* @__PURE__ */ a(Card, { card }))
+				children: state.cards.map((card) => /* @__PURE__ */ a(ArrivalLine, { card }))
 			}) : /* @__PURE__ */ a("div", {
 				class: "muted empty",
 				children: "지금 도착 예정 열차 정보가 없어요."
