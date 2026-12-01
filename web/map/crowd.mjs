@@ -194,6 +194,7 @@ function mapData(body) {
 			type: "Feature",
 			geometry: feature.geometry,
 			properties: {
+				code: feature.properties.code,
 				name: feature.properties.name,
 				level: feature.properties.level,
 				levelName: CROWD_LEVELS[feature.properties.level],
@@ -201,6 +202,37 @@ function mapData(body) {
 			}
 		}))
 	};
+}
+function paintedBoxes(body) {
+	const boxes = [];
+	for (const feature of crowdPlaces(body)) {
+		if (feature.properties.level < 2) continue;
+		const box = [
+			Infinity,
+			Infinity,
+			-Infinity,
+			-Infinity
+		];
+		const polygons = feature.geometry.type === "Polygon" ? [feature.geometry.coordinates] : feature.geometry.coordinates;
+		for (const rings of polygons) for (const [lng, lat] of rings[0] ?? []) {
+			box[0] = Math.min(box[0], lng);
+			box[1] = Math.min(box[1], lat);
+			box[2] = Math.max(box[2], lng);
+			box[3] = Math.max(box[3], lat);
+		}
+		if (box[0] <= box[2]) boxes.push(box);
+	}
+	return boxes;
+}
+var anyInView = (boxes, view) => boxes.some((box) => box[0] <= view[2] && box[2] >= view[0] && box[1] <= view[3] && box[3] >= view[1]);
+function pickedPlace(body, hits) {
+	let code = null, smallest = Infinity;
+	for (const hit of hits) if (typeof hit.size === "number" && hit.size < smallest) {
+		smallest = hit.size;
+		code = hit.code;
+	}
+	if (typeof code !== "string") return null;
+	return crowdPlaces(body).find((feature) => feature.properties.code === code && feature.properties.level >= 2)?.properties ?? null;
 }
 function labelData(body) {
 	const features = [];
@@ -234,8 +266,23 @@ var FILTER = [
 	["get", "level"],
 	2
 ];
-function createCrowdLayer({ map, fetcher, theme, onLoad }) {
+function createCrowdLayer({ map, fetcher, theme, onLoad, onLegend }) {
 	let body = null, fetchedAt = 0, loading = null, added = false, alpha = 1, now = theme;
+	let boxes = [], legend = false;
+	function legendCheck() {
+		const bounds = map.getBounds();
+		const shown = anyInView(boxes, [
+			bounds.getWest(),
+			bounds.getSouth(),
+			bounds.getEast(),
+			bounds.getNorth()
+		]);
+		if (shown !== legend) {
+			legend = shown;
+			onLegend?.(shown);
+		}
+	}
+	map.on("moveend", legendCheck);
 	function addLayers() {
 		if (added) return;
 		added = true;
@@ -307,6 +354,8 @@ function createCrowdLayer({ map, fetcher, theme, onLoad }) {
 		body = next;
 		map.getSource(SOURCE)?.setData(mapData(body));
 		map.getSource(LABEL_SOURCE)?.setData(labelData(body));
+		boxes = paintedBoxes(body);
+		legendCheck();
 	}
 	function current() {
 		if (body && Date.now() - fetchedAt > STALE_MS) show(null);
@@ -349,6 +398,11 @@ function createCrowdLayer({ map, fetcher, theme, onLoad }) {
 		arriveAt(lat, lng, arriveMs) {
 			return crowdArriveView(crowdAt(current(), lat, lng), arriveMs);
 		},
+		tapAt(point) {
+			if (!map.getLayer(CROWD_LAYERS[0])) return null;
+			const hits = map.queryRenderedFeatures([point.x, point.y], { layers: [CROWD_LAYERS[0]] }).map((feature) => feature.properties);
+			return crowdNowView(pickedPlace(current(), hits));
+		},
 		setFade(next) {
 			alpha = next;
 			if (map.getLayer(CROWD_LAYERS[2])) map.setPaintProperty(CROWD_LAYERS[2], "text-opacity", alpha);
@@ -366,4 +420,4 @@ function createCrowdLayer({ map, fetcher, theme, onLoad }) {
 		}
 	};
 }
-export { CROWD_COLORS, CROWD_LAYERS, CROWD_LEVELS, CROWD_URL, arrivalMs, createCrowdLayer, crowdArriveView, crowdAt, crowdNowView, crowdPlaces, labelPoint };
+export { CROWD_COLORS, CROWD_LAYERS, CROWD_LEVELS, CROWD_URL, anyInView, arrivalMs, createCrowdLayer, crowdArriveView, crowdAt, crowdNowView, crowdPlaces, labelPoint, paintedBoxes, pickedPlace };

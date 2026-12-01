@@ -13,7 +13,7 @@ import "./lib/where_motion.mjs";
 import "./npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import "./components/icons.mjs";
 import { EVENT_KINDS, createEventLayer, eventKindCounts, eventModalView, eventRowView, eventRows, eventTapInfo } from "./map/events.mjs";
-import "./components/crowd_line.mjs";
+import { CrowdLegend, drawCrowdTip } from "./components/crowd_line.mjs";
 import "./components/place_search.mjs";
 import "./components/chip.mjs";
 import "./components/step_list.mjs";
@@ -694,6 +694,17 @@ var map = new maplibregl.Map({
 var BASE_PR = map.getPixelRatio();
 var BASE_FOV = map.getVerticalFieldOfView();
 var crowdLayer = null;
+var crowdTip = document.createElement("div");
+crowdTip.className = "crowd-tip";
+crowdTip.hidden = true;
+var crowdTipOn = null;
+var showCrowdTip = (on) => {
+	crowdTipOn = on;
+	drawCrowdTip(crowdTip, on?.view ?? null, on ? map.project(on.lngLat) : void 0);
+};
+var crowdLegend = document.createElement("div");
+crowdLegend.className = "maplibregl-ctrl crowd-legend";
+crowdLegend.hidden = true;
 var eventLayer = null;
 var busLayer = null;
 var me = createMyMotion();
@@ -2313,6 +2324,7 @@ map.on("load", () => {
 		} else showStationPopup(st, lngLat);
 	};
 	map.on("click", (e) => {
+		showCrowdTip(null);
 		if (rider.ride) return;
 		if (map.queryRenderedFeatures(e.point, { layers: ["stations", "stations-casing"] }).length) return;
 		const sign = signStation(e.point);
@@ -2324,7 +2336,14 @@ map.on("load", () => {
 		if (pl) openTrain(pl);
 		else if (openEvent(e.point)) {} else if (busLayer?.selectAt(e.point, { stops: !rideAlong.active })) {
 			if (busLayer.selection?.kind === "bus") followBusStart(busLayer.selection.id);
-		} else if (!sheetBusy()) closeSheet();
+		} else {
+			const view = crowdLayer?.tapAt(e.point);
+			if (!sheetBusy()) closeSheet();
+			if (view) showCrowdTip({
+				view,
+				lngLat: e.lngLat
+			});
+		}
 	});
 	map.on("click", "stations", (e) => {
 		if (rider.ride) return;
@@ -2368,8 +2387,17 @@ map.on("load", () => {
 	crowdLayer = createCrowdLayer({
 		map,
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
-		theme: effectiveTheme()
+		theme: effectiveTheme(),
+		onLegend: (shown) => {
+			crowdLegend.hidden = !shown;
+		}
 	});
+	map.getContainer().append(crowdTip);
+	map.on("move", () => {
+		if (crowdTipOn) showCrowdTip(crowdTipOn);
+	});
+	map.on("dragstart", () => showCrowdTip(null));
+	K(k(CrowdLegend, {}), crowdLegend);
 	eventLayer = createEventLayer({
 		map,
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
@@ -2391,6 +2419,10 @@ map.on("load", () => {
 		}, "top-right");
 		drawEventButtons();
 	}
+	map.addControl({
+		onAdd: () => crowdLegend,
+		onRemove: () => crowdLegend.remove()
+	}, "top-right");
 	busLayer = createBusLayer({
 		map,
 		phone: PHONE,
