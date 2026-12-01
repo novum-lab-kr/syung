@@ -9,6 +9,7 @@ https 는 열려 있지 않아(2026-11-29 :8088 · :443 모두 연결 실패) ht
 from __future__ import annotations
 
 import json
+import re
 import urllib.parse
 import urllib.request
 from typing import Any, cast
@@ -55,3 +56,37 @@ def fetch_all(key: str, service: str, *filters: str, limit: int = 60000) -> list
         rows.extend(page)
         start += PAGE
     return rows
+
+
+PPLTN = "citydata_ppltn"
+_CODE_SHAPE = re.compile(r"[A-Z]{1,8}-\d{1,4}")
+
+
+def fetch_ppltn(key: str, code: str) -> dict[str, Any] | None:
+    """서울시 실시간 인구데이터(OA-21778) 한 장소 — 장소 코드(POI…) 하나에 한 번 부른다(한 번에 한 장소만 된다).
+    답 모양은 다른 서비스와 다르다: {"SeoulRtd.citydata_ppltn": [줄], "RESULT": {"RESULT.CODE", "RESULT.MESSAGE"}}
+    (2026-12-01 sample 키로 확인). 오류는 json 을 달라 해도 XML 로 와서 JSON 이 아니면 SeoulOpenError("NOT_JSON").
+    자료 없음(INFO-200)은 None. 부른 코드와 받은 AREA_CD 가 같은지는 부르는 쪽이 본다(sample 키는 늘 POI009 만 준다)."""
+    if not key:
+        raise SeoulOpenError("NO_KEY")
+    parts = [urllib.parse.quote(part, safe="") for part in (key, "json", PPLTN, "1", "5", code)]
+    with urllib.request.urlopen(f"{BASE}/{'/'.join(parts)}/", timeout=10) as response:
+        raw = response.read()
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        raise SeoulOpenError("NOT_JSON") from None
+    if not isinstance(body, dict):
+        raise SeoulOpenError("NOT_JSON")
+    body = cast("dict[str, Any]", body)
+    result = body.get("RESULT")
+    code_text = str(cast("dict[str, Any]", result).get("RESULT.CODE") or "") if isinstance(result, dict) else ""
+    if code_text == NO_DATA:
+        return None
+    if code_text != OK:
+        # 평문 http 라 중간에서 바뀐 글자가 로그로 가지 않게 코드 모양(INFO-100 · ERROR-500 …)만 그대로 둔다
+        raise SeoulOpenError(code_text if _CODE_SHAPE.fullmatch(code_text) else "UNKNOWN")
+    rows = body.get(f"SeoulRtd.{PPLTN}")
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        return None
+    return cast("dict[str, Any]", rows[0])
