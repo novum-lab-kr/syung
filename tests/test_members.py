@@ -851,6 +851,19 @@ class DeveloperRideTest(unittest.TestCase):
         self.assertEqual(answer.status, 404)
         self.assertEqual(self.saved(), [])
 
+    def test_admin_designated_developer_works_like_config_one(self):
+        """관리 화면에서 지정한 회원(DB 표시)도 설정 회원과 똑같이 developer:true · 타고 가기 기록을 보낸다. 해제하면 막히고 보낸 기록은 남는다."""
+        self.assertNotIn("developer", self.request("GET", "/api/me", cookie=self.member).json)
+        self.members.store.admin_developer(2, True, self.now, "앱 시험")
+        self.assertEqual(self.request("GET", "/api/me", cookie=self.member).json,
+                         {"id": 2, "name": "민지", "provider": "kakao", "avatar": None, "developer": True}, "/api/me 모양은 그대로")
+        self.assertEqual(self.request("POST", "/api/me/rides", cookie=self.member, body={"events": self.events()}).status, 200)
+        sent = len(self.saved())
+        self.members.store.admin_developer(2, False, self.now, "시험 끝")
+        self.assertNotIn("developer", self.request("GET", "/api/me", cookie=self.member).json)
+        self.assertEqual(self.request("POST", "/api/me/rides", cookie=self.member, body={"events": self.events()}).status, 403)
+        self.assertEqual(len(self.saved()), sent, "해제해도 보낸 기록은 지우지 않는다(D4)")
+
     def test_developer_ids_come_from_the_environment(self):
         with mock.patch.dict(os.environ, {"SYUNG_DEVELOPER_IDS": " 7, 12,x,,"}):
             self.assertEqual(MemberConfig.from_env().developer_ids, frozenset({7, 12}))

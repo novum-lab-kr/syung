@@ -145,7 +145,7 @@ class Services:
         """관리 화면(주인만): 회원 DB 는 members 의 것을 같이 쓰고, 서버 상태는 부를 때 각 서비스를 꺼낸다."""
         with self._lock:
             if self._admin is None:
-                self._admin = AdminService(self.members.store, live=lambda: self.live, health=lambda: self.health,
+                self._admin = AdminService(self.members.store, developer_ids=self.members.config.developer_ids, live=lambda: self.live, health=lambda: self.health,
                                            bus=lambda: self.bus, arrivals=lambda: self.arrivals, started_at=self.started_at)
             return self._admin
 

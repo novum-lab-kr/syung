@@ -324,7 +324,7 @@ class MigrationTest(unittest.TestCase):
             with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as conn:
                 conn.execute("INSERT INTO users (id, display_name, created_at) VALUES (1, '옛 회원', 100)")
             store = MemberStore(path)
-            self.assertEqual(store.schema_version(), 10)
+            self.assertEqual(store.schema_version(), MIGRATIONS[-1][0])
             self.assertEqual(store.location_consents(1), [])
             self.assertIsNone(store.admin_member(1, 200)["location_consent"])
 

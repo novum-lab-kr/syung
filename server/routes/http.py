@@ -4,7 +4,7 @@ GET  /live · /health · /api/health · /route · /place · /api/weather · /api
 POST /login · /logout · /admin/debug/ride · /admin/debug/shot
 OPTIONS PUBLIC_GET(앱 지도 웹뷰의 CORS 사전 요청 — 204, CORS 머리는 Caddy)
 관리(routes/admin.py): GET /admin/status · /admin/members[/stats|/<번호>|/<번호>/avatar(사진)],
-POST /admin/members/<번호>/places|logout|avatar|name, DELETE /admin/members/<번호>
+POST /admin/members/<번호>/places|logout|avatar|name|developer, DELETE /admin/members/<번호>
 회원(/auth/… · /me… — /api 가 붙어도 받는다, routes/members.py): GET · POST · PUT · DELETE
 길찾기 Live Activity(앱 · routes/ride_activity.py): PUT /api/ride/activity · DELETE /api/ride/activity/<id>
 /admin/… 는 주인 쿠키를 먼저 본다(없으면 401, POST 는 본문을 읽기 전에). Caddy 가 /api/admin/… 의 /api 를 떼고 넘긴다.

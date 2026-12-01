@@ -143,7 +143,7 @@ class AdminHttpTest(unittest.TestCase):
         self.assertEqual([member["id"] for member in body["members"]], [self.kim, self.lee, self.old], "새로 가입한 차례")
         self.assertEqual(body["members"][0], {"id": self.kim, "name": "김슝", "createdAt": NOW - 600, "provider": "kakao",
                                               "tickets": 2, "lastLogin": NOW - 300, "sessions": 2,
-                                              "locationConsent": None})
+                                              "locationConsent": None, "developer": False})
         self.assertEqual([m["id"] for m in self.json("GET", "/admin/members?q=%EA%B9%80")[1]["members"]], [self.kim])
         self.assertEqual([m["id"] for m in self.json("GET", f"/admin/members?q={self.old}")[1]["members"]], [self.old])
         self.assertEqual([m["id"] for m in self.json("GET", "/admin/members?q=_100%25")[1]["members"]], [self.lee],
@@ -250,6 +250,47 @@ class AdminHttpTest(unittest.TestCase):
         self.now = NOW + 600 * DAY
         self.json("POST", f"/admin/members/{self.kim}/places", {"reason": "새 조회"})
         self.assertEqual(self.rows("SELECT reason FROM admin_log"), [("새 조회",)], "새 기록을 쓸 때도 1년 지난 것을 지운다")
+
+    def test_developer_on_and_off_need_a_reason_and_are_logged(self):
+        detail = self.json("GET", f"/admin/members/{self.kim}")[1]
+        self.assertEqual((detail["developer"], detail["developerSource"]), (False, None))
+        self.assertEqual(self.json("POST", f"/admin/members/{self.kim}/developer", {"on": True})[0], 400, "이유가 있어야 한다")
+        for wrong in ("true", 1, None):
+            with self.subTest(on=wrong):
+                self.assertEqual(self.json("POST", f"/admin/members/{self.kim}/developer", {"on": wrong, "reason": "시험"})[0], 400)
+        self.assertEqual(self.json("POST", f"/admin/members/{self.kim}/developer", {"on": True, "reason": "시험"},
+                                   headers={"Content-Type": "application/json"})[0], 403, "X-Requested-With 없으면 막는다")
+        self.assertEqual(self.json("POST", "/admin/members/999/developer", {"on": True, "reason": "시험"})[0], 404)
+        self.assertEqual(self.rows("SELECT * FROM admin_log"), [], "실패한 요청은 기록하지 않는다")
+
+        status, body = self.json("POST", f"/admin/members/{self.kim}/developer", {"on": True, "reason": "앱 시험 계정"})
+        self.assertEqual((status, body), (200, {"ok": True, "developer": True, "developerSource": "admin"}))
+        detail = self.json("GET", f"/admin/members/{self.kim}")[1]
+        self.assertEqual((detail["developer"], detail["developerSource"]), (True, "admin"))
+        listed = {member["id"]: member["developer"] for member in self.json("GET", "/admin/members")[1]["members"]}
+        self.assertEqual(listed, {self.kim: True, self.lee: False, self.old: False})
+
+        self.now = NOW + 60
+        status, body = self.json("POST", f"/admin/members/{self.kim}/developer", {"on": False, "reason": "시험 끝"})
+        self.assertEqual((status, body), (200, {"ok": True, "developer": False, "developerSource": None}))
+        self.assertEqual(self.rows("SELECT at, action, user_id, reason FROM admin_log ORDER BY id"),
+                         [(NOW, "developer_on", self.kim, "앱 시험 계정"), (NOW + 60, "developer_off", self.kim, "시험 끝")])
+        self.assertEqual(self.json("GET", f"/admin/members/{self.kim}")[1]["log"][0],
+                         {"at": NOW + 60, "action": "developer_off", "reason": "시험 끝"})
+
+    def test_config_developer_cannot_be_turned_off_here(self):
+        self.admin.developer_ids = frozenset({self.lee})
+        detail = self.json("GET", f"/admin/members/{self.lee}")[1]
+        self.assertEqual((detail["developer"], detail["developerSource"]), (True, "config"))
+        status, body = self.json("POST", f"/admin/members/{self.lee}/developer", {"on": False, "reason": "해제"})
+        self.assertEqual((status, body["error"]["code"]), (400, "bad_request"))
+        self.assertIn("SYUNG_DEVELOPER_IDS", body["error"]["message"], "왜 못 끄는지 알려 준다")
+        self.assertEqual(self.rows("SELECT * FROM admin_log"), [])
+        status, body = self.json("POST", f"/admin/members/{self.lee}/developer", {"on": True, "reason": "같이 지정"})
+        self.assertEqual((status, body), (200, {"ok": True, "developer": True, "developerSource": "config"}), "설정이 앞선다")
+        self.admin.developer_ids = frozenset({999})
+        self.assertEqual(self.json("POST", "/admin/members/999/developer", {"on": False, "reason": "해제"})[0], 404,
+                         "설정에만 있고 없는 회원은 404")
 
     def test_unknown_admin_address_and_method(self):
         self.assertEqual(self.call("GET", "/admin/members/0")[0], 404, "0 번은 회원 주소 꼴이 아니다(debug 표로 가서 404)")
