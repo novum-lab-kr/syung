@@ -390,7 +390,7 @@ function buildPlatform(p, eo, V, detail, hT = V.railHeightM) {
 var VS = `#version 300 es
 layout(location=0) in vec3 a_pos; layout(location=1) in vec2 a_r; layout(location=2) in vec2 a_f; layout(location=3) in vec2 a_px; layout(location=4) in vec2 a_k;
 layout(location=5) in vec2 a_m; layout(location=6) in vec2 a_sz; layout(location=7) in vec2 a_min; layout(location=8) in vec2 a_mat; layout(location=9) in float a_n; layout(location=10) in float a_s;
-uniform mat4 u_matrix; uniform float u_mu, u_unit, u_lane, u_body, u_night, u_alpha, u_shadow, u_railH, u_water; uniform vec2 u_shift, u_lit; uniform vec4 u_glowK; uniform vec3 u_line, u_light, u_tint, u_glow, u_shade, u_wcol; uniform vec3 u_col[16]; uniform float u_route; uniform vec3 u_veil;
+uniform mat4 u_matrix; uniform float u_mu, u_unit, u_lane, u_body, u_night, u_alpha, u_shadow, u_railH, u_water, u_part; uniform vec2 u_shift, u_lit; uniform vec4 u_glowK; uniform vec3 u_line, u_light, u_tint, u_glow, u_shade, u_wcol; uniform vec3 u_col[16]; uniform float u_route; uniform vec3 u_veil;
 out vec3 v_col; out float v_a; out vec2 v_w; out vec3 v_q; flat out float v_wat; flat out float v_wood;
 float lit(vec3 n, vec3 L, vec2 k){ float d = max(dot(n, L), 0.); return k.x + k.y * (.5 + .5 * d); }
 float sz(float m, float p){ float a = m * u_mu, b = p * u_unit; return abs(b) > abs(a) ? b : a; }   // a size in metres, never under its px floor
@@ -401,6 +401,7 @@ void main(){
   float lat = a_m.x * u_mu + sz(a_sz.x, a_min.x) + (a_px.x + a_k.x * u_lane + a_k.y * u_body) * u_unit, alo = a_m.y * u_mu + sz(a_sz.y, a_min.y) + a_px.y * u_unit;
   vec3 p = vec3(a_pos.xy * u_mu + R * lat + F * alo, a_pos.z * u_mu);
   if (u_shadow > .5) { p.xy += u_shift * clamp(a_pos.z / u_railH, 0., 4.); p.z = .05 * u_mu; gl_Position = u_matrix * vec4(p, 1.); gl_Position.z -= 1.5e-5 * gl_Position.w; v_col = u_shade; v_a = u_alpha; return; }   // on the ground, away from the sun by its height
+  if (u_part > .5 && u_water > .5 && (m == 0) != (u_part > 1.5)) { gl_Position = vec4(2., 2., 2., 1.); return; }   // 조선 수로를 나눠 그릴 때: 1 물 빼고(정적 층 캐시) · 2 물만(매 장 흐른다)
   gl_Position = u_matrix * vec4(p, 1.);
   v_w = p.xy / u_mu; v_wat = u_water > .5 && m == 0 ? 1. : 0.; v_wood = u_water > .5 && m == 4 ? 1. : 0.;   // 조선 수로: 상판 윗면은 물, 교각은 통나무(무늬는 FS)
   float ph = (a_n - 4.) * .78539816;   // 4–11: 팔각 기둥의 면
@@ -457,6 +458,7 @@ var UNIFORMS = [
 	"u_shadow",
 	"u_railH",
 	"u_water",
+	"u_part",
 	"u_wcol",
 	"u_time",
 	"u_shift",
@@ -1145,7 +1147,7 @@ var CityViaduct = class {
 		}
 	}
 	_render(gl, matrix, opts) {
-		const { now = performance.now(), zoom = 15, dark = false, phone = false, bounds, sun, life = null, selected = "all", moving = false, bodyPx = 7, journey = null } = opts, V = this.V, pack = this.pack, theme = dark ? "dark" : "light";
+		const { now = performance.now(), zoom = 15, dark = false, phone = false, bounds, sun, life = null, selected = "all", moving = false, bodyPx = 7, journey = null, part } = opts, V = this.V, pack = this.pack, theme = dark ? "dark" : "light";
 		if (!bounds || zoom < V.lod.deck[0] || !this.net?.paths) {
 			this.stats = { idle: true };
 			return false;
@@ -1336,6 +1338,7 @@ var CityViaduct = class {
 		gl.uniform1f(u.u_water, Q ? 1 : 0);
 		gl.uniform3fv(u.u_wcol, col(Q ? Q.water[theme] || Q.water.light : "#000000"));
 		gl.uniform1f(u.u_time, now % 1e6 / 1e3);
+		gl.uniform1f(u.u_part, 0);
 		gl.uniform1f(u.u_route, 0);
 		gl.uniform3fv(u.u_veil, dark ? [
 			.043,
@@ -1357,7 +1360,7 @@ var CityViaduct = class {
 			gl.bindVertexArray(a.vao);
 			gl.drawArrays(gl.TRIANGLES, 0, a.n);
 		};
-		if (!dark && sun && sun.elevation > 2 && zoom >= V.shadow.minZoom) {
+		if (part !== "water" && !dark && sun && sun.elevation > 2 && zoom >= V.shadow.minZoom) {
 			const [sx, sy] = this.shadowShift(sun);
 			gl.uniform1f(u.u_shadow, 1);
 			gl.uniform2f(u.u_shift, sx, sy);
@@ -1373,6 +1376,7 @@ var CityViaduct = class {
 			gl.uniform1f(u.u_shadow, 0);
 			gl.uniform1f(u.u_alpha, 1);
 		}
+		gl.uniform1f(u.u_part, !Q || !part ? 0 : part === "water" ? 2 : 1);
 		for (const it of draw) {
 			gl.uniform3fv(u.u_line, this.lineRGB(it.e.line, theme));
 			gl.uniform1f(u.u_route, route(it.e.id, J?.edges));

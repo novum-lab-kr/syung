@@ -299,6 +299,7 @@ function treeMesh(lod) {
 	}
 	return new Float32Array(d);
 }
+var TORCH_FLAME_VERTS = 24;
 function lampMesh(L) {
 	const H = L.heightM, A = L.armM, r = L.poleDiameterM / 2, d = [];
 	const quad = (P, n, part) => {
@@ -2040,14 +2041,16 @@ var CityLife = class {
 			if (LM.torch) {
 				gl.uniform1f(this.uL.u_time, reducedMotion ? 0 : now % 1e6 / 1e3);
 				gl.uniform3fv(this.uL.u_flame, [...hexRgb(LM.torch.flame[0]), ...hexRgb(LM.torch.flame[1])]);
-				if (doS && !reducedMotion && lampDraws.length) this._animS = true;
 			}
-			if (doS && fadeLamp > 0) {
+			const flameN = LM.torch && !reducedMotion ? TORCH_FLAME_VERTS : 0, bodyN = LP.mesh.n - flameN;
+			if (fadeLamp > 0 && lampDraws.length) {
 				gl.bindVertexArray(LP.va);
 				for (const [c, a, n] of lampDraws) {
 					inst(c, a);
-					gl.drawArraysInstanced(gl.TRIANGLES, 0, LP.mesh.n, n);
+					if (doS) gl.drawArraysInstanced(gl.TRIANGLES, 0, bodyN, n);
+					if (doM && flameN) gl.drawArraysInstanced(gl.TRIANGLES, bodyN, flameN, n);
 				}
+				if (doM && flameN) this._animM = true;
 			}
 		}
 		if (!doM) {} else if (fadeCar > 0 && cars && !(phone && zoom < 16.3)) {

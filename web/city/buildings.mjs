@@ -1607,7 +1607,6 @@ var CityBuildings = class {
 			U,
 			fading
 		};
-		if (fading) this.map?.triggerRepaint();
 	}
 	xrayUniforms(gl, u, glass) {
 		const xr = this.xr, X = this.P.xray;

@@ -187,7 +187,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			part
 		});
 	};
-	const viaductDraw = (M) => {
+	const viaductDraw = (M, part) => {
 		const b = map.getBounds(), A = maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()), B = maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()), zoom = map.getZoom();
 		cityViaduct.setPack(cityPack());
 		const pending = !!cityViaduct.render(gl, M, {
@@ -206,7 +206,8 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			selected: live.selected,
 			moving: map.isMoving(),
 			bodyPx: trainBodyPx(zoom),
-			journey: journeyMap.journeyRides()
+			journey: journeyMap.journeyRides(),
+			part
 		});
 		if (pending) trainFrameSoon(50);
 		return pending;
@@ -295,13 +296,14 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		const monStatic = !!cache && S.city.heritage && !!live.cityLandmarks && !live.night.bloom && !(S.map.pixel.enabled && S.map.pixel.palette !== "none");
 		if (cache === "build") {
 			lifeDraw(S, pd.mainMatrix, "static");
-			const pending = K !== "ground" && viaductDraw(pd.mainMatrix);
+			const pending = K !== "ground" && viaductDraw(pd.mainMatrix, "still");
 			landmarksDraw(S, pd.mainMatrix);
 			if (monStatic) monumentsDraw(pd.mainMatrix);
-			if (!pending && !cityLife._animS && !cityViaduct.aqueduct) statik.snapshot(lastKey, c.width, c.height, performance.now());
+			if (!pending && !cityLife._animS) statik.snapshot(lastKey, c.width, c.height, performance.now());
 			else statik.invalidate();
 		} else if (cache === "reuse") statik.restore();
 		const drawn = cityOn() && live.cityBuildings ? live.cityBuildings.drawDepth(gl, pd.mainMatrix, !!cache) : walls.draw(pd.mainMatrix), behind = drawn && !cityOn() ? 1 - mapPalette().bld3dOpacity : 0;
+		if (cityOn() && live.cityBuildings?.xr?.fading) trainFrameSoon(0);
 		if (park && live.kitReady && coasterGeo.bld?.towers?.length) {
 			if (!rides) {
 				rides = new live.RideLayer(coasterGeo.bld.towers, {
@@ -363,7 +365,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		}
 		if (live.busLayer) live.busLayer.look = S.buses.look;
 		live.busLayer?.render(gl, pd.mainMatrix, behind);
-		if (K !== "ground" && !cache) viaductDraw(pd.mainMatrix);
+		if (K !== "ground" && (!cache || cityViaduct.aqueduct)) viaductDraw(pd.mainMatrix, cache ? "water" : void 0);
 		if (S.city.enabled && !cache) landmarksDraw(S, pd.mainMatrix);
 		coasterTrack.render(gl, pd.mainMatrix, behind);
 		layer.render(gl, {
