@@ -2,9 +2,22 @@
 // 동의한 날짜(ISO)를 기기(localStorage)에 적고, 있으면 다시 묻지 않는다. 취소하면 적지 않아 다음에 위치를 쓰려 할 때 다시 묻는다(그 동작만 멈춘다).
 // 앱 지도 모드(웹뷰)는 앱이 같은 동의를 먼저 받으니(app/src/map/locationConsent.ts — 저장 이름 · 글이 같다) 여기서는 늘 동의한 것으로 본다.
 // 시트 그리기는 components/location_consent.tsx(처음 물을 때만 받는다). 이 파일은 고르기 · 저장만 — 브라우저 것은 넘겨받아 Node 시험이 그대로 돌린다.
+// 서버 기록(2026-12-01 계획서 「위치 동의 서버 기록」): 동의 · 철회 때 LOCATION_CONSENT_EVENT 로 알리고, 로그인 중이면 user/account.mts 가 POST /api/me/location-consent 로 조용히 보낸다.
+// 이 모듈은 로그인 여부(me)를 모르니 알리기만 한다. 서버 기록은 기록만 — 시트를 다시 물을지는 지금처럼 이 기기의 기록으로 정한다(D4).
 
 export const LOCATION_CONSENT_KEY = 'syung.location-consent';   // 앱(AsyncStorage 아닌 SecureStore)과 같은 이름
 export const LOCATION_CONSENT_TERMS = './location-terms.html';
+export const LOCATION_TERMS_VERSION = '2026-12-01';   // 위치기반서비스 이용약관 판(앱과 같은 이름 · 같은 값 — 약관을 고치면 올린다)
+export const LOCATION_CONSENT_EVENT = 'syung:location-consent';   // 동의 · 철회를 알리는 이벤트(detail: LocationConsentRecord)
+
+// 서버에 보내는 본문(server/services/location_consent.py clean_location_consent 와 같은 모양)
+export interface LocationConsentRecord {
+  action:'agree' | 'withdraw';
+  at:string;   // 기기에서 동의 · 철회한 때(ISO · 시간대 Z)
+  termsVersion?:string;
+  source:'web';
+  migrated?:true;   // 기기에 있던 동의를 로그인 때 올림(서버는 그 회원 기록이 없을 때만 적는다)
+}
 
 // 시트 글(앱 app/src/sheets/LocationConsentSheet.tsx 와 같은 글)
 export const LOCATION_CONSENT_TEXT = Object.freeze({
@@ -27,6 +40,7 @@ export interface LocationConsentDeps {
   now:() => number;
   appMode:boolean;   // 앱 지도 모드: 앱이 먼저 받았다
   ask:() => Promise<boolean>;   // 시트를 띄워 [동의하고 계속]이면 true · 취소 · 닫기면 false
+  record?:(entry:LocationConsentRecord) => void;   // 동의 · 철회를 알린다(앱 지도 모드는 앱이 보내니 넘기지 않는다)
 }
 
 export function createLocationConsent(deps:LocationConsentDeps) {
@@ -43,13 +57,19 @@ export function createLocationConsent(deps:LocationConsentDeps) {
       if (deps.appMode) return;
       try { deps.storage?.removeItem?.(LOCATION_CONSENT_KEY); } catch { /* 못 지워도 이번 방문은 동의 아님 */ }
       change(false);
+      deps.record?.({action: 'withdraw', at: new Date(deps.now()).toISOString(), source: 'web'});
     },
     // 위치를 처음 묻는 자리마다 브라우저 권한 요청 앞에서 부른다. 동시에 여러 곳이 불러도 시트는 하나
     ensure():Promise<boolean> {
       if (agreed) return Promise.resolve(true);
       pending ??= deps.ask().catch(() => false).then(ok => {
         pending = null;
-        if (ok) { change(true); try { deps.storage?.setItem(LOCATION_CONSENT_KEY, new Date(deps.now()).toISOString()); } catch { /* 못 적으면 다음에 한 번 더 묻는다 */ } }
+        if (ok) {
+          const at = new Date(deps.now()).toISOString();
+          change(true);
+          try { deps.storage?.setItem(LOCATION_CONSENT_KEY, at); } catch { /* 못 적으면 다음에 한 번 더 묻는다 */ }
+          deps.record?.({action: 'agree', at, termsVersion: LOCATION_TERMS_VERSION, source: 'web'});
+        }
         return ok;
       });
       return pending;
@@ -57,9 +77,22 @@ export function createLocationConsent(deps:LocationConsentDeps) {
   };
 }
 
-// 브라우저에 붙인 것: 시트는 처음 물을 때 받는다
-export function browserLocationConsent(appMode:boolean, mount:() => HTMLElement) {
-  let storage:LocationConsentDeps['storage'] = null;
-  try { storage = globalThis.localStorage; } catch { /* 막힌 저장소 */ }
-  return createLocationConsent({storage, now: Date.now, appMode, ask: () => import('../components/location_consent.tsx').then(sheet => sheet.askLocationConsent(mount()))});
+// 로그인 직후 한 번 올릴 기기 동의(D2): 기기에 적힌 날짜 그대로 · 약관 판은 모르니 비운다. 동의 기록이 없거나 날짜를 못 읽으면 null
+export function deviceConsentRecord(storage:LocationConsentDeps['storage']):LocationConsentRecord | null {
+  let stored:string | null = null;
+  try { stored = storage?.getItem(LOCATION_CONSENT_KEY) ?? null; } catch { return null; }
+  const time = stored ? Date.parse(stored) : Number.NaN;
+  if (Number.isNaN(time)) return null;
+  return {action: 'agree', at: new Date(time).toISOString(), source: 'web', migrated: true};
 }
+
+const browserStorage = ():LocationConsentDeps['storage'] => { try { return globalThis.localStorage; } catch { return null; } };   // 막힌 저장소면 null
+
+// 브라우저에 붙인 것: 시트는 처음 물을 때 받는다 · 동의 · 철회는 이벤트로 알린다(앱 지도 모드 빼고)
+export function browserLocationConsent(appMode:boolean, mount:() => HTMLElement) {
+  const record = appMode ? undefined : (entry:LocationConsentRecord) => { dispatchEvent(new CustomEvent(LOCATION_CONSENT_EVENT, {detail: entry})); };
+  return createLocationConsent({storage: browserStorage(), now: Date.now, appMode, record, ask: () => import('../components/location_consent.tsx').then(sheet => sheet.askLocationConsent(mount()))});
+}
+
+// 로그인 직후(user/account.mts)에 부른다
+export const browserDeviceConsentRecord = () => deviceConsentRecord(browserStorage());

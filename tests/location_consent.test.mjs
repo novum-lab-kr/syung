@@ -2,13 +2,14 @@
 import test from 'node:test';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {createLocationConsent, LOCATION_CONSENT_KEY, LOCATION_CONSENT_TEXT} from '../web/user/location_consent.mts';
+import {createLocationConsent, deviceConsentRecord, LOCATION_CONSENT_KEY, LOCATION_CONSENT_TEXT, LOCATION_TERMS_VERSION} from '../web/user/location_consent.mts';
 
 function rig({stored = null, answers = [], appMode = false} = {}) {
   const store = new Map(stored ? [[LOCATION_CONSENT_KEY, stored]] : []);
+  const records = [];
   let asked = 0;
-  const consent = createLocationConsent({appMode, now: () => Date.UTC(2026, 11, 1, 12), storage: {getItem: key => store.get(key) ?? null, setItem: (key, value) => { store.set(key, value); }, removeItem: key => { store.delete(key); }}, ask: async () => { asked++; return answers.shift() ?? false; }});
-  return {consent, store, asked: () => asked};
+  const consent = createLocationConsent({appMode, now: () => Date.UTC(2026, 11, 1, 12), storage: {getItem: key => store.get(key) ?? null, setItem: (key, value) => { store.set(key, value); }, removeItem: key => { store.delete(key); }}, ask: async () => { asked++; return answers.shift() ?? false; }, record: appMode ? undefined : entry => { records.push(entry); }});
+  return {consent, store, records, asked: () => asked};
 }
 
 test('처음이면 시트를 묻고, 동의하면 날짜를 기기에 적어 다시 묻지 않는다', async () => {
@@ -73,4 +74,38 @@ test('앱: 처음 위치 요청 → 시트 열림 → 동의는 철회가 아니
   assert.equal(withdrawn(false), true, '철회(동의함 → 안 함)');
   assert.equal(withdrawn(false), false, '철회 뒤 시트가 다시 열려도 한 번뿐');
   assert.equal(createWithdrawEdge(true)(false), true, '이미 동의한 기기에서 시작해도 첫 철회를 알아본다');
+});
+
+// 서버 기록(2026-12-01 계획서 「위치 동의 서버 기록」): 동의 · 철회를 알리면 로그인 중일 때 user/account.mts 가 POST /api/me/location-consent 로 보낸다
+test('서버 기록: 동의는 agree(시각 · 약관 판) · 철회는 withdraw 를 한 번씩 알리고 · 취소는 알리지 않는다', async () => {
+  const box = rig({answers: [false, true]});
+  await box.consent.ensure();
+  assert.deepEqual(box.records, [], '취소');
+  await Promise.all([box.consent.ensure(), box.consent.ensure()]);
+  await box.consent.ensure();
+  assert.deepEqual(box.records, [{action: 'agree', at: '2026-12-01T12:00:00.000Z', termsVersion: '2026-12-01', source: 'web'}], '동시에 불러도 · 이미 동의해도 한 번');
+  box.consent.withdraw();
+  assert.deepEqual(box.records.at(-1), {action: 'withdraw', at: '2026-12-01T12:00:00.000Z', source: 'web'});
+  assert.equal(box.records.length, 2);
+  assert.equal(LOCATION_TERMS_VERSION, '2026-12-01');
+  assert.match(LOCATION_TERMS_VERSION, /^[0-9A-Za-z._-]{1,32}$/, '서버가 받는 글자');
+});
+
+test('서버 기록: 로그인 직후 올릴 기기 동의는 적힌 날짜 그대로 · 약관 판 없이 migrated · 없거나 못 읽으면 보내지 않는다', () => {
+  const storage = value => ({getItem: () => value, setItem() {}});
+  assert.deepEqual(deviceConsentRecord(storage('2026-11-30T03:04:05.000Z')), {action: 'agree', at: '2026-11-30T03:04:05.000Z', source: 'web', migrated: true});
+  assert.equal(deviceConsentRecord(storage(null)), null);
+  assert.equal(deviceConsentRecord(storage('엉뚱한 값')), null);
+  assert.equal(deviceConsentRecord(null), null);
+  assert.equal(deviceConsentRecord({getItem() { throw new Error('blocked'); }, setItem() {}}), null);
+});
+
+test('서버 기록: 앱과 같은 약관 판 · 웹은 로그인 중일 때만 보내고 앱 지도 모드는 보내지 않는다', () => {
+  const app = fs.readFileSync(new URL('../app/src/map/locationConsent.ts', import.meta.url), 'utf8');
+  assert.match(app, /LOCATION_TERMS_VERSION\s*=\s*'2026-12-01'/, '앱과 같은 값');
+  const web = fs.readFileSync(new URL('../web/user/location_consent.mts', import.meta.url), 'utf8');
+  assert.match(web, /const record = appMode \? undefined :/, '앱 지도 모드는 앱이 보낸다');
+  const account = fs.readFileSync(new URL('../web/user/account.mts', import.meta.url), 'utf8');
+  assert.match(account, /function sendConsent\(entry:LocationConsentRecord \| null\) \{\n\s*if \(!me \|\| !entry\) return;\n\s*send\('POST', '\.\/api\/me\/location-consent', entry\)\.catch/, '로그인 중일 때만 · 실패는 조용히');
+  assert.match(account, /if \(me\) \{ countUse\('open'\); sendConsent\(browserDeviceConsentRecord\(\)\);/, '로그인 상태를 안 뒤 기기 동의를 한 번');
 });
