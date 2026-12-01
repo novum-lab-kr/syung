@@ -61,3 +61,16 @@ test('동의 철회: 기기의 동의 기록을 지우고 알린다 — 다음�
   app.consent.withdraw();
   assert.equal(app.consent.agreed(), true);
 });
+
+// 앱: 동의 시트가 열릴 때 오는 알림(안 함 → 안 함)을 철회로 오인하면 처음 위치 요청이 오류 2 로 끊긴다(PR #231 리뷰)
+import {createWithdrawEdge} from '../app/src/map/consentEdge.ts';
+
+test('앱: 처음 위치 요청 → 시트 열림 → 동의는 철회가 아니고, 동의 뒤 철회만 철회다', () => {
+  const withdrawn = createWithdrawEdge(false);
+  assert.equal(withdrawn(false), false, '시트가 열릴 때(안 함 → 안 함)');
+  assert.equal(withdrawn(true), false, '동의');
+  assert.equal(withdrawn(true), false);
+  assert.equal(withdrawn(false), true, '철회(동의함 → 안 함)');
+  assert.equal(withdrawn(false), false, '철회 뒤 시트가 다시 열려도 한 번뿐');
+  assert.equal(createWithdrawEdge(true)(false), true, '이미 동의한 기기에서 시작해도 첫 철회를 알아본다');
+});

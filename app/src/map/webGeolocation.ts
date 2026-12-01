@@ -4,6 +4,7 @@
 //   웹뷰 → 앱: {type:'geoAsk', page, id, watch, high}  ·  {type:'geoStop', page, id}   (page = 페이지가 뜰 때마다 새로 뽑는 글자 — 바뀌면 앞 페이지의 따라가기를 끊는다)
 //   앱 → 웹뷰: window.__syungGeo.fix(id, 위치) · window.__syungGeo.fail(id, 코드)   (코드 1 거부 · 2 못 구함 · 3 시간 초과 — 표준 GeolocationPositionError)
 import type { LocationObject, LocationSubscription } from 'expo-location';
+import { createWithdrawEdge } from './consentEdge';
 import { ensureLocationConsent, hasConsent, subscribeConsent } from './locationConsent';
 import { loadLocation } from './useMyLocation';
 
@@ -135,8 +136,10 @@ export function createGeoAnswer(inject: Inject) {
   }
 
   // 동의를 철회하면 켜 둔 따라가기를 끊고 웹에는 「못 구함」(2)으로 알린다 — 거부(1)로 알리면 웹 내 위치 단추가 꺼진 채 굳어 다시 눌러도 동의 시트가 안 뜬다
+  // 시트를 여는 알림(안 함 → 안 함)은 철회가 아니다 — 처음 위치 요청이 오류 없이 동의로 이어지게 true → false 로 바뀔 때만 끊는다
+  const withdrawn = createWithdrawEdge(hasConsent());
   const stopOnWithdraw = subscribeConsent(() => {
-    if (hasConsent() || watches.size === 0) return;
+    if (!withdrawn(hasConsent()) || watches.size === 0) return;
     const ids = [...watches.keys()];
     reset();
     for (const id of ids) fail(id, 2);
