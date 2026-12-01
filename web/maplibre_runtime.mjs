@@ -1565,6 +1565,9 @@ var journeyMap = createJourneyMap({
 		get busLayer() {
 			return busLayer;
 		},
+		get eventLayer() {
+			return eventLayer;
+		},
 		get settings() {
 			return modeCtl.settings();
 		},

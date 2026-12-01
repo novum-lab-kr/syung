@@ -281,7 +281,7 @@ var LOOK_IMAGE = [
 	LOOK_OF
 ];
 function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
-	let body = null, fetchedAt = 0, loading = null, enabled = false, added = false, look = theme, kind = "all";
+	let body = null, fetchedAt = 0, loading = null, enabled = false, added = false, look = theme, kind = "all", alpha = 1;
 	const visibility = () => enabled ? "visible" : "none";
 	const filter = () => kind === "all" ? null : [
 		"==",
@@ -290,6 +290,15 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 	];
 	const applyFilter = () => {
 		for (const id of EVENT_LAYERS) if (map.getLayer(id)) map.setFilter(id, filter());
+	};
+	const FADE_PAINT = [
+		[EVENT_LAYERS[0], "circle-opacity"],
+		[EVENT_LAYERS[0], "circle-stroke-opacity"],
+		[EVENT_LAYERS[2], "icon-opacity"],
+		[EVENT_LAYERS[1], "text-opacity"]
+	];
+	const applyFade = () => {
+		for (const [id, key] of FADE_PAINT) if (map.getLayer(id)) map.setPaintProperty(id, key, alpha);
 	};
 	function addLayers() {
 		if (added) return;
@@ -370,6 +379,7 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 			}
 		}, before);
 		if (kind !== "all") applyFilter();
+		if (alpha !== 1) applyFade();
 	}
 	function refresh() {
 		if (!(!body || Date.now() - fetchedAt > REFRESH_MS)) return Promise.resolve();
@@ -407,6 +417,10 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 				refresh();
 			}
 			for (const id of EVENT_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visibility());
+		},
+		setFade(next) {
+			alpha = next;
+			applyFade();
 		},
 		setTheme(next) {
 			look = next;

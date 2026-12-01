@@ -1,5 +1,6 @@
 // web/ui/journey.mts
 var INSIDE_REACH_M = 350;
+var ROUTE_FADE = .35;
 function insideWalk(track, platform, exit) {
 	const straight = [platform, exit];
 	if (track.length < 2) return straight;
@@ -424,7 +425,7 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 			"station-labels",
 			"exit-refs"
 		]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
-		live.stationAlpha = on ? 0 : routeFocus ? .35 : 1;
+		live.stationAlpha = on ? 0 : routeFocus ? ROUTE_FADE : 1;
 		map.triggerRepaint();
 	}
 	const setRouteOpacity = () => {
@@ -495,8 +496,9 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 		}
 		routeFocus = on;
 		setRouteOpacity();
-		live.stationAlpha = subwayOff ? 0 : on ? .35 : 1;
+		live.stationAlpha = subwayOff ? 0 : on ? ROUTE_FADE : 1;
 		map.triggerRepaint();
+		live.eventLayer?.setFade(on ? ROUTE_FADE : 1);
 		if (on) {
 			for (const id of ["me-ring", "me-dot"]) if (map.getLayer(id)) map.moveLayer(id);
 		}
