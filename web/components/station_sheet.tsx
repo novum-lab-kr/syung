@@ -4,6 +4,8 @@
 // 표시(DOM 모양 · class · 문구 · aria)는 옛 HTML 글자와 같다: 스타일(syung.css)과 단추 찾기(.st-journey [data-end])가 그대로 맞는다.
 
 import type { CoursePlaceView, CourseView } from '../lib/course.mts';
+import type { CrowdNowView } from '../map/crowd.mts';
+import { CrowdNowLine } from './crowd_line.tsx';
 import { eventKindColor } from '../map/events.mts';   // 분류 딱지 색(지도 핀과 같은 색) — 본체가 같은 단계에서 요청하는 모듈이라 요청 단계가 늘지 않는다
 
 // 노선 칩 하나 · 곧 오는 열차 한 줄 · 노선 · 방향 하나(ui/popups.mts 가 도착 정보에서 고른다)
@@ -14,12 +16,14 @@ export interface ArrivalCard { line:string; direction:string; toward:string; col
 export interface ExitItem { ref:string; wheelchair:boolean }
 // 받는 중(뼈대 줄 수) · 못 받음 · 받음(몇 시 기준 · 노선 · 방향들)
 export type StationSheetState = { kind:'loading'; rows:number } | { kind:'failed' } | { kind:'ready'; time:string; cards:ArrivalCard[] };
-export interface StationSheetProps { name:string; chips:StationChip[]; exits:ExitItem[]; state:StationSheetState; course?:CourseView | null }
+// crowd: 역이 드는 혼잡 영역의 지금 한 줄(map/crowd.mts — 자료 없으면 null · 안 그림)
+export interface StationSheetProps { name:string; chips:StationChip[]; exits:ExitItem[]; state:StationSheetState; course?:CourseView | null; crowd?:CrowdNowView | null }
 
-function Head({ name, chips, sub }:{ name:string; chips:StationChip[]; sub:string }) {
+function Head({ name, chips, sub, crowd }:{ name:string; chips:StationChip[]; sub:string; crowd:CrowdNowView | null | undefined }) {
   return <>
     <div class="tp-line">{chips.map(chip => <span class="chip" style={`--c:${chip.color}`}><span class="dot"></span>{chip.name}</span>)}</div>
     <div class="tp-dest">{name}</div>
+    {crowd && <CrowdNowLine view={crowd} />}
     <div class="tp-now">{sub}</div>
     <div class="st-journey"><button type="button" data-end="from">여기서 출발</button><button type="button" data-end="to">여기로 도착</button></div>
   </>;
@@ -64,15 +68,15 @@ export function Course({ course, where = '' }:{ course:CourseView; where?:string
   );
 }
 
-export function StationSheet({ name, chips, exits, state, course }:StationSheetProps) {
-  if (state.kind === 'failed') return <div class="train-inspect station-sheet"><Head name={name} chips={chips} sub="도착 정보를 불러오지 못했어요. 잠시 후 다시 눌러 주세요." /></div>;
+export function StationSheet({ name, chips, exits, state, course, crowd }:StationSheetProps) {
+  if (state.kind === 'failed') return <div class="train-inspect station-sheet"><Head name={name} chips={chips} crowd={crowd} sub="도착 정보를 불러오지 못했어요. 잠시 후 다시 눌러 주세요." /></div>;
   if (state.kind === 'loading') return <div class="train-inspect station-sheet">
-    <Head name={name} chips={chips} sub="도착 정보 불러오는 중…" />
+    <Head name={name} chips={chips} crowd={crowd} sub="도착 정보 불러오는 중…" />
     <div class="sec">곧 오는 열차</div>
     <div class="arrs st-sk" aria-hidden="true">{Array.from({ length: state.rows }, () => <div class="arr"><i></i><i></i><i></i></div>)}</div>
   </div>;
   return <div class="train-inspect station-sheet">
-    <Head name={name} chips={chips} sub={`서울시 실시간 도착정보 · ${state.time} 기준`} />
+    <Head name={name} chips={chips} crowd={crowd} sub={`서울시 실시간 도착정보 · ${state.time} 기준`} />
     <div class="sec">곧 오는 열차</div>
     {state.cards.length ? <div class="arrs">{state.cards.map(card => <Card card={card} />)}</div> : <div class="muted empty">지금 도착 예정 열차 정보가 없어요.</div>}
     {exits.length > 0 && <><div class="sec">출구</div><Exits exits={exits} /></>}

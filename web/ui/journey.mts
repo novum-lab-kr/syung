@@ -24,7 +24,7 @@ type StationLike = import('../trains/types.mts').MapStation;
 // 버스 층에서 이 파일이 부르는 것
 interface BusLayerLike { setJourney(legs:JourneyLeg[]):void; raiseRoute():void; clearSelection(options?:{ journey?:boolean }):void }
 // 늦게 생기는 값 · 바뀌는 값(본체가 getter 로 넘긴다)
-interface JourneyLive { busLayer?:BusLayerLike|null; eventLayer?:{ setFade(alpha:number):void }|null; settings:Settings & { track:{ kind:string } }; stationAlpha:number }
+interface JourneyLive { busLayer?:BusLayerLike|null; eventLayer?:{ setFade(alpha:number):void }|null; crowdLayer?:{ setFade(alpha:number):void }|null; settings:Settings & { track:{ kind:string } }; stationAlpha:number }
 export interface JourneyMapDeps {
   map:MapLibre; maplibregl:typeof import('../vendor/maplibre-gl.mjs'); colors:Record<string,string>; byId:Map<number, StationLike>;
   cityCoords:(line:string, a:number, b:number)=>Position[]; stopPos:(line:string, station:StationLike)=>Position;
@@ -179,6 +179,7 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
     routeFocus=on;setRouteOpacity();
     live.stationAlpha=subwayOff?0:on?ROUTE_FADE:1;map.triggerRepaint();
     live.eventLayer?.setFade(on?ROUTE_FADE:1);   // 문화행사 점 · 핀 · 이름표도 역과 같은 만큼(버스 노선을 골라도 감추지 않고 흐리게만)
+    live.crowdLayer?.setFade(on?ROUTE_FADE:1);   // 혼잡 이름표도 같은 만큼(칠하기 · 테두리는 가림막 아래라 같이 물러난다)
     if(on)for(const id of ['me-ring','me-dot'])if(map.getLayer(id))map.moveLayer(id);
   }
   return {rideCoords,showRoute,fitRoute,clearRoute,markWalked,setSubwayOff,setRouteOpacity,focusRoute,trainShown,rideLines,journeyRides,get displayedRoute(){return displayedRoute},set displayedRoute(v:DisplayedRoute|null){displayedRoute=v},get routeBounds(){return routeBounds},set routeBounds(v:LngLatBounds|null){routeBounds=v},get busRouteFocus(){return busRouteFocus},set busRouteFocus(v:boolean){busRouteFocus=v},get routeFocus(){return routeFocus},set routeFocus(v:boolean){routeFocus=v},get subwayOff(){return subwayOff},set subwayOff(v:boolean){subwayOff=v}};

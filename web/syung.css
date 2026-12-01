@@ -1252,6 +1252,13 @@ html[data-app=map] .mode-busy{top:calc(12px + env(safe-area-inset-top,0px))}
 .ps-picked{display:flex;flex-direction:column;gap:6px;padding:2px 2px var(--space-1)}
 .ps-picked h3{margin:0;font-family:var(--round);font-weight:var(--weight-regular);font-size:var(--text-26);color:var(--ink)}
 .ps-picked p{margin:0;font-size:var(--text-14);color:var(--secondary)}
+/* 혼잡도 글 한 줄(components/crowd_line.tsx): 점 색 = 지도 혼잡 층 색(map/crowd.mts CROWD_COLORS — 서울시 4단계 여유 · 보통 · 약간 붐빔 · 붐빔) */
+:root{--crowd-0:#1f9d5a;--crowd-1:#d9a400;--crowd-2:#ef7a1a;--crowd-3:#e0393e}
+html[data-theme=dark]{--crowd-0:#3fd68a;--crowd-1:#ffd23f;--crowd-2:#ff9a45;--crowd-3:#ff5a5f}
+p.crowd-line{display:flex;align-items:center;gap:7px;margin:var(--space-2) 0 0;font-size:var(--text-14);line-height:1.35;color:var(--muted)}
+p.crowd-line i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 28%,transparent)}
+p.crowd-line b{color:var(--ink);font-weight:var(--weight-bold)}
+p.crowd-line.row{margin:6px 0 0;font-size:var(--text-13)}
 .ps-ends{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2);margin-top:var(--space-3)}
 .ps-ends button{height:50px;border:0;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font-family:var(--round);font-size:var(--text-17);box-shadow:var(--shadow-edge);cursor:pointer}
 .ps-ends button.to{background:var(--syung);color:var(--syung-ink);box-shadow:var(--shadow-edge-brand)}

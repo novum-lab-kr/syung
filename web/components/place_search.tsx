@@ -5,6 +5,8 @@ import { distanceText, inkOn, type PlaceHit } from '../lib/place-search.mts';
 import { startWhereMotion } from '../lib/where_motion.mts';
 import { EVENT_PIN } from './icons.tsx';
 import { eventKindColor } from '../map/events.mts';
+import type { CrowdNowView } from '../map/crowd.mts';
+import { CrowdNowLine } from './crowd_line.tsx';
 
 const SEARCH = <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>;
 const CLEAR = <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
@@ -81,11 +83,13 @@ export const PlaceSearch = ({ title = '어디로 갈까요?', query = '', hits =
   </div>;
 };
 
-export interface PlacePickedSheetProps { hit:PlaceHit; notice?:string; onEnd?:(which:'from' | 'to')=>void; onArrivals?:()=>void }
+// crowd: 고른 곳이 드는 혼잡 영역의 지금 한 줄(map/crowd.mts — 자료 없으면 null · 안 그림)
+export interface PlacePickedSheetProps { hit:PlaceHit; notice?:string; crowd?:CrowdNowView | null; onEnd?:(which:'from' | 'to')=>void; onArrivals?:()=>void }
 // 고른 뒤 작은 시트: 역이든 장소든 같은 모양. 역은 주소 없이 노선 칩과 「곧 오는 열차」
-export const PlacePickedSheet = ({ hit, notice = '', onEnd = noop, onArrivals = noop }:PlacePickedSheetProps) => <div class="ps-picked">
+export const PlacePickedSheet = ({ hit, notice = '', crowd = null, onEnd = noop, onArrivals = noop }:PlacePickedSheetProps) => <div class="ps-picked">
   <h3>{hit.name}</h3>
   {hit.lines ? <Chips hit={hit} /> : hit.address && <p>{hit.address}</p>}
+  {crowd && <CrowdNowLine view={crowd} />}
   {notice && <p class="ps-notice" role="alert">{notice}</p>}
   {hit.lines && <button type="button" class="ps-arrivals" onClick={onArrivals}>곧 오는 열차</button>}
   <div class="ps-ends"><button type="button" data-end="from" onClick={() => onEnd('from')}>여기서 출발</button><button type="button" class="to" data-end="to" onClick={() => onEnd('to')}>여기로 도착</button></div>

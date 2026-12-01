@@ -37,7 +37,7 @@ function Search({ view, actions }:{ view:JourneyView; actions:JourneyActions }) 
 export function JourneySheet({ view, actions }:{ view:JourneyView; actions:JourneyActions }) {
   const step = <JourneyStep canBack={!!view.canBack} onPress={actions.leave} />;
   if (view.stage === 'search') return <div class="journey">{step}<Search view={view} actions={actions} /></div>;
-  if (view.stage === 'picked' && view.picked) return <div class="journey">{step}<PlacePickedSheet hit={view.picked} notice={view.notice ?? ''} onEnd={actions.end} onArrivals={actions.arrivals} /></div>;
+  if (view.stage === 'picked' && view.picked) return <div class="journey">{step}<PlacePickedSheet hit={view.picked} notice={view.notice ?? ''} crowd={view.pickedCrowd ?? null} onEnd={actions.end} onArrivals={actions.arrivals} /></div>;
   return <div class="journey done">{step}
     <div class="jtop">
       <JourneySummary summary={view.summary} onEnd={actions.changeEnd} onSwap={actions.swap} />
