@@ -135,3 +135,13 @@ test('분류 고르기: 지도 점 · 핀 · 이름 층에 같은 거르기 · �
   layer.setKind('all');
   for(const filter of filters.values())assert.equal(filter,null);
 });
+test('경로 보기 흐림: 점 · 핀 · 이름표 투명도를 같이 · 켜기 전에 흐려 둔 것도 켤 때 따른다 · 1 이면 되돌림',async()=>{
+  const map=fakeMap(),layer=createEventLayer({map,fetcher:fetchOnce(body([show])).fetcher,theme:'light'});
+  layer.setFade(.35);
+  assert.equal(map.set.length,0,'층이 없으면 건너뛴다');
+  layer.setEnabled(true);await new Promise(r=>setTimeout(r,0));
+  const faded=new Map(map.set.map(([id,key,value])=>[`${id} ${key}`,value]));
+  assert.deepEqual(faded,new Map([['day-events-dot circle-opacity',.35],['day-events-dot circle-stroke-opacity',.35],['day-events-pin icon-opacity',.35],['day-events-name text-opacity',.35]]));
+  map.set.length=0;layer.setFade(1);
+  assert.equal(map.set.length,4);for(const [,,value] of map.set)assert.equal(value,1);
+});

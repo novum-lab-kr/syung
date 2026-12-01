@@ -159,11 +159,14 @@ const LOOK_COLOR:ExpressionSpecification = ['match', LOOK_OF, ...(Object.entries
 const LOOK_IMAGE:ExpressionSpecification = ['concat', PIN_IMAGE, LOOK_OF];
 
 export function createEventLayer({ map, fetcher, beforeId, theme, onLoad }:EventLayerOptions) {
-  let body:EventsResponse | null = null, fetchedAt = 0, loading:Promise<void> | null = null, enabled = false, added = false, look = theme, kind:EventKind = 'all';
+  let body:EventsResponse | null = null, fetchedAt = 0, loading:Promise<void> | null = null, enabled = false, added = false, look = theme, kind:EventKind = 'all', alpha = 1;
   const visibility = () => enabled ? 'visible' : 'none';
   // 고른 칸만 지도에 남긴다(전체면 거르지 않음)
   const filter = ():FilterSpecification | null => kind === 'all' ? null : ['==', ['get', 'kind'], kind];
   const applyFilter = () => { for (const id of EVENT_LAYERS) if (map.getLayer(id)) map.setFilter(id, filter()) };
+  // 흐림(길찾기 경로 보기 때 역 · 노선처럼 물러난다 — ui/journey.mts focusRoute): 점 · 핀 · 이름표의 투명도
+  const FADE_PAINT = [[EVENT_LAYERS[0], 'circle-opacity'], [EVENT_LAYERS[0], 'circle-stroke-opacity'], [EVENT_LAYERS[2], 'icon-opacity'], [EVENT_LAYERS[1], 'text-opacity']] as const;
+  const applyFade = () => { for (const [id, key] of FADE_PAINT) if (map.getLayer(id)) map.setPaintProperty(id, key, alpha) };
   function addLayers() {
     if (added) return;
     added = true;
@@ -181,6 +184,7 @@ export function createEventLayer({ map, fetcher, beforeId, theme, onLoad }:Event
       layout: { visibility: visibility(), 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.25], 'text-max-width': 9, 'text-optional': true },
       paint: { 'text-color': LABEL[look].color, 'text-halo-color': LABEL[look].halo, 'text-halo-width': 1.6 } }, before);
     if (kind !== 'all') applyFilter();   // 켜기 전에 칸을 골라 뒀으면
+    if (alpha !== 1) applyFade();   // 켜기 전에 경로를 보여 줬으면
   }
   // 날짜가 바뀌었거나 오래됐으면 다시 받는다(받는 중이면 그것을 기다린다). 실패하면 있던 목록 그대로
   function refresh():Promise<void> {
@@ -204,6 +208,8 @@ export function createEventLayer({ map, fetcher, beforeId, theme, onLoad }:Event
       if (on) { addLayers(); refresh() }
       for (const id of EVENT_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility());
     },
+    // 흐림 정도(1 = 그대로) — 층을 켜기 전에 불러도 켤 때 따른다
+    setFade(next:number) { alpha = next; applyFade() },
     setTheme(next:Theme) {
       look = next;
       if (!map.getLayer(EVENT_LAYERS[1])) return;
