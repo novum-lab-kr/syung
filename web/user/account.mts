@@ -138,7 +138,7 @@ const ROUTE_CHANGED_NOTE = '이 시각에는 고른 길이 없어 가장 빠른 
 const TICKET_DRAFT_KEY = 'syung-ticket-draft';   // 승차권 등록 중 로그인하러 다녀오는 동안만(이 탭 sessionStorage)
 const MAP_WAIT_MS = 15000;   // 로그인 복귀: 지도를 이만큼만 기다리고 발권 화면을 연다
 // devRides: 개발자 회원(/api/me developer:true)인지 본체에 알린다 — 본체의 타고 가기 기록기가 개발자만 센서 · [탔음] [안 탔음](2026-11-11 계획서 D2 · D3 · 2026-11-26 C안)
-export async function initAccount({colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides}:{ mapLoaded?:Promise<void>; colors?:Record<string, string>; routeMap?:RouteMap; myLocation?:()=>readonly number[] | null | undefined; journeyReturn?:(search:unknown)=>TicketReturn | null; devRides?:(developer:boolean)=>void } = {}):Promise<TicketDesk | undefined> {
+export async function initAccount({colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation}:{ ensureLocation?:()=>Promise<boolean>; mapLoaded?:Promise<void>; colors?:Record<string, string>; routeMap?:RouteMap; myLocation?:()=>readonly number[] | null | undefined; journeyReturn?:(search:unknown)=>TicketReturn | null; devRides?:(developer:boolean)=>void } = {}):Promise<TicketDesk | undefined> {
   const item = $('accountItem'), sheet = $('loginSheet');
   if (!item || !sheet) return;
   // 로그인 방법과 지금 로그인한 사람을 한 번에 받는다(/api/me 를 따로 물으면 메뉴 칸이 한 번 더 늦게 뜨고,
@@ -493,6 +493,8 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   });
   async function useHere(which:'from' | 'to') {
     const token = ++hereToken, epoch = spotEpoch;
+    const known = myLocation?.();
+    if (known?.[0] == null && ensureLocation && !(await ensureLocation())) return;   // 위치를 처음 쓰기 전 동의 — 취소면 그 칸만 그대로
     const fix = await currentFix();
     if (token !== hereToken || epoch !== spotEpoch || $('menuTicket').hidden) return;
     if (!fix) { toast('위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.', true); return; }

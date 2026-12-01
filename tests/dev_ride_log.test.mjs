@@ -1,21 +1,19 @@
-// 타고 가기 기록기(web/user/dev_ride_log.mts) — 기기에 쌓기 · 15초마다 POST /api/me/rides(본문 device 늘 · 2026-11-26 C안) · 센서 0.1초 칸(개발자 회원만) ·
+// 타고 가기 기록기(web/user/dev_ride_log.mts) — 개발자 회원만 기기에 쌓고 15초마다 POST /api/me/rides(기기 id 없음 · 2026-12-01) · 센서 0.1초 칸 ·
 // 보낸 결과에 따라 빼기 / 다시 / 멈추기(2026-11-11 계획서 — 서버 계약 server/routes/members.py · services/debug.py clean_event · DEVICE)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRideLog, batchSize, dropAfter, motionChunks, closeCell, rideDevice, DEVICE, DEVICE_KEY, RIDE_LOG_KEY, FLUSH_MS, MOTION_MS} from '../web/user/dev_ride_log.mts';
+import {createRideLog, batchSize, dropAfter, motionChunks, closeCell, LEGACY_DEVICE_KEY, RIDE_LOG_KEY, FLUSH_MS, MOTION_MS} from '../web/user/dev_ride_log.mts';
 
 const KINDS = new Set(['start', 'gps', 'arrive', 'depart', 'end', 'mark', 'motion', 'judge', 'answer']);   // 서버 MAP_KINDS
 const SUBWAY = {mode: 'subway', line: '2호선', train: '2234', station: '시청'};
-const DEVICE_ID = '0f8c2a4e-6b1d-4c3a-9e7f-2d5b8a1c6e90';   // 시험용 기기 id(randomUUID 모양)
 
 // 가짜 브라우저: 저장소 · 보내기(답 차례를 고를 수 있다) · 시계 · 되풀이 · 센서
-function rig({stored = null, replies = [], ask = null} = {}) {
-  const store = new Map(stored ? [[RIDE_LOG_KEY, stored]] : []), sent = [], timers = new Set(), asked = [];
+function rig({stored = null, replies = [], ask = null, legacyId = null} = {}) {
+  const store = new Map([...(stored ? [[RIDE_LOG_KEY, stored]] : []), ...(legacyId ? [[LEGACY_DEVICE_KEY, legacyId]] : [])]), sent = [], timers = new Set(), asked = [];
   let clock = Date.UTC(2026, 10, 11, 1, 0, 0), motionOn = null;
   const deps = {
-    device: DEVICE_ID,
-    storage: {getItem: key => store.get(key) ?? null, setItem: (key, value) => { store.set(key, value); }},
-    send: async (url, init) => { const body = JSON.parse(init.body); sent.push({url, init, device: body.device, events: body.events}); const status = replies.length ? replies.shift() : 200; if (status === 'throw') throw new Error('offline'); return {status}; },
+    storage: {getItem: key => store.get(key) ?? null, setItem: (key, value) => { store.set(key, value); }, removeItem: key => { store.delete(key); }},
+    send: async (url, init) => { const body = JSON.parse(init.body); sent.push({url, init, body, events: body.events}); const status = replies.length ? replies.shift() : 200; if (status === 'throw') throw new Error('offline'); return {status}; },
     now: () => clock,
     every: (run, ms) => { const timer = {run, ms}; timers.add(timer); return () => timers.delete(timer); },
     online: () => true,
@@ -57,7 +55,7 @@ test('개발자 회원: 출발 누름 안에서 센서 권한을 바로 묻고, 
   assert.equal(first.init.method, 'POST');
   assert.equal(first.init.credentials, 'same-origin');
   assert.equal(first.init.headers['X-Requested-With'], 'syung');
-  assert.equal(first.device, DEVICE_ID, '본문에 늘 기기 id');
+  assert.deepEqual(Object.keys(first.body), ['events'], '기기 id 를 싣지 않는다');
   assert.deepEqual(first.events.map(event => event.kind), ['start', 'judge', 'judge', 'answer']);
   assert.deepEqual(first.events.filter(event => event.kind === 'judge').map(event => event.state), ['wait@0', 'wait:hold@0']);
   assert.equal(first.events[0].line, '2호선');
@@ -75,6 +73,7 @@ test('개발자 회원: 출발 누름 안에서 센서 권한을 바로 묻고, 
 test('GPS 는 5초에 한 점 · 15초 안의 마지막 위치를 다른 사건에 붙인다', () => {
   const box = rig();
   const log = createRideLog(box.deps);
+  log.setDeveloper(true);
   log.begin(SUBWAY);
   const coords = {latitude: 37.5658, longitude: 126.9772, accuracy: 12, speed: null, heading: NaN};
   log.gps(coords);
@@ -132,7 +131,8 @@ test('타는 도중 개발자 회원이 아니게 되면(로그아웃) 센서를
   log.setDeveloper(false);
   assert.equal(box.motionOn, false, '로그아웃하면 센서를 끈다');
   assert.equal([...box.timers].some(timer => timer.ms === MOTION_MS), false, '센서 묶음 타이머도 끈다');
-  assert.equal(log.recording, true, '위치 · 판정 기록은 그대로(익명으로 이어 간다)');
+  assert.equal(log.recording, false, '개발자가 아니게 되면 기록도 끝낸다');
+  assert.deepEqual(box.saved(), [], '기기에 쌓인 것도 지운다')
 
   let grant = () => {};
   const waiting = rig({ask: () => new Promise(done => { grant = () => done('granted'); })});
@@ -145,44 +145,30 @@ test('타는 도중 개발자 회원이 아니게 되면(로그아웃) 센서를
   assert.equal([...waiting.timers].some(timer => timer.ms === MOTION_MS), false);
 });
 
-test('개발자 아님 · 로그인 안 함: 센서 권한을 묻지 않고 센서 없이 시작 · 위치 · 판정을 기기 id 와 함께 보낸다', async () => {
-  const box = rig({ask: async () => 'granted'});
+test('개발자 아님 · 로그인 안 함: 쌓지도 보내지도 않고 센서 권한도 묻지 않는다 · 기기에 쌓인 기록과 옛 기기 id 는 지운다', async () => {
+  const box = rig({ask: async () => 'granted', stored: JSON.stringify([{kind: 'gps', mode: 'subway', ride: 'map-1', t: Date.UTC(2026, 10, 11), lat: 37.5, lng: 127, acc: 10}]), legacyId: 'a'.repeat(36)});
   const log = createRideLog(box.deps);
   assert.equal(log.developer, false);
   log.begin(SUBWAY);
   log.gps({latitude: 37.5658, longitude: 126.9772, accuracy: 12});
   log.judge('wait@0', SUBWAY);
   await box.settle();
+  assert.equal(log.recording, false);
   assert.equal(box.asked.length, 0, '권한을 묻지 않는다');
-  assert.equal(box.motionOn, false);
-  box.fire(FLUSH_MS); await box.settle();
-  assert.equal(box.sent.length, 1);
-  assert.equal(box.sent[0].device, DEVICE_ID);
-  assert.deepEqual(box.sent[0].events.map(event => event.kind), ['start', 'gps', 'judge']);
-  box.sent[0].events.forEach(serverShape);
-});
-
-test('기기 id: 서버 형식(영문 · 숫자 · - · _ 16~64자)이면 저장한 것을 그대로, 없거나 틀리면 새로 만들어 둔다', () => {
-  const store = new Map(), storage = {getItem: key => store.get(key) ?? null, setItem: (key, value) => { store.set(key, value); }};
-  let made = 0;
-  const make = () => { made++; return DEVICE_ID; };
-  assert.equal(rideDevice(storage, make), DEVICE_ID);
-  assert.equal(store.get(DEVICE_KEY), DEVICE_ID);
-  assert.equal(rideDevice(storage, make), DEVICE_ID);
-  assert.equal(made, 1, '두 번째는 저장한 것');
-  store.set(DEVICE_KEY, 'short');
-  assert.equal(rideDevice(storage, make), DEVICE_ID);
-  assert.equal(made, 2, '형식이 틀리면 새로');
-  const blocked = {getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }};
-  assert.equal(rideDevice(blocked, make), DEVICE_ID, '막힌 저장소: 이 화면 동안만');
-  assert.equal(rideDevice(null, make), DEVICE_ID);
-  for (const id of [DEVICE_ID, 'a'.repeat(16), 'A_b-'.repeat(16), '0123456789abcdef0123456789abcdef']) assert.ok(DEVICE.test(id), id);
-  for (const id of ['a'.repeat(15), 'a'.repeat(65), 'abc def ghij klmnop', '가'.repeat(20)]) assert.equal(DEVICE.test(id), false, id);
+  assert.equal(box.timers.size, 0, '보내기 타이머도 없다(알려지기 전에 지난 기록을 보내지 않는다)');
+  box.fire(FLUSH_MS); await log.flush(); await box.settle();
+  assert.equal(box.sent.length, 0);
+  log.setDeveloper(false);
+  assert.deepEqual(box.saved(), [], '쌓인 기록을 지운다');
+  assert.equal(box.store.has(LEGACY_DEVICE_KEY), false, '옛 기기 id 를 지운다');
+  log.begin(SUBWAY);
+  assert.equal(log.recording, false);
 });
 
 test('보낸 결과: 끊김 · 503 · 429 는 다음에 다시, 400 은 그 묶음을 버리고, 401 은 멈추고(기기에 둔다), 403 은 멈추고 지운다', async () => {
   const box = rig({replies: ['throw', 503, 429, 400]});
   const log = createRideLog(box.deps);
+  log.setDeveloper(true);
   log.begin(SUBWAY);
   box.fire(FLUSH_MS); await box.settle();
   assert.equal(box.saved().length, 1, '끊김: 그대로');
@@ -195,6 +181,7 @@ test('보낸 결과: 끊김 · 503 · 429 는 다음에 다시, 400 은 그 묶�
 
   const expired = rig({replies: [401]});
   const left = createRideLog(expired.deps);
+  left.setDeveloper(true);
   left.begin(SUBWAY);
   expired.fire(FLUSH_MS); await expired.settle();
   assert.equal(expired.deps.gone, 1);
@@ -203,16 +190,20 @@ test('보낸 결과: 끊김 · 503 · 429 는 다음에 다시, 400 은 그 묶�
   assert.equal(expired.timers.size, 0, '더 보내지 않는다');
 
   const demoted = rig({replies: [403]});
-  createRideLog(demoted.deps).begin(SUBWAY);
+  const demotedLog = createRideLog(demoted.deps);
+  demotedLog.setDeveloper(true);
+  demotedLog.begin(SUBWAY);
   demoted.fire(FLUSH_MS); await demoted.settle();
   assert.equal(demoted.deps.gone, 1);
   assert.deepEqual(demoted.saved(), [], '403: 받아 줄 곳이 없으니 지운다');
 });
 
-test('지난번에 못 보낸 기록은 다시 만들 때 보낸다 · close 뒤로는 보내지 않는다', async () => {
+test('지난번에 못 보낸 기록은 개발자 회원으로 알려진 뒤에 보낸다 · close 뒤로는 보내지 않는다', async () => {
   const leftover = JSON.stringify([{kind: 'gps', mode: 'subway', ride: 'map-1', t: Date.UTC(2026, 10, 11), lat: 37.5, lng: 127, acc: 10}]);
   const box = rig({stored: leftover});
   const log = createRideLog(box.deps);
+  assert.equal(box.timers.size, 0, '개발자 회원인지 알기 전에는 보내지 않는다');
+  log.setDeveloper(true);
   assert.equal(box.timers.size, 1);
   box.fire(FLUSH_MS); await box.settle();
   assert.equal(box.sent.length, 1);
@@ -232,4 +223,30 @@ test('보내기 묶음: 500개 · 센서 40개까지 · 200 · 400 · 413 만 �
   const chunks = motionChunks(bins, 1000);
   assert.deepEqual(chunks.map(chunk => chunk.length), [1400, 100]);
   assert.equal(chunks[0][0], 0);
+});
+
+test('보내는 도중 로그아웃 → 다시 개발자 로그인 → 새 기록이 쌓인 뒤 옛 응답이 와도 새 기록은 남는다', async () => {
+  const box = rig();
+  let answer = null;
+  box.deps.send = () => new Promise(done => { answer = status => done({status}); });
+  const log = createRideLog(box.deps);
+  log.setDeveloper(true);
+  log.begin(SUBWAY);
+  box.fire(FLUSH_MS); await box.settle();   // 옛 기록을 보내는 중(응답 대기)
+  log.setDeveloper(false);
+  log.setDeveloper(true);
+  log.begin(SUBWAY);
+  const fresh = box.saved().length;
+  assert.ok(fresh >= 1);
+  answer(200); await box.settle();
+  assert.equal(box.saved().length, fresh, '옛 응답이 새 큐를 잘라 내지 않는다');
+
+  answer = null;
+  box.fire(FLUSH_MS); await box.settle();
+  log.setDeveloper(false);
+  log.setDeveloper(true);
+  log.begin(SUBWAY);
+  answer(403); await box.settle();
+  assert.equal(box.deps.gone ?? 0, 0, '옛 403 이 새 로그인을 멈추지 않는다');
+  assert.equal(log.recording, true);
 });

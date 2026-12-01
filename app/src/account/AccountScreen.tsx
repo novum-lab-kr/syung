@@ -67,7 +67,7 @@ const useStyles = makeStyles(theme => {
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], marginTop: 10 },
     action: { ...plainButton, flexGrow: 1, flexBasis: 140, minHeight: 42, borderRadius: tokens.radius[12] },
     actionText: body(theme, tokens.text[13], tokens.weight.bold),
-    foot: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 18 },
+    foot: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 14, marginTop: 18 },
     link: { ...body(theme, tokens.text[12], tokens.weight.regular, theme.color.muted), textDecorationLine: 'underline' },
     linkDanger: { color: form.danger },
     confirm: { marginTop: tokens.space[3], padding: tokens.space[3], borderRadius: tokens.radius[14], backgroundColor: theme.color.control, gap: tokens.space[2] },
@@ -234,6 +234,8 @@ function Signed({ onLeave }: { onLeave(): void }) {
 
       <View style={styles.foot}>
         <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/privacy.html`)} accessibilityRole="link" hitSlop={8}><Text style={styles.link}>개인정보처리방침</Text></Pressable>
+        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/terms.html`)} accessibilityRole="link" hitSlop={8}><Text style={styles.link}>이용약관</Text></Pressable>
+        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/location-terms.html`)} accessibilityRole="link" hitSlop={8}><Text style={styles.link}>위치기반서비스 이용약관</Text></Pressable>
         <Pressable onPress={() => { onLeave(); void signOut(); }} accessibilityRole="button" hitSlop={8}><Text style={styles.link}>로그아웃</Text></Pressable>
         <Pressable onPress={() => setConfirm(true)} accessibilityRole="button" hitSlop={8}><Text style={[styles.link, styles.linkDanger]}>탈퇴</Text></Pressable>
       </View>

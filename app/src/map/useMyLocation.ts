@@ -2,7 +2,8 @@
 // 권한 거부 · 실패는 조용히 null(알림은 부르는 쪽 몫 — 웹도 자동 위치는 알리지 않고 승차권 📍 만 토스트를 띄운다).
 // 모듈이 없는 옛 빌드에서도 Metro 로 새 JS 를 받으니 정적 import 하면 앱이 죽는다(expo-location 은 불러오는 순간 네이티브 모듈을 찾는다). 있는지 보고 나서 불러온다.
 import { requireOptionalNativeModule } from 'expo';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ensureLocationConsent, useLocationConsent } from './locationConsent';
 
 export type LngLat = readonly [number, number];   // 경도, 위도
 
@@ -30,6 +31,7 @@ async function askFix(): Promise<LngLat | null> {
   try {
     const Location = await loadLocation();
     if (!Location) return null;
+    if (!await ensureLocationConsent()) return null;
     const { granted } = await Location.requestForegroundPermissionsAsync();
     if (!granted) return null;
     const position = await Location.getLastKnownPositionAsync({ maxAge: FIX_MAX_AGE })
@@ -52,7 +54,12 @@ function insideMetro([longitude, latitude]: LngLat) {
 // 지도 화면에서 한 번 쓴다: 앱을 열 때 권한을 묻고, 수도권 안이면 그때부터 위치를 따라간다(웹도 수도권 안에서만 저절로 켠다 — 밖이거나 거부면 null)
 export function useMyLocation(): LngLat | null {
   const [location, setLocation] = useState<LngLat | null>(known);
+  const consented = useLocationConsent();
+  const asked = useRef(false);
   useEffect(() => {
+    // 동의를 철회하면 따라가기를 멈추고 아는 위치를 지운다 — 다시 동의하기 전까지는 묻지 않는다(처음 한 번만 앱을 열 때 묻는다)
+    if (!consented && asked.current) { known = null; setLocation(null); return; }
+    asked.current = true;
     let closed = false;
     let stopWatch: (() => void) | null = null;
     const update = (next: LngLat) => { known = next; setLocation(next); };
@@ -71,6 +78,6 @@ export function useMyLocation(): LngLat | null {
       }
     })();
     return () => { closed = true; stopWatch?.(); };
-  }, []);
+  }, [consented]);
   return location;
 }
