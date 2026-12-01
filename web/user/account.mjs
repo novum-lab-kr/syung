@@ -3,6 +3,7 @@ import { createTimeWheel } from "../lib/time-wheel.mjs";
 import { routeTrack } from "../lib/journey-ui.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import "../components/time_field.mjs";
+import { LOCATION_CONSENT_EVENT, browserDeviceConsentRecord } from "./location_consent.mjs";
 import "../components/account_page.mjs";
 import { accountView, avatarLook, drawProviders, nameLength } from "./account_view.mjs";
 import { DAYS, chosenAfter, esc, nextRideDay, quickestRoute, rideSig, routeAt, routeFilterView, routeForTicket, routeUrl, shortName, usefulRoutes } from "./ticket_routes.mjs";
@@ -1163,6 +1164,11 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		send("POST", "./api/me/usage", { kind }).catch(() => {});
 	}
 	addEventListener("syung:route", () => countUse("route"));
+	function sendConsent(entry) {
+		if (!me || !entry) return;
+		send("POST", "./api/me/location-consent", entry).catch(() => {});
+	}
+	addEventListener(LOCATION_CONSENT_EVENT, (event) => sendConsent(event.detail));
 	let accountSeq = 0;
 	async function loadAccountPage() {
 		if (!me) return;
@@ -1311,6 +1317,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 	show();
 	if (me) {
 		countUse("open");
+		sendConsent(browserDeviceConsentRecord());
 		await loadTickets();
 	}
 	const back = /(?:^#|&)login=(\w+)/.exec(location.hash);

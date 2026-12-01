@@ -2,6 +2,8 @@ import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 // web/user/location_consent.mts
 var LOCATION_CONSENT_KEY = "syung.location-consent";
 var LOCATION_CONSENT_TERMS = "./location-terms.html";
+var LOCATION_TERMS_VERSION = "2026-12-01";
+var LOCATION_CONSENT_EVENT = "syung:location-consent";
 var LOCATION_CONSENT_TEXT = Object.freeze({
 	title: "내 위치를 써도 될까요?",
 	body: "내 위치 단추 · 길찾기 출발점 · 타고 가기를 누를 때 이 기기의 위치를 받아 지도에 보여 줘요. 길찾기에 쓴 위치는 저장하지 않고, 승차권에 「내 위치」로 담을 때만 그 자리가 저장돼요.",
@@ -42,16 +44,28 @@ function createLocationConsent(deps) {
 				deps.storage?.removeItem?.(LOCATION_CONSENT_KEY);
 			} catch {}
 			change(false);
+			deps.record?.({
+				action: "withdraw",
+				at: new Date(deps.now()).toISOString(),
+				source: "web"
+			});
 		},
 		ensure() {
 			if (agreed) return Promise.resolve(true);
 			pending ??= deps.ask().catch(() => false).then((ok) => {
 				pending = null;
 				if (ok) {
+					const at = new Date(deps.now()).toISOString();
 					change(true);
 					try {
-						deps.storage?.setItem(LOCATION_CONSENT_KEY, new Date(deps.now()).toISOString());
+						deps.storage?.setItem(LOCATION_CONSENT_KEY, at);
 					} catch {}
+					deps.record?.({
+						action: "agree",
+						at,
+						termsVersion: LOCATION_TERMS_VERSION,
+						source: "web"
+					});
 				}
 				return ok;
 			});
@@ -59,16 +73,40 @@ function createLocationConsent(deps) {
 		}
 	};
 }
-function browserLocationConsent(appMode, mount) {
-	let storage = null;
+function deviceConsentRecord(storage) {
+	let stored = null;
 	try {
-		storage = globalThis.localStorage;
-	} catch {}
+		stored = storage?.getItem("syung.location-consent") ?? null;
+	} catch {
+		return null;
+	}
+	const time = stored ? Date.parse(stored) : NaN;
+	if (Number.isNaN(time)) return null;
+	return {
+		action: "agree",
+		at: new Date(time).toISOString(),
+		source: "web",
+		migrated: true
+	};
+}
+var browserStorage = () => {
+	try {
+		return globalThis.localStorage;
+	} catch {
+		return null;
+	}
+};
+function browserLocationConsent(appMode, mount) {
+	const record = appMode ? void 0 : (entry) => {
+		dispatchEvent(new CustomEvent(LOCATION_CONSENT_EVENT, { detail: entry }));
+	};
 	return createLocationConsent({
-		storage,
+		storage: browserStorage(),
 		now: Date.now,
 		appMode,
+		record,
 		ask: () => __vitePreload(() => import("../components/location_consent.mjs").then((sheet) => sheet.askLocationConsent(mount())), [], import.meta.url)
 	});
 }
-export { LOCATION_CONSENT_KEY, LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT, LOCATION_WITHDRAW_TEXT, browserLocationConsent, createLocationConsent };
+var browserDeviceConsentRecord = () => deviceConsentRecord(browserStorage());
+export { LOCATION_CONSENT_EVENT, LOCATION_CONSENT_KEY, LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT, LOCATION_TERMS_VERSION, LOCATION_WITHDRAW_TEXT, browserDeviceConsentRecord, browserLocationConsent, createLocationConsent, deviceConsentRecord };
