@@ -4,8 +4,8 @@ GET    /members/stats                → {total, today, week, month, providers:[
                                        + withdraw:{total, today, week, month, reasons:[{reason,count}], daily:[{day,count}] 30일}
                                          — 탈퇴 수만(reason: self · kakao_unlink · admin, 누구인지 없음)
 GET    /members?q=&page=             → {total, page, pageSize, members:[{id,name,createdAt,provider,tickets,lastLogin,sessions,
-                                         locationConsent: agreed|withdrawn|null(위치 동의 마지막 기록)}]}
-GET    /members/<번호>                → 목록 칸 + avatar · identities · ticketList(장소 · 경로 빼고) · log ·
+                                         locationConsent: agreed|withdrawn|null(위치 동의 마지막 기록), developer: bool}]}
+GET    /members/<번호>                → 목록 칸 + developerSource: 'config'(서버 설정) | 'admin'(관리 화면 지정) | null + avatar · identities · ticketList(장소 · 경로 빼고) · log ·
                                          locationConsentLog:[{action,at,termsVersion,source,recordedAt}](최근 것 먼저) · 404
                                        avatar: null(기본 캐릭터) · {type:'character', id} · {type:'photo'}
 GET    /members/<번호>/avatar         → 그 회원이 올린 사진(내리기 전에 보려고 · 볼 때마다 avatar_view 기록) · 404(올린 사진 없음)
@@ -13,6 +13,8 @@ POST   /members/<번호>/places         {reason}            → {places:[{id,nam
 POST   /members/<번호>/logout         {reason}            → {ok, sessions} — 그 회원 세션 모두 삭제 · 기록
 POST   /members/<번호>/avatar         {reason}            → {ok} — 올린 사진 내리기(기본 캐릭터로 · 파일 삭제) · 기록 · 400(올린 사진 없음)
 POST   /members/<번호>/name           {reason}            → {ok, name} — 닉네임을 로그인 방법의 기본 이름으로 · 기록
+POST   /members/<번호>/developer      {on, reason}        → {ok, developer, developerSource} — 개발자 지정(on:true) · 해제(on:false) · 기록
+                                       (developer_on · developer_off). 서버 설정으로 된 개발자의 해제는 400(설정에서 빼야 한다)
 DELETE /members/<번호>                {reason, confirm}   → {ok, removed:{identities,sessions,tickets,photo}} — 탈퇴 처리(올린 사진 파일까지) · 기록
 GET    /status                       → API 호출 수/한도 · 캐시 · 지금 문제 · 서버 시작 시각
 바꾸는 요청(POST · DELETE)은 X-Requested-With: syung 머리말이 있어야 한다(회원 주소와 같은 틀). 오류 모양은 api_error 하나.
@@ -38,7 +40,7 @@ if TYPE_CHECKING:   # 타입만
 
 BODY_LIMIT = 4096
 CSRF_HEADER, CSRF_VALUE = "X-Requested-With", "syung"
-MEMBER = re.compile(r"/members/([1-9][0-9]{0,11})(/places|/logout|/avatar|/name)?")
+MEMBER = re.compile(r"/members/([1-9][0-9]{0,11})(/places|/logout|/avatar|/name|/developer)?")
 CONTENT_TYPES = {"webp": "image/webp", "jpg": "image/jpeg"}
 NOT_FOUND = (api_error("not_found", "없는 회원이에요"), 404)
 
@@ -119,6 +121,9 @@ def _route(admin: AdminService, method: str, path: str, query: dict[str, list[st
         if action == "/name":
             name = admin.reset_name(user_id, body)
             return ({"ok": True, "name": name}, 200) if name is not None else NOT_FOUND
+        if action == "/developer":
+            done = admin.set_developer(user_id, body)
+            return ({"ok": True} | done, 200) if done is not None else NOT_FOUND
         removed = admin.delete(user_id, body)
         return ({"ok": True, "removed": removed}, 200) if removed is not None else NOT_FOUND
     return api_error("method_not_allowed", "이 주소에서 할 수 없는 요청이에요"), 405

@@ -142,6 +142,11 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         CREATE INDEX location_consents_user ON location_consents(user_id, id)
     """),
+    # 11(2026-12-02): 개발자 회원 표시(관리 화면에서 켜고 끈다 · 사용자 결정 D1 — 설정 SYUNG_DEVELOPER_IDS 와 둘 다 인정).
+    # 0 = 아님 · 1 = 관리 화면에서 개발자로 지정. 설정으로 된 개발자는 여기 적지 않는다(services 가 둘을 합쳐 본다).
+    (11, """
+        ALTER TABLE users ADD COLUMN developer INTEGER NOT NULL DEFAULT 0
+    """),
 ]
 KST_SECONDS = 9 * 3600   # 날짜별 가입 · 탈퇴 수는 한국 날짜로 센다
 ADMIN_LOG_AGE = 365 * 86400   # 관리 기록은 1년 보관 후 파기(사용자 2026-10-27 — 개인정보처리방침 8절)
@@ -257,7 +262,7 @@ class MemberStore:
         return self._write(work)
 
     def user(self, user_id: int) -> dict[str, Any] | None:
-        row = self._read("SELECT u.id, u.display_name, u.avatar, (SELECT provider FROM identities WHERE user_id=u.id "
+        row = self._read("SELECT u.id, u.display_name, u.avatar, u.developer, (SELECT provider FROM identities WHERE user_id=u.id "
                          "ORDER BY created_at LIMIT 1) AS provider FROM users u WHERE u.id=?", (user_id,))
         return dict(row) if row else None
 
@@ -477,7 +482,7 @@ class MemberStore:
         return {"total": counts["total"], "today": counts["today"], "week": counts["week"], "month": counts["month"],
                 "reasons": reasons, "daily": daily}
 
-    _MEMBER_ROW = ("SELECT u.id, u.display_name, u.avatar, u.created_at, "
+    _MEMBER_ROW = ("SELECT u.id, u.display_name, u.avatar, u.created_at, u.developer, "
                    "(SELECT provider FROM identities WHERE user_id=u.id ORDER BY created_at LIMIT 1) AS provider, "
                    "(SELECT count(*) FROM tickets WHERE user_id=u.id) AS tickets, "
                    "(SELECT max(created_at) FROM sessions WHERE user_id=u.id) AS last_login, "
@@ -583,5 +588,15 @@ class MemberStore:
             if conn.execute("UPDATE users SET display_name=? WHERE id=?", (name, user_id)).rowcount == 0:
                 return None
             _log(conn, at, "name", user_id, reason)
+            return True
+        return self._write(work)
+
+    def admin_developer(self, user_id: int, on: bool, at: int, reason: str) -> bool | None:
+        """개발자 표시를 켜거나 끄고 기록(developer_on · developer_off) → True. 회원이 없으면 None(기록 안 남김).
+        끄기만 할 뿐 그 회원이 보낸 타고 가기 기록은 지우지 않는다(사용자 결정 D4 — 기록은 원래 규칙대로 지워진다)."""
+        def work(conn: sqlite3.Connection) -> bool | None:
+            if conn.execute("UPDATE users SET developer=? WHERE id=?", (int(on), user_id)).rowcount == 0:
+                return None
+            _log(conn, at, "developer_on" if on else "developer_off", user_id, reason)
             return True
         return self._write(work)

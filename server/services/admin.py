@@ -1,7 +1,7 @@
 """관리 화면(주인만): 회원 수 · 목록 · 상세 · 조치와 서버 상태. HTTP 모양(주소 · 상태 코드 · 쿠키 확인)은 routes/admin.py 가 맡는다.
 
 - 목록 · 상세에는 승차권 장소(이름 · 좌표)와 고른 경로를 넣지 않는다. 장소는 이유를 받는 places() 로만 주고 그때 기록을 남긴다.
-- 조치(강제 로그아웃 · 탈퇴 처리 · 사진 내리기 · 닉네임 초기화)는 이유가 있어야 하고, 탈퇴 처리는 회원번호를 한 번 더 받아 맞춰 본다.
+- 조치(강제 로그아웃 · 탈퇴 처리 · 사진 내리기 · 닉네임 초기화 · 개발자 지정/해제)는 이유가 있어야 하고, 탈퇴 처리는 회원번호를 한 번 더 받아 맞춰 본다.
   모두 admin_log 에 남긴다. 탈퇴 처리 · 사진 내리기는 올린 사진 파일까지 지운다(2026-10-27 결정 D5).
 - 기록에는 언제 · 무엇을 · 누구에게 · 왜만 남긴다(관리자 IP · 검색어 · 토큰은 남기지 않는다). 1년 보관 후 지운다(store ADMIN_LOG_AGE).
 - 서버 상태는 이미 가진 값만 읽는다(바깥 API 를 부르지 않는다).
@@ -54,10 +54,19 @@ def _days(text: str) -> list[int]:
     return [int(day) for day in (text or "").split(",") if day]
 
 
-def _member_view(row: dict[str, Any]) -> dict[str, Any]:
+def _developer_source(row: dict[str, Any], config_ids: frozenset[int]) -> str | None:
+    """개발자가 된 까닭: 'config'(서버 설정 SYUNG_DEVELOPER_IDS — 관리 화면에서 못 끈다) · 'admin'(관리 화면 지정) · None(아님).
+    둘 다면 'config'(끄기를 막는 쪽이 앞선다)."""
+    if row["id"] in config_ids:
+        return "config"
+    return "admin" if row["developer"] else None
+
+
+def _member_view(row: dict[str, Any], config_ids: frozenset[int]) -> dict[str, Any]:
     return {"id": row["id"], "name": row["display_name"], "createdAt": row["created_at"], "provider": row["provider"],
             "tickets": row["tickets"], "lastLogin": row["last_login"], "sessions": row["sessions"],
-            "locationConsent": consent_state(row["location_consent"])}
+            "locationConsent": consent_state(row["location_consent"]),
+            "developer": _developer_source(row, config_ids) is not None}
 
 
 def _avatar_view(stored: str | None) -> dict[str, str] | None:
@@ -73,14 +82,16 @@ RESET_NAME = "슝 회원"   # 로그인 방법을 모를 때(연결이 없는 �
 
 
 class AdminService:
-    """store: 회원 DB(MemberService 의 것을 같이 쓴다). live · health · bus · arrivals: 서버 상태를 읽을 서비스를 꺼내는
+    """store: 회원 DB(MemberService 의 것을 같이 쓴다). developer_ids: 서버 설정으로 정한 개발자 회원번호(MemberConfig 의 것).
+    live · health · bus · arrivals: 서버 상태를 읽을 서비스를 꺼내는
     인자 없는 함수(없으면 그 칸을 빼고) — 회원 화면만 쓰는 시험 · 개발 서버가 지하철 · 버스 서비스를 만들지 않게 늦게 꺼낸다."""
 
-    def __init__(self, store: MemberStore, *, live: Callable[[], SubwayLiveService] | None = None,
+    def __init__(self, store: MemberStore, *, developer_ids: frozenset[int] = frozenset(),
+                 live: Callable[[], SubwayLiveService] | None = None,
                  health: Callable[[], HealthService] | None = None, bus: Callable[[], BusLiveService] | None = None,
                  arrivals: Callable[[], BusArrivalService] | None = None,
                  started_at: float | None = None, clock: Callable[[], float] = time.time):
-        self.store, self.clock = store, clock
+        self.store, self.clock, self.developer_ids = store, clock, developer_ids
         self.avatars = AvatarFiles(avatar_dir(store.path))   # 회원 서비스와 같은 사진 폴더(회원 DB 옆)
         self._live, self._health, self._bus, self._arrivals = live, health, bus, arrivals
         self.started_at = started_at if started_at is not None else clock()
@@ -109,14 +120,15 @@ class AdminService:
         number = int(word) if word.isascii() and word.isdigit() and len(word) <= 12 else None
         page = max(1, page)
         total, rows = self.store.admin_members(word, number, int(self.clock()), (page - 1) * PAGE_SIZE, PAGE_SIZE)
-        return {"total": total, "page": page, "pageSize": PAGE_SIZE, "members": [_member_view(row) for row in rows]}
+        return {"total": total, "page": page, "pageSize": PAGE_SIZE, "members": [_member_view(row, self.developer_ids) for row in rows]}
 
     def member(self, user_id: int) -> dict[str, Any] | None:
         self.store.prune_admin_log(int(self.clock()))   # 1년 지난 기록은 보이지 않게
         row = self.store.admin_member(user_id, int(self.clock()))
         if row is None:
             return None
-        view = _member_view(row)
+        view = _member_view(row, self.developer_ids)
+        view["developerSource"] = _developer_source(row, self.developer_ids)
         view["avatar"] = _avatar_view(row["avatar"])
         view["identities"] = [{"provider": item["provider"], "createdAt": item["created_at"]} for item in row["identities"]]
         view["ticketList"] = [{"id": ticket["id"], "name": ticket["name"], "depart": ticket["depart_at"], "days": _days(ticket["days"]),
@@ -184,6 +196,22 @@ class AdminService:
             return None
         name = DEFAULT_NAMES.get(row["provider"], RESET_NAME)
         return name if self.store.admin_reset_name(user_id, name, int(self.clock()), reason) else None
+
+    def set_developer(self, user_id: int, body: object) -> dict[str, Any] | None:
+        """개발자 지정 · 해제: 본문 {on: true|false, reason}. → {developer, developerSource}(바꾼 뒤). 회원이 없으면 None.
+        서버 설정으로 된 개발자를 끄려 하면 AdminError(설정에서 빼야 한다). 해제해도 타고 가기 기록은 지우지 않는다(D4)."""
+        reason = clean_reason(body)
+        on = cast("dict[str, Any]", body).get("on")   # clean_reason 이 dict 인지 봤다
+        if not isinstance(on, bool):
+            raise AdminError("on 은 true 나 false 예요")
+        if not on and user_id in self.developer_ids:
+            if self.store.user(user_id) is None:
+                return None
+            raise AdminError("서버 설정(SYUNG_DEVELOPER_IDS)으로 지정된 개발자라 여기서 끌 수 없어요 — 서버 설정에서 빼 주세요")
+        if self.store.admin_developer(user_id, on, int(self.clock()), reason) is None:
+            return None
+        source = _developer_source({"id": user_id, "developer": on}, self.developer_ids)
+        return {"developer": source is not None, "developerSource": source}
 
     # ---- 서버 상태 ----
     def status(self) -> dict[str, Any]:

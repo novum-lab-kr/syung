@@ -251,6 +251,7 @@ class MemberConfig:
     identityToken 의 aud 로 이 목록 + APPLE_CLIENT_ID 를 받는다. 비면 그 주소는 꺼진다(404). 시크릿은 따로 없다(Apple 공개 열쇠로 서명을 본다).
     개발자 회원(2026-11-11): SYUNG_DEVELOPER_IDS 에 회원번호를 쉼표로(예 "1,7"). 그 회원은 /api/me 에 developer:true 가 붙고
     지도 타고 가기 기록을 POST /api/me/rides 로 보낼 수 있다. 비었거나 없으면 아무도 개발자가 아니다(숫자가 아닌 값은 버린다).
+    관리 화면에서 지정한 개발자(2026-12-02 · 회원 DB users.developer)도 같이 인정한다 — 이 설정으로 된 회원은 관리 화면에서 끌 수 없다.
     """
     db_file: Path = Path("/var/lib/subway-live/members.sqlite3")
     public_url: str = "https://syung.novum-lab.com"   # 리다이렉트 URI 의 앞부분(제공자 콘솔에 등록한 것과 같아야 한다)
