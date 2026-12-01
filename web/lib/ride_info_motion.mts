@@ -44,8 +44,18 @@ function paint(node:unknown, night:boolean):void {
 
 // 내릴 곳 날씨를 말로(「비가 와요, 12도예요.」 · 한마디 「우산 챙겨요!」 · 그림 종류 — map/sky_weather weatherTalk). 못 받으면 null(줄 없음)
 // 내릴 곳 날씨 줄을 다시 받는 간격 — 같은 구간을 오래 타도 처음 날씨를 「지금」으로 두지 않게(날씨 캐시가 풀리는 때마다 · 자동 리뷰 권장 지적 #170)
-export const SKY_REFRESH_MS = WEATHER_CACHE_MS;
+//  캐시보다 30초 늦게: 캐시 시각은 답이 온 때라 캐시와 같은 간격이면 다음 차례가 아직 캐시 안이라 실제로는 두 번에 한 번(20분)만 새로 받았다
+export const SKY_REFRESH_MS = WEATHER_CACHE_MS + 30_000;
 export const skySay = async (at:[number, number]):Promise<WeatherTalk | null> => { const weather = await fetchWeather(at); return weather ? weatherTalk(weather) : null; };
+// 내릴 곳 날씨를 보이는 동안 받기(웹 카드 RideSky · 앱 다리 appRideCard 가 같이 쓴다): 바로 한 번 + SKY_REFRESH_MS 마다 다시 받아 show 에 넘긴다.
+// 돌려주는 함수로 멈춘다 — 멈춘 뒤에는 받지 않고, 멈추기 전에 떠난 답도 버린다(늦게 온 옛 자리 답)
+export function watchSky(at:[number, number], show:(talk:WeatherTalk | null) => void, say:typeof skySay = skySay):() => void {
+  let stopped = false;
+  const load = () => { void say(at).then(talk => { if (!stopped) show(talk); }).catch(() => { /* 이번 차례는 그대로 */ }); };
+  load();
+  const timer = setInterval(load, SKY_REFRESH_MS);
+  return () => { stopped = true; clearInterval(timer); };
+}
 
 const cache = new Map<string, Promise<RideScene | null>>();
 function loadScene(name:string):Promise<RideScene | null> {

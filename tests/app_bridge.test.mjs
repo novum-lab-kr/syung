@@ -488,8 +488,9 @@ test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 
   assert.match(runtimeSource, /rideBegin:\(to\s*\)=>\{const shown=journeyMap\.displayedRoute;if\(!shown\|\|shown\.busSelection/);
   assert.match(runtimeSource, /rideAlong\.startChecked\(shown\.plan\s*,to\)/, '칸 검사는 엔진 startChecked(실제 동작 시험 tests/ride_along_app_pick.test.mjs)');
   assert.match(runtimeSource, /rideActions:\(\)=>appRideActs/);
-  assert.match(runtimeSource, /motion\.skySay\(at\)\}\)\.catch\(\(\)=>null\)\.then\(talk=>\{if\(appSkyKey===key\)appBridge\?\.rideSky\(at,talk\)\}\)/);
-  assert.match(runtimeSource, /if\(key===appSkyKey&&nowMs-appSkyAt<appSkyEvery\)return;/, '같은 내릴 곳이어도 날씨 캐시가 풀리면 다시 받는다(#170)');
+  // 내릴 곳 날씨: 바뀔 때만 새로 걸고(옛 것은 멈춤) 같은 곳이면 watchSky 가 주기마다 다시 받는다(#170 — 동작 시험 tests/ride_info_motion.test.mjs)
+  assert.match(runtimeSource, /if\(key===appSkyKey\)return;appSkyKey=key;appSkyStop\(\);appSkyStop=\(\)=>\{\};const turn=\+\+appSkyTurn;if\(!spot\)return;/, '내릴 곳이 없어지면 멈춘 채로');
+  assert.match(runtimeSource, /if\(appSkyTurn===turn\)appSkyStop=motion\.watchSky\(at,talk=>appBridge\?\.rideSky\(at,talk\)\)/, '모듈을 받는 사이 바뀌었으면 옛 차례는 걸지 않는다');
   assert.match(css, /^html\[data-app=map\] \.rg-host:empty\{display:none\}/m, '카드 자리는 비었을 때만 숨김 — 도착 연기가 들어오면 보인다');
 });
 
