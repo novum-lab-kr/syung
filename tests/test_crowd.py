@@ -3,6 +3,7 @@
 
 import io
 import json
+import os
 import struct
 import tempfile
 import unittest
@@ -251,7 +252,9 @@ class AreasTest(unittest.TestCase):
             self.assertEqual(store.features(), [])   # 파일 없음
             path.write_text(json.dumps({"features": [area("POI009"), {"properties": {}}, "x"]}), encoding="utf-8")
             self.assertEqual([item["properties"]["code"] for item in store.features()], ["POI009"])
+            before = path.stat().st_mtime_ns
             path.write_text("깨짐", encoding="utf-8")
+            os.utime(path, ns=(before, before))   # 시각 해상도가 거친 곳(운영 서버)처럼 같은 시각에 다시 쓴 것
             self.assertEqual(store.features(), [])
 
     def test_real_file_has_121_places(self):
