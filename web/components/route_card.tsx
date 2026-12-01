@@ -5,6 +5,7 @@ import type { PlanView, TrackSegView } from '../lib/journey-ui.mts';
 import { Chip } from './chip.tsx';
 import { BUS } from './icons.tsx';
 import { StepList } from './step_list.tsx';
+import { CrowdArriveLine } from './crowd_line.tsx';
 
 // 경로 띠(승차권 · 아래 막대의 HTML 글자 routeTrack 과 같은 그림)
 export function Track({ segs }:{ segs:TrackSegView[] }) {
@@ -25,6 +26,7 @@ export function RouteCard({ plan, index, on, hidden = false, note, onPick, onTic
     onClick={() => onPick(index)} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); event.currentTarget.click(); } }}>
     <div class="jp-top"><strong class="jp-min">{duration.hours !== null ? <>{`${duration.hours}`}<small>시간</small>{` ${duration.minutes}`}<small>분</small></> : <>{`${duration.minutes}`}<small>분</small></>}</strong><span class="jp-arr">{plan.arrive}</span>{plan.tag !== null && <Chip kind="tag">{plan.tag}</Chip>}</div>
     <Track segs={plan.track} />
+    {plan.crowd && <CrowdArriveLine view={plan.crowd} />}
     {on && <p class="jp-meta">{plan.meta}{plan.live && <span class="jp-live">실시간</span>}</p>}
     <StepList steps={plan.steps} className="jsteps" />
     {on && note && <p class="jp-note" role="status">{note}</p>}

@@ -8,6 +8,7 @@ import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, swappedE
 import { createTimeWheel, type TimeWheel } from './time-wheel.mts';
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from './ride-along.mts';   // 타고 가기에서 걷는 구간만 다시 찾기(본체가 같은 단계에서 요청)
 import { courseView, type CourseResponse, type CourseView } from './course.mts';   // 도착역 근처 오늘 행사(역 시트 「오늘 뭐 하지?」와 같은 셈 · 본체가 같은 단계에서 요청)
+import { arrivalMs, type CrowdArriveView, type CrowdNowView } from '../map/crowd.mts';   // 혼잡도 글 한 줄(본체가 같은 단계에서 요청)
 interface WalkLeg { type:'walk'; seconds:number; metres:number; exit:string; realtime?:undefined; path?:[number, number][] }
 interface TrainLeg { type:'ride'; line:string; from:string; to:string; departs:string; arrives:string; direction:string; destination:string | null; stops:number; wait:number; realtime:boolean; trainNow:string | null; stations:number[]; trainNo?:string | null }
 // 같은 정류장(또는 옆 정류장)에서 타서 같은 곳에 내리는 다른 노선(서버가 먼저 오는 순으로 많아야 3개)
@@ -46,7 +47,7 @@ export type StepView =
   | { kind:'board'; name:string; color:string; time:string | null }
   | { kind:'ride'; color:string; ink:string; bus:boolean; chip:string; toward:string | null; chips:BusChipView[]; info:string; live:string | null }
   | { kind:'alight'; name:string; color:string; time:string | null; chips:AlightChipView[] };
-export interface PlanView { aria:string; duration:DurationView; arrive:string; tag:string | null; track:TrackSegView[]; meta:string; live:boolean; steps:StepView[] }
+export interface PlanView { aria:string; duration:DurationView; arrive:string; tag:string | null; track:TrackSegView[]; meta:string; live:boolean; steps:StepView[]; crowd?:CrowdArriveView | null }   // crowd: 도착지가 드는 혼잡 영역의 도착 정시 예보 한 줄(없으면 안 그림)
 export interface PlanCardView { plan:PlanView; kind:string; on:boolean; hidden:boolean; note?:string }
 export interface KindTabView { kind:string; name:string; count:number; pressed:boolean }
 export type JourneyResultView = { kind:'none' } | { kind:'loading' } | { kind:'failed'; message:string } | { kind:'plans'; tabs:KindTabView[] | null; cards:PlanCardView[] };
@@ -71,6 +72,7 @@ export interface JourneyView {
   whenText:string; whenAt:boolean; whenOpen:boolean;
   status:{ text:string; sr:boolean }; result:JourneyResultView;
   near?:ArrivalNearView | null;   // 고른 경로의 도착역 근처 오늘 행사(없으면 숨김)
+  pickedCrowd?:CrowdNowView | null;   // 고른 곳이 드는 혼잡 영역의 지금 한 줄(없으면 숨김)
   notice?:string; canBack?:boolean;   // notice: 찾지 않고 알리는 말(출발과 도착이 같을 때) · canBack: 한 단계 돌아갈 곳이 있다(없으면 닫기)
 }
 // 화면 조각의 단추 · 입력칸이 부르는 것
@@ -94,6 +96,8 @@ export interface JourneyDeps {
   rideStart?:(plan:Plan, toName:string)=>void;   // 「이 길로 출발」: 타고 가기 카드를 연다(본체가 ui/ride_along 을 잇는다)
   // 오늘 문화행사(본체가 행사 층 map/events.mts 를 잇는다): list 받아 둔 행사(아직 없으면 null) · load 받기(층이 꺼져 있어도) · open 누른 행사의 모달
   events?:{ list():readonly SearchableEvent[] | null; load():Promise<void>; open(hit:PlaceHit):void };
+  // 서울 실시간 혼잡도(본체가 혼잡 층 map/crowd.mts 를 잇는다): 점이 드는 가장 작은 영역의 지금 한 줄 · 도착 시각 한 줄(자료 없으면 null)
+  crowd?:{ nowAt(lat:number, lng:number):CrowdNowView | null; arriveAt(lat:number, lng:number, arriveMs:number):CrowdArriveView | null };
 }
 const HERE_NAME = '내 위치';
 const PICK_ZOOM = 16;   // 고른 곳으로 옮길 때 이보다 멀면 이만큼 당긴다
@@ -184,7 +188,7 @@ export function wheelDate(time:string, now = new Date()):Date { const [hours = 0
 
 const TICKET_NO_START = '내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.';   // 펼친 카드는 길어 위 안내 줄이 안 보인다: 단추 바로 위에
 
-export function initJourney({openSheetView, closeSheet, map, colors, myLocation, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events}:JourneyDeps) {
+export function initJourney({openSheetView, closeSheet, map, colors, myLocation, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events, crowd}:JourneyDeps) {
   const picked:{ from:End | null; to:End | null } = {from: null, to: null};
   const names:Record<EndKind, string> = {from: HERE_NAME, to: ''};
   let last:LastSearch | null = null;   // the last search: {d, sel, from, to, at} — kept while its route is on the map
@@ -209,7 +213,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   const emptySearch = (fixed:FixedEnd | null = null):PlaceSearchView => ({title: fixed?.which === 'from' ? '어디로 갈까요?' : fixed ? '어디서 출발할까요?' : '어디로 갈까요?', query: '', hits: [], pending: false, failed: false, fixed, here: fixed?.which === 'to' && hereKnown()});
   const freshView = ():JourneyView => ({stage: 'search', search: emptySearch(), picked: null, done: false, summary: null, whenText: '지금 출발', whenAt: false, whenOpen: false, status: {text: '', sr: false}, result: {kind: 'none'}});
   let view = freshView();
-  const paint = () => { if (body) { view.canBack = canGoBack(); drawJourney(body, view, actions); } };
+  const paint = () => { if (body) { view.canBack = canGoBack(); view.pickedCrowd = view.picked && crowd ? crowd.nowAt(view.picked.lat, view.picked.lng) : null; drawJourney(body, view, actions); } };
   const focusSearch = () => document.getElementById('placeInput')?.focus({preventScroll: true});
 
   // 출발 시각: 지금, 또는 오늘의 5분 단위 시각(발권 화면과 같은 바퀴 — 지금보다 앞은 고를 수 없다)
@@ -326,7 +330,14 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
 
   function planView(plan:Plan):PlanView {
     return {aria: `${plan.tag || '경로'} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`, duration: durParts(plan.minutes), arrive: `${plan.leaveBy} → ${plan.arrives}`, tag: plan.tag || null,
-      track: trackParts(plan, colors), meta: `환승 ${plan.transfers}번 · 걷기 ${plan.walkMinutes}분`, live: plan.legs.some(leg => leg.realtime), steps: routeSteps(plan.legs, {from: last?.from || '출발', to: last?.to || '도착'}, colors, {start: plan.leaveBy, end: plan.arrives})};
+      track: trackParts(plan, colors), meta: `환승 ${plan.transfers}번 · 걷기 ${plan.walkMinutes}분`, live: plan.legs.some(leg => leg.realtime), steps: routeSteps(plan.legs, {from: last?.from || '출발', to: last?.to || '도착'}, colors, {start: plan.leaveBy, end: plan.arrives}),
+      crowd: planCrowd(plan)};
+  }
+  // 도착지(고른 도착 장소)가 드는 혼잡 영역의 도착 정시 예보 — 출발 기준은 고른 시각(없으면 지금)
+  function planCrowd(plan:Plan):CrowdArriveView | null {
+    const to = last?.picked.to;
+    if (!crowd || !to) return null;
+    return crowd.arriveAt(to.lat, to.lng, arrivalMs(last?.when.k === 'at' ? last.when.d : new Date(), plan.leaveBy, plan.arrives));
   }
 
   const KINDS = [['all', '전체'], ['subway', '지하철'], ['bus', '버스'], ['mixed', '지하철+버스']] as const;
