@@ -1,0 +1,75 @@
+// 타고 가기 Live Activity 를 앱에서 시작 · 갱신 · 끝낸다(모양은 targets/ride-activity 위젯 대상).
+// 한 번에 하나만 둔다 — 새로 시작하면 남아 있던 것은 끝낸다. 앱이 뒤에 있는 동안은 서버가 APNs 로 갱신한다(계획서 D1 B):
+// 시작할 때 푸시 토큰을 받아 onPushToken 으로 JS 에 넘기면 JS 가 서버에 맡긴다(src/map/liveActivity.ts).
+// 상태(ContentState)는 서버 content-state 와 같은 JSON 글로 주고받는다 — 디코딩이 APNs 와 같은 길을 탄다.
+import ActivityKit
+import ExpoModulesCore
+import Foundation
+
+public class LiveActivityModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("LiveActivity")
+
+    // 푸시 토큰이 처음 나오거나 바뀔 때 { activityId, token(hex) }
+    Events("onPushToken")
+
+    // 사용자가 설정에서 Live Activity 를 껐거나 기기가 못 하면 false
+    Function("isEnabled") { () -> Bool in
+      return ActivityAuthorizationInfo().areActivitiesEnabled
+    }
+
+    // state: ContentState JSON 글. 돌려줌: 새 활동 id · 이번에 끝낸 옛 활동 id 들(서버 장부에서 지우게)
+    AsyncFunction("start") { (destination: String, state: String) async throws -> [String: Any] in
+      guard ActivityAuthorizationInfo().areActivitiesEnabled else { return ["id": NSNull(), "ended": [String]()] }
+      let ended = await self.endAll(nil, dismissAfter: 0)
+      let content = ActivityContent(state: try Self.decode(state), staleDate: nil)
+      let attributes = RideActivityAttributes(destination: destination)
+      let activity: Activity<RideActivityAttributes>
+      do {
+        activity = try Activity.request(attributes: attributes, content: content, pushType: .token)
+      } catch {
+        // 푸시를 못 받는 서명(aps-environment 없음) 등 — 푸시 없이라도 띄운다(카운트다운 · 앱이 앞에 있을 때 갱신은 된다)
+        activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
+      }
+      Task { [weak self] in
+        for await data in activity.pushTokenUpdates {
+          let token = data.map { String(format: "%02x", $0) }.joined()
+          self?.sendEvent("onPushToken", ["activityId": activity.id, "token": token])
+        }
+      }
+      return ["id": activity.id, "ended": ended]
+    }
+
+    // 지금 단계 글만 바꾼다(앱이 앞에 있을 때 · 나머지 칸은 서버가 보낸 값 그대로)
+    AsyncFunction("update") { (title: String) async in
+      for activity in Activity<RideActivityAttributes>.activities {
+        var state = activity.content.state
+        if state.title == title { continue }
+        state.title = title
+        await activity.update(ActivityContent(state: state, staleDate: nil))
+      }
+    }
+
+    // state: 마지막 모양(도착 — null 이면 그대로) · dismissAfter: 잠금 화면에 남길 초(0 이면 바로 치움)
+    // 돌려줌: 끝낸 활동 id 들
+    AsyncFunction("end") { (state: String?, dismissAfter: Double) async throws -> [String] in
+      let final = try state.map { try Self.decode($0) }
+      return await self.endAll(final, dismissAfter: dismissAfter)
+    }
+  }
+
+  private static func decode(_ text: String) throws -> RideActivityAttributes.ContentState {
+    return try JSONDecoder().decode(RideActivityAttributes.ContentState.self, from: Data(text.utf8))
+  }
+
+  private func endAll(_ final: RideActivityAttributes.ContentState?, dismissAfter: Double) async -> [String] {
+    var ended: [String] = []
+    let policy: ActivityUIDismissalPolicy = dismissAfter > 0 ? .after(Date().addingTimeInterval(dismissAfter)) : .immediate
+    for activity in Activity<RideActivityAttributes>.activities {
+      ended.append(activity.id)
+      let content = final.map { ActivityContent(state: $0, staleDate: nil) }
+      await activity.end(content, dismissalPolicy: policy)
+    }
+    return ended
+  }
+}

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Animated, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Sheet } from '../components/Sheet';
-import { endName, findEvents, findStations, mergeHits, type PlaceHit } from '../../../web/lib/place-search.mts';
+import { endName, findEvents, findStations, mergeHits, ticketTime, type PlaceHit } from '../../../web/lib/place-search.mts';
+import type { TicketDraft } from '../account/tickets';
 import { loadStations } from '../data/stations';
 import type { StationInfo } from '../map/bridge';
 import { JourneyStep, PlacePickedSheet, PlaceSearch } from './PlaceSearchParts';
@@ -41,7 +42,11 @@ interface Props {
   showRoute(plan: Plan): void;
   clearRoute(): void;
   onClose(): void;
+  // 펼친 카드의 「이 길로 출발」(지금 지도에 보인 경로로 타고 가기 · to = 도착지 이름) · 「승차권 등록」(발권 화면을 채워 연다)
+  onRide(to: string): void;
+  onTicket(draft: TicketDraft): void;
 }
+const TICKET_NO_START = '내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.';   // 웹 journey-ui 와 같은 글(펼친 카드는 길어 단추 바로 위에)
 
 const KINDS = [['all', '전체'], ['subway', '지하철'], ['bus', '버스'], ['mixed', '지하철+버스']] as const;
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -107,7 +112,7 @@ function EndDot({ theme, which, focused, small }: { theme: Theme; which: EndKind
   return <View style={[styles.dot, small ? styles.dotSmall : null, focused ? styles.dotFocused : null, { backgroundColor: from ? theme.color.syung : theme.color.syungInk, boxShadow: `0 0 0 2px ${from ? ring : theme.color.syung}` }]} />;
 }
 
-export function JourneySheet({ colors, center, myLocation, initial, memory, onMemory, events, needEvents, onStation, showRoute, clearRoute, onClose }: Props) {
+export function JourneySheet({ colors, center, myLocation, initial, memory, onMemory, events, needEvents, onStation, showRoute, clearRoute, onClose, onRide, onTicket }: Props) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const here = myLocation !== null;
@@ -135,6 +140,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   });
   const [placeHit, setPlaceHit] = useState<PlaceHit | null>(null);
   const [notice, setNotice] = useState('');
+  const [cardNote, setCardNote] = useState<{ index: number; text: string } | null>(null);
   const [stations, setStations] = useState<StationInfo[]>([]);
   const [found, setFound] = useState<{ query: string; places: Place[]; state: 'pending' | 'failed' | 'ok' }>({ query: '', places: [], state: 'ok' });
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -373,6 +379,30 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     setLast({ ...last, selected: index });
     showRoute(plan);
   }
+  // 「이 길로 출발」: 그 경로를 지도에 두고 시트를 닫은 뒤 타고 가기(웹 rideGo)
+  function rideGo(index: number) {
+    const plan = last?.plans[index];
+    const to = last?.to.trim();
+    if (!last || !plan || !to) return;
+    if (last.selected !== index) pick(index);
+    onRide(to);
+  }
+  // 「승차권 등록」: 출발(고른 곳 · 아니면 지금 내 위치) · 도착 · 가까운 5분 시각으로 발권 화면을 연다(웹 journey-ui ticket)
+  function ticket(index: number) {
+    const plan = last?.plans[index];
+    if (!last || !plan) return;
+    if (last.selected !== index) pick(index);
+    const hereFix = last.picked.from ? null : fromOf(last.from);
+    const start = last.picked.from ?? hereFix;
+    const end = last.picked.to;
+    if (!start || !end) { setCardNote({ index, text: TICKET_NO_START }); return; }
+    setCardNote(null);
+    const tomorrow = last.when.kind === 'at' && isTomorrow(last.when.date);
+    onTicket({
+      from: { name: last.from, lat: start.lat, lng: start.lng }, to: { name: last.to, lat: end.lat, lng: end.lng },
+      time: ticketTime(plan.leaveBy, new Date(), tomorrow), fromHere: hereFix !== null, plan,
+    });
+  }
   // 펼친 경로를 또 누르면 시트를 닫는다(경로는 지도에 남는다)
   function cardPressed(index: number) {
     if (last?.selected === index) onClose();
@@ -426,9 +456,8 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   const clockColor = when.kind === 'at' ? setClockColor : theme.color.secondary;
 
   return (
-    <Sheet onClose={onClose} tall bleed>
-      <View style={[styles.journey, canBack && styles.journeyBack]}>
-        <JourneyStep canBack={canBack} onPress={leave} />
+    <Sheet onClose={onClose} tall bleed corner={<JourneyStep canBack={canBack} onPress={leave} />}>
+      <View style={[styles.journey, styles.journeyStep]}>
         {!showSummary && stage === 'search' ? (
           <PlaceSearch title="어디로 갈까요?" query={search.query} hits={hits} failed={failed} pending={pending} notice={notice}
             here={search.which === 'from' && here && !search.query.trim()} fixed={search.fixed} inputRef={inputRef}
@@ -517,7 +546,8 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
                 return (
                   <View key={index}>
                     {index > 0 && !on && !previousOn ? <View style={[styles.cardRule, { backgroundColor: theme.color.rule }]} /> : null}
-                    <RouteCard plan={view} on={on} onPick={() => cardPressed(index)} />
+                    <RouteCard plan={view} on={on} onPick={() => cardPressed(index)} note={cardNote?.index === index ? cardNote.text : undefined}
+                      {...(last.to.trim() ? { onGo: () => rideGo(index) } : {})} onTicket={() => ticket(index)} />
                   </View>
                 );
               })}
@@ -533,7 +563,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
 
 const styles = StyleSheet.create({
   journey: { gap: 10 },
-  journeyBack: { paddingTop: 22 },   // 웹 .journey:has(>.jstep) 처럼 뒤로 단추 줄만큼 내용을 내린다
+  journeyStep: { paddingTop: 18 },   // 웹 .journey:has(>.jstep){padding-top:18px} — 손잡이 줄에 얹은 단추(뒤로 · 닫기)만큼 내용을 내린다
   title: { paddingHorizontal: 2, fontSize: tokens.text[17], lineHeight: 21 },
   form: { borderRadius: tokens.radius[16], paddingVertical: 2, paddingRight: tokens.space[12] },
   formRail: { position: 'absolute', left: 18, top: 30, bottom: 30 },

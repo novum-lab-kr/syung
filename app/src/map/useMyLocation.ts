@@ -13,7 +13,7 @@ const WATCH_DISTANCE = 50;   // 지도 파란 점이 아니라 길찾기 출발�
 
 let known: LngLat | null = null;
 
-async function loadLocation() {
+export async function loadLocation() {
   if (!requireOptionalNativeModule('ExpoLocation')) return null;
   return import('expo-location');
 }

@@ -11,11 +11,14 @@ export interface TrainInfo {
   id: string; line: string; trainNo: string; station: string; destination: string; direction: string; status: string;
   express: boolean; last: boolean; receivedAt: string | null;
 }
+// leg: plan.legs 차례(0부터) · step: 단계 · trainNo: 붙든 열차 「노선:번호」(지하철 기다리기 · 타기만 — 아니면 null) — 웹 lib/ride-along.mts RideLegState
+export interface RideLeg { leg: number; step: 'walk' | 'wait' | 'ride'; trainNo: string | null }
+const RIDE_STEPS: readonly RideLeg['step'][] = ['walk', 'wait', 'ride'];
 export type BridgeErrorCode = 'bad_message' | 'unknown_type' | 'bad_field' | 'not_ready' | 'failed';
 
 // 지도 → 앱
 export type MapMessage =
-  | { type: 'ready'; version: number; mode: string; modes: string[]; colors: LineColors; theme: ThemeState | null; prefs: PrefsState | null }
+  | { type: 'ready'; version: number; mode: string; modes: string[]; colors: LineColors; theme: ThemeState | null; prefs: PrefsState | null; ride: ResumedRide | null }
   | { type: 'themeChanged'; theme: ThemeState }
   | { type: 'prefsChanged'; prefs: PrefsState }
   | { type: 'sky'; sky: SkyState }
@@ -31,6 +34,8 @@ export type MapMessage =
   // 타고 가기 카드(웹 엔진이 만든 글 · 바뀔 때만 · null = 끝) · 내릴 곳 날씨(at 은 [경도, 위도] · 못 받으면 talk null)
   | { type: 'rideCard'; view: RideCardView | null }
   | { type: 'rideSky'; at: [number, number]; talk: WeatherTalk | null }
+  // 타고 가기 지금 자리(2026-12-01 syung-fe 더하기만 · 바뀔 때만 · null = 그만둠 · 도착) — Live Activity 서버 등록에 싣는다
+  | { type: 'rideLeg'; now: RideLeg | null }
   // askView 의 답: 지금 지도 가운데 · 줌(행사 목록을 가까운 순으로 셀 기준)
   | { type: 'view'; lat: number; lng: number; zoom: number }
   | { type: 'error'; code: string; message: string; request?: string }
@@ -60,6 +65,10 @@ export interface SkyState { layers: { back: string; sun: string; front: string }
 
 // /api/route 응답 plans[] 한 개 — 앱은 칸을 고치지 않고 그대로 지도에 넘긴다(검사는 지도 쪽)
 export type RoutePlan = { legs: unknown[] } & Record<string, unknown>;
+
+// ready.ride(2026-11-30 syung-fe 더하기만): 지도가 다시 뜰 때 웹이 기기에 적어 둔 타고 가기(localStorage subway-ride)를 이어 가면 그 목적지 · 경로.
+// 칸이 없는 옛 지도는 null 과 같다(이어 가는 것이 없다)
+export interface ResumedRide { to: string; plan: RoutePlan }
 
 // 앱 → 지도
 export type AppCommand =
@@ -158,6 +167,12 @@ function skyOf(value: Record<string, unknown>): SkyState | null {
   };
 }
 
+// 모양이 틀리면 이어 가는 타고 가기가 없는 것으로 본다(앱이 평소처럼 경로를 다시 그린다)
+function resumedOf(value: unknown): ResumedRide | null {
+  if (!isRecord(value) || !isString(value.to) || !isRecord(value.plan) || !Array.isArray(value.plan.legs)) return null;
+  return { to: value.to, plan: value.plan as RoutePlan };
+}
+
 // 웹뷰 onMessage 의 글자 하나 → 지도 메시지. 모양이 틀리면 null(버린다 — 지도 쪽 버그는 개발 중 콘솔로 본다)
 export function parseMapMessage(text: string): MapMessage | null {
   let data: unknown;
@@ -166,7 +181,7 @@ export function parseMapMessage(text: string): MapMessage | null {
   switch (data.type) {
     case 'ready':
       if (!isNumber(data.version) || !isString(data.mode) || !isStringList(data.modes)) return null;
-      return { type: 'ready', version: data.version, mode: data.mode, modes: data.modes, colors: isColors(data.colors) ? data.colors : {}, theme: themeOf(data.theme), prefs: prefsOf(data.prefs) };
+      return { type: 'ready', version: data.version, mode: data.mode, modes: data.modes, colors: isColors(data.colors) ? data.colors : {}, theme: themeOf(data.theme), prefs: prefsOf(data.prefs), ride: resumedOf(data.ride) };
     case 'stationTap': {
       const station = stationOf(data.station);
       return station ? { type: 'stationTap', station } : null;
@@ -200,6 +215,13 @@ export function parseMapMessage(text: string): MapMessage | null {
       const view = data.view;
       if (!isRecord(view) || !isString(view.title) || !isString(view.sub) || !isString(view.image) || typeof view.detour !== 'boolean' || typeof view.flip !== 'boolean' || typeof view.following !== 'boolean') return null;
       return { type: 'rideCard', view: view as unknown as RideCardView };   // info · fix · arrival · dev 속 칸은 지도가 만든 값 그대로 글자로만 그린다
+    }
+    case 'rideLeg': {
+      if (data.now === null) return { type: 'rideLeg', now: null };
+      const now = data.now;
+      if (!isRecord(now) || !isNumber(now.leg) || !Number.isInteger(now.leg) || now.leg < 0 || (now.trainNo !== null && !isString(now.trainNo))) return null;
+      const step = RIDE_STEPS.find((item) => item === now.step);
+      return step ? { type: 'rideLeg', now: { leg: now.leg, step, trainNo: now.trainNo } } : null;
     }
     case 'rideSky': {
       const { at, talk } = data;

@@ -4,7 +4,11 @@
   },
   "build": {
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "node": "24.22.2",
+      "ios": {
+        "simulator": false
+      }
     },
     "production": {
       "autoIncrement": true

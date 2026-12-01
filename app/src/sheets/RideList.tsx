@@ -13,8 +13,9 @@ import { RideEdge, RideHatch, TrainArt } from './RideArt';
 
 const ROW_PX = 40, NOW_PX = 72;            // 줄 높이 · 이번 역 줄 높이(웹 .rg-list li)
 const LEFT = 40, RAIL_X = 50, NAME_X = LEFT + 34;   // 줄 시작(웹 .rg-list padding-left) · 노선 선 가운데 · 이름 자리
-const EDGE_BOTTOM_PX = 76, CLIP_PX = 36;   // 아래 끝 그림 높이 · 칸 맨 아래에서 잘라 내는 높이
+const EDGE_BOTTOM_PX = 76;   // 아래 끝 그림 높이
 const SLIDE_MINE = 56, STACK_PX = 13;      // 탄 열차 미끄러짐 거리 · 한 줄에 다른 열차가 쌓이는 간격
+const IDLE_BACK_MS = 10000;                // 손으로 스크롤한 뒤 이만큼 손대지 않으면 이번 역으로 돌아온다
 
 type Row = RideListRow;
 const rowPx = (order: number, focus: number) => (order === focus ? NOW_PX : ROW_PX);
@@ -41,6 +42,9 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
   const pad = Math.max(0, seen / 2 - 36);
   const padBottom = Math.max(0, box - seen / 2 - 36);
   const hatch = Math.min(6, pad - 56);
+  // 목록이 보이는 부분(말풍선 위)에 다 들어가면 손 스크롤을 막는다 — 여백 때문에 역 두 개도 내려가 빈칸만 보였다(2026-11-30 사용자 「역 두개라 스크롤 필요없는데 스크롤되고」).
+  // 이번 역 가운데 맞추기(scrollTo)는 그대로 돈다
+  const fits = total <= seen;
 
   // 아래 끝 그림이 얹힐 줄(색)과 밀어 내릴 몫 — 스크롤 자리에서 바로 셈한다
   const edge = useMemo(() => {
@@ -49,12 +53,29 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
     return { at: hit < 0 ? last : hit, push: Math.max(0, Math.round(pad + total - scrollY - line)) };
   }, [box, focus, last, pad, scrollY, tops, total]);
 
-  useEffect(() => {
-    if (!box) return;
-    const target = Math.max(0, pad + (tops[focus] ?? 0) + rowPx(focus, focus) / 2 - seen / 2);
-    scroll.current?.scrollTo({ y: target, animated: opened.current });
+  // 이번 역 줄을 보이는 부분 가운데로. 줄 목록 · 카드 높이가 갱신마다 바뀌어 이 효과가 자주 도는데, 손으로 스크롤한 뒤 IDLE_BACK_MS 동안은 끌어오지 않고
+  // 그만큼 손대지 않으면 그때 돌아온다(2026-11-30 사용자 「경로 스크롤하면 자꾸 현위치로 와 — 한참 액션 없으면 이동하게」 · 10초는 아테나 지시)
+  const target = box ? Math.max(0, pad + (tops[focus] ?? 0) + rowPx(focus, focus) / 2 - seen / 2) : null;
+  const targetNow = useRef<number | null>(null);
+  const touchedAt = useRef(0);
+  const backTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const goBack = () => {
+    if (targetNow.current === null) return;
+    scroll.current?.scrollTo({ y: targetNow.current, animated: opened.current });
     opened.current = true;
-  }, [box, focus, pad, seen, tops]);
+  };
+  const touched = () => {
+    touchedAt.current = Date.now();
+    if (backTimer.current) clearTimeout(backTimer.current);
+    backTimer.current = setTimeout(() => { backTimer.current = null; goBack(); }, IDLE_BACK_MS);
+  };
+  useEffect(() => () => { if (backTimer.current) clearTimeout(backTimer.current); }, []);
+  useEffect(() => {
+    targetNow.current = target;
+    if (target === null) return;
+    if (Date.now() - touchedAt.current < IDLE_BACK_MS) return;   // 손으로 보는 중 — 타이머가 돌아오게 한다
+    goBack();
+  }, [target]);
 
   const edgeRow = list.rows.slice(Math.max(0, edge.at)).find((row) => row.kind !== 'gap') ?? [...list.rows].reverse().find((row) => row.kind !== 'gap');
   const edgeColor = colorOf(edgeRow);
@@ -63,33 +84,38 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
 
   return (
     <View style={styles.box} onLayout={(event) => setBox(Math.round(event.nativeEvent.layout.height))}>
-      <ScrollView ref={scroll} style={{ marginBottom: CLIP_PX }} showsVerticalScrollIndicator={false}
+      {/* 목록은 칸(화면) 맨 아래까지 — 웹 .rg-list 처럼. 예전엔 36px 위에서 잘라 마지막에 보이는 역이 반쯤 잘린 줄로 보였다(2026-11-30 사용자 「하단 경로도 짤려 보여」) */}
+      <ScrollView ref={scroll} showsVerticalScrollIndicator={false}
         scrollEventThrottle={32} onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => setScrollY(Math.round(event.nativeEvent.contentOffset.y))}
-        contentContainerStyle={{ paddingTop: pad, paddingBottom: padBottom }}>
-        {/* 위 끝: 빗금 + 첫 줄 위로 이어 내려오는 선 */}
-        {headColor ? (
-          <>
-            <View pointerEvents="none" style={[styles.hatch, { top: hatch - pad + 0, opacity: past ? 0.72 : 1 }]}><RideHatch color={headColor} /></View>
-            {pad - (hatch + 50) > 0 ? (
-              <View pointerEvents="none" style={[styles.head, { top: hatch + 50 - pad, height: pad - (hatch + 50), opacity: past ? 0.72 : 1 }]}>
-                <CrayonSvg width="100%" height={pad - (hatch + 50)}>
-                  <Path2 d={wobblyLine(RAIL_X, 0, pad - (hatch + 50), 0.9, hatch + 50)} stroke={headColor} />
-                </CrayonSvg>
-              </View>
-            ) : null}
-          </>
-        ) : null}
+        onScrollBeginDrag={touched} onScrollEndDrag={touched} scrollEnabled={!fits}>
+        {/* 위 여백(웹 --rg-pad) 칸 — 위 끝 빗금 · 첫 줄 위로 이어 내려오는 선은 이 칸 안에 그린다.
+            contentContainer 의 paddingTop 에 absolute 로 놓으면 RN(Yoga 3)은 padding 바깥 상자 기준이라 위로 밀려 안 보였다(2026-11-30 사용자 「노선 시작이 끊겨 있어」) */}
+        <View pointerEvents="none" style={{ height: pad }}>
+          {headColor ? (
+            <>
+              <View style={[styles.hatch, { top: hatch, opacity: past ? 0.72 : 1 }]}><RideHatch color={headColor} /></View>
+              {pad - (hatch + 50) > 0 ? (
+                <View style={[styles.head, { top: hatch + 50, height: pad - (hatch + 50), opacity: past ? 0.72 : 1 }]}>
+                  <CrayonSvg width="100%" height={pad - (hatch + 50)}>
+                    <Path2 d={wobblyLine(RAIL_X, 0, pad - (hatch + 50), 0.9, hatch + 50)} stroke={headColor} />
+                  </CrayonSvg>
+                </View>
+              ) : null}
+            </>
+          ) : null}
+        </View>
         {list.rows.map((row, order) => (
           <ListRow key={order} row={row} order={order} height={rowPx(order, focus)} top={pad + (tops[order] ?? 0)} now={order === focus} past={order < focus}
             ahead={list.ahead} tail={order === last} after={list.rows[order - 1]?.kind === 'gap'} before={list.rows[order + 1]?.kind === 'gap'}
             focus={focus} theme={theme} onPick={onPick} />
         ))}
-        {/* 마지막 줄 선은 목록 아래 여백을 지나 칸 끝까지(연필 심에 닿는다) */}
+        {/* 아래 여백 칸 — 마지막 줄 선은 이 칸 끝까지(연필 심에 닿는다). 예전엔 이 칸에 contentContainer paddingBottom 을 또 붙여 맨 아래로 내리면
+            선이 여백 하나만큼 일찍 끊기고 빈칸이 보였다(2026-11-30 사용자 「내리다보면 색연필 라인이 끊김」) */}
         {(() => {
           const lastColor = colorOf(list.rows[last]);
-          return lastColor && padBottom > 0 ? (
+          return padBottom > 0 ? (
             <View pointerEvents="none" style={{ height: padBottom }}>
-              <CrayonSvg width="100%" height={padBottom}><Path2 d={wobblyLine(RAIL_X, 0, padBottom, 0.9, pad + total)} stroke={lastColor} /></CrayonSvg>
+              {lastColor ? <CrayonSvg width="100%" height={padBottom}><Path2 d={wobblyLine(RAIL_X, 0, padBottom, 0.9, pad + total)} stroke={lastColor} /></CrayonSvg> : null}
             </View>
           ) : null;
         })()}
