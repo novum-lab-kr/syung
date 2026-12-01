@@ -85,7 +85,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight }: RideCardProps
       {info ? (
         <View style={[styles.info, { backgroundColor: theme.color.board }]} accessibilityLabel="타고 가는 곳">
           <View pointerEvents="none" style={{ position: 'absolute', width: PLATFORM_W, height: PLATFORM_H, right: platformRight, bottom: 30 + insets.bottom - 200 }}><PlatformArt theme={theme} /></View>
-          <RideScenery here={info.here} />
+          <RideScenery />
           <RideList list={info.list} bottomSpace={stackHeight + bottom + 22} onPick={(mark) => setAsking(mark)} />
         </View>
       ) : null}

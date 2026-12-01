@@ -5,7 +5,8 @@ import { SERVER_ORIGIN } from '../config';
 import { readToken } from './token';
 
 export type Avatar = { type: 'character'; id: string } | { type: 'photo'; url: string };
-export interface Me { id: number; name: string; provider: string; avatar: Avatar | null }
+// developer: 서버가 개발자 회원에게만 "developer":true 를 싣는다(다른 회원은 칸이 없다 → false)
+export interface Me { id: number; name: string; provider: string; avatar: Avatar | null; developer: boolean }
 
 export interface Place { name: string; lat: number; lng: number }
 export interface FoundPlace extends Place { address: string }
@@ -83,7 +84,7 @@ export function meOf(value: unknown): Me | null {
   if (!isRecord(value)) return null;
   const { id, name, provider } = value;
   if (!isNumber(id) || !isString(name) || !isString(provider)) return null;
-  return { id, name, provider, avatar: avatarOf(value.avatar) };
+  return { id, name, provider, avatar: avatarOf(value.avatar), developer: value.developer === true };
 }
 function placeOf(value: unknown): Place | null {
   if (!isRecord(value)) return null;

@@ -137,10 +137,10 @@ interface Rect{coords:LngLat[];offset:number;widthM:number;plat:number;center?:L
 interface TrackShapes{edges?:Record<string,LngLat[]>;stops?:Record<string,LngLat>;stopDirs?:Record<string,LngLat>;stopHalf?:Record<string,number>;platformHalf?:Record<string,number>;stopWidth?:Record<string,number>;stopReach?:Record<string,LngLat>}
 // 점검 창구(window.__subwayWebGL — 점검 스크립트가 쓴다) · 해 시각 미리 보기(__sunTime)
 declare global{interface Window{__sunTime?:Date;__subwayWebGL:Record<string,unknown>}}
-// 가짜 GPS(web/dev/fake_gps.mts — 타고 가기 시험): 주소에 ?fakegps=1 이 있을 때만 받아 붙인다(없으면 파일도 안 받는다 · 앱 지도(#app)는 빼고 · 2026-11-26 사용자).
+// 가짜 GPS(web/dev/fake_gps.mts — 타고 가기 시험): 주소에 ?fakegps=1 이 있을 때만 받아 붙인다(없으면 파일도 안 받는다 · 2026-11-26 사용자). 앱 지도(#app)도 받는다 — 앱 개발자 모드가 ?fakegps=1 로 연다(2026-12-01 계획서 0-n).
 // 지도가 위치를 묻기 전에(내 위치 단추 · 첫 위치) navigator.geolocation 을 바꿔 끼워야 해서 기다린다.
 // 지도를 만들기 전 맨 앞에서 기다린다 — 지도를 만든 뒤에 기다리면 그사이 지도 load 가 지나가 뒤에 건 map.once('load') 가 안 불린다(지도가 빈 채로 — 2026-11-26 잼)
-const fakeGpsPage=new URLSearchParams(location.search).get('fakegps')==='1'&&!appMapMode();
+const fakeGpsPage=new URLSearchParams(location.search).get('fakegps')==='1';
 const fakeGps=fakeGpsPage?await import('./dev/fake_gps.mts').then(mod=>mod.installFakeGps()).catch(()=>null):null;
 
 // 모드 설정: 기본이 원본, 모드는 다른 것만. 시작할 때 한 번 검사 · 합치고 얼려 둔다(잘못된 정의는 여기서 멈춘다)

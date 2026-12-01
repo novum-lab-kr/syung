@@ -1,5 +1,5 @@
 // 개발 도구: 가짜 GPS — PC 브라우저에서 타고 가기(탑승 판정 · 바로잡기 창구)를 가짜 위치로 시험한다(2026-11-26 사용자 요청)
-// 주소에 ?fakegps=1 이 있을 때만 본체가 이 파일을 받아 붙인다(운영 · 폰에서도 · 앱 지도 #app 은 빼고) — 그 페이지는 타고 가기 기록을 서버로 보내지 않는다(본체 startRideLog)
+// 주소에 ?fakegps=1 이 있을 때만 본체가 이 파일을 받아 붙인다(운영 · 폰에서도 · 앱 지도 #app 도 — 앱 개발자 모드) — 그 페이지는 타고 가기 기록을 서버로 보내지 않는다(본체 startRideLog)
 // navigator.geolocation 을 감싼다 — 가짜를 끄면 진짜 GPS 그대로, 켜면 진짜 watch 를 끊고 이 패널이 정한 위치를 1초마다 보낸다
 //  ① 지도를 눌러 내 위치 옮기기 ② 지금 타고 가기 경로를 따라 재생(걷기 → 승강장 → 그 열차 따라) ③ 지하(같은 좌표 되풀이) ④ 위치 끊김(오류) · 정확도(m)
 // 고르기 · 셈(alongPath)은 Node 시험이 부른다 — 모듈을 읽을 때 브라우저 것을 만지지 않는다(installFakeGps 를 불러야 바꿔 끼운다)
@@ -136,10 +136,12 @@ export function installFakeGps():{ mount(deps:FakeGpsDeps):void } | null {
     setInterval(() => { if (on && playing) playTick(); emit(); paint(); }, TICK_MS);
 
     // ---- 패널(작게 · 왼쪽 위 머리띠 아래 — 운영 syung.css 에 싣지 않으려고 모양은 여기 둔다)
+    //  앱 지도(#app — 머리줄은 웹뷰 밖)는 앱 네이티브 실시간 안내 줄(top 66 · 왼쪽 10 · 한두 줄 — app/src/app/index.tsx notice) 아래로 내린다 · 행사 칩 줄(top 14 · 높이 36)과 아래 단추 · 타고 가기 카드(아래 116 위)는 안 닿는다
     const box = document.createElement('div');
     box.className = 'dev-fake-gps';
     box.innerHTML = `<style>
 .dev-fake-gps{position:fixed;left:8px;top:76px;z-index:9999;background:#fff;border:1px solid #888;border-radius:8px;padding:6px 8px;font:12px/1.5 sans-serif;color:#222;box-shadow:0 2px 8px #0003;max-width:250px}
+html[data-app=map] .dev-fake-gps{top:120px}
 .dev-fake-gps label{display:block}.dev-fake-gps button{font:inherit;margin:2px 2px 2px 0}.dev-fake-gps b{cursor:pointer}
 .dev-fake-gps .on{background:#222;color:#fff}.dev-fake-gps input[type=number]{width:52px}.dev-fake-gps .note{color:#555;word-break:keep-all}
 </style><b data-act="fold">가짜 GPS ▾</b><div data-part="body">

@@ -11,6 +11,9 @@ export interface TrainInfo {
   id: string; line: string; trainNo: string; station: string; destination: string; direction: string; status: string;
   express: boolean; last: boolean; receivedAt: string | null;
 }
+// leg: plan.legs 차례(0부터) · step: 단계 · trainNo: 붙든 열차 「노선:번호」(지하철 기다리기 · 타기만 — 아니면 null) — 웹 lib/ride-along.mts RideLegState
+export interface RideLeg { leg: number; step: 'walk' | 'wait' | 'ride'; trainNo: string | null }
+const RIDE_STEPS: readonly RideLeg['step'][] = ['walk', 'wait', 'ride'];
 export type BridgeErrorCode = 'bad_message' | 'unknown_type' | 'bad_field' | 'not_ready' | 'failed';
 
 // 지도 → 앱
@@ -31,6 +34,8 @@ export type MapMessage =
   // 타고 가기 카드(웹 엔진이 만든 글 · 바뀔 때만 · null = 끝) · 내릴 곳 날씨(at 은 [경도, 위도] · 못 받으면 talk null)
   | { type: 'rideCard'; view: RideCardView | null }
   | { type: 'rideSky'; at: [number, number]; talk: WeatherTalk | null }
+  // 타고 가기 지금 자리(2026-12-01 syung-fe 더하기만 · 바뀔 때만 · null = 그만둠 · 도착) — Live Activity 서버 등록에 싣는다
+  | { type: 'rideLeg'; now: RideLeg | null }
   // askView 의 답: 지금 지도 가운데 · 줌(행사 목록을 가까운 순으로 셀 기준)
   | { type: 'view'; lat: number; lng: number; zoom: number }
   | { type: 'error'; code: string; message: string; request?: string }
@@ -210,6 +215,13 @@ export function parseMapMessage(text: string): MapMessage | null {
       const view = data.view;
       if (!isRecord(view) || !isString(view.title) || !isString(view.sub) || !isString(view.image) || typeof view.detour !== 'boolean' || typeof view.flip !== 'boolean' || typeof view.following !== 'boolean') return null;
       return { type: 'rideCard', view: view as unknown as RideCardView };   // info · fix · arrival · dev 속 칸은 지도가 만든 값 그대로 글자로만 그린다
+    }
+    case 'rideLeg': {
+      if (data.now === null) return { type: 'rideLeg', now: null };
+      const now = data.now;
+      if (!isRecord(now) || !isNumber(now.leg) || !Number.isInteger(now.leg) || now.leg < 0 || (now.trainNo !== null && !isString(now.trainNo))) return null;
+      const step = RIDE_STEPS.find((item) => item === now.step);
+      return step ? { type: 'rideLeg', now: { leg: now.leg, step, trainNo: now.trainNo } } : null;
     }
     case 'rideSky': {
       const { at, talk } = data;

@@ -5,7 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { parseMapMessage, type AppCommand, type MapMessage } from './bridge';
-import { MAP_ORIGIN, MAP_URL, startMapServer } from './source';
+import { MAP_ORIGIN, mapUrl, startMapServer } from './source';
 import { createGeoAnswer, GEOLOCATION_SHIM, parseGeoMessage } from './webGeolocation';
 
 export interface MapWebViewHandle {
@@ -19,6 +19,8 @@ interface Props {
   // 지도 페이지가 처음부터 다시 뜬다(웹뷰 프로세스가 죽어 다시 띄움 · 다시 시도) — ready 를 다시 기다린다
   onReloading(): void;
   onLoadFailed(message: string): void;
+  // 개발자 모드(가짜 GPS) — 바뀌면 그 주소로 페이지를 처음부터 다시 연다
+  fakeGps: boolean;
 }
 
 // 지도 페이지 밖으로 가는 이동(지도 출처 · 저작권 · 제휴 링크 등)은 웹뷰 안에서 열지 않고 앱 안 브라우저로
@@ -35,7 +37,7 @@ function openOutside(url: string): void {
   WebBrowser.openBrowserAsync(url).catch(() => { Linking.openURL(url).catch(() => undefined); });
 }
 
-export function MapWebView({ ref, onMessage, onReloading, onLoadFailed }: Props) {
+export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps }: Props) {
   // 패키지 타입의 기본 P=undefined 는 props 를 never 로 만든다(WebViewProps & undefined) — 빈 객체로 연다
   const webView = useRef<WebView<object>>(null);
   // 앱 안 지도 서버가 뜬 뒤에만 웹뷰를 연다
@@ -49,6 +51,14 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed }: Props)
     geo.current = answer;
     return () => { answer.close(); geo.current = null; };
   }, []);
+
+  // 가짜 GPS 를 켜고 끄면 주소가 바뀌어 페이지가 다시 뜬다 — 앱 쪽 상태도 ready 를 다시 기다린다(처음 값은 그대로)
+  const shownFakeGps = useRef(fakeGps);
+  useEffect(() => {
+    if (shownFakeGps.current === fakeGps) return;
+    shownFakeGps.current = fakeGps;
+    onReloading();
+  }, [fakeGps, onReloading]);
 
   const alive = useRef(true);
   // 이미 떠 있으면 바로 끝난다 — 처음 · 앱 복귀 · 다시 열기 때 부른다
@@ -82,7 +92,7 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed }: Props)
     <WebView<object>
       ref={webView}
       style={styles.web}
-      source={{ uri: MAP_URL }}
+      source={{ uri: mapUrl(fakeGps) }}
       originWhitelist={['*']}
       domStorageEnabled
       injectedJavaScriptBeforeContentLoaded={GEOLOCATION_SHIM}

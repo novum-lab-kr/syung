@@ -15,6 +15,7 @@ import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { BRIDGE_VERSION, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
+import { endRideActivity, followRideCard, followRideLeg } from '../map/liveActivity';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
 import { BusSheet } from '../sheets/BusSheet';
 import { EventListSheet, type EventListState } from '../sheets/EventListSheet';
@@ -32,6 +33,7 @@ import { eventKindCounts, eventModalView, eventRows, fetchEvents, type DayEvent 
 import type { EventKind } from '../sheets/eventKinds';
 import { setLineColors } from '../account/journey';
 import { setTicketDraft, type TicketDraft } from '../account/tickets';
+import { useDevMode } from '../map/devMode';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
 
@@ -100,6 +102,8 @@ export default function MapScreen() {
   const shownPlan = useRef<RoutePlan | null>(null);
   // 마지막으로 받은 타고 가기 카드 — null 이 왔을 때 도착으로 끝났는지 본다
   const lastRideCard = useRef<RideCardView | null>(null);
+  // 타고 가는 목적지(rideBegin · 이어 가기 ready.ride 의 to) — 잠금 화면 Live Activity 에 적는다
+  const rideTo = useRef('');
   // 승차권 경로 선택이 미리 그린 경로 — 길찾기 경로와 따로 둔다(나가면 지우기만 하고 되살리지 않는다)
   const previewed = useRef<{ plan: RoutePlan; bottom: number } | null>(null);
   const routeBottom = ROUTE_BAR_SPACE + insets.bottom;
@@ -137,7 +141,8 @@ export default function MapScreen() {
         followEvents(message.prefs);
         // 웹이 타고 가기를 이어 가면 경로는 웹이 이미 그렸다 — showRoute · clearRoute(타고 가기를 끈다) · rideBegin(처음 단계부터 다시)을 보내지 않고
         // 그 경로를 그린 경로로 삼는다. 카드는 뒤이어 rideCard 로 온다
-        if (message.ride) { previewed.current = null; shownPlan.current = message.ride.plan; break; }
+        if (message.ride) { previewed.current = null; shownPlan.current = message.ride.plan; rideTo.current = message.ride.to; break; }
+        endRideActivity();   // 이어 갈 타고 가기가 없다 — 잠금 화면에 남은 것을 치운다
         if (previewed.current) map.current?.send({ type: 'showRoute', plan: previewed.current.plan, padding: { bottom: previewed.current.bottom } });
         else if (shownPlan.current) map.current?.send({ type: 'showRoute', plan: shownPlan.current, padding: { bottom: routeBottom } });
         break;
@@ -159,10 +164,12 @@ export default function MapScreen() {
         // 도착으로 끝남(마지막 카드가 도착 카드 — 웹 ride_along close 의 arrived) → 길찾기 막대도 치운다(웹 journey-ui rideEnded → clearBar · 경로는 웹이 지운다)
         if (!message.view && lastRideCard.current?.arrival) { setJourney(null); shownPlan.current = null; }
         lastRideCard.current = message.view;
+        followRideCard(message.view, shownPlan.current, rideTo.current);
         setRideCard(message.view);
         if (message.view) setSelected(null); else { setRideSky(null); setRideHeight(0); }
         break;
       case 'rideSky': setRideSky({ at: message.at, talk: message.talk }); break;
+      case 'rideLeg': followRideLeg(message.now); break;
       case 'view': setMapView({ lat: message.lat, lng: message.lng }); break;
       case 'busUpdate': setSelected((current) => (current?.kind === 'bus' ? { ...current, view: message.view, selection: message.selection } : current)); break;
       case 'busClosed':
@@ -195,6 +202,8 @@ export default function MapScreen() {
   }, [followEvents, mode, routeBottom]);
 
   // 지도가 처음부터 다시 뜬다 — ready 전에는 명령을 보내지 않는다(그린 경로는 ready 때 다시 그린다)
+  // 개발자 모드(개발자 회원 + 켬)면 지도를 가짜 GPS 주소로 연다 — 바꾸면 지도가 다시 뜬다
+  const devMode = useDevMode();
   const onReloading = useCallback(() => { setReady(false); setSelected(null); setMenuOpen(false); setRide(null); setRideCard(null); lastRideCard.current = null; setRideSky(null); setRideHeight(0); setFollow({ id: null, letGo: null }); }, []);
 
   const clearRoute = useCallback(() => { shownPlan.current = null; send({ type: 'clearRoute' }); }, [send]);
@@ -203,6 +212,7 @@ export default function MapScreen() {
     send({ type: 'showRoute', plan, padding: { bottom: Math.max(routeBottom, sentHeight.current) } });
   }, [routeBottom, send]);
   const dropJourney = useCallback(() => { setJourney(null); clearRoute(); }, [clearRoute]);
+  const beginRide = useCallback((to: string) => { rideTo.current = to; send({ type: 'rideBegin', to }); }, [send]);
 
   useEffect(() => { selectedNow.current = selected; }, [selected]);
   // 앱 테마(메뉴 자동/라이트/다크)와 시스템 모양을 맞춘다 — 안 맞추면 폰이 라이트일 때 다크 앱의 상태바 시각 글자가 검정으로 남는다
@@ -337,7 +347,7 @@ export default function MapScreen() {
       <StatusBar style={theme.name === 'light' ? 'dark' : 'light'} />
       <Header menuOpen={menuOpen} onMenu={() => openMenu(true)} />
       <View style={styles.mapArea}>
-        <MapWebView ref={map} onMessage={onMessage} onReloading={onReloading} onLoadFailed={setLoadError} />
+        <MapWebView ref={map} onMessage={onMessage} onReloading={onReloading} onLoadFailed={setLoadError} fakeGps={devMode.on} />
 
         {!ready && !loadError && introDone ? (
           <View style={[styles.cover, { backgroundColor: theme.color.board }]} pointerEvents="none">
@@ -362,9 +372,10 @@ export default function MapScreen() {
 
         {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} /> : null}
         {ready && !selected && !barPlan && !ride && !riding ? <RouteButton onPress={() => setSelected({ kind: 'journey' })} /> : null}
-        {barPlan && !selected && !ride && !riding ? <JourneyBar plan={barPlan} colors={colors} onOpen={() => setSelected({ kind: 'journey' })} onClear={dropJourney} onGo={journey?.to.trim() ? () => send({ type: 'rideBegin', to: journey.to.trim() }) : undefined} /> : null}
+        {barPlan && !selected && !ride && !riding ? <JourneyBar plan={barPlan} colors={colors} onOpen={() => setSelected({ kind: 'journey' })} onClear={dropJourney} onGo={journey?.to.trim() ? () => beginRide(journey.to.trim()) : undefined} /> : null}
 
-        {rideCard ? <RideCard view={rideCard} sky={rideSky} onAct={(act) => send({ type: 'rideAct', ...act })} onDetour={rideDetour} onHeight={setRideHeight} /> : null}
+        {/* 도착(view.arrival)은 웹이 지도 속 도착 연기(MapArrival)를 그린다 — 앱 말풍선은 숨긴다(2026-12-01 사용자 ㉯ · 끝은 그대로 rideCard null) */}
+        {rideCard && !rideCard.arrival ? <RideCard view={rideCard} sky={rideSky} onAct={(act) => send({ type: 'rideAct', ...act })} onDetour={rideDetour} onHeight={setRideHeight} /> : null}
 
         <SheetHeightContext.Provider value={setSheetHeight}>
         {selected?.kind === 'station' ? (
@@ -385,7 +396,7 @@ export default function MapScreen() {
         {selected?.kind === 'journey' ? (
           <JourneySheet colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})}
             memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }} showRoute={showRoute} clearRoute={clearRoute} onClose={closeSheet}
-            onRide={(to) => { closeSheet(); send({ type: 'rideBegin', to }); }} onTicket={openTicketFrom} />
+            onRide={(to) => { closeSheet(); beginRide(to); }} onTicket={openTicketFrom} />
         ) : null}
         </SheetHeightContext.Provider>
         {eventModal ? <EventModal view={eventModal} onRoute={() => eventRoute(eventModal)} onClose={() => setEventModal(null)} /> : null}

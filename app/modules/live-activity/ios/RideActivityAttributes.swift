@@ -1,0 +1,29 @@
+// 앱(modules/live-activity)과 위젯이 같이 쓰는 Live Activity 모양 — 두 곳의 이름 · 칸이 같아야 시스템이 이어 준다.
+// 고치면 targets/ride-activity/RideActivityAttributes.swift 도 똑같이 고친다.
+// ContentState 는 서버 APNs 푸시의 content-state JSON 과 같은 키다(syung-be server/services/ride_activity.py _content —
+// 모든 키가 늘 오고 없으면 null). 앱도 같은 JSON 을 만들어 넘긴다(src/map/liveActivity.ts).
+import ActivityKit
+import Foundation
+
+struct RideActivityAttributes: ActivityAttributes {
+  public struct ContentState: Codable, Hashable {
+    // 지금 단계 한 줄(타고 가기 카드 제목 · 서버도 웹과 같은 셈으로 만든다)
+    var title: String
+    // 단계: walk · wait · ride · done(도착)
+    var step: String
+    // 지금 구간 차례(길찾기 plan.legs 의 번호)
+    var leg: Int
+    // 지금 구간 노선(걷기면 null)
+    var line: String?
+    // 이번 역 · 다음 역(타는 중 열차를 찾았을 때만 · 기다리기는 now 만)
+    var now: String?
+    var next: String?
+    // 도착 예정 시각(유닉스 초)
+    var arrivalAt: Double
+    // 탄 열차를 3분 넘게 못 보면 false — 이번 역 · 다음 역은 마지막 값 그대로다
+    var live: Bool
+  }
+
+  // 목적지 이름(펼친 아일랜드 · 잠금 화면 아래 줄)
+  var destination: String
+}

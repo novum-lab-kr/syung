@@ -1,22 +1,24 @@
 // 메뉴 서랍: web/index.html #settingsPanel + 본체 setOpen · showPage + syung.css .settings-panel(오른쪽 폭 min(340, 86%) · 0.26초).
-// 첫 단계 차례: 테마 칸 → 선 → 로그인(또는 내 정보 · 승차권) → 선 → 도시 모드 · 성능 · 배터리 · 데이터 출처(web/ui/settings_menu.tsx). 로그인 칸은 웹처럼 답이 오기 전 · 연결이 끊겼을 때는 숨긴다.
+// 첫 단계 차례: 테마 칸 → 선 → 로그인(또는 내 정보 · 승차권) → 선 → 도시 모드 · 성능 · 배터리 · 알림(앱만 · iOS) · 데이터 출처(web/ui/settings_menu.tsx) → (개발자 회원만) 개발자 모드. 로그인 칸은 웹처럼 답이 오기 전 · 연결이 끊겼을 때는 숨긴다.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, BackHandler, Easing, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, BackHandler, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AvatarFace } from '../../account/ui';
 import { bootSession, useSession } from '../../account/session';
 import type { PrefsState, SkyState, ThemeChoice, ThemeState } from '../../map/bridge';
 import { tokens } from '../../theme/tokens';
 import { useReducedMotion, useTheme } from '../../theme/useTheme';
-import { BackIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LoginGoIcon, SimcityIcon, SourcesIcon, TicketsIcon } from '../Icons';
+import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LoginGoIcon, SimcityIcon, SourcesIcon, TicketsIcon } from '../Icons';
+import { Alerts } from './Alerts';
 import { Device } from './Device';
+import { DevMode } from './DevMode';
 import { MapLayers } from './MapLayers';
 import { Modes } from './Modes';
 import { Sources } from './Sources';
 import { ThemePick } from './ThemePick';
 
-type Page = 'modes' | 'layers' | 'device' | 'sources';
-const TITLES: Record<Page, string> = { modes: '도시 모드', layers: '지도에 보기', device: '성능 · 배터리', sources: '데이터 출처' };
+type Page = 'modes' | 'layers' | 'device' | 'alerts' | 'sources';
+const TITLES: Record<Page, string> = { modes: '도시 모드', layers: '지도에 보기', device: '성능 · 배터리', alerts: '알림', sources: '데이터 출처' };
 const [x1, y1, x2, y2] = tokens.ease.standard;
 const STANDARD = Easing.bezier(x1, y1, x2, y2);
 
@@ -129,6 +131,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
             {page === 'modes' ? <Modes wanted={wantedMode} onPick={onPickMode} prefs={prefs} onSpeed={(speed) => onPref('speed', speed)} /> : null}
             {page === 'layers' ? <MapLayers prefs={prefs} onPref={onPref} /> : null}
             {page === 'device' ? <Device prefs={prefs} onPref={onPref} /> : null}
+            {page === 'alerts' ? <Alerts /> : null}
             {page === 'sources' ? <Sources /> : null}
             {page === null ? (
               <View>
@@ -152,8 +155,10 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                   {row(TITLES.modes, icon(<SimcityIcon size={18} color={iconColor} />), () => go('modes'))}
                   {prefs?.events === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
                   {row(TITLES.device, icon(<DeviceIcon size={18} color={iconColor} />), () => go('device'))}
+                  {Platform.OS === 'ios' ? row(TITLES.alerts, icon(<BellIcon size={18} color={iconColor} />), () => go('alerts')) : null}
                   {row(TITLES.sources, icon(<SourcesIcon size={18} color={iconColor} />), () => go('sources'))}
                 </View>
+                <DevMode sectionStyle={[styles.section, rule]} />
               </View>
             ) : null}
           </Animated.View>

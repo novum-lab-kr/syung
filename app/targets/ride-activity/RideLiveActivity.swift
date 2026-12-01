@@ -1,0 +1,166 @@
+// 타고 가기 Live Activity 모양(계획서 D2 A · D3 — 2026-12-01 「이번 역 · 다음 역」):
+// - 잠금 화면: 새싹 · 지금 단계 한 줄 · (타는 중) 「이번 역 ○ · 다음 역 ○」 · 「HH:mm 도착」 · 남은 분
+// - 아일랜드 접힘: 새싹 · (타는 중) 다음 역 / 아니면 남은 시간 · 가장 작은 모양: 남은 시간 · 펼침: 잠금 화면과 같은 내용
+// 단계 · 이번 역 · 다음 역은 서버 APNs 푸시가 바꾼다(D1 B). 남은 시간은 시스템 시계가 줄인다(Text(timerInterval:)).
+import ActivityKit
+import SwiftUI
+import WidgetKit
+
+private let brand = Color(red: 1.0, green: 0.831, blue: 0.0)   // 슝 노랑 #FFD400(앱 아이콘 바탕)
+
+// 도착까지 남은 시간(시계가 줄인다 · 도착 시각이 지나면 0 에 멈춘다)
+private func remaining(_ arrival: Date) -> ClosedRange<Date> {
+  let now = Date()
+  return now...max(now, arrival)
+}
+
+private extension RideActivityAttributes.ContentState {
+  var arrival: Date { Date(timeIntervalSince1970: arrivalAt) }
+  // 타는 중이고 이번 역을 안다
+  var riding: Bool { step == "ride" && now != nil }
+}
+
+// 「이번 역 역삼 · 다음 역 강남」 — 탄 열차를 놓쳤으면(live false) 마지막 값을 흐리게
+private struct StationLine: View {
+  var state: RideActivityAttributes.ContentState
+  var body: some View {
+    HStack(spacing: 6) {
+      if let now = state.now { Text("이번 역 \(now)") }
+      if let next = state.next {
+        Text("·")
+        Text("다음 역 \(next)")
+      }
+    }
+    .lineLimit(1)
+    .minimumScaleFactor(0.8)
+    .opacity(state.live ? 1 : 0.5)
+  }
+}
+
+private struct Sprout: View {
+  var size: CGFloat
+  var body: some View {
+    Image("sprout").resizable().scaledToFit().frame(width: size, height: size)
+  }
+}
+
+// 「13:01 도착」 — 앱 경로 막대와 같은 24시간 꼴. 경로 시각이 서울 시각이라 서울 기준으로 적는다
+// (.dateTime.hour(.twoDigits(amPM: .omitted)) 는 12시간 꼴이라 13:01 이 01:01 로 나왔다)
+private let arrivalFormat: DateFormatter = {
+  let formatter = DateFormatter()
+  formatter.locale = Locale(identifier: "en_US_POSIX")
+  formatter.timeZone = TimeZone(identifier: "Asia/Seoul")
+  formatter.dateFormat = "HH:mm"
+  return formatter
+}()
+
+private struct ArrivalLine: View {
+  var arrival: Date
+  var body: some View {
+    Text("\(arrivalFormat.string(from: arrival)) 도착")
+  }
+}
+
+private struct Countdown: View {
+  var arrival: Date
+  var body: some View {
+    // 한 줄로 — 좁은 칸에서 「39:41」 이 두 줄로 꺾였다
+    Text(timerInterval: remaining(arrival), countsDown: true, showsHours: false)
+      .monospacedDigit()
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
+  }
+}
+
+private struct LockScreenView: View {
+  let context: ActivityViewContext<RideActivityAttributes>
+  var body: some View {
+    HStack(spacing: 12) {
+      Sprout(size: 44)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(context.state.title)
+          .font(.headline)
+          .lineLimit(2)
+        if context.state.riding {
+          StationLine(state: context.state).font(.subheadline.weight(.semibold))
+        }
+        HStack(spacing: 6) {
+          ArrivalLine(arrival: context.state.arrival)
+          Text("·")
+          Text(context.attributes.destination).lineLimit(1)
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 8)
+      Countdown(arrival: context.state.arrival)
+        .font(.title2.weight(.semibold))
+        .multilineTextAlignment(.trailing)
+        .frame(width: 84, alignment: .trailing)
+    }
+    .padding(16)
+  }
+}
+
+struct RideLiveActivity: Widget {
+  var body: some WidgetConfiguration {
+    ActivityConfiguration(for: RideActivityAttributes.self) { context in
+      LockScreenView(context: context)
+        .activitySystemActionForegroundColor(.primary)
+    } dynamicIsland: { context in
+      DynamicIsland {
+        DynamicIslandExpandedRegion(.leading) {
+          Sprout(size: 36).padding(.leading, 4)
+        }
+        DynamicIslandExpandedRegion(.trailing) {
+          // 오른쪽 둥근 모서리에 글자 끝이 잘리지 않게 안쪽으로 띄운다
+          Countdown(arrival: context.state.arrival)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(brand)
+            .multilineTextAlignment(.trailing)
+            .frame(width: 72, alignment: .trailing)
+            .padding(.trailing, 10)
+        }
+        DynamicIslandExpandedRegion(.center) {
+          VStack(spacing: 2) {
+            Text(context.state.title)
+              .font(.headline)
+              .lineLimit(2)
+            if context.state.riding {
+              StationLine(state: context.state).font(.subheadline)
+            }
+          }
+        }
+        DynamicIslandExpandedRegion(.bottom) {
+          HStack(spacing: 6) {
+            ArrivalLine(arrival: context.state.arrival)
+            Text("·")
+            Text(context.attributes.destination).lineLimit(1)
+          }
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+        }
+      } compactLeading: {
+        Sprout(size: 22)
+      } compactTrailing: {
+        if context.state.riding, let next = context.state.next {
+          Text(next)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(brand)
+            .opacity(context.state.live ? 1 : 0.5)
+            .frame(maxWidth: 64)
+        } else {
+          Countdown(arrival: context.state.arrival)
+            .foregroundStyle(brand)
+            .frame(maxWidth: 52)
+        }
+      } minimal: {
+        Countdown(arrival: context.state.arrival)
+          .font(.caption2)
+          .foregroundStyle(brand)
+      }
+      .widgetURL(URL(string: "syung://"))
+    }
+  }
+}

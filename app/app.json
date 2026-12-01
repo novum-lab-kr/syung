@@ -11,11 +11,16 @@
       "supportsTablet": true,
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "지도에 내 위치를 보여 주고 가까운 곳으로 지도를 옮기려고 위치를 써요.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSSupportsLiveActivities": true,
+        "NSSupportsLiveActivitiesFrequentUpdates": true
       },
       "bundleIdentifier": "com.novumlab.syung",
       "appleTeamId": "AQUDD2QFNC",
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "entitlements": {
+        "aps-environment": "production"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -33,6 +38,7 @@
     "plugins": [
       "expo-router",
       "./plugins/with-map-bundle.js",
+      "@bacons/apple-targets",
       "expo-font",
       [
         "expo-splash-screen",
