@@ -75,16 +75,13 @@ function SkyArt({ icon }:{ icon:WeatherTalk['icon'] }) {
 function RideSky({ spot }:{ spot:RideSkySpot }) {
   const [sky, setSky] = useState<WeatherTalk | null>(null), key = spot.at.join();
   useEffect(() => {
-    let gone = false, timer:ReturnType<typeof setInterval> | 0 = 0;
+    let gone = false, stop = () => {};
     setSky(null);
-    // 보이는 동안 날씨 캐시가 풀리는 때마다 다시 받는다(못 받으면 줄 없이 — 처음과 같다) — 같은 구간을 오래 타면 처음 날씨가 계속 「지금」으로 남았다(#170)
+    // 보이는 동안 날씨 캐시가 풀리는 때마다 다시 받는다(motion.watchSky · 못 받으면 줄 없이 — 처음과 같다) — 같은 구간을 오래 타면 처음 날씨가 계속 「지금」으로 남았다(#170)
     void import('../lib/ride_info_motion.mts').then(motion => {
-      if (gone) return;
-      const load = () => motion.skySay(spot.at).then(talk => { if (!gone) setSky(talk); }).catch(() => { /* 날씨 줄 없이 */ });
-      void load();
-      timer = setInterval(load, motion.SKY_REFRESH_MS);
+      if (!gone) stop = motion.watchSky(spot.at, setSky);
     }).catch(() => { /* 날씨 줄 없이 */ });
-    return () => { gone = true; clearInterval(timer); };
+    return () => { gone = true; stop(); };
   }, [key]);
   return sky ? <p class="rg-more rg-more-sky"><SkyArt icon={sky.icon} /><span>지금 {spot.name}엔 {said(sky.said)}{sky.tip && <> <Starred text={sky.tip} /></>}</span></p> : null;
 }
