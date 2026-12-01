@@ -133,10 +133,10 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
   const lifeDraw=(S:OverlaySettings,M:ArrayLike<number>,part?:LifeOptions['part'])=>{const b=map.getBounds(),A=maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()),B=maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()),m=map.getCanvas();
     lifeNow().render(gl,M,{peopleDeck:S.city.heritage?live.cityLandmarks?.mon?.deck??null:null,treeKeepOut:S.city.heritage?live.cityLandmarks?.mon?.inPalace??null:null,look:cityPack(),night:live.night,now:performance.now(),zoom:map.getZoom(),bearing:map.getBearing(),dark:effectiveTheme()==='dark',tone:S.city.tone,lampPool:S.city.lampPool,cars:S.city.life.cars,crossings:S.city.life.crossings,people:true,units:S.city.life.units,lifeUnits:lifeUnitsFor(gl,S) as LifeOptions['lifeUnits'],phone:PHONE,reducedMotion:REDUCED.matches,pixelRatio:c.width/Math.max(1,m.clientWidth),bounds:[A.x,B.y,B.x,A.y],mapOn:true,moving:map.isMoving(),sun:sunPosition(),part})};
   // 고가. 아직 짓는 중이면 true
-  const viaductDraw=(M:ArrayLike<number>)=>{
+  const viaductDraw=(M:ArrayLike<number>,part?:'still'|'water')=>{   // part: 조선 수로를 나눠 그릴 때(정적 캐시 장 — 'still' 물 빼고 · 'water' 흐르는 물만)
     const b=map.getBounds(),A=maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()),B=maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()),zoom=map.getZoom();
     cityViaduct.setPack(cityPack());   // 조선 모드: 같은 고가를 물 채운 돌 수로로
-    const pending=!!cityViaduct.render(gl,M,{now:performance.now(),zoom,dark:effectiveTheme()==='dark',phone:PHONE,bounds:[A.x,B.y,B.x,A.y],sun:sunPosition(),life:cityLife,selected:live.selected,moving:map.isMoving(),bodyPx:trainBodyPx(zoom),journey:journeyMap.journeyRides()});if(pending)trainFrameSoon(50);
+    const pending=!!cityViaduct.render(gl,M,{now:performance.now(),zoom,dark:effectiveTheme()==='dark',phone:PHONE,bounds:[A.x,B.y,B.x,A.y],sun:sunPosition(),life:cityLife,selected:live.selected,moving:map.isMoving(),bodyPx:trainBodyPx(zoom),journey:journeyMap.journeyRides(),part});if(pending)trainFrameSoon(50);
     return pending};
   const landmarksDraw=(S:OverlaySettings,M:ArrayLike<number>)=>live.cityLandmarks?.render(gl,M,{zoom:map.getZoom(),dark:effectiveTheme()==='dark',look:S.city.landmarks,sun:sunPosition(),phone:PHONE});   // 랜드마크: 조각 건물은 city_mesh 가 뺐다. 롤코에서도 같은 모델(2026-10-10 행님: 심시티만 바뀌고 롤코는 예전 그대로였다) — 그 자리 자이로드롭은 뺐고, 8호선 코스는 반지름 150 m 로 그 둘레를 감아 오른다
   const monumentsDraw=(M:ArrayLike<number>)=>{const b=map.getBounds(),A=maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()),B=maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast());
@@ -147,7 +147,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     if(!city){if(statik){statik.dispose();statik=null;delete window.__subwayWebGL.staticLayer}lastKey=null;return null}
     const n=live.night,sun=sunPosition(),key=[...Array.from(M),c.width,c.height,S,effectiveTheme(),Math.round((sun?.azimuth??0)*2),Math.round((sun?.elevation??0)*2),cityPack(),n.lights,n.ground,n.bloom,n.N,live.selected,journeyMap.journeyRides(),S.city.heritage?live.cityLandmarks?.mon?.inPalace??null:null,REDUCED.matches];   // (월대 deck 은 사람만 쓰고 부를 때마다 새 객체라 넣지 않는다)
     const same=!!lastKey&&lastKey.length===key.length&&lastKey.every((v,i)=>Object.is(v,key[i]));lastKey=key;
-    if(mapFrame||!same||map.isMoving()){statik?.invalidate();return null}   // 지도가 다시 그린 장(타일 · x-ray 흐려짐 …) · 카메라가 움직인 장
+    if(mapFrame||!same||map.isMoving()){statik?.invalidate();return null}   // 지도가 다시 그린 장(타일 …) · 카메라가 움직인 장
     if(!statik){statik=new StaticLayer(gl);window.__subwayWebGL.staticLayer=statik}if(statik.broken)return null;   // (점검 스크립트: staticLayer.broken=true 면 지금 길 — 전 · 후 캡처 견주기)
     return statik.has(key,c.width,c.height)&&performance.now()-statik.at<STATIC_MAX_MS?'reuse':'build'};
   live.drawTrains=()=>{
@@ -161,11 +161,12 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     const cache=staticFrame(S,park,pd.mainMatrix);
     // 문화유산도 정적 묶음에: 색표 · 빛 번짐이 없을 때만(그 둘은 문화유산을 뒤에 그려야 실물 색 · 번짐 없는 그대로). 짓는 중엔 지도에 다시 그리기를 부탁해 캐시가 풀린다
     const monStatic=!!cache&&S.city.heritage&&!!live.cityLandmarks&&!live.night.bloom&&!(S.map.pixel.enabled&&S.map.pixel.palette!=='none');
-    if(cache==='build'){   // 정적을 건물 깊이 없이 먼저 그려 담는다(건물이 앞인 곳은 바로 아래 지우개가 지운다 — 원래 차례와 같은 그림). 짓는 중 · 움직이는 수로면 담지 않는다
-      lifeDraw(S,pd.mainMatrix,'static');const pending=K!=='ground'&&viaductDraw(pd.mainMatrix);landmarksDraw(S,pd.mainMatrix);if(monStatic)monumentsDraw(pd.mainMatrix);
-      if(!pending&&!cityLife!._animS&&!cityViaduct.aqueduct)statik!.snapshot(lastKey!,c.width,c.height,performance.now());else statik!.invalidate()}
+    if(cache==='build'){   // 정적을 건물 깊이 없이 먼저 그려 담는다(건물이 앞인 곳은 바로 아래 지우개가 지운다 — 원래 차례와 같은 그림). 짓는 중이면 담지 않는다. 조선 수로는 흐르는 물만 빼고 담는다(물은 아래에서 매 장)
+      lifeDraw(S,pd.mainMatrix,'static');const pending=K!=='ground'&&viaductDraw(pd.mainMatrix,'still');landmarksDraw(S,pd.mainMatrix);if(monStatic)monumentsDraw(pd.mainMatrix);
+      if(!pending&&!cityLife!._animS)statik!.snapshot(lastKey!,c.width,c.height,performance.now());else statik!.invalidate()}
     else if(cache==='reuse')statik!.restore();
     const drawn=cityOn()&&live.cityBuildings?live.cityBuildings.drawDepth(gl,pd.mainMatrix,!!cache):walls.draw(pd.mainMatrix),behind=drawn&&!cityOn()?1-mapPalette().bld3dOpacity:0;   // city-build: in a city mode the city's own (opaque) walls
+    if(cityOn()&&live.cityBuildings?.xr?.fading)trainFrameSoon(0);   // x-ray 가 흐려지는 동안은 화면 장마다(열차 캔버스만 — 지도 쪽 건물 패스는 x-ray 를 읽지 않아 지도는 그대로)
     if(park&&live.kitReady&&coasterGeo.bld?.towers?.length){   // the rides: one for each tower, in the parks round it (the towers stay buildings) — first, so the track and trains depth-test against them
       if(!rides){   // coaster: only expose a neighbourhood after its buildings and rails have been checked
         rides=new live.RideLayer(coasterGeo.bld.towers as Towers,{deferPlacement:true,landmarks:S.park.landmarkRides});rides.init(gl,maplibregl);if(window.__subwayWebGL)window.__subwayWebGL.rides=rides;   // 캡처 · 점검용: 놀이기구 자리(rides.sites())
@@ -184,7 +185,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
       lifeDraw(S,pd.mainMatrix,cache?'moving':undefined);   // (정적 캐시 장: 차 · 사람 · 전구만)
       if(cityLife!.animating())trainFrameSoon(1000/TRAIN_FPS)}
     if(live.busLayer)live.busLayer.look=S.buses.look;live.busLayer?.render(gl,pd.mainMatrix,behind);   // 조선 모드: 버스 대신 가마   // bus: shared walls/depth, instanced road vehicles and BUS posts in every mode — 건물 뒤는 열차와 같은 투명도로 비친다
-    if(K!=='ground'&&!cache)viaductDraw(pd.mainMatrix);   // city-life: 심시티 고가 — (롤코도 이 고가 위를 달린다) the viaduct the trains ride (deck; piers kept off the buildings' footprints through cityLife; roofed platforms), once the cars and buses have their depth, before the trains (정적 캐시 장은 위에서 담아 두었다)
+    if(K!=='ground'&&(!cache||cityViaduct.aqueduct))viaductDraw(pd.mainMatrix,cache?'water':undefined);   // city-life: 심시티 고가 — (롤코도 이 고가 위를 달린다) the viaduct the trains ride (deck; piers kept off the buildings' footprints through cityLife; roofed platforms), once the cars and buses have their depth, before the trains (정적 캐시 장은 위에서 담아 두었다)
     if(S.city.enabled&&!cache)landmarksDraw(S,pd.mainMatrix);   // 랜드마크는 도시 쪽: 멀리 축소해 선로가 기본 모습이 되어도(city.zoomOutBasic) 그대로 그린다(정적 캐시 장은 위에서 담아 두었다)
     coasterTrack.render(gl,pd.mainMatrix,behind);   // under the trains
     layer.render(gl,{defaultProjectionData:pd,walls:drawn||!!rides&&park,occlude:behind});
