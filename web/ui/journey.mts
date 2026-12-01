@@ -4,6 +4,7 @@
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import type { DataDrivenPropertyValueSpecification, GeoJSONSource, LngLatBounds, Map as MapLibre, PaddingOptions } from 'maplibre-gl';
 import type { Settings } from '../modes/merge.mts';
+import { LIVE_ZOOM } from '../trains/live_feed.mts';   // 평소 지도가 열차를 보이는 줌(13 · 12.5 아래서 사라짐)
 
 type Position = [number, number];
 // 투명도(수 또는 고가가 돌려주는 MapLibre 식 — paint 에 그대로)
@@ -170,9 +171,13 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
   const passes=(seq:TrainPlanLike['seq'],pairs:Map<string,Set<string>>)=>{const seen=new Set();for(const s of seq){const id=String(s.id),from=pairs.get(id);if(from)for(const a of from)if(seen.has(a))return true;seen.add(id)}return false};   // 탈 구간의 이웃한 두 역을 그 순서로
   const ahead=(p:TrainPlanLike,dist:number)=>{let i=0;while(i<p.seq.length-1&&p.cum[i+1]!<dist)i++;return p.seq.slice(i)};   // 지금 달리는 칸의 앞 역부터
   const isJourneyTrain=(p:TrainPlanLike,l:Ride)=>!!l.trainNo&&p.id===`${l.line}:${l.trainNo}`;
-  function trainShown(p:TrainPlanLike,dist:number):boolean{const R=rides();return !R||R.some(l=>l.line===p.t.line&&(isJourneyTrain(p,l)||passes(ahead(p,dist),l.pairs)))}
+  // 경로를 보는 동안에도 열차는 평소 지도처럼 줌 13 이상에서만(2026-12-01 — 경로 전체 줌 11~12 에서 겹쳐 보였다). 13 에 나타나고 12.5 아래서 사라진다(live_feed 와 같은 히스테리시스).
+  //  받기(live_feed)는 줌과 상관없이 탈 노선을 계속 받는다 — 타고 가기(ride_along)가 열차를 따라가야 해서. 타고 가는 열차는 본체가 따로 늘 보인다(rideAlong.rideTrain)
+  let zoomOn=false;
+  const zoomShows=()=>{const z=map.getZoom();zoomOn=z>=LIVE_ZOOM||(zoomOn&&z>=LIVE_ZOOM-.5);return zoomOn};
+  function trainShown(p:TrainPlanLike,dist:number):boolean{const R=rides();return !R||(zoomShows()&&R.some(l=>l.line===p.t.line&&(isJourneyTrain(p,l)||passes(ahead(p,dist),l.pairs))))}
   function journeyRides(){return rides()}   // 고가(viaduct journeyFocus): 같은 여정이면 같은 배열 — 없으면 null, 버스만 타면 []
-  function rideLines(){const L=[...new Set((rides()||[]).map(l=>l.line))];return L.length?L:null}   // 실시간은 줌과 상관없이 이 노선만 받는다(live_feed)
+  function rideLines(){const L=[...new Set((rides()||[]).map(l=>l.line))];return L.length?L:null}   // 실시간은 줌과 상관없이 이 노선만 받는다(live_feed — 그리기는 trainShown 이 줌 13 이상만)
   // route focus: veil on, my location kept above the veil (열차 · 버스는 흐리게 하지 않고 이 여정의 것만 남긴다 — trainShown · BusLayer.journeyEnds)
   function focusRoute(on:boolean):void{
     if(map.getLayer('journey-veil')){map.setLayoutProperty('journey-veil','visibility',on?'visible':'none');map.setPaintProperty('journey-veil','fill-color',veilColor());map.setPaintProperty('journey-ends','circle-color',endFill());map.setPaintProperty('journey-ends','circle-stroke-color',endRim());map.setPaintProperty('journey-walk','line-color',walkColor());if(map.getLayer('journey-walked'))map.setPaintProperty('journey-walked','line-color',walkColor());if(map.getLayer('journey-inside'))map.setPaintProperty('journey-inside','line-color',walkColor())}
