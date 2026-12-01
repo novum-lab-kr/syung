@@ -43,6 +43,7 @@ import { clearBusSheet, drawBusSheet } from "./bus/sheet_view.mjs";
 import "./components/drawer.mjs";
 import "./components/login_button.mjs";
 import "./components/settings.mjs";
+import { browserLocationConsent } from "./user/location_consent.mjs";
 import { settingsMenu } from "./ui/settings_menu.mjs";
 import { createJourneyMap } from "./ui/journey.mjs";
 import { createRideAlong } from "./ui/ride_along.mjs";
@@ -722,6 +723,17 @@ var gpsWatch = ownGpsWatch(geolocate, () => navigator.geolocation, GPS, {
 	enableHighAccuracy: false,
 	maximumAge: 3e4
 });
+var locationConsent = browserLocationConsent(appMapMode(), () => document.getElementById("locConsentSheet"));
+{
+	const trigger = geolocate.trigger.bind(geolocate);
+	geolocate.trigger = () => {
+		if (locationConsent.agreed()) return trigger();
+		locationConsent.ensure().then((ok) => {
+			if (ok) trigger();
+		});
+		return false;
+	};
+}
 var labelFade = map._fadeDuration;
 var rideQuiet = false;
 var followQuiet = () => false;
@@ -773,16 +785,19 @@ var METRO_AREA = [
 ];
 map.once("load", () => {
 	if (!navigator.geolocation || appMapMode()) return;
-	navigator.geolocation.getCurrentPosition((pos) => {
-		const { longitude: x, latitude: y } = pos.coords, [w, s, e, n] = METRO_AREA;
-		if (x < w || x > e || y < s || y > n) return;
-		if (geolocate._watchState !== "OFF") return;
-		autoLocating = true;
-		geolocate.trigger();
-	}, () => {}, {
-		enableHighAccuracy: false,
-		timeout: 8e3,
-		maximumAge: 3e5
+	locationConsent.ensure().then((ok) => {
+		if (!ok) return;
+		navigator.geolocation.getCurrentPosition((pos) => {
+			const { longitude: x, latitude: y } = pos.coords, [w, s, e, n] = METRO_AREA;
+			if (x < w || x > e || y < s || y > n) return;
+			if (geolocate._watchState !== "OFF") return;
+			autoLocating = true;
+			geolocate.trigger();
+		}, () => {}, {
+			enableHighAccuracy: false,
+			timeout: 8e3,
+			maximumAge: 3e5
+		});
 	});
 });
 geolocate.on("geolocate", (e) => {
@@ -1772,6 +1787,7 @@ var { trainState, riderState, trainNow, showTrainPopup, pickTrain, liveNotice, u
 });
 var devRideLog = null;
 var rideDeveloper = false;
+var rideDeveloperKnown = false;
 var appRideActs = null;
 var appSkyKey = "";
 var appSkyAt = 0;
@@ -3314,6 +3330,24 @@ settingsMenu.press("togglePrebuild", prebuildWant());
 settingsMenu.press("toggleSaver", saverOn);
 settingsMenu.press("toggleEvents", eventsOn);
 settingsMenu.press("toggleCrowd", crowdOn);
+if (!appMapMode()) {
+	settingsMenu.location(locationConsent.agreed());
+	locationConsent.subscribe((on) => settingsMenu.location(on));
+	settingsMenu.on({ withdrawLocation: () => {
+		locationConsent.withdraw();
+		const control = geolocate;
+		if (control._watchState !== "OFF") {
+			control._clearWatch();
+			control._watchState = "OFF";
+		}
+		myLocation = null;
+		lastFix = null;
+		map.getSource("me")?.setData({
+			type: "FeatureCollection",
+			features: []
+		});
+	} });
+}
 settingsMenu.on({ switches: {
 	togglePrebuild: () => setPrebuild(!prebuildWant()),
 	toggleSaver: () => setSaver(!saverOn),
@@ -3463,11 +3497,20 @@ if (!appBridge) {
 		myLocation: () => myLocation,
 		journeyReturn: (search) => journey.ticketReturn(search),
 		mapLoaded,
+		ensureLocation: () => locationConsent.ensure(),
 		devRides: (on) => {
 			rideDeveloper = on;
+			rideDeveloperKnown = true;
 			devRideLog?.setDeveloper(on);
 		}
-	})), [], import.meta.url).catch(() => void 0);
+	})), [], import.meta.url).catch(() => void 0).then((opened) => {
+		if (!rideDeveloperKnown) {
+			rideDeveloperKnown = true;
+			rideDeveloper = false;
+			devRideLog?.setDeveloper(false);
+		}
+		return opened;
+	});
 	ticketDesk = go;
 	let rideLogAsked = false;
 	const startRideLog = () => {
@@ -3477,7 +3520,7 @@ if (!appBridge) {
 			const log = m.browserRideLog(() => {
 				if (devRideLog === log) devRideLog = null;
 			});
-			log.setDeveloper(rideDeveloper);
+			if (rideDeveloperKnown) log.setDeveloper(rideDeveloper);
 			devRideLog = log;
 		}), [], import.meta.url).catch(() => {
 			rideLogAsked = false;

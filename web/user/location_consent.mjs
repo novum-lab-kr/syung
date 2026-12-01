@@ -1,0 +1,74 @@
+import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
+// web/user/location_consent.mts
+var LOCATION_CONSENT_KEY = "syung.location-consent";
+var LOCATION_CONSENT_TERMS = "./location-terms.html";
+var LOCATION_CONSENT_TEXT = Object.freeze({
+	title: "내 위치를 써도 될까요?",
+	body: "내 위치 단추 · 길찾기 출발점 · 타고 가기를 누를 때 이 기기의 위치를 받아 지도에 보여 줘요. 길찾기에 쓴 위치는 저장하지 않고, 승차권에 「내 위치」로 담을 때만 그 자리가 저장돼요.",
+	link: "위치기반서비스 이용약관",
+	agree: "동의하고 계속",
+	cancel: "취소"
+});
+var LOCATION_WITHDRAW_TEXT = Object.freeze({
+	name: "위치 동의 철회",
+	note: "이 기기에서 위치 받기를 멈추고 동의를 거둬요",
+	noteOff: "동의한 적이 없어요 · 위치를 처음 쓸 때 물어요"
+});
+function createLocationConsent(deps) {
+	const read = () => {
+		try {
+			return Boolean(deps.storage?.getItem(LOCATION_CONSENT_KEY));
+		} catch {
+			return false;
+		}
+	};
+	let agreed = deps.appMode || read(), pending = null;
+	const listeners = /* @__PURE__ */ new Set();
+	const change = (on) => {
+		agreed = on;
+		listeners.forEach((listener) => listener(on));
+	};
+	return {
+		agreed: () => agreed,
+		subscribe(listener) {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
+		},
+		withdraw() {
+			if (deps.appMode) return;
+			try {
+				deps.storage?.removeItem?.(LOCATION_CONSENT_KEY);
+			} catch {}
+			change(false);
+		},
+		ensure() {
+			if (agreed) return Promise.resolve(true);
+			pending ??= deps.ask().catch(() => false).then((ok) => {
+				pending = null;
+				if (ok) {
+					change(true);
+					try {
+						deps.storage?.setItem(LOCATION_CONSENT_KEY, new Date(deps.now()).toISOString());
+					} catch {}
+				}
+				return ok;
+			});
+			return pending;
+		}
+	};
+}
+function browserLocationConsent(appMode, mount) {
+	let storage = null;
+	try {
+		storage = globalThis.localStorage;
+	} catch {}
+	return createLocationConsent({
+		storage,
+		now: Date.now,
+		appMode,
+		ask: () => __vitePreload(() => import("../components/location_consent.mjs").then((sheet) => sheet.askLocationConsent(mount())), [], import.meta.url)
+	});
+}
+export { LOCATION_CONSENT_KEY, LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT, LOCATION_WITHDRAW_TEXT, browserLocationConsent, createLocationConsent };

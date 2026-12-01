@@ -137,7 +137,7 @@ async function fillChain(t, put) {
 var ROUTE_CHANGED_NOTE = "이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요";
 var TICKET_DRAFT_KEY = "syung-ticket-draft";
 var MAP_WAIT_MS = 15e3;
-async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides } = {}) {
+async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation } = {}) {
 	const item = $("accountItem"), sheet = $("loginSheet");
 	if (!item || !sheet) return;
 	let answer = null;
@@ -686,6 +686,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 	});
 	async function useHere(which) {
 		const token = ++hereToken, epoch = spotEpoch;
+		if ((myLocation?.())?.[0] == null && ensureLocation && !await ensureLocation()) return;
 		const fix = await currentFix();
 		if (token !== hereToken || epoch !== spotEpoch || $("menuTicket").hidden) return;
 		if (!fix) {

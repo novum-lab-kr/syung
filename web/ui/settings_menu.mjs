@@ -2,6 +2,7 @@ import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { DrawerHead } from "../components/drawer.mjs";
 import { AccountRows, CityModes, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from "../components/settings.mjs";
+import { LOCATION_WITHDRAW_TEXT } from "../user/location_consent.mjs";
 var state = {
 	pressed: Object.fromEntries([
 		"toggleSimcity",
@@ -25,6 +26,7 @@ var state = {
 		coaster: "",
 		speed: ""
 	},
+	location: null,
 	themeNote: "",
 	sky: {
 		html: "",
@@ -49,7 +51,12 @@ var Device = () => /* @__PURE__ */ a(DeviceSettings, {
 	prebuild: state.pressed.togglePrebuild,
 	saver: state.pressed.toggleSaver,
 	onPrebuild: () => handlers.switches.togglePrebuild?.(),
-	onSaver: () => handlers.switches.toggleSaver?.()
+	onSaver: () => handlers.switches.toggleSaver?.(),
+	location: state.location === null ? void 0 : {
+		agreed: state.location,
+		...LOCATION_WITHDRAW_TEXT,
+		onWithdraw: () => handlers.withdrawLocation?.()
+	}
 });
 var MapLayers = () => /* @__PURE__ */ a(MapLayerSettings, {
 	events: state.pressed.toggleEvents,
@@ -110,6 +117,9 @@ var settingsMenu = {
 	theme(choice) {
 		paint({ theme: choice });
 	},
+	location(agreed) {
+		paint({ location: agreed });
+	},
 	themeNote(note) {
 		paint({ themeNote: note });
 	},
@@ -126,6 +136,7 @@ var settingsMenu = {
 		if (more.nation) handlers.nation = more.nation;
 		if (more.speed) handlers.speed = more.speed;
 		if (more.theme) handlers.theme = more.theme;
+		if (more.withdrawLocation) handlers.withdrawLocation = more.withdrawLocation;
 	}
 };
 var once = [

@@ -92,6 +92,18 @@ function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen,
 					rel: "noopener",
 					children: "개인정보처리방침"
 				}),
+				/* @__PURE__ */ a("a", {
+					href: "./terms.html",
+					target: "_blank",
+					rel: "noopener",
+					children: "이용약관"
+				}),
+				/* @__PURE__ */ a("a", {
+					href: "./location-terms.html",
+					target: "_blank",
+					rel: "noopener",
+					children: "위치기반서비스 이용약관"
+				}),
 				/* @__PURE__ */ a("button", {
 					id: "accountLogout",
 					type: "button",

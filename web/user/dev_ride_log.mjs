@@ -1,7 +1,6 @@
 // web/user/dev_ride_log.mts
 var RIDE_LOG_KEY = "syung-dev-ride-log";
-var DEVICE_KEY = "syung-ride-device";
-var DEVICE = /^[A-Za-z0-9_-]{16,64}$/;
+var LEGACY_DEVICE_KEY = "syung-ride-device";
 var FLUSH_MS = 15e3;
 var MOTION_MS = 5e3;
 var GPS_GAP_MS = 4500;
@@ -56,18 +55,6 @@ function infoFields(info) {
 	}
 	return fields;
 }
-function rideDevice(storage, make) {
-	let saved = null;
-	try {
-		saved = storage?.getItem("syung-ride-device") ?? null;
-	} catch {}
-	if (saved && DEVICE.test(saved)) return saved;
-	const fresh = make();
-	try {
-		storage?.setItem(DEVICE_KEY, fresh);
-	} catch {}
-	return fresh;
-}
 function createRideLog(deps) {
 	const load = () => {
 		try {
@@ -85,6 +72,7 @@ function createRideLog(deps) {
 		} catch {}
 	};
 	let ride = null, lastState = "", answered = null, gpsAt = 0, developer = false;
+	let generation = 0;
 	let lastFix = null;
 	const motion = {
 		bins: [],
@@ -94,7 +82,7 @@ function createRideLog(deps) {
 	};
 	let flushOff = null, motionOff = null;
 	function push(kind, info, extra = {}) {
-		if (!ride || stopped) return;
+		if (!ride || stopped || !developer) return;
 		const t = deps.now(), event = {
 			kind,
 			mode: info.mode,
@@ -113,19 +101,17 @@ function createRideLog(deps) {
 		save();
 	}
 	async function flush() {
-		if (sending || stopped || !queue.length || !deps.online()) return;
+		if (sending || stopped || !developer || !queue.length || !deps.online()) return;
 		sending = true;
-		const batch = queue.slice(0, batchSize(queue));
+		const batch = queue.slice(0, batchSize(queue)), startedIn = generation;
 		try {
 			const reply = await deps.send(RIDE_URL, {
 				method: "POST",
 				credentials: "same-origin",
 				headers: CHANGE,
-				body: JSON.stringify({
-					device: deps.device,
-					events: batch
-				})
+				body: JSON.stringify({ events: batch })
 			});
+			if (startedIn !== generation) return;
 			if (reply.status === 401) {
 				quit();
 				deps.forbidden?.();
@@ -220,10 +206,9 @@ function createRideLog(deps) {
 		ride = null;
 		stopped = true;
 	}
-	if (queue.length) flushing();
 	const log = {
 		begin(info) {
-			if (stopped) return;
+			if (stopped || !developer) return;
 			if (ride) log.end("다시 출발", infoNow);
 			ride = `map-${deps.now()}`;
 			lastState = "";
@@ -274,8 +259,22 @@ function createRideLog(deps) {
 			flush();
 		},
 		setDeveloper(on) {
-			if (!on) stopMotion();
 			developer = on;
+			if (on) {
+				if (queue.length) flushing();
+				return;
+			}
+			stopMotion();
+			flushOff?.();
+			flushOff = null;
+			ride = null;
+			lastFix = null;
+			queue = [];
+			generation++;
+			try {
+				deps.storage?.removeItem?.(RIDE_LOG_KEY);
+				deps.storage?.removeItem?.(LEGACY_DEVICE_KEY);
+			} catch {}
 		},
 		get developer() {
 			return developer;
@@ -291,7 +290,6 @@ function createRideLog(deps) {
 	};
 	return log;
 }
-var newDevice = () => typeof crypto.randomUUID === "function" ? crypto.randomUUID() : Array.from(crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 function browserRideLog(forbidden) {
 	let storage = null;
 	try {
@@ -299,7 +297,6 @@ function browserRideLog(forbidden) {
 	} catch {}
 	const hasMotion = typeof DeviceMotionEvent !== "undefined", ask = hasMotion ? DeviceMotionEvent.requestPermission : void 0;
 	const log = createRideLog({
-		device: rideDevice(storage, newDevice),
 		storage,
 		send: (url, init) => fetch(url, init),
 		now: () => Date.now(),
@@ -324,4 +321,4 @@ function browserRideLog(forbidden) {
 	});
 	return log;
 }
-export { DEVICE, DEVICE_KEY, FLUSH_MS, GPS_GAP_MS, GPS_KEEP_MS, MAX_QUEUE, MOTION_MS, RIDE_LOG_KEY, batchSize, browserRideLog, closeCell, createRideLog, dropAfter, motionChunks, motionValues, rideDevice };
+export { FLUSH_MS, GPS_GAP_MS, GPS_KEEP_MS, LEGACY_DEVICE_KEY, MAX_QUEUE, MOTION_MS, RIDE_LOG_KEY, batchSize, browserRideLog, closeCell, createRideLog, dropAfter, motionChunks, motionValues };

@@ -77,6 +77,8 @@ html[data-theme=dark] .settings-button:hover{background:rgba(227,197,79,.12)}
 @media(prefers-reduced-motion:reduce){.settings-panel,.menu-scrim{transition:none}.menu-in,.menu-out{animation:none}}
 .setting-switch{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 10px;border:0;border-radius:var(--radius-12);background:transparent;color:inherit;font:inherit;font-size:var(--text-14);font-weight:var(--weight-semibold);text-align:left;cursor:pointer}
 .setting-switch:hover{background:var(--control)}
+.setting-action:disabled{opacity:.55;cursor:default}
+.setting-action:disabled:hover{background:transparent}
 .setting-icon{display:grid;place-items:center;width:20px;height:20px;color:var(--secondary)}
 .setting-icon svg{width:18px;height:18px}
 .setting-name{flex:1;min-width:0}
@@ -670,6 +672,14 @@ html[data-theme=dark] .rg-pen{background-position:0 100%;background-size:100% .6
 .rg-swap .login-card h2{margin-bottom:var(--space-2)}
 .rg-swap-name{margin:0 0 var(--space-5);font-size:var(--text-15);color:var(--muted)}
 .rg-swap-do{display:flex;gap:var(--space-2);align-self:stretch}.rg-swap-do .sy-btn{flex:1;min-height:44px;justify-content:center;font-size:var(--text-15)}
+/* 위치기반서비스 이용 동의 시트(components/location_consent.tsx — 열차 바꾸기 확인 팝업과 같은 틀 + 안쪽만) */
+.loc-consent .login-card h2{margin:0 0 12px}.loc-consent .login-card:focus{outline:0}
+.loc-consent-body{margin:0 0 22px;font-size:var(--text-14);line-height:1.5;color:var(--secondary);text-align:center;word-break:keep-all}
+.loc-consent-do{display:flex;flex-direction:column;gap:9px;width:100%}
+.loc-consent-btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0;border:0;border-radius:var(--radius-12);background:var(--control);color:var(--ink);font:inherit;font-size:var(--text-15);font-weight:var(--weight-semibold);cursor:pointer}
+.loc-consent-btn.agree{background:var(--syung);color:var(--syung-ink);font-weight:var(--weight-bold)}
+.loc-consent-btn:active{opacity:.8}
+.loc-consent-link{margin:14px 6px 0;font-size:var(--text-11);color:var(--muted);text-decoration:underline;text-underline-offset:2px}
 .rg-ask{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:10px}.rg-ask .sy-btn{min-height:38px;font-size:var(--text-15)}
 .rg-dev{display:flex;gap:var(--space-2);margin-top:10px}.rg-dev .sy-btn{min-height:30px;font-size:var(--text-14)}   /* 개발자만: [탔음] [안 탔음] */
 /* 탄 동안 정보 화면(components/ride_card.tsx RideInfo): 지도를 덮고 말풍선 카드만 위에(새싹이는 카드의 원래 자리 — 오른쪽 아래). 풍경(400×300 장면 · 그 위에 날씨 층)은 화면 폭 가득 · 아래 맞춤(ride_info_motion slice) */
@@ -917,7 +927,7 @@ html[data-theme=dark] .jw-row.set svg:first-child{color:var(--syung)}
 .social.google{background:#fff;color:#1f1f1f;box-shadow:inset 0 0 0 1px #747775}
 .social.apple{background:#000;color:#fff}
 html[data-theme=dark] .social.apple{box-shadow:inset 0 0 0 1px #5a5a5a}
-.login-privacy{margin-top:14px;font-size:var(--text-11);color:var(--muted);text-underline-offset:2px}
+.login-privacy{margin:14px 6px 0;font-size:var(--text-11);color:var(--muted);text-underline-offset:2px}
 .login-msg{margin:10px 0 0;min-height:1.4em;font-size:var(--text-12);color:var(--secondary);text-align:center}
 .login-msg .acct-toast{margin-top:var(--space-1);text-align:left;box-shadow:none;cursor:default}   /* 팝업 안 안내 — 토스트와 같은 모양, 누를 것 없음 */
 @media (prefers-reduced-motion:reduce){.login-card,.login-scrim{transition:none}}
@@ -993,7 +1003,7 @@ html[data-theme=dark] .pf-in input{color:var(--ink)}html[data-theme=dark] .pf-in
 .pf-note{margin:var(--space-2) 2px 0;font-size:var(--text-11);line-height:1.45;color:var(--muted)}
 .ticket-list{display:flex;flex-direction:column;gap:var(--space-3)}
 .ticket-new{margin-top:var(--space-3);width:100%;min-height:46px;border:0;border-radius:var(--radius-14);background:var(--control);color:var(--ink);font:inherit;font-size:var(--text-14);font-weight:var(--weight-bold);cursor:pointer}
-.account-foot{display:flex;justify-content:center;gap:14px;margin-top:18px;font-size:var(--text-12)}
+.account-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-top:18px;font-size:var(--text-12)}
 .account-foot a,.account-foot button{border:0;background:none;padding:var(--space-1) 0;color:var(--muted);font:inherit;cursor:pointer;text-underline-offset:2px}
 .account-foot .account-delete{color:#c2410c}
 .account-confirm{margin-top:var(--space-3);padding:var(--space-3);border-radius:var(--radius-14);background:var(--control)}

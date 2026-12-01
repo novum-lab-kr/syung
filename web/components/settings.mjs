@@ -177,6 +177,26 @@ var ICON = {
 			"stroke-dasharray": "2 2.4"
 		})]
 	}),
+	locationOff: /* @__PURE__ */ a("svg", {
+		viewBox: "0 0 24 24",
+		width: "20",
+		height: "20",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.9",
+		"stroke-linecap": "round",
+		"stroke-linejoin": "round",
+		"aria-hidden": "true",
+		children: [
+			/* @__PURE__ */ a("path", { d: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" }),
+			/* @__PURE__ */ a("circle", {
+				cx: "12",
+				cy: "10",
+				r: "2.3"
+			}),
+			/* @__PURE__ */ a("path", { d: "M4 4l16 16" })
+		]
+	}),
 	device: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",
 		width: "20",
@@ -488,21 +508,36 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 		})
 	] });
 }
-var DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver }) => /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(SettingSwitch, {
-	id: "togglePrebuild",
-	name: "건물 미리 짓기",
-	note: "모드 전환이 빨라져요 · 발열 주의",
-	icon: /* @__PURE__ */ a(Icon, { children: ICON.prebuild }),
-	pressed: prebuild,
-	onClick: onPrebuild
-}), /* @__PURE__ */ a(SettingSwitch, {
-	id: "toggleSaver",
-	name: "절전",
-	note: "움직임을 조금 덜 부드럽게 · 배터리 아낌",
-	icon: /* @__PURE__ */ a(Icon, { children: ICON.saver }),
-	pressed: saver,
-	onClick: onSaver
-})] });
+var DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location }) => /* @__PURE__ */ a(M, { children: [
+	/* @__PURE__ */ a(SettingSwitch, {
+		id: "togglePrebuild",
+		name: "건물 미리 짓기",
+		note: "모드 전환이 빨라져요 · 발열 주의",
+		icon: /* @__PURE__ */ a(Icon, { children: ICON.prebuild }),
+		pressed: prebuild,
+		onClick: onPrebuild
+	}),
+	/* @__PURE__ */ a(SettingSwitch, {
+		id: "toggleSaver",
+		name: "절전",
+		note: "움직임을 조금 덜 부드럽게 · 배터리 아낌",
+		icon: /* @__PURE__ */ a(Icon, { children: ICON.saver }),
+		pressed: saver,
+		onClick: onSaver
+	}),
+	location && /* @__PURE__ */ a("button", {
+		id: "withdrawLocation",
+		class: "setting-switch setting-action",
+		type: "button",
+		disabled: !location.agreed,
+		title: location.agreed ? location.note : location.noteOff,
+		onClick: () => location.onWithdraw?.(),
+		children: [/* @__PURE__ */ a(Icon, { children: ICON.locationOff }), /* @__PURE__ */ a("span", {
+			class: "setting-name",
+			children: [location.name, /* @__PURE__ */ a("small", { children: location.agreed ? location.note : location.noteOff })]
+		})]
+	})
+] });
 var MapLayerSettings = ({ events, crowd, onEvents, onCrowd }) => /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(SettingSwitch, {
 	id: "toggleEvents",
 	name: "문화행사",

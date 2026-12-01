@@ -37,6 +37,20 @@ var LoginSheetBody = ({ message, children }) => /* @__PURE__ */ a(M, { children:
 		rel: "noopener",
 		children: "개인정보처리방침"
 	}),
+	/* @__PURE__ */ a("a", {
+		class: "login-privacy",
+		href: "./terms.html",
+		target: "_blank",
+		rel: "noopener",
+		children: "이용약관"
+	}),
+	/* @__PURE__ */ a("a", {
+		class: "login-privacy",
+		href: "./location-terms.html",
+		target: "_blank",
+		rel: "noopener",
+		children: "위치기반서비스 이용약관"
+	}),
 	/* @__PURE__ */ a("p", {
 		id: "loginMsg",
 		class: "login-msg",
