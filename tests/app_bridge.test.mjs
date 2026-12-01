@@ -252,10 +252,10 @@ function sliceBetween(source, start, end) {
   assert.ok(from >= 0 && to > from, `표지를 찾지 못했다: ${start}`);
   return source.slice(from, to + end.length);
 }
-const emptyTapSource = sliceBetween(runtimeSource, "map.on('click',e=>{if(rider.ride)return;", 'closeSheet()});');
+const emptyTapSource = sliceBetween(runtimeSource, "map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;", 'showCrowdTip({view,lngLat:e.lngLat})}});');
 const appModeGetter = sliceBetween(runtimeSource, 'get appMode(){', '}');
 const sheetBusySource = sliceBetween(sheetSource, 'function sheetBusy()', '\n');
-function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = []}) {
+function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = []}) {
   const closed = [];
   const context = vm.createContext({
     appBridge: app ? {} : null, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
@@ -264,9 +264,10 @@ function tapEmptyMap({app, hidden = true, following = null, followBus = null, se
     openEvent: () => false,   // 문화행사 층(꺼짐 — 누른 행사 없음)
     pickTrain: () => null, closeSheet: () => closed.push('closed'), rideAlong: {active: false},   // 타고 가기 중이 아님(정류장 누르기 막기와 상관없는 시험)
     signStation: () => sign, tapStation: station => tapped.push(station.name),   // sign: 누른 자리의 역 이름표(없으면 null)
+    crowdLayer: {tapAt: () => crowd}, showCrowdTip: on => tips.push(on && on.view.name),   // crowd: 누른 자리의 칠한 혼잡 영역 한 줄(없으면 null) · tips: 말풍선 기록(null = 닫기)
   });
   vm.runInContext(`var live={${appModeGetter},get busLayer(){return busLayer}};${sheetBusySource}\n${emptyTapSource}`, context);
-  context.tap({point: {x: 1, y: 1}});
+  context.tap({point: {x: 1, y: 1}, lngLat: {lng: 127, lat: 37.5}});
   return closed.length === 1;
 }
 
@@ -502,4 +503,15 @@ test('ready.ride: 다시 뜬 지도가 이어 가는 타고 가기(목적지 이
     bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info('basic', ['basic'], resumed));
     assert.deepEqual(sent.pop().ride, resumed);
   }
+});
+
+test('칠한 혼잡 영역을 누르면 그 자리 말풍선 — 빈 곳 누름처럼 시트는 닫고, 역 이름표가 먼저', () => {
+  const view = {level: 3, name: '강남역', levelName: '붐빔', next: ''};
+  const tips = [];
+  assert.equal(tapEmptyMap({app: false, crowd: view, tips}), true);
+  assert.deepEqual(tips, [null, '강남역']);
+  const stationTips = [], tapped = [];
+  assert.equal(tapEmptyMap({app: true, crowd: view, sign: {id: 104, name: '서울'}, tapped, tips: stationTips}), false);
+  assert.deepEqual(stationTips, [null]);   // 역을 열고 말풍선은 닫기만
+  assert.deepEqual(tapped, ['서울']);
 });

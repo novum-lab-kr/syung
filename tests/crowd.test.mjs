@@ -1,7 +1,7 @@
 // 서울 실시간 혼잡도 셈(web/map/crowd.mts): 점이 드는 가장 작은 영역 · 지금 + 다음 바뀌는 때 · 도착 정시 예보 · 자료 없음이면 아무것도 없음
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arrivalMs, crowdAt, crowdArriveView, crowdNowView, crowdPlaces, labelPoint } from '../web/map/crowd.mts';
+import { anyInView, arrivalMs, crowdAt, crowdArriveView, crowdNowView, crowdPlaces, labelPoint, paintedBoxes, pickedPlace } from '../web/map/crowd.mts';
 
 const square = (west, south, east, north) => [[west, south], [east, south], [east, north], [west, north], [west, south]];
 const place = (code, name, areaM2, level, coordinates, forecast = []) => ({ type: 'Feature',
@@ -60,4 +60,23 @@ test('이름표 자리는 영역 안의 한 점(구멍 · ㄷ 모양이어도 �
   const [x, y] = labelPoint(cup);
   assert.ok(crowdAt({ ...body, features: [place('C', 'ㄷ', 1, 2, cup.coordinates)] }, y, x));
   assert.equal(labelPoint({ type: 'Polygon', coordinates: [] }), null);
+});
+
+test('범례: 칠한 영역(약간 붐빔 · 붐빔)이 화면 상자와 겹칠 때만', () => {
+  const boxes = paintedBoxes(body);
+  // 보통(광화문·덕수궁)은 칠하지 않아 상자에 없다 — 시의회 앞 · 꿈의숲 둘
+  assert.deepEqual(boxes, [[126.97, 37.56, 126.98, 37.57], [127.1, 37.6, 127.2, 37.7]]);
+  assert.equal(anyInView(boxes, [126.9, 37.5, 126.96, 37.55]), false);   // 광화문·덕수궁 안쪽만 보일 때(보통만) — 숨김
+  assert.equal(anyInView(boxes, [126.975, 37.565, 127.0, 37.6]), true);   // 시의회 앞이 걸침
+  assert.equal(anyInView(boxes, [127.19, 37.69, 127.3, 37.8]), true);   // 꿈의숲 모서리
+  assert.deepEqual(paintedBoxes({ ...body, ok: false }), []);
+  assert.deepEqual(paintedBoxes(null), []);
+});
+
+test('누른 자리: 칠한 영역 중 가장 작은 곳(코드로 응답에서) · 칠하지 않은 곳 · 자료 없음은 null', () => {
+  assert.equal(pickedPlace(body, [{ code: 'POI096', size: 50000 }, { code: 'POI100', size: 20000 }])?.name, '시의회 앞');
+  assert.deepEqual(crowdNowView(pickedPlace(body, [{ code: 'POI100', size: 20000 }])), { level: 3, name: '시의회 앞', levelName: '붐빔', next: '' });
+  assert.equal(pickedPlace(body, [{ code: 'POI009', size: 900000 }]), null);
+  assert.equal(pickedPlace(body, []), null);
+  assert.equal(pickedPlace(null, [{ code: 'POI100', size: 20000 }]), null);
 });
