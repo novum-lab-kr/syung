@@ -3,6 +3,7 @@ import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, swappedE
 import { createTimeWheel } from "./time-wheel.mjs";
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from "./ride-along.mjs";
 import { courseView } from "./course.mjs";
+import { arrivalMs } from "../map/crowd.mjs";
 // web/lib/journey-ui.mts
 function arrivalStation(plan) {
 	const ride = plan.legs.filter((leg) => leg.type === "ride" || leg.type === "bus").at(-1);
@@ -171,7 +172,7 @@ function wheelDate(time, now = /* @__PURE__ */ new Date()) {
 	return at;
 }
 var TICKET_NO_START = "내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.";
-function initJourney({ openSheetView, closeSheet, map, colors, myLocation, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events }) {
+function initJourney({ openSheetView, closeSheet, map, colors, myLocation, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events, crowd }) {
 	const picked = {
 		from: null,
 		to: null
@@ -238,6 +239,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 	const paint = () => {
 		if (body) {
 			view.canBack = canGoBack();
+			view.pickedCrowd = view.picked && crowd ? crowd.nowAt(view.picked.lat, view.picked.lng) : null;
 			drawJourney(body, view, actions);
 		}
 	};
@@ -486,8 +488,14 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 			}, colors, {
 				start: plan.leaveBy,
 				end: plan.arrives
-			})
+			}),
+			crowd: planCrowd(plan)
 		};
+	}
+	function planCrowd(plan) {
+		const to = last?.picked.to;
+		if (!crowd || !to) return null;
+		return crowd.arriveAt(to.lat, to.lng, arrivalMs(last?.when.k === "at" ? last.when.d : /* @__PURE__ */ new Date(), plan.leaveBy, plan.arrives));
 	}
 	const KINDS = [
 		["all", "전체"],

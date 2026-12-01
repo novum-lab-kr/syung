@@ -1,8 +1,9 @@
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { eventKindColor } from "../map/events.mjs";
+import { CrowdNowLine } from "./crowd_line.mjs";
 // web/components/station_sheet.tsx
-function Head({ name, chips, sub }) {
+function Head({ name, chips, sub, crowd }) {
 	return /* @__PURE__ */ a(M, { children: [
 		/* @__PURE__ */ a("div", {
 			class: "tp-line",
@@ -16,6 +17,7 @@ function Head({ name, chips, sub }) {
 			class: "tp-dest",
 			children: name
 		}),
+		crowd && /* @__PURE__ */ a(CrowdNowLine, { view: crowd }),
 		/* @__PURE__ */ a("div", {
 			class: "tp-now",
 			children: sub
@@ -130,12 +132,13 @@ function Course({ course, where = "" }) {
 		]
 	});
 }
-function StationSheet({ name, chips, exits, state, course }) {
+function StationSheet({ name, chips, exits, state, course, crowd }) {
 	if (state.kind === "failed") return /* @__PURE__ */ a("div", {
 		class: "train-inspect station-sheet",
 		children: /* @__PURE__ */ a(Head, {
 			name,
 			chips,
+			crowd,
 			sub: "도착 정보를 불러오지 못했어요. 잠시 후 다시 눌러 주세요."
 		})
 	});
@@ -145,6 +148,7 @@ function StationSheet({ name, chips, exits, state, course }) {
 			/* @__PURE__ */ a(Head, {
 				name,
 				chips,
+				crowd,
 				sub: "도착 정보 불러오는 중…"
 			}),
 			/* @__PURE__ */ a("div", {
@@ -171,6 +175,7 @@ function StationSheet({ name, chips, exits, state, course }) {
 			/* @__PURE__ */ a(Head, {
 				name,
 				chips,
+				crowd,
 				sub: `서울시 실시간 도착정보 · ${state.time} 기준`
 			}),
 			/* @__PURE__ */ a("div", {

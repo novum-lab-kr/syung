@@ -1,6 +1,7 @@
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { BUS } from "./icons.mjs";
+import { CrowdArriveLine } from "./crowd_line.mjs";
 import { Chip } from "./chip.mjs";
 import { StepList } from "./step_list.mjs";
 // web/components/route_card.tsx
@@ -60,6 +61,7 @@ function RouteCard({ plan, index, on, hidden = false, note, onPick, onTicket, on
 				]
 			}),
 			/* @__PURE__ */ a(Track, { segs: plan.track }),
+			plan.crowd && /* @__PURE__ */ a(CrowdArriveLine, { view: plan.crowd }),
 			on && /* @__PURE__ */ a("p", {
 				class: "jp-meta",
 				children: [plan.meta, plan.live && /* @__PURE__ */ a("span", {

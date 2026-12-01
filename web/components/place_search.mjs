@@ -4,6 +4,7 @@ import { startWhereMotion } from "../lib/where_motion.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { EVENT_PIN } from "./icons.mjs";
 import { eventKindColor } from "../map/events.mjs";
+import { CrowdNowLine } from "./crowd_line.mjs";
 // web/components/place_search.tsx
 var SEARCH = /* @__PURE__ */ a("svg", {
 	viewBox: "0 0 24 24",
@@ -310,11 +311,12 @@ var PlaceSearch = ({ title = "어디로 갈까요?", query = "", hits = [], fail
 		]
 	});
 };
-var PlacePickedSheet = ({ hit, notice = "", onEnd = noop, onArrivals = noop }) => /* @__PURE__ */ a("div", {
+var PlacePickedSheet = ({ hit, notice = "", crowd = null, onEnd = noop, onArrivals = noop }) => /* @__PURE__ */ a("div", {
 	class: "ps-picked",
 	children: [
 		/* @__PURE__ */ a("h3", { children: hit.name }),
 		hit.lines ? /* @__PURE__ */ a(Chips, { hit }) : hit.address && /* @__PURE__ */ a("p", { children: hit.address }),
+		crowd && /* @__PURE__ */ a(CrowdNowLine, { view: crowd }),
 		notice && /* @__PURE__ */ a("p", {
 			class: "ps-notice",
 			role: "alert",

@@ -5,6 +5,7 @@ import "./lib/place-search.mjs";
 import "./lib/time-wheel.mjs";
 import "./lib/ride-along.mjs";
 import "./lib/course.mjs";
+import { createCrowdLayer } from "./map/crowd.mjs";
 import { initJourney } from "./lib/journey-ui.mjs";
 import { createElement as k, render as K } from "./npm/preact/dist/preact.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
@@ -12,6 +13,7 @@ import "./lib/where_motion.mjs";
 import "./npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import "./components/icons.mjs";
 import { EVENT_KINDS, createEventLayer, eventKindCounts, eventModalView, eventRowView, eventRows, eventTapInfo } from "./map/events.mjs";
+import "./components/crowd_line.mjs";
 import "./components/place_search.mjs";
 import "./components/chip.mjs";
 import "./components/step_list.mjs";
@@ -691,6 +693,7 @@ var map = new maplibregl.Map({
 });
 var BASE_PR = map.getPixelRatio();
 var BASE_FOV = map.getVerticalFieldOfView();
+var crowdLayer = null;
 var eventLayer = null;
 var busLayer = null;
 var me = createMyMotion();
@@ -1568,6 +1571,9 @@ var journeyMap = createJourneyMap({
 		get eventLayer() {
 			return eventLayer;
 		},
+		get crowdLayer() {
+			return crowdLayer;
+		},
 		get settings() {
 			return modeCtl.settings();
 		},
@@ -1615,6 +1621,10 @@ var journey = initJourney({
 		list: () => eventLayer?.body?.events ?? null,
 		load: () => eventLayer?.load() ?? Promise.resolve(),
 		open: (hit) => openSearchedEvent(hit)
+	},
+	crowd: {
+		nowAt: (lat, lng) => crowdLayer?.nowAt(lat, lng) ?? null,
+		arriveAt: (lat, lng, at) => crowdLayer?.arriveAt(lat, lng, at) ?? null
 	}
 });
 document.getElementById("routeButton").addEventListener("click", () => ticketRouteGone?.());
@@ -1746,6 +1756,9 @@ var { trainState, riderState, trainNow, showTrainPopup, pickTrain, liveNotice, u
 		},
 		get feed() {
 			return feed;
+		},
+		get crowd() {
+			return crowdLayer;
 		}
 	}
 });
@@ -2352,6 +2365,11 @@ map.on("load", () => {
 		if (e.sourceId === "ofm" && e.isSourceLoaded && e.tile) sunSoon();
 	});
 	addBasemap();
+	crowdLayer = createCrowdLayer({
+		map,
+		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
+		theme: effectiveTheme()
+	});
 	eventLayer = createEventLayer({
 		map,
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
@@ -2705,6 +2723,9 @@ var theme = createMapTheme({
 		},
 		get eventLayer() {
 			return eventLayer;
+		},
+		get crowdLayer() {
+			return crowdLayer;
 		},
 		get ready() {
 			return ready;

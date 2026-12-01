@@ -96,6 +96,7 @@ function JourneySheet({ view, actions }) {
 		children: [step, /* @__PURE__ */ a(PlacePickedSheet, {
 			hit: view.picked,
 			notice: view.notice ?? "",
+			crowd: view.pickedCrowd ?? null,
 			onEnd: actions.end,
 			onArrivals: actions.arrivals
 		})]

@@ -499,6 +499,7 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 		live.stationAlpha = subwayOff ? 0 : on ? ROUTE_FADE : 1;
 		map.triggerRepaint();
 		live.eventLayer?.setFade(on ? ROUTE_FADE : 1);
+		live.crowdLayer?.setFade(on ? ROUTE_FADE : 1);
 		if (on) {
 			for (const id of ["me-ring", "me-dot"]) if (map.getLayer(id)) map.moveLayer(id);
 		}

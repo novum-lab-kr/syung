@@ -197,7 +197,8 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 			})),
 			exits: exitItems(st),
 			state,
-			course
+			course,
+			crowd: live.crowd?.nowAt(st.lat, st.lon) ?? null
 		});
 		const ready = (d) => ({
 			kind: "ready",
