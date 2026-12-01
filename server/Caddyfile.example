@@ -70,6 +70,11 @@ map.syung.novum-lab.com {
 	handle @member {
 		reverse_proxy 127.0.0.1:3113
 	}
+	# 길찾기 Live Activity 맡기기(앱 → 서버 · PUT · DELETE): /api 를 떼지 않고 넘긴다(routes/ride_activity.py 가 둘 다 받는다)
+	@ride_activity path /api/ride/activity /api/ride/activity/*
+	handle @ride_activity {
+		reverse_proxy 127.0.0.1:3113
+	}
 	# 메뉴 하늘 그림 날씨(기상청 단기예보 — 서버가 /api/weather 그대로 받는다)
 	handle /api/weather {
 		reverse_proxy 127.0.0.1:3113

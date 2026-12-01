@@ -1,0 +1,545 @@
+"""길찾기 Live Activity 서버 푸시(2026-12-01 · 계획서 20261130 D1 B): 앱이 「이 길로 출발」 때 맡긴 길과 푸시 토큰으로
+앱이 뒤에 있어도 잠금 화면 · 다이내믹 아일랜드의 「지금 단계 · 이번 역 · 다음 역」을 APNs 로 고친다.
+
+정한 것(2026-12-01 사용자 · 아테나 전달 Q1~Q5 모두 A):
+- 앱이 지금 구간 차례 · 단계 · 붙든 열차 번호를 같이 보낸다(없으면 구간 0 · 길찾기 때 짐작한 열차). 앱이 앞에 오면 다시 보내 바로잡는다.
+- 기다리기 · 갈아타기: 서버가 길찾기 셈(journey_graph.next_live_train)으로 탈 열차를 짐작 — 그 열차가 탈 역을 떠나면 타는 중.
+- 탄 열차를 못 찾으면 마지막 표시 그대로, 3분 넘으면 live:false 한 번.
+- 버스 · 걷기는 따라가지 않고 계획 시각으로 넘긴다(버스는 구간 시작 · 출발 때).
+- 로그인 없이 받고 한꺼번에 300개까지. 바뀐 것이 있을 때만 보낸다.
+- 내릴 역(갈아타기 · 마지막) 바로 앞 역에서 한 번 소리 · 진동 알림(alert)을 같이 싣는다(2026-12-01 사용자 「자고 있으면 깨워야」 ·
+  일반 알림 · 앱 설정으로 끔 alerts:false). 탄 열차를 그 차례에 실제로 봤을 때만 — 계획 시각 짐작으로는 깨우지 않는다(틀린 깨움 방지). 장부는 메모리(서버를 다시 띄우면 앱이 앞에 올 때 다시 맡긴다).
+카드 글은 웹 카드 셈(web/lib/ride-along.mts walkTitle · waitTitle · rideTitle) 그대로다 — 고치면 같이 고친다.
+푸시 토큰은 기록하지 않는다.
+"""
+from __future__ import annotations
+
+import re
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, Any, Protocol, cast
+
+from server.clock import KST
+from server.config import ApnsConfig
+from server.sources.apns import DEVICE_TOKEN, ApnsClient, ApnsError, ProviderToken, PushResult
+
+if TYPE_CHECKING:   # 타입만
+    from collections.abc import Callable
+
+    from server.services.live import SubwayLiveService
+
+    Row = dict[str, Any]
+
+ACTIVITY_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
+CLOCK = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+MAX_ACTIVITIES = 300
+MAX_LEGS = 40
+MAX_STATIONS = 300
+MAX_TEXT = 100
+LOST_AFTER = 180            # 탄 열차를 이만큼 못 보면 live:false(Q3)
+TIME_GRACE = 120            # 실시간으로 못 넘길 때 계획 시각에서 이만큼 더 기다린 뒤 넘긴다(자료가 20초~1분 늦다)
+LIFE_AFTER_ARRIVAL = 3600   # 계획 도착 + 1시간이면 끝
+LIFE_MAX = 6 * 3600         # 맡긴 때부터 6시간이면 끝
+DISMISS_AFTER = 5 * 60      # 도착 뒤 잠금 화면에 남기는 시간
+NEW_PER_MINUTE = 60         # 새로 맡기기 상한(전체 · 1분) — 로그인 없이 받으니 가짜 토큰으로 APNs 를 두드리지 못하게
+NEW_PER_CLIENT = 10         # 새로 맡기기 상한(요청한 쪽 주소 하나 · 10분). 바로잡기(같은 activityId)는 세지 않는다
+CLIENT_WINDOW = 600
+MAX_FAILURES = 20           # 보내기가 계속 실패하면(까닭이 토큰이 아니어도) 버린다
+STEPS = ("walk", "wait", "ride")
+DONE_TITLE = "슝 도착!"      # 웹 도착 카드 제목과 같다(ride_along.mts view)
+
+
+class RideActivityError(Exception):
+    """맡기기가 틀렸다 — routes 가 {"error": {code, message}} 로 답한다."""
+
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(code)
+        self.status, self.code, self.message = status, code, message
+
+
+# ---- 실시간 열차 · 역 자료(시험은 가짜를 넣는다) ------------------------------------------------------------------
+class RailView(Protocol):
+    """한 차례(tick) 동안 쓰는 열차 자료 — 바깥을 부르지 않는다."""
+
+    def trains(self, line: str) -> list[Row]: ...
+    def guess(self, line: str, at: int, toward: int, after: float) -> str | None: ...
+    def station_id(self, line: str, name: str) -> int | None: ...
+    def station_name(self, station: int) -> str | None: ...
+
+
+class LiveRail:
+    """SubwayLiveService 로 노선마다 지금 열차를 한 번씩 받아 둔다 — 지도의 /live 와 같은 snapshot 이되 watch=False
+    (위치 피드를 새로 부르지 않고 이미 읽어 둔 것만 덧씌운다 · 학습 기록기와 같다 — 맡긴 수만큼 하루 호출이 늘지 않게)."""
+
+    def __init__(self, live: Callable[[], SubwayLiveService]):
+        self._live = live
+
+    def __call__(self, lines: list[str]) -> RailView:
+        live = self._live()
+        trains: dict[str, list[Row]] = {}
+        for line in lines:
+            body = live.snapshot([line], watch=False)
+            rows: object = body.get("trains") if body.get("ok") else None
+            trains[line] = [cast("Row", row) for row in cast("list[Any]", rows) if isinstance(row, dict)] if isinstance(rows, list) else []
+        return _LiveView(trains, cast("dict[str, list[Row]]", live.all_lines_now()) if lines else {})
+
+
+class _LiveView:
+    def __init__(self, trains: dict[str, list[Row]], all_lines: dict[str, list[Row]]):
+        self._trains, self._all = trains, all_lines
+
+    def trains(self, line: str) -> list[Row]:
+        return [row for row in self._trains.get(line, []) if row.get("line") == line]
+
+    def guess(self, line: str, at: int, toward: int, after: float) -> str | None:
+        from server.services import journey_graph   # 길찾기 자료(처음 한 번 읽는다)
+        row = journey_graph.next_live_train(self._all, line, at, toward, datetime.fromtimestamp(after, KST))
+        number: object = row.get("trainNo") if row else None
+        return str(number) if number else None
+
+    def station_id(self, line: str, name: str) -> int | None:
+        from server.services import journey_graph
+        return journey_graph.station_id(line, name)
+
+    def station_name(self, station: int) -> str | None:
+        from server.services import journey_graph
+        return journey_graph.station_name(station)
+
+
+class Pusher(Protocol):
+    def send_live_activity(self, device_token: str, payload: dict[str, Any], priority: int = 10) -> PushResult: ...
+
+
+# ---- 맡긴 길 ------------------------------------------------------------------------------------------------
+@dataclass
+class Leg:
+    """구간 하나. 시각은 유닉스 초 — 걷기는 start · end, 탈 것은 departs · arrives(+ 기다리기 wait 초)."""
+    kind: str                   # walk · ride(지하철) · bus
+    start: float = 0.0
+    end: float = 0.0
+    departs: float = 0.0        # 탈 것의 계획 출발(start 는 기다리기 시작)
+    line: str = ""              # 지하철 노선 · 버스 번호
+    origin: str = ""            # 탈 역(정류장) 이름
+    to: str = ""                # 내릴 역(정류장) 이름
+    toward: str = ""            # 버스 방면
+    label: str = ""             # 걷기 글(서버 길찾기가 준 「서울역 15번 출구까지」 등)
+    stations: list[int] = field(default_factory=lambda: cast("list[int]", []))
+    train: str | None = None    # 길찾기 때 짐작한 열차 번호
+
+
+@dataclass
+class Activity:
+    activity_id: str
+    token: str
+    to_name: str
+    legs: list[Leg]
+    arrival_at: int
+    created_at: float
+    expires_at: float
+    leg: int = 0
+    step: str = "walk"
+    train: str | None = None
+    pinned: bool = False        # 앱이 붙든 열차라 서버가 다시 짐작하지 않는다
+    seen_at: float = 0.0        # 탄 열차를 마지막으로 본 때
+    now_at: int | None = None   # 이번 역 · 다음 역(역 번호)
+    next_at: int | None = None
+    live: bool = True
+    tracked: bool = False       # 이번 차례에 탄 열차를 실시간으로 봤다(_follow)
+    alerts: bool = True         # 내리기 전 역 알림(앱 설정 · 없으면 켜짐)
+    alerted: set[tuple[int, int]] = field(default_factory=lambda: cast("set[tuple[int, int]]", set()))   # 알린 (구간, 역)
+    sent: dict[str, Any] | None = None
+    failures: int = 0
+
+
+def _text(value: object, name: str, required: bool = True) -> str:
+    if value is None and not required:
+        return ""
+    if not isinstance(value, str) or (required and not value.strip()) or len(value) > MAX_TEXT:
+        raise RideActivityError(400, "bad_request", f"{name} 이 맞지 않아요")
+    return value.strip()
+
+
+def _number(value: object, name: str, low: float, high: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+        raise RideActivityError(400, "bad_request", f"{name} 이 맞지 않아요")
+    return float(value)
+
+
+def clock_at(text: object, ref: float) -> float:
+    """「HH:MM」(서울 시각) → ref 에서 12시간 안의 그 시각(유닉스 초). 자정을 넘는 길도 맞는 날로."""
+    found = CLOCK.fullmatch(text) if isinstance(text, str) else None
+    if not found:
+        raise RideActivityError(400, "bad_request", "시각이 맞지 않아요")
+    local = datetime.fromtimestamp(ref, KST)
+    when = local.replace(hour=int(found.group(1)), minute=int(found.group(2)), second=0, microsecond=0)
+    if (when - local).total_seconds() > 12 * 3600:
+        when -= timedelta(days=1)
+    elif (local - when).total_seconds() > 12 * 3600:
+        when += timedelta(days=1)
+    return when.timestamp()
+
+
+def parse_legs(raw: object, ref: float) -> list[Leg]:
+    """길찾기 plan.legs(웹 ride.legs 와 같다) → Leg 목록. 그림 자리(path · point …)는 버린다."""
+    if not isinstance(raw, list) or not raw or len(cast("list[Any]", raw)) > MAX_LEGS:
+        raise RideActivityError(400, "bad_request", "plan.legs 가 맞지 않아요")
+    legs: list[Leg] = []
+    walk_seconds: list[float] = []
+    for item in cast("list[Any]", raw):
+        if not isinstance(item, dict):
+            raise RideActivityError(400, "bad_request", "plan.legs 가 맞지 않아요")
+        row = cast("Row", item)
+        kind = row.get("type")
+        if kind == "walk":
+            walk_seconds.append(_number(row.get("seconds", 0), "seconds", 0, LIFE_MAX))
+            legs.append(Leg("walk", label=_text(row.get("label"), "label", required=False)))
+            continue
+        if kind not in ("ride", "bus"):
+            raise RideActivityError(400, "bad_request", "plan.legs 가 맞지 않아요")
+        departs, arrives = clock_at(row.get("departs"), ref), clock_at(row.get("arrives"), ref)
+        if arrives < departs:
+            arrives += 86400
+        wait = _number(row.get("wait", 0), "wait", 0, LIFE_MAX)
+        leg = Leg(cast("str", kind), start=departs - wait, end=arrives, departs=departs, origin=_text(row.get("from"), "from"), to=_text(row.get("to"), "to"))
+        if kind == "ride":
+            stations: object = row.get("stations")
+            if (not isinstance(stations, list) or not 2 <= len(cast("list[Any]", stations)) <= MAX_STATIONS
+                    or not all(isinstance(one, int) and not isinstance(one, bool) for one in cast("list[Any]", stations))):
+                raise RideActivityError(400, "bad_request", "stations 가 맞지 않아요")
+            leg.line, leg.stations = _text(row.get("line"), "line"), cast("list[int]", stations)
+            leg.train = _train_number(row.get("trainNo"))
+        else:
+            leg.line, leg.toward = _text(row.get("route"), "route"), _text(row.get("toward"), "toward")
+        legs.append(leg)
+        walk_seconds.append(0.0)
+    # 걷기 시각: 앞 구간이 끝난 때부터 — 다음이 탈 것이면 그 기다리기 시작까지, 아니면 걷는 시간만큼(Q5 계획 시각)
+    moment = ref
+    for index, leg in enumerate(legs):
+        if leg.kind != "walk":
+            moment = leg.end
+            continue
+        following = legs[index + 1] if index + 1 < len(legs) else None
+        leg.start = moment
+        leg.end = max(moment, following.start) if following and following.kind != "walk" else moment + walk_seconds[index]
+        moment = leg.end
+    return legs
+
+
+def _train_number(value: object) -> str | None:
+    """열차 번호 — 웹의 「노선:번호」 꼴이면 번호만."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or len(value) > 40:
+        raise RideActivityError(400, "bad_request", "trainNo 가 맞지 않아요")
+    number = value.rsplit(":", 1)[-1].strip()
+    if not number or len(number) > 16:
+        raise RideActivityError(400, "bad_request", "trainNo 가 맞지 않아요")
+    return number
+
+
+# ---- 카드 글(웹 web/lib/ride-along.mts 와 같은 셈) -----------------------------------------------------------
+def _place(leg: Leg) -> str:
+    return f"{leg.origin} 정류장" if leg.kind == "bus" else f"{leg.origin}역"
+
+
+def walk_title(legs: list[Leg], index: int, to_name: str) -> str:
+    leg, following = legs[index], legs[index + 1] if index + 1 < len(legs) else None
+    if following is None:
+        return f"{to_name}까지 걸어요"
+    if following.kind == "walk":
+        return f"{leg.label} 걸어요" if leg.label else "다음 곳까지 걸어요"
+    if index == 0 and leg.label:
+        return f"{leg.label} 걸어요"
+    return f"{_place(following)}까지 걸어요"
+
+
+def wait_title(leg: Leg) -> str:
+    return f"{leg.line} {leg.toward} 방면 타는 곳으로" if leg.kind == "bus" else f"{leg.line} {leg.to} 방면 타는 곳으로"
+
+
+def ride_title(leg: Leg) -> str:
+    return f"{leg.to}에서 내려요"
+
+
+def _toward(word: str) -> str:
+    """「…로 / …으로」: 받침이 없거나 ㄹ 받침이면 로(웹 ride-along.mts toward 와 같다). 한글로 끝나지 않으면 로."""
+    code = ord(word[-1]) - 0xAC00 if word else -1
+    if not 0 <= code <= 11171:
+        return "로"
+    return "로" if code % 28 in (0, 8) else "으로"
+
+
+def stop_alert(legs: list[Leg], index: int, to_name: str) -> dict[str, str]:
+    """내릴 역 바로 앞 역 알림 글(웹 rideTalk 「다음 역에서 내려요!」 · rideNextText 「내리면 2호선으로 갈아타요」 말투)."""
+    leg = legs[index]
+    following = legs[index + 1] if index + 1 < len(legs) else None
+    board = legs[index + 2] if following and following.kind == "walk" and index + 2 < len(legs) else following
+    title = f"다음 역 {leg.to}에서 내려요!"
+    if board is None or board.kind == "walk":
+        return {"title": title, "body": f"{to_name}에 거의 다 왔어요"}
+    name = f"{board.line}번" if board.kind == "bus" else board.line
+    return {"title": title, "body": f"내리면 {name}{_toward(name)} 갈아타요"}
+
+
+def _alert(activity: Activity) -> tuple[tuple[int, int], dict[str, str]] | None:
+    """지금 보낼 내리기 전 역 알림 — (구간, 역) 열쇠와 글. 없으면 None."""
+    if not activity.alerts or activity.step != "ride" or activity.leg >= len(activity.legs):
+        return None
+    leg = activity.legs[activity.leg]
+    if leg.kind != "ride" or not (activity.tracked and activity.live) or activity.next_at != leg.stations[-1]:
+        return None
+    key = (activity.leg, leg.stations[-1])
+    return None if key in activity.alerted else (key, stop_alert(activity.legs, activity.leg, activity.to_name))
+
+
+# ---- 서비스 --------------------------------------------------------------------------------------------------
+class RideActivityService:
+    """맡긴 Live Activity 장부 + 차례(tick)마다 단계를 셈해 바뀐 것만 APNs 로 보낸다."""
+
+    def __init__(self, config: ApnsConfig | None = None, *, pusher: Pusher | None = None,
+                 rail: Callable[[list[str]], RailView] | None = None, clock: Callable[[], float] = time.time):
+        self.config = config or ApnsConfig.from_env()
+        self.pusher = pusher
+        if pusher is None and self.config.enabled:
+            try:
+                self.pusher = ApnsClient(ProviderToken(self.config.key_pem, self.config.key_id, self.config.team_id),
+                                         self.config.bundle_id, self.config.sandbox)
+            except ApnsError as error:   # 열쇠가 틀렸다 — 꺼 둔다(값은 찍지 않는다)
+                print(f"ride activity push off: {error}", flush=True)
+        self.rail = rail
+        self.clock = clock
+        self.wake = threading.Event()   # 새로 맡기면 다음 차례를 바로
+        self._lock = threading.Lock()
+        self._activities: dict[str, Activity] = {}
+        self._recent: deque[tuple[float, str]] = deque()   # 새로 맡긴 때 · 요청한 쪽(메모리만 · 찍지 않는다)
+
+    @property
+    def enabled(self) -> bool:
+        return self.pusher is not None and self.rail is not None
+
+    def count(self) -> int:
+        with self._lock:
+            return len(self._activities)
+
+    # ---- 맡기기 · 바로잡기 · 지우기
+    def register(self, body: object, client: str = "") -> dict[str, Any]:
+        if not self.enabled:
+            raise RideActivityError(404, "not_found", "Live Activity 푸시가 꺼져 있어요")
+        if not isinstance(body, dict):
+            raise RideActivityError(400, "bad_request", "본문이 맞지 않아요")
+        row = cast("Row", body)
+        activity_id, token = row.get("activityId"), row.get("pushToken")
+        if not isinstance(activity_id, str) or not ACTIVITY_ID.fullmatch(activity_id):
+            raise RideActivityError(400, "bad_request", "activityId 가 맞지 않아요")
+        if not isinstance(token, str) or not DEVICE_TOKEN.fullmatch(token.lower()):
+            raise RideActivityError(400, "bad_request", "pushToken 이 맞지 않아요")
+        plan: object = row.get("plan")
+        if not isinstance(plan, dict):
+            raise RideActivityError(400, "bad_request", "plan 이 맞지 않아요")
+        plan_row = cast("Row", plan)
+        now = self.clock()
+        legs = parse_legs(plan_row.get("legs"), now)
+        to_name = _text(row.get("to"), "to")
+        arrival = clock_at(plan_row["arrives"], now) if CLOCK.fullmatch(str(plan_row.get("arrives", ""))) else legs[-1].end
+        leg_index = int(_number(row.get("leg", 0), "leg", 0, len(legs) - 1))
+        if leg_index != row.get("leg", 0):
+            raise RideActivityError(400, "bad_request", "leg 가 맞지 않아요")
+        leg = legs[leg_index]
+        step = row.get("step") or ("walk" if leg.kind == "walk" else "wait")
+        if step not in STEPS or (step == "walk") != (leg.kind == "walk"):
+            raise RideActivityError(400, "bad_request", "step 이 맞지 않아요")
+        train = _train_number(row.get("trainNo"))
+        alerts = row.get("alerts", True)
+        if not isinstance(alerts, bool):
+            raise RideActivityError(400, "bad_request", "alerts 가 맞지 않아요")
+        with self._lock:
+            old = self._activities.get(activity_id)
+            if old is None:
+                self._admit(now, client)
+            created = old.created_at if old else now
+            activity = Activity(activity_id, token.lower(), to_name, legs, round(arrival), created,
+                                min(created + LIFE_MAX, arrival + LIFE_AFTER_ARRIVAL), leg=leg_index, step=cast("str", step),
+                                train=train or (leg.train if leg.kind == "ride" else None), pinned=bool(train), seen_at=now,
+                                sent=old.sent if old else None, alerts=alerts)
+            if old:
+                activity.alerted = old.alerted   # 바로잡아도 같은 역을 두 번 깨우지 않는다
+            self._activities[activity_id] = activity
+        self.wake.set()
+        return {"ok": True, "expiresAt": round(activity.expires_at)}
+
+    def _admit(self, now: float, client: str) -> None:
+        """새로 맡기기 한도(잠근 채 부른다): 동시 MAX_ACTIVITIES · 1분 NEW_PER_MINUTE · 주소 하나 10분 NEW_PER_CLIENT."""
+        while self._recent and now - self._recent[0][0] >= CLIENT_WINDOW:
+            self._recent.popleft()
+        if (len(self._activities) >= MAX_ACTIVITIES or sum(1 for when, _ in self._recent if now - when < 60) >= NEW_PER_MINUTE
+                or sum(1 for _, who in self._recent if who == client) >= NEW_PER_CLIENT):
+            raise RideActivityError(429, "limit", "지금은 더 받을 수 없어요")
+        self._recent.append((now, client))
+
+    def remove(self, activity_id: str) -> bool:
+        """앱이 스스로 끝냈다 — 보내지 않고 지우기만."""
+        with self._lock:
+            return self._activities.pop(activity_id, None) is not None
+
+    # ---- 차례
+    def tick(self) -> int:
+        """한 차례: 단계를 셈하고 바뀐 것을 보낸다. 보낸 수."""
+        if not self.enabled:
+            return 0
+        now = self.clock()
+        with self._lock:
+            lines = sorted({leg.line for activity in self._activities.values() for leg in activity.legs[activity.leg:] if leg.kind == "ride"})
+        view = cast("Callable[[list[str]], RailView]", self.rail)(lines)   # 바깥 자료는 잠그지 않고 받는다
+        jobs: list[tuple[str, str, dict[str, Any], dict[str, Any], bool, tuple[int, int] | None]] = []
+        with self._lock:
+            for activity in list(self._activities.values()):
+                ended = now >= activity.expires_at
+                if not ended:
+                    _progress(activity, now, view)
+                content = _content(activity, view)
+                done = ended or content["step"] == "done"
+                alert = None if done else _alert(activity)
+                if content == activity.sent and not done and alert is None:
+                    continue
+                aps: dict[str, Any] = {"timestamp": int(now), "event": "end" if done else "update", "content-state": content}
+                if done:
+                    aps["dismissal-date"] = int(now) + (DISMISS_AFTER if content["step"] == "done" else 0)
+                if alert:
+                    aps["alert"] = {**alert[1], "sound": "default"}   # Live Activity 는 sound 를 alert 안에 둔다
+                jobs.append((activity.activity_id, activity.token, content, {"aps": aps}, done, alert[0] if alert else None))
+        sent = 0
+        for activity_id, token, content, payload, done, alert_key in jobs:
+            try:
+                result = cast("Pusher", self.pusher).send_live_activity(token, payload)
+            except (ApnsError, OSError, ValueError) as error:   # 이 건만 실패로 — 다른 건은 계속 보낸다(토큰 · 내용은 찍지 않는다)
+                result = PushResult(0, type(error).__name__)
+            sent += int(result.ok)
+            with self._lock:
+                activity = self._activities.get(activity_id)
+                if activity is None or activity.token != token:
+                    continue   # 그사이 지웠거나 바로잡았다
+                if result.ok:
+                    activity.sent, activity.failures = content, 0
+                    if alert_key:
+                        activity.alerted.add(alert_key)   # 못 보냈으면 다음 차례에 다시
+                else:
+                    activity.failures += 1
+                if (done and result.ok) or result.gone or activity.failures >= MAX_FAILURES:
+                    del self._activities[activity_id]
+        return sent
+
+
+def _next_leg(activity: Activity, now: float) -> None:
+    activity.leg += 1
+    following = activity.legs[activity.leg] if activity.leg < len(activity.legs) else None
+    after = activity.legs[activity.leg + 1] if activity.leg + 1 < len(activity.legs) else None
+    if following and following.kind == "walk" and (after is None or after.kind == "walk"):
+        # 탈 것으로 이어지지 않는 걷기(마지막 걷기 등)는 실제로 내린 때부터 걷는 시간만큼(일찍 내렸으면 일찍 끝난다)
+        following.start, following.end = now, now + (following.end - following.start)
+    activity.step = "walk" if following is None or following.kind == "walk" else "wait"
+    activity.train = following.train if following and following.kind == "ride" else None
+    activity.pinned, activity.seen_at, activity.live, activity.tracked = False, now, True, False
+    activity.now_at = activity.next_at = None
+
+
+def _find(view: RailView, line: str, number: str | None) -> Row | None:
+    if not number:
+        return None
+    return next((row for row in view.trains(line) if str(row.get("trainNo", "")) == number), None)
+
+
+def _index(view: RailView, leg: Leg, row: Row) -> int | None:
+    station = view.station_id(leg.line, str(row.get("station", "")))
+    return leg.stations.index(station) if station is not None and station in leg.stations else None
+
+
+def _status(row: Row) -> str:
+    return str(row.get("status", "")).replace(" ", "")
+
+
+def _board(activity: Activity, leg: Leg, now: float, view: RailView) -> bool:
+    """기다리기 → 타는 중인가(Q2). 탈 열차가 탈 역을 떠났으면 탔다. 탈 역에 아직 안 왔으면(앱이 붙든 열차가 아니면)
+    길찾기 셈으로 걸어서 탈 첫 열차를 다시 짐작한다(앞 열차를 놓쳤을 수 있다). 탈 열차를 실시간으로 아예 못 보면 계획 출발 + 여유."""
+    row = _find(view, leg.line, activity.train)
+    where = _index(view, leg, row) if row else None
+    if where is None and not activity.pinned:
+        guessed = view.guess(leg.line, leg.stations[0], leg.stations[1], now)
+        if guessed and guessed != activity.train:
+            activity.train = guessed
+            row = _find(view, leg.line, guessed)
+            where = _index(view, leg, row) if row else None
+    if row and where is not None and (where >= 1 or _status(row) == "출발"):
+        return True
+    return row is None and now >= leg.departs + TIME_GRACE
+
+
+def _follow(activity: Activity, leg: Leg, now: float, view: RailView) -> bool:
+    """타는 중(지하철): 탄 열차로 이번 역 · 다음 역을 고친다. 내릴 역에 닿았으면(또는 지났으면) True."""
+    row = _find(view, leg.line, activity.train)
+    last = len(leg.stations) - 1
+    activity.tracked = row is not None
+    if row is None:
+        if now - activity.seen_at > LOST_AFTER:
+            activity.live = False   # 마지막 표시는 그대로(Q3)
+        return now >= leg.end + TIME_GRACE
+    activity.seen_at, activity.live = now, True
+    where = _index(view, leg, row)
+    if where is None:   # 이 구간 밖 — 이미 내릴 역 바로 앞까지 왔었다면 지난 것이다
+        passed = activity.now_at is not None and activity.now_at in leg.stations and leg.stations.index(activity.now_at) >= last - 1
+        return passed and activity.next_at == leg.stations[last]
+    status = _status(row)
+    if where == last and status in ("도착", "출발"):
+        return True
+    here = max(0, where - 1) if status == "진입" else where
+    activity.now_at, activity.next_at = leg.stations[here], leg.stations[min(last, here + 1)]
+    return False
+
+
+def _progress(activity: Activity, now: float, view: RailView) -> None:
+    """지금 구간 · 단계를 앞으로만 옮긴다(걷기 · 버스는 계획 시각 Q4 Q5, 지하철은 실시간)."""
+    while activity.leg < len(activity.legs):
+        leg = activity.legs[activity.leg]
+        if leg.kind == "walk":
+            if now < leg.end:
+                return
+        elif leg.kind == "bus":
+            if activity.step == "wait" and now >= leg.departs:
+                activity.step = "ride"
+            if now < leg.end:
+                return
+        else:
+            if activity.step == "wait":
+                if not _board(activity, leg, now, view):
+                    return
+                activity.step, activity.seen_at = "ride", now
+            if not _follow(activity, leg, now, view):
+                return
+        _next_leg(activity, now)
+
+
+def _content(activity: Activity, view: RailView) -> dict[str, Any]:
+    """APNs content-state — 앱 ActivityAttributes.ContentState 와 같은 키(늘 모든 키 · 없으면 null)."""
+    content: dict[str, Any] = {"title": DONE_TITLE, "step": "done", "leg": activity.leg, "line": None, "now": None,
+                               "next": None, "arrivalAt": activity.arrival_at, "live": True}
+    if activity.leg >= len(activity.legs):
+        return content
+    leg = activity.legs[activity.leg]
+    content["step"] = activity.step
+    if leg.kind == "walk":
+        content["title"] = walk_title(activity.legs, activity.leg, activity.to_name)
+        return content
+    content["line"] = leg.line
+    if activity.step == "wait":
+        content.update(title=wait_title(leg), now=leg.origin)
+        return content
+    content["title"] = ride_title(leg)
+    if leg.kind == "bus":
+        content["next"] = leg.to
+        return content
+    now_name = view.station_name(activity.now_at) if activity.now_at is not None else None
+    next_name = view.station_name(activity.next_at) if activity.next_at is not None else None
+    content.update(now=now_name or leg.origin, next=next_name, live=activity.live)
+    return content

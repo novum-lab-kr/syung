@@ -6,6 +6,7 @@ OPTIONS PUBLIC_GET(앱 지도 웹뷰의 CORS 사전 요청 — 204, CORS 머리�
 관리(routes/admin.py): GET /admin/status · /admin/members[/stats|/<번호>|/<번호>/avatar(사진)],
 POST /admin/members/<번호>/places|logout|avatar|name, DELETE /admin/members/<번호>
 회원(/auth/… · /me… — /api 가 붙어도 받는다, routes/members.py): GET · POST · PUT · DELETE
+길찾기 Live Activity(앱 · routes/ride_activity.py): PUT /api/ride/activity · DELETE /api/ride/activity/<id>
 /admin/… 는 주인 쿠키를 먼저 본다(없으면 401, POST 는 본문을 읽기 전에). Caddy 가 /api/admin/… 의 /api 를 떼고 넘긴다.
 그 밖은 기본 HTML 404(옛 그대로). 요청 기록(로그)은 남기지 않는다(쿼리 · 키가 든 주소가 찍히지 않게).
 """
@@ -28,6 +29,7 @@ from server.routes import live as live_routes
 from server.routes import members as member_routes
 from server.routes import weather as weather_routes
 from server.routes import owner as owner_routes
+from server.routes import ride_activity as ride_routes
 from server.routes.errors import api_error
 from server.routes.response import Response
 from server.services.debug import MAX_SHOT_BYTES
@@ -174,8 +176,17 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             self.send_header("Content-Length", "0")
             self.end_headers()
 
+        def _ride(self, method: str) -> bool:
+            """길찾기 Live Activity 주소면 답하고 True(routes/ride_activity.py)."""
+            response = ride_routes.handle(lambda: services.ride_activity, method, self.path, self.headers, self._read_limited,
+                                          client_address(self.headers, self.client_address[0]))
+            if response is None:
+                return False
+            self._write(response)
+            return True
+
         def do_PUT(self) -> None:
-            if not self._member("PUT"):
+            if not self._member("PUT") and not self._ride("PUT"):
                 self.send_error(404)
 
         def _read_limited(self, limit: int) -> bytes | None:
@@ -187,7 +198,7 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             return self.rfile.read(size)
 
         def do_DELETE(self) -> None:
-            if self._member("DELETE"):
+            if self._member("DELETE") or self._ride("DELETE"):
                 return
             path = self.path.split("?", 1)[0]
             if not path.startswith(ADMIN + "/"):

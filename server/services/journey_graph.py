@@ -781,6 +781,23 @@ def _next_live(live: Live, line: str, at: int, toward: int, after: datetime) -> 
     return best
 
 
+def next_live_train(live: Live, line: str, at: int, toward: int, after: datetime) -> Row | None:
+    """타고 가기 Live Activity(services/ride_activity.py): at 역을 toward 쪽으로 after 뒤에 떠날 첫 실시간 열차(길찾기와 같은 셈)."""
+    found = _next_live(live, line, at, toward, after)
+    return found[1] if found else None
+
+
+def station_id(line: str, name: str) -> int | None:
+    """노선 · 역 이름(실시간 자료의 이름) → 역 번호(모르면 None)."""
+    return BY_NAME.get((line, _key(name)))
+
+
+def station_name(station: int) -> str | None:
+    """역 번호 → 지금 이름(모르면 None)."""
+    node = STATIONS.get(station)
+    return str(node["name"]) if node else None
+
+
 # ---- search --------------------------------------------------------------------------------
 
 def _unhook_kept(pts: list[list[float]], min_leg: float = 12.0) -> list[int]:
