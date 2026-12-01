@@ -115,7 +115,7 @@ import { stops as stops$1 } from "./city/viaduct_snap.mjs";
 import { CityViaduct } from "./city/viaduct.mjs";
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 // web/maplibre_runtime.mts
-var fakeGpsPage = new URLSearchParams(location.search).get("fakegps") === "1" && !appMapMode();
+var fakeGpsPage = new URLSearchParams(location.search).get("fakegps") === "1";
 var fakeGps = fakeGpsPage ? await __vitePreload(() => import("./dev/fake_gps.mjs").then((mod) => mod.installFakeGps()), [], import.meta.url).catch(() => null) : null;
 var modes = createModeRegistry([
 	basic_default,

@@ -192,6 +192,7 @@ function installFakeGps() {
 		box.className = "dev-fake-gps";
 		box.innerHTML = `<style>
 .dev-fake-gps{position:fixed;left:8px;top:76px;z-index:9999;background:#fff;border:1px solid #888;border-radius:8px;padding:6px 8px;font:12px/1.5 sans-serif;color:#222;box-shadow:0 2px 8px #0003;max-width:250px}
+html[data-app=map] .dev-fake-gps{top:120px}
 .dev-fake-gps label{display:block}.dev-fake-gps button{font:inherit;margin:2px 2px 2px 0}.dev-fake-gps b{cursor:pointer}
 .dev-fake-gps .on{background:#222;color:#fff}.dev-fake-gps input[type=number]{width:52px}.dev-fake-gps .note{color:#555;word-break:keep-all}
 </style><b data-act="fold">가짜 GPS ▾</b><div data-part="body">
