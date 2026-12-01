@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, cast
 from server.clock import KST
 from server.config import avatar_dir
 from server.errors import BusError
+from server.services.location_consent import consent_log_view, consent_state
 from server.services.login_providers import DEFAULT_NAMES
 from server.services.profile import photo_name
 from server.store.avatars import AvatarFiles
@@ -55,7 +56,8 @@ def _days(text: str) -> list[int]:
 
 def _member_view(row: dict[str, Any]) -> dict[str, Any]:
     return {"id": row["id"], "name": row["display_name"], "createdAt": row["created_at"], "provider": row["provider"],
-            "tickets": row["tickets"], "lastLogin": row["last_login"], "sessions": row["sessions"]}
+            "tickets": row["tickets"], "lastLogin": row["last_login"], "sessions": row["sessions"],
+            "locationConsent": consent_state(row["location_consent"])}
 
 
 def _avatar_view(stored: str | None) -> dict[str, str] | None:
@@ -121,6 +123,7 @@ class AdminService:
                                "hasRoute": bool(ticket["has_route"]), "createdAt": ticket["created_at"], "updatedAt": ticket["updated_at"]}
                               for ticket in row["ticket_rows"]]
         view["log"] = [{"at": item["at"], "action": item["action"], "reason": item["reason"]} for item in row["log"]]
+        view["locationConsentLog"] = consent_log_view(row["location_consents"])
         return view
 
     def places(self, user_id: int, body: object) -> list[dict[str, Any]] | None:

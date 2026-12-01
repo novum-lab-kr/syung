@@ -3,7 +3,7 @@
 - 로그인: start 가 state(무작위)를 만들고 → 제공자 → finish 가 쿠키의 state 와 맞춰 본 뒤 인가 코드로 회원번호를 받아
   회원을 찾거나 만들고 세션을 연다. 세션 쿠키 값은 DB 에 해시(SHA-256)로만 남는다.
 - 한도: 주소마다 10분에 로그인 마무리(콜백) 20번까지(제공자 토큰 주소를 대신 두드리지 못하게 · 주인 로그인과 같은 틀).
-- 탈퇴: 회원 행 하나를 지우면 연결 · 세션 · 승차권이 같이 지워진다. 올린 프로필 사진 파일은 DB 를 지운 바로 뒤에 지운다
+- 탈퇴: 회원 행 하나를 지우면 연결 · 세션 · 승차권 · 위치 동의 기록이 같이 지워진다. 올린 프로필 사진 파일은 DB 를 지운 바로 뒤에 지운다
   (본인 탈퇴 · 카카오 연결 해제 · 관리자 탈퇴 처리 모두 — 관리자는 services/admin.py).
 - 내 정보(2026-10-27): 닉네임 고치기 · 프로필 사진 올리기 · 캐릭터 고르기(검사는 services/profile.py, 사진 파일은 store/avatars.py).
   사진은 로그인한 본인만 /api/me/avatar/<무작위 이름> 으로 본다.
@@ -41,6 +41,7 @@ from server.services.account import (SESSION_ID, USAGE_KINDS, USAGE_MOST, app_de
                                      session_view, stats_view, today_kst)
 from server.services.fare import month_view
 from server.services.journey_limits import MAX_ALTERNATIVES
+from server.services.location_consent import KEEP_ROWS, clean_location_consent
 from server.services.login_providers import DEFAULT_NAMES, providers_from_config
 from server.services.profile import NAME_MAX as PROFILE_NAME_MAX
 from server.services.profile import (CHARACTERS, avatar_value, avatar_view, check_photo, clean_name, photo_name)
@@ -606,6 +607,13 @@ class MemberService:
         if kind not in USAGE_KINDS:
             raise ValueError("없는 사용 종류예요")
         self.store.count_usage(user_id, int(self._clock()), kind, USAGE_MOST)
+
+    # ---- 위치 동의 기록(services/location_consent.py) ----
+    def record_location_consent(self, user_id: int, body: object) -> None:
+        """동의 · 철회 한 줄을 쌓는다. migrated(기기에 있던 동의를 올린 것)는 그 회원 기록이 없을 때만 — 있으면 조용히 넘긴다.
+        틀리면 ValueError."""
+        record, migrated = clean_location_consent(body)
+        self.store.add_location_consent(user_id, record, int(self._clock()), only_first=migrated, keep=KEEP_ROWS)
 
     def _usage_rows(self, user_id: int) -> list[dict[str, Any]]:
         first = (today_kst(self._clock()) - timedelta(days=USAGE_DAYS - 1)).strftime("%Y-%m-%d")

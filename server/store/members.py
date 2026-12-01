@@ -1,4 +1,4 @@
-"""회원 DB(SQLite 파일 하나): 회원 · 로그인 제공자 연결 · 세션(기기 종류 · 마지막 사용) · 승차권 · 날짜별 사용 횟수. SQL 은 여기에만 둔다.
+"""회원 DB(SQLite 파일 하나): 회원 · 로그인 제공자 연결 · 세션(기기 종류 · 마지막 사용) · 승차권 · 날짜별 사용 횟수 · 위치 동의 기록. SQL 은 여기에만 둔다.
 
 표 설계 · 마이그레이션 차례는 계획서 3-1 과 같다. 새 칸 · 새 표는 MIGRATIONS 끝에 번호를 하나 더해 붙인다
 (지난 번호의 SQL 은 고치지 않는다 — 운영 DB 는 그 번호까지 이미 돌았다).
@@ -126,6 +126,21 @@ MIGRATIONS: list[tuple[int, str]] = [
     # 옛 세션은 모두 웹(0).
     (9, """
         ALTER TABLE sessions ADD COLUMN app INTEGER NOT NULL DEFAULT 0
+    """),
+    # 10(2026-12-01): 위치기반서비스 이용 동의 · 철회 기록(로그인 회원만 — 익명은 기기에만). 덮어쓰지 않고 쌓는다(언제 동의 · 철회했나).
+    # at: 기기에서 동의 · 철회한 시각(유닉스 초) · recorded_at: 서버가 받은 시각. terms_version: 그때 약관 버전(모르면 NULL — 기기 기록을 올린 것).
+    # 지금 상태는 그 회원의 마지막 줄(id 가 가장 큰 줄). 회원을 지우면 같이 지운다(ON DELETE CASCADE).
+    (10, """
+        CREATE TABLE location_consents (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            action TEXT NOT NULL CHECK (action IN ('agree', 'withdraw')),
+            at INTEGER NOT NULL,
+            terms_version TEXT,
+            source TEXT NOT NULL CHECK (source IN ('web', 'app')),
+            recorded_at INTEGER NOT NULL
+        );
+        CREATE INDEX location_consents_user ON location_consents(user_id, id)
     """),
 ]
 KST_SECONDS = 9 * 3600   # 날짜별 가입 · 탈퇴 수는 한국 날짜로 센다
@@ -274,7 +289,7 @@ class MemberStore:
             conn.close()
 
     def delete_user(self, user_id: int, now: int) -> dict[str, Any] | None:
-        """회원과 그 사람의 연결 · 세션 · 승차권 · 사용 횟수를 모두 지우고(ON DELETE CASCADE) 오늘 본인 탈퇴 수를 1 올린다
+        """회원과 그 사람의 연결 · 세션 · 승차권 · 사용 횟수 · 위치 동의 기록를 모두 지우고(ON DELETE CASCADE) 오늘 본인 탈퇴 수를 1 올린다
         → {'avatar': 지운 회원의 avatar 값}(사진 파일은 부르는 쪽이 지운다) · 없던 회원이면 None."""
         def work(conn: sqlite3.Connection) -> dict[str, Any] | None:
             row = conn.execute("SELECT avatar FROM users WHERE id=?", (user_id,)).fetchone()
@@ -286,7 +301,7 @@ class MemberStore:
         return self._write(work)
 
     def delete_identity_user(self, provider: str, subject: str, now: int) -> dict[str, Any] | None:
-        """제공자 회원번호의 회원을 지운다(delete_user 와 같은 DELETE — 연결 · 세션 · 승차권 · 사용 횟수는 ON DELETE CASCADE)
+        """제공자 회원번호의 회원을 지운다(delete_user 와 같은 DELETE — 연결 · 세션 · 승차권 · 사용 횟수 · 위치 동의 기록는 ON DELETE CASCADE)
         → {'avatar': …} · 없던 회원이면 None. 지웠으면 오늘 카카오 연결 해제 탈퇴 수를 1 올린다(제공자는 카카오만 부른다)."""
         def work(conn: sqlite3.Connection) -> dict[str, Any] | None:
             row = conn.execute("SELECT u.id, u.avatar FROM users u JOIN identities i ON i.user_id=u.id "
@@ -358,6 +373,28 @@ class MemberStore:
         return self._write(lambda conn: conn.execute(
             "DELETE FROM usage_daily WHERE day<date(?, 'unixepoch', ?)",
             (now + KST_SECONDS, f"-{USAGE_DAYS - 1} days")).rowcount)
+
+    # ---- 위치 동의 기록 ----
+    def add_location_consent(self, user_id: int, record: dict[str, Any], now: int, *, only_first: bool, keep: int) -> bool:
+        """동의 · 철회 한 줄을 쌓는다(record: action · at · terms_version · source) → 적었나.
+        only_first: 그 회원 기록이 하나도 없을 때만 적는다(기기에 있던 동의를 올릴 때). 회원이 없으면(그사이 탈퇴) 안 적는다.
+        한 회원 줄이 keep 개를 넘으면 오래된 줄부터 지운다(장난 요청으로 줄이 끝없이 늘지 않게)."""
+        def work(conn: sqlite3.Connection) -> bool:
+            if conn.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone() is None:
+                return False
+            if only_first and conn.execute("SELECT 1 FROM location_consents WHERE user_id=? LIMIT 1", (user_id,)).fetchone():
+                return False
+            conn.execute("INSERT INTO location_consents (user_id, action, at, terms_version, source, recorded_at) VALUES (?, ?, ?, ?, ?, ?)",
+                         (user_id, record["action"], record["at"], record["terms_version"], record["source"], now))
+            conn.execute("DELETE FROM location_consents WHERE user_id=? AND id NOT IN "
+                         "(SELECT id FROM location_consents WHERE user_id=? ORDER BY id DESC LIMIT ?)", (user_id, user_id, keep))
+            return True
+        return self._write(work)
+
+    def location_consents(self, user_id: int) -> list[dict[str, Any]]:
+        """그 회원의 동의 · 철회 기록(action · at · terms_version · source · recorded_at) — 최근 것 먼저."""
+        return self._all("SELECT action, at, terms_version, source, recorded_at FROM location_consents WHERE user_id=? "
+                         "ORDER BY id DESC", (user_id,))
 
     def member_since(self, user_id: int) -> int | None:
         row = self._read("SELECT created_at FROM users WHERE id=?", (user_id,))
@@ -444,7 +481,8 @@ class MemberStore:
                    "(SELECT provider FROM identities WHERE user_id=u.id ORDER BY created_at LIMIT 1) AS provider, "
                    "(SELECT count(*) FROM tickets WHERE user_id=u.id) AS tickets, "
                    "(SELECT max(created_at) FROM sessions WHERE user_id=u.id) AS last_login, "
-                   "(SELECT count(*) FROM sessions WHERE user_id=u.id AND expires_at>?) AS sessions FROM users u")
+                   "(SELECT count(*) FROM sessions WHERE user_id=u.id AND expires_at>?) AS sessions, "
+                   "(SELECT action FROM location_consents WHERE user_id=u.id ORDER BY id DESC LIMIT 1) AS location_consent FROM users u")
 
     def admin_members(self, word: str, number: int | None, now: int, offset: int, limit: int) -> tuple[int, list[dict[str, Any]]]:
         """닉네임에 word 가 든 회원 또는 회원번호 number(둘 다 없으면 모두), 새로 가입한 차례 → (모두 몇 명, 그 쪽 줄들)."""
@@ -471,6 +509,7 @@ class MemberStore:
                                           "updated_at FROM tickets WHERE user_id=? ORDER BY created_at, id", (user_id,))
         member["log"] = self._all("SELECT at, action, reason FROM admin_log WHERE user_id=? ORDER BY at DESC, id DESC LIMIT 50",
                                   (user_id,))
+        member["location_consents"] = self.location_consents(user_id)
         return member
 
     def prune_admin_log(self, now: int) -> int:
@@ -499,7 +538,7 @@ class MemberStore:
         return self._write(work)
 
     def admin_delete(self, user_id: int, at: int, reason: str) -> tuple[dict[str, int], str | None] | None:
-        """탈퇴 처리: 회원 탈퇴(delete_user)와 같은 DELETE(연결 · 세션 · 승차권 · 사용 횟수는 ON DELETE CASCADE) + 기록 + 오늘 관리자 탈퇴 수 +1
+        """탈퇴 처리: 회원 탈퇴(delete_user)와 같은 DELETE(연결 · 세션 · 승차권 · 사용 횟수 · 위치 동의 기록는 ON DELETE CASCADE) + 기록 + 오늘 관리자 탈퇴 수 +1
         → (지운 수, 지운 회원의 avatar 값 — 사진 파일은 부르는 쪽이 지운다). 없으면 None."""
         def work(conn: sqlite3.Connection) -> tuple[dict[str, int], str | None] | None:
             row = conn.execute("SELECT avatar FROM users WHERE id=?", (user_id,)).fetchone()

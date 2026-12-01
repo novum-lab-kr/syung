@@ -8,6 +8,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.parse
 from datetime import date
 from pathlib import Path
@@ -18,6 +19,7 @@ from server.jobs.member_backup import backup_all
 from server.routes.http import Server, make_handler
 from server.services.account import USAGE_MOST, app_device, device_label, device_of
 from server.services.admin import AdminService
+from server.services.location_consent import KEEP_ROWS
 from server.services.members import TOUCH_EVERY, MemberService
 from server.store.members import MIGRATIONS, MemberStore
 from test_members import ADMIN_KEY, ROUTE, TICKET, FakeProvider
@@ -216,6 +218,7 @@ class AccountHttpTest(unittest.TestCase):
             session = self.login(subject, f"회원{subject}")
             ids[subject] = self.request("GET", "/api/me", cookie=session).json["id"]
             self.request("POST", "/api/me/usage", cookie=session, body={"kind": "open"})
+            self.assertEqual(self.consent(session).status, 204)
             if subject == "1":
                 own = session
         self.assertEqual(self.request("DELETE", "/api/me", cookie=own).status, 204)   # 본인 탈퇴
@@ -223,6 +226,7 @@ class AccountHttpTest(unittest.TestCase):
         admin.delete(ids["3"], {"reason": "본인 요청", "confirm": str(ids["3"])})   # 관리자 탈퇴 처리
         self.assertEqual(self.rows("SELECT user_id FROM usage_daily"), [(ids["4"],)])
         self.assertEqual(self.rows("SELECT user_id FROM sessions"), [(ids["4"],)])
+        self.assertEqual(self.rows("SELECT user_id FROM location_consents"), [(ids["4"],)], "탈퇴하면 위치 동의 기록도 지운다")
         self.assertEqual(self.rows("SELECT reason, count FROM withdraw_stats ORDER BY reason"),
                          [("admin", 1), ("kakao_unlink", 1), ("self", 1)])
 
@@ -239,6 +243,57 @@ class AccountHttpTest(unittest.TestCase):
         self.assertEqual(store.prune_usage(NOW), 1, "오늘 포함 365일만 남긴다")
         self.assertEqual([row[0] for row in self.rows("SELECT day FROM usage_daily ORDER BY day")], ["2026-01-16", "2027-01-15"])
         self.assertEqual(store.prune_usage(NOW + 400 * DAY), 2)
+
+    # ---- 위치 동의 기록(2026-12-01 — 로그인 회원만 · 덮어쓰지 않고 쌓는다) ----
+    def consent(self, cookie, csrf=True, **fields):
+        body = {"action": "agree", "at": "2027-01-15T07:59:00.000Z", "termsVersion": "2026-12-01", "source": "web"} | fields
+        return self.request("POST", "/api/me/location-consent", cookie=cookie, body=body, csrf=csrf)
+
+    def test_location_consent_is_kept_per_member_as_history(self):
+        session = self.login()
+        user_id = self.request("GET", "/api/me", cookie=session).json["id"]
+        self.assertEqual(self.consent(session).status, 204)
+        self.now += 60
+        self.assertEqual(self.consent(session, action="withdraw", at="2027-01-15T17:00:30+09:00", source="app",
+                                      termsVersion=None).status, 204)
+        self.assertEqual(self.rows("SELECT user_id, action, at, terms_version, source, recorded_at FROM location_consents ORDER BY id"),
+                         [(user_id, "agree", NOW - 60, "2026-12-01", "web", NOW),
+                          (user_id, "withdraw", NOW + 30, None, "app", NOW + 60)])
+        self.assertEqual(self.consent(None).status, 401, "익명은 서버에 남기지 않는다")
+        self.assertEqual(self.consent(session, csrf=False).status, 403)
+        self.assertEqual(self.request("GET", "/api/me/location-consent", cookie=session).status, 405)
+        self.assertEqual(len(self.rows("SELECT * FROM location_consents")), 2, "실패한 요청은 적지 않는다")
+
+    def test_location_consent_body_is_checked(self):
+        session = self.login()
+        bad = ({"action": "maybe"}, {"source": "ios"}, {"source": None}, {"at": "2027-01-15 07:59"}, {"at": "2027-01-15T07:59:00"},
+               {"at": 1800000000}, {"at": ""}, {"at": "x" * 41}, {"termsVersion": ""}, {"termsVersion": "2026 12"},
+               {"termsVersion": "v" * 33}, {"termsVersion": 3}, {"migrated": "yes"})
+        for fields in bad:
+            with self.subTest(fields=fields):
+                result = self.consent(session, **fields)
+                self.assertEqual((result.status, result.json["error"]["code"]), (400, "bad_request"))
+        self.assertEqual(self.request("POST", "/api/me/location-consent", cookie=session, body=["agree"]).status, 400)
+        self.assertEqual(self.rows("SELECT * FROM location_consents"), [])
+        self.assertEqual(self.consent(session, migrated=False, termsVersion="v1.2_a-b").status, 204)
+
+    def test_migrated_consent_is_kept_only_when_there_is_no_record(self):
+        first, second = self.login("1", "가"), self.login("2", "나")
+        self.assertEqual(self.consent(first, migrated=True, termsVersion=None, at="2026-12-20T03:00:00Z").status, 204)
+        self.assertEqual(self.consent(first, migrated=True, at="2026-12-21T03:00:00Z").status, 204, "이미 있으면 조용히 넘긴다")
+        self.assertEqual(self.rows("SELECT at, terms_version FROM location_consents"), [(1_797_735_600, None)])
+        self.assertEqual(self.consent(second, action="withdraw").status, 204)
+        self.assertEqual(self.consent(second, migrated=True).status, 204, "철회 기록이 있어도 기록이 있는 것")
+        self.assertEqual(self.rows("SELECT action FROM location_consents WHERE user_id=2"), [("withdraw",)])
+
+    def test_location_consent_rows_are_capped_per_member(self):
+        session = self.login()
+        user_id = self.request("GET", "/api/me", cookie=session).json["id"]
+        record = {"action": "agree", "at": NOW, "terms_version": None, "source": "web"}
+        for step in range(KEEP_ROWS + 5):
+            self.members.store.add_location_consent(user_id, record | {"at": NOW + step}, NOW, only_first=False, keep=KEEP_ROWS)
+        self.assertEqual(self.rows("SELECT count(*), min(at), max(at) FROM location_consents"),
+                         [(KEEP_ROWS, NOW + 5, NOW + KEEP_ROWS + 4)], "오래된 줄부터 지운다")
 
 
 class MigrationTest(unittest.TestCase):
@@ -258,6 +313,19 @@ class MigrationTest(unittest.TestCase):
             self.assertEqual(store.schema_version(), MIGRATIONS[-1][0])
             self.assertEqual(store.sessions(1, 200), [{"token_hash": "h", "device": "", "created_at": 123, "used_at": 123}])
 
+
+    def test_version_nine_gets_an_empty_location_consent_table(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "members.sqlite3"
+            old = MemberStore(path)
+            with unittest.mock.patch("server.store.members.MIGRATIONS", [item for item in MIGRATIONS if item[0] <= 9]):
+                self.assertEqual(old.schema_version(), 9)
+            with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as conn:
+                conn.execute("INSERT INTO users (id, display_name, created_at) VALUES (1, '옛 회원', 100)")
+            store = MemberStore(path)
+            self.assertEqual(store.schema_version(), 10)
+            self.assertEqual(store.location_consents(1), [])
+            self.assertIsNone(store.admin_member(1, 200)["location_consent"])
 
 if __name__ == "__main__":
     unittest.main()
