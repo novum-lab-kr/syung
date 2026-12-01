@@ -1157,11 +1157,11 @@ if(!appMapMode()){menu.location(locationConsent.agreed());locationConsent.subscr
 // 개발자 모드(앱 map/devMode.ts 와 같다): 개발자 회원(/api/me developer)에게만 메뉴 칸이 보이고, 켠 값은 기기에 적는다(같은 이름 syung.dev-mode · on/off).
 // 켜짐 = 지금 주소의 ?fakegps=1 — 누르면 적고 붙이거나 빼서 지도를 다시 연다(# 는 그대로). 켜 둔 개발자 회원이면 회원을 받자마자 ?fakegps=1 로 다시 연다(앱처럼 지도는 그 전에 한 번 뜬다).
 // 앱 지도 모드(#app)는 앱 메뉴에 같은 칸이 있어 웹 칸은 늘 숨김(회원을 받지 않는다 — 아래 !appBridge)
-const DEV_MODE_KEY='syung.dev-mode';
-const devModeStored=()=>{try{return localStorage.getItem(DEV_MODE_KEY)==='on'}catch{return false}};
+const DEV_MODE_STORE='syung.dev-mode';
+const devModeStored=()=>{try{return localStorage.getItem(DEV_MODE_STORE)==='on'}catch{return false}};
 const reopenFakeGps=(on:boolean)=>{const url=new URL(location.href);if(on)url.searchParams.set('fakegps','1');else url.searchParams.delete('fakegps');location.assign(url.href)};
 const devModeAllowed=(developer:boolean)=>{document.getElementById('menuDevMode')!.hidden=!developer;if(developer&&devModeStored()&&!fakeGpsPage)reopenFakeGps(true)};
-menu.press('toggleDevMode',fakeGpsPage);menu.on({switches:{toggleDevMode:()=>{try{localStorage.setItem(DEV_MODE_KEY,fakeGpsPage?'off':'on')}catch{/* 못 적으면 다음에 꺼진 채로 시작할 뿐 */}reopenFakeGps(!fakeGpsPage)}}});
+menu.press('toggleDevMode',fakeGpsPage);menu.on({switches:{toggleDevMode:()=>{try{localStorage.setItem(DEV_MODE_STORE,fakeGpsPage?'off':'on')}catch{/* 못 적으면 다음에 꺼진 채로 시작할 뿐 */}reopenFakeGps(!fakeGpsPage)}}});
 menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn),toggleCrowd:()=>setCrowd(!crowdOn)}});
 // ---- settings (header hamburger → right drawer): on/off switches ----
 {
