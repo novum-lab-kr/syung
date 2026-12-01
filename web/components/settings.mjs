@@ -661,6 +661,14 @@ var AccountRows = () => /* @__PURE__ */ a(M, { children: [
 		tabIndex: -1
 	})
 ] });
+var DevModeSwitch = ({ on, onClick }) => /* @__PURE__ */ a(SettingSwitch, {
+	id: "toggleDevMode",
+	name: "개발자 모드",
+	note: "가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요",
+	icon: /* @__PURE__ */ a(Icon, { children: ICON.device }),
+	pressed: on,
+	onClick
+});
 var MenuNav = () => /* @__PURE__ */ a(M, { children: [
 	/* @__PURE__ */ a(MenuItem, {
 		page: "menuModes",
@@ -683,4 +691,4 @@ var MenuNav = () => /* @__PURE__ */ a(M, { children: [
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.sources })
 	})
 ] });
-export { AccountRows, CityModes, DeviceSettings, ICON, MapLayerSettings, MenuNav, SourceList, ThemePicker };
+export { AccountRows, CityModes, DevModeSwitch, DeviceSettings, ICON, MapLayerSettings, MenuNav, SourceList, ThemePicker };

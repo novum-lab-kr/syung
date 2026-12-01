@@ -3348,6 +3348,31 @@ if (!appMapMode()) {
 		});
 	} });
 }
+var DEV_MODE_STORE = "syung.dev-mode";
+var devModeStored = () => {
+	try {
+		return localStorage.getItem(DEV_MODE_STORE) === "on";
+	} catch {
+		return false;
+	}
+};
+var reopenFakeGps = (on) => {
+	const url = new URL(location.href);
+	if (on) url.searchParams.set("fakegps", "1");
+	else url.searchParams.delete("fakegps");
+	location.assign(url.href);
+};
+var devModeAllowed = (developer) => {
+	document.getElementById("menuDevMode").hidden = !developer;
+	if (developer && devModeStored() && !fakeGpsPage) reopenFakeGps(true);
+};
+settingsMenu.press("toggleDevMode", fakeGpsPage);
+settingsMenu.on({ switches: { toggleDevMode: () => {
+	try {
+		localStorage.setItem(DEV_MODE_STORE, fakeGpsPage ? "off" : "on");
+	} catch {}
+	reopenFakeGps(!fakeGpsPage);
+} } });
 settingsMenu.on({ switches: {
 	togglePrebuild: () => setPrebuild(!prebuildWant()),
 	toggleSaver: () => setSaver(!saverOn),
@@ -3499,6 +3524,7 @@ if (!appBridge) {
 		mapLoaded,
 		ensureLocation: () => locationConsent.ensure(),
 		devRides: (on) => {
+			devModeAllowed(on);
 			rideDeveloper = on;
 			rideDeveloperKnown = true;
 			devRideLog?.setDeveloper(on);

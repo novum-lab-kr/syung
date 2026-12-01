@@ -1,7 +1,7 @@
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { DrawerHead } from "../components/drawer.mjs";
-import { AccountRows, CityModes, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from "../components/settings.mjs";
+import { AccountRows, CityModes, DevModeSwitch, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from "../components/settings.mjs";
 import { LOCATION_WITHDRAW_TEXT } from "../user/location_consent.mjs";
 var state = {
 	pressed: Object.fromEntries([
@@ -14,7 +14,8 @@ var state = {
 		"togglePrebuild",
 		"toggleSaver",
 		"toggleEvents",
-		"toggleCrowd"
+		"toggleCrowd",
+		"toggleDevMode"
 	].map((id) => [id, false])),
 	hidden: {
 		starcraftRace: true,
@@ -64,6 +65,10 @@ var MapLayers = () => /* @__PURE__ */ a(MapLayerSettings, {
 	onEvents: () => handlers.switches.toggleEvents?.(),
 	onCrowd: () => handlers.switches.toggleCrowd?.()
 });
+var DevMode = () => /* @__PURE__ */ a(DevModeSwitch, {
+	on: state.pressed.toggleDevMode,
+	onClick: () => handlers.switches.toggleDevMode?.()
+});
 var Theme = () => /* @__PURE__ */ a(ThemePicker, {
 	theme: state.theme,
 	note: state.themeNote,
@@ -74,7 +79,8 @@ var roots = [
 	[document.querySelector("#menuRoot .theme-pick"), () => /* @__PURE__ */ a(Theme, {})],
 	[document.getElementById("menuModes"), () => /* @__PURE__ */ a(Modes, {})],
 	[document.getElementById("menuDevice"), () => /* @__PURE__ */ a(Device, {})],
-	[document.getElementById("menuMapShow"), () => /* @__PURE__ */ a(MapLayers, {})]
+	[document.getElementById("menuMapShow"), () => /* @__PURE__ */ a(MapLayers, {})],
+	[document.getElementById("menuDevMode"), () => /* @__PURE__ */ a(DevMode, {})]
 ];
 function paint(patch) {
 	state = {
