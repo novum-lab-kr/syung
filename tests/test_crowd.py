@@ -17,7 +17,7 @@ from server.clock import KST
 from server.config import CrowdConfig
 from server.routes import crowd as crowd_routes
 from server.services import crowd as crowd_service
-from server.services.crowd import CrowdService, kst_iso, level_of, parse_place
+from server.services.crowd import CrowdService, clean_message, kst_iso, level_of, parse_place
 from server.sources import seoul_open
 from server.sources.seoul_open import SeoulOpenError
 from server.store.crowd_areas import CrowdAreas
@@ -94,6 +94,12 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(value, {"level": 2, "message": "사람이 몰려 있어요.", "updatedAt": "2026-12-01T17:00:00+09:00",
                                  "forecast": [{"time": "2026-12-01T18:00:00+09:00", "level": 3},
                                               {"time": "2026-12-01T19:00:00+09:00", "level": 1}]})
+
+    def test_message_is_cleaned_and_capped(self):
+        self.assertEqual(clean_message(" 사람이\n\t몰려\u200b 있어요.\x1b[31m "), "사람이 몰려 있어요.[31m")
+        self.assertEqual(clean_message("가" * crowd_service.MESSAGE_MAX), "가" * crowd_service.MESSAGE_MAX)
+        self.assertEqual(clean_message("가" * (crowd_service.MESSAGE_MAX + 1)), "")
+        self.assertEqual(clean_message(None), "")
 
     def test_no_forecast_when_flag_is_off(self):
         self.assertEqual(parse_place("POI009", row(forecast=False))["forecast"], [])
@@ -272,7 +278,7 @@ def shp_zip(rings):
     header = struct.pack("<4BIHH20x", 3, 126, 12, 1, 1, 32 + 32 * len(fields) + 1, 1 + sum(size for _, size in fields))
     for name, size in fields:
         header += name.encode().ljust(11, b"\0") + b"C" + b"\0" * 4 + bytes([size]) + b"\0" * 15
-    record = b" " + "POI999".encode().ljust(10) + "공원".encode().ljust(10) + "시험 공원".encode().ljust(20)
+    record = b" " + b"POI999".ljust(10) + "공원".encode().ljust(10) + "시험 공원".encode().ljust(20)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("영역/영역.shp", bytes(shp))

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import threading
 import time
+import unicodedata
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
 
@@ -34,6 +35,7 @@ STALE_SECONDS = 1800   # 한 곳을 이만큼 못 받으면 그곳은 응답에�
 LOG_SECONDS = 600      # 같은 이유 로그는 10분에 한 번
 PAUSE = 0.2            # 곳마다 쉬는 초(서울시를 한꺼번에 두드리지 않게)
 GIVE_UP = 5            # 연달아 이만큼 실패하면 이번 바퀴를 멈춘다(서울시 장애 때 121번 다 부르지 않게)
+MESSAGE_MAX = 200      # 안내 문장 글자 수 상한(실제 문장은 50~70자) — 넘으면 자르지 않고 빈 글로
 
 
 def level_of(raw: Any) -> int | None:
@@ -47,6 +49,15 @@ def kst_iso(raw: Any) -> str | None:
         return datetime.strptime(str(raw).strip(), "%Y-%m-%d %H:%M").replace(tzinfo=KST).isoformat()
     except ValueError:
         return None
+
+
+def clean_message(raw: Any) -> str:
+    """서울시 안내 문장 → 화면에 그대로 둘 글. 평문 http 로 오니 제어 · 보이지 않는 글자는 빼고 공백은 한 칸으로,
+    MESSAGE_MAX 를 넘으면 빈 글(잘린 문장 · 이상한 긴 글을 보여 주지 않는다)."""
+    text = "".join(" " if char.isspace() else char for char in str(raw or "")
+                   if char.isspace() or not unicodedata.category(char).startswith("C"))
+    text = " ".join(text.split())
+    return text if len(text) <= MESSAGE_MAX else ""
 
 
 def parse_place(code: str, row: dict[str, Any]) -> dict[str, Any] | None:
@@ -67,7 +78,7 @@ def parse_place(code: str, row: dict[str, Any]) -> dict[str, Any] | None:
             if at is not None and step is not None:   # 깨진 칸은 그 칸만 뺀다
                 forecast.append({"time": at, "level": step})
         forecast.sort(key=lambda entry: str(entry["time"]))
-    return {"level": level, "message": str(row.get("AREA_CONGEST_MSG") or "").strip(), "updatedAt": updated, "forecast": forecast}
+    return {"level": level, "message": clean_message(row.get("AREA_CONGEST_MSG")), "updatedAt": updated, "forecast": forecast}
 
 
 class CrowdService:
