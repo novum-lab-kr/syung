@@ -44,12 +44,22 @@ class FootExtraFileTest(unittest.TestCase):
         self.assertTrue(any(int(ref or "0") < NEW_ID for ref in referenced), "기존 OSM 노드에 이어져야 길이 닿는다")
         self.assertLessEqual(new_nodes, referenced, "쓰지 않는 새 노드 없음")
 
+    def refs_of(self, note: str) -> list[list[str | None]]:
+        """note 에 이 글자가 든 보충 길들의 노드 차례(파일 순서 그대로)."""
+        return [[nd.get("ref") for nd in way.iter("nd")] for way in self.osm.iter("way")
+                if note in next((tag.get("v", "") for tag in way.iter("tag") if tag.get("k") == "note"), "")]
+
     def test_nodeul_west_steps_link_the_stop_to_the_plaza(self):
-        chain = [[nd.get("ref") for nd in way.iter("nd")] for way in self.osm.iter("way")]
+        chain = self.refs_of("노들섬")
+        self.assertEqual(len(chain), 3)
         self.assertEqual(chain[0][0], "5549259936", "노들섬 03340 정류장(서쪽 보도) 노드에서 시작")
         self.assertEqual(chain[-1][-1], "7630270346", "광장 · 육교 서쪽 끝 노드에서 끝")
         for before, after in zip(chain, chain[1:]):
             self.assertEqual(before[-1], after[0], "끊김 없이 이어진다")
+
+    def test_seoul_station_west_steps_reach_the_crossing(self):
+        # 2층 통로 서쪽 계단 밑 보도(331947399) 끝 → 청파로 신호 횡단보도(1201492608) 동쪽 턱 — 2.8 m 끊김만 잇는다
+        self.assertEqual(self.refs_of("서울역"), [["11197892119", "11139418710"]])
 
 
 class FootBuildMergesTest(unittest.TestCase):
