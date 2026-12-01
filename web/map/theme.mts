@@ -18,7 +18,7 @@ interface ThemeSettings {
   map:{ themes:Record<Theme,Palette>; colors:Record<Theme,Palette>; park:Record<Theme,ParkPalette>; paletteKind:string; verticalGradient:boolean };
   city:{ pack:unknown; tone:unknown; enabled:boolean; groundTexture:unknown };
 }
-interface ThemeLive { settings:ThemeSettings; busLayer?:{ setTheme(theme:Theme):void }|null; eventLayer?:{ setTheme(theme:Theme):void }|null; ready:boolean; myLocation?:[number,number]|null }   // myLocation: [경도, 위도] — 하늘 그림 날씨의 자리
+interface ThemeLive { settings:ThemeSettings; busLayer?:{ setTheme(theme:Theme):void }|null; eventLayer?:{ setTheme(theme:Theme):void }|null; crowdLayer?:{ setTheme(theme:Theme):void }|null; ready:boolean; myLocation?:[number,number]|null }   // myLocation: [경도, 위도] — 하늘 그림 날씨의 자리
 export interface MapThemeDeps {
   map:MapLibre; $:(id:string)=>HTMLElement|null; menu:Pick<SettingsMenu,'theme'|'themeNote'|'sky'|'on'>;   // menu: 설정 서랍의 테마 칸(ui/settings_menu.tsx)
   seoulSun:(date?:Date)=>{ rise:Date; set:Date };
@@ -56,6 +56,7 @@ export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,a
     const t=effectiveTheme(),P=mapPalette(),S=live.settings;
     live.busLayer?.setTheme(t);   // bus: the same light/dark setting as the map
     live.eventLayer?.setTheme(t);   // 문화행사 이름표 글자색
+    live.crowdLayer?.setTheme(t);   // 혼잡 층 색 · 이름표
     document.documentElement.dataset.theme=t;
     // favicon follows the map theme (the <link media> pair only knows the OS setting)
     for(const l of document.querySelectorAll<HTMLLinkElement>('link[data-theme-icon]'))l.href=`./brand/favicon-${t}.svg`;

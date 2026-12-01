@@ -13,6 +13,7 @@ import {
   type LngLat, type RideFixAct, type RideBusLeg, type RideCardView, type RideWhere, type RideLeg, type RideStep, type RideTrainLeg,
 } from '../lib/ride-along.mts';
 import { gotOff, offTrainFixes } from '../lib/ride-along.mts';   // 내림 판정(위치로 · 2026-11-26 중화)
+import { rideLegState, type RideLegState } from '../lib/ride-along.mts';   // 앱에 넘기는 지금 자리(2026-12-01)
 import type { RideAnswer, RideLog, RideLogInfo } from '../user/dev_ride_log.mts';   // 타입만(개발자 기록기는 user/account 가 개발자일 때만 받는다)
 import type { RideSaved } from '../lib/ride_resume.mts';
 
@@ -78,6 +79,8 @@ export interface RideAlongDeps {
   lineColor?:(line:string) => string | undefined;
   // 이어 가기(lib/ride_resume): 단계 · 붙든 열차 같은 이어 갈 칸이 바뀔 때마다 그 값 · 끝나면(그만둠 · 도착) null — 본체가 기기에 적는다. 없으면 적지 않는다
   remember?:(ride:RideProgress | null) => void;
+  // 지금 자리(구간 차례 · 단계 · 붙든 열차 — lib/ride-along rideLegState)를 그릴 때마다 · 끝나면 null — 본체가 앱 다리로 넘긴다(바뀔 때만 보내기는 다리가). 없으면 넘기지 않는다
+  legState?:(state:RideLegState | null) => void;
 }
 // 이어 가기에 적는 것(웹 길찾기 검색은 본체가 붙인다)
 export type RideProgress = Omit<RideSaved, 'journey'>;
@@ -93,7 +96,7 @@ const FOLLOW_ZOOM = 16, RIDE_ZOOM = 15, FOLLOW_EASE = 0.25;
 // 걷기 · 기다리기: 내 위치가 화면(카드 위 칸)의 가장자리 이 몫 안으로 들어왔을 때만 카메라를 옮긴다(위치마다 옮기면 1초에 0.6초씩 지도를 다시 그렸다 — 배터리, 2026-11-25 사용자 추천안 B)
 const EDGE_SHARE = 0.2;
 
-export function createRideAlong({trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => undefined, cardPad = () => null, remember = () => {}}:RideAlongDeps) {
+export function createRideAlong({trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => undefined, cardPad = () => null, remember = () => {}, legState = () => {}}:RideAlongDeps) {
   const host = document.createElement('div');
   host.className = 'rg-host';
   document.body.append(host);
@@ -534,7 +537,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       if (!stops || ride.choosing) return card;   // 고르는 중에는 지도(정보 화면을 걷는다)
       // 이미 내렸으니 갈아타는 역 줄의 「여기서 내려요」 표는 뺀다(2026-11-26 사용자 — 타는 중의 내릴 역 표는 그대로)
       const rows = stops.rows.map((row, order) => order === stops.at && row.kind === 'stop' ? {...row, off: false} : row);
-      return {...card, info: {here: weatherSpot(), talk: null, list: {...stops, rows}}};
+      return {...card, info: {talk: null, list: {...stops, rows}}};
     }
     const {left, where} = rideProgress(transit);
     // 이번 역(정류장)을 알 때만 지도 대신 정보 화면 — 모르면(탄 열차가 지도에 없음 · 버스 위치 없음) 지도 그대로(2026-11-25 사용자 결정) · 고르는 중에는 지도(정보 화면을 걷는다)
@@ -545,7 +548,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const card = {...base, title: asked?.title ?? rideTitle(transit), sub: rideSub(ride.legs, current.leg, left, where), ...(asked ? {fix: asked.fix} : {})};
     if (!list) return card;
     const skyAt = alightSpot(transit);
-    return {...card, info: {here: weatherSpot(), talk: rideTalk(ride.legs, current.leg, left), list,
+    return {...card, info: {talk: rideTalk(ride.legs, current.leg, left), list,
       ...(skyAt ? {sky: {name: transit.to, at: skyAt}} : {})}};
   }
   // 목록의 다른 열차 이름(누르면 뜨는 확인 팝업 — 「7호선 장암행」 · 행선지를 모르면 노선만)
@@ -708,8 +711,6 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     infoScreen(on);
     labelMode();
   }
-  // 정보 화면의 날씨를 물을 자리: 마지막 내 위치를 0.1° 로 뭉갠다(타고 가는 동안 카드를 다시 그리지 않게) · 없으면 null(서울)
-  const weatherSpot = ():[number, number] | null => fix ? [Math.round(fix.spot[0] * 10) / 10, Math.round(fix.spot[1] * 10) / 10] : null;
   // 이어 가기: 이어 갈 칸이 바뀌었을 때만 적는다(경로 · 단계는 turn 이 바뀔 때만 바뀐다) · 도착 · 그만둠은 지운다
   let kept = '';
   function keep() {
@@ -735,6 +736,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const kind = step()?.kind;
     if (next && log?.recording && log.developer && (kind === 'wait' || kind === 'ride')) next.dev = {answered: log.answered};
     keep();
+    legState(rideLegState(step(), ride?.legs ?? [], ride?.train ?? null));
     const key = JSON.stringify(next);
     if (key === painted) return;
     painted = key; shown = next;
@@ -838,6 +840,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     clearTimeout(doneTimer); doneTimer = 0;
     ride = null; painted = ''; shown = null;
     keep();
+    legState(null);
     setInfo(false);
     gpsMode();   // 덜 정확하게 받던 중이면 원래대로(아래 unlocate 가 끄기 전에)
     labelMode();

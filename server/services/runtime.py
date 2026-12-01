@@ -12,6 +12,7 @@ from server.config import DebugConfig
 from server.services.admin import AdminService
 from server.services.bus import BusArrivalService, BusLiveService
 from server.services.course import CourseService
+from server.services.crowd import CrowdService
 from server.services.debug import DebugService
 from server.services.health import HealthService
 from server.services.journey import JourneyPlanner
@@ -31,12 +32,12 @@ class Services:
                  places: PlaceSearch | None = None, auth: OwnerAuth | None = None, health: HealthService | None = None,
                  debug: DebugService | None = None, members: MemberService | None = None,
                  weather: WeatherService | None = None, course: CourseService | None = None,
-                 ride_activity: RideActivityService | None = None):
+                 ride_activity: RideActivityService | None = None, crowd: CrowdService | None = None):
         self._lock = threading.RLock()   # journey 를 만들 때 live 를 같이 꺼낸다
         self._bus, self._arrivals, self._live = bus, arrivals, live
         self._journey, self._places, self._auth, self._health, self._debug = journey, places, auth, health, debug
         self._members, self._admin, self._weather = members, None, weather
-        self._course = course
+        self._course, self._crowd = course, crowd
         self._ride_activity = ride_activity
         self.started_at = time.time()   # 관리 화면 '서버 시작 시각'
 
@@ -100,6 +101,14 @@ class Services:
             if self._course is None:
                 self._course = CourseService()
             return self._course
+
+    @property
+    def crowd(self) -> CrowdService:
+        """서울 실시간 혼잡도(/api/crowd — 121곳 · 키 SEOUL_OPENAPI_KEY 가 없으면 빈 결과)."""
+        with self._lock:
+            if self._crowd is None:
+                self._crowd = CrowdService()
+            return self._crowd
 
     @property
     def auth(self) -> OwnerAuth:

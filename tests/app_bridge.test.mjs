@@ -453,15 +453,39 @@ test('다리 타고 가기: rideCard 는 바뀔 때만 · rideSky 는 보낼 때
   assert.deepEqual(done, [['begin', '잠실'], ['follow'], ['answer', 'rode'], ['fix', 'missed'], ['pick', '2:2034'], ['close']]);
 });
 
-test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 글 · 날씨를 앱에 · 출발은 보여 준 경로로', () => {
-  assert.match(runtimeSource, /drawRideCard:\(host,view,actions\)=>\{if\(appBridge\)\{appRideCard\(view,actions\);drawRideCard\(host,null,actions\);return\}/);
+test('다리 타고 가기 지금 자리: rideLeg 는 바뀔 때만 · 처음부터 null 이면 안 보냄 · ready 전 값은 ready 뒤에 · 끝은 null', () => {
+  const sent = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.rideLeg(null);
+  bridge.rideLeg({leg: 0, step: 'walk', trainNo: null});
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  assert.deepEqual(sent.slice(1), [{type: 'rideLeg', now: {leg: 0, step: 'walk', trainNo: null}}], 'ready 전에 기다리던 값을 ready 바로 뒤에');
+  sent.length = 0;
+  const wait = {leg: 1, step: 'wait', trainNo: '2호선:2034'};
+  bridge.rideLeg(wait); bridge.rideLeg({...wait});
+  bridge.rideLeg({...wait, trainNo: '2호선:2036'});
+  bridge.rideLeg({leg: 1, step: 'ride', trainNo: '2호선:2036', extra: 1});
+  bridge.rideLeg(null); bridge.rideLeg(null);
+  assert.deepEqual(sent, [
+    {type: 'rideLeg', now: wait}, {type: 'rideLeg', now: {...wait, trainNo: '2호선:2036'}},
+    {type: 'rideLeg', now: {leg: 1, step: 'ride', trainNo: '2호선:2036'}}, {type: 'rideLeg', now: null},
+  ]);
+  const fresh = [], other = createAppBridge({facts, post: text => fresh.push(JSON.parse(text))});
+  other.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  other.rideLeg(null);
+  assert.deepEqual(fresh.map(message => message.type), ['ready'], '타고 간 적 없으면 끝도 안 보낸다');
+});
+
+test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 글 · 날씨를 앱에(도착 연기만 웹이 그림) · 출발은 보여 준 경로로', () => {
+  assert.match(runtimeSource, /drawRideCard:\(host,view,actions\)=>\{if\(appBridge\)\{appRideCard\(view,actions\);drawRideCard\(host,view\?\.arrival\?view:null,actions,map,arrivalHideMe\);return\}/, '도착(view.arrival)만 웹과 같은 지도 속 연기(2026-12-01 ㉯)');
   assert.match(runtimeSource, /cardPad:\(\)=>appBridge\?appPad:null/);
+  assert.match(runtimeSource, /legState:now=>appBridge\?\.rideLeg\(now\)/, '지금 자리는 엔진 → 다리 그대로');
   assert.match(runtimeSource, /rideBegin:\(to\s*\)=>\{const shown=journeyMap\.displayedRoute;if\(!shown\|\|shown\.busSelection/);
   assert.match(runtimeSource, /rideAlong\.startChecked\(shown\.plan\s*,to\)/, '칸 검사는 엔진 startChecked(실제 동작 시험 tests/ride_along_app_pick.test.mjs)');
   assert.match(runtimeSource, /rideActions:\(\)=>appRideActs/);
   assert.match(runtimeSource, /motion\.skySay\(at\)\}\)\.catch\(\(\)=>null\)\.then\(talk=>\{if\(appSkyKey===key\)appBridge\?\.rideSky\(at,talk\)\}\)/);
   assert.match(runtimeSource, /if\(key===appSkyKey&&nowMs-appSkyAt<appSkyEvery\)return;/, '같은 내릴 곳이어도 날씨 캐시가 풀리면 다시 받는다(#170)');
-  assert.match(css, /^html\[data-app=map\] \.rg-host\{display:none\}/m);
+  assert.match(css, /^html\[data-app=map\] \.rg-host:empty\{display:none\}/m, '카드 자리는 비었을 때만 숨김 — 도착 연기가 들어오면 보인다');
 });
 
 test('아래 시트 아래 여백: 시트가 아니라 목록 끝 안쪽 칸에 — 홈바 자리와 18 중 큰 쪽(앱 Sheet 와 같은 방법 · 목록이 시트 맨 아래까지 닿는다)', () => {

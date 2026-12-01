@@ -13,6 +13,7 @@ import type { TrainRawView, TrainRideView, TrainSheetProps } from './train_sheet
 import type { ArrivalCard, ExitItem, StationSheetProps, StationSheetState } from './station_sheet.tsx';
 import { courseView } from '../lib/course.mts';
 import type { CourseResponse, CourseView } from '../lib/course.mts';
+import type { CrowdNowView } from '../map/crowd.mts';
 
 // /api/live?arrivals= 응답 한 줄(server/services/live.py index_arrivals — 이 파일이 읽는 칸)
 interface Arrival { line:string; direction:string; heading:string; destination:string; eta:number|null; message:string; express:boolean; last:boolean; receivedAt:string|null }
@@ -24,6 +25,7 @@ interface TrackPoint { x:number; y:number; r:[number,number]; off:number; h:numb
 interface PopupsLive {
   settings:Settings & { track:{ kind:string } }; trainsEnabled:boolean; subwayOff:boolean; exits:Record<string, Exit[]>;
   feed:{ on:boolean; fetchedAt:string|null }; trainShown:(plan:TrainPlan, dist:number)=>boolean;
+  crowd?:{ nowAt(lat:number, lng:number):CrowdNowView|null }|null;   // 서울 실시간 혼잡도 층(map/crowd.mts — 역이 드는 가장 작은 영역의 지금 한 줄)
 }
 // 시트(ui/sheet)에서 이 파일이 쓰는 것
 interface SheetUI { sheetTrain:string|null; sheetToken:number; following:string|null; sheetStation:MapStation|null }
@@ -143,7 +145,7 @@ export function createPopups({map,maplibregl,planner,colors,age,destLabel,trainP
     // 시트 몸통은 화면 조각(ui/station_sheet.tsx)이 그린다 — 받는 중 · 못 받음 · 받음
     // 「오늘 뭐 하지?」: 웹 역 id = 서버 역 id(capital-metro.json nodes 와 같음). 못 받음 · 0곳이면 null(칸 숨김)
     let course:CourseView|null=null;
-    const view=(state:StationSheetState):StationSheetProps=>({name:st.name,chips:st.lines.map(x=>({name:x.name,color:colors[x.name]||'#52646a'})),exits:exitItems(st),state,course});
+    const view=(state:StationSheetState):StationSheetProps=>({name:st.name,chips:st.lines.map(x=>({name:x.name,color:colors[x.name]||'#52646a'})),exits:exitItems(st),state,course,crowd:live.crowd?.nowAt(st.lat,st.lon)??null});
     const ready=(d:ArrivalsAnswer):StationSheetState=>({kind:'ready',time:new Date(d.fetchedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}),cards:arrivalCards(st,d)});
     const failed:StationSheetState={kind:'failed'};
     // Open once the arrivals are in, so the sheet rises at its real height instead of jumping from one line.

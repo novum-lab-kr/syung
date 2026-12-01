@@ -155,7 +155,7 @@ class AppTest(unittest.TestCase):
         config = SubwayConfig(host="127.0.0.1", port=38199, burst_every=every, response_seconds=1.75)
         services = SimpleNamespace(
             live=SimpleNamespace(load_quota=Mock(side_effect=lambda: events.append("load"))),
-            journey=object(), bus=object(), health=object(), debug=object(),
+            journey=object(), bus=object(), health=object(), debug=object(), crowd=object(),
             ride_activity=SimpleNamespace(enabled=push),   # 길찾기 Live Activity 푸시(APNS_* 가 있을 때만 켜진다)
         )
         threads = []
@@ -194,24 +194,26 @@ class AppTest(unittest.TestCase):
 
     def test_main_loads_quota_then_starts_warm_burst_bus_then_server(self):
         events, threads, services = self.run_main(7200)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 6 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
         self.assertEqual(threads, [(app.warm_journey, (services,), True),
                                    (app.burst_loop, (services.live,), True),
                                    (app._bus_samples, (services,), True),
                                    (app.baseline_loop, (services.health,), True),
                                    (app.prune_loop, ("debug",), True),
+                                   (app.crowd_loop, (services.crowd,), True),
                                    (app.probe_loop, (services.live, 30), True)])
 
     def test_main_without_burst_starts_only_warm_and_bus_threads(self):
         events, threads, services = self.run_main(0)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 5 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 6 + ["handler", "server", "serve"])
         self.assertEqual(threads, [(app.warm_journey, (services,), True), (app._bus_samples, (services,), True),
                                    (app.baseline_loop, (services.health,), True), (app.prune_loop, ("debug",), True),
-                                   (app.probe_loop, (services.live, 30), True)])
+                                   (app.crowd_loop, (services.crowd,), True), (app.probe_loop, (services.live, 30), True)])
 
+        # 푸시가 켜지면 꺼진 때(6개)보다 일꾼이 하나 더 — 마지막이 Live Activity 푸시
     def test_main_starts_ride_activity_loop_only_when_push_is_on(self):
         events, threads, services = self.run_main(0, push=True)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 6 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
         self.assertEqual(threads[-1], (app.ride_activity_loop, (services.ride_activity,), True))
 
     def test_main_continues_after_journey_creation_fails_in_warm_thread(self):
@@ -221,6 +223,7 @@ class AppTest(unittest.TestCase):
             live = SimpleNamespace(load_quota=Mock(side_effect=lambda: events.append("load")))
             health = object()
             ride_activity = SimpleNamespace(enabled=False)
+            crowd = object()
 
             @property
             def journey(self):
@@ -235,7 +238,7 @@ class AppTest(unittest.TestCase):
                     events.append("warm-start")
                     # 가짜 start 안에서 warm을 실행해, 잡은 예외가 main으로 새지 않는지 확인한다.
                     target(*args)
-                elif target in (app.baseline_loop, app.prune_loop, app.probe_loop):
+                elif target in (app.baseline_loop, app.prune_loop, app.crowd_loop, app.probe_loop):
                     pass
                 else:
                     self.assertIs(target, app._bus_samples)
@@ -259,7 +262,8 @@ class AppTest(unittest.TestCase):
                          [call(target=app.warm_journey, args=(services,), daemon=True),
                           call(target=app._bus_samples, args=(services,), daemon=True),
                           call(target=app.baseline_loop, args=(services.health,), daemon=True),
-                          call(target=app.prune_loop, args=ANY, daemon=True)])
+                          call(target=app.prune_loop, args=ANY, daemon=True),
+                          call(target=app.crowd_loop, args=(services.crowd,), daemon=True)])
         make_handler.assert_called_once_with(services, config.response_seconds)
         server.assert_called_once_with((config.host, config.port), handler)
         server.return_value.serve_forever.assert_called_once_with()

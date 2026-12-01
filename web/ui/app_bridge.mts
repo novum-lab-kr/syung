@@ -1,6 +1,6 @@
 // 앱 ↔ 지도 다리(웹 쪽): 슝 앱(React Native · Expo)이 웹뷰에 이 지도를 앱 지도 모드(주소 #app — index.html 첫 스크립트가 html[data-app=map])로 띄우면
 // 지도 → 앱: window.ReactNativeWebView.postMessage(JSON 글자) — ready · stationTap · trainTap · modeChanged · error
-//   v2(더하기만): themeChanged · trainUpdate · trainGone · followChanged · rideChanged · prefsChanged · status · sky · busTap · busUpdate · busClosed · rideAlerts · eventTap · view · rideCard · rideSky
+//   v2(더하기만): themeChanged · trainUpdate · trainGone · followChanged · rideChanged · prefsChanged · status · sky · busTap · busUpdate · busClosed · rideAlerts · eventTap · view · rideCard · rideSky · rideLeg
 // 앱 → 지도: 웹뷰의 postMessage(JSON 글자 — iOS 는 window, Android 는 document 의 message 이벤트) — showRoute · clearRoute · focusStation · setMode
 //   v2(더하기만): setTheme · setPadding · watchTrain · unwatchTrain · followTrain · stopFollow · startRide · stopRide · setPref · skyOpen
 //   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct
@@ -9,14 +9,16 @@
 // 타고 가기 이어 가기(2026-11-30 더하기만): ready.ride — 다시 뜬 지도가 이어 가는 타고 가기(없으면 null · ReadyRide)
 // 타고 가기 앱 카드(2026-11-30 더하기만 · ←10): 엔진(ui/ride_along)은 웹이 그대로 돌리고 카드만 앱이 그린다 — rideCard(카드 글 · 바뀔 때만 · null = 끝) ·
 //   rideSky(내릴 곳 날씨 — 웹이 받아 보낸다) / rideBegin(지금 showRoute 한 경로로 출발) · rideAct(카드 단추 — ui/ride_along RideCardActionsLike 와 1:1)
+// 타고 가기 지금 자리(2026-12-01 더하기만 · version 2 그대로 · 계획서 plans/feature/20261130-슝-앱-잠금화면-다이내믹아일랜드-길찾기.md): rideLeg — 구간 차례 · 단계 · 붙든 열차
+//   (앱이 Live Activity 를 서버 PUT /api/ride/activity 에 등록할 때 leg · step · trainNo 로 싣는다 · 바뀔 때만 · null = 끝 · 도착)
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
-// 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
+// 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
 import type { MapStation, TrainPlan } from '../trains/types.mts';
 import type { JourneyLeg, JourneyPlan } from './journey.mts';
 import type { BusSheetView } from '../bus/layer.mts';
 import type { EventKind } from '../map/events.mts';
-import type { RideCardView, RideFixAct } from '../lib/ride-along.mts';
+import type { RideCardView, RideFixAct, RideLegState } from '../lib/ride-along.mts';
 import type { WeatherTalk } from '../map/sky_weather.mts';
 import type { RideCardActionsLike } from './ride_along.mts';
 import type { RideAnswer } from '../user/dev_ride_log.mts';
@@ -84,6 +86,7 @@ export type MapMessage =
   | ({ type:'view' } & MapView)
   | { type:'rideCard'; view:RideCardView | null }
   | { type:'rideSky'; at:[number, number]; talk:WeatherTalk | null }
+  | { type:'rideLeg'; now:RideLegState | null }
   | { type:'stationTap'; station:StationInfo }
   | { type:'trainTap'; train:TrainInfo }
   | { type:'modeChanged'; mode:string }
@@ -377,7 +380,7 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
       send({ type:'ready', version:APP_BRIDGE_VERSION, ...info });
       lastSent.set('themeChanged', JSON.stringify({ type:'themeChanged', ...info.theme }));
       lastSent.set('prefsChanged', JSON.stringify({ type:'prefsChanged', prefs:info.prefs }));
-      for (const type of ['sky', 'status', 'followChanged', 'rideChanged', 'rideAlerts']) { const message = waiting.get(type); if (message) state(message) }
+      for (const type of ['sky', 'status', 'followChanged', 'rideChanged', 'rideAlerts', 'rideLeg']) { const message = waiting.get(type); if (message) state(message) }
       waiting.clear();
     },
     stationTap(station:MapStation):void { send({ type:'stationTap', station:stationInfo(station) }) },
@@ -412,6 +415,8 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     eventTap(event:EventTapInfo):void { if (actions) send({ type:'eventTap', event }) },
     // 타고 가기 카드: 글이 바뀔 때만(null = 끝 · 카드를 앱이 그린다) · 내릴 곳 날씨는 받을 때마다(본체가 자리가 바뀔 때만 받는다 · at 과 함께 — 못 받으면 talk null)
     rideCard(view:RideCardView | null):void { state({ type:'rideCard', view }) },
+    // 타고 가기 지금 자리(lib/ride-along rideLegState): 구간 차례 · 단계 · 붙든 열차가 바뀔 때만(null = 끝 · 도착 — 처음부터 null 이면 보내지 않는다)
+    rideLeg(now:RideLegState | null):void { if (now || lastSent.has('rideLeg') || waiting.has('rideLeg')) state({ type:'rideLeg', now: now && { leg:now.leg, step:now.step, trainNo:now.trainNo } }) },
     rideSky(at:[number, number], talk:WeatherTalk | null):void { if (actions) send({ type:'rideSky', at:[at[0], at[1]], talk }) },
     busClosed():void { if (!busOpen) return; busOpen = false; lastSent.delete('busUpdate'); send({ type:'busClosed' }) },
   };
