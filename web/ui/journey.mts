@@ -24,7 +24,7 @@ type StationLike = import('../trains/types.mts').MapStation;
 // 버스 층에서 이 파일이 부르는 것
 interface BusLayerLike { setJourney(legs:JourneyLeg[]):void; raiseRoute():void; clearSelection(options?:{ journey?:boolean }):void }
 // 늦게 생기는 값 · 바뀌는 값(본체가 getter 로 넘긴다)
-interface JourneyLive { busLayer?:BusLayerLike|null; settings:Settings & { track:{ kind:string } }; stationAlpha:number }
+interface JourneyLive { busLayer?:BusLayerLike|null; eventLayer?:{ setFade(alpha:number):void }|null; settings:Settings & { track:{ kind:string } }; stationAlpha:number }
 export interface JourneyMapDeps {
   map:MapLibre; maplibregl:typeof import('../vendor/maplibre-gl.mjs'); colors:Record<string,string>; byId:Map<number, StationLike>;
   cityCoords:(line:string, a:number, b:number)=>Position[]; stopPos:(line:string, station:StationLike)=>Position;
@@ -36,6 +36,8 @@ export interface JourneyMapDeps {
 // 역 안 걷기(승강장 점 ↔ 출구): 역 안 통로 자료가 없어 그 역의 선로를 따라 출구에서 가장 가까운 선로 위 점까지 간 뒤 출구로 꺾는다.
 // 선로가 없거나 길이 이상하면(돌아가는 길이 직선의 두 배 넘음 · 출구가 선로보다 승강장에 더 가까움) 직선.
 const INSIDE_REACH_M=350;
+// 경로 보기 때 지도 위 표시(역 승강장 · 이름표 · 문화행사)가 물러나는 투명도
+const ROUTE_FADE=.35;
 export function insideWalk(track:readonly Position[], platform:Position, exit:Position):Position[]{
   const straight:Position[]=[platform,exit];
   if(track.length<2)return straight;
@@ -152,7 +154,7 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
   function setSubwayOff(on:boolean):void{
     if(subwayOff===on)return;subwayOff=on;
     for(const id of ['routes','stations-casing','stations','station-names','station-labels','exit-refs'])if(map.getLayer(id))map.setLayoutProperty(id,'visibility',on?'none':'visible');   // 감춘 역은 눌리지도 않게
-    live.stationAlpha=on?0:routeFocus?.35:1;map.triggerRepaint();
+    live.stationAlpha=on?0:routeFocus?ROUTE_FADE:1;map.triggerRepaint();
   }
   const setRouteOpacity=()=>{if(map.getLayer('routes'))map.setPaintProperty('routes','line-opacity',live.settings.track.kind!=='ground'?cityViaduct.routeOpacity(routeFocus) as Opacity:routeFocus?.25:.9);   // 롤코도 고가 위: 상판이 나오면 땅 위 노선은 사라져요
     // 길찾기 탄 구간도 같다: 상판이 나오면 땅 위 선 · 타고 내리는 점은 사라지고 고가가 노선색으로 밝아진다(viaduct journeyFocus, 2026-10-11 행님)
@@ -175,7 +177,8 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
   function focusRoute(on:boolean):void{
     if(map.getLayer('journey-veil')){map.setLayoutProperty('journey-veil','visibility',on?'visible':'none');map.setPaintProperty('journey-veil','fill-color',veilColor());map.setPaintProperty('journey-ends','circle-color',endFill());map.setPaintProperty('journey-ends','circle-stroke-color',endRim());map.setPaintProperty('journey-walk','line-color',walkColor());if(map.getLayer('journey-walked'))map.setPaintProperty('journey-walked','line-color',walkColor());if(map.getLayer('journey-inside'))map.setPaintProperty('journey-inside','line-color',walkColor())}
     routeFocus=on;setRouteOpacity();
-    live.stationAlpha=subwayOff?0:on?.35:1;map.triggerRepaint();
+    live.stationAlpha=subwayOff?0:on?ROUTE_FADE:1;map.triggerRepaint();
+    live.eventLayer?.setFade(on?ROUTE_FADE:1);   // 문화행사 점 · 핀 · 이름표도 역과 같은 만큼(버스 노선을 골라도 감추지 않고 흐리게만)
     if(on)for(const id of ['me-ring','me-dot'])if(map.getLayer(id))map.moveLayer(id);
   }
   return {rideCoords,showRoute,fitRoute,clearRoute,markWalked,setSubwayOff,setRouteOpacity,focusRoute,trainShown,rideLines,journeyRides,get displayedRoute(){return displayedRoute},set displayedRoute(v:DisplayedRoute|null){displayedRoute=v},get routeBounds(){return routeBounds},set routeBounds(v:LngLatBounds|null){routeBounds=v},get busRouteFocus(){return busRouteFocus},set busRouteFocus(v:boolean){busRouteFocus=v},get routeFocus(){return routeFocus},set routeFocus(v:boolean){routeFocus=v},get subwayOff(){return subwayOff},set subwayOff(v:boolean){subwayOff=v}};
