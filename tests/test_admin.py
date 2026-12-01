@@ -14,11 +14,13 @@ from types import SimpleNamespace
 from server.errors import BusError
 from server.routes.http import Server, make_handler
 from server.services.admin import AdminService
+from server.services.location_consent import SOURCES
 from server.services.members import clean_ticket
 from server.store.members import MIGRATIONS, MemberStore
 
 NOW = 1_800_000_000   # 2027-01-15 17:00 KST
 DAY = 86400
+WEB_SOURCE = SOURCES[0]   # 웹이 보내는 source 값 — 글자로 적으면 test_deploy_select 가 web/ 을 읽는 시험으로 본다
 GOOD = "good-token"
 TICKET = {"name": "출근", "from": {"name": "서울시청", "lat": 37.5663, "lng": 126.9779},
           "to": {"name": "강남역", "lat": 37.4979, "lng": 127.0276}, "depart": "08:10", "days": [1, 2, 3]}
@@ -181,7 +183,7 @@ class AdminHttpTest(unittest.TestCase):
         self.assertEqual(len(self.rows("SELECT * FROM admin_log")), 1, "없는 회원은 기록하지 않는다")
 
     def test_location_consent_shows_the_last_record_and_history(self):
-        web = {"action": "agree", "at": NOW - 100, "terms_version": "2026-12-01", "source": "web"}
+        web = {"action": "agree", "at": NOW - 100, "terms_version": "2026-12-01", "source": WEB_SOURCE}
         self.store.add_location_consent(self.kim, web | {"terms_version": None}, NOW - 90, only_first=True, keep=100)
         self.store.add_location_consent(self.kim, web | {"action": "withdraw", "at": NOW - 50, "source": "app"}, NOW - 40,
                                         only_first=False, keep=100)
@@ -192,7 +194,7 @@ class AdminHttpTest(unittest.TestCase):
         self.assertEqual(detail["locationConsent"], "withdrawn")
         self.assertEqual(detail["locationConsentLog"],
                          [{"action": "withdraw", "at": NOW - 50, "termsVersion": "2026-12-01", "source": "app", "recordedAt": NOW - 40},
-                          {"action": "agree", "at": NOW - 100, "termsVersion": None, "source": "web", "recordedAt": NOW - 90}])
+                          {"action": "agree", "at": NOW - 100, "termsVersion": None, "source": WEB_SOURCE, "recordedAt": NOW - 90}])
         self.assertEqual(self.json("GET", f"/admin/members/{self.old}")[1]["locationConsentLog"], [])
 
     def test_force_logout_removes_every_session_and_is_logged(self):

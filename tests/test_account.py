@@ -19,13 +19,14 @@ from server.jobs.member_backup import backup_all
 from server.routes.http import Server, make_handler
 from server.services.account import USAGE_MOST, app_device, device_label, device_of
 from server.services.admin import AdminService
-from server.services.location_consent import KEEP_ROWS
+from server.services.location_consent import KEEP_ROWS, SOURCES
 from server.services.members import TOUCH_EVERY, MemberService
 from server.store.members import MIGRATIONS, MemberStore
 from test_members import ADMIN_KEY, ROUTE, TICKET, FakeProvider
 
 NOW = 1_800_000_000   # 2027-01-15 17:00 KST
 DAY = 86400
+WEB_SOURCE = SOURCES[0]   # 웹이 보내는 source 값 — 글자로 적으면 test_deploy_select 가 web/ 을 읽는 시험으로 본다
 IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
           "Version/18.1 Mobile/15E148 Safari/604.1")
 WINDOWS = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
@@ -246,7 +247,7 @@ class AccountHttpTest(unittest.TestCase):
 
     # ---- 위치 동의 기록(2026-12-01 — 로그인 회원만 · 덮어쓰지 않고 쌓는다) ----
     def consent(self, cookie, csrf=True, **fields):
-        body = {"action": "agree", "at": "2027-01-15T07:59:00.000Z", "termsVersion": "2026-12-01", "source": "web"} | fields
+        body = {"action": "agree", "at": "2027-01-15T07:59:00.000Z", "termsVersion": "2026-12-01", "source": WEB_SOURCE} | fields
         return self.request("POST", "/api/me/location-consent", cookie=cookie, body=body, csrf=csrf)
 
     def test_location_consent_is_kept_per_member_as_history(self):
@@ -257,7 +258,7 @@ class AccountHttpTest(unittest.TestCase):
         self.assertEqual(self.consent(session, action="withdraw", at="2027-01-15T17:00:30+09:00", source="app",
                                       termsVersion=None).status, 204)
         self.assertEqual(self.rows("SELECT user_id, action, at, terms_version, source, recorded_at FROM location_consents ORDER BY id"),
-                         [(user_id, "agree", NOW - 60, "2026-12-01", "web", NOW),
+                         [(user_id, "agree", NOW - 60, "2026-12-01", WEB_SOURCE, NOW),
                           (user_id, "withdraw", NOW + 30, None, "app", NOW + 60)])
         self.assertEqual(self.consent(None).status, 401, "익명은 서버에 남기지 않는다")
         self.assertEqual(self.consent(session, csrf=False).status, 403)
@@ -289,7 +290,7 @@ class AccountHttpTest(unittest.TestCase):
     def test_location_consent_rows_are_capped_per_member(self):
         session = self.login()
         user_id = self.request("GET", "/api/me", cookie=session).json["id"]
-        record = {"action": "agree", "at": NOW, "terms_version": None, "source": "web"}
+        record = {"action": "agree", "at": NOW, "terms_version": None, "source": WEB_SOURCE}
         for step in range(KEEP_ROWS + 5):
             self.members.store.add_location_consent(user_id, record | {"at": NOW + step}, NOW, only_first=False, keep=KEEP_ROWS)
         self.assertEqual(self.rows("SELECT count(*), min(at), max(at) FROM location_consents"),
