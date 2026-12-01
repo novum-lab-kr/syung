@@ -1008,7 +1008,7 @@ export class CityBuildings {
     for (let i = 0; i < n; i++) { const t = cand[i]!, w = Math.min(1, (now - seen.get(t.id)) / Math.max(1, X.fadeMs)); if (w < 1) fading = true; R.set(t.r, i * 4); D[i * 2] = t.d; D[i * 2 + 1] = w * w * (3 - 2 * w); U[0] = Math.min(U[0]!, t.r[0]!); U[1] = Math.min(U[1]!, t.r[1]!); U[2] = Math.max(U[2]!, t.r[2]!); U[3] = Math.max(U[3]!, t.r[3]!) }
     const fe = X.featherPx * 2 / Math.max(1, Math.min(gl.drawingBufferWidth, gl.drawingBufferHeight)); U[0] -= fe; U[1] -= fe; U[2] += fe; U[3] += fe;
     this.xr = { R, D, n, U, fading };
-    if (fading) this.map?.triggerRepaint();   // the fade runs on the map's frames (the train canvas follows them)
+    // fading: 흐려지는 중 — 열차 캔버스(map/overlay.mts)가 다음 장을 바로 부른다. 지도 쪽 건물 패스는 x-ray 를 읽지 않아(u_xv.w 0) 지도를 다시 그릴 일이 아니다(전에는 지도 전체를 다시 그리게 했다 — 2026-12-01 배터리 조사)
   }
   xrayUniforms(gl:WebGL2RenderingContext, u:Uniforms, glass:boolean) {
     const xr = this.xr, X = this.P.xray;

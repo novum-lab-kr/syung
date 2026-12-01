@@ -157,6 +157,8 @@ function treeMesh(lod:number):Float32Array {
 // its middle at (armM, heightM − 0.2) where the night's bulb and pool are drawn.
 // 횃불 (L.torch, 조선 모드): 나무 기둥 위 쇠 화로(part 2)에 불꽃(part 3). 불꽃은 셰이더가 흔들고(밤낮 모두 타오름), a_nrm.x 에
 // 불꽃 안의 높이 몫(0 아래 주황 … 1 끝 노랑)을 싣는다. 밤의 불빛 · 바닥 빛은 기둥 위(armM 0, heightM − 0.2)에.
+// 횃불 메시의 맨 끝 꼭짓점들이 불꽃이다(삼각형 8개) — 흔들리는 불꽃만 움직이는 몫으로 따로 그리려고 센다(나머지 기둥 · 화로는 정적 층 캐시에)
+const TORCH_FLAME_VERTS = 24;
 function lampMesh(L:LampSpec):Float32Array {
   const H = L.heightM, A = L.armM, r = L.poleDiameterM / 2, d:number[] = [];
   const quad = (P:[V6, V6, V6, V6], n:V3, part:number) => { for (const p of [P[0], P[1], P[2], P[0], P[2], P[3]]) d.push(p[0], p[1], p[2], p[3], p[4], p[5], n[0], n[1], n[2], part) };
@@ -723,8 +725,11 @@ export class CityLife {
       const inst = (c:LifeCell, a:number) => { gl.bindBuffer(gl.ARRAY_BUFFER, c.lamps!.b); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 16, a * 16); gl.vertexAttribDivisor(3, 1) };
       gl.useProgram(this.pL); gl.uniformMatrix4fv(this.uL.u_matrix, false, MT); gl.uniform1f(this.uL.u_mu, MU); gl.uniform1f(this.uL.u_fade, fadeLamp); gl.uniform1f(this.uL.u_keep, keep); gl.uniform1f(this.uL.u_night, dark ? 1 : 0); gl.uniform1f(this.uL.u_thick, Math.max(1, .55 * MPP(zoom) / (LM.poleDiameterM / 2)));   // never thinner than about half a pixel
       gl.uniform2fv(this.uL.u_lit, lit); gl.uniform3fv(this.uL.u_pole, col(LM.pole[theme])); gl.uniform3fv(this.uL.u_glow, hexRgb(LM.light)); gl.uniform3fv(this.uL.u_light, light); gl.uniform1f(this.uL.u_alpha, 1);
-      if (LM.torch) { gl.uniform1f(this.uL.u_time, reducedMotion ? 0 : (now % 1e6) / 1000); gl.uniform3fv(this.uL.u_flame, [...hexRgb(LM.torch.flame[0]), ...hexRgb(LM.torch.flame[1])]); if (doS && !reducedMotion && lampDraws.length) this._animS = true }   // 횃불은 계속 흔들린다
-      if (doS && fadeLamp > 0) { gl.bindVertexArray(LP.va); for (const [c, a, n] of lampDraws) { inst(c, a); gl.drawArraysInstanced(gl.TRIANGLES, 0, LP.mesh.n, n) } }
+      if (LM.torch) { gl.uniform1f(this.uL.u_time, reducedMotion ? 0 : (now % 1e6) / 1000); gl.uniform3fv(this.uL.u_flame, [...hexRgb(LM.torch.flame[0]), ...hexRgb(LM.torch.flame[1])]); }
+      // 횃불은 계속 흔들린다 — 불꽃(메시 끝)만 움직이는 몫이라 기둥 · 화로는 정적 층 캐시에 담긴다(한꺼번에 그릴 땐 기둥 → 불꽃 차례 그대로)
+      const flameN = LM.torch && !reducedMotion ? TORCH_FLAME_VERTS : 0, bodyN = LP.mesh.n - flameN;
+      if (fadeLamp > 0 && lampDraws.length) { gl.bindVertexArray(LP.va); for (const [c, a, n] of lampDraws) { inst(c, a); if (doS) gl.drawArraysInstanced(gl.TRIANGLES, 0, bodyN, n); if (doM && flameN) gl.drawArraysInstanced(gl.TRIANGLES, bodyN, flameN, n) }
+        if (doM && flameN) this._animM = true }
     }
     // ── cars: the simulation, then the instanced boxes ──
     if (!doM) { /* 차 · 사람 · 유닛: 움직이는 몫에서 */ }

@@ -110,6 +110,7 @@ interface Sun { azimuth:number; elevation:number }
 export interface ViaductRenderOptions {
   now?:number; zoom?:number; dark?:boolean; phone?:boolean; bounds?:number[] | null; sun?:Sun | null; life?:CityLife | null;
   selected?:string; moving?:boolean; bodyPx?:number; journey?:Journey | null;
+  part?:'still' | 'water';   // 조선 수로를 나눠 그릴 때: 'still' 물 빼고 전부(정적 층 캐시에) · 'water' 흐르는 물만. 없으면 전부. 수로가 아니면 뜻이 없다(전부 그린다)
 }
 interface DrawItem { e:ViaductEdge; deck:Piece | undefined; det:Piece | null | undefined; pier:Piece | null }
 interface PierObstacle { seg:[XY, XY]; half:number; h:number }
@@ -291,7 +292,7 @@ export function buildPlatform(p:{ rows?:Row[] | null; row:Frame; L:number }, eo:
 const VS = `#version 300 es
 layout(location=0) in vec3 a_pos; layout(location=1) in vec2 a_r; layout(location=2) in vec2 a_f; layout(location=3) in vec2 a_px; layout(location=4) in vec2 a_k;
 layout(location=5) in vec2 a_m; layout(location=6) in vec2 a_sz; layout(location=7) in vec2 a_min; layout(location=8) in vec2 a_mat; layout(location=9) in float a_n; layout(location=10) in float a_s;
-uniform mat4 u_matrix; uniform float u_mu, u_unit, u_lane, u_body, u_night, u_alpha, u_shadow, u_railH, u_water; uniform vec2 u_shift, u_lit; uniform vec4 u_glowK; uniform vec3 u_line, u_light, u_tint, u_glow, u_shade, u_wcol; uniform vec3 u_col[16]; uniform float u_route; uniform vec3 u_veil;
+uniform mat4 u_matrix; uniform float u_mu, u_unit, u_lane, u_body, u_night, u_alpha, u_shadow, u_railH, u_water, u_part; uniform vec2 u_shift, u_lit; uniform vec4 u_glowK; uniform vec3 u_line, u_light, u_tint, u_glow, u_shade, u_wcol; uniform vec3 u_col[16]; uniform float u_route; uniform vec3 u_veil;
 out vec3 v_col; out float v_a; out vec2 v_w; out vec3 v_q; flat out float v_wat; flat out float v_wood;
 float lit(vec3 n, vec3 L, vec2 k){ float d = max(dot(n, L), 0.); return k.x + k.y * (.5 + .5 * d); }
 float sz(float m, float p){ float a = m * u_mu, b = p * u_unit; return abs(b) > abs(a) ? b : a; }   // a size in metres, never under its px floor
@@ -302,6 +303,7 @@ void main(){
   float lat = a_m.x * u_mu + sz(a_sz.x, a_min.x) + (a_px.x + a_k.x * u_lane + a_k.y * u_body) * u_unit, alo = a_m.y * u_mu + sz(a_sz.y, a_min.y) + a_px.y * u_unit;
   vec3 p = vec3(a_pos.xy * u_mu + R * lat + F * alo, a_pos.z * u_mu);
   if (u_shadow > .5) { p.xy += u_shift * clamp(a_pos.z / u_railH, 0., 4.); p.z = .05 * u_mu; gl_Position = u_matrix * vec4(p, 1.); gl_Position.z -= 1.5e-5 * gl_Position.w; v_col = u_shade; v_a = u_alpha; return; }   // on the ground, away from the sun by its height
+  if (u_part > .5 && u_water > .5 && (m == 0) != (u_part > 1.5)) { gl_Position = vec4(2., 2., 2., 1.); return; }   // 조선 수로를 나눠 그릴 때: 1 물 빼고(정적 층 캐시) · 2 물만(매 장 흐른다)
   gl_Position = u_matrix * vec4(p, 1.);
   v_w = p.xy / u_mu; v_wat = u_water > .5 && m == 0 ? 1. : 0.; v_wood = u_water > .5 && m == 4 ? 1. : 0.;   // 조선 수로: 상판 윗면은 물, 교각은 통나무(무늬는 FS)
   float ph = (a_n - 4.) * .78539816;   // 4–11: 팔각 기둥의 면
@@ -347,7 +349,7 @@ void main(){
   }
   o = vec4(clamp(c, 0., 1.) * v_a, v_a);
 }`;
-const UNIFORMS = ['u_matrix', 'u_mu', 'u_unit', 'u_lane', 'u_body', 'u_night', 'u_alpha', 'u_shadow', 'u_railH', 'u_water', 'u_wcol', 'u_time', 'u_shift', 'u_lit', 'u_glowK', 'u_line', 'u_light', 'u_tint', 'u_glow', 'u_shade', 'u_col', 'u_route', 'u_veil'] as const;
+const UNIFORMS = ['u_matrix', 'u_mu', 'u_unit', 'u_lane', 'u_body', 'u_night', 'u_alpha', 'u_shadow', 'u_railH', 'u_water', 'u_part', 'u_wcol', 'u_time', 'u_shift', 'u_lit', 'u_glowK', 'u_line', 'u_light', 'u_tint', 'u_glow', 'u_shade', 'u_col', 'u_route', 'u_veil'] as const;
 const ATTRS:[number, number, number][] = [[0, 3, 0], [1, 2, 3], [2, 2, 5], [3, 2, 7], [4, 2, 9], [5, 2, 11], [6, 2, 13], [7, 2, 15], [8, 2, 17], [9, 1, 19], [10, 1, 20]];
 
 type Notes = ReturnType<typeof resolveCrossings>['notes'];
@@ -595,7 +597,7 @@ export class CityViaduct {
     catch (e) { this.broken = true; console.error('city-viaduct: off —', e); try { gl.bindVertexArray(null); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE) } catch {} return false }
   }
   _render(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, opts:ViaductRenderOptions):boolean {
-    const { now = performance.now(), zoom = 15, dark = false, phone = false, bounds, sun, life = null, selected = 'all', moving = false, bodyPx = 7, journey = null } = opts, V = this.V, pack = this.pack, theme:Theme = dark ? 'dark' : 'light';
+    const { now = performance.now(), zoom = 15, dark = false, phone = false, bounds, sun, life = null, selected = 'all', moving = false, bodyPx = 7, journey = null, part } = opts, V = this.V, pack = this.pack, theme:Theme = dark ? 'dark' : 'light';
     if (!bounds || zoom < V.lod.deck[0]! || !this.net?.paths) { this.stats = { idle: true }; return false }
     const t0 = performance.now(); this.frame++;
     const mpp = MPP(zoom), unit = 1 / (512 * 2 ** zoom), W = deckWidths(zoom, bodyPx, pack), halfPx = W.lane + W.body * .5 + V.marginPx;
@@ -656,16 +658,18 @@ export class CityViaduct {
     gl.uniform1f(u.u_night, dark ? 1 : 0); gl.uniform3fv(u.u_glow, col(N.glow)); gl.uniform4f(u.u_glowK, N.underK, N.platformK, N.stairK ?? .5, N.walkK ?? .35); gl.uniform3fv(u.u_shade, hexRgb(pack.lighting?.shadow?.color || '#394D4B'));
     gl.uniform3fv(u.u_col, new Float32Array(COLOR_KEYS.flatMap(k => col(C[k] || C.concrete)))); gl.uniform1f(u.u_alpha, 1); gl.uniform1f(u.u_shadow, 0); gl.uniform2f(u.u_shift, 0, 0);
     const Q = V.aqueduct; gl.uniform1f(u.u_water, Q ? 1 : 0); gl.uniform3fv(u.u_wcol, col(Q ? Q.water[theme] || Q.water.light : '#000000')); gl.uniform1f(u.u_time, (now % 1e6) / 1000);   // 조선 수로: 물 색 · 물결 시각
+    gl.uniform1f(u.u_part, 0);   // (그림자는 늘 통째로)
     gl.uniform1f(u.u_route, 0); gl.uniform3fv(u.u_veil, dark ? [.043, .047, .055] : [.984, .98, .957]);   // journey-veil 의 색(#0b0c0e · #fbfaf4)
     gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     const one = (a:Piece) => { if (!a.n) return; gl.bindVertexArray(a.vao); gl.drawArrays(gl.TRIANGLES, 0, a.n) };
     // 1) its shadow on the streets (each thing's height, away from the sun), under whatever stands on them
-    if (!dark && sun && sun.elevation > 2 && zoom >= V.shadow.minZoom) {
+    if (part !== 'water' && !dark && sun && sun.elevation > 2 && zoom >= V.shadow.minZoom) {
       const [sx, sy] = this.shadowShift(sun); gl.uniform1f(u.u_shadow, 1); gl.uniform2f(u.u_shift, sx, sy); gl.uniform1f(u.u_alpha, (pack.modes?.simcity?.shadowOpacity?.light ?? .18) * V.shadow.opacityK);
       gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       for (const it of draw) if (it.deck) one(it.deck); for (const [c] of plats) one(c); for (const [c] of exitsDraw) one(c);
       gl.depthMask(true); gl.disable(gl.BLEND); gl.uniform1f(u.u_shadow, 0); gl.uniform1f(u.u_alpha, 1);
     }
+    gl.uniform1f(u.u_part, !Q || !part ? 0 : part === 'water' ? 2 : 1);
     // 2) the viaduct, each edge with its line's colour on the parapets; the platforms and stairs with theirs on the roof edges
     for (const it of draw) { gl.uniform3fv(u.u_line, this.lineRGB(it.e.line, theme)); gl.uniform1f(u.u_route, route(it.e.id, J?.edges)); if (it.deck) one(it.deck); if (it.det) one(it.det); if (it.pier) one(it.pier) }
     for (const [c, line, key] of plats) { gl.uniform3fv(u.u_line, this.lineRGB(line, theme)); gl.uniform1f(u.u_route, route(key, J?.stops)); one(c) }
