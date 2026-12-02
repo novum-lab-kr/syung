@@ -187,12 +187,14 @@ function talkKind(arrivalS, walkS) {
 	if (spare < 600) return "easy";
 	return "free";
 }
+var runKind = (kind) => kind === "miss" ? "hurry" : kind;
 var talkLine = (kind, turn) => {
 	const lines = TALK[kind];
 	return lines[Math.abs(turn) % lines.length];
 };
-function catchable(arrivalsS, walkS) {
-	const sorted = [...arrivalsS].sort((first, second) => first - second), next = sorted.filter((arrival) => arrival >= walkS * HURRY_SHARE);
+var catchFromS = (walkS, runS = 0) => Math.min(walkS * HURRY_SHARE, walkS - runS);
+function catchable(arrivalsS, walkS, runS = 0) {
+	const from = catchFromS(walkS, runS), sorted = [...arrivalsS].sort((first, second) => first - second), next = sorted.filter((arrival) => arrival >= from);
 	return {
 		missed: next.length < sorted.length,
 		next
@@ -367,12 +369,13 @@ function waitText(legs, index, walkS, arrivalsS, turn, arrived = false, gone = f
 		say: gone ? talkLine("miss", turn) : null,
 		sub: parts.join(" · ")
 	};
-	const caught = catchable(arrivalsS, walkS), missed = caught.missed || gone, [first, second] = caught.next;
-	const leg = legs[index], noun = leg?.type === "bus" ? `${leg.route}번` : "열차";
+	const leg = legs[index];
+	const caught = catchable(arrivalsS, walkS, leg?.type === "ride" ? 60 : 0), missed = caught.missed || gone, [first, second] = caught.next;
+	const noun = leg?.type === "bus" ? `${leg.route}번` : "열차";
 	if (first !== void 0) parts.push(firstTrainText(first, missed, arrived, noun));
 	if (second !== void 0) parts.push(missed && !arrived ? `그다음 ${minutes(second)}분 뒤` : `다음 ${minutes(second)}분 뒤`);
 	return {
-		say: talkLine(missed || first === void 0 ? "miss" : talkKind(first, walkS), turn),
+		say: talkLine(missed || first === void 0 ? "miss" : runKind(talkKind(first, walkS)), turn),
 		sub: parts.join(" · ")
 	};
 }
@@ -620,6 +623,10 @@ function ringEnded(track, stations, ringId) {
 function ringSuccessor(tracks, stations, ringId, seen) {
 	const rest = stations.slice(Math.max(0, stations.indexOf(ringId)));
 	return boardedPick(tracks.filter(({ id }) => !seen.has(id)), rest);
+}
+function ringSwapAhead(track, fromId, nameOf) {
+	const last = track.seqIds[track.seqIds.length - 1];
+	return last !== void 0 && !track.seqIds.includes(fromId) && nameOf(last) === "성수";
 }
 function nextIsStop(rows, at) {
 	const now = rows[at], next = rows[at + 1];
@@ -878,4 +885,4 @@ function alertsChanged(next, sent) {
 		return !was || was.text !== `${alert.title}\n${alert.body}` || Math.abs(was.at - alert.at) >= 1e4;
 	});
 }
-export { ALERT_MOVE_MS, BOARD_FALLBACK_MS, BOARD_GIVE_UP_MS, HURRY_SHARE, LOST_FIX_MS, NEAR_HOLD_MS, REROUTE_GAP_MS, RING_SWAP_STATION, WALK_AGAIN_MAX_S, alertsChanged, alightAlertText, alightPlanMs, arrivalFits, arriveOutcome, arrivedEarly, boardAlertText, boardNow, boardWalkS, boardedPick, catchable, characterOf, clockMs, doneParts, doneSub, dueAlerts, freshWalk, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pathLength, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideNextText, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideSwapAsk, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, shouldReroute, spliceWalk, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, talkKind, talkLine, transferS, waitText, waitTitle, walkAccessS, walkEnd, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkQuery, walkShare, walkSub, walkTitle, walkedToBoarding };
+export { ALERT_MOVE_MS, BOARD_FALLBACK_MS, BOARD_GIVE_UP_MS, HURRY_SHARE, LOST_FIX_MS, NEAR_HOLD_MS, REROUTE_GAP_MS, RING_SWAP_STATION, WALK_AGAIN_MAX_S, alertsChanged, alightAlertText, alightPlanMs, arrivalFits, arriveOutcome, arrivedEarly, boardAlertText, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, clockMs, doneParts, doneSub, dueAlerts, freshWalk, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pathLength, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideNextText, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideSwapAsk, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, spliceWalk, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, talkKind, talkLine, transferS, waitText, waitTitle, walkAccessS, walkEnd, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkQuery, walkShare, walkSub, walkTitle, walkedToBoarding };

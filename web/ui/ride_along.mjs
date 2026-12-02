@@ -1,5 +1,5 @@
 import { serverUrl } from "../lib/server_url.mjs";
-import { BOARD_GIVE_UP_MS, HURRY_SHARE, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferS, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle, walkedToBoarding } from "../lib/ride-along.mjs";
+import { BOARD_GIVE_UP_MS, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferS, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle, walkedToBoarding } from "../lib/ride-along.mjs";
 // web/ui/ride_along.mts
 var BUS_ARRIVALS_MS = 3e4;
 var BUS_MISS_MS = 3e4;
@@ -521,7 +521,10 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			const listFresh = nowMs - ride.arrivalsAt < ARRIVALS_STALE_MS;
 			const pickedDueS = listFresh && ride.due ? list?.find((item) => item.row.trainNo === ride.due.trainNo)?.s ?? null : null;
 			const pickedMissing = !!ride.due && !!list && !list.some((item) => item.row.trainNo === ride.due.trainNo);
-			const trainGone = pickedMissing && ride.due.atMs <= ride.arrivalsAt + ARRIVALS_MS;
+			if (leg.line === "2호선" && pickedTrack && ringSwapAhead(pickedTrack, fromId, (id) => byId.get(id)?.name)) ride.ringPick = ride.picked;
+			const dueSoon = pickedMissing && ride.due.atMs <= ride.arrivalsAt + ARRIVALS_MS;
+			const lostPick = pickedMissing && (dueSoon || !ride.picked || ride.ringPick !== ride.picked);
+			const trainGone = lostPick && dueSoon;
 			const outcome = arriveOutcome(walkS, pickedIn(leg) || trainGone, 60);
 			if (outcome === "board") {
 				advance();
@@ -540,7 +543,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			}
 			for (const trainNo of arrivedEarly((list ?? []).map((item) => item.row), walkS, leg.from)) ride.missed.add(trainNo);
 			if (!ride.zeroSince && !trainGone) {
-				const first = list?.find((item) => item.s >= walkS * HURRY_SHARE);
+				const first = list?.find((item) => item.s >= catchFromS(walkS, 60));
 				if (first?.row.trainNo) {
 					const id = `${leg.line}:${first.row.trainNo}`;
 					if (id !== ride.picked) ride.pickedSaw = false;
@@ -559,7 +562,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 				trainLeft: trainLeft ?? (zeroPlan ? leftStation(trackOf(zeroPlan), fromId) : null),
 				pickedDueS,
 				trainGone,
-				pickedMissing,
+				pickedMissing: lostPick,
 				listLength: list?.length ?? 0,
 				listFresh,
 				departsPassed: walkS <= 0 && !ride.backed && passedTime(leg.departs, now, 1)
@@ -1027,6 +1030,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			arrivalsFor: -1,
 			picked: null,
 			pickedSaw: false,
+			ringPick: null,
 			due: null,
 			arrivalsAt: 0,
 			missed: /* @__PURE__ */ new Set(),
@@ -1117,6 +1121,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		arrivalsFor: -1,
 		picked: null,
 		pickedSaw: false,
+		ringPick: null,
 		due: null,
 		arrivalsAt: 0,
 		missed: /* @__PURE__ */ new Set(),
