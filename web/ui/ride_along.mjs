@@ -1,5 +1,5 @@
 import { serverUrl } from "../lib/server_url.mjs";
-import { BOARD_GIVE_UP_MS, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferS, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle, walkedToBoarding } from "../lib/ride-along.mjs";
+import { BOARD_GIVE_UP_MS, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferS, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle, walkedToBoarding } from "../lib/ride-along.mjs";
 // web/ui/ride_along.mts
 var BUS_ARRIVALS_MS = 3e4;
 var BUS_MISS_MS = 3e4;
@@ -545,6 +545,24 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 				ride.train = null;
 				draw();
 				return;
+			}
+			const listed = new Set((ride.arrivals ?? []).map((row) => row.trainNo));
+			for (const id of mapArrived(lineTracks(leg), leg.stations)) {
+				const trainNo = id.slice(leg.line.length + 1), plan = planOf(id);
+				if (listed.has(trainNo) || ride.missed.has(trainNo) || !plan) continue;
+				if (!arrivalFits({
+					line: leg.line,
+					direction: leg.direction ?? "",
+					destination: plan.t?.destination ?? null,
+					trainNo
+				}, leg, trackOf(plan).seqIds, (id) => byId.get(id)?.name)) continue;
+				if (walkS <= 60) {
+					ride.train = ride.picked = id;
+					ride.due = null;
+					advance();
+					return;
+				}
+				ride.missed.add(trainNo);
 			}
 			for (const trainNo of arrivedEarly((list ?? []).map((item) => item.row), walkS, leg.from)) ride.missed.add(trainNo);
 			if (!ride.zeroSince && !trainGone) {
