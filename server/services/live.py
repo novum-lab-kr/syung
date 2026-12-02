@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import urllib.error
 from collections import defaultdict
@@ -477,6 +478,7 @@ class SubwayLiveService:
         self.forward_lock = threading.Lock()
         self.forward_seen: dict[TrainKey, Row] = {}   # forward_only 의 기억(두 피드를 섞은 뒤)
         self.position_lock = threading.Lock()
+        self.record_lock = threading.Lock()   # 위치 기록 파일 쓰기(save_positions)는 한 번에 하나
         self.position_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
         self.position_used: dict[str, Any] = {"day": "", "calls": 0}
         self.position_seen: dict[str, float] = {}   # line -> last time a request asked for it (lines being watched now)
@@ -563,11 +565,16 @@ class SubwayLiveService:
         overlay_positions 와 같은 기준) 그 노선은 넣지 않는다 — 위치가 없다고 진짜 행까지 빼지 않게. 출발 전에 미리 나오는
         다음 운행(next_trips)과 아직 안 다니는 열차(idle)는 위치 피드에 그 번호로 없을 수 있어 같이 넣는다."""
         roster: dict[str, set[str]] = {}
+        due = [line for line in self.config.ghost_lines
+               if (c := self.position_cache.get(line)) is None or time.time() - c[0] >= self.config.position_seconds]
+        if len(due) > 1:
+            # 1~9호선을 하나씩 읽으면 ALL 응답(self.lock 을 쥔 채)이 노선 수만큼 늦는다 — 같이 읽어 가장 느린 한 번만큼만
+            with ThreadPoolExecutor(max_workers=len(due)) as pool:
+                list(pool.map(self.probe_position, due))
+        elif due:
+            self.probe_position(due[0])
         for line in self.config.ghost_lines:
             cached = self.position_cache.get(line)
-            if cached is None or time.time() - cached[0] >= self.config.position_seconds:
-                self.probe_position(line)
-                cached = self.position_cache.get(line)
             if cached is None or time.time() - cached[0] > 2 * self.config.position_seconds:
                 continue
             numbers = {t["trainNo"] for t in cached[1] if t["line"] == line}
@@ -687,8 +694,10 @@ class SubwayLiveService:
         record_station_probe(record, self.config.station_probe_dir)
 
     def save_positions(self, data: Row) -> None:
-        """event-stamped records: build_live_timing.py learns rush-hour pace from them."""
-        record_positions(data, self.config.burst_dir)
+        """event-stamped records: build_live_timing.py learns rush-hour pace from them.
+        한 번에 하나씩(_ghost_roster 가 여러 노선을 같이 읽는다 — 같은 날 파일에 두 스레드가 섞어 쓰면 줄이 끊긴다)."""
+        with self.record_lock:
+            record_positions(data, self.config.burst_dir)
 
     def _position_ttl(self, line: str, ttl: float, now: float) -> float:
         """`ttl`, stretched when the budget left would not last until midnight with every line watched

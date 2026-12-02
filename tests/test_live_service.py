@@ -686,5 +686,34 @@ class LiveServiceTest(unittest.TestCase):
         self.assertEqual(seen(self.service(source)), ["6301", "7088", "7141", "7243", "7301"])
         self.assertEqual(source.calls, ["all"])
 
+    def test_ghost_lines_default_to_lines_1_to_9_read_together(self):
+        # 사용자 결정 2026-12-02: 위치 피드로 유령 거르기를 1~9호선 모두에. ALL 을 받을 때(self.lock 을 쥔 채) 노선을 하나씩 읽으면
+        # 응답이 노선 수만큼 늦는다 — 같이 읽는다(두 노선이 서로를 기다려야 넘어가는 문: 하나씩 읽으면 시간이 다 돼 실패).
+        with patch.dict("os.environ", {}, clear=False) as environ:
+            environ.pop("SUBWAY_LIVE_GHOST_LINES", None)
+            self.assertEqual(SubwayConfig.from_env().ghost_lines, [f"{n}호선" for n in range(1, 10)])
+
+        def row(train, line_id, station):
+            return {"subwayId": line_id, "btrainNo": train, "statnNm": station, "statnId": station, "bstatnNm": "종점",
+                    "updnLine": "하행", "arvlCd": "99", "barvlDt": "240", "arvlMsg2": "", "arvlMsg3": station,
+                    "recptnDt": STAMP, "trainLineNm": f"종점행 - {station}방면"}
+
+        gate = threading.Barrier(2, timeout=2)
+
+        class TwoLines(FakeSource):
+            def fetch_line(self, line):
+                gate.wait()   # 다른 노선 읽기가 같이 돌고 있어야 넘어간다
+                trains = {"3호선": ("1003", "3201"), "7호선": ("1007", "7243")}[line]
+                return self._result(line, {"realtimePositionList": [position_row(trains[1], "역", line=trains[0])]})
+
+        source = TwoLines(all_result={"realtimeArrivalList": [
+            row("3201", "1003", "교대"), row("3999", "1003", "교대"),    # 3999 · 7141 은 위치 피드에 없다(유령)
+            row("7243", "1007", "먹골"), row("7141", "1007", "먹골")]})
+        service = self.service(source, ghost_lines=["3호선", "7호선"])
+        seen = sorted(a["trainNo"] for station in ("교대", "먹골") for a in service.snapshot_arrivals(station)["arrivals"])
+        self.assertEqual(seen, ["3201", "7243"])
+        self.assertEqual(sorted(source.calls), ["3호선", "7호선", "all"])
+
+
 if __name__ == "__main__":
     unittest.main()
