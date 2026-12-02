@@ -478,6 +478,48 @@ class LiveServiceTest(unittest.TestCase):
         service.snapshot_arrivals.assert_called_once_with("먹골")
         self.assertEqual(service.snapshot.call_count, 2)
 
+    def test_arrivals_drop_rows_past_their_eta(self):
+        # 2026-12-02 7호선 먹골 하행: 7141 「4분 후 (공릉)」이 eta · 메시지 그대로 recptnDt 만 새로 찍혀 30분 넘게
+        # 줄지 않았다(실제 열차 7203 … 은 위치 피드에만 있었다). 하계 7209 「3분 후 (노원)」은 받은 시각이 9분 넘게 지난 채 남았다.
+        base = datetime(2026, 10, 10, 11, 44)
+
+        def row(train, station, eta, message, where, stamp, *, direction="하행", code="99"):
+            return {"subwayId": "1007", "btrainNo": train, "statnNm": station, "statnId": station,
+                    "bstatnNm": "온수" if direction == "하행" else "장암", "updnLine": direction,
+                    "arvlCd": code, "barvlDt": str(eta), "arvlMsg2": message, "arvlMsg3": where,
+                    "recptnDt": stamp.strftime("%Y-%m-%d %H:%M:%S"), "trainLineNm": f"온수행 - {where}방면"}
+
+        def payload(minutes):
+            stamp = base + timedelta(minutes=minutes)
+            return {"realtimeArrivalList": [
+                row("7141", "먹골", 240, "4분 후 (공릉)", "공릉", stamp),   # 멈춘 행
+                row("7143", "먹골", 600, "10분 후 (노원)", "노원", stamp),   # 멈춘 행(eta 가 길어 늦게 빠진다)
+                # 살아 있는 열차: 움직여 eta 가 줄어든다
+                row("7160", "먹골", 600 - minutes * 30, f"{10 - minutes // 2}분 후 (중화)", "중화", stamp, direction="상행"),
+                # 종착역에 서 있는 열차: 역에 있는 행(code 1)은 오래 그대로여도 남는다
+                row("7150", "장암", 600, "장암 도착", "장암", stamp, code="1"),
+                row("7209", "먹골", 180, "3분 후 (노원)", "노원", base - timedelta(minutes=4)),   # 받은 시각이 오래된 행
+            ]}
+
+        source = FakeSource()
+        service = self.service(source)
+        seen = {}
+        for minutes in (0, 6, 10, 16):
+            source.all_result, service.all_cache = payload(minutes), None
+            seen[minutes] = sorted(a["trainNo"] for a in service.snapshot_arrivals("먹골")["arrivals"])
+        self.assertEqual(seen[0], ["7141", "7143", "7160", "7209"])
+        self.assertEqual(seen[6], ["7141", "7143", "7160"], "7209: 받은 시각 + eta 3분 + 5분이 지났다")
+        self.assertEqual(seen[10], ["7143", "7160"], "7141: 4분 후 + 5분이 지나도 그대로")
+        self.assertEqual(seen[16], ["7160"], "7143: 10분 후 + 5분이 지나도 그대로")
+        self.assertEqual([a["trainNo"] for a in service.snapshot_arrivals("장암")["arrivals"]], ["7150"])
+        # station_probe 가 나란히 남기는 원본은 그대로
+        _, raw = service.cached_station("먹골")
+        self.assertEqual(sorted(a["trainNo"] for a in raw), ["7141", "7143", "7160", "7209"])
+        # 내용이 바뀌면(다시 움직이면) 그때부터 다시 센다
+        moved = payload(18)
+        moved["realtimeArrivalList"][0].update(barvlDt="180", arvlMsg2="3분 후 (공릉)")
+        source.all_result, service.all_cache = moved, None
+        self.assertIn("7141", [a["trainNo"] for a in service.snapshot_arrivals("먹골")["arrivals"]])
 
 if __name__ == "__main__":
     unittest.main()

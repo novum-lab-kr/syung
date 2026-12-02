@@ -24,6 +24,7 @@ if TYPE_CHECKING:   # 타입만
 
     Row = dict[str, Any]   # 바깥 API · 응답의 JSON 한 줄(열차 · 도착 행)
     TrainKey = tuple[str, str]   # (노선, 열차 번호)
+    ArrivalKey = tuple[str, str, str, str]   # 역 도착 줄 한 행: (역 이름 키, 노선, 열차 번호, 방향)
 
 PACE_RESERVE, MAX_PACE_SECONDS = 60, 600
 PROBE_RESERVE = 100   # 이상 감지의 위치 피드 확인은 지도 몫(position_reserve)보다 이만큼 더 남았을 때만
@@ -345,6 +346,54 @@ def index_arrivals(payload: Row) -> dict[str, list[Row]]:
     return out
 
 
+# 역 도착 줄(index_arrivals)에서 낡은 행 거르기 — fresh_arrivals
+OVERDUE_SECONDS = 300   # 다가오는 행이 처음 보인 때 + eta 를 이만큼 넘겨도 그대로면 낡은 행
+ARRIVAL_KEEP_SECONDS = 3600   # 행 기억을 두는 시간(멈춘 자료는 빠졌다가 같은 내용으로 다시 나온다)
+_COMING_CODES = ("3", "4", "5", "99")   # 아직 그 역에 없다: 전역 출발 · 진입 · 도착, 운행 중("N분 후")
+
+
+def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]) -> dict[str, list[Row]]:
+    """역 도착 줄에서 이미 왔어야 할 열차를 말하는 행을 뺀다(지도 위치 · station_probe 는 원본 그대로).
+
+    다가오는 행(전역 · "N분 후")이 같은 내용(code · eta · 메시지 · 지금 역)으로 처음 보인 때부터 eta + OVERDUE_SECONDS 넘게
+    그대로면 뺀다 — 지금은 같은 노선의 가장 새 recptnDt.
+    - 2026-12-02 7호선 먹골 하행 7141 「4분 후 (공릉)」: 서울 구간 7111~7151 이 eta · 메시지 그대로 recptnDt 만 받을 때마다
+      새로 찍혀(12:52~13:47 넘게) 줄이 recptnDt 부터 eta 를 세니 「4분 후」가 줄지 않았다. 그 번호들은 위치 피드에 없었고
+      실제로는 7203 · 7205 · 7207 이 먹골을 지났다. 같은 recptnDt 묶음에 진짜 열차(인천 구간 7179~)도 섞여 와 묶음으로는 못 가른다.
+    - 하계 7209 「3분 후 (노원)」 recptnDt 13:11:12 가 13:20 넘어서도 남아 「곧 도착」으로 보였다(7209 는 먹골에 있었다).
+    같은 날 3 · 5 · 7호선 전 역과 종착역들을 44번 받아 보니 위 유령 번호와 이 규칙에 걸린 1호선 0612(종로3가 「전역 도착」 —
+    위치 피드도 종각 13:36 에 멈춤) · 7호선 7215(하계, 7209 와 같은 꼴)를 빼면 eta 를 넘겨 그대로 남은 것은 가장 길어야
+    163초(9호선 9607 — 중앙보훈병원에서 서 있었다). 역에 서 있는 행(0 · 1 · 2)은 종착역에서 10~19분 그대로인 게 정상이라
+    (여주 · 대화 · 하남검단산 · 마천) 보지 않는다."""
+    newest: dict[str, str] = defaultdict(str)
+    for rows in stations.values():
+        for row in rows:
+            newest[row["line"]] = max(newest[row["line"]], str(row.get("receivedAt") or ""))
+
+    def overdue(key: str, row: Row) -> bool:
+        stamp = str(row.get("receivedAt") or "")
+        slot: ArrivalKey = (key, row["line"], row["trainNo"], row["direction"])
+        content = (row["code"], row["eta"], row["message"], row["where"])
+        seen = memory.get(slot)
+        since = seen["since"] if seen and seen["content"] == content else stamp
+        memory[slot] = {"content": content, "since": since, "stamp": stamp}
+        eta, start, now = row["eta"], _kst(since), _kst(newest[row["line"]])
+        return (row["code"] in _COMING_CODES and isinstance(eta, int) and eta > 0 and start is not None and now is not None
+                and (now - start).total_seconds() > eta + OVERDUE_SECONDS)
+
+    out: dict[str, list[Row]] = {}
+    for key, rows in stations.items():
+        kept = [row for row in rows if not overdue(key, row)]
+        if kept:
+            out[key] = kept
+    # 오래 안 보인 행의 기억은 버린다(가장 새 recptnDt 기준)
+    top = _kst(max(newest.values(), default=""))
+    if top:
+        for slot in [s for s, seen in memory.items() if (old := _kst(seen["stamp"])) is None or (top - old).total_seconds() > ARRIVAL_KEEP_SECONDS]:
+            del memory[slot]
+    return out
+
+
 class SubwayLiveService:
     """실시간 지하철: 전 노선 한 번 받기(ALL) 캐시 · 노선별 위치 덧씌우기 · 하루 호출 수. 옛 subway_live_proxy 의 전역 상태 주인."""
 
@@ -364,6 +413,7 @@ class SubwayLiveService:
         self.next_trips: set[tuple[str, str]] = set()   # normalize_arrivals: overlay_positions 가 빼는 다음 운행
         self.idle: set[tuple[str, str]] = set()   # not running yet (normalize_arrivals); kept off position-feed lines
         self.last_seen: dict[TrainKey, Row] = {}   # stabilize 의 기억
+        self.arrival_seen: dict[ArrivalKey, Row] = {}   # fresh_arrivals 의 기억(역 도착 줄 행마다 그 내용이 처음 보인 때)
         self.forward_lock = threading.Lock()
         self.forward_seen: dict[TrainKey, Row] = {}   # forward_only 의 기억(두 피드를 섞은 뒤)
         self.position_lock = threading.Lock()
@@ -438,7 +488,10 @@ class SubwayLiveService:
         self.all_ok_at, self.all_error_since = time.time(), None
         fetched_at = datetime.now(timezone.utc).isoformat()
         lines, self.next_trips, self.idle = normalize_arrivals(payload)
-        return {"fetchedAt": fetched_at, "lines": stabilize(lines, self.last_seen), "stations": index_arrivals(payload)}
+        stations = index_arrivals(payload)
+        # stations: 지도 역 도착 줄(낡은 행을 뺀 것) · rawStations: 원본 그대로(station_probe 가 역 하나 자료와 나란히 남긴다)
+        return {"fetchedAt": fetched_at, "lines": stabilize(lines, self.last_seen),
+                "stations": fresh_arrivals(stations, self.arrival_seen), "rawStations": stations}
 
     def snapshot_arrivals(self, name: str) -> Row:
         """Arrivals at one station from the cached all-lines call (fetching it if the cache is cold)."""
@@ -544,7 +597,7 @@ class SubwayLiveService:
             if self.all_cache is None:
                 return None
             data = self.all_cache[1]
-            return data["fetchedAt"], data.get("stations", {}).get(station_key(name), [])
+            return data["fetchedAt"], data.get("rawStations", {}).get(station_key(name), [])
 
     def save_station_probe(self, record: Row) -> None:
         record_station_probe(record, self.config.station_probe_dir)
