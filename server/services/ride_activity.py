@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, cast
@@ -309,6 +309,12 @@ class RideActivityService:
                                          self.config.bundle_id, self.config.sandbox)
             except ApnsError as error:   # 열쇠가 틀렸다 — 꺼 둔다(값은 찍지 않는다)
                 print(f"ride activity push off: {error}", flush=True)
+            else:   # 켜졌는지 · 어느 APNs 서버인지 운영 로그로 알 수 있게(값은 찍지 않는다)
+                print(f"ride activity push on: {'sandbox' if self.config.sandbox else 'production'}", flush=True)
+        elif pusher is None:   # 열쇠가 없어 꺼졌다 — 빠진 환경 변수 이름만
+            missing = [name for name, value in (("APNS_KEY_FILE", self.config.key_pem), ("APNS_KEY_ID", self.config.key_id),
+                                                ("APNS_TEAM_ID", self.config.team_id)) if not value]
+            print(f"ride activity push off: missing {' '.join(missing)}", flush=True)
         self.rail = rail
         self.clock = clock
         self.wake = threading.Event()   # 새로 맡기면 다음 차례를 바로
@@ -411,12 +417,15 @@ class RideActivityService:
                     aps["alert"] = {**alert[1], "sound": "default"}   # Live Activity 는 sound 를 alert 안에 둔다
                 jobs.append((activity.activity_id, activity.token, content, {"aps": aps}, done, alert[0] if alert else None))
         sent = 0
+        failed: list[PushResult] = []
         for activity_id, token, content, payload, done, alert_key in jobs:
             try:
                 result = cast("Pusher", self.pusher).send_live_activity(token, payload)
             except (ApnsError, OSError, ValueError) as error:   # 이 건만 실패로 — 다른 건은 계속 보낸다(토큰 · 내용은 찍지 않는다)
                 result = PushResult(0, type(error).__name__)
             sent += int(result.ok)
+            if not result.ok:
+                failed.append(result)
             with self._lock:
                 activity = self._activities.get(activity_id)
                 if activity is None or activity.token != token:
@@ -429,7 +438,16 @@ class RideActivityService:
                     activity.failures += 1
                 if (done and result.ok) or result.gone or activity.failures >= MAX_FAILURES:
                     del self._activities[activity_id]
+        if jobs:   # 보낸 차례만 한 줄 — 운영 로그로 푸시가 닿는지 본다(토큰 · id · 내용은 찍지 않는다)
+            print(push_summary(sent, failed), flush=True)
         return sent
+
+
+def push_summary(sent: int, failed: list[PushResult]) -> str:
+    """한 차례 보내기 결과 한 줄: 'ride activity push: 2 ok · 1 failed (410 Unregistered x1)'. APNs 상태 · 까닭만."""
+    reasons = Counter(f"{result.status} {result.reason}".strip() for result in failed)
+    detail = ", ".join(f"{reason} x{count}" for reason, count in sorted(reasons.items()))
+    return f"ride activity push: {sent} ok · {len(failed)} failed" + (f" ({detail})" if detail else "")
 
 
 def _next_leg(activity: Activity, now: float) -> None:
