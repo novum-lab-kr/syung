@@ -177,12 +177,17 @@ export function talkKind(arrivalS:number, walkS:number):TalkKind {
   if (spare < 600) return 'easy';
   return 'free';
 }
+// 탈 수 있다고 고른 열차(뛰어서 타는 것 포함 — catchFromS)에는 못 탐 한마디를 쓰지 않는다 → 서두르기
+const runKind = (kind:TalkKind):TalkKind => kind === 'miss' ? 'hurry' : kind;
 // 칸 안에서 돌려 쓴다(turn: 카드가 바뀔 때마다 하나씩 느는 수)
 export const talkLine = (kind:TalkKind, turn:number):string => { const lines = TALK[kind]; return lines[Math.abs(turn) % lines.length]!; };
 
-// 기다리는 열차 고르기: 걸어서 못 타는 열차(평소 걷는 시간의 80% 전에 오는 것)는 빼고 그다음부터
-export function catchable(arrivalsS:readonly number[], walkS:number):{ missed:boolean; next:number[] } {
-  const sorted = [...arrivalsS].sort((first, second) => first - second), next = sorted.filter(arrival => arrival >= walkS * HURRY_SHARE);
+// 탈 수 있는 열차의 남은 초 아래 끝: 평소 걷는 시간의 80%(HURRY_SHARE) · 지하철은 들어올 때 남은 걷기가 runS(RUN_S 1분) 이하여도 탄다(뛰어서 — arriveOutcome 과 같은 기준).
+//  둘이 어긋나면 승강장 90초 가운데 30 ~ 90초 사이에 들어오는 열차는 고르지도 놓치지도 않아, 역에 와 있어도 안 태우고 「다음 열차」만 보였다(2026-12-02 사용자 「쟈철 와있는데 자동으로 안태우네」)
+export const catchFromS = (walkS:number, runS = 0):number => Math.min(walkS * HURRY_SHARE, walkS - runS);
+// 기다리는 열차 고르기: 걸어서 못 타는 열차(평소 걷는 시간의 80% 전에 오는 것 — 지하철은 runS 로 뛰어서 타는 것까지 넣는다)는 빼고 그다음부터
+export function catchable(arrivalsS:readonly number[], walkS:number, runS = 0):{ missed:boolean; next:number[] } {
+  const from = catchFromS(walkS, runS), sorted = [...arrivalsS].sort((first, second) => first - second), next = sorted.filter(arrival => arrival >= from);
   return {missed: next.length < sorted.length, next};
 }
 
@@ -352,12 +357,12 @@ export function waitText(legs:readonly RideLeg[], index:number, walkS:number, ar
   const parts:string[] = [];
   parts.push(walkS > 0 ? `걸어서 ${minutes(walkS)}분` : `${legs[index]?.type === 'bus' ? '정류장' : '승강장'} 도착`);   // 버스는 정류장(2026-11-07 사용자 시험)
   if (!arrivalsS?.length) return {say: gone ? talkLine('miss', turn) : null, sub: parts.join(' · ')};   // 놓친 열차 말고는 아직 모름
-  const caught = catchable(arrivalsS, walkS), missed = caught.missed || gone, [first, second] = caught.next;
-  const leg = legs[index], noun = leg?.type === 'bus' ? `${leg.route}번` : '열차';   // 버스는 「472번 3분 뒤」(2026-11-07 사용자 결정)
+  const leg = legs[index];
+  const caught = catchable(arrivalsS, walkS, leg?.type === 'ride' ? RUN_S : 0), missed = caught.missed || gone, [first, second] = caught.next;
+  const noun = leg?.type === 'bus' ? `${leg.route}번` : '열차';   // 버스는 「472번 3분 뒤」(2026-11-07 사용자 결정)
   if (first !== undefined) parts.push(firstTrainText(first, missed, arrived, noun));
   if (second !== undefined) parts.push(missed && !arrived ? `그다음 ${minutes(second)}분 뒤` : `다음 ${minutes(second)}분 뒤`);
-  const kind = missed || first === undefined ? 'miss' : talkKind(first, walkS);
-  return {say: talkLine(kind, turn), sub: parts.join(' · ')};
+  return {say: talkLine(missed || first === undefined ? 'miss' : runKind(talkKind(first, walkS)), turn), sub: parts.join(' · ')};
 }
 
 function firstTrainText(firstS:number, missed:boolean, arrived:boolean, noun:string):string {
@@ -519,6 +524,14 @@ export function ringEnded(track:PlanTrack | null, stations:readonly number[], ri
 export function ringSuccessor(tracks:readonly { id:string; track:PlanTrack }[], stations:readonly number[], ringId:number, seen:ReadonlySet<string>):string | null {
   const rest = stations.slice(Math.max(0, stations.indexOf(ringId)));
   return boardedPick(tracks.filter(({id}) => !seen.has(id)), rest);
+}
+// 기다리는 중: 고른 열차가 탈 역에 오기 전에 성수에서 번호가 바뀔 열차인가 — 지도 예측 차례가 성수에서 끝나고 탈 역이 차례에 없다(행선지 「성수」 열차 · 성수 다음 역들에서 기다릴 때).
+//  이런 열차는 성수에서 곧 올 열차 줄에서 빠졌다가 1 ~ 2분 뒤 새 번호로 다시 나온다(2026-12-02 건대입구 내선: 3170 이 11:39:48 빠짐 → 3206 이 11:41:28 「전역 출발」).
+//  빠진 것을 「올 때가 지나 사라짐 · 줄에서 빠짐」(trainGone · boardNow pickedMissing)으로 보면 탈 시각이 지난 갈아타기에서 그 순간 새로 고른 뒤 열차(아직 한양대 쪽)를
+//  탄 것으로 넘겼다(2026-12-02 사용자 「건대에서 갈아타려고 기다리는데 갑자기 왜 한양대 지하철 위에서 타고있지」)
+export function ringSwapAhead(track:PlanTrack, fromId:number, nameOf:(id:number) => string | undefined):boolean {
+  const last = track.seqIds[track.seqIds.length - 1];
+  return last !== undefined && !track.seqIds.includes(fromId) && nameOf(last) === RING_SWAP_STATION;
 }
 // 이번 역 줄 바로 뒤가 같은 구간의 역 줄인가(갈아타기 줄 · 다른 구간이면 달리는 표시를 하지 않는다)
 function nextIsStop(rows:readonly RideListRow[], at:number):boolean {

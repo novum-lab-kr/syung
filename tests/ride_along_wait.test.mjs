@@ -69,8 +69,8 @@ test('역에 닿아 넘기면 남은 길 0 — 승강장 90초만(예전: 길에
   const exit11 = {type: 'walk', seconds: 269, metres: 374, label: '시청역 11번 출구까지', path: walkLeg.path}, plan = [exit11, rideLeg()];
   const before = 111 / (374 / (269 - 90)) + STATION_ACCESS_S;   // 그때 셈: 남은 길 ÷ 평소 걸음(374m ÷ (269 − 90)초) + 승강장
   assert.equal(Math.round(before), 143, '고치기 전 값(남은 길 111m 를 그대로 둠)');
-  // 기록의 「다음 열차 4분 뒤」는 그 앞 열차(143 × 0.8 = 114초 안쪽 — 기록에 초는 없어 100초로 둔다)를 못 탄다고 뺀 것
-  assert.equal(waitText(plan, 1, before, [100, 240, 3960], 0).sub, '걸어서 2분 · 다음 열차 4분 뒤 · 그다음 66분 뒤', '기록 카드와 같은 글');
+  // 기록의 「다음 열차 4분 뒤」는 그 앞 열차(143 × 0.8 = 114초 안쪽 — 기록에 초는 없어 80초로 둔다 · 2026-12-02 부터는 143 − 60 = 83초 안쪽이어야 못 탐)를 못 탄다고 뺀 것
+  assert.equal(waitText(plan, 1, before, [80, 240, 3960], 0).sub, '걸어서 2분 · 다음 열차 4분 뒤 · 그다음 66분 뒤', '기록 카드와 같은 글');
   assert.equal(boardWalkS(plan, 0, 0), STATION_ACCESS_S, '남은 길 0 이면 승강장 90초만');
   assert.equal(waitText(plan, 1, STATION_ACCESS_S, [100, 240, 3960], 0).sub, '걸어서 2분 · 열차 2분 뒤 · 다음 4분 뒤', '앞 열차도 탈 수 있다(90 × 0.8 = 72초 넘게 남음)');
 });
