@@ -897,7 +897,7 @@ const hasTrain=(id:string)=>planner.plans.some(p=>p.id===id);
 function needBus(){if(!busLayer)throw Error('버스 층이 아직 없다');return busLayer}
 function appActions(){return {
   setTheme:(choice:string)=>theme.choose(choice),
-  setPadding:(bottom:number)=>{appPad=bottom;appSheetLift=bottom;liftAppNotice();if(!rider.ride&&!sheetUI.following&&!sheetUI.followBus)map.easeTo({padding:{top:0,bottom,left:0,right:0},duration:300})},   // 따라가는 중이면 다음 프레임이 이 값으로
+  setPadding:(bottom:number)=>{appPad=bottom;appSheetLift=bottom;liftAppNotice();if(!rider.ride&&!sheetUI.following&&!sheetUI.followBus&&!rideAlong.repad())map.easeTo({padding:{top:0,bottom,left:0,right:0},duration:300})},   // 따라가는 중이면 다음 프레임이 이 값으로 · 타고 가기로 내 위치를 따라가면 새 패딩으로 내 위치에 다시 맞춘다(패딩만 옮기면 출발 때의 내 위치 이동이 끊긴다 — ui/ride_along repad)
   watchTrain:(id:string)=>{clearInterval(watchTimer);sheetUI.sheetTrain=id;watchMiss=0;watchTimer=setInterval(watchTick,1000);watchTick();map.triggerRepaint()},
   unwatchTrain:()=>{clearInterval(watchTimer);sheetUI.sheetTrain=null;sheetUI.following=null;appFollow();map.triggerRepaint()},   // 웹 시트 닫기처럼 열차 따라가기도 놓는다
   followTrain:(id:string)=>{if(!hasTrain(id))throw Error('지금 지도에 없는 열차');sheetUI.sheetTrain=id;follow(id);appFollow()},

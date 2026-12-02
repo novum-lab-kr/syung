@@ -133,6 +133,12 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   const step = () => ride ? ride.steps[ride.at]! : null;
   const legAt = (index:number) => ride?.legs[index];
   const freshFix = () => fix && Date.now() - fix.t < FIX_FRESH_MS ? fix.spot : null;
+  // 카메라를 옮길 내 위치: 위치를 받는 중이면 마지막 위치(앱 위치 대역은 5 m 움직여야 새로 준다 — 서 있으면 30초가 지나도 그 자리다 · 2026-12-02),
+  //  꺼져 있었으면 30초 안의 것만. fixWatch: fix 가 지금 켜진 위치 받기에서 왔나(타고 가기가 켠 위치 받기의 첫 위치 전에는 꺼 두기 전의 옛 위치다)
+  let fixWatch = false;
+  const knownFix = () => fix && fixWatch && geolocate._watchState !== 'OFF' ? fix.spot : freshFix();
+  // 출발 · 이어 가기 때 옮긴 자리(위치가 아직 없을 때의 걷는 길 처음 — 그 단계 동안만 · repad 가 새 패딩으로 다시 맞춘다)
+  let aim:{ at:number; spot:LngLat } | null = null;
   // 내림 판정(2026-11-26 — 중화에서 내렸는데 계속 열차를 따라감): 지금 타는 구간 · 열차마다 따로 센다(구간 · 열차가 바뀌면 처음부터)
   //  sawLeg: 탄 열차 예측에 이 구간 역이 보인 적 있다(rideOver) · offFixes: 내릴 역에서 열차와 떨어진 새 위치 수(offTrainFixes) · fewest: 보여 준 가장 적은 남은 정거장
   //  ringSeen: 탄 2호선 열차 예측이 성수에서 끝난 때 지도에 있던 같은 노선 열차(null = 아직 안 끝남 — ringEnded · 그 밖의 새 번호를 이어 탈 열차로 고르는 중)
@@ -163,6 +169,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const spot:LngLat = [event.coords.longitude, event.coords.latitude], nowMs = Date.now();
     const repeat = !!fix && fix.spot[0] === spot[0] && fix.spot[1] === spot[1];
     fix = {spot, t: nowMs, newAt: repeat ? fix!.newAt : nowMs};
+    fixWatch = true;
     if (!ride) return;
     offTrack(fix.spot);
     // 같은 좌표 되풀이는 새 위치가 아니다(2026-11-26 사용자 결정 A · ①): 붙든 동안 열차를 따라갔는지 · 탄 뒤 탄 역에 남았는지 셀 거리가 없다
@@ -179,7 +186,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const {x, y} = map.project([spot[0], spot[1]]), box = map.getContainer(), width = box.clientWidth, height = box.clientHeight - pad().bottom;
     return x < width * EDGE_SHARE || x > width * (1 - EDGE_SHARE) || y < height * EDGE_SHARE || y > height * (1 - EDGE_SHARE);
   }
-  const locate = () => { if (geolocate._watchState === 'OFF') { turnedOn = true; geolocate.trigger(); } };
+  const locate = () => { if (geolocate._watchState === 'OFF') { turnedOn = true; fixWatch = false; geolocate.trigger(); } };
   const unlocate = () => {
     if (!turnedOn) return;
     turnedOn = false;
@@ -803,7 +810,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     draw();
     startTimers();
     // 내 위치로(아직 없으면 걷는 길 처음으로 — 위치가 오면 내 위치로)
-    const walkPath = legs[0]?.type === 'walk' ? legs[0].path : null, spot = freshFix() ?? walkPath?.[0];
+    const walkPath = legs[0]?.type === 'walk' ? legs[0].path : null, spot = knownFix() ?? walkPath?.[0];
+    aim = spot ? {at: ride.at, spot} : null;
     if (spot) map.easeTo({center: [...spot], zoom: Math.max(map.getZoom(), FOLLOW_ZOOM), padding: pad(), duration: 700});
   }
   // 바깥(앱 다리 rideBegin)에서 온 경로로 출발: 타고 가기에 쓸 칸이 빠졌으면 아무것도 바꾸지 않고 던진다(타던 길도 그대로 · lib ridePlanProblem)
@@ -834,8 +842,21 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     startTimers();
     tick();
     // 걷기 · 기다리기는 내 위치(아직 없으면 지금 걷는 길 처음)로 — 지하철을 타는 중이면 따라가기 루프가 탄 열차로 옮긴다
-    const walkPath = now.kind === 'walk' ? (legAt(now.leg) as { path?:LngLat[] } | undefined)?.path : null, spot = freshFix() ?? walkPath?.[0];
+    const walkPath = now.kind === 'walk' ? (legAt(now.leg) as { path?:LngLat[] } | undefined)?.path : null, spot = knownFix() ?? walkPath?.[0];
+    aim = spot && step()?.kind !== 'ride' ? {at: ride.at, spot} : null;
     if (spot && step()?.kind !== 'ride') map.easeTo({center: [...spot], zoom: Math.max(map.getZoom(), FOLLOW_ZOOM), padding: pad(), duration: 700});
+  }
+  // 앱 카드 · 시트 높이가 바뀜(본체 setPadding): 걷기 · 기다리기 · 버스를 따라가는 중이면 내 위치(없으면 출발 때 옮긴 자리)를 새 패딩 위 가운데로 다시 옮기고 true.
+  //  패딩만 옮기면(easeTo padding) 막 시작한 내 위치 이동이 끊겨 경로 전체 보기에 남았다 — 「이 길로 출발」 뒤 앱이 시트를 닫고 카드를 그리며 곧바로 보낸다.
+  //  다음 위치가 와야(서 있으면 한참) 내 위치로 갔다(2026-12-02 사용자 「한참있다가 내위치로가네」).
+  //  지하철을 타는 중(따라가기 프레임이 새 패딩으로 잡는다) · 도착 · 따라가기를 놓았으면 false — 본체가 패딩만 옮긴다
+  function repad():boolean {
+    const current = step();
+    if (!ride || !current || !following || infoOn || current.kind === 'done' || (current.kind === 'ride' && legAt(current.leg)?.type === 'ride')) return false;
+    const spot = knownFix() ?? (aim?.at === ride.at ? aim.spot : null);
+    if (!spot) return false;
+    map.easeTo({center: [...spot], zoom: Math.max(map.getZoom(), FOLLOW_ZOOM), padding: pad(), duration: 600});
+    return true;
   }
   function stop() {
     if (!ride) return;
@@ -843,7 +864,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (log?.recording) log.end('그만둠', logInfo());   // 도착 뒤 ✕ 는 이미 끝냈다
     stopTimers();
     clearTimeout(doneTimer); doneTimer = 0;
-    ride = null; painted = ''; shown = null;
+    ride = null; painted = ''; shown = null; aim = null;
     keep();
     legState(null);
     setInfo(false);
@@ -883,5 +904,5 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   };
   // 개발 도구(가짜 GPS · web/dev/fake_gps)가 경로를 따라 재생할 거리: 구간 · 지금 단계 · 붙든(없으면 짐작 · 탄) 열차 · 붙들었나(열차가 들어와 탈 수 있다)
   const devPlay = () => { const current = step(); return ride && current ? {legs: ride.legs, step: current, train: ride.train} : null; };
-  return {start, startChecked, resume, stop, tapTrain, rideTrain, devPlay, get active() { return !!ride; }, get followingTrain() { return followingTrain(); }, get infoScreen() { return infoOn; }, get stationIds() { return stationIds(); }};
+  return {start, startChecked, resume, stop, repad, tapTrain, rideTrain, devPlay, get active() { return !!ride; }, get followingTrain() { return followingTrain(); }, get infoScreen() { return infoOn; }, get stationIds() { return stationIds(); }};
 }
