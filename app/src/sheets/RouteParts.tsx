@@ -214,7 +214,14 @@ function useStickBottom(card: { current: ComponentRef<typeof View> | null }, ena
   const shift = scroll && frame && maxUp > 0
     ? scroll.scrollY.interpolate({ inputRange: [frame.bottom - scroll.stickBottom - maxUp, frame.bottom - scroll.stickBottom], outputRange: [-maxUp, 0], extrapolate: 'clamp' })
     : 0;
-  return { shift, barHeight, measure, measureBar: (event: { nativeEvent: { layout: { height: number } } }) => setBarHeight(event.nativeEvent.layout.height) };
+  // 붙은 단추 줄 아래 띠(홈바 자리 · endPad)를 덮는 칸 — 웹은 그 띠가 브라우저 도구 막대에 가려 안 보이지만 앱은 화면 끝까지 시트라 카드 글이 비쳤다
+  // (2026-12-02 사용자 「밑에 봉은사역 하차 보이는데 버튼 위치가 왜 위로 올라가있어?」). 덮개는 카드 맨 아래에 붙어 있다가,
+  // 단추 줄이 띠 높이보다 더 위로 붙으면 같이 올라가 늘 [단추 줄 아래 끝, 몸통 아래 끝]을 덮는다(= translateY min(0, shift + endPad))
+  const endPad = scroll?.endPad ?? 0;
+  const coverShift = typeof shift === 'number'
+    ? Math.min(0, shift + endPad)
+    : Animated.add(shift, endPad).interpolate({ inputRange: [-1, 0], outputRange: [-1, 0], extrapolateLeft: 'extend', extrapolateRight: 'clamp' });
+  return { shift, coverShift, endPad, barHeight, measure, measureBar: (event: { nativeEvent: { layout: { height: number } } }) => setBarHeight(event.nativeEvent.layout.height) };
 }
 
 // 붙은 단추 줄 뒤 바탕(웹 .jp.on .jp-go): control 50% + blur(2px) 를 위 40px 동안 투명 → .35(16) → .8(30) → 불투명(40)으로 마스크한 것.
@@ -279,6 +286,9 @@ export function RouteCard({ plan, on, onPick, note, onGo, onTicket }: RouteCardP
       ) : null}
       {on ? <StepList steps={plan.steps} /> : null}
       {on && note ? <Text accessibilityLiveRegion="polite" style={[styles.cardNote, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{note}</Text> : null}
+      {on && (onGo || onTicket) ? (
+        <Animated.View pointerEvents="none" style={[styles.cardActsCover, { height: stick.endPad, backgroundColor: theme.color.control, transform: [{ translateY: stick.coverShift }] }]} />
+      ) : null}
       {on && (onGo || onTicket) ? (
         <Animated.View onLayout={stick.measureBar} style={[styles.cardActs, styles.cardActsStuck, { transform: [{ translateY: stick.shift }] }]}>
           <StickFade color={theme.color.control} height={stick.barHeight} />
@@ -422,6 +432,7 @@ const styles = StyleSheet.create({
   cardNote: { marginTop: tokens.space[2] - 7, fontSize: tokens.text[14], lineHeight: 20 },
   cardActs: { flexDirection: 'row', gap: tokens.space[2], marginTop: tokens.space[2] - 7 },
   // 웹 .jp.on .jp-go: margin (space-2 − 32) −12 −12 · padding 40 space-3 space-3 · 아래 모서리 16(펼친 카드에만 단추가 있어 늘 이 모양)
+  cardActsCover: { position: 'absolute', zIndex: 1, left: 0, right: 0, bottom: 0, borderBottomLeftRadius: tokens.radius[16], borderBottomRightRadius: tokens.radius[16] },
   cardActsStuck: { zIndex: 1, marginTop: tokens.space[2] - 32, marginHorizontal: -tokens.space[3], marginBottom: -tokens.space[3], paddingTop: 40, paddingHorizontal: tokens.space[3], paddingBottom: tokens.space[3], borderBottomLeftRadius: tokens.radius[16], borderBottomRightRadius: tokens.radius[16], overflow: 'hidden' },
   cardAct: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
   cardGo: { flexGrow: 1.6 },
