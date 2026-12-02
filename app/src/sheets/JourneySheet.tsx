@@ -39,6 +39,7 @@ interface Props {
   events: readonly DayEvent[] | null;
   needEvents(): void;
   onStation(station: StationInfo): void;
+  onPlace(hit: PlaceHit): void;   // 검색에서 장소 하나를 골라 「고른 장소」 시트로 갈 때 — 지도를 그 자리로(웹 journey-ui placePicked 의 flyTo)
   showRoute(plan: Plan): void;
   clearRoute(): void;
   onClose(): void;
@@ -112,7 +113,7 @@ function EndDot({ theme, which, focused, small }: { theme: Theme; which: EndKind
   return <View style={[styles.dot, small ? styles.dotSmall : null, focused ? styles.dotFocused : null, { backgroundColor: from ? theme.color.syung : theme.color.syungInk, boxShadow: `0 0 0 2px ${from ? ring : theme.color.syung}` }]} />;
 }
 
-export function JourneySheet({ colors, center, myLocation, initial, memory, onMemory, events, needEvents, onStation, showRoute, clearRoute, onClose, onRide, onTicket }: Props) {
+export function JourneySheet({ colors, center, myLocation, initial, memory, onMemory, events, needEvents, onStation, onPlace, showRoute, clearRoute, onClose, onRide, onTicket }: Props) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const here = myLocation !== null;
@@ -300,7 +301,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   // 한쪽이 정해진 뒤 반대쪽 목록에서 고름 → 바로 경로
   function pickOther(hit: PlaceHit) {
     const fixed = search.fixed;
-    if (!fixed) { setPlaceHit(hit); setStage('picked'); return; }
+    if (!fixed) { setPlaceHit(hit); setStage('picked'); onPlace(hit); return; }
     const fixedEnd = picked.current[fixed.end];
     if (fixedEnd && Math.abs(fixedEnd.lat - hit.lat) < 0.0003 && Math.abs(fixedEnd.lng - hit.lng) < 0.0003) { setNotice('출발과 도착이 같아요'); return; }
     const name = endName(hit);

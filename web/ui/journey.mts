@@ -32,6 +32,7 @@ export interface JourneyMapDeps {
   stationTrack:(line:string, station:StationLike, reach:number)=>Position[];   // 그 역을 지나는 선로 한 줄(앞 · 뒤로 reach m) — 역 안 걷기가 따라간다
   cityViaduct:{ routeOpacity(focus:boolean):unknown; deckFade():unknown }; sheetPad:()=>number;   // (둘 다 MapLibre 식 — 그대로 paint 에 넣는다)
   journeyCasingPaint:()=>object; journeyRidePaint:()=>object; journeyStopPaint:()=>object; live:JourneyLive;
+  unlockLocation?:()=>void;   // 경로 전체를 보일 때 내 위치 따라가기를 푼다(점은 그대로 · 본체 — 안 주면 아무것도 안 함)
 }
 
 // 역 안 걷기(승강장 점 ↔ 출구): 역 안 통로 자료가 없어 그 역의 선로를 따라 출구에서 가장 가까운 선로 위 점까지 간 뒤 출구로 꺾는다.
@@ -65,7 +66,7 @@ export function insideWalk(track:readonly Position[], platform:Position, exit:Po
   if(direct<25||to.distance>=direct*.8||along>direct*2+60)return straight;
   return way.filter((point,i)=>i===0||metres(way[i-1]!,point)>.5);   // 겹친 점 정리
 }
-export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,stationTrack,cityViaduct,sheetPad,journeyCasingPaint,journeyRidePaint,journeyStopPaint,live}:JourneyMapDeps){
+export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,stationTrack,cityViaduct,sheetPad,journeyCasingPaint,journeyRidePaint,journeyStopPaint,live,unlockLocation}:JourneyMapDeps){
   // 길찾기 route on the map: walking dashed, rides along the line's track, in the line's colour
   function rideCoords(line:string,ids:number[]):Position[]{
     const out:Position[]=[];
@@ -138,7 +139,9 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
   // MapLibre 는 fitBounds 의 padding 에 지도에 남은 padding(따라가기 카메라가 jumpTo 로 둔 시트 높이)을 더한다 — 그대로 주면 시트 높이가
   // 두 번 빠져 높은 시트에서 '들어갈 자리 없음'으로 아무것도 안 했다(2026-10-12 덕배: 곧 올 버스 따라가기 뒤 노선 전체로 안 돌아옴). 남은 만큼 빼서 준다
   // right: 오른쪽 여백(데스크톱 서랍 옆 승차권 경로 고르기 — 서랍 너비만큼, 기본 40)
-  function fitRoute(bottom:number,right=40):void{if(!routeBounds)return;const p:Partial<PaddingOptions>=map.getPadding?.()||{},less=(v:number,k:keyof PaddingOptions)=>Math.max(0,v-(p[k]||0));
+  // 내 위치 따라가기(GeolocateControl ACTIVE_LOCK)는 손으로 움직일 때만 풀리고 fitBounds 는 줌이 바뀌어(isZooming) 안 풀린다 — 그대로 두면 다음 위치에
+  //  카메라가 내 위치로 돌아갔다(2026-12-02 사용자 「경로 선택하면 전체 경로 보여줬다가 바로 내 위치로」 · 가짜 GPS 는 1초마다라 곧바로). 경로를 보일 땐 먼저 푼다
+  function fitRoute(bottom:number,right=40):void{if(!routeBounds)return;unlockLocation?.();const p:Partial<PaddingOptions>=map.getPadding?.()||{},less=(v:number,k:keyof PaddingOptions)=>Math.max(0,v-(p[k]||0));
     map.fitBounds(routeBounds,{padding:{top:less(90,'top'),bottom:less(bottom,'bottom'),left:less(40,'left'),right:less(right,'right')},maxZoom:16,pitch:0,duration:800})}
   function clearRoute(){displayedRoute=null;routeData=null;live.busLayer?.clearSelection({journey:true});routeBounds=null;if(map.getSource('journey'))map.getSource<GeoJSONSource>('journey')!.setData({type:'FeatureCollection',features:[]});focusRoute(false)}   // bus: clear journey selection with its route
   const veilColor=()=>document.documentElement.dataset.theme==='dark'?'#0b0c0e':'#fbfaf4';

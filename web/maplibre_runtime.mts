@@ -413,13 +413,17 @@ geolocateButton?.addEventListener('click',ev=>{const cls=geolocateButton.classLi
   ev.stopImmediatePropagation();if(cls.contains('maplibregl-ctrl-geolocate-waiting')||!lastFix)return;
   map.fitBounds(maplibregl.LngLatBounds.fromLngLat(new maplibregl.LngLat(lastFix.longitude,lastFix.latitude),lastFix.accuracy),{maxZoom:16,bearing:map.getBearing()},{geolocateSource:true});   // 라이브러리가 위치를 받을 때 옮기는 것과 같게
 },true);
+// 내 위치 따라가기만 푼다(위치 받기 · 점은 그대로 · 단추는 「지도를 움직여 둔」 모양 — 누르면 다시 따라간다): 라이브러리가 손으로 움직였을 때(_onMoveStart) 하는 것과 같게.
+//  경로를 보일 때(ui/journey fitRoute) — fitBounds 는 줌이 바뀌어 라이브러리가 안 풀어 다음 위치에 내 위치로 돌아갔다(2026-12-02)
+function unlockLocation(){const control=geolocate as unknown as {_watchState:string};if(control._watchState!=='ACTIVE_LOCK')return;
+  control._watchState='BACKGROUND';geolocateButton?.classList.add('maplibregl-ctrl-geolocate-background');geolocateButton?.classList.remove('maplibregl-ctrl-geolocate-active')}   // trackuserlocationend 같은 알림은 듣는 곳이 없어 내지 않는다
 geolocate.on('error',e=>{if(autoLocating){autoLocating=false;return}if(myLocation&&e.code!==1)return;   // 이미 위치를 받는 중의 일시 오류(정확한 위치로 계속 받으면 가끔 난다)는 알리지 않는다 — 권한 거부만
   updateLiveNotice('위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.')});
 // First visit: fly to where the viewer is (inside the 수도권 only; elsewhere, or without permission,
 // keep the whole-network view). Asks once for location; after that the browser remembers the answer.
 const METRO_AREA:[number,number,number,number]=[126.3,36.8,127.9,38.3];
 map.once('load',()=>{
-  if(!navigator.geolocation||appMapMode())return;   // 앱 지도 모드: 앱이 위치를 직접 구한다(expo-location) — 웹뷰가 권한 창을 켤 때마다 띄우지 않게
+  if(!navigator.geolocation)return;   // 앱 지도 모드도 같다(2026-12-02 「동의하면 gps 바로 켜서 내 위치」 · 웹과 같게): navigator.geolocation 은 앱 대역(app/src/map/webGeolocation.ts)이라 앱 동의 시트 → OS 권한으로 이어지고 웹뷰 권한 창은 뜨지 않는다
   // 이 기기에서 처음이면 브라우저 권한 앞에 동의 시트부터(앱과 같게) — 동의한 기기만 자동으로 옮긴다(취소면 묻지 않고 그대로 · 다음 방문에 다시 묻는다)
   void locationConsent.ensure().then(ok=>{if(!ok)return;navigator.geolocation.getCurrentPosition(pos=>{
     const {longitude:x,latitude:y}=pos.coords,[w,s,e,n]=METRO_AREA;
@@ -521,7 +525,7 @@ function xrayPlatforms(X:XrayPack,inV:(x:number,y:number)=>boolean,m:number,unit
 function xrayTrains(X:XrayPack,out:XrayBox[],inV:(x:number,y:number)=>boolean,m:number,unit:number,zoom:number){
   const bodyPx=trainBodyPx(zoom),lane=cityViaduct.train(zoom,bodyPx).lanePx;
   // 미리 거르기는 간격 맞추기 상자(한 화면 · 1 km 여백 — trainPose 가 방금 맞춤)로: 두 역 사각형은 휜 선로를 다 못 덮어 좁은 상자면 화면 안 열차가 빠진다
-  for(const plan of planner.plans){const pose=trainPose(plan);if(!nearBox(plan,pose.dist,spacedBox)||!journeyMap.trainShown(plan,pose.dist))continue;const q=trainMid(plan,pose.dist);if(!inV(q.x,q.y))continue;   // 길찾기에 숨긴 열차는 건물 뒤 비침도 없다
+  for(const plan of planner.plans){const pose=trainPose(plan);if(!nearBox(plan,pose.dist,spacedBox)||!routeTrainShown(plan,pose.dist))continue;const q=trainMid(plan,pose.dist);if(!inV(q.x,q.y))continue;   // 길찾기에 숨긴 열차는 건물 뒤 비침도 없다
     const half=(trainIcon()?bodyPx*TRAIN_ICON_RATIO*unit:Math.max(plan.cars*plan.carMetres*m,TRAIN_MIN_PX*unit))/2,a=trackPoint(plan,pose.dist-half),e=trackPoint(plan,pose.dist+half);
     out.push({id:'t'+plan.id,ax:a.x,ay:a.y,bx:e.x,by:e.y,z0:q.h-X.trainBelowM*m,z1:q.h+X.trainAboveM*m,w:X.trainHalfWidthM*m+(Math.abs(q.off||0)+lane+bodyPx)*unit,m})}}
 // 켬 · 끔: 설정 창 버튼(이 기기에 저장) — 처음 읽을 때 주소 #prebuild · #noprebuild 가 먼저, 아무것도 없으면 휴대폰 끔 · 컴퓨터 켬
@@ -696,7 +700,7 @@ const sheetUI=createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,lan
   live:{get frameMs(){return frameMs()},get journey(){return journey},get routeBounds(){return journeyMap.routeBounds},get busLayer(){return busLayer},get rider(){return rider},get rideFollow(){return rideAlong.followingTrain},get stopRide(){return stopRide},get appMode(){return !!appBridge},get appPad(){return appBridge?appPad:null}}});   // 아래 시트 · 따라가기
 const {sheet,sheetBody,followBtn,openSheetView,closeSheet,sheetBusy,sheetPad,trainLngLat,follow,followBusStart,followSoon}=sheetUI;
 followQuiet=()=>!!(sheetUI.following||sheetUI.followBus);   // 시트 따라가기 동안 이름표 fade 끄기(위 labelFade)
-const journeyMap=createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,stationTrack,cityViaduct,sheetPad,journeyCasingPaint,journeyRidePaint,journeyStopPaint,
+const journeyMap=createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,stationTrack,cityViaduct,sheetPad,journeyCasingPaint,journeyRidePaint,journeyStopPaint,unlockLocation,
   live:{get busLayer(){return busLayer},get eventLayer(){return eventLayer},get crowdLayer(){return crowdLayer},get settings(){return modeCtl.settings()},get stationAlpha(){return stationAlpha},set stationAlpha(v){stationAlpha=v}}});   // 여정 지도 표시
 const {rideCoords,showRoute,fitRoute,clearRoute,setSubwayOff,setRouteOpacity,focusRoute}=journeyMap;
 // 승차권 경로 지도에서 보기(user/account — 늦게 받는다)와 길찾기 · 버스 노선은 지도의 여정 자리를 같이 쓴다: 한쪽이 그리면 다른 쪽 막대 · 길을 치운다(ticketRouteGone)
@@ -727,7 +731,7 @@ if(location.hash.includes('fps')){const o=document.createElement('pre');o.style.
 map.on('movestart',e=>{if(rider.ride&&e.originalEvent)stopRide(false)});   // 끌기 · 확대 · 돌리기: 사람이 카메라를 잡으면 내려요
 
 const popups=createPopups({map,maplibregl,planner,colors,age,destLabel,trainPose,trackPoint,mercStop,TRAIN_MIN_PX,TRAIN_ICON_RATIO,trainIcon,trainBodyPx,canRide,laneOffsetPx,cityViaduct,seatPickerHTML,seatLabel,rideRows,rider,openSheetView,follow,sheetUI,sheetBody,followBtn,
-  live:{trainShown:(p,d)=>journeyMap.trainShown(p,d),get settings(){return modeCtl.settings()},get trainsEnabled(){return trainsEnabled},get subwayOff(){return journeyMap.subwayOff},get exits(){return exits},get feed(){return feed},get crowd(){return crowdLayer}}});   // 열차 · 역 정보창, 열차 고르기, 실시간 알림
+  live:{trainShown:(p,d)=>routeTrainShown(p,d),get settings(){return modeCtl.settings()},get trainsEnabled(){return trainsEnabled},get subwayOff(){return journeyMap.subwayOff},get exits(){return exits},get feed(){return feed},get crowd(){return crowdLayer}}});   // 열차 · 역 정보창, 열차 고르기, 실시간 알림
 const {trainState,riderState,trainNow,showTrainPopup,pickTrain,liveNotice,updateLiveNotice,arrivalText,arrivalRank,showStationPopup}=popups;
 // 타고 가기: 걷기 → 기다리기 → 타기 → 도착 카드(지도 위 열차를 누르면 탄 열차 바로잡기 — 같은 노선이면 시트를 열지 않는다)
 // devRideLog: 타고 가기 기록기(개발자 회원만 쌓고 보낸다 — 2026-12-01 · 앱 지도 모드는 만들지 않아 늘 null) · rideDeveloper: 개발자 회원인가(user/account 가 알린다 · Known: 알린 적 있나)
@@ -770,7 +774,11 @@ const hexRGB3=(v:string)=>[parseInt(v.slice(1,3),16)/255,parseInt(v.slice(3,5),1
 // footprints (a ray through a building always crosses one); walls along tile edges lie inside
 // the building, so they hide nothing it would not.
 // 열차 그리기 · 건물 깊이(web/trains/draw.mjs): 바뀌는 값은 그때그때 읽게 getter 로 넘긴다
-const trainLive:TrainLive={trainShown:(p,d)=>rideAlong.rideTrain(p)||journeyMap.trainShown(p,d),get coveredFrom(){return drawerCover()},   // 타고 가는 열차는 늘 보인다(ui/ride_along)
+// 길찾기 경로를 보는 동안(타고 가기 전 · 승차권 경로 보기도)은 움직이는 열차 · 버스를 모두 숨긴다(2026-12-02 사용자 「전체 경로 보여줄 때 지하철이나 버스 지도에서 보여주는 건 빼자」 · A안 「오키」).
+//  경로 선 · 역 · 정류장은 그대로. 타고 가기 동안은 전처럼 내 방향 열차 · 탄 열차(journey trainShown · rideAlong.rideTrain). 버스 노선 고르기(busSelection)는 그 노선 버스가 보인다
+function routeBrowsing(){const shown=journeyMap.displayedRoute;return !!shown&&!shown.busSelection&&!rideAlong.active}
+function routeTrainShown(plan:TrainPlan,dist:number){return !routeBrowsing()&&journeyMap.trainShown(plan,dist)}
+const trainLive:TrainLive={trainShown:(p,d)=>rideAlong.rideTrain(p)||routeTrainShown(p,d),get coveredFrom(){return drawerCover()},   // 타고 가는 열차는 늘 보인다(ui/ride_along)
 get kitReady(){return kitReady},get RideTrack(){return RideTrack},get CoasterTrain(){return CoasterTrain as TrainLive['CoasterTrain']},get TurtleShips(){return TurtleShips as TrainLive['TurtleShips']},get UnitConvoy(){return UnitConvoy as TrainLive['UnitConvoy']},get SkyUnits(){return SkyUnits as unknown as TrainLive['SkyUnits']},unitLength:k=>UNIT_SHAPES[k]?.len??1,get myLocation(){return meHidden?null:(me.shown()||myLocation) as LngLat|null},get trainsEnabled(){return trainsEnabled},get subwayOff(){return journeyMap.subwayOff},get settings(){return modeCtl.settings()},get sunTrainShadow(){return sunTrainShadow},get following(){return sheetUI.following},get easing(){return sheetUI.easing},get rider(){return rider},get rideFollow(){return rideAlong.followingTrain},get ridingAlong(){return rideAlong.active},get riding(){return riding}};
 const TrainLayer=trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_PX,TRAIN_ICON_RATIO,cityViaduct,laneOffsetPx,maplibregl,trainPose,trackPoint,trainMid,trainNear,mercStop,blendShift,lastPose,toRide,hexRGB,colors,fromRide,coasterCarFrame,smooth,sunPosition,followSoon,trainFrameSoon,TRAIN_FPS,live:trainLive});
 const BuildingDepth=buildingDepthClass({cityOn,map,PHONE,maplibregl,live:trainLive});
@@ -841,7 +849,7 @@ map.on('load',()=>{
    if(geoGroup)geoGroup.append(eventCtrl);else map.addControl({onAdd:()=>{const group=document.createElement('div');group.className='maplibregl-ctrl maplibregl-ctrl-group';group.append(eventCtrl);return group},onRemove:()=>eventCtrl.remove()},'top-right');
    drawEventButtons()}
   // bus: below subway lines, using the existing detail sheet and settings controls.
-  busLayer=createBusLayer({map,phone:PHONE,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),frameMs,requestRender:()=>trainFrameSoon(0),getExitCoordinates:()=>Object.values(exits).flat() as unknown as ReturnType<BusDeps['getExitCoordinates']&{}>,onSelect:view=>{   // bus: redraw only the train canvas; reserve exit pillars
+  busLayer=createBusLayer({map,phone:PHONE,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),frameMs,requestRender:()=>trainFrameSoon(0),vehiclesOff:routeBrowsing,getExitCoordinates:()=>Object.values(exits).flat() as unknown as ReturnType<BusDeps['getExitCoordinates']&{}>,onSelect:view=>{   // bus: redraw only the train canvas; reserve exit pillars
     if(appBridge){sheetUI.following=null;sheetUI.followBus=null;return appBus(view)}   // 앱 지도 모드: 웹 시트 대신 앱에(busTap · busUpdate)
     // 시트 몸통은 화면 조각(bus/sheet_view.tsx)이 그린다 — 다시 그릴 때 시트 안에 초점이 있었으면 옛 innerHTML 때처럼 제목으로(옛 글자는 브라우저가 고쳐 쓴 글자와 늘 달라 정류장 시트는 매번 갈아 끼웠다)
     sheetUI.following=null;sheetUI.followBus=null;sheetUI.sheetTrain=null;followBtn.hidden=true;const token=openSheetView(body=>{drawBusSheet(body,view);return ()=>clearBusSheet(body)},'bus');

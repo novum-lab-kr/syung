@@ -1,7 +1,7 @@
 // 타고 가기 기다리기 카드 — 승강장 도착 · 열차 도착 · 지하에서 위치가 끊겨 기다리기로(계획서 2026-11-06 「기다리기 카드」)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXIT_NEAR_M, LOST_FIX_MS, LOST_NEAR_M, RUN_S, STATION_ACCESS_S, arriveOutcome, arrivedEarly, boardWalkS, lostUnderground, nearBoarding, nearestM, pickedArrived, waitText } from '../web/lib/ride-along.mts';
+import { EXIT_NEAR_M, LOST_FIX_MS, LOST_NEAR_M, RUN_S, STATION_ACCESS_S, arriveOutcome, arrivedEarly, boardWalkS, lostUnderground, nearBoarding, nearestM, WAIT_EXIT_NEAR_M, WAIT_NEAR_M, walkedToBoarding, pickedArrived, waitText } from '../web/lib/ride-along.mts';
 
 const walkLeg = {type: 'walk', seconds: 300, metres: 240, label: '시청역 5번 출구까지', path: [[126.977, 37.566], [126.979, 37.566]]};
 const rideLeg = (extra = {}) => ({type: 'ride', line: '2호선', from: '시청', to: '강남', departs: '08:10', arrives: '08:40', direction: '외선', stops: 12, wait: 120, stations: [201, 202, 203], ...extra});
@@ -60,6 +60,18 @@ test('어느 출구든: 가장 가까운 출구 거리 · 출구 50m 안이면 �
   assert.equal(nearBoarding({goalM: 400, stationM: 300, exitM: null}), false, '출구 자료가 없으면 예전대로');
   assert.equal(nearBoarding({goalM: 90, stationM: null, exitM: null}), true, '정한 출구(길 끝) 100m 그대로');
   assert.equal(nearBoarding({goalM: 400, stationM: 95, exitM: null}), true, '역 한가운데 100m 그대로');
+});
+
+// 걷기 → 기다리기만 더 가까이(2026-12-02 사용자 · 아테나 추천값): 길 끝 · 역 한가운데 30m · 아무 출구 20m — 놓침 · 내렸다 · 끊김은 nearBoarding(100m · 50m) 그대로
+test('걷기 → 기다리기: 길 끝 · 역 30m · 출구 20m 안에서만', () => {
+  assert.equal(WAIT_NEAR_M, 30); assert.equal(WAIT_EXIT_NEAR_M, 20);
+  assert.equal(walkedToBoarding({goalM: 28, stationM: null, exitM: null}), true, '길 끝 28m');
+  assert.equal(walkedToBoarding({goalM: 45, stationM: null, exitM: null}), false, '길 끝 45m — 아직 걷기(예전 100m 면 넘어갔다)');
+  assert.equal(walkedToBoarding({goalM: 400, stationM: 25, exitM: null}), true, '역 한가운데 25m');
+  assert.equal(walkedToBoarding({goalM: 400, stationM: 60, exitM: null}), false, '역 한가운데 60m — 아직 걷기');
+  assert.equal(walkedToBoarding({goalM: 400, stationM: 300, exitM: 15}), true, '다른 출구 15m');
+  assert.equal(walkedToBoarding({goalM: 400, stationM: 300, exitM: 40}), false, '출구 40m — 아직 걷기(예전 50m 면 넘어갔다)');
+  assert.equal(nearBoarding({goalM: Infinity, stationM: 60, exitM: 40}), true, '놓침 · 내렸다 판정은 100m · 50m 그대로');
 });
 
 // 2026-11-07 사용자 결정: 역(출구 · 역 한가운데 · 길 끝)에 닿아 기다리기로 넘기면 남은 길 0, 승강장 90초만 그때부터 센다

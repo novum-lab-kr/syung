@@ -1,7 +1,10 @@
 // 경로 조각: web/components/{route_card,step_list,segmented,chip}.tsx 구조 그대로 + syung.css(.jp · .js · .jseg · .segmented · .jsk).
-import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import Svg, { Line } from 'react-native-svg';
+import { useContext, useEffect, useRef, useState, type ComponentRef, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewProps, type ViewStyle } from 'react-native';
+import MaskedViewClass from '@react-native-masked-view/masked-view';
+import { BlurView } from 'expo-blur';
+import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { SheetScrollContext } from '../components/Sheet';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
 import { BusFilledIcon, WalkIcon } from './icons';
@@ -193,15 +196,76 @@ function mixHex(ink: string, base: string, amount: number): string {
   return `#${[0, 1, 2].map(at => Math.round(channel(ink, at) * amount + channel(base, at) * (1 - amount)).toString(16).padStart(2, '0')).join('')}`;
 }
 
+// 펼친 카드의 단추 줄을 몸통 아래에 붙인다(웹 .jp.on .jp-go position:sticky bottom — 2026-12-02 사용자 「경로 상세 이 길로 출발 · 승차권 등록이 하단에만 — 웹처럼」).
+// RN 에는 sticky 가 없어 시트 몸통 스크롤 값으로 직접 옮긴다: 카드 아래 끝(= 단추 줄 제자리 아래 끝)이 붙을 자리보다 밑이면 그만큼 위로,
+// 단 카드 위 끝을 넘지는 않는다(sticky 가 담는 칸 밖으로 못 나가는 것과 같다). 자리는 카드 크기 · 몸통 안쪽 크기가 바뀔 때마다 다시 잰다
+function useStickBottom(card: { current: ComponentRef<typeof View> | null }, enabled: boolean) {
+  const scroll = useContext(SheetScrollContext);
+  const [frame, setFrame] = useState<{ top: number; bottom: number } | null>(null);
+  const [barHeight, setBarHeight] = useState(0);
+  const content = scroll?.content ?? null;
+  const measure = () => {
+    if (!enabled || !content || !card.current) return;
+    card.current.measureLayout(content, (_left, top, _width, height) => setFrame((before) => (before?.top === top && before.bottom === top + height ? before : { top, bottom: top + height })));
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 몸통 크기(version)가 바뀔 때마다 다시 잰다
+  useEffect(measure, [enabled, content, scroll?.version]);
+  const maxUp = frame ? frame.bottom - frame.top - barHeight : 0;
+  const shift = scroll && frame && maxUp > 0
+    ? scroll.scrollY.interpolate({ inputRange: [frame.bottom - scroll.stickBottom - maxUp, frame.bottom - scroll.stickBottom], outputRange: [-maxUp, 0], extrapolate: 'clamp' })
+    : 0;
+  // 붙은 단추 줄 아래 띠(홈바 자리 · endPad)를 덮는 칸 — 웹은 그 띠가 브라우저 도구 막대에 가려 안 보이지만 앱은 화면 끝까지 시트라 카드 글이 비쳤다
+  // (2026-12-02 사용자 「밑에 봉은사역 하차 보이는데 버튼 위치가 왜 위로 올라가있어?」). 덮개는 카드 맨 아래에 붙어 있다가,
+  // 단추 줄이 띠 높이보다 더 위로 붙으면 같이 올라가 늘 [단추 줄 아래 끝, 몸통 아래 끝]을 덮는다(= translateY min(0, shift + endPad))
+  const endPad = scroll?.endPad ?? 0;
+  const coverShift = typeof shift === 'number'
+    ? Math.min(0, shift + endPad)
+    : Animated.add(shift, endPad).interpolate({ inputRange: [-1, 0], outputRange: [-1, 0], extrapolateLeft: 'extend', extrapolateRight: 'clamp' });
+  return { shift, coverShift, endPad, barHeight, measure, measureBar: (event: { nativeEvent: { layout: { height: number } } }) => setBarHeight(event.nativeEvent.layout.height) };
+}
+
+// 붙은 단추 줄 뒤 바탕(웹 .jp.on .jp-go): control 50% + blur(2px) 를 위 40px 동안 투명 → .35(16) → .8(30) → 불투명(40)으로 마스크한 것.
+// 앱은 마스크(MaskedView · 알파 그라디언트) 안에 흐림(BlurView) + 바탕 50% 를 겹쳐 같게 그린다.
+// 흐림은 iOS 만 — Android 의 expo-blur 는 experimentalBlurMethod 를 켜야 흐려지는데 성능 부담이 커서 켜지 않는다(2026-12-02 아테나 결정 · 바탕 50% 만)
+// masked-view 0.3.2 의 타입 선언(NativeMethods 섞은 클래스)이 지금 TS 에서 JSX 부품으로 안 읽혀, 같은 props 모양으로만 좁혀 쓴다(실행은 그대로)
+const MaskedView = MaskedViewClass as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>;
+const STICK_BLUR = 12;   // expo-blur intensity — 웹 blur(2px)와 시뮬레이터에서 눈으로 맞춘 값(수치가 같은 단위가 아니다)
+function StickFade({ color, height }: { color: string; height: number }) {
+  if (height <= 40) return null;
+  const at = (px: number) => px / height;
+  const mask = (
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+      <Defs>
+        <LinearGradient id="jpGoMask" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset={0} stopColor="#000" stopOpacity={0} />
+          <Stop offset={at(16)} stopColor="#000" stopOpacity={0.35} />
+          <Stop offset={at(30)} stopColor="#000" stopOpacity={0.8} />
+          <Stop offset={at(40)} stopColor="#000" stopOpacity={1} />
+          <Stop offset={1} stopColor="#000" stopOpacity={1} />
+        </LinearGradient>
+      </Defs>
+      <Rect x={0} y={0} width="100%" height="100%" fill="url(#jpGoMask)" />
+    </Svg>
+  );
+  return (
+    <MaskedView style={StyleSheet.absoluteFill} pointerEvents="none" maskElement={mask}>
+      {Platform.OS === 'ios' ? <BlurView style={StyleSheet.absoluteFill} intensity={STICK_BLUR} tint="default" /> : null}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.5 }]} />
+    </MaskedView>
+  );
+}
+
 // 펼친 카드 맨 아래 한 줄(웹 route_card .jp-go): 「이 길로 출발」(타고 가기 · 넓게) · 「승차권 등록」(옆 회색). 단추가 없으면 그 칸이 빠진다
 interface RouteCardProps { plan: PlanView; on: boolean; onPick(): void; note?: string | undefined; onGo?: (() => void) | undefined; onTicket?: (() => void) | undefined }
 export function RouteCard({ plan, on, onPick, note, onGo, onTicket }: RouteCardProps) {
   const theme = useTheme();
   const dark = theme.name === 'dark';
+  const card = useRef<ComponentRef<typeof View>>(null);
+  const stick = useStickBottom(card, on && !!(onGo || onTicket));
   const minutes = <Text style={styles.minUnit}>분</Text>;
   return (
     // 펼친 카드는 안의 칩 단추를 스크린리더가 찾아가도록 묶지 않는다
-    <Pressable accessible={!on} accessibilityRole="button" accessibilityLabel={plan.aria} accessibilityState={{ expanded: on }} onPress={onPick} style={[styles.card, on ? { backgroundColor: theme.color.control } : null]}>
+    <Pressable accessible={!on} accessibilityRole="button" accessibilityLabel={plan.aria} accessibilityState={{ expanded: on }} onPress={onPick} ref={card} onLayout={stick.measure} style={[styles.card, on ? { backgroundColor: theme.color.control } : null]}>
       <View style={styles.cardTop}>
         <Text style={[styles.min, { color: theme.color.ink, fontFamily: theme.font.round }]}>
           {plan.duration.hours !== null ? <>{plan.duration.hours}<Text style={styles.minUnit}>시간</Text>{` ${plan.duration.minutes}`}{minutes}</> : <>{plan.duration.minutes}{minutes}</>}
@@ -223,7 +287,11 @@ export function RouteCard({ plan, on, onPick, note, onGo, onTicket }: RouteCardP
       {on ? <StepList steps={plan.steps} /> : null}
       {on && note ? <Text accessibilityLiveRegion="polite" style={[styles.cardNote, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{note}</Text> : null}
       {on && (onGo || onTicket) ? (
-        <View style={styles.cardActs}>
+        <Animated.View pointerEvents="none" style={[styles.cardActsCover, { height: stick.endPad, backgroundColor: theme.color.control, transform: [{ translateY: stick.coverShift }] }]} />
+      ) : null}
+      {on && (onGo || onTicket) ? (
+        <Animated.View onLayout={stick.measureBar} style={[styles.cardActs, styles.cardActsStuck, { transform: [{ translateY: stick.shift }] }]}>
+          <StickFade color={theme.color.control} height={stick.barHeight} />
           {onGo ? (
             <Pressable accessibilityRole="button" onPress={onGo} style={({ pressed }) => [styles.cardAct, styles.cardGo, { backgroundColor: theme.color.syung }, pressed && styles.cardActPressed]}>
               <Text style={[styles.cardActText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>이 길로 출발</Text>
@@ -235,7 +303,7 @@ export function RouteCard({ plan, on, onPick, note, onGo, onTicket }: RouteCardP
               <Text style={[styles.cardActText, { color: onGo ? theme.color.ink : theme.color.syungInk, fontFamily: theme.font.round }]}>승차권 등록</Text>
             </Pressable>
           ) : null}
-        </View>
+        </Animated.View>
       ) : null}
     </Pressable>
   );
@@ -363,6 +431,9 @@ const styles = StyleSheet.create({
   // 웹 .jp-note(14 / 20 · secondary · 위 8) · .jp-go(한 줄 · 사이 8 · 위 8) · .jp-go .rg-go(flex-grow 1.6) · 단추 46 높이 · 알약 · 16 둥근 글씨
   cardNote: { marginTop: tokens.space[2] - 7, fontSize: tokens.text[14], lineHeight: 20 },
   cardActs: { flexDirection: 'row', gap: tokens.space[2], marginTop: tokens.space[2] - 7 },
+  // 웹 .jp.on .jp-go: margin (space-2 − 32) −12 −12 · padding 40 space-3 space-3 · 아래 모서리 16(펼친 카드에만 단추가 있어 늘 이 모양)
+  cardActsCover: { position: 'absolute', zIndex: 1, left: 0, right: 0, bottom: 0, borderBottomLeftRadius: tokens.radius[16], borderBottomRightRadius: tokens.radius[16] },
+  cardActsStuck: { zIndex: 1, marginTop: tokens.space[2] - 32, marginHorizontal: -tokens.space[3], marginBottom: -tokens.space[3], paddingTop: 40, paddingHorizontal: tokens.space[3], paddingBottom: tokens.space[3], borderBottomLeftRadius: tokens.radius[16], borderBottomRightRadius: tokens.radius[16], overflow: 'hidden' },
   cardAct: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
   cardGo: { flexGrow: 1.6 },
   cardActPressed: { opacity: 0.85 },

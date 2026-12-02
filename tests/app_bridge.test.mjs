@@ -302,7 +302,7 @@ test('역 이름표를 누르면 그 역을 연다 — 아래 열차 · 버스 �
   assert.deepEqual(tapped, ['서울']);
 });
 
-// 앱 지도 모드에서 켜자마자 위치를 묻지 않는다: 본체의 첫 방문 위치 구간을 글자로 잘라 돌린다
+// 첫 방문 위치: 본체의 첫 방문 위치 구간을 글자로 잘라 돌린다(앱 지도 모드도 웹과 같다 — 2026-12-02 「동의하면 gps 바로 켜서 내 위치」)
 const firstVisitSource = sliceBetween(runtimeSource, "map.once('load',()=>{\n  if(!navigator.geolocation", '\n});');
 async function loadAndCountAsks({app, consent = true}) {
   let asks = 0, onLoad = null;
@@ -316,8 +316,9 @@ async function loadAndCountAsks({app, consent = true}) {
   return asks;
 }
 
-test('앱 지도 모드: 지도가 떠도 위치를 묻지 않는다(앱이 expo-location 으로 구한다 — 권한 창 없음)', async () => {
-  assert.equal(await loadAndCountAsks({app: true}), 0);
+test('앱 지도 모드: 웹과 같이 동의 뒤에 위치를 묻는다(navigator.geolocation 은 앱 대역 — 웹뷰 권한 창 없음) · 취소면 묻지 않는다', async () => {
+  assert.equal(await loadAndCountAsks({app: true}), 1);
+  assert.equal(await loadAndCountAsks({app: true, consent: false}), 0);
 });
 
 test('일반 웹: 첫 방문은 동의 시트 뒤에 위치를 묻는다 — 동의하면 한 번 · 취소면 묻지 않는다', async () => {

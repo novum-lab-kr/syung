@@ -136,13 +136,14 @@ export function installFakeGps():{ mount(deps:FakeGpsDeps):void } | null {
     setInterval(() => { if (on && playing) playTick(); emit(); paint(); }, TICK_MS);
 
     // ---- 패널(작게 · 왼쪽 위 머리띠 아래 · 웹 행사 칩 줄이 떠 있으면 그 아래(place) — 운영 syung.css 에 싣지 않으려고 모양은 여기 둔다)
-    //  앱 지도(#app — 머리줄은 웹뷰 밖)는 앱 네이티브 실시간 안내 줄(top 66 · 왼쪽 10 · 한두 줄 — app/src/app/index.tsx notice) 아래로 내린다 · 앱 행사 칩 줄(top 14 · 높이 36)과 아래 단추 · 타고 가기 카드(아래 116 위)는 안 닿는다
+    //  앱 지도(#app — 머리줄은 웹뷰 밖)는 앱 네이티브 행사 칩 줄(top 14 · 높이 36 + 안쪽 4×2 = 아래 끝 58 — app/src/components/EventKinds.tsx) 아래 8px(웹 CHIP_GAP 과 같은 틈) · 아래 단추 · 타고 가기 카드(아래 116 위)는 안 닿는다
+    //  옛 120px 은 앱 실시간 안내 줄(top 66 · 누르면 닫힘 — app/src/app/index.tsx notice) 밑이라 칩 줄과 틈이 62px 로 너무 내려가 보였다(2026-12-02 사용자) — 안내 줄이 뜬 동안은 창 윗부분을 덮는다
     const box = document.createElement('div');
     box.className = 'dev-fake-gps';
     // 모양은 지도 단추 묶음(.maplibregl-ctrl-group — 종이 바탕 · 선 · 그림자)과 메뉴 스위치(.switch)를 따른다 · 색 · 글자 · 간격은 tokens.css 변수라 다크도 같이 바뀐다
     box.innerHTML = `<style>
 .dev-fake-gps{position:fixed;left:10px;top:76px;z-index:9999;width:240px;box-sizing:border-box;overflow:hidden;background:var(--paper);color:var(--ink);border-radius:var(--radius-16);box-shadow:var(--shadow);font-size:var(--text-13);line-height:1.4}
-html[data-app=map] .dev-fake-gps{top:120px}
+html[data-app=map] .dev-fake-gps{top:66px}
 html[data-theme=dark] .dev-fake-gps{color-scheme:dark}
 .dev-fake-gps [data-act=fold]{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:40px;padding:0 var(--space-3);border:0;background:transparent;color:inherit;font:inherit;font-size:var(--text-14);font-weight:var(--weight-bold);text-align:left;cursor:pointer}
 .dev-fake-gps [data-part=body]{border-top:1px solid var(--rule)}

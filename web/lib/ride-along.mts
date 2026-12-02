@@ -690,6 +690,12 @@ export interface NearInput { goalM:number; stationM:number | null; exitM:number 
 // 기다리기로 넘길 만큼 가까운가: 길 끝 · 역 한가운데 100m(NEAR_M) 안이거나 아무 출구 50m 안(5초 머묾은 부르는 쪽이 센다)
 export const nearBoarding = ({goalM, stationM, exitM}:NearInput):boolean =>
   goalM <= NEAR_M || (stationM !== null && stationM <= NEAR_M) || atExit(exitM);
+// 걷기 → 기다리기만 더 가까이(2026-12-02 사용자 「50m도 큰 것 같기도」 · 아테나 추천값): 길 끝 · 역 한가운데 30m · 아무 출구 20m 안.
+//  놓침(leftWithoutMe) · 내렸다(offTrainFixes) · 위치 끊김(lostUnderground) · 버스 쪽은 위 nearBoarding · NEAR_M · EXIT_NEAR_M 그대로
+export const WAIT_NEAR_M = 30;
+export const WAIT_EXIT_NEAR_M = 20;
+export const walkedToBoarding = ({goalM, stationM, exitM}:NearInput):boolean =>
+  goalM <= WAIT_NEAR_M || (stationM !== null && stationM <= WAIT_NEAR_M) || (exitM !== null && exitM <= WAIT_EXIT_NEAR_M);
 // (가까워서 · 지하로 들어가 끊겨서 기다리기로 넘기면 남은 길은 0 으로 보고 승강장 90초만 그때부터 센다 — 2026-11-07 사용자 결정. 넘긴 자리의 남은 길은
 //  길 밖 위치를 길 위로 비춘 값이라 역 앞에서도 100m 넘게 남아 「걸어서 2분」 · 열차 놓침으로 보였다)
 
