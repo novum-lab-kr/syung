@@ -503,6 +503,16 @@ export function boardedPick(tracks:readonly { id:string; track:PlanTrack }[], st
   if (coming && (!best || best.spot >= 1)) return coming.id;
   return best?.id ?? null;
 }
+// 기다리는 동안 지도에서 탈 역에 들어와 서 있는 같은 노선 · 가는 방향 열차(구간 역 둘 넘게 차례대로 지나는 것 — goingAlong · 아직 탈 역을 떠나지 않음).
+//  곧 올 열차 줄은 한 방향에 두 칸뿐이라 멈춘 열차(2026-12-02 7호선 7141 — 12:52 공릉에서 멈춘 채 「4분 후」)가 칸을 차지하면 실제로 들어오는 열차가 줄에 아예 없다
+//  (그날 먹골 하행 7203 · 7205) — 줄에서만 고르면 지도에 와 있는 열차를 못 탔다. 부르는 쪽이 줄에 있는 열차는 빼고 쓴다
+export function mapArrived(tracks:readonly { id:string; track:PlanTrack }[], stations:readonly number[]):string[] {
+  const board = stations[0];
+  return tracks.flatMap(({id, track}) => {
+    const stops = goingAlong(track, stations);
+    return stops && board !== undefined && stops.now === board && !leftStation(track, board) ? [id] : [];
+  });
+}
 // 탄 역 바로 전 역을 지나 탄 역으로 오는 중인 열차의 탄 역까지 남은 거리(m — 같은 방향이 아니거나 아직 그 전이면 null)
 function comingTo(track:PlanTrack, stations:readonly number[]):number | null {
   const board = stations[0], next = stations[1];
