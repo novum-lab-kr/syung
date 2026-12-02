@@ -217,6 +217,24 @@ class ProgressTest(unittest.TestCase):
         box.service.tick()
         self.assertEqual(box.service.count(), 0)
 
+    def test_push_log_lines(self):
+        """운영 로그로 푸시가 닿는지 본다(2026-12-02 — 열쇠가 없어 꺼진 것을 로그로 몰랐다). 토큰 · id 는 안 찍는다."""
+        box = Harness()
+        box.service.register(body())
+        with mock.patch("builtins.print") as printed:
+            box.service.tick()
+            box.service.tick()   # 바뀐 것이 없으면 보내지 않고 찍지도 않는다
+        self.assertEqual([call.args[0] for call in printed.call_args_list], ["ride activity push: 1 ok · 0 failed"])
+        self.assertEqual(rides.push_summary(0, [PushResult(410, "Unregistered"), PushResult(0, "unreachable"),
+                                                PushResult(410, "Unregistered")]),
+                         "ride activity push: 0 ok · 3 failed (0 unreachable x1, 410 Unregistered x2)")
+        self.assertNotIn(TOKEN, str(printed.call_args_list))
+
+        with mock.patch("builtins.print") as printed:
+            service = rides.RideActivityService(ApnsConfig(key_id="ABCDEFGHIJ"))
+        self.assertFalse(service.enabled)
+        self.assertEqual(printed.call_args.args[0], "ride activity push off: missing APNS_KEY_FILE APNS_TEAM_ID")
+
 
 class AlertTest(unittest.TestCase):
     """내릴 역 바로 앞 역에서 한 번 소리 · 진동 알림(2026-12-01 사용자 「자고 있으면 깨워야」)."""
