@@ -12,11 +12,13 @@ import time
 import urllib.error
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any, cast
 
 from server.clock import KST, kst_today
 from server.config import SubwayConfig
 from server.sources.seoul_subway import SeoulSubwaySource, check_error
+from server.store import journey_data
 from server.store.records import record_positions, record_station_probe
 from server.store.subway_quota import SubwayQuotaFile
 
@@ -355,8 +357,89 @@ HOLD_REAL_SECONDS = 90   # 낡은 행만 와서 빈 줄에 직전 진짜 행을 
 _COMING_CODES = ("3", "4", "5", "99")   # 아직 그 역에 없다: 전역 출발 · 진입 · 도착, 운행 중("N분 후")
 
 
+FILL_MAX_AWAY = 3   # 빈 줄을 위치 피드로 채울 때 이만큼 정거장 안의 열차만
+FILL_MAX_ROWS = 2   # 한 줄(역 · 노선 · 방향)에 채우는 열차 수(웹 · 앱이 두 대씩 보인다)
+_FILL_NEAR = {"진입": "4", "도착": "5", "출발": "3"}   # 1정거장 전 열차의 위치 상태 → 도착 줄 code(전역 진입 · 도착 · 출발)
+_DIRECTION_LABEL = re.compile(r"<(상행|하행|내선|외선)>")
+
+
+@lru_cache(maxsize=1)
+def _stop_orders() -> dict[str, list[tuple[str | None, tuple[str, ...]]]]:
+    """노선마다 역 순서(capital-metro.json — 길찾기와 같은 자료): [(방향 표지 또는 None, 역 이름 키 차례)]. 급행 패턴은 뺀다."""
+    out: dict[str, list[tuple[str | None, tuple[str, ...]]]] = {}
+    try:
+        metro = journey_data.read(journey_data.METRO)
+    except (OSError, ValueError):
+        return out
+    names = {node["id"]: station_key(node["name"]) for node in metro.get("nodes", [])}
+    for line, patterns in (metro.get("lines") or {}).items():
+        for pattern in patterns:
+            if "급행" in str(pattern.get("name") or ""):
+                continue
+            label = _DIRECTION_LABEL.search(str(pattern.get("name") or ""))
+            stops = tuple(names.get(stop, "") for stop in pattern.get("stops", []))
+            out.setdefault(line, []).append((label.group(1) if label else None, stops))
+    return out
+
+
+def stations_away(train: Row, target: str) -> int | None:
+    """위치 피드 열차가 target 역(이름 키)까지 몇 정거장 전인가(1 ~ FILL_MAX_AWAY) — 확실하지 않으면 None.
+
+    같은 역이 두 번 없는 패턴은 앞뒤 두 방향 다 보고 행선이 target 이후에 있는 쪽만 믿는다(9호선 패턴 표지 <하행> 은 위치 피드
+    하행과 반대라 표지를 안 본다). 같은 역이 두 번 있는 패턴(2호선 순환)은 표지가 열차 방향과 같을 때 그 차례로만 센다. 표지도
+    없는 왕복 패턴(6호선 응암 순환)은 방향을 못 가려 안 쓴다. 패턴마다 답이 다르면(갈래) None. 2026-12-02 운영 위치 4번(40초
+    간격 · 1~9호선) 움직인 열차 688번을 이 규칙으로 세 보니 반대쪽 역을 앞이라고 한 적은 0번(6호선 · 2호선 지선 행선은 None)."""
+    here, goal, aim = station_key(train["station"]), station_key(train["destination"]), station_key(target)
+    if here in (goal, aim):
+        return None
+    found: set[int] = set()
+    for label, stops in _stop_orders().get(train["line"], []):
+        if len(set(stops)) == len(stops):
+            orders = (stops, stops[::-1])
+        elif label == train["direction"]:
+            orders = (stops,)
+        else:
+            continue
+        for order in orders:
+            for index, name in enumerate(order):
+                ahead = order[index + 1:index + 1 + FILL_MAX_AWAY]
+                if name == here and aim in ahead:
+                    away = ahead.index(aim) + 1
+                    if goal in order[index + away:]:
+                        found.add(away)
+    return found.pop() if len(found) == 1 else None
+
+
+def position_rows(key: str, line: str, direction: str, trains: list[Row], heading_like: Row) -> list[Row]:
+    """빈 줄(key 역 · 노선 · 방향)에 넣을 위치 피드 열차 행 — 가까운 순 FILL_MAX_ROWS 대. 분은 만들지 않는다(eta 0 · 메시지
+    「[N]번째 전역 (지금 역)」 · 1정거장 전은 「전역 진입 · 도착 · 출발」 — 8호선 원자료와 같은 꼴). 급행(안 서는 역이 있다) ·
+    전역 출발(아직 지금 역 앞) 열차는 뺀다. heading 의 「…방면」 은 빠진 행에서 빌린다(그 줄의 방향 이름)."""
+    _, _, toward = str(heading_like.get("heading") or "").partition("-")
+    toward = toward.strip()
+    near: list[tuple[int, Row]] = []
+    for train in trains:
+        if train["line"] != line or train["direction"] != direction or train["express"] or train["status"] not in _FILL_NEAR:
+            continue
+        away = stations_away(train, key)
+        if away is not None:
+            near.append((away, train))
+    near.sort(key=lambda item: item[0])
+    rows: list[Row] = []
+    for away, train in near[:FILL_MAX_ROWS]:
+        message = f"전역 {train['status']}" if away == 1 else f"[{away}]번째 전역 ({train['station']})"
+        rows.append({
+            "line": line, "direction": direction,
+            "heading": f"{train['destination']}행 - {toward}" if toward else f"{train['destination']}행",
+            "destination": train["destination"], "trainNo": train["trainNo"], "eta": 0, "message": message,
+            "where": train["station"], "code": _FILL_NEAR[train["status"]] if away == 1 else "99",
+            "express": False, "last": train["last"], "receivedAt": train["receivedAt"], "source": "position",
+        })
+    return rows
+
+
 def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row], held: dict[HoldKey, Row],
-                   wall: datetime, roster: dict[str, set[str]] | None = None) -> dict[str, list[Row]]:
+                   wall: datetime, roster: dict[str, set[str]] | None = None,
+                   positions: dict[str, list[Row]] | None = None) -> dict[str, list[Row]]:
     """역 도착 줄에서 이미 왔어야 할 열차를 말하는 행을 뺀다(지도 위치 · station_probe 는 원본 그대로).
 
     다가오는 행(전역 · "N분 후")이 같은 내용(code · eta · 지금 역 — 메시지 글자는 안 본다)으로 처음 보인 때부터 eta + OVERDUE_SECONDS 넘게
@@ -381,7 +464,10 @@ def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]
     - roster(노선 → 위치 피드 열차 번호, SubwayLiveService._ghost_roster)가 있는 노선은 번호가 거기 없는 행을 code 상관없이
       바로 뺀다 — eta + 5분을 기다리지 않는다(재시작 뒤 · 새 유령이 처음 나온 뒤 최대 15분 보이던 것). 2026-12-02 17:21~17:25
       7호선 위치 피드 12회에 유령 번호(70xx · 71xx)는 0, 군자 · 먹골 ±2정거장 열차는 늘 있었다(사용자 결정 (가): 거르기에만 —
-      빈 줄을 위치로 채우지 않는다). 받지 못했거나 모자란 노선은 roster 에 없다(위 규칙만)."""
+      빈 줄을 위치로 채우지 않는다 — 아래로 바뀜). 받지 못했거나 모자란 노선은 roster 에 없다(위 규칙만).
+    - positions(노선 → 위치 피드 열차, roster 와 같은 노선)가 있으면 낡은 행이 빠져 비고 들고 있던 직전 진짜 행도 없는 줄을
+      위치 피드 열차의 「[N]번째 전역 (지금 역)」 행으로 채운다(position_rows · 사용자 결정 2026-12-02 안 A — 분 추정 없음 ·
+      source "position"). 2026-12-02 군자 · 먹골 7호선은 유령을 거른 뒤 받기의 72% 가 빈 줄이었다."""
     rosters = roster or {}
     def stamp_of(row: Row) -> datetime | None:
         stamp = _kst(str(row.get("receivedAt") or ""))
@@ -427,10 +513,10 @@ def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]
     out: dict[str, list[Row]] = {}
     for key, rows in stations.items():
         kept: list[Row] = []
-        dropped: set[tuple[str, str]] = set()   # 이번에 낡은 행이 빠진 (노선, 방향)
+        dropped: dict[tuple[str, str], Row] = {}   # 이번에 낡은 행이 빠진 (노선, 방향) → 빠진 행 하나(방면 이름을 빌린다)
         for row in rows:
             if overdue(key, row):
-                dropped.add((row["line"], row["direction"]))
+                dropped[(row["line"], row["direction"])] = row
             else:
                 kept.append(row)
         live: dict[tuple[str, str], list[Row]] = defaultdict(list)
@@ -439,11 +525,15 @@ def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]
         for (line, direction), group_rows in live.items():
             held[(key, line, direction)] = {"at": wall, "rows": group_rows}
         # 낡은 행만 와서 줄이 빈 (노선, 방향)은 직전 진짜 행을 받은 그대로 잠깐 들고 있는다(recptnDt 도 그대로라 화면이 거기서 센다)
-        for line, direction in dropped - live.keys():
+        for line, direction in dropped.keys() - live.keys():
             last = held.get((key, line, direction))
+            back: list[Row] = []
             if last and (wall - last["at"]).total_seconds() <= HOLD_REAL_SECONDS:
                 # 들 때 아직 안 낡았던 유령 행이 그새 낡았으면(이번에 빠진 바로 그 행 등) 되살리지 않는다
-                kept.extend(row for row in last["rows"] if not stale(key, row))
+                back = [row for row in last["rows"] if not stale(key, row)]
+            if not back and line in (positions or {}):
+                back = position_rows(key, line, direction, (positions or {})[line], dropped[(line, direction)])
+            kept.extend(back)
         if kept:
             out[key] = kept
     # 오래 안 보인 행의 기억은 버린다(서버 시계로 — 바깥 recptnDt 는 엉뚱하게 뒤일 수 있다)
@@ -551,20 +641,22 @@ class SubwayLiveService:
         fetched_at = datetime.now(timezone.utc).isoformat()
         lines, self.next_trips, self.idle = normalize_arrivals(payload)
         stations = index_arrivals(payload)
-        roster = self._ghost_roster(lines)
+        roster, positions = self._ghost_roster(lines)
         # stations: 지도 역 도착 줄(낡은 행을 뺀 것) · rawStations: 원본 그대로(station_probe 가 역 하나 자료와 나란히 남긴다)
         return {"fetchedAt": fetched_at, "lines": stabilize(lines, self.last_seen),
-                "stations": fresh_arrivals(stations, self.arrival_seen, self.arrival_held, datetime.now(KST).replace(tzinfo=None), roster),
+                "stations": fresh_arrivals(stations, self.arrival_seen, self.arrival_held, datetime.now(KST).replace(tzinfo=None),
+                                           roster, positions),
                 "rawStations": stations}
 
-    def _ghost_roster(self, lines: dict[str, list[Row]]) -> dict[str, set[str]]:
-        """ghost_lines 노선마다 위치 피드의 열차 번호(fresh_arrivals 가 거기 없는 도착 행을 바로 뺀다).
+    def _ghost_roster(self, lines: dict[str, list[Row]]) -> tuple[dict[str, set[str]], dict[str, list[Row]]]:
+        """ghost_lines 노선마다 위치 피드의 열차 번호(fresh_arrivals 가 거기 없는 도착 행을 바로 뺀다)와 그 열차들(빈 줄 채우기).
 
         위치가 position_seconds 보다 오래됐으면 한 번 새로 읽는다(probe_position — 위치 피드 예산 · 하루 한도 안에서만, 지도 위치
         캐시에도 들어간다). 못 읽었거나 2 × position_seconds 보다 오래됐거나 비었거나 모자라면(전 역 도착의 3분의 1도 안 됨 —
         overlay_positions 와 같은 기준) 그 노선은 넣지 않는다 — 위치가 없다고 진짜 행까지 빼지 않게. 출발 전에 미리 나오는
         다음 운행(next_trips)과 아직 안 다니는 열차(idle)는 위치 피드에 그 번호로 없을 수 있어 같이 넣는다."""
         roster: dict[str, set[str]] = {}
+        positions: dict[str, list[Row]] = {}
         due = [line for line in self.config.ghost_lines
                if (c := self.position_cache.get(line)) is None or time.time() - c[0] >= self.config.position_seconds]
         if len(due) > 1:
@@ -577,12 +669,14 @@ class SubwayLiveService:
             cached = self.position_cache.get(line)
             if cached is None or time.time() - cached[0] > 2 * self.config.position_seconds:
                 continue
-            numbers = {t["trainNo"] for t in cached[1] if t["line"] == line}
+            on_line = [t for t in cached[1] if t["line"] == line]
+            numbers = {t["trainNo"] for t in on_line}
             listed = len(lines.get(line, []))
             if not numbers or (listed >= POSITION_PARTIAL_MIN and len(numbers) * 3 < listed):
                 continue
             roster[line] = numbers | {no for known, no in self.next_trips | self.idle if known == line}
-        return roster
+            positions[line] = on_line
+        return roster, positions
 
     def snapshot_arrivals(self, name: str) -> Row:
         """Arrivals at one station from the cached all-lines call (fetching it if the cache is cold)."""

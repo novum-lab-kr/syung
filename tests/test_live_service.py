@@ -686,6 +686,53 @@ class LiveServiceTest(unittest.TestCase):
         self.assertEqual(seen(self.service(source)), ["6301", "7088", "7141", "7243", "7301"])
         self.assertEqual(source.calls, ["all"])
 
+    def test_arrivals_fill_emptied_row_from_the_position_feed(self):
+        # 사용자 결정 2026-12-02 안 A: 유령을 거른 뒤 빈 줄(먹골 7호선 하행)은 위치 피드 열차로 「[N]번째 전역」 행을 채운다 —
+        # 분은 만들지 않는다(eta 0). 7호선 차례: 하계 · 공릉 · 태릉입구 · 먹골 · 중화(하행 = 석남 쪽).
+        def position(train, station, *, status="1", direction="1", express="0", destination="석남"):
+            return {"subwayId": "1007", "trainNo": train, "statnNm": station, "statnTnm": destination, "updnLine": direction,
+                    "trainSttus": status, "directAt": express, "lstcarAt": "0", "recptnDt": STAMP}
+
+        arrivals = {"realtimeArrivalList": [
+            {"subwayId": "1007", "btrainNo": "7141", "statnNm": "먹골", "statnId": "먹골", "bstatnNm": "석남", "updnLine": "하행",
+             "arvlCd": "99", "barvlDt": "240", "arvlMsg2": "4분 후 (공릉)", "arvlMsg3": "공릉", "recptnDt": STAMP,
+             "trainLineNm": "석남행 - 중화방면"},   # 유령: 위치 피드에 없다 → 빠져 줄이 빈다
+        ]}
+        positions = {"realtimePositionList": [
+            position("7243", "공릉"),                       # 2정거장 전
+            position("7245", "태릉입구", status="0"),       # 1정거장 전 · 진입
+            position("7247", "하계"),                       # 3정거장 전 — 두 대만
+            position("7249", "중화"),                       # 이미 지났다
+            position("7251", "공릉", express="1"),          # 급행은 안 채운다
+            position("7253", "공릉", direction="0", destination="장암"),   # 반대 방향
+            position("7255", "태릉입구", destination="태릉입구"),         # 먹골 앞에서 끝난다
+        ]}
+        service = self.service(FakeSource(all_result=arrivals, line_result=positions), ghost_lines=["7호선"])
+        rows = service.snapshot_arrivals("먹골")["arrivals"]
+        self.assertEqual([(a["trainNo"], a["message"], a["code"], a["eta"], a["where"], a.get("source")) for a in rows], [
+            ("7245", "전역 진입", "4", 0, "태릉입구", "position"),
+            ("7243", "[2]번째 전역 (공릉)", "99", 0, "공릉", "position"),
+        ])
+        self.assertEqual(rows[0]["heading"], "석남행 - 중화방면")
+        self.assertEqual(rows[0]["receivedAt"], STAMP)
+        # 위치를 못 받으면 채우지 않는다(빈 줄 그대로)
+        service = self.service(FakeSource(all_result=arrivals, line_result=OSError("가짜 통신 실패")), ghost_lines=["7호선"])
+        service.arrival_seen = {}
+        self.assertEqual([a["trainNo"] for a in service.snapshot_arrivals("먹골")["arrivals"]], ["7141"])
+
+    def test_stations_away_needs_one_sure_answer(self):
+        # 2호선 순환은 열차 방향의 표지 패턴으로만, 6호선 왕복(표지 없음 · 응암 두 번)은 방향을 못 가려 안 센다
+        def train(line, station, destination, direction):
+            return {"line": line, "station": station, "destination": destination, "direction": direction}
+
+        self.assertEqual(live.stations_away(train("7호선", "공릉", "석남", "하행"), "먹골"), 2)
+        self.assertIsNone(live.stations_away(train("7호선", "공릉", "장암", "상행"), "먹골"))
+        self.assertIsNone(live.stations_away(train("7호선", "하계", "석남", "하행"), "중화"))   # 4정거장
+        self.assertIsNone(live.stations_away(train("6호선", "합정", "봉화산", "하행"), "망원"))
+        inner = [live.stations_away(train("2호선", "강남", "성수", "내선"), name) for name in ("역삼", "교대")]
+        outer = [live.stations_away(train("2호선", "강남", "성수", "외선"), name) for name in ("역삼", "교대")]
+        self.assertEqual(sorted([inner, outer], key=str), sorted([[1, None], [None, 1]], key=str))
+
     def test_ghost_lines_default_to_lines_1_to_9_read_together(self):
         # 사용자 결정 2026-12-02: 위치 피드로 유령 거르기를 1~9호선 모두에. ALL 을 받을 때(self.lock 을 쥔 채) 노선을 하나씩 읽으면
         # 응답이 노선 수만큼 늦는다 — 같이 읽는다(두 노선이 서로를 기다려야 넘어가는 문: 하나씩 읽으면 시간이 다 돼 실패).
