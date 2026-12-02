@@ -192,7 +192,7 @@ function installFakeGps() {
 		box.className = "dev-fake-gps";
 		box.innerHTML = `<style>
 .dev-fake-gps{position:fixed;left:10px;top:76px;z-index:9999;width:240px;box-sizing:border-box;overflow:hidden;background:var(--paper);color:var(--ink);border-radius:var(--radius-16);box-shadow:var(--shadow);font-size:var(--text-13);line-height:1.4}
-html[data-app=map] .dev-fake-gps{top:120px}
+html[data-app=map] .dev-fake-gps{top:66px}
 html[data-theme=dark] .dev-fake-gps{color-scheme:dark}
 .dev-fake-gps [data-act=fold]{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:40px;padding:0 var(--space-3);border:0;background:transparent;color:inherit;font:inherit;font-size:var(--text-14);font-weight:var(--weight-bold);text-align:left;cursor:pointer}
 .dev-fake-gps [data-part=body]{border-top:1px solid var(--rule)}

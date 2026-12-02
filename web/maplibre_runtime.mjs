@@ -769,6 +769,13 @@ geolocateButton?.addEventListener("click", (ev) => {
 		bearing: map.getBearing()
 	}, { geolocateSource: true });
 }, true);
+function unlockLocation() {
+	const control = geolocate;
+	if (control._watchState !== "ACTIVE_LOCK") return;
+	control._watchState = "BACKGROUND";
+	geolocateButton?.classList.add("maplibregl-ctrl-geolocate-background");
+	geolocateButton?.classList.remove("maplibregl-ctrl-geolocate-active");
+}
 geolocate.on("error", (e) => {
 	if (autoLocating) {
 		autoLocating = false;
@@ -1065,7 +1072,7 @@ function xrayTrains(X, out, inV, m, unit, zoom) {
 	const bodyPx = trainBodyPx(zoom), lane = cityViaduct.train(zoom, bodyPx).lanePx;
 	for (const plan of planner.plans) {
 		const pose = trainPose(plan);
-		if (!nearBox(plan, pose.dist, spacedBox) || !journeyMap.trainShown(plan, pose.dist)) continue;
+		if (!nearBox(plan, pose.dist, spacedBox) || !routeTrainShown(plan, pose.dist)) continue;
 		const q = trainMid(plan, pose.dist);
 		if (!inV(q.x, q.y)) continue;
 		const half = (trainIcon() ? bodyPx * TRAIN_ICON_RATIO * unit : Math.max(plan.cars * plan.carMetres * m, TRAIN_MIN_PX * unit)) / 2, a = trackPoint(plan, pose.dist - half), e = trackPoint(plan, pose.dist + half);
@@ -1587,6 +1594,7 @@ var journeyMap = createJourneyMap({
 	journeyCasingPaint,
 	journeyRidePaint,
 	journeyStopPaint,
+	unlockLocation,
 	live: {
 		get busLayer() {
 			return busLayer;
@@ -1764,7 +1772,7 @@ var { trainState, riderState, trainNow, showTrainPopup, pickTrain, liveNotice, u
 	sheetBody,
 	followBtn,
 	live: {
-		trainShown: (p, d) => journeyMap.trainShown(p, d),
+		trainShown: (p, d) => routeTrainShown(p, d),
 		get settings() {
 			return modeCtl.settings();
 		},
@@ -1931,8 +1939,15 @@ var hexRGB3 = (v) => [
 	parseInt(v.slice(3, 5), 16) / 255,
 	parseInt(v.slice(5, 7), 16) / 255
 ];
+function routeBrowsing() {
+	const shown = journeyMap.displayedRoute;
+	return !!shown && !shown.busSelection && !rideAlong.active;
+}
+function routeTrainShown(plan, dist) {
+	return !routeBrowsing() && journeyMap.trainShown(plan, dist);
+}
 var trainLive = {
-	trainShown: (p, d) => rideAlong.rideTrain(p) || journeyMap.trainShown(p, d),
+	trainShown: (p, d) => rideAlong.rideTrain(p) || routeTrainShown(p, d),
 	get coveredFrom() {
 		return drawerCover();
 	},
@@ -2436,6 +2451,7 @@ map.on("load", () => {
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
 		frameMs,
 		requestRender: () => trainFrameSoon(0),
+		vehiclesOff: routeBrowsing,
 		getExitCoordinates: () => Object.values(exits).flat(),
 		onSelect: (view) => {
 			if (appBridge) {

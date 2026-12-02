@@ -42,7 +42,7 @@ function insideWalk(track, platform, exit) {
 	if (direct < 25 || to.distance >= direct * .8 || along > direct * 2 + 60) return straight;
 	return way.filter((point, i) => i === 0 || metres(way[i - 1], point) > .5);
 }
-function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, stationTrack, cityViaduct, sheetPad, journeyCasingPaint, journeyRidePaint, journeyStopPaint, live }) {
+function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, stationTrack, cityViaduct, sheetPad, journeyCasingPaint, journeyRidePaint, journeyStopPaint, live, unlockLocation }) {
 	function rideCoords(line, ids) {
 		const out = [];
 		for (let i = 1; i < ids.length; i++) {
@@ -372,6 +372,7 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 	let routeBounds = null, busRouteFocus = false;
 	function fitRoute(bottom, right = 40) {
 		if (!routeBounds) return;
+		unlockLocation?.();
 		const p = map.getPadding?.() || {}, less = (v, k) => Math.max(0, v - (p[k] || 0));
 		map.fitBounds(routeBounds, {
 			padding: {

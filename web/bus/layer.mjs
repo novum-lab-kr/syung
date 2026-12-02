@@ -488,7 +488,7 @@ function createBusLayer(options) {
 	return new BusLayer(options);
 }
 var BusLayer = class {
-	constructor({ map, phone = false, beforeId = "routes", onSelect = () => {}, onClear = () => {}, onRelease = () => {}, fetcher = fetch, requestRender = () => map.triggerRepaint?.(), getExitCoordinates = () => [], onRouteSelect = () => {}, onFollow = () => {}, followedBus = () => null, sheetPad = () => 0, onFollowView = () => {}, frameMs = () => 0 }) {
+	constructor({ map, phone = false, beforeId = "routes", onSelect = () => {}, onClear = () => {}, onRelease = () => {}, fetcher = fetch, requestRender = () => map.triggerRepaint?.(), getExitCoordinates = () => [], onRouteSelect = () => {}, onFollow = () => {}, followedBus = () => null, sheetPad = () => 0, onFollowView = () => {}, frameMs = () => 0, vehiclesOff = () => false }) {
 		this.map = map;
 		this.phone = phone;
 		this.frameMs = frameMs;
@@ -498,6 +498,7 @@ var BusLayer = class {
 		this.onRelease = onRelease;
 		this.fetcher = (...args) => fetcher(...args);
 		this.requestRender = requestRender;
+		this.vehiclesOff = vehiclesOff;
 		this.getExitCoordinates = getExitCoordinates;
 		this.renderer = new BusRenderer();
 		this.stopHits = [];
@@ -1423,7 +1424,7 @@ var BusLayer = class {
 		};
 		let moving = false;
 		const allowed = new Set(this.chosenIds().length ? this.chosenIds() : this.requested), ends = this.journeyEnds();
-		if (this.active()) for (const bus of [...this.fleet.values()].sort((a, b) => Number(b.row.id === this.selection?.id) - Number(a.row.id === this.selection?.id))) {
+		if (this.active() && !this.vehiclesOff()) for (const bus of [...this.fleet.values()].sort((a, b) => Number(b.row.id === this.selection?.id) - Number(a.row.id === this.selection?.id))) {
 			if (!(allowed.has(bus.route.id) || bus.row.id === this.ridden?.id) || wall - bus.receivedWall > EXPIRE_MS) continue;
 			if (bus.observed != null && wall - bus.observed > STALE_MS) this.freeze(bus);
 			const distance = this.shownDistance(bus, now);
