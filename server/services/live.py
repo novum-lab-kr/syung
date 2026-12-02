@@ -385,6 +385,18 @@ def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]
             if stamp and (row["line"] not in newest or stamp > newest[row["line"]]):
                 newest[row["line"]] = stamp
 
+    def stale(key: str, row: Row) -> bool:
+        """지금 기억 · 지금 노선 시각으로 낡은 행인가(기억은 바꾸지 않는다 — 들고 있던 행을 다시 볼 때도 쓴다)."""
+        stamp = stamp_of(row)
+        if stamp is None:
+            return False
+        seen = memory.get((key, row["line"], row["trainNo"], row["direction"]))
+        content = (row["code"], row["eta"], row["message"], row["where"])
+        since: datetime = seen["since"] if seen and seen["content"] == content else stamp
+        eta = row["eta"]
+        return (row["code"] in _COMING_CODES and isinstance(eta, int) and eta > 0
+                and (newest[row["line"]] - since).total_seconds() > eta + OVERDUE_SECONDS)
+
     def overdue(key: str, row: Row) -> bool:
         stamp = stamp_of(row)
         if stamp is None:
@@ -394,9 +406,7 @@ def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]
         seen = memory.get(slot)
         since: datetime = seen["since"] if seen and seen["content"] == content else stamp
         memory[slot] = {"content": content, "since": since, "at": wall}
-        eta = row["eta"]
-        return (row["code"] in _COMING_CODES and isinstance(eta, int) and eta > 0
-                and (newest[row["line"]] - since).total_seconds() > eta + OVERDUE_SECONDS)
+        return stale(key, row)
 
     out: dict[str, list[Row]] = {}
     for key, rows in stations.items():
@@ -416,7 +426,8 @@ def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]
         for line, direction in dropped - live.keys():
             last = held.get((key, line, direction))
             if last and (wall - last["at"]).total_seconds() <= HOLD_REAL_SECONDS:
-                kept.extend(last["rows"])
+                # 들 때 아직 안 낡았던 유령 행이 그새 낡았으면(이번에 빠진 바로 그 행 등) 되살리지 않는다
+                kept.extend(row for row in last["rows"] if not stale(key, row))
         if kept:
             out[key] = kept
     # 오래 안 보인 행의 기억은 버린다(서버 시계로 — 바깥 recptnDt 는 엉뚱하게 뒤일 수 있다)

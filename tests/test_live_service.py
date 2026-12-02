@@ -603,5 +603,27 @@ class LiveServiceTest(unittest.TestCase):
         self.assertEqual(seen[700], [])
         self.assertEqual(seen[740], [])
 
+    def test_arrivals_held_rows_are_checked_again_before_filling(self):
+        # 자동 리뷰 #252: 유령 행(eta 240)이 530초엔 아직 안 낡아 직전 행으로 들렸다가 550초에 낡아 빠지면,
+        # 20초 전에 든 그 유령 행을 다시 내지 않는다.
+        base = datetime(2026, 12, 2, 15, 0, tzinfo=KST)
+
+        def payload(seconds):
+            stamp = (base + timedelta(seconds=seconds)).replace(tzinfo=None) - timedelta(seconds=30)
+            return {"realtimeArrivalList": [{
+                "subwayId": "1007", "btrainNo": "7141", "statnNm": "먹골", "statnId": "1007000716", "bstatnNm": "장암",
+                "updnLine": "하행", "arvlCd": "99", "barvlDt": "240", "arvlMsg2": "4분 후 (공릉)", "arvlMsg3": "공릉",
+                "recptnDt": stamp.strftime("%Y-%m-%d %H:%M:%S"), "trainLineNm": "장암행 - 공릉방면"}]}
+
+        source = FakeSource()
+        service = self.service(source)
+        seen = {}
+        for seconds in (0, 530, 550):
+            FixedDatetime.current = base + timedelta(seconds=seconds)
+            source.all_result, service.all_cache = payload(seconds), None
+            seen[seconds] = [a["trainNo"] for a in service.snapshot_arrivals("먹골")["arrivals"]]
+        self.assertEqual(seen[530], ["7141"], "처음 본 때 + 4분 + 5분(540초) 전")
+        self.assertEqual(seen[550], [], "낡아 빠진 행을 들고 있던 것으로 되살리지 않는다")
+
 if __name__ == "__main__":
     unittest.main()
