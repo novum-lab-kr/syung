@@ -42,7 +42,9 @@ class StationProbeTest(unittest.TestCase):
             config = SubwayConfig(api_key="k", daily_limit=1000, quiet_hours="", station_probe=["군자", "건대입구"],
                                   station_probe_seconds=30, station_probe_dir=Path(d), quota_file=Path(d) / "q.json")
             svc = live.SubwayLiveService(config, source=src)
-            svc.all_cache = (0, {"fetchedAt": "2026-10-15T23:00:00+00:00", "stations": {"군자": [{"trainNo": "7079", "code": "4"}]}})
+            # 캐시 모양: stations 는 낡은 행을 뺀 것 · rawStations 는 원본(probe 는 원본을 남긴다)
+            svc.all_cache = (0, {"fetchedAt": "2026-10-15T23:00:00+00:00", "stations": {},
+                                 "rawStations": {"군자": [{"trainNo": "7079", "code": "4"}]}})
             sleeps, clock = [], iter([datetime(2026, 10, 16, 8, 0, tzinfo=KST), datetime(2026, 10, 16, 8, 0, tzinfo=KST), datetime(2026, 10, 16, 10, 0, tzinfo=KST)])
 
             def sleep(s):
