@@ -2634,7 +2634,7 @@ function appActions() {
 			appPad = bottom;
 			appSheetLift = bottom;
 			liftAppNotice();
-			if (!rider.ride && !sheetUI.following && !sheetUI.followBus) map.easeTo({
+			if (!rider.ride && !sheetUI.following && !sheetUI.followBus && !rideAlong.repad()) map.easeTo({
 				padding: {
 					top: 0,
 					bottom,

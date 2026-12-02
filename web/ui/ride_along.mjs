@@ -21,6 +21,9 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 	const step = () => ride ? ride.steps[ride.at] : null;
 	const legAt = (index) => ride?.legs[index];
 	const freshFix = () => fix && Date.now() - fix.t < FIX_FRESH_MS ? fix.spot : null;
+	let fixWatch = false;
+	const knownFix = () => fix && fixWatch && geolocate._watchState !== "OFF" ? fix.spot : freshFix();
+	let aim = null;
 	let alight = {
 		key: "",
 		sawLeg: false,
@@ -93,6 +96,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			t: nowMs,
 			newAt: repeat ? fix.newAt : nowMs
 		};
+		fixWatch = true;
 		if (!ride) return;
 		offTrack(fix.spot);
 		if (!repeat) leftWithoutMe(fix.spot);
@@ -114,6 +118,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 	const locate = () => {
 		if (geolocate._watchState === "OFF") {
 			turnedOn = true;
+			fixWatch = false;
 			geolocate.trigger();
 		}
 	};
@@ -1158,7 +1163,11 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		locate();
 		draw();
 		startTimers();
-		const walkPath = legs[0]?.type === "walk" ? legs[0].path : null, spot = freshFix() ?? walkPath?.[0];
+		const walkPath = legs[0]?.type === "walk" ? legs[0].path : null, spot = knownFix() ?? walkPath?.[0];
+		aim = spot ? {
+			at: ride.at,
+			spot
+		} : null;
 		if (spot) map.easeTo({
 			center: [...spot],
 			zoom: Math.max(map.getZoom(), FOLLOW_ZOOM),
@@ -1209,13 +1218,30 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		draw();
 		startTimers();
 		tick();
-		const walkPath = now.kind === "walk" ? legAt(now.leg)?.path : null, spot = freshFix() ?? walkPath?.[0];
+		const walkPath = now.kind === "walk" ? legAt(now.leg)?.path : null, spot = knownFix() ?? walkPath?.[0];
+		aim = spot && step()?.kind !== "ride" ? {
+			at: ride.at,
+			spot
+		} : null;
 		if (spot && step()?.kind !== "ride") map.easeTo({
 			center: [...spot],
 			zoom: Math.max(map.getZoom(), FOLLOW_ZOOM),
 			padding: pad(),
 			duration: 700
 		});
+	}
+	function repad() {
+		const current = step();
+		if (!ride || !current || !following || infoOn || current.kind === "done" || current.kind === "ride" && legAt(current.leg)?.type === "ride") return false;
+		const spot = knownFix() ?? (aim?.at === ride.at ? aim.spot : null);
+		if (!spot) return false;
+		map.easeTo({
+			center: [...spot],
+			zoom: Math.max(map.getZoom(), FOLLOW_ZOOM),
+			padding: pad(),
+			duration: 600
+		});
+		return true;
 	}
 	function stop() {
 		if (!ride) return;
@@ -1227,6 +1253,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		ride = null;
 		painted = "";
 		shown = null;
+		aim = null;
 		keep();
 		legState(null);
 		setInfo(false);
@@ -1294,6 +1321,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		startChecked,
 		resume,
 		stop,
+		repad,
 		tapTrain,
 		rideTrain,
 		devPlay,
