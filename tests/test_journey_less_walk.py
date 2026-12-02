@@ -31,6 +31,9 @@ LIVE = {"1호선": [{"line": "1호선", "trainNo": "0123", "station": "도봉", 
 
 class _Osrm:
     """OSRM 흉내: 표와 경로 모두 직선 × 1.3 을 1.2 m/s 로."""
+    def nearest(self, p, number):   # 길 후보 비교(_snaps)는 안 본다 — 못 부른 것처럼(그때는 끝점을 그대로 넘긴다)
+        raise OSError("가짜 OSRM: nearest 없음")
+
     def table(self, coords, query):
         here = tuple(map(float, coords[0].split(",")))[::-1]
         dist = [graph._meters(here, tuple(map(float, c.split(",")))[::-1]) * 1.3 for c in coords[1:]]

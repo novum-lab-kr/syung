@@ -326,6 +326,9 @@ class StationViaTest(unittest.TestCase):
 
 class _NoRouter:
     """OSRM 이 없는 것처럼(걷기는 직선 × 1.3 — 시험이 기계마다 같게)."""
+    def nearest(self, p, number):   # 길 후보 비교(_snaps)는 안 본다 — 못 부른 것처럼(그때는 끝점을 그대로 넘긴다)
+        raise OSError("가짜 OSRM: nearest 없음")
+
     def table(self, coords, query):
         raise OSError("no router")
 

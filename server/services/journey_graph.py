@@ -21,6 +21,7 @@ import math
 import re
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
@@ -68,6 +69,13 @@ WALK_DETOUR, WALK_SPEED = 1.3, 1.2   # straight line × detour at m/s, for short
 EXIT_TIE_S = 20
 EXIT_SIDE_NEAR_M = 500        # 출발점(도착점)이 출구에서 이보다 멀면 쪽을 따지지 않는다(길이 휘면 늘린 선의 쪽이 틀린다)
 EXIT_SIDE_MIN_M = 3           # 큰길 선에서 이보다 가까우면 어느 쪽인지 모른다
+# 걷기 끝점(출발 · 목적지 · 출구)을 붙일 길 후보: OSRM 은 가장 가까운 길 하나에만 붙여, 그 길이 막다른 끝(OSM 에서 끊긴 산길 ·
+# 공원 길)이면 크게 돌아 들어간다(2026-12-02 「아차산 입구」 구의동 3-16: 3.1 m 옆 산길 끝에 붙어 학교를 돌아 1838 m — 13.5 m 옆
+# 영화사로로는 872 m · 사용자 결정 「근본을 고쳐」). 가장 가까운 길보다 SNAP_EXTRA_M 안으로 먼 길까지 후보로 두고, 후보 짝마다
+# 걷는 시간 + 끝점 → 후보 직선을 비교해 가장 빠른 짝으로 간다.
+SNAP_CANDIDATES = 5           # OSRM nearest 로 받을 길 위 점 수
+SNAP_KEEP = 3                 # 그 가운데 후보로 둘 수(같은 점은 하나로) — 후보마다 OSRM 표를 하나씩 더 묻는다
+SNAP_EXTRA_M = 20.0
 MAX_TRIP = 4 * 3600
 ASTAR_SPEED = 35.0            # m/s
 MAX_PLANS = 12                # routes shown(2026-10-29 사용자 결정 — #87 의 5개·일찍 멈추기를 되돌림). 태그 붙은 길은 늘 남긴다
@@ -611,18 +619,80 @@ for _sid in STATIONS:
             EXIT_REF[(_sid, _i)] = _ref
 
 
+def _snaps(p: tuple[float, float]) -> list[tuple[float, float, float]]:
+    """p 를 붙일 걷는 길 후보 [(lat, lng, p 에서 m)]: 가장 가까운 길 점과, 그보다 SNAP_EXTRA_M 안으로 먼 다른 길 점들(가까운 차례 ·
+    같은 점은 하나로 · SNAP_KEEP 개까지). 후보가 하나뿐이거나 OSRM nearest 를 못 부르면 [] — 그때는 지금처럼 p 를 그대로 OSRM 에 넘긴다."""
+    try:
+        res = OSRM.nearest(p, SNAP_CANDIDATES)
+        rows = sorted(((float(w["location"][1]), float(w["location"][0]), float(w["distance"])) for w in res["waypoints"]),
+                      key=lambda row: row[2])
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return []
+    out: list[tuple[float, float, float]] = []
+    seen: set[tuple[float, float]] = set()
+    for lat, lng, metres in rows:
+        key = (round(lat, 6), round(lng, 6))
+        if metres <= rows[0][2] + SNAP_EXTRA_M and key not in seen and len(out) < SNAP_KEEP:
+            seen.add(key)
+            out.append((lat, lng, metres))
+    return out if len(out) > 1 else []
+
+
+def _tables(ends: list[tuple[float, float, float]], targets: list[tuple[float, float]], reverse: bool) -> list[tuple[list[float | None], list[float | None]]]:
+    """후보(ends)마다 OSRM 표 한 줄: [(초 목록, m 목록)] — targets 차례(못 가는 칸은 None). reverse 면 targets → 후보.
+    후보 여럿을 표 하나에 넣으면 OSRM(MLD)이 1 × N 의 10배 넘게 걸려(운영 2026-12-02: 1 × 60 약 25 ms · 3 × 60 약 590 ms)
+    후보마다 1 × N 표를 따로 · 동시에 묻는다. 하나라도 못 받으면 예외(부르는 쪽이 지금처럼 대신한다)."""
+    far = [f"{lng:.6f},{lat:.6f}" for lat, lng in targets]
+    rest = ";".join(str(i) for i in range(1, len(far) + 1))
+    query = f"sources={rest}&destinations=0" if reverse else f"sources=0&destinations={rest}"
+
+    def one(end: tuple[float, float, float]) -> tuple[list[float | None], list[float | None]]:
+        res = OSRM.table([f"{end[1]:.6f},{end[0]:.6f}", *far], query)
+        durations = cast("list[list[float | None]]", res["durations"])
+        distances = cast("list[list[float | None]]", res["distances"])
+        if reverse:
+            return [row[0] for row in durations], [row[0] for row in distances]
+        return durations[0], distances[0]
+    if len(ends) == 1:
+        return [one(ends[0])]
+    with ThreadPoolExecutor(max_workers=len(ends)) as pool:
+        return list(pool.map(one, ends))
+
+
+def _snap_pair(a: tuple[float, float], b: tuple[float, float]) -> tuple[tuple[float, float], tuple[float, float]]:
+    """walk_path 의 OSRM 경로 끝점 둘: 두 끝의 길 후보(_snaps) 짝 가운데 걷는 초 + 끝점 → 후보 직선 초가 가장 작은 짝.
+    후보가 없거나(둘 다 하나뿐) 표를 못 받으면 (a, b) 그대로."""
+    starts, ends = _snaps(a), _snaps(b)
+    if not starts and not ends:
+        return a, b
+    starts, ends = starts or [(a[0], a[1], 0.0)], ends or [(b[0], b[1], 0.0)]
+    try:
+        rows = _tables(starts, [(lat, lng) for lat, lng, _ in ends], reverse=False)
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return a, b
+    costs = [(sec + (start[2] + end[2]) / WALK_SPEED, i, j)
+             for i, (start, (secs, _)) in enumerate(zip(starts, rows)) for j, (end, sec) in enumerate(zip(ends, secs)) if sec is not None]
+    if not costs:
+        return a, b
+    _, i, j = min(costs)
+    return (starts[i][0], starts[i][1]), (ends[j][0], ends[j][1])
+
+
 def _walk_ways(origin: tuple[float, float], nodes: list[Node], reverse: bool = False) -> dict[Node, list[tuple[float, Walk]]]:
     """Walking between a place and every way into each node (each exit of a station, or a bus stop):
-    {node: [(OSRM 초, (seconds, metres, exit, lat, lng))]} — 못 가는 칸은 뺀다."""
+    {node: [(OSRM 초, (seconds, metres, exit, lat, lng))]} — 못 가는 칸은 뺀다.
+    place 쪽 끝을 붙일 길 후보가 여럿이면(_snaps) 노드 점마다 걷는 초 + place → 후보 직선 초가 가장 작은 후보의 값."""
     pts = [(n, p) for n in nodes for p in (_points(n[1]) if n[0] == "at" else [(BSTOPS[n[1]][1], BSTOPS[n[1]][2], "")])]
-    coords = [f"{origin[1]:.6f},{origin[0]:.6f}"] + [f"{p[1]:.6f},{p[0]:.6f}" for _, p in pts]
-    q = ("sources=" + ";".join(str(i) for i in range(1, len(coords))) + "&destinations=0") if reverse else \
-        ("sources=0&destinations=" + ";".join(str(i) for i in range(1, len(coords))))
+    ends = _snaps(origin) or [(origin[0], origin[1], 0.0)]
     try:
-        res = OSRM.table(coords, q)
-        dur = [row[0] for row in res["durations"]] if reverse else res["durations"][0]
-        dist = [row[0] for row in res["distances"]] if reverse else res["distances"][0]
-    except (OSError, ValueError, KeyError):
+        rows = _tables(ends, [(p[0], p[1]) for _, p in pts], reverse)
+        dur, dist = cast("list[float | None]", []), cast("list[float | None]", [])
+        for i in range(len(pts)):
+            ok = [(secs[i], metres[i], end[2]) for end, (secs, metres) in zip(ends, rows) if secs[i] is not None]
+            best = min(ok, key=lambda row: cast("float", row[0]) + row[2] / WALK_SPEED) if ok else (None, None, 0.0)
+            dur.append(best[0])
+            dist.append(best[1])
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
         # no router: straight line × 1.3 at 1.2 m/s
         dist = [_meters(origin, p[:2]) * WALK_DETOUR for _, p in pts]
         dur = cast("list[float | None]", [m / WALK_SPEED for m in dist])   # OSRM 표는 못 가는 칸이 null
@@ -846,7 +916,7 @@ def walk_path(a: tuple[float, float], b: tuple[float, float]) -> tuple[list[list
     road = [i, j]: path[i] … path[j] 가 OSRM 길을 따라가는 부분, path[0]→path[i] · path[j]→path[-1] 은 길 밖 직선 이음
     (내 위치 → 가장 가까운 길 · 길 → 끝 점 — 웹이 흐리게 그린다, 2026-11-07). 길 위 마디가 하나도 없으면(직선 하나 · 두 점으로 접힘) [0, 0]."""
     try:
-        route = OSRM.route(a, b)
+        route = OSRM.route(*_snap_pair(a, b))   # 막다른 길 끝에 붙어 돌아가지 않게 두 끝을 붙일 길을 고른다(_snaps)
         # from the very point to the very point (OSRM starts and ends where it snapped them onto a
         # footway), without the hook where it ran past an exit or stop and came back to it
         coords = route["geometry"]["coordinates"]
