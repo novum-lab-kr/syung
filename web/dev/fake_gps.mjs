@@ -226,6 +226,7 @@ html[data-theme=dark] .dev-fake-gps input[type=checkbox]:not(:checked){backgroun
 		const onBox = part("[data-act=on]"), underBox = part("[data-act=under]"), cutBox = part("[data-act=cut]");
 		const pickBtn = part("[data-act=pick]"), playBtn = part("[data-act=play]"), noteEl = part("[data-part=note]");
 		let picking = false;
+		const canvas = deps.map.getCanvasContainer();
 		const enable = () => {
 			if (!on) {
 				setOn(true);
@@ -236,7 +237,21 @@ html[data-theme=dark] .dev-fake-gps input[type=checkbox]:not(:checked){backgroun
 			}
 			deps.locate();
 		};
+		const CHIP_GAP = 8;
+		const place = () => {
+			const chips = document.querySelector(".event-kind-float"), rect = chips && !chips.hidden ? chips.getBoundingClientRect() : null;
+			box.style.top = rect && rect.height > 0 ? `${Math.round(rect.bottom + CHIP_GAP)}px` : "";
+		};
+		window.addEventListener("resize", place);
+		const mapBox = canvas.parentElement;
+		if (mapBox) new MutationObserver(place).observe(mapBox, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: ["hidden"]
+		});
 		function paint() {
+			place();
 			onBox.checked = on;
 			pickBtn.classList.toggle("on", picking);
 			playBtn.classList.toggle("on", playing);
@@ -292,7 +307,6 @@ html[data-theme=dark] .dev-fake-gps input[type=checkbox]:not(:checked){backgroun
 			if (cut && on) for (const watch of watches.values()) watch.fail?.(failure("가짜 GPS: 위치 끊김"));
 			paint();
 		});
-		const canvas = deps.map.getCanvasContainer();
 		window.addEventListener("click", (event) => {
 			if (!picking || !(event.target instanceof Node) || !canvas.contains(event.target)) return;
 			event.stopPropagation();
