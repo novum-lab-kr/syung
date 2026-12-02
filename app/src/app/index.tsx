@@ -50,6 +50,8 @@ const PADDING_EASE_MS = 350;
 // 경로 막대 높이만큼 지도가 경로를 위로 맞추게(다리 showRoute padding.bottom — 화면 px)
 const ROUTE_BAR_SPACE = 140;
 // 장소 검색 기준: 고른 역이 없을 때는 시청역(첫 화면 근처)으로 둔다
+const PICK_ZOOM = 16;   // 검색에서 장소를 골랐을 때 지도 확대(웹 journey-ui PICK_ZOOM — 웹은 이보다 가까우면 그대로, 앱 다리 focusPoint 는 이 값으로 옮긴다)
+const FOCUS_WAIT_MS = 1500;   // 장소를 고른 뒤 이 안에 시트 높이가 바뀌면 패딩 움직임 뒤에 focusPoint 를 다시 보낸다
 const SEARCH_CENTER = { lat: 37.5645695, lng: 126.976262 };
 
 // 행사 단추 · 분류 칩 줄 자리: 웹 앱 모드와 같은 값 — 내 위치 단추(top 14) 바로 아래 58 · 칩 줄 top 14(웹 .event-kind-float) · 안내 줄은 칩 줄 아래 66
@@ -233,6 +235,13 @@ export default function MapScreen() {
   // 타고 가기 중에는 다시 맞추지 않는다 — 카드 높이는 단계 글 · 「다시 따라가기」 단추마다 바뀌는데, 그때마다 showRoute 가 전체 경로로 줌아웃하고
   // 따라가기 카메라가 다시 줌인했다(2026-11-30 사용자 「지도 이동할 때마다 줌아웃돼서 전체 경로를 보여줘」). 패딩만 보내 따라가기가 카드 위로 잡게 한다
   const refitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 검색에서 고른 장소로 옮기기(focusPoint): 고르면 시트가 작아져 바로 뒤에 setPadding(easeTo)이 가서 먼저 보낸 flyTo 를 끊는다(시뮬레이터 재현) —
+  // 그래서 패딩 움직임이 끝난 뒤에 한 번 더 보낸다. 시트 높이가 그대로면 패딩을 안 보내니 처음 보낸 것으로 끝난다. 오래된 것은 버린다
+  const pendingFocus = useRef<{ lat: number; lng: number; at: number } | null>(null);
+  const focusPlace = useCallback((lat: number, lng: number) => {
+    pendingFocus.current = { lat, lng, at: Date.now() };
+    send({ type: 'focusPoint', lat, lng, zoom: PICK_ZOOM });
+  }, [send]);
   const riding = rideCard !== null;
   useEffect(() => {
     if (riding && refitTimer.current) { clearTimeout(refitTimer.current); refitTimer.current = null; }   // 타기 직전에 걸어 둔 맞추기도 버린다
@@ -243,6 +252,9 @@ export default function MapScreen() {
     if (refitTimer.current) clearTimeout(refitTimer.current);
     if (riding) return;
     refitTimer.current = setTimeout(() => {
+      const focus = pendingFocus.current;
+      pendingFocus.current = null;
+      if (focus && Date.now() - focus.at < FOCUS_WAIT_MS) { send({ type: 'focusPoint', lat: focus.lat, lng: focus.lng, zoom: PICK_ZOOM }); return; }
       const kind = selectedNow.current?.kind;
       if (previewed.current) { send({ type: 'showRoute', plan: previewed.current.plan, padding: { bottom: previewed.current.bottom } }); return; }
       if (shownPlan.current && (kind === 'journey' || kind === undefined)) send({ type: 'showRoute', plan: shownPlan.current, padding: { bottom: Math.max(routeBottom, sentHeight.current) } });
@@ -395,7 +407,8 @@ export default function MapScreen() {
         ) : null}
         {selected?.kind === 'journey' ? (
           <JourneySheet colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})}
-            memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }} showRoute={showRoute} clearRoute={clearRoute} onClose={closeSheet}
+            memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }}
+            onPlace={(hit) => focusPlace(hit.lat, hit.lng)} showRoute={showRoute} clearRoute={clearRoute} onClose={closeSheet}
             onRide={(to) => { closeSheet(); beginRide(to); }} onTicket={openTicketFrom} />
         ) : null}
         </SheetHeightContext.Provider>

@@ -19,7 +19,7 @@ export default function AccountLayout() {
     void bootSession();
     startMapServer().catch(() => undefined);   // 못 띄우면 얼굴 칸만 비어 보인다
   }, []);
-  // 안쪽 넘김은 패널 안에서 직접 한다(account/ui.tsx — 웹 menu-in 28px · 0.22초)
+  // 안쪽 넘김은 패널 안에서 직접 한다(account/ui.tsx — 웹 menu-in 28px · 0.22초). 프로필 수정 시트도 화면 전환 없이 BottomSheet 가 움직인다(전환이 밀면 가림막까지 미끄러진다)
   // 세션이 끝나면(401) 로그인 화면으로 돌아가고(로그아웃 · 탈퇴는 내 정보가 메뉴로 먼저 돌아간다), 다음 계정에 앞 계정 승차권이 비치지 않게 목록을 비운다
   useEffect(() => {
     if (!signedOut) return;
@@ -29,7 +29,7 @@ export default function AccountLayout() {
   return (
     <View style={SHELL}>
       <Stack screenOptions={{ headerShown: false, contentStyle: CLEAR, animation: 'none' }}>
-        <Stack.Screen name="profile" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="profile" options={{ presentation: 'transparentModal' }} />
       </Stack>
       <Toast inPanel={!signedOut} />
     </View>
