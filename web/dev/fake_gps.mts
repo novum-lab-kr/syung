@@ -135,8 +135,8 @@ export function installFakeGps():{ mount(deps:FakeGpsDeps):void } | null {
     };
     setInterval(() => { if (on && playing) playTick(); emit(); paint(); }, TICK_MS);
 
-    // ---- 패널(작게 · 왼쪽 위 머리띠 아래 — 운영 syung.css 에 싣지 않으려고 모양은 여기 둔다)
-    //  앱 지도(#app — 머리줄은 웹뷰 밖)는 앱 네이티브 실시간 안내 줄(top 66 · 왼쪽 10 · 한두 줄 — app/src/app/index.tsx notice) 아래로 내린다 · 행사 칩 줄(top 14 · 높이 36)과 아래 단추 · 타고 가기 카드(아래 116 위)는 안 닿는다
+    // ---- 패널(작게 · 왼쪽 위 머리띠 아래 · 웹 행사 칩 줄이 떠 있으면 그 아래(place) — 운영 syung.css 에 싣지 않으려고 모양은 여기 둔다)
+    //  앱 지도(#app — 머리줄은 웹뷰 밖)는 앱 네이티브 실시간 안내 줄(top 66 · 왼쪽 10 · 한두 줄 — app/src/app/index.tsx notice) 아래로 내린다 · 앱 행사 칩 줄(top 14 · 높이 36)과 아래 단추 · 타고 가기 카드(아래 116 위)는 안 닿는다
     const box = document.createElement('div');
     box.className = 'dev-fake-gps';
     // 모양은 지도 단추 묶음(.maplibregl-ctrl-group — 종이 바탕 · 선 · 그림자)과 메뉴 스위치(.switch)를 따른다 · 색 · 글자 · 간격은 tokens.css 변수라 다크도 같이 바뀐다
@@ -176,11 +176,23 @@ html[data-theme=dark] .dev-fake-gps input[type=checkbox]:not(:checked){backgroun
     const onBox = part<HTMLInputElement>('[data-act=on]'), underBox = part<HTMLInputElement>('[data-act=under]'), cutBox = part<HTMLInputElement>('[data-act=cut]');
     const pickBtn = part<HTMLButtonElement>('[data-act=pick]'), playBtn = part<HTMLButtonElement>('[data-act=play]'), noteEl = part('[data-part=note]');
     let picking = false;
+    const canvas = deps.map.getCanvasContainer();
     const enable = () => {
       if (!on) { setOn(true); if (!spot) { const center = deps.map.getCenter(); spot = [center.lng, center.lat]; } }
       deps.locate();
     };
+    // 웹 지도의 행사 칩 줄(.event-kind-float — 지도 안 top 14 · 머리줄 높이에 따라 화면 66~116)이 떠 있으면 그 아래 8px 로 내린다(겹쳐 보였다 · 2026-12-02 사용자)
+    //  칩 줄이 없거나 숨었으면(행사 끔 · 앱 지도 — 칩 줄은 앱 네이티브) 위 CSS 자리 그대로
+    const CHIP_GAP = 8;
+    const place = () => {
+      const chips = document.querySelector('.event-kind-float'), rect = chips && !(chips as HTMLElement).hidden ? chips.getBoundingClientRect() : null;
+      box.style.top = rect && rect.height > 0 ? `${Math.round(rect.bottom + CHIP_GAP)}px` : '';
+    };
+    window.addEventListener('resize', place);
+    const mapBox = canvas.parentElement;
+    if (mapBox) new MutationObserver(place).observe(mapBox, {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden']});
     function paint() {
+      place();
       onBox.checked = on;
       pickBtn.classList.toggle('on', picking);
       playBtn.classList.toggle('on', playing);
@@ -205,7 +217,6 @@ html[data-theme=dark] .dev-fake-gps input[type=checkbox]:not(:checked){backgroun
       paint();
     });
     // ① 지도 누름: 이 누름은 지도에 넘기지 않는다(역 · 열차 시트가 열리지 않게) · 한 번 옮기면 끝 · 재생은 멈춘다
-    const canvas = deps.map.getCanvasContainer();
     window.addEventListener('click', event => {
       if (!picking || !(event.target instanceof Node) || !canvas.contains(event.target)) return;
       event.stopPropagation(); event.preventDefault();
