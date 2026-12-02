@@ -505,6 +505,8 @@ class LiveServiceTest(unittest.TestCase):
         service = self.service(source)
         seen = {}
         for minutes in (0, 6, 10, 16):
+            # 서버 시계도 같이 간다(빈 줄에 직전 진짜 행을 드는 90초를 서버 시계로 센다)
+            FixedDatetime.current = (base + timedelta(minutes=minutes)).replace(tzinfo=KST)
             source.all_result, service.all_cache = payload(minutes), None
             seen[minutes] = sorted(a["trainNo"] for a in service.snapshot_arrivals("먹골")["arrivals"])
         self.assertEqual(seen[0], ["7141", "7143", "7160", "7209"])
@@ -517,6 +519,7 @@ class LiveServiceTest(unittest.TestCase):
         self.assertEqual(sorted(a["trainNo"] for a in raw), ["7141", "7143", "7160", "7209"])
         # 내용이 바뀌면(다시 움직이면) 그때부터 다시 센다
         moved = payload(18)
+        FixedDatetime.current = (base + timedelta(minutes=18)).replace(tzinfo=KST)
         moved["realtimeArrivalList"][0].update(barvlDt="180", arvlMsg2="3분 후 (공릉)")
         source.all_result, service.all_cache = moved, None
         self.assertIn("7141", [a["trainNo"] for a in service.snapshot_arrivals("먹골")["arrivals"]])
@@ -555,9 +558,50 @@ class LiveServiceTest(unittest.TestCase):
         self.assertEqual(seen[0], (["7141"], ["8201"]))
         self.assertEqual(seen[3], (["7243"], ["8201"]), "진짜 묶음")
         self.assertEqual(seen[8], (["7141"], ["8201"]), "처음 본 때(15:00) + 4분 + 5분 전")
-        self.assertEqual(seen[10], ([], ["8201"]), "진짜 묶음이 끼어도 15:00 부터 센다 — 9분 넘었다")
-        self.assertEqual(seen[12], ([], ["8201"]))
+        self.assertEqual(seen[10], (["7243"], ["8201"]), "진짜 묶음이 끼어도 15:00 부터 센다 — 9분 넘어 7141 은 빠지고 1분 전 진짜 7243 을 든다")
+        self.assertEqual(seen[12], ([], ["8201"]), "직전 진짜 묶음(15:09)에서 90초 넘었다")
         # 8호선 다가오는 행은 recptnDt 가 23:57 인 행이 같이 와도 남는다(위 seen 의 두 번째 칸)
+
+    def test_arrivals_hold_last_real_rows_while_only_stale_rows_come(self):
+        # 2026-12-02 고친 뒤 먹골 7호선은 유령 회차(7141 「4분 후」 — 빠짐)가 대부분이라 줄이 거의 늘 비었다.
+        # 낡은 행만 와서 빈 역 · 노선 · 방향 줄은 직전 진짜 행을 받은 그대로 90초 들고 있는다(사용자 결정).
+        base = datetime(2026, 12, 2, 15, 0, tzinfo=KST)
+
+        def row(train, direction, eta, message, stamp):
+            return {"subwayId": "1007", "btrainNo": train, "statnNm": "먹골", "statnId": "1007000716",
+                    "bstatnNm": "장암" if direction == "하행" else "석남", "updnLine": direction, "arvlCd": "99",
+                    "barvlDt": str(eta), "arvlMsg2": message, "arvlMsg3": "공릉",
+                    "recptnDt": stamp.strftime("%Y-%m-%d %H:%M:%S"), "trainLineNm": "먹골 방면"}
+
+        def stamp(seconds):
+            return (base + timedelta(seconds=seconds)).replace(tzinfo=None) - timedelta(seconds=30)
+
+        def ghost(seconds):   # 내용 그대로 recptnDt 만 받을 때마다 새로 찍힌다 — 처음 본 때 15:00, 15:09 부터 낡은 행
+            return [row("7141", "하행", 240, "4분 후 (공릉)", stamp(seconds))]
+
+        real = row("7243", "하행", 180, "3분 후 (공릉)", stamp(600))
+        up = row("7212", "상행", 120, "2분 후 (상봉)", stamp(600))
+        rounds = (
+            (0, ghost(0)), (600, [real, up]),
+            (630, ghost(630) + [up]),   # 유령 회차 30초 뒤: 하행은 7243 을 든다 · 상행은 이번 행 그대로
+            (690, ghost(690)),          # 90초 안
+            (700, ghost(700)),          # 100초 — 놓는다
+            (720, [real]), (740, []),   # 낡은 행이 빠진 게 아니라 그냥 없으면 들지 않는다
+        )
+        source = FakeSource()
+        service = self.service(source)
+        seen = {}
+        for seconds, rows in rounds:
+            FixedDatetime.current = base + timedelta(seconds=seconds)
+            source.all_result = {"realtimeArrivalList": list(rows)}
+            service.all_cache = None
+            seen[seconds] = sorted((a["direction"], a["trainNo"], a["receivedAt"]) for a in service.snapshot_arrivals("먹골")["arrivals"])
+        real_at = stamp(600).strftime("%Y-%m-%d %H:%M:%S")
+        self.assertEqual(seen[0], [("하행", "7141", stamp(0).strftime("%Y-%m-%d %H:%M:%S"))])
+        self.assertEqual(seen[630], [("상행", "7212", real_at), ("하행", "7243", real_at)], "받은 그대로(recptnDt 도)")
+        self.assertEqual(seen[690], [("하행", "7243", real_at)], "상행은 낡은 행이 빠지지 않았다 — 들지 않는다")
+        self.assertEqual(seen[700], [])
+        self.assertEqual(seen[740], [])
 
 if __name__ == "__main__":
     unittest.main()
