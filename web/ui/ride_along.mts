@@ -447,6 +447,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       const pickedTrack = pickedPlan ? trackOf(pickedPlan) : null;
       if (pickedTrack?.seqIds.includes(fromId)) ride.pickedSaw = true;
       const trainLeft = pickedTrack ? pickedLeft(pickedTrack, fromId, ride.pickedSaw) : null;
+      // 고른 열차가 지도에서 아직 탈 역 전(오는 중)이면 줄이 비어도 탈 시각으로 넘기지 않는다(boardNow pickedComing — 2026-12-02 군자 7259)
+      const pickedComing = !!pickedTrack && pickedTrack.seqIds.includes(fromId) && !reached(pickedTrack, fromId);
       // 고른 열차가 곧 올 열차 줄에서 몇 초 남았나(줄이 끊겼거나 빠졌으면 모름)
       const listFresh = nowMs - ride.arrivalsAt < ARRIVALS_STALE_MS;
       const pickedDueS = listFresh && ride.due ? list?.find(item => item.row.trainNo === ride!.due!.trainNo)?.s ?? null : null;
@@ -491,7 +493,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       const zeroPlan = ride.zeroSince ? planOf(ride.train) : null;
       // 곧 올 열차를 모르면(못 받음 · 방향 모름 · 비었음 · 갱신이 끊김) 탈 시각 1분 뒤 — 단 승강장 걷기가 끝난 뒤에만. 탈 시각이 지나 닿은 갈아타기는
       // 곧 올 열차를 받기도 전(목록 0)에 바로 탄 것으로 넘어갔다(2026-11-08 운영 10케이스 #3 고속터미널 9호선 — 기다리기 2초)
-      if (boardNow({nowMs, zeroSinceMs: ride.zeroSince, trainLeft: trainLeft ?? (zeroPlan ? leftStation(trackOf(zeroPlan), fromId) : null), pickedDueS, trainGone, pickedMissing: lostPick,
+      if (boardNow({nowMs, zeroSinceMs: ride.zeroSince, trainLeft: trainLeft ?? (zeroPlan ? leftStation(trackOf(zeroPlan), fromId) : null), pickedDueS, trainGone, pickedMissing: lostPick, pickedComing,
         listLength: list?.length ?? 0, listFresh, departsPassed: walkS <= 0 && !ride.backed && passedTime(leg.departs, now, 1)})) { advance(); return; }
       draw();
       return;

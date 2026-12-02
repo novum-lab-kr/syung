@@ -753,15 +753,18 @@ export const leftBehind = (count:number):boolean => count >= OFF_FIXES;
 //  내 위치가 탄 역 근처로 연달아 OFF_FIXES(3)번 찍힐 때만(stayedFixes · leftBehind — 2026-11-10 규칙 그대로)
 //  받아들인 단점: 안 탄 사람도 열차가 다음 역에 닿을 때쯤까지는 잠깐 탄 것으로 보인다
 
-export interface BoardInput { nowMs:number; zeroSinceMs:number; trainLeft:boolean | null; pickedDueS:number | null; trainGone:boolean; pickedMissing?:boolean; listLength:number; listFresh:boolean; departsPassed:boolean }
-export function boardNow({nowMs, zeroSinceMs, trainLeft, pickedDueS, trainGone, pickedMissing = false, listLength, listFresh, departsPassed}:BoardInput):boolean {
+//  pickedComing: 고른 열차가 지도에서 아직 탈 역 전이다(예측 차례에 탈 역이 있고 닿지 않음) — 그러면 줄이 비거나 · 끊기거나 · 고른 열차가 줄에서 빠져도 탈 시각으로 넘기지 않는다
+//   (2026-12-02 7호선 군자: /api/live?arrivals= 가 20초마다 7호선 행이 있다 없다 해, 줄이 빈 순간 아직 용마산(두 역 전)인 7259 를 탄 것으로 넘겨 「4정거장」 · 새싹이가 중곡 열차 위).
+//   그 열차가 탈 역에 들어오면 pickedArrived(지도 예측이 닿음)가 탄 것으로 넘긴다
+export interface BoardInput { nowMs:number; zeroSinceMs:number; trainLeft:boolean | null; pickedDueS:number | null; trainGone:boolean; pickedMissing?:boolean; pickedComing?:boolean; listLength:number; listFresh:boolean; departsPassed:boolean }
+export function boardNow({nowMs, zeroSinceMs, trainLeft, pickedDueS, trainGone, pickedMissing = false, pickedComing = false, listLength, listFresh, departsPassed}:BoardInput):boolean {
   // 지도 예측은 앞서 나갈 수 있다 — 곧 올 열차 줄이 아직 1분 넘게 남았다고 하면 떠난 것으로 보지 않는다
   const early = pickedDueS !== null && pickedDueS > BOARD_EARLY_S;
   if ((trainLeft && !early) || trainGone) return true;
   if (zeroSinceMs && (trainLeft !== null ? nowMs - zeroSinceMs >= BOARD_GIVE_UP_MS : nowMs - zeroSinceMs >= BOARD_FALLBACK_MS)) return true;
   // 줄이 비었거나 끊겼을 때 · 고른 열차가 줄에서 사라졌을 때(예측이 뒤로 가 「5분 뒤」인 채 빠짐 — 다음 열차로 바꾸기만 하면 끝없이 기다렸다)는 탈 시각으로
   //  (2026-11-29 사용자 결정 — 새 N분 규칙 없이 기존 시각 대체를 넓힘 · 재생 시험 r08#0 1호선 시청 1시간)
-  return (!listLength || !listFresh || pickedMissing) && departsPassed;
+  return !pickedComing && (!listLength || !listFresh || pickedMissing) && departsPassed;
 }
 
 // 타는 중 → 내렸다: 탄 열차 예측(track — 지도에 없으면 null)에 내릴 역이 있으면 그것으로(늦는 열차도 기다린다)
