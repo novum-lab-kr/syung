@@ -960,7 +960,8 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
                 for line in STATIONS[sid]["lines"]:
                     if (line, sid) in banned or (line,) in banned:
                         continue
-                    ready = t + (_data["transfer"].get(str(sid), _data["defaultTransfer"]) if kind == "alight" else 0)
+                    change = _data["transfer"].get(str(sid), _data["defaultTransfer"]) if kind == "alight" else 0   # 같은 역 지하철 갈아타기 초
+                    ready = t + change
                     pen = 0 if kind == "start" else penalty
                     ready_dt = datetime.fromtimestamp(ready, KST)
                     came = cast("Node", back[s][1]) if kind == "alight" else None   # 내리기 전에 탄 구간 (노선, 앞 역, 이 역, 종점)
@@ -985,7 +986,8 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
                             continue
                         arr = dep + hop
                         push((line, sid, b, end), cost + (arr - t) + pen, arr,
-                             ("board", s, {"departs": dep, "train": train, "ready": ready}), changes + (kind != "start"))
+                             ("board", s, {"departs": dep, "train": train, "ready": ready, **({"transfer": change} if kind == "alight" else {})}),
+                             changes + (kind != "start"))
             if kind == "alight" and "bus" in modes:
                 for stop, m, pt in STATION_BUS.get(sid, ()):
                     w = _walk_sec(m) + STATION_ACCESS
@@ -1072,6 +1074,8 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
                          "destination": (train.get("destination") if train else None),
                          "trainNow": f"{train.get('station')} {train.get('status')}" if train else None,
                          "wait": round(info["departs"] - info["ready"]), "stations": [s[1], s[2]],
+                         # 바로 앞도 지하철이고 같은 역에서 갈아타면 탐색이 ready 에 더한 갈아타기 초 — 웹이 분 단위 시각 대신 이 값으로 걷기를 잰다
+                         **({"transfer": info["transfer"]} if "transfer" in info else {}),
                          "_dep": info["departs"], "_ban": [(s[0], s[1]), (s[0],)], **({"_stay": True} if info.get("stay") else {})})
         elif kind == "ride":
             legs[-1]["stops"] += 1
@@ -1720,6 +1724,9 @@ def _via_join(first: Row, second: Row, via: tuple[float, float], start: dict[Nod
         if 0 < head < len(legs) and legs[head - 1]["type"] != "walk" and legs[head]["type"] != "walk" \
                 and _same_vehicle(legs[head - 1], legs[head]):
             legs[head - 1:head + 1] = [_merged(legs[head - 1], legs[head])]
+        elif 0 < head < len(legs) and legs[head - 1]["type"] == "ride" and legs[head]["type"] == "ride" and node is not None \
+                and node[0] == "at" and node in start and legs[head - 1]["stations"][-1] == node[1] == legs[head]["stations"][0]:
+            legs[head]["transfer"] = start[node][0][0]   # 경유지 역 지하철 갈아타기 — 뒤 구간 시작 걷기로 넣은 갈아타기 초(탐색 안 갈아타기와 같은 칸)
         return {"legs": legs, "leave": first["leave"], "arrive": second["arrive"]}
     if last["type"] == "walk" and "point" in last and "to" not in last:   # 앞 구간 끝 걷기(역 · 정류장 → 경유지)
         last["a"], last["b"] = last.pop("point"), via

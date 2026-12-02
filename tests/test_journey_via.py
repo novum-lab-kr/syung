@@ -229,6 +229,9 @@ class StationViaTest(unittest.TestCase):
         self.assertEqual(legs[1]["seconds"], graph._walk_sec(80.0) + graph.STATION_ACCESS)
         self.assertTrue(all(k not in l for l in legs for k in ("_stop", "_run", "_stay", "_dep", "_ban", "point", "a", "b")))
         self.assertEqual(plans[0]["transfers"], 1)
+        self.assertNotIn("transfer", legs[2], "정류장으로 걸어 갈아타기는 걷기 구간에 초가 있다")
+        rides = plans[1]["legs"]
+        self.assertEqual([(l["type"], l.get("transfer")) for l in rides], [("ride", None), ("ride", 150)], "경유지 역 지하철 갈아타기 초")
 
     def test_same_train_through_the_via_station_is_one_leg(self):
         first = {"leave": T0 + 60, "arrive": T0 + 1800, "legs": [leg("ride", "7호선", "먹골", "청담"), end_walk("청담")]}
@@ -240,6 +243,7 @@ class StationViaTest(unittest.TestCase):
         self.assertEqual((legs[0]["from"], legs[0]["to"], legs[0]["stops"], legs[0]["arrives"]), ("먹골", "강남구청", 4, "08:40"))
         self.assertEqual(legs[0]["stations"], [440, 441, CHEONGDAM, 443, 444])
         self.assertEqual(plans[0]["transfers"], 0)
+        self.assertNotIn("transfer", legs[0], "내리지 않았으면 갈아타기 초가 없다")
 
     def test_another_train_of_the_same_line_stays_two_legs(self):
         # 같은 노선 · 방향이어도 내려서 다음 열차를 탔으면(청담 종착 열차 → 다음 열차) 실제 환승이라 나눠 둔다(Codex 리뷰 2)

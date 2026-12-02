@@ -21,7 +21,7 @@ const SPEED_RANGE:readonly [number, number] = [0.5, 2.5];   // 잰 걸음 빠르
 // ---- 서버 구간(server/services/journey_graph.py — 이 파일이 읽는 칸만)
 // direct: 좌표까지 걷기(서버 walk_path) · again: 타고 가는 중 다시 찾은 걷기(spliceWalk — 서버 walk=1 은 승강장 시간을 넣지 않는다)
 export interface RideWalkLeg { type:'walk'; seconds:number; metres:number; exit?:string; label?:string; path?:LngLat[]; direct?:boolean; again?:true }
-export interface RideTrainLeg { type:'ride'; line:string; from:string; to:string; departs:string; arrives:string; direction:string | null; stops:number; wait:number; stations:number[]; trainNo?:string | null }
+export interface RideTrainLeg { type:'ride'; line:string; from:string; to:string; departs:string; arrives:string; direction:string | null; stops:number; wait:number; stations:number[]; trainNo?:string | null; transfer?:number }
 export interface RideBusLeg { type:'bus'; route:string; color?:string; from:string; to:string; departs:string; arrives:string; toward:string; stops:number; wait:number; path:LngLat[] }
 export type RideLeg = RideWalkLeg | RideTrainLeg | RideBusLeg;
 
@@ -246,8 +246,11 @@ export const walkLeftM = (legs:readonly RideLeg[], index:number, leftM:number):n
 // 역에 닿아 넘기면 남은 길 0 · 승강장 90초만 그때부터(2026-11-07 사용자 결정 — tests/ride_along_wait)
 export const boardWalkS = (legs:readonly RideLeg[], index:number, leftM:number, ratio = 1):number =>
   walkLeftS(legs, index, leftM, ratio) + (legs[index + 1]?.type === 'ride' && !walkAccessS(legs, index) ? STATION_ACCESS_S : 0);
-// 같은 역 갈아타기 걷기(초): 다음 열차가 타는 곳에 닿는 시각(departs − wait) − 앞 열차가 내리는 시각 + 1분 여유
+// 같은 역 갈아타기 걷기(초): 서버가 다음 구간에 실어 준 갈아타기 초(transfer — 탐색이 쓴 그 역 환승 시간 · 군자 63)가 있으면 여유 없이 그 값.
+//  없으면(옛 응답) 다음 열차가 타는 곳에 닿는 시각(departs − wait) − 앞 열차가 내리는 시각 + 1분 여유 — 시각이 분으로 잘려 0~60초 더 크게 잡히고
+//  그 값 − 1분 안에 오는 열차를 「못 탐」으로 숨겼다(2026-12-02 군자 7→5호선 · 하행 5183 을 숨기고 「다음 열차 7분 뒤」 — tests/ride_along_transfer_seconds)
 export function transferS(previous:RideTrainLeg, next:RideTrainLeg):number {
+  if (typeof next.transfer === 'number' && Number.isFinite(next.transfer) && next.transfer >= 0) return next.transfer;
   const ready = hm(next.departs) * 60 - next.wait, arrived = hm(previous.arrives) * 60;
   return Math.max(60, (ready - arrived + 86400) % 86400) + TRANSFER_SPARE_S;
 }
