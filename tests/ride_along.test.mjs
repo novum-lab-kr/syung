@@ -44,6 +44,9 @@ test('한마디 칸: 여유(열차 − 걷기)로', () => {
 test('못 타는 열차는 빼고 다음 열차부터', () => {
   assert.deepEqual(catchable([600, 100], 300), {missed: true, next: [600]});
   assert.deepEqual(catchable([250, 600], 300), {missed: false, next: [250, 600]});
+  assert.deepEqual(catchable([40, 600], 90, 60), {missed: false, next: [40, 600]}, '지하철: 들어올 때 남은 걷기 1분 이하(90 − 60 = 30초 뒤부터)');
+  assert.deepEqual(catchable([20, 600], 90, 60), {missed: true, next: [600]});
+  assert.deepEqual(catchable([500, 900], 600, 60), {missed: false, next: [500, 900]}, '먼 길은 80% 가 더 너그럽다(그대로)');
 });
 
 test('기다리기 카드 글: 첫 기다리기 · 갈아타기 · 못 탐', () => {
@@ -52,9 +55,14 @@ test('기다리기 카드 글: 첫 기다리기 · 갈아타기 · 못 탐', () 
   const first = waitText(legs, 1, 120, [300, 540], 0);
   assert.equal(first.sub, '걸어서 2분 · 열차 5분 뒤 · 다음 9분 뒤');
   assert.equal(first.say, '열차랑 약속 잡은 사람처럼 걷는 중');
-  const transfer = waitText(legs, 2, 120, [60, 420], 0);
+  const transfer = waitText(legs, 2, 120, [40, 420], 0);   // 들어올 때 남은 걷기 80초 — 1분(RUN_S) 넘게 남아 못 탄다
   assert.equal(transfer.sub, '걸어서 2분 · 다음 열차 7분 뒤');
   assert.equal(transfer.say, '포탈 열면 가능한데… 그럴 거면 집으로 여시죠');
+  // 들어올 때 남은 걷기가 1분 이하면 뛰어서 타는 열차(기다리기 판정 arriveOutcome 과 같은 기준 · 2026-12-02) — 못 탐 한마디가 아니라 서두르기
+  const run = waitText(legs, 2, 120, [60, 420], 0);
+  assert.equal(run.sub, '걸어서 2분 · 열차 1분 뒤 · 다음 7분 뒤');
+  assert.notEqual(run.say, transfer.say);
+  assert.equal(waitText([walkLeg(), {type: 'bus', route: '472', toward: '강남', from: '정류장', to: '강남', stops: 3}], 1, 120, [60, 420], 0).sub, '걸어서 2분 · 다음 472번 7분 뒤', '버스는 예전대로(80%)');
   assert.deepEqual(waitText(legs, 1, 120, null, 0), {say: null, sub: '걸어서 2분'});
 });
 
