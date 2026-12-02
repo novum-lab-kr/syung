@@ -523,6 +523,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			const pickedTrack = pickedPlan ? trackOf(pickedPlan) : null;
 			if (pickedTrack?.seqIds.includes(fromId)) ride.pickedSaw = true;
 			const trainLeft = pickedTrack ? pickedLeft(pickedTrack, fromId, ride.pickedSaw) : null;
+			const pickedComing = !!pickedTrack && pickedTrack.seqIds.includes(fromId) && !reached(pickedTrack, fromId);
 			const listFresh = nowMs - ride.arrivalsAt < ARRIVALS_STALE_MS;
 			const pickedDueS = listFresh && ride.due ? list?.find((item) => item.row.trainNo === ride.due.trainNo)?.s ?? null : null;
 			const pickedMissing = !!ride.due && !!list && !list.some((item) => item.row.trainNo === ride.due.trainNo);
@@ -586,6 +587,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 				pickedDueS,
 				trainGone,
 				pickedMissing: lostPick,
+				pickedComing,
 				listLength: list?.length ?? 0,
 				listFresh,
 				departsPassed: walkS <= 0 && !ride.backed && passedTime(leg.departs, now, 1)
