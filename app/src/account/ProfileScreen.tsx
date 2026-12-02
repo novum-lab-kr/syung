@@ -11,7 +11,7 @@ import { form } from './literals';
 import { setMe, useSession } from './session';
 import { body, makeStyles } from './style';
 import { showToast } from './toast';
-import { AvatarFace, BottomSheet, CHARACTERS, faceUrl, goBack, Message } from './ui';
+import { AvatarFace, BottomSheet, CHARACTERS, faceUrl, goBack, Message, useSheetMotion } from './ui';
 
 const useStyles = makeStyles(theme => {
   const dark = theme.name === 'dark';
@@ -63,9 +63,11 @@ export function ProfileScreen() {
   const [character, setCharacter] = useState<string | null>(null);   // null = 그대로
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const motion = useSheetMotion();
+  const leave = () => motion.close(() => router.back());   // 시트가 다 내려간 뒤 화면을 닫는다
 
   if (!me) {
-    return <BottomSheet still onClose={goBack}><Message>로그인한 뒤 바꿀 수 있어요.</Message></BottomSheet>;
+    return <BottomSheet onClose={goBack}><Message>로그인한 뒤 바꿀 수 있어요.</Message></BottomSheet>;
   }
   const current = currentChoice(me);
   const chosen = character ?? current;
@@ -77,7 +79,7 @@ export function ProfileScreen() {
     const nameChanged = trimmed !== me.name;
     const avatarChanged = character !== null && character !== current;
     if (nameChanged && (count < 1 || count > NAME_MAX)) { setMessage(`닉네임은 1~${NAME_MAX}자예요`); return; }
-    if (!nameChanged && !avatarChanged) { router.back(); return; }
+    if (!nameChanged && !avatarChanged) { leave(); return; }
     setSaving(true);
     setMessage(null);
     let avatarSaved = false;
@@ -109,7 +111,7 @@ export function ProfileScreen() {
       if (avatarChanged && nameChanged) done = '프로필을 바꿨어요';
       else if (avatarChanged) done = '프로필 사진을 바꿨어요';
       showToast(done);
-      router.back();
+      leave();
     } catch {
       setMessage(avatarSaved ? '프로필 사진은 바꿨지만 닉네임을 바꾸지 못했어요. 연결을 확인해 주세요.' : '바꾸지 못했어요. 연결을 확인해 주세요.');
     } finally {
@@ -119,8 +121,8 @@ export function ProfileScreen() {
 
   const choiceOf = current === 'photo' && character === null;
   return (
-    <BottomSheet still grabStart onClose={() => { if (!saving) router.back(); }}>
-      <Pressable onPress={() => router.back()} disabled={saving} accessibilityRole="button" accessibilityLabel="닫기" style={styles.close}><CloseIcon color={theme.color.ink} /></Pressable>
+    <BottomSheet grabStart motion={motion} locked={saving} onClose={() => router.back()}>
+      <Pressable onPress={leave} disabled={saving} accessibilityRole="button" accessibilityLabel="닫기" style={styles.close}><CloseIcon color={theme.color.ink} /></Pressable>
       <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.field}>
           <TextInput value={name} onChangeText={setName} maxLength={40} autoComplete="nickname" textContentType="nickname" returnKeyType="done"
@@ -141,7 +143,7 @@ export function ProfileScreen() {
           <Text style={styles.note}>사진 올리기는 웹에서 할 수 있어요.</Text>
         </View>
         <View style={styles.row}>
-          <Pressable onPress={() => router.back()} disabled={saving} accessibilityRole="button" style={[styles.cancel, saving && styles.locked]}><Text style={styles.cancelText}>취소</Text></Pressable>
+          <Pressable onPress={leave} disabled={saving} accessibilityRole="button" style={[styles.cancel, saving && styles.locked]}><Text style={styles.cancelText}>취소</Text></Pressable>
           <Pressable onPress={() => void save()} disabled={saving} accessibilityRole="button" accessibilityState={{ busy: saving }} style={[styles.save, saving && styles.locked]}><Text style={styles.saveText}>저장</Text></Pressable>
         </View>
         <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text>

@@ -419,7 +419,7 @@ geolocate.on('error',e=>{if(autoLocating){autoLocating=false;return}if(myLocatio
 // keep the whole-network view). Asks once for location; after that the browser remembers the answer.
 const METRO_AREA:[number,number,number,number]=[126.3,36.8,127.9,38.3];
 map.once('load',()=>{
-  if(!navigator.geolocation||appMapMode())return;   // 앱 지도 모드: 앱이 위치를 직접 구한다(expo-location) — 웹뷰가 권한 창을 켤 때마다 띄우지 않게
+  if(!navigator.geolocation)return;   // 앱 지도 모드도 같다(2026-12-02 「동의하면 gps 바로 켜서 내 위치」 · 웹과 같게): navigator.geolocation 은 앱 대역(app/src/map/webGeolocation.ts)이라 앱 동의 시트 → OS 권한으로 이어지고 웹뷰 권한 창은 뜨지 않는다
   // 이 기기에서 처음이면 브라우저 권한 앞에 동의 시트부터(앱과 같게) — 동의한 기기만 자동으로 옮긴다(취소면 묻지 않고 그대로 · 다음 방문에 다시 묻는다)
   void locationConsent.ensure().then(ok=>{if(!ok)return;navigator.geolocation.getCurrentPosition(pos=>{
     const {longitude:x,latitude:y}=pos.coords,[w,s,e,n]=METRO_AREA;

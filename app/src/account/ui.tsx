@@ -137,20 +137,34 @@ export function Screen({ title, children, onBack, foot, withMap, once, onPanelHe
 }
 
 // 웹 .login-sheet: 가림막 + 아래에서 올라온 카드(손잡이). 로그인 · 프로필 수정이 같이 쓴다
-// still: 화면 전환이 대신 움직이는 시트(프로필 수정 — 저장 중에는 닫지 않고 저장 뒤 스스로 닫는다)
-export function BottomSheet({ children, onClose, grabStart, still = false }: { children: ReactNode; onClose(): void; grabStart?: boolean; still?: boolean }) {
+// 아래 시트의 움직임(웹 .login-sheet): 가림막은 제자리에서 흐려지고 카드만 아래에서 올라온다 · 내려간다.
+// 시트 밖에서 닫을 일이 있는 화면(프로필 수정 — 취소 · 저장 뒤)은 이것을 만들어 motion 으로 넘기고 close(뒤에 할 일)로 닫는다.
+export function useSheetMotion() {
+  const card = useAppear(CARD_MS, true);
+  const scrim = useAppear(SCRIM_MS, true, CSS_EASE);
+  const { run: runCard } = card;
+  const { run: runScrim } = scrim;
+  const open = useCallback(() => { runCard(1); runScrim(1); }, [runCard, runScrim]);
+  const close = useCallback((after: () => void) => { runScrim(0); runCard(0, after); }, [runCard, runScrim]);
+  return { card: card.progress, scrim: scrim.progress, open, close };
+}
+export type SheetMotion = ReturnType<typeof useSheetMotion>;
+
+// 화면 전환은 움직이지 않는다(animation 'none') — 전환이 시트를 밀면 가림막까지 같이 미끄러진다
+// locked: 가림막을 눌러도 닫지 않는다(저장 중)
+export function BottomSheet({ children, onClose, grabStart, motion, locked = false }: { children: ReactNode; onClose(): void; grabStart?: boolean; motion?: SheetMotion; locked?: boolean }) {
   const insets = useSafeAreaInsets();
   const styles = useStyles();
-  const { progress, run } = useAppear(CARD_MS, !still);
-  const { progress: scrimOpacity, run: runScrim } = useAppear(SCRIM_MS, !still, CSS_EASE);
+  const own = useSheetMotion();
+  const { card, scrim, open, close } = motion ?? own;
   const [height, setHeight] = useState(0);
   const measured = height > 0;
-  useEffect(() => { if (measured && !still) { run(1); runScrim(1); } }, [measured, run, runScrim, still]);
-  const rise = still ? null : { transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [height || 2000, 0] }) }] };
+  useEffect(() => { if (measured) open(); }, [measured, open]);
+  const rise = { transform: [{ translateY: card.interpolate({ inputRange: [0, 1], outputRange: [height || 2000, 0] }) }] };
   return (
     <View style={styles.sheetWrap}>
-      <Animated.View style={[styles.sheetScrim, { opacity: scrimOpacity }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (still) { onClose(); return; } runScrim(0); run(0, onClose); }} accessibilityLabel="닫기" />
+      <Animated.View style={[styles.sheetScrim, { opacity: scrim }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!locked) close(onClose); }} accessibilityLabel="닫기" />
       </Animated.View>
       <Animated.View accessibilityViewIsModal onLayout={event => setHeight(event.nativeEvent.layout.height)} style={[styles.card, { paddingBottom: tokens.space[7] + insets.bottom }, rise]}>
         <View style={[styles.grab, grabStart && styles.grabStart]} />

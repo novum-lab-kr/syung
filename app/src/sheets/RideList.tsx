@@ -185,6 +185,9 @@ const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahea
           </>
         )}
         <RingDot cx={RAIL_X} cy={mid} stroke={now ? ink : color} fill={dotFill} />
+      </CrayonSvg>
+      {/* 글씨는 웹 #rg-text-crayon(이번 역 큰 글씨 -big)처럼 선과 다른 알갱이 — 그래서 Svg 를 따로 둔다 */}
+      <CrayonSvg width="100%" height={height} style={styles.rowArt} grain={now ? 'textBig' : 'text'}>
         <SvgText x={NAME_X} y={nameCenter + fontSize * 0.36} fontFamily={theme.font.round} fontSize={fontSize} fill={ink}>{text}</SvgText>
       </CrayonSvg>
       {now ? <Text style={[styles.note, { color: secondary, fontFamily: theme.font.body }]}>{note}</Text> : null}

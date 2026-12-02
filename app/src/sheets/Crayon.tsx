@@ -5,25 +5,37 @@ import { useId, type ReactNode } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 import Svg, { Defs, G, Image as SvgImage, Mask, Pattern, Rect } from 'react-native-svg';
 
-const GRAIN = require('../../assets/crayon-grain.png') as ImageSourcePropType;
-const GRAIN_PX = 256;   // 알갱이 타일 한 변(웹 필터와 같은 1px 격자)
+// line = 선 · 점 · 그림(웹 -2.6 2.4 · 1px 격자로 구운 것) / text · textBig = 역 이름 글씨(웹 #rg-text-crayon -2.2 2.3 · #rg-text-crayon-big -2.6 2.4).
+// 글씨용은 웹이 3배 화면에서 그리는 그대로 128 단위를 384px 로 구웠다(Chrome feTurbulence .8 .5 · seed 9 · stitchTiles) — 1px 격자 그림을 늘리면
+// 알갱이가 고운 소금 점이 되어 글씨가 매끈해 보였다(2026-12-02 사용자 「웹은 색연필 글씨인데 앱은 안 그렇다」)
+// 글씨용은 Pattern 을 쓰지 않고 마스크 안에 그림을 직접 깐다 — iOS react-native-svg 는 Pattern 을 화면 해상도보다 거칠게 구워
+// 384px 그림이 고운 점으로 뭉개졌다(시뮬레이터에서 같은 그림을 Image 로 그리면 그대로 나온다). 목록 줄(높이 72 이하 · 너비 512 안)만 덮으면 된다
+const TEXT_TILES = Array.from({ length: 4 }, (_none, index) => index * 128);
+const GRAINS = {
+  line: { source: require('../../assets/crayon-grain.png') as ImageSourcePropType, size: 256, tiles: null },
+  text: { source: require('../../assets/crayon-grain-text.png') as ImageSourcePropType, size: 128, tiles: TEXT_TILES },
+  textBig: { source: require('../../assets/crayon-grain-text-big.png') as ImageSourcePropType, size: 128, tiles: TEXT_TILES },
+} as const;
+export type CrayonGrain = keyof typeof GRAINS;
 
 // 마스크 이름은 Svg 마다 다르게(같은 이름이 둘이면 앞의 것을 쓴다)
 const useMaskId = (): string => `crayon${useId().replace(/\W/g, '')}`;
 
 // 알갱이 마스크를 씌운 Svg — 안의 그림은 알갱이가 빠진 자리만큼 비어 보인다
-export function CrayonSvg({ width, height, children, viewBox, aspect, style }: {
-  width: number | string; height: number | string; children: ReactNode; viewBox?: string; aspect?: string; style?: object;
+export function CrayonSvg({ width, height, children, viewBox, aspect, style, grain = 'line' }: {
+  width: number | string; height: number | string; children: ReactNode; viewBox?: string; aspect?: string; style?: object; grain?: CrayonGrain;
 }) {
   const id = useMaskId();
+  const { source, size, tiles } = GRAINS[grain];
   return (
     <Svg width={width} height={height} viewBox={viewBox} preserveAspectRatio={aspect} style={style} pointerEvents="none">
       <Defs>
-        <Pattern id={`${id}p`} patternUnits="userSpaceOnUse" x={0} y={0} width={GRAIN_PX} height={GRAIN_PX}>
-          <SvgImage href={GRAIN} x={0} y={0} width={GRAIN_PX} height={GRAIN_PX} />
+        <Pattern id={`${id}p`} patternUnits="userSpaceOnUse" x={0} y={0} width={size} height={size}>
+          <SvgImage href={source} x={0} y={0} width={size} height={size} />
         </Pattern>
         <Mask id={id} maskUnits="userSpaceOnUse" x={-2000} y={-2000} width={6000} height={6000}>
-          <Rect x={-2000} y={-2000} width={6000} height={6000} fill={`url(#${id}p)`} />
+          {tiles ? tiles.map((left) => <SvgImage key={left} href={source} x={left} y={0} width={size} height={size} />)
+            : <Rect x={-2000} y={-2000} width={6000} height={6000} fill={`url(#${id}p)`} />}
         </Mask>
       </Defs>
       <G mask={`url(#${id})`}>{children}</G>
