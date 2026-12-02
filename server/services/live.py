@@ -352,11 +352,14 @@ ARRIVAL_KEEP_SECONDS = 3600   # 행 기억을 두는 시간(멈춘 자료는 빠
 _COMING_CODES = ("3", "4", "5", "99")   # 아직 그 역에 없다: 전역 출발 · 진입 · 도착, 운행 중("N분 후")
 
 
-def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]) -> dict[str, list[Row]]:
+def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row], wall: datetime) -> dict[str, list[Row]]:
     """역 도착 줄에서 이미 왔어야 할 열차를 말하는 행을 뺀다(지도 위치 · station_probe 는 원본 그대로).
 
     다가오는 행(전역 · "N분 후")이 같은 내용(code · eta · 메시지 · 지금 역)으로 처음 보인 때부터 eta + OVERDUE_SECONDS 넘게
-    그대로면 뺀다 — 지금은 같은 노선의 가장 새 recptnDt.
+    그대로면 뺀다 — 지금은 같은 노선의 가장 새 recptnDt. wall 은 서버 시계(KST, tz 없음).
+    - recptnDt 가 서버 시계보다 뒤면 서버 시계로 줄여 쓴다: 2026-12-02 8호선 별내 「별내 출발」 8312 · 8166 이 recptnDt
+      23:57:38 을 낮 내내 들고 와(15시에 8시간 45분 뒤) 8호선의 '지금'이 밤이 돼 다가오는 행이 다 빠지고, 그 값이 기억 정리의
+      기준이 돼 받을 때마다 기억을 다 지워 7호선 유령 7141 이 끝내 안 걸렸다. 기억 정리는 서버 시계로 센다.
     - 2026-12-02 7호선 먹골 하행 7141 「4분 후 (공릉)」: 서울 구간 7111~7151 이 eta · 메시지 그대로 recptnDt 만 받을 때마다
       새로 찍혀(12:52~13:47 넘게) 줄이 recptnDt 부터 eta 를 세니 「4분 후」가 줄지 않았다. 그 번호들은 위치 피드에 없었고
       실제로는 7203 · 7205 · 7207 이 먹골을 지났다. 같은 recptnDt 묶음에 진짜 열차(인천 구간 7179~)도 섞여 와 묶음으로는 못 가른다.
@@ -365,32 +368,38 @@ def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]
     위치 피드도 종각 13:36 에 멈춤) · 7호선 7215(하계, 7209 와 같은 꼴)를 빼면 eta 를 넘겨 그대로 남은 것은 가장 길어야
     163초(9호선 9607 — 중앙보훈병원에서 서 있었다). 역에 서 있는 행(0 · 1 · 2)은 종착역에서 10~19분 그대로인 게 정상이라
     (여주 · 대화 · 하남검단산 · 마천) 보지 않는다."""
-    newest: dict[str, str] = defaultdict(str)
+    def stamp_of(row: Row) -> datetime | None:
+        stamp = _kst(str(row.get("receivedAt") or ""))
+        return min(stamp, wall) if stamp else None
+
+    newest: dict[str, datetime] = {}
     for rows in stations.values():
         for row in rows:
-            newest[row["line"]] = max(newest[row["line"]], str(row.get("receivedAt") or ""))
+            stamp = stamp_of(row)
+            if stamp and (row["line"] not in newest or stamp > newest[row["line"]]):
+                newest[row["line"]] = stamp
 
     def overdue(key: str, row: Row) -> bool:
-        stamp = str(row.get("receivedAt") or "")
+        stamp = stamp_of(row)
+        if stamp is None:
+            return False
         slot: ArrivalKey = (key, row["line"], row["trainNo"], row["direction"])
         content = (row["code"], row["eta"], row["message"], row["where"])
         seen = memory.get(slot)
-        since = seen["since"] if seen and seen["content"] == content else stamp
-        memory[slot] = {"content": content, "since": since, "stamp": stamp}
-        eta, start, now = row["eta"], _kst(since), _kst(newest[row["line"]])
-        return (row["code"] in _COMING_CODES and isinstance(eta, int) and eta > 0 and start is not None and now is not None
-                and (now - start).total_seconds() > eta + OVERDUE_SECONDS)
+        since: datetime = seen["since"] if seen and seen["content"] == content else stamp
+        memory[slot] = {"content": content, "since": since, "at": wall}
+        eta = row["eta"]
+        return (row["code"] in _COMING_CODES and isinstance(eta, int) and eta > 0
+                and (newest[row["line"]] - since).total_seconds() > eta + OVERDUE_SECONDS)
 
     out: dict[str, list[Row]] = {}
     for key, rows in stations.items():
         kept = [row for row in rows if not overdue(key, row)]
         if kept:
             out[key] = kept
-    # 오래 안 보인 행의 기억은 버린다(가장 새 recptnDt 기준)
-    top = _kst(max(newest.values(), default=""))
-    if top:
-        for slot in [s for s, seen in memory.items() if (old := _kst(seen["stamp"])) is None or (top - old).total_seconds() > ARRIVAL_KEEP_SECONDS]:
-            del memory[slot]
+    # 오래 안 보인 행의 기억은 버린다(서버 시계로 — 바깥 recptnDt 는 엉뚱하게 뒤일 수 있다)
+    for slot in [s for s, seen in memory.items() if (wall - seen["at"]).total_seconds() > ARRIVAL_KEEP_SECONDS]:
+        del memory[slot]
     return out
 
 
@@ -491,7 +500,7 @@ class SubwayLiveService:
         stations = index_arrivals(payload)
         # stations: 지도 역 도착 줄(낡은 행을 뺀 것) · rawStations: 원본 그대로(station_probe 가 역 하나 자료와 나란히 남긴다)
         return {"fetchedAt": fetched_at, "lines": stabilize(lines, self.last_seen),
-                "stations": fresh_arrivals(stations, self.arrival_seen), "rawStations": stations}
+                "stations": fresh_arrivals(stations, self.arrival_seen, datetime.now(KST).replace(tzinfo=None)), "rawStations": stations}
 
     def snapshot_arrivals(self, name: str) -> Row:
         """Arrivals at one station from the cached all-lines call (fetching it if the cache is cold)."""
