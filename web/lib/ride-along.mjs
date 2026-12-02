@@ -244,6 +244,7 @@ var walkLeftM = (legs, index, leftM) => {
 };
 var boardWalkS = (legs, index, leftM, ratio = 1) => walkLeftS(legs, index, leftM, ratio) + (legs[index + 1]?.type === "ride" && !walkAccessS(legs, index) ? 90 : 0);
 function transferS(previous, next) {
+	if (typeof next.transfer === "number" && Number.isFinite(next.transfer) && next.transfer >= 0) return next.transfer;
 	const ready = hm(next.departs) * 60 - next.wait, arrived = hm(previous.arrives) * 60;
 	return Math.max(60, (ready - arrived + 86400) % 86400) + 60;
 }
