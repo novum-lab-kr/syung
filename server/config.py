@@ -17,6 +17,8 @@ if TYPE_CHECKING:   # 타입만
     Strings = Callable[[], list[str]]   # 빈 글자 목록을 만드는 기본값(list)
 
 ROOT = Path(__file__).resolve().parent.parent   # 저장소 루트(data/ 가 여기 아래)
+# 역 도착 줄의 유령 행을 위치 피드 열차 번호로 거르는 노선 기본값(SUBWAY_LIVE_GHOST_LINES · 사용자 결정 2026-12-02)
+GHOST_LINES = ",".join(f"{n}호선" for n in range(1, 10))
 
 
 def _env(name: str, default: str) -> str:
@@ -43,6 +45,8 @@ class SubwayConfig:
     position_reserve: int = 200
     position_hours: str = ""
     position_budget: int = 3000
+    # 역 도착 줄의 유령 행 거르기(fresh_arrivals)에 위치 피드 열차 번호를 쓰는 노선 — ALL 을 받을 때마다 같이 읽는다(비면 끔)
+    ghost_lines: list[str] = field(default_factory=cast("Strings", list))
     # 역 하나 도착 자료(realtimeStationArrival/<역>)가 전 역(ALL)보다 빨리 오는지 재기(jobs/station_probe.py, 2026-10-16 덕배): 비면 끔
     station_probe: list[str] = field(default_factory=cast("Strings", list))
     station_probe_hours: str = "07:30-09:30"
@@ -78,6 +82,8 @@ class SubwayConfig:
             position_hours=_env("SUBWAY_LIVE_POSITION_HOURS", "").strip(),
             # however many people look at however many lines, the overlay makes at most this many calls a day
             position_budget=max(0, int(_env("SUBWAY_LIVE_POSITION_BUDGET", "3000"))),
+            # 2026-12-02 유령 행(70xx · 71xx)은 7호선에서 봤다 — 사용자 결정으로 1~9호선 모두(한 노선 하루 약 850~960회 · ALL 90초마다)
+            ghost_lines=[l.strip() for l in _env("SUBWAY_LIVE_GHOST_LINES", GHOST_LINES).split(",") if l.strip()],
             station_probe=[s.strip() for s in _env("SUBWAY_LIVE_STATION_PROBE", "군자,건대입구,강남").split(",") if s.strip()],
             station_probe_hours=_env("SUBWAY_LIVE_STATION_PROBE_HOURS", "07:30-09:30").strip(),
             station_probe_seconds=max(15, int(_env("SUBWAY_LIVE_STATION_PROBE_SECONDS", "30"))),
