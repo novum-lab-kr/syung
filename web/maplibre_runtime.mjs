@@ -791,7 +791,7 @@ var METRO_AREA = [
 	38.3
 ];
 map.once("load", () => {
-	if (!navigator.geolocation || appMapMode()) return;
+	if (!navigator.geolocation) return;
 	locationConsent.ensure().then((ok) => {
 		if (!ok) return;
 		navigator.geolocation.getCurrentPosition((pos) => {
