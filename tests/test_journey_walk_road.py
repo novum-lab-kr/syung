@@ -29,6 +29,9 @@ class _Osrm:
     def __init__(self, coords):
         self.coords = coords
 
+    def nearest(self, p, number):   # 길 후보 비교(_snaps)는 안 본다 — 못 부른 것처럼(그때는 끝점을 그대로 넘긴다)
+        raise OSError("가짜 OSRM: nearest 없음")
+
     def route(self, a, b):
         return {"geometry": {"coordinates": self.coords}, "duration": 100.0, "distance": 120.0}
 
@@ -103,7 +106,7 @@ class WalkRoadTest(unittest.TestCase):
         self.assertEqual(road, [0, 0])
 
     def test_without_a_router_is_one_straight_connector(self):
-        broken = SimpleNamespace(route=Mock(side_effect=OSError))
+        broken = SimpleNamespace(nearest=Mock(side_effect=OSError), route=Mock(side_effect=OSError))
         with patch.object(graph, "OSRM", broken):
             path, _, _, road = graph.walk_path(at(0, 0), at(300, 0))
         self.assertEqual(len(path), 2)

@@ -23,6 +23,9 @@ class _Osrm:
         self.cells = [refs.get(ref) for _, _, ref in graph._points(SICHEONG)]
         self.routes = []
 
+    def nearest(self, p, number):   # 길 후보 비교(_snaps)는 안 본다 — 못 부른 것처럼(그때는 끝점을 그대로 넘긴다)
+        raise OSError("가짜 OSRM: nearest 없음")
+
     def table(self, coords, query):
         dist = [None if s is None else s * 1.4 for s in self.cells]
         return {"durations": [self.cells], "distances": [dist]}
@@ -81,7 +84,7 @@ class WalkLegTest(unittest.TestCase):
                     self.assertGreater(leg["metres"], graph._meters(FAR, end))
 
     def test_without_a_router_walks_a_straight_line(self):
-        broken = SimpleNamespace(table=Mock(side_effect=OSError), route=Mock(side_effect=OSError))
+        broken = SimpleNamespace(nearest=Mock(side_effect=OSError), table=Mock(side_effect=OSError), route=Mock(side_effect=OSError))
         with patch.object(graph, "OSRM", broken):
             leg = graph.walk_leg(WEST, station=SICHEONG)
         self.assertEqual(leg["to"], "시청")

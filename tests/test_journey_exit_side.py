@@ -18,6 +18,9 @@ class _Table:
     def __init__(self, seconds_by_ref, sid=SICHEONG):
         self.cells = [seconds_by_ref.get(ref) for _, _, ref in graph._points(sid)]
 
+    def nearest(self, p, number):   # 길 후보 비교(_snaps)는 안 본다 — 못 부른 것처럼(그때는 끝점을 그대로 넘긴다)
+        raise OSError("가짜 OSRM: nearest 없음")
+
     def table(self, coords, query):
         dist = [None if s is None else s * 1.4 for s in self.cells]
         if query.startswith("sources=0"):

@@ -18,6 +18,10 @@ class OsrmSource:
         """한 곳 ↔ 여러 곳 걷는 시간 · 거리(coords 는 'lng,lat' 문자열, query 는 sources=…&destinations=…)."""
         return self._get(f"{self.base_url}/table/v1/foot/{';'.join(coords)}?{query}&annotations=duration,distance")
 
+    def nearest(self, p: tuple[float, float], number: int) -> dict[str, Any]:
+        """p(lat, lng) 둘레 걷는 길 위 점 number 개(가까운 차례 · waypoints[].location [lng, lat] · distance m)."""
+        return self._get(f"{self.base_url}/nearest/v1/foot/{p[1]:.6f},{p[0]:.6f}?number={number}")
+
     def route(self, a: tuple[float, float], b: tuple[float, float]) -> dict[str, Any]:
         """a→b 걷는 길(a · b 는 (lat, lng)): 첫 경로 하나."""
         return self._get(f"{self.base_url}/route/v1/foot/{a[1]:.6f},{a[0]:.6f};{b[1]:.6f},{b[0]:.6f}?overview=full&geometries=geojson")["routes"][0]

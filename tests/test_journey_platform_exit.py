@@ -36,6 +36,9 @@ class _Osrm:
         metres = _straight(here, there)
         return metres / 1.2, metres
 
+    def nearest(self, p, number):   # 길 후보 비교(_snaps)는 안 본다 — 못 부른 것처럼(그때는 끝점을 그대로 넘긴다)
+        raise OSError("가짜 OSRM: nearest 없음")
+
     def table(self, coords, query):
         pts = [tuple(map(float, c.split(",")))[::-1] for c in coords]
         cells = [self.cell(pts[0], p) for p in pts[1:]]
