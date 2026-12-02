@@ -647,5 +647,44 @@ class LiveServiceTest(unittest.TestCase):
         self.assertEqual(seen[300], ["7141"], "글자만 바뀐 행은 아직 안 낡음")
         self.assertEqual(seen[550], [], "처음 본 때(0초)부터 4분 + 5분 넘으면 글자가 바뀌었어도 뺀다")
 
+    def test_arrivals_drop_trains_missing_from_the_position_feed(self):
+        # 결정 (가) 2026-12-02: 7호선 유령(7141 「4분 후」 · 7088 「공릉 도착」)은 위치 피드에 없다 — eta + 5분을 기다리지 않고
+        # 바로 뺀다. 빈 줄을 위치로 채우지는 않는다. 위치를 못 받거나 비면 지금 규칙(eta + 5분)만 쓴다.
+        def row(train, station, eta, where, *, code="99", direction="하행"):
+            return {"subwayId": "1007", "btrainNo": train, "statnNm": station, "statnId": station, "bstatnNm": "장암",
+                    "updnLine": direction, "arvlCd": code, "barvlDt": str(eta), "arvlMsg2": "", "arvlMsg3": where,
+                    "recptnDt": STAMP, "trainLineNm": f"장암행 - {where}방면"}
+
+        arrivals = {"realtimeArrivalList": [
+            row("7141", "먹골", 240, "공릉"),                     # 유령: 위치 피드에 없다
+            row("7088", "공릉", 0, "공릉", code="1"),             # 역에 선 유령도 번호로 뺀다
+            row("7243", "먹골", 180, "공릉"),                     # 진짜
+            row("7301", "먹골", 600, "중화", code="3"),           # 아직 안 다니는 열차(idle) — 위치 피드에 없어도 남긴다
+            {**row("6301", "먹골", 120, "태릉입구"), "subwayId": "1006"},   # 위치를 안 보는 노선은 그대로
+        ]}
+        positions = {"realtimePositionList": [position_row("7243", "공릉", line="1007", direction="1")]}
+
+        def seen(service):
+            service.all_cache = None
+            return sorted(a["trainNo"] for station in ("먹골", "공릉") for a in service.snapshot_arrivals(station)["arrivals"])
+
+        source = FakeSource(all_result=arrivals, line_result=positions)
+        service = self.service(source, ghost_lines=["7호선"])
+        self.assertEqual(seen(service), ["6301", "7243", "7301"])
+        self.assertEqual(source.calls, ["all", "7호선"])
+        # 위치가 position_seconds 안이면 다시 읽지 않는다
+        self.assertEqual(seen(service), ["6301", "7243", "7301"])
+        self.assertEqual(source.calls, ["all", "7호선", "all"])
+        # 위치를 못 받으면(캐시도 오래됨) · 비면 위치로는 빼지 않는다
+        for result in (OSError("가짜 통신 실패"), {"realtimePositionList": []}):
+            with self.subTest(result=type(result).__name__):
+                source = FakeSource(all_result=arrivals, line_result=result)
+                service = self.service(source, ghost_lines=["7호선"])
+                self.assertEqual(seen(service), ["6301", "7088", "7141", "7243", "7301"])
+        # 끄면(ghost_lines 없음) 위치 피드를 부르지 않는다
+        source = FakeSource(all_result=arrivals, line_result=positions)
+        self.assertEqual(seen(self.service(source)), ["6301", "7088", "7141", "7243", "7301"])
+        self.assertEqual(source.calls, ["all"])
+
 if __name__ == "__main__":
     unittest.main()
