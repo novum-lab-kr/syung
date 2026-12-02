@@ -521,5 +521,43 @@ class LiveServiceTest(unittest.TestCase):
         source.all_result, service.all_cache = moved, None
         self.assertIn("7141", [a["trainNo"] for a in service.snapshot_arrivals("먹골")["arrivals"]])
 
+    def test_arrivals_filter_ignores_received_at_from_the_future(self):
+        # 2026-12-02 운영: 8호선 별내 「별내 출발」이 recptnDt 23:57:38 을 낮 내내 들고 왔다. 그 값이 '지금'이 돼
+        # 8호선 다가오는 행이 다 빠지고, 기억 정리가 받을 때마다 기억을 다 지워 7호선 유령 7141 이 끝내 안 걸렸다.
+        # 유령 묶음(7141)과 진짜 묶음(7243)이 번갈아 와도 처음 본 때는 이어진다.
+        base = datetime(2026, 12, 2, 15, 0, tzinfo=KST)
+
+        def row(line, train, station, eta, message, where, stamp, *, code="99"):
+            return {"subwayId": line, "btrainNo": train, "statnNm": station, "statnId": station,
+                    "bstatnNm": "장암", "updnLine": "하행", "arvlCd": code, "barvlDt": str(eta),
+                    "arvlMsg2": message, "arvlMsg3": where, "recptnDt": stamp.strftime("%Y-%m-%d %H:%M:%S"),
+                    "trainLineNm": f"장암행 - {where}방면"}
+
+        def payload(minutes, ghost):
+            now = (base + timedelta(minutes=minutes)).replace(tzinfo=None) - timedelta(seconds=40)
+            future = datetime(2026, 12, 2, 23, 57, 38)
+            rows = [row("1008", "8312", "별내", 0, "별내 출발", "별내", future, code="2"),
+                    row("1008", "8201", "암사", 120 - minutes % 2 * 60, "2분 후 (천호)", "천호", now)]
+            if ghost:
+                rows.append(row("1007", "7141", "먹골", 240, "4분 후 (공릉)", "공릉", now))
+            else:
+                rows.append(row("1007", "7243", "먹골", 180, "3분 후 (공릉)", "공릉", now))
+            return {"realtimeArrivalList": rows}
+
+        source = FakeSource()
+        service = self.service(source)
+        seen = {}
+        for minutes, ghost in ((0, True), (3, False), (4, True), (8, True), (9, False), (10, True), (12, True)):
+            FixedDatetime.current = base + timedelta(minutes=minutes)
+            source.all_result, service.all_cache = payload(minutes, ghost), None
+            seen[minutes] = (sorted(a["trainNo"] for a in service.snapshot_arrivals("먹골")["arrivals"]),
+                             [a["trainNo"] for a in service.snapshot_arrivals("암사")["arrivals"]])
+        self.assertEqual(seen[0], (["7141"], ["8201"]))
+        self.assertEqual(seen[3], (["7243"], ["8201"]), "진짜 묶음")
+        self.assertEqual(seen[8], (["7141"], ["8201"]), "처음 본 때(15:00) + 4분 + 5분 전")
+        self.assertEqual(seen[10], ([], ["8201"]), "진짜 묶음이 끼어도 15:00 부터 센다 — 9분 넘었다")
+        self.assertEqual(seen[12], ([], ["8201"]))
+        # 8호선 다가오는 행은 recptnDt 가 23:57 인 행이 같이 와도 남는다(위 seen 의 두 번째 칸)
+
 if __name__ == "__main__":
     unittest.main()
