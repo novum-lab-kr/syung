@@ -371,8 +371,10 @@ def _stop_orders() -> dict[str, list[tuple[str | None, tuple[str, ...]]]]:
         metro = journey_data.read(journey_data.METRO)
     except (OSError, ValueError):
         return out
-    names = {node["id"]: station_key(node["name"]) for node in metro.get("nodes", [])}
-    for line, patterns in (metro.get("lines") or {}).items():
+    nodes = cast("list[dict[str, Any]]", metro.get("nodes") or [])
+    lines = cast("dict[str, list[dict[str, Any]]]", metro.get("lines") or {})
+    names = {node["id"]: station_key(node["name"]) for node in nodes}
+    for line, patterns in lines.items():
         for pattern in patterns:
             if "급행" in str(pattern.get("name") or ""):
                 continue
