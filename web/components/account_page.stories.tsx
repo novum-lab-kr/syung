@@ -1,4 +1,4 @@
-// 내 정보 쪽 틀 스토리: 프로필 + 통계 + 기기 목록 + 아래 줄 + 탈퇴 확인, 기기 목록 상태들. 지금 화면에 없는 상태는 만들지 않는다(통계 · 기기는 받기 전엔 칸이 숨어 있다)
+// 내 정보 쪽 틀 스토리: 프로필 + 통계 + 기기 목록 + 약관 · 로그아웃 · 탈퇴하기 묶음 + 탈퇴 확인, 기기 목록 상태들. 지금 화면에 없는 상태는 만들지 않는다(통계 · 기기는 받기 전엔 칸이 숨어 있다)
 import type { Meta, StoryObj } from '@storybook/preact-vite';
 import { useState } from 'preact/hooks';
 import { AccountPage, DeviceList } from './account_page.tsx';

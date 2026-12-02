@@ -1,15 +1,16 @@
-// 내 정보(웹 서랍 안 내 정보 — web/user/account_view.tsx AccountPage 와 같은 칸 · 값): 프로필 줄 · 내 통계 · 계정(로그인 기기) · 개인정보처리방침 · 로그아웃 · 탈퇴.
+// 내 정보(웹 서랍 안 내 정보 — web/user/account_view.tsx AccountPage 와 같은 칸 · 값): 프로필 줄 · 내 통계 · 계정(로그인 기기) · 약관 및 정책 묶음 · 로그아웃 · 탈퇴하기 묶음(탈퇴 확인은 가운데 팝업).
 // 로그인이 안 됐으면 웹 #loginSheet 모양의 시트(열 때 서랍은 닫고, 로그인하면 웹처럼 지도 첫 화면으로 돌아간다). 승차권은 웹처럼 메뉴 첫 단계에만 있다.
 // 내 데이터 내려받기는 후속으로 미루고 그 자리에 웹 안내 한 줄만 둔다.
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { SERVER_ORIGIN } from '../config';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { call, isRecord, sessionOf, statsOf, type Session, type Stats } from './api';
-import { PencilIcon } from './icons';
+import { ExternalIcon } from '../components/Icons';
+import { ChevronRight, PencilIcon } from './icons';
 import { form } from './literals';
 import { LoginPanel } from './LoginPanel';
 import { closeMenu } from './menuLink';
@@ -21,6 +22,8 @@ import { AvatarFace, BottomSheet, closeAll, goBack, Message, PROVIDER_NAMES, Scr
 
 const FARE_REASONS: Record<string, string> = { route: '고른 경로가 없는 승차권', distance: '공식 거리 자료가 없는 노선', outside: '수도권 밖 구간',
   extra: '추가 운임 노선(신분당선 · 의정부경전철 · 공항철도 영종 구간)', bus: '요금 · 거리 자료가 없는 버스', none: '전철 · 버스를 타지 않는 승차권' };
+// 약관 줄(앱 안 브라우저로 연다) — 웹 account_page.tsx LEGAL 과 같은 차례 · 문구
+const LEGAL = [['/privacy.html', '개인정보처리방침'], ['/terms.html', '이용약관'], ['/location-terms.html', '위치기반서비스 이용약관']] as const;
 const won = (count: number) => `${count.toLocaleString('ko-KR')}원`;
 const monthDay = (seconds: number) => { const date = new Date(seconds * 1000); return `${date.getMonth() + 1}월 ${date.getDate()}일`; };
 
@@ -67,16 +70,23 @@ const useStyles = makeStyles(theme => {
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], marginTop: 10 },
     action: { ...plainButton, flexGrow: 1, flexBasis: 140, minHeight: 42, borderRadius: tokens.radius[12] },
     actionText: body(theme, tokens.text[13], tokens.weight.bold),
-    foot: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 14, marginTop: 18 },
-    link: { ...body(theme, tokens.text[12], tokens.weight.regular, theme.color.muted), textDecorationLine: 'underline' },
-    linkDanger: { color: form.danger },
-    confirm: { marginTop: tokens.space[3], padding: tokens.space[3], borderRadius: tokens.radius[14], backgroundColor: theme.color.control, gap: tokens.space[2] },
-    confirmText: body(theme, tokens.text[14], tokens.weight.bold),
+    // 맨 아래 목록 줄 묶음(웹 .account-group): 묶음 사이 14 · 제목 아래 8 · 줄 높이 48 · 글자 15 · 모서리 14 · 줄 사이 1px 선 · 묶음 안쪽 여백 없음
+    groupTitle: { ...body(theme, tokens.text[12], tokens.weight.bold, theme.color.muted), lineHeight: tokens.text[12] * 1.3, marginHorizontal: 6, marginBottom: tokens.space[2] },
+    group: { marginBottom: 14, borderRadius: tokens.radius[14], overflow: 'hidden', backgroundColor: theme.color.control },
+    row: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[3], minHeight: 48, paddingHorizontal: 10 },
+    rowLine: { borderTopWidth: 1, borderTopColor: theme.color.rule },
+    rowPressed: { backgroundColor: theme.color.selected },
+    rowName: { ...body(theme, tokens.text[15], tokens.weight.semibold), flex: 1, minWidth: 0 },
+    rowQuiet: { color: theme.color.muted },
+    // 탈퇴 확인 팝업(웹 탈퇴 확인 팝업과 같은 값 — 뒤 어둡게 · 가운데 카드 · 알약 단추 둘)
+    backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, backgroundColor: 'rgba(18,18,18,.4)' },
+    dialog: { width: '100%', maxWidth: 360, padding: tokens.space[5], borderRadius: tokens.radius[27], backgroundColor: theme.color.paper, boxShadow: '0 18px 50px rgba(23,30,24,.22)' },
+    confirmText: { ...body(theme, tokens.text[16], tokens.weight.bold), textAlign: 'center', marginTop: tokens.space[2], marginBottom: tokens.space[5] },
     confirmRow: { flexDirection: 'row', gap: tokens.space[2] },
-    confirmNo: { ...plainButton, flex: 1, minHeight: 42, borderRadius: tokens.radius[10] },
-    confirmYes: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius[10], backgroundColor: form.danger },
-    confirmNoText: body(theme, tokens.text[13], tokens.weight.bold),
-    confirmYesText: body(theme, tokens.text[13], tokens.weight.bold, form.white),
+    confirmNo: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill, borderWidth: 1.5, borderColor: theme.color.ink },
+    confirmYes: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill, backgroundColor: form.danger },
+    confirmNoText: body(theme, tokens.text[15], tokens.weight.bold),
+    confirmYesText: body(theme, tokens.text[15], tokens.weight.bold, form.white),
     locked: { opacity: 0.5 },
   };
 });
@@ -232,21 +242,38 @@ function Signed({ onLeave }: { onLeave(): void }) {
         </Section>
       )}
 
-      <View style={styles.foot}>
-        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/privacy.html`)} accessibilityRole="link" hitSlop={8}><Text style={styles.link}>개인정보처리방침</Text></Pressable>
-        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/terms.html`)} accessibilityRole="link" hitSlop={8}><Text style={styles.link}>이용약관</Text></Pressable>
-        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/location-terms.html`)} accessibilityRole="link" hitSlop={8}><Text style={styles.link}>위치기반서비스 이용약관</Text></Pressable>
-        <Pressable onPress={() => { onLeave(); void signOut(); }} accessibilityRole="button" hitSlop={8}><Text style={styles.link}>로그아웃</Text></Pressable>
-        <Pressable onPress={() => setConfirm(true)} accessibilityRole="button" hitSlop={8}><Text style={[styles.link, styles.linkDanger]}>탈퇴</Text></Pressable>
+      <Text style={styles.groupTitle} accessibilityRole="header">약관 및 정책</Text>
+      <View style={styles.group}>
+        {LEGAL.map(([path, name], index) => (
+          <Pressable key={path} onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}${path}`)} accessibilityRole="link"
+            style={({ pressed }) => [styles.row, index > 0 && styles.rowLine, pressed && styles.rowPressed]}>
+            <Text style={styles.rowName}>{name}</Text>
+            <ExternalIcon size={20} color={theme.color.muted} />
+          </Pressable>
+        ))}
+      </View>
+      <View style={styles.group}>
+        <Pressable onPress={() => { onLeave(); void signOut(); }} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+          <Text style={styles.rowName}>로그아웃</Text>
+        </Pressable>
+        <Pressable onPress={() => setConfirm(true)} accessibilityRole="button" style={({ pressed }) => [styles.row, styles.rowLine, pressed && styles.rowPressed]}>
+          <Text style={[styles.rowName, styles.rowQuiet]}>탈퇴하기</Text>
+          <ChevronRight size={20} color={theme.color.muted} />
+        </Pressable>
       </View>
       {confirm && (
-        <View style={styles.confirm}>
-          <Text style={styles.confirmText}>탈퇴하면 승차권까지 모두 지워져요</Text>
-          <View style={styles.confirmRow}>
-            <Pressable onPress={() => setConfirm(false)} disabled={deleting} accessibilityRole="button" style={styles.confirmNo}><Text style={styles.confirmNoText}>취소</Text></Pressable>
-            <Pressable onPress={() => void deleteAccount()} disabled={deleting} accessibilityRole="button" accessibilityState={{ busy: deleting }} style={[styles.confirmYes, deleting && styles.locked]}><Text style={styles.confirmYesText}>탈퇴</Text></Pressable>
+        <Modal transparent animationType="fade" onRequestClose={() => { if (!deleting) setConfirm(false); }} statusBarTranslucent>
+          <View style={styles.backdrop}>
+            <Pressable accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={() => { if (!deleting) setConfirm(false); }} />
+            <View style={styles.dialog} accessibilityViewIsModal>
+              <Text style={styles.confirmText} accessibilityRole="header">탈퇴하면 승차권까지 모두 지워져요</Text>
+              <View style={styles.confirmRow}>
+                <Pressable onPress={() => setConfirm(false)} disabled={deleting} accessibilityRole="button" style={[styles.confirmNo, deleting && styles.locked]}><Text style={styles.confirmNoText}>취소</Text></Pressable>
+                <Pressable onPress={() => void deleteAccount()} disabled={deleting} accessibilityRole="button" accessibilityState={{ busy: deleting }} style={[styles.confirmYes, deleting && styles.locked]}><Text style={styles.confirmYesText}>탈퇴</Text></Pressable>
+              </View>
+            </View>
           </View>
-        </View>
+        </Modal>
       )}
     </>
   );
