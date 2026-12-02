@@ -61,6 +61,10 @@ class FootExtraFileTest(unittest.TestCase):
         # 2층 통로 서쪽 계단 밑 보도(331947399) 끝 → 청파로 신호 횡단보도(1201492608) 동쪽 턱 — 2.8 m 끊김만 잇는다
         self.assertEqual(self.refs_of("서울역"), [["11197892119", "11139418710"]])
 
+    def test_guro_digital_exit1_reaches_the_lane(self):
+        # 1번 출구 보도(628716982) 끝 → 서쪽 골목(1414377749) — 5.7 m 끊김만 잇는다
+        self.assertEqual(self.refs_of("구로디지털단지"), [["5935944055", "12996820063"]])
+
 
 class FootBuildMergesTest(unittest.TestCase):
     def test_merge_runs_before_extract(self):
