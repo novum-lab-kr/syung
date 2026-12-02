@@ -51,11 +51,11 @@ interface View {
   facesLoaded:boolean; saving:boolean; nameValue:string;   // facesLoaded: 수정을 처음 열 때 캐릭터 얼굴을 받기 시작(그 뒤 그대로)
   statsShown:boolean; stats:Stats | null; statsTurn:number;   // turn: 받을 때마다 늘려 칸을 새로 만든다(옛 innerHTML 바꾸기)
   safeShown:boolean; sessions:Session[] | null; safeTurn:number; outBusy:string[];
-  confirmOpen:boolean;
+  confirmOpen:boolean; deleting:boolean;   // deleting: 탈퇴를 보내는 중(그동안 확인 모달을 못 닫고 단추를 막는다)
 }
 let view:View = {
   me: null, marked: false, draft: { kind: 'keep' }, converting: false, facesLoaded: false, saving: false, nameValue: '',
-  statsShown: false, stats: null, statsTurn: 0, safeShown: false, sessions: null, safeTurn: 0, outBusy: [], confirmOpen: false,
+  statsShown: false, stats: null, statsTurn: 0, safeShown: false, sessions: null, safeTurn: 0, outBusy: [], confirmOpen: false, deleting: false,
 };
 let handlers:Handlers | null = null;
 const call = <K extends keyof Handlers>(key:K) => (...args:Parameters<Handlers[K]>) => (handlers?.[key] as (...a:Parameters<Handlers[K]>) => void)?.(...args);
@@ -85,7 +85,7 @@ function ProfileForm() {
 function AccountPage():ComponentChildren {
   return <AccountPageView profile={<Profile />} statsShown={view.statsShown} stats={view.stats && <StatsPanel key={view.statsTurn} stats={view.stats} />}
     safeShown={view.safeShown} safe={view.sessions && <DeviceList key={view.safeTurn} sessions={view.sessions} busy={view.outBusy} onLogoutDevice={id => call('logoutDevice')(id)} onLogoutOthers={call('logoutOthers')} onExport={call('exportData')} />}
-    confirmOpen={view.confirmOpen} onLogout={call('logout')} onDeleteAsk={call('deleteAsk')} onDeleteNo={call('deleteNo')} onDeleteYes={call('deleteYes')} />;
+    confirmOpen={view.confirmOpen} deleting={view.deleting} onLogout={call('logout')} onDeleteAsk={call('deleteAsk')} onDeleteNo={call('deleteNo')} onDeleteYes={call('deleteYes')} />;
 }
 
 // 두 팝업의 속을 한 번 그린다(열기 · 닫기는 account.mts 가 찾아 건다 — 아래 #profileBody 는 그 안에 생기니 이 뒤에 찾는다)

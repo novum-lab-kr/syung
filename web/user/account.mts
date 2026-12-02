@@ -836,18 +836,21 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     me = null; tickets = []; show(); $('menuBack').click(); toast('로그아웃했어요');
   }
   async function deleteMe() {
+    if (accountView.state.deleting) return;
+    accountView.set({deleting: true});
     try {
       const r = await send('DELETE', './api/me');
       if (!r.ok && r.status !== 401) { toast('탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요.', true); return; }
       me = null; tickets = []; accountView.set({confirmOpen: false}); show(); $('menuBack').click(); toast('탈퇴했어요');
     } catch { toast('탈퇴하지 못했어요. 연결을 확인해 주세요.', true); }
+    finally { accountView.set({deleting: false}); }
   }
   // 내 정보 쪽에서 누른 것(account_view.tsx 가 전한다)
   accountView.on({
     edit: openEdit, cancel: () => closeEdit(), save: saveEdit,
     pickPhoto: () => { if (!saving) $('photoFile').click(); }, photoFile: photoChosen, pickCharacter,
     logoutDevice, logoutOthers, exportData, logout,
-    deleteAsk: () => { accountView.set({confirmOpen: true}); $('accountConfirmYes').focus({preventScroll: true}); },
+    deleteAsk: () => accountView.set({confirmOpen: true}),   // 초점은 탈퇴 확인 모달이 연 순간 [탈퇴]로(account_page.tsx DeleteAsk)
     deleteNo: () => accountView.set({confirmOpen: false}), deleteYes: deleteMe,
   });
 

@@ -1,8 +1,14 @@
-// 내 정보 쪽 틀: 프로필 · 내 통계 · 계정(로그인한 기기 · 내려받기) · 아래 줄(개인정보처리방침 · 로그아웃 · 탈퇴) · 탈퇴 확인. props 만 받아 그린다.
-// 받기 · 바꾸기 · 알림은 화면(user/account.mts · account_view.tsx). DOM · class · id · 문구 · aria 는 옛 화면 그대로 — 스타일은 syung.css.
+// 내 정보 쪽 틀: 프로필 · 내 통계 · 계정(로그인한 기기 · 내려받기) · 약관 및 정책 묶음 · 로그아웃 · 탈퇴하기 묶음 · 탈퇴 확인. props 만 받아 그린다.
+// 받기 · 바꾸기 · 알림은 화면(user/account.mts · account_view.tsx). 단추 id 는 옛 화면 그대로 — 스타일은 syung.css.
 import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { LayerSheet } from './layer_sheet.tsx';
 
 export interface Session { id:string; device:string; current?:boolean; lastUsedAt:number; createdAt:number }
+// 약관 줄(새 탭으로 연다) · 줄 끝 그림
+const LEGAL = [['./privacy.html', '개인정보처리방침'], ['./terms.html', '이용약관'], ['./location-terms.html', '위치기반서비스 이용약관']] as const;
+const OPEN = <svg class="menu-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>;
+const CHEVRON = <svg class="menu-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>;
 const monthDay = (seconds:number) => { const date = new Date(seconds * 1000); return `${date.getMonth() + 1}월 ${date.getDate()}일` };
 
 export interface DeviceListProps {
@@ -22,23 +28,46 @@ export function DeviceList({ sessions, busy, onLogoutDevice, onLogoutOthers, onE
   </>;
 }
 
+// 탈퇴 확인: 화면 가운데 모달(2026-12-02 사용자 「탈퇴확인은 모달팝업으로」) — 열차 바꾸기 확인(ride_card.tsx SwapAsk)과 같은 틀(.login-sheet + LayerSheet · Esc · 가림막 누르면 닫기),
+// 휴대폰에서도 가운데(.event-modal 과 같은 자리 규칙 .account-ask). 문구 · 단추 id 는 옛 확인 칸 그대로 · 열면 [탈퇴]에 초점, 닫으면 「탈퇴하기」 줄로 돌려준다
+function DeleteAsk({ busy, no, yes }:{ busy:boolean; no:() => void; yes:() => void }) {
+  const [open, setOpen] = useState(false), sure = useRef<HTMLButtonElement>(null);
+  const busyRef = useRef(busy); busyRef.current = busy;   // 탈퇴를 보내는 중엔 취소 · Esc · 가림막으로 닫지 않는다(앱과 같게)
+  const cancel = () => { if (busyRef.current) return; no(); document.getElementById('accountDelete')?.focus({preventScroll: true}); };
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOpen(true));
+    sure.current?.focus({preventScroll: true});
+    const key = (event:KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); cancel(); } };
+    window.addEventListener('keydown', key, true);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('keydown', key, true); };
+  }, []);
+  return <div id="accountConfirm" class={`login-sheet account-ask${open ? ' open' : ''}`} onClick={event => { if ((event.target as HTMLElement).classList.contains('login-scrim')) cancel(); }}>
+    <LayerSheet labelledBy="accountConfirmTitle">
+      <h2 id="accountConfirmTitle">탈퇴하면 승차권까지 모두 지워져요</h2>
+      <div class="account-ask-do"><button id="accountConfirmNo" type="button" class="sy-btn sy-btn-secondary" disabled={busy} onClick={cancel}>취소</button>
+        <button id="accountConfirmYes" type="button" class="sy-btn sy-btn-primary danger" ref={sure} disabled={busy} onClick={yes}>탈퇴</button></div>
+    </LayerSheet>
+  </div>;
+}
+
 export interface AccountPageProps {
   profile:ComponentChildren;   // 프로필 줄
   statsShown:boolean; stats?:ComponentChildren;   // 통계 칸 · 받기 전엔 비어 있다
   safeShown:boolean; safe?:ComponentChildren;   // 기기 목록 칸 · 받기 전엔 비어 있다
-  confirmOpen:boolean;
+  confirmOpen:boolean; deleting?:boolean;   // deleting: 탈퇴를 보내는 중
   onLogout?:() => void; onDeleteAsk?:() => void; onDeleteNo?:() => void; onDeleteYes?:() => void;
 }
-export function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen, onLogout, onDeleteAsk, onDeleteNo, onDeleteYes }:AccountPageProps) {
+export function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen, deleting = false, onLogout, onDeleteAsk, onDeleteNo, onDeleteYes }:AccountPageProps) {
   return <>
     {profile}
     <section id="accountStats" class="acct-sec" aria-labelledby="accountStatsTitle" hidden={!statsShown}><h4 id="accountStatsTitle" class="pf-l">내 통계</h4>
       <div id="accountStatsBody" aria-live="polite">{stats}</div></section>
     <section id="accountSafe" class="acct-sec" aria-labelledby="accountSafeTitle" hidden={!safeShown}><h4 id="accountSafeTitle" class="pf-l">계정</h4>
       <div id="accountSafeBody">{safe}</div></section>
-    <div class="account-foot"><a href="./privacy.html" target="_blank" rel="noopener">개인정보처리방침</a><a href="./terms.html" target="_blank" rel="noopener">이용약관</a><a href="./location-terms.html" target="_blank" rel="noopener">위치기반서비스 이용약관</a><button id="accountLogout" type="button" onClick={() => onLogout?.()}>로그아웃</button>
-      <button id="accountDelete" type="button" class="account-delete" onClick={() => onDeleteAsk?.()}>탈퇴</button></div>
-    <div id="accountConfirm" class="account-confirm" hidden={!confirmOpen}><p>탈퇴하면 승차권까지 모두 지워져요</p>
-      <div><button id="accountConfirmNo" type="button" onClick={() => onDeleteNo?.()}>취소</button><button id="accountConfirmYes" type="button" class="danger" onClick={() => onDeleteYes?.()}>탈퇴</button></div></div>
+    <h4 id="accountLegalTitle" class="pf-l account-group-h">약관 및 정책</h4>
+    <div class="account-group" role="group" aria-labelledby="accountLegalTitle">{LEGAL.map(([href, label]) => <a class="menu-item" href={href} target="_blank" rel="noopener"><span class="setting-name">{label}</span>{OPEN}</a>)}</div>
+    <div class="account-group"><button id="accountLogout" class="menu-item" type="button" onClick={() => onLogout?.()}><span class="setting-name">로그아웃</span></button>
+      <button id="accountDelete" type="button" class="menu-item account-delete" onClick={() => onDeleteAsk?.()}><span class="setting-name">탈퇴하기</span>{CHEVRON}</button></div>
+    {confirmOpen && <DeleteAsk busy={deleting} no={() => onDeleteNo?.()} yes={() => onDeleteYes?.()} />}
   </>;
 }
