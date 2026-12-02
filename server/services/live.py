@@ -358,7 +358,7 @@ def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]
                    wall: datetime) -> dict[str, list[Row]]:
     """역 도착 줄에서 이미 왔어야 할 열차를 말하는 행을 뺀다(지도 위치 · station_probe 는 원본 그대로).
 
-    다가오는 행(전역 · "N분 후")이 같은 내용(code · eta · 메시지 · 지금 역)으로 처음 보인 때부터 eta + OVERDUE_SECONDS 넘게
+    다가오는 행(전역 · "N분 후")이 같은 내용(code · eta · 지금 역 — 메시지 글자는 안 본다)으로 처음 보인 때부터 eta + OVERDUE_SECONDS 넘게
     그대로면 뺀다 — 지금은 같은 노선의 가장 새 recptnDt. wall 은 서버 시계(KST, tz 없음).
     - recptnDt 가 서버 시계보다 뒤면 서버 시계로 줄여 쓴다: 2026-12-02 8호선 별내 「별내 출발」 8312 · 8166 이 recptnDt
       23:57:38 을 낮 내내 들고 와(15시에 8시간 45분 뒤) 8호선의 '지금'이 밤이 돼 다가오는 행이 다 빠지고, 그 값이 기억 정리의
@@ -373,7 +373,10 @@ def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]
     (여주 · 대화 · 하남검단산 · 마천) 보지 않는다.
     - 낡은 행이 빠져 그 역 · 노선 · 방향 줄이 비면 직전에 걸러지지 않은 행(held)을 받은 그대로 HOLD_REAL_SECONDS 동안 대신 낸다.
       2026-12-02 고친 뒤 먹골 7호선은 유령 회차가 대부분(52번 받아 p2 30/30 · p3 18/22)이라 줄이 거의 늘 비었다 — 유령 회차와
-      20초짜리 진짜 회차가 번갈아 온다. 시간표로 만든 행이 아니라 원자료 행 그대로다(사용자 결정 「직전 진짜 행 90초 유지」)."""
+      20초짜리 진짜 회차가 번갈아 온다. 시간표로 만든 행이 아니라 원자료 행 그대로다(사용자 결정 「직전 진짜 행 90초 유지」).
+    - 메시지 글자는 같은 행 판정에 안 쓴다: 2026-12-02 유령 7141 이 「4분 후 (공릉)」→「4분 후 (공릉(서울산업대입구))」로 글자만
+      바뀌어 처음 본 때를 다시 세 9분 더 보였다. 같은 날 16역 36회(4918행) 받아 보니 글자만 바뀐 것은 6번 모두 잠실 8호선
+      code 1 · eta 0(역에 선 행)이고 다가오는 행(eta > 0)은 한 번도 없었다."""
     def stamp_of(row: Row) -> datetime | None:
         stamp = _kst(str(row.get("receivedAt") or ""))
         return min(stamp, wall) if stamp else None
@@ -385,13 +388,17 @@ def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]
             if stamp and (row["line"] not in newest or stamp > newest[row["line"]]):
                 newest[row["line"]] = stamp
 
+    def content_of(row: Row) -> tuple[Any, ...]:
+        """같은 행인지 가르는 내용 — 메시지 글자는 빼고 code · eta · 지금 역만(글자만 바뀐 유령이 처음 본 때를 다시 세지 않게)."""
+        return (row["code"], row["eta"], row["where"])
+
     def stale(key: str, row: Row) -> bool:
         """지금 기억 · 지금 노선 시각으로 낡은 행인가(기억은 바꾸지 않는다 — 들고 있던 행을 다시 볼 때도 쓴다)."""
         stamp = stamp_of(row)
         if stamp is None:
             return False
         seen = memory.get((key, row["line"], row["trainNo"], row["direction"]))
-        content = (row["code"], row["eta"], row["message"], row["where"])
+        content = content_of(row)
         since: datetime = seen["since"] if seen and seen["content"] == content else stamp
         eta = row["eta"]
         return (row["code"] in _COMING_CODES and isinstance(eta, int) and eta > 0
@@ -402,7 +409,7 @@ def fresh_arrivals(stations: dict[str, list[Row]], memory: dict[ArrivalKey, Row]
         if stamp is None:
             return False
         slot: ArrivalKey = (key, row["line"], row["trainNo"], row["direction"])
-        content = (row["code"], row["eta"], row["message"], row["where"])
+        content = content_of(row)
         seen = memory.get(slot)
         since: datetime = seen["since"] if seen and seen["content"] == content else stamp
         memory[slot] = {"content": content, "since": since, "at": wall}

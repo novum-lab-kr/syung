@@ -625,5 +625,27 @@ class LiveServiceTest(unittest.TestCase):
         self.assertEqual(seen[530], ["7141"], "처음 본 때 + 4분 + 5분(540초) 전")
         self.assertEqual(seen[550], [], "낡아 빠진 행을 들고 있던 것으로 되살리지 않는다")
 
+    def test_arrivals_message_text_change_keeps_first_seen(self):
+        # 2026-12-02 유령 7141 이 「4분 후 (공릉)」→「4분 후 (공릉(서울산업대입구))」로 글자만 바뀌어 처음 본 때를 다시 세
+        # 9분 더 보였다. code · eta · 지금 역이 같으면 같은 행으로 이어 센다.
+        base = datetime(2026, 12, 2, 15, 0, tzinfo=KST)
+
+        def payload(seconds, message):
+            stamp = (base + timedelta(seconds=seconds)).replace(tzinfo=None) - timedelta(seconds=30)
+            return {"realtimeArrivalList": [{
+                "subwayId": "1007", "btrainNo": "7141", "statnNm": "먹골", "statnId": "1007000716", "bstatnNm": "장암",
+                "updnLine": "하행", "arvlCd": "99", "barvlDt": "240", "arvlMsg2": message, "arvlMsg3": "공릉",
+                "recptnDt": stamp.strftime("%Y-%m-%d %H:%M:%S"), "trainLineNm": "장암행 - 공릉방면"}]}
+
+        source = FakeSource()
+        service = self.service(source)
+        seen = {}
+        for seconds, message in ((0, "4분 후 (공릉)"), (300, "4분 후 (공릉(서울산업대입구))"), (550, "4분 후 (공릉(서울산업대입구))")):
+            FixedDatetime.current = base + timedelta(seconds=seconds)
+            source.all_result, service.all_cache = payload(seconds, message), None
+            seen[seconds] = [a["trainNo"] for a in service.snapshot_arrivals("먹골")["arrivals"]]
+        self.assertEqual(seen[300], ["7141"], "글자만 바뀐 행은 아직 안 낡음")
+        self.assertEqual(seen[550], [], "처음 본 때(0초)부터 4분 + 5분 넘으면 글자가 바뀌었어도 뺀다")
+
 if __name__ == "__main__":
     unittest.main()
