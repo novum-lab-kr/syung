@@ -8,7 +8,7 @@ import { serverUrl } from '../lib/server_url.mts';
 import type { RideAlertSink } from './ride_alerts.mts';
 import {
   BAD_FIX_M, BOARD_GIVE_UP_MS, DEST_NEAR_M, NEAR_HOLD_MS, NEAR_M, OFF_M, RUN_S, STATION_ACCESS_S, catchFromS, ringSwapAhead,
-  arrivalFits, arrivedEarly, stillComing, ringEnded, ringSuccessor, RING_SWAP_STATION, catchable, rideAlerts, rideList, arriveOutcome, boardNow, characterOf, leftBehind, lostUnderground, nearBoarding, walkedToBoarding, nearestM, pickedArrived, doneParts, doneSub, rideEndSpot, leftStation, legOverByTime, walkOverByTime, measuredPace, metres, onPath, onPathFrom, pickedLeft, offFixes, rideOver, rideAhead, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, shouldReroute, rideSub, rideTalk, stayedFixes, rideTitle, reached, splitPath, stopsLeft, stopsLeftByTime,
+  arrivalFits, arrivedEarly, mapArrived, stillComing, ringEnded, ringSuccessor, RING_SWAP_STATION, catchable, rideAlerts, rideList, arriveOutcome, boardNow, characterOf, leftBehind, lostUnderground, nearBoarding, walkedToBoarding, nearestM, pickedArrived, doneParts, doneSub, rideEndSpot, leftStation, legOverByTime, walkOverByTime, measuredPace, metres, onPath, onPathFrom, pickedLeft, offFixes, rideOver, rideAhead, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, shouldReroute, rideSub, rideTalk, stayedFixes, rideTitle, reached, splitPath, stopsLeft, stopsLeftByTime,
   transferS, waitText, waitTitle, boardWalkS, walkLeftM, walkLeftS, walkLengthM, walkPaceRatio, walkSub, walkTitle, rideFixView, rideTrainSpots, boardedPick,
   type LngLat, type RideFixAct, type RideBusLeg, type RideCardView, type RideWhere, type RideLeg, type RideStep, type RideTrainLeg,
 } from '../lib/ride-along.mts';
@@ -468,6 +468,17 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
         ride.picked = null; ride.pickedSaw = false; ride.due = null; ride.zeroSince = 0; ride.train = null;
         draw();
         return;
+      }
+      // 곧 올 열차 줄에 없는 열차가 지도에서 탈 역에 들어왔다(줄 두 칸을 멈춘 열차가 차지 — 2026-12-02 7호선 먹골 하행 7203): 고른 열차와 같은 기준으로
+      //  남은 걷기 1분(RUN_S) 이하면 그 열차를 탄 것, 넘으면 놓친 것(승강장 시간이 끝난 뒤 서 있던 그 열차를 새로 골라 타지 않게 — arrivedEarly 와 같다)
+      //  줄에 있는 열차는 위(고른 열차) · 아래(arrivedEarly)가 줄의 글로 가린다. 행선지가 내릴 역 앞에서 끝나는 열차는 줄과 같은 arrivalFits 로 뺀다
+      const listed = new Set((ride.arrivals ?? []).map(row => row.trainNo));
+      for (const id of mapArrived(lineTracks(leg), leg.stations)) {
+        const trainNo = id.slice(leg.line.length + 1), plan = planOf(id);
+        if (listed.has(trainNo) || ride.missed.has(trainNo) || !plan) continue;
+        if (!arrivalFits({line: leg.line, direction: leg.direction ?? '', destination: plan.t?.destination ?? null, trainNo}, leg, trackOf(plan).seqIds, id => byId.get(id)?.name)) continue;
+        if (walkS <= RUN_S) { ride.train = ride.picked = id; ride.due = null; advance(); return; }
+        ride.missed.add(trainNo);
       }
       // 승강장에 닿기 전에 들어와 있는 다른 열차도 놓친 것(③) — 다음 차례부터 줄에서 빠진다
       for (const trainNo of arrivedEarly((list ?? []).map(item => item.row), walkS, leg.from)) ride.missed.add(trainNo);
