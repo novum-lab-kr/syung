@@ -942,10 +942,10 @@ html[data-theme=dark] .social.apple{box-shadow:inset 0 0 0 1px #5a5a5a}
 .login-msg .acct-toast{margin-top:var(--space-1);text-align:left;box-shadow:none;cursor:default}   /* 팝업 안 안내 — 토스트와 같은 모양, 누를 것 없음 */
 @media (prefers-reduced-motion:reduce){.login-card,.login-scrim{transition:none}}
 /* 문화행사 자세히 보기 모달(components/event_modal.tsx): 로그인 팝업 틀 그대로 · 휴대폰에서도 화면 가운데 카드(손잡이 없음) */
-.event-modal{justify-content:center;align-items:center;padding:var(--space-6)}
-.event-modal .login-card{width:min(360px,100%);max-height:calc(100% - 24px);overflow-y:auto;box-sizing:border-box;align-items:stretch;padding:var(--space-3) var(--space-5) var(--space-5);border-radius:var(--radius-27);box-shadow:0 18px 50px rgba(23,30,24,.22);transform:translateY(18px) scale(.97);opacity:0;transition:transform var(--duration-220) var(--ease-standard),opacity var(--duration-180)}
-.event-modal.open .login-card{transform:none;opacity:1}
-.event-modal .login-grab{display:none}
+.event-modal,.account-ask{justify-content:center;align-items:center;padding:var(--space-6)}
+.event-modal .login-card,.account-ask .login-card{width:min(360px,100%);max-height:calc(100% - 24px);overflow-y:auto;box-sizing:border-box;align-items:stretch;padding:var(--space-3) var(--space-5) var(--space-5);border-radius:var(--radius-27);box-shadow:0 18px 50px rgba(23,30,24,.22);transform:translateY(18px) scale(.97);opacity:0;transition:transform var(--duration-220) var(--ease-standard),opacity var(--duration-180)}
+.event-modal.open .login-card,.account-ask.open .login-card{transform:none;opacity:1}
+.event-modal .login-grab,.account-ask .login-grab{display:none}
 .em-media{position:relative;margin:var(--space-2) 0 var(--space-3)}
 /* 그림 바탕 · 그림 없음 칸은 슝 새싹 얼굴(연노랑 위) — 서울시 그림 서버가 느려 늦게 오는 동안에도 빈 칸이 아니게(2026-11-29 사용자 「B」) */
 .em-img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--radius-15);background:color-mix(in srgb,var(--syung) 30%,var(--paper)) url(brand/faces/sprout-240.png) center/auto 46% no-repeat}
@@ -978,7 +978,7 @@ html[data-theme=dark] .social.apple{box-shadow:inset 0 0 0 1px #5a5a5a}
 .em-zoom img{max-width:100%;max-height:100%;object-fit:contain;border-radius:var(--radius-15)}
 .event-modal .em-zoom-x{top:12px;right:12px}
 .event-modal .login-card:focus,.em-zoom:focus{outline:none}   /* 열 때 초점을 받는 틀(tabindex -1) — 테두리는 Tab 으로 간 단추에만 */
-@media(prefers-reduced-motion:reduce){.event-modal .login-card{transition:none}}
+@media(prefers-reduced-motion:reduce){.event-modal .login-card,.account-ask .login-card{transition:none}}
 /* 내 정보 */
 .account-page,.ticket-page{padding:var(--space-1) 10px}
 .account-prof{display:flex;align-items:center;gap:14px;margin:var(--space-1) 0 14px}
@@ -1013,14 +1013,21 @@ html[data-theme=dark] .pf-in input{color:var(--ink)}html[data-theme=dark] .pf-in
 .pf-note{margin:var(--space-2) 2px 0;font-size:var(--text-11);line-height:1.45;color:var(--muted)}
 .ticket-list{display:flex;flex-direction:column;gap:var(--space-3)}
 .ticket-new{margin-top:var(--space-3);width:100%;min-height:46px;border:0;border-radius:var(--radius-14);background:var(--control);color:var(--ink);font:inherit;font-size:var(--text-14);font-weight:var(--weight-bold);cursor:pointer}
-.account-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-top:18px;font-size:var(--text-12)}
-.account-foot a,.account-foot button{border:0;background:none;padding:var(--space-1) 0;color:var(--muted);font:inherit;cursor:pointer;text-underline-offset:2px}
-.account-foot .account-delete{color:#c2410c}
-.account-confirm{margin-top:var(--space-3);padding:var(--space-3);border-radius:var(--radius-14);background:var(--control)}
-.account-confirm p{margin:0 0 var(--space-2);font-size:var(--text-14);font-weight:var(--weight-bold)}
-.account-confirm div{display:flex;gap:var(--space-2)}
-.account-confirm button{flex:1;min-height:42px;border:0;border-radius:var(--radius-10);font:inherit;font-weight:var(--weight-bold);cursor:pointer;background:var(--paper);color:var(--ink);box-shadow:inset 0 0 0 1px var(--rule)}
-.account-confirm .danger{background:#c2410c;color:#fff;box-shadow:none}
+/* 내 정보 맨 아래: 약관 및 정책 묶음 → 로그아웃 · 탈퇴하기 묶음(목록 줄). 묶음 사이는 위 칸(.acct-sec)과 같은 14px */
+.account-group-h{margin:0 6px var(--space-2)}
+.account-group{margin:0 0 14px;border-radius:var(--radius-14);background:var(--control);overflow:hidden}
+.account-group .menu-item{min-height:48px;border-radius:0;font-size:var(--text-15);text-decoration:none;box-sizing:border-box}
+.account-group .menu-item:hover{background:var(--selected)}
+.account-group .menu-item + .menu-item{box-shadow:inset 0 1px 0 var(--rule)}
+.account-group .menu-item:focus-visible{outline:var(--focus-width-thin) solid var(--focus);outline-offset:calc(-1 * var(--focus-width-thin))}
+.account-group .account-delete .setting-name{color:var(--muted)}
+/* 탈퇴 확인 모달(account_page.tsx DeleteAsk): 자리 · 카드는 .event-modal 과 같이(위) · 서랍 안에 그려져 토스트(.acct-live z 3)가 가림막 위에 보이게 z 2 · 단추 줄은 열차 바꾸기 확인(.rg-swap-do)과 같은 모양 */
+.account-ask{z-index:2}
+.account-ask .login-card{padding:var(--space-5)}
+.account-ask .login-card h2{margin:var(--space-2) 0 var(--space-5);font-family:inherit;font-size:var(--text-16);font-weight:var(--weight-bold);line-height:1.4;text-align:center;word-break:keep-all}
+.account-ask-do{display:flex;gap:var(--space-2);align-self:stretch}.account-ask-do .sy-btn{flex:1;min-height:44px;justify-content:center;font-size:var(--text-15)}
+.account-ask-do .sy-btn[disabled]{opacity:.5;cursor:default}
+.account-ask-do .danger{--btn-ink:#c2410c;--btn-on:#fff;--btn-focus:#c2410c}
 /* 내 정보: 내 통계 · 계정 칸(user/account.mjs 가 내 정보를 열 때 채운다) */
 .acct-sec{margin:0 0 14px;padding:var(--space-3);border-radius:var(--radius-18);background:var(--control)}
 h4.pf-l{line-height:1.3}

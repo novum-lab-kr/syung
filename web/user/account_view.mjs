@@ -44,7 +44,8 @@ var view = {
 	sessions: null,
 	safeTurn: 0,
 	outBusy: [],
-	confirmOpen: false
+	confirmOpen: false,
+	deleting: false
 };
 var handlers = null;
 var call = (key) => (...args) => (handlers?.[key])?.(...args);
@@ -109,6 +110,7 @@ function AccountPage() {
 			onExport: call("exportData")
 		}, view.safeTurn),
 		confirmOpen: view.confirmOpen,
+		deleting: view.deleting,
 		onLogout: call("logout"),
 		onDeleteAsk: call("deleteAsk"),
 		onDeleteNo: call("deleteNo"),

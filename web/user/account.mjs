@@ -1277,6 +1277,8 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		toast("로그아웃했어요");
 	}
 	async function deleteMe() {
+		if (accountView.state.deleting) return;
+		accountView.set({ deleting: true });
 		try {
 			const r = await send("DELETE", "./api/me");
 			if (!r.ok && r.status !== 401) {
@@ -1291,6 +1293,8 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			toast("탈퇴했어요");
 		} catch {
 			toast("탈퇴하지 못했어요. 연결을 확인해 주세요.", true);
+		} finally {
+			accountView.set({ deleting: false });
 		}
 	}
 	accountView.on({
@@ -1306,10 +1310,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		logoutOthers,
 		exportData,
 		logout,
-		deleteAsk: () => {
-			accountView.set({ confirmOpen: true });
-			$("accountConfirmYes").focus({ preventScroll: true });
-		},
+		deleteAsk: () => accountView.set({ confirmOpen: true }),
 		deleteNo: () => accountView.set({ confirmOpen: false }),
 		deleteYes: deleteMe
 	});
