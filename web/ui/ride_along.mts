@@ -300,7 +300,9 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (now.kind === 'done') {
       { const log = devLog(); log?.judge('done', logInfo()); log?.end('도착', logInfo()); }   // 개발자 기록: 도착 판정 → 끝
       stopTimers(); unlocate();
-      doneTimer = setTimeout(() => actions.close(), DONE_CLOSE_MS);   // 도착 연기를 못 틀면(말풍선) 15초 뒤 사용자가 닫은 것과 같은 길로 끝낸다(먼저 닫으면 stop 이 지운다 · 연기가 끝나면 played 가 5초로 바꾼다)
+      // 화면이 숨겨진 동안 도착이면 연기 · 닫힘 시간을 다시 보일 때로 미룬다(아래 visibilitychange — 30초 뒤 돌아오면 이미 닫혀 연기를 못 보던 것 · 2026-12-03 사용자 「돌아오면 다시 틀기」)
+      if (document.hidden) arrivalHeld = true;
+      else doneTimer = setTimeout(() => actions.close(), DONE_CLOSE_MS);   // 도착 연기를 못 틀면(말풍선) 15초 뒤 사용자가 닫은 것과 같은 길로 끝낸다(먼저 닫으면 stop 이 지운다 · 연기가 끝나면 played 가 5초로 바꾼다)
       // 도착: 카메라를 도착 자리로(도착 표시가 화면에 보이게 — 모르면 내 위치) · 그 뒤 위치가 와도 따라가지 않는다(위 geolocate)
       const end = endSpot() ?? spot;
       if (end) map.easeTo({center: [...end], zoom: Math.max(map.getZoom(), FOLLOW_ZOOM), padding: pad(), duration: 800});
@@ -540,7 +542,11 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const current = step();
     if (!ride || !current) return null;
     const character = characterOf(look()), base = {image: character.file, flip: character.flip, following, detour: false, say: null};
-    if (current.kind === 'done') { const now = new Date(); return {...base, following: true, title: '슝 도착!', sub: doneSub(ride.toName, now, ride.startedMs), arrival: {...doneParts(ride.toName, now, ride.startedMs), at: endSpot()}}; }
+    if (current.kind === 'done') {
+      const now = new Date(), done = {...base, following: true, title: '슝 도착!', sub: doneSub(ride.toName, now, ride.startedMs)};
+      // 미룬 도착은 연기(arrival)를 빼고 그린다 — 다시 보일 때 연기를 붙여 그리면 처음부터 튼다
+      return arrivalHeld ? done : {...done, arrival: {...doneParts(ride.toName, now, ride.startedMs), at: endSpot()}};
+    }
     const leg = legAt(current.leg)!;
     if (current.kind === 'walk') {
       const leftS = walkLeftS(ride.legs, current.leg, ride.leftM, walkPaceRatio(ride.legs, current.leg, measuredPace(ride.track)));
@@ -794,8 +800,12 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   // 도착 연기(로티)가 끝나고 이만큼 뒤에 끝낸다(2026-11-26 사용자 「표현 끝나고 5초 있다 끄자」) — 그 사이 지도를 누르거나 ✕ · 그만두기면 그쪽이 먼저(stop 이 지운다)
   const PLAYED_CLOSE_MS = 5000;
   let doneTimer:ReturnType<typeof setTimeout> | 0 = 0;
+  // 숨김 중에 도착해 연기 · 닫힘 시간을 미뤄 둔 중
+  let arrivalHeld = false;
   function stopTimers() { clearInterval(timer); clearInterval(arrivalsTimer); clearInterval(busTimer); timer = arrivalsTimer = busTimer = 0; slowTick = false; }
   document.addEventListener('visibilitychange', () => {
+    // 미룬 도착: 다시 보이면 연기를 처음부터 틀고 그때부터 닫힘 시간을 센다
+    if (ride && arrivalHeld && !document.hidden) { arrivalHeld = false; doneTimer = setTimeout(() => actions.close(), DONE_CLOSE_MS); draw(); return; }
     if (!ride || step()?.kind === 'done') return;
     if (document.hidden) { stopTimers(); timer = setInterval(tick, HIDDEN_TICK_MS); slowTick = true; return; }
     if (timer && !slowTick) return;
@@ -876,7 +886,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const log = devLog();
     if (log?.recording) log.end('그만둠', logInfo());   // 도착 뒤 ✕ 는 이미 끝냈다
     stopTimers();
-    clearTimeout(doneTimer); doneTimer = 0;
+    clearTimeout(doneTimer); doneTimer = 0; arrivalHeld = false;
     ride = null; painted = ''; shown = null; aim = null;
     keep();
     legState(null);
