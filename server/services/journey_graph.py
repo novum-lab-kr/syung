@@ -54,7 +54,7 @@ WALK_RADIUS_M = 1600          # stations considered at either end
 MAX_STATIONS = 6
 TRANSFER_PENALTY = 8 * 60     # "fewest transfers" plan: each change weighs as 8 extra minutes
 TIE_PENALTY = 3 * 60          # fastest plan: a change must save 3 minutes to be worth it
-# 덜 걷는 길 탐색(_gather 에 하나 — 지하철만): 걷는 초를 이만큼 곱해 친다(탐색 비용에만 · 결과의 시각은 그대로).
+# 덜 걷는 길 탐색(_gather — 지하철만 하나 + 버스 자료가 있으면 섞어 타기 · 버스만 하나씩): 걷는 초를 이만큼 곱해 친다(탐색 비용에만 · 결과의 시각은 그대로).
 # 먼 역까지 걸어가는 길과 가까운 역에서 한 정거장 타고 가는 길이 같은 열차를 타면 도착이 같아 환승 벌점만큼 걷는 길이 이기고,
 # 노선을 빼고 다시 찾기로는 못 나온다(2026-11-29 용두 → 개봉: 신설동까지 1010m 걷기만 나오고 2호선 용두 → 신설동 길이 없었다)
 LESS_WALK_WEIGHT = 2.0
@@ -1195,15 +1195,20 @@ def _walking(r: Row) -> int:
     return sum(l["seconds"] for l in r["legs"] if l["type"] == "walk")
 
 
+def _walk_metres(r: Row) -> float:
+    """걷기 구간 미터 합 — 화면이 구간마다 보여 주는 걷는 거리(같은 역 지하철 갈아타기는 걷기 구간이 아니라 안 든다)."""
+    return sum(l["metres"] for l in r["legs"] if l["type"] == "walk")
+
+
 def _ride_key(r: Row) -> tuple[Any, ...]:
     """같은 두 정류장 사이를 타는 길은 한 가지(버스 번호만 다르면 묶는다)."""
     return tuple((l["type"], l.get("line") or "", l["from"], l["to"]) for l in r["legs"] if l["type"] != "walk")
 
 
 def _undominated(found: list[Row]) -> list[Row]:
-    """같은 종류 안에서 DOMINATED_LATE 넘게 늦고 환승 · 걷기도 나을 게 없는 길은 뺀다."""
+    """같은 종류 안에서 DOMINATED_LATE 넘게 늦고 환승 · 걷기(초 · 미터)도 나을 게 없는 길은 뺀다."""
     return [r for r in found if not any(q is not r and _kind(q) == _kind(r) and q["arrive"] + DOMINATED_LATE <= r["arrive"]
-            and _transfers(q) <= _transfers(r) and _walking(q) <= _walking(r)
+            and _transfers(q) <= _transfers(r) and _walking(q) <= _walking(r) and _walk_metres(q) <= _walk_metres(r)
             and (q["arrive"], _transfers(q), _walking(q)) != (r["arrive"], _transfers(r), _walking(r)) for q in found)]
 
 
@@ -1269,13 +1274,17 @@ def _gather(when: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], des
     end = t_start + seconds
     # 줄 한 칸: (탈것, 뺀 노선, 환승 벌점, 걷기 가중치)
     less_walk: tuple[frozenset[str], frozenset[Node], int, float] = (subway, frozenset(), TIE_PENALTY, LESS_WALK_WEIGHT)   # 덜 걷는 길(지하철만 — 싸다)
+    # 버스 든 덜 걷는 길(2026-12-03 사용자 결정): 버스로 한두 정거장 타서 역 · 목적지까지 걷기를 줄이는 길은 노선을 빼고 다시 찾기로는 안 나온다
+    less_walk_bus: list[tuple[frozenset[str], frozenset[Node], int, float]] = [
+        (both, frozenset(), TIE_PENALTY, LESS_WALK_WEIGHT), (bus, frozenset(), TIE_PENALTY, LESS_WALK_WEIGHT)]
     queue: list[tuple[frozenset[str], frozenset[Node], int, float]] = [
         (both, frozenset(), TIE_PENALTY, 1.0), (both, frozenset(), TRANSFER_PENALTY, 1.0), less_walk]
     if BUS:
         # 지하철만 탐색을 맨 앞에(2026-11-27): 버스 든 탐색 1회는 수백 ms, 지하철만은 수십 ms 라 동시 요청이 몰려도
         # 요청마다 첫 차례(rank 0)로 이것부터 끝나 '경로 없음'이 되지 않는다(동시 8개 재현 — 계획서 20261127 route-budget).
         # 덜 걷는 길도 지하철만이라 바로 뒤에 — 버스 든 탐색이 예산을 다 써도 돈다
-        queue = [(subway, frozenset(), TIE_PENALTY, 1.0), less_walk, *queue[:2], (bus, frozenset(), TIE_PENALTY, 1.0)]
+        # 버스 든 덜 걷는 길 둘은 그 뒤에 — 앞의 다섯이 먼저 일꾼을 잡는다(노선을 빼고 다시 찾기보다는 앞)
+        queue = [(subway, frozenset(), TIE_PENALTY, 1.0), less_walk, *queue[:2], (bus, frozenset(), TIE_PENALTY, 1.0), *less_walk_bus]
     searches = 0
     running: dict[int, tuple[int, frozenset[str], frozenset[Node]]] = {}   # 스트림 번호 → (낸 차례, 탈것, 뺀 노선)
     try:
@@ -1389,19 +1398,20 @@ def _bus_stop_walks(rows: list[Row], origin: tuple[float, float], dest: tuple[fl
 def _shaped(found: list[Row], origin: tuple[float, float], dest: tuple[float, float], when: datetime,
             goal: dict[Node, Walk] | None = None) -> list[Row]:
     """길들 → 응답의 plans 칸(태그 · 걷기 모양 · 분 · 환승 …, 차례를 고를 때 쓰는 _arrive 붙임). goal: 목적지 걷기 표 — 마지막 탈것의 다른 버스 후보를 가를 때."""
-    transfers, walking = _transfers, _walking
-    # tags: the fastest, the fewest changes, the least walking (each once)
-    tags: dict[int, str] = {}
+    transfers, walked = _transfers, _walk_metres
+    # tags: the fastest, the fewest changes, the least walking — 한 길이 여럿에 들면 다 붙인다(2026-12-03 사용자 결정 · 응답 tags, 옛 tag 는 그 첫째)
+    # 덜 걷는 길은 걷는 미터 합으로(화면에 보이는 거리 — 걷는 초에는 역 안 오르내리기가 들어 화면의 거리와 어긋났다)
+    tags: dict[int, list[str]] = {}
     if found:
         for tag, rank in (("가장 빠른 길", lambda r: (r["arrive"], transfers(r))),  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType, reportUnknownVariableType] — 순위 람다(r 은 결과 한 줄 Row) — 실행 코드를 바꾸지 않고는 람다 인자에 타입을 못 준다
                          ("환승 적은 길", lambda r: (transfers(r), r["arrive"])),  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType] — 위와 같음
-                         ("덜 걷는 길", lambda r: (walking(r), r["arrive"]))):  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType] — 위와 같음
+                         ("덜 걷는 길", lambda r: (walked(r), r["arrive"]))):  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType] — 위와 같음
             k = min(range(len(found)), key=lambda i: cast("tuple[float, float]", rank(found[i])))   # 순위 = (작을수록 앞, 동점 가르기)
-            tags.setdefault(k, tag)
-    tagged = [(tags.get(i, ""), r) for i, r in enumerate(found)]
+            tags.setdefault(k, []).append(tag)
+    tagged = [(tags.get(i, []), r) for i, r in enumerate(found)]
 
     plans: list[Row] = []
-    for tag, r in tagged:
+    for names, r in tagged:
         legs = r["legs"]
         first_ride = next((l for l in legs if l["type"] != "walk"), None)
         for i, l in enumerate(legs):
@@ -1429,7 +1439,7 @@ def _shaped(found: list[Row], origin: tuple[float, float], dest: tuple[float, fl
                 for k in ("_stop", "_run", "_stay", "_arr", "_via"):   # 경유지 역 · 정류장에서 이어 갈 자리 · 같은 차량 알아보기(plan_via) — 응답에는 안 싣는다
                     l.pop(k, None)
         transit = [l for l in legs if l["type"] != "walk"]
-        plans.append({"tag": tag, "kind": _kind(r) if transit else "walk", "leaveBy": _fmt(r["leave"]), "arrives": _fmt(r["arrive"]),
+        plans.append({"tag": names[0] if names else "", "tags": names, "kind": _kind(r) if transit else "walk", "leaveBy": _fmt(r["leave"]), "arrives": _fmt(r["arrive"]),
                       "minutes": round((r["arrive"] - when.timestamp()) / 60), "transfers": max(0, len(transit) - 1),
                       "walkMinutes": round(sum(l["seconds"] for l in legs if l["type"] == "walk") / 60), "legs": legs,
                       "_arrive": r["arrive"]})
@@ -1581,13 +1591,19 @@ def plan(origin: tuple[float, float], dest: tuple[float, float], when: datetime,
         path, sec, metres, road = walk
         if _shows_walk([p["_arrive"] for p in plans], sec, when.timestamp()):
             arrive = when.timestamp() + sec
-            plans.append({"tag": "걸어가기", "kind": "walk", "leaveBy": when.strftime("%H:%M"), "arrives": _fmt(arrive),
+            plans.append({"tag": "걸어가기", "tags": ["걸어가기"], "kind": "walk", "leaveBy": when.strftime("%H:%M"), "arrives": _fmt(arrive),
                           "minutes": round(sec / 60), "transfers": 0, "walkMinutes": round(sec / 60), "_arrive": arrive,
                           "legs": [{"type": "walk", "seconds": sec, "metres": metres, "exit": "", "direct": True,
                                     "label": "목적지까지 걸어서", "path": path, "road": road}]})
-    walk_only = [p["_arrive"] for p in plans if p["tag"] == "걸어가기"]
-    if walk_only:   # riding that gets there later than walking is no use
-        plans = [p for p in plans if p["tag"] == "걸어가기" or p["_arrive"] < walk_only[0]]
+    on_foot = next((p for p in plans if p["tag"] == "걸어가기"), None)
+    if on_foot is not None:   # riding that gets there later than walking is no use
+        # — 단 덜 걷는 탈것 길 하나는 걸어가기보다 늦어도 남긴다(2026-12-03 사용자 결정 「시간은 좀 걸려도 대중교통을 많이 타는 길」):
+        # 걸어가기보다 걷는 거리가 짧을 때만, 이름표는 「덜 걷는 길」 하나로(걸어가기보다 늦은 길에 「가장 빠른 길」이 붙지 않게)
+        spare = next((p for p in plans if "덜 걷는 길" in p["tags"] and p["_arrive"] >= on_foot["_arrive"]
+                      and _walk_metres(p) < _walk_metres(on_foot)), None)
+        if spare is not None:
+            spare["tag"], spare["tags"] = "덜 걷는 길", ["덜 걷는 길"]
+        plans = [p for p in plans if p is on_foot or p is spare or p["_arrive"] < on_foot["_arrive"]]
     return _finish(plans, when, straight, searches, t_begin, goal)
 
 

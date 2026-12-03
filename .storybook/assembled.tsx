@@ -23,7 +23,7 @@ import { StatsPanel } from '../web/components/stats_panel.tsx';
 import { TicketCard, TicketFront, TicketList } from '../web/components/ticket_card.tsx';
 import { TimeField } from '../web/components/time_field.tsx';
 import type { PlaceHit } from '../web/lib/place-search.mts';
-import { routeSteps, routeTrack, trackParts, type JourneyActions, type JourneyView, type Plan, type StepLeg } from '../web/lib/journey-ui.mts';
+import { planTags, routeSteps, routeTrack, trackParts, type JourneyActions, type JourneyView, type Plan, type StepLeg } from '../web/lib/journey-ui.mts';
 import { routeFilterView, usefulRoutes } from '../web/user/ticket_routes.mts';
 import arrivalAnswer from '../tools/flows/fixtures/arrivals.json';
 import placesSeoul from '../tools/flows/fixtures/place-seoul.json';
@@ -217,7 +217,7 @@ const ACCOUNT:Record<string, AssembledScreen> = {
 export const JOURNEY_PLANS = routeAnswer.plans as unknown as Plan[];
 const durationOf = (minutes:number) => minutes >= 60 ? { hours: Math.floor(minutes / 60), minutes: minutes % 60 } : { hours: null, minutes };
 const planView = (plan:Plan) => ({
-  aria: `${plan.tag || '경로'} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`, duration: durationOf(plan.minutes), arrive: `${plan.leaveBy} → ${plan.arrives}`, tag: plan.tag || null,
+  aria: `${planTags(plan).join(', ') || '경로'} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`, duration: durationOf(plan.minutes), arrive: `${plan.leaveBy} → ${plan.arrives}`, tags: planTags(plan),
   track: trackParts(plan, COLORS), meta: `환승 ${plan.transfers}번 · 걷기 ${plan.walkMinutes}분`, live: plan.legs.some(leg => 'realtime' in leg && leg.realtime),
   steps: routeSteps(plan.legs as unknown as StepLeg[], { from: FROM, to: TO }, COLORS, { start: plan.leaveBy, end: plan.arrives }),
 });

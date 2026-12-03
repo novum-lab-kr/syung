@@ -278,9 +278,13 @@ export function RouteCard({ plan, on, onPick, note, onGo, onTicket }: RouteCardP
           {plan.duration.hours !== null ? <>{plan.duration.hours}<Text style={styles.minUnit}>시간</Text>{` ${plan.duration.minutes}`}{minutes}</> : <>{plan.duration.minutes}{minutes}</>}
         </Text>
         <Text style={[styles.arrive, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{plan.arrive}</Text>
-        {plan.tag !== null ? (
-          <View style={[styles.tag, { backgroundColor: dark ? sheetColors.tagDarkBg : theme.color.syungSoft }]}>
-            <Text style={[styles.tagText, { color: dark ? theme.color.syung : sheetColors.tagInk, fontFamily: theme.font.body }]}>{plan.tag}</Text>
+        {plan.tags.length ? (
+          <View style={styles.tags}>
+            {plan.tags.map((name) => (
+              <View key={name} style={[styles.tag, plan.tags.length > 1 ? styles.tagTight : null, { backgroundColor: dark ? sheetColors.tagDarkBg : theme.color.syungSoft }]}>
+                <Text style={[styles.tagText, { color: dark ? theme.color.syung : sheetColors.tagInk, fontFamily: theme.font.body }]}>{name}</Text>
+              </View>
+            ))}
           </View>
         ) : null}
       </View>
@@ -422,11 +426,15 @@ const styles = StyleSheet.create({
   card: { gap: 7, paddingTop: 13, paddingHorizontal: tokens.space[3], paddingBottom: tokens.space[3], marginHorizontal: -tokens.space[3], borderRadius: tokens.radius[16] },
   // 펼친 카드는 둥근 모서리 밖을 자른다 — 붙은 단추 줄 흐림이 아래로 늘어난 몫(StickFade below)이 카드 끝에서 밖으로 비어져 나오지 않게
   cardOn: { overflow: 'hidden' },
-  cardTop: { flexDirection: 'row', alignItems: 'baseline', gap: tokens.space[2], minWidth: 0, height: 26 },   // 웹 .jp-top 실측 높이
-  min: { fontSize: tokens.text[26], lineHeight: 26, letterSpacing: -0.26, fontVariant: ['tabular-nums'] },
+  // 웹 .jp-top(실측 높이 26). 이름표 묶음이 한 줄에 다 못 들면(이름표 셋 · 좁은 화면) 묶음째 아랫줄 오른쪽으로 내려간다 — 시간 · 시각은 꺾이지 않는다
+  cardTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: tokens.space[2], rowGap: 6, minWidth: 0, minHeight: 26 },
+  min: { flexShrink: 0, fontSize: tokens.text[26], lineHeight: 26, letterSpacing: -0.26, fontVariant: ['tabular-nums'] },
   minUnit: { fontSize: tokens.text[15] },
-  arrive: { fontSize: tokens.text[14], fontWeight: tokens.weight.bold, fontVariant: ['tabular-nums'] },
-  tag: { marginLeft: 'auto', alignSelf: 'center', flexShrink: 0, paddingVertical: 3, paddingHorizontal: 9, borderRadius: tokens.radius.pill },
+  arrive: { flexShrink: 0, fontSize: tokens.text[14], fontWeight: tokens.weight.bold, fontVariant: ['tabular-nums'] },
+  // 웹 .jp-tags(사이 3) · 여럿이면 알약 좌우 여백을 줄여 셋까지 한 줄(.jp-tag:not(:only-child) 3px 6px)
+  tags: { marginLeft: 'auto', alignSelf: 'center', flexShrink: 0, flexDirection: 'row', gap: 3 },
+  tag: { paddingVertical: 3, paddingHorizontal: 9, borderRadius: tokens.radius.pill },
+  tagTight: { paddingHorizontal: 6 },
   tagText: { fontSize: tokens.text['11.5'], fontWeight: tokens.weight.bold },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metaText: { fontSize: tokens.text['12.5'], fontVariant: ['tabular-nums'] },

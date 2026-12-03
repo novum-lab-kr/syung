@@ -556,6 +556,13 @@ html[data-theme=dark] .jdot.from{box-shadow:0 0 0 2px #000}
 .jp-arr{font-size:var(--text-14);font-weight:var(--weight-bold);color:var(--secondary);font-variant-numeric:tabular-nums}
 .jp-tag{margin-left:auto;align-self:center;flex:none;font-size:var(--text-11-5);font-weight:var(--weight-bold);padding:3px 9px;border-radius:var(--radius-pill);background:var(--syung-soft);color:#5b4c00}
 html[data-theme=dark] .jp-tag{background:rgba(227,197,79,.14);color:var(--syung)}
+/* 이름표 여러 개(가장 빠른 길 · 환승 적은 길 · 덜 걷는 길 — 2026-12-03): 묶음째 오른쪽에 한 줄로. 걸리는 시간 · 시각은 꺾이지 않고,
+   한 줄에 다 못 들면(이름표 셋 · 좁은 화면) 묶음이 통째로 아랫줄 오른쪽으로 내려간다 — 이름표가 낱개로 흩어지지 않는다 */
+.jp>.jp-top{flex-wrap:wrap;row-gap:6px}
+.jp>.jp-top .jp-min,.jp>.jp-top .jp-arr{flex:none;white-space:nowrap}
+.jp-tags{display:flex;align-self:center;flex:none;gap:3px;margin-left:auto}
+.jp-tags .jp-tag{margin-left:0}
+.jp-tags .jp-tag:not(:only-child){padding:3px 6px}   /* 여럿이면 여백을 줄여 셋까지 한 줄(390 폭 · 두 자리 분) */
 .jp-meta{margin:0;display:flex;align-items:center;gap:6px;font-size:var(--text-12-5);color:var(--secondary);font-variant-numeric:tabular-nums}
 .jp-more{display:inline;padding:0;border:0;background:none;font:inherit;font-weight:var(--weight-bold);color:inherit;text-decoration:underline;cursor:pointer}   /* 탈 수 있는 버스 '외 N대' */
 .jp-live{display:inline-flex;align-items:center;gap:var(--space-1);margin-left:auto;font-size:var(--text-11-5);font-weight:var(--weight-bold);color:#1f8f55}

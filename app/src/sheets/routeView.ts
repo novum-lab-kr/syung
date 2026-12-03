@@ -29,7 +29,7 @@ export type StepView =
   | { kind: 'board'; name: string; color: string; time: string }
   | { kind: 'ride'; color: string; ink: string; bus: boolean; chip: string; toward: string | null; chips: BusChipView[]; info: string; live: string | null }
   | { kind: 'alight'; name: string; color: string; time: string; chips: AlightChipView[] };
-export interface PlanView { aria: string; duration: DurationView; arrive: string; tag: string | null; track: TrackSegView[]; meta: string; live: boolean; steps: StepView[] }
+export interface PlanView { aria: string; duration: DurationView; arrive: string; tags: string[]; track: TrackSegView[]; meta: string; live: boolean; steps: StepView[] }
 
 export const ALT_SHOWN = 3;
 const toMinutes = (seconds: number) => Math.max(1, Math.round(seconds / 60));
@@ -130,9 +130,16 @@ export function trackParts(legs: readonly Leg[], colors: LineColors, width = 330
 
 export const durationParts = (total: number): DurationView => (total >= 60 ? { hours: Math.floor(total / 60), minutes: total % 60 } : { hours: null, minutes: total });
 
+// 경로의 이름표 전부(웹 journey-ui.mts planTags 와 같다). tags 가 없는 옛 응답이면 tag 하나로
+export function planTags(plan: Pick<Plan, 'tag' | 'tags'>): string[] {
+  if (plan.tags) return plan.tags.filter((name) => name !== '');
+  return plan.tag ? [plan.tag] : [];
+}
+
 export function planView(plan: Plan, ends: { from: string; to: string }, colors: LineColors): PlanView {
+  const tags = planTags(plan);
   return {
-    aria: `${plan.tag || '경로'} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`, duration: durationParts(plan.minutes), arrive: `${plan.leaveBy} → ${plan.arrives}`, tag: plan.tag || null,
+    aria: `${tags.join(', ') || '경로'} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`, duration: durationParts(plan.minutes), arrive: `${plan.leaveBy} → ${plan.arrives}`, tags,
     track: trackParts(plan.legs, colors), meta: `환승 ${plan.transfers}번 · 걷기 ${plan.walkMinutes}분`, live: plan.legs.some((leg) => leg.type !== 'walk' && leg.realtime),
     steps: routeSteps(plan.legs, { from: ends.from || '출발', to: ends.to || '도착' }, colors, { start: plan.leaveBy, end: plan.arrives }),
   };
