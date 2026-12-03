@@ -300,7 +300,8 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			}
 			stopTimers();
 			unlocate();
-			doneTimer = setTimeout(() => actions.close(), DONE_CLOSE_MS);
+			if (document.hidden) arrivalHeld = true;
+			else doneTimer = setTimeout(() => actions.close(), DONE_CLOSE_MS);
 			const end = endSpot() ?? spot;
 			if (end) map.easeTo({
 				center: [...end],
@@ -656,12 +657,14 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			say: null
 		};
 		if (current.kind === "done") {
-			const now = /* @__PURE__ */ new Date();
-			return {
+			const now = /* @__PURE__ */ new Date(), done = {
 				...base,
 				following: true,
 				title: "슝 도착!",
-				sub: doneSub(ride.toName, now, ride.startedMs),
+				sub: doneSub(ride.toName, now, ride.startedMs)
+			};
+			return arrivalHeld ? done : {
+				...done,
 				arrival: {
 					...doneParts(ride.toName, now, ride.startedMs),
 					at: endSpot()
@@ -1103,6 +1106,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 	const DONE_CLOSE_MS = 15e3;
 	const PLAYED_CLOSE_MS = 5e3;
 	let doneTimer = 0;
+	let arrivalHeld = false;
 	function stopTimers() {
 		clearInterval(timer);
 		clearInterval(arrivalsTimer);
@@ -1111,6 +1115,12 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		slowTick = false;
 	}
 	document.addEventListener("visibilitychange", () => {
+		if (ride && arrivalHeld && !document.hidden) {
+			arrivalHeld = false;
+			doneTimer = setTimeout(() => actions.close(), DONE_CLOSE_MS);
+			draw();
+			return;
+		}
 		if (!ride || step()?.kind === "done") return;
 		if (document.hidden) {
 			stopTimers();
@@ -1270,6 +1280,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		stopTimers();
 		clearTimeout(doneTimer);
 		doneTimer = 0;
+		arrivalHeld = false;
 		ride = null;
 		painted = "";
 		shown = null;
