@@ -20,7 +20,7 @@ interface ThemeSettings {
 }
 interface ThemeLive { settings:ThemeSettings; busLayer?:{ setTheme(theme:Theme):void }|null; eventLayer?:{ setTheme(theme:Theme):void }|null; crowdLayer?:{ setTheme(theme:Theme):void }|null; ready:boolean; myLocation?:[number,number]|null }   // myLocation: [경도, 위도] — 하늘 그림 날씨의 자리
 export interface MapThemeDeps {
-  map:MapLibre; $:(id:string)=>HTMLElement|null; menu:Pick<SettingsMenu,'theme'|'themeNote'|'sky'|'on'>;   // menu: 설정 서랍의 테마 칸(ui/settings_menu.tsx)
+  map:MapLibre; $:(id:string)=>HTMLElement|null; menu:Pick<SettingsMenu,'theme'|'sky'|'on'>;   // menu: 설정 서랍의 테마 칸(ui/settings_menu.tsx)
   seoulSun:(date?:Date)=>{ rise:Date; set:Date };
   cityPalette:(theme:Theme, options:{ pack:unknown; tone:unknown; ride?:boolean })=>Palette;
   applyCityStyle:(map:MapLibre, options:Record<string,unknown>)=>void; applyGroundTexture:(map:MapLibre, options:Record<string,unknown>)=>void;
@@ -48,7 +48,7 @@ export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,a
     Q.bld3d=['match',['%',['floor',['/',['*',['%',id,9973],['%',id,9967]],7]],6],...K.blocks.slice(0,5).flatMap((v,i)=>[i,v]),K.blocks[5]];return {...Q,...cityPalette(t,{pack:S.city.pack,tone:S.city.tone,ride:!!rider.ride})}};   // city-life: the park sits on the same city ground, toned down (spec §7)
   // Sunrise / sunset for Seoul (sunrise equation; accurate to a few minutes)
   function effectiveTheme():Theme{if(cur.themeChoice!=='auto')return cur.themeChoice as Theme;const now=new Date(),{rise,set}=seoulSun(now);return now>=rise&&now<set?'light':'dark'}
-  let noteText='';   // 메뉴 안내 한 줄의 글자(앱에 같은 글로)
+  let noteText='';   // 테마 안내 한 줄의 글자(앱 다리 ThemeState.note — 웹 메뉴에는 2026-12-03 부터 그리지 않는다)
   const themeState=()=>({choice:cur.themeChoice,theme:effectiveTheme(),note:noteText});
   // 고르기: 메뉴 테마 카드 · 앱의 setTheme 이 같은 길
   function choose(choice:string):void{prefs.set('themeChoice',choice);applyTheme()}
@@ -63,14 +63,13 @@ export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,a
     document.querySelector('meta[name=theme-color]')?.setAttribute('content',t==='dark'?'#1b1c1f':'#ffd400');
     // header logo: black tile on the yellow bar, yellow tile on the dark bar
     const bi=document.querySelector<HTMLImageElement>('.brand-icon');if(bi)bi.src=`./brand/syung-${t==='dark'?'light':'dark'}.svg`;
-    // 메뉴의 테마 카드(자동 · 라이트 · 다크) 아래 한 줄: 자동이면 지금 테마와 다음에 바뀌는 때(서울 해 뜨고 지는 시각), 고정이면 자동이 뭔지
     menu.theme(cur.themeChoice);
+    // 테마 안내 한 줄(앱에 넘긴다): 자동이면 지금 테마와 다음에 바뀌는 때(서울 해 뜨고 지는 시각), 고정이면 자동이 뭔지
     if(cur.themeChoice==='auto'){
       // 다음에 바뀌는 때: 낮이면 오늘 일몰, 일출 전이면 오늘 일출, 일몰 뒤면 내일 일출(서울 날짜 기준 seoulSun 에 하루 뒤를 준다)
       const now=new Date(),{rise,set}=seoulSun(now),nextRise=now>=set?seoulSun(new Date(now.getTime()+864e5)).rise:rise;
-      const note=t==='dark'?{lead:'지금은 ',bold:'다크',tail:` · ${hm(nextRise)} 해 뜨면 라이트로`}:{lead:'지금은 ',bold:'라이트',tail:` · ${hm(set)} 해 지면 다크로`};
-      menu.themeNote(note);noteText=note.lead+note.bold+note.tail;
-    }else{noteText='자동은 해 뜨면 라이트, 해 지면 다크예요';menu.themeNote(noteText)}
+      noteText=t==='dark'?`지금은 다크 · ${hm(nextRise)} 해 뜨면 라이트로`:`지금은 라이트 · ${hm(set)} 해 지면 다크로`;
+    }else noteText='자동은 해 뜨면 라이트, 해 지면 다크예요';
     onTheme?.(themeState());
     drawSky();
     if(!live.ready)return;

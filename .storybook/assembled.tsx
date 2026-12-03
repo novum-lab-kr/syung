@@ -267,7 +267,7 @@ function fillAccountRows(doc:Document) {
 }
 const SETTINGS:Record<string, AssembledScreen> = {
   menu: { draw: () => <Drawer title="메뉴" back={false}><div id="menuRoot" class="menu-list">
-    <div class="theme-pick"><ThemePicker theme="auto" note={{ lead: '지금은 ', bold: '라이트', tail: ' · 해 지면 다크로 바뀌어요' }} sky={{ html: SKY, night: false }} /></div>
+    <div class="theme-pick"><ThemePicker theme="auto" sky={{ html: SKY, night: false }} /></div>
     <div id="accountItem" class="menu-account"><AccountRows /></div>
     <nav class="menu-nav" aria-label="메뉴"><MenuNav /></nav>
   </div></Drawer>, prepare: fillAccountRows },
