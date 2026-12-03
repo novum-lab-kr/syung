@@ -24,7 +24,7 @@ export function RouteCard({ plan, index, on, hidden = false, note, onPick, onTic
   const duration = plan.duration;
   return <article class={on ? 'jp on' : 'jp'} data-i={String(index)} tabIndex={0} {...CARD_ROLE} aria-label={plan.aria} aria-expanded={on} hidden={hidden}
     onClick={() => onPick(index)} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); event.currentTarget.click(); } }}>
-    <div class="jp-top"><strong class="jp-min">{duration.hours !== null ? <>{`${duration.hours}`}<small>시간</small>{` ${duration.minutes}`}<small>분</small></> : <>{`${duration.minutes}`}<small>분</small></>}</strong><span class="jp-arr">{plan.arrive}</span>{plan.tag !== null && <Chip kind="tag">{plan.tag}</Chip>}</div>
+    <div class="jp-top"><strong class="jp-min">{duration.hours !== null ? <>{`${duration.hours}`}<small>시간</small>{` ${duration.minutes}`}<small>분</small></> : <>{`${duration.minutes}`}<small>분</small></>}</strong><span class="jp-arr">{plan.arrive}</span>{plan.tags.length > 0 && <span class="jp-tags">{plan.tags.map(name => <Chip kind="tag">{name}</Chip>)}</span>}</div>
     <Track segs={plan.track} />
     {plan.crowd && <CrowdArriveLine view={plan.crowd} />}
     {on && <p class="jp-meta">{plan.meta}{plan.live && <span class="jp-live">실시간</span>}</p>}

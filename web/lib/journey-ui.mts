@@ -21,7 +21,9 @@ type Leg = WalkLeg | TransitLeg;
 // 띠 그리기에 쓰는 칸만(승차권에 저장한 경로도 이 칸은 있다 — user/account)
 type TrackTransit = Pick<TrainLeg, 'type' | 'line' | 'departs' | 'arrives' | 'wait'> | Pick<BusLeg, 'type' | 'route' | 'color' | 'departs' | 'arrives' | 'wait' | 'alternatives'>;
 export type TrackLeg = (Pick<WalkLeg, 'type' | 'seconds'> & { exit?:string }) | TrackTransit;
-export interface Plan { tag?:string; kind:string; leaveBy:string; arrives:string; minutes:number; transfers:number; walkMinutes:number; legs:Leg[] }
+export interface Plan { tag?:string; tags?:string[]; kind:string; leaveBy:string; arrives:string; minutes:number; transfers:number; walkMinutes:number; legs:Leg[] }
+// 경로의 이름표 전부(가장 빠른 길 · 환승 적은 길 · 덜 걷는 길 · 걸어가기 — 서버가 준 차례). tags 가 없는 옛 응답 · 저장된 경로는 tag 하나로
+export const planTags = (plan:Pick<Plan, 'tag' | 'tags'>):string[] => Array.isArray(plan.tags) ? plan.tags.filter(name => typeof name === 'string' && name !== '') : plan.tag ? [plan.tag] : [];
 interface PlaceAnswer { ok:boolean; error?:string; places:FoundPlace[] }
 interface RouteAnswer { ok:boolean; error?:string; plans:Plan[] }
 type Colors = Record<string, string>;
@@ -47,7 +49,7 @@ export type StepView =
   | { kind:'board'; name:string; color:string; time:string | null }
   | { kind:'ride'; color:string; ink:string; bus:boolean; chip:string; toward:string | null; chips:BusChipView[]; info:string; live:string | null }
   | { kind:'alight'; name:string; color:string; time:string | null; chips:AlightChipView[] };
-export interface PlanView { aria:string; duration:DurationView; arrive:string; tag:string | null; track:TrackSegView[]; meta:string; live:boolean; steps:StepView[]; crowd?:CrowdArriveView | null }   // crowd: 도착지가 드는 혼잡 영역의 도착 정시 예보 한 줄(없으면 안 그림)
+export interface PlanView { aria:string; duration:DurationView; arrive:string; tags:string[]; track:TrackSegView[]; meta:string; live:boolean; steps:StepView[]; crowd?:CrowdArriveView | null }   // crowd: 도착지가 드는 혼잡 영역의 도착 정시 예보 한 줄(없으면 안 그림)
 export interface PlanCardView { plan:PlanView; kind:string; on:boolean; hidden:boolean; note?:string }
 export interface KindTabView { kind:string; name:string; count:number; pressed:boolean }
 export type JourneyResultView = { kind:'none' } | { kind:'loading' } | { kind:'failed'; message:string } | { kind:'plans'; tabs:KindTabView[] | null; cards:PlanCardView[] };
@@ -341,7 +343,8 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   const durParts = (total:number):DurationView => total >= 60 ? {hours: Math.floor(total / 60), minutes: total % 60} : {hours: null, minutes: total};
 
   function planView(plan:Plan):PlanView {
-    return {aria: `${plan.tag || '경로'} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`, duration: durParts(plan.minutes), arrive: `${plan.leaveBy} → ${plan.arrives}`, tag: plan.tag || null,
+    const tags = planTags(plan);
+    return {aria: `${tags.join(', ') || '경로'} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`, duration: durParts(plan.minutes), arrive: `${plan.leaveBy} → ${plan.arrives}`, tags,
       track: trackParts(plan, colors), meta: `환승 ${plan.transfers}번 · 걷기 ${plan.walkMinutes}분`, live: plan.legs.some(leg => leg.realtime), steps: routeSteps(plan.legs, {from: last?.from || '출발', to: last?.to || '도착'}, colors, {start: plan.leaveBy, end: plan.arrives}),
       crowd: planCrowd(plan)};
   }

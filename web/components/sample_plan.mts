@@ -21,7 +21,7 @@ export const SAMPLE_STEPS:StepView[] = [
 ];
 
 export const SAMPLE_PLAN:PlanView = {
-  aria: '최소 시간 38분, 08:40 도착', duration: { hours: null, minutes: 38 }, arrive: '08:40 도착', tag: '최소 시간',
+  aria: '최소 시간 38분, 08:40 도착', duration: { hours: null, minutes: 38 }, arrive: '08:40 도착', tags: ['최소 시간'],
   track: [
     { k: 'walk', flex: 4 }, { k: 'wait', flex: 1 },
     { k: 'ride', flex: 5, need: 34, color: LINE2, ink: WHITE, bus: false, icon: false, label: '2' },
@@ -35,6 +35,6 @@ export const SAMPLE_PLAN:PlanView = {
 };
 
 export const SAMPLE_LONG:PlanView = {
-  ...SAMPLE_PLAN, aria: '최소 환승 1시간 5분', duration: { hours: 1, minutes: 5 }, arrive: '09:07 도착', tag: '최소 환승', live: false,
+  ...SAMPLE_PLAN, aria: '최소 환승 1시간 5분', duration: { hours: 1, minutes: 5 }, arrive: '09:07 도착', tags: ['최소 환승'], live: false,
   track: [{ k: 'walk', flex: 6 }, { k: 'ride', flex: 40, need: 34, color: LINE2, ink: WHITE, bus: false, icon: false, label: '2호선' }, { k: 'walk', flex: 10 }],
 };
