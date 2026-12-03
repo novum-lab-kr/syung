@@ -36,6 +36,8 @@ export type MapMessage =
   | { type: 'rideSky'; at: [number, number]; talk: WeatherTalk | null }
   // 타고 가기 지금 자리(2026-12-01 syung-fe 더하기만 · 바뀔 때만 · null = 그만둠 · 도착) — Live Activity 서버 등록에 싣는다
   | { type: 'rideLeg'; now: RideLeg | null }
+  // 개발자 타고 가기 기록 묶음 하나(2026-12-03 더하기만 · 웹 user/dev_ride_log 가 POST /api/me/rides 에 싣는 events 그대로) — 앱이 보내고 rideLogSent 로 답한다
+  | { type: 'rideLogSend'; id: string; events: unknown[] }
   // askView 의 답: 지금 지도 가운데 · 줌(행사 목록을 가까운 순으로 셀 기준)
   | { type: 'view'; lat: number; lng: number; zoom: number }
   | { type: 'error'; code: string; message: string; request?: string }
@@ -87,10 +89,19 @@ export type AppCommand =
   | { type: 'setEventKind'; kind: EventKind }
   | { type: 'focusPoint'; lat: number; lng: number; zoom?: number }
   | { type: 'askView' }
-  // 타고 가기: 지금 showRoute 한 경로로 출발(to = 목적지 이름) · 카드 단추
-  | { type: 'rideBegin'; to: string }
+  // 타고 가기: 지금 showRoute 한 경로로 출발(to = 목적지 이름 · from = 출발 이름, 2026-12-03 더하기만 · 선택 칸 — 개발자 타고 가기 기록의 start 에 싣는다) · 카드 단추
+  | { type: 'rideBegin'; to: string; from?: string }
   | ({ type: 'rideAct' } & RideAct)
+  // 개발자 타고 가기 기록(2026-12-03 더하기만): 개발자 회원인가(알 때만 · ready 때 · 바뀔 때) · rideLogSend 를 보낸 HTTP 상태(연결 실패는 0)
+  | { type: 'rideLogDeveloper'; on: boolean }
+  | { type: 'rideLogSent'; id: string; status: number }
   | SheetCommand;
+
+// rideBegin 하나 — 출발 이름은 화면에 보인 그대로 싣고, 비었으면 칸을 빼 옛 모양과 같게 둔다
+export function rideBeginCommand(to: string, from: string): AppCommand {
+  const start = from.trim();
+  return start ? { type: 'rideBegin', to, from: start } : { type: 'rideBegin', to };
+}
 
 type Fields = Record<string, unknown>;
 const isRecord = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -223,6 +234,12 @@ export function parseMapMessage(text: string): MapMessage | null {
       if (!isRecord(now) || !isNumber(now.leg) || !Number.isInteger(now.leg) || now.leg < 0 || (now.trainNo !== null && !isString(now.trainNo))) return null;
       const step = RIDE_STEPS.find((item) => item === now.step);
       return step ? { type: 'rideLeg', now: { leg: now.leg, step, trainNo: now.trainNo } } : null;
+    }
+    case 'rideLogSend': {
+      // events 속 칸은 서버가 검사한다(앱은 고치지 않고 그대로 싣는다)
+      const { id, events } = data;
+      if (!isString(id) || !id || !Array.isArray(events) || !events.every(isRecord)) return null;
+      return { type: 'rideLogSend', id, events };
     }
     case 'rideSky': {
       const { at, talk } = data;

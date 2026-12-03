@@ -2,7 +2,7 @@
 // 보낸 결과에 따라 빼기 / 다시 / 멈추기(2026-11-11 계획서 — 서버 계약 server/routes/members.py · services/debug.py clean_event · DEVICE)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRideLog, batchSize, dropAfter, motionChunks, closeCell, LEGACY_DEVICE_KEY, RIDE_LOG_KEY, FLUSH_MS, MOTION_MS} from '../web/user/dev_ride_log.mts';
+import {createRideLog, batchSize, dropAfter, motionChunks, closeCell, bridgeSender, LEGACY_DEVICE_KEY, RIDE_LOG_KEY, FLUSH_MS, MOTION_MS, APP_REPLY_MS} from '../web/user/dev_ride_log.mts';
 
 const KINDS = new Set(['start', 'gps', 'arrive', 'depart', 'end', 'mark', 'motion', 'judge', 'answer']);   // 서버 MAP_KINDS
 const SUBWAY = {mode: 'subway', line: '2호선', train: '2234', station: '시청'};
@@ -249,4 +249,88 @@ test('보내는 도중 로그아웃 → 다시 개발자 로그인 → 새 기�
   answer(403); await box.settle();
   assert.equal(box.deps.gone ?? 0, 0, '옛 403 이 새 로그인을 멈추지 않는다');
   assert.equal(log.recording, true);
+});
+
+// 앱 지도 모드(2026-12-03): 보내기만 앱에 맡긴다 — 다리 rideLogSend(id · events) → 앱의 rideLogSent(id · status)
+test('bridgeSender: 본문의 events 를 id 와 함께 앱에 넘기고 그 id 의 답을 HTTP 상태로 · 모르는 id · 늦은 답은 버린다', async () => {
+  const posted = [], waits = [];
+  const sender = bridgeSender((id, events) => posted.push({id, events}), (run, ms) => { const wait = {run, ms, on: true}; waits.push(wait); return () => { wait.on = false; }; });
+  const events = [{kind: 'start', mode: 'bus', ride: 'map-1', t: 1}];
+  const first = sender.send('./api/me/rides', {method: 'POST', credentials: 'same-origin', headers: {}, body: JSON.stringify({events})});
+  const second = sender.send('./api/me/rides', {method: 'POST', credentials: 'same-origin', headers: {}, body: JSON.stringify({events: []})});
+  assert.equal(posted.length, 2);
+  assert.deepEqual(posted[0].events, events);
+  assert.notEqual(posted[0].id, posted[1].id);
+  sender.answered('모르는 id', 200);
+  sender.answered(posted[1].id, 403);
+  assert.deepEqual(await second, {status: 403});
+  assert.equal(waits[1].on, false, '답이 오면 기다림을 끈다');
+  assert.equal(waits[0].ms, APP_REPLY_MS);
+  waits[0].run();   // 앱이 답하지 않음(옛 앱 · 웹뷰 다시 읽음) → 끊김으로
+  assert.deepEqual(await first, {status: 0});
+  sender.answered(posted[0].id, 200);   // 늦은 답: 아무 일 없음
+});
+
+test('bridgeSender + 기록기: 앱이 200 이면 빼고 · 0(끊김)이면 다음에 다시 · 403 이면 멈추고 지운다', async () => {
+  const posted = [];
+  const sender = bridgeSender((id, events) => posted.push({id, events}), () => () => {});
+  const r = rig();
+  const log = createRideLog({...r.deps, send: sender.send});
+  log.setDeveloper(true);
+  log.begin({mode: 'bus', routeId: '100100240', routeName: '240'});
+  const reply = async status => { await r.settle(); sender.answered(posted.at(-1).id, status); await r.settle(); };
+  r.fire(FLUSH_MS); await reply(0);
+  assert.equal(r.saved().length, 1, '끊김은 기기에 남긴다');
+  r.fire(FLUSH_MS); await reply(200);
+  assert.equal(r.saved().length, 0);
+  assert.equal(posted[1].events[0].kind, 'start');
+  assert.equal(posted[1].events[0].routeName, '240');
+  log.judge('wait', {mode: 'bus', routeId: '100100240', routeName: '240'});
+  r.fire(FLUSH_MS); await reply(403);
+  assert.equal(r.deps.gone, 1);
+  assert.equal(r.saved().length, 0);
+  assert.equal(log.recording, false);
+});
+
+// 탑승 제목 「출발 → 도착」(2026-12-03): 찾은 길의 출발 · 도착 이름은 시작 사건에만
+test('begin: origin · dest 는 start 사건에만 싣고(앞뒤 빈칸 걷기 · 빈 값은 빼기) 다른 사건에는 안 싣는다', async () => {
+  const r = rig();
+  const log = createRideLog(r.deps);
+  log.setDeveloper(true);
+  log.begin({mode: 'bus', routeName: '240'}, {origin: ' 성수역 ', dest: '서울숲'});
+  log.judge('wait@1', {mode: 'bus', routeName: '240'});
+  log.end('도착', {mode: 'bus', routeName: '240'});
+  await r.settle();
+  const [start, judge, end] = r.sent[0].events;
+  assert.equal(start.kind, 'start');
+  assert.equal(start.origin, '성수역');
+  assert.equal(start.dest, '서울숲');
+  for (const event of [judge, end]) { assert.equal('origin' in event, false); assert.equal('dest' in event, false); }
+  const other = rig(), quiet = createRideLog(other.deps);
+  quiet.setDeveloper(true);
+  quiet.begin(SUBWAY, {origin: null, dest: '  '});
+  quiet.begin(SUBWAY);
+  assert.equal(other.saved().filter(event => event.kind === 'start').some(event => 'origin' in event || 'dest' in event), false, '모르는 이름은 칸째 뺀다');
+});
+
+// 기다리는 차(2026-12-03 사용자 「기다리는 차 로그는 안찍어도 되려나?」): 같은 판정이어도 지켜보는 차가 바뀌면 새 줄 · 근거 한 줄(note) · 놓친 순간은 거르지 않는다
+test('judge: state + vehicle 로 거르고(차가 비면 새 줄 아님) note 는 새 줄에만 · always 는 거르지 않는다', async () => {
+  const r = rig();
+  const log = createRideLog(r.deps);
+  log.setDeveloper(true);
+  const bus = vehicle => ({mode: 'bus', routeName: '240', vehicle});
+  log.begin(bus(null));
+  log.judge('wait@1', bus('A'), {note: ' 도착 예정 3.0분 '});
+  log.judge('wait@1', bus('A'), {note: '도착 예정 2.9분'});   // 같은 차 — 거름
+  log.judge('wait@1', bus(null));   // 잠깐 못 봄 — 거름
+  log.judge('wait@1', bus('A'));   // 돌아옴 — 거름
+  log.judge('wait@1', bus('B'), {note: ''});   // 다른 차 — 새 줄(빈 note 는 칸째 뺀다)
+  log.judge('wait:missed@1', bus('B'), {note: '판정 missed', always: true});
+  log.judge('wait:missed@1', bus('B'), {always: true});   // 같은 차를 또 놓쳐도 남긴다
+  log.judge('wait:missed@1', bus('B'));
+  await log.flush();
+  const judges = r.sent.flatMap(batch => batch.events).filter(event => event.kind === 'judge');
+  assert.deepEqual(judges.map(event => [event.state, event.vehicle ?? null, event.note ?? null]), [
+    ['wait@1', 'A', '도착 예정 3.0분'], ['wait@1', 'B', null], ['wait:missed@1', 'B', '판정 missed'], ['wait:missed@1', 'B', null]]);
+  assert.equal('note' in judges[1], false);
 });

@@ -94,7 +94,7 @@ export interface JourneyDeps {
   drawJourneyBar:(host:HTMLElement, bar:JourneyBarView | null, actions:JourneyBarActions)=>void;
   stations:readonly SearchableStation[]; showStation:(station:SearchableStation)=>void; setPlaceMarker:(spot:readonly [number, number] | null)=>void; ticketDesk?:()=>Promise<TicketDesk | undefined>;
   locate?:()=>Promise<boolean>;   // 위치가 없을 때 「내 위치」 줄: 동의 시트 → 위치 받기(받으면 true — 본체 locateOnce · 2026-12-03)
-  rideStart?:(plan:Plan, toName:string)=>void;   // 「이 길로 출발」: 타고 가기 카드를 연다(본체가 ui/ride_along 을 잇는다)
+  rideStart?:(plan:Plan, toName:string, fromName:string)=>void;   // 「이 길로 출발」: 타고 가기 카드를 연다(본체가 ui/ride_along 을 잇는다)
   // 오늘 문화행사(본체가 행사 층 map/events.mts 를 잇는다): list 받아 둔 행사(아직 없으면 null) · load 받기(층이 꺼져 있어도) · open 누른 행사의 모달
   events?:{ list():readonly SearchableEvent[] | null; load():Promise<void>; open(hit:PlaceHit):void };
   // 서울 실시간 혼잡도(본체가 혼잡 층 map/crowd.mts 를 잇는다): 점이 드는 가장 작은 영역의 지금 한 줄 · 도착 시각 한 줄(자료 없으면 null)
@@ -631,7 +631,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     if (search.sel !== index) pick(index);
     riding = true; bar.hidden = true;
     if (inSheet) closeSheet?.();
-    rideStart(plan, search.to);
+    rideStart(plan, search.to, search.from);
   }
   // 타고 가기를 끝냈다: 도착 뒤 ✕ 는 길찾기를 다 끝낸다(경로 · 아래 막대 · 지도 경로 — 아래 막대 ✕ 와 같다 · 2026-11-08 사용자),
   // 타는 도중 ✕ 는 경로가 남았으면 아래 막대로

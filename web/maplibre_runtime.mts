@@ -723,7 +723,7 @@ const {rideCoords,showRoute,fitRoute,clearRoute,setSubwayOff,setRouteOpacity,foc
 let ticketRouteGone:(()=>void)|null=null;
 let placeMarker:readonly number[]|null=null;   // 장소 검색에서 고른 곳의 슝 마커(overlay 가 열차 캔버스에 그린다)
 let ticketDesk:(()=>Promise<TicketDesk|undefined>)|null=null;   // 승차권 등록: 회원 코드를 받은 뒤의 창구(아래 — 늦게 받는다)
-const journey=initJourney({stations,showStation:station=>showStationPopup(station as MapStation),setPlaceMarker:spot=>{placeMarker=spot;trainFrameSoon(0)},ticketDesk:async()=>ticketDesk?.(),openSheetView,drawJourney,clearJourney,drawJourneyBar,closeSheet:()=>closeSheet(),map,colors,myLocation:()=>myLocation,locate:locateOnce,button:document.getElementById('routeButton')!,showRoute:(...a)=>{ticketRouteGone?.();showRoute(...a);refreshLive()},clearRoute:()=>{ticketRouteGone?.();clearRoute();refreshLive()},rideStart:(plan,toName)=>rideAlong.start(plan,toName),events:{list:()=>eventLayer?.body?.events??null,load:()=>eventLayer?.load()??Promise.resolve(),open:hit=>openSearchedEvent(hit)},crowd:{nowAt:(lat,lng)=>crowdLayer?.nowAt(lat,lng)??null,arriveAt:(lat,lng,at)=>crowdLayer?.arriveAt(lat,lng,at)??null}});   // 길찾기 노선만 받기 · 다시 전부
+const journey=initJourney({stations,showStation:station=>showStationPopup(station as MapStation),setPlaceMarker:spot=>{placeMarker=spot;trainFrameSoon(0)},ticketDesk:async()=>ticketDesk?.(),openSheetView,drawJourney,clearJourney,drawJourneyBar,closeSheet:()=>closeSheet(),map,colors,myLocation:()=>myLocation,locate:locateOnce,button:document.getElementById('routeButton')!,showRoute:(...a)=>{ticketRouteGone?.();showRoute(...a);refreshLive()},clearRoute:()=>{ticketRouteGone?.();clearRoute();refreshLive()},rideStart:(plan,toName,fromName)=>rideAlong.start(plan,toName,fromName),events:{list:()=>eventLayer?.body?.events??null,load:()=>eventLayer?.load()??Promise.resolve(),open:hit=>openSearchedEvent(hit)},crowd:{nowAt:(lat,lng)=>crowdLayer?.nowAt(lat,lng)??null,arriveAt:(lat,lng,at)=>crowdLayer?.arriveAt(lat,lng,at)??null}});   // 길찾기 노선만 받기 · 다시 전부
 document.getElementById('routeButton')!.addEventListener('click',()=>ticketRouteGone?.());   // 길찾기 시트를 열면 승차권 길은 지운다
 const ticketRoute={show(plan:JourneyPlan,pad?:{bottom:number;right:number}){journey.drop();closeSheet();showRoute(plan,false,false);fitRoute(pad?.bottom??110,pad?.right);refreshLive()},clear(plan:JourneyPlan){if(journeyMap.displayedRoute?.plan===plan){clearRoute();refreshLive()}},onGone(fn:(()=>void)|null){ticketRouteGone=fn}};   // 맞춰 보기는 아래 막대 자리만큼 띄운다(길찾기 막대와 같은 110) · pad: 경로 고르기의 서랍 자리(휴대폰 아래 · 데스크톱 오른쪽)
 // ---- 롤코 1인칭: 고른 자리에 앉아 열차를 타요 ----------------------------------------------------
@@ -750,8 +750,13 @@ const popups=createPopups({map,maplibregl,planner,colors,age,destLabel,trainPose
   live:{trainShown:(p,d)=>routeTrainShown(p,d),get settings(){return modeCtl.settings()},get trainsEnabled(){return trainsEnabled},get subwayOff(){return journeyMap.subwayOff},get exits(){return exits},get feed(){return feed},get crowd(){return crowdLayer}}});   // 열차 · 역 정보창, 열차 고르기, 실시간 알림
 const {trainState,riderState,trainNow,showTrainPopup,pickTrain,liveNotice,updateLiveNotice,arrivalText,arrivalRank,showStationPopup}=popups;
 // 타고 가기: 걷기 → 기다리기 → 타기 → 도착 카드(지도 위 열차를 누르면 탄 열차 바로잡기 — 같은 노선이면 시트를 열지 않는다)
-// devRideLog: 타고 가기 기록기(개발자 회원만 쌓고 보낸다 — 2026-12-01 · 앱 지도 모드는 만들지 않아 늘 null) · rideDeveloper: 개발자 회원인가(user/account 가 알린다 · Known: 알린 적 있나)
+// devRideLog: 타고 가기 기록기(개발자 회원만 쌓고 보낸다 — 2026-12-01) · rideDeveloper: 개발자 회원인가(웹은 user/account, 앱 지도 모드는 다리 rideLogDeveloper 가 알린다 · Known: 알린 적 있나)
 let devRideLog:RideLog|null=null,rideDeveloper=false,rideDeveloperKnown=false;
+// 앱 지도 모드의 기록기(2026-12-03 — 240번 못 탐 조사): 앱이 개발자라고 알리면(rideLogDeveloper on) 한 번 만들고 보내기는 앱에(rideLogSend → 앱이 Bearer 로 POST → rideLogSent).
+//  웹뷰는 운영에 POST 를 못 하고(CORS 는 GET 만) 앱 토큰은 다리에 싣지 않는다. 가짜 GPS 페이지는 만들지 않는다 · 401 · 403 이면 떼어 내고 다음 on 에 다시 만든다
+let appRideLogAnswered:((id:string,status:number)=>void)|null=null,appRideLogAsked=false;
+function appRideLogDeveloper(on:boolean){rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on);const bridge=appBridge;if(!on||appRideLogAsked||fakeGpsPage||!bridge)return;appRideLogAsked=true;
+  import('./user/dev_ride_log.mts').then(m=>{const sender=m.bridgeSender((id,events)=>bridge.rideLogSend(id,events));const log=m.browserRideLog(()=>{if(devRideLog===log){devRideLog=null;appRideLogAnswered=null;appRideLogAsked=false}},sender.send);log.setDeveloper(rideDeveloper);appRideLogAnswered=sender.answered;devRideLog=log}).catch(()=>{appRideLogAsked=false})}
 // 앱 지도 모드의 타고 가기 카드(←10): 웹 카드는 그리지 않고 글을 앱에 보낸다 — 단 도착(view.arrival)은 웹과 똑같이 지도 속 도착 연기(components/ride_arrival MapArrival · 내 위치 캐릭터 숨김 · 지도 누르면 끝 · 연기 끝 5초 뒤 닫힘)를 웹이 그린다(2026-12-01 사용자 ㉯ — 앱은 rideCard 의 view.arrival 을 보고 제 카드를 숨긴다) · 단추 묶음은 rideAct 가 쓴다 · 내릴 곳 날씨는 웹이 받아(watchSky) 보낸다(늦게 온 옛 자리 답은 버린다)
 // 앱 날씨 줄: 내릴 곳이 바뀌면 새로 걸고(lib/ride_info_motion watchSky — 바로 한 번 + 날씨 캐시가 풀리는 때마다) 카드가 그대로여도 다시 받아 보낸다 · 내릴 곳이 없어지면 멈춘다(#170 — 오래 타면 처음 날씨가 「지금」으로 남았다).
 //  appSkyTurn: 건 차례 — 모듈을 받는 사이 내릴 곳이 바뀌었으면 옛 차례는 걸지 않는다(같은 곳으로 되돌아와도 둘을 걸지 않게)
@@ -932,8 +937,10 @@ function appActions(){return {
   // 문화행사(앱 네이티브 칸 줄 · 목록 · 창 — 지도 핀만 웹): 분류 거르기는 핀만(목록 · 칸 줄은 앱이) · 층을 끄면 웹처럼 전체로 돌아간다(setEvents)
   setEventKind:(kind:EventKind)=>{if(!eventLayer)throw Error('행사 층이 아직 없다');eventLayer.setKind(kind)},
   focusPoint:(lat:number,lng:number,zoom:number)=>{map.flyTo({center:[lng,lat],zoom})},   // 시트 위 가운데는 setPadding 이 잡아 둔 padding 그대로
-  rideBegin:(to:string)=>{const shown=journeyMap.displayedRoute;if(!shown||shown.busSelection)throw Error('보여 준 경로가 없다(showRoute 먼저)');rideAlong.startChecked(shown.plan as JourneyPlan&{arrives:string},to)},   // 칸이 빠진 경로는 엔진이 시작 전에 거절(타던 길 그대로 · failed)
+  rideBegin:(to:string,from:string|null)=>{const shown=journeyMap.displayedRoute;if(!shown||shown.busSelection)throw Error('보여 준 경로가 없다(showRoute 먼저)');rideAlong.startChecked(shown.plan as JourneyPlan&{arrives:string},to,from)},   // 칸이 빠진 경로는 엔진이 시작 전에 거절(타던 길 그대로 · failed)
   rideActions:()=>appRideActs,
+  rideLogDeveloper:(on:boolean)=>appRideLogDeveloper(on),
+  rideLogSent:(id:string,status:number)=>{appRideLogAnswered?.(id,status)},   // 기록기를 뗀 뒤 온 답은 버린다
   view:()=>{const center=map.getCenter();return {lat:center.lat,lng:center.lng,zoom:map.getZoom()}},   // askView 의 대답 — 앱 행사 목록의 기준점
 }}
 

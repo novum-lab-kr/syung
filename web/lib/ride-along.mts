@@ -756,6 +756,18 @@ export function arriveOutcome(walkS:number, arrived:boolean, runS = 0):ArriveOut
   return walkS <= runS ? 'board' : 'missed';
 }
 
+// 개발자 기록: 기다리는 단계 판정의 근거 한 줄(2026-12-03 사용자 「기다리는 차 로그는 안찍어도 되려나?」) — 아는 것만 싣는다
+//  dueS 곧 올 차(열차)까지 초(모르면 null) · walkS 탈 곳까지 남은 걷기 초 · arrived 지켜보는 차가 탈 곳에 있나(지켜보는 차가 없으면 null) · outcome arriveOutcome
+export interface WaitNoteInput { dueS:number | null; walkS:number; arrived:boolean | null; outcome:ArriveOutcome; place:'정류장' | '역' }
+export function waitNote({dueS, walkS, arrived, outcome, place}:WaitNoteInput):string {
+  const parts:string[] = [];
+  if (dueS !== null && Number.isFinite(dueS)) parts.push(`도착 예정 ${(Math.max(0, dueS) / 60).toFixed(1)}분`);
+  if (Number.isFinite(walkS)) parts.push(`걸어갈 시간 ${Math.round(walkS)}초`);
+  if (arrived !== null) parts.push(`${place}에 ${arrived ? '있음' : '없음'}`);
+  if (outcome) parts.push(`판정 ${outcome}`);
+  return parts.join(' · ');
+}
+
 // 승강장 시간이 아직 남았는데 이미 이 역에 들어와 있는 열차는 고른 열차가 아니어도 놓친 열차(③ — 승강장에 닿기 전에 들어왔다).
 // 이것을 빼지 않으면 승강장 시간이 끝나는 순간 서 있던 그 열차를 새로 골라 바로 탄 것으로 봤다(2026-11-07 화면 추적 — 0102 「시청 도착」 90초 넘게).
 // 들어와 있음은 남은 초 0 이 아니라 줄의 글(「시청 도착」 · 「시청 진입」 — /api/live?arrivals= message)로 본다: 「전역 도착 150초」를 시계로 깎으면

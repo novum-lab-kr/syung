@@ -787,7 +787,7 @@ class DeveloperRideTest(unittest.TestCase):
         self.assertIn("sensor", ride)
         t = self.now * 1000   # 관리 화면 '타고 가기' 탭이 쓰는 칸 — 개발자 회원은 기기 id 가 없다
         self.assertEqual((ride["source"], ride["device"], ride["judges"], ride["answers"]),
-                         ("map", None, [{"t": t + 3000, "state": "boarded"}], [{"t": t + 4000, "answer": "rode"}]))
+                         ("map", None, [{"t": t + 3000, "state": "boarded", "mode": "subway", "station": "군자"}], [{"t": t + 4000, "answer": "rode"}]))
 
     def test_recent_keeps_devices_apart_and_owner_rides_plain(self):
         """이미 남은 익명 기록(2026-11-26~12-01 · device 칸)은 지우지 않고 기기마다 따로 묶는다 · 디버깅 페이지 기록 줄에는 지도 칸이 없다."""
@@ -801,9 +801,27 @@ class DeveloperRideTest(unittest.TestCase):
         mine = {ride.get("device"): ride for ride in rides}
         self.assertEqual(set(mine), {self.DEVICE, other, None})
         self.assertEqual((mine[other]["judges"], mine[other]["answers"], mine[other]["gps"]),
-                         ([{"t": t + 3000, "state": "boarded"}], [{"t": t + 4000, "answer": "rode"}], 0))
+                         ([{"t": t + 3000, "state": "boarded", "mode": "subway", "station": "군자"}], [{"t": t + 4000, "answer": "rode"}], 0))
         self.assertEqual(mine[self.DEVICE]["gps"], 1)
         self.assertTrue({"source", "device", "judges", "answers"}.isdisjoint(mine[None]), "디버깅 페이지 기록은 옛 모양 그대로")
+        self.assertTrue({"origin", "dest"}.isdisjoint(mine[self.DEVICE]), "origin · dest 없는 옛 기록은 칸 없음")
+
+    def test_recent_shows_origin_dest_and_judge_info(self):
+        """관리 화면 제목 「출발 → 도착」 · 판정 줄마다 그때 구간 정보 · 근거 note(2026-12-03) — 처음 나온 origin · dest, judge 는 있는 칸만."""
+        t = self.now * 1000
+        events = [{"ride": "m2", "kind": "start", "mode": "bus", "t": t, "origin": " 성수역 ", "dest": "강남역" + "가" * 80},
+                  {"ride": "m2", "kind": "judge", "mode": "bus", "t": t + 2000, "state": "waiting", "line": "240", "routeName": "240",
+                   "routeId": "100100", "station": "성수역 정류장", "vehicle": "서울70사1234", "train": "", "lat": 37.5,
+                   "note": "도착 3분 · 걸어서 120초"},
+                  {"ride": "m2", "kind": "judge", "mode": "subway", "t": t + 1000, "state": "walking"},
+                  {"ride": "m2", "kind": "start", "mode": "bus", "t": t + 3000, "origin": "다른 곳", "dest": "다른 곳"}]
+        self.assertEqual(self.request("POST", "/api/me/rides", cookie=self.developer, body={"events": events}).status, 200)
+        ride = self.debug.recent()["rides"][0]
+        self.assertEqual((ride["origin"], ride["dest"]), ("성수역", "강남역" + "가" * 57), "처음 나온 값 · 60자까지")
+        self.assertEqual(ride["judges"], [
+            {"t": t + 1000, "state": "walking", "mode": "subway"},
+            {"t": t + 2000, "state": "waiting", "mode": "bus", "line": "240", "routeName": "240", "station": "성수역 정류장",
+             "vehicle": "서울70사1234", "note": "도착 3분 · 걸어서 120초"}])
 
     def test_only_developers_can_send(self):
         body = {"events": self.events()}
