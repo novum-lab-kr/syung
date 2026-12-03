@@ -108,5 +108,8 @@ function browserLocationConsent(appMode, mount) {
 		ask: () => __vitePreload(() => import("../components/location_consent.mjs").then((sheet) => sheet.askLocationConsent(mount())), [], import.meta.url)
 	});
 }
+function markLocationPress() {
+	globalThis.__syungGeo?.press?.();
+}
 var browserDeviceConsentRecord = () => deviceConsentRecord(browserStorage());
-export { LOCATION_CONSENT_EVENT, LOCATION_CONSENT_KEY, LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT, LOCATION_TERMS_VERSION, LOCATION_WITHDRAW_TEXT, browserDeviceConsentRecord, browserLocationConsent, createLocationConsent, deviceConsentRecord };
+export { LOCATION_CONSENT_EVENT, LOCATION_CONSENT_KEY, LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT, LOCATION_TERMS_VERSION, LOCATION_WITHDRAW_TEXT, browserDeviceConsentRecord, browserLocationConsent, createLocationConsent, deviceConsentRecord, markLocationPress };

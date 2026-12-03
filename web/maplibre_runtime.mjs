@@ -43,7 +43,7 @@ import { clearBusSheet, drawBusSheet } from "./bus/sheet_view.mjs";
 import "./components/drawer.mjs";
 import "./components/login_button.mjs";
 import "./components/settings.mjs";
-import { browserLocationConsent } from "./user/location_consent.mjs";
+import { browserLocationConsent, markLocationPress } from "./user/location_consent.mjs";
 import { settingsMenu } from "./ui/settings_menu.mjs";
 import { createLiveFeed } from "./trains/live_feed.mjs";
 import { createJourneyMap } from "./ui/journey.mjs";
@@ -724,12 +724,15 @@ var gpsWatch = ownGpsWatch(geolocate, () => navigator.geolocation, GPS, {
 	maximumAge: 3e4
 });
 var locationConsent = browserLocationConsent(appMapMode(), () => document.getElementById("locConsentSheet"));
+var locationRefusedListeners = /* @__PURE__ */ new Set();
+var locationRefused = () => locationRefusedListeners.forEach((listener) => listener());
 {
 	const trigger = geolocate.trigger.bind(geolocate);
 	geolocate.trigger = () => {
 		if (locationConsent.agreed()) return trigger();
 		locationConsent.ensure().then((ok) => {
 			if (ok) trigger();
+			else locationRefused();
 		});
 		return false;
 	};
@@ -760,6 +763,7 @@ function gpsLowPower(on) {
 }
 var geolocateButton = map.getContainer().querySelector(".maplibregl-ctrl-geolocate");
 geolocateButton?.addEventListener("click", (ev) => {
+	markLocationPress();
 	const cls = geolocateButton.classList;
 	if (!cls.contains("maplibregl-ctrl-geolocate-active") || cls.contains("maplibregl-ctrl-geolocate-active-error")) return;
 	ev.stopImmediatePropagation();
@@ -776,13 +780,42 @@ function unlockLocation() {
 	geolocateButton?.classList.add("maplibregl-ctrl-geolocate-background");
 	geolocateButton?.classList.remove("maplibregl-ctrl-geolocate-active");
 }
+function locateOnce() {
+	if (myLocation) return Promise.resolve(true);
+	return locationConsent.ensure().then((ok) => !ok ? false : new Promise((done) => {
+		const finish = (got) => {
+			clearTimeout(timer);
+			geolocate.off("geolocate", got1);
+			geolocate.off("error", fail);
+			done(got);
+		};
+		const got1 = () => finish(true), fail = (e) => {
+			if (e.code === 1 || !myLocation) finish(false);
+		}, timer = setTimeout(() => finish(!!myLocation), 15e3);
+		geolocate.on("geolocate", got1);
+		geolocate.on("error", fail);
+		markLocationPress();
+		if (geolocate._watchState === "OFF") geolocate.trigger();
+	}));
+}
+function unfreezeLocate() {
+	if (!geolocateButton) return;
+	const label = map._getUIString("GeolocateControl.FindMyLocation");
+	geolocateButton.disabled = false;
+	geolocateButton.title = label;
+	geolocateButton.setAttribute("aria-label", label);
+}
 geolocate.on("error", (e) => {
+	if (e.code === 1) {
+		unfreezeLocate();
+		locationRefused();
+	}
 	if (autoLocating) {
 		autoLocating = false;
 		return;
 	}
 	if (myLocation && e.code !== 1) return;
-	updateLiveNotice("위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.");
+	updateLiveNotice(appMapMode() ? "위치를 받지 못했어요. 내 위치 단추를 다시 누르면 다시 물어봐요." : "위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.");
 });
 var METRO_AREA = [
 	126.3,
@@ -1636,6 +1669,7 @@ var journey = initJourney({
 	map,
 	colors,
 	myLocation: () => myLocation,
+	locate: locateOnce,
 	button: document.getElementById("routeButton"),
 	showRoute: (...a) => {
 		ticketRouteGone?.();
@@ -1844,6 +1878,9 @@ var rideAlong = createRideAlong({
 	},
 	cardPad: () => appBridge ? appPad : null,
 	legState: (now) => appBridge?.rideLeg(now),
+	locationRefused: (listener) => {
+		locationRefusedListeners.add(listener);
+	},
 	otherFollow: {
 		active: () => !!sheetUI.following || !!sheetUI.followBus,
 		stop: () => sheetUI.stopFollow()

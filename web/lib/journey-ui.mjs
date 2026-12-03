@@ -14,6 +14,8 @@ function arrivalStation(plan) {
 	} : null;
 }
 var HERE_NAME = "내 위치";
+var HERE_WAIT = "내 위치를 찾고 있어요";
+var HERE_FAIL = "내 위치를 받지 못했어요. 출발할 곳을 검색해 주세요.";
 var PICK_ZOOM = 16;
 var SEEK_LIMIT_MS = 1e4;
 var PICK_PAD = 200;
@@ -172,7 +174,7 @@ function wheelDate(time, now = /* @__PURE__ */ new Date()) {
 	return at;
 }
 var TICKET_NO_START = "내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.";
-function initJourney({ openSheetView, closeSheet, map, colors, myLocation, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events, crowd }) {
+function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events, crowd }) {
 	const picked = {
 		from: null,
 		to: null
@@ -218,7 +220,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 		pending: false,
 		failed: false,
 		fixed,
-		here: fixed?.which === "to" && hereKnown()
+		here: fixed?.which === "to" && (hereKnown() || !!locate)
 	});
 	const freshView = () => ({
 		stage: "search",
@@ -447,9 +449,27 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 		go();
 	}
 	function hereRow() {
-		useHere();
-		cutSeek();
-		go();
+		if (hereKnown() || !locate) {
+			useHere();
+			cutSeek();
+			go();
+			return;
+		}
+		const mine = mounted, asked = view.search;
+		view.notice = HERE_WAIT;
+		paint();
+		locate().then((got) => {
+			if (mounted !== mine || view.search !== asked || view.stage !== "search") return;
+			if (got && hereKnown()) {
+				view.notice = "";
+				useHere();
+				cutSeek();
+				go();
+				return;
+			}
+			view.notice = HERE_FAIL;
+			paint();
+		});
 	}
 	const fromOf = () => picked.from || (names.from === HERE_NAME && myLocation() ? {
 		lat: myLocation()[1],

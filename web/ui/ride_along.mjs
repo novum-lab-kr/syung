@@ -1,5 +1,6 @@
 import { serverUrl } from "../lib/server_url.mjs";
-import { BOARD_GIVE_UP_MS, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle, walkedToBoarding } from "../lib/ride-along.mjs";
+import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle, walkedToBoarding } from "../lib/ride-along.mjs";
+import { markLocationPress } from "../user/location_consent.mjs";
 // web/ui/ride_along.mts
 var BUS_ARRIVALS_MS = 3e4;
 var BUS_MISS_MS = 3e4;
@@ -12,7 +13,7 @@ var FOLLOW_ZOOM = 16;
 var RIDE_ZOOM = 15;
 var FOLLOW_EASE = .25;
 var EDGE_SHARE = .2;
-function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => void 0, cardPad = () => null, remember = () => {}, legState = () => {} }) {
+function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => void 0, cardPad = () => null, remember = () => {}, legState = () => {}, locationRefused = () => {} }) {
 	const host = document.createElement("div");
 	host.className = "rg-host";
 	document.body.append(host);
@@ -22,6 +23,12 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 	const legAt = (index) => ride?.legs[index];
 	const freshFix = () => fix && Date.now() - fix.t < FIX_FRESH_MS ? fix.spot : null;
 	let fixWatch = false;
+	let noLocation = false;
+	locationRefused(() => {
+		if (!ride || noLocation) return;
+		noLocation = true;
+		draw();
+	});
 	const knownFix = () => fix && fixWatch && geolocate._watchState !== "OFF" ? fix.spot : freshFix();
 	let aim = null;
 	let alight = {
@@ -78,7 +85,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			left: 0,
 			right: 0
 		};
-		const card = host.querySelector(".rg-talk");
+		const card = host.querySelector(".rg-talk, .rg-mini");
 		return {
 			top: 0,
 			bottom: card ? Math.max(0, innerHeight - card.getBoundingClientRect().top) : 0,
@@ -97,6 +104,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			newAt: repeat ? fix.newAt : nowMs
 		};
 		fixWatch = true;
+		noLocation = false;
 		if (!ride) return;
 		offTrack(fix.spot);
 		if (!repeat) leftWithoutMe(fix.spot);
@@ -654,12 +662,13 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			flip: character.flip,
 			following,
 			detour: false,
-			say: null
+			say: noLocation ? RIDE_NO_LOCATION_SAY : null
 		};
 		if (current.kind === "done") {
 			const now = /* @__PURE__ */ new Date(), done = {
 				...base,
 				following: true,
+				say: null,
 				title: "슝 도착!",
 				sub: doneSub(ride.toName, now, ride.startedMs)
 			};
@@ -699,7 +708,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			const card = {
 				...base,
 				title: asked.title ?? waitTitle(transit),
-				say: asked.say ?? said.say,
+				say: asked.say ?? said.say ?? base.say,
 				sub: said.sub,
 				fix: asked.fix
 			};
@@ -1181,6 +1190,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		following = true;
 		cam = null;
 		devLog()?.begin(logInfo());
+		markLocationPress();
 		locate();
 		draw();
 		startTimers();
@@ -1276,6 +1286,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		painted = "";
 		shown = null;
 		aim = null;
+		noLocation = false;
 		keep();
 		legState(null);
 		setInfo(false);

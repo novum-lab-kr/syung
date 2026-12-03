@@ -1,4 +1,4 @@
-import { rideSwapAsk } from "../lib/ride-along.mjs";
+import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideSwapAsk } from "../lib/ride-along.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
@@ -209,8 +209,34 @@ function RideSky({ spot }) {
 		] })]
 	}) : null;
 }
-function RideCard({ view, actions }) {
-	const info = view.info, talk = info?.talk;
+function RideCard({ view, actions, ending = false, setEnding = () => {} }) {
+	const arrived = !!view.arrival;
+	const [folded, setFolded] = d(false);
+	const askKey = view.fix?.buttons.map((button) => button.act).join(" ") ?? "";
+	const [seenAsk, setSeenAsk] = d(askKey);
+	if (askKey !== seenAsk) {
+		setSeenAsk(askKey);
+		if (askKey) setFolded(false);
+	}
+	const sprout = view.flip ? "rg-sprout flip" : "rg-sprout", art = `background-image:url("./brand/characters/${view.image}")`;
+	if (arrived) return /* @__PURE__ */ a("div", {
+		class: "rg-stack",
+		children: [/* @__PURE__ */ a(RideTalk, {
+			view,
+			actions,
+			close: actions.close,
+			closeLabel: "타고 가기 끝내기"
+		}), /* @__PURE__ */ a("i", {
+			class: sprout,
+			"aria-hidden": "true",
+			style: art
+		})]
+	});
+	const ask = rideEndAsk();
+	const tapSprout = () => {
+		if (ending) setEnding(false);
+		else setFolded(!folded);
+	};
 	return /* @__PURE__ */ a("div", {
 		class: "rg-stack",
 		children: [
@@ -220,55 +246,93 @@ function RideCard({ view, actions }) {
 				onClick: actions.follow,
 				children: "다시 따라가기"
 			}),
-			/* @__PURE__ */ a("div", {
-				class: "rg-talk",
-				role: "status",
-				"aria-live": "polite",
-				children: [
-					/* @__PURE__ */ a("b", { children: talk ? said(talk.title) : view.title }),
-					view.say && /* @__PURE__ */ a("p", {
-						class: "rg-said",
-						children: /* @__PURE__ */ a("span", {
-							class: "rg-pen",
-							children: view.say
-						})
-					}),
-					/* @__PURE__ */ a("small", { children: view.detour ? /* @__PURE__ */ a("a", {
-						href: "#",
-						class: "rg-detour",
-						onClick: (event) => {
-							event.preventDefault();
-							actions.detour();
-						},
-						children: "다른 길 찾기 ›"
-					}) : talk ? said(talk.sub) : view.sub }),
-					talk?.todo && /* @__PURE__ */ a("p", {
-						class: "rg-more",
-						children: said(talk.todo)
-					}),
-					info?.sky && /* @__PURE__ */ a(RideSky, { spot: info.sky }),
-					view.fix && /* @__PURE__ */ a(FixAsk, {
-						fix: view.fix,
-						act: actions.fix
-					}),
-					view.dev && /* @__PURE__ */ a(DevAnswer, {
-						dev: view.dev,
-						answer: actions.answer
-					}),
-					/* @__PURE__ */ a("button", {
+			ending ? /* @__PURE__ */ a("div", {
+				class: "rg-talk rg-talk-ask",
+				role: "alertdialog",
+				"aria-label": ask.title,
+				children: [/* @__PURE__ */ a("b", { children: ask.title }), /* @__PURE__ */ a("div", {
+					class: "rg-ask",
+					children: [/* @__PURE__ */ a("button", {
 						type: "button",
-						class: "rg-x",
-						"aria-label": "타고 가기 끝내기",
-						title: "타고 가기 끝내기",
-						onClick: actions.close,
-						children: CLOSE
-					})
-				]
+						class: "sy-btn sy-btn-primary",
+						onClick: () => setEnding(false),
+						children: ask.no
+					}), /* @__PURE__ */ a("button", {
+						type: "button",
+						class: "sy-btn sy-btn-secondary",
+						onClick: () => {
+							setEnding(false);
+							actions.close();
+						},
+						children: ask.yes
+					})]
+				})]
+			}) : folded ? /* @__PURE__ */ a("button", {
+				type: "button",
+				class: "rg-mini",
+				"aria-label": "말풍선 펼치기",
+				onClick: () => setFolded(false),
+				children: "…"
+			}) : /* @__PURE__ */ a(RideTalk, {
+				view,
+				actions,
+				close: () => setFolded(true),
+				closeLabel: "말풍선 접기"
 			}),
-			/* @__PURE__ */ a("i", {
-				class: view.flip ? "rg-sprout flip" : "rg-sprout",
-				"aria-hidden": "true",
-				style: `background-image:url("./brand/characters/${view.image}")`
+			/* @__PURE__ */ a("button", {
+				type: "button",
+				class: sprout,
+				"aria-label": ending ? "계속 가기" : folded ? "말풍선 펼치기" : "말풍선 접기",
+				style: art,
+				onClick: tapSprout
+			})
+		]
+	});
+}
+function RideTalk({ view, actions, close, closeLabel }) {
+	const info = view.info, talk = info?.talk;
+	return /* @__PURE__ */ a("div", {
+		class: "rg-talk",
+		role: "status",
+		"aria-live": "polite",
+		children: [
+			/* @__PURE__ */ a("b", { children: talk ? said(talk.title) : view.title }),
+			view.say && /* @__PURE__ */ a("p", {
+				class: "rg-said",
+				children: /* @__PURE__ */ a("span", {
+					class: "rg-pen",
+					children: view.say
+				})
+			}),
+			/* @__PURE__ */ a("small", { children: view.detour ? /* @__PURE__ */ a("a", {
+				href: "#",
+				class: "rg-detour",
+				onClick: (event) => {
+					event.preventDefault();
+					actions.detour();
+				},
+				children: "다른 길 찾기 ›"
+			}) : talk ? said(talk.sub) : view.sub }),
+			talk?.todo && /* @__PURE__ */ a("p", {
+				class: "rg-more",
+				children: said(talk.todo)
+			}),
+			info?.sky && /* @__PURE__ */ a(RideSky, { spot: info.sky }),
+			view.fix && /* @__PURE__ */ a(FixAsk, {
+				fix: view.fix,
+				act: actions.fix
+			}),
+			view.dev && /* @__PURE__ */ a(DevAnswer, {
+				dev: view.dev,
+				answer: actions.answer
+			}),
+			/* @__PURE__ */ a("button", {
+				type: "button",
+				class: "rg-x",
+				"aria-label": closeLabel,
+				title: closeLabel,
+				onClick: close,
+				children: CLOSE
 			})
 		]
 	});
@@ -870,7 +934,7 @@ function platformArt() {
 	platformSvg = `<svg viewBox="0 0 1400 700"><defs><linearGradient id="rgPlFade" gradientUnits="userSpaceOnUse" x1="0" y1="180" x2="0" y2="350"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="rgPlMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="700"><rect width="1400" height="700" fill="url(#rgPlFade)"/></mask></defs><g mask="url(#rgPlMask)">${rear}</g>${front}</svg>`;
 	return platformSvg;
 }
-function RideInfo({ info, pick }) {
+function RideInfo({ info, pick, end }) {
 	const box = T(null);
 	A(() => {
 		let gone = false, stop = null;
@@ -902,7 +966,8 @@ function RideInfo({ info, pick }) {
 			/* @__PURE__ */ a(RideList, {
 				list: info.list,
 				pick
-			})
+			}),
+			end
 		]
 	});
 }
@@ -958,19 +1023,68 @@ function SwapAsk({ mark, yes, no }) {
 		})
 	});
 }
-function RideInfoCard({ info, card, pick }) {
-	const [asking, setAsking] = d(null);
+var RideEndIcon = () => /* @__PURE__ */ a("svg", {
+	viewBox: "0 0 24 24",
+	width: "20",
+	height: "20",
+	fill: "none",
+	stroke: "currentColor",
+	"stroke-width": RIDE_END_ICON.stroke,
+	"stroke-linecap": "round",
+	"stroke-linejoin": "round",
+	"aria-hidden": "true",
+	children: [
+		/* @__PURE__ */ a("path", { d: RIDE_END_ICON.route }),
+		RIDE_END_ICON.dots.map(([cx, cy]) => /* @__PURE__ */ a("circle", {
+			cx,
+			cy,
+			r: RIDE_END_ICON.dotR,
+			fill: "currentColor",
+			stroke: "none"
+		}, `${cx},${cy}`)),
+		/* @__PURE__ */ a("path", {
+			class: "rg-end-gap",
+			d: RIDE_END_ICON.slash,
+			"stroke-width": RIDE_END_ICON.gap
+		}),
+		/* @__PURE__ */ a("path", { d: RIDE_END_ICON.slash })
+	]
+});
+var RideEnd = ({ ask, top }) => /* @__PURE__ */ a("button", {
+	type: "button",
+	class: top === void 0 ? "rg-end" : "rg-end rg-end-map",
+	style: top === void 0 ? void 0 : `top:${top}px`,
+	title: RIDE_END_LABEL,
+	"aria-label": RIDE_END_LABEL,
+	onClick: ask,
+	children: /* @__PURE__ */ a(RideEndIcon, {})
+});
+function RideInfoCard({ view, actions }) {
+	const info = view.info, pick = actions.pick;
+	const [asking, setAsking] = d(null), [ending, setEnding] = d(false);
 	const yes = () => {
 		const id = asking?.id;
 		setAsking(null);
 		if (id) pick?.(id);
 	};
+	const ask = () => setEnding(true), arrived = !!view.arrival;
+	const mapTop = info || arrived ? 0 : document.getElementById("map")?.getBoundingClientRect().top ?? 0;
 	return /* @__PURE__ */ a(M, { children: [
-		/* @__PURE__ */ a(RideInfo, {
+		info && /* @__PURE__ */ a(RideInfo, {
 			info,
-			pick: pick ? setAsking : void 0
+			pick: pick ? setAsking : void 0,
+			end: ending ? null : /* @__PURE__ */ a(RideEnd, { ask })
 		}),
-		card,
+		!info && !arrived && !ending && /* @__PURE__ */ a(RideEnd, {
+			ask,
+			top: mapTop + 14
+		}),
+		/* @__PURE__ */ a(RideCard, {
+			view,
+			actions,
+			ending,
+			setEnding
+		}),
 		asking && /* @__PURE__ */ a(SwapAsk, {
 			mark: asking,
 			yes,
@@ -1006,14 +1120,9 @@ function drawRideCard(host, view, actions, map, hideMe) {
 		}, "arrival"), host);
 		return;
 	}
-	const card = view ? /* @__PURE__ */ a(RideCard, {
+	K(view ? /* @__PURE__ */ a(RideInfoCard, {
 		view,
 		actions
-	}, "card") : null;
-	K(view?.info ? /* @__PURE__ */ a(RideInfoCard, {
-		info: view.info,
-		card,
-		pick: actions.pick
-	}, "info") : card, host);
+	}, "info") : null, host);
 }
 export { RideCard, drawRideCard };
