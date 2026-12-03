@@ -567,7 +567,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 				ride.missed.add(trainNo);
 			}
 			for (const trainNo of arrivedEarly((list ?? []).map((item) => item.row), walkS, leg.from)) ride.missed.add(trainNo);
-			if (!ride.zeroSince && !trainGone) {
+			if (!ride.zeroSince && !trainGone && ride.arrivalsAt > hiddenAt) {
 				const first = list?.find((item) => item.s >= catchFromS(walkS, 60));
 				if (first?.row.trainNo) {
 					const id = `${leg.line}:${first.row.trainNo}`;
@@ -1107,6 +1107,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 	const PLAYED_CLOSE_MS = 5e3;
 	let doneTimer = 0;
 	let arrivalHeld = false;
+	let hiddenAt = 0;
 	function stopTimers() {
 		clearInterval(timer);
 		clearInterval(arrivalsTimer);
@@ -1115,6 +1116,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		slowTick = false;
 	}
 	document.addEventListener("visibilitychange", () => {
+		if (document.hidden) hiddenAt = Date.now();
 		if (ride && arrivalHeld && !document.hidden) {
 			arrivalHeld = false;
 			doneTimer = setTimeout(() => actions.close(), DONE_CLOSE_MS);
