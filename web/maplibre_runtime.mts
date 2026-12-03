@@ -753,10 +753,10 @@ const {trainState,riderState,trainNow,showTrainPopup,pickTrain,liveNotice,update
 // devRideLog: 타고 가기 기록기(개발자 회원만 쌓고 보낸다 — 2026-12-01) · rideDeveloper: 개발자 회원인가(웹은 user/account, 앱 지도 모드는 다리 rideLogDeveloper 가 알린다 · Known: 알린 적 있나)
 let devRideLog:RideLog|null=null,rideDeveloper=false,rideDeveloperKnown=false;
 // 앱 지도 모드의 기록기(2026-12-03 — 240번 못 탐 조사): 앱이 개발자라고 알리면(rideLogDeveloper on) 한 번 만들고 보내기는 앱에(rideLogSend → 앱이 Bearer 로 POST → rideLogSent).
-//  웹뷰는 운영에 POST 를 못 하고(CORS 는 GET 만) 앱 토큰은 다리에 싣지 않는다. 가짜 GPS 페이지는 만들지 않는다 · 401 · 403 이면 떼어 내고 다음 on 에 다시 만든다
+//  웹뷰는 운영에 POST 를 못 하고(CORS 는 GET 만) 앱 토큰은 다리에 싣지 않는다. 가짜 GPS 페이지도 만들고 사건에 fakeGps:true 를 싣는다 · 401 · 403 이면 떼어 내고 다음 on 에 다시 만든다
 let appRideLogAnswered:((id:string,status:number)=>void)|null=null,appRideLogAsked=false;
-function appRideLogDeveloper(on:boolean){rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on);const bridge=appBridge;if(!on||appRideLogAsked||fakeGpsPage||!bridge)return;appRideLogAsked=true;
-  import('./user/dev_ride_log.mts').then(m=>{const sender=m.bridgeSender((id,events)=>bridge.rideLogSend(id,events));const log=m.browserRideLog(()=>{if(devRideLog===log){devRideLog=null;appRideLogAnswered=null;appRideLogAsked=false}},sender.send);log.setDeveloper(rideDeveloper);appRideLogAnswered=sender.answered;devRideLog=log}).catch(()=>{appRideLogAsked=false})}
+function appRideLogDeveloper(on:boolean){rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on);const bridge=appBridge;if(!on||appRideLogAsked||!bridge)return;appRideLogAsked=true;
+  import('./user/dev_ride_log.mts').then(m=>{const sender=m.bridgeSender((id,events)=>bridge.rideLogSend(id,events));const log=m.browserRideLog(()=>{if(devRideLog===log){devRideLog=null;appRideLogAnswered=null;appRideLogAsked=false}},sender.send,fakeGpsPage);log.setDeveloper(rideDeveloper);appRideLogAnswered=sender.answered;devRideLog=log}).catch(()=>{appRideLogAsked=false})}
 // 앱 지도 모드의 타고 가기 카드(←10): 웹 카드는 그리지 않고 글을 앱에 보낸다 — 단 도착(view.arrival)은 웹과 똑같이 지도 속 도착 연기(components/ride_arrival MapArrival · 내 위치 캐릭터 숨김 · 지도 누르면 끝 · 연기 끝 5초 뒤 닫힘)를 웹이 그린다(2026-12-01 사용자 ㉯ — 앱은 rideCard 의 view.arrival 을 보고 제 카드를 숨긴다) · 단추 묶음은 rideAct 가 쓴다 · 내릴 곳 날씨는 웹이 받아(watchSky) 보낸다(늦게 온 옛 자리 답은 버린다)
 // 앱 날씨 줄: 내릴 곳이 바뀌면 새로 걸고(lib/ride_info_motion watchSky — 바로 한 번 + 날씨 캐시가 풀리는 때마다) 카드가 그대로여도 다시 받아 보낸다 · 내릴 곳이 없어지면 멈춘다(#170 — 오래 타면 처음 날씨가 「지금」으로 남았다).
 //  appSkyTurn: 건 차례 — 모듈을 받는 사이 내릴 곳이 바뀌었으면 옛 차례는 걸지 않는다(같은 곳으로 되돌아와도 둘을 걸지 않게)
@@ -1267,8 +1267,8 @@ menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:(
 // 로그아웃 · 탈퇴(signedOut): 타고 가기를 끝내고 이어 가기 저장(subway-ride)까지 지운 뒤 길찾기를 처음 상태로(2026-12-03 사용자 「전부 초기화」 — 기기 설정은 그대로)
 if(!appBridge){const mapLoaded=new Promise<void>(done=>map.once('load',()=>done()));let desk:Promise<TicketDesk|undefined>|null=null;const go=()=>desk??=import('./user/account.mts').then(m=>m.initAccount({colors,routeMap:ticketRoute,myLocation:()=>myLocation,journeyReturn:search=>journey.ticketReturn(search),mapLoaded,ensureLocation:()=>locationConsent.ensure(),signedOut:()=>{rideAlong.stop();saveRide(rideStore,null);journey.reset()},devRides:on=>{devModeAllowed(on);rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on)}})).catch(()=>undefined).then(opened=>{if(!rideDeveloperKnown){rideDeveloperKnown=true;rideDeveloper=false;devRideLog?.setDeveloper(false)}return opened});ticketDesk=go;
   // 타고 가기 기록기: 회원 받기와 같은 때 한 번(로그인 기능이 꺼져 있어도 · 못 받으면 다음 부를 때 다시). 401 · 403(옛 서버)이면 떼어 낸다
-  let rideLogAsked=false;   // 가짜 GPS 페이지(?fakegps=1)는 타고 가기 기록을 만들지 않는다 — 가짜 위치가 서버 기록에 섞이지 않게(2026-11-26 사용자 ⓐ)
-  const startRideLog=()=>{if(rideLogAsked||fakeGpsPage)return;rideLogAsked=true;import('./user/dev_ride_log.mts').then(m=>{const log=m.browserRideLog(()=>{if(devRideLog===log)devRideLog=null});if(rideDeveloperKnown)log.setDeveloper(rideDeveloper);devRideLog=log}).catch(()=>{rideLogAsked=false})};
+  let rideLogAsked=false;   // 가짜 GPS 페이지(?fakegps=1)도 기록하되 사건마다 fakeGps:true 를 싣는다 — 실제 탑승과 구분(2026-12-03 사용자 「가짜 표시 붙여서 남겨줘」 · 옛 2026-11-26 ⓐ 「안 보냄」을 바꿈)
+  const startRideLog=()=>{if(rideLogAsked)return;rideLogAsked=true;import('./user/dev_ride_log.mts').then(m=>{const log=m.browserRideLog(()=>{if(devRideLog===log)devRideLog=null},undefined,fakeGpsPage);if(rideDeveloperKnown)log.setDeveloper(rideDeveloper);devRideLog=log}).catch(()=>{rideLogAsked=false})};
   const goAll=()=>{startRideLog();return go()};   // colors: 승차권 경로 띠(길찾기와 같은 노선 색)
   if(location.hash.includes('login='))goAll();else{map.once('idle',()=>'requestIdleCallback' in window?requestIdleCallback(goAll,{timeout:4000}):setTimeout(goAll,1500));
     for(const type of ['pointerdown','click'])document.getElementById('settingsButton')?.addEventListener(type,goAll,{once:true})}}
