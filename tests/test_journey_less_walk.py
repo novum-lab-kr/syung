@@ -74,6 +74,13 @@ class LessWalkTest(unittest.TestCase):
         ride = next(p for p in plans if rides(p)[0][0] == "2호선")
         self.assertLess(ride["walkMinutes"], 5)
         self.assertEqual(ride["tag"], "덜 걷는 길")
+        self.assertEqual(ride["tags"], ["덜 걷는 길"])
+
+    def test_one_way_carries_every_tag_it_earns(self):
+        # 가장 빠른 길이 환승도 가장 적으면 이름표 둘 — 옛 tag 칸은 그 첫째 그대로
+        fastest = graph.plan(ORIGIN, DEST, NOW, LIVE, _run, 2)["plans"][0]
+        self.assertEqual(fastest["tags"], ["가장 빠른 길", "환승 적은 길"])
+        self.assertEqual(fastest["tag"], "가장 빠른 길")
 
     def test_fastest_rule_is_kept(self):
         # 가장 빠른 길은 그대로: 같은 열차면 환승 벌점(TIE_PENALTY)만큼 갈아타지 않는 길
@@ -96,6 +103,128 @@ class LessWalkTest(unittest.TestCase):
             sid = next(s for s, n in graph.STATIONS.items() if n["name"] == first["to"])
             self.assertEqual(first["seconds"], start[("at", sid)][0], "걷기 초는 표 그대로")
         self.assertLessEqual(heavy["legs"][0]["seconds"], plain["legs"][0]["seconds"], "가중치를 주면 덜 걷는 역을 고른다")
+
+
+def _row(arrive: float, walks: list[tuple[int, int]], line: str) -> dict[str, object]:
+    """가짜 탐색 결과: 걷기(초, 미터)들 사이에 지하철 한 구간."""
+    here = (37.5, 127.0)
+    legs: list[dict[str, object]] = [{"type": "walk", "seconds": sec, "metres": metres, "exit": "", "label": "", "a": here, "b": here}
+                                     for sec, metres in walks]
+    legs.insert(1, {"type": "ride", "line": line, "from": "가", "to": "나", "_dep": arrive - 600, "_ban": [(line, 1), (line,)]})
+    return {"legs": legs, "leave": arrive - 900, "arrive": arrive}
+
+
+class LessWalkByMetresTest(unittest.TestCase):
+    """덜 걷는 길은 걷는 미터 합으로 고른다 — 걷는 초에는 역 안 오르내리기가 들어 화면의 거리와 어긋났다
+    (2026-12-03 운영 북촌 → 시청: 682 m 길이 502 m 길을 누르고 「덜 걷는 길」)."""
+
+    def setUp(self):
+        active = patch.object(graph, "walk_path", lambda a, b: ([], 0, 0, []))
+        active.start()
+        self.addCleanup(active.stop)
+
+    def shaped(self, rows):
+        return graph._shaped(rows, (37.5, 127.0), (37.6, 127.1), NOW)
+
+    def test_fewer_metres_wins_over_fewer_seconds(self):
+        t0 = NOW.timestamp()
+        far_quick = _row(t0 + 1800, [(240, 400), (240, 282)], "1호선")   # 8분 · 682 m
+        near_slow = _row(t0 + 1860, [(270, 251), (270, 251)], "2호선")   # 9분 · 502 m
+        plans = self.shaped([far_quick, near_slow])
+        self.assertEqual(plans[0]["tags"], ["가장 빠른 길", "환승 적은 길"])
+        self.assertEqual(plans[1]["tags"], ["덜 걷는 길"])
+
+    def test_all_three_tags_on_one_way(self):
+        only = self.shaped([_row(NOW.timestamp() + 1800, [(60, 80), (60, 80)], "1호선")])[0]
+        self.assertEqual(only["tags"], ["가장 빠른 길", "환승 적은 길", "덜 걷는 길"])
+        self.assertEqual(only["tag"], "가장 빠른 길")
+
+    def test_way_that_walks_fewer_metres_is_not_dominated(self):
+        # 35분 넘게 늦고 환승 · 걷는 초가 나을 게 없어도 걷는 미터가 적으면 남긴다
+        t0 = NOW.timestamp()
+        quick = _row(t0 + 1800, [(240, 400), (240, 282)], "1호선")
+        late = _row(t0 + 1800 + graph.DOMINATED_LATE + 60, [(270, 251), (270, 251)], "2호선")
+        worse = _row(t0 + 1800 + graph.DOMINATED_LATE + 60, [(270, 400), (270, 300)], "3호선")
+        self.assertEqual(graph._undominated([quick, late, worse]), [quick, late])
+
+
+def _lat(metres: float) -> float:
+    """기준점에서 북쪽으로 metres 떨어진 위도."""
+    return 37.0 + metres / 111195
+
+
+class BusLessWalkTest(unittest.TestCase):
+    """버스 든 덜 걷는 탐색 · 걸어가기보다 늦은 덜 걷는 길 — 가짜 버스 자료(정류장 셋 · 노선 둘)로 실제 탐색을 돌린다.
+    가 정류장은 출발지 옆(100 m), 나 정류장은 600 m 앞, 다 정류장은 목적지 옆. 10번은 나 → 다, 20번은 가 → 나 한 정거장."""
+    T0 = NOW.hour * 3600 + NOW.minute * 60   # 그날 자정부터 초
+    STOPS = [["가", _lat(100), 127.0], ["나", _lat(600), 127.0], ["다", _lat(3900), 127.0]]
+
+    def world(self, pats):
+        stops = self.STOPS
+        for pat in pats:
+            pat["starts"] = [trip[0] for trip in pat["d"]]
+        routes = [["10", "trunk"], ["20", "branch"]]
+
+        def stops_near(point, radius):
+            return sorted((graph._meters(point, (stop[1], stop[2])), i) for i, stop in enumerate(stops)
+                          if graph._meters(point, (stop[1], stop[2])) <= radius)
+        patches = [patch.object(graph, "OSRM", _Osrm()), patch.object(graph, "BUS", True), patch.object(graph, "BSTOPS", stops),
+                   patch.object(graph, "BSTOPS_RAW", {}), patch.object(graph, "BPATS", pats), patch.object(graph, "BROUTES", routes),
+                   patch.object(graph, "SEOUL", {}), patch.object(graph, "BUS_AT", graph.bus_boardings(pats, routes)),
+                   patch.object(graph, "BUS_WALK", [[] for _ in stops]), patch.object(graph, "BUS_SHAPES", {}),
+                   patch.object(graph, "_stops_near", stops_near),
+                   patch.object(graph, "_near_nodes", lambda point: [("bs", i) for _m, i in stops_near(point, 700)]),
+                   patch.object(graph, "STATION_BUS", {}), patch.object(graph, "BUS_STATION", {}), patch.object(graph, "EXIT_REF", {})]
+        for active in patches:
+            active.start()
+            self.addCleanup(active.stop)
+
+    @staticmethod
+    def buses(plan):
+        return [(leg["route"], leg["from"], leg["to"]) for leg in plan["legs"] if leg["type"] == "bus"]
+
+    def test_short_bus_hop_shows_beside_the_long_walk(self):
+        # 10번은 15분 뒤 한 대 — 나까지 걸어가도, 20번으로 한 정거장 타도 같은 10번을 타 도착이 같다(환승 벌점만큼 걷는 길이 이긴다)
+        self.world([{"r": 0, "s": [1, 2], "t": [0, 600], "d": [[self.T0 + 900, 1.0]]},
+                    {"r": 1, "s": [0, 1], "t": [0, 120], "d": [[self.T0 + at, 1.0] for at in range(0, 900, 60)]}])
+        origin, dest = (37.0, 127.0), (_lat(3950), 127.0)
+        hop = [("20", "가", "나"), ("10", "나", "다")]
+        with patch.object(graph, "LESS_WALK_WEIGHT", 1.0):   # 덜 걷는 탐색이 없을 때: 걷는 길 하나뿐
+            before = graph.plan(origin, dest, NOW, {}, _run, 2)["plans"]
+        self.assertEqual([self.buses(p) for p in before], [[("10", "나", "다")]])
+        plans = graph.plan(origin, dest, NOW, {}, _run, 2)["plans"]
+        self.assertIn(hop, [self.buses(p) for p in plans])
+        self.assertEqual(next(p for p in plans if self.buses(p) == hop)["tags"], ["덜 걷는 길"])
+        self.assertEqual(next(p for p in plans if self.buses(p) != hop)["tags"], ["가장 빠른 길", "환승 적은 길"])
+
+    def test_less_walk_searches_come_after_the_first_five(self):
+        self.world([{"r": 0, "s": [1, 2], "t": [0, 600], "d": [[self.T0 + 900, 1.0]]}])
+        asked = []
+
+        def run(jobs, seconds):
+            asked.extend((job[6], job[9]) for job in jobs)   # (탈것, 걷기 가중치)
+            return [None for _ in jobs]
+        graph.plan((37.0, 127.0), (_lat(3950), 127.0), NOW, {}, run, 4)
+        both, bus = frozenset({"subway", "bus"}), frozenset({"bus"})
+        self.assertEqual(asked[5:], [(both, graph.LESS_WALK_WEIGHT), (bus, graph.LESS_WALK_WEIGHT)])
+        self.assertEqual([weight for _modes, weight in asked[:5]], [1.0, graph.LESS_WALK_WEIGHT, 1.0, 1.0, 1.0])
+
+    def test_riding_later_than_walking_stays_when_it_walks_less(self):
+        # 가까운 곳(직선 1 km): 걸어가면 18분, 버스는 15분 뒤에 떠나 더 늦게 닿는다 — 덜 걷는 길 하나는 남긴다
+        self.world([{"r": 0, "s": [0, 1], "t": [0, 200], "d": [[self.T0 + 900, 1.0]]}])
+        plans = graph.plan((_lat(40), 127.0), (_lat(660), 127.0), NOW, {}, _run, 2)["plans"]
+        self.assertEqual([p["tags"] for p in plans], [["걸어가기"], ["덜 걷는 길"]])
+        walk, ride = plans
+        self.assertEqual(ride["tag"], "덜 걷는 길")
+        self.assertEqual(self.buses(ride), [("10", "가", "나")])
+        self.assertGreater(ride["minutes"], walk["minutes"])
+        self.assertLess(sum(leg["metres"] for leg in ride["legs"] if leg["type"] == "walk"), walk["legs"][0]["metres"])
+
+    def test_riding_later_than_walking_goes_when_it_walks_no_less(self):
+        # 버스가 반대쪽으로만 가서 탈것 길이 걸어가기보다 더 걷는다 — 전처럼 걸어가기만
+        self.world([{"r": 0, "s": [0, 1], "t": [0, 200], "d": [[self.T0 + 900, 1.0]]}])
+        plans = graph.plan((_lat(350), 127.0), (_lat(250), 127.0), NOW, {}, _run, 2)["plans"]
+        self.assertEqual([p["tags"] for p in plans], [["걸어가기"]])
 
 
 if __name__ == "__main__":
