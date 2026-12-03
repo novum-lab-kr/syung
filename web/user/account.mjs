@@ -3,7 +3,7 @@ import { createTimeWheel } from "../lib/time-wheel.mjs";
 import { routeTrack } from "../lib/journey-ui.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import "../components/time_field.mjs";
-import { SHEET_HIGH, bindSheetGrab } from "../ui/sheet_grab.mjs";
+import { SHEET_HIGH, bindSheetGrab, growSteps } from "../ui/sheet_grab.mjs";
 import { LOCATION_CONSENT_EVENT, browserDeviceConsentRecord, markLocationPress } from "./location_consent.mjs";
 import "../components/account_page.mjs";
 import { accountView, avatarLook, drawProviders, nameLength } from "./account_view.mjs";
@@ -888,11 +888,15 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 	const routeGrabCtl = bindSheetGrab({
 		grab: routeGrab,
 		panel: routePanel,
-		steps: () => narrow.matches ? {
-			low: innerHeight * ROUTE_LOW,
-			high: innerHeight * SHEET_HIGH
-		} : null,
+		steps: () => {
+			if (!narrow.matches) return null;
+			const mastBottom = Math.max(0, document.querySelector(".mast")?.getBoundingClientRect().bottom ?? 0);
+			const list = routePanel.querySelector(".menu-body");
+			const overflow = list ? list.scrollHeight - list.clientHeight : 0;
+			return growSteps(innerHeight * ROUTE_LOW, Math.min(innerHeight * SHEET_HIGH, innerHeight - mastBottom), overflow);
+		},
 		sizeTo: (px) => {
+			if (px == null && routePanel.classList.contains("tall")) return;
 			routePanel.style.top = px == null ? "" : `${innerHeight - px}px`;
 		},
 		changed: () => previewPlan()

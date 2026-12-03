@@ -82,9 +82,13 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 		steps: () => {
 			if (sheet.classList.contains("kb")) return null;
 			const area = sheet.offsetParent?.clientHeight ?? 0;
-			return growSteps(sheet.offsetHeight, area * SHEET_HIGH, sheetBody.querySelector(".ps") ? null : sheetBody.scrollHeight - sheetBody.clientHeight);
+			return growSteps(sheet.offsetHeight, area * SHEET_HIGH, sheetBody.scrollHeight - sheetBody.clientHeight);
 		},
 		sizeTo: (px) => {
+			if (px == null) {
+				if (sheet.classList.contains("tall")) sheet.style.setProperty("--tall-h", `${sheet.offsetHeight}px`);
+				else sheet.style.removeProperty("--tall-h");
+			}
 			const v = px == null ? "" : `${px}px`;
 			sheet.style.height = v;
 			sheet.style.maxHeight = v;

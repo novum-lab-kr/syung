@@ -1,5 +1,5 @@
 // web/ui/sheet_grab.mts
-var SHEET_HIGH = .72;
+var SHEET_HIGH = .8;
 var SWITCH_PART = .3;
 var QUICK_SPEED = .6;
 var CLOSE_PART = .3;
