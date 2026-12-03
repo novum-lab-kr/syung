@@ -823,6 +823,19 @@ class DeveloperRideTest(unittest.TestCase):
             {"t": t + 2000, "state": "waiting", "mode": "bus", "line": "240", "routeName": "240", "station": "성수역 정류장",
              "vehicle": "서울70사1234", "note": "도착 3분 · 걸어서 120초"}])
 
+    def test_fake_gps_rides_are_saved_with_a_mark(self):
+        """가짜 GPS 로 탄 기록(2026-12-03)도 같은 자리에 남기고 fakeGps:true 표시만 — true 만 남기고 다른 값은 버린다."""
+        t = self.now * 1000
+        events = [{"ride": "f1", "kind": "start", "mode": "subway", "t": t, "fakeGps": True},
+                  {"ride": "f1", "kind": "gps", "mode": "subway", "t": t + 1000, "lat": 37.5, "lng": 127.1, "fakeGps": True},
+                  {"ride": "r1", "kind": "start", "mode": "subway", "t": t + 2000, "fakeGps": "yes"},
+                  {"ride": "r1", "kind": "gps", "mode": "subway", "t": t + 3000, "lat": 37.5, "lng": 127.1, "fakeGps": 1}]
+        self.assertEqual(self.request("POST", "/api/me/rides", cookie=self.developer, body={"events": events}).status, 200)
+        self.assertEqual([row.get("fakeGps") for row in self.saved()], [True, True, None, None])
+        rides = {ride["ride"]: ride for ride in self.debug.recent()["rides"]}
+        self.assertIs(rides["f1"]["fakeGps"], True)
+        self.assertNotIn("fakeGps", rides["r1"], "실제 탑승은 칸 없음")
+
     def test_only_developers_can_send(self):
         body = {"events": self.events()}
         self.assertEqual(self.request("POST", "/api/me/rides", body=body).status, 401)

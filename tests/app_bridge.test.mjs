@@ -521,11 +521,12 @@ test('다리 개발자 타고 가기 기록: ready 전 rideLogDeveloper 는 마�
   assert.deepEqual(old.map(message => [message.code, message.request]), [['failed', 'rideLogSent']]);
 });
 
-test('본체: 앱 지도 모드의 타고 가기 기록기 — 앱이 개발자라고 알리면 만들고 보내기는 다리로(가짜 GPS 페이지는 안 만든다)', () => {
+test('본체: 앱 지도 모드의 타고 가기 기록기 — 앱이 개발자라고 알리면 만들고 보내기는 다리로(가짜 GPS 페이지도 만들고 fakeGps 표시)', () => {
   assert.match(runtimeSource, /rideLogDeveloper:\(on\s*\)=>appRideLogDeveloper\(on\)/);
   assert.match(runtimeSource, /rideLogSent:\(id\s*,status\s*\)=>\{appRideLogAnswered\?\.\(id,status\)\}/);
-  assert.match(runtimeSource, /function appRideLogDeveloper\(on\s*\)\{rideDeveloper=on;rideDeveloperKnown=true;devRideLog\?\.setDeveloper\(on\);const bridge=appBridge;if\(!on\|\|appRideLogAsked\|\|fakeGpsPage\|\|!bridge\)return;/);
-  assert.match(runtimeSource, /m\.bridgeSender\(\(id,events\)=>bridge\.rideLogSend\(id,events\)\);const log=m\.browserRideLog\(.*?,sender\.send\)/);
+  assert.match(runtimeSource, /function appRideLogDeveloper\(on\s*\)\{rideDeveloper=on;rideDeveloperKnown=true;devRideLog\?\.setDeveloper\(on\);const bridge=appBridge;if\(!on\|\|appRideLogAsked\|\|!bridge\)return;/);
+  assert.match(runtimeSource, /m\.bridgeSender\(\(id,events\)=>bridge\.rideLogSend\(id,events\)\);const log=m\.browserRideLog\(.*?,sender\.send,fakeGpsPage\)/);
+  assert.match(runtimeSource, /const startRideLog=\(\)=>\{if\(rideLogAsked\)return;.*?m\.browserRideLog\(.*?,undefined,fakeGpsPage\)/, '웹도 가짜 GPS 페이지에서 기록기를 만들고 표시를 넘긴다');
 });
 
 test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 글 · 날씨를 앱에(도착 연기만 웹이 그림) · 출발은 보여 준 경로로', () => {

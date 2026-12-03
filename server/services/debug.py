@@ -4,6 +4,7 @@
 받은 값은 정해진 칸 · 길이 · 범위만 남기고 나머지는 버린다(아무 JSON 이나 쌓이지 않게).
 개발자 회원의 지도 타고 가기 기록(2026-11-11, POST /api/me/rides)도 같은 자리 · 같은 모양으로 남긴다 — 서버가 source:"map" 을 붙이고,
 지도만 보내는 사건 둘을 더 받는다: judge(앱 판정 — state 글자) · answer(개발자가 누른 정답 — answer "rode" | "not_rode").
+가짜 GPS 화면(?fakegps=1 · 앱 개발자 모드)에서 탄 기록은 사건에 fakeGps:true 를 실어 보낸다(2026-12-03) — 실제 탑승과 같은 자리에 남기고 표시만 붙인다.
 로그인 안 한 사람(과 개발자 아닌 회원)의 익명 지도 기록(2026-11-26 사용자 C안 — 사건마다 웹 기기 id device)은
 2026-12-01 사용자 결정으로 더 받지 않는다. 그때 남은 기록은 지우지 않아 recent 가 device 로 묶어 그대로 보여 준다.
 기록은 KEEP_DAYS 일 지나면 지운다(jobs/debug_prune.py — 디버깅 페이지 기록 · 캡처도 같이).
@@ -77,6 +78,8 @@ def clean_event(raw: object, kinds: set[str] = RIDE_KINDS) -> dict[str, Any]:
         if not isinstance(state, str) or not state.strip():
             raise BadRequest("judge 에는 state(판정 글자)가 있어야 해요")
         event["state"] = state.strip()[:STATE_TEXT]
+    if raw.get("fakeGps") is True:   # 가짜 GPS 로 탄 기록 표시 — true 만 남기고 나머지 값은 버린다
+        event["fakeGps"] = True
     if kind == "answer":
         if raw.get("answer") not in ANSWERS:
             raise BadRequest("answer 는 rode · not_rode 예요")
@@ -131,6 +134,7 @@ class DebugService:
         지도 타고 가기 기록(source "map")은 탑승마다 source · device(익명 기기 id, 개발자 회원이면 None) ·
         judges[{t,state}](앱 판정 흐름 — 그 사건에 있으면 JUDGE_INFO 칸도) · answers[{t,answer}](누른 정답)를 더 싣는다 — 디버깅 페이지 기록 줄은 옛 모양 그대로.
         탑승에 처음 나온 origin · dest(찾은 길의 출발 · 도착 이름)가 있으면 그 칸도 싣는다 — 없는 옛 기록은 칸 없음.
+        사건 하나라도 fakeGps:true 면 탑승에 fakeGps:true(가짜 GPS 로 탄 기록) — 실제 탑승은 칸 없음.
         탑승은 (device, ride) 로 묶는다 — 다른 기기가 같은 ride 글자를 보내도 섞이지 않게(device 없는 기록은 예전처럼 ride 하나로)."""
         today = datetime.fromtimestamp(self.clock(), KST).strftime("%Y%m%d")
         day = day if len(day) == 8 and day.isdigit() else today
@@ -147,6 +151,8 @@ class DebugService:
             for key in ("origin", "dest"):
                 if key not in r and e.get(key):
                     r[key] = e[key]
+            if e.get("fakeGps") is True:
+                r["fakeGps"] = True
             if e["kind"] == "judge" and "judges" in r:
                 r["judges"].append({"t": e["t"], "state": e.get("state"), **{k: e[k] for k in JUDGE_INFO if e.get(k)}})
             elif e["kind"] == "answer" and "answers" in r:
