@@ -94,5 +94,13 @@ export function browserLocationConsent(appMode:boolean, mount:() => HTMLElement)
   return createLocationConsent({storage: browserStorage(), now: Date.now, appMode, record, ask: () => import('../components/location_consent.tsx').then(sheet => sheet.askLocationConsent(mount()))});
 }
 
+// 사람이 직접 눌러 위치를 부른다는 표시(2026-12-03 아테나 결정 (나) · 앱과 정함): 위치 API 를 부르기 바로 앞에서 부른다.
+//  앱 지도 모드의 위치 대역(app/src/map/webGeolocation.ts)이 window.__syungGeo.press() 를 열어 두고, 부른 뒤 3초 안의 위치 요청을 「손으로 누름」으로 본다 —
+//  OS 가 위치를 영구 거절한 기기에서 「설정에서 위치를 켜 주세요」 안내는 그 요청에만 띄운다(앱을 다시 켜 타고 가기를 이어 갈 때처럼 저절로 부른 것엔 안 띄움).
+//  브라우저 · 대역이 없으면 아무 일도 안 한다
+export function markLocationPress():void {
+  (globalThis as { __syungGeo?:{ press?:() => void } }).__syungGeo?.press?.();
+}
+
 // 로그인 직후(user/account.mts)에 부른다
 export const browserDeviceConsentRecord = () => deviceConsentRecord(browserStorage());

@@ -1,16 +1,16 @@
 // 타고 가기 카드: 웹 components/ride_card.tsx + syung.css .rg-*. 엔진은 지도(웹)가 돌리고 글(RideCardView)만 받아 그린다 — 단추는 rideAct 로 돌려보낸다.
-// 말풍선(큰 글 · 한마디 · 작은 글 · 바로잡기 · ✕) + 캐릭터. 지하철 · 버스를 탄 동안엔 지도 대신 여정 전체 역 목록(정보 화면)이 깔린다.
+// 말풍선(큰 글 · 한마디 · 작은 글 · 바로잡기 · ✕ 접기) + 캐릭터 + 오른쪽 위 「안내 종료」 아이콘 단추(누르면 말풍선이 「끝낼까요?」로 묻는다). 지하철 · 버스를 탄 동안엔 지도 대신 여정 전체 역 목록(정보 화면)이 깔린다.
 // 색연필 질감 · 풍경 · 승강장 · 목록 그림은 Crayon.tsx · RideArt.tsx · RideList.tsx · RideScenery.tsx 가 웹 그대로 그린다.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type StyleProp, type TextLayoutEvent, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { rideSwapAsk, type RideCardView, type RideFixView, type RideMark, type RideSaid } from '../../../web/lib/ride-along.mts';
-import { CloseIcon } from '../components/Icons';
+import { RIDE_END_LABEL, rideEndAsk, rideSwapAsk, type RideCardView, type RideFixView, type RideMark, type RideSaid } from '../../../web/lib/ride-along.mts';
+import { CloseIcon, RideEndIcon } from '../components/Icons';
 import type { RideAct, WeatherTalk } from '../map/bridge';
 import { tokens } from '../theme/tokens';
 import { PenLine, PlatformArt, SkyArt, StarArt, PLATFORM_H, PLATFORM_W } from './RideArt';
 import { RideList } from './RideList';
-import { RideScenery } from './RideScenery';
+import { RideScenery, sceneryHeight } from './RideScenery';
 import { useTheme } from '../theme/useTheme';
 
 const CHARACTERS: Record<string, ImageSourcePropType> = {
@@ -19,6 +19,8 @@ const CHARACTERS: Record<string, ImageSourcePropType> = {
   'seonbi-right.webp': require('../../assets/characters/seonbi-right.webp') as number,
   'visitor-left.webp': require('../../assets/characters/visitor-left.webp') as number,
 };
+// 걷는 동안 = 지도 내 위치 단추 자리(앱 지도 카드 top 14 · 웹 .rg-end-map right 10) · 탄 동안 = 풍경 그림 바로 아래 12 · right 12(웹 .rg-end)
+const END_TOP_MAP = 14, END_RIGHT_MAP = 10, END_BELOW_SCENERY = 12, END_RIGHT_RIDE = 12;
 const CARD_BOTTOM = 116;   // 웹 .rg-stack bottom: 카드는 화면 아래에서 116px 위 — 그 밑에 캐릭터가 선다
 
 export interface SkyReport { at: [number, number]; talk: WeatherTalk | null }
@@ -30,16 +32,20 @@ export interface RideCardProps {
   onDetour(): void;
   // 말풍선 쪽이 차지하는 높이(화면 px) — 지도가 열차 · 내 위치를 그 위로 잡게
   onHeight(height: number): void;
+  // 끝낼지 묻는 중(「안내 종료」 단추 · 안드로이드 뒤로가기가 연다 — 뒤로가기가 부모에 있어 상태도 부모가 든다)
+  ending: boolean;
+  onEnding(open: boolean): void;
 }
 
-export function RideCard({ view, sky, onAct, onDetour, onHeight }: RideCardProps) {
+export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEnding }: RideCardProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height: screenHeight } = useWindowDimensions();
   const [stackHeight, setStackHeight] = useState(0);
   const [asking, setAsking] = useState<RideMark | null>(null);
   // 말풍선 접기(2026-11-30 사용자 「캐릭터 클릭하면 숨기고 말풍선 아주 작게해서 …만 보여주고 다시 캐릭터 누르면 노출」):
-  // 새싹을 누르면 접힘 ↔ 펼침 · 접히면 새싹 위 작은 말풍선에 「…」만(눌러도 펼침) · ✕(끝내기)는 펼친 말풍선에만
+  // 새싹을 누르면 접힘 ↔ 펼침 · 접히면 새싹 위 작은 말풍선에 「…」만(눌러도 펼침)
+  // 펼친 말풍선의 ✕ 도 접기다 — 끝내기는 따로 오른쪽 위 「안내 종료」 단추 + 확인(2026-12-03 사용자 「닫기는 말풍선 닫기로 · 종료 버튼은 따로 · 종료할 때 말풍선으로 다시 확인」)
   const [folded, setFolded] = useState(false);
   // 답이 필요한 물음(바로잡기 단추 — 「탔어요?」 등)이 새로 오면 접혀 있어도 저절로 펼친다 · 평소 안내 글이 바뀌는 것은 접힌 채(2026-11-30 사용자 결정)
   // 같은 물음이 이어지는 동안 다시 접으면 접힌 채 둔다 — 물음이 바뀔 때만 본다(그리는 중 앞 값과 견주기 · effect 로 한 번 더 그리지 않게)
@@ -76,6 +82,8 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight }: RideCardProps
     }
     return <Text key={order} style={[styles.bold, { color: theme.color.ink, fontSize: size }]}>{part.text}</Text>;
   });
+  // 새싹 누름: 묻는 중이면 물음을 닫고(= 계속 가기) 원래 말풍선으로, 아니면 접기 ↔ 펼치기
+  const sproutLabel = ending ? '계속 가기' : folded ? '말풍선 펼치기' : '말풍선 접기';
   const onStack = (event: LayoutChangeEvent) => setStackHeight(Math.round(event.nativeEvent.layout.height));
   const skyHere = info?.sky && sky?.talk && sky.at.join() === info.sky.at.join() ? { spot: info.sky, talk: sky.talk } : null;
   const platformRight = Math.max(6, (width - cardWidth) / 2 - 6 + 6) + 48 - 400;   // 웹 .rg-platform right: max(6px, 50% - 286px) + 48px - 400px
@@ -89,6 +97,14 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight }: RideCardProps
           <RideList list={info.list} bottomSpace={stackHeight + bottom + 22} onPick={(mark) => setAsking(mark)} />
         </View>
       ) : null}
+      {/* 끝내기 단추: 오른쪽 위 구석(2026-12-03 사용자 캡처 빨간 표시) — 탄 동안은 풍경 그림 바로 아래 역 목록 오른쪽 위 빈칸,
+          걷는 동안은 지도 단추(내 위치 · 문화행사) 자리(타고 가기 중엔 그 단추들을 숨긴다 — index.tsx · 웹). 말풍선을 접어도 남고, 묻는 동안만 감춘다 */}
+      {!ending ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={RIDE_END_LABEL} onPress={() => onEnding(true)} hitSlop={4}
+          style={({ pressed }) => [styles.end, info ? { top: sceneryHeight(width, screenHeight) + END_BELOW_SCENERY, right: END_RIGHT_RIDE } : { top: END_TOP_MAP, right: END_RIGHT_MAP }, { backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }, pressed && styles.pressed]}>
+          <RideEndIcon size={20} color={theme.color.ink} gapColor={theme.color.paper} />
+        </Pressable>
+      ) : null}
       <View pointerEvents="box-none" style={[styles.stack, { bottom }]} onLayout={onStack}>
         <View pointerEvents="box-none" style={{ width: cardWidth, alignSelf: 'center' }}>
           {!view.following ? (
@@ -96,7 +112,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight }: RideCardProps
               <Text style={[styles.followText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>다시 따라가기</Text>
             </Pressable>
           ) : null}
-          {folded ? (
+          {ending ? <EndAsk onEnd={() => onAct({ act: 'close' })} onStay={() => onEnding(false)} /> : folded ? (
             <Pressable accessibilityRole="button" accessibilityLabel="말풍선 펼치기" onPress={() => setFolded(false)} hitSlop={8}
               style={({ pressed }) => [styles.mini, { backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }, pressed && styles.pressed]}>
               <Text style={[styles.miniText, { color: theme.color.ink, fontFamily: theme.font.round }]}>…</Text>
@@ -124,13 +140,13 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight }: RideCardProps
                 ))}
               </View>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="타고 가기 끝내기" onPress={() => onAct({ act: 'close' })} hitSlop={4} style={styles.x}>
+            <Pressable accessibilityRole="button" accessibilityLabel="말풍선 접기" onPress={() => setFolded(true)} hitSlop={4} style={styles.x}>
               <View style={[styles.xDisc, { backgroundColor: theme.color.control }]}><CloseIcon size={16} color={theme.color.ink} /></View>
             </Pressable>
             <View pointerEvents="none" style={[styles.tail, { backgroundColor: theme.color.paper }]} />
           </View>
           )}
-          <Pressable accessibilityRole="button" accessibilityLabel={folded ? '말풍선 펼치기' : '말풍선 접기'} onPress={() => setFolded(!folded)} style={styles.sprout}>
+          <Pressable accessibilityRole="button" accessibilityLabel={sproutLabel} onPress={() => { if (ending) onEnding(false); else setFolded(!folded); }} style={styles.sprout}>
             <Image source={CHARACTERS[view.image] ?? CHARACTERS['sprout-left.webp']} resizeMode="contain" style={[styles.sproutArt, view.flip && styles.flip]} />
           </Pressable>
         </View>
@@ -208,6 +224,22 @@ function SkyLine({ spot, talk, said, night }: { spot: string; talk: WeatherTalk;
   );
 }
 
+// 끝낼지 묻는 말풍선(글은 웹 lib/ride-along rideEndAsk — 웹 카드와 같은 글): 큰 글 한 줄 + [계속 가기](주 단추 · 실수로 끝내지 않게) [끝내기]
+function EndAsk({ onEnd, onStay }: { onEnd(): void; onStay(): void }) {
+  const theme = useTheme();
+  const ask = rideEndAsk();
+  return (
+    <View accessibilityRole="alert" style={[styles.talk, styles.askTalk, { backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }]}>
+      <Text accessibilityRole="header" style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>{ask.title}</Text>
+      <View style={styles.askRow}>
+        <Chip label={ask.no} main onPress={onStay} />
+        <Chip label={ask.yes} main={false} onPress={onEnd} />
+      </View>
+      <View pointerEvents="none" style={[styles.tail, { backgroundColor: theme.color.paper }]} />
+    </View>
+  );
+}
+
 // 목록의 다른 열차를 누르면 바로 바꾸지 않고 묻는다(글은 웹 lib/ride-along rideSwapAsk)
 function SwapAsk({ mark, yes, no }: { mark: RideMark; yes(): void; no(): void }) {
   const theme = useTheme();
@@ -233,8 +265,11 @@ const styles = StyleSheet.create({
   info: { ...StyleSheet.absoluteFill, zIndex: 18 },
   stack: { position: 'absolute', zIndex: 20, left: 12, right: 12 },
   follow: { alignSelf: 'center', height: 42, paddingHorizontal: tokens.space[4], marginBottom: 8, justifyContent: 'center', borderRadius: tokens.radius.pill },
+  // 웹 .rg-end: 지도 내 위치 단추와 같은 판 — 44×44 · 둥글기 16 · 글자 없이 아이콘(이름은 accessibilityLabel)
+  end: { position: 'absolute', zIndex: 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius[16] },
   followText: { fontSize: tokens.text[16] },
   talk: { paddingTop: 16, paddingBottom: 18, paddingLeft: 16, paddingRight: 52, borderRadius: 22 },
+  askTalk: { paddingRight: 16 },   // 묻는 말풍선엔 ✕ 가 없다
   title: { fontSize: 22, lineHeight: 27.5 },
   sayBox: { alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 4 },
   sayPen: { position: 'absolute', left: 0, right: 0, top: 6, height: 16, opacity: 0.62 },

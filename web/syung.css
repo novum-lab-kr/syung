@@ -672,7 +672,23 @@ html[data-theme=dark] .rg-pen{background-position:0 100%;background-size:100% .6
 .rg-talk small{display:block;margin-top:6px;font-size:var(--text-14);font-weight:var(--weight-bold);color:var(--secondary)}
 .rg-detour{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .rg-x{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:6px solid transparent;background-clip:padding-box;border-radius:50%;background-color:var(--control);color:var(--ink);cursor:pointer}
-.rg-sprout{position:absolute;right:-6px;bottom:-110px;width:92px;height:92px;background:center/contain no-repeat;pointer-events:none}
+.rg-sprout{position:absolute;right:-6px;bottom:-110px;width:92px;height:92px;padding:0;border:0;background:center/contain no-repeat;pointer-events:none}
+/* 타는 중 새싹이는 누르는 단추(말풍선 접기 ↔ 펼치기 · 물음 닫기 — 2026-12-03 사용자 · 앱 RideCard 와 같다). 도착 뒤 새싹이(<i>)는 그대로 그림 */
+button.rg-sprout{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+/* 타고 가기 끝내기(2026-12-03 사용자 — 오른쪽 위 구석 · 글자 없는 아이콘 단추 · 판은 지도 내 위치 단추와 같다: 44px · 둥글기 16 · 같은 그림자 · 아이콘 20px): 정보 화면 = 풍경 그림 바로 아래 역 목록 오른쪽 위 · 걷는 동안 = 지도 오른쪽 위(지도 단추 자리 — 그동안 지도 단추는 숨긴다, 아래).
+   지도 단추 바깥 테두리와 맞춘다: 오른쪽 10px · 위 지도 칸 + 14px(index.html top 4 + 단추 바깥 10 — ride_card.tsx 가 지도 칸 위 끝을 재서 적는다) */
+.rg-end{position:absolute;z-index:2;top:calc(min(75vw,30vh) + 12px);right:12px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-16);background:var(--paper);color:var(--ink);box-shadow:var(--shadow);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rg-end:hover{background:var(--syung-soft)}
+.rg-end .rg-end-gap{stroke:var(--paper)}   /* 빗금 틈 = 판 색(다크 · 올림 때도 판 색을 따라간다) */
+.rg-end:hover .rg-end-gap{stroke:var(--syung-soft)}
+.rg-end-map{position:fixed;z-index:15;right:10px}
+/* 타고 가기 중(카드가 있는 동안)엔 오른쪽 위 지도 단추(내 위치 · 문화행사)를 숨기고 그 자리에 끝내기만(2026-12-03 사용자 「지도에서는 위치켜지랑 행사정보 버튼 노출할필요읍짜네」) — 끝내면 다시 보인다.
+   내 위치는 숨겨도 타고 가기가 trigger 로 켜고 끈다. 표시는 ui/ride_along 의 body.riding-along — 앱 지도 모드는 웹 카드(.rg-stack)를 안 그려도 붙는다(앱이 그 자리에 끝내기를 둔다) */
+body.riding-along .maplibregl-ctrl-top-right{display:none}
+/* 접힌 말풍선(「…」 — 새싹이 머리 위 · 누르면 펼침) */
+.rg-mini{position:absolute;right:58px;bottom:-62px;padding:4px 16px 8px;border:0;border-radius:16px;background:var(--paper);color:var(--ink);font:400 22px/1 var(--round);box-shadow:var(--shadow-edge),0 8px 20px rgba(0,0,0,.22);cursor:pointer}
+/* 끝내기 물음 말풍선: ✕ 가 없어 오른쪽 여백을 줄인다 */
+.rg-talk-ask{padding-right:16px}
 .rg-sprout.flip{transform:scaleX(-1)}
 .rg-follow{width:auto;margin:0;padding:0 var(--space-4)}
 /* 바로잡기 창구(2026-11-26 사용자 결정 A+B): 늘 보이는 글 링크(누르는 칸은 위아래로 넓혀 손가락에 맞게) · 슝이 헷갈릴 때 묻는 단추 */
@@ -808,7 +824,8 @@ button.rg-train.stacked{padding:1px 0}   /* 한 줄에 여럿이 쌓이면 누�
 .jp-go .rg-go{flex-grow:1.6}
 /* 승차권은 펼친 카드 바탕(--control)과 같으면 글자만 떠 보여(2026-11-08 사용자) 글자색을 조금 섞은 연한 회색으로 채운다 — 다크도 같은 식 */
 .jp .rg-go+.jp-ticket{background:color-mix(in srgb,var(--ink) 9%,var(--control));color:var(--ink)}
-body:has(.rg-talk,.ra) .route-cta{display:none}
+/* 타고 가기 중엔 「어디로 갈까요?」 막대를 숨긴다 — 말풍선을 접어(.rg-talk 없음) 「…」 만 남아도(2026-12-03 접기 추가) */
+body:has(.rg-talk,.rg-stack,.ra) .route-cta{display:none}
 /* 타고 가기 도착 표시(components/ride_arrival.tsx): 상자 없이 지도 속 도착 자리에 붙는다 — .ram · .rag 는 크기 0 인 닻(도착 자리 화면 좌표로 transform · useAnchor), 안의 것은 그 점 기준.
    누르기는 모두 지도로 지나간다(지도를 누르면 닫힌다 — ✕ 없음) */
 .ra.ram{position:fixed;left:0;top:0;width:0;height:0;z-index:15;color:var(--ink);pointer-events:none}

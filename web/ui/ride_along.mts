@@ -14,8 +14,10 @@ import {
 } from '../lib/ride-along.mts';
 import { gotOff, offTrainFixes } from '../lib/ride-along.mts';   // 내림 판정(위치로 · 2026-11-26 중화)
 import { rideLegState, type RideLegState } from '../lib/ride-along.mts';   // 앱에 넘기는 지금 자리(2026-12-01)
+import { RIDE_NO_LOCATION_SAY } from '../lib/ride-along.mts';   // 위치 없이 따라갈 때 한 줄(2026-12-03)
 import type { RideAnswer, RideLog, RideLogInfo } from '../user/dev_ride_log.mts';   // 타입만(개발자 기록기는 user/account 가 개발자일 때만 받는다)
 import type { RideSaved } from '../lib/ride_resume.mts';
+import { markLocationPress } from '../user/location_consent.mts';
 
 // /api/live?arrivals= 한 줄(server/services/live.py index_arrivals — 이 파일이 읽는 칸)
 export interface RideArrival { line:string; direction:string; destination?:string | null; trainNo?:string | null; eta:number | null; message:string; receivedAt:string | null }
@@ -81,6 +83,8 @@ export interface RideAlongDeps {
   remember?:(ride:RideProgress | null) => void;
   // 지금 자리(구간 차례 · 단계 · 붙든 열차 — lib/ride-along rideLegState)를 그릴 때마다 · 끝나면 null — 본체가 앱 다리로 넘긴다(바뀔 때만 보내기는 다리가). 없으면 넘기지 않는다
   legState?:(state:RideLegState | null) => void;
+  // 위치를 못 쓰게 됨(동의 취소 · 위치 권한 거부 — 본체가 알린다): 타는 중이면 새싹이가 「위치 없이 시간표로 따라가요」 한 줄. 듣는 함수를 넘겨 받는다
+  locationRefused?:(listener:() => void) => void;
 }
 // 이어 가기에 적는 것(웹 길찾기 검색은 본체가 붙인다)
 export type RideProgress = Omit<RideSaved, 'journey'>;
@@ -96,7 +100,7 @@ const FOLLOW_ZOOM = 16, RIDE_ZOOM = 15, FOLLOW_EASE = 0.25;
 // 걷기 · 기다리기: 내 위치가 화면(카드 위 칸)의 가장자리 이 몫 안으로 들어왔을 때만 카메라를 옮긴다(위치마다 옮기면 1초에 0.6초씩 지도를 다시 그렸다 — 배터리, 2026-11-25 사용자 추천안 B)
 const EDGE_SHARE = 0.2;
 
-export function createRideAlong({trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => undefined, cardPad = () => null, remember = () => {}, legState = () => {}}:RideAlongDeps) {
+export function createRideAlong({trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => undefined, cardPad = () => null, remember = () => {}, legState = () => {}, locationRefused = () => {}}:RideAlongDeps) {
   const host = document.createElement('div');
   host.className = 'rg-host';
   document.body.append(host);
@@ -136,6 +140,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   // 카메라를 옮길 내 위치: 위치를 받는 중이면 마지막 위치(앱 위치 대역은 5 m 움직여야 새로 준다 — 서 있으면 30초가 지나도 그 자리다 · 2026-12-02),
   //  꺼져 있었으면 30초 안의 것만. fixWatch: fix 가 지금 켜진 위치 받기에서 왔나(타고 가기가 켠 위치 받기의 첫 위치 전에는 꺼 두기 전의 옛 위치다)
   let fixWatch = false;
+  let noLocation = false;   // 이번 타고 가기에서 위치를 못 쓰게 됐다(위치가 다시 오면 풀린다)
+  locationRefused(() => { if (!ride || noLocation) return; noLocation = true; draw(); });
   const knownFix = () => fix && fixWatch && geolocate._watchState !== 'OFF' ? fix.spot : freshFix();
   // 출발 · 이어 가기 때 옮긴 자리(위치가 아직 없을 때의 걷는 길 처음 — 그 단계 동안만 · repad 가 새 패딩으로 다시 맞춘다)
   let aim:{ at:number; spot:LngLat } | null = null;
@@ -158,8 +164,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   const trackOf = (plan:RidePlanLike) => ({seqIds: plan.seq.map(station => station.id), cum: plan.cum, dist: trainPose(plan as never).dist});
   // 같은 노선 열차 모두의 진행(정보 화면 목록의 다른 열차 · 「탔어요」 자동 선택 — 방향은 lib 가 가린다)
   const lineTracks = (leg:RideTrainLeg) => planner.plans.filter(plan => plan.id.startsWith(`${leg.line}:`)).map(plan => ({id: plan.id, track: trackOf(plan)}));
-  // 카드 높이만큼 아래를 비워 내 위치 · 열차가 말풍선 위에 오게
-  const pad = () => { const app = cardPad(); if (app !== null) return {top: 0, bottom: app, left: 0, right: 0}; const card = host.querySelector('.rg-talk'); return {top: 0, bottom: card ? Math.max(0, innerHeight - card.getBoundingClientRect().top) : 0, left: 0, right: 0}; };
+  // 카드 높이만큼 아래를 비워 내 위치 · 열차가 말풍선(접혔으면 「…」) 위에 오게
+  const pad = () => { const app = cardPad(); if (app !== null) return {top: 0, bottom: app, left: 0, right: 0}; const card = host.querySelector('.rg-talk, .rg-mini'); return {top: 0, bottom: card ? Math.max(0, innerHeight - card.getBoundingClientRect().top) : 0, left: 0, right: 0}; };
 
   // ---- 위치: 내 위치 단추(GeolocateControl)의 위치를 같이 받는다. 꺼져 있었으면 켜고 끝날 때 끈다
   // 출발 전에 받은 위치도 30초 안이면 쓴다(같은 자리면 다시 오지 않는다)
@@ -170,6 +176,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const repeat = !!fix && fix.spot[0] === spot[0] && fix.spot[1] === spot[1];
     fix = {spot, t: nowMs, newAt: repeat ? fix!.newAt : nowMs};
     fixWatch = true;
+    noLocation = false;
     if (!ride) return;
     offTrack(fix.spot);
     // 같은 좌표 되풀이는 새 위치가 아니다(2026-11-26 사용자 결정 A · ①): 붙든 동안 열차를 따라갔는지 · 탄 뒤 탄 역에 남았는지 셀 거리가 없다
@@ -543,9 +550,9 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   function view():RideCardView | null {
     const current = step();
     if (!ride || !current) return null;
-    const character = characterOf(look()), base = {image: character.file, flip: character.flip, following, detour: false, say: null};
+    const character = characterOf(look()), base = {image: character.file, flip: character.flip, following, detour: false, say: noLocation ? RIDE_NO_LOCATION_SAY : null};
     if (current.kind === 'done') {
-      const now = new Date(), done = {...base, following: true, title: '슝 도착!', sub: doneSub(ride.toName, now, ride.startedMs)};
+      const now = new Date(), done = {...base, following: true, say: null, title: '슝 도착!', sub: doneSub(ride.toName, now, ride.startedMs)};
       // 미룬 도착은 연기(arrival)를 빼고 그린다 — 다시 보일 때 연기를 붙여 그리면 처음부터 튼다
       return arrivalHeld ? done : {...done, arrival: {...doneParts(ride.toName, now, ride.startedMs), at: endSpot()}};
     }
@@ -562,7 +569,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       const arrived = !!list && pickedIn(transit);
       const asked = rideFixView({step: 'wait', undo: !!ride.undo, choosing: ride.choosing});
       const said = waitText(ride.legs, current.leg, waitWalkS(), list, ride.turn, arrived, missedShown());
-      const card = {...base, title: asked.title ?? waitTitle(transit), say: asked.say ?? said.say, sub: said.sub, fix: asked.fix};
+      const card = {...base, title: asked.title ?? waitTitle(transit), say: asked.say ?? said.say ?? base.say, sub: said.sub, fix: asked.fix};
       // 지하철에서 내려 바로 지하철로 갈아타는 동안만(앞 탈 것 · 다음 탈 것 둘 다 지하철 — 다음이 버스면 위에서 이미 지도로 나갔다 · 사이 걷기 구간 없음) 지도 대신 정보 화면 그대로 — 역 안이라 위치를 못 받아 지도에 제대로 못 그린다(2026-11-26 사용자).
       // 이번 역 줄 = 갈아타는 역(내린 구간의 마지막 역) · 말풍선은 기다리기 카드 글 그대로(talk 없음)
       // 승강장까지 걷는 동안은 내린 노선의 갈아타는 역 줄에 「환승구간 걷는 중」 · 승강장에 닿으면 탈 노선의 그 역 줄에 「지금 여기예요」(lib/ride-along transferList — 2026-12-03 사용자)
@@ -833,6 +840,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const legs = ride.legs;
     following = true; cam = null;
     devLog()?.begin(logInfo());   // 누름 안에서(아이폰 센서 권한) — 첫 판정은 아래 draw 가 남긴다
+    markLocationPress();   // 「이 길로 출발」(웹 누름 · 앱 다리 rideBegin 모두 손으로 누름) — 이어 가기(resume)는 부르지 않는다
     locate();
     draw();
     startTimers();
@@ -891,7 +899,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (log?.recording) log.end('그만둠', logInfo());   // 도착 뒤 ✕ 는 이미 끝냈다
     stopTimers();
     clearTimeout(doneTimer); doneTimer = 0; arrivalHeld = false;
-    ride = null; painted = ''; shown = null; aim = null;
+    ride = null; painted = ''; shown = null; aim = null; noLocation = false;
     keep();
     legState(null);
     setInfo(false);

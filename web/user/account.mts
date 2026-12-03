@@ -27,7 +27,7 @@ import {ticketsView, DAYS, esc, shortName, timeParts} from './tickets_view.tsx';
 import type {Place, FoundPlace, PlaceKey, SlimLeg, SlimRoute, Ticket} from './tickets_view.tsx';
 import type {RouteKind} from './ticket_routes.mts';
 import {usefulRoutes, quickestRoute, rideSig, routeForTicket, nextRideDay, routeAt, routeFilterView, chosenAfter, routeUrl} from './ticket_routes.mts';   // 승차권 경로 고르기(길 모양 · 거르기 · 다음 탈 날)
-import {LOCATION_CONSENT_EVENT, browserDeviceConsentRecord} from './location_consent.mts';   // 위치 동의 서버 기록(본체가 이미 받은 모듈)
+import {LOCATION_CONSENT_EVENT, browserDeviceConsentRecord, markLocationPress} from './location_consent.mts';   // 위치 동의 서버 기록(본체가 이미 받은 모듈)
 import type {LocationConsentRecord} from './location_consent.mts';
 
 // 서버 응답(server/routes/members.py · /api/auth/providers · /api/route) 가운데 이 파일이 읽는 칸(승차권 · 장소는 tickets_view.tsx)
@@ -495,6 +495,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     const known = myLocation?.();
     if (known?.[0] != null && known[1] != null) { done({lat: known[1], lng: known[0]}); return; }
     if (!navigator.geolocation) { done(null); return; }
+    markLocationPress();   // 📍 누름 = 손으로 누름(앱 위치 대역)
     navigator.geolocation.getCurrentPosition(pos => done({lat: pos.coords.latitude, lng: pos.coords.longitude}), () => done(null), {enableHighAccuracy: false, timeout: 8000, maximumAge: 300000});
   });
   async function useHere(which:'from' | 'to') {
