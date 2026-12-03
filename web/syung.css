@@ -498,12 +498,15 @@ html[data-theme=dark] .jdot.from{box-shadow:0 0 0 2px #000}
 
 /* 길찾기 sheet: taller, so the routes have room under the form */
 .sheet:has(.journey){max-height:72%}
-.sheet:has(.ps){height:min(var(--ps-h,45dvh),calc(100% - var(--kb,0px) - 8px))}   /* 장소 검색은 글자와 상관없이 높이가 그대로: 기본은 화면의 45%, 손잡이로 늘린 높이(--ps-h — ui/sheet.mts), 키보드가 있으면 그 위 자리 안에서 */
-/* 휴대폰: 경로 결과 시트는 지도의 길이 보이게 처음 높이를 50%로 둔다. 카드를 펼치거나 시각을 골라도 커지지 않고 몸통(.sheet-body)이 스크롤한다.
-   손잡이를 위로 끌 때만 72%(.tall — ui/sheet.mts) */
-@media(max-width:720px){.sheet:not(.kb):has(.journey.done){height:50%;max-height:50%}
-  .sheet.tall:not(.kb):has(.journey.done){height:72%;max-height:72%}}
-@media(max-width:720px) and (prefers-reduced-motion:no-preference){.sheet:not(.kb):has(.journey.done){transition:transform .32s var(--ease-sheet),height .2s var(--ease-sheet),max-height .2s var(--ease-sheet)}}
+.sheet:has(.ps){height:min(45dvh,calc(100% - var(--kb,0px) - 8px))}   /* 장소 검색은 글자와 상관없이 높이가 그대로: 화면의 45%, 키보드가 있으면 그 위 자리 안에서. 손잡이로 늘리면 72%(아래 .tall) */
+/* 휴대폰: 경로 결과 시트는 지도의 길이 보이게 처음 높이를 50%로 둔다. 카드를 펼치거나 시각을 골라도 커지지 않고 몸통(.sheet-body)이 스크롤한다. */
+@media(max-width:720px){.sheet:not(.kb):has(.journey.done){height:50%;max-height:50%}}
+/* 손잡이로 늘린 높이(.tall — ui/sheet_grab.mts 공용 규칙 · 웹 · 앱 같다): 화면의 72% 까지 내용 높이(빈칸 없이), 장소 검색만 72% 그대로.
+   두 높이 사이를 움직이는 동안만 높이 전환(.resizing — 그 밖에 내용이 바뀌어 높이가 달라질 때는 바로) */
+.sheet.tall:not(.kb),.sheet.tall:not(.kb):has(.journey.done){height:auto;max-height:72%}   /* (휴대폰 경로 결과 50% 규칙보다 세게) */
+.sheet.tall:not(.kb):has(.ps){height:72%}
+.sheet.resizing{transition:transform .32s var(--ease-sheet),height .26s var(--ease-sheet),max-height .26s var(--ease-sheet)}
+@media(prefers-reduced-motion:reduce){.sheet.resizing{transition:none}}
 /* no double-tap page zoom on the controls; the map keeps its own gestures */
 .mast,.route-cta,.sheet,.jbar,.settings-panel{touch-action:manipulation}
 @media(max-width:720px){
@@ -938,6 +941,7 @@ html[data-theme=dark] .jw-row.set svg:first-child{color:var(--syung)}
 .login-scrim{position:absolute;inset:0;background:rgba(18,18,18,.4);opacity:0;transition:opacity var(--duration-220)}
 .login-card{position:relative;padding:var(--space-3) var(--space-6) calc(var(--space-7) + env(safe-area-inset-bottom,0px));border-radius:var(--radius-27) var(--radius-27) 0 0;background:var(--paper);color:var(--ink);box-shadow:0 -10px 30px rgba(23,30,24,.13);transform:translateY(100%);transition:transform var(--duration-260) var(--ease-standard);display:flex;flex-direction:column;align-items:center}
 .login-sheet.open .login-scrim{opacity:1}.login-sheet.open .login-card{transform:none}
+@media(max-width:720px){.login-card{box-sizing:border-box;max-height:calc(100% - 16px);overflow-y:auto;overscroll-behavior:contain}}   /* 휴대폰 팝업 시트(로그인 · 위치 동의 · 열차 바꾸기 확인 …)는 내용이 길면 잘리지 않고 안에서 스크롤(2026-12-03 — 손잡이 단계 없이 최대 높이만 · 폭은 화면 가득이라 border-box 여도 그대로 · 프로필 · 가운데 모달은 아래 자기 규칙) */
 @media(min-width:721px){.login-sheet{justify-content:center;align-items:center;padding:var(--space-6)}.login-card{width:min(360px,100%);padding:30px var(--space-7) var(--space-7);border-radius:var(--radius-27);box-shadow:0 18px 50px rgba(23,30,24,.22);transform:translateY(18px) scale(.97);opacity:0;transition:transform var(--duration-220) var(--ease-standard),opacity var(--duration-180)}.login-sheet.open .login-card{opacity:1}.login-grab{display:none}}
 @media(prefers-reduced-motion:reduce){.login-scrim,.login-card{transition:none}}
 .login-grab{width:32px;height:4px;border-radius:var(--radius-5);background:var(--rule);margin:0 0 23px}

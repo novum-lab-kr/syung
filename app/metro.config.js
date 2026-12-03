@@ -5,7 +5,7 @@ const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
 
-config.watchFolders = [...(config.watchFolders ?? []), path.resolve(__dirname, '..', 'web', 'tokens'), path.resolve(__dirname, '..', 'web', 'lib')];   // web/lib: 행사 · 코스 글자 셈(course.mts — 순수한 파일, 다른 모듈을 안 끌고 온다)
+config.watchFolders = [...(config.watchFolders ?? []), path.resolve(__dirname, '..', 'web', 'tokens'), path.resolve(__dirname, '..', 'web', 'lib'), path.resolve(__dirname, '..', 'web', 'ui')];   // web/lib: 행사 · 코스 글자 셈(course.mts — 순수한 파일, 다른 모듈을 안 끌고 온다) · web/ui: 아래 시트 손잡이 규칙(sheet_grab.mts — 웹 · 앱이 같은 값을 쓴다)
 config.resolver.sourceExts = [...config.resolver.sourceExts, 'mts'];
 
 module.exports = config;

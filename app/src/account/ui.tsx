@@ -1,8 +1,9 @@
 // 회원 화면 공용 조각: 서랍 껍데기(웹 .settings-panel · .menu-head) · 아래에서 올라오는 시트(.login-sheet) · 프로필 얼굴 · 칸 제목.
 import { router, useFocusEffect, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMapSheet } from '../components/Sheet';
 import { SERVER_ORIGIN } from '../config';
 import { MAP_ORIGIN } from '../map/source';
 import { tokens } from '../theme/tokens';
@@ -34,45 +35,6 @@ const PAGE_FROM = 28;   // @keyframes menu-in
 const [x1, y1, x2, y2] = tokens.ease.standard;
 const STANDARD = Easing.bezier(x1, y1, x2, y2);
 const reducedNow = () => AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
-// 지도와 함께 보는 시트(경로 선택)의 두 높이: 처음 42%(위 58% 는 지도) ↔ 손잡이를 위로 끌면 72%(웹 길찾기 결과 시트 .tall 과 같은 몫)
-const MAP_LOW = 0.42;
-const MAP_HIGH = 0.72;
-const MAP_MS = tokens.duration[260];
-
-// 손잡이로 시트 높이를 두 단계 사이에서 바꾼다(웹 sheet.mts 휴대폰 경로 결과 시트 규칙: 높이 차의 30% 넘게 또는 빠르게(0.6 px/ms · 24 넘게) 끌면 바뀐다).
-// 누르면 바꾼다(닫기는 머리줄 ✕ · ‹ 가 한다 — 승차권 쓰던 것을 손잡이로 날리지 않게).
-function useMapSheet(onHeight?: (height: number) => void) {
-  const [area, setArea] = useState(0);
-  const [tall, setTall] = useState(false);
-  const [progress] = useState(() => new Animated.Value(0));   // 0 = 42% · 1 = 72%
-  // 처음 잰 때 · 단계가 바뀔 때 한 번 알린다(끄는 동안 장면마다 알리지 않는다 — 웹도 놓는 순간 fitRoute 한 번)
-  useEffect(() => { if (area > 0) onHeight?.(Math.round(area * (tall ? MAP_HIGH : MAP_LOW))); }, [area, tall, onHeight]);
-  const settle = useCallback((next: boolean) => {
-    setTall(next);
-    void reducedNow().then(reduced => {
-      Animated.timing(progress, { toValue: next ? 1 : 0, duration: reduced ? 0 : MAP_MS, easing: STANDARD, useNativeDriver: false }).start();
-    });
-  }, [progress]);
-  const pan = useMemo(() => {
-    const span = Math.max(1, area * (MAP_HIGH - MAP_LOW));
-    const from = tall ? 1 : 0;
-    return PanResponder.create({
-      // 손잡이 · 머리줄 어디서든 세로로 끌면 잡는다(누름은 그 안의 단추들이 받는다)
-      onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-      onPanResponderGrant: () => progress.stopAnimation(),
-      onPanResponderMove: (_event, gesture) => progress.setValue(Math.min(1, Math.max(0, from - gesture.dy / span))),
-      onPanResponderRelease: (_event, gesture) => {
-        const pulled = tall ? gesture.dy : -gesture.dy;   // 지금 단계에서 반대쪽으로 끈 거리
-        const quick = Math.abs(gesture.vy) > 0.6 && pulled > 24;
-        settle(pulled > span * 0.3 || quick ? !tall : tall);
-      },
-      onPanResponderTerminate: () => settle(tall),
-    });
-  }, [area, progress, settle, tall]);
-  const top = area > 0 ? progress.interpolate({ inputRange: [0, 1], outputRange: [area * (1 - MAP_LOW), area * (1 - MAP_HIGH)] }) : null;
-  return { setArea, top, pan, toggle: () => settle(!tall), tall };
-}
-
 // 나타나기 · 사라지기 0 → 1 → 0. 동작 줄이기면 움직임 없이 바로
 function useAppear(duration: number, enabled: boolean, easing = STANDARD) {
   const [progress] = useState(() => new Animated.Value(enabled ? 0 : 1));
@@ -111,6 +73,7 @@ const useStyles = makeStyles(theme => ({
     paddingTop: tokens.space[3], paddingHorizontal: tokens.space[6], borderTopLeftRadius: tokens.radius[27], borderTopRightRadius: tokens.radius[27],
     backgroundColor: theme.color.paper, boxShadow: sheet.cardShadow, maxHeight: '92%',
   },
+  cardBody: { flexGrow: 0, flexShrink: 1 },
   grabStart: { alignSelf: 'flex-start' },   // .profile-sheet .login-card{align-items:stretch}
   grab: { alignSelf: 'center', width: 32, height: 4, borderRadius: tokens.radius[5], backgroundColor: theme.color.rule, marginBottom: 23 },
   section: { marginBottom: 14, padding: tokens.space[3], borderRadius: tokens.radius[18], backgroundColor: theme.color.control },
@@ -204,7 +167,8 @@ export type SheetMotion = ReturnType<typeof useSheetMotion>;
 
 // 화면 전환은 움직이지 않는다(animation 'none') — 전환이 시트를 밀면 가림막까지 같이 미끄러진다
 // locked: 가림막을 눌러도 닫지 않는다(저장 중)
-export function BottomSheet({ children, onClose, grabStart, motion, locked = false }: { children: ReactNode; onClose(): void; grabStart?: boolean; motion?: SheetMotion; locked?: boolean }) {
+// 내용이 카드 최대 높이(92%)보다 길면 손잡이 아래가 안에서 스크롤한다 — 스스로 스크롤하는 내용(프로필 수정)은 scroll={false}
+export function BottomSheet({ children, onClose, grabStart, motion, locked = false, scroll = true }: { children: ReactNode; onClose(): void; grabStart?: boolean; motion?: SheetMotion; locked?: boolean; scroll?: boolean }) {
   const insets = useSafeAreaInsets();
   const styles = useStyles();
   const own = useSheetMotion();
@@ -220,7 +184,7 @@ export function BottomSheet({ children, onClose, grabStart, motion, locked = fal
       </Animated.View>
       <Animated.View accessibilityViewIsModal onLayout={event => setHeight(event.nativeEvent.layout.height)} style={[styles.card, { paddingBottom: tokens.space[7] + insets.bottom }, rise]}>
         <View style={[styles.grab, grabStart && styles.grabStart]} />
-        {children}
+        {scroll ? <ScrollView style={styles.cardBody} bounces={false} keyboardShouldPersistTaps="handled">{children}</ScrollView> : children}
       </Animated.View>
     </View>
   );
