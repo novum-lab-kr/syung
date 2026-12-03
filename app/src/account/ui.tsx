@@ -133,17 +133,19 @@ export function Screen({ title, children, onBack, foot, withMap, once, onPanelHe
   return (
     <View style={styles.fill} onLayout={withMap ? (event => mapSheet.setArea(event.nativeEvent.layout.height)) : undefined}>
       {!withMap && <Animated.View style={[styles.scrim, under ? styles.scrimClear : null, { opacity: progress }]}><Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="닫기" /></Animated.View>}
-      <Animated.View style={[styles.panel, withMap ? [styles.mapPanel, mapSheet.top && { top: mapSheet.top }] : { width: panelWidth, paddingTop: insets.top }, slide]}>
+      <Animated.View style={[styles.panel, withMap ? [styles.mapPanel, mapSheet.top && { top: mapSheet.top }] : { width: panelWidth, paddingTop: insets.top }, slide]}
+        onLayout={withMap ? (event => mapSheet.setPanel(event.nativeEvent.layout.height)) : undefined}>
         {withMap ? (
           <View {...mapSheet.pan.panHandlers}>
-            <Pressable onPress={mapSheet.toggle} style={styles.mapGrab} accessibilityRole="button" accessibilityState={{ expanded: mapSheet.tall }} accessibilityLabel={mapSheet.tall ? '시트 줄이기' : '시트 늘리기'}>
+            <Pressable onPress={mapSheet.toggle} style={styles.mapGrab} accessible={mapSheet.canGrow} accessibilityRole="button" accessibilityState={{ expanded: mapSheet.tall }} accessibilityLabel={mapSheet.tall ? '시트 줄이기' : '시트 늘리기'}>
               <View style={styles.mapGrabBar} />
             </Pressable>
             {head}
           </View>
         ) : head}
         <Animated.View style={[styles.fill, { opacity: pageSlide, transform: [{ translateX: pageSlide.interpolate({ inputRange: [0, 1], outputRange: [PAGE_FROM, 0] }) }] }]}>
-        <ScrollView style={styles.fill} contentContainerStyle={[styles.body, withMap && styles.mapBody, { paddingBottom: foot ? tokens.space[4] : tokens.space[4] + insets.bottom }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>{children}</ScrollView>
+        <ScrollView style={styles.fill} contentContainerStyle={[styles.body, withMap && styles.mapBody, { paddingBottom: foot ? tokens.space[4] : tokens.space[4] + insets.bottom }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+          onLayout={withMap ? (event => mapSheet.setView(event.nativeEvent.layout.height)) : undefined} onContentSizeChange={withMap ? ((_width, contentH) => mapSheet.setContent(contentH)) : undefined}>{children}</ScrollView>
         {foot}
         </Animated.View>
       </Animated.View>

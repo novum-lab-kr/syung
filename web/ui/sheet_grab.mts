@@ -1,10 +1,10 @@
 // 아래 시트 손잡이 공용 규칙(2026-12-03 — 웹 · 앱이 같은 값을 쓴다. 계획서 "공통 스펙"): 낮은 높이 ↔ 높은 높이 두 단계.
-// 높은 높이 = 화면의 72%(내용이 그보다 짧으면 내용 다 보이는 높이). 누르면 단계를 바꾸고(늘릴 것이 없으면 아무것도 안 한다 — 누름은 닫지 않는다),
+// 높은 높이 = min(내용 다 보이는 높이, 화면의 80%)(2026-12-03 사용자 「컨텐츠가 작으면 거기까지만 · 더 길면 한 80%까진」 — 72% 에서 올림). 누르면 단계를 바꾸고(늘릴 것이 없으면 아무것도 안 한다 — 누름은 닫지 않는다),
 // 끌면 손을 따라 움직이다 놓을 때 두 높이 중 하나로 간다. 낮은 높이에서 아래로 끌면 닫는다(닫을 수 있는 시트만).
 // 쓰는 곳: 아래 시트(ui/sheet.mts — 역 · 열차 · 버스 · 문화행사 · 길찾기 · 장소 검색) · 승차권 경로 선택 시트(user/account.mts).
 // 고르기 · 셈은 아래 순수 함수(tests/sheet_grab.test.mjs), DOM 은 bindSheetGrab 만 만진다.
 
-export const SHEET_HIGH = .72;        // 높은 높이: 화면(시트가 놓인 칸)의 72%
+export const SHEET_HIGH = .8;         // 높은 높이 한도: 화면(시트가 놓인 칸)의 80% — 웹 아래 시트 칸은 머리줄 아래라 머리줄을 덮지 않는다
 export const SWITCH_PART = .3;        // 두 높이 차의 30% 넘게 끌면 단계를 바꾼다
 export const QUICK_SPEED = .6;        // px/ms — 이보다 빠르게
 export const QUICK_PX = 24;           // 이만큼 넘게 끌었으면(빠를 때) 단계를 바꾸거나 닫는다 · 늘릴 수 있는 최소 차이
@@ -13,7 +13,7 @@ export const CLOSE_PX = 120, CLOSE_PART = .3;   // 낮은 높이에서 내려 �
 
 export interface SheetSteps { low:number; high:number }
 
-// 낮은 높이(지금 높이) · 높은 한도 · 내용이 넘치는 만큼(null = 내용과 상관없이 높은 한도 그대로 — 장소 검색처럼 높이가 정해진 시트)
+// 낮은 높이(지금 높이) · 높은 한도 · 내용이 넘치는 만큼(null = 내용과 상관없이 높은 한도 그대로)
 // 늘릴 것이 QUICK_PX 이하면 null(손잡이를 눌러도 아무것도 안 한다)
 export function growSteps(low:number, cap:number, overflow:number|null):SheetSteps|null {
   const high = overflow == null ? cap : Math.min(cap, low + Math.max(0, overflow));

@@ -59,10 +59,11 @@ function soonest(): Date { const date = new Date(); date.setSeconds(0, 0); date.
 function nextTen(): Date { const date = soonest(); date.setMinutes(Math.ceil(date.getMinutes() / 10) * 10); return date; }
 function latest(): Date { const date = new Date(); date.setDate(date.getDate() + 1); date.setHours(23, 50, 0, 0); return date; }
 const clamp = (date: Date) => new Date(Math.min(+latest(), Math.max(+soonest(), +date)));
-// 시트 높이 단계(웹 syung.css .sheet:has(.ps) · .journey.done 과 같게): 경로 결과 50% ↔ 72%(넘칠 때) · 장소 검색 45% ↔ 72% · 고른 곳 작은 시트는 내용 높이(최대 72%)
-function stepsOf(showSummary: boolean, stage: 'search' | 'picked'): { low: number; fill?: boolean } | null {
+// 시트 낮은 높이(웹 syung.css .sheet:has(.ps) · .journey.done 과 같게): 경로 결과 50% · 장소 검색 45% · 고른 곳 작은 시트는 내용 높이(최대 72%).
+// 늘린 높이는 어디서나 내용 다 보이는 높이(최대 80%) — 내용이 낮은 높이에 다 들어가면 늘리지 않는다
+function stepsOf(showSummary: boolean, stage: 'search' | 'picked'): { low: number } | null {
   if (showSummary) return { low: 0.5 };
-  if (stage === 'search') return { low: 0.45, fill: true };
+  if (stage === 'search') return { low: 0.45 };
   return null;
 }
 const whenLabel = (when: When) => (when.kind === 'at' ? `${isTomorrow(when.date) ? '내일' : '오늘'} ${clockText(when.date)} 출발` : '지금 출발');
