@@ -4,6 +4,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { currentFix } from '../map/useMyLocation';
 import { PinIcon } from '../sheets/icons';
 import { tokens } from '../theme/tokens';
@@ -139,6 +140,7 @@ const useStyles = makeStyles(theme => {
     empty: { gap: tokens.space[1], paddingVertical: 14, paddingHorizontal: tokens.space[4], borderRadius: tokens.radius[16], backgroundColor: theme.color.control },
     emptyTitle: body(theme, tokens.text[15], tokens.weight.bold),
     emptyText: body(theme, tokens.text[13], tokens.weight.regular, theme.color.secondary),
+    // 아래 여백은 홈 막대 자리까지 그 자리에서 더한다(웹 .rt-foot padding-bottom: space-3 + safe-area) — Screen 은 foot 이 있으면 스크롤 쪽에서 홈 막대 자리를 뺀다
     foot: { paddingTop: tokens.space[2], paddingHorizontal: tokens.space[2], backgroundColor: theme.color.paper, boxShadow: routeLook.footShadow },
   };
 });
@@ -467,6 +469,7 @@ function RoutePicker({ pick, from, to, time, onKind, onChoose, onBack, onUse }: 
   onKind(kind: RouteKind): void; onChoose(index: number): void; onBack(): void; onUse(plan: Plan): void;
 }) {
   const styles = useStyles();
+  const insets = useSafeAreaInsets();
   const [openPlan, setOpenPlan] = useState<Plan | null>(null);
   const filter = pick.plans.length ? routeFilterView(pick.plans, pick.kind) : null;
   const chosen = pick.plans[pick.chosen];
@@ -481,7 +484,7 @@ function RoutePicker({ pick, from, to, time, onKind, onChoose, onBack, onUse }: 
   const weekday = DAYS[(pick.when.getDay() + 6) % 7];
   const ends = { from: from?.name ?? '출발', to: to?.name ?? '도착' };
   const foot = chosen && filter?.order.length ? (
-    <View style={styles.foot}>
+    <View style={[styles.foot, { paddingBottom: tokens.space[3] + insets.bottom }]}>
       <Pressable onPress={() => onUse(chosen)} accessibilityRole="button" style={styles.save}><Text style={styles.saveText}>이 경로로</Text></Pressable>
     </View>
   ) : undefined;

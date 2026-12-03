@@ -13,16 +13,15 @@ export default meta;
 // 하늘 그림은 화면에서 해 위치 · 날씨로 만든다 — 스토리는 보기용 그림 하나
 const SKY = '<svg viewBox="0 0 320 96" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true"><rect width="320" height="96" fill="#bfe3f5"/><circle cx="210" cy="36" r="14" fill="#f5a524"/></svg>';
 const NIGHT = '<svg viewBox="0 0 320 96" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true"><rect width="320" height="96" fill="#1c2a44"/><circle cx="80" cy="30" r="10" fill="#e6edf5"/></svg>';
-const AUTO_NOTE = { lead: '지금은 ', bold: '라이트', tail: ' · 해 지면 다크로 바뀌어요' };
 
 function Theme({ first = 'auto', ...props }:Partial<ThemePickerProps> & { first?:string }) {
   const [theme, setTheme] = useState(first);
-  return <div class="sb-paper"><div class="theme-pick"><ThemePicker theme={theme} note={AUTO_NOTE} sky={{ html: SKY, night: false }} onPick={setTheme} {...props} /></div></div>;
+  return <div class="sb-paper"><div class="theme-pick"><ThemePicker theme={theme} sky={{ html: SKY, night: false }} onPick={setTheme} {...props} /></div></div>;
 }
 export const 테마_자동:StoryObj = { name: '테마 · 자동', render: () => <Theme /> };
-export const 테마_고정:StoryObj = { name: '테마 · 고정(글자만)', render: () => <Theme first="light" note="늘 라이트로 보여요" /> };
-export const 테마_밤:StoryObj = { name: '테마 · 밤 하늘', render: () => <Theme first="dark" note="늘 다크로 보여요" sky={{ html: NIGHT, night: true, label: '맑음 · 영상 12도' }} /> };
-export const 테마_처음:StoryObj = { name: '테마 · 기준값 없음(처음 모양)', render: () => <div class="sb-paper"><div class="theme-pick"><ThemePicker note="" sky={{ html: '', night: false }} /></div></div> };
+export const 테마_고정:StoryObj = { name: '테마 · 고정', render: () => <Theme first="light" /> };
+export const 테마_밤:StoryObj = { name: '테마 · 밤 하늘', render: () => <Theme first="dark" sky={{ html: NIGHT, night: true, label: '맑음 · 영상 12도' }} /> };
+export const 테마_처음:StoryObj = { name: '테마 · 기준값 없음(처음 모양)', render: () => <div class="sb-paper"><div class="theme-pick"><ThemePicker sky={{ html: '', night: false }} /></div></div> };
 export const 테마_누름:StoryObj = { name: '테마 · 누름', render: () => <Theme />, play: ({ canvasElement }) => freeze(canvasElement, '.theme-seg button', 'is-pressed') };
 export const 테마_포커스:StoryObj = { name: '테마 · 포커스', render: () => <div ref={focusFirst}><Theme /></div> };
 
@@ -67,7 +66,7 @@ export const 성능_켬:StoryObj = { name: '성능 · 배터리 · 켬', render:
 export const 출처:StoryObj = { name: '데이터 출처', render: () => <DrawerStage title="데이터 출처" back><section class="menu-page"><SourceList /></section></DrawerStage> };
 
 // 메뉴 첫 쪽: 내 정보 · 승차권 줄은 화면이 로그인 뒤 hidden 을 풀어 보여 준다
-const RootPage = ({ loggedIn = false }) => <DrawerStage><div class="menu-list"><div class="theme-pick"><ThemePicker theme="auto" note={AUTO_NOTE} sky={{ html: SKY, night: false }} /></div>
+const RootPage = ({ loggedIn = false }) => <DrawerStage><div class="menu-list"><div class="theme-pick"><ThemePicker theme="auto" sky={{ html: SKY, night: false }} /></div>
   <div class="menu-account" ref={box => { if (!box) return; const shown = (id:string, on:boolean) => { const row = box.querySelector<HTMLElement>(id); if (row) row.hidden = !on }; shown('#accountRow', loggedIn); shown('#ticketsRow', loggedIn); shown('#accountLogin', !loggedIn); const name = box.querySelector('#accountItemName'); if (name) name.textContent = '슝이' }}><AccountRows /></div>
   <nav class="menu-nav" aria-label="메뉴"><MenuNav /></nav></div></DrawerStage>;
 export const 첫쪽_로그아웃:StoryObj = { name: '메뉴 첫 쪽 · 로그아웃', render: () => <RootPage /> };

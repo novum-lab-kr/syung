@@ -32,19 +32,17 @@ const Icon = ({ children }:{ children?:ComponentChildren }) => <span class="sett
 const RawIcon = ({ svg }:{ svg:string }) => <span class="setting-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }}></span>;
 
 // ---- 테마 고르기(메뉴 첫 쪽 맨 위) ----
-// 한 줄 안내: 자동이면 '지금은 <b>다크</b> · … ', 고정이면 글자만
-export type ThemeNote = string | { lead:string; bold:string; tail:string };
+// (단추 밑 한 줄 안내 '지금은 라이트 · 해 지면 다크로' 는 2026-12-03 사용자 요청으로 뺐다 — 자동 동작은 그대로)
 export interface ThemePickerProps {
-  theme?:string | undefined; note:ThemeNote;
+  theme?:string | undefined;
   sky:{ html:string; night:boolean; label?:string | undefined };   // label: 날씨 한 줄(있으면 하늘 그림이 그림 역할 aria-label)
   onPick?:(choice:string) => void;
 }
 const THEME_CHOICES:[string, ComponentChildren, string][] = [['auto', ICON.auto, '자동'], ['light', ICON.light, '라이트'], ['dark', ICON.dark, '다크']];
-export const ThemePicker = ({ theme, note, sky, onPick }:ThemePickerProps) => <>
+export const ThemePicker = ({ theme, sky, onPick }:ThemePickerProps) => <>
   <div id="sunPath" class={sky.night ? 'sun-path is-night' : 'sun-path'} role={sky.label ? 'img' : undefined} aria-label={sky.label} ><div class="sun-svg" dangerouslySetInnerHTML={{ __html: sky.html }}></div><div id="skyMotion" class="sky-motion" aria-hidden="true"></div></div>
-  <div class="theme-seg" role="group" aria-label="테마" aria-describedby="themeNote">{THEME_CHOICES.map(([choice, icon, label]) =>
+  <div class="theme-seg" role="group" aria-label="테마">{THEME_CHOICES.map(([choice, icon, label]) =>
     <button type="button" data-theme-choice={choice} aria-pressed={pressedBy(theme, choice)} onClick={() => onPick?.(choice)}>{icon}<span>{label}</span></button>)}</div>
-  <p id="themeNote" class="theme-note" aria-live="polite">{typeof note === 'string' ? note : <>{note.lead}<b>{note.bold}</b>{note.tail}</>}</p>
 </>;
 
 // ---- 도시 모드 쪽 ----
