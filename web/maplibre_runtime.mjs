@@ -1838,7 +1838,7 @@ function appRideLogDeveloper(on) {
 	rideDeveloperKnown = true;
 	devRideLog?.setDeveloper(on);
 	const bridge = appBridge;
-	if (!on || appRideLogAsked || fakeGpsPage || !bridge) return;
+	if (!on || appRideLogAsked || !bridge) return;
 	appRideLogAsked = true;
 	__vitePreload(() => import("./user/dev_ride_log.mjs").then((m) => {
 		const sender = m.bridgeSender((id, events) => bridge.rideLogSend(id, events));
@@ -1848,7 +1848,7 @@ function appRideLogDeveloper(on) {
 				appRideLogAnswered = null;
 				appRideLogAsked = false;
 			}
-		}, sender.send);
+		}, sender.send, fakeGpsPage);
 		log.setDeveloper(rideDeveloper);
 		appRideLogAnswered = sender.answered;
 		devRideLog = log;
@@ -3629,12 +3629,12 @@ if (!appBridge) {
 	ticketDesk = go;
 	let rideLogAsked = false;
 	const startRideLog = () => {
-		if (rideLogAsked || fakeGpsPage) return;
+		if (rideLogAsked) return;
 		rideLogAsked = true;
 		__vitePreload(() => import("./user/dev_ride_log.mjs").then((m) => {
 			const log = m.browserRideLog(() => {
 				if (devRideLog === log) devRideLog = null;
-			});
+			}, void 0, fakeGpsPage);
 			if (rideDeveloperKnown) log.setDeveloper(rideDeveloper);
 			devRideLog = log;
 		}), [], import.meta.url).catch(() => {
