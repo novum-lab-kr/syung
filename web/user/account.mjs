@@ -138,7 +138,7 @@ async function fillChain(t, put) {
 var ROUTE_CHANGED_NOTE = "이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요";
 var TICKET_DRAFT_KEY = "syung-ticket-draft";
 var MAP_WAIT_MS = 15e3;
-async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation } = {}) {
+async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation, signedOut } = {}) {
 	const item = $("accountItem"), sheet = $("loginSheet");
 	if (!item || !sheet) return;
 	let answer = null;
@@ -281,9 +281,16 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		developerNow = on;
 		devRides?.(on);
 	}
+	let signedIn = false;
 	function show() {
 		item.hidden = false;
 		devRideLog(!!me?.developer);
+		if (signedIn && !me) {
+			mapGone();
+			previewGone();
+			signedOut?.();
+		}
+		signedIn = !!me;
 		$("loginOpen").hidden = !!me;
 		$("accountRow").hidden = !me;
 		$("ticketsRow").hidden = !me;

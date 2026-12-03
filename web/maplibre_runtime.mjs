@@ -3540,6 +3540,11 @@ if (!appBridge) {
 		journeyReturn: (search) => journey.ticketReturn(search),
 		mapLoaded,
 		ensureLocation: () => locationConsent.ensure(),
+		signedOut: () => {
+			rideAlong.stop();
+			saveRide(rideStore, null);
+			journey.reset();
+		},
 		devRides: (on) => {
 			devModeAllowed(on);
 			rideDeveloper = on;

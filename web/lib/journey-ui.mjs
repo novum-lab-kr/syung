@@ -1060,6 +1060,18 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 		last = null;
 		bar.hidden = true;
 	}
+	function reset() {
+		riding = false;
+		goSeq++;
+		stopSeeking();
+		clearBar();
+		picked.from = picked.to = null;
+		names.from = HERE_NAME;
+		names.to = "";
+		when = { k: "now" };
+		routeBack = originStation = null;
+		if (inSheet) closeSheet?.();
+	}
 	function rideSnapshot() {
 		return riding && last ? last : null;
 	}
@@ -1094,6 +1106,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, butto
 		sheetClosed,
 		sheetReplaced,
 		drop,
+		reset,
 		ticketReturn,
 		rideEnded,
 		fromHere,
