@@ -10,6 +10,7 @@ import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme, type Theme } from '../theme/useTheme';
 import { CrayonSvg, wobblyLine, wobblyRing } from './Crayon';
 import { RideEdge, RideHatch, TrainArt } from './RideArt';
+import { rideListFits } from './rideListFit';
 
 const ROW_PX = 40, NOW_PX = 72;            // 줄 높이 · 이번 역 줄 높이(웹 .rg-list li)
 const LEFT = 40, RAIL_X = 50, NAME_X = LEFT + 34;   // 줄 시작(웹 .rg-list padding-left) · 노선 선 가운데 · 이름 자리
@@ -43,8 +44,8 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
   const padBottom = Math.max(0, box - seen / 2 - 36);
   const hatch = Math.min(6, pad - 56);
   // 목록이 보이는 부분(말풍선 위)에 다 들어가면 손 스크롤을 막는다 — 여백 때문에 역 두 개도 내려가 빈칸만 보였다(2026-11-30 사용자 「역 두개라 스크롤 필요없는데 스크롤되고」).
-  // 이번 역 가운데 맞추기(scrollTo)는 그대로 돈다
-  const fits = total <= seen;
+  // 이번 역 가운데 맞추기(scrollTo)는 그대로 돈다 — 그래서 그 자리에서 모든 역이 보일 때만 막는다(rideListFit.ts)
+  const fits = rideListFits({ pad, total, focusMid: (tops[focus] ?? 0) + rowPx(focus, focus) / 2, seen });
 
   // 아래 끝 그림이 얹힐 줄(색)과 밀어 내릴 몫 — 스크롤 자리에서 바로 셈한다
   const edge = useMemo(() => {
