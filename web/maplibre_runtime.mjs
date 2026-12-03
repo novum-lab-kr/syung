@@ -672,7 +672,7 @@ var map = new maplibregl.Map({
 	pixelRatio: Math.min(devicePixelRatio || 1, PHONE ? 2 : 3),
 	localIdeographFontFamily: "\"Noto Sans KR\",\"Apple SD Gothic Neo\",\"Malgun Gothic\",sans-serif",
 	...HOME,
-	pitch: 35,
+	pitch: 45,
 	bearing: 0,
 	maxZoom: 20,
 	minZoom: 7,
@@ -3097,7 +3097,7 @@ function applyCoaster(on, speed) {
 			rebuildLabels();
 		}
 		if (journeyMap.displayedRoute) showRoute(journeyMap.displayedRoute.plan, journeyMap.displayedRoute.busSelection, false);
-		if (on && map.getPitch() < 40) map.easeTo({
+		if (on && map.getPitch() < 50) map.easeTo({
 			pitch: 60,
 			zoom: Math.max(map.getZoom(), 14.5),
 			duration: 900
