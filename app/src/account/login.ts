@@ -50,7 +50,9 @@ export const readReturnNotice = () => returnNotice;
 export const dropReturnNotice = () => { returnNotice = null; };
 
 // 돌아온 주소의 code · error(쿼리). 주소가 syung://login 이 아니면 null(syung://login-x 같은 다른 주소도), 값을 풀지 못하면 error=unknown(기본 안내)
-export function parseReturn(url: string): { code?: string; error?: string } | null {
+// #조각은 버린다 — 구글 로그인은 복귀 주소 끝에 '#' 가 붙어 와(syung://login?code=…#) code 에 섞이면 서버가 invalid_code 로 거절한다(2026-12-03)
+export function parseReturn(returned: string): { code?: string; error?: string } | null {
+  const url = returned.split('#')[0] ?? '';
   if (url !== REDIRECT && !url.startsWith(`${REDIRECT}?`)) return null;
   const query = url.split('?')[1] ?? '';
   const result: { code?: string; error?: string } = {};
