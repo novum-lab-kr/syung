@@ -139,8 +139,9 @@ async function fillChain(t:Ticket, put:(html:string)=>void) {
 const ROUTE_CHANGED_NOTE = '이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요';
 const TICKET_DRAFT_KEY = 'syung-ticket-draft';   // 승차권 등록 중 로그인하러 다녀오는 동안만(이 탭 sessionStorage)
 const MAP_WAIT_MS = 15000;   // 로그인 복귀: 지도를 이만큼만 기다리고 발권 화면을 연다
+// signedOut: 로그인이 끝났다(로그아웃 · 탈퇴 · 만료로 401) — 본체가 길찾기 · 타고 가기를 전부 비운다(2026-12-03 사용자 「전부 초기화」)
 // devRides: 개발자 회원(/api/me developer:true)인지 본체에 알린다 — 본체의 타고 가기 기록기가 개발자만 센서 · [탔음] [안 탔음](2026-11-11 계획서 D2 · D3 · 2026-11-26 C안)
-export async function initAccount({colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation}:{ ensureLocation?:()=>Promise<boolean>; mapLoaded?:Promise<void>; colors?:Record<string, string>; routeMap?:RouteMap; myLocation?:()=>readonly number[] | null | undefined; journeyReturn?:(search:unknown)=>TicketReturn | null; devRides?:(developer:boolean)=>void } = {}):Promise<TicketDesk | undefined> {
+export async function initAccount({colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation, signedOut}:{ signedOut?:()=>void; ensureLocation?:()=>Promise<boolean>; mapLoaded?:Promise<void>; colors?:Record<string, string>; routeMap?:RouteMap; myLocation?:()=>readonly number[] | null | undefined; journeyReturn?:(search:unknown)=>TicketReturn | null; devRides?:(developer:boolean)=>void } = {}):Promise<TicketDesk | undefined> {
   const item = $('accountItem'), sheet = $('loginSheet');
   if (!item || !sheet) return;
   // 로그인 방법과 지금 로그인한 사람을 한 번에 받는다(/api/me 를 따로 물으면 메뉴 칸이 한 번 더 늦게 뜨고,
@@ -258,9 +259,12 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   }
 
   // ---- 화면 상태 ----
+  let signedIn = false;   // 지난번 show() 때 로그인해 있었나 — 로그인 → 비로그인으로 바뀌는 순간을 잡는다
   function show() {
     item.hidden = false;
-    devRideLog(!!me?.developer);
+    devRideLog(!!me?.developer);   // 개발자였으면 타고 가기 기록을 먼저 끝내고 기기에 쌓인 것을 지운다(아래 타고 가기 끝내기가 기록을 다시 쓰지 않게)
+    if (signedIn && !me) { mapGone(); previewGone(); signedOut?.(); }   // 승차권 길 · 길찾기 · 타고 가기를 전부 비운다
+    signedIn = !!me;
     $('loginOpen').hidden = !!me; $('accountRow').hidden = !me; $('ticketsRow').hidden = !me;
     if (!me) { closeEdit(false); accountView.set({statsShown: false, safeShown: false}); accountSeq++; return; }
     paintAvatar($('accountAvatar'), me.avatar);   // 메뉴 내 정보 줄
