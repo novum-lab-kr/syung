@@ -498,13 +498,13 @@ html[data-theme=dark] .jdot.from{box-shadow:0 0 0 2px #000}
 
 /* 길찾기 sheet: taller, so the routes have room under the form */
 .sheet:has(.journey){max-height:72%}
-.sheet:has(.ps){height:min(45dvh,calc(100% - var(--kb,0px) - 8px))}   /* 장소 검색은 글자와 상관없이 높이가 그대로: 화면의 45%, 키보드가 있으면 그 위 자리 안에서. 손잡이로 늘리면 72%(아래 .tall) */
+.sheet:has(.ps){height:min(45dvh,calc(100% - var(--kb,0px) - 8px))}   /* 장소 검색은 글자와 상관없이 높이가 그대로: 화면의 45%, 키보드가 있으면 그 위 자리 안에서. 손잡이로 늘리면 내용 높이 · 최대 80%(아래 .tall) */
 /* 휴대폰: 경로 결과 시트는 지도의 길이 보이게 처음 높이를 50%로 둔다. 카드를 펼치거나 시각을 골라도 커지지 않고 몸통(.sheet-body)이 스크롤한다. */
 @media(max-width:720px){.sheet:not(.kb):has(.journey.done){height:50%;max-height:50%}}
-/* 손잡이로 늘린 높이(.tall — ui/sheet_grab.mts 공용 규칙 · 웹 · 앱 같다): 화면의 72% 까지 내용 높이(빈칸 없이), 장소 검색만 72% 그대로.
+/* 손잡이로 늘린 높이(.tall — ui/sheet_grab.mts 공용 규칙 · 웹 · 앱 같다): 내용 다 보이는 높이 · 최대 화면(머리줄 아래 지도 칸)의 80%(빈칸 없이). 장소 검색은 ui/sheet.mts 가 늘린 높이를 --tall-h 로 남겨 글자와 상관없이 그대로(키보드가 뜨면 .kb 규칙).
    두 높이 사이를 움직이는 동안만 높이 전환(.resizing — 그 밖에 내용이 바뀌어 높이가 달라질 때는 바로) */
-.sheet.tall:not(.kb),.sheet.tall:not(.kb):has(.journey.done){height:auto;max-height:72%}   /* (휴대폰 경로 결과 50% 규칙보다 세게) */
-.sheet.tall:not(.kb):has(.ps){height:72%}
+.sheet.tall:not(.kb),.sheet.tall:not(.kb):has(.journey.done){height:auto;max-height:80%}   /* (휴대폰 경로 결과 50% 규칙보다 세게) */
+.sheet.tall:not(.kb):has(.ps){height:var(--tall-h,80%)}
 .sheet.resizing{transition:transform .32s var(--ease-sheet),height .26s var(--ease-sheet),max-height .26s var(--ease-sheet)}
 @media(prefers-reduced-motion:reduce){.sheet.resizing{transition:none}}
 /* no double-tap page zoom on the controls; the map keeps its own gestures */
@@ -1211,12 +1211,12 @@ h4.pf-l{line-height:1.3}
 #routePick{width:100%}
 /* 경로 고르기는 지도와 함께(.with-map — user/account.mts 가 경로 쪽에 있는 동안 붙인다): 가림막 없이 지도를 보고 움직인다.
    휴대폰(780px 이하)은 서랍이 아래 시트로 줄고 위에 지도. 시트 높이는 두 단계(2026-12-03 — 앱 경로 선택 시트와 같다):
-   화면의 42% ↔ 72%(.tall) — 위 손잡이(.panel-grab · user/account.mts)를 누르거나 끌어 바꾼다 */
+   화면의 42% ↔ 내용 다 보이는 높이(최대 80% · 머리줄을 덮지 않게 그 바닥 아래까지만 — user/account.mts 가 늘린 높이를 top 으로 붙잡는다 · 아래 .tall 은 받침) — 위 손잡이(.panel-grab · user/account.mts)를 누르거나 끌어 바꾼다 */
 .settings-panel.open.with-map+.menu-scrim{opacity:0;pointer-events:none}
 .panel-grab{display:none}
 @media(max-width:780px){
   .settings-panel.with-map{top:58%;left:0;width:auto;border-radius:var(--radius-18) var(--radius-18) 0 0;box-shadow:0 -6px 24px rgba(20,20,20,.18);padding-top:0;padding-left:env(safe-area-inset-left,0px)}
-  .settings-panel.with-map.tall{top:28%}
+  .settings-panel.with-map.tall{top:20%}
   .settings-panel.with-map.resizing{transition:transform var(--duration-260) var(--ease-standard),top var(--duration-260) var(--ease-standard)}   /* 높이를 바꾸는 동안만(경로 쪽에 들어갈 때 0 → 58% 로 움직이지 않게) */
   .settings-panel.with-map .menu-head{min-height:44px;padding-top:0}
   .settings-panel.with-map .panel-grab{position:relative;display:block;flex:none;width:100%;height:18px;padding:0;border:0;background:none;cursor:grab;touch-action:none}   /* 위 띠 전체가 손잡이(아래 시트 .sheet-grab 과 같은 막대) */

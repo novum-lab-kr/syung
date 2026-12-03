@@ -9,6 +9,8 @@ import { MenuIcon } from './Icons';
 const LOGO_ON_YELLOW = require('../../assets/syung-dark-180.png');
 const LOGO_ON_DARK = require('../../assets/syung-light-180.png');
 
+export const MAST_BAR = 52;   // 머리줄 높이(상태 표시줄 아래) — 지도 위 시트가 늘어나도 이 아래까지만(useMapSheet)
+
 export function Header({ menuOpen, onMenu }: { menuOpen: boolean; onMenu(): void }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -17,7 +19,7 @@ export function Header({ menuOpen, onMenu }: { menuOpen: boolean; onMenu(): void
 
   return (
     <View style={[styles.mast, {
-      paddingTop: insets.top, height: 52 + insets.top, paddingLeft: tokens.space[3] + insets.left, paddingRight: tokens.space[3] + insets.right,
+      paddingTop: insets.top, height: MAST_BAR + insets.top, paddingLeft: tokens.space[3] + insets.left, paddingRight: tokens.space[3] + insets.right,
       backgroundColor: dark ? theme.literal.mastDark : theme.color.syung,
       boxShadow: dark ? '0 2px 0 rgba(255,212,0,.35)' : '0 2px 0 rgba(20,20,20,.12)',
     }]}>

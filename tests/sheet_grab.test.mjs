@@ -3,20 +3,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {growSteps, shouldSwitch, shouldClose, SHEET_HIGH} from '../web/ui/sheet_grab.mts';
 
-test('높은 높이는 화면의 72%', () => assert.equal(SHEET_HIGH, .72));
+test('높은 높이 한도는 화면의 80%', () => assert.equal(SHEET_HIGH, .8));
 
-test('내용이 넘치면 내용 다 보이는 높이까지만 늘린다(72% 한도)', () => {
+test('내용이 넘치면 내용 다 보이는 높이까지만 늘린다(높은 한도)', () => {
   assert.deepEqual(growSteps(400, 720, 100), {low: 400, high: 500});   // 내용이 100 더 길다
-  assert.deepEqual(growSteps(400, 720, 900), {low: 400, high: 720});   // 72% 에서 멈춘다
+  assert.deepEqual(growSteps(400, 720, 900), {low: 400, high: 720});   // 한도에서 멈춘다
 });
 
 test('내용이 짧으면(24px 이하로 남으면) 늘릴 것이 없다', () => {
   assert.equal(growSteps(400, 720, 0), null);
   assert.equal(growSteps(400, 720, 24), null);
-  assert.equal(growSteps(720, 720, 300), null);   // 이미 72%(길찾기 입력)
+  assert.equal(growSteps(720, 720, 300), null);   // 이미 한도
 });
 
-test('높이가 정해진 시트(장소 검색)는 내용과 상관없이 72% 까지', () => {
+test('높이가 정해진 시트(장소 검색)는 내용과 상관없이 한도까지', () => {
   assert.deepEqual(growSteps(450, 720, null), {low: 450, high: 720});
 });
 

@@ -19,7 +19,7 @@
 import {routeTrack} from '../lib/journey-ui.mts';   // 아래 막대의 경로 띠(본체가 이미 받은 파일)
 import type {Plan, TicketDesk, TicketReturn, TicketStart} from '../lib/journey-ui.mts';
 import {ticketTime} from '../lib/place-search.mts';   // 본체가 이미 받은 파일
-import {bindSheetGrab, SHEET_HIGH} from '../ui/sheet_grab.mts';   // 아래 시트 손잡이 공용 규칙(본체가 이미 받은 파일)
+import {bindSheetGrab, growSteps, SHEET_HIGH} from '../ui/sheet_grab.mts';   // 아래 시트 손잡이 공용 규칙(본체가 이미 받은 파일)
 import {createTimeWheel} from '../lib/time-wheel.mts';   // 길찾기 시각 고르기와 같은 바퀴(본체가 이미 받은 파일)
 import {accountView, avatarLook, drawProviders, nameLength, NAME_MAX} from './account_view.tsx';   // 내 정보 쪽(#menuAccount) 그리기 — Preact
 import type {Me, Avatar, Stats, Session} from './account_view.tsx';
@@ -605,8 +605,9 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     previewed = null;
     routeMap?.clear(plan);
   }
-  // 휴대폰 경로 시트 위 손잡이(2026-12-03 — 아래 시트와 같은 공용 규칙 ui/sheet_grab.mts · 앱 경로 선택 시트와 같다): 화면의 42% ↔ 72%(.tall).
-  // 늘 늘릴 수 있다(목록이 42% 에서는 거의 안 보인다). 누름은 높이 바꾸기, 닫지 않는다(닫기는 머리줄 ✕ · ‹ — drop 없음).
+  // 휴대폰 경로 시트 위 손잡이(2026-12-03 — 아래 시트와 같은 공용 규칙 ui/sheet_grab.mts · 앱 경로 선택 시트와 같다): 화면의 42% ↔ 내용 다 보이는 높이(최대 80% · 위 머리줄(.mast)을 덮지 않게 그 바닥 아래까지만 · .tall).
+  // 목록이 42% 에 다 들어가면 늘리지 않는다.
+  // 누름은 높이 바꾸기, 닫지 않는다(닫기는 머리줄 ✕ · ‹ — drop 없음).
   // 데스크톱(오른쪽 서랍)에서는 CSS 가 숨긴다. 높이를 바꾸면 지도에 그린 길을 새 시트 높이만큼 다시 띄운다.
   const routeGrab = document.createElement('button');
   routeGrab.type = 'button'; routeGrab.className = 'panel-grab'; routeGrab.title = '끌거나 눌러서 높이 바꾸기';
@@ -615,8 +616,15 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   const ROUTE_LOW = .42;
   const routeGrabCtl = bindSheetGrab({
     grab: routeGrab, panel: routePanel,
-    steps: () => (narrow.matches ? {low: innerHeight * ROUTE_LOW, high: innerHeight * SHEET_HIGH} : null),
-    sizeTo: px => { routePanel.style.top = px == null ? '' : `${innerHeight - px}px`; },   // 서랍은 위 끝(top)으로 높이가 정해진다
+    steps: () => {
+      if (!narrow.matches) return null;
+      const mastBottom = Math.max(0, document.querySelector('.mast')?.getBoundingClientRect().bottom ?? 0);
+      const list = routePanel.querySelector<HTMLElement>('.menu-body');
+      const overflow = list ? list.scrollHeight - list.clientHeight : 0;
+      return growSteps(innerHeight * ROUTE_LOW, Math.min(innerHeight * SHEET_HIGH, innerHeight - mastBottom), overflow);
+    },
+    // 서랍은 위 끝(top)으로 높이가 정해진다 · 늘린 높이는 내용마다 달라 그대로 붙잡아 둔다(낮은 단계 · 나갈 때만 CSS 로)
+    sizeTo: px => { if (px == null && routePanel.classList.contains('tall')) return; routePanel.style.top = px == null ? '' : `${innerHeight - px}px`; },
     changed: () => previewPlan(),   // 높이가 다 바뀐 뒤 지도의 길을 다시 맞춘다
   });
   // 경로 쪽에 들어오고 나가는 것은 서랍 · 그 쪽의 보임으로 본다(이 경로로 · ‹ · Esc · 닫기 · 바깥 누름 · 메뉴 이동이 모두 이 칸을 바꾼다)
