@@ -7,10 +7,11 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const STUBS = {
-  react: 'export const useSyncExternalStore = () => undefined;',
+  react: 'export const useSyncExternalStore = () => undefined; export const useEffect = () => undefined;',
   'expo-secure-store': `
     const box = globalThis.__keychain;
     export const WHEN_UNLOCKED_THIS_DEVICE_ONLY = 1;
+    export const getItem = key => box.get(key) ?? null;
     export const getItemAsync = async key => box.get(key) ?? null;
     export const setItemAsync = async (key, value) => { box.set(key, value); };
     export const deleteItemAsync = async key => { box.delete(key); };`,
@@ -45,6 +46,8 @@ globalThis.fetch = async (url) => {
 };
 
 const { applyLogin, bootSession, dropSession, refreshMe, signOut, whenSignedOut } = await import('../src/account/session.ts');
+const { setDevMode } = await import('../src/map/devMode.ts');
+const DEV_KEY = 'syung.dev-mode';
 
 let ended = 0;
 whenSignedOut(() => { ended += 1; });
@@ -77,4 +80,14 @@ test('토큰이 만료돼 /api/me 가 401 이어도 부른다', async () => {
   await refreshMe();
   meStatus = 200;
   assert.equal(ended, 1);
+});
+
+test('로그아웃하면 개발자 모드 켬 값도 지운다(다음 개발자 계정이 켜진 채로 시작하지 않게)', async () => {
+  await login();
+  setDevMode(true);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(globalThis.__keychain.get(DEV_KEY), 'on');
+  await signOut();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(globalThis.__keychain.has(DEV_KEY), false);
 });
