@@ -737,6 +737,7 @@ function RideList({ list, pick }) {
 	const last = list.rows.length - 1;
 	const rowPx = (order) => order === focus ? FOCUS_ROW_PX : LIST_ROW_PX;
 	const slideStep = (order, slide = 0) => (rowPx(order) + rowPx(order + Math.sign(slide))) / 2;
+	const walkGap = list.walking ? list.rows.findIndex((row, order) => order > focus && row.kind === "gap") : -1;
 	return /* @__PURE__ */ a("div", {
 		class: "rg-list-box",
 		children: [/* @__PURE__ */ a("div", {
@@ -757,7 +758,10 @@ function RideList({ list, pick }) {
 				style: headColor ? `--rg-head:${headColor}` : void 0,
 				children: list.rows.map((row, order) => {
 					const tail = order === last;
-					if (row.kind === "gap") return /* @__PURE__ */ a("li", { class: `gap${pastClass(order)}` });
+					if (row.kind === "gap") return /* @__PURE__ */ a("li", {
+						class: `gap${pastClass(order)}`,
+						children: order === walkGap && /* @__PURE__ */ a("span", { children: /* @__PURE__ */ a("em", { children: "환승구간 걷는 중" }) })
+					});
 					if (row.kind === "leg") return /* @__PURE__ */ a("li", {
 						class: `leg${pastClass(order)}${tail ? " tail" : ""}`,
 						style: `--rg-line:${row.color}`,
@@ -779,7 +783,7 @@ function RideList({ list, pick }) {
 								count: others.length,
 								step: slideStep(order, mark.slide)
 							}, mark.id ?? "mine")),
-							now && /* @__PURE__ */ a("small", { children: note }),
+							now && !list.walking && /* @__PURE__ */ a("small", { children: note }),
 							/* @__PURE__ */ a("span", { children: [/* @__PURE__ */ a("b", { children: row.name }), row.off && /* @__PURE__ */ a("em", { children: "여기서 내려요" })] })
 						]
 					});

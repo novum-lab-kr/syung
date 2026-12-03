@@ -522,6 +522,9 @@ function rideList(legs, index, where, namesOf, colorOf, trains = null) {
 		}));
 	});
 	if (at < 0) return null;
+	rows.forEach((row, order) => {
+		if (order < at && row.kind === "stop") row.off = false;
+	});
 	const ahead = !!where.ahead && nextIsStop(rows, at);
 	if (trains) {
 		const mark = (row, item) => {
@@ -552,6 +555,28 @@ function rideList(legs, index, where, namesOf, colorOf, trains = null) {
 		rows,
 		at,
 		ahead
+	};
+}
+function transferList(legs, index, walkS, namesOf, colorOf) {
+	const previous = legs[index - 1], leg = legs[index];
+	if (previous?.type !== "ride" || leg?.type !== "ride") return null;
+	if (walkS <= 0) return rideList(legs, index, {
+		now: leg.from,
+		next: null
+	}, namesOf, colorOf);
+	const list = rideList(legs, index - 1, {
+		now: previous.to,
+		next: null
+	}, namesOf, colorOf);
+	if (!list) return null;
+	const rows = list.rows.map((row, order) => order === list.at && row.kind === "stop" ? {
+		...row,
+		off: false
+	} : row);
+	return {
+		...list,
+		rows,
+		walking: true
 	};
 }
 function rideSwapAsk(name) {
@@ -893,4 +918,4 @@ function alertsChanged(next, sent) {
 		return !was || was.text !== `${alert.title}\n${alert.body}` || Math.abs(was.at - alert.at) >= 1e4;
 	});
 }
-export { ALERT_MOVE_MS, BOARD_FALLBACK_MS, BOARD_GIVE_UP_MS, HURRY_SHARE, LOST_FIX_MS, NEAR_HOLD_MS, REROUTE_GAP_MS, RING_SWAP_STATION, WALK_AGAIN_MAX_S, alertsChanged, alightAlertText, alightPlanMs, arrivalFits, arriveOutcome, arrivedEarly, boardAlertText, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, clockMs, doneParts, doneSub, dueAlerts, freshWalk, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pathLength, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideNextText, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideSwapAsk, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, spliceWalk, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, talkKind, talkLine, transferS, waitText, waitTitle, walkAccessS, walkEnd, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkQuery, walkShare, walkSub, walkTitle, walkedToBoarding };
+export { ALERT_MOVE_MS, BOARD_FALLBACK_MS, BOARD_GIVE_UP_MS, HURRY_SHARE, LOST_FIX_MS, NEAR_HOLD_MS, REROUTE_GAP_MS, RING_SWAP_STATION, WALK_AGAIN_MAX_S, alertsChanged, alightAlertText, alightPlanMs, arrivalFits, arriveOutcome, arrivedEarly, boardAlertText, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, clockMs, doneParts, doneSub, dueAlerts, freshWalk, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pathLength, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideNextText, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideSwapAsk, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, spliceWalk, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, talkKind, talkLine, transferList, transferS, waitText, waitTitle, walkAccessS, walkEnd, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkQuery, walkShare, walkSub, walkTitle, walkedToBoarding };

@@ -739,6 +739,7 @@ html[data-theme=dark] .rg-list li.now::before{background:var(--syung)}
 .rg-list b{min-width:0;font:400 20px/1.2 var(--round);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:font-size .6s ease}
 .rg-list li.now b{font-size:34px}
 .rg-list em{flex:none;padding:2px 8px;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font-style:normal;font-size:12px;font-weight:var(--weight-bold)}
+.rg-list li.gap span{position:relative;top:-8px}   /* 「환승구간 걷는 중」(갈아타기 점선 줄 · ride_card walkGap) — 점선은 위 큰 줄(72px) 가운데부터 아래 줄(40px) 가운데까지라 줄 가운데보다 8px 위가 점선 가운데(2026-12-03 사용자 「라인 기준 가운데」) */
 @media (prefers-reduced-motion:reduce){.rg-list li,.rg-list b{transition:none}}
 /* 말풍선 안 두 줄(시안 16 · 2026-11-25 사용자): 내려서 할 일 · 내릴 곳 날씨 — 정보 화면일 때만 있다 */
 .rg-more{margin:6px 0 0;font-size:var(--text-14);font-weight:var(--weight-bold);color:var(--ink);word-break:keep-all}
