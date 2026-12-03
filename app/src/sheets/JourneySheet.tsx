@@ -147,6 +147,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   const [found, setFound] = useState<{ query: string; places: Place[]; state: 'pending' | 'failed' | 'ok' }>({ query: '', places: [], state: 'ok' });
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const goSeq = useRef(0);
+  const hereSeq = useRef(0);
   const seek = useRef<{ timer: ReturnType<typeof setTimeout> | null; seq: number }>({ timer: null, seq: 0 });
 
   useEffect(() => { onMemory(last); }, [last, onMemory]);
@@ -163,6 +164,8 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const timer = setTimeout(() => inputRef.current?.focus(), 60);
     return () => clearTimeout(timer);
   }, [searching, fixedKey]);
+  // 「내 위치」 줄이 위치를 묻는 동안 출발 · 도착 · 찾는 끝 · 단계 · 때가 바뀌거나 닫히면, 늦게 온 위치는 버린다(새 선택을 덮지 않게)
+  useEffect(() => () => { hereSeq.current += 1; }, [texts, when, search.which, fixedKey, stage, done]);
   useEffect(() => {
     if (status.sr && status.text) AccessibilityInfo.announceForAccessibility(status.text);
   }, [status]);
@@ -315,8 +318,9 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   // 못 받으면(취소 · 거절 · 시간 초과) 그대로 검색에 남는다
   async function pickHere() {
     if (!here) {
+      const mine = hereSeq.current;
       const fix = await askMyLocation();
-      if (!fix) return;
+      if (!fix || mine !== hereSeq.current) return;
       picked.current.from = { lat: fix[1], lng: fix[0], name: '내 위치' };
     } else {
       picked.current.from = null;
