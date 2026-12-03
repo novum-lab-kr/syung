@@ -300,7 +300,8 @@ export interface RideMark { id:string | null; mine:boolean; bus:boolean; slide?:
 // others 의 slide: 그 열차 그림을 at 줄에서 옆 역 줄 쪽으로 옮길 몫(RideMark.slide 와 같은 뜻 · rideTrainSpots)
 export interface RideListTrains { mine:string | null; bus:boolean; others:readonly { id:string; at:number; slide?:number; name?:string }[] }
 // ahead: 이번 역(at 줄)을 떠나 다음 줄(같은 구간의 다음 역)로 가는 중 — 그리는 쪽이 다음 역에 「다음은 여기예요」(2026-11-26 사용자 안 B · 점은 움직이지 않는다 — 배터리). 역에 서 있거나 모르면 false(버스는 아직 늘 false)
-export interface RideListView { rows:RideListRow[]; at:number; ahead:boolean }
+// walking: 같은 역 지하철 갈아타기에서 탈 승강장까지 걷는 중(transferList) — 이번 줄(내린 노선의 갈아타는 역)의 「지금 여기예요」는 빼고 바로 아래 갈아타기 점선 줄 옆에 「환승구간 걷는 중」
+export interface RideListView { rows:RideListRow[]; at:number; ahead:boolean; walking?:boolean }
 export interface RideSkySpot { name:string; at:[number, number] }
 // 카드(view)의 정보 화면 목록에 누를 수 있게 그린 다른 열차인가(components/ride_card TrainMark 의 단추 — 탄 것 · 버스 · id 없는 것은 단추가 아니다)
 //  바깥(앱 다리 rideAct pick)에서 온 id 는 이것만 받는다 — 아무 id 나 받으면 기다리기에서 없는 열차로 「타는 중」이 됐다(PR #211 리뷰)
@@ -441,6 +442,8 @@ export function rideList(legs:readonly RideLeg[], index:number, where:RideWhere,
     names.forEach((name, spot) => rows.push({kind: 'stop', name, color, edge: edgeOf(spot, last), off: spot === last}));
   });
   if (at < 0) return null;
+  // 지나온 구간의 내린 역 줄(이번 줄 앞)은 「여기서 내려요」 표를 뺀다 — 이미 내렸다(2026-12-03 사용자 「석계역 1호선으로 갈아탔는데 6호선 석계역에서도…」)
+  rows.forEach((row, order) => { if (order < at && row.kind === 'stop') row.off = false; });
   const ahead = !!where.ahead && nextIsStop(rows, at);
   if (trains) {
     const mark = (row:number, item:RideMark) => { const target = rows[row]; if (target?.kind === 'stop') target.marks = [...target.marks ?? [], item]; };
@@ -454,6 +457,18 @@ export function rideList(legs:readonly RideLeg[], index:number, where:RideWhere,
     if (othersFrom >= 0) for (const other of trains.others) if (othersFrom + other.at !== mineRow) mark(othersFrom + other.at, {id: other.id, mine: false, bus: trains.bus, ...(other.slide ? {slide: other.slide} : {}), ...(other.name ? {name: other.name} : {})});
   }
   return {rows, at, ahead};
+}
+// 지하철에서 내려 같은 역에서 지하철로 갈아타는 기다리기의 목록(2026-12-03 사용자 — 6호선 석계 → 1호선 석계): index = 탈 구간(바로 앞 구간도 지하철일 때만 · 아니면 null)
+//  탈 승강장까지 걷는 중(walkS > 0)이면 이번 줄 = 내린 노선의 갈아타는 역 · 「여기서 내려요」 표는 빼고(이미 내렸다) walking(「환승구간 걷는 중」)
+//  승강장에 닿았으면(walkS 0 — waitText 「승강장 도착」과 같은 때) 이번 줄 = 탈 노선의 그 역(「지금 여기예요」)
+export function transferList(legs:readonly RideLeg[], index:number, walkS:number, namesOf:(leg:RideTrainLeg | RideBusLeg) => readonly string[] | null, colorOf:(leg:RideTrainLeg | RideBusLeg) => string):RideListView | null {
+  const previous = legs[index - 1], leg = legs[index];
+  if (previous?.type !== 'ride' || leg?.type !== 'ride') return null;
+  if (walkS <= 0) return rideList(legs, index, {now: leg.from, next: null}, namesOf, colorOf);
+  const list = rideList(legs, index - 1, {now: previous.to, next: null}, namesOf, colorOf);
+  if (!list) return null;
+  const rows = list.rows.map((row, order) => order === list.at && row.kind === 'stop' ? {...row, off: false} : row);
+  return {...list, rows, walking: true};
 }
 // 목록의 다른 열차를 누르면 바로 바꾸지 않고 묻는 팝업 글(2026-11-26 사용자 「탑승한 지하철 바꿀 거냐고 물어볼까?」): [바꾸기]일 때만 바꾼다 · 이름을 모르면 이름 줄 없이
 export function rideSwapAsk(name:string | null | undefined):{ title:string; name:string | null; yes:string; no:string } {

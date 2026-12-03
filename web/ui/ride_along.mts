@@ -8,7 +8,7 @@ import { serverUrl } from '../lib/server_url.mts';
 import type { RideAlertSink } from './ride_alerts.mts';
 import {
   BAD_FIX_M, BOARD_GIVE_UP_MS, DEST_NEAR_M, NEAR_HOLD_MS, NEAR_M, OFF_M, RUN_S, STATION_ACCESS_S, catchFromS, ringSwapAhead,
-  arrivalFits, arrivedEarly, mapArrived, stillComing, ringEnded, ringSuccessor, RING_SWAP_STATION, catchable, rideAlerts, rideList, arriveOutcome, boardNow, characterOf, leftBehind, lostUnderground, nearBoarding, walkedToBoarding, nearestM, pickedArrived, doneParts, doneSub, rideEndSpot, leftStation, legOverByTime, walkOverByTime, measuredPace, metres, onPath, onPathFrom, pickedLeft, offFixes, rideOver, rideAhead, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, shouldReroute, rideSub, rideTalk, stayedFixes, rideTitle, reached, splitPath, stopsLeft, stopsLeftByTime,
+  arrivalFits, arrivedEarly, mapArrived, stillComing, ringEnded, ringSuccessor, RING_SWAP_STATION, catchable, rideAlerts, rideList, transferList, arriveOutcome, boardNow, characterOf, leftBehind, lostUnderground, nearBoarding, walkedToBoarding, nearestM, pickedArrived, doneParts, doneSub, rideEndSpot, leftStation, legOverByTime, walkOverByTime, measuredPace, metres, onPath, onPathFrom, pickedLeft, offFixes, rideOver, rideAhead, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, shouldReroute, rideSub, rideTalk, stayedFixes, rideTitle, reached, splitPath, stopsLeft, stopsLeftByTime,
   transferS, waitText, waitTitle, boardWalkS, walkLeftM, walkLeftS, walkLengthM, walkPaceRatio, walkSub, walkTitle, rideFixView, rideTrainSpots, boardedPick,
   type LngLat, type RideFixAct, type RideBusLeg, type RideCardView, type RideWhere, type RideLeg, type RideStep, type RideTrainLeg,
 } from '../lib/ride-along.mts';
@@ -563,12 +563,11 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       const card = {...base, title: asked.title ?? waitTitle(transit), say: asked.say ?? said.say, sub: said.sub, fix: asked.fix};
       // 지하철에서 내려 바로 지하철로 갈아타는 동안만(앞 탈 것 · 다음 탈 것 둘 다 지하철 — 다음이 버스면 위에서 이미 지도로 나갔다 · 사이 걷기 구간 없음) 지도 대신 정보 화면 그대로 — 역 안이라 위치를 못 받아 지도에 제대로 못 그린다(2026-11-26 사용자).
       // 이번 역 줄 = 갈아타는 역(내린 구간의 마지막 역) · 말풍선은 기다리기 카드 글 그대로(talk 없음)
-      const previous = legAt(current.leg - 1);
-      const stops = previous?.type === 'ride' ? rideList(ride.legs, current.leg - 1, {now: previous.to, next: null}, stopNames, legColor) : null;
+      // 승강장까지 걷는 동안은 내린 노선의 갈아타는 역 줄에 「환승구간 걷는 중」 · 승강장에 닿으면 탈 노선의 그 역 줄에 「지금 여기예요」(lib/ride-along transferList — 2026-12-03 사용자)
+      //  이미 내렸으니 갈아타는 역 줄의 「여기서 내려요」 표는 뺀다(2026-11-26 사용자 — 타는 중의 내릴 역 표는 그대로)
+      const stops = transferList(ride.legs, current.leg, waitWalkS(), stopNames, legColor);
       if (!stops || ride.choosing) return card;   // 고르는 중에는 지도(정보 화면을 걷는다)
-      // 이미 내렸으니 갈아타는 역 줄의 「여기서 내려요」 표는 뺀다(2026-11-26 사용자 — 타는 중의 내릴 역 표는 그대로)
-      const rows = stops.rows.map((row, order) => order === stops.at && row.kind === 'stop' ? {...row, off: false} : row);
-      return {...card, info: {talk: null, list: {...stops, rows}}};
+      return {...card, info: {talk: null, list: stops}};
     }
     const {left, where} = rideProgress(transit);
     // 이번 역(정류장)을 알 때만 지도 대신 정보 화면 — 모르면(탄 열차가 지도에 없음 · 버스 위치 없음) 지도 그대로(2026-11-25 사용자 결정) · 고르는 중에는 지도(정보 화면을 걷는다)

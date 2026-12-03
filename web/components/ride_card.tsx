@@ -238,19 +238,21 @@ function RideList({ list, pick }:{ list:RideListView; pick?:(mark:RideMark) => v
   // 그 줄 역 점 → slide 쪽 옆 줄 역 점 거리(두 줄 높이의 반씩 — 큰 줄(focus)은 72px · syung.css .rg-list li.now)
   const rowPx = (order:number) => order === focus ? FOCUS_ROW_PX : LIST_ROW_PX;
   const slideStep = (order:number, slide = 0) => (rowPx(order) + rowPx(order + Math.sign(slide))) / 2;
+  // 같은 역 갈아타기로 승강장까지 걷는 중: 이번 줄 위 작은 글 없이, 바로 아래 갈아타기 점선 줄 옆에 「환승구간 걷는 중」(2026-12-03 사용자 「라인 옆에」)
+  const walkGap = list.walking ? list.rows.findIndex((row, order) => order > focus && row.kind === 'gap') : -1;
   return <div class="rg-list-box"><div class="rg-list" ref={box} onScroll={measure} onTransitionEnd={measure} onTouchStart={() => { touching.current = true; }} onTouchEnd={release} onTouchCancel={release}>
     {headColor && <RideHatch color={headColor} past={focus > 0} />}
     <ol class={focus > 0 ? 'head-past' : undefined} style={headColor ? `--rg-head:${headColor}` : undefined}>
       {list.rows.map((row, order) => {
         const tail = order === last;   // 마지막 줄 선은 목록 끝(아래 끝 그림)까지 이어 긋는다
-        if (row.kind === 'gap') return <li class={`gap${pastClass(order)}`} />;   // 갈아타기 줄은 점선만(글 없음 · 2026-11-26 사용자)
+        if (row.kind === 'gap') return <li class={`gap${pastClass(order)}`}>{order === walkGap && <span><em>환승구간 걷는 중</em></span>}</li>;   // 갈아타기 줄은 점선만(글 없음 · 2026-11-26 사용자) — 걷는 중만 배지
         if (row.kind === 'leg') return <li class={`leg${pastClass(order)}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}`}><b>{row.text}</b></li>;
         const now = order === focus, marks = row.marks ?? [], others = marks.filter(mark => !mark.mine);
         let note = order === 0 ? '여기서 탔어요' : '지금 여기예요';
         if (list.ahead) note = '다음은 여기예요';
         return <li class={`stop${now ? ' now' : ''}${pastClass(order)}${row.edge ? ` ${row.edge}` : ''}${marks.length ? ' marked' : ''}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}`} aria-current={now ? 'step' : undefined}>
           {marks.map(mark => <TrainMark key={mark.id ?? 'mine'} mark={mark} color={row.color} pick={pick} order={others.indexOf(mark)} count={others.length} step={slideStep(order, mark.slide)} />)}
-          {now && <small>{note}</small>}
+          {now && !list.walking && <small>{note}</small>}
           <span><b>{row.name}</b>{row.off && <em>여기서 내려요</em>}</span>
         </li>;
       })}

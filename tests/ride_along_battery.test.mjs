@@ -226,7 +226,7 @@ test('정보 화면: 지하철에서 내려 바로 지하철로 갈아타는 기
     {kind: 'stop', name: '시청', color: '#888', edge: 'first', off: false}, {kind: 'stop', name: '서울역', color: '#888', edge: 'last', off: false},   // 이미 내렸다 — 「여기서 내려요」 표 없음
     {kind: 'gap'},
     {kind: 'stop', name: '서울역', color: '#888', edge: 'first', off: false}, {kind: 'stop', name: '남영', color: '#888', edge: 'last', off: true},
-  ], at: 1, ahead: false}});
+  ], at: 1, ahead: false, walking: true}}, '승강장까지 걷는 중 — 내린 노선 갈아타는 역 줄에 「환승구간 걷는 중」');
   assert.equal(rideAlong.infoScreen, true);
   assert.deepEqual(calls.info, [true], '내리고 갈아타는 사이에 지도 그리기를 되돌리지 않는다');
   fix(SEOUL);   // 역 안에서 위치가 한 번 와도(화면 가장자리 쪽) 덮인 지도를 옮기지 않는다

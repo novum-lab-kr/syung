@@ -313,6 +313,24 @@ test('rideList: 구간마다 역을 다 적고 갈아타기 줄을 사이에 · 
   assert.equal(rideList(legs, 1, {now: '강남', next: null, ahead: true}, leg => names.get(leg) ?? null, () => '#111').ahead, false);
 });
 
+test('rideList · transferList: 같은 역 지하철 갈아타기 — 걷는 중은 내린 노선 역 줄에 walking · 승강장에 닿으면 탈 노선 역 줄 · 지나온 내린 역 표는 뺀다(2026-12-03 석계)', async () => {
+  const {rideList, transferList} = await import('../web/lib/ride-along.mts');
+  const names = new Map(), train = (line, stops) => { const leg = {type: 'ride', line, from: stops[0], to: stops.at(-1), departs: '08:00', arrives: '08:10', direction: null, stops: stops.length - 1, wait: 0, stations: []}; names.set(leg, stops); return leg; };
+  const legs = [train('6호선', ['태릉입구', '석계']), train('1호선', ['석계', '신이문'])], namesOf = leg => names.get(leg) ?? null, color = leg => leg.line === '6호선' ? '#c60' : '#03c';
+  const walking = transferList(legs, 1, 90, namesOf, color);
+  assert.equal(walking.at, 1);
+  assert.equal(walking.walking, true);
+  assert.deepEqual(walking.rows.map(row => row.kind === 'stop' ? [row.name, row.off] : row.kind), [['태릉입구', false], ['석계', false], 'gap', ['석계', false], ['신이문', true]]);
+  const arrived = transferList(legs, 1, 0, namesOf, color);
+  assert.equal(arrived.at, 3, '승강장 도착 — 탈 노선(1호선) 석계 줄');
+  assert.equal(arrived.walking, undefined);
+  assert.deepEqual(arrived.rows.map(row => row.kind === 'stop' ? [row.name, row.off] : row.kind), [['태릉입구', false], ['석계', false], 'gap', ['석계', false], ['신이문', true]]);
+  // 갈아탄 뒤 타는 중도 6호선 석계 「여기서 내려요」 없음(신이문은 그대로)
+  const riding = rideList(legs, 1, {now: '석계', next: '신이문'}, namesOf, color);
+  assert.deepEqual(riding.rows.map(row => row.kind === 'stop' && row.off), [false, false, false, false, true]);
+  assert.equal(transferList([{type: 'walk', seconds: 60, metres: 60}, legs[1]], 1, 90, namesOf, color), null, '앞 구간이 지하철이 아니면 null');
+});
+
 test('rideAhead: 이번 역을 떠난 뒤에만 다음 역으로 가는 중 · 서 있거나 예측에 없으면 false', async () => {
   const {rideAhead} = await import('../web/lib/ride-along.mts');
   const track = dist => ({seqIds: [201, 202, 203], cum: [0, 1000, 2000], dist});
