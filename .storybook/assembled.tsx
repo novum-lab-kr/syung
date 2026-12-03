@@ -217,7 +217,7 @@ const ACCOUNT:Record<string, AssembledScreen> = {
 export const JOURNEY_PLANS = routeAnswer.plans as unknown as Plan[];
 const durationOf = (minutes:number) => minutes >= 60 ? { hours: Math.floor(minutes / 60), minutes: minutes % 60 } : { hours: null, minutes };
 const planView = (plan:Plan) => ({
-  aria: `${plan.tag || '경로'} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`, duration: durationOf(plan.minutes), arrive: `${plan.leaveBy} → ${plan.arrives}`, tags: planTags(plan),
+  aria: `${planTags(plan).join(', ') || '경로'} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`, duration: durationOf(plan.minutes), arrive: `${plan.leaveBy} → ${plan.arrives}`, tags: planTags(plan),
   track: trackParts(plan, COLORS), meta: `환승 ${plan.transfers}번 · 걷기 ${plan.walkMinutes}분`, live: plan.legs.some(leg => 'realtime' in leg && leg.realtime),
   steps: routeSteps(plan.legs as unknown as StepLeg[], { from: FROM, to: TO }, COLORS, { start: plan.leaveBy, end: plan.arrives }),
 });
