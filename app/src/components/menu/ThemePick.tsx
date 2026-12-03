@@ -1,4 +1,5 @@
-// 메뉴 첫 단계의 테마 칸: web/ui/settings_menu.tsx ThemePick + syung.css .sun-path · .theme-seg · .theme-note + map/theme.mts .sun-temp · 겹 차례.
+// 메뉴 첫 단계의 테마 칸: web/ui/settings_menu.tsx ThemePick + syung.css .sun-path · .theme-seg + map/theme.mts .sun-temp · 겹 차례.
+// 테마 단추 밑 안내 줄(웹 .theme-note 「지금은 라이트 · 17:14 해 지면 다크로」)은 앱에서 뺀다(사용자 2026-12-03) — 다리의 ThemeState.note 는 받기만 한다.
 // 겹: 하늘 < 구름(Lottie) < 해 · 달 < 산 · 빌딩 < 지하철(Lottie) < 떨어지는 것(Lottie). 그림 글자 · 움직임 이름 · 문장은 지도가 다리로 준다(앱이 새로 만들지 않는다).
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -13,7 +14,6 @@ const CHOICES: readonly (readonly [ThemeChoice, string])[] = [['auto', '자동']
 // 웹 CSS 에 글자로 적힌 색(토큰에 없다 — syung.css .sun-times · theme.mts .sun-temp)
 const SKY_TEXT = { day: { times: '#4a3d00', temp: '#2b3a55', shadow: { textShadowColor: 'rgba(255,255,255,.7)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 0 } }, night: { times: '#e6edf5', temp: '#fff', shadow: { textShadowColor: 'rgba(0,0,12,.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 } } };
 const STILL_TRAIN = /<g class="sky-still-train">[\s\S]*?<\/g>/;
-const NOTE = /^지금은 (다크|라이트)( · .*)$/;   // 자동일 때 웹은 테마 이름만 굵게(theme.mts themeNote)
 
 function Sky({ sky }: { sky: SkyState }) {
   const font = useTheme().font.body;
@@ -40,7 +40,6 @@ function Sky({ sky }: { sky: SkyState }) {
 
 export function ThemePick({ sky, state, onChoose }: { sky: SkyState | null; state: ThemeState | null; onChoose(choice: ThemeChoice): void }) {
   const theme = useTheme();
-  const noteParts = state?.note.match(NOTE);
   const icon = (choice: ThemeChoice, color: string) => {
     if (choice === 'auto') return <ThemeAutoIcon size={18} color={color} />;
     return choice === 'light' ? <ThemeLightIcon size={18} /> : <ThemeDarkIcon size={18} />;
@@ -62,9 +61,6 @@ export function ThemePick({ sky, state, onChoose }: { sky: SkyState | null; stat
           );
         })}
       </View>
-      <Text accessibilityLiveRegion="polite" style={[styles.note, { color: theme.color.secondary, fontFamily: theme.font.body }]}>
-        {noteParts ? <>지금은 <Text style={[styles.noteBold, { color: theme.color.ink }]}>{noteParts[1]}</Text>{noteParts[2]}</> : state?.note}
-      </Text>
     </>
   );
 }
@@ -74,10 +70,8 @@ const styles = StyleSheet.create({
   temp: { position: 'absolute', right: 12, top: 7, fontFamily: 'Jua_400Regular', fontSize: 17, lineHeight: 17 },
   times: { position: 'absolute', left: 12, right: 12, bottom: 5, flexDirection: 'row', justifyContent: 'space-between' },
   time: { fontSize: tokens.text[12], fontWeight: tokens.weight.bold, fontVariant: ['tabular-nums'] },
-  seg: { flexDirection: 'row', marginHorizontal: tokens.space[1], padding: tokens.space[1], borderRadius: tokens.radius.pill },
+  seg: { flexDirection: 'row', marginHorizontal: tokens.space[1], marginBottom: tokens.space[1], padding: tokens.space[1], borderRadius: tokens.radius.pill },   // 아래 4 + 다음 칸 구분선 위 8
   button: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6, borderRadius: tokens.radius.pill },
   label: { fontSize: tokens.text[15], fontWeight: tokens.weight.bold },
   check: { fontSize: tokens.text[13], fontWeight: tokens.weight.bold },
-  note: { marginTop: 10, marginHorizontal: 10, marginBottom: 2, fontSize: tokens.text[13], lineHeight: 19.5 },
-  noteBold: { fontWeight: tokens.weight.bold },
 });

@@ -1,7 +1,7 @@
 // 회원 화면 공용 조각: 서랍 껍데기(웹 .settings-panel · .menu-head) · 아래에서 올라오는 시트(.login-sheet) · 프로필 얼굴 · 칸 제목.
 import { router, useFocusEffect, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Animated, Easing, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SERVER_ORIGIN } from '../config';
 import { MAP_ORIGIN } from '../map/source';
@@ -34,6 +34,44 @@ const PAGE_FROM = 28;   // @keyframes menu-in
 const [x1, y1, x2, y2] = tokens.ease.standard;
 const STANDARD = Easing.bezier(x1, y1, x2, y2);
 const reducedNow = () => AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
+// 지도와 함께 보는 시트(경로 선택)의 두 높이: 처음 42%(위 58% 는 지도) ↔ 손잡이를 위로 끌면 72%(웹 길찾기 결과 시트 .tall 과 같은 몫)
+const MAP_LOW = 0.42;
+const MAP_HIGH = 0.72;
+const MAP_MS = tokens.duration[260];
+
+// 손잡이로 시트 높이를 두 단계 사이에서 바꾼다(웹 sheet.mts 휴대폰 경로 결과 시트 규칙: 높이 차의 30% 넘게 또는 빠르게(0.6 px/ms · 24 넘게) 끌면 바뀐다).
+// 누르면 바꾼다(닫기는 머리줄 ✕ · ‹ 가 한다 — 승차권 쓰던 것을 손잡이로 날리지 않게).
+function useMapSheet(onHeight?: (height: number) => void) {
+  const [area, setArea] = useState(0);
+  const [tall, setTall] = useState(false);
+  const [progress] = useState(() => new Animated.Value(0));   // 0 = 42% · 1 = 72%
+  // 처음 잰 때 · 단계가 바뀔 때 한 번 알린다(끄는 동안 장면마다 알리지 않는다 — 웹도 놓는 순간 fitRoute 한 번)
+  useEffect(() => { if (area > 0) onHeight?.(Math.round(area * (tall ? MAP_HIGH : MAP_LOW))); }, [area, tall, onHeight]);
+  const settle = useCallback((next: boolean) => {
+    setTall(next);
+    void reducedNow().then(reduced => {
+      Animated.timing(progress, { toValue: next ? 1 : 0, duration: reduced ? 0 : MAP_MS, easing: STANDARD, useNativeDriver: false }).start();
+    });
+  }, [progress]);
+  const pan = useMemo(() => {
+    const span = Math.max(1, area * (MAP_HIGH - MAP_LOW));
+    const from = tall ? 1 : 0;
+    return PanResponder.create({
+      // 손잡이 · 머리줄 어디서든 세로로 끌면 잡는다(누름은 그 안의 단추들이 받는다)
+      onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      onPanResponderGrant: () => progress.stopAnimation(),
+      onPanResponderMove: (_event, gesture) => progress.setValue(Math.min(1, Math.max(0, from - gesture.dy / span))),
+      onPanResponderRelease: (_event, gesture) => {
+        const pulled = tall ? gesture.dy : -gesture.dy;   // 지금 단계에서 반대쪽으로 끈 거리
+        const quick = Math.abs(gesture.vy) > 0.6 && pulled > 24;
+        settle(pulled > span * 0.3 || quick ? !tall : tall);
+      },
+      onPanResponderTerminate: () => settle(tall),
+    });
+  }, [area, progress, settle, tall]);
+  const top = area > 0 ? progress.interpolate({ inputRange: [0, 1], outputRange: [area * (1 - MAP_LOW), area * (1 - MAP_HIGH)] }) : null;
+  return { setArea, top, pan, toggle: () => settle(!tall), tall };
+}
 
 // 나타나기 · 사라지기 0 → 1 → 0. 동작 줄이기면 움직임 없이 바로
 function useAppear(duration: number, enabled: boolean, easing = STANDARD) {
@@ -63,7 +101,10 @@ const useStyles = makeStyles(theme => ({
   // 웹 .settings-panel.with-map: 위 58% 는 지도, 아래 42% 시트(좌우 꽉 참). 칸 여백은 .menu-body 8 뿐이다
   mapPanel: { top: '58%', left: 0, borderTopLeftRadius: tokens.radius[18], borderTopRightRadius: tokens.radius[18], borderBottomLeftRadius: 0 },
   mapBody: { paddingHorizontal: tokens.space[2] },
-  mapHead: { minHeight: 48, paddingTop: tokens.space[1], paddingBottom: tokens.space[1] },
+  mapHead: { minHeight: 48, paddingTop: 0, paddingBottom: tokens.space[1] },
+  // 손잡이(앱 아래 시트 components/Sheet.tsx 와 같은 막대 40×5 · rule 색)
+  mapGrab: { height: 18, alignItems: 'center', paddingTop: tokens.space[2] },
+  mapGrabBar: { width: 40, height: 5, borderRadius: 3, backgroundColor: theme.color.rule },
   sheetWrap: { flex: 1, justifyContent: 'flex-end' },
   sheetScrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: sheet.loginScrim },
   card: {
@@ -118,15 +159,26 @@ export function Screen({ title, children, onBack, foot, withMap, once, onPanelHe
   // 닫기는 메뉴까지 전부(웹 settingsClose · 가림막) — 패널 둘이 같은 움직임으로 함께 나가 하나로 보인다
   const close = withMap ? () => { closeMenu(); closeAll(); } : () => { closeMenu(); run(0, closeAll); };
   const slide = withMap ? null : { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [panelWidth, 0] }) }] };
+  const mapSheet = useMapSheet(onPanelHeight);
+  const head = (
+    <View style={[styles.head, withMap && styles.mapHead]}>
+      <Pressable onPress={onBack ?? goBack} hitSlop={4} accessibilityRole="button" accessibilityLabel="메뉴로 돌아가기" style={styles.back}><BackIcon color={theme.color.ink} /></Pressable>
+      <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>{title}</Text>
+      <Pressable onPress={close} hitSlop={4} accessibilityRole="button" accessibilityLabel="닫기" style={styles.close}><CloseIcon color={theme.color.secondary} /></Pressable>
+    </View>
+  );
   return (
-    <View style={styles.fill}>
+    <View style={styles.fill} onLayout={withMap ? (event => mapSheet.setArea(event.nativeEvent.layout.height)) : undefined}>
       {!withMap && <Animated.View style={[styles.scrim, under ? styles.scrimClear : null, { opacity: progress }]}><Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="닫기" /></Animated.View>}
-      <Animated.View style={[styles.panel, withMap ? styles.mapPanel : { width: panelWidth, paddingTop: insets.top }, slide]} onLayout={onPanelHeight && (event => onPanelHeight(event.nativeEvent.layout.height))}>
-        <View style={[styles.head, withMap && styles.mapHead]}>
-          <Pressable onPress={onBack ?? goBack} hitSlop={4} accessibilityRole="button" accessibilityLabel="메뉴로 돌아가기" style={styles.back}><BackIcon color={theme.color.ink} /></Pressable>
-          <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>{title}</Text>
-          <Pressable onPress={close} hitSlop={4} accessibilityRole="button" accessibilityLabel="닫기" style={styles.close}><CloseIcon color={theme.color.secondary} /></Pressable>
-        </View>
+      <Animated.View style={[styles.panel, withMap ? [styles.mapPanel, mapSheet.top && { top: mapSheet.top }] : { width: panelWidth, paddingTop: insets.top }, slide]}>
+        {withMap ? (
+          <View {...mapSheet.pan.panHandlers}>
+            <Pressable onPress={mapSheet.toggle} style={styles.mapGrab} accessibilityRole="button" accessibilityState={{ expanded: mapSheet.tall }} accessibilityLabel={mapSheet.tall ? '시트 줄이기' : '시트 늘리기'}>
+              <View style={styles.mapGrabBar} />
+            </Pressable>
+            {head}
+          </View>
+        ) : head}
         <Animated.View style={[styles.fill, { opacity: pageSlide, transform: [{ translateX: pageSlide.interpolate({ inputRange: [0, 1], outputRange: [PAGE_FROM, 0] }) }] }]}>
         <ScrollView style={styles.fill} contentContainerStyle={[styles.body, withMap && styles.mapBody, { paddingBottom: foot ? tokens.space[4] : tokens.space[4] + insets.bottom }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>{children}</ScrollView>
         {foot}
