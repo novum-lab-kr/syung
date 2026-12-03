@@ -5,6 +5,7 @@ import { freshWalk, spliceWalk, walkEnd, walkQuery } from "./ride-along.mjs";
 import { courseView } from "./course.mjs";
 import { arrivalMs } from "../map/crowd.mjs";
 // web/lib/journey-ui.mts
+var planTags = (plan) => Array.isArray(plan.tags) ? plan.tags.filter((name) => typeof name === "string" && name !== "") : plan.tag ? [plan.tag] : [];
 function arrivalStation(plan) {
 	const ride = plan.legs.filter((leg) => leg.type === "ride" || leg.type === "bus").at(-1);
 	const id = ride?.type === "ride" ? ride.stations?.at(-1) : void 0;
@@ -494,11 +495,12 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		minutes: total
 	};
 	function planView(plan) {
+		const tags = planTags(plan);
 		return {
-			aria: `${plan.tag || "경로"} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`,
+			aria: `${tags.join(", ") || "경로"} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`,
 			duration: durParts(plan.minutes),
 			arrive: `${plan.leaveBy} → ${plan.arrives}`,
-			tag: plan.tag || null,
+			tags,
 			track: trackParts(plan, colors),
 			meta: `환승 ${plan.transfers}번 · 걷기 ${plan.walkMinutes}분`,
 			live: plan.legs.some((leg) => leg.realtime),
@@ -1135,4 +1137,4 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		rideResume
 	};
 }
-export { arrivalStation, initJourney, keepPickable, routeSteps, routeTrack, soonestWhen, trackParts, wheelDate };
+export { arrivalStation, initJourney, keepPickable, planTags, routeSteps, routeTrack, soonestWhen, trackParts, wheelDate };

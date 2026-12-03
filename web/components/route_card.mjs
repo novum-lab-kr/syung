@@ -54,9 +54,12 @@ function RouteCard({ plan, index, on, hidden = false, note, onPick, onTicket, on
 						class: "jp-arr",
 						children: plan.arrive
 					}),
-					plan.tag !== null && /* @__PURE__ */ a(Chip, {
-						kind: "tag",
-						children: plan.tag
+					plan.tags.length > 0 && /* @__PURE__ */ a("span", {
+						class: "jp-tags",
+						children: plan.tags.map((name) => /* @__PURE__ */ a(Chip, {
+							kind: "tag",
+							children: name
+						}))
 					})
 				]
 			}),
