@@ -11,7 +11,20 @@ export type SessionState = { status: 'loading' } | { status: 'offline' } | { sta
 
 let state: SessionState = { status: 'loading' };
 const listeners = new Set<() => void>();
-function set(next: SessionState) { if (next.status === 'in') dropReturnNotice(); state = next; listeners.forEach(listener => listener()); }
+// 로그인이 끝났을 때 부를 곳 — 지도 화면이 길찾기 · 타고 가기를 비운다(2026-12-03 사용자 「로그아웃하면 전부 초기화」). 돌려준 함수로 뗀다
+const signedOutListeners = new Set<() => void>();
+export function whenSignedOut(listener: () => void): () => void {
+  signedOutListeners.add(listener);
+  return () => { signedOutListeners.delete(listener); };
+}
+function set(next: SessionState) {
+  if (next.status === 'in') dropReturnNotice();
+  // 로그인이 끝났다(로그아웃 · 만료 401 · 탈퇴 — 토큰이 있던 in · offline 에서 out 으로). 처음 켤 때 loading → out(비회원)은 아니다
+  const ended = next.status === 'out' && (state.status === 'in' || state.status === 'offline');
+  state = next;
+  listeners.forEach(listener => listener());
+  if (ended) signedOutListeners.forEach(listener => listener());
+}
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
 export const useSession = () => useSyncExternalStore(subscribe, () => state);
