@@ -100,7 +100,9 @@ function LogoLoop({ scene, range, still, style }: { scene: Json; range: { start:
   return <LottieView ref={player} source={scene as unknown as LottieSource} loop autoPlay={false} progress={still ? range.start / Number(scene.op) : undefined} resizeMode="contain" style={style} />;
 }
 
-const RETRY_MS = 3000, RETRY_TIMES = 10;   // 3초마다 10번(30초)까지 — 그 뒤로는 앱으로 돌아올 때만
+// 3초마다 10번(30초) 뒤에는 15초마다 · 앱으로 돌아올 때도. 예전엔 30초 뒤로는 앱으로 돌아올 때만 받아, 앱을 켜 둔 채 타면
+// 지도 서버가 잠깐 안 받은 뒤로 내릴 때까지 풍경 없이 로고만 남았다(2026-12-03 사용자 폰 「상단 애니메이션 안 나옴」 · 로고는 앞 화면이 받아 둔 것)
+const RETRY_MS = 3000, RETRY_TIMES = 10, SLOW_RETRY_MS = 15000;
 
 export function RideScenery() {
   const theme = useTheme();
@@ -123,13 +125,13 @@ export function RideScenery() {
     // 다시 받기는 retry 로만 — land · logo 가 생기면 다시 돌 일이 없다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retry]);
-  // 빠진 장면이 있으면 조금 뒤 · 앱으로 돌아올 때 다시 받는다
+  // 빠진 장면이 있으면 조금 뒤(처음엔 자주 · 그 뒤엔 드물게) · 앱으로 돌아올 때 다시 받는다
   const missing = lottie !== null && (!land || !logo);
   useEffect(() => {
     if (!missing) return undefined;
-    const timer = retry < RETRY_TIMES ? setTimeout(() => setRetry((count) => count + 1), RETRY_MS) : null;
+    const timer = setTimeout(() => setRetry((count) => count + 1), retry < RETRY_TIMES ? RETRY_MS : SLOW_RETRY_MS);
     const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') setRetry((count) => count + 1); });
-    return () => { if (timer) clearTimeout(timer); subscription.remove(); };
+    return () => { clearTimeout(timer); subscription.remove(); };
   }, [missing, retry]);
 
   const { muted, ink, syung } = theme.color;

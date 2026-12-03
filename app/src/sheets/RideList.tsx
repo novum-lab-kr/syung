@@ -10,6 +10,7 @@ import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme, type Theme } from '../theme/useTheme';
 import { CrayonSvg, wobblyLine, wobblyRing } from './Crayon';
 import { RideEdge, RideHatch, TrainArt } from './RideArt';
+import { rideListFits } from './rideListFit';
 
 const ROW_PX = 40, NOW_PX = 72;            // 줄 높이 · 이번 역 줄 높이(웹 .rg-list li)
 const LEFT = 40, RAIL_X = 50, NAME_X = LEFT + 34;   // 줄 시작(웹 .rg-list padding-left) · 노선 선 가운데 · 이름 자리
@@ -43,8 +44,8 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
   const padBottom = Math.max(0, box - seen / 2 - 36);
   const hatch = Math.min(6, pad - 56);
   // 목록이 보이는 부분(말풍선 위)에 다 들어가면 손 스크롤을 막는다 — 여백 때문에 역 두 개도 내려가 빈칸만 보였다(2026-11-30 사용자 「역 두개라 스크롤 필요없는데 스크롤되고」).
-  // 이번 역 가운데 맞추기(scrollTo)는 그대로 돈다
-  const fits = total <= seen;
+  // 이번 역 가운데 맞추기(scrollTo)는 그대로 돈다 — 그래서 그 자리에서 모든 역이 보일 때만 막는다(rideListFit.ts)
+  const fits = rideListFits({ pad, total, focusMid: (tops[focus] ?? 0) + rowPx(focus, focus) / 2, seen });
   // 같은 역 갈아타기로 승강장까지 걷는 중: 이번 줄 위 작은 글 없이, 바로 아래 갈아타기 점선 줄 옆에 「환승구간 걷는 중」 — 웹 components/ride_card.tsx 와 같다(2026-12-03 사용자 「라인 옆에」)
   const walking = !!list.walking;
   const walkGap = walking ? list.rows.findIndex((row, order) => order > focus && row.kind === 'gap') : -1;

@@ -33,6 +33,7 @@ import { eventKindCounts, eventModalView, eventRows, fetchEvents, type DayEvent 
 import type { EventKind } from '../sheets/eventKinds';
 import { setLineColors } from '../account/journey';
 import { setTicketDraft, type TicketDraft } from '../account/tickets';
+import { whenSignedOut } from '../account/session';
 import { useDevMode } from '../map/devMode';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
@@ -108,6 +109,8 @@ export default function MapScreen() {
   const rideTo = useRef('');
   // 승차권 경로 선택이 미리 그린 경로 — 길찾기 경로와 따로 둔다(나가면 지우기만 하고 되살리지 않는다)
   const previewed = useRef<{ plan: RoutePlan; bottom: number } | null>(null);
+  // 로그아웃했는데 지도가 아직 안 떠 있었다 — 다시 뜰 때 웹이 이어 가려는 타고 가기를 버린다
+  const dropRideOnReady = useRef(false);
   const routeBottom = ROUTE_BAR_SPACE + insets.bottom;
   const sentHeight = useRef(0);
   // 지도가 열차 · 내 위치를 위로 잡을 높이: 시트, 타고 가기 말풍선(정보 화면이 지도를 덮을 땐 필요 없다)
@@ -143,8 +146,11 @@ export default function MapScreen() {
         followEvents(message.prefs);
         // 웹이 타고 가기를 이어 가면 경로는 웹이 이미 그렸다 — showRoute · clearRoute(타고 가기를 끈다) · rideBegin(처음 단계부터 다시)을 보내지 않고
         // 그 경로를 그린 경로로 삼는다. 카드는 뒤이어 rideCard 로 온다
-        if (message.ride) { previewed.current = null; shownPlan.current = message.ride.plan; rideTo.current = message.ride.to; break; }
+        if (message.ride && !dropRideOnReady.current) { previewed.current = null; shownPlan.current = message.ride.plan; rideTo.current = message.ride.to; break; }
         endRideActivity();   // 이어 갈 타고 가기가 없다 — 잠금 화면에 남은 것을 치운다
+        // 로그아웃 뒤 다시 뜬 지도: 웹이 이어 간 타고 가기를 끝내(웹 이어 가기 저장도 지운다) 그 경로까지 지운다
+        if (message.ride) { map.current?.send({ type: 'rideAct', act: 'close' }); map.current?.send({ type: 'clearRoute' }); }
+        dropRideOnReady.current = false;
         if (previewed.current) map.current?.send({ type: 'showRoute', plan: previewed.current.plan, padding: { bottom: previewed.current.bottom } });
         else if (shownPlan.current) map.current?.send({ type: 'showRoute', plan: shownPlan.current, padding: { bottom: routeBottom } });
         break;
@@ -215,6 +221,20 @@ export default function MapScreen() {
   }, [routeBottom, send]);
   const dropJourney = useCallback(() => { setJourney(null); clearRoute(); }, [clearRoute]);
   const beginRide = useCallback((to: string) => { rideTo.current = to; send({ type: 'rideBegin', to }); }, [send]);
+
+  // 로그인이 끝나면(로그아웃 · 만료 · 탈퇴) 길찾기 · 타고 가기를 전부 비운다(2026-12-03 사용자 「길찾기 도중 로그아웃하면 그대로 남아」 · 「전부 초기화」).
+  // 타고 가기는 웹이 끝내야(rideAct close) 웹의 이어 가기 저장(subway-ride)까지 지워지고 rideCard null 로 앱 카드도 닫힌다.
+  // 잠금 화면 Live Activity 는 그 답을 기다리지 않고 바로 끝내 서버 장부에서도 지운다(도착 뒤 5분 남기는 「슝 도착!」까지)
+  useEffect(() => whenSignedOut(() => {
+    endRideActivity();
+    if (!ready) dropRideOnReady.current = true;
+    else if (lastRideCard.current) send({ type: 'rideAct', act: 'close' });
+    setJourney(null);
+    shownPlan.current = null;
+    previewed.current = null;
+    send({ type: 'clearRoute' });
+    setSelected((current) => (current?.kind === 'journey' ? null : current));
+  }), [ready, send]);
 
   useEffect(() => { selectedNow.current = selected; }, [selected]);
   // 앱 테마(메뉴 자동/라이트/다크)와 시스템 모양을 맞춘다 — 안 맞추면 폰이 라이트일 때 다크 앱의 상태바 시각 글자가 검정으로 남는다
