@@ -5,6 +5,7 @@
 import { h, render } from 'preact';
 import type { LngLat, Map as MapLibre } from 'maplibre-gl';
 import { SheetFrame } from '../components/sheet_frame.tsx';
+import { bindSheetGrab, growSteps, SHEET_HIGH } from './sheet_grab.mts';
 
 // 열차 계획(trains/plan)에서 이 파일이 쓰는 칸 · 선로 위 한 점(trackPoint)
 type TrainPlanLike = import('../trains/types.mts').TrainPlan;
@@ -39,7 +40,7 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
   let followBus:string|null=null,busMiss=0;   // bus: 지도에서 누른 버스를 카메라가 따라간다(2026-10-08 덕배). 끌면 멈추고 '이 버스 따라가기'로 다시
   // 몸통을 화면 조각(Preact — ui/station_sheet.tsx …)이 그렸으면 다음 것을 열 때 먼저 치운다(그 조각의 정리 함수)
   let unmountBody:(()=>void)|null=null;
-  function fillBody(fill:()=>void,source:string):number{tuck(false);sheet.classList.remove('tall');if(source!=='bus')live.busLayer?.clearSelection();const u=unmountBody;unmountBody=null;u?.();fill();sheet.hidden=false;sheet.style.transform='';sheet.style.transition='';requestAnimationFrame(()=>sheet.classList.add('open'));return ++sheetToken}   // bus: release the bus selection when another detail opens
+  function fillBody(fill:()=>void,source:string):number{tuck(false);grabCtl.reset();if(source!=='bus')live.busLayer?.clearSelection();const u=unmountBody;unmountBody=null;u?.();fill();sheet.hidden=false;sheet.style.transform='';sheet.style.transition='';requestAnimationFrame(()=>sheet.classList.add('open'));return ++sheetToken}   // bus: release the bus selection when another detail opens
   // mount: 빈 몸통에 그리고 치우는 함수를 돌려준다
   function openSheetView(mount:(body:HTMLElement)=>()=>void,source='subway'):number{return fillBody(()=>{sheetBody.textContent='';unmountBody=mount(sheetBody)},source)}
   function closeSheet():void{
@@ -52,7 +53,7 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
     const routeStays=live.journey.sheetClosed();   // 먼저 부른다: 지도에 길이 없어도 고른 곳 마커를 치우고 시트에서 나왔다고 알린다
     if(live.routeBounds&&routeStays)fitRoute(110);
     else map.easeTo({padding:{top:0,bottom:0,left:0,right:0},duration:300});
-    setTimeout(()=>{if(!sheet.classList.contains('open')){sheet.hidden=true;sheet.style.setProperty('--kb','0px');sheet.classList.remove('kb');sheet.style.removeProperty('--ps-h')}},340);   // after the .32s slide
+    setTimeout(()=>{if(!sheet.classList.contains('open')){sheet.hidden=true;sheet.style.setProperty('--kb','0px');sheet.classList.remove('kb');grabCtl.reset()}},340);   // after the .32s slide
   }
   // 사람이 닫을 때(손잡이 · Esc)만: 길찾기 시트 안의 뒤로(고른 곳의 작은 시트 → 장소 검색)면 닫지 않는다. 코드가 닫을 때(승차권 경로 보기 등)는 closeSheet 로 바로 닫는다
   function closeByHand():void{
@@ -65,37 +66,19 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
   // 앱 지도 모드: 시트는 앱(RN)에 있어 웹 시트는 늘 숨어 있다 — 숨김과 상관없이 따라가기 · 버스 선택으로만 본다
   function sheetBusy():boolean{const b=live.busLayer,working=!!(following||followBus||b?.selection?.kind==='bus'||b?.followView?.());return live.appMode?working:!sheet.hidden&&(working||!!sheetBody.querySelector('.journey'))}
   sheet.querySelector<HTMLButtonElement>('.sheet-close')!.onclick=closeByHand;
-  // The handle: drag the sheet down to close it (far or fast enough), or just tap it.
-  // 휴대폰 경로 결과 시트만 두 높이: 50% ↔ 위로 끌면 72%(.tall). 72%에서 아래로 끌면 50%까지만(닫기는 50%에서 다시 끌 때). 다른 시트는 아래로 끌기뿐
-  {const grab=sheet.querySelector<HTMLButtonElement>('.sheet-grab')!;let y0=0,t0=0,dy=0,drag=false,moved=false;
-    const LOW=.5,HIGH=.72;
-    const resizable=()=>matchMedia('(max-width:720px)').matches&&!sheet.classList.contains('kb')&&!!sheetBody.querySelector('.journey.done');
-    let sized=false,area=0,h0=0,raw=0;
-    // 장소 검색 패널: 화면의 45%(syung.css) ~ 위 한계(경로 시트와 같은 72%, 키보드가 있으면 그 위 자리) 사이에서 놓은 높이 그대로. 45%에서 아래로 끌 때만 닫기로 간다
-    let stretch=false,least=0,most=0;
-    const SEARCH_LOW=.45;
-    const putHeight=(height:string)=>{sheet.style.height=height;sheet.style.maxHeight=height};
-    grab.addEventListener('pointerdown',e=>{if(e.button)return;drag=true;moved=false;y0=e.clientY;t0=performance.now();dy=0;raw=0;sized=resizable();area=(sheet.offsetParent as HTMLElement|null)?.clientHeight??0;h0=sheet.offsetHeight;
-      stretch=!!sheetBody.querySelector('.ps');if(stretch){most=Math.min(area*HIGH,area-(parseInt(sheet.style.getPropertyValue('--kb'))||0)-8);least=Math.min(document.documentElement.clientHeight*SEARCH_LOW,most)}
-      grab.setPointerCapture(e.pointerId);sheet.style.transition='none'});
-    grab.addEventListener('pointermove',e=>{if(!drag)return;raw=e.clientY-y0;
-      if(stretch){if(Math.abs(raw)>4)moved=true;const next=Math.min(most,Math.max(least,h0-raw));if(next<=least+1)sheet.style.removeProperty('--ps-h');else sheet.style.setProperty('--ps-h',`${next}px`);dy=h0<=least+1?Math.max(0,raw):0}
-      else if(sized){if(Math.abs(raw)>4)moved=true;putHeight(`${Math.min(area*HIGH,Math.max(area*LOW,h0-raw))}px`);dy=sheet.classList.contains('tall')?0:Math.max(0,raw)}
-      else{dy=Math.max(0,raw);if(dy>4)moved=true}
-      sheet.style.transform=`translateY(${dy}px)`});
-    // 놓을 때 두 높이 중 하나로: 72% 였으면 true(닫기 판단으로 넘기지 않는다)
-    const settleHeight=():boolean=>{const tall=sheet.classList.contains('tall'),held=sheet.offsetHeight;putHeight('');
-      const pulled=tall?area*HIGH-held:held-area*LOW,quick=Math.abs(raw)/Math.max(1,performance.now()-t0)>.6;
-      if(moved&&(pulled>area*(HIGH-LOW)*.3||quick&&pulled>24)){sheet.classList.toggle('tall',!tall);if(live.routeBounds)fitRoute(area*(tall?LOW:HIGH)+30)}
-      return tall};
-    const end=()=>{if(!drag)return;drag=false;sheet.style.transition='';
-      if(stretch&&h0>least+1){sheet.style.transform='';return}   // 늘려 둔 패널을 내린 것: 45%에서 멈추고 닫지 않는다
-      if(sized&&settleHeight()){sheet.style.transform='';return}
-      const fast=dy/Math.max(1,performance.now()-t0)>.6;
-      if(moved&&(dy>Math.min(120,sheet.offsetHeight*.3)||fast&&dy>24)){sheet.style.transform='translateY(calc(105% + var(--kb,0px)))';closeByHand()}
-      else sheet.style.transform=''};
-    grab.addEventListener('pointerup',end);grab.addEventListener('pointercancel',end);
-    grab.addEventListener('click',e=>{if(moved){e.preventDefault();moved=false;return}closeByHand()})}
+  // 손잡이(ui/sheet_grab.mts 공용 규칙 — 웹 · 앱 같다): 내용이 시트보다 길면 누르거나 위로 끌어 72%(.tall)까지, 다시 누르거나 내려 끌면 처음 높이로.
+  // 처음 높이에서 내려 끌면 닫는다. 누름은 닫지 않는다(늘릴 것이 없으면 아무것도 안 한다 — 닫기는 ✕ · Esc · 내려 끌기).
+  // 처음 높이는 시트마다 CSS 그대로(내용 높이 최대 62% · 길찾기 입력 72% · 휴대폰 경로 결과 50% · 장소 검색 45%). 키보드가 떠 있으면 늘리지 않는다
+  const grabCtl=bindSheetGrab({grab:sheet.querySelector<HTMLButtonElement>('.sheet-grab')!,panel:sheet,
+    steps:()=>{if(sheet.classList.contains('kb'))return null;const area=(sheet.offsetParent as HTMLElement|null)?.clientHeight??0;
+      // 장소 검색은 글자와 상관없이 높이가 정해져 있어 72% 그대로, 나머지는 내용이 다 보이는 높이까지만(빈칸이 생기지 않게)
+      return growSteps(sheet.offsetHeight,area*SHEET_HIGH,sheetBody.querySelector('.ps')?null:sheetBody.scrollHeight-sheetBody.clientHeight)},
+    sizeTo:px=>{const v=px==null?'':`${px}px`;sheet.style.height=v;sheet.style.maxHeight=v},
+    drop:{move:dy=>{sheet.style.transform=dy?`translateY(${dy}px)`:''},close:()=>{sheet.style.transform='translateY(calc(105% + var(--kb,0px)))';closeByHand()}},
+    changed:()=>{if(live.routeBounds&&sheetBody.querySelector('.journey.done'))fitRoute(sheet.offsetHeight+30)}});
+  // 같은 시트 안에서 길찾기 단계가 바뀌면(장소 검색 → 고른 곳 → 경로 결과) 새 내용이니 처음 높이로
+  {const stage=()=>['.ps','.journey.done','.journey'].find(sel=>sheetBody.querySelector(sel))??'';
+    let last=stage();new MutationObserver(()=>{const now=stage();if(now!==last){last=now;if(sheet.classList.contains('tall'))grabCtl.reset()}}).observe(sheetBody,{childList:true,subtree:true})}
   // Phone keyboard: only the sheet rises above it. iOS scrolls or pans the page to show a focused field
   // (header and map slide off); put the page back and lift the sheet by the keyboard's height instead.
   // iOS reports the keyboard late or only once (and not at all when a still-focused field is tapped again

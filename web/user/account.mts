@@ -19,6 +19,7 @@
 import {routeTrack} from '../lib/journey-ui.mts';   // 아래 막대의 경로 띠(본체가 이미 받은 파일)
 import type {Plan, TicketDesk, TicketReturn, TicketStart} from '../lib/journey-ui.mts';
 import {ticketTime} from '../lib/place-search.mts';   // 본체가 이미 받은 파일
+import {bindSheetGrab, SHEET_HIGH} from '../ui/sheet_grab.mts';   // 아래 시트 손잡이 공용 규칙(본체가 이미 받은 파일)
 import {createTimeWheel} from '../lib/time-wheel.mts';   // 길찾기 시각 고르기와 같은 바퀴(본체가 이미 받은 파일)
 import {accountView, avatarLook, drawProviders, nameLength, NAME_MAX} from './account_view.tsx';   // 내 정보 쪽(#menuAccount) 그리기 — Preact
 import type {Me, Avatar, Stats, Session} from './account_view.tsx';
@@ -604,58 +605,25 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     previewed = null;
     routeMap?.clear(plan);
   }
-  // 휴대폰 경로 시트 위 손잡이(2026-12-03 — 앱 경로 선택 시트와 같은 동작): 화면의 42% ↔ 72%(.tall).
-  // 위로 끌거나 누르면 늘리고, 늘린 채 아래로 끌거나 누르면 처음 높이로. 누름은 닫기가 아니다(닫기는 머리줄 ✕ · ‹).
+  // 휴대폰 경로 시트 위 손잡이(2026-12-03 — 아래 시트와 같은 공용 규칙 ui/sheet_grab.mts · 앱 경로 선택 시트와 같다): 화면의 42% ↔ 72%(.tall).
+  // 늘 늘릴 수 있다(목록이 42% 에서는 거의 안 보인다). 누름은 높이 바꾸기, 닫지 않는다(닫기는 머리줄 ✕ · ‹ — drop 없음).
   // 데스크톱(오른쪽 서랍)에서는 CSS 가 숨긴다. 높이를 바꾸면 지도에 그린 길을 새 시트 높이만큼 다시 띄운다.
   const routeGrab = document.createElement('button');
   routeGrab.type = 'button'; routeGrab.className = 'panel-grab'; routeGrab.title = '끌거나 눌러서 높이 바꾸기';
-  routeGrab.setAttribute('aria-label', '경로 목록 높이 바꾸기'); routeGrab.setAttribute('aria-expanded', 'false');
+  routeGrab.setAttribute('aria-label', '경로 목록 높이 바꾸기');
   routePanel.prepend(routeGrab);
-  {
-    const LOW = .42, HIGH = .72;
-    let startY = 0, startTop = 0, startAt = 0, pulled = 0, dragging = false, moved = false;
-    // top 전환은 높이를 바꾸거나 끌던 시트가 제자리로 갈 때만(syung.css .resizing .26s)
-    let resizeTimer:ReturnType<typeof setTimeout> | undefined;
-    const easeTop = (after?:() => void) => {
-      routePanel.classList.add('resizing'); clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { routePanel.classList.remove('resizing'); after?.(); }, 300);
-    };
-    const setTall = (tall:boolean) => {
-      if (routePanel.classList.contains('tall') === tall) return;
-      easeTop(previewPlan);   // 높이가 다 바뀐 뒤 지도의 길을 다시 맞춘다
-      routePanel.classList.toggle('tall', tall); routeGrab.setAttribute('aria-expanded', String(tall));
-    };
-    routeGrab.addEventListener('pointerdown', e => {
-      if (e.button || !narrow.matches) return;
-      dragging = true; moved = false; startY = e.clientY; startAt = performance.now(); pulled = 0;
-      startTop = routePanel.getBoundingClientRect().top;
-      routeGrab.setPointerCapture(e.pointerId); routePanel.style.transition = 'none';
-    });
-    routeGrab.addEventListener('pointermove', e => {
-      if (!dragging) return;
-      pulled = e.clientY - startY;
-      if (Math.abs(pulled) > 4) moved = true;
-      const area = innerHeight, top = Math.min(area * (1 - LOW), Math.max(area * (1 - HIGH), startTop + pulled));
-      routePanel.style.top = `${top}px`;
-    });
-    // 놓을 때 두 높이 중 하나로: 두 높이 사이의 30% 넘게 끌었거나 빠르게 24px 넘게 끌었으면 바꾼다
-    const end = () => {
-      if (!dragging) return;
-      dragging = false; routePanel.style.transition = '';
-      if (!moved) { routePanel.style.top = ''; return; }
-      easeTop(); routePanel.style.top = '';
-      const tall = routePanel.classList.contains('tall'), toward = tall ? pulled : -pulled;
-      const quick = Math.abs(pulled) / Math.max(1, performance.now() - startAt) > .6;
-      if (toward > innerHeight * (HIGH - LOW) * .3 || quick && toward > 24) setTall(!tall);
-    };
-    routeGrab.addEventListener('pointerup', end); routeGrab.addEventListener('pointercancel', end);
-    routeGrab.addEventListener('click', e => { if (moved) { e.preventDefault(); moved = false; return; } setTall(!routePanel.classList.contains('tall')); });
-  }
+  const ROUTE_LOW = .42;
+  const routeGrabCtl = bindSheetGrab({
+    grab: routeGrab, panel: routePanel,
+    steps: () => (narrow.matches ? {low: innerHeight * ROUTE_LOW, high: innerHeight * SHEET_HIGH} : null),
+    sizeTo: px => { routePanel.style.top = px == null ? '' : `${innerHeight - px}px`; },   // 서랍은 위 끝(top)으로 높이가 정해진다
+    changed: () => previewPlan(),   // 높이가 다 바뀐 뒤 지도의 길을 다시 맞춘다
+  });
   // 경로 쪽에 들어오고 나가는 것은 서랍 · 그 쪽의 보임으로 본다(이 경로로 · ‹ · Esc · 닫기 · 바깥 누름 · 메뉴 이동이 모두 이 칸을 바꾼다)
   const routeWatch = new MutationObserver(() => {
     const on = onRoutePage();
     if (routePanel.classList.contains('with-map') !== on) routePanel.classList.toggle('with-map', on);   // (바꿀 때만 — 이 칸도 지켜본다)
-    if (!on && routePanel.classList.contains('tall')) { routePanel.classList.remove('tall'); routeGrab.setAttribute('aria-expanded', 'false'); }   // 다시 들어오면 처음 높이로
+    if (!on && routePanel.classList.contains('tall')) routeGrabCtl.reset();   // 다시 들어오면 처음 높이로
     if (!on) { routeSeq++; previewGone(); }   // 찾는 중이던 답은 버린다
     if (ticketFrom && !(routePanel.classList.contains('open') && !routePanel.hidden)) { const from = ticketFrom; ticketFrom = null; from.back(); }   // 길찾기에서 온 발권 화면을 서랍째 닫았다: 경로 목록으로
   });

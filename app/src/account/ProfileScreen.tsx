@@ -121,7 +121,7 @@ export function ProfileScreen() {
 
   const choiceOf = current === 'photo' && character === null;
   return (
-    <BottomSheet grabStart motion={motion} locked={saving} onClose={() => router.back()}>
+    <BottomSheet grabStart motion={motion} locked={saving} scroll={false} onClose={() => router.back()}>
       <Pressable onPress={leave} disabled={saving} accessibilityRole="button" accessibilityLabel="닫기" style={styles.close}><CloseIcon color={theme.color.ink} /></Pressable>
       <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.field}>

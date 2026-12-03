@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SERVER_ORIGIN } from '../config';
 import { answerConsent, isConsentOpen, subscribeConsent } from '../map/locationConsent';
 import { tokens } from '../theme/tokens';
@@ -62,19 +62,22 @@ function LocationConsentSheet() {
         </Animated.View>
         <Animated.View accessibilityViewIsModal onLayout={(event) => setHeight(event.nativeEvent.layout.height)} style={[styles.sheet, { backgroundColor: theme.color.paper, paddingBottom: tokens.space[7] + insets.bottom }, lift]}>
           <View style={[styles.grab, { backgroundColor: theme.color.rule }]} />
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>내 위치를 써도 될까요?</Text>
-          <Text lineBreakStrategyIOS="hangul-word" style={[styles.text, body, { color: theme.color.secondary }]}>
-            내 위치 단추 · 길찾기 출발점 · 타고 가기를 누를 때 이 기기의 위치를 받아 지도에 보여 줘요. 길찾기에 쓴 위치는 저장하지 않고, 승차권에 「내 위치」로 담을 때만 그 자리가 저장돼요.
-          </Text>
-          <Pressable accessibilityRole="button" onPress={() => answer(true)} style={({ pressed }) => [styles.button, { backgroundColor: agreeBack }, pressed && styles.pressed]}>
-            <Text style={[styles.buttonText, body, { color: theme.color.syungInk, fontWeight: tokens.weight.bold }]}>동의하고 계속</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={cancel} style={({ pressed }) => [styles.button, styles.cancel, { backgroundColor: theme.color.control }, pressed && styles.pressed]}>
-            <Text style={[styles.buttonText, body, { color: theme.color.ink, fontWeight: tokens.weight.semibold }]}>취소</Text>
-          </Pressable>
-          <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/location-terms.html`)} accessibilityRole="link" hitSlop={8} style={styles.linkBox}>
-            <Text style={[styles.link, body, { color: theme.color.muted }]}>위치기반서비스 이용약관</Text>
-          </Pressable>
+          {/* 글이 커서(큰 글씨 설정) 최대 높이를 넘으면 손잡이 아래가 안에서 스크롤한다 */}
+          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} bounces={false}>
+            <Text accessibilityRole="header" style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>내 위치를 써도 될까요?</Text>
+            <Text lineBreakStrategyIOS="hangul-word" style={[styles.text, body, { color: theme.color.secondary }]}>
+              내 위치 단추 · 길찾기 출발점 · 타고 가기를 누를 때 이 기기의 위치를 받아 지도에 보여 줘요. 길찾기에 쓴 위치는 저장하지 않고, 승차권에 「내 위치」로 담을 때만 그 자리가 저장돼요.
+            </Text>
+            <Pressable accessibilityRole="button" onPress={() => answer(true)} style={({ pressed }) => [styles.button, { backgroundColor: agreeBack }, pressed && styles.pressed]}>
+              <Text style={[styles.buttonText, body, { color: theme.color.syungInk, fontWeight: tokens.weight.bold }]}>동의하고 계속</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={cancel} style={({ pressed }) => [styles.button, styles.cancel, { backgroundColor: theme.color.control }, pressed && styles.pressed]}>
+              <Text style={[styles.buttonText, body, { color: theme.color.ink, fontWeight: tokens.weight.semibold }]}>취소</Text>
+            </Pressable>
+            <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/location-terms.html`)} accessibilityRole="link" hitSlop={8} style={styles.linkBox}>
+              <Text style={[styles.link, body, { color: theme.color.muted }]}>위치기반서비스 이용약관</Text>
+            </Pressable>
+          </ScrollView>
         </Animated.View>
       </View>
     </Modal>
@@ -85,7 +88,9 @@ function LocationConsentSheet() {
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(18,18,18,.4)' },
-  sheet: { alignItems: 'center', paddingTop: tokens.space[3], paddingHorizontal: tokens.space[6], borderTopLeftRadius: tokens.radius[27], borderTopRightRadius: tokens.radius[27], boxShadow: '0 -10px 30px rgba(23,30,24,.13)' },
+  sheet: { alignItems: 'center', paddingTop: tokens.space[3], paddingHorizontal: tokens.space[6], borderTopLeftRadius: tokens.radius[27], borderTopRightRadius: tokens.radius[27], boxShadow: '0 -10px 30px rgba(23,30,24,.13)', maxHeight: '92%' },
+  body: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 1 },
+  bodyContent: { alignItems: 'center' },
   grab: { width: 32, height: 4, borderRadius: 5, marginBottom: 23 },
   title: { fontSize: 25, textAlign: 'center', marginBottom: tokens.space[3] },
   text: { alignSelf: 'stretch', fontSize: tokens.text[14], lineHeight: 21, textAlign: 'center', marginBottom: 22 },

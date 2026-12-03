@@ -6,7 +6,7 @@ import {createCoasterTrack} from './modes/coaster/track.mts';   // 롤코 선로
 import {createCoasterGeometry} from './modes/coaster/geometry.mts';   // 롤코 길 · 언덕 계산
 import {createCoasterMotion} from './modes/coaster/motion.mts';   // 롤코 주행 속도 · 탄 거리
 import {createCoasterRide} from './modes/coaster/ride.mts';   // 롤코 1인칭 타기
-import {createBottomSheet} from './ui/sheet.mts';   // 아래 시트 · 따라가기
+import {createBottomSheet} from './ui/sheet.mts';import './ui/sheet_grab.mts';   // 아래 시트 · 따라가기 · 손잡이 공용 규칙(같은 단계에서 요청)
 import {createPopups} from './ui/popups.mts';   // 열차 · 역 정보창
 import './ui/station_sheet.tsx';import './bus/sheet_view.tsx';import './ui/journey_sheet.tsx';import './ui/train_sheet.tsx';import 'preact';import 'preact/jsx-runtime';import './components/route_card.tsx';import './components/step_list.tsx';import './components/segmented.tsx';import './components/place_search.tsx';import './components/time_field.tsx';import './lib/place-search.mts';import './lib/where_motion.mts';import './lib/time-wheel.mts';import './components/journey_when.tsx';import './components/journey_summary.tsx';import './components/chip.tsx';import './components/icons.tsx';import './components/sheet_frame.tsx';import './components/drawer.tsx';import './components/login_button.tsx';import './components/station_sheet.tsx';import './components/train_sheet.tsx';import './components/live_notice.tsx';   // (역 도착 · 버스 · 길찾기 · 열차 시트 화면 조각 · Preact · 길찾기 시트 · 아래 시트 · 검색 · 서랍이 쓰는 기초 컴포넌트: 같은 단계에서 요청)
 import './components/settings.tsx';   // (메뉴 · 설정 부품: 서랍 몸통과 같은 단계에서 요청)
