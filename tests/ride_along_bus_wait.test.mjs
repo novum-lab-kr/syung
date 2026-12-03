@@ -14,7 +14,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 const later = new Date(Date.now() + 30 * 60000), hhmm = `${String(later.getHours()).padStart(2, '0')}:${String(later.getMinutes()).padStart(2, '0')}`;
 const BUS = {type: 'bus', route: '472', from: '시청역9번출구.시청서소문2청사', to: '신사역', departs: hhmm, arrives: hhmm, toward: '신사역', stops: 8, wait: 60, path: [STOP, [126.9800, 37.5640]]};
 
-function setup() {
+function setup(extra = {}) {
   let onFix = null;
   const views = [], cars = {approach: null, atStop: new Map()}, calls = {arrivals: [], ride: [], watch: []};
   const rideAlong = createRideAlong({
@@ -31,6 +31,7 @@ function setup() {
       ride: (vehicleId, spot, riding) => { calls.ride.push([vehicleId, spot, riding]); },
       watch: routeId => { calls.watch.push(routeId); },
     },
+    ...extra,
   });
   const fix = ([longitude, latitude]) => onFix({coords: {longitude, latitude, accuracy: 10}});
   return {rideAlong, cars, calls, fix, view: () => views.at(-1)};
@@ -142,4 +143,33 @@ test('광역 노선(노선 id 없음): 정류장 도착을 노선 이름으로 �
   assert.deepEqual(calls.arrivals, [['22162', '', 'M4403']]);
   assert.equal(view().sub, '정류장 도착 · M4403번 3분 뒤 · 다음 12분 뒤');
   assert.equal(calls.watch.at(-1), null);
+});
+
+// 개발자 기록(2026-12-03 사용자 「기다리는 차 로그는 안찍어도 되려나?」): 기다리는 판정에 지켜보는 차 · 근거 한 줄(note),
+//  놓친 순간은 차를 지우기 전에 그 차 번호로 남긴다(예전엔 지운 뒤 남겨 vehicle 이 빠졌다)
+test('개발자 기록: 지켜보는 차 · 근거 한 줄을 판정에 싣고 놓친 순간은 놓친 차 번호로 남긴다', async context => {
+  const judged = [];
+  const log = {recording: false, developer: false, answered: null,
+    begin() { log.recording = true; }, gps() {}, answer() {}, end() { log.recording = false; },
+    judge: (state, info, extra) => judged.push({state, vehicle: info.vehicle ?? null, note: extra?.note ?? null, always: !!extra?.always})};
+  const {rideAlong, cars, fix} = setup({devLog: () => log});
+  context.after(() => rideAlong.stop());
+  fix(STOP);
+  // 정류장까지 걷기(길 없음 — 시각으로 넘김: 버스 출발 − 기다림이 이미 지났다) → 남은 걷기 120초인 채 기다리기
+  rideAlong.start({arrives: hhmm, legs: [{type: 'walk', seconds: 120, metres: 150, label: '정류장까지'}, {...BUS, wait: 3600}]}, '신사역');
+  fix(STOP);   // 걷기 → 기다리기
+  await settle();
+  assert.equal(judged.at(-1).state, 'wait@1');
+  cars.approach = 'BUS1'; cars.atStop.set('BUS1', false);
+  fix(STOP);
+  const watching = judged.find(entry => entry.vehicle === 'BUS1');
+  assert.equal(watching.state, 'wait@1');
+  assert.match(watching.note, /^도착 예정 \d+\.\d분 · 걸어갈 시간 1\d\d초 · 정류장에 없음$/);
+  // 아직 걸어갈 시간이 남았는데 그 차가 정류장에 들어옴 → 놓침
+  cars.atStop.set('BUS1', true);
+  fix(STOP);
+  const missed = judged.find(entry => entry.always);
+  assert.deepEqual({state: missed.state, vehicle: missed.vehicle}, {state: 'wait:missed@1', vehicle: 'BUS1'}, '놓친 차 번호');
+  assert.match(missed.note, /정류장에 있음 · 판정 missed$/);
+  assert.equal(judged.at(-1).vehicle, null, '놓친 뒤에는 지켜보는 차 없음');
 });

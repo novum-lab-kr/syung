@@ -422,13 +422,15 @@ test('본체: 앱 지도 모드면 웹 행사 칸 줄 · 목록 · 창을 안 �
 });
 
 test('다리 타고 가기: rideBegin · rideAct 칸 검사(act 는 허용 목록 · value 는 answer · fix · pick 만)', () => {
-  assert.deepEqual(parseAppMessage({type: 'rideBegin', to: ' 잠실 '}, facts), {ok: true, command: {type: 'rideBegin', to: '잠실'}});
+  assert.deepEqual(parseAppMessage({type: 'rideBegin', to: ' 잠실 '}, facts), {ok: true, command: {type: 'rideBegin', to: '잠실', from: null}});
+  assert.deepEqual(parseAppMessage({type: 'rideBegin', to: '잠실', from: ' 성수역 '}, facts).command, {type: 'rideBegin', to: '잠실', from: '성수역'}, 'from(출발 이름)은 선택 칸');
+  assert.deepEqual(parseAppMessage({type: 'rideBegin', to: '잠실', from: '  '}, facts).command, {type: 'rideBegin', to: '잠실', from: null});
   for (const act of ['close', 'detour', 'follow', 'played']) assert.deepEqual(parseAppMessage({type: 'rideAct', act, value: 'x'}, facts), {ok: true, command: {type: 'rideAct', act}});
   assert.deepEqual(parseAppMessage({type: 'rideAct', act: 'answer', value: 'not_rode'}, facts).command, {type: 'rideAct', act: 'answer', value: 'not_rode'});
   for (const value of ['boarded', 'missed', 'other', 'stay', 'undo']) assert.deepEqual(parseAppMessage({type: 'rideAct', act: 'fix', value}, facts).command, {type: 'rideAct', act: 'fix', value});
   assert.deepEqual(parseAppMessage({type: 'rideAct', act: 'pick', value: '2:2034'}, facts).command, {type: 'rideAct', act: 'pick', value: '2:2034'});
   for (const bad of [
-    {type: 'rideBegin'}, {type: 'rideBegin', to: '  '}, {type: 'rideBegin', to: 3},
+    {type: 'rideBegin'}, {type: 'rideBegin', to: '  '}, {type: 'rideBegin', to: 3}, {type: 'rideBegin', to: '잠실', from: 3},
     {type: 'rideAct'}, {type: 'rideAct', act: 'stop'}, {type: 'rideAct', act: 'toString'}, {type: 'rideAct', act: 'answer'}, {type: 'rideAct', act: 'answer', value: 'yes'},
     {type: 'rideAct', act: 'fix', value: 'jump'}, {type: 'rideAct', act: 'pick', value: ''}, {type: 'rideAct', act: 'pick', value: 3},
   ]) {
@@ -443,7 +445,7 @@ test('다리 타고 가기: rideCard 는 바뀔 때만 · rideSky 는 보낼 때
   const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
   let card = null;
   const buttons = Object.fromEntries(['close', 'detour', 'follow', 'played', 'answer', 'fix', 'pick'].map(name => [name, (...args) => done.push([name, ...args])]));
-  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, rideBegin: to => { done.push(['begin', to]); card = buttons }, rideActions: () => card}, info());
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, rideBegin: (to, from) => { done.push(['begin', to, from]); card = buttons }, rideActions: () => card}, info());
   sent.length = 0;
   const quiet = console.error;console.error = () => {};
   try { bridge.receive({type: 'rideAct', act: 'close'}) } finally { console.error = quiet }
@@ -456,7 +458,7 @@ test('다리 타고 가기: rideCard 는 바뀔 때만 · rideSky 는 보낼 때
   bridge.rideSky([127.1, 37.51], talk); bridge.rideSky([127.1, 37.51], talk);
   for (const message of [{act: 'follow'}, {act: 'answer', value: 'rode'}, {act: 'fix', value: 'missed'}, {act: 'pick', value: '2:2034'}, {act: 'close'}]) bridge.receive({type: 'rideAct', ...message});
   assert.deepEqual(sent, [{type: 'rideCard', view}, {type: 'rideCard', view: null}, {type: 'rideSky', at: [127.1, 37.51], talk}, {type: 'rideSky', at: [127.1, 37.51], talk}]);
-  assert.deepEqual(done, [['begin', '잠실'], ['follow'], ['answer', 'rode'], ['fix', 'missed'], ['pick', '2:2034'], ['close']]);
+  assert.deepEqual(done, [['begin', '잠실', null], ['follow'], ['answer', 'rode'], ['fix', 'missed'], ['pick', '2:2034'], ['close']]);
 });
 
 test('다리 타고 가기 지금 자리: rideLeg 는 바뀔 때만 · 처음부터 null 이면 안 보냄 · ready 전 값은 ready 뒤에 · 끝은 null', () => {
@@ -482,12 +484,56 @@ test('다리 타고 가기 지금 자리: rideLeg 는 바뀔 때만 · 처음부
   assert.deepEqual(fresh.map(message => message.type), ['ready'], '타고 간 적 없으면 끝도 안 보낸다');
 });
 
+test('다리 개발자 타고 가기 기록: rideLogDeveloper · rideLogSent 칸 검사', () => {
+  assert.deepEqual(parseAppMessage({type: 'rideLogDeveloper', on: true}, facts), {ok: true, command: {type: 'rideLogDeveloper', on: true}});
+  assert.deepEqual(parseAppMessage({type: 'rideLogSent', id: 'ride-log-1', status: 0}, facts), {ok: true, command: {type: 'rideLogSent', id: 'ride-log-1', status: 0}});
+  assert.deepEqual(parseAppMessage({type: 'rideLogSent', id: 'ride-log-1', status: 403}, facts).command, {type: 'rideLogSent', id: 'ride-log-1', status: 403});
+  for (const bad of [
+    {type: 'rideLogDeveloper'}, {type: 'rideLogDeveloper', on: 'yes'},
+    {type: 'rideLogSent', status: 200}, {type: 'rideLogSent', id: '', status: 200}, {type: 'rideLogSent', id: 'x'},
+    {type: 'rideLogSent', id: 'x', status: -1}, {type: 'rideLogSent', id: 'x', status: 600}, {type: 'rideLogSent', id: 'x', status: 200.5},
+  ]) {
+    const result = parseAppMessage(bad, facts);
+    assert.equal(result.code, 'bad_field', JSON.stringify(bad));
+    assert.equal(result.request, bad.type);
+  }
+});
+
+test('다리 개발자 타고 가기 기록: ready 전 rideLogDeveloper 는 마지막 값을 ready 때 · 뒤에는 바로 · rideLogSend 는 보낼 때마다', () => {
+  const sent = [], done = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.receive({type: 'rideLogDeveloper', on: false});
+  bridge.receive({type: 'rideLogDeveloper', on: true});
+  assert.deepEqual(sent, [], '앱이 회원 정보를 먼저 알아도 not_ready 로 버리지 않는다');
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, rideLogDeveloper: on => done.push(['developer', on]), rideLogSent: (id, status) => done.push(['sent', id, status])}, info());
+  bridge.receive({type: 'rideLogDeveloper', on: false});
+  bridge.receive({type: 'rideLogSent', id: 'ride-log-1', status: 200});
+  assert.deepEqual(done, [['developer', true], ['developer', false], ['sent', 'ride-log-1', 200]]);
+  sent.length = 0;
+  const events = [{kind: 'start', mode: 'bus', ride: 'map-1', t: 1}];
+  bridge.rideLogSend('ride-log-2', events); bridge.rideLogSend('ride-log-2', events);
+  assert.deepEqual(sent, [{type: 'rideLogSend', id: 'ride-log-2', events}, {type: 'rideLogSend', id: 'ride-log-2', events}]);
+  const old = [], oldMap = createAppBridge({facts, post: text => old.push(JSON.parse(text))});
+  oldMap.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  old.length = 0;
+  const quiet = console.error;console.error = () => {};
+  try { oldMap.receive({type: 'rideLogSent', id: 'x', status: 200}) } finally { console.error = quiet }
+  assert.deepEqual(old.map(message => [message.code, message.request]), [['failed', 'rideLogSent']]);
+});
+
+test('본체: 앱 지도 모드의 타고 가기 기록기 — 앱이 개발자라고 알리면 만들고 보내기는 다리로(가짜 GPS 페이지는 안 만든다)', () => {
+  assert.match(runtimeSource, /rideLogDeveloper:\(on\s*\)=>appRideLogDeveloper\(on\)/);
+  assert.match(runtimeSource, /rideLogSent:\(id\s*,status\s*\)=>\{appRideLogAnswered\?\.\(id,status\)\}/);
+  assert.match(runtimeSource, /function appRideLogDeveloper\(on\s*\)\{rideDeveloper=on;rideDeveloperKnown=true;devRideLog\?\.setDeveloper\(on\);const bridge=appBridge;if\(!on\|\|appRideLogAsked\|\|fakeGpsPage\|\|!bridge\)return;/);
+  assert.match(runtimeSource, /m\.bridgeSender\(\(id,events\)=>bridge\.rideLogSend\(id,events\)\);const log=m\.browserRideLog\(.*?,sender\.send\)/);
+});
+
 test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 글 · 날씨를 앱에(도착 연기만 웹이 그림) · 출발은 보여 준 경로로', () => {
   assert.match(runtimeSource, /drawRideCard:\(host,view,actions\)=>\{if\(appBridge\)\{appRideCard\(view,actions\);drawRideCard\(host,view\?\.arrival\?view:null,actions,map,arrivalHideMe\);return\}/, '도착(view.arrival)만 웹과 같은 지도 속 연기(2026-12-01 ㉯)');
   assert.match(runtimeSource, /cardPad:\(\)=>appBridge\?appPad:null/);
   assert.match(runtimeSource, /legState:now=>appBridge\?\.rideLeg\(now\)/, '지금 자리는 엔진 → 다리 그대로');
-  assert.match(runtimeSource, /rideBegin:\(to\s*\)=>\{const shown=journeyMap\.displayedRoute;if\(!shown\|\|shown\.busSelection/);
-  assert.match(runtimeSource, /rideAlong\.startChecked\(shown\.plan\s*,to\)/, '칸 검사는 엔진 startChecked(실제 동작 시험 tests/ride_along_app_pick.test.mjs)');
+  assert.match(runtimeSource, /rideBegin:\(to\s*,from\s*\)=>\{const shown=journeyMap\.displayedRoute;if\(!shown\|\|shown\.busSelection/);
+  assert.match(runtimeSource, /rideAlong\.startChecked\(shown\.plan\s*,to,from\)/, '칸 검사는 엔진 startChecked(실제 동작 시험 tests/ride_along_app_pick.test.mjs)');
   assert.match(runtimeSource, /rideActions:\(\)=>appRideActs/);
   // 내릴 곳 날씨: 바뀔 때만 새로 걸고(옛 것은 멈춤) 같은 곳이면 watchSky 가 주기마다 다시 받는다(#170 — 동작 시험 tests/ride_info_motion.test.mjs)
   assert.match(runtimeSource, /if\(key===appSkyKey\)return;appSkyKey=key;appSkyStop\(\);appSkyStop=\(\)=>\{\};const turn=\+\+appSkyTurn;if\(!spot\)return;/, '내릴 곳이 없어지면 멈춘 채로');

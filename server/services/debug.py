@@ -34,7 +34,9 @@ MAX_EVENTS = 1000
 SHOT_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/heic": "heic", "video/mp4": "mp4",
               "video/quicktime": "mov", "video/webm": "webm"}
 MAX_SHOT_BYTES = 40 * 1024 * 1024
-TEXT = {"ride": 40, "line": 40, "routeId": 20, "routeName": 20, "station": 60, "train": 20, "vehicle": 20, "note": 300}
+TEXT = {"ride": 40, "line": 40, "routeId": 20, "routeName": 20, "station": 60, "train": 20, "vehicle": 20, "note": 300,
+        "origin": 60, "dest": 60}   # origin · dest: 지도 타고 가기 시작(start)에 싣는 찾은 길의 출발 · 도착 이름(2026-12-03)
+JUDGE_INFO = ("mode", "line", "routeName", "station", "vehicle", "train", "note")   # recent() judges 줄에 그 판정 때 구간 정보 · 근거 한 줄(note)로 더 싣는 칸
 STATE_TEXT = 40   # judge 의 state 길이 상한
 MOTION_VALUES = 1500   # motion 한 사건의 m 길이 상한(10 Hz × 5초 × 10칸 = 500)
 NUMBER = {"t": (1.6e12, 4.1e12), "lat": (33.0, 39.0), "lng": (124.0, 132.0), "acc": (0, 1e5), "speed": (0, 100), "heading": (0, 360)}
@@ -127,7 +129,8 @@ class DebugService:
     def recent(self, day: str = "") -> dict[str, Any]:
         """그날(YYYYMMDD, 없거나 이상하면 오늘)의 탑승 기록 요약 · 기록이 있는 날 목록 · 최근 캡처.
         지도 타고 가기 기록(source "map")은 탑승마다 source · device(익명 기기 id, 개발자 회원이면 None) ·
-        judges[{t,state}](앱 판정 흐름) · answers[{t,answer}](누른 정답)를 더 싣는다 — 디버깅 페이지 기록 줄은 옛 모양 그대로.
+        judges[{t,state}](앱 판정 흐름 — 그 사건에 있으면 JUDGE_INFO 칸도) · answers[{t,answer}](누른 정답)를 더 싣는다 — 디버깅 페이지 기록 줄은 옛 모양 그대로.
+        탑승에 처음 나온 origin · dest(찾은 길의 출발 · 도착 이름)가 있으면 그 칸도 싣는다 — 없는 옛 기록은 칸 없음.
         탑승은 (device, ride) 로 묶는다 — 다른 기기가 같은 ride 글자를 보내도 섞이지 않게(device 없는 기록은 예전처럼 ride 하나로)."""
         today = datetime.fromtimestamp(self.clock(), KST).strftime("%Y%m%d")
         day = day if len(day) == 8 and day.isdigit() else today
@@ -141,8 +144,11 @@ class DebugService:
                                        "from": e["t"], "to": e["t"], "stops": 0, "gps": 0, "taps": []})
             if e.get("source") == MAP_SOURCE and "source" not in r:
                 r.update(source=MAP_SOURCE, device=e.get("device"), judges=[], answers=[])
+            for key in ("origin", "dest"):
+                if key not in r and e.get(key):
+                    r[key] = e[key]
             if e["kind"] == "judge" and "judges" in r:
-                r["judges"].append({"t": e["t"], "state": e.get("state")})
+                r["judges"].append({"t": e["t"], "state": e.get("state"), **{k: e[k] for k in JUDGE_INFO if e.get(k)}})
             elif e["kind"] == "answer" and "answers" in r:
                 r["answers"].append({"t": e["t"], "answer": e.get("answer")})
             if e["kind"] in ("arrive", "depart"):

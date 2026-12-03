@@ -1,7 +1,7 @@
 // 타고 가기 기다리기 카드 — 승강장 도착 · 열차 도착 · 지하에서 위치가 끊겨 기다리기로(계획서 2026-11-06 「기다리기 카드」)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXIT_NEAR_M, LOST_FIX_MS, LOST_NEAR_M, RUN_S, STATION_ACCESS_S, arriveOutcome, arrivedEarly, boardWalkS, lostUnderground, nearBoarding, nearestM, WAIT_EXIT_NEAR_M, WAIT_NEAR_M, walkedToBoarding, pickedArrived, waitText } from '../web/lib/ride-along.mts';
+import { EXIT_NEAR_M, LOST_FIX_MS, LOST_NEAR_M, RUN_S, STATION_ACCESS_S, arriveOutcome, arrivedEarly, boardWalkS, lostUnderground, nearBoarding, nearestM, WAIT_EXIT_NEAR_M, WAIT_NEAR_M, walkedToBoarding, pickedArrived, waitNote, waitText } from '../web/lib/ride-along.mts';
 
 const walkLeg = {type: 'walk', seconds: 300, metres: 240, label: '시청역 5번 출구까지', path: [[126.977, 37.566], [126.979, 37.566]]};
 const rideLeg = (extra = {}) => ({type: 'ride', line: '2호선', from: '시청', to: '강남', departs: '08:10', arrives: '08:40', direction: '외선', stops: 12, wait: 120, stations: [201, 202, 203], ...extra});
@@ -130,4 +130,11 @@ test('승강장 시간이 남았는데 이 역에 들어와 있는 열차는 고
   assert.deepEqual(arrivedEarly(rows, 61, '시청(1호선)'), ['0102', '0100'], '괄호 붙은 역 이름 · 1분 넘게 남음');
   assert.deepEqual(arrivedEarly(rows, 0, '시청'), [], '승강장 시간이 끝났으면 서 있는 열차를 탈 수 있다');
   assert.deepEqual(arrivedEarly(rows, 60, '시청'), [], '남은 걷기 1분(RUN_S) 이하 — 뛰어서 탈 수 있으니 빼지 않는다(2026-11-26 사용자)');
+});
+
+// 개발자 기록의 기다리기 판정 근거 한 줄(2026-12-03) — 아는 것만
+test('waitNote: 도착 예정(분) · 걸어갈 시간(초) · 탈 곳에 있음 · 판정 — 모르는 것은 뺀다', () => {
+  assert.equal(waitNote({dueS: 185, walkS: 42.4, arrived: false, outcome: null, place: '정류장'}), '도착 예정 3.1분 · 걸어갈 시간 42초 · 정류장에 없음');
+  assert.equal(waitNote({dueS: 0, walkS: 0, arrived: true, outcome: 'board', place: '역'}), '도착 예정 0.0분 · 걸어갈 시간 0초 · 역에 있음 · 판정 board');
+  assert.equal(waitNote({dueS: null, walkS: 90, arrived: null, outcome: null, place: '역'}), '걸어갈 시간 90초', '곧 올 차 · 지켜보는 차를 모르면 뺀다');
 });

@@ -45,7 +45,7 @@ interface Props {
   clearRoute(): void;
   onClose(): void;
   // 펼친 카드의 「이 길로 출발」(지금 지도에 보인 경로로 타고 가기 · to = 도착지 이름) · 「승차권 등록」(발권 화면을 채워 연다)
-  onRide(to: string): void;
+  onRide(to: string, from: string): void;   // from: 시트에 보인 출발 이름
   onTicket(draft: TicketDraft): void;
 }
 const TICKET_NO_START = '내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.';   // 웹 journey-ui 와 같은 글(펼친 카드는 길어 단추 바로 위에)
@@ -406,7 +406,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const to = last?.to.trim();
     if (!last || !plan || !to) return;
     if (last.selected !== index) pick(index);
-    onRide(to);
+    onRide(to, last.from);
   }
   // 「승차권 등록」: 출발(고른 곳 · 아니면 지금 내 위치) · 도착 · 가까운 5분 시각으로 발권 화면을 연다(웹 journey-ui ticket)
   function ticket(index: number) {

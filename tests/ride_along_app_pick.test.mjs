@@ -15,7 +15,7 @@ const CITY_HALL = [126.9770, 37.5658], SEOUL = [126.9723, 37.5563];
 // 시청(1) → 서울역(2) → 남영(3) 1호선 하행 — 탄 열차 0097 · 같은 방향 다른 열차 0101(남영에 서 있다)
 const MINE = '1호선:0097', OTHER = '1호선:0101';
 
-function setup(context) {
+function setup(context, extra = {}) {
   let onFix = null, clock = Date.now();
   context.mock.timers.enable({apis: ['setInterval']});
   const realNow = Date.now, realFetch = globalThis.fetch, views = [], acts = [], legs = [], dist = new Map([[MINE, 0], [OTHER, 3000]]);
@@ -31,6 +31,7 @@ function setup(context) {
     otherFollow: {active: () => false, stop() {}}, reroute: async () => null, exitsOf: () => [], busStopAt: () => null,
     bus: {board: () => null, arrivals: async () => null, approach: () => null, atStop: () => null, ride() {}, watch() {}},
     legState: now => legs.push(now),
+    ...extra,
   });
   context.after(() => { rideAlong.stop(); Date.now = realNow; globalThis.fetch = realFetch; });
   const fix = ([longitude, latitude]) => onFix({coords: {longitude, latitude, accuracy: 10}});
@@ -112,4 +113,17 @@ test('지금 자리(앱 다리 rideLeg · 서버 leg · step · trainNo): 걷기
   assert.deepEqual(legs.at(-1), {leg: 1, step: 'ride', trainNo: MINE});
   rideAlong.stop();
   assert.equal(legs.at(-1), null);
+});
+
+// 개발자 기록 탑승 제목 「출발 → 도착」(2026-12-03): 출발 때 찾은 길의 출발 · 도착 이름을 기록기 begin 에 넘긴다(앱 rideBegin 에 from 이 없으면 origin null)
+test('개발자 기록: start · startChecked 가 출발 · 도착 이름을 begin 에 넘긴다', async context => {
+  const begun = [], log = {begin: (info, ends) => begun.push({info, ends}), judge() {}, gps() {}, end() {}, answer() {}};
+  const {rideAlong, plan, fix} = setup(context, {devLog: () => log});
+  fix(CITY_HALL);
+  rideAlong.startChecked(plan, '남영', '시청');
+  rideAlong.start(plan, '남영');
+  await settle();
+  assert.deepEqual(begun.map(entry => entry.ends), [{origin: '시청', dest: '남영'}, {origin: null, dest: '남영'}]);
+  assert.equal(begun[0].info.mode, 'subway');
+  assert.equal(begun[0].info.line, '1호선');
 });

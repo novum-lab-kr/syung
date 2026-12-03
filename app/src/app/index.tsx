@@ -14,7 +14,7 @@ import { Menu } from '../components/menu/Menu';
 import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
-import { BRIDGE_VERSION, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
+import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
 import { endRideActivity, followRideCard, followRideLeg } from '../map/liveActivity';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
 import { BusSheet } from '../sheets/BusSheet';
@@ -33,8 +33,9 @@ import { eventKindCounts, eventModalView, eventRows, fetchEvents, type DayEvent 
 import type { EventKind } from '../sheets/eventKinds';
 import { setLineColors } from '../account/journey';
 import { setTicketDraft, type TicketDraft } from '../account/tickets';
-import { whenSignedOut } from '../account/session';
+import { bootSession, useSession, whenSignedOut } from '../account/session';
 import { useDevMode } from '../map/devMode';
+import { rideLogDeveloperOf, sendRideLog } from '../map/rideLog';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
 
@@ -119,6 +120,9 @@ export default function MapScreen() {
   const padBottom = rideCard && !rideCard.info ? rideHeight : sheetHeight;
 
   const send = useCallback((command: AppCommand) => { if (ready) map.current?.send(command); }, [ready]);
+  // 기다린 뒤(서버 답)에 보낼 때 지금도 지도가 떠 있는지 본다
+  const readyNow = useRef(false);
+  useEffect(() => { readyNow.current = ready; }, [ready]);
   const sendSheet: SendCommand = send;
 
   // 행사 자료: 단추를 켜면 받는다(껐다 켜면 다시 · 실패하면 다음에 열 때 다시)
@@ -180,6 +184,12 @@ export default function MapScreen() {
         break;
       case 'rideSky': setRideSky({ at: message.at, talk: message.talk }); break;
       case 'rideLeg': followRideLeg(message.now); break;
+      // 개발자 타고 가기 기록 묶음: 앱이 Bearer 로 보내고 상태만 돌려준다. 그사이 지도가 다시 떴으면 답하지 않는다(웹 기록기는 30초 뒤 끊김으로 보고 다시 보낸다)
+      case 'rideLogSend': {
+        const { id, events } = message;
+        void sendRideLog(events).then((status) => { if (readyNow.current) map.current?.send({ type: 'rideLogSent', id, status }); });
+        break;
+      }
       case 'view': setMapView({ lat: message.lat, lng: message.lng }); break;
       case 'busUpdate': setSelected((current) => (current?.kind === 'bus' ? { ...current, view: message.view, selection: message.selection } : current)); break;
       case 'busClosed':
@@ -222,7 +232,7 @@ export default function MapScreen() {
     send({ type: 'showRoute', plan, padding: { bottom: Math.max(routeBottom, sentHeight.current) } });
   }, [routeBottom, send]);
   const dropJourney = useCallback(() => { setJourney(null); clearRoute(); }, [clearRoute]);
-  const beginRide = useCallback((to: string) => { rideTo.current = to; send({ type: 'rideBegin', to }); }, [send]);
+  const beginRide = useCallback((to: string, from: string) => { rideTo.current = to; send(rideBeginCommand(to, from)); }, [send]);
 
   // 로그인이 끝나면(로그아웃 · 만료 · 탈퇴) 길찾기 · 타고 가기를 전부 비운다(2026-12-03 사용자 「길찾기 도중 로그아웃하면 그대로 남아」 · 「전부 초기화」).
   // 타고 가기는 웹이 끝내야(rideAct close) 웹의 이어 가기 저장(subway-ride)까지 지워지고 rideCard null 로 앱 카드도 닫힌다.
@@ -237,6 +247,14 @@ export default function MapScreen() {
     send({ type: 'clearRoute' });
     setSelected((current) => (current?.kind === 'journey' ? null : current));
   }), [ready, send]);
+
+  // 개발자 타고 가기 기록(2026-12-03): 지도가 뜰 때 · 회원이 바뀔 때 개발자 회원인지 알린다(알 때만 — rideLog.ts).
+  // 웹 기록기는 출발 때 이미 개발자인 줄 알아야 기록을 시작하니, 메뉴를 열지 않았어도 지도가 뜨면 회원 정보를 받아 둔다(토큰이 없으면 받지 않고 바로 비회원)
+  const session = useSession();
+  const rideLogDeveloper = rideLogDeveloperOf(session);
+  const sessionLoading = session.status === 'loading';
+  useEffect(() => { if (ready && sessionLoading) void bootSession(); }, [ready, sessionLoading]);
+  useEffect(() => { if (ready && rideLogDeveloper !== null) send({ type: 'rideLogDeveloper', on: rideLogDeveloper }); }, [ready, rideLogDeveloper, send]);
 
   useEffect(() => { selectedNow.current = selected; }, [selected]);
   // 앱 테마(메뉴 자동/라이트/다크)와 시스템 모양을 맞춘다 — 안 맞추면 폰이 라이트일 때 다크 앱의 상태바 시각 글자가 검정으로 남는다
@@ -413,7 +431,7 @@ export default function MapScreen() {
 
         {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} /> : null}
         {ready && !selected && !barPlan && !ride && !riding ? <RouteButton onPress={() => setSelected({ kind: 'journey' })} /> : null}
-        {barPlan && !selected && !ride && !riding ? <JourneyBar plan={barPlan} colors={colors} onOpen={() => setSelected({ kind: 'journey' })} onClear={dropJourney} onGo={journey?.to.trim() ? () => beginRide(journey.to.trim()) : undefined} /> : null}
+        {barPlan && !selected && !ride && !riding ? <JourneyBar plan={barPlan} colors={colors} onOpen={() => setSelected({ kind: 'journey' })} onClear={dropJourney} onGo={journey?.to.trim() ? () => beginRide(journey.to.trim(), journey.from) : undefined} /> : null}
 
         {/* 도착(view.arrival)은 웹이 지도 속 도착 연기(MapArrival)를 그린다 — 앱 말풍선은 숨긴다(2026-12-01 사용자 ㉯ · 끝은 그대로 rideCard null) */}
         {rideCard && !rideCard.arrival ? <RideCard view={rideCard} sky={rideSky} onAct={(act) => send({ type: 'rideAct', ...act })} onDetour={rideDetour} onHeight={setRideHeight} ending={rideEnding} onEnding={setRideEnding} /> : null}
@@ -438,7 +456,7 @@ export default function MapScreen() {
           <JourneySheet colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})}
             memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }}
             onPlace={(hit) => focusPlace(hit.lat, hit.lng)} showRoute={showRoute} clearRoute={clearRoute} onClose={closeSheet}
-            onRide={(to) => { closeSheet(); beginRide(to); }} onTicket={openTicketFrom} />
+            onRide={(to, from) => { closeSheet(); beginRide(to, from); }} onTicket={openTicketFrom} />
         ) : null}
         </SheetHeightContext.Provider>
         {eventModal ? <EventModal view={eventModal} onRoute={() => eventRoute(eventModal)} onClose={() => setEventModal(null)} /> : null}

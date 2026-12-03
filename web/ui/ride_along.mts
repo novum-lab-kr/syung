@@ -15,6 +15,7 @@ import {
 import { gotOff, offTrainFixes } from '../lib/ride-along.mts';   // 내림 판정(위치로 · 2026-11-26 중화)
 import { rideLegState, type RideLegState } from '../lib/ride-along.mts';   // 앱에 넘기는 지금 자리(2026-12-01)
 import { RIDE_NO_LOCATION_SAY } from '../lib/ride-along.mts';   // 위치 없이 따라갈 때 한 줄(2026-12-03)
+import { waitNote, type WaitNoteInput } from '../lib/ride-along.mts';   // 개발자 기록의 기다리기 판정 근거 한 줄(2026-12-03)
 import type { RideAnswer, RideLog, RideLogInfo } from '../user/dev_ride_log.mts';   // 타입만(개발자 기록기는 user/account 가 개발자일 때만 받는다)
 import type { RideSaved } from '../lib/ride_resume.mts';
 import { markLocationPress } from '../user/location_consent.mts';
@@ -435,9 +436,12 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
           //  돌아온 앞 차가 정류장에 들어와도 못 봤다(2026-11-07 운영 472 추적). 들어온 차(true)는 탈지 놓칠지 가릴 때까지 그대로
           if (ride.car && bus.atStop(ride.car, board.stopId) !== true) ride.car = null;
           if (board.routeId) ride.car ??= bus.approach(board.routeId, board.stopId, ride.missed);
-          const outcome = arriveOutcome(waitWalkS(), !!ride.car && bus.atStop(ride.car, board.stopId) === true);
+          const carIn = ride.car ? bus.atStop(ride.car, board.stopId) === true : null, walkS = waitWalkS();
+          const outcome = arriveOutcome(walkS, !!carIn, 0);
+          noteWait(current.leg, {dueS: busEtaSecs(nowMs)?.[0] ?? null, walkS, arrived: carIn, outcome, place: '정류장'});
           if (outcome === 'board') { advance(); return; }
-          if (outcome === 'missed' && ride.car) { ride.missed.add(ride.car); ride.car = null; ride.missedAt = nowMs; draw(); return; }
+          // 놓침: 지우기 전에 놓친 차 번호를 기록에(지우고 나서 남기면 vehicle 이 빠졌다)
+          if (outcome === 'missed' && ride.car) { ride.missed.add(ride.car); ride.missedAt = nowMs; logJudge(true); ride.car = null; draw(); return; }
         }
         // 차를 못 봤어도 탔다: 내 위치가 버스 길을 따라 타는 곳에서 100m 넘게 나아갔다(위치 없으면 출발 시각)
         const where = spot ? busAlong(spot, leg.path) : null;
@@ -472,10 +476,12 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       // 짐작을 새 줄로 바꾸기 전에 — 고른 열차가 들어왔다(또는 올 때가 지나 줄에서 사라졌다): 승강장 시간이 끝났으면 그 순간 탄 것 · 아직이면 놓침 → 그 열차를 빼고 다음 열차로(2026-11-07 사용자 결정)
       // 고른 열차가 들어온 순간 탄 것으로 보고 타는 중 화면으로(출발을 기다리지 않는다 · 2026-11-26 사용자) — 남은 걷기 1분(RUN_S) 이하면 뛰어서 탈 수 있으니 놓침이 아니다
       //  못 탔으면 타는 중의 leftWithoutMe(다음 역 닿은 뒤 탄 역 근처 위치 연달아 3번) · 「못 탔어요」가 되돌린다
-      const outcome = arriveOutcome(walkS, pickedIn(leg) || trainGone, RUN_S);
+      const trainIn = pickedIn(leg) || trainGone, outcome = arriveOutcome(walkS, trainIn, RUN_S);
+      noteWait(current.leg, {dueS: pickedDueS ?? list?.[0]?.s ?? null, walkS, arrived: ride.due ? trainIn : null, outcome, place: '역'});
       if (outcome === 'board') { advance(); return; }
       if (outcome === 'missed' && ride.due) {
         ride.missed.add(ride.due.trainNo); ride.guessed.add(ride.due.trainNo);
+        logJudge(true);   // 놓친 열차 번호를 지우기 전에 기록에
         ride.picked = null; ride.pickedSaw = false; ride.due = null; ride.zeroSince = 0; ride.train = null;
         draw();
         return;
@@ -708,6 +714,15 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (leg?.type === 'ride') return {mode: 'subway', line: leg.line, train: ride?.train?.split(':')[1] ?? leg.trainNo ?? null, station: leg.from};
     return {mode: 'subway'};
   }
+  // 개발자 기록: 기다리는 단계의 판정 근거(waitNote) — 그 구간의 기다리기에서만 판정 줄에 싣는다
+  let waitNoteNow:{ leg:number; text:string } | null = null;
+  const noteWait = (leg:number, input:WaitNoteInput) => { waitNoteNow = {leg, text: waitNote(input)}; };
+  function logJudge(always = false) {
+    const log = ride ? devLog() : null;
+    if (!log?.recording) return;
+    const current = step(), note = current?.kind === 'wait' && waitNoteNow?.leg === current.leg ? waitNoteNow.text : null;
+    log.judge(judgeState(), logInfo(), {note, always});
+  }
   // 판정 이름: 단계(walk · wait · ride · done) + 기다리기의 속사정(missed 놓침 · back 탄 줄 알았다 되돌아옴) + @구간 번호
   function judgeState():string {
     const current = step();
@@ -769,7 +784,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     labelMode();
     pushAlerts();
     const log = ride ? devLog() : null;
-    if (log?.recording) log.judge(judgeState(), logInfo());
+    logJudge();
     // 개발자 회원만: [탔음] [안 탔음](기록은 누구나 — 2026-11-26 C안). 기다리기 · 타는 중에만 — 걷는 동안(정류장 · 역에 닿기 전 · 내린 뒤)은
     //  탈 것이 없어 누를 까닭이 없다(2026-11-26 사용자 「버스 타는 거 도착도 안 했는데 탔음 안 탔음 뜨는 게 말이 됨?」)
     const kind = step()?.kind;
@@ -831,7 +846,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   const freshRide = (plan:RidePlan, toName:string, startedMs:number):Ride => ({legs: [], arrives: plan.arrives, toName, steps: [], at: 0, startedMs, turn: 0, nearSince: 0, offFixes: 0, rerouting: false, reroutedAt: 0, detour: false, track: [],
     train: null, zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0, missed: new Set(), guessed: new Set(), stayed: 0, backed: false, busBoard: null, etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0, boardedMs: 0, settled: false, undo: null, choosing: false, waitFrom: {s: 0, at: Date.now()}, leftM: 0});
   // 「이 길로 출발」
-  function start(plan:RidePlan, toName:string) {
+  // fromName: 찾은 길의 출발 이름(개발자 기록 start 의 origin — 모르면 null · 앱 다리 rideBegin 의 from 이 없을 때)
+  function start(plan:RidePlan, toName:string, fromName:string | null = null) {
     alerts?.ask();   // 브라우저 알림 권한: 누름 안에서 묻는다(D4 — 아직 안 정했을 때만)
     stop();
     ride = freshRide(plan, toName, Date.now());
@@ -839,7 +855,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     bus.routeOnly?.(true);
     const legs = ride.legs;
     following = true; cam = null;
-    devLog()?.begin(logInfo());   // 누름 안에서(아이폰 센서 권한) — 첫 판정은 아래 draw 가 남긴다
+    devLog()?.begin(logInfo(), {origin: fromName, dest: toName});   // 누름 안에서(아이폰 센서 권한) — 첫 판정은 아래 draw 가 남긴다
     markLocationPress();   // 「이 길로 출발」(웹 누름 · 앱 다리 rideBegin 모두 손으로 누름) — 이어 가기(resume)는 부르지 않는다
     locate();
     draw();
@@ -851,10 +867,10 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   }
   // 바깥(앱 다리 rideBegin)에서 온 경로로 출발: 타고 가기에 쓸 칸이 빠졌으면 아무것도 바꾸지 않고 던진다(타던 길도 그대로 · lib ridePlanProblem)
   //  웹의 「이 길로 출발」은 서버 응답을 그대로 넘겨 start 를 바로 부른다
-  function startChecked(plan:RidePlan, toName:string) {
+  function startChecked(plan:RidePlan, toName:string, fromName:string | null = null) {
     const problem = ridePlanProblem(plan);
     if (problem) throw new Error(`타고 갈 수 없는 경로 — ${problem}`);
-    start(plan, toName);
+    start(plan, toName, fromName);
   }
   // 지도가 다시 떴다(lib/ride_resume — 앱 웹뷰가 백그라운드에서 죽어 다시 읽음 · 새로고침): 적어 둔 단계부터 이어 간다.
   //  붙든 · 탄 열차 · 탄 때 · 놓친 열차 · 승강장 걷기만 되살리고 나머지 판정 칸은 그 단계를 처음 볼 때처럼 새로 센다(그 사이 지난 일은 tick 이 따라잡는다).

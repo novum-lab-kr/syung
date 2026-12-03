@@ -3,22 +3,27 @@
 // POST /api/me/rides 로 보낸다 — 지하 · 터널에서 끊겨도 잃지 않게(관리 화면 디버깅과 같은 방식).
 // 개발자 회원이 아니면(로그인 안 함 포함) 쌓지도 보내지도 않고, 기기에 쌓여 있던 기록과 옛 기기 id 는 지운다. 기기 id 는 더 만들지 않는다.
 // 사건 모양은 서버 services/debug.py clean_event(디버깅 기록과 같은 칸 + judge{state} · answer{answer}) — 서버가 source "map" 을 붙인다.
-// 본체가 지도를 다 그린 뒤 이 파일을 받아 하나만 만들고(앱 지도 모드는 만들지 않는다),
-// 개발자 회원인지는 user/account.mts 가 알려 준다(setDeveloper) — 개발자만 센서 권한을 묻고 [탔음] [안 탔음] 을 보인다.
+// 본체가 지도를 다 그린 뒤 이 파일을 받아 하나만 만들고, 개발자 회원인지는 user/account.mts 가 알려 준다(setDeveloper) — 개발자만 센서 권한을 묻고 [탔음] [안 탔음] 을 보인다.
+// 앱 지도 모드(2026-12-03)는 앱이 다리 rideLogDeveloper 로 개발자라고 알릴 때 만들고, 보내기만 앱에 맡긴다(bridgeSender — 웹뷰는 운영에 POST 를 못 하고 토큰도 없다).
 // 브라우저 것(저장소 · fetch · 시계 · 센서)은 넘겨받아 Node 시험이 그대로 돌린다.
 
 export type RideLogMode = 'subway' | 'bus';
 export type RideAnswer = 'rode' | 'not_rode';
 // 사건마다 붙일 수 있는 탈 것 칸(서버 TEXT 칸 가운데 지도가 아는 것)
 export interface RideLogInfo { mode:RideLogMode; line?:string | null; train?:string | null; routeId?:string | null; routeName?:string | null; vehicle?:string | null; station?:string | null }
+// 찾은 길 전체의 출발 · 도착 이름(화면에 보인 그대로 — 2026-12-03 관리 화면 탑승 제목 「출발 → 도착」) · 시작 사건(start)에만 싣는다(서버가 60자로 자른다)
+export interface RideLogEnds { origin?:string | null; dest?:string | null }
+export interface RideJudgeExtra { note?:string | null; always?:boolean }
 export interface RideLogEvent extends Record<string, unknown> { kind:string; mode:RideLogMode; ride:string; t:number }
 export interface RideLog {
   // 「이 길로 출발」 누름 안에서 부른다(아이폰은 누르는 순간에만 센서 권한을 물을 수 있다 — 개발자 회원만 센서를 켠다)
-  begin(info:RideLogInfo):void;
+  begin(info:RideLogInfo, ends?:RideLogEnds):void;
   setDeveloper(on:boolean):void;   // 개발자 회원인가(user/account.mts 가 /api/me 를 받을 때마다) — 켜면 쌓인 것을 보내고, 끄면 타는 중 기록을 끝내고 기기에 쌓인 것을 지운다
   readonly developer:boolean;
   gps(coords:{ latitude:number; longitude:number; accuracy:number; speed?:number | null; heading?:number | null }):void;
-  judge(state:string, info:RideLogInfo):void;   // 같은 state 를 연달아 받으면 한 번만 남긴다
+  // 같은 state · 같은 지켜보는 차(vehicle)를 연달아 받으면 한 번만 남긴다 — 차가 비면(잠깐 못 봄) 새 줄로 보지 않는다.
+  //  note 는 그때 근거 한 줄(새 줄일 때만 실린다) · always 는 거르지 않고 남긴다(놓친 순간 — 놓친 차 번호가 지켜보던 줄과 같아도)
+  judge(state:string, info:RideLogInfo, extra?:RideJudgeExtra):void;
   answer(value:RideAnswer, info:RideLogInfo):void;
   end(note:string, info:RideLogInfo):void;   // 도착 · 그만둠 — 센서를 끄고 남은 것을 바로 보낸다
   flush():Promise<void>;   // 쌓인 것을 지금 보낸다(다시 연결 · 화면을 숨길 때)
@@ -84,7 +89,7 @@ export function createRideLog(deps:RideLogDeps):RideLog {
   const load = ():RideLogEvent[] => { try { const raw = deps.storage?.getItem(RIDE_LOG_KEY); const list:unknown = raw ? JSON.parse(raw) : []; return Array.isArray(list) ? list as RideLogEvent[] : []; } catch { return []; } };
   let queue = load(), sending = false, stopped = false;   // 쌓인 것은 개발자 회원으로 알려진 뒤에만 보낸다(setDeveloper)
   const save = () => { try { deps.storage?.setItem(RIDE_LOG_KEY, JSON.stringify(queue)); } catch { /* 저장소가 차거나 막힘: 메모리에만 두고 보낸다 */ } };
-  let ride:string | null = null, lastState = '', answered:RideAnswer | null = null, gpsAt = 0, developer = false;
+  let ride:string | null = null, lastState = '', lastVehicle = '', answered:RideAnswer | null = null, gpsAt = 0, developer = false;
   let generation = 0;   // 기록을 지울 때마다 올린다 — 보내는 도중에 지우고 새로 쌓였으면, 늦게 온 옛 응답이 새 큐를 건드리지 않게
   let lastFix:{ t:number; lat:number; lng:number; acc:number } | null = null;
   const motion:{ bins:(number | null)[][]; cur:MotionCell | null; off:(() => void) | null; turn:number } = {bins: [], cur: null, off: null, turn: 0};
@@ -157,12 +162,14 @@ export function createRideLog(deps:RideLogDeps):RideLog {
 
 
   const log:RideLog = {
-    begin(info) {
+    begin(info, ends = {}) {
       if (stopped || !developer) return;   // 개발자 회원이 아니면 기록하지 않는다
       if (ride) log.end('다시 출발', infoNow);
-      ride = `map-${deps.now()}`; lastState = ''; answered = null; gpsAt = 0; infoNow = info;
+      ride = `map-${deps.now()}`; lastState = ''; lastVehicle = ''; answered = null; gpsAt = 0; infoNow = info;
       startMotion();   // 맨 먼저(누름 안에서 권한 묻기)
-      push('start', info);
+      const names:Record<string, string> = {};
+      for (const key of ['origin', 'dest'] as const) { const name = ends[key]?.trim(); if (name) names[key] = name; }
+      push('start', info, names);
       flushing();
     },
     gps(coords) {
@@ -175,11 +182,14 @@ export function createRideLog(deps:RideLogDeps):RideLog {
         ...(typeof coords.speed === 'number' && Number.isFinite(coords.speed) ? {speed: coords.speed} : {}),
         ...(typeof coords.heading === 'number' && Number.isFinite(coords.heading) ? {heading: coords.heading} : {})});
     },
-    judge(state, info) {
+    judge(state, info, extra = {}) {
       infoNow = info;
-      if (!ride || state === lastState) return;
-      lastState = state;
-      push('judge', info, {state});
+      if (!ride) return;
+      const vehicle = info.vehicle ?? '';
+      if (!extra.always && state === lastState && (!vehicle || vehicle === lastVehicle)) return;
+      lastState = state; lastVehicle = vehicle;
+      const note = extra.note?.trim();
+      push('judge', info, note ? {state, note} : {state});
     },
     answer(value, info) {
       if (!ride) return;
@@ -213,15 +223,37 @@ export function createRideLog(deps:RideLogDeps):RideLog {
   return log;
 }
 
-// 브라우저에 붙인 기록기(본체가 하나만 만든다). forbidden: 401 · 403 이면 본체에서 떼어 낸다
+// 앱 지도 모드의 보내기: 묶음을 id 와 함께 앱에 넘기고(다리 rideLogSend) 앱의 답(rideLogSent → answered)을 HTTP 상태로 돌려준다.
+// 답이 APP_REPLY_MS 안에 안 오면(옛 앱 · 웹뷰 다시 읽음) 연결 실패(0)로 보고 다음 차례에 다시 보낸다 — 늦게 온 답은 버린다
+export const APP_REPLY_MS = 30000;
+export interface BridgeSender { send:RideLogDeps['send']; answered(id:string, status:number):void }
+export function bridgeSender(post:(id:string, events:unknown[]) => void, wait:(run:() => void, ms:number) => () => void = (run, ms) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); }):BridgeSender {
+  const pending = new Map<string, (status:number) => void>();
+  let count = 0;
+  return {
+    send(_url, init) {
+      const id = `ride-log-${Date.now().toString(36)}-${++count}`;
+      const body:unknown = JSON.parse(init.body), events = typeof body === 'object' && body !== null && Array.isArray((body as { events?:unknown }).events) ? (body as { events:unknown[] }).events : [];
+      return new Promise(done => {
+        const stop = wait(() => finish(0), APP_REPLY_MS);
+        function finish(status:number) { if (!pending.delete(id)) return; stop(); done({status}); }
+        pending.set(id, finish);
+        try { post(id, events); } catch { finish(0); }
+      });
+    },
+    answered(id, status) { pending.get(id)?.(status); },
+  };
+}
+
+// 브라우저에 붙인 기록기(본체가 하나만 만든다). forbidden: 401 · 403 이면 본체에서 떼어 낸다 · send: 앱 지도 모드는 bridgeSender 의 send(없으면 fetch)
 type AskingMotion = typeof DeviceMotionEvent & { requestPermission?:() => Promise<string> };
-export function browserRideLog(forbidden?:() => void):RideLog {
+export function browserRideLog(forbidden?:() => void, send:RideLogDeps['send'] = (url, init) => fetch(url, init)):RideLog {
   let storage:RideLogDeps['storage'] = null;
   try { storage = localStorage; } catch { /* 막힌 저장소: 메모리에만 */ }
   const hasMotion = typeof DeviceMotionEvent !== 'undefined', ask = hasMotion ? (DeviceMotionEvent as AskingMotion).requestPermission : undefined;
   const log = createRideLog({
     storage,
-    send: (url, init) => fetch(url, init),
+    send,
     now: () => Date.now(),
     every: (run, ms) => { const timer = setInterval(run, ms); return () => clearInterval(timer); },
     online: () => navigator.onLine !== false,

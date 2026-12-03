@@ -8,9 +8,12 @@
 //   지도 핀만 웹이 그린다 — 분류 거르기(setEventKind) · 그 자리로 옮기기(focusPoint) · 지도 가운데 묻기(askView → view)는 앱이 부른다
 // 타고 가기 이어 가기(2026-11-30 더하기만): ready.ride — 다시 뜬 지도가 이어 가는 타고 가기(없으면 null · ReadyRide)
 // 타고 가기 앱 카드(2026-11-30 더하기만 · ←10): 엔진(ui/ride_along)은 웹이 그대로 돌리고 카드만 앱이 그린다 — rideCard(카드 글 · 바뀔 때만 · null = 끝) ·
-//   rideSky(내릴 곳 날씨 — 웹이 받아 보낸다) / rideBegin(지금 showRoute 한 경로로 출발) · rideAct(카드 단추 — ui/ride_along RideCardActionsLike 와 1:1)
+//   rideSky(내릴 곳 날씨 — 웹이 받아 보낸다) / rideBegin(지금 showRoute 한 경로로 출발 · 2026-12-03 선택 칸 from = 출발 이름 — 개발자 기록 start 의 origin, 없으면 안 싣는다) · rideAct(카드 단추 — ui/ride_along RideCardActionsLike 와 1:1)
 // 타고 가기 지금 자리(2026-12-01 더하기만 · version 2 그대로 · 계획서 plans/feature/20261130-슝-앱-잠금화면-다이내믹아일랜드-길찾기.md): rideLeg — 구간 차례 · 단계 · 붙든 열차
 //   (앱이 Live Activity 를 서버 PUT /api/ride/activity 에 등록할 때 leg · step · trainNo 로 싣는다 · 바뀔 때만 · null = 끝 · 도착)
+// 개발자 타고 가기 기록(2026-12-03 더하기만 · version 2 그대로 · 계획서 plans/task/20261203-syung-fe-앱-지도-모드에서도-개발자-타고-가기-기록-POST-api-me-ride.md "공통 스펙"):
+//   웹뷰는 운영 서버에 POST 를 못 하고(CORS 는 GET 만) 앱 토큰은 다리에 싣지 않아 보내기는 앱이 한다 — rideLogDeveloper(앱 → 지도: 개발자 회원인가 · ready 전에 오면 ready 때 쓴다) ·
+//   rideLogSend(지도 → 앱: POST /api/me/rides 본문의 events 그대로 · id) · rideLogSent(앱 → 지도: 그 id 의 HTTP 상태 · 연결 실패는 0). 쌓기 · 다시 보내기는 웹 기록기(user/dev_ride_log)
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
@@ -91,6 +94,7 @@ export type MapMessage =
   | { type:'stationTap'; station:StationInfo }
   | { type:'trainTap'; train:TrainInfo }
   | { type:'modeChanged'; mode:string }
+  | { type:'rideLogSend'; id:string; events:unknown[] }
   | { type:'error'; code:ErrorCode; message:string; request?:string };
 // 앱 → 지도(검사를 거친 것)
 export interface RoutePadding { bottom?:number; right?:number }
@@ -112,8 +116,10 @@ export type AppCommand =
   | { type:'setEventKind'; kind:EventKind }
   | { type:'focusPoint'; lat:number; lng:number; zoom:number }
   | { type:'askView' }
-  | { type:'rideBegin'; to:string }
-  | ({ type:'rideAct' } & RideAct);
+  | { type:'rideBegin'; to:string; from:string|null }
+  | ({ type:'rideAct' } & RideAct)
+  | { type:'rideLogDeveloper'; on:boolean }
+  | { type:'rideLogSent'; id:string; status:number };
 export type ErrorCode = 'bad_message' | 'unknown_type' | 'bad_field' | 'not_ready' | 'failed';
 export type Parsed = { ok:true; command:AppCommand } | { ok:false; code:ErrorCode; message:string; request?:string } | null;
 
@@ -245,7 +251,8 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
     case 'askView': return { ok:true, command:{ type } };
     case 'rideBegin':
       if (typeof data.to !== 'string' || !data.to.trim()) return bad('to 는 목적지 이름(빈 글자 아님 — 카드 「○○까지」 · 「슝 도착!」 글에 쓴다)');
-      return { ok:true, command:{ type, to:data.to.trim() } };
+      if (data.from !== undefined && data.from !== null && typeof data.from !== 'string') return bad('from 은 출발 이름 글자(없어도 된다 — 개발자 기록의 origin)');
+      return { ok:true, command:{ type, to:data.to.trim(), from:typeof data.from === 'string' && data.from.trim() ? data.from.trim() : null } };
     case 'rideAct': {
       const act = data.act, value = data.value;
       if (isOneOf(RIDE_PLAIN_ACTS, act)) return { ok:true, command:{ type, act } };
@@ -254,6 +261,13 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (act === 'pick') return isId(value) ? { ok:true, command:{ type, act, value } } : bad('pick 의 value 는 카드 목록 열차의 id(RideMark.id)');
       return bad(`act 는 ${[...RIDE_PLAIN_ACTS, 'answer', 'fix', 'pick'].join(' · ')}`);
     }
+    case 'rideLogDeveloper':
+      if (typeof data.on !== 'boolean') return bad('on 은 참 · 거짓(개발자 회원인가)');
+      return { ok:true, command:{ type, on:data.on } };
+    case 'rideLogSent':
+      if (!isId(data.id)) return bad('id 는 rideLogSend 의 id');
+      if (!isNumber(data.status) || !Number.isInteger(data.status) || data.status < 0 || data.status > 599) return bad('status 는 HTTP 상태(연결 실패는 0)');
+      return { ok:true, command:{ type, id:data.id, status:data.status } };
     default: return { ok:false, code:'unknown_type', message:`모르는 type: ${type}`, request:type };
   }
 }
@@ -283,9 +297,12 @@ export interface BridgeActions {
   setEventKind?(kind:EventKind):void;
   focusPoint?(lat:number, lng:number, zoom:number):void;
   view?():MapView;
-  rideBegin?(to:string):void;
+  rideBegin?(to:string, from:string|null):void;
   // 지금 카드의 단추 묶음(타고 가는 중이 아니면 null — rideAct 는 failed)
   rideActions?():RideCardActionsLike | null;
+  // 개발자 타고 가기 기록: 개발자 회원인가 · 앱이 보낸 결과
+  rideLogDeveloper?(on:boolean):void;
+  rideLogSent?(id:string, status:number):void;
 }
 // 받는 곳: iOS 는 window, Android 는 document 에 message 이벤트(react-native-webview). 한 메시지가 두 번 오지 않게 각자 제 대상에서 생긴 것만
 interface MessageTargets { window:EventTarget; document:EventTarget }
@@ -322,12 +339,15 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     case 'setEventKind': need(actions.setEventKind, command.type).call(actions, command.kind); return;
     case 'focusPoint': need(actions.focusPoint, command.type).call(actions, command.lat, command.lng, command.zoom); return;
     case 'askView': { const view = need(actions.view, command.type).call(actions); reply({ type:'view', lat:view.lat, lng:view.lng, zoom:view.zoom }); return }
-    case 'rideBegin': need(actions.rideBegin, command.type).call(actions, command.to); return;
+    case 'rideBegin': need(actions.rideBegin, command.type).call(actions, command.to, command.from); return;
     case 'rideAct': {
       const card = need(actions.rideActions, command.type).call(actions);
       if (!card) throw new Error('타고 가는 중이 아니다(rideCard 가 null)');
       runRideAct(card, command);
+      return;
     }
+    case 'rideLogDeveloper': need(actions.rideLogDeveloper, command.type).call(actions, command.on); return;
+    case 'rideLogSent': need(actions.rideLogSent, command.type).call(actions, command.id, command.status);
   }
 }
 // 카드 단추 하나 → 그 카드의 일(웹 카드 단추와 같은 함수)
@@ -347,6 +367,7 @@ export const STATUS_GAP_MS = 250;   // status 는 초당 4번까지(마지막 �
 
 export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:BridgeFacts; post?:Post; targets?:MessageTargets }) {
   let actions:BridgeActions|null = null, busOpen = false;
+  let developerSoon:AppCommand|null = null;   // ready 전에 온 rideLogDeveloper(마지막 것) — 앱은 회원 정보를 지도보다 먼저 알 수 있다
   const send = (message:MapMessage):void => { try { post(JSON.stringify(message)) } catch (error) { console.error('app bridge: 보내기 실패', error) } };
   // 상태 알림: 같은 값이면 안 보낸다. ready 전에는 마지막 값만 들고 있다가 ready 뒤에 보낸다(sky · status · followChanged · rideChanged)
   const lastSent = new Map<string, string>(), waiting = new Map<string, MapMessage>();
@@ -364,7 +385,12 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     if (!parsed) return;
     if (!parsed.ok) { send({ type:'error', code:parsed.code, message:parsed.message, ...(parsed.request ? { request:parsed.request } : {}) }); return }
     const command = parsed.command;
+    if (!actions && command.type === 'rideLogDeveloper') { developerSoon = command; return }
     if (!actions) { send({ type:'error', code:'not_ready', message:'지도를 준비하는 중 — ready 를 받은 뒤 보낸다', request:command.type }); return }
+    runSafe(command);
+  }
+  function runSafe(command:AppCommand):void {
+    if (!actions) return;
     try {
       run(actions, command, send);
     } catch (error) {
@@ -383,6 +409,7 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
       lastSent.set('prefsChanged', JSON.stringify({ type:'prefsChanged', prefs:info.prefs }));
       for (const type of ['sky', 'status', 'followChanged', 'rideChanged', 'rideAlerts', 'rideLeg']) { const message = waiting.get(type); if (message) state(message) }
       waiting.clear();
+      if (developerSoon) { const command = developerSoon; developerSoon = null; runSafe(command) }
     },
     stationTap(station:MapStation):void { send({ type:'stationTap', station:stationInfo(station) }) },
     trainTap(plan:TrainPlan):void { send({ type:'trainTap', train:trainInfo(plan) }) },
@@ -419,6 +446,8 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     // 타고 가기 지금 자리(lib/ride-along rideLegState): 구간 차례 · 단계 · 붙든 열차가 바뀔 때만(null = 끝 · 도착 — 처음부터 null 이면 보내지 않는다)
     rideLeg(now:RideLegState | null):void { if (now || lastSent.has('rideLeg') || waiting.has('rideLeg')) state({ type:'rideLeg', now: now && { leg:now.leg, step:now.step, trainNo:now.trainNo } }) },
     rideSky(at:[number, number], talk:WeatherTalk | null):void { if (actions) send({ type:'rideSky', at:[at[0], at[1]], talk }) },
+    // 개발자 타고 가기 기록 묶음 하나(앱이 POST 하고 rideLogSent 로 답한다)
+    rideLogSend(id:string, events:readonly unknown[]):void { send({ type:'rideLogSend', id, events:[...events] }) },
     busClosed():void { if (!busOpen) return; busOpen = false; lastSent.delete('busUpdate'); send({ type:'busClosed' }) },
   };
 }
