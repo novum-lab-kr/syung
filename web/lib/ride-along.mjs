@@ -805,6 +805,14 @@ function arriveOutcome(walkS, arrived, runS = 0) {
 	if (!arrived) return null;
 	return walkS <= runS ? "board" : "missed";
 }
+function waitNote({ dueS, walkS, arrived, outcome, place }) {
+	const parts = [];
+	if (dueS !== null && Number.isFinite(dueS)) parts.push(`도착 예정 ${(Math.max(0, dueS) / 60).toFixed(1)}분`);
+	if (Number.isFinite(walkS)) parts.push(`걸어갈 시간 ${Math.round(walkS)}초`);
+	if (arrived !== null) parts.push(`${place}에 ${arrived ? "있음" : "없음"}`);
+	if (outcome) parts.push(`판정 ${outcome}`);
+	return parts.join(" · ");
+}
 function arrivedEarly(rows, walkS, station) {
 	if (walkS <= 60) return [];
 	const name = station.replace(/\([^)]*\)/g, "").trim();
@@ -935,4 +943,4 @@ function alertsChanged(next, sent) {
 		return !was || was.text !== `${alert.title}\n${alert.body}` || Math.abs(was.at - alert.at) >= 1e4;
 	});
 }
-export { ALERT_MOVE_MS, BOARD_FALLBACK_MS, BOARD_GIVE_UP_MS, HURRY_SHARE, LOST_FIX_MS, NEAR_HOLD_MS, REROUTE_GAP_MS, RIDE_END_ICON, RIDE_END_LABEL, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, WALK_AGAIN_MAX_S, alertsChanged, alightAlertText, alightPlanMs, arrivalFits, arriveOutcome, arrivedEarly, boardAlertText, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, clockMs, doneParts, doneSub, dueAlerts, freshWalk, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pathLength, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndAsk, rideEndSpot, rideFixView, rideLegState, rideList, rideNextText, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideSwapAsk, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, spliceWalk, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, talkKind, talkLine, transferList, transferS, waitText, waitTitle, walkAccessS, walkEnd, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkQuery, walkShare, walkSub, walkTitle, walkedToBoarding };
+export { ALERT_MOVE_MS, BOARD_FALLBACK_MS, BOARD_GIVE_UP_MS, HURRY_SHARE, LOST_FIX_MS, NEAR_HOLD_MS, REROUTE_GAP_MS, RIDE_END_ICON, RIDE_END_LABEL, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, WALK_AGAIN_MAX_S, alertsChanged, alightAlertText, alightPlanMs, arrivalFits, arriveOutcome, arrivedEarly, boardAlertText, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, clockMs, doneParts, doneSub, dueAlerts, freshWalk, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pathLength, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndAsk, rideEndSpot, rideFixView, rideLegState, rideList, rideNextText, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideSwapAsk, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, spliceWalk, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, talkKind, talkLine, transferList, transferS, waitNote, waitText, waitTitle, walkAccessS, walkEnd, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkQuery, walkShare, walkSub, walkTitle, walkedToBoarding };

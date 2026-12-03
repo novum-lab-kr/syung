@@ -71,7 +71,7 @@ function createRideLog(deps) {
 			deps.storage?.setItem(RIDE_LOG_KEY, JSON.stringify(queue));
 		} catch {}
 	};
-	let ride = null, lastState = "", answered = null, gpsAt = 0, developer = false;
+	let ride = null, lastState = "", lastVehicle = "", answered = null, gpsAt = 0, developer = false;
 	let generation = 0;
 	let lastFix = null;
 	const motion = {
@@ -207,16 +207,22 @@ function createRideLog(deps) {
 		stopped = true;
 	}
 	const log = {
-		begin(info) {
+		begin(info, ends = {}) {
 			if (stopped || !developer) return;
 			if (ride) log.end("다시 출발", infoNow);
 			ride = `map-${deps.now()}`;
 			lastState = "";
+			lastVehicle = "";
 			answered = null;
 			gpsAt = 0;
 			infoNow = info;
 			startMotion();
-			push("start", info);
+			const names = {};
+			for (const key of ["origin", "dest"]) {
+				const name = ends[key]?.trim();
+				if (name) names[key] = name;
+			}
+			push("start", info, names);
 			flushing();
 		},
 		gps(coords) {
@@ -238,11 +244,18 @@ function createRideLog(deps) {
 				...typeof coords.heading === "number" && Number.isFinite(coords.heading) ? { heading: coords.heading } : {}
 			});
 		},
-		judge(state, info) {
+		judge(state, info, extra = {}) {
 			infoNow = info;
-			if (!ride || state === lastState) return;
+			if (!ride) return;
+			const vehicle = info.vehicle ?? "";
+			if (!extra.always && state === lastState && (!vehicle || vehicle === lastVehicle)) return;
 			lastState = state;
-			push("judge", info, { state });
+			lastVehicle = vehicle;
+			const note = extra.note?.trim();
+			push("judge", info, note ? {
+				state,
+				note
+			} : { state });
 		},
 		answer(value, info) {
 			if (!ride) return;
@@ -290,7 +303,38 @@ function createRideLog(deps) {
 	};
 	return log;
 }
-function browserRideLog(forbidden) {
+var APP_REPLY_MS = 3e4;
+function bridgeSender(post, wait = (run, ms) => {
+	const timer = setTimeout(run, ms);
+	return () => clearTimeout(timer);
+}) {
+	const pending = /* @__PURE__ */ new Map();
+	let count = 0;
+	return {
+		send(_url, init) {
+			const id = `ride-log-${Date.now().toString(36)}-${++count}`;
+			const body = JSON.parse(init.body), events = typeof body === "object" && body !== null && Array.isArray(body.events) ? body.events : [];
+			return new Promise((done) => {
+				const stop = wait(() => finish(0), APP_REPLY_MS);
+				function finish(status) {
+					if (!pending.delete(id)) return;
+					stop();
+					done({ status });
+				}
+				pending.set(id, finish);
+				try {
+					post(id, events);
+				} catch {
+					finish(0);
+				}
+			});
+		},
+		answered(id, status) {
+			pending.get(id)?.(status);
+		}
+	};
+}
+function browserRideLog(forbidden, send = (url, init) => fetch(url, init)) {
 	let storage = null;
 	try {
 		storage = localStorage;
@@ -298,7 +342,7 @@ function browserRideLog(forbidden) {
 	const hasMotion = typeof DeviceMotionEvent !== "undefined", ask = hasMotion ? DeviceMotionEvent.requestPermission : void 0;
 	const log = createRideLog({
 		storage,
-		send: (url, init) => fetch(url, init),
+		send,
 		now: () => Date.now(),
 		every: (run, ms) => {
 			const timer = setInterval(run, ms);
@@ -321,4 +365,4 @@ function browserRideLog(forbidden) {
 	});
 	return log;
 }
-export { FLUSH_MS, GPS_GAP_MS, GPS_KEEP_MS, LEGACY_DEVICE_KEY, MAX_QUEUE, MOTION_MS, RIDE_LOG_KEY, batchSize, browserRideLog, closeCell, createRideLog, dropAfter, motionChunks, motionValues };
+export { APP_REPLY_MS, FLUSH_MS, GPS_GAP_MS, GPS_KEEP_MS, LEGACY_DEVICE_KEY, MAX_QUEUE, MOTION_MS, RIDE_LOG_KEY, batchSize, bridgeSender, browserRideLog, closeCell, createRideLog, dropAfter, motionChunks, motionValues };

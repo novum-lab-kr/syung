@@ -1682,7 +1682,7 @@ var journey = initJourney({
 		clearRoute();
 		refreshLive();
 	},
-	rideStart: (plan, toName) => rideAlong.start(plan, toName),
+	rideStart: (plan, toName, fromName) => rideAlong.start(plan, toName, fromName),
 	events: {
 		list: () => eventLayer?.body?.events ?? null,
 		load: () => eventLayer?.load() ?? Promise.resolve(),
@@ -1831,6 +1831,31 @@ var { trainState, riderState, trainNow, showTrainPopup, pickTrain, liveNotice, u
 var devRideLog = null;
 var rideDeveloper = false;
 var rideDeveloperKnown = false;
+var appRideLogAnswered = null;
+var appRideLogAsked = false;
+function appRideLogDeveloper(on) {
+	rideDeveloper = on;
+	rideDeveloperKnown = true;
+	devRideLog?.setDeveloper(on);
+	const bridge = appBridge;
+	if (!on || appRideLogAsked || fakeGpsPage || !bridge) return;
+	appRideLogAsked = true;
+	__vitePreload(() => import("./user/dev_ride_log.mjs").then((m) => {
+		const sender = m.bridgeSender((id, events) => bridge.rideLogSend(id, events));
+		const log = m.browserRideLog(() => {
+			if (devRideLog === log) {
+				devRideLog = null;
+				appRideLogAnswered = null;
+				appRideLogAsked = false;
+			}
+		}, sender.send);
+		log.setDeveloper(rideDeveloper);
+		appRideLogAnswered = sender.answered;
+		devRideLog = log;
+	}), [], import.meta.url).catch(() => {
+		appRideLogAsked = false;
+	});
+}
 var appRideActs = null;
 var appSkyKey = "";
 var appSkyTurn = 0;
@@ -2750,12 +2775,16 @@ function appActions() {
 				zoom
 			});
 		},
-		rideBegin: (to) => {
+		rideBegin: (to, from) => {
 			const shown = journeyMap.displayedRoute;
 			if (!shown || shown.busSelection) throw Error("보여 준 경로가 없다(showRoute 먼저)");
-			rideAlong.startChecked(shown.plan, to);
+			rideAlong.startChecked(shown.plan, to, from);
 		},
 		rideActions: () => appRideActs,
+		rideLogDeveloper: (on) => appRideLogDeveloper(on),
+		rideLogSent: (id, status) => {
+			appRideLogAnswered?.(id, status);
+		},
 		view: () => {
 			const center = map.getCenter();
 			return {

@@ -1,5 +1,5 @@
 import { serverUrl } from "../lib/server_url.mjs";
-import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle, walkedToBoarding } from "../lib/ride-along.mjs";
+import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitNote, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle, walkedToBoarding } from "../lib/ride-along.mjs";
 import { markLocationPress } from "../user/location_consent.mjs";
 // web/ui/ride_along.mts
 var BUS_ARRIVALS_MS = 3e4;
@@ -501,15 +501,24 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 				if (board) {
 					if (ride.car && bus.atStop(ride.car, board.stopId) !== true) ride.car = null;
 					if (board.routeId) ride.car ??= bus.approach(board.routeId, board.stopId, ride.missed);
-					const outcome = arriveOutcome(waitWalkS(), !!ride.car && bus.atStop(ride.car, board.stopId) === true);
+					const carIn = ride.car ? bus.atStop(ride.car, board.stopId) === true : null, walkS = waitWalkS();
+					const outcome = arriveOutcome(walkS, !!carIn, 0);
+					noteWait(current.leg, {
+						dueS: busEtaSecs(nowMs)?.[0] ?? null,
+						walkS,
+						arrived: carIn,
+						outcome,
+						place: "정류장"
+					});
 					if (outcome === "board") {
 						advance();
 						return;
 					}
 					if (outcome === "missed" && ride.car) {
 						ride.missed.add(ride.car);
-						ride.car = null;
 						ride.missedAt = nowMs;
+						logJudge(true);
+						ride.car = null;
 						draw();
 						return;
 					}
@@ -540,7 +549,14 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			const dueSoon = pickedMissing && ride.due.atMs <= ride.arrivalsAt + ARRIVALS_MS;
 			const lostPick = pickedMissing && (dueSoon || !ride.picked || ride.ringPick !== ride.picked);
 			const trainGone = lostPick && dueSoon;
-			const outcome = arriveOutcome(walkS, pickedIn(leg) || trainGone, 60);
+			const trainIn = pickedIn(leg) || trainGone, outcome = arriveOutcome(walkS, trainIn, 60);
+			noteWait(current.leg, {
+				dueS: pickedDueS ?? list?.[0]?.s ?? null,
+				walkS,
+				arrived: ride.due ? trainIn : null,
+				outcome,
+				place: "역"
+			});
 			if (outcome === "board") {
 				advance();
 				return;
@@ -548,6 +564,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			if (outcome === "missed" && ride.due) {
 				ride.missed.add(ride.due.trainNo);
 				ride.guessed.add(ride.due.trainNo);
+				logJudge(true);
 				ride.picked = null;
 				ride.pickedSaw = false;
 				ride.due = null;
@@ -955,6 +972,22 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		};
 		return { mode: "subway" };
 	}
+	let waitNoteNow = null;
+	const noteWait = (leg, input) => {
+		waitNoteNow = {
+			leg,
+			text: waitNote(input)
+		};
+	};
+	function logJudge(always = false) {
+		const log = ride ? devLog() : null;
+		if (!log?.recording) return;
+		const current = step(), note = current?.kind === "wait" && waitNoteNow?.leg === current.leg ? waitNoteNow.text : null;
+		log.judge(judgeState(), logInfo(), {
+			note,
+			always
+		});
+	}
 	function judgeState() {
 		const current = step();
 		if (!ride || !current) return "none";
@@ -1026,7 +1059,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		labelMode();
 		pushAlerts();
 		const log = ride ? devLog() : null;
-		if (log?.recording) log.judge(judgeState(), logInfo());
+		logJudge();
 		const kind = step()?.kind;
 		if (next && log?.recording && log.developer && (kind === "wait" || kind === "ride")) next.dev = { answered: log.answered };
 		keep();
@@ -1180,7 +1213,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		},
 		leftM: 0
 	});
-	function start(plan, toName) {
+	function start(plan, toName, fromName = null) {
 		alerts?.ask();
 		stop();
 		ride = freshRide(plan, toName, Date.now());
@@ -1189,7 +1222,10 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		const legs = ride.legs;
 		following = true;
 		cam = null;
-		devLog()?.begin(logInfo());
+		devLog()?.begin(logInfo(), {
+			origin: fromName,
+			dest: toName
+		});
 		markLocationPress();
 		locate();
 		draw();
@@ -1206,10 +1242,10 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			duration: 700
 		});
 	}
-	function startChecked(plan, toName) {
+	function startChecked(plan, toName, fromName = null) {
 		const problem = ridePlanProblem(plan);
 		if (problem) throw new Error(`타고 갈 수 없는 경로 — ${problem}`);
-		start(plan, toName);
+		start(plan, toName, fromName);
 	}
 	function resume(saved) {
 		stop();

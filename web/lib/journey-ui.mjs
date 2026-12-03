@@ -1013,7 +1013,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		riding = true;
 		bar.hidden = true;
 		if (inSheet) closeSheet?.();
-		rideStart(plan, search.to);
+		rideStart(plan, search.to, search.from);
 	}
 	function rideEnded(arrived = false) {
 		riding = false;

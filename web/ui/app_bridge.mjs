@@ -277,11 +277,13 @@ function parseAppMessage(raw, facts) {
 		};
 		case "rideBegin":
 			if (typeof data.to !== "string" || !data.to.trim()) return bad("to 는 목적지 이름(빈 글자 아님 — 카드 「○○까지」 · 「슝 도착!」 글에 쓴다)");
+			if (data.from !== void 0 && data.from !== null && typeof data.from !== "string") return bad("from 은 출발 이름 글자(없어도 된다 — 개발자 기록의 origin)");
 			return {
 				ok: true,
 				command: {
 					type,
-					to: data.to.trim()
+					to: data.to.trim(),
+					from: typeof data.from === "string" && data.from.trim() ? data.from.trim() : null
 				}
 			};
 		case "rideAct": {
@@ -324,6 +326,26 @@ function parseAppMessage(raw, facts) {
 				"pick"
 			].join(" · ")}`);
 		}
+		case "rideLogDeveloper":
+			if (typeof data.on !== "boolean") return bad("on 은 참 · 거짓(개발자 회원인가)");
+			return {
+				ok: true,
+				command: {
+					type,
+					on: data.on
+				}
+			};
+		case "rideLogSent":
+			if (!isId(data.id)) return bad("id 는 rideLogSend 의 id");
+			if (!isNumber(data.status) || !Number.isInteger(data.status) || data.status < 0 || data.status > 599) return bad("status 는 HTTP 상태(연결 실패는 0)");
+			return {
+				ok: true,
+				command: {
+					type,
+					id: data.id,
+					status: data.status
+				}
+			};
 		default: return {
 			ok: false,
 			code: "unknown_type",
@@ -415,13 +437,18 @@ function run(actions, command, reply) {
 			return;
 		}
 		case "rideBegin":
-			need(actions.rideBegin, command.type).call(actions, command.to);
+			need(actions.rideBegin, command.type).call(actions, command.to, command.from);
 			return;
 		case "rideAct": {
 			const card = need(actions.rideActions, command.type).call(actions);
 			if (!card) throw new Error("타고 가는 중이 아니다(rideCard 가 null)");
 			runRideAct(card, command);
+			return;
 		}
+		case "rideLogDeveloper":
+			need(actions.rideLogDeveloper, command.type).call(actions, command.on);
+			return;
+		case "rideLogSent": need(actions.rideLogSent, command.type).call(actions, command.id, command.status);
 	}
 }
 function runRideAct(card, command) {
@@ -449,6 +476,7 @@ function runRideAct(card, command) {
 }
 function createAppBridge({ facts, post = defaultPost, targets }) {
 	let actions = null, busOpen = false;
+	let developerSoon = null;
 	const send = (message) => {
 		try {
 			post(JSON.stringify(message));
@@ -495,6 +523,10 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 			return;
 		}
 		const command = parsed.command;
+		if (!actions && command.type === "rideLogDeveloper") {
+			developerSoon = command;
+			return;
+		}
 		if (!actions) {
 			send({
 				type: "error",
@@ -504,6 +536,10 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 			});
 			return;
 		}
+		runSafe(command);
+	}
+	function runSafe(command) {
+		if (!actions) return;
 		try {
 			run(actions, command, send);
 		} catch (error) {
@@ -548,6 +584,11 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 				if (message) state(message);
 			}
 			waiting.clear();
+			if (developerSoon) {
+				const command = developerSoon;
+				developerSoon = null;
+				runSafe(command);
+			}
 		},
 		stationTap(station) {
 			send({
@@ -675,6 +716,13 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 				type: "rideSky",
 				at: [at[0], at[1]],
 				talk
+			});
+		},
+		rideLogSend(id, events) {
+			send({
+				type: "rideLogSend",
+				id,
+				events: [...events]
 			});
 		},
 		busClosed() {
