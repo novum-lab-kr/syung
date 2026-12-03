@@ -487,7 +487,9 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       // 승강장에 닿기 전에 들어와 있는 다른 열차도 놓친 것(③) — 다음 차례부터 줄에서 빠진다
       for (const trainNo of arrivedEarly((list ?? []).map(item => item.row), walkS, leg.from)) ride.missed.add(trainNo);
       // 걸어서 탈 수 있는 첫 열차가 탈 열차(짐작) — 그 열차가 역에 닿으면(곧 도착 0초) 그 열차로 굳힌다
-      if (!ride.zeroSince && !trainGone) {
+      //  화면이 숨기 전에 받은 줄로는 고르지 않는다: 남은 초가 글(「[N]번째 전역」)이면 시간이 지나도 줄지 않아, 다시 보인 첫 tick 이 고른 열차의 올 때를
+      //  「지금 + 남은 초」로 미뤘다 — 숨은 동안 지나간 그 열차가 새 줄에서 빠져도 trainGone 으로 안 보고 다음 열차로 바꿨다(2026-12-03 사용자 「6분 뒤 다음 10분 뒤」)
+      if (!ride.zeroSince && !trainGone && ride.arrivalsAt > hiddenAt) {
         const first = list?.find(item => item.s >= catchFromS(walkS, RUN_S));
         if (first?.row.trainNo) { const id = `${leg.line}:${first.row.trainNo}`; if (id !== ride.picked) ride.pickedSaw = false; ride.train = ride.picked = id; ride.due = {trainNo: first.row.trainNo, atMs: nowMs + first.s * 1000}; }
         if (first && first.s <= 0) ride.zeroSince = nowMs;
@@ -802,8 +804,11 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   let doneTimer:ReturnType<typeof setTimeout> | 0 = 0;
   // 숨김 중에 도착해 연기 · 닫힘 시간을 미뤄 둔 중
   let arrivalHeld = false;
+  // 화면이 마지막으로 숨은 때(ms — 0 = 숨은 적 없음): 그 전에 받은 곧 올 열차 줄로는 탈 열차를 다시 고르지 않는다(tick)
+  let hiddenAt = 0;
   function stopTimers() { clearInterval(timer); clearInterval(arrivalsTimer); clearInterval(busTimer); timer = arrivalsTimer = busTimer = 0; slowTick = false; }
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hiddenAt = Date.now();
     // 미룬 도착: 다시 보이면 연기를 처음부터 틀고 그때부터 닫힘 시간을 센다
     if (ride && arrivalHeld && !document.hidden) { arrivalHeld = false; doneTimer = setTimeout(() => actions.close(), DONE_CLOSE_MS); draw(); return; }
     if (!ride || step()?.kind === 'done') return;
