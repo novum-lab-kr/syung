@@ -5,8 +5,8 @@ var SheetFrame = ({ followLabel = "이 열차 따라가기", followHidden = true
 	/* @__PURE__ */ a("button", {
 		type: "button",
 		class: "sheet-grab",
-		"aria-label": "닫기",
-		title: "끌어내리거나 눌러서 닫기"
+		"aria-label": "시트 높이 바꾸기",
+		title: "눌러서 높이 바꾸기 · 끌어내려 닫기"
 	}),
 	/* @__PURE__ */ a("button", {
 		type: "button",

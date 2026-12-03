@@ -1,5 +1,6 @@
 import { createElement as k, render as K } from "../npm/preact/dist/preact.mjs";
 import { SheetFrame } from "../components/sheet_frame.mjs";
+import { SHEET_HIGH, bindSheetGrab, growSteps } from "./sheet_grab.mjs";
 // web/ui/sheet.mts
 function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, laneOffsetPx, animFrame, FOLLOW_FPS, trainFrameSoon, fitRoute, live }) {
 	const sheet = document.createElement("section");
@@ -13,7 +14,7 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 	let unmountBody = null;
 	function fillBody(fill, source) {
 		tuck(false);
-		sheet.classList.remove("tall");
+		grabCtl.reset();
 		if (source !== "bus") live.busLayer?.clearSelection();
 		const u = unmountBody;
 		unmountBody = null;
@@ -57,7 +58,7 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 				sheet.hidden = true;
 				sheet.style.setProperty("--kb", "0px");
 				sheet.classList.remove("kb");
-				sheet.style.removeProperty("--ps-h");
+				grabCtl.reset();
 			}
 		}, 340);
 	}
@@ -75,93 +76,48 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 		return live.appMode ? working : !sheet.hidden && (working || !!sheetBody.querySelector(".journey"));
 	}
 	sheet.querySelector(".sheet-close").onclick = closeByHand;
-	{
-		const grab = sheet.querySelector(".sheet-grab");
-		let y0 = 0, t0 = 0, dy = 0, drag = false, moved = false;
-		const LOW = .5, HIGH = .72;
-		const resizable = () => matchMedia("(max-width:720px)").matches && !sheet.classList.contains("kb") && !!sheetBody.querySelector(".journey.done");
-		let sized = false, area = 0, h0 = 0, raw = 0;
-		let stretch = false, least = 0, most = 0;
-		const SEARCH_LOW = .45;
-		const putHeight = (height) => {
-			sheet.style.height = height;
-			sheet.style.maxHeight = height;
-		};
-		grab.addEventListener("pointerdown", (e) => {
-			if (e.button) return;
-			drag = true;
-			moved = false;
-			y0 = e.clientY;
-			t0 = performance.now();
-			dy = 0;
-			raw = 0;
-			sized = resizable();
-			area = sheet.offsetParent?.clientHeight ?? 0;
-			h0 = sheet.offsetHeight;
-			stretch = !!sheetBody.querySelector(".ps");
-			if (stretch) {
-				most = Math.min(area * HIGH, area - (parseInt(sheet.style.getPropertyValue("--kb")) || 0) - 8);
-				least = Math.min(document.documentElement.clientHeight * SEARCH_LOW, most);
-			}
-			grab.setPointerCapture(e.pointerId);
-			sheet.style.transition = "none";
-		});
-		grab.addEventListener("pointermove", (e) => {
-			if (!drag) return;
-			raw = e.clientY - y0;
-			if (stretch) {
-				if (Math.abs(raw) > 4) moved = true;
-				const next = Math.min(most, Math.max(least, h0 - raw));
-				if (next <= least + 1) sheet.style.removeProperty("--ps-h");
-				else sheet.style.setProperty("--ps-h", `${next}px`);
-				dy = h0 <= least + 1 ? Math.max(0, raw) : 0;
-			} else if (sized) {
-				if (Math.abs(raw) > 4) moved = true;
-				putHeight(`${Math.min(area * HIGH, Math.max(area * LOW, h0 - raw))}px`);
-				dy = sheet.classList.contains("tall") ? 0 : Math.max(0, raw);
-			} else {
-				dy = Math.max(0, raw);
-				if (dy > 4) moved = true;
-			}
-			sheet.style.transform = `translateY(${dy}px)`;
-		});
-		const settleHeight = () => {
-			const tall = sheet.classList.contains("tall"), held = sheet.offsetHeight;
-			putHeight("");
-			const pulled = tall ? area * HIGH - held : held - area * LOW, quick = Math.abs(raw) / Math.max(1, performance.now() - t0) > .6;
-			if (moved && (pulled > area * .21999999999999997 * .3 || quick && pulled > 24)) {
-				sheet.classList.toggle("tall", !tall);
-				if (live.routeBounds) fitRoute(area * (tall ? LOW : HIGH) + 30);
-			}
-			return tall;
-		};
-		const end = () => {
-			if (!drag) return;
-			drag = false;
-			sheet.style.transition = "";
-			if (stretch && h0 > least + 1) {
-				sheet.style.transform = "";
-				return;
-			}
-			if (sized && settleHeight()) {
-				sheet.style.transform = "";
-				return;
-			}
-			const fast = dy / Math.max(1, performance.now() - t0) > .6;
-			if (moved && (dy > Math.min(120, sheet.offsetHeight * .3) || fast && dy > 24)) {
+	const grabCtl = bindSheetGrab({
+		grab: sheet.querySelector(".sheet-grab"),
+		panel: sheet,
+		steps: () => {
+			if (sheet.classList.contains("kb")) return null;
+			const area = sheet.offsetParent?.clientHeight ?? 0;
+			return growSteps(sheet.offsetHeight, area * SHEET_HIGH, sheetBody.querySelector(".ps") ? null : sheetBody.scrollHeight - sheetBody.clientHeight);
+		},
+		sizeTo: (px) => {
+			const v = px == null ? "" : `${px}px`;
+			sheet.style.height = v;
+			sheet.style.maxHeight = v;
+		},
+		drop: {
+			move: (dy) => {
+				sheet.style.transform = dy ? `translateY(${dy}px)` : "";
+			},
+			close: () => {
 				sheet.style.transform = "translateY(calc(105% + var(--kb,0px)))";
 				closeByHand();
-			} else sheet.style.transform = "";
-		};
-		grab.addEventListener("pointerup", end);
-		grab.addEventListener("pointercancel", end);
-		grab.addEventListener("click", (e) => {
-			if (moved) {
-				e.preventDefault();
-				moved = false;
-				return;
 			}
-			closeByHand();
+		},
+		changed: () => {
+			if (live.routeBounds && sheetBody.querySelector(".journey.done")) fitRoute(sheet.offsetHeight + 30);
+		}
+	});
+	{
+		const stage = () => [
+			".ps",
+			".journey.done",
+			".journey"
+		].find((sel) => sheetBody.querySelector(sel)) ?? "";
+		let last = stage();
+		new MutationObserver(() => {
+			const now = stage();
+			if (now !== last) {
+				last = now;
+				if (sheet.classList.contains("tall")) grabCtl.reset();
+			}
+		}).observe(sheetBody, {
+			childList: true,
+			subtree: true
 		});
 	}
 	if (window.visualViewport) {

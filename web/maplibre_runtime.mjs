@@ -33,6 +33,7 @@ import { createCoasterMotion } from "./modes/coaster/motion.mjs";
 import { COCKPIT_NEAR_M, nearMatrix, seatLabel, seatPickerHTML } from "./modes/coaster/first_person.mjs";
 import { createCoasterRide } from "./modes/coaster/ride.mjs";
 import "./components/sheet_frame.mjs";
+import "./ui/sheet_grab.mjs";
 import { createBottomSheet } from "./ui/sheet.mjs";
 import "./ui/station_sheet.mjs";
 import "./components/train_sheet.mjs";
