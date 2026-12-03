@@ -46,6 +46,9 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
   // 목록이 보이는 부분(말풍선 위)에 다 들어가면 손 스크롤을 막는다 — 여백 때문에 역 두 개도 내려가 빈칸만 보였다(2026-11-30 사용자 「역 두개라 스크롤 필요없는데 스크롤되고」).
   // 이번 역 가운데 맞추기(scrollTo)는 그대로 돈다 — 그래서 그 자리에서 모든 역이 보일 때만 막는다(rideListFit.ts)
   const fits = rideListFits({ pad, total, focusMid: (tops[focus] ?? 0) + rowPx(focus, focus) / 2, seen });
+  // 같은 역 갈아타기로 승강장까지 걷는 중: 이번 줄 위 작은 글 없이, 바로 아래 갈아타기 점선 줄 옆에 「환승구간 걷는 중」 — 웹 components/ride_card.tsx 와 같다(2026-12-03 사용자 「라인 옆에」)
+  const walking = !!list.walking;
+  const walkGap = walking ? list.rows.findIndex((row, order) => order > focus && row.kind === 'gap') : -1;
 
   // 아래 끝 그림이 얹힐 줄(색)과 밀어 내릴 몫 — 스크롤 자리에서 바로 셈한다
   const edge = useMemo(() => {
@@ -108,7 +111,7 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
         {list.rows.map((row, order) => (
           <ListRow key={order} row={row} order={order} height={rowPx(order, focus)} top={pad + (tops[order] ?? 0)} now={order === focus} past={order < focus}
             ahead={list.ahead} tail={order === last} after={list.rows[order - 1]?.kind === 'gap'} before={list.rows[order + 1]?.kind === 'gap'}
-            focus={focus} theme={theme} onPick={onPick} />
+            walking={walking} walkLift={order === walkGap ? (rowPx(order - 1, focus) - rowPx(order + 1, focus)) / 4 : null} focus={focus} theme={theme} onPick={onPick} />
         ))}
         {/* 아래 여백 칸 — 마지막 줄 선은 이 칸 끝까지(연필 심에 닿는다). 예전엔 이 칸에 contentContainer paddingBottom 을 또 붙여 맨 아래로 내리면
             선이 여백 하나만큼 일찍 끊기고 빈칸이 보였다(2026-11-30 사용자 「내리다보면 색연필 라인이 끊김」) */}
@@ -139,9 +142,13 @@ function Path2({ d, stroke, width = 4 }: { d: string; stroke: string; width?: nu
 
 interface RowProps {
   row: Row; order: number; height: number; top: number; now: boolean; past: boolean; ahead: boolean; tail: boolean; after: boolean; before: boolean; focus: number; theme: Theme;
+  walking: boolean;   // 같은 역 갈아타기로 승강장까지 걷는 중(웹 RideListView.walking) — 이번 줄 위 작은 글을 그리지 않는다
+  // 「환승구간 걷는 중」 배지를 다는 갈아타기 점선 줄이면 배지를 올릴 몫(아니면 null). 눈에 보이는 점선은 위 역 점 → 아래 역 점이라
+  // 위 줄(이번 역 72)이 아래 줄(40)보다 크면 점선 가운데가 이 줄 가운데보다 위다 — 그 가운데에 맞춘다(2026-12-03 사용자 「살짝 위로 · 라인 기준 가운데」)
+  walkLift: number | null;
   onPick(mark: RideMark): void;
 }
-const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahead, tail, after, before, focus, theme, onPick }: RowProps) {
+const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahead, tail, after, before, focus, theme, walking, walkLift, onPick }: RowProps) {
   const mid = height / 2;
   const ink = theme.color.ink, secondary = theme.color.secondary;
   const dotsFrom = (from: number, to: number, bottomUp: boolean) => {
@@ -156,7 +163,12 @@ const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahea
   const opacity = past ? 0.72 : 1;
 
   if (row.kind === 'gap') {
-    return <View pointerEvents="none" style={{ height, opacity }}><CrayonSvg width="100%" height={height}>{dotsOf(dotsFrom(0, height, false))}</CrayonSvg></View>;
+    return (
+      <View pointerEvents="none" style={{ height, opacity, paddingLeft: NAME_X, justifyContent: 'center' }}>
+        <CrayonSvg width="100%" height={height} style={styles.rowArt}>{dotsOf(dotsFrom(0, height, false))}</CrayonSvg>
+        {walkLift !== null ? <View style={[styles.nameRow, { transform: [{ translateY: -walkLift }] }]}><Text style={[styles.off, { color: ink, backgroundColor: theme.color.control, fontFamily: theme.font.body }]}>환승구간 걷는 중</Text></View> : null}
+      </View>
+    );
   }
   const color = row.color;
   const isLeg = row.kind === 'leg';
@@ -173,7 +185,9 @@ const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahea
   if (after) { from = mid; railDots.push(...dotsFrom(0, mid, false)); }
   if (before) { to = mid; railDots.push(...dotsFrom(mid, height, true)); }
   const fontSize = now ? 34 : 20, lineHeight = now ? 41 : 24;
-  const nameCenter = now ? mid + 10.5 : mid;
+  // 같은 역 갈아타기로 걷는 중이면 위 작은 글(「지금 여기예요」)을 그리지 않는다 — 작은 글이 없으면 웹처럼 이름이 줄 가운데로 온다
+  const noted = now && !walking;
+  const nameCenter = noted ? mid + 10.5 : mid;
   const dotFill = now ? theme.color.syung : (theme.name === 'dark' ? '#fff' : theme.color.paper);
 
   return (
@@ -191,7 +205,7 @@ const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahea
       <CrayonSvg width="100%" height={height} style={styles.rowArt} grain={now ? 'textBig' : 'text'}>
         <SvgText x={NAME_X} y={nameCenter + fontSize * 0.36} fontFamily={theme.font.round} fontSize={fontSize} fill={ink}>{text}</SvgText>
       </CrayonSvg>
-      {now ? <Text style={[styles.note, { color: secondary, fontFamily: theme.font.body }]}>{note}</Text> : null}
+      {noted ? <Text style={[styles.note, { color: secondary, fontFamily: theme.font.body }]}>{note}</Text> : null}
       <View style={styles.nameRow}>
         <Text numberOfLines={1} style={[styles.nameHidden, { fontSize, lineHeight, fontFamily: theme.font.round }]}>{text}</Text>
         {row.kind === 'stop' && row.off ? <Text style={[styles.off, { color: ink, backgroundColor: theme.color.control, fontFamily: theme.font.body }]}>여기서 내려요</Text> : null}
