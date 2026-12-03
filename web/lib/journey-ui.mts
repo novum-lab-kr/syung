@@ -93,6 +93,7 @@ export interface JourneyDeps {
   drawJourney:(body:HTMLElement, view:JourneyView, actions:JourneyActions)=>void; clearJourney:(body:HTMLElement)=>void;
   drawJourneyBar:(host:HTMLElement, bar:JourneyBarView | null, actions:JourneyBarActions)=>void;
   stations:readonly SearchableStation[]; showStation:(station:SearchableStation)=>void; setPlaceMarker:(spot:readonly [number, number] | null)=>void; ticketDesk?:()=>Promise<TicketDesk | undefined>;
+  locate?:()=>Promise<boolean>;   // 위치가 없을 때 「내 위치」 줄: 동의 시트 → 위치 받기(받으면 true — 본체 locateOnce · 2026-12-03)
   rideStart?:(plan:Plan, toName:string)=>void;   // 「이 길로 출발」: 타고 가기 카드를 연다(본체가 ui/ride_along 을 잇는다)
   // 오늘 문화행사(본체가 행사 층 map/events.mts 를 잇는다): list 받아 둔 행사(아직 없으면 null) · load 받기(층이 꺼져 있어도) · open 누른 행사의 모달
   events?:{ list():readonly SearchableEvent[] | null; load():Promise<void>; open(hit:PlaceHit):void };
@@ -100,6 +101,8 @@ export interface JourneyDeps {
   crowd?:{ nowAt(lat:number, lng:number):CrowdNowView | null; arriveAt(lat:number, lng:number, arriveMs:number):CrowdArriveView | null };
 }
 const HERE_NAME = '내 위치';
+const HERE_WAIT = '내 위치를 찾고 있어요';
+const HERE_FAIL = '내 위치를 받지 못했어요. 출발할 곳을 검색해 주세요.';
 const PICK_ZOOM = 16;   // 고른 곳으로 옮길 때 이보다 멀면 이만큼 당긴다
 const SEEK_LIMIT_MS = 10000;   // 장소 답을 기다리는 한도: 서버의 카카오 시간 제한(8초)보다 조금 길게(내부 구현값)
 const PICK_PAD = 200;   // 작은 시트에 가리지 않게 고른 곳을 위로
@@ -188,7 +191,7 @@ export function wheelDate(time:string, now = new Date()):Date { const [hours = 0
 
 const TICKET_NO_START = '내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.';   // 펼친 카드는 길어 위 안내 줄이 안 보인다: 단추 바로 위에
 
-export function initJourney({openSheetView, closeSheet, map, colors, myLocation, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events, crowd}:JourneyDeps) {
+export function initJourney({openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events, crowd}:JourneyDeps) {
   const picked:{ from:End | null; to:End | null } = {from: null, to: null};
   const names:Record<EndKind, string> = {from: HERE_NAME, to: ''};
   let last:LastSearch | null = null;   // the last search: {d, sel, from, to, at} — kept while its route is on the map
@@ -210,7 +213,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   // 지금 그린 몸통: 열 때마다 번호가 하나씩 늘고, 다른 시트가 자리를 차지하면(치우는 함수) 0 — 늦게 온 답은 번호로 버린다(옛 out.isConnected)
   let body:HTMLElement | null = null, mounted = 0, mountSeq = 0;
   const hereKnown = () => !!myLocation();
-  const emptySearch = (fixed:FixedEnd | null = null):PlaceSearchView => ({title: fixed?.which === 'from' ? '어디로 갈까요?' : fixed ? '어디서 출발할까요?' : '어디로 갈까요?', query: '', hits: [], pending: false, failed: false, fixed, here: fixed?.which === 'to' && hereKnown()});
+  const emptySearch = (fixed:FixedEnd | null = null):PlaceSearchView => ({title: fixed?.which === 'from' ? '어디로 갈까요?' : fixed ? '어디서 출발할까요?' : '어디로 갈까요?', query: '', hits: [], pending: false, failed: false, fixed, here: fixed?.which === 'to' && (hereKnown() || !!locate)});   // 위치가 없어도 줄은 보인다 — 누르면 그때 묻는다(2026-12-03 범위 추가 ③)
   const freshView = ():JourneyView => ({stage: 'search', search: emptySearch(), picked: null, done: false, summary: null, whenText: '지금 출발', whenAt: false, whenOpen: false, status: {text: '', sr: false}, result: {kind: 'none'}});
   let view = freshView();
   const paint = () => { if (body) { view.canBack = canGoBack(); view.pickedCrowd = view.picked && crowd ? crowd.nowAt(view.picked.lat, view.picked.lng) : null; drawJourney(body, view, actions); } };
@@ -316,7 +319,16 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     Object.assign(names, swapped.names); Object.assign(picked, swapped.picked);
     whenOpen(false); stopSeeking(); go();
   }
-  function hereRow() { useHere(); cutSeek(); go(); }
+  function hereRow() {
+    if (hereKnown() || !locate) { useHere(); cutSeek(); go(); return; }
+    const mine = mounted, asked = view.search;
+    view.notice = HERE_WAIT; paint();
+    void locate().then(got => {
+      if (mounted !== mine || view.search !== asked || view.stage !== 'search') return;   // 그새 다른 것을 골랐다
+      if (got && hereKnown()) { view.notice = ''; useHere(); cutSeek(); go(); return; }
+      view.notice = HERE_FAIL; paint();
+    });
+  }
 
   const fromOf = () => picked.from || (names.from === HERE_NAME && myLocation() ? {lat: myLocation()![1]!, lng: myLocation()![0]!} : null);
   function fold() {

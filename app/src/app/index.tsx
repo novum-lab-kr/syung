@@ -98,6 +98,8 @@ export default function MapScreen() {
   const [rideCard, setRideCard] = useState<RideCardView | null>(null);
   const [rideSky, setRideSky] = useState<SkyReport | null>(null);
   const [rideHeight, setRideHeight] = useState(0);
+  // 타고 가기를 끝낼지 묻는 중(오른쪽 위 「안내 종료」 단추 · 안드로이드 뒤로가기) — 카드가 사라지면 함께 푼다
+  const [rideEnding, setRideEnding] = useState(false);
   const selectedNow = useRef<Selected>(null);
   const mapClosedBus = useRef(false);
 
@@ -174,7 +176,7 @@ export default function MapScreen() {
         lastRideCard.current = message.view;
         followRideCard(message.view, shownPlan.current, rideTo.current);
         setRideCard(message.view);
-        if (message.view) setSelected(null); else { setRideSky(null); setRideHeight(0); }
+        if (message.view) setSelected(null); else { setRideSky(null); setRideHeight(0); setRideEnding(false); }
         break;
       case 'rideSky': setRideSky({ at: message.at, talk: message.talk }); break;
       case 'rideLeg': followRideLeg(message.now); break;
@@ -301,14 +303,20 @@ export default function MapScreen() {
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (covered) return false;   // 회원 화면이 위에 있으면 그 화면 차례
-      if (rideCard) { send({ type: 'rideAct', act: 'close' }); return true; }
+      // 타고 가기 중 뒤로가기도 끝내기라 같은 확인을 탄다 — 묻는 중이면 물음만 닫는다(= 계속 가기 · 2026-12-03 아테나 결정).
+      // 도착 카드(말풍선을 숨기고 웹이 도착 연기를 그림)는 물을 자리가 없어 그대로 끝낸다
+      if (rideCard) {
+        if (rideCard.arrival) send({ type: 'rideAct', act: 'close' });
+        else setRideEnding(!rideEnding);
+        return true;
+      }
       if (ride) { leaveRide(); return true; }
       if (selected) { setSelected(null); return true; }
       if (journey) { dropJourney(); return true; }
       return false;
     });
     return () => subscription.remove();
-  }, [covered, ride, rideCard, send, leaveRide, selected, journey, dropJourney]);
+  }, [covered, ride, rideCard, rideEnding, send, leaveRide, selected, journey, dropJourney]);
 
   const pickStation = (end: EndKind, station: StationInfo) => {
     searchCenter.current = { lat: station.lat, lng: station.lon };
@@ -396,8 +404,9 @@ export default function MapScreen() {
 
         {chipsShown ? <EventKinds kind={eventKind} counts={eventCounts} top={EVENT_KINDS_TOP} right={10 + 44 + 8} onKind={pickKind} /> : null}
         {/* 웹 지도의 내 위치 카드는 앱에서 윗칸 모양(아래 모서리 0 — web/syung.css data-app=map)이라 이 단추가 아랫칸으로 늘 붙어 있어야 한 카드다.
-            웹 main 처럼 타고 가기 · 열차 타기 동안에도 둔다(숨기면 내 위치 단추가 아래가 잘린 모양으로 남는다 — 2026-11-30 사용자 캡처). 지하철 탄 동안의 정보 화면은 위에서 덮는다 */}
-        {ready && prefs?.events !== undefined ? (
+            열차 타기 동안에는 둔다(숨기면 내 위치 단추가 아래가 잘린 모양으로 남는다 — 2026-11-30 사용자 캡처). 타고 가기(riding) 동안은 웹이 내 위치 단추를 숨기고
+            그 자리에 끝내기 단추가 서서 같이 숨긴다(2026-12-03 사용자 「지도에서는 위치켜지랑 행사정보 버튼 노출할필요읍짜네」) */}
+        {ready && prefs?.events !== undefined && !riding ? (
           <EventButton on={eventsOn} top={EVENT_BUTTON_TOP} onPress={() => send({ type: 'setPref', key: 'events', value: !eventsOn })} />
         ) : null}
         {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: EVENT_KINDS_TOP + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
@@ -407,7 +416,7 @@ export default function MapScreen() {
         {barPlan && !selected && !ride && !riding ? <JourneyBar plan={barPlan} colors={colors} onOpen={() => setSelected({ kind: 'journey' })} onClear={dropJourney} onGo={journey?.to.trim() ? () => beginRide(journey.to.trim()) : undefined} /> : null}
 
         {/* 도착(view.arrival)은 웹이 지도 속 도착 연기(MapArrival)를 그린다 — 앱 말풍선은 숨긴다(2026-12-01 사용자 ㉯ · 끝은 그대로 rideCard null) */}
-        {rideCard && !rideCard.arrival ? <RideCard view={rideCard} sky={rideSky} onAct={(act) => send({ type: 'rideAct', ...act })} onDetour={rideDetour} onHeight={setRideHeight} /> : null}
+        {rideCard && !rideCard.arrival ? <RideCard view={rideCard} sky={rideSky} onAct={(act) => send({ type: 'rideAct', ...act })} onDetour={rideDetour} onHeight={setRideHeight} ending={rideEnding} onEnding={setRideEnding} /> : null}
 
         <SheetHeightContext.Provider value={setSheetHeight}>
         {selected?.kind === 'station' ? (

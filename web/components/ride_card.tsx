@@ -8,7 +8,7 @@ import type { WeatherTalk } from '../map/sky_weather.mts';
 import type { ComponentChild } from 'preact';
 import { MapArrival, type ArrivalMap } from './ride_arrival.tsx';
 import { LayerSheet } from './layer_sheet.tsx';
-import { rideSwapAsk } from '../lib/ride-along.mts';
+import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideSwapAsk } from '../lib/ride-along.mts';
 
 const CLOSE = <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
 
@@ -86,23 +86,51 @@ function RideSky({ spot }:{ spot:RideSkySpot }) {
   return sky ? <p class="rg-more rg-more-sky"><SkyArt icon={sky.icon} /><span>지금 {spot.name}엔 {said(sky.said)}{sky.tip && <> <Starred text={sky.tip} /></>}</span></p> : null;
 }
 
-export function RideCard({ view, actions }:{ view:RideCardView; actions:RideCardActions }) {
+export function RideCard({ view, actions, ending = false, setEnding = () => {} }:{ view:RideCardView; actions:RideCardActions; ending?:boolean; setEnding?:(on:boolean) => void }) {
   // rg-stack: 「다시 따라가기」 · 말풍선 · 캐릭터를 한 자리에 쌓는다(말풍선 높이가 글에 따라 바뀌어도 단추는 그 위에)
   // 정보 화면이면 말하는 투의 글(talk — 목록과 겹치는 말은 뺀다) · 말풍선 안에 내려서 할 일 한 줄 · 내릴 곳 날씨 한 줄도(2026-11-25 사용자 시안 16 — 없는 줄은 뺀다)
-  const info = view.info, talk = info?.talk;
+  // 말풍선 ✕ = 말풍선만 접기(2026-12-03 사용자 — 앱 RideCard 와 같은 규칙): 접히면 새싹이 위 「…」 작은 말풍선 · 새싹이나 「…」 를 누르면 펼침.
+  // 타고 가기 끝내기는 오른쪽 위 구석의 따로 둔 단추(RideInfoCard RideEnd) → 새싹이 말풍선으로 묻고(rideEndAsk · ending) [끝내기]일 때만 actions.close. 도착 뒤(arrival)는 예전처럼 ✕ 가 바로 끝낸다
+  const arrived = !!view.arrival;
+  const [folded, setFolded] = useState(false);
+  // 답이 필요한 물음(바로잡기 단추)이 새로 오면 접혀 있어도 펼친다 — 물음이 바뀔 때만 본다(앱과 같다)
+  const askKey = view.fix?.buttons.map(button => button.act).join(' ') ?? '';
+  const [seenAsk, setSeenAsk] = useState(askKey);
+  if (askKey !== seenAsk) { setSeenAsk(askKey); if (askKey) setFolded(false); }
+  const sprout = view.flip ? 'rg-sprout flip' : 'rg-sprout', art = `background-image:url("./brand/characters/${view.image}")`;
+  if (arrived) return <div class="rg-stack">
+    <RideTalk view={view} actions={actions} close={actions.close} closeLabel="타고 가기 끝내기" />
+    <i class={sprout} aria-hidden="true" style={art} />
+  </div>;
+  const ask = rideEndAsk();
+  // 새싹이: 묻는 중이면 물음을 닫고(계속 가기) · 아니면 접기 ↔ 펼치기
+  const tapSprout = () => { if (ending) setEnding(false); else setFolded(!folded); };
   return <div class="rg-stack">
     {!view.following && <button type="button" class="sheet-follow rg-follow" onClick={actions.follow}>다시 따라가기</button>}
-    <div class="rg-talk" role="status" aria-live="polite">
-      <b>{talk ? said(talk.title) : view.title}</b>
-      {view.say && <p class="rg-said"><span class="rg-pen">{view.say}</span></p>}
-      <small>{view.detour ? <a href="#" class="rg-detour" onClick={event => { event.preventDefault(); actions.detour(); }}>다른 길 찾기 ›</a> : talk ? said(talk.sub) : view.sub}</small>
-      {talk?.todo && <p class="rg-more">{said(talk.todo)}</p>}
-      {info?.sky && <RideSky spot={info.sky} />}
-      {view.fix && <FixAsk fix={view.fix} act={actions.fix} />}
-      {view.dev && <DevAnswer dev={view.dev} answer={actions.answer} />}
-      <button type="button" class="rg-x" aria-label="타고 가기 끝내기" title="타고 가기 끝내기" onClick={actions.close}>{CLOSE}</button>
-    </div>
-    <i class={view.flip ? 'rg-sprout flip' : 'rg-sprout'} aria-hidden="true" style={`background-image:url("./brand/characters/${view.image}")`} />
+    {ending ? <div class="rg-talk rg-talk-ask" role="alertdialog" aria-label={ask.title}>
+      <b>{ask.title}</b>
+      <div class="rg-ask">
+        <button type="button" class="sy-btn sy-btn-primary" onClick={() => setEnding(false)}>{ask.no}</button>
+        <button type="button" class="sy-btn sy-btn-secondary" onClick={() => { setEnding(false); actions.close(); }}>{ask.yes}</button>
+      </div>
+    </div> : folded ? <button type="button" class="rg-mini" aria-label="말풍선 펼치기" onClick={() => setFolded(false)}>…</button>
+      : <RideTalk view={view} actions={actions} close={() => setFolded(true)} closeLabel="말풍선 접기" />}
+    <button type="button" class={sprout} aria-label={ending ? '계속 가기' : folded ? '말풍선 펼치기' : '말풍선 접기'} style={art} onClick={tapSprout} />
+  </div>;
+}
+
+// 말풍선 몸통(평소 글 · 바로잡기 · 개발자 답 · ✕) — ✕ 가 무엇을 하는지는 부르는 쪽이 정한다(타는 중 접기 · 도착 뒤 끝내기)
+function RideTalk({ view, actions, close, closeLabel }:{ view:RideCardView; actions:RideCardActions; close:() => void; closeLabel:string }) {
+  const info = view.info, talk = info?.talk;
+  return <div class="rg-talk" role="status" aria-live="polite">
+    <b>{talk ? said(talk.title) : view.title}</b>
+    {view.say && <p class="rg-said"><span class="rg-pen">{view.say}</span></p>}
+    <small>{view.detour ? <a href="#" class="rg-detour" onClick={event => { event.preventDefault(); actions.detour(); }}>다른 길 찾기 ›</a> : talk ? said(talk.sub) : view.sub}</small>
+    {talk?.todo && <p class="rg-more">{said(talk.todo)}</p>}
+    {info?.sky && <RideSky spot={info.sky} />}
+    {view.fix && <FixAsk fix={view.fix} act={actions.fix} />}
+    {view.dev && <DevAnswer dev={view.dev} answer={actions.answer} />}
+    <button type="button" class="rg-x" aria-label={closeLabel} title={closeLabel} onClick={close}>{CLOSE}</button>
   </div>;
 }
 
@@ -313,7 +341,7 @@ function platformArt():string {
 // 말풍선 카드(✕ · 다시 따라가기)는 그 위에 그대로 둔다
 // 가운데 로고도 같은 모듈이 그린다(로그인 화면의 로고 움직임 — 노란 바탕 없이 · 2026-11-25 사용자)
 // 내려서 할 일 · 내릴 곳 날씨는 말풍선 안에(RideCard — 시안 16)
-function RideInfo({ info, pick }:{ info:RideInfoView; pick?:(mark:RideMark) => void }) {
+function RideInfo({ info, pick, end }:{ info:RideInfoView; pick?:(mark:RideMark) => void; end:ComponentChild }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let gone = false, stop:(() => void) | null = null;
@@ -324,6 +352,7 @@ function RideInfo({ info, pick }:{ info:RideInfoView; pick?:(mark:RideMark) => v
     <div class="rg-info-view" aria-hidden="true"><div class="rg-info-scene" ref={box}></div></div>
     <i class="rg-platform" aria-hidden="true" dangerouslySetInnerHTML={{ __html: platformArt() }} />
     <RideList list={info.list} pick={pick} />
+    {end}
   </section>;
 }
 
@@ -350,12 +379,28 @@ function SwapAsk({ mark, yes, no }:{ mark:RideMark; yes:() => void; no:() => voi
   </div>;
 }
 // 정보 화면 + 카드 + (누른 열차가 있으면) 확인 팝업
-function RideInfoCard({ info, card, pick }:{ info:RideInfoView; card:ComponentChild; pick?:(id:string) => void }) {
-  const [asking, setAsking] = useState<RideMark | null>(null);
+// 타고 가기 끝내기 단추(2026-12-03 사용자 — 오른쪽 위 구석 · 지도 단추와 같은 판의 아이콘 단추 · 이름은 title · aria 「안내 종료」 · 말풍선을 접어도 남는다): 누르면 새싹이 물음(RideCard ending)
+//  top: 걷는 동안 지도 칸 위 끝에서 잰 자리(머리 막대 높이가 화면마다 달라 그린 때 잰다) · 정보 화면 안에서는 CSS 그대로
+const RideEndIcon = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width={RIDE_END_ICON.stroke} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d={RIDE_END_ICON.route} />
+  {RIDE_END_ICON.dots.map(([cx, cy]) => <circle key={`${cx},${cy}`} cx={cx} cy={cy} r={RIDE_END_ICON.dotR} fill="currentColor" stroke="none" />)}
+  <path class="rg-end-gap" d={RIDE_END_ICON.slash} stroke-width={RIDE_END_ICON.gap} />
+  <path d={RIDE_END_ICON.slash} />
+</svg>;
+const RideEnd = ({ ask, top }:{ ask:() => void; top?:number }) => <button type="button" class={top === undefined ? 'rg-end' : 'rg-end rg-end-map'} style={top === undefined ? undefined : `top:${top}px`} title={RIDE_END_LABEL} aria-label={RIDE_END_LABEL} onClick={ask}><RideEndIcon /></button>;
+
+function RideInfoCard({ view, actions }:{ view:RideCardView; actions:RideCardActions }) {
+  const info = view.info, pick = actions.pick;
+  const [asking, setAsking] = useState<RideMark | null>(null), [ending, setEnding] = useState(false);
   const yes = () => { const id = asking?.id; setAsking(null); if (id) pick?.(id); };
+  // 끝내기 단추 자리: 탄 동안(정보 화면) = 풍경 그림 바로 아래 역 목록 오른쪽 위 · 걷는 동안 = 지도 오른쪽 위(숨긴 지도 단추 — 내 위치 · 문화행사 — 자리, syung.css)
+  // 묻는 동안엔 단추를 감춘다(앱 RideCard 와 같다 — 리뷰)
+  const ask = () => setEnding(true), arrived = !!view.arrival;
+  const mapTop = info || arrived ? 0 : document.getElementById('map')?.getBoundingClientRect().top ?? 0;
   return <>
-    <RideInfo info={info} pick={pick ? setAsking : undefined} />
-    {card}
+    {info && <RideInfo info={info} pick={pick ? setAsking : undefined} end={ending ? null : <RideEnd ask={ask} />} />}
+    {!info && !arrived && !ending && <RideEnd ask={ask} top={mapTop + 14} />}
+    <RideCard view={view} actions={actions} ending={ending} setEnding={setEnding} />
     {asking && <SwapAsk key={asking.id} mark={asking} yes={yes} no={() => setAsking(null)} />}
   </>;
 }
@@ -374,6 +419,6 @@ function ArrivalCard({ view, actions, map, hideMe }:{ view:RideCardView; actions
 export function drawRideCard(host:HTMLElement, view:RideCardView | null, actions:RideCardActions, map?:ArrivalMap, hideMe?:(on:boolean) => void):void {
   const at = view?.arrival?.at;
   if (view?.arrival && map && at) { render(<ArrivalCard key="arrival" view={view} actions={actions} map={map} hideMe={hideMe} />, host); return; }
-  const card = view ? <RideCard key="card" view={view} actions={actions} /> : null;
-  render(view?.info ? <RideInfoCard key="info" info={view.info} card={card} pick={actions.pick} /> : card, host);
+  // 정보 화면(info) ↔ 지도 카드가 바뀌어도 카드가 같은 자리에 남게(접힘 · 끝내기 물음이 풀리지 않게) 늘 같은 틀(RideInfoCard)로 그린다
+  render(view ? <RideInfoCard key="info" view={view} actions={actions} /> : null, host);
 }

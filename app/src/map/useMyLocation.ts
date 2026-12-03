@@ -4,6 +4,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState } from 'react';
 import { ensureLocationConsent, useLocationConsent } from './locationConsent';
+import { grantLocation } from './locationSettings';
 
 export type LngLat = readonly [number, number];   // 경도, 위도
 
@@ -13,6 +14,9 @@ const FIX_MAX_AGE = 300000;
 const WATCH_DISTANCE = 50;   // 지도 파란 점이 아니라 길찾기 출발점 값이라 50 m 마다면 된다
 
 let known: LngLat | null = null;
+// 손으로 위치를 다시 받으면(askMyLocation) 올린다 — 지도 화면의 useMyLocation 이 따라가기를 다시 건다(앱 열 때 거절했어도 누를 때마다 다시 묻기)
+let retries = 0;
+const retryListeners = new Set<(count: number) => void>();
 
 export async function loadLocation() {
   if (!requireOptionalNativeModule('ExpoLocation')) return null;
@@ -27,13 +31,13 @@ function withinTimeout<Value>(work: Promise<Value>): Promise<Value | null> {
 }
 
 // 지금 한 번 물어본다(처음이면 권한 창이 뜬다). 거부 · 시간 초과 · 실패 · 모듈 없음은 모두 null
-async function askFix(): Promise<LngLat | null> {
+// pressed = 손으로 누름: OS 권한을 이미 다시 물을 수 없게 거절했으면 설정 앱 안내를 띄운다(locationSettings)
+async function askFix(pressed = false): Promise<LngLat | null> {
   try {
     const Location = await loadLocation();
     if (!Location) return null;
     if (!await ensureLocationConsent()) return null;
-    const { granted } = await Location.requestForegroundPermissionsAsync();
-    if (!granted) return null;
+    if (!await grantLocation(Location, pressed)) return null;
     const position = await Location.getLastKnownPositionAsync({ maxAge: FIX_MAX_AGE })
       ?? await withinTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
     return position ? [position.coords.longitude, position.coords.latitude] : null;
@@ -44,7 +48,18 @@ async function askFix(): Promise<LngLat | null> {
 
 // 승차권 📍: 아는 위치가 있으면 그것, 없으면 지금 한 번 물어본다(웹 currentFix 와 같다 — 수도권 밖이어도 돌려준다)
 export async function currentFix(): Promise<LngLat | null> {
-  return known ?? askFix();
+  return known ?? askMyLocation();
+}
+
+// 위치 기능을 손으로 눌렀을 때(길찾기 「내 위치」 · 승차권 📍 · 설정 「위치 동의하기」): 동의 시트 → OS 권한(거절 뒤면 설정 안내) → 한 번 받기.
+// 받으면 지도 화면의 useMyLocation 도 다시 따라가게 알린다. 수도권 밖이어도 돌려준다(따라가기는 수도권 안에서만)
+export async function askMyLocation(): Promise<LngLat | null> {
+  const fix = await askFix(true);
+  if (fix) {
+    retries += 1;
+    retryListeners.forEach((listener) => listener(retries));
+  }
+  return fix;
 }
 
 function insideMetro([longitude, latitude]: LngLat) {
@@ -56,6 +71,11 @@ export function useMyLocation(): LngLat | null {
   const [location, setLocation] = useState<LngLat | null>(known);
   const consented = useLocationConsent();
   const asked = useRef(false);
+  const [retry, setRetry] = useState(retries);
+  useEffect(() => {
+    retryListeners.add(setRetry);
+    return () => { retryListeners.delete(setRetry); };
+  }, []);
   useEffect(() => {
     // 동의를 철회하면 따라가기를 멈추고 아는 위치를 지운다 — 다시 동의하기 전까지는 묻지 않는다(처음 한 번만 앱을 열 때 묻는다)
     if (!consented && asked.current) { known = null; setLocation(null); return; }
@@ -78,6 +98,6 @@ export function useMyLocation(): LngLat | null {
       }
     })();
     return () => { closed = true; stopWatch?.(); };
-  }, [consented]);
+  }, [consented, retry]);
   return location;
 }

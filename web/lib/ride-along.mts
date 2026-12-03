@@ -474,6 +474,25 @@ export function transferList(legs:readonly RideLeg[], index:number, walkS:number
 export function rideSwapAsk(name:string | null | undefined):{ title:string; name:string | null; yes:string; no:string } {
   return {title: '이 열차로 바꿀까요?', name: name || null, yes: '바꾸기', no: '취소'};
 }
+// 끝내기 단추(오른쪽 위 구석 아이콘 단추 · 이름 RIDE_END_LABEL)를 누르면 바로 끝내지 않고 새싹이 말풍선으로 묻는 글(2026-12-03 사용자 확정 — 작은 글 없음):
+// yes = [끝내기](타고 가기를 끝낸다) · no = [계속 가기](주 단추 — 물음만 닫는다). 웹 · 앱(app/src/sheets/RideCard.tsx)이 같은 글을 쓴다
+export function rideEndAsk():{ title:string; yes:string; no:string } {
+  return {title: '타고 가기를 끝낼까요?', yes: '끝내기', no: '계속 가기'};
+}
+// 타고 가기 끝내기 단추 이름(글자 없는 아이콘 단추의 title · aria — 2026-12-03 사용자 「안내 종료」 · 앱 accessibilityLabel 도 이 값)
+export const RIDE_END_LABEL = '안내 종료';
+// 그 단추 아이콘(2026-12-03 사용자 「B가 안내 종료처럼 보인다」 — 경로 선(점-선-점) + 빗금): 24 칸 · 선 굵기 stroke · 둥근 끝 · 점은 속 찬 동그라미.
+//  빗금이 경로를 지나는 곳은 판 색 굵은 선(gap)을 먼저 그어 틈을 낸 뒤 같은 빗금을 잉크로 긋는다. 웹 ride_card.tsx RideEnd · 앱 RideCard 가 같은 값을 그린다
+export const RIDE_END_ICON = {
+  route: 'M7.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h8.5',
+  dots: [[5, 19], [19, 5]] as const,
+  dotR: 2.5,
+  slash: 'M3 3l18 18',
+  stroke: 2.2,
+  gap: 3.6,
+} as const;
+// 위치 없이 따라가는 동안 새싹이 말풍선 한 줄(2026-12-03 범위 추가 ④ — 동의를 취소했거나 위치 권한이 막혔을 때 · 위치가 오면 사라진다)
+export const RIDE_NO_LOCATION_SAY = '위치 없이 시간표로 따라가요';
 // 열차가 그 구간(stations: 탄 역 → 내릴 역)을 가는 방향으로 달리는 중인가 — rideStops 로 선 역(막 지난 역) · 다음 역을 찾고, 다음 역이 그 열차의 앞으로 갈 차례(seqIds)에 있어야 한다
 //  (반대 방향 열차가 탄 역에 서 있으면 rideStops 는 그 역을 주지만 다음 역은 그 열차 차례에 없다). 내릴 역에 닿았으면 next null
 // 방향은 구간 역이 예측 차례(seqIds)에 같은 차례로 놓였는지로 본다(2026-11-26 실제 응답 — 예측 차례 맨 앞에는 막 지난 역(previous)이 남아,

@@ -1,22 +1,28 @@
 // 지도 웹뷰의 navigator.geolocation 을 앱 위치(expo-location)로 바꿔 끼운다.
 // 까닭: WKWebView 는 앱을 켤 때마다 「127.0.0.1 이(가) 위치를 사용하려고 함」을 다시 묻는다. 앱 권한은 한 번 허락하면 기억된다.
 // 웹 코드는 그대로다(내 위치 단추 · 타고 가기 · 승차권 📍 가 부르는 표준 API 를 이 대역이 받는다). 이 글은 앱이 넣는 코드라 다리 v2 메시지와 따로 다룬다.
-//   웹뷰 → 앱: {type:'geoAsk', page, id, watch, high}  ·  {type:'geoStop', page, id}   (page = 페이지가 뜰 때마다 새로 뽑는 글자 — 바뀌면 앞 페이지의 따라가기를 끊는다)
+//   웹뷰 → 앱: {type:'geoAsk', page, id, watch, high, pressed}  ·  {type:'geoStop', page, id}
+//   웹 → 대역: window.__syungGeo.press() — 손으로 누른 처리기가 위치 API 직전에 부른다(웹 user/location_consent.mts markLocationPress — 내 위치 단추 · 「내 위치」 줄 · 「이 길로 출발」 · 승차권 📍). 그 뒤 PRESS_MS 안의 geoAsk 는 pressed:true   (page = 페이지가 뜰 때마다 새로 뽑는 글자 — 바뀌면 앞 페이지의 따라가기를 끊는다)
 //   앱 → 웹뷰: window.__syungGeo.fix(id, 위치) · window.__syungGeo.fail(id, 코드)   (코드 1 거부 · 2 못 구함 · 3 시간 초과 — 표준 GeolocationPositionError)
 import type { LocationObject, LocationSubscription } from 'expo-location';
 import { createWithdrawEdge } from './consentEdge';
 import { ensureLocationConsent, hasConsent, subscribeConsent } from './locationConsent';
+import { grantLocation } from './locationSettings';
 import { loadLocation } from './useMyLocation';
 
+const PRESS_MS = 3000;   // 누른 뒤 이만큼 안의 위치 요청을 '손으로 누름'으로 — 타고 가기 시작이 따라가기 · 한 번 받기를 이어 불러도 다 덮게(한 번 쓰고 지우지 않는다)
+
 // 문서를 읽기 전에 돈다(injectedJavaScriptBeforeContentLoaded). 지도 코드가 navigator.geolocation 을 처음 부르기 전에 갈아 끼워 둔다
+
 export const GEOLOCATION_SHIM = `(function(){
+  var PRESS_MS = ${PRESS_MS};
   if (window.__syungGeo || !window.ReactNativeWebView) return;
-  var waits = {}, seq = 0, page = String(Date.now()) + Math.random().toString(36).slice(2);
+  var waits = {}, seq = 0, page = String(Date.now()) + Math.random().toString(36).slice(2), pressedAt = -Infinity;
   function post(message){ message.page = page; window.ReactNativeWebView.postMessage(JSON.stringify(message)); }
   function ask(ok, fail, options, watch){
     var id = ++seq;
     waits[id] = {ok: ok, fail: fail, watch: watch};
-    post({type: 'geoAsk', id: id, watch: watch, high: !!(options && options.enableHighAccuracy)});
+    post({type: 'geoAsk', id: id, watch: watch, high: !!(options && options.enableHighAccuracy), pressed: Date.now() - pressedAt < PRESS_MS});
     return id;
   }
   var geo = {
@@ -26,6 +32,7 @@ export const GEOLOCATION_SHIM = `(function(){
   };
   var texts = {1: 'User denied Geolocation', 2: 'Position unavailable', 3: 'Timeout expired'};
   window.__syungGeo = {
+    press: function(){ pressedAt = Date.now(); },
     fix: function(id, fix){
       var wait = waits[id];
       if (!wait) return;
@@ -51,7 +58,7 @@ export const GEOLOCATION_SHIM = `(function(){
   }
 })(); true;`;
 
-export type GeoMessage = { type: 'geoAsk'; page: string; id: number; watch: boolean; high: boolean } | { type: 'geoStop'; page: string; id: number };
+export type GeoMessage = { type: 'geoAsk'; page: string; id: number; watch: boolean; high: boolean; pressed: boolean } | { type: 'geoStop'; page: string; id: number };
 
 // 웹뷰 글자가 위치 대역의 글이면 그 모양을, 아니면 null(다리 v2 로 넘긴다)
 export function parseGeoMessage(text: string): GeoMessage | null {
@@ -59,10 +66,11 @@ export function parseGeoMessage(text: string): GeoMessage | null {
   let data: unknown;
   try { data = JSON.parse(text); } catch { return null; }
   if (typeof data !== 'object' || data === null) return null;
-  const { type, page, id, watch, high } = data as Record<string, unknown>;
+  const { type, page, id, watch, high, pressed } = data as Record<string, unknown>;
   if (typeof page !== 'string' || typeof id !== 'number' || !Number.isInteger(id)) return null;
   if (type === 'geoStop') return { type, page, id };
-  if (type === 'geoAsk' && typeof watch === 'boolean' && typeof high === 'boolean') return { type, page, id, watch, high };
+  // pressed 가 없으면(옛 대역) 손으로 누르지 않은 것으로 — 설정 앱 안내를 저절로 띄우지 않는다
+  if (type === 'geoAsk' && typeof watch === 'boolean' && typeof high === 'boolean') return { type, page, id, watch, high, pressed: pressed === true };
   return null;
 }
 
@@ -97,7 +105,7 @@ export function createGeoAnswer(inject: Inject) {
   }
 
   async function answer(message: Extract<GeoMessage, { type: 'geoAsk' }>) {
-    const { id, watch, high } = message;
+    const { id, watch, high, pressed } = message;
     const asked = page;
     const stale = () => closed || asked !== page;
     if (watch) watches.set(id, null);
@@ -107,8 +115,10 @@ export function createGeoAnswer(inject: Inject) {
       // 이 기기에서 처음이면 OS 권한 앞에 위치 동의 시트가 먼저 뜬다 — 취소는 거부(코드 1)와 같게 알린다
       if (!await ensureLocationConsent()) { if (!stale()) { watches.delete(id); fail(id, 1); } return; }
       if (stale()) return;
-      // 처음 한 번만 창이 뜬다 — 허락하면 앱이 기억해 다음부터는 바로 granted
-      const { granted } = await Location.requestForegroundPermissionsAsync();
+      // 처음 한 번만 창이 뜬다 — 허락하면 앱이 기억해 다음부터는 바로 granted.
+      // 웹이 손으로 누른 요청이라 표시했을 때(pressed)만, 이미 다시 물을 수 없게 거절했으면 설정 앱 안내를 띄운다.
+      // 저절로 부른 것(앱 열 때 지도 · 앱 재실행 뒤 타고 가기 이어 가기)은 조용히 거부(1)만 알린다(2026-12-03 사용자 (나))
+      const granted = await grantLocation(Location, pressed);
       if (stale()) return;
       if (!granted) { watches.delete(id); fail(id, 1); return; }
       const accuracy = high ? Location.Accuracy.High : Location.Accuracy.Balanced;

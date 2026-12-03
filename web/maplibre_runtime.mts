@@ -13,7 +13,7 @@ import './components/settings.tsx';   // (메뉴 · 설정 부품: 서랍 몸통
 import {settingsMenu as menu} from './ui/settings_menu.tsx';   // 설정 서랍의 몸통 칸(테마 · 도시 모드 · 성능) — 눌림 · 숨김은 이 창구로
 import {createJourneyMap} from './ui/journey.mts';   // 여정 지도 표시
 import {createRideAlong} from './ui/ride_along.mts';import {loadRide,saveRide} from './lib/ride_resume.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업)
-import {browserLocationConsent} from './user/location_consent.mts';   // 위치를 처음 쓰기 전 동의(2026-12-01)
+import {browserLocationConsent,markLocationPress} from './user/location_consent.mts';   // 위치를 처음 쓰기 전 동의(2026-12-01)
 import {serverUrl,appMapMode} from './lib/server_url.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
 import {startAnalytics} from './lib/analytics.mts';   // GA4(운영 지도 주소의 웹에서만 · 앱 지도 #app 은 부르지 않는다)
 import {createAppBridge,appNoticeLift} from './ui/app_bridge.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
@@ -389,7 +389,10 @@ let autoLocating=false,lastFix:GeolocationCoordinates|null=null;
 const gpsWatch=ownGpsWatch(geolocate as unknown as GpsWatchControl,()=>navigator.geolocation,GPS,{enableHighAccuracy:false,maximumAge:30000});
 // 위치기반서비스 이용 동의: 내 위치 단추 · 타고 가기 · 가짜 GPS 패널이 모두 이 trigger 로 켠다 — 이 기기에서 처음이면 브라우저 권한 앞에 동의 시트를 먼저 띄우고 [동의하고 계속]일 때만 켠다(취소면 그 동작만 멈춤)
 const locationConsent=browserLocationConsent(appMapMode(),()=>document.getElementById('locConsentSheet')!);
-{const trigger=geolocate.trigger.bind(geolocate);geolocate.trigger=()=>{if(locationConsent.agreed())return trigger();void locationConsent.ensure().then(ok=>{if(ok)trigger()});return false}}
+// 위치를 못 쓰게 됨(동의 취소 · 위치 권한 거부 code 1)을 듣는 곳: 타고 가기의 「위치 없이 시간표로 따라가요」(ui/ride_along locationRefused · 2026-12-03)
+const locationRefusedListeners=new Set<()=>void>();
+const locationRefused=()=>locationRefusedListeners.forEach(listener=>listener());
+{const trigger=geolocate.trigger.bind(geolocate);geolocate.trigger=()=>{if(locationConsent.agreed())return trigger();void locationConsent.ensure().then(ok=>{if(ok)trigger();else locationRefused()});return false}}
 // 타고 가기로 탄 열차를 따라가는 동안은 이름표 fade 를 끈다(ui/ride_along labelMode — 카메라가 1초에 2번 움직일 때마다 fade 0.3초 동안 지도를 프레임마다 다시 그렸다 · 2026-11-25).
 // MapLibre 는 fadeDuration 을 만들 때만 받아서 안쪽 값(_fadeDuration)을 바꾼다
 // 시트에서 열차 · 버스를 따라가는 동안도 끈다 — 따라가기 카메라가 움직일 때마다 fade 가 다시 시작돼 지도를 1초 50~57번 다시 그렸다(2026-11-27 잼 · 모바일 점검 표 A #1).
@@ -407,8 +410,8 @@ function rideInfoScreen(on:boolean){if(on===rideInfoOn)return;rideInfoOn=on;
 function gpsLowPower(on:boolean){gpsWatch.lowPower(on)}
 // 위치가 켜진 채(저절로 켜진 경우 포함) 버튼을 누르면 MapLibre 는 끈다 — 끄지 않고 내 위치로 지도를 옮긴다.
 // 켜지는 중이면 그대로 기다린다. 오류 상태 · 지도를 움직여 둔 상태(background)는 라이브러리 그대로.
-const geolocateButton=map.getContainer().querySelector('.maplibregl-ctrl-geolocate');
-geolocateButton?.addEventListener('click',ev=>{const cls=geolocateButton.classList;
+const geolocateButton=map.getContainer().querySelector<HTMLButtonElement>('.maplibregl-ctrl-geolocate');
+geolocateButton?.addEventListener('click',ev=>{markLocationPress();const cls=geolocateButton.classList;   // 손으로 누름(앱 위치 대역 — 영구 거절이면 설정 안내)
   if(!cls.contains('maplibregl-ctrl-geolocate-active')||cls.contains('maplibregl-ctrl-geolocate-active-error'))return;
   ev.stopImmediatePropagation();if(cls.contains('maplibregl-ctrl-geolocate-waiting')||!lastFix)return;
   map.fitBounds(maplibregl.LngLatBounds.fromLngLat(new maplibregl.LngLat(lastFix.longitude,lastFix.latitude),lastFix.accuracy),{maxZoom:16,bearing:map.getBearing()},{geolocateSource:true});   // 라이브러리가 위치를 받을 때 옮기는 것과 같게
@@ -417,8 +420,21 @@ geolocateButton?.addEventListener('click',ev=>{const cls=geolocateButton.classLi
 //  경로를 보일 때(ui/journey fitRoute) — fitBounds 는 줌이 바뀌어 라이브러리가 안 풀어 다음 위치에 내 위치로 돌아갔다(2026-12-02)
 function unlockLocation(){const control=geolocate as unknown as {_watchState:string};if(control._watchState!=='ACTIVE_LOCK')return;
   control._watchState='BACKGROUND';geolocateButton?.classList.add('maplibregl-ctrl-geolocate-background');geolocateButton?.classList.remove('maplibregl-ctrl-geolocate-active')}   // trackuserlocationend 같은 알림은 듣는 곳이 없어 내지 않는다
-geolocate.on('error',e=>{if(autoLocating){autoLocating=false;return}if(myLocation&&e.code!==1)return;   // 이미 위치를 받는 중의 일시 오류(정확한 위치로 계속 받으면 가끔 난다)는 알리지 않는다 — 권한 거부만
-  updateLiveNotice('위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.')});
+// 권한 거부(code 1) 뒤 MapLibre 는 단추를 disabled 로 굳힌다(「Location not available」) — 다시 누를 수 있게 풀어 누를 때마다 동의 · 권한을 다시 묻는다(2026-12-03 범위 추가 ②).
+//  라이브러리는 이미 watch 를 끄고 OFF 로 돌려 두니 단추만 되살린다
+// 길찾기 출발 칸의 「내 위치」 줄(위치가 아직 없을 때 · 2026-12-03 범위 추가 ③): 동의 시트 → 내 위치 단추처럼 켜고 첫 위치를 기다린다(받으면 true · 취소 · 거부 · 15초 넘김 false)
+function locateOnce():Promise<boolean>{if(myLocation)return Promise.resolve(true);
+  return locationConsent.ensure().then(ok=>!ok?false:new Promise<boolean>(done=>{
+    const finish=(got:boolean)=>{clearTimeout(timer);geolocate.off('geolocate',got1);geolocate.off('error',fail);done(got)};
+    const got1=()=>finish(true),fail=(e:{code:number})=>{if(e.code===1||!myLocation)finish(false)},timer=setTimeout(()=>finish(!!myLocation),15000);
+    geolocate.on('geolocate',got1);geolocate.on('error',fail);
+    markLocationPress();if((geolocate as unknown as {_watchState:string})._watchState==='OFF')geolocate.trigger()}))}   // 「내 위치」 줄 누름에서만 부른다 = 손으로 누름
+function unfreezeLocate(){if(!geolocateButton)return;const label=(map as unknown as {_getUIString(key:string):string})._getUIString('GeolocateControl.FindMyLocation');
+  geolocateButton.disabled=false;geolocateButton.title=label;geolocateButton.setAttribute('aria-label',label)}
+geolocate.on('error',e=>{if(e.code===1){unfreezeLocate();locationRefused()}
+  if(autoLocating){autoLocating=false;return}if(myLocation&&e.code!==1)return;   // 이미 위치를 받는 중의 일시 오류(정확한 위치로 계속 받으면 가끔 난다)는 알리지 않는다 — 권한 거부만
+  // 앱 지도 모드: 위치 권한은 앱이 묻고(설정 열기도 앱 — app/src/map/webGeolocation.ts) 웹뷰에는 「브라우저」가 없다(2026-12-03 범위 추가 ⑦)
+  updateLiveNotice(appMapMode()?'위치를 받지 못했어요. 내 위치 단추를 다시 누르면 다시 물어봐요.':'위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.')});
 // First visit: fly to where the viewer is (inside the 수도권 only; elsewhere, or without permission,
 // keep the whole-network view). Asks once for location; after that the browser remembers the answer.
 const METRO_AREA:[number,number,number,number]=[126.3,36.8,127.9,38.3];
@@ -707,7 +723,7 @@ const {rideCoords,showRoute,fitRoute,clearRoute,setSubwayOff,setRouteOpacity,foc
 let ticketRouteGone:(()=>void)|null=null;
 let placeMarker:readonly number[]|null=null;   // 장소 검색에서 고른 곳의 슝 마커(overlay 가 열차 캔버스에 그린다)
 let ticketDesk:(()=>Promise<TicketDesk|undefined>)|null=null;   // 승차권 등록: 회원 코드를 받은 뒤의 창구(아래 — 늦게 받는다)
-const journey=initJourney({stations,showStation:station=>showStationPopup(station as MapStation),setPlaceMarker:spot=>{placeMarker=spot;trainFrameSoon(0)},ticketDesk:async()=>ticketDesk?.(),openSheetView,drawJourney,clearJourney,drawJourneyBar,closeSheet:()=>closeSheet(),map,colors,myLocation:()=>myLocation,button:document.getElementById('routeButton')!,showRoute:(...a)=>{ticketRouteGone?.();showRoute(...a);refreshLive()},clearRoute:()=>{ticketRouteGone?.();clearRoute();refreshLive()},rideStart:(plan,toName)=>rideAlong.start(plan,toName),events:{list:()=>eventLayer?.body?.events??null,load:()=>eventLayer?.load()??Promise.resolve(),open:hit=>openSearchedEvent(hit)},crowd:{nowAt:(lat,lng)=>crowdLayer?.nowAt(lat,lng)??null,arriveAt:(lat,lng,at)=>crowdLayer?.arriveAt(lat,lng,at)??null}});   // 길찾기 노선만 받기 · 다시 전부
+const journey=initJourney({stations,showStation:station=>showStationPopup(station as MapStation),setPlaceMarker:spot=>{placeMarker=spot;trainFrameSoon(0)},ticketDesk:async()=>ticketDesk?.(),openSheetView,drawJourney,clearJourney,drawJourneyBar,closeSheet:()=>closeSheet(),map,colors,myLocation:()=>myLocation,locate:locateOnce,button:document.getElementById('routeButton')!,showRoute:(...a)=>{ticketRouteGone?.();showRoute(...a);refreshLive()},clearRoute:()=>{ticketRouteGone?.();clearRoute();refreshLive()},rideStart:(plan,toName)=>rideAlong.start(plan,toName),events:{list:()=>eventLayer?.body?.events??null,load:()=>eventLayer?.load()??Promise.resolve(),open:hit=>openSearchedEvent(hit)},crowd:{nowAt:(lat,lng)=>crowdLayer?.nowAt(lat,lng)??null,arriveAt:(lat,lng,at)=>crowdLayer?.arriveAt(lat,lng,at)??null}});   // 길찾기 노선만 받기 · 다시 전부
 document.getElementById('routeButton')!.addEventListener('click',()=>ticketRouteGone?.());   // 길찾기 시트를 열면 승차권 길은 지운다
 const ticketRoute={show(plan:JourneyPlan,pad?:{bottom:number;right:number}){journey.drop();closeSheet();showRoute(plan,false,false);fitRoute(pad?.bottom??110,pad?.right);refreshLive()},clear(plan:JourneyPlan){if(journeyMap.displayedRoute?.plan===plan){clearRoute();refreshLive()}},onGone(fn:(()=>void)|null){ticketRouteGone=fn}};   // 맞춰 보기는 아래 막대 자리만큼 띄운다(길찾기 막대와 같은 110) · pad: 경로 고르기의 서랍 자리(휴대폰 아래 · 데스크톱 오른쪽)
 // ---- 롤코 1인칭: 고른 자리에 앉아 열차를 타요 ----------------------------------------------------
@@ -743,7 +759,7 @@ let appRideActs:RideCardActionsLike|null=null,appSkyKey='',appSkyTurn=0,appSkySt
 function appRideCard(view:RideCardView|null,actions:RideCardActionsLike){appRideActs=view?actions:null;appBridge?.rideCard(view);const spot=view?.info?.sky,key=spot?spot.at.join():'';if(key===appSkyKey)return;appSkyKey=key;appSkyStop();appSkyStop=()=>{};const turn=++appSkyTurn;if(!spot)return;const at=spot.at;void import('./lib/ride_info_motion.mts').then(motion=>{if(appSkyTurn===turn)appSkyStop=motion.watchSky(at,talk=>appBridge?.rideSky(at,talk))}).catch(()=>{if(appSkyTurn===turn)appBridge?.rideSky(at,null)})}
 // 타고 가기 이어 가기(lib/ride_resume): 기기 저장소 — 손대기만 해도 던지는 브라우저면 이어 가기 없이
 const rideStore=(()=>{try{return localStorage}catch{return null}})();
-const rideAlong=createRideAlong({trainRenamed:id=>feed.renamed(id),map,geolocate:geolocate as never,planner,trainPose:trainPose as never,trainLngLat:trainLngLat as never,arrivalRank:arrivalRank as never,byId,animFrame,drawRideCard:(host,view,actions)=>{if(appBridge){appRideCard(view,actions);drawRideCard(host,view?.arrival?view:null,actions,map,arrivalHideMe);return}drawRideCard(host,view,actions,map,arrivalHideMe)},cardPad:()=>appBridge?appPad:null,legState:now=>appBridge?.rideLeg(now),otherFollow:{active:()=>!!sheetUI.following||!!sheetUI.followBus,stop:()=>sheetUI.stopFollow()},
+const rideAlong=createRideAlong({trainRenamed:id=>feed.renamed(id),map,geolocate:geolocate as never,planner,trainPose:trainPose as never,trainLngLat:trainLngLat as never,arrivalRank:arrivalRank as never,byId,animFrame,drawRideCard:(host,view,actions)=>{if(appBridge){appRideCard(view,actions);drawRideCard(host,view?.arrival?view:null,actions,map,arrivalHideMe);return}drawRideCard(host,view,actions,map,arrivalHideMe)},cardPad:()=>appBridge?appPad:null,legState:now=>appBridge?.rideLeg(now),locationRefused:listener=>{locationRefusedListeners.add(listener)},otherFollow:{active:()=>!!sheetUI.following||!!sheetUI.followBus,stop:()=>sheetUI.stopFollow()},
   look:()=>modeCtl.settings().me?.look,walked:(leg,cut)=>journeyMap.markWalked(leg,cut&&{done:cut.done.map(([x,y])=>[x,y]),rest:cut.rest.map(([x,y])=>[x,y])}),ended:arrived=>journey.rideEnded(arrived),detour:()=>journey.fromHere(),reroute:(spot,plan,index)=>journey.reroute(spot,plan,index),exitsOf:id=>(exits[id]||[]).map(([lon,lat]):[number,number]=>[lon,lat]),busStopAt:(leg,spot,share)=>busLayer?.journeyStopAt(leg as never,[spot[0],spot[1]],share)??null,busStops:leg=>busLayer?.journeyStops(leg as never)??null,lineColor:line=>colors[line],
   bus:{board:leg=>busLayer?.journeyBoard(leg as never)??null,arrivals:async(arsId,routeId,routeName)=>busLayer?await busLayer.journeyArrivals(arsId,routeId,routeName):null,approach:(routeId,stopId,skip)=>busLayer?.journeyApproach(routeId,stopId,skip)??null,
     atStop:(vehicleId,stopId)=>busLayer?.journeyAtStop(vehicleId,stopId)??null,ride:(vehicleId,spot,riding)=>{busLayer?.rideWith(vehicleId,spot&&[spot[0],spot[1]]);hideMe(riding)},watch:routeId=>busLayer?.watchRoute(routeId),routeOnly:on=>busLayer?.setRouteOnly(on)},devLog:()=>devRideLog,

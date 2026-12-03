@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const {boardedPick, rideShare, rideTrainSpots, rideList, rideFixView, rideSwapAsk} = await import('../web/lib/ride-along.mts');
+const {boardedPick, rideShare, rideTrainSpots, rideList, rideFixView, rideSwapAsk, rideEndAsk} = await import('../web/lib/ride-along.mts');
 
 // 구간: 1(탄 역) → 2 → 3 → 4(내릴 역) · 역 사이 1000m. 열차 예측 차례(seqIds)는 앞으로 갈 역만(지난 역은 빠진다)
 const STATIONS = [1, 2, 3, 4];
@@ -102,6 +102,8 @@ test('목록 다른 열차를 누르면 묻는 팝업: 이름(「7호선 장암�
   assert.deepEqual(list.rows[3].marks, [{id: '7호선:N', mine: false, bus: false}], '이름을 모르면 이름 없이');
   assert.deepEqual(rideSwapAsk('7호선 장암행'), {title: '이 열차로 바꿀까요?', name: '7호선 장암행', yes: '바꾸기', no: '취소'});
   assert.equal(rideSwapAsk(undefined).name, null);
+  // 끝내기 확인(2026-12-03 사용자 확정 — 작은 글 없음 · 웹 · 앱이 같은 글)
+  assert.deepEqual(rideEndAsk(), {title: '타고 가기를 끝낼까요?', yes: '끝내기', no: '계속 가기'});
 });
 
 test('목록: 탄 열차 그림은 역 사이 간 몫만큼 선 중간에(2026-11-26 사용자 「지하철 움직이게」) — 떠나기 전은 이번 줄에서 아래로 · 달리는 중은 다음 줄에서 위로', () => {

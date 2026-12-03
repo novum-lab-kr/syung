@@ -7,6 +7,7 @@ import { endName, findEvents, findStations, mergeHits, ticketTime, type PlaceHit
 import type { TicketDraft } from '../account/tickets';
 import { loadStations } from '../data/stations';
 import type { StationInfo } from '../map/bridge';
+import { askMyLocation } from '../map/useMyLocation';
 import { JourneyStep, PlacePickedSheet, PlaceSearch } from './PlaceSearchParts';
 import { SERVER_ORIGIN } from '../config';
 import { arrivalStation, fetchCourse, type CourseView, type DayEvent } from '../data/events';
@@ -310,8 +311,16 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     setTexts(now);
     void go(now, when);
   }
-  function pickHere() {
-    picked.current.from = null;
+  // 「내 위치」 줄: 위치를 알면 바로, 모르면(동의 안 함 · 거절 · 아직 못 받음) 누를 때마다 다시 묻는다 — 동의 시트 → OS 권한(거절 뒤면 설정 안내) → 받은 자리로 출발.
+  // 못 받으면(취소 · 거절 · 시간 초과) 그대로 검색에 남는다
+  async function pickHere() {
+    if (!here) {
+      const fix = await askMyLocation();
+      if (!fix) return;
+      picked.current.from = { lat: fix[1], lng: fix[0], name: '내 위치' };
+    } else {
+      picked.current.from = null;
+    }
     const now = { ...texts, from: '내 위치' };
     setTexts(now);
     next(now, when);
@@ -461,8 +470,8 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
       <View style={[styles.journey, styles.journeyStep]}>
         {!showSummary && stage === 'search' ? (
           <PlaceSearch title="어디로 갈까요?" query={search.query} hits={hits} failed={failed} pending={pending} notice={notice}
-            here={search.which === 'from' && here && !search.query.trim()} fixed={search.fixed} inputRef={inputRef}
-            onQuery={typed} onPick={pickOther} onHere={pickHere} onRetry={retrySearch} />
+            here={search.which === 'from' && !search.query.trim()} fixed={search.fixed} inputRef={inputRef}
+            onQuery={typed} onPick={pickOther} onHere={() => void pickHere()} onRetry={retrySearch} />
         ) : null}
         {!showSummary && stage === 'picked' && placeHit ? (
           <PlacePickedSheet hit={placeHit} notice={notice} onEnd={(which) => chooseEnd(which, placeHit)}
