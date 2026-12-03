@@ -877,9 +877,80 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		previewed = null;
 		routeMap?.clear(plan);
 	}
+	const routeGrab = document.createElement("button");
+	routeGrab.type = "button";
+	routeGrab.className = "panel-grab";
+	routeGrab.title = "끌거나 눌러서 높이 바꾸기";
+	routeGrab.setAttribute("aria-label", "경로 목록 높이 바꾸기");
+	routeGrab.setAttribute("aria-expanded", "false");
+	routePanel.prepend(routeGrab);
+	{
+		let startY = 0, startTop = 0, startAt = 0, pulled = 0, dragging = false, moved = false;
+		let resizeTimer;
+		const easeTop = (after) => {
+			routePanel.classList.add("resizing");
+			clearTimeout(resizeTimer);
+			resizeTimer = setTimeout(() => {
+				routePanel.classList.remove("resizing");
+				after?.();
+			}, 300);
+		};
+		const setTall = (tall) => {
+			if (routePanel.classList.contains("tall") === tall) return;
+			easeTop(previewPlan);
+			routePanel.classList.toggle("tall", tall);
+			routeGrab.setAttribute("aria-expanded", String(tall));
+		};
+		routeGrab.addEventListener("pointerdown", (e) => {
+			if (e.button || !narrow.matches) return;
+			dragging = true;
+			moved = false;
+			startY = e.clientY;
+			startAt = performance.now();
+			pulled = 0;
+			startTop = routePanel.getBoundingClientRect().top;
+			routeGrab.setPointerCapture(e.pointerId);
+			routePanel.style.transition = "none";
+		});
+		routeGrab.addEventListener("pointermove", (e) => {
+			if (!dragging) return;
+			pulled = e.clientY - startY;
+			if (Math.abs(pulled) > 4) moved = true;
+			const area = innerHeight, top = Math.min(area * .5800000000000001, Math.max(area * .28, startTop + pulled));
+			routePanel.style.top = `${top}px`;
+		});
+		const end = () => {
+			if (!dragging) return;
+			dragging = false;
+			routePanel.style.transition = "";
+			if (!moved) {
+				routePanel.style.top = "";
+				return;
+			}
+			easeTop();
+			routePanel.style.top = "";
+			const tall = routePanel.classList.contains("tall"), toward = tall ? pulled : -pulled;
+			const quick = Math.abs(pulled) / Math.max(1, performance.now() - startAt) > .6;
+			if (toward > innerHeight * .3 * .3 || quick && toward > 24) setTall(!tall);
+		};
+		routeGrab.addEventListener("pointerup", end);
+		routeGrab.addEventListener("pointercancel", end);
+		routeGrab.addEventListener("click", (e) => {
+			if (moved) {
+				e.preventDefault();
+				moved = false;
+				return;
+			}
+			setTall(!routePanel.classList.contains("tall"));
+		});
+	}
 	const routeWatch = new MutationObserver(() => {
 		const on = onRoutePage();
 		if (routePanel.classList.contains("with-map") !== on) routePanel.classList.toggle("with-map", on);
+		if (!on && routePanel.classList.contains("tall")) {
+			routePanel.classList.remove("tall");
+			routeGrab.setAttribute("aria-expanded", "false");
+		}
 		if (!on) {
 			routeSeq++;
 			previewGone();

@@ -28,7 +28,6 @@ var state = {
 		speed: ""
 	},
 	location: null,
-	themeNote: "",
 	sky: {
 		html: "",
 		night: false
@@ -71,7 +70,6 @@ var DevMode = () => /* @__PURE__ */ a(DevModeSwitch, {
 });
 var Theme = () => /* @__PURE__ */ a(ThemePicker, {
 	theme: state.theme,
-	note: state.themeNote,
 	sky: state.sky,
 	onPick: (choice) => handlers.theme?.(choice)
 });
@@ -125,9 +123,6 @@ var settingsMenu = {
 	},
 	location(agreed) {
 		paint({ location: agreed });
-	},
-	themeNote(note) {
-		paint({ themeNote: note });
 	},
 	sky(html, night, label) {
 		paint({ sky: {

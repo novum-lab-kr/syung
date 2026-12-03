@@ -109,21 +109,8 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 		menu.theme(cur.themeChoice);
 		if (cur.themeChoice === "auto") {
 			const now = /* @__PURE__ */ new Date(), { rise, set } = seoulSun(now), nextRise = now >= set ? seoulSun(new Date(now.getTime() + 864e5)).rise : rise;
-			const note = t === "dark" ? {
-				lead: "지금은 ",
-				bold: "다크",
-				tail: ` · ${hm(nextRise)} 해 뜨면 라이트로`
-			} : {
-				lead: "지금은 ",
-				bold: "라이트",
-				tail: ` · ${hm(set)} 해 지면 다크로`
-			};
-			menu.themeNote(note);
-			noteText = note.lead + note.bold + note.tail;
-		} else {
-			noteText = "자동은 해 뜨면 라이트, 해 지면 다크예요";
-			menu.themeNote(noteText);
-		}
+			noteText = t === "dark" ? `지금은 다크 · ${hm(nextRise)} 해 뜨면 라이트로` : `지금은 라이트 · ${hm(set)} 해 지면 다크로`;
+		} else noteText = "자동은 해 뜨면 라이트, 해 지면 다크예요";
 		onTheme?.(themeState());
 		drawSky();
 		if (!live.ready) return;

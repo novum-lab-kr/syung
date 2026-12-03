@@ -294,45 +294,31 @@ var THEME_CHOICES = [
 		"다크"
 	]
 ];
-var ThemePicker = ({ theme, note, sky, onPick }) => /* @__PURE__ */ a(M, { children: [
-	/* @__PURE__ */ a("div", {
-		id: "sunPath",
-		class: sky.night ? "sun-path is-night" : "sun-path",
-		role: sky.label ? "img" : void 0,
-		"aria-label": sky.label,
-		children: [/* @__PURE__ */ a("div", {
-			class: "sun-svg",
-			dangerouslySetInnerHTML: { __html: sky.html }
-		}), /* @__PURE__ */ a("div", {
-			id: "skyMotion",
-			class: "sky-motion",
-			"aria-hidden": "true"
-		})]
-	}),
-	/* @__PURE__ */ a("div", {
-		class: "theme-seg",
-		role: "group",
-		"aria-label": "테마",
-		"aria-describedby": "themeNote",
-		children: THEME_CHOICES.map(([choice, icon, label]) => /* @__PURE__ */ a("button", {
-			type: "button",
-			"data-theme-choice": choice,
-			"aria-pressed": pressedBy(theme, choice),
-			onClick: () => onPick?.(choice),
-			children: [icon, /* @__PURE__ */ a("span", { children: label })]
-		}))
-	}),
-	/* @__PURE__ */ a("p", {
-		id: "themeNote",
-		class: "theme-note",
-		"aria-live": "polite",
-		children: typeof note === "string" ? note : /* @__PURE__ */ a(M, { children: [
-			note.lead,
-			/* @__PURE__ */ a("b", { children: note.bold }),
-			note.tail
-		] })
-	})
-] });
+var ThemePicker = ({ theme, sky, onPick }) => /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("div", {
+	id: "sunPath",
+	class: sky.night ? "sun-path is-night" : "sun-path",
+	role: sky.label ? "img" : void 0,
+	"aria-label": sky.label,
+	children: [/* @__PURE__ */ a("div", {
+		class: "sun-svg",
+		dangerouslySetInnerHTML: { __html: sky.html }
+	}), /* @__PURE__ */ a("div", {
+		id: "skyMotion",
+		class: "sky-motion",
+		"aria-hidden": "true"
+	})]
+}), /* @__PURE__ */ a("div", {
+	class: "theme-seg",
+	role: "group",
+	"aria-label": "테마",
+	children: THEME_CHOICES.map(([choice, icon, label]) => /* @__PURE__ */ a("button", {
+		type: "button",
+		"data-theme-choice": choice,
+		"aria-pressed": pressedBy(theme, choice),
+		onClick: () => onPick?.(choice),
+		children: [icon, /* @__PURE__ */ a("span", { children: label })]
+	}))
+})] });
 var RACES = [
 	["terran", "테란"],
 	["zerg", "저그"],
