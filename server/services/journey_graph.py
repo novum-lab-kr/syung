@@ -110,10 +110,23 @@ _exits = journey_data.read(journey_data.EXITS)
 EXIT_ROAD: dict[tuple[float, float], tuple[tuple[float, float], tuple[float, float]]] = {
     (row[1], row[0]): ((row[3], row[2]), (row[5], row[4]))
     for rows in cast("dict[str, list[list[float]]]", journey_data.read_optional(journey_data.EXIT_ROADS, {})).values() for row in rows}
+_shapes = cast("dict[str, dict[str, Any]]", journey_data.read_optional(journey_data.TRACK_SHAPES, {}) or {})
+
+
+def _line_sid(key: str) -> tuple[str, int]:
+    line, sid = key.rsplit(":", 1)
+    return line, int(sid)
+
+
 # (노선, 역) → 그 노선 승강장 점 (lat, lng) — 출발 · 도착 역의 출구를 탈(내린) 노선 승강장에서 가까운 쪽으로 다시 고를 때(_platform_exits)
 PLATFORM: dict[tuple[str, int], tuple[float, float]] = {
-    (key.rsplit(":", 1)[0], int(key.rsplit(":", 1)[1])): (pt[1], pt[0])
-    for key, pt in cast("dict[str, dict[str, list[float]]]", journey_data.read_optional(journey_data.TRACK_SHAPES, {}) or {}).get("stops", {}).items()}
+    _line_sid(key): (pt[1], pt[0]) for key, pt in cast("dict[str, list[float]]", _shapes.get("stops", {})).items()}
+# 승강장은 점이 아니라 길쭉하다(2026-12-05 먹골 7호선 — 가운데 점에서 재니 북쪽 끝 1번 출구가 2번보다 역 안 46초 더 걸려 2번으로 안내했다):
+# 방향(동 · 북 단위 벡터 — stopDirs)과 반 길이(m — platformHalf, OSM 승강장 면 · 없으면 편성 길이)로 승강장 선분을 만든다
+PLATFORM_DIR: dict[tuple[str, int], tuple[float, float]] = {
+    _line_sid(key): (d[0], d[1]) for key, d in cast("dict[str, list[float]]", _shapes.get("stopDirs", {})).items()}
+PLATFORM_HALF: dict[tuple[str, int], float] = {
+    _line_sid(key): float(half) for key, half in cast("dict[str, float]", _shapes.get("platformHalf", {})).items()}
 STATIONS = {n["id"]: n for n in _metro["nodes"]}
 ADJ: dict[str, dict[int, set[int]]] = defaultdict(lambda: defaultdict(set))
 for key in _data["hops"]:
@@ -754,9 +767,21 @@ def _pick_exit(place: tuple[float, float], ways: list[tuple[float, Walk]]) -> Wa
 
 
 def _inside_sec(line: str, sid: int, exit_pt: tuple[float, float]) -> float | None:
-    """그 노선 승강장 점 → 출구 역 안 걷기 초(직선 × WALK_DETOUR ÷ WALK_SPEED — 역 안 통로 자료가 없다). 승강장 점을 모르면 None."""
+    """그 노선 승강장 → 출구 역 안 걷기 초(직선 × WALK_DETOUR ÷ WALK_SPEED — 역 안 통로 자료가 없다). 승강장 점을 모르면 None.
+    승강장 방향 · 반 길이를 알면 승강장 선분에서 가장 가까운 곳부터 잰다(옆 출구는 옆 거리만), 모르면 가운데 점부터."""
     platform = PLATFORM.get((line, sid))
-    return None if platform is None else _meters(platform, exit_pt) * WALK_DETOUR / WALK_SPEED
+    if platform is None:
+        return None
+    direction, half = PLATFORM_DIR.get((line, sid)), PLATFORM_HALF.get((line, sid))
+    if direction is None or half is None:
+        return _meters(platform, exit_pt) * WALK_DETOUR / WALK_SPEED
+    # 승강장 가운데 기준 동 · 북 m(_meters 와 같은 근사)
+    east = math.radians(exit_pt[1] - platform[1]) * math.cos(math.radians((platform[0] + exit_pt[0]) / 2)) * 6371000
+    north = math.radians(exit_pt[0] - platform[0]) * 6371000
+    along = east * direction[0] + north * direction[1]
+    across = north * direction[0] - east * direction[1]
+    past = max(0.0, abs(along) - half)
+    return math.hypot(past, across) * WALK_DETOUR / WALK_SPEED
 
 
 def _repick(place: tuple[float, float], ways: list[tuple[float, Walk]], line: str, sid: int) -> tuple[int, Walk] | None:
