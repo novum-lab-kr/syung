@@ -331,6 +331,19 @@ test('rideList · transferList: 같은 역 지하철 갈아타기 — 걷는 중
   assert.equal(transferList([{type: 'walk', seconds: 60, metres: 60}, legs[1]], 1, 90, namesOf, color), null, '앞 구간이 지하철이 아니면 null');
 });
 
+test('rideOffText: 내릴 역 줄 표 — 뒤에 줄이 남은 갈아타는 역은 「여기서 갈아타요」 · 목록 마지막 역은 「여기서 내려요」 · 내릴 역이 아니면 null(2026-12-04)', async () => {
+  const {rideList, rideOffText} = await import('../web/lib/ride-along.mts');
+  const names = new Map(), train = (line, stops) => { const leg = {type: 'ride', line, from: stops[0], to: stops.at(-1), departs: '08:00', arrives: '08:10', direction: null, stops: stops.length - 1, wait: 0, stations: []}; names.set(leg, stops); return leg; };
+  const legs = [train('6호선', ['태릉입구', '석계']), train('1호선', ['석계', '신이문'])];
+  const {rows} = rideList(legs, 0, {now: '태릉입구', next: '석계'}, leg => names.get(leg) ?? null, () => '#111');
+  assert.deepEqual(rows.map((_row, order) => rideOffText(rows, order)), [null, '여기서 갈아타요', null, null, '여기서 내려요']);
+  // 버스 정류장을 모르는 구간(leg 줄)이 마지막이어도 그 앞 내릴 역은 갈아타는 역
+  const bus = {type: 'bus', route: '472', from: '신이문역', to: '회기역', color: '#00f', departs: '08:20', arrives: '08:30', stops: 3, wait: 0};
+  const mixed = rideList([legs[0], bus], 0, {now: '태릉입구', next: '석계'}, leg => names.get(leg) ?? null, () => '#111').rows;
+  assert.equal(rideOffText(mixed, 1), '여기서 갈아타요');
+  assert.equal(rideOffText(mixed, 3), null, 'leg 줄은 표 없음');
+});
+
 test('rideAhead: 이번 역을 떠난 뒤에만 다음 역으로 가는 중 · 서 있거나 예측에 없으면 false', async () => {
   const {rideAhead} = await import('../web/lib/ride-along.mts');
   const track = dist => ({seqIds: [201, 202, 203], cum: [0, 1000, 2000], dist});

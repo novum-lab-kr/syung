@@ -458,6 +458,13 @@ export function rideList(legs:readonly RideLeg[], index:number, where:RideWhere,
   }
   return {rows, at, ahead};
 }
+// 내릴 역 줄(off)의 표 글(2026-12-04 사용자): 목록에서 그 줄 뒤에 줄(갈아타기 줄 · 다음 구간)이 남았으면 갈아타는 역 「여기서 갈아타요」,
+//  목록 마지막 줄이면 마지막으로 내리는 역 「여기서 내려요」. 내릴 역 줄이 아니면 null. 웹 ride_card.tsx · 앱 RideList.tsx 가 같이 쓴다
+export function rideOffText(rows:readonly RideListRow[], order:number):string | null {
+  const row = rows[order];
+  if (row?.kind !== 'stop' || !row.off) return null;
+  return order < rows.length - 1 ? '여기서 갈아타요' : '여기서 내려요';
+}
 // 지하철에서 내려 같은 역에서 지하철로 갈아타는 기다리기의 목록(2026-12-03 사용자 — 6호선 석계 → 1호선 석계): index = 탈 구간(바로 앞 구간도 지하철일 때만 · 아니면 null)
 //  탈 승강장까지 걷는 중(walkS > 0)이면 이번 줄 = 내린 노선의 갈아타는 역 · 「여기서 내려요」 표는 빼고(이미 내렸다) walking(「환승구간 걷는 중」)
 //  승강장에 닿았으면(walkS 0 — waitText 「승강장 도착」과 같은 때) 이번 줄 = 탈 노선의 그 역(「지금 여기예요」)

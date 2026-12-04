@@ -5,7 +5,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
-import type { RideListRow, RideListView, RideMark } from '../../../web/lib/ride-along.mts';
+import { rideOffText, type RideListRow, type RideListView, type RideMark } from '../../../web/lib/ride-along.mts';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme, type Theme } from '../theme/useTheme';
 import { CrayonSvg, wobblyLine, wobblyRing } from './Crayon';
@@ -111,7 +111,7 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
         {list.rows.map((row, order) => (
           <ListRow key={order} row={row} order={order} height={rowPx(order, focus)} top={pad + (tops[order] ?? 0)} now={order === focus} past={order < focus}
             ahead={list.ahead} tail={order === last} after={list.rows[order - 1]?.kind === 'gap'} before={list.rows[order + 1]?.kind === 'gap'}
-            walking={walking} walkLift={order === walkGap ? (rowPx(order - 1, focus) - rowPx(order + 1, focus)) / 4 : null} focus={focus} theme={theme} onPick={onPick} />
+            walking={walking} walkLift={order === walkGap ? (rowPx(order - 1, focus) - rowPx(order + 1, focus)) / 4 : null} focus={focus} theme={theme} offText={rideOffText(list.rows, order)} onPick={onPick} />
         ))}
         {/* 아래 여백 칸 — 마지막 줄 선은 이 칸 끝까지(연필 심에 닿는다). 예전엔 이 칸에 contentContainer paddingBottom 을 또 붙여 맨 아래로 내리면
             선이 여백 하나만큼 일찍 끊기고 빈칸이 보였다(2026-11-30 사용자 「내리다보면 색연필 라인이 끊김」) */}
@@ -146,9 +146,10 @@ interface RowProps {
   // 「환승구간 걷는 중」 배지를 다는 갈아타기 점선 줄이면 배지를 올릴 몫(아니면 null). 눈에 보이는 점선은 위 역 점 → 아래 역 점이라
   // 위 줄(이번 역 72)이 아래 줄(40)보다 크면 점선 가운데가 이 줄 가운데보다 위다 — 그 가운데에 맞춘다(2026-12-03 사용자 「살짝 위로 · 라인 기준 가운데」)
   walkLift: number | null;
+  offText: string | null;   // 내릴 역 표 글(rideOffText — 내릴 역이 아니면 null)
   onPick(mark: RideMark): void;
 }
-const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahead, tail, after, before, focus, theme, walking, walkLift, onPick }: RowProps) {
+const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahead, tail, after, before, focus, theme, walking, walkLift, offText, onPick }: RowProps) {
   const mid = height / 2;
   const ink = theme.color.ink, secondary = theme.color.secondary;
   const dotsFrom = (from: number, to: number, bottomUp: boolean) => {
@@ -208,7 +209,8 @@ const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahea
       {noted ? <Text style={[styles.note, { color: secondary, fontFamily: theme.font.body }]}>{note}</Text> : null}
       <View style={styles.nameRow}>
         <Text numberOfLines={1} style={[styles.nameHidden, { fontSize, lineHeight, fontFamily: theme.font.round }]}>{text}</Text>
-        {row.kind === 'stop' && row.off ? <Text style={[styles.off, { color: ink, backgroundColor: theme.color.control, fontFamily: theme.font.body }]}>여기서 내려요</Text> : null}
+        {/* 내릴 역 표: 도착 역 「여기서 내려요」 · 갈아타는 역 「여기서 갈아타요」 — 문구 · 판정은 웹과 같은 rideOffText(2026-12-04 사용자) */}
+        {offText ? <Text style={[styles.off, { color: ink, backgroundColor: theme.color.control, fontFamily: theme.font.body }]}>{offText}</Text> : null}
       </View>
       {marks.map((mark, index) => (
         <TrainMark key={mark.id ?? `mine${index}`} mark={mark} color={color} height={height} theme={theme} onPick={onPick}
