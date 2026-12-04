@@ -465,6 +465,22 @@ export function rideOffText(rows:readonly RideListRow[], order:number):string | 
   if (row?.kind !== 'stop' || !row.off) return null;
   return order < rows.length - 1 ? '여기서 갈아타요' : '여기서 내려요';
 }
+// 목록 줄 높이(웹 syung.css .rg-list li · 앱 RideList.tsx): 보통 줄 40px · 큰 줄(이번 역 — 역 사이를 달리면 다음 역) 72px
+export const RIDE_ROW_PX = 40, RIDE_FOCUS_PX = 72;
+// 지나온 노선 선의 끝(2026-12-05 사용자 「내가 탄 지하철 이동만큼 옆 라인도 색 변경」): 목록 첫 줄 맨 위에서 탄 열차 그림 자리까지 px.
+//  그림 자리 = 큰 줄 역 점 + slide × 옆 줄 역 점까지 거리(ride_card TrainMark · 앱 RideTrain 과 같은 셈). 탄 것 그림이 없으면 이번 역(at) 점.
+//  첫 역 점 위(아직 안 떠남)면 0 — 그리는 쪽은 이 자리 위쪽 선만 흐리게(.72) 하고, 0 보다 크면 첫 줄 위 선(위 끝 빗금 포함)도 흐리게 한다. 웹 · 앱이 같이 쓴다
+export function ridePassedPx(list:RideListView):number {
+  const focus = list.ahead ? list.at + 1 : list.at;
+  const height = (order:number) => order === focus ? RIDE_FOCUS_PX : RIDE_ROW_PX;
+  const focusRow = list.rows[focus], mine = focusRow?.kind === 'stop' ? focusRow.marks?.find(mark => mark.mine) : undefined;
+  const row = mine ? focus : list.at, slide = mine?.slide ?? 0;
+  const step = (height(row) + height(row + Math.sign(slide))) / 2;
+  let top = 0;
+  for (let order = 0; order < row; order++) top += height(order);
+  const spot = top + height(row) / 2 + slide * step;
+  return spot > height(0) / 2 ? spot : 0;
+}
 // 지하철에서 내려 같은 역에서 지하철로 갈아타는 기다리기의 목록(2026-12-03 사용자 — 6호선 석계 → 1호선 석계): index = 탈 구간(바로 앞 구간도 지하철일 때만 · 아니면 null)
 //  탈 승강장까지 걷는 중(walkS > 0)이면 이번 줄 = 내린 노선의 갈아타는 역 · 「여기서 내려요」 표는 빼고(이미 내렸다) walking(「환승구간 걷는 중」)
 //  승강장에 닿았으면(walkS 0 — waitText 「승강장 도착」과 같은 때) 이번 줄 = 탈 노선의 그 역(「지금 여기예요」)
