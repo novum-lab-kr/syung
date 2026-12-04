@@ -677,7 +677,6 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 				when: { ...when },
 				picked: trip.picked
 			};
-			trail = routeBack = originStation = null;
 			render(answer, 0);
 			dispatchEvent(new CustomEvent("syung:route"));
 			paint();
@@ -902,9 +901,41 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		return false;
 	}
 	const hasPlans = () => view.result.kind === "plans";
+	function beforeRoute() {
+		goSeq++;
+		whenOpen(false);
+		last = null;
+		clearRoute?.();
+		view.near = null;
+		nearWant = 0;
+		view.stage = "search";
+		view.done = false;
+		view.status = {
+			text: "",
+			sr: false
+		};
+		view.result = { kind: "none" };
+		const port = body?.closest(".sheet-body");
+		if (port) port.scrollTop = 0;
+		if (routeBack) {
+			view.search = routeBack;
+			routeBack = null;
+			paint();
+			resumeSeek();
+			return true;
+		}
+		if (toOrigin()) return true;
+		picked.from = picked.to = null;
+		useHere();
+		names.to = "";
+		if (!hereKnown()) names.from = "";
+		view.search = emptySearch();
+		paint();
+		return true;
+	}
 	function canGoBack() {
 		if (view.stage === "picked") return true;
-		if (hasPlans()) return !!last?.opened;
+		if (hasPlans()) return true;
 		if (view.stage === "search") return view.search.fixed ? !!(last || trail || originStation) : !!view.search.query.trim();
 		return !!(last || routeBack || trail || originStation);
 	}
@@ -939,9 +970,11 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			return toOrigin();
 		}
 		if (hasPlans()) {
-			if (!last?.opened) return false;
-			foldCards();
-			return true;
+			if (last?.opened) {
+				foldCards();
+				return true;
+			}
+			return beforeRoute();
 		}
 		goSeq++;
 		whenOpen(false);
