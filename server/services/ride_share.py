@@ -79,7 +79,8 @@ class _NoTrains:
         return None
 
     def station_name(self, station: int) -> str | None:
-        return None
+        from server.services import journey_graph   # 역 이름은 들고 있는 자료(바깥을 부르지 않는다) — 첫 차례 전에도 이름이 나오게
+        return journey_graph.station_name(station)
 
 
 @dataclass
@@ -133,6 +134,25 @@ def _transfer(activity: Activity) -> dict[str, Any] | None:
     return {"station": here.to, "line": following.line, "vehicle": _vehicle(following.kind)}
 
 
+def _stations(activity: Activity, view: RailView) -> list[str] | None:
+    """지금 지하철 구간(기다리는 중 · 타는 중)의 역 이름 — 탄 역 → 내릴 역 차례. 이름을 하나라도 모르면 null(번호 · 좌표는 내지 않는다)."""
+    leg = activity.legs[activity.leg]
+    if leg.kind != "ride":
+        return None
+    names = [view.station_name(station) for station in leg.stations]
+    return [name for name in names if name is not None] if None not in names else None
+
+
+def _board(activity: Activity) -> dict[str, Any] | None:
+    """걷는 중이면 다음에 탈 곳 {station: 탈 역 · 정류장 이름, line, vehicle}(뒤에 탈 것이 없으면 null)."""
+    if activity.legs[activity.leg].kind != "walk":
+        return None
+    following = next((leg for leg in activity.legs[activity.leg + 1:] if leg.kind != "walk"), None)
+    if following is None:
+        return None
+    return {"station": following.origin, "line": following.line, "vehicle": _vehicle(following.kind)}
+
+
 def share_view(share: Share, view: RailView) -> dict[str, Any]:
     """받는 화면 응답(따라가는 중). 좌표는 없다."""
     activity = share.activity
@@ -143,7 +163,7 @@ def share_view(share: Share, view: RailView) -> dict[str, Any]:
             "vehicle": _vehicle(leg.kind), "line": content["line"],
             "train": activity.train if subway and activity.step != "walk" else None,
             "now": content["now"], "next": content["next"], "stopsLeft": _stops_left(activity), "transfer": _transfer(activity),
-            "arrivesAt": activity.arrival_at, "live": subway and activity.step == "ride" and activity.tracked}
+            "stations": _stations(activity, view), "board": _board(activity), "arrivesAt": activity.arrival_at, "live": subway and activity.step == "ride" and activity.tracked}
 
 
 class RideShareService:
