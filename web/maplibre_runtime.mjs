@@ -2784,6 +2784,9 @@ function appActions() {
 			rideAlong.startChecked(shown.plan, to, from);
 		},
 		rideActions: () => appRideActs,
+		rideArrived: () => {
+			rideAlong.arrive();
+		},
 		rideLogDeveloper: (on) => appRideLogDeveloper(on),
 		rideLogSent: (id, status) => {
 			appRideLogAnswered?.(id, status);

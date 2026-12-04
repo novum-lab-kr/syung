@@ -1364,6 +1364,17 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		draw();
 		return true;
 	}
+	function arrive() {
+		const current = step();
+		if (!ride || !current || current.kind === "done") return false;
+		walked(ride.legs.length - 1, null);
+		ride.ridden = null;
+		bus.ride(null, null, false);
+		bus.watch(null);
+		ride.at = ride.steps.length - 2;
+		advance();
+		return true;
+	}
 	const rideTrain = (plan) => !!ride && ride.train === plan.id;
 	let lit = {
 		legs: null,
@@ -1390,6 +1401,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		startChecked,
 		resume,
 		stop,
+		arrive,
 		repad,
 		tapTrain,
 		rideTrain,

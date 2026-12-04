@@ -362,6 +362,10 @@ function parseAppMessage(raw, facts) {
 					status: data.status
 				}
 			};
+		case "rideArrived": return {
+			ok: true,
+			command: { type }
+		};
 		default: return {
 			ok: false,
 			code: "unknown_type",
@@ -467,7 +471,10 @@ function run(actions, command, reply) {
 		case "rideLogDeveloper":
 			need(actions.rideLogDeveloper, command.type).call(actions, command.on);
 			return;
-		case "rideLogSent": need(actions.rideLogSent, command.type).call(actions, command.id, command.status);
+		case "rideLogSent":
+			need(actions.rideLogSent, command.type).call(actions, command.id, command.status);
+			return;
+		case "rideArrived": need(actions.rideArrived, command.type).call(actions);
 	}
 }
 function runRideAct(card, command) {
