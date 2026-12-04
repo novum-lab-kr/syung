@@ -1,10 +1,9 @@
 // 「타고 가는 동안」 정보 화면 위쪽 풍경 움직임: 웹 lib/ride_info_motion.mts + syung.css .rg-info-view · .rg-scene-*.
 // 풍경(ride-scenery) 위에 가운데 로고(달리는 구간만 되풀이). 날씨는 그리지 않고 늘 같은 풍경이다 — 날씨는 아래 말풍선 한 줄(RideCard SkyLine)만
 // (2026-12-01 사용자 시안 B · 계획서 20261130-슝-앱-잠금화면-다이내믹아일랜드-길찾기 — 위는 지금 자리 · 말풍선은 내릴 곳이라 두 곳에 다르게 나왔고 구름 · 가림막이 칸을 덮었다).
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { AppState, StyleSheet, UIManager, useWindowDimensions, View, type ViewStyle } from 'react-native';
-import { isJson, loadMotion, loopRangeOf, paint, rgbOf, sceneFor as loginScene } from '../account/LoginMotion';
-import { MAP_ORIGIN, startMapServer } from '../map/source';
+import { useEffect, useMemo, useRef, type ComponentRef } from 'react';
+import { StyleSheet, UIManager, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import { isJson, loopRangeOf, paint, rgbOf, sceneFor as loginScene } from '../account/LoginMotion';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
 
 type LottieModule = typeof import('lottie-react-native');
@@ -57,18 +56,13 @@ function logoSceneFor(text: string, colors: { muted: string; ink: string; syung:
   return copy;
 }
 
-// 앱 안 지도 서버(127.0.0.1)에서 받는다 — 앱이 쉬는 동안 시스템이 서버를 닫았을 수 있어 먼저 띄운다(이미 떠 있으면 바로 끝난다)
-const cache = new Map<string, Promise<string | null>>();
-function loadScene(name: string): Promise<string | null> {
-  let pending = cache.get(name);
-  if (!pending) {
-    pending = startMapServer().catch(() => undefined)
-      .then(() => fetch(`${MAP_ORIGIN}/brand/${name}.json`))
-      .then((response) => (response.ok ? response.text() : null)).catch(() => null);
-    cache.set(name, pending);
-    void pending.then((text) => { if (!text) cache.delete(name); });   // 못 받았으면 다음에 뜰 때 다시
-  }
-  return pending;
+// 풍경 · 로고 자료는 앱 JS 묶음에 든 web/brand 파일을 바로 읽는다(메트로 watchFolders) — 앱 속 지도 서버(127.0.0.1)를 거치지 않는다.
+// 예전엔 그 서버에서 받아, 폰을 잠갔다 켠 뒤 서버가 안 받으면 다시 받아도 내릴 때까지 로고만 남았다(2026-11-30 · 12-03 다시 받기로 고쳤는데 12-04 또
+// 「위에 애니메이션 자주 안 나오네」 — 계획서 20261204-syung-app-타고-가기-화면-위쪽-애니메이션이-자주-안-나옴). 처음 그릴 때 한 번만 읽는다(앱 켤 때 안 읽게)
+let sceneText: { land: string; logo: string } | null = null;
+function scenes(): { land: string; logo: string } {
+  sceneText ??= { land: JSON.stringify(require('../../../web/brand/ride-scenery.json')), logo: JSON.stringify(require('../../../web/brand/login-motion-loop.json')) };
+  return sceneText;
 }
 
 // 풍경 높이: min(화면 폭의 75%, 화면 높이의 20%) · 낮은 화면(720 이하)은 16%.
@@ -100,48 +94,20 @@ function LogoLoop({ scene, range, still, style }: { scene: Json; range: { start:
   return <LottieView ref={player} source={scene as unknown as LottieSource} loop autoPlay={false} progress={still ? range.start / Number(scene.op) : undefined} resizeMode="contain" style={style} />;
 }
 
-// 3초마다 10번(30초) 뒤에는 15초마다 · 앱으로 돌아올 때도. 예전엔 30초 뒤로는 앱으로 돌아올 때만 받아, 앱을 켜 둔 채 타면
-// 지도 서버가 잠깐 안 받은 뒤로 내릴 때까지 풍경 없이 로고만 남았다(2026-12-03 사용자 폰 「상단 애니메이션 안 나옴」 · 로고는 앞 화면이 받아 둔 것)
-const RETRY_MS = 3000, RETRY_TIMES = 10, SLOW_RETRY_MS = 15000;
-
 export function RideScenery() {
   const theme = useTheme();
   const still = useReducedMotion();
   const { width, height } = useWindowDimensions();
   const night = theme.name === 'dark';
   const boxHeight = sceneryHeight(width, height);
-  const [land, setLand] = useState<string | null>(null);
-  const [logo, setLogo] = useState<string | null>(null);
-  // 받기에 실패한 장면을 다시 받는 차례 — 예전엔 처음 한 번만 받아, 실패하면 그 화면이 닫힐 때까지 로고만 남았다
-  // (2026-11-30 사용자 폰 다크 「가는 길 위 애니메이션이 안 나온다」 — 로고는 앞 화면이 받아 둔 것이라 보였다)
-  const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    if (!lottie) return undefined;
-    let alive = true;
-    if (!land) loadScene('ride-scenery').then((text) => { if (alive && text) setLand(text); }).catch(() => undefined);
-    if (!logo) void startMapServer().catch(() => undefined).then(loadMotion).then((text) => { if (alive && text) setLogo(text); }).catch(() => undefined);
-    return () => { alive = false; };
-    // 다시 받기는 retry 로만 — land · logo 가 생기면 다시 돌 일이 없다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [retry]);
-  // 빠진 장면이 있으면 조금 뒤(처음엔 자주 · 그 뒤엔 드물게) · 앱으로 돌아올 때 다시 받는다
-  const missing = lottie !== null && (!land || !logo);
-  useEffect(() => {
-    if (!missing) return undefined;
-    const timer = setTimeout(() => setRetry((count) => count + 1), retry < RETRY_TIMES ? RETRY_MS : SLOW_RETRY_MS);
-    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') setRetry((count) => count + 1); });
-    return () => { clearTimeout(timer); subscription.remove(); };
-  }, [missing, retry]);
-
   const { muted, ink, syung } = theme.color;
   const landScene = useMemo(() => {
-    if (!land) return null;
-    const copy = JSON.parse(land) as Json;
+    if (!lottie) return null;
+    const copy = JSON.parse(scenes().land) as Json;
     repaint(copy.layers, (code) => PAINT[code]?.[night ? 1 : 0]);
     return copy;
-  }, [land, night]);
-  const logoScene = useMemo(() => (logo ? logoSceneFor(logo, { muted, ink, syung }, night) : null), [logo, muted, ink, syung, night]);
+  }, [night]);
+  const logoScene = useMemo(() => (lottie ? logoSceneFor(scenes().logo, { muted, ink, syung }, night) : null), [muted, ink, syung, night]);
   const logoLoop = useMemo(() => (logoScene ? loopRangeOf(logoScene) : null), [logoScene]);
 
   const logoWidth = width * 3.8298, logoHeight = width * 0.8138;
