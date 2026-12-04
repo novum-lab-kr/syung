@@ -8,7 +8,7 @@ import type { WeatherTalk } from '../map/sky_weather.mts';
 import type { ComponentChild } from 'preact';
 import { MapArrival, type ArrivalMap } from './ride_arrival.tsx';
 import { LayerSheet } from './layer_sheet.tsx';
-import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideSwapAsk } from '../lib/ride-along.mts';
+import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideOffText, rideSwapAsk } from '../lib/ride-along.mts';
 
 const CLOSE = <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
 
@@ -281,7 +281,7 @@ function RideList({ list, pick }:{ list:RideListView; pick?:(mark:RideMark) => v
         return <li class={`stop${now ? ' now' : ''}${pastClass(order)}${row.edge ? ` ${row.edge}` : ''}${marks.length ? ' marked' : ''}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}`} aria-current={now ? 'step' : undefined}>
           {marks.map(mark => <TrainMark key={mark.id ?? 'mine'} mark={mark} color={row.color} pick={pick} order={others.indexOf(mark)} count={others.length} step={slideStep(order, mark.slide)} />)}
           {now && !list.walking && <small>{note}</small>}
-          <span><b>{row.name}</b>{row.off && <em>여기서 내려요</em>}</span>
+          <span><b>{row.name}</b>{row.off && <em>{rideOffText(list.rows, order)}</em>}</span>
         </li>;
       })}
     </ol>
