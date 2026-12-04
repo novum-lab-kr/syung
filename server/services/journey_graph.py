@@ -125,6 +125,7 @@ for key in _data["hops"]:
 NEW_NAMES = {"당고개": "불암산", "초성리": "청산", "뚝섬유원지": "자양", "총신대입구": "이수", "화전": "한국항공대",
              "운동장·송담대": "용인중앙시장", "서구청": "서해구청"}
 _OLD = {v: k for k, v in NEW_NAMES.items()}
+RING_SWAP_STATION = "성수"   # 2호선 순환열차가 번호를 바꾸는 역(행선지로는 이 이름이 오지만 계속 돈다 — _ride_end)
 
 
 def _key(name: str) -> str:
@@ -851,6 +852,18 @@ def _next_live(live: Live, line: str, at: int, toward: int, after: datetime) -> 
     return best
 
 
+def _ride_end(line: str, destination: str) -> int | None:
+    """탄 실시간 열차가 내려야 하는 역(행선지) — 모르면 · 계속 가면 None(그 너머로도 타고 간다).
+    2호선 순환열차의 행선지 「성수」(위치 피드 「성수종착」)는 종착이 아니다: 성수에서 번호만 바꿔 계속 돈다(web/lib/ride-along.mts
+    RING_SWAP_STATION — 2026-11-25 녹화 성수에서 끝난 번호 246 가운데 173 이 5분 안에 새 번호로 성수를 떠남). 종착으로 보면
+    성수 너머로 가는 길이 「성수에서 내려 갈아타기 180초 · 다음 열차」가 됐다(2026-12-04 운영 건대입구 → 뚝섬 — 외선 열차가 다 「성수」행).
+    성수지선 열차(신설동 → 성수)도 행선지가 같지만 성수에서 본선으로 이어 가는 길이 THROUGH 에 없어 거기서 내린다."""
+    end = BY_NAME.get((line, _key(destination)))
+    if line == "2호선" and end == BY_NAME.get((line, _key(RING_SWAP_STATION))) and "지선" not in destination:
+        return None
+    return end
+
+
 def next_live_train(live: Live, line: str, at: int, toward: int, after: datetime) -> Row | None:
     """타고 가기 Live Activity(services/ride_activity.py): at 역을 toward 쪽으로 after 뒤에 떠날 첫 실시간 열차(길찾기와 같은 셈)."""
     found = _next_live(live, line, at, toward, after)
@@ -1051,7 +1064,7 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
                             if gap is None:
                                 continue   # no trains at that hour
                             dep, train = ready + gap / 2, None
-                        end = BY_NAME.get((line, _key(train.get("destination", "")))) if train else None
+                        end = _ride_end(line, train.get("destination", "")) if train else None
                         if end == sid:
                             continue
                         arr = dep + hop
@@ -1715,7 +1728,7 @@ def _via_start(node: Node, first: Row) -> dict[Node, tuple[Walk, Row | None]]:
         last = [l for l in first["legs"] if l["type"] != "walk"][-1]
         if len(last["stations"]) >= 2:
             dest_name = last.get("destination")
-            end = BY_NAME.get((last["line"], _key(dest_name))) if dest_name else None
+            end = _ride_end(last["line"], dest_name) if dest_name else None
             out[("stay", last["line"], last["stations"][-2], sid, end)] = ((0, 0, "", *here), None)
         out[node] = ((_data["transfer"].get(str(sid), _data["defaultTransfer"]), 0, "", *here), None)
         for stop, m, pt in STATION_BUS.get(sid, ()):
