@@ -597,3 +597,26 @@ test('칠한 혼잡 영역을 누르면 그 자리 말풍선 — 빈 곳 누름�
   assert.deepEqual(stationTips, [null]);   // 역을 열고 말풍선은 닫기만
   assert.deepEqual(tapped, ['서울']);
 });
+
+// 타고 가기 도착 맞추기(2026-12-04 더하기만 · version 2 그대로 · 사용자 선택 B): 잠금 화면이 서버에서 도착으로 끝났으면 앱이 rideArrived(칸 없음)를 보낸다 —
+//  다리는 본체에 넘기고 대답하지 않는다(엔진이 없거나 이미 도착이면 조용히 — 실제 동작 시험 tests/ride_along_app_arrived.test.mjs). 옛 지도(일을 안 넘김)는 failed · 더 옛 지도는 unknown_type
+test('다리 도착 맞추기: rideArrived 는 다른 칸이 있어도 그대로 넘기고 대답하지 않는다 · 옛 지도는 failed', () => {
+  assert.deepEqual(parseAppMessage({type: 'rideArrived'}, facts), {ok: true, command: {type: 'rideArrived'}});
+  assert.deepEqual(parseAppMessage('{"type":"rideArrived","extra":1}', facts), {ok: true, command: {type: 'rideArrived'}});
+  const sent = [];
+  let arrived = 0;
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, rideArrived: () => { arrived++ }}, info());
+  sent.length = 0;
+  bridge.receive({type: 'rideArrived'});
+  bridge.receive({type: 'rideArrived'});
+  assert.equal(arrived, 2, '두 번 와도 그대로 넘긴다(무시는 엔진이)');
+  assert.deepEqual(sent, [], '오류도 대답도 없다');
+  const old = [], oldMap = createAppBridge({facts, post: text => old.push(JSON.parse(text))});
+  oldMap.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  old.length = 0;
+  const quiet = console.error;console.error = () => {};
+  try { oldMap.receive({type: 'rideArrived'}) } finally { console.error = quiet }
+  assert.deepEqual(old.map(message => [message.code, message.request]), [['failed', 'rideArrived']]);
+  assert.match(runtimeSource, /rideArrived:\(\)=>\{rideAlong\.arrive\(\)\}/, '본체는 엔진 arrive 로(반환값은 버린다 — 없으면 조용히)');
+});

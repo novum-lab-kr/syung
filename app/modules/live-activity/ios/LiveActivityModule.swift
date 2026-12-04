@@ -7,6 +7,9 @@ import ExpoModulesCore
 import Foundation
 
 public class LiveActivityModule: Module {
+  // 마지막으로 시작한 활동 — 잠금 화면에서 치워져(dismissed) activities 에서 빠진 뒤에도 마지막 상태를 읽는다(status)
+  private var last: Activity<RideActivityAttributes>?
+
   public func definition() -> ModuleDefinition {
     Name("LiveActivity")
 
@@ -31,6 +34,7 @@ public class LiveActivityModule: Module {
         // 푸시를 못 받는 서명(aps-environment 없음) 등 — 푸시 없이라도 띄운다(카운트다운 · 앱이 앞에 있을 때 갱신은 된다)
         activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
       }
+      self.last = activity
       Task { [weak self] in
         for await data in activity.pushTokenUpdates {
           let token = data.map { String(format: "%02x", $0) }.joined()
@@ -42,7 +46,8 @@ public class LiveActivityModule: Module {
 
     // 지금 단계 글만 바꾼다(앱이 앞에 있을 때 · 나머지 칸은 서버가 보낸 값 그대로)
     AsyncFunction("update") { (title: String) async in
-      for activity in Activity<RideActivityAttributes>.activities {
+      // 끝난 것(서버가 「슝 도착!」으로 끝냈을 수 있다)은 건드리지 않는다
+      for activity in Activity<RideActivityAttributes>.activities where activity.activityState == .active {
         var state = activity.content.state
         if state.title == title { continue }
         state.title = title
@@ -50,11 +55,31 @@ public class LiveActivityModule: Module {
       }
     }
 
+    // 활동 하나의 지금 상태(id 가 null 이면 남아 있는 아무 활동 — 한 번에 하나만 둔다). 없으면 null.
+    // 돌려줌: state(active · ended · dismissed · stale · pending) · step(마지막 content-state — 서버가 도착으로 끝냈으면 done) · destination
+    Function("status") { (id: String?) -> [String: Any]? in
+      let listed = Activity<RideActivityAttributes>.activities
+      let found = id.map { wanted in listed.first { $0.id == wanted } ?? (self.last?.id == wanted ? self.last : nil) } ?? listed.first
+      guard let activity = found else { return nil }
+      return ["state": Self.stateName(activity.activityState), "step": activity.content.state.step, "destination": activity.attributes.destination]
+    }
+
     // state: 마지막 모양(도착 — null 이면 그대로) · dismissAfter: 잠금 화면에 남길 초(0 이면 바로 치움)
     // 돌려줌: 끝낸 활동 id 들
     AsyncFunction("end") { (state: String?, dismissAfter: Double) async throws -> [String] in
       let final = try state.map { try Self.decode($0) }
       return await self.endAll(final, dismissAfter: dismissAfter)
+    }
+  }
+
+  private static func stateName(_ state: ActivityState) -> String {
+    switch state {
+    case .active: return "active"
+    case .ended: return "ended"
+    case .dismissed: return "dismissed"
+    case .stale: return "stale"
+    case .pending: return "pending"
+    @unknown default: return "unknown"
     }
   }
 

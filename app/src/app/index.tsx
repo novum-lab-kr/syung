@@ -15,7 +15,7 @@ import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
-import { endRideActivity, followRideCard, followRideLeg } from '../map/liveActivity';
+import { endRideActivity, followRideCard, followRideLeg, forgetServerArrival, onServerArrival, resumeRideActivity, serverArrivalRefused } from '../map/liveActivity';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
 import { BusSheet } from '../sheets/BusSheet';
 import { EventListSheet, type EventListState } from '../sheets/EventListSheet';
@@ -152,7 +152,8 @@ export default function MapScreen() {
         followEvents(message.prefs);
         // 웹이 타고 가기를 이어 가면 경로는 웹이 이미 그렸다 — showRoute · clearRoute(타고 가기를 끈다) · rideBegin(처음 단계부터 다시)을 보내지 않고
         // 그 경로를 그린 경로로 삼는다. 카드는 뒤이어 rideCard 로 온다
-        if (message.ride && !dropRideOnReady.current) { previewed.current = null; shownPlan.current = message.ride.plan; rideTo.current = message.ride.to; break; }
+        // 잠금 화면을 서버가 이미 도착으로 끝냈으면 rideArrived 로 알린다(onServerArrival)
+        if (message.ride && !dropRideOnReady.current) { previewed.current = null; shownPlan.current = message.ride.plan; rideTo.current = message.ride.to; resumeRideActivity(message.ride.to); break; }
         endRideActivity();   // 이어 갈 타고 가기가 없다 — 잠금 화면에 남은 것을 치운다
         // 로그아웃 뒤 다시 뜬 지도: 웹이 이어 간 타고 가기를 끝내(웹 이어 가기 저장도 지운다) 그 경로까지 지운다
         if (message.ride) { map.current?.send({ type: 'rideAct', act: 'close' }); map.current?.send({ type: 'clearRoute' }); }
@@ -216,6 +217,7 @@ export default function MapScreen() {
       case 'error':
         console.warn('지도 다리 오류', message.code, message.request ?? '', message.message);
         if (message.request === 'setMode') setWantedMode((current) => (current === mode ? current : mode));
+        if (message.request === 'rideArrived') serverArrivalRefused(message.code);   // 옛 지도면 웹이 스스로 도착할 때까지 평소대로
         if (message.request === 'rideBegin') setNotice('이 경로로는 타고 가기를 시작하지 못했어요');
         if (message.request === 'showRoute') { shownPlan.current = null; previewed.current = null; }
         break;
@@ -238,7 +240,10 @@ export default function MapScreen() {
   // 길찾기 시트를 닫으면(✕ · 손잡이 내려 끌기 · 안드로이드 뒤로) 길찾기 끝 — 고른 길과 지도 경로를 지운다(2026-12-04 사용자 · 아래 막대 없앰).
   // 「이 길로 출발」은 시트만 닫아(setSelected(null)) 타고 가는 동안 경로를 둔다(타고 가기가 끝나면 rideCard 가 지운다)
   const closeJourney = useCallback(() => { dropJourney(); setSelected(null); }, [dropJourney]);
-  const beginRide = useCallback((to: string, from: string) => { rideTo.current = to; send(rideBeginCommand(to, from)); }, [send]);
+  const beginRide = useCallback((to: string, from: string) => { rideTo.current = to; forgetServerArrival(); send(rideBeginCommand(to, from)); }, [send]);
+  // 잠금 화면 Live Activity 를 서버가 뒤에서 「슝 도착!」으로 끝냈다(앱이 앞에 올 때 · 지도가 이어 가기로 다시 뜰 때 안다) — 지도 타고 가기도 도착으로(2026-12-04 사용자 결정 B).
+  // 지도가 아직 안 떴으면 이 글은 사라지지만 ready.ride 때 resumeRideActivity 가 다시 알린다
+  useEffect(() => onServerArrival(() => map.current?.send({ type: 'rideArrived' })), []);
 
   // 로그인이 끝나면(로그아웃 · 만료 · 탈퇴) 길찾기 · 타고 가기를 전부 비운다(2026-12-03 사용자 「길찾기 도중 로그아웃하면 그대로 남아」 · 「전부 초기화」).
   // 타고 가기는 웹이 끝내야(rideAct close) 웹의 이어 가기 저장(subway-ride)까지 지워지고 rideCard null 로 앱 카드도 닫힌다.

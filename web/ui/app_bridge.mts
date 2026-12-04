@@ -3,7 +3,7 @@
 //   v2(더하기만): themeChanged · trainUpdate · trainGone · followChanged · rideChanged · prefsChanged · status · sky · busTap · busUpdate · busClosed · rideAlerts · eventTap · view · rideCard · rideSky · rideLeg
 // 앱 → 지도: 웹뷰의 postMessage(JSON 글자 — iOS 는 window, Android 는 document 의 message 이벤트) — showRoute · clearRoute · focusStation · setMode
 //   v2(더하기만): setTheme · setPadding · watchTrain · unwatchTrain · followTrain · stopFollow · startRide · stopRide · setPref · skyOpen
-//   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct · placeMarker
+//   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct · placeMarker · rideArrived
 // 문화행사 앱 네이티브(2026-11-30 더하기만 · version 2 그대로 · 계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←8): 웹 행사 단추 · 칸 줄 · 목록 · 모달은 앱 지도 모드에서 안 쓰고
 //   지도 핀만 웹이 그린다 — 분류 거르기(setEventKind) · 그 자리로 옮기기(focusPoint) · 지도 가운데 묻기(askView → view)는 앱이 부른다
 // 타고 가기 이어 가기(2026-11-30 더하기만): ready.ride — 다시 뜬 지도가 이어 가는 타고 가기(없으면 null · ReadyRide)
@@ -16,6 +16,8 @@
 //   rideLogSend(지도 → 앱: POST /api/me/rides 본문의 events 그대로 · id) · rideLogSent(앱 → 지도: 그 id 의 HTTP 상태 · 연결 실패는 0). 쌓기 · 다시 보내기는 웹 기록기(user/dev_ride_log)
 // 고른 곳 새싹이(2026-12-04 더하기만 · version 2 그대로 — 판이 다르면 옛 앱에 알림이 뜬다 · 계획서 plans/task/20261204-syung-app-길찾기-결과에서-뒤로-목록-다시-누르면-접기-안드로이드-back-단계별-.md): placeMarker(앱 → 지도) —
 //   lat · lng 가 있으면 그 자리에 고른 곳 마커(웹 길찾기의 작은 시트와 같은 것), 둘 다 없으면 지운다. 하나만 있거나 범위 밖 수면 bad_field
+// 타고 가기 도착 맞추기(2026-12-04 더하기만 · version 2 그대로 · 계획서 plans/task/20261204-syung-app-타고-가기-도착-맞추기-잠금-화면이-도착으로-끝났으면-앱으로-돌아올-때-.md "공통 스펙"): rideArrived(앱 → 지도 · 다른 칸 없음) —
+//   잠금 화면 Live Activity 가 서버에서 「슝 도착!」으로 끝났다. 타고 가는 중이면 단계 · 위치 · 시각과 상관없이 평소 도착과 같은 길로 넘기고, 타고 가기가 없거나 이미 도착이면 조용히 무시한다(같은 도착에 두 번 올 수 있다)
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
@@ -122,7 +124,8 @@ export type AppCommand =
   | { type:'rideBegin'; to:string; from:string|null }
   | ({ type:'rideAct' } & RideAct)
   | { type:'rideLogDeveloper'; on:boolean }
-  | { type:'rideLogSent'; id:string; status:number };
+  | { type:'rideLogSent'; id:string; status:number }
+  | { type:'rideArrived' };
 export type ErrorCode = 'bad_message' | 'unknown_type' | 'bad_field' | 'not_ready' | 'failed';
 export type Parsed = { ok:true; command:AppCommand } | { ok:false; code:ErrorCode; message:string; request?:string } | null;
 
@@ -275,6 +278,7 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (!isId(data.id)) return bad('id 는 rideLogSend 의 id');
       if (!isNumber(data.status) || !Number.isInteger(data.status) || data.status < 0 || data.status > 599) return bad('status 는 HTTP 상태(연결 실패는 0)');
       return { ok:true, command:{ type, id:data.id, status:data.status } };
+    case 'rideArrived': return { ok:true, command:{ type } };
     default: return { ok:false, code:'unknown_type', message:`모르는 type: ${type}`, request:type };
   }
 }
@@ -311,6 +315,8 @@ export interface BridgeActions {
   // 개발자 타고 가기 기록: 개발자 회원인가 · 앱이 보낸 결과
   rideLogDeveloper?(on:boolean):void;
   rideLogSent?(id:string, status:number):void;
+  // 서버가 끝낸 도착(rideArrived): 타고 가는 중이 아니거나 이미 도착이면 아무것도 안 한다
+  rideArrived?():void;
 }
 // 받는 곳: iOS 는 window, Android 는 document 에 message 이벤트(react-native-webview). 한 메시지가 두 번 오지 않게 각자 제 대상에서 생긴 것만
 interface MessageTargets { window:EventTarget; document:EventTarget }
@@ -356,7 +362,8 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
       return;
     }
     case 'rideLogDeveloper': need(actions.rideLogDeveloper, command.type).call(actions, command.on); return;
-    case 'rideLogSent': need(actions.rideLogSent, command.type).call(actions, command.id, command.status);
+    case 'rideLogSent': need(actions.rideLogSent, command.type).call(actions, command.id, command.status); return;
+    case 'rideArrived': need(actions.rideArrived, command.type).call(actions);
   }
 }
 // 카드 단추 하나 → 그 카드의 일(웹 카드 단추와 같은 함수)

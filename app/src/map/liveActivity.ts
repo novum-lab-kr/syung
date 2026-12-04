@@ -2,8 +2,11 @@
 // 웹 지도가 보내는 타고 가기 카드(rideCard)를 따라간다: 처음 오면 시작 · 글이 바뀌면 갱신(앱이 앞에 있을 때만 온다) · 도착이면 「슝 도착!」으로 끝 · null 이면 치움.
 // 앱이 뒤에 있는 동안은 서버가 APNs 로 단계 · 이번 역 · 다음 역을 바꾼다 — 시작 때 푸시 토큰을 서버에 맡긴다(PUT /api/ride/activity),
 // 앱이 스스로 끝내면 서버 장부에서 지운다(DELETE). 계약: syung-be server/routes/ride_activity.py · services/ride_activity.py.
+// 서버가 뒤에서 「슝 도착!」으로 끝냈으면(end + step done) 앱이 앞에 올 때 알아 지도에 rideArrived 로 알린다(2026-12-04 사용자 결정 B ·
+// 계획서 plans/task/20261204-syung-app-타고-가기-도착-맞추기-잠금-화면이-도착으로-끝났으면-앱으로-돌아올-때-.md "공통 스펙").
 // 네이티브 모듈은 iOS 에만 있다(modules/live-activity) — 없으면 아무것도 안 한다.
 import { requireOptionalNativeModule } from 'expo';
+import { AppState } from 'react-native';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { SERVER_ORIGIN } from '../config';
 import type { RideLeg, RoutePlan } from './bridge';
@@ -17,8 +20,13 @@ interface LiveActivityModule {
   update(title: string): Promise<void>;
   // state: 마지막 모양(null 이면 그대로) · dismissAfter: 잠금 화면에 남길 초(0 = 바로) → 끝낸 활동 id
   end(state: string | null, dismissAfter: number): Promise<string[]>;
+  // 활동 하나의 지금 상태(id 가 null 이면 남은 아무 활동) — 없으면 null
+  status(id: string | null): ActivityStatus | null;
   addListener(event: 'onPushToken', listener: (event: PushToken) => void): { remove(): void };
 }
+
+// state: ActivityKit activityState(active · ended · dismissed · stale · pending) · step: 마지막 content-state 단계 · destination: 목적지 이름
+interface ActivityStatus { state: string; step: string; destination: string }
 
 // 위젯 ContentState · 서버 content-state 와 같은 키(모든 키를 늘 넣고 없으면 null)
 interface RideState {
@@ -75,6 +83,9 @@ let place: RideLeg | null = null;
 
 // 도착으로 끝냈다 — 뒤이어 오는 rideCard null 에 「슝 도착!」을 바로 치우지 않는다
 let arrived = false;
+// 서버가 도착으로 끝낸 것을 알렸는데 웹이 아직 도착 카드를 안 보냈다 — 그동안 오는 걷기 카드로 다시 띄우거나 다시 맡기지 않는다
+let serverDone = false;
+const arrivalListeners = new Set<() => void>();
 
 const quiet = (task: Promise<unknown>) => { task.catch((error: unknown) => console.warn('Live Activity', error)); };
 
@@ -91,6 +102,8 @@ function forget(ids: readonly string[]) {
 // alerts 는 「내리기 전 알림」 설정(메뉴 · 알림) — 서버가 갈아탈 역 · 내릴 역 한 역 전 갱신에 소리 알림을 싣는다(없으면 서버도 켜짐)
 async function register(activity: Shown) {
   if (!activity.id || !activity.token) return;
+  // 앱이 앞에 오자마자 웹이 rideLeg 를 먼저 보냈을 수 있다 — 서버가 이미 끝냈으면 다시 맡기지 않고(끝난 활동을 장부에 되살리지 않게) 도착으로 맞춘다
+  if (endedByServer(activity.id)) { if (activity === shown) serverArrived(); return; }
   const where = place && place.leg < activity.plan.legs.length ? { leg: place.leg, step: place.step, trainNo: place.trainNo } : {};
   const body = { activityId: activity.id, pushToken: activity.token, to: activity.to, plan: planForServer(activity.plan), ...where, alerts: stopAlertOn() };
   const response = await fetch(`${SERVER_ORIGIN}/api/ride/activity`, {
@@ -99,6 +112,48 @@ async function register(activity: Shown) {
     body: JSON.stringify(body),
   });
   if (!response.ok && response.status !== 404) console.warn('Live Activity 맡기기', response.status);
+}
+
+// 서버가 「슝 도착!」으로 끝냈나 — 끝났고(active 아님) 마지막 단계가 done. 시간이 다 돼 끝낸 것(step 그대로)은 아니다. to 가 있으면 목적지도 같아야 한다
+function endedByServer(id: string | null, to?: string): boolean {
+  const status = native?.status(id);
+  return !!status && status.state !== 'active' && status.step === 'done' && (to === undefined || status.destination === to);
+}
+
+// 서버가 끝낸 도착을 이쪽도 맞춘다 — 잠금 화면의 「슝 도착!」은 서버가 정한 5분 그대로 두고, 지도에 알린다(onServerArrival)
+function serverArrived() {
+  shown = null;
+  arrived = true;
+  serverDone = true;
+  for (const listener of arrivalListeners) listener();
+}
+
+// 서버가 도착으로 끝낸 것을 알았을 때(지도에 rideArrived 를 보낸다 — 같은 도착에 두 번 올 수 있다). 돌려준 함수로 그만 듣는다
+export function onServerArrival(listener: () => void): () => void {
+  arrivalListeners.add(listener);
+  return () => { arrivalListeners.delete(listener); };
+}
+
+// 앱이 앞에 올 때: 띄운 활동을 서버가 그사이 도착으로 끝냈으면 맞춘다(뒤에 있는 동안은 웹뷰가 멈춰 웹 타고 가기가 따라오지 못한다)
+AppState.addEventListener('change', (state) => {
+  if (state === 'active' && shown?.id && endedByServer(shown.id)) serverArrived();
+});
+
+// 지도가 다시 떠 타고 가기를 이어 갈 때(ready.ride): 앞서 알린 도착을 웹이 못 받았을 수 있으니 다시 알리고,
+// 앱도 새로 떴으면(기억이 없다) 남은 활동이 그 목적지로 서버가 도착으로 끝낸 것인지 본다
+export function resumeRideActivity(to: string) {
+  if (!native) return;
+  if (serverDone || (!shown && endedByServer(null, to))) serverArrived();
+}
+
+// 새로 출발한다 — 기다림을 푼다
+export function forgetServerArrival() {
+  serverDone = false;
+}
+
+// 지도가 rideArrived 에 오류로 답했다: 옛 지도(unknown_type) 등이면 푼다. not_ready(지도가 아직 안 떴다)는 ready.ride 때 resumeRideActivity 가 다시 알리니 둔다
+export function serverArrivalRefused(code: string) {
+  if (code !== 'not_ready') serverDone = false;
 }
 
 // 설정을 켜고 끄면 같은 activityId 로 다시 맡긴다(바로잡기 · 이미 알린 역은 서버가 다시 안 알린다)
@@ -138,8 +193,9 @@ async function begin(title: string, plan: RoutePlan, to: string, arrival: number
 // 타고 가기 카드가 올 때마다 부른다. plan · to: 지금 타고 가는 경로와 목적지(모르면 시작하지 않는다)
 export function followRideCard(view: RideCardView | null, plan: RoutePlan | null, to: string) {
   if (!native) return;
-  if (!view) { if (arrived) arrived = false; else endRideActivity(); return; }
-  if (view.arrival) { arriveRideActivity(view.title); return; }
+  if (!view) { serverDone = false; if (arrived) arrived = false; else endRideActivity(); return; }
+  if (view.arrival) { serverDone = false; arriveRideActivity(view.title); return; }
+  if (serverDone) return;   // 웹이 rideArrived 를 받아 곧 도착 카드를 보낸다
   arrived = false;
   if (shown) {
     if (shown.title === view.title) return;
@@ -166,5 +222,6 @@ export function endRideActivity() {
   if (!native) return;
   shown = null;
   arrived = false;
+  serverDone = false;
   quiet(native.end(null, 0).then(forget));
 }
