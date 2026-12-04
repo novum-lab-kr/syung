@@ -7,6 +7,7 @@ OPTIONS PUBLIC_GET(앱 지도 웹뷰의 CORS 사전 요청 — 204, CORS 머리�
 POST /admin/members/<번호>/places|logout|avatar|name|developer, DELETE /admin/members/<번호>
 회원(/auth/… · /me… — /api 가 붙어도 받는다, routes/members.py): GET · POST · PUT · DELETE
 길찾기 Live Activity(앱 · routes/ride_activity.py): PUT /api/ride/activity · DELETE /api/ride/activity/<id>
+타고 가기 위치 공유(routes/ride_share.py): GET · POST · PUT · DELETE /api/ride/share · GET /api/ride/share/<번호>(공개)
 /admin/… 는 주인 쿠키를 먼저 본다(없으면 401, POST 는 본문을 읽기 전에). Caddy 가 /api/admin/… 의 /api 를 떼고 넘긴다.
 그 밖은 기본 HTML 404(옛 그대로). 요청 기록(로그)은 남기지 않는다(쿼리 · 키가 든 주소가 찍히지 않게).
 """
@@ -30,6 +31,7 @@ from server.routes import members as member_routes
 from server.routes import weather as weather_routes
 from server.routes import owner as owner_routes
 from server.routes import ride_activity as ride_routes
+from server.routes import ride_share as share_routes
 from server.routes.errors import api_error
 from server.routes.response import Response
 from server.services.debug import MAX_SHOT_BYTES
@@ -183,8 +185,17 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             self._write(response)
             return True
 
+        def _share(self, method: str) -> bool:
+            """타고 가기 위치 공유 주소면 답하고 True(routes/ride_share.py)."""
+            response = share_routes.handle(lambda: services.ride_share, lambda: services.members, method, self.path, self.headers,
+                                           self._read_limited, client_address(self.headers, self.client_address[0]))
+            if response is None:
+                return False
+            self._write(response)
+            return True
+
         def do_PUT(self) -> None:
-            if not self._member("PUT") and not self._ride("PUT"):
+            if not self._member("PUT") and not self._ride("PUT") and not self._share("PUT"):
                 self.send_error(404)
 
         def _read_limited(self, limit: int) -> bytes | None:
@@ -196,7 +207,7 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             return self.rfile.read(size)
 
         def do_DELETE(self) -> None:
-            if self._member("DELETE") or self._ride("DELETE"):
+            if self._member("DELETE") or self._ride("DELETE") or self._share("DELETE"):
                 return
             path = self.path.split("?", 1)[0]
             if not path.startswith(ADMIN + "/"):
@@ -211,7 +222,7 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             self._send_json(*admin_routes.handle(services.admin, "DELETE", path, {}, self.headers, self._read_limited))
 
         def do_POST(self) -> None:
-            if self._member("POST"):
+            if self._member("POST") or self._share("POST"):
                 return
             path = self.path.split("?", 1)[0]
             if path == "/logout":
@@ -255,7 +266,7 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             self._send(status, json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode())
 
         def do_GET(self) -> None:
-            if self._member("GET"):
+            if self._member("GET") or self._share("GET"):
                 return
             path = self.path.split("?", 1)[0]
             if path.startswith(ADMIN + "/"):
@@ -295,7 +306,7 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
         def _send(self, status: int, data: bytes) -> None:
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Cache-Control", "no-store" if self.path.startswith(("/live", "/auth", "/bus/", "/api/bus/", ADMIN + "/", "/me", "/api/me", "/api/auth/")) else "public, max-age=30")
+            self.send_header("Cache-Control", "no-store" if self.path.startswith(("/live", "/auth", "/bus/", "/api/bus/", ADMIN + "/", "/me", "/api/me", "/api/auth/", "/ride/", "/api/ride/")) else "public, max-age=30")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()

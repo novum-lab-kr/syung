@@ -1,4 +1,4 @@
-"""회원 DB(SQLite 파일 하나): 회원 · 로그인 제공자 연결 · 세션(기기 종류 · 마지막 사용) · 승차권 · 날짜별 사용 횟수 · 위치 동의 기록. SQL 은 여기에만 둔다.
+"""회원 DB(SQLite 파일 하나): 회원 · 로그인 제공자 연결 · 세션(기기 종류 · 마지막 사용) · 승차권 · 날짜별 사용 횟수 · 위치 동의 기록 · 타고 가기 위치 공유. SQL 은 여기에만 둔다.
 
 표 설계 · 마이그레이션 차례는 계획서 3-1 과 같다. 새 칸 · 새 표는 MIGRATIONS 끝에 번호를 하나 더해 붙인다
 (지난 번호의 SQL 은 고치지 않는다 — 운영 DB 는 그 번호까지 이미 돌았다).
@@ -146,6 +146,26 @@ MIGRATIONS: list[tuple[int, str]] = [
     # 0 = 아님 · 1 = 관리 화면에서 개발자로 지정. 설정으로 된 개발자는 여기 적지 않는다(services 가 둘을 합쳐 본다).
     (11, """
         ALTER TABLE users ADD COLUMN developer INTEGER NOT NULL DEFAULT 0
+    """),
+    # 12(2026-12-04): 타고 가기 위치 공유 링크(계획서 20261204 D1~D7). 좌표는 없다 — 맡긴 길(구간 · 역 번호 · 계획 시각)과 지금 자리만.
+    # id_hash: 링크 번호의 SHA-256(번호 원문은 저장하지 않는다 — 세션과 같은 틀). request: 맡기기 본문 JSON(to · plan · leg · step · trainNo) ·
+    # ref_at: 그 본문의 「HH:MM」을 읽은 기준 시각. leg · step · train: 서버가 따라간 지금 자리(다시 켜면 여기서 잇는다).
+    # 끝나면(도착 · 끄기 · 만료 · 새 공유) ended_at · end_reason 을 적고 request 를 비운다 — 줄은 하루 뒤 지운다(prune_ride_shares).
+    (12, """
+        CREATE TABLE ride_shares (
+            id_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            request TEXT NOT NULL,
+            ref_at INTEGER NOT NULL,
+            leg INTEGER NOT NULL DEFAULT 0,
+            step TEXT NOT NULL DEFAULT 'walk',
+            train TEXT,
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+            ended_at INTEGER,
+            end_reason TEXT CHECK (end_reason IN ('arrived', 'stopped', 'expired', 'replaced'))
+        );
+        CREATE INDEX ride_shares_user ON ride_shares(user_id, ended_at)
     """),
 ]
 KST_SECONDS = 9 * 3600   # 날짜별 가입 · 탈퇴 수는 한국 날짜로 센다
@@ -400,6 +420,56 @@ class MemberStore:
         """그 회원의 동의 · 철회 기록(action · at · terms_version · source · recorded_at) — 최근 것 먼저."""
         return self._all("SELECT action, at, terms_version, source, recorded_at FROM location_consents WHERE user_id=? "
                          "ORDER BY id DESC", (user_id,))
+
+    # ---- 타고 가기 위치 공유(services/ride_share.py) ----
+    def add_ride_share(self, id_hash: str, user_id: int, request: str, ref_at: int, progress: tuple[int, str, str | None],
+                       now: int, expires_at: int) -> bool:
+        """새 공유 한 줄 — 그 회원의 끝나지 않은 공유는 'replaced' 로 끝낸다(한 사람에 하나). 회원이 없으면(그사이 탈퇴) 안 적고 False."""
+        def work(conn: sqlite3.Connection) -> bool:
+            if conn.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone() is None:
+                return False
+            conn.execute("UPDATE ride_shares SET ended_at=?, end_reason='replaced', request='' WHERE user_id=? AND ended_at IS NULL",
+                         (now, user_id))
+            conn.execute("INSERT INTO ride_shares (id_hash, user_id, request, ref_at, leg, step, train, created_at, expires_at) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (id_hash, user_id, request, ref_at, *progress, now, expires_at))
+            return True
+        return self._write(work)
+
+    def update_ride_share(self, id_hash: str, request: str, ref_at: int, progress: tuple[int, str, str | None]) -> bool:
+        """보낸 사람이 길 · 자리를 바로잡았다(끝나지 않은 줄만)."""
+        return self._write(lambda conn: conn.execute(
+            "UPDATE ride_shares SET request=?, ref_at=?, leg=?, step=?, train=? WHERE id_hash=? AND ended_at IS NULL",
+            (request, ref_at, *progress, id_hash)).rowcount > 0)
+
+    def save_ride_share_progress(self, rows: list[tuple[int, str, str | None, str]]) -> None:
+        """서버가 따라간 자리 (leg, step, train, id_hash) 여럿을 한 번에."""
+        if rows:
+            self._write(lambda conn: conn.executemany(
+                "UPDATE ride_shares SET leg=?, step=?, train=? WHERE id_hash=? AND ended_at IS NULL", rows))
+
+    def end_ride_share(self, id_hash: str, now: int, reason: str) -> bool:
+        """끝낸다(이미 끝났으면 그대로) — 맡긴 길은 지운다."""
+        return self._write(lambda conn: conn.execute(
+            "UPDATE ride_shares SET ended_at=?, end_reason=?, request='' WHERE id_hash=? AND ended_at IS NULL",
+            (now, reason, id_hash)).rowcount > 0)
+
+    def ride_share(self, id_hash: str) -> dict[str, Any] | None:
+        """한 줄(보낸 사람 닉네임 포함) — 없으면 None."""
+        row = self._read("SELECT s.*, u.display_name FROM ride_shares s JOIN users u ON u.id=s.user_id WHERE s.id_hash=?", (id_hash,))
+        return dict(row) if row else None
+
+    def open_ride_shares(self) -> list[dict[str, Any]]:
+        """끝나지 않은 공유 모두(서버를 다시 켤 때 · 차례마다 지워진 줄 맞추기)."""
+        return self._all("SELECT s.*, u.display_name FROM ride_shares s JOIN users u ON u.id=s.user_id WHERE s.ended_at IS NULL", ())
+
+    def open_ride_share_ids(self) -> set[str]:
+        """끝나지 않은 공유의 id_hash 만(차례마다 — 탈퇴로 지워진 줄을 메모리에서도 뺀다)."""
+        return {row["id_hash"] for row in self._all("SELECT id_hash FROM ride_shares WHERE ended_at IS NULL", ())}
+
+    def prune_ride_shares(self, before: int) -> int:
+        """끝난 지(끝나지 않았으면 만료가) before 보다 오래된 줄을 지운다 → 지운 수."""
+        return self._write(lambda conn: conn.execute(
+            "DELETE FROM ride_shares WHERE COALESCE(ended_at, expires_at) < ?", (before,)).rowcount)
 
     def member_since(self, user_id: int) -> int | None:
         row = self._read("SELECT created_at FROM users WHERE id=?", (user_id,))

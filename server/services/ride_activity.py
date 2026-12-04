@@ -228,6 +228,42 @@ def parse_legs(raw: object, ref: float) -> list[Leg]:
     return legs
 
 
+@dataclass
+class RideRequest:
+    """앱 · 웹이 맡긴 길 + 지금 자리(맡기기 본문의 to · plan · leg · step · trainNo) — Live Activity 와 위치 공유가 같이 쓴다."""
+    to_name: str
+    legs: list[Leg]
+    arrival: float
+    leg: int
+    step: str
+    train: str | None
+
+    def activity(self, activity_id: str, token: str, created: float, expires: float, now: float) -> Activity:
+        """이 길로 따라가기 장부 한 줄을 만든다(앱이 붙든 열차가 있으면 서버가 다시 짐작하지 않는다)."""
+        leg = self.legs[self.leg]
+        return Activity(activity_id, token, self.to_name, self.legs, round(self.arrival), created, expires, leg=self.leg, step=self.step,
+                        train=self.train or (leg.train if leg.kind == "ride" else None), pinned=bool(self.train), seen_at=now)
+
+
+def parse_ride(row: Row, now: float) -> RideRequest:
+    """맡기기 본문 → RideRequest. 틀리면 RideActivityError(400)."""
+    plan: object = row.get("plan")
+    if not isinstance(plan, dict):
+        raise RideActivityError(400, "bad_request", "plan 이 맞지 않아요")
+    plan_row = cast("Row", plan)
+    legs = parse_legs(plan_row.get("legs"), now)
+    to_name = _text(row.get("to"), "to")
+    arrival = clock_at(plan_row["arrives"], now) if CLOCK.fullmatch(str(plan_row.get("arrives", ""))) else legs[-1].end
+    leg_index = int(_number(row.get("leg", 0), "leg", 0, len(legs) - 1))
+    if leg_index != row.get("leg", 0):
+        raise RideActivityError(400, "bad_request", "leg 가 맞지 않아요")
+    leg = legs[leg_index]
+    step = row.get("step") or ("walk" if leg.kind == "walk" else "wait")
+    if step not in STEPS or (step == "walk") != (leg.kind == "walk"):
+        raise RideActivityError(400, "bad_request", "step 이 맞지 않아요")
+    return RideRequest(to_name, legs, arrival, leg_index, cast("str", step), _train_number(row.get("trainNo")))
+
+
 def _train_number(value: object) -> str | None:
     """열차 번호 — 웹의 「노선:번호」 꼴이면 번호만."""
     if value is None or value == "":
@@ -342,22 +378,8 @@ class RideActivityService:
             raise RideActivityError(400, "bad_request", "activityId 가 맞지 않아요")
         if not isinstance(token, str) or not DEVICE_TOKEN.fullmatch(token.lower()):
             raise RideActivityError(400, "bad_request", "pushToken 이 맞지 않아요")
-        plan: object = row.get("plan")
-        if not isinstance(plan, dict):
-            raise RideActivityError(400, "bad_request", "plan 이 맞지 않아요")
-        plan_row = cast("Row", plan)
         now = self.clock()
-        legs = parse_legs(plan_row.get("legs"), now)
-        to_name = _text(row.get("to"), "to")
-        arrival = clock_at(plan_row["arrives"], now) if CLOCK.fullmatch(str(plan_row.get("arrives", ""))) else legs[-1].end
-        leg_index = int(_number(row.get("leg", 0), "leg", 0, len(legs) - 1))
-        if leg_index != row.get("leg", 0):
-            raise RideActivityError(400, "bad_request", "leg 가 맞지 않아요")
-        leg = legs[leg_index]
-        step = row.get("step") or ("walk" if leg.kind == "walk" else "wait")
-        if step not in STEPS or (step == "walk") != (leg.kind == "walk"):
-            raise RideActivityError(400, "bad_request", "step 이 맞지 않아요")
-        train = _train_number(row.get("trainNo"))
+        ride = parse_ride(row, now)
         alerts = row.get("alerts", True)
         if not isinstance(alerts, bool):
             raise RideActivityError(400, "bad_request", "alerts 가 맞지 않아요")
@@ -366,10 +388,8 @@ class RideActivityService:
             if old is None:
                 self._admit(now, client)
             created = old.created_at if old else now
-            activity = Activity(activity_id, token.lower(), to_name, legs, round(arrival), created,
-                                min(created + LIFE_MAX, arrival + LIFE_AFTER_ARRIVAL), leg=leg_index, step=cast("str", step),
-                                train=train or (leg.train if leg.kind == "ride" else None), pinned=bool(train), seen_at=now,
-                                sent=old.sent if old else None, alerts=alerts)
+            activity = ride.activity(activity_id, token.lower(), created, min(created + LIFE_MAX, ride.arrival + LIFE_AFTER_ARRIVAL), now)
+            activity.sent, activity.alerts = (old.sent if old else None), alerts
             if old:
                 activity.alerted = old.alerted   # 바로잡아도 같은 역을 두 번 깨우지 않는다
             self._activities[activity_id] = activity
@@ -404,8 +424,8 @@ class RideActivityService:
             for activity in list(self._activities.values()):
                 ended = now >= activity.expires_at
                 if not ended:
-                    _progress(activity, now, view)
-                content = _content(activity, view)
+                    advance(activity, now, view)
+                content = content_state(activity, view)
                 done = ended or content["step"] == "done"
                 alert = None if done else _alert(activity)
                 if content == activity.sent and not done and alert is None:
@@ -516,7 +536,7 @@ def _follow(activity: Activity, leg: Leg, now: float, view: RailView) -> bool:
     return False
 
 
-def _progress(activity: Activity, now: float, view: RailView) -> None:
+def advance(activity: Activity, now: float, view: RailView) -> None:
     """지금 구간 · 단계를 앞으로만 옮긴다(걷기 · 버스는 계획 시각 Q4 Q5, 지하철은 실시간)."""
     while activity.leg < len(activity.legs):
         leg = activity.legs[activity.leg]
@@ -538,7 +558,7 @@ def _progress(activity: Activity, now: float, view: RailView) -> None:
         _next_leg(activity, now)
 
 
-def _content(activity: Activity, view: RailView) -> dict[str, Any]:
+def content_state(activity: Activity, view: RailView) -> dict[str, Any]:
     """APNs content-state — 앱 ActivityAttributes.ContentState 와 같은 키(늘 모든 키 · 없으면 null)."""
     content: dict[str, Any] = {"title": DONE_TITLE, "step": "done", "leg": activity.leg, "line": None, "now": None,
                                "next": None, "arrivalAt": activity.arrival_at, "live": True}

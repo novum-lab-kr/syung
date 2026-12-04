@@ -316,6 +316,19 @@ class CourseConfig:
 
 
 @dataclass
+class RideShareConfig:
+    """타고 가기 위치 공유 링크(2026-12-04 계획서 20261204). SYUNG_RIDE_SHARE=0 이면 끈다(되돌리기 한 줄 — 새로 못 만들고
+    모든 링크가 「끝났어요」로 보인다). SYUNG_SHARE_URL: 받는 화면 주소의 앞부분(링크 = <앞부분>/s/<번호>)."""
+    enabled: bool = True
+    base_url: str = "https://map.syung.novum-lab.com"
+
+    @classmethod
+    def from_env(cls) -> RideShareConfig:
+        return cls(enabled=_env("SYUNG_RIDE_SHARE", "1").strip() != "0",
+                   base_url=_env("SYUNG_SHARE_URL", "https://map.syung.novum-lab.com").strip().rstrip("/") or "https://map.syung.novum-lab.com")
+
+
+@dataclass
 class ApnsConfig:
     """Apple 푸시(APNs) — 길찾기 Live Activity 갱신(2026-12-01). 열쇠가 없으면 꺼진다.
 

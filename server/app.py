@@ -18,6 +18,7 @@ from server.jobs.bus_samples import background_loop
 from server.jobs.station_probe import station_probe_loop
 from server.jobs.health import baseline_loop, probe_loop
 from server.jobs.ride_activity import ride_activity_loop
+from server.jobs.ride_share import ride_share_loop
 from server.jobs.warm_journey import warm_journey
 from server.routes import bus as bus_routes
 from server.routes.http import Server, make_handler
@@ -51,6 +52,8 @@ def main() -> None:
         threading.Thread(target=station_probe_loop, args=(services.live,), daemon=True).start()   # 역 하나 도착 자료가 전 역보다 빠른지 재기
     if services.ride_activity.enabled:
         threading.Thread(target=ride_activity_loop, args=(services.ride_activity,), daemon=True).start()   # 길찾기 Live Activity 푸시
+    if services.ride_share.enabled:
+        threading.Thread(target=ride_share_loop, args=(services.ride_share,), daemon=True).start()   # 타고 가기 위치 공유 따라가기
     Server((config.host, config.port), make_handler(services, config.response_seconds)).serve_forever()
 
 
