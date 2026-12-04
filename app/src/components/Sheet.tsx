@@ -193,7 +193,7 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
             {...(canGrow ? { accessibilityState: { expanded: rest > 0 } } : null)} onAccessibilityTap={canGrow ? toggle : close} onAccessibilityEscape={close}>
             <View style={[styles.bar, { backgroundColor: theme.color.rule }]} />
           </View>
-          <Animated.ScrollView style={[styles.body, bleed && styles.bleed]} contentContainerStyle={[bleed && styles.bleedContent, { paddingBottom: endPad }]}
+          <Animated.ScrollView style={[styles.body, bleed && styles.bleed, corner ? styles.underCorner : null]} contentContainerStyle={[bleed && styles.bleedContent, { paddingBottom: endPad }]}
             bounces={false} keyboardShouldPersistTaps={tall ? 'handled' : 'never'} scrollEventThrottle={16}
             onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
             onLayout={(event) => setViewport(event.nativeEvent.layout.height)} onContentSizeChange={(_width, contentH) => { setContentHeight(contentH); setVersion((before) => before + 1); }}>
@@ -290,6 +290,9 @@ const styles = StyleSheet.create({
   grab: { height: 26, marginTop: -10, marginHorizontal: -tokens.space[5], marginBottom: 2 },
   bar: { position: 'absolute', alignSelf: 'center', top: 10, width: 40, height: 5, borderRadius: 3 },
   body: { flexGrow: 0, flexShrink: 1 },
+  // 모서리 단추(44 · 시트 기준 top 0)가 있으면 스크롤 칸을 그 아래 + space[2] 에서 시작한다 — 몸통은 손잡이 줄(26 + 2) 아래라 44 − 28 + 8.
+  // 내용 안 여백으로 내리면 스크롤할 때 목록이 단추 바로 밑까지 올라와 붙어 보인다(2026-12-04 사용자)
+  underCorner: { marginTop: 44 - 28 + tokens.space[2] },
   button: { flex: 1, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
   follow: { marginTop: tokens.space[3], height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
   buttonText: { fontSize: tokens.text[16] },

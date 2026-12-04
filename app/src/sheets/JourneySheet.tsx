@@ -23,11 +23,13 @@ import { sheetColors } from './webColors';
 export type EndKind = 'from' | 'to';
 export interface JourneyEnd { lat: number; lng: number; name?: string }
 export type When = { kind: 'now' } | { kind: 'at'; date: Date };
-// selected: 지도에 그린 경로 · opened: 그 카드를 펼쳤는가(웹 LastSearch.sel · opened — 처음 나온 결과는 지도에만 그리고 카드는 접어 둔다)
-export interface JourneyMemory {
-  plans: Plan[]; selected: number; opened: boolean; from: string; to: string; when: When; tab: string; picked: Record<EndKind, JourneyEnd | null>;
-}
 interface SearchState { which: EndKind; query: string; fixed: { end: EndKind; name: string } | null }
+// 경로를 찾기 직전 화면(웹 journey-ui 의 routeBack · trail · originStation 과 같은 차례): 반대쪽 검색 → 고른 곳 시트 → 시작한 역 시트. 접은 목록의 ‹ 가 여기로 간다
+interface ResultBack { routeBack: SearchState | null; trail: { hit: PlaceHit; search: SearchState } | null; origin: StationInfo | null }
+// selected: 지도에 그린 경로 · opened: 그 카드를 펼쳤는가(웹 LastSearch.sel · opened — 처음 나온 결과는 지도에만 그리고 카드는 접어 둔다) · back: 찾기 직전 화면(다른 시트에 갔다 와도 남게 기억에 둔다)
+export interface JourneyMemory {
+  plans: Plan[]; selected: number; opened: boolean; from: string; to: string; when: When; tab: string; picked: Record<EndKind, JourneyEnd | null>; back: ResultBack | null;
+}
 type Result = { kind: 'none' } | { kind: 'loading' } | { kind: 'failed'; message: string } | { kind: 'plans' };
 
 interface Props {
@@ -153,7 +155,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   });
   const [placeHit, setPlaceHit] = useState<PlaceHit | null>(null);
   // 뒤로 갈 곳(웹 journey-ui 와 같은 이름): trail = 고른 곳 시트에서 「여기서 출발 · 여기로 도착」을 눌렀을 때의 그 곳과 그때 검색,
-  // routeBack = 반대쪽을 골라 경로를 찾기 시작했을 때의 그 검색, origin = 역 시트에서 시작했으면 그 역. 경로를 찾으면 셋 다 지운다
+  // routeBack = 반대쪽을 골라 경로를 찾기 시작했을 때의 그 검색, origin = 역 시트에서 시작했으면 그 역. 경로를 찾으면 셋 다 지우고 결과의 back 으로 넘긴다
   const [trail, setTrail] = useState<{ hit: PlaceHit; search: SearchState } | null>(null);
   const [routeBack, setRouteBack] = useState<SearchState | null>(null);
   const [origin, setOrigin] = useState<StationInfo | null>(initial?.station ?? null);
@@ -255,7 +257,10 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const mine = goSeq.current;
     if (!from) { setStatus({ text: '출발지를 목록에서 골라 주세요.', sr: false }); return; }
     if (!to) { setStatus({ text: '도착지를 목록에서 골라 주세요.', sr: false }); return; }
-    if (stage === 'search' && search.fixed) setRouteBack(search);
+    const searchBack = stage === 'search' && search.fixed ? search : routeBack;
+    if (searchBack !== routeBack) setRouteBack(searchBack);
+    // 찾기 직전 화면: 없으면(결과에서 바꾸기 · 시각만 바꿔 다시 찾음) 앞 결과의 것을 잇는다
+    const back = searchBack || trail || origin ? { routeBack: searchBack, trail, origin } : last?.back ?? null;
     setMarker(null);
     const tripPicked = { ...picked.current };
     setStatus({ text: '경로를 찾고 있어요', sr: false });
@@ -274,7 +279,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
       setTrail(null);
       setRouteBack(null);
       setOrigin(null);
-      setLast({ plans: answer.plans, selected: 0, opened: false, from: now.from, to: now.to, when: whenNow, tab: 'all', picked: tripPicked });
+      setLast({ plans: answer.plans, selected: 0, opened: false, from: now.from, to: now.to, when: whenNow, tab: 'all', picked: tripPicked, back });
       setResult({ kind: 'plans' });
       setDone(true);
       if (first) showRoute(first);
@@ -368,12 +373,12 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     setDone(true);
   }
   // 한 단계 뒤로(웹 journey-ui canGoBack · back 과 같은 차례 — 모서리 ‹ · 안드로이드 뒤로 키):
-  // 펼친 경로 카드 → 접은 목록 · 찾는 중 · 실패 → 결과 / 찾기 전 검색 / 고른 곳 시트 / 역 시트 · 고른 곳 시트 → 검색(검색어 · 결과 그대로)
-  // · 반대쪽 찾기 → 결과 / 고른 곳 시트 / 역 시트 · 첫 검색에 검색어 → 빈 「어디로 갈까요?」. 갈 곳이 없으면(접은 목록 · 빈 첫 검색 …) 닫기
+  // 펼친 경로 카드 → 접은 목록 → 찾기 직전 화면(leaveResults) · 찾는 중 · 실패 → 결과 / 찾기 전 검색 / 고른 곳 시트 / 역 시트 · 고른 곳 시트 → 검색(검색어 · 결과 그대로)
+  // · 반대쪽 찾기 → 결과 / 고른 곳 시트 / 역 시트 · 첫 검색에 검색어 → 빈 「어디로 갈까요?」. 갈 곳이 없으면(빈 첫 검색 …) 닫기
   const listed = result.kind === 'plans' && last !== null;
   const canBack = backable();
   function backable(): boolean {
-    if (listed) return last.opened;
+    if (listed) return true;   // 펼친 카드 → 접은 목록 → 찾기 직전 화면(없으면 빈 첫 검색)
     if (result.kind !== 'none') return Boolean(last || routeBack || trail || origin);
     if (stage === 'picked') return true;
     if (search.fixed) return Boolean(last || trail || origin);
@@ -382,7 +387,12 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   function leave() {
     if (!canBack) { onClose(); return; }
     setNotice('');
-    if (listed) { setLast({ ...last, opened: false }); setCardNote(null); return; }
+    if (listed) {
+      setCardNote(null);
+      if (last.opened) setLast({ ...last, opened: false });
+      else leaveResults(last);
+      return;
+    }
     if (result.kind !== 'none') {
       goSeq.current += 1;   // 기다리던 답은 버린다
       setWhenOpen(false);
@@ -397,8 +407,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     toOrigin();
   }
   // 그 앞 곳: 고른 곳 시트(그때 검색 그대로 · 새싹이도 다시) → 없으면 시작한 역 시트
-  function toOrigin() {
-    const back = trail;
+  function toOrigin(back = trail, station = origin) {
     if (back) {
       picked.current = { from: null, to: null };
       setTexts({ from: here ? '내 위치' : '', to: '' });
@@ -409,7 +418,33 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
       setMarker(back.hit);
       return;
     }
-    if (origin) { setOrigin(null); onStation(origin); }
+    if (station) { setOrigin(null); onStation(station); }
+  }
+  // 접은 목록에서 뒤로: 결과는 버리고(지도 경로도 지운다) 경로를 찾기 직전 화면으로 — 반대쪽 검색(검색어 · 고른 끝 그대로) → 고른 곳 시트 → 역 시트,
+  // 아무것도 없으면 빈 첫 검색. 그 화면에서 다시 뒤로는 검색 단계 규칙 그대로(결과가 없으니 검색어 비우기 → 닫기)
+  function leaveResults(memo: JourneyMemory) {
+    const back = memo.back;
+    goSeq.current += 1;
+    setWhenOpen(false);
+    setLast(null);
+    clearRoute();
+    setTrail(back?.trail ?? null);
+    setOrigin(back?.origin ?? null);
+    const routeSearch = back?.routeBack;
+    if (routeSearch?.fixed) {
+      const kept = routeSearch.fixed.end;
+      const other = kept === 'from' ? 'to' : 'from';
+      picked.current = { ...memo.picked, [other]: null };
+      setTexts({ from: memo.from, to: memo.to, [other]: '' });
+      setRouteBack(null);
+      backToSearch(routeSearch);
+      return;
+    }
+    if (back && (back.trail || back.origin)) { toOrigin(back.trail, back.origin); return; }
+    picked.current = { from: null, to: null };
+    setTexts({ from: here ? '내 위치' : '', to: '' });
+    setRouteBack(null);
+    backToSearch({ which: 'to', query: '', fixed: null });
   }
   // 검색 단계로 되돌리기: 그 검색어로 장소를 다시 묻는다(웹 resumeSeek)
   function backToSearch(state: SearchState) {
@@ -563,7 +598,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
 
   return (
     <Sheet onClose={onClose} tall bleed {...sheetSteps} corner={<JourneyStep canBack={canBack} onPress={leave} />}>
-      <View style={[styles.journey, styles.journeyStep]}>
+      <View style={styles.journey}>
         {!showSummary && stage === 'search' ? (
           <PlaceSearch title="어디로 갈까요?" query={search.query} hits={hits} failed={failed} pending={pending} notice={notice}
             here={search.which === 'from' && !search.query.trim()} fixed={search.fixed} inputRef={inputRef}
@@ -669,8 +704,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
 
 const styles = StyleSheet.create({
   journey: { gap: 10 },
-  journeyStep: { paddingTop: 18 },   // 웹 .journey:has(>.jstep){padding-top:18px} — 손잡이 줄에 얹은 단추(뒤로 · 닫기)만큼 내용을 내린다
-  title: { paddingHorizontal: 2, fontSize: tokens.text[17], lineHeight: 21 },
+    title: { paddingHorizontal: 2, fontSize: tokens.text[17], lineHeight: 21 },
   form: { borderRadius: tokens.radius[16], paddingVertical: 2, paddingRight: tokens.space[12] },
   formRail: { position: 'absolute', left: 18, top: 30, bottom: 30 },
   formRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14 },

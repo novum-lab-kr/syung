@@ -1281,7 +1281,9 @@ html[data-app=map] .mode-busy{top:calc(12px + env(safe-area-inset-top,0px))}
 .ps-notice{color:var(--ink)}
 .ps-failed{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
 .ps-retry{flex:none;min-height:44px;padding:0 var(--space-3);border:0;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font:inherit;font-size:var(--text-13);font-weight:var(--weight-bold);cursor:pointer}
-.journey:has(>.jstep){padding-top:18px}   /* 손잡이 줄에 얹은 단추만큼 내용을 내린다 */
+/* 손잡이 줄에 얹은 ‹ · ✕ 단추(시트 위 0~44px) 아래로 스크롤 칸 자체를 내린다 — 칸 위 끝 = 단추 아래 끝 + space-2. 목록을 내려도 단추 옆으로 올라오지 않고 그 선에서 잘린다(2026-12-04 사용자 · 앱과 같다).
+   몸통은 손잡이 줄(시트 위 28px) 다음에 오므로 그만큼 뺀다 */
+.sheet-body:has(>.journey>.jstep){margin-top:calc(44px + var(--space-2) - 28px)}
 .jstep{position:absolute;z-index:3;top:0;right:6px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-circle);background:none;color:var(--secondary);cursor:pointer}
 .jstep.back{right:auto;left:6px;color:var(--ink)}
 .ps-list{margin:0;padding:0;list-style:none}
