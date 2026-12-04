@@ -64,7 +64,7 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(made["url"], f"https://map.syung.test/s/{made['id']}")
         self.assertEqual(made["expiresAt"], round(T0 + 3 * 3600))
         first = box.service.view(made["id"], "1.1.1.1")
-        self.assertEqual(first, {"ok": True, "status": "walk", "name": "민지", "to": "회사", "vehicle": None, "line": None, "train": None,
+        self.assertEqual(first, {"ok": True, "status": "walk", "name": "민지", "from": None, "to": "회사", "vehicle": None, "line": None, "train": None,
                                  "now": None, "next": None, "stopsLeft": None, "transfer": None, "stations": None,
                                  "board": {"station": "역삼", "line": "2호선", "vehicle": "subway"}, "arrivesAt": round(at(8, 17)),
                                  "live": False})
@@ -104,6 +104,20 @@ class ShareTest(unittest.TestCase):
         box.service.tick()
         lost = box.service.view(made["id"])
         self.assertEqual((lost["status"], lost["now"], lost["live"]), ("ride", "강남", False))
+
+    def test_from_name(self):
+        box = self.box
+        made = box.service.create(box.user, "민지", body(**{"from": "  스타벅스 역삼점 "}))
+        self.assertEqual(box.service.view(made["id"])["from"], "스타벅스 역삼점")
+        self.assertEqual(box.fresh().view(made["id"])["from"], "스타벅스 역삼점", "다시 켜도 DB 에서 읽는다")
+        box.service.update(box.user, body())   # 바로잡기 본문에 없으면 null(다른 길로 바꿨을 때 옛 출발이 남지 않게)
+        self.assertIsNone(box.service.view(made["id"])["from"])
+        box.service.update(box.user, body(**{"from": " "}))
+        self.assertIsNone(box.service.view(made["id"])["from"])
+        for bad in (3, ["역삼"], "가" * 101):
+            with self.assertRaises(shares.RideShareError) as wrong:
+                box.service.create(box.user, "민지", body(**{"from": bad}))
+            self.assertEqual((wrong.exception.status, wrong.exception.code), (400, "bad_request"))
 
     def test_arrival_shows_then_ends(self):
         box = self.box

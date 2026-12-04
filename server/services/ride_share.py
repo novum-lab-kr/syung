@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from server.config import RideShareConfig
-from server.services.ride_activity import RideActivityError, advance, content_state, parse_ride
+from server.services.ride_activity import MAX_TEXT, RideActivityError, advance, content_state, parse_ride
 
 if TYPE_CHECKING:   # 타입만
     from collections.abc import Callable
@@ -88,10 +88,21 @@ class Share:
     id_hash: str
     user_id: int
     name: str                   # 보낸 사람 닉네임(만들 때 · 다시 켤 때 읽는다)
+    from_name: str | None       # 출발 이름(웹 · 앱이 검색한 장소를 출발로 골랐을 때만 — 내 위치 · 주소면 null)
     activity: Activity
     created_at: float
     expires_at: float
     saved: tuple[int, str, str | None]   # DB 에 적은 지금 자리(leg, step, train)
+
+
+def _from_name(value: object) -> str | None:
+    """맡기기 본문의 from(출발 이름) — 없거나 빈 글이면 null, 글이 아니거나 너무 길면 RideActivityError(400).
+    서버는 장소인지 주소인지 다시 가르지 못한다 — 웹 · 앱이 /place 결과 kind "place" 를 출발로 골랐을 때만 싣는다(계약)."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > MAX_TEXT:
+        raise RideActivityError(400, "bad_request", "from 이 맞지 않아요")
+    return value.strip() or None
 
 
 def _clean_request(row: Row) -> dict[str, Any]:
@@ -103,7 +114,7 @@ def _clean_request(row: Row) -> dict[str, Any]:
     clean_plan: dict[str, Any] = {"legs": kept}
     if isinstance(plan.get("arrives"), str):
         clean_plan["arrives"] = plan["arrives"]
-    return {key: row[key] for key in ("to", "leg", "step", "trainNo") if key in row} | {"plan": clean_plan}
+    return {key: row[key] for key in ("to", "from", "leg", "step", "trainNo") if key in row} | {"plan": clean_plan}
 
 
 def _progress_of(activity: Activity) -> tuple[int, str, str | None]:
@@ -159,7 +170,7 @@ def share_view(share: Share, view: RailView) -> dict[str, Any]:
     content = content_state(activity, view)
     leg = activity.legs[activity.leg]
     subway = leg.kind == "ride"
-    return {"ok": True, "status": content["step"], "name": share.name, "to": activity.to_name,
+    return {"ok": True, "status": content["step"], "name": share.name, "from": share.from_name, "to": activity.to_name,
             "vehicle": _vehicle(leg.kind), "line": content["line"],
             "train": activity.train if subway and activity.step != "walk" else None,
             "now": content["now"], "next": content["next"], "stopsLeft": _stops_left(activity), "transfer": _transfer(activity),
@@ -217,15 +228,16 @@ class RideShareService:
 
     def _from_row(self, row: Row) -> Share | None:
         try:
-            request = json.loads(row["request"])
-            ride = parse_ride(cast("Row", request), float(row["ref_at"]))
-        except (ValueError, TypeError, KeyError, RideActivityError):
+            request = cast("Row", json.loads(row["request"]))
+            ride = parse_ride(request, float(row["ref_at"]))
+            from_name = _from_name(request.get("from"))
+        except (ValueError, TypeError, KeyError, AttributeError, RideActivityError):
             return None
         activity = ride.activity(row["id_hash"], "", float(row["created_at"]), float(row["expires_at"]), self.clock())
         leg, step = int(row["leg"]), str(row["step"])
         if 0 <= leg < len(activity.legs) and (step == "walk") == (activity.legs[leg].kind == "walk"):
             activity.leg, activity.step, activity.train = leg, step, row["train"]
-        return Share(row["id_hash"], int(row["user_id"]), str(row["display_name"]), activity, float(row["created_at"]),
+        return Share(row["id_hash"], int(row["user_id"]), str(row["display_name"]), from_name, activity, float(row["created_at"]),
                      float(row["expires_at"]), _progress_of(activity))
 
     def _put(self, share: Share) -> None:
@@ -244,15 +256,15 @@ class RideShareService:
         return share
 
     # ---- 보내는 사람(로그인)
-    def _parse(self, body: object, now: float) -> tuple[RideRequest, dict[str, Any]]:
+    def _parse(self, body: object, now: float) -> tuple[RideRequest, str | None, dict[str, Any]]:
         if not isinstance(body, dict):
             raise RideShareError(400, "bad_request", "본문이 맞지 않아요")
         row = cast("Row", body)
         try:
-            ride = parse_ride(row, now)
+            ride, from_name = parse_ride(row, now), _from_name(row.get("from"))
         except RideActivityError as error:
             raise RideShareError(error.status, error.code, error.message) from None
-        return ride, _clean_request(row)
+        return ride, from_name, _clean_request(row)
 
     def create(self, user_id: int, name: str, body: object) -> dict[str, Any]:
         """새 공유 → {id, url, expiresAt}. 그 사람의 앞 공유는 끝난다."""
@@ -260,7 +272,7 @@ class RideShareService:
             raise RideShareError(404, "not_found", "위치 공유가 꺼져 있어요")
         self._load()
         now = self.clock()
-        ride, request = self._parse(body, now)
+        ride, from_name, request = self._parse(body, now)
         with self._create_lock:
             with self._lock:
                 self._admit(now, user_id)
@@ -273,7 +285,7 @@ class RideShareService:
                                              progress, int(now), int(expires)):
                 raise RideShareError(401, "login", "로그인이 필요해요")   # 그사이 탈퇴했다
             with self._lock:
-                self._put(Share(id_hash, user_id, name, activity, now, expires, progress))
+                self._put(Share(id_hash, user_id, name, from_name, activity, now, expires, progress))
         self.wake.set()
         return {"id": share_id, "url": f"{self.config.base_url}/s/{share_id}", "expiresAt": round(expires)}
 
@@ -293,14 +305,14 @@ class RideShareService:
             raise RideShareError(404, "not_found", "위치 공유가 꺼져 있어요")
         self._load()
         now = self.clock()
-        ride, request = self._parse(body, now)
+        ride, from_name, request = self._parse(body, now)
         with self._lock:
             id_hash = self._by_user.get(user_id)
             share = self._shares.get(id_hash) if id_hash else None
             if share is None:
                 raise RideShareError(404, "not_found", "지금 공유가 없어요")
             activity = ride.activity(share.id_hash, "", share.created_at, share.expires_at, now)
-            share.activity = activity
+            share.activity, share.from_name = activity, from_name
             share.saved = _progress_of(activity)
         self.store.update_ride_share(share.id_hash, json.dumps(request, ensure_ascii=False, separators=(",", ":")), int(now), share.saved)
         self.wake.set()
