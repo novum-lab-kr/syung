@@ -275,6 +275,22 @@ function parseAppMessage(raw, facts) {
 			ok: true,
 			command: { type }
 		};
+		case "placeMarker":
+			if (data.lat === void 0 && data.lng === void 0) return {
+				ok: true,
+				command: {
+					type,
+					at: null
+				}
+			};
+			if (!isNumber(data.lat) || data.lat < -90 || data.lat > 90 || !isNumber(data.lng) || data.lng < -180 || data.lng > 180) return bad("lat 은 -90~90 · lng 는 -180~180 의 수(둘 다 없으면 지우기)");
+			return {
+				ok: true,
+				command: {
+					type,
+					at: [data.lng, data.lat]
+				}
+			};
 		case "rideBegin":
 			if (typeof data.to !== "string" || !data.to.trim()) return bad("to 는 목적지 이름(빈 글자 아님 — 카드 「○○까지」 · 「슝 도착!」 글에 쓴다)");
 			if (data.from !== void 0 && data.from !== null && typeof data.from !== "string") return bad("from 은 출발 이름 글자(없어도 된다 — 개발자 기록의 origin)");
@@ -425,6 +441,9 @@ function run(actions, command, reply) {
 			return;
 		case "focusPoint":
 			need(actions.focusPoint, command.type).call(actions, command.lat, command.lng, command.zoom);
+			return;
+		case "placeMarker":
+			need(actions.placeMarker, command.type).call(actions, command.at);
 			return;
 		case "askView": {
 			const view = need(actions.view, command.type).call(actions);

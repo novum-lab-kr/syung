@@ -175,7 +175,7 @@ function wheelDate(time, now = /* @__PURE__ */ new Date()) {
 	return at;
 }
 var TICKET_NO_START = "내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.";
-function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, drawJourneyBar, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events, crowd }) {
+function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events, crowd }) {
 	const picked = {
 		from: null,
 		to: null
@@ -189,29 +189,12 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	let riding = false;
 	let goSeq = 0;
 	let trail = null, routeBack = null, originStation = null;
-	const bar = document.createElement("div");
-	bar.className = "jbar";
-	bar.hidden = true;
-	document.body.append(bar);
-	const clearBar = () => {
+	const endJourney = () => {
 		last = null;
-		bar.hidden = true;
 		clearRoute?.();
 		trail = null;
 		view = freshView();
 	};
-	const barActions = {
-		open: () => open(),
-		clear: clearBar,
-		fresh: () => {
-			clearBar();
-			start();
-		},
-		go: () => {
-			if (last) rideGo(last.sel);
-		}
-	};
-	drawJourneyBar(bar, null, barActions);
 	let body = null, mounted = 0, mountSeq = 0;
 	const hereKnown = () => !!myLocation();
 	const emptySearch = (fixed = null) => ({
@@ -608,9 +591,19 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		filter(last.tab || "all");
 	}
 	function cardPressed(index) {
-		if (last.sel === index && cardsOf()[index]?.on) return;
+		if (last.sel === index && cardsOf()[index]?.on) {
+			foldCards();
+			return;
+		}
 		pick(index);
 		revealOpened();
+	}
+	function foldCards() {
+		last.opened = false;
+		cardsOf().forEach((card) => {
+			card.on = false;
+		});
+		paint();
 	}
 	function revealOpened() {
 		requestAnimationFrame(() => {
@@ -841,7 +834,6 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		});
 	}
 	function open() {
-		bar.hidden = true;
 		stopSeeking();
 		const kept = trail?.search ?? (view.search.fixed ? null : view.search), keep = !last && !!kept?.query.trim(), unfinished = keep && (kept.pending || !!kept.cut);
 		view = freshView();
@@ -912,13 +904,13 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	const hasPlans = () => view.result.kind === "plans";
 	function canGoBack() {
 		if (view.stage === "picked") return true;
-		if (hasPlans()) return false;
-		return !!(view.stage === "search" ? view.search.fixed && (last || trail || originStation) : last || routeBack || trail || originStation);
+		if (hasPlans()) return !!last?.opened;
+		if (view.stage === "search") return view.search.fixed ? !!(last || trail || originStation) : !!view.search.query.trim();
+		return !!(last || routeBack || trail || originStation);
 	}
 	function back() {
 		if (!inSheet) return false;
 		if (!mounted) {
-			if (last || view.stage === "route") return false;
 			mountView();
 			if (view.picked) setPlaceMarker([view.picked.lng, view.picked.lat]);
 			return true;
@@ -934,7 +926,11 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			return true;
 		}
 		if (view.stage === "search") {
-			if (!view.search.fixed) return false;
+			if (!view.search.fixed) {
+				if (!view.search.query.trim()) return false;
+				typed("");
+				return true;
+			}
 			if (last) {
 				stopSeeking();
 				showResults();
@@ -942,7 +938,11 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			}
 			return toOrigin();
 		}
-		if (hasPlans()) return false;
+		if (hasPlans()) {
+			if (!last?.opened) return false;
+			foldCards();
+			return true;
+		}
 		goSeq++;
 		whenOpen(false);
 		if (last) {
@@ -990,40 +990,27 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		if (back() && inSheet) armHistory();
 		else if (inSheet) closeSheet?.();
 	});
-	const showBar = () => {
-		const plan = last.d.plans[last.sel];
-		drawJourneyBar(bar, {
-			duration: durParts(plan.minutes),
-			arrives: plan.arrives,
-			track: trackParts(plan, colors, 240)
-		}, barActions);
-		bar.hidden = false;
-	};
 	function sheetClosed() {
 		const was = inSheet;
 		inSheet = false;
 		disarmHistory();
 		setPlaceMarker(null);
 		if (!last || !was) return false;
-		if (!riding) showBar();
-		return true;
+		if (riding) return true;
+		endJourney();
+		return false;
 	}
 	function rideGo(index) {
 		const search = last, plan = search?.d.plans[index];
 		if (!search || !plan || !rideStart) return;
 		if (search.sel !== index) pick(index);
 		riding = true;
-		bar.hidden = true;
 		if (inSheet) closeSheet?.();
 		rideStart(plan, search.to, search.from);
 	}
-	function rideEnded(arrived = false) {
+	function rideEnded() {
 		riding = false;
-		if (arrived) {
-			clearBar();
-			return;
-		}
-		if (last && !inSheet) showBar();
+		endJourney();
 	}
 	function fromHere() {
 		riding = false;
@@ -1080,13 +1067,12 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	}
 	function drop() {
 		last = null;
-		bar.hidden = true;
 	}
 	function reset() {
 		riding = false;
 		goSeq++;
 		stopSeeking();
-		clearBar();
+		endJourney();
 		picked.from = picked.to = null;
 		names.from = HERE_NAME;
 		names.to = "";
@@ -1111,7 +1097,6 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			} : { k: "now" }
 		};
 		riding = true;
-		bar.hidden = true;
 		const plan = plans[sel];
 		try {
 			showRoute?.(plan, false, false);

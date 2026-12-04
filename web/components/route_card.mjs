@@ -122,7 +122,7 @@ function RouteFailed({ message, onRetry }) {
 function RouteNote() {
 	return /* @__PURE__ */ a("p", {
 		class: "jp-note",
-		children: "경로를 누르면 지도에 보여요. 창을 닫아도 경로는 남아 있어요. 첫 열차는 실시간 위치로, 이후 열차는 배차 간격으로, 버스는 시간표로 계산한 예상 시간이에요."
+		children: "경로를 누르면 지도에 보여요. 첫 열차는 실시간 위치로, 이후 열차는 배차 간격으로, 버스는 시간표로 계산한 예상 시간이에요."
 	});
 }
 function RouteLoading() {

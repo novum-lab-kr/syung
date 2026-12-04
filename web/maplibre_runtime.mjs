@@ -15,15 +15,15 @@ import "./components/icons.mjs";
 import { EVENT_KINDS, createEventLayer, eventKindCounts, eventModalView, eventRowView, eventRows, eventTapInfo } from "./map/events.mjs";
 import { drawCrowdTip } from "./components/crowd_line.mjs";
 import "./components/place_search.mjs";
-import "./components/chip.mjs";
-import "./components/step_list.mjs";
-import "./components/route_card.mjs";
 import "./components/journey_summary.mjs";
 import "./components/time_field.mjs";
 import "./components/journey_when.mjs";
+import "./components/chip.mjs";
+import "./components/step_list.mjs";
+import "./components/route_card.mjs";
 import "./components/segmented.mjs";
 import "./components/station_sheet.mjs";
-import { clearJourney, drawJourney, drawJourneyBar } from "./ui/journey_sheet.mjs";
+import { clearJourney, drawJourney } from "./ui/journey_sheet.mjs";
 import "./modes/basic/park.mjs";
 import "./modes/coaster/metrics.mjs";
 import { SEOUL_CITY_STYLE } from "./modes/basic/city.mjs";
@@ -1665,7 +1665,6 @@ var journey = initJourney({
 	openSheetView,
 	drawJourney,
 	clearJourney,
-	drawJourneyBar,
 	closeSheet: () => closeSheet(),
 	map,
 	colors,
@@ -1916,7 +1915,7 @@ var rideAlong = createRideAlong({
 		done: cut.done.map(([x, y]) => [x, y]),
 		rest: cut.rest.map(([x, y]) => [x, y])
 	}),
-	ended: (arrived) => journey.rideEnded(arrived),
+	ended: () => journey.rideEnded(),
 	detour: () => journey.fromHere(),
 	reroute: (spot, plan, index) => journey.reroute(spot, plan, index),
 	exitsOf: (id) => (exits[id] || []).map(([lon, lat]) => [lon, lat]),
@@ -2774,6 +2773,10 @@ function appActions() {
 				center: [lng, lat],
 				zoom
 			});
+		},
+		placeMarker: (at) => {
+			placeMarker = at;
+			trainFrameSoon(0);
 		},
 		rideBegin: (to, from) => {
 			const shown = journeyMap.displayedRoute;

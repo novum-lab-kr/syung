@@ -1,9 +1,9 @@
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlacePickedSheet, PlaceSearch, PlaceSearchField } from "../components/place_search.mjs";
-import { RouteCard, RouteFailed, RouteLoading, RouteNote } from "../components/route_card.mjs";
-import { JourneyBar, JourneySummary } from "../components/journey_summary.mjs";
+import { JourneySummary } from "../components/journey_summary.mjs";
 import { JourneyWhen } from "../components/journey_when.mjs";
+import { RouteCard, RouteFailed, RouteLoading, RouteNote } from "../components/route_card.mjs";
 import { Segmented } from "../components/segmented.mjs";
 import { Course } from "../components/station_sheet.mjs";
 // web/ui/journey_sheet.tsx
@@ -143,11 +143,4 @@ var drawJourney = (body, view, actions) => K(/* @__PURE__ */ a(JourneySheet, {
 	actions
 }), body);
 var clearJourney = (body) => K(null, body);
-var drawJourneyBar = (host, bar, actions) => K(/* @__PURE__ */ a(JourneyBar, {
-	bar,
-	onOpen: actions.open,
-	onClear: actions.clear,
-	onFresh: actions.fresh,
-	onGo: actions.go
-}), host);
-export { JourneySheet, clearJourney, drawJourney, drawJourneyBar };
+export { JourneySheet, clearJourney, drawJourney };
