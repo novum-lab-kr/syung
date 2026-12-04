@@ -1,12 +1,10 @@
-// 길찾기 부품 스토리: 출발 시각 고르기 · 접힌 요약 · 못 찾음 · 안내 글 · 아래 막대(기본 · 누름 · 포커스 · 비활성 · 빈 상태 · 긴 이름, 라이트/다크는 도구 막대)
+// 길찾기 부품 스토리: 출발 시각 고르기 · 접힌 요약 · 못 찾음 · 안내 글(라이트/다크는 도구 막대)
 import type { Meta, StoryObj } from '@storybook/preact-vite';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { JourneyBarView } from '../lib/journey-ui.mts';
 import { createTimeWheel } from '../lib/time-wheel.mts';
-import { JourneyBar, JourneySummary } from './journey_summary.tsx';
+import { JourneySummary } from './journey_summary.tsx';
 import { JourneyWhen } from './journey_when.tsx';
 import { RouteFailed, RouteNote } from './route_card.tsx';
-import { SAMPLE_LONG, SAMPLE_PLAN } from './sample_plan.mts';
 import { LONG_PLACES } from './sample_ticket.mts';
 import { freeze } from './story_states.mts';
 
@@ -46,11 +44,3 @@ export const 못_찾음:StoryObj = { name: '못 찾음/기본', render: () => <d
 export const 못_찾음_누름:StoryObj = { name: '못 찾음/다시 찾기 누름', render: () => <div class="sb-paper"><div id="jResult"><RouteFailed message="연결이 불안정해요. 잠시 뒤 다시 찾아 주세요." onRetry={noop} /></div></div>, play: ({ canvasElement }) => freeze(canvasElement, '.jerr-retry', 'is-pressed') };
 export const 안내_글:StoryObj = { name: '결과 아래 안내 글', render: () => <div class="sb-paper"><RouteNote /></div> };
 
-// 아래 막대: 지도 위에 떠 있는 칸이라 자리를 잡아 준다
-const BAR:JourneyBarView = { duration: SAMPLE_PLAN.duration, arrives: '08:40', track: SAMPLE_PLAN.track };
-const LONG_BAR:JourneyBarView = { duration: SAMPLE_LONG.duration, arrives: '09:07', track: SAMPLE_LONG.track };
-const Bar = ({ bar = BAR }:{ bar?:JourneyBarView }) => <div style="position:relative;height:120px"><div class="jbar"><JourneyBar bar={bar} onOpen={noop} onClear={noop} /></div></div>;
-export const 막대:StoryObj = { name: '아래 막대/기본', render: () => <Bar /> };
-export const 막대_한_시간_넘게:StoryObj = { name: '아래 막대/한 시간 넘게', render: () => <Bar bar={LONG_BAR} /> };
-export const 막대_누름:StoryObj = { name: '아래 막대/누름', render: () => <Bar />, play: ({ canvasElement }) => freeze(canvasElement, '.jbar-open', 'is-pressed') };
-export const 막대_포커스:StoryObj = { name: '아래 막대/포커스', render: () => <Bar />, play: ({ canvasElement }) => freeze(canvasElement, '.jbar-open, .jbar-x', 'is-focus') };

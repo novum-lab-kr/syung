@@ -4,7 +4,6 @@
 import { render, type ComponentChildren } from 'preact';
 import indexHtml from '../web/index.html?raw';
 import { DayPicker } from '../web/components/day_picker.tsx';
-import { JourneyBar } from '../web/components/journey_summary.tsx';
 import { AccountRows, CityModes, DeviceSettings, MenuNav, ThemePicker } from '../web/components/settings.tsx';
 import { SheetFrame } from '../web/components/sheet_frame.tsx';
 import { StationSheet, type ArrivalCard } from '../web/components/station_sheet.tsx';
@@ -235,14 +234,9 @@ export const JourneyScreen = ({ view }:{ view:JourneyView }) => <>
   <MapApp />
   <section class="sheet open" aria-label="상세 정보"><SheetFrame><JourneySheet view={view} actions={JOURNEY_ACTIONS} /></SheetFrame></section>
 </>;
-const FIRST_PLAN = JOURNEY_PLANS[0]!;
 const JOURNEY:Record<string, AssembledScreen> = {
   input: { draw: () => <JourneyScreen view={EMPTY_JOURNEY} /> },
   result: { draw: () => <JourneyScreen view={FOUND_JOURNEY} /> },
-  map: { draw: () => <>
-    <MapApp />
-    <div class="jbar"><JourneyBar bar={{ duration: durationOf(FIRST_PLAN.minutes), arrives: FIRST_PLAN.arrives, track: trackParts(FIRST_PLAN, COLORS, 240) }} onOpen={noop} onClear={noop} /></div>
-  </> },
 };
 
 // ---- 05 설정 · 지도 모드 ----

@@ -89,6 +89,8 @@ export type AppCommand =
   | { type: 'setEventKind'; kind: EventKind }
   | { type: 'focusPoint'; lat: number; lng: number; zoom?: number }
   | { type: 'askView' }
+  // 길찾기 고른 곳 새싹이(2026-12-04 더하기만 · version 2 그대로): 좌표가 있으면 그 자리에 · 없으면 지움(웹 길찾기 setPlaceMarker 와 같은 그림 — 지도 방향을 따라 돈다)
+  | { type: 'placeMarker'; lat?: number; lng?: number }
   // 타고 가기: 지금 showRoute 한 경로로 출발(to = 목적지 이름 · from = 출발 이름, 2026-12-03 더하기만 · 선택 칸 — 개발자 타고 가기 기록의 start 에 싣는다) · 카드 단추
   | { type: 'rideBegin'; to: string; from?: string }
   | ({ type: 'rideAct' } & RideAct)

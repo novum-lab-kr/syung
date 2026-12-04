@@ -3,9 +3,9 @@
 // 표시(DOM 모양 · class · id · 문구 · aria)는 옛 HTML 글자와 같다: 스타일(syung.css)과 시트의 '.journey 가 있나' 검사가 그대로 맞는다.
 // 부품은 모두 components/(스토리북에 같은 모양) — 이 파일은 그릴 거리를 부품에 나눠 주고 차례대로 놓기만 한다
 import { render } from 'preact';
-import type { ArrivalNearView, JourneyActions, JourneyBarActions, JourneyBarView, JourneyResultView, JourneyView } from '../lib/journey-ui.mts';
+import type { ArrivalNearView, JourneyActions, JourneyResultView, JourneyView } from '../lib/journey-ui.mts';
 import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlacePickedSheet, PlaceSearch, PlaceSearchField } from '../components/place_search.tsx';
-import { JourneyBar, JourneySummary } from '../components/journey_summary.tsx';
+import { JourneySummary } from '../components/journey_summary.tsx';
 import { JourneyWhen } from '../components/journey_when.tsx';
 import { RouteCard, RouteFailed, RouteLoading, RouteNote } from '../components/route_card.tsx';
 import { Segmented } from '../components/segmented.tsx';
@@ -51,5 +51,3 @@ export function JourneySheet({ view, actions }:{ view:JourneyView; actions:Journ
 // 시트 몸통에 그리기 · 다시 그리기(같은 몸통이면 Preact 가 바뀐 곳만 고친다) · 치우기
 export const drawJourney = (body:HTMLElement, view:JourneyView, actions:JourneyActions):void => render(<JourneySheet view={view} actions={actions} />, body);
 export const clearJourney = (body:HTMLElement):void => render(null, body);
-// 시트를 닫은 뒤 지도 아래 막대의 속(껍데기 .jbar 는 journey-ui 가 만든다)
-export const drawJourneyBar = (host:HTMLElement, bar:JourneyBarView | null, actions:JourneyBarActions):void => render(<JourneyBar bar={bar} onOpen={actions.open} onClear={actions.clear} onFresh={actions.fresh} onGo={actions.go} />, host);
