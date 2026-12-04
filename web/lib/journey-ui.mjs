@@ -647,7 +647,13 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			return;
 		}
 		view.notice = "";
-		if (view.stage === "search" && view.search.fixed) routeBack = view.search;
+		const fixed = view.stage === "search" ? view.search.fixed : null;
+		if (fixed) routeBack = {
+			search: view.search,
+			which: fixed.which,
+			end: picked[fixed.which],
+			name: names[fixed.which]
+		};
 		const at = whenValue();
 		setPlaceMarker(null);
 		view.status = {
@@ -868,6 +874,26 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	const resumeSeek = () => {
 		if (view.search.cut) typed(view.search.query);
 	};
+	function toRouteBack() {
+		if (!routeBack) return false;
+		const { search, which, end, name } = routeBack, other = which === "from" ? "to" : "from";
+		picked[which] = end;
+		names[which] = name;
+		picked[other] = null;
+		names[other] = "";
+		view.search = search;
+		routeBack = null;
+		view.stage = "search";
+		view.done = false;
+		view.status = {
+			text: "",
+			sr: false
+		};
+		view.result = { kind: "none" };
+		paint();
+		resumeSeek();
+		return true;
+	}
 	function toOrigin() {
 		stopSeeking();
 		if (trail) {
@@ -917,13 +943,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		view.result = { kind: "none" };
 		const port = body?.closest(".sheet-body");
 		if (port) port.scrollTop = 0;
-		if (routeBack) {
-			view.search = routeBack;
-			routeBack = null;
-			paint();
-			resumeSeek();
-			return true;
-		}
+		if (toRouteBack()) return true;
 		if (toOrigin()) return true;
 		picked.from = picked.to = null;
 		useHere();
@@ -982,20 +1002,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			showResults();
 			return true;
 		}
-		if (routeBack) {
-			view.search = routeBack;
-			routeBack = null;
-			view.stage = "search";
-			view.done = false;
-			view.status = {
-				text: "",
-				sr: false
-			};
-			view.result = { kind: "none" };
-			paint();
-			resumeSeek();
-			return true;
-		}
+		if (toRouteBack()) return true;
 		return toOrigin();
 	}
 	const pageHistory = appMapMode() ? null : globalThis.history ?? null;
