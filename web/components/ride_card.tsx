@@ -8,7 +8,7 @@ import type { WeatherTalk } from '../map/sky_weather.mts';
 import type { ComponentChild } from 'preact';
 import { MapArrival, type ArrivalMap } from './ride_arrival.tsx';
 import { LayerSheet } from './layer_sheet.tsx';
-import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideOffText, rideSwapAsk } from '../lib/ride-along.mts';
+import { RIDE_END_ICON, RIDE_END_LABEL, RIDE_FOCUS_PX, RIDE_ROW_PX, rideEndAsk, rideOffText, ridePassedPx, rideSwapAsk } from '../lib/ride-along.mts';
 
 const CLOSE = <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
 
@@ -201,7 +201,7 @@ function RideEdge({ color, push }:{ color:string; push:number }) {
 // 여정 전체 역(정류장) 세로 목록(lib/ride-along rideList · 2026-11-25 사용자 시안 15 · 16): 역을 전부 적고 손가락으로 스크롤해 다 볼 수 있다(칸은 말풍선 밑까지 — 말풍선 · 새싹이는 그 위에 떠 있다).
 // 처음 열 때 · 이번 역이 바뀔 때만 이번 역을 말풍선 위로 보이는 부분의 가운데로 스크롤한다(움직임 줄이기면 바로) — 그 사이엔 사용자가 스크롤한 자리를 그대로 둔다.
 // 손가락이 닿아 있는 동안 역이 바뀌면 손을 뗀 뒤에 맞춘다. 줄 높이가 정해져 있어(syung.css .rg-list — 이번 역만 72px · 나머지 40px) 자리는 줄 번호 × 40px
-const LIST_ROW_PX = 40, FOCUS_ROW_PX = 72, EDGE_BOTTOM_PX = 76;   // 줄 높이(syung.css .rg-list li) · 큰 줄 높이(li.now) · 아래 끝 그림 높이(.rg-edge.bottom)
+const LIST_ROW_PX = RIDE_ROW_PX, FOCUS_ROW_PX = RIDE_FOCUS_PX, EDGE_BOTTOM_PX = 76;   // 줄 높이(syung.css .rg-list li) · 큰 줄 높이(li.now) · 아래 끝 그림 높이(.rg-edge.bottom)
 // 역 점 왼쪽의 열차 · 버스 그림(2026-11-26 사용자 시안5 — 「포인트 왼쪽에 좀더 작게」): 끝 그림과 같은 색연필 질감(#rg-edge-crayon) · 종이색 테두리(syung.css .rg-train).
 // 지하철은 바퀴 없이 옆모습(둥근 앞머리 · 앞 유리 · 창 · 가운데 갈라진 문 두 짝 · 아래 치마 띠 — 2026-11-26 사용자 「지하철은 바퀴가 없는데」), 버스는 바퀴 둘.
 // 탄 것은 크게(34px) · 다른 열차는 작게(26px) · 반투명. 다른 열차는 누르면 「이 열차로 바꿀까요?」를 묻고 [바꾸기]면 그 열차로 바꾼다(SwapAsk → actions.pick — 지도에서 누른 것과 같다)
@@ -261,24 +261,31 @@ function RideList({ list, pick }:{ list:RideListView; pick?:(mark:RideMark) => v
   const edgeRow = list.rows.slice(Math.max(0, edgeAt)).find(row => row.kind !== 'gap') ?? list.rows.findLast(row => row.kind !== 'gap');
   const edgeColor = edgeRow?.color ?? null;   // find 가 갈아타기 줄을 걸러 이미 역 · 구간 줄
   const head = list.rows[0], headColor = head && head.kind !== 'gap' ? head.color : null;   // 첫 줄 위로 이어 그을 선 색(첫 줄은 늘 역 · 구간 줄)
-  const pastClass = (order:number) => order < focus ? ' past' : '';   // 지나온 줄은 살짝만 흐리게(2026-11-26 사용자 「살짝만」)
+  const pastClass = (order:number) => order < focus ? ' past' : '';   // 지나온 줄의 역 점 · 글씨는 살짝만 흐리게(2026-11-26 사용자 「살짝만」)
   const last = list.rows.length - 1;
   // 그 줄 역 점 → slide 쪽 옆 줄 역 점 거리(두 줄 높이의 반씩 — 큰 줄(focus)은 72px · syung.css .rg-list li.now)
   const rowPx = (order:number) => order === focus ? FOCUS_ROW_PX : LIST_ROW_PX;
+  // 노선 선은 탄 열차가 간 만큼만 흐리게(2026-12-05 사용자 「내가 탄 지하철 이동만큼 옆 라인도」 — ridePassedPx): 줄마다 맨 위에서 그 자리까지 px(--rg-cut · syung.css li::after 마스크)
+  const passed = ridePassedPx(list), rowTops:number[] = [];
+  list.rows.reduce((top, _row, order) => { rowTops.push(top); return top + rowPx(order); }, 0);
+  const cutStyle = (order:number) => {
+    const cut = Math.min(rowPx(order), passed - (rowTops[order] ?? 0));
+    return cut > 0 ? `;--rg-cut:${cut.toFixed(1)}px` : '';
+  };
   const slideStep = (order:number, slide = 0) => (rowPx(order) + rowPx(order + Math.sign(slide))) / 2;
   // 같은 역 갈아타기로 승강장까지 걷는 중: 이번 줄 위 작은 글 없이, 바로 아래 갈아타기 점선 줄 옆에 「환승구간 걷는 중」(2026-12-03 사용자 「라인 옆에」)
   const walkGap = list.walking ? list.rows.findIndex((row, order) => order > focus && row.kind === 'gap') : -1;
   return <div class="rg-list-box"><div class="rg-list" ref={box} onScroll={measure} onTransitionEnd={measure} onTouchStart={() => { touching.current = true; }} onTouchEnd={release} onTouchCancel={release}>
-    {headColor && <RideHatch color={headColor} past={focus > 0} />}
-    <ol class={focus > 0 ? 'head-past' : undefined} style={headColor ? `--rg-head:${headColor}` : undefined}>
+    {headColor && <RideHatch color={headColor} past={passed > 0} />}
+    <ol class={passed > 0 ? 'head-past' : undefined} style={headColor ? `--rg-head:${headColor}` : undefined}>
       {list.rows.map((row, order) => {
         const tail = order === last;   // 마지막 줄 선은 목록 끝(아래 끝 그림)까지 이어 긋는다
-        if (row.kind === 'gap') return <li class={`gap${pastClass(order)}`}>{order === walkGap && <span><em>환승구간 걷는 중</em></span>}</li>;   // 갈아타기 줄은 점선만(글 없음 · 2026-11-26 사용자) — 걷는 중만 배지
-        if (row.kind === 'leg') return <li class={`leg${pastClass(order)}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}`}><b>{row.text}</b></li>;
+        if (row.kind === 'gap') return <li class={`gap${pastClass(order)}`} style={cutStyle(order).slice(1) || undefined}>{order === walkGap && <span><em>환승구간 걷는 중</em></span>}</li>;   // 갈아타기 줄은 점선만(글 없음 · 2026-11-26 사용자) — 걷는 중만 배지
+        if (row.kind === 'leg') return <li class={`leg${pastClass(order)}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}${cutStyle(order)}`}><b>{row.text}</b></li>;
         const now = order === focus, marks = row.marks ?? [], others = marks.filter(mark => !mark.mine);
         let note = order === 0 ? '여기서 탔어요' : '지금 여기예요';
         if (list.ahead) note = '다음은 여기예요';
-        return <li class={`stop${now ? ' now' : ''}${pastClass(order)}${row.edge ? ` ${row.edge}` : ''}${marks.length ? ' marked' : ''}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}`} aria-current={now ? 'step' : undefined}>
+        return <li class={`stop${now ? ' now' : ''}${pastClass(order)}${row.edge ? ` ${row.edge}` : ''}${marks.length ? ' marked' : ''}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}${cutStyle(order)}`} aria-current={now ? 'step' : undefined}>
           {marks.map(mark => <TrainMark key={mark.id ?? 'mine'} mark={mark} color={row.color} pick={pick} order={others.indexOf(mark)} count={others.length} step={slideStep(order, mark.slide)} />)}
           {now && !list.walking && <small>{note}</small>}
           <span><b>{row.name}</b>{row.off && <em>{rideOffText(list.rows, order)}</em>}</span>

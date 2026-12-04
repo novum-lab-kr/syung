@@ -5,14 +5,14 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
-import { rideOffText, type RideListRow, type RideListView, type RideMark } from '../../../web/lib/ride-along.mts';
+import { ridePassedPx, rideOffText, RIDE_FOCUS_PX, RIDE_ROW_PX, type RideListRow, type RideListView, type RideMark } from '../../../web/lib/ride-along.mts';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme, type Theme } from '../theme/useTheme';
 import { CrayonSvg, wobblyLine, wobblyRing } from './Crayon';
 import { RideEdge, RideHatch, TrainArt } from './RideArt';
 import { rideListFits } from './rideListFit';
 
-const ROW_PX = 40, NOW_PX = 72;            // 줄 높이 · 이번 역 줄 높이(웹 .rg-list li)
+const ROW_PX = RIDE_ROW_PX, NOW_PX = RIDE_FOCUS_PX;   // 줄 높이 · 이번 역 줄 높이(웹 .rg-list li · ridePassedPx 와 같은 값)
 const LEFT = 40, RAIL_X = 50, NAME_X = LEFT + 34;   // 줄 시작(웹 .rg-list padding-left) · 노선 선 가운데 · 이름 자리
 const EDGE_BOTTOM_PX = 76;   // 아래 끝 그림 높이
 const SLIDE_MINE = 56, STACK_PX = 13;      // 탄 열차 미끄러짐 거리 · 한 줄에 다른 열차가 쌓이는 간격
@@ -84,7 +84,10 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
   const edgeRow = list.rows.slice(Math.max(0, edge.at)).find((row) => row.kind !== 'gap') ?? [...list.rows].reverse().find((row) => row.kind !== 'gap');
   const edgeColor = colorOf(edgeRow);
   const headColor = colorOf(list.rows[0]);
-  const past = focus > 0;
+  // 노선 선을 흐리게 하는 끝(목록 안 y): 탄 열차 그림 자리까지 — 역 사이를 가는 만큼 따라 내려간다(2026-12-05 사용자 「내가 탄 지하철 이동만큼 옆 라인도 색 변경」).
+  // 셈은 웹과 같은 ridePassedPx · 첫 역을 떠나기 전이면 0(아무것도 흐리지 않는다)
+  const cut = useMemo(() => ridePassedPx(list), [list]);
+  const past = cut > 0;
 
   return (
     <View style={styles.box} onLayout={(event) => setBox(Math.round(event.nativeEvent.layout.height))}>
@@ -110,7 +113,7 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
         </View>
         {list.rows.map((row, order) => (
           <ListRow key={order} row={row} order={order} height={rowPx(order, focus)} top={pad + (tops[order] ?? 0)} now={order === focus} past={order < focus}
-            ahead={list.ahead} tail={order === last} after={list.rows[order - 1]?.kind === 'gap'} before={list.rows[order + 1]?.kind === 'gap'}
+            ahead={list.ahead} tail={order === last} cut={cut - (tops[order] ?? 0)} after={list.rows[order - 1]?.kind === 'gap'} before={list.rows[order + 1]?.kind === 'gap'}
             walking={walking} walkLift={order === walkGap ? (rowPx(order - 1, focus) - rowPx(order + 1, focus)) / 4 : null} focus={focus} theme={theme} offText={rideOffText(list.rows, order)} onPick={onPick} />
         ))}
         {/* 아래 여백 칸 — 마지막 줄 선은 이 칸 끝까지(연필 심에 닿는다). 예전엔 이 칸에 contentContainer paddingBottom 을 또 붙여 맨 아래로 내리면
@@ -136,12 +139,13 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
 }
 
 // 선(폭 4) 한 가닥
-function Path2({ d, stroke, width = 4 }: { d: string; stroke: string; width?: number }) {
-  return <Path d={d} stroke={stroke} strokeWidth={width} fill="none" />;
+function Path2({ d, stroke, width = 4, opacity }: { d: string; stroke: string; width?: number; opacity?: number }) {
+  return <Path d={d} stroke={stroke} strokeWidth={width} strokeOpacity={opacity} fill="none" />;
 }
 
 interface RowProps {
   row: Row; order: number; height: number; top: number; now: boolean; past: boolean; ahead: boolean; tail: boolean; after: boolean; before: boolean; focus: number; theme: Theme;
+  cut: number;   // 이 줄 안에서 노선 선을 흐리게 하는 끝(줄 맨 위 기준 y — 0 이하면 안 흐림 · 줄 높이 이상이면 다 흐림). 역 점 · 글씨는 past 로 줄째
   walking: boolean;   // 같은 역 갈아타기로 승강장까지 걷는 중(웹 RideListView.walking) — 이번 줄 위 작은 글을 그리지 않는다
   // 「환승구간 걷는 중」 배지를 다는 갈아타기 점선 줄이면 배지를 올릴 몫(아니면 null). 눈에 보이는 점선은 위 역 점 → 아래 역 점이라
   // 위 줄(이번 역 72)이 아래 줄(40)보다 크면 점선 가운데가 이 줄 가운데보다 위다 — 그 가운데에 맞춘다(2026-12-03 사용자 「살짝 위로 · 라인 기준 가운데」)
@@ -149,7 +153,7 @@ interface RowProps {
   offText: string | null;   // 내릴 역 표 글(rideOffText — 내릴 역이 아니면 null)
   onPick(mark: RideMark): void;
 }
-const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahead, tail, after, before, focus, theme, walking, walkLift, offText, onPick }: RowProps) {
+const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahead, tail, after, before, focus, theme, cut, walking, walkLift, offText, onPick }: RowProps) {
   const mid = height / 2;
   const ink = theme.color.ink, secondary = theme.color.secondary;
   const dotsFrom = (from: number, to: number, bottomUp: boolean) => {
@@ -185,6 +189,8 @@ const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahea
   const railDots: number[] = [];
   if (after) { from = mid; railDots.push(...dotsFrom(0, mid, false)); }
   if (before) { to = mid; railDots.push(...dotsFrom(mid, height, true)); }
+  // 노선 선은 cut 위(지나온 몫)만 흐리게 — 줄째 opacity 대신 선 두 토막
+  const dimTo = Math.min(to, Math.max(from, cut));
   const fontSize = now ? 34 : 20, lineHeight = now ? 41 : 24;
   // 같은 역 갈아타기로 걷는 중이면 위 작은 글(「지금 여기예요」)을 그리지 않는다 — 작은 글이 없으면 웹처럼 이름이 줄 가운데로 온다
   const noted = now && !walking;
@@ -192,31 +198,34 @@ const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahea
   const dotFill = now ? theme.color.syung : (theme.name === 'dark' ? '#fff' : theme.color.paper);
 
   return (
-    <View pointerEvents="box-none" accessibilityState={{ selected: now }} style={{ height, paddingLeft: NAME_X, justifyContent: 'center', opacity }}>
-      <CrayonSvg width="100%" height={height} style={styles.rowArt}>
-        {isLeg ? dotsOf(Array.from({ length: Math.ceil(height / 4) }, (_none, step) => 2 + step * 4).map((cy) => cy)) : (
-          <>
-            {to > from ? <Path2 d={wobblyLine(RAIL_X, from, to, 0.9, top)} stroke={color} /> : null}
-            {dotsOf(railDots)}
-          </>
-        )}
-        <RingDot cx={RAIL_X} cy={mid} stroke={now ? ink : color} fill={dotFill} />
-      </CrayonSvg>
-      {/* 글씨는 웹 #rg-text-crayon(이번 역 큰 글씨 -big)처럼 선과 다른 알갱이 — 그래서 Svg 를 따로 둔다 */}
-      <CrayonSvg width="100%" height={height} style={styles.rowArt} grain={now ? 'textBig' : 'text'}>
-        <SvgText x={NAME_X} y={nameCenter + fontSize * 0.36} fontFamily={theme.font.round} fontSize={fontSize} fill={ink}>{text}</SvgText>
-      </CrayonSvg>
-      {noted ? <Text style={[styles.note, { color: secondary, fontFamily: theme.font.body }]}>{note}</Text> : null}
-      <View style={styles.nameRow}>
-        <Text numberOfLines={1} style={[styles.nameHidden, { fontSize, lineHeight, fontFamily: theme.font.round }]}>{text}</Text>
-        {/* 내릴 역 표: 도착 역 「여기서 내려요」 · 갈아타는 역 「여기서 갈아타요」 — 문구 · 판정은 웹과 같은 rideOffText(2026-12-04 사용자) */}
-        {offText ? <Text style={[styles.off, { color: ink, backgroundColor: theme.color.control, fontFamily: theme.font.body }]}>{offText}</Text> : null}
+    <View pointerEvents="box-none" accessibilityState={{ selected: now }} style={{ height }}>
+      {isLeg ? null : (
+        <CrayonSvg width="100%" height={height} style={styles.rowArt}>
+          {dimTo > from ? <Path2 d={wobblyLine(RAIL_X, from, dimTo, 0.9, top)} stroke={color} opacity={0.72} /> : null}
+          {to > dimTo ? <Path2 d={wobblyLine(RAIL_X, dimTo, to, 0.9, top)} stroke={color} /> : null}
+        </CrayonSvg>
+      )}
+      <View pointerEvents="box-none" style={[styles.rowBody, { opacity }]}>
+        <CrayonSvg width="100%" height={height} style={styles.rowArt}>
+          {isLeg ? dotsOf(Array.from({ length: Math.ceil(height / 4) }, (_none, step) => 2 + step * 4).map((cy) => cy)) : dotsOf(railDots)}
+          <RingDot cx={RAIL_X} cy={mid} stroke={now ? ink : color} fill={dotFill} />
+        </CrayonSvg>
+        {/* 글씨는 웹 #rg-text-crayon(이번 역 큰 글씨 -big)처럼 선과 다른 알갱이 — 그래서 Svg 를 따로 둔다 */}
+        <CrayonSvg width="100%" height={height} style={styles.rowArt} grain={now ? 'textBig' : 'text'}>
+          <SvgText x={NAME_X} y={nameCenter + fontSize * 0.36} fontFamily={theme.font.round} fontSize={fontSize} fill={ink}>{text}</SvgText>
+        </CrayonSvg>
+        {noted ? <Text style={[styles.note, { color: secondary, fontFamily: theme.font.body }]}>{note}</Text> : null}
+        <View style={styles.nameRow}>
+          <Text numberOfLines={1} style={[styles.nameHidden, { fontSize, lineHeight, fontFamily: theme.font.round }]}>{text}</Text>
+          {/* 내릴 역 표: 도착 역 「여기서 내려요」 · 갈아타는 역 「여기서 갈아타요」 — 문구 · 판정은 웹과 같은 rideOffText(2026-12-04 사용자) */}
+          {offText ? <Text style={[styles.off, { color: ink, backgroundColor: theme.color.control, fontFamily: theme.font.body }]}>{offText}</Text> : null}
+        </View>
+        {marks.map((mark, index) => (
+          <TrainMark key={mark.id ?? `mine${index}`} mark={mark} color={color} height={height} theme={theme} onPick={onPick}
+            shift={mark.mine ? 0 : (others.indexOf(mark) - (others.length - 1) / 2) * STACK_PX} stacked={others.length > 1}
+            step={(height + rowPx(order + Math.sign(mark.slide ?? 0), focus)) / 2} />
+        ))}
       </View>
-      {marks.map((mark, index) => (
-        <TrainMark key={mark.id ?? `mine${index}`} mark={mark} color={color} height={height} theme={theme} onPick={onPick}
-          shift={mark.mine ? 0 : (others.indexOf(mark) - (others.length - 1) / 2) * STACK_PX} stacked={others.length > 1}
-          step={(height + rowPx(order + Math.sign(mark.slide ?? 0), focus)) / 2} />
-      ))}
     </View>
   );
 });
@@ -252,6 +261,7 @@ const styles = StyleSheet.create({
   fade: { position: 'absolute', left: 0, right: 0, top: 0 },
   edge: { position: 'absolute', left: 28, bottom: 0, width: 120, height: EDGE_BOTTOM_PX },
   rowArt: { position: 'absolute', left: 0, top: 0 },
+  rowBody: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, paddingLeft: NAME_X, justifyContent: 'center' },
   note: { fontSize: tokens.text[14], fontWeight: tokens.weight.bold, lineHeight: 21 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   nameHidden: { opacity: 0, flexShrink: 1 },

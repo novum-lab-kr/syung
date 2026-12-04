@@ -749,10 +749,15 @@ html[data-theme=dark] .rg-pl-pit{fill:#1c262b}html[data-theme=dark] .rg-pl-bal{f
 /* 첫 줄 선은 목록 맨 위(위 여백)부터 이어져 내려온다(2026-11-26 사용자) — 위 끝은 빗금(.rg-edge.top · 목록과 같이 스크롤)이 색연필로 흩뜨리고 선은 그 밑에서부터 */
 .rg-list ol::before{content:"";position:absolute;left:8px;top:calc(var(--rg-hatch) + 50px);width:4px;height:max(0px,calc(var(--rg-pad) - var(--rg-hatch) - 50px));background:var(--rg-head,transparent)}
 .rg-list li.first:first-child::after{top:0}
-.rg-list li{position:relative;box-sizing:border-box;height:40px;padding-left:34px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;color:var(--ink);transition:height .6s ease,opacity .6s ease}
+/* --rg-cut: 그 줄 맨 위에서 탄 열차가 지나온 자리까지 px(ride_card.tsx ridePassedPx) — 열차 그림(.rg-train.mine top 1s)과 같이 1초에 걸쳐 따라 내려온다 */
+@property --rg-cut{syntax:"<length>";inherits:true;initial-value:0px}
+.rg-list li{position:relative;box-sizing:border-box;height:40px;padding-left:34px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;color:var(--ink);transition:height .6s ease,--rg-cut 1s linear}
 .rg-list li.now{height:72px}
-.rg-list li.past,.rg-list ol.head-past::before{opacity:.72}   /* 지나온 줄은 살짝만 흐리게(2026-11-26 사용자 「살짝만」 — 예전 .4 보다 훨씬 옅게) */
-.rg-list li::after{content:"";position:absolute;left:8px;top:0;bottom:0;width:4px;background:var(--rg-line)}
+.rg-list li>:not(.rg-train),.rg-list li::before{transition:opacity .6s ease}
+.rg-list li.past>:not(.rg-train),.rg-list li.past::before,.rg-list ol.head-past::before{opacity:.72}   /* 지나온 줄의 역 점 · 글씨는 살짝만 흐리게(2026-11-26 사용자 「살짝만」 — 예전 .4 보다 훨씬 옅게) · 선은 아래 마스크로 */
+.rg-list li.past>.rg-train.other{opacity:.36}   /* 지나온 줄의 다른 열차는 반투명(.5) × .72 — 예전 줄째 흐림과 같게 */
+/* 노선 선은 줄째가 아니라 탄 열차가 간 만큼(--rg-cut 위)만 .72(2026-12-05 사용자 「내가 탄 지하철 이동만큼 옆 라인도 색 변경」) — 마스크라 노선 색 · 갈아타기 점선 배경은 그대로 */
+.rg-list li::after{content:"";position:absolute;left:8px;top:0;bottom:0;width:4px;background:var(--rg-line);-webkit-mask-image:linear-gradient(rgba(0,0,0,.72) var(--rg-cut),#000 var(--rg-cut));mask-image:linear-gradient(rgba(0,0,0,.72) var(--rg-cut),#000 var(--rg-cut))}
 .rg-list li.first::after{top:50%}.rg-list li.last::after{bottom:50%}
 .rg-list li.gap::after,.rg-list li.leg::after{left:9px;width:0;background:none;border-left:2px dotted var(--secondary)}
 .rg-list li.stop::before,.rg-list li.leg::before{content:"";position:absolute;z-index:1;left:3px;top:50%;margin-top:-7px;width:14px;height:14px;border-radius:50%;box-sizing:border-box;border:3px solid var(--rg-line);background:var(--paper)}
@@ -765,7 +770,7 @@ html[data-theme=dark] .rg-list li.now::before{background:var(--syung)}
 .rg-list li.now b{font-size:34px}
 .rg-list em{flex:none;padding:2px 8px;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font-style:normal;font-size:12px;font-weight:var(--weight-bold)}
 .rg-list li.gap span{position:relative;top:-8px}   /* 「환승구간 걷는 중」(갈아타기 점선 줄 · ride_card walkGap) — 점선은 위 큰 줄(72px) 가운데부터 아래 줄(40px) 가운데까지라 줄 가운데보다 8px 위가 점선 가운데(2026-12-03 사용자 「라인 기준 가운데」) */
-@media (prefers-reduced-motion:reduce){.rg-list li,.rg-list b{transition:none}}
+@media (prefers-reduced-motion:reduce){.rg-list li,.rg-list li>:not(.rg-train),.rg-list li::before,.rg-list b{transition:none}}
 /* 말풍선 안 두 줄(시안 16 · 2026-11-25 사용자): 내려서 할 일 · 내릴 곳 날씨 — 정보 화면일 때만 있다 */
 .rg-more{margin:6px 0 0;font-size:var(--text-14);font-weight:var(--weight-bold);color:var(--ink);word-break:keep-all}
 .rg-more-sky{display:flex;align-items:center;gap:8px;color:var(--secondary)}
