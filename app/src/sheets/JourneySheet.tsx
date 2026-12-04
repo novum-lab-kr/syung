@@ -25,7 +25,8 @@ export interface JourneyEnd { lat: number; lng: number; name?: string }
 export type When = { kind: 'now' } | { kind: 'at'; date: Date };
 interface SearchState { which: EndKind; query: string; fixed: { end: EndKind; name: string } | null }
 // 경로를 찾기 직전 화면(웹 journey-ui 의 routeBack · trail · originStation 과 같은 차례): 반대쪽 검색 → 고른 곳 시트 → 시작한 역 시트. 접은 목록의 ‹ 가 여기로 간다
-interface ResultBack { routeBack: SearchState | null; trail: { hit: PlaceHit; search: SearchState } | null; origin: StationInfo | null }
+// kept: 반대쪽 검색의 고정 끝(좌표 · 글자) — 결과에서 출발 · 도착을 바꿔도 돌아갈 때는 찾기 직전 그대로 되살린다
+interface ResultBack { routeBack: SearchState | null; trail: { hit: PlaceHit; search: SearchState } | null; origin: StationInfo | null; kept: { place: JourneyEnd | null; text: string } | null }
 // selected: 지도에 그린 경로 · opened: 그 카드를 펼쳤는가(웹 LastSearch.sel · opened — 처음 나온 결과는 지도에만 그리고 카드는 접어 둔다) · back: 찾기 직전 화면(다른 시트에 갔다 와도 남게 기억에 둔다)
 export interface JourneyMemory {
   plans: Plan[]; selected: number; opened: boolean; from: string; to: string; when: When; tab: string; picked: Record<EndKind, JourneyEnd | null>; back: ResultBack | null;
@@ -260,7 +261,9 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const searchBack = stage === 'search' && search.fixed ? search : routeBack;
     if (searchBack !== routeBack) setRouteBack(searchBack);
     // 찾기 직전 화면: 없으면(결과에서 바꾸기 · 시각만 바꿔 다시 찾음) 앞 결과의 것을 잇는다
-    const back = searchBack || trail || origin ? { routeBack: searchBack, trail, origin } : last?.back ?? null;
+    const keptEnd = searchBack?.fixed?.end;
+    const kept = keptEnd ? { place: picked.current[keptEnd], text: now[keptEnd] } : null;
+    const back = searchBack || trail || origin ? { routeBack: searchBack, trail, origin, kept } : last?.back ?? null;
     setMarker(null);
     const tripPicked = { ...picked.current };
     setStatus({ text: '경로를 찾고 있어요', sr: false });
@@ -432,10 +435,10 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     setOrigin(back?.origin ?? null);
     const routeSearch = back?.routeBack;
     if (routeSearch?.fixed) {
-      const kept = routeSearch.fixed.end;
-      const other = kept === 'from' ? 'to' : 'from';
-      picked.current = { ...memo.picked, [other]: null };
-      setTexts({ from: memo.from, to: memo.to, [other]: '' });
+      // 고정 끝은 결과의 것(바꾸기로 뒤집혔을 수 있다)이 아니라 찾기 직전 스냅샷으로
+      const keptEnd = routeSearch.fixed.end;
+      picked.current = { from: null, to: null, [keptEnd]: back?.kept?.place ?? null };
+      setTexts({ from: '', to: '', [keptEnd]: back?.kept?.text ?? routeSearch.fixed.name });
       setRouteBack(null);
       backToSearch(routeSearch);
       return;
