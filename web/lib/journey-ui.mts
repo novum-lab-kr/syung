@@ -196,8 +196,8 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   let inSheet = false;
   let riding = false;   // 타고 가는 중: 시트를 닫아도 길찾기를 끝내지 않는다(타고 가기 카드가 그 경로를 쓴다)
   let goSeq = 0;   // the latest route search; older answers are dropped   // the journey sheet (not a station or train one) is what's open
-  // 한 단계 뒤로 갈 곳: trail 고른 곳의 작은 시트(그때의 검색 그대로) · routeBack 경로를 찾기 전 반대쪽 검색 · originStation 이 패널을 연 역 시트
-  let trail:{ hit:PlaceHit; search:PlaceSearchView } | null = null, routeBack:PlaceSearchView | null = null, originStation:SearchableStation | null = null;
+  // 한 단계 뒤로 갈 곳: trail 고른 곳의 작은 시트(그때의 검색 그대로) · routeBack 경로를 찾기 전 반대쪽 검색(그때 고정 끝의 좌표 · 이름 — 결과에서 바꾸기를 해도 그 끝으로 되살린다) · originStation 이 패널을 연 역 시트
+  let trail:{ hit:PlaceHit; search:PlaceSearchView } | null = null, routeBack:{ search:PlaceSearchView; which:EndKind; end:End | null; name:string } | null = null, originStation:SearchableStation | null = null;
 
   // 길찾기 끝: 지도 경로 · 지난 검색을 지운다 — 다음 패널은 빈칸에서
   const endJourney = () => { last = null; clearRoute?.(); trail = null; view = freshView(); };
@@ -426,7 +426,8 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
       return;
     }
     view.notice = '';
-    if (view.stage === 'search' && view.search.fixed) routeBack = view.search;
+    const fixed = view.stage === 'search' ? view.search.fixed : null;
+    if (fixed) routeBack = {search: view.search, which: fixed.which, end: picked[fixed.which], name: names[fixed.which]};
     const at = whenValue();
     setPlaceMarker(null);
     // while the routes are worked out (a few seconds): the rows they will fill, 슝 running along the first
@@ -546,6 +547,15 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
 
   // 찾던 중에 끊긴 검색이면 다시 묻는다
   const resumeSeek = () => { if (view.search.cut) typed(view.search.query); };
+  // 경로를 찾기 전 반대쪽 검색으로: 고정 끝은 그때 좌표 · 이름으로, 다른 끝은 비운다(결과에서 바꾸기 · 끝 바꾸기를 했어도 화면의 고정 끝과 같게)
+  function toRouteBack() {
+    if (!routeBack) return false;
+    const {search, which, end, name} = routeBack, other = which === 'from' ? 'to' : 'from';
+    picked[which] = end; names[which] = name; picked[other] = null; names[other] = '';
+    view.search = search; routeBack = null; view.stage = 'search'; view.done = false; view.status = {text: '', sr: false}; view.result = {kind: 'none'};
+    paint(); resumeSeek();
+    return true;
+  }
   // 고른 곳 · 반대쪽 찾기에서 시작점으로: 고른 곳의 작은 시트, 없으면 패널을 연 역 시트. 갈 곳이 없으면 false
   function toOrigin() {
     stopSeeking();
@@ -572,7 +582,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     last = null; clearRoute?.(); view.near = null; nearWant = 0;
     view.stage = 'search'; view.done = false; view.status = {text: '', sr: false}; view.result = {kind: 'none'};
     const port = body?.closest('.sheet-body'); if (port) port.scrollTop = 0;   // 목록을 내려 둔 자리 말고 검색 맨 위부터
-    if (routeBack) { view.search = routeBack; routeBack = null; paint(); resumeSeek(); return true; }
+    if (toRouteBack()) return true;
     if (toOrigin()) return true;
     picked.from = picked.to = null; useHere(); names.to = ''; if (!hereKnown()) names.from = '';
     view.search = emptySearch(); paint();
@@ -609,7 +619,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     goSeq++;   // 기다리던 답은 버린다
     whenOpen(false);
     if (last) { showResults(); return true; }
-    if (routeBack) { view.search = routeBack; routeBack = null; view.stage = 'search'; view.done = false; view.status = {text: '', sr: false}; view.result = {kind: 'none'}; paint(); resumeSeek(); return true; }
+    if (toRouteBack()) return true;
     return toOrigin();
   }
 
