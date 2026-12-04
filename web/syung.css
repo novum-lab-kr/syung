@@ -501,10 +501,11 @@ html[data-theme=dark] .jdot.from{box-shadow:0 0 0 2px #000}
 .sheet:has(.ps){height:min(45dvh,calc(100% - var(--kb,0px) - 8px))}   /* 장소 검색은 글자와 상관없이 높이가 그대로: 화면의 45%, 키보드가 있으면 그 위 자리 안에서. 손잡이로 늘리면 내용 높이 · 최대 80%(아래 .tall) */
 /* 휴대폰: 경로 결과 시트는 지도의 길이 보이게 처음 높이를 50%로 둔다. 카드를 펼치거나 시각을 골라도 커지지 않고 몸통(.sheet-body)이 스크롤한다. */
 @media(max-width:720px){.sheet:not(.kb):has(.journey.done){height:50%;max-height:50%}}
-/* 손잡이로 늘린 높이(.tall — ui/sheet_grab.mts 공용 규칙 · 웹 · 앱 같다): 내용 다 보이는 높이 · 최대 화면(머리줄 아래 지도 칸)의 80%(빈칸 없이). 장소 검색은 ui/sheet.mts 가 늘린 높이를 --tall-h 로 남겨 글자와 상관없이 그대로(키보드가 뜨면 .kb 규칙).
-   두 높이 사이를 움직이는 동안만 높이 전환(.resizing — 그 밖에 내용이 바뀌어 높이가 달라질 때는 바로) */
+/* 손잡이로 늘린 높이(.tall — ui/sheet_grab.mts 공용 규칙 · 웹 · 앱 같다): 내용 다 보이는 높이 · 최대 화면(머리줄 아래 지도 칸)의 80%(빈칸 없이) · 끌어 중간에 놓았으면 그 높이(.mid). 장소 검색은 ui/sheet.mts 가 늘린 높이를 --tall-h 로 남겨 글자와 상관없이 그대로(키보드가 뜨면 .kb 규칙).
+   놓은 높이로 움직이는 동안만 높이 전환(.resizing — 그 밖에 내용이 바뀌어 높이가 달라질 때는 바로) */
 .sheet.tall:not(.kb),.sheet.tall:not(.kb):has(.journey.done){height:auto;max-height:80%}   /* (휴대폰 경로 결과 50% 규칙보다 세게) */
 .sheet.tall:not(.kb):has(.ps){height:var(--tall-h,80%)}
+.sheet.tall.mid:not(.kb),.sheet.tall.mid:not(.kb):has(.journey.done){height:var(--tall-h,auto)}   /* 끌어서 중간에 놓았으면 그 높이 그대로(ui/sheet.mts 가 --tall-h 로 남긴다) */
 .sheet.resizing{transition:transform .32s var(--ease-sheet),height .26s var(--ease-sheet),max-height .26s var(--ease-sheet)}
 @media(prefers-reduced-motion:reduce){.sheet.resizing{transition:none}}
 /* no double-tap page zoom on the controls; the map keeps its own gestures */

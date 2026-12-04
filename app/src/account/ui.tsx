@@ -137,7 +137,7 @@ export function Screen({ title, children, onBack, foot, withMap, once, onPanelHe
         onLayout={withMap ? (event => mapSheet.setPanel(event.nativeEvent.layout.height)) : undefined}>
         {withMap ? (
           <View {...mapSheet.pan.panHandlers}>
-            <Pressable onPress={mapSheet.toggle} style={styles.mapGrab} accessible={mapSheet.canGrow} accessibilityRole="button" accessibilityState={{ expanded: mapSheet.tall }} accessibilityLabel={mapSheet.tall ? '시트 줄이기' : '시트 늘리기'}>
+            <Pressable onPress={mapSheet.toggle} style={styles.mapGrab} accessible={mapSheet.canGrow} accessibilityRole="button" accessibilityState={{ expanded: mapSheet.grown }} accessibilityLabel={mapSheet.tall ? '시트 줄이기' : '시트 늘리기'}>
               <View style={styles.mapGrabBar} />
             </Pressable>
             {head}

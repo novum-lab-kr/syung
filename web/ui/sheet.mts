@@ -66,14 +66,14 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
   // 앱 지도 모드: 시트는 앱(RN)에 있어 웹 시트는 늘 숨어 있다 — 숨김과 상관없이 따라가기 · 버스 선택으로만 본다
   function sheetBusy():boolean{const b=live.busLayer,working=!!(following||followBus||b?.selection?.kind==='bus'||b?.followView?.());return live.appMode?working:!sheet.hidden&&(working||!!sheetBody.querySelector('.journey'))}
   sheet.querySelector<HTMLButtonElement>('.sheet-close')!.onclick=closeByHand;
-  // 손잡이(ui/sheet_grab.mts 공용 규칙 — 웹 · 앱 같다): 내용이 시트보다 길면 누르거나 위로 끌어 내용 다 보이는 높이(최대 80% · .tall)까지, 다시 누르거나 내려 끌면 처음 높이로.
+  // 손잡이(ui/sheet_grab.mts 공용 규칙 — 웹 · 앱 같다): 내용이 시트보다 길면 누르면 내용 다 보이는 높이(최대 80% · .tall)까지, 다시 누르면 처음 높이로. 끌면 처음 높이 ~ 그 높이 사이에서 놓은 높이에 머문다(.mid).
   // 처음 높이에서 내려 끌면 닫는다. 누름은 닫지 않는다(늘릴 것이 없으면 아무것도 안 한다 — 닫기는 ✕ · Esc · 내려 끌기).
   // 처음 높이는 시트마다 CSS 그대로(내용 높이 최대 62% · 길찾기 입력 72% · 휴대폰 경로 결과 50% · 장소 검색 45%). 키보드가 떠 있으면 늘리지 않는다
   const grabCtl=bindSheetGrab({grab:sheet.querySelector<HTMLButtonElement>('.sheet-grab')!,panel:sheet,
     steps:()=>{if(sheet.classList.contains('kb'))return null;const area=(sheet.offsetParent as HTMLElement|null)?.clientHeight??0;
       // 내용이 다 보이는 높이까지만(빈칸이 생기지 않게 · 낮은 높이에 다 들어가면 늘리지 않는다)
       return growSteps(sheet.offsetHeight,area*SHEET_HIGH,sheetBody.scrollHeight-sheetBody.clientHeight)},
-    // 장소 검색은 글자와 상관없이 높이가 그대로여야 해서 늘린 높이를 --tall-h 로 남긴다(CSS .tall 이 쓰고 키보드가 뜨면 안 쓴다 · 나머지는 height:auto · max-height 80% 가 내용을 따른다)
+    // 늘린 높이를 --tall-h 로 남긴다 — 장소 검색(글자와 상관없이 높이 그대로)과 끌어 중간에 놓은 시트(.mid)가 쓴다(CSS .tall · 키보드가 뜨면 안 쓴다 · 나머지 높은 높이는 height:auto · max-height 80% 가 내용을 따른다)
     sizeTo:px=>{if(px==null){if(sheet.classList.contains('tall'))sheet.style.setProperty('--tall-h',`${sheet.offsetHeight}px`);else sheet.style.removeProperty('--tall-h')}const v=px==null?'':`${px}px`;sheet.style.height=v;sheet.style.maxHeight=v},
     drop:{move:dy=>{sheet.style.transform=dy?`translateY(${dy}px)`:''},close:()=>{sheet.style.transform='translateY(calc(105% + var(--kb,0px)))';closeByHand()}},
     changed:()=>{if(live.routeBounds&&sheetBody.querySelector('.journey.done'))fitRoute(sheet.offsetHeight+30)}});
