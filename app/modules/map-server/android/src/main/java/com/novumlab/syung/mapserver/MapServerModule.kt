@@ -53,6 +53,7 @@ class MapFileServer(private val assets: AssetManager, private val port: Int) {
   fun start() {
     val open = socket
     if (open != null && !open.isClosed) return
+    workers?.shutdown()
     val listening = ServerSocket(port, 64, InetAddress.getByName("127.0.0.1"))
     val pool = Executors.newFixedThreadPool(6)
     socket = listening
@@ -62,6 +63,8 @@ class MapFileServer(private val assets: AssetManager, private val port: Int) {
         val client = try { listening.accept() } catch (_: IOException) { break }
         pool.execute { serve(client) }
       }
+      // 받기가 끊겼으면 소켓도 닫는다 — 열린 채 남으면 start() 가 떠 있는 줄 알고 다시 띄우지 않는다
+      try { listening.close() } catch (_: IOException) {}
     }, "syung-map-server").apply { isDaemon = true }.start()
   }
 
