@@ -3,7 +3,7 @@
 //   v2(더하기만): themeChanged · trainUpdate · trainGone · followChanged · rideChanged · prefsChanged · status · sky · busTap · busUpdate · busClosed · rideAlerts · eventTap · view · rideCard · rideSky · rideLeg
 // 앱 → 지도: 웹뷰의 postMessage(JSON 글자 — iOS 는 window, Android 는 document 의 message 이벤트) — showRoute · clearRoute · focusStation · setMode
 //   v2(더하기만): setTheme · setPadding · watchTrain · unwatchTrain · followTrain · stopFollow · startRide · stopRide · setPref · skyOpen
-//   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct
+//   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct · placeMarker
 // 문화행사 앱 네이티브(2026-11-30 더하기만 · version 2 그대로 · 계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←8): 웹 행사 단추 · 칸 줄 · 목록 · 모달은 앱 지도 모드에서 안 쓰고
 //   지도 핀만 웹이 그린다 — 분류 거르기(setEventKind) · 그 자리로 옮기기(focusPoint) · 지도 가운데 묻기(askView → view)는 앱이 부른다
 // 타고 가기 이어 가기(2026-11-30 더하기만): ready.ride — 다시 뜬 지도가 이어 가는 타고 가기(없으면 null · ReadyRide)
@@ -14,6 +14,8 @@
 // 개발자 타고 가기 기록(2026-12-03 더하기만 · version 2 그대로 · 계획서 plans/task/20261203-syung-fe-앱-지도-모드에서도-개발자-타고-가기-기록-POST-api-me-ride.md "공통 스펙"):
 //   웹뷰는 운영 서버에 POST 를 못 하고(CORS 는 GET 만) 앱 토큰은 다리에 싣지 않아 보내기는 앱이 한다 — rideLogDeveloper(앱 → 지도: 개발자 회원인가 · ready 전에 오면 ready 때 쓴다) ·
 //   rideLogSend(지도 → 앱: POST /api/me/rides 본문의 events 그대로 · id) · rideLogSent(앱 → 지도: 그 id 의 HTTP 상태 · 연결 실패는 0). 쌓기 · 다시 보내기는 웹 기록기(user/dev_ride_log)
+// 고른 곳 새싹이(2026-12-04 더하기만 · version 2 그대로 — 판이 다르면 옛 앱에 알림이 뜬다 · 계획서 plans/task/20261204-syung-app-길찾기-결과에서-뒤로-목록-다시-누르면-접기-안드로이드-back-단계별-.md): placeMarker(앱 → 지도) —
+//   lat · lng 가 있으면 그 자리에 고른 곳 마커(웹 길찾기의 작은 시트와 같은 것), 둘 다 없으면 지운다. 하나만 있거나 범위 밖 수면 bad_field
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
@@ -116,6 +118,7 @@ export type AppCommand =
   | { type:'setEventKind'; kind:EventKind }
   | { type:'focusPoint'; lat:number; lng:number; zoom:number }
   | { type:'askView' }
+  | { type:'placeMarker'; at:Position|null }
   | { type:'rideBegin'; to:string; from:string|null }
   | ({ type:'rideAct' } & RideAct)
   | { type:'rideLogDeveloper'; on:boolean }
@@ -249,6 +252,10 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (data.zoom !== undefined && (!isNumber(data.zoom) || data.zoom < 7 || data.zoom > 20)) return bad('zoom 은 7~20');
       return { ok:true, command:{ type, lat:data.lat, lng:data.lng, zoom:isNumber(data.zoom) ? data.zoom : FOCUS_POINT_ZOOM } };
     case 'askView': return { ok:true, command:{ type } };
+    case 'placeMarker':
+      if (data.lat === undefined && data.lng === undefined) return { ok:true, command:{ type, at:null } };
+      if (!isNumber(data.lat) || data.lat < -90 || data.lat > 90 || !isNumber(data.lng) || data.lng < -180 || data.lng > 180) return bad('lat 은 -90~90 · lng 는 -180~180 의 수(둘 다 없으면 지우기)');
+      return { ok:true, command:{ type, at:[data.lng, data.lat] } };
     case 'rideBegin':
       if (typeof data.to !== 'string' || !data.to.trim()) return bad('to 는 목적지 이름(빈 글자 아님 — 카드 「○○까지」 · 「슝 도착!」 글에 쓴다)');
       if (data.from !== undefined && data.from !== null && typeof data.from !== 'string') return bad('from 은 출발 이름 글자(없어도 된다 — 개발자 기록의 origin)');
@@ -296,6 +303,7 @@ export interface BridgeActions {
   busStopView?(what:'follow' | 'route' | 'stop'):void;
   setEventKind?(kind:EventKind):void;
   focusPoint?(lat:number, lng:number, zoom:number):void;
+  placeMarker?(at:Position|null):void;   // at: [경도, 위도] · null 은 지우기
   view?():MapView;
   rideBegin?(to:string, from:string|null):void;
   // 지금 카드의 단추 묶음(타고 가는 중이 아니면 null — rideAct 는 failed)
@@ -338,6 +346,7 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     case 'busStopView': need(actions.busStopView, command.type).call(actions, command.what); return;
     case 'setEventKind': need(actions.setEventKind, command.type).call(actions, command.kind); return;
     case 'focusPoint': need(actions.focusPoint, command.type).call(actions, command.lat, command.lng, command.zoom); return;
+    case 'placeMarker': need(actions.placeMarker, command.type).call(actions, command.at); return;
     case 'askView': { const view = need(actions.view, command.type).call(actions); reply({ type:'view', lat:view.lat, lng:view.lng, zoom:view.zoom }); return }
     case 'rideBegin': need(actions.rideBegin, command.type).call(actions, command.to, command.from); return;
     case 'rideAct': {

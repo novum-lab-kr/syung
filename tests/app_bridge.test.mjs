@@ -326,7 +326,7 @@ test('일반 웹: 첫 방문은 동의 시트 뒤에 위치를 묻는다 — 동
   assert.equal(await loadAndCountAsks({app: false, consent: false}), 0);
 });
 
-// 안내 글 자리: 앱 시트 · 막대 위로, 위쪽은 웹과 같이 앱 행사 칩 줄 아래로(앱 값은 app/src 의 app/index.tsx EVENT_KINDS_TOP · EventKinds · RouteButton · JourneyBar · Sheet)
+// 안내 글 자리: 앱 시트 · 막대 위로, 위쪽은 웹과 같이 앱 행사 칩 줄 아래로(앱 값은 app/src 의 app/index.tsx EVENT_KINDS_TOP · EventKinds · RouteButton · Sheet)
 const css = fs.readFileSync(new URL('../web/syung.css', import.meta.url), 'utf8');
 
 test('appNoticeLift: 시트는 그 위로 8px, 경로 막대는 앱이 잡아 둔 자리(showRoute padding) — 큰 쪽', () => {
@@ -408,6 +408,35 @@ test('다리 행사: 받은 명령을 넘기고 askView 는 물을 때마다 vie
   const quiet = console.error;console.error = () => {};
   try { for (const type of ['setEventKind', 'askView']) old.receive({type, kind: 'all'}) } finally { console.error = quiet }
   assert.deepEqual(sent.map(message => [message.code, message.request]), [['failed', 'setEventKind'], ['failed', 'askView']]);
+});
+
+// 길찾기 고른 곳 새싹이(2026-12-04 더하기만 · version 2 그대로 — 올리면 옛 앱이 「판이 달라요」를 띄운다): 앱이 고른 곳에 찍고(lat · lng) 좌표 없이 보내면 지운다 — 웹 길찾기 setPlaceMarker 와 같은 그림
+test('다리 새싹이: placeMarker 칸 검사 · 넘기기 · 옛 지도는 failed', () => {
+  const ok = message => parseAppMessage(message, facts);
+  assert.deepEqual(ok({type: 'placeMarker', lat: 37.5, lng: 127.03}).command, {type: 'placeMarker', at: [127.03, 37.5]});
+  assert.deepEqual(ok({type: 'placeMarker'}).command, {type: 'placeMarker', at: null});
+  for (const bad of [
+    {type: 'placeMarker', lat: 37.5}, {type: 'placeMarker', lng: 127}, {type: 'placeMarker', lat: '37.5', lng: 127},
+    {type: 'placeMarker', lat: 91, lng: 127}, {type: 'placeMarker', lat: 37.5, lng: 181}, {type: 'placeMarker', lat: NaN, lng: 127},
+  ]) {
+    const result = ok(bad);
+    assert.equal(result.code, 'bad_field', JSON.stringify(bad));
+    assert.equal(result.request, 'placeMarker');
+  }
+  const sent = [], done = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, placeMarker: at => done.push(at)}, info());
+  bridge.receive({type: 'placeMarker', lat: 37.5, lng: 127.03});
+  bridge.receive({type: 'placeMarker'});
+  assert.deepEqual(done, [[127.03, 37.5], null]);
+  const old = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  old.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  sent.length = 0;
+  const quiet = console.error;console.error = () => {};
+  try { old.receive({type: 'placeMarker'}) } finally { console.error = quiet }
+  assert.deepEqual(sent.map(message => [message.code, message.request]), [['failed', 'placeMarker']]);
+  // 본체: 웹 길찾기와 같은 placeMarker 값을 쓴다(overlay 가 지도 방향 · 기울기를 따라 그린다)
+  assert.match(runtimeSource, /placeMarker:\(at[^)]*\)=>\{placeMarker=at;trainFrameSoon\(0\)\}/);   // 본체는 타입을 걷어 내고 읽는다(타입 자리는 공백)
 });
 
 test('본체: 앱 지도 모드면 웹 행사 칸 줄 · 목록 · 창을 안 띄우고 행사 일 셋을 넘긴다', () => {
