@@ -46,6 +46,9 @@ function loadScene(name) {
 	}
 	return pending;
 }
+function preloadArrival(name) {
+	return Promise.all([loadScene(name), player() ? 0 : __vitePreload(() => import("../vendor/lottie/lottie_light.min.js"), [], import.meta.url)]).then(([data]) => !!data && !!player(), () => false);
+}
 function playArrival(box, name, onError, onEnd) {
 	let anim = null, gone = false, failed = false;
 	const fail = () => {
@@ -96,4 +99,4 @@ function playArrival(box, name, onError, onEnd) {
 		anim = null;
 	};
 }
-export { playArrival };
+export { playArrival, preloadArrival };

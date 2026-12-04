@@ -25,6 +25,14 @@ function useAnchor(map, at) {
 	]);
 	return anchor;
 }
+var warmed = null;
+function warmArrival() {
+	if (warmed) return;
+	warmed = __vitePreload(() => import("../lib/arrival_motion.mjs").then((motion) => motion.preloadArrival("char-ride"), () => false), [], import.meta.url).then((done) => {
+		if (!done) warmed = null;
+		return done;
+	});
+}
 function useMotion(name, onError, onEnd) {
 	const box = T(null), ended = T(onEnd);
 	ended.current = onEnd;
@@ -81,4 +89,4 @@ function MapArrival({ map, at, arrival, onClose, onError, onPlayed, hideMe }) {
 		})]
 	});
 }
-export { MapArrival };
+export { MapArrival, warmArrival };

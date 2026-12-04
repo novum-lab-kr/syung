@@ -52,7 +52,7 @@ import { createRideAlong } from "./ui/ride_along.mjs";
 import { loadRide, saveRide } from "./lib/ride_resume.mjs";
 import { rideAlertSink } from "./ui/ride_alerts.mjs";
 import "./npm/preact/hooks/dist/hooks.mjs";
-import "./components/ride_arrival.mjs";
+import { warmArrival } from "./components/ride_arrival.mjs";
 import "./components/layer_sheet.mjs";
 import { drawRideCard } from "./components/ride_card.mjs";
 import { startAnalytics } from "./lib/analytics.mjs";
@@ -1894,6 +1894,7 @@ var rideAlong = createRideAlong({
 	byId,
 	animFrame,
 	drawRideCard: (host, view, actions) => {
+		if (view && !view.arrival) warmArrival();
 		if (appBridge) {
 			appRideCard(view, actions);
 			drawRideCard(host, view?.arrival ? view : null, actions, map, arrivalHideMe);
