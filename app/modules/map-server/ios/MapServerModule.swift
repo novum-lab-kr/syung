@@ -44,48 +44,99 @@ final class MapFileServer {
   private let port: NWEndpoint.Port
   private let queue = DispatchQueue(label: "com.novumlab.syung.map-server")
   private var listener: NWListener?
+  // 확인 · 띄우기가 진행 중일 때 들어온 start() — 끝나면 같은 결과로 한꺼번에 답한다(queue 안에서만 만진다)
+  private var waiting: [(Error?) -> Void] = []
 
   init(root: URL, port: NWEndpoint.Port) {
     self.root = root
     self.port = port
   }
 
+  // 앱이 오래 쉬면 iOS 가 듣던 소켓을 거둬 간다 — 그래도 NWListener 는 .ready 로 남아 상태만 보고는 모른다
+  // (2026-12-04 시뮬레이터에서 pid_shutdown_sockets 로 재현). 그래서 정말 연결을 받는지 루프백으로 두드려 보고, 안 받으면 새로 띄운다.
+  // 앱 복귀 · 웹뷰 다시 띄우기 · 역 목록이 거의 같이 부를 수 있다 — 하나만 확인 · 띄우고 나머지는 그 결과를 같이 받는다
+  // (같이 띄우면 뒤 리스너가 아직 준비 전인 앞 리스너를 닫아 앞 호출이 영영 답을 못 받는다)
   func start(completion: @escaping (Error?) -> Void) {
     queue.async {
-      if let listener = self.listener, listener.state == .ready {
-        completion(nil)
+      self.waiting.append(completion)
+      if self.waiting.count > 1 { return }
+      // queue 안에서 부른다
+      let done: (Error?) -> Void = { error in
+        let callers = self.waiting
+        self.waiting = []
+        callers.forEach { $0(error) }
+      }
+      guard let listener = self.listener, listener.state == .ready else {
+        self.listen(completion: done)
         return
       }
-      self.listener?.cancel()
-      let parameters = NWParameters.tcp
-      parameters.requiredInterfaceType = .loopback
-      parameters.allowLocalEndpointReuse = true
-      let listener: NWListener
-      do {
-        listener = try NWListener(using: parameters, on: self.port)
-      } catch {
-        completion(error)
-        return
-      }
-      var answered = false
-      listener.stateUpdateHandler = { [weak self, weak listener] state in
-        switch state {
-        case .ready:
-          if !answered { answered = true; completion(nil) }
-        case .failed(let error):
-          if !answered { answered = true; completion(error) }
-          listener?.cancel()
-          if let self, self.listener === listener { self.listener = nil }
-        default:
-          break
+      self.probe { answers in
+        self.queue.async {
+          if answers && self.listener === listener {
+            done(nil)
+          } else {
+            self.listen(completion: done)
+          }
         }
       }
-      listener.newConnectionHandler = { [weak self] connection in
-        self?.accept(connection)
-      }
-      self.listener = listener
-      listener.start(queue: self.queue)
     }
+  }
+
+  // 지도 서버 포트에 연결이 되는지만 본다(1초 안에 못 붙으면 죽은 것으로 본다)
+  private func probe(answer: @escaping (Bool) -> Void) {
+    let connection = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
+    let probeQueue = DispatchQueue(label: "com.novumlab.syung.map-server.probe")
+    var answered = false
+    let finish = { (answers: Bool) in
+      if answered { return }
+      answered = true
+      connection.cancel()
+      answer(answers)
+    }
+    connection.stateUpdateHandler = { state in
+      switch state {
+      case .ready: finish(true)
+      case .failed, .waiting, .cancelled: finish(false)
+      default: break
+      }
+    }
+    connection.start(queue: probeQueue)
+    probeQueue.asyncAfter(deadline: .now() + 1) { finish(false) }
+  }
+
+  // queue 안에서만 부른다 — 옛 리스너를 닫고 새로 띄운다
+  private func listen(completion: @escaping (Error?) -> Void) {
+    self.listener?.cancel()
+    let parameters = NWParameters.tcp
+    parameters.requiredInterfaceType = .loopback
+    parameters.allowLocalEndpointReuse = true
+    let listener: NWListener
+    do {
+      listener = try NWListener(using: parameters, on: self.port)
+    } catch {
+      completion(error)
+      return
+    }
+    var answered = false
+    listener.stateUpdateHandler = { [weak self, weak listener] state in
+      switch state {
+      case .ready:
+        if !answered { answered = true; completion(nil) }
+      case .failed(let error):
+        if !answered { answered = true; completion(error) }
+        listener?.cancel()
+        if let self, self.listener === listener { self.listener = nil }
+      case .cancelled:
+        if !answered { answered = true; completion(NWError.posix(.ECANCELED)) }
+      default:
+        break
+      }
+    }
+    listener.newConnectionHandler = { [weak self] connection in
+      self?.accept(connection)
+    }
+    self.listener = listener
+    listener.start(queue: self.queue)
   }
 
   func stop() {

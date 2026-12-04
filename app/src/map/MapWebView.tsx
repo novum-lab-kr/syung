@@ -23,6 +23,12 @@ interface Props {
   fakeGps: boolean;
 }
 
+// 지도 불러오기가 실패하면 앱 속 지도 서버를 되살려 이만큼 저절로 다시 연다 — 그래도 안 되면 [다시 열기] 덮개
+const AUTO_RETRIES = 3;
+const RETRY_DELAY_MS = 500;
+// 끝내 못 열었을 때 덮개 문구 — 웹뷰 · 네이티브 오류 원문(「서버에 연결할 수 없습니다.」 등)은 보이지 않는다
+const LOAD_FAILED = '지도를 열지 못했어요.';
+
 // 지도 페이지 밖으로 가는 이동(지도 출처 · 저작권 · 제휴 링크 등)은 웹뷰 안에서 열지 않고 앱 안 브라우저로
 function allowNavigation(request: ShouldStartLoadRequest): boolean {
   const { url } = request;
@@ -61,30 +67,56 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps 
   }, [fakeGps, onReloading]);
 
   const alive = useRef(true);
-  // 이미 떠 있으면 바로 끝난다 — 처음 · 앱 복귀 · 다시 열기 때 부른다
-  const serve = useCallback(() => {
+  // 지도 서버를 띄운다 — 떠 있어도 정말 받는지 네이티브가 확인하고 죽었으면 새로 띄운다(앱이 오래 쉬면 iOS 가 소켓을 거둬 간다).
+  // reload 면 서버가 뜬 뒤에 지도 페이지를 처음부터 다시 연다(서버보다 먼저 열면 연결 거부로 실패한다)
+  const serve = useCallback((reload: boolean) => {
     startMapServer().then(
-      () => { if (alive.current) setServing(true); },
-      (error: unknown) => { if (alive.current) onLoadFailed(error instanceof Error ? error.message : '지도를 열지 못했어요.'); },
+      () => {
+        if (!alive.current) return;
+        if (reload) webView.current?.reload();
+        setServing(true);
+      },
+      () => { if (alive.current) onLoadFailed(LOAD_FAILED); },
     );
   }, [onLoadFailed]);
 
+  // 지도가 ready 를 보낼 때까지 저절로 다시 연 횟수
+  const retries = useRef(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearRetry = () => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+  };
+
   useEffect(() => {
     alive.current = true;
-    serve();
-    // 앱이 쉬는 동안 시스템이 서버를 닫았을 수 있다 — 돌아오면 다시 띄운다
-    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') serve(); });
-    return () => { alive.current = false; subscription.remove(); };
+    serve(false);
+    // 앱이 쉬는 동안 시스템이 서버를 닫았을 수 있다 — 돌아오면 다시 띄운다(떠 있는 페이지가 나중에 받는 파일도 이 서버에서 온다)
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') serve(false); });
+    return () => {
+      alive.current = false;
+      subscription.remove();
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    };
   }, [serve]);
 
   useImperativeHandle(ref, () => ({
     send(command) { webView.current?.postMessage(JSON.stringify(command)); },
-    // 서버가 못 떠 웹뷰가 아직 없으면 서버부터 다시
-    reload() { onReloading(); serve(); webView.current?.reload(); },
+    // [다시 열기] — 저절로 다시 열기 횟수도 새로 센다
+    reload() { clearRetry(); retries.current = 0; onReloading(); serve(true); },
   }), [onReloading, serve]);
 
-  // 백그라운드에서 웹뷰 프로세스가 죽으면(메모리 부족) 화면이 하얗게 남는다 — 다시 띄운다
-  const restart = () => { onReloading(); webView.current?.reload(); };
+  // 백그라운드에서 웹뷰 프로세스가 죽으면(메모리 부족) 화면이 하얗게 남는다 — 서버부터 되살리고 다시 띄운다
+  const restart = () => { onReloading(); serve(true); };
+
+  // 불러오기 실패(연결 거부 · HTTP 오류) — 몇 번은 서버를 되살려 저절로 다시 열고, 그래도 안 되면 덮개
+  const loadFailed = () => {
+    clearRetry();
+    if (retries.current >= AUTO_RETRIES) { onLoadFailed(LOAD_FAILED); return; }
+    retries.current += 1;
+    onReloading();
+    retryTimer.current = setTimeout(() => { retryTimer.current = null; serve(true); }, RETRY_DELAY_MS * retries.current);
+  };
 
   if (!serving) return null;
 
@@ -109,10 +141,12 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps 
         const geoMessage = parseGeoMessage(event.nativeEvent.data);
         if (geoMessage) { geo.current?.handle(geoMessage); return; }
         const message = parseMapMessage(event.nativeEvent.data);
+        if (message?.type === 'ready') retries.current = 0;
         if (message) onMessage(message);
         else if (__DEV__) console.warn('지도 메시지 모양이 계약과 다르다', event.nativeEvent.data);
       }}
-      onError={(event) => onLoadFailed(event.nativeEvent.description || '지도를 열지 못했어요.')}
+      onError={loadFailed}
+      onHttpError={loadFailed}
       onContentProcessDidTerminate={restart}
       onRenderProcessGone={restart}
     />
