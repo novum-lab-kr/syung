@@ -944,6 +944,17 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     draw();
     return true;
   }
+  // 바깥에서 도착을 알림(앱 rideArrived — 잠금 화면 Live Activity 가 서버에서 「슝 도착!」으로 끝났다 · 2026-12-04 사용자 선택 B):
+  //  지금 단계 · 위치 · 시각과 상관없이 평소 도착과 같은 길(advance)로 넘긴다. 타고 가기가 없거나 이미 도착이면 false(아무것도 안 한다)
+  function arrive():boolean {
+    const current = step();
+    if (!ride || !current || current.kind === 'done') return false;
+    walked(ride.legs.length - 1, null);   // 건너뛴 걷기까지 모두 흐리게
+    ride.ridden = null; bus.ride(null, null, false); bus.watch(null);   // 타던 · 기다리던 버스는 놓는다
+    ride.at = ride.steps.length - 2;   // 도착 바로 앞 단계에서 한 걸음 — 도착 판정 · 기록 · 카메라 · 카드는 advance 그대로
+    advance();
+    return true;
+  }
   // 타고 가는(짐작 · 바로잡은) 열차: 길찾기가 고른 열차와 달라도 지도에 늘 보이게(journey trainShown 은 경로 구간을 지날 열차만 남긴다)
   const rideTrain = (plan:{ id:string }):boolean => !!ride && ride.train === plan.id;
   // 타고 가는 지하철 구간의 역 번호(지도에서 흐리게 하지 않는다) — 경로가 바뀔 때만 다시 모은다
@@ -955,5 +966,5 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   };
   // 개발 도구(가짜 GPS · web/dev/fake_gps)가 경로를 따라 재생할 거리: 구간 · 지금 단계 · 붙든(없으면 짐작 · 탄) 열차 · 붙들었나(열차가 들어와 탈 수 있다)
   const devPlay = () => { const current = step(); return ride && current ? {legs: ride.legs, step: current, train: ride.train} : null; };
-  return {start, startChecked, resume, stop, repad, tapTrain, rideTrain, devPlay, get active() { return !!ride; }, get followingTrain() { return followingTrain(); }, get infoScreen() { return infoOn; }, get stationIds() { return stationIds(); }};
+  return {start, startChecked, resume, stop, arrive, repad, tapTrain, rideTrain, devPlay, get active() { return !!ride; }, get followingTrain() { return followingTrain(); }, get infoScreen() { return infoOn; }, get stationIds() { return stationIds(); }};
 }

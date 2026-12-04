@@ -94,6 +94,9 @@ export type AppCommand =
   // 타고 가기: 지금 showRoute 한 경로로 출발(to = 목적지 이름 · from = 출발 이름, 2026-12-03 더하기만 · 선택 칸 — 개발자 타고 가기 기록의 start 에 싣는다) · 카드 단추
   | { type: 'rideBegin'; to: string; from?: string }
   | ({ type: 'rideAct' } & RideAct)
+  // 타고 가기 도착 맞추기(2026-12-04 더하기만 · version 2 그대로 · 칸 없음): 잠금 화면 Live Activity 를 서버가 이미 「슝 도착!」으로 끝냈다 —
+  // 웹은 타고 가는 중이면 단계 · 위치 · 시각과 상관없이 바로 도착으로 넘기고, 아니면 조용히 무시한다(두 번 올 수 있다)
+  | { type: 'rideArrived' }
   // 개발자 타고 가기 기록(2026-12-03 더하기만): 개발자 회원인가(알 때만 · ready 때 · 바뀔 때) · rideLogSend 를 보낸 HTTP 상태(연결 실패는 0)
   | { type: 'rideLogDeveloper'; on: boolean }
   | { type: 'rideLogSent'; id: string; status: number }

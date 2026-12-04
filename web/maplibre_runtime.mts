@@ -940,6 +940,7 @@ function appActions(){return {
   placeMarker:(at:[number,number]|null)=>{placeMarker=at;trainFrameSoon(0)},   // 앱 길찾기의 고른 곳 새싹이(웹 길찾기 setPlaceMarker 와 같은 그림)
   rideBegin:(to:string,from:string|null)=>{const shown=journeyMap.displayedRoute;if(!shown||shown.busSelection)throw Error('보여 준 경로가 없다(showRoute 먼저)');rideAlong.startChecked(shown.plan as JourneyPlan&{arrives:string},to,from)},   // 칸이 빠진 경로는 엔진이 시작 전에 거절(타던 길 그대로 · failed)
   rideActions:()=>appRideActs,
+  rideArrived:()=>{rideAlong.arrive()},   // 잠금 화면이 서버에서 도착으로 끝났다 — 타고 가는 중이면 바로 도착(없거나 이미 도착이면 조용히 · ui/ride_along arrive)
   rideLogDeveloper:(on:boolean)=>appRideLogDeveloper(on),
   rideLogSent:(id:string,status:number)=>{appRideLogAnswered?.(id,status)},   // 기록기를 뗀 뒤 온 답은 버린다
   view:()=>{const center=map.getCenter();return {lat:center.lat,lng:center.lng,zoom:map.getZoom()}},   // askView 의 대답 — 앱 행사 목록의 기준점
