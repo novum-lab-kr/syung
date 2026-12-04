@@ -1,4 +1,4 @@
-import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideOffText, rideSwapAsk } from "../lib/ride-along.mjs";
+import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideOffText, ridePassedPx, rideSwapAsk } from "../lib/ride-along.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
@@ -800,6 +800,15 @@ function RideList({ list, pick }) {
 	const pastClass = (order) => order < focus ? " past" : "";
 	const last = list.rows.length - 1;
 	const rowPx = (order) => order === focus ? FOCUS_ROW_PX : LIST_ROW_PX;
+	const passed = ridePassedPx(list), rowTops = [];
+	list.rows.reduce((top, _row, order) => {
+		rowTops.push(top);
+		return top + rowPx(order);
+	}, 0);
+	const cutStyle = (order) => {
+		const cut = Math.min(rowPx(order), passed - (rowTops[order] ?? 0));
+		return cut > 0 ? `;--rg-cut:${cut.toFixed(1)}px` : "";
+	};
 	const slideStep = (order, slide = 0) => (rowPx(order) + rowPx(order + Math.sign(slide))) / 2;
 	const walkGap = list.walking ? list.rows.findIndex((row, order) => order > focus && row.kind === "gap") : -1;
 	return /* @__PURE__ */ a("div", {
@@ -816,19 +825,20 @@ function RideList({ list, pick }) {
 			onTouchCancel: release,
 			children: [headColor && /* @__PURE__ */ a(RideHatch, {
 				color: headColor,
-				past: focus > 0
+				past: passed > 0
 			}), /* @__PURE__ */ a("ol", {
-				class: focus > 0 ? "head-past" : void 0,
+				class: passed > 0 ? "head-past" : void 0,
 				style: headColor ? `--rg-head:${headColor}` : void 0,
 				children: list.rows.map((row, order) => {
 					const tail = order === last;
 					if (row.kind === "gap") return /* @__PURE__ */ a("li", {
 						class: `gap${pastClass(order)}`,
+						style: cutStyle(order).slice(1) || void 0,
 						children: order === walkGap && /* @__PURE__ */ a("span", { children: /* @__PURE__ */ a("em", { children: "환승구간 걷는 중" }) })
 					});
 					if (row.kind === "leg") return /* @__PURE__ */ a("li", {
 						class: `leg${pastClass(order)}${tail ? " tail" : ""}`,
-						style: `--rg-line:${row.color}`,
+						style: `--rg-line:${row.color}${cutStyle(order)}`,
 						children: /* @__PURE__ */ a("b", { children: row.text })
 					});
 					const now = order === focus, marks = row.marks ?? [], others = marks.filter((mark) => !mark.mine);
@@ -836,7 +846,7 @@ function RideList({ list, pick }) {
 					if (list.ahead) note = "다음은 여기예요";
 					return /* @__PURE__ */ a("li", {
 						class: `stop${now ? " now" : ""}${pastClass(order)}${row.edge ? ` ${row.edge}` : ""}${marks.length ? " marked" : ""}${tail ? " tail" : ""}`,
-						style: `--rg-line:${row.color}`,
+						style: `--rg-line:${row.color}${cutStyle(order)}`,
 						"aria-current": now ? "step" : void 0,
 						children: [
 							marks.map((mark) => /* @__PURE__ */ a(TrainMark, {
