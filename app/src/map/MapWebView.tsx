@@ -118,6 +118,10 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps 
     retryTimer.current = setTimeout(() => { retryTimer.current = null; serve(true); }, RETRY_DELAY_MS * retries.current);
   };
 
+  // HTTP 오류는 지도 페이지 자체일 때만 지도 전체를 다시 연다 — 하위 파일 오류로 다시 열면 ready 마다 횟수가 0이 돼 끝없이 반복된다
+  // (react-native-webview 14 는 두 플랫폼 모두 최상위 문서만 알리지만, 그 동작에 기대지 않는다)
+  const isMapPage = (url: string) => url.startsWith(`${MAP_ORIGIN}/index.html`);
+
   if (!serving) return null;
 
   return (
@@ -146,7 +150,7 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps 
         else if (__DEV__) console.warn('지도 메시지 모양이 계약과 다르다', event.nativeEvent.data);
       }}
       onError={loadFailed}
-      onHttpError={loadFailed}
+      onHttpError={(event) => { if (isMapPage(event.nativeEvent.url)) loadFailed(); }}
       onContentProcessDidTerminate={restart}
       onRenderProcessGone={restart}
     />
