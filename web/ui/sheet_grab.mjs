@@ -1,6 +1,5 @@
 // web/ui/sheet_grab.mts
 var SHEET_HIGH = .8;
-var SWITCH_PART = .3;
 var QUICK_SPEED = .6;
 var CLOSE_PART = .3;
 function growSteps(low, cap, overflow) {
@@ -10,8 +9,11 @@ function growSteps(low, cap, overflow) {
 		high
 	} : null;
 }
-function shouldSwitch(toward, span, speed) {
-	return toward > span * .3 || speed > .6 && toward > 24;
+function restHeight(at, low, high, dy, speed) {
+	if (speed > .6 && Math.abs(dy) > 24) return dy < 0 ? high : low;
+	if (at >= high - 1) return high;
+	if (at <= low + 1) return low;
+	return at;
 }
 function shouldClose(dy, height, speed) {
 	return dy > Math.min(120, height * .3) || speed > .6 && dy > 24;
@@ -23,21 +25,22 @@ function bindSheetGrab({ grab, panel, steps, sizeTo, drop, changed }) {
 	let settleTimer;
 	const isTall = () => panel.classList.contains("tall");
 	const height = () => panel.getBoundingClientRect().height;
-	const mark = (tall) => {
+	const mark = (tall, mid) => {
 		panel.classList.toggle("tall", tall);
+		panel.classList.toggle("mid", mid);
 		grab.setAttribute("aria-expanded", String(tall));
 	};
-	const settle = (tall, pair) => {
-		const was = isTall();
+	const settle = (px, pair) => {
+		const from = height(), tall = px > pair.low, mid = tall && px < pair.high;
 		panel.classList.add("resizing");
 		clearTimeout(settleTimer);
-		sizeTo(tall ? pair.high : pair.low);
-		mark(tall);
+		sizeTo(px);
+		mark(tall, mid);
 		held = tall ? pair : null;
 		settleTimer = setTimeout(() => {
 			panel.classList.remove("resizing");
 			sizeTo(null);
-			if (was !== tall) changed?.(tall);
+			if (Math.abs(from - px) > 1) changed?.(tall);
 		}, SETTLE_MS);
 	};
 	grab.setAttribute("aria-expanded", "false");
@@ -71,16 +74,14 @@ function bindSheetGrab({ grab, panel, steps, sizeTo, drop, changed }) {
 			return;
 		}
 		if (now) {
-			const at = height();
-			const flip = shouldSwitch(tall ? now.high - at : at - now.low, now.high - now.low, speed);
-			settle(flip ? !tall : tall, now);
-			if (tall || flip) {
+			const px = restHeight(height(), now.low, now.high, raw, speed);
+			settle(px, now);
+			if (tall || px > now.low) {
 				drop?.move(0);
 				return;
 			}
 		}
-		const dy = Math.max(0, raw);
-		if (drop && shouldClose(dy, height(), dy / Math.max(1, performance.now() - startAt))) drop.close();
+		if (drop && shouldClose(Math.max(0, raw), height(), speed)) drop.close();
 		else drop?.move(0);
 	};
 	grab.addEventListener("pointerup", end);
@@ -91,18 +92,18 @@ function bindSheetGrab({ grab, panel, steps, sizeTo, drop, changed }) {
 			moved = false;
 			return;
 		}
-		const pair = isTall() ? held : steps();
+		const tall = isTall(), pair = tall ? held : steps();
 		if (!pair) return;
 		sizeTo(height());
 		panel.offsetHeight;
-		settle(!isTall(), pair);
+		settle(tall && !panel.classList.contains("mid") ? pair.low : pair.high, pair);
 	});
 	return { reset() {
 		clearTimeout(settleTimer);
 		panel.classList.remove("resizing");
 		held = null;
-		if (isTall()) mark(false);
+		if (isTall()) mark(false, false);
 		sizeTo(null);
 	} };
 }
-export { CLOSE_PART, QUICK_SPEED, SHEET_HIGH, SWITCH_PART, bindSheetGrab, growSteps, shouldClose, shouldSwitch };
+export { CLOSE_PART, QUICK_SPEED, SHEET_HIGH, bindSheetGrab, growSteps, restHeight, shouldClose };
