@@ -1,4 +1,4 @@
-import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideSwapAsk } from "../lib/ride-along.mjs";
+import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideOffText, rideSwapAsk } from "../lib/ride-along.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
@@ -848,7 +848,7 @@ function RideList({ list, pick }) {
 								step: slideStep(order, mark.slide)
 							}, mark.id ?? "mine")),
 							now && !list.walking && /* @__PURE__ */ a("small", { children: note }),
-							/* @__PURE__ */ a("span", { children: [/* @__PURE__ */ a("b", { children: row.name }), row.off && /* @__PURE__ */ a("em", { children: "여기서 내려요" })] })
+							/* @__PURE__ */ a("span", { children: [/* @__PURE__ */ a("b", { children: row.name }), row.off && /* @__PURE__ */ a("em", { children: rideOffText(list.rows, order) })] })
 						]
 					});
 				})
