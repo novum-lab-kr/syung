@@ -1276,14 +1276,17 @@ html[data-app=map] .mode-busy{top:calc(12px + env(safe-area-inset-top,0px))}
 .ps-field input::placeholder{color:var(--secondary);font-weight:var(--weight-semibold)}
 .ps-clear{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:var(--secondary);cursor:pointer}
 .ps-title{position:relative;z-index:2}
+/* 길찾기 검색 제목: 앱 PlaceSearchParts title 과 같게 22px · 줄 높이 28(.journey h3 의 17px!important 보다 세게 — 다른 .journey h3 는 그대로).
+   ‹ 아래 ~ 제목 글자 위 끝을 ‹ 위(10px)와 같게 줄 위 빈칸만큼 당긴다(2026-12-04 사용자) */
+.journey .ps-title{margin-top:-4px;font-size:var(--text-22)!important;line-height:28px}
 .ps-stick{position:sticky;top:0;z-index:1;margin-top:-16px;padding:16px 0 var(--space-1);background:var(--paper)}   /* 목록을 내려도 입력칸은 남는다 · 위 16px 는 붙었을 때 닫기 단추와 겹치지 않게 */
 .ps-pending,.ps-failed,.ps-notice{margin:0;padding:var(--space-2) var(--space-1);font-size:var(--text-14);font-weight:var(--weight-semibold);color:var(--secondary)}
 .ps-notice{color:var(--ink)}
 .ps-failed{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
 .ps-retry{flex:none;min-height:44px;padding:0 var(--space-3);border:0;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font:inherit;font-size:var(--text-13);font-weight:var(--weight-bold);cursor:pointer}
-/* 손잡이 줄에 얹은 ‹ · ✕ 단추(시트 위 0~44px) 아래로 스크롤 칸 자체를 내린다 — 칸 위 끝 = 단추 아래 끝 + space-2. 목록을 내려도 단추 옆으로 올라오지 않고 그 선에서 잘린다(2026-12-04 사용자 · 앱과 같다).
+/* 손잡이 줄에 얹은 ‹ · ✕ 단추(시트 위 0~44px) 아래로 스크롤 칸 자체를 내린다 — 칸 위 끝 = 단추 아래 끝(아이콘 위 · 아래 여백이 같다). 목록을 내려도 단추 옆으로 올라오지 않고 그 선에서 잘린다(2026-12-04 사용자 · 앱과 같다).
    몸통은 손잡이 줄(시트 위 28px) 다음에 오므로 그만큼 뺀다 */
-.sheet-body:has(>.journey>.jstep){margin-top:calc(44px + var(--space-2) - 28px)}
+.sheet-body:has(>.journey>.jstep){margin-top:calc(44px - 28px)}
 .jstep{position:absolute;z-index:3;top:0;right:6px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-circle);background:none;color:var(--secondary);cursor:pointer}
 .jstep.back{right:auto;left:6px;color:var(--ink)}
 .ps-list{margin:0;padding:0;list-style:none}
