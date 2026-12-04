@@ -58,7 +58,7 @@ def _run(jobs, seconds):
 
 def _inside(line, sid, ref):
     lat, lng, _ = next(p for p in graph._points(sid) if p[2] == ref)
-    return graph._meters(graph.PLATFORM[(line, sid)], (lat, lng)) * graph.WALK_DETOUR / graph.WALK_SPEED
+    return graph._inside_sec(line, sid, (lat, lng))
 
 
 class JongnoSamgaTest(unittest.TestCase):
@@ -95,6 +95,48 @@ class JongnoSamgaTest(unittest.TestCase):
         lat, lng, _ = next(p for p in graph._points(sid) if p[2] == first["exit"])
         street = _straight(ORIGIN, (lat, lng)) / 1.2
         self.assertEqual(first["seconds"], round(street) + round(_inside("1호선", sid, first["exit"])))
+
+
+MUKGOL = next(sid for sid, s in graph.STATIONS.items() if s["name"] == "먹골")
+MUKGOL_ORIGIN = (37.6120, 127.0788)              # 먹골 1번 출구 북동쪽(사용자 제보 2026-12-05)
+SANGBONG = (37.5966, 127.0852)                   # 상봉역 근처
+MUKGOL_STREET = {"1": 85, "2": 116, "7": 120}    # 운영 /api/route?walk=1 로 잰 출발점 → 출구 땅 위 초(2026-12-05)
+MUKGOL_EXIT_AT = {(lat, lng): ref for lat, lng, ref in graph._points(MUKGOL)}
+
+
+class _MukgolOsrm(_Osrm):
+    """출발점 → 먹골 1 · 2 · 7번 출구는 운영 값, 나머지는 직선 × 1.3 을 1.2 m/s 로."""
+    def cell(self, here, there):
+        ref = MUKGOL_EXIT_AT.get(there) if graph._meters(here, MUKGOL_ORIGIN) < 1 else None
+        if ref in MUKGOL_STREET:
+            return MUKGOL_STREET[ref], MUKGOL_STREET[ref] * 1.39
+        metres = _straight(here, there)
+        return metres / 1.2, metres
+
+
+class MukgolTest(unittest.TestCase):
+    """먹골 1번 출구 북동쪽 → 7호선: 2번 출구로 안내했다(운영 2026-12-05 「먹골역 2번 출구까지 161 m」).
+    승강장을 가운데 한 점으로 쳐서 1번(승강장 북쪽 끝 근처)의 역 안 걷기가 46초 더 길게 잡혔다."""
+    def setUp(self):
+        for active in (patch.object(graph, "OSRM", _MukgolOsrm()), patch.object(graph, "BUS", False)):
+            active.start()
+            self.addCleanup(active.stop)
+
+    def test_boards_by_exit_1(self):
+        plans = graph.plan(MUKGOL_ORIGIN, SANGBONG, WHEN, {}, _run, 2)["plans"]
+        plan = next(p for p in plans if [(l["line"], l["from"]) for l in p["legs"] if l["type"] == "ride"][:1] == [("7호선", "먹골")])
+        self.assertEqual(plan["legs"][0]["exit"], "1")
+        self.assertEqual(plan["legs"][0]["label"], "먹골역 1번 출구까지")
+
+    def test_platform_is_a_segment(self):
+        # 승강장 옆 출구는 옆 거리만, 끝 너머 출구는 끝에서 잰다
+        (lat, lng), half = graph.PLATFORM[("7호선", MUKGOL)], graph.PLATFORM_HALF[("7호선", MUKGOL)]
+        east, north = graph.PLATFORM_DIR[("7호선", MUKGOL)]
+        k = 111320.0
+        beside = (lat + north * 30 / k, lng + east * 30 / (k * graph.math.cos(graph.math.radians(lat))))
+        past = (lat + north * (half + 40) / k, lng + east * (half + 40) / (k * graph.math.cos(graph.math.radians(lat))))
+        self.assertAlmostEqual(graph._inside_sec("7호선", MUKGOL, beside), 0, delta=1)
+        self.assertAlmostEqual(graph._inside_sec("7호선", MUKGOL, past), 40 * graph.WALK_DETOUR / graph.WALK_SPEED, delta=1)
 
 
 class NoPlatformTest(unittest.TestCase):
