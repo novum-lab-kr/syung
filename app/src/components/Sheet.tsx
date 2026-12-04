@@ -1,12 +1,12 @@
 // 아래 시트(아래 여백 = 홈 막대 자리와 18 중 큰 쪽을 시트가 아니라 목록 맨 끝 안쪽 여백으로 둔다 — 목록이 시트 맨 아래까지 닿고, 스크롤 끝에서 마지막 줄이 안 가려진다): web/ui/sheet.mts + syung.css .sheet. 0.32초 미끄러짐.
-// 손잡이는 웹과 같은 두 단계(web/ui/sheet_grab.mts — 계획서 "공통 스펙"): 낮은 높이 ↔ 높은 높이(내용 다 보이는 높이, 최대 80% — 내용이 낮은 높이에 다 들어가면 늘리지 않는다).
-// 누르면 단계를 바꾸고(늘릴 것이 없으면 아무것도 안 한다 — 누름은 닫지 않는다), 낮은 높이에서 아래로 끌어 닫는다(✕ 는 웹도 숨긴다).
+// 손잡이는 웹과 같은 규칙(web/ui/sheet_grab.mts — 계획서 "공통 스펙"): 낮은 높이 ~ 높은 높이(내용 다 보이는 높이, 최대 80% — 내용이 낮은 높이에 다 들어가면 늘리지 않는다) 사이.
+// 끌면 놓은 그 높이에 머물고(빠르게 튕기면 끈 쪽 끝), 누르면 높은 높이면 낮은 높이로 · 아니면 높은 높이로(늘릴 것이 없으면 아무것도 안 한다 — 누름은 닫지 않는다), 낮은 높이에서 아래로 끌어 닫는다(✕ 는 웹도 숨긴다).
 // tall: .sheet:has(.journey) — 낮은 높이 최대 72% + 키보드 위로 올리기. bleed: .sheet-body:has(.journey|.bus-rows) — 줄 눌림 배경이 좌우로 나가도 안 잘리게.
 // low: 낮은 높이를 내용과 상관없이 화면의 이 몫으로(길찾기 결과 50% · 장소 검색 45%)
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, Keyboard, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { AccessibilityInfo, Animated, Easing, Keyboard, PanResponder, Platform, type PanResponderGestureState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { growSteps, MOVE_PX, SHEET_HIGH, shouldClose, shouldSwitch } from '../../../web/ui/sheet_grab.mts';
+import { growSteps, MOVE_PX, restHeight, SHEET_HIGH, shouldClose } from '../../../web/ui/sheet_grab.mts';
 import { MAST_BAR } from './Header';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
@@ -14,13 +14,41 @@ import { useReducedMotion, useTheme } from '../theme/useTheme';
 const SLIDE_MS = 320;
 const [x1, y1, x2, y2] = tokens.ease.sheet;
 const SLIDE = Easing.bezier(x1, y1, x2, y2);
-const STEP_MS = tokens.duration[260];   // 두 높이 사이를 움직이는 시간(웹 sheet_grab.mts SETTLE_MS)
+const STEP_MS = tokens.duration[260];   // 머물 높이로 움직이는 시간(웹 sheet_grab.mts SETTLE_MS)
 const LOW_MAX = 0.62;   // 낮은 높이 한도(.sheet max-height:62%)
 const TALL_LOW = 0.72;  // tall(길찾기 입력)의 낮은 높이 한도(.sheet:has(.journey) 72%) — 늘린 높이 한도(SHEET_HIGH 80%)와 다르다
 // 몸통 위 손잡이 자리: 시트 위 여백 10 + 손잡이 칸 26 − 10 + 아래 2(styles.sheet · styles.grab) — 내용 다 보이는 높이 = 이것 + 몸통 내용 높이
 const GRAB_SPACE = 28;
 
 // 지금 열린 시트 높이를 받을 곳(닫히면 0) — 지도 화면이 다리 setPadding 으로 넘긴다
+
+// 손잡이 끌기 — 끄는 동안 같은 처리기를 쓴다. 렌더마다 처리기를 새로 만들면 끄는 중에(시트 높이가 바뀌어 다시 그려질 때) 끈 거리(dy)가 0 으로 읽혀
+// 놓을 때 누름으로 처리됐다(12-04 시뮬레이터 재현). 바뀌는 값은 live 로 읽고, 잡는 순간 값(grip)을 붙잡아 끄는 동안 쓴다
+type Place = { lowPx: number; highPx: number; rest: number };
+type Held<T> = T & { span: number };
+const placeAt = (grip: Held<Place>, dy: number) => Math.min(1, Math.max(0, grip.rest - dy / grip.span));
+// 놓은 자리(0~1) — 공용 규칙 restHeight 로 정한다
+const restPlace = (grip: Held<Place>, dy: number, speed: number) =>
+  (restHeight(grip.lowPx + placeAt(grip, dy) * grip.span, grip.lowPx, grip.highPx, dy, speed) - grip.lowPx) / grip.span;
+function heldPan<T extends Place>(live: RefObject<T>, parts: {
+  start?: () => boolean;
+  claim?: (now: T, gesture: PanResponderGestureState) => boolean;
+  grant: () => void;
+  move: (grip: Held<T>, dy: number) => void;
+  release: (grip: Held<T>, dy: number, speed: number) => void;
+  end: (grip: Held<T>) => void;
+}) {
+  let grip: Held<T> | null = null;
+  return PanResponder.create({
+    onStartShouldSetPanResponder: parts.start,
+    onMoveShouldSetPanResponder: parts.claim ? (_event, gesture) => parts.claim?.(live.current, gesture) ?? false : undefined,
+    onPanResponderGrant: () => { parts.grant(); const at = live.current; grip = { ...at, span: Math.max(1, at.highPx - at.lowPx) }; },
+    onPanResponderMove: (_event, gesture) => { if (grip) parts.move(grip, gesture.dy); },
+    onPanResponderRelease: (_event, gesture) => { if (grip) parts.release(grip, gesture.dy, Math.abs(gesture.vy)); grip = null; },
+    onPanResponderTerminate: () => { if (grip) parts.end(grip); grip = null; },
+  });
+}
+
 export const SheetHeightContext = createContext<(height: number) => void>(() => undefined);
 
 // 몸통 스크롤 정보 — 웹 position:sticky 를 흉내 내는 칸(경로 카드 단추 줄 · RouteParts StickyBottom)이 읽는다.
@@ -50,8 +78,8 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
   const [content, setContent] = useState<ComponentRef<typeof View> | null>(null);
   const [version, setVersion] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
-  const [expanded, setExpanded] = useState(false);
-  const [step] = useState(() => new Animated.Value(0));   // 0 = 낮은 높이 · 1 = 높은 높이
+  const [rest, setRest] = useState(0);   // 머무는 자리: 0 = 낮은 높이 · 1 = 높은 높이 · 그 사이 = 놓은 높이(두 높이 사이 몫)
+  const [step] = useState(() => new Animated.Value(0));   // 지금 보이는 자리(rest 와 같은 몫 — 끄는 동안 손을 따라간다)
 
   // 두 높이(px): 잴 것을 다 잰 뒤에만 — 그 전에는 최대 높이(styles.sheet · tall)로 둔다
   const measured = areaHeight > 0 && contentHeight > 0;
@@ -62,9 +90,10 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
   // 늘릴 수 있는 두 높이 — 키보드가 떠 있으면 늘리지 않는다(웹 .kb)
   const steps = measured && lift === 0 ? growSteps(lowPx, highCap, natural - lowPx) : null;
   const highPx = steps ? steps.high : lowPx;
-  const shownHeight = expanded ? highPx : lowPx;
+  const shownHeight = lowPx + rest * (highPx - lowPx);
+  const full = rest >= 1;   // 높은 높이에 있다(누르면 줄인다) · 펼침 상태(화면 읽기)는 웹 aria-expanded 처럼 낮은 높이보다 높으면
 
-  // 지도 여백: 단계가 바뀔 때 · 내용 높이가 바뀔 때 목표 높이로 한 번(끄는 동안 장면마다 보내지 않는다)
+  // 지도 여백: 머무는 높이가 바뀔 때 · 내용 높이가 바뀔 때 목표 높이로 한 번(끄는 동안 장면마다 보내지 않는다)
   const reported = measured ? Math.round(shownHeight) : height;
   useEffect(() => { if (reported) reportHeight(reported); }, [reported, reportHeight]);
   useEffect(() => () => reportHeight(0), [reportHeight]);
@@ -99,57 +128,58 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
     Animated.timing(offset, { toValue: 0, duration: SLIDE_MS, easing: SLIDE, useNativeDriver: true }).start();
   }, [height, offset, reduced]);
 
-  // 두 높이 중 하나로 움직여 놓는다
-  const settle = useCallback((next: boolean) => {
-    setExpanded(next);
-    Animated.timing(step, { toValue: next ? 1 : 0, duration: reduced ? 0 : STEP_MS, easing: SLIDE, useNativeDriver: false }).start();
+  // 머물 자리(0~1)로 움직여 놓는다
+  const settle = useCallback((next: number) => {
+    setRest(next);
+    Animated.timing(step, { toValue: next, duration: reduced ? 0 : STEP_MS, easing: SLIDE, useNativeDriver: false }).start();
   }, [reduced, step]);
   // 늘릴 것이 없어지면(키보드가 뜸 · 내용이 줄어듦) 낮은 높이로 · 새 단계(길찾기 결과 · 장소 검색)로 바뀌면 낮은 높이로(웹 reset)
   const canGrow = steps !== null;
   const stageKey = `${low ?? ''}`;
   const [shownStage, setShownStage] = useState(stageKey);
-  if (shownStage !== stageKey) { setShownStage(stageKey); setExpanded(false); }
-  if (!canGrow && expanded) setExpanded(false);
+  if (shownStage !== stageKey) { setShownStage(stageKey); setRest(0); }
+  if (!canGrow && rest > 0) setRest(0);
   useEffect(() => { step.setValue(0); }, [stageKey, step]);
   useEffect(() => { if (!canGrow) step.setValue(0); }, [canGrow, step]);
-  const toggle = useCallback(() => { if (canGrow) settle(!expanded); }, [canGrow, expanded, settle]);
+  const toggle = useCallback(() => { if (canGrow) settle(full ? 0 : 1); }, [canGrow, full, settle]);
 
-  // 웹 손잡이 규칙(sheet_grab.mts): 4px 넘게 움직이면 끈 것 · 놓을 때 두 높이 차의 30% 또는 빠르게(0.6 px/ms · 24 넘게) 끌었으면 단계를 바꾼다.
-  // 높은 높이에서 내려 끌면 낮은 높이까지만 · 낮은 높이에서 내려 끌면 멀리(120 또는 높이의 30%) 또는 빠르게 끌었을 때 닫는다. 누름은 단계만 바꾼다
-  const pan = useMemo(() => {
-    const span = Math.max(1, highPx - lowPx);
-    const from = expanded ? 1 : 0;
+  // 웹 손잡이 규칙(sheet_grab.mts): 4px 넘게 움직이면 끈 것 · 놓으면 그 높이에 머문다(빠르게 0.6 px/ms · 24 넘게 튕기면 끈 쪽 끝 — restHeight).
+  // 늘려 둔 데서 내려 끌면 낮은 높이까지만 · 낮은 높이에서 내려 끌면 멀리(120 또는 높이의 30%) 또는 빠르게 끌었을 때 닫는다. 누름은 높은 높이 ↔ 낮은 높이
+  // 끌기 처리기는 한 번만 만든다(heldPan — 다시 만들면 끄는 중 끈 거리가 0 으로 읽힌다)
+  const live = useRef({ canGrow, close, height, highPx, lowPx, rest, settle, toggle });   // 지금 값(렌더 뒤에 갈아 끼운다 — 처리기는 잡을 때 읽는다)
+  useEffect(() => { live.current = { canGrow, close, height, highPx, lowPx, rest, settle, toggle }; });
+  // eslint-disable-next-line react-hooks/refs -- live 는 터치 처리기(잡을 때)에서만 읽는다 · 렌더 중에는 상자만 넘긴다
+  const [pan] = useState(() => {
     const back = () => Animated.timing(offset, { toValue: 0, duration: SLIDE_MS, easing: SLIDE, useNativeDriver: true }).start();
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => step.stopAnimation(),
-      onPanResponderMove: (_event, gesture) => {
-        if (canGrow) step.setValue(Math.min(1, Math.max(0, from - gesture.dy / span)));
-        if (!expanded) offset.setValue(Math.max(0, gesture.dy));   // 낮은 높이: 아래로 끄는 만큼 밀려 내려간다(위로 끌면 높이만)
+    return heldPan(live, {
+      start: () => true,
+      grant: () => step.stopAnimation(),
+      move: (grip, dy) => {
+        if (grip.canGrow) step.setValue(placeAt(grip, dy));
+        if (grip.rest === 0) offset.setValue(Math.max(0, dy));   // 낮은 높이: 아래로 끄는 만큼 밀려 내려간다(위로 끌면 높이만)
       },
-      onPanResponderRelease: (_event, gesture) => {
-        const speed = Math.abs(gesture.vy);
-        if (Math.abs(gesture.dy) <= MOVE_PX) { if (canGrow) settle(!expanded); back(); return; }   // 누름: 단계만 바꾼다
-        if (canGrow) {
-          const flip = shouldSwitch(expanded ? gesture.dy : -gesture.dy, span, speed);
-          settle(flip ? !expanded : expanded);
-          if (expanded || flip) { back(); return; }   // 높은 높이에서 내린 것 · 늘린 것은 닫기로 가지 않는다
+      release: (grip, dy, speed) => {
+        if (Math.abs(dy) <= MOVE_PX) { grip.toggle(); back(); return; }   // 누름: 높은 높이 ↔ 낮은 높이
+        if (grip.canGrow) {
+          const next = restPlace(grip, dy, speed);
+          grip.settle(next);
+          if (grip.rest > 0 || next > 0) { back(); return; }   // 늘려 둔 데서 내린 것 · 늘린 것은 닫기로 가지 않는다
         }
-        if (shouldClose(Math.max(0, gesture.dy), height, speed)) close(); else back();
+        if (shouldClose(Math.max(0, dy), grip.height, speed)) grip.close(); else back();
       },
-      onPanResponderTerminate: () => { offset.setValue(0); if (canGrow) settle(expanded); },
+      end: (grip) => { offset.setValue(0); if (grip.canGrow) grip.settle(grip.rest); },
     });
-  }, [canGrow, close, expanded, height, highPx, lowPx, offset, settle, step]);
+  });
 
   const endPad = lift > 0 ? 18 : Math.max(insets.bottom, 18);
   const scroll = useMemo<SheetScroll>(() => ({ scrollY, stickBottom: viewport - endPad, endPad, content, version }), [content, endPad, scrollY, version, viewport]);
-  // 잰 뒤에는 두 높이 사이(손잡이 · 단계), 재기 전에는 최대 높이 — 올라갔을 때 시트 위쪽이 화면 밖으로 나가지 않게 남은 높이로 줄인다
+  // 잰 뒤에는 두 높이 사이(손잡이 · 머무는 자리), 재기 전에는 최대 높이 — 올라갔을 때 시트 위쪽이 화면 밖으로 나가지 않게 남은 높이로 줄인다
   // 미끄러짐(translateY)은 네이티브 움직임, 높이는 JS 움직임이라 한 뷰에 같이 걸 수 없다 — 바깥(자리 · 미끄러짐 · 최대 높이) · 안쪽(모양 · 높이)으로 나눈다
   let heightLimit = null;
   if (measured) heightLimit = { maxHeight: areaHeight };
   else if (lift > 0) heightLimit = { maxHeight: Math.min(areaHeight * TALL_LOW, room) };
   const stepHeight = measured ? { height: step.interpolate({ inputRange: [0, 1], outputRange: [lowPx, highPx], extrapolate: 'clamp' }) } : null;
-  const grabLabel = expanded ? '시트 줄이기' : '시트 늘리기';
+  const grabLabel = full ? '시트 줄이기' : '시트 늘리기';
   return (
     <>
       <View ref={area} style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={(event) => setAreaHeight(event.nativeEvent.layout.height)} />
@@ -158,9 +188,9 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
         <Animated.View style={[styles.face, stepHeight, {
           backgroundColor: theme.color.paper, boxShadow: theme.name === 'dark' ? '0 -10px 30px rgba(0,0,0,.5)' : '0 -10px 30px rgba(40,35,0,.18)',
         }]}>
-          {/* 화면 읽기: 늘릴 것이 있으면 단계 바꾸기, 없으면 닫기(✕ 가 없어 손잡이가 유일한 닫기 단추) · 두 손가락 문지르기도 닫기 */}
+          {/* 화면 읽기: 늘릴 것이 있으면 높은 높이 ↔ 낮은 높이, 없으면 닫기(✕ 가 없어 손잡이가 유일한 닫기 단추) · 두 손가락 문지르기도 닫기 */}
           <View {...pan.panHandlers} style={styles.grab} accessible accessibilityRole="button" accessibilityLabel={canGrow ? grabLabel : '닫기'}
-            {...(canGrow ? { accessibilityState: { expanded } } : null)} onAccessibilityTap={canGrow ? toggle : close} onAccessibilityEscape={close}>
+            {...(canGrow ? { accessibilityState: { expanded: rest > 0 } } : null)} onAccessibilityTap={canGrow ? toggle : close} onAccessibilityEscape={close}>
             <View style={[styles.bar, { backgroundColor: theme.color.rule }]} />
           </View>
           <Animated.ScrollView style={[styles.body, bleed && styles.bleed]} contentContainerStyle={[bleed && styles.bleedContent, { paddingBottom: endPad }]}
@@ -178,11 +208,11 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
   );
 }
 
-// 지도와 함께 보는 시트(승차권 경로 선택 — account/ui.tsx Screen withMap)의 두 높이: 처음 42%(위 58% 는 지도) ↔ 내용 다 보이는 높이
-// (최대 80% · 머리줄을 덮지 않게 그 아래까지만 — 웹 account.mts routeGrabCtl 과 같게). 목록이 42% 에 다 들어가면 늘리지 않는다.
-// 판정은 아래 시트와 같다(shouldSwitch). 닫지 않는다(닫기는 머리줄 ✕ · ‹ — 승차권 쓰던 것을 손잡이로 날리지 않게).
+// 지도와 함께 보는 시트(승차권 경로 선택 — account/ui.tsx Screen withMap)의 높이: 처음 42%(위 58% 는 지도) ~ 내용 다 보이는 높이
+// (최대 80% · 머리줄을 덮지 않게 그 아래까지만 — 웹 account.mts routeGrabCtl 과 같게) 사이. 목록이 42% 에 다 들어가면 늘리지 않는다.
+// 판정은 아래 시트와 같다(놓은 높이에 머묾 · restHeight). 닫지 않는다(닫기는 머리줄 ✕ · ‹ — 승차권 쓰던 것을 손잡이로 날리지 않게).
 // 칸 높이(setArea) · 시트 높이(setPanel) · 목록 보이는 높이(setView) · 목록 내용 높이(setContent)를 받아 시트 위쪽 자리(top)를 움직인다.
-// 처음 잰 때 · 단계가 바뀔 때 onHeight 로 한 번 알린다(끄는 동안 장면마다 알리지 않는다)
+// 처음 잰 때 · 머무는 높이가 바뀔 때 onHeight 로 한 번 알린다(끄는 동안 장면마다 알리지 않는다)
 const MAP_LOW = 0.42;
 const [s1, s2, s3, s4] = tokens.ease.standard;
 const STANDARD = Easing.bezier(s1, s2, s3, s4);
@@ -193,40 +223,41 @@ export function useMapSheet(onHeight?: (height: number) => void) {
   const [panel, setPanel] = useState(0);
   const [view, setView] = useState(0);
   const [content, setContent] = useState(0);
-  const [tall, setTall] = useState(false);
-  const [progress] = useState(() => new Animated.Value(0));   // 0 = 낮은 · 1 = 높은
+  const [rest, setRest] = useState(0);   // 머무는 자리: 0 = 낮은 · 1 = 높은 · 그 사이 = 놓은 높이
+  const [progress] = useState(() => new Animated.Value(0));   // 지금 보이는 자리(끄는 동안 손을 따라간다)
   const lowPx = area * MAP_LOW;
   // 내용 다 보이는 높이 = 시트 높이 − 목록 보이는 높이(손잡이 · 머리줄 · 아래 단추) + 목록 내용 높이
   const measured = area > 0 && panel > 0 && view > 0 && content > 0;
   const cap = Math.min(area * SHEET_HIGH, area - insets.top - MAST_BAR);
   const steps = measured ? growSteps(lowPx, cap, panel - view + content - lowPx) : null;
   const highPx = steps ? steps.high : lowPx;
-  if (!steps && tall) setTall(false);
+  if (!steps && rest > 0) setRest(0);
   useEffect(() => { if (!steps) progress.setValue(0); }, [steps, progress]);
-  const shown = tall ? highPx : lowPx;
+  const shown = lowPx + rest * (highPx - lowPx);
+  const tall = rest >= 1;   // 높은 높이에 있다(누르면 줄인다)
   useEffect(() => { if (area > 0) onHeight?.(Math.round(shown)); }, [area, shown, onHeight]);
-  const settle = useCallback((next: boolean) => {
-    setTall(next);
+  const settle = useCallback((next: number) => {
+    setRest(next);
     void reducedNow().then(reduced => {
-      Animated.timing(progress, { toValue: next ? 1 : 0, duration: reduced ? 0 : STEP_MS, easing: STANDARD, useNativeDriver: false }).start();
+      Animated.timing(progress, { toValue: next, duration: reduced ? 0 : STEP_MS, easing: STANDARD, useNativeDriver: false }).start();
     });
   }, [progress]);
   const canGrow = steps !== null;
-  const pan = useMemo(() => {
-    const span = Math.max(1, highPx - lowPx);
-    const from = tall ? 1 : 0;
-    return PanResponder.create({
-      // 손잡이 · 머리줄 어디서든 세로로 끌면 잡는다(누름은 그 안의 단추들이 받는다) · 늘릴 것이 없으면 잡지 않는다
-      onMoveShouldSetPanResponder: (_event, gesture) => canGrow && Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-      onPanResponderGrant: () => progress.stopAnimation(),
-      onPanResponderMove: (_event, gesture) => progress.setValue(Math.min(1, Math.max(0, from - gesture.dy / span))),
-      onPanResponderRelease: (_event, gesture) => settle(shouldSwitch(tall ? gesture.dy : -gesture.dy, span, Math.abs(gesture.vy)) ? !tall : tall),
-      onPanResponderTerminate: () => settle(tall),
-    });
-  }, [canGrow, highPx, lowPx, progress, settle, tall]);
+  // 끌기 처리기는 한 번만 만든다(위 Sheet 와 같은 이유 — 끄는 중에 다시 만들면 끈 거리가 0 으로 읽힌다)
+  const live = useRef({ canGrow, highPx, lowPx, rest, settle });   // 지금 값(렌더 뒤에 갈아 끼운다 — 처리기는 잡을 때 읽는다)
+  useEffect(() => { live.current = { canGrow, highPx, lowPx, rest, settle }; });
+  // eslint-disable-next-line react-hooks/refs -- live 는 터치 처리기(잡을 때)에서만 읽는다 · 렌더 중에는 상자만 넘긴다
+  const [pan] = useState(() => heldPan(live, {
+    // 손잡이 · 머리줄 어디서든 세로로 끌면 잡는다(누름은 그 안의 단추들이 받는다) · 늘릴 것이 없으면 잡지 않는다
+    claim: (now, gesture) => now.canGrow && Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    grant: () => progress.stopAnimation(),
+    move: (grip, dy) => progress.setValue(placeAt(grip, dy)),
+    release: (grip, dy, speed) => grip.settle(restPlace(grip, dy, speed)),
+    end: (grip) => grip.settle(grip.rest),
+  }));
   const top = area > 0 ? progress.interpolate({ inputRange: [0, 1], outputRange: [area - lowPx, area - highPx], extrapolate: 'clamp' }) : null;
-  const toggle = () => { if (canGrow) settle(!tall); };
-  return { setArea, setPanel, setView, setContent, top, pan, toggle, tall, canGrow };
+  const toggle = () => { if (canGrow) settle(tall ? 0 : 1); };
+  return { setArea, setPanel, setView, setContent, top, pan, toggle, tall, grown: rest > 0, canGrow };   // grown = 낮은 높이보다 높다(화면 읽기 펼침 — 웹 aria-expanded)
 }
 
 // 시트 큰 단추(.st-journey button): 높이 46 · 알약 · 둥근 글꼴 16

@@ -1,7 +1,7 @@
-// 아래 시트 손잡이 공용 규칙(web/ui/sheet_grab.mts — 웹 · 앱 같은 값): 늘릴 수 있나 · 놓을 때 단계를 바꾸나 · 닫나
+// 아래 시트 손잡이 공용 규칙(web/ui/sheet_grab.mts — 웹 · 앱 같은 값): 늘릴 수 있나 · 놓을 때 머물 높이 · 닫나
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {growSteps, shouldSwitch, shouldClose, SHEET_HIGH} from '../web/ui/sheet_grab.mts';
+import {growSteps, restHeight, shouldClose, SHEET_HIGH} from '../web/ui/sheet_grab.mts';
 
 test('높은 높이 한도는 화면의 80%', () => assert.equal(SHEET_HIGH, .8));
 
@@ -20,15 +20,25 @@ test('높이가 정해진 시트(장소 검색)는 내용과 상관없이 한도
   assert.deepEqual(growSteps(450, 720, null), {low: 450, high: 720});
 });
 
-test('두 높이 차의 30% 넘게 끌면 단계를 바꾼다', () => {
-  assert.equal(shouldSwitch(91, 300, 0), true);
-  assert.equal(shouldSwitch(89, 300, 0), false);
+test('천천히 끌어 놓으면 놓은 그 높이에 머문다(낮은 높이 ~ 높은 높이 사이)', () => {
+  assert.equal(restHeight(500, 400, 720, -100, .2), 500);   // 위로 100 끌어 놓음
+  assert.equal(restHeight(650, 400, 720, 70, .2), 650);     // 늘린 데서 70 내려 놓음
+  assert.equal(restHeight(380, 400, 720, 20, .2), 400);     // 최소 · 최대는 그대로
+  assert.equal(restHeight(760, 400, 720, -400, .2), 720);
 });
 
-test('빠르게(0.6px/ms 넘게) 24px 넘게 끌어도 단계를 바꾼다', () => {
-  assert.equal(shouldSwitch(30, 300, .7), true);
-  assert.equal(shouldSwitch(20, 300, .7), false);
-  assert.equal(shouldSwitch(30, 300, .5), false);
+test('끝에서 1px 안이면 그 끝으로 붙인다(80% 가 소수 px — 맨 위까지 끌면 중간으로 남지 않게)', () => {
+  assert.equal(restHeight(719.4, 400, 719.6, -300, .2), 719.6);
+  assert.equal(restHeight(718.6, 400, 719.6, -300, .2), 719.6);
+  assert.equal(restHeight(400.8, 400, 720, 5, .2), 400);
+  assert.equal(restHeight(718, 400, 719.6, -300, .2), 718);   // 1px 넘게 떨어지면 놓은 높이
+});
+
+test('빠르게(0.6px/ms 넘게) 24px 넘게 튕기면 끈 쪽 끝으로', () => {
+  assert.equal(restHeight(440, 400, 720, -40, .7), 720);
+  assert.equal(restHeight(680, 400, 720, 40, .7), 400);
+  assert.equal(restHeight(420, 400, 720, -20, .7), 420);    // 짧으면 놓은 높이
+  assert.equal(restHeight(440, 400, 720, -40, .5), 440);    // 느리면 놓은 높이
 });
 
 test('낮은 높이에서 내려 끌면 min(120px, 시트 높이 30%) 넘게 · 또는 빠르고 24px 넘게면 닫는다', () => {
