@@ -185,7 +185,7 @@ test('링크 보내기: 공유 창 → 안 되면 복사 · 사용자가 닫으�
   sender.ended(true);
 });
 
-test('새 타고 가기(시작 시각이 다름) · 기기 기록 없음이면 남은 공유를 이어 가지 않고 끈다(DELETE · 꺼짐에서 시작)', async () => {
+test('새 타고 가기(시작 시각이 다름) · 기기 기록 없음이면 남은 공유를 이어 가지 않고 끈다(DELETE · 꺼짐에서 시작)', async t => {
   const expiresAt = later(), STARTED = 1_700_000_000_000;
   for (const [what, saved, ride] of [
     ['다른 타고 가기', { url: URL, expiresAt, startedMs: STARTED }, { ...RIDE, startedMs: STARTED + 60_000 }],
@@ -196,6 +196,7 @@ test('새 타고 가기(시작 시각이 다름) · 기기 기록 없음이면 �
     if (saved) store.setItem(SHARE_SAVE_KEY, JSON.stringify(saved));
     const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: { createdAt: 1, expiresAt } } }], DELETE: [{ status: 204, body: null }], POST: [{ status: 201, body: { url: URL, expiresAt } }] });
     const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
+    t.after(() => sender.ended(true));   // 실패해도 만료 타이머를 지운다(안 그러면 시험이 1시간 안 끝난다)
     sender.ride(ride); sender.leg({ leg: 1, step: 'wait', trainNo: null });
     await settle();
     assert.equal(sender.state.stage, 'off', what);
@@ -205,14 +206,14 @@ test('새 타고 가기(시작 시각이 다름) · 기기 기록 없음이면 �
     sender.press(); await sender.start();   // 다시 누르면 새로 POST
     assert.equal(sender.state.stage, 'on', what);
     assert.equal(JSON.parse(store.rows.get(SHARE_SAVE_KEY)).startedMs, ride.startedMs, `${what} — 링크 기록에 시작 시각`);
-    sender.ended(true);
   }
 });
 
-test('같은 탭에서 새 타고 가기로 바뀌면 옛 공유를 끈다', async () => {
+test('같은 탭에서 새 타고 가기로 바뀌면 옛 공유를 끈다', async t => {
   const expiresAt = later(), STARTED = 1_700_000_000_000;
   const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { url: URL, expiresAt } }], PUT: [{ status: 200, body: {} }], DELETE: [{ status: 204, body: null }] });
   const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+  t.after(() => sender.ended(true));
   sender.ride({ ...RIDE, startedMs: STARTED }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
   await settle(); sender.press(); await sender.start();
   assert.equal(sender.state.stage, 'on');
