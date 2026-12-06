@@ -33,6 +33,8 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   let checked = false, checking = false, enabled = false;
   let sentKey = '', sentLegs:readonly unknown[] | null = null, sending = false, again = false;
   let expiry:ReturnType<typeof setTimeout> | undefined;
+  // 보낸 공유 끄기(DELETE)가 다 끝나는 때 — 새 공유 POST 는 이것을 기다린다(늦게 닿은 DELETE 가 방금 만든 공유를 끄지 않게)
+  let stopping:Promise<unknown> = Promise.resolve();
 
   const save = (saved:ShareSaved | null) => {
     try { if (saved) store?.setItem(SHARE_SAVE_KEY, JSON.stringify(saved)); else store?.removeItem(SHARE_SAVE_KEY); } catch { /* 못 쓰는 저장소면 이 탭에서만 */ }
@@ -70,10 +72,12 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     const saved = readShareSaved(safeRead(), Date.now() / 1000);
     if (enabled && mine?.expiresAt && ride) {
       if (sameRideShare(saved, mine.expiresAt, ride)) { sharedStartedMs = ride.startedMs; turnOn(saved); }
-      else { void call('DELETE'); save(null); }   // 다른 타고 가기의 공유 — 새 길을 묻지 않고 PUT 하지 않게 끈다
+      else { drop(); save(null); }   // 다른 타고 가기의 공유 — 새 길을 묻지 않고 PUT 하지 않게 끈다
     } else if (saved) save(null);
     set({ shown: shownNow() });
   }
+  // 서버 공유 끄기(답을 기다리지 않는 곳) — 차례대로 이어 붙여 POST 가 기다릴 수 있게
+  const drop = () => { stopping = stopping.then(() => call('DELETE')); };
   const safeRead = () => { try { return store?.getItem(SHARE_SAVE_KEY) ?? null; } catch { return null; } };
 
   // 공유 중이면 바뀐 자리 · 길을 PUT — 보내는 중에 또 바뀌면 끝난 뒤 한 번 더
@@ -95,7 +99,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     subscribe(listener:(next:ShareState) => void):() => void { listeners.add(listener); return () => { listeners.delete(listener); }; },
     // 이어 가기 기록(ui/ride_along remember) — null 은 그만둠 · 도착(공유는 ended 가 정한다)
     ride(next:ShareRide | null) {
-      if (next && state.stage === 'on' && next.startedMs !== sharedStartedMs) { void call('DELETE'); turnOff(); set({ open: false }); }   // 같은 탭에서 새 타고 가기로 바뀜
+      if (next && state.stage === 'on' && next.startedMs !== sharedStartedMs) { drop(); turnOff(); set({ open: false }); }   // 같은 탭에서 새 타고 가기로 바뀜
       ride = next;
       if (next && !checked && !checking) void check();
       set({ shown: shownNow(), route: next && shareRoute(next) });
@@ -109,7 +113,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     },
     // 카드에서 타고 가기를 끝냄(ui/ride_along ended) · 「다른 길 찾기」로 멈춤(본체 detour) · 로그아웃: 도착이 아니면 서버 공유도 끈다
     ended(arrived:boolean) {
-      if (state.stage === 'on' && !arrived) void call('DELETE');
+      if (state.stage === 'on' && !arrived) drop();
       ride = null; spot = null;
       turnOff();
       set({ shown: false, open: false, note: null, route: null });
@@ -120,8 +124,16 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     async start() {
       if (state.stage !== 'ask' || !ride || !spot) return;
       set({ stage: 'making', note: null });
+      const startedMs = ride.startedMs;   // 이 공유를 켠 타고 가기
+      // 기다리는 사이 끝났거나(ended) 다른 타고 가기로 바뀌었나(함수로 — await 너머라 매번 다시 읽는다)
+      const gone = () => state.stage !== 'making' || !ride || !spot || ride.startedMs !== startedMs;
+      const giveUp = () => { if (state.stage === 'making') set({ stage: 'off', open: false }); };
+      await stopping;
+      if (gone()) { giveUp(); return; }   // 보내지 않는다
       const answer = await call('POST', shareBody(ride, spot)), made = answer.status === 201 ? readShareMade(answer.body) : null;
-      if (made) { sharedStartedMs = ride.startedMs; save({ ...made, startedMs: ride.startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(); return; }
+      // 만드는 동안 끝났거나(ended) 다른 타고 가기로 바뀌었으면 만든 공유는 끄고 꺼짐 그대로 — 새 길을 켜지 않은 채 공유하지 않게
+      if (gone()) { if (made) drop(); giveUp(); return; }
+      if (made) { sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(); return; }
       if (answer.code === 'login' || answer.status === 401) { set({ stage: 'off', open: false }); askLogin('로그인하면 위치를 공유할 수 있어요'); return; }
       if (answer.code === 'not_found') enabled = false;   // 기능이 꺼졌다 — 창은 안내를 보여 주고, 닫으면 단추도 없다
       set({ stage: 'off', shown: shownNow(), note: shareErrorText(answer.status, answer.code) });
