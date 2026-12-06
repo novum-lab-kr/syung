@@ -1392,20 +1392,25 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			});
 		} else dropDraft();
 	}
-	return { start(draft, search) {
-		if (!me) {
-			try {
-				sessionStorage.setItem(TICKET_DRAFT_KEY, JSON.stringify({
-					draft,
-					search
-				}));
-			} catch {}
-			openSheet("로그인하면 승차권을 등록할 수 있어요");
-			return;
+	return {
+		askLogin(message) {
+			openSheet(message);
+		},
+		start(draft, search) {
+			if (!me) {
+				try {
+					sessionStorage.setItem(TICKET_DRAFT_KEY, JSON.stringify({
+						draft,
+						search
+					}));
+				} catch {}
+				openSheet("로그인하면 승차권을 등록할 수 있어요");
+				return;
+			}
+			setTimeout(() => {
+				openFromJourney(draft, search);
+			});
 		}
-		setTimeout(() => {
-			openFromJourney(draft, search);
-		});
-	} };
+	};
 }
 export { initAccount };

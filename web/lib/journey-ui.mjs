@@ -1,5 +1,5 @@
 import { appMapMode, serverUrl } from "./server_url.mjs";
-import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, swappedEnds } from "./place-search.mjs";
+import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, sharedFromName, swappedEnds } from "./place-search.mjs";
 import { createTimeWheel } from "./time-wheel.mjs";
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from "./ride-along.mjs";
 import { courseView } from "./course.mjs";
@@ -345,7 +345,8 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	const endOf = (hit) => ({
 		name: endName(hit),
 		lat: hit.lat,
-		lng: hit.lng
+		lng: hit.lng,
+		...hit.kind ? { kind: hit.kind } : {}
 	});
 	function placePicked(hit) {
 		if (hit.event && events && !view.search.fixed) {
@@ -1123,6 +1124,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	function rideSnapshot() {
 		return riding && last ? last : null;
 	}
+	const rideFrom = () => riding && last ? sharedFromName(last.from, last.picked.from) : null;
 	function rideResume(saved) {
 		if (typeof saved !== "object" || saved === null) return null;
 		const search = saved;
@@ -1159,6 +1161,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		fromHere,
 		reroute,
 		rideSnapshot,
+		rideFrom,
 		rideResume
 	};
 }

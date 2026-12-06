@@ -54,7 +54,11 @@ import { rideAlertSink } from "./ui/ride_alerts.mjs";
 import "./npm/preact/hooks/dist/hooks.mjs";
 import { warmArrival } from "./components/ride_arrival.mjs";
 import "./components/layer_sheet.mjs";
+import "./lib/ride-share-send.mjs";
+import "./components/ride_share.mjs";
 import { drawRideCard } from "./components/ride_card.mjs";
+import { shareIdFromHash } from "./lib/ride-share.mjs";
+import { createRideShareSend } from "./ui/ride_share_send.mjs";
 import { startAnalytics } from "./lib/analytics.mjs";
 import { appNoticeLift, createAppBridge } from "./ui/app_bridge.mjs";
 import { createTrainOverlay } from "./map/overlay.mjs";
@@ -818,13 +822,14 @@ geolocate.on("error", (e) => {
 	if (myLocation && e.code !== 1) return;
 	updateLiveNotice(appMapMode() ? "위치를 받지 못했어요. 내 위치 단추를 다시 누르면 다시 물어봐요." : "위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.");
 });
+var SHARE_ID = appMapMode() ? null : shareIdFromHash(location.hash);
 var METRO_AREA = [
 	126.3,
 	36.8,
 	127.9,
 	38.3
 ];
-map.once("load", () => {
+if (!SHARE_ID) map.once("load", () => {
 	if (!navigator.geolocation) return;
 	locationConsent.ensure().then((ok) => {
 		if (!ok) return;
@@ -1654,6 +1659,7 @@ var { rideCoords, showRoute, fitRoute, clearRoute, setSubwayOff, setRouteOpacity
 var ticketRouteGone = null;
 var placeMarker = null;
 var ticketDesk = null;
+var accountDesk = null;
 var journey = initJourney({
 	stations,
 	showStation: (station) => showStationPopup(station),
@@ -1883,6 +1889,25 @@ var rideStore = (() => {
 		return null;
 	}
 })();
+var rideShare = appBridge || SHARE_ID ? null : createRideShareSend({
+	fetch: (input, init) => fetch(input, init),
+	store: rideStore,
+	askLogin: (message) => {
+		accountDesk?.().then((desk) => desk?.askLogin(message));
+	},
+	share: typeof navigator.share === "function" ? (data) => navigator.share(data) : void 0,
+	copy: navigator.clipboard ? (text) => navigator.clipboard.writeText(text) : void 0
+});
+if (SHARE_ID) {
+	const id = SHARE_ID;
+	__vitePreload(() => import("./ui/ride_watch.mjs").then((m) => m.createRideWatch({
+		id,
+		drawRideCard: (host, view, actions) => drawRideCard(host, view, actions),
+		look: () => modeCtl.settings().me?.look,
+		lineColor: (line) => colors[line],
+		infoScreen: rideInfoScreen
+	})), [], import.meta.url).catch((error) => console.warn("위치 공유 화면을 띄우지 못했어요", error));
+}
 var rideAlong = createRideAlong({
 	trainRenamed: (id) => feed.renamed(id),
 	map,
@@ -1900,10 +1925,13 @@ var rideAlong = createRideAlong({
 			drawRideCard(host, view?.arrival ? view : null, actions, map, arrivalHideMe);
 			return;
 		}
-		drawRideCard(host, view, actions, map, arrivalHideMe);
+		drawRideCard(host, view, actions, map, arrivalHideMe, rideShare ?? void 0);
 	},
 	cardPad: () => appBridge ? appPad : null,
-	legState: (now) => appBridge?.rideLeg(now),
+	legState: (now) => {
+		appBridge?.rideLeg(now);
+		rideShare?.leg(now);
+	},
 	locationRefused: (listener) => {
 		locationRefusedListeners.add(listener);
 	},
@@ -1916,8 +1944,14 @@ var rideAlong = createRideAlong({
 		done: cut.done.map(([x, y]) => [x, y]),
 		rest: cut.rest.map(([x, y]) => [x, y])
 	}),
-	ended: () => journey.rideEnded(),
-	detour: () => journey.fromHere(),
+	ended: (arrived) => {
+		rideShare?.ended(arrived);
+		journey.rideEnded();
+	},
+	detour: () => {
+		rideShare?.ended(false);
+		journey.fromHere();
+	},
 	reroute: (spot, plan, index) => journey.reroute(spot, plan, index),
 	exitsOf: (id) => (exits[id] || []).map(([lon, lat]) => [lon, lat]),
 	busStopAt: (leg, spot, share) => busLayer?.journeyStopAt(leg, [spot[0], spot[1]], share) ?? null,
@@ -1941,10 +1975,16 @@ var rideAlong = createRideAlong({
 	gpsLowPower,
 	quietLabels,
 	infoScreen: rideInfoScreen,
-	remember: (progress) => saveRide(rideStore, progress && {
-		...progress,
-		journey: appBridge ? null : journey.rideSnapshot()
-	})
+	remember: (progress) => {
+		rideShare?.ride(progress && {
+			...progress,
+			fromName: journey.rideFrom()
+		});
+		saveRide(rideStore, progress && {
+			...progress,
+			journey: appBridge ? null : journey.rideSnapshot()
+		});
+	}
 });
 fakeGps?.mount({
 	map,
@@ -2415,7 +2455,7 @@ map.on("load", () => {
 			if (st) appBridge.stationTap(st);
 		} else showStationPopup(st, lngLat);
 	};
-	map.on("click", (e) => {
+	if (!SHARE_ID) map.on("click", (e) => {
 		showCrowdTip(null);
 		if (rider.ride) return;
 		if (map.queryRenderedFeatures(e.point, { layers: ["stations", "stations-casing"] }).length) return;
@@ -2437,7 +2477,7 @@ map.on("load", () => {
 			});
 		}
 	});
-	map.on("click", "stations", (e) => {
+	if (!SHARE_ID) map.on("click", "stations", (e) => {
 		if (rider.ride) return;
 		const sign = signStation(e.point);
 		if (sign) {
@@ -2583,7 +2623,7 @@ map.on("load", () => {
 		rebuildLabels();
 		refreshLive(true);
 	}
-	const resumed = resumeRide();
+	const resumed = SHARE_ID ? null : resumeRide();
 	appBridge?.ready({
 		showRoute: (plan, pad) => {
 			ticketRoute.show(plan, {
@@ -3604,7 +3644,7 @@ settingsMenu.on({ switches: {
 		}
 	});
 }
-if (!appBridge) {
+if (!appBridge && !SHARE_ID) {
 	const mapLoaded = new Promise((done) => map.once("load", () => done()));
 	let desk = null;
 	const go = () => desk ??= __vitePreload(() => import("./user/account.mjs").then((m) => m.initAccount({
@@ -3615,6 +3655,7 @@ if (!appBridge) {
 		mapLoaded,
 		ensureLocation: () => locationConsent.ensure(),
 		signedOut: () => {
+			rideShare?.ended(false);
 			rideAlong.stop();
 			saveRide(rideStore, null);
 			journey.reset();
@@ -3634,6 +3675,7 @@ if (!appBridge) {
 		return opened;
 	});
 	ticketDesk = go;
+	accountDesk = go;
 	let rideLogAsked = false;
 	const startRideLog = () => {
 		if (rideLogAsked) return;

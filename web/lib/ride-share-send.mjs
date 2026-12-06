@@ -1,0 +1,96 @@
+// web/lib/ride-share-send.mts
+function shareBody(ride, state) {
+	return {
+		to: ride.toName,
+		from: ride.fromName ?? null,
+		plan: {
+			arrives: ride.plan.arrives,
+			legs: ride.plan.legs
+		},
+		leg: state.leg,
+		step: state.step,
+		trainNo: state.trainNo
+	};
+}
+var shareSpotKey = (state) => `${state.leg}|${state.step}|${state.trainNo ?? ""}`;
+var SHARE_SAVE_KEY = "subway-ride-share";
+function readShareSaved(raw, nowS) {
+	if (!raw) return null;
+	let row;
+	try {
+		row = JSON.parse(raw);
+	} catch {
+		return null;
+	}
+	if (!row || typeof row !== "object") return null;
+	const { url, expiresAt } = row;
+	if (typeof url !== "string" || !/^https:\/\/[^\s]+\/s\/[A-Za-z0-9_-]{22}$/.test(url)) return null;
+	if (typeof expiresAt !== "number" || !Number.isFinite(expiresAt) || expiresAt <= nowS) return null;
+	return {
+		url,
+		expiresAt
+	};
+}
+function readShareMade(body) {
+	if (!body || typeof body !== "object") return null;
+	const { url, expiresAt } = body;
+	return typeof url === "string" && url && typeof expiresAt === "number" && Number.isFinite(expiresAt) ? {
+		url,
+		expiresAt
+	} : null;
+}
+function readShareMine(body) {
+	if (!body || typeof body !== "object") return null;
+	const row = body;
+	if (typeof row["enabled"] !== "boolean") return null;
+	const share = row["share"], at = share && typeof share === "object" ? share["expiresAt"] : null;
+	return {
+		enabled: row["enabled"],
+		expiresAt: typeof at === "number" && Number.isFinite(at) ? at : null
+	};
+}
+var SHARE_ASK = {
+	title: "지금 가는 길을 공유할까요?",
+	points: [
+		"링크를 받은 사람은 누구나 로그인 없이 볼 수 있어요",
+		"내 닉네임 · 탄 노선과 열차 · 지금 역 · 도착 예정 시각이 보여요. 정확한 내 위치(GPS)는 보내지 않아요",
+		"도착하거나 끄면 바로 끝나고, 늦어도 3시간 뒤엔 끝나요"
+	],
+	no: "취소",
+	yes: "공유 시작"
+};
+var SHARE_LABEL = "위치 공유";
+var SHARE_ON_LABEL = "공유 중";
+var SHARE_TICKET = {
+	kind: "슝 · 같이 보기 표",
+	yes: "표 끊고 공유",
+	making: "표 만드는 중…",
+	until: "유효 · "
+};
+function shareRoute(ride) {
+	const first = ride.plan.legs.find((leg) => {
+		const type = leg && typeof leg === "object" ? leg.type : null;
+		return type === "ride" || type === "bus";
+	});
+	const boarded = typeof first?.from === "string" && first.from ? first.from : null;
+	return {
+		from: ride.fromName || boarded || "출발",
+		to: ride.toName || "도착"
+	};
+}
+var SHARE_TEXT = {
+	title: "슝 — 지금 가는 길",
+	text: "지금 어디쯤 가는지 슝에서 볼 수 있어요"
+};
+function shareUntil(expiresAt) {
+	const at = /* @__PURE__ */ new Date(expiresAt * 1e3), pad = (value) => String(value).padStart(2, "0");
+	return `${pad(at.getHours())}:${pad(at.getMinutes())}까지 · 도착하거나 끄면 바로 끝나요`;
+}
+function shareErrorText(status, code) {
+	if (status === 0) return "연결을 확인하고 다시 해 주세요.";
+	if (code === "limit" || status === 429) return "공유를 너무 자주 만들었어요. 잠시 뒤 다시 해 주세요.";
+	if (code === "not_found" || status === 404) return "지금은 위치 공유를 쓸 수 없어요.";
+	if (code === "bad_request" || code === "too_large") return "이 길은 공유할 수 없어요.";
+	return "공유하지 못했어요. 잠시 뒤 다시 해 주세요.";
+}
+export { SHARE_ASK, SHARE_LABEL, SHARE_ON_LABEL, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, shareBody, shareErrorText, shareRoute, shareSpotKey, shareUntil };

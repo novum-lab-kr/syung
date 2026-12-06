@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- 위치 공유 링크: 주소는 /s/<번호>(Caddy · deploy/dev_server.py 가 이 파일로 넘긴다). 카톡 · 문자 미리보기 문구만 여기 두고,
+     화면은 지도(index.html)의 보기 전용 타고 가기로 넘긴다 — /#share=<번호>(ui/ride_watch · 2026-12-04 사용자 「타고 가는 화면처럼」).
+     지도는 ./ 주소로 자원을 부르니 /s/ 아래서 바로 띄우지 않는다. 자원은 / 로 시작하는 주소로 -->
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>슝 — 지금 가는 길</title>
+<meta name="description" content="슝 친구가 지금 어느 열차를 타고 어디쯤 가는지, 언제쯤 도착하는지 보여 줘요">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="슝">
+<meta property="og:title" content="슝 — 지금 가는 길">
+<meta property="og:description" content="지금 어느 열차를 타고 어디쯤 가는지, 언제쯤 도착하는지 보여 줘요">
+<meta property="og:image" content="https://syung.novum-lab.com/og.jpg">
+<link rel="icon" href="/brand/favicon.ico" sizes="48x48">
+<meta name="theme-color" content="#ffd400">
+<script>/* 번호는 서버 secrets.token_urlsafe(16) = 22자(lib/ride-share SHARE_ID 와 같은 모양) — 맞지 않으면 그냥 지도로 */(function(){var m=/^\/s\/([A-Za-z0-9_-]{22})\/?$/.exec(location.pathname);location.replace(m?'/#share='+m[1]:'/')})()</script>
+</head>
+<body>
+<noscript><p style="padding:20px;font:16px/1.5 sans-serif">이 화면은 자바스크립트가 켜져 있어야 보여요. <a href="/">슝 지도 열기</a></p></noscript>
+</body>
+</html>

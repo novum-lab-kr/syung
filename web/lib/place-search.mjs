@@ -79,6 +79,7 @@ function isStationItself(place, station) {
 	if (rest && !rest.split(/\s+/).every((word) => isLineName(word, station))) return false;
 	return metresBetween(place, station) <= SAME_STATION_METRES;
 }
+var kindOf = (kind) => kind === "place" || kind === "address" ? { kind } : {};
 function mergeHits(stationHits, places, { query = "", here = null, eventHits = [] } = {}) {
 	const wanted = squeezed(query), named = (place) => wanted && squeezed(place.name).includes(wanted) ? 0 : 1;
 	const away = (spot) => here ? { metres: metresBetween(here, spot) } : {};
@@ -89,11 +90,12 @@ function mergeHits(stationHits, places, { query = "", here = null, eventHits = [
 			...hit,
 			...away(hit)
 		})),
-		...others.map(({ name, address, lat, lng }) => ({
+		...others.map(({ name, address, lat, lng, kind }) => ({
 			name,
 			lat,
 			lng,
 			...address ? { address } : {},
+			...kindOf(kind),
 			...away({
 				lat,
 				lng
@@ -122,6 +124,10 @@ var inkOn = (hex) => {
 	if (1.05 / (light + .05) >= 4.5) return "#fff";
 	return (light + .05) / .057 >= 4.5 ? "#141414" : "#000";
 };
+function sharedFromName(name, from) {
+	const text = name.trim();
+	return from?.kind === "place" && text && text.length <= 100 ? text : null;
+}
 var endName = (hit) => hit.lines && !/역$/.test(hit.name) ? `${hit.name}역` : hit.name;
 var clockText = (total) => `${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 function nearestFive(time) {
@@ -150,4 +156,4 @@ function swappedEnds(names, picked, start, hereName) {
 		}
 	};
 }
-export { distanceText, endName, findEvents, findStations, inkOn, mergeHits, metresBetween, nearestFive, sameSpot, stationQuery, swappedEnds, ticketTime };
+export { distanceText, endName, findEvents, findStations, inkOn, mergeHits, metresBetween, nearestFive, sameSpot, sharedFromName, stationQuery, swappedEnds, ticketTime };

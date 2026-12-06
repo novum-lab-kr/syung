@@ -5,6 +5,7 @@ import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { useCallback as b, useEffect as A, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";
 import { MapArrival } from "./ride_arrival.mjs";
 import { LayerSheet } from "./layer_sheet.mjs";
+import { RideShare, RideShareSheet } from "./ride_share.mjs";
 // web/components/ride_card.tsx
 var CLOSE = /* @__PURE__ */ a("svg", {
 	viewBox: "0 0 24 24",
@@ -796,7 +797,8 @@ function RideList({ list, pick }) {
 		measure
 	]);
 	const edgeColor = (list.rows.slice(Math.max(0, edgeAt)).find((row) => row.kind !== "gap") ?? list.rows.findLast((row) => row.kind !== "gap"))?.color ?? null;
-	const head = list.rows[0], headColor = head && head.kind !== "gap" ? head.color : null;
+	const head = list.rows[0], lone = head?.kind === "stop" && head.edge === "first" && list.rows[1]?.kind === "gap";
+	const headColor = head && head.kind !== "gap" && !lone ? head.color : null;
 	const pastClass = (order) => order < focus ? " past" : "";
 	const last = list.rows.length - 1;
 	const rowPx = (order) => order === focus ? FOCUS_ROW_PX : LIST_ROW_PX;
@@ -844,6 +846,8 @@ function RideList({ list, pick }) {
 					const now = order === focus, marks = row.marks ?? [], others = marks.filter((mark) => !mark.mine);
 					let note = order === 0 ? "여기서 탔어요" : "지금 여기예요";
 					if (list.ahead) note = "다음은 여기예요";
+					if (list.note) note = list.note;
+					const tag = row.tag ?? (row.off ? rideOffText(list.rows, order) : null);
 					return /* @__PURE__ */ a("li", {
 						class: `stop${now ? " now" : ""}${pastClass(order)}${row.edge ? ` ${row.edge}` : ""}${marks.length ? " marked" : ""}${tail ? " tail" : ""}`,
 						style: `--rg-line:${row.color}${cutStyle(order)}`,
@@ -857,8 +861,13 @@ function RideList({ list, pick }) {
 								count: others.length,
 								step: slideStep(order, mark.slide)
 							}, mark.id ?? "mine")),
+							now && list.me && /* @__PURE__ */ a("i", {
+								class: list.me.flip ? "rg-list-me flip" : "rg-list-me",
+								"aria-hidden": "true",
+								style: `background-image:url("./brand/characters/${list.me.image}")`
+							}),
 							now && !list.walking && /* @__PURE__ */ a("small", { children: note }),
-							/* @__PURE__ */ a("span", { children: [/* @__PURE__ */ a("b", { children: row.name }), row.off && /* @__PURE__ */ a("em", { children: rideOffText(list.rows, order) })] })
+							/* @__PURE__ */ a("span", { children: [/* @__PURE__ */ a("b", { children: row.name }), tag && /* @__PURE__ */ a("em", { children: tag })] })
 						]
 					});
 				})
@@ -1060,6 +1069,7 @@ var RideEndIcon = () => /* @__PURE__ */ a("svg", {
 		/* @__PURE__ */ a("path", { d: RIDE_END_ICON.slash })
 	]
 });
+var RIDE_END_SIZE = 44;
 var RideEnd = ({ ask, top }) => /* @__PURE__ */ a("button", {
 	type: "button",
 	class: top === void 0 ? "rg-end" : "rg-end rg-end-map",
@@ -1069,7 +1079,7 @@ var RideEnd = ({ ask, top }) => /* @__PURE__ */ a("button", {
 	onClick: ask,
 	children: /* @__PURE__ */ a(RideEndIcon, {})
 });
-function RideInfoCard({ view, actions }) {
+function RideInfoCard({ view, actions, share }) {
 	const info = view.info, pick = actions.pick;
 	const [asking, setAsking] = d(null), [ending, setEnding] = d(false);
 	const yes = () => {
@@ -1079,16 +1089,20 @@ function RideInfoCard({ view, actions }) {
 	};
 	const ask = () => setEnding(true), arrived = !!view.arrival;
 	const mapTop = info || arrived ? 0 : document.getElementById("map")?.getBoundingClientRect().top ?? 0;
+	const corner = ending || view.watch ? null : /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(RideEnd, { ask }), share && /* @__PURE__ */ a(RideShare, { sender: share })] });
 	return /* @__PURE__ */ a(M, { children: [
 		info && /* @__PURE__ */ a(RideInfo, {
 			info,
 			pick: pick ? setAsking : void 0,
-			end: ending ? null : /* @__PURE__ */ a(RideEnd, { ask })
+			end: corner
 		}),
-		!info && !arrived && !ending && /* @__PURE__ */ a(RideEnd, {
+		!info && !arrived && !ending && !view.watch && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(RideEnd, {
 			ask,
 			top: mapTop + 14
-		}),
+		}), share && /* @__PURE__ */ a(RideShare, {
+			sender: share,
+			top: mapTop + 14 + RIDE_END_SIZE + 8
+		})] }),
 		/* @__PURE__ */ a(RideCard, {
 			view,
 			actions,
@@ -1099,7 +1113,8 @@ function RideInfoCard({ view, actions }) {
 			mark: asking,
 			yes,
 			no: () => setAsking(null)
-		}, asking.id)
+		}, asking.id),
+		share && /* @__PURE__ */ a(RideShareSheet, { sender: share })
 	] });
 }
 function ArrivalCard({ view, actions, map, hideMe }) {
@@ -1119,7 +1134,7 @@ function ArrivalCard({ view, actions, map, hideMe }) {
 		onPlayed: actions.played
 	});
 }
-function drawRideCard(host, view, actions, map, hideMe) {
+function drawRideCard(host, view, actions, map, hideMe, share) {
 	const at = view?.arrival?.at;
 	if (view?.arrival && map && at) {
 		K(/* @__PURE__ */ a(ArrivalCard, {
@@ -1132,7 +1147,8 @@ function drawRideCard(host, view, actions, map, hideMe) {
 	}
 	K(view ? /* @__PURE__ */ a(RideInfoCard, {
 		view,
-		actions
+		actions,
+		share
 	}, "info") : null, host);
 }
 export { RideCard, drawRideCard };
