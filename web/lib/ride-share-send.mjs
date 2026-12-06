@@ -23,13 +23,17 @@ function readShareSaved(raw, nowS) {
 		return null;
 	}
 	if (!row || typeof row !== "object") return null;
-	const { url, expiresAt } = row;
+	const { url, expiresAt, startedMs } = row;
 	if (typeof url !== "string" || !/^https:\/\/[^\s]+\/s\/[A-Za-z0-9_-]{22}$/.test(url)) return null;
 	if (typeof expiresAt !== "number" || !Number.isFinite(expiresAt) || expiresAt <= nowS) return null;
 	return {
 		url,
-		expiresAt
+		expiresAt,
+		startedMs: typeof startedMs === "number" && Number.isFinite(startedMs) ? startedMs : null
 	};
+}
+function sameRideShare(saved, serverExpiresAt, ride) {
+	return !!saved && saved.expiresAt === serverExpiresAt && saved.startedMs !== null && saved.startedMs === ride.startedMs;
 }
 function readShareMade(body) {
 	if (!body || typeof body !== "object") return null;
@@ -93,4 +97,4 @@ function shareErrorText(status, code) {
 	if (code === "bad_request" || code === "too_large") return "이 길은 공유할 수 없어요.";
 	return "공유하지 못했어요. 잠시 뒤 다시 해 주세요.";
 }
-export { SHARE_ASK, SHARE_LABEL, SHARE_ON_LABEL, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, shareBody, shareErrorText, shareRoute, shareSpotKey, shareUntil };
+export { SHARE_ASK, SHARE_LABEL, SHARE_ON_LABEL, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareRoute, shareSpotKey, shareUntil };

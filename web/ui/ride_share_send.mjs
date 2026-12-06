@@ -1,4 +1,4 @@
-import { SHARE_SAVE_KEY, SHARE_TEXT, readShareMade, readShareMine, readShareSaved, shareBody, shareErrorText, shareRoute, shareSpotKey } from "../lib/ride-share-send.mjs";
+import { SHARE_SAVE_KEY, SHARE_TEXT, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareRoute, shareSpotKey } from "../lib/ride-share-send.mjs";
 // web/ui/ride_share_send.mts
 var CHANGE = {
 	"X-Requested-With": "syung",
@@ -24,9 +24,12 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 		for (const listener of listeners) listener(state);
 	};
 	let ride = null, spot = null;
+	let sharedStartedMs;
 	let checked = false, checking = false, enabled = false;
 	let sentKey = "", sentLegs = null, sending = false, again = false;
 	let expiry;
+	let queue = Promise.resolve();
+	let attempt = 0;
 	const save = (saved) => {
 		try {
 			if (saved) store?.setItem(SHARE_SAVE_KEY, JSON.stringify(saved));
@@ -90,13 +93,20 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 		const mine = readShareMine(answer.body);
 		enabled = !!mine?.enabled;
 		const saved = readShareSaved(safeRead(), Date.now() / 1e3);
-		if (enabled && mine?.expiresAt && ride) turnOn(saved && saved.expiresAt === mine.expiresAt ? saved : {
-			url: null,
-			expiresAt: mine.expiresAt
-		});
-		else if (saved) save(null);
+		if (enabled && mine?.expiresAt && ride) {
+			if (sameRideShare(saved, mine.expiresAt, ride)) {
+				sharedStartedMs = ride.startedMs;
+				turnOn(saved);
+			} else {
+				drop();
+				save(null);
+			}
+		} else if (saved) save(null);
 		set({ shown: shownNow() });
 	}
+	const drop = () => {
+		queue = queue.then(() => call("DELETE"));
+	};
 	const safeRead = () => {
 		try {
 			return store?.getItem("subway-ride-share") ?? null;
@@ -142,6 +152,11 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 			};
 		},
 		ride(next) {
+			if (next && state.stage === "on" && next.startedMs !== sharedStartedMs) {
+				drop();
+				turnOff();
+				set({ open: false });
+			}
 			ride = next;
 			if (next && !checked && !checking) check();
 			set({
@@ -156,7 +171,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 			sync();
 		},
 		ended(arrived) {
-			if (state.stage === "on" && !arrived) call("DELETE");
+			if (state.stage === "on" && !arrived) drop();
 			ride = null;
 			spot = null;
 			turnOff();
@@ -187,29 +202,54 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 				stage: "making",
 				note: null
 			});
-			const answer = await call("POST", shareBody(ride, spot)), made = answer.status === 201 ? readShareMade(answer.body) : null;
-			if (made) {
-				save(made);
-				sentKey = shareSpotKey(spot);
-				sentLegs = ride.plan.legs;
-				turnOn(made);
-				sync();
-				return;
-			}
-			if (answer.code === "login" || answer.status === 401) {
-				set({
+			const mine = ++attempt, startedMs = ride.startedMs;
+			const gone = () => attempt !== mine || state.stage !== "making" || !ride || !spot || ride.startedMs !== startedMs;
+			const giveUp = () => {
+				if (attempt === mine && state.stage === "making") set({
 					stage: "off",
 					open: false
 				});
-				askLogin("로그인하면 위치를 공유할 수 있어요");
-				return;
-			}
-			if (answer.code === "not_found") enabled = false;
-			set({
-				stage: "off",
-				shown: shownNow(),
-				note: shareErrorText(answer.status, answer.code)
+			};
+			const turn = queue.then(async () => {
+				if (gone() || !ride || !spot) {
+					giveUp();
+					return;
+				}
+				const answer = await call("POST", shareBody(ride, spot)), made = answer.status === 201 ? readShareMade(answer.body) : null;
+				if (gone() || !ride || !spot) {
+					if (made) await call("DELETE");
+					giveUp();
+					return;
+				}
+				if (made) {
+					sharedStartedMs = startedMs;
+					save({
+						...made,
+						startedMs: startedMs ?? null
+					});
+					sentKey = shareSpotKey(spot);
+					sentLegs = ride.plan.legs;
+					turnOn(made);
+					sync();
+					return;
+				}
+				if (answer.code === "login" || answer.status === 401) {
+					set({
+						stage: "off",
+						open: false
+					});
+					askLogin("로그인하면 위치를 공유할 수 있어요");
+					return;
+				}
+				if (answer.code === "not_found") enabled = false;
+				set({
+					stage: "off",
+					shown: shownNow(),
+					note: shareErrorText(answer.status, answer.code)
+				});
 			});
+			queue = turn;
+			await turn;
 		},
 		async send() {
 			const url = state.url;
