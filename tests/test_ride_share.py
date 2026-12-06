@@ -63,10 +63,12 @@ class ShareTest(unittest.TestCase):
         self.assertRegex(made["id"], r"^[A-Za-z0-9_-]{22}$")
         self.assertEqual(made["url"], f"https://map.syung.test/s/{made['id']}")
         self.assertEqual(made["expiresAt"], round(T0 + 3 * 3600))
+        box.service.tick()   # 열차 자료(가짜)로 역 이름을 읽게 한 차례 — 걷는 중이라 자리는 그대로
         first = box.service.view(made["id"], "1.1.1.1")
         self.assertEqual(first, {"ok": True, "status": "walk", "name": "민지", "from": None, "to": "회사", "vehicle": None, "line": None, "train": None,
                                  "now": None, "next": None, "stopsLeft": None, "transfer": None, "stations": None,
-                                 "board": {"station": "역삼", "line": "2호선", "vehicle": "subway"}, "arrivesAt": round(at(8, 17)),
+                                 "board": {"station": "역삼", "line": "2호선", "vehicle": "subway", "stations": ["역삼", "강남", "교대"]},
+                                 "arrivesAt": round(at(8, 17)),
                                  "live": False})
         # 링크 번호는 해시로만 · 맡긴 길에는 좌표(path)가 없다
         with sqlite3.connect(box.store.path) as db:
@@ -75,6 +77,9 @@ class ShareTest(unittest.TestCase):
         self.assertNotIn(made["id"], json.dumps(stored))
         self.assertNotIn("path", stored[0][1])
         self.assertNotIn("127.0", stored[0][1])
+        box.view.station_name = lambda station: None if station == 2 else "역삼"   # type: ignore[method-assign]
+        self.assertIsNone(box.service.view(made["id"])["board"]["stations"], "걷는 중에도 이름을 하나라도 모르면 목록 없이")
+        del box.view.station_name
 
         box.now = at(8, 9, 30)
         box.view.rows = [train("2233", "역삼", "도착")]
@@ -215,7 +220,7 @@ class ShareTest(unittest.TestCase):
         box.service.tick()
         walking = box.service.view(made["id"])
         self.assertEqual((walking["status"], walking["stations"], walking["board"]),
-                         ("walk", None, {"station": "교대역", "line": "146", "vehicle": "bus"}))
+                         ("walk", None, {"station": "교대역", "line": "146", "vehicle": "bus", "stations": None}))   # 버스는 역 목록 없이
         box.now = at(8, 25)
         box.service.tick()
         on_bus = box.service.view(made["id"])
