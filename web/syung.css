@@ -1368,6 +1368,15 @@ html[data-app=map] .mode-busy{top:calc(12px + env(safe-area-inset-top,0px))}
    머리줄 · 검색 · 길찾기 · 메뉴 · 로그인 · 아래 시트 · 지도 단추(내 위치 · 행사 · 확대 · 축소)는 숨긴다(손가락으로 끌고 벌려 움직이기는 된다) */
 html[data-share] .app{grid-template-rows:minmax(0,1fr)!important}
 html[data-share] :is(.mast,.route-cta,.map-status,.legend,.settings-panel,.menu-scrim,.login-sheet,.acct-live,.sheet,.ride-bar,.jbar,.bus-follow-ui,.event-kind-float,.maplibregl-ctrl-top-right,.maplibregl-ctrl-bottom-right){display:none!important}
+/* 넓은 창(컴퓨터 웹)에서도 휴대폰 폭으로(2026-12-06 사용자 「웹에서 봤을때도 모바일 사이즈로」): 카드 자리(.rg-host)를 가운데 430px 칸으로 두고 양옆은 판 색으로 덮는다.
+   transform 이 있어 안의 position:fixed(.rg-info · 끝난 화면 .se)가 이 칸에 맞춰진다. 풍경 · 로고의 vw 는 칸 폭(430px = 100 × 4.3px)으로 바꿔 적는다 · 휴대폰(480px 이하)은 그대로 */
+@media(min-width:481px){
+  html[data-share] .rg-host{position:fixed;z-index:14;top:0;bottom:0;left:50%;width:430px;overflow:hidden;transform:translateX(-50%);box-shadow:0 0 40px rgba(0,0,0,.12),0 0 0 100vmax var(--control)}
+  html[data-share] .rg-info-view{width:430px;height:min(322.5px,30vh)}   /* 폰의 100vw 처럼 .rg-info 안쪽 여백(28px)을 넘어 칸 폭 가득 */
+  html[data-share] .rg-info-scene>.rg-scene-logo{left:calc(50% - 823.41px);bottom:-17.11px;width:1646.81px;height:349.93px}
+  html[data-share] .se-b{padding-left:24px;padding-right:24px}
+}
+@media(min-width:481px) and (max-height:720px){html[data-share] .rg-info-view{height:min(322.5px,24vh)}}
 /* 장소 검색(components/place_search.tsx) · 경로 결과 위 줄 · 승차권 등록 */
 .ps{display:flex;flex-direction:column;gap:var(--space-3)}
 .ps-title{margin:0 2px;font-family:var(--round);font-weight:var(--weight-regular);font-size:var(--text-22);color:var(--ink)}
