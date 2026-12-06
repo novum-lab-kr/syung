@@ -18,6 +18,8 @@
 // 본체가 지도를 다 띄운 뒤 import() 로 부른다(첫 화면 코드에 없음).
 import {routeTrack} from '../lib/journey-ui.mts';   // 아래 막대의 경로 띠(본체가 이미 받은 파일)
 import type {Plan, TicketDesk, TicketReturn, TicketStart} from '../lib/journey-ui.mts';
+// 승차권 창구 + 로그인 팝업 열기(위치 공유 단추가 로그인 안 했을 때 — ui/ride_share_send askLogin)
+export interface AccountDesk extends TicketDesk { askLogin(message:string):void }
 import {ticketTime} from '../lib/place-search.mts';   // 본체가 이미 받은 파일
 import {bindSheetGrab, growSteps, SHEET_HIGH} from '../ui/sheet_grab.mts';   // 아래 시트 손잡이 공용 규칙(본체가 이미 받은 파일)
 import {createTimeWheel} from '../lib/time-wheel.mts';   // 길찾기 시각 고르기와 같은 바퀴(본체가 이미 받은 파일)
@@ -142,7 +144,7 @@ const TICKET_DRAFT_KEY = 'syung-ticket-draft';   // 승차권 등록 중 로그�
 const MAP_WAIT_MS = 15000;   // 로그인 복귀: 지도를 이만큼만 기다리고 발권 화면을 연다
 // signedOut: 로그인이 끝났다(로그아웃 · 탈퇴 · 만료로 401) — 본체가 길찾기 · 타고 가기를 전부 비운다(2026-12-03 사용자 「전부 초기화」)
 // devRides: 개발자 회원(/api/me developer:true)인지 본체에 알린다 — 본체의 타고 가기 기록기가 개발자만 센서 · [탔음] [안 탔음](2026-11-11 계획서 D2 · D3 · 2026-11-26 C안)
-export async function initAccount({colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation, signedOut}:{ signedOut?:()=>void; ensureLocation?:()=>Promise<boolean>; mapLoaded?:Promise<void>; colors?:Record<string, string>; routeMap?:RouteMap; myLocation?:()=>readonly number[] | null | undefined; journeyReturn?:(search:unknown)=>TicketReturn | null; devRides?:(developer:boolean)=>void } = {}):Promise<TicketDesk | undefined> {
+export async function initAccount({colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation, signedOut}:{ signedOut?:()=>void; ensureLocation?:()=>Promise<boolean>; mapLoaded?:Promise<void>; colors?:Record<string, string>; routeMap?:RouteMap; myLocation?:()=>readonly number[] | null | undefined; journeyReturn?:(search:unknown)=>TicketReturn | null; devRides?:(developer:boolean)=>void } = {}):Promise<AccountDesk | undefined> {
   const item = $('accountItem'), sheet = $('loginSheet');
   if (!item || !sheet) return;
   // 로그인 방법과 지금 로그인한 사람을 한 번에 받는다(/api/me 를 따로 물으면 메뉴 칸이 한 번 더 늦게 뜨고,
@@ -914,6 +916,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     } else dropDraft();
   }
   return {
+    askLogin(message) { openSheet(message); },
     start(draft, search) {
       if (!me) {
         try { sessionStorage.setItem(TICKET_DRAFT_KEY, JSON.stringify({draft, search})); } catch { /* 너무 크거나 막힘: 로그인 뒤 지도 첫 화면 */ }

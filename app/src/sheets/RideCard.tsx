@@ -2,16 +2,19 @@
 // 말풍선(큰 글 · 한마디 · 작은 글 · 바로잡기 · ✕ 접기) + 캐릭터 + 오른쪽 위 「안내 종료」 아이콘 단추(누르면 말풍선이 「끝낼까요?」로 묻는다). 지하철 · 버스를 탄 동안엔 지도 대신 여정 전체 역 목록(정보 화면)이 깔린다.
 // 색연필 질감 · 풍경 · 승강장 · 목록 그림은 Crayon.tsx · RideArt.tsx · RideList.tsx · RideScenery.tsx 가 웹 그대로 그린다.
 import { useEffect, useState, type ReactNode } from 'react';
-import { Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type StyleProp, type TextLayoutEvent, type TextStyle } from 'react-native';
+import Svg, { Line, Path } from 'react-native-svg';
+import { Animated, Easing, Image, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type StyleProp, type TextLayoutEvent, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RIDE_END_LABEL, rideEndAsk, rideSwapAsk, type RideCardView, type RideFixView, type RideMark, type RideSaid } from '../../../web/lib/ride-along.mts';
-import { CloseIcon, RideEndIcon } from '../components/Icons';
+import { SHARE_ASK, SHARE_LABEL, SHARE_ON_LABEL, SHARE_TICKET, shareUntil } from '../../../web/lib/ride-share-send.mts';
+import { CloseIcon, RideEndIcon, ShareIcon } from '../components/Icons';
 import type { RideAct, WeatherTalk } from '../map/bridge';
+import { rideShare, useRideShare } from '../map/rideShare';
 import { tokens } from '../theme/tokens';
 import { PenLine, PlatformArt, SkyArt, StarArt, PLATFORM_H, PLATFORM_W } from './RideArt';
 import { RideList } from './RideList';
 import { RideScenery, sceneryHeight } from './RideScenery';
-import { useTheme } from '../theme/useTheme';
+import { useReducedMotion, useTheme } from '../theme/useTheme';
 
 const CHARACTERS: Record<string, ImageSourcePropType> = {
   'sprout-left.webp': require('../../assets/characters/sprout-left.webp') as number,
@@ -21,6 +24,9 @@ const CHARACTERS: Record<string, ImageSourcePropType> = {
 };
 // 걷는 동안 = 지도 내 위치 단추 자리(앱 지도 카드 top 14 · 웹 .rg-end-map right 10) · 탄 동안 = 풍경 그림 바로 아래 12 · right 12(웹 .rg-end)
 const END_TOP_MAP = 14, END_RIGHT_MAP = 10, END_BELOW_SCENERY = 12, END_RIGHT_RIDE = 12;
+// 위치 공유 단추(2026-12-05 사용자 확정 — 계획서 「보내는 쪽 공유 단추 자리」): 탄 동안 = 풍경 그림 오른쪽 위(웹 d2 · 상태 표시줄 아래 12 · right 12),
+// 걷는 동안 = 끝내기 단추 바로 아래 같은 크기(옆에 붙이지 않는다 — 사용자 「안내종료 아이콘 아래로」) · 사이 8
+const SHARE_TOP_SCENERY = 12, SHARE_BELOW_END = 8;
 const CARD_BOTTOM = 116;   // 웹 .rg-stack bottom: 카드는 화면 아래에서 116px 위 — 그 밑에 캐릭터가 선다
 
 export interface SkyReport { at: [number, number]; talk: WeatherTalk | null }
@@ -87,6 +93,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
   const onStack = (event: LayoutChangeEvent) => setStackHeight(Math.round(event.nativeEvent.layout.height));
   const skyHere = info?.sky && sky?.talk && sky.at.join() === info.sky.at.join() ? { spot: info.sky, talk: sky.talk } : null;
   const platformRight = Math.max(6, (width - cardWidth) / 2 - 6 + 6) + 48 - 400;   // 웹 .rg-platform right: max(6px, 50% - 286px) + 48px - 400px
+  const endTop = info ? sceneryHeight(width, screenHeight) + END_BELOW_SCENERY : END_TOP_MAP, endRight = info ? END_RIGHT_RIDE : END_RIGHT_MAP;
 
   return (
     <>
@@ -101,10 +108,11 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
           걷는 동안은 지도 단추(내 위치 · 문화행사) 자리(타고 가기 중엔 그 단추들을 숨긴다 — index.tsx · 웹). 말풍선을 접어도 남고, 묻는 동안만 감춘다 */}
       {!ending ? (
         <Pressable accessibilityRole="button" accessibilityLabel={RIDE_END_LABEL} onPress={() => onEnding(true)} hitSlop={4}
-          style={({ pressed }) => [styles.end, info ? { top: sceneryHeight(width, screenHeight) + END_BELOW_SCENERY, right: END_RIGHT_RIDE } : { top: END_TOP_MAP, right: END_RIGHT_MAP }, { backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }, pressed && styles.pressed]}>
+          style={({ pressed }) => [styles.end, { top: endTop, right: endRight }, { backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }, pressed && styles.pressed]}>
           <RideEndIcon size={20} color={theme.color.ink} gapColor={theme.color.paper} />
         </Pressable>
       ) : null}
+      {!ending ? <ShareButton top={info ? insets.top + SHARE_TOP_SCENERY : endTop + 44 + SHARE_BELOW_END} right={endRight} /> : null}
       <View pointerEvents="box-none" style={[styles.stack, { bottom }]} onLayout={onStack}>
         <View pointerEvents="box-none" style={{ width: cardWidth, alignSelf: 'center' }}>
           {!view.following ? (
@@ -151,6 +159,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
           </Pressable>
         </View>
       </View>
+      <ShareTicket />
       {asking ? <SwapAsk mark={asking} yes={() => { const { id } = asking; setAsking(null); if (id) onAct({ act: 'pick', value: id }); }} no={() => setAsking(null)} /> : null}
     </>
   );
@@ -174,13 +183,14 @@ function LinedWord({ text, style }: { text: string; style: StyleProp<TextStyle> 
 }
 
 // 웹 .sy-btn: 채운 단추(sy-btn-primary — 글자색 바탕 · 종이색 글자)와 테두리 단추(sy-btn-secondary — 1.5 테두리). 높이 · 글자는 놓인 자리마다(.rg-ask 38/15 · .rg-dev 30/14 · .rg-swap-do 44/15 + 한 칸씩 가득), 누르면 .94 로 작아진다
-const CHIP_SIZE = { ask: { minHeight: 38, fontSize: tokens.text[15] }, dev: { minHeight: 30, fontSize: tokens.text[14] }, swap: { minHeight: 44, fontSize: tokens.text[15], flex: 1 } } as const;
-function Chip({ label, main, onPress, size = 'ask' }: { label: string; main: boolean; onPress(): void; size?: keyof typeof CHIP_SIZE }) {
+const CHIP_SIZE = { ask: { minHeight: 38, fontSize: tokens.text[15] }, dev: { minHeight: 30, fontSize: tokens.text[14] }, swap: { minHeight: 44, fontSize: tokens.text[15], flex: 1 }, ticket: { minHeight: 48, fontSize: tokens.text[15], flex: 1 } } as const;
+// busy: 누른 일이 도는 중(웹 disabled · aria-busy — 공유 링크 만드는 중) — 다시 못 누르고 흐리게
+function Chip({ label, main, onPress, size = 'ask', busy = false }: { label: string; main: boolean; onPress(): void; size?: keyof typeof CHIP_SIZE; busy?: boolean }) {
   const theme = useTheme();
   const { fontSize, ...box } = CHIP_SIZE[size];
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: main }} onPress={onPress}
-      style={({ pressed }) => [styles.chip, box, main ? { backgroundColor: theme.color.ink } : { borderWidth: 1.5, borderColor: theme.color.ink, paddingVertical: 1.5, paddingHorizontal: 8.5 }, pressed && styles.pressed]}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: main, disabled: busy, busy }} disabled={busy} onPress={onPress}
+      style={({ pressed }) => [styles.chip, box, main ? { backgroundColor: theme.color.ink } : { borderWidth: 1.5, borderColor: theme.color.ink, paddingVertical: 1.5, paddingHorizontal: 8.5 }, busy && styles.busy, pressed && styles.pressed]}>
       <Text style={[styles.chipText, { fontSize, color: main ? theme.color.paper : theme.color.ink, fontFamily: theme.font.round }]}>{label}</Text>
     </Pressable>
   );
@@ -261,6 +271,129 @@ function SwapAsk({ mark, yes, no }: { mark: RideMark; yes(): void; no(): void })
   );
 }
 
+// 위치 공유 단추(2026-12-05 사용자 확정 — 웹 components/ride_share.tsx 와 같게): 끝내기 단추와 같은 판에 일반 공유 그림.
+// 공유 중이어도 모양 그대로(노란 바탕 · 빨간 점 없음 — 사용자 「꼭 공유중이라는건 표시 안해도 될듯」) · 누르면 승차표 창(공유 중이면 링크 보내기 · 끄기)
+// 상태 · 요청은 map/rideShare(웹 ui/ride_share_send 그대로) — 길 · 지금 자리가 있고 서버 기능이 켜졌을 때만 보인다
+function ShareButton({ top, right }: { top: number; right: number }) {
+  const theme = useTheme();
+  const state = useRideShare();
+  if (!state.shown) return null;
+  const label = state.stage === 'on' ? `${SHARE_LABEL} ${SHARE_ON_LABEL} — 링크 보내기 · 끄기` : SHARE_LABEL;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => rideShare.press()} hitSlop={4}
+      style={({ pressed }) => [styles.end, { top, right, backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }, pressed && styles.pressed]}>
+      <ShareIcon size={20} color={theme.color.ink} />
+    </Pressable>
+  );
+}
+
+// 빨간 점 + 퍼지는 고리(웹 .rg-share-dot · rg-share-beat 1.6s) — 승차표 창의 「위치 공유 중이에요」 앞 · 움직임 줄이기면 점만
+function ShareDot() {
+  const still = useReducedMotion();
+  const [beat] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (still) return undefined;
+    const loop = Animated.loop(Animated.timing(beat, { toValue: 1, duration: 1600, easing: Easing.out(Easing.quad), useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [beat, still]);
+  return (
+    <View style={styles.dotBox}>
+      {still ? null : <Animated.View pointerEvents="none" style={[styles.dot, styles.dotRing, { opacity: beat.interpolate({ inputRange: [0, 0.7, 1], outputRange: [0.5, 0, 0] }), transform: [{ scale: beat.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 2.5, 2.5] }) }] }]} />}
+      <View style={styles.dot} />
+    </View>
+  );
+}
+
+// 표 가운데 뜯는 줄의 양쪽 반원 홈(웹 .rgc-tear mask — 반지름 12) — 종이색 칸에서 반원을 뺀 모양
+const TEAR = 24;
+function TearEdge({ side, color }: { side: 'left' | 'right'; color: string }) {
+  const path = side === 'left' ? 'M0 0H12V24H0A12 12 0 0 0 0 0Z' : 'M12 0H0V24H12A12 12 0 0 1 12 0Z';
+  return <Svg width={TEAR / 2} height={TEAR}><Path d={path} fill={color} /></Svg>;
+}
+
+// 승차표 창(웹 RideShareTicket · 사용자 고른 C 모양): 노란 띠 「슝 · 같이 보기 표」 · 출발 → 도착 · 묻기(세 줄) 또는 공유 중(언제까지 · 링크) · 뜯는 줄 · 단추.
+// 아래에서 올라온다(움직임 줄이기면 바로) · 바깥을 누르거나 뒤로가기면 닫는다
+const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
+function ShareTicket() {
+  const theme = useTheme();
+  const state = useRideShare();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const still = useReducedMotion();
+  const [rise] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (!state.open) { rise.setValue(1); return undefined; }
+    if (still) { rise.setValue(0); return undefined; }
+    const slide = Animated.timing(rise, { toValue: 0, duration: 280, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true });
+    slide.start();
+    return () => slide.stop();
+  }, [rise, state.open, still]);
+  if (!state.open) return null;
+  const close = () => rideShare.close();
+  const on = state.stage === 'on', making = state.stage === 'making';
+  const route = state.route ?? { from: '출발', to: '도착' };   // 웹 shareRoute — 검색한 출발 이름 → 첫 지하철 · 버스 탄 곳 → 「출발」
+  let title: string = SHARE_ASK.title;
+  if (on) title = '위치 공유 중이에요';
+  else if (state.stage === 'off') title = SHARE_LABEL;
+  const ink = { color: theme.color.ink, fontFamily: theme.font.round };
+  const quiet = { color: theme.color.secondary, fontFamily: theme.font.body };
+  const paper = { backgroundColor: theme.color.paper };
+  return (
+    <Modal transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
+      <View style={styles.ticketWrap}>
+        <Pressable accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={close} />
+        <Animated.View accessibilityViewIsModal style={{ width: Math.min(520, width - 24), marginBottom: 16 + insets.bottom, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 600] }) }] }}>
+          <View style={[styles.ticketFront, paper]}>
+            <View style={[styles.ticketKind, { backgroundColor: theme.color.syung }]}>
+              <Text style={[styles.ticketKindText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{SHARE_TICKET.kind}</Text>
+            </View>
+            <View accessibilityLabel={`${route.from}에서 ${route.to}까지`} style={styles.ticketRoute}>
+              <Text style={[styles.ticketPlace, ink]}>{route.from}</Text>
+              <Text style={[styles.ticketPlace, { color: theme.color.secondary, fontFamily: theme.font.round }]}>→</Text>
+              <Text style={[styles.ticketPlace, ink]}>{route.to}</Text>
+            </View>
+            <View style={styles.ticketHead}>{on ? <ShareDot /> : null}<Text accessibilityRole="header" style={[styles.ticketTitle, ink]}>{title}</Text></View>
+            {on && state.expiresAt !== null ? <Text style={[styles.ticketUntil, quiet]}>{SHARE_TICKET.until}{shareUntil(state.expiresAt)}</Text> : null}
+            {on && state.url ? <Text selectable numberOfLines={1} accessibilityLabel="공유 링크" style={[styles.ticketUrl, { borderColor: theme.color.secondary, color: theme.color.ink, fontFamily: MONO }]}>{state.url}</Text> : null}
+            {!on && state.stage !== 'off' ? (
+              <View style={styles.sharePoints}>
+                {SHARE_ASK.points.map((point) => (
+                  <View key={point} style={styles.sharePoint}>
+                    <Text style={[styles.sharePointText, quiet]}>•</Text>
+                    <Text style={[styles.sharePointText, styles.grow, quiet]}>{point}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {state.note ? <Text accessibilityLiveRegion="polite" style={[styles.shareNote, quiet]}>{state.note}</Text> : null}
+          </View>
+          <View style={styles.tear} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <TearEdge side="left" color={theme.color.paper} />
+            <View style={[styles.grow, paper]}>
+              <Svg style={StyleSheet.absoluteFill}><Line x1={6} x2="100%" y1={TEAR / 2} y2={TEAR / 2} stroke={theme.color.rule} strokeWidth={2} strokeDasharray="6 4" /></Svg>
+            </View>
+            <TearEdge side="right" color={theme.color.paper} />
+          </View>
+          <View style={[styles.ticketDo, paper]}>
+            {on ? (
+              <>
+                <Chip size="ticket" label="공유 끄기" main={false} onPress={() => void rideShare.stop()} />
+                {state.url ? <Chip size="ticket" label="링크 보내기" main onPress={() => void rideShare.send()} /> : null}
+              </>
+            ) : state.stage === 'off' ? <Chip size="ticket" label="확인" main onPress={close} /> : (
+              <>
+                <Chip size="ticket" label={SHARE_ASK.no} main={false} onPress={close} />
+                <Chip size="ticket" label={making ? SHARE_TICKET.making : SHARE_TICKET.yes} main busy={making} onPress={() => void rideShare.start()} />
+              </>
+            )}
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
   info: { ...StyleSheet.absoluteFill, zIndex: 18 },
   stack: { position: 'absolute', zIndex: 20, left: 12, right: 12 },
@@ -299,4 +432,26 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: tokens.space[6], backgroundColor: 'rgba(20,20,20,.5)' },
   dialog: { width: '100%', maxWidth: 320, gap: tokens.space[2], padding: tokens.space[5], borderRadius: tokens.radius[27] },
   dialogTitle: { fontSize: tokens.text[18] },
+  busy: { opacity: 0.6 },
+  grow: { flex: 1 },
+  // 웹 .rg-share-dot(빨간 점 8) · 승차표 창 .rgc-*(앞면 · 노란 띠 · 출발 → 도착 · 뜯는 줄 24 · 단추 칸)
+  dotBox: { width: 8, height: 8, marginRight: 2 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#e5484d' },
+  dotRing: { position: 'absolute', left: 0, top: 0 },
+  ticketWrap: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,.42)' },
+  ticketFront: { paddingHorizontal: 20, paddingBottom: 14, borderTopLeftRadius: 8, borderTopRightRadius: 8, overflow: 'hidden' },
+  ticketKind: { marginHorizontal: -20, marginBottom: 14, paddingVertical: 8, paddingHorizontal: 20 },
+  ticketKindText: { fontSize: 12, lineHeight: 14, fontWeight: tokens.weight.bold, letterSpacing: 12 * 0.18 },
+  ticketRoute: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10, marginBottom: 10 },
+  ticketPlace: { fontSize: 26, lineHeight: 30 },
+  ticketHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  ticketTitle: { fontSize: tokens.text[16], fontWeight: tokens.weight.bold, lineHeight: 21 },
+  ticketUntil: { marginBottom: 10, fontSize: tokens.text[13], lineHeight: 17 },
+  ticketUrl: { paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderStyle: 'dashed', borderRadius: 4, fontSize: 13, lineHeight: 17 },
+  tear: { flexDirection: 'row', height: TEAR },
+  ticketDo: { flexDirection: 'row', gap: tokens.space[2], paddingTop: 10, paddingHorizontal: 20, paddingBottom: 20, borderBottomLeftRadius: 8, borderBottomRightRadius: 8 },
+  sharePoints: { gap: tokens.space[1], marginBottom: tokens.space[1] },
+  sharePoint: { flexDirection: 'row', gap: 6 },
+  sharePointText: { fontSize: tokens.text[14], lineHeight: 21 },
+  shareNote: { marginTop: tokens.space[2], fontSize: tokens.text[14], fontWeight: tokens.weight.bold, textAlign: 'center' },
 });

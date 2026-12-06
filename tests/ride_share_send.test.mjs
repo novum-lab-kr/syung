@@ -1,0 +1,182 @@
+// 위치 공유 보내기(웹 타고 가기): 상태 · 서버 요청(ui/ride_share_send.mts) · 셈(lib/ride-share-send.mts)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRideShareSend } from '../web/ui/ride_share_send.mts';
+import { mergeHits, sharedFromName } from '../web/lib/place-search.mts';
+import { readShareSaved, readShareMine, shareBody, shareErrorText, shareRoute, SHARE_SAVE_KEY } from '../web/lib/ride-share-send.mts';
+
+const URL = 'https://map.syung.novum-lab.com/s/abcdefghijklmnopqrstuv';
+const later = () => Math.floor(Date.now() / 1000) + 3600;
+const RIDE = { plan: { arrives: '18:40', legs: [{ type: 'walk', seconds: 60 }, { type: 'ride', line: '2호선', stations: [1, 2] }] }, toName: '강남' };
+
+function fakeStore() {
+  const rows = new Map();
+  return { rows, getItem: key => rows.get(key) ?? null, setItem: (key, value) => { rows.set(key, value); }, removeItem: key => { rows.delete(key); } };
+}
+// replies: 메서드마다 답(차례대로 · 마지막은 되풀이)
+function fakeFetch(replies) {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : undefined, headers: init.headers });
+    const list = replies[init.method] ?? [{ status: 500, body: null }];
+    const reply = list.length > 1 ? list.shift() : list[0];
+    return { status: reply.status, json: async () => reply.body };
+  };
+  return { fetch, calls };
+}
+const settle = () => new Promise(done => setTimeout(done, 0));
+
+test('셈 — 본문은 PUT /api/ride/activity 와 같은 모양', () => {
+  assert.deepEqual(shareBody(RIDE, { leg: 1, step: 'ride', trainNo: '2호선:2234' }),
+    { to: '강남', from: null, plan: { arrives: '18:40', legs: RIDE.plan.legs }, leg: 1, step: 'ride', trainNo: '2호선:2234' });
+  assert.equal(shareBody({ ...RIDE, fromName: '스타벅스 역삼점' }, { leg: 0, step: 'walk', trainNo: null }).from, '스타벅스 역삼점');
+  assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: later() }), Date.now() / 1000)?.url, URL);
+  assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: 10 }), Date.now() / 1000), null, '끝난 것');
+  assert.equal(readShareSaved(JSON.stringify({ url: 'javascript:alert(1)', expiresAt: later() }), 0), null, '모양이 다른 주소');
+  assert.deepEqual(readShareMine({ enabled: true, share: null }), { enabled: true, expiresAt: null });
+  assert.equal(readShareMine({}), null);
+  assert.match(shareErrorText(429, 'limit'), /잠시 뒤/);
+  assert.match(shareErrorText(0, null), /연결/);
+});
+
+test('승차표 출발 → 도착 — 검색한 장소 이름 → 첫 탄 곳 → 「출발」 · 타고 가기를 끝내면 지운다', async () => {
+  assert.deepEqual(shareRoute({ ...RIDE, fromName: '스타벅스 역삼점' }), { from: '스타벅스 역삼점', to: '강남' });
+  const legs = [{ type: 'walk', seconds: 60 }, { type: 'bus', from: '역삼역.포스코타워역삼', route: '146' }, { type: 'ride', from: '선릉' }];
+  assert.deepEqual(shareRoute({ plan: { arrives: '18:40', legs }, toName: '잠실' }), { from: '역삼역.포스코타워역삼', to: '잠실' });
+  assert.deepEqual(shareRoute({ plan: { arrives: '18:40', legs: [null, { type: 'ride', from: 3 }] }, toName: '' }), { from: '출발', to: '도착' }, '모양이 다른 기록');
+  const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+  sender.ride({ ...RIDE, plan: { ...RIDE.plan, legs: [{ type: 'ride', from: '선릉' }] } });
+  assert.deepEqual(sender.state.route, { from: '선릉', to: '강남' });
+  sender.ended(false);
+  assert.equal(sender.state.route, null);
+});
+
+test('출발 이름 — 카카오 키워드 장소(kind place)로 고른 출발만 싣는다', () => {
+  const hits = mergeHits([], [{ name: '스타벅스 역삼점', lat: 37.5, lng: 127.03, kind: 'place' }, { name: '서울 강남구 테헤란로 1', lat: 37.4, lng: 127.02, kind: 'address' }, { name: '옛 답', lat: 37.3, lng: 127.01, kind: 'bogus' }]);
+  assert.deepEqual(hits.map(hit => hit.kind), ['place', 'address', undefined], '모르는 kind 는 버린다');
+  assert.equal(sharedFromName('스타벅스 역삼점', hits[0]), '스타벅스 역삼점');
+  assert.equal(sharedFromName('서울 강남구 테헤란로 1', hits[1]), null, '주소');
+  assert.equal(sharedFromName('내 위치', null), null, '내 위치(출발 칸 비어 있음)');
+  assert.equal(sharedFromName('강남역', { lat: 1, lng: 2 }), null, '역 · 지도 찍기 · 저장 장소(kind 없음)');
+  assert.equal(sharedFromName(' 가 '.repeat(40), { kind: 'place' }), null, '100자 넘으면 싣지 않는다(서버 400)');
+});
+
+test('기능이 꺼졌으면 단추가 없다', async () => {
+  const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: false, share: null } }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.equal(sender.state.shown, false);
+});
+
+test('첫 GET 을 못 받으면 다음 이어 가기 기록 때 다시 묻는다', async () => {
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 503, body: null }, { status: 200, body: { enabled: true, share: null } }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.equal(sender.state.shown, false, '답을 못 받았으니 아직 없다');
+  sender.ride(RIDE);
+  await settle();
+  assert.equal(sender.state.shown, true);
+  sender.ride(RIDE);
+  await settle();
+  assert.equal(calls.filter(call => call.method === 'GET').length, 2, '받은 뒤에는 다시 묻지 않는다');
+});
+
+test('묻고 → 만들고 → 자리가 바뀌면 PUT · 같은 자리는 다시 안 보낸다', async () => {
+  const expiresAt = later();
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const store = fakeStore();
+  const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.equal(sender.state.shown, true);
+  sender.press();
+  assert.equal(sender.state.stage, 'ask');
+  assert.equal(sender.state.open, true);
+  await sender.start();
+  assert.equal(sender.state.stage, 'on');
+  assert.equal(sender.state.url, URL);
+  assert.equal(JSON.parse(store.rows.get(SHARE_SAVE_KEY)).url, URL, '링크를 기기에 들고 있는다');
+  const post = calls.find(call => call.method === 'POST');
+  assert.equal(post.headers['X-Requested-With'], 'syung');
+  assert.equal(post.body.to, '강남');
+  assert.equal(post.body.from, null);
+  sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.equal(calls.filter(call => call.method === 'PUT').length, 0, '같은 자리');
+  sender.leg({ leg: 1, step: 'wait', trainNo: null });
+  await settle();
+  assert.deepEqual(calls.filter(call => call.method === 'PUT').map(call => call.body.step), ['wait']);
+  sender.ride({ ...RIDE, plan: { ...RIDE.plan, legs: [...RIDE.plan.legs] } });   // 다시 찾은 길
+  await settle();
+  assert.equal(calls.filter(call => call.method === 'PUT').length, 2);
+  sender.close();
+  assert.equal(sender.state.stage, 'on', '창을 닫아도 공유는 이어진다');
+  sender.ended(true);   // 만료 타이머 정리
+});
+
+test('로그인 안 했으면 로그인 팝업', async () => {
+  const asked = [];
+  const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 401, body: { error: { code: 'login', message: '' } } }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: message => asked.push(message) });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  sender.press(); await sender.start();
+  assert.equal(asked.length, 1);
+  assert.equal(sender.state.stage, 'off');
+  assert.equal(sender.state.open, false);
+});
+
+test('서버가 끝냈으면(PUT 404) 조용히 꺼짐 · 끝내기는 DELETE · 도착은 지우지 않는다', async () => {
+  const expiresAt = later();
+  const make = (put) => {
+    const fake = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { url: URL, expiresAt } }], PUT: [put], DELETE: [{ status: 204, body: null }] });
+    return { ...fake, sender: createRideShareSend({ fetch: fake.fetch, store: fakeStore(), askLogin: () => {} }) };
+  };
+  const ended = make({ status: 404, body: { error: { code: 'not_found' } } });
+  ended.sender.ride(RIDE); ended.sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle(); ended.sender.press(); await ended.sender.start();
+  ended.sender.leg({ leg: 1, step: 'wait', trainNo: null });
+  await settle();
+  assert.equal(ended.sender.state.stage, 'off');
+
+  const stop = make({ status: 200, body: {} });
+  stop.sender.ride(RIDE); stop.sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle(); stop.sender.press(); await stop.sender.start();
+  stop.sender.ended(false);
+  assert.equal(stop.calls.filter(call => call.method === 'DELETE').length, 1);
+  assert.equal(stop.sender.state.shown, false);
+
+  const arrived = make({ status: 200, body: {} });
+  arrived.sender.ride(RIDE); arrived.sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle(); arrived.sender.press(); await arrived.sender.start();
+  arrived.sender.ended(true);
+  assert.equal(arrived.calls.filter(call => call.method === 'DELETE').length, 0, '받는 쪽이 「도착했어요」를 본다');
+});
+
+test('다시 띄우면 남은 공유를 이어 간다(기기에 든 링크와 만료가 같을 때만 링크를 쓴다)', async () => {
+  const expiresAt = later(), store = fakeStore();
+  store.setItem(SHARE_SAVE_KEY, JSON.stringify({ url: URL, expiresAt }));
+  const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: { createdAt: 1, expiresAt } } }] });
+  const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.equal(sender.state.stage, 'on');
+  assert.equal(sender.state.url, URL);
+  sender.ended(true);
+});
+
+test('링크 보내기: 공유 창 → 안 되면 복사 · 사용자가 닫으면 그대로', async () => {
+  const expiresAt = later(), copied = [];
+  const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { url: URL, expiresAt } }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {},
+    share: async () => { throw new DOMException('no', 'NotAllowedError'); }, copy: async text => { copied.push(text); } });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle(); sender.press(); await sender.start();
+  await sender.send();
+  assert.deepEqual(copied, [URL]);
+  assert.equal(sender.state.note, '링크를 복사했어요');
+  sender.ended(true);
+});

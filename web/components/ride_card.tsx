@@ -8,6 +8,8 @@ import type { WeatherTalk } from '../map/sky_weather.mts';
 import type { ComponentChild } from 'preact';
 import { MapArrival, type ArrivalMap } from './ride_arrival.tsx';
 import { LayerSheet } from './layer_sheet.tsx';
+import { RideShare, RideShareSheet } from './ride_share.tsx';
+import type { RideShareSend } from '../ui/ride_share_send.mts';
 import { RIDE_END_ICON, RIDE_END_LABEL, RIDE_FOCUS_PX, RIDE_ROW_PX, rideEndAsk, rideOffText, ridePassedPx, rideSwapAsk } from '../lib/ride-along.mts';
 
 const CLOSE = <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
@@ -260,7 +262,9 @@ function RideList({ list, pick }:{ list:RideListView; pick?:(mark:RideMark) => v
   useEffect(measure, [list.at, list.rows.length, measure]);
   const edgeRow = list.rows.slice(Math.max(0, edgeAt)).find(row => row.kind !== 'gap') ?? list.rows.findLast(row => row.kind !== 'gap');
   const edgeColor = edgeRow?.color ?? null;   // find 가 갈아타기 줄을 걸러 이미 역 · 구간 줄
-  const head = list.rows[0], headColor = head && head.kind !== 'gap' ? head.color : null;   // 첫 줄 위로 이어 그을 선 색(첫 줄은 늘 역 · 구간 줄)
+  // 첫 줄 위로 이어 그을 선 색(첫 줄은 늘 역 · 구간 줄) — 첫 줄이 혼자 선 점(바로 뒤가 걷기 점선 · 위치 공유 받는 화면의 「출발」)이면 위로 긋지 않는다
+  const head = list.rows[0], lone = head?.kind === 'stop' && head.edge === 'first' && list.rows[1]?.kind === 'gap';
+  const headColor = head && head.kind !== 'gap' && !lone ? head.color : null;
   const pastClass = (order:number) => order < focus ? ' past' : '';   // 지나온 줄의 역 점 · 글씨는 살짝만 흐리게(2026-11-26 사용자 「살짝만」)
   const last = list.rows.length - 1;
   // 그 줄 역 점 → slide 쪽 옆 줄 역 점 거리(두 줄 높이의 반씩 — 큰 줄(focus)은 72px · syung.css .rg-list li.now)
@@ -285,10 +289,13 @@ function RideList({ list, pick }:{ list:RideListView; pick?:(mark:RideMark) => v
         const now = order === focus, marks = row.marks ?? [], others = marks.filter(mark => !mark.mine);
         let note = order === 0 ? '여기서 탔어요' : '지금 여기예요';
         if (list.ahead) note = '다음은 여기예요';
+        if (list.note) note = list.note;
+        const tag = row.tag ?? (row.off ? rideOffText(list.rows, order) : null);
         return <li class={`stop${now ? ' now' : ''}${pastClass(order)}${row.edge ? ` ${row.edge}` : ''}${marks.length ? ' marked' : ''}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}${cutStyle(order)}`} aria-current={now ? 'step' : undefined}>
           {marks.map(mark => <TrainMark key={mark.id ?? 'mine'} mark={mark} color={row.color} pick={pick} order={others.indexOf(mark)} count={others.length} step={slideStep(order, mark.slide)} />)}
+          {now && list.me && <i class={list.me.flip ? 'rg-list-me flip' : 'rg-list-me'} aria-hidden="true" style={`background-image:url("./brand/characters/${list.me.image}")`} />}
           {now && !list.walking && <small>{note}</small>}
-          <span><b>{row.name}</b>{row.off && <em>{rideOffText(list.rows, order)}</em>}</span>
+          <span><b>{row.name}</b>{tag && <em>{tag}</em>}</span>
         </li>;
       })}
     </ol>
@@ -394,21 +401,26 @@ const RideEndIcon = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="
   <path class="rg-end-gap" d={RIDE_END_ICON.slash} stroke-width={RIDE_END_ICON.gap} />
   <path d={RIDE_END_ICON.slash} />
 </svg>;
+const RIDE_END_SIZE = 44;   // 끝내기 단추 높이(syung.css .rg-end) — 걷는 동안 공유 단추를 그 아래 8 에 둔다
 const RideEnd = ({ ask, top }:{ ask:() => void; top?:number }) => <button type="button" class={top === undefined ? 'rg-end' : 'rg-end rg-end-map'} style={top === undefined ? undefined : `top:${top}px`} title={RIDE_END_LABEL} aria-label={RIDE_END_LABEL} onClick={ask}><RideEndIcon /></button>;
 
-function RideInfoCard({ view, actions }:{ view:RideCardView; actions:RideCardActions }) {
+function RideInfoCard({ view, actions, share }:{ view:RideCardView; actions:RideCardActions; share?:RideShareSend }) {
   const info = view.info, pick = actions.pick;
   const [asking, setAsking] = useState<RideMark | null>(null), [ending, setEnding] = useState(false);
   const yes = () => { const id = asking?.id; setAsking(null); if (id) pick?.(id); };
   // 끝내기 단추 자리: 탄 동안(정보 화면) = 풍경 그림 바로 아래 역 목록 오른쪽 위 · 걷는 동안 = 지도 오른쪽 위(숨긴 지도 단추 — 내 위치 · 문화행사 — 자리, syung.css)
   // 묻는 동안엔 단추를 감춘다(앱 RideCard 와 같다 — 리뷰)
+  // 보기 전용(view.watch — 위치 공유 받는 화면 ui/ride_watch)은 끝낼 타고 가기가 없어 단추를 그리지 않는다
+  // 위치 공유 단추(share — 웹만 · 본체가 넘긴다): 탄 동안 = 풍경 그림 오른쪽 위 · 걷는 동안 = 끝내기 단추 바로 아래(components/ride_share · 2026-12-05 사용자)
   const ask = () => setEnding(true), arrived = !!view.arrival;
   const mapTop = info || arrived ? 0 : document.getElementById('map')?.getBoundingClientRect().top ?? 0;
+  const corner = ending || view.watch ? null : <><RideEnd ask={ask} />{share && <RideShare sender={share} />}</>;
   return <>
-    {info && <RideInfo info={info} pick={pick ? setAsking : undefined} end={ending ? null : <RideEnd ask={ask} />} />}
-    {!info && !arrived && !ending && <RideEnd ask={ask} top={mapTop + 14} />}
+    {info && <RideInfo info={info} pick={pick ? setAsking : undefined} end={corner} />}
+    {!info && !arrived && !ending && !view.watch && <><RideEnd ask={ask} top={mapTop + 14} />{share && <RideShare sender={share} top={mapTop + 14 + RIDE_END_SIZE + 8} />}</>}
     <RideCard view={view} actions={actions} ending={ending} setEnding={setEnding} />
     {asking && <SwapAsk key={asking.id} mark={asking} yes={yes} no={() => setAsking(null)} />}
+    {share && <RideShareSheet sender={share} />}
   </>;
 }
 
@@ -423,9 +435,10 @@ function ArrivalCard({ view, actions, map, hideMe }:{ view:RideCardView; actions
 // 카드 자리(ui/ride_along 이 만든다)에 그리기 · 다시 그리기 · 치우기(view 가 null)
 // 길 끝 깃발은 그리지 않는다(2026-11-26 사용자 「깃발 아예 없애기」 — 타는 동안 · 도착 모두).
 // 도착하면 말풍선 대신 지도 속 도착 자리에서 연기한다(MapArrival — map · 도착 자리가 있을 때만, 없으면 「슝 도착!」 말풍선).
-export function drawRideCard(host:HTMLElement, view:RideCardView | null, actions:RideCardActions, map?:ArrivalMap, hideMe?:(on:boolean) => void):void {
+// share: 위치 공유 보내기(ui/ride_share_send — 웹 타고 가기만 · 앱 지도 모드 · 공유 받는 화면은 없음)
+export function drawRideCard(host:HTMLElement, view:RideCardView | null, actions:RideCardActions, map?:ArrivalMap, hideMe?:(on:boolean) => void, share?:RideShareSend):void {
   const at = view?.arrival?.at;
   if (view?.arrival && map && at) { render(<ArrivalCard key="arrival" view={view} actions={actions} map={map} hideMe={hideMe} />, host); return; }
   // 정보 화면(info) ↔ 지도 카드가 바뀌어도 카드가 같은 자리에 남게(접힘 · 끝내기 물음이 풀리지 않게) 늘 같은 틀(RideInfoCard)로 그린다
-  render(view ? <RideInfoCard key="info" view={view} actions={actions} /> : null, host);
+  render(view ? <RideInfoCard key="info" view={view} actions={actions} share={share} /> : null, host);
 }

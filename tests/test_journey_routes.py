@@ -221,5 +221,30 @@ class PlaceSearchTest(unittest.TestCase):
         self.assertEqual(self.fake_search.call_count, 2)
 
 
+class KakaoKindTest(unittest.TestCase):
+    """/place 결과의 kind — 받은 검색 주소로 가른다(키워드 → place · 주소 → address). 카카오는 부르지 않는다."""
+
+    def answers(self, keyword: list[dict], address: list[dict]) -> list[dict]:
+        import io
+        import json
+
+        from server.sources import kakao
+
+        def fake_open(request, timeout=0):
+            docs = keyword if "/keyword.json" in request.full_url else address
+            return io.BytesIO(json.dumps({"documents": docs}).encode())
+        with patch.object(kakao.urllib.request, "urlopen", side_effect=fake_open):
+            return kakao.search_places("fixture-key", "q")
+
+    def test_keyword_results_are_places(self):
+        found = self.answers([{"place_name": "스타벅스 역삼점", "road_address_name": "서울 강남구 테헤란로 1", "y": "37.5", "x": "127.0"}],
+                             [{"address_name": "서울 강남구 역삼동 1", "y": "37.5", "x": "127.0"}])
+        self.assertEqual([(row["name"], row["kind"]) for row in found], [("스타벅스 역삼점", "place")])
+
+    def test_address_results_are_addresses(self):
+        found = self.answers([], [{"address_name": "서울 강남구 역삼동 1", "y": "37.5", "x": "127.0"}])
+        self.assertEqual([(row["name"], row["kind"]) for row in found], [("서울 강남구 역삼동 1", "address")])
+
+
 if __name__ == "__main__":
     unittest.main()

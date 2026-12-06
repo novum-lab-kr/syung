@@ -1,0 +1,143 @@
+// 위치 공유 보내기(웹 타고 가기 — 2026-12-04 계획서 plans/feature/20261204-슝-위치-공유-링크-웹.md · D4 로그인 필요 · D5 웹도):
+// 상태(꺼짐 · 묻는 중 · 만드는 중 · 공유 중)와 서버 요청만 — 그리기는 components/ride_share.tsx(이 상태를 구독한다), 셈 · 글은 lib/ride-share-send.mts.
+// 본체가 타고 가기 엔진의 이어 가기 기록(ride) · 지금 자리(leg) · 끝냄(ended)을 넘긴다. 앱 지도 모드 · 공유 받는 화면에서는 만들지 않는다(앱은 앱이 보낸다).
+//  - 공유 중이면 자리(구간 · 단계 · 붙든 열차)나 길이 바뀔 때 PUT 으로 바로잡는다(서버는 화면이 꺼져도 계획 열차를 따라간다)
+//  - 서버가 끝냈으면(PUT 404 · 만료) 조용히 꺼짐 · 카드에서 타고 가기를 끝내면 DELETE · 도착이면 지우지 않는다(받는 쪽이 「도착했어요」를 30분 본다)
+import type { RideLegState } from '../lib/ride-along.mts';
+import { readShareMade, readShareMine, readShareSaved, SHARE_SAVE_KEY, shareBody, shareErrorText, shareRoute, shareSpotKey, SHARE_TEXT, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
+
+export type ShareStage = 'off' | 'ask' | 'making' | 'on';
+// open: 창(확인 · 공유 중)이 떠 있나 · note: 창 안 안내 한 줄 · url: 들고 있는 링크(다시 읽은 공유는 모를 수 있다 — 그땐 보내기 대신 끄기만)
+// route: 승차표 창의 「출발 → 도착」(lib shareRoute — 타고 가기가 없으면 null)
+export interface ShareState { shown:boolean; stage:ShareStage; open:boolean; note:string | null; url:string | null; expiresAt:number | null; route:ShareRoute | null }
+
+interface Store { getItem(key:string):string | null; setItem(key:string, value:string):void; removeItem(key:string):void }
+export interface RideShareDeps {
+  fetch:typeof fetch; store:Store | null;
+  askLogin:(message:string) => void;   // 로그인 팝업(user/account askLogin — 받기 전이면 받고 연다)
+  share?:(data:{ title:string; text:string; url:string }) => Promise<void>;   // navigator.share(없으면 복사)
+  copy?:(text:string) => Promise<void>;   // navigator.clipboard.writeText
+}
+
+const CHANGE = { 'X-Requested-With': 'syung', 'Content-Type': 'application/json' };   // 서버가 바꾸는 요청에서 확인하는 머리말
+const API = './api/ride/share';
+
+export function createRideShareSend({ fetch: request, store, askLogin, share, copy }:RideShareDeps) {
+  let state:ShareState = { shown: false, stage: 'off', open: false, note: null, url: null, expiresAt: null, route: null };
+  const listeners = new Set<(next:ShareState) => void>();
+  const set = (patch:Partial<ShareState>) => { state = { ...state, ...patch }; for (const listener of listeners) listener(state); };
+
+  let ride:ShareRide | null = null, spot:RideLegState | null = null;
+  let checked = false, checking = false, enabled = false;
+  let sentKey = '', sentLegs:readonly unknown[] | null = null, sending = false, again = false;
+  let expiry:ReturnType<typeof setTimeout> | undefined;
+
+  const save = (saved:ShareSaved | null) => {
+    try { if (saved) store?.setItem(SHARE_SAVE_KEY, JSON.stringify(saved)); else store?.removeItem(SHARE_SAVE_KEY); } catch { /* 못 쓰는 저장소면 이 탭에서만 */ }
+  };
+  const shownNow = () => enabled && !!ride && !!spot;
+  function turnOff() {
+    clearTimeout(expiry); expiry = undefined;
+    save(null); sentKey = ''; sentLegs = null;
+    set({ stage: 'off', url: null, expiresAt: null });
+  }
+  function turnOn(saved:ShareSaved | { url:null; expiresAt:number }) {
+    clearTimeout(expiry);
+    expiry = setTimeout(() => { turnOff(); set({ open: false }); }, Math.max(0, saved.expiresAt * 1000 - Date.now()));
+    set({ stage: 'on', url: saved.url, expiresAt: saved.expiresAt });
+  }
+  async function call(method:string, body?:unknown):Promise<{ status:number; code:string | null; body:unknown }> {
+    try {
+      const reply = await request(API, { method, credentials: 'same-origin', headers: method === 'GET' ? {} : CHANGE, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const data:unknown = reply.status === 204 ? null : await reply.json().catch(() => null);
+      const error = data && typeof data === 'object' ? (data as { error?:{ code?:unknown } }).error : undefined;
+      return { status: reply.status, code: typeof error?.code === 'string' ? error.code : null, body: data };
+    } catch { return { status: 0, code: null, body: null }; }
+  }
+
+  // 처음 타고 가기가 생겼을 때 한 번: 기능이 켜졌나 · 이 회원의 공유가 남았나(다시 띄운 뒤 이어 가기)
+  //  답을 못 받았으면(끊김 · 503) 다음 이어 가기 기록 때 다시 묻는다 — 한 번 실패로 단추가 끝까지 안 나오지 않게
+  async function check() {
+    checking = true;
+    const answer = await call('GET');
+    checking = false;
+    if (answer.status !== 200) return;
+    checked = true;
+    const mine = readShareMine(answer.body);
+    enabled = !!mine?.enabled;
+    const saved = readShareSaved(safeRead(), Date.now() / 1000);
+    if (enabled && mine?.expiresAt && ride) turnOn(saved && saved.expiresAt === mine.expiresAt ? saved : { url: null, expiresAt: mine.expiresAt });
+    else if (saved) save(null);
+    set({ shown: shownNow() });
+  }
+  const safeRead = () => { try { return store?.getItem(SHARE_SAVE_KEY) ?? null; } catch { return null; } };
+
+  // 공유 중이면 바뀐 자리 · 길을 PUT — 보내는 중에 또 바뀌면 끝난 뒤 한 번 더
+  async function sync() {
+    if (state.stage !== 'on' || !ride || !spot) return;
+    const key = shareSpotKey(spot), legs = ride.plan.legs;
+    if (key === sentKey && legs === sentLegs) return;
+    if (sending) { again = true; return; }
+    sending = true; sentKey = key; sentLegs = legs;
+    const answer = await call('PUT', shareBody(ride, spot));
+    sending = false;
+    if (answer.status === 404 || answer.status === 401) { turnOff(); set({ open: false }); return; }   // 서버가 끝냈다(만료 · 도착 · 바꿔 낌) · 로그아웃
+    if (answer.status !== 200) { sentKey = ''; sentLegs = null; }   // 다음 바뀜 때 다시
+    if (again) { again = false; void sync(); }
+  }
+
+  return {
+    get state() { return state; },
+    subscribe(listener:(next:ShareState) => void):() => void { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    // 이어 가기 기록(ui/ride_along remember) — null 은 그만둠 · 도착(공유는 ended 가 정한다)
+    ride(next:ShareRide | null) {
+      ride = next;
+      if (next && !checked && !checking) void check();
+      set({ shown: shownNow(), route: next && shareRoute(next) });
+      void sync();
+    },
+    // 지금 자리(ui/ride_along legState — 그릴 때마다 · 끝나면 null)
+    leg(next:RideLegState | null) {
+      spot = next;
+      if (state.shown !== shownNow()) set({ shown: shownNow() });
+      void sync();
+    },
+    // 카드에서 타고 가기를 끝냄(ui/ride_along ended) · 「다른 길 찾기」로 멈춤(본체 detour) · 로그아웃: 도착이 아니면 서버 공유도 끈다
+    ended(arrived:boolean) {
+      if (state.stage === 'on' && !arrived) void call('DELETE');
+      ride = null; spot = null;
+      turnOff();
+      set({ shown: false, open: false, note: null, route: null });
+    },
+    // 단추: 꺼졌으면 묻기 · 공유 중이면 공유 중 창
+    press() { set({ open: true, note: null, stage: state.stage === 'off' ? 'ask' : state.stage }); },
+    close() { set({ open: false, note: null, stage: state.stage === 'ask' ? 'off' : state.stage }); },
+    async start() {
+      if (state.stage !== 'ask' || !ride || !spot) return;
+      set({ stage: 'making', note: null });
+      const answer = await call('POST', shareBody(ride, spot)), made = answer.status === 201 ? readShareMade(answer.body) : null;
+      if (made) { save(made); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(); return; }
+      if (answer.code === 'login' || answer.status === 401) { set({ stage: 'off', open: false }); askLogin('로그인하면 위치를 공유할 수 있어요'); return; }
+      if (answer.code === 'not_found') enabled = false;   // 기능이 꺼졌다 — 창은 안내를 보여 주고, 닫으면 단추도 없다
+      set({ stage: 'off', shown: shownNow(), note: shareErrorText(answer.status, answer.code) });
+    },
+    // 링크 보내기(누름 안에서 — 휴대폰 공유 창은 누름이 있어야 뜬다): 공유 창 → 안 되면 복사 → 그것도 안 되면 창 안 링크 글을 직접 복사
+    async send() {
+      const url = state.url;
+      if (!url) return;
+      if (share) {
+        try { await share({ ...SHARE_TEXT, url }); return; }
+        catch (error) { if (error instanceof DOMException && error.name === 'AbortError') return; }   // 사용자가 공유 창을 닫음
+      }
+      try { if (!copy) throw Error('복사 없음'); await copy(url); set({ note: '링크를 복사했어요' }); }
+      catch { set({ note: '아래 링크를 길게 눌러 복사해 주세요' }); }
+    },
+    async stop() {
+      if (state.stage !== 'on') return;
+      const answer = await call('DELETE');
+      if (answer.status === 204 || answer.status === 404 || answer.status === 401) { turnOff(); set({ open: false }); }
+      else set({ note: '공유를 끄지 못했어요. 다시 눌러 주세요.' });
+    },
+  };
+}
+export type RideShareSend = ReturnType<typeof createRideShareSend>;

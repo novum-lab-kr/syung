@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Animated, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Sheet } from '../components/Sheet';
-import { endName, findEvents, findStations, mergeHits, ticketTime, type PlaceHit } from '../../../web/lib/place-search.mts';
+import { endName, findEvents, findStations, mergeHits, sharedFromName, ticketTime, type PlaceHit, type PlaceKind } from '../../../web/lib/place-search.mts';
 import type { TicketDraft } from '../account/tickets';
 import { loadStations } from '../data/stations';
 import type { StationInfo } from '../map/bridge';
@@ -21,7 +21,8 @@ import type { LineColors } from './types';
 import { sheetColors } from './webColors';
 
 export type EndKind = 'from' | 'to';
-export interface JourneyEnd { lat: number; lng: number; name?: string }
+// kind: 검색 결과의 종류(카카오 키워드 장소 place · 주소 address — 역 · 행사 · 내 위치 · 지도에서 고른 곳은 없음). 위치 공유 출발 이름은 place 로 고른 출발만
+export interface JourneyEnd { lat: number; lng: number; name?: string; kind?: PlaceKind }
 export type When = { kind: 'now' } | { kind: 'at'; date: Date };
 interface SearchState { which: EndKind; query: string; fixed: { end: EndKind; name: string } | null }
 // 경로를 찾기 직전 화면(웹 journey-ui 의 routeBack · trail · originStation 과 같은 차례): 반대쪽 검색 → 고른 곳 시트 → 시작한 역 시트. 접은 목록의 ‹ 가 여기로 간다
@@ -50,7 +51,7 @@ interface Props {
   clearRoute(): void;
   onClose(): void;
   // 펼친 카드의 「이 길로 출발」(지금 지도에 보인 경로로 타고 가기 · to = 도착지 이름) · 「승차권 등록」(발권 화면을 채워 연다)
-  onRide(to: string, from: string): void;   // from: 시트에 보인 출발 이름
+  onRide(to: string, from: string, sharedFrom: string | null): void;   // from: 시트에 보인 출발 이름 · sharedFrom: 위치 공유에 싣는 출발 이름(web/lib/place-search sharedFromName — 키워드 장소로 고른 출발만 · 아니면 null)
   onTicket(draft: TicketDraft): void;
   // 안드로이드 뒤로 키가 모서리 ‹ · ✕ 와 같은 한 단계를 밟게 시트가 그 함수를 걸어 둔다(닫히면 null)
   backKeyRef: { current: (() => void) | null };
@@ -324,7 +325,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const name = endName(hit);
     const other = which === 'from' ? 'to' : 'from';
     if (stage === 'picked' && placeHit) setTrail({ hit: placeHit, search });
-    picked.current = { ...picked.current, [which]: { lat: hit.lat, lng: hit.lng, name } };
+    picked.current = { ...picked.current, [which]: { lat: hit.lat, lng: hit.lng, name, ...(hit.kind ? { kind: hit.kind } : {}) } };
     if (which === 'to' && here) {
       picked.current.from = null;
       const now = { from: '내 위치', to: name };
@@ -343,7 +344,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const fixedEnd = picked.current[fixed.end];
     if (fixedEnd && Math.abs(fixedEnd.lat - hit.lat) < 0.0003 && Math.abs(fixedEnd.lng - hit.lng) < 0.0003) { setNotice('출발과 도착이 같아요'); return; }
     const name = endName(hit);
-    picked.current[search.which] = { lat: hit.lat, lng: hit.lng, name };
+    picked.current[search.which] = { lat: hit.lat, lng: hit.lng, name, ...(hit.kind ? { kind: hit.kind } : {}) };
     const now = { ...texts, [search.which]: name };
     setTexts(now);
     void go(now, when);
@@ -527,7 +528,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const to = last?.to.trim();
     if (!last || !plan || !to) return;
     if (last.selected !== index) pick(index);
-    onRide(to, last.from);
+    onRide(to, last.from, sharedFromName(last.from, last.picked.from));
   }
   // 「승차권 등록」: 출발(고른 곳 · 아니면 지금 내 위치) · 도착 · 가까운 5분 시각으로 발권 화면을 연다(웹 journey-ui ticket)
   function ticket(index: number) {

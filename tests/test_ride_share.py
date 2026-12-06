@@ -1,0 +1,339 @@
+"""타고 가기 위치 공유 링크(services/ride_share.py · routes/ride_share.py · store ride_shares).
+
+회원 DB 는 임시 파일, 열차 자료는 가짜(바깥을 부르지 않는다). 시각은 2026-12-01 08:00 KST 부터.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import tempfile
+import unittest
+from datetime import datetime
+from email.message import Message
+from pathlib import Path
+from typing import Any
+
+from server.clock import KST
+from server.config import RideShareConfig
+from server.routes import ride_share as share_routes
+from server.services import ride_share as shares
+from server.store.members import MemberStore
+from test_ride_activity import FakeView, plan, train
+
+T0 = datetime(2026, 12, 1, 8, 0, tzinfo=KST).timestamp()
+
+
+def at(hour: int, minute: int, second: int = 0) -> float:
+    return datetime(2026, 12, 1, hour, minute, second, tzinfo=KST).timestamp()
+
+
+def body(**more: Any) -> dict[str, Any]:
+    return {"to": "회사", "plan": plan(), **more}
+
+
+class Box:
+    """임시 회원 DB + 공유 서비스(시계 · 열차 자료는 손으로 돌린다)."""
+
+    def __init__(self, folder: str, config: RideShareConfig | None = None) -> None:
+        self.now = T0
+        self.view = FakeView([])
+        self.store = MemberStore(Path(folder) / "members.sqlite3")
+        self.user, _ = self.store.find_or_create_user("kakao", "42", "민지", int(T0))
+        self.other, _ = self.store.find_or_create_user("kakao", "43", "도윤", int(T0))
+        self.config = config or RideShareConfig(base_url="https://map.syung.test")
+        self.service = self.fresh()
+
+    def fresh(self) -> shares.RideShareService:
+        """같은 DB 로 새 서비스(서버를 다시 켠 것과 같다)."""
+        return shares.RideShareService(self.store, self.config, rail=lambda lines: self.view, clock=lambda: self.now)
+
+    def row(self, share_id: str) -> dict[str, Any] | None:
+        return self.store.ride_share(shares.share_hash(share_id))
+
+
+class ShareTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.box = Box(self.folder.name)
+
+    def test_create_and_follow_without_coordinates(self):
+        box = self.box
+        made = box.service.create(box.user, "민지", body())
+        self.assertRegex(made["id"], r"^[A-Za-z0-9_-]{22}$")
+        self.assertEqual(made["url"], f"https://map.syung.test/s/{made['id']}")
+        self.assertEqual(made["expiresAt"], round(T0 + 3 * 3600))
+        first = box.service.view(made["id"], "1.1.1.1")
+        self.assertEqual(first, {"ok": True, "status": "walk", "name": "민지", "from": None, "to": "회사", "vehicle": None, "line": None, "train": None,
+                                 "now": None, "next": None, "stopsLeft": None, "transfer": None, "stations": None,
+                                 "board": {"station": "역삼", "line": "2호선", "vehicle": "subway"}, "arrivesAt": round(at(8, 17)),
+                                 "live": False})
+        # 링크 번호는 해시로만 · 맡긴 길에는 좌표(path)가 없다
+        with sqlite3.connect(box.store.path) as db:
+            stored = db.execute("SELECT id_hash, request FROM ride_shares").fetchall()
+        self.assertEqual(stored[0][0], shares.share_hash(made["id"]))
+        self.assertNotIn(made["id"], json.dumps(stored))
+        self.assertNotIn("path", stored[0][1])
+        self.assertNotIn("127.0", stored[0][1])
+
+        box.now = at(8, 9, 30)
+        box.view.rows = [train("2233", "역삼", "도착")]
+        box.service.tick()
+        waiting = box.service.view(made["id"])
+        self.assertEqual((waiting["status"], waiting["vehicle"], waiting["line"], waiting["train"], waiting["now"], waiting["stopsLeft"]),
+                         ("wait", "subway", "2호선", "2233", "역삼", 2))
+        self.assertEqual((waiting["stations"], waiting["board"]), (["역삼", "강남", "교대"], None))   # 탄 역 → 내릴 역 이름만
+
+        box.now = at(8, 10, 20)
+        box.view.rows = [train("2233", "역삼", "출발")]
+        box.service.tick()
+        riding = box.service.view(made["id"])
+        self.assertEqual((riding["status"], riding["now"], riding["next"], riding["stopsLeft"], riding["live"]), ("ride", "역삼", "강남", 2, True))
+        self.assertEqual(riding["stations"], ["역삼", "강남", "교대"])
+        box.view.station_name = lambda station: None if station == 2 else "역삼"   # type: ignore[method-assign]
+        self.assertIsNone(box.service.view(made["id"])["stations"], "이름을 하나라도 모르면 목록 없이(번호를 내지 않는다)")
+        del box.view.station_name
+
+        box.now = at(8, 12)
+        box.view.rows = [train("2233", "교대", "진입")]
+        box.service.tick()
+        self.assertEqual(box.service.view(made["id"])["stopsLeft"], 1)
+
+        box.view.rows = []   # 탄 열차가 자료에서 빠지면 바로 live false(마지막 역 표시는 그대로)
+        box.now = at(8, 12, 15)
+        box.service.tick()
+        lost = box.service.view(made["id"])
+        self.assertEqual((lost["status"], lost["now"], lost["live"]), ("ride", "강남", False))
+
+    def test_from_name(self):
+        box = self.box
+        made = box.service.create(box.user, "민지", body(**{"from": "  스타벅스 역삼점 "}))
+        self.assertEqual(box.service.view(made["id"])["from"], "스타벅스 역삼점")
+        self.assertEqual(box.fresh().view(made["id"])["from"], "스타벅스 역삼점", "다시 켜도 DB 에서 읽는다")
+        box.service.update(box.user, body())   # 바로잡기 본문에 없으면 null(다른 길로 바꿨을 때 옛 출발이 남지 않게)
+        self.assertIsNone(box.service.view(made["id"])["from"])
+        box.service.update(box.user, body(**{"from": " "}))
+        self.assertIsNone(box.service.view(made["id"])["from"])
+        for bad in (3, ["역삼"], "가" * 101):
+            with self.assertRaises(shares.RideShareError) as wrong:
+                box.service.create(box.user, "민지", body(**{"from": bad}))
+            self.assertEqual((wrong.exception.status, wrong.exception.code), (400, "bad_request"))
+
+    def test_arrival_shows_then_ends(self):
+        box = self.box
+        made = box.service.create(box.user, "민지", body())
+        box.now = at(8, 30)   # 열차 자료 없이 계획 시각으로 — 내린 뒤 걷기는 내린 때부터 센다
+        self.assertEqual(box.service.tick(), 0)
+        self.assertEqual(box.service.view(made["id"])["status"], "walk")
+        box.now = at(8, 33)
+        self.assertEqual(box.service.tick(), 1)
+        self.assertEqual(box.service.view(made["id"]), {"ok": True, "status": "arrived", "name": "민지", "arrivedAt": round(at(8, 33))})
+        self.assertEqual(box.service.count(), 0)
+        self.assertEqual(box.row(made["id"])["end_reason"], "arrived")
+        self.assertEqual(box.row(made["id"])["request"], "", "끝나면 맡긴 길을 지운다")
+        box.now = at(9, 4)
+        self.assertEqual(box.service.view(made["id"]), {"ok": True, "status": "ended"})
+
+    def test_expires_after_three_hours_and_prunes(self):
+        box = self.box
+        made = box.service.create(box.user, "민지", body())
+        box.now = T0 + 3 * 3600
+        self.assertEqual(box.service.view(made["id"]), {"ok": True, "status": "ended"}, "차례가 아직 안 돌아도 3시간이면 끝")
+        self.assertEqual(box.service.tick(), 1)
+        self.assertEqual(box.row(made["id"])["end_reason"], "expired")
+        self.assertEqual(box.service.view(made["id"]), {"ok": True, "status": "ended"})
+        box.now = T0 + 3 * 3600 + 86400 + 1
+        box.service.tick()
+        self.assertIsNone(box.row(made["id"]), "끝난 줄은 하루 뒤 지운다")
+
+    def test_stop_replace_and_unknown_look_the_same(self):
+        box = self.box
+        first = box.service.create(box.user, "민지", body())
+        second = box.service.create(box.user, "민지", body())
+        self.assertEqual(box.row(first["id"])["end_reason"], "replaced")
+        self.assertEqual(box.service.count(), 1)
+        ended = box.service.view(first["id"])
+        self.assertEqual(ended, {"ok": True, "status": "ended"})
+        self.assertEqual(box.service.view("A" * 22), ended)
+        self.assertEqual(box.service.view("짧다"), ended)
+        self.assertEqual(box.service.mine(box.user)["share"], {"createdAt": round(T0), "expiresAt": round(T0 + 3 * 3600)})
+        self.assertEqual(box.service.mine(None), {"enabled": True, "share": None})
+        self.assertFalse(box.service.stop(box.other), "남의 공유는 못 끈다")
+        self.assertTrue(box.service.stop(box.user))
+        self.assertEqual(box.service.view(second["id"]), ended)
+        self.assertEqual(box.row(second["id"])["end_reason"], "stopped")
+        self.assertIsNone(box.service.mine(box.user)["share"])
+        self.assertFalse(box.service.stop(box.user))
+
+    def test_update_corrects_my_share(self):
+        box = self.box
+        with self.assertRaises(shares.RideShareError) as missing:
+            box.service.update(box.user, body())
+        self.assertEqual((missing.exception.status, missing.exception.code), (404, "not_found"))
+        made = box.service.create(box.user, "민지", body())
+        box.now = at(8, 9, 30)
+        self.assertEqual(box.service.update(box.user, body(leg=1, step="wait", trainNo="2:3311")), {"ok": True, "expiresAt": round(T0 + 3 * 3600)})
+        fixed = box.service.view(made["id"])
+        self.assertEqual((fixed["status"], fixed["train"]), ("wait", "3311"))
+        with self.assertRaises(shares.RideShareError) as bad:
+            box.service.update(box.user, {"to": "회사", "plan": {"legs": []}})
+        self.assertEqual(bad.exception.code, "bad_request")
+
+    def test_restart_reloads_from_db(self):
+        box = self.box
+        made = box.service.create(box.user, "민지", body())
+        box.now = at(8, 10, 20)
+        box.view.rows = [train("2233", "역삼", "출발")]
+        box.service.tick()
+        again = box.fresh()
+        view = again.view(made["id"])
+        self.assertEqual(again.count(), 1)
+        self.assertEqual((view["status"], view["name"], view["train"], view["stopsLeft"]), ("ride", "민지", "2233", 2))
+        self.assertIsNone(again.mine(box.other)["share"])
+        self.assertIsNotNone(again.mine(box.user)["share"])
+
+    def test_account_deletion_removes_share(self):
+        box = self.box
+        made = box.service.create(box.user, "민지", body())
+        box.store.delete_user(box.user, int(box.now))
+        box.service.tick()
+        self.assertEqual(box.service.count(), 0)
+        self.assertEqual(box.service.view(made["id"]), {"ok": True, "status": "ended"})
+        self.assertIsNone(box.row(made["id"]))
+        with self.assertRaises(shares.RideShareError) as gone:
+            box.service.create(box.user, "민지", body())
+        self.assertEqual(gone.exception.code, "login")
+
+    def test_transfer_and_bus(self):
+        box = self.box
+        bus = {"type": "bus", "route": "146", "from": "교대역", "to": "서울역", "toward": "상계동", "departs": "08:20", "arrives": "08:50"}
+        two = plan()
+        two["legs"] = [*two["legs"][:2], {"type": "walk", "seconds": 120, "label": "교대역 정류장까지"}, bus, {"type": "walk", "seconds": 60}]
+        made = box.service.create(box.user, "민지", {"to": "회사", "plan": two})
+        self.assertEqual(box.service.view(made["id"])["transfer"], {"station": "교대", "line": "146", "vehicle": "bus"})
+        box.now = at(8, 17)   # 열차 자료 없이 계획 시각(+2분 여유)으로 — 교대에서 내려 정류장까지 걷는 중
+        box.service.tick()
+        walking = box.service.view(made["id"])
+        self.assertEqual((walking["status"], walking["stations"], walking["board"]),
+                         ("walk", None, {"station": "교대역", "line": "146", "vehicle": "bus"}))
+        box.now = at(8, 25)
+        box.service.tick()
+        on_bus = box.service.view(made["id"])
+        self.assertEqual((on_bus["status"], on_bus["vehicle"], on_bus["train"], on_bus["stopsLeft"], on_bus["transfer"], on_bus["live"]),
+                         ("ride", "bus", None, None, None, False))
+
+    def test_limits(self):
+        box = self.box
+        for _ in range(shares.NEW_PER_USER):
+            box.service.create(box.user, "민지", body())
+        with self.assertRaises(shares.RideShareError) as many:
+            box.service.create(box.user, "민지", body())
+        self.assertEqual((many.exception.status, many.exception.code), (429, "limit"))
+        box.service.create(box.other, "도윤", body())   # 다른 사람은 된다
+        box.now += 3600
+        made = box.service.create(box.user, "민지", body())   # 1시간 뒤 다시 된다
+
+        for _ in range(shares.VIEW_PER_MINUTE):
+            box.service.view(made["id"], "2.2.2.2")
+        with self.assertRaises(shares.RideShareError):
+            box.service.view(made["id"], "2.2.2.2")
+        self.assertEqual(box.service.view(made["id"], "3.3.3.3")["status"], "walk")
+        box.now += 60
+        for _ in range(shares.MISS_PER_WINDOW):
+            box.service.view("B" * 22, "4.4.4.4")
+            box.now += 1
+        with self.assertRaises(shares.RideShareError):
+            box.service.view("B" * 22, "4.4.4.4")
+        box.now += shares.MISS_WINDOW
+        self.assertEqual(box.service.view("B" * 22, "4.4.4.4")["status"], "ended")
+
+    def test_concurrent_cap(self):
+        box = self.box
+        users = [box.store.find_or_create_user("kakao", f"u{index}", "손님", int(T0))[0] for index in range(shares.MAX_SHARES)]
+        for index, user in enumerate(users):
+            box.now = T0 + index * 2   # 1분에 30 — 1분 한도에 걸리지 않게 띄운다
+            box.service.create(user, "손님", body())
+        with self.assertRaises(shares.RideShareError) as full:
+            box.service.create(box.user, "민지", body())
+        self.assertEqual(full.exception.code, "limit")
+        box.service.create(users[0], "손님", body())   # 제 공유를 바꿔 끼우는 것은 된다
+
+    def test_disabled(self):
+        folder = Path(self.folder.name, "off")
+        folder.mkdir()
+        box = Box(str(folder), RideShareConfig(enabled=False))
+        with self.assertRaises(shares.RideShareError) as off:
+            box.service.create(box.user, "민지", body())
+        self.assertEqual((off.exception.status, off.exception.code), (404, "not_found"))
+        self.assertEqual(box.service.view("A" * 22), {"ok": True, "status": "ended"})
+        self.assertEqual(box.service.mine(box.user), {"enabled": False, "share": None})
+        self.assertFalse(shares.RideShareService(box.store, RideShareConfig(), members_on=lambda: False).enabled)
+
+
+class FakeMembers:
+    enabled = True
+
+    def user_id(self, token: str | None) -> int | None:
+        return {"good": 1}.get(token or "")
+
+    def me(self, user_id: int) -> dict[str, Any] | None:
+        return {"id": user_id, "name": "민지"} if user_id == 1 else None
+
+
+def headers(token: str | None = "good", csrf: bool = True) -> Message:
+    found = Message()
+    if token:
+        found["Authorization"] = f"Bearer {token}"
+    if csrf:
+        found["X-Requested-With"] = "syung"
+    return found
+
+
+class RouteTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.box = Box(self.folder.name)
+        self.assertEqual(self.box.user, 1)
+
+    def call(self, method: str, path: str, raw: bytes | None = b"", **head: Any) -> tuple[int, Any]:
+        response = share_routes.handle(lambda: self.box.service, lambda: FakeMembers(), method, path, headers(**head),  # type: ignore[arg-type,return-value]
+                                       lambda limit: raw, "5.5.5.5")
+        assert response is not None
+        return response.status, json.loads(response.body) if response.body else None
+
+    def test_flow(self):
+        self.assertEqual(self.call("GET", "/api/ride/share"), (200, {"enabled": True, "share": None}))
+        status, made = self.call("POST", "/api/ride/share", json.dumps(body()).encode())
+        self.assertEqual(status, 201)
+        self.assertEqual(self.call("GET", "/api/ride/share")[1]["share"]["expiresAt"], made["expiresAt"])
+        self.assertEqual(self.call("GET", "/api/ride/share", token=None), (200, {"enabled": True, "share": None}))
+        status, seen = self.call("GET", f"/api/ride/share/{made['id']}", token=None, csrf=False)   # 받는 사람은 로그인 · 머리말 없이
+        self.assertEqual((status, seen["status"], seen["name"]), (200, "walk", "민지"))
+        self.assertEqual(self.call("GET", f"/ride/share/{made['id']}?t=1", token=None)[1]["status"], "walk")
+        self.assertEqual(self.call("PUT", "/api/ride/share", json.dumps(body(trainNo="3311")).encode())[0], 200)
+        self.assertEqual(self.call("DELETE", "/api/ride/share"), (204, None))
+        self.assertEqual(self.call("GET", f"/api/ride/share/{made['id']}", token=None)[1], {"ok": True, "status": "ended"})
+        self.assertEqual(self.call("DELETE", "/api/ride/share")[0], 204)   # 없어도 204
+        self.assertEqual(self.call("PUT", "/api/ride/share", json.dumps(body()).encode())[1]["error"]["code"], "not_found")
+
+    def test_errors(self):
+        good = json.dumps(body()).encode()
+        self.assertEqual(self.call("POST", "/api/ride/share", good, token=None)[1]["error"]["code"], "login")
+        self.assertEqual(self.call("POST", "/api/ride/share", good, token="bad")[0], 401)
+        self.assertEqual(self.call("POST", "/api/ride/share", good, csrf=False)[1]["error"]["code"], "forbidden")
+        self.assertEqual(self.call("DELETE", "/api/ride/share", csrf=False)[0], 403)
+        self.assertEqual(self.call("POST", "/api/ride/share", None)[0], 413)
+        self.assertEqual(self.call("POST", "/api/ride/share", b"{")[0], 400)
+        self.assertEqual(self.call("POST", "/api/ride/share", b"{}")[1]["error"]["code"], "bad_request")
+        self.assertEqual(self.call("POST", f"/api/ride/share/{'A' * 22}", good)[0], 404)
+        self.assertEqual(self.call("GET", "/api/ride/share/a/b")[0], 404)
+        self.assertIsNone(share_routes.handle(lambda: self.box.service, lambda: FakeMembers(), "GET", "/api/ride/activity",  # type: ignore[arg-type,return-value]
+                                              headers(), lambda limit: b""))
+        self.box.service.config = RideShareConfig(enabled=False)
+        self.assertEqual(self.call("POST", "/api/ride/share", good)[1]["error"]["code"], "not_found")
+        self.assertEqual(self.call("GET", "/api/ride/share")[1], {"enabled": False, "share": None})
+
+
+if __name__ == "__main__":
+    unittest.main()

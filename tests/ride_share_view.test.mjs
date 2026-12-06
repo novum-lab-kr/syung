@@ -1,0 +1,147 @@
+// 위치 공유 받는 화면 셈(web/lib/ride-share.mts): 주소 번호 · 서버 답 확인 · 타고 가기 카드(RideCardView) 그릴 거리
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readShareReply, shareCard, shareDevice, shareIdFromHash, shareSettled, shareStoreLinks, shareEndedView, shareWhere, SYUNG_APP_STORE } from '../web/lib/ride-share.mts';
+
+const ID = 'AbCdEfGhIjKlMnOpQrSt_-';
+const INPUT = { image: 'syung.png', flip: false, colorOf: line => line === '2호선' ? '#00a84d' : undefined };
+// 서버 답(server/services/ride_share.py share_view 모양 — 늘 모든 키가 있다)
+const RIDE = {
+  ok: true, status: 'ride', name: '민지', to: '잠실', vehicle: 'subway', line: '2호선', train: '2241',
+  now: '역삼', next: '강남', stopsLeft: 2, transfer: { station: '교대', line: '3호선', vehicle: 'subway' },
+  stations: ['선릉', '역삼', '강남', '교대'], board: null, arrivesAt: null, live: true, from: null,
+};
+const read = body => readShareReply(body);
+const plain = said => said.map(part => typeof part === 'string' ? part : part.text).join('');
+// 목록을 한 줄 글로: 역 = 이름(표) · 점선 = ┊ · 구간 줄 = [글] · 새싹이 칸 = *
+const lineup = list => list.rows.map((row, order) => {
+  const here = order === list.at ? '*' : '';
+  if (row.kind === 'gap') return '┊';
+  if (row.kind === 'leg') return `${here}[${row.text}]`;
+  return `${here}${row.name}${row.tag ? `(${row.tag})` : row.off ? '(off)' : ''}`;
+}).join(' ');
+
+test('주소 #share= 에서 공유 번호(22자)만 읽는다', () => {
+  assert.equal(shareIdFromHash(`#share=${ID}`), ID);
+  assert.equal(shareIdFromHash(`#debug&share=${ID}`), ID);
+  assert.equal(shareIdFromHash(`#share=${ID}&fps`), ID);
+  assert.equal(shareIdFromHash('#share=short'), null);
+  assert.equal(shareIdFromHash(`#share=${ID}x`), null);
+  assert.equal(shareIdFromHash(`#reshare=${ID}`), null);
+});
+
+test('모르는 답은 null · 도착 · 끝이면 묻기를 멈춘다 · 역 목록은 이름 둘 이상만', () => {
+  assert.equal(read(null), null);
+  assert.equal(read({ status: 'flying' }), null);
+  assert.equal(shareSettled(read({ ok: true, status: 'ended' })), true);
+  assert.equal(shareSettled(read({ ok: true, status: 'arrived', name: '민지', arrivedAt: 1 })), true);
+  assert.equal(shareSettled(read(RIDE)), false);
+  assert.equal(read({ ...RIDE, stations: ['역삼'] }).stations, null);
+  assert.equal(read({ ...RIDE, stations: ['역삼', 3] }).stations, null);
+  assert.deepEqual(read({ ...RIDE, status: 'walk', board: { station: '역삼', line: '2호선', vehicle: 'subway' } }).board, { station: '역삼', line: '2호선', vehicle: 'subway' });
+});
+
+test('이번 역 자리 = 역 목록 길이 - 1 - 남은 정거장(타는 중) · 기다리는 중은 탄 역', () => {
+  assert.deepEqual(shareWhere(read(RIDE)), { now: '역삼', next: '강남' });
+  assert.deepEqual(shareWhere(read({ ...RIDE, stopsLeft: 0 })), { now: '교대', next: null });
+  assert.deepEqual(shareWhere(read({ ...RIDE, status: 'wait', now: '선릉', stopsLeft: 3 })), { now: '선릉', next: null });
+  // 역 목록이 없으면 서버 now · next 그대로
+  assert.deepEqual(shareWhere(read({ ...RIDE, stations: null })), { now: '역삼', next: '강남' });
+  assert.equal(read({ ...RIDE, from: '  ' }).from, '  ', '서버가 공백을 null 로 바꾼다 — 받는 쪽은 글이면 그대로');
+  assert.equal(read({ ...RIDE, from: 3 }).from, null);
+});
+
+test('지하철 타는 중: 출발 ┊ 구간 역 모두(이번 역에 새싹이) ┊ 갈아타기 ┊ 도착', () => {
+  const card = shareCard(read(RIDE), INPUT);
+  assert.equal(card.watch, true);
+  assert.equal(card.title, '민지님은 교대에서 내려요');
+  const { list, talk } = card.info;
+  assert.equal(lineup(list), '출발 ┊ 선릉 *역삼 강남 교대(off) ┊ [3호선 갈아타기] ┊ 잠실(도착)');
+  assert.deepEqual(list.me, { image: 'syung.png', flip: false });
+  assert.equal(list.note, undefined, '타는 중은 「지금 여기예요」 그대로');
+  assert.equal(list.rows.find(row => row.name === '선릉').color, '#00a84d');
+  assert.equal(list.rows.some(row => row.marks), false, '지도가 없어 열차 그림은 없다');
+  assert.equal(plain(talk.title), '민지님은 교대에서 내려요');
+  assert.equal(plain(talk.sub), '아직 2정거장 남았어요. 잠실까지 가는 중이에요');
+  assert.equal(plain(talk.todo), '내리면 3호선으로 갈아타요');
+  // 출발 이름(검색한 장소)이 오면 맨 위 칸 이름 · 갈아탈 것이 없으면 내릴 역 「여기서 내려요」
+  assert.equal(lineup(shareCard(read({ ...RIDE, from: '스타벅스 역삼점', transfer: null }), INPUT).info.list), '스타벅스 역삼점(출발) ┊ 선릉 *역삼 강남 교대(여기서 내려요) ┊ 잠실(도착)');
+});
+
+test('한 정거장 남으면 「다음 역에서 내려요!」 · 이름이 비면 「친구는」', () => {
+  const card = shareCard(read({ ...RIDE, name: '', stopsLeft: 1, transfer: null }), INPUT);
+  assert.equal(card.title, '친구는 교대에서 내려요');
+  assert.deepEqual(card.info.talk.sub, [{ text: '다음 역에서 내려요!', mark: 'star' }]);
+  assert.equal(card.info.talk.todo, null);
+});
+
+test('기다리는 중 = 탈 역 · 걷는 중 = 걸어가는 곳 · 버스 · 실시간 아님', () => {
+  const wait = shareCard(read({ ...RIDE, status: 'wait', now: '선릉', stopsLeft: 3 }), INPUT);
+  assert.equal(wait.title, '민지님은 선릉역에서 2호선 기다리는 중');
+  assert.equal(lineup(wait.info.list), '출발 ┊ *선릉 역삼 강남 교대(off) ┊ [3호선 갈아타기] ┊ 잠실(도착)');
+  assert.equal(wait.info.list.note, '여기서 기다려요');
+  const walking = { ...RIDE, status: 'walk', vehicle: null, line: null, train: null, now: null, next: null, stopsLeft: null, stations: null };
+  const walk = shareCard(read({ ...walking, board: { station: '역삼', line: '2호선', vehicle: 'subway' } }), INPUT);
+  assert.equal(walk.title, '민지님은 역삼역으로 걷는 중');
+  assert.equal(walk.sub, '2호선 탈 예정 · 잠실까지 가는 중');
+  assert.equal(lineup(walk.info.list), '출발(역삼역까지 걷는 중) ┊ *역삼 교대(off) ┊ [3호선 갈아타기] ┊ 잠실(도착)');
+  assert.equal(walk.info.list.note, '여기로 걷는 중');
+  assert.equal(lineup(shareCard(read({ ...walking, transfer: null, board: { station: '교대', line: '472', vehicle: 'bus' } }), INPUT).info.list), '출발(교대 정류장까지 걷는 중) ┊ *교대 ┊ 잠실(도착)');
+  const last = shareCard(read({ ...walking, transfer: null, board: null }), INPUT);
+  assert.equal(last.title, '민지님은 걷는 중이에요');
+  assert.equal(lineup(last.info.list), '출발(잠실까지 걷는 중) ┊ *잠실(도착)');
+  const bus = shareCard(read({ ...RIDE, vehicle: 'bus', line: '472', train: null, now: '교대역', next: '강남역', stopsLeft: 3, stations: null, transfer: null, live: false }), INPUT);
+  assert.equal(bus.title, '민지님은 472번 타는 중');
+  assert.equal(bus.sub, '강남역에서 내려요 · 잠실까지 가는 중');
+  assert.equal(bus.say, null);
+  assert.equal(lineup(bus.info.list), '출발 ┊ *교대역 강남역(여기서 내려요) ┊ 잠실(도착)');
+  assert.equal(shareCard(read({ ...RIDE, live: false }), INPUT).say, '실시간이 아니라 예정 시각으로 보여요');
+});
+
+test('받는 중 · 받기 실패 · 도착 · 끝 — 같은 목록 틀', () => {
+  assert.equal(shareCard(null, INPUT).title, '친구 위치를 받는 중이에요');
+  assert.equal(lineup(shareCard(null, INPUT).info.list), '출발 ┊ 도착');
+  assert.equal(shareCard(null, INPUT, true).title, '잠시 위치를 못 받았어요');
+  assert.equal(shareCard(read(RIDE), INPUT, true).say, '잠시 위치를 못 받았어요 · 곧 다시 받아요');
+  const arrived = shareCard(read({ ok: true, status: 'arrived', name: '민지', arrivedAt: null }), INPUT);
+  assert.equal(arrived.title, '민지님 슝 도착!');
+  assert.equal(lineup(arrived.info.list), '출발 ┊ *도착');
+  assert.equal(arrived.info.list.note, '슝 도착!');
+  const ended = shareCard(read({ ok: true, status: 'ended' }), INPUT);
+  assert.equal(ended.title, '위치 공유가 끝났어요');
+  assert.equal(ended.watch, true);
+  assert.equal(ended.info.list.at, -1);
+  assert.equal(ended.info.list.me, undefined);
+});
+
+// 끝난 화면의 「슝 앱 받기」(2026-12-05 사용자 — 스토어 주소는 출시 뒤 채움). 시험 주소는 가짜(example.com)
+test('슝 앱 받기 — 기기에 맞는 스토어 · 빈 주소는 단추 없음 · 끝난 화면', () => {
+  const STORE = { ios: 'https://example.com/ios', android: 'https://example.com/android' };
+  assert.equal(shareDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'), 'ios');
+  assert.equal(shareDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5), 'ios', 'iPadOS 는 맥처럼 대지만 터치가 있다');
+  assert.equal(shareDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0), 'desktop');
+  assert.equal(shareDevice('Mozilla/5.0 (Linux; Android 15; SM-S928N) KAKAOTALK'), 'android');
+  assert.equal(shareDevice('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'desktop');
+  assert.deepEqual(shareStoreLinks('ios', STORE), [{ store: 'ios', label: '슝 앱 받기', href: STORE.ios }]);
+  assert.deepEqual(shareStoreLinks('android', STORE), [{ store: 'android', label: '슝 앱 받기', href: STORE.android }]);
+  assert.deepEqual(shareStoreLinks('desktop', STORE).map(link => link.label), ['App Store에서 받기', 'Google Play에서 받기']);
+  assert.deepEqual(shareStoreLinks('desktop', { ios: '', android: STORE.android }).map(link => link.href), [STORE.android], '빈 쪽은 안 그린다');
+  assert.deepEqual(shareStoreLinks('ios', { ios: '', android: STORE.android }), [], 'iPhone 인데 App Store 주소가 없으면 없음');
+  // 지금은 출시 전이라 주소가 비어 단추가 없다(출시 뒤 채우면 이 줄을 고친다)
+  assert.deepEqual(SYUNG_APP_STORE, { ios: '', android: '' });
+  assert.deepEqual(shareStoreLinks('desktop'), []);
+  // 끝남은 타고 가기 카드 대신 끝난 화면 하나(shareEndedView) — 글은 있는 문구만 · 스토어가 없으면 출시 예정 한 줄
+  const ended = shareEndedView({ image: 'sprout-left.webp', flip: false, stores: shareStoreLinks('desktop', STORE) });
+  assert.equal(ended.title, '위치 공유가 끝났어요');
+  assert.deepEqual(ended.stores.map(link => link.href), [STORE.ios, STORE.android]);
+  assert.equal(ended.soon, null, '단추가 있으면 출시 예정 줄은 없다');
+  assert.equal(ended.intro.tag, '어디쯤이슝?');
+  // 소개는 짧게 — 소개 사이트 기능 셋(제목 · 설명 첫 문장)만 · 큰 사진 · 모드 · 캐릭터 묶음은 없다
+  assert.deepEqual(ended.intro.features.map(feature => feature.title), ['열차가 지금 어디쯤인지 보여요', '어디로 갈지만 정하세요', '승차권 — 자주 타는 길을, 타는 시각에 맞춰']);
+  assert.deepEqual(ended.intro.features.map(feature => feature.icon), ['train', 'route', 'ticket']);
+  assert.deepEqual(Object.keys(ended.intro), ['tag', 'head', 'features']);
+  const none = shareEndedView({ image: 'sprout-left.webp', flip: false, stores: shareStoreLinks('ios') });
+  assert.deepEqual(none.stores, []);
+  assert.equal(none.soon, '앱 출시 예정 · 지금은 웹에서 쓸 수 있어요');
+  assert.equal(none.web.href, '/');
+});

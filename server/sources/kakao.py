@@ -8,7 +8,9 @@ from typing import Any
 
 
 def search_places(key: str, query: str, near: tuple[float, float] | None = None) -> list[dict[str, Any]]:
-    """Kakao keyword search, then address search: [{name, address, lat, lng}]."""
+    """Kakao keyword search, then address search: [{name, address, lat, lng, kind}].
+    kind 는 결과를 받은 검색 주소로 가른다 — keyword.json(키워드로 장소 검색)이면 "place", address.json(주소 검색)이면 "address"
+    (위치 공유가 출발 이름을 장소일 때만 싣는다 — 주소는 집 주소일 수 있다)."""
     if not key:
         raise RuntimeError("KAKAO_REST_KEY 가 설정되지 않았어요")
     out: list[dict[str, Any]] = []
@@ -23,7 +25,7 @@ def search_places(key: str, query: str, near: tuple[float, float] | None = None)
         for d in docs:
             out.append({"name": d.get("place_name") or d.get("address_name"),
                         "address": d.get("road_address_name") or d.get("address_name") or "",
-                        "lat": float(d["y"]), "lng": float(d["x"])})
+                        "lat": float(d["y"]), "lng": float(d["x"]), "kind": "place" if kind == "keyword" else "address"})
         if out:
             break
     return out

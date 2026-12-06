@@ -3,9 +3,11 @@ export interface PlaceLine { name:string; color:string }
 // 목록 한 줄. lines 가 있으면 역(노란 칸 · 노선 칩), event 가 있으면 오늘 문화행사(분류 색 핀+별 칸 · 분류 · 장소), 둘 다 없으면 장소(핀 칸 · 주소)
 // event.i 는 행사 층이 받아 둔 응답 events 의 자리(누르면 그 행사 모달 — 본체가 이름으로 한 번 더 맞춰 본다)
 export interface PlaceEvent { i:number; kind:string; venue:string }
-export interface PlaceHit { name:string; address?:string; lat:number; lng:number; lines?:PlaceLine[]; stationId?:number; metres?:number; event?:PlaceEvent }
+// kind: /api/place 결과의 종류(카카오 키워드 장소 place · 주소 address — server/sources/kakao.py). 위치 공유에 출발 이름을 싣는지 가른다(place 만)
+export type PlaceKind = 'place' | 'address';
+export interface PlaceHit { name:string; address?:string; lat:number; lng:number; lines?:PlaceLine[]; stationId?:number; metres?:number; event?:PlaceEvent; kind?:PlaceKind }
 export interface SearchableStation { id?:number; name:string; lat:number; lon:number; lines:readonly { name:string }[] }
-export interface FoundPlace { name:string; address?:string; lat:number; lng:number }
+export interface FoundPlace { name:string; address?:string; lat:number; lng:number; kind?:unknown }
 // 찾을 수 있는 행사: 행사 층 응답(map/events.mts DayEvent) 중 이 셈이 읽는 칸만
 export interface SearchableEvent { name:string; category:string; venue:string; lat:number; lng:number }
 
@@ -72,11 +74,12 @@ function isStationItself(place:FoundPlace, station:PlaceHit) {
 
 // 한 목록: 역 먼저, 그다음 오늘 문화행사(eventHits — findEvents), 그 뒤에 역과 겹치지 않는 장소.
 // query 를 주면 장소 중 이름에 그 말이 든 곳을 앞으로(나머지 차례는 받은 그대로), here 를 주면 행사 · 장소마다 거기서의 거리(metres)를 단다
+const kindOf = (kind:unknown):{ kind?:PlaceKind } => kind === 'place' || kind === 'address' ? {kind} : {};
 export function mergeHits(stationHits:readonly PlaceHit[], places:readonly FoundPlace[], {query = '', here = null, eventHits = []}:{ query?:string; here?:{ lat:number; lng:number } | null; eventHits?:readonly PlaceHit[] } = {}):PlaceHit[] {
   const wanted = squeezed(query), named = (place:FoundPlace) => wanted && squeezed(place.name).includes(wanted) ? 0 : 1;
   const away = (spot:{ lat:number; lng:number }) => here ? {metres: metresBetween(here, spot)} : {};
   const others = places.filter(place => !stationHits.some(station => isStationItself(place, station))).sort((one, other) => named(one) - named(other));
-  return [...stationHits, ...eventHits.map(hit => ({...hit, ...away(hit)})), ...others.map(({name, address, lat, lng}) => ({name, lat, lng, ...(address ? {address} : {}), ...away({lat, lng})}))];
+  return [...stationHits, ...eventHits.map(hit => ({...hit, ...away(hit)})), ...others.map(({name, address, lat, lng, kind}) => ({name, lat, lng, ...(address ? {address} : {}), ...kindOf(kind), ...away({lat, lng})}))];
 }
 
 // 거리 글자: 1 km 안은 10 m 단위, 그 밖은 km 한 자리
@@ -95,6 +98,13 @@ export const inkOn = (hex:string) => { const value = parseInt(String(hex).slice(
   const light = .2126 * red + .7152 * green + .0722 * blue;
   if (1.05 / (light + .05) >= 4.5) return '#fff';
   return (light + .05) / .057 >= 4.5 ? '#141414' : '#000'; };
+
+// 위치 공유에 싣는 출발 이름: 키워드 장소(kind place)로 고른 출발만 그 이름(100자까지 — 넘으면 서버가 400 이라 싣지 않는다 · server/services/ride_share.py _from_name)
+export const SHARED_FROM_MAX = 100;
+export function sharedFromName(name:string, from:{ kind?:PlaceKind } | null | undefined):string | null {
+  const text = name.trim();
+  return from?.kind === 'place' && text && text.length <= SHARED_FROM_MAX ? text : null;
+}
 
 // 경로의 끝으로 쓸 이름: 역은 '역'을 붙인다(역 시트에서 고를 때와 같다)
 export const endName = (hit:PlaceHit) => hit.lines && !/역$/.test(hit.name) ? `${hit.name}역` : hit.name;

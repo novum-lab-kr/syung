@@ -4,7 +4,7 @@
 // 바뀔 때마다 본체가 넘긴 drawJourney 로 다시 그린다. 시트를 닫으면 길찾기가 끝난다(아래 막대 없음 — 2026-12-04 사용자 · 앱과 같다).
 // 서버 응답(server/services/journey_graph.py · sources/kakao.py) 중 이 파일이 읽는 칸(path · stations · trainNo 는 여정 지도 표시 ui/journey 가 읽는다)
 import { appMapMode, serverUrl } from './server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로 · 브라우저 뒤로는 웹에서만
-import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, swappedEnds, type FoundPlace, type PlaceHit, type SearchableEvent, type SearchableStation } from './place-search.mts';
+import { endName, findEvents, sharedFromName, findStations, inkOn, mergeHits, sameSpot, swappedEnds, type FoundPlace, type PlaceHit, type PlaceKind, type SearchableEvent, type SearchableStation } from './place-search.mts';
 import { createTimeWheel, type TimeWheel } from './time-wheel.mts';
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from './ride-along.mts';   // 타고 가기에서 걷는 구간만 다시 찾기(본체가 같은 단계에서 요청)
 import { courseView, type CourseResponse, type CourseView } from './course.mts';   // 도착역 근처 오늘 행사(역 시트 「오늘 뭐 하지?」와 같은 셈 · 본체가 같은 단계에서 요청)
@@ -28,7 +28,7 @@ interface PlaceAnswer { ok:boolean; error?:string; places:FoundPlace[] }
 interface RouteAnswer { ok:boolean; error?:string; plans:Plan[] }
 type Colors = Record<string, string>;
 type Seg = { k:'wait'; s:number } | { k:'walk'; s:number; l:TrackLeg } | { k:'ride'; s:number; l:TrackTransit };
-type End = { lat:number; lng:number; name?:string };
+type End = { lat:number; lng:number; name?:string; kind?:PlaceKind };
 type When = { k:'now'; d?:undefined } | { k:'at'; d:Date };
 export type EndKind = 'from' | 'to';
 interface LastSearch { d:RouteAnswer; sel:number; opened?:boolean; from:string; to:string; at:string; when:When; picked:{ from:End | null; to:End | null }; tab?:string }   // sel: 지도에 그린 경로 · opened: 그 카드를 펼쳤는가
@@ -270,7 +270,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   // 찾던 중에 골랐다: 돌아오면 다시 찾는다(resumeSeek)
   const cutSeek = () => { if (view.search.pending) view.search.cut = true; stopSeeking(); view.search.pending = false; };
 
-  const endOf = (hit:PlaceHit):End & { name:string } => ({name: endName(hit), lat: hit.lat, lng: hit.lng});
+  const endOf = (hit:PlaceHit):End & { name:string } => ({name: endName(hit), lat: hit.lat, lng: hit.lng, ...(hit.kind ? {kind: hit.kind} : {})});
   // 목록에서 고름: 한쪽이 정해져 있으면 다른 쪽을 채워 바로 길찾기, 아니면 그곳으로 옮겨 마커와 작은 시트
   function placePicked(hit:PlaceHit) {
     // 오늘 문화행사: 검색 목록 · 찾던 장소는 그대로 두고 그 위에 행사 모달(닫으면 목록으로 · 「가는 길」은 모달에서). 한쪽이 정해진 검색이면 아래처럼 그 행사 자리를 끝으로
@@ -711,6 +711,8 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   // 타고 가기 이어 가기(lib/ride_resume): 타는 동안 지난 검색을 적어 두고(when 의 Date 는 글자로), 지도가 다시 뜨면 되살린다 —
   // 길 다시 찾기(reroute) · 「다른 길 찾기」가 그 검색으로 이어진다. 되살린 경로는 지도에 맞추지 않고 그린다(따라가기 카메라 그대로)
   function rideSnapshot():unknown { return riding && last ? last : null; }
+  // 타고 가는 길의 출발 이름 — 위치 공유에 싣는다. 카카오 키워드 장소(kind place)로 고른 출발만(내 위치 · 주소 · 역 · 지도 찍기 · 저장 장소는 null — 2026-12-04 사용자)
+  const rideFrom = ():string | null => riding && last ? sharedFromName(last.from, last.picked.from) : null;
   function rideResume(saved:unknown):Plan | null {
     if (typeof saved !== 'object' || saved === null) return null;
     const search = saved as Partial<LastSearch> & { when?:{ k?:unknown; d?:unknown } };
@@ -725,5 +727,5 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   }
 
   button.addEventListener('click', start);
-  return {open, openWith, back, sheetClosed, sheetReplaced, drop, reset, ticketReturn, rideEnded, fromHere, reroute, rideSnapshot, rideResume};
+  return {open, openWith, back, sheetClosed, sheetReplaced, drop, reset, ticketReturn, rideEnded, fromHere, reroute, rideSnapshot, rideFrom, rideResume};
 }

@@ -561,7 +561,7 @@ test('본체: 앱 지도 모드의 타고 가기 기록기 — 앱이 개발자�
 test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 글 · 날씨를 앱에(도착 연기만 웹이 그림) · 출발은 보여 준 경로로', () => {
   assert.match(runtimeSource, /drawRideCard:\(host,view,actions\)=>\{if\(view&&!view\.arrival\)warmArrival\(\);if\(appBridge\)\{appRideCard\(view,actions\);drawRideCard\(host,view\?\.arrival\?view:null,actions,map,arrivalHideMe\);return\}/, '도착(view.arrival)만 웹과 같은 지도 속 연기(2026-12-01 ㉯) · 도착 전에는 연기 자료를 미리 받는다(2026-12-04)');
   assert.match(runtimeSource, /cardPad:\(\)=>appBridge\?appPad:null/);
-  assert.match(runtimeSource, /legState:now=>appBridge\?\.rideLeg\(now\)/, '지금 자리는 엔진 → 다리 그대로');
+  assert.match(runtimeSource, /legState:now=>\{appBridge\?\.rideLeg\(now\);rideShare\?\.leg\(now\)\}/, '지금 자리는 엔진 → 다리 그대로(웹 위치 공유도 같은 자리를 받는다 — 앱 지도 모드면 rideShare 는 null)');
   assert.match(runtimeSource, /rideBegin:\(to\s*,from\s*\)=>\{const shown=journeyMap\.displayedRoute;if\(!shown\|\|shown\.busSelection/);
   assert.match(runtimeSource, /rideAlong\.startChecked\(shown\.plan\s*,to,from\)/, '칸 검사는 엔진 startChecked(실제 동작 시험 tests/ride_along_app_pick.test.mjs)');
   assert.match(runtimeSource, /rideActions:\(\)=>appRideActs/);

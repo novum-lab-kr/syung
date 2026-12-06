@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+import threading
 import urllib.parse
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -90,6 +92,21 @@ def services(port: int):
     return _services
 
 
+_ride_shares = None
+
+
+def ride_shares(port: int):
+    """위치 공유(회원 DB 는 위 members 와 같은 것). 열차는 따라가지 않고(바깥 API 를 부르지 않는다) 차례만 돈다 — 계획 시각 · 도착 · 3시간."""
+    global _ride_shares
+    if _ride_shares is None:
+        from server.jobs.ride_share import ride_share_loop
+        from server.services.ride_share import RideShareService
+        member_service = members(port)
+        _ride_shares = RideShareService(member_service.store, members_on=lambda: member_service.enabled)
+        threading.Thread(target=ride_share_loop, args=(_ride_shares,), daemon=True).start()
+    return _ride_shares
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WEB), **kwargs)
@@ -109,6 +126,26 @@ class Handler(SimpleHTTPRequestHandler):
             return self.rfile.read(size) if 0 < size <= limit else None
         response = member_routes.handle(members(self.server.server_address[1]), method, self.path, self.headers,
                                         read_body, self.client_address[0])
+        self._write(response)
+        return True
+
+    def _share(self, method):
+        """타고 가기 위치 공유 주소(/api/ride/share…)면 서버와 같은 routes 로 답하고 True. 열차 자료 없이 계획 시각으로만 넘어간다."""
+        from server.routes import ride_share as share_routes
+        if share_routes.share_path(self.path.split("?", 1)[0]) is None:
+            return False
+
+        def read_body(limit):
+            size = int(self.headers.get("Content-Length") or 0)
+            return self.rfile.read(size) if 0 < size <= limit else None
+        port = self.server.server_address[1]
+        response = share_routes.handle(lambda: ride_shares(port), lambda: members(port), method, self.path, self.headers,
+                                       read_body, self.client_address[0])
+        self._write(response)
+        return True
+
+    def _write(self, response):
+        """server/routes 의 Response 한 개를 보낸다."""
         self.send_response(response.status)
         if response.kind == "redirect":
             self.send_header("Location", response.location)
@@ -124,7 +161,6 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(response.body)))
         self.end_headers()
         self.wfile.write(response.body)
-        return True
 
     def _admin(self, method):
         """관리 주소면 서버와 같은 routes 로 답하고 True."""
@@ -160,21 +196,25 @@ class Handler(SimpleHTTPRequestHandler):
         return True
 
     def do_POST(self):
-        if not self._member("POST") and not self._admin("POST"):
+        if not self._member("POST") and not self._share("POST") and not self._admin("POST"):
             self.send_error(404)
 
     def do_PUT(self):
-        if not self._member("PUT"):
+        if not self._member("PUT") and not self._share("PUT"):
             self.send_error(404)
 
     def do_DELETE(self):
-        if not self._member("DELETE") and not self._admin("DELETE"):
+        if not self._member("DELETE") and not self._share("DELETE") and not self._admin("DELETE"):
             self.send_error(404)
 
     def do_GET(self):
-        if self._member("GET") or self._admin("GET"):
+        if self._member("GET") or self._share("GET") or self._admin("GET"):
             return
         path = self.path.split("?", 1)[0]
+        # 운영 Caddy 처럼 공유 링크 /s/<번호> → share.html(받는 화면)
+        if re.fullmatch(r"/s/[A-Za-z0-9_-]{22}", path):
+            self.path = "/share.html"
+            path = self.path
         # 운영처럼 /admin/members → admin/members.html
         if path.startswith("/admin/") and "." not in path.rsplit("/", 1)[-1] and (WEB / (path[1:] + ".html")).is_file():
             self.path = path + ".html" + self.path[len(path):]
