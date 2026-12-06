@@ -1,0 +1,89 @@
+// 위치 공유 보내는 쪽(웹 타고 가기 — 단추 · 공유 중 표시는 components/ride_share.tsx, 요청 · 상태는 ui/ride_share_send.mts)의 셈과 글.
+// 계약 정본: server/routes/ride_share.py · server/services/ride_share.py(계획서 plans/feature/20261204-슝-위치-공유-링크-웹.md "공유 API")
+//  POST /api/ride/share 본문 = PUT /api/ride/activity 와 같은 모양 {to, plan:{legs, arrives}, leg, step, trainNo} + 출발 이름 from(서버가 좌표 칸은 버린다)
+import type { RideLegState } from './ride-along.mts';
+
+// 본문에 싣는 타고 가기(이어 가기 기록 RideProgress 의 칸 — ui/ride_along remember)
+// fromName: 출발 이름(검색한 키워드 장소만 — journey-ui rideFrom · 없으면 null · 서버 계약 from, PUT 에 빠지면 null 로 지워진다)
+export interface ShareRide { plan:{ arrives:string; legs:readonly unknown[] }; toName:string; fromName?:string | null }
+export interface ShareBody { to:string; from:string | null; plan:{ arrives:string; legs:readonly unknown[] }; leg:number; step:string; trainNo:string | null }
+
+export function shareBody(ride:ShareRide, state:RideLegState):ShareBody {
+  return { to: ride.toName, from: ride.fromName ?? null, plan: { arrives: ride.plan.arrives, legs: ride.plan.legs }, leg: state.leg, step: state.step, trainNo: state.trainNo };
+}
+// 같은 자리면 다시 보내지 않는다(구간 차례 · 단계 · 붙든 열차) — 길이 바뀌었는지(다시 찾기 · 다른 열차)는 legs 배열이 바뀌었는지로 따로 본다
+export const shareSpotKey = (state:RideLegState):string => `${state.leg}|${state.step}|${state.trainNo ?? ''}`;
+
+// 만든 링크를 기기에 들고 있는다(서버는 번호를 다시 주지 않는다 — 계약 GET /api/ride/share). 끝난 것 · 모양이 다르면 없음
+export const SHARE_SAVE_KEY = 'subway-ride-share';
+export interface ShareSaved { url:string; expiresAt:number }
+export function readShareSaved(raw:string | null, nowS:number):ShareSaved | null {
+  if (!raw) return null;
+  let row:unknown;
+  try { row = JSON.parse(raw); } catch { return null; }
+  if (!row || typeof row !== 'object') return null;
+  const { url, expiresAt } = row as Record<string, unknown>;
+  if (typeof url !== 'string' || !/^https:\/\/[^\s]+\/s\/[A-Za-z0-9_-]{22}$/.test(url)) return null;
+  if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt) || expiresAt <= nowS) return null;
+  return { url, expiresAt };
+}
+
+// 서버 답 모양 확인(바깥 입력)
+export function readShareMade(body:unknown):ShareSaved | null {
+  if (!body || typeof body !== 'object') return null;
+  const { url, expiresAt } = body as Record<string, unknown>;
+  return typeof url === 'string' && url && typeof expiresAt === 'number' && Number.isFinite(expiresAt) ? { url, expiresAt } : null;
+}
+// GET /api/ride/share — enabled false 면 단추를 숨긴다 · share 는 지금 공유(로그인 안 했으면 null)
+export interface ShareMine { enabled:boolean; expiresAt:number | null }
+export function readShareMine(body:unknown):ShareMine | null {
+  if (!body || typeof body !== 'object') return null;
+  const row = body as Record<string, unknown>;
+  if (typeof row['enabled'] !== 'boolean') return null;
+  const share = row['share'], at = share && typeof share === 'object' ? (share as Record<string, unknown>)['expiresAt'] : null;
+  return { enabled: row['enabled'], expiresAt: typeof at === 'number' && Number.isFinite(at) ? at : null };
+}
+
+// ---- 글
+// 공유할 때마다 묻는 창(계획서 위험 「누구나 링크로 봄」 확인 창 · D1 좌표 없음 · D3 도착 · 끄기 · 3시간)
+export const SHARE_ASK = {
+  title: '지금 가는 길을 공유할까요?',
+  points: [
+    '링크를 받은 사람은 누구나 로그인 없이 볼 수 있어요',
+    '내 닉네임 · 탄 노선과 열차 · 지금 역 · 도착 예정 시각이 보여요. 정확한 내 위치(GPS)는 보내지 않아요',
+    '도착하거나 끄면 바로 끝나고, 늦어도 3시간 뒤엔 끝나요',
+  ],
+  no: '취소', yes: '공유 시작',
+} as const;
+export const SHARE_LABEL = '위치 공유', SHARE_ON_LABEL = '공유 중';
+// 승차표 모양 창(2026-12-05 사용자 자리 확정 — 계획서 「보내는 쪽 자리」 C 창): 머리 띠 · 켜는 단추 글
+export const SHARE_TICKET = { kind: '슝 · 같이 보기 표', yes: '표 끊고 공유', making: '표 만드는 중…', until: '유효 · ' } as const;
+
+// 승차표의 「출발 → 도착」: 출발 = 검색한 장소 이름(fromName) → 없으면 첫 지하철 · 버스 구간의 탄 곳(plan.legs from) → 「출발」
+//  도착 = 길찾기 도착 이름(toName) · 비었으면 「도착」. legs 는 바깥 기록(이어 가기 저장)이라 모양을 확인하며 읽는다
+export interface ShareRoute { from:string; to:string }
+export function shareRoute(ride:ShareRide):ShareRoute {
+  const first = ride.plan.legs.find((leg):leg is { from:unknown } => {
+    const type = leg && typeof leg === 'object' ? (leg as { type?:unknown }).type : null;
+    return type === 'ride' || type === 'bus';
+  });
+  const boarded = typeof first?.from === 'string' && first.from ? first.from : null;
+  return { from: ride.fromName || boarded || '출발', to: ride.toName || '도착' };
+}
+// 휴대폰 공유 창에 싣는 글(카톡 · 문자 — 링크 미리보기는 share.html og 가 따로 만든다)
+export const SHARE_TEXT = { title: '슝 — 지금 가는 길', text: '지금 어디쯤 가는지 슝에서 볼 수 있어요' } as const;
+
+// 「18:42」(24시간)
+export function shareUntil(expiresAt:number):string {
+  const at = new Date(expiresAt * 1000), pad = (value:number) => String(value).padStart(2, '0');
+  return `${pad(at.getHours())}:${pad(at.getMinutes())}까지 · 도착하거나 끄면 바로 끝나요`;
+}
+
+// 서버 오류 코드 → 안내(계약 오류 표). login 은 글 대신 로그인 팝업을 연다(부르는 쪽)
+export function shareErrorText(status:number, code:string | null):string {
+  if (status === 0) return '연결을 확인하고 다시 해 주세요.';
+  if (code === 'limit' || status === 429) return '공유를 너무 자주 만들었어요. 잠시 뒤 다시 해 주세요.';
+  if (code === 'not_found' || status === 404) return '지금은 위치 공유를 쓸 수 없어요.';
+  if (code === 'bad_request' || code === 'too_large') return '이 길은 공유할 수 없어요.';
+  return '공유하지 못했어요. 잠시 뒤 다시 해 주세요.';
+}

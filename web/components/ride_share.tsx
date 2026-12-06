@@ -1,0 +1,83 @@
+// 타고 가기 위치 공유 단추 · 승차표 창(2026-12-04 계획서 plans/feature/20261204-슝-위치-공유-링크-웹.md).
+// 자리(2026-12-05 사용자 확정): 탄 동안(정보 화면) = 풍경 그림 오른쪽 위 · 걷는 동안(지도) = 끝내기 단추 바로 아래 같은 크기.
+// 단추는 늘 같은 공유 아이콘 하나(끝내기 단추와 같은 44 · 판 · 그림자) — 공유 중이어도 모양을 바꾸지 않는다(누르면 창에서 공유 중 · 링크 보내기 · 끄기).
+// 창은 승차표 모양(머리 띠 · 출발 → 도착 · 절취선 아래 단추): 공유할 때마다 「누구나 링크로 봄」을 묻는다.
+// 그리기만 한다 — 상태 · 요청은 ui/ride_share_send.mts(구독), 글 · 출발 도착 셈은 lib/ride-share-send.mts
+import type { RefObject } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { SHARE_ASK, SHARE_LABEL, SHARE_ON_LABEL, SHARE_TICKET, shareUntil, type ShareRoute } from '../lib/ride-share-send.mts';
+import type { RideShareSend, ShareState } from '../ui/ride_share_send.mts';
+
+// 일반 공유 아이콘(위 화살표 + 상자 — 앱 Icons ShareIcon 과 같은 그림)
+const SHARE_ICON = <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5" /><path d="M8 11H6a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1h-2" />
+</svg>;
+
+function useShare(sender:RideShareSend):ShareState {
+  const [state, setState] = useState(sender.state);
+  useEffect(() => { setState(sender.state); return sender.subscribe(setState); }, [sender]);
+  return state;
+}
+
+// top: 걷는 동안(지도 위) — 끝내기 단추 아래에 화면에 붙인다(부르는 쪽이 잰 값) · 없으면 정보 화면 풍경 그림 구석(CSS 자리)
+export function RideShare({ sender, top }:{ sender:RideShareSend; top?:number }) {
+  const state = useShare(sender);
+  if (!state.shown) return null;
+  const label = state.stage === 'on' ? `${SHARE_LABEL} ${SHARE_ON_LABEL} — 링크 보내기 · 끄기` : SHARE_LABEL;
+  return <button type="button" class={top === undefined ? 'rg-share' : 'rg-share rg-share-map'} style={top === undefined ? undefined : `top:${top}px`} title={label} aria-label={label} onClick={() => sender.press()}>
+    {SHARE_ICON}
+  </button>;
+}
+
+// 창 — 정보 화면(.rg-info)은 제 쌓임 맥락이라 단추와 따로 그 밖(카드 옆)에 그린다(열차 바꾸기 확인과 같다)
+export function RideShareSheet({ sender }:{ sender:RideShareSend }) {
+  const state = useShare(sender);
+  return state.open ? <ShareTicket sender={sender} state={state} route={state.route ?? { from: '출발', to: '도착' }} /> : null;
+}
+
+function ShareTicket({ sender, state, route }:{ sender:RideShareSend; state:ShareState; route:ShareRoute }) {
+  const [open, setOpen] = useState(false), first = useRef<HTMLButtonElement>(null);
+  const close = () => sender.close();
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOpen(true));
+    first.current?.focus({ preventScroll: true });
+    const key = (event:KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); close(); } };
+    window.addEventListener('keydown', key, true);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('keydown', key, true); };
+  }, []);
+  const on = state.stage === 'on', making = state.stage === 'making';
+  let title:string = SHARE_ASK.title;
+  if (on) title = '위치 공유 중이에요';
+  else if (state.stage === 'off') title = SHARE_LABEL;
+  return <div class={`rg-ticket-wrap${open ? ' open' : ''}`}>
+    <div class="rg-ticket-scrim" onClick={close} />
+    <div class="rg-ticket" role="dialog" aria-modal="true" aria-labelledby="rgShareTitle">
+      <div class="rg-ticket-front">
+        <p class="rg-ticket-kind">{SHARE_TICKET.kind}</p>
+        <p class="rg-ticket-route"><span>{route.from}</span><i aria-hidden="true">→</i><span>{route.to}</span></p>
+        <h2 id="rgShareTitle" class="rg-ticket-title">{on && <i class="rg-share-dot" aria-hidden="true" />}{title}</h2>
+        {on && state.expiresAt !== null && <p class="rg-ticket-until">{SHARE_TICKET.until}{shareUntil(state.expiresAt)}</p>}
+        {on && state.url && <input class="rg-ticket-url" type="text" readOnly value={state.url} aria-label="공유 링크" onFocus={event => event.currentTarget.select()} />}
+        {!on && state.stage !== 'off' && <ul class="rg-share-points">{SHARE_ASK.points.map(point => <li key={point}>{point}</li>)}</ul>}
+        {state.note && <p class="rg-share-note" role="status">{state.note}</p>}
+      </div>
+      <div class="rg-ticket-tear" aria-hidden="true" />
+      <div class="rg-ticket-do">
+        <TicketButtons sender={sender} state={state} first={first} making={making} />
+      </div>
+    </div>
+  </div>;
+}
+
+function TicketButtons({ sender, state, first, making }:{ sender:RideShareSend; state:ShareState; first:RefObject<HTMLButtonElement | null>; making:boolean }) {
+  const close = () => sender.close();
+  if (state.stage === 'on') return <>
+    <button type="button" class="sy-btn sy-btn-secondary" onClick={() => void sender.stop()}>공유 끄기</button>
+    {state.url && <button type="button" class="sy-btn sy-btn-primary" ref={first} onClick={() => void sender.send()}>링크 보내기</button>}
+  </>;
+  if (state.stage === 'off') return <button type="button" class="sy-btn sy-btn-primary" ref={first} onClick={close}>확인</button>;
+  return <>
+    <button type="button" class="sy-btn sy-btn-secondary" onClick={close}>{SHARE_ASK.no}</button>
+    <button type="button" class="sy-btn sy-btn-primary" ref={first} disabled={making} aria-busy={making ? 'true' : undefined} onClick={() => void sender.start()}>{making ? SHARE_TICKET.making : SHARE_TICKET.yes}</button>
+  </>;
+}

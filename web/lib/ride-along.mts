@@ -277,7 +277,8 @@ export function rideLegState(step:RideStep | null, legs:readonly { type:string }
 // ---- 카드 글(components/ride_card.tsx 가 그린다)
 // look: 카드 캐릭터 그림 이름 · detour: 작은 글 자리에 「다른 길 찾기 ›」 · flip: 오른쪽을 보는 그림이라 말풍선 쪽(왼쪽)으로 뒤집는다
 // arrival: 도착 카드에만 — 도착 연기(components/ride_arrival.tsx)가 글을 나눠 쓴다(목적지 · 도착 시각 · 걸린 분)
-export interface RideCardView { title:string; say:string | null; sub:string; detour:boolean; image:string; flip:boolean; following:boolean; arrival?:RideArrivalParts; dev?:RideDevView; info?:RideInfoView; fix?:RideFixView }
+// watch: 보기 전용 — 위치 공유 받는 화면(ui/ride_watch · lib/ride-share shareCard). 끝내기 단추 없음 · 열차 바꾸기 없음(actions.pick 을 넘기지 않는다)
+export interface RideCardView { title:string; say:string | null; sub:string; detour:boolean; image:string; flip:boolean; following:boolean; arrival?:RideArrivalParts; dev?:RideDevView; info?:RideInfoView; fix?:RideFixView; watch?:boolean }
 // info: 지하철 · 버스를 탄 동안 지도 대신 보여 주는 정보 화면(여정 전체 역 목록 · 말풍선 글 — 2026-11-25 사용자 결정)
 // sky: 내릴 곳 날씨를 물을 자리와 그 이름(자리를 모르면 칸 없음 — 다른 곳 날씨를 보여 주지 않는다)
 export interface RideInfoView { list:RideListView; talk:RideTalk | null; sky?:RideSkySpot }
@@ -291,7 +292,8 @@ export interface RideTalk { title:RideSaid[]; sub:RideSaid[]; todo:RideSaid[] | 
 // list: 여정 전체 역(정류장) 세로 목록(rideList · 2026-11-25 사용자 시안 15 — 이번 역이 목록 칸 가운데 · 넘친 위아래는 잘린다). at = 이번 역 줄 번호
 // 줄: stop = 역 하나(edge: 구간의 첫 · 끝 역 — 옆 선을 거기서 끊는다 · off: 내릴 역) · gap = 갈아타기 구분 줄 · leg = 정류장 목록을 모르는 구간 한 줄
 // marks: 그 역 줄에 그릴 열차(버스) 그림(2026-11-26 사용자 시안5 — 역 점 왼쪽 · 탄 것은 크게, 다른 열차는 작게 · 반투명)
-export type RideListRow = { kind:'stop'; name:string; color:string; edge:'first' | 'last' | null; off:boolean; marks?:RideMark[] } | { kind:'gap' } | { kind:'leg'; text:string; color:string };
+// tag: 역 이름 옆 작은 표 글을 덮어쓴다(웹 위치 공유 받는 화면 lib/ride-share — 「출발」 · 「도착」 · 「강남역까지 걷는 중」 · 「여기서 내려요」) — 없으면 rideOffText
+export type RideListRow = { kind:'stop'; name:string; color:string; edge:'first' | 'last' | null; off:boolean; marks?:RideMark[]; tag?:string } | { kind:'gap' } | { kind:'leg'; text:string; color:string };
 // id: 누르면 그 열차로 바꾼다(planner plan id — 버스 · 탄 것은 null 이 아니어도 바꿀 것이 없다) · mine: 지금 탄 것 · bus: 버스 그림
 // name: 다른 열차의 이름(「7호선 장암행」 — 누르면 뜨는 확인 팝업 글 · rideSwapAsk)
 // slide: 탄 열차 그림을 그 줄 역 점에서 옆 역 줄 쪽으로 옮길 몫(-1 ~ 1 · 음수 = 위 줄 쪽 — 역 사이를 지도와 같은 예측 자리로 · 2026-11-26 사용자). 없으면 역 점 그대로
@@ -301,7 +303,8 @@ export interface RideMark { id:string | null; mine:boolean; bus:boolean; slide?:
 export interface RideListTrains { mine:string | null; bus:boolean; others:readonly { id:string; at:number; slide?:number; name?:string }[] }
 // ahead: 이번 역(at 줄)을 떠나 다음 줄(같은 구간의 다음 역)로 가는 중 — 그리는 쪽이 다음 역에 「다음은 여기예요」(2026-11-26 사용자 안 B · 점은 움직이지 않는다 — 배터리). 역에 서 있거나 모르면 false(버스는 아직 늘 false)
 // walking: 같은 역 지하철 갈아타기에서 탈 승강장까지 걷는 중(transferList) — 이번 줄(내린 노선의 갈아타는 역)의 「지금 여기예요」는 빼고 바로 아래 갈아타기 점선 줄 옆에 「환승구간 걷는 중」
-export interface RideListView { rows:RideListRow[]; at:number; ahead:boolean; walking?:boolean }
+// note: 이번 줄 위 작은 글(「지금 여기예요」)을 덮어쓴다 · me: 이번 줄에 새싹이 얼굴(캐릭터 그림 — 둘 다 웹 위치 공유 받는 화면만 · at -1 이면 이번 줄 없음)
+export interface RideListView { rows:RideListRow[]; at:number; ahead:boolean; walking?:boolean; note?:string; me?:{ image:string; flip:boolean } }
 export interface RideSkySpot { name:string; at:[number, number] }
 // 카드(view)의 정보 화면 목록에 누를 수 있게 그린 다른 열차인가(components/ride_card TrainMark 의 단추 — 탄 것 · 버스 · id 없는 것은 단추가 아니다)
 //  바깥(앱 다리 rideAct pick)에서 온 id 는 이것만 받는다 — 아무 id 나 받으면 기다리기에서 없는 열차로 「타는 중」이 됐다(PR #211 리뷰)

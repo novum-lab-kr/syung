@@ -42,6 +42,7 @@
 </head>
 <body>
 <script>/* 앱 지도 모드(주소 #app — 슝 앱의 웹뷰): 지도만 보이게 그리기 전에 표시(syung.css html[data-app=map] · 본체가 lib/server_url · ui/app_bridge 로 읽는다) */if(/(?:^#|&)app(?=&|$)/.test(location.hash))document.documentElement.dataset.app='map'</script>
+<script>/* 위치 공유 받는 화면(주소 #share=<번호> — share.html 이 넘긴다 · ui/ride_watch): 머리줄 · 검색 · 길찾기 · 지도 단추를 그리기 전에 숨긴다(syung.css html[data-share]) · 앱 지도 모드에는 없다 */if(!document.documentElement.dataset.app&&/(?:^#|&)share=[A-Za-z0-9_-]{22}(?=&|$)/.test(location.hash))document.documentElement.dataset.share='watch'</script>
 <link rel="stylesheet" href="./tokens/tokens.css"><!-- 디자인 토큰(색 · 글자 · 간격 …): syung.css 가 쓰는 변수 — 바로 앞에, 같은 단계에서 받는다 -->
 <link rel="stylesheet" href="./components/components.css"><!-- 기초 컴포넌트(버튼 …): 토큰 뒤 · 슝 스킨 앞, 같은 단계에서 받는다 -->
 <link rel="stylesheet" href="./syung.css"><!-- after the runtime's <head> styles, so the 슝 skin wins -->
