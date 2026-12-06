@@ -183,3 +183,63 @@ test('승차표 창 「출발 → 도착」(state.route — 웹 shareRoute): 검
   rideShareEnded(false);
   assert.equal(rideShare.state.route, null);
 });
+
+// 앱을 다시 띄움 = rideShare.ts 를 새로 읽음(키체인은 그대로). 시작 시각은 「이 길로 출발」 때 앱이 키체인에 적는다 — 같은 타고 가기만 이어 가고, 새 타고 가기면 남은 공유를 끈다
+test('앱을 다시 띄우면 같은 타고 가기는 남은 공유를 이어 가고 · 새 타고 가기면 DELETE 로 끈다', async () => {
+  const expiresAt = Math.floor(Date.now() / 1000) + 3 * 3600, url = `https://syung.test/s/${'a'.repeat(22)}`;
+  answers.POST = [201, { id: 'a'.repeat(22), url, expiresAt }];
+  answers.GET = [200, { enabled: true, share: { createdAt: 1, expiresAt } }];
+  // 공유 중인 sender 는 만료 타이머(3시간)를 든다 — 실패해도 시험이 바로 끝나게 끝에서 끈다(도착 끝 = DELETE 없음)
+  const ends = [() => rideShare.ended(true)];
+  try {
+  rideShareBegin(null);
+  rideShareFollow(PLAN, '잠실');
+  rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+  rideShare.press();
+  await rideShare.start();
+  await settle();
+  assert.equal(rideShare.state.stage, 'on');
+  assert.ok(globalThis.__keychain.has('syung.ride-share-started'), '시작 시각을 기기에 적는다');
+  calls.length = 0;
+  await new Promise((done) => setTimeout(done, 2));   // 다음 「이 길로 출발」 시각이 확실히 다르게
+
+  // 같은 타고 가기: 지도가 ready.ride 로 이어 가서 카드 · 자리만 온다(rideShareBegin 없음)
+  const same = await import('../src/map/rideShare.ts?restart=same');
+  ends.push(() => same.rideShare.ended(true));
+  same.rideShareFollow(PLAN, '잠실');
+  same.rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.equal(same.rideShare.state.stage, 'on', '같은 타고 가기 — 이어 간다');
+  assert.equal(same.rideShare.state.url, url);
+  assert.equal(calls.filter((call) => call.method === 'DELETE').length, 0);
+  calls.length = 0;
+
+  // 새 타고 가기: 이어 갈 타고 가기 없이 지도가 뜸(ready → rideShareEnded) → 「이 길로 출발」
+  const fresh = await import('../src/map/rideShare.ts?restart=new');
+  ends.push(() => fresh.rideShare.ended(true));
+  fresh.rideShareEnded(false);
+  fresh.rideShareBegin(null);
+  fresh.rideShareFollow(PLAN, '잠실');
+  fresh.rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.deepEqual(calls.map((call) => call.method), ['GET', 'DELETE'], '남은 옛 공유를 묻지 않고 끈다(새 길 PUT 없음)');
+  assert.equal(fresh.rideShare.state.stage, 'off', '단추는 꺼짐에서 시작');
+  calls.length = 0;
+
+  // 앱을 끄지 않고 새 타고 가기: 공유 중에 「이 길로 출발」이 다시 오면 끈다
+  answers.GET = [200, { enabled: true, share: null }];
+  fresh.rideShare.press();
+  await fresh.rideShare.start();
+  await settle();
+  assert.equal(fresh.rideShare.state.stage, 'on');
+  calls.length = 0;
+  await new Promise((done) => setTimeout(done, 2));
+  fresh.rideShareBegin(null);
+  fresh.rideShareFollow(PLAN, '잠실');
+  await settle();
+  assert.equal(calls[0]?.method, 'DELETE');
+  assert.equal(fresh.rideShare.state.stage, 'off');
+  fresh.rideShareEnded(false);
+  assert.equal(globalThis.__keychain.has('syung.ride-share-started'), false, '끝나면 시작 시각도 지운다');
+  } finally { for (const end of ends) end(); }
+});
