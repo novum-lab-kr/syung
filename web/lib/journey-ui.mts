@@ -196,8 +196,8 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   let inSheet = false;
   let riding = false;   // 타고 가는 중: 시트를 닫아도 길찾기를 끝내지 않는다(타고 가기 카드가 그 경로를 쓴다)
   let goSeq = 0;   // the latest route search; older answers are dropped   // the journey sheet (not a station or train one) is what's open
-  // 한 단계 뒤로 갈 곳: trail 고른 곳의 작은 시트(그때의 검색 그대로) · routeBack 경로를 찾기 전 반대쪽 검색 · originStation 이 패널을 연 역 시트
-  let trail:{ hit:PlaceHit; search:PlaceSearchView } | null = null, routeBack:PlaceSearchView | null = null, originStation:SearchableStation | null = null;
+  // 한 단계 뒤로 갈 곳: trail 고른 곳의 작은 시트(그때의 검색 그대로) · routeBack 경로를 찾기 전 반대쪽 검색(그때 고정 끝의 좌표 · 이름 — 결과에서 바꾸기를 해도 그 끝으로 되살린다) · originStation 이 패널을 연 역 시트
+  let trail:{ hit:PlaceHit; search:PlaceSearchView } | null = null, routeBack:{ search:PlaceSearchView; which:EndKind; end:End | null; name:string } | null = null, originStation:SearchableStation | null = null;
 
   // 길찾기 끝: 지도 경로 · 지난 검색을 지운다 — 다음 패널은 빈칸에서
   const endJourney = () => { last = null; clearRoute?.(); trail = null; view = freshView(); };
@@ -426,7 +426,8 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
       return;
     }
     view.notice = '';
-    if (view.stage === 'search' && view.search.fixed) routeBack = view.search;
+    const fixed = view.stage === 'search' ? view.search.fixed : null;
+    if (fixed) routeBack = {search: view.search, which: fixed.which, end: picked[fixed.which], name: names[fixed.which]};
     const at = whenValue();
     setPlaceMarker(null);
     // while the routes are worked out (a few seconds): the rows they will fill, 슝 running along the first
@@ -440,7 +441,8 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
       if (!answer.ok) { failed(answer.error || '출발지나 도착지를 바꿔 보세요.'); return; }
       view.status.text = '';
       last = {d: answer, sel: 0, from: trip.from, to: trip.to, at, when: {...when}, picked: trip.picked};
-      trail = routeBack = originStation = null;
+      // trail · routeBack · originStation 은 버리지 않는다 — 접은 목록의 ‹ 가 경로를 찾기 직전 화면으로 돌아간다(2026-12-04 사용자 · 앱과 같다).
+      // 바꾸기 · 시각만 바꿔 다시 찾았으면 그대로 남아 앞서 찾은 결과의 「직전 화면」을 이어 쓴다
       render(answer, 0);
       dispatchEvent(new CustomEvent('syung:route'));   // 내 통계의 길찾기 횟수(user/account.mjs 가 로그인했을 때만 센다) · 방문 통계(lib/analytics.mts) — 둘 다 장소 · 시각은 안 보낸다
       paint();
@@ -545,6 +547,15 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
 
   // 찾던 중에 끊긴 검색이면 다시 묻는다
   const resumeSeek = () => { if (view.search.cut) typed(view.search.query); };
+  // 경로를 찾기 전 반대쪽 검색으로: 고정 끝은 그때 좌표 · 이름으로, 다른 끝은 비운다(결과에서 바꾸기 · 끝 바꾸기를 했어도 화면의 고정 끝과 같게)
+  function toRouteBack() {
+    if (!routeBack) return false;
+    const {search, which, end, name} = routeBack, other = which === 'from' ? 'to' : 'from';
+    picked[which] = end; names[which] = name; picked[other] = null; names[other] = '';
+    view.search = search; routeBack = null; view.stage = 'search'; view.done = false; view.status = {text: '', sr: false}; view.result = {kind: 'none'};
+    paint(); resumeSeek();
+    return true;
+  }
   // 고른 곳 · 반대쪽 찾기에서 시작점으로: 고른 곳의 작은 시트, 없으면 패널을 연 역 시트. 갈 곳이 없으면 false
   function toOrigin() {
     stopSeeking();
@@ -564,13 +575,26 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     return false;
   }
   const hasPlans = () => view.result.kind === 'plans';
+  // 접은 목록의 ‹: 경로를 찾기 직전 화면으로 — 지도 경로 · 지난 검색은 지운다. 반대쪽 검색(검색어 · 목록 그대로) → 고른 곳의 작은 시트 → 패널을 연 역 시트,
+  // 셋 다 없으면 빈 첫 검색 「어디로 갈까요?」(그다음 ‹ 는 검색 단계 규칙 그대로 — 2026-12-04 사용자 · 앱과 같다)
+  function beforeRoute() {
+    goSeq++; whenOpen(false);
+    last = null; clearRoute?.(); view.near = null; nearWant = 0;
+    view.stage = 'search'; view.done = false; view.status = {text: '', sr: false}; view.result = {kind: 'none'};
+    const port = body?.closest('.sheet-body'); if (port) port.scrollTop = 0;   // 목록을 내려 둔 자리 말고 검색 맨 위부터
+    if (toRouteBack()) return true;
+    if (toOrigin()) return true;
+    picked.from = picked.to = null; useHere(); names.to = ''; if (!hereKnown()) names.from = '';
+    view.search = emptySearch(); paint();
+    return true;
+  }
   function canGoBack() {
     if (view.stage === 'picked') return true;
-    if (hasPlans()) return !!last?.opened;   // 펼친 카드 → 접은 목록, 목록에서는 닫기
+    if (hasPlans()) return true;   // 펼친 카드 → 접은 목록 → 경로를 찾기 직전 화면
     if (view.stage === 'search') return view.search.fixed ? !!(last || trail || originStation) : !!view.search.query.trim();   // 첫 검색: 검색어가 있으면 비우기로 한 단계
     return !!(last || routeBack || trail || originStation);
   }
-  // 한 단계 뒤로(손잡이 · Esc · 뒤로 단추 · 브라우저 뒤로): 고른 곳 → 장소 검색(검색어 · 결과 · 지도 그대로), 반대쪽 찾기 → 결과 · 고른 곳 · 역 시트, 첫 검색의 검색어 → 빈 첫 화면, 펼친 카드 → 접은 목록, 경로 기다림 · 실패 → 그 앞. true 면 닫지 않는다
+  // 한 단계 뒤로(손잡이 · Esc · 뒤로 단추 · 브라우저 뒤로): 고른 곳 → 장소 검색(검색어 · 결과 · 지도 그대로), 반대쪽 찾기 → 결과 · 고른 곳 · 역 시트, 첫 검색의 검색어 → 빈 첫 화면, 펼친 카드 → 접은 목록 → 찾기 직전 화면(beforeRoute), 경로 기다림 · 실패 → 그 앞. true 면 닫지 않는다
   function back() {
     if (!inSheet) return false;
     if (!mounted) {   // 다른 시트(곧 오는 열차 · 정류장 · 역)가 패널을 가렸다: 그 시트만 닫고 하던 곳(결과 목록 포함)으로
@@ -589,13 +613,13 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
       return toOrigin();
     }
     if (hasPlans()) {
-      if (!last?.opened) return false;
-      foldCards(); return true;
+      if (last?.opened) { foldCards(); return true; }
+      return beforeRoute();
     }
     goSeq++;   // 기다리던 답은 버린다
     whenOpen(false);
     if (last) { showResults(); return true; }
-    if (routeBack) { view.search = routeBack; routeBack = null; view.stage = 'search'; view.done = false; view.status = {text: '', sr: false}; view.result = {kind: 'none'}; paint(); resumeSeek(); return true; }
+    if (toRouteBack()) return true;
     return toOrigin();
   }
 
@@ -612,7 +636,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     if (back() && inSheet) armHistory(); else if (inSheet) closeSheet?.();
   });
 
-  // 시트가 닫혔다: 타고 가는 중이 아니면 길찾기 끝(목록 ✕ · 손잡이 · Esc · 브라우저 뒤로 — 2026-12-04 사용자 · 아래 막대 없음). true 면 경로가 지도에 남는다
+  // 시트가 닫혔다: 타고 가는 중이 아니면 길찾기 끝(손잡이 · Esc · 브라우저 뒤로 — 2026-12-04 사용자 · 아래 막대 없음). true 면 경로가 지도에 남는다
   function sheetClosed() {
     const was = inSheet; inSheet = false;
     disarmHistory();

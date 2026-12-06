@@ -46,6 +46,12 @@ function loadScene(name:ArrivalScene):Promise<Json | null> {
   return pending;
 }
 
+// 도착 전에 장면 · 플레이어를 미리 받아 둔다(ride_arrival warmArrival) — 다 받았으면 true. 도착 때 자료 서버가 안 받아도
+// (앱: 폰을 잠갔다 켜면 앱 속 지도 서버 127.0.0.1 이 새 요청을 안 받을 때가 있다 · 웹: 지하에서 끊김) 받아 둔 것으로 연기한다
+export function preloadArrival(name:ArrivalScene):Promise<boolean> {
+  return Promise.all([loadScene(name), player() ? 0 : import('../vendor/lottie/lottie_light.min.js')]).then(([data]) => !!data && !!player(), () => false);
+}
+
 // box 안에 장면을 그린다. 돌려준 함수로 치운다(마커가 사라질 때). 실패는 부르는 쪽에 알려 기존 도착 카드로 돌린다.
 // onEnd: 한 번 재생하는 장면(도착 연기)이 끝 장면에 닿으면 — 플레이어의 'complete'(반복하지 않는 장면이 끝나면 낸다) · 움직임 줄이기면 끝 장면을 세운 바로 그때
 export function playArrival(box:HTMLElement, name:ArrivalScene, onError?:() => void, onEnd?:() => void):() => void {

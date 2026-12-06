@@ -231,7 +231,8 @@ const styles = StyleSheet.create({
   stepClose: { right: 6 },
   stepBack: { left: 6 },
   ps: { gap: tokens.space[3] },
-  title: { marginHorizontal: 2, fontSize: tokens.text[22], lineHeight: 28 },
+  // 줄 높이 28 · 글자 22 라 글자 위에 빈칸 3 — 그만큼 당겨 ‹ 아래~제목 글자를 ‹ 위 10 과 맞춘다(2026-12-04 사용자). 웹 .ps-title 은 -4 — 앱 글꼴은 글자 위 빈칸이 4 라 -4 면 글자가 스크롤 칸 위 끝에 닿아 3 으로 둔다(잰 값 10.9)
+  title: { marginTop: -3, marginHorizontal: 2, fontSize: tokens.text[22], lineHeight: 28 },
   field: { zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: tokens.space[2], minHeight: 56, paddingLeft: 14, paddingRight: 6, borderWidth: 2, borderColor: 'transparent', borderRadius: tokens.radius[16] },
   input: { flex: 1, minWidth: 0, height: 44, padding: 0, fontSize: tokens.text[16], fontWeight: tokens.weight.bold },
   clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

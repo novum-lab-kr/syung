@@ -30,7 +30,17 @@ function useAnchor(map:ArrivalMap, at:readonly [number, number]) {
   return anchor;
 }
 
-// 장면 · 플레이어는 도착할 때 받는다. onEnd: 한 번 재생하는 장면이 끝나면(다시 그려도 장면을 새로 틀지 않게 ref 로 받는다)
+// 타고 가는 동안 도착 연기 자료(이 움직임 모듈 · 장면 · 플레이어)를 미리 받아 둔다 — 도착할 때 처음 받으면, 폰을 잠갔다 켠 뒤
+// 앱 속 지도 서버가 안 받아 연기 대신 「슝 도착!」 말풍선으로 떨어졌다(2026-12-04 사용자 「아직도 하단 새싹이가 말풍선으로 도착이라고」).
+// 다 받았으면 다시 받지 않고, 못 받았으면 다음 카드 때 다시
+let warmed:Promise<boolean> | null = null;
+export function warmArrival():void {
+  if (warmed) return;
+  warmed = import('../lib/arrival_motion.mts').then(motion => motion.preloadArrival('char-ride'), () => false)
+    .then(done => { if (!done) warmed = null; return done; });
+}
+
+// 장면 · 플레이어는 도착할 때 받는다(받아 뒀으면 그것으로). onEnd: 한 번 재생하는 장면이 끝나면(다시 그려도 장면을 새로 틀지 않게 ref 로 받는다)
 function useMotion(name:ArrivalScene, onError?:() => void, onEnd?:() => void) {
   const box = useRef<HTMLSpanElement>(null), ended = useRef(onEnd);
   ended.current = onEnd;

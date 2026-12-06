@@ -834,10 +834,15 @@ html[data-theme=dark] .rg-pl-pit{fill:#1c262b}html[data-theme=dark] .rg-pl-bal{f
 /* 첫 줄 선은 목록 맨 위(위 여백)부터 이어져 내려온다(2026-11-26 사용자) — 위 끝은 빗금(.rg-edge.top · 목록과 같이 스크롤)이 색연필로 흩뜨리고 선은 그 밑에서부터 */
 .rg-list ol::before{content:"";position:absolute;left:8px;top:calc(var(--rg-hatch) + 50px);width:4px;height:max(0px,calc(var(--rg-pad) - var(--rg-hatch) - 50px));background:var(--rg-head,transparent)}
 .rg-list li.first:first-child::after{top:0}
-.rg-list li{position:relative;box-sizing:border-box;height:40px;padding-left:34px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;color:var(--ink);transition:height .6s ease,opacity .6s ease}
+/* --rg-cut: 그 줄 맨 위에서 탄 열차가 지나온 자리까지 px(ride_card.tsx ridePassedPx) — 열차 그림(.rg-train.mine top 1s)과 같이 1초에 걸쳐 따라 내려온다 */
+@property --rg-cut{syntax:"<length>";inherits:true;initial-value:0px}
+.rg-list li{position:relative;box-sizing:border-box;height:40px;padding-left:34px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;color:var(--ink);transition:height .6s ease,--rg-cut 1s linear}
 .rg-list li.now{height:72px}
-.rg-list li.past,.rg-list ol.head-past::before{opacity:.72}   /* 지나온 줄은 살짝만 흐리게(2026-11-26 사용자 「살짝만」 — 예전 .4 보다 훨씬 옅게) */
-.rg-list li::after{content:"";position:absolute;left:8px;top:0;bottom:0;width:4px;background:var(--rg-line)}
+.rg-list li>:not(.rg-train),.rg-list li::before{transition:opacity .6s ease}
+.rg-list li.past>:not(.rg-train),.rg-list li.past::before,.rg-list ol.head-past::before{opacity:.72}   /* 지나온 줄의 역 점 · 글씨는 살짝만 흐리게(2026-11-26 사용자 「살짝만」 — 예전 .4 보다 훨씬 옅게) · 선은 아래 마스크로 */
+.rg-list li.past>.rg-train.other{opacity:.36}   /* 지나온 줄의 다른 열차는 반투명(.5) × .72 — 예전 줄째 흐림과 같게 */
+/* 노선 선은 줄째가 아니라 탄 열차가 간 만큼(--rg-cut 위)만 .72(2026-12-05 사용자 「내가 탄 지하철 이동만큼 옆 라인도 색 변경」) — 마스크라 노선 색 · 갈아타기 점선 배경은 그대로 */
+.rg-list li::after{content:"";position:absolute;left:8px;top:0;bottom:0;width:4px;background:var(--rg-line);-webkit-mask-image:linear-gradient(rgba(0,0,0,.72) var(--rg-cut),#000 var(--rg-cut));mask-image:linear-gradient(rgba(0,0,0,.72) var(--rg-cut),#000 var(--rg-cut))}
 .rg-list li.first::after{top:50%}.rg-list li.last::after{bottom:50%}
 .rg-list li.gap::after,.rg-list li.leg::after{left:9px;width:0;background:none;border-left:2px dotted var(--secondary)}
 .rg-list li.stop::before,.rg-list li.leg::before{content:"";position:absolute;z-index:1;left:3px;top:50%;margin-top:-7px;width:14px;height:14px;border-radius:50%;box-sizing:border-box;border:3px solid var(--rg-line);background:var(--paper)}
@@ -850,7 +855,7 @@ html[data-theme=dark] .rg-list li.now::before{background:var(--syung)}
 .rg-list li.now b{font-size:34px}
 .rg-list em{flex:none;padding:2px 8px;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font-style:normal;font-size:12px;font-weight:var(--weight-bold)}
 .rg-list li.gap span{position:relative;top:-8px}   /* 「환승구간 걷는 중」(갈아타기 점선 줄 · ride_card walkGap) — 점선은 위 큰 줄(72px) 가운데부터 아래 줄(40px) 가운데까지라 줄 가운데보다 8px 위가 점선 가운데(2026-12-03 사용자 「라인 기준 가운데」) */
-@media (prefers-reduced-motion:reduce){.rg-list li,.rg-list b{transition:none}}
+@media (prefers-reduced-motion:reduce){.rg-list li,.rg-list li>:not(.rg-train),.rg-list li::before,.rg-list b{transition:none}}
 /* 말풍선 안 두 줄(시안 16 · 2026-11-25 사용자): 내려서 할 일 · 내릴 곳 날씨 — 정보 화면일 때만 있다 */
 .rg-more{margin:6px 0 0;font-size:var(--text-14);font-weight:var(--weight-bold);color:var(--ink);word-break:keep-all}
 .rg-more-sky{display:flex;align-items:center;gap:8px;color:var(--secondary)}
@@ -1373,12 +1378,17 @@ html[data-share] :is(.mast,.route-cta,.map-status,.legend,.settings-panel,.menu-
 .ps-field input::placeholder{color:var(--secondary);font-weight:var(--weight-semibold)}
 .ps-clear{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:var(--secondary);cursor:pointer}
 .ps-title{position:relative;z-index:2}
+/* 길찾기 검색 제목: 앱 PlaceSearchParts title 과 같게 22px · 줄 높이 28(.journey h3 의 17px!important 보다 세게 — 다른 .journey h3 는 그대로).
+   ‹ 아래 ~ 제목 글자 위 끝을 ‹ 위(10px)와 같게 줄 위 빈칸만큼 당긴다(2026-12-04 사용자) */
+.journey .ps-title{margin-top:-4px;font-size:var(--text-22)!important;line-height:28px}
 .ps-stick{position:sticky;top:0;z-index:1;margin-top:-16px;padding:16px 0 var(--space-1);background:var(--paper)}   /* 목록을 내려도 입력칸은 남는다 · 위 16px 는 붙었을 때 닫기 단추와 겹치지 않게 */
 .ps-pending,.ps-failed,.ps-notice{margin:0;padding:var(--space-2) var(--space-1);font-size:var(--text-14);font-weight:var(--weight-semibold);color:var(--secondary)}
 .ps-notice{color:var(--ink)}
 .ps-failed{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
 .ps-retry{flex:none;min-height:44px;padding:0 var(--space-3);border:0;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font:inherit;font-size:var(--text-13);font-weight:var(--weight-bold);cursor:pointer}
-.journey:has(>.jstep){padding-top:18px}   /* 손잡이 줄에 얹은 단추만큼 내용을 내린다 */
+/* 손잡이 줄에 얹은 ‹ · ✕ 단추(시트 위 0~44px) 아래로 스크롤 칸 자체를 내린다 — 칸 위 끝 = 단추 아래 끝(아이콘 위 · 아래 여백이 같다). 목록을 내려도 단추 옆으로 올라오지 않고 그 선에서 잘린다(2026-12-04 사용자 · 앱과 같다).
+   몸통은 손잡이 줄(시트 위 28px) 다음에 오므로 그만큼 뺀다 */
+.sheet-body:has(>.journey>.jstep){margin-top:calc(44px - 28px)}
 .jstep{position:absolute;z-index:3;top:0;right:6px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-circle);background:none;color:var(--secondary);cursor:pointer}
 .jstep.back{right:auto;left:6px;color:var(--ink)}
 .ps-list{margin:0;padding:0;list-style:none}
