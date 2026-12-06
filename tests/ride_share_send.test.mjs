@@ -146,6 +146,7 @@ test('서버가 끝냈으면(PUT 404) 조용히 꺼짐 · 끝내기는 DELETE ·
   stop.sender.ride(RIDE); stop.sender.leg({ leg: 0, step: 'walk', trainNo: null });
   await settle(); stop.sender.press(); await stop.sender.start();
   stop.sender.ended(false);
+  await settle();   // DELETE 는 앞선 끄기 뒤에 차례로 나간다
   assert.equal(stop.calls.filter(call => call.method === 'DELETE').length, 1);
   assert.equal(stop.sender.state.shown, false);
 
@@ -156,15 +157,19 @@ test('서버가 끝냈으면(PUT 404) 조용히 꺼짐 · 끝내기는 DELETE ·
   assert.equal(arrived.calls.filter(call => call.method === 'DELETE').length, 0, '받는 쪽이 「도착했어요」를 본다');
 });
 
-test('다시 띄우면 남은 공유를 이어 간다(기기에 든 링크와 만료가 같을 때만 링크를 쓴다)', async () => {
-  const expiresAt = later(), store = fakeStore();
-  store.setItem(SHARE_SAVE_KEY, JSON.stringify({ url: URL, expiresAt }));
-  const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: { createdAt: 1, expiresAt } } }] });
+test('다시 띄우면 남은 공유를 이어 간다(같은 타고 가기 — 기기에 든 링크와 만료 · 시작 시각이 같을 때만)', async () => {
+  const expiresAt = later(), store = fakeStore(), startedMs = 1_700_000_000_000;
+  store.setItem(SHARE_SAVE_KEY, JSON.stringify({ url: URL, expiresAt, startedMs }));
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: { createdAt: 1, expiresAt } } }], PUT: [{ status: 200, body: {} }] });
   const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
-  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  sender.ride({ ...RIDE, startedMs }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
   await settle();
   assert.equal(sender.state.stage, 'on');
   assert.equal(sender.state.url, URL);
+  assert.equal(calls.filter(call => call.method === 'DELETE').length, 0);
+  sender.ride({ ...RIDE, startedMs });   // 같은 타고 가기의 다음 기록 — 끄지 않는다
+  await settle();
+  assert.equal(sender.state.stage, 'on');
   sender.ended(true);
 });
 
@@ -179,4 +184,140 @@ test('링크 보내기: 공유 창 → 안 되면 복사 · 사용자가 닫으�
   assert.deepEqual(copied, [URL]);
   assert.equal(sender.state.note, '링크를 복사했어요');
   sender.ended(true);
+});
+
+test('새 타고 가기(시작 시각이 다름) · 기기 기록 없음이면 남은 공유를 이어 가지 않고 끈다(DELETE · 꺼짐에서 시작)', async t => {
+  const expiresAt = later(), STARTED = 1_700_000_000_000;
+  for (const [what, saved, ride] of [
+    ['다른 타고 가기', { url: URL, expiresAt, startedMs: STARTED }, { ...RIDE, startedMs: STARTED + 60_000 }],
+    ['기기 기록 없음', null, { ...RIDE, startedMs: STARTED }],
+    ['시작 시각 없는 옛 기록', { url: URL, expiresAt }, { ...RIDE, startedMs: STARTED }],
+  ]) {
+    const store = fakeStore();
+    if (saved) store.setItem(SHARE_SAVE_KEY, JSON.stringify(saved));
+    const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: { createdAt: 1, expiresAt } } }], DELETE: [{ status: 204, body: null }], POST: [{ status: 201, body: { url: URL, expiresAt } }] });
+    const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
+    t.after(() => sender.ended(true));   // 실패해도 만료 타이머를 지운다(안 그러면 시험이 1시간 안 끝난다)
+    sender.ride(ride); sender.leg({ leg: 1, step: 'wait', trainNo: null });
+    await settle();
+    assert.equal(sender.state.stage, 'off', what);
+    assert.equal(sender.state.shown, true, `${what} — 단추는 있다`);
+    assert.deepEqual(calls.map(call => call.method), ['GET', 'DELETE'], `${what} — 새 길을 PUT 하지 않는다`);
+    assert.equal(store.rows.has(SHARE_SAVE_KEY), false, what);
+    sender.press(); await sender.start();   // 다시 누르면 새로 POST
+    assert.equal(sender.state.stage, 'on', what);
+    assert.equal(JSON.parse(store.rows.get(SHARE_SAVE_KEY)).startedMs, ride.startedMs, `${what} — 링크 기록에 시작 시각`);
+  }
+});
+
+test('같은 탭에서 새 타고 가기로 바뀌면 옛 공유를 끈다', async t => {
+  const expiresAt = later(), STARTED = 1_700_000_000_000;
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { url: URL, expiresAt } }], PUT: [{ status: 200, body: {} }], DELETE: [{ status: 204, body: null }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+  t.after(() => sender.ended(true));
+  sender.ride({ ...RIDE, startedMs: STARTED }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle(); sender.press(); await sender.start();
+  assert.equal(sender.state.stage, 'on');
+  sender.ride({ ...RIDE, startedMs: STARTED + 60_000, plan: { ...RIDE.plan, legs: [...RIDE.plan.legs] } });
+  await settle();
+  assert.equal(sender.state.stage, 'off');
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'POST', 'DELETE']);
+});
+
+// 답을 손으로 늦게 돌려주는 fetch — gate(메서드) 로 그 메서드의 다음 답을 붙들고, 돌려준 함수로 푼다
+function gatedFetch(replies) {
+  const calls = [], held = {};
+  const fetch = async (url, init) => {
+    calls.push({ method: init.method, body: init.body ? JSON.parse(init.body) : undefined });
+    const reply = replies[init.method] ?? { status: 500, body: null };
+    if (held[init.method]) { const wait = held[init.method]; delete held[init.method]; await wait; }
+    return { status: reply.status, json: async () => reply.body };
+  };
+  const gate = method => { let open; held[method] = new Promise(done => { open = done; }); return () => open(); };
+  return { fetch, calls, gate };
+}
+
+test('옛 공유 끄기(DELETE)가 늦으면 새 공유 POST 는 그 답을 기다린 뒤 보낸다', async t => {
+  const expiresAt = later(), STARTED = 1_700_000_000_000, store = fakeStore();
+  store.setItem(SHARE_SAVE_KEY, JSON.stringify({ url: URL, expiresAt, startedMs: STARTED }));
+  const { fetch, calls, gate } = gatedFetch({ GET: { status: 200, body: { enabled: true, share: { createdAt: 1, expiresAt } } }, DELETE: { status: 204, body: null }, POST: { status: 201, body: { url: URL, expiresAt } } });
+  const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
+  t.after(() => sender.ended(true));
+  const release = gate('DELETE');
+  sender.ride({ ...RIDE, startedMs: STARTED + 60_000 }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'DELETE']);
+  sender.press();
+  const started = sender.start();
+  await settle();
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'DELETE'], 'DELETE 답 전에는 POST 를 보내지 않는다');
+  assert.equal(sender.state.stage, 'making');
+  release(); await started;
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'DELETE', 'POST']);
+  assert.equal(sender.state.stage, 'on');
+});
+
+test('같은 탭 전환의 DELETE 도 다음 POST 보다 먼저 끝난다', async t => {
+  const expiresAt = later(), STARTED = 1_700_000_000_000;
+  const { fetch, calls, gate } = gatedFetch({ GET: { status: 200, body: { enabled: true, share: null } }, DELETE: { status: 204, body: null }, POST: { status: 201, body: { url: URL, expiresAt } }, PUT: { status: 200, body: {} } });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+  t.after(() => sender.ended(true));
+  sender.ride({ ...RIDE, startedMs: STARTED }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle(); sender.press(); await sender.start();
+  const release = gate('DELETE');
+  sender.ride({ ...RIDE, startedMs: STARTED + 60_000 });
+  sender.press();
+  const started = sender.start();
+  await settle();
+  assert.equal(calls.filter(call => call.method === 'POST').length, 1, '옛 공유 DELETE 답 전에는 새 POST 가 없다');
+  release(); await started;
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'POST', 'DELETE', 'POST']);
+  assert.equal(sender.state.stage, 'on');
+});
+
+test('공유를 만드는 중에 새 타고 가기로 바뀌면 만든 공유를 끄고 꺼짐 그대로 · 새 길을 PUT 하지 않는다', async t => {
+  const expiresAt = later(), STARTED = 1_700_000_000_000, store = fakeStore();
+  const { fetch, calls, gate } = gatedFetch({ GET: { status: 200, body: { enabled: true, share: null } }, DELETE: { status: 204, body: null }, POST: { status: 201, body: { url: URL, expiresAt } }, PUT: { status: 200, body: {} } });
+  const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
+  t.after(() => sender.ended(true));
+  sender.ride({ ...RIDE, startedMs: STARTED }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  const release = gate('POST');
+  sender.press();
+  const started = sender.start();
+  await settle();
+  sender.ride({ ...RIDE, startedMs: STARTED + 60_000 });
+  release(); await started; await settle();
+  assert.equal(sender.state.stage, 'off');
+  assert.equal(store.rows.has(SHARE_SAVE_KEY), false, '새 타고 가기의 기록으로 저장하지 않는다');
+  sender.leg({ leg: 1, step: 'wait', trainNo: null });
+  await settle();
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'POST', 'DELETE']);
+});
+
+test('공유 POST A 답이 늦는 동안 끝내고 새 타고 가기에서 공유 B 를 켜면, A 의 정리 DELETE 가 B 보다 먼저 끝나 B 는 켜진 채로', async t => {
+  const expiresAt = later(), STARTED = 1_700_000_000_000, store = fakeStore();
+  const { fetch, calls, gate } = gatedFetch({ GET: { status: 200, body: { enabled: true, share: null } }, DELETE: { status: 204, body: null }, POST: { status: 201, body: { url: URL, expiresAt } }, PUT: { status: 200, body: {} } });
+  const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
+  t.after(() => sender.ended(true));
+  sender.ride({ ...RIDE, startedMs: STARTED }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  const releaseA = gate('POST');
+  sender.press();
+  const startedA = sender.start();
+  await settle();
+  sender.ended(false);   // A 를 기다리는 동안 타고 가기를 끝냄
+  sender.ride({ ...RIDE, startedMs: STARTED + 60_000 }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  sender.press();
+  assert.equal(sender.state.stage, 'ask');
+  const startedB = sender.start();
+  await settle();
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'POST'], 'B 의 POST 는 A 의 답 · 정리 전에 나가지 않는다');
+  assert.equal(sender.state.stage, 'making', 'B 는 만드는 중');
+  releaseA(); await startedA;
+  assert.equal(sender.state.stage === 'off', false, 'A 가 늦게 끝나도 B 의 만드는 중을 꺼짐으로 되돌리지 않는다');
+  await startedB; await settle();
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'POST', 'DELETE', 'POST'], 'A 의 정리 DELETE → B 의 POST 차례');
+  assert.equal(sender.state.stage, 'on');
+  assert.equal(JSON.parse(store.rows.get(SHARE_SAVE_KEY)).startedMs, STARTED + 60_000);
 });

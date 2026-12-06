@@ -4,6 +4,7 @@
 //  - 요청: 앱 서버 주소 + Authorization: Bearer(웹은 같은 출처 쿠키) · 바꾸는 요청의 X-Requested-With 는 웹 모듈이 싣는다. 네이티브 fetch 라 CORS 와 상관없다
 //  - 보내기: 휴대폰 공유 창(RN Share — 카톡 · 문자 · 링크 복사) · 로그인: 회원 화면
 //  - 저장: 만든 링크(번호는 서버가 다시 안 준다)와 출발 이름을 기기에(expo-secure-store 동기 읽기 — 지도가 다시 떠 이어 갈 때 PUT 이 출발 이름을 지우지 않게)
+//  - 시작 시각: 「이 길로 출발」 때 앱이 적어 둔다(다리로는 웹 엔진의 시작 시각이 안 온다) — 앱을 다시 띄워도 같은 타고 가기면 같은 값이라 남은 공유를 이어 가고, 새 타고 가기면 웹 모듈이 끈다
 // 재료는 지금 다리 메시지 그대로(새 메시지 없음): 경로 = 앱이 그린 길(shownPlan) · 목적지 = rideBegin 의 to · 지금 자리 = rideLeg · 끝 = rideCard null.
 import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
@@ -18,6 +19,7 @@ import type { RideLeg, RoutePlan } from './bridge';
 import { planForServer } from './liveActivity';
 
 const FROM_KEY = 'syung.ride-share-from';   // 지금 타고 가는 길의 출발 이름(없으면 키 없음)
+const STARTED_KEY = 'syung.ride-share-started';   // 지금 타고 가기를 시작한 때(ms 글자 · 없으면 키 없음)
 
 // 웹 모듈의 저장소 모양(동기) — 못 쓰면 이 실행 동안만 들고 있는다
 const store = {
@@ -44,18 +46,25 @@ const sender = createRideShareSend({
   },
 });
 
-let fromName: string | null = readFrom();
-function readFrom(): string | null {
-  try { return SecureStore.getItem(FROM_KEY); } catch { return null; }
+function readKept(key: string): string | null {
+  try { return SecureStore.getItem(key); } catch { return null; }
 }
-function saveFrom(name: string | null) {
-  fromName = name;
-  try { if (name) SecureStore.setItem(FROM_KEY, name); else void SecureStore.deleteItemAsync(FROM_KEY).catch(() => undefined); } catch { /* 못 적으면 이번 실행에서만 */ }
+function saveKept(key: string, value: string | null) {
+  try { if (value) SecureStore.setItem(key, value); else void SecureStore.deleteItemAsync(key).catch(() => undefined); } catch { /* 못 적으면 이번 실행에서만 */ }
+}
+let fromName: string | null = readKept(FROM_KEY);
+let startedMs: number | undefined = startedOf(readKept(STARTED_KEY));
+function startedOf(raw: string | null): number | undefined {
+  const value = Number(raw);
+  return raw && Number.isFinite(value) ? value : undefined;
 }
 
-// 「이 길로 출발」 때: 출발 이름(검색한 키워드 장소로 고른 출발만 — web/lib/place-search sharedFromName · 아니면 null)
+// 「이 길로 출발」 때: 출발 이름(검색한 키워드 장소로 고른 출발만 — web/lib/place-search sharedFromName · 아니면 null) · 시작 시각(새 타고 가기)
 export function rideShareBegin(from: string | null) {
-  saveFrom(from);
+  fromName = from;
+  saveKept(FROM_KEY, from);
+  startedMs = Date.now();
+  saveKept(STARTED_KEY, String(startedMs));
 }
 
 // 타고 가는 길(지도가 카드를 보내는 동안 — 처음 · 이어 가기). plan 이나 목적지를 모르면 단추를 숨긴다(웹과 같이 길 · 자리가 있어야 보인다)
@@ -65,7 +74,7 @@ export function rideShareFollow(plan: RoutePlan | null, to: string) {
   if (!plan || !to || typeof plan.arrives !== 'string') { sender.ride(null); return; }
   let kept = trimmed.get(plan);
   if (!kept) { kept = { arrives: plan.arrives, legs: planForServer(plan).legs }; trimmed.set(plan, kept); }
-  sender.ride({ plan: kept, toName: to, fromName });
+  sender.ride({ plan: kept, toName: to, fromName, startedMs });
 }
 
 // 지금 자리(다리 rideLeg — 바뀔 때만 · null = 그만둠 · 도착)
@@ -77,7 +86,10 @@ export function rideShareLeg(now: RideLeg | null) {
 // 타고 가기 끝(rideCard null · 로그아웃 · 이어 갈 타고 가기 없이 지도가 다시 뜸): 도착이 아니면 서버 공유도 끈다(도착이면 받는 쪽이 「도착했어요」를 30분 본다)
 export function rideShareEnded(arrived: boolean) {
   sender.ended(arrived);
-  saveFrom(null);
+  fromName = null;
+  saveKept(FROM_KEY, null);
+  startedMs = undefined;
+  saveKept(STARTED_KEY, null);
 }
 
 export const rideShare = sender;
