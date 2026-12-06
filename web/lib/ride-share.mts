@@ -6,13 +6,15 @@ import { rideList, type RideCardView, type RideListRow, type RideListView, type 
 // 서버 답 — 따라가는 중(status walk · wait · ride) / 도착(30분까지) / 끝(끈 · 바꿔 낀 · 만료 · 없는 번호 · 기능 꺼짐 모두 같은 답)
 // transfer: 지금(곧) 탈 것에서 내린 뒤 또 탈 것 · board: 걷는 중 다음 탈 곳(station = 탈 역 · 정류장 이름) — 모양이 같다
 export interface ShareTransfer { station:string; line:string | null; vehicle:'subway' | 'bus' | null }
+// board.stations: 다음 탈 구간의 역 이름(탄 역 → 내릴 역, 양 끝 포함 — 최상위 stations 와 같은 규칙: 버스 · 이름을 모르면 null · 옛 서버는 칸이 없어 null 로 · 계약 2026-12-07 syung-be 4b63c08)
+export interface ShareBoard extends ShareTransfer { stations:string[] | null }
 export interface ShareTracking {
   ok:true; status:'walk' | 'wait' | 'ride'; name:string; to:string; vehicle:'subway' | 'bus' | null
   line:string | null; train:string | null; now:string | null; next:string | null
   stopsLeft:number | null; transfer:ShareTransfer | null; arrivesAt:number | null; live:boolean
   // stations: 지금 지하철 구간(기다리기 · 타는 중)의 역 이름, 탄 역 → 내릴 역(양 끝 포함) — 버스 · 걷기 · 이름을 모르면 null
   //  이번 역 자리 = stations.length - 1 - stopsLeft(타는 중) · 기다리는 중 0(계약 2026-12-04 syung-be c3633b5)
-  stations:string[] | null; board:ShareTransfer | null
+  stations:string[] | null; board:ShareBoard | null
   // from: 출발 지점 이름(보낸 사람이 검색한 장소를 출발로 골랐을 때만 — 주소 · 내 위치 · 지도 찍기는 null · 2026-12-05 사용자 · syung-be 가 응답에 추가 중)
   from:string | null
 }
@@ -56,13 +58,17 @@ export function readShareReply(body:unknown):ShareReply | null {
     const place = value as Record<string, unknown>, station = text(place['station']);
     return station ? { station, line: text(place['line']), vehicle: vehicleOf(place['vehicle']) } : null;
   };
-  const list = row['stations'];
-  const stations = Array.isArray(list) && list.length >= 2 && list.every(name => typeof name === 'string') ? list as string[] : null;
+  const stationsOf = (list:unknown) => Array.isArray(list) && list.length >= 2 && list.every(name => typeof name === 'string') ? list as string[] : null;
+  const boardOf = (value:unknown):ShareBoard | null => {
+    const place = placeOf(value);
+    return place ? { ...place, stations: stationsOf((value as Record<string, unknown>)['stations']) } : null;
+  };
+  const stations = stationsOf(row['stations']);
   return {
     ok: true, status, name: text(row['name']) ?? '', to: text(row['to']) ?? '', vehicle: vehicleOf(row['vehicle']),
     line: text(row['line']), train: text(row['train']), now: text(row['now']), next: text(row['next']),
     stopsLeft: count(row['stopsLeft']), arrivesAt: count(row['arrivesAt']), live: row['live'] === true,
-    transfer: placeOf(row['transfer']), board: placeOf(row['board']), stations, from: text(row['from']) || null,
+    transfer: placeOf(row['transfer']), board: boardOf(row['board']), stations, from: text(row['from']) || null,
   };
 }
 
@@ -157,28 +163,39 @@ export function shareWhere(reply:ShareTracking):RideWhere | null {
 
 // 받는 화면의 역 목록(2026-12-04 23:55 사용자 — 지도 없이 이 목록만): 세로로 「출발 → 탈 역 … 내릴 역 → 도착」.
 // 걷기는 점선(갈아타기 줄과 같은 gap) · 지금 구간은 타고 가기 rideList 그대로(서버 역 목록 · 없으면 이번 · 다음 · 내릴 역) · 갈아탈 것이 있으면 점선 뒤 「<노선> 갈아타기」 한 줄.
-// 지나온 구간은 서버가 주지 않아 적지 않는다. 새싹이 칸(at · me): 걷는 중 = 걸어가는 곳(탈 역 · 없으면 도착) · 기다리는 중 = 탈 역 · 타는 중 = 이번 역 · 도착 = 도착 칸 · 끝남 · 받는 중 = 없음(-1)
+// 지나온 구간은 서버가 주지 않아 적지 않는다. 새싹이 칸(at · me): 걷는 중 = 출발 줄(walking — 새싹이는 바로 아래 걷기 점선 줄에 「<탈 곳>까지 걷는 중」 배지와 · 2026-12-07 사용자 「먹골까지 걷는중인데 왜 먹골에 표시」)
+//  · 기다리는 중 = 탈 역 · 타는 중 = 이번 역 · 도착 = 도착 칸 · 끝남 · 받는 중 = 없음(-1)
 function shareList(reply:ShareReply | null, input:ShareCardInput):RideListView {
   const tracking = reply && reply.status !== 'arrived' && reply.status !== 'ended' ? reply : null;
   const colorOf = (line:string | null) => (line && input.colorOf(line)) || PATH;
   const walkTo = tracking?.status === 'walk' ? tracking.board ? placeName(tracking.board.station, tracking.board.vehicle) : tracking.to : null;
   const from = tracking?.from ?? null;
   const start:RideListRow = { kind: 'stop', name: from ?? '출발', color: PATH, edge: 'first', off: false };
-  // 걷는 중이면 출발 줄 옆에 「강남역까지 걷는 중」 · 출발 이름을 알면 「출발」 표
-  if (walkTo) start.tag = `${walkTo}까지 걷는 중`;
-  else if (from) start.tag = '출발';
+  // 출발 이름을 알면 「출발」 표(걷는 중 「강남역까지 걷는 중」은 아래 걷기 점선 줄 배지 — note)
+  if (from) start.tag = '출발';
   const rows:RideListRow[] = [start, { kind: 'gap' }];
   let at = -1, note:string | undefined;
+  if (walkTo) { at = 0; note = `${walkTo}까지 걷는 중`; }
   const transferRows = (transfer:ShareTransfer | null) => {
     if (!transfer?.line) return;
     rows.push({ kind: 'gap' }, { kind: 'leg', text: `${vehicleName(transfer.line, transfer.vehicle)} 갈아타기`, color: colorOf(transfer.line) });
   };
   if (tracking?.status === 'walk' && tracking.board) {
-    // 탈 역(새싹이) → 갈아탈 역(알면) · 사이 역은 서버가 주지 않는다
-    const board = tracking.board, color = colorOf(board.line), transfer = tracking.transfer;
-    at = rows.length; note = '여기로 걷는 중';
-    rows.push({ kind: 'stop', name: board.station, color, edge: 'first', off: false });
-    if (transfer) { rows.push({ kind: 'stop', name: transfer.station, color, edge: 'last', off: true }); transferRows(transfer); }
+    // 탈 구간 역 모두(board.stations — 2026-12-07 사용자 「걷고있어도 전체 경로는 보여주게」) · 없으면(버스 · 옛 서버) 탈 역 → 갈아탈 역(알면)
+    const board = tracking.board, color = colorOf(board.line), transfer = tracking.transfer, names = board.stations;
+    if (names) {
+      names.forEach((name, order) => {
+        const end = order === names.length - 1;
+        const row:RideListRow = { kind: 'stop', name, color, edge: order === 0 ? 'first' : end ? 'last' : null, off: end };
+        // 갈아탈 것이 없으면 이 구간의 내릴 역이 마지막으로 내리는 곳(타는 중과 같은 표)
+        if (end && !transfer) row.tag = '여기서 내려요';
+        rows.push(row);
+      });
+      transferRows(transfer);
+    } else {
+      rows.push({ kind: 'stop', name: board.station, color, edge: 'first', off: false });
+      if (transfer) { rows.push({ kind: 'stop', name: transfer.station, color, edge: 'last', off: true }); transferRows(transfer); }
+    }
   } else if (tracking && tracking.status !== 'walk') {
     const where = shareWhere(tracking), line = tracking.line ?? '';
     const leg:RideTrainLeg = { type: 'ride', line, from: tracking.stations?.[0] ?? where?.now ?? '', to: alightOf(tracking) ?? tracking.next ?? where?.now ?? '', departs: '', arrives: '', direction: null, stops: tracking.stopsLeft ?? 0, wait: 0, stations: [] };
@@ -196,10 +213,9 @@ function shareList(reply:ShareReply | null, input:ShareCardInput):RideListView {
   if (rows.at(-1)?.kind !== 'gap') rows.push({ kind: 'gap' });
   // 도착: 따라가는 중이면 목적지 이름 · 도착 답은 이름이 없어 「도착」
   const goal = tracking?.to ?? '';
-  if (tracking?.status === 'walk' && !tracking.board) { at = rows.length; note = '여기로 걷는 중'; }
   if (reply?.status === 'arrived') { at = rows.length; note = '슝 도착!'; }
   rows.push({ kind: 'stop', name: goal || '도착', color: PATH, edge: 'last', off: false, ...goal ? { tag: '도착' } : {} });
-  return { rows, at, ahead: false, ...note ? { note } : {}, ...at >= 0 ? { me: { image: input.image, flip: input.flip } } : {} };
+  return { rows, at, ahead: false, ...walkTo ? { walking: true } : {}, ...note ? { note } : {}, ...at >= 0 ? { me: { image: input.image, flip: input.flip } } : {} };
 }
 
 // 서버 답 → 타고 가기 카드(RideCardView). reply null = 아직 못 받음(loading) / failed = 받기가 실패해 다시 묻는 중.

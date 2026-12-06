@@ -303,7 +303,8 @@ export interface RideMark { id:string | null; mine:boolean; bus:boolean; slide?:
 export interface RideListTrains { mine:string | null; bus:boolean; others:readonly { id:string; at:number; slide?:number; name?:string }[] }
 // ahead: 이번 역(at 줄)을 떠나 다음 줄(같은 구간의 다음 역)로 가는 중 — 그리는 쪽이 다음 역에 「다음은 여기예요」(2026-11-26 사용자 안 B · 점은 움직이지 않는다 — 배터리). 역에 서 있거나 모르면 false(버스는 아직 늘 false)
 // walking: 같은 역 지하철 갈아타기에서 탈 승강장까지 걷는 중(transferList) — 이번 줄(내린 노선의 갈아타는 역)의 「지금 여기예요」는 빼고 바로 아래 갈아타기 점선 줄 옆에 「환승구간 걷는 중」
-// note: 이번 줄 위 작은 글(「지금 여기예요」)을 덮어쓴다 · me: 이번 줄에 새싹이 얼굴(캐릭터 그림 — 둘 다 웹 위치 공유 받는 화면만 · at -1 이면 이번 줄 없음)
+//  웹 위치 공유 받는 화면의 걷는 중(출발 → 탈 곳)도 walking — 배지 글은 note, 새싹이(me)는 이번 줄이 아니라 그 점선 줄에
+// note: 이번 줄 위 작은 글(「지금 여기예요」)을 덮어쓴다(walking 이면 점선 줄 배지 글) · me: 이번 줄에 새싹이 얼굴(캐릭터 그림 — 둘 다 웹 위치 공유 받는 화면만 · at -1 이면 이번 줄 없음)
 export interface RideListView { rows:RideListRow[]; at:number; ahead:boolean; walking?:boolean; note?:string; me?:{ image:string; flip:boolean } }
 export interface RideSkySpot { name:string; at:[number, number] }
 // 카드(view)의 정보 화면 목록에 누를 수 있게 그린 다른 열차인가(components/ride_card TrainMark 의 단추 — 탄 것 · 버스 · id 없는 것은 단추가 아니다)

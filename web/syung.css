@@ -887,10 +887,15 @@ html[data-theme=dark] .rg-list li.now::before{background:var(--syung)}
 .rg-list-box .rg-list li.first:has(+ li.gap)::after{top:50%;bottom:0;background:var(--rg-dots) 50% 0/4px 10px repeat-y}
 .rg-list-box .rg-list li.gap + li.last::after{top:0;bottom:50%;background:var(--rg-dots) 50% 100%/4px 10px repeat-y}
 .rg-list-box .rg-list li.gap + li.first:has(+ li.gap)::after{top:0;bottom:0;background:var(--rg-dots) 50% 0/4px 10px repeat-y}
+/* 걷기 점선 뒤 마지막 줄(위치 공유 받는 화면의 「도착」)도 끝 줄이면 역 점 아래로 색연필 선을 연필까지 긋는다(2026-12-07 사용자 「색연필 라인 그려주던게 사라졋어」 —
+   바로 위 규칙의 bottom:50% 가 li.tail::after 를 덮어 선이 끊겼다). 점 위 반(보통 20px · 이번 줄 36px)은 점선 그대로 */
+.rg-list-box .rg-list li.gap + li.last.tail::after{bottom:calc(var(--rg-seen) / 2 + 36px - 100cqh);background:linear-gradient(var(--rg-line),var(--rg-line)) 0 100%/100% calc(100% - 20px) no-repeat,var(--rg-dots) 50% 0/4px 10px repeat-y}
+.rg-list-box .rg-list li.gap + li.last.tail.now::after{background-size:100% calc(100% - 36px),4px 10px}
 /* 이번 줄의 새싹이 얼굴(위치 공유 받는 화면 — lib/ride-share shareList me): 역 점 왼쪽 · 탄 열차 그림 자리 */
-.rg-list li.now:has(.rg-list-me){overflow:visible}
+.rg-list li.now:has(.rg-list-me),.rg-list li.gap:has(.rg-list-me){overflow:visible}
 .rg-list-me{position:absolute;z-index:2;left:-42px;top:50%;width:38px;height:38px;background:center/contain no-repeat;transform:translateY(-50%);pointer-events:none}
 .rg-list-me.flip{transform:translateY(-50%) scaleX(-1)}
+.rg-list li.gap .rg-list-me{top:calc(50% - 8px)}   /* 위치 공유 받는 화면 걷는 중 — 배지(li.gap span)와 같이 점선 가운데(위 큰 줄 72px · 아래 40px)에 */
 /* 역 이름 글씨도 색연필로(2026-11-25 사용자) — 읽히게 선보다 약한 필터, 이번 역 큰 글씨만 조금 세게. 「여기서 탔어요 · 지금 여기예요」 작은 글 · 「여기서 내려요」 표는 그대로 */
 .rg-list-box .rg-list b{filter:url(#rg-text-crayon)}
 .rg-list-box .rg-list li.now b{filter:url(#rg-text-crayon-big)}
