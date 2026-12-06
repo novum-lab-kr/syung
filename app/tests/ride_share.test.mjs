@@ -1,0 +1,185 @@
+// 타고 가기 위치 공유 보내기(앱 — app/src/map/rideShare.ts · 계획서 plans/feature/20261204-슝-위치-공유-링크-웹.md).
+// 실제 rideShare.ts · 웹 ui/ride_share_send.mts · token.ts · liveActivity planForServer 를 돌리고 바깥(키체인 · fetch · 공유 창 · 화면 이동)만 가짜로 둔다. 실행: app/ 에서 npm test
+// 보는 것: 앱 서버 주소 + Bearer + X-Requested-With 로 부르나 · 출발 이름 · 길에서 좌표 칸을 빼나 · 자리 바뀜 PUT · 끝냄 DELETE(도착은 안 지움) · 공유 창 · 로그인 안내
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+globalThis.__keychain = new Map();
+globalThis.__shared = [];
+globalThis.__pushed = [];
+const STUBS = {
+  react: 'export const useSyncExternalStore = () => undefined;',
+  expo: 'export const requireOptionalNativeModule = () => null;',
+  'react-native': `
+    export const AppState = { addEventListener: () => ({ remove() {} }) };
+    export const Share = { share: async (content, options) => { globalThis.__shared.push({ content, options }); return { action: 'sharedAction' }; } };`,
+  'expo-router': 'export const router = { push: (path) => { globalThis.__pushed.push(path); } };',
+  'expo-secure-store': `
+    const box = globalThis.__keychain;
+    export const WHEN_UNLOCKED_THIS_DEVICE_ONLY = 1;
+    export const getItem = key => box.get(key) ?? null;
+    export const setItem = (key, value) => { box.set(key, value); };
+    export const getItemAsync = async key => box.get(key) ?? null;
+    export const setItemAsync = async (key, value) => { box.set(key, value); };
+    export const deleteItemAsync = async key => { box.delete(key); };`,
+  '../account/toast': 'export const showToast = (text) => { globalThis.__pushed.push(`toast:${text}`); };',
+  '../config': "export const SERVER_ORIGIN = 'https://test.invalid';",
+};
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier in STUBS) return { url: `stub:${specifier}`, shortCircuit: true };
+    if (specifier.startsWith('.') && context.parentURL?.startsWith('file:')) {
+      const typed = new URL(`${specifier}.ts`, context.parentURL);
+      if (existsSync(fileURLToPath(typed))) return { url: typed.href, shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    if (url.startsWith('stub:')) return { format: 'module', source: STUBS[url.slice(5)], shortCircuit: true };
+    return nextLoad(url, context);
+  },
+});
+
+// 가짜 서버: 부른 차례를 적고, 방법마다 정한 답을 준다. GET 은 앞에 쌓인 답(firstGets)부터 — 'offline' 은 네트워크 끊김(fetch 가 던짐)
+const calls = [];
+const answers = { GET: [200, { enabled: true, share: null }], POST: [201, { id: 'abc', url: 'https://syung.test/s/abc', expiresAt: Math.floor(Date.now() / 1000) + 3 * 3600 }], PUT: [200, {}], DELETE: [204, null] };
+const firstGets = ['offline', [404, { error: { code: 'not_found', message: '없음' } }]];   // 잠깐 끊김 → 서버 몫이 아직 안 올라감(지금 운영 404)
+globalThis.fetch = async (url, init = {}) => {
+  const method = init.method ?? 'GET';
+  calls.push({ url: String(url), method, headers: { ...init.headers }, body: init.body ? JSON.parse(init.body) : undefined });
+  const queued = method === 'GET' ? firstGets.shift() : undefined;
+  if (queued === 'offline') throw new TypeError('Network request failed');
+  const [status, body] = queued ?? answers[method];
+  return new Response(body === null ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+};
+const settle = async () => { for (let turn = 0; turn < 5; turn += 1) await new Promise((done) => setTimeout(done, 0)); };
+
+globalThis.__keychain.set('syung.session', 'tok-test');   // 가짜 토큰(이 시험 안에서만)
+const { rideShare, rideShareBegin, rideShareEnded, rideShareFollow, rideShareLeg } = await import('../src/map/rideShare.ts');
+
+const PLAN = { arrives: '18:40', legs: [
+  { type: 'walk', seconds: 300, path: [[127.0, 37.5], [127.01, 37.51]], from: '집', to: '강남' },
+  { type: 'subway', seconds: 900, line: '2', trainNo: '2231', from: '강남', to: '잠실', stations: ['강남', '역삼'], point: [127.02, 37.5] },
+] };
+
+// 앱은 한 실행에 보내기 하나(rideShare.ts 모듈) — 첫 GET 을 못 받아도 앱을 다시 켤 때까지 단추가 숨으면 안 된다(서버가 막 배포된 뒤 · 잠깐 끊긴 뒤)
+test('첫 GET 을 못 받으면(끊김 · 404) 단추를 숨겼다가 다음 카드(rideShareFollow) 때 다시 묻는다 · 받은 뒤엔 안 묻는다', async () => {
+  rideShareBegin(null);
+  rideShareFollow(PLAN, '잠실');
+  rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.equal(rideShare.state.shown, false, '끊겨 답이 없으니 아직 단추 없음');
+  rideShareFollow(PLAN, '잠실');   // 카드 글이 바뀌어 다시 옴
+  await settle();
+  assert.equal(rideShare.state.shown, false, '서버 몫이 아직 없으면(404) 단추 없음');
+  rideShareFollow(PLAN, '잠실');   // 서버가 올라간 뒤 다음 카드
+  await settle();
+  assert.equal(rideShare.state.shown, true, '켜졌다는 답을 받으면 앱을 다시 켜지 않아도 단추가 나온다');
+  rideShareFollow(PLAN, '잠실');
+  await settle();
+  assert.deepEqual(calls.map((call) => call.method), ['GET', 'GET', 'GET'], '받은 뒤에는 다시 묻지 않는다');
+  for (const check of calls) {
+    assert.equal(check.url, 'https://test.invalid/api/ride/share');
+    assert.equal(check.headers.Authorization, 'Bearer tok-test');
+  }
+  calls.length = 0;
+  rideShareEnded(false);   // 공유 전이니 DELETE 없음
+  await settle();
+  assert.equal(calls.length, 0);
+});
+
+test('공유 시작: 앱 서버 주소 · 로그인 토큰 · 바꾸는 요청 머리말 · 출발 이름 · 좌표 칸 없는 길', async () => {
+  rideShareBegin('스타벅스 강남점');
+  rideShareFollow(PLAN, '잠실');
+  rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.equal(rideShare.state.shown, true, '기능이 켜졌고 길 · 자리가 있으면 단추가 보인다');
+  assert.equal(calls.length, 0, '이 실행에서 이미 물었으니 다시 안 묻는다');
+
+  rideShare.press();
+  assert.equal(rideShare.state.stage, 'ask', '누르면 먼저 묻는다(누구나 링크로 봄)');
+  await rideShare.start();
+  await settle();
+  const made = calls.shift();
+  assert.equal(made.method, 'POST');
+  assert.equal(made.headers.Authorization, 'Bearer tok-test');
+  assert.equal(made.headers['X-Requested-With'], 'syung');
+  assert.equal(made.body.from, '스타벅스 강남점');
+  assert.equal(made.body.to, '잠실');
+  assert.deepEqual(made.body.plan.legs.map((leg) => Object.keys(leg).sort()), [['from', 'seconds', 'to', 'type'], ['from', 'line', 'seconds', 'stations', 'to', 'trainNo', 'type']], '그림 자리 좌표(path · point)는 싣지 않는다');
+  assert.equal(rideShare.state.stage, 'on');
+  assert.equal(rideShare.state.url, 'https://syung.test/s/abc');
+  assert.equal(calls.length, 0);
+});
+
+test('공유 중 자리가 바뀌면 PUT(출발 이름 그대로) · 같은 자리 · 같은 길이면 안 보낸다', async () => {
+  rideShareFollow(PLAN, '잠실');   // 카드가 다시 와도 같은 길이면 다시 안 보낸다
+  rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.equal(calls.length, 0);
+  rideShareLeg({ leg: 1, step: 'ride', trainNo: '2231' });
+  await settle();
+  const fixed = calls.shift();
+  assert.equal(fixed.method, 'PUT');
+  assert.equal(fixed.body.leg, 1);
+  assert.equal(fixed.body.trainNo, '2231');
+  assert.equal(fixed.body.from, '스타벅스 강남점');
+});
+
+test('링크 보내기: 휴대폰 공유 창에 글 · 링크', async () => {
+  await rideShare.send();
+  const [sent] = globalThis.__shared;
+  assert.ok(sent.content.message.includes('https://syung.test/s/abc'));
+  assert.equal(sent.content.url, 'https://syung.test/s/abc');
+});
+
+test('도착으로 끝나면 서버 공유를 지우지 않는다 · 앱 쪽 표시와 출발 이름은 치운다', async () => {
+  rideShareEnded(true);
+  await settle();
+  assert.equal(calls.length, 0, '도착이면 받는 쪽이 「도착했어요」를 본다');
+  assert.equal(rideShare.state.stage, 'off');
+  assert.equal(rideShare.state.shown, false);
+  assert.equal(globalThis.__keychain.has('syung.ride-share-from'), false);
+  assert.equal(globalThis.__keychain.has('subway-ride-share'), false);
+});
+
+test('도착 전에 끝내면 DELETE · 다음 길은 출발 이름 없이(null)', async () => {
+  rideShareBegin(null);
+  rideShareFollow(PLAN, '잠실');
+  rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+  rideShare.press();
+  await rideShare.start();
+  await settle();
+  assert.equal(calls.shift().body.from, null);
+  rideShareEnded(false);
+  await settle();
+  const stopped = calls.shift();
+  assert.equal(stopped.method, 'DELETE');
+  assert.equal(stopped.headers['X-Requested-With'], 'syung');
+});
+
+test('로그인이 안 됐으면 회원 화면으로 · 안내 한 줄', async () => {
+  answers.POST = [401, { error: { code: 'login', message: '로그인이 필요해요' } }];
+  rideShareBegin(null);
+  rideShareFollow(PLAN, '잠실');
+  rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+  rideShare.press();
+  await rideShare.start();
+  assert.deepEqual(globalThis.__pushed, ['toast:로그인하면 위치를 공유할 수 있어요', '/account']);
+  assert.equal(rideShare.state.stage, 'off');
+  assert.equal(rideShare.state.open, false);
+});
+
+test('승차표 창 「출발 → 도착」(state.route — 웹 shareRoute): 검색한 출발 이름 → 첫 지하철 · 버스 탄 곳 → 「출발」 · 끝나면 비운다', () => {
+  rideShareBegin(null);
+  rideShareFollow({ arrives: '18:40', legs: [{ type: 'walk', seconds: 60 }, { type: 'bus', from: '강남역 정류장', to: '삼성' }, { type: 'ride', from: '삼성', to: '잠실' }] }, '잠실 롯데월드몰');
+  assert.deepEqual(rideShare.state.route, { from: '강남역 정류장', to: '잠실 롯데월드몰' });
+  rideShareBegin('스타벅스 강남점');
+  rideShareFollow({ arrives: '18:40', legs: [{ type: 'walk', seconds: 60 }] }, '잠실');
+  assert.deepEqual(rideShare.state.route, { from: '스타벅스 강남점', to: '잠실' });
+  rideShareEnded(false);
+  assert.equal(rideShare.state.route, null);
+});

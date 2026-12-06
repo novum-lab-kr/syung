@@ -70,7 +70,7 @@ function planArrival(plan: RoutePlan, now: number): number | null {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // 서버에 맡길 경로 — 서버가 읽는 칸만 추린다
-function planForServer(plan: RoutePlan): { legs: Record<string, unknown>[]; arrives?: string } {
+export function planForServer(plan: RoutePlan): { legs: Record<string, unknown>[]; arrives?: string } {
   const legs = plan.legs.filter(isRecord).map((leg) => Object.fromEntries(LEG_KEYS.filter((key) => key in leg).map((key) => [key, leg[key]])));
   return typeof plan.arrives === 'string' ? { legs, arrives: plan.arrives } : { legs };
 }

@@ -9,7 +9,8 @@ export type Avatar = { type: 'character'; id: string } | { type: 'photo'; url: s
 export interface Me { id: number; name: string; provider: string; avatar: Avatar | null; developer: boolean }
 
 export interface Place { name: string; lat: number; lng: number }
-export interface FoundPlace extends Place { address: string }
+// kind: /api/place 결과의 종류(카카오 키워드 장소 place · 주소 address — server/sources/kakao.py). 위치 공유에 출발 이름을 싣는지 가른다(place 만)
+export interface FoundPlace extends Place { address: string; kind?: 'place' | 'address' }
 
 // 저장하는 경로의 한 구간(웹 slimLeg 와 같은 칸만 — 서버 clean_ticket 이 그 밖은 버린다)
 export type SlimLeg =
@@ -155,5 +156,6 @@ export function statsOf(value: unknown): Stats | null {
 export function foundPlaceOf(value: unknown): FoundPlace | null {
   const place = placeOf(value);
   if (!place || !isRecord(value)) return null;
-  return { ...place, address: isString(value.address) ? value.address : '' };
+  const kind: Pick<FoundPlace, 'kind'> = value.kind === 'place' || value.kind === 'address' ? { kind: value.kind } : {};
+  return { ...place, address: isString(value.address) ? value.address : '', ...kind };
 }

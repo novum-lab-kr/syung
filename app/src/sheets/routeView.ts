@@ -17,7 +17,8 @@ export interface BusLeg {
 export type Leg = WalkLeg | TrainLeg | BusLeg;
 // 계획 칸은 승차권과 같은 모양(account/api.ts) — 구간만 그리는 데 필요한 칸까지 좁힌다
 export type Plan = Omit<AccountPlan, 'legs'> & { legs: Leg[] };
-export interface Place { name: string; address: string; lat: number; lng: number }
+// kind: 카카오 키워드 장소 place · 주소 address(account/api foundPlaceOf) — 위치 공유 출발 이름은 place 로 고른 출발만
+export interface Place { name: string; address: string; lat: number; lng: number; kind?: 'place' | 'address' }
 
 export type TrackSegView = { kind: 'walk'; flex: number } | { kind: 'wait'; flex: number } | { kind: 'ride'; flex: number; need: number; color: string; ink: string; bus: boolean; icon: boolean; label: string };
 export interface DurationView { hours: number | null; minutes: number }
