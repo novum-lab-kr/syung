@@ -156,15 +156,19 @@ test('서버가 끝냈으면(PUT 404) 조용히 꺼짐 · 끝내기는 DELETE ·
   assert.equal(arrived.calls.filter(call => call.method === 'DELETE').length, 0, '받는 쪽이 「도착했어요」를 본다');
 });
 
-test('다시 띄우면 남은 공유를 이어 간다(기기에 든 링크와 만료가 같을 때만 링크를 쓴다)', async () => {
-  const expiresAt = later(), store = fakeStore();
-  store.setItem(SHARE_SAVE_KEY, JSON.stringify({ url: URL, expiresAt }));
-  const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: { createdAt: 1, expiresAt } } }] });
+test('다시 띄우면 남은 공유를 이어 간다(같은 타고 가기 — 기기에 든 링크와 만료 · 시작 시각이 같을 때만)', async () => {
+  const expiresAt = later(), store = fakeStore(), startedMs = 1_700_000_000_000;
+  store.setItem(SHARE_SAVE_KEY, JSON.stringify({ url: URL, expiresAt, startedMs }));
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: { createdAt: 1, expiresAt } } }], PUT: [{ status: 200, body: {} }] });
   const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
-  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  sender.ride({ ...RIDE, startedMs }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
   await settle();
   assert.equal(sender.state.stage, 'on');
   assert.equal(sender.state.url, URL);
+  assert.equal(calls.filter(call => call.method === 'DELETE').length, 0);
+  sender.ride({ ...RIDE, startedMs });   // 같은 타고 가기의 다음 기록 — 끄지 않는다
+  await settle();
+  assert.equal(sender.state.stage, 'on');
   sender.ended(true);
 });
 
@@ -179,4 +183,41 @@ test('링크 보내기: 공유 창 → 안 되면 복사 · 사용자가 닫으�
   assert.deepEqual(copied, [URL]);
   assert.equal(sender.state.note, '링크를 복사했어요');
   sender.ended(true);
+});
+
+test('새 타고 가기(시작 시각이 다름) · 기기 기록 없음이면 남은 공유를 이어 가지 않고 끈다(DELETE · 꺼짐에서 시작)', async () => {
+  const expiresAt = later(), STARTED = 1_700_000_000_000;
+  for (const [what, saved, ride] of [
+    ['다른 타고 가기', { url: URL, expiresAt, startedMs: STARTED }, { ...RIDE, startedMs: STARTED + 60_000 }],
+    ['기기 기록 없음', null, { ...RIDE, startedMs: STARTED }],
+    ['시작 시각 없는 옛 기록', { url: URL, expiresAt }, { ...RIDE, startedMs: STARTED }],
+  ]) {
+    const store = fakeStore();
+    if (saved) store.setItem(SHARE_SAVE_KEY, JSON.stringify(saved));
+    const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: { createdAt: 1, expiresAt } } }], DELETE: [{ status: 204, body: null }], POST: [{ status: 201, body: { url: URL, expiresAt } }] });
+    const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
+    sender.ride(ride); sender.leg({ leg: 1, step: 'wait', trainNo: null });
+    await settle();
+    assert.equal(sender.state.stage, 'off', what);
+    assert.equal(sender.state.shown, true, `${what} — 단추는 있다`);
+    assert.deepEqual(calls.map(call => call.method), ['GET', 'DELETE'], `${what} — 새 길을 PUT 하지 않는다`);
+    assert.equal(store.rows.has(SHARE_SAVE_KEY), false, what);
+    sender.press(); await sender.start();   // 다시 누르면 새로 POST
+    assert.equal(sender.state.stage, 'on', what);
+    assert.equal(JSON.parse(store.rows.get(SHARE_SAVE_KEY)).startedMs, ride.startedMs, `${what} — 링크 기록에 시작 시각`);
+    sender.ended(true);
+  }
+});
+
+test('같은 탭에서 새 타고 가기로 바뀌면 옛 공유를 끈다', async () => {
+  const expiresAt = later(), STARTED = 1_700_000_000_000;
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { url: URL, expiresAt } }], PUT: [{ status: 200, body: {} }], DELETE: [{ status: 204, body: null }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+  sender.ride({ ...RIDE, startedMs: STARTED }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle(); sender.press(); await sender.start();
+  assert.equal(sender.state.stage, 'on');
+  sender.ride({ ...RIDE, startedMs: STARTED + 60_000, plan: { ...RIDE.plan, legs: [...RIDE.plan.legs] } });
+  await settle();
+  assert.equal(sender.state.stage, 'off');
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'POST', 'DELETE']);
 });

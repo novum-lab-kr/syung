@@ -5,7 +5,8 @@ import type { RideLegState } from './ride-along.mts';
 
 // 본문에 싣는 타고 가기(이어 가기 기록 RideProgress 의 칸 — ui/ride_along remember)
 // fromName: 출발 이름(검색한 키워드 장소만 — journey-ui rideFrom · 없으면 null · 서버 계약 from, PUT 에 빠지면 null 로 지워진다)
-export interface ShareRide { plan:{ arrives:string; legs:readonly unknown[] }; toName:string; fromName?:string | null }
+// startedMs: 「이 길로 출발」 누른 때(타고 가기 하나를 가리킨다 — 같은 타고 가기일 때만 남은 공유를 이어 간다 · 없으면 늘 새 타고 가기로 본다)
+export interface ShareRide { plan:{ arrives:string; legs:readonly unknown[] }; toName:string; fromName?:string | null; startedMs?:number }
 export interface ShareBody { to:string; from:string | null; plan:{ arrives:string; legs:readonly unknown[] }; leg:number; step:string; trainNo:string | null }
 
 export function shareBody(ride:ShareRide, state:RideLegState):ShareBody {
@@ -15,21 +16,28 @@ export function shareBody(ride:ShareRide, state:RideLegState):ShareBody {
 export const shareSpotKey = (state:RideLegState):string => `${state.leg}|${state.step}|${state.trainNo ?? ''}`;
 
 // 만든 링크를 기기에 들고 있는다(서버는 번호를 다시 주지 않는다 — 계약 GET /api/ride/share). 끝난 것 · 모양이 다르면 없음
+//  startedMs: 그 공유를 만든 타고 가기(ShareRide startedMs — 모르면 null · 이 칸이 없는 옛 기록도 null)
 export const SHARE_SAVE_KEY = 'subway-ride-share';
-export interface ShareSaved { url:string; expiresAt:number }
+export interface ShareMade { url:string; expiresAt:number }
+export interface ShareSaved extends ShareMade { startedMs:number | null }
 export function readShareSaved(raw:string | null, nowS:number):ShareSaved | null {
   if (!raw) return null;
   let row:unknown;
   try { row = JSON.parse(raw); } catch { return null; }
   if (!row || typeof row !== 'object') return null;
-  const { url, expiresAt } = row as Record<string, unknown>;
+  const { url, expiresAt, startedMs } = row as Record<string, unknown>;
   if (typeof url !== 'string' || !/^https:\/\/[^\s]+\/s\/[A-Za-z0-9_-]{22}$/.test(url)) return null;
   if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt) || expiresAt <= nowS) return null;
-  return { url, expiresAt };
+  return { url, expiresAt, startedMs: typeof startedMs === 'number' && Number.isFinite(startedMs) ? startedMs : null };
+}
+// 기기에 든 공유가 지금 타고 가기의 것인가(새로고침 · 탭 다시 열기) — 서버 공유와 만료가 같고 시작 시각이 같을 때만.
+//  아니면(다른 타고 가기 · 기록 없음 · 시작 시각 모름) 남은 공유는 이어 가지 않는다(묻지 않고 새 길이 공유되지 않게)
+export function sameRideShare(saved:ShareSaved | null, serverExpiresAt:number, ride:ShareRide):saved is ShareSaved {
+  return !!saved && saved.expiresAt === serverExpiresAt && saved.startedMs !== null && saved.startedMs === ride.startedMs;
 }
 
 // 서버 답 모양 확인(바깥 입력)
-export function readShareMade(body:unknown):ShareSaved | null {
+export function readShareMade(body:unknown):ShareMade | null {
   if (!body || typeof body !== 'object') return null;
   const { url, expiresAt } = body as Record<string, unknown>;
   return typeof url === 'string' && url && typeof expiresAt === 'number' && Number.isFinite(expiresAt) ? { url, expiresAt } : null;

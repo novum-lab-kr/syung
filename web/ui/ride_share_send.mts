@@ -2,12 +2,13 @@
 // 상태(꺼짐 · 묻는 중 · 만드는 중 · 공유 중)와 서버 요청만 — 그리기는 components/ride_share.tsx(이 상태를 구독한다), 셈 · 글은 lib/ride-share-send.mts.
 // 본체가 타고 가기 엔진의 이어 가기 기록(ride) · 지금 자리(leg) · 끝냄(ended)을 넘긴다. 앱 지도 모드 · 공유 받는 화면에서는 만들지 않는다(앱은 앱이 보낸다).
 //  - 공유 중이면 자리(구간 · 단계 · 붙든 열차)나 길이 바뀔 때 PUT 으로 바로잡는다(서버는 화면이 꺼져도 계획 열차를 따라간다)
+//  - 남은 공유는 같은 타고 가기(새로고침 · 탭 다시 열기 — 시작 시각 startedMs 가 같음)일 때만 이어 간다. 다른 타고 가기 · 기록 없음이면 DELETE 로 끄고 꺼짐에서 시작(묻는 창 없음)
 //  - 서버가 끝냈으면(PUT 404 · 만료) 조용히 꺼짐 · 카드에서 타고 가기를 끝내면 DELETE · 도착이면 지우지 않는다(받는 쪽이 「도착했어요」를 30분 본다)
 import type { RideLegState } from '../lib/ride-along.mts';
-import { readShareMade, readShareMine, readShareSaved, SHARE_SAVE_KEY, shareBody, shareErrorText, shareRoute, shareSpotKey, SHARE_TEXT, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
+import { readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_SAVE_KEY, shareBody, shareErrorText, shareRoute, shareSpotKey, SHARE_TEXT, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
 
 export type ShareStage = 'off' | 'ask' | 'making' | 'on';
-// open: 창(확인 · 공유 중)이 떠 있나 · note: 창 안 안내 한 줄 · url: 들고 있는 링크(다시 읽은 공유는 모를 수 있다 — 그땐 보내기 대신 끄기만)
+// open: 창(확인 · 공유 중)이 떠 있나 · note: 창 안 안내 한 줄 · url: 들고 있는 링크(공유 중이 아니면 null)
 // route: 승차표 창의 「출발 → 도착」(lib shareRoute — 타고 가기가 없으면 null)
 export interface ShareState { shown:boolean; stage:ShareStage; open:boolean; note:string | null; url:string | null; expiresAt:number | null; route:ShareRoute | null }
 
@@ -28,6 +29,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   const set = (patch:Partial<ShareState>) => { state = { ...state, ...patch }; for (const listener of listeners) listener(state); };
 
   let ride:ShareRide | null = null, spot:RideLegState | null = null;
+  let sharedStartedMs:number | undefined;   // 지금 공유를 만든 · 이어 받은 타고 가기(ShareRide startedMs)
   let checked = false, checking = false, enabled = false;
   let sentKey = '', sentLegs:readonly unknown[] | null = null, sending = false, again = false;
   let expiry:ReturnType<typeof setTimeout> | undefined;
@@ -41,7 +43,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     save(null); sentKey = ''; sentLegs = null;
     set({ stage: 'off', url: null, expiresAt: null });
   }
-  function turnOn(saved:ShareSaved | { url:null; expiresAt:number }) {
+  function turnOn(saved:ShareMade) {
     clearTimeout(expiry);
     expiry = setTimeout(() => { turnOff(); set({ open: false }); }, Math.max(0, saved.expiresAt * 1000 - Date.now()));
     set({ stage: 'on', url: saved.url, expiresAt: saved.expiresAt });
@@ -66,8 +68,10 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     const mine = readShareMine(answer.body);
     enabled = !!mine?.enabled;
     const saved = readShareSaved(safeRead(), Date.now() / 1000);
-    if (enabled && mine?.expiresAt && ride) turnOn(saved && saved.expiresAt === mine.expiresAt ? saved : { url: null, expiresAt: mine.expiresAt });
-    else if (saved) save(null);
+    if (enabled && mine?.expiresAt && ride) {
+      if (sameRideShare(saved, mine.expiresAt, ride)) { sharedStartedMs = ride.startedMs; turnOn(saved); }
+      else { void call('DELETE'); save(null); }   // 다른 타고 가기의 공유 — 새 길을 묻지 않고 PUT 하지 않게 끈다
+    } else if (saved) save(null);
     set({ shown: shownNow() });
   }
   const safeRead = () => { try { return store?.getItem(SHARE_SAVE_KEY) ?? null; } catch { return null; } };
@@ -91,6 +95,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     subscribe(listener:(next:ShareState) => void):() => void { listeners.add(listener); return () => { listeners.delete(listener); }; },
     // 이어 가기 기록(ui/ride_along remember) — null 은 그만둠 · 도착(공유는 ended 가 정한다)
     ride(next:ShareRide | null) {
+      if (next && state.stage === 'on' && next.startedMs !== sharedStartedMs) { void call('DELETE'); turnOff(); set({ open: false }); }   // 같은 탭에서 새 타고 가기로 바뀜
       ride = next;
       if (next && !checked && !checking) void check();
       set({ shown: shownNow(), route: next && shareRoute(next) });
@@ -116,7 +121,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
       if (state.stage !== 'ask' || !ride || !spot) return;
       set({ stage: 'making', note: null });
       const answer = await call('POST', shareBody(ride, spot)), made = answer.status === 201 ? readShareMade(answer.body) : null;
-      if (made) { save(made); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(); return; }
+      if (made) { sharedStartedMs = ride.startedMs; save({ ...made, startedMs: ride.startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(); return; }
       if (answer.code === 'login' || answer.status === 401) { set({ stage: 'off', open: false }); askLogin('로그인하면 위치를 공유할 수 있어요'); return; }
       if (answer.code === 'not_found') enabled = false;   // 기능이 꺼졌다 — 창은 안내를 보여 주고, 닫으면 단추도 없다
       set({ stage: 'off', shown: shownNow(), note: shareErrorText(answer.status, answer.code) });
