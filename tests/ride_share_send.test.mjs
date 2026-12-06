@@ -294,3 +294,30 @@ test('공유를 만드는 중에 새 타고 가기로 바뀌면 만든 공유를
   await settle();
   assert.deepEqual(calls.map(call => call.method), ['GET', 'POST', 'DELETE']);
 });
+
+test('공유 POST A 답이 늦는 동안 끝내고 새 타고 가기에서 공유 B 를 켜면, A 의 정리 DELETE 가 B 보다 먼저 끝나 B 는 켜진 채로', async t => {
+  const expiresAt = later(), STARTED = 1_700_000_000_000, store = fakeStore();
+  const { fetch, calls, gate } = gatedFetch({ GET: { status: 200, body: { enabled: true, share: null } }, DELETE: { status: 204, body: null }, POST: { status: 201, body: { url: URL, expiresAt } }, PUT: { status: 200, body: {} } });
+  const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
+  t.after(() => sender.ended(true));
+  sender.ride({ ...RIDE, startedMs: STARTED }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  const releaseA = gate('POST');
+  sender.press();
+  const startedA = sender.start();
+  await settle();
+  sender.ended(false);   // A 를 기다리는 동안 타고 가기를 끝냄
+  sender.ride({ ...RIDE, startedMs: STARTED + 60_000 }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  sender.press();
+  assert.equal(sender.state.stage, 'ask');
+  const startedB = sender.start();
+  await settle();
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'POST'], 'B 의 POST 는 A 의 답 · 정리 전에 나가지 않는다');
+  assert.equal(sender.state.stage, 'making', 'B 는 만드는 중');
+  releaseA(); await startedA;
+  assert.equal(sender.state.stage === 'off', false, 'A 가 늦게 끝나도 B 의 만드는 중을 꺼짐으로 되돌리지 않는다');
+  await startedB; await settle();
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'POST', 'DELETE', 'POST'], 'A 의 정리 DELETE → B 의 POST 차례');
+  assert.equal(sender.state.stage, 'on');
+  assert.equal(JSON.parse(store.rows.get(SHARE_SAVE_KEY)).startedMs, STARTED + 60_000);
+});

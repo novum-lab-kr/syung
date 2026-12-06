@@ -33,8 +33,10 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   let checked = false, checking = false, enabled = false;
   let sentKey = '', sentLegs:readonly unknown[] | null = null, sending = false, again = false;
   let expiry:ReturnType<typeof setTimeout> | undefined;
-  // 보낸 공유 끄기(DELETE)가 다 끝나는 때 — 새 공유 POST 는 이것을 기다린다(늦게 닿은 DELETE 가 방금 만든 공유를 끄지 않게)
-  let stopping:Promise<unknown> = Promise.resolve();
+  // 공유를 만들고 · 끄는 요청 줄(POST · DELETE) — 하나씩 차례로. 새 POST 는 앞선 POST 의 답 · 그 뒤 정리 DELETE · 앞선 끄기가 다 끝난 뒤에만 나간다
+  //  (늦게 닿은 DELETE 나 늦게 온 옛 POST 의 정리가 방금 만든 공유를 끄지 않게)
+  let queue:Promise<unknown> = Promise.resolve();
+  let attempt = 0;   // 공유 만들기 누름 번호(늦게 끝난 옛 누름이 새 누름의 상태를 바꾸지 않게)
 
   const save = (saved:ShareSaved | null) => {
     try { if (saved) store?.setItem(SHARE_SAVE_KEY, JSON.stringify(saved)); else store?.removeItem(SHARE_SAVE_KEY); } catch { /* 못 쓰는 저장소면 이 탭에서만 */ }
@@ -77,7 +79,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     set({ shown: shownNow() });
   }
   // 서버 공유 끄기(답을 기다리지 않는 곳) — 차례대로 이어 붙여 POST 가 기다릴 수 있게
-  const drop = () => { stopping = stopping.then(() => call('DELETE')); };
+  const drop = () => { queue = queue.then(() => call('DELETE')); };
   const safeRead = () => { try { return store?.getItem(SHARE_SAVE_KEY) ?? null; } catch { return null; } };
 
   // 공유 중이면 바뀐 자리 · 길을 PUT — 보내는 중에 또 바뀌면 끝난 뒤 한 번 더
@@ -124,19 +126,23 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     async start() {
       if (state.stage !== 'ask' || !ride || !spot) return;
       set({ stage: 'making', note: null });
-      const startedMs = ride.startedMs;   // 이 공유를 켠 타고 가기
-      // 기다리는 사이 끝났거나(ended) 다른 타고 가기로 바뀌었나(함수로 — await 너머라 매번 다시 읽는다)
-      const gone = () => state.stage !== 'making' || !ride || !spot || ride.startedMs !== startedMs;
-      const giveUp = () => { if (state.stage === 'making') set({ stage: 'off', open: false }); };
-      await stopping;
-      if (gone()) { giveUp(); return; }   // 보내지 않는다
-      const answer = await call('POST', shareBody(ride, spot)), made = answer.status === 201 ? readShareMade(answer.body) : null;
-      // 만드는 동안 끝났거나(ended) 다른 타고 가기로 바뀌었으면 만든 공유는 끄고 꺼짐 그대로 — 새 길을 켜지 않은 채 공유하지 않게
-      if (gone()) { if (made) drop(); giveUp(); return; }
-      if (made) { sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(); return; }
-      if (answer.code === 'login' || answer.status === 401) { set({ stage: 'off', open: false }); askLogin('로그인하면 위치를 공유할 수 있어요'); return; }
-      if (answer.code === 'not_found') enabled = false;   // 기능이 꺼졌다 — 창은 안내를 보여 주고, 닫으면 단추도 없다
-      set({ stage: 'off', shown: shownNow(), note: shareErrorText(answer.status, answer.code) });
+      const mine = ++attempt, startedMs = ride.startedMs;   // 이 누름 · 이 공유를 켠 타고 가기
+      // 기다리는 사이 끝났거나(ended) 다른 타고 가기 · 다른 누름으로 바뀌었나(함수로 — await 너머라 매번 다시 읽는다)
+      const gone = () => attempt !== mine || state.stage !== 'making' || !ride || !spot || ride.startedMs !== startedMs;
+      const giveUp = () => { if (attempt === mine && state.stage === 'making') set({ stage: 'off', open: false }); };   // 뒤 누름의 「만드는 중」은 건드리지 않는다
+      // 줄의 한 차례: POST → (끝났거나 바뀌었으면) 만든 공유 정리 DELETE · 아니면 켜기까지 한 번에.
+      //  정리는 줄 안에서 바로 — 줄 끝에 붙이면 뒤에 선 새 POST 다음에 나가 그 공유를 끈다
+      const turn = queue.then(async () => {
+        if (gone() || !ride || !spot) { giveUp(); return; }   // 보내지 않는다
+        const answer = await call('POST', shareBody(ride, spot)), made = answer.status === 201 ? readShareMade(answer.body) : null;
+        if (gone() || !ride || !spot) { if (made) await call('DELETE'); giveUp(); return; }   // 새 길을 켜지 않은 채 공유하지 않게
+        if (made) { sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(); return; }
+        if (answer.code === 'login' || answer.status === 401) { set({ stage: 'off', open: false }); askLogin('로그인하면 위치를 공유할 수 있어요'); return; }
+        if (answer.code === 'not_found') enabled = false;   // 기능이 꺼졌다 — 창은 안내를 보여 주고, 닫으면 단추도 없다
+        set({ stage: 'off', shown: shownNow(), note: shareErrorText(answer.status, answer.code) });
+      });
+      queue = turn;
+      await turn;
     },
     // 링크 보내기(누름 안에서 — 휴대폰 공유 창은 누름이 있어야 뜬다): 공유 창 → 안 되면 복사 → 그것도 안 되면 창 안 링크 글을 직접 복사
     async send() {
