@@ -38,7 +38,10 @@ test('모르는 답은 null · 도착 · 끝이면 묻기를 멈춘다 · 역 �
   assert.equal(shareSettled(read(RIDE)), false);
   assert.equal(read({ ...RIDE, stations: ['역삼'] }).stations, null);
   assert.equal(read({ ...RIDE, stations: ['역삼', 3] }).stations, null);
-  assert.deepEqual(read({ ...RIDE, status: 'walk', board: { station: '역삼', line: '2호선', vehicle: 'subway' } }).board, { station: '역삼', line: '2호선', vehicle: 'subway' });
+  // board.stations: 옛 서버(칸 없음) · 하나뿐 · 글 아님은 null
+  assert.deepEqual(read({ ...RIDE, status: 'walk', board: { station: '역삼', line: '2호선', vehicle: 'subway' } }).board, { station: '역삼', line: '2호선', vehicle: 'subway', stations: null });
+  assert.deepEqual(read({ ...RIDE, status: 'walk', board: { station: '역삼', line: '2호선', vehicle: 'subway', stations: ['역삼', '강남'] } }).board.stations, ['역삼', '강남']);
+  assert.equal(read({ ...RIDE, status: 'walk', board: { station: '역삼', line: '2호선', vehicle: 'subway', stations: ['역삼'] } }).board.stations, null);
 });
 
 test('이번 역 자리 = 역 목록 길이 - 1 - 남은 정거장(타는 중) · 기다리는 중은 탄 역', () => {
@@ -84,12 +87,25 @@ test('기다리는 중 = 탈 역 · 걷는 중 = 걸어가는 곳 · 버스 · �
   const walk = shareCard(read({ ...walking, board: { station: '역삼', line: '2호선', vehicle: 'subway' } }), INPUT);
   assert.equal(walk.title, '민지님은 역삼역으로 걷는 중');
   assert.equal(walk.sub, '2호선 탈 예정 · 잠실까지 가는 중');
-  assert.equal(lineup(walk.info.list), '출발(역삼역까지 걷는 중) ┊ *역삼 교대(off) ┊ [3호선 갈아타기] ┊ 잠실(도착)');
-  assert.equal(walk.info.list.note, '여기로 걷는 중');
-  assert.equal(lineup(shareCard(read({ ...walking, transfer: null, board: { station: '교대', line: '472', vehicle: 'bus' } }), INPUT).info.list), '출발(교대 정류장까지 걷는 중) ┊ *교대 ┊ 잠실(도착)');
+  // 걷는 중: 이번 줄 = 출발 · 새싹이와 「…까지 걷는 중」은 바로 아래 걷기 점선 줄(walking · 2026-12-07 먹골 — 탈 역 줄에 붙지 않는다)
+  assert.equal(lineup(walk.info.list), '*출발 ┊ 역삼 교대(off) ┊ [3호선 갈아타기] ┊ 잠실(도착)');
+  assert.equal(walk.info.list.walking, true);
+  assert.equal(walk.info.list.note, '역삼역까지 걷는 중');
+  assert.deepEqual(walk.info.list.me, { image: 'syung.png', flip: false });
+  const toBus = shareCard(read({ ...walking, transfer: null, board: { station: '교대', line: '472', vehicle: 'bus' } }), INPUT).info.list;
+  assert.equal(lineup(toBus), '*출발 ┊ 교대 ┊ 잠실(도착)');
+  assert.equal(toBus.note, '교대 정류장까지 걷는 중');
+  assert.equal(lineup(shareCard(read({ ...walking, from: '스타벅스 역삼점', board: { station: '역삼', line: '2호선', vehicle: 'subway' } }), INPUT).info.list).split(' ')[0], '*스타벅스', '출발 이름이 있으면 「출발」 표');
+  // 탈 구간 역 목록(board.stations)이 오면 걷는 중에도 전체 길(2026-12-07 먹골 — 「걷고있어도 전체 경로는 보여주게」)
+  const full = shareCard(read({ ...walking, board: { station: '역삼', line: '2호선', vehicle: 'subway', stations: ['역삼', '강남', '교대'] } }), INPUT).info.list;
+  assert.equal(lineup(full), '*출발 ┊ 역삼 강남 교대(off) ┊ [3호선 갈아타기] ┊ 잠실(도착)');
+  assert.equal(full.rows.find(row => row.name === '강남').color, '#00a84d');
+  assert.equal(lineup(shareCard(read({ ...walking, transfer: null, board: { station: '먹골', line: '7호선', vehicle: 'subway', stations: ['먹골', '중화', '상봉'] } }), INPUT).info.list),
+    '*출발 ┊ 먹골 중화 상봉(여기서 내려요) ┊ 잠실(도착)');
   const last = shareCard(read({ ...walking, transfer: null, board: null }), INPUT);
   assert.equal(last.title, '민지님은 걷는 중이에요');
-  assert.equal(lineup(last.info.list), '출발(잠실까지 걷는 중) ┊ *잠실(도착)');
+  assert.equal(lineup(last.info.list), '*출발 ┊ 잠실(도착)');
+  assert.equal(last.info.list.note, '잠실까지 걷는 중');
   const bus = shareCard(read({ ...RIDE, vehicle: 'bus', line: '472', train: null, now: '교대역', next: '강남역', stopsLeft: 3, stations: null, transfer: null, live: false }), INPUT);
   assert.equal(bus.title, '민지님은 472번 타는 중');
   assert.equal(bus.sub, '강남역에서 내려요 · 잠실까지 가는 중');

@@ -284,7 +284,11 @@ function RideList({ list, pick }:{ list:RideListView; pick?:(mark:RideMark) => v
     <ol class={passed > 0 ? 'head-past' : undefined} style={headColor ? `--rg-head:${headColor}` : undefined}>
       {list.rows.map((row, order) => {
         const tail = order === last;   // 마지막 줄 선은 목록 끝(아래 끝 그림)까지 이어 긋는다
-        if (row.kind === 'gap') return <li class={`gap${pastClass(order)}`} style={cutStyle(order).slice(1) || undefined}>{order === walkGap && <span><em>환승구간 걷는 중</em></span>}</li>;   // 갈아타기 줄은 점선만(글 없음 · 2026-11-26 사용자) — 걷는 중만 배지
+        // 갈아타기 줄은 점선만(글 없음 · 2026-11-26 사용자) — 걷는 중만 배지(위치 공유 받는 화면은 note 글 · 새싹이도 이 줄에)
+        if (row.kind === 'gap') return <li class={`gap${pastClass(order)}`} style={cutStyle(order).slice(1) || undefined}>{order === walkGap && <>
+          {list.me && <i class={list.me.flip ? 'rg-list-me flip' : 'rg-list-me'} aria-hidden="true" style={`background-image:url("./brand/characters/${list.me.image}")`} />}
+          <span><em>{list.note ?? '환승구간 걷는 중'}</em></span>
+        </>}</li>;
         if (row.kind === 'leg') return <li class={`leg${pastClass(order)}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}${cutStyle(order)}`}><b>{row.text}</b></li>;
         const now = order === focus, marks = row.marks ?? [], others = marks.filter(mark => !mark.mine);
         let note = order === 0 ? '여기서 탔어요' : '지금 여기예요';
@@ -293,7 +297,7 @@ function RideList({ list, pick }:{ list:RideListView; pick?:(mark:RideMark) => v
         const tag = row.tag ?? (row.off ? rideOffText(list.rows, order) : null);
         return <li class={`stop${now ? ' now' : ''}${pastClass(order)}${row.edge ? ` ${row.edge}` : ''}${marks.length ? ' marked' : ''}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}${cutStyle(order)}`} aria-current={now ? 'step' : undefined}>
           {marks.map(mark => <TrainMark key={mark.id ?? 'mine'} mark={mark} color={row.color} pick={pick} order={others.indexOf(mark)} count={others.length} step={slideStep(order, mark.slide)} />)}
-          {now && list.me && <i class={list.me.flip ? 'rg-list-me flip' : 'rg-list-me'} aria-hidden="true" style={`background-image:url("./brand/characters/${list.me.image}")`} />}
+          {now && list.me && !list.walking && <i class={list.me.flip ? 'rg-list-me flip' : 'rg-list-me'} aria-hidden="true" style={`background-image:url("./brand/characters/${list.me.image}")`} />}
           {now && !list.walking && <small>{note}</small>}
           <span><b>{row.name}</b>{tag && <em>{tag}</em>}</span>
         </li>;
