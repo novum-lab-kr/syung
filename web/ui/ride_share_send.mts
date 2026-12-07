@@ -5,12 +5,12 @@
 //  - 남은 공유는 같은 타고 가기(새로고침 · 탭 다시 열기 — 시작 시각 startedMs 가 같음)일 때만 이어 간다. 다른 타고 가기 · 기록 없음이면 DELETE 로 끄고 꺼짐에서 시작(묻는 창 없음)
 //  - 서버가 끝냈으면(PUT 404 · 만료) 조용히 꺼짐 · 카드에서 타고 가기를 끝내면 DELETE · 도착이면 지우지 않는다(받는 쪽이 「도착했어요」를 30분 본다)
 import type { RideLegState } from '../lib/ride-along.mts';
-import { readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_SAVE_KEY, shareBody, shareErrorText, shareRoute, shareSpotKey, SHARE_TEXT, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
+import { KAKAO_SDK, readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_SAVE_KEY, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSpotKey, SHARE_TEXT, type KakaoFeedContent, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
 
 export type ShareStage = 'off' | 'ask' | 'making' | 'on';
 // open: 창(확인 · 공유 중)이 떠 있나 · note: 창 안 안내 한 줄 · url: 들고 있는 링크(공유 중이 아니면 null)
-// route: 승차표 창의 「출발 → 도착」(lib shareRoute — 타고 가기가 없으면 null)
-export interface ShareState { shown:boolean; stage:ShareStage; open:boolean; note:string | null; url:string | null; expiresAt:number | null; route:ShareRoute | null }
+// route: 승차표 창의 「출발 → 도착」(lib shareRoute — 타고 가기가 없으면 null) · kakao: 카카오톡 단추를 보이나(서버가 키를 줬고 SDK 받기 함수가 있음)
+export interface ShareState { shown:boolean; stage:ShareStage; open:boolean; note:string | null; url:string | null; expiresAt:number | null; route:ShareRoute | null; kakao:boolean }
 
 interface Store { getItem(key:string):string | null; setItem(key:string, value:string):void; removeItem(key:string):void }
 export interface RideShareDeps {
@@ -18,13 +18,37 @@ export interface RideShareDeps {
   askLogin:(message:string) => void;   // 로그인 팝업(user/account askLogin — 받기 전이면 받고 연다)
   share?:(data:{ title:string; text:string; url:string }) => Promise<void>;   // navigator.share(없으면 복사)
   copy?:(text:string) => Promise<void>;   // navigator.clipboard.writeText
+  kakao?:(key:string) => Promise<KakaoShare>;   // 카카오 SDK 받고 init(loadKakaoSdk — 없으면 카카오톡 단추 없음)
+}
+// 카카오 SDK 에서 쓰는 칸만
+export interface KakaoShare { Share:{ sendDefault(template:{ objectType:'feed'; content:KakaoFeedContent }):void } }
+interface KakaoGlobal extends KakaoShare { init(key:string):void; isInitialized():boolean }
+
+// 카카오 SDK 받기(공유 중 창을 열 때 — 첫 화면에서는 받지 않는다) · 한 번만, 실패하면 다음에 다시
+let kakaoLoading:Promise<KakaoShare> | null = null;
+export function loadKakaoSdk(key:string):Promise<KakaoShare> {
+  kakaoLoading ??= new Promise<KakaoShare>((resolve, reject) => {
+    const ready = () => {
+      const kakao = (window as unknown as { Kakao?:KakaoGlobal }).Kakao;
+      if (!kakao) { reject(Error('카카오 SDK 없음')); return; }
+      if (!kakao.isInitialized()) kakao.init(key);
+      resolve(kakao);
+    };
+    if ((window as unknown as { Kakao?:unknown }).Kakao) { ready(); return; }
+    const script = document.createElement('script');
+    script.src = KAKAO_SDK.src; script.integrity = KAKAO_SDK.integrity; script.crossOrigin = 'anonymous'; script.async = true;
+    script.onload = ready;
+    script.onerror = () => { script.remove(); reject(Error('카카오 SDK 받기 실패')); };
+    document.head.append(script);
+  }).catch((error:unknown) => { kakaoLoading = null; throw error; });
+  return kakaoLoading;
 }
 
 const CHANGE = { 'X-Requested-With': 'syung', 'Content-Type': 'application/json' };   // 서버가 바꾸는 요청에서 확인하는 머리말
 const API = './api/ride/share';
 
-export function createRideShareSend({ fetch: request, store, askLogin, share, copy }:RideShareDeps) {
-  let state:ShareState = { shown: false, stage: 'off', open: false, note: null, url: null, expiresAt: null, route: null };
+export function createRideShareSend({ fetch: request, store, askLogin, share, copy, kakao }:RideShareDeps) {
+  let state:ShareState = { shown: false, stage: 'off', open: false, note: null, url: null, expiresAt: null, route: null, kakao: false };
   const listeners = new Set<(next:ShareState) => void>();
   const set = (patch:Partial<ShareState>) => { state = { ...state, ...patch }; for (const listener of listeners) listener(state); };
 
@@ -36,6 +60,12 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   // 공유를 만들고 · 끄는 요청 줄(POST · DELETE) — 하나씩 차례로. 새 POST 는 앞선 POST 의 답 · 그 뒤 정리 DELETE · 앞선 끄기가 다 끝난 뒤에만 나간다
   //  (늦게 닿은 DELETE 나 늦게 온 옛 POST 의 정리가 방금 만든 공유를 끄지 않게)
   let queue:Promise<unknown> = Promise.resolve();
+  let kakaoKey:string | null = null, kakaoReady:KakaoShare | null = null;   // 서버가 준 카카오 JavaScript 키 · 받아 둔 SDK
+  // 공유 중 창이 뜰 때 SDK 를 미리 받는다(누름 안에서 바로 sendDefault 해야 휴대폰에서 카카오톡이 열린다)
+  const warmKakao = () => {
+    if (!kakao || !kakaoKey || kakaoReady) return;
+    kakao(kakaoKey).then(ready => { kakaoReady = ready; }, () => { /* 누를 때 다시 받는다 */ });
+  };
   let attempt = 0;   // 공유 만들기 누름 번호(늦게 끝난 옛 누름이 새 누름의 상태를 바꾸지 않게)
 
   const save = (saved:ShareSaved | null) => {
@@ -71,6 +101,8 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     checked = true;
     const mine = readShareMine(answer.body);
     enabled = !!mine?.enabled;
+    kakaoKey = enabled ? mine?.kakaoKey ?? null : null;
+    if (kakaoKey && kakao) set({ kakao: true });
     const saved = readShareSaved(safeRead(), Date.now() / 1000);
     if (enabled && mine?.expiresAt && ride) {
       if (sameRideShare(saved, mine.expiresAt, ride)) { sharedStartedMs = ride.startedMs; turnOn(saved); }
@@ -121,7 +153,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
       set({ shown: false, open: false, note: null, route: null });
     },
     // 단추: 꺼졌으면 묻기 · 공유 중이면 공유 중 창
-    press() { set({ open: true, note: null, stage: state.stage === 'off' ? 'ask' : state.stage }); },
+    press() { set({ open: true, note: null, stage: state.stage === 'off' ? 'ask' : state.stage }); warmKakao(); },
     close() { set({ open: false, note: null, stage: state.stage === 'ask' ? 'off' : state.stage }); },
     async start() {
       if (state.stage !== 'ask' || !ride || !spot) return;
@@ -136,7 +168,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
         if (gone() || !ride || !spot) { giveUp(); return; }   // 보내지 않는다
         const answer = await call('POST', shareBody(ride, spot)), made = answer.status === 201 ? readShareMade(answer.body) : null;
         if (gone() || !ride || !spot) { if (made) await call('DELETE'); giveUp(); return; }   // 새 길을 켜지 않은 채 공유하지 않게
-        if (made) { sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(); return; }
+        if (made) { warmKakao(); sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(); return; }
         if (answer.code === 'login' || answer.status === 401) { set({ stage: 'off', open: false }); askLogin('로그인하면 위치를 공유할 수 있어요'); return; }
         if (answer.code === 'not_found') enabled = false;   // 기능이 꺼졌다 — 창은 안내를 보여 주고, 닫으면 단추도 없다
         set({ stage: 'off', shown: shownNow(), note: shareErrorText(answer.status, answer.code) });
@@ -144,7 +176,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
       queue = turn;
       await turn;
     },
-    // 링크 보내기(누름 안에서 — 휴대폰 공유 창은 누름이 있어야 뜬다): 공유 창 → 안 되면 복사 → 그것도 안 되면 창 안 링크 글을 직접 복사
+    // 다른 앱 · 링크 복사(누름 안에서 — 휴대폰 공유 창은 누름이 있어야 뜬다): 공유 창 → 안 되면 복사 → 그것도 안 되면 창 안 링크 글을 직접 복사
     async send() {
       const url = state.url;
       if (!url) return;
@@ -154,6 +186,15 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
       }
       try { if (!copy) throw Error('복사 없음'); await copy(url); set({ note: '링크를 복사했어요' }); }
       catch { set({ note: '아래 링크를 길게 눌러 복사해 주세요' }); }
+    },
+    // 카카오톡(누름 안에서): 받아 둔 SDK 로 바로 카드 보내기 · 아직이면 받은 뒤(휴대폰에서 안 열리면 다시 누르면 된다) · 못 받으면 안내
+    async sendKakao() {
+      const url = state.url;
+      if (!url || !kakao || !kakaoKey) return;
+      try {
+        kakaoReady ??= await kakao(kakaoKey);
+        kakaoReady.Share.sendDefault({ objectType: 'feed', content: shareKakaoContent(url) });
+      } catch { set({ note: '카카오톡을 열지 못했어요. 다른 앱으로 보내 주세요.' }); }
     },
     async stop() {
       if (state.stage !== 'on') return;

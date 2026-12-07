@@ -697,9 +697,6 @@ button.rg-sprout{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:
 .rg-share{position:absolute;z-index:3;top:calc(env(safe-area-inset-top,0px) + 12px);right:12px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-16);background:var(--paper);color:var(--ink);box-shadow:var(--shadow);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .rg-share:hover{background:var(--syung-soft)}
 .rg-share.rg-share-map{position:fixed;z-index:15;right:10px}
-.rg-share-dot{display:inline-block;flex:none;width:8px;height:8px;margin-right:2px;border-radius:var(--radius-circle);background:#e5484d;box-shadow:0 0 0 0 rgba(229,72,77,.5);animation:rg-share-beat 1.6s ease-out infinite}
-@keyframes rg-share-beat{70%{box-shadow:0 0 0 6px rgba(229,72,77,0)}100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}}
-@media(prefers-reduced-motion:reduce){.rg-share-dot{animation:none}}
 .rg-share-points{margin:0 0 var(--space-1);padding-left:1.2em;font-size:var(--text-14);line-height:1.5;color:var(--secondary);text-align:left;word-break:keep-all}
 .rg-share-points li+li{margin-top:var(--space-1)}
 .rg-share-note{margin:var(--space-2) 0 0;font-size:var(--text-14);font-weight:var(--weight-bold);color:var(--secondary)}
@@ -714,13 +711,37 @@ button.rg-sprout{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:
 .rg-ticket-route{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font:400 26px/1.15 var(--round);word-break:keep-all}
 .rg-ticket-route i{font-style:normal;color:var(--secondary)}
 .rg-ticket-title{display:flex;align-items:center;gap:6px;margin:0 0 8px;font:var(--weight-bold) var(--text-16)/1.3 var(--round)}
-.rg-ticket-until{margin:0 0 10px;font-size:var(--text-13);color:var(--secondary)}
-.rg-ticket-url{width:100%;box-sizing:border-box;padding:10px 12px;border:1px dashed var(--secondary);border-radius:4px;background:transparent;color:var(--ink);font:13px/1.3 ui-monospace,Menlo,monospace}
 .rg-ticket-tear{position:relative;height:24px;background:var(--paper);
   -webkit-mask:radial-gradient(circle 12px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 12px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 12px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 12px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat}
 .rg-ticket-tear::after{content:"";position:absolute;left:18px;right:18px;top:50%;border-top:2px dashed var(--rule)}
 .rg-ticket-do{display:flex;gap:var(--space-2);padding:10px 20px 20px;border-radius:0 0 8px 8px;background:var(--paper)}
 .rg-ticket-do .sy-btn{flex:1;min-height:48px}
+/* 공유 중 창(components/ride_share.tsx ShareOnNote — 색연필 노트: 승차표 대신 아래에 붙는 종이 한 장 · 점선 윗변 · 글 왼쪽 정렬 · 카카오 노랑은 카톡 칩에만) */
+.rg-note{--rg-note-crayon:var(--syung-deep);--rg-note-mark:.9;position:relative;box-sizing:border-box;width:min(520px,100%);margin:0 auto;padding:18px 24px calc(20px + env(safe-area-inset-bottom,0px));border-top:2px dashed var(--rule);background:var(--paper);color:var(--ink);text-align:left;transform:translateY(115%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.rg-ticket-wrap.open .rg-note{transform:none}
+@media(prefers-reduced-motion:reduce){.rg-note{transition:none}}
+@media(min-width:521px){.rg-note{border:2px dashed var(--rule);border-bottom:0}}
+.rg-note-defs{position:absolute}
+.rg-note-head{display:flex;gap:12px}
+.rg-note-line{flex:none;width:28px;height:86px}
+.rg-note-line path,.rg-note-line circle{stroke:var(--rg-note-crayon)}.rg-note-line circle{fill:var(--paper)}
+.rg-note-route,.rg-note-until{margin:0;font:var(--text-13)/1.4 "Noto Sans KR","Apple SD Gothic Neo",sans-serif;color:var(--secondary);word-break:keep-all}
+.rg-note-title{position:relative;display:inline-block;margin:6px 0 4px;font:400 26px/1.15 var(--round)}
+.rg-note-title span{position:relative}
+.rg-note-mark{position:absolute;left:-4px;bottom:-3px;width:calc(100% + 12px);height:18px;stroke:var(--syung);opacity:var(--rg-note-mark)}
+.rg-note-list{margin-top:var(--space-4)}
+.rg-note-go{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;box-sizing:border-box;padding:10px 2px;border:0;border-top:1.5px dashed var(--rule);background:none;color:var(--ink);font:400 19px/1.2 var(--round);text-align:left;text-decoration:none;cursor:pointer}
+.rg-note-go:last-child{border-bottom:1.5px dashed var(--rule)}
+.rg-note-go::after{content:"→";margin-left:auto;font-size:18px;color:var(--muted)}
+.rg-note-go:active{background:var(--control)}
+.rg-note-go:focus-visible{outline:var(--focus-width-thin) solid var(--focus);outline-offset:-2px;border-radius:var(--radius-8)}
+.rg-note-ic{flex:none;display:grid;place-items:center;width:34px;height:34px;color:var(--ink)}
+.rg-note-ic svg{width:26px;height:26px}
+.rg-note-ic.kakao{border-radius:9px;background:#fee500;color:#191919}.rg-note-ic.kakao svg{width:22px;height:22px}
+.rg-note-url{display:block;width:100%;box-sizing:border-box;margin-top:var(--space-2);padding:6px 2px;border:0;background:transparent;color:var(--muted);font:12.5px/1.3 ui-monospace,Menlo,monospace;text-overflow:ellipsis}
+.rg-note-off{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin-top:var(--space-2);font:var(--text-13)/1.3 "Noto Sans KR","Apple SD Gothic Neo",sans-serif;color:var(--secondary)}
+.rg-note-off button{padding:8px 0;border:0;background:none;color:var(--ink);font:var(--weight-bold) var(--text-14)/1 "Noto Sans KR","Apple SD Gothic Neo",sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+html[data-theme=dark] .rg-note{--rg-note-crayon:var(--syung);--rg-note-mark:.45}
 /* 위치 공유가 끝난 화면(components/share_ended.tsx — 타고 가기 틀 대신 한 장 · 색연필 노트: 종이 바탕 · 위에서 내려온 색연필 선이 끊긴 자리 옆에 끝난 알림 · 점선 아래 슝 소개 · 글은 왼쪽 정렬) */
 .se{position:fixed;inset:0;z-index:16;display:flex;flex-direction:column;overflow-y:auto;font-family:var(--round);word-break:keep-all;-webkit-font-smoothing:antialiased}
 .se h1,.se h2,.se h3,.se p,.se figure,.se ol,.se ul{margin:0;padding:0}

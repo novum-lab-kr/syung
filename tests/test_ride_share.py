@@ -263,6 +263,20 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(full.exception.code, "limit")
         box.service.create(users[0], "손님", body())   # 제 공유를 바꿔 끼우는 것은 된다
 
+    def test_kakao_key_only_when_set(self):
+        """카카오 JavaScript 키(KAKAO_JS_KEY)는 있을 때만 kakaoKey 로 싣는다 — 로그인 상관없이 · 꺼졌으면 안 싣는다."""
+        self.assertNotIn("kakaoKey", self.box.service.mine(None))
+        for name, config in (("kakao", RideShareConfig(kakao_js_key="js-key")), ("kakao-off", RideShareConfig(enabled=False, kakao_js_key="js-key"))):
+            folder = Path(self.folder.name, name)
+            folder.mkdir()
+            box = Box(str(folder), config)
+            if config.enabled:
+                self.assertEqual(box.service.mine(None), {"enabled": True, "share": None, "kakaoKey": "js-key"})
+                self.assertEqual(box.service.mine(box.user)["kakaoKey"], "js-key")
+            else:
+                self.assertNotIn("kakaoKey", box.service.mine(box.user))
+        self.assertNotIn("js-key", repr(RideShareConfig(kakao_js_key="js-key")), "repr 로 키가 새지 않는다")
+
     def test_disabled(self):
         folder = Path(self.folder.name, "off")
         folder.mkdir()

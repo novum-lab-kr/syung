@@ -7,6 +7,7 @@ POST   /api/ride/share        {to, plan:{legs, arrives?}, leg?, step?, trainNo?}
 PUT    /api/ride/share        같은 본문 → 200 {ok, expiresAt} — 지금 공유의 길 · 자리 바로잡기 · 404 not_found(지금 공유 없음)
 DELETE /api/ride/share        → 204(지금 공유 끄기 · 없어도 204)
 GET    /api/ride/share        → 200 {enabled, share: {createdAt, expiresAt} | null}(로그인 안 했으면 share null · 401 아님)
+                               + kakaoKey(카카오 JavaScript 키 · KAKAO_JS_KEY 가 있을 때만 · 로그인 상관없이)
 받는 사람(로그인 없음):
 GET    /api/ride/share/<번호>  → 200 {ok, status, …}(services/ride_share.py share_view) · 없는 · 끝난 번호는 {ok, status:"ended"} ·
                                429 limit
