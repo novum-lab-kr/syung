@@ -33,7 +33,7 @@ test('셈 — 본문은 PUT /api/ride/activity 와 같은 모양', () => {
   assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: later() }), Date.now() / 1000)?.url, URL);
   assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: 10 }), Date.now() / 1000), null, '끝난 것');
   assert.equal(readShareSaved(JSON.stringify({ url: 'javascript:alert(1)', expiresAt: later() }), 0), null, '모양이 다른 주소');
-  assert.deepEqual(readShareMine({ enabled: true, share: null }), { enabled: true, expiresAt: null });
+  assert.deepEqual(readShareMine({ enabled: true, share: null }), { enabled: true, expiresAt: null, kakaoKey: null });
   assert.equal(readShareMine({}), null);
   assert.match(shareErrorText(429, 'limit'), /잠시 뒤/);
   assert.match(shareErrorText(0, null), /연결/);
@@ -320,4 +320,44 @@ test('공유 POST A 답이 늦는 동안 끝내고 새 타고 가기에서 공�
   assert.deepEqual(calls.map(call => call.method), ['GET', 'POST', 'DELETE', 'POST'], 'A 의 정리 DELETE → B 의 POST 차례');
   assert.equal(sender.state.stage, 'on');
   assert.equal(JSON.parse(store.rows.get(SHARE_SAVE_KEY)).startedMs, STARTED + 60_000);
+});
+
+test('문자 단추: 안내 글 + 링크를 본문으로 채운 sms: 주소(받는 사람 없음)', async () => {
+  const { shareSmsBody, shareSmsHref, SHARE_TEXT } = await import('../web/lib/ride-share-send.mts');
+  const link = 'https://syung.novum-lab.com/s/AbCdEfGhIjKlMnOpQrSt_-';
+  assert.equal(shareSmsBody(link), `${SHARE_TEXT.text}\n${link}`);
+  const href = shareSmsHref(link);
+  assert.ok(href.startsWith('sms:?&body='));
+  assert.equal(decodeURIComponent(href.slice('sms:?&body='.length)), `${SHARE_TEXT.text}\n${link}`);
+  assert.ok(!/[\s&?]/.test(href.slice('sms:?&body='.length)), '본문 안 띄어쓰기 · & · ? 는 감싼다');
+});
+
+test('카카오톡: 서버가 키를 줄 때만 단추 · 창을 열면 SDK 를 미리 받고 누르면 링크 카드를 보낸다', async t => {
+  const { shareKakaoContent, SHARE_IMAGE, SHARE_TEXT } = await import('../web/lib/ride-share-send.mts');
+  const LEG = { leg: 0, step: 'walk', trainNo: null };
+  assert.equal(readShareMine({ enabled: true, share: null, kakaoKey: 'k' }).kakaoKey, 'k');
+  assert.equal(readShareMine({ enabled: true, share: null, kakaoKey: '' }).kakaoKey, null);
+  assert.equal(readShareMine({ enabled: true, share: null }).kakaoKey, null);
+  const link = 'https://syung.novum-lab.com/s/AbCdEfGhIjKlMnOpQrSt_-';
+  assert.deepEqual(shareKakaoContent(link), { title: SHARE_TEXT.title, description: SHARE_TEXT.text, imageUrl: SHARE_IMAGE, link: { webUrl: link, mobileWebUrl: link } });
+
+  const expiresAt = Date.now() / 1000 + 3600, sent = [], loads = [];
+  const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null, kakaoKey: 'jskey' } }], POST: [{ status: 201, body: { url: link, expiresAt } }], PUT: [{ status: 200, body: {} }] });
+  const sender = createRideShareSend({ fetch, store: null, askLogin: () => {}, kakao: async key => { loads.push(key); return { Share: { sendDefault: template => sent.push(template) } }; } });
+  t.after(() => sender.ended(true));   // 실패해도 만료 타이머를 지운다
+  sender.ride(RIDE); sender.leg(LEG);
+  await settle();
+  assert.equal(sender.state.kakao, true);
+  sender.press(); await sender.start(); await settle();
+  assert.equal(sender.state.stage, 'on');
+  assert.deepEqual(loads, ['jskey'], '창에서 공유를 켜면 SDK 를 한 번 받아 둔다');
+  await sender.sendKakao();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].objectType, 'feed');
+  assert.equal(sent[0].content.link.mobileWebUrl, link);
+  assert.deepEqual(loads, ['jskey'], '받아 둔 SDK 를 다시 받지 않는다');
+
+  const noKey = createRideShareSend({ fetch: fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }] }).fetch, store: null, askLogin: () => {}, kakao: async () => { throw Error('부르면 안 됨'); } });
+  noKey.ride(RIDE); noKey.leg(LEG); await settle();
+  assert.equal(noKey.state.kakao, false, '키가 없으면 카카오톡 단추 없음');
 });

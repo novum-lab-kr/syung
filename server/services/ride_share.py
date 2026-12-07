@@ -334,17 +334,19 @@ class RideShareService:
         return id_hash is not None and self.store.end_ride_share(id_hash, int(self.clock()), "stopped")
 
     def mine(self, user_id: int | None) -> dict[str, Any]:
-        """{enabled, share: {createdAt, expiresAt} | null} — 링크 번호는 해시로만 두어 다시 줄 수 없다(만들 때 받은 url 을 쓴다)."""
+        """{enabled, share: {createdAt, expiresAt} | null, kakaoKey?} — 링크 번호는 해시로만 두어 다시 줄 수 없다(만들 때 받은 url 을 쓴다).
+        kakaoKey: 카카오 JavaScript 키(KAKAO_JS_KEY) — 켜져 있고 키가 있을 때만 싣는다(없으면 칸 없음 = 카카오톡 단추 끔)."""
         if not self.enabled:
             return {"enabled": False, "share": None}
+        extra: dict[str, Any] = {"kakaoKey": self.config.kakao_js_key} if self.config.kakao_js_key else {}
         if user_id is None:
-            return {"enabled": True, "share": None}
+            return {"enabled": True, "share": None, **extra}
         self._load()
         with self._lock:
             id_hash = self._by_user.get(user_id)
             share = self._shares.get(id_hash) if id_hash else None
             found = {"createdAt": round(share.created_at), "expiresAt": round(share.expires_at)} if share else None
-        return {"enabled": True, "share": found}
+        return {"enabled": True, "share": found, **extra}
 
     # ---- 받는 사람(로그인 없음)
     def _count(self, book: dict[str, deque[float]], client: str, now: float, window: float, most: int) -> bool:
