@@ -40,8 +40,15 @@ function readShareReply(body) {
 			vehicle: vehicleOf(place["vehicle"])
 		} : null;
 	};
-	const list = row["stations"];
-	const stations = Array.isArray(list) && list.length >= 2 && list.every((name) => typeof name === "string") ? list : null;
+	const stationsOf = (list) => Array.isArray(list) && list.length >= 2 && list.every((name) => typeof name === "string") ? list : null;
+	const boardOf = (value) => {
+		const place = placeOf(value);
+		return place ? {
+			...place,
+			stations: stationsOf(value["stations"])
+		} : null;
+	};
+	const stations = stationsOf(row["stations"]);
 	return {
 		ok: true,
 		status,
@@ -56,7 +63,7 @@ function readShareReply(body) {
 		arrivesAt: count(row["arrivesAt"]),
 		live: row["live"] === true,
 		transfer: placeOf(row["transfer"]),
-		board: placeOf(row["board"]),
+		board: boardOf(row["board"]),
 		stations,
 		from: text(row["from"]) || null
 	};
@@ -168,10 +175,13 @@ function shareList(reply, input) {
 		edge: "first",
 		off: false
 	};
-	if (walkTo) start.tag = `${walkTo}까지 걷는 중`;
-	else if (from) start.tag = "출발";
+	if (from) start.tag = "출발";
 	const rows = [start, { kind: "gap" }];
 	let at = -1, note;
+	if (walkTo) {
+		at = 0;
+		note = `${walkTo}까지 걷는 중`;
+	}
 	const transferRows = (transfer) => {
 		if (!transfer?.line) return;
 		rows.push({ kind: "gap" }, {
@@ -181,25 +191,39 @@ function shareList(reply, input) {
 		});
 	};
 	if (tracking?.status === "walk" && tracking.board) {
-		const board = tracking.board, color = colorOf(board.line), transfer = tracking.transfer;
-		at = rows.length;
-		note = "여기로 걷는 중";
-		rows.push({
-			kind: "stop",
-			name: board.station,
-			color,
-			edge: "first",
-			off: false
-		});
-		if (transfer) {
-			rows.push({
-				kind: "stop",
-				name: transfer.station,
-				color,
-				edge: "last",
-				off: true
+		const board = tracking.board, color = colorOf(board.line), transfer = tracking.transfer, names = board.stations;
+		if (names) {
+			names.forEach((name, order) => {
+				const end = order === names.length - 1;
+				const row = {
+					kind: "stop",
+					name,
+					color,
+					edge: order === 0 ? "first" : end ? "last" : null,
+					off: end
+				};
+				if (end && !transfer) row.tag = "여기서 내려요";
+				rows.push(row);
 			});
 			transferRows(transfer);
+		} else {
+			rows.push({
+				kind: "stop",
+				name: board.station,
+				color,
+				edge: "first",
+				off: false
+			});
+			if (transfer) {
+				rows.push({
+					kind: "stop",
+					name: transfer.station,
+					color,
+					edge: "last",
+					off: true
+				});
+				transferRows(transfer);
+			}
 		}
 	} else if (tracking && tracking.status !== "walk") {
 		const where = shareWhere(tracking), line = tracking.line ?? "";
@@ -231,10 +255,6 @@ function shareList(reply, input) {
 	}
 	if (rows.at(-1)?.kind !== "gap") rows.push({ kind: "gap" });
 	const goal = tracking?.to ?? "";
-	if (tracking?.status === "walk" && !tracking.board) {
-		at = rows.length;
-		note = "여기로 걷는 중";
-	}
 	if (reply?.status === "arrived") {
 		at = rows.length;
 		note = "슝 도착!";
@@ -251,6 +271,7 @@ function shareList(reply, input) {
 		rows,
 		at,
 		ahead: false,
+		...walkTo ? { walking: true } : {},
 		...note ? { note } : {},
 		...at >= 0 ? { me: {
 			image: input.image,

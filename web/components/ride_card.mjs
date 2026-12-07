@@ -836,7 +836,11 @@ function RideList({ list, pick }) {
 					if (row.kind === "gap") return /* @__PURE__ */ a("li", {
 						class: `gap${pastClass(order)}`,
 						style: cutStyle(order).slice(1) || void 0,
-						children: order === walkGap && /* @__PURE__ */ a("span", { children: /* @__PURE__ */ a("em", { children: "환승구간 걷는 중" }) })
+						children: order === walkGap && /* @__PURE__ */ a(M, { children: [list.me && /* @__PURE__ */ a("i", {
+							class: list.me.flip ? "rg-list-me flip" : "rg-list-me",
+							"aria-hidden": "true",
+							style: `background-image:url("./brand/characters/${list.me.image}")`
+						}), /* @__PURE__ */ a("span", { children: /* @__PURE__ */ a("em", { children: list.note ?? "환승구간 걷는 중" }) })] })
 					});
 					if (row.kind === "leg") return /* @__PURE__ */ a("li", {
 						class: `leg${pastClass(order)}${tail ? " tail" : ""}`,
@@ -861,7 +865,7 @@ function RideList({ list, pick }) {
 								count: others.length,
 								step: slideStep(order, mark.slide)
 							}, mark.id ?? "mine")),
-							now && list.me && /* @__PURE__ */ a("i", {
+							now && list.me && !list.walking && /* @__PURE__ */ a("i", {
 								class: list.me.flip ? "rg-list-me flip" : "rg-list-me",
 								"aria-hidden": "true",
 								style: `background-image:url("./brand/characters/${list.me.image}")`
