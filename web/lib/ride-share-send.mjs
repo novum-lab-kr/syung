@@ -48,9 +48,11 @@ function readShareMine(body) {
 	const row = body;
 	if (typeof row["enabled"] !== "boolean") return null;
 	const share = row["share"], at = share && typeof share === "object" ? share["expiresAt"] : null;
+	const kakao = row["kakaoKey"];
 	return {
 		enabled: row["enabled"],
-		expiresAt: typeof at === "number" && Number.isFinite(at) ? at : null
+		expiresAt: typeof at === "number" && Number.isFinite(at) ? at : null,
+		kakaoKey: typeof kakao === "string" && kakao ? kakao : null
 	};
 }
 var SHARE_ASK = {
@@ -68,8 +70,7 @@ var SHARE_ON_LABEL = "공유 중";
 var SHARE_TICKET = {
 	kind: "슝 · 같이 보기 표",
 	yes: "표 끊고 공유",
-	making: "표 만드는 중…",
-	until: "유효 · "
+	making: "표 만드는 중…"
 };
 function shareRoute(ride) {
 	const first = ride.plan.legs.find((leg) => {
@@ -86,6 +87,24 @@ var SHARE_TEXT = {
 	title: "슝 — 지금 가는 길",
 	text: "지금 어디쯤 가는지 슝에서 볼 수 있어요"
 };
+var shareSmsBody = (url) => `${SHARE_TEXT.text}\n${url}`;
+var shareSmsHref = (url) => `sms:?&body=${encodeURIComponent(shareSmsBody(url))}`;
+var KAKAO_SDK = {
+	src: "https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js",
+	integrity: "sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj"
+};
+var SHARE_IMAGE = "https://syung.novum-lab.com/og.jpg";
+function shareKakaoContent(url) {
+	return {
+		title: SHARE_TEXT.title,
+		description: SHARE_TEXT.text,
+		imageUrl: SHARE_IMAGE,
+		link: {
+			webUrl: url,
+			mobileWebUrl: url
+		}
+	};
+}
 function shareUntil(expiresAt) {
 	const at = /* @__PURE__ */ new Date(expiresAt * 1e3), pad = (value) => String(value).padStart(2, "0");
 	return `${pad(at.getHours())}:${pad(at.getMinutes())}까지 · 도착하거나 끄면 바로 끝나요`;
@@ -97,4 +116,4 @@ function shareErrorText(status, code) {
 	if (code === "bad_request" || code === "too_large") return "이 길은 공유할 수 없어요.";
 	return "공유하지 못했어요. 잠시 뒤 다시 해 주세요.";
 }
-export { SHARE_ASK, SHARE_LABEL, SHARE_ON_LABEL, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareRoute, shareSpotKey, shareUntil };
+export { KAKAO_SDK, SHARE_ASK, SHARE_IMAGE, SHARE_LABEL, SHARE_ON_LABEL, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSmsBody, shareSmsHref, shareSpotKey, shareUntil };

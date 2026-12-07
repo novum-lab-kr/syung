@@ -58,7 +58,7 @@ import "./lib/ride-share-send.mjs";
 import "./components/ride_share.mjs";
 import { drawRideCard } from "./components/ride_card.mjs";
 import { shareIdFromHash } from "./lib/ride-share.mjs";
-import { createRideShareSend } from "./ui/ride_share_send.mjs";
+import { createRideShareSend, loadKakaoSdk } from "./ui/ride_share_send.mjs";
 import { startAnalytics } from "./lib/analytics.mjs";
 import { appNoticeLift, createAppBridge } from "./ui/app_bridge.mjs";
 import { createTrainOverlay } from "./map/overlay.mjs";
@@ -1896,7 +1896,8 @@ var rideShare = appBridge || SHARE_ID ? null : createRideShareSend({
 		accountDesk?.().then((desk) => desk?.askLogin(message));
 	},
 	share: typeof navigator.share === "function" ? (data) => navigator.share(data) : void 0,
-	copy: navigator.clipboard ? (text) => navigator.clipboard.writeText(text) : void 0
+	copy: navigator.clipboard ? (text) => navigator.clipboard.writeText(text) : void 0,
+	kakao: loadKakaoSdk
 });
 if (SHARE_ID) {
 	const id = SHARE_ID;
