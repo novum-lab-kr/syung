@@ -26,7 +26,7 @@ export function readShareSaved(raw:string | null, nowS:number):ShareSaved | null
   try { row = JSON.parse(raw); } catch { return null; }
   if (!row || typeof row !== 'object') return null;
   const { url, expiresAt, startedMs } = row as Record<string, unknown>;
-  if (typeof url !== 'string' || !/^https:\/\/[^\s]+\/s\/[A-Za-z0-9_-]{22}$/.test(url)) return null;
+  if (typeof url !== 'string' || !/^https:\/\/[^\s]+\/(?:share|s)\/[A-Za-z0-9_-]{22}$/.test(url)) return null;
   if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt) || expiresAt <= nowS) return null;
   return { url, expiresAt, startedMs: typeof startedMs === 'number' && Number.isFinite(startedMs) ? startedMs : null };
 }

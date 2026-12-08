@@ -173,6 +173,27 @@ test('다시 띄우면 남은 공유를 이어 간다(같은 타고 가기 — �
   sender.ended(true);
 });
 
+test('기기에 든 링크는 /share/ · 옛 /s/ 둘 다 읽고 남은 공유를 이어 간다(다른 경로 · 잘린 번호는 버림)', async t => {
+  const expiresAt = later(), startedMs = 1_700_000_000_000;
+  const read = url => readShareSaved(JSON.stringify({ url, expiresAt, startedMs }), Date.now() / 1000)?.url ?? null;
+  const shareUrl = URL.replace('/s/', '/share/');
+  assert.equal(read(shareUrl), shareUrl);
+  assert.equal(read(URL), URL);
+  assert.equal(read(URL.replace('/s/', '/x/')), null, '다른 경로');
+  assert.equal(read(shareUrl.slice(0, -1)), null, '잘린 번호');
+
+  const store = fakeStore();
+  store.setItem(SHARE_SAVE_KEY, JSON.stringify({ url: shareUrl, expiresAt, startedMs }));
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: { createdAt: 1, expiresAt } } }], PUT: [{ status: 200, body: {} }], DELETE: [{ status: 204, body: null }] });
+  const sender = createRideShareSend({ fetch, store, askLogin: () => {} });
+  t.after(() => sender.ended(true));
+  sender.ride({ ...RIDE, startedMs }); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.equal(sender.state.stage, 'on');
+  assert.equal(sender.state.url, shareUrl);
+  assert.equal(calls.filter(call => call.method === 'DELETE').length, 0, '공유를 끄지 않는다');
+});
+
 test('링크 보내기: 공유 창 → 안 되면 복사 · 사용자가 닫으면 그대로', async () => {
   const expiresAt = later(), copied = [];
   const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { url: URL, expiresAt } }] });
