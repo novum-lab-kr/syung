@@ -1,4 +1,4 @@
-// 아래 시트(아래 여백 = 홈 막대 자리와 18 중 큰 쪽을 시트가 아니라 목록 맨 끝 안쪽 여백으로 둔다 — 목록이 시트 맨 아래까지 닿고, 스크롤 끝에서 마지막 줄이 안 가려진다): web/ui/sheet.mts + syung.css .sheet. 0.32초 미끄러짐.
+// 아래 시트(아래 여백 = 홈 막대 자리와 18 중 큰 쪽(Android 는 내비 줄 + 18)을 시트가 아니라 목록 맨 끝 안쪽 여백으로 둔다 — 목록이 시트 맨 아래까지 닿고, 스크롤 끝에서 마지막 줄이 안 가려진다): web/ui/sheet.mts + syung.css .sheet. 0.32초 미끄러짐.
 // 손잡이는 웹과 같은 규칙(web/ui/sheet_grab.mts — 계획서 "공통 스펙"): 낮은 높이 ~ 높은 높이(내용 다 보이는 높이, 최대 80% — 내용이 낮은 높이에 다 들어가면 늘리지 않는다) 사이.
 // 끌면 놓은 그 높이에 머물고(빠르게 튕기면 끈 쪽 끝), 누르면 높은 높이면 낮은 높이로 · 아니면 높은 높이로(늘릴 것이 없으면 아무것도 안 한다 — 누름은 닫지 않는다), 낮은 높이에서 아래로 끌어 닫는다(✕ 는 웹도 숨긴다).
 // tall: .sheet:has(.journey) — 낮은 높이 최대 72% + 키보드 위로 올리기. bleed: .sheet-body:has(.journey|.bus-rows) — 줄 눌림 배경이 좌우로 나가도 안 잘리게.
@@ -19,6 +19,9 @@ const LOW_MAX = 0.62;   // 낮은 높이 한도(.sheet max-height:62%)
 const TALL_LOW = 0.72;  // tall(길찾기 입력)의 낮은 높이 한도(.sheet:has(.journey) 72%) — 늘린 높이 한도(SHEET_HIGH 80%)와 다르다
 // 몸통 위 손잡이 자리: 시트 위 여백 10 + 손잡이 칸 26 − 10 + 아래 2(styles.sheet · styles.grab) — 내용 다 보이는 높이 = 이것 + 몸통 내용 높이
 const GRAB_SPACE = 28;
+// 모서리 단추(corner)가 있으면 스크롤 칸이 단추 밑 끝(44)에서 시작한다 — 손잡이 줄(28) 아래로 더 내려가는 몫(styles.underCorner).
+// 내용 다 보이는 높이에 이것을 빼면 시트가 그만큼 짧아 맨 아래(단추 · 아래 여백)가 잘렸다(Android 3버튼 줄에 「여기서 출발」이 가림 · 2026-12-09)
+const CORNER_SPACE = 44 - GRAB_SPACE;
 
 // 지금 열린 시트 높이를 받을 곳(닫히면 0) — 지도 화면이 다리 setPadding 으로 넘긴다
 
@@ -83,7 +86,7 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
 
   // 두 높이(px): 잴 것을 다 잰 뒤에만 — 그 전에는 최대 높이(styles.sheet · tall)로 둔다
   const measured = areaHeight > 0 && contentHeight > 0;
-  const natural = GRAB_SPACE + contentHeight;
+  const natural = GRAB_SPACE + (corner ? CORNER_SPACE : 0) + contentHeight;
   const room = lift > 0 ? Math.max(0, areaHeight - lift - tokens.space[2]) : Infinity;   // 키보드가 있으면 그 위 자리 안에서
   const lowPx = Math.min(low ? areaHeight * low : Math.min(natural, areaHeight * (tall ? TALL_LOW : LOW_MAX)), room);
   const highCap = Math.min(areaHeight * SHEET_HIGH, room);
@@ -171,7 +174,10 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
     });
   });
 
-  const endPad = lift > 0 ? 18 : Math.max(insets.bottom, 18);
+  // iOS 홈바 자리(34)는 가는 막대 하나라 내용이 그 자리에 들어가도 된다(18 과 큰 쪽).
+  // Android 내비 줄(3버튼 48 · 제스처 손잡이 줄)은 그 자리가 통째로 단추라 그 위에 18 을 더 띄운다 — 안 띄우면 맨 아래 단추가 내비 줄에 딱 붙었다(2026-12-09)
+  const navEnd = Platform.OS === 'android' ? insets.bottom + 18 : Math.max(insets.bottom, 18);
+  const endPad = lift > 0 ? 18 : navEnd;
   const scroll = useMemo<SheetScroll>(() => ({ scrollY, stickBottom: viewport - endPad, endPad, content, version }), [content, endPad, scrollY, version, viewport]);
   // 잰 뒤에는 두 높이 사이(손잡이 · 머무는 자리), 재기 전에는 최대 높이 — 올라갔을 때 시트 위쪽이 화면 밖으로 나가지 않게 남은 높이로 줄인다
   // 미끄러짐(translateY)은 네이티브 움직임, 높이는 JS 움직임이라 한 뷰에 같이 걸 수 없다 — 바깥(자리 · 미끄러짐 · 최대 높이) · 안쪽(모양 · 높이)으로 나눈다
@@ -292,7 +298,7 @@ const styles = StyleSheet.create({
   body: { flexGrow: 0, flexShrink: 1 },
   // 모서리 단추(44 · 시트 기준 top 0)가 있으면 스크롤 칸을 단추 밑 끝에서 시작한다 — 몸통은 손잡이 줄(26 + 2) 아래라 44 − 28.
   // 아이콘 24 가 단추 가운데라 위(시트 끝~아이콘) 10 = 아래(아이콘~목록) 10. 내용 안 여백으로 내리면 스크롤할 때 목록이 단추 밑까지 올라와 붙어 보인다(2026-12-04 사용자)
-  underCorner: { marginTop: 44 - 28 },
+  underCorner: { marginTop: CORNER_SPACE },
   button: { flex: 1, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
   follow: { marginTop: tokens.space[3], height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
   buttonText: { fontSize: tokens.text[16] },

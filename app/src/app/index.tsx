@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { linkMenu, linkRouteMap } from '../account/menuLink';
 import { Toast } from '../account/toast';
 import { StatusBar } from 'expo-status-bar';
+import { NavigationBar } from 'expo-navigation-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Appearance, BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -432,8 +433,13 @@ export default function MapScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: theme.color.board }]}>
       <StatusBar style={theme.name === 'light' ? 'dark' : 'light'} />
+      {/* Android 아래 내비 줄 단추 색도 앱 테마에 맞춘다(iOS 는 아무것도 안 한다). RN edge-to-edge 는 시작할 때 시스템 테마로 정하고 다시 안 정해서
+          폰이 라이트 · 앱이 다크면 어두운 화면 위에 흰 막 + 검은 단추가 깔렸다(2026-12-09). 막은 app.json 플러그인 enforceContrast:false 로 없앤다 */}
+      <NavigationBar style={theme.name === 'light' ? 'dark' : 'light'} />
       <Header menuOpen={menuOpen} onMenu={() => openMenu(true)} />
-      <View style={styles.mapArea}>
+      {/* collapsable={false}: 이 칸을 쌓기 맥락으로 묶는다. 없으면 Fabric 이 이 레이아웃 전용 View 를 납작하게 펴서 안의 타고 가기 줄(zIndex 21) ·
+          끝 단추(22)가 메뉴 서랍(20)과 같은 층에서 겨뤄 메뉴 위로 올라왔다(2026-12-09 사용자 「햄버거 메뉴 클릭하면 지도에 떠있는 단추버튼이랑 겹친다」) */}
+      <View style={styles.mapArea} collapsable={false}>
         <MapWebView ref={map} onMessage={onMessage} onReloading={onReloading} onLoadFailed={setLoadError} fakeGps={devMode.on} />
 
         {!ready && !loadError && introDone ? (
@@ -493,6 +499,11 @@ export default function MapScreen() {
         themeState={themeState} sky={sky} prefs={prefs} onTheme={(choice) => send({ type: 'setTheme', choice })}
         onPref={(key, value) => { if (key === 'speed') send({ type: 'setPref', key, value: Number(value) }); else send({ type: 'setPref', key, value: value === true }); }}
         onPickMode={(next) => { setWantedMode(next); send({ type: 'setMode', mode: next }); }} />
+      {/* Android 내비 줄 띠: 대비 막을 꺼서(app.json enforceContrast:false) 3버튼 줄 뒤로 시트 · 지도 글이 비쳤다 — 내비 줄 높이만큼 시트와 같은 바탕색을 깐다.
+          메뉴 서랍(20) 아래 층(15)이라 메뉴가 열리면 어둡게 덮이고, 서랍 안은 Menu.tsx 가 따로 막는다(2026-12-09 결정 R1 「앱 바탕색 띠 추가」) */}
+      {Platform.OS === 'android' && insets.bottom > 0 ? (
+        <View pointerEvents="none" style={[styles.navBand, { height: insets.bottom, backgroundColor: theme.color.paper }]} />
+      ) : null}
       {covered ? null : <Toast inPanel={menuOpen} />}
       {/* 첫 실행 인트로: 지도가 준비되면(못 열었으면 그 안내를 보이게 바로) 걷힌다 */}
       {introDone ? null : <Intro ready={ready || loadError !== null} onDone={() => setIntroDone(true)} />}
@@ -506,5 +517,6 @@ const styles = StyleSheet.create({
   cover: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: tokens.space[3], padding: 32 },
   coverText: { fontSize: tokens.text[15], textAlign: 'center' },
   coverButton: { flexDirection: 'row', width: 160 },
+  navBand: { position: 'absolute', zIndex: 15, left: 0, right: 0, bottom: 0 },
   notice: { position: 'absolute', zIndex: 7, left: 10, right: 62, padding: tokens.space[2], borderRadius: tokens.radius[8], fontSize: tokens.text[12] },
 });
