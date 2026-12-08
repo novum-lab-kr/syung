@@ -3,11 +3,14 @@ import { characterOf } from "../lib/ride-along.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { SHARE_POLL_MS, readShareReply, shareCard, shareDevice, shareEndedView, shareSettled, shareStoreLinks } from "../lib/ride-share.mjs";
 // web/ui/ride_watch.mts
-function createRideWatch({ id, drawRideCard, look, lineColor, infoScreen }) {
+function createRideWatch({ id, drawRideCard, look, lineColor }) {
 	const host = document.createElement("div");
 	host.className = "rg-host";
 	document.body.append(host);
-	let reply = null, failed = false, painted = "";
+	let reply = id ? null : {
+		ok: true,
+		status: "ended"
+	}, failed = false, painted = "";
 	let pollTimer = 0, asking = false;
 	const actions = {
 		close: () => {},
@@ -45,7 +48,7 @@ function createRideWatch({ id, drawRideCard, look, lineColor, infoScreen }) {
 	}
 	async function poll() {
 		pollTimer = 0;
-		if (asking || document.hidden) return;
+		if (!id || asking || document.hidden) return;
 		asking = true;
 		try {
 			const response = await fetch(serverUrl(`./api/ride/share/${encodeURIComponent(id)}`), { cache: "no-store" });
@@ -66,9 +69,8 @@ function createRideWatch({ id, drawRideCard, look, lineColor, infoScreen }) {
 		if (pollTimer) clearTimeout(pollTimer);
 		poll();
 	});
-	infoScreen(true);
 	document.body.classList.add("riding-along");
 	draw();
-	poll();
+	if (!reply || !shareSettled(reply)) poll();
 }
 export { createRideWatch };

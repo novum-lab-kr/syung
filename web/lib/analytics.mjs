@@ -7,6 +7,9 @@ var LOGIN_METHODS = /* @__PURE__ */ new Set([
 	"google",
 	"apple"
 ]);
+function analyticsPath(pathname) {
+	return /^\/(share|s)(\/|$)/.test(pathname) ? "/share" : pathname;
+}
 function analyticsAllowed(hostname, app) {
 	return !app && hostname === MAP_HOST;
 }
@@ -22,7 +25,7 @@ function startAnalytics(page = window, app = appMapMode()) {
 		};
 		gtag("js", /* @__PURE__ */ new Date());
 		gtag("config", MEASUREMENT_ID, {
-			page_location: page.location.origin + page.location.pathname,
+			page_location: page.location.origin + analyticsPath(page.location.pathname),
 			allow_google_signals: false,
 			allow_ad_personalization_signals: false
 		});
@@ -54,4 +57,4 @@ function startAnalytics(page = window, app = appMapMode()) {
 		return false;
 	}
 }
-export { analyticsAllowed, startAnalytics };
+export { analyticsAllowed, analyticsPath, startAnalytics };

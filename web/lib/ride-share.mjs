@@ -1,8 +1,15 @@
 import { rideList } from "./ride-along.mjs";
 // web/lib/ride-share.mts
-var SHARE_HASH = /(?:^#|&)share=([A-Za-z0-9_-]{22})(?=&|$)/;
-function shareIdFromHash(hash) {
-	return SHARE_HASH.exec(hash)?.[1] ?? null;
+var SHARE_PATH = /^\/(share|s)\/([^/]*)\/?$/;
+var SHARE_ID = /^[A-Za-z0-9_-]{22}$/;
+var sharePagePath = (id) => `/share/${id}`;
+function shareIdFromPath(pathname) {
+	const raw = SHARE_PATH.exec(pathname)?.[2] ?? "";
+	const id = SHARE_ID.test(raw) ? raw : null;
+	return {
+		id,
+		path: id && pathname !== sharePagePath(id) ? sharePagePath(id) : null
+	};
 }
 var SHARE_POLL_MS = 2e4;
 function shareSettled(reply) {
@@ -419,4 +426,4 @@ function shareCard(reply, input, failed = false) {
 		}
 	};
 }
-export { SHARE_POLL_MS, SYUNG_APP_STORE, readShareReply, shareCard, shareClock, shareDevice, shareEndedView, shareIdFromHash, shareSettled, shareStoreLinks, shareWhere };
+export { SHARE_POLL_MS, SYUNG_APP_STORE, readShareReply, shareCard, shareClock, shareDevice, shareEndedView, shareIdFromPath, sharePagePath, shareSettled, shareStoreLinks, shareWhere };

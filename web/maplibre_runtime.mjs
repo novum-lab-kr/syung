@@ -57,7 +57,7 @@ import "./components/layer_sheet.mjs";
 import "./lib/ride-share-send.mjs";
 import "./components/ride_share.mjs";
 import { drawRideCard } from "./components/ride_card.mjs";
-import { shareIdFromHash } from "./lib/ride-share.mjs";
+import { LINE_COLORS } from "./lib/line_colors.mjs";
 import { createRideShareSend, loadKakaoSdk } from "./ui/ride_share_send.mjs";
 import { startAnalytics } from "./lib/analytics.mjs";
 import { appNoticeLift, createAppBridge } from "./ui/app_bridge.mjs";
@@ -160,32 +160,7 @@ var stations = json("stationData").map((s) => NEW_NAMES[s.name] ? {
 } : s);
 json("lineCounts");
 var paths = json("linePaths");
-var colors = {
-	"1호선": "#0052A4",
-	"2호선": "#00A84D",
-	"3호선": "#EF7C1C",
-	"4호선": "#00A5DE",
-	"5호선": "#996CAC",
-	"6호선": "#CD7C2F",
-	"7호선": "#747F00",
-	"8호선": "#E6186C",
-	"9호선": "#BDB092",
-	"GTX-A": "#9A6292",
-	"경강선": "#0054A6",
-	"경의중앙선": "#77C4A3",
-	"경춘선": "#178C72",
-	"공항철도": "#0090D2",
-	"김포골드라인": "#AD8605",
-	"서해선": "#8FC31F",
-	"수인분당선": "#F5A200",
-	"신림선": "#6789CA",
-	"신분당선": "#D4003B",
-	"에버라인선": "#6FB245",
-	"우이신설선": "#B7C452",
-	"의정부선": "#FDA600",
-	"인천1호선": "#7CA8D5",
-	"인천2호선": "#ED8B00"
-};
+var colors = LINE_COLORS;
 var HOME = {
 	center: [126.98, 37.53],
 	zoom: 10
@@ -822,14 +797,13 @@ geolocate.on("error", (e) => {
 	if (myLocation && e.code !== 1) return;
 	updateLiveNotice(appMapMode() ? "위치를 받지 못했어요. 내 위치 단추를 다시 누르면 다시 물어봐요." : "위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.");
 });
-var SHARE_ID = appMapMode() ? null : shareIdFromHash(location.hash);
 var METRO_AREA = [
 	126.3,
 	36.8,
 	127.9,
 	38.3
 ];
-if (!SHARE_ID) map.once("load", () => {
+map.once("load", () => {
 	if (!navigator.geolocation) return;
 	locationConsent.ensure().then((ok) => {
 		if (!ok) return;
@@ -1889,7 +1863,7 @@ var rideStore = (() => {
 		return null;
 	}
 })();
-var rideShare = appBridge || SHARE_ID ? null : createRideShareSend({
+var rideShare = appBridge ? null : createRideShareSend({
 	fetch: (input, init) => fetch(input, init),
 	store: rideStore,
 	askLogin: (message) => {
@@ -1899,16 +1873,6 @@ var rideShare = appBridge || SHARE_ID ? null : createRideShareSend({
 	copy: navigator.clipboard ? (text) => navigator.clipboard.writeText(text) : void 0,
 	kakao: loadKakaoSdk
 });
-if (SHARE_ID) {
-	const id = SHARE_ID;
-	__vitePreload(() => import("./ui/ride_watch.mjs").then((m) => m.createRideWatch({
-		id,
-		drawRideCard: (host, view, actions) => drawRideCard(host, view, actions),
-		look: () => modeCtl.settings().me?.look,
-		lineColor: (line) => colors[line],
-		infoScreen: rideInfoScreen
-	})), [], import.meta.url).catch((error) => console.warn("위치 공유 화면을 띄우지 못했어요", error));
-}
 var rideAlong = createRideAlong({
 	trainRenamed: (id) => feed.renamed(id),
 	map,
@@ -2456,7 +2420,7 @@ map.on("load", () => {
 			if (st) appBridge.stationTap(st);
 		} else showStationPopup(st, lngLat);
 	};
-	if (!SHARE_ID) map.on("click", (e) => {
+	map.on("click", (e) => {
 		showCrowdTip(null);
 		if (rider.ride) return;
 		if (map.queryRenderedFeatures(e.point, { layers: ["stations", "stations-casing"] }).length) return;
@@ -2478,7 +2442,7 @@ map.on("load", () => {
 			});
 		}
 	});
-	if (!SHARE_ID) map.on("click", "stations", (e) => {
+	map.on("click", "stations", (e) => {
 		if (rider.ride) return;
 		const sign = signStation(e.point);
 		if (sign) {
@@ -2624,7 +2588,7 @@ map.on("load", () => {
 		rebuildLabels();
 		refreshLive(true);
 	}
-	const resumed = SHARE_ID ? null : resumeRide();
+	const resumed = resumeRide();
 	appBridge?.ready({
 		showRoute: (plan, pad) => {
 			ticketRoute.show(plan, {
@@ -3645,7 +3609,7 @@ settingsMenu.on({ switches: {
 		}
 	});
 }
-if (!appBridge && !SHARE_ID) {
+if (!appBridge) {
 	const mapLoaded = new Promise((done) => map.once("load", () => done()));
 	let desk = null;
 	const go = () => desk ??= __vitePreload(() => import("./user/account.mjs").then((m) => m.initAccount({
