@@ -7,8 +7,8 @@
 import { serverUrl } from '../lib/server_url.mts';
 import type { RideAlertSink } from './ride_alerts.mts';
 import {
-  BAD_FIX_M, BOARD_GIVE_UP_MS, DEST_NEAR_M, NEAR_HOLD_MS, NEAR_M, OFF_M, RUN_S, STATION_ACCESS_S, catchFromS, ringSwapAhead,
-  arrivalFits, arrivedEarly, mapArrived, stillComing, ringEnded, ringSuccessor, RING_SWAP_STATION, catchable, rideAlerts, rideList, transferList, arriveOutcome, boardNow, characterOf, farFromBoarding, leftBehind, lostUnderground, nearBoarding, walkedToBoarding, nearestM, pickedArrived, doneParts, doneSub, rideEndSpot, leftStation, legOverByTime, walkOverByTime, measuredPace, metres, onPath, onPathFrom, pickedLeft, offFixes, rideOver, rideAhead, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, shouldReroute, rideSub, rideTalk, stayedFixes, rideTitle, reached, splitPath, stopsLeft, stopsLeftByTime,
+  BAD_FIX_M, BOARD_GIVE_UP_MS, NEAR_HOLD_MS, NEAR_M, OFF_M, RUN_S, STATION_ACCESS_S, catchFromS, ringSwapAhead,
+  arrivalFits, arrivedEarly, mapArrived, stillComing, ringEnded, ringSuccessor, RING_SWAP_STATION, catchable, rideAlerts, rideList, transferList, arriveOutcome, boardNow, characterOf, leftBehind, nearBoarding, nearestM, pickedArrived, doneParts, doneSub, rideEndSpot, leftStation, legOverByTime, walkOverByTime, measuredPace, metres, onPath, onPathFrom, pickedLeft, offFixes, rideOver, rideAhead, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, shouldReroute, rideSub, rideTalk, stayedFixes, rideTitle, reached, splitPath, stopsLeft, stopsLeftByTime,
   transferS, waitText, waitTitle, boardWalkS, walkLeftM, walkLeftS, walkLengthM, walkPaceRatio, walkSub, walkTitle, rideFixView, rideTrainSpots, boardedPick,
   type LngLat, type RideFixAct, type RideBusLeg, type RideCardView, type RideWhere, type RideLeg, type RideStep, type RideTrainLeg,
 } from '../lib/ride-along.mts';
@@ -16,6 +16,7 @@ import { gotOff, offTrainFixes } from '../lib/ride-along.mts';   // 내림 판�
 import { rideLegState, type RideLegState } from '../lib/ride-along.mts';   // 앱에 넘기는 지금 자리(2026-12-01)
 import { RIDE_NO_LOCATION_SAY } from '../lib/ride-along.mts';   // 위치 없이 따라갈 때 한 줄(2026-12-03)
 import { waitNote, type WaitNoteInput } from '../lib/ride-along.mts';   // 개발자 기록의 기다리기 판정 근거 한 줄(2026-12-03)
+import { boardingAway, walkStepJudge, waitStillHere, type BoardingSpot } from '../lib/ride-along.mts';   // 걷기 · 기다리기 판정(앱 잠금 중 판정과 같이 씀 · 2026-12-08)
 import type { RideAnswer, RideLog, RideLogInfo } from '../user/dev_ride_log.mts';   // 타입만(개발자 기록기는 user/account 가 개발자일 때만 받는다)
 import type { RideSaved } from '../lib/ride_resume.mts';
 import { markLocationPress } from '../user/location_consent.mts';
@@ -359,7 +360,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (!ride || current?.kind !== 'ride') return;
     const leg = legAt(current.leg);
     if (leg?.type !== 'ride') return;
-    const plan = planOf(ride.train), {stationM, exitM} = boardingAway(spot, leg), atBoarding = nearBoarding({goalM: Infinity, stationM, exitM});
+    const plan = planOf(ride.train), {stationM, exitM} = boardingAway(spot, boardingOf(leg)), atBoarding = nearBoarding({goalM: Infinity, stationM, exitM});
     if (stationM !== null && !atBoarding) ride.settled = true;   // 탄 역을 벗어난 좋은 위치(BAD_FIX_M 안) — 열차에 탔다
     ride.stayed = stayedFixes(ride.stayed, plan ? trackOf(plan) : null, leg.stations[1], atBoarding);
     if (!leftBehind(ride.stayed)) return;
@@ -400,8 +401,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (!ride || current?.kind !== 'wait' || !ride.waitByTime) return;
     const leg = legAt(current.leg), previous = legAt(current.leg - 1), back = ride.steps[ride.at - 1];
     if (leg?.type !== 'ride' || previous?.type !== 'walk' || (previous.path?.length ?? 0) < 2 || back?.kind !== 'walk' || back.leg !== current.leg - 1) return;
-    const path = previous.path!, {stationM, exitM} = boardingAway(spot, leg);
-    if (!farFromBoarding({goalM: metres(spot, path[path.length - 1]!), stationM, exitM}, accuracy)) return;
+    const path = previous.path!;
+    if (waitStillHere(spot, path[path.length - 1]!, boardingOf(leg), accuracy)) return;
     ride.at--; ride.turn++;
     Object.assign(ride, {waitByTime: false, nearSince: 0, offFixes: 0, detour: false, track: [], zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0,
       train: null, missed: new Set(), guessed: new Set(), undo: null, choosing: false});
@@ -409,11 +410,12 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     draw();
   }
 
-  // 다음 구간이 지하철이면 그 탈 역 한가운데 · 가장 가까운 출구까지(m — 모르면 null)
-  function boardingAway(spot:LngLat, next:RideLeg | undefined):{ stationM:number | null; exitM:number | null } {
-    const stationId = next?.type === 'ride' ? next.stations[0] : undefined, station = stationId === undefined ? null : byId.get(stationId);
-    if (stationId === undefined) return {stationM: null, exitM: null};
-    return {stationM: station ? metres(spot, [station.lon, station.lat]) : null, exitM: nearestM(spot, exitsOf(stationId))};
+  // 다음 구간이 지하철이면 그 탈 역 한가운데 · 모든 출구(거리는 lib boardingAway — 모르면 null)
+  function boardingOf(next:RideLeg | undefined):BoardingSpot | null {
+    const stationId = next?.type === 'ride' ? next.stations[0] : undefined;
+    if (stationId === undefined) return null;
+    const station = byId.get(stationId);
+    return {station: station ? [station.lon, station.lat] : null, exits: exitsOf(stationId)};
   }
 
   // 1초마다(그리고 위치를 받을 때마다) 지금 단계가 끝났는지 본다
@@ -424,12 +426,13 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const leg = legAt(current.leg)!, spot = freshFix(), nowMs = Date.now(), now = new Date();
     if (current.kind === 'walk') {
       const next = legAt(current.leg + 1), path = leg.type === 'walk' ? leg.path ?? [] : [], since = walkSince(nowMs);
+      // 넘길지는 lib walkStepJudge 가 정한다(앱 잠금 중 판정과 같은 규칙) — 남은 길 · 걸은 길 그리기 · 서 있음 · 시각으로 끝내기는 여기
+      const judged = walkStepJudge({spot, last: fix, path, hasNext: !!next, boarding: boardingOf(next), nearSince: ride.nearSince, nowMs});
       if (!spot || path.length < 2) {
         // 지하로 들어가 위치가 끊김: 마지막 위치가 타는 역 150m 안이거나 그 역 아무 출구 50m 안이면 기다리기로
         // (남은 길 0 · 승강장 시간만 마지막 위치를 받은 때부터 센다 — 2026-11-07 사용자 결정)
+        if (judged.advance) { ride.leftM = judged.leftM; advance(judged.atMs); return; }
         if (fix && path.length >= 2) {
-          const {stationM, exitM} = boardingAway(fix.spot, next);
-          if (lostUnderground({nowMs, lastFixMs: fix.t, stationM, exitM})) { ride.leftM = 0; advance(fix.t); return; }
           // 서 있음: 화면이 보이고 위치 받기가 켜져(오류 아님) 이번에 위치를 받았으면 새 위치가 안 와도 마지막 위치에 서 있는 것 — 시각으로 끝내지 않는다
           //  (브라우저는 움직이지 않으면 새 위치를 몇 분씩 안 준다 — 먹골에서 600 m 앞에 서 있는데 「승강장 도착」 · 2026-12-08 사용자 결정 A)
           //  시각으로 끝내기는 위치가 없을 때(거부 · 꺼짐 · 오류 · 아직 못 받음)와 화면이 숨은 동안만
@@ -445,12 +448,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       // 다음 탈 곳(역 · 정류장) 30m 안이나 탈 역 아무 출구 20m 안에 5초 머물면(walkedToBoarding — 2026-12-02 100m · 50m 에서 줄임) 닿은 것 — 남은 걷기는 지금 자리에서 가까운 출구 · 길 끝까지 곧은 거리(길을 따라 남은 것보다 길지 않게) + 승강장 시간을 그때부터
       //  (예전엔 남은 길을 0 으로 봐 100m 앞에서 30초만 지나면 들어오는 열차를 탄 것으로 보고 따라가기가 켜졌다 — 2026-11-26 사용자 결정 · 신설동 재현 3회)
       //  마지막 걷기(다음 탈 것 없음)는 목적지 30m(DEST_NEAR_M) 안에서만 — 100m 앞에서 「슝 도착!」이 떴다(2026-11-28 사용자 결정)
-      const goalM = metres(spot, path[path.length - 1]!), {stationM, exitM} = boardingAway(spot, next);
-      if (next ? walkedToBoarding({goalM, stationM, exitM}) : goalM <= DEST_NEAR_M) {
-        ride.nearSince ||= nowMs;
-        if (nowMs - ride.nearSince >= NEAR_HOLD_MS) { ride.leftM = Math.min(ride.leftM, goalM, exitM ?? Infinity); advance(); return; }
-      }
-      else ride.nearSince = 0;
+      if (judged.advance) { ride.leftM = Math.min(ride.leftM, judged.leftM); advance(); return; }
+      ride.nearSince = judged.nearSince;
       draw();
       return;
     }
