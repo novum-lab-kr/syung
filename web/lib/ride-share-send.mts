@@ -80,8 +80,9 @@ export function shareRoute(ride:ShareRide):ShareRoute {
   const boarded = typeof first?.from === 'string' && first.from ? first.from : null;
   return { from: ride.fromName || boarded || '출발', to: ride.toName || '도착' };
 }
-// 휴대폰 공유 창에 싣는 글(카톡 · 문자 — 링크 미리보기는 share.html og 가 따로 만든다)
-export const SHARE_TEXT = { title: '슝 — 지금 가는 길', text: '지금 어디쯤 가는지 슝에서 볼 수 있어요' } as const;
+// 휴대폰 공유 창에 싣는 글(카톡 · 문자 — 링크 미리보기는 share.html og 가 따로 만든다 · 글을 바꾸면 share.html og 도 같이)
+//  2026-12-08 사용자 선택 「3안 도착 안내판」(문구 · 그림 SHARE_IMAGE 같이)
+export const SHARE_TEXT = { title: '[슝] 지금 이동 중 · 실시간 위치', text: '도착할 때까지 내 열차 위치를 보여 드려요' } as const;
 // 문자 단추: 문자 앱이 안내 글 + 링크가 채워진 채 열린다(앱 syung-app 도 같은 본문을 쓴다).
 //  주소는 「sms:?&body=」 — 받는 사람 없이 본문만 채우는 꼴로 iOS(&body) · 안드로이드(?body) 둘 다 읽는다
 export const shareSmsBody = (url:string):string => `${SHARE_TEXT.text}\n${url}`;
@@ -95,7 +96,8 @@ export const KAKAO_SDK = {
   integrity: 'sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj',
 } as const;
 // 피드 content(SDK 규칙: link 필수 · title · imageUrl · description 고름) — 글은 휴대폰 공유 창과 같은 SHARE_TEXT · 그림은 받는 화면 share.html og:image 와 같게
-export const SHARE_IMAGE = 'https://syung.novum-lab.com/og.jpg';
+//  그림은 이 레포 web/share-og.png(1200×630 · 3안 도착 안내판) — 지도 주소에 올라간다(카카오 콘솔에 등록된 도메인)
+export const SHARE_IMAGE = 'https://map.syung.novum-lab.com/share-og.png';
 export interface KakaoFeedContent { title:string; description:string; imageUrl:string; link:{ webUrl:string; mobileWebUrl:string } }
 export function shareKakaoContent(url:string):KakaoFeedContent {
   return { title: SHARE_TEXT.title, description: SHARE_TEXT.text, imageUrl: SHARE_IMAGE, link: { webUrl: url, mobileWebUrl: url } };
