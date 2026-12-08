@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "지도에 내 위치를 보여 주고 가까운 곳으로 지도를 옮기려고 위치를 써요.",
+        "NSLocationWhenInUseUsageDescription": "지도에 내 위치를 보여 주고 가까운 곳으로 지도를 옮기려고 위치를 써요. 타고 가는 동안에는 화면을 잠가도 잠금 화면 · 위치 공유가 지금 자리를 따라가게 위치를 써요(타고 가기가 끝나면 멈춰요).",
         "ITSAppUsesNonExemptEncryption": false,
         "NSSupportsLiveActivities": true,
         "NSSupportsLiveActivitiesFrequentUpdates": true
@@ -53,6 +53,20 @@
           }
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "지도에 내 위치를 보여 주고 가까운 곳으로 지도를 옮기려고 위치를 써요. 타고 가는 동안에는 화면을 잠가도 잠금 화면 · 위치 공유가 지금 자리를 따라가게 위치를 써요(타고 가기가 끝나면 멈춰요).",
+          "locationAlwaysAndWhenInUsePermission": "타고 가는 동안 화면을 잠가도 잠금 화면 · 위치 공유가 지금 자리를 따라가게 위치를 써요. 타고 가기가 끝나면 멈춰요.",
+          "locationAlwaysPermission": "타고 가는 동안 화면을 잠가도 잠금 화면 · 위치 공유가 지금 자리를 따라가게 위치를 써요. 타고 가기가 끝나면 멈춰요.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isAndroidBackgroundLocationEnabled": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false
+        }
+      ],
+      "expo-task-manager",
       "expo-web-browser",
       [
         "expo-secure-store",

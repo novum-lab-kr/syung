@@ -2,6 +2,8 @@ import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LocationConsentHost } from '../sheets/LocationConsentSheet';
 import { useAppFonts } from '../theme/fonts';
+// 잠금 중 위치 받기 작업은 앱이 뒤에서 깨어날 때도 정의돼 있어야 한다 — 맨 처음 불리는 이 파일에서 불러 둔다
+import '../map/rideBackground';
 
 export default function RootLayout() {
   const fontsReady = useAppFonts();

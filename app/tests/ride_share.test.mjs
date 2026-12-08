@@ -13,8 +13,10 @@ globalThis.__pushed = [];
 const STUBS = {
   react: 'export const useSyncExternalStore = () => undefined;',
   expo: 'export const requireOptionalNativeModule = () => null;',
+  'expo-constants': 'export default { expoConfig: null };',   // map/kakaoShare — 네이티브 앱 키 없음(카카오 단추 없음)
   'react-native': `
     export const AppState = { addEventListener: () => ({ remove() {} }) };
+    export const Linking = { openURL: async () => true };
     export const Share = { share: async (content, options) => { globalThis.__shared.push({ content, options }); return { action: 'sharedAction' }; } };`,
   'expo-router': 'export const router = { push: (path) => { globalThis.__pushed.push(path); } };',
   'expo-secure-store': `
@@ -127,6 +129,29 @@ test('공유 중 자리가 바뀌면 PUT(출발 이름 그대로) · 같은 자�
   assert.equal(fixed.body.leg, 1);
   assert.equal(fixed.body.trainNo, '2231');
   assert.equal(fixed.body.from, '스타벅스 강남점');
+});
+
+// 잠금 중 판정(rideLock → rideLockJudge sendLocked)이 공유를 붙들고 푼다 — 웹 #304 holding(on) 창구를 실제로 돌려 본다
+test('잠금 중: 풀면 hold:false 한 번 뒤 안 보내고 · 다시 붙들면 새 자리로 hold:true 한 번(자리 먼저 · 붙들기 다음)', async () => {
+  const { sendLocked } = await import('../src/map/rideLockJudge.ts');
+  const sink = { activity: () => undefined, shareLeg: rideShareLeg, shareHolding: (on) => rideShare.holding(on) };
+  const riding = { leg: 1, step: 'ride', trainNo: '2231' };
+  calls.length = 0;
+  sendLocked(null, riding, sink);   // 타는 중 — 서버에 맡긴다
+  await settle();
+  assert.deepEqual(calls.map((call) => [call.method, call.body.leg, call.body.step, call.body.hold]), [['PUT', 1, 'ride', false]]);
+  calls.length = 0;
+  sendLocked(null, riding, sink);   // 10초 뒤 다시 봐도 같은 결과면 안 보낸다(풀린 PUT 을 되풀이하면 서버가 구간 시각을 다시 센다)
+  await settle();
+  assert.equal(calls.length, 0);
+  const walk = { leg: 0, step: 'walk', trainNo: null };
+  sendLocked({ place: walk, hold: true, nearSince: 0 }, riding, sink);   // (시험용) 판정이 다른 자리에서 다시 붙듦
+  await settle();
+  assert.deepEqual(calls.map((call) => [call.method, call.body.leg, call.body.step, call.body.hold]), [['PUT', 0, 'walk', true]], '옛 자리가 아니라 새 자리로 한 번');
+  calls.length = 0;
+  rideShare.holding(true);   // 앞에 옴 — 이미 붙드는 중이면 아무것도 안 한다
+  await settle();
+  assert.equal(calls.length, 0);
 });
 
 test('링크 보내기: 휴대폰 공유 창에 글 · 링크', async () => {

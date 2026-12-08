@@ -15,9 +15,11 @@ import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
-import { endRideActivity, followRideCard, followRideLeg, forgetServerArrival, onServerArrival, resumeRideActivity, serverArrivalRefused } from '../map/liveActivity';
+import { endRideActivity, followRideCard, forgetServerArrival, onServerArrival, resumeRideActivity, serverArrivalRefused } from '../map/liveActivity';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
-import { rideShareBegin, rideShareEnded, rideShareFollow, rideShareLeg } from '../map/rideShare';
+import { setRideBackground } from '../map/rideBackground';
+import { followWebLeg, setLockRide } from '../map/rideLock';
+import { rideShareBegin, rideShareEnded, rideShareFollow } from '../map/rideShare';
 import { BusSheet } from '../sheets/BusSheet';
 import { EventListSheet, type EventListState } from '../sheets/EventListSheet';
 import { EventModal } from '../sheets/EventModal';
@@ -186,11 +188,13 @@ export default function MapScreen() {
         else if (lastRideCard.current) rideShareEnded(lastRideCard.current.arrival !== undefined);
         lastRideCard.current = message.view;
         followRideCard(message.view, shownPlan.current, rideTo.current);
+        setRideBackground(message.view && message.view.arrival === undefined ? shownPlan.current : null);   // 잠금 중 위치 받기 — 타는 동안만(도착 · 끝이면 멈춤)
+        setLockRide(message.view && message.view.arrival === undefined ? shownPlan.current : null);   // 잠금 중 판정할 길
         setRideCard(message.view);
         if (message.view) setSelected(null); else { setRideSky(null); setRideHeight(0); setRideEnding(false); }
         break;
       case 'rideSky': setRideSky({ at: message.at, talk: message.talk }); break;
-      case 'rideLeg': followRideLeg(message.now); rideShareLeg(message.now); break;
+      case 'rideLeg': followWebLeg(message.now); break;   // 잠금 화면 · 공유 · 잠금 중 판정(뒤에서 온 것은 앞에 올 때)
       // 개발자 타고 가기 기록 묶음: 앱이 Bearer 로 보내고 상태만 돌려준다. 그사이 지도가 다시 떴으면 답하지 않는다(웹 기록기는 30초 뒤 끊김으로 보고 다시 보낸다)
       case 'rideLogSend': {
         const { id, events } = message;
@@ -232,7 +236,7 @@ export default function MapScreen() {
   // 지도가 처음부터 다시 뜬다 — ready 전에는 명령을 보내지 않는다(그린 경로는 ready 때 다시 그린다)
   // 개발자 모드(개발자 회원 + 켬)면 지도를 가짜 GPS 주소로 연다 — 바꾸면 지도가 다시 뜬다
   const devMode = useDevMode();
-  const onReloading = useCallback(() => { setReady(false); setSelected(null); setMenuOpen(false); setRide(null); setRideCard(null); lastRideCard.current = null; setRideSky(null); setRideHeight(0); setFollow({ id: null, letGo: null }); }, []);
+  const onReloading = useCallback(() => { setRideBackground(null); setLockRide(null); setReady(false); setSelected(null); setMenuOpen(false); setRide(null); setRideCard(null); lastRideCard.current = null; setRideSky(null); setRideHeight(0); setFollow({ id: null, letGo: null }); }, []);
 
   const clearRoute = useCallback(() => { shownPlan.current = null; send({ type: 'clearRoute' }); }, [send]);
   const showRoute = useCallback((plan: Plan) => {
