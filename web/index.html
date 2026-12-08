@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8"><script>/* theme before the first paint (the runtime sets it again once loaded: until then the page showed light) */try{var c=localStorage.getItem('subway-theme')||'auto',n=new Date(),h=n.getUTCHours()+9+n.getUTCMinutes()/60;h%=24;var mo=(n.getUTCMonth()+1),k=Math.cos((mo-6.5)/6*Math.PI),r=6.45-1.3*k,s=18.3+1.4*k;document.documentElement.dataset.theme=c==='light'||c==='dark'?c:(h>=r&&h<s?'light':'dark')}catch(e){}</script>
+<meta charset="utf-8"><script>/* 옛 위치 공유 주소(/#share=<번호>)는 지도를 받기 전에 전용 페이지(share.html — /share/<번호>)로 · 앱 지도 모드(#app)는 빼고 */(function(){var m=/(?:^#|&)share=([A-Za-z0-9_-]{22})(?=&|$)/.exec(location.hash);if(m&&!/(?:^#|&)app(?=&|$)/.test(location.hash))location.replace('/share/'+m[1])})()</script><script>/* theme before the first paint (the runtime sets it again once loaded: until then the page showed light) */try{var c=localStorage.getItem('subway-theme')||'auto',n=new Date(),h=n.getUTCHours()+9+n.getUTCMinutes()/60;h%=24;var mo=(n.getUTCMonth()+1),k=Math.cos((mo-6.5)/6*Math.PI),r=6.45-1.3*k,s=18.3+1.4*k;document.documentElement.dataset.theme=c==='light'||c==='dark'?c:(h>=r&&h<s?'light':'dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ㅅ슈슝~</title>
 <meta name="description" content="슝 — 수도권 전철이 지금 어디 있는지 실제 선로 위에서 보여 주는 실시간 지도">
@@ -42,7 +42,6 @@
 </head>
 <body>
 <script>/* 앱 지도 모드(주소 #app — 슝 앱의 웹뷰): 지도만 보이게 그리기 전에 표시(syung.css html[data-app=map] · 본체가 lib/server_url · ui/app_bridge 로 읽는다) */if(/(?:^#|&)app(?=&|$)/.test(location.hash))document.documentElement.dataset.app='map'</script>
-<script>/* 위치 공유 받는 화면(주소 #share=<번호> — share.html 이 넘긴다 · ui/ride_watch): 머리줄 · 검색 · 길찾기 · 지도 단추를 그리기 전에 숨긴다(syung.css html[data-share]) · 앱 지도 모드에는 없다 */if(!document.documentElement.dataset.app&&/(?:^#|&)share=[A-Za-z0-9_-]{22}(?=&|$)/.test(location.hash))document.documentElement.dataset.share='watch'</script>
 <link rel="stylesheet" href="./tokens/tokens.css"><!-- 디자인 토큰(색 · 글자 · 간격 …): syung.css 가 쓰는 변수 — 바로 앞에, 같은 단계에서 받는다 -->
 <link rel="stylesheet" href="./components/components.css"><!-- 기초 컴포넌트(버튼 …): 토큰 뒤 · 슝 스킨 앞, 같은 단계에서 받는다 -->
 <link rel="stylesheet" href="./syung.css"><!-- after the runtime's <head> styles, so the 슝 skin wins -->

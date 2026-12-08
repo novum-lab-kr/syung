@@ -1390,10 +1390,7 @@ html[data-app=map] .rg-host:empty{display:none}   /* 타고 가기 카드는 앱
 html[data-app=map] .bus-notice{bottom:max(124px,var(--app-notice-lift,0px))}   /* 124 = 앱 길찾기 단추(아래 16 + 높이 52) + 안전 영역(가장 큰 48 — 웹뷰 env() 는 앱 값과 같다고 믿을 수 없다) + 8. 시트 · 경로 막대는 본체 liftAppNotice */
 /* 위쪽 자리는 웹과 같다(2026-11-30 앱 검색칸 뺌 — 옛 덮어쓰기 top 54 · 62 뺌): 오른쪽 위 단추 14(index.html top 4 + 바깥 10) · 실시간 안내 줄 66(앱 행사 칩 줄 top 14 + 높이 44(칩 36 + 안쪽 4×2) + 8 — 웹 칩 줄과 같은 자리) */
 html[data-app=map] .mode-busy{top:calc(12px + env(safe-area-inset-top,0px))}
-/* 위치 공유 받는 화면(주소 #share= — index.html 첫 스크립트가 html[data-share], ui/ride_watch): 친구의 타고 가기를 보기 전용으로 — 타고 가기 정보 화면(역 목록)만 · 지도는 그 밑에 덮여 보이지 않는다(2026-12-04 사용자).
-   머리줄 · 검색 · 길찾기 · 메뉴 · 로그인 · 아래 시트 · 지도 단추(내 위치 · 행사 · 확대 · 축소)는 숨긴다(손가락으로 끌고 벌려 움직이기는 된다) */
-html[data-share] .app{grid-template-rows:minmax(0,1fr)!important}
-html[data-share] :is(.mast,.route-cta,.map-status,.legend,.settings-panel,.menu-scrim,.login-sheet,.acct-live,.sheet,.ride-bar,.jbar,.bus-follow-ui,.event-kind-float,.maplibregl-ctrl-top-right,.maplibregl-ctrl-bottom-right){display:none!important}
+/* 위치 공유 받는 화면(share.html 전용 페이지 — html[data-share] · ui/ride_watch): 친구의 타고 가기를 보기 전용으로 — 타고 가기 정보 화면(역 목록)만 · 지도 없음(2026-12-04 사용자 · 지도 앱과 떼어 냄 2026-12-08) */
 /* 넓은 창(컴퓨터 웹)에서도 휴대폰 폭으로(2026-12-06 사용자 「웹에서 봤을때도 모바일 사이즈로」): 카드 자리(.rg-host)를 가운데 430px 칸으로 두고 양옆은 판 색으로 덮는다.
    transform 이 있어 안의 position:fixed(.rg-info · 끝난 화면 .se)가 이 칸에 맞춰진다. 풍경 · 로고의 vw 는 칸 폭(430px = 100 × 4.3px)으로 바꿔 적는다 · 휴대폰(480px 이하)은 그대로 */
 @media(min-width:481px){

@@ -1,7 +1,9 @@
-// 위치 공유 받는 화면 셈(web/lib/ride-share.mts): 주소 번호 · 서버 답 확인 · 타고 가기 카드(RideCardView) 그릴 거리
+// 위치 공유 받는 화면 셈(web/lib/ride-share.mts): 주소 번호(+ index.html 옛 #share= 넘기기) · 서버 답 확인 · 타고 가기 카드(RideCardView) 그릴 거리
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readShareReply, shareCard, shareDevice, shareIdFromHash, shareSettled, shareStoreLinks, shareEndedView, shareWhere, SYUNG_APP_STORE } from '../web/lib/ride-share.mts';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { readShareReply, shareCard, shareDevice, shareIdFromPath, shareSettled, shareStoreLinks, shareEndedView, shareWhere, SYUNG_APP_STORE } from '../web/lib/ride-share.mts';
 
 const ID = 'AbCdEfGhIjKlMnOpQrSt_-';
 const INPUT = { image: 'syung.png', flip: false, colorOf: line => line === '2호선' ? '#00a84d' : undefined };
@@ -21,13 +23,41 @@ const lineup = list => list.rows.map((row, order) => {
   return `${here}${row.name}${row.tag ? `(${row.tag})` : row.off ? '(off)' : ''}`;
 }).join(' ');
 
-test('주소 #share= 에서 공유 번호(22자)만 읽는다', () => {
-  assert.equal(shareIdFromHash(`#share=${ID}`), ID);
-  assert.equal(shareIdFromHash(`#debug&share=${ID}`), ID);
-  assert.equal(shareIdFromHash(`#share=${ID}&fps`), ID);
-  assert.equal(shareIdFromHash('#share=short'), null);
-  assert.equal(shareIdFromHash(`#share=${ID}x`), null);
-  assert.equal(shareIdFromHash(`#reshare=${ID}`), null);
+test('받는 화면 주소 /share/<번호> · 옛 /s/<번호> 에서 번호(22자)를 읽고 주소 칸은 /share/<번호> 로', () => {
+  assert.deepEqual(shareIdFromPath(`/share/${ID}`), { id: ID, path: null });
+  assert.deepEqual(shareIdFromPath(`/share/${ID}/`), { id: ID, path: `/share/${ID}` });
+  assert.deepEqual(shareIdFromPath(`/s/${ID}`), { id: ID, path: `/share/${ID}` });
+  assert.deepEqual(shareIdFromPath(`/s/${ID}/`), { id: ID, path: `/share/${ID}` });
+  // 모양이 틀린(잘린) 번호 · 다른 주소는 번호 없음(끝난 화면 그대로 — 2026-12-08 사용자 d2 A) · 주소 칸은 그대로
+  assert.deepEqual(shareIdFromPath('/share/short'), { id: null, path: null });
+  assert.deepEqual(shareIdFromPath(`/share/${ID}x`), { id: null, path: null });
+  assert.deepEqual(shareIdFromPath(`/share/${ID.slice(0, 21)}!`), { id: null, path: null });
+  assert.deepEqual(shareIdFromPath('/share/'), { id: null, path: null });
+  assert.deepEqual(shareIdFromPath(`/x/${ID}`), { id: null, path: null });
+  assert.deepEqual(shareIdFromPath(`/share/${ID}/more`), { id: null, path: null });
+});
+
+// index.html 머리의 넘기기 스크립트(지도 받기 전)를 가짜 location 으로 돌린다
+const redirectScript = (() => {
+  const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
+  return scripts.find(code => code.includes('share='));
+})();
+const redirected = hash => {
+  const went = [];
+  vm.runInNewContext(redirectScript, { location: { hash, replace: to => went.push(to) } });
+  return went;
+};
+test('지도 주소 옛 #share=<번호> 는 지도를 받기 전에 /share/<번호> 로 · 앱 지도 모드 · 틀린 번호는 그대로', () => {
+  assert.ok(redirectScript, 'index.html 에 #share= 넘기기 스크립트가 있다');
+  assert.deepEqual(redirected(`#share=${ID}`), [`/share/${ID}`]);
+  assert.deepEqual(redirected(`#debug&share=${ID}`), [`/share/${ID}`]);
+  assert.deepEqual(redirected(`#share=${ID}&fps`), [`/share/${ID}`]);
+  assert.deepEqual(redirected(`#app&share=${ID}`), []);
+  assert.deepEqual(redirected('#share=short'), []);
+  assert.deepEqual(redirected(`#share=${ID}x`), []);
+  assert.deepEqual(redirected(`#reshare=${ID}`), []);
+  assert.deepEqual(redirected(''), []);
 });
 
 test('모르는 답은 null · 도착 · 끝이면 묻기를 멈춘다 · 역 목록은 이름 둘 이상만', () => {

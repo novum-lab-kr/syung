@@ -1,7 +1,6 @@
-// 위치 공유 받는 화면(링크 /s/<번호> → share.html → 지도 /#share=<번호>).
-// 지도는 보여 주지 않는다(2026-12-04 23:55 사용자) — 타고 가기 정보 화면(풍경 + 역 목록 + 새싹이 말풍선 · components/ride_card drawRideCard)만 보기 전용으로 그린다.
+// 위치 공유 받는 화면(링크 /share/<번호> · 옛 /s/<번호> → share.html 전용 페이지 share_page 가 부른다).
+// 지도는 보여 주지 않는다(2026-12-04 23:55 사용자 · 지도 앱과 떼어 냄 2026-12-08 d1) — 타고 가기 정보 화면(풍경 + 역 목록 + 새싹이 말풍선 · components/ride_card drawRideCard)만 보기 전용으로 그린다.
 // 서버 답(GET /api/ride/share/<번호> · 20초마다)을 lib/ride-share shareCard 로 카드(RideCardView)로 바꾼다. 좌표는 서버가 주지 않는다(D1).
-// 본체(maplibre_runtime)가 주소에 #share= 가 있을 때만 지연 로드한다(첫 화면 코드가 아니다) · 지도 load 를 기다리지 않는다
 import { serverUrl } from '../lib/server_url.mts';
 import { characterOf, type RideCardView } from '../lib/ride-along.mts';
 import { readShareReply, shareCard, shareDevice, shareEndedView, shareSettled, shareStoreLinks, SHARE_POLL_MS, type ShareReply } from '../lib/ride-share.mts';
@@ -9,18 +8,17 @@ import { readShareReply, shareCard, shareDevice, shareEndedView, shareSettled, s
 // 카드 단추(components/ride_card RideCardActions 의 쓰는 칸 — 끝내기 · 바꾸기 · 따라가기는 보기 전용이라 할 일이 없다)
 export interface RideWatchActions { close():void; detour():void; follow():void }
 export interface RideWatchDeps {
-  id:string;
+  // id: 공유 번호 · null = 주소 모양이 틀림(잘린 링크) — 서버에 묻지 않고 끝난 화면(2026-12-08 사용자 d2 A — 서버도 없는 번호를 「끝남」으로 답한다)
+  id:string | null;
   drawRideCard:(host:HTMLElement, view:RideCardView | null, actions:RideWatchActions) => void;
   look:() => string | null | undefined; lineColor:(line:string) => string | undefined;
-  // 정보 화면이 지도를 덮었다(본체가 그동안 지도 다시 그리기를 멈춘다 — 타고 가기와 같다). 받는 화면은 늘 덮는다
-  infoScreen:(on:boolean) => void;
 }
 
-export function createRideWatch({ id, drawRideCard, look, lineColor, infoScreen }:RideWatchDeps):void {
+export function createRideWatch({ id, drawRideCard, look, lineColor }:RideWatchDeps):void {
   const host = document.createElement('div');
   host.className = 'rg-host';
   document.body.append(host);
-  let reply:ShareReply | null = null, failed = false, painted = '';
+  let reply:ShareReply | null = id ? null : { ok: true, status: 'ended' }, failed = false, painted = '';
   let pollTimer:ReturnType<typeof setTimeout> | 0 = 0, asking = false;
   const actions:RideWatchActions = { close: () => {}, detour: () => {}, follow: () => {} };
   const stores = shareStoreLinks(shareDevice(navigator.userAgent, navigator.maxTouchPoints));   // 끝난 화면의 「슝 앱 받기」(주소가 빈 쪽은 없음)
@@ -49,7 +47,7 @@ export function createRideWatch({ id, drawRideCard, look, lineColor, infoScreen 
   // ---- 서버 답 받기: 20초마다 · 화면이 숨은 동안은 쉬고 돌아오면 바로 · 도착 · 끝이면 그만
   async function poll() {
     pollTimer = 0;
-    if (asking || document.hidden) return;
+    if (!id || asking || document.hidden) return;
     asking = true;
     try {
       const response = await fetch(serverUrl(`./api/ride/share/${encodeURIComponent(id)}`), { cache: 'no-store' });
@@ -70,8 +68,7 @@ export function createRideWatch({ id, drawRideCard, look, lineColor, infoScreen 
     if (pollTimer) clearTimeout(pollTimer);
     void poll();
   });
-  infoScreen(true);
   document.body.classList.add('riding-along');
   draw();
-  void poll();
+  if (!reply || !shareSettled(reply)) void poll();
 }

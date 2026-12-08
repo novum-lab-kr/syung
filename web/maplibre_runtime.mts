@@ -12,7 +12,7 @@ import './ui/station_sheet.tsx';import './bus/sheet_view.tsx';import './ui/journ
 import './components/settings.tsx';   // (메뉴 · 설정 부품: 서랍 몸통과 같은 단계에서 요청)
 import {settingsMenu as menu} from './ui/settings_menu.tsx';   // 설정 서랍의 몸통 칸(테마 · 도시 모드 · 성능) — 눌림 · 숨김은 이 창구로
 import {createJourneyMap} from './ui/journey.mts';   // 여정 지도 표시
-import {createRideAlong} from './ui/ride_along.mts';import {loadRide,saveRide} from './lib/ride_resume.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import {warmArrival} from './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';import {shareIdFromHash} from './lib/ride-share.mts';import {createRideShareSend,loadKakaoSdk} from './ui/ride_share_send.mts';import './lib/ride-share-send.mts';import './components/ride_share.tsx';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업 · ride-share 는 위치 공유 받는 화면 주소 읽기 — 화면 ui/ride_watch 는 그때만 지연 로드)
+import {createRideAlong} from './ui/ride_along.mts';import {loadRide,saveRide} from './lib/ride_resume.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import {warmArrival} from './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';import {LINE_COLORS} from './lib/line_colors.mts';import {createRideShareSend,loadKakaoSdk} from './ui/ride_share_send.mts';import './lib/ride-share-send.mts';import './components/ride_share.tsx';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업 · 노선 색표 line_colors — 위치 공유 받는 화면은 지도와 떼어 낸 share.html · share_page)
 import {browserLocationConsent,markLocationPress} from './user/location_consent.mts';   // 위치를 처음 쓰기 전 동의(2026-12-01)
 import {serverUrl,appMapMode} from './lib/server_url.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
 import {startAnalytics} from './lib/analytics.mts';   // GA4(운영 지도 주소의 웹에서만 · 앱 지도 #app 은 부르지 않는다)
@@ -153,7 +153,7 @@ registerBusLook('palanquin',{build:buildPalanquinMesh,carriers:true,headlights:f
 const JOSEON_STYLE=modes.settings('joseon').city.pack;   // 조선 모드: the same city in packed earth and 기와집 (cityPack()) — 기본 팩 + 조선 덧쓰기, 한 번 합쳐 얼린 것
 const json=(id:string):unknown=>JSON.parse(document.getElementById(id)!.textContent!);
 const stations=(json('stationData') as MapStation[]).map(s=>NEW_NAMES[s.name]?{...s,name:NEW_NAMES[s.name]!}:s),counts=json('lineCounts'),paths=json('linePaths') as LinePaths;
-const colors:Record<string,string>={'1호선':'#0052A4','2호선':'#00A84D','3호선':'#EF7C1C','4호선':'#00A5DE','5호선':'#996CAC','6호선':'#CD7C2F','7호선':'#747F00','8호선':'#E6186C','9호선':'#BDB092','GTX-A':'#9A6292','경강선':'#0054A6','경의중앙선':'#77C4A3','경춘선':'#178C72','공항철도':'#0090D2','김포골드라인':'#AD8605','서해선':'#8FC31F','수인분당선':'#F5A200','신림선':'#6789CA','신분당선':'#D4003B','에버라인선':'#6FB245','우이신설선':'#B7C452','의정부선':'#FDA600','인천1호선':'#7CA8D5','인천2호선':'#ED8B00'};
+const colors:Record<string,string>=LINE_COLORS;   // 노선 색표(lib/line_colors — 위치 공유 받는 화면 share_page 와 같이 쓴다)
 const HOME={center:[126.98,37.53] as LngLat,zoom:10},LINE_GAP=5;
 const edgeKey=(a:number,b:number)=>a<b?`${a}:${b}`:`${b}:${a}`;
 const router=createRouter({stations,paths}) as unknown as Router,{byId,stationByLine,route,learnDirections}=router;
@@ -437,12 +437,8 @@ geolocate.on('error',e=>{if(e.code===1){unfreezeLocate();locationRefused()}
   updateLiveNotice(appMapMode()?'위치를 받지 못했어요. 내 위치 단추를 다시 누르면 다시 물어봐요.':'위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.')});
 // First visit: fly to where the viewer is (inside the 수도권 only; elsewhere, or without permission,
 // keep the whole-network view). Asks once for location; after that the browser remembers the answer.
-// 위치 공유 받는 화면(링크 /s/<번호> → share.html → 주소 #share=<번호>): 친구의 타고 가기를 보기 전용으로(ui/ride_watch — 2026-12-04 사용자 「타고 가는 화면처럼」).
-// 머리줄 · 검색 · 길찾기 · 지도 단추는 숨기고(index.html 첫 스크립트 html[data-share] · syung.css) 내 위치 · 이어 가기 · 회원 · 지도 누름은 쓰지 않는다. 앱 지도 모드(#app)에는 없다
-const SHARE_ID=appMapMode()?null:shareIdFromHash(location.hash);
 const METRO_AREA:[number,number,number,number]=[126.3,36.8,127.9,38.3];
-// 위치 공유 받는 화면(SHARE_ID)은 내 위치를 쓰지 않는다 — 동의 시트도 띄우지 않는다
-if(!SHARE_ID)map.once('load',()=>{
+map.once('load',()=>{
   if(!navigator.geolocation)return;   // 앱 지도 모드도 같다(2026-12-02 「동의하면 gps 바로 켜서 내 위치」 · 웹과 같게): navigator.geolocation 은 앱 대역(app/src/map/webGeolocation.ts)이라 앱 동의 시트 → OS 권한으로 이어지고 웹뷰 권한 창은 뜨지 않는다
   // 이 기기에서 처음이면 브라우저 권한 앞에 동의 시트부터(앱과 같게) — 동의한 기기만 자동으로 옮긴다(취소면 묻지 않고 그대로 · 다음 방문에 다시 묻는다)
   void locationConsent.ensure().then(ok=>{if(!ok)return;navigator.geolocation.getCurrentPosition(pos=>{
@@ -769,12 +765,9 @@ let appRideActs:RideCardActionsLike|null=null,appSkyKey='',appSkyTurn=0,appSkySt
 function appRideCard(view:RideCardView|null,actions:RideCardActionsLike){appRideActs=view?actions:null;appBridge?.rideCard(view);const spot=view?.info?.sky,key=spot?spot.at.join():'';if(key===appSkyKey)return;appSkyKey=key;appSkyStop();appSkyStop=()=>{};const turn=++appSkyTurn;if(!spot)return;const at=spot.at;void import('./lib/ride_info_motion.mts').then(motion=>{if(appSkyTurn===turn)appSkyStop=motion.watchSky(at,talk=>appBridge?.rideSky(at,talk))}).catch(()=>{if(appSkyTurn===turn)appBridge?.rideSky(at,null)})}
 // 타고 가기 이어 가기(lib/ride_resume): 기기 저장소 — 손대기만 해도 던지는 브라우저면 이어 가기 없이
 const rideStore=(()=>{try{return localStorage}catch{return null}})();
-// 위치 공유 보내기(ui/ride_share_send — 웹 타고 가기만): 앱 지도 모드는 앱이 보내고, 공유 받는 화면은 보낼 것이 없다. 로그인 안 했으면 로그인 팝업(user/account askLogin — 늦게 받는다)
-const rideShare=appBridge||SHARE_ID?null:createRideShareSend({fetch:(input,init)=>fetch(input,init),store:rideStore,askLogin:message=>{void accountDesk?.().then(desk=>desk?.askLogin(message))},
+// 위치 공유 보내기(ui/ride_share_send — 웹 타고 가기만): 앱 지도 모드는 앱이 보낸다. 로그인 안 했으면 로그인 팝업(user/account askLogin — 늦게 받는다)
+const rideShare=appBridge?null:createRideShareSend({fetch:(input,init)=>fetch(input,init),store:rideStore,askLogin:message=>{void accountDesk?.().then(desk=>desk?.askLogin(message))},
   share:typeof navigator.share==='function'?data=>navigator.share(data):undefined,copy:navigator.clipboard?text=>navigator.clipboard.writeText(text):undefined,kakao:loadKakaoSdk});
-// 위치 공유 받는 화면(ui/ride_watch — 링크 /s/<번호> → #share=<번호>): 지도는 보여 주지 않고 타고 가기 역 목록 카드만(2026-12-04 사용자) — 지도 로드를 기다리지 않고 바로 띄운다.
-//  정보 화면이 늘 지도를 덮으니 그동안 지도 다시 그리기를 멈춘다(rideInfoScreen — 타고 가기와 같다)
-if(SHARE_ID){const id=SHARE_ID;void import('./ui/ride_watch.mts').then(m=>m.createRideWatch({id,drawRideCard:(host,view,actions)=>drawRideCard(host,view,actions),look:()=>modeCtl.settings().me?.look,lineColor:line=>colors[line],infoScreen:rideInfoScreen})).catch(error=>console.warn('위치 공유 화면을 띄우지 못했어요',error))}
 const rideAlong=createRideAlong({trainRenamed:id=>feed.renamed(id),map,geolocate:geolocate as never,planner,trainPose:trainPose as never,trainLngLat:trainLngLat as never,arrivalRank:arrivalRank as never,byId,animFrame,drawRideCard:(host,view,actions)=>{if(view&&!view.arrival)warmArrival();if(appBridge){appRideCard(view,actions);drawRideCard(host,view?.arrival?view:null,actions,map,arrivalHideMe);return}drawRideCard(host,view,actions,map,arrivalHideMe,rideShare??undefined)},cardPad:()=>appBridge?appPad:null,legState:now=>{appBridge?.rideLeg(now);rideShare?.leg(now)},locationRefused:listener=>{locationRefusedListeners.add(listener)},otherFollow:{active:()=>!!sheetUI.following||!!sheetUI.followBus,stop:()=>sheetUI.stopFollow()},
   look:()=>modeCtl.settings().me?.look,walked:(leg,cut)=>journeyMap.markWalked(leg,cut&&{done:cut.done.map(([x,y])=>[x,y]),rest:cut.rest.map(([x,y])=>[x,y])}),ended:arrived=>{rideShare?.ended(arrived);journey.rideEnded()},detour:()=>{rideShare?.ended(false);journey.fromHere()},reroute:(spot,plan,index)=>journey.reroute(spot,plan,index),exitsOf:id=>(exits[id]||[]).map(([lon,lat]):[number,number]=>[lon,lat]),busStopAt:(leg,spot,share)=>busLayer?.journeyStopAt(leg as never,[spot[0],spot[1]],share)??null,busStops:leg=>busLayer?.journeyStops(leg as never)??null,lineColor:line=>colors[line],
   bus:{board:leg=>busLayer?.journeyBoard(leg as never)??null,arrivals:async(arsId,routeId,routeName)=>busLayer?await busLayer.journeyArrivals(arsId,routeId,routeName):null,approach:(routeId,stopId,skip)=>busLayer?.journeyApproach(routeId,stopId,skip)??null,
@@ -855,9 +848,8 @@ map.on('load',()=>{
   // 역 이름표(캔버스 그림)를 눌렀으면 열차보다 역 — 그 아래를 지나는 열차가 먼저 골라지던 것(2026-11-28 사용성 조사 #2). 타고 가기 중엔 지금처럼 역 정보창을 열지 않는다
   const signStation=(point:{x:number,y:number})=>{if(rideAlong.active)return null;const id=overlay.stationSignAt(point);return id==null?null:byId.get(+id)??null};
   const tapStation=(st:MapStation|undefined,lngLat:Parameters<typeof showStationPopup>[1])=>{if(appBridge){if(st)appBridge.stationTap(st)}else showStationPopup(st,lngLat)};
-  // 위치 공유 받는 화면(SHARE_ID)은 보기 전용 — 지도 누름(역 · 열차 · 행사 · 혼잡 · 버스)을 걸지 않는다
-  if(!SHARE_ID)map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;if(map.queryRenderedFeatures(e.point,{layers:['stations','stations-casing']}).length)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl)openTrain(pl);else if(openEvent(e.point)){}else if(busLayer?.selectAt(e.point,{stops:!rideAlong.active})){if(busLayer.selection?.kind==='bus')followBusStart(busLayer.selection.id)}else{const view=crowdLayer?.tapAt(e.point);if(!sheetBusy())closeSheet();if(view)showCrowdTip({view,lngLat:e.lngLat})}});   // 칠한 혼잡 영역: 역 · 표지 · 열차 · 행사 · 버스 다음(빈 곳 누름처럼 시트는 닫고 말풍선만)   // bus: 누른 버스는 따라간다 · 하는 중인 시트는 빈 곳을 눌러도 둔다   // bus: subway picking keeps priority
-  if(!SHARE_ID)map.on('click','stations',e=>{if(rider.ride)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl){openTrain(pl);return}if(rideAlong.active)return;   // 타고 가기 중엔 역 정보창을 열지 않는다(열차는 위에서 그대로)
+  map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;if(map.queryRenderedFeatures(e.point,{layers:['stations','stations-casing']}).length)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl)openTrain(pl);else if(openEvent(e.point)){}else if(busLayer?.selectAt(e.point,{stops:!rideAlong.active})){if(busLayer.selection?.kind==='bus')followBusStart(busLayer.selection.id)}else{const view=crowdLayer?.tapAt(e.point);if(!sheetBusy())closeSheet();if(view)showCrowdTip({view,lngLat:e.lngLat})}});   // 칠한 혼잡 영역: 역 · 표지 · 열차 · 행사 · 버스 다음(빈 곳 누름처럼 시트는 닫고 말풍선만)   // bus: 누른 버스는 따라간다 · 하는 중인 시트는 빈 곳을 눌러도 둔다   // bus: subway picking keeps priority
+  map.on('click','stations',e=>{if(rider.ride)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl){openTrain(pl);return}if(rideAlong.active)return;   // 타고 가기 중엔 역 정보창을 열지 않는다(열차는 위에서 그대로)
   const p=e.features![0]!.properties;tapStation(byId.get(+p.id),e.lngLat)});
   map.on('mouseenter','stations',()=>map.getCanvas().style.cursor='pointer');
   map.on('mouseleave','stations',()=>map.getCanvas().style.cursor='');
@@ -901,7 +893,7 @@ map.on('load',()=>{
   if(pendingLine)filterLine(pendingLine);else{rebuildLabels();refreshLive(true)}
   // 타고 가기 이어 가기: 지도가 처음부터 다시 떴는데(앱 웹뷰가 백그라운드에서 죽어 다시 읽음 · 새로고침) 적어 둔 타고 가기가 있으면 경로를 맞추지 않고 그린 뒤
   // 그 단계부터 이어 간다 — 앱에는 ready.ride 로 알리고 카드는 ready 뒤(rideCard · rideSky 가 ready 전이면 버려진다)
-  const resumed=SHARE_ID?null:resumeRide();   // 위치 공유 받는 화면에서는 이 기기의 타고 가기를 이어 가지 않는다
+  const resumed=resumeRide();
   // 앱 지도 모드: 지도가 떴다고 알리고 이때부터 앱의 명령을 받는다. 경로는 승차권 경로 보기(ticketRoute)와 같은 자리 · 맞춰 보기
   appBridge?.ready({showRoute:(plan,pad)=>{ticketRoute.show(plan,{bottom:pad.bottom??110,right:pad.right??40});appRouteLift=pad.bottom??110;liftAppNotice()},
     clearRoute:()=>{clearRoute();refreshLive();appRouteLift=0;liftAppNotice()},
@@ -1280,7 +1272,7 @@ menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:(
 // 그 전에 메뉴 버튼을 누르면 그때 바로(지도를 기다리느라 메뉴 칸이 늦게 뜨지 않게). 한 번만 받는다
 // 회원 기능이 꺼졌거나 못 받아 개발자인지 못 알려도(아래 .then) 기기에 쌓인 타고 가기 기록 · 옛 기기 id 는 지운다
 // 로그아웃 · 탈퇴(signedOut): 타고 가기를 끝내고 이어 가기 저장(subway-ride)까지 지운 뒤 길찾기를 처음 상태로(2026-12-03 사용자 「전부 초기화」 — 기기 설정은 그대로)
-if(!appBridge&&!SHARE_ID){const mapLoaded=new Promise<void>(done=>map.once('load',()=>done()));let desk:Promise<AccountDesk|undefined>|null=null;const go=()=>desk??=import('./user/account.mts').then(m=>m.initAccount({colors,routeMap:ticketRoute,myLocation:()=>myLocation,journeyReturn:search=>journey.ticketReturn(search),mapLoaded,ensureLocation:()=>locationConsent.ensure(),signedOut:()=>{rideShare?.ended(false);rideAlong.stop();saveRide(rideStore,null);journey.reset()},devRides:on=>{devModeAllowed(on);rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on)}})).catch(()=>undefined).then(opened=>{if(!rideDeveloperKnown){rideDeveloperKnown=true;rideDeveloper=false;devRideLog?.setDeveloper(false)}return opened});ticketDesk=go;accountDesk=go;
+if(!appBridge){const mapLoaded=new Promise<void>(done=>map.once('load',()=>done()));let desk:Promise<AccountDesk|undefined>|null=null;const go=()=>desk??=import('./user/account.mts').then(m=>m.initAccount({colors,routeMap:ticketRoute,myLocation:()=>myLocation,journeyReturn:search=>journey.ticketReturn(search),mapLoaded,ensureLocation:()=>locationConsent.ensure(),signedOut:()=>{rideShare?.ended(false);rideAlong.stop();saveRide(rideStore,null);journey.reset()},devRides:on=>{devModeAllowed(on);rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on)}})).catch(()=>undefined).then(opened=>{if(!rideDeveloperKnown){rideDeveloperKnown=true;rideDeveloper=false;devRideLog?.setDeveloper(false)}return opened});ticketDesk=go;accountDesk=go;
   // 타고 가기 기록기: 회원 받기와 같은 때 한 번(로그인 기능이 꺼져 있어도 · 못 받으면 다음 부를 때 다시). 401 · 403(옛 서버)이면 떼어 낸다
   let rideLogAsked=false;   // 가짜 GPS 페이지(?fakegps=1)도 기록하되 사건마다 fakeGps:true 를 싣는다 — 실제 탑승과 구분(2026-12-03 사용자 「가짜 표시 붙여서 남겨줘」 · 옛 2026-11-26 ⓐ 「안 보냄」을 바꿈)
   const startRideLog=()=>{if(rideLogAsked)return;rideLogAsked=true;import('./user/dev_ride_log.mts').then(m=>{const log=m.browserRideLog(()=>{if(devRideLog===log)devRideLog=null},undefined,fakeGpsPage);if(rideDeveloperKnown)log.setDeveloper(rideDeveloper);devRideLog=log}).catch(()=>{rideLogAsked=false})};

@@ -1,4 +1,4 @@
-// 구글 애널리틱스(GA4) — 운영 지도 주소의 웹에서만 켠다. 앱 지도(#app) · 개발 · 로컬 주소에서는 Google 스크립트를 부르지 않는다.
+// 구글 애널리틱스(GA4) — 운영 지도 주소의 웹(지도 · 위치 공유 받는 화면 share_page — 받는 화면은 page_view 만)에서만 켠다. 앱 지도(#app) · 개발 · 로컬 주소에서는 Google 스크립트를 부르지 않는다.
 // 측정 ID 는 페이지에 드러나는 공개 값이다(비밀값 아님). 방침은 web/privacy.html 3 · 6절 — 보내는 것이 바뀌면 같이 고친다.
 // 보내는 이벤트는 넷뿐: route_search(값 없음) · mode_change(mode) · login(method) · place_end(end — from · to).
 // 위치 · 역 이름 · 검색어 · 출발지 · 도착지 · 회원 식별값은 보내지 않는다 — 이벤트 안의 다른 값은 읽지 않는다.
@@ -19,6 +19,11 @@ export interface AnalyticsPage {
   setTimeout(callback:() => void, delay:number):unknown;
 }
 
+// 보낼 페이지 주소: 위치 공유 받는 화면(/share/<번호> · 옛 /s/<번호>)은 번호를 빼고 /share 만 — 번호는 링크를 가진 사람만 보는 열쇠라 Google 에 보내지 않는다(2026-12-08 R1)
+export function analyticsPath(pathname:string):string {
+  return /^\/(share|s)(\/|$)/.test(pathname) ? '/share' : pathname;
+}
+
 export function analyticsAllowed(hostname:string, app:boolean):boolean {
   return !app && hostname === MAP_HOST;
 }
@@ -36,7 +41,7 @@ export function startAnalytics(page:AnalyticsPage = window as unknown as Analyti
     const gtag = function (..._args:unknown[]) { layer.push(arguments); };
     gtag('js', new Date());
     gtag('config', MEASUREMENT_ID, {
-      page_location: page.location.origin + page.location.pathname,   // 주소 뒤(#login=… · 점검용 표시)는 보내지 않는다
+      page_location: page.location.origin + analyticsPath(page.location.pathname),   // 주소 뒤(#login=… · 점검용 표시) · 공유 번호는 보내지 않는다
       allow_google_signals: false,   // 광고 기능을 쓰지 않는다(방침 6절)
       allow_ad_personalization_signals: false,
     });

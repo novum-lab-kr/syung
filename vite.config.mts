@@ -81,7 +81,8 @@ export default defineConfig({
     rollupOptions: {
       // 페이지가 직접 부르는 모듈: index.html 의 <script type="module" src="./maplibre_runtime.mjs">(원본 maplibre_runtime.mts — 빌드가 .mjs 로 낸다)
       // 관리 화면은 novum-web 레포(syung-admin-src/)로 옮겨 가 syung.novum-lab.com/admin 에서 따로 빌드 · 배포한다(2026-10-30)
-      input: { maplibre_runtime: path.join(root, 'maplibre_runtime.mts') },
+      // 위치 공유 받는 화면(share.html 의 <script type="module" src="/share_page.mjs">)은 지도 앱과 따로 — 받는 화면 모듈만 부른다(2026-12-08)
+      input: { maplibre_runtime: path.join(root, 'maplibre_runtime.mts'), share_page: path.join(root, 'share_page.mts') },
       preserveEntrySignatures: 'strict',
       treeshake: false,
       external: isVendor,
