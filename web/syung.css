@@ -3,6 +3,10 @@
    색 · 글자 · 간격 · 둥글기 · 그림자 · 움직임 · 포커스 값은 디자인 토큰(web/tokens/tokens.css — 바로 앞에서 부른다)의 var(--…) 로 쓴다.
    토큰은 원본 web/tokens/tokens.json 을 고치고 node tools/tokens/make.mjs 로 만든다. 한 곳에서만 쓰는 값은 그대로 숫자로 둔다 */
 
+/* 화면 가장자리 안전 영역: env(safe-area-inset-*) 대신 늘 이 --safe-* 를 쓴다. 앱 지도 모드에서는 앱이 다리 setInsets 로 아는 값을 html 의 --app-inset-* 에 넣고
+   두 값 중 큰 쪽을 쓴다 — Android 웹뷰(Chrome 133 실측)는 env() 가 늘 0 이라 지도 출처 등이 내비 줄 밑에 깔렸다(2026-12-09). 앱이 안 보내면(브라우저 · iOS) env() 그대로 */
+:root{--safe-top:max(env(safe-area-inset-top,0px),var(--app-inset-top,0px));--safe-bottom:max(env(safe-area-inset-bottom,0px),var(--app-inset-bottom,0px));--safe-left:max(env(safe-area-inset-left,0px),var(--app-inset-left,0px));--safe-right:max(env(safe-area-inset-right,0px),var(--app-inset-right,0px))}
+
 ::selection{background:var(--syung);color:var(--syung-ink)}
 :focus-visible{outline:var(--focus-width) solid var(--focus);outline-offset:var(--focus-offset);border-radius:var(--radius-12)}
 
@@ -24,7 +28,7 @@
 html[data-theme=dark] .settings-button:hover{background:rgba(227,197,79,.12)}
 /* 설정 서랍: 오른쪽에서 밀려 나온다. hidden 이면 닫힘(버스 층도 hidden 으로 닫는다), .open 이 붙으면 다 나온 자리.
    body 바로 아래라 지도 위 층(map-status 800 · error 1000)보다 위에 뜬다 */
-.settings-panel{position:fixed;z-index:1100;top:0;right:0;bottom:0;width:min(340px,86vw);display:flex;flex-direction:column;background:var(--paper);color:var(--ink);box-shadow:-6px 0 24px rgba(20,20,20,.18);border-radius:var(--radius-18) 0 0 var(--radius-18);transform:translateX(100%);transition:transform var(--duration-260) var(--ease-standard);padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px)}
+.settings-panel{position:fixed;z-index:1100;top:0;right:0;bottom:0;width:min(340px,86vw);display:flex;flex-direction:column;background:var(--paper);color:var(--ink);box-shadow:-6px 0 24px rgba(20,20,20,.18);border-radius:var(--radius-18) 0 0 var(--radius-18);transform:translateX(100%);transition:transform var(--duration-260) var(--ease-standard);padding-top:var(--safe-top);padding-right:var(--safe-right)}
 .settings-panel.open{transform:none}
 .settings-panel[hidden]{display:none}
 .menu-scrim{position:fixed;z-index:1099;inset:0;background:rgba(20,20,20,.32);opacity:0;pointer-events:none;transition:opacity var(--duration-260)}
@@ -35,7 +39,7 @@ html[data-theme=dark] .settings-button:hover{background:rgba(227,197,79,.12)}
 .menu-close{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:var(--radius-10);background:transparent;color:var(--secondary);cursor:pointer}
 .menu-close svg{width:22px;height:22px}
 .menu-close:hover{background:var(--control)}
-.menu-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;padding:0 var(--space-2) calc(var(--space-4) + env(safe-area-inset-bottom,0px))}
+.menu-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;padding:0 var(--space-2) calc(var(--space-4) + var(--safe-bottom))}
 /* 두 단계: 첫 단계 목록(.menu-item) → 그 쪽(.menu-page). 들어가면 오른쪽에서, 돌아오면 왼쪽에서 살짝 밀려 온다 */
 .menu-back{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;margin-left:-10px;border:0;border-radius:var(--radius-10);background:transparent;color:var(--ink);cursor:pointer}
 .menu-back[hidden]{display:none}
@@ -91,7 +95,7 @@ html[data-theme=dark] .switch{background:#3a3c40}
 .setting-row[hidden]{display:none}   /* 열차 속도: only while 롤러코스터 is on (display:flex above beat the hidden attribute) */
 .setting-name small{display:block;white-space:pre-line;margin-top:1px;font-size:var(--text-11);font-weight:var(--weight-medium);color:var(--muted)}
 /* bus: the existing switch, map notice and shared detail sheet use the same theme. */
-.bus-notice{position:absolute;z-index:5;left:12px;bottom:calc(80px + env(safe-area-inset-bottom,0px));max-width:calc(100% - 84px);margin:0;padding:var(--space-2) var(--space-3);border-radius:var(--radius-12);background:var(--paper);color:var(--secondary);box-shadow:var(--shadow);font-size:var(--text-12);line-height:1.5;pointer-events:none}
+.bus-notice{position:absolute;z-index:5;left:12px;bottom:calc(80px + var(--safe-bottom));max-width:calc(100% - 84px);margin:0;padding:var(--space-2) var(--space-3);border-radius:var(--radius-12);background:var(--paper);color:var(--secondary);box-shadow:var(--shadow);font-size:var(--text-12);line-height:1.5;pointer-events:none}
 .bus-notice[hidden]{display:none}
 .bus-detail{padding:0 0 var(--space-1);font-variant-numeric:tabular-nums}
 .bus-detail h3{padding-right:32px;overflow-wrap:anywhere}
@@ -122,7 +126,7 @@ html[data-theme=dark] .bus-follow.is-off .bus-follow-actions button:not([data-bu
 .sheet.open.tucked{transform:translateY(calc(105% + var(--kb,0px)))!important;pointer-events:none}
 body.bus-following .route-cta,body.bus-following .maplibregl-ctrl-top-right{display:none}
 .bus-follow-ui{position:absolute;inset:0;z-index:7;pointer-events:none}
-.bfu-panel{position:absolute;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:480px;margin:0 auto;box-sizing:border-box;padding:11px var(--space-3) var(--space-3);border-radius:var(--radius-18);background:var(--paper);color:var(--ink);box-shadow:var(--shadow);pointer-events:auto}
+.bfu-panel{position:absolute;left:max(12px,var(--safe-left));right:max(12px,var(--safe-right));bottom:calc(16px + var(--safe-bottom));max-width:480px;margin:0 auto;box-sizing:border-box;padding:11px var(--space-3) var(--space-3);border-radius:var(--radius-18);background:var(--paper);color:var(--ink);box-shadow:var(--shadow);pointer-events:auto}
 .bfu-line{display:flex;align-items:center;gap:var(--space-2);min-width:0}
 .bfu-line .bus-num{flex:none;height:30px;min-width:48px;padding:0 var(--space-2);font-size:var(--text-19);border-radius:var(--radius-8)}
 .bfu-stop{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-15);font-weight:var(--weight-bold)}
@@ -257,9 +261,9 @@ html[data-theme=dark] .source-state i{box-shadow:0 0 0 3px rgba(227,197,79,.15)}
    화면 아래 가운데(2026-11-27): 출처를 넣는 bottom-left 칸을 가운데로 옮기고, 화면 맨 아래(safe-area 위 4px · 높이 20px)에 붙여 '어디로 갈까요?' 버튼 아래에 둔다.
    버튼 · 길찾기 막대는 출처 높이만큼만 올린다 — 아래 .route-cta · .jbar 의 bottom */
 .maplibregl-ctrl-bottom-left{left:50%;transform:translateX(-50%)}
-.maplibregl-ctrl.maplibregl-ctrl-attrib{border-radius:var(--radius-pill);background:var(--paper);color:var(--secondary);box-shadow:var(--shadow);margin:0 0 calc(4px + env(safe-area-inset-bottom,0px))!important;padding:1px 9px;font-size:var(--text-11);line-height:18px;white-space:nowrap}
+.maplibregl-ctrl.maplibregl-ctrl-attrib{border-radius:var(--radius-pill);background:var(--paper);color:var(--secondary);box-shadow:var(--shadow);margin:0 0 calc(4px + var(--safe-bottom))!important;padding:1px 9px;font-size:var(--text-11);line-height:18px;white-space:nowrap}
 /* 좁은 화면(780px 이하): 출처를 작게(글자 9px · 높이 13px) safe-area 위 3px 에 붙인다 — 버튼 · 길찾기 막대는 아래 .jbar 뒤의 같은 폭 규칙 */
-@media(max-width:780px){.maplibregl-ctrl.maplibregl-ctrl-attrib{margin:0 0 calc(3px + env(safe-area-inset-bottom,0px))!important;padding:0 6px;font-size:9px;line-height:13px}}
+@media(max-width:780px){.maplibregl-ctrl.maplibregl-ctrl-attrib{margin:0 0 calc(3px + var(--safe-bottom))!important;padding:0 6px;font-size:9px;line-height:13px}}
 .maplibregl-ctrl-attrib a{color:inherit}
 html[data-theme=dark] .maplibregl-ctrl-attrib-button{filter:invert(1)}
 
@@ -294,7 +298,7 @@ html[data-theme=dark] .maplibregl-ctrl-group .map-toggle[aria-pressed=true],html
 .webgl-zoom{border:0!important;border-radius:var(--radius-pill)!important;background:var(--paper)!important;color:var(--ink)!important;box-shadow:var(--shadow);padding:6px 11px!important;font-family:var(--round);font-weight:var(--weight-regular)!important;font-size:var(--text-13)!important}
 .live-notice{border-radius:var(--radius-pill)!important;border:0!important;background:var(--syung)!important;color:var(--syung-ink)!important;box-shadow:var(--shadow)!important;padding:var(--space-2) var(--space-4)!important}
 /* 모드 바꾸는 중 게이지: 먹색 알약 + 노랑 막대(흰 바탕 위 노랑 금지라 바탕을 먹색으로) */
-.mode-busy{position:fixed;z-index:30;left:50%;top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:grid;grid-template-columns:auto auto;align-items:baseline;gap:2px 10px;min-width:190px;padding:9px var(--space-4) 11px;border-radius:var(--radius-16);background:var(--syung-ink);color:#fff;box-shadow:var(--shadow);font-size:var(--text-12);pointer-events:none;animation:js-in var(--duration-180) ease-out}
+.mode-busy{position:fixed;z-index:30;left:50%;top:calc(70px + var(--safe-top));transform:translateX(-50%);display:grid;grid-template-columns:auto auto;align-items:baseline;gap:2px 10px;min-width:190px;padding:9px var(--space-4) 11px;border-radius:var(--radius-16);background:var(--syung-ink);color:#fff;box-shadow:var(--shadow);font-size:var(--text-12);pointer-events:none;animation:js-in var(--duration-180) ease-out}
 .mode-busy[hidden]{display:none}
 .mode-busy b{font:400 15px/1.2 var(--round)}
 .mode-busy span{color:rgba(255,255,255,.72);text-align:right;font-variant-numeric:tabular-nums}
@@ -348,7 +352,7 @@ html[data-theme=dark] .train-inspect .sec{color:var(--ink);border-bottom-color:v
 .sheet{position:absolute;z-index:20;left:0;right:0;bottom:0;max-height:62%;display:flex;flex-direction:column;
   transform:translateY(calc(105% + var(--kb,0px)));transition:transform .32s var(--ease-sheet);   /* past the keyboard too, when it is up */
   background:var(--paper);color:var(--ink);border-radius:var(--radius-22) var(--radius-22) 0 0;box-shadow:0 -10px 30px rgba(40,35,0,.18);
-  padding:10px max(var(--space-5),calc((100% - 760px)/2)) 0;--sheet-end:max(18px,env(safe-area-inset-bottom,0px))}   /* 아래 여백(홈바 자리와 18 중 큰 쪽 — 더하지 않는다)은 시트가 아니라 몸통 목록의 끝에 둔다(아래 .sheet-body::after) — 시트에 두면 목록이 그 띠 위에서 잘려 보였다(2026-11-30 사용자 「하단에 여백도 없애줘 짤려보여서 이상해」 · 앱 Sheet 와 같은 방법) */
+  padding:10px max(var(--space-5),calc((100% - 760px)/2)) 0;--sheet-end:max(18px,var(--safe-bottom))}   /* 아래 여백(홈바 자리와 18 중 큰 쪽 — 더하지 않는다)은 시트가 아니라 몸통 목록의 끝에 둔다(아래 .sheet-body::after) — 시트에 두면 목록이 그 띠 위에서 잘려 보였다(2026-11-30 사용자 「하단에 여백도 없애줘 짤려보여서 이상해」 · 앱 Sheet 와 같은 방법) */
 .sheet.open{transform:none}
 .sheet[hidden]{display:none}
 .sheet-grab{position:relative;display:block;width:calc(100% + 40px);height:26px;margin:-10px -20px 2px;padding:0;border:0;background:none;cursor:grab;touch-action:none}   /* the whole top strip is the handle */
@@ -383,7 +387,7 @@ html[data-theme=dark] .train-inspect .sec{color:var(--ink);border-bottom-color:v
 .ride-pick .seat.on{background:var(--c);box-shadow:inset 0 0 0 2px var(--ink)}
 .ride-pick .seat:focus-visible{outline:2px solid var(--ink);outline-offset:var(--focus-offset)}
 .ride-go{margin-top:10px;width:100%;height:42px;border:0;border-radius:var(--radius-pill);background:var(--syung);color:var(--syung-ink);font-family:var(--round);font-size:var(--text-16);cursor:pointer;box-shadow:var(--shadow-edge)}
-.ride-bar{position:absolute;z-index:21;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);display:flex;align-items:center;gap:var(--space-2);max-width:calc(100% - 24px);padding:5px 5px 5px var(--space-3);border-radius:var(--radius-pill);background:rgba(20,20,20,.86);color:#fff;font-size:var(--text-13);font-weight:var(--weight-semibold);box-shadow:var(--shadow)}
+.ride-bar{position:absolute;z-index:21;left:50%;top:calc(var(--safe-top) + 12px);transform:translateX(-50%);display:flex;align-items:center;gap:var(--space-2);max-width:calc(100% - 24px);padding:5px 5px 5px var(--space-3);border-radius:var(--radius-pill);background:rgba(20,20,20,.86);color:#fff;font-size:var(--text-13);font-weight:var(--weight-semibold);box-shadow:var(--shadow)}
 .ride-bar[hidden]{display:none}
 body.riding .map{background-image:none!important;background-color:var(--ride-ground,#D3D6CC)!important} /* 타는 동안: 타일이 끝난 먼 땅에 바탕 격자 대신 땅빛 */
 body.riding .route-cta{display:none} /* 타는 동안: 화면은 앞 풍경, 위에는 탄 자리 띠만 */
@@ -474,7 +478,7 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 
 /* ---- 길찾기 (lib/journey-ui.mjs) ---- */
 /* the one call to action: bottom middle of the map, just above the credits */
-.route-cta{position:absolute;z-index:8;left:50%;bottom:calc(30px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
+.route-cta{position:absolute;z-index:8;left:50%;bottom:calc(30px + var(--safe-bottom));transform:translateX(-50%);
   display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);width:min(360px,calc(100% - 132px));height:52px;padding:0 var(--space-5);
   border:0;border-radius:var(--radius-pill);background:var(--syung);color:var(--syung-ink);font-family:var(--round);font-size:var(--text-18);white-space:nowrap;
   box-shadow:0 3px 0 rgba(20,20,20,.18),0 10px 24px rgba(60,50,0,.22);cursor:pointer;transition:transform var(--duration-150)}
@@ -654,10 +658,10 @@ html[data-theme=dark] .js.node.start .js-dot{box-shadow:inset 0 0 0 2px #000}
 .jerr-retry{margin-top:6px;height:40px;padding:0 18px;border:0;border-radius:var(--radius-pill);background:var(--syung);color:var(--syung-ink);font-family:var(--round);font-size:var(--text-15);cursor:pointer}
 
 /* chosen route while the sheet is closed: the whole bar opens the results; a small ✕ top right clears it */
-.jbar{position:absolute;z-index:15;left:50%;transform:translateX(-50%);bottom:calc(30px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 20px));display:block;background:var(--paper);color:var(--ink);border-radius:var(--radius-18);box-shadow:var(--shadow)}
+.jbar{position:absolute;z-index:15;left:50%;transform:translateX(-50%);bottom:calc(30px + var(--safe-bottom));width:min(560px,calc(100% - 20px));display:block;background:var(--paper);color:var(--ink);border-radius:var(--radius-18);box-shadow:var(--shadow)}
 .jbar[hidden]{display:none}
 /* 버튼 · 길찾기 막대는 맨 아래 가운데 출처 위로 6px — 넓은 화면은 출처 위 끝 safe-area + 24px 라 30px(위 .route-cta · .jbar), 좁은 화면은 위 끝 safe-area + 16px 라 22px. 크기 · 모양은 그대로 */
-@media(max-width:780px){.route-cta,.jbar{bottom:calc(22px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:780px){.route-cta,.jbar{bottom:calc(22px + var(--safe-bottom))}}
 .jbar-open{display:flex;flex-direction:column;gap:9px;width:100%;padding:var(--space-3) 14px 13px;border:0;border-radius:inherit;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .jbar-open:active{background:color-mix(in srgb,var(--control) 60%,transparent)}
 .jbar-top{display:flex;align-items:baseline;gap:var(--space-2);padding-right:118px}
@@ -670,7 +674,7 @@ html[data-theme=dark] .js.node.start .js-dot{box-shadow:inset 0 0 0 2px #000}
 .jbar-x svg{width:14px;height:14px}
 /* 타고 가기(ui/ride_along · components/ride_card — 시안 .storybook/ride_along.stories.tsx (라)): 카드가 캐릭터의 말풍선.
    말풍선 · 캐릭터는 슝 소개 사이트(novum-web syung/intro.css .a-sheet · .a-pen · .hop-hero 휴대폰 자리) 그대로, 말풍선만 시안보다 12px 올려 캐릭터 머리와 안 겹치게(2026-11-04) */
-.rg-stack{position:absolute;z-index:15;left:50%;transform:translateX(-50%);bottom:calc(116px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 24px));display:flex;flex-direction:column;align-items:center;gap:var(--space-2);touch-action:manipulation}
+.rg-stack{position:absolute;z-index:15;left:50%;transform:translateX(-50%);bottom:calc(116px + var(--safe-bottom));width:min(560px,calc(100% - 24px));display:flex;flex-direction:column;align-items:center;gap:var(--space-2);touch-action:manipulation}
 .rg-talk{position:relative;align-self:stretch;padding:16px 52px 18px 16px;border-radius:22px;background:var(--paper);color:var(--ink);box-shadow:var(--shadow-edge),0 16px 40px rgba(0,0,0,.26)}
 .rg-talk::after{content:"";position:absolute;right:40px;bottom:-11px;width:24px;height:24px;border-radius:0 0 6px 0;background:var(--paper);box-shadow:3px 3px 0 rgba(0,0,0,.1);transform:rotate(45deg)}
 .rg-talk b{display:block;font:400 22px/1.25 var(--round);word-break:keep-all}
@@ -694,7 +698,7 @@ button.rg-sprout{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:
 .rg-end-map{position:fixed;z-index:15;right:10px}
 /* 위치 공유 단추(components/ride_share — 2026-12-05 사용자 자리 확정): 끝내기 단추(.rg-end)와 같은 44 · 판 · 그림자 · 공유 중이어도 모양 그대로
    탄 동안 = 풍경 그림 오른쪽 위 구석 · 걷는 동안(.rg-share-map) = 끝내기 단추 바로 아래(top 은 그리는 쪽이 잰다) */
-.rg-share{position:absolute;z-index:3;top:calc(env(safe-area-inset-top,0px) + 12px);right:12px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-16);background:var(--paper);color:var(--ink);box-shadow:var(--shadow);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rg-share{position:absolute;z-index:3;top:calc(var(--safe-top) + 12px);right:12px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-16);background:var(--paper);color:var(--ink);box-shadow:var(--shadow);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .rg-share:hover{background:var(--syung-soft)}
 .rg-share.rg-share-map{position:fixed;z-index:15;right:10px}
 .rg-share-points{margin:0 0 var(--space-1);padding-left:1.2em;font-size:var(--text-14);line-height:1.5;color:var(--secondary);text-align:left;word-break:keep-all}
@@ -703,7 +707,7 @@ button.rg-sprout{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:
 /* 승차표 창: 머리 띠(슝 노랑) · 출발 → 도착 · 양옆 반달 홈 절취선 · 아래 단추 */
 .rg-ticket-wrap{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
 .rg-ticket-scrim{position:absolute;inset:0;background:rgba(0,0,0,.42);opacity:0;transition:opacity .2s}
-.rg-ticket{position:relative;width:min(520px,calc(100% - 24px));margin:0 auto calc(16px + env(safe-area-inset-bottom,0px));filter:drop-shadow(0 18px 40px rgba(0,0,0,.35));transform:translateY(115%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.rg-ticket{position:relative;width:min(520px,calc(100% - 24px));margin:0 auto calc(16px + var(--safe-bottom));filter:drop-shadow(0 18px 40px rgba(0,0,0,.35));transform:translateY(115%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
 .rg-ticket-wrap.open .rg-ticket-scrim{opacity:1}.rg-ticket-wrap.open .rg-ticket{transform:none}
 @media(prefers-reduced-motion:reduce){.rg-ticket,.rg-ticket-scrim{transition:none}}
 .rg-ticket-front{padding:0 20px 14px;border-radius:8px 8px 0 0;background:var(--paper);color:var(--ink);overflow:hidden;text-align:left}
@@ -739,7 +743,7 @@ button.rg-sprout{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:
 .se-web svg{flex:none;width:20px;height:20px}
 .se-badge:active,.se-web:active{transform:translateY(1px)}
 .se-badge:focus-visible,.se-web:focus-visible{outline:2px solid var(--syung);outline-offset:2px}
-.se-b{--se-crayon:var(--syung-deep);--se-chip:rgba(255,214,10,.22);--se-sans:"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:env(safe-area-inset-top) 24px calc(env(safe-area-inset-bottom) + 36px);background:var(--paper);color:var(--ink)}
+.se-b{--se-crayon:var(--syung-deep);--se-chip:rgba(255,214,10,.22);--se-sans:"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:var(--safe-top) 24px calc(var(--safe-bottom) + 36px);background:var(--paper);color:var(--ink)}
 .se-b-top{display:flex;align-items:flex-end;gap:2px;margin-left:-14px}
 .se-b-line{flex:none;width:120px;height:150px}
 .se-b-line .ink{stroke:var(--se-crayon)}
@@ -806,7 +810,7 @@ body.riding-along .maplibregl-ctrl-top-right{display:none}
 /* 새싹이가 선 승강장(components/ride_card.tsx platformArt · 2026-11-26 사용자 시안 H): 목록 · 카드 뒤(z -1 — .rg-info 는 제 쌓임 맥락이라 바탕 위 · 목록 아래).
    그림의 발밑 (1000,500)을 새싹이 발밑에 — 새싹이 오른쪽 끝 = 화면 오른쪽에서 max(6px, 50% - 286px)(.rg-stack 폭 · .rg-sprout right:-6px), 발은 그보다 48px 안 ·
    새싹이 아래 끝(6px + 안전 영역)보다 24px 위. 넘치는 부분은 .rg-info 가 자른다 */
-.rg-platform{position:absolute;z-index:-1;width:1400px;height:700px;right:calc(max(6px, 50% - 286px) + 48px - 400px);bottom:calc(30px + env(safe-area-inset-bottom,0px) - 200px);pointer-events:none}
+.rg-platform{position:absolute;z-index:-1;width:1400px;height:700px;right:calc(max(6px, 50% - 286px) + 48px - 400px);bottom:calc(30px + var(--safe-bottom) - 200px);pointer-events:none}
 .rg-platform svg{display:block;width:100%;height:100%}
 /* 색은 지도 색(modes/basic/palette.mts) — 라이트: 바닥 bld · 선로 바닥 rail · 자갈 roadCase · 레일 road / 다크: 바닥 roadMajor · 선로 바닥 bld · 자갈 roadMinor · 벽 rail */
 .rg-pl-top{fill:#dfe4e6}.rg-pl-tile{stroke:#fff;stroke-opacity:.7}.rg-pl-safety{stroke:var(--syung)}.rg-pl-dot{fill:#e6c62f}.rg-pl-shadow{fill:#000;fill-opacity:.12}
@@ -827,7 +831,7 @@ html[data-theme=dark] .rg-pl-pit{fill:#1c262b}html[data-theme=dark] .rg-pl-bal{f
 .rg-list::-webkit-scrollbar{display:none}
 /* 목록 칸 위 끝 56px 은 서서히 사라지게(2026-11-25 사용자) — 칸에 건 마스크라 스크롤해도 자리 그대로. 아래 끝 흐림은 뺐다(2026-11-26 사용자 「화면 하단 하얀색 그라데이션 다 빼자」) */
 .rg-list{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 56px);mask-image:linear-gradient(to bottom,transparent 0,#000 56px)}
-.rg-list ol,.rg-list>.rg-edge{--rg-seen:calc(100cqh - 269px - env(safe-area-inset-bottom,0px));--rg-pad:max(0px,calc(var(--rg-seen) / 2 - 36px));--rg-hatch:min(6px,calc(var(--rg-pad) - 56px))}   /* --rg-hatch = 위 끝 빗금(56px)의 위 자리: 위 여백이 좁으면 첫 줄에 닿게 위로 밀린다 */
+.rg-list ol,.rg-list>.rg-edge{--rg-seen:calc(100cqh - 269px - var(--safe-bottom));--rg-pad:max(0px,calc(var(--rg-seen) / 2 - 36px));--rg-hatch:min(6px,calc(var(--rg-pad) - 56px))}   /* --rg-hatch = 위 끝 빗금(56px)의 위 자리: 위 여백이 좁으면 첫 줄에 닿게 위로 밀린다 */
 .rg-list ol{position:relative;margin:0;padding:var(--rg-pad) 0 calc(100cqh - var(--rg-seen) / 2 - 36px);list-style:none}
 /* 첫 줄 선은 목록 맨 위(위 여백)부터 이어져 내려온다(2026-11-26 사용자) — 위 끝은 빗금(.rg-edge.top · 목록과 같이 스크롤)이 색연필로 흩뜨리고 선은 그 밑에서부터 */
 .rg-list ol::before{content:"";position:absolute;left:8px;top:calc(var(--rg-hatch) + 50px);width:4px;height:max(0px,calc(var(--rg-pad) - var(--rg-hatch) - 50px));background:var(--rg-head,transparent)}
@@ -1047,7 +1051,7 @@ html[data-theme=dark] .jw-row.set svg:first-child{color:var(--syung)}
 /* 로그인 팝업: 서랍 밖 화면 전체 위(서랍 1100 · 가림막 1099 보다 위). 좁은 화면은 아래 시트, 넓은 화면은 가운데 카드 */
 .login-sheet{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
 .login-scrim{position:absolute;inset:0;background:rgba(18,18,18,.4);opacity:0;transition:opacity var(--duration-220)}
-.login-card{position:relative;padding:var(--space-3) var(--space-6) calc(var(--space-7) + env(safe-area-inset-bottom,0px));border-radius:var(--radius-27) var(--radius-27) 0 0;background:var(--paper);color:var(--ink);box-shadow:0 -10px 30px rgba(23,30,24,.13);transform:translateY(100%);transition:transform var(--duration-260) var(--ease-standard);display:flex;flex-direction:column;align-items:center}
+.login-card{position:relative;padding:var(--space-3) var(--space-6) calc(var(--space-7) + var(--safe-bottom));border-radius:var(--radius-27) var(--radius-27) 0 0;background:var(--paper);color:var(--ink);box-shadow:0 -10px 30px rgba(23,30,24,.13);transform:translateY(100%);transition:transform var(--duration-260) var(--ease-standard);display:flex;flex-direction:column;align-items:center}
 .login-sheet.open .login-scrim{opacity:1}.login-sheet.open .login-card{transform:none}
 @media(max-width:720px){.login-card{box-sizing:border-box;max-height:calc(100% - 16px);overflow-y:auto;overscroll-behavior:contain}}   /* 휴대폰 팝업 시트(로그인 · 위치 동의 · 열차 바꾸기 확인 …)는 내용이 길면 잘리지 않고 안에서 스크롤(2026-12-03 — 손잡이 단계 없이 최대 높이만 · 폭은 화면 가득이라 border-box 여도 그대로 · 프로필 · 가운데 모달은 아래 자기 규칙) */
 @media(min-width:721px){.login-sheet{justify-content:center;align-items:center;padding:var(--space-6)}.login-card{width:min(360px,100%);padding:30px var(--space-7) var(--space-7);border-radius:var(--radius-27);box-shadow:0 18px 50px rgba(23,30,24,.22);transform:translateY(18px) scale(.97);opacity:0;transition:transform var(--duration-220) var(--ease-standard),opacity var(--duration-180)}.login-sheet.open .login-card{opacity:1}.login-grab{display:none}}
@@ -1315,7 +1319,7 @@ h4.pf-l{line-height:1.3}
 .rt-plan[aria-checked=true] .rt-radio{border:6px solid #3a3410}
 .rt-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}.rt-plan .jp-min{font-size:var(--text-24)}
 .rt-plan[aria-checked=true] .jp-arr,.rt-plan[aria-checked=true] .jp-meta{color:#5c5220}
-.rt-foot{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom,0px));margin:var(--space-1) -8px calc(-16px - env(safe-area-inset-bottom,0px));padding:var(--space-2) var(--space-2) calc(var(--space-3) + env(safe-area-inset-bottom,0px));background:var(--paper);box-shadow:0 -8px 12px -10px rgba(20,20,20,.25)}
+.rt-foot{position:sticky;bottom:calc(-16px - var(--safe-bottom));margin:var(--space-1) -8px calc(-16px - var(--safe-bottom));padding:var(--space-2) var(--space-2) calc(var(--space-3) + var(--safe-bottom));background:var(--paper);box-shadow:0 -8px 12px -10px rgba(20,20,20,.25)}
 #routePick{width:100%}
 /* 경로 고르기는 지도와 함께(.with-map — user/account.mts 가 경로 쪽에 있는 동안 붙인다): 가림막 없이 지도를 보고 움직인다.
    휴대폰(780px 이하)은 서랍이 아래 시트로 줄고 위에 지도. 시트 높이는 두 단계(2026-12-03 — 앱 경로 선택 시트와 같다):
@@ -1323,7 +1327,7 @@ h4.pf-l{line-height:1.3}
 .settings-panel.open.with-map+.menu-scrim{opacity:0;pointer-events:none}
 .panel-grab{display:none}
 @media(max-width:780px){
-  .settings-panel.with-map{top:58%;left:0;width:auto;border-radius:var(--radius-18) var(--radius-18) 0 0;box-shadow:0 -6px 24px rgba(20,20,20,.18);padding-top:0;padding-left:env(safe-area-inset-left,0px)}
+  .settings-panel.with-map{top:58%;left:0;width:auto;border-radius:var(--radius-18) var(--radius-18) 0 0;box-shadow:0 -6px 24px rgba(20,20,20,.18);padding-top:0;padding-left:var(--safe-left)}
   .settings-panel.with-map.tall{top:20%}
   .settings-panel.with-map.resizing{transition:transform var(--duration-260) var(--ease-standard),top var(--duration-260) var(--ease-standard)}   /* 높이를 바꾸는 동안만(경로 쪽에 들어갈 때 0 → 58% 로 움직이지 않게) */
   .settings-panel.with-map .menu-head{min-height:44px;padding-top:0}
@@ -1337,7 +1341,7 @@ h4.pf-l{line-height:1.3}
 /* 알림(결과 · 연결 오류 · 입력 확인): 서랍 아래에 잠깐 떴다 사라진다 */
 /* 사용자와 정한 시안 C(로고 없이): 흰 카드 + 노란 테두리(경고는 빨강), 앞의 속도선이 슝~ 들어와 멈춘다. 누르면 닫힌다 */
 /* 알림 상자는 늘 문서에 있고(비어 있으면 안 보임) 카드를 그 안에 넣는다 — 숨긴 상자에 글을 넣으면 화면 낭독기가 놓친다(리뷰 2026-10-27) */
-.acct-live{position:absolute;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:3;pointer-events:none}.acct-live .acct-toast{pointer-events:auto}
+.acct-live{position:absolute;left:16px;right:16px;bottom:calc(16px + var(--safe-bottom));z-index:3;pointer-events:none}.acct-live .acct-toast{pointer-events:auto}
 .acct-toast{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3) var(--space-4);border:2px solid #f3d64a;border-radius:var(--radius-16);background:var(--paper);color:#3a3410;font-size:var(--text-14-5);font-weight:var(--weight-bold);line-height:1.4;box-shadow:0 10px 24px rgba(80,60,0,.14);overflow:hidden;cursor:pointer;opacity:0;transform:translateY(14px) scale(.96);transition:opacity var(--duration-160),transform var(--duration-160)}
 .acct-toast.show{opacity:1;transform:none;animation:toast-pop .42s cubic-bezier(.2,.9,.3,1.2) both}
 .acct-toast .tt-speed{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
@@ -1366,7 +1370,7 @@ html[data-app=map] .event-kind-float{display:none}   /* 행사 분류 칸 줄은
 html[data-app=map] .rg-host:empty{display:none}   /* 타고 가기 카드는 앱 네이티브(rideCard · rideAct) — 본체도 앱 지도 모드면 웹 카드를 그리지 않는다 · 카메라 · 위치는 웹 그대로. 도착 연기(MapArrival · 못 틀면 「슝 도착!」 말풍선)만 웹이 그린다(2026-12-01 ㉯) */
 html[data-app=map] .bus-notice{bottom:max(124px,var(--app-notice-lift,0px))}   /* 124 = 앱 길찾기 단추(아래 16 + 높이 52) + 안전 영역(가장 큰 48 — 웹뷰 env() 는 앱 값과 같다고 믿을 수 없다) + 8. 시트 · 경로 막대는 본체 liftAppNotice */
 /* 위쪽 자리는 웹과 같다(2026-11-30 앱 검색칸 뺌 — 옛 덮어쓰기 top 54 · 62 뺌): 오른쪽 위 단추 14(index.html top 4 + 바깥 10) · 실시간 안내 줄 66(앱 행사 칩 줄 top 14 + 높이 44(칩 36 + 안쪽 4×2) + 8 — 웹 칩 줄과 같은 자리) */
-html[data-app=map] .mode-busy{top:calc(12px + env(safe-area-inset-top,0px))}
+html[data-app=map] .mode-busy{top:calc(12px + var(--safe-top))}
 /* 위치 공유 받는 화면(share.html 전용 페이지 — html[data-share] · ui/ride_watch): 친구의 타고 가기를 보기 전용으로 — 타고 가기 정보 화면(역 목록)만 · 지도 없음(2026-12-04 사용자 · 지도 앱과 떼어 냄 2026-12-08) */
 /* 넓은 창(컴퓨터 웹)에서도 휴대폰 폭으로(2026-12-06 사용자 「웹에서 봤을때도 모바일 사이즈로」): 카드 자리(.rg-host)를 가운데 430px 칸으로 두고 양옆은 판 색으로 덮는다.
    transform 이 있어 안의 position:fixed(.rg-info · 끝난 화면 .se)가 이 칸에 맞춰진다. 풍경 · 로고의 vw 는 칸 폭(430px = 100 × 4.3px)으로 바꿔 적는다 · 휴대폰(480px 이하)은 그대로 */

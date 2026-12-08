@@ -77,6 +77,7 @@ import type {Map as MapLibre,CustomLayerInterface,GeoJSONSource} from 'maplibre-
 import type {LinePaths,FeedTrain} from './lib/routing.mts';
 import type {Settings,ModeDefinition} from './modes/merge.mts';
 import type {MapStation,TrainPlan,LiveTrain,Merc} from './trains/types.mts';
+import type {SafeInsets} from './ui/app_bridge.mts';
 import type {TicketDesk} from './lib/journey-ui.mts';import type {AccountDesk} from './user/account.mts';
 import type {RideLog} from './user/dev_ride_log.mts';   // 타입만(파일은 지도를 다 그린 뒤 받는다 — 아래 회원 받기와 같은 때)
 import type {TrainLive} from './trains/draw.mts';
@@ -928,6 +929,7 @@ function needBus(){if(!busLayer)throw Error('버스 층이 아직 없다');retur
 function appActions(){return {
   setTheme:(choice:string)=>theme.choose(choice),
   setPadding:(bottom:number)=>{appPad=bottom;appSheetLift=bottom;liftAppNotice();if(!rider.ride&&!sheetUI.following&&!sheetUI.followBus&&!rideAlong.repad())map.easeTo({padding:{top:0,bottom,left:0,right:0},duration:300})},   // 따라가는 중이면 다음 프레임이 이 값으로 · 타고 가기로 내 위치를 따라가면 새 패딩으로 내 위치에 다시 맞춘다(패딩만 옮기면 출발 때의 내 위치 이동이 끊긴다 — ui/ride_along repad)
+  setInsets:(insets:SafeInsets)=>{const root=document.documentElement.style;for(const [side,px] of Object.entries(insets))root.setProperty(`--app-inset-${side}`,`${px}px`)},   // 앱이 아는 안전 영역(Android 웹뷰 env() 는 0) — syung.css --safe-* 가 env() 와 큰 쪽을 쓴다
   watchTrain:(id:string)=>{clearInterval(watchTimer);sheetUI.sheetTrain=id;watchMiss=0;watchTimer=setInterval(watchTick,1000);watchTick();map.triggerRepaint()},
   unwatchTrain:()=>{clearInterval(watchTimer);sheetUI.sheetTrain=null;sheetUI.following=null;appFollow();map.triggerRepaint()},   // 웹 시트 닫기처럼 열차 따라가기도 놓는다
   followTrain:(id:string)=>{if(!hasTrain(id))throw Error('지금 지도에 없는 열차');sheetUI.sheetTrain=id;follow(id);appFollow()},

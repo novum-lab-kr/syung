@@ -83,6 +83,8 @@ export type AppCommand =
   | { type: 'setTheme'; choice: ThemeChoice }
   // 지금 시트 높이(화면 px) — 따라가기 · 경로 맞추기가 이만큼 위로 잡는다
   | { type: 'setPadding'; bottom: number }
+  // 화면 가장자리 안전 영역(화면 px · 2026-12-09 더하기만 · version 2 그대로): Android 웹뷰는 env(safe-area-inset-*) 가 0 이라 앱이 넘긴다 — 웹 syung.css --safe-*
+  | { type: 'setInsets'; top: number; bottom: number; left: number; right: number }
   | { type: 'setPref'; key: 'prebuild' | 'saver' | 'events' | 'crowd'; value: boolean }
   | { type: 'setPref'; key: 'speed'; value: number }
   // 행사 핀 분류 거르기(전체 = 'all') · 지도를 한 점으로 옮기기(zoom 기본 15) · 지금 지도 위치 묻기(답 'view')
