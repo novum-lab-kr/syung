@@ -8,12 +8,13 @@
 //  - 남은 공유는 같은 타고 가기(새로고침 · 탭 다시 열기 — 시작 시각 startedMs 가 같음)일 때만 이어 간다. 다른 타고 가기 · 기록 없음이면 DELETE 로 끄고 꺼짐에서 시작(묻는 창 없음)
 //  - 서버가 끝냈으면(PUT 404 · 만료) 조용히 꺼짐 · 카드에서 타고 가기를 끝내면 DELETE · 도착이면 지우지 않는다(받는 쪽이 「도착했어요」를 30분 본다)
 import type { RideLegState } from '../lib/ride-along.mts';
-import { KAKAO_SDK, readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_HOLD_EVERY_MS, SHARE_SAVE_KEY, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSpotKey, SHARE_TEXT, type KakaoFeedContent, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
+import { readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_HOLD_EVERY_MS, SHARE_SAVE_KEY, shareBody, shareErrorText, shareRoute, shareSpotKey, SHARE_COPY_BY_HAND, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_TEXT, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
 
 export type ShareStage = 'off' | 'ask' | 'making' | 'on';
 // open: 창(확인 · 공유 중)이 떠 있나 · note: 창 안 안내 한 줄 · url: 들고 있는 링크(공유 중이 아니면 null)
-// route: 승차표 창의 「출발 → 도착」(lib shareRoute — 타고 가기가 없으면 null) · kakao: 카카오톡 단추를 보이나(서버가 키를 줬고 SDK 받기 함수가 있음)
-export interface ShareState { shown:boolean; stage:ShareStage; open:boolean; note:string | null; url:string | null; expiresAt:number | null; route:ShareRoute | null; kakao:boolean }
+// route: 승차표 창의 「출발 → 도착」(lib shareRoute — 타고 가기가 없으면 null)
+// login: 로그인 안 해서 못 켰다(POST 401) — 묻는 표 자리에 「로그인하면 공유할 수 있어요」 + [취소] [로그인]
+export interface ShareState { shown:boolean; stage:ShareStage; open:boolean; note:string | null; url:string | null; expiresAt:number | null; route:ShareRoute | null; login:boolean }
 
 interface Store { getItem(key:string):string | null; setItem(key:string, value:string):void; removeItem(key:string):void }
 export interface RideShareDeps {
@@ -21,37 +22,12 @@ export interface RideShareDeps {
   askLogin:(message:string) => void;   // 로그인 팝업(user/account askLogin — 받기 전이면 받고 연다)
   share?:(data:{ title:string; text:string; url:string }) => Promise<void>;   // navigator.share(없으면 복사)
   copy?:(text:string) => Promise<void>;   // navigator.clipboard.writeText
-  kakao?:(key:string) => Promise<KakaoShare>;   // 카카오 SDK 받고 init(loadKakaoSdk — 없으면 카카오톡 단추 없음)
 }
-// 카카오 SDK 에서 쓰는 칸만
-export interface KakaoShare { Share:{ sendDefault(template:{ objectType:'feed'; content:KakaoFeedContent }):void } }
-interface KakaoGlobal extends KakaoShare { init(key:string):void; isInitialized():boolean }
-
-// 카카오 SDK 받기(공유 중 창을 열 때 — 첫 화면에서는 받지 않는다) · 한 번만, 실패하면 다음에 다시
-let kakaoLoading:Promise<KakaoShare> | null = null;
-export function loadKakaoSdk(key:string):Promise<KakaoShare> {
-  kakaoLoading ??= new Promise<KakaoShare>((resolve, reject) => {
-    const ready = () => {
-      const kakao = (window as unknown as { Kakao?:KakaoGlobal }).Kakao;
-      if (!kakao) { reject(Error('카카오 SDK 없음')); return; }
-      if (!kakao.isInitialized()) kakao.init(key);
-      resolve(kakao);
-    };
-    if ((window as unknown as { Kakao?:unknown }).Kakao) { ready(); return; }
-    const script = document.createElement('script');
-    script.src = KAKAO_SDK.src; script.integrity = KAKAO_SDK.integrity; script.crossOrigin = 'anonymous'; script.async = true;
-    script.onload = ready;
-    script.onerror = () => { script.remove(); reject(Error('카카오 SDK 받기 실패')); };
-    document.head.append(script);
-  }).catch((error:unknown) => { kakaoLoading = null; throw error; });
-  return kakaoLoading;
-}
-
 const CHANGE = { 'X-Requested-With': 'syung', 'Content-Type': 'application/json' };   // 서버가 바꾸는 요청에서 확인하는 머리말
 const API = './api/ride/share';
 
-export function createRideShareSend({ fetch: request, store, askLogin, share, copy, kakao }:RideShareDeps) {
-  let state:ShareState = { shown: false, stage: 'off', open: false, note: null, url: null, expiresAt: null, route: null, kakao: false };
+export function createRideShareSend({ fetch: request, store, askLogin, share, copy }:RideShareDeps) {
+  let state:ShareState = { shown: false, stage: 'off', open: false, note: null, url: null, expiresAt: null, route: null, login: false };
   const listeners = new Set<(next:ShareState) => void>();
   const set = (patch:Partial<ShareState>) => { state = { ...state, ...patch }; for (const listener of listeners) listener(state); };
 
@@ -66,13 +42,8 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   // 공유를 만들고 · 끄는 요청 줄(POST · DELETE) — 하나씩 차례로. 새 POST 는 앞선 POST 의 답 · 그 뒤 정리 DELETE · 앞선 끄기가 다 끝난 뒤에만 나간다
   //  (늦게 닿은 DELETE 나 늦게 온 옛 POST 의 정리가 방금 만든 공유를 끄지 않게)
   let queue:Promise<unknown> = Promise.resolve();
-  let kakaoKey:string | null = null, kakaoReady:KakaoShare | null = null;   // 서버가 준 카카오 JavaScript 키 · 받아 둔 SDK
-  // 공유 중 창이 뜰 때 SDK 를 미리 받는다(누름 안에서 바로 sendDefault 해야 휴대폰에서 카카오톡이 열린다)
-  const warmKakao = () => {
-    if (!kakao || !kakaoKey || kakaoReady) return;
-    kakao(kakaoKey).then(ready => { kakaoReady = ready; }, () => { /* 누를 때 다시 받는다 */ });
-  };
   let attempt = 0;   // 공유 만들기 누름 번호(늦게 끝난 옛 누름이 새 누름의 상태를 바꾸지 않게)
+  let reopen = false;   // 로그인하고 돌아옴(back) — 단추가 보이게 되면 묻는 표를 다시 연다
 
   const save = (saved:ShareSaved | null) => {
     try { if (saved) store?.setItem(SHARE_SAVE_KEY, JSON.stringify(saved)); else store?.removeItem(SHARE_SAVE_KEY); } catch { /* 못 쓰는 저장소면 이 탭에서만 */ }
@@ -110,15 +81,16 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     checked = true;
     const mine = readShareMine(answer.body);
     enabled = !!mine?.enabled;
-    kakaoKey = enabled ? mine?.kakaoKey ?? null : null;
-    if (kakaoKey && kakao) set({ kakao: true });
     const saved = readShareSaved(safeRead(), Date.now() / 1000);
     if (enabled && mine?.expiresAt && ride) {
       if (sameRideShare(saved, mine.expiresAt, ride)) { sharedStartedMs = ride.startedMs; turnOn(saved); }
       else { drop(); save(null); }   // 다른 타고 가기의 공유 — 새 길을 묻지 않고 PUT 하지 않게 끈다
     } else if (saved) save(null);
     set({ shown: shownNow() });
+    askAgain();
   }
+  // 로그인 뒤 다시 묻기: 기다리던 것이 있고 단추가 보이면 한 번
+  function askAgain() { if (reopen && state.shown && state.stage === 'off') { reopen = false; set({ open: true, note: null, login: false, stage: 'ask' }); } }
   // 서버 공유 끄기(답을 기다리지 않는 곳) — 차례대로 이어 붙여 POST 가 기다릴 수 있게
   const drop = () => { queue = queue.then(() => call('DELETE')); };
   const safeRead = () => { try { return store?.getItem(SHARE_SAVE_KEY) ?? null; } catch { return null; } };
@@ -150,6 +122,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
       ride = next;
       if (next && !checked && !checking) void check();
       set({ shown: shownNow(), route: next && shareRoute(next) });
+      askAgain();
       void sync();
     },
     // 붙들기(앱 — 잠금 중 판정: 탈 역에서 멀어지면 false · 다시 붙들면 true · 웹은 부르지 않아 늘 true)
@@ -169,18 +142,37 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     leg(next:RideLegState | null) {
       spot = next;
       if (state.shown !== shownNow()) set({ shown: shownNow() });
+      askAgain();
       void sync();
     },
     // 카드에서 타고 가기를 끝냄(ui/ride_along ended) · 「다른 길 찾기」로 멈춤(본체 detour) · 로그아웃: 도착이 아니면 서버 공유도 끈다
     ended(arrived:boolean) {
       if (state.stage === 'on' && !arrived) drop();
-      ride = null; spot = null;
+      ride = null; spot = null; reopen = false;
       turnOff();
-      set({ shown: false, open: false, note: null, route: null });
+      set({ shown: false, open: false, note: null, route: null, login: false });
     },
     // 단추: 꺼졌으면 묻기 · 공유 중이면 공유 중 창
-    press() { set({ open: true, note: null, stage: state.stage === 'off' ? 'ask' : state.stage }); warmKakao(); },
-    close() { set({ open: false, note: null, stage: state.stage === 'ask' ? 'off' : state.stage }); },
+    press() { set({ open: true, note: null, login: false, stage: state.stage === 'off' ? 'ask' : state.stage }); },
+    // 닫기: 묻는 중이면 꺼짐. 만드는 중이면 그 누름을 버린다(attempt — 답이 와도 켜지 않고 만든 공유는 start 가 DELETE · 휴대폰 공유 창도 안 뜬다)
+    close() {
+      if (state.stage === 'making') attempt++;
+      set({ open: false, note: null, login: false, stage: state.stage === 'ask' || state.stage === 'making' ? 'off' : state.stage });
+    },
+    // 로그인 안내 표의 [로그인]: 로그인 창으로(로그인하고 돌아오면 묻는 표를 다시 열도록 표시를 남긴다 — back)
+    login() {
+      try { store?.setItem(SHARE_LOGIN_KEY, String(Date.now())); } catch { /* 못 쓰면 돌아와서 단추를 다시 누르면 된다 */ }
+      set({ open: false, login: false });
+      askLogin(SHARE_LOGIN.text);
+    },
+    // 로그인하고 돌아옴(웹 본체 — user/account 의 syung:login · 앱 — 지도 화면에 돌아왔을 때 로그인돼 있으면): [로그인]을 눌러 나갔었으면(10분 안) 묻는 표를 다시 연다
+    back() {
+      let at = NaN;
+      try { at = Number(store?.getItem(SHARE_LOGIN_KEY)); store?.removeItem(SHARE_LOGIN_KEY); } catch { /* 표시 없음 */ }
+      if (!(Date.now() - at < 10 * 60_000)) return;
+      reopen = true;
+      askAgain();
+    },
     async start() {
       if (state.stage !== 'ask' || !ride || !spot) return;
       set({ stage: 'making', note: null });
@@ -195,33 +187,27 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
         const hold = holdOn, answer = await call('POST', shareBody(ride, spot, hold)), made = answer.status === 201 ? readShareMade(answer.body) : null;
         if (gone() || !ride || !spot) { if (made) await call('DELETE'); giveUp(); return; }   // 새 길을 켜지 않은 채 공유하지 않게
         // POST 에 실은 hold 와 지금 붙들기가 다르면(답을 기다리는 사이 holding 이 바뀜) 같은 자리여도 지금 붙들기로 바로 다시 보낸다(리뷰 #304)
-        if (made) { if (!hold && !holdOn) release = 'sent'; warmKakao(); sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(hold !== holdOn); return; }
-        if (answer.code === 'login' || answer.status === 401) { set({ stage: 'off', open: false }); askLogin('로그인하면 위치를 공유할 수 있어요'); return; }
+        if (made) { if (!hold && !holdOn) release = 'sent'; sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(hold !== holdOn); return; }
+        if (answer.code === 'login' || answer.status === 401) { set({ stage: 'off', open: true, login: true, note: null }); return; }   // 창은 두고 로그인 안내(login)
         if (answer.code === 'not_found') enabled = false;   // 기능이 꺼졌다 — 창은 안내를 보여 주고, 닫으면 단추도 없다
         set({ stage: 'off', shown: shownNow(), note: shareErrorText(answer.status, answer.code) });
       });
       queue = turn;
       await turn;
     },
-    // 다른 앱 · 링크 복사(누름 안에서 — 휴대폰 공유 창은 누름이 있어야 뜬다): 공유 창 → 안 되면 복사 → 그것도 안 되면 창 안 링크 글을 직접 복사
-    async send() {
+    // 휴대폰 공유 창(누름 안에서 — 휴대폰 공유 창은 누름이 있어야 뜬다): 공유 창 → 안 되면 복사 → 그것도 안 되면 창 안 링크 글을 직접 복사.
+    //  auto: 「표 끊고 공유」로 링크를 만든 바로 뒤 한 번 띄워 보기(2026-12-09 공유 창 C 안) — 링크 요청을 기다린 뒤라 누름이 풀려
+    //  공유 창이 막힐 수 있다(NotAllowedError · 공유 창 없음). 그땐 조용히 남는 표에 머문다 — 복사하지 않고 안내도 없이 [다시 보내기]를 누르면 된다
+    async send(auto = false) {
       const url = state.url;
       if (!url) return;
       if (share) {
         try { await share({ ...SHARE_TEXT, url }); return; }
-        catch (error) { if (error instanceof DOMException && error.name === 'AbortError') return; }   // 사용자가 공유 창을 닫음
+        catch (error) { if (auto || (error instanceof DOMException && error.name === 'AbortError')) return; }   // 띄워 보기 실패 · 사용자가 공유 창을 닫음
       }
+      if (auto) return;
       try { if (!copy) throw Error('복사 없음'); await copy(url); set({ note: '링크를 복사했어요' }); }
-      catch { set({ note: '아래 링크를 길게 눌러 복사해 주세요' }); }
-    },
-    // 카카오톡(누름 안에서): 받아 둔 SDK 로 바로 카드 보내기 · 아직이면 받은 뒤(휴대폰에서 안 열리면 다시 누르면 된다) · 못 받으면 안내
-    async sendKakao() {
-      const url = state.url;
-      if (!url || !kakao || !kakaoKey) return;
-      try {
-        kakaoReady ??= await kakao(kakaoKey);
-        kakaoReady.Share.sendDefault({ objectType: 'feed', content: shareKakaoContent(url) });
-      } catch { set({ note: '카카오톡을 열지 못했어요. 다른 앱으로 보내 주세요.' }); }
+      catch { set({ note: SHARE_COPY_BY_HAND }); }
     },
     async stop() {
       if (state.stage !== 'on') return;

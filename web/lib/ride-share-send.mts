@@ -23,6 +23,8 @@ export const shareSpotKey = (state:RideLegState):string => `${state.leg}|${state
 // 만든 링크를 기기에 들고 있는다(서버는 번호를 다시 주지 않는다 — 계약 GET /api/ride/share). 끝난 것 · 모양이 다르면 없음
 //  startedMs: 그 공유를 만든 타고 가기(ShareRide startedMs — 모르면 null · 이 칸이 없는 옛 기록도 null)
 export const SHARE_SAVE_KEY = 'subway-ride-share';
+// 로그인 안내 표에서 [로그인]을 누른 때(ms) — 로그인하고 돌아온 뒤 묻는 표를 다시 열지 정한다(ui/ride_share_send back · 웹 · 앱 · 10분 안만)
+export const SHARE_LOGIN_KEY = 'subway-ride-share-login';
 export interface ShareMade { url:string; expiresAt:number }
 export interface ShareSaved extends ShareMade { startedMs:number | null }
 export function readShareSaved(raw:string | null, nowS:number):ShareSaved | null {
@@ -48,15 +50,14 @@ export function readShareMade(body:unknown):ShareMade | null {
   return typeof url === 'string' && url && typeof expiresAt === 'number' && Number.isFinite(expiresAt) ? { url, expiresAt } : null;
 }
 // GET /api/ride/share — enabled false 면 단추를 숨긴다 · share 는 지금 공유(로그인 안 했으면 null)
-//  kakaoKey: 카카오 JavaScript 키(서버 KAKAO_JS_KEY — 켜졌고 키가 있을 때만 칸이 온다 · 없으면 카카오톡 단추를 숨긴다). 값은 로그 · 화면에 찍지 않는다
-export interface ShareMine { enabled:boolean; expiresAt:number | null; kakaoKey:string | null }
+//  (서버가 주는 kakaoKey 는 읽지 않는다 — 2026-12-09 공유 창 C 안에서 카카오톡 단추를 뺐다)
+export interface ShareMine { enabled:boolean; expiresAt:number | null }
 export function readShareMine(body:unknown):ShareMine | null {
   if (!body || typeof body !== 'object') return null;
   const row = body as Record<string, unknown>;
   if (typeof row['enabled'] !== 'boolean') return null;
   const share = row['share'], at = share && typeof share === 'object' ? (share as Record<string, unknown>)['expiresAt'] : null;
-  const kakao = row['kakaoKey'];
-  return { enabled: row['enabled'], expiresAt: typeof at === 'number' && Number.isFinite(at) ? at : null, kakaoKey: typeof kakao === 'string' && kakao ? kakao : null };
+  return { enabled: row['enabled'], expiresAt: typeof at === 'number' && Number.isFinite(at) ? at : null };
 }
 
 // ---- 글
@@ -71,6 +72,12 @@ export const SHARE_ASK = {
   no: '취소', yes: '공유 시작',
 } as const;
 export const SHARE_LABEL = '위치 공유', SHARE_ON_LABEL = '공유 중';
+// 복사도 못 했을 때 안내 — 이 글일 때만 공유 중 표가 링크 글을 보여 준다(components/ride_share.tsx)
+export const SHARE_COPY_BY_HAND = '아래 링크를 길게 눌러 복사해 주세요';
+// 로그인 안 하고 「공유 시작」을 누름(서버 401 login — 2026-12-09 사용자 「추천대로」 로그인 필수 유지): 묻는 표 자리에 안내 + [취소] [로그인]
+export const SHARE_LOGIN = { text: '로그인하면 공유할 수 있어요', go: '로그인', no: '취소' } as const;
+// 공유 중 표(표 끊고 공유 → 휴대폰 공유 창을 닫은 뒤 남는 승차표 · 2026-12-09 사용자 C 안 — 앱 RideCard 도 이 글을 쓴다)
+export const SHARE_ON_TICKET = { title: '지금 내 길 공유 중', again: '다시 보내기', off: '공유 끄기' } as const;
 // 승차표 모양 창(2026-12-05 사용자 자리 확정 — 계획서 「보내는 쪽 자리」 C 창): 머리 띠 · 켜는 단추 글
 export const SHARE_TICKET = { kind: '슝 · 같이 보기 표', yes: '표 끊고 공유', making: '표 만드는 중…' } as const;
 
@@ -88,31 +95,14 @@ export function shareRoute(ride:ShareRide):ShareRoute {
 // 휴대폰 공유 창에 싣는 글(카톡 · 문자 — 링크 미리보기는 share.html og 가 따로 만든다 · 글을 바꾸면 share.html og 도 같이)
 //  2026-12-08 사용자 선택 「3안 도착 안내판」(문구 · 그림 SHARE_IMAGE 같이)
 export const SHARE_TEXT = { title: '[슝] 지금 이동 중 · 실시간 위치', text: '도착할 때까지 내 열차 위치를 보여 드려요' } as const;
-// 문자 단추: 문자 앱이 안내 글 + 링크가 채워진 채 열린다(앱 syung-app 도 같은 본문을 쓴다).
-//  주소는 「sms:?&body=」 — 받는 사람 없이 본문만 채우는 꼴로 iOS(&body) · 안드로이드(?body) 둘 다 읽는다
-export const shareSmsBody = (url:string):string => `${SHARE_TEXT.text}\n${url}`;
-export const shareSmsHref = (url:string):string => `sms:?&body=${encodeURIComponent(shareSmsBody(url))}`;
 
-// 카카오톡 단추: 카카오 공유 피드 카드(그림 · 제목 · 글 · 카카오 기본 단추) — 웹 Kakao.Share.sendDefault({objectType:'feed', content}) · 앱 shareFeedTemplate 이 같은 content 를 쓴다.
-//  SDK 는 첫 화면에서 받지 않고 공유 중 창을 열 때 받는다(ui/ride_share_send loadKakaoSdk). 판 · 무결성 해시는 카카오 CDN 2.8.5 파일에서 잰 값(2026-12-07)
-//  링크 도메인은 카카오 디벨로퍼스 [플랫폼 > Web] 에 등록된 곳이어야 카드가 열린다
-export const KAKAO_SDK = {
-  src: 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js',
-  integrity: 'sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj',
-} as const;
-// 피드 content(SDK 규칙: link 필수 · title · imageUrl · description 고름) — 글은 휴대폰 공유 창과 같은 SHARE_TEXT · 그림은 받는 화면 share.html og:image 와 같게
-//  그림은 이 레포 web/share-og.gif(1200×630 · 3안 도착 안내판 — 글자가 쓸려 나갔다 로고 쪽에서 휙 날아와 박히는 움직이는 그림 · 무한 반복)
-//  — 지도 주소에 올라간다(카카오 콘솔에 등록된 도메인). 2026-12-08 사용자 선택 「원래 B」. 첫 장면은 정지 그림 share-og.png 와 거의 같다(움직임을 안 보여 주는 곳은 첫 장면만 보인다)
+// 받는 화면 미리보기 그림(share.html og:image — 2026-12-09 공유 창 C 안에서 카카오톡 카드는 웹 · 앱 다 뺐고 미리보기 그림으로만 남는다)
+//  그림은 이 레포 web/share-og.gif(1200×630 · 3안 도착 안내판 — 글자가 쓸려 나갔다 로고 쪽에서 휙 날아와 박히는 움직이는 그림 · 무한 반복). 2026-12-08 사용자 선택 「원래 B」
 //  share-og.png 는 지우지 않는다 — 이미 보낸 카드 · 미리보기가 그 주소를 가리킨다. 그림을 바꿀 땐 새 이름으로(카톡 · 문자 미리보기 캐시 · ?v= 금지)
 export const SHARE_IMAGE = 'https://map.syung.novum-lab.com/share-og.gif';
 // 그림 크기(web/share-og.gif 실제 크기 · share.html og:image:width · height 와 같게 — 그림을 바꾸면 셋 다)
-//  카카오 카드는 크기를 안 주면 가운데만 거의 정사각으로 잘라 보여 준다(2026-12-08 실기기 — 글자 양 끝 · 「슝」 잘림).
-//  크기를 주면 그 비율로 보여 준다 — 카카오 문서 비율 범위 가로:세로 2:1 ~ 3:4(1200×630 ≈ 1.9:1 은 안)
+//  카카오 미리보기는 크기를 안 주면 가운데만 거의 정사각으로 잘라 보여 준다(2026-12-08 실기기) — 비율 범위 가로:세로 2:1 ~ 3:4(1200×630 ≈ 1.9:1 은 안)
 export const SHARE_IMAGE_SIZE = { width: 1200, height: 630 } as const;
-export interface KakaoFeedContent { title:string; description:string; imageUrl:string; imageWidth:number; imageHeight:number; link:{ webUrl:string; mobileWebUrl:string } }
-export function shareKakaoContent(url:string):KakaoFeedContent {
-  return { title: SHARE_TEXT.title, description: SHARE_TEXT.text, imageUrl: SHARE_IMAGE, imageWidth: SHARE_IMAGE_SIZE.width, imageHeight: SHARE_IMAGE_SIZE.height, link: { webUrl: url, mobileWebUrl: url } };
-}
 
 // 「18:42」(24시간)
 export function shareUntil(expiresAt:number):string {

@@ -33,7 +33,7 @@ test('셈 — 본문은 PUT /api/ride/activity 와 같은 모양', () => {
   assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: later() }), Date.now() / 1000)?.url, URL);
   assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: 10 }), Date.now() / 1000), null, '끝난 것');
   assert.equal(readShareSaved(JSON.stringify({ url: 'javascript:alert(1)', expiresAt: later() }), 0), null, '모양이 다른 주소');
-  assert.deepEqual(readShareMine({ enabled: true, share: null }), { enabled: true, expiresAt: null, kakaoKey: null });
+  assert.deepEqual(readShareMine({ enabled: true, share: null }), { enabled: true, expiresAt: null });
   assert.equal(readShareMine({}), null);
   assert.match(shareErrorText(429, 'limit'), /잠시 뒤/);
   assert.match(shareErrorText(0, null), /연결/);
@@ -242,16 +242,46 @@ test('붙들기 — 붙든 채 공유를 만드는 중에 풀면 만든 뒤 hold
   assert.deepEqual(await postGated(true, false), [['POST', true], ['PUT', false]]);
 });
 
-test('로그인 안 했으면 로그인 팝업', async () => {
-  const asked = [];
+test('로그인 안 했으면 표 안에 로그인 안내 → [로그인]은 로그인 팝업 → 로그인하고 돌아오면 묻는 표 다시', async () => {
+  const { SHARE_LOGIN, SHARE_LOGIN_KEY } = await import('../web/lib/ride-share-send.mts');
+  const asked = [], store = fakeStore();
   const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 401, body: { error: { code: 'login', message: '' } } }] });
-  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: message => asked.push(message) });
+  const sender = createRideShareSend({ fetch, store, askLogin: message => asked.push(message) });
   sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
   await settle();
   sender.press(); await sender.start();
-  assert.equal(asked.length, 1);
-  assert.equal(sender.state.stage, 'off');
-  assert.equal(sender.state.open, false);
+  assert.deepEqual(asked, [], '바로 팝업을 띄우지 않고');
+  assert.deepEqual({ stage: sender.state.stage, open: sender.state.open, login: sender.state.login }, { stage: 'off', open: true, login: true }, '창은 두고 로그인 안내');
+  sender.close();
+  assert.deepEqual({ open: sender.state.open, login: sender.state.login }, { open: false, login: false }, '[취소]');
+
+  sender.press(); assert.equal(sender.state.login, false, '다시 누르면 묻는 표');
+  await sender.start();
+  sender.login();
+  assert.deepEqual(asked, [SHARE_LOGIN.text]);
+  assert.deepEqual({ open: sender.state.open, login: sender.state.login }, { open: false, login: false });
+  assert.ok(store.rows.has(SHARE_LOGIN_KEY));
+
+  // 로그인 사이트를 다녀온 새 페이지: 표시가 있으면 단추가 보이게 된 뒤 묻는 표를 연다(한 번만)
+  const fresh = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }] });
+  const again = createRideShareSend({ fetch: fresh.fetch, store, askLogin: () => {} });
+  again.back();
+  assert.equal(again.state.open, false, '단추가 아직 없으면 기다린다');
+  assert.equal(store.rows.has(SHARE_LOGIN_KEY), false, '표시는 한 번 쓰고 지운다');
+  again.ride(RIDE); again.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.deepEqual({ stage: again.state.stage, open: again.state.open }, { stage: 'ask', open: true });
+  again.close(); again.back();
+  assert.equal(again.state.open, false, '표시 없이 로그인만 했으면 열지 않는다');
+  again.ended(true);
+
+  // 오래된 표시(10분 넘음)는 열지 않는다
+  store.setItem(SHARE_LOGIN_KEY, String(Date.now() - 11 * 60_000));
+  const stale = createRideShareSend({ fetch: fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }] }).fetch, store, askLogin: () => {} });
+  stale.ride(RIDE); stale.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle(); stale.back();
+  assert.equal(stale.state.open, false);
+  stale.ended(true);
 });
 
 test('서버가 끝냈으면(PUT 404) 조용히 꺼짐 · 끝내기는 DELETE · 도착은 지우지 않는다', async () => {
@@ -468,17 +498,7 @@ test('공유 POST A 답이 늦는 동안 끝내고 새 타고 가기에서 공�
   assert.equal(JSON.parse(store.rows.get(SHARE_SAVE_KEY)).startedMs, STARTED + 60_000);
 });
 
-test('문자 단추: 안내 글 + 링크를 본문으로 채운 sms: 주소(받는 사람 없음)', async () => {
-  const { shareSmsBody, shareSmsHref, SHARE_TEXT } = await import('../web/lib/ride-share-send.mts');
-  const link = 'https://syung.novum-lab.com/s/AbCdEfGhIjKlMnOpQrSt_-';
-  assert.equal(shareSmsBody(link), `${SHARE_TEXT.text}\n${link}`);
-  const href = shareSmsHref(link);
-  assert.ok(href.startsWith('sms:?&body='));
-  assert.equal(decodeURIComponent(href.slice('sms:?&body='.length)), `${SHARE_TEXT.text}\n${link}`);
-  assert.ok(!/[\s&?]/.test(href.slice('sms:?&body='.length)), '본문 안 띄어쓰기 · & · ? 는 감싼다');
-});
-
-test('카카오톡 카드 그림 크기는 web/share-og.gif 실제 크기 · share.html og 크기와 같고 카카오 비율 범위(2:1 ~ 3:4) 안', async () => {
+test('미리보기 그림 크기는 web/share-og.gif 실제 크기 · share.html og 크기와 같고 카카오 미리보기 비율 범위(2:1 ~ 3:4) 안', async () => {
   const { readFileSync } = await import('node:fs');
   const { SHARE_IMAGE, SHARE_IMAGE_SIZE } = await import('../web/lib/ride-share-send.mts');
   assert.ok(SHARE_IMAGE.endsWith('/share-og.gif'));
@@ -498,32 +518,91 @@ test('카카오톡 카드 그림 크기는 web/share-og.gif 실제 크기 · sha
   assert.ok(ratio <= 2 && ratio >= 3 / 4, `비율 ${ratio}`);
 });
 
-test('카카오톡: 서버가 키를 줄 때만 단추 · 창을 열면 SDK 를 미리 받고 누르면 링크 카드를 보낸다', async t => {
-  const { shareKakaoContent, SHARE_IMAGE, SHARE_IMAGE_SIZE, SHARE_TEXT } = await import('../web/lib/ride-share-send.mts');
-  const LEG = { leg: 0, step: 'walk', trainNo: null };
-  assert.equal(readShareMine({ enabled: true, share: null, kakaoKey: 'k' }).kakaoKey, 'k');
-  assert.equal(readShareMine({ enabled: true, share: null, kakaoKey: '' }).kakaoKey, null);
-  assert.equal(readShareMine({ enabled: true, share: null }).kakaoKey, null);
-  const link = 'https://syung.novum-lab.com/s/AbCdEfGhIjKlMnOpQrSt_-';
-  assert.deepEqual(shareKakaoContent(link), { title: SHARE_TEXT.title, description: SHARE_TEXT.text, imageUrl: SHARE_IMAGE, imageWidth: SHARE_IMAGE_SIZE.width, imageHeight: SHARE_IMAGE_SIZE.height, link: { webUrl: link, mobileWebUrl: link } });
-
-  const expiresAt = Date.now() / 1000 + 3600, sent = [], loads = [];
-  const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null, kakaoKey: 'jskey' } }], POST: [{ status: 201, body: { url: link, expiresAt } }], PUT: [{ status: 200, body: {} }] });
-  const sender = createRideShareSend({ fetch, store: null, askLogin: () => {}, kakao: async key => { loads.push(key); return { Share: { sendDefault: template => sent.push(template) } }; } });
-  t.after(() => sender.ended(true));   // 실패해도 만료 타이머를 지운다
-  sender.ride(RIDE); sender.leg(LEG);
-  await settle();
-  assert.equal(sender.state.kakao, true);
-  sender.press(); await sender.start(); await settle();
+// 표 끊고 공유 → 링크를 만든 바로 뒤 휴대폰 공유 창(send(true) — 2026-12-09 공유 창 C 안): 링크를 기다린 사이 누름이 풀려 막히면 조용히 공유 중 표에 머문다
+async function sharing(deps) {
+  const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null, kakaoKey: 'jskey' } }], POST: [{ status: 201, body: { url: URL, expiresAt: later() } }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {}, ...deps });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle(); sender.press(); await sender.start();
   assert.equal(sender.state.stage, 'on');
-  assert.deepEqual(loads, ['jskey'], '창에서 공유를 켜면 SDK 를 한 번 받아 둔다');
-  await sender.sendKakao();
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].objectType, 'feed');
-  assert.equal(sent[0].content.link.mobileWebUrl, link);
-  assert.deepEqual(loads, ['jskey'], '받아 둔 SDK 를 다시 받지 않는다');
+  return sender;
+}
 
-  const noKey = createRideShareSend({ fetch: fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }] }).fetch, store: null, askLogin: () => {}, kakao: async () => { throw Error('부르면 안 됨'); } });
-  noKey.ride(RIDE); noKey.leg(LEG); await settle();
-  assert.equal(noKey.state.kakao, false, '키가 없으면 카카오톡 단추 없음');
+test('바로 띄워 보기: 공유 창에 안내 글 + 링크', async () => {
+  const { SHARE_TEXT } = await import('../web/lib/ride-share-send.mts');
+  const shared = [];
+  const sender = await sharing({ share: async data => { shared.push(data); } });
+  await sender.send(true);
+  assert.deepEqual(shared, [{ ...SHARE_TEXT, url: URL }]);
+  assert.equal(sender.state.note, null);
+  assert.equal('kakao' in sender.state, false, '카카오톡 단추 칸 없음(서버가 키를 줘도)');
+  sender.ended(true);
+});
+
+test('바로 띄워 보기: 공유 창이 막히거나(NotAllowedError) 없으면 복사도 안내도 없이 공유 중 그대로 — [다시 보내기]는 복사까지', async () => {
+  const { SHARE_COPY_BY_HAND } = await import('../web/lib/ride-share-send.mts');
+  const copied = [];
+  const blocked = await sharing({ share: async () => { throw new DOMException('no', 'NotAllowedError'); }, copy: async text => { copied.push(text); } });
+  await blocked.send(true);
+  assert.deepEqual(copied, []);
+  assert.equal(blocked.state.note, null);
+  assert.equal(blocked.state.stage, 'on');
+  blocked.ended(true);
+
+  const bare = await sharing({ copy: async () => { throw Error('막힘'); } });
+  await bare.send(true);
+  assert.equal(bare.state.note, null, '공유 창이 없어도 띄워 보기는 조용히');
+  await bare.send();
+  assert.equal(bare.state.note, SHARE_COPY_BY_HAND, '[다시 보내기] — 공유 창 없음 → 복사 실패 → 링크 글 안내');
+  bare.ended(true);
+});
+
+test('만드는 중에 닫으면 답이 와도 켜지 않고 만든 공유는 DELETE · 공유 창도 안 뜸', async () => {
+  let answer;
+  const calls = [];
+  const fetch = async (input, init = {}) => {
+    const method = init.method ?? 'GET';
+    calls.push(method);
+    if (method === 'GET') return new Response(JSON.stringify({ enabled: true, share: null }), { status: 200 });
+    if (method === 'POST') return new Promise(done => { answer = () => done(new Response(JSON.stringify({ url: URL, expiresAt: later() }), { status: 201 })); });
+    return new Response(null, { status: 204 });
+  };
+  const shared = [];
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {}, share: async data => { shared.push(data); } });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  sender.press();
+  const started = sender.start();
+  await settle();
+  assert.equal(sender.state.stage, 'making');
+  sender.close();
+  assert.deepEqual({ stage: sender.state.stage, open: sender.state.open }, { stage: 'off', open: false });
+  answer(); await started;
+  if (sender.state.stage === 'on') await sender.send(true);
+  assert.equal(sender.state.stage, 'off');
+  assert.deepEqual(calls, ['GET', 'POST', 'DELETE']);
+  assert.deepEqual(shared, []);
+  sender.ended(true);
+});
+
+test('만드는 중에 닫은 뒤 401 이 와도 로그인 안내 창을 다시 열지 않는다', async () => {
+  let answer;
+  const fetch = async (input, init = {}) => {
+    const method = init.method ?? 'GET';
+    if (method === 'GET') return new Response(JSON.stringify({ enabled: true, share: null }), { status: 200 });
+    if (method === 'POST') return new Promise(done => { answer = () => done(new Response(JSON.stringify({ error: { code: 'login', message: '' } }), { status: 401 })); });
+    return new Response(null, { status: 204 });
+  };
+  const asked = [];
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: message => asked.push(message) });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  sender.press();
+  const started = sender.start();
+  await settle();
+  sender.close();
+  answer(); await started;
+  assert.deepEqual({ stage: sender.state.stage, open: sender.state.open, login: sender.state.login }, { stage: 'off', open: false, login: false });
+  assert.deepEqual(asked, []);
+  sender.ended(true);
 });
