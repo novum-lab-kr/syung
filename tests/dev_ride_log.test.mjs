@@ -335,11 +335,11 @@ test('judge: state + vehicle 로 거르고(차가 비면 새 줄 아님) note �
   assert.equal('note' in judges[1], false);
 });
 
-test('가짜 GPS 화면(fakeGps)은 사건마다 fakeGps:true 를 싣고, 실제 GPS 기록에는 그 칸이 없다(2026-12-03 · 서버 clean_event 가 true 만 남김)', async () => {
+test('가짜 GPS 패널이 켜져 가짜 위치를 보내는 동안은 사건마다 fakeGps:true, 실제 GPS 기록에는 그 칸이 없다(2026-12-03 · 서버 clean_event 가 true 만 남김)', async () => {
   const coords = {latitude: 37.5658, longitude: 126.9772, accuracy: 12};
   const ride = async fake => {
     const box = rig();
-    const log = createRideLog({...box.deps, fakeGps: fake});
+    const log = createRideLog({...box.deps, fakeGps: () => fake});
     log.setDeveloper(true);
     log.begin(SUBWAY, {origin: '시청', dest: '강남'});
     log.gps(coords); log.judge('wait@0', SUBWAY); log.answer('rode', SUBWAY); log.end('도착', SUBWAY);
@@ -351,4 +351,24 @@ test('가짜 GPS 화면(fakeGps)은 사건마다 fakeGps:true 를 싣고, 실제
   fake.forEach(serverShape);
   assert.ok(fake.every(event => event.fakeGps === true), '모든 사건에 표시(묶음이 나뉘어 보내져도 탑승마다 남게)');
   assert.ok(real.length === fake.length && real.every(event => !('fakeGps' in event)), '실제 GPS 는 칸 없음');
+});
+
+// 2026-12-08 사용자 「개발자 모드 꺼짐 · 진짜 GPS」인데 기록이 전부 fakeGps:true(#294 조사 — 위치 정확도 35 · 3.3 = 진짜).
+//  ?fakegps=1 페이지여도 패널을 켜지 않으면 진짜 위치를 그대로 넘기니 표시하지 않는다 — 표시는 사건을 쌓는 그 순간 패널이 켜졌을 때만
+test('가짜 GPS 페이지여도 패널이 꺼져 진짜 위치를 넘기는 동안은 fakeGps 를 싣지 않고, 켠 뒤 쌓은 사건에만 싣는다', async () => {
+  const coords = {latitude: 37.5658, longitude: 126.9772, accuracy: 35};
+  const box = rig();
+  let panelOn = false;
+  const log = createRideLog({...box.deps, fakeGps: () => panelOn});
+  log.setDeveloper(true);
+  log.begin(SUBWAY, {origin: '시청', dest: '강남'});
+  log.gps(coords); log.judge('wait@0', SUBWAY);
+  panelOn = true;
+  log.judge('ride@1', SUBWAY);
+  panelOn = false;
+  log.end('도착', SUBWAY);
+  await box.settle(); await log.flush();
+  const events = box.sent.flatMap(batch => batch.events);
+  assert.deepEqual(events.map(event => [event.kind, event.fakeGps ?? null]),
+    [['start', null], ['gps', null], ['judge', null], ['judge', true], ['end', null]]);
 });
