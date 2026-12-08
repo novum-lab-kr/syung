@@ -9,7 +9,9 @@
 - 저장: 회원 DB ride_shares(마이그레이션 12) — 링크 번호는 해시로만. 서버를 다시 켜도 DB 에서 다시 읽어 잇는다.
   끝나면 맡긴 길을 지우고 줄은 하루 뒤 지운다. 탈퇴하면 줄이 같이 지워지고 다음 차례에 메모리에서도 빠진다.
 - 도착 예정은 계획 시각 그대로(D7 · 실시간 보정 없음). 남은 정거장은 지금 구간(지하철)의 내릴 역까지.
-- 없는 번호 · 끝난 번호 · 꺼진 기능은 같은 답({"status":"ended"}). 도착으로 끝난 뒤 30분은 「도착」을 보여 준다.
+  경로 전체(지나온 · 지금 · 남은)의 탈 구간 역 이름은 legs(2026-12-08 추가 — 기존 칸은 그대로).
+- 없는 번호 · 끝난 번호 · 꺼진 기능은 같은 답({"status":"ended"}). 도착으로 끝난 뒤 30분은 「도착」을 보여 준다
+  (그 경로 legs 는 메모리에만 30분 — DB 의 맡긴 길은 그대로 지운다 · 서버를 다시 켜면 []).
 - 한도: 동시 300(Live Activity 와 따로 센다) · 새로 만들기 1분 60 · 한 사람 1시간 10 · 조회 주소 하나 1분 60 · 맞지 않는 번호 조회 10분 60.
   요청한 쪽 주소는 메모리에만(찍지 않는다).
 """
@@ -170,6 +172,21 @@ def _board(activity: Activity, view: RailView) -> dict[str, Any] | None:
             "stations": _station_names(following, view)}
 
 
+def _legs(activity: Activity, view: RailView) -> list[dict[str, Any]]:
+    """출발 → 도착 경로 전체의 탈 구간(걷기는 뺀다) 차례대로
+    {line, vehicle, from: 탈 역 · 정류장 이름, to: 내릴 역 · 정류장 이름, stations: 그 지하철 구간의 역 이름 | null,
+     status: "done"(지나옴) | "now"(지금 기다리는 · 타는 구간) | "later"(아직)}.
+    걷는 중에는 "now" 가 없다(다음 탈 구간이 "later"). 갈아탄 뒤 구간의 역까지 보이게(2026-12-08 건대입구 → 2호선 뒤 역이 안 보임 ·
+    사용자 「경로 전체를 보내서 다 보여지게」). 좌표 · 역 번호는 내지 않는다."""
+    def status(index: int) -> str:
+        if index < activity.leg:
+            return "done"
+        return "now" if index == activity.leg else "later"
+    return [{"line": leg.line, "vehicle": _vehicle(leg.kind), "from": leg.origin, "to": leg.to, "stations": _station_names(leg, view),
+             "status": status(index)}
+            for index, leg in enumerate(activity.legs) if leg.kind != "walk"]
+
+
 def share_view(share: Share, view: RailView) -> dict[str, Any]:
     """받는 화면 응답(따라가는 중). 좌표는 없다."""
     activity = share.activity
@@ -180,7 +197,7 @@ def share_view(share: Share, view: RailView) -> dict[str, Any]:
             "vehicle": _vehicle(leg.kind), "line": content["line"],
             "train": activity.train if subway and activity.step != "walk" else None,
             "now": content["now"], "next": content["next"], "stopsLeft": _stops_left(activity), "transfer": _transfer(activity),
-            "stations": _stations(activity, view), "board": _board(activity, view), "arrivesAt": activity.arrival_at, "live": subway and activity.step == "ride" and activity.tracked}
+            "stations": _stations(activity, view), "board": _board(activity, view), "legs": _legs(activity, view), "arrivesAt": activity.arrival_at, "live": subway and activity.step == "ride" and activity.tracked}
 
 
 class RideShareService:
@@ -202,6 +219,7 @@ class RideShareService:
         self._views: dict[str, deque[float]] = {}          # 주소 → 조회 시각(1분)
         self._misses: dict[str, deque[float]] = {}         # 주소 → 맞지 않는 번호 조회 시각(10분)
         self._pruned_at = 0.0
+        self._arrived: dict[str, tuple[float, list[dict[str, Any]]]] = {}   # id_hash → (도착한 때, 경로 전체 legs) — 메모리에만 ARRIVED_SHOW 동안
 
     @property
     def enabled(self) -> bool:
@@ -385,7 +403,10 @@ class RideShareService:
                 raise RideShareError(429, "limit", "잠시 뒤에 다시 볼 수 있어요")
         row = self.store.ride_share(id_hash) if id_hash else None
         if row and row["end_reason"] == "arrived" and row["ended_at"] is not None and now - row["ended_at"] < ARRIVED_SHOW:
-            return {"ok": True, "status": "arrived", "name": row["display_name"], "arrivedAt": row["ended_at"]}
+            with self._lock:   # 도착 화면에도 경로 전체(메모리에만 30분 — 사용자 답 2026-12-08 · 그사이 서버를 다시 켰으면 [])
+                kept = self._arrived.get(id_hash)
+            return {"ok": True, "status": "arrived", "name": row["display_name"], "arrivedAt": row["ended_at"],
+                    "legs": kept[1] if kept else []}
         return dict(ENDED)
 
     # ---- 차례
@@ -409,6 +430,8 @@ class RideShareService:
         moved: list[tuple[int, str, str | None, str]] = []
         with self._lock:
             self._view = view
+            for id_hash in [key for key, (when, _) in self._arrived.items() if now - when >= ARRIVED_SHOW]:
+                del self._arrived[id_hash]
             for share in list(self._shares.values()):
                 activity = share.activity
                 if now >= share.expires_at:
@@ -417,6 +440,7 @@ class RideShareService:
                 advance(activity, now, view)
                 if activity.leg >= len(activity.legs):
                     ended.append((share.id_hash, "arrived"))
+                    self._arrived[share.id_hash] = (now, _legs(activity, view))   # 모든 구간 done
                     continue
                 progress = _progress_of(activity)
                 if progress != share.saved:
