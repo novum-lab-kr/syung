@@ -39,6 +39,8 @@ JOURNEY_PATHS = {"/api/route": "/route", "/api/place": "/place", "/api/weather":
                  "/api/course/events": "/course/events", "/api/crowd": "/crowd"}
 # 보여 줄 웹 폴더: 빌드 결과 dist/web(운영에 올라가는 것과 같은 파일)
 WEB = ROOT / "dist" / "web"
+# 공유 링크 받는 화면 주소 — server/Caddyfile.example @share_page 와 같은 모양(번호 검사는 화면이 한다)
+SHARE_PAGE = re.compile(r"/(share|s)/[^/]*/?")
 # published path → file in the repo
 DATA = {
     "/track_shapes.json": ROOT / "data" / "osm-tracks" / "track_shapes.json",
@@ -211,8 +213,8 @@ class Handler(SimpleHTTPRequestHandler):
         if self._member("GET") or self._share("GET") or self._admin("GET"):
             return
         path = self.path.split("?", 1)[0]
-        # 운영 Caddy 처럼 공유 링크 /s/<번호> → share.html(받는 화면)
-        if re.fullmatch(r"/s/[A-Za-z0-9_-]{22}", path):
+        # 운영 Caddy 처럼 공유 링크 /share/<번호> · /s/<번호> → share.html(받는 화면)
+        if SHARE_PAGE.fullmatch(path):
             self.path = "/share.html"
             path = self.path
         # 운영처럼 /admin/members → admin/members.html

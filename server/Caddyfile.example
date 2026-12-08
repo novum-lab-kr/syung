@@ -80,8 +80,9 @@ map.syung.novum-lab.com {
 	handle @ride_share {
 		reverse_proxy 127.0.0.1:3113
 	}
-	# 공유 링크 받는 화면: /s/<번호 22자> → share.html(웹 빌드 결과 · 번호는 화면이 주소에서 읽는다)
-	@share_page path_regexp ^/s/[A-Za-z0-9_-]{22}$
+	# 공유 링크 받는 화면: /share/<번호> · 옛 /s/<번호> → share.html(웹 빌드 결과 · 번호는 화면이 주소에서 읽고 검사한다)
+	#   번호 모양(22자)은 여기서 보지 않는다 — 잘린 번호 · 끝 / 도 share.html 이 받아 「끝난 화면」을 보여 준다(2026-12-08 d2 A)
+	@share_page path_regexp ^/(share|s)/[^/]*/?$
 	handle @share_page {
 		root * /var/www/syung
 		rewrite * /share.html
