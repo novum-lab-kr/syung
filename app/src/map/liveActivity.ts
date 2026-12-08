@@ -2,6 +2,8 @@
 // 웹 지도가 보내는 타고 가기 카드(rideCard)를 따라간다: 처음 오면 시작 · 글이 바뀌면 갱신(앱이 앞에 있을 때만 온다) · 도착이면 「슝 도착!」으로 끝 · null 이면 치움.
 // 앱이 뒤에 있는 동안은 서버가 APNs 로 단계 · 이번 역 · 다음 역을 바꾼다 — 시작 때 푸시 토큰을 서버에 맡긴다(PUT /api/ride/activity),
 // 앱이 스스로 끝내면 서버 장부에서 지운다(DELETE). 계약: syung-be server/routes/ride_activity.py · services/ride_activity.py.
+// 폰 따르기(2026-12-08 사용자 결정 「폰이 살아 있으면 폰 따르기」 · 서버 계약 hold — syung-be PR #300): 앱이 앞에 있고 웹이 지금 자리를 알려 준 동안
+// 맡기기에 hold:true 를 싣고 1분마다 같은 자리를 다시 맡긴다 — 서버는 hold 를 받은 때부터 3분 시각으로 넘기지 않는다. 뒤로 가 알림이 끊기면 3분 뒤 전처럼.
 // 서버가 뒤에서 「슝 도착!」으로 끝냈으면(end + step done) 앱이 앞에 올 때 알아 지도에 rideArrived 로 알린다(2026-12-04 사용자 결정 B ·
 // 계획서 plans/task/20261204-syung-app-타고-가기-도착-맞추기-잠금-화면이-도착으로-끝났으면-앱으로-돌아올-때-.md "공통 스펙").
 // 네이티브 모듈은 iOS 에만 있다(modules/live-activity) — 없으면 아무것도 안 한다.
@@ -47,6 +49,8 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 const SEOUL_OFFSET_MS = 9 * 60 * MINUTE_MS;   // 서울은 UTC+9 · 일광 절약 없음
 // 도착 뒤 잠금 화면에 「슝 도착!」을 남기는 시간 — 서버 DISMISS_AFTER(5분)와 같다
 const DISMISS_AFTER_S = 5 * 60;
+// 같은 자리를 다시 맡기는 간격 — 서버가 붙드는 3분(HOLD_FOR) 안에 두 번 놓쳐도 이어지게
+const HOLD_EVERY_MS = MINUTE_MS;
 // 서버가 plan.legs 에서 읽는 칸(services/ride_activity.py parse_legs) — 그림 자리(path 등)는 보내지 않는다(본문 256 KB 상한)
 const LEG_KEYS = ['type', 'seconds', 'label', 'departs', 'arrives', 'wait', 'from', 'to', 'stations', 'line', 'trainNo', 'route', 'toward'] as const;
 
@@ -100,12 +104,14 @@ function forget(ids: readonly string[]) {
 // 404 는 서버 푸시가 꺼진 것이라 조용히 넘긴다(카운트다운 · 앱이 앞에 있을 때 갱신만 된다)
 // leg · step · trainNo 는 웹이 알려 준 지금 자리(모르면 빼서 서버가 첫 구간부터 셈한다)
 // alerts 는 「내리기 전 알림」 설정(메뉴 · 알림) — 서버가 갈아탈 역 · 내릴 역 한 역 전 갱신에 소리 알림을 싣는다(없으면 서버도 켜짐)
+// hold 는 앱이 앞에 있고 지금 자리를 알 때만 — 뒤에서 온 토큰 갱신 등은 웹이 멈춘 채의 옛 자리라 붙들지 않는다
 async function register(activity: Shown) {
   if (!activity.id || !activity.token) return;
   // 앱이 앞에 오자마자 웹이 rideLeg 를 먼저 보냈을 수 있다 — 서버가 이미 끝냈으면 다시 맡기지 않고(끝난 활동을 장부에 되살리지 않게) 도착으로 맞춘다
   if (endedByServer(activity.id)) { if (activity === shown) serverArrived(); return; }
   const where = place && place.leg < activity.plan.legs.length ? { leg: place.leg, step: place.step, trainNo: place.trainNo } : {};
-  const body = { activityId: activity.id, pushToken: activity.token, to: activity.to, plan: planForServer(activity.plan), ...where, alerts: stopAlertOn() };
+  const hold = AppState.currentState === 'active' && 'leg' in where;
+  const body = { activityId: activity.id, pushToken: activity.token, to: activity.to, plan: planForServer(activity.plan), ...where, alerts: stopAlertOn(), ...(hold ? { hold: true } : {}) };
   const response = await fetch(`${SERVER_ORIGIN}/api/ride/activity`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'syung' },
@@ -120,9 +126,25 @@ function endedByServer(id: string | null, to?: string): boolean {
   return !!status && status.state !== 'active' && status.step === 'done' && (to === undefined || status.destination === to);
 }
 
+// 띄운 활동이 있는 동안 1분마다 다시 맡긴다(register 가 hold 여부를 고른다 · 자리 바뀜은 followRideLeg 가 바로 보낸다)
+let holdTimer: ReturnType<typeof setInterval> | undefined;
+function keepHolding() {
+  if (holdTimer !== undefined) return;
+  holdTimer = setInterval(() => {
+    if (!shown) { stopHolding(); return; }
+    // 자리를 모르면 다시 맡기지 않는다(leg 없이 맡기면 서버가 첫 구간부터 다시 센다)
+    if (AppState.currentState === 'active' && place && place.leg < shown.plan.legs.length) quiet(register(shown));
+  }, HOLD_EVERY_MS);
+}
+function stopHolding() {
+  clearInterval(holdTimer);
+  holdTimer = undefined;
+}
+
 // 서버가 끝낸 도착을 이쪽도 맞춘다 — 잠금 화면의 「슝 도착!」은 서버가 정한 5분 그대로 두고, 지도에 알린다(onServerArrival)
 function serverArrived() {
   shown = null;
+  stopHolding();
   arrived = true;
   serverDone = true;
   for (const listener of arrivalListeners) listener();
@@ -187,7 +209,7 @@ async function begin(title: string, plan: RoutePlan, to: string, arrival: number
   forget(started.ended);
   // 시작하는 동안 끝났거나 다른 것으로 바뀌었으면 방금 띄운 것을 치운다
   if (shown !== pending) { if (started.id) forget(await native.end(null, 0)); return; }
-  if (started.id) pending.id = started.id; else shown = null;
+  if (started.id) { pending.id = started.id; keepHolding(); } else shown = null;
 }
 
 // 타고 가기 카드가 올 때마다 부른다. plan · to: 지금 타고 가는 경로와 목적지(모르면 시작하지 않는다)
@@ -213,6 +235,7 @@ function arriveRideActivity(title: string) {
   if (!native || !shown) return;
   const final: RideState = { ...shown.state, title, step: 'done', line: null, now: null, next: null };
   shown = null;
+  stopHolding();
   arrived = true;
   quiet(native.end(JSON.stringify(final), DISMISS_AFTER_S).then(forget));
 }
@@ -221,6 +244,7 @@ function arriveRideActivity(title: string) {
 export function endRideActivity() {
   if (!native) return;
   shown = null;
+  stopHolding();
   arrived = false;
   serverDone = false;
   quiet(native.end(null, 0).then(forget));

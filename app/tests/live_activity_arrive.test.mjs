@@ -1,7 +1,7 @@
 // 타고 가기 도착 맞추기(2026-12-04 사용자 결정 B · 계획서 "공통 스펙" rideArrived): 잠금 화면 Live Activity 를 서버가 뒤에서
 // 「슝 도착!」(end + step done)으로 끝냈으면 앱이 앞에 올 때 · 지도가 이어 가기로 다시 뜰 때 알아 지도에 알리고, 그동안 걷기 카드로 다시 띄우거나 다시 맡기지 않는다.
 // 실제 liveActivity.ts 를 돌리고 바깥(네이티브 모듈 · AppState · 키체인 · fetch)만 가짜로 둔다. 실행: app/ 에서 npm test
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -67,6 +67,8 @@ globalThis.fetch = async (url, init) => {
 };
 
 const live = await import('../src/map/liveActivity.ts');
+// 띄운 활동이 남으면 1분 다시 맡기기 타이머가 시험을 끝내지 못하게 붙든다
+after(() => { live.endRideActivity(); });
 
 const PLAN = { arrives: '23:59', legs: [{ type: 'ride', line: '7', from: '군자', to: '태릉입구' }, { type: 'walk', seconds: 300 }] };
 const card = (title, extra = {}) => ({ title, sub: '', image: '', detour: false, flip: false, following: true, ...extra });
