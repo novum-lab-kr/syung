@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { linkMenu, linkRouteMap } from '../account/menuLink';
 import { Toast } from '../account/toast';
 import { StatusBar } from 'expo-status-bar';
+import { NavigationBar } from 'expo-navigation-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Appearance, BackHandler, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -427,6 +428,9 @@ export default function MapScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: theme.color.board }]}>
       <StatusBar style={theme.name === 'light' ? 'dark' : 'light'} />
+      {/* Android 아래 내비 줄 단추 색도 앱 테마에 맞춘다(iOS 는 아무것도 안 한다). RN edge-to-edge 는 시작할 때 시스템 테마로 정하고 다시 안 정해서
+          폰이 라이트 · 앱이 다크면 어두운 화면 위에 흰 막 + 검은 단추가 깔렸다(2026-12-09). 막은 app.json 플러그인 enforceContrast:false 로 없앤다 */}
+      <NavigationBar style={theme.name === 'light' ? 'dark' : 'light'} />
       <Header menuOpen={menuOpen} onMenu={() => openMenu(true)} />
       <View style={styles.mapArea}>
         <MapWebView ref={map} onMessage={onMessage} onReloading={onReloading} onLoadFailed={setLoadError} fakeGps={devMode.on} />
