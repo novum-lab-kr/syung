@@ -123,6 +123,7 @@ import * as maplibregl from "./vendor/maplibre-gl.mjs";
 // web/maplibre_runtime.mts
 var fakeGpsPage = new URLSearchParams(location.search).get("fakegps") === "1";
 var fakeGps = fakeGpsPage ? await __vitePreload(() => import("./dev/fake_gps.mjs").then((mod) => mod.installFakeGps()), [], import.meta.url).catch(() => null) : null;
+var fakeGpsSending = () => fakeGps?.faking() ?? false;
 var modes = createModeRegistry([
 	basic_default,
 	simcity_default,
@@ -1827,7 +1828,7 @@ function appRideLogDeveloper(on) {
 				appRideLogAnswered = null;
 				appRideLogAsked = false;
 			}
-		}, sender.send, fakeGpsPage);
+		}, sender.send, fakeGpsSending);
 		log.setDeveloper(rideDeveloper);
 		appRideLogAnswered = sender.answered;
 		devRideLog = log;
@@ -3648,7 +3649,7 @@ if (!appBridge) {
 		__vitePreload(() => import("./user/dev_ride_log.mjs").then((m) => {
 			const log = m.browserRideLog(() => {
 				if (devRideLog === log) devRideLog = null;
-			}, void 0, fakeGpsPage);
+			}, void 0, fakeGpsSending);
 			if (rideDeveloperKnown) log.setDeveloper(rideDeveloper);
 			devRideLog = log;
 		}), [], import.meta.url).catch(() => {

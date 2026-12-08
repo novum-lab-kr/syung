@@ -90,7 +90,7 @@ function createRideLog(deps) {
 			t,
 			...infoFields(info),
 			...extra,
-			...deps.fakeGps ? { fakeGps: true } : {}
+			...deps.fakeGps?.() ? { fakeGps: true } : {}
 		};
 		if (kind !== "gps" && lastFix && t - lastFix.t < 15e3) Object.assign(event, {
 			lat: lastFix.lat,
@@ -335,7 +335,7 @@ function bridgeSender(post, wait = (run, ms) => {
 		}
 	};
 }
-function browserRideLog(forbidden, send = (url, init) => fetch(url, init), fakeGps = false) {
+function browserRideLog(forbidden, send = (url, init) => fetch(url, init), fakeGps = () => false) {
 	let storage = null;
 	try {
 		storage = localStorage;
