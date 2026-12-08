@@ -93,12 +93,18 @@ var KAKAO_SDK = {
 	src: "https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js",
 	integrity: "sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj"
 };
-var SHARE_IMAGE = "https://map.syung.novum-lab.com/share-og.png";
+var SHARE_IMAGE = "https://map.syung.novum-lab.com/share-og.gif";
+var SHARE_IMAGE_SIZE = {
+	width: 1200,
+	height: 630
+};
 function shareKakaoContent(url) {
 	return {
 		title: SHARE_TEXT.title,
 		description: SHARE_TEXT.text,
 		imageUrl: SHARE_IMAGE,
+		imageWidth: SHARE_IMAGE_SIZE.width,
+		imageHeight: SHARE_IMAGE_SIZE.height,
 		link: {
 			webUrl: url,
 			mobileWebUrl: url
@@ -116,4 +122,4 @@ function shareErrorText(status, code) {
 	if (code === "bad_request" || code === "too_large") return "이 길은 공유할 수 없어요.";
 	return "공유하지 못했어요. 잠시 뒤 다시 해 주세요.";
 }
-export { KAKAO_SDK, SHARE_ASK, SHARE_IMAGE, SHARE_LABEL, SHARE_ON_LABEL, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSmsBody, shareSmsHref, shareSpotKey, shareUntil };
+export { KAKAO_SDK, SHARE_ASK, SHARE_IMAGE, SHARE_IMAGE_SIZE, SHARE_LABEL, SHARE_ON_LABEL, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSmsBody, shareSmsHref, shareSpotKey, shareUntil };
