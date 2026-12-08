@@ -217,6 +217,7 @@ function useStickBottom(card: { current: ComponentRef<typeof View> | null }, ena
   const maxUp = frame ? frame.bottom - frame.top - barHeight : 0;
   // 붙을 때 단추 아래 끝 ~ 몸통(화면) 아래 끝 = gap. 홈바 자리(endPad)를 비워 두지 않고 단추를 홈바 바로 위까지 내린다 —
   // 홈바는 단추 줄 바탕 위에 겹쳐 그려지고(iOS 흔한 방식) 단추만 홈바와 안 겹친다. 홈바가 없거나 키보드로 올라간 시트(endPad 18)는 단추 줄 아래 여백 그대로.
+  // Android 는 HOME_BAR_TOP 0 · endPad 가 내비 줄 + 18 이라 단추가 늘 내비 줄 위 18 에 선다(키보드로 올라간 시트도 endPad 18 그대로).
   // (2026-12-02 사용자 「밑에 짤려보이는 부분 너무 비는데?」 → 「밑에까지 꽉 채워줄순없나?」 — 전에는 단추 아래로 반투명 12 + 덮개 34 의 빈 띠)
   const endPad = scroll?.endPad ?? 0;
   const gap = Math.max(BAR_PAD, endPad - HOME_BAR_TOP);
