@@ -8,11 +8,11 @@ import type { RideLegState } from './ride-along.mts';
 // startedMs: 「이 길로 출발」 누른 때(타고 가기 하나를 가리킨다 — 같은 타고 가기일 때만 남은 공유를 이어 간다 · 없으면 늘 새 타고 가기로 본다)
 export interface ShareRide { plan:{ arrives:string; legs:readonly unknown[] }; toName:string; fromName?:string | null; startedMs?:number }
 // hold: 폰이 살아 있다 — 서버가 이 자리를 HOLD_FOR(3분) 동안 시각으로 옮기지 않는다(2026-12-08 사용자 「폰이 살아 있으면 폰 따르기」 · 서버 #300).
-//  보내는 쪽이 보내는 본문은 늘 true(살아 있으니 보낸다) · 옛 서버는 이 칸을 읽지 않는다
-export interface ShareBody { to:string; from:string | null; plan:{ arrives:string; legs:readonly unknown[] }; leg:number; step:string; trainNo:string | null; hold:true }
+//  보내는 쪽 본문은 기본 true(살아 있으니 보낸다) · false 는 붙들기를 푸는 한 번(앱이 잠금 중 판정으로 holding(false) — ui/ride_share_send) · 옛 서버는 이 칸을 읽지 않는다
+export interface ShareBody { to:string; from:string | null; plan:{ arrives:string; legs:readonly unknown[] }; leg:number; step:string; trainNo:string | null; hold:boolean }
 
-export function shareBody(ride:ShareRide, state:RideLegState):ShareBody {
-  return { to: ride.toName, from: ride.fromName ?? null, plan: { arrives: ride.plan.arrives, legs: ride.plan.legs }, leg: state.leg, step: state.step, trainNo: state.trainNo, hold: true };
+export function shareBody(ride:ShareRide, state:RideLegState, hold = true):ShareBody {
+  return { to: ride.toName, from: ride.fromName ?? null, plan: { arrives: ride.plan.arrives, legs: ride.plan.legs }, leg: state.leg, step: state.step, trainNo: state.trainNo, hold };
 }
 // 공유 중이면 자리가 안 바뀌어도 이만큼마다 같은 자리를 다시 PUT(hold) — 서버 HOLD_FOR 180초 안에 두 번 놓쳐도 붙든다.
 //  화면이 숨어 JS 가 멈추면 이 알림도 멈추고, 3분 뒤 서버는 지금처럼 시각 · 실시간으로 넘긴다
