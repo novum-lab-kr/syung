@@ -200,7 +200,9 @@ function mixHex(ink: string, base: string, amount: number): string {
 // RN 에는 sticky 가 없어 시트 몸통 스크롤 값으로 직접 옮긴다: 카드 아래 끝(= 단추 줄 제자리 아래 끝)이 붙을 자리보다 밑이면 그만큼 위로,
 // 단 카드 위 끝을 넘지는 않는다(sticky 가 담는 칸 밖으로 못 나가는 것과 같다). 자리는 카드 크기 · 몸통 안쪽 크기가 바뀔 때마다 다시 잰다
 const BAR_PAD = tokens.space[3];   // 단추 줄 아래 안쪽 여백(styles.cardActsStuck paddingBottom)
-const HOME_BAR_TOP = 13;           // iOS 홈바 위 끝(화면 밑에서 8 · 굵기 5) — 홈바 자리(34)에서 이만큼 뺀 21 이 단추 아래 끝(홈바와 8 떨어짐)
+// iOS 홈바 위 끝(화면 밑에서 8 · 굵기 5) — 홈바 자리(34)에서 이만큼 뺀 21 이 단추 아래 끝(홈바와 8 떨어짐).
+// Android 는 아래 자리(3버튼 줄 48 · 제스처 손잡이 줄 24 남짓)가 통째로 내비 줄이라 빼지 않는다 — 빼면 단추가 내비 줄에 13 겹쳤다(2026-12-09)
+const HOME_BAR_TOP = Platform.OS === 'ios' ? 13 : 0;
 function useStickBottom(card: { current: ComponentRef<typeof View> | null }, enabled: boolean) {
   const scroll = useContext(SheetScrollContext);
   const [frame, setFrame] = useState<{ top: number; bottom: number } | null>(null);
