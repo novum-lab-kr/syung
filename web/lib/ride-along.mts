@@ -775,6 +775,41 @@ export const walkedToBoarding = ({goalM, stationM, exitM}:NearInput):boolean =>
 //  그 사이(역 근처지만 닿음 30m · 20m 는 아님)는 되돌리지 않는다 — 승강장으로 내려가는 중일 수 있다. 역 자리를 모르면 되돌리지 않는다
 export const farFromBoarding = ({goalM, stationM, exitM}:NearInput, accuracy:number):boolean =>
   stationM !== null && stationM - accuracy > LOST_NEAR_M && goalM - accuracy > EXIT_NEAR_M && (exitM === null || exitM - accuracy > EXIT_NEAR_M);
+
+// 탈 역 자리(다음 구간이 지하철일 때만 — 버스 · 없음이면 부르는 쪽이 null): station 역 한가운데(모르면 null) · exits 그 역 모든 출구(자료가 없으면 빈 목록)
+//  웹은 byId · exitsOf 로, 앱은 제 역 자료로 채운다 — 판정 규칙은 아래 두 함수 하나뿐(웹 ui/ride_along tick · 앱 잠금 중 판정이 같이 쓴다 · 2026-12-08 계획서 D1 A)
+export interface BoardingSpot { station:LngLat | null; exits:readonly LngLat[] }
+// 지금 자리에서 탈 역 한가운데 · 가장 가까운 출구까지(m — 모르면 null)
+export const boardingAway = (spot:LngLat, boarding:BoardingSpot | null):{ stationM:number | null; exitM:number | null } =>
+  boarding ? {stationM: boarding.station ? metres(spot, boarding.station) : null, exitM: nearestM(spot, boarding.exits)} : {stationM: null, exitM: null};
+
+// 걷기 단계 한 번 보기(1초마다 · 위치를 받을 때마다): 다음(기다리기)으로 넘길까
+//  spot: 지금 위치(받은 지 30초 안 — 아니면 null) · last: 마지막으로 받은 위치와 받은 시각 ms(없으면 null) · path: 이 걷기 길(2점 미만이면 판정 없음)
+//  hasNext: 다음 탈 것이 있나(없으면 마지막 걷기 — 목적지 30m DEST_NEAR_M) · boarding: 다음이 지하철이면 탈 역 자리 · nearSince: 가까이 들어온 때(0 = 아님)
+//  advance 는 넘길 때만: why 'near'(가까이 5초 NEAR_HOLD_MS 머묾) — leftM 는 지금 자리에서 길 끝 · 가까운 출구 중 짧은 곳(부르는 쪽이 길 따라 남은 것과 작은 쪽을 쓴다)
+//   · why 'lost'(지하로 들어가 위치가 30초 끊김 · lostUnderground) — leftM 0, atMs 마지막 위치를 받은 때(승강장 시간을 그때부터)
+//  안 넘기면 nearSince 만 돌려준다(위치 · 길이 없으면 받은 값 그대로 — 그때 시각으로 끝내기 · 서 있음은 부르는 쪽 몫)
+export interface WalkJudgeInput { spot:LngLat | null; last:{ spot:LngLat; t:number } | null; path:readonly LngLat[]; hasNext:boolean; boarding:BoardingSpot | null; nearSince:number; nowMs:number }
+export type WalkJudge = { advance:false; nearSince:number } | { advance:true; why:'near' | 'lost'; leftM:number; atMs:number };
+export function walkStepJudge({spot, last, path, hasNext, boarding, nearSince, nowMs}:WalkJudgeInput):WalkJudge {
+  if (path.length < 2) return {advance: false, nearSince};
+  if (!spot) {
+    if (!last) return {advance: false, nearSince};
+    const {stationM, exitM} = boardingAway(last.spot, boarding);
+    return lostUnderground({nowMs, lastFixMs: last.t, stationM, exitM}) ? {advance: true, why: 'lost', leftM: 0, atMs: last.t} : {advance: false, nearSince};
+  }
+  const goalM = metres(spot, path[path.length - 1]!), {stationM, exitM} = boardingAway(spot, boarding);
+  if (!(hasNext ? walkedToBoarding({goalM, stationM, exitM}) : goalM <= DEST_NEAR_M)) return {advance: false, nearSince: 0};
+  const since = nearSince || nowMs;
+  return nowMs - since >= NEAR_HOLD_MS ? {advance: true, why: 'near', leftM: Math.min(goalM, exitM ?? Infinity), atMs: nowMs} : {advance: false, nearSince: since};
+}
+
+// 기다리기 중 아직 탈 역에 있나(farFromBoarding 의 반대): goal 은 바로 앞 걷기 길 끝(정한 출구) · accuracy 위치 오차 m
+//  역 자리를 모르면 있다고 본다(되돌리지 않는다). 웹은 시각으로 들어온 기다리기를 걷기로 되돌릴 때, 앱은 잠금 중 「아직 이 자리」를 맡길 때 쓴다
+export const waitStillHere = (spot:LngLat, goal:LngLat, boarding:BoardingSpot | null, accuracy:number):boolean => {
+  const {stationM, exitM} = boardingAway(spot, boarding);
+  return !farFromBoarding({goalM: metres(spot, goal), stationM, exitM}, accuracy);
+};
 // (가까워서 · 지하로 들어가 끊겨서 기다리기로 넘기면 남은 길은 0 으로 보고 승강장 90초만 그때부터 센다 — 2026-11-07 사용자 결정. 넘긴 자리의 남은 길은
 //  길 밖 위치를 길 위로 비춘 값이라 역 앞에서도 100m 넘게 남아 「걸어서 2분」 · 열차 놓침으로 보였다)
 
