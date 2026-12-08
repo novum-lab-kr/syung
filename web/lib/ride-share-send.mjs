@@ -24,7 +24,7 @@ function readShareSaved(raw, nowS) {
 	}
 	if (!row || typeof row !== "object") return null;
 	const { url, expiresAt, startedMs } = row;
-	if (typeof url !== "string" || !/^https:\/\/[^\s]+\/s\/[A-Za-z0-9_-]{22}$/.test(url)) return null;
+	if (typeof url !== "string" || !/^https:\/\/[^\s]+\/(?:share|s)\/[A-Za-z0-9_-]{22}$/.test(url)) return null;
 	if (typeof expiresAt !== "number" || !Number.isFinite(expiresAt) || expiresAt <= nowS) return null;
 	return {
 		url,
