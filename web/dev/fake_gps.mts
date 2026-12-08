@@ -1,5 +1,5 @@
 // 개발 도구: 가짜 GPS — PC 브라우저에서 타고 가기(탑승 판정 · 바로잡기 창구)를 가짜 위치로 시험한다(2026-11-26 사용자 요청)
-// 주소에 ?fakegps=1 이 있을 때만 본체가 이 파일을 받아 붙인다(운영 · 폰에서도 · 앱 지도 #app 도 — 앱 개발자 모드) — 그 페이지의 타고 가기 기록은 사건마다 fakeGps:true 를 실어 보낸다(user/dev_ride_log.mts · 2026-12-03)
+// 주소에 ?fakegps=1 이 있을 때만 본체가 이 파일을 받아 붙인다(운영 · 폰에서도 · 앱 지도 #app 도 — 앱 개발자 모드) — 패널이 켜져 가짜 위치를 보내는 동안 쌓인 타고 가기 기록 사건에만 fakeGps:true 를 싣는다(faking · user/dev_ride_log.mts · 2026-12-08)
 // navigator.geolocation 을 감싼다 — 가짜를 끄면 진짜 GPS 그대로, 켜면 진짜 watch 를 끊고 이 패널이 정한 위치를 1초마다 보낸다
 //  ① 지도를 눌러 내 위치 옮기기 ② 지금 타고 가기 경로를 따라 재생(걷기 → 승강장 → 그 열차 따라) ③ 지하(같은 좌표 되풀이) ④ 위치 끊김(오류) · 정확도(m)
 // 고르기 · 셈(alongPath)은 Node 시험이 부른다 — 모듈을 읽을 때 브라우저 것을 만지지 않는다(installFakeGps 를 불러야 바꿔 끼운다)
@@ -40,7 +40,8 @@ export const alightNow = (trainSpot:LngLat | null, alightSpot:LngLat | null):boo
 interface Watch { ok:PositionCallback; fail:PositionErrorCallback | null | undefined; options:PositionOptions | undefined; realId:number | null }
 
 // navigator.geolocation 을 바꿔 끼우고 패널을 붙일 창구를 돌려준다(진짜가 없으면 null)
-export function installFakeGps():{ mount(deps:FakeGpsDeps):void } | null {
+// faking: 지금 가짜 위치를 보내는 중인가(패널 켬 — 끄면 진짜 GPS 그대로 넘긴다)
+export function installFakeGps():{ mount(deps:FakeGpsDeps):void; faking():boolean } | null {
   const real = navigator.geolocation;
   if (!real) return null;
   const watches = new Map<number, Watch>();
@@ -95,7 +96,7 @@ export function installFakeGps():{ mount(deps:FakeGpsDeps):void } | null {
     }
   };
 
-  return {mount(deps) {
+  return {faking: () => on, mount(deps) {
     // ---- 재생: 타고 가기의 지금 단계를 보고 자리를 정한다(열차는 실제 시각대로 · 배속은 걷기 · 버스만)
     let playing = false, speed = 1, legIndex = -1, walkedM = 0, off = false, note = '';
     // 이 구간의 길 — 구간에 들어설 때 한 번 정해 둔다(지금 자리에서 곧은 선을 매 틱 다시 그으면 누적 거리가 겹쳐 더해진다)

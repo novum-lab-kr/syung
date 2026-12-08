@@ -5,7 +5,8 @@
 // 사건 모양은 서버 services/debug.py clean_event(디버깅 기록과 같은 칸 + judge{state} · answer{answer}) — 서버가 source "map" 을 붙인다.
 // 본체가 지도를 다 그린 뒤 이 파일을 받아 하나만 만들고, 개발자 회원인지는 user/account.mts 가 알려 준다(setDeveloper) — 개발자만 센서 권한을 묻고 [탔음] [안 탔음] 을 보인다.
 // 앱 지도 모드(2026-12-03)는 앱이 다리 rideLogDeveloper 로 개발자라고 알릴 때 만들고, 보내기만 앱에 맡긴다(bridgeSender — 웹뷰는 운영에 POST 를 못 하고 토큰도 없다).
-// 가짜 GPS 화면(?fakegps=1 · 앱 개발자 모드 — 2026-12-03 사용자 「가짜 표시 붙여서 남겨줘」)도 기록하되 사건마다 fakeGps:true 를 싣는다(서버가 탑승에 그 표시를 붙인다). 실제 GPS 기록에는 싣지 않는다.
+// 가짜 GPS 로 탄 기록(2026-12-03 사용자 「가짜 표시 붙여서 남겨줘」)도 기록하되 사건마다 fakeGps:true 를 싣는다(서버가 탑승에 그 표시를 붙인다). 실제 GPS 기록에는 싣지 않는다.
+//  표시는 사건을 쌓는 그 순간 가짜 GPS 패널이 켜져 가짜 위치를 보내는 중일 때만 — ?fakegps=1 페이지여도 패널이 꺼져 있으면 진짜 위치라 싣지 않는다(2026-12-08 #294 조사 · 진짜 탑승에 붙던 것)
 // 브라우저 것(저장소 · fetch · 시계 · 센서)은 넘겨받아 Node 시험이 그대로 돌린다.
 
 export type RideLogMode = 'subway' | 'bus';
@@ -84,7 +85,7 @@ export interface RideLogDeps {
   askMotion:(() => Promise<string>) | null;
   listenMotion:((on:(event:MotionLike) => void) => () => void) | null;
   forbidden?():void;   // 401 · 403 — 서버가 개발자 회원만 받는다. 기록을 그만둔다
-  fakeGps?:boolean;   // 가짜 GPS 화면 — 쌓는 사건마다 fakeGps:true
+  fakeGps?:() => boolean;   // 지금 가짜 위치를 보내는 중인가(가짜 GPS 패널 켬) — 참인 동안 쌓는 사건에 fakeGps:true
 }
 
 export function createRideLog(deps:RideLogDeps):RideLog {
@@ -99,7 +100,7 @@ export function createRideLog(deps:RideLogDeps):RideLog {
 
   function push(kind:string, info:RideLogInfo, extra:Record<string, unknown> = {}) {
     if (!ride || stopped || !developer) return;
-    const t = deps.now(), event:RideLogEvent = {kind, mode: info.mode, ride, t, ...infoFields(info), ...extra, ...(deps.fakeGps ? {fakeGps: true} : {})};
+    const t = deps.now(), event:RideLogEvent = {kind, mode: info.mode, ride, t, ...infoFields(info), ...extra, ...(deps.fakeGps?.() ? {fakeGps: true} : {})};
     // 센서 · 판정 · 정답에도 15초 안의 마지막 위치를 붙인다(디버깅 기록과 같게 — 지하에서 위치가 끊긴 때를 알 수 있게)
     if (kind !== 'gps' && lastFix && t - lastFix.t < GPS_KEEP_MS) Object.assign(event, {lat: lastFix.lat, lng: lastFix.lng, acc: lastFix.acc});
     queue.push(event);
@@ -247,9 +248,9 @@ export function bridgeSender(post:(id:string, events:unknown[]) => void, wait:(r
   };
 }
 
-// 브라우저에 붙인 기록기(본체가 하나만 만든다). forbidden: 401 · 403 이면 본체에서 떼어 낸다 · send: 앱 지도 모드는 bridgeSender 의 send(없으면 fetch) · fakeGps: 가짜 GPS 화면
+// 브라우저에 붙인 기록기(본체가 하나만 만든다). forbidden: 401 · 403 이면 본체에서 떼어 낸다 · send: 앱 지도 모드는 bridgeSender 의 send(없으면 fetch) · fakeGps: 지금 가짜 위치를 보내는 중인가(가짜 GPS 패널 켬)
 type AskingMotion = typeof DeviceMotionEvent & { requestPermission?:() => Promise<string> };
-export function browserRideLog(forbidden?:() => void, send:RideLogDeps['send'] = (url, init) => fetch(url, init), fakeGps = false):RideLog {
+export function browserRideLog(forbidden?:() => void, send:RideLogDeps['send'] = (url, init) => fetch(url, init), fakeGps:() => boolean = () => false):RideLog {
   let storage:RideLogDeps['storage'] = null;
   try { storage = localStorage; } catch { /* 막힌 저장소: 메모리에만 */ }
   const hasMotion = typeof DeviceMotionEvent !== 'undefined', ask = hasMotion ? (DeviceMotionEvent as AskingMotion).requestPermission : undefined;
