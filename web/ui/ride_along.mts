@@ -144,6 +144,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   let noLocation = false;   // 이번 타고 가기에서 위치를 못 쓰게 됐다(위치가 다시 오면 풀린다)
   locationRefused(() => { if (!ride || noLocation) return; noLocation = true; draw(); });
   const knownFix = () => fix && fixWatch && geolocate._watchState !== 'OFF' ? fix.spot : freshFix();
+  // 새 위치가 끊긴 것이 「서 있음」인가(걷기를 시각으로 끝내지 않는다 — tick): 화면이 보이고 · 켜진 위치 받기에서 위치를 받았고 · 위치 받기가 꺼지거나 오류가 아니다
+  const standingStill = () => !!fix && fixWatch && !noLocation && !document.hidden && geolocate._watchState !== 'OFF' && !geolocate._watchState.endsWith('ERROR');
   // 출발 · 이어 가기 때 옮긴 자리(위치가 아직 없을 때의 걷는 길 처음 — 그 단계 동안만 · repad 가 새 패딩으로 다시 맞춘다)
   let aim:{ at:number; spot:LngLat } | null = null;
   // 내림 판정(2026-11-26 — 중화에서 내렸는데 계속 열차를 따라감): 지금 타는 구간 · 열차마다 따로 센다(구간 · 열차가 바뀌면 처음부터)
@@ -407,6 +409,10 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
         if (fix && path.length >= 2) {
           const {stationM, exitM} = boardingAway(fix.spot, next);
           if (lostUnderground({nowMs, lastFixMs: fix.t, stationM, exitM})) { ride.leftM = 0; advance(fix.t); return; }
+          // 서 있음: 화면이 보이고 위치 받기가 켜져(오류 아님) 이번에 위치를 받았으면 새 위치가 안 와도 마지막 위치에 서 있는 것 — 시각으로 끝내지 않는다
+          //  (브라우저는 움직이지 않으면 새 위치를 몇 분씩 안 준다 — 먹골에서 600 m 앞에 서 있는데 「승강장 도착」 · 2026-12-08 사용자 결정 A)
+          //  시각으로 끝내기는 위치가 없을 때(거부 · 꺼짐 · 오류 · 아직 못 받음)와 화면이 숨은 동안만
+          if (standingStill()) { draw(); return; }
         }
         if (walkOverByTime(ride.legs, current.leg, now, ride.arrives, since)) advance(); else draw();
         return;
