@@ -26,7 +26,8 @@ const CHARACTERS: Record<string, ImageSourcePropType> = {
 };
 // 걷는 동안 = 지도 내 위치 단추 자리(앱 지도 카드 top 14 · 웹 .rg-end-map right 10) · 탄 동안 = 풍경 그림 바로 아래 12 · right 12(웹 .rg-end)
 const END_TOP_MAP = 14, END_RIGHT_MAP = 10, END_BELOW_SCENERY = 12, END_RIGHT_RIDE = 12;
-// 위치 공유 단추(2026-12-05 사용자 확정 — 계획서 「보내는 쪽 공유 단추 자리」): 탄 동안 = 풍경 그림 오른쪽 위(웹 d2 · 상태 표시줄 아래 12 · right 12),
+// 위치 공유 단추(2026-12-05 사용자 확정 — 계획서 「보내는 쪽 공유 단추 자리」): 탄 동안 = 풍경 그림 오른쪽 위(웹 d2 · 풍경 위 끝에서 12 · right 12 —
+//  앱 카드는 머리 줄 아래에서 시작해 상태 표시줄 여백을 더하지 않는다. 더하면 풍경 가운데로 내려온다 · 2026-12-07 사용자),
 // 걷는 동안 = 끝내기 단추 바로 아래 같은 크기(옆에 붙이지 않는다 — 사용자 「안내종료 아이콘 아래로」) · 사이 8
 const SHARE_TOP_SCENERY = 12, SHARE_BELOW_END = 8;
 const CARD_BOTTOM = 116;   // 웹 .rg-stack bottom: 카드는 화면 아래에서 116px 위 — 그 밑에 캐릭터가 선다
@@ -114,7 +115,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
           <RideEndIcon size={20} color={theme.color.ink} gapColor={theme.color.paper} />
         </Pressable>
       ) : null}
-      {!ending ? <ShareButton top={info ? insets.top + SHARE_TOP_SCENERY : endTop + 44 + SHARE_BELOW_END} right={endRight} /> : null}
+      {!ending ? <ShareButton top={info ? SHARE_TOP_SCENERY : endTop + 44 + SHARE_BELOW_END} right={endRight} /> : null}
       <View pointerEvents="box-none" style={[styles.stack, { bottom }]} onLayout={onStack}>
         <View pointerEvents="box-none" style={{ width: cardWidth, alignSelf: 'center' }}>
           {!view.following ? (
