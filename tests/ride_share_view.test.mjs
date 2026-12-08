@@ -191,3 +191,37 @@ test('슝 앱 받기 — 기기에 맞는 스토어 · 빈 주소는 단추 없�
   assert.equal(none.soon, '앱 출시 예정 · 지금은 웹에서 쓸 수 있어요');
   assert.equal(none.web.href, '/');
 });
+
+// 경로 전체 legs(계약 2026-12-08 syung-be p25k): 건대입구에서 2호선 갈아탄 뒤 역까지 · 지나온 구간 · 도착 · 옛 서버(칸 없음 · [])
+const SEVEN = ['먹골', '중화', '상봉', '면목', '사가정', '용마산', '중곡', '군자', '어린이대공원', '건대입구'];
+const leg = (line, stations, status) => ({ line, vehicle: 'subway', from: stations[0], to: stations.at(-1), stations, status });
+test('경로 전체 legs — 걷는 중에도 갈아탄 뒤 구간 역까지 · 버스 · 모르는 역은 한 줄', () => {
+  const walk = {
+    ...RIDE, status: 'walk', to: '프라임빌딩', line: null, train: null, now: null, next: null, stopsLeft: null, stations: null, live: false,
+    board: { station: '먹골', line: '7호선', vehicle: 'subway', stations: SEVEN }, transfer: { station: '건대입구', line: '2호선', vehicle: 'subway' },
+  };
+  // 옛 서버(legs 없음)는 지금까지처럼 「2호선 갈아타기」 한 줄에서 끝난다
+  assert.equal(lineup(shareCard(read(walk), INPUT).info.list), `*출발 ┊ ${SEVEN.join(' ').replace('건대입구', '건대입구(off)')} ┊ [2호선 갈아타기] ┊ 프라임빌딩(도착)`);
+  assert.equal(lineup(shareCard(read({ ...walk, legs: [] }), INPUT).info.list), lineup(shareCard(read(walk), INPUT).info.list), '[] 도 옛 길');
+  const legs = [leg('7호선', SEVEN, 'later'), leg('2호선', ['건대입구', '성수'], 'later')];
+  const view = shareCard(read({ ...walk, legs }), INPUT).info.list;
+  assert.equal(lineup(view), `*출발 ┊ ${SEVEN.join(' ').replace('건대입구', '건대입구(off)')} ┊ 건대입구 성수(여기서 내려요) ┊ 프라임빌딩(도착)`);
+  assert.equal(view.walking, true);
+  assert.equal(view.note, '먹골역까지 걷는 중');
+  // 갈아타며 걷는 중(지나온 7호선 · 아직 버스) — 새싹이는 지나온 구간 끝 아래 점선에 · 역 모르는 버스는 한 줄
+  const bus = { line: '472', vehicle: 'bus', from: '성수역', to: '뚝섬', stations: null, status: 'later' };
+  const between = shareCard(read({ ...walk, board: { station: '성수역', line: '472', vehicle: 'bus', stations: null }, transfer: null, legs: [leg('7호선', ['상봉', '면목'], 'done'), bus] }), INPUT).info.list;
+  assert.equal(lineup(between), '출발 ┊ 상봉 *면목 ┊ [472번 성수역 → 뚝섬] ┊ 프라임빌딩(도착)');
+});
+test('경로 전체 legs — 타는 중(지나온 구간 · 지금 구간 · 남은 구간) · 도착(모두 지나옴)', () => {
+  const ride = { ...RIDE, line: '2호선', stations: ['건대입구', '성수', '뚝섬'], now: '성수', next: '뚝섬', stopsLeft: 1, transfer: null, legs: [leg('7호선', ['상봉', '면목', '건대입구'], 'done'), leg('2호선', ['건대입구', '성수', '뚝섬'], 'now')] };
+  assert.equal(lineup(shareCard(read(ride), INPUT).info.list), '출발 ┊ 상봉 면목 건대입구 ┊ 건대입구 *성수 뚝섬(여기서 내려요) ┊ 잠실(도착)');
+  // 지금 구간 뒤에 남은 구간이 있으면 내릴 역은 갈아타는 곳(기본 표) · 남은 구간 끝이 마지막 내리는 곳
+  const more = { ...ride, legs: [...ride.legs, leg('3호선', ['교대', '남부터미널'], 'later')] };
+  assert.equal(lineup(shareCard(read(more), INPUT).info.list), '출발 ┊ 상봉 면목 건대입구 ┊ 건대입구 *성수 뚝섬(off) ┊ 교대 남부터미널(여기서 내려요) ┊ 잠실(도착)');
+  const arrived = shareCard(read({ ok: true, status: 'arrived', name: '민지', arrivedAt: null, legs: [leg('7호선', ['상봉', '면목', '건대입구'], 'done'), leg('2호선', ['건대입구', '성수'], 'done')] }), INPUT).info.list;
+  assert.equal(lineup(arrived), '출발 ┊ 상봉 면목 건대입구 ┊ 건대입구 성수 ┊ *도착');
+  // 한 구간이라도 모양이 틀리면 legs 를 버리고 옛 길로(빠진 구간을 모른 채 잇지 않는다)
+  assert.equal(read({ ...ride, legs: [leg('7호선', ['상봉', '면목'], 'done'), { line: '2호선', status: 'now' }] }).legs, null);
+  assert.equal(read({ ...ride, legs: [{ ...leg('2호선', ['건대입구', '성수'], 'gone') }] }).legs, null);
+});
