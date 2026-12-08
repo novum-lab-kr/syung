@@ -213,6 +213,35 @@ test('붙들기 — hold PUT 을 보내는 중에 풀면 끝난 뒤 hold:false �
   } finally { sender.ended(true); }
 });
 
+// 리뷰 #304: POST 에 실은 hold 와 답이 온 뒤의 붙들기가 다르면 같은 자리여도 지금 붙들기로 바로 다시 보낸다
+//  (안 그러면 서버가 POST 의 hold 대로 1분 더 간다 — 다시 붙들었는데 시각으로 넘어가거나, 풀었는데 그대로 붙든다)
+async function postGated(holdBefore, holdDuring) {
+  const expiresAt = later();
+  let open = null;
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const slow = async (url, init) => { if (init.method === 'POST') await new Promise(done => { open = done; }); return fetch(url, init); };
+  const sender = createRideShareSend({ fetch: slow, store: fakeStore(), askLogin: () => {} });
+  try {
+    sender.holding(holdBefore);
+    sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+    await settle();
+    sender.press();
+    const started = sender.start();
+    await settle();
+    sender.holding(holdDuring);   // POST 답 전에 바뀜
+    open(); await started; await settle();
+    return calls.filter(call => call.method === 'POST' || call.method === 'PUT').map(call => [call.method, call.body.hold]);
+  } finally { sender.ended(true); }
+}
+
+test('붙들기 — 푼 채 공유를 만드는 중(POST 답 전)에 다시 붙들면 만든 뒤 같은 자리를 hold:true 로 바로 PUT', async () => {
+  assert.deepEqual(await postGated(false, true), [['POST', false], ['PUT', true]]);
+});
+
+test('붙들기 — 붙든 채 공유를 만드는 중에 풀면 만든 뒤 hold:false 를 한 번만 PUT', async () => {
+  assert.deepEqual(await postGated(true, false), [['POST', true], ['PUT', false]]);
+});
+
 test('로그인 안 했으면 로그인 팝업', async () => {
   const asked = [];
   const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 401, body: { error: { code: 'login', message: '' } } }] });

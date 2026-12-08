@@ -194,7 +194,8 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
         if (gone() || !ride || !spot) { giveUp(); return; }   // 보내지 않는다
         const hold = holdOn, answer = await call('POST', shareBody(ride, spot, hold)), made = answer.status === 201 ? readShareMade(answer.body) : null;
         if (gone() || !ride || !spot) { if (made) await call('DELETE'); giveUp(); return; }   // 새 길을 켜지 않은 채 공유하지 않게
-        if (made) { if (!hold) release = 'sent'; warmKakao(); sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(); return; }
+        // POST 에 실은 hold 와 지금 붙들기가 다르면(답을 기다리는 사이 holding 이 바뀜) 같은 자리여도 지금 붙들기로 바로 다시 보낸다(리뷰 #304)
+        if (made) { if (!hold && !holdOn) release = 'sent'; warmKakao(); sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(hold !== holdOn); return; }
         if (answer.code === 'login' || answer.status === 401) { set({ stage: 'off', open: false }); askLogin('로그인하면 위치를 공유할 수 있어요'); return; }
         if (answer.code === 'not_found') enabled = false;   // 기능이 꺼졌다 — 창은 안내를 보여 주고, 닫으면 단추도 없다
         set({ stage: 'off', shown: shownNow(), note: shareErrorText(answer.status, answer.code) });
