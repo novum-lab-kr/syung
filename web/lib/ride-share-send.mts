@@ -96,11 +96,17 @@ export const KAKAO_SDK = {
   integrity: 'sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj',
 } as const;
 // 피드 content(SDK 규칙: link 필수 · title · imageUrl · description 고름) — 글은 휴대폰 공유 창과 같은 SHARE_TEXT · 그림은 받는 화면 share.html og:image 와 같게
-//  그림은 이 레포 web/share-og.png(1200×630 · 3안 도착 안내판) — 지도 주소에 올라간다(카카오 콘솔에 등록된 도메인)
-export const SHARE_IMAGE = 'https://map.syung.novum-lab.com/share-og.png';
-export interface KakaoFeedContent { title:string; description:string; imageUrl:string; link:{ webUrl:string; mobileWebUrl:string } }
+//  그림은 이 레포 web/share-og.gif(1200×630 · 3안 도착 안내판 — 글자가 쓸려 나갔다 로고 쪽에서 휙 날아와 박히는 움직이는 그림 · 무한 반복)
+//  — 지도 주소에 올라간다(카카오 콘솔에 등록된 도메인). 2026-12-08 사용자 선택 「원래 B」. 첫 장면은 정지 그림 share-og.png 와 거의 같다(움직임을 안 보여 주는 곳은 첫 장면만 보인다)
+//  share-og.png 는 지우지 않는다 — 이미 보낸 카드 · 미리보기가 그 주소를 가리킨다. 그림을 바꿀 땐 새 이름으로(카톡 · 문자 미리보기 캐시 · ?v= 금지)
+export const SHARE_IMAGE = 'https://map.syung.novum-lab.com/share-og.gif';
+// 그림 크기(web/share-og.gif 실제 크기 · share.html og:image:width · height 와 같게 — 그림을 바꾸면 셋 다)
+//  카카오 카드는 크기를 안 주면 가운데만 거의 정사각으로 잘라 보여 준다(2026-12-08 실기기 — 글자 양 끝 · 「슝」 잘림).
+//  크기를 주면 그 비율로 보여 준다 — 카카오 문서 비율 범위 가로:세로 2:1 ~ 3:4(1200×630 ≈ 1.9:1 은 안)
+export const SHARE_IMAGE_SIZE = { width: 1200, height: 630 } as const;
+export interface KakaoFeedContent { title:string; description:string; imageUrl:string; imageWidth:number; imageHeight:number; link:{ webUrl:string; mobileWebUrl:string } }
 export function shareKakaoContent(url:string):KakaoFeedContent {
-  return { title: SHARE_TEXT.title, description: SHARE_TEXT.text, imageUrl: SHARE_IMAGE, link: { webUrl: url, mobileWebUrl: url } };
+  return { title: SHARE_TEXT.title, description: SHARE_TEXT.text, imageUrl: SHARE_IMAGE, imageWidth: SHARE_IMAGE_SIZE.width, imageHeight: SHARE_IMAGE_SIZE.height, link: { webUrl: url, mobileWebUrl: url } };
 }
 
 // 「18:42」(24시간)

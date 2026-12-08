@@ -332,14 +332,34 @@ test('문자 단추: 안내 글 + 링크를 본문으로 채운 sms: 주소(받�
   assert.ok(!/[\s&?]/.test(href.slice('sms:?&body='.length)), '본문 안 띄어쓰기 · & · ? 는 감싼다');
 });
 
+test('카카오톡 카드 그림 크기는 web/share-og.gif 실제 크기 · share.html og 크기와 같고 카카오 비율 범위(2:1 ~ 3:4) 안', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { SHARE_IMAGE, SHARE_IMAGE_SIZE } = await import('../web/lib/ride-share-send.mts');
+  assert.ok(SHARE_IMAGE.endsWith('/share-og.gif'));
+  // GIF 머리: 'GIF89a' 다음 2바이트씩 폭 · 높이(little endian)
+  const gif = readFileSync(new globalThis.URL('../web/share-og.gif', import.meta.url));
+  assert.equal(gif.toString('ascii', 0, 6), 'GIF89a');
+  assert.deepEqual({ width: gif.readUInt16LE(6), height: gif.readUInt16LE(8) }, { ...SHARE_IMAGE_SIZE });
+  // 이미 보낸 카드 · 미리보기가 가리키는 옛 정지 그림도 남아 있어야 한다
+  const png = readFileSync(new globalThis.URL('../web/share-og.png', import.meta.url));
+  assert.equal(png.toString('ascii', 12, 16), 'IHDR');
+  const page = readFileSync(new globalThis.URL('../web/share.html', import.meta.url), 'utf8');
+  assert.ok(page.includes(`<meta property="og:image" content="${SHARE_IMAGE}">`));
+  assert.ok(page.includes('<meta property="og:image:type" content="image/gif">'));
+  assert.ok(page.includes(`<meta property="og:image:width" content="${SHARE_IMAGE_SIZE.width}">`));
+  assert.ok(page.includes(`<meta property="og:image:height" content="${SHARE_IMAGE_SIZE.height}">`));
+  const ratio = SHARE_IMAGE_SIZE.width / SHARE_IMAGE_SIZE.height;
+  assert.ok(ratio <= 2 && ratio >= 3 / 4, `비율 ${ratio}`);
+});
+
 test('카카오톡: 서버가 키를 줄 때만 단추 · 창을 열면 SDK 를 미리 받고 누르면 링크 카드를 보낸다', async t => {
-  const { shareKakaoContent, SHARE_IMAGE, SHARE_TEXT } = await import('../web/lib/ride-share-send.mts');
+  const { shareKakaoContent, SHARE_IMAGE, SHARE_IMAGE_SIZE, SHARE_TEXT } = await import('../web/lib/ride-share-send.mts');
   const LEG = { leg: 0, step: 'walk', trainNo: null };
   assert.equal(readShareMine({ enabled: true, share: null, kakaoKey: 'k' }).kakaoKey, 'k');
   assert.equal(readShareMine({ enabled: true, share: null, kakaoKey: '' }).kakaoKey, null);
   assert.equal(readShareMine({ enabled: true, share: null }).kakaoKey, null);
   const link = 'https://syung.novum-lab.com/s/AbCdEfGhIjKlMnOpQrSt_-';
-  assert.deepEqual(shareKakaoContent(link), { title: SHARE_TEXT.title, description: SHARE_TEXT.text, imageUrl: SHARE_IMAGE, link: { webUrl: link, mobileWebUrl: link } });
+  assert.deepEqual(shareKakaoContent(link), { title: SHARE_TEXT.title, description: SHARE_TEXT.text, imageUrl: SHARE_IMAGE, imageWidth: SHARE_IMAGE_SIZE.width, imageHeight: SHARE_IMAGE_SIZE.height, link: { webUrl: link, mobileWebUrl: link } });
 
   const expiresAt = Date.now() / 1000 + 3600, sent = [], loads = [];
   const { fetch } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null, kakaoKey: 'jskey' } }], POST: [{ status: 201, body: { url: link, expiresAt } }], PUT: [{ status: 200, body: {} }] });
