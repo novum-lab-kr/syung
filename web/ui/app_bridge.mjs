@@ -1,4 +1,10 @@
 var appNoticeLift = (sheet, route) => Math.max(sheet ? sheet + 8 : 0, route);
+var INSET_SIDES = [
+	"top",
+	"bottom",
+	"left",
+	"right"
+];
 var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 var isId = (value) => typeof value === "string" && value.length > 0;
@@ -157,6 +163,26 @@ function parseAppMessage(raw, facts) {
 					bottom: data.bottom
 				}
 			};
+		case "setInsets": {
+			const insets = {
+				top: 0,
+				bottom: 0,
+				left: 0,
+				right: 0
+			};
+			for (const side of INSET_SIDES) {
+				const value = data[side];
+				if (!isNumber(value) || value < 0) return bad(`${side} 는 0 이상의 수(화면 px · top · bottom · left · right 다)`);
+				insets[side] = value;
+			}
+			return {
+				ok: true,
+				command: {
+					type,
+					insets
+				}
+			};
+		}
 		case "watchTrain":
 		case "followTrain":
 			if (!isId(data.id)) return bad("id 는 trainTap 의 train.id");
@@ -400,6 +426,9 @@ function run(actions, command, reply) {
 			return;
 		case "setPadding":
 			need(actions.setPadding, command.type).call(actions, command.bottom);
+			return;
+		case "setInsets":
+			need(actions.setInsets, command.type).call(actions, command.insets);
 			return;
 		case "watchTrain":
 			need(actions.watchTrain, command.type).call(actions, command.id);

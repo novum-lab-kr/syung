@@ -2713,6 +2713,10 @@ function appActions() {
 				duration: 300
 			});
 		},
+		setInsets: (insets) => {
+			const root = document.documentElement.style;
+			for (const [side, px] of Object.entries(insets)) root.setProperty(`--app-inset-${side}`, `${px}px`);
+		},
 		watchTrain: (id) => {
 			clearInterval(watchTimer);
 			sheetUI.sheetTrain = id;
