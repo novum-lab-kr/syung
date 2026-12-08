@@ -22,7 +22,7 @@ export interface ShareArrived { ok:true; status:'arrived'; name:string; arrivedA
 export interface ShareEnded { ok:true; status:'ended' }
 export type ShareReply = ShareTracking | ShareArrived | ShareEnded;
 
-// 받는 화면 페이지(share.html · share_page)의 주소: /share/<번호>(새) · /s/<번호>(옛 링크 — 서버가 아직 이 모양으로 보낸다)
+// 받는 화면 페이지(share.html · share_page)의 주소: /share/<번호>(새) · /s/<번호>(옛 링크 — 이미 보낸 것도 계속 열린다)
 // 번호는 서버 secrets.token_urlsafe(16) = 22자(Caddyfile.example @share_page · index.html 의 옛 #share= 넘기기와 같은 모양)
 const SHARE_PATH = /^\/(share|s)\/([^/]*)\/?$/, SHARE_ID = /^[A-Za-z0-9_-]{22}$/;
 export const sharePagePath = (id:string) => `/share/${id}`;
