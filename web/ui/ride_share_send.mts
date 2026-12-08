@@ -2,10 +2,13 @@
 // 상태(꺼짐 · 묻는 중 · 만드는 중 · 공유 중)와 서버 요청만 — 그리기는 components/ride_share.tsx(이 상태를 구독한다), 셈 · 글은 lib/ride-share-send.mts.
 // 본체가 타고 가기 엔진의 이어 가기 기록(ride) · 지금 자리(leg) · 끝냄(ended)을 넘긴다. 앱 지도 모드 · 공유 받는 화면에서는 만들지 않는다(앱은 앱이 보낸다).
 //  - 공유 중이면 자리(구간 · 단계 · 붙든 열차)나 길이 바뀔 때 PUT 으로 바로잡는다(서버는 화면이 꺼져도 계획 열차를 따라간다)
+//  - 공유 중이면 1분마다 같은 자리도 다시 PUT(본문 hold:true — 그동안 서버는 시각으로 앞서 가지 않는다 · 끊기면 3분 뒤 지금처럼)
+//  - holding(false)(앱이 잠금 중 판정으로 — 웹은 부르지 않는다): 1분 알림을 멈추고 지금 자리를 hold:false 로 한 번만 PUT 한 뒤 더 안 보낸다
+//    (hold 없는 PUT 은 서버가 장부 줄을 새로 만들어 구간 시각을 다시 센다 — 되풀이하면 시각으로 못 넘긴다) · holding(true) 면 그 자리 hold PUT + 1분 알림 다시
 //  - 남은 공유는 같은 타고 가기(새로고침 · 탭 다시 열기 — 시작 시각 startedMs 가 같음)일 때만 이어 간다. 다른 타고 가기 · 기록 없음이면 DELETE 로 끄고 꺼짐에서 시작(묻는 창 없음)
 //  - 서버가 끝냈으면(PUT 404 · 만료) 조용히 꺼짐 · 카드에서 타고 가기를 끝내면 DELETE · 도착이면 지우지 않는다(받는 쪽이 「도착했어요」를 30분 본다)
 import type { RideLegState } from '../lib/ride-along.mts';
-import { KAKAO_SDK, readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_SAVE_KEY, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSpotKey, SHARE_TEXT, type KakaoFeedContent, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
+import { KAKAO_SDK, readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_HOLD_EVERY_MS, SHARE_SAVE_KEY, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSpotKey, SHARE_TEXT, type KakaoFeedContent, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
 
 export type ShareStage = 'off' | 'ask' | 'making' | 'on';
 // open: 창(확인 · 공유 중)이 떠 있나 · note: 창 안 안내 한 줄 · url: 들고 있는 링크(공유 중이 아니면 null)
@@ -55,8 +58,11 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   let ride:ShareRide | null = null, spot:RideLegState | null = null;
   let sharedStartedMs:number | undefined;   // 지금 공유를 만든 · 이어 받은 타고 가기(ShareRide startedMs)
   let checked = false, checking = false, enabled = false;
-  let sentKey = '', sentLegs:readonly unknown[] | null = null, sending = false, again = false;
+  let sentKey = '', sentLegs:readonly unknown[] | null = null, sending = false, again = false, sendingHold = true;
   let expiry:ReturnType<typeof setTimeout> | undefined;
+  let holdTimer:ReturnType<typeof setInterval> | undefined;   // 공유 중 1분마다 같은 자리 다시 알림
+  // 붙들기(holding — 기본 true) · 풀기 PUT 차례(due: 보낼 것 · sent: 보냈으니 더 안 보냄 · none: 붙드는 중)
+  let holdOn = true, release:'none' | 'due' | 'sent' = 'none';
   // 공유를 만들고 · 끄는 요청 줄(POST · DELETE) — 하나씩 차례로. 새 POST 는 앞선 POST 의 답 · 그 뒤 정리 DELETE · 앞선 끄기가 다 끝난 뒤에만 나간다
   //  (늦게 닿은 DELETE 나 늦게 온 옛 POST 의 정리가 방금 만든 공유를 끄지 않게)
   let queue:Promise<unknown> = Promise.resolve();
@@ -74,12 +80,15 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   const shownNow = () => enabled && !!ride && !!spot;
   function turnOff() {
     clearTimeout(expiry); expiry = undefined;
-    save(null); sentKey = ''; sentLegs = null;
+    clearInterval(holdTimer); holdTimer = undefined;
+    save(null); sentKey = ''; sentLegs = null; release = holdOn ? 'none' : 'due';
     set({ stage: 'off', url: null, expiresAt: null });
   }
   function turnOn(saved:ShareMade) {
     clearTimeout(expiry);
     expiry = setTimeout(() => { turnOff(); set({ open: false }); }, Math.max(0, saved.expiresAt * 1000 - Date.now()));
+    clearInterval(holdTimer); holdTimer = undefined;
+    if (holdOn) holdTimer = setInterval(() => { void sync(true); }, SHARE_HOLD_EVERY_MS);
     set({ stage: 'on', url: saved.url, expiresAt: saved.expiresAt });
   }
   async function call(method:string, body?:unknown):Promise<{ status:number; code:string | null; body:unknown }> {
@@ -114,18 +123,22 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   const drop = () => { queue = queue.then(() => call('DELETE')); };
   const safeRead = () => { try { return store?.getItem(SHARE_SAVE_KEY) ?? null; } catch { return null; } };
 
-  // 공유 중이면 바뀐 자리 · 길을 PUT — 보내는 중에 또 바뀌면 끝난 뒤 한 번 더
-  async function sync() {
+  // 공유 중이면 바뀐 자리 · 길을 PUT — 보내는 중에 또 바뀌면 끝난 뒤 한 번 더.
+  //  remind: 1분 알림 · 붙들기 다시(같은 자리여도 보낸다) — 보내는 중이면 그 요청이 알림을 겸한다
+  //  붙들기를 풀었으면(holdOn false) 풀기 PUT 한 번(release due)만 보내고 그 뒤로는 자리가 바뀌어도 안 보낸다
+  async function sync(remind = false) {
     if (state.stage !== 'on' || !ride || !spot) return;
-    const key = shareSpotKey(spot), legs = ride.plan.legs;
-    if (key === sentKey && legs === sentLegs) return;
-    if (sending) { again = true; return; }
-    sending = true; sentKey = key; sentLegs = legs;
-    const answer = await call('PUT', shareBody(ride, spot));
+    if (!holdOn && release === 'sent') return;
+    const key = shareSpotKey(spot), legs = ride.plan.legs, releasing = !holdOn;
+    if (!remind && !releasing && key === sentKey && legs === sentLegs) return;
+    if (sending) { if (!remind || sendingHold === releasing) again = true; return; }   // 보내는 중인 PUT 의 hold 가 지금과 다르면 겸할 수 없다 — 끝난 뒤 한 번 더
+    sending = true; sendingHold = !releasing; sentKey = key; sentLegs = legs;
+    const answer = await call('PUT', shareBody(ride, spot, !releasing));
     sending = false;
     if (answer.status === 404 || answer.status === 401) { turnOff(); set({ open: false }); return; }   // 서버가 끝냈다(만료 · 도착 · 바꿔 낌) · 로그아웃
-    if (answer.status !== 200) { sentKey = ''; sentLegs = null; }   // 다음 바뀜 때 다시
-    if (again) { again = false; void sync(); }
+    if (answer.status !== 200) { sentKey = ''; sentLegs = null; }   // 다음 바뀜 때 다시(풀기도 due 그대로)
+    else if (releasing && !holdOn) release = 'sent';
+    if (again) { again = false; void sync(sendingHold !== holdOn); }   // 붙들기가 바뀌었으면 같은 자리여도
   }
 
   return {
@@ -138,6 +151,19 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
       if (next && !checked && !checking) void check();
       set({ shown: shownNow(), route: next && shareRoute(next) });
       void sync();
+    },
+    // 붙들기(앱 — 잠금 중 판정: 탈 역에서 멀어지면 false · 다시 붙들면 true · 웹은 부르지 않아 늘 true)
+    holding(on:boolean) {
+      if (on === holdOn) return;
+      holdOn = on;
+      clearInterval(holdTimer); holdTimer = undefined;
+      if (on) {
+        release = 'none';
+        if (state.stage === 'on') { holdTimer = setInterval(() => { void sync(true); }, SHARE_HOLD_EVERY_MS); void sync(true); }   // 그 자리 hold PUT + 1분 알림 다시
+      } else {
+        release = 'due';
+        void sync(true);   // 지금 자리를 hold:false 로 한 번(공유 중이 아니면 보내지 않는다)
+      }
     },
     // 지금 자리(ui/ride_along legState — 그릴 때마다 · 끝나면 null)
     leg(next:RideLegState | null) {
@@ -166,9 +192,10 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
       //  정리는 줄 안에서 바로 — 줄 끝에 붙이면 뒤에 선 새 POST 다음에 나가 그 공유를 끈다
       const turn = queue.then(async () => {
         if (gone() || !ride || !spot) { giveUp(); return; }   // 보내지 않는다
-        const answer = await call('POST', shareBody(ride, spot)), made = answer.status === 201 ? readShareMade(answer.body) : null;
+        const hold = holdOn, answer = await call('POST', shareBody(ride, spot, hold)), made = answer.status === 201 ? readShareMade(answer.body) : null;
         if (gone() || !ride || !spot) { if (made) await call('DELETE'); giveUp(); return; }   // 새 길을 켜지 않은 채 공유하지 않게
-        if (made) { warmKakao(); sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(); return; }
+        // POST 에 실은 hold 와 지금 붙들기가 다르면(답을 기다리는 사이 holding 이 바뀜) 같은 자리여도 지금 붙들기로 바로 다시 보낸다(리뷰 #304)
+        if (made) { if (!hold && !holdOn) release = 'sent'; warmKakao(); sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(hold !== holdOn); return; }
         if (answer.code === 'login' || answer.status === 401) { set({ stage: 'off', open: false }); askLogin('로그인하면 위치를 공유할 수 있어요'); return; }
         if (answer.code === 'not_found') enabled = false;   // 기능이 꺼졌다 — 창은 안내를 보여 주고, 닫으면 단추도 없다
         set({ stage: 'off', shown: shownNow(), note: shareErrorText(answer.status, answer.code) });

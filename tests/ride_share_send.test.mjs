@@ -1,5 +1,5 @@
 // 위치 공유 보내기(웹 타고 가기): 상태 · 서버 요청(ui/ride_share_send.mts) · 셈(lib/ride-share-send.mts)
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRideShareSend } from '../web/ui/ride_share_send.mts';
 import { mergeHits, sharedFromName } from '../web/lib/place-search.mts';
@@ -28,7 +28,7 @@ const settle = () => new Promise(done => setTimeout(done, 0));
 
 test('셈 — 본문은 PUT /api/ride/activity 와 같은 모양', () => {
   assert.deepEqual(shareBody(RIDE, { leg: 1, step: 'ride', trainNo: '2호선:2234' }),
-    { to: '강남', from: null, plan: { arrives: '18:40', legs: RIDE.plan.legs }, leg: 1, step: 'ride', trainNo: '2호선:2234' });
+    { to: '강남', from: null, plan: { arrives: '18:40', legs: RIDE.plan.legs }, leg: 1, step: 'ride', trainNo: '2호선:2234', hold: true });
   assert.equal(shareBody({ ...RIDE, fromName: '스타벅스 역삼점' }, { leg: 0, step: 'walk', trainNo: null }).from, '스타벅스 역삼점');
   assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: later() }), Date.now() / 1000)?.url, URL);
   assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: 10 }), Date.now() / 1000), null, '끝난 것');
@@ -115,6 +115,131 @@ test('묻고 → 만들고 → 자리가 바뀌면 PUT · 같은 자리는 다�
   sender.close();
   assert.equal(sender.state.stage, 'on', '창을 닫아도 공유는 이어진다');
   sender.ended(true);   // 만료 타이머 정리
+});
+
+test('폰 따르기 — 공유 중이면 1분마다 같은 자리도 hold:true 로 다시 PUT · 끄면 멈춘다', async () => {
+  mock.timers.enable({ apis: ['setInterval'] });
+  const expiresAt = later();
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+  try {
+    const puts = () => calls.filter(call => call.method === 'PUT');
+    sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+    await settle();
+    sender.press(); await sender.start();
+    assert.equal(calls.find(call => call.method === 'POST').body.hold, true, '만들 때도 붙든다');
+    mock.timers.tick(59_000); await settle();
+    assert.equal(puts().length, 0, '1분 전에는 안 보낸다');
+    mock.timers.tick(1_000); await settle();
+    assert.deepEqual(puts().map(call => [call.body.leg, call.body.step, call.body.hold]), [[0, 'walk', true]], '서 있어도(같은 자리) 1분에 한 번');
+    mock.timers.tick(60_000); await settle();
+    assert.equal(puts().length, 2);
+    sender.leg({ leg: 1, step: 'wait', trainNo: null });   // 자리가 바뀌면 바로(역시 hold)
+    await settle();
+    assert.deepEqual(puts().at(-1).body.step, 'wait');
+    assert.equal(puts().at(-1).body.hold, true);
+    sender.ended(false);
+    mock.timers.tick(180_000); await settle();
+    assert.equal(puts().length, 3, '끄면 더 안 보낸다');
+  } finally { sender.ended(true); mock.timers.reset(); }   // 실패해도 만료 타이머가 남아 시험이 멈추지 않게
+});
+
+// 앱이 잠금 중 판정으로 붙들기를 푼다(holding(false)) — hold 없는 PUT 이 되풀이되면 서버가 PUT 마다 구간 시각을 다시 세서 못 넘긴다
+async function sharingSender() {
+  const expiresAt = later();
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  sender.press(); await sender.start();
+  return { sender, puts: () => calls.filter(call => call.method === 'PUT') };
+}
+
+test('붙들기 풀기 — holding(false) 면 지금 자리를 hold:false 로 한 번만 PUT', async () => {
+  mock.timers.enable({ apis: ['setInterval'] });
+  const { sender, puts } = await sharingSender();
+  try {
+    sender.holding(false); await settle();
+    assert.deepEqual(puts().map(call => [call.body.leg, call.body.step, call.body.hold]), [[0, 'walk', false]]);
+    sender.holding(false); await settle();
+    assert.equal(puts().length, 1, '같은 값을 다시 불러도 안 보낸다');
+  } finally { sender.ended(true); mock.timers.reset(); }
+});
+
+test('붙들기 풀기 — 그 뒤로는 1분 알림도 · 자리 바뀜도 보내지 않는다', async () => {
+  mock.timers.enable({ apis: ['setInterval'] });
+  const { sender, puts } = await sharingSender();
+  try {
+    sender.holding(false); await settle();
+    mock.timers.tick(180_000); await settle();
+    assert.equal(puts().length, 1, '1분 알림 멈춤');
+    sender.leg({ leg: 1, step: 'wait', trainNo: null }); await settle();
+    sender.ride({ ...RIDE, plan: { ...RIDE.plan, legs: [...RIDE.plan.legs] } }); await settle();
+    assert.equal(puts().length, 1, '자리 · 길이 바뀌어도 조용');
+  } finally { sender.ended(true); mock.timers.reset(); }
+});
+
+test('붙들기 다시 — holding(true) 면 그 자리를 hold:true 로 바로 PUT · 1분 알림 다시', async () => {
+  mock.timers.enable({ apis: ['setInterval'] });
+  const { sender, puts } = await sharingSender();
+  try {
+    sender.holding(false); await settle();
+    sender.leg({ leg: 1, step: 'wait', trainNo: null }); await settle();   // 푼 동안 바뀐 자리
+    sender.holding(true); await settle();
+    assert.deepEqual(puts().map(call => [call.body.leg, call.body.step, call.body.hold]), [[0, 'walk', false], [1, 'wait', true]]);
+    mock.timers.tick(60_000); await settle();
+    assert.deepEqual(puts().at(-1).body.hold, true);
+    assert.equal(puts().length, 3, '1분 알림 다시');
+    sender.holding(false); await settle();
+    assert.equal(puts().at(-1).body.hold, false, '다시 풀면 또 한 번');
+    assert.equal(puts().length, 4);
+  } finally { sender.ended(true); mock.timers.reset(); }
+});
+
+test('붙들기 — hold PUT 을 보내는 중에 풀면 끝난 뒤 hold:false 를 한 번 더(겸하지 않는다)', async () => {
+  const expiresAt = later();
+  let open = null;
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const slow = async (url, init) => { if (init.method === 'PUT' && !open) await new Promise(done => { open = done; }); return fetch(url, init); };
+  const sender = createRideShareSend({ fetch: slow, store: fakeStore(), askLogin: () => {} });
+  try {
+    sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+    await settle();
+    sender.press(); await sender.start();
+    sender.leg({ leg: 1, step: 'wait', trainNo: null });   // hold PUT 이 걸림
+    sender.holding(false);
+    open(); await settle(); await settle();
+    assert.deepEqual(calls.filter(call => call.method === 'PUT').map(call => [call.body.step, call.body.hold]), [['wait', true], ['wait', false]]);
+  } finally { sender.ended(true); }
+});
+
+// 리뷰 #304: POST 에 실은 hold 와 답이 온 뒤의 붙들기가 다르면 같은 자리여도 지금 붙들기로 바로 다시 보낸다
+//  (안 그러면 서버가 POST 의 hold 대로 1분 더 간다 — 다시 붙들었는데 시각으로 넘어가거나, 풀었는데 그대로 붙든다)
+async function postGated(holdBefore, holdDuring) {
+  const expiresAt = later();
+  let open = null;
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const slow = async (url, init) => { if (init.method === 'POST') await new Promise(done => { open = done; }); return fetch(url, init); };
+  const sender = createRideShareSend({ fetch: slow, store: fakeStore(), askLogin: () => {} });
+  try {
+    sender.holding(holdBefore);
+    sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+    await settle();
+    sender.press();
+    const started = sender.start();
+    await settle();
+    sender.holding(holdDuring);   // POST 답 전에 바뀜
+    open(); await started; await settle();
+    return calls.filter(call => call.method === 'POST' || call.method === 'PUT').map(call => [call.method, call.body.hold]);
+  } finally { sender.ended(true); }
+}
+
+test('붙들기 — 푼 채 공유를 만드는 중(POST 답 전)에 다시 붙들면 만든 뒤 같은 자리를 hold:true 로 바로 PUT', async () => {
+  assert.deepEqual(await postGated(false, true), [['POST', false], ['PUT', true]]);
+});
+
+test('붙들기 — 붙든 채 공유를 만드는 중에 풀면 만든 뒤 hold:false 를 한 번만 PUT', async () => {
+  assert.deepEqual(await postGated(true, false), [['POST', true], ['PUT', false]]);
 });
 
 test('로그인 안 했으면 로그인 팝업', async () => {
