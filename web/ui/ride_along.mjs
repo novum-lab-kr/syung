@@ -30,6 +30,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		draw();
 	});
 	const knownFix = () => fix && fixWatch && geolocate._watchState !== "OFF" ? fix.spot : freshFix();
+	const standingStill = () => !!fix && fixWatch && !noLocation && !document.hidden && geolocate._watchState !== "OFF" && !geolocate._watchState.endsWith("ERROR");
 	let aim = null;
 	let alight = {
 		key: "",
@@ -464,6 +465,10 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 					})) {
 						ride.leftM = 0;
 						advance(fix.t);
+						return;
+					}
+					if (standingStill()) {
+						draw();
 						return;
 					}
 				}
