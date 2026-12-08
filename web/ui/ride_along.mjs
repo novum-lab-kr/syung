@@ -1,5 +1,5 @@
 import { serverUrl } from "../lib/server_url.mjs";
-import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, catchFromS, catchable, characterOf, doneParts, doneSub, farFromBoarding, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitNote, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkSub, walkTitle, walkedToBoarding } from "../lib/ride-along.mjs";
+import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, boardingAway, catchFromS, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitNote, waitStillHere, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkStepJudge, walkSub, walkTitle } from "../lib/ride-along.mjs";
 import { markLocationPress } from "../user/location_consent.mjs";
 // web/ui/ride_along.mts
 var BUS_ARRIVALS_MS = 3e4;
@@ -379,7 +379,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		if (!ride || current?.kind !== "ride") return;
 		const leg = legAt(current.leg);
 		if (leg?.type !== "ride") return;
-		const plan = planOf(ride.train), { stationM, exitM } = boardingAway(spot, leg), atBoarding = nearBoarding({
+		const plan = planOf(ride.train), { stationM, exitM } = boardingAway(spot, boardingOf(leg)), atBoarding = nearBoarding({
 			goalM: Infinity,
 			stationM,
 			exitM
@@ -443,12 +443,8 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		if (!ride || current?.kind !== "wait" || !ride.waitByTime) return;
 		const leg = legAt(current.leg), previous = legAt(current.leg - 1), back = ride.steps[ride.at - 1];
 		if (leg?.type !== "ride" || previous?.type !== "walk" || (previous.path?.length ?? 0) < 2 || back?.kind !== "walk" || back.leg !== current.leg - 1) return;
-		const path = previous.path, { stationM, exitM } = boardingAway(spot, leg);
-		if (!farFromBoarding({
-			goalM: metres(spot, path[path.length - 1]),
-			stationM,
-			exitM
-		}, accuracy)) return;
+		const path = previous.path;
+		if (waitStillHere(spot, path[path.length - 1], boardingOf(leg), accuracy)) return;
 		ride.at--;
 		ride.turn++;
 		Object.assign(ride, {
@@ -474,15 +470,13 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		cam = null;
 		draw();
 	}
-	function boardingAway(spot, next) {
-		const stationId = next?.type === "ride" ? next.stations[0] : void 0, station = stationId === void 0 ? null : byId.get(stationId);
-		if (stationId === void 0) return {
-			stationM: null,
-			exitM: null
-		};
+	function boardingOf(next) {
+		const stationId = next?.type === "ride" ? next.stations[0] : void 0;
+		if (stationId === void 0) return null;
+		const station = byId.get(stationId);
 		return {
-			stationM: station ? metres(spot, [station.lon, station.lat]) : null,
-			exitM: nearestM(spot, exitsOf(stationId))
+			station: station ? [station.lon, station.lat] : null,
+			exits: exitsOf(stationId)
 		};
 	}
 	function tick() {
@@ -492,19 +486,22 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		const leg = legAt(current.leg), spot = freshFix(), nowMs = Date.now(), now = /* @__PURE__ */ new Date();
 		if (current.kind === "walk") {
 			const next = legAt(current.leg + 1), path = leg.type === "walk" ? leg.path ?? [] : [], since = walkSince(nowMs);
+			const judged = walkStepJudge({
+				spot,
+				last: fix,
+				path,
+				hasNext: !!next,
+				boarding: boardingOf(next),
+				nearSince: ride.nearSince,
+				nowMs
+			});
 			if (!spot || path.length < 2) {
+				if (judged.advance) {
+					ride.leftM = judged.leftM;
+					advance(judged.atMs);
+					return;
+				}
 				if (fix && path.length >= 2) {
-					const { stationM, exitM } = boardingAway(fix.spot, next);
-					if (lostUnderground({
-						nowMs,
-						lastFixMs: fix.t,
-						stationM,
-						exitM
-					})) {
-						ride.leftM = 0;
-						advance(fix.t);
-						return;
-					}
 					if (standingStill()) {
 						draw();
 						return;
@@ -524,19 +521,12 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			});
 			if (ride.track.length > 90) ride.track.shift();
 			walked(current.leg, splitPath(path, where.at));
-			const goalM = metres(spot, path[path.length - 1]), { stationM, exitM } = boardingAway(spot, next);
-			if (next ? walkedToBoarding({
-				goalM,
-				stationM,
-				exitM
-			}) : goalM <= 30) {
-				ride.nearSince ||= nowMs;
-				if (nowMs - ride.nearSince >= 5e3) {
-					ride.leftM = Math.min(ride.leftM, goalM, exitM ?? Infinity);
-					advance();
-					return;
-				}
-			} else ride.nearSince = 0;
+			if (judged.advance) {
+				ride.leftM = Math.min(ride.leftM, judged.leftM);
+				advance();
+				return;
+			}
+			ride.nearSince = judged.nearSince;
 			draw();
 			return;
 		}
