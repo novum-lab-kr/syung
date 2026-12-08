@@ -84,8 +84,8 @@ function shareRoute(ride) {
 	};
 }
 var SHARE_TEXT = {
-	title: "슝 — 지금 가는 길",
-	text: "지금 어디쯤 가는지 슝에서 볼 수 있어요"
+	title: "[슝] 지금 이동 중 · 실시간 위치",
+	text: "도착할 때까지 내 열차 위치를 보여 드려요"
 };
 var shareSmsBody = (url) => `${SHARE_TEXT.text}\n${url}`;
 var shareSmsHref = (url) => `sms:?&body=${encodeURIComponent(shareSmsBody(url))}`;
@@ -93,7 +93,7 @@ var KAKAO_SDK = {
 	src: "https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js",
 	integrity: "sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj"
 };
-var SHARE_IMAGE = "https://syung.novum-lab.com/og.jpg";
+var SHARE_IMAGE = "https://map.syung.novum-lab.com/share-og.png";
 function shareKakaoContent(url) {
 	return {
 		title: SHARE_TEXT.title,
