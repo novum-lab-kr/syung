@@ -9,6 +9,10 @@
 - 로그인 없이 받고 한꺼번에 300개까지. 바뀐 것이 있을 때만 보낸다.
 - 내릴 역(갈아타기 · 마지막) 바로 앞 역에서 한 번 소리 · 진동 알림(alert)을 같이 싣는다(2026-12-01 사용자 「자고 있으면 깨워야」 ·
   일반 알림 · 앱 설정으로 끔 alerts:false). 탄 열차를 그 차례에 실제로 봤을 때만 — 계획 시각 짐작으로는 깨우지 않는다(틀린 깨움 방지). 장부는 메모리(서버를 다시 띄우면 앱이 앞에 올 때 다시 맡긴다).
+- 폰 따르기(2026-12-08 사용자 「폰이 살아 있으면 폰 따르기」): 맡기기 본문에 hold:true 가 있으면 그때부터 HOLD_FOR 동안
+  서버는 구간 · 단계를 스스로 옮기지 않는다(폰이 걷는 중이라 하면 계획 시각이 지나도 걷는 중). 보내는 쪽은 약 1분마다 지금 자리를
+  같은 모양으로 다시 보낸다. 알림이 끊기면(앱이 뒤로 가 멈춤 · 화면 꺼짐) HOLD_FOR 뒤 지금처럼 시각 · 실시간으로 넘긴다.
+  hold 가 없는 옛 앱은 그대로다. 타는 중이면 붙든 동안에도 이번 역 · 다음 역은 실시간으로 고친다(단계는 그대로).
 카드 글은 웹 카드 셈(web/lib/ride-along.mts walkTitle · waitTitle · rideTitle) 그대로다 — 고치면 같이 고친다.
 푸시 토큰은 기록하지 않는다.
 """
@@ -47,6 +51,7 @@ DISMISS_AFTER = 5 * 60      # 도착 뒤 잠금 화면에 남기는 시간
 NEW_PER_MINUTE = 60         # 새로 맡기기 상한(전체 · 1분) — 로그인 없이 받으니 가짜 토큰으로 APNs 를 두드리지 못하게
 NEW_PER_CLIENT = 10         # 새로 맡기기 상한(요청한 쪽 주소 하나 · 10분). 바로잡기(같은 activityId)는 세지 않는다
 CLIENT_WINDOW = 600
+HOLD_FOR = 180             # hold:true 알림 하나가 단계를 붙드는 시간 — 1분마다 오니 두 번까지 놓쳐도 붙든다(LOST_AFTER 와 같은 3분)
 MAX_FAILURES = 20           # 보내기가 계속 실패하면(까닭이 토큰이 아니어도) 버린다
 STEPS = ("walk", "wait", "ride")
 DONE_TITLE = "슝 도착!"      # 웹 도착 카드 제목과 같다(ride_along.mts view)
@@ -148,6 +153,7 @@ class Activity:
     next_at: int | None = None
     live: bool = True
     tracked: bool = False       # 이번 차례에 탄 열차를 실시간으로 봤다(_follow)
+    held_until: float = 0.0     # 이때까지는 폰이 알린 구간 · 단계를 서버가 옮기지 않는다(hold:true 알림 + HOLD_FOR)
     alerts: bool = True         # 내리기 전 역 알림(앱 설정 · 없으면 켜짐)
     alerted: set[tuple[int, int]] = field(default_factory=lambda: cast("set[tuple[int, int]]", set()))   # 알린 (구간, 역)
     sent: dict[str, Any] | None = None
@@ -237,12 +243,14 @@ class RideRequest:
     leg: int
     step: str
     train: str | None
+    hold: bool = False          # 폰이 살아 있다 — 이 자리를 HOLD_FOR 동안 붙든다
 
     def activity(self, activity_id: str, token: str, created: float, expires: float, now: float) -> Activity:
         """이 길로 따라가기 장부 한 줄을 만든다(앱이 붙든 열차가 있으면 서버가 다시 짐작하지 않는다)."""
         leg = self.legs[self.leg]
         return Activity(activity_id, token, self.to_name, self.legs, round(self.arrival), created, expires, leg=self.leg, step=self.step,
-                        train=self.train or (leg.train if leg.kind == "ride" else None), pinned=bool(self.train), seen_at=now)
+                        train=self.train or (leg.train if leg.kind == "ride" else None), pinned=bool(self.train), seen_at=now,
+                        held_until=now + HOLD_FOR if self.hold else 0.0)
 
 
 def parse_ride(row: Row, now: float) -> RideRequest:
@@ -261,7 +269,22 @@ def parse_ride(row: Row, now: float) -> RideRequest:
     step = row.get("step") or ("walk" if leg.kind == "walk" else "wait")
     if step not in STEPS or (step == "walk") != (leg.kind == "walk"):
         raise RideActivityError(400, "bad_request", "step 이 맞지 않아요")
-    return RideRequest(to_name, legs, arrival, leg_index, cast("str", step), _train_number(row.get("trainNo")))
+    hold = row.get("hold", False)
+    if not isinstance(hold, bool):
+        raise RideActivityError(400, "bad_request", "hold 가 맞지 않아요")
+    return RideRequest(to_name, legs, arrival, leg_index, cast("str", step), _train_number(row.get("trainNo")), hold)
+
+
+def keep_display(activity: Activity, old: Activity) -> None:
+    """같은 길 · 같은 자리를 다시 알렸으면(폰 따르기 · 1분마다) 실시간으로 고친 이번 역 · 다음 역을 이어 받는다 —
+    다음 차례까지 탄 역으로 되돌아가 보이지 않게."""
+    if (activity.leg, activity.step, activity.train) != (old.leg, old.step, old.train) or activity.leg >= len(old.legs):
+        return
+    # 구간 시각은 맡긴 때마다 달라진다(첫 걷기는 맡긴 때부터) — 같은 구간인지는 탈 것 · 역으로만 본다
+    new_leg, old_leg = activity.legs[activity.leg], old.legs[activity.leg]
+    if (new_leg.kind, new_leg.line, new_leg.origin, new_leg.to, new_leg.stations) == (old_leg.kind, old_leg.line, old_leg.origin, old_leg.to, old_leg.stations):
+        activity.now_at, activity.next_at, activity.live, activity.tracked = old.now_at, old.next_at, old.live, old.tracked
+        activity.seen_at = old.seen_at
 
 
 def _train_number(value: object) -> str | None:
@@ -391,6 +414,7 @@ class RideActivityService:
             activity = ride.activity(activity_id, token.lower(), created, min(created + LIFE_MAX, ride.arrival + LIFE_AFTER_ARRIVAL), now)
             activity.sent, activity.alerts = (old.sent if old else None), alerts
             if old:
+                keep_display(activity, old)
                 activity.alerted = old.alerted   # 바로잡아도 같은 역을 두 번 깨우지 않는다
             self._activities[activity_id] = activity
         self.wake.set()
@@ -537,7 +561,14 @@ def _follow(activity: Activity, leg: Leg, now: float, view: RailView) -> bool:
 
 
 def advance(activity: Activity, now: float, view: RailView) -> None:
-    """지금 구간 · 단계를 앞으로만 옮긴다(걷기 · 버스는 계획 시각 Q4 Q5, 지하철은 실시간)."""
+    """지금 구간 · 단계를 앞으로만 옮긴다(걷기 · 버스는 계획 시각 Q4 Q5, 지하철은 실시간).
+    폰이 붙든 동안(held_until)은 옮기지 않고, 지하철을 타는 중이면 이번 역 · 다음 역만 고친다."""
+    if now < activity.held_until:
+        if activity.leg < len(activity.legs) and activity.step == "ride" and activity.legs[activity.leg].kind == "ride":
+            leg = activity.legs[activity.leg]
+            if _follow(activity, leg, now, view):   # 내릴 역에 닿았다 — 단계는 폰이 알릴 때 옮기고 표시만 내릴 역으로
+                activity.now_at = activity.next_at = leg.stations[-1]
+        return
     while activity.leg < len(activity.legs):
         leg = activity.legs[activity.leg]
         if leg.kind == "walk":

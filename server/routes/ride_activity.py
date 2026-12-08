@@ -1,7 +1,9 @@
 """길찾기 Live Activity 맡기기(앱 → 서버 · services/ride_activity.py). 로그인 없이 받는다(2026-12-01 결정).
 
-PUT    /api/ride/activity        {activityId, pushToken, to, plan:{legs, arrives?}, leg?, step?, trainNo?, alerts?} → 200 {ok, expiresAt}
+PUT    /api/ride/activity        {activityId, pushToken, to, plan:{legs, arrives?}, leg?, step?, trainNo?, alerts?, hold?} → 200 {ok, expiresAt}
                                   alerts: 내리기 전 역 소리 · 진동 알림(bool · 없으면 true)
+                                  hold: 이 자리를 3분 붙든다 — 서버가 시각 · 실시간으로 옮기지 않는다(bool · 없으면 false ·
+                                        보내는 쪽이 1분마다 같은 자리를 다시 보낸다 · services/ride_activity.py HOLD_FOR)
                                   같은 activityId 로 다시 보내면 바로잡기(앱이 앞에 왔을 때 — 앱 값이 맞다)
 DELETE /api/ride/activity/<id>   앱이 스스로 끝냈다 → 204(없어도 204)
 /api 를 뗀 /ride/activity 도 받는다. 바꾸는 요청이라 X-Requested-With: syung 머리말이 있어야 한다(회원 주소와 같다).
