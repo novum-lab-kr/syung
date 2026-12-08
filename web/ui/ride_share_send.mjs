@@ -1,44 +1,11 @@
-import { KAKAO_SDK, SHARE_HOLD_EVERY_MS, SHARE_SAVE_KEY, SHARE_TEXT, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSpotKey } from "../lib/ride-share-send.mjs";
+import { SHARE_COPY_BY_HAND, SHARE_HOLD_EVERY_MS, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_SAVE_KEY, SHARE_TEXT, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareRoute, shareSpotKey } from "../lib/ride-share-send.mjs";
 // web/ui/ride_share_send.mts
-var kakaoLoading = null;
-function loadKakaoSdk(key) {
-	kakaoLoading ??= new Promise((resolve, reject) => {
-		const ready = () => {
-			const kakao = window.Kakao;
-			if (!kakao) {
-				reject(Error("카카오 SDK 없음"));
-				return;
-			}
-			if (!kakao.isInitialized()) kakao.init(key);
-			resolve(kakao);
-		};
-		if (window.Kakao) {
-			ready();
-			return;
-		}
-		const script = document.createElement("script");
-		script.src = KAKAO_SDK.src;
-		script.integrity = KAKAO_SDK.integrity;
-		script.crossOrigin = "anonymous";
-		script.async = true;
-		script.onload = ready;
-		script.onerror = () => {
-			script.remove();
-			reject(Error("카카오 SDK 받기 실패"));
-		};
-		document.head.append(script);
-	}).catch((error) => {
-		kakaoLoading = null;
-		throw error;
-	});
-	return kakaoLoading;
-}
 var CHANGE = {
 	"X-Requested-With": "syung",
 	"Content-Type": "application/json"
 };
 var API = "./api/ride/share";
-function createRideShareSend({ fetch: request, store, askLogin, share, copy, kakao }) {
+function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 	let state = {
 		shown: false,
 		stage: "off",
@@ -47,7 +14,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 		url: null,
 		expiresAt: null,
 		route: null,
-		kakao: false
+		login: false
 	};
 	const listeners = /* @__PURE__ */ new Set();
 	const set = (patch) => {
@@ -65,14 +32,8 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 	let holdTimer;
 	let holdOn = true, release = "none";
 	let queue = Promise.resolve();
-	let kakaoKey = null, kakaoReady = null;
-	const warmKakao = () => {
-		if (!kakao || !kakaoKey || kakaoReady) return;
-		kakao(kakaoKey).then((ready) => {
-			kakaoReady = ready;
-		}, () => {});
-	};
 	let attempt = 0;
+	let reopen = false;
 	const save = (saved) => {
 		try {
 			if (saved) store?.setItem(SHARE_SAVE_KEY, JSON.stringify(saved));
@@ -143,8 +104,6 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 		checked = true;
 		const mine = readShareMine(answer.body);
 		enabled = !!mine?.enabled;
-		kakaoKey = enabled ? mine?.kakaoKey ?? null : null;
-		if (kakaoKey && kakao) set({ kakao: true });
 		const saved = readShareSaved(safeRead(), Date.now() / 1e3);
 		if (enabled && mine?.expiresAt && ride) {
 			if (sameRideShare(saved, mine.expiresAt, ride)) {
@@ -156,6 +115,18 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 			}
 		} else if (saved) save(null);
 		set({ shown: shownNow() });
+		askAgain();
+	}
+	function askAgain() {
+		if (reopen && state.shown && state.stage === "off") {
+			reopen = false;
+			set({
+				open: true,
+				note: null,
+				login: false,
+				stage: "ask"
+			});
+		}
 	}
 	const drop = () => {
 		queue = queue.then(() => call("DELETE"));
@@ -218,6 +189,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 				shown: shownNow(),
 				route: next && shareRoute(next)
 			});
+			askAgain();
 			sync();
 		},
 		holding(on) {
@@ -241,34 +213,59 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 		leg(next) {
 			spot = next;
 			if (state.shown !== shownNow()) set({ shown: shownNow() });
+			askAgain();
 			sync();
 		},
 		ended(arrived) {
 			if (state.stage === "on" && !arrived) drop();
 			ride = null;
 			spot = null;
+			reopen = false;
 			turnOff();
 			set({
 				shown: false,
 				open: false,
 				note: null,
-				route: null
+				route: null,
+				login: false
 			});
 		},
 		press() {
 			set({
 				open: true,
 				note: null,
+				login: false,
 				stage: state.stage === "off" ? "ask" : state.stage
 			});
-			warmKakao();
 		},
 		close() {
+			if (state.stage === "making") attempt++;
 			set({
 				open: false,
 				note: null,
-				stage: state.stage === "ask" ? "off" : state.stage
+				login: false,
+				stage: state.stage === "ask" || state.stage === "making" ? "off" : state.stage
 			});
+		},
+		login() {
+			try {
+				store?.setItem(SHARE_LOGIN_KEY, String(Date.now()));
+			} catch {}
+			set({
+				open: false,
+				login: false
+			});
+			askLogin(SHARE_LOGIN.text);
+		},
+		back() {
+			let at = NaN;
+			try {
+				at = Number(store?.getItem(SHARE_LOGIN_KEY));
+				store?.removeItem(SHARE_LOGIN_KEY);
+			} catch {}
+			if (!(Date.now() - at < 6e5)) return;
+			reopen = true;
+			askAgain();
 		},
 		async start() {
 			if (state.stage !== "ask" || !ride || !spot) return;
@@ -297,7 +294,6 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 				}
 				if (made) {
 					if (!hold && !holdOn) release = "sent";
-					warmKakao();
 					sharedStartedMs = startedMs;
 					save({
 						...made,
@@ -312,9 +308,10 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 				if (answer.code === "login" || answer.status === 401) {
 					set({
 						stage: "off",
-						open: false
+						open: true,
+						login: true,
+						note: null
 					});
-					askLogin("로그인하면 위치를 공유할 수 있어요");
 					return;
 				}
 				if (answer.code === "not_found") enabled = false;
@@ -327,7 +324,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 			queue = turn;
 			await turn;
 		},
-		async send() {
+		async send(auto = false) {
 			const url = state.url;
 			if (!url) return;
 			if (share) try {
@@ -337,27 +334,15 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 				});
 				return;
 			} catch (error) {
-				if (error instanceof DOMException && error.name === "AbortError") return;
+				if (auto || error instanceof DOMException && error.name === "AbortError") return;
 			}
+			if (auto) return;
 			try {
 				if (!copy) throw Error("복사 없음");
 				await copy(url);
 				set({ note: "링크를 복사했어요" });
 			} catch {
-				set({ note: "아래 링크를 길게 눌러 복사해 주세요" });
-			}
-		},
-		async sendKakao() {
-			const url = state.url;
-			if (!url || !kakao || !kakaoKey) return;
-			try {
-				kakaoReady ??= await kakao(kakaoKey);
-				kakaoReady.Share.sendDefault({
-					objectType: "feed",
-					content: shareKakaoContent(url)
-				});
-			} catch {
-				set({ note: "카카오톡을 열지 못했어요. 다른 앱으로 보내 주세요." });
+				set({ note: SHARE_COPY_BY_HAND });
 			}
 		},
 		async stop() {
@@ -370,4 +355,4 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 		}
 	};
 }
-export { createRideShareSend, loadKakaoSdk };
+export { createRideShareSend };
