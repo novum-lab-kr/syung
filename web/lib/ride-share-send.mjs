@@ -1,5 +1,5 @@
 // web/lib/ride-share-send.mts
-function shareBody(ride, state) {
+function shareBody(ride, state, hold = true) {
 	return {
 		to: ride.toName,
 		from: ride.fromName ?? null,
@@ -9,9 +9,11 @@ function shareBody(ride, state) {
 		},
 		leg: state.leg,
 		step: state.step,
-		trainNo: state.trainNo
+		trainNo: state.trainNo,
+		hold
 	};
 }
+var SHARE_HOLD_EVERY_MS = 6e4;
 var shareSpotKey = (state) => `${state.leg}|${state.step}|${state.trainNo ?? ""}`;
 var SHARE_SAVE_KEY = "subway-ride-share";
 function readShareSaved(raw, nowS) {
@@ -122,4 +124,4 @@ function shareErrorText(status, code) {
 	if (code === "bad_request" || code === "too_large") return "이 길은 공유할 수 없어요.";
 	return "공유하지 못했어요. 잠시 뒤 다시 해 주세요.";
 }
-export { KAKAO_SDK, SHARE_ASK, SHARE_IMAGE, SHARE_IMAGE_SIZE, SHARE_LABEL, SHARE_ON_LABEL, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSmsBody, shareSmsHref, shareSpotKey, shareUntil };
+export { KAKAO_SDK, SHARE_ASK, SHARE_HOLD_EVERY_MS, SHARE_IMAGE, SHARE_IMAGE_SIZE, SHARE_LABEL, SHARE_ON_LABEL, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSmsBody, shareSmsHref, shareSpotKey, shareUntil };

@@ -1,4 +1,4 @@
-import { KAKAO_SDK, SHARE_SAVE_KEY, SHARE_TEXT, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSpotKey } from "../lib/ride-share-send.mjs";
+import { KAKAO_SDK, SHARE_HOLD_EVERY_MS, SHARE_SAVE_KEY, SHARE_TEXT, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSpotKey } from "../lib/ride-share-send.mjs";
 // web/ui/ride_share_send.mts
 var kakaoLoading = null;
 function loadKakaoSdk(key) {
@@ -60,8 +60,10 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 	let ride = null, spot = null;
 	let sharedStartedMs;
 	let checked = false, checking = false, enabled = false;
-	let sentKey = "", sentLegs = null, sending = false, again = false;
+	let sentKey = "", sentLegs = null, sending = false, again = false, sendingHold = true;
 	let expiry;
+	let holdTimer;
+	let holdOn = true, release = "none";
 	let queue = Promise.resolve();
 	let kakaoKey = null, kakaoReady = null;
 	const warmKakao = () => {
@@ -81,9 +83,12 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 	function turnOff() {
 		clearTimeout(expiry);
 		expiry = void 0;
+		clearInterval(holdTimer);
+		holdTimer = void 0;
 		save(null);
 		sentKey = "";
 		sentLegs = null;
+		release = holdOn ? "none" : "due";
 		set({
 			stage: "off",
 			url: null,
@@ -96,6 +101,11 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 			turnOff();
 			set({ open: false });
 		}, Math.max(0, saved.expiresAt * 1e3 - Date.now()));
+		clearInterval(holdTimer);
+		holdTimer = void 0;
+		if (holdOn) holdTimer = setInterval(() => {
+			sync(true);
+		}, SHARE_HOLD_EVERY_MS);
 		set({
 			stage: "on",
 			url: saved.url,
@@ -157,18 +167,20 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 			return null;
 		}
 	};
-	async function sync() {
+	async function sync(remind = false) {
 		if (state.stage !== "on" || !ride || !spot) return;
-		const key = shareSpotKey(spot), legs = ride.plan.legs;
-		if (key === sentKey && legs === sentLegs) return;
+		if (!holdOn && release === "sent") return;
+		const key = shareSpotKey(spot), legs = ride.plan.legs, releasing = !holdOn;
+		if (!remind && !releasing && key === sentKey && legs === sentLegs) return;
 		if (sending) {
-			again = true;
+			if (!remind || sendingHold === releasing) again = true;
 			return;
 		}
 		sending = true;
+		sendingHold = !releasing;
 		sentKey = key;
 		sentLegs = legs;
-		const answer = await call("PUT", shareBody(ride, spot));
+		const answer = await call("PUT", shareBody(ride, spot, !releasing));
 		sending = false;
 		if (answer.status === 404 || answer.status === 401) {
 			turnOff();
@@ -178,10 +190,10 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 		if (answer.status !== 200) {
 			sentKey = "";
 			sentLegs = null;
-		}
+		} else if (releasing && !holdOn) release = "sent";
 		if (again) {
 			again = false;
-			sync();
+			sync(sendingHold !== holdOn);
 		}
 	}
 	return {
@@ -207,6 +219,24 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 				route: next && shareRoute(next)
 			});
 			sync();
+		},
+		holding(on) {
+			if (on === holdOn) return;
+			holdOn = on;
+			clearInterval(holdTimer);
+			holdTimer = void 0;
+			if (on) {
+				release = "none";
+				if (state.stage === "on") {
+					holdTimer = setInterval(() => {
+						sync(true);
+					}, SHARE_HOLD_EVERY_MS);
+					sync(true);
+				}
+			} else {
+				release = "due";
+				sync(true);
+			}
 		},
 		leg(next) {
 			spot = next;
@@ -259,13 +289,14 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 					giveUp();
 					return;
 				}
-				const answer = await call("POST", shareBody(ride, spot)), made = answer.status === 201 ? readShareMade(answer.body) : null;
+				const hold = holdOn, answer = await call("POST", shareBody(ride, spot, hold)), made = answer.status === 201 ? readShareMade(answer.body) : null;
 				if (gone() || !ride || !spot) {
 					if (made) await call("DELETE");
 					giveUp();
 					return;
 				}
 				if (made) {
+					if (!hold && !holdOn) release = "sent";
 					warmKakao();
 					sharedStartedMs = startedMs;
 					save({
@@ -275,7 +306,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy, kak
 					sentKey = shareSpotKey(spot);
 					sentLegs = ride.plan.legs;
 					turnOn(made);
-					sync();
+					sync(hold !== holdOn);
 					return;
 				}
 				if (answer.code === "login" || answer.status === 401) {
