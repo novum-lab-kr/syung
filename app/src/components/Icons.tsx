@@ -51,7 +51,6 @@ export function RideEndIcon({ size, color, gapColor }: IconProps & { gapColor: s
 }
 // 타고 가기 위치 공유(웹 components/ride_share.tsx SHARE_ICON): 위 화살표 + 상자
 export const ShareIcon = (props: IconProps) => <Line {...props} width={2}><Path d="M12 15V4M7.5 8.5 12 4l4.5 4.5" /><Path d="M8 11H6a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1h-2" /></Line>;
-export const SmsIcon = (props: IconProps) => <Line {...props} width={2}><Path d="M4 5h16v11H9l-5 4z" /><Path d="M8 9.5h8M8 12.5h5" /></Line>;
 export const BellIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9z" /><Path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></Line>;
 export const TicketsIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2z" /><Path d="M15 6v12" strokeDasharray="2 2.4" /></Line>;
 export const LoginGoIcon = (props: IconProps) => <Line {...props} width={2.4}><Path d="M5 12h13M13 6l6 6-6 6" /></Line>;
