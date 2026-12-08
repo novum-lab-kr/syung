@@ -31,6 +31,13 @@ def body(**more: Any) -> dict[str, Any]:
     return {"to": "회사", "plan": plan(), **more}
 
 
+def route(at_leg: int, start: str | None = None) -> dict[str, Any]:
+    """plan() 의 전체 경로(걷기 → 2호선 역삼 → 교대 → 걷기) — 이름만(걷기 글 · 좌표 없음)."""
+    return {"legs": [{"vehicle": "walk", "line": None, "from": start, "to": "역삼", "stations": None},
+                     {"vehicle": "subway", "line": "2호선", "from": "역삼", "to": "교대", "stations": ["역삼", "강남", "교대"]},
+                     {"vehicle": "walk", "line": None, "from": "교대", "to": "회사", "stations": None}], "at": at_leg}
+
+
 class Box:
     """임시 회원 DB + 공유 서비스(시계 · 열차 자료는 손으로 돌린다)."""
 
@@ -69,7 +76,8 @@ class ShareTest(unittest.TestCase):
                                  "now": None, "next": None, "stopsLeft": None, "transfer": None, "stations": None,
                                  "board": {"station": "역삼", "line": "2호선", "vehicle": "subway", "stations": ["역삼", "강남", "교대"]},
                                  "arrivesAt": round(at(8, 17)),
-                                 "live": False})
+                                 "live": False, "route": route(0)})
+        self.assertNotIn("2번 출구", json.dumps(first, ensure_ascii=False), "걷기 글(label)은 싣지 않는다")
         # 링크 번호는 해시로만 · 맡긴 길에는 좌표(path)가 없다
         with sqlite3.connect(box.store.path) as db:
             stored = db.execute("SELECT id_hash, request FROM ride_shares").fetchall()
@@ -88,6 +96,7 @@ class ShareTest(unittest.TestCase):
         self.assertEqual((waiting["status"], waiting["vehicle"], waiting["line"], waiting["train"], waiting["now"], waiting["stopsLeft"]),
                          ("wait", "subway", "2호선", "2233", "역삼", 2))
         self.assertEqual((waiting["stations"], waiting["board"]), (["역삼", "강남", "교대"], None))   # 탄 역 → 내릴 역 이름만
+        self.assertEqual(waiting["route"], route(1), "기다리는 중에도 전체 경로")
 
         box.now = at(8, 10, 20)
         box.view.rows = [train("2233", "역삼", "출발")]
@@ -95,8 +104,10 @@ class ShareTest(unittest.TestCase):
         riding = box.service.view(made["id"])
         self.assertEqual((riding["status"], riding["now"], riding["next"], riding["stopsLeft"], riding["live"]), ("ride", "역삼", "강남", 2, True))
         self.assertEqual(riding["stations"], ["역삼", "강남", "교대"])
+        self.assertEqual(riding["route"], route(1), "타는 중에도 전체 경로")
         box.view.station_name = lambda station: None if station == 2 else "역삼"   # type: ignore[method-assign]
         self.assertIsNone(box.service.view(made["id"])["stations"], "이름을 하나라도 모르면 목록 없이(번호를 내지 않는다)")
+        self.assertIsNone(box.service.view(made["id"])["route"]["legs"][1]["stations"], "경로의 역 목록도 같다")
         del box.view.station_name
 
         box.now = at(8, 12)
@@ -114,6 +125,7 @@ class ShareTest(unittest.TestCase):
         box = self.box
         made = box.service.create(box.user, "민지", body(**{"from": "  스타벅스 역삼점 "}))
         self.assertEqual(box.service.view(made["id"])["from"], "스타벅스 역삼점")
+        self.assertEqual(box.service.view(made["id"])["route"]["legs"][0]["from"], "스타벅스 역삼점", "첫 걷기 출발은 출발 이름(장소일 때만)")
         self.assertEqual(box.fresh().view(made["id"])["from"], "스타벅스 역삼점", "다시 켜도 DB 에서 읽는다")
         box.service.update(box.user, body())   # 바로잡기 본문에 없으면 null(다른 길로 바꿨을 때 옛 출발이 남지 않게)
         self.assertIsNone(box.service.view(made["id"])["from"])
@@ -130,14 +142,40 @@ class ShareTest(unittest.TestCase):
         box.now = at(8, 30)   # 열차 자료 없이 계획 시각으로 — 내린 뒤 걷기는 내린 때부터 센다
         self.assertEqual(box.service.tick(), 0)
         self.assertEqual(box.service.view(made["id"])["status"], "walk")
+        self.assertEqual(box.service.view(made["id"])["route"], route(2), "내린 뒤 걷는 중에도 지나온 구간이 남는다")
         box.now = at(8, 33)
         self.assertEqual(box.service.tick(), 1)
-        self.assertEqual(box.service.view(made["id"]), {"ok": True, "status": "arrived", "name": "민지", "arrivedAt": round(at(8, 33))})
+        # 마지막 걷기 뒤엔 따라갈 노선이 없어 차례의 열차 자료가 비고, 역 이름은 길찾기 자료(운영과 같은 곳)에서 읽는다
+        full = route(3)
+        full["legs"][1]["stations"] = [shares._NoTrains().station_name(station) for station in (1, 2, 3)]   # pyright: ignore[reportPrivateUsage]
+        arrived = {"ok": True, "status": "arrived", "name": "민지", "arrivedAt": round(at(8, 33)), "from": None, "to": "회사", "route": full}
+        self.assertEqual(box.service.view(made["id"]), arrived, "도착해도 출발부터 도착까지 전체 경로")
+        self.assertEqual(box.fresh().view(made["id"]), arrived, "다시 켜도 DB 에서 읽는다")
         self.assertEqual(box.service.count(), 0)
         self.assertEqual(box.row(made["id"])["end_reason"], "arrived")
-        self.assertEqual(box.row(made["id"])["request"], "", "끝나면 맡긴 길을 지운다")
+        self.assertNotIn("path", box.row(made["id"])["request"])
+        box.now = at(8, 50)
+        box.service.tick()   # 정리 차례(10분)가 아직 — 30분 안이라 남긴 길 그대로
+        self.assertNotEqual(box.row(made["id"])["request"], "")
         box.now = at(9, 4)
         self.assertEqual(box.service.view(made["id"]), {"ok": True, "status": "ended"})
+        box.service.tick()
+        self.assertEqual(box.row(made["id"])["request"], "", "「도착」을 다 보여 줬으면 남긴 길을 지운다")
+
+    def test_arrived_before_route_was_kept(self):
+        """배포 전에 도착으로 끝나 맡긴 길이 빈 줄 — 경로 칸은 null(옛 답 칸은 그대로)."""
+        box = self.box
+        made = box.service.create(box.user, "민지", body())
+        box.store.end_ride_share(shares.share_hash(made["id"]), int(at(8, 20)), "arrived")
+        box.now = at(8, 21)
+        self.assertEqual(box.fresh().view(made["id"]), {"ok": True, "status": "arrived", "name": "민지", "arrivedAt": round(at(8, 20)),
+                                                        "from": None, "to": None, "route": None})
+
+    def test_other_endings_still_drop_route(self):
+        box = self.box
+        made = box.service.create(box.user, "민지", body())
+        box.service.stop(box.user)
+        self.assertEqual(box.row(made["id"])["request"], "", "끄기 · 만료 · 바꿔 끼우기는 그때 바로 지운다")
 
     def test_expires_after_three_hours_and_prunes(self):
         box = self.box
@@ -216,6 +254,10 @@ class ShareTest(unittest.TestCase):
         two["legs"] = [*two["legs"][:2], {"type": "walk", "seconds": 120, "label": "교대역 정류장까지"}, bus, {"type": "walk", "seconds": 60}]
         made = box.service.create(box.user, "민지", {"to": "회사", "plan": two})
         self.assertEqual(box.service.view(made["id"])["transfer"], {"station": "교대", "line": "146", "vehicle": "bus"})
+        self.assertEqual(box.service.view(made["id"])["route"]["legs"][2:], [
+            {"vehicle": "walk", "line": None, "from": "교대", "to": "교대역", "stations": None},
+            {"vehicle": "bus", "line": "146", "from": "교대역", "to": "서울역", "stations": None},
+            {"vehicle": "walk", "line": None, "from": "서울역", "to": "회사", "stations": None}])
         box.now = at(8, 17)   # 열차 자료 없이 계획 시각(+2분 여유)으로 — 교대에서 내려 정류장까지 걷는 중
         box.service.tick()
         walking = box.service.view(made["id"])

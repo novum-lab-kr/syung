@@ -151,6 +151,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     # id_hash: 링크 번호의 SHA-256(번호 원문은 저장하지 않는다 — 세션과 같은 틀). request: 맡기기 본문 JSON(to · plan · leg · step · trainNo) ·
     # ref_at: 그 본문의 「HH:MM」을 읽은 기준 시각. leg · step · train: 서버가 따라간 지금 자리(다시 켜면 여기서 잇는다).
     # 끝나면(도착 · 끄기 · 만료 · 새 공유) ended_at · end_reason 을 적고 request 를 비운다 — 줄은 하루 뒤 지운다(prune_ride_shares).
+    # (2026-12-07 덧붙임 · SQL 은 그대로: 도착은 받는 화면이 전체 경로를 30분 보이게 request 를 남겼다가 clear_arrived_ride_shares 로 비운다.)
     (12, """
         CREATE TABLE ride_shares (
             id_hash TEXT PRIMARY KEY,
@@ -447,11 +448,16 @@ class MemberStore:
             self._write(lambda conn: conn.executemany(
                 "UPDATE ride_shares SET leg=?, step=?, train=? WHERE id_hash=? AND ended_at IS NULL", rows))
 
-    def end_ride_share(self, id_hash: str, now: int, reason: str) -> bool:
-        """끝낸다(이미 끝났으면 그대로) — 맡긴 길은 지운다."""
+    def end_ride_share(self, id_hash: str, now: int, reason: str, *, keep_request: bool = False) -> bool:
+        """끝낸다(이미 끝났으면 그대로) — 맡긴 길은 지운다. keep_request 면 남긴다(도착 — 뒤에 clear_arrived_ride_shares 가 비운다)."""
+        sql = ("UPDATE ride_shares SET ended_at=?, end_reason=? WHERE id_hash=? AND ended_at IS NULL" if keep_request
+               else "UPDATE ride_shares SET ended_at=?, end_reason=?, request='' WHERE id_hash=? AND ended_at IS NULL")
+        return self._write(lambda conn: conn.execute(sql, (now, reason, id_hash)).rowcount > 0)
+
+    def clear_arrived_ride_shares(self, before: int) -> int:
+        """도착으로 끝난 지 before 보다 오래된 줄의 남긴 길을 비운다 → 비운 수."""
         return self._write(lambda conn: conn.execute(
-            "UPDATE ride_shares SET ended_at=?, end_reason=?, request='' WHERE id_hash=? AND ended_at IS NULL",
-            (now, reason, id_hash)).rowcount > 0)
+            "UPDATE ride_shares SET request='' WHERE end_reason='arrived' AND ended_at < ? AND request != ''", (before,)).rowcount)
 
     def ride_share(self, id_hash: str) -> dict[str, Any] | None:
         """한 줄(보낸 사람 닉네임 포함) — 없으면 None."""

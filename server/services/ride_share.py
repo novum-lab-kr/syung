@@ -10,6 +10,8 @@
   끝나면 맡긴 길을 지우고 줄은 하루 뒤 지운다. 탈퇴하면 줄이 같이 지워지고 다음 차례에 메모리에서도 빠진다.
 - 도착 예정은 계획 시각 그대로(D7 · 실시간 보정 없음). 남은 정거장은 지금 구간(지하철)의 내릴 역까지.
 - 없는 번호 · 끝난 번호 · 꺼진 기능은 같은 답({"status":"ended"}). 도착으로 끝난 뒤 30분은 「도착」을 보여 준다.
+- 전체 경로(route — 2026-12-07 사용자 「모두 보이게」): 걷기 · 기다림 · 타는 중 · 도착 모두 구간 목록(탈 것 · 노선 · 탄 · 내린 곳 이름 ·
+  지하철 역 이름)과 지금 구간 번호를 싣는다. 걷기 글(label)은 싣지 않는다. 도착은 그 30분 동안만 맡긴 길을 남겼다가 비운다(KEEP_ARRIVED_ROUTE).
 - 한도: 동시 300(Live Activity 와 따로 센다) · 새로 만들기 1분 60 · 한 사람 1시간 10 · 조회 주소 하나 1분 60 · 맞지 않는 번호 조회 10분 60.
   요청한 쪽 주소는 메모리에만(찍지 않는다).
 """
@@ -170,6 +172,35 @@ def _board(activity: Activity, view: RailView) -> dict[str, Any] | None:
             "stations": _station_names(following, view)}
 
 
+def _route(legs: list[Leg], at: int, from_name: str | None, to_name: str, view: RailView) -> dict[str, Any]:
+    """전체 경로 {legs: [{vehicle: walk · subway · bus, line, from, to, stations}], at: 지금 구간 번호(도착이면 len(legs))}.
+    이름만 싣는다 — 좌표 · 역 번호 · 걷기 글(label)은 없다. 걷기의 from · to 는 앞뒤 구간의 이름(첫 걷기 from 은 출발 이름 · 없으면 null,
+    마지막 걷기 to 는 목적지 이름). 지하철 stations 는 탄 역 → 내린 역(이름을 하나라도 모르면 null) · 버스 · 걷기는 null."""
+    items: list[dict[str, Any]] = []
+    for index, leg in enumerate(legs):
+        if leg.kind == "walk":
+            before = legs[index - 1] if index > 0 else None
+            after = legs[index + 1] if index + 1 < len(legs) else None
+            start = from_name if before is None else (before.to if before.kind != "walk" else None)
+            end = to_name if after is None else (after.origin if after.kind != "walk" else None)
+            items.append({"vehicle": "walk", "line": None, "from": start, "to": end, "stations": None})
+            continue
+        items.append({"vehicle": _vehicle(leg.kind), "line": leg.line, "from": leg.origin, "to": leg.to,
+                      "stations": _station_names(leg, view)})
+    return {"legs": items, "at": at}
+
+
+def _arrived_route(row: Row, view: RailView) -> tuple[str | None, str | None, dict[str, Any] | None]:
+    """도착으로 끝난 줄의 (출발 이름, 목적지 이름, 전체 경로) — 맡긴 길이 비었거나(배포 전에 끝난 줄) 못 읽으면 셋 다 null."""
+    try:
+        request = cast("Row", json.loads(row["request"]))
+        ride = parse_ride(request, float(row["ref_at"]))
+        from_name = _from_name(request.get("from"))
+    except (ValueError, TypeError, KeyError, AttributeError, RideActivityError):
+        return None, None, None
+    return from_name, ride.to_name, _route(ride.legs, len(ride.legs), from_name, ride.to_name, view)
+
+
 def share_view(share: Share, view: RailView) -> dict[str, Any]:
     """받는 화면 응답(따라가는 중). 좌표는 없다."""
     activity = share.activity
@@ -180,7 +211,8 @@ def share_view(share: Share, view: RailView) -> dict[str, Any]:
             "vehicle": _vehicle(leg.kind), "line": content["line"],
             "train": activity.train if subway and activity.step != "walk" else None,
             "now": content["now"], "next": content["next"], "stopsLeft": _stops_left(activity), "transfer": _transfer(activity),
-            "stations": _stations(activity, view), "board": _board(activity, view), "arrivesAt": activity.arrival_at, "live": subway and activity.step == "ride" and activity.tracked}
+            "stations": _stations(activity, view), "board": _board(activity, view), "arrivesAt": activity.arrival_at, "live": subway and activity.step == "ride" and activity.tracked,
+            "route": _route(activity.legs, activity.leg, share.from_name, activity.to_name, view)}
 
 
 class RideShareService:
@@ -379,7 +411,9 @@ class RideShareService:
                 raise RideShareError(429, "limit", "잠시 뒤에 다시 볼 수 있어요")
         row = self.store.ride_share(id_hash) if id_hash else None
         if row and row["end_reason"] == "arrived" and row["ended_at"] is not None and now - row["ended_at"] < ARRIVED_SHOW:
-            return {"ok": True, "status": "arrived", "name": row["display_name"], "arrivedAt": row["ended_at"]}
+            from_name, to_name, route = _arrived_route(row, self._view)
+            return {"ok": True, "status": "arrived", "name": row["display_name"], "arrivedAt": row["ended_at"],
+                    "from": from_name, "to": to_name, "route": route}
         return dict(ENDED)
 
     # ---- 차례
@@ -390,6 +424,7 @@ class RideShareService:
         if now - self._pruned_at >= PRUNE_EVERY:
             self._pruned_at = now
             self.store.prune_ride_shares(int(now) - KEEP_ENDED)
+            self.store.clear_arrived_ride_shares(int(now) - ARRIVED_SHOW)   # 「도착」을 다 보여 줬으면 남긴 길도 비운다
         with self._create_lock:   # 만드는 중(DB 에 넣고 메모리에 넣기 전)인 공유를 빼지 않게
             alive = self.store.open_ride_share_ids()   # 탈퇴 · 다른 곳에서 끝난 줄은 메모리에서도 뺀다
             with self._lock:
@@ -420,5 +455,5 @@ class RideShareService:
                 self._drop(id_hash)
         self.store.save_ride_share_progress(moved)
         for id_hash, reason in ended:
-            self.store.end_ride_share(id_hash, int(now), reason)
+            self.store.end_ride_share(id_hash, int(now), reason, keep_request=reason == "arrived")   # 도착은 받는 화면이 경로를 보이게
         return len(ended)
