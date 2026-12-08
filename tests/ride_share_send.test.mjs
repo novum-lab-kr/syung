@@ -119,10 +119,10 @@ test('묻고 → 만들고 → 자리가 바뀌면 PUT · 같은 자리는 다�
 
 test('폰 따르기 — 공유 중이면 1분마다 같은 자리도 hold:true 로 다시 PUT · 끄면 멈춘다', async () => {
   mock.timers.enable({ apis: ['setInterval'] });
+  const expiresAt = later();
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
   try {
-    const expiresAt = later();
-    const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
-    const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
     const puts = () => calls.filter(call => call.method === 'PUT');
     sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
     await settle();
@@ -141,7 +141,7 @@ test('폰 따르기 — 공유 중이면 1분마다 같은 자리도 hold:true �
     sender.ended(false);
     mock.timers.tick(180_000); await settle();
     assert.equal(puts().length, 3, '끄면 더 안 보낸다');
-  } finally { mock.timers.reset(); }
+  } finally { sender.ended(true); mock.timers.reset(); }   // 실패해도 만료 타이머가 남아 시험이 멈추지 않게
 });
 
 test('로그인 안 했으면 로그인 팝업', async () => {
