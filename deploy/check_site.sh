@@ -41,6 +41,11 @@ while read -r path; do
   read -r code _ < <(get "$path")
   if [ "$code" = 200 ]; then echo "실패 $code $path — 주인 페이지가 로그인 없이 열림"; fail=1; fi
 done < <(cd "$dir" && find -L ./admin -type f ! -name login.html -printf '/admin/%P\n' 2>/dev/null | sort)
+# 공유 링크 받는 화면: Caddy @share_page 가 /share/<번호> · 옛 /s/<번호>(잘린 번호 포함)를 share.html 로 보내는지(없는 번호여도 200)
+for path in /share/AAAAAAAAAAAAAAAAAAAAAA /share/short /s/AAAAAAAAAAAAAAAAAAAAAA; do
+  read -r code type < <(get "$path")
+  if [ "$code" != 200 ] || [[ "$type" != text/html* ]]; then echo "실패 $code $path — 공유 받는 화면(share.html)이 안 열림"; fail=1; fi
+done
 
 api() {   # api <경로> <503 JSON 을 경고로 둘지 0|1>
   local path=$1 soft=$2 code type deadline=$((SECONDS + WAIT))

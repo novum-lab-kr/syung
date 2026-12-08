@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import signal
 import shutil
 import subprocess
@@ -43,6 +44,8 @@ class LocalSite:
                     status, content_type, body = 404, "text/plain", b"no such API"
                 elif path.startswith("/admin/") and path != "/admin/login.html" and not site.open_admin:
                     status, content_type, body = 302, "text/plain", b"owner only"
+                elif re.fullmatch(r"/(share|s)/[^/]*/?", path):   # Caddy @share_page → share.html
+                    status, content_type, body = 200, "text/html; charset=utf-8", b"<!doctype html>"
                 else:
                     target = site.web / ("index.html" if path == "/" else path.lstrip("/"))
                     try:
@@ -165,6 +168,19 @@ class SiteCheckTest(RemoteFixture):
         self.assertIn("/api/live", paths)
         self.assertNotIn("/admin/login.html", paths, "로그인 페이지는 syung.novum-lab.com/admin 으로 옮겨 가 보지 않는다")
         self.assertIn("/admin/learning.html", paths, "주인 페이지는 막혀 있는지만 본다")
+
+    def test_share_page_route_is_checked(self):
+        self.check_site()
+        paths = {urlsplit(path).path for path in self.site.requests}
+        self.assertIn("/share/AAAAAAAAAAAAAAAAAAAAAA", paths)
+        self.assertIn("/share/short", paths)
+        self.assertIn("/s/AAAAAAAAAAAAAAAAAAAAAA", paths)
+
+    def test_missing_share_page_route_fails(self):
+        self.site.responses["/share/short"] = (404, "text/plain", b"not found")   # Caddy @share_page 가 잘린 번호를 못 받는 경우
+        result = self.check_site(check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("/share/short", result.stdout)
 
     def test_admin_moved_to_intro_host_passes(self):
         # 관리 화면을 syung.novum-lab.com/admin 으로 옮긴 뒤(Caddy step5): map. 의 /admin/… 은 모두 301
