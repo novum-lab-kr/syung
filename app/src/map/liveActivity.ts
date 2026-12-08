@@ -4,6 +4,7 @@
 // 앱이 스스로 끝내면 서버 장부에서 지운다(DELETE). 계약: syung-be server/routes/ride_activity.py · services/ride_activity.py.
 // 폰 따르기(2026-12-08 사용자 결정 「폰이 살아 있으면 폰 따르기」 · 서버 계약 hold — syung-be PR #300): 앱이 앞에 있고 웹이 지금 자리를 알려 준 동안
 // 맡기기에 hold:true 를 싣고 1분마다 같은 자리를 다시 맡긴다 — 서버는 hold 를 받은 때부터 3분 시각으로 넘기지 않는다. 뒤로 가 알림이 끊기면 3분 뒤 전처럼.
+// 잠금 중(2026-12-08 계획서 「잠금 중에도 아직 이 자리 알리기」): 앱이 뒤에서 받은 위치로 판정해 followLockedPlace 로 자리 · 붙들기를 알리면 그대로 맡긴다(붙들면 1분마다 · 풀면 한 번).
 // 서버가 뒤에서 「슝 도착!」으로 끝냈으면(end + step done) 앱이 앞에 올 때 알아 지도에 rideArrived 로 알린다(2026-12-04 사용자 결정 B ·
 // 계획서 plans/task/20261204-syung-app-타고-가기-도착-맞추기-잠금-화면이-도착으로-끝났으면-앱으로-돌아올-때-.md "공통 스펙").
 // 네이티브 모듈은 iOS 에만 있다(modules/live-activity) — 없으면 아무것도 안 한다.
@@ -82,8 +83,25 @@ export function planForServer(plan: RoutePlan): { legs: Record<string, unknown>[
 // 지금 떠 있는 Live Activity(이 앱이 켜진 동안 · 없으면 null). id 는 시작이 끝나야 생긴다
 interface Shown { id: string | null; token: string | null; title: string; state: RideState; to: string; plan: RoutePlan }
 let shown: Shown | null = null;
+
+// 잠금 화면 활동을 실제로 띄웠나(id 가 생김) — 잠금 중 위치 받기(rideBackground)가 켤지 볼 때. 바뀌면 onActivityChange 로 알린다
+export const rideActivityShown = (): boolean => !!shown?.id;
+const changeListeners = new Set<() => void>();
+export function onActivityChange(listener: () => void): () => void {
+  changeListeners.add(listener);
+  return () => { changeListeners.delete(listener); };
+}
+function changed() {
+  for (const listener of changeListeners) listener();
+}
 // 웹이 알려 준 지금 자리(rideLeg — 바뀔 때만 · 그만둠 · 도착이면 null). 경로가 바뀌면(다른 길 찾기) 웹이 끝(null) 뒤 새 경로 차례로 다시 보낸다
 let place: RideLeg | null = null;
+
+// 잠금 중 판정(rideBackground 위치 · 웹 lib 판정 — 계획서 20261208 D1 A)이 「아직 이 자리」로 붙들고 있나. 앱이 뒤에 있을 때 hold 의 주인은 이것 하나다
+//  (앞에 있으면 웹이 알려 준 자리로 늘 붙든다 · 앞에 오면 푼다 — 웹이 다시 자리를 알린다)
+let lockedHold = false;
+// 서버에 마지막으로 보낸 맡기기의 hold — 잠금 중 판정이 풀 때 이것이 true 면 hold 없이 한 번 보낸다(앞에서 보낸 hold 도 풀리게 · 2026-12-08 리뷰)
+let sentHold = false;
 
 // 도착으로 끝냈다 — 뒤이어 오는 rideCard null 에 「슝 도착!」을 바로 치우지 않는다
 let arrived = false;
@@ -110,7 +128,8 @@ async function register(activity: Shown) {
   // 앱이 앞에 오자마자 웹이 rideLeg 를 먼저 보냈을 수 있다 — 서버가 이미 끝냈으면 다시 맡기지 않고(끝난 활동을 장부에 되살리지 않게) 도착으로 맞춘다
   if (endedByServer(activity.id)) { if (activity === shown) serverArrived(); return; }
   const where = place && place.leg < activity.plan.legs.length ? { leg: place.leg, step: place.step, trainNo: place.trainNo } : {};
-  const hold = AppState.currentState === 'active' && 'leg' in where;
+  const hold = (AppState.currentState === 'active' || lockedHold) && 'leg' in where;
+  sentHold = hold;
   const body = { activityId: activity.id, pushToken: activity.token, to: activity.to, plan: planForServer(activity.plan), ...where, alerts: stopAlertOn(), ...(hold ? { hold: true } : {}) };
   const response = await fetch(`${SERVER_ORIGIN}/api/ride/activity`, {
     method: 'PUT',
@@ -133,7 +152,7 @@ function keepHolding() {
   holdTimer = setInterval(() => {
     if (!shown) { stopHolding(); return; }
     // 자리를 모르면 다시 맡기지 않는다(leg 없이 맡기면 서버가 첫 구간부터 다시 센다)
-    if (AppState.currentState === 'active' && place && place.leg < shown.plan.legs.length) quiet(register(shown));
+    if ((AppState.currentState === 'active' || lockedHold) && place && place.leg < shown.plan.legs.length) quiet(register(shown));
   }, HOLD_EVERY_MS);
 }
 function stopHolding() {
@@ -144,7 +163,10 @@ function stopHolding() {
 // 서버가 끝낸 도착을 이쪽도 맞춘다 — 잠금 화면의 「슝 도착!」은 서버가 정한 5분 그대로 두고, 지도에 알린다(onServerArrival)
 function serverArrived() {
   shown = null;
+  lockedHold = false;
+  sentHold = false;
   stopHolding();
+  changed();
   arrived = true;
   serverDone = true;
   for (const listener of arrivalListeners) listener();
@@ -158,8 +180,14 @@ export function onServerArrival(listener: () => void): () => void {
 
 // 앱이 앞에 올 때: 띄운 활동을 서버가 그사이 도착으로 끝냈으면 맞춘다(뒤에 있는 동안은 웹뷰가 멈춰 웹 타고 가기가 따라오지 못한다)
 AppState.addEventListener('change', (state) => {
-  if (state === 'active' && shown?.id && endedByServer(shown.id)) serverArrived();
+  if (state === 'active') lockedHold = false;
+  if (state === 'active') checkServerArrival();
 });
+
+// 띄운 활동을 서버가 도착으로 끝냈으면 맞춘다 — 앞에 올 때 · 잠금 중 위치가 올 때(rideBackground — 앱을 안 연 채 도착해도 위치 받기를 끄게)
+export function checkServerArrival() {
+  if (shown?.id && endedByServer(shown.id)) serverArrived();
+}
 
 // 지도가 다시 떠 타고 가기를 이어 갈 때(ready.ride): 앞서 알린 도착을 웹이 못 받았을 수 있으니 다시 알리고,
 // 앱도 새로 떴으면(기억이 없다) 남은 활동이 그 목적지로 서버가 도착으로 끝낸 것인지 본다
@@ -193,6 +221,18 @@ export function followRideLeg(now: RideLeg | null) {
   if (now && shown) quiet(register(shown));
 }
 
+// 잠금 중 판정이 정한 자리 · 붙들기(앱이 뒤에 있을 때만 — 앞이면 웹이 정한다).
+//  hold true: 이 자리를 맡기고 1분마다 다시(서버가 시각으로 안 넘김) · false: 풀기 — 자리나 붙들기가 바뀌었을 때만 hold 없이 한 번 맡기고 그 뒤로는 안 보낸다
+//  (같은 자리로 계속 보내면 서버가 맡길 때마다 구간 시각을 다시 세어 못 넘긴다 — services/ride_activity.py keep_display)
+export function followLockedPlace(now: RideLeg, hold: boolean) {
+  if (AppState.currentState === 'active') return;
+  const moved = !place || place.leg !== now.leg || place.step !== now.step || place.trainNo !== now.trainNo;
+  const released = sentHold && !hold;
+  place = now;
+  lockedHold = hold;
+  if (shown && (moved || released)) quiet(register(shown));
+}
+
 // 웹이 아직 지금 자리를 안 알려 줬을 때 첫 구간의 단계 — 서버가 leg · step 없이 맡았을 때 고르는 것과 같다(걷기면 walk, 탈 것이면 wait)
 function firstStep(plan: RoutePlan): RideState['step'] {
   const first = plan.legs[0];
@@ -209,7 +249,7 @@ async function begin(title: string, plan: RoutePlan, to: string, arrival: number
   forget(started.ended);
   // 시작하는 동안 끝났거나 다른 것으로 바뀌었으면 방금 띄운 것을 치운다
   if (shown !== pending) { if (started.id) forget(await native.end(null, 0)); return; }
-  if (started.id) { pending.id = started.id; keepHolding(); } else shown = null;
+  if (started.id) { pending.id = started.id; keepHolding(); changed(); } else shown = null;
 }
 
 // 타고 가기 카드가 올 때마다 부른다. plan · to: 지금 타고 가는 경로와 목적지(모르면 시작하지 않는다)
@@ -235,7 +275,10 @@ function arriveRideActivity(title: string) {
   if (!native || !shown) return;
   const final: RideState = { ...shown.state, title, step: 'done', line: null, now: null, next: null };
   shown = null;
+  lockedHold = false;
+  sentHold = false;
   stopHolding();
+  changed();
   arrived = true;
   quiet(native.end(JSON.stringify(final), DISMISS_AFTER_S).then(forget));
 }
@@ -243,8 +286,12 @@ function arriveRideActivity(title: string) {
 // 타고 가기가 끝났다(그만두기 · 지도가 다시 떴는데 이어 갈 타고 가기가 없을 때도 — 앱이 꺼졌다 켜져 남은 것까지 치운다)
 export function endRideActivity() {
   if (!native) return;
+  const wasShown = !!shown?.id;
   shown = null;
+  lockedHold = false;
+  sentHold = false;
   stopHolding();
+  if (wasShown) changed();
   arrived = false;
   serverDone = false;
   quiet(native.end(null, 0).then(forget));
