@@ -29,15 +29,35 @@ function readShareReply(body) {
 		ok: true,
 		status: "ended"
 	};
+	const vehicleOf = (value) => value === "subway" || value === "bus" ? value : null;
+	const stationsOf = (list) => Array.isArray(list) && list.length >= 2 && list.every((name) => typeof name === "string") ? list : null;
+	const legOf = (value) => {
+		if (!value || typeof value !== "object") return null;
+		const leg = value, from = text(leg["from"]), to = text(leg["to"]), status = leg["status"];
+		if (!from || !to || status !== "done" && status !== "now" && status !== "later") return null;
+		return {
+			line: text(leg["line"]),
+			vehicle: vehicleOf(leg["vehicle"]),
+			from,
+			to,
+			stations: stationsOf(leg["stations"]),
+			status
+		};
+	};
+	const legsOf = (list) => {
+		if (!Array.isArray(list) || !list.length) return null;
+		const legs = list.map(legOf);
+		return legs.every((leg) => !!leg) ? legs : null;
+	};
 	if (row["status"] === "arrived") return {
 		ok: true,
 		status: "arrived",
 		name: text(row["name"]) ?? "",
-		arrivedAt: count(row["arrivedAt"])
+		arrivedAt: count(row["arrivedAt"]),
+		legs: legsOf(row["legs"])
 	};
 	const status = row["status"];
 	if (status !== "walk" && status !== "wait" && status !== "ride") return null;
-	const vehicleOf = (value) => value === "subway" || value === "bus" ? value : null;
 	const placeOf = (value) => {
 		if (!value || typeof value !== "object") return null;
 		const place = value, station = text(place["station"]);
@@ -47,7 +67,6 @@ function readShareReply(body) {
 			vehicle: vehicleOf(place["vehicle"])
 		} : null;
 	};
-	const stationsOf = (list) => Array.isArray(list) && list.length >= 2 && list.every((name) => typeof name === "string") ? list : null;
 	const boardOf = (value) => {
 		const place = placeOf(value);
 		return place ? {
@@ -72,7 +91,8 @@ function readShareReply(body) {
 		transfer: placeOf(row["transfer"]),
 		board: boardOf(row["board"]),
 		stations,
-		from: text(row["from"]) || null
+		from: text(row["from"]) || null,
+		legs: legsOf(row["legs"])
 	};
 }
 function toward(word) {
@@ -197,7 +217,65 @@ function shareList(reply, input) {
 			color: colorOf(transfer.line)
 		});
 	};
-	if (tracking?.status === "walk" && tracking.board) {
+	function currentRows(now, last) {
+		const where = shareWhere(now), line = now.line ?? "";
+		const leg = {
+			type: "ride",
+			line,
+			from: now.stations?.[0] ?? where?.now ?? "",
+			to: alightOf(now) ?? now.next ?? where?.now ?? "",
+			departs: "",
+			arrives: "",
+			direction: null,
+			stops: now.stopsLeft ?? 0,
+			wait: 0,
+			stations: []
+		};
+		const part = where ? rideList([leg], 0, where, () => now.stations, () => colorOf(line)) : null;
+		if (part) {
+			at = rows.length + part.at;
+			if (now.status === "wait") note = "여기서 기다려요";
+			const end = part.rows.at(-1);
+			if (last && end?.kind === "stop" && end.off) end.tag = "여기서 내려요";
+			rows.push(...part.rows);
+		} else rows.push({
+			kind: "leg",
+			text: `${vehicleName(line, now.vehicle)} ${now.status === "wait" ? "기다리는 중" : "타는 중"}`,
+			color: colorOf(line)
+		});
+	}
+	const legs = reply && reply.status !== "ended" ? reply.legs : null;
+	if (legs) legs.forEach((leg, order) => {
+		const color = colorOf(leg.line), final = order === legs.length - 1;
+		if (walkTo && leg.status === "later" && legs[order - 1]?.status !== "later") at = order ? rows.length - 1 : 0;
+		if (order) rows.push({ kind: "gap" });
+		if (leg.status === "now" && tracking) {
+			currentRows(tracking, final);
+			return;
+		}
+		const names = leg.stations;
+		if (!names) {
+			rows.push({
+				kind: "leg",
+				text: `${vehicleName(leg.line ?? "", leg.vehicle)} ${leg.from} → ${leg.to}`,
+				color
+			});
+			return;
+		}
+		names.forEach((name, spot) => {
+			const end = spot === names.length - 1, off = end && leg.status !== "done";
+			const row = {
+				kind: "stop",
+				name,
+				color,
+				edge: spot === 0 ? "first" : end ? "last" : null,
+				off
+			};
+			if (off && final) row.tag = "여기서 내려요";
+			rows.push(row);
+		});
+	});
+	else if (tracking?.status === "walk" && tracking.board) {
 		const board = tracking.board, color = colorOf(board.line), transfer = tracking.transfer, names = board.stations;
 		if (names) {
 			names.forEach((name, order) => {
@@ -233,31 +311,7 @@ function shareList(reply, input) {
 			}
 		}
 	} else if (tracking && tracking.status !== "walk") {
-		const where = shareWhere(tracking), line = tracking.line ?? "";
-		const leg = {
-			type: "ride",
-			line,
-			from: tracking.stations?.[0] ?? where?.now ?? "",
-			to: alightOf(tracking) ?? tracking.next ?? where?.now ?? "",
-			departs: "",
-			arrives: "",
-			direction: null,
-			stops: tracking.stopsLeft ?? 0,
-			wait: 0,
-			stations: []
-		};
-		const part = where ? rideList([leg], 0, where, () => tracking.stations, () => colorOf(line)) : null;
-		if (part) {
-			at = rows.length + part.at;
-			if (tracking.status === "wait") note = "여기서 기다려요";
-			const last = part.rows.at(-1);
-			if (!tracking.transfer && last?.kind === "stop" && last.off) last.tag = "여기서 내려요";
-			rows.push(...part.rows);
-		} else rows.push({
-			kind: "leg",
-			text: `${vehicleName(line, tracking.vehicle)} ${tracking.status === "wait" ? "기다리는 중" : "타는 중"}`,
-			color: colorOf(line)
-		});
+		currentRows(tracking, !tracking.transfer);
 		transferRows(tracking.transfer);
 	}
 	if (rows.at(-1)?.kind !== "gap") rows.push({ kind: "gap" });
