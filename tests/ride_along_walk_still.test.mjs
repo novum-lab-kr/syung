@@ -10,6 +10,7 @@ globalThis.document = {hidden: false, addEventListener: (type, listener) => { if
 globalThis.innerHeight = 844;
 const setHidden = hidden => { document.hidden = hidden; for (const listener of listeners) listener(); };
 const {createRideAlong} = await import('../web/ui/ride_along.mts');
+const {farFromBoarding} = await import('../web/lib/ride-along.mts');
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 // 먹골역 · 걷기 출발점(역에서 북동쪽 약 600 m)
@@ -82,4 +83,63 @@ test('위치 받기가 오류면 서 있는 것으로 보지 않고 계획 시�
   geolocate._watchState = 'ACTIVE_ERROR';
   await sec(240);
   assert.match(view().title, /7호선 중화 방면 타는 곳으로/);
+});
+
+// 걷기로 되돌리기(2026-12-08 2차 · 사용자 결정): 화면이 숨은 사이 계획 시각으로 기다리기에 들어간 뒤 화면을 다시 켜고 그 자리(역 600 m 앞)에 서 있었더니
+//  기다리기의 남은 걷기가 시계로 줄어 280초 뒤 탄 것 → 도착으로 넘어갔다. 화면이 보이는 채 받은 위치가 탈 역에서 멀면 걷기로 되돌린다
+test('숨은 사이 시각으로 기다리기에 들어간 뒤 보이는 채 받은 위치가 역에서 멀면 걷기로 되돌리고, 서 있는 동안 걷기 그대로', async context => {
+  const {rideAlong, plan, fix, sec, view} = setup(context);
+  fix(START);
+  rideAlong.start(plan, '중화');
+  await settle();
+  setHidden(true);
+  await sec(240);
+  setHidden(false);
+  await sec(1);
+  assert.match(view().title, /7호선 중화 방면 타는 곳으로/, '숨은 동안 계획 시각이 지나 기다리기로');
+  fix(START);
+  await settle();
+  assert.match(view().title, /먹골역까지 걸어요/, '역에서 600 m 앞 위치 — 걷기로 되돌림');
+  for (let second = 10; second <= 420; second += 10) {
+    if (second % 60 === 0) fix(START);
+    await sec(10);
+    assert.match(view().title, /먹골역까지 걸어요/, `서 있는 채 ${second}초 — 걷기 그대로`);
+  }
+});
+
+test('숨은 사이 기다리기에 들어간 뒤 보이는 채 받은 위치가 역 근처면 기다리기 그대로', async context => {
+  const {rideAlong, plan, fix, sec, view} = setup(context);
+  fix(START);
+  rideAlong.start(plan, '중화');
+  await settle();
+  setHidden(true);
+  await sec(240);
+  setHidden(false);
+  await sec(1);
+  fix([STATION[0] + 0.0008, STATION[1]]);   // 역 한가운데에서 약 70 m — 승강장으로 내려가는 중일 수 있다
+  await settle();
+  assert.match(view().title, /7호선 중화 방면 타는 곳으로/);
+});
+
+test('화면이 숨은 동안 받은 위치로는 걷기로 되돌리지 않는다', async context => {
+  const {rideAlong, plan, fix, sec, view} = setup(context);
+  fix(START);
+  rideAlong.start(plan, '중화');
+  await settle();
+  setHidden(true);
+  await sec(240);
+  fix(START);
+  await settle();
+  setHidden(false);
+  await sec(1);
+  assert.match(view().title, /7호선 중화 방면 타는 곳으로/);
+});
+
+// 「멀다」: 위치 오차만큼 역 쪽으로 당겨도 역 한가운데 150 m · 출구(길 끝) 50 m 밖
+test('farFromBoarding — 역에 있다고 보는 가장 넓은 범위(150 m · 출구 50 m)를 오차만큼 넓혀 본다', () => {
+  assert.equal(farFromBoarding({goalM: 600, stationM: 600, exitM: null}, 35), true);
+  assert.equal(farFromBoarding({goalM: 600, stationM: 170, exitM: null}, 35), false, '오차 35 m 면 185 m 안은 아직 역 근처');
+  assert.equal(farFromBoarding({goalM: 600, stationM: 600, exitM: 70}, 35), false, '다른 출구 근처');
+  assert.equal(farFromBoarding({goalM: 60, stationM: 600, exitM: null}, 35), false, '걷는 길 끝(정한 출구) 근처');
+  assert.equal(farFromBoarding({goalM: 600, stationM: null, exitM: null}, 10), false, '역 자리를 모르면 되돌리지 않는다');
 });

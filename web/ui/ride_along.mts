@@ -8,7 +8,7 @@ import { serverUrl } from '../lib/server_url.mts';
 import type { RideAlertSink } from './ride_alerts.mts';
 import {
   BAD_FIX_M, BOARD_GIVE_UP_MS, DEST_NEAR_M, NEAR_HOLD_MS, NEAR_M, OFF_M, RUN_S, STATION_ACCESS_S, catchFromS, ringSwapAhead,
-  arrivalFits, arrivedEarly, mapArrived, stillComing, ringEnded, ringSuccessor, RING_SWAP_STATION, catchable, rideAlerts, rideList, transferList, arriveOutcome, boardNow, characterOf, leftBehind, lostUnderground, nearBoarding, walkedToBoarding, nearestM, pickedArrived, doneParts, doneSub, rideEndSpot, leftStation, legOverByTime, walkOverByTime, measuredPace, metres, onPath, onPathFrom, pickedLeft, offFixes, rideOver, rideAhead, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, shouldReroute, rideSub, rideTalk, stayedFixes, rideTitle, reached, splitPath, stopsLeft, stopsLeftByTime,
+  arrivalFits, arrivedEarly, mapArrived, stillComing, ringEnded, ringSuccessor, RING_SWAP_STATION, catchable, rideAlerts, rideList, transferList, arriveOutcome, boardNow, characterOf, farFromBoarding, leftBehind, lostUnderground, nearBoarding, walkedToBoarding, nearestM, pickedArrived, doneParts, doneSub, rideEndSpot, leftStation, legOverByTime, walkOverByTime, measuredPace, metres, onPath, onPathFrom, pickedLeft, offFixes, rideOver, rideAhead, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, shouldReroute, rideSub, rideTalk, stayedFixes, rideTitle, reached, splitPath, stopsLeft, stopsLeftByTime,
   transferS, waitText, waitTitle, boardWalkS, walkLeftM, walkLeftS, walkLengthM, walkPaceRatio, walkSub, walkTitle, rideFixView, rideTrainSpots, boardedPick,
   type LngLat, type RideFixAct, type RideBusLeg, type RideCardView, type RideWhere, type RideLeg, type RideStep, type RideTrainLeg,
 } from '../lib/ride-along.mts';
@@ -119,6 +119,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     guessed:Set<string>;
     // stayed: 탄 열차는 다음 역에 갔는데 내 위치가 탄 역에 그대로인 위치 수 · backed: 그래서 기다리기로 되돌아왔다(탈 시각으로는 다시 넘기지 않는다)
     stayed:number; backed:boolean;
+    // waitByTime: 이 기다리기는 위치가 아니라 계획 시각으로 걷기를 끝내 들어왔다(위치가 없었거나 화면이 숨은 동안) — 화면이 보이는 채 받은 위치가 탈 역에서 멀면 걷기로 되돌린다(backToWalk)
+    waitByTime:boolean;
     // 버스 기다리기: board 탈 정류장 · etas 그 노선 버스가 올 때(ms) · etasAt 받은 때 · car 지켜보는 곧 올 차 · missedAt 놓친 때(0 = 없음)
     // ridden: 탄 차(정류장에 들어온 그 차 — 모르면 null · 지도에서 내 위치에 그린다)
     busBoard:{ routeId:string; stopId:string; arsId:string | null; routeName?:string } | null; etas:number[] | null; etasAt:number; car:string | null; missedAt:number; ridden:string | null;
@@ -186,6 +188,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     //  지하에서 같은 좌표만 오는데 진짜로 못 탄 경우는 사용자가 「못 탔어요」로 바로잡는다
     if (!repeat) leftWithoutMe(fix.spot);
     if (!repeat) offTrain(fix.spot);
+    // 화면이 보이는 채 받은 위치만(숨은 동안 받은 위치는 그 뒤 움직였을 수 있다 — 2026-12-08 사용자 결정 「걷기로 되돌리기」)
+    if (!document.hidden) backToWalk(fix.spot, event.coords.accuracy);
     tick();
     const current = step();
     if (following && current && current.kind !== 'done' && !(current.kind === 'ride' && legAt(current.leg)?.type === 'ride') && !infoOn && nearEdge(fix.spot)) map.easeTo({center: [...fix.spot], zoom: Math.max(map.getZoom(), FOLLOW_ZOOM), padding: pad(), duration: 600});
@@ -288,7 +292,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (was?.kind === 'walk') walked(was.leg + 1, null);
     ride.at = Math.min(ride.steps.length - 1, ride.at + 1);
     ride.turn++; ride.nearSince = 0; ride.offFixes = 0; ride.detour = false; ride.zeroSince = 0;
-    ride.picked = null; ride.pickedSaw = false; ride.due = null; ride.arrivalsAt = 0; ride.missed = new Set(); ride.stayed = 0; ride.backed = false; ride.settled = false; ride.undo = null; ride.choosing = false;
+    ride.picked = null; ride.pickedSaw = false; ride.due = null; ride.arrivalsAt = 0; ride.missed = new Set(); ride.stayed = 0; ride.backed = false; ride.waitByTime = false; ride.settled = false; ride.undo = null; ride.choosing = false;
     if (was?.kind === 'ride') { ride.ridden = null; bus.ride(null, null, false); bus.watch(null); }   // 내린 버스는 다시 실시간 위치로
     const now = step()!;
     if (now.kind === 'wait' && legAt(now.leg)?.type === 'bus') startBusWait(now.leg);
@@ -388,6 +392,23 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     draw();
   }
 
+  // 기다리기 → 바로 앞 걷기로 되돌림(2026-12-08 사용자 결정 「걷기로 되돌리기」): 계획 시각으로 걷기를 끝내 기다리기에 들어왔는데(화면이 숨은 동안 · 위치 없음)
+  //  화면이 보이는 채 받은 위치가 탈 역에서 멀면(farFromBoarding) 아직 걷는 중 — 기다리기의 남은 걷기를 시계로 깎다 0 이 되면 서 있는 채 「탐」으로 넘어갔다(먹골 600 m 앞).
+  //  걷기로 돌아가면 남은 길은 다음 tick 이 지금 위치에서 다시 재고, 화면이 보이는 동안은 standingStill 이 시각으로 끝내지 않는다. 지하철 구간만(버스 정류장은 boardingAway 가 모른다)
+  function backToWalk(spot:LngLat, accuracy:number) {
+    const current = step();
+    if (!ride || current?.kind !== 'wait' || !ride.waitByTime) return;
+    const leg = legAt(current.leg), previous = legAt(current.leg - 1), back = ride.steps[ride.at - 1];
+    if (leg?.type !== 'ride' || previous?.type !== 'walk' || (previous.path?.length ?? 0) < 2 || back?.kind !== 'walk' || back.leg !== current.leg - 1) return;
+    const path = previous.path!, {stationM, exitM} = boardingAway(spot, leg);
+    if (!farFromBoarding({goalM: metres(spot, path[path.length - 1]!), stationM, exitM}, accuracy)) return;
+    ride.at--; ride.turn++;
+    Object.assign(ride, {waitByTime: false, nearSince: 0, offFixes: 0, detour: false, track: [], zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0,
+      train: null, missed: new Set(), guessed: new Set(), undo: null, choosing: false});
+    cam = null;
+    draw();
+  }
+
   // 다음 구간이 지하철이면 그 탈 역 한가운데 · 가장 가까운 출구까지(m — 모르면 null)
   function boardingAway(spot:LngLat, next:RideLeg | undefined):{ stationM:number | null; exitM:number | null } {
     const stationId = next?.type === 'ride' ? next.stations[0] : undefined, station = stationId === undefined ? null : byId.get(stationId);
@@ -414,7 +435,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
           //  시각으로 끝내기는 위치가 없을 때(거부 · 꺼짐 · 오류 · 아직 못 받음)와 화면이 숨은 동안만
           if (standingStill()) { draw(); return; }
         }
-        if (walkOverByTime(ride.legs, current.leg, now, ride.arrives, since)) advance(); else draw();
+        if (walkOverByTime(ride.legs, current.leg, now, ride.arrives, since)) { advance(); ride.waitByTime = step()?.kind === 'wait'; } else draw();
         return;
       }
       const where = onPath(spot, path);
@@ -809,7 +830,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (!ride) return;
     const legs = plan.legs as RideLeg[];
     Object.assign(ride, {legs, arrives: plan.arrives, steps: rideSteps(legs), at: 0, nearSince: 0, offFixes: 0, detour: false, track: [],
-      train: null, zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0, missed: new Set(), guessed: new Set(), stayed: 0, backed: false, busBoard: null, etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0, boardedMs: 0, settled: false, undo: null, choosing: false, waitFrom: {s: 0, at: Date.now()}, leftM: walkLengthM(legs[0])});
+      train: null, zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0, missed: new Set(), guessed: new Set(), stayed: 0, backed: false, busBoard: null, etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0, boardedMs: 0, settled: false, undo: null, choosing: false, waitFrom: {s: 0, at: Date.now()}, leftM: walkLengthM(legs[0]), waitByTime: false});
     const first = step()!;
     if (first.kind === 'wait') startWait(first.leg);
     if (first.kind === 'wait' && legs[first.leg]?.type === 'ride') { ride.train = guessTrain(first.leg); loadArrivals(first.leg); }
@@ -850,7 +871,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   });
   // 판정 칸이 모두 처음인 ride(경로 칸은 begin · resume 이 채운다)
   const freshRide = (plan:RidePlan, toName:string, startedMs:number):Ride => ({legs: [], arrives: plan.arrives, toName, steps: [], at: 0, startedMs, turn: 0, nearSince: 0, offFixes: 0, rerouting: false, reroutedAt: 0, detour: false, track: [],
-    train: null, zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0, missed: new Set(), guessed: new Set(), stayed: 0, backed: false, busBoard: null, etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0, boardedMs: 0, settled: false, undo: null, choosing: false, waitFrom: {s: 0, at: Date.now()}, leftM: 0});
+    train: null, zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0, missed: new Set(), guessed: new Set(), stayed: 0, backed: false, busBoard: null, etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0, boardedMs: 0, settled: false, undo: null, choosing: false, waitFrom: {s: 0, at: Date.now()}, leftM: 0, waitByTime: false});
   // 「이 길로 출발」
   // fromName: 찾은 길의 출발 이름(개발자 기록 start 의 origin — 모르면 null · 앱 다리 rideBegin 의 from 이 없을 때)
   function start(plan:RidePlan, toName:string, fromName:string | null = null) {
