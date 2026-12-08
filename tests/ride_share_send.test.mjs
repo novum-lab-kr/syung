@@ -1,5 +1,5 @@
 // 위치 공유 보내기(웹 타고 가기): 상태 · 서버 요청(ui/ride_share_send.mts) · 셈(lib/ride-share-send.mts)
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRideShareSend } from '../web/ui/ride_share_send.mts';
 import { mergeHits, sharedFromName } from '../web/lib/place-search.mts';
@@ -28,7 +28,7 @@ const settle = () => new Promise(done => setTimeout(done, 0));
 
 test('셈 — 본문은 PUT /api/ride/activity 와 같은 모양', () => {
   assert.deepEqual(shareBody(RIDE, { leg: 1, step: 'ride', trainNo: '2호선:2234' }),
-    { to: '강남', from: null, plan: { arrives: '18:40', legs: RIDE.plan.legs }, leg: 1, step: 'ride', trainNo: '2호선:2234' });
+    { to: '강남', from: null, plan: { arrives: '18:40', legs: RIDE.plan.legs }, leg: 1, step: 'ride', trainNo: '2호선:2234', hold: true });
   assert.equal(shareBody({ ...RIDE, fromName: '스타벅스 역삼점' }, { leg: 0, step: 'walk', trainNo: null }).from, '스타벅스 역삼점');
   assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: later() }), Date.now() / 1000)?.url, URL);
   assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: 10 }), Date.now() / 1000), null, '끝난 것');
@@ -115,6 +115,33 @@ test('묻고 → 만들고 → 자리가 바뀌면 PUT · 같은 자리는 다�
   sender.close();
   assert.equal(sender.state.stage, 'on', '창을 닫아도 공유는 이어진다');
   sender.ended(true);   // 만료 타이머 정리
+});
+
+test('폰 따르기 — 공유 중이면 1분마다 같은 자리도 hold:true 로 다시 PUT · 끄면 멈춘다', async () => {
+  mock.timers.enable({ apis: ['setInterval'] });
+  try {
+    const expiresAt = later();
+    const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+    const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+    const puts = () => calls.filter(call => call.method === 'PUT');
+    sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+    await settle();
+    sender.press(); await sender.start();
+    assert.equal(calls.find(call => call.method === 'POST').body.hold, true, '만들 때도 붙든다');
+    mock.timers.tick(59_000); await settle();
+    assert.equal(puts().length, 0, '1분 전에는 안 보낸다');
+    mock.timers.tick(1_000); await settle();
+    assert.deepEqual(puts().map(call => [call.body.leg, call.body.step, call.body.hold]), [[0, 'walk', true]], '서 있어도(같은 자리) 1분에 한 번');
+    mock.timers.tick(60_000); await settle();
+    assert.equal(puts().length, 2);
+    sender.leg({ leg: 1, step: 'wait', trainNo: null });   // 자리가 바뀌면 바로(역시 hold)
+    await settle();
+    assert.deepEqual(puts().at(-1).body.step, 'wait');
+    assert.equal(puts().at(-1).body.hold, true);
+    sender.ended(false);
+    mock.timers.tick(180_000); await settle();
+    assert.equal(puts().length, 3, '끄면 더 안 보낸다');
+  } finally { mock.timers.reset(); }
 });
 
 test('로그인 안 했으면 로그인 팝업', async () => {

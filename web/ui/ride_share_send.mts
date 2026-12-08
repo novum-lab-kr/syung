@@ -2,10 +2,11 @@
 // 상태(꺼짐 · 묻는 중 · 만드는 중 · 공유 중)와 서버 요청만 — 그리기는 components/ride_share.tsx(이 상태를 구독한다), 셈 · 글은 lib/ride-share-send.mts.
 // 본체가 타고 가기 엔진의 이어 가기 기록(ride) · 지금 자리(leg) · 끝냄(ended)을 넘긴다. 앱 지도 모드 · 공유 받는 화면에서는 만들지 않는다(앱은 앱이 보낸다).
 //  - 공유 중이면 자리(구간 · 단계 · 붙든 열차)나 길이 바뀔 때 PUT 으로 바로잡는다(서버는 화면이 꺼져도 계획 열차를 따라간다)
+//  - 공유 중이면 1분마다 같은 자리도 다시 PUT(본문 hold:true — 그동안 서버는 시각으로 앞서 가지 않는다 · 끊기면 3분 뒤 지금처럼)
 //  - 남은 공유는 같은 타고 가기(새로고침 · 탭 다시 열기 — 시작 시각 startedMs 가 같음)일 때만 이어 간다. 다른 타고 가기 · 기록 없음이면 DELETE 로 끄고 꺼짐에서 시작(묻는 창 없음)
 //  - 서버가 끝냈으면(PUT 404 · 만료) 조용히 꺼짐 · 카드에서 타고 가기를 끝내면 DELETE · 도착이면 지우지 않는다(받는 쪽이 「도착했어요」를 30분 본다)
 import type { RideLegState } from '../lib/ride-along.mts';
-import { KAKAO_SDK, readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_SAVE_KEY, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSpotKey, SHARE_TEXT, type KakaoFeedContent, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
+import { KAKAO_SDK, readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_HOLD_EVERY_MS, SHARE_SAVE_KEY, shareBody, shareErrorText, shareKakaoContent, shareRoute, shareSpotKey, SHARE_TEXT, type KakaoFeedContent, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
 
 export type ShareStage = 'off' | 'ask' | 'making' | 'on';
 // open: 창(확인 · 공유 중)이 떠 있나 · note: 창 안 안내 한 줄 · url: 들고 있는 링크(공유 중이 아니면 null)
@@ -57,6 +58,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   let checked = false, checking = false, enabled = false;
   let sentKey = '', sentLegs:readonly unknown[] | null = null, sending = false, again = false;
   let expiry:ReturnType<typeof setTimeout> | undefined;
+  let holding:ReturnType<typeof setInterval> | undefined;   // 공유 중 1분마다 같은 자리 다시 알림
   // 공유를 만들고 · 끄는 요청 줄(POST · DELETE) — 하나씩 차례로. 새 POST 는 앞선 POST 의 답 · 그 뒤 정리 DELETE · 앞선 끄기가 다 끝난 뒤에만 나간다
   //  (늦게 닿은 DELETE 나 늦게 온 옛 POST 의 정리가 방금 만든 공유를 끄지 않게)
   let queue:Promise<unknown> = Promise.resolve();
@@ -74,12 +76,15 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   const shownNow = () => enabled && !!ride && !!spot;
   function turnOff() {
     clearTimeout(expiry); expiry = undefined;
+    clearInterval(holding); holding = undefined;
     save(null); sentKey = ''; sentLegs = null;
     set({ stage: 'off', url: null, expiresAt: null });
   }
   function turnOn(saved:ShareMade) {
     clearTimeout(expiry);
     expiry = setTimeout(() => { turnOff(); set({ open: false }); }, Math.max(0, saved.expiresAt * 1000 - Date.now()));
+    clearInterval(holding);
+    holding = setInterval(() => { void sync(true); }, SHARE_HOLD_EVERY_MS);
     set({ stage: 'on', url: saved.url, expiresAt: saved.expiresAt });
   }
   async function call(method:string, body?:unknown):Promise<{ status:number; code:string | null; body:unknown }> {
@@ -114,12 +119,13 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   const drop = () => { queue = queue.then(() => call('DELETE')); };
   const safeRead = () => { try { return store?.getItem(SHARE_SAVE_KEY) ?? null; } catch { return null; } };
 
-  // 공유 중이면 바뀐 자리 · 길을 PUT — 보내는 중에 또 바뀌면 끝난 뒤 한 번 더
-  async function sync() {
+  // 공유 중이면 바뀐 자리 · 길을 PUT — 보내는 중에 또 바뀌면 끝난 뒤 한 번 더.
+  //  remind: 1분 알림(같은 자리여도 보낸다) — 보내는 중이면 그 요청이 알림을 겸한다
+  async function sync(remind = false) {
     if (state.stage !== 'on' || !ride || !spot) return;
     const key = shareSpotKey(spot), legs = ride.plan.legs;
-    if (key === sentKey && legs === sentLegs) return;
-    if (sending) { again = true; return; }
+    if (!remind && key === sentKey && legs === sentLegs) return;
+    if (sending) { if (!remind) again = true; return; }
     sending = true; sentKey = key; sentLegs = legs;
     const answer = await call('PUT', shareBody(ride, spot));
     sending = false;
