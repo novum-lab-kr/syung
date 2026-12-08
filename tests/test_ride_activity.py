@@ -191,6 +191,46 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(box.last()["content-state"]["step"], "wait")
         self.assertEqual(box.service.count(), 1)
 
+    def test_hold_follows_phone(self):
+        """폰 따르기(2026-12-08): hold:true 를 1분마다 받는 동안은 계획 시각 · 실시간 열차로 넘기지 않는다 — 끊기면 3분 뒤 지금처럼."""
+        box = Harness()
+        for minute in range(0, 11):   # 걷는 중이라고 1분마다 알린다(가만히 서 있다)
+            box.at(8, minute)
+            box.service.register(body(hold=True))
+            box.view.rows = [train("2233", "역삼", "출발" if minute >= 10 else "도착")]
+            box.service.tick()
+            self.assertEqual(box.last()["content-state"]["step"], "walk", f"08:{minute:02d} 계획 걷기 끝(08:09)이 지나도 걷는 중")
+        box.at(8, 12, 59)   # 마지막 알림(08:10)에서 3분이 안 됐다
+        box.service.tick()
+        self.assertEqual(box.last()["content-state"]["step"], "walk")
+        box.at(8, 13)   # 알림이 3분 끊겼다 — 지금처럼 계획 시각 · 실시간으로(탈 열차가 떠났으니 타는 중)
+        box.view.rows = [train("2233", "강남", "도착")]
+        box.service.tick()
+        self.assertEqual(box.last()["content-state"]["step"], "ride")
+
+    def test_hold_while_riding_updates_stations_only(self):
+        box = Harness()
+        box.at(8, 11)
+        box.service.register(body(hold=True, leg=1, step="ride", trainNo="2:2233"))
+        box.view.rows = [train("2233", "강남", "도착")]
+        box.service.tick()
+        state = box.last()["content-state"]
+        self.assertEqual((state["step"], state["now"], state["next"]), ("ride", "강남", "교대"))
+        box.at(8, 12)
+        box.service.register(body(hold=True, leg=1, step="ride", trainNo="2:2233"))   # 같은 자리를 다시 — 역 표시가 탄 역으로 돌아가지 않는다
+        box.view.rows = []
+        self.assertEqual(box.service.tick(), 0)
+        box.at(8, 13)
+        box.service.register(body(hold=True, leg=1, step="ride", trainNo="2:2233"))
+        box.view.rows = [train("2233", "교대", "도착")]   # 내릴 역에 닿아도 붙든 동안은 폰이 알릴 때까지 타는 중(표시는 내릴 역)
+        box.service.tick()
+        state = box.last()["content-state"]
+        self.assertEqual((state["step"], state["now"]), ("ride", "교대"))
+        box.at(8, 14)
+        box.service.register(body(hold=True, leg=2, step="walk"))
+        box.service.tick()
+        self.assertEqual((box.last()["content-state"]["step"], box.last()["content-state"]["leg"]), ("walk", 2))
+
     def test_gone_token_and_expiry(self):
         box = Harness()
         box.service.register(body())
@@ -330,7 +370,8 @@ class ParseTest(unittest.TestCase):
         bad = [[], {**body(), "activityId": "x"}, {**body(), "pushToken": "zz"}, {**body(), "plan": {"legs": []}},
                {**body(), "plan": {"legs": [{"type": "fly"}]}}, body(leg=5), body(leg=1.5), body(step="walk", leg=1),
                body(trainNo=123), {**body(), "plan": {"legs": [{**plan()["legs"][1], "stations": [1]}]}},
-               {**body(), "plan": {"legs": [{**plan()["legs"][1], "departs": "8:10"}]}}, body(alerts="yes"), body(alerts=1)]
+               {**body(), "plan": {"legs": [{**plan()["legs"][1], "departs": "8:10"}]}}, body(alerts="yes"), body(alerts=1),
+               body(hold="yes"), body(hold=1)]
         for one in bad:
             with self.subTest(one=json.dumps(one, ensure_ascii=False)[:80]), self.assertRaises(rides.RideActivityError) as raised:
                 box.service.register(one)

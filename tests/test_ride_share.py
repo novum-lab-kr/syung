@@ -184,6 +184,59 @@ class ShareTest(unittest.TestCase):
             box.service.update(box.user, {"to": "회사", "plan": {"legs": []}})
         self.assertEqual(bad.exception.code, "bad_request")
 
+    def test_hold_follows_phone(self):
+        """폰 따르기(2026-12-08 · 가만히 서 있는데 받는 화면이 기다림 → 탐으로 넘어감): hold:true 를 1분마다 받는 동안은 걷는 중 그대로."""
+        box = self.box
+        made = box.service.create(box.user, "민지", body(hold=True))
+        for minute in range(1, 11):
+            box.now = at(8, minute)
+            box.service.update(box.user, body(hold=True))
+            box.view.rows = [train("2233", "역삼", "출발" if minute >= 10 else "도착")]
+            box.service.tick()
+            self.assertEqual(box.service.view(made["id"])["status"], "walk", f"08:{minute:02d}")
+        box.now = at(8, 13)   # 알림이 3분 끊겼다(앱이 뒤로 감) — 지금처럼 넘긴다
+        box.view.rows = [train("2233", "강남", "도착")]
+        box.service.tick()
+        self.assertEqual(box.service.view(made["id"])["status"], "ride")
+
+    def test_hold_survives_restart(self):
+        """서버를 다시 켜도 마지막 알림부터 3분은 붙든다(맡긴 본문에 hold 를 같이 적는다) — 마지막 걷기가 「도착」으로 끝나지 않게."""
+        box = self.box
+        made = box.service.create(box.user, "민지", body(hold=True, leg=2, step="walk"))
+        box.now = at(8, 20)   # 계획 도착(08:17)이 지났다
+        box.service.update(box.user, body(hold=True, leg=2, step="walk"))
+        box.now = at(8, 21)
+        again = box.fresh()
+        again.tick()
+        self.assertEqual(again.view(made["id"])["status"], "walk")
+        self.assertEqual(again.mine(box.user)["share"] is not None, True)
+        box.now = at(8, 23)   # 마지막 알림(08:20)에서 3분 — 지금처럼 넘긴다
+        again.tick()
+        self.assertEqual(again.view(made["id"])["status"], "arrived")
+
+    def test_without_hold_moves_by_plan(self):
+        """hold 가 없는 옛 앱은 그대로 — 같은 자리를 다시 보내도 계획 시각이 지나면 넘어간다."""
+        box = self.box
+        made = box.service.create(box.user, "민지", body())
+        box.now = at(8, 9, 30)
+        box.service.update(box.user, body())
+        box.view.rows = [train("2233", "역삼", "도착")]
+        box.service.tick()
+        self.assertEqual(box.service.view(made["id"])["status"], "wait")
+
+    def test_same_spot_again_keeps_stations(self):
+        box = self.box
+        made = box.service.create(box.user, "민지", body(hold=True, leg=1, step="ride", trainNo="2:2233"))
+        box.now = at(8, 11)
+        box.view.rows = [train("2233", "강남", "도착")]
+        box.service.tick()
+        box.service.update(box.user, body(hold=True, leg=1, step="ride", trainNo="2:2233"))
+        riding = box.service.view(made["id"])
+        self.assertEqual((riding["now"], riding["next"], riding["stopsLeft"], riding["live"]), ("강남", "교대", 1, True), "다음 차례 전에도 탄 역으로 돌아가지 않는다")
+        with self.assertRaises(shares.RideShareError) as bad:
+            box.service.update(box.user, body(hold="yes"))
+        self.assertEqual(bad.exception.code, "bad_request")
+
     def test_restart_reloads_from_db(self):
         box = self.box
         made = box.service.create(box.user, "민지", body())

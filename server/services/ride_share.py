@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from server.config import RideShareConfig
-from server.services.ride_activity import MAX_TEXT, RideActivityError, advance, content_state, parse_ride
+from server.services.ride_activity import HOLD_FOR, MAX_TEXT, RideActivityError, advance, content_state, keep_display, parse_ride
 
 if TYPE_CHECKING:   # 타입만
     from collections.abc import Callable
@@ -114,7 +114,7 @@ def _clean_request(row: Row) -> dict[str, Any]:
     clean_plan: dict[str, Any] = {"legs": kept}
     if isinstance(plan.get("arrives"), str):
         clean_plan["arrives"] = plan["arrives"]
-    return {key: row[key] for key in ("to", "from", "leg", "step", "trainNo") if key in row} | {"plan": clean_plan}
+    return {key: row[key] for key in ("to", "from", "leg", "step", "trainNo", "hold") if key in row} | {"plan": clean_plan}
 
 
 def _progress_of(activity: Activity) -> tuple[int, str, str | None]:
@@ -243,6 +243,8 @@ class RideShareService:
         leg, step = int(row["leg"]), str(row["step"])
         if 0 <= leg < len(activity.legs) and (step == "walk") == (activity.legs[leg].kind == "walk"):
             activity.leg, activity.step, activity.train = leg, step, row["train"]
+        # 폰 따르기: 붙든 시간은 다시 켠 때가 아니라 마지막 알림(ref_at — 맡기기 · 바로잡기 때 적는다)부터 센다
+        activity.held_until = float(row["ref_at"]) + HOLD_FOR if ride.hold else 0.0
         return Share(row["id_hash"], int(row["user_id"]), str(row["display_name"]), from_name, activity, float(row["created_at"]),
                      float(row["expires_at"]), _progress_of(activity))
 
@@ -306,7 +308,8 @@ class RideShareService:
         self._recent.append((now, user_id))
 
     def update(self, user_id: int, body: object) -> dict[str, Any]:
-        """지금 공유의 길 · 자리를 바로잡는다(앱 · 웹이 앞에 와서 다시 알릴 때 · 다른 길로 바꿨을 때) → {ok, expiresAt}."""
+        """지금 공유의 길 · 자리를 바로잡는다(앱 · 웹이 앞에 와서 다시 알릴 때 · 다른 길로 바꿨을 때) → {ok, expiresAt}.
+        hold:true 면 그 자리를 붙든다(폰 따르기 · ride_activity HOLD_FOR — 보내는 쪽은 1분마다 같은 자리를 다시 보낸다)."""
         if not self.enabled:
             raise RideShareError(404, "not_found", "위치 공유가 꺼져 있어요")
         self._load()
@@ -318,6 +321,7 @@ class RideShareService:
             if share is None:
                 raise RideShareError(404, "not_found", "지금 공유가 없어요")
             activity = ride.activity(share.id_hash, "", share.created_at, share.expires_at, now)
+            keep_display(activity, share.activity)
             share.activity, share.from_name = activity, from_name
             share.saved = _progress_of(activity)
         self.store.update_ride_share(share.id_hash, json.dumps(request, ensure_ascii=False, separators=(",", ":")), int(now), share.saved)
