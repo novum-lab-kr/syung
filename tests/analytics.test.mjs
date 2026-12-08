@@ -1,7 +1,7 @@
 // 지도 웹 GA4: 켜는 조건 · 보내는 값(금지 값이 나가지 않는지) · 실패해도 던지지 않는지
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analyticsAllowed, startAnalytics} from '../web/lib/analytics.mts';
+import {analyticsAllowed, analyticsPath, startAnalytics} from '../web/lib/analytics.mts';
 
 function fakePage(hostname = 'map.syung.novum-lab.com') {
   const target = new EventTarget(), scripts = [], idle = [];
@@ -80,4 +80,17 @@ test('분석 쪽이 망가져도 던지지 않는다', () => {
   const page = fakePage();
   page.addEventListener = () => { throw new Error('막힘'); };
   assert.equal(startAnalytics(page, false), false);
+});
+
+test('위치 공유 받는 화면은 번호를 빼고 /share 로 보낸다', () => {
+  for (const pathname of ['/share/AbCdEfGhIjKlMnOpQrSt_-', '/s/AbCdEfGhIjKlMnOpQrSt_-', '/share/짧음', '/share']) {
+    const page = fakePage();
+    page.location.pathname = pathname;
+    startAnalytics(page, false);
+    const config = page.dataLayer.map(entry => [...entry]).find(entry => entry[0] === 'config');
+    assert.equal(config[2].page_location, 'https://map.syung.novum-lab.com/share', pathname);
+  }
+  assert.equal(analyticsPath('/'), '/');
+  assert.equal(analyticsPath('/shared'), '/shared');
+  assert.equal(analyticsPath('/sx/1'), '/sx/1');
 });

@@ -1,4 +1,4 @@
-// 위치 공유 받는 쪽(링크 /s/<번호> → share.html → 지도 /#share=<번호> · ui/ride_watch)의 셈: 주소에서 번호 읽기 · 서버 답 확인 · 타고 가기 카드 그릴 거리.
+// 위치 공유 받는 쪽(링크 /share/<번호> · 옛 /s/<번호> → share.html 전용 페이지(share_page) · ui/ride_watch)의 셈: 주소에서 번호 읽기 · 서버 답 확인 · 타고 가기 카드 그릴 거리.
 // 카드 · 정보 화면(역 목록)은 타고 가기와 같은 것(components/ride_card drawRideCard)을 쓰고, 여기서는 친구 쪽 글로 RideCardView 를 짓는다(2026-12-04 사용자 「타고 가는 화면처럼」).
 // 계약 정본: server/routes/ride_share.py · server/services/ride_share.py share_view(좌표 없음 · 도착 시각은 계획 시각 — D1 · D7)
 import { rideList, type RideCardView, type RideListRow, type RideListView, type RideSaid, type RideTrainLeg, type RideWhere } from './ride-along.mts';
@@ -22,10 +22,16 @@ export interface ShareArrived { ok:true; status:'arrived'; name:string; arrivedA
 export interface ShareEnded { ok:true; status:'ended' }
 export type ShareReply = ShareTracking | ShareArrived | ShareEnded;
 
-// 공유 번호: 서버 secrets.token_urlsafe(16) = 22자(Caddyfile.example @share_page · share.html 과 같은 모양). 지도 주소 #share=<번호>
-const SHARE_HASH = /(?:^#|&)share=([A-Za-z0-9_-]{22})(?=&|$)/;
-export function shareIdFromHash(hash:string):string | null {
-  return SHARE_HASH.exec(hash)?.[1] ?? null;
+// 받는 화면 페이지(share.html · share_page)의 주소: /share/<번호>(새) · /s/<번호>(옛 링크 — 서버가 아직 이 모양으로 보낸다)
+// 번호는 서버 secrets.token_urlsafe(16) = 22자(Caddyfile.example @share_page · index.html 의 옛 #share= 넘기기와 같은 모양)
+const SHARE_PATH = /^\/(share|s)\/([^/]*)\/?$/, SHARE_ID = /^[A-Za-z0-9_-]{22}$/;
+export const sharePagePath = (id:string) => `/share/${id}`;
+// 주소에서 번호와 주소 칸에 둘 새 주소를 읽는다. id: 22자 번호 · 모양이 틀리면(잘린 링크) null — 끝난 화면 그대로(2026-12-08 사용자 d2 A)
+//  path: 주소 칸을 바꿀 새 주소(/s/<번호> · /share/<번호>/ → /share/<번호>) · 바꿀 것이 없거나 번호가 틀리면 null
+export function shareIdFromPath(pathname:string):{ id:string | null; path:string | null } {
+  const match = SHARE_PATH.exec(pathname), raw = match?.[2] ?? '';
+  const id = SHARE_ID.test(raw) ? raw : null;
+  return { id, path: id && pathname !== sharePagePath(id) ? sharePagePath(id) : null };
 }
 
 // 받는 사람 묻기 간격 — 서버 위치 피드가 15~25초마다 바뀐다(AGENTS.md 함정 · 계약 「20초마다」)
