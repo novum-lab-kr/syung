@@ -13,10 +13,8 @@ globalThis.__pushed = [];
 const STUBS = {
   react: 'export const useSyncExternalStore = () => undefined;',
   expo: 'export const requireOptionalNativeModule = () => null;',
-  'expo-constants': 'export default { expoConfig: null };',   // map/kakaoShare — 네이티브 앱 키 없음(카카오 단추 없음)
   'react-native': `
     export const AppState = { addEventListener: () => ({ remove() {} }) };
-    export const Linking = { openURL: async () => true };
     export const Share = { share: async (content, options) => { globalThis.__shared.push({ content, options }); return { action: 'sharedAction' }; } };`,
   'expo-router': 'export const router = { push: (path) => { globalThis.__pushed.push(path); } };',
   'expo-secure-store': `
@@ -186,16 +184,25 @@ test('도착 전에 끝내면 DELETE · 다음 길은 출발 이름 없이(null)
   assert.equal(stopped.headers['X-Requested-With'], 'syung');
 });
 
-test('로그인이 안 됐으면 회원 화면으로 · 안내 한 줄', async () => {
+test('로그인이 안 됐으면 창에 로그인 안내 → [로그인] 은 회원 화면 · 로그인하고 돌아오면(back) 묻는 표를 다시 연다', async () => {
   answers.POST = [401, { error: { code: 'login', message: '로그인이 필요해요' } }];
   rideShareBegin(null);
   rideShareFollow(PLAN, '잠실');
   rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
   rideShare.press();
   await rideShare.start();
-  assert.deepEqual(globalThis.__pushed, ['toast:로그인하면 위치를 공유할 수 있어요', '/account']);
+  // 401: 창은 열린 채 로그인 안내(RideCard 가 「로그인하면 공유할 수 있어요」 + [취소] [로그인]) · 아직 회원 화면으로 안 간다
+  assert.deepEqual(globalThis.__pushed, []);
   assert.equal(rideShare.state.stage, 'off');
+  assert.equal(rideShare.state.open, true);
+  assert.equal(rideShare.state.login, true);
+  rideShare.login();
+  assert.deepEqual(globalThis.__pushed, ['toast:로그인하면 공유할 수 있어요', '/account']);
   assert.equal(rideShare.state.open, false);
+  assert.equal(rideShare.state.login, false);
+  rideShare.back();   // 지도로 돌아옴(RideCard useFocusEffect — 로그인했을 때만 부른다)
+  assert.equal(rideShare.state.open, true);
+  assert.equal(rideShare.state.stage, 'ask');
 });
 
 test('승차표 창 「출발 → 도착」(state.route — 웹 shareRoute): 검색한 출발 이름 → 첫 지하철 · 버스 탄 곳 → 「출발」 · 끝나면 비운다', () => {
