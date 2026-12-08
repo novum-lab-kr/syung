@@ -770,6 +770,11 @@ export const WAIT_NEAR_M = 30;
 export const WAIT_EXIT_NEAR_M = 20;
 export const walkedToBoarding = ({goalM, stationM, exitM}:NearInput):boolean =>
   goalM <= WAIT_NEAR_M || (stationM !== null && stationM <= WAIT_NEAR_M) || (exitM !== null && exitM <= WAIT_EXIT_NEAR_M);
+// 기다리기 → 걷기로 되돌릴 만큼 탈 역에서 먼가(시각으로 기다리기에 들어간 뒤 화면이 보이는 채 받은 위치 — 2026-12-08 사용자 결정 「걷기로 되돌리기」):
+//  위치 오차(accuracy m)만큼 역 쪽으로 당겨도 「역에 있다」고 보는 가장 넓은 범위 밖이어야 한다 — 역 한가운데 150m(LOST_NEAR_M · 지하로 끊김) · 출구 50m(EXIT_NEAR_M — 걷는 길 끝도 출구)
+//  그 사이(역 근처지만 닿음 30m · 20m 는 아님)는 되돌리지 않는다 — 승강장으로 내려가는 중일 수 있다. 역 자리를 모르면 되돌리지 않는다
+export const farFromBoarding = ({goalM, stationM, exitM}:NearInput, accuracy:number):boolean =>
+  stationM !== null && stationM - accuracy > LOST_NEAR_M && goalM - accuracy > EXIT_NEAR_M && (exitM === null || exitM - accuracy > EXIT_NEAR_M);
 // (가까워서 · 지하로 들어가 끊겨서 기다리기로 넘기면 남은 길은 0 으로 보고 승강장 90초만 그때부터 센다 — 2026-11-07 사용자 결정. 넘긴 자리의 남은 길은
 //  길 밖 위치를 길 위로 비춘 값이라 역 앞에서도 100m 넘게 남아 「걸어서 2분」 · 열차 놓침으로 보였다)
 
