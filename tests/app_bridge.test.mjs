@@ -353,6 +353,28 @@ test('본체: setPadding · showRoute · clearRoute 가 아래 글 자리를 고
   assert.match(css.split('\n').find(line => line.includes('--app-notice-lift')), /^html\[data-app=map\] /);
 });
 
+// 화면 가장자리 여백(2026-12-09 더하기만): Android 웹뷰는 env(safe-area-inset-*) 가 0 이라 앱이 setInsets 로 넘긴다
+test('다리 setInsets: 네 쪽 모두 0 이상의 수만 받아 본체에 넘긴다', () => {
+  const ok = message => parseAppMessage(message, facts);
+  assert.deepEqual(ok({type: 'setInsets', top: 24, bottom: 48, left: 0, right: 0}).command, {type: 'setInsets', insets: {top: 24, bottom: 48, left: 0, right: 0}});
+  for (const bad of [{type: 'setInsets'}, {type: 'setInsets', top: 0, bottom: -1, left: 0, right: 0}, {type: 'setInsets', top: 0, bottom: 48, left: 0}, {type: 'setInsets', top: '0', bottom: 48, left: 0, right: 0}]) {
+    assert.equal(ok(bad).code, 'bad_field', JSON.stringify(bad));
+  }
+  const got = [];
+  const bridge = createAppBridge({facts, post: () => {}});
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, setInsets: insets => got.push(insets)}, info());
+  bridge.receive({type: 'setInsets', top: 24, bottom: 48, left: 0, right: 0});
+  assert.deepEqual(got, [{top: 24, bottom: 48, left: 0, right: 0}]);
+});
+
+test('안전 영역 CSS: env() 는 --safe-* 정의에서만 · --safe-* 는 env() 와 앱 값(--app-inset-*) 중 큰 쪽 · 본체 setInsets 가 앱 값을 html 에 넣는다', () => {
+  for (const side of ['top', 'bottom', 'left', 'right']) {
+    assert.ok(css.includes(`--safe-${side}:max(env(safe-area-inset-${side},0px),var(--app-inset-${side},0px))`), side);
+  }
+  assert.equal(css.replace(/\/\*[\s\S]*?\*\//g, '').match(/env\(safe-area-inset-/g).length, 4, '다른 곳은 env() 를 직접 쓰지 않는다');
+  assert.match(runtimeSource, /setInsets:\(insets\s*\)=>\{const root=document\.documentElement\.style;for\(const \[side,px\] of Object\.entries\(insets\)\)root\.setProperty\(`--app-inset-\$\{side\}`,`\$\{px\}px`\)\}/);
+});
+
 // 문화행사 층(2026-11-29 더하기만): 앱 지도 모드에서 누르면 웹 정보창 대신 eventTap — 같은 행사를 또 눌러도 늘 보낸다
 test('다리 eventTap: ready 뒤 누를 때마다 보낸다', () => {
   const sent = [];
@@ -572,10 +594,10 @@ test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 
 });
 
 test('아래 시트 아래 여백: 시트가 아니라 목록 끝 안쪽 칸에 — 홈바 자리와 18 중 큰 쪽(앱 Sheet 와 같은 방법 · 목록이 시트 맨 아래까지 닿는다)', () => {
-  assert.match(css, /^\s*padding:10px max\(var\(--space-5\),calc\(\(100% - 760px\)\/2\)\) 0;--sheet-end:max\(18px,env\(safe-area-inset-bottom,0px\)\)\}/m, '시트 아래 padding 없음 · 여백 값은 --sheet-end');
+  assert.match(css, /^\s*padding:10px max\(var\(--space-5\),calc\(\(100% - 760px\)\/2\)\) 0;--sheet-end:max\(18px,var\(--safe-bottom\)\)\}/m, '시트 아래 padding 없음 · 여백 값은 --sheet-end');
   assert.match(css, /^\.sheet-body::after\{content:"";display:block;height:var\(--sheet-end\)\}/m, '목록 끝 안쪽 여백');
   assert.match(css, /^\.sheet>\.sheet-follow\{margin-bottom:var\(--sheet-end\)\}/m, '따라가기 단추가 보이면 단추 밑이 맨 아래');
-  assert.doesNotMatch(css, /calc\(18px \+ env\(safe-area-inset-bottom/);
+  assert.doesNotMatch(css, /calc\(18px \+ (env\(safe-area-inset-bottom|var\(--safe-bottom)/);
 });
 
 test('ready.ride: 다시 뜬 지도가 이어 가는 타고 가기(목적지 이름 · 그린 경로)를 그대로 싣는다 · 없으면 null', () => {

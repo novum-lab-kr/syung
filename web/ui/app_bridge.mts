@@ -2,7 +2,7 @@
 // 지도 → 앱: window.ReactNativeWebView.postMessage(JSON 글자) — ready · stationTap · trainTap · modeChanged · error
 //   v2(더하기만): themeChanged · trainUpdate · trainGone · followChanged · rideChanged · prefsChanged · status · sky · busTap · busUpdate · busClosed · rideAlerts · eventTap · view · rideCard · rideSky · rideLeg
 // 앱 → 지도: 웹뷰의 postMessage(JSON 글자 — iOS 는 window, Android 는 document 의 message 이벤트) — showRoute · clearRoute · focusStation · setMode
-//   v2(더하기만): setTheme · setPadding · watchTrain · unwatchTrain · followTrain · stopFollow · startRide · stopRide · setPref · skyOpen
+//   v2(더하기만): setTheme · setPadding · setInsets · watchTrain · unwatchTrain · followTrain · stopFollow · startRide · stopRide · setPref · skyOpen
 //   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct · placeMarker · rideArrived
 // 문화행사 앱 네이티브(2026-11-30 더하기만 · version 2 그대로 · 계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←8): 웹 행사 단추 · 칸 줄 · 목록 · 모달은 앱 지도 모드에서 안 쓰고
 //   지도 핀만 웹이 그린다 — 분류 거르기(setEventKind) · 그 자리로 옮기기(focusPoint) · 지도 가운데 묻기(askView → view)는 앱이 부른다
@@ -18,6 +18,9 @@
 //   lat · lng 가 있으면 그 자리에 고른 곳 마커(웹 길찾기의 작은 시트와 같은 것), 둘 다 없으면 지운다. 하나만 있거나 범위 밖 수면 bad_field
 // 타고 가기 도착 맞추기(2026-12-04 더하기만 · version 2 그대로 · 계획서 plans/task/20261204-syung-app-타고-가기-도착-맞추기-잠금-화면이-도착으로-끝났으면-앱으로-돌아올-때-.md "공통 스펙"): rideArrived(앱 → 지도 · 다른 칸 없음) —
 //   잠금 화면 Live Activity 가 서버에서 「슝 도착!」으로 끝났다. 타고 가는 중이면 단계 · 위치 · 시각과 상관없이 평소 도착과 같은 길로 넘기고, 타고 가기가 없거나 이미 도착이면 조용히 무시한다(같은 도착에 두 번 올 수 있다)
+// 화면 가장자리 여백(2026-12-09 더하기만 · version 2 그대로 · 계획서 plans/task/20261209-syung-app-Android-하단-백버튼-줄과-겹치는-화면-전체-점검-햄버거-메뉴와-지.md): setInsets(앱 → 지도) —
+//   top · bottom · left · right(화면 px · 0 이상). Android 웹뷰(Chrome 133 실측)는 env(safe-area-inset-*) 가 늘 0 이라 지도 출처 등이 내비 줄 밑에 깔린다 —
+//   앱이 아는 안전 영역을 받아 html 의 --app-inset-* 에 넣고, syung.css 의 --safe-* 가 env() 와 이 값 중 큰 쪽을 쓴다(안 보내면 env() 그대로)
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
@@ -102,6 +105,8 @@ export type MapMessage =
   | { type:'error'; code:ErrorCode; message:string; request?:string };
 // 앱 → 지도(검사를 거친 것)
 export interface RoutePadding { bottom?:number; right?:number }
+export interface SafeInsets { top:number; bottom:number; left:number; right:number }   // 화면 가장자리 안전 영역(화면 px)
+const INSET_SIDES = ['top', 'bottom', 'left', 'right'] as const;
 export type AppCommand =
   | { type:'showRoute'; plan:JourneyPlan; padding:RoutePadding }
   | { type:'clearRoute' }
@@ -109,6 +114,7 @@ export type AppCommand =
   | { type:'setMode'; mode:string }
   | { type:'setTheme'; choice:ThemeChoice }
   | { type:'setPadding'; bottom:number }
+  | { type:'setInsets'; insets:SafeInsets }
   | { type:'watchTrain' | 'followTrain' | 'followBus'; id:string }
   | { type:'unwatchTrain' | 'stopFollow' | 'stopRide' | 'closeBus' | 'busRefresh' }
   | { type:'startRide'; id:string; seat:Seat }
@@ -217,6 +223,15 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
     case 'setPadding':
       if (!isNumber(data.bottom) || data.bottom < 0) return bad('bottom 은 0 이상의 수(화면 px)');
       return { ok:true, command:{ type, bottom:data.bottom } };
+    case 'setInsets': {
+      const insets:SafeInsets = { top:0, bottom:0, left:0, right:0 };
+      for (const side of INSET_SIDES) {
+        const value = data[side];
+        if (!isNumber(value) || value < 0) return bad(`${side} 는 0 이상의 수(화면 px · top · bottom · left · right 다)`);
+        insets[side] = value;
+      }
+      return { ok:true, command:{ type, insets } };
+    }
     case 'watchTrain': case 'followTrain':
       if (!isId(data.id)) return bad('id 는 trainTap 의 train.id');
       return { ok:true, command:{ type, id:data.id } };
@@ -292,6 +307,7 @@ export interface BridgeActions {
   // v2 — 없는 칸은 failed 로 답한다(데스크톱 점검 · 시험이 일부만 넘길 때)
   setTheme?(choice:ThemeChoice):void;
   setPadding?(bottom:number):void;
+  setInsets?(insets:SafeInsets):void;
   watchTrain?(id:string):void;
   unwatchTrain?():void;
   followTrain?(id:string):void;
@@ -337,6 +353,7 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     case 'setMode': actions.setMode(command.mode); return;
     case 'setTheme': need(actions.setTheme, command.type).call(actions, command.choice); return;
     case 'setPadding': need(actions.setPadding, command.type).call(actions, command.bottom); return;
+    case 'setInsets': need(actions.setInsets, command.type).call(actions, command.insets); return;
     case 'watchTrain': need(actions.watchTrain, command.type).call(actions, command.id); return;
     case 'followTrain': need(actions.followTrain, command.type).call(actions, command.id); return;
     case 'followBus': need(actions.followBus, command.type).call(actions, command.id); return;

@@ -4,7 +4,7 @@ import { linkMenu, linkRouteMap } from '../account/menuLink';
 import { Toast } from '../account/toast';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Appearance, BackHandler, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Appearance, BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventButton } from '../components/EventButton';
 import { EventKinds } from '../components/EventKinds';
@@ -276,6 +276,11 @@ export default function MapScreen() {
   const sessionLoading = session.status === 'loading';
   useEffect(() => { if (ready && sessionLoading) void bootSession(); }, [ready, sessionLoading]);
   useEffect(() => { if (ready && rideLogDeveloper !== null) send({ type: 'rideLogDeveloper', on: rideLogDeveloper }); }, [ready, rideLogDeveloper, send]);
+  // Android 웹뷰는 env(safe-area-inset-*) 가 늘 0 이라 지도 출처 등이 내비 줄 밑에 깔린다 — 아는 안전 영역을 넘긴다(iOS 는 웹뷰 env() 가 맞아 보내지 않는다).
+  // 위는 0: 웹뷰는 머리줄(Header — 상태 줄 자리를 이미 맡는다) 아래 mapArea 에서 시작한다
+  useEffect(() => {
+    if (ready && Platform.OS === 'android') send({ type: 'setInsets', top: 0, bottom: insets.bottom, left: insets.left, right: insets.right });
+  }, [ready, insets.bottom, insets.left, insets.right, send]);
 
   useEffect(() => { selectedNow.current = selected; }, [selected]);
   // 앱 테마(메뉴 자동/라이트/다크)와 시스템 모양을 맞춘다 — 안 맞추면 폰이 라이트일 때 다크 앱의 상태바 시각 글자가 검정으로 남는다
