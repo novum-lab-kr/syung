@@ -700,13 +700,19 @@ button.rg-sprout{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:
 .rg-share-points{margin:0 0 var(--space-1);padding-left:1.2em;font-size:var(--text-14);line-height:1.5;color:var(--secondary);text-align:left;word-break:keep-all}
 .rg-share-points li+li{margin-top:var(--space-1)}
 .rg-share-note{margin:var(--space-2) 0 0;font-size:var(--text-14);font-weight:var(--weight-bold);color:var(--secondary)}
-/* 승차표 창: 머리 띠(슝 노랑) · 출발 → 도착 · 양옆 반달 홈 절취선 · 아래 단추 */
+/* 승차표 창: 머리 띠(슝 노랑) · 출발 → 도착 · 양옆 반달 홈 절취선 · 아래 단추 · .rg-ticket-wrap/scrim 은 공유 중 노트가 쓴다 */
 .rg-ticket-wrap{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
 .rg-ticket-scrim{position:absolute;inset:0;background:rgba(0,0,0,.42);opacity:0;transition:opacity .2s}
-.rg-ticket{position:relative;width:min(520px,calc(100% - 24px));margin:0 auto calc(16px + env(safe-area-inset-bottom,0px));filter:drop-shadow(0 18px 40px rgba(0,0,0,.35));transform:translateY(115%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
-.rg-ticket-wrap.open .rg-ticket-scrim{opacity:1}.rg-ticket-wrap.open .rg-ticket{transform:none}
-@media(prefers-reduced-motion:reduce){.rg-ticket,.rg-ticket-scrim{transition:none}}
-.rg-ticket-front{padding:0 20px 14px;border-radius:8px 8px 0 0;background:var(--paper);color:var(--ink);overflow:hidden;text-align:left}
+.rg-ticket-wrap.open .rg-ticket-scrim{opacity:1}
+@media(prefers-reduced-motion:reduce){.rg-ticket-scrim{transition:none}}
+/* 바깥 틀(2026-12-08 사용자 — 안쪽은 그대로 · 틀만): 로그인 · 열차 바꾸기 확인 팝업 .login-sheet .login-card 의 자리 · 모서리 · 그림자 · 떠오르기를 그대로 쓰고,
+   카드 바탕은 비워 승차표 조각(머리 · 절취선 · 단추)이 제 종이를 칠한다 — 절취선 반달 홈이 그대로 뚫려 보이게. 모서리는 카드가 자른다 */
+.rg-share-ask .login-card{padding:0;background:transparent;align-items:stretch}
+.rg-share-ask .login-card h2.rg-ticket-title{margin:0 0 8px;font:var(--weight-bold) var(--text-16)/1.3 var(--round)}   /* 팝업 공용 제목(.login-card h2 25px)이 덮지 않게 — 승차표 제목 그대로 */
+@media(min-width:721px){.rg-share-ask .login-card{overflow:hidden}}
+.rg-share-ask .login-grab{position:relative;align-self:stretch;width:auto;height:24px;margin:0;border-radius:0;background:var(--paper)}   /* 손잡이 줄(휴대폰만 — 넓은 화면은 .login-grab 규칙이 숨긴다) */
+.rg-share-ask .login-grab::after{content:"";position:absolute;left:50%;top:var(--space-3);width:32px;height:4px;margin-left:-16px;border-radius:var(--radius-5);background:var(--rule)}
+.rg-ticket-front{padding:0 20px 14px;background:var(--paper);color:var(--ink);overflow:hidden;text-align:left}
 .rg-ticket-kind{margin:0 -20px 14px;padding:8px 20px;background:var(--syung);color:var(--syung-ink);font:var(--weight-bold) 12px/1 var(--round);letter-spacing:.18em}
 .rg-ticket-route{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font:400 26px/1.15 var(--round);word-break:keep-all}
 .rg-ticket-route i{font-style:normal;color:var(--secondary)}
@@ -714,7 +720,7 @@ button.rg-sprout{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:
 .rg-ticket-tear{position:relative;height:24px;background:var(--paper);
   -webkit-mask:radial-gradient(circle 12px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 12px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 12px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 12px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat}
 .rg-ticket-tear::after{content:"";position:absolute;left:18px;right:18px;top:50%;border-top:2px dashed var(--rule)}
-.rg-ticket-do{display:flex;gap:var(--space-2);padding:10px 20px 20px;border-radius:0 0 8px 8px;background:var(--paper)}
+.rg-ticket-do{display:flex;gap:var(--space-2);padding:10px 20px calc(20px + env(safe-area-inset-bottom,0px));background:var(--paper)}
 .rg-ticket-do .sy-btn{flex:1;min-height:48px}
 /* 공유 중 창(components/ride_share.tsx ShareOnNote — 색연필 노트: 승차표 대신 아래에 붙는 종이 한 장 · 점선 윗변 · 글 왼쪽 정렬 · 카카오 노랑은 카톡 칩에만) */
 .rg-note{--rg-note-crayon:var(--syung-deep);--rg-note-mark:.9;position:relative;box-sizing:border-box;width:min(520px,100%);margin:0 auto;padding:18px 24px calc(20px + env(safe-area-inset-bottom,0px));border-top:2px dashed var(--rule);background:var(--paper);color:var(--ink);text-align:left;transform:translateY(115%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}

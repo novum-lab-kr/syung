@@ -1,13 +1,14 @@
 // 타고 가기 위치 공유 단추 · 승차표 창(2026-12-04 계획서 plans/feature/20261204-슝-위치-공유-링크-웹.md).
 // 자리(2026-12-05 사용자 확정): 탄 동안(정보 화면) = 풍경 그림 오른쪽 위 · 걷는 동안(지도) = 끝내기 단추 바로 아래 같은 크기.
 // 단추는 늘 같은 공유 아이콘 하나(끝내기 단추와 같은 44 · 판 · 그림자) — 공유 중이어도 모양을 바꾸지 않는다(누르면 창에서 공유 중 · 보내기 · 끄기).
-// 창은 승차표 모양(머리 띠 · 출발 → 도착 · 절취선 아래 단추): 공유할 때마다 「누구나 링크로 봄」을 묻는다.
+// 창은 승차표 모양(머리 띠 · 출발 → 도착 · 절취선 아래 단추 — 바깥 틀은 2026-12-08 부터 다른 아래 팝업과 같은 LayerSheet): 공유할 때마다 「누구나 링크로 봄」을 묻는다.
 // 공유 중 창만 색연필 노트(2026-12-07 사용자 B 시안 확정 — 공유 끝난 화면 share_ended 와 같은 결): 색연필 선 · 형광펜 제목 · 점선으로 나뉜 보내기 줄 · 밑줄 글 「공유 끄기」.
 // 그리기만 한다 — 상태 · 요청은 ui/ride_share_send.mts(구독), 글 · 출발 도착 셈은 lib/ride-share-send.mts
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SHARE_ASK, SHARE_LABEL, SHARE_ON_LABEL, SHARE_TICKET, shareSmsHref, shareUntil, type ShareRoute } from '../lib/ride-share-send.mts';
 import type { RideShareSend, ShareState } from '../ui/ride_share_send.mts';
+import { LayerSheet } from './layer_sheet.tsx';
 
 // 일반 공유 아이콘(위 화살표 + 상자 — 앱 Icons ShareIcon 과 같은 그림)
 const SHARE_ICON = <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -58,9 +59,10 @@ function ShareTicket({ sender, state, route }:{ sender:RideShareSend; state:Shar
     <ShareOnNote sender={sender} state={state} route={route} first={first} />
   </div>;
   const title = state.stage === 'off' ? SHARE_LABEL : SHARE_ASK.title;
-  return <div class={`rg-ticket-wrap${open ? ' open' : ''}`}>
-    <div class="rg-ticket-scrim" onClick={close} />
-    <div class="rg-ticket" role="dialog" aria-modal="true" aria-labelledby="rgShareTitle">
+  // 바깥 틀만 로그인 · 열차 바꾸기 확인 팝업과 같은 레이어 팝업(LayerSheet · 바깥 .login-sheet — 가림막 · 휴대폰은 아래에서 · 넓은 화면은 가운데 · 손잡이 · 모서리 · 떠오르기),
+  // 안쪽 승차표(머리 띠 · 출발 → 도착 · 반달 홈 절취선 · 단추 · 문구)는 그대로(2026-12-08 사용자: 팝업 안 내용은 그대로 두고 팝업 디자인만)
+  return <div class={`login-sheet rg-share-ask${open ? ' open' : ''}`} onClick={event => { if ((event.target as HTMLElement).classList.contains('login-scrim')) close(); }}>
+    <LayerSheet labelledBy="rgShareTitle">
       <div class="rg-ticket-front">
         <p class="rg-ticket-kind">{SHARE_TICKET.kind}</p>
         <p class="rg-ticket-route"><span>{route.from}</span><i aria-hidden="true">→</i><span>{route.to}</span></p>
@@ -72,7 +74,7 @@ function ShareTicket({ sender, state, route }:{ sender:RideShareSend; state:Shar
       <div class="rg-ticket-do">
         <TicketButtons sender={sender} state={state} first={first} making={making} />
       </div>
-    </div>
+    </LayerSheet>
   </div>;
 }
 
