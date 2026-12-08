@@ -1,6 +1,6 @@
 """타고 가기 위치 공유 링크(2026-12-04 계획서 plans/feature/20261204-슝-위치-공유-링크-웹 · 결정 D1~D7 A).
 
-로그인한 회원이 타고 가기 중 공유를 만들면 링크(<SYUNG_SHARE_URL>/s/<번호>)가 생기고, 링크를 가진 누구나 로그인 없이
+로그인한 회원이 타고 가기 중 공유를 만들면 링크(<SYUNG_SHARE_URL>/share/<번호> — 옛 /s/<번호> 도 같은 화면으로 열린다)가 생기고, 링크를 가진 누구나 로그인 없이
 친구가 탄 열차 · 지금 역 → 다음 역 · 남은 정거장 · 갈아탈 역 · 계획 도착 시각을 본다(D1 — 좌표는 받지도 내지도 않는다).
 
 - 따라가기: Live Activity 와 같은 셈(services/ride_activity.py parse_ride · advance · content_state)을 푸시 없이 돌린다 —
@@ -293,7 +293,7 @@ class RideShareService:
             with self._lock:
                 self._put(Share(id_hash, user_id, name, from_name, activity, now, expires, progress))
         self.wake.set()
-        return {"id": share_id, "url": f"{self.config.base_url}/s/{share_id}", "expiresAt": round(expires)}
+        return {"id": share_id, "url": f"{self.config.base_url}/share/{share_id}", "expiresAt": round(expires)}
 
     def _admit(self, now: float, user_id: int) -> None:
         """새로 만들기 한도(잠근 채 부른다): 동시 MAX_SHARES(바꿔 끼우는 내 공유는 빼고) · 1분 NEW_PER_MINUTE · 한 사람 1시간 NEW_PER_USER."""

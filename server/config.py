@@ -318,7 +318,7 @@ class CourseConfig:
 @dataclass
 class RideShareConfig:
     """타고 가기 위치 공유 링크(2026-12-04 계획서 20261204). SYUNG_RIDE_SHARE=0 이면 끈다(되돌리기 한 줄 — 새로 못 만들고
-    모든 링크가 「끝났어요」로 보인다). SYUNG_SHARE_URL: 받는 화면 주소의 앞부분(링크 = <앞부분>/s/<번호>).
+    모든 링크가 「끝났어요」로 보인다). SYUNG_SHARE_URL: 받는 화면 주소의 앞부분(링크 = <앞부분>/share/<번호> · 2026-12-08 전에 보낸 옛 /s/<번호> 도 Caddy 가 같은 화면으로 연다).
     KAKAO_JS_KEY: 카카오 앱의 JavaScript 키(2026-12-07 — 웹 카카오톡 공유 단추 · Kakao JS SDK). 웹에 공개되는 키라 GET /api/ride/share
     로 내려주지만 로그에는 찍지 않는다. 비면 카카오톡 단추가 꺼진다(카카오 디벨로퍼스 [플랫폼 > Web] 에 사이트 도메인 등록이 먼저)."""
     enabled: bool = True

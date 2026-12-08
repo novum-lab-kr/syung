@@ -61,7 +61,7 @@ class ShareTest(unittest.TestCase):
         box = self.box
         made = box.service.create(box.user, "민지", body())
         self.assertRegex(made["id"], r"^[A-Za-z0-9_-]{22}$")
-        self.assertEqual(made["url"], f"https://map.syung.test/s/{made['id']}")
+        self.assertEqual(made["url"], f"https://map.syung.test/share/{made['id']}")
         self.assertEqual(made["expiresAt"], round(T0 + 3 * 3600))
         box.service.tick()   # 열차 자료(가짜)로 역 이름을 읽게 한 차례 — 걷는 중이라 자리는 그대로
         first = box.service.view(made["id"], "1.1.1.1")
