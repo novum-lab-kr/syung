@@ -9,17 +9,18 @@ import { bootSession, useSession } from '../../account/session';
 import type { PrefsState, SkyState, ThemeChoice, ThemeState } from '../../map/bridge';
 import { tokens } from '../../theme/tokens';
 import { useReducedMotion, useTheme } from '../../theme/useTheme';
-import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LoginGoIcon, SimcityIcon, SourcesIcon, TicketsIcon } from '../Icons';
+import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LanguageIcon, LoginGoIcon, SimcityIcon, SourcesIcon, TicketsIcon } from '../Icons';
 import { Alerts } from './Alerts';
 import { Device } from './Device';
+import { Language } from './Language';
 import { DevMode } from './DevMode';
 import { MapLayers } from './MapLayers';
 import { Modes } from './Modes';
 import { Sources } from './Sources';
 import { ThemePick } from './ThemePick';
 
-type Page = 'modes' | 'layers' | 'device' | 'alerts' | 'sources';
-const TITLES: Record<Page, string> = { modes: t('menu.modes'), layers: t('menu.layers'), device: t('menu.device'), alerts: t('menu.alerts'), sources: t('menu.sources') };
+type Page = 'modes' | 'layers' | 'device' | 'alerts' | 'sources' | 'language';
+const TITLES: Record<Page, string> = { modes: t('menu.modes'), layers: t('menu.layers'), device: t('menu.device'), alerts: t('menu.alerts'), sources: t('menu.sources'), language: t('menu.language') };
 const [x1, y1, x2, y2] = tokens.ease.standard;
 const STANDARD = Easing.bezier(x1, y1, x2, y2);
 
@@ -136,6 +137,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
             {page === 'device' ? <Device prefs={prefs} onPref={onPref} /> : null}
             {page === 'alerts' ? <Alerts /> : null}
             {page === 'sources' ? <Sources /> : null}
+            {page === 'language' ? <Language /> : null}
             {page === null ? (
               <View>
                 <ThemePick sky={sky} state={themeState} onChoose={onTheme} />
@@ -159,6 +161,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                   {prefs?.events === undefined && prefs?.crowd === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
                   {row(TITLES.device, icon(<DeviceIcon size={18} color={iconColor} />), () => go('device'))}
                   {Platform.OS === 'ios' ? row(TITLES.alerts, icon(<BellIcon size={18} color={iconColor} />), () => go('alerts')) : null}
+                  {row(TITLES.language, icon(<LanguageIcon size={18} color={iconColor} />), () => go('language'))}
                   {row(TITLES.sources, icon(<SourcesIcon size={18} color={iconColor} />), () => go('sources'))}
                 </View>
                 <DevMode sectionStyle={[styles.section, rule]} />

@@ -16,6 +16,8 @@ export const SearchIcon = (props: IconProps) => <Line {...props} width={2}><Circ
 export const RouteIcon = (props: IconProps) => <Line {...props} width={2}><Circle cx={6} cy={19} r={2} /><Circle cx={18} cy={5} r={2} /><Path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7" /></Line>;
 export const ZoomIcon = (props: IconProps) => <Line {...props} width={2.2}><Path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6" /></Line>;
 export const ExternalIcon = (props: IconProps) => <Line {...props} width={2}><Path d="M14 4h6v6M20 4l-9 9" /><Path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></Line>;
+// 언어(지구본) — 웹 설정에 같은 줄이 생기면 그 경로로 맞춘다
+export const LanguageIcon = (props: IconProps) => <Line {...props} width={1.9}><Circle cx={12} cy={12} r={9} /><Path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></Line>;
 export const BackIcon = (props: IconProps) => <Line {...props} width={2}><Path d="m15 6-6 6 6 6" /></Line>;
 export const CloseIcon = (props: IconProps) => <Line {...props} width={2}><Path d="M6 6l12 12M18 6 6 18" /></Line>;
 export const ChevronIcon = (props: IconProps) => <Line {...props} width={2}><Path d="m9 6 6 6-6 6" /></Line>;

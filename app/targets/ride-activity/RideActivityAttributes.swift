@@ -26,4 +26,6 @@ struct RideActivityAttributes: ActivityAttributes {
 
   // 목적지 이름(펼친 아일랜드 · 잠금 화면 아래 줄)
   var destination: String
+  // 카드에 박힌 낱말 언어(앱이 정한 LANG — 설정에서 고른 값 · 없으면 폰 언어). 옛 활동엔 없어 nil 이면 위젯이 폰 언어로 고른다
+  var lang: String? = nil
 }

@@ -8,10 +8,16 @@ import WidgetKit
 
 private let brand = Color(red: 1.0, green: 0.831, blue: 0.0)   // 슝 노랑 #FFD400(앱 아이콘 바탕)
 
-// 카드 글 언어 — 앱과 같은 규칙(app/src/i18n/lang.ts pickLang · 계획서 계약 「언어 코드」): 기기 선호 언어 중 처음 맞는 것 · 없으면 영어.
+// 카드 글 언어 — 앱이 활동을 띄울 때 attributes.lang 으로 넘긴 값(설정에서 고른 언어 포함)이 먼저.
+// 없으면(옛 활동) 앱과 같은 규칙(app/src/i18n/lang.ts pickLang · 계획서 계약 「언어 코드」): 기기 선호 언어 중 처음 맞는 것 · 없으면 영어.
 // 역 이름 · 단계 글은 서버가 맡기기 본문 lang 으로 바꿔 보낸다 — 여기는 카드에 박힌 세 낱말만
 private enum Words {
-  static let lang: String = {
+  private static let known: Set<String> = ["ko", "en", "ja", "zh-Hans", "zh-Hant"]
+  static func resolve(_ chosen: String?) -> String {
+    if let chosen, known.contains(chosen) { return chosen }
+    return deviceLang
+  }
+  private static let deviceLang: String = {
     for tag in Locale.preferredLanguages {
       let parts = tag.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).map(String.init)
       guard let code = parts.first else { continue }
@@ -23,7 +29,7 @@ private enum Words {
     }
     return "en"
   }()
-  private static func pick(_ ko: String, _ en: String, _ ja: String, _ hans: String, _ hant: String) -> String {
+  private static func pick(_ lang: String, _ ko: String, _ en: String, _ ja: String, _ hans: String, _ hant: String) -> String {
     switch lang {
     case "ko": return ko
     case "ja": return ja
@@ -32,9 +38,9 @@ private enum Words {
     default: return en
     }
   }
-  static func thisStop(_ name: String) -> String { pick("이번 역 \(name)", "Now \(name)", "この駅 \(name)", "本站 \(name)", "本站 \(name)") }
-  static func nextStop(_ name: String) -> String { pick("다음 역 \(name)", "Next \(name)", "次の駅 \(name)", "下一站 \(name)", "下一站 \(name)") }
-  static func arrive(_ clock: String) -> String { pick("\(clock) 도착", "Arrive \(clock)", "\(clock) 到着", "\(clock) 到达", "\(clock) 到達") }
+  static func thisStop(_ name: String, _ lang: String) -> String { pick(lang, "이번 역 \(name)", "Now \(name)", "この駅 \(name)", "本站 \(name)", "本站 \(name)") }
+  static func nextStop(_ name: String, _ lang: String) -> String { pick(lang, "다음 역 \(name)", "Next \(name)", "次の駅 \(name)", "下一站 \(name)", "下一站 \(name)") }
+  static func arrive(_ clock: String, _ lang: String) -> String { pick(lang, "\(clock) 도착", "Arrive \(clock)", "\(clock) 到着", "\(clock) 到达", "\(clock) 到達") }
 }
 
 // 도착까지 남은 시간(시계가 줄인다 · 도착 시각이 지나면 0 에 멈춘다)
@@ -52,12 +58,13 @@ private extension RideActivityAttributes.ContentState {
 // 「이번 역 역삼 · 다음 역 강남」 — 탄 열차를 놓쳤으면(live false) 마지막 값을 흐리게
 private struct StationLine: View {
   var state: RideActivityAttributes.ContentState
+  var lang: String
   var body: some View {
     HStack(spacing: 6) {
-      if let now = state.now { Text(Words.thisStop(now)) }
+      if let now = state.now { Text(Words.thisStop(now, lang)) }
       if let next = state.next {
         Text("·")
-        Text(Words.nextStop(next))
+        Text(Words.nextStop(next, lang))
       }
     }
     .lineLimit(1)
@@ -85,8 +92,9 @@ private let arrivalFormat: DateFormatter = {
 
 private struct ArrivalLine: View {
   var arrival: Date
+  var lang: String
   var body: some View {
-    Text(Words.arrive(arrivalFormat.string(from: arrival)))
+    Text(Words.arrive(arrivalFormat.string(from: arrival), lang))
   }
 }
 
@@ -111,10 +119,10 @@ private struct LockScreenView: View {
           .font(.headline)
           .lineLimit(2)
         if context.state.riding {
-          StationLine(state: context.state).font(.subheadline.weight(.semibold))
+          StationLine(state: context.state, lang: Words.resolve(context.attributes.lang)).font(.subheadline.weight(.semibold))
         }
         HStack(spacing: 6) {
-          ArrivalLine(arrival: context.state.arrival)
+          ArrivalLine(arrival: context.state.arrival, lang: Words.resolve(context.attributes.lang))
           Text("·")
           Text(context.attributes.destination).lineLimit(1)
         }
@@ -156,13 +164,13 @@ struct RideLiveActivity: Widget {
               .font(.headline)
               .lineLimit(2)
             if context.state.riding {
-              StationLine(state: context.state).font(.subheadline)
+              StationLine(state: context.state, lang: Words.resolve(context.attributes.lang)).font(.subheadline)
             }
           }
         }
         DynamicIslandExpandedRegion(.bottom) {
           HStack(spacing: 6) {
-            ArrivalLine(arrival: context.state.arrival)
+            ArrivalLine(arrival: context.state.arrival, lang: Words.resolve(context.attributes.lang))
             Text("·")
             Text(context.attributes.destination).lineLimit(1)
           }

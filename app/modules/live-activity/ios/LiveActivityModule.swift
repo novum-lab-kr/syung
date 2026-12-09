@@ -22,11 +22,11 @@ public class LiveActivityModule: Module {
     }
 
     // state: ContentState JSON 글. 돌려줌: 새 활동 id · 이번에 끝낸 옛 활동 id 들(서버 장부에서 지우게)
-    AsyncFunction("start") { (destination: String, state: String) async throws -> [String: Any] in
+    AsyncFunction("start") { (destination: String, state: String, lang: String) async throws -> [String: Any] in
       guard ActivityAuthorizationInfo().areActivitiesEnabled else { return ["id": NSNull(), "ended": [String]()] }
       let ended = await self.endAll(nil, dismissAfter: 0)
       let content = ActivityContent(state: try Self.decode(state), staleDate: nil)
-      let attributes = RideActivityAttributes(destination: destination)
+      let attributes = RideActivityAttributes(destination: destination, lang: lang)
       let activity: Activity<RideActivityAttributes>
       do {
         activity = try Activity.request(attributes: attributes, content: content, pushType: .token)

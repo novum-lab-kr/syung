@@ -8,7 +8,7 @@ import { en } from '../src/i18n/en.ts';
 import { ja } from '../src/i18n/ja.ts';
 import { zhHans } from '../src/i18n/zhHans.ts';
 import { zhHant } from '../src/i18n/zhHant.ts';
-import { pickLang } from '../src/i18n/lang.ts';
+import { pickLang, storedLang } from '../src/i18n/lang.ts';
 
 const TABLES = { en, ja, 'zh-Hans': zhHans, 'zh-Hant': zhHant };
 const slots = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((found) => found[1]).sort();
@@ -51,4 +51,9 @@ test('pickLang — 처음 맞는 언어 · 없으면 en', () => {
     [['de-DE', 'zh-Hant-HK'], 'zh-Hant'],
   ];
   for (const [tags, want] of cases) assert.equal(pickLang(tags), want, tags.join(','));
+});
+
+test('설정에서 고른 언어: 아는 코드만 그 언어 · 없음 · 모르는 값은 자동(null)', () => {
+  for (const lang of ['ko', 'en', 'ja', 'zh-Hans', 'zh-Hant']) assert.equal(storedLang(lang), lang);
+  for (const value of [null, '', 'fr', 'zh', 'EN', 'auto']) assert.equal(storedLang(value), null, String(value));
 });
