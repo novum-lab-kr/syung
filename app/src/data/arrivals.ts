@@ -1,4 +1,6 @@
 // 역 도착 정보: /api/live?arrivals=(server/services/live.py index_arrivals) · 글자 · 차례 · 카드 묶기는 web/ui/popups.mts 와 같다.
+import { liveText } from '../i18n/names';
+import { LANG, LANG_HEADERS, t } from '../i18n/t';
 import { SERVER_ORIGIN } from '../config';
 import type { StationInfo } from '../map/bridge';
 
@@ -7,7 +9,8 @@ export interface Arrival {
   express: boolean; last: boolean; receivedAt: string | null;
 }
 export interface ArrivalsAnswer { fetchedAt: string; arrivals: Arrival[] }
-export interface ArrivalRow { text: string; destination: string; express: boolean; last: boolean }
+// text: 화면 글(외국어면 공공 자료 글 표로 바꾼 것) · arriving: 지금 들어오는 열차인지(한국어 원문으로 셈 — 노선 색으로 칠한다)
+export interface ArrivalRow { text: string; arriving: boolean; destination: string; express: boolean; last: boolean }
 export interface ArrivalCard { line: string; direction: string; toward: string; rows: ArrivalRow[] }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -24,7 +27,7 @@ function arrivalOf(value: unknown): Arrival | null {
 
 export async function fetchArrivals(name: string, signal: AbortSignal): Promise<ArrivalsAnswer> {
   const query = encodeURIComponent(name.replace(/\([^)]*\)/g, ''));
-  const response = await fetch(`${SERVER_ORIGIN}/api/live?arrivals=${query}`, { signal, cache: 'no-store' });
+  const response = await fetch(`${SERVER_ORIGIN}/api/live?arrivals=${query}`, { signal, cache: 'no-store', headers: LANG_HEADERS });
   const answer: unknown = await response.json();
   if (!response.ok || !isRecord(answer) || answer.ok !== true || typeof answer.fetchedAt !== 'string') throw new Error('도착 정보 응답이 다르다');
   const list = Array.isArray(answer.arrivals) ? answer.arrivals : [];
@@ -42,9 +45,18 @@ function ageSeconds(received: string | null, now: number): number {
 export function arrivalText(arrival: Arrival, now: number): string {
   if (arrival.eta !== null && arrival.eta > 0) {
     const left = Math.max(0, arrival.eta - ageSeconds(arrival.receivedAt, now));
-    return left < 60 ? '곧 도착' : `${Math.floor(left / 60)}분 후`;
+    return left < 60 ? t('arrival.soon') : t('arrival.inMin', { n: Math.floor(left / 60) });
   }
+  // 서버 글(「[3]번째 전역 (신도림)」 · 「신사 도착」)은 표의 꼴이 원문 그대로를 보니 원문으로 바꾸고, 표에 없으면(한국어 화면 포함) 전처럼 대괄호만 뗀다
+  const shown = liveText(arrival.message);
+  if (shown !== arrival.message) return shown;
   return arrival.message.replace(/\[(\d+)\]번째 전역/, '$1번째 전역') || '-';
+}
+
+// 지금 들어오는 열차(곧 도착 · 「OO 도착」 · 진입 — arrivalRank 가 0 으로 보는 글)
+function arrivingNow(arrival: Arrival, now: number): boolean {
+  if (arrival.eta !== null && arrival.eta > 0) return arrival.eta - ageSeconds(arrival.receivedAt, now) < 60;
+  return /도착|진입/.test(arrival.message) && !/전역/.test(arrival.message);
 }
 
 export function arrivalRank(arrival: Arrival, now: number): number {
@@ -69,9 +81,9 @@ export function arrivalCards(station: StationInfo, arrivals: Arrival[], now: num
     const [line = '', direction = ''] = key.split('|');
     return {
       line, direction, toward: (list[0]?.heading.split('-')[1] ?? '').trim(),
-      rows: list.map((arrival) => ({ text: arrivalText(arrival, now), destination: arrival.destination, express: arrival.express, last: arrival.last })),
+      rows: list.map((arrival) => ({ text: arrivalText(arrival, now), arriving: arrivingNow(arrival, now), destination: arrival.destination, express: arrival.express, last: arrival.last })),
     };
   });
 }
 
-export const seoulTime = (iso: string): string => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
+export const seoulTime = (iso: string): string => new Date(iso).toLocaleTimeString(LANG === 'ko' ? 'ko-KR' : LANG, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });

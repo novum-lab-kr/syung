@@ -4,6 +4,7 @@ import { AppState, Linking, StyleSheet } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
+import { t } from '../i18n/t';
 import { parseMapMessage, type AppCommand, type MapMessage } from './bridge';
 import { MAP_ORIGIN, mapUrl, startMapServer } from './source';
 import { createGeoAnswer, GEOLOCATION_SHIM, parseGeoMessage } from './webGeolocation';
@@ -27,7 +28,7 @@ interface Props {
 const AUTO_RETRIES = 3;
 const RETRY_DELAY_MS = 500;
 // 끝내 못 열었을 때 덮개 문구 — 웹뷰 · 네이티브 오류 원문(「서버에 연결할 수 없습니다.」 등)은 보이지 않는다
-const LOAD_FAILED = '지도를 열지 못했어요.';
+const LOAD_FAILED = t('map.loadFailed');
 
 // 지도 페이지 밖으로 가는 이동(지도 출처 · 저작권 · 제휴 링크 등)은 웹뷰 안에서 열지 않고 앱 안 브라우저로
 function allowNavigation(request: ShouldStartLoadRequest): boolean {

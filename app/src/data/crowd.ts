@@ -1,9 +1,10 @@
 // 서울 실시간 혼잡도: 서버 GET /api/crowd 받기 + 역이 드는 영역의 지금 한 줄 셈.
 // 셈 · 문구 · 색은 웹 web/map/crowd.mts(crowdPlaces · crowdAt · crowdNowView · CROWD_COLORS)와 같은 값 — 그 파일은 maplibre-gl 타입을 끌고 와서 앱이 못 가져온다(data/events.ts 와 같은 사정).
 // 웹을 바꾸면 여기도 같이 바꾼다. 자료가 없거나 못 받으면 null(줄을 안 그린다 — 가짜 값 없음).
+import { LANG_HEADERS, t } from '../i18n/t';
 import { SERVER_ORIGIN } from '../config';
 
-const CROWD_LEVELS = ['여유', '보통', '약간 붐빔', '붐빔'] as const;
+const CROWD_LEVELS = [t('crowd.relaxed'), t('crowd.normal'), t('crowd.busyish'), t('crowd.busy')] as const;
 // 점 색(웹 CROWD_COLORS · syung.css --crowd-0~3 — 지도 혼잡 층과 같은 색)
 export const CROWD_COLORS = {
   light: ['#1f9d5a', '#d9a400', '#ef7a1a', '#e0393e'],
@@ -76,7 +77,7 @@ function crowdNowView(place: CrowdPlace | null): CrowdNowView | null {
   if (!place) return null;
   const now = Date.parse(place.updatedAt);
   const change = place.forecast.find((item) => item.level !== place.level && Date.parse(item.time) > now);
-  const next = change ? `${kstHour(Date.parse(change.time))}시부터 ${CROWD_LEVELS[change.level]}` : '';
+  const next = change ? t('crowd.from', { hour: kstHour(Date.parse(change.time)), level: CROWD_LEVELS[change.level] ?? '' }) : '';
   return { level: place.level, name: place.name, levelName: CROWD_LEVELS[place.level]!, next };
 }
 
@@ -88,7 +89,7 @@ let loading: Promise<void> | null = null;
 
 function refresh(): Promise<void> {
   if (kept && Date.now() - kept.at < REFRESH_MS) return Promise.resolve();
-  loading ??= fetch(`${SERVER_ORIGIN}/api/crowd`, { cache: 'no-store' })
+  loading ??= fetch(`${SERVER_ORIGIN}/api/crowd`, { cache: 'no-store', headers: LANG_HEADERS })
     .then((response) => (response.ok ? response.json() : null))
     .then((answer: unknown) => {
       if (!isRecord(answer)) return;   // 받긴 했는데 모양이 아니면 있던 것 그대로(연결 실패와 같게)

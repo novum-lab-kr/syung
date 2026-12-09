@@ -1,6 +1,8 @@
 // 내 승차권 목록(모듈 저장소 — 목록 화면과 발권 화면이 같이 본다). 서버 /api/me/tickets(웹과 같은 주소 · 모양).
 import { useSyncExternalStore } from 'react';
 import { call, errorMessage, planOf, ticketOf, type Place, type Plan, type PlanLeg, type SlimLeg, type SlimRoute, type Ticket, type TicketBody } from './api';
+import { stationName } from '../i18n/names';
+import { LANG, t } from '../i18n/t';
 import { readToken } from './token';
 import { quickestRoute, routeAt, routePath, nextRideDay, shortName, type Shaped } from './ticketRoutes';
 
@@ -35,10 +37,10 @@ export async function loadTickets(): Promise<void> {
       set({ status: 'ready', tickets: body.tickets.map(ticketOf).filter((ticket): ticket is Ticket => ticket !== null) });
       return;
     }
-    if (reply.status !== 401) set({ status: 'error', message: '승차권을 받지 못했어요.' });
+    if (reply.status !== 401) set({ status: 'error', message: t('tickets.loadFailed') });
   } catch {
     if (await sessionChanged(token)) return;
-    set({ status: 'error', message: '승차권을 받지 못했어요. 연결을 확인해 주세요.' });
+    set({ status: 'error', message: t('tickets.loadOffline') });
   }
 }
 
@@ -55,7 +57,7 @@ export async function saveTicket(body: TicketBody, id?: number): Promise<SaveRes
     const reply = id === undefined ? await call('POST', '/api/me/tickets', body, withToken(token)) : await call('PUT', `/api/me/tickets/${id}`, body, withToken(token));
     if (await sessionChanged(token) || reply.status === 401) return { ok: false, message: null };
     const ticket = reply.ok ? ticketOf(reply.body) : null;
-    if (!ticket) return { ok: false, message: errorMessage(reply.body) ?? '발권하지 못했어요.' };
+    if (!ticket) return { ok: false, message: errorMessage(reply.body) ?? t('tickets.saveFailed') };
     listTurn += 1;
     if (state.status === 'ready') {
       const tickets = id === undefined ? [...state.tickets, ticket] : state.tickets.map(each => (each.id === id ? ticket : each));
@@ -63,7 +65,7 @@ export async function saveTicket(body: TicketBody, id?: number): Promise<SaveRes
     }
     return { ok: true, ticket };
   } catch {
-    return { ok: false, message: '발권하지 못했어요. 연결을 확인해 주세요.' };
+    return { ok: false, message: t('tickets.saveOffline') };
   }
 }
 
@@ -72,12 +74,12 @@ export async function deleteTicket(id: number): Promise<{ ok: boolean; message: 
   try {
     const reply = await call('DELETE', `/api/me/tickets/${id}`, undefined, withToken(token));
     if (await sessionChanged(token) || reply.status === 401) return { ok: false, message: null };
-    if (!reply.ok && reply.status !== 404) return { ok: false, message: '지우지 못했어요.' };
+    if (!reply.ok && reply.status !== 404) return { ok: false, message: t('tickets.deleteFailed') };
     listTurn += 1;
     if (state.status === 'ready') set({ status: 'ready', tickets: state.tickets.filter(ticket => ticket.id !== id) });
     return { ok: true, message: null };
   } catch {
-    return { ok: false, message: '지우지 못했어요. 연결을 확인해 주세요.' };
+    return { ok: false, message: t('tickets.deleteOffline') };
   }
 }
 
@@ -106,21 +108,23 @@ export async function findPlans(from: { lat: number; lng: number }, to: { lat: n
     const reply = await call('GET', routePath(from, to, at), undefined, { auth: false });
     const body = reply.body as { ok?: unknown; plans?: unknown; error?: unknown } | null;
     if (body?.ok === true && Array.isArray(body.plans)) return { ok: true, plans: body.plans.map(planOf).filter((plan): plan is Plan => plan !== null) };
-    return { ok: false, message: typeof body?.error === 'string' ? body.error : '길을 찾지 못했어요' };
+    return { ok: false, message: typeof body?.error === 'string' ? body.error : t('tickets.noRoute') };
   } catch {
-    return { ok: false, message: '길을 찾지 못했어요. 연결을 확인해 주세요.' };
+    return { ok: false, message: t('tickets.routeOffline') };
   }
 }
 
 // 뒷면 첫 줄(웹 chainHTML 과 같은 셈): 출발지 → (마지막 빼고) 탄 구간마다 내린 곳 → 도착지 · 환승 N(없으면 바로 · 타지 않으면 걸어서)
 const stationOnly = (name: string) => name.replace(/^(.+역)\s+\S*선$/, '$1');
 export interface Chain { names: string[]; tag: string }
+// 뒷면 이름: 한국어는 전처럼 줄여 쓰고(shortName — 한글 길이 기준), 외국어는 역 이름 표로 바꿔 줄이지 않는다(줄이면 「Gas‥ex」 처럼 못 읽는다)
+const chainName = (name: string) => (LANG === 'ko' ? shortName(name) : stationName(name));
 export function chainOf(ticket: Pick<Ticket, 'from' | 'to'>, legs: readonly { type: string; to?: string }[]): Chain {
   const rides = legs.filter(leg => leg.type !== 'walk');
-  const names = [stationOnly(ticket.from.name), ...rides.slice(0, -1).map(leg => leg.to ?? ''), stationOnly(ticket.to.name)].map(shortName);
-  let tag = '걸어서';
-  if (rides.length > 1) tag = `환승 ${rides.length - 1}`;
-  else if (rides.length) tag = '바로';
+  const names = [stationOnly(ticket.from.name), ...rides.slice(0, -1).map(leg => leg.to ?? ''), stationOnly(ticket.to.name)].map(chainName);
+  let tag = t('tickets.chainWalk');
+  if (rides.length > 1) tag = t('tickets.chainTransfers', { n: rides.length - 1 });
+  else if (rides.length) tag = t('tickets.chainDirect');
   return { names, tag };
 }
 // 고른 경로가 없는 옛 승차권: 다음 탈 날 그 시각으로 찾아 거른 뒤 가장 빠른 길로(웹 fillChain 과 같다)
@@ -133,17 +137,17 @@ export async function fillChain(ticket: Ticket): Promise<Chain> {
   if (cached) return cached;
   const found = await findPlans(ticket.from, ticket.to, at);
   const plan = found.ok ? quickestRoute(found.plans) : null;
-  if (!plan) return { names: [shortName(ticket.from.name), shortName(ticket.to.name)], tag: '길을 찾지 못했어요' };
+  if (!plan) return { names: [shortName(ticket.from.name), shortName(ticket.to.name)], tag: t('tickets.noRoute') };
   const chain = chainOf(ticket, plan.legs);
   chainCache.set(key, chain);
   return chain;
 }
 
-export const DAYS = ['월', '화', '수', '목', '금', '토', '일'];   // 1(월) … 7(일)
-export const QUICK = [[[1, 2, 3, 4, 5], '평일'], [[6, 7], '주말'], [[1, 2, 3, 4, 5, 6, 7], '매일']] as const;
-export const daysText = (days: readonly number[]) => (days.length ? days.map(day => DAYS[day - 1]).join(' ') : '없음');
+export const DAYS = [t('day.mon'), t('day.tue'), t('day.wed'), t('day.thu'), t('day.fri'), t('day.sat'), t('day.sun')];   // 1(월) … 7(일)
+export const QUICK = [[[1, 2, 3, 4, 5], t('days.weekdays')], [[6, 7], t('days.weekend')], [[1, 2, 3, 4, 5, 6, 7], t('days.everyday')]] as const;
+export const daysText = (days: readonly number[]) => (days.length ? days.map(day => DAYS[day - 1]).join(' ') : t('days.none'));
 export const todayDay = () => ((new Date().getDay() + 6) % 7) + 1;
 export function timeParts(time: string) {
   const [hour = 8, minute = 0] = (time || '08:00').split(':').map(Number);
-  return { ampm: hour < 12 ? '오전' : '오후', clock: `${hour % 12 || 12}:${String(minute).padStart(2, '0')}` };
+  return { ampm: hour < 12 ? t('time.am') : t('time.pm'), clock: `${hour % 12 || 12}:${String(minute).padStart(2, '0')}` };
 }

@@ -7,6 +7,7 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const STUBS = {
+  'expo-localization': "export const getLocales = () => [{ languageTag: 'ko-KR' }];",   // 화면 글은 한국어(i18n/t.ts)
   'expo-secure-store': `
     export const WHEN_UNLOCKED_THIS_DEVICE_ONLY = 1;
     export const getItemAsync = async () => 'test-token';

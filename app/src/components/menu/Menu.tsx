@@ -1,5 +1,6 @@
 // 메뉴 서랍: web/index.html #settingsPanel + 본체 setOpen · showPage + syung.css .settings-panel(오른쪽 폭 min(340, 86%) · 0.26초).
 // 첫 단계 차례: 테마 칸 → 선 → 로그인(또는 내 정보 · 승차권) → 선 → 도시 모드 · 성능 · 배터리 · 알림(앱만 · iOS) · 데이터 출처(web/ui/settings_menu.tsx) → (개발자 회원만) 개발자 모드. 로그인 칸은 웹처럼 답이 오기 전 · 연결이 끊겼을 때는 숨긴다.
+import { t } from '../../i18n/t';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, BackHandler, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,17 +9,18 @@ import { bootSession, useSession } from '../../account/session';
 import type { PrefsState, SkyState, ThemeChoice, ThemeState } from '../../map/bridge';
 import { tokens } from '../../theme/tokens';
 import { useReducedMotion, useTheme } from '../../theme/useTheme';
-import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LoginGoIcon, SimcityIcon, SourcesIcon, TicketsIcon } from '../Icons';
+import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LanguageIcon, LoginGoIcon, SimcityIcon, SourcesIcon, TicketsIcon } from '../Icons';
 import { Alerts } from './Alerts';
 import { Device } from './Device';
+import { Language } from './Language';
 import { DevMode } from './DevMode';
 import { MapLayers } from './MapLayers';
 import { Modes } from './Modes';
 import { Sources } from './Sources';
 import { ThemePick } from './ThemePick';
 
-type Page = 'modes' | 'layers' | 'device' | 'alerts' | 'sources';
-const TITLES: Record<Page, string> = { modes: '도시 모드', layers: '지도에 보기', device: '성능 · 배터리', alerts: '알림', sources: '데이터 출처' };
+type Page = 'modes' | 'layers' | 'device' | 'alerts' | 'sources' | 'language';
+const TITLES: Record<Page, string> = { modes: t('menu.modes'), layers: t('menu.layers'), device: t('menu.device'), alerts: t('menu.alerts'), sources: t('menu.sources'), language: t('menu.language') };
 const [x1, y1, x2, y2] = tokens.ease.standard;
 const STANDARD = Easing.bezier(x1, y1, x2, y2);
 
@@ -110,7 +112,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
   return (
     <View style={[StyleSheet.absoluteFill, styles.root, aside && styles.aside]} pointerEvents={aside ? 'none' : 'auto'} accessibilityViewIsModal={!aside}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="메뉴 닫기" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('menu.close')} />
       </Animated.View>
       <Animated.View style={[styles.panel, {
         width, paddingTop: insets.top, paddingRight: insets.right, backgroundColor: theme.color.paper, transform: [{ translateX }],
@@ -118,12 +120,12 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
       }]}>
         <View style={styles.head}>
           {page ? (
-            <Pressable style={styles.back} onPress={() => go(null)} accessibilityRole="button" accessibilityLabel="메뉴로 돌아가기">
+            <Pressable style={styles.back} onPress={() => go(null)} accessibilityRole="button" accessibilityLabel={t('common.backToMenu')}>
               <BackIcon size={24} color={theme.color.ink} />
             </Pressable>
           ) : null}
-          <Text style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]} accessibilityRole="header">{page ? TITLES[page] : '메뉴'}</Text>
-          <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="메뉴 닫기">
+          <Text style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]} accessibilityRole="header">{page ? TITLES[page] : t('menu.title')}</Text>
+          <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('menu.close')}>
             <CloseIcon size={22} color={theme.color.secondary} />
           </Pressable>
         </View>
@@ -135,14 +137,15 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
             {page === 'device' ? <Device prefs={prefs} onPref={onPref} /> : null}
             {page === 'alerts' ? <Alerts /> : null}
             {page === 'sources' ? <Sources /> : null}
+            {page === 'language' ? <Language /> : null}
             {page === null ? (
               <View>
                 <ThemePick sky={sky} state={themeState} onChoose={onTheme} />
                 {session.status === 'out' ? (
                   <View style={[styles.section, rule]}>
-                    <Pressable onPress={onAccount} accessibilityRole="button" accessibilityLabel="로그인" style={[styles.login, { backgroundColor: theme.color.control }]}>
+                    <Pressable onPress={onAccount} accessibilityRole="button" accessibilityLabel={t('login.title')} style={[styles.login, { backgroundColor: theme.color.control }]}>
                       <AvatarFace avatar={null} size={28} frame={38} background={theme.color.paper} />
-                      <Text style={[styles.loginName, { color: theme.color.ink, fontFamily: theme.font.body }]}>로그인</Text>
+                      <Text style={[styles.loginName, { color: theme.color.ink, fontFamily: theme.font.body }]}>{t('login.title')}</Text>
                       <View style={[styles.loginGo, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.knob }]}><LoginGoIcon size={20} color={theme.color.syungInk} /></View>
                     </Pressable>
                   </View>
@@ -150,7 +153,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                 {session.status === 'in' ? (
                   <View style={[styles.section, rule]}>
                     {row(session.me.name, <AvatarFace avatar={session.me.avatar} size={28} frame={32} radius={11} />, onAccount)}
-                    {row('승차권', icon(<TicketsIcon size={18} color={iconColor} />), onTickets)}
+                    {row(t('tickets.title'), icon(<TicketsIcon size={18} color={iconColor} />), onTickets)}
                   </View>
                 ) : null}
                 <View style={[styles.section, rule]}>
@@ -158,6 +161,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                   {prefs?.events === undefined && prefs?.crowd === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
                   {row(TITLES.device, icon(<DeviceIcon size={18} color={iconColor} />), () => go('device'))}
                   {Platform.OS === 'ios' ? row(TITLES.alerts, icon(<BellIcon size={18} color={iconColor} />), () => go('alerts')) : null}
+                  {row(TITLES.language, icon(<LanguageIcon size={18} color={iconColor} />), () => go('language'))}
                   {row(TITLES.sources, icon(<SourcesIcon size={18} color={iconColor} />), () => go('sources'))}
                 </View>
                 <DevMode sectionStyle={[styles.section, rule]} />

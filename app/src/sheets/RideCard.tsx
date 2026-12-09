@@ -1,6 +1,8 @@
 // 타고 가기 카드: 웹 components/ride_card.tsx + syung.css .rg-*. 엔진은 지도(웹)가 돌리고 글(RideCardView)만 받아 그린다 — 단추는 rideAct 로 돌려보낸다.
 // 말풍선(큰 글 · 한마디 · 작은 글 · 바로잡기 · ✕ 접기) + 캐릭터 + 오른쪽 위 「안내 종료」 아이콘 단추(누르면 말풍선이 「끝낼까요?」로 묻는다). 지하철 · 버스를 탄 동안엔 지도 대신 여정 전체 역 목록(정보 화면)이 깔린다.
 // 색연필 질감 · 풍경 · 승강장 · 목록 그림은 Crayon.tsx · RideArt.tsx · RideList.tsx · RideScenery.tsx 가 웹 그대로 그린다.
+import { stationName } from '../i18n/names';
+import { ONE_LINE, t } from '../i18n/t';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useFocusEffect } from 'expo-router';
 import Svg, { Line, Path } from 'react-native-svg';
@@ -93,7 +95,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
     return <Text key={order} style={[styles.bold, { color: theme.color.ink, fontSize: size }]}>{part.text}</Text>;
   });
   // 새싹 누름: 묻는 중이면 물음을 닫고(= 계속 가기) 원래 말풍선으로, 아니면 접기 ↔ 펼치기
-  const sproutLabel = ending ? '계속 가기' : folded ? '말풍선 펼치기' : '말풍선 접기';
+  const sproutLabel = ending ? t('ride.keepGoing') : folded ? t('ride.unfold') : t('ride.fold');
   const onStack = (event: LayoutChangeEvent) => setStackHeight(Math.round(event.nativeEvent.layout.height));
   const skyHere = info?.sky && sky?.talk && sky.at.join() === info.sky.at.join() ? { spot: info.sky, talk: sky.talk } : null;
   const platformRight = Math.max(6, (width - cardWidth) / 2 - 6 + 6) + 48 - 400;   // 웹 .rg-platform right: max(6px, 50% - 286px) + 48px - 400px
@@ -102,7 +104,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
   return (
     <>
       {info ? (
-        <View style={[styles.info, { backgroundColor: theme.color.board }]} accessibilityLabel="타고 가는 곳">
+        <View style={[styles.info, { backgroundColor: theme.color.board }]} accessibilityLabel={t('ride.where')}>
           <View pointerEvents="none" style={{ position: 'absolute', width: PLATFORM_W, height: PLATFORM_H, right: platformRight, bottom: 30 + insets.bottom - 200 }}><PlatformArt theme={theme} /></View>
           <RideScenery />
           <RideList list={info.list} bottomSpace={stackHeight + bottom + 22} onPick={(mark) => setAsking(mark)} />
@@ -121,11 +123,11 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
         <View pointerEvents="box-none" style={{ width: cardWidth, alignSelf: 'center' }}>
           {!view.following ? (
             <Pressable accessibilityRole="button" onPress={() => onAct({ act: 'follow' })} style={[styles.follow, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.DEFAULT }]}>
-              <Text style={[styles.followText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>다시 따라가기</Text>
+              <Text style={[styles.followText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('ride.followAgain')}</Text>
             </Pressable>
           ) : null}
           {ending ? <EndAsk onEnd={() => onAct({ act: 'close' })} onStay={() => onEnding(false)} /> : folded ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="말풍선 펼치기" onPress={() => setFolded(false)} hitSlop={8}
+            <Pressable accessibilityRole="button" accessibilityLabel={t('ride.unfold')} onPress={() => setFolded(false)} hitSlop={8}
               style={({ pressed }) => [styles.mini, { backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }, pressed && styles.pressed]}>
               <Text style={[styles.miniText, { color: theme.color.ink, fontFamily: theme.font.round }]}>…</Text>
               <View pointerEvents="none" style={[styles.miniTail, { backgroundColor: theme.color.paper }]} />
@@ -140,19 +142,19 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
               </View>
             ) : null}
             {view.detour ? (
-              <Pressable accessibilityRole="link" onPress={onDetour} hitSlop={6}><Text style={[styles.sub, styles.link, body, { color: theme.color.secondary }]}>다른 길 찾기 ›</Text></Pressable>
+              <Pressable accessibilityRole="link" onPress={onDetour} hitSlop={6}><Text style={[styles.sub, styles.link, body, { color: theme.color.secondary }]}>{t('ride.detour')}</Text></Pressable>
             ) : (talk || view.sub) ? <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{talk ? said(talk.sub) : view.sub}</Text> : <View style={{ height: 6 }} />}
             {talk?.todo ? <Text style={[styles.more, body, { color: theme.color.ink }]}>{said(talk.todo, true)}</Text> : null}
             {skyHere ? <SkyLine spot={skyHere.spot.name} talk={skyHere.talk} said={said} night={night} /> : null}
             {view.fix ? <FixAsk fix={view.fix} onFix={(value) => onAct({ act: 'fix', value })} /> : null}
             {view.dev ? (
-              <View accessibilityLabel="개발자 기록 — 탔는지 표시" style={styles.askRow}>
-                {([['rode', '탔음'], ['not_rode', '안 탔음']] as const).map(([value, label]) => (
+              <View accessibilityLabel={t('ride.devRode')} style={styles.askRow}>
+                {([['rode', t('ride.rode')], ['not_rode', t('ride.notRode')]] as const).map(([value, label]) => (
                   <Chip size="dev" key={value} label={label} main={view.dev?.answered === value} onPress={() => onAct({ act: 'answer', value })} />
                 ))}
               </View>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="말풍선 접기" onPress={() => setFolded(true)} hitSlop={4} style={styles.x}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('ride.fold')} onPress={() => setFolded(true)} hitSlop={4} style={styles.x}>
               <View style={[styles.xDisc, { backgroundColor: theme.color.control }]}><CloseIcon size={16} color={theme.color.ink} /></View>
             </Pressable>
             <View pointerEvents="none" style={[styles.tail, { backgroundColor: theme.color.paper }]} />
@@ -195,7 +197,7 @@ function Chip({ label, main, onPress, size = 'ask', busy = false }: { label: str
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: main, disabled: busy, busy }} disabled={busy} onPress={onPress}
       style={({ pressed }) => [styles.chip, box, main ? { backgroundColor: theme.color.ink } : { borderWidth: 1.5, borderColor: theme.color.ink, paddingVertical: 1.5, paddingHorizontal: 8.5 }, busy && styles.busy, pressed && styles.pressed]}>
-      <Text style={[styles.chipText, { fontSize, color: main ? theme.color.paper : theme.color.ink, fontFamily: theme.font.round }]}>{label}</Text>
+      <Text {...ONE_LINE} style={[styles.chipText, { fontSize, color: main ? theme.color.paper : theme.color.ink, fontFamily: theme.font.round }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -206,7 +208,7 @@ function FixAsk({ fix, onFix }: { fix: RideFixView; onFix(act: RideFixView['link
   return (
     <>
       {fix.buttons.length ? (
-        <View accessibilityLabel="열차에 탔는지 알려 주기" style={styles.askRow}>
+        <View accessibilityLabel={t('ride.askRode')} style={styles.askRow}>
           {fix.buttons.map((button) => <Chip key={button.act} label={button.text} main={button.main} onPress={() => onFix(button.act)} />)}
         </View>
       ) : null}
@@ -232,7 +234,7 @@ function SkyLine({ spot, talk, said, night }: { spot: string; talk: WeatherTalk;
     <View style={styles.skyRow}>
       <SkyArt icon={talk.icon} night={night} />
       <Text style={[styles.more, styles.skyText, { color: theme.color.secondary, fontFamily: theme.font.body }]}>
-        {`지금 ${spot}엔 `}{said(talk.said as readonly RideSaid[], true)}{talk.tip ? said([{ text: talk.tip, mark: 'star' }] as readonly RideSaid[], true) : null}
+        {t('ride.skyAt', { spot })}{said(talk.said as readonly RideSaid[], true)}{talk.tip ? said([{ text: talk.tip, mark: 'star' }] as readonly RideSaid[], true) : null}
       </Text>
     </View>
   );
@@ -261,7 +263,7 @@ function SwapAsk({ mark, yes, no }: { mark: RideMark; yes(): void; no(): void })
   return (
     <Modal transparent animationType="fade" onRequestClose={no} statusBarTranslucent>
       <View style={styles.backdrop}>
-        <Pressable accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={no} />
+        <Pressable accessibilityLabel={t('common.close')} style={StyleSheet.absoluteFill} onPress={no} />
         <View style={[styles.dialog, { backgroundColor: theme.color.paper }]}>
           <Text accessibilityRole="header" style={[styles.dialogTitle, { color: theme.color.ink, fontFamily: theme.font.round }]}>{ask.title}</Text>
           {ask.name ? <Text style={[styles.sub, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{ask.name}</Text> : null}
@@ -282,7 +284,7 @@ function ShareButton({ top, right }: { top: number; right: number }) {
   const theme = useTheme();
   const state = useRideShare();
   if (!state.shown) return null;
-  const label = state.stage === 'on' ? `${SHARE_LABEL} ${SHARE_ON_LABEL} — 보내기 · 끄기` : SHARE_LABEL;
+  const label = state.stage === 'on' ? t('ride.shareOnAria', { label: SHARE_LABEL, on: SHARE_ON_LABEL }) : SHARE_LABEL;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => rideShare.press()} hitSlop={4}
       style={({ pressed }) => [styles.end, { top, right, backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }, pressed && styles.pressed]}>
@@ -322,20 +324,21 @@ function ShareTicket() {
   const close = () => rideShare.close();
   const slideUp = { transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 600] }) }] };
   const sharing = state.stage === 'on';
-  const route = state.route ?? { from: '출발', to: '도착' };   // 웹 shareRoute — 검색한 출발 이름 → 첫 지하철 · 버스 탄 곳 → 「출발」
+  const shared = state.route;   // 웹 shareRoute — 검색한 출발 이름 → 첫 지하철 · 버스 탄 곳 → 「출발」 · 역이면 보일 때만 역 이름 표로
+  const route = shared ? { from: stationName(shared.from), to: stationName(shared.to) } : { from: t('place.from'), to: t('place.to') };
   const ink = { color: theme.color.ink, fontFamily: theme.font.round };
   const quiet = { color: theme.color.secondary, fontFamily: theme.font.body };
   const paper = { backgroundColor: theme.color.paper };
   return (
     <Modal transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
       <View style={styles.ticketWrap}>
-        <Pressable accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={close} />
+        <Pressable accessibilityLabel={t('common.close')} style={StyleSheet.absoluteFill} onPress={close} />
         <Animated.View accessibilityViewIsModal style={[{ width: Math.min(520, width - 24), marginBottom: 16 + insets.bottom }, slideUp]}>
           <View style={[styles.ticketFront, paper]}>
             <View style={[styles.ticketKind, { backgroundColor: theme.color.syung }]}>
               <Text style={[styles.ticketKindText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{SHARE_TICKET.kind}</Text>
             </View>
-            <View accessibilityLabel={`${route.from}에서 ${route.to}까지`} style={styles.ticketRoute}>
+            <View accessibilityLabel={t('place.fromTo', { from: route.from, to: route.to })} style={styles.ticketRoute}>
               <Text style={[styles.ticketPlace, ink]}>{route.from}</Text>
               <Text style={[styles.ticketPlace, { color: theme.color.secondary, fontFamily: theme.font.round }]}>→</Text>
               <Text style={[styles.ticketPlace, ink]}>{route.to}</Text>
@@ -394,7 +397,7 @@ function TicketButtons({ stage, login, onClose }: { stage: ShareState['stage']; 
       </>
     );
   }
-  if (stage === 'off') return <Chip size="ticket" label="확인" main onPress={onClose} />;
+  if (stage === 'off') return <Chip size="ticket" label={t('common.ok')} main onPress={onClose} />;
   const making = stage === 'making';
   return (
     <>

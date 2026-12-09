@@ -4,6 +4,7 @@
 // 다 받으면(`ready`) 넷이 멈춰 왼쪽부터 폴짝 → 0.3초 뒤 덮개가 띠에서 위아래로 갈라지며 지도가 드러난다(0.5초).
 // 들어오기는 가장 빨라도 1.1초. 지도가 늦으면 뜰 때까지 마지막 장면(열차 · 걷는 넷 · 다음역 글자 바뀜)을 이어 돌리고, 켠 지 10초(WAIT_MAX_MS)가 넘으면 그때만 걷는다 — 그 뒤는 index 의 작은 덮개(2026-11-30 사용자 결정 · 앞서는 +2초 상한).
 // 움직임 줄이기를 켠 기기는 다 선 그림을 그대로 보이다가 흐려지며 걷힌다.
+import { t } from '../i18n/t';
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { ImageSourcePropType } from 'react-native';
@@ -72,9 +73,9 @@ const TRAIN_LENGTH = CAR.wide * 3 + CAR.gap * 2;
 // 주아는 윗머리 0.8 · 아랫꼬리 0.2(글꼴 파일 값) — 줄 높이 안에서 밑줄이 놓이는 자리
 const baseOf = (size: number, line: number) => (line - size) / 2 + size * 0.8;
 
-const PREV = '집';
+const PREV = t('intro.home');
 // 다음역 후보(2026-11-30 사용자 확정 열두 개 · 실제 회사 · 학교 · 상호 이름 없음)
-const NEXTS = ['어디슝?', '회사 앞', '학교 앞', '학원가', '전시회', '공연장', '맛집', '약속', '공원', '한강', '친구네', '시장'];
+const NEXTS = [t('intro.where'), t('intro.office'), t('intro.school'), t('intro.academy'), t('intro.exhibition'), t('intro.concert'), t('intro.food'), t('intro.meetup'), t('intro.park'), t('intro.hanRiver'), t('intro.friend'), t('intro.market')];
 const WORD = ['ㅅ', '슈', '슝', '~'];
 
 // 걷는 넷(왼쪽부터): feet = 그림에서 발끝 줄 · shade = 바닥 그림자 반폭 · face = 그림이 보는 쪽 · at = 선 자리 · period = 한 번 오가는 시간 · phase = 처음 선 자리
@@ -315,7 +316,7 @@ export function Intro({ ready, onDone }: { ready: boolean; onDone(): void }) {
   const slotY = (slot: 0 | 1) => values.slots[slot].interpolate({ inputRange: [-1, 1], outputRange: [-SLIDE_TALL, SLIDE_TALL] });
 
   return (
-    <Animated.View style={[styles.cover, { opacity: values.fade }]} accessibilityLabel="슝을 여는 중" accessibilityRole="progressbar">
+    <Animated.View style={[styles.cover, { opacity: values.fade }]} accessibilityLabel={t('intro.opening')} accessibilityRole="progressbar">
       {/* 아래 반쪽: 덮개 · 아래 띠 · 승강장 · 걷는 넷 · 이전역 · 다음역 */}
       <Animated.View style={[styles.half, { top: centerY, height: height - centerY + 30, backgroundColor: look.paper, transform: [{ translateY: moves.lowerY }] }]}>
         <Animated.View style={[styles.room, { opacity: enter.interpolate(ROOM_SEEN) }]}>

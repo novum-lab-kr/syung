@@ -3,6 +3,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { EVENT_KINDS, EVENT_LOOK, eventLookId, type EventKind } from '../sheets/eventKinds';
+import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
@@ -24,7 +25,7 @@ export function EventKinds({ kind, counts, right, top, onKind }: Props) {
   return (
     <View style={[styles.float, { top, right }]} pointerEvents="box-none">
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.scroll}
-        contentContainerStyle={[styles.row, { backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }]} accessibilityLabel="행사 분류">
+        contentContainerStyle={[styles.row, { backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }]} accessibilityLabel={t('events.kinds')}>
         {EVENT_KINDS.map((item) => {
           const on = item.id === kind;
           return (

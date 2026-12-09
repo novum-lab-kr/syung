@@ -43,6 +43,8 @@ const taskManager = { defineTask: (_name, task) => { fake.task = task; } };
 globalThis.require = (name) => (name === 'expo-task-manager' ? taskManager : location);
 
 const STUBS = {
+  'expo-localization': "export const getLocales = () => [{ languageTag: 'ko-KR' }];",   // 화면 글은 한국어(i18n/t.ts)
+  'expo-secure-store': 'export const getItem = () => null; export const setItem = () => undefined;',   // 설정에서 고른 언어 없음(i18n/t.ts) → 기기 언어
   expo: 'export const requireOptionalNativeModule = () => ({});',
   'react-native': `export const AppState = { get currentState() { return globalThis.fakeBackground.appState; }, addEventListener: (_event, listener) => { globalThis.fakeBackground.appListeners.push(listener); return { remove() {} }; } };
 export const Platform = { get OS() { return globalThis.fakeBackground.os; } };`,

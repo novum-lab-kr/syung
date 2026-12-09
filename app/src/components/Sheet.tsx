@@ -8,6 +8,7 @@ import { AccessibilityInfo, Animated, Easing, Keyboard, PanResponder, Platform, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { growSteps, MOVE_PX, restHeight, SHEET_HIGH, shouldClose } from '../../../web/ui/sheet_grab.mts';
 import { MAST_BAR } from './Header';
+import { ONE_LINE, t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
 
@@ -185,17 +186,17 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
   if (measured) heightLimit = { maxHeight: areaHeight };
   else if (lift > 0) heightLimit = { maxHeight: Math.min(areaHeight * TALL_LOW, room) };
   const stepHeight = measured ? { height: step.interpolate({ inputRange: [0, 1], outputRange: [lowPx, highPx], extrapolate: 'clamp' }) } : null;
-  const grabLabel = full ? '시트 줄이기' : '시트 늘리기';
+  const grabLabel = full ? t('sheet.shrink') : t('sheet.grow');
   return (
     <>
       <View ref={area} style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={(event) => setAreaHeight(event.nativeEvent.layout.height)} />
-      <Animated.View onLayout={(event) => setHeight(event.nativeEvent.layout.height)} accessibilityLabel="상세 정보"
+      <Animated.View onLayout={(event) => setHeight(event.nativeEvent.layout.height)} accessibilityLabel={t('sheet.detail')}
         style={[styles.sheet, tall && styles.tall, heightLimit, { transform: [{ translateY: Animated.add(offset, liftOffset) }] }]}>
         <Animated.View style={[styles.face, stepHeight, {
           backgroundColor: theme.color.paper, boxShadow: theme.name === 'dark' ? '0 -10px 30px rgba(0,0,0,.5)' : '0 -10px 30px rgba(40,35,0,.18)',
         }]}>
           {/* 화면 읽기: 늘릴 것이 있으면 높은 높이 ↔ 낮은 높이, 없으면 닫기(✕ 가 없어 손잡이가 유일한 닫기 단추) · 두 손가락 문지르기도 닫기 */}
-          <View {...pan.panHandlers} style={styles.grab} accessible accessibilityRole="button" accessibilityLabel={canGrow ? grabLabel : '닫기'}
+          <View {...pan.panHandlers} style={styles.grab} accessible accessibilityRole="button" accessibilityLabel={canGrow ? grabLabel : t('common.close')}
             {...(canGrow ? { accessibilityState: { expanded: rest > 0 } } : null)} onAccessibilityTap={canGrow ? toggle : close} onAccessibilityEscape={close}>
             <View style={[styles.bar, { backgroundColor: theme.color.rule }]} />
           </View>
@@ -272,7 +273,7 @@ export function SheetButton({ label, onPress, primary }: { label: string; onPres
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
       style={({ pressed }) => [styles.button, { backgroundColor: primary ? theme.color.syung : theme.color.control, opacity: pressed ? 0.8 : 1 }]}>
-      <Text style={[styles.buttonText, { color: primary ? theme.color.syungInk : theme.color.ink, fontFamily: theme.font.round }]}>{label}</Text>
+      <Text {...ONE_LINE} style={[styles.buttonText, { color: primary ? theme.color.syungInk : theme.color.ink, fontFamily: theme.font.round }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -282,7 +283,7 @@ export function FollowButton({ label, onPress }: { label: string; onPress(): voi
   const theme = useTheme();
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={[styles.follow, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edge }]}>
-      <Text style={[styles.buttonText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{label}</Text>
+      <Text {...ONE_LINE} style={[styles.buttonText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{label}</Text>
     </Pressable>
   );
 }

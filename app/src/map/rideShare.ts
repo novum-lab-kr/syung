@@ -15,6 +15,7 @@ import type { RideLegState } from '../../../web/lib/ride-along.mts';
 import { showToast } from '../account/toast';
 import { readToken } from '../account/token';
 import { SERVER_ORIGIN } from '../config';
+import { LANG_HEADERS } from '../i18n/t';
 import type { RideLeg, RoutePlan } from './bridge';
 import { planForServer } from './liveActivity';
 
@@ -31,7 +32,7 @@ const store = {
 // 웹 모듈은 './api/ride/share' 로 같은 출처 쿠키를 싣는다 — 앱은 서버 주소 · 로그인 토큰으로 바꿔 부른다(머리말 · 방법 · 본문은 그대로)
 const shareFetch: typeof fetch = async (_input, init) => {
   const token = await readToken();
-  const headers = { ...(init?.headers as Record<string, string> | undefined), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  const headers = { ...LANG_HEADERS, ...(init?.headers as Record<string, string> | undefined), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
   return fetch(`${SERVER_ORIGIN}/api/ride/share`, { method: init?.method ?? 'GET', headers, ...(init?.body ? { body: init.body } : {}) });
 };
 

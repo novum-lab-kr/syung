@@ -5,7 +5,7 @@ const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
 
-config.watchFolders = [...(config.watchFolders ?? []), path.resolve(__dirname, '..', 'web', 'tokens'), path.resolve(__dirname, '..', 'web', 'lib'), path.resolve(__dirname, '..', 'web', 'ui'), path.resolve(__dirname, '..', 'web', 'brand')];   // web/lib: 행사 · 코스 글자 셈(course.mts — 순수한 파일, 다른 모듈을 안 끌고 온다) · web/ui: 아래 시트 손잡이 규칙(sheet_grab.mts — 웹 · 앱이 같은 값을 쓴다) · web/brand: 타는 중 위 풍경 · 로고 Lottie JSON(sheets/RideScenery.tsx — 앱 속 지도 서버 없이 읽는다)
+config.watchFolders = [...(config.watchFolders ?? []), path.resolve(__dirname, '..', 'web', 'tokens'), path.resolve(__dirname, '..', 'web', 'lib'), path.resolve(__dirname, '..', 'web', 'ui'), path.resolve(__dirname, '..', 'web', 'brand'), path.resolve(__dirname, '..', 'web', 'i18n')];   // web/lib: 행사 · 코스 글자 셈(course.mts — 순수한 파일, 다른 모듈을 안 끌고 온다) · web/ui: 아래 시트 손잡이 규칙(sheet_grab.mts — 웹 · 앱이 같은 값을 쓴다) · web/brand: 타는 중 위 풍경 · 로고 Lottie JSON(sheets/RideScenery.tsx — 앱 속 지도 서버 없이 읽는다) · web/i18n: 역 · 노선 외국어 이름 · 공공 자료 글 표(i18n/names.ts)
 config.resolver.sourceExts = [...config.resolver.sourceExts, 'mts'];
 
 module.exports = config;

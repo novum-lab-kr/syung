@@ -1,5 +1,6 @@
 // OS 위치 권한을 이미 거절해 다시 물을 수 없을 때(설정에서만 켤 수 있음) 설정 앱으로 안내한다 — 위치 기능을 손으로 누른 때만 부른다(앱 열 때 자동 위치는 조용히).
 // 처음 권한 창에서 막 거절한 때는 띄우지 않는다: 누르기 전에 이미 「다시 물을 수 없음」이었을 때만(2026-12-03 사용자 「위치 기능을 누를 때마다 다시 묻기 · OS 거절이면 설정 앱 안내」).
+import { t } from '../i18n/t';
 import { Alert, Linking } from 'react-native';
 import type * as ExpoLocation from 'expo-location';
 
@@ -11,9 +12,9 @@ function guide() {
   if (showing) return;
   showing = true;
   const done = () => { showing = false; };
-  Alert.alert('설정에서 위치를 켜 주세요', '내 위치를 쓰려면 설정 앱에서 슝의 위치 권한을 켜 주세요.', [
-    { text: '닫기', style: 'cancel', onPress: done },
-    { text: '설정 열기', onPress: () => { done(); Linking.openSettings().catch(() => undefined); } },
+  Alert.alert(t('location.settingsTitle'), t('location.settingsBody'), [
+    { text: t('common.close'), style: 'cancel', onPress: done },
+    { text: t('location.openSettings'), onPress: () => { done(); Linking.openSettings().catch(() => undefined); } },
   ], { cancelable: true, onDismiss: done });
 }
 

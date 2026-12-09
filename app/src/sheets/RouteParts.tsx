@@ -1,4 +1,5 @@
 // 경로 조각: web/components/{route_card,step_list,segmented,chip}.tsx 구조 그대로 + syung.css(.jp · .js · .jseg · .segmented · .jsk).
+import { ONE_LINE, t } from '../i18n/t';
 import { useContext, useEffect, useRef, useState, type ComponentRef, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewProps, type ViewStyle } from 'react-native';
 import MaskedViewClass from '@react-native-masked-view/masked-view';
@@ -83,7 +84,7 @@ function BusChips({ chips }: { chips: BusChipView[] }) {
         })}
         {hidden > 0 ? (
           <Pressable accessibilityRole="button" onPress={() => setAll(true)}>
-            <Text style={[styles.more, { color: theme.color.ink, fontFamily: theme.font.body }]}>{`외 ${hidden}대`}</Text>
+            <Text style={[styles.more, { color: theme.color.ink, fontFamily: theme.font.body }]}>{t('step.moreBuses', { n: hidden })}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -272,13 +273,13 @@ export function RouteCard({ plan, on, onPick, note, onGo, onTicket }: RouteCardP
   const dark = theme.name === 'dark';
   const card = useRef<ComponentRef<typeof View>>(null);
   const stick = useStickBottom(card, on && !!(onGo || onTicket));
-  const minutes = <Text style={styles.minUnit}>분</Text>;
+  const minutes = <Text style={styles.minUnit}>{t('unit.minAfter')}</Text>;
   return (
     // 펼친 카드는 안의 칩 단추를 스크린리더가 찾아가도록 묶지 않는다
     <Pressable accessible={!on} accessibilityRole="button" accessibilityLabel={plan.aria} accessibilityState={{ expanded: on }} onPress={onPick} ref={card} onLayout={stick.measure} style={[styles.card, on ? [styles.cardOn, { backgroundColor: theme.color.control }] : null]}>
       <View style={styles.cardTop}>
         <Text style={[styles.min, { color: theme.color.ink, fontFamily: theme.font.round }]}>
-          {plan.duration.hours !== null ? <>{plan.duration.hours}<Text style={styles.minUnit}>시간</Text>{` ${plan.duration.minutes}`}{minutes}</> : <>{plan.duration.minutes}{minutes}</>}
+          {plan.duration.hours !== null ? <>{plan.duration.hours}<Text style={styles.minUnit}>{t('unit.hourAfter')}</Text>{` ${plan.duration.minutes}`}{minutes}</> : <>{plan.duration.minutes}{minutes}</>}
         </Text>
         <Text style={[styles.arrive, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{plan.arrive}</Text>
         {plan.tags.length ? (
@@ -305,13 +306,13 @@ export function RouteCard({ plan, on, onPick, note, onGo, onTicket }: RouteCardP
           <StickFade color={theme.color.control} height={stick.barHeight} below={stick.lift} />
           {onGo ? (
             <Pressable accessibilityRole="button" onPress={onGo} style={({ pressed }) => [styles.cardAct, styles.cardGo, { backgroundColor: theme.color.syung }, pressed && styles.cardActPressed]}>
-              <Text style={[styles.cardActText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>이 길로 출발</Text>
+              <Text {...ONE_LINE} style={[styles.cardActText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('journey.go')}</Text>
             </Pressable>
           ) : null}
           {onTicket ? (
             <Pressable accessibilityRole="button" onPress={onTicket}
               style={({ pressed }) => [styles.cardAct, { backgroundColor: onGo ? mixHex(theme.color.ink, theme.color.control, 0.09) : theme.color.syung }, pressed && styles.cardActPressed]}>
-              <Text style={[styles.cardActText, { color: onGo ? theme.color.ink : theme.color.syungInk, fontFamily: theme.font.round }]}>승차권 등록</Text>
+              <Text {...ONE_LINE} style={[styles.cardActText, { color: onGo ? theme.color.ink : theme.color.syungInk, fontFamily: theme.font.round }]}>{t('journey.saveTicket')}</Text>
             </Pressable>
           ) : null}
         </Animated.View>
@@ -326,7 +327,7 @@ function Live() {
   return (
     <View style={styles.live}>
       <View style={[styles.liveDot, { backgroundColor: color, boxShadow: `0 0 0 3px ${color}38` }]} />
-      <Text style={[styles.liveLabel, { color, fontFamily: theme.font.body }]}>실시간</Text>
+      <Text style={[styles.liveLabel, { color, fontFamily: theme.font.body }]}>{t('journey.live')}</Text>
     </View>
   );
 }

@@ -41,8 +41,8 @@ test('앱 지도 모드는 앱이 먼저 받았으니 묻지 않고 · 막힌 �
   assert.equal(blocked.agreed(), true);
 });
 
-test('시트 글은 앱과 같은 글(앱 LocationConsentSheet.tsx 의 글과 한 글자씩)', () => {
-  const app = fs.readFileSync(new URL('../app/src/sheets/LocationConsentSheet.tsx', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+test('시트 글은 앱과 같은 글(앱 한국어 글 app/src/i18n/ko.ts 와 한 글자씩 — 2026-12-09 다국어로 시트 글이 옮겨 감)', () => {
+  const app = fs.readFileSync(new URL('../app/src/i18n/ko.ts', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   for (const line of [LOCATION_CONSENT_TEXT.title, LOCATION_CONSENT_TEXT.body, LOCATION_CONSENT_TEXT.link, LOCATION_CONSENT_TEXT.agree, LOCATION_CONSENT_TEXT.cancel]) assert.ok(app.includes(line), line);
   assert.equal(LOCATION_CONSENT_TEXT.title, '내 위치를 써도 될까요?');
   assert.deepEqual([LOCATION_CONSENT_TEXT.agree, LOCATION_CONSENT_TEXT.cancel], ['동의하고 계속', '취소']);

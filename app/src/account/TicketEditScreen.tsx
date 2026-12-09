@@ -5,6 +5,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { t } from '../i18n/t';
+import { routeTagText } from '../i18n/serverWords';
 import { currentFix } from '../map/useMyLocation';
 import { PinIcon } from '../sheets/icons';
 import { tokens } from '../theme/tokens';
@@ -22,9 +24,9 @@ import { TicketPreview } from './TicketsScreen';
 import { Message, Screen } from './ui';
 
 const NAME_MAX = 12;
-const ROUTE_CHANGED_NOTE = '이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요';   // 웹 account.mts 와 같은 글
+const ROUTE_CHANGED_NOTE = t('ticketEdit.routeChanged');   // 웹 account.mts 와 같은 글
 type PlaceKey = 'from' | 'to';
-const PLACE_TEXT: Record<PlaceKey, { label: string; empty: string; aria: string }> = { from: { label: '출발', empty: '출발지 고르기', aria: '출발지' }, to: { label: '도착', empty: '도착지 고르기', aria: '도착지' } };
+const PLACE_TEXT: Record<PlaceKey, { label: string; empty: string; aria: string }> = { from: { label: t('place.from'), empty: t('place.pickFrom'), aria: t('place.fromPlace') }, to: { label: t('place.to'), empty: t('place.pickTo'), aria: t('place.toPlace') } };
 const WHEEL_ROW = 40;     // .tw-col 칸 높이
 const LIST_ROW = 48;      // .tf-list 줄 높이
 
@@ -176,7 +178,7 @@ export function TicketEditScreen() {
       const found = await findPlans(start.from, start.to, routeAt(nextRideDay([], start.time, new Date())));
       if (my !== prefillSeq.current) return;
       const { route: chosen, changed } = routeForTicket(found.ok ? usefulRoutes(found.plans) : [], start.plan);
-      if (!chosen) { showToast(found.ok ? '경로를 찾지 못했어요. 경로를 골라 주세요' : '경로를 찾지 못했어요. 연결을 확인해 주세요.', true); return; }
+      if (!chosen) { showToast(found.ok ? t('ticketEdit.routeLostPick') : t('ticketEdit.routeOffline'), true); return; }
       setRoute(slimRoute(chosen));
       if (changed) showToast(ROUTE_CHANGED_NOTE);
     })();
@@ -186,7 +188,7 @@ export function TicketEditScreen() {
   // 출발 · 도착 · 시각이 바뀌면 고른 경로는 풀린다
   const routeGone = () => {
     prefillSeq.current++;
-    if (route) showToast('출발 · 도착 · 시각이 바뀌어서 경로를 다시 골라 주세요', true);
+    if (route) showToast(t('ticketEdit.repick'), true);
     setRoute(null);
   };
   const setSpot = (which: PlaceKey, place: Place, here = false) => {
@@ -201,8 +203,8 @@ export function TicketEditScreen() {
     const epoch = ++hereEpoch.current;
     const fix = await currentFix();
     if (epoch !== hereEpoch.current) return;
-    if (!fix) { showToast('위치를 가져오지 못했어요. 위치 권한을 확인해 주세요.', true); return; }
-    setSpot(which, { name: '내 위치', lat: fix[1], lng: fix[0] }, true);
+    if (!fix) { showToast(t('location.failed'), true); return; }
+    setSpot(which, { name: t('location.mine'), lat: fix[1], lng: fix[0] }, true);
     if (which === 'from' && !to) toInput.current?.focus();
   };
   // 칸을 떠날 때 '내 위치'에 이름을 쳐 두었으면 좌표는 두고 이름만 고친다(웹 placeBlur)
@@ -214,14 +216,14 @@ export function TicketEditScreen() {
   const changeTime = (next: string) => { if (next !== time) { setTime(next); routeGone(); } };
 
   const openRoutes = async () => {
-    if (!from || !to) { showToast('출발지 · 도착지를 먼저 골라 주세요', true); return; }
+    if (!from || !to) { showToast(t('ticketEdit.pickEndsFirst'), true); return; }
     const when = nextRideDay(days, time, new Date());
     const my = ++routeSeq.current;
-    setPick({ when, plans: [], chosen: -1, kind: 'all', loading: true, message: '경로를 찾고 있어요' });
+    setPick({ when, plans: [], chosen: -1, kind: 'all', loading: true, message: t('ticketEdit.searching') });
     const found = await findPlans(from, to, routeAt(when));
     if (my !== routeSeq.current) return;
     if (!found.ok || !found.plans.length) {
-      setPick(current => current && { ...current, loading: false, message: found.ok ? '경로를 찾지 못했어요.' : found.message });
+      setPick(current => current && { ...current, loading: false, message: found.ok ? t('ticketEdit.noRoute') : found.message });
       return;
     }
     const plans = usefulRoutes(found.plans);
@@ -233,14 +235,14 @@ export function TicketEditScreen() {
   const submit = async () => {
     if (sending) return;
     const trimmed = name.trim();
-    if (!from || !to) { showToast('출발지 · 도착지를 골라 주세요', true); return; }
-    if (!route) { showToast('경로를 골라 주세요', true); return; }
-    if (!trimmed) { showToast('승차권 이름을 넣어 주세요', true); return; }
+    if (!from || !to) { showToast(t('ticketEdit.pickEnds'), true); return; }
+    if (!route) { showToast(t('ticketEdit.pickRoute'), true); return; }
+    if (!trimmed) { showToast(t('ticketEdit.nameNeeded'), true); return; }
     setSending(true);
     try {
       const result = await saveTicket({ name: trimmed, from, to, depart: time, days, route }, editing?.id);
       if (!result.ok) { if (result.message) showToast(result.message, true); return; }
-      showToast(editing ? '승차권을 고쳤어요' : '발권했어요');
+      showToast(editing ? t('ticketEdit.edited') : t('ticketEdit.issued'));
       router.back();
     } finally {
       setSending(false);
@@ -251,12 +253,12 @@ export function TicketEditScreen() {
     if (!deleteArmed) { setDeleteArmed(true); return; }
     const result = await deleteTicket(editing.id);
     if (!result.ok) { if (result.message) showToast(result.message, true); return; }
-    showToast('승차권을 지웠어요');
+    showToast(t('ticketEdit.deleted'));
     router.back();
   };
 
   if (params.id && !editing) {
-    return <Screen title="승차권 고치기"><Message>이 승차권을 찾지 못했어요.</Message></Screen>;
+    return <Screen title={t('ticketEdit.editTitle')}><Message>{t('ticketEdit.notFound')}</Message></Screen>;
   }
   if (pick) {
     return (
@@ -272,7 +274,7 @@ export function TicketEditScreen() {
   const quickNow = days.join(',');
   const locked = sending || !route;
   return (
-    <Screen title={editing ? '승차권 고치기' : '승차권 발권'}>
+    <Screen title={editing ? t('ticketEdit.editTitle') : t('ticketEdit.issueTitle')}>
       <TicketPreview ticket={{ ...(editing ? { id: editing.id } : {}), name: name.trim(), depart: time, days }} />
       <View style={styles.form}>
         <View style={styles.routeBox}>
@@ -282,7 +284,7 @@ export function TicketEditScreen() {
         </View>
 
         <Pressable onPress={() => setWheelOpen(!wheelOpen)} accessibilityRole="button" accessibilityState={{ expanded: wheelOpen }} style={[styles.time, wheelOpen && styles.timeOpen]}>
-          <Text style={styles.timeLabel}>출발 시각</Text>
+          <Text style={styles.timeLabel}>{t('tickets.departTime')}</Text>
           <Text style={styles.timeValue}><Text style={styles.timeAmPm}>{parts.ampm}</Text>{` ${parts.clock}`}</Text>
           <View style={[styles.chevron, wheelOpen && styles.chevronOpen]}><ChevronDown color={form.ink} /></View>
         </Pressable>
@@ -290,26 +292,26 @@ export function TicketEditScreen() {
           <View style={styles.wheel}>
             <TimeWheel time={time} onChange={changeTime} />
             <View style={styles.wheelFoot}>
-              <Text style={styles.wheelHint}>돌려서 고르기 · 5분 단위</Text>
-              <Pressable onPress={() => setWheelOpen(false)} accessibilityRole="button" style={styles.wheelDone}><Text style={styles.wheelDoneText}>완료</Text></Pressable>
+              <Text style={styles.wheelHint}>{t('ticketEdit.wheelHint')}</Text>
+              <Pressable onPress={() => setWheelOpen(false)} accessibilityRole="button" style={styles.wheelDone}><Text style={styles.wheelDoneText}>{t('common.done')}</Text></Pressable>
             </View>
           </View>
         )}
 
-        <Text style={styles.label}>경로</Text>
-        <Pressable onPress={() => void openRoutes()} accessibilityRole="button" accessibilityLabel={route ? `경로 약 ${route.minutes}분 환승 ${route.transfers} 바꾸기` : '경로 고르기'} style={[styles.pick, !route && styles.pickEmpty]}>
+        <Text style={styles.label}>{t('ticketEdit.route')}</Text>
+        <Pressable onPress={() => void openRoutes()} accessibilityRole="button" accessibilityLabel={route ? t('ticketEdit.routeChangeAria', { min: route.minutes, n: route.transfers }) : t('ticketEdit.pickRouteButton')} style={[styles.pick, !route && styles.pickEmpty]}>
           {route ? (
             <>
               <View style={styles.pickTrack}><Track legs={route.legs} colors={LINE_COLORS} width={270} height={22} /></View>
-              <Text style={styles.pickText}><Text style={styles.pickMinutes}>{`약 ${route.minutes}분`}</Text>{` · 환승 ${route.transfers}`}</Text>
-              <Text style={styles.pickChange}>바꾸기</Text>
+              <Text style={styles.pickText}><Text style={styles.pickMinutes}>{t('unit.aboutMin', { n: route.minutes })}</Text>{` · ${t('tickets.chainTransfers', { n: route.transfers })}`}</Text>
+              <Text style={styles.pickChange}>{t('ticketEdit.change')}</Text>
             </>
-          ) : <><Text style={styles.pickEmptyText}>경로 고르기</Text><ChevronRight color={form.label} /></>}
+          ) : <><Text style={styles.pickEmptyText}>{t('ticketEdit.pickRouteButton')}</Text><ChevronRight color={form.label} /></>}
         </Pressable>
 
         <View style={styles.daysHead}>
-          <Text style={styles.label}>타는 날</Text>
-          <View style={styles.quick} accessibilityLabel="타는 날 빠르게 고르기">
+          <Text style={styles.label}>{t('ticketEdit.rideDays')}</Text>
+          <View style={styles.quick} accessibilityLabel={t('ticketEdit.quickDays')}>
             {QUICK.map(([list, label]) => {
               const on = quickNow === list.join(',');
               return (
@@ -332,17 +334,17 @@ export function TicketEditScreen() {
           })}
         </View>
 
-        <Text style={styles.label}>승차권 이름</Text>
+        <Text style={styles.label}>{t('ticketEdit.name')}</Text>
         <View style={styles.nameBox}>
-          <TextInput value={name} onChangeText={setName} maxLength={NAME_MAX} placeholder="이름 넣기" placeholderTextColor={form.placeholder} returnKeyType="done" accessibilityLabel="승차권 이름" style={styles.nameInput} />
+          <TextInput value={name} onChangeText={setName} maxLength={NAME_MAX} placeholder={t('ticketEdit.namePlaceholder')} placeholderTextColor={form.placeholder} returnKeyType="done" accessibilityLabel={t('ticketEdit.name')} style={styles.nameInput} />
           <Text style={styles.nameCount}>{`${[...name].length}/${NAME_MAX}`}</Text>
         </View>
 
         <Pressable onPress={() => void submit()} disabled={locked} accessibilityRole="button" accessibilityState={{ disabled: locked, busy: sending }} style={[styles.save, locked && styles.saveOff]}>
-          <Text style={styles.saveText}>{sending ? '발권하는 중…' : '발권하기'}</Text>
+          <Text style={styles.saveText}>{sending ? t('ticketEdit.issuing') : t('ticketEdit.issue')}</Text>
         </Pressable>
         {editing && (
-          <Pressable onPress={() => void remove()} accessibilityRole="button" style={styles.remove}><Text style={styles.removeText}>{deleteArmed ? '한 번 더 누르면 지워요' : '이 승차권 지우기'}</Text></Pressable>
+          <Pressable onPress={() => void remove()} accessibilityRole="button" style={styles.remove}><Text style={styles.removeText}>{deleteArmed ? t('ticketEdit.deleteArmed') : t('ticketEdit.delete')}</Text></Pressable>
         )}
       </View>
     </Screen>
@@ -392,10 +394,10 @@ function TimeWheel({ time, onChange }: { time: string; onChange(next: string): v
   return (
     <View style={styles.cols}>
       <View style={styles.band} />
-      <WheelColumn label="오전 · 오후" items={AMPM} value={half as 0 | 1} render={item => (item ? '오후' : '오전')} onPick={item => onChange(make(item, hour12, minute))} />
-      <WheelColumn label="시" items={HOURS} value={hour12} render={String} onPick={item => onChange(make(half, item, minute))} />
+      <WheelColumn label={t('time.ampm')} items={AMPM} value={half as 0 | 1} render={item => (item ? t('time.pm') : t('time.am'))} onPick={item => onChange(make(item, hour12, minute))} />
+      <WheelColumn label={t('time.hour')} items={HOURS} value={hour12} render={String} onPick={item => onChange(make(half, item, minute))} />
       <Text style={styles.colon}>:</Text>
-      <WheelColumn label="분" items={minutes} value={minute} render={pad} onPick={item => onChange(make(half, hour12, item))} />
+      <WheelColumn label={t('time.minute')} items={minutes} value={minute} render={pad} onPick={item => onChange(make(half, hour12, item))} />
       <View style={styles.fadeTop} pointerEvents="none" />
       <View style={styles.fadeBottom} pointerEvents="none" />
     </View>
@@ -422,11 +424,11 @@ function PlaceField({ which, place, inputRef, onPick, onHere, onChanging, onLeav
         const reply = await call('GET', `/api/place?q=${encodeURIComponent(text)}`, undefined, { auth: false });
         if (my !== seq.current) return;
         const found = reply.body as { ok?: unknown; places?: unknown } | null;
-        if (found?.ok !== true || !Array.isArray(found.places)) { setRows('검색하지 못했어요'); return; }
+        if (found?.ok !== true || !Array.isArray(found.places)) { setRows(t('search.failed')); return; }
         const places = found.places.map(foundPlaceOf).filter((item): item is FoundPlace => item !== null);
-        setRows(places.length ? places : '찾는 곳이 없어요');
+        setRows(places.length ? places : t('search.none'));
       } catch {
-        if (my === seq.current) setRows('검색하지 못했어요');
+        if (my === seq.current) setRows(t('search.failed'));
       }
     }, 300);
     return () => clearTimeout(timer);
@@ -443,7 +445,7 @@ function PlaceField({ which, place, inputRef, onPick, onHere, onChanging, onLeav
             selectTextOnFocus accessibilityLabel={aria} returnKeyType="search" autoComplete="off" style={styles.placeInput}
             onFocus={() => { setQuery(place?.name ?? ''); setTyped(false); setRows([]); setActive(true); onChanging(); }} onBlur={() => { setActive(false); if (typed) onLeave(query.trim()); }} />
         </View>
-        <Pressable onPress={onHere} accessibilityRole="button" accessibilityLabel={`내 위치를 ${aria}로`} hitSlop={4} style={styles.placeHere}><PinIcon color={form.ink} size={20} /></Pressable>
+        <Pressable onPress={onHere} accessibilityRole="button" accessibilityLabel={t('place.useMine', { place: aria })} hitSlop={4} style={styles.placeHere}><PinIcon color={form.ink} size={20} /></Pressable>
       </View>
       {shown && (
         <ScrollView style={styles.list} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
@@ -482,16 +484,16 @@ function RoutePicker({ pick, from, to, time, onKind, onChoose, onBack, onUse }: 
   useEffect(() => clearRoutePreview, []);
   const parts = timeParts(time);
   const weekday = DAYS[(pick.when.getDay() + 6) % 7];
-  const ends = { from: from?.name ?? '출발', to: to?.name ?? '도착' };
+  const ends = { from: from?.name ?? t('place.from'), to: to?.name ?? t('place.to') };
   const foot = chosen && filter?.order.length ? (
     <View style={[styles.foot, { paddingBottom: tokens.space[3] + insets.bottom }]}>
-      <Pressable onPress={() => onUse(chosen)} accessibilityRole="button" style={styles.save}><Text style={styles.saveText}>이 경로로</Text></Pressable>
+      <Pressable onPress={() => onUse(chosen)} accessibilityRole="button" style={styles.save}><Text style={styles.saveText}>{t('ticketEdit.useRoute')}</Text></Pressable>
     </View>
   ) : undefined;
   return (
-    <Screen title="경로 선택" onBack={onBack} foot={foot} withMap onPanelHeight={setPanelHeight}>
+    <Screen title={t('ticketEdit.routePick')} onBack={onBack} foot={foot} withMap onPanelHeight={setPanelHeight}>
       <View style={styles.sum}>
-        <View style={styles.trip} accessible accessibilityLabel={`${ends.from}에서 ${ends.to}까지`}>
+        <View style={styles.trip} accessible accessibilityLabel={t('place.fromTo', { from: ends.from, to: ends.to })}>
           {words(ends.from).map((word, index, all) => (
             <Text key={index} style={[styles.tripWord, index < all.length - 1 && styles.tripGap]}>{word}</Text>
           ))}
@@ -503,10 +505,10 @@ function RoutePicker({ pick, from, to, time, onKind, onChoose, onBack, onUse }: 
             </View>
           ))}
         </View>
-        <Text style={styles.when}>{`${pick.when.getMonth() + 1}월 ${pick.when.getDate()}일 (${weekday}) · ${parts.ampm} ${parts.clock} 출발`}</Text>
+        <Text style={styles.when}>{t('ticketEdit.when', { date: t('date.monthDay', { m: pick.when.getMonth() + 1, d: pick.when.getDate() }), day: weekday ?? '', ampm: parts.ampm, clock: parts.clock })}</Text>
       </View>
       {filter && (
-        <View style={styles.segmented} accessibilityLabel="경로 종류">
+        <View style={styles.segmented} accessibilityLabel={t('ticketEdit.routeKind')}>
           {filter.kinds.map(tab => (
             <Pressable key={tab.kind} onPress={() => onKind(tab.kind)} accessibilityRole="button" accessibilityState={{ selected: tab.pressed }} style={[styles.segment, tab.pressed && styles.segmentOn]}>
               <Text style={[styles.segmentText, tab.pressed && styles.segmentTextOn]}>{tab.name}</Text>
@@ -515,7 +517,7 @@ function RoutePicker({ pick, from, to, time, onKind, onChoose, onBack, onUse }: 
           ))}
         </View>
       )}
-      <View style={styles.plans} accessibilityRole="radiogroup" accessibilityLabel="경로">
+      <View style={styles.plans} accessibilityRole="radiogroup" accessibilityLabel={t('ticketEdit.route')}>
         {filter?.order.map(index => {
           const plan = pick.plans[index];
           if (!plan) return null;
@@ -524,28 +526,28 @@ function RoutePicker({ pick, from, to, time, onKind, onChoose, onBack, onUse }: 
           return (
             <View key={index}>
               <View>
-                <Pressable onPress={() => onChoose(index)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${plan.tag || '경로'} 약 ${plan.minutes}분, 환승 ${plan.transfers}번`} style={[styles.plan, on && styles.planOn]}>
+                <Pressable onPress={() => onChoose(index)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t('ticketEdit.planAria', { tag: plan.tag ? routeTagText(plan.tag) : t('ticketEdit.route'), min: plan.minutes, n: plan.transfers })} style={[styles.plan, on && styles.planOn]}>
                   <View style={[styles.radio, on && styles.radioOn]} />
                   <View style={styles.planBody}>
                     <View style={styles.planTop}>
-                      <Text style={[styles.minutes, on && styles.minutesOn]}><Text style={styles.minutesSmall}>약 </Text>{plan.minutes}<Text style={styles.minutesSmall}>분</Text></Text>
-                      {plan.tag ? <Text style={styles.tag}>{plan.tag}</Text> : null}
+                      <Text style={[styles.minutes, on && styles.minutesOn]}><Text style={styles.minutesSmall}>{t('unit.aboutBefore')}</Text>{plan.minutes}<Text style={styles.minutesSmall}>{t('unit.minAfter')}</Text></Text>
+                      {plan.tag ? <Text style={styles.tag}>{routeTagText(plan.tag)}</Text> : null}
                     </View>
                     <Track legs={plan.legs} colors={LINE_COLORS} width={250} />
                   </View>
                 </Pressable>
                 <View style={styles.open} pointerEvents="box-none">
-                  <Pressable onPress={() => setOpenPlan(opened ? null : plan)} accessibilityRole="button" accessibilityLabel="경로 자세히 보기" accessibilityState={{ expanded: opened }} style={styles.openButton}>
+                  <Pressable onPress={() => setOpenPlan(opened ? null : plan)} accessibilityRole="button" accessibilityLabel={t('ticketEdit.planDetail')} accessibilityState={{ expanded: opened }} style={styles.openButton}>
                     <View style={opened ? styles.chevronOpen : null}><ChevronDown size={16} width={2.6} color={routeLook.openInk} /></View>
                   </Pressable>
                 </View>
               </View>
-              {opened && <View style={styles.steps}><Text style={styles.meta}>{`환승 ${plan.transfers}번 · 걷기 ${plan.walkMinutes}분`}</Text><StepList legs={plan.legs} ends={ends} colors={LINE_COLORS} /></View>}
+              {opened && <View style={styles.steps}><Text style={styles.meta}>{t('route.meta', { n: plan.transfers, walk: plan.walkMinutes })}</Text><StepList legs={plan.legs} ends={ends} colors={LINE_COLORS} /></View>}
             </View>
           );
         })}
       </View>
-      {filter?.empty ? <View style={styles.empty}><Text style={styles.emptyTitle}>{filter.empty}</Text><Text style={styles.emptyText}>다른 조건을 골라 보세요</Text></View> : null}
+      {filter?.empty ? <View style={styles.empty}><Text style={styles.emptyTitle}>{filter.empty}</Text><Text style={styles.emptyText}>{t('ticketEdit.tryOther')}</Text></View> : null}
       {pick.message ? <Message>{pick.message}</Message> : null}
       {pick.loading && <RouteLoading />}
     </Screen>

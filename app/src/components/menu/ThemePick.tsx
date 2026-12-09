@@ -1,6 +1,7 @@
 // 메뉴 첫 단계의 테마 칸: web/ui/settings_menu.tsx ThemePick + syung.css .sun-path · .theme-seg + map/theme.mts .sun-temp · 겹 차례.
 // 테마 단추 밑 안내 줄(웹 .theme-note 「지금은 라이트 · 17:14 해 지면 다크로」)은 앱에서 뺀다(사용자 2026-12-03) — 다리의 ThemeState.note 는 받기만 한다.
 // 겹: 하늘 < 구름(Lottie) < 해 · 달 < 산 · 빌딩 < 지하철(Lottie) < 떨어지는 것(Lottie). 그림 글자 · 움직임 이름 · 문장은 지도가 다리로 준다(앱이 새로 만들지 않는다).
+import { t } from '../../i18n/t';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
@@ -10,7 +11,7 @@ import { useTheme } from '../../theme/useTheme';
 import { ThemeAutoIcon, ThemeDarkIcon, ThemeLightIcon } from '../Icons';
 import { SkyScene } from './SkyScene';
 
-const CHOICES: readonly (readonly [ThemeChoice, string])[] = [['auto', '자동'], ['light', '라이트'], ['dark', '다크']];
+const CHOICES: readonly (readonly [ThemeChoice, string])[] = [['auto', t('theme.auto')], ['light', t('theme.light')], ['dark', t('theme.dark')]];
 // 웹 CSS 에 글자로 적힌 색(토큰에 없다 — syung.css .sun-times · theme.mts .sun-temp)
 const SKY_TEXT = { day: { times: '#4a3d00', temp: '#2b3a55', shadow: { textShadowColor: 'rgba(255,255,255,.7)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 0 } }, night: { times: '#e6edf5', temp: '#fff', shadow: { textShadowColor: 'rgba(0,0,12,.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 } } };
 const STILL_TRAIN = /<g class="sky-still-train">[\s\S]*?<\/g>/;
@@ -31,8 +32,8 @@ function Sky({ sky }: { sky: SkyState }) {
       {sky.motion.fall ? <SkyScene name={sky.motion.fall} night={sky.night} speed={1} /> : null}
       {sky.temp ? <Text style={[styles.temp, { color: text.temp }, text.shadow]}>{sky.temp}</Text> : null}
       <View style={styles.times}>
-        <Text style={[styles.time, { color: text.times, fontFamily: font }]}>{`해 짐 ${sky.sunset}`}</Text>
-        <Text style={[styles.time, { color: text.times, fontFamily: font }]}>{`${sky.sunrise} 해 뜸`}</Text>
+        <Text style={[styles.time, { color: text.times, fontFamily: font }]}>{t('theme.sunset', { time: sky.sunset })}</Text>
+        <Text style={[styles.time, { color: text.times, fontFamily: font }]}>{t('theme.sunrise', { time: sky.sunrise })}</Text>
       </View>
     </>
   );
@@ -47,7 +48,7 @@ export function ThemePick({ sky, state, onChoose }: { sky: SkyState | null; stat
   return (
     <>
       <View style={styles.sky} accessibilityRole={sky?.label ? 'image' : undefined} accessibilityLabel={sky?.label ?? undefined}>{sky ? <Sky sky={sky} /> : null}</View>
-      <View style={[styles.seg, { backgroundColor: theme.color.control }]} accessibilityLabel="테마">
+      <View style={[styles.seg, { backgroundColor: theme.color.control }]} accessibilityLabel={t('theme.title')}>
         {CHOICES.map(([choice, label]) => {
           const pressed = state?.choice === choice;
           const color = pressed ? theme.color.syungInk : theme.color.ink;

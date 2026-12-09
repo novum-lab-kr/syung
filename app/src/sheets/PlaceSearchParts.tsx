@@ -1,4 +1,6 @@
 // 장소 검색 화면 조각: 웹 components/place_search.tsx + syung.css .ps-* · .jstep 와 같은 구조 · 문구 · 크기. 상태 · 찾기는 JourneySheet 가 들고 여기는 그리기만.
+import { lineName, liveText, stationName } from '../i18n/names';
+import { ONE_LINE, t } from '../i18n/t';
 import { Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
 import type { ComponentRef, Ref } from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
@@ -12,15 +14,17 @@ import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 
-export const PLACE_SEARCH_LABEL = '장소 검색';
+export const PLACE_SEARCH_LABEL = t('search.label');
 const MIN_ASK = 2;
+// 역 줄(노선이 있는 줄)만 역 이름 표로 바꿔 보인다 — 고른 값 · 찾기 맞춤은 한국어 원문(hit.name) 그대로
+const hitName = (hit: PlaceHit) => (hit.lines ? stationName(hit.name) : hit.name);
 
 // 웹 .jstep: 시트 맨 위 모서리 44 단추(손잡이 줄에 얹는다 — Sheet corner 로 넘겨 시트 기준 top 0 · 옆 6) — 돌아갈 곳이 있으면 왼쪽 「뒤로」, 없으면 오른쪽 「닫기」
 export function JourneyStep({ canBack, onPress }: { canBack: boolean; onPress(): void }) {
   const theme = useTheme();
   const Icon = canBack ? BackIcon : CloseIcon;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={canBack ? '뒤로' : '닫기'} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={canBack ? t('common.back') : t('common.close')} onPress={onPress}
       style={[styles.step, canBack ? styles.stepBack : styles.stepClose]}>
       <Icon size={24} color={canBack ? theme.color.ink : theme.color.secondary} />
     </Pressable>
@@ -38,7 +42,7 @@ export function PlaceSearchField({ value, label = PLACE_SEARCH_LABEL, onChange, 
         autoComplete="off" autoCorrect={false} returnKeyType="go" onSubmitEditing={onEnter}
         style={[styles.input, { color: theme.color.syungInk, fontFamily: theme.font.body }]} />
       {value ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="지우기" onPress={() => onChange('')} style={styles.clear}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('search.clear')} onPress={() => onChange('')} style={styles.clear}>
           <CloseIcon size={18} color={theme.color.secondary} />
         </Pressable>
       ) : null}
@@ -75,7 +79,7 @@ function Chips({ hit }: { hit: PlaceHit }) {
   return (
     <View style={styles.chips}>
       {(hit.lines ?? []).map((line) => (
-        <View key={line.name} style={[styles.chip, { backgroundColor: line.color }]}><Text style={[styles.chipText, { color: inkOn(line.color) }]}>{line.name}</Text></View>
+        <View key={line.name} style={[styles.chip, { backgroundColor: line.color }]}><Text style={[styles.chipText, { color: inkOn(line.color) }]}>{lineName(line.name)}</Text></View>
       ))}
     </View>
   );
@@ -87,7 +91,7 @@ function SubLine({ hit, query }: { hit: PlaceHit; query: string }) {
   if (hit.lines) return <Chips hit={hit} />;
   const metres = hit.metres === undefined ? '' : distanceText(hit.metres);
   if (!hit.event) return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[hit.address, metres].filter(Boolean).join(' · ')}</Text>;
-  return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[hit.event.kind, hit.event.venue, metres].filter(Boolean).join(' · ')}</Text>;
+  return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[liveText(hit.event.kind), hit.event.venue, metres].filter(Boolean).join(' · ')}</Text>;
 }
 
 function Tile({ hit, here }: { hit: PlaceHit; here?: boolean }) {
@@ -104,7 +108,7 @@ export function PlaceRow({ hit, query, onPick, last }: { hit: PlaceHit; query: s
     <Pressable accessibilityRole="button" onPress={() => onPick(hit)} style={({ pressed }) => [styles.row, { borderBottomColor: last ? 'transparent' : theme.color.rule }, pressed ? { backgroundColor: theme.color.control } : null]}>
       <Tile hit={hit} />
       <View style={styles.text}>
-        <Marked text={hit.name} query={query} style={styles.name} color={theme.color.ink} />
+        <Marked text={hitName(hit)} query={query} style={styles.name} color={theme.color.ink} />
         <SubLine hit={hit} query={query} />
       </View>
     </Pressable>
@@ -117,7 +121,7 @@ export function PlaceHereRow({ onPick }: { onPick(): void }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPick} style={({ pressed }) => [styles.row, { borderBottomColor: theme.color.rule }, pressed ? { backgroundColor: theme.color.control } : null]}>
       <View style={[styles.tile, { backgroundColor: theme.color.control }]}><HereTile color={theme.color.secondary} /></View>
-      <View style={styles.text}><Text style={[styles.name, { color: theme.color.ink, fontFamily: theme.font.body }]}>내 위치</Text></View>
+      <View style={styles.text}><Text style={[styles.name, { color: theme.color.ink, fontFamily: theme.font.body }]}>{t('location.mine')}</Text></View>
     </Pressable>
   );
 }
@@ -132,21 +136,21 @@ export function PlaceEmpty({ query, failed, onRetry }: { query: string; failed: 
       {!failed && !query ? <LoginLogo panel /> : <View style={styles.logo}><BrandLogo /></View>}
       {failed ? (
         <>
-          <Text style={[styles.emptyTitle, round, { color: theme.color.ink }]}>검색하지 못했어요</Text>
-          <Text style={[styles.emptySub, body, { color: theme.color.muted }]}>잠시 뒤 다시 찾아 보세요</Text>
-          <Pressable accessibilityRole="button" onPress={onRetry} style={[styles.retry, { backgroundColor: theme.color.control }]}><Text style={[styles.retryText, body, { color: theme.color.ink }]}>다시 찾기</Text></Pressable>
+          <Text style={[styles.emptyTitle, round, { color: theme.color.ink }]}>{t('search.failed')}</Text>
+          <Text style={[styles.emptySub, body, { color: theme.color.muted }]}>{t('search.tryLater')}</Text>
+          <Pressable accessibilityRole="button" onPress={onRetry} style={[styles.retry, { backgroundColor: theme.color.control }]}><Text style={[styles.retryText, body, { color: theme.color.ink }]}>{t('search.retry')}</Text></Pressable>
         </>
       ) : null}
       {!failed && query ? (
         <>
-          <Text style={[styles.emptyTitle, round, { color: theme.color.ink }]}>찾는 곳이 없어요</Text>
-          <Text style={[styles.emptySub, body, { color: theme.color.muted }]}>「{query}」 대신 다른 이름으로 찾아 보세요</Text>
+          <Text style={[styles.emptyTitle, round, { color: theme.color.ink }]}>{t('search.none')}</Text>
+          <Text style={[styles.emptySub, body, { color: theme.color.muted }]}>{t('search.tryOther', { query })}</Text>
         </>
       ) : null}
       {!failed && !query ? (
         <>
-          <Text style={[styles.emptyTitle, round, { color: theme.color.ink }]}>어디든 슝!</Text>
-          <Text style={[styles.emptySub, body, { color: theme.color.muted }]}>가는 길은 슝이 함께해요</Text>
+          <Text style={[styles.emptyTitle, round, { color: theme.color.ink }]}>{t('search.idleTitle')}</Text>
+          <Text style={[styles.emptySub, body, { color: theme.color.muted }]}>{t('search.idleSub')}</Text>
         </>
       ) : null}
     </View>
@@ -165,13 +169,13 @@ export function PlaceSearch({ title, query, hits, failed, pending, notice, here,
   const body = { fontFamily: theme.font.body };
   const wanted = query.trim();
   const listed = hits.length > 0 || here;
-  const field = <PlaceSearchField value={query} label={fixed ? (fixed.end === 'from' ? '도착지' : '출발지') : PLACE_SEARCH_LABEL} onChange={onQuery} inputRef={inputRef} bare={fixed !== null} />;
+  const field = <PlaceSearchField value={query} label={fixed ? (fixed.end === 'from' ? t('place.toPlace') : t('place.fromPlace')) : PLACE_SEARCH_LABEL} onChange={onQuery} inputRef={inputRef} bare={fixed !== null} />;
   const fixedRow = fixed ? (
     <View style={styles.endRow}>
       <View style={[styles.endDot, { backgroundColor: fixed.end === 'from' ? theme.color.syung : theme.color.syungInk, borderColor: theme.color.syungInk }]} />
       <View>
-        <Text style={[styles.endSmall, body, { color: theme.color.secondary }]}>{fixed.end === 'from' ? '출발' : '도착'}</Text>
-        <Text style={[styles.endName, body, { color: theme.color.syungInk }]} numberOfLines={1}>{fixed.name}</Text>
+        <Text style={[styles.endSmall, body, { color: theme.color.secondary }]}>{fixed.end === 'from' ? t('place.from') : t('place.to')}</Text>
+        <Text style={[styles.endName, body, { color: theme.color.syungInk }]} numberOfLines={1}>{stationName(fixed.name)}</Text>
       </View>
     </View>
   ) : null;
@@ -185,16 +189,16 @@ export function PlaceSearch({ title, query, hits, failed, pending, notice, here,
       ) : field}
       {notice ? <Text accessibilityRole="alert" style={[styles.note, body, { color: theme.color.ink }]}>{notice}</Text> : null}
       {listed ? (
-        <View accessibilityLabel="찾은 곳">
+        <View accessibilityLabel={t('search.results')}>
           {here ? <PlaceHereRow onPick={onHere} /> : null}
           {hits.map((hit, index) => <PlaceRow key={`${hit.name}|${hit.lat}|${hit.lng}|${hit.event?.i ?? ''}`} hit={hit} query={wanted} onPick={onPick} last={index === hits.length - 1} />)}
         </View>
       ) : null}
-      {pending ? <Text accessibilityRole="text" style={[styles.note, body, { color: theme.color.secondary }]}>장소를 찾고 있어요</Text> : null}
+      {pending ? <Text accessibilityRole="text" style={[styles.note, body, { color: theme.color.secondary }]}>{t('search.searching')}</Text> : null}
       {listed && failed ? (
         <View style={styles.failed}>
-          <Text style={[styles.note, body, { color: theme.color.secondary, flex: 1 }]}>장소를 찾지 못했어요</Text>
-          <Pressable accessibilityRole="button" onPress={onRetry} style={[styles.retry, { backgroundColor: theme.color.control }]}><Text style={[styles.retryText, body, { color: theme.color.ink }]}>다시 찾기</Text></Pressable>
+          <Text style={[styles.note, body, { color: theme.color.secondary, flex: 1 }]}>{t('search.placeFailed')}</Text>
+          <Pressable accessibilityRole="button" onPress={onRetry} style={[styles.retry, { backgroundColor: theme.color.control }]}><Text style={[styles.retryText, body, { color: theme.color.ink }]}>{t('search.retry')}</Text></Pressable>
         </View>
       ) : null}
       {!listed && !pending ? <PlaceEmpty query={wanted.length >= MIN_ASK ? wanted : ''} failed={failed} onRetry={onRetry} /> : null}
@@ -209,18 +213,18 @@ export function PlacePickedSheet({ hit, notice, onEnd, onArrivals }: { hit: Plac
   const round = { fontFamily: theme.font.round };
   return (
     <View style={styles.picked}>
-      <Text accessibilityRole="header" style={[styles.pickedName, round, { color: theme.color.ink }]}>{hit.name}</Text>
+      <Text accessibilityRole="header" style={[styles.pickedName, round, { color: theme.color.ink }]}>{hitName(hit)}</Text>
       {hit.lines ? <Chips hit={hit} /> : hit.address ? <Text style={[styles.pickedAddress, body, { color: theme.color.secondary }]}>{hit.address}</Text> : null}
       {notice ? <Text accessibilityRole="alert" style={[styles.note, body, { color: theme.color.ink }]}>{notice}</Text> : null}
       {hit.lines && hit.stationId !== undefined ? (
-        <Pressable accessibilityRole="button" onPress={onArrivals} style={[styles.arrivals, { backgroundColor: theme.color.control }]}><Text style={[styles.arrivalsText, round, { color: theme.color.ink }]}>곧 오는 열차</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={onArrivals} style={[styles.arrivals, { backgroundColor: theme.color.control }]}><Text style={[styles.arrivalsText, round, { color: theme.color.ink }]}>{t('station.coming')}</Text></Pressable>
       ) : null}
       <View style={styles.ends}>
         {/* 웹 .ps-ends button: 출발 --shadow-edge · 도착 --shadow-edge-brand(또렷한 아래 띠) · 누르면 2px 내려가며 그림자를 없앤다 */}
         <Pressable accessibilityRole="button" onPress={() => onEnd('from')}
-          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.control, boxShadow: theme.shadow.edge }, pressed && styles.endPressed]}><Text style={[styles.endText, round, { color: theme.color.ink }]}>여기서 출발</Text></Pressable>
+          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.control, boxShadow: theme.shadow.edge }, pressed && styles.endPressed]}><Text {...ONE_LINE} style={[styles.endText, round, { color: theme.color.ink }]}>{t('station.departHere')}</Text></Pressable>
         <Pressable accessibilityRole="button" onPress={() => onEnd('to')}
-          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edgeBrand }, pressed && styles.endPressed]}><Text style={[styles.endText, round, { color: theme.color.syungInk }]}>여기로 도착</Text></Pressable>
+          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edgeBrand }, pressed && styles.endPressed]}><Text {...ONE_LINE} style={[styles.endText, round, { color: theme.color.syungInk }]}>{t('station.arriveHere')}</Text></Pressable>
       </View>
     </View>
   );

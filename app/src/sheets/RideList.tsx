@@ -2,6 +2,8 @@
 // 줄 높이 고정(보통 40 · 이번 역 72) · 역 이름 20 / 34 · 노선 선 폭 4 · 역 점 14 — 선 · 점 · 글씨는 색연필(Crayon.tsx 알갱이 마스크 + 잔물결),
 // 위 끝 빗금 · 아래 끝 색연필 한 자루 · 역 점 왼쪽의 열차 그림(탄 것 34 · 다른 열차 26 반투명 · 1초 미끄러짐)까지 웹 그대로.
 // 이번 역이 바뀔 때 그 줄을 말풍선 위로 보이는 부분의 가운데로 스크롤한다(웹 scrollTop = 줄 번호 × 40 과 같은 자리).
+import { stationName } from '../i18n/names';
+import { t } from '../i18n/t';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
@@ -171,18 +173,18 @@ const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahea
     return (
       <View pointerEvents="none" style={{ height, opacity, paddingLeft: NAME_X, justifyContent: 'center' }}>
         <CrayonSvg width="100%" height={height} style={styles.rowArt}>{dotsOf(dotsFrom(0, height, false))}</CrayonSvg>
-        {walkLift !== null ? <View style={[styles.nameRow, { transform: [{ translateY: -walkLift }] }]}><Text style={[styles.off, { color: ink, backgroundColor: theme.color.control, fontFamily: theme.font.body }]}>환승구간 걷는 중</Text></View> : null}
+        {walkLift !== null ? <View style={[styles.nameRow, { transform: [{ translateY: -walkLift }] }]}><Text style={[styles.off, { color: ink, backgroundColor: theme.color.control, fontFamily: theme.font.body }]}>{t('ride.walkingTransfer')}</Text></View> : null}
       </View>
     );
   }
   const color = row.color;
   const isLeg = row.kind === 'leg';
-  const text = isLeg ? row.text : row.name;
+  const text = isLeg ? row.text : stationName(row.name);   // 역 줄 이름은 보일 때만 역 이름 표로(버스 정류장은 표에 없어 그대로)
   const edgeKind = row.kind === 'stop' ? row.edge : null;
   const marks = row.kind === 'stop' ? row.marks ?? [] : [];
   const others = marks.filter((mark) => !mark.mine);
-  let note = order === 0 ? '여기서 탔어요' : '지금 여기예요';
-  if (ahead) note = '다음은 여기예요';
+  let note = order === 0 ? t('ride.boardedHere') : t('ride.nowHere');
+  if (ahead) note = t('ride.nextHere');
   // 선: 첫 줄(order 0) 은 맨 위부터 · 구간 첫 역은 점부터 · 구간 끝 역은 점까지 · 갈아타기 앞뒤는 점점점
   let from = edgeKind === 'first' && order > 0 ? mid : 0;
   let to = tail ? height : (edgeKind === 'last' ? mid : height);
@@ -249,7 +251,7 @@ function TrainMark({ mark, color, height, theme, onPick, shift, stacked, step }:
   if (mark.mine || !mark.id) return <Animated.View pointerEvents="none" style={place}>{art}</Animated.View>;
   return (
     <Animated.View style={place}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${mark.name ?? '이 열차'} — 탄 열차로 바꾸기`} hitSlop={{ top: stacked ? 1 : 12, bottom: stacked ? 1 : 12, left: 4, right: 4 }} onPress={() => onPick(mark)}>{art}</Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('ride.pickTrain', { train: mark.name ?? t('ride.thisTrain') })} hitSlop={{ top: stacked ? 1 : 12, bottom: stacked ? 1 : 12, left: 4, right: 4 }} onPress={() => onPick(mark)}>{art}</Pressable>
     </Animated.View>
   );
 }

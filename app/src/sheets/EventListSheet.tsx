@@ -1,5 +1,7 @@
 // 오늘 문화행사 목록(아래 시트): 웹 components/event_list.tsx. 내 위치(없으면 지도 가운데)에서 가까운 차례. 줄을 누르면 자세히 보기 창(목록은 그대로).
 // 줄 모양 = 역 시트 「오늘 뭐 하지?」 카드(썸네일 · 이름 · 분류 · 거리 · 행사 줄) — 썸네일은 그림이 없거나 못 받으면 새싹 얼굴.
+import { liveText } from '../i18n/names';
+import { t } from '../i18n/t';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Sheet } from '../components/Sheet';
@@ -32,7 +34,7 @@ function Row({ row, onPick, first }: { row: EventRow; onPick(): void; first: boo
   const body = { fontFamily: theme.font.body };
   const { event } = row;
   const line = eventText({ venue: event.venue, date: event.date, free: event.free, fee: event.fee });
-  const tag = [event.category, distanceText(row.metres)].filter(Boolean).join(' · ');
+  const tag = [liveText(event.category), distanceText(row.metres)].filter(Boolean).join(' · ');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={event.name} onPress={onPick} style={styles.row}>
       {first ? null : <View pointerEvents="none" style={[styles.divider, { borderColor: theme.color.rule }]} />}
@@ -50,9 +52,9 @@ export function EventListSheet({ state, onPick, onClose }: { state: EventListSta
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   let content;
-  if (state.kind === 'loading') content = <Text style={[styles.empty, body, { color: theme.color.muted }]}>오늘 행사 불러오는 중…</Text>;
-  else if (state.kind === 'failed') content = <Text style={[styles.empty, body, { color: theme.color.muted }]}>행사를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.</Text>;
-  else if (!state.rows.length) content = <Text style={[styles.empty, body, { color: theme.color.muted }]}>{state.filtered ? '이 분류의 오늘 행사가 없어요.' : '오늘 하는 행사가 없어요.'}</Text>;
+  if (state.kind === 'loading') content = <Text style={[styles.empty, body, { color: theme.color.muted }]}>{t('events.loading')}</Text>;
+  else if (state.kind === 'failed') content = <Text style={[styles.empty, body, { color: theme.color.muted }]}>{t('events.failed')}</Text>;
+  else if (!state.rows.length) content = <Text style={[styles.empty, body, { color: theme.color.muted }]}>{state.filtered ? t('events.noneKind') : t('events.none')}</Text>;
   else content = state.rows.map((row, index) => <Row key={`${row.event.name}|${row.event.date}|${row.event.lat}`} row={row} first={index === 0} onPick={() => onPick(index)} />);
   // 시트 높이는 웹 .sheet 기본(62%) — 길찾기만 72%(tall)
   return (
@@ -63,7 +65,7 @@ export function EventListSheet({ state, onPick, onClose }: { state: EventListSta
         <View style={styles.band}>
           <View style={[styles.bar, styles.barLeft, { backgroundColor: theme.color.syung }]} />
           <View style={[styles.heading, { borderColor: theme.color.syung, backgroundColor: theme.color.paper, boxShadow: theme.shadow.edgeChip }]}>
-            <Text accessibilityRole="header" style={[styles.headingText, { color: theme.color.ink, fontFamily: theme.font.round }]}>오늘 문화행사</Text>
+            <Text accessibilityRole="header" style={[styles.headingText, { color: theme.color.ink, fontFamily: theme.font.round }]}>{t('events.today')}</Text>
           </View>
           <View style={[styles.bar, styles.barRight, { backgroundColor: theme.color.syung }]} />
         </View>

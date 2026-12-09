@@ -11,6 +11,8 @@ const VERIFIER = 'v'.repeat(43);
 const CODE = 'c'.repeat(43);   // 서버 일회용 코드(secrets.token_urlsafe(32) — 43자)
 
 const STUBS = {
+  'expo-localization': "export const getLocales = () => [{ languageTag: 'ko-KR' }];",   // 화면 글은 한국어(i18n/t.ts)
+  'expo-secure-store': 'export const getItem = () => null; export const setItem = () => undefined;',   // 설정에서 고른 언어 없음(i18n/t.ts) → 기기 언어
   'expo-apple-authentication': 'export const isAvailableAsync = async () => false; export const signInAsync = async () => null; export const AppleAuthenticationScope = {};',
   'expo-crypto': 'export const CryptoDigestAlgorithm = {}; export const digestStringAsync = async () => "";',
   'expo-web-browser': 'export const openAuthSessionAsync = async () => globalThis.__opened;',

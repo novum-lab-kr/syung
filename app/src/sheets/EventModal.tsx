@@ -1,5 +1,7 @@
 // 행사 자세히 보기 창: 웹 components/event_modal.tsx + syung.css .event-modal. 화면 가운데 카드(RN Modal).
 // 그림은 정사각 틀 안에 contain(잘리지 않게) + 같은 그림을 흐리게 깐 바탕, 없거나 못 받으면 새싹 얼굴. 그림을 누르면 크게 보기. 글자는 모두 텍스트로만.
+import { liveText } from '../i18n/names';
+import { ONE_LINE, t } from '../i18n/t';
 import { useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -26,34 +28,34 @@ export function EventModal({ view, onRoute, onClose }: EventModalProps) {
   const [zoom, setZoom] = useState(false);
   const picture = view.image && !broken ? view.image : '';
   const facts: { label: string; value: string }[] = [
-    { label: '장소', value: view.venue }, { label: '날짜', value: view.date }, { label: '요금', value: view.fee },
+    { label: t('events.venue'), value: view.venue }, { label: t('events.date'), value: view.date }, { label: t('events.fee'), value: view.fee },
   ].filter((fact) => fact.value);
   return (
     <Modal transparent animationType="fade" onRequestClose={zoom ? () => setZoom(false) : onClose} statusBarTranslucent>
       <View style={styles.backdrop}>
-        <Pressable accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable accessibilityLabel={t('common.close')} style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={[styles.card, { backgroundColor: theme.color.paper }]}>
           <ScrollView bounces={false} contentContainerStyle={styles.content}>
             <View style={[styles.frame, { backgroundColor: theme.color.selected }]}>
               {picture ? (
                 <>
                   <Image source={{ uri: picture }} blurRadius={24} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.blur]} accessible={false} />
-                  <Pressable accessibilityRole="imagebutton" accessibilityLabel={`${view.name} 크게 보기`} style={StyleSheet.absoluteFill} onPress={() => setZoom(true)}>
+                  <Pressable accessibilityRole="imagebutton" accessibilityLabel={t('events.zoomNamed', { name: view.name })} style={StyleSheet.absoluteFill} onPress={() => setZoom(true)}>
                     <Image source={{ uri: picture }} resizeMode="contain" onError={() => setBroken(true)} style={StyleSheet.absoluteFill} />
                   </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel="그림 크게 보기" onPress={() => setZoom(true)} style={[styles.zoomButton, { backgroundColor: theme.color.paper, boxShadow: '0 1px 4px rgba(0,0,0,.18)' }]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('events.zoom')} onPress={() => setZoom(true)} style={[styles.zoomButton, { backgroundColor: theme.color.paper, boxShadow: '0 1px 4px rgba(0,0,0,.18)' }]}>
                     <ZoomIcon size={18} color={theme.color.ink} />
                   </Pressable>
                 </>
               ) : (
-                <Image source={FACE} resizeMode="contain" style={styles.face} accessibilityLabel="슝 새싹" />
+                <Image source={FACE} resizeMode="contain" style={styles.face} accessibilityLabel={t('events.face')} />
               )}
             </View>
             <Text accessibilityRole="header" style={[styles.name, { color: theme.color.ink, fontFamily: theme.font.round }]}>{view.name}</Text>
             {view.kind ? (
               <View style={[styles.chip, { backgroundColor: eventKindColor(view.kind) }]}>
                 <EventKindMark kind={eventKind(view.kind)} size={14} />
-                <Text style={[styles.chipText, body]}>{view.kind}</Text>
+                <Text style={[styles.chipText, body]}>{liveText(view.kind)}</Text>
               </View>
             ) : null}
             {facts.map((fact) => (
@@ -65,24 +67,24 @@ export function EventModal({ view, onRoute, onClose }: EventModalProps) {
             <View style={styles.buttons}>
               <Pressable accessibilityRole="button" onPress={onRoute} style={[styles.button, { backgroundColor: theme.color.syung }]}>
                 <RouteIcon size={18} color={theme.color.syungInk} />
-                <Text style={[styles.buttonText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>가는 길</Text>
+                <Text {...ONE_LINE} style={[styles.buttonText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('events.directions')}</Text>
               </Pressable>
               {view.link ? (
                 <Pressable accessibilityRole="link" onPress={() => openLink(view.link)} style={[styles.button, { backgroundColor: theme.color.control }]}>
                   <ExternalIcon size={18} color={theme.color.ink} />
-                  <Text style={[styles.buttonText, { color: theme.color.ink, fontFamily: theme.font.round }]}>행사 홈페이지</Text>
+                  <Text {...ONE_LINE} style={[styles.buttonText, { color: theme.color.ink, fontFamily: theme.font.round }]}>{t('events.homepage')}</Text>
                 </Pressable>
               ) : null}
             </View>
           </ScrollView>
-          <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose} hitSlop={8} style={styles.x}><View style={styles.xShadow}><CloseIcon size={24} color="#000000" /></View><CloseIcon size={24} color="#ffffff" /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose} hitSlop={8} style={styles.x}><View style={styles.xShadow}><CloseIcon size={24} color="#000000" /></View><CloseIcon size={24} color="#ffffff" /></Pressable>
         </View>
       </View>
       {zoom && picture ? (
         <Modal transparent animationType="fade" onRequestClose={() => setZoom(false)} statusBarTranslucent>
-          <Pressable accessibilityLabel="닫기" style={styles.zoom} onPress={() => setZoom(false)}>
+          <Pressable accessibilityLabel={t('common.close')} style={styles.zoom} onPress={() => setZoom(false)}>
             <Image source={{ uri: picture }} resizeMode="contain" style={StyleSheet.absoluteFill} accessibilityLabel={view.name} />
-            <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={() => setZoom(false)} hitSlop={8} style={styles.zoomX}><View style={styles.xShadow}><CloseIcon size={24} color="#000000" /></View><CloseIcon size={24} color="#ffffff" /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={() => setZoom(false)} hitSlop={8} style={styles.zoomX}><View style={styles.xShadow}><CloseIcon size={24} color="#000000" /></View><CloseIcon size={24} color="#ffffff" /></Pressable>
           </Pressable>
         </Modal>
       ) : null}

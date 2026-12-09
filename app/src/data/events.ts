@@ -1,4 +1,5 @@
 // 오늘 문화행사: 서버 GET /api/course/events 받기 + 분류 · 정렬 · 글자 셈. 셈은 웹 web/map/events.mts · web/lib/course.mts 와 같은 값(웹 파일은 지도(DOM)를 끌고 와서 앱이 못 가져온다 — 순수한 course.mts · place-search.mts 만 그대로 쓴다).
+import { LANG_HEADERS, t } from '../i18n/t';
 import { SERVER_ORIGIN } from '../config';
 import { eventKind, type EventKind } from '../sheets/eventKinds';
 import { courseView, eventText, safeLink, type CoursePlaceView, type CourseResponse, type CourseView } from '../../../web/lib/course.mts';
@@ -25,7 +26,7 @@ function eventOf(value: unknown): DayEvent | null {
 
 // 응답 모양이 다르면 던진다(바깥 입력). 좌표 · 이름 없는 행사는 뺀다(웹 eventPoints 와 같음)
 export async function fetchEvents(): Promise<DayEvent[]> {
-  const response = await fetch(`${SERVER_ORIGIN}/api/course/events`, { cache: 'no-store' });
+  const response = await fetch(`${SERVER_ORIGIN}/api/course/events`, { cache: 'no-store', headers: LANG_HEADERS });
   const answer: unknown = await response.json();
   if (!response.ok || !isRecord(answer) || answer.ok !== true || !Array.isArray(answer.events)) throw new Error('행사 응답이 다르다');
   return answer.events.flatMap((item: unknown) => eventOf(item) ?? []);
@@ -34,7 +35,7 @@ export async function fetchEvents(): Promise<DayEvent[]> {
 // 역 근처 행사(역 시트 「오늘 뭐 하지?」 · 도착역 근처): 행사 0곳 · 못 받음은 null
 export async function fetchCourse(stationId: number): Promise<CourseView | null> {
   try {
-    const response = await fetch(`${SERVER_ORIGIN}/api/course?station=${stationId}`, { cache: 'no-store' });
+    const response = await fetch(`${SERVER_ORIGIN}/api/course?station=${stationId}`, { cache: 'no-store', headers: LANG_HEADERS });
     if (!response.ok) return null;
     return courseView((await response.json()) as CourseResponse);
   } catch { return null; }
@@ -82,5 +83,5 @@ export function eventCardView(event: DayEvent, walk = ''): CoursePlaceView {
 // 자세히 보기 칸(웹 eventModalView): 요금은 무료면 「무료」 · 아니면 요금 글자
 export interface EventModalView { name: string; kind: string; venue: string; date: string; fee: string; link: string; image: string }
 export const eventModalView = (event: DayEvent): EventModalView => ({
-  name: event.name, kind: event.category, venue: event.venue, date: event.date, fee: event.free ? '무료' : event.fee, link: event.link, image: event.image,
+  name: event.name, kind: event.category, venue: event.venue, date: event.date, fee: event.free ? t('events.free') : event.fee, link: event.link, image: event.image,
 });

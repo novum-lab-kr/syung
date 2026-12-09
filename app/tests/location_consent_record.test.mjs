@@ -8,6 +8,7 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const STUBS = {
+  'expo-localization': "export const getLocales = () => [{ languageTag: 'ko-KR' }];",   // 화면 글은 한국어(i18n/t.ts)
   react: 'export const useSyncExternalStore = () => undefined;',
   'expo-secure-store': `
     const box = globalThis.__keychain;
