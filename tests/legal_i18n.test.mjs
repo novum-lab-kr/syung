@@ -74,3 +74,23 @@ test('약관마다 다섯 언어 본문이 있고 조 · 확인 필요 칸 · �
     for (const [, lang, body] of mains.slice(1)) assert.deepEqual(shape(body), korean, `${file} ${lang}`);
   }
 });
+
+// 번역판 맨 위(초안 상자 바로 아래)에 「한국어판 우선」 한 줄 — 사용자 결정 2026-12-10(r-20261210-000417-90e9) · 한국어판에는 없다
+const PREVAILS = {
+  en: 'This document is a translation of the Korean version. If the translation and the Korean version differ, the Korean version prevails.',
+  ja: 'この文書は韓国語版を翻訳したものです。翻訳文と韓国語版の内容が異なる場合は、韓国語版が優先します。',
+  'zh-Hans': '本文件是韩语版的译文。译文与韩语版内容不一致时，以韩语版为准。',
+  'zh-Hant': '本文件為韓文版的譯文。譯文與韓文版內容不一致時，以韓文版為準。',
+};
+
+test('번역판마다 초안 상자 바로 아래 그 언어의 「한국어판 우선」 문장이 있고 한국어판에는 없다', () => {
+  for (const file of DOCS) {
+    const html = fs.readFileSync(path.join(WEB, file), 'utf8');
+    for (const [, lang, body] of html.matchAll(/<main lang="([\w-]+)" data-title="[^"]+">([\s\S]*?)<\/main>/g)) {
+      const lines = body.trim().split('\n');
+      assert.match(lines[0], /^<p class="draft">/, `${file} ${lang}`);
+      if (lang === 'ko') assert.ok(!body.includes('class="prevail"'), `${file} 한국어판에는 넣지 않는다`);
+      else assert.equal(lines[1], `<p class="prevail">${PREVAILS[lang]}</p>`, `${file} ${lang}`);
+    }
+  }
+});

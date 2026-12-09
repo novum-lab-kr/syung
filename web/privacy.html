@@ -24,6 +24,7 @@
   th,td{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
   .todo{background:var(--warn);padding:0 4px;border-radius:4px}
   a{color:inherit;text-underline-offset:2px}
+  .prevail{margin:0 0 20px;font-size:14px;color:var(--muted)}
   /* 언어별 본문 — 고른 언어 하나만 보인다(스크립트가 꺼지면 한국어) */
   main[lang]{display:none}
   html:not([data-doc]) main[lang="ko"],html[data-doc="ko"] main[lang="ko"],html[data-doc="en"] main[lang="en"],html[data-doc="ja"] main[lang="ja"],html[data-doc="zh-Hans"] main[lang="zh-Hans"],html[data-doc="zh-Hant"] main[lang="zh-Hant"]{display:block}
@@ -172,6 +173,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 </main>
 <main lang="en" data-title="슝 Privacy Policy (draft)">
 <p class="draft"><b>Draft</b> — Not yet reviewed by the operator. It will be published after the yellow fields (to be confirmed) are filled in.</p>
+<p class="prevail">This document is a translation of the Korean version. If the translation and the Korean version differ, the Korean version prevails.</p>
 <h1>슝 Privacy Policy</h1>
 <p>슝 (<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>, "슝") explains how it processes users' personal information in accordance with the Personal Information Protection Act.
 If you use the map · trains · buses · directions without logging in, no member information is received.</p>
@@ -298,6 +300,7 @@ Records of administrator actions (Section 8 — time · action · member number 
 </main>
 <main lang="ja" data-title="슝 プライバシーポリシー（草案）">
 <p class="draft"><b>草案</b> — 運営者の確認前です。黄色の欄（要確認）を埋めてから掲載します。</p>
+<p class="prevail">この文書は韓国語版を翻訳したものです。翻訳文と韓国語版の内容が異なる場合は、韓国語版が優先します。</p>
 <h1>슝 プライバシーポリシー</h1>
 <p>슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>、以下「슝」）は、「個人情報保護法」（大韓民国）に基づき、利用者の個人情報をどのように処理するかをお知らせします。
 ログインせずに地図・列車・バス・経路検索を使う場合、会員情報は受け取りません。</p>
@@ -424,6 +427,7 @@ Records of administrator actions (Section 8 — time · action · member number 
 </main>
 <main lang="zh-Hans" data-title="슝 隐私政策（草案）">
 <p class="draft"><b>草案</b> — 尚未经运营者审核。黄色栏（待确认）填写完成后再发布。</p>
+<p class="prevail">本文件是韩语版的译文。译文与韩语版内容不一致时，以韩语版为准。</p>
 <h1>슝 隐私政策</h1>
 <p>슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>，以下称“슝”）依据大韩民国《个人信息保护法》，告知用户个人信息的处理方式。
 不登录而使用地图 · 列车 · 公交 · 路线查询时，不收集会员信息。</p>
@@ -550,6 +554,7 @@ Records of administrator actions (Section 8 — time · action · member number 
 </main>
 <main lang="zh-Hant" data-title="슝 隱私權政策（草案）">
 <p class="draft"><b>草案</b> — 尚未經營運者審閱。黃色欄位（待確認）填寫完成後再發布。</p>
+<p class="prevail">本文件為韓文版的譯文。譯文與韓文版內容不一致時，以韓文版為準。</p>
 <h1>슝 隱私權政策</h1>
 <p>슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>，以下稱「슝」）依據大韓民國《個人資訊保護法》，告知使用者個人資料的處理方式。
 不登入而使用地圖 · 列車 · 公車 · 路線查詢時，不收集會員資料。</p>
