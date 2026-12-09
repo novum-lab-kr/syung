@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { call, meOf, whenExpired, type Me } from './api';
 import { dropReturnNotice, startLogin, type LoginResult, type LoginWay } from './login';
+import { t } from '../i18n/t';
 import { showToast } from './toast';
 import { clearToken, readToken, saveToken } from './token';
 
@@ -34,7 +35,7 @@ whenExpired(() => {
   if (state.status !== 'in') return;
   void clearToken();
   set({ status: 'out' });
-  showToast('로그인이 끝났어요. 다시 로그인해 주세요.', true);
+  showToast(t('login.ended'), true);
 });
 
 // 처음 한 번: 저장한 토큰으로 내 정보를 받는다. 연결이 안 되면 토큰은 그대로 두고(401 일 때만 지운다) 다음에 다시
@@ -101,7 +102,7 @@ export async function applyLogin(result: LoginResult): Promise<{ text: string; e
     signedIn();
     return null;
   }
-  if (result.kind === 'denied') return { text: '로그인을 취소했어요.', error: false };
+  if (result.kind === 'denied') return { text: t('login.cancelled'), error: false };
   if (result.kind === 'error') return { text: result.message, error: true };
   return null;
 }
@@ -117,7 +118,7 @@ export async function signOut(): Promise<void> {
   const token = await readToken();
   set({ status: 'out' });
   await clearToken();
-  showToast('로그아웃했어요');
+  showToast(t('login.loggedOut'));
   if (token) {
     try { await call('POST', '/api/auth/logout', undefined, { token }); } catch { /* 연결이 안 돼도 이 기기에선 이미 지웠다 */ }
   }

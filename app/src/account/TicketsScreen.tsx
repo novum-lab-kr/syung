@@ -3,6 +3,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Pressable, Text, View } from 'react-native';
+import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
 import type { Ticket } from './api';
@@ -75,16 +76,16 @@ export function TicketsScreen() {
   // 발권 화면에서 돌아올 때마다 다시 받는다(웹도 서랍을 열 때 받는다)
   useFocusEffect(useCallback(() => { void loadTickets(); }, []));
   return (
-    <Screen title="승차권">
+    <Screen title={t('tickets.title')}>
       {list.status === 'loading' && <ActivityIndicator color={theme.color.ink} style={styles.wait} />}
       {list.status === 'error' && (
         <>
           <Message>{list.message}</Message>
-          <Pressable onPress={() => void loadTickets()} accessibilityRole="button" style={styles.retry}><Text style={styles.retryText}>다시 시도</Text></Pressable>
+          <Pressable onPress={() => void loadTickets()} accessibilityRole="button" style={styles.retry}><Text style={styles.retryText}>{t('common.retry')}</Text></Pressable>
         </>
       )}
       {list.status === 'ready' && <View style={styles.list}>{list.tickets.map(ticket => <Card key={`${ticketListTurn()}-${ticket.id}`} ticket={ticket} />)}</View>}
-      <Pressable onPress={() => router.push('/account/ticket')} accessibilityRole="button" style={styles.add}><Text style={styles.addText}>+ 승차권 예매하기</Text></Pressable>
+      <Pressable onPress={() => router.push('/account/ticket')} accessibilityRole="button" style={styles.add}><Text style={styles.addText}>{t('tickets.add')}</Text></Pressable>
     </Screen>
   );
 }
@@ -92,10 +93,10 @@ export function TicketsScreen() {
 // 앞면(목록 카드 · 발권 화면 미리보기). id 가 없으면 미리보기라 오늘 · 뒤집기 표시를 뺀다
 export function TicketFront({ ticket }: { ticket: Pick<Ticket, 'name' | 'depart' | 'days'> & { id?: number } }) {
   const styles = useStyles();
-  const name = ticket.name || '승차권';
-  const label = ticket.name ? `${name}권` : name;   // 이름이 없으면 '승차권'(승차권권 아님)
+  const name = ticket.name || t('tickets.title');
+  const label = ticket.name ? t('tickets.named', { name }) : name;   // 이름이 없으면 '승차권'(승차권권 아님)
   // 웹은 HTML 이 빈칸을 하나로 합친다 — 요일이 없을 때 앱도 한 칸만 띄운다
-  const dayText = ticket.days.map(day => DAYS[day - 1]).join('');
+  const dayText = ticket.days.map(day => DAYS[day - 1]).join(t('days.joinShort'));
   const serial = [ticket.id ? String(ticket.id).padStart(4, '0') : '----', dayText, ticket.depart.replace(':', '')].filter(Boolean).join(' ');
   return (
     <>
@@ -104,7 +105,7 @@ export function TicketFront({ ticket }: { ticket: Pick<Ticket, 'name' | 'depart'
       <View style={styles.top}><Text style={styles.name} numberOfLines={1}>{name}</Text><Text style={styles.time}>{ticket.depart || '--:--'}</Text></View>
       <View style={styles.strip}>{STRIP.map(key => <View key={key} style={styles.stripItem}><View style={styles.stripLogo}><BrandLogo size={13} /></View><Text style={styles.stripText}>{label}</Text></View>)}</View>
       <Text style={styles.serial}>{serial}</Text>
-      {ticket.id && ticket.days.includes(todayDay()) ? <Text style={styles.today}>오늘</Text> : null}
+      {ticket.id && ticket.days.includes(todayDay()) ? <Text style={styles.today}>{t('tickets.today')}</Text> : null}
       {ticket.id ? <View style={styles.flip}><Text style={styles.flipText}>↻</Text></View> : null}
     </>
   );
@@ -132,7 +133,7 @@ function Card({ ticket }: { ticket: Ticket }) {
   const names = chain?.names ?? [shortName(ticket.from.name), shortName(ticket.to.name)];
   return (
     <>
-      <Pressable onPress={flip} accessibilityRole="button" accessibilityLabel={[ticket.name, '승차권', ticket.depart].filter(Boolean).join(' ')} accessibilityHint={flipped ? '앞면 보기' : '뒷면 보기'} style={styles.ticket}>
+      <Pressable onPress={flip} accessibilityRole="button" accessibilityLabel={[ticket.name, t('tickets.title'), ticket.depart].filter(Boolean).join(' ')} accessibilityHint={flipped ? t('tickets.showFront') : t('tickets.showBack')} style={styles.ticket}>
         <Animated.View pointerEvents={flipped ? 'none' : 'auto'} style={[styles.face, { transform: [{ perspective: 900 }, { rotateY: turn.interpolate(HALF_TURN) }] }]}>
           <TicketFront ticket={ticket} />
         </Animated.View>
@@ -144,15 +145,15 @@ function Card({ ticket }: { ticket: Ticket }) {
           </Text>
           {ticket.route && (
             <Pressable onPress={() => setOpened(!opened)} accessibilityRole="button" accessibilityState={{ expanded: opened }} hitSlop={6} style={styles.alts}>
-              <Text style={styles.altsText}>경로 자세히</Text><View style={opened ? styles.chevronOpen : null}><ChevronDown size={12} width={2.6} color={look.soft} /></View>
+              <Text style={styles.altsText}>{t('tickets.routeDetail')}</Text><View style={opened ? styles.chevronOpen : null}><ChevronDown size={12} width={2.6} color={look.soft} /></View>
             </Pressable>
           )}
-          <View style={styles.timeRow}><Text style={styles.timeLabel}>출발 시각</Text><Text style={styles.timeValue}>{ticket.depart}</Text></View>
+          <View style={styles.timeRow}><Text style={styles.timeLabel}>{t('tickets.departTime')}</Text><Text style={styles.timeValue}>{ticket.depart}</Text></View>
           <View style={styles.mag} />
           <View style={styles.foot}>
-            <Text style={styles.footText}>{`타는 날 ${daysText(ticket.days)}`}</Text>
+            <Text style={styles.footText}>{t('tickets.rideDays', { days: daysText(ticket.days) })}</Text>
             <Pressable onPress={() => router.push({ pathname: '/account/ticket', params: { id: String(ticket.id) } })} accessibilityRole="button" hitSlop={8} style={({ pressed }) => [styles.edit, pressed && styles.pressed]}>
-              <Text style={styles.editText}>고치기 ›</Text>
+              <Text style={styles.editText}>{t('tickets.edit')}</Text>
             </Pressable>
           </View>
         </Animated.View>

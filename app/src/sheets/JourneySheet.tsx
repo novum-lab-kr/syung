@@ -1,5 +1,6 @@
 // 길찾기 시트: web/ui/journey_sheet.tsx(구조 · 문구) + web/lib/journey-ui.mts(상태 · 셈 · 요청) + syung.css(.j*).
 // 마지막 검색(JourneyMemory)은 다른 시트(역 · 발권)가 잠깐 자리를 차지하거나 타고 가는 동안에도 경로와 함께 남아야 하니 부모가 들고, 시트는 열릴 때 받아 되돌리고 바뀌면 onMemory 로 알린다. 시트를 닫으면(onClose) 부모가 길찾기를 끝낸다.
+import { LANG_HEADERS, t } from '../i18n/t';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Animated, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Sheet } from '../components/Sheet';
@@ -56,9 +57,10 @@ interface Props {
   // 안드로이드 뒤로 키가 모서리 ‹ · ✕ 와 같은 한 단계를 밟게 시트가 그 함수를 걸어 둔다(닫히면 null)
   backKeyRef: { current: (() => void) | null };
 }
-const TICKET_NO_START = '내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.';   // 웹 journey-ui 와 같은 글(펼친 카드는 길어 단추 바로 위에)
+const TICKET_NO_START = t('journey.noStart');   // 웹 journey-ui 와 같은 글(펼친 카드는 길어 단추 바로 위에)
 
-const KINDS = [['all', '전체'], ['subway', '지하철'], ['bus', '버스'], ['mixed', '지하철+버스']] as const;
+const HERE = t('location.mine');   // 출발 칸의 「내 위치」 — 이 시트 안 표지(웹 rideBegin from 은 개발자 기록에만 쓴다)
+const KINDS = [['all', t('journey.kindAll')], ['subway', t('journey.kindSubway')], ['bus', t('journey.kindBus')], ['mixed', t('journey.kindMixed')]] as const;
 const pad = (value: number) => String(value).padStart(2, '0');
 const localText = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 const clockText = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -74,7 +76,7 @@ function stepsOf(showSummary: boolean, stage: 'search' | 'picked'): { low: numbe
   if (stage === 'search') return { low: 0.45 };
   return null;
 }
-const whenLabel = (when: When) => (when.kind === 'at' ? `${isTomorrow(when.date) ? '내일' : '오늘'} ${clockText(when.date)} 출발` : '지금 출발');
+const whenLabel = (when: When) => (when.kind === 'at' ? t('journey.departAt', { day: isTomorrow(when.date) ? t('journey.tomorrow') : t('journey.today'), clock: clockText(when.date) }) : t('journey.departNow'));
 // 시는 한 시간씩, 분은 그 시간 안에서 한 분씩(59 → 00 은 시를 안 넘긴다)
 function stepped(date: Date, unit: 'h' | 'm', amount: number): Date {
   const moved = new Date(date);
@@ -136,7 +138,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   const [last, setLast] = useState<JourneyMemory | null>(initial ? null : memory);
   const [texts, setTexts] = useState<Record<EndKind, string>>(() => {
     if (!initial && memory) return { from: memory.from, to: memory.to };
-    const start = here ? '내 위치' : '';
+    const start = here ? HERE : '';
     if (initial?.end === 'from') return { from: initial.place.name, to: '' };
     if (initial?.end === 'to') return { from: start, to: initial.place.name };
     return { from: start, to: '' };
@@ -220,7 +222,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   async function ask(query: string, mine: number) {
     const middle = center();
     try {
-      const response = await fetch(`${SERVER_ORIGIN}/api/place?q=${encodeURIComponent(query)}&near=${middle.lat.toFixed(5)},${middle.lng.toFixed(5)}`);
+      const response = await fetch(`${SERVER_ORIGIN}/api/place?q=${encodeURIComponent(query)}&near=${middle.lat.toFixed(5)},${middle.lng.toFixed(5)}`, { headers: LANG_HEADERS });
       const answer = placeAnswerOf(await response.json());
       if (mine !== seek.current.seq) return;
       if (!answer.ok) setFound({ query, places: [], state: 'failed' });
@@ -242,10 +244,10 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   const pending = found.state === 'pending' && found.query === search.query.trim();
   const failed = found.state === 'failed' && found.query === search.query.trim();
 
-  // 출발지: 고른 곳, 또는 칸이 '내 위치' 이고 위치를 알 때
+  // 출발지: 고른 곳, 또는 칸이 HERE 이고 위치를 알 때
   const fromOf = (fromText: string): JourneyEnd | null => {
     if (picked.current.from) return picked.current.from;
-    return fromText.trim() === '내 위치' && myLocation ? { lat: myLocation[1], lng: myLocation[0] } : null;
+    return fromText.trim() === HERE && myLocation ? { lat: myLocation[1], lng: myLocation[0] } : null;
   };
 
   function next(now: Record<EndKind, string>, whenNow: When) {
@@ -257,8 +259,8 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const to = picked.current.to;
     goSeq.current += 1;
     const mine = goSeq.current;
-    if (!from) { setStatus({ text: '출발지를 목록에서 골라 주세요.', sr: false }); return; }
-    if (!to) { setStatus({ text: '도착지를 목록에서 골라 주세요.', sr: false }); return; }
+    if (!from) { setStatus({ text: t('journey.pickFrom'), sr: false }); return; }
+    if (!to) { setStatus({ text: t('journey.pickTo'), sr: false }); return; }
     const searchBack = stage === 'search' && search.fixed ? search : routeBack;
     if (searchBack !== routeBack) setRouteBack(searchBack);
     // 찾기 직전 화면: 없으면(결과에서 바꾸기 · 시각만 바꿔 다시 찾음) 앞 결과의 것을 잇는다
@@ -267,17 +269,17 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const back = searchBack || trail || origin ? { routeBack: searchBack, trail, origin, kept } : last?.back ?? null;
     setMarker(null);
     const tripPicked = { ...picked.current };
-    setStatus({ text: '경로를 찾고 있어요', sr: false });
+    setStatus({ text: t('ticketEdit.searching'), sr: false });
     setResult({ kind: 'loading' });
     setDone(false);
     Keyboard.dismiss();
     const at = whenNow.kind === 'at' ? `&at=${encodeURIComponent(localText(whenNow.date))}` : '';
-    const failed = (message: string) => { setStatus({ text: `경로를 찾지 못했어요. ${message}`, sr: true }); setResult({ kind: 'failed', message }); };
+    const failed = (message: string) => { setStatus({ text: t('journey.failedWhy', { why: message }), sr: true }); setResult({ kind: 'failed', message }); };
     try {
-      const response = await fetch(`${SERVER_ORIGIN}/api/route?from=${from.lat},${from.lng}&to=${to.lat},${to.lng}${at}`);
+      const response = await fetch(`${SERVER_ORIGIN}/api/route?from=${from.lat},${from.lng}&to=${to.lat},${to.lng}${at}`, { headers: LANG_HEADERS });
       const answer = routeAnswerOf(await response.json());
       if (mine !== goSeq.current) return;
-      if (!answer.ok) { failed(answer.error ?? '출발지나 도착지를 바꿔 보세요.'); return; }
+      if (!answer.ok) { failed(answer.error ?? t('journey.tryOtherEnds')); return; }
       const [first] = answer.plans;
       setStatus({ text: '', sr: false });
       setTrail(null);
@@ -288,7 +290,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
       setDone(true);
       if (first) showRoute(first);
     } catch {
-      if (mine === goSeq.current) failed('연결이 불안정해요. 잠시 뒤 다시 찾아 주세요.');
+      if (mine === goSeq.current) failed(t('journey.unstable'));
     }
   }
 
@@ -299,7 +301,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     opened.current = true;
     if (initial) {
       clearRoute();
-      if (initial.end === 'to' && texts.from === '내 위치') void go(texts, when);
+      if (initial.end === 'to' && texts.from === HERE) void go(texts, when);
       return;
     }
     const again = memory?.plans[memory.selected];
@@ -328,7 +330,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     picked.current = { ...picked.current, [which]: { lat: hit.lat, lng: hit.lng, name, ...(hit.kind ? { kind: hit.kind } : {}) } };
     if (which === 'to' && here) {
       picked.current.from = null;
-      const now = { from: '내 위치', to: name };
+      const now = { from: HERE, to: name };
       setTexts(now);
       void go(now, when);
       return;
@@ -342,7 +344,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const fixed = search.fixed;
     if (!fixed) { setPlaceHit(hit); setStage('picked'); setMarker(hit); onPlace(hit); return; }
     const fixedEnd = picked.current[fixed.end];
-    if (fixedEnd && Math.abs(fixedEnd.lat - hit.lat) < 0.0003 && Math.abs(fixedEnd.lng - hit.lng) < 0.0003) { setNotice('출발과 도착이 같아요'); return; }
+    if (fixedEnd && Math.abs(fixedEnd.lat - hit.lat) < 0.0003 && Math.abs(fixedEnd.lng - hit.lng) < 0.0003) { setNotice(t('journey.sameEnds')); return; }
     const name = endName(hit);
     picked.current[search.which] = { lat: hit.lat, lng: hit.lng, name, ...(hit.kind ? { kind: hit.kind } : {}) };
     const now = { ...texts, [search.which]: name };
@@ -356,11 +358,11 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
       const mine = hereSeq.current;
       const fix = await askMyLocation();
       if (!fix || mine !== hereSeq.current) return;
-      picked.current.from = { lat: fix[1], lng: fix[0], name: '내 위치' };
+      picked.current.from = { lat: fix[1], lng: fix[0], name: HERE };
     } else {
       picked.current.from = null;
     }
-    const now = { ...texts, from: '내 위치' };
+    const now = { ...texts, from: HERE };
     setTexts(now);
     next(now, when);
   }
@@ -414,7 +416,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   function toOrigin(back = trail, station = origin) {
     if (back) {
       picked.current = { from: null, to: null };
-      setTexts({ from: here ? '내 위치' : '', to: '' });
+      setTexts({ from: here ? HERE : '', to: '' });
       setRouteBack(null);
       backToSearch(back.search);
       setPlaceHit(back.hit);
@@ -446,7 +448,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     }
     if (back && (back.trail || back.origin)) { toOrigin(back.trail, back.origin); return; }
     picked.current = { from: null, to: null };
-    setTexts({ from: here ? '내 위치' : '', to: '' });
+    setTexts({ from: here ? HERE : '', to: '' });
     setRouteBack(null);
     backToSearch({ which: 'to', query: '', fixed: null });
   }
@@ -478,7 +480,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   function swap() {
     const start = fromOf(texts.from);
     const before = picked.current;
-    picked.current = { from: before.to, to: start && !before.from ? { ...start, name: '내 위치' } : before.from };
+    picked.current = { from: before.to, to: start && !before.from ? { ...start, name: HERE } : before.from };
     const now = { from: texts.to, to: texts.from };
     setTexts(now);
     next(now, when);
@@ -604,7 +606,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     <Sheet onClose={onClose} tall bleed {...sheetSteps} corner={<JourneyStep canBack={canBack} onPress={leave} />}>
       <View style={styles.journey}>
         {!showSummary && stage === 'search' ? (
-          <PlaceSearch title="어디로 갈까요?" query={search.query} hits={hits} failed={failed} pending={pending} notice={notice}
+          <PlaceSearch title={t('journey.where')} query={search.query} hits={hits} failed={failed} pending={pending} notice={notice}
             here={search.which === 'from' && !search.query.trim()} fixed={search.fixed} inputRef={inputRef}
             onQuery={typed} onPick={pickOther} onHere={() => void pickHere()} onRetry={retrySearch} />
         ) : null}
@@ -616,14 +618,14 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
           <View style={[styles.summary, { backgroundColor: theme.color.control }]}>
             <View style={styles.summaryTrip}>
               <DottedRail color={theme.color.muted} width={2} opacity={0.7} style={styles.summaryRail} />
-              <Pressable accessibilityRole="button" accessibilityLabel={`출발 ${texts.from}. 눌러서 바꾸기`} onPress={() => changeEnd('from')} style={styles.summaryEnd}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('journey.changeFrom', { place: texts.from })} onPress={() => changeEnd('from')} style={styles.summaryEnd}>
                 <EndDot theme={theme} which="from" small /><Text numberOfLines={1} style={[styles.summaryName, body, { color: theme.color.ink }]}>{texts.from}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`도착 ${texts.to}. 눌러서 바꾸기`} onPress={() => changeEnd('to')} style={styles.summaryEnd}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('journey.changeTo', { place: texts.to })} onPress={() => changeEnd('to')} style={styles.summaryEnd}>
                 <EndDot theme={theme} which="to" small /><Text numberOfLines={1} style={[styles.summaryName, body, { color: theme.color.ink }]}>{texts.to}</Text>
               </Pressable>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="출발지와 도착지 바꾸기" onPress={swap} style={[styles.swapButton, { backgroundColor: theme.color.paper }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('journey.swap')} onPress={swap} style={[styles.swapButton, { backgroundColor: theme.color.paper }]}>
               <SwapIcon color={theme.color.ink} size={18} />
             </Pressable>
           </View>
@@ -638,28 +640,28 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
             {whenOpen ? (
               <FadeIn duration={tokens.duration[200]} style={[styles.panel, { backgroundColor: theme.color.control }]}>
                 <View style={[styles.panelHead, { borderTopColor: theme.color.rule }]}>
-                  <Text style={[styles.panelTitle, body, { color: theme.color.secondary }]}>출발 시각</Text>
+                  <Text style={[styles.panelTitle, body, { color: theme.color.secondary }]}>{t('tickets.departTime')}</Text>
                   <Pressable accessibilityRole="button" onPress={() => chooseWhen({ kind: 'now' })} style={[styles.nowButton, { backgroundColor: theme.color.paper }]}>
-                    <Text style={[styles.nowText, body, { color: theme.color.ink }]}>지금으로</Text>
+                    <Text style={[styles.nowText, body, { color: theme.color.ink }]}>{t('journey.resetNow')}</Text>
                   </Pressable>
                 </View>
-                <Segmented label="날짜" place="day" onPick={(day) => chooseDay(Number(day))}
-                  items={[{ id: '0', name: '오늘', pressed: !(draft && isTomorrow(draft)) }, { id: '1', name: '내일', pressed: Boolean(draft && isTomorrow(draft)) }]} />
+                <Segmented label={t('events.date')} place="day" onPick={(day) => chooseDay(Number(day))}
+                  items={[{ id: '0', name: t('journey.today'), pressed: !(draft && isTomorrow(draft)) }, { id: '1', name: t('journey.tomorrow'), pressed: Boolean(draft && isTomorrow(draft)) }]} />
                 <View style={styles.clock} accessibilityLiveRegion="polite">
                   <View style={styles.clockColumn}>
-                    <StepButton up label="1시간 늦게" off={!canStep('h', 1)} onStep={() => moveDraft('h', 1)} />
+                    <StepButton up label={t('journey.hourLater')} off={!canStep('h', 1)} onStep={() => moveDraft('h', 1)} />
                     <Text style={[styles.clockNumber, { color: theme.color.ink, fontFamily: theme.font.round }]}>{draft ? pad(draft.getHours()) : '00'}</Text>
-                    <StepButton up={false} label="1시간 이르게" off={!canStep('h', -1)} onStep={() => moveDraft('h', -1)} />
+                    <StepButton up={false} label={t('journey.hourEarlier')} off={!canStep('h', -1)} onStep={() => moveDraft('h', -1)} />
                   </View>
                   <Text style={[styles.colon, { color: theme.color.muted, fontFamily: theme.font.round }]} accessibilityElementsHidden>:</Text>
                   <View style={styles.clockColumn}>
-                    <StepButton up label="1분 늦게" off={!canStep('m', 1)} onStep={() => moveDraft('m', 1)} />
+                    <StepButton up label={t('journey.minLater')} off={!canStep('m', 1)} onStep={() => moveDraft('m', 1)} />
                     <Text style={[styles.clockNumber, { color: theme.color.ink, fontFamily: theme.font.round }]}>{draft ? pad(draft.getMinutes()) : '00'}</Text>
-                    <StepButton up={false} label="1분 이르게" off={!canStep('m', -1)} onStep={() => moveDraft('m', -1)} />
+                    <StepButton up={false} label={t('journey.minEarlier')} off={!canStep('m', -1)} onStep={() => moveDraft('m', -1)} />
                   </View>
                 </View>
                 <Pressable accessibilityRole="button" onPress={() => { if (draftRef.current) chooseWhen({ kind: 'at', date: new Date(draftRef.current) }); }} style={[styles.goButton, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edge }]}>
-                  <Text style={[styles.goText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>이 시간에 출발</Text>
+                  <Text style={[styles.goText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('journey.departThen')}</Text>
                 </Pressable>
               </FadeIn>
             ) : null}
@@ -671,17 +673,17 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
         {result.kind === 'loading' ? <RouteLoading /> : null}
         {result.kind === 'failed' ? (
           <View style={[styles.failed, { backgroundColor: theme.color.control }]}>
-            <Text style={[styles.failedTitle, { color: theme.color.ink, fontFamily: theme.font.round }]}>경로를 찾지 못했어요</Text>
+            <Text style={[styles.failedTitle, { color: theme.color.ink, fontFamily: theme.font.round }]}>{t('journey.failed')}</Text>
             <Text style={[styles.failedText, body, { color: theme.color.secondary }]}>{result.message}</Text>
             <Pressable accessibilityRole="button" onPress={() => { void go(texts, when); }} style={[styles.retry, { backgroundColor: theme.color.syung }]}>
-              <Text style={[styles.retryText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>다시 찾기</Text>
+              <Text style={[styles.retryText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('search.retry')}</Text>
             </Pressable>
           </View>
         ) : null}
         {result.kind === 'plans' && last ? (
           // 웹처럼 한 칸으로 묶는다: 필터와 카드 사이에 .journey 의 10px 간격이 끼지 않는다
           <View>
-            {tabs ? <Segmented label="경로 종류" place="kinds" items={tabs} onPick={filter} /> : null}
+            {tabs ? <Segmented label={t('ticketEdit.routeKind')} place="kinds" items={tabs} onPick={filter} /> : null}
             <View style={styles.plans}>
               {last.plans.map((plan, index) => {
                 const view = views[index];
@@ -698,7 +700,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
               })}
             </View>
             {near?.id === arrivalId && near.course ? <View style={styles.near}><CourseSection course={near.course} where={nearWhere(near.station)} /></View> : null}
-            <Text style={[styles.note, body, { color: theme.color.muted }]}>경로를 누르면 지도에 보여요. 첫 열차는 실시간 위치로, 이후 열차는 배차 간격으로, 버스는 시간표로 계산한 예상 시간이에요.</Text>
+            <Text style={[styles.note, body, { color: theme.color.muted }]}>{t('journey.note')}</Text>
           </View>
         ) : null}
       </View>

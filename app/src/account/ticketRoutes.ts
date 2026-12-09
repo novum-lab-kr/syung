@@ -1,7 +1,9 @@
 // 승차권 경로 고르기 · 다음 탈 날 · 이름 줄이기 — web/user/ticket_routes.mts 를 옮겨 적었다(사용자 결정 2026-10-29 그대로).
 // 웹 파일을 직접 부르지 않는 까닭: 앱 묶음(metro)은 app/ 밖을 읽지 않고, 그 파일의 타입이 웹 .tsx 를 따라간다. 웹을 고치면 여기도 같이 고친다.
 // 길 모양 = 탄 노선 + 타고 내린 역(rideSig). 같은 모양은 가장 빠른 것 하나만 남기고, '가장 빠른 길' 태그 길은 늘 남는다.
-const FASTEST = '가장 빠른 길';
+import { t } from '../i18n/t';
+
+const FASTEST = '가장 빠른 길';   // 서버 값 그대로 비교(보일 때만 i18n/serverWords 로 바꾼다)
 
 interface ShapedLeg { type: string; line?: string; route?: string; from?: string; to?: string }
 export interface Shaped { tag?: string; minutes: number; transfers: number; legs: readonly ShapedLeg[] }
@@ -44,7 +46,7 @@ export function routeForTicket<P extends Shaped>(plans: readonly P[], chosen: Sh
 
 // 조건 바꾸기: 묶은 뒤 받은 길을 서버의 kind(subway · bus · mixed · walk)로 다시 나눈다. 섞어 타기 · 걸어가기는 '전체'에만
 export type RouteKind = 'all' | 'subway' | 'bus';
-export const ROUTE_KINDS: readonly (readonly [RouteKind, string])[] = [['all', '전체'], ['subway', '지하철만'], ['bus', '버스만']];
+export const ROUTE_KINDS: readonly (readonly [RouteKind, string])[] = [['all', t('routeKind.all')], ['subway', t('routeKind.subway')], ['bus', t('routeKind.bus')]];
 interface Kinded { kind: string }
 const fits = (plan: Kinded, kind: RouteKind) => kind === 'all' || plan.kind === kind;
 
@@ -61,7 +63,7 @@ export function routeFilterView(plans: readonly Kinded[], kind: RouteKind): Rout
   const name = ROUTE_KINDS.find(([each]) => each === kind)?.[1] ?? '';
   return {
     kinds: ROUTE_KINDS.map(([each, label]) => ({ kind: each, name: label, count: plans.filter(plan => fits(plan, each)).length, pressed: each === kind })),
-    order, empty: order.length ? '' : `${name} 타는 경로가 없어요`,
+    order, empty: order.length ? '' : t('routeKind.empty', { kind: name }),
   };
 }
 

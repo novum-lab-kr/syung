@@ -8,6 +8,35 @@ import WidgetKit
 
 private let brand = Color(red: 1.0, green: 0.831, blue: 0.0)   // 슝 노랑 #FFD400(앱 아이콘 바탕)
 
+// 카드 글 언어 — 앱과 같은 규칙(app/src/i18n/lang.ts pickLang · 계획서 계약 「언어 코드」): 기기 선호 언어 중 처음 맞는 것 · 없으면 영어.
+// 역 이름 · 단계 글은 서버가 맡기기 본문 lang 으로 바꿔 보낸다 — 여기는 카드에 박힌 세 낱말만
+private enum Words {
+  static let lang: String = {
+    for tag in Locale.preferredLanguages {
+      let parts = tag.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).map(String.init)
+      guard let code = parts.first else { continue }
+      if code == "ko" || code == "en" || code == "ja" { return code }
+      if code != "zh" { continue }
+      if parts.contains("hant") { return "zh-Hant" }
+      if parts.contains("hans") { return "zh-Hans" }
+      return parts.contains(where: { ["tw", "hk", "mo"].contains($0) }) ? "zh-Hant" : "zh-Hans"
+    }
+    return "en"
+  }()
+  private static func pick(_ ko: String, _ en: String, _ ja: String, _ hans: String, _ hant: String) -> String {
+    switch lang {
+    case "ko": return ko
+    case "ja": return ja
+    case "zh-Hans": return hans
+    case "zh-Hant": return hant
+    default: return en
+    }
+  }
+  static func thisStop(_ name: String) -> String { pick("이번 역 \(name)", "Now \(name)", "この駅 \(name)", "本站 \(name)", "本站 \(name)") }
+  static func nextStop(_ name: String) -> String { pick("다음 역 \(name)", "Next \(name)", "次の駅 \(name)", "下一站 \(name)", "下一站 \(name)") }
+  static func arrive(_ clock: String) -> String { pick("\(clock) 도착", "Arrive \(clock)", "\(clock) 到着", "\(clock) 到达", "\(clock) 到達") }
+}
+
 // 도착까지 남은 시간(시계가 줄인다 · 도착 시각이 지나면 0 에 멈춘다)
 private func remaining(_ arrival: Date) -> ClosedRange<Date> {
   let now = Date()
@@ -25,10 +54,10 @@ private struct StationLine: View {
   var state: RideActivityAttributes.ContentState
   var body: some View {
     HStack(spacing: 6) {
-      if let now = state.now { Text("이번 역 \(now)") }
+      if let now = state.now { Text(Words.thisStop(now)) }
       if let next = state.next {
         Text("·")
-        Text("다음 역 \(next)")
+        Text(Words.nextStop(next))
       }
     }
     .lineLimit(1)
@@ -57,7 +86,7 @@ private let arrivalFormat: DateFormatter = {
 private struct ArrivalLine: View {
   var arrival: Date
   var body: some View {
-    Text("\(arrivalFormat.string(from: arrival)) 도착")
+    Text(Words.arrive(arrivalFormat.string(from: arrival)))
   }
 }
 

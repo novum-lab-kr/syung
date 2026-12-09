@@ -1,6 +1,7 @@
 // 열차 시트: web/ui/train_sheet.tsx(구조 · 문구) + popups.mts 스타일 + syung.css(.sheet .kv · .ride-*). 글은 지도가 trainUpdate 로 1초마다 보낸 값을 그대로 쓴다(앱이 예측 문구를 만들지 않는다).
 // 웹처럼 열면 그 열차를 따라가고(watchTrain · followTrain), 닫으면 놓는다(unwatchTrain). 첫 trainUpdate 는 watchTrain 바로 뒤에 오므로 그때 시트를 올린다.
 // 열차가 없어지면(trainGone) 부모가 이 시트를 내린다.
+import { t } from '../i18n/t';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FollowButton, Sheet } from '../components/Sheet';
@@ -13,7 +14,7 @@ import { sheetColors } from './webColors';
 interface Props { train: TrainInfo; update: TrainUpdate | null; colors: LineColors; letGo: boolean; send: SendCommand; onClose(): void }
 
 // first_person.mts seatLabel
-const seatLabel = (seat: Seat) => `${seat.car}칸 ${seat.row}열 ${seat.side < 0 ? '왼쪽' : '오른쪽'}`;
+const seatLabel = (seat: Seat) => t('seat.label', { car: seat.car, row: seat.row, side: seat.side < 0 ? t('seat.left') : t('seat.right') });
 const sameSeat = (left: Seat, right: Seat) => left.car === right.car && left.row === right.row && left.side === right.side;
 const SIDES = [-1, 1] as const;
 const numbers = (count: number) => Array.from({ length: count }, (_unused, index) => index + 1);
@@ -40,18 +41,18 @@ export function TrainSheet({ train, update, colors, letGo, send, onClose }: Prop
         <View style={[styles.dot, { backgroundColor: color }]} />
         <Text style={[styles.line, body, { color }]}>{train.line}</Text>
         <Text style={[styles.number, body]}>{train.trainNo}</Text>
-        {train.express ? <Text style={[styles.badge, body, { backgroundColor: color }]}>급행</Text> : null}
-        {train.last ? <Text style={[styles.badge, body, { backgroundColor: sheetColors.badgeLast }]}>막차</Text> : null}
+        {train.express ? <Text style={[styles.badge, body, { backgroundColor: color }]}>{t('train.express')}</Text> : null}
+        {train.last ? <Text style={[styles.badge, body, { backgroundColor: sheetColors.badgeLast }]}>{t('train.last')}</Text> : null}
       </View>
       <Text style={[styles.dest, { color: theme.color.ink, fontFamily: theme.font.round }]} accessibilityRole="header">{update.dest}</Text>
       <Text style={[styles.now, body, { color: dark ? theme.color.secondary : sheetColors.nowLight }]}>{update.now}</Text>
       {ride && seat ? (
         <>
-          <Section theme={theme} title="자리 고르고 타기" note=" · 위가 진행 방향" />
+          <Section theme={theme} title={t('seat.title')} note={t('seat.note')} />
           <View style={styles.pick}>
             {numbers(ride.cars).map((car) => (
               <View key={car} style={styles.car}>
-                <Text style={[styles.carName, body, { color: theme.color.muted }]}>{car === 1 ? '맨 앞' : car}</Text>
+                <Text style={[styles.carName, body, { color: theme.color.muted }]}>{car === 1 ? t('seat.front') : car}</Text>
                 <View style={[styles.seats, car === 1 ? styles.seatsLead : null, { backgroundColor: theme.color.rule }]}>
                   {numbers(ride.rows).flatMap((row) => SIDES.map((side) => {
                     const here = { car, row, side };
@@ -69,13 +70,13 @@ export function TrainSheet({ train, update, colors, letGo, send, onClose }: Prop
           </View>
           <Pressable onPress={() => send({ type: 'startRide', id: train.id, seat })} accessibilityRole="button"
             style={[styles.go, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edge }]}>
-            <Text style={[styles.goText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{`${seatLabel(seat)}에 타기`}</Text>
+            <Text style={[styles.goText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('seat.board', { seat: seatLabel(seat) })}</Text>
           </Pressable>
         </>
       ) : null}
-      <Section theme={theme} title="서울시 실시간 원본" />
+      <Section theme={theme} title={t('train.raw')} />
       <Raw theme={theme} raw={update.raw} />
-      {letGo ? <FollowButton label="이 열차 따라가기" onPress={() => send({ type: 'followTrain', id: train.id })} /> : null}
+      {letGo ? <FollowButton label={t('train.follow')} onPress={() => send({ type: 'followTrain', id: train.id })} /> : null}
     </Sheet>
   );
 }
@@ -94,17 +95,17 @@ function Raw({ theme, raw }: { theme: Theme; raw: TrainRaw }) {
   return (
     <View style={styles.table}>
       <View style={styles.tableRow}>
-        <Text style={label}>역</Text><Text style={value}>{raw.station}</Text>
-        <Text style={label}>상태</Text><Text style={value}>{raw.status}</Text>
+        <Text style={label}>{t('train.rawStation')}</Text><Text style={value}>{raw.station}</Text>
+        <Text style={label}>{t('train.rawStatus')}</Text><Text style={value}>{raw.status}</Text>
       </View>
       <View style={styles.tableRow}>
-        <Text style={label}>방향</Text><Text style={value}>{raw.direction}</Text>
-        <Text style={label}>행선지</Text><Text style={value}>{raw.destination}</Text>
+        <Text style={label}>{t('train.rawDirection')}</Text><Text style={value}>{raw.direction}</Text>
+        <Text style={label}>{t('train.rawDestination')}</Text><Text style={value}>{raw.destination}</Text>
       </View>
       <View style={styles.tableRow}>
-        <Text style={label}>기록 시각</Text>
-        <Text style={value}>{`${raw.recorded} `}<Text style={[styles.valueNote, { color: theme.color.muted }]}>{`(${raw.ageSec}초 전)`}</Text></Text>
-        <Text style={label}>받은 시각</Text><Text style={value}>{raw.fetched}</Text>
+        <Text style={label}>{t('train.rawRecorded')}</Text>
+        <Text style={value}>{`${raw.recorded} `}<Text style={[styles.valueNote, { color: theme.color.muted }]}>{`(${t('unit.secAgo', { n: raw.ageSec })})`}</Text></Text>
+        <Text style={label}>{t('train.rawFetched')}</Text><Text style={value}>{raw.fetched}</Text>
       </View>
     </View>
   );

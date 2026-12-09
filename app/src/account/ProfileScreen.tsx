@@ -3,6 +3,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { call, errorMessage, meOf, type Me } from './api';
@@ -67,7 +68,7 @@ export function ProfileScreen() {
   const leave = () => motion.close(() => router.back());   // 시트가 다 내려간 뒤 화면을 닫는다
 
   if (!me) {
-    return <BottomSheet onClose={goBack}><Message>로그인한 뒤 바꿀 수 있어요.</Message></BottomSheet>;
+    return <BottomSheet onClose={goBack}><Message>{t('profile.signInFirst')}</Message></BottomSheet>;
   }
   const current = currentChoice(me);
   const chosen = character ?? current;
@@ -78,7 +79,7 @@ export function ProfileScreen() {
     const trimmed = name.trim();
     const nameChanged = trimmed !== me.name;
     const avatarChanged = character !== null && character !== current;
-    if (nameChanged && (count < 1 || count > NAME_MAX)) { setMessage(`닉네임은 1~${NAME_MAX}자예요`); return; }
+    if (nameChanged && (count < 1 || count > NAME_MAX)) { setMessage(t('profile.nameLength', { max: NAME_MAX })); return; }
     if (!nameChanged && !avatarChanged) { leave(); return; }
     setSaving(true);
     setMessage(null);
@@ -88,32 +89,32 @@ export function ProfileScreen() {
         const reply = character === 'sprout' ? await call('DELETE', '/api/me/avatar') : await call('PUT', '/api/me/avatar', { character });
         if (reply.status === 401) return;
         const next = reply.ok ? meOf(reply.body) : null;
-        if (!next) { setMessage(`프로필 사진을 바꾸지 못했어요. ${errorMessage(reply.body) ?? '잠시 뒤 다시 해 주세요.'}`); return; }
+        if (!next) { setMessage(`${t('profile.avatarFailed')} ${errorMessage(reply.body) ?? t('common.tryLater')}`); return; }
         setMe(next);
         avatarSaved = true;
       }
       if (nameChanged) {
         const reply = await call('PUT', '/api/me/profile', { name: trimmed });
         if (reply.status === 401) {
-          if (avatarSaved) showToast('프로필 사진은 바꿨어요. 닉네임은 다시 로그인한 뒤 바꿔 주세요.', true);
+          if (avatarSaved) showToast(t('profile.avatarOnlyRelogin'), true);
           return;
         }
         const next: Me | null = reply.ok ? meOf(reply.body) : null;
         if (!next) {
-          const why = errorMessage(reply.body) ?? '잠시 뒤 다시 해 주세요.';
+          const why = errorMessage(reply.body) ?? t('common.tryLater');
           if (avatarSaved) setCharacter(null);
-          setMessage(avatarSaved ? `프로필 사진은 바꿨지만 닉네임을 바꾸지 못했어요. ${why}` : `닉네임을 바꾸지 못했어요. ${why}`);
+          setMessage(`${avatarSaved ? t('profile.avatarButName') : t('profile.nameFailed')} ${why}`);
           return;
         }
         setMe(next);
       }
-      let done = '닉네임을 바꿨어요';
-      if (avatarChanged && nameChanged) done = '프로필을 바꿨어요';
-      else if (avatarChanged) done = '프로필 사진을 바꿨어요';
+      let done = t('profile.nameSaved');
+      if (avatarChanged && nameChanged) done = t('profile.saved');
+      else if (avatarChanged) done = t('profile.avatarSaved');
       showToast(done);
       leave();
     } catch {
-      setMessage(avatarSaved ? '프로필 사진은 바꿨지만 닉네임을 바꾸지 못했어요. 연결을 확인해 주세요.' : '바꾸지 못했어요. 연결을 확인해 주세요.');
+      setMessage(avatarSaved ? `${t('profile.avatarButName')} ${t('common.checkConnection')}` : t('profile.saveOffline'));
     } finally {
       setSaving(false);
     }
@@ -122,29 +123,29 @@ export function ProfileScreen() {
   const choiceOf = current === 'photo' && character === null;
   return (
     <BottomSheet grabStart motion={motion} locked={saving} scroll={false} onClose={() => router.back()}>
-      <Pressable onPress={leave} disabled={saving} accessibilityRole="button" accessibilityLabel="닫기" style={styles.close}><CloseIcon color={theme.color.ink} /></Pressable>
+      <Pressable onPress={leave} disabled={saving} accessibilityRole="button" accessibilityLabel={t('common.close')} style={styles.close}><CloseIcon color={theme.color.ink} /></Pressable>
       <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.field}>
           <TextInput value={name} onChangeText={setName} maxLength={40} autoComplete="nickname" textContentType="nickname" returnKeyType="done"
-            accessibilityLabel="닉네임" editable={!saving} style={styles.input} onSubmitEditing={() => void save()} />
+            accessibilityLabel={t('profile.name')} editable={!saving} style={styles.input} onSubmitEditing={() => void save()} />
           <Text style={[styles.count, count > NAME_MAX && styles.over]}>{`${count}/${NAME_MAX}`}</Text>
         </View>
         <View style={styles.pick}>
-          <Text style={styles.label}>사진 · 캐릭터</Text>
-          <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel="프로필 사진 고르기">
+          <Text style={styles.label}>{t('profile.photoCharacter')}</Text>
+          <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel={t('profile.pickAvatar')}>
             {choiceOf && <View style={[styles.choice, styles.chosen]}><AvatarFace avatar={me.avatar} size={56} /></View>}
             {CHARACTERS.map(([id, label]) => (
-              <Pressable key={id} onPress={() => setCharacter(id)} disabled={saving} accessibilityRole="radio" accessibilityLabel={label}
+              <Pressable key={id} onPress={() => setCharacter(id)} disabled={saving} accessibilityRole="radio" accessibilityLabel={t(label)}
                 accessibilityState={{ checked: chosen === id }} style={[styles.choice, chosen === id && styles.chosen]}>
                 <Image source={{ uri: faceUrl(id) }} style={styles.face} accessibilityIgnoresInvertColors />
               </Pressable>
             ))}
           </View>
-          <Text style={styles.note}>사진 올리기는 웹에서 할 수 있어요.</Text>
+          <Text style={styles.note}>{t('profile.uploadOnWeb')}</Text>
         </View>
         <View style={styles.row}>
-          <Pressable onPress={leave} disabled={saving} accessibilityRole="button" style={[styles.cancel, saving && styles.locked]}><Text style={styles.cancelText}>취소</Text></Pressable>
-          <Pressable onPress={() => void save()} disabled={saving} accessibilityRole="button" accessibilityState={{ busy: saving }} style={[styles.save, saving && styles.locked]}><Text style={styles.saveText}>저장</Text></Pressable>
+          <Pressable onPress={leave} disabled={saving} accessibilityRole="button" style={[styles.cancel, saving && styles.locked]}><Text style={styles.cancelText}>{t('common.cancel')}</Text></Pressable>
+          <Pressable onPress={() => void save()} disabled={saving} accessibilityRole="button" accessibilityState={{ busy: saving }} style={[styles.save, saving && styles.locked]}><Text style={styles.saveText}>{t('common.save')}</Text></Pressable>
         </View>
         <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text>
       </ScrollView>

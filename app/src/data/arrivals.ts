@@ -1,4 +1,5 @@
 // 역 도착 정보: /api/live?arrivals=(server/services/live.py index_arrivals) · 글자 · 차례 · 카드 묶기는 web/ui/popups.mts 와 같다.
+import { LANG, LANG_HEADERS, t } from '../i18n/t';
 import { SERVER_ORIGIN } from '../config';
 import type { StationInfo } from '../map/bridge';
 
@@ -24,7 +25,7 @@ function arrivalOf(value: unknown): Arrival | null {
 
 export async function fetchArrivals(name: string, signal: AbortSignal): Promise<ArrivalsAnswer> {
   const query = encodeURIComponent(name.replace(/\([^)]*\)/g, ''));
-  const response = await fetch(`${SERVER_ORIGIN}/api/live?arrivals=${query}`, { signal, cache: 'no-store' });
+  const response = await fetch(`${SERVER_ORIGIN}/api/live?arrivals=${query}`, { signal, cache: 'no-store', headers: LANG_HEADERS });
   const answer: unknown = await response.json();
   if (!response.ok || !isRecord(answer) || answer.ok !== true || typeof answer.fetchedAt !== 'string') throw new Error('도착 정보 응답이 다르다');
   const list = Array.isArray(answer.arrivals) ? answer.arrivals : [];
@@ -42,7 +43,7 @@ function ageSeconds(received: string | null, now: number): number {
 export function arrivalText(arrival: Arrival, now: number): string {
   if (arrival.eta !== null && arrival.eta > 0) {
     const left = Math.max(0, arrival.eta - ageSeconds(arrival.receivedAt, now));
-    return left < 60 ? '곧 도착' : `${Math.floor(left / 60)}분 후`;
+    return left < 60 ? t('arrival.soon') : t('arrival.inMin', { n: Math.floor(left / 60) });
   }
   return arrival.message.replace(/\[(\d+)\]번째 전역/, '$1번째 전역') || '-';
 }
@@ -74,4 +75,4 @@ export function arrivalCards(station: StationInfo, arrivals: Arrival[], now: num
   });
 }
 
-export const seoulTime = (iso: string): string => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
+export const seoulTime = (iso: string): string => new Date(iso).toLocaleTimeString(LANG === 'ko' ? 'ko-KR' : LANG, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });

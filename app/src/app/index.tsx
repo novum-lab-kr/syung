@@ -31,6 +31,7 @@ import type { Plan } from '../sheets/routeView';
 import { StationSheet } from '../sheets/StationSheet';
 import { TrainSheet } from '../sheets/TrainSheet';
 import type { BusSheetView, LineColors, SendCommand, TrainUpdate } from '../sheets/types';
+import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { eventKindCounts, eventModalView, eventRows, fetchEvents, type DayEvent } from '../data/events';
 import type { EventKind } from '../sheets/eventKinds';
@@ -149,7 +150,7 @@ export default function MapScreen() {
   const onMessage = useCallback((message: MapMessage) => {
     switch (message.type) {
       case 'ready':
-        if (message.version !== BRIDGE_VERSION) setNotice(`지도 다리 판이 달라요(지도 ${message.version} · 앱 ${BRIDGE_VERSION})`);
+        if (message.version !== BRIDGE_VERSION) setNotice(t('map.bridgeMismatch', { map: message.version, app: BRIDGE_VERSION }));
         setReady(true); setColors(message.colors); setLineColors(message.colors); setMode(message.mode); setWantedMode(message.mode); setLoadError(null);
         if (message.theme) { setThemeState(message.theme); setMapTheme(message.theme.theme); }
         if (message.prefs) setPrefs(message.prefs);
@@ -228,7 +229,7 @@ export default function MapScreen() {
         console.warn('지도 다리 오류', message.code, message.request ?? '', message.message);
         if (message.request === 'setMode') setWantedMode((current) => (current === mode ? current : mode));
         if (message.request === 'rideArrived') serverArrivalRefused(message.code);   // 옛 지도면 웹이 스스로 도착할 때까지 평소대로
-        if (message.request === 'rideBegin') setNotice('이 경로로는 타고 가기를 시작하지 못했어요');
+        if (message.request === 'rideBegin') setNotice(t('ride.beginFailed'));
         if (message.request === 'showRoute') { shownPlan.current = null; previewed.current = null; }
         break;
     }
@@ -445,13 +446,13 @@ export default function MapScreen() {
         {!ready && !loadError && introDone ? (
           <View style={[styles.cover, { backgroundColor: theme.color.board }]} pointerEvents="none">
             <ActivityIndicator size="large" />
-            <Text style={[styles.coverText, body]}>지도를 여는 중</Text>
+            <Text style={[styles.coverText, body]}>{t('map.opening')}</Text>
           </View>
         ) : null}
         {loadError ? (
           <View style={[styles.cover, { backgroundColor: theme.color.board }]}>
             <Text style={[styles.coverText, body]}>{loadError}</Text>
-            <View style={styles.coverButton}><SheetButton label="다시 열기" onPress={() => { setLoadError(null); map.current?.reload(); }} /></View>
+            <View style={styles.coverButton}><SheetButton label={t('map.reopen')} onPress={() => { setLoadError(null); map.current?.reload(); }} /></View>
           </View>
         ) : null}
 

@@ -1,6 +1,7 @@
 // 롤코 탑승 중 위쪽 띠(.ride-bar): 지도가 rideChanged 로 1초마다 보내는 글을 그대로 보이고, '내리기' 를 누르면 내린다.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { tokens } from '../theme/tokens';
+import { t } from '../i18n/t';
 import { useTheme } from '../theme/useTheme';
 import { sheetColors } from './webColors';
 
@@ -13,7 +14,7 @@ export function RideBar({ text, color, onLeave }: { text: string; color: string 
       <View style={[styles.dot, { backgroundColor: color ?? theme.literal.lineFallback }]} />
       <Text numberOfLines={1} style={[styles.text, { fontFamily: theme.font.body }]}>{text}</Text>
       <Pressable onPress={onLeave} accessibilityRole="button" style={[styles.off, { backgroundColor: theme.color.syung }]}>
-        <Text style={[styles.offText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>내리기</Text>
+        <Text style={[styles.offText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('ride.getOff')}</Text>
       </Pressable>
     </View>
   );

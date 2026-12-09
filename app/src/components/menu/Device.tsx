@@ -1,4 +1,5 @@
 // 성능 · 배터리 쪽: web/ui/settings_menu.tsx Device(문구 그대로). 눌림은 지도가 알려 준 값(다리 prefs)을 따른다.
+import { t } from '../../i18n/t';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocationConsent, withdrawConsent } from '../../map/locationConsent';
 import { askMyLocation } from '../../map/useMyLocation';
@@ -10,8 +11,8 @@ import { Switch } from './Switch';
 
 // 위치 동의 줄 글. 철회 줄은 웹 web/user/location_consent.mts LOCATION_WITHDRAW_TEXT 와 같은 글(그 파일은 Preact 화면 조각을 import() 해 앱이 부르지 않는다).
 // 「위치 동의하기」 줄은 앱 전용 글(웹 설정에는 없다 — 2026-12-03 범위 추가 ⑥)
-const LOCATION_WITHDRAW_TEXT = { name: '위치 동의 철회', note: '이 기기에서 위치 받기를 멈추고 동의를 거둬요' } as const;
-const LOCATION_AGREE_TEXT = { name: '위치 동의하기', note: '내 위치 · 길찾기 · 타고 가기에 위치를 써요' } as const;
+const LOCATION_WITHDRAW_TEXT = { name: t('menu.locationWithdraw'), note: t('menu.locationWithdrawNote') } as const;
+const LOCATION_AGREE_TEXT = { name: t('menu.locationAgree'), note: t('menu.locationAgreeNote') } as const;
 
 export function Device({ prefs, onPref }: { prefs: PrefsState | null; onPref(key: 'prebuild' | 'saver', value: boolean): void }) {
   const theme = useTheme();
@@ -19,8 +20,8 @@ export function Device({ prefs, onPref }: { prefs: PrefsState | null; onPref(key
   const agreed = useLocationConsent();
   return (
     <>
-      <Switch plain name="건물 미리 짓기" description="모드 전환이 빨라져요 · 발열 주의" icon={<PrebuildIcon size={18} color={color} />} pressed={prefs?.prebuild ?? false} onPress={() => onPref('prebuild', !prefs?.prebuild)} />
-      <Switch plain name="절전" description="움직임을 조금 덜 부드럽게 · 배터리 아낌" icon={<SaverIcon size={18} color={color} />} pressed={prefs?.saver ?? false} onPress={() => onPref('saver', !prefs?.saver)} />
+      <Switch plain name={t('menu.prebuild')} description={t('menu.prebuildNote')} icon={<PrebuildIcon size={18} color={color} />} pressed={prefs?.prebuild ?? false} onPress={() => onPref('prebuild', !prefs?.prebuild)} />
+      <Switch plain name={t('menu.saver')} description={t('menu.saverNote')} icon={<SaverIcon size={18} color={color} />} pressed={prefs?.saver ?? false} onPress={() => onPref('saver', !prefs?.saver)} />
       {/* 위치 동의 줄(스위치 아닌 단추 줄 · 문구 정본 web/user/location_consent.mts): 동의했으면 철회(LOCATION_WITHDRAW_TEXT),
           아직이면 「위치 동의하기」(LOCATION_AGREE_TEXT) — 동의 시트 → OS 권한(거절 뒤면 설정 앱 안내) → 내 위치 한 번 받기(2026-12-03 사용자 ⑥) */}
       {agreed ? (

@@ -1,6 +1,7 @@
 // 역 도착 시트: web/ui/station_sheet.tsx(문구 · 차례) + popups.mts(0.7초 규칙 · 15초 다시 그리기) + syung.css .station-sheet.
 // 웹과 같이 도착 정보가 오면 그때 올라오고, 0.7초가 넘으면 뼈대 줄로 먼저 연다. 15초마다는 다시 받지 않고 받은 값으로 "N분 후"만 새로 센다.
 // 「곧 오는 열차」는 한 방향 한 줄(왼쪽 방면 · 노선 · 행선지, 오른쪽 다음 열차를 크게 + 「다음 …」) — 웹 components/station_sheet.tsx 와 같은 모양(2026-12-01 사용자 결정 · 시안 C).
+import { t } from '../i18n/t';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Sheet, SheetButton } from '../components/Sheet';
@@ -56,16 +57,16 @@ export function StationSheet({ station, colors, onClose, onPick }: Props) {
   return (
     <Sheet onClose={onClose}>
       <Head theme={theme} station={station} colors={colors} sub={subtitle(load)} crowd={crowd?.id === station.id ? crowd.view : null} onPick={onPick} />
-      {load.kind === 'failed' ? null : <SectionTitle theme={theme} title="곧 오는 열차" />}
+      {load.kind === 'failed' ? null : <SectionTitle theme={theme} title={t('station.coming')} />}
       {load.kind === 'loading' ? <Skeleton theme={theme} rows={Math.min(4, Math.max(2, station.lines.length * 2))} /> : null}
       {load.kind === 'ready' && cards.length ? <View style={styles.lines}>{cards.map((card, index) => <ArrivalLine key={`${card.line}|${card.direction}`} theme={theme} card={card} color={colors[card.line] ?? theme.literal.lineFallback} first={index === 0} />)}</View> : null}
-      {load.kind === 'ready' && !cards.length ? <Text style={[styles.empty, bodyFont(theme), { color: theme.color.muted }]}>지금 도착 예정 열차 정보가 없어요.</Text> : null}
+      {load.kind === 'ready' && !cards.length ? <Text style={[styles.empty, bodyFont(theme), { color: theme.color.muted }]}>{t('station.noArrivals')}</Text> : null}
       {load.kind === 'ready' && exits.length ? (
         <>
-          <SectionTitle theme={theme} title="출구" />
+          <SectionTitle theme={theme} title={t('station.exits')} />
           <View style={styles.exits}>
             {exits.map((exit) => (
-              <View key={exit.ref} accessible accessibilityLabel={`${exit.ref}번 출구${exit.wheelchair ? ' · 휠체어 가능' : ''}`}
+              <View key={exit.ref} accessible accessibilityLabel={t('station.exit', { n: exit.ref }) + (exit.wheelchair ? ` · ${t('station.wheelchair')}` : '')}
                 style={[styles.exit, { backgroundColor: theme.literal.exitBackground, boxShadow: theme.shadow.edgeChip }]}>
                 <Text style={[styles.exitText, bodyFont(theme), { color: theme.literal.exitInk }]}>{exit.ref}</Text>
                 {exit.wheelchair ? <Text style={styles.exitWheel}>♿</Text> : null}
@@ -80,9 +81,9 @@ export function StationSheet({ station, colors, onClose, onPick }: Props) {
 }
 
 function subtitle(load: Load): string {
-  if (load.kind === 'failed') return '도착 정보를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.';
-  if (load.kind === 'ready') return `서울시 실시간 도착정보 · ${seoulTime(load.answer.fetchedAt)} 기준`;
-  return '도착 정보 불러오는 중…';
+  if (load.kind === 'failed') return t('station.arrivalsFailed');
+  if (load.kind === 'ready') return t('station.arrivalsSource', { time: seoulTime(load.answer.fetchedAt) });
+  return t('station.arrivalsLoading');
 }
 
 const bodyFont = (theme: Theme) => ({ fontFamily: theme.font.body });
@@ -105,8 +106,8 @@ function Head({ theme, station, colors, sub, crowd, onPick }: { theme: Theme; st
       {crowd ? <CrowdLine theme={theme} view={crowd} /> : null}
       <Text style={[styles.sub, bodyFont(theme), { color: theme.name === 'dark' ? theme.color.secondary : sheetColors.nowLight }]}>{sub}</Text>
       <View style={styles.journey}>
-        <SheetButton label="여기서 출발" onPress={() => onPick('from')} />
-        <SheetButton label="여기로 도착" primary onPress={() => onPick('to')} />
+        <SheetButton label={t('station.departHere')} onPress={() => onPick('from')} />
+        <SheetButton label={t('station.arriveHere')} primary onPress={() => onPick('to')} />
       </View>
     </>
   );
@@ -119,7 +120,7 @@ function CrowdLine({ theme, view }: { theme: Theme; view: CrowdNowView }) {
   return (
     <View style={styles.crowd}>
       <View style={[styles.crowdDot, { backgroundColor: dot, boxShadow: `0 0 0 2px ${dot}47` }]} />
-      <Text style={[styles.crowdText, bodyFont(theme), { color: theme.color.muted }]}><Text style={bold}>{view.name}</Text> 지금 <Text style={bold}>{view.levelName}</Text>{view.next ? ` · ${view.next}` : ''}</Text>
+      <Text style={[styles.crowdText, bodyFont(theme), { color: theme.color.muted }]}><Text style={bold}>{view.name}</Text> {t('crowd.now')} <Text style={bold}>{view.levelName}</Text>{view.next ? ` · ${view.next}` : ''}</Text>
     </View>
   );
 }
@@ -128,32 +129,33 @@ function SectionTitle({ theme, title }: { theme: Theme; title: string }) {
   return <Text style={[styles.section, bodyFont(theme), { color: theme.name === 'dark' ? theme.color.ink : theme.color.secondary, borderBottomColor: theme.color.rule }]}>{title}</Text>;
 }
 
-// "3분 후" → 큰 글 "3분" + 작은 글 "후"(숫자를 앞세운다). 그 밖의 글("곧 도착" · "신사 도착" · "3번째 전역 (강남)")은 그대로, 긴 글은 작게.
+// "3분 후"(arrival.inMin) → 큰 글 "3분" + 작은 글 "후"(숫자를 앞세운다). 그 밖의 글("곧 도착" · "신사 도착" · "3번째 전역 (강남)")은 그대로, 긴 글은 작게.
+const IN_MIN = new RegExp(`^${t('arrival.inMin').replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace('{n}', '(\\d+)')}$`);
 function splitTime(text: string): { big: string; small: string; long: boolean } {
-  const found = /^(\d+분) 후$/.exec(text);
-  return found?.[1] ? { big: found[1], small: '후', long: false } : { big: text, small: '', long: text.length > 5 };
+  const found = IN_MIN.exec(text);
+  return found?.[1] ? { big: t('arrival.big', { n: found[1] }), small: t('arrival.small'), long: false } : { big: text, small: '', long: text.length > 5 };
 }
 
 // 지금 들어오는 열차(곧 도착 · "OO 도착" · 진입 — data/arrivals.ts arrivalRank 가 0 으로 보는 글)는 노선 색으로
-const arrivingNow = (text: string) => text === '곧 도착' || (/도착|진입/.test(text) && !/전역/.test(text));
+const arrivingNow = (text: string) => text === t('arrival.soon') || (/도착|진입/.test(text) && !/전역/.test(text));
 
 function ArrivalLine({ theme, card, color: lineColor, first: isFirst }: { theme: Theme; card: ArrivalCard; color: string; first: boolean }) {
   const [next, after] = card.rows;
   const time = splitTime(next?.text ?? '-');
-  const tags = (row: ArrivalRow) => `${row.express ? ' · 급행' : ''}${row.last ? ' · 막차' : ''}`;
+  const tags = (row: ArrivalRow) => `${row.express ? ` · ${t('train.express')}` : ''}${row.last ? ` · ${t('train.last')}` : ''}`;
   return (
     <View style={[styles.line, !isFirst && { borderTopWidth: 1, borderTopColor: theme.color.rule }]}>
       <View style={styles.lineMid}>
         <Text numberOfLines={1} style={[styles.lineToward, bodyFont(theme), { color: theme.color.ink }]}>{card.toward || card.direction}</Text>
         <Text numberOfLines={1} style={[styles.lineSub, bodyFont(theme), { color: theme.color.muted }]}>
-          <Text style={[styles.lineName, { color: lineColor }]}>{card.line}</Text> {card.direction}{next ? ` · ${next.destination}행${tags(next)}` : ''}
+          <Text style={[styles.lineName, { color: lineColor }]}>{card.line}</Text> {card.direction}{next ? ` · ${t('train.bound', { dest: next.destination })}${tags(next)}` : ''}
         </Text>
       </View>
       <View style={styles.lineRight}>
         <Text numberOfLines={1} style={[styles.lineTime, time.long && styles.lineTimeLong, { fontFamily: theme.font.round, color: next && arrivingNow(next.text) ? lineColor : theme.color.ink }]}>
           {time.big}{time.small ? <Text style={[styles.lineTimeSmall, bodyFont(theme), { color: theme.color.muted }]}> {time.small}</Text> : null}
         </Text>
-        {after ? <Text numberOfLines={1} style={[styles.lineAfter, bodyFont(theme), { color: theme.color.muted }]}>다음 {after.text}</Text> : null}
+        {after ? <Text numberOfLines={1} style={[styles.lineAfter, bodyFont(theme), { color: theme.color.muted }]}>{t('arrival.next', { text: after.text })}</Text> : null}
       </View>
     </View>
   );

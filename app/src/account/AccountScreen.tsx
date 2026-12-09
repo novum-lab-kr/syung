@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { SERVER_ORIGIN } from '../config';
+import { t, type TextKey } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { call, isRecord, sessionOf, statsOf, type Session, type Stats } from './api';
@@ -20,12 +21,13 @@ import { resetTickets } from './tickets';
 import { showToast } from './toast';
 import { AvatarFace, BottomSheet, closeAll, goBack, Message, PROVIDER_NAMES, Screen, Section } from './ui';
 
-const FARE_REASONS: Record<string, string> = { route: '고른 경로가 없는 승차권', distance: '공식 거리 자료가 없는 노선', outside: '수도권 밖 구간',
-  extra: '추가 운임 노선(신분당선 · 의정부경전철 · 공항철도 영종 구간)', bus: '요금 · 거리 자료가 없는 버스', none: '전철 · 버스를 타지 않는 승차권' };
+const FARE_REASONS: Record<string, TextKey> = { route: 'account.fareWhy.route', distance: 'account.fareWhy.distance', outside: 'account.fareWhy.outside',
+  extra: 'account.fareWhy.extra', bus: 'account.fareWhy.bus', none: 'account.fareWhy.none' };
+const fareReason = (key: string) => { const known = FARE_REASONS[key]; return known ? t(known) : key; };
 // 약관 줄(앱 안 브라우저로 연다) — 웹 account_page.tsx LEGAL 과 같은 차례 · 문구
-const LEGAL = [['/privacy.html', '개인정보처리방침'], ['/terms.html', '이용약관'], ['/location-terms.html', '위치기반서비스 이용약관']] as const;
-const won = (count: number) => `${count.toLocaleString('ko-KR')}원`;
-const monthDay = (seconds: number) => { const date = new Date(seconds * 1000); return `${date.getMonth() + 1}월 ${date.getDate()}일`; };
+const LEGAL = [['/privacy.html', 'legal.privacy'], ['/terms.html', 'legal.terms'], ['/location-terms.html', 'legal.locationTerms']] as const;
+const won = (count: number) => t('unit.won', { n: count.toLocaleString('ko-KR') });
+const monthDay = (seconds: number) => { const date = new Date(seconds * 1000); return t('date.monthDay', { m: date.getMonth() + 1, d: date.getDate() }); };
 
 const useStyles = makeStyles(theme => {
   const note = { ...body(theme, tokens.text[11], tokens.weight.regular, theme.color.muted), lineHeight: tokens.text[11] * 1.45 };
@@ -107,13 +109,13 @@ export function AccountScreen() {
   useEffect(() => { if (signedOut && !leaving) closeMenu(); }, [signedOut, leaving]);   // 웹 openSheet: 로그인 팝업을 열 때 서랍은 닫는다
   if (signedOut) return leaving ? null : <BottomSheet onClose={closeAll}><LoginPanel /></BottomSheet>;
   return (
-    <Screen title="내 정보" once>
+    <Screen title={t('account.title')} once>
       {session.status === 'in' && <Signed onLeave={leave} />}
       {session.status === 'loading' && <ActivityIndicator color={theme.color.ink} style={styles.wait} />}
       {session.status === 'offline' && (
         <>
-          <Message>내 정보를 받지 못했어요. 연결을 확인해 주세요.</Message>
-          <Pressable onPress={() => void refreshMe()} accessibilityRole="button" style={styles.retry}><Text style={styles.retryText}>다시 시도</Text></Pressable>
+          <Message>{t('account.loadFailed')}</Message>
+          <Pressable onPress={() => void refreshMe()} accessibilityRole="button" style={styles.retry}><Text style={styles.retryText}>{t('common.retry')}</Text></Pressable>
         </>
       )}
     </Screen>
@@ -163,11 +165,11 @@ function Signed({ onLeave }: { onLeave(): void }) {
     try {
       const reply = await call('DELETE', `/api/me/sessions/${encodeURIComponent(id)}`);
       if (reply.status === 401) return;
-      if (!reply.ok && reply.status !== 404) { showToast('로그아웃하지 못했어요.', true); return; }
-      showToast('그 기기에서 로그아웃했어요');
+      if (!reply.ok && reply.status !== 404) { showToast(t('account.logoutFailed'), true); return; }
+      showToast(t('account.loggedOutThat'));
       await load();
     } catch {
-      showToast('로그아웃하지 못했어요. 연결을 확인해 주세요.', true);
+      showToast(t('account.logoutOffline'), true);
     } finally {
       setOutBusy(list => list.filter(each => each !== id));
     }
@@ -176,24 +178,24 @@ function Signed({ onLeave }: { onLeave(): void }) {
     try {
       const reply = await call('DELETE', '/api/me/sessions?others=1');
       if (reply.status === 401) return;
-      if (!reply.ok) { showToast('로그아웃하지 못했어요.', true); return; }
+      if (!reply.ok) { showToast(t('account.logoutFailed'), true); return; }
       const removed = isRecord(reply.body) && typeof reply.body.removed === 'number' ? reply.body.removed : 0;
-      showToast(`다른 기기 ${removed}대에서 로그아웃했어요`);
+      showToast(t('account.loggedOutOthers', { n: removed }));
       await load();
     } catch {
-      showToast('로그아웃하지 못했어요. 연결을 확인해 주세요.', true);
+      showToast(t('account.logoutOffline'), true);
     }
   };
   const deleteAccount = async () => {
     setDeleting(true);
     try {
       const reply = await call('DELETE', '/api/me');
-      if (!reply.ok && reply.status !== 401) { showToast('탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요.', true); return; }
+      if (!reply.ok && reply.status !== 401) { showToast(t('account.deleteFailed'), true); return; }
       setConfirm(false);
       onLeave();
-      await dropSession('탈퇴했어요');
+      await dropSession(t('account.deleted'));
     } catch {
-      showToast('탈퇴하지 못했어요. 연결을 확인해 주세요.', true);
+      showToast(t('account.deleteOffline'), true);
     } finally {
       setDeleting(false);
     }
@@ -203,7 +205,7 @@ function Signed({ onLeave }: { onLeave(): void }) {
   return (
     <>
       <View style={styles.prof}>
-        <Pressable onPress={() => router.push('/account/profile')} accessibilityRole="button" accessibilityLabel="프로필 수정" style={styles.bigAvatar}>
+        <Pressable onPress={() => router.push('/account/profile')} accessibilityRole="button" accessibilityLabel={t('account.editProfile')} style={styles.bigAvatar}>
           <AvatarFace avatar={me.avatar} size={72} frame={84} radius={28} />
           <View style={styles.badge}><PencilIcon color={theme.color.syungInk} /></View>
         </Pressable>
@@ -213,21 +215,21 @@ function Signed({ onLeave }: { onLeave(): void }) {
         </View>
       </View>
 
-      {stats && <Section title="내 통계"><StatsBody stats={stats} /></Section>}
+      {stats && <Section title={t('account.stats')}><StatsBody stats={stats} /></Section>}
 
       {sessions && (
-        <Section title="계정">
-          <Text style={styles.sub}>{`로그인한 기기 ${sessions.length}대`}</Text>
+        <Section title={t('account.account')}>
+          <Text style={styles.sub}>{t('account.devices', { n: sessions.length })}</Text>
           <View style={styles.devices}>
             {sessions.map(item => (
               <View key={item.id} style={styles.device}>
                 <View style={styles.who}>
-                  <View style={styles.deviceNameRow}><Text style={styles.deviceName}>{item.device}</Text>{item.current && <Text style={styles.thisDevice}>이 기기</Text>}</View>
-                  <Text style={styles.deviceWhen}>{`마지막 사용 ${monthDay(item.lastUsedAt)} · 로그인 ${monthDay(item.createdAt)}`}</Text>
+                  <View style={styles.deviceNameRow}><Text style={styles.deviceName}>{item.device}</Text>{item.current && <Text style={styles.thisDevice}>{t('account.thisDevice')}</Text>}</View>
+                  <Text style={styles.deviceWhen}>{t('account.deviceWhen', { used: monthDay(item.lastUsedAt), login: monthDay(item.createdAt) })}</Text>
                 </View>
                 {!item.current && (
                   <Pressable onPress={() => void logoutDevice(item.id)} disabled={outBusy.includes(item.id)} accessibilityRole="button" style={[styles.deviceOut, outBusy.includes(item.id) && styles.locked]}>
-                    <Text style={styles.deviceOutText}>로그아웃</Text>
+                    <Text style={styles.deviceOutText}>{t('account.logout')}</Text>
                   </Pressable>
                 )}
               </View>
@@ -235,41 +237,41 @@ function Signed({ onLeave }: { onLeave(): void }) {
           </View>
           {sessions.length > 1 && (
             <View style={styles.actions}>
-              <Pressable onPress={() => void logoutOthers()} accessibilityRole="button" style={styles.action}><Text style={styles.actionText}>다른 기기 모두 로그아웃</Text></Pressable>
+              <Pressable onPress={() => void logoutOthers()} accessibilityRole="button" style={styles.action}><Text style={styles.actionText}>{t('account.logoutOthers')}</Text></Pressable>
             </View>
           )}
-          <Text style={styles.note}>내 데이터 내려받기는 웹에서 할 수 있어요.</Text>
+          <Text style={styles.note}>{t('account.exportOnWeb')}</Text>
         </Section>
       )}
 
-      <Text style={styles.groupTitle} accessibilityRole="header">약관 및 정책</Text>
+      <Text style={styles.groupTitle} accessibilityRole="header">{t('legal.title')}</Text>
       <View style={styles.group}>
         {LEGAL.map(([path, name], index) => (
           <Pressable key={path} onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}${path}`)} accessibilityRole="link"
             style={({ pressed }) => [styles.row, index > 0 && styles.rowLine, pressed && styles.rowPressed]}>
-            <Text style={styles.rowName}>{name}</Text>
+            <Text style={styles.rowName}>{t(name)}</Text>
             <ExternalIcon size={20} color={theme.color.muted} />
           </Pressable>
         ))}
       </View>
       <View style={styles.group}>
         <Pressable onPress={() => { onLeave(); void signOut(); }} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-          <Text style={styles.rowName}>로그아웃</Text>
+          <Text style={styles.rowName}>{t('account.logout')}</Text>
         </Pressable>
         <Pressable onPress={() => setConfirm(true)} accessibilityRole="button" style={({ pressed }) => [styles.row, styles.rowLine, pressed && styles.rowPressed]}>
-          <Text style={[styles.rowName, styles.rowQuiet]}>탈퇴하기</Text>
+          <Text style={[styles.rowName, styles.rowQuiet]}>{t('account.delete')}</Text>
           <ChevronRight size={20} color={theme.color.muted} />
         </Pressable>
       </View>
       {confirm && (
         <Modal transparent animationType="fade" onRequestClose={() => { if (!deleting) setConfirm(false); }} statusBarTranslucent>
           <View style={styles.backdrop}>
-            <Pressable accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={() => { if (!deleting) setConfirm(false); }} />
+            <Pressable accessibilityLabel={t('common.close')} style={StyleSheet.absoluteFill} onPress={() => { if (!deleting) setConfirm(false); }} />
             <View style={styles.dialog} accessibilityViewIsModal>
-              <Text style={styles.confirmText} accessibilityRole="header">탈퇴하면 승차권까지 모두 지워져요</Text>
+              <Text style={styles.confirmText} accessibilityRole="header">{t('account.deleteConfirm')}</Text>
               <View style={styles.confirmRow}>
-                <Pressable onPress={() => setConfirm(false)} disabled={deleting} accessibilityRole="button" style={[styles.confirmNo, deleting && styles.locked]}><Text style={styles.confirmNoText}>취소</Text></Pressable>
-                <Pressable onPress={() => void deleteAccount()} disabled={deleting} accessibilityRole="button" accessibilityState={{ busy: deleting }} style={[styles.confirmYes, deleting && styles.locked]}><Text style={styles.confirmYesText}>탈퇴</Text></Pressable>
+                <Pressable onPress={() => setConfirm(false)} disabled={deleting} accessibilityRole="button" style={[styles.confirmNo, deleting && styles.locked]}><Text style={styles.confirmNoText}>{t('common.cancel')}</Text></Pressable>
+                <Pressable onPress={() => void deleteAccount()} disabled={deleting} accessibilityRole="button" accessibilityState={{ busy: deleting }} style={[styles.confirmYes, deleting && styles.locked]}><Text style={styles.confirmYesText}>{t('account.deleteYes')}</Text></Pressable>
               </View>
             </View>
           </View>
@@ -289,41 +291,41 @@ function StatsBody({ stats }: { stats: Stats }) {
   const most = Math.max(1, ...stats.daily.map(day => day.open + day.route + day.ticket));
   const fare = stats.fare;
   const month = fare ? Number(fare.month.split('-')[1]) : 0;
-  const why = fare ? Object.entries(fare.reasons).map(([key, count]) => `${FARE_REASONS[key] ?? key} ${count}장`).join(' · ') : '';
+  const why = fare ? Object.entries(fare.reasons).map(([key, count]) => t('account.fareWhyCount', { why: fareReason(key), n: count })).join(' · ') : '';
   const { days } = stats.recent;
   return (
     <>
       <View style={styles.grid}>
-        <Cell value={`${stats.daysTogether}일`} label="함께한 날" />
-        <Cell value={`${stats.tickets}장`} label="승차권" />
-        <Cell value={`${stats.recent.openDays}일`} label={`최근 ${days}일 슝 연 날`} />
-        <Cell value={`${stats.recent.route}번`} label={`최근 ${days}일 길찾기`} />
+        <Cell value={t('unit.days', { n: stats.daysTogether })} label={t('account.daysTogether')} />
+        <Cell value={t('unit.tickets', { n: stats.tickets })} label={t('account.tickets')} />
+        <Cell value={t('unit.days', { n: stats.recent.openDays })} label={t('account.openDays', { days })} />
+        <Cell value={t('unit.times', { n: stats.recent.route })} label={t('account.routes', { days })} />
       </View>
-      <View style={styles.bars} accessibilityRole="image" accessibilityLabel={`최근 ${days}일 날짜별 사용 횟수`}>
+      <View style={styles.bars} accessibilityRole="image" accessibilityLabel={t('account.dailyUse', { days })}>
         {stats.daily.map(day => {
           const count = day.open + day.route + day.ticket;
           const height = count ? Math.max(8, Math.round((count / most) * 100)) : 0;
           return <View key={day.day} style={[styles.bar, { height: `${height}%` }]} />;
         })}
       </View>
-      <Text style={styles.note}>{`한 주에 타는 횟수 ${stats.weeklyRides}번 · 승차권 본 횟수 ${stats.recent.ticket}번(최근 ${days}일)`}</Text>
+      <Text style={styles.note}>{t('account.weekly', { rides: stats.weeklyRides, seen: stats.recent.ticket, days })}</Text>
       {fare && stats.tickets > 0 && (
         <View style={styles.fare}>
-          <View style={styles.fareTop}><Text style={styles.fareTitle}>{`${month}월 예상 교통비`}</Text><Text style={styles.fareTotal}>{won(fare.total)}</Text></View>
-          <Text style={styles.note}>승차권대로 다 탄다고 가정한 예상이에요</Text>
+          <View style={styles.fareTop}><Text style={styles.fareTitle}>{t('account.fareTitle', { m: month })}</Text><Text style={styles.fareTotal}>{won(fare.total)}</Text></View>
+          <Text style={styles.note}>{t('account.fareAssume')}</Text>
           {fare.tickets.length > 0 && (
             <View style={styles.fareList}>
               {fare.tickets.map(ticket => (
                 <View key={ticket.name} style={styles.fareRow}>
                   <Text style={styles.fareName} numberOfLines={1}>{ticket.name}</Text>
-                  <Text style={styles.fareCount}>{`${won(ticket.fare)} × ${ticket.rides}번`}</Text>
+                  <Text style={styles.fareCount}>{t('account.fareTimes', { fare: won(ticket.fare), n: ticket.rides })}</Text>
                   <Text style={styles.fareValue}>{won(ticket.monthly)}</Text>
                 </View>
               ))}
             </View>
           )}
-          {fare.skipped > 0 && <Text style={styles.skip}>{`${fare.skipped}장 계산 못 함${why ? ` — ${why}` : ''}`}</Text>}
-          <Text style={styles.note}>교통카드 어른 요금 · 고른 경로 거리 기준이에요. 갈아타는 시간 · 정기권 · 공휴일은 넣지 않았어요.</Text>
+          {fare.skipped > 0 && <Text style={styles.skip}>{`${t('account.fareSkipped', { n: fare.skipped })}${why ? ` — ${why}` : ''}`}</Text>}
+          <Text style={styles.note}>{t('account.fareBasis')}</Text>
         </View>
       )}
     </>

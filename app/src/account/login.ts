@@ -9,12 +9,13 @@ import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import { SERVER_ORIGIN } from '../config';
+import { t } from '../i18n/t';
 import { call, errorCode, errorMessage, isRecord, meOf, type Me, type Reply } from './api';
 import { challengeOf, makeVerifier } from './pkce';
 
 export const REDIRECT = 'syung://login';
 export type Provider = 'kakao' | 'google' | 'apple';
-export const PROVIDER_LABELS: Record<Provider, string> = { kakao: '카카오로 계속하기', google: '구글로 계속하기', apple: 'Apple로 계속하기' };
+export const PROVIDER_LABELS: Record<Provider, string> = { kakao: t('login.kakao'), google: t('login.google'), apple: t('login.apple') };
 export const isProvider = (value: unknown): value is Provider => value === 'kakao' || value === 'google' || value === 'apple';
 // 로그인 방법 하나: browser = 서버 providers(브라우저 로그인) · native = 서버 native(기기 기본 창 — 지금은 iOS 의 apple 만)
 export interface LoginWay { provider: Provider; browser: boolean; native: boolean }
@@ -28,11 +29,11 @@ export function loginWays(providers: readonly Provider[], native: readonly Provi
 
 // 서버 오류 코드 → 안내(웹 web/user/account.mts LOGIN_ERRORS 와 같은 글 · 그 밖은 기본 글)
 const LOGIN_ERRORS: Record<string, string> = {
-  provider: '로그인 서비스가 답하지 않아요. 잠시 뒤 다시 해 주세요.',
-  limit: '시도가 너무 많아요. 10분 뒤 다시 해 주세요.',
+  provider: t('login.providerDown'),
+  limit: t('login.tooMany'),
 };
-const LOGIN_EXPIRED = '로그인 시간이 지났어요. 다시 로그인해 주세요.';
-export const LOGIN_FAILED = '로그인하지 못했어요. 잠시 뒤 다시 해 주세요.';
+const LOGIN_EXPIRED = t('login.expired');
+export const LOGIN_FAILED = t('login.failed');
 
 export type LoginResult =
   | { kind: 'ok'; token: string; me: Me; isNew: boolean }
@@ -105,7 +106,7 @@ async function exchange(code: string, codeVerifier: string): Promise<LoginResult
     if (errorCode(body) === 'invalid_code') return { kind: 'error', message: LOGIN_EXPIRED };
     return { kind: 'error', message: errorMessage(body) ?? LOGIN_FAILED };
   } catch {
-    return { kind: 'error', message: '로그인하지 못했어요. 연결을 확인해 주세요.' };
+    return { kind: 'error', message: t('login.offline') };
   }
 }
 
@@ -148,7 +149,7 @@ async function nativeApple(): Promise<LoginResult | 'browser'> {
   try {
     reply = await call('POST', '/api/auth/apple/native', { identityToken: credential.identityToken, nonce, ...(fullName ? { fullName } : {}) }, { auth: false });
   } catch {
-    return { kind: 'error', message: '로그인하지 못했어요. 연결을 확인해 주세요.' };
+    return { kind: 'error', message: t('login.offline') };
   }
   const done = tokenOf(reply);
   if (done) return done;
@@ -180,7 +181,7 @@ async function startBrowserLogin(provider: Provider): Promise<LoginResult> {
     opened = await WebBrowser.openAuthSessionAsync(url, REDIRECT);
   } catch {
     pendingVerifier = null;
-    return { kind: 'error', message: '로그인 창을 열지 못했어요. 잠시 뒤 다시 해 주세요.' };
+    return { kind: 'error', message: t('login.windowFailed') };
   }
   if (opened.type === 'success') {
     const back = parseReturn(opened.url);

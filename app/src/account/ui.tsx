@@ -5,6 +5,7 @@ import { AccessibilityInfo, Animated, Easing, Image, Pressable, ScrollView, Styl
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMapSheet } from '../components/Sheet';
 import { SERVER_ORIGIN } from '../config';
+import { t } from '../i18n/t';
 import { MAP_ORIGIN } from '../map/source';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -16,9 +17,9 @@ import { body, makeStyles, round } from './style';
 import { readToken } from './token';
 
 // 프로필 캐릭터(웹 web/user/account_view.tsx CHARACTERS 와 같은 차례 · 이름). 첫째(새싹)가 기본
-export const CHARACTERS = [['sprout', '새싹 볼빵 후디'], ['builder', '꼬마 건설 반장'], ['seonbi', '갓 쓴 꼬마 선비'], ['visitor', '두근두근 나들이'],
-  ['scv', '테란 SCV'], ['drone', '저그 드론'], ['probe', '프로토스 프로브']] as const;
-export const PROVIDER_NAMES: Record<string, string> = { kakao: '카카오', google: '구글', apple: 'Apple' };
+export const CHARACTERS = [['sprout', 'character.sprout'], ['builder', 'character.builder'], ['seonbi', 'character.seonbi'], ['visitor', 'character.visitor'],
+  ['scv', 'character.scv'], ['drone', 'character.drone'], ['probe', 'character.probe']] as const;
+export const PROVIDER_NAMES: Record<string, string> = { kakao: t('provider.kakao'), google: t('provider.google'), apple: 'Apple' };
 
 // 캐릭터 얼굴은 앱 묶음 안 지도(앱 안 http 서버 — 지도 화면과 같은 출처)의 brand/faces/ 그림
 export const faceUrl = (id: string) => `${MAP_ORIGIN}/brand/faces/${id}-240.png`;
@@ -125,19 +126,19 @@ export function Screen({ title, children, onBack, foot, withMap, once, onPanelHe
   const mapSheet = useMapSheet(onPanelHeight);
   const head = (
     <View style={[styles.head, withMap && styles.mapHead]}>
-      <Pressable onPress={onBack ?? goBack} hitSlop={4} accessibilityRole="button" accessibilityLabel="메뉴로 돌아가기" style={styles.back}><BackIcon color={theme.color.ink} /></Pressable>
+      <Pressable onPress={onBack ?? goBack} hitSlop={4} accessibilityRole="button" accessibilityLabel={t('common.backToMenu')} style={styles.back}><BackIcon color={theme.color.ink} /></Pressable>
       <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>{title}</Text>
-      <Pressable onPress={close} hitSlop={4} accessibilityRole="button" accessibilityLabel="닫기" style={styles.close}><CloseIcon color={theme.color.secondary} /></Pressable>
+      <Pressable onPress={close} hitSlop={4} accessibilityRole="button" accessibilityLabel={t('common.close')} style={styles.close}><CloseIcon color={theme.color.secondary} /></Pressable>
     </View>
   );
   return (
     <View style={styles.fill} onLayout={withMap ? (event => mapSheet.setArea(event.nativeEvent.layout.height)) : undefined}>
-      {!withMap && <Animated.View style={[styles.scrim, under ? styles.scrimClear : null, { opacity: progress }]}><Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="닫기" /></Animated.View>}
+      {!withMap && <Animated.View style={[styles.scrim, under ? styles.scrimClear : null, { opacity: progress }]}><Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t('common.close')} /></Animated.View>}
       <Animated.View style={[styles.panel, withMap ? [styles.mapPanel, mapSheet.top && { top: mapSheet.top }] : { width: panelWidth, paddingTop: insets.top }, slide]}
         onLayout={withMap ? (event => mapSheet.setPanel(event.nativeEvent.layout.height)) : undefined}>
         {withMap ? (
           <View {...mapSheet.pan.panHandlers}>
-            <Pressable onPress={mapSheet.toggle} style={styles.mapGrab} accessible={mapSheet.canGrow} accessibilityRole="button" accessibilityState={{ expanded: mapSheet.grown }} accessibilityLabel={mapSheet.tall ? '시트 줄이기' : '시트 늘리기'}>
+            <Pressable onPress={mapSheet.toggle} style={styles.mapGrab} accessible={mapSheet.canGrow} accessibilityRole="button" accessibilityState={{ expanded: mapSheet.grown }} accessibilityLabel={mapSheet.tall ? t('sheet.shrink') : t('sheet.grow')}>
               <View style={styles.mapGrabBar} />
             </Pressable>
             {head}
@@ -182,7 +183,7 @@ export function BottomSheet({ children, onClose, grabStart, motion, locked = fal
   return (
     <View style={styles.sheetWrap}>
       <Animated.View style={[styles.sheetScrim, { opacity: scrim }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!locked) close(onClose); }} accessibilityLabel="닫기" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!locked) close(onClose); }} accessibilityLabel={t('common.close')} />
       </Animated.View>
       <Animated.View accessibilityViewIsModal onLayout={event => setHeight(event.nativeEvent.layout.height)} style={[styles.card, { paddingBottom: tokens.space[7] + insets.bottom }, rise]}>
         <View style={[styles.grab, grabStart && styles.grabStart]} />

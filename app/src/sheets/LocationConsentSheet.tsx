@@ -1,6 +1,7 @@
 // 위치기반서비스 동의 시트: 웹 위치 동의 시트와 같은 글. 아래에서 올라오는 시트(RN Modal) — 짧은 설명 · 약관 링크 · [동의하고 계속] [취소].
 // 움직임은 웹 .login-sheet 와 같다: 가림막은 제자리에서 흐려지고(.login-scrim 0.22초) 시트만 아래에서 올라온다(.login-card 0.26초).
 // RN Modal 의 slide 는 가림막까지 통째로 밀어 올리고 내려서 쓰지 않는다 — 답을 누르면 내려가는 움직임을 다 본 뒤에 답한다.
+import { t } from '../i18n/t';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -58,24 +59,24 @@ function LocationConsentSheet() {
     <Modal transparent animationType="none" onRequestClose={cancel} statusBarTranslucent>
       <View style={styles.backdrop}>
         <Animated.View style={[styles.scrim, { opacity: scrim }]}>
-          <Pressable accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={cancel} />
+          <Pressable accessibilityLabel={t('common.close')} style={StyleSheet.absoluteFill} onPress={cancel} />
         </Animated.View>
         <Animated.View accessibilityViewIsModal onLayout={(event) => setHeight(event.nativeEvent.layout.height)} style={[styles.sheet, { backgroundColor: theme.color.paper, paddingBottom: tokens.space[7] + insets.bottom }, lift]}>
           <View style={[styles.grab, { backgroundColor: theme.color.rule }]} />
           {/* 글이 커서(큰 글씨 설정) 최대 높이를 넘으면 손잡이 아래가 안에서 스크롤한다 */}
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} bounces={false}>
-            <Text accessibilityRole="header" style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>내 위치를 써도 될까요?</Text>
+            <Text accessibilityRole="header" style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>{t('consent.title')}</Text>
             <Text lineBreakStrategyIOS="hangul-word" style={[styles.text, body, { color: theme.color.secondary }]}>
-              내 위치 단추 · 길찾기 출발점 · 타고 가기를 누를 때 이 기기의 위치를 받아 지도에 보여 줘요. 길찾기에 쓴 위치는 저장하지 않고, 승차권에 「내 위치」로 담을 때만 그 자리가 저장돼요.
+              {t('consent.body')}
             </Text>
             <Pressable accessibilityRole="button" onPress={() => answer(true)} style={({ pressed }) => [styles.button, { backgroundColor: agreeBack }, pressed && styles.pressed]}>
-              <Text style={[styles.buttonText, body, { color: theme.color.syungInk, fontWeight: tokens.weight.bold }]}>동의하고 계속</Text>
+              <Text style={[styles.buttonText, body, { color: theme.color.syungInk, fontWeight: tokens.weight.bold }]}>{t('consent.agree')}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={cancel} style={({ pressed }) => [styles.button, styles.cancel, { backgroundColor: theme.color.control }, pressed && styles.pressed]}>
-              <Text style={[styles.buttonText, body, { color: theme.color.ink, fontWeight: tokens.weight.semibold }]}>취소</Text>
+              <Text style={[styles.buttonText, body, { color: theme.color.ink, fontWeight: tokens.weight.semibold }]}>{t('common.cancel')}</Text>
             </Pressable>
             <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/location-terms.html`)} accessibilityRole="link" hitSlop={8} style={styles.linkBox}>
-              <Text style={[styles.link, body, { color: theme.color.muted }]}>위치기반서비스 이용약관</Text>
+              <Text style={[styles.link, body, { color: theme.color.muted }]}>{t('legal.locationTerms')}</Text>
             </Pressable>
           </ScrollView>
         </Animated.View>

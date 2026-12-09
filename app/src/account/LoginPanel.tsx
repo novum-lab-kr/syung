@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { SERVER_ORIGIN } from '../config';
+import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { call, isRecord } from './api';
@@ -81,17 +82,17 @@ export function LoginPanel() {
   return (
     <View style={styles.wrap}>
       <LoginLogo />
-      <Text style={styles.title} accessibilityRole="header">로그인</Text>
+      <Text style={styles.title} accessibilityRole="header">{t('login.title')}</Text>
       {providers.status === 'loading' && <ActivityIndicator color={theme.color.ink} />}
       {providers.status === 'error' && (
         <View style={styles.list}>
-          <Text style={styles.message}>로그인 방법을 받지 못했어요. 연결을 확인해 주세요.</Text>
-          <Pressable onPress={retry} accessibilityRole="button" style={styles.retry}><Text style={styles.retryText}>다시 시도</Text></Pressable>
+          <Text style={styles.message}>{t('login.waysFailed')}</Text>
+          <Pressable onPress={retry} accessibilityRole="button" style={styles.retry}><Text style={styles.retryText}>{t('common.retry')}</Text></Pressable>
         </View>
       )}
       {providers.status === 'ready' && (
         <View style={styles.list}>
-          {providers.list.length === 0 && <Text style={styles.message}>지금은 로그인을 쓸 수 없어요.</Text>}
+          {providers.list.length === 0 && <Text style={styles.message}>{t('login.unavailable')}</Text>}
           {providers.list.map(way => {
             const { provider } = way;
             const look = social[provider];
@@ -109,13 +110,13 @@ export function LoginPanel() {
       )}
       <View style={styles.links}>
         <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/privacy.html`)} accessibilityRole="link" hitSlop={8}>
-          <Text style={styles.privacy}>개인정보처리방침</Text>
+          <Text style={styles.privacy}>{t('legal.privacy')}</Text>
         </Pressable>
         <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/terms.html`)} accessibilityRole="link" hitSlop={8}>
-          <Text style={styles.privacy}>이용약관</Text>
+          <Text style={styles.privacy}>{t('legal.terms')}</Text>
         </Pressable>
         <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/location-terms.html`)} accessibilityRole="link" hitSlop={8}>
-          <Text style={styles.privacy}>위치기반서비스 이용약관</Text>
+          <Text style={styles.privacy}>{t('legal.locationTerms')}</Text>
         </Pressable>
       </View>
       {message && <Text style={styles.message} accessibilityLiveRegion="polite">{message.text}</Text>}

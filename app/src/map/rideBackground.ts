@@ -12,6 +12,7 @@
 //  Android 는 5초마다: RN 은 뒤에서 JS 타이머를 멈추고(JavaTimerManager) 위치 사건 동안만 expo-task-manager 가 깨워 밀린 타이머가 돈다 —
 //  서 있어도 사건이 와야 공유 1분 hold 알림이 나간다(2026-12-08 리뷰). iOS 는 시간 간격 설정이 없어 거리 0 이면 GPS 가 줄 때마다 온다.
 // 새 네이티브 모듈(expo-task-manager)이 없는 옛 빌드에서도 Metro 로 새 JS 를 받으니 있는지 보고 나서 불러온다(useMyLocation loadLocation 과 같은 까닭).
+import { t } from '../i18n/t';
 import { requireOptionalNativeModule } from 'expo';
 import type * as ExpoLocation from 'expo-location';
 import type * as ExpoTaskManager from 'expo-task-manager';
@@ -107,7 +108,7 @@ async function apply() {
       activityType: Location.ActivityType.OtherNavigation,
       pausesUpdatesAutomatically: false,
       showsBackgroundLocationIndicator: true,
-      foregroundService: { notificationTitle: '슝 타고 가는 중', notificationBody: '잠금 화면 · 위치 공유가 지금 자리를 따라가요', notificationColor: '#FFD400', killServiceOnDestroy: true },
+      foregroundService: { notificationTitle: t('ride.notifyTitle'), notificationBody: t('ride.notifyBody'), notificationColor: '#FFD400', killServiceOnDestroy: true },
     });
     running = true;
   } catch (error: unknown) {

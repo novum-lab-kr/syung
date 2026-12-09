@@ -11,6 +11,7 @@ globalThis.__keychain = new Map();
 globalThis.__shared = [];
 globalThis.__pushed = [];
 const STUBS = {
+  'expo-localization': "export const getLocales = () => [{ languageTag: 'ko-KR' }];",   // 화면 글은 한국어(i18n/t.ts)
   react: 'export const useSyncExternalStore = () => undefined;',
   expo: 'export const requireOptionalNativeModule = () => null;',
   'react-native': `

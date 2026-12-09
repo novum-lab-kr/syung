@@ -3,6 +3,7 @@
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tokens } from '../theme/tokens';
+import { t } from '../i18n/t';
 import { useTheme } from '../theme/useTheme';
 import { MenuIcon } from './Icons';
 
@@ -27,7 +28,7 @@ export function Header({ menuOpen, onMenu }: { menuOpen: boolean; onMenu(): void
         <Image source={dark ? LOGO_ON_DARK : LOGO_ON_YELLOW} style={styles.logo} accessibilityIgnoresInvertColors />
         <Text style={[styles.title, { color: ink, fontFamily: theme.font.round }]} accessibilityRole="header" numberOfLines={1}>ㅅ슈슝~</Text>
       </View>
-      <Pressable style={[styles.button, styles.menu]} onPress={onMenu} accessibilityRole="button" accessibilityLabel="설정 메뉴" accessibilityState={{ expanded: menuOpen }}>
+      <Pressable style={[styles.button, styles.menu]} onPress={onMenu} accessibilityRole="button" accessibilityLabel={t('menu.open')} accessibilityState={{ expanded: menuOpen }}>
         <MenuIcon size={24} color={ink} />
       </Pressable>
     </View>

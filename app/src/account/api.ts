@@ -2,6 +2,7 @@
 // 모든 회원 주소에 Authorization: Bearer <토큰>, 바꾸는 요청(POST · PUT · DELETE)엔 X-Requested-With: syung 도 싣는다.
 // 401(login) = 세션 끝남 → 저장한 토큰을 지우고 로그인 화면으로(session.ts 가 듣는다). 토큰은 어디에도 찍지 않는다.
 import { SERVER_ORIGIN } from '../config';
+import { LANG_HEADERS } from '../i18n/t';
 import { readToken } from './token';
 
 export type Avatar = { type: 'character'; id: string } | { type: 'photo'; url: string };
@@ -51,7 +52,7 @@ export function whenExpired(listener: () => void) { onExpired = listener; }
 
 // 서버 주소(/api/… — 앞에 SERVER_ORIGIN 을 붙인다)로 보낸다. 연결이 끊기면 던진다(부르는 쪽이 '연결을 확인해 주세요')
 export async function call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, options: { auth?: boolean; token?: string } = {}): Promise<Reply> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...LANG_HEADERS };
   const token = options.token ?? (options.auth === false ? null : await readToken());
   if (token) headers.Authorization = `Bearer ${token}`;
   if (method !== 'GET') headers['X-Requested-With'] = 'syung';

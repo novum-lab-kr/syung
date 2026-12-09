@@ -1,5 +1,6 @@
 // 버스 시트: web/bus/sheet_view.tsx(구조 · 문구) + syung.css(.bus-*). 그릴 거리는 지도가 busTap · busUpdate 로 보낸 view 그대로이고,
 // 남은 시간만 웹 tickArrivals 처럼 앱이 at(도착 예상 epoch ms)으로 1초마다 다시 센다. closeBus 는 지도 화면이 시트가 닫힐 때 한 곳에서 보낸다.
+import { t } from '../i18n/t';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FollowButton, Sheet } from '../components/Sheet';
@@ -14,9 +15,9 @@ interface Props { view: BusSheetView; followAgainId: string | null; send: SendCo
 // bus/layer.mts countdownText 와 같은 글
 export function countdownText(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
-  if (total <= 0) return '도착 중';
-  if (total < 60) return `${total}초`;
-  return `${Math.floor(total / 60)}분 ${String(total % 60).padStart(2, '0')}초`;
+  if (total <= 0) return t('bus.arriving');
+  if (total < 60) return t('unit.sec', { n: total });
+  return t('unit.minSec', { m: Math.floor(total / 60), s: String(total % 60).padStart(2, '0') });
 }
 
 const heroColors = (theme: Theme) => ({ hero: sheetColors.hero[theme.name], line: sheetColors.heroLine[theme.name], dim: sheetColors.heroDim[theme.name] });
@@ -25,7 +26,7 @@ export function BusSheet({ view, followAgainId, send, onClose }: Props) {
   return (
     <Sheet onClose={onClose} bleed>
       {view.kind === 'stop' ? <StopSheet view={view} send={send} /> : <RouteSheet view={view} />}
-      {followAgainId && view.kind === 'route' ? <FollowButton label="이 버스 따라가기" onPress={() => send({ type: 'followBus', id: followAgainId })} /> : null}
+      {followAgainId && view.kind === 'route' ? <FollowButton label={t('bus.follow')} onPress={() => send({ type: 'followBus', id: followAgainId })} /> : null}
     </Sheet>
   );
 }
@@ -135,7 +136,7 @@ function Hero({ hero, send }: { hero: BusHeroView; send: SendCommand }) {
         <View style={styles.heroHead}>
           <Badge badge={firstBadge} place="heroOne" />
           <Text numberOfLines={1} style={[styles.heroDirection, body]}>{hero.direction}</Text>
-          {hero.onMap ? <Text style={[styles.heroOnMap, body, { color: theme.color.syung }]}>지도에 표시 중</Text> : null}
+          {hero.onMap ? <Text style={[styles.heroOnMap, body, { color: theme.color.syung }]}>{t('bus.onMap')}</Text> : null}
         </View>
       ) : (
         <View style={[styles.heroHead, styles.heroMany]}>
@@ -146,7 +147,7 @@ function Hero({ hero, send }: { hero: BusHeroView; send: SendCommand }) {
         </View>
       )}
       <View style={styles.heroNow}>
-        <Text style={[styles.heroSoon, { color: theme.color.syung, fontFamily: theme.font.round }]}>곧 도착</Text>
+        <Text style={[styles.heroSoon, { color: theme.color.syung, fontFamily: theme.font.round }]}>{t('arrival.soon')}</Text>
         {hero.next ? <Text style={[styles.heroNext, body]}>{hero.next}</Text> : null}
       </View>
       <View style={styles.track} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -178,10 +179,10 @@ function RowTime({ row, now }: { row: BusRowView; now: number }) {
   const { time } = row;
   const away = [styles.away, { color: theme.color.secondary, fontFamily: theme.font.body }];
   if (time.kind === 'wait') return <View style={[styles.wait, { backgroundColor: theme.color.control }]} />;
-  if (time.kind === 'none') return <Text style={away}>도착 정보 없음</Text>;
+  if (time.kind === 'none') return <Text style={away}>{t('bus.noArrival')}</Text>;
   if (time.kind === 'away') return <Text style={away}>{time.text}</Text>;
   if (time.kind === 'soon') {
-    return <View style={[styles.soon, { backgroundColor: theme.color.syung }]}><Text style={[styles.soonText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>곧 도착</Text></View>;
+    return <View style={[styles.soon, { backgroundColor: theme.color.syung }]}><Text style={[styles.soonText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('arrival.soon')}</Text></View>;
   }
   return (
     <View style={styles.rowTime}>
@@ -206,7 +207,7 @@ function Row({ row, now, send }: { row: BusRowView; now: number; send: SendComma
   const line = { borderBottomColor: theme.color.rule };
   if (!row.live) return <View style={[styles.row, line]}>{inner}</View>;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${row.badge.name} ${row.direction}, 곧 올 버스 따라가기`} accessibilityState={{ selected: row.pressed }}
+    <Pressable accessibilityRole="button" accessibilityLabel={t('bus.followNext', { name: row.badge.name, dir: row.direction })} accessibilityState={{ selected: row.pressed }}
       onPress={() => send({ type: 'busRoute', routeId: row.routeId })}
       style={[styles.row, line, row.pressed ? { backgroundColor: theme.color.selected, borderRadius: tokens.radius[12], borderBottomColor: 'transparent' } : null]}>
       {inner}
@@ -226,7 +227,7 @@ function RefreshButton({ clock, loading, send }: { clock: string; loading: boole
   }, [loading, reduced, turn]);
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return (
-    <Pressable style={styles.refresh} accessibilityRole="button" accessibilityLabel={clock ? `도착 정보 새로 받기 · ${clock} 기준` : '도착 정보 새로 받기'} onPress={() => send({ type: 'busRefresh' })}>
+    <Pressable style={styles.refresh} accessibilityRole="button" accessibilityLabel={clock ? t('bus.refreshAt', { clock }) : t('bus.refresh')} onPress={() => send({ type: 'busRefresh' })}>
       <Text style={[styles.refreshClock, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{clock}</Text>
       <Animated.View style={{ transform: [{ rotate }] }}><RefreshIcon color={theme.color.secondary} size={16} /></Animated.View>
     </Pressable>
@@ -263,12 +264,12 @@ function StopSheet({ view, send }: { view: BusStopSheetView; send: SendCommand }
       {view.followLine ? <FollowLine line={view.followLine} send={send} /> : null}
       {view.note ? <Text style={note}>{view.note}</Text> : null}
       {view.stopNote ? <Text style={note} accessibilityLiveRegion="polite">{view.stopNote}</Text> : null}
-      {view.mock ? <Text style={note}>예시 데이터 · 실제 운행 정보 아님</Text> : null}
+      {view.mock ? <Text style={note}>{t('bus.mock')}</Text> : null}
       {view.hero ? <Hero hero={view.hero} send={send} /> : null}
       <View style={styles.rows}>{view.rows.map((row) => <Row key={row.routeId} row={row} now={now} send={send} />)}</View>
       {view.ended.length ? (
         <View style={styles.ended}>
-          <Text style={[styles.endedTitle, body, { color: theme.color.secondary }]}>운행 종료</Text>
+          <Text style={[styles.endedTitle, body, { color: theme.color.secondary }]}>{t('bus.ended')}</Text>
           {view.ended.map((item) => {
             const text = <Text style={[styles.endedText, body, { color: item.pressed ? theme.color.ink : theme.color.secondary }]}>{item.name}</Text>;
             const box = [styles.endedItem, { borderColor: theme.color.rule }];
@@ -291,15 +292,15 @@ function RouteSheet({ view }: { view: BusRouteSheetView }) {
   return (
     <View>
       <Text accessibilityRole="header" style={[styles.routeTitle, { color: theme.color.ink, fontFamily: theme.font.round }]}>
-        <Text style={[styles.routeType, body, { color: view.typeColor }]}>{view.typeName}</Text>{` ${view.name}번`}
+        <Text style={[styles.routeType, body, { color: view.typeColor }]}>{view.typeName}</Text>{` ${t('bus.number', { name: view.name })}`}
       </Text>
       {view.grid ? (
         <View style={styles.grid}>
           <View style={styles.gridRow}>
-            <Text style={[styles.gridKey, body, { color: theme.color.secondary }]}>다음 정류장</Text>
+            <Text style={[styles.gridKey, body, { color: theme.color.secondary }]}>{t('bus.nextStop')}</Text>
             <View style={styles.gridValueBox}>
               <Text style={[styles.gridValue, body, { color: theme.color.ink }]}>{view.grid.next}</Text>
-              {view.grid.onPath ? <Text style={[styles.gridSmall, body, { color: theme.color.secondary }]}>경로 기준</Text> : null}
+              {view.grid.onPath ? <Text style={[styles.gridSmall, body, { color: theme.color.secondary }]}>{t('bus.byRoute')}</Text> : null}
             </View>
           </View>
           <View style={styles.gridRow}>
@@ -309,7 +310,7 @@ function RouteSheet({ view }: { view: BusRouteSheetView }) {
         </View>
       ) : null}
       <Text style={note}>{view.note}</Text>
-      {view.approx ? <Text style={note}>정류장을 연결한 근사 경로예요.</Text> : null}
+      {view.approx ? <Text style={note}>{t('bus.approx')}</Text> : null}
     </View>
   );
 }

@@ -1,6 +1,7 @@
 // 「오늘 뭐 하지?」 칸: 웹 components/station_sheet.tsx Course · CoursePlaceCard + syung.css .course*(B 노선도 모양)을 네이티브로.
 // 역 시트(출구 아래)와 길찾기 결과(도착역 근처 — 이름판 아래 「○○역 근처」)가 같이 쓴다. 그릴 거리는 data/events.ts courseView(웹 lib/course.mts 그대로).
 // 행사 = 굵은 노란 세로 노선 위의 역 동그라미(그림 · 없거나 못 받으면 빈 동그라미) · 분류는 지도 핀과 같은 분류 색 칩 · 「자세히」는 앱 위 브라우저. 글자 · 주소는 텍스트 · 속성으로만.
+import { t } from '../i18n/t';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -19,7 +20,7 @@ function openLink(url: string): void {
 }
 
 // 길찾기 도착역 근처일 때 이름판 아래 한 줄(웹 journey_sheet.tsx nearWhere)
-export const nearWhere = (station: string): string => (station ? `${station.endsWith('역') ? station : `${station}역`} 근처` : '');
+export const nearWhere = (station: string): string => (station ? t('course.near', { station: station.endsWith('역') ? station : t('station.named', { name: station }) }) : '');
 
 export function CourseSection({ course, where = '' }: { course: CourseView; where?: string }) {
   const theme = useTheme();
@@ -28,7 +29,7 @@ export function CourseSection({ course, where = '' }: { course: CourseView; wher
       <View style={styles.heading}>
         <View style={[styles.band, styles.bandLeft, { backgroundColor: theme.color.syung }]} />
         <View style={[styles.plate, { borderColor: theme.color.syung, backgroundColor: theme.color.paper, boxShadow: theme.shadow.edgeChip }]}>
-          <Text accessibilityRole="header" style={[styles.plateText, { color: theme.color.ink, fontFamily: theme.font.round }]}>오늘 뭐 하지?</Text>
+          <Text accessibilityRole="header" style={[styles.plateText, { color: theme.color.ink, fontFamily: theme.font.round }]}>{t('course.title')}</Text>
         </View>
         <View style={[styles.band, styles.bandRight, { backgroundColor: theme.color.syung }]} />
       </View>
@@ -73,7 +74,7 @@ function PlaceCard({ theme, place, first }: { theme: Theme; place: CoursePlaceVi
       {place.link ? (
         <Pressable accessibilityRole="link" onPress={() => openLink(place.link)}
           style={({ pressed }) => [styles.link, { borderColor: theme.color.syung, backgroundColor: pressed ? theme.color.selected : theme.color.paper }]}>
-          <Text style={[styles.linkText, body, { color: theme.color.ink }]}>자세히</Text>
+          <Text style={[styles.linkText, body, { color: theme.color.ink }]}>{t('course.more')}</Text>
         </Pressable>
       ) : null}
     </View>

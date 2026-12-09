@@ -2,6 +2,7 @@
 import { Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tokens } from '../theme/tokens';
+import { t } from '../i18n/t';
 import { useTheme } from '../theme/useTheme';
 import { RouteIcon } from './Icons';
 
@@ -18,7 +19,7 @@ export function RouteButton({ onPress }: { onPress(): void }) {
         transform: [{ scale: pressed ? 0.97 : 1 }],
       }]}>
       <RouteIcon size={22} color={theme.color.syungInk} />
-      <Text style={[styles.label, { color: theme.color.syungInk, fontFamily: theme.font.round }]} numberOfLines={1}>어디로 갈까요?</Text>
+      <Text style={[styles.label, { color: theme.color.syungInk, fontFamily: theme.font.round }]} numberOfLines={1}>{t('journey.where')}</Text>
     </Pressable>
   );
 }

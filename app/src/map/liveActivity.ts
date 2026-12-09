@@ -12,6 +12,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { AppState } from 'react-native';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { SERVER_ORIGIN } from '../config';
+import { LANG, LANG_HEADERS } from '../i18n/t';
 import type { RideLeg, RoutePlan } from './bridge';
 import { stopAlertOn, subscribeStopAlert } from './stopAlert';
 
@@ -114,7 +115,7 @@ const quiet = (task: Promise<unknown>) => { task.catch((error: unknown) => conso
 // 서버 장부에서 지운다(앱이 스스로 끝냈다 — 없어도 204)
 function forget(ids: readonly string[]) {
   for (const id of ids) {
-    quiet(fetch(`${SERVER_ORIGIN}/api/ride/activity/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'X-Requested-With': 'syung' } }));
+    quiet(fetch(`${SERVER_ORIGIN}/api/ride/activity/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { ...LANG_HEADERS, 'X-Requested-With': 'syung' } }));
   }
 }
 
@@ -130,10 +131,10 @@ async function register(activity: Shown) {
   const where = place && place.leg < activity.plan.legs.length ? { leg: place.leg, step: place.step, trainNo: place.trainNo } : {};
   const hold = (AppState.currentState === 'active' || lockedHold) && 'leg' in where;
   sentHold = hold;
-  const body = { activityId: activity.id, pushToken: activity.token, to: activity.to, plan: planForServer(activity.plan), ...where, alerts: stopAlertOn(), ...(hold ? { hold: true } : {}) };
+  const body = { activityId: activity.id, pushToken: activity.token, to: activity.to, plan: planForServer(activity.plan), ...where, alerts: stopAlertOn(), lang: LANG, ...(hold ? { hold: true } : {}) };
   const response = await fetch(`${SERVER_ORIGIN}/api/ride/activity`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'syung' },
+    headers: { ...LANG_HEADERS, 'Content-Type': 'application/json', 'X-Requested-With': 'syung' },
     body: JSON.stringify(body),
   });
   if (!response.ok && response.status !== 404) console.warn('Live Activity 맡기기', response.status);
