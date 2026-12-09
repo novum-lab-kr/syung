@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import * as WebBrowser from 'expo-web-browser';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SERVER_ORIGIN } from '../config';
+import { legalUrl } from '../i18n/legal';
 import { answerConsent, isConsentOpen, subscribeConsent } from '../map/locationConsent';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
@@ -75,7 +75,7 @@ function LocationConsentSheet() {
             <Pressable accessibilityRole="button" onPress={cancel} style={({ pressed }) => [styles.button, styles.cancel, { backgroundColor: theme.color.control }, pressed && styles.pressed]}>
               <Text style={[styles.buttonText, body, { color: theme.color.ink, fontWeight: tokens.weight.semibold }]}>{t('common.cancel')}</Text>
             </Pressable>
-            <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/location-terms.html`)} accessibilityRole="link" hitSlop={8} style={styles.linkBox}>
+            <Pressable onPress={() => void WebBrowser.openBrowserAsync(legalUrl('/location-terms.html'))} accessibilityRole="link" hitSlop={8} style={styles.linkBox}>
               <Text style={[styles.link, body, { color: theme.color.muted }]}>{t('legal.locationTerms')}</Text>
             </Pressable>
           </ScrollView>

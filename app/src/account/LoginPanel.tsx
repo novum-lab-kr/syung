@@ -3,7 +3,7 @@
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { SERVER_ORIGIN } from '../config';
+import { legalUrl } from '../i18n/legal';
 import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -109,13 +109,13 @@ export function LoginPanel() {
         </View>
       )}
       <View style={styles.links}>
-        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/privacy.html`)} accessibilityRole="link" hitSlop={8}>
+        <Pressable onPress={() => void WebBrowser.openBrowserAsync(legalUrl('/privacy.html'))} accessibilityRole="link" hitSlop={8}>
           <Text style={styles.privacy}>{t('legal.privacy')}</Text>
         </Pressable>
-        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/terms.html`)} accessibilityRole="link" hitSlop={8}>
+        <Pressable onPress={() => void WebBrowser.openBrowserAsync(legalUrl('/terms.html'))} accessibilityRole="link" hitSlop={8}>
           <Text style={styles.privacy}>{t('legal.terms')}</Text>
         </Pressable>
-        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}/location-terms.html`)} accessibilityRole="link" hitSlop={8}>
+        <Pressable onPress={() => void WebBrowser.openBrowserAsync(legalUrl('/location-terms.html'))} accessibilityRole="link" hitSlop={8}>
           <Text style={styles.privacy}>{t('legal.locationTerms')}</Text>
         </Pressable>
       </View>

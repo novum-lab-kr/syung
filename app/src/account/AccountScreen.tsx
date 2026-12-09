@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
-import { SERVER_ORIGIN } from '../config';
+import { legalUrl } from '../i18n/legal';
 import { t, type TextKey } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -247,7 +247,7 @@ function Signed({ onLeave }: { onLeave(): void }) {
       <Text style={styles.groupTitle} accessibilityRole="header">{t('legal.title')}</Text>
       <View style={styles.group}>
         {LEGAL.map(([path, name], index) => (
-          <Pressable key={path} onPress={() => void WebBrowser.openBrowserAsync(`${SERVER_ORIGIN}${path}`)} accessibilityRole="link"
+          <Pressable key={path} onPress={() => void WebBrowser.openBrowserAsync(legalUrl(path))} accessibilityRole="link"
             style={({ pressed }) => [styles.row, index > 0 && styles.rowLine, pressed && styles.rowPressed]}>
             <Text style={styles.rowName}>{t(name)}</Text>
             <ExternalIcon size={20} color={theme.color.muted} />
