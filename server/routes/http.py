@@ -301,6 +301,8 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             body, status = GET_JSON[path](services, query)
             if path == "/route":   # 걷기 label 을 Accept-Language 언어로(tag 값은 앱이 한국어로 비교하니 그대로)
                 body = route_body(body, pick_lang(self.headers.get("Accept-Language")))
+            if path == "/place":   # 외국어 화면이면 주소만 공식 영문(services/places.py — 이름 · 모양은 그대로)
+                body = services.places.localize(body, pick_lang(self.headers.get("Accept-Language")))
             data = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
             if cached:
                 cache.put(self.path, status, data)
