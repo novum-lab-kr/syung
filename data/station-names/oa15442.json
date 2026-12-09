@@ -1,0 +1,6398 @@
+{
+ "fetched": "2026-12-09",
+ "count": 799,
+ "rows": [
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P148",
+   "STATION_NM": "명학",
+   "STATION_NM_ENG": "Myeonghak",
+   "STATION_NM_JPN": "ミョンハク",
+   "STATION_NM_CHN": "鸣鹤"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P150",
+   "STATION_NM": "군포",
+   "STATION_NM_ENG": "Gunpo",
+   "STATION_NM_JPN": "クンポ",
+   "STATION_NM_CHN": "军浦"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "151",
+   "STATION_NM": "부개",
+   "STATION_NM_ENG": "Bugae",
+   "STATION_NM_JPN": "プゲ",
+   "STATION_NM_CHN": "富开"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "147",
+   "STATION_NM": "소사",
+   "STATION_NM_ENG": "Sosa",
+   "STATION_NM_JPN": "ソサ",
+   "STATION_NM_CHN": "素砂"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "142",
+   "STATION_NM": "구일",
+   "STATION_NM_ENG": "Guil",
+   "STATION_NM_JPN": "クイル",
+   "STATION_NM_CHN": "九一"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "161",
+   "STATION_NM": "인천",
+   "STATION_NM_ENG": "Incheon",
+   "STATION_NM_JPN": "インチョン",
+   "STATION_NM_CHN": "仁川"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "160",
+   "STATION_NM": "동인천",
+   "STATION_NM_ENG": "Dongincheon",
+   "STATION_NM_JPN": "トンインチョン",
+   "STATION_NM_CHN": "东仁川"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "158",
+   "STATION_NM": "제물포",
+   "STATION_NM_ENG": "Jemulpo",
+   "STATION_NM_JPN": "チェムルポ",
+   "STATION_NM_CHN": "济物浦"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "156",
+   "STATION_NM": "주안",
+   "STATION_NM_ENG": "Juan",
+   "STATION_NM_JPN": "チュアン",
+   "STATION_NM_CHN": "朱安"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "154",
+   "STATION_NM": "동암",
+   "STATION_NM_ENG": "Dongam",
+   "STATION_NM_JPN": "トンアム",
+   "STATION_NM_CHN": "铜岩"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "153",
+   "STATION_NM": "백운",
+   "STATION_NM_ENG": "Baegun",
+   "STATION_NM_JPN": "ペグン",
+   "STATION_NM_CHN": "白云"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "152",
+   "STATION_NM": "부평",
+   "STATION_NM_ENG": "Bupyeong",
+   "STATION_NM_JPN": "プピョン",
+   "STATION_NM_CHN": "富平"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "144",
+   "STATION_NM": "오류동",
+   "STATION_NM_ENG": "Oryu-dong",
+   "STATION_NM_JPN": "オリュドン",
+   "STATION_NM_CHN": "梧柳洞"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "143",
+   "STATION_NM": "개봉",
+   "STATION_NM_ENG": "Gaebong",
+   "STATION_NM_JPN": "ケボン",
+   "STATION_NM_CHN": "开峰"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P169",
+   "STATION_NM": "천안",
+   "STATION_NM_ENG": "Cheonan",
+   "STATION_NM_JPN": "チョナン",
+   "STATION_NM_CHN": "天安"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P168",
+   "STATION_NM": "두정",
+   "STATION_NM_ENG": "Dujeong",
+   "STATION_NM_JPN": "トゥジョン",
+   "STATION_NM_CHN": "斗井"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P167",
+   "STATION_NM": "직산",
+   "STATION_NM_ENG": "Jiksan",
+   "STATION_NM_JPN": "チッサン",
+   "STATION_NM_CHN": "稷山"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P166",
+   "STATION_NM": "성환",
+   "STATION_NM_ENG": "Seonghwan",
+   "STATION_NM_JPN": "ソンファン",
+   "STATION_NM_CHN": "成欢"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P161",
+   "STATION_NM": "진위",
+   "STATION_NM_ENG": "Jinwi",
+   "STATION_NM_JPN": "チヌィ",
+   "STATION_NM_CHN": "振威"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P155",
+   "STATION_NM": "수원",
+   "STATION_NM_ENG": "Suwon",
+   "STATION_NM_JPN": "スウォン",
+   "STATION_NM_CHN": "水原"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P154",
+   "STATION_NM": "화서",
+   "STATION_NM_ENG": "Hwaseo",
+   "STATION_NM_JPN": "ファソ",
+   "STATION_NM_CHN": "华西"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "116",
+   "STATION_NM": "창동",
+   "STATION_NM_ENG": "Chang-dong",
+   "STATION_NM_JPN": "チャンドン",
+   "STATION_NM_CHN": "仓洞"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "134",
+   "STATION_NM": "남영",
+   "STATION_NM_ENG": "Namyeong",
+   "STATION_NM_JPN": "ナミョン",
+   "STATION_NM_CHN": "南营"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "135",
+   "STATION_NM": "용산",
+   "STATION_NM_ENG": "Yongsan",
+   "STATION_NM_JPN": "ヨンサン",
+   "STATION_NM_CHN": "龙山"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "136",
+   "STATION_NM": "노량진",
+   "STATION_NM_ENG": "Noryangjin",
+   "STATION_NM_JPN": "ノリャンジン",
+   "STATION_NM_CHN": "鹭梁津"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "137",
+   "STATION_NM": "대방",
+   "STATION_NM_ENG": "Daebang",
+   "STATION_NM_JPN": "テバン",
+   "STATION_NM_CHN": "大方"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "139",
+   "STATION_NM": "영등포",
+   "STATION_NM_ENG": "Yeongdeungpo",
+   "STATION_NM_JPN": "ヨンドゥンポ",
+   "STATION_NM_CHN": "永登浦"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "140",
+   "STATION_NM": "신도림",
+   "STATION_NM_ENG": "Sindorim",
+   "STATION_NM_JPN": "シンドリム",
+   "STATION_NM_CHN": "新道林"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P170",
+   "STATION_NM": "봉명",
+   "STATION_NM_ENG": "Bongmyeong",
+   "STATION_NM_JPN": "ポンミョン",
+   "STATION_NM_CHN": "凤鸣"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P171",
+   "STATION_NM": "쌍용",
+   "STATION_NM_ENG": "Ssangyong",
+   "STATION_NM_JPN": "サンヨン",
+   "STATION_NM_CHN": "双龙"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P172",
+   "STATION_NM": "아산",
+   "STATION_NM_ENG": "Asan",
+   "STATION_NM_JPN": "アサン",
+   "STATION_NM_CHN": "牙山"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P173",
+   "STATION_NM": "탕정",
+   "STATION_NM_ENG": "Tangjeong",
+   "STATION_NM_JPN": "タンジョン",
+   "STATION_NM_CHN": "汤井"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P174",
+   "STATION_NM": "배방",
+   "STATION_NM_ENG": "Baebang",
+   "STATION_NM_JPN": "ペバン",
+   "STATION_NM_CHN": "排芳"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "122",
+   "STATION_NM": "외대앞",
+   "STATION_NM_ENG": "Hankuk Univ. of Foreign Studies",
+   "STATION_NM_JPN": "ウェデアプ",
+   "STATION_NM_CHN": "韩国外国语大学"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "121",
+   "STATION_NM": "신이문",
+   "STATION_NM_ENG": "Sinimun",
+   "STATION_NM_JPN": "シニムン",
+   "STATION_NM_CHN": "新里门"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P176",
+   "STATION_NM": "온양온천",
+   "STATION_NM_ENG": "Onyang oncheon",
+   "STATION_NM_JPN": "オニャンオンチョン",
+   "STATION_NM_CHN": "温阳温泉"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P177",
+   "STATION_NM": "신창",
+   "STATION_NM_ENG": "Sinchang",
+   "STATION_NM_JPN": "シンチャン",
+   "STATION_NM_CHN": "新昌"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "127",
+   "STATION_NM": "동묘앞",
+   "STATION_NM_ENG": "Dongmyo",
+   "STATION_NM_JPN": "トンミョアプ",
+   "STATION_NM_CHN": "东庙"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "124",
+   "STATION_NM": "청량리",
+   "STATION_NM_ENG": "Cheongnyangni",
+   "STATION_NM_JPN": "チョンニャンニ",
+   "STATION_NM_CHN": "清凉里"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "125",
+   "STATION_NM": "제기동",
+   "STATION_NM_ENG": "Jegi-dong",
+   "STATION_NM_JPN": "チェギドン",
+   "STATION_NM_CHN": "祭基洞"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "126",
+   "STATION_NM": "신설동",
+   "STATION_NM_ENG": "Sinseol-dong",
+   "STATION_NM_JPN": "シンソルトン",
+   "STATION_NM_CHN": "新设洞"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "128",
+   "STATION_NM": "동대문",
+   "STATION_NM_ENG": "Dongdaemun",
+   "STATION_NM_JPN": "トンデムン",
+   "STATION_NM_CHN": "东大门"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "129",
+   "STATION_NM": "종로5가",
+   "STATION_NM_ENG": "Jongno 5(o)-ga",
+   "STATION_NM_JPN": "チョンノオガ",
+   "STATION_NM_CHN": "钟路五街"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "130",
+   "STATION_NM": "종로3가",
+   "STATION_NM_ENG": "Jongno 3(sam)-ga",
+   "STATION_NM_JPN": "チョンノサムガ",
+   "STATION_NM_CHN": "钟路三街"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "131",
+   "STATION_NM": "종각",
+   "STATION_NM_ENG": "Jonggak",
+   "STATION_NM_JPN": "チョンガク",
+   "STATION_NM_CHN": "钟阁"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "132",
+   "STATION_NM": "시청",
+   "STATION_NM_ENG": "City Hall",
+   "STATION_NM_JPN": "シチョン",
+   "STATION_NM_CHN": "市厅"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "133",
+   "STATION_NM": "서울역",
+   "STATION_NM_ENG": "Seoul Station",
+   "STATION_NM_JPN": "ソウル",
+   "STATION_NM_CHN": "首尔"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "104",
+   "STATION_NM": "지행",
+   "STATION_NM_ENG": "Jihaeng",
+   "STATION_NM_JPN": "チヘン",
+   "STATION_NM_CHN": "纸杏"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "150",
+   "STATION_NM": "송내",
+   "STATION_NM_ENG": "Songnae",
+   "STATION_NM_JPN": "ソンネ",
+   "STATION_NM_CHN": "松内"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "148",
+   "STATION_NM": "부천",
+   "STATION_NM_ENG": "Bucheon",
+   "STATION_NM_JPN": "プチョン",
+   "STATION_NM_CHN": "富川"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "146",
+   "STATION_NM": "역곡",
+   "STATION_NM_ENG": "Yeokgok",
+   "STATION_NM_JPN": "ヨッコク",
+   "STATION_NM_CHN": "驿谷"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "112",
+   "STATION_NM": "망월사",
+   "STATION_NM_ENG": "Mangwolsa",
+   "STATION_NM_JPN": "マンウォルサ",
+   "STATION_NM_CHN": "望月寺"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "120",
+   "STATION_NM": "석계",
+   "STATION_NM_ENG": "Seokgye",
+   "STATION_NM_JPN": "ソッケ",
+   "STATION_NM_CHN": "石溪"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "119",
+   "STATION_NM": "광운대",
+   "STATION_NM_ENG": "Kwangwoon Univ.",
+   "STATION_NM_JPN": "光云大",
+   "STATION_NM_CHN": "光云大"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "113",
+   "STATION_NM": "도봉산",
+   "STATION_NM_ENG": "Dobongsan",
+   "STATION_NM_JPN": "トボンサン",
+   "STATION_NM_CHN": "道峰山"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "118",
+   "STATION_NM": "월계",
+   "STATION_NM_ENG": "Wolgye",
+   "STATION_NM_JPN": "ウォルゲ",
+   "STATION_NM_CHN": "月溪"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "114",
+   "STATION_NM": "도봉",
+   "STATION_NM_ENG": "Dobong",
+   "STATION_NM_JPN": "トボン",
+   "STATION_NM_CHN": "道峰"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "115",
+   "STATION_NM": "방학",
+   "STATION_NM_ENG": "Banghak",
+   "STATION_NM_JPN": "パンハク",
+   "STATION_NM_CHN": "放鹤"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P144-1",
+   "STATION_NM": "광명",
+   "STATION_NM_ENG": "Gwangmyeong",
+   "STATION_NM_JPN": "クァンミョン",
+   "STATION_NM_CHN": "光明"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P157-1",
+   "STATION_NM": "서동탄",
+   "STATION_NM_ENG": "Seodongtan",
+   "STATION_NM_JPN": "ソドンタン",
+   "STATION_NM_CHN": "西东滩"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P142",
+   "STATION_NM": "가산디지털단지",
+   "STATION_NM_ENG": "Gasan Digital Complex",
+   "STATION_NM_JPN": "カサン・デジタルダンジ",
+   "STATION_NM_CHN": "加山数码园区"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P144",
+   "STATION_NM": "금천구청",
+   "STATION_NM_ENG": "Geumcheon-Gu Office",
+   "STATION_NM_JPN": "クムチョングチョン",
+   "STATION_NM_CHN": "衿川区厅"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P151",
+   "STATION_NM": "당정",
+   "STATION_NM_ENG": "Dangjeong",
+   "STATION_NM_JPN": "タンジョン",
+   "STATION_NM_CHN": "堂井"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "117",
+   "STATION_NM": "녹천",
+   "STATION_NM_ENG": "Nokcheon",
+   "STATION_NM_JPN": "ノクチョン",
+   "STATION_NM_CHN": "鹿川"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P145",
+   "STATION_NM": "석수",
+   "STATION_NM_ENG": "Seoksu",
+   "STATION_NM_JPN": "ソッス",
+   "STATION_NM_CHN": "石水"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P146",
+   "STATION_NM": "관악",
+   "STATION_NM_ENG": "Gwanak",
+   "STATION_NM_JPN": "クァナク",
+   "STATION_NM_CHN": "冠岳"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P165",
+   "STATION_NM": "평택",
+   "STATION_NM_ENG": "Pyeongtaek",
+   "STATION_NM_JPN": "ピョンテク",
+   "STATION_NM_CHN": "平泽"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P164",
+   "STATION_NM": "평택지제",
+   "STATION_NM_ENG": "PyeongtaekJije",
+   "STATION_NM_JPN": "ピョンテクチジェ",
+   "STATION_NM_CHN": "平泽芝制"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P163",
+   "STATION_NM": "서정리",
+   "STATION_NM_ENG": "Seojeong-ri",
+   "STATION_NM_JPN": "ソジョンニ",
+   "STATION_NM_CHN": "西井里"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "141",
+   "STATION_NM": "구로",
+   "STATION_NM_ENG": "Guro",
+   "STATION_NM_JPN": "クロ",
+   "STATION_NM_CHN": "九老"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "103",
+   "STATION_NM": "동두천중앙",
+   "STATION_NM_ENG": "Dongducheonjungang",
+   "STATION_NM_JPN": "トンドゥチョン・チュンアン",
+   "STATION_NM_CHN": "东豆川中央"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "101",
+   "STATION_NM": "동두천",
+   "STATION_NM_ENG": "Dongducheon",
+   "STATION_NM_JPN": "トンドゥチョン",
+   "STATION_NM_CHN": "东豆川"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "100",
+   "STATION_NM": "소요산",
+   "STATION_NM_ENG": "Soyosan",
+   "STATION_NM_JPN": "ソヨサン",
+   "STATION_NM_CHN": "逍遥山"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "100-1",
+   "STATION_NM": "청산",
+   "STATION_NM_ENG": "Cheongsan",
+   "STATION_NM_JPN": "チョンサン",
+   "STATION_NM_CHN": "青山"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "100-2",
+   "STATION_NM": "전곡",
+   "STATION_NM_ENG": "Jeongok",
+   "STATION_NM_JPN": "チョンゴク",
+   "STATION_NM_CHN": "全谷"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P153",
+   "STATION_NM": "성균관대",
+   "STATION_NM_ENG": "Sungkyunkwan Univ.",
+   "STATION_NM_JPN": "ソンギュングァンデ",
+   "STATION_NM_CHN": "成均馆大学"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P152",
+   "STATION_NM": "의왕",
+   "STATION_NM_ENG": "Uiwang",
+   "STATION_NM_JPN": "ウィワン",
+   "STATION_NM_CHN": "儀王"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P162",
+   "STATION_NM": "송탄",
+   "STATION_NM_ENG": "Songtan",
+   "STATION_NM_JPN": "ソンタン",
+   "STATION_NM_CHN": "松炭"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P160",
+   "STATION_NM": "오산",
+   "STATION_NM_ENG": "Osan",
+   "STATION_NM_JPN": "オサン",
+   "STATION_NM_CHN": "乌山"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P159",
+   "STATION_NM": "오산대",
+   "STATION_NM_ENG": "Osan College",
+   "STATION_NM_JPN": "オサンデ",
+   "STATION_NM_CHN": "乌山大学"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P158",
+   "STATION_NM": "세마",
+   "STATION_NM_ENG": "Sema",
+   "STATION_NM_JPN": "セマ",
+   "STATION_NM_CHN": "洗马"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P157",
+   "STATION_NM": "병점",
+   "STATION_NM_ENG": "Byeongjeom",
+   "STATION_NM_JPN": "ピョンチョム",
+   "STATION_NM_CHN": "饼店"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P156",
+   "STATION_NM": "세류",
+   "STATION_NM_ENG": "Seryu",
+   "STATION_NM_JPN": "セリュ",
+   "STATION_NM_CHN": "细柳"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P143",
+   "STATION_NM": "독산",
+   "STATION_NM_ENG": "Doksan",
+   "STATION_NM_JPN": "トッサン",
+   "STATION_NM_CHN": "秃山"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P147",
+   "STATION_NM": "안양",
+   "STATION_NM_ENG": "Anyang",
+   "STATION_NM_JPN": "アニヤン",
+   "STATION_NM_CHN": "安养"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "100-3",
+   "STATION_NM": "연천",
+   "STATION_NM_ENG": "Yeoncheon",
+   "STATION_NM_JPN": "ヨンチョン",
+   "STATION_NM_CHN": "涟川"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "111",
+   "STATION_NM": "회룡",
+   "STATION_NM_ENG": "Hoeryong",
+   "STATION_NM_JPN": "フェリョン",
+   "STATION_NM_CHN": "回龙"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "110",
+   "STATION_NM": "의정부",
+   "STATION_NM_ENG": "Uijeongbu",
+   "STATION_NM_JPN": "ウィジョンブ",
+   "STATION_NM_CHN": "议政府"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "109",
+   "STATION_NM": "가능",
+   "STATION_NM_ENG": "Ganeung",
+   "STATION_NM_JPN": "カヌン",
+   "STATION_NM_CHN": "佳陵"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "108",
+   "STATION_NM": "녹양",
+   "STATION_NM_ENG": "Nogyang",
+   "STATION_NM_JPN": "ノギャン",
+   "STATION_NM_CHN": "绿杨"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "107",
+   "STATION_NM": "양주",
+   "STATION_NM_ENG": "Yangju",
+   "STATION_NM_JPN": "ヤンジュ",
+   "STATION_NM_CHN": "杨州"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "106",
+   "STATION_NM": "덕계",
+   "STATION_NM_ENG": "Deokgye",
+   "STATION_NM_JPN": "トッケ",
+   "STATION_NM_CHN": "德溪"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "105",
+   "STATION_NM": "덕정",
+   "STATION_NM_ENG": "Deokjeong",
+   "STATION_NM_JPN": "トクチョン",
+   "STATION_NM_CHN": "德亭"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "102",
+   "STATION_NM": "보산",
+   "STATION_NM_ENG": "Bosan",
+   "STATION_NM_JPN": "ポサン",
+   "STATION_NM_CHN": "保山"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "123",
+   "STATION_NM": "회기",
+   "STATION_NM_ENG": "Hoegi",
+   "STATION_NM_JPN": "フェギ",
+   "STATION_NM_CHN": "回基"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "P149",
+   "STATION_NM": "금정",
+   "STATION_NM_ENG": "Geumjeong",
+   "STATION_NM_JPN": "クムジョン",
+   "STATION_NM_CHN": "衿井"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "138",
+   "STATION_NM": "신길",
+   "STATION_NM_ENG": "Singil",
+   "STATION_NM_JPN": "シンギル",
+   "STATION_NM_CHN": "新吉"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "157",
+   "STATION_NM": "도화",
+   "STATION_NM_ENG": "Dohwa",
+   "STATION_NM_JPN": "トファ",
+   "STATION_NM_CHN": "道禾"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "149",
+   "STATION_NM": "중동",
+   "STATION_NM_ENG": "Jung-dong",
+   "STATION_NM_JPN": "チュンドン",
+   "STATION_NM_CHN": "中洞"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "145",
+   "STATION_NM": "온수",
+   "STATION_NM_ENG": "Onsu",
+   "STATION_NM_JPN": "オンス",
+   "STATION_NM_CHN": "温水"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "159",
+   "STATION_NM": "도원",
+   "STATION_NM_ENG": "Dowon",
+   "STATION_NM_JPN": "トウォン",
+   "STATION_NM_CHN": "桃源"
+  },
+  {
+   "LINE_NUM": "01호선",
+   "FR_CODE": "155",
+   "STATION_NM": "간석",
+   "STATION_NM_ENG": "Ganseok",
+   "STATION_NM_JPN": "カンソク",
+   "STATION_NM_CHN": "间石"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "214",
+   "STATION_NM": "강변",
+   "STATION_NM_ENG": "Gangbyeon",
+   "STATION_NM_JPN": "カンビョン",
+   "STATION_NM_CHN": "江边(东首尔客运站)"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "207",
+   "STATION_NM": "상왕십리",
+   "STATION_NM_ENG": "Sangwangsimni",
+   "STATION_NM_JPN": "サンワンシムニ",
+   "STATION_NM_CHN": "上往十里"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "221",
+   "STATION_NM": "역삼",
+   "STATION_NM_ENG": "Yeoksam",
+   "STATION_NM_JPN": "ヨッサム",
+   "STATION_NM_CHN": "驿三"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "224",
+   "STATION_NM": "서초",
+   "STATION_NM_ENG": "Seocho",
+   "STATION_NM_JPN": "ソチョ",
+   "STATION_NM_CHN": "瑞草"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "211",
+   "STATION_NM": "성수",
+   "STATION_NM_ENG": "Seongsu",
+   "STATION_NM_JPN": "ソンス",
+   "STATION_NM_CHN": "圣水"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "211-3",
+   "STATION_NM": "용두",
+   "STATION_NM_ENG": "Yongdu",
+   "STATION_NM_JPN": "ヨンドゥ",
+   "STATION_NM_CHN": "龙头(东大门区厅)"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "234-3",
+   "STATION_NM": "신정네거리",
+   "STATION_NM_ENG": "Sinjeongnegeori",
+   "STATION_NM_JPN": "シンジョンネゴリ",
+   "STATION_NM_CHN": "新亭十字路口"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "234-2",
+   "STATION_NM": "양천구청",
+   "STATION_NM_ENG": "Yangcheon-gu Office",
+   "STATION_NM_JPN": "ヤンチョングチョン",
+   "STATION_NM_CHN": "阳川区厅"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "234-1",
+   "STATION_NM": "도림천",
+   "STATION_NM_ENG": "Dorimcheon",
+   "STATION_NM_JPN": "トリムチョン",
+   "STATION_NM_CHN": "道林川"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "211-4",
+   "STATION_NM": "신설동",
+   "STATION_NM_ENG": "Sinseol-dong",
+   "STATION_NM_JPN": "シンソルトン",
+   "STATION_NM_CHN": "新設洞"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "211-2",
+   "STATION_NM": "신답",
+   "STATION_NM_ENG": "Sindap",
+   "STATION_NM_JPN": "シンダプ",
+   "STATION_NM_CHN": "新踏"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "211-1",
+   "STATION_NM": "용답",
+   "STATION_NM_ENG": "Yongdap",
+   "STATION_NM_JPN": "ヨンダプ",
+   "STATION_NM_CHN": "龙踏"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "205",
+   "STATION_NM": "동대문역사문화공원",
+   "STATION_NM_ENG": "Dongdaemun History  Culture Park",
+   "STATION_NM_JPN": "トンデムンヨクサムンファゴンウォン(DDP)",
+   "STATION_NM_CHN": "东大门历史文化公园(DDP)"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "202",
+   "STATION_NM": "을지로입구",
+   "STATION_NM_ENG": "Euljiro 1(il)-ga",
+   "STATION_NM_JPN": "ウルチロイック",
+   "STATION_NM_CHN": "乙支路入口"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "223",
+   "STATION_NM": "교대",
+   "STATION_NM_ENG": "Seoul Nat`l Univ. of Education",
+   "STATION_NM_JPN": "キョデ",
+   "STATION_NM_CHN": "首尔教育大学"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "201",
+   "STATION_NM": "시청",
+   "STATION_NM_ENG": "City Hall",
+   "STATION_NM_JPN": "シチョン",
+   "STATION_NM_CHN": "市廳"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "243",
+   "STATION_NM": "충정로",
+   "STATION_NM_ENG": "Chungjeongno",
+   "STATION_NM_JPN": "チュンジョンノ",
+   "STATION_NM_CHN": "忠正路(京畿大学)"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "242",
+   "STATION_NM": "아현",
+   "STATION_NM_ENG": "Ahyeon",
+   "STATION_NM_JPN": "アヒョン",
+   "STATION_NM_CHN": "阿岘"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "241",
+   "STATION_NM": "이대",
+   "STATION_NM_ENG": "Ewha Womans Univ.",
+   "STATION_NM_JPN": "イデ",
+   "STATION_NM_CHN": "梨花女子大学"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "240",
+   "STATION_NM": "신촌",
+   "STATION_NM_ENG": "Sinchon",
+   "STATION_NM_JPN": "シンチョン(新村)",
+   "STATION_NM_CHN": "新村"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "239",
+   "STATION_NM": "홍대입구",
+   "STATION_NM_ENG": "Hongik Univ.",
+   "STATION_NM_JPN": "ホンデイック",
+   "STATION_NM_CHN": "弘益大学"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "208",
+   "STATION_NM": "왕십리",
+   "STATION_NM_ENG": "Wangsimni",
+   "STATION_NM_JPN": "ワンシムニ",
+   "STATION_NM_CHN": "往十里"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "209",
+   "STATION_NM": "한양대",
+   "STATION_NM_ENG": "Hanyang Univ.",
+   "STATION_NM_JPN": "ハニャンデ",
+   "STATION_NM_CHN": "汉阳大学"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "210",
+   "STATION_NM": "뚝섬",
+   "STATION_NM_ENG": "Ttukseom",
+   "STATION_NM_JPN": "トゥッソム",
+   "STATION_NM_CHN": "纛岛"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "230",
+   "STATION_NM": "신림",
+   "STATION_NM_ENG": "Sillim",
+   "STATION_NM_JPN": "シンリム",
+   "STATION_NM_CHN": "新林"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "215",
+   "STATION_NM": "잠실나루",
+   "STATION_NM_ENG": "Jamsillaru",
+   "STATION_NM_JPN": "チャムシルナル",
+   "STATION_NM_CHN": "蚕室渡口"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "206",
+   "STATION_NM": "신당",
+   "STATION_NM_ENG": "Sindang",
+   "STATION_NM_JPN": "シンダン",
+   "STATION_NM_CHN": "新堂"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "238",
+   "STATION_NM": "합정",
+   "STATION_NM_ENG": "Hapjeong",
+   "STATION_NM_JPN": "ハプチョン",
+   "STATION_NM_CHN": "合井"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "237",
+   "STATION_NM": "당산",
+   "STATION_NM_ENG": "Dangsan",
+   "STATION_NM_JPN": "タンサン",
+   "STATION_NM_CHN": "堂山"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "204",
+   "STATION_NM": "을지로4가",
+   "STATION_NM_ENG": "Euljiro 4(sa)-ga",
+   "STATION_NM_JPN": "ウルチロサガ",
+   "STATION_NM_CHN": "乙支路四街"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "216",
+   "STATION_NM": "잠실",
+   "STATION_NM_ENG": "Jamsil",
+   "STATION_NM_JPN": "チャムシル",
+   "STATION_NM_CHN": "蚕室(松坡区厅)"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "217",
+   "STATION_NM": "잠실새내",
+   "STATION_NM_ENG": "Jamsilsaenae",
+   "STATION_NM_JPN": "チャムシルセネ",
+   "STATION_NM_CHN": "蚕室新川"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "222",
+   "STATION_NM": "강남",
+   "STATION_NM_ENG": "Gangnam",
+   "STATION_NM_JPN": "カンナム",
+   "STATION_NM_CHN": "江南"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "234-4",
+   "STATION_NM": "까치산",
+   "STATION_NM_ENG": "Kkachisan",
+   "STATION_NM_JPN": "カチサン",
+   "STATION_NM_CHN": "喜鹊山"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "236",
+   "STATION_NM": "영등포구청",
+   "STATION_NM_ENG": "Yeongdeungpo-gu Office",
+   "STATION_NM_JPN": "ヨンドゥンポグチョン",
+   "STATION_NM_CHN": "永登浦区厅"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "235",
+   "STATION_NM": "문래",
+   "STATION_NM_ENG": "Mullae",
+   "STATION_NM_JPN": "ムンレ",
+   "STATION_NM_CHN": "文來"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "234",
+   "STATION_NM": "신도림",
+   "STATION_NM_ENG": "Sindorim",
+   "STATION_NM_JPN": "シンドリム",
+   "STATION_NM_CHN": "新道林"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "233",
+   "STATION_NM": "대림",
+   "STATION_NM_ENG": "Daerim",
+   "STATION_NM_JPN": "テリム",
+   "STATION_NM_CHN": "大林(九老区厅)"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "227",
+   "STATION_NM": "낙성대",
+   "STATION_NM_ENG": "Nakseongdae",
+   "STATION_NM_JPN": "ナクソンデ",
+   "STATION_NM_CHN": "落星垈"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "232",
+   "STATION_NM": "구로디지털단지",
+   "STATION_NM_ENG": "Guro Digital Complex",
+   "STATION_NM_JPN": "クロ・デジタルダンジ",
+   "STATION_NM_CHN": "九老数码园区"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "226",
+   "STATION_NM": "사당",
+   "STATION_NM_ENG": "Sadang",
+   "STATION_NM_JPN": "サダン",
+   "STATION_NM_CHN": "舍堂"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "229",
+   "STATION_NM": "봉천",
+   "STATION_NM_ENG": "Bongcheon",
+   "STATION_NM_JPN": "ポンチョン",
+   "STATION_NM_CHN": "奉天"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "228",
+   "STATION_NM": "서울대입구",
+   "STATION_NM_ENG": "Seoul Nat`l Univ.",
+   "STATION_NM_JPN": "ソウルデイック",
+   "STATION_NM_CHN": "首尔大学(冠岳区厅)"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "212",
+   "STATION_NM": "건대입구",
+   "STATION_NM_ENG": "Konkuk Univ.",
+   "STATION_NM_JPN": "コンデイック",
+   "STATION_NM_CHN": "建国大学"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "225",
+   "STATION_NM": "방배",
+   "STATION_NM_ENG": "Bangbae",
+   "STATION_NM_JPN": "パンベ",
+   "STATION_NM_CHN": "方背"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "218",
+   "STATION_NM": "종합운동장",
+   "STATION_NM_ENG": "Sports Complex",
+   "STATION_NM_JPN": "チョンハブンドンジャン",
+   "STATION_NM_CHN": "综合运动场"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "219",
+   "STATION_NM": "삼성",
+   "STATION_NM_ENG": "Samseong",
+   "STATION_NM_JPN": "サムソン(三成)",
+   "STATION_NM_CHN": "三成(会展中心)"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "220",
+   "STATION_NM": "선릉",
+   "STATION_NM_ENG": "Seolleung",
+   "STATION_NM_JPN": "ソンルン",
+   "STATION_NM_CHN": "宣陵"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "203",
+   "STATION_NM": "을지로3가",
+   "STATION_NM_ENG": "Euljiro 3(sam)-ga",
+   "STATION_NM_JPN": "ウルチロサムガ",
+   "STATION_NM_CHN": "乙支路三街"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "231",
+   "STATION_NM": "신대방",
+   "STATION_NM_ENG": "Sindaebang",
+   "STATION_NM_JPN": "シンデバン",
+   "STATION_NM_CHN": "新大方"
+  },
+  {
+   "LINE_NUM": "02호선",
+   "FR_CODE": "213",
+   "STATION_NM": "구의",
+   "STATION_NM_ENG": "Guui",
+   "STATION_NM_JPN": "クイ",
+   "STATION_NM_CHN": "九宜"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "311",
+   "STATION_NM": "정발산",
+   "STATION_NM_ENG": "Jeongbalsan",
+   "STATION_NM_JPN": "鼎鉢山",
+   "STATION_NM_CHN": "鼎鉢山"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "315",
+   "STATION_NM": "화정",
+   "STATION_NM_ENG": "Hwajeong",
+   "STATION_NM_JPN": "花井",
+   "STATION_NM_CHN": "花井"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "345",
+   "STATION_NM": "대치",
+   "STATION_NM_ENG": "Daechi",
+   "STATION_NM_JPN": "テチ",
+   "STATION_NM_CHN": "大峙"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "309",
+   "STATION_NM": "대화",
+   "STATION_NM_ENG": "Daehwa",
+   "STATION_NM_JPN": "大化",
+   "STATION_NM_CHN": "大化"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "310",
+   "STATION_NM": "주엽",
+   "STATION_NM_ENG": "Juyeop",
+   "STATION_NM_JPN": "注葉",
+   "STATION_NM_CHN": "注葉"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "350",
+   "STATION_NM": "가락시장",
+   "STATION_NM_ENG": "Garak Market",
+   "STATION_NM_JPN": "カラク・シジャン",
+   "STATION_NM_CHN": "可乐市场"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "337",
+   "STATION_NM": "신사",
+   "STATION_NM_ENG": "Sinsa",
+   "STATION_NM_JPN": "シンサ",
+   "STATION_NM_CHN": "新沙"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "336",
+   "STATION_NM": "압구정",
+   "STATION_NM_ENG": "Apgujeong",
+   "STATION_NM_JPN": "アックジョン",
+   "STATION_NM_CHN": "狎鸥亭"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "318",
+   "STATION_NM": "삼송",
+   "STATION_NM_ENG": "Samsong",
+   "STATION_NM_JPN": "三松",
+   "STATION_NM_CHN": "三松"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "333",
+   "STATION_NM": "약수",
+   "STATION_NM_ENG": "Yaksu",
+   "STATION_NM_JPN": "ヤクス",
+   "STATION_NM_CHN": "药水"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "334",
+   "STATION_NM": "금호",
+   "STATION_NM_ENG": "Geumho",
+   "STATION_NM_JPN": "クムホ",
+   "STATION_NM_CHN": "金湖"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "339",
+   "STATION_NM": "고속터미널",
+   "STATION_NM_ENG": "Express Bus Terminal",
+   "STATION_NM_JPN": "コソクターミナル",
+   "STATION_NM_CHN": "高速巴士客运站"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "330",
+   "STATION_NM": "을지로3가",
+   "STATION_NM_ENG": "Euljiro 3(sam)-ga",
+   "STATION_NM_JPN": "ウルチロサムガ",
+   "STATION_NM_CHN": "乙支路三街"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "344",
+   "STATION_NM": "도곡",
+   "STATION_NM_ENG": "Dogok",
+   "STATION_NM_JPN": "トゴク",
+   "STATION_NM_CHN": "道谷"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "343",
+   "STATION_NM": "매봉",
+   "STATION_NM_ENG": "Maebong",
+   "STATION_NM_JPN": "メボン",
+   "STATION_NM_CHN": "梅峰"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "342",
+   "STATION_NM": "양재",
+   "STATION_NM_ENG": "Yangjae",
+   "STATION_NM_JPN": "ヤンジェ",
+   "STATION_NM_CHN": "良才(瑞草区厅)"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "329",
+   "STATION_NM": "종로3가",
+   "STATION_NM_ENG": "Jongno 3(sam)-ga",
+   "STATION_NM_JPN": "チョンノサムガ",
+   "STATION_NM_CHN": "钟路三街"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "349",
+   "STATION_NM": "수서",
+   "STATION_NM_ENG": "Suseo",
+   "STATION_NM_JPN": "スソ",
+   "STATION_NM_CHN": "水西"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "348",
+   "STATION_NM": "일원",
+   "STATION_NM_ENG": "Irwon",
+   "STATION_NM_JPN": "イルォン",
+   "STATION_NM_CHN": "逸院"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "316",
+   "STATION_NM": "원당",
+   "STATION_NM_ENG": "Wondang",
+   "STATION_NM_JPN": "元堂",
+   "STATION_NM_CHN": "元堂"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "347",
+   "STATION_NM": "대청",
+   "STATION_NM_ENG": "Daecheong",
+   "STATION_NM_JPN": "テチョン",
+   "STATION_NM_CHN": "大厅"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "335",
+   "STATION_NM": "옥수",
+   "STATION_NM_ENG": "Oksu",
+   "STATION_NM_JPN": "オクス",
+   "STATION_NM_CHN": "玉水"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "346",
+   "STATION_NM": "학여울",
+   "STATION_NM_ENG": "Hangnyeoul",
+   "STATION_NM_JPN": "ハンニョウル",
+   "STATION_NM_CHN": "鹤滩"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "317",
+   "STATION_NM": "원흥",
+   "STATION_NM_ENG": "Wonheung",
+   "STATION_NM_JPN": "ウォンフン",
+   "STATION_NM_CHN": "元興"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "341",
+   "STATION_NM": "남부터미널",
+   "STATION_NM_ENG": "Nambu Bus Terminal",
+   "STATION_NM_JPN": "ナンブターミナル",
+   "STATION_NM_CHN": "南部客运站"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "340",
+   "STATION_NM": "교대",
+   "STATION_NM_ENG": "Seoul Nat`l Univ. of Education",
+   "STATION_NM_JPN": "キョデ",
+   "STATION_NM_CHN": "首尔教育大学"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "328",
+   "STATION_NM": "안국",
+   "STATION_NM_ENG": "Anguk",
+   "STATION_NM_JPN": "アングク",
+   "STATION_NM_CHN": "安国"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "326",
+   "STATION_NM": "독립문",
+   "STATION_NM_ENG": "Dongnimmun",
+   "STATION_NM_JPN": "トンニンムン",
+   "STATION_NM_CHN": "独立门"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "325",
+   "STATION_NM": "무악재",
+   "STATION_NM_ENG": "Muakjae",
+   "STATION_NM_JPN": "ムアクチェ",
+   "STATION_NM_CHN": "毋岳岭"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "324",
+   "STATION_NM": "홍제",
+   "STATION_NM_ENG": "Hongje",
+   "STATION_NM_JPN": "ホンジェ",
+   "STATION_NM_CHN": "弘济"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "352",
+   "STATION_NM": "오금",
+   "STATION_NM_ENG": "Ogeum",
+   "STATION_NM_JPN": "オグム",
+   "STATION_NM_CHN": "梧琴"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "321",
+   "STATION_NM": "연신내",
+   "STATION_NM_ENG": "Yeonsinnae",
+   "STATION_NM_JPN": "ヨンシンネ",
+   "STATION_NM_CHN": "延新川"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "320",
+   "STATION_NM": "구파발",
+   "STATION_NM_ENG": "Gupabal",
+   "STATION_NM_JPN": "クパバル",
+   "STATION_NM_CHN": "旧把拨"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "319",
+   "STATION_NM": "지축",
+   "STATION_NM_ENG": "Jichuk",
+   "STATION_NM_JPN": "チチュク",
+   "STATION_NM_CHN": "纸杻"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "332",
+   "STATION_NM": "동대입구",
+   "STATION_NM_ENG": "Dongguk Univ.",
+   "STATION_NM_JPN": "トンデイック",
+   "STATION_NM_CHN": "东国大学"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "331",
+   "STATION_NM": "충무로",
+   "STATION_NM_ENG": "Chungmuro",
+   "STATION_NM_JPN": "チュンムロ",
+   "STATION_NM_CHN": "忠武路"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "338",
+   "STATION_NM": "잠원",
+   "STATION_NM_ENG": "Jamwon",
+   "STATION_NM_JPN": "チャムォン",
+   "STATION_NM_CHN": "蚕院"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "312",
+   "STATION_NM": "마두",
+   "STATION_NM_ENG": "Madu",
+   "STATION_NM_JPN": "馬頭",
+   "STATION_NM_CHN": "馬頭"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "323",
+   "STATION_NM": "녹번",
+   "STATION_NM_ENG": "Nokbeon",
+   "STATION_NM_JPN": "ノッポン",
+   "STATION_NM_CHN": "碌磻"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "322",
+   "STATION_NM": "불광",
+   "STATION_NM_ENG": "Bulgwang",
+   "STATION_NM_JPN": "プルグァン",
+   "STATION_NM_CHN": "佛光"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "327",
+   "STATION_NM": "경복궁",
+   "STATION_NM_ENG": "Gyeongbokgung",
+   "STATION_NM_JPN": "キョンボックン",
+   "STATION_NM_CHN": "景福宫(政府首尔厅舍)"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "313",
+   "STATION_NM": "백석",
+   "STATION_NM_ENG": "Baekseok",
+   "STATION_NM_JPN": "白石",
+   "STATION_NM_CHN": "白石"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "314",
+   "STATION_NM": "대곡",
+   "STATION_NM_ENG": "Daegok",
+   "STATION_NM_JPN": "大谷",
+   "STATION_NM_CHN": "大谷"
+  },
+  {
+   "LINE_NUM": "03호선",
+   "FR_CODE": "351",
+   "STATION_NM": "경찰병원",
+   "STATION_NM_ENG": "National Police Hospital",
+   "STATION_NM_JPN": "キョンチャル・ピョンウォン",
+   "STATION_NM_CHN": "警察医院"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "425",
+   "STATION_NM": "회현",
+   "STATION_NM_ENG": "Hoehyeon",
+   "STATION_NM_JPN": "フェヒョン",
+   "STATION_NM_CHN": "会贤(南大门市场)"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "456",
+   "STATION_NM": "오이도",
+   "STATION_NM_ENG": "Oido",
+   "STATION_NM_JPN": "オイド",
+   "STATION_NM_CHN": "乌耳岛"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "455",
+   "STATION_NM": "정왕",
+   "STATION_NM_ENG": "Jeongwang",
+   "STATION_NM_JPN": "チョンワン",
+   "STATION_NM_CHN": "正往"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "433",
+   "STATION_NM": "사당",
+   "STATION_NM_ENG": "Sadang",
+   "STATION_NM_JPN": "サダン",
+   "STATION_NM_CHN": "舍堂"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "434",
+   "STATION_NM": "남태령",
+   "STATION_NM_ENG": "Namtaeryeong",
+   "STATION_NM_JPN": "ナムテリョン",
+   "STATION_NM_CHN": "南泰岭"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "443",
+   "STATION_NM": "금정",
+   "STATION_NM_ENG": "Geumjeong",
+   "STATION_NM_JPN": "クムジョン",
+   "STATION_NM_CHN": "衿井"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "442",
+   "STATION_NM": "범계",
+   "STATION_NM_ENG": "Beomgye",
+   "STATION_NM_JPN": "ポムゲ",
+   "STATION_NM_CHN": "凡溪"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "441",
+   "STATION_NM": "평촌",
+   "STATION_NM_ENG": "Pyeongchon",
+   "STATION_NM_JPN": "ピョンチョン",
+   "STATION_NM_CHN": "坪村"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "440",
+   "STATION_NM": "인덕원",
+   "STATION_NM_ENG": "Indeogwon",
+   "STATION_NM_JPN": "インドグォン",
+   "STATION_NM_CHN": "仁德院"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "432",
+   "STATION_NM": "총신대입구",
+   "STATION_NM_ENG": "Chongshin Univ.",
+   "STATION_NM_JPN": "チョンシンデイック",
+   "STATION_NM_CHN": "总神大学"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "431",
+   "STATION_NM": "동작",
+   "STATION_NM_ENG": "Dongjak",
+   "STATION_NM_JPN": "トンジャク",
+   "STATION_NM_CHN": "铜雀(显忠院)"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "430",
+   "STATION_NM": "이촌",
+   "STATION_NM_ENG": "Ichon",
+   "STATION_NM_JPN": "イチョン",
+   "STATION_NM_CHN": "二村"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "429",
+   "STATION_NM": "신용산",
+   "STATION_NM_ENG": "Sinyongsan",
+   "STATION_NM_JPN": "シニョンサン",
+   "STATION_NM_CHN": "新龙山"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "405",
+   "STATION_NM": "진접",
+   "STATION_NM_ENG": "Jinjeop",
+   "STATION_NM_JPN": "チンジョプ",
+   "STATION_NM_CHN": "榛接"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "406",
+   "STATION_NM": "오남",
+   "STATION_NM_ENG": "Onam",
+   "STATION_NM_JPN": "オナム",
+   "STATION_NM_CHN": "梧南"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "408",
+   "STATION_NM": "별내별가람",
+   "STATION_NM_ENG": "Byeollae Byeolgaram",
+   "STATION_NM_JPN": "ピョルネビョルガラム",
+   "STATION_NM_CHN": "別內星江"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "409",
+   "STATION_NM": "불암산",
+   "STATION_NM_ENG": "Buramsan",
+   "STATION_NM_JPN": "プラムサン",
+   "STATION_NM_CHN": "佛岩山"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "435",
+   "STATION_NM": "선바위",
+   "STATION_NM_ENG": "Seonbawi",
+   "STATION_NM_JPN": "ソンバウィ",
+   "STATION_NM_CHN": "立岩"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "436",
+   "STATION_NM": "경마공원",
+   "STATION_NM_ENG": "Seoul Racecourse Park",
+   "STATION_NM_JPN": "キョンマゴンウォン",
+   "STATION_NM_CHN": "赛马公园"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "437",
+   "STATION_NM": "대공원",
+   "STATION_NM_ENG": "Seoul Grand Park",
+   "STATION_NM_JPN": "テゴンウォン",
+   "STATION_NM_CHN": "首尔大公园"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "438",
+   "STATION_NM": "과천",
+   "STATION_NM_ENG": "Gwacheon",
+   "STATION_NM_JPN": "クァチョン",
+   "STATION_NM_CHN": "果川"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "450",
+   "STATION_NM": "중앙",
+   "STATION_NM_ENG": "Jungang",
+   "STATION_NM_JPN": "チュンアン",
+   "STATION_NM_CHN": "中央"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "449",
+   "STATION_NM": "한대앞",
+   "STATION_NM_ENG": "Hanyang Univ. at Ansan",
+   "STATION_NM_JPN": "ハンデアプ",
+   "STATION_NM_CHN": "汉阳大学"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "448",
+   "STATION_NM": "상록수",
+   "STATION_NM_ENG": "Sangnoksu",
+   "STATION_NM_JPN": "サンロッス",
+   "STATION_NM_CHN": "常绿树"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "447",
+   "STATION_NM": "반월",
+   "STATION_NM_ENG": "Banwol",
+   "STATION_NM_JPN": "パヌォル",
+   "STATION_NM_CHN": "半月"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "410",
+   "STATION_NM": "상계",
+   "STATION_NM_ENG": "Sanggye",
+   "STATION_NM_JPN": "サンゲ",
+   "STATION_NM_CHN": "上溪"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "446",
+   "STATION_NM": "대야미",
+   "STATION_NM_ENG": "Daeyami",
+   "STATION_NM_JPN": "テヤミ",
+   "STATION_NM_CHN": "大夜味"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "439",
+   "STATION_NM": "정부과천청사",
+   "STATION_NM_ENG": "Government Complex Gwacheon",
+   "STATION_NM_JPN": "チョンブ・クァチョンチョンサ",
+   "STATION_NM_CHN": "政府果川厅舍"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "444",
+   "STATION_NM": "산본",
+   "STATION_NM_ENG": "Sanbon",
+   "STATION_NM_JPN": "サンボン",
+   "STATION_NM_CHN": "山本"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "411",
+   "STATION_NM": "노원",
+   "STATION_NM_ENG": "Nowon",
+   "STATION_NM_JPN": "ノウォン",
+   "STATION_NM_CHN": "芦原"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "412",
+   "STATION_NM": "창동",
+   "STATION_NM_ENG": "Chang-dong",
+   "STATION_NM_JPN": "チャンドン",
+   "STATION_NM_CHN": "仓洞"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "413",
+   "STATION_NM": "쌍문",
+   "STATION_NM_ENG": "Ssangmun",
+   "STATION_NM_JPN": "サンムン",
+   "STATION_NM_CHN": "双门"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "414",
+   "STATION_NM": "수유",
+   "STATION_NM_ENG": "Suyu",
+   "STATION_NM_JPN": "スユ",
+   "STATION_NM_CHN": "水逾(江北区厅)"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "415",
+   "STATION_NM": "미아",
+   "STATION_NM_ENG": "Mia",
+   "STATION_NM_JPN": "ミア",
+   "STATION_NM_CHN": "弥阿(首尔网络大学)"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "416",
+   "STATION_NM": "미아사거리",
+   "STATION_NM_ENG": "Miasageori",
+   "STATION_NM_JPN": "ミアサゴリ",
+   "STATION_NM_CHN": "弥阿十字路口"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "417",
+   "STATION_NM": "길음",
+   "STATION_NM_ENG": "Gireum",
+   "STATION_NM_JPN": "キルム",
+   "STATION_NM_CHN": "吉音"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "454",
+   "STATION_NM": "신길온천",
+   "STATION_NM_ENG": "Neunggil",
+   "STATION_NM_JPN": "シンギル・オンチョン",
+   "STATION_NM_CHN": "新吉温泉"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "445",
+   "STATION_NM": "수리산",
+   "STATION_NM_ENG": "Surisan",
+   "STATION_NM_JPN": "スリサン",
+   "STATION_NM_CHN": "修理山"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "453",
+   "STATION_NM": "안산",
+   "STATION_NM_ENG": "Ansan",
+   "STATION_NM_JPN": "アンサン",
+   "STATION_NM_CHN": "安山"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "452",
+   "STATION_NM": "초지",
+   "STATION_NM_ENG": "Choji",
+   "STATION_NM_JPN": "チョジ",
+   "STATION_NM_CHN": "草芝"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "451",
+   "STATION_NM": "고잔",
+   "STATION_NM_ENG": "Gojan",
+   "STATION_NM_JPN": "コジャン",
+   "STATION_NM_CHN": "古栈"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "428",
+   "STATION_NM": "삼각지",
+   "STATION_NM_ENG": "Samgakji",
+   "STATION_NM_JPN": "サムガクチ",
+   "STATION_NM_CHN": "三角地"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "418",
+   "STATION_NM": "성신여대입구",
+   "STATION_NM_ENG": "Sungshin Women`s Univ.",
+   "STATION_NM_JPN": "ソンシンヨデイック",
+   "STATION_NM_CHN": "诚信女子大学(敦岩)"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "419",
+   "STATION_NM": "한성대입구",
+   "STATION_NM_ENG": "Hansung Univ.",
+   "STATION_NM_JPN": "ハンソンデイック",
+   "STATION_NM_CHN": "汉城大学"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "420",
+   "STATION_NM": "혜화",
+   "STATION_NM_ENG": "Hyehwa",
+   "STATION_NM_JPN": "ヘファ",
+   "STATION_NM_CHN": "惠化"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "421",
+   "STATION_NM": "동대문",
+   "STATION_NM_ENG": "Dongdaemun",
+   "STATION_NM_JPN": "トンデムン",
+   "STATION_NM_CHN": "东大门"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "422",
+   "STATION_NM": "동대문역사문화공원",
+   "STATION_NM_ENG": "Dongdaemun History  Culture Park",
+   "STATION_NM_JPN": "トンデムンヨクサムンファゴンウォン",
+   "STATION_NM_CHN": "东大门历史文化公园"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "423",
+   "STATION_NM": "충무로",
+   "STATION_NM_ENG": "Chungmuro",
+   "STATION_NM_JPN": "チュンムロ",
+   "STATION_NM_CHN": "忠武路"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "424",
+   "STATION_NM": "명동",
+   "STATION_NM_ENG": "Myeong-dong",
+   "STATION_NM_JPN": "ミョンドン",
+   "STATION_NM_CHN": "明洞"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "426",
+   "STATION_NM": "서울역",
+   "STATION_NM_ENG": "Seoul Station",
+   "STATION_NM_JPN": "ソウルヨク",
+   "STATION_NM_CHN": "首尔站"
+  },
+  {
+   "LINE_NUM": "04호선",
+   "FR_CODE": "427",
+   "STATION_NM": "숙대입구",
+   "STATION_NM_ENG": "Sookmyung Women`s Univ.",
+   "STATION_NM_JPN": "スクテイック",
+   "STATION_NM_CHN": "淑明女子大学(葛月)"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "P550",
+   "STATION_NM": "올림픽공원",
+   "STATION_NM_ENG": "Olympic Park",
+   "STATION_NM_JPN": "オリンピックゴンウォン",
+   "STATION_NM_CHN": "奥林匹克公园"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "511",
+   "STATION_NM": "개화산",
+   "STATION_NM_ENG": "Gaehwasan",
+   "STATION_NM_JPN": "ケファサン",
+   "STATION_NM_CHN": "开花山"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "P549",
+   "STATION_NM": "둔촌동",
+   "STATION_NM_ENG": "Dunchon-dong",
+   "STATION_NM_JPN": "トゥンチョンドン",
+   "STATION_NM_CHN": "遁村洞"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "544",
+   "STATION_NM": "군자",
+   "STATION_NM_ENG": "Gunja",
+   "STATION_NM_JPN": "クンジャ",
+   "STATION_NM_CHN": "君子"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "545",
+   "STATION_NM": "아차산",
+   "STATION_NM_ENG": "Achasan",
+   "STATION_NM_JPN": "アチャサン",
+   "STATION_NM_CHN": "峨嵯山"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "522",
+   "STATION_NM": "양평",
+   "STATION_NM_ENG": "Yangpyeong",
+   "STATION_NM_JPN": "ヤンピョン",
+   "STATION_NM_CHN": "杨坪"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "521",
+   "STATION_NM": "오목교",
+   "STATION_NM_ENG": "Omokgyo",
+   "STATION_NM_JPN": "オモッキョ",
+   "STATION_NM_CHN": "梧木桥"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "520",
+   "STATION_NM": "목동",
+   "STATION_NM_ENG": "Mok-dong",
+   "STATION_NM_JPN": "モクトン",
+   "STATION_NM_CHN": "木洞"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "540",
+   "STATION_NM": "왕십리",
+   "STATION_NM_ENG": "Wangsimni",
+   "STATION_NM_JPN": "ワンシムニ",
+   "STATION_NM_CHN": "往十里"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "P554",
+   "STATION_NM": "거여",
+   "STATION_NM_ENG": "Geoyeo",
+   "STATION_NM_JPN": "コヨ",
+   "STATION_NM_CHN": "巨余"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "512",
+   "STATION_NM": "김포공항",
+   "STATION_NM_ENG": "Gimpo Intl. Airport",
+   "STATION_NM_JPN": "キンポゴンハン",
+   "STATION_NM_CHN": "金浦机场"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "513",
+   "STATION_NM": "송정",
+   "STATION_NM_ENG": "Songjeong",
+   "STATION_NM_JPN": "ソンジョン",
+   "STATION_NM_CHN": "松亭"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "550",
+   "STATION_NM": "굽은다리",
+   "STATION_NM_ENG": "Gubeundari",
+   "STATION_NM_JPN": "クブンダリ",
+   "STATION_NM_CHN": "曲桥"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "551",
+   "STATION_NM": "명일",
+   "STATION_NM_ENG": "Myeongil",
+   "STATION_NM_JPN": "ミョンイル",
+   "STATION_NM_CHN": "明逸"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "552",
+   "STATION_NM": "고덕",
+   "STATION_NM_ENG": "Godeok",
+   "STATION_NM_JPN": "コドク",
+   "STATION_NM_CHN": "高德"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "549",
+   "STATION_NM": "길동",
+   "STATION_NM_ENG": "Gil-dong",
+   "STATION_NM_JPN": "キルトン",
+   "STATION_NM_CHN": "吉洞"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "547",
+   "STATION_NM": "천호",
+   "STATION_NM_ENG": "Cheonho",
+   "STATION_NM_JPN": "チョンホ",
+   "STATION_NM_CHN": "千戶"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "542",
+   "STATION_NM": "답십리",
+   "STATION_NM_ENG": "Dapsimni",
+   "STATION_NM_JPN": "タプシムニ",
+   "STATION_NM_CHN": "踏十里"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "546",
+   "STATION_NM": "광나루",
+   "STATION_NM_ENG": "Gwangnaru",
+   "STATION_NM_JPN": "クァンナル",
+   "STATION_NM_CHN": "广渡口"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "553",
+   "STATION_NM": "상일동",
+   "STATION_NM_ENG": "Sangil-dong",
+   "STATION_NM_JPN": "サンイルトン",
+   "STATION_NM_CHN": "上一洞"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "541",
+   "STATION_NM": "마장",
+   "STATION_NM_ENG": "Majang",
+   "STATION_NM_JPN": "マジャン",
+   "STATION_NM_CHN": "马场"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "538",
+   "STATION_NM": "신금호",
+   "STATION_NM_ENG": "Singeumho",
+   "STATION_NM_JPN": "シングムホ",
+   "STATION_NM_CHN": "新金湖"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "P555",
+   "STATION_NM": "마천",
+   "STATION_NM_ENG": "Macheon",
+   "STATION_NM_JPN": "マチョン",
+   "STATION_NM_CHN": "马川"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "554",
+   "STATION_NM": "강일",
+   "STATION_NM_ENG": "Gangil",
+   "STATION_NM_JPN": "カンイル",
+   "STATION_NM_CHN": "江一"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "558",
+   "STATION_NM": "하남검단산",
+   "STATION_NM_ENG": "Hanam Geomdansan",
+   "STATION_NM_JPN": "ハナムゴムダンサン",
+   "STATION_NM_CHN": "河南黔丹山"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "514",
+   "STATION_NM": "마곡",
+   "STATION_NM_ENG": "Magok",
+   "STATION_NM_JPN": "マゴク",
+   "STATION_NM_CHN": "麻谷"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "515",
+   "STATION_NM": "발산",
+   "STATION_NM_ENG": "Balsan",
+   "STATION_NM_JPN": "パルサン",
+   "STATION_NM_CHN": "钵山"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "516",
+   "STATION_NM": "우장산",
+   "STATION_NM_ENG": "Ujangsan",
+   "STATION_NM_JPN": "ウジャンサン",
+   "STATION_NM_CHN": "雨装山"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "518",
+   "STATION_NM": "까치산",
+   "STATION_NM_ENG": "Kkachisan",
+   "STATION_NM_JPN": "カチサン",
+   "STATION_NM_CHN": "喜鹊山"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "519",
+   "STATION_NM": "신정",
+   "STATION_NM_ENG": "Sinjeong",
+   "STATION_NM_JPN": "シンジョン",
+   "STATION_NM_CHN": "新亭"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "525",
+   "STATION_NM": "신길",
+   "STATION_NM_ENG": "Singil",
+   "STATION_NM_JPN": "シンギル",
+   "STATION_NM_CHN": "新吉"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "535",
+   "STATION_NM": "을지로4가",
+   "STATION_NM_ENG": "Euljiro 4(sa)-ga",
+   "STATION_NM_JPN": "ウルチロサガ",
+   "STATION_NM_CHN": "乙支路四街"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "537",
+   "STATION_NM": "청구",
+   "STATION_NM_ENG": "Cheonggu",
+   "STATION_NM_JPN": "チョング",
+   "STATION_NM_CHN": "青丘"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "536",
+   "STATION_NM": "동대문역사문화공원",
+   "STATION_NM_ENG": "Dongdaemun History  Culture Park",
+   "STATION_NM_JPN": "トンデムンヨクサムンファゴンウォン",
+   "STATION_NM_CHN": "东大门历史文化公园"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "533",
+   "STATION_NM": "광화문",
+   "STATION_NM_ENG": "Gwanghwamun",
+   "STATION_NM_JPN": "クァンファムン",
+   "STATION_NM_CHN": "光化门"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "532",
+   "STATION_NM": "서대문",
+   "STATION_NM_ENG": "Seodaemun",
+   "STATION_NM_JPN": "ソデムン",
+   "STATION_NM_CHN": "西大门"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "531",
+   "STATION_NM": "충정로",
+   "STATION_NM_ENG": "Chungjeongno",
+   "STATION_NM_JPN": "チュンジョンノ",
+   "STATION_NM_CHN": "忠正路"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "530",
+   "STATION_NM": "애오개",
+   "STATION_NM_ENG": "Aeogae",
+   "STATION_NM_JPN": "エオゲ",
+   "STATION_NM_CHN": "儿岭"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "529",
+   "STATION_NM": "공덕",
+   "STATION_NM_ENG": "Gongdeok",
+   "STATION_NM_JPN": "コンドク",
+   "STATION_NM_CHN": "孔德"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "548",
+   "STATION_NM": "강동",
+   "STATION_NM_ENG": "Gangdong",
+   "STATION_NM_JPN": "カンドン",
+   "STATION_NM_CHN": "江东"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "534",
+   "STATION_NM": "종로3가",
+   "STATION_NM_ENG": "Jongno 3(sam)-ga",
+   "STATION_NM_JPN": "チョンノサムガ",
+   "STATION_NM_CHN": "钟路三街"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "528",
+   "STATION_NM": "마포",
+   "STATION_NM_ENG": "Mapo",
+   "STATION_NM_JPN": "マポ",
+   "STATION_NM_CHN": "麻浦"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "526",
+   "STATION_NM": "여의도",
+   "STATION_NM_ENG": "Yeouido",
+   "STATION_NM_JPN": "ヨイド",
+   "STATION_NM_CHN": "汝矣岛"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "524",
+   "STATION_NM": "영등포시장",
+   "STATION_NM_ENG": "Yeongdeungpo Market",
+   "STATION_NM_JPN": "ヨンドゥンポシジャン",
+   "STATION_NM_CHN": "永登浦市场"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "523",
+   "STATION_NM": "영등포구청",
+   "STATION_NM_ENG": "Yeongdeungpo-gu Office",
+   "STATION_NM_JPN": "ヨンドゥンポグチョン",
+   "STATION_NM_CHN": "永登浦区厅"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "510",
+   "STATION_NM": "방화",
+   "STATION_NM_ENG": "Banghwa",
+   "STATION_NM_JPN": "パンファ",
+   "STATION_NM_CHN": "傍花"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "543",
+   "STATION_NM": "장한평",
+   "STATION_NM_ENG": "Janghanpyeong",
+   "STATION_NM_JPN": "チャンハンピョン",
+   "STATION_NM_CHN": "长汉坪"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "517",
+   "STATION_NM": "화곡",
+   "STATION_NM_ENG": "Hwagok",
+   "STATION_NM_JPN": "ファゴク",
+   "STATION_NM_CHN": "禾谷"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "539",
+   "STATION_NM": "행당",
+   "STATION_NM_ENG": "Haengdang",
+   "STATION_NM_JPN": "ヘンダン",
+   "STATION_NM_CHN": "杏堂"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "P553",
+   "STATION_NM": "개롱",
+   "STATION_NM_ENG": "Gaerong",
+   "STATION_NM_JPN": "ケロン",
+   "STATION_NM_CHN": "开笼"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "P552",
+   "STATION_NM": "오금",
+   "STATION_NM_ENG": "Ogeum",
+   "STATION_NM_JPN": "オグム",
+   "STATION_NM_CHN": "梧琴"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "527",
+   "STATION_NM": "여의나루",
+   "STATION_NM_ENG": "Yeouinaru",
+   "STATION_NM_JPN": "ヨイナル",
+   "STATION_NM_CHN": "汝矣渡口"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "557",
+   "STATION_NM": "하남시청",
+   "STATION_NM_ENG": "Hanam City Hall",
+   "STATION_NM_JPN": "ハナムシチョン",
+   "STATION_NM_CHN": "河南市厅"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "556",
+   "STATION_NM": "하남풍산",
+   "STATION_NM_ENG": "Hanam Pungsan",
+   "STATION_NM_JPN": "ハナンプンサン",
+   "STATION_NM_CHN": "河南丰山"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "555",
+   "STATION_NM": "미사",
+   "STATION_NM_ENG": "Misa",
+   "STATION_NM_JPN": "ミサ",
+   "STATION_NM_CHN": "渼沙"
+  },
+  {
+   "LINE_NUM": "05호선",
+   "FR_CODE": "P551",
+   "STATION_NM": "방이",
+   "STATION_NM_ENG": "Bangi",
+   "STATION_NM_JPN": "パンイ",
+   "STATION_NM_CHN": "芳荑"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "619",
+   "STATION_NM": "월드컵경기장",
+   "STATION_NM_ENG": "World Cup Stadium",
+   "STATION_NM_JPN": "ワールドカップ・キョンギジャン",
+   "STATION_NM_CHN": "世界杯体育场"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "610",
+   "STATION_NM": "응암",
+   "STATION_NM_ENG": "Eungam",
+   "STATION_NM_JPN": "ウンアム",
+   "STATION_NM_CHN": "鹰岩"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "622",
+   "STATION_NM": "합정",
+   "STATION_NM_ENG": "Hapjeong",
+   "STATION_NM_JPN": "ハプチョン",
+   "STATION_NM_CHN": "合井"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "612",
+   "STATION_NM": "불광",
+   "STATION_NM_ENG": "Bulgwang",
+   "STATION_NM_JPN": "プルグァン",
+   "STATION_NM_CHN": "佛光"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "613",
+   "STATION_NM": "독바위",
+   "STATION_NM_ENG": "Dokbawi",
+   "STATION_NM_JPN": "トッパウィ",
+   "STATION_NM_CHN": "瓮岩"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "616",
+   "STATION_NM": "새절",
+   "STATION_NM_ENG": "Saejeol",
+   "STATION_NM_JPN": "セジョル",
+   "STATION_NM_CHN": "赛折"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "617",
+   "STATION_NM": "증산",
+   "STATION_NM_ENG": "Jeungsan",
+   "STATION_NM_JPN": "チュンサン",
+   "STATION_NM_CHN": "缯山"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "618",
+   "STATION_NM": "디지털미디어시티",
+   "STATION_NM_ENG": "Digital Media City",
+   "STATION_NM_JPN": "デジタルメディアシティ",
+   "STATION_NM_CHN": "数码媒体城"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "621",
+   "STATION_NM": "망원",
+   "STATION_NM_ENG": "Mangwon",
+   "STATION_NM_JPN": "マンウォン",
+   "STATION_NM_CHN": "望远"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "623",
+   "STATION_NM": "상수",
+   "STATION_NM_ENG": "Sangsu",
+   "STATION_NM_JPN": "サンス",
+   "STATION_NM_CHN": "上水"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "624",
+   "STATION_NM": "광흥창",
+   "STATION_NM_ENG": "Gwangheungchang",
+   "STATION_NM_JPN": "クァンフンチャン",
+   "STATION_NM_CHN": "广兴仓"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "627",
+   "STATION_NM": "효창공원앞",
+   "STATION_NM_ENG": "Hyochang park",
+   "STATION_NM_JPN": "ヒョチャンゴンウォンアプ",
+   "STATION_NM_CHN": "孝昌公园"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "628",
+   "STATION_NM": "삼각지",
+   "STATION_NM_ENG": "Samgakji",
+   "STATION_NM_JPN": "サムガクチ",
+   "STATION_NM_CHN": "三角地"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "629",
+   "STATION_NM": "녹사평",
+   "STATION_NM_ENG": "Noksapyeong",
+   "STATION_NM_JPN": "ノッサピョン",
+   "STATION_NM_CHN": "绿莎坪"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "630",
+   "STATION_NM": "이태원",
+   "STATION_NM_ENG": "Itaewon",
+   "STATION_NM_JPN": "イテウォン",
+   "STATION_NM_CHN": "梨泰院"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "631",
+   "STATION_NM": "한강진",
+   "STATION_NM_ENG": "Hangangjin",
+   "STATION_NM_JPN": "ハンガンジン",
+   "STATION_NM_CHN": "汉江镇"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "632",
+   "STATION_NM": "버티고개",
+   "STATION_NM_ENG": "Beotigogae",
+   "STATION_NM_JPN": "ポティゴゲ",
+   "STATION_NM_CHN": "波堤岭"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "644",
+   "STATION_NM": "석계",
+   "STATION_NM_ENG": "Seokgye",
+   "STATION_NM_JPN": "ソッケ",
+   "STATION_NM_CHN": "石溪"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "645",
+   "STATION_NM": "태릉입구",
+   "STATION_NM_ENG": "Taereung",
+   "STATION_NM_JPN": "テルンイック",
+   "STATION_NM_CHN": "泰陵"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "648",
+   "STATION_NM": "신내",
+   "STATION_NM_ENG": "Sinnae",
+   "STATION_NM_JPN": "シンネ",
+   "STATION_NM_CHN": "新內"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "640",
+   "STATION_NM": "고려대",
+   "STATION_NM_ENG": "Korea Univ.",
+   "STATION_NM_JPN": "コリョデ",
+   "STATION_NM_CHN": "高丽大学"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "641",
+   "STATION_NM": "월곡",
+   "STATION_NM_ENG": "Wolgok",
+   "STATION_NM_JPN": "ウォルゴク",
+   "STATION_NM_CHN": "月谷"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "646",
+   "STATION_NM": "화랑대",
+   "STATION_NM_ENG": "Hwarangdae",
+   "STATION_NM_JPN": "ファランデ",
+   "STATION_NM_CHN": "花郞台"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "647",
+   "STATION_NM": "봉화산",
+   "STATION_NM_ENG": "Bonghwasan",
+   "STATION_NM_JPN": "ポンファサン",
+   "STATION_NM_CHN": "烽火山"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "614",
+   "STATION_NM": "연신내",
+   "STATION_NM_ENG": "Yeonsinnae",
+   "STATION_NM_JPN": "ヨンシンネ",
+   "STATION_NM_CHN": "延新川"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "615",
+   "STATION_NM": "구산",
+   "STATION_NM_ENG": "Gusan",
+   "STATION_NM_JPN": "クサン",
+   "STATION_NM_CHN": "龟山"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "633",
+   "STATION_NM": "약수",
+   "STATION_NM_ENG": "Yaksu",
+   "STATION_NM_JPN": "ヤッス",
+   "STATION_NM_CHN": "药水"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "634",
+   "STATION_NM": "청구",
+   "STATION_NM_ENG": "Cheonggu",
+   "STATION_NM_JPN": "チョング",
+   "STATION_NM_CHN": "青丘"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "635",
+   "STATION_NM": "신당",
+   "STATION_NM_ENG": "Sindang",
+   "STATION_NM_JPN": "シンダン",
+   "STATION_NM_CHN": "新堂"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "636",
+   "STATION_NM": "동묘앞",
+   "STATION_NM_ENG": "Dongmyo",
+   "STATION_NM_JPN": "トンミョアプ",
+   "STATION_NM_CHN": "东庙"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "637",
+   "STATION_NM": "창신",
+   "STATION_NM_ENG": "Changsin",
+   "STATION_NM_JPN": "チャンシン",
+   "STATION_NM_CHN": "昌信"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "638",
+   "STATION_NM": "보문",
+   "STATION_NM_ENG": "Bomun",
+   "STATION_NM_JPN": "ポムン",
+   "STATION_NM_CHN": "普门"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "639",
+   "STATION_NM": "안암",
+   "STATION_NM_ENG": "Anam",
+   "STATION_NM_JPN": "アナム",
+   "STATION_NM_CHN": "安岩"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "642",
+   "STATION_NM": "상월곡",
+   "STATION_NM_ENG": "Sangwolgok",
+   "STATION_NM_JPN": "サンウォルゴク",
+   "STATION_NM_CHN": "上月谷"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "643",
+   "STATION_NM": "돌곶이",
+   "STATION_NM_ENG": "Dolgoji",
+   "STATION_NM_JPN": "トルゴジ",
+   "STATION_NM_CHN": "石串"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "620",
+   "STATION_NM": "마포구청",
+   "STATION_NM_ENG": "Mapo-gu Office",
+   "STATION_NM_JPN": "マポグチョン",
+   "STATION_NM_CHN": "麻浦区厅"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "625",
+   "STATION_NM": "대흥",
+   "STATION_NM_ENG": "Daeheung",
+   "STATION_NM_JPN": "テフン",
+   "STATION_NM_CHN": "大兴"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "626",
+   "STATION_NM": "공덕",
+   "STATION_NM_ENG": "Gongdeok",
+   "STATION_NM_JPN": "コンドク",
+   "STATION_NM_CHN": "孔德"
+  },
+  {
+   "LINE_NUM": "06호선",
+   "FR_CODE": "611",
+   "STATION_NM": "역촌",
+   "STATION_NM_ENG": "Yeokchon",
+   "STATION_NM_JPN": "ヨクチョン",
+   "STATION_NM_CHN": "驿村"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "710",
+   "STATION_NM": "도봉산",
+   "STATION_NM_ENG": "Dobongsan",
+   "STATION_NM_JPN": "トボンサン",
+   "STATION_NM_CHN": "道峰山"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "721",
+   "STATION_NM": "면목",
+   "STATION_NM_ENG": "Myeonmok",
+   "STATION_NM_JPN": "ミョンモク",
+   "STATION_NM_CHN": "面牧"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "722",
+   "STATION_NM": "사가정",
+   "STATION_NM_ENG": "Sagajeong",
+   "STATION_NM_JPN": "サガジョン",
+   "STATION_NM_CHN": "四佳亭"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "723",
+   "STATION_NM": "용마산",
+   "STATION_NM_ENG": "Yongmasan",
+   "STATION_NM_JPN": "ヨンマサン",
+   "STATION_NM_CHN": "龙马山"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "724",
+   "STATION_NM": "중곡",
+   "STATION_NM_ENG": "Junggok",
+   "STATION_NM_JPN": "チュンゴク",
+   "STATION_NM_CHN": "中谷"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "726",
+   "STATION_NM": "어린이대공원",
+   "STATION_NM_ENG": "Children's Grand Park",
+   "STATION_NM_JPN": "オリニ・テゴンウォン",
+   "STATION_NM_CHN": "儿童大公园"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "752",
+   "STATION_NM": "부천종합운동장",
+   "STATION_NM_ENG": "Bucheon Stadium",
+   "STATION_NM_JPN": "プチョンジョンハブンドンジャン",
+   "STATION_NM_CHN": "富川综合运动场"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "740",
+   "STATION_NM": "장승배기",
+   "STATION_NM_ENG": "Jangseungbaegi",
+   "STATION_NM_JPN": "チャンスンベギ",
+   "STATION_NM_CHN": "长丞拜基"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "733",
+   "STATION_NM": "반포",
+   "STATION_NM_ENG": "Banpo",
+   "STATION_NM_JPN": "パンポ",
+   "STATION_NM_CHN": "盘浦"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "745",
+   "STATION_NM": "남구로",
+   "STATION_NM_ENG": "Namguro",
+   "STATION_NM_JPN": "ナムグロ",
+   "STATION_NM_CHN": "南九老"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "709",
+   "STATION_NM": "장암",
+   "STATION_NM_ENG": "Jangam",
+   "STATION_NM_JPN": "チャンアム",
+   "STATION_NM_CHN": "长岩"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "739",
+   "STATION_NM": "상도",
+   "STATION_NM_ENG": "Sangdo",
+   "STATION_NM_JPN": "サンド",
+   "STATION_NM_CHN": "上道"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "738",
+   "STATION_NM": "숭실대입구",
+   "STATION_NM_ENG": "Soongsil Univ.",
+   "STATION_NM_JPN": "スンシルデイック",
+   "STATION_NM_CHN": "崇实大学(赛毗岭)"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "720",
+   "STATION_NM": "상봉",
+   "STATION_NM_ENG": "Sangbong",
+   "STATION_NM_JPN": "サンボン",
+   "STATION_NM_CHN": "上凤(市外巴士客运站)"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "719",
+   "STATION_NM": "중화",
+   "STATION_NM_ENG": "Junghwa",
+   "STATION_NM_JPN": "チュンファ",
+   "STATION_NM_CHN": "中和"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "718",
+   "STATION_NM": "먹골",
+   "STATION_NM_ENG": "Meokgol",
+   "STATION_NM_JPN": "モッコル",
+   "STATION_NM_CHN": "墨谷"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "717",
+   "STATION_NM": "태릉입구",
+   "STATION_NM_ENG": "Taereung",
+   "STATION_NM_JPN": "テルンイック",
+   "STATION_NM_CHN": "泰陵"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "716",
+   "STATION_NM": "공릉",
+   "STATION_NM_ENG": "Gongneung",
+   "STATION_NM_JPN": "コンヌン",
+   "STATION_NM_CHN": "孔陵"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "715",
+   "STATION_NM": "하계",
+   "STATION_NM_ENG": "Hagye",
+   "STATION_NM_JPN": "ハゲ",
+   "STATION_NM_CHN": "下溪"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "712",
+   "STATION_NM": "마들",
+   "STATION_NM_ENG": "Madeul",
+   "STATION_NM_JPN": "マドゥル",
+   "STATION_NM_CHN": "马得"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "759",
+   "STATION_NM": "부평구청",
+   "STATION_NM_ENG": "Bupyeong-gu Office",
+   "STATION_NM_JPN": "プピョングチョン",
+   "STATION_NM_CHN": "富平区厅"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "750",
+   "STATION_NM": "온수",
+   "STATION_NM_ENG": "Onsu",
+   "STATION_NM_JPN": "オンス",
+   "STATION_NM_CHN": "温水"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "725",
+   "STATION_NM": "군자",
+   "STATION_NM_ENG": "Gunja",
+   "STATION_NM_JPN": "クンジャ",
+   "STATION_NM_CHN": "君子"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "747",
+   "STATION_NM": "철산",
+   "STATION_NM_ENG": "Cheolsan",
+   "STATION_NM_JPN": "チョルサン",
+   "STATION_NM_CHN": "铁山"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "746",
+   "STATION_NM": "가산디지털단지",
+   "STATION_NM_ENG": "Gasan Digital Complex",
+   "STATION_NM_JPN": "カサン・デジタルダンジ",
+   "STATION_NM_CHN": "加山数码园区"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "711",
+   "STATION_NM": "수락산",
+   "STATION_NM_ENG": "Suraksan",
+   "STATION_NM_JPN": "スラッサン",
+   "STATION_NM_CHN": "水落山"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "734",
+   "STATION_NM": "고속터미널",
+   "STATION_NM_ENG": "Express Bus Terminal",
+   "STATION_NM_JPN": "コソクターミナル",
+   "STATION_NM_CHN": "高速巴士客运站"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "735",
+   "STATION_NM": "내방",
+   "STATION_NM_ENG": "Naebang",
+   "STATION_NM_JPN": "ネバン",
+   "STATION_NM_CHN": "內方"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "736",
+   "STATION_NM": "이수",
+   "STATION_NM_ENG": "Isu",
+   "STATION_NM_JPN": "イス",
+   "STATION_NM_CHN": "梨水"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "741",
+   "STATION_NM": "신대방삼거리",
+   "STATION_NM_ENG": "Sindaebangsamgeori",
+   "STATION_NM_JPN": "シンデバンサムゴリ",
+   "STATION_NM_CHN": "新大方丁字路口"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "749",
+   "STATION_NM": "천왕",
+   "STATION_NM_ENG": "Cheonwang",
+   "STATION_NM_JPN": "チョヌァン",
+   "STATION_NM_CHN": "天旺"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "748",
+   "STATION_NM": "광명사거리",
+   "STATION_NM_ENG": "Gwangmyeongsageori",
+   "STATION_NM_JPN": "クァンミョンサゴリ",
+   "STATION_NM_CHN": "光明十字路口"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "737",
+   "STATION_NM": "남성",
+   "STATION_NM_ENG": "Namseong",
+   "STATION_NM_JPN": "ナムソン",
+   "STATION_NM_CHN": "南城"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "742",
+   "STATION_NM": "보라매",
+   "STATION_NM_ENG": "Boramae",
+   "STATION_NM_JPN": "ポラメ",
+   "STATION_NM_CHN": "波拉美"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "754",
+   "STATION_NM": "신중동",
+   "STATION_NM_ENG": "Sinjung-dong",
+   "STATION_NM_JPN": "シンジュンドン",
+   "STATION_NM_CHN": "新中洞"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "714",
+   "STATION_NM": "중계",
+   "STATION_NM_ENG": "Junggye",
+   "STATION_NM_JPN": "チュンゲ",
+   "STATION_NM_CHN": "中溪"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "713",
+   "STATION_NM": "노원",
+   "STATION_NM_ENG": "Nowon",
+   "STATION_NM_JPN": "ノウォン",
+   "STATION_NM_CHN": "芦原"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "732",
+   "STATION_NM": "논현",
+   "STATION_NM_ENG": "Nonhyeon",
+   "STATION_NM_JPN": "ノンヒョン",
+   "STATION_NM_CHN": "论岘"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "731",
+   "STATION_NM": "학동",
+   "STATION_NM_ENG": "Hak-dong",
+   "STATION_NM_JPN": "ハクトン",
+   "STATION_NM_CHN": "鹤洞"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "730",
+   "STATION_NM": "강남구청",
+   "STATION_NM_ENG": "Gangnam-gu Office",
+   "STATION_NM_JPN": "カンナムグチョン",
+   "STATION_NM_CHN": "江南区厅"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "729",
+   "STATION_NM": "청담",
+   "STATION_NM_ENG": "Cheongdam",
+   "STATION_NM_JPN": "チョンダム",
+   "STATION_NM_CHN": "清潭"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "728",
+   "STATION_NM": "자양",
+   "STATION_NM_ENG": "Jayang",
+   "STATION_NM_JPN": "チャヤン",
+   "STATION_NM_CHN": "紫阳"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "727",
+   "STATION_NM": "건대입구",
+   "STATION_NM_ENG": "Konkuk Univ.",
+   "STATION_NM_JPN": "コンデイック",
+   "STATION_NM_CHN": "建国大学"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "743",
+   "STATION_NM": "신풍",
+   "STATION_NM_ENG": "Sinpung",
+   "STATION_NM_JPN": "シンプン",
+   "STATION_NM_CHN": "新丰"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "744",
+   "STATION_NM": "대림",
+   "STATION_NM_ENG": "Daerim",
+   "STATION_NM_JPN": "テリム",
+   "STATION_NM_CHN": "大林"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "761",
+   "STATION_NM": "석남",
+   "STATION_NM_ENG": "Seongnam",
+   "STATION_NM_JPN": "石南",
+   "STATION_NM_CHN": "石南"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "760",
+   "STATION_NM": "산곡",
+   "STATION_NM_ENG": "Sangok",
+   "STATION_NM_JPN": "サンゴク",
+   "STATION_NM_CHN": "山谷"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "758",
+   "STATION_NM": "굴포천",
+   "STATION_NM_ENG": "Gulpocheon",
+   "STATION_NM_JPN": "クルポチョン",
+   "STATION_NM_CHN": "掘浦川"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "757",
+   "STATION_NM": "삼산체육관",
+   "STATION_NM_ENG": "Samsan Gymnasium",
+   "STATION_NM_JPN": "サムサン・チェユックァン",
+   "STATION_NM_CHN": "三山体育馆"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "756",
+   "STATION_NM": "상동",
+   "STATION_NM_ENG": "Sang-dong",
+   "STATION_NM_JPN": "サンドン",
+   "STATION_NM_CHN": "上洞"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "751",
+   "STATION_NM": "까치울",
+   "STATION_NM_ENG": "Kkachiul",
+   "STATION_NM_JPN": "カチウル",
+   "STATION_NM_CHN": "喜鹊屋"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "755",
+   "STATION_NM": "부천시청",
+   "STATION_NM_ENG": "Bucheon City Hall",
+   "STATION_NM_JPN": "プチョンシチョン",
+   "STATION_NM_CHN": "富川市厅"
+  },
+  {
+   "LINE_NUM": "07호선",
+   "FR_CODE": "753",
+   "STATION_NM": "춘의",
+   "STATION_NM_ENG": "Chunui",
+   "STATION_NM_JPN": "チュニ",
+   "STATION_NM_CHN": "春衣"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "820",
+   "STATION_NM": "복정",
+   "STATION_NM_ENG": "Bokjeong",
+   "STATION_NM_JPN": "ポクチョン",
+   "STATION_NM_CHN": "福井"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "821",
+   "STATION_NM": "남위례",
+   "STATION_NM_ENG": "Namwirye",
+   "STATION_NM_JPN": "ナムィレ",
+   "STATION_NM_CHN": "南慰礼"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "818",
+   "STATION_NM": "문정",
+   "STATION_NM_ENG": "Munjeong",
+   "STATION_NM_JPN": "ムンジョン",
+   "STATION_NM_CHN": "文井"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "816",
+   "STATION_NM": "송파",
+   "STATION_NM_ENG": "Songpa",
+   "STATION_NM_JPN": "ソンパ",
+   "STATION_NM_CHN": "松坡"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "808",
+   "STATION_NM": "장자호수공원",
+   "STATION_NM_ENG": "Jangja Lake Park",
+   "STATION_NM_JPN": "チャンジャホスゴンウォン",
+   "STATION_NM_CHN": "长者湖水公园"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "817",
+   "STATION_NM": "가락시장",
+   "STATION_NM_ENG": "Garak Market",
+   "STATION_NM_JPN": "カラク・シジャン",
+   "STATION_NM_CHN": "可乐市场"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "819",
+   "STATION_NM": "장지",
+   "STATION_NM_ENG": "Jangji",
+   "STATION_NM_JPN": "チャンジ",
+   "STATION_NM_CHN": "长旨"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "806",
+   "STATION_NM": "동구릉",
+   "STATION_NM_ENG": "Donggureung",
+   "STATION_NM_JPN": "トングルン",
+   "STATION_NM_CHN": "东九陵"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "807",
+   "STATION_NM": "구리",
+   "STATION_NM_ENG": "Guri",
+   "STATION_NM_JPN": "クリ",
+   "STATION_NM_CHN": "九里"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "805",
+   "STATION_NM": "다산",
+   "STATION_NM_ENG": "Dasan",
+   "STATION_NM_JPN": "タサン",
+   "STATION_NM_CHN": "茶山"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "804",
+   "STATION_NM": "별내",
+   "STATION_NM_ENG": "Byeollae",
+   "STATION_NM_JPN": "ピョルネ",
+   "STATION_NM_CHN": "別內"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "814",
+   "STATION_NM": "잠실",
+   "STATION_NM_ENG": "Jamsil",
+   "STATION_NM_JPN": "チャムシル",
+   "STATION_NM_CHN": "蚕室"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "813",
+   "STATION_NM": "몽촌토성",
+   "STATION_NM_ENG": "Mongchontoseong",
+   "STATION_NM_JPN": "モンチョントソン",
+   "STATION_NM_CHN": "梦村土城"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "812",
+   "STATION_NM": "강동구청",
+   "STATION_NM_ENG": "Gangdong-gu Office",
+   "STATION_NM_JPN": "カンドングチョン",
+   "STATION_NM_CHN": "江东区厅"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "811",
+   "STATION_NM": "천호",
+   "STATION_NM_ENG": "Cheonho",
+   "STATION_NM_JPN": "チョンホ",
+   "STATION_NM_CHN": "千戶"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "810",
+   "STATION_NM": "암사",
+   "STATION_NM_ENG": "Amsa",
+   "STATION_NM_JPN": "アムサ",
+   "STATION_NM_CHN": "岩寺"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "809",
+   "STATION_NM": "암사역사공원",
+   "STATION_NM_ENG": "Amsa History Park",
+   "STATION_NM_JPN": "アムサヨクサゴンウォン",
+   "STATION_NM_CHN": "岩寺历史公园"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "827",
+   "STATION_NM": "모란",
+   "STATION_NM_ENG": "Moran",
+   "STATION_NM_JPN": "モラン",
+   "STATION_NM_CHN": "牡丹"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "826",
+   "STATION_NM": "수진",
+   "STATION_NM_ENG": "Sujin",
+   "STATION_NM_JPN": "スジン",
+   "STATION_NM_CHN": "寿进"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "825",
+   "STATION_NM": "신흥",
+   "STATION_NM_ENG": "Sinheung",
+   "STATION_NM_JPN": "シンフン",
+   "STATION_NM_CHN": "新兴"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "824",
+   "STATION_NM": "단대오거리",
+   "STATION_NM_ENG": "Dandaeogeori",
+   "STATION_NM_JPN": "タンデオゴリ",
+   "STATION_NM_CHN": "丹垈五岔路口"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "823",
+   "STATION_NM": "남한산성입구",
+   "STATION_NM_ENG": "Namhansanseong",
+   "STATION_NM_JPN": "ナムハンサンソンイック",
+   "STATION_NM_CHN": "南汉山城"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "822",
+   "STATION_NM": "산성",
+   "STATION_NM_ENG": "Sanseong",
+   "STATION_NM_JPN": "サンソン",
+   "STATION_NM_CHN": "山城"
+  },
+  {
+   "LINE_NUM": "08호선",
+   "FR_CODE": "815",
+   "STATION_NM": "석촌",
+   "STATION_NM_ENG": "Seokchon",
+   "STATION_NM_JPN": "ソクチョン",
+   "STATION_NM_CHN": "石村"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "909",
+   "STATION_NM": "등촌",
+   "STATION_NM_ENG": "Deungchon",
+   "STATION_NM_JPN": "トゥンチョン",
+   "STATION_NM_CHN": "登村"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "930",
+   "STATION_NM": "종합운동장",
+   "STATION_NM_ENG": "Sports Complex",
+   "STATION_NM_JPN": "チョンハブンドンジャン",
+   "STATION_NM_CHN": "综合运动场"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "929",
+   "STATION_NM": "봉은사",
+   "STATION_NM_ENG": "Bongeunsa",
+   "STATION_NM_JPN": "ポンウンサ",
+   "STATION_NM_CHN": "奉恩寺"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "928",
+   "STATION_NM": "삼성중앙",
+   "STATION_NM_ENG": "Samseong Jungang",
+   "STATION_NM_JPN": "サムソン・チュンアン",
+   "STATION_NM_CHN": "三成中央"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "924",
+   "STATION_NM": "사평",
+   "STATION_NM_ENG": "Sapyeong",
+   "STATION_NM_JPN": "サピョン",
+   "STATION_NM_CHN": "砂平"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "923",
+   "STATION_NM": "고속터미널",
+   "STATION_NM_ENG": "Express Bus Terminal",
+   "STATION_NM_JPN": "コソクターミナル",
+   "STATION_NM_CHN": "高速巴士客运站"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "922",
+   "STATION_NM": "신반포",
+   "STATION_NM_ENG": "Sinbanpo",
+   "STATION_NM_JPN": "シンバンポ",
+   "STATION_NM_CHN": "新盘浦"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "921",
+   "STATION_NM": "구반포",
+   "STATION_NM_ENG": "Gubanpo",
+   "STATION_NM_JPN": "クバンポ",
+   "STATION_NM_CHN": "旧盘浦"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "918",
+   "STATION_NM": "노들",
+   "STATION_NM_ENG": "Nodeul",
+   "STATION_NM_JPN": "ノドゥル",
+   "STATION_NM_CHN": "鹭得"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "919",
+   "STATION_NM": "흑석",
+   "STATION_NM_ENG": "Heukseok",
+   "STATION_NM_JPN": "フッソク",
+   "STATION_NM_CHN": "黑石"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "920",
+   "STATION_NM": "동작",
+   "STATION_NM_ENG": "Dongjak",
+   "STATION_NM_JPN": "トンジャク",
+   "STATION_NM_CHN": "铜雀"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "933",
+   "STATION_NM": "석촌",
+   "STATION_NM_ENG": "Seokchon(Hansol Hospital)",
+   "STATION_NM_JPN": "ソクチョン",
+   "STATION_NM_CHN": "石村"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "934",
+   "STATION_NM": "송파나루",
+   "STATION_NM_ENG": "Songpanaru",
+   "STATION_NM_JPN": "ソンパナル",
+   "STATION_NM_CHN": "松坡渡口"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "935",
+   "STATION_NM": "한성백제",
+   "STATION_NM_ENG": "Hanseong Baekje",
+   "STATION_NM_JPN": "ハンソンベクチェ",
+   "STATION_NM_CHN": "汉城百济"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "925",
+   "STATION_NM": "신논현",
+   "STATION_NM_ENG": "Sinnonhyeon",
+   "STATION_NM_JPN": "シンノンヒョン",
+   "STATION_NM_CHN": "新论岘"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "926",
+   "STATION_NM": "언주",
+   "STATION_NM_ENG": "Eonju",
+   "STATION_NM_JPN": "オンジュ",
+   "STATION_NM_CHN": "彦州"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "927",
+   "STATION_NM": "선정릉",
+   "STATION_NM_ENG": "Seonjeongneung",
+   "STATION_NM_JPN": "ソンジョンヌン",
+   "STATION_NM_CHN": "宣靖陵"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "916",
+   "STATION_NM": "샛강",
+   "STATION_NM_ENG": "Saetgang",
+   "STATION_NM_JPN": "セッカン",
+   "STATION_NM_CHN": "赛江"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "936",
+   "STATION_NM": "올림픽공원",
+   "STATION_NM_ENG": "Olympic Park",
+   "STATION_NM_JPN": "オリンピックゴンウォン",
+   "STATION_NM_CHN": "奥林匹克公园"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "917",
+   "STATION_NM": "노량진",
+   "STATION_NM_ENG": "Noryangjin",
+   "STATION_NM_JPN": "ノリャンジン",
+   "STATION_NM_CHN": "鹭梁津"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "901",
+   "STATION_NM": "개화",
+   "STATION_NM_ENG": "Gaehwa",
+   "STATION_NM_JPN": "ケファ",
+   "STATION_NM_CHN": "開化"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "902",
+   "STATION_NM": "김포공항",
+   "STATION_NM_ENG": "Gimpo Intl. Airport",
+   "STATION_NM_JPN": "キンポゴンハン",
+   "STATION_NM_CHN": "金浦机场"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "903",
+   "STATION_NM": "공항시장",
+   "STATION_NM_ENG": "Airport Market",
+   "STATION_NM_JPN": "コンハンシジャン",
+   "STATION_NM_CHN": "空港市场"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "904",
+   "STATION_NM": "신방화",
+   "STATION_NM_ENG": "Sinbanghwa",
+   "STATION_NM_JPN": "シンバンファ",
+   "STATION_NM_CHN": "新傍花"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "912",
+   "STATION_NM": "선유도",
+   "STATION_NM_ENG": "Seonyudo",
+   "STATION_NM_JPN": "ソニュド",
+   "STATION_NM_CHN": "仙游岛"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "913",
+   "STATION_NM": "당산",
+   "STATION_NM_ENG": "Dangsan",
+   "STATION_NM_JPN": "タンサン",
+   "STATION_NM_CHN": "堂山"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "938",
+   "STATION_NM": "중앙보훈병원",
+   "STATION_NM_ENG": "VHS Medical Center",
+   "STATION_NM_JPN": "チュンアンボフンビョンウォン",
+   "STATION_NM_CHN": "中央报勋医院"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "937",
+   "STATION_NM": "둔촌오륜",
+   "STATION_NM_ENG": "Dunchon Oryun",
+   "STATION_NM_JPN": "トゥンチョノリュン",
+   "STATION_NM_CHN": "遁村五轮"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "932",
+   "STATION_NM": "석촌고분",
+   "STATION_NM_ENG": "Seokchon Gobun",
+   "STATION_NM_JPN": "ソクチョンコブン",
+   "STATION_NM_CHN": "石村古坟"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "911",
+   "STATION_NM": "신목동",
+   "STATION_NM_ENG": "Sinmokdong",
+   "STATION_NM_JPN": "シンモクトン",
+   "STATION_NM_CHN": "新木洞"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "910",
+   "STATION_NM": "염창",
+   "STATION_NM_ENG": "Yeomchang",
+   "STATION_NM_JPN": "ヨムチャン",
+   "STATION_NM_CHN": "盐仓"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "931",
+   "STATION_NM": "삼전",
+   "STATION_NM_ENG": "Samjeon",
+   "STATION_NM_JPN": "サムジョン",
+   "STATION_NM_CHN": "三田"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "908",
+   "STATION_NM": "증미",
+   "STATION_NM_ENG": "Jeungmi",
+   "STATION_NM_JPN": "チュンミ",
+   "STATION_NM_CHN": "曾米"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "907",
+   "STATION_NM": "가양",
+   "STATION_NM_ENG": "Gayang",
+   "STATION_NM_JPN": "カヤン",
+   "STATION_NM_CHN": "加阳"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "906",
+   "STATION_NM": "양천향교",
+   "STATION_NM_ENG": "Yangcheon Hyanggyo",
+   "STATION_NM_JPN": "ヤンチョンヒャンギョ",
+   "STATION_NM_CHN": "阳川乡校"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "905",
+   "STATION_NM": "마곡나루",
+   "STATION_NM_ENG": "Magongnaru",
+   "STATION_NM_JPN": "マゴンナル",
+   "STATION_NM_CHN": "麻谷渡口"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "915",
+   "STATION_NM": "여의도",
+   "STATION_NM_ENG": "Yeouido",
+   "STATION_NM_JPN": "ヨイド",
+   "STATION_NM_CHN": "汝矣岛"
+  },
+  {
+   "LINE_NUM": "09호선",
+   "FR_CODE": "914",
+   "STATION_NM": "국회의사당",
+   "STATION_NM_ENG": "National Assembly",
+   "STATION_NM_JPN": "ククェウィサダン",
+   "STATION_NM_CHN": "国会议事堂"
+  },
+  {
+   "LINE_NUM": "GTX-A",
+   "FR_CODE": "X106",
+   "STATION_NM": "서울",
+   "STATION_NM_ENG": "Seoul",
+   "STATION_NM_JPN": "ソウル",
+   "STATION_NM_CHN": "首尔"
+  },
+  {
+   "LINE_NUM": "GTX-A",
+   "FR_CODE": "X110",
+   "STATION_NM": "구성",
+   "STATION_NM_ENG": "Guseong",
+   "STATION_NM_JPN": "クソン",
+   "STATION_NM_CHN": "駒城"
+  },
+  {
+   "LINE_NUM": "GTX-A",
+   "FR_CODE": "X105",
+   "STATION_NM": "연신내",
+   "STATION_NM_ENG": "Yeonsinnae",
+   "STATION_NM_JPN": "ヨンシンネ",
+   "STATION_NM_CHN": "延新川"
+  },
+  {
+   "LINE_NUM": "GTX-A",
+   "FR_CODE": "X102",
+   "STATION_NM": "킨텍스",
+   "STATION_NM_ENG": "Kintex",
+   "STATION_NM_JPN": "キンテックス",
+   "STATION_NM_CHN": "韩国国际会展中心"
+  },
+  {
+   "LINE_NUM": "GTX-A",
+   "FR_CODE": "X103",
+   "STATION_NM": "대곡",
+   "STATION_NM_ENG": "Daegok",
+   "STATION_NM_JPN": "テゴク",
+   "STATION_NM_CHN": "大谷"
+  },
+  {
+   "LINE_NUM": "GTX-A",
+   "FR_CODE": "X111",
+   "STATION_NM": "동탄",
+   "STATION_NM_ENG": "Dongtan",
+   "STATION_NM_JPN": "トンタン",
+   "STATION_NM_CHN": "東灘"
+  },
+  {
+   "LINE_NUM": "GTX-A",
+   "FR_CODE": "X108",
+   "STATION_NM": "수서",
+   "STATION_NM_ENG": "Suseo",
+   "STATION_NM_JPN": "スソ",
+   "STATION_NM_CHN": "水西"
+  },
+  {
+   "LINE_NUM": "GTX-A",
+   "FR_CODE": "X109",
+   "STATION_NM": "성남",
+   "STATION_NM_ENG": "Seongnam",
+   "STATION_NM_JPN": "ソンナム",
+   "STATION_NM_CHN": "城南"
+  },
+  {
+   "LINE_NUM": "GTX-A",
+   "FR_CODE": "X101",
+   "STATION_NM": "운정중앙",
+   "STATION_NM_ENG": "Unjeongjungang",
+   "STATION_NM_JPN": "ウンジョンジュンアン",
+   "STATION_NM_CHN": "雲井中央"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K415",
+   "STATION_NM": "곤지암",
+   "STATION_NM_ENG": "Gonjiam",
+   "STATION_NM_JPN": "コンジアム",
+   "STATION_NM_CHN": "昆池岩"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K413",
+   "STATION_NM": "경기광주",
+   "STATION_NM_ENG": "GyeonggiGwangju",
+   "STATION_NM_JPN": "キョンギクァンジュ",
+   "STATION_NM_CHN": "京畿廣州"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K420",
+   "STATION_NM": "여주",
+   "STATION_NM_ENG": "Yeoju",
+   "STATION_NM_JPN": "ヨジュ",
+   "STATION_NM_CHN": "驪州"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K410",
+   "STATION_NM": "성남",
+   "STATION_NM_ENG": "Seongnam",
+   "STATION_NM_JPN": "ソンナム",
+   "STATION_NM_CHN": "城南"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K416",
+   "STATION_NM": "신둔도예촌",
+   "STATION_NM_ENG": "Sindundoyechon",
+   "STATION_NM_JPN": "シンドゥンドイェチョン",
+   "STATION_NM_CHN": "新屯陶藝村"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K414",
+   "STATION_NM": "초월",
+   "STATION_NM_ENG": "Chowol",
+   "STATION_NM_JPN": "チョウォル",
+   "STATION_NM_CHN": "草月"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K409",
+   "STATION_NM": "판교",
+   "STATION_NM_ENG": "Pangyo",
+   "STATION_NM_JPN": "パンギョ",
+   "STATION_NM_CHN": "板橋"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K411",
+   "STATION_NM": "이매",
+   "STATION_NM_ENG": "Imae",
+   "STATION_NM_JPN": "イメ",
+   "STATION_NM_CHN": "二梅"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K419",
+   "STATION_NM": "세종대왕릉",
+   "STATION_NM_ENG": "Sejongdaewangneung",
+   "STATION_NM_JPN": "セジョンデワンヌン",
+   "STATION_NM_CHN": "世宗大王陵"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K418",
+   "STATION_NM": "부발",
+   "STATION_NM_ENG": "Bubal",
+   "STATION_NM_JPN": "プバル",
+   "STATION_NM_CHN": "夫鉢"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K412",
+   "STATION_NM": "삼동",
+   "STATION_NM_ENG": "Samdong",
+   "STATION_NM_JPN": "サムドン",
+   "STATION_NM_CHN": "三洞"
+  },
+  {
+   "LINE_NUM": "경강선",
+   "FR_CODE": "K417",
+   "STATION_NM": "이천",
+   "STATION_NM_ENG": "Icheon",
+   "STATION_NM_JPN": "セジョンデワンヌン",
+   "STATION_NM_CHN": "利川"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K135",
+   "STATION_NM": "양평",
+   "STATION_NM_ENG": "Yangpyeong",
+   "STATION_NM_JPN": "ヤンピョン",
+   "STATION_NM_CHN": "杨平"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K314",
+   "STATION_NM": "홍대입구",
+   "STATION_NM_ENG": "Hongik Univ.",
+   "STATION_NM_JPN": "ホンデイック",
+   "STATION_NM_CHN": "弘益大学"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K136",
+   "STATION_NM": "원덕",
+   "STATION_NM_ENG": "Wondeok",
+   "STATION_NM_JPN": "ウォンドク",
+   "STATION_NM_CHN": "元德"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K117",
+   "STATION_NM": "청량리",
+   "STATION_NM_ENG": "Cheongnyangni",
+   "STATION_NM_JPN": "チョンニャンニ",
+   "STATION_NM_CHN": "清凉里"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K113",
+   "STATION_NM": "한남",
+   "STATION_NM_ENG": "Hannam",
+   "STATION_NM_JPN": "ハンナム",
+   "STATION_NM_CHN": "汉南"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K114",
+   "STATION_NM": "옥수",
+   "STATION_NM_ENG": "Oksu",
+   "STATION_NM_JPN": "オッス",
+   "STATION_NM_CHN": "玉水"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K110",
+   "STATION_NM": "용산",
+   "STATION_NM_ENG": "Yongsan",
+   "STATION_NM_JPN": "ヨンサン",
+   "STATION_NM_CHN": "龙山"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K137",
+   "STATION_NM": "용문",
+   "STATION_NM_ENG": "Yongmun",
+   "STATION_NM_JPN": "ヨンムン",
+   "STATION_NM_CHN": "龙门"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K138",
+   "STATION_NM": "지평",
+   "STATION_NM_ENG": "Jipyeong",
+   "STATION_NM_JPN": "チピョン",
+   "STATION_NM_CHN": "砥平"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K121",
+   "STATION_NM": "망우",
+   "STATION_NM_ENG": "Mangu",
+   "STATION_NM_JPN": "マンウ",
+   "STATION_NM_CHN": "忘忧"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K120",
+   "STATION_NM": "상봉",
+   "STATION_NM_ENG": "Sangbong",
+   "STATION_NM_JPN": "サンボン",
+   "STATION_NM_CHN": "上凤"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K119",
+   "STATION_NM": "중랑",
+   "STATION_NM_ENG": "Jungnang",
+   "STATION_NM_JPN": "チュンナン",
+   "STATION_NM_CHN": "中浪"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K315",
+   "STATION_NM": "가좌",
+   "STATION_NM_ENG": "Gajwa",
+   "STATION_NM_JPN": "カジュア",
+   "STATION_NM_CHN": "加佐"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K316",
+   "STATION_NM": "디지털미디어시티",
+   "STATION_NM_ENG": "Digital Media City",
+   "STATION_NM_JPN": "デジタルメディアシティ",
+   "STATION_NM_CHN": "数码媒体城"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K317",
+   "STATION_NM": "수색",
+   "STATION_NM_ENG": "Susaek",
+   "STATION_NM_JPN": "スセク",
+   "STATION_NM_CHN": "水色"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K318",
+   "STATION_NM": "한국항공대",
+   "STATION_NM_ENG": "Korea Aerospace Univ.",
+   "STATION_NM_JPN": "ハングクハンゴンデ",
+   "STATION_NM_CHN": "韩国航空大学"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K319",
+   "STATION_NM": "강매",
+   "STATION_NM_ENG": "Gangmae",
+   "STATION_NM_JPN": "カンメ",
+   "STATION_NM_CHN": "江梅"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K320",
+   "STATION_NM": "행신",
+   "STATION_NM_ENG": "Haengsin",
+   "STATION_NM_JPN": "ヘンシン",
+   "STATION_NM_CHN": "幸信"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K325",
+   "STATION_NM": "풍산",
+   "STATION_NM_ENG": "Pungsan",
+   "STATION_NM_JPN": "プンサン",
+   "STATION_NM_CHN": "枫山"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K326",
+   "STATION_NM": "일산",
+   "STATION_NM_ENG": "Ilsan",
+   "STATION_NM_JPN": "イルサン",
+   "STATION_NM_CHN": "一山"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K327",
+   "STATION_NM": "탄현",
+   "STATION_NM_ENG": "Tanhyeon",
+   "STATION_NM_JPN": "タンヒョン",
+   "STATION_NM_CHN": "炭岘"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K328",
+   "STATION_NM": "야당",
+   "STATION_NM_ENG": "Yadang",
+   "STATION_NM_JPN": "ヤダン",
+   "STATION_NM_CHN": "野塘"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K329",
+   "STATION_NM": "운정",
+   "STATION_NM_ENG": "Unjeong",
+   "STATION_NM_JPN": "ウンジョン",
+   "STATION_NM_CHN": "云井"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K330",
+   "STATION_NM": "금릉",
+   "STATION_NM_ENG": "Geumneung",
+   "STATION_NM_JPN": "クムヌン",
+   "STATION_NM_CHN": "金陵"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K331",
+   "STATION_NM": "금촌",
+   "STATION_NM_ENG": "Geumchon",
+   "STATION_NM_JPN": "クムチョン",
+   "STATION_NM_CHN": "金村"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K334",
+   "STATION_NM": "파주",
+   "STATION_NM_ENG": "Paju",
+   "STATION_NM_JPN": "パジュ",
+   "STATION_NM_CHN": "坡州"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K335",
+   "STATION_NM": "문산",
+   "STATION_NM_ENG": "Munsan",
+   "STATION_NM_JPN": "ムンサン",
+   "STATION_NM_CHN": "汶山"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K337",
+   "STATION_NM": "임진강",
+   "STATION_NM_ENG": "Imjingang",
+   "STATION_NM_JPN": "イムジンガン",
+   "STATION_NM_CHN": "臨津江"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K336",
+   "STATION_NM": "운천",
+   "STATION_NM_ENG": "Uncheon",
+   "STATION_NM_JPN": "ウンチョン",
+   "STATION_NM_CHN": "云泉"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K123",
+   "STATION_NM": "구리",
+   "STATION_NM_ENG": "Guri",
+   "STATION_NM_JPN": "クリ",
+   "STATION_NM_CHN": "九里"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K122",
+   "STATION_NM": "양원",
+   "STATION_NM_ENG": "Yangwon",
+   "STATION_NM_JPN": "ヤンウォン",
+   "STATION_NM_CHN": "养源"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K321",
+   "STATION_NM": "능곡",
+   "STATION_NM_ENG": "Neunggok",
+   "STATION_NM_JPN": "ヌンゴク",
+   "STATION_NM_CHN": "陵谷"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K333",
+   "STATION_NM": "월롱",
+   "STATION_NM_ENG": "Wollong",
+   "STATION_NM_JPN": "ウォルロン",
+   "STATION_NM_CHN": "月笼"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K324",
+   "STATION_NM": "백마",
+   "STATION_NM_ENG": "Baengma",
+   "STATION_NM_JPN": "ペンマ",
+   "STATION_NM_CHN": "白马"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K118",
+   "STATION_NM": "회기",
+   "STATION_NM_ENG": "Hoegi",
+   "STATION_NM_JPN": "フェギ",
+   "STATION_NM_CHN": "回基"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K322",
+   "STATION_NM": "대곡",
+   "STATION_NM_ENG": "Daegok",
+   "STATION_NM_JPN": "テゴク",
+   "STATION_NM_CHN": "大谷"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K111",
+   "STATION_NM": "이촌",
+   "STATION_NM_ENG": "Ichon",
+   "STATION_NM_JPN": "イチョン",
+   "STATION_NM_CHN": "二村"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K323",
+   "STATION_NM": "곡산",
+   "STATION_NM_ENG": "Goksan",
+   "STATION_NM_JPN": "コッサン",
+   "STATION_NM_CHN": "谷山"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K115",
+   "STATION_NM": "응봉",
+   "STATION_NM_ENG": "Eungbong",
+   "STATION_NM_JPN": "ウンボン",
+   "STATION_NM_CHN": "鹰峰"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K116",
+   "STATION_NM": "왕십리",
+   "STATION_NM_ENG": "Wangsimni",
+   "STATION_NM_JPN": "ワンシムニ",
+   "STATION_NM_CHN": "往十里"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K112",
+   "STATION_NM": "서빙고",
+   "STATION_NM_ENG": "Seobinggo",
+   "STATION_NM_JPN": "ソビンゴ",
+   "STATION_NM_CHN": "西冰库"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K130",
+   "STATION_NM": "양수",
+   "STATION_NM_ENG": "Yangsu",
+   "STATION_NM_JPN": "ヤンス",
+   "STATION_NM_CHN": "兩水"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K127",
+   "STATION_NM": "도심",
+   "STATION_NM_ENG": "Dosim",
+   "STATION_NM_JPN": "トシム",
+   "STATION_NM_CHN": "陶深"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K126",
+   "STATION_NM": "덕소",
+   "STATION_NM_ENG": "Deokso",
+   "STATION_NM_JPN": "トッソ",
+   "STATION_NM_CHN": "德沼"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K125",
+   "STATION_NM": "양정",
+   "STATION_NM_ENG": "Yangjeong",
+   "STATION_NM_JPN": "ヤンジョン",
+   "STATION_NM_CHN": "养正"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K128",
+   "STATION_NM": "팔당",
+   "STATION_NM_ENG": "Paldang",
+   "STATION_NM_JPN": "パルタン",
+   "STATION_NM_CHN": "八堂"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K132",
+   "STATION_NM": "국수",
+   "STATION_NM_ENG": "Guksu",
+   "STATION_NM_JPN": "クッス",
+   "STATION_NM_CHN": "菊秀"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K129",
+   "STATION_NM": "운길산",
+   "STATION_NM_ENG": "Ungilsan",
+   "STATION_NM_JPN": "ウンギルサン",
+   "STATION_NM_CHN": "云吉山"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K131",
+   "STATION_NM": "신원",
+   "STATION_NM_ENG": "Sinwon",
+   "STATION_NM_JPN": "シヌォン",
+   "STATION_NM_CHN": "新院"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "P313",
+   "STATION_NM": "서울역",
+   "STATION_NM_ENG": "Seoul Station",
+   "STATION_NM_JPN": "ソウル",
+   "STATION_NM_CHN": "首爾站"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K133",
+   "STATION_NM": "아신",
+   "STATION_NM_ENG": "Asin",
+   "STATION_NM_JPN": "アシン",
+   "STATION_NM_CHN": "我新"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "P312",
+   "STATION_NM": "신촌",
+   "STATION_NM_ENG": "Sinchon",
+   "STATION_NM_JPN": "シンチョン",
+   "STATION_NM_CHN": "新村"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K826",
+   "STATION_NM": "효창공원앞",
+   "STATION_NM_ENG": "Hyochang Park",
+   "STATION_NM_JPN": "ヒョチャンゴンウォンアプ",
+   "STATION_NM_CHN": "孝昌公园"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K312",
+   "STATION_NM": "공덕",
+   "STATION_NM_ENG": "Gongdeok",
+   "STATION_NM_JPN": "コンドク",
+   "STATION_NM_CHN": "孔德"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K134",
+   "STATION_NM": "오빈",
+   "STATION_NM_ENG": "Obin",
+   "STATION_NM_JPN": "オビン",
+   "STATION_NM_CHN": "梧滨"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K124",
+   "STATION_NM": "도농",
+   "STATION_NM_ENG": "Donong",
+   "STATION_NM_JPN": "トノン",
+   "STATION_NM_CHN": "陶农"
+  },
+  {
+   "LINE_NUM": "경의선",
+   "FR_CODE": "K313",
+   "STATION_NM": "서강대",
+   "STATION_NM_ENG": "Sogang Univ.",
+   "STATION_NM_JPN": "ソガンデ",
+   "STATION_NM_CHN": "西江大"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P126",
+   "STATION_NM": "사릉",
+   "STATION_NM_ENG": "Sareung",
+   "STATION_NM_JPN": "サルン",
+   "STATION_NM_CHN": "思陵"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P116",
+   "STATION_NM": "광운대",
+   "STATION_NM_ENG": "Kwangwoon Univ.",
+   "STATION_NM_JPN": "クァンウンデ",
+   "STATION_NM_CHN": "光云大学"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P117",
+   "STATION_NM": "청량리",
+   "STATION_NM_ENG": "Cheongnyangni",
+   "STATION_NM_JPN": "チョンニャンニ",
+   "STATION_NM_CHN": "淸凉里"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P128",
+   "STATION_NM": "평내호평",
+   "STATION_NM_ENG": "Pyeongnae Hopyeong",
+   "STATION_NM_JPN": "ピョンネホピョン",
+   "STATION_NM_CHN": "坪內好坪"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P129",
+   "STATION_NM": "천마산",
+   "STATION_NM_ENG": "Cheonmasan",
+   "STATION_NM_JPN": "チョンマサン",
+   "STATION_NM_CHN": "天摩山"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P130",
+   "STATION_NM": "마석",
+   "STATION_NM_ENG": "Maseok",
+   "STATION_NM_JPN": "マソク",
+   "STATION_NM_CHN": "磨石"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P131",
+   "STATION_NM": "대성리",
+   "STATION_NM_ENG": "Daeseong-ri",
+   "STATION_NM_JPN": "テソンニ",
+   "STATION_NM_CHN": "大成里"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P132",
+   "STATION_NM": "청평",
+   "STATION_NM_ENG": "Cheongpyeong",
+   "STATION_NM_JPN": "チョンピョン",
+   "STATION_NM_CHN": "淸平"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P133",
+   "STATION_NM": "상천",
+   "STATION_NM_ENG": "Sangcheon",
+   "STATION_NM_JPN": "サンチョン",
+   "STATION_NM_CHN": "上泉"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P134",
+   "STATION_NM": "가평",
+   "STATION_NM_ENG": "Gapyeong",
+   "STATION_NM_JPN": "カピョン",
+   "STATION_NM_CHN": "加平"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P140",
+   "STATION_NM": "춘천",
+   "STATION_NM_ENG": "Chuncheon",
+   "STATION_NM_JPN": "チュンチョン",
+   "STATION_NM_CHN": "春川"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P139",
+   "STATION_NM": "남춘천",
+   "STATION_NM_ENG": "Namchuncheon",
+   "STATION_NM_JPN": "ナムチュンチョン",
+   "STATION_NM_CHN": "南春川"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P138",
+   "STATION_NM": "김유정",
+   "STATION_NM_ENG": "Gimyujeong",
+   "STATION_NM_JPN": "キミュジョン",
+   "STATION_NM_CHN": "金裕貞"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P135",
+   "STATION_NM": "굴봉산",
+   "STATION_NM_ENG": "Gulbongsan",
+   "STATION_NM_JPN": "クルボンサン",
+   "STATION_NM_CHN": "屈峰山"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P127",
+   "STATION_NM": "금곡",
+   "STATION_NM_ENG": "Geumgok",
+   "STATION_NM_JPN": "クムゴク",
+   "STATION_NM_CHN": "金谷"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P125",
+   "STATION_NM": "퇴계원",
+   "STATION_NM_ENG": "Toegyewon",
+   "STATION_NM_JPN": "トェゲウォン",
+   "STATION_NM_CHN": "退溪院"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P124",
+   "STATION_NM": "별내",
+   "STATION_NM_ENG": "Byeollae",
+   "STATION_NM_JPN": "ピョルネ",
+   "STATION_NM_CHN": "別內"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P123",
+   "STATION_NM": "갈매",
+   "STATION_NM_ENG": "Galmae",
+   "STATION_NM_JPN": "カルメ",
+   "STATION_NM_CHN": "葛梅"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P122",
+   "STATION_NM": "신내",
+   "STATION_NM_ENG": "Sinnae",
+   "STATION_NM_JPN": "シンネ",
+   "STATION_NM_CHN": "新內"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P121",
+   "STATION_NM": "망우",
+   "STATION_NM_ENG": "Mangu",
+   "STATION_NM_JPN": "マンウ",
+   "STATION_NM_CHN": "忘憂"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P120",
+   "STATION_NM": "상봉",
+   "STATION_NM_ENG": "Sangbong",
+   "STATION_NM_JPN": "サンボン",
+   "STATION_NM_CHN": "上鳳"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P119",
+   "STATION_NM": "중랑",
+   "STATION_NM_ENG": "Jungnang",
+   "STATION_NM_JPN": "チュンナン",
+   "STATION_NM_CHN": "中浪"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P137",
+   "STATION_NM": "강촌",
+   "STATION_NM_ENG": "Gangchon",
+   "STATION_NM_JPN": "カンチョン",
+   "STATION_NM_CHN": "江村"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P118",
+   "STATION_NM": "회기",
+   "STATION_NM_ENG": "Hoegi",
+   "STATION_NM_JPN": "フェギ",
+   "STATION_NM_CHN": "回基"
+  },
+  {
+   "LINE_NUM": "경춘선",
+   "FR_CODE": "P136",
+   "STATION_NM": "백양리",
+   "STATION_NM_ENG": "Baegyang-ri",
+   "STATION_NM_JPN": "ペギャンニ",
+   "STATION_NM_CHN": "白楊里"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A042",
+   "STATION_NM": "마곡나루",
+   "STATION_NM_ENG": "Magongnaru",
+   "STATION_NM_JPN": "マゴンナル",
+   "STATION_NM_CHN": "麻谷渡口"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A04",
+   "STATION_NM": "디지털미디어시티",
+   "STATION_NM_ENG": "Digital Media City",
+   "STATION_NM_JPN": "デジタルメディアシティ",
+   "STATION_NM_CHN": "数码媒体城"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A072",
+   "STATION_NM": "영종",
+   "STATION_NM_ENG": "Yeongjong",
+   "STATION_NM_JPN": "ヨンジョン",
+   "STATION_NM_CHN": "永宗"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A03",
+   "STATION_NM": "홍대입구",
+   "STATION_NM_ENG": "Hongik Univ.",
+   "STATION_NM_JPN": "ホンデイック",
+   "STATION_NM_CHN": "弘益大学"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A11",
+   "STATION_NM": "인천공항2터미널",
+   "STATION_NM_ENG": "Incheon Int’l Airport Terminal 2",
+   "STATION_NM_JPN": "仁川国際空港 ２ターミナル",
+   "STATION_NM_CHN": "仁川国际机场 2号航站楼"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A10",
+   "STATION_NM": "인천공항1터미널",
+   "STATION_NM_ENG": "Incheon Int’l Airport Terminal 1",
+   "STATION_NM_JPN": "仁川国際空港 1ターミナル",
+   "STATION_NM_CHN": "仁川国际机场 1号航站楼"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A09",
+   "STATION_NM": "공항화물청사",
+   "STATION_NM_ENG": "Incheon Intl. Airport Cargo Terminal",
+   "STATION_NM_JPN": "コンハンファムルチョンサ",
+   "STATION_NM_CHN": "机场货物厅舍"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A08",
+   "STATION_NM": "운서",
+   "STATION_NM_ENG": "Unseo",
+   "STATION_NM_JPN": "ウンソ",
+   "STATION_NM_CHN": "云西"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A02",
+   "STATION_NM": "공덕",
+   "STATION_NM_ENG": "Gongdeok",
+   "STATION_NM_JPN": "コンドク",
+   "STATION_NM_CHN": "孔德"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A01",
+   "STATION_NM": "서울역",
+   "STATION_NM_ENG": "Seoul Station",
+   "STATION_NM_JPN": "ソウルヨク",
+   "STATION_NM_CHN": "首爾站"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A06",
+   "STATION_NM": "계양",
+   "STATION_NM_ENG": "Gyeyang",
+   "STATION_NM_JPN": "ケヤン",
+   "STATION_NM_CHN": "桂阳"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A07",
+   "STATION_NM": "검암",
+   "STATION_NM_ENG": "Geomam",
+   "STATION_NM_JPN": "コマム",
+   "STATION_NM_CHN": "黔岩"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A05",
+   "STATION_NM": "김포공항",
+   "STATION_NM_ENG": "Gimpo Intl. Airport",
+   "STATION_NM_JPN": "キンポゴンハン",
+   "STATION_NM_CHN": "金浦机场"
+  },
+  {
+   "LINE_NUM": "공항철도",
+   "FR_CODE": "A071",
+   "STATION_NM": "청라국제도시",
+   "STATION_NM_ENG": "Cheongna Int’l City Station",
+   "STATION_NM_JPN": "チョンナグクチェドシ",
+   "STATION_NM_CHN": "靑羅國際城驛"
+  },
+  {
+   "LINE_NUM": "김포도시철도",
+   "FR_CODE": "696",
+   "STATION_NM": "사우",
+   "STATION_NM_ENG": "Sau",
+   "STATION_NM_JPN": "サウ",
+   "STATION_NM_CHN": "沙隅"
+  },
+  {
+   "LINE_NUM": "김포도시철도",
+   "FR_CODE": "699",
+   "STATION_NM": "김포공항",
+   "STATION_NM_ENG": "Gimpo Int’l Airport",
+   "STATION_NM_JPN": "キンポ空港",
+   "STATION_NM_CHN": "金浦机场"
+  },
+  {
+   "LINE_NUM": "김포도시철도",
+   "FR_CODE": "698",
+   "STATION_NM": "고촌",
+   "STATION_NM_ENG": "Gochon",
+   "STATION_NM_JPN": "コチョン",
+   "STATION_NM_CHN": "高村"
+  },
+  {
+   "LINE_NUM": "김포도시철도",
+   "FR_CODE": "697",
+   "STATION_NM": "풍무",
+   "STATION_NM_ENG": "Pungmu",
+   "STATION_NM_JPN": "プンム",
+   "STATION_NM_CHN": "丰舞"
+  },
+  {
+   "LINE_NUM": "김포도시철도",
+   "FR_CODE": "695",
+   "STATION_NM": "걸포북변",
+   "STATION_NM_ENG": "Geolpo Bukbyeon",
+   "STATION_NM_JPN": "コルポブクビョン",
+   "STATION_NM_CHN": "杰浦北边"
+  },
+  {
+   "LINE_NUM": "김포도시철도",
+   "FR_CODE": "694",
+   "STATION_NM": "운양",
+   "STATION_NM_ENG": "Unyang",
+   "STATION_NM_JPN": "ウニャン",
+   "STATION_NM_CHN": "云阳"
+  },
+  {
+   "LINE_NUM": "김포도시철도",
+   "FR_CODE": "693",
+   "STATION_NM": "장기",
+   "STATION_NM_ENG": "Janggi",
+   "STATION_NM_JPN": "チャンギ",
+   "STATION_NM_CHN": "场基"
+  },
+  {
+   "LINE_NUM": "김포도시철도",
+   "FR_CODE": "692",
+   "STATION_NM": "마산",
+   "STATION_NM_ENG": "Masan",
+   "STATION_NM_JPN": "マサン",
+   "STATION_NM_CHN": "麻山"
+  },
+  {
+   "LINE_NUM": "김포도시철도",
+   "FR_CODE": "691",
+   "STATION_NM": "구래",
+   "STATION_NM_ENG": "Gurae",
+   "STATION_NM_JPN": "クレ",
+   "STATION_NM_CHN": "九來"
+  },
+  {
+   "LINE_NUM": "김포도시철도",
+   "FR_CODE": "690",
+   "STATION_NM": "양촌",
+   "STATION_NM_ENG": "Yangchon",
+   "STATION_NM_JPN": "ヤンチョン",
+   "STATION_NM_CHN": "阳村"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S23",
+   "STATION_NM": "시흥능곡",
+   "STATION_NM_ENG": "Siheung Neunggok",
+   "STATION_NM_JPN": "シフンヌンゴク",
+   "STATION_NM_CHN": "始兴陵谷"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S12",
+   "STATION_NM": "능곡",
+   "STATION_NM_ENG": "Neunggok",
+   "STATION_NM_JPN": "陵谷",
+   "STATION_NM_CHN": "陵谷"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S10",
+   "STATION_NM": "곡산",
+   "STATION_NM_ENG": "Goksan",
+   "STATION_NM_JPN": "谷山",
+   "STATION_NM_CHN": "谷山"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S15",
+   "STATION_NM": "부천종합운동장",
+   "STATION_NM_ENG": "Bucheon Stadium",
+   "STATION_NM_JPN": "プチョンジョンハブンドンジャン",
+   "STATION_NM_CHN": "富川綜合運動場"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S14",
+   "STATION_NM": "원종",
+   "STATION_NM_ENG": "Wonjong",
+   "STATION_NM_JPN": "ウォンジョン",
+   "STATION_NM_CHN": "遠宗"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S09",
+   "STATION_NM": "백마",
+   "STATION_NM_ENG": "Baengma",
+   "STATION_NM_JPN": "白馬",
+   "STATION_NM_CHN": "白馬"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S08",
+   "STATION_NM": "풍산",
+   "STATION_NM_ENG": "Pungsan",
+   "STATION_NM_JPN": "楓山",
+   "STATION_NM_CHN": "楓山"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S07",
+   "STATION_NM": "일산",
+   "STATION_NM_ENG": "Ilsan",
+   "STATION_NM_JPN": "一山",
+   "STATION_NM_CHN": "一山"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S28",
+   "STATION_NM": "원시",
+   "STATION_NM_ENG": "Wonsi",
+   "STATION_NM_JPN": "ウォンシ",
+   "STATION_NM_CHN": "元时"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S27",
+   "STATION_NM": "시우",
+   "STATION_NM_ENG": "Siu",
+   "STATION_NM_JPN": "ウォンゴク",
+   "STATION_NM_CHN": "元谷"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S26",
+   "STATION_NM": "초지",
+   "STATION_NM_ENG": "Choji",
+   "STATION_NM_JPN": "チョジ",
+   "STATION_NM_CHN": "草芝"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S17",
+   "STATION_NM": "소새울",
+   "STATION_NM_ENG": "Sosaeul",
+   "STATION_NM_JPN": "ソセウル",
+   "STATION_NM_CHN": "素砂屋"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S25",
+   "STATION_NM": "선부",
+   "STATION_NM_ENG": "Seonbu",
+   "STATION_NM_JPN": "ソンブ",
+   "STATION_NM_CHN": "仙府"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S24",
+   "STATION_NM": "달미",
+   "STATION_NM_ENG": "Dalmi",
+   "STATION_NM_JPN": "タルミ",
+   "STATION_NM_CHN": "达美"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S11",
+   "STATION_NM": "대곡",
+   "STATION_NM_ENG": "Daegok",
+   "STATION_NM_JPN": "大谷",
+   "STATION_NM_CHN": "大谷"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S20",
+   "STATION_NM": "신현",
+   "STATION_NM_ENG": "Sinhyeon",
+   "STATION_NM_JPN": "シンヒョン",
+   "STATION_NM_CHN": "新岘"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S16",
+   "STATION_NM": "소사",
+   "STATION_NM_ENG": "Sosa",
+   "STATION_NM_JPN": "ソサ",
+   "STATION_NM_CHN": "素砂"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S19",
+   "STATION_NM": "신천",
+   "STATION_NM_ENG": "Sincheon",
+   "STATION_NM_JPN": "シンチョン(新川)",
+   "STATION_NM_CHN": "新川"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S13",
+   "STATION_NM": "김포공항",
+   "STATION_NM_ENG": "Gimpo Int'l Airport",
+   "STATION_NM_JPN": "キンポ",
+   "STATION_NM_CHN": "金浦空港"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S18",
+   "STATION_NM": "시흥대야",
+   "STATION_NM_ENG": "Siheung Daeya",
+   "STATION_NM_JPN": "シフンデヤ",
+   "STATION_NM_CHN": "始兴大也"
+  },
+  {
+   "LINE_NUM": "서해선",
+   "FR_CODE": "S22",
+   "STATION_NM": "시흥시청",
+   "STATION_NM_ENG": "Siheung City Hall",
+   "STATION_NM_JPN": "シフンシチョン",
+   "STATION_NM_CHN": "始兴市厅"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K272",
+   "STATION_NM": "인천",
+   "STATION_NM_ENG": "Incheon",
+   "STATION_NM_JPN": "インチョン",
+   "STATION_NM_CHN": "仁川"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K246",
+   "STATION_NM": "고색",
+   "STATION_NM_ENG": "Gosaek",
+   "STATION_NM_JPN": "ゴセク",
+   "STATION_NM_CHN": "古索"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K250",
+   "STATION_NM": "사리",
+   "STATION_NM_ENG": "Sari",
+   "STATION_NM_JPN": "サリ",
+   "STATION_NM_CHN": "四里"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K209",
+   "STATION_NM": "청량리",
+   "STATION_NM_ENG": "Cheongnyangni",
+   "STATION_NM_JPN": "チョンニャンニ",
+   "STATION_NM_CHN": "清凉里"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K257",
+   "STATION_NM": "정왕",
+   "STATION_NM_ENG": "Jeongwang",
+   "STATION_NM_JPN": "チョンワン",
+   "STATION_NM_CHN": "正往"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K226",
+   "STATION_NM": "야탑",
+   "STATION_NM_ENG": "Yatap",
+   "STATION_NM_JPN": "ヤタプ",
+   "STATION_NM_CHN": "野塔"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K255",
+   "STATION_NM": "안산",
+   "STATION_NM_ENG": "Ansan",
+   "STATION_NM_JPN": "アンサン",
+   "STATION_NM_CHN": "安山"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K259",
+   "STATION_NM": "달월",
+   "STATION_NM_ENG": "Dalwol",
+   "STATION_NM_JPN": "タロル",
+   "STATION_NM_CHN": "達月"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K260",
+   "STATION_NM": "월곶",
+   "STATION_NM_ENG": "Wolgot",
+   "STATION_NM_JPN": "ウォルゴッ",
+   "STATION_NM_CHN": "月串"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K256",
+   "STATION_NM": "신길온천",
+   "STATION_NM_ENG": "Neunggil",
+   "STATION_NM_JPN": "シンギル・オンチョン",
+   "STATION_NM_CHN": "新吉温泉"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K245",
+   "STATION_NM": "수원",
+   "STATION_NM_ENG": "Suwon",
+   "STATION_NM_JPN": "スウォン",
+   "STATION_NM_CHN": "水原"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K224",
+   "STATION_NM": "태평",
+   "STATION_NM_ENG": "Taepyeong",
+   "STATION_NM_JPN": "テピョン",
+   "STATION_NM_CHN": "太平"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K262",
+   "STATION_NM": "인천논현",
+   "STATION_NM_ENG": "Incheon Nonhyeon",
+   "STATION_NM_JPN": "インチョンノンヒョン",
+   "STATION_NM_CHN": "仁川论岘"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K229",
+   "STATION_NM": "수내",
+   "STATION_NM_ENG": "Sunae",
+   "STATION_NM_JPN": "スネ",
+   "STATION_NM_CHN": "薮内"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K230",
+   "STATION_NM": "정자",
+   "STATION_NM_ENG": "Jeongja",
+   "STATION_NM_JPN": "チョンジャ",
+   "STATION_NM_CHN": "亭子"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K231",
+   "STATION_NM": "미금",
+   "STATION_NM_ENG": "Migeum",
+   "STATION_NM_JPN": "ミグム",
+   "STATION_NM_CHN": "美金"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K232",
+   "STATION_NM": "오리",
+   "STATION_NM_ENG": "Ori",
+   "STATION_NM_JPN": "オリ",
+   "STATION_NM_CHN": "梧里"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K227",
+   "STATION_NM": "이매",
+   "STATION_NM_ENG": "Imae",
+   "STATION_NM_JPN": "イメ",
+   "STATION_NM_CHN": "二梅"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K234",
+   "STATION_NM": "보정",
+   "STATION_NM_ENG": "Bojeong",
+   "STATION_NM_JPN": "ポジョン",
+   "STATION_NM_CHN": "宝亭"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K236",
+   "STATION_NM": "신갈",
+   "STATION_NM_ENG": "Singal",
+   "STATION_NM_JPN": "シンガル",
+   "STATION_NM_CHN": "新葛"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K242",
+   "STATION_NM": "매탄권선",
+   "STATION_NM_ENG": "MaetanGwonseon",
+   "STATION_NM_JPN": "メタン",
+   "STATION_NM_CHN": "梅滩"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K243",
+   "STATION_NM": "수원시청",
+   "STATION_NM_ENG": "Suwon City Hall",
+   "STATION_NM_JPN": "スウォンシチョン",
+   "STATION_NM_CHN": "水原市厅"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K261",
+   "STATION_NM": "소래포구",
+   "STATION_NM_ENG": "Soraepogu",
+   "STATION_NM_JPN": "ソレポグ",
+   "STATION_NM_CHN": "苏莱浦口"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K248",
+   "STATION_NM": "어천",
+   "STATION_NM_ENG": "Eocheon",
+   "STATION_NM_JPN": "オチョン",
+   "STATION_NM_CHN": "漁川"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K223",
+   "STATION_NM": "가천대",
+   "STATION_NM_ENG": "Gachon Univ.",
+   "STATION_NM_JPN": "カチョンデ",
+   "STATION_NM_CHN": "嘉泉大学"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K214",
+   "STATION_NM": "선정릉",
+   "STATION_NM_ENG": "Seonjeongneung",
+   "STATION_NM_JPN": "ソンジョンヌン",
+   "STATION_NM_CHN": "宣靖陵"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K213",
+   "STATION_NM": "강남구청",
+   "STATION_NM_ENG": "Gangnam-gu Office",
+   "STATION_NM_JPN": "カンナムグチョン",
+   "STATION_NM_CHN": "江南区厅"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K212",
+   "STATION_NM": "압구정로데오",
+   "STATION_NM_ENG": "Apgujeong rodeo",
+   "STATION_NM_JPN": "アックジョンロデオ",
+   "STATION_NM_CHN": "狎鸥亭罗德奥"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K211",
+   "STATION_NM": "서울숲",
+   "STATION_NM_ENG": "Seoul-forest",
+   "STATION_NM_JPN": "ソウルスプ",
+   "STATION_NM_CHN": "首尔林"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K247",
+   "STATION_NM": "오목천",
+   "STATION_NM_ENG": "Omokcheon",
+   "STATION_NM_JPN": "オモックチョン",
+   "STATION_NM_CHN": "梧木川"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K269",
+   "STATION_NM": "인하대",
+   "STATION_NM_ENG": "Inha Univ.",
+   "STATION_NM_JPN": "インハデ",
+   "STATION_NM_CHN": "仁荷大学 "
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K271",
+   "STATION_NM": "신포",
+   "STATION_NM_ENG": "Sinpo",
+   "STATION_NM_JPN": "シンポ",
+   "STATION_NM_CHN": "新浦"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K225",
+   "STATION_NM": "모란",
+   "STATION_NM_ENG": "Moran",
+   "STATION_NM_JPN": "モラン",
+   "STATION_NM_CHN": "牡丹"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K263",
+   "STATION_NM": "호구포",
+   "STATION_NM_ENG": "Hogupo",
+   "STATION_NM_JPN": "ホグポ",
+   "STATION_NM_CHN": "虎口浦"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K216",
+   "STATION_NM": "한티",
+   "STATION_NM_ENG": "Hanti",
+   "STATION_NM_JPN": "ハンティ",
+   "STATION_NM_CHN": "汉堤"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K237",
+   "STATION_NM": "기흥",
+   "STATION_NM_ENG": "Giheung",
+   "STATION_NM_JPN": "キフン",
+   "STATION_NM_CHN": "器兴"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K249",
+   "STATION_NM": "야목",
+   "STATION_NM_ENG": "Yamok",
+   "STATION_NM_JPN": "ヤモク",
+   "STATION_NM_CHN": "野牧"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K215",
+   "STATION_NM": "선릉",
+   "STATION_NM_ENG": "Seolleung",
+   "STATION_NM_JPN": "ソンルン",
+   "STATION_NM_CHN": "宣陵"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K238",
+   "STATION_NM": "상갈",
+   "STATION_NM_ENG": "Sanggal",
+   "STATION_NM_JPN": "サンガル",
+   "STATION_NM_CHN": "上葛"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K239",
+   "STATION_NM": "청명",
+   "STATION_NM_ENG": "Cheongmyeong",
+   "STATION_NM_JPN": "チョンミョン",
+   "STATION_NM_CHN": "清明"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K240",
+   "STATION_NM": "영통",
+   "STATION_NM_ENG": "Yeongtong",
+   "STATION_NM_JPN": "ヨントン",
+   "STATION_NM_CHN": "灵通"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K217",
+   "STATION_NM": "도곡",
+   "STATION_NM_ENG": "Dogok",
+   "STATION_NM_JPN": "トゴク",
+   "STATION_NM_CHN": "道谷"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K218",
+   "STATION_NM": "구룡",
+   "STATION_NM_ENG": "Guryong",
+   "STATION_NM_JPN": "クリョン",
+   "STATION_NM_CHN": "九龙"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K219",
+   "STATION_NM": "개포동",
+   "STATION_NM_ENG": "Gaepo-dong",
+   "STATION_NM_JPN": "ケポドン",
+   "STATION_NM_CHN": "开浦洞"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K220",
+   "STATION_NM": "대모산입구",
+   "STATION_NM_ENG": "Daemosan",
+   "STATION_NM_JPN": "テモサンイック",
+   "STATION_NM_CHN": "大母山"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K210",
+   "STATION_NM": "왕십리",
+   "STATION_NM_ENG": "Wangsimni",
+   "STATION_NM_JPN": "ワンシムニ",
+   "STATION_NM_CHN": "往十里"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K221",
+   "STATION_NM": "수서",
+   "STATION_NM_ENG": "Suseo",
+   "STATION_NM_JPN": "スソ",
+   "STATION_NM_CHN": "水西"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K222",
+   "STATION_NM": "복정",
+   "STATION_NM_ENG": "Bokjeong",
+   "STATION_NM_JPN": "ポクチョン",
+   "STATION_NM_CHN": "福井"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K241",
+   "STATION_NM": "망포",
+   "STATION_NM_ENG": "Mangpo",
+   "STATION_NM_JPN": "マンポ",
+   "STATION_NM_CHN": "网浦"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K244",
+   "STATION_NM": "매교",
+   "STATION_NM_ENG": "Maegyo",
+   "STATION_NM_JPN": "メギョ",
+   "STATION_NM_CHN": "梅桥"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K265",
+   "STATION_NM": "원인재",
+   "STATION_NM_ENG": "Woninjae",
+   "STATION_NM_JPN": "ウォニンジェ",
+   "STATION_NM_CHN": "源仁斋"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K266",
+   "STATION_NM": "연수",
+   "STATION_NM_ENG": "Yeonsu",
+   "STATION_NM_JPN": "ヨンス",
+   "STATION_NM_CHN": "延寿"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K267",
+   "STATION_NM": "송도",
+   "STATION_NM_ENG": "Songdo",
+   "STATION_NM_JPN": "ソンド",
+   "STATION_NM_CHN": "松岛"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K270",
+   "STATION_NM": "숭의",
+   "STATION_NM_ENG": "Sungui",
+   "STATION_NM_JPN": "スンイ",
+   "STATION_NM_CHN": "仁荷大学"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K252",
+   "STATION_NM": "중앙",
+   "STATION_NM_ENG": "Jungang",
+   "STATION_NM_JPN": "チュンアン",
+   "STATION_NM_CHN": "中央"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K258",
+   "STATION_NM": "오이도",
+   "STATION_NM_ENG": "Oido",
+   "STATION_NM_JPN": "オイド",
+   "STATION_NM_CHN": "乌耳岛"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K233",
+   "STATION_NM": "죽전",
+   "STATION_NM_ENG": "Jukjeon",
+   "STATION_NM_JPN": "チュクチョン",
+   "STATION_NM_CHN": "竹田"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K254",
+   "STATION_NM": "초지",
+   "STATION_NM_ENG": "Choji",
+   "STATION_NM_JPN": "チョジ",
+   "STATION_NM_CHN": "草芝"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K253",
+   "STATION_NM": "고잔",
+   "STATION_NM_ENG": "Gojan",
+   "STATION_NM_JPN": "コジャン",
+   "STATION_NM_CHN": "古栈"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K251",
+   "STATION_NM": "한대앞",
+   "STATION_NM_ENG": "Hanyang Univ. at Ansan",
+   "STATION_NM_JPN": "ハンデアプ",
+   "STATION_NM_CHN": "汉阳大学"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K264",
+   "STATION_NM": "남동인더스파크",
+   "STATION_NM_ENG": "Namdong Induspark",
+   "STATION_NM_JPN": "ナムドン・インドスパーク",
+   "STATION_NM_CHN": "南洞产业园地"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K235",
+   "STATION_NM": "구성",
+   "STATION_NM_ENG": "Guseong",
+   "STATION_NM_JPN": "クソン",
+   "STATION_NM_CHN": "驹城"
+  },
+  {
+   "LINE_NUM": "수인분당선",
+   "FR_CODE": "K228",
+   "STATION_NM": "서현",
+   "STATION_NM_ENG": "Seohyeon",
+   "STATION_NM_JPN": "ソヒョン",
+   "STATION_NM_CHN": "书岘"
+  },
+  {
+   "LINE_NUM": "신림선",
+   "FR_CODE": "S404",
+   "STATION_NM": "보라매",
+   "STATION_NM_ENG": "Boramae",
+   "STATION_NM_JPN": "ポラメ",
+   "STATION_NM_CHN": "波拉美"
+  },
+  {
+   "LINE_NUM": "신림선",
+   "FR_CODE": "S403",
+   "STATION_NM": "서울지방병무청",
+   "STATION_NM_ENG": "Seoul Regional Office of Military Manpower",
+   "STATION_NM_JPN": "ソウルジバンビョンムチョン",
+   "STATION_NM_CHN": "首尔地方兵务厅"
+  },
+  {
+   "LINE_NUM": "신림선",
+   "FR_CODE": "S408",
+   "STATION_NM": "신림",
+   "STATION_NM_ENG": "Sillim",
+   "STATION_NM_JPN": "シンリム",
+   "STATION_NM_CHN": "新林"
+  },
+  {
+   "LINE_NUM": "신림선",
+   "FR_CODE": "S407",
+   "STATION_NM": "당곡",
+   "STATION_NM_ENG": "Danggok",
+   "STATION_NM_JPN": "タンゴク",
+   "STATION_NM_CHN": "堂谷"
+  },
+  {
+   "LINE_NUM": "신림선",
+   "FR_CODE": "S406",
+   "STATION_NM": "보라매병원",
+   "STATION_NM_ENG": "Boramae MedicalCenter",
+   "STATION_NM_JPN": "ポラメビョンウォン",
+   "STATION_NM_CHN": "波拉美医院"
+  },
+  {
+   "LINE_NUM": "신림선",
+   "FR_CODE": "S405",
+   "STATION_NM": "보라매공원",
+   "STATION_NM_ENG": "Boramae Park",
+   "STATION_NM_JPN": "ポラメゴンウォン",
+   "STATION_NM_CHN": "波拉美公园"
+  },
+  {
+   "LINE_NUM": "신림선",
+   "FR_CODE": "S411",
+   "STATION_NM": "관악산",
+   "STATION_NM_ENG": "Gwanaksan",
+   "STATION_NM_JPN": "クァナクサン",
+   "STATION_NM_CHN": "冠岳山"
+  },
+  {
+   "LINE_NUM": "신림선",
+   "FR_CODE": "S410",
+   "STATION_NM": "서울대벤처타운",
+   "STATION_NM_ENG": "Seoul National Univ. Venture Town",
+   "STATION_NM_JPN": "ソウルデベンチャータウン",
+   "STATION_NM_CHN": "首尔大学创投城"
+  },
+  {
+   "LINE_NUM": "신림선",
+   "FR_CODE": "S409",
+   "STATION_NM": "서원",
+   "STATION_NM_ENG": "Sutgogae",
+   "STATION_NM_JPN": "スッコゲ",
+   "STATION_NM_CHN": "炭岭"
+  },
+  {
+   "LINE_NUM": "신림선",
+   "FR_CODE": "S402",
+   "STATION_NM": "대방",
+   "STATION_NM_ENG": "Daebang",
+   "STATION_NM_JPN": "テバン",
+   "STATION_NM_CHN": "大方"
+  },
+  {
+   "LINE_NUM": "신림선",
+   "FR_CODE": "S401",
+   "STATION_NM": "샛강",
+   "STATION_NM_ENG": "Saetgang",
+   "STATION_NM_JPN": "セッカン",
+   "STATION_NM_CHN": "赛江"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D14",
+   "STATION_NM": "동천",
+   "STATION_NM_ENG": "Dongcheon",
+   "STATION_NM_JPN": "トンチョン",
+   "STATION_NM_CHN": "東川"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D8",
+   "STATION_NM": "양재",
+   "STATION_NM_ENG": "Yangjae",
+   "STATION_NM_JPN": "ヤンジェ",
+   "STATION_NM_CHN": "良才"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D7",
+   "STATION_NM": "강남",
+   "STATION_NM_ENG": "Gangnam",
+   "STATION_NM_JPN": "カンナム",
+   "STATION_NM_CHN": "江南"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D4",
+   "STATION_NM": "신사",
+   "STATION_NM_ENG": "Sinsa",
+   "STATION_NM_JPN": "シンサ",
+   "STATION_NM_CHN": "新沙"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D9",
+   "STATION_NM": "양재시민의숲",
+   "STATION_NM_ENG": "Yangjae Citizen's Forest",
+   "STATION_NM_JPN": "ヤンジェ・シミネスプ",
+   "STATION_NM_CHN": "良才市民之林"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D11",
+   "STATION_NM": "판교",
+   "STATION_NM_ENG": "Pangyo",
+   "STATION_NM_JPN": "パンギョ",
+   "STATION_NM_CHN": "板橋"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D12",
+   "STATION_NM": "정자",
+   "STATION_NM_ENG": "Jeongja",
+   "STATION_NM_JPN": "チョンジャ",
+   "STATION_NM_CHN": "亭子"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D5",
+   "STATION_NM": "논현",
+   "STATION_NM_ENG": "Nonhyeon",
+   "STATION_NM_JPN": "ノンヒョン",
+   "STATION_NM_CHN": "论岘"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D13",
+   "STATION_NM": "미금",
+   "STATION_NM_ENG": "Migeum",
+   "STATION_NM_JPN": "ミグム",
+   "STATION_NM_CHN": "美金"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D15",
+   "STATION_NM": "수지구청",
+   "STATION_NM_ENG": "Suji-gu office",
+   "STATION_NM_JPN": "スヅグチョン",
+   "STATION_NM_CHN": "水枝區廳"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D16",
+   "STATION_NM": "성복",
+   "STATION_NM_ENG": "Seongbok",
+   "STATION_NM_JPN": "ソンボク",
+   "STATION_NM_CHN": "星福"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D17",
+   "STATION_NM": "상현",
+   "STATION_NM_ENG": "Sanghyeon",
+   "STATION_NM_JPN": "サンヒョン",
+   "STATION_NM_CHN": "上峴"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D18",
+   "STATION_NM": "광교중앙",
+   "STATION_NM_ENG": "GwanggyoJungang",
+   "STATION_NM_JPN": "クァンギョジュンアン",
+   "STATION_NM_CHN": "光敎中央"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D6",
+   "STATION_NM": "신논현",
+   "STATION_NM_ENG": "Sinnonhyeon",
+   "STATION_NM_JPN": "カンナム",
+   "STATION_NM_CHN": "江南"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D19",
+   "STATION_NM": "광교",
+   "STATION_NM_ENG": "Gwanggyo",
+   "STATION_NM_JPN": "クァンギョ",
+   "STATION_NM_CHN": "光敎"
+  },
+  {
+   "LINE_NUM": "신분당선",
+   "FR_CODE": "D10",
+   "STATION_NM": "청계산입구",
+   "STATION_NM_ENG": "Cheonggyesan",
+   "STATION_NM_JPN": "チョンゲサンイック",
+   "STATION_NM_CHN": "淸溪山入口"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y121",
+   "STATION_NM": "고진",
+   "STATION_NM_ENG": "Gojin",
+   "STATION_NM_JPN": "コジン",
+   "STATION_NM_CHN": "古陣"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y110",
+   "STATION_NM": "기흥",
+   "STATION_NM_ENG": "Giheung",
+   "STATION_NM_JPN": "キフン",
+   "STATION_NM_CHN": "器興"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y126",
+   "STATION_NM": "전대.에버랜드",
+   "STATION_NM_ENG": "Jeondae · Everland",
+   "STATION_NM_JPN": "チョンデ・エバーランド",
+   "STATION_NM_CHN": "前垈･愛寶樂園"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y116",
+   "STATION_NM": "삼가",
+   "STATION_NM_ENG": "Samga",
+   "STATION_NM_JPN": "サムガ",
+   "STATION_NM_CHN": "三街"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y117",
+   "STATION_NM": "시청.용인대",
+   "STATION_NM_ENG": "City Hall, Yongin Univ.",
+   "STATION_NM_JPN": "シチョン,ヨンインデ",
+   "STATION_NM_CHN": "市廳龍仁大"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y114",
+   "STATION_NM": "동백",
+   "STATION_NM_ENG": "Dongbaek",
+   "STATION_NM_JPN": "トンベク",
+   "STATION_NM_CHN": "東栢"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y112",
+   "STATION_NM": "지석",
+   "STATION_NM_ENG": "Jiseok",
+   "STATION_NM_JPN": "チソク",
+   "STATION_NM_CHN": "支石"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y123",
+   "STATION_NM": "보평",
+   "STATION_NM_ENG": "Bopyeong",
+   "STATION_NM_JPN": "ポピョン",
+   "STATION_NM_CHN": "洑坪"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y125",
+   "STATION_NM": "둔전",
+   "STATION_NM_ENG": "Dunjeon",
+   "STATION_NM_JPN": "トゥンジョン",
+   "STATION_NM_CHN": "屯田"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y115",
+   "STATION_NM": "초당",
+   "STATION_NM_ENG": "Chodang",
+   "STATION_NM_JPN": "チョダン",
+   "STATION_NM_CHN": "草堂"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y113",
+   "STATION_NM": "어정",
+   "STATION_NM_ENG": "Eojeong",
+   "STATION_NM_JPN": "オジョン",
+   "STATION_NM_CHN": "御井"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y111",
+   "STATION_NM": "강남대",
+   "STATION_NM_ENG": "Kangnam Univ.",
+   "STATION_NM_JPN": "カンナムデ",
+   "STATION_NM_CHN": "江南大学"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y119",
+   "STATION_NM": "김량장",
+   "STATION_NM_ENG": "Gimnyangjang",
+   "STATION_NM_JPN": "キムニャンジャン",
+   "STATION_NM_CHN": "金良場"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y120",
+   "STATION_NM": "용인중앙시장",
+   "STATION_NM_ENG": "Yongin Jungang Market",
+   "STATION_NM_JPN": "ヨンインチュンアンシジャン",
+   "STATION_NM_CHN": "龙仁中央市场"
+  },
+  {
+   "LINE_NUM": "용인경전철",
+   "FR_CODE": "Y118",
+   "STATION_NM": "명지대",
+   "STATION_NM_ENG": "Myongji Univ.",
+   "STATION_NM_JPN": "ミョンジデ",
+   "STATION_NM_CHN": "明知大"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "952",
+   "STATION_NM": "보문",
+   "STATION_NM_ENG": "Bomun",
+   "STATION_NM_JPN": "ポムン",
+   "STATION_NM_CHN": "普門"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "945",
+   "STATION_NM": "화계",
+   "STATION_NM_ENG": "Hwagye",
+   "STATION_NM_JPN": "ファゲ",
+   "STATION_NM_CHN": "華溪"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "953",
+   "STATION_NM": "신설동",
+   "STATION_NM_ENG": "Sinseoldong",
+   "STATION_NM_JPN": "シンソルトン",
+   "STATION_NM_CHN": "新設洞"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "941",
+   "STATION_NM": "북한산우이",
+   "STATION_NM_ENG": "Bukhansan Ui",
+   "STATION_NM_JPN": "プカンサンウイ",
+   "STATION_NM_CHN": "北漢山牛耳"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "942",
+   "STATION_NM": "솔밭공원",
+   "STATION_NM_ENG": "Solbat Park",
+   "STATION_NM_JPN": "ソルバッコンウォン",
+   "STATION_NM_CHN": "松林公園"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "943",
+   "STATION_NM": "4·19민주묘지",
+   "STATION_NM_ENG": "April 19th National Cemetery",
+   "STATION_NM_JPN": "サ.イルグミンジュミョジ",
+   "STATION_NM_CHN": "四一九民主墓地"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "944",
+   "STATION_NM": "가오리",
+   "STATION_NM_ENG": "Gaori",
+   "STATION_NM_JPN": "カオリ",
+   "STATION_NM_CHN": "加五里"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "946",
+   "STATION_NM": "삼양",
+   "STATION_NM_ENG": "Samyang",
+   "STATION_NM_JPN": "サミャン",
+   "STATION_NM_CHN": "三陽"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "947",
+   "STATION_NM": "삼양사거리",
+   "STATION_NM_ENG": "Samyang Sageori",
+   "STATION_NM_JPN": "サミャンサゴリ",
+   "STATION_NM_CHN": "三阳十字路口"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "948",
+   "STATION_NM": "솔샘",
+   "STATION_NM_ENG": "Solsaem",
+   "STATION_NM_JPN": "ソルセム",
+   "STATION_NM_CHN": "松泉"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "949",
+   "STATION_NM": "북한산보국문",
+   "STATION_NM_ENG": "Bukhansan Bogungmun",
+   "STATION_NM_JPN": "プカンサンボグンムン",
+   "STATION_NM_CHN": "北漢山輔國門"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "950",
+   "STATION_NM": "정릉",
+   "STATION_NM_ENG": "Jeongneung",
+   "STATION_NM_JPN": "チョンヌン",
+   "STATION_NM_CHN": "貞陵"
+  },
+  {
+   "LINE_NUM": "우이신설경전철",
+   "FR_CODE": "951",
+   "STATION_NM": "성신여대입구",
+   "STATION_NM_ENG": "Sungshin Women`s Univ.",
+   "STATION_NM_JPN": "誠信女大入口",
+   "STATION_NM_CHN": "誠信女大入口"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U113",
+   "STATION_NM": "경전철의정부",
+   "STATION_NM_ENG": "Lrt Uijeongbu",
+   "STATION_NM_JPN": "キョンジョンチョルウィジョンブ",
+   "STATION_NM_CHN": "輕電鐵議政府"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U115",
+   "STATION_NM": "흥선",
+   "STATION_NM_ENG": "Heungseon",
+   "STATION_NM_JPN": "ホンソン",
+   "STATION_NM_CHN": "興宣"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U112",
+   "STATION_NM": "범골",
+   "STATION_NM_ENG": "Beomgol",
+   "STATION_NM_JPN": "ポムゴル",
+   "STATION_NM_CHN": "虎谷"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U111",
+   "STATION_NM": "회룡",
+   "STATION_NM_ENG": "Hoeryong",
+   "STATION_NM_JPN": "フェリョン",
+   "STATION_NM_CHN": "回龍"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U110",
+   "STATION_NM": "발곡",
+   "STATION_NM_ENG": "Balgok",
+   "STATION_NM_JPN": "バルゴク",
+   "STATION_NM_CHN": "鉢谷"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U117",
+   "STATION_NM": "의정부중앙",
+   "STATION_NM_ENG": "Uijeongbu Jung-ang",
+   "STATION_NM_JPN": "ウィジョンブチュンアン",
+   "STATION_NM_CHN": "議政府中央"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U118",
+   "STATION_NM": "동오",
+   "STATION_NM_ENG": "Dong-o",
+   "STATION_NM_JPN": "トンオ",
+   "STATION_NM_CHN": "東梧"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U119",
+   "STATION_NM": "새말",
+   "STATION_NM_ENG": "sae-mal",
+   "STATION_NM_JPN": "セマル",
+   "STATION_NM_CHN": "赛马"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U120",
+   "STATION_NM": "경기도청북부청사",
+   "STATION_NM_ENG": "Gyeonggi Provincial Government Northern Office",
+   "STATION_NM_JPN": "キョンギドチョンプップチョンサ",
+   "STATION_NM_CHN": "京畿道廳北部廳舍"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U121",
+   "STATION_NM": "효자",
+   "STATION_NM_ENG": "hyoja",
+   "STATION_NM_JPN": "ヒョジャ",
+   "STATION_NM_CHN": "孝子"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U122",
+   "STATION_NM": "곤제",
+   "STATION_NM_ENG": "gonjae",
+   "STATION_NM_JPN": "コンジェ",
+   "STATION_NM_CHN": "昆弟"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U123",
+   "STATION_NM": "어룡",
+   "STATION_NM_ENG": "eoryong",
+   "STATION_NM_JPN": "オリョン",
+   "STATION_NM_CHN": "魚龍"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U124",
+   "STATION_NM": "송산",
+   "STATION_NM_ENG": "Songsan",
+   "STATION_NM_JPN": "ソンサン",
+   "STATION_NM_CHN": "松山"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U125",
+   "STATION_NM": "탑석",
+   "STATION_NM_ENG": "Tapseok",
+   "STATION_NM_JPN": "タプソク",
+   "STATION_NM_CHN": "塔石"
+  },
+  {
+   "LINE_NUM": "의정부경전철",
+   "FR_CODE": "U114",
+   "STATION_NM": "의정부시청",
+   "STATION_NM_ENG": "Uijeongbu City Hall",
+   "STATION_NM_JPN": "ウィジョンブシチョン",
+   "STATION_NM_CHN": "議政府市廳"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I203",
+   "STATION_NM": "검단사거리",
+   "STATION_NM_ENG": "Geomdan Sageori",
+   "STATION_NM_JPN": "黔丹サゴリ",
+   "STATION_NM_CHN": "黔丹十字路口"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I202",
+   "STATION_NM": "왕길",
+   "STATION_NM_ENG": "Wanggil",
+   "STATION_NM_JPN": "旺吉",
+   "STATION_NM_CHN": "旺吉"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I218",
+   "STATION_NM": "주안",
+   "STATION_NM_ENG": "Juan",
+   "STATION_NM_JPN": "朱安",
+   "STATION_NM_CHN": "朱安"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I212",
+   "STATION_NM": "가정중앙시장",
+   "STATION_NM_ENG": "Gajeong Jungang Market",
+   "STATION_NM_JPN": "佳亭中央市場",
+   "STATION_NM_CHN": "佳亭中央市场"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I201",
+   "STATION_NM": "검단오류",
+   "STATION_NM_ENG": "Geomdan Oryu",
+   "STATION_NM_JPN": "黔丹梧柳",
+   "STATION_NM_CHN": "黔丹梧柳"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I208",
+   "STATION_NM": "검바위",
+   "STATION_NM_ENG": "Geombawi",
+   "STATION_NM_JPN": "コムバウィ",
+   "STATION_NM_CHN": "黔石"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I211",
+   "STATION_NM": "가정",
+   "STATION_NM_ENG": "Gajeong",
+   "STATION_NM_JPN": "佳亭",
+   "STATION_NM_CHN": "佳亭"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I209",
+   "STATION_NM": "아시아드경기장",
+   "STATION_NM_ENG": "Asiad Stadium",
+   "STATION_NM_JPN": "アジアード競技場",
+   "STATION_NM_CHN": "亚运会赛场"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I210",
+   "STATION_NM": "서해구청",
+   "STATION_NM_ENG": "Seohae-gu Office",
+   "STATION_NM_JPN": "西区庁",
+   "STATION_NM_CHN": "西区厅"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I215",
+   "STATION_NM": "인천가좌",
+   "STATION_NM_ENG": "Incheon Gajwa",
+   "STATION_NM_JPN": "インチョンカジュア",
+   "STATION_NM_CHN": "仁川佳佐"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I214",
+   "STATION_NM": "서부여성회관",
+   "STATION_NM_ENG": "West Woman's Community Center",
+   "STATION_NM_JPN": "ソブヨソンフェグァン",
+   "STATION_NM_CHN": "西部女性会馆"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I204",
+   "STATION_NM": "마전",
+   "STATION_NM_ENG": "Majeon",
+   "STATION_NM_JPN": "麻田",
+   "STATION_NM_CHN": "麻田"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I213",
+   "STATION_NM": "석남",
+   "STATION_NM_ENG": "Seongnam",
+   "STATION_NM_JPN": "石南",
+   "STATION_NM_CHN": "石南"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I206",
+   "STATION_NM": "독정",
+   "STATION_NM_ENG": "Dokjeong",
+   "STATION_NM_JPN": "ドクチョン",
+   "STATION_NM_CHN": "篤亭"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I207",
+   "STATION_NM": "검암",
+   "STATION_NM_ENG": "Geomam",
+   "STATION_NM_JPN": "黔岩",
+   "STATION_NM_CHN": "黔岩"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I205",
+   "STATION_NM": "완정",
+   "STATION_NM_ENG": "Wanjeong",
+   "STATION_NM_JPN": "完井",
+   "STATION_NM_CHN": "完井"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I216",
+   "STATION_NM": "가재울",
+   "STATION_NM_ENG": "Gajaeul",
+   "STATION_NM_JPN": "カジェウル",
+   "STATION_NM_CHN": "蝲蛄溪"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I217",
+   "STATION_NM": "주안국가산단",
+   "STATION_NM_ENG": "Juan National Industrial Complex",
+   "STATION_NM_JPN": "朱安国家産団",
+   "STATION_NM_CHN": "朱安国家産团"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I221",
+   "STATION_NM": "인천시청",
+   "STATION_NM_ENG": "Inchon City Hall",
+   "STATION_NM_JPN": "仁川市庁",
+   "STATION_NM_CHN": "仁川市厅"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I222",
+   "STATION_NM": "석천사거리",
+   "STATION_NM_ENG": "Seokcheon Sageori",
+   "STATION_NM_JPN": "石泉サゴリ",
+   "STATION_NM_CHN": "石泉十字路口"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I223",
+   "STATION_NM": "모래내시장",
+   "STATION_NM_ENG": "Moraenae Market",
+   "STATION_NM_JPN": "モレネ市場",
+   "STATION_NM_CHN": "沙丘市场"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I224",
+   "STATION_NM": "만수",
+   "STATION_NM_ENG": "Mansu",
+   "STATION_NM_JPN": "萬寿",
+   "STATION_NM_CHN": "万寿"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I225",
+   "STATION_NM": "남동구청",
+   "STATION_NM_ENG": "Namdong-gu Office",
+   "STATION_NM_JPN": "南洞区庁",
+   "STATION_NM_CHN": "南洞区厅"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I226",
+   "STATION_NM": "인천대공원",
+   "STATION_NM_ENG": "Incheon Grand Park",
+   "STATION_NM_JPN": "仁川大公園",
+   "STATION_NM_CHN": "仁川大公园"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I227",
+   "STATION_NM": "운연",
+   "STATION_NM_ENG": "Unyeon",
+   "STATION_NM_JPN": "雲宴",
+   "STATION_NM_CHN": "云宴"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I220",
+   "STATION_NM": "석바위시장",
+   "STATION_NM_ENG": "Seokbawi Market",
+   "STATION_NM_JPN": "ソッバウィ市場",
+   "STATION_NM_CHN": "石岩市场"
+  },
+  {
+   "LINE_NUM": "인천2호선",
+   "FR_CODE": "I219",
+   "STATION_NM": "시민공원",
+   "STATION_NM_ENG": "Citizens Park",
+   "STATION_NM_JPN": "市民公園",
+   "STATION_NM_CHN": "市民公园"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I130",
+   "STATION_NM": "원인재",
+   "STATION_NM_ENG": "Woninjae",
+   "STATION_NM_JPN": "ウァニンジエ",
+   "STATION_NM_CHN": "源仁斋"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I128",
+   "STATION_NM": "선학",
+   "STATION_NM_ENG": "Seonhak",
+   "STATION_NM_JPN": "ソンハク",
+   "STATION_NM_CHN": "仙鹤"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I123",
+   "STATION_NM": "간석오거리",
+   "STATION_NM_ENG": "Ganseogogeori",
+   "STATION_NM_JPN": "カンソク・オゴリ",
+   "STATION_NM_CHN": "间石五岔路口"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I125",
+   "STATION_NM": "예술회관",
+   "STATION_NM_ENG": "Arts Center",
+   "STATION_NM_JPN": "イェスルフェグァン",
+   "STATION_NM_CHN": "艺术会馆"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I129",
+   "STATION_NM": "신연수",
+   "STATION_NM_ENG": "Sinyeonsu",
+   "STATION_NM_JPN": "シニョンス",
+   "STATION_NM_CHN": "新延寿"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I107",
+   "STATION_NM": "검단호수공원",
+   "STATION_NM_ENG": "Geomdan Lake Park",
+   "STATION_NM_JPN": "コムダンホスゴンウォン",
+   "STATION_NM_CHN": "黔丹湖水公園"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I124",
+   "STATION_NM": "인천시청",
+   "STATION_NM_ENG": "Incheon City Hall",
+   "STATION_NM_JPN": "インチョンシチョン",
+   "STATION_NM_CHN": "仁川市廳"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I122",
+   "STATION_NM": "부평삼거리",
+   "STATION_NM_ENG": "Bupyeongsamgeori",
+   "STATION_NM_JPN": "プピョンサムゴリ",
+   "STATION_NM_CHN": "富平丁字路口"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I139",
+   "STATION_NM": "송도달빛축제공원",
+   "STATION_NM_ENG": "Songdo Moonlight Festival Park",
+   "STATION_NM_JPN": "ソンドダルピッチュクチェゴンウォン",
+   "STATION_NM_CHN": "松岛月光庆典公园"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I110",
+   "STATION_NM": "계양",
+   "STATION_NM_ENG": "Gyeyang",
+   "STATION_NM_JPN": "ケヤン",
+   "STATION_NM_CHN": "桂阳"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I121",
+   "STATION_NM": "동수",
+   "STATION_NM_ENG": "Dongsu",
+   "STATION_NM_JPN": "トンス",
+   "STATION_NM_CHN": "东树"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I108",
+   "STATION_NM": "신검단중앙",
+   "STATION_NM_ENG": "Singeomdanjungang",
+   "STATION_NM_JPN": "シンゴムダンジュンアン",
+   "STATION_NM_CHN": "新黔丹中央"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I112",
+   "STATION_NM": "박촌",
+   "STATION_NM_ENG": "Bakchon",
+   "STATION_NM_JPN": "パクチョン",
+   "STATION_NM_CHN": "朴村"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I137",
+   "STATION_NM": "센트럴파크",
+   "STATION_NM_ENG": "Central Park",
+   "STATION_NM_JPN": "セントラルパーク",
+   "STATION_NM_CHN": "中央公园"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I136",
+   "STATION_NM": "인천대입구",
+   "STATION_NM_ENG": "Incheon Nat'l Univ.",
+   "STATION_NM_JPN": "インチョンデイック",
+   "STATION_NM_CHN": "仁川大学"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I113",
+   "STATION_NM": "임학",
+   "STATION_NM_ENG": "Imhak",
+   "STATION_NM_JPN": "イムハク",
+   "STATION_NM_CHN": "林鹤"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I118",
+   "STATION_NM": "부평구청",
+   "STATION_NM_ENG": "Bupyeong-gu Office",
+   "STATION_NM_JPN": "プピョングチョン",
+   "STATION_NM_CHN": "富平区厅"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I117",
+   "STATION_NM": "갈산",
+   "STATION_NM_ENG": "Galsan",
+   "STATION_NM_JPN": "カルサン",
+   "STATION_NM_CHN": "葛山"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I116",
+   "STATION_NM": "작전",
+   "STATION_NM_ENG": "Jakjeon",
+   "STATION_NM_JPN": "チャクチョン",
+   "STATION_NM_CHN": "鹊田"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I115",
+   "STATION_NM": "경인교대입구",
+   "STATION_NM_ENG": "Gyeong-in Nat`l Univ. of Education",
+   "STATION_NM_JPN": "キョンインギョデイック",
+   "STATION_NM_CHN": "京仁教育大学"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I119",
+   "STATION_NM": "부평시장",
+   "STATION_NM_ENG": "Bupyeong Market",
+   "STATION_NM_JPN": "富平市場",
+   "STATION_NM_CHN": "富平市場"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I111",
+   "STATION_NM": "귤현",
+   "STATION_NM_ENG": "Gyulhyeon",
+   "STATION_NM_JPN": "キュルチョン",
+   "STATION_NM_CHN": "橘岘"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I109",
+   "STATION_NM": "아라",
+   "STATION_NM_ENG": "Ara",
+   "STATION_NM_JPN": "アラ",
+   "STATION_NM_CHN": "北部法院·檢察廳"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I114",
+   "STATION_NM": "계산",
+   "STATION_NM_ENG": "Gyesan",
+   "STATION_NM_JPN": "ケサン",
+   "STATION_NM_CHN": "桂山"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I120",
+   "STATION_NM": "부평",
+   "STATION_NM_ENG": "Bupyeong",
+   "STATION_NM_JPN": "プピョン",
+   "STATION_NM_CHN": "富平"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I127",
+   "STATION_NM": "문학경기장",
+   "STATION_NM_ENG": "Munhak Sports Complex",
+   "STATION_NM_JPN": "ムンハク・キョンギジャン",
+   "STATION_NM_CHN": "文鹤体育场"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I126",
+   "STATION_NM": "인천터미널",
+   "STATION_NM_ENG": "Incheon Bus Terminal",
+   "STATION_NM_JPN": "インチョンターミナル",
+   "STATION_NM_CHN": "仁川客运站"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I138",
+   "STATION_NM": "국제업무지구",
+   "STATION_NM_ENG": "Intl. Business District",
+   "STATION_NM_JPN": "ククチェオンムジグ",
+   "STATION_NM_CHN": "国际业务园区"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I135",
+   "STATION_NM": "지식정보단지",
+   "STATION_NM_ENG": "BIT Zone",
+   "STATION_NM_JPN": "チシク・チョンボダンジ",
+   "STATION_NM_CHN": "知识信息园区"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I134",
+   "STATION_NM": "테크노파크",
+   "STATION_NM_ENG": "Technopark",
+   "STATION_NM_JPN": "テクノパーク",
+   "STATION_NM_CHN": "科技园"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I133",
+   "STATION_NM": "캠퍼스타운",
+   "STATION_NM_ENG": "Campus Town",
+   "STATION_NM_JPN": "キャンパスタウン",
+   "STATION_NM_CHN": "大学城"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I132",
+   "STATION_NM": "동막",
+   "STATION_NM_ENG": "Dongmak",
+   "STATION_NM_JPN": "トンマク",
+   "STATION_NM_CHN": "东幕"
+  },
+  {
+   "LINE_NUM": "인천선",
+   "FR_CODE": "I131",
+   "STATION_NM": "동춘",
+   "STATION_NM_ENG": "Dongchun",
+   "STATION_NM_JPN": "トンチュン",
+   "STATION_NM_CHN": "东春"
+  }
+ ]
+}

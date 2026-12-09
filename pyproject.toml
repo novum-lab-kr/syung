@@ -9,6 +9,7 @@ requires-python = ">=3.10"   # README · 로컬 dev_server.py 가 server 코드�
 
 [dependency-groups]
 dev = ["ruff==0.17.3", "pyright==1.1.414"]
+pipeline = ["opencc-python-reimplemented==0.1.7"]   # pipeline/build_station_names.py 중국어 간체 · 번체(서버 · 화면은 안 쓴다)
 
 [tool.ruff]
 target-version = "py310"

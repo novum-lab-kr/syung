@@ -360,7 +360,7 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body, b'{"ok":true}')
         self.assertEqual([name for name, _ in headers],
-                         ["Server", "Date", "Content-Type", "Cache-Control", "X-Content-Type-Options", "Content-Length"])
+                         ["Server", "Date", "Content-Type", "Vary", "Cache-Control", "X-Content-Type-Options", "Content-Length"])
         self.assertEqual(dict(headers)["Content-Type"], "application/json; charset=utf-8")
         self.assertEqual(dict(headers)["Cache-Control"], "public, max-age=30")
         self.assertEqual(dict(headers)["X-Content-Type-Options"], "nosniff")

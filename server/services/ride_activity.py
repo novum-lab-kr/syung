@@ -14,6 +14,9 @@
   같은 모양으로 다시 보낸다. 알림이 끊기면(앱이 뒤로 가 멈춤 · 화면 꺼짐) HOLD_FOR 뒤 지금처럼 시각 · 실시간으로 넘긴다.
   hold 가 없는 옛 앱은 그대로다. 타는 중이면 붙든 동안에도 이번 역 · 다음 역은 실시간으로 고친다(단계는 그대로).
 카드 글은 웹 카드 셈(web/lib/ride-along.mts walkTitle · waitTitle · rideTitle) 그대로다 — 고치면 같이 고친다.
+언어(2026-12-09 다국어): 맡기기 본문 lang(ko · en · ja · zh-Hans · zh-Hant — 언어 태그도 받는다 · 모르면 en · 없으면 ko).
+  ko 는 위 글 그대로, 그 밖은 services/i18n_messages.py LIVE 글 + 역 · 노선 이름 번역(title · now · next · 알림). line 은 한국어 그대로.
+  위치 공유(ride_share.py)는 lang 을 읽지 않는다 — 받는 화면이 이름을 바꾼다.
 푸시 토큰은 기록하지 않는다.
 """
 from __future__ import annotations
@@ -28,6 +31,10 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from server.clock import KST
 from server.config import ApnsConfig
+from server.services.i18n import body_lang, live, station_place
+from server.services.i18n import line as line_name
+from server.services.i18n import place as place_name
+from server.services.i18n import station as station_name
 from server.sources.apns import DEVICE_TOKEN, ApnsClient, ApnsError, ProviderToken, PushResult
 
 if TYPE_CHECKING:   # 타입만
@@ -156,6 +163,7 @@ class Activity:
     held_until: float = 0.0     # 이때까지는 폰이 알린 구간 · 단계를 서버가 옮기지 않는다(hold:true 알림 + HOLD_FOR)
     alerts: bool = True         # 내리기 전 역 알림(앱 설정 · 없으면 켜짐)
     alerted: set[tuple[int, int]] = field(default_factory=lambda: cast("set[tuple[int, int]]", set()))   # 알린 (구간, 역)
+    lang: str = "ko"            # 카드 · 알림 글 언어(맡기기 본문 lang · 없으면 ko · services/i18n.py)
     sent: dict[str, Any] | None = None
     failures: int = 0
 
@@ -300,12 +308,18 @@ def _train_number(value: object) -> str | None:
 
 
 # ---- 카드 글(웹 web/lib/ride-along.mts 와 같은 셈) -----------------------------------------------------------
-def _place(leg: Leg) -> str:
+def _place(leg: Leg, lang: str = "ko") -> str:
+    if lang != "ko":
+        return live("bus_stop", lang, leg.origin) if leg.kind == "bus" else station_place(leg.origin, lang)
     return f"{leg.origin} 정류장" if leg.kind == "bus" else f"{leg.origin}역"
 
 
-def walk_title(legs: list[Leg], index: int, to_name: str) -> str:
+def walk_title(legs: list[Leg], index: int, to_name: str, lang: str = "ko") -> str:
     leg, following = legs[index], legs[index + 1] if index + 1 < len(legs) else None
+    if lang != "ko":   # 걷기 글(label)은 길찾기가 준 한국어라 쓰지 않는다
+        if following is None:
+            return live("walk_to", lang, place_name(to_name, lang))
+        return live("walk_next", lang) if following.kind == "walk" else live("walk_to", lang, _place(following, lang))
     if following is None:
         return f"{to_name}까지 걸어요"
     if following.kind == "walk":
@@ -315,11 +329,16 @@ def walk_title(legs: list[Leg], index: int, to_name: str) -> str:
     return f"{_place(following)}까지 걸어요"
 
 
-def wait_title(leg: Leg) -> str:
+def wait_title(leg: Leg, lang: str = "ko") -> str:
+    if lang != "ko":
+        return (live("wait_bus", lang, leg.line, station_name(leg.toward, lang)) if leg.kind == "bus"
+                else live("wait", lang, line_name(leg.line, lang), station_name(leg.to, lang)))
     return f"{leg.line} {leg.toward} 방면 타는 곳으로" if leg.kind == "bus" else f"{leg.line} {leg.to} 방면 타는 곳으로"
 
 
-def ride_title(leg: Leg) -> str:
+def ride_title(leg: Leg, lang: str = "ko") -> str:
+    if lang != "ko":
+        return live("ride", lang, station_name(leg.to, lang))
     return f"{leg.to}에서 내려요"
 
 
@@ -331,11 +350,17 @@ def _toward(word: str) -> str:
     return "로" if code % 28 in (0, 8) else "으로"
 
 
-def stop_alert(legs: list[Leg], index: int, to_name: str) -> dict[str, str]:
+def stop_alert(legs: list[Leg], index: int, to_name: str, lang: str = "ko") -> dict[str, str]:
     """내릴 역 바로 앞 역 알림 글(웹 rideTalk 「다음 역에서 내려요!」 · rideNextText 「내리면 2호선으로 갈아타요」 말투)."""
     leg = legs[index]
     following = legs[index + 1] if index + 1 < len(legs) else None
     board = legs[index + 2] if following and following.kind == "walk" and index + 2 < len(legs) else following
+    if lang != "ko":
+        title = live("alert_title", lang, station_name(leg.to, lang))
+        if board is None or board.kind == "walk":
+            return {"title": title, "body": live("alert_arrive", lang, place_name(to_name, lang))}
+        name = live("bus_line", lang, board.line) if board.kind == "bus" else line_name(board.line, lang)
+        return {"title": title, "body": live("alert_transfer", lang, name)}
     title = f"다음 역 {leg.to}에서 내려요!"
     if board is None or board.kind == "walk":
         return {"title": title, "body": f"{to_name}에 거의 다 왔어요"}
@@ -351,7 +376,7 @@ def _alert(activity: Activity) -> tuple[tuple[int, int], dict[str, str]] | None:
     if leg.kind != "ride" or not (activity.tracked and activity.live) or activity.next_at != leg.stations[-1]:
         return None
     key = (activity.leg, leg.stations[-1])
-    return None if key in activity.alerted else (key, stop_alert(activity.legs, activity.leg, activity.to_name))
+    return None if key in activity.alerted else (key, stop_alert(activity.legs, activity.leg, activity.to_name, activity.lang))
 
 
 # ---- 서비스 --------------------------------------------------------------------------------------------------
@@ -406,13 +431,16 @@ class RideActivityService:
         alerts = row.get("alerts", True)
         if not isinstance(alerts, bool):
             raise RideActivityError(400, "bad_request", "alerts 가 맞지 않아요")
+        lang = body_lang(row.get("lang"))
+        if lang is None:
+            raise RideActivityError(400, "bad_request", "lang 이 맞지 않아요")
         with self._lock:
             old = self._activities.get(activity_id)
             if old is None:
                 self._admit(now, client)
             created = old.created_at if old else now
             activity = ride.activity(activity_id, token.lower(), created, min(created + LIFE_MAX, ride.arrival + LIFE_AFTER_ARRIVAL), now)
-            activity.sent, activity.alerts = (old.sent if old else None), alerts
+            activity.sent, activity.alerts, activity.lang = (old.sent if old else None), alerts, lang
             if old:
                 keep_display(activity, old)
                 activity.alerted = old.alerted   # 바로잡아도 같은 역을 두 번 깨우지 않는다
@@ -591,24 +619,27 @@ def advance(activity: Activity, now: float, view: RailView) -> None:
 
 def content_state(activity: Activity, view: RailView) -> dict[str, Any]:
     """APNs content-state — 앱 ActivityAttributes.ContentState 와 같은 키(늘 모든 키 · 없으면 null)."""
-    content: dict[str, Any] = {"title": DONE_TITLE, "step": "done", "leg": activity.leg, "line": None, "now": None,
+    lang = activity.lang
+    content: dict[str, Any] = {"title": DONE_TITLE if lang == "ko" else live("done", lang), "step": "done", "leg": activity.leg, "line": None, "now": None,
                                "next": None, "arrivalAt": activity.arrival_at, "live": True}
     if activity.leg >= len(activity.legs):
         return content
     leg = activity.legs[activity.leg]
     content["step"] = activity.step
     if leg.kind == "walk":
-        content["title"] = walk_title(activity.legs, activity.leg, activity.to_name)
+        content["title"] = walk_title(activity.legs, activity.leg, activity.to_name, lang)
         return content
     content["line"] = leg.line
     if activity.step == "wait":
-        content.update(title=wait_title(leg), now=leg.origin)
+        content.update(title=wait_title(leg, lang), now=station_name(leg.origin, lang) if leg.kind == "ride" else leg.origin)
         return content
-    content["title"] = ride_title(leg)
+    content["title"] = ride_title(leg, lang)
     if leg.kind == "bus":
         content["next"] = leg.to
         return content
     now_name = view.station_name(activity.now_at) if activity.now_at is not None else None
     next_name = view.station_name(activity.next_at) if activity.next_at is not None else None
+    if lang != "ko":   # 역 이름은 그 언어로(line 은 앱이 색을 고르는 열쇠라 한국어 그대로)
+        now_name, next_name = station_name(now_name or leg.origin, lang), next_name and station_name(next_name, lang)
     content.update(now=now_name or leg.origin, next=next_name, live=activity.live)
     return content
