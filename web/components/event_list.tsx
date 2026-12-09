@@ -2,7 +2,7 @@
 // 줄을 누르면 목록은 그대로 두고 그 위에 자세히 보기 모달(event_modal.tsx — 「가는 길」 · 행사 페이지는 거기서) — 목록 줄에는 단추가 없다(2026-11-29 사용자 결정).
 // 줄 모양은 역 시트 「오늘 뭐 하지?」 카드 그대로(course-place · 썸네일 · 이름 · 분류 · 거리 · 행사 줄) — 썸네일만 그림이 없을 때 새싹 얼굴.
 // 글자 만들기 · 정렬은 map/events.mts(eventRows · eventRowView) — 이 파일은 그리기만. 글자 · 주소는 텍스트 · 속성으로만(innerHTML 안 씀)
-import { tr } from '../i18n/index.mts';
+import { liveText, tr } from '../i18n/index.mts';
 import { render } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { CoursePlaceView } from '../lib/course.mts';
@@ -60,7 +60,7 @@ const EventRowInner = ({ place }:{ place:CoursePlaceView }) => <>
   <span class="course-thumb event-face">{place.image && <img src={place.image} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={hideBroken} />}</span>
   <span class="course-text">
     <b>{place.name}</b>
-    <span class="muted" style={place.kind ? { background: eventKindColor(place.kind) } : undefined}>{[place.kind, place.walk].filter(Boolean).join(' · ')}</span>
+    <span class="muted" style={place.kind ? { background: eventKindColor(place.kind) } : undefined}>{[liveText(place.kind), place.walk].filter(Boolean).join(' · ')}</span>
     {place.event && <span class="course-event">{place.event}</span>}
   </span>
 </>;

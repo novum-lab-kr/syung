@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { pickLang, tr, trPieces, setLang, withLang, LANGS, LANG_CHOICES } from '../web/i18n/index.mts';
+import { pickLang, tr, trPieces, setLang, withLang, LANGS, LANG_CHOICES, setPublicWords, stationName, lineName, liveText } from '../web/i18n/index.mts';
 import { DEVICE_PREFERENCES, PREF_KEYS } from '../web/user/prefs.mts';
 
 const WEB = new URL('../web/', import.meta.url).pathname;
@@ -200,4 +200,40 @@ test('withLang: 서버 요청에 지금 화면 언어 Accept-Language — 있던
     setLang('ko');
     assert.deepEqual(withLang().headers, { 'Accept-Language': 'ko' });   // 한국어도 붙인다 — 브라우저 언어가 달라도 고른 한국어로
   } finally { setLang('ko'); }
+});
+
+// 역 · 노선 이름 · 공공 자료 글(계약 「역 · 노선 외국어 이름」 · 「공공 자료 글(D7)」) — 실제 자료 파일로
+const publicFile = (kind, code) => JSON.parse(fs.readFileSync(path.join(WEB, 'i18n', kind, `${code}.json`), 'utf8'));
+test('공공 자료 이름 · 글: 언어마다 names · live 자료가 있고 꼴(정규식 u)이 읽힌다', () => {
+  for (const code of LANGS.filter(item => item !== 'ko')) {
+    const names = publicFile('names', code), live = publicFile('live', code);
+    assert.ok(Object.keys(names.stations).length > 600 && Object.keys(names.lines).length > 20, code);
+    for (const pattern of live.patterns) assert.doesNotThrow(() => new RegExp(pattern.re, 'u'), `${code} ${pattern.ko}`);
+  }
+});
+test('stationName · lineName · liveText: 한국어는 그대로 · 표대로 바꾸고 · 없으면 한국어', () => {
+  try {
+    setLang('ko', {});
+    setPublicWords(publicFile('names', 'en'), publicFile('live', 'en'));
+    assert.equal(stationName('강남'), '강남');   // 한국어 화면은 자료가 있어도 그대로
+    assert.equal(liveText('상행'), '상행');
+    setLang('en', {});
+    assert.equal(stationName('가산디지털단지'), 'Gasan Digital Complex');
+    assert.equal(stationName('가산디지털단지역'), 'Gasan Digital Complex');   // 끝 「역」 떼기
+    assert.equal(stationName('자양'), stationName('뚝섬유원지'));   // stationAliases
+    assert.equal(stationName('화전'), '화전');   // 자료 없는 역은 한국어
+    assert.equal(lineName('2호선'), 'Line 2');
+    assert.equal(lineName('없는선'), '없는선');
+    assert.equal(liveText('상행'), 'Up');
+    assert.equal(liveText(' 곧 도착 '), 'Arriving soon');
+    assert.equal(liveText('3분 20초 후 (가산디지털단지)'), 'In 3 min 20 s (Gasan Digital Complex)');
+    assert.equal(liveText('[2]번째 전역 (가산디지털단지)'), '2 stops away (Gasan Digital Complex)');
+    assert.equal(liveText('가산디지털단지행 - 가양방면'), 'To Gasan Digital Complex via Gayang');
+    assert.equal(liveText('5분후[3번째 전]'), 'In 5 min [3 stops away]');
+    assert.equal(liveText('표에 없는 글'), '표에 없는 글');
+    assert.equal(liveText('화전 도착'), 'At 화전');   // 역 칸만 한국어
+    setLang('ja', {});
+    setPublicWords(publicFile('names', 'ja'), publicFile('live', 'ja'));
+    assert.equal(lineName('2호선'), '2号線');
+  } finally { setLang('ko'); setPublicWords(null, null); }
 });

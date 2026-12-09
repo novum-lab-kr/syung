@@ -3,7 +3,7 @@
 // 「오늘 뭐 하지?」(course)는 주면 출구 아래에 그린다 — 안 주면 옛 모양 그대로. 글자 만들기는 lib/course.mts `courseView`(타입만 import — 첫 화면 요청 단계가 늘지 않게).
 // 표시(DOM 모양 · class · 문구 · aria)는 옛 HTML 글자와 같다: 스타일(syung.css)과 단추 찾기(.st-journey [data-end])가 그대로 맞는다. 곧 오는 열차 줄만 2026-12-01 한 방향 한 줄로 바꿨다(.arr-mid · .arr-right).
 
-import { tr } from '../i18n/index.mts';
+import { liveText, tr } from '../i18n/index.mts';
 import type { CoursePlaceView, CourseView } from '../lib/course.mts';
 import type { CrowdNowView } from '../map/crowd.mts';
 import { CrowdNowLine } from './crowd_line.tsx';
@@ -11,7 +11,8 @@ import { eventKindColor } from '../map/events.mts';   // 분류 딱지 색(지�
 
 // 노선 칩 하나 · 곧 오는 열차 한 줄 · 노선 · 방향 하나(ui/popups.mts 가 도착 정보에서 고른다)
 export interface StationChip { name:string; color:string }
-export interface ArrivalRow { text:string; destination:string; express:boolean; last:boolean }
+// now: 지금 들어오는 열차(노선 색) — 주면 그것(보이는 글이 다른 언어일 때 · ui/popups.mts), 안 주면 한국어 글로 가른다(스토리 · 옛 자료)
+export interface ArrivalRow { text:string; destination:string; express:boolean; last:boolean; now?:boolean }
 export interface ArrivalCard { line:string; direction:string; toward:string; color:string; rows:ArrivalRow[] }
 // 출구 한 칸: 번호 · 휠체어 가능
 export interface ExitItem { ref:string; wheelchair:boolean }
@@ -49,7 +50,7 @@ function ArrivalLine({ card }:{ card:ArrivalCard }) {
       <span class="arr-sub"><b>{card.line}</b> {card.direction}{next ? ` · ${tr('{station}행', { station: next.destination })}${rowTags(next)}` : ''}</span>
     </div>
     <div class="arr-right">
-      <span class={`arr-time${time.long ? ' long' : ''}${next && arrivingNow(next.text) ? ' now' : ''}`}><b>{time.big}</b>{time.small && <small> {time.small}</small>}</span>
+      <span class={`arr-time${time.long ? ' long' : ''}${next && (next.now ?? arrivingNow(next.text)) ? ' now' : ''}`}><b>{time.big}</b>{time.small && <small> {time.small}</small>}</span>
       {after && <span class="arr-after">{tr('다음 {time}', { time: after.text })}</span>}
     </div>
   </div>;
@@ -68,7 +69,7 @@ export function CoursePlaceCard({ place }:{ place:CoursePlaceView }) {
     {place.image && <img class="course-thumb" src={place.image} alt={place.name} loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={hideBroken} />}
     <div class="course-text">
       <b>{place.name}</b>
-      <span class="muted" style={place.kind ? { background: eventKindColor(place.kind) } : undefined}>{[place.kind, place.walk].filter(Boolean).join(' · ')}</span>
+      <span class="muted" style={place.kind ? { background: eventKindColor(place.kind) } : undefined}>{[liveText(place.kind), place.walk].filter(Boolean).join(' · ')}</span>
       {place.event && <span class="course-event">{place.event}</span>}
     </div>
     {place.link && <a class="course-link" href={place.link} target="_blank" rel="noopener noreferrer">{tr('자세히')}</a>}

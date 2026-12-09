@@ -1,7 +1,7 @@
 // 위치 공유 받는 쪽(링크 /share/<번호> · 옛 /s/<번호> → share.html 전용 페이지(share_page) · ui/ride_watch)의 셈: 주소에서 번호 읽기 · 서버 답 확인 · 타고 가기 카드 그릴 거리.
 // 카드 · 정보 화면(역 목록)은 타고 가기와 같은 것(components/ride_card drawRideCard)을 쓰고, 여기서는 친구 쪽 글로 RideCardView 를 짓는다(2026-12-04 사용자 「타고 가는 화면처럼」).
 // 계약 정본: server/routes/ride_share.py · server/services/ride_share.py share_view(좌표 없음 · 도착 시각은 계획 시각 — D1 · D7)
-import { tr, trPieces } from '../i18n/index.mts';
+import { stationName, tr, trPieces } from '../i18n/index.mts';
 import { rideList, type RideCardView, type RideListRow, type RideListView, type RideSaid, type RideTrainLeg, type RideWhere } from './ride-along.mts';
 
 // 서버 답 — 따라가는 중(status walk · wait · ride) / 도착(30분까지) / 끝(끈 · 바꿔 낀 · 만료 · 없는 번호 · 기능 꺼짐 모두 같은 답)
@@ -108,7 +108,7 @@ function toward(word:string):string {
 const busName = (line:string) => tr('{line}번', { line });
 const vehicleName = (line:string, vehicle:'subway' | 'bus' | null) => vehicle === 'bus' ? busName(line) : line;
 // 탈 곳 이름: 지하철 「강남역」(이미 「…역」이면 그대로) · 버스 「강남역 정류장」
-const placeName = (station:string, vehicle:'subway' | 'bus' | null) => vehicle === 'bus' ? tr('{station} 정류장', { station }) : station.endsWith('역') ? station : tr('{station}역', { station });
+const placeName = (station:string, vehicle:'subway' | 'bus' | null) => vehicle === 'bus' ? tr('{station} 정류장', { station }) : station.endsWith('역') && stationName(station) === station ? station : tr('{station}역', { station: stationName(station) });
 // 「민지님」 — 이름이 비었으면 「친구」
 const who = (name:string) => name ? tr('{name}님', { name }) : tr('친구');
 

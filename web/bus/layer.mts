@@ -1,6 +1,6 @@
 // Seoul bus map contract v1: /data/bus/{routes,stops}.json and /api/bus/live.
 // Selected routes sit below the subway. Buses and BUS posts share the train WebGL overlay.
-import { locale, tr, trPieces } from '../i18n/index.mts';
+import { liveText, locale, tr, trPieces } from '../i18n/index.mts';
 import {buildBusPath, busPointAt, busPathSlice, busPathPasses, snapBusToPath, nextBusMotion, retimeBusMotion, busLeadDistance, busPaceLead, busKstHour, busMotionDistance,
   validCoordinate, intersects, contains} from './motion.mts';
 import {BusRenderer, busMercator, projectBusPoint, busModelScale, busPostScale, busStopGrowFrom} from './mesh.mts';
@@ -152,10 +152,15 @@ export function shownWhen(when:string):string {
   if (when === '곧 도착') return tr('곧 도착');
   if (when === '도착 정보 없음') return tr('도착 정보 없음');
   if (when === '운행종료') return tr('운행종료');
-  return when;
+  return liveText(when);   // 출발대기 등 공공 자료 글 표(i18n/live) — 없으면 한국어 그대로
 }
 function shownDetail(detail:string):string {
-  return detail.split(' · ').map(part => { const order = part.match(/^(\d+)번째 전$/); return order ? tr('{n}번째 전', { n: order[1]! }) : part === '막차' ? tr('막차') : part; }).join(' · ');
+  return detail.split(' · ').map(part => { const order = part.match(/^(\d+)번째 전$/); return order ? tr('{n}번째 전', { n: order[1]! }) : part === '막차' ? tr('막차') : bracketWord(part); }).join(' · ');
+}
+// 「[차고지출발]」 처럼 괄호째 표에 있는 글(arrivalParts 가 괄호를 뗀다) — 없으면 그대로
+function bracketWord(part:string):string {
+  const word = liveText(`[${part}]`);
+  return word === `[${part}]` ? part : word;
 }
 // 가마꾼의 걸음 위상(0..1): 버스마다 고정, 한 줄로 달리는 가마들이 발을 맞추지 않게
 function stepPhase(id:unknown) { let h = 2166136261; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; }

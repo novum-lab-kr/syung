@@ -116,6 +116,75 @@ export function trPieces<T>(ko: string, vars: Readonly<Record<string, string | n
   return out
 }
 
+// ---- 공공 자료 이름 · 글(계약 「역 · 노선 외국어 이름」 · 「공공 자료 글(D7)」 — 자료는 pipeline/build_station_names.py · build_live_words.py) ----
+// 서버 응답 · 역 자료는 한국어 그대로다. 비교 · 파싱은 한국어로 하고 화면에 보일 때만 아래로 바꾼다 — 표에 없으면 한국어 그대로
+// 웹: index.html · share.html 첫 스크립트가 한국어가 아니면 i18n/names/<언어>.json · i18n/live/<언어>.json 을 받기 시작해 globalThis.__syungPublic(약속)에 둔다
+//  → 본체가 publicWordsReady() 로 기다렸다가 이름표를 다시 그린다(그 전에 연 시트는 한국어 · top-level await 없음 — 앱 Metro).
+// 앱: require 한 두 JSON 으로 setPublicWords(names, live) 를 부른다
+export interface StationNames { stations?: Readonly<Record<string, string>>; lines?: Readonly<Record<string, string>> }
+export interface LivePattern { ko?: string; re: string; slots: readonly string[]; text: string }
+export interface LiveWords { words?: Readonly<Record<string, string>>; patterns?: readonly LivePattern[]; stationSlots?: readonly string[]; stationAliases?: Readonly<Record<string, string>> }
+let names: StationNames = {}
+let live: LiveWords = {}
+let livePatterns: { re: RegExp; slots: readonly string[]; text: string }[] = []
+
+export function setPublicWords(nextNames: StationNames | null | undefined, nextLive: LiveWords | null | undefined): void {
+  names = nextNames && typeof nextNames === 'object' ? nextNames : {}
+  live = nextLive && typeof nextLive === 'object' ? nextLive : {}
+  livePatterns = []
+  for (const pattern of Array.isArray(live.patterns) ? live.patterns : []) {
+    try { livePatterns.push({ re: new RegExp(pattern.re, 'u'), slots: pattern.slots, text: pattern.text }) } catch { /* 못 읽는 꼴은 건너뛴다(그 글은 한국어) */ }
+  }
+}
+
+// 첫 스크립트가 시작한 받기를 기다린다(한국어 · 앱 · 시험은 바로 끝) — 받으면 setPublicWords, 못 받으면 한국어 그대로
+export function publicWordsReady(): Promise<void> {
+  const pending: unknown = (globalThis as { __syungPublic?: unknown }).__syungPublic
+  if (current === 'ko' || !pending || typeof (pending as Promise<unknown>).then !== 'function') return Promise.resolve()
+  return (pending as Promise<[StationNames | null, LiveWords | null]>).then(([nextNames, nextLive]) => setPublicWords(nextNames, nextLive), () => {})
+}
+
+// 역 이름: 그대로 → 바뀐 이름(stationAliases) → 끝 (…) 떼기(군자(능동) → 군자) → 끝 「역」 떼기(서울역 → 서울) — 못 찾으면 한국어 그대로
+export function stationName(ko: string): string {
+  if (current === 'ko' || !ko) return ko
+  const table = names.stations ?? {}
+  const plain = ko.trim()
+  const alias = live.stationAliases?.[plain]
+  const noParen = plain.replace(/\s*\([^)]*\)$/, '')
+  const noStation = noParen.endsWith('역') && noParen.length > 1 ? noParen.slice(0, -1) : noParen
+  for (const key of [plain, alias, noParen, noStation]) {
+    const hit = key ? table[key] : undefined
+    if (hit) return hit
+  }
+  return ko
+}
+
+// 노선 이름(2호선 · 경의중앙선 …) — 없으면 한국어 그대로
+export function lineName(ko: string): string {
+  if (current === 'ko' || !ko) return ko
+  return names.lines?.[ko] ?? ko
+}
+
+// 공공 자료 글(도착 안내 · 방향 · 행사 분류): words → patterns(차례대로 처음 맞은 것 · 역 칸은 stationName) → 한국어 그대로
+export function liveText(ko: string): string {
+  if (current === 'ko' || !ko) return ko
+  const plain = ko.trim()
+  const word = live.words?.[plain]
+  if (word) return word
+  const stationSlots = live.stationSlots ?? []
+  for (const pattern of livePatterns) {
+    const found = pattern.re.exec(plain)
+    if (!found) continue
+    return pattern.text.replace(/\{(\w+)\}/g, (whole, name: string) => {
+      const index = pattern.slots.indexOf(name)
+      const value = index < 0 ? undefined : found[index + 1]
+      if (value === undefined) return whole
+      return stationSlots.includes(name) ? stationName(value) : value
+    })
+  }
+  return ko
+}
+
 // 시각 · 날짜 글 고르기(toLocaleTimeString 등)에 넘길 로케일
 export function locale(): string {
   const LOCALES: Record<Lang, string> = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' }

@@ -3,7 +3,7 @@
 // 걷기 시간 근거(server/services/journey_graph.py): 걷기 seconds · metres 는 OSRM 표 값이고 path 는 따로 다시 잰 선이라 길이가 다르다(사당 602 vs 354m).
 //  땅 위↔승강장 90초(STATION_ACCESS)는 지하철 바로 앞뒤 걷기(출발 · 도착 역 걷기 · 역 ↔ 정류장 갈아타기 · 경유지 앞뒤 역 걷기)에 들어 있고 정류장끼리 · 걷기만 · 다시 찾은 걷기(walk=1)에는 없다(walkAccessS).
 //  같은 역 갈아타기는 구간 사이 시각 차(GTFS 최소 환승)
-import { tr, trPieces } from '../i18n/index.mts';
+import { lineName, stationName, tr, trPieces } from '../i18n/index.mts';
 export type LngLat = readonly [number, number];
 
 export const NEAR_M = 100;             // 역 · 정류장 이만큼 안이면 기다리기(2026-11-04 확정)
@@ -343,7 +343,7 @@ export const characterOf = (look:string | null | undefined):{ file:string; flip:
 
 const minutes = (seconds:number) => Math.max(1, Math.round(seconds / 60));
 const roundM = (value:number) => Math.max(10, Math.round(value / 10) * 10);
-const placeOf = (leg:RideTrainLeg | RideBusLeg, name:string) => leg.type === 'bus' ? tr('{station} 정류장', { station: name }) : tr('{station}역', { station: name });
+const placeOf = (leg:RideTrainLeg | RideBusLeg, name:string) => leg.type === 'bus' ? tr('{station} 정류장', { station: name }) : tr('{station}역', { station: stationName(name) });
 
 // 카드 아래 글에 「2/5 · 」 같은 단계 번호는 붙이지 않는다(2026-11-26 사용자 「이걸 길찾기 단계 번호라고 사용자가 어캐 아냐」 → 숫자 빼기)
 // 걷기 카드: 「서울역 15번 출구까지 걸어요」 · 「70m · 1분」. 첫 걷기는 서버 글(출구까지), 갈아타기 걷기는 다음 타는 곳, 마지막은 목적지
@@ -358,7 +358,7 @@ export const walkSub = (leftM:number, leftS:number):string => `${roundM(leftM)}m
 
 // 기다리기 · 갈아타기 카드: 「4호선 사당 방면 타는 곳으로」 · 한마디 · 「걸어서 2분 · 열차 5분 뒤 · 다음 9분 뒤」(갈아타기도 같다)
 export function waitTitle(leg:RideTrainLeg | RideBusLeg):string {
-  return leg.type === 'bus' ? tr('{line} {place} 방면 타는 곳으로', { line: leg.route, place: leg.toward }) : tr('{line} {place} 방면 타는 곳으로', { line: leg.line, place: leg.to });
+  return leg.type === 'bus' ? tr('{line} {place} 방면 타는 곳으로', { line: leg.route, place: leg.toward }) : tr('{line} {place} 방면 타는 곳으로', { line: lineName(leg.line), place: stationName(leg.to) });
 }
 // 걷는 시간이 다 됐으면(0초) 「걸어서 1분」 대신 「승강장 도착」 · 버스는 「정류장 도착」(갈아타기도 같다) · arrived: 첫 열차(고른 열차)가 이 역에 들어왔다(pickedArrived)
 // gone: 승강장 시간 전에 들어와 놓친 열차가 줄에 아직 있다(arrivalsS 에서는 뺐다) — 걸어서 못 타는 열차를 뺐을 때와 같은 글(「다음 열차」 · 놓침 한마디)
@@ -962,7 +962,7 @@ export function alightPlanMs(leg:RideTrainLeg | RideBusLeg, boardMs:number):numb
 }
 // 알림 글(5절 공통 스펙): 지하철 「🚇 4호선 사당 방면 열차가 곧 와요」 · 「탈 준비하세요」(방면은 기다리기 카드 waitTitle 과 같은 글)
 export function boardAlertText(leg:RideTrainLeg | RideBusLeg):{ title:string; body:string } {
-  return leg.type === 'bus' ? {title: `🚌 ${tr('{line} 버스가 곧 와요', { line: leg.route })}`, body: ''} : {title: `🚇 ${tr('{line} {place} 방면 열차가 곧 와요', { line: leg.line, place: leg.to })}`, body: tr('탈 준비하세요')};
+  return leg.type === 'bus' ? {title: `🚌 ${tr('{line} 버스가 곧 와요', { line: leg.route })}`, body: ''} : {title: `🚇 ${tr('{line} {place} 방면 열차가 곧 와요', { line: lineName(leg.line), place: stationName(leg.to) })}`, body: tr('탈 준비하세요')};
 }
 export function alightAlertText(leg:RideTrainLeg | RideBusLeg):{ title:string; body:string } {
   return {title: leg.type === 'bus' ? `🚌 ${tr('다음 정류장 {place}에서 내리세요', { place: leg.to })}` : `🚇 ${tr('다음 역 {place}에서 내리세요', { place: leg.to })}`, body: ''};

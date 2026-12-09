@@ -3,7 +3,7 @@
 // 시트 몸통은 화면 조각(Preact — ui/journey_sheet.tsx)이 그린다: 이 파일은 상태 · 셈(그릴 거리 JourneyView)과 누르기 처리를 맡고,
 // 바뀔 때마다 본체가 넘긴 drawJourney 로 다시 그린다. 시트를 닫으면 길찾기가 끝난다(아래 막대 없음 — 2026-12-04 사용자 · 앱과 같다).
 // 서버 응답(server/services/journey_graph.py · sources/kakao.py) 중 이 파일이 읽는 칸(path · stations · trainNo 는 여정 지도 표시 ui/journey 가 읽는다)
-import { tr, withLang } from '../i18n/index.mts';
+import { lineName, stationName, tr, withLang } from '../i18n/index.mts';
 import { appMapMode, serverUrl } from './server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로 · 브라우저 뒤로는 웹에서만
 import { endName, findEvents, sharedFromName, findStations, inkOn, mergeHits, sameSpot, swappedEnds, type FoundPlace, type PlaceHit, type PlaceKind, type SearchableEvent, type SearchableStation } from './place-search.mts';
 import { createTimeWheel, type TimeWheel } from './time-wheel.mts';
@@ -115,8 +115,13 @@ const min = (s:number) => Math.max(1, Math.round(s / 60));
 const hm = (t:string) => { const [h, m] = String(t).split(':').map(Number) as [number, number]; return h * 60 + m; };
 const legSecs = (l:TrackLeg) => l.type === 'walk' ? l.seconds : Math.max(60, ((hm(l.arrives) - hm(l.departs) + 1440) % 1440) * 60);
 const legColorOf = (l:TrackTransit, colors:Colors) => l.type === 'bus' ? l.color : (colors[l.line] || '#888');
-const legName = (l:TrackTransit) => l.type === 'bus' ? l.route : l.line;
-const legShort = (l:TrackTransit) => l.type === 'bus' ? l.route : l.line.replace(/호선$/, '').replace(/선$/, '');
+const legName = (l:TrackTransit) => l.type === 'bus' ? l.route : lineName(l.line);
+// 좁을 때 이름: 숫자 노선은 숫자만(2호선 → 2), 그 밖은 한국어면 「선」 뗀 이름 · 다른 언어면 그 언어 노선 이름(표에 없으면 한국어 줄인 이름)
+const legShort = (l:TrackTransit) => {
+  if (l.type === 'bus') return l.route;
+  const short = l.line.replace(/호선$/, '').replace(/선$/, '');
+  return /^\d+$/.test(short) || lineName(l.line) === l.line ? short : lineName(l.line);
+};
 const BUS = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-1 1.7V20a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H7v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2.3A2 2 0 0 1 3 16V5a2 2 0 0 1 2-2zm0 3v5h14V6zm2 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm10 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>';
 const textW = (t:string) => [...String(t)].reduce((w, ch) => w + (/[가-힣]/.test(ch) ? 11.5 : 7), 0);   // at the bar's 11.5px
 // 단계 목록을 만들 때 읽는 구간 칸. 길찾기 구간과 승차권에 저장한 구간이 같이 쓰는 모양이라 모두 있을 수도 없을 수도 있다
@@ -132,7 +137,7 @@ function walkText(prev:StepLeg | undefined, next:StepLeg | undefined, exit:strin
   if (!next) return `${out}${tr('목적지까지 걸어서')}`;
   if (next.type === 'walk') return `${out}${label ? tr('{label} 걸어서', { label }) : tr('걸어서 이동')}`;   // 경유지 앞뒤로 걷기가 이어질 때: 다음이 역인지 모르니 서버 글(label)을 따른다(저장한 구간에는 없다)
   if (next.type === 'bus') return `${out}${tr('{stop} 정류장까지 걸어서', { stop: next.from ?? '' })}`;
-  return prev?.type !== 'ride' && door ? tr('{station}역 {exit}까지 걸어서', { station: next.from ?? '', exit: door }) : tr('{station}역까지 걸어서', { station: next.from ?? '' });
+  return prev?.type !== 'ride' && door ? tr('{station}역 {exit}까지 걸어서', { station: stationName(next.from ?? ''), exit: door }) : tr('{station}역까지 걸어서', { station: stationName(next.from ?? '') });
 }
 // 탈 수 있는 버스 칩은 고른 버스 + 다른 버스 이만큼까지 보이고 나머지는 '외 N대' 를 눌러 펼친다
 export const ALT_SHOWN = 3;
@@ -146,16 +151,16 @@ export function routeSteps(legs:readonly StepLeg[], ends:{ from:string; to:strin
       rows.push({kind: 'walk', text: walkText(legs[at - 1], legs[at + 1], leg.exit ?? '', leg.label), detail: `${tr('{n}분', { n: minutes })}${leg.metres ? ` · ${Math.round(leg.metres / 10) * 10}m` : ''}`});
       return;
     }
-    const bus = leg.type === 'bus', place = (name:string | undefined) => bus ? name ?? '' : tr('{station}역', { station: name ?? '' });
+    const bus = leg.type === 'bus', place = (name:string | undefined) => bus ? name ?? '' : tr('{station}역', { station: stationName(name ?? '') });
     const color = bus ? leg.color ?? '#888' : colors[leg.line ?? ''] || '#888', ink = inkOn(color);
     const others = bus ? leg.alternatives ?? [] : [];
     const chips:BusChipView[] = bus ? [{route: leg.route ?? '', color, ink, side: null, detail: null}, ...others.map(other => ({route: other.route, color: other.color, ink: inkOn(other.color), side: other.boardAt ? tr('옆 {far}', { far: sideStop(other.boardAt) }) : null,
       detail: other.boardAt ? `${other.boardAt.name}${other.boardAt.ars ? ` ${other.boardAt.ars}` : ''} · ${tr('걸어서 {far}', { far: sideStop(other.boardAt) })}${other.boardAt.exit ? ` · ${tr('{n}번 출구 쪽', { n: other.boardAt.exit })}` : ''}` : null}))] : [];
     const minutes = rideMinutes(leg), waits = times && (leg.wait ?? 0) > 60 ? tr('{n}분 기다림', { n: min(leg.wait ?? 0) }) : null;
     const info = [leg.stops ? (bus ? tr('{n}개 정류장', { n: leg.stops }) : tr('{n}개 역', { n: leg.stops })) : null, minutes ? tr('{n}분', { n: minutes }) : null, waits].filter(Boolean).join(' · ');
-    const toward = bus ? (leg.toward ? tr('{place} 방면', { place: leg.toward }) : null) : leg.destination ? tr('{place} 방면', { place: leg.destination }) : leg.direction || null;
+    const toward = bus ? (leg.toward ? tr('{place} 방면', { place: leg.toward }) : null) : leg.destination ? tr('{place} 방면', { place: stationName(leg.destination) }) : leg.direction || null;
     rows.push({kind: 'board', name: tr('{place} 승차', { place: place(leg.from) }), color, time: times ? leg.departs ?? null : null},
-      {kind: 'ride', color, ink, bus, chip: bus ? leg.route ?? '' : leg.line ?? '', toward, chips, info, live: times && !bus && leg.realtime ? tr('실시간 · 지금 {place}', { place: leg.trainNow ?? '' }) : null},
+      {kind: 'ride', color, ink, bus, chip: bus ? leg.route ?? '' : lineName(leg.line ?? ''), toward, chips, info, live: times && !bus && leg.realtime ? tr('실시간 · 지금 {place}', { place: stationName(leg.trainNow ?? '') }) : null},
       {kind: 'alight', name: tr('{place} 하차', { place: place(leg.to) }), color, time: times ? leg.arrives ?? null : null,
         chips: others.flatMap(other => other.alightAt ? [{route: other.route, color: other.color, ink: inkOn(other.color), where: other.alightAt.name}] : [])});
   });

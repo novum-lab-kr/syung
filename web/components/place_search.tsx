@@ -1,6 +1,6 @@
 // 장소 검색 부품: 입력칸 · 역과 장소 한 목록 · 빈 상태 · 고른 뒤 작은 시트 · 한쪽이 정해진 칸. props 만 받아 그린다 — 상태 · 찾기는 lib/journey-ui.mts, 합치기 셈은 lib/place-search.mts.
 // 모양 근거: 발권 화면 장소 칸(.tf-route), 「어디로 갈까요?」 단추(.route-cta), 역 시트(.st-journey), 노선 칩. 스타일은 syung.css .ps-*
-import { tr } from '../i18n/index.mts';
+import { lineName, liveText, stationName, tr } from '../i18n/index.mts';
 import type { ComponentChildren } from 'preact';
 import { distanceText, inkOn, type PlaceHit } from '../lib/place-search.mts';
 import { startWhereMotion } from '../lib/where_motion.mts';
@@ -39,13 +39,13 @@ const metresText = (hit:PlaceHit) => hit.metres === undefined ? '' : distanceTex
 function SubLine({ hit, query }:{ hit:PlaceHit; query:string }) {
   if (hit.lines) return <Chips hit={hit} />;
   if (!hit.event) return <small>{[hit.address, metresText(hit)].filter(Boolean).join(' · ')}</small>;
-  const parts = [{ text: hit.event.kind, mark: false }, { text: hit.event.venue, mark: true }, { text: metresText(hit), mark: false }].filter(part => part.text);
+  const parts = [{ text: liveText(hit.event.kind), mark: false }, { text: hit.event.venue, mark: true }, { text: metresText(hit), mark: false }].filter(part => part.text);
   return <small>{parts.map((part, index) => <>{index > 0 && ' · '}{part.mark ? marks(part.text, query) : part.text}</>)}</small>;
 }
-const Chips = ({ hit }:{ hit:PlaceHit }) => <span class="ps-chips">{hit.lines!.map(line => <i style={`--c:${line.color};--t:${inkOn(line.color)}`}>{line.name}</i>)}</span>;
+const Chips = ({ hit }:{ hit:PlaceHit }) => <span class="ps-chips">{hit.lines!.map(line => <i style={`--c:${line.color};--t:${inkOn(line.color)}`}>{lineName(line.name)}</i>)}</span>;
 export const PlaceRow = ({ hit, query, onPick = noop }:{ hit:PlaceHit; query:string; onPick?:(hit:PlaceHit)=>void }) =>
   <button type="button" class="ps-row" onClick={() => onPick(hit)}>{tileOf(hit)}
-    <span class="ps-text"><Marked name={hit.name} query={query} /><SubLine hit={hit} query={query} /></span></button>;
+    <span class="ps-text"><Marked name={hit.lines ? stationName(hit.name) : hit.name} query={query} /><SubLine hit={hit} query={query} /></span></button>;
 export const PlaceList = ({ hits, query, onPick, here }:{ hits:PlaceHit[]; query:string; onPick?:(hit:PlaceHit)=>void; here?:ComponentChildren }) =>
   <ul class="ps-list" aria-label={tr('찾은 곳')}>{here && <li>{here}</li>}{hits.map(hit => <li><PlaceRow hit={hit} query={query} {...(onPick ? {onPick} : {})} /></li>)}</ul>;
 // 출발을 다시 찾을 때 맨 위 한 줄: 내 위치로 되돌리기

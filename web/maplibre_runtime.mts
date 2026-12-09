@@ -1,5 +1,5 @@
 import * as maplibregl from './vendor/maplibre-gl.mjs';
-import {tr,localizeDom,lang,withLang} from './i18n/index.mts';   // 화면 글 다국어(한국어 원문이 열쇠 · 사전은 index.html 첫 스크립트가 먼저 끼운 i18n/<언어>.js 전역)
+import {tr,localizeDom,lang,withLang,publicWordsReady,stationName,lineName,liveText} from './i18n/index.mts';   // 화면 글 다국어(한국어 원문이 열쇠 · 사전은 index.html 첫 스크립트가 먼저 끼운 i18n/<언어>.js 전역)
 import {key,normStatus,createRouter,NEW_NAMES} from './lib/routing.mts';
 import {seoulSun,sunPosition as sunAt} from './lib/sun.mts';
 import {initJourney} from './lib/journey-ui.mts';import {drawJourney,clearJourney} from './ui/journey_sheet.tsx';   // 길찾기 시트 몸통은 화면 조각(Preact)이 그린다
@@ -713,7 +713,7 @@ function coasterRailFrames(P:(d:number)=>FramePt,d0:number,d1:number,step:number
 }
 // 새 자료로 옮겨 그리는 중: 예전 자리에서 미끄러져 오는 양(메르카토르), 끝났으면 null
 function blendShift(plan:RuntimePlan,mid:{x:number;y:number}):[number,number]|null{if(!plan.blend)return null;const w=(clock()-plan.blend.at)/BLEND_MS;if(w>=1){plan.blend=null;return null}const e=1-smooth(w);return [(plan.blend.x-mid.x)*e,(plan.blend.y-mid.y)*e]}
-const destLabel=(t:LiveTrain)=>{const d=String(t.destination||'');return !d?'':/순환$/.test(d)?tr('{station} 방면(순환)',{station:d.replace(/순환$/,'')}):tr('{station}행',{station:d})};
+const destLabel=(t:LiveTrain)=>{const d=String(t.destination||'');return !d?'':/순환$/.test(d)?tr('{station} 방면(순환)',{station:stationName(d.replace(/순환$/,''))}):tr('{station}행',{station:stationName(d)})};
 
 // ---- train model --------------------------------------------------------------------
 const hexRGB=(v:string)=>[parseInt(v.slice(1,3),16)/255,parseInt(v.slice(3,5),16)/255,parseInt(v.slice(5,7),16)/255];
@@ -827,6 +827,7 @@ const stationNames=new StationNameLayer({map,maplibregl,stationRects,exitCol,cit
 const stationLabels=createStationLabels({map,stations,stationRects,colors,getSelected:()=>selected});
 const scheduleLabels=stationLabels.schedule;
 function rebuildLabels(){stationLabels.rebuild()}
+publicWordsReady().then(()=>{if(map.getSource('station-labels'))rebuildLabels()});   // 역 · 노선 외국어 이름 · 공공 자료 글(한국어가 아닐 때 첫 스크립트가 받기 시작) — 받으면 이름표를 그 언어로 다시
 
 function filterLine(line:string){
   if(!ready){pendingLine=line;return}
