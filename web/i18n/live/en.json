@@ -1,0 +1,159 @@
+{
+ "words": {
+  "상행": "Up",
+  "하행": "Down",
+  "내선": "Inner loop",
+  "외선": "Outer loop",
+  "진입": "Approaching",
+  "도착": "Arrived",
+  "출발": "Departed",
+  "운행 중": "In service",
+  "전역 진입": "Approaching previous stop",
+  "전역 도착": "At previous stop",
+  "전역 출발": "Left previous stop",
+  "전전역 도착": "At stop 2 before",
+  "전전역 출발": "Left stop 2 before",
+  "곧 도착": "Arriving soon",
+  "운행종료": "Service ended",
+  "출발대기": "Waiting to depart",
+  "[차고지출발]": "[Leaving depot]",
+  "전시/미술": "Exhibition/Art",
+  "교육/체험": "Class/Experience",
+  "콘서트": "Concert",
+  "클래식": "Classical",
+  "국악": "Korean traditional music",
+  "뮤지컬/오페라": "Musical/Opera",
+  "연극": "Theater",
+  "무용": "Dance",
+  "독주/독창회": "Recital",
+  "영화": "Film",
+  "축제-문화/예술": "Festival - Culture/Art",
+  "축제-자연/경관": "Festival - Nature/Scenery",
+  "기타": "Other"
+ },
+ "patterns": [
+  {
+   "ko": "[{n}]번째 전역 ({station})",
+   "re": "^\\[(\\d+)\\]번째 전역 \\((.+)\\)$",
+   "slots": [
+    "n",
+    "station"
+   ],
+   "text": "{n} stops away ({station})"
+  },
+  {
+   "ko": "{m}분 {s}초 후 ({station})",
+   "re": "^(\\d+)분 (\\d+)초 후 \\((.+)\\)$",
+   "slots": [
+    "m",
+    "s",
+    "station"
+   ],
+   "text": "In {m} min {s} s ({station})"
+  },
+  {
+   "ko": "{m}분 후 ({station})",
+   "re": "^(\\d+)분 후 \\((.+)\\)$",
+   "slots": [
+    "m",
+    "station"
+   ],
+   "text": "In {m} min ({station})"
+  },
+  {
+   "ko": "{m}분 {s}초 후",
+   "re": "^(\\d+)분 (\\d+)초 후$",
+   "slots": [
+    "m",
+    "s"
+   ],
+   "text": "In {m} min {s} s"
+  },
+  {
+   "ko": "{m}분 후",
+   "re": "^(\\d+)분 후$",
+   "slots": [
+    "m"
+   ],
+   "text": "In {m} min"
+  },
+  {
+   "ko": "{station} 전역출발",
+   "re": "^(.+) 전역출발$",
+   "slots": [
+    "station"
+   ],
+   "text": "Left the stop before {station}"
+  },
+  {
+   "ko": "{station} 진입",
+   "re": "^(.+) 진입$",
+   "slots": [
+    "station"
+   ],
+   "text": "Approaching {station}"
+  },
+  {
+   "ko": "{station} 도착",
+   "re": "^(.+) 도착$",
+   "slots": [
+    "station"
+   ],
+   "text": "At {station}"
+  },
+  {
+   "ko": "{station} 출발",
+   "re": "^(.+) 출발$",
+   "slots": [
+    "station"
+   ],
+   "text": "Left {station}"
+  },
+  {
+   "ko": "{to}행 - {via}방면 (급행)",
+   "re": "^(.+)행 - (.+)방면 \\(급행\\)$",
+   "slots": [
+    "to",
+    "via"
+   ],
+   "text": "Express to {to} via {via}"
+  },
+  {
+   "ko": "{to}행 - {via}방면",
+   "re": "^(.+)행 - (.+)방면$",
+   "slots": [
+    "to",
+    "via"
+   ],
+   "text": "To {to} via {via}"
+  },
+  {
+   "ko": "{m}분{s}초후[{n}번째 전]",
+   "re": "^(\\d+)분(\\d+)초후\\[(\\d+)번째 전\\]$",
+   "slots": [
+    "m",
+    "s",
+    "n"
+   ],
+   "text": "In {m} min {s} s [{n} stops away]"
+  },
+  {
+   "ko": "{m}분후[{n}번째 전]",
+   "re": "^(\\d+)분후\\[(\\d+)번째 전\\]$",
+   "slots": [
+    "m",
+    "n"
+   ],
+   "text": "In {m} min [{n} stops away]"
+  }
+ ],
+ "stationSlots": [
+  "station",
+  "to",
+  "via"
+ ],
+ "stationAliases": {
+  "불암산": "당고개",
+  "자양": "뚝섬유원지"
+ }
+}
