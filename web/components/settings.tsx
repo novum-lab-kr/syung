@@ -133,9 +133,25 @@ export const AccountRows = () => <>
 // 켜면 지도가 ?fakegps=1 로 다시 뜬다(본체)
 export const DevModeSwitch = ({ on, onClick }:{ on:boolean; onClick?:() => void }) =>
   <SettingSwitch id="toggleDevMode" name={tr('개발자 모드')} note={tr('가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요')} icon={<Icon>{ICON.device}</Icon>} pressed={on} onClick={onClick} />;
-export const MenuNav = () => <>
+// language: 언어 줄을 보일지(앱 지도 모드는 앱이 언어를 정해 ?lang 로 넘기니 숨김)
+export const MenuNav = ({ language = true }:{ language?:boolean }) => <>
   <MenuItem page="menuModes" name={tr('도시 모드')} icon={<Icon>{ICON.simcity}</Icon>} />
   <MenuItem page="menuMapShow" name={tr('지도에 보기')} icon={<Icon>{ICON.events}</Icon>} />
   <MenuItem page="menuDevice" name={tr('성능 · 배터리')} icon={<Icon>{ICON.device}</Icon>} />
+  <MenuItem page="menuLanguage" name={tr('언어')} icon={<Icon>{ICON.nation}</Icon>} hidden={!language} />
   <MenuItem page="menuSources" name={tr('데이터 출처')} icon={<Icon>{ICON.sources}</Icon>} />
 </>;
+
+// ---- 언어 쪽(2026-12-09 사용자 「설정에 언어 변경」): 자동(기기 · 브라우저 언어 — 기본) 또는 다섯 언어. 이름은 그 언어 글자로(어느 화면에서도 자기 언어를 찾게) ----
+// choice: 지금 고른 값(auto · 코드) · 누르면 onPick — 저장 · 다시 열기는 본체
+const LANGUAGE_NAMES:[string, string][] = [['ko', '한국어'], ['en', 'English'], ['ja', '日本語'], ['zh-Hans', '简体中文'], ['zh-Hant', '繁體中文']];
+const CHECK = <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>;
+const LanguageRow = ({ value, name, note, nameLang, choice, onPick }:{ value:string; name:string; note?:string; nameLang?:string; choice:string; onPick?:(choice:string) => void }) =>
+  <button type="button" class="setting-switch lang-choice" data-lang-choice={value} aria-pressed={yes(choice === value)} onClick={() => onPick?.(value)}>
+    <span class="setting-name"><span lang={nameLang}>{name}</span>{note && <small>{note}</small>}</span>
+    <span class="lang-check">{choice === value && CHECK}</span>
+  </button>;
+export const LanguagePicker = ({ choice, onPick }:{ choice:string; onPick?:(choice:string) => void }) => <div class="lang-list" role="group" aria-label={tr('언어')}>
+  <LanguageRow value="auto" name={tr('자동')} note={tr('기기 언어를 따라요')} choice={choice} onPick={onPick} />
+  {LANGUAGE_NAMES.map(([value, name]) => <LanguageRow key={value} value={value} name={name} nameLang={value} choice={choice} onPick={onPick} />)}
+</div>;

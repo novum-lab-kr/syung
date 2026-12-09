@@ -3,7 +3,7 @@
 // 시트 몸통은 화면 조각(Preact — ui/journey_sheet.tsx)이 그린다: 이 파일은 상태 · 셈(그릴 거리 JourneyView)과 누르기 처리를 맡고,
 // 바뀔 때마다 본체가 넘긴 drawJourney 로 다시 그린다. 시트를 닫으면 길찾기가 끝난다(아래 막대 없음 — 2026-12-04 사용자 · 앱과 같다).
 // 서버 응답(server/services/journey_graph.py · sources/kakao.py) 중 이 파일이 읽는 칸(path · stations · trainNo 는 여정 지도 표시 ui/journey 가 읽는다)
-import { tr } from '../i18n/index.mts';
+import { tr, withLang } from '../i18n/index.mts';
 import { appMapMode, serverUrl } from './server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로 · 브라우저 뒤로는 웹에서만
 import { endName, findEvents, sharedFromName, findStations, inkOn, mergeHits, sameSpot, swappedEnds, type FoundPlace, type PlaceHit, type PlaceKind, type SearchableEvent, type SearchableStation } from './place-search.mts';
 import { createTimeWheel, type TimeWheel } from './time-wheel.mts';
@@ -263,7 +263,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
       const centre = map.getCenter(), limit = new AbortController(), timer = setTimeout(() => limit.abort(), SEEK_LIMIT_MS);
       const show = (places:FoundPlace[], isFailed:boolean) => { search.places = places; search.asked = query; search.hits = merged(); search.failed = isFailed; search.pending = false; paint(); };
       try {
-        const response = await fetch(serverUrl(`./api/place?q=${encodeURIComponent(query)}&near=${centre.lat.toFixed(5)},${centre.lng.toFixed(5)}`), {signal: limit.signal});
+        const response = await fetch(serverUrl(`./api/place?q=${encodeURIComponent(query)}&near=${centre.lat.toFixed(5)},${centre.lng.toFixed(5)}`), withLang({signal: limit.signal}));
         const answer:PlaceAnswer = await response.json();
         if (mine === seekSeq) show(answer.ok ? answer.places : [], !answer.ok);
       } catch { if (mine === seekSeq) show([], true); } finally { clearTimeout(timer); }
@@ -370,7 +370,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     if (!station) { paint(); return; }
     let ask = nearAsked.get(station.id);
     if (!ask) {
-      ask = fetch(serverUrl(`./api/course?station=${station.id}`), {cache: 'no-store'})
+      ask = fetch(serverUrl(`./api/course?station=${station.id}`), withLang({cache: 'no-store'}))
         .then(async res => res.ok ? courseView(await res.json() as CourseResponse) : null).catch(() => null);
       nearAsked.set(station.id, ask);
       ask.then(course => { if (!course) nearAsked.delete(station.id); });   // 못 받음 · 0곳은 다음에 다시 묻는다
@@ -439,7 +439,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     (document.activeElement as HTMLElement | null)?.blur?.();   // phone keyboard down, so the results have the room
     const current = () => my === goSeq && mine !== 0 && mounted === mine;   // a newer search took over, or the sheet shows something else now
     try {
-      const response = await fetch(serverUrl(`./api/route?from=${from.lat},${from.lng}&to=${to.lat},${to.lng}${at ? `&at=${encodeURIComponent(at)}` : ''}`));
+      const response = await fetch(serverUrl(`./api/route?from=${from.lat},${from.lng}&to=${to.lat},${to.lng}${at ? `&at=${encodeURIComponent(at)}` : ''}`), withLang());
       const answer:RouteAnswer = await response.json();
       if (!current()) return;
       if (!answer.ok) { failed(answer.error || tr('출발지나 도착지를 바꿔 보세요.')); return; }
@@ -683,7 +683,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     const end = plan ? walkEnd(plan.legs, index) : null;
     if (!search || !to || !plan || !end) return null;
     try {
-      const response = await fetch(serverUrl(`./api/route?${walkQuery(spot, end, to)}`));
+      const response = await fetch(serverUrl(`./api/route?${walkQuery(spot, end, to)}`), withLang());
       const fresh = freshWalk(await response.json());
       if (!fresh || last !== search) return null;
       const next = spliceWalk(plan, index, fresh, end, new Date());

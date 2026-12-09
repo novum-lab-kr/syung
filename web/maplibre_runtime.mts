@@ -1,5 +1,5 @@
 import * as maplibregl from './vendor/maplibre-gl.mjs';
-import {tr,localizeDom,lang} from './i18n/index.mts';   // 화면 글 다국어(한국어 원문이 열쇠 · 사전은 index.html 첫 스크립트가 먼저 끼운 i18n/<언어>.js 전역)
+import {tr,localizeDom,lang,withLang} from './i18n/index.mts';   // 화면 글 다국어(한국어 원문이 열쇠 · 사전은 index.html 첫 스크립트가 먼저 끼운 i18n/<언어>.js 전역)
 import {key,normStatus,createRouter,NEW_NAMES} from './lib/routing.mts';
 import {seoulSun,sunPosition as sunAt} from './lib/sun.mts';
 import {initJourney} from './lib/journey-ui.mts';import {drawJourney,clearJourney} from './ui/journey_sheet.tsx';   // 길찾기 시트 몸통은 화면 조각(Preact)이 그린다
@@ -773,7 +773,7 @@ function appRideCard(view:RideCardView|null,actions:RideCardActionsLike){appRide
 // 타고 가기 이어 가기(lib/ride_resume): 기기 저장소 — 손대기만 해도 던지는 브라우저면 이어 가기 없이
 const rideStore=(()=>{try{return localStorage}catch{return null}})();
 // 위치 공유 보내기(ui/ride_share_send — 웹 타고 가기만): 앱 지도 모드는 앱이 보낸다. 로그인 안 했으면 표 안 안내의 [로그인]이 로그인 팝업(user/account askLogin — 늦게 받는다)
-const rideShare=appBridge?null:createRideShareSend({fetch:(input,init)=>fetch(input,init),store:rideStore,askLogin:message=>{void accountDesk?.().then(desk=>desk?.askLogin(message))},
+const rideShare=appBridge?null:createRideShareSend({fetch:(input,init)=>fetch(input,withLang(init)),store:rideStore,askLogin:message=>{void accountDesk?.().then(desk=>desk?.askLogin(message))},
   share:typeof navigator.share==='function'?data=>navigator.share(data):undefined,copy:navigator.clipboard?text=>navigator.clipboard.writeText(text):undefined});
 // 공유 로그인 안내에서 [로그인]을 눌러 로그인하고 돌아옴(user/account 가 성공이면 syung:login) → 묻는 표를 다시 연다
 addEventListener('syung:login',()=>rideShare?.back());
@@ -875,16 +875,16 @@ map.on('load',()=>{
   map.on('moveend',sunSoon);map.on('sourcedata',e=>{if(e.sourceId==='ofm'&&e.isSourceLoaded&&e.tile)sunSoon()});
   addBasemap();
   // 서울 실시간 혼잡도 층: 바탕 이름표 · 지하철 선 밑(행사 · 열차 · 역 이름표는 위) · 자료가 있을 때만 그린다(없거나 실패면 층도 글 줄도 없음)
-  crowdLayer=createCrowdLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme(),enabled:crowdOn});
+  crowdLayer=createCrowdLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),theme:effectiveTheme(),enabled:crowdOn});
   map.getContainer().append(crowdTip);map.on('move',()=>{if(crowdTipOn)showCrowdTip(crowdTipOn)});map.on('dragstart',()=>showCrowdTip(null));
   // 문화행사 층: 역 이름표 밑 · 켜져 있을 때만 받는다(설정에서 켠 이 기기 값 그대로)
-  eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),theme:effectiveTheme(),onLoad:()=>drawEventKinds()});eventLayer.setEnabled(eventsOn);
+  eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),theme:effectiveTheme(),onLoad:()=>drawEventKinds()});eventLayer.setEnabled(eventsOn);
   // 지도 위 문화행사 단추 하나: 내 위치 단추 묶음 안(같은 테두리 · 그림자 · 사이 구분선 — 옛 + − 처럼 한 덩어리 · 2026-11-29 사용자 결정) 아래칸. 누르면 지도 행사 점 켜기 ↔ 끄기만(목록은 안 엶 — pressEvents)
   {const geoGroup=map.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-top-right>.maplibregl-ctrl-group');
    if(geoGroup)geoGroup.append(eventCtrl);else map.addControl({onAdd:()=>{const group=document.createElement('div');group.className='maplibregl-ctrl maplibregl-ctrl-group';group.append(eventCtrl);return group},onRemove:()=>eventCtrl.remove()},'top-right');
    drawEventButtons()}
   // bus: below subway lines, using the existing detail sheet and settings controls.
-  busLayer=createBusLayer({map,phone:PHONE,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,init),frameMs,requestRender:()=>trainFrameSoon(0),vehiclesOff:routeBrowsing,getExitCoordinates:()=>Object.values(exits).flat() as unknown as ReturnType<BusDeps['getExitCoordinates']&{}>,onSelect:view=>{   // bus: redraw only the train canvas; reserve exit pillars
+  busLayer=createBusLayer({map,phone:PHONE,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),frameMs,requestRender:()=>trainFrameSoon(0),vehiclesOff:routeBrowsing,getExitCoordinates:()=>Object.values(exits).flat() as unknown as ReturnType<BusDeps['getExitCoordinates']&{}>,onSelect:view=>{   // bus: redraw only the train canvas; reserve exit pillars
     if(appBridge){sheetUI.following=null;sheetUI.followBus=null;return appBus(view)}   // 앱 지도 모드: 웹 시트 대신 앱에(busTap · busUpdate)
     // 시트 몸통은 화면 조각(bus/sheet_view.tsx)이 그린다 — 다시 그릴 때 시트 안에 초점이 있었으면 옛 innerHTML 때처럼 제목으로(옛 글자는 브라우저가 고쳐 쓴 글자와 늘 달라 정류장 시트는 매번 갈아 끼웠다)
     sheetUI.following=null;sheetUI.followBus=null;sheetUI.sheetTrain=null;followBtn.hidden=true;const token=openSheetView(body=>{drawBusSheet(body,view);return ()=>clearBusSheet(body)},'bus');
@@ -1212,6 +1212,10 @@ const reopenFakeGps=(on:boolean)=>{const url=new URL(location.href);if(on)url.se
 const devModeAllowed=(developer:boolean)=>{document.getElementById('menuDevMode')!.hidden=!developer;if(developer&&devModeStored()&&!fakeGpsPage)reopenFakeGps(true)};
 menu.press('toggleDevMode',fakeGpsPage);menu.on({switches:{toggleDevMode:()=>{try{localStorage.setItem(DEV_MODE_STORE,fakeGpsPage?'off':'on')}catch{/* 못 적으면 다음에 꺼진 채로 시작할 뿐 */}reopenFakeGps(!fakeGpsPage)}}});
 menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn),toggleCrowd:()=>setCrowd(!crowdOn)}});
+// 언어(2026-12-09 사용자 「설정에 언어 변경」): 고른 값은 이 기기에(prefs lang · auto 가 기본 = 기기 · 브라우저 언어). 언어는 첫 스크립트가 사전을 끼워 넣을 때 정해지니 바꾸면 지도를 다시 연다
+// 주소의 ?lang 은 고른 값보다 먼저라 다시 열 때 뺀다. 앱 지도 모드는 메뉴 줄이 숨어 부르지 않는다(앱이 ?lang 로 정함)
+menu.language(prefs.get('lang')??'auto');
+menu.on({language:choice=>{if(choice===(prefs.get('lang')??'auto'))return;prefs.set('lang',choice);const url=new URL(location.href);url.searchParams.delete('lang');location.assign(url.href)}});
 // ---- settings (header hamburger → right drawer): on/off switches ----
 {
   map.on('zoom',syncZoomOut);syncZoomOut();   // 축소하면 기본 지하철

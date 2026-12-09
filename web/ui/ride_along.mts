@@ -4,7 +4,7 @@
 // 땅 위: 내 위치로 진행 · 지하철: 탄 열차(짐작 — 지도에서 같은 노선 열차를 누르면 그 열차로 바로잡기)의 실시간 위치로 · 위치도 열차도 없으면 시각으로.
 // 버스: 기다리는 동안은 정류장 도착(남은 시간)과 노선 버스 위치(곧 올 차가 정류장에 들어오면 탄 것 · 승강장 시간 전이면 놓침 — 2026-11-07 사용자 결정),
 // 탄 뒤에는 내 위치와 남은 정거장으로 · 탄 차는 슝 실시간 위치 대신 내 위치에 그린다(버스 안 GPS 가 더 정확 — 2026-11-07 사용자 결정)
-import { tr } from '../i18n/index.mts';
+import { tr, withLang } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';
 import type { RideAlertSink } from './ride_alerts.mts';
 import {
@@ -238,7 +238,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (!ride || leg?.type !== 'ride' || !leg.direction) return;   // 방향을 모르는 구간(서버가 null — 9호선 등)은 곧 올 열차를 고를 수 없어 걷는 시간만
     const mine = ride;
     try {
-      const response = await fetch(serverUrl(`./api/live?arrivals=${encodeURIComponent(leg.from.replace(/\([^)]*\)/g, ''))}`), {cache: 'no-store'});
+      const response = await fetch(serverUrl(`./api/live?arrivals=${encodeURIComponent(leg.from.replace(/\([^)]*\)/g, ''))}`), withLang({cache: 'no-store'}));
       const answer = await response.json() as { arrivals?:RideArrival[] };
       if (ride !== mine || mine.steps[mine.at]?.kind !== 'wait') return;
       // 같은 노선 · 방향이고 내릴 역까지 가는 열차만(앞 종착 · 다른 지선 빼기 — 지도에 있는 열차는 예측 차례로)

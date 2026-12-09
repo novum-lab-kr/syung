@@ -16,7 +16,7 @@
 // 데스크톱은 서랍 그대로 옆 지도. 고른 카드의 길을 바로 그리고, 발권 화면을 떠나면(어떤 길로든) 지운다.
 // 로그인 방법이 하나도 설정되지 않았으면(/api/auth/providers 빈 목록 · 실패) 아무것도 보이지 않는다 — 로그인 안 한 화면은 지금과 같다.
 // 본체가 지도를 다 띄운 뒤 import() 로 부른다(첫 화면 코드에 없음).
-import { tr } from '../i18n/index.mts';
+import { tr, withLang } from '../i18n/index.mts';
 import {routeTrack} from '../lib/journey-ui.mts';   // 아래 막대의 경로 띠(본체가 이미 받은 파일)
 import type {Plan, TicketDesk, TicketReturn, TicketStart} from '../lib/journey-ui.mts';
 // 승차권 창구 + 로그인 팝업 열기(위치 공유 단추가 로그인 안 했을 때 — ui/ride_share_send askLogin)
@@ -102,12 +102,12 @@ async function shrinkPhoto(file:Blob) {
 const stationOnly = (name:string) => name.replace(/^(.+역)\s+\S*선$/, '$1');
 
 async function getJson<B = unknown>(url:string):Promise<Reply<B>> {
-  const r = await fetch(url, {cache: 'no-store', credentials: 'same-origin'});
+  const r = await fetch(url, withLang({cache: 'no-store', credentials: 'same-origin'}));
   return {status: r.status, body: r.headers.get('content-type')?.includes('json') ? await r.json() : null};
 }
 async function send<B = Changed>(method:string, url:string, body?:unknown):Promise<Reply<B>> {
-  const r = await fetch(url, {method, credentials: 'same-origin', headers: body ? {...CHANGE, 'Content-Type': 'application/json'} : CHANGE,
-    body: body ? JSON.stringify(body) : undefined});
+  const r = await fetch(url, withLang({method, credentials: 'same-origin', headers: body ? {...CHANGE, 'Content-Type': 'application/json'} : CHANGE,
+    body: body ? JSON.stringify(body) : undefined}));
   return {status: r.status, ok: r.ok, body: r.headers.get('content-type')?.includes('json') ? await r.json().catch(() => null) : null};
 }
 
@@ -364,7 +364,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
       if (avatarChanged) {
         const blob = draftBlob;
         const r = draft.kind === 'photo' && blob
-          ? await fetch('./api/me/avatar', {method: 'PUT', credentials: 'same-origin', headers: {...CHANGE, 'Content-Type': blob.type}, body: blob})
+          ? await fetch('./api/me/avatar', withLang({method: 'PUT', credentials: 'same-origin', headers: {...CHANGE, 'Content-Type': blob.type}, body: blob}))
             .then(async res => ({status: res.status, ok: res.ok, body: res.headers.get('content-type')?.includes('json') ? await res.json().catch(() => null) : null}) as Reply<Me & Changed>)
           : await (draft.id === 'sprout' ? send<Me & Changed>('DELETE', './api/me/avatar') : send<Me & Changed>('PUT', './api/me/avatar', {character: draft.id}));
         if (!r.ok) { const why = fail(r, tr('프로필 사진')); if (why) popSay(why, true); return; }

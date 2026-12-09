@@ -1,5 +1,5 @@
 // 화면 글 다국어(2026-12-09 · 계획서 plans/feature/20261209-슝-다국어-영어-일본어-중국어.md)
-// - 언어는 ko · en · ja · zh-Hans(간체) · zh-Hant(번체) 다섯. 고르는 법(계약): 주소 쿼리 lang=<코드>(앱 웹뷰가 넘긴다) → 브라우저 선호 언어(navigator.languages)를 차례로 보고 첫 번째로 맞는 것 → 없으면 en
+// - 언어는 ko · en · ja · zh-Hans(간체) · zh-Hant(번체) 다섯. 고르는 법(계약): 주소 쿼리 lang=<코드>(앱 웹뷰가 넘긴다) → 설정에서 고른 언어(이 기기 localStorage subway-lang · auto 면 없음과 같다 — 2026-12-09 사용자 「설정에 언어 변경」) → 브라우저 선호 언어(navigator.languages)를 차례로 보고 첫 번째로 맞는 것 → 없으면 en
 //   중국어는 글자 표시(Hans · Hant)가 있으면 그것, 없으면 zh-TW · zh-HK · zh-MO 는 번체 · 그 밖의 zh* 는 간체(사용자 결정 12-09 「둘 다」 · 계약 「언어 코드」)
 // - 한국어 원문이 열쇠다: tr('어디로 갈까요?') — 한국어는 사전 없이 원문 그대로(한국어 화면은 전과 같다 · 한국어 사용자는 사전을 받지 않는다)
 // - 바뀌는 칸은 {이름}: tr('{n}분 뒤', {n: 3}). 이름이 _ 로 시작하는 칸은 한국어 조사(「로/으로」 {_ro} 등) — 다른 언어 사전은 빼도 된다. 사전(en · ja · zh-Hans · zh-Hant .mts)의 값도 같은 {이름} 을 쓴다(tests/i18n.test.mjs 가 맞춰 본다)
@@ -26,9 +26,13 @@ function langOf(tag: string | null | undefined): Lang | null {
   return (['ko', 'en', 'ja'] as const).find(code => code === base) ?? null
 }
 
-// 언어 고르기(순수 — 시험이 부른다): 쿼리가 맞는 코드면 그것, 아니면 선호 언어 차례대로, 그래도 없으면 영어
-export function pickLang(query: string | null | undefined, preferred: readonly string[]): Lang {
-  const fromQuery = langOf(query)
+// 설정의 언어 고르기 값: auto(기기 · 브라우저 언어 — 기본) 또는 언어 코드. 저장 이름은 user/prefs.mts PREF_KEYS.lang(index.html · share.html 첫 스크립트도 같은 이름을 읽는다)
+export const LANG_CHOICES = ['auto', ...LANGS] as const
+export type LangChoice = (typeof LANG_CHOICES)[number]
+
+// 언어 고르기(순수 — 시험이 부른다): 쿼리가 맞는 코드면 그것, 아니면 설정에서 고른 언어(auto · 모르는 값은 없음과 같다), 아니면 선호 언어 차례대로, 그래도 없으면 영어
+export function pickLang(query: string | null | undefined, preferred: readonly string[], chosen?: string | null): Lang {
+  const fromQuery = langOf(query) ?? langOf(chosen)
   if (fromQuery) return fromQuery
   for (const tag of preferred) {
     const hit = langOf(tag)
@@ -66,6 +70,21 @@ export function setLang(next: Lang, dict?: Words): void {
   current = next
   words = next === 'ko' ? {} : (dict ?? (found?.lang === next ? found.words : {}))
   if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = next
+}
+
+// 서버 요청에 지금 화면 언어를 붙인다(계약 「앱 · 웹 → 서버」 Accept-Language: <코드>) — 설정에서 고른 언어가 브라우저 언어와 달라도 서버 오류 글 · 걷기 안내가 화면과 같은 언어로 온다.
+//  이미 Accept-Language 가 있으면 그대로. 헤더 모양(글 묶음 · Headers)은 받은 꼴 그대로 돌려준다(시험 · 부르는 쪽이 글 묶음을 읽는다)
+export function withLang(init: RequestInit = {}): RequestInit {
+  const { headers } = init
+  if (headers instanceof Headers) {
+    const copy = new Headers(headers)
+    if (!copy.has('Accept-Language')) copy.set('Accept-Language', current)
+    return { ...init, headers: copy }
+  }
+  if (Array.isArray(headers)) return { ...init, headers: headers.some(([name]) => name.toLowerCase() === 'accept-language') ? headers : [...headers, ['Accept-Language', current]] }
+  const record = headers ?? {}
+  const has = Object.keys(record).some(name => name.toLowerCase() === 'accept-language')
+  return { ...init, headers: has ? record : { ...record, 'Accept-Language': current } }
 }
 
 // 한국어 원문 → 지금 언어 글. 사전에 없으면 원문 그대로

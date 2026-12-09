@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { pickLang, tr, trPieces, setLang, LANGS } from '../web/i18n/index.mts';
+import { pickLang, tr, trPieces, setLang, withLang, LANGS, LANG_CHOICES } from '../web/i18n/index.mts';
+import { DEVICE_PREFERENCES, PREF_KEYS } from '../web/user/prefs.mts';
 
 const WEB = new URL('../web/', import.meta.url).pathname;
 const OTHER_LANGS = LANGS.filter(code => code !== 'ko');
@@ -36,10 +37,23 @@ test('언어 고르기: 쿼리 → 선호 언어 차례 → 영어', () => {
   assert.equal(pickLang(null, ['zh-Hant-CN']), 'zh-Hant');
   assert.equal(pickLang('zh-Hans', ['zh-TW']), 'zh-Hans');
   assert.equal(pickLang('EN', ['ko']), 'en');
+  // 설정에서 고른 언어(2026-12-09): 쿼리 다음 · 브라우저 언어보다 먼저 · auto · 모르는 값은 없음과 같다
+  assert.equal(pickLang(null, ['en-US'], 'ja'), 'ja');
+  assert.equal(pickLang(null, ['en-US'], 'ko'), 'ko');
+  assert.equal(pickLang('zh-Hant', ['en-US'], 'ja'), 'zh-Hant');
+  assert.equal(pickLang(null, ['ko-KR'], 'auto'), 'ko');
+  assert.equal(pickLang(null, ['fr'], 'xx'), 'en');
+  assert.equal(pickLang(null, ['ko-KR'], null), 'ko');
+});
+
+test('설정 언어 값: 저장 이름 · 고를 수 있는 값이 i18n 과 같다(첫 스크립트가 subway-lang 을 직접 읽는다)', () => {
+  assert.equal(PREF_KEYS.lang, 'subway-lang');
+  assert.deepEqual([...DEVICE_PREFERENCES.lang], [...LANG_CHOICES]);
+  for (const file of ['index.html', 'share.html']) assert.ok(fs.readFileSync(path.join(WEB, file), 'utf8').includes('localStorage.getItem("subway-lang")'), file);
 });
 
 // index.html · share.html 첫 다국어 스크립트를 가짜 브라우저에서 돌린다 — pickLang 과 같은 언어를 골라 그 사전을 끼워 넣어야 한다
-function runPageScript(file, search, languages) {
+function runPageScript(file, search, languages, stored) {
   const html = fs.readFileSync(path.join(WEB, file), 'utf8');
   const code = html.match(/<script>(\/\* 다국어[\s\S]*?)<\/script>/)?.[1];
   assert.ok(code, `${file} 에 다국어 스크립트가 없다`);
@@ -51,16 +65,17 @@ function runPageScript(file, search, languages) {
     navigator: { languages, language: languages[0] },
     document: { documentElement, write: text => written.push(text) },
   };
+  if (stored !== undefined) context.localStorage = { getItem: key => (key === 'subway-lang' ? stored : null) };   // 없으면 localStorage 자체가 없는 경우(던짐)
   vm.runInNewContext(code, context);
   return { lang: documentElement.lang, written };
 }
 
 test('페이지 첫 스크립트도 같은 언어를 고르고 한국어가 아닐 때만 사전 스크립트를 끼워 넣는다', () => {
-  const cases = [['', ['ko-KR']], ['?lang=ja', ['ko-KR']], ['', ['fr-FR']], ['', ['zh-TW', 'en']], ['', ['zh-CN']], ['?lang=zh-Hant', ['en']], ['?x=1&lang=xx', ['ja']], ['?lang=en&fakegps=1', ['ko-KR']], ['?fakegps=1&lang=zh-Hans', ['ko-KR']], ['', ['zh-Hans-HK']], ['', ['zh-Hant-CN']], ['?lang=zh-Hans-TW', ['ko-KR']]];   // 뒤 둘: 앱 지도 주소 index.html?lang=<코드>&fakegps=1#app(해시는 search 밖)
+  const cases = [['', ['ko-KR']], ['?lang=ja', ['ko-KR']], ['', ['fr-FR']], ['', ['zh-TW', 'en']], ['', ['zh-CN']], ['?lang=zh-Hant', ['en']], ['?x=1&lang=xx', ['ja']], ['?lang=en&fakegps=1', ['ko-KR']], ['?fakegps=1&lang=zh-Hans', ['ko-KR']], ['', ['zh-Hans-HK']], ['', ['zh-Hant-CN']], ['?lang=zh-Hans-TW', ['ko-KR']], ['', ['en-US'], 'ja'], ['', ['en-US'], 'ko'], ['', ['ko-KR'], 'auto'], ['?lang=en', ['ko-KR'], 'zh-Hant'], ['', ['ja'], 'xx']];   // 셋째 칸: 설정에서 고른 언어(localStorage subway-lang)   // 뒤 둘: 앱 지도 주소 index.html?lang=<코드>&fakegps=1#app(해시는 search 밖)
   for (const file of ['index.html', 'share.html']) {
-    for (const [search, languages] of cases) {
-      const want = pickLang(new URLSearchParams(search).get('lang'), languages);
-      const { lang, written } = runPageScript(file, search, languages);
+    for (const [search, languages, stored] of cases) {
+      const want = pickLang(new URLSearchParams(search).get('lang'), languages, stored);
+      const { lang, written } = runPageScript(file, search, languages, stored);
       assert.equal(lang, want, `${file} ${search} ${languages}`);
       if (want === 'ko') assert.equal(written.length, 0);
       else {
@@ -172,4 +187,17 @@ test('번역 빠짐 검사: .tsx 화면 글에 tr() 밖 한국어가 없다', ()
     bare.split('\n').forEach((line, index) => { if (/[가-힣]/.test(line)) found.push(`${path.relative(WEB, file)}:${index + 1} ${line.trim().slice(0, 80)}`); });
   }
   assert.deepEqual(found, []);
+});
+
+test('withLang: 서버 요청에 지금 화면 언어 Accept-Language — 있던 헤더 · 꼴은 그대로', () => {
+  try {
+    setLang('ja', {});
+    assert.deepEqual(withLang(), { headers: { 'Accept-Language': 'ja' } });
+    assert.deepEqual(withLang({ cache: 'no-store', headers: { 'X-Syung': '1' } }), { cache: 'no-store', headers: { 'X-Syung': '1', 'Accept-Language': 'ja' } });
+    assert.deepEqual(withLang({ headers: { 'accept-language': 'en' } }).headers, { 'accept-language': 'en' });
+    assert.equal(new Headers(withLang({ headers: new Headers({ 'Content-Type': 'image/png' }) }).headers).get('accept-language'), 'ja');
+    assert.deepEqual(withLang({ headers: [['X-A', '1']] }).headers, [['X-A', '1'], ['Accept-Language', 'ja']]);
+    setLang('ko');
+    assert.deepEqual(withLang().headers, { 'Accept-Language': 'ko' });   // 한국어도 붙인다 — 브라우저 언어가 달라도 고른 한국어로
+  } finally { setLang('ko'); }
 });

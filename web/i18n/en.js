@@ -695,4 +695,6 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "경로 선택": "Choose route",
   "이 화면은 자바스크립트가 켜져 있어야 보여요.": "This page needs JavaScript turned on.",
   "슝 지도 열기": "Open the 슝 map",
+  "언어": "Language",
+  "기기 언어를 따라요": "Follows your device language",
 } };
