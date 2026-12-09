@@ -2,6 +2,7 @@
 
 // Live trains show from zoom 13 for every line on screen (or just the selected line). The proxy
 // serves all lines from one cached upstream call, so the number of lines requested is free.
+import { locale, tr } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로
 import { key as stationKey } from '../lib/routing.mts';   // 역 이름 맞추기(성수종착 → 성수)
 export const LIVE_ZOOM=13,LIVE_MAX_LINES=24,STALE_SECONDS=600;
@@ -134,7 +135,7 @@ export function createLiveFeed({map,stations,liveState,getSelected,getSheetTrain
     const lines=liveLines();
     if(!lines.length){
       request++;key='';if(hasPlans()){trains=[];onClear()}
-      liveState.parentElement!.dataset.state='idle';liveState.textContent=!on?'줌 13 이상에서 실시간 열차를 표시합니다':'이 화면에는 운행 노선이 없습니다';
+      liveState.parentElement!.dataset.state='idle';liveState.textContent=!on?tr('줌 13 이상에서 실시간 열차를 표시합니다'):tr('이 화면에는 운행 노선이 없습니다');
       onState?.();return;
     }
     // the line of the train whose sheet is open: the proxy reads it from the per-line position feed when that is on
@@ -142,7 +143,7 @@ export function createLiveFeed({map,stations,liveState,getSelected,getSheetTrain
     const k=lines.join(',')+(focus?'|'+focus:'');
     if(!force&&k===key&&Date.now()-at<30000)return; // same lines, fetched recently
     const mine=++request;key=k;at=Date.now();
-    if(!hasPlans())liveState.parentElement!.dataset.state='loading';liveState.textContent=`${lines.join(' · ')} 열차 위치 확인 중`;onState?.();
+    if(!hasPlans())liveState.parentElement!.dataset.state='loading';liveState.textContent=tr('{lines} 열차 위치 확인 중',{lines:lines.join(' · ')});onState?.();
     try{
       const r=await fetch(serverUrl(`./api/live?lines=${encodeURIComponent(lines.join(','))}${focus?`&focus=${encodeURIComponent(focus)}`:''}`),{cache:'no-store'}),d:{ok?:boolean,error?:string,trains?:LiveTrain[],fetchedAt:string,quotaExhausted?:boolean,warnings?:string[],lines?:string[]}=await r.json();
       if(mine!==request)return; // a newer view or selection superseded this response
@@ -156,11 +157,11 @@ export function createLiveFeed({map,stations,liveState,getSelected,getSheetTrain
       trains=rings.apply(trains);
       const stale=all.length-trains.length;
       // Fresh data: each train carries on from where it is drawn (replacePlans), never jumping back.
-      fetchedAt=d.fetchedAt;failures=0;updateLiveNotice(d.quotaExhausted?'오늘 실시간 조회 한도를 다 썼어요. 내일 첫차 무렵부터 다시 보여요.':d.warnings&&d.warnings.length?'실시간 정보 일부가 지연되고 있어요. 이전 자료로 표시 중이에요.':null);
+      fetchedAt=d.fetchedAt;failures=0;updateLiveNotice(d.quotaExhausted?tr('오늘 실시간 조회 한도를 다 썼어요. 내일 첫차 무렵부터 다시 보여요.'):d.warnings&&d.warnings.length?tr('실시간 정보 일부가 지연되고 있어요. 이전 자료로 표시 중이에요.'):null);
       const placed=onTrains(trains),unplaced=trains.length-placed,shown=d.lines||lines;
-      liveState.parentElement!.dataset.state='ok';liveState.textContent=`추정 위치 ${placed}대${unplaced?` (역 미확인 ${unplaced})`:''}${stale?` (오래된 기록 ${stale} 제외)`:''} · ${shown.join(' · ')} · ${new Date(d.fetchedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})}`;onState?.();
+      liveState.parentElement!.dataset.state='ok';liveState.textContent=`${tr('추정 위치 {n}대',{n:placed})}${unplaced?` ${tr('(역 미확인 {n})',{n:unplaced})}`:''}${stale?` ${tr('(오래된 기록 {n} 제외)',{n:stale})}`:''} · ${shown.join(' · ')} · ${new Date(d.fetchedAt).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})}`;onState?.();
       map.triggerRepaint();
-    }catch{if(mine===request){key='';failures++;liveState.parentElement!.dataset.state='error';liveState.textContent='실시간 위치 연결 실패 · 잠시 후 재시도';onState?.();if(failures>=2||!hasPlans())updateLiveNotice('실시간 열차 정보에 연결하지 못했어요. 20초마다 다시 시도해요.')}}
+    }catch{if(mine===request){key='';failures++;liveState.parentElement!.dataset.state='error';liveState.textContent=tr('실시간 위치 연결 실패 · 잠시 후 재시도');onState?.();if(failures>=2||!hasPlans())updateLiveNotice(tr('실시간 열차 정보에 연결하지 못했어요. 20초마다 다시 시도해요.'))}}
   }
   // 노선 바꿀 때: 오는 응답은 버리고 기록을 비운다
   function reset(){request++;trains=[];key='';rings.clear()}

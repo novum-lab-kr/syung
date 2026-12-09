@@ -3,6 +3,7 @@
 // 걷기 시간 근거(server/services/journey_graph.py): 걷기 seconds · metres 는 OSRM 표 값이고 path 는 따로 다시 잰 선이라 길이가 다르다(사당 602 vs 354m).
 //  땅 위↔승강장 90초(STATION_ACCESS)는 지하철 바로 앞뒤 걷기(출발 · 도착 역 걷기 · 역 ↔ 정류장 갈아타기 · 경유지 앞뒤 역 걷기)에 들어 있고 정류장끼리 · 걷기만 · 다시 찾은 걷기(walk=1)에는 없다(walkAccessS).
 //  같은 역 갈아타기는 구간 사이 시각 차(GTFS 최소 환승)
+import { tr, trPieces } from '../i18n/index.mts';
 export type LngLat = readonly [number, number];
 
 export const NEAR_M = 100;             // 역 · 정류장 이만큼 안이면 기다리기(2026-11-04 확정)
@@ -161,12 +162,12 @@ export function spliceWalk<P extends WalkPlanLike>(plan:P, index:number, fresh:F
 // ---- 한마디: 여유 = 열차가 오는 시간 − 걷는 시간(「뛰어요」는 쓰지 않는다 — 계단 안전 · 자료가 늦을 수 있음)
 export type TalkKind = 'miss' | 'hurry' | 'tight' | 'fit' | 'easy' | 'free';
 const TALK:Record<TalkKind, readonly string[]> = {
-  miss: ['포탈 열면 가능한데… 그럴 거면 집으로 여시죠'],
-  hurry: ['지금 출발하면 전설, 망설이면 다음 열차'],
-  tight: ['경보 선수 모드 ON', '엘리베이터 말고 에스컬레이터 각'],
-  fit: ['열차랑 약속 잡은 사람처럼 걷는 중'],
-  easy: ['열차가 아직 출근 준비 중이에요'],
-  free: ['편의점 들렀다 가도 돼요', '이 정도면 열차가 우릴 기다려야죠'],
+  miss: [tr('포탈 열면 가능한데… 그럴 거면 집으로 여시죠')],
+  hurry: [tr('지금 출발하면 전설, 망설이면 다음 열차')],
+  tight: [tr('경보 선수 모드 ON'), tr('엘리베이터 말고 에스컬레이터 각')],
+  fit: [tr('열차랑 약속 잡은 사람처럼 걷는 중')],
+  easy: [tr('열차가 아직 출근 준비 중이에요')],
+  free: [tr('편의점 들렀다 가도 돼요'), tr('이 정도면 열차가 우릴 기다려야죠')],
 };
 export function talkKind(arrivalS:number, walkS:number):TalkKind {
   if (arrivalS < walkS * HURRY_SHARE) return 'miss';
@@ -326,11 +327,11 @@ export interface RideFixState { step:'wait' | 'ride'; undo:boolean; choosing:boo
 // (붙든 열차가 떠났을 때 묻던 「열차에 탔어요?」는 뺐다 — 떠나는 순간 탄 것으로 본다 · 2026-11-26 사용자 결정)
 // 타는 중은 「다른 열차예요 ›」 없이(2026-11-26 사용자 — 목록 · 지도의 열차를 바로 눌러 바꾼다) 목록이 보이면 「다른 열차면 목록의 열차를 눌러요」
 export function rideFixView({step, undo, choosing, listed = false}:RideFixState):{ title:string | null; say:string | null; fix:RideFixView } {
-  if (choosing) return {title: '탄 열차를 지도에서 눌러 주세요', say: null, fix: {buttons: [], links: [{act: 'stay', text: '안 고를게요 ›'}]}};
-  if (step === 'ride') return {title: null, say: null, fix: {buttons: [], links: [{act: 'missed', text: '못 탔어요 ›'}], ...(listed ? {hint: '다른 열차면 목록의 열차를 눌러요'} : {})}};
-  const other = {act: 'other', text: '다른 열차를 탔어요 ›'} as const;
-  if (undo) return {title: null, say: '못 탄 것 같아요', fix: {buttons: [{act: 'undo', text: '아니에요, 탔어요', main: false}], links: [other]}};
-  return {title: null, say: null, fix: {buttons: [], links: [{act: 'boarded', text: '벌써 탔어요 ›'}, other]}};
+  if (choosing) return {title: tr('탄 열차를 지도에서 눌러 주세요'), say: null, fix: {buttons: [], links: [{act: 'stay', text: tr('안 고를게요 ›')}]}};
+  if (step === 'ride') return {title: null, say: null, fix: {buttons: [], links: [{act: 'missed', text: tr('못 탔어요 ›')}], ...(listed ? {hint: tr('다른 열차면 목록의 열차를 눌러요')} : {})}};
+  const other = {act: 'other', text: tr('다른 열차를 탔어요 ›')} as const;
+  if (undo) return {title: null, say: tr('못 탄 것 같아요'), fix: {buttons: [{act: 'undo', text: tr('아니에요, 탔어요'), main: false}], links: [other]}};
+  return {title: null, say: null, fix: {buttons: [], links: [{act: 'boarded', text: tr('벌써 탔어요 ›')}, other]}};
 }
 // at: 도착 자리(도착 연기가 그 자리에 붙는다 — 모르면 「슝 도착!」 말풍선)
 export interface RideArrivalParts { to:string; time:string; took:number; at?:LngLat | null }
@@ -342,44 +343,44 @@ export const characterOf = (look:string | null | undefined):{ file:string; flip:
 
 const minutes = (seconds:number) => Math.max(1, Math.round(seconds / 60));
 const roundM = (value:number) => Math.max(10, Math.round(value / 10) * 10);
-const placeOf = (leg:RideTrainLeg | RideBusLeg, name:string) => leg.type === 'bus' ? `${name} 정류장` : `${name}역`;
+const placeOf = (leg:RideTrainLeg | RideBusLeg, name:string) => leg.type === 'bus' ? tr('{station} 정류장', { station: name }) : tr('{station}역', { station: name });
 
 // 카드 아래 글에 「2/5 · 」 같은 단계 번호는 붙이지 않는다(2026-11-26 사용자 「이걸 길찾기 단계 번호라고 사용자가 어캐 아냐」 → 숫자 빼기)
 // 걷기 카드: 「서울역 15번 출구까지 걸어요」 · 「70m · 1분」. 첫 걷기는 서버 글(출구까지), 갈아타기 걷기는 다음 타는 곳, 마지막은 목적지
 export function walkTitle(legs:readonly RideLeg[], index:number, toName:string):string {
   const leg = legs[index], next = legs[index + 1];
-  if (!next) return `${toName}까지 걸어요`;
-  if (next.type === 'walk') return leg?.type === 'walk' && leg.label ? `${leg.label} 걸어요` : '다음 곳까지 걸어요';
-  if (index === 0 && leg?.type === 'walk' && leg.label) return `${leg.label} 걸어요`;
-  return `${placeOf(next, next.from)}까지 걸어요`;
+  if (!next) return tr('{place}까지 걸어요', { place: toName });
+  if (next.type === 'walk') return leg?.type === 'walk' && leg.label ? tr('{label} 걸어요', { label: leg.label }) : tr('다음 곳까지 걸어요');
+  if (index === 0 && leg?.type === 'walk' && leg.label) return tr('{label} 걸어요', { label: leg.label });
+  return tr('{place}까지 걸어요', { place: placeOf(next, next.from) });
 }
-export const walkSub = (leftM:number, leftS:number):string => `${roundM(leftM)}m · ${minutes(leftS)}분`;
+export const walkSub = (leftM:number, leftS:number):string => `${roundM(leftM)}m · ${tr('{n}분', { n: minutes(leftS) })}`;
 
 // 기다리기 · 갈아타기 카드: 「4호선 사당 방면 타는 곳으로」 · 한마디 · 「걸어서 2분 · 열차 5분 뒤 · 다음 9분 뒤」(갈아타기도 같다)
 export function waitTitle(leg:RideTrainLeg | RideBusLeg):string {
-  return leg.type === 'bus' ? `${leg.route} ${leg.toward} 방면 타는 곳으로` : `${leg.line} ${leg.to} 방면 타는 곳으로`;
+  return leg.type === 'bus' ? tr('{line} {place} 방면 타는 곳으로', { line: leg.route, place: leg.toward }) : tr('{line} {place} 방면 타는 곳으로', { line: leg.line, place: leg.to });
 }
 // 걷는 시간이 다 됐으면(0초) 「걸어서 1분」 대신 「승강장 도착」 · 버스는 「정류장 도착」(갈아타기도 같다) · arrived: 첫 열차(고른 열차)가 이 역에 들어왔다(pickedArrived)
 // gone: 승강장 시간 전에 들어와 놓친 열차가 줄에 아직 있다(arrivalsS 에서는 뺐다) — 걸어서 못 타는 열차를 뺐을 때와 같은 글(「다음 열차」 · 놓침 한마디)
 export function waitText(legs:readonly RideLeg[], index:number, walkS:number, arrivalsS:readonly number[] | null, turn:number, arrived = false, gone = false):{ say:string | null; sub:string } {
   const parts:string[] = [];
-  parts.push(walkS > 0 ? `걸어서 ${minutes(walkS)}분` : `${legs[index]?.type === 'bus' ? '정류장' : '승강장'} 도착`);   // 버스는 정류장(2026-11-07 사용자 시험)
+  parts.push(walkS > 0 ? tr('걸어서 {n}분', { n: minutes(walkS) }) : legs[index]?.type === 'bus' ? tr('정류장 도착') : tr('승강장 도착'));   // 버스는 정류장(2026-11-07 사용자 시험)
   if (!arrivalsS?.length) return {say: gone ? talkLine('miss', turn) : null, sub: parts.join(' · ')};   // 놓친 열차 말고는 아직 모름
   const leg = legs[index];
   const caught = catchable(arrivalsS, walkS, leg?.type === 'ride' ? RUN_S : 0), missed = caught.missed || gone, [first, second] = caught.next;
-  const noun = leg?.type === 'bus' ? `${leg.route}번` : '열차';   // 버스는 「472번 3분 뒤」(2026-11-07 사용자 결정)
+  const noun = leg?.type === 'bus' ? tr('{line}번', { line: leg.route }) : tr('열차');   // 버스는 「472번 3분 뒤」(2026-11-07 사용자 결정)
   if (first !== undefined) parts.push(firstTrainText(first, missed, arrived, noun));
-  if (second !== undefined) parts.push(missed && !arrived ? `그다음 ${minutes(second)}분 뒤` : `다음 ${minutes(second)}분 뒤`);
+  if (second !== undefined) parts.push(missed && !arrived ? tr('그다음 {n}분 뒤', { n: minutes(second) }) : tr('다음 {n}분 뒤', { n: minutes(second) }));
   return {say: talkLine(missed || first === undefined ? 'miss' : runKind(talkKind(first, walkS)), turn), sub: parts.join(' · ')};
 }
 
 function firstTrainText(firstS:number, missed:boolean, arrived:boolean, noun:string):string {
-  if (arrived) return `${noun} 도착 · 지금 타세요`;
-  return missed ? `다음 ${noun} ${minutes(firstS)}분 뒤` : `${noun} ${minutes(firstS)}분 뒤`;
+  if (arrived) return tr('{train} 도착 · 지금 타세요', { train: noun });
+  return missed ? tr('다음 {train} {n}분 뒤', { train: noun, n: minutes(firstS) }) : tr('{train} {n}분 뒤', { train: noun, n: minutes(firstS) });
 }
 
 // 타기 카드: 「사당에서 내려요」 · 「5정거장 · 08:21」 → 한 정거장 남으면 「다음 역에서 내려요」
-export const rideTitle = (leg:RideTrainLeg | RideBusLeg):string => `${leg.to}에서 내려요`;
+export const rideTitle = (leg:RideTrainLeg | RideBusLeg):string => tr('{place}에서 내려요', { place: leg.to });
 
 
 // 정보 화면의 「내려서 할 일」 한 줄(2026-11-25 사용자 — 말하듯이 · 중요한 말에 밑줄): 다음이 탈 것이면 「내리면 (5번 출구)로 나가 (2분) 걷고, (472번) 타요. (08:21)쯤 와요」
@@ -391,20 +392,23 @@ export function rideNextText(legs:readonly RideLeg[], index:number):RideSaid[] |
   const walk = next?.type === 'walk' ? next : null, board = walk ? legs[index + 2] : next;
   const walkMin = walk && walk.seconds > 0 ? minutes(walk.seconds) : 0;
   // 중요한 말: 탈 노선 · 버스는 「탈 것」 밑줄 · 출구 번호 · 걷는 분 · 출발 시각은 살짝 크게만(2026-11-26 사용자 안 「나」) — 별표는 느낌표 한마디 몫(rideTalk · 날씨 tip)
-  const exit:RideSaid[] = walk?.exit ? [{text: `${walk.exit}번 출구`, mark: 'bold'}, '로 나가'] : [];
-  const walked:RideSaid[] = walkMin ? [{text: `${walkMin}분`, mark: 'bold'}] : [];
+  // 문장은 언어마다 어순이 달라 통째로 번역하고(tr) 표시 붙은 말만 trPieces 로 끼운다
+  const exit = walk?.exit ? {text: tr('{n}번 출구', { n: walk.exit }), mark: 'bold'} as const : null;
+  const walked = walkMin ? {text: tr('{n}분', { n: walkMin }), mark: 'bold'} as const : null;
   if (board && board.type !== 'walk') {
     // 버스 시각은 시간표 추정값(실시간 아님)이라 「…쯤 와요」 · 지하철은 「…에 출발해요」(2026-11-26 사용자 안 「가」)
-    const isBus = board.type === 'bus', name = isBus ? `${board.route}번` : board.line;
-    const leaves:RideSaid[] = [' ', {text: board.departs, mark: 'bold'}, isBus ? '쯤 와요' : '에 출발해요'];
-    const boarded:RideSaid = {text: name, mark: 'line'};
-    if (!exit.length && !walkMin) return ['내리면 ', boarded, `${toward(name)} 갈아타요.`, ...leaves];
-    const way:RideSaid[] = exit.length && walkMin ? [...exit, ' ', ...walked, ' 걷고, '] : walkMin ? [...walked, ' 걷고, '] : [...exit, '서 '];
-    return ['내리면 ', ...way, boarded, ' 타요.', ...leaves];
+    const isBus = board.type === 'bus', name = isBus ? tr('{line}번', { line: board.route }) : board.line;
+    const time = {text: board.departs, mark: 'bold'} as const;
+    const leaves:RideSaid[] = [' ', ...(isBus ? trPieces('{time}쯤 와요', {}, { time }) : trPieces('{time}에 출발해요', {}, { time }))];
+    const line = {text: name, mark: 'line'} as const;
+    if (!exit && !walked) return [...trPieces('내리면 {line}{_ro} 갈아타요.', { _ro: toward(name) }, { line }), ...leaves];
+    if (exit && walked) return [...trPieces('내리면 {exit}로 나가 {walk} 걷고, {line} 타요.', {}, { exit, walk: walked, line }), ...leaves];
+    if (walked) return [...trPieces('내리면 {walk} 걷고, {line} 타요.', {}, { walk: walked, line }), ...leaves];
+    return [...trPieces('내리면 {exit}로 나가서 {line} 타요.', {}, { exit: exit!, line }), ...leaves];
   }
-  if (exit.length && walkMin) return ['내리면 ', ...exit, '서 ', ...walked, '만 걸으면 도착이에요'];
-  if (walkMin) return ['내려서 ', ...walked, '만 걸으면 도착이에요'];
-  return exit.length ? ['내리면 ', ...exit, '요'] : null;
+  if (exit && walked) return trPieces('내리면 {exit}로 나가서 {walk}만 걸으면 도착이에요', {}, { exit, walk: walked });
+  if (walked) return trPieces('내려서 {walk}만 걸으면 도착이에요', {}, { walk: walked });
+  return exit ? trPieces('내리면 {exit}로 나가요', {}, { exit }) : null;
 }
 // 「…로 / …으로」: 받침이 없거나 ㄹ 받침이면 로(공항철도로 · 2호선으로 · 472번으로). 한글로 끝나지 않으면 로
 function toward(word:string):string {
@@ -416,8 +420,9 @@ function toward(word:string):string {
 // 정보 화면의 말풍선 글: 큰 글 「(오산)에서 내려요」(지금 탄 노선 색 밑줄) · 작은 글 「아직 (21정거장) 남았어요. (09:25)쯤 도착해요」(숫자는 살짝 크게만 · 2026-11-26 사용자 안 「나」) → 한 정거장 남으면 「다음 역에서 내려요!★」 · 내려서 할 일(rideNextText)
 export function rideTalk(legs:readonly RideLeg[], index:number, stopsLeft:number):RideTalk {
   const leg = legs[index] as RideTrainLeg | RideBusLeg;
-  const sub:RideSaid[] = stopsLeft <= 1 ? [{text: `다음 ${leg.type === 'bus' ? '정류장' : '역'}에서 내려요!`, mark: 'star'}] : ['아직 ', {text: `${stopsLeft}정거장`, mark: 'bold'}, ' 남았어요. ', {text: leg.arrives, mark: 'bold'}, '쯤 도착해요'];
-  return {title: [{text: leg.to, mark: 'line'}, '에서 내려요'], sub, todo: rideNextText(legs, index)};
+  const sub:RideSaid[] = stopsLeft <= 1 ? [{text: leg.type === 'bus' ? tr('다음 정류장에서 내려요!') : tr('다음 역에서 내려요!'), mark: 'star'}]
+    : trPieces<RideSaid>('아직 {left} 남았어요. {time}쯤 도착해요', {}, { left: {text: tr('{n}정거장', { n: stopsLeft }), mark: 'bold'}, time: {text: leg.arrives, mark: 'bold'} });
+  return {title: trPieces<RideSaid>('{place}에서 내려요', {}, { place: {text: leg.to, mark: 'line'} }), sub, todo: rideNextText(legs, index)};
 }
 
 // ---- 정보 화면의 여정 전체 역 목록(components/ride_card.tsx RideList 가 그린다 · 2026-11-25 사용자 시안 15)
@@ -440,7 +445,7 @@ export function rideList(legs:readonly RideLeg[], index:number, where:RideWhere,
       if (here < 0) { names = [where.now, where.next, leg.to].filter((name, spot, all):name is string => !!name && all.indexOf(name) === spot); here = 0; }
       else if (names) othersFrom = rows.length;
     }
-    if (!names) { rows.push({kind: 'leg', text: `${leg.type === 'bus' ? `${leg.route}번` : leg.line} ${leg.from} → ${leg.to}`, color}); return; }
+    if (!names) { rows.push({kind: 'leg', text: `${leg.type === 'bus' ? tr('{line}번', { line: leg.route }) : leg.line} ${leg.from} → ${leg.to}`, color}); return; }
     if (here >= 0) at = rows.length + here;
     const last = names.length - 1;
     names.forEach((name, spot) => rows.push({kind: 'stop', name, color, edge: edgeOf(spot, last), off: spot === last}));
@@ -467,7 +472,7 @@ export function rideList(legs:readonly RideLeg[], index:number, where:RideWhere,
 export function rideOffText(rows:readonly RideListRow[], order:number):string | null {
   const row = rows[order];
   if (row?.kind !== 'stop' || !row.off) return null;
-  return order < rows.length - 1 ? '여기서 갈아타요' : '여기서 내려요';
+  return order < rows.length - 1 ? tr('여기서 갈아타요') : tr('여기서 내려요');
 }
 // 목록 줄 높이(웹 syung.css .rg-list li · 앱 RideList.tsx): 보통 줄 40px · 큰 줄(이번 역 — 역 사이를 달리면 다음 역) 72px
 export const RIDE_ROW_PX = 40, RIDE_FOCUS_PX = 72;
@@ -499,15 +504,15 @@ export function transferList(legs:readonly RideLeg[], index:number, walkS:number
 }
 // 목록의 다른 열차를 누르면 바로 바꾸지 않고 묻는 팝업 글(2026-11-26 사용자 「탑승한 지하철 바꿀 거냐고 물어볼까?」): [바꾸기]일 때만 바꾼다 · 이름을 모르면 이름 줄 없이
 export function rideSwapAsk(name:string | null | undefined):{ title:string; name:string | null; yes:string; no:string } {
-  return {title: '이 열차로 바꿀까요?', name: name || null, yes: '바꾸기', no: '취소'};
+  return {title: tr('이 열차로 바꿀까요?'), name: name || null, yes: tr('바꾸기'), no: tr('취소')};
 }
 // 끝내기 단추(오른쪽 위 구석 아이콘 단추 · 이름 RIDE_END_LABEL)를 누르면 바로 끝내지 않고 새싹이 말풍선으로 묻는 글(2026-12-03 사용자 확정 — 작은 글 없음):
 // yes = [끝내기](타고 가기를 끝낸다) · no = [계속 가기](주 단추 — 물음만 닫는다). 웹 · 앱(app/src/sheets/RideCard.tsx)이 같은 글을 쓴다
 export function rideEndAsk():{ title:string; yes:string; no:string } {
-  return {title: '타고 가기를 끝낼까요?', yes: '끝내기', no: '계속 가기'};
+  return {title: tr('타고 가기를 끝낼까요?'), yes: tr('끝내기'), no: tr('계속 가기')};
 }
 // 타고 가기 끝내기 단추 이름(글자 없는 아이콘 단추의 title · aria — 2026-12-03 사용자 「안내 종료」 · 앱 accessibilityLabel 도 이 값)
-export const RIDE_END_LABEL = '안내 종료';
+export const RIDE_END_LABEL = tr('안내 종료');
 // 그 단추 아이콘(2026-12-03 사용자 「B가 안내 종료처럼 보인다」 — 경로 선(점-선-점) + 빗금): 24 칸 · 선 굵기 stroke · 둥근 끝 · 점은 속 찬 동그라미.
 //  빗금이 경로를 지나는 곳은 판 색 굵은 선(gap)을 먼저 그어 틈을 낸 뒤 같은 빗금을 잉크로 긋는다. 웹 ride_card.tsx RideEnd · 앱 RideCard 가 같은 값을 그린다
 export const RIDE_END_ICON = {
@@ -519,7 +524,7 @@ export const RIDE_END_ICON = {
   gap: 3.6,
 } as const;
 // 위치 없이 따라가는 동안 새싹이 말풍선 한 줄(2026-12-03 범위 추가 ④ — 동의를 취소했거나 위치 권한이 막혔을 때 · 위치가 오면 사라진다)
-export const RIDE_NO_LOCATION_SAY = '위치 없이 시간표로 따라가요';
+export const RIDE_NO_LOCATION_SAY = tr('위치 없이 시간표로 따라가요');
 // 열차가 그 구간(stations: 탄 역 → 내릴 역)을 가는 방향으로 달리는 중인가 — rideStops 로 선 역(막 지난 역) · 다음 역을 찾고, 다음 역이 그 열차의 앞으로 갈 차례(seqIds)에 있어야 한다
 //  (반대 방향 열차가 탄 역에 서 있으면 rideStops 는 그 역을 주지만 다음 역은 그 열차 차례에 없다). 내릴 역에 닿았으면 next null
 // 방향은 구간 역이 예측 차례(seqIds)에 같은 차례로 놓였는지로 본다(2026-11-26 실제 응답 — 예측 차례 맨 앞에는 막 지난 역(previous)이 남아,
@@ -619,10 +624,10 @@ function edgeOf(spot:number, last:number):'first' | 'last' | null {
 
 // where: 지금 역(정류장) · 다음 역 이름(rideStops · 버스 층 journeyStopAt) — 모르면 null(그때는 예전 글 그대로)
 export function rideSub(legs:readonly RideLeg[], index:number, stopsLeft:number, where:RideWhere | null = null):string {
-  const leg = legs[index] as RideTrainLeg | RideBusLeg, parts = where ? [`지금 ${where.now}`] : [];
-  if (stopsLeft <= 1) return [...parts, `다음 ${leg.type === 'bus' ? '정류장' : '역'}에서 내려요`].join(' · ');
-  if (where?.next) parts.push(`다음 ${where.next}`);
-  return [...parts, `${stopsLeft}정거장`, leg.arrives].join(' · ');
+  const leg = legs[index] as RideTrainLeg | RideBusLeg, parts = where ? [tr('지금 {place}', { place: where.now })] : [];
+  if (stopsLeft <= 1) return [...parts, leg.type === 'bus' ? tr('다음 정류장에서 내려요') : tr('다음 역에서 내려요')].join(' · ');
+  if (where?.next) parts.push(tr('다음 {place}', { place: where.next }));
+  return [...parts, tr('{n}정거장', { n: stopsLeft }), leg.arrives].join(' · ');
 }
 // ahead: 이번 역을 떠나 다음 역으로 가는 중(rideAhead — 지하철만 · 역에 서 있거나 모르면 false)
 // share: 이번 역 → 다음 역 사이 간 몫(0 ~ 1 · 지도와 같은 예측 자리 — rideShare). 모르면 없음(목록의 탄 열차 그림이 역 줄에 붙어 선다)
@@ -648,7 +653,7 @@ export function rideEndSpot(legs:readonly RideLeg[], stationSpot:(id:number) => 
 }
 export function doneSub(toName:string, now:Date, startedMs:number):string {
   const {to, time, took} = doneParts(toName, now, startedMs);
-  return `${to} · ${time} · ${took}분 걸렸어요`;
+  return `${to} · ${time} · ${tr('{n}분 걸렸어요', { n: took })}`;
 }
 
 // 열차 위 진행: 열차 예측(trains/plan)의 지나갈 역 차례(seq · cum)와 지금 자리(dist)로
@@ -957,10 +962,10 @@ export function alightPlanMs(leg:RideTrainLeg | RideBusLeg, boardMs:number):numb
 }
 // 알림 글(5절 공통 스펙): 지하철 「🚇 4호선 사당 방면 열차가 곧 와요」 · 「탈 준비하세요」(방면은 기다리기 카드 waitTitle 과 같은 글)
 export function boardAlertText(leg:RideTrainLeg | RideBusLeg):{ title:string; body:string } {
-  return leg.type === 'bus' ? {title: `🚌 ${leg.route} 버스가 곧 와요`, body: ''} : {title: `🚇 ${leg.line} ${leg.to} 방면 열차가 곧 와요`, body: '탈 준비하세요'};
+  return leg.type === 'bus' ? {title: `🚌 ${tr('{line} 버스가 곧 와요', { line: leg.route })}`, body: ''} : {title: `🚇 ${tr('{line} {place} 방면 열차가 곧 와요', { line: leg.line, place: leg.to })}`, body: tr('탈 준비하세요')};
 }
 export function alightAlertText(leg:RideTrainLeg | RideBusLeg):{ title:string; body:string } {
-  return {title: leg.type === 'bus' ? `🚌 다음 정류장 ${leg.to}에서 내리세요` : `🚇 다음 역 ${leg.to}에서 내리세요`, body: ''};
+  return {title: leg.type === 'bus' ? `🚌 ${tr('다음 정류장 {place}에서 내리세요', { place: leg.to })}` : `🚇 ${tr('다음 역 {place}에서 내리세요', { place: leg.to })}`, body: ''};
 }
 export function rideAlerts({legs, index, step, nowMs, tries, boardAtMs, boardedMs, leaveAtMs, stopsLeft}:AlertInput):RideAlert[] {
   const leg = legs[index];

@@ -3,10 +3,11 @@
 // 사용자 결정(2026-12-01): 지도는 약간 붐빔 · 붐빔만 칠한다 · 길찾기는 경로마다 한 줄(도착 시각을 가까운 정시로 맞춘 그 시각 예보) · 영역이 겹치면 점이 드는 가장 작은 영역.
 // 색 · 투명도 · 층 차례는 시안(plans/artifacts/20261201-syung-crowd-mockup) 값. 자료가 없거나 못 받으면 층도 줄도 그리지 않는다(가짜 값 없음).
 // 셈(응답 → 영역 찾기 · 글 한 줄)은 위쪽 함수들(Node 시험이 부른다), 지도에 붙이기는 createCrowdLayer.
+import { tr } from '../i18n/index.mts';
 import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre } from 'maplibre-gl';
 
 export const CROWD_URL = '/api/crowd';
-export const CROWD_LEVELS = ['여유', '보통', '약간 붐빔', '붐빔'] as const;
+export const CROWD_LEVELS = [tr('여유'), tr('보통'), tr('약간 붐빔'), tr('붐빔')] as const;
 type Ring = [number, number][];
 type Geometry = { type:'Polygon'; coordinates:Ring[] } | { type:'MultiPolygon'; coordinates:Ring[][] };
 export interface CrowdForecast { time:string; level:number }
@@ -108,7 +109,7 @@ export function crowdNowView(place:CrowdPlace | null):CrowdNowView | null {
   if (!place) return null;
   const now = Date.parse(place.updatedAt);
   const change = place.forecast.find(item => isLevel(item.level) && item.level !== place.level && Date.parse(item.time) > now);
-  const next = change ? `${kstHour(Date.parse(change.time))}시부터 ${CROWD_LEVELS[change.level]}` : '';
+  const next = change ? tr('{hour}시부터 {level}', { hour: kstHour(Date.parse(change.time)), level: CROWD_LEVELS[change.level] ?? '' }) : '';
   return { level: place.level, name: place.name, levelName: CROWD_LEVELS[place.level]!, next };
 }
 

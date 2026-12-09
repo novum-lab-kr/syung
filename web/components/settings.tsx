@@ -1,6 +1,7 @@
 // 메뉴 · 설정 부품: 테마 고르기 · 도시 모드 쪽 · 성능 · 배터리 쪽 · 데이터 출처 쪽 · 메뉴 첫 쪽의 목록 · 개발자 모드. props 만 받아 그린다(전역 상태 없음).
 // 상태와 누름 전달은 화면(ui/settings_menu.tsx). DOM · class · id · 문구 · aria 는 옛 index.html 그대로 — 스타일은 syung.css.
 // 첫 화면 코드라 한 파일에 모았다(파일이 늘면 요청이 는다) — 본체가 preact 와 같은 단계에서 요청한다.
+import { tr } from '../i18n/index.mts';
 import type { ComponentChildren } from 'preact';
 import { MenuItem, SettingSwitch } from './drawer.tsx';
 import { EVENT_PIN } from './icons.tsx';
@@ -38,10 +39,10 @@ export interface ThemePickerProps {
   sky:{ html:string; night:boolean; label?:string | undefined };   // label: 날씨 한 줄(있으면 하늘 그림이 그림 역할 aria-label)
   onPick?:(choice:string) => void;
 }
-const THEME_CHOICES:[string, ComponentChildren, string][] = [['auto', ICON.auto, '자동'], ['light', ICON.light, '라이트'], ['dark', ICON.dark, '다크']];
+const THEME_CHOICES:[string, ComponentChildren, string][] = [['auto', ICON.auto, tr('자동')], ['light', ICON.light, tr('라이트')], ['dark', ICON.dark, tr('다크')]];
 export const ThemePicker = ({ theme, sky, onPick }:ThemePickerProps) => <>
   <div id="sunPath" class={sky.night ? 'sun-path is-night' : 'sun-path'} role={sky.label ? 'img' : undefined} aria-label={sky.label} ><div class="sun-svg" dangerouslySetInnerHTML={{ __html: sky.html }}></div><div id="skyMotion" class="sky-motion" aria-hidden="true"></div></div>
-  <div class="theme-seg" role="group" aria-label="테마">{THEME_CHOICES.map(([choice, icon, label]) =>
+  <div class="theme-seg" role="group" aria-label={tr('테마')}>{THEME_CHOICES.map(([choice, icon, label]) =>
     <button type="button" data-theme-choice={choice} aria-pressed={pressedBy(theme, choice)} onClick={() => onPick?.(choice)}>{icon}<span>{label}</span></button>)}</div>
 </>;
 
@@ -54,10 +55,10 @@ export interface CityModesProps {
   icons:{ coaster:string; speed:string };   // 롤코 · 속도 아이콘(SVG 글자)
   onSwitch?:(id:ModeSwitchId) => void; onRace?:(race:string) => void; onNation?:(nation:string) => void; onSpeed?:(speed:number) => void;
 }
-const RACES = [['terran', '테란'], ['zerg', '저그'], ['protoss', '프로토스']] as const;
+const RACES = [['terran', tr('테란')], ['zerg', tr('저그')], ['protoss', tr('프로토스')]] as const;
 // 세계 여행은 아직 부족해 메뉴에서 임시로 숨긴다(모드 코드 · 자료는 그대로 — 다시 보이려면 true)
 const SHOW_NATION = false;
-const NATIONS = [['greece', '그리스'], ['netherlands', '네덜란드'], ['paris', '파리'], ['egypt', '이집트']] as const;
+const NATIONS = [['greece', tr('그리스')], ['netherlands', tr('네덜란드')], ['paris', tr('파리')], ['egypt', tr('이집트')]] as const;
 const SPEEDS = [1, 5, 20];
 
 // 스위치 줄: 도시 모드 설명은 도움말(#cityModeHelp)까지 같이 읽어 준다
@@ -68,22 +69,22 @@ function ModeSwitch({ id, name, desc, icon, controls, pressed, onSwitch }:{ id:M
 
 export function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onSwitch, onRace, onNation, onSpeed }:CityModesProps) {
   return <>
-    <h3 id="cityModeTitle" class="sr">도시 모드</h3>
-    <ModeSwitch id="toggleSimcity" name="심시티" desc="작은 서울을 거닐어요" icon={<Icon>{ICON.simcity}</Icon>} pressed={pressed.toggleSimcity} onSwitch={onSwitch} />
-    <ModeSwitch id="toggleJoseon" name="조선" desc="한양 기와집 사이를 거닐어요" icon={<Icon>{ICON.joseon}</Icon>} pressed={pressed.toggleJoseon} onSwitch={onSwitch} />
-    <ModeSwitch id="toggleStarcraft" name="스타크래프트" desc="종족을 골라 서울을 거닐어요" icon={<Icon>{ICON.starcraft}</Icon>} controls="starcraftRace" pressed={pressed.toggleStarcraft} onSwitch={onSwitch} />
-    <div id="starcraftRace" class="setting-row" hidden={hidden.starcraftRace}><Icon /><span class="setting-name">종족</span><div class="segmented" role="group" aria-label="종족">
+    <h3 id="cityModeTitle" class="sr">{tr('도시 모드')}</h3>
+    <ModeSwitch id="toggleSimcity" name={tr('심시티')} desc={tr('작은 서울을 거닐어요')} icon={<Icon>{ICON.simcity}</Icon>} pressed={pressed.toggleSimcity} onSwitch={onSwitch} />
+    <ModeSwitch id="toggleJoseon" name={tr('조선')} desc={tr('한양 기와집 사이를 거닐어요')} icon={<Icon>{ICON.joseon}</Icon>} pressed={pressed.toggleJoseon} onSwitch={onSwitch} />
+    <ModeSwitch id="toggleStarcraft" name={tr('스타크래프트')} desc={tr('종족을 골라 서울을 거닐어요')} icon={<Icon>{ICON.starcraft}</Icon>} controls="starcraftRace" pressed={pressed.toggleStarcraft} onSwitch={onSwitch} />
+    <div id="starcraftRace" class="setting-row" hidden={hidden.starcraftRace}><Icon /><span class="setting-name">{tr('종족')}</span><div class="segmented" role="group" aria-label={tr('종족')}>
       {RACES.map(([value, label]) => <button type="button" data-race={value} aria-pressed={pressedBy(race, value)} onClick={() => onRace?.(value)}>{label}</button>)}</div></div>
-    <ModeSwitch id="toggleRetro" name="레트로" desc="도트 게임 속 서울을 거닐어요" icon={<Icon>{ICON.retro}</Icon>} pressed={pressed.toggleRetro} onSwitch={onSwitch} />
+    <ModeSwitch id="toggleRetro" name={tr('레트로')} desc={tr('도트 게임 속 서울을 거닐어요')} icon={<Icon>{ICON.retro}</Icon>} pressed={pressed.toggleRetro} onSwitch={onSwitch} />
     {SHOW_NATION && <>
-      <ModeSwitch id="toggleNation" name="세계 여행" desc="서울을 다른 나라 풍으로 거닐어요" icon={<Icon>{ICON.nation}</Icon>} controls="nationRow" pressed={pressed.toggleNation} onSwitch={onSwitch} />
-      <div id="nationRow" class="setting-row" hidden={hidden.nationRow}><Icon /><span class="setting-name">나라</span><div class="segmented" role="group" aria-label="나라">
+      <ModeSwitch id="toggleNation" name={tr('세계 여행')} desc={tr('서울을 다른 나라 풍으로 거닐어요')} icon={<Icon>{ICON.nation}</Icon>} controls="nationRow" pressed={pressed.toggleNation} onSwitch={onSwitch} />
+      <div id="nationRow" class="setting-row" hidden={hidden.nationRow}><Icon /><span class="setting-name">{tr('나라')}</span><div class="segmented" role="group" aria-label={tr('나라')}>
         {NATIONS.map(([value, label]) => <button type="button" data-nation={value} aria-pressed={pressedBy(nation, value)} onClick={() => onNation?.(value)}>{label}</button>)}</div></div>
     </>}
-    <ModeSwitch id="toggleCoaster" name="롤러코스터" desc="도시 위를 달려요" icon={<RawIcon svg={icons.coaster} />} controls="coasterSpeed" pressed={pressed.toggleCoaster} onSwitch={onSwitch} />
-    <div id="coasterSpeed" class="setting-row" hidden={hidden.coasterSpeed}><RawIcon svg={icons.speed} /><span class="setting-name">열차 속도<small id="speedNote">{speedNote}</small></span><div class="segmented" role="group" aria-label="열차 속도">
-      {SPEEDS.map(value => <button type="button" data-speed={value} aria-pressed={pressedBy(speed, value)} onClick={() => onSpeed?.(value)}>{`${value}배`}</button>)}</div></div>
-    <p id="cityModeHelp" class="setting-help">한 번에 하나만 켤 수 있어요.<br />모두 끄면 기본 지도예요.</p>
+    <ModeSwitch id="toggleCoaster" name={tr('롤러코스터')} desc={tr('도시 위를 달려요')} icon={<RawIcon svg={icons.coaster} />} controls="coasterSpeed" pressed={pressed.toggleCoaster} onSwitch={onSwitch} />
+    <div id="coasterSpeed" class="setting-row" hidden={hidden.coasterSpeed}><RawIcon svg={icons.speed} /><span class="setting-name">{tr('열차 속도')}<small id="speedNote">{speedNote}</small></span><div class="segmented" role="group" aria-label={tr('열차 속도')}>
+      {SPEEDS.map(value => <button type="button" data-speed={value} aria-pressed={pressedBy(speed, value)} onClick={() => onSpeed?.(value)}>{tr('{n}배', { n: value })}</button>)}</div></div>
+    <p id="cityModeHelp" class="setting-help">{tr('한 번에 하나만 켤 수 있어요.')}<br />{tr('모두 끄면 기본 지도예요.')}</p>
   </>;
 }
 
@@ -91,8 +92,8 @@ export function CityModes({ pressed, hidden, race, nation, speed, speedNote, ico
 // location: 위치 동의 철회 줄(앱 지도 모드에서는 없음 — 앱이 같은 줄을 자기 메뉴에 둔다). agreed 가 아니면 흐리게(누를 수 없다)
 export interface DeviceSettingsProps { prebuild:boolean; saver:boolean; onPrebuild?:() => void; onSaver?:() => void; location?:{ agreed:boolean; name:string; note:string; noteOff:string; onWithdraw?:() => void } | undefined }
 export const DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location }:DeviceSettingsProps) => <>
-  <SettingSwitch id="togglePrebuild" name="건물 미리 짓기" note="모드 전환이 빨라져요 · 발열 주의" icon={<Icon>{ICON.prebuild}</Icon>} pressed={prebuild} onClick={onPrebuild} />
-  <SettingSwitch id="toggleSaver" name="절전" note="움직임을 조금 덜 부드럽게 · 배터리 아낌" icon={<Icon>{ICON.saver}</Icon>} pressed={saver} onClick={onSaver} />
+  <SettingSwitch id="togglePrebuild" name={tr('건물 미리 짓기')} note={tr('모드 전환이 빨라져요 · 발열 주의')} icon={<Icon>{ICON.prebuild}</Icon>} pressed={prebuild} onClick={onPrebuild} />
+  <SettingSwitch id="toggleSaver" name={tr('절전')} note={tr('움직임을 조금 덜 부드럽게 · 배터리 아낌')} icon={<Icon>{ICON.saver}</Icon>} pressed={saver} onClick={onSaver} />
   {location && <button id="withdrawLocation" class="setting-switch setting-action" type="button" disabled={!location.agreed} title={location.agreed ? location.note : location.noteOff} onClick={() => location.onWithdraw?.()}>
     <Icon>{ICON.locationOff}</Icon>
     <span class="setting-name">{location.name}<small>{location.agreed ? location.note : location.noteOff}</small></span>
@@ -102,21 +103,21 @@ export const DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location 
 // ---- 지도에 보기 쪽(켜고 끄는 지도 층 · 문화행사 기본 꺼짐 · 혼잡도 기본 켬) ----
 export interface MapLayerSettingsProps { events:boolean; crowd:boolean; onEvents?:() => void; onCrowd?:() => void }
 export const MapLayerSettings = ({ events, crowd, onEvents, onCrowd }:MapLayerSettingsProps) => <>
-  <SettingSwitch id="toggleEvents" name="문화행사" note="오늘 하는 서울 공연 · 전시 · 축제를 지도에" icon={<Icon>{ICON.events}</Icon>} pressed={events} onClick={onEvents} />
-  <SettingSwitch id="toggleCrowd" name="혼잡도" note="붐비는 서울 장소를 지도에 색으로" icon={<Icon>{ICON.crowd}</Icon>} pressed={crowd} onClick={onCrowd} />
+  <SettingSwitch id="toggleEvents" name={tr('문화행사')} note={tr('오늘 하는 서울 공연 · 전시 · 축제를 지도에')} icon={<Icon>{ICON.events}</Icon>} pressed={events} onClick={onEvents} />
+  <SettingSwitch id="toggleCrowd" name={tr('혼잡도')} note={tr('붐비는 서울 장소를 지도에 색으로')} icon={<Icon>{ICON.crowd}</Icon>} pressed={crowd} onClick={onCrowd} />
 </>;
 
 // ---- 데이터 출처 쪽 ----
 const Out = ({ href, children }:{ href:string; children:ComponentChildren }) => <a href={href} target="_blank" rel="noopener">{children}</a>;
 const SourceLink = ({ href, children }:{ href:string; children:ComponentChildren }) => <span class="source-link"><Out href={href}>{children}</Out></span>;
 export const SourceList = () => <ul class="source-list">
-  <li><b>노선 · 역 · 시간표</b><span>KTDB(국가교통DB, 한국교통연구원) 대중교통 GTFS</span><SourceLink href="https://www.ktdb.go.kr/">ktdb.go.kr</SourceLink></li>
-  <li><b>실시간 열차 위치 · 도착</b><span>서울특별시 열린데이터광장 지하철 실시간 도착 · 위치 정보</span><SourceLink href="https://data.seoul.go.kr/">data.seoul.go.kr</SourceLink></li>
-  <li><b>버스 노선 · 정류장</b><span>서울특별시 열린데이터광장 버스 노선 · 정류소 정보 · 공공누리 제1유형(출처표시)</span><SourceLink href="https://data.seoul.go.kr/">data.seoul.go.kr</SourceLink></li>
-  <li><b>실시간 버스 위치 · 도착</b><span>서울특별시 버스 정보 API(ws.bus.go.kr)</span></li>
-  <li><b>날씨</b><span>기상청 단기예보 조회서비스(공공데이터포털) 초단기실황 · 초단기예보 · 공공누리 제1유형(출처표시)</span><SourceLink href="https://www.data.go.kr/data/15084084/openapi.do">data.go.kr</SourceLink></li>
-  <li><b>문화행사</b><span>서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)</span><SourceLink href="https://data.seoul.go.kr/">data.seoul.go.kr</SourceLink></li>
-  <li><b>배경 지도 · 선로</b><span><Out href="https://openmaptiles.org/">© OpenMapTiles</Out> · <Out href="https://www.openstreetmap.org/copyright">© OpenStreetMap</Out> 기여자(ODbL) · 지도 타일 OpenFreeMap</span></li>
+  <li><b>{tr('노선 · 역 · 시간표')}</b><span>{tr('KTDB(국가교통DB, 한국교통연구원) 대중교통 GTFS')}</span><SourceLink href="https://www.ktdb.go.kr/">ktdb.go.kr</SourceLink></li>
+  <li><b>{tr('실시간 열차 위치 · 도착')}</b><span>{tr('서울특별시 열린데이터광장 지하철 실시간 도착 · 위치 정보')}</span><SourceLink href="https://data.seoul.go.kr/">data.seoul.go.kr</SourceLink></li>
+  <li><b>{tr('버스 노선 · 정류장')}</b><span>{tr('서울특별시 열린데이터광장 버스 노선 · 정류소 정보 · 공공누리 제1유형(출처표시)')}</span><SourceLink href="https://data.seoul.go.kr/">data.seoul.go.kr</SourceLink></li>
+  <li><b>{tr('실시간 버스 위치 · 도착')}</b><span>{tr('서울특별시 버스 정보 API(ws.bus.go.kr)')}</span></li>
+  <li><b>{tr('날씨')}</b><span>{tr('기상청 단기예보 조회서비스(공공데이터포털) 초단기실황 · 초단기예보 · 공공누리 제1유형(출처표시)')}</span><SourceLink href="https://www.data.go.kr/data/15084084/openapi.do">data.go.kr</SourceLink></li>
+  <li><b>{tr('문화행사')}</b><span>{tr('서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)')}</span><SourceLink href="https://data.seoul.go.kr/">data.seoul.go.kr</SourceLink></li>
+  <li><b>{tr('배경 지도 · 선로')}</b><span><Out href="https://openmaptiles.org/">© OpenMapTiles</Out> · <Out href="https://www.openstreetmap.org/copyright">© OpenStreetMap</Out> {tr('기여자(ODbL) · 지도 타일 OpenFreeMap')}</span></li>
 </ul>;
 
 // ---- 메뉴 첫 쪽 목록 ----
@@ -124,17 +125,17 @@ export const SourceList = () => <ul class="source-list">
 export const AccountRows = () => <>
   <LoginButton />
   <MenuItem id="accountRow" page="menuAccount" hidden nameId="accountItemName" icon={<span id="accountAvatar" class="account-avatar face" aria-hidden="true"></span>} />
-  <MenuItem id="ticketsRow" page="menuTickets" hidden name="승차권" icon={<Icon>{ICON.tickets}</Icon>} />
+  <MenuItem id="ticketsRow" page="menuTickets" hidden name={tr('승차권')} icon={<Icon>{ICON.tickets}</Icon>} />
   <button id="ticketOpen" type="button" data-menu-page="menuTicket" aria-controls="menuTicket" hidden tabIndex={-1}></button>
   <button id="routeOpen" type="button" data-menu-page="menuRoute" aria-controls="menuRoute" hidden tabIndex={-1}></button>
 </>;
 // ---- 개발자 모드(메뉴 첫 쪽 목록 아래 · 개발자 회원만): 앱 app/src/components/menu/DevMode.tsx 와 같은 이름 · 설명 · 기기 아이콘 ----
 // 켜면 지도가 ?fakegps=1 로 다시 뜬다(본체)
 export const DevModeSwitch = ({ on, onClick }:{ on:boolean; onClick?:() => void }) =>
-  <SettingSwitch id="toggleDevMode" name="개발자 모드" note="가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요" icon={<Icon>{ICON.device}</Icon>} pressed={on} onClick={onClick} />;
+  <SettingSwitch id="toggleDevMode" name={tr('개발자 모드')} note={tr('가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요')} icon={<Icon>{ICON.device}</Icon>} pressed={on} onClick={onClick} />;
 export const MenuNav = () => <>
-  <MenuItem page="menuModes" name="도시 모드" icon={<Icon>{ICON.simcity}</Icon>} />
-  <MenuItem page="menuMapShow" name="지도에 보기" icon={<Icon>{ICON.events}</Icon>} />
-  <MenuItem page="menuDevice" name="성능 · 배터리" icon={<Icon>{ICON.device}</Icon>} />
-  <MenuItem page="menuSources" name="데이터 출처" icon={<Icon>{ICON.sources}</Icon>} />
+  <MenuItem page="menuModes" name={tr('도시 모드')} icon={<Icon>{ICON.simcity}</Icon>} />
+  <MenuItem page="menuMapShow" name={tr('지도에 보기')} icon={<Icon>{ICON.events}</Icon>} />
+  <MenuItem page="menuDevice" name={tr('성능 · 배터리')} icon={<Icon>{ICON.device}</Icon>} />
+  <MenuItem page="menuSources" name={tr('데이터 출처')} icon={<Icon>{ICON.sources}</Icon>} />
 </>;

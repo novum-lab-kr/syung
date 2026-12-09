@@ -3,6 +3,7 @@
 // 상태는 옛 DOM 이 들고 있던 그대로(스위치별 눌림 · 줄별 숨김 · 종족 · 나라 · 속도 버튼의 눌림 기준값 · 글자) — 모드 전환 · 테마의 주인(본체 · map/theme.mts)이
 // 옛 setAttribute 자리에서 press · hide · race … 를 불러 바꾸고, 누르면 on() 으로 받은 함수를 부른다. 바뀔 때마다 바로(같은 작업 안에서) 다시 그린다.
 // 표시(DOM 모양 · class · id · 문구 · aria)는 옛 index.html 과 같다. 첫 화면 코드: 본체가 preact 와 같은 단계에서 이 파일을 요청한다.
+import { tr } from '../i18n/index.mts';
 import { render } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { DrawerHead } from '../components/drawer.tsx';
@@ -28,7 +29,7 @@ const SWITCHES:SwitchId[] = ['toggleSimcity', 'toggleJoseon', 'toggleStarcraft',
 let state:MenuState = {
   pressed: Object.fromEntries(SWITCHES.map(id => [id, false])) as Record<SwitchId, boolean>,
   hidden: { starcraftRace: true, nationRow: true, coasterSpeed: true },
-  speedNote: '실시간', icons: { coaster: '', speed: '' }, location: null, sky: { html: '', night: false },
+  speedNote: tr('실시간'), icons: { coaster: '', speed: '' }, location: null, sky: { html: '', night: false },
 };
 const handlers:Handlers = { switches: {} };
 
@@ -76,7 +77,7 @@ export const settingsMenu = {
 export type SettingsMenu = typeof settingsMenu;
 
 const once:[Element | null, ComponentChildren][] = [
-  [document.querySelector('#settingsPanel .menu-head'), <DrawerHead title="메뉴" />],
+  [document.querySelector('#settingsPanel .menu-head'), <DrawerHead title={tr('메뉴')} />],
   [document.getElementById('accountItem'), <AccountRows />],
   [document.querySelector('#menuRoot .menu-nav'), <MenuNav />],
   [document.getElementById('menuSources'), <SourceList />],

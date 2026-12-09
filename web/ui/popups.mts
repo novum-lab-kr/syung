@@ -1,6 +1,7 @@
 // 정보창: 열차 정보창(지금 상태 · 원본 기록 · 롤코면 자리 고르기), 지도에서 열차 고르기(pickTrain), 실시간 끊김 알림 줄, 역 도착 정보창(곧 오는 열차 · 출구).
 // 역 요청 번호(stationSeq) · 알림 줄 DOM 의 주인. 시트 상태는 sheetUI(시트가 주인), 자리는 rider.seat(1인칭이 주인).
 // 다른 화면 파일을 import 하지 않는다: 바뀌는 값(지금 모드 설정 settings · 열차 켬 · 노선 끔 · 출구 자료 · 실시간 받기 feed)은 live.<이름> 으로 그때그때 읽는다.
+import { tr, locale } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로
 import type { LngLat, Map as MapLibre, Point } from 'maplibre-gl';
 import type { Settings } from '../modes/merge.mts';
@@ -54,30 +55,30 @@ export function createPopups({map,maplibregl,planner,colors,age,destLabel,trainP
   // The same phase lookup as trainState, worded for riders.
   function riderState(plan:TrainPlan):string{
     // held after fresh data (replacePlans): say where it is drawn, not where the new prediction has it
-    if(trainPose(plan).moving===false&&plan.hold!=null){const i=plan.cum.findIndex(c=>Math.abs(c-plan.hold!)<1e-9);if(i>=0)return `${plan.seq[i]!.name}역에 정차 중`}
+    if(trainPose(plan).moving===false&&plan.hold!=null){const i=plan.cum.findIndex(c=>Math.abs(c-plan.hold!)<1e-9);if(i>=0)return tr('{station}역에 정차 중',{station:plan.seq[i]!.name})}
     let el=age(plan.t.receivedAt)+plan.lead,ph=plan.phases[plan.phases.length-1]!;
     for(const x of plan.phases){if(el<x.dur){ph=x;break}el-=x.dur}
-    if(ph.dur===Infinity)return `${ph.to.name}역에 있어요`;
-    const left=Math.max(0,ph.dur-el),when=left<60?`${Math.round(left/10)*10}초`:`${Math.round(left/60)}분`;
-    if(ph.k0===ph.k1)return `${ph.k0===0?ph.from.name:ph.to.name}역에 정차 중`;
-    return left<10?`${ph.from.name} → ${ph.to.name} · 곧 도착`:`${ph.from.name} → ${ph.to.name} · 약 ${when} 뒤 도착`;
+    if(ph.dur===Infinity)return tr('{station}역에 있어요',{station:ph.to.name});
+    const left=Math.max(0,ph.dur-el),when=left<60?tr('{n}초',{n:Math.round(left/10)*10}):tr('{n}분',{n:Math.round(left/60)});
+    if(ph.k0===ph.k1)return tr('{station}역에 정차 중',{station:ph.k0===0?ph.from.name:ph.to.name});
+    return left<10?tr('{from} → {to} · 곧 도착',{from:ph.from.name,to:ph.to.name}):tr('{from} → {to} · 약 {when} 뒤 도착',{from:ph.from.name,to:ph.to.name,when});
   }
   // 열차 시트의 그릴 거리: ride(자리 고르기)는 연 순간의 값을 받아 그대로 쓴다 — 배치도 · 타기 단추 글자는 ride.mts 가 DOM 을 직접 고친다
   function trainView(plan:TrainPlan,ride:TrainRideView|null):TrainSheetProps{
     const t=plan.t;
     return {color:String(colors[t.line]),line:String(t.line),trainNo:String(t.trainNo),express:!!t.express,last:!!t.last,
-      dest:destLabel(t)||'행선지 정보 없음',now:riderState(plan),ride,raw:rawFeed(t)};
+      dest:destLabel(t)||tr('행선지 정보 없음'),now:riderState(plan),ride,raw:rawFeed(t)};
   }
   // 옛 글자와 같게(esc 로 쓰던 칸은 String — 비어 있는 값도 옛것처럼 글자로)
   function rawFeed(t:LiveTrain):TrainRawView{
-    const kst=(v:string|null)=>v?new Date(v).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}):'-';
+    const kst=(v:string|null)=>v?new Date(v).toLocaleTimeString(locale(),{timeZone:'Asia/Seoul',hour12:false}):'-';
     return {station:String(t.station),status:String(t.status),direction:String(t.direction),destination:String(t.destination||'-'),
       recorded:String(t.receivedAt||'-').slice(11),ageSec:Math.round(age(t.receivedAt)),fetched:kst(live.feed.fetchedAt)};
   }
   // 열차 시트의 바뀌는 칸(1초마다 다시 그리는 것 그대로 — 앱 지도 모드 다리 trainUpdate 도 이 글자)
-  const trainNow=(plan:TrainPlan)=>({dest:destLabel(plan.t)||'행선지 정보 없음',now:riderState(plan),raw:rawFeed(plan.t)});
+  const trainNow=(plan:TrainPlan)=>({dest:destLabel(plan.t)||tr('행선지 정보 없음'),now:riderState(plan),raw:rawFeed(plan.t)});
   function showTrainPopup(plan:TrainPlan):void{
-    const ride:TrainRideView|null=canRide()?{seatsHTML:seatPickerHTML(plan.cars,rideRows(plan),rider.seat),goLabel:`${seatLabel(rider.seat)}에 타기`}:null;
+    const ride:TrainRideView|null=canRide()?{seatsHTML:seatPickerHTML(plan.cars,rideRows(plan),rider.seat),goLabel:tr('{seat}에 타기',{seat:seatLabel(rider.seat)})}:null;
     const first=trainView(plan,ride),token=openSheetView(body=>{drawTrainSheet(body,first);return ()=>clearPanel(body)});sheetUI.sheetTrain=plan.id;
     requestAnimationFrame(()=>follow(plan.id));
     // keep the status line current while this train's sheet is open (plans are rebuilt on each feed update)
@@ -85,7 +86,7 @@ export function createPopups({map,maplibregl,planner,colors,age,destLabel,trainP
     const timer=setInterval(()=>{
       if(token!==sheetUI.sheetToken)return clearInterval(timer);
       const pl=planner.plans.find(p=>p.id===sheetUI.sheetTrain);if(!pl)return;
-      drawTrainSheet(sheetBody,{...first,dest:destLabel(pl.t)||'행선지 정보 없음',now:riderState(pl),raw:rawFeed(pl.t)});
+      drawTrainSheet(sheetBody,{...first,dest:destLabel(pl.t)||tr('행선지 정보 없음'),now:riderState(pl),raw:rawFeed(pl.t)});
     },1000);
   }
   document.head.insertAdjacentHTML('beforeend',`<style>${TRAIN_SHEET_CSS}</style>`);
@@ -110,7 +111,7 @@ export function createPopups({map,maplibregl,planner,colors,age,destLabel,trainP
   document.head.insertAdjacentHTML('beforeend',`<style>${LIVE_NOTICE_CSS}</style>`);
   function updateLiveNotice(msg:string|null):void{
     // also flag data that stopped updating (no fresh fetch for 3 minutes while trains are shown)
-    if(!msg&&live.feed.fetchedAt&&live.feed.on&&Date.now()-new Date(live.feed.fetchedAt).getTime()>180000)msg=`실시간 정보가 ${new Date(live.feed.fetchedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})} 이후 갱신되지 않았어요.`;
+    if(!msg&&live.feed.fetchedAt&&live.feed.on&&Date.now()-new Date(live.feed.fetchedAt).getTime()>180000)msg=tr('실시간 정보가 {time} 이후 갱신되지 않았어요.',{time:new Date(live.feed.fetchedAt).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})});
     liveNotice.textContent=msg||'';liveNotice.hidden=!msg||!live.feed.on;
   }
   setInterval(()=>updateLiveNotice(liveNotice.hidden?null:liveNotice.textContent),30000);
@@ -119,7 +120,7 @@ export function createPopups({map,maplibregl,planner,colors,age,destLabel,trainP
   // From the proxy's arrivals index (the same cached all-lines call): per line and direction, the next
   // two trains, counting down from the time each row was recorded.
   function arrivalText(a:Arrival):string{
-    if(a.eta!>0){const left=Math.max(0,a.eta!-age(a.receivedAt));return left<60?'곧 도착':`${Math.floor(left/60)}분 후`}
+    if(a.eta!>0){const left=Math.max(0,a.eta!-age(a.receivedAt));return left<60?tr('곧 도착'):tr('{n}분 후',{n:Math.floor(left/60)})}
     return a.message.replace(/\[(\d+)\]번째 전역/,'$1번째 전역')||'-';
   }
   function arrivalRank(a:Arrival):number{if(a.eta!>0)return Math.max(0,a.eta!-age(a.receivedAt));const m=a.message;if(/도착|진입/.test(m)&&!/전역/.test(m))return 0;const n=+(m.match(/\[(\d+)\]/)||[])[1]!;return n?n*120:/전역/.test(m)?90:600}
@@ -146,7 +147,7 @@ export function createPopups({map,maplibregl,planner,colors,age,destLabel,trainP
     // 「오늘 뭐 하지?」: 웹 역 id = 서버 역 id(capital-metro.json nodes 와 같음). 못 받음 · 0곳이면 null(칸 숨김)
     let course:CourseView|null=null;
     const view=(state:StationSheetState):StationSheetProps=>({name:st.name,chips:st.lines.map(x=>({name:x.name,color:colors[x.name]||'#52646a'})),exits:exitItems(st),state,course,crowd:live.crowd?.nowAt(st.lat,st.lon)??null});
-    const ready=(d:ArrivalsAnswer):StationSheetState=>({kind:'ready',time:new Date(d.fetchedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}),cards:arrivalCards(st,d)});
+    const ready=(d:ArrivalsAnswer):StationSheetState=>({kind:'ready',time:new Date(d.fetchedAt).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}),cards:arrivalCards(st,d)});
     const failed:StationSheetState={kind:'failed'};
     // Open once the arrivals are in, so the sheet rises at its real height instead of jumping from one line.
     // Past 0.7 s it opens anyway, on rows shaped like the ones coming, and fills them when they land.

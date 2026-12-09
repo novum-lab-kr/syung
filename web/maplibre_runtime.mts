@@ -1,4 +1,5 @@
 import * as maplibregl from './vendor/maplibre-gl.mjs';
+import {tr,localizeDom,lang} from './i18n/index.mts';   // 화면 글 다국어(한국어 원문이 열쇠 · 사전은 index.html 첫 스크립트가 먼저 끼운 i18n/<언어>.js 전역)
 import {key,normStatus,createRouter,NEW_NAMES} from './lib/routing.mts';
 import {seoulSun,sunPosition as sunAt} from './lib/sun.mts';
 import {initJourney} from './lib/journey-ui.mts';import {drawJourney,clearJourney} from './ui/journey_sheet.tsx';   // 길찾기 시트 몸통은 화면 조각(Preact)이 그린다
@@ -143,6 +144,7 @@ declare global{interface Window{__sunTime?:Date;__subwayWebGL:Record<string,unkn
 // 가짜 GPS(web/dev/fake_gps.mts — 타고 가기 시험): 주소에 ?fakegps=1 이 있을 때만 받아 붙인다(없으면 파일도 안 받는다 · 2026-11-26 사용자). 앱 지도(#app)도 받는다 — 앱 개발자 모드가 ?fakegps=1 로 연다(2026-12-01 계획서 0-n).
 // 지도가 위치를 묻기 전에(내 위치 단추 · 첫 위치) navigator.geolocation 을 바꿔 끼워야 해서 기다린다.
 // 지도를 만들기 전 맨 앞에서 기다린다 — 지도를 만든 뒤에 기다리면 그사이 지도 load 가 지나가 뒤에 건 map.once('load') 가 안 불린다(지도가 빈 채로 — 2026-11-26 잼)
+localizeDom(document);   // 정적 HTML(index.html)의 글 · aria-label 을 고른 언어로(한국어면 그대로)
 const fakeGpsPage=new URLSearchParams(location.search).get('fakegps')==='1';
 const fakeGps=fakeGpsPage?await import('./dev/fake_gps.mts').then(mod=>mod.installFakeGps()).catch(()=>null):null;
 // 타고 가기 기록의 가짜 표시(fakeGps:true)는 패널이 켜져 가짜 위치를 보내는 동안만 — 페이지가 ?fakegps=1 이어도 패널이 꺼져 있으면 진짜 위치다(2026-12-08 #294 조사)
@@ -338,7 +340,7 @@ function buildStationFeatures(){
   }));
 }
 
-const shapesReady=fetch(serverUrl('./track_shapes.json'),{cache:'no-cache'}).then(r=>r.ok?r.json():{}).then((d:TrackShapes|null)=>{d=d||{};shapes=d.edges||(d.stops?{}:d as unknown as Record<string,LngLat[]>);stops=d.stops||{};stopDirs=d.stopDirs||{};stopHalf=d.stopHalf||{};platformHalf=d.platformHalf||{};stopWidth=d.stopWidth||{};stopReach=d.stopReach||{};smoothCache.clear();basicRouteCache.clear();stationRects.clear();rectsV++;edgeGeom.clear();coasterMotion.clear();coasterGeo.reset();stopMerc.clear();if(Object.keys(shapes).length)document.querySelector('.provenance')?.insertAdjacentHTML('beforeend',' 선로 형태는 © OpenStreetMap contributors 자료를 사용했습니다.');planner.rebuild()}).catch(()=>{});
+const shapesReady=fetch(serverUrl('./track_shapes.json'),{cache:'no-cache'}).then(r=>r.ok?r.json():{}).then((d:TrackShapes|null)=>{d=d||{};shapes=d.edges||(d.stops?{}:d as unknown as Record<string,LngLat[]>);stops=d.stops||{};stopDirs=d.stopDirs||{};stopHalf=d.stopHalf||{};platformHalf=d.platformHalf||{};stopWidth=d.stopWidth||{};stopReach=d.stopReach||{};smoothCache.clear();basicRouteCache.clear();stationRects.clear();rectsV++;edgeGeom.clear();coasterMotion.clear();coasterGeo.reset();stopMerc.clear();if(Object.keys(shapes).length)document.querySelector('.provenance')?.insertAdjacentHTML('beforeend',' '+tr('선로 형태는 © OpenStreetMap contributors 자료를 사용했습니다.'));planner.rebuild()}).catch(()=>{});
 // Phones (touch devices): render at most 2× device pixels and raise 3D buildings from zoom 15.
 const PHONE=matchMedia('(max-width:720px),(pointer:coarse)').matches;
 // 롤코 1인칭 발열(덕배 2026-10-17): 휴대폰은 탈 때만 그리는 배율 1.5(점 수 약 44 % 줄임). 비교: 주소에 #ridepx=2(배율 그대로).
@@ -372,7 +374,9 @@ function trainFrameSoon(ms:number){if(document.hidden||rideInfoOn)return;if(save
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)trainFrameSoon(0)});   // 다시 보이면 한 번 깨운다(숨긴 동안 멈춘 움직임이 이어 간다)
 let repaintTimer=0,repaintAt=0;   // coaster: keep map repaint scheduling outside the train timer's comment
 function repaintSoon(ms:number){const at=performance.now()+ms;if(repaintTimer&&repaintAt<=at)return;clearTimeout(repaintTimer);repaintAt=at;repaintTimer=setTimeout(()=>{repaintTimer=0;for(const f of animFrame)f();map.triggerRepaint()},ms)}
-const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:45,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':'내 위치 찾기','GeolocateControl.LocationNotAvailable':'내 위치를 쓸 수 없어요'}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
+// 한자 · 가나를 기기 글꼴로 그릴 때 그 언어 글꼴을 앞에(한국어 글꼴로 그리면 일본 · 중국 글자 모양이 어긋난다) — 한글은 뒤의 한국어 글꼴로
+const IDEOGRAPH_FONTS:Record<ReturnType<typeof lang>,string>={ko:'',en:'',ja:'"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",','zh-Hans':'"PingFang SC","Noto Sans SC","Microsoft YaHei",','zh-Hant':'"PingFang TC","Noto Sans TC","Microsoft JhengHei",'};
+const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:IDEOGRAPH_FONTS[lang()]+'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:45,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':tr('내 위치 찾기'),'GeolocateControl.LocationNotAvailable':tr('내 위치를 쓸 수 없어요')}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
 const BASE_PR=map.getPixelRatio(),BASE_FOV=map.getVerticalFieldOfView();   // 지도 캔버스 픽셀 비율 · 시야각(레트로일 때만 바꾼다 — syncPixels)
 let crowdLayer:ReturnType<typeof createCrowdLayer>|null=null;   // 서울 실시간 혼잡도 층(지도가 뜬 뒤 만든다)
 const crowdTip=document.createElement('div');crowdTip.className='crowd-tip';crowdTip.hidden=true;let crowdTipOn:{view:CrowdNowView;lngLat:{lng:number;lat:number}}|null=null;   // 칠한 영역을 누르면 그 자리 위 말풍선(지도 칸 안 · 웹 · 앱 지도 모드 같은 것) · 누른 땅 자리를 따라간다
@@ -437,7 +441,7 @@ function unfreezeLocate(){if(!geolocateButton)return;const label=(map as unknown
 geolocate.on('error',e=>{if(e.code===1){unfreezeLocate();locationRefused()}
   if(autoLocating){autoLocating=false;return}if(myLocation&&e.code!==1)return;   // 이미 위치를 받는 중의 일시 오류(정확한 위치로 계속 받으면 가끔 난다)는 알리지 않는다 — 권한 거부만
   // 앱 지도 모드: 위치 권한은 앱이 묻고(설정 열기도 앱 — app/src/map/webGeolocation.ts) 웹뷰에는 「브라우저」가 없다(2026-12-03 범위 추가 ⑦)
-  updateLiveNotice(appMapMode()?'위치를 받지 못했어요. 내 위치 단추를 다시 누르면 다시 물어봐요.':'위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.')});
+  updateLiveNotice(appMapMode()?tr('위치를 받지 못했어요. 내 위치 단추를 다시 누르면 다시 물어봐요.'):tr('위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.'))});
 // First visit: fly to where the viewer is (inside the 수도권 only; elsewhere, or without permission,
 // keep the whole-network view). Asks once for location; after that the browser remembers the answer.
 const METRO_AREA:[number,number,number,number]=[126.3,36.8,127.9,38.3];
@@ -709,7 +713,7 @@ function coasterRailFrames(P:(d:number)=>FramePt,d0:number,d1:number,step:number
 }
 // 새 자료로 옮겨 그리는 중: 예전 자리에서 미끄러져 오는 양(메르카토르), 끝났으면 null
 function blendShift(plan:RuntimePlan,mid:{x:number;y:number}):[number,number]|null{if(!plan.blend)return null;const w=(clock()-plan.blend.at)/BLEND_MS;if(w>=1){plan.blend=null;return null}const e=1-smooth(w);return [(plan.blend.x-mid.x)*e,(plan.blend.y-mid.y)*e]}
-const destLabel=(t:LiveTrain)=>{const d=String(t.destination||'');return !d?'':/순환$/.test(d)?`${d.replace(/순환$/,'')} 방면(순환)`:`${d}행`};
+const destLabel=(t:LiveTrain)=>{const d=String(t.destination||'');return !d?'':/순환$/.test(d)?tr('{station} 방면(순환)',{station:d.replace(/순환$/,'')}):tr('{station}행',{station:d})};
 
 // ---- train model --------------------------------------------------------------------
 const hexRGB=(v:string)=>[parseInt(v.slice(1,3),16)/255,parseInt(v.slice(3,5),16)/255,parseInt(v.slice(5,7),16)/255];
@@ -831,8 +835,8 @@ function filterLine(line:string){
   for(const id of ['stations','stations-casing'])map.setFilter(id,line==='all'?null:['==',['get','line'],line]);
   rebuildLabels();
   const visible=stations.filter(s=>line==='all'||s.lines.some(x=>x.name===line));
-  $('mapTitle').textContent=line==='all'?`${stations.length}개 역 노드 전체 보기`:`${line} · ${visible.length}개 역`;
-  $('status').textContent=`${line==='all'?'전체 노선':line} · ${visible.length}개 역 위치와 역명을 표시합니다.`;
+  $('mapTitle').textContent=line==='all'?tr('{n}개 역 노드 전체 보기',{n:stations.length}):tr('{line} · {n}개 역',{line,n:visible.length});
+  $('status').textContent=tr('{line} · {n}개 역 위치와 역명을 표시합니다.',{line:line==='all'?tr('전체 노선'):line,n:visible.length});
   feed.reset();planner.clear();lastPose.clear();map.triggerRepaint();
   if(line==='all')map.jumpTo(HOME);
   else{const b=new maplibregl.LngLatBounds();visible.forEach(s=>b.extend([s.lon,s.lat]));map.fitBounds(b,{padding:60,maxZoom:13})}
@@ -1069,16 +1073,16 @@ const modeBusy=(()=>{
   const ro=(w:string)=>{const c=w.charCodeAt(w.length-1)-0xAC00;return c>=0&&c<11172&&c%28&&c%28!==8?'으로':'로'};   // 받침(ㄹ 빼고) 있으면 '으로'
   function show(sub:string,frac:number|null){
     if(!el){el=document.createElement('div');el.className='mode-busy';el.setAttribute('role','status');el.innerHTML='<b></b><span></span><i><em></em></i>';document.body.append(el);text=el.querySelector('span');bar=el.querySelector('em')}
-    el.querySelector('b')!.textContent=`${label(want)}${ro(label(want))} 바꾸는 중`;text!.textContent=sub;
+    el.querySelector('b')!.textContent=tr('{mode}{_ro} 바꾸는 중',{mode:label(want),_ro:ro(label(want))});text!.textContent=sub;
     el.classList.toggle('mode-busy--wait',frac==null);bar!.style.width=frac==null?'':`${Math.round(Math.max(.06,frac)*100)}%`;el.hidden=false}
   function end(){clearInterval(timer);timer=0;phase='';if(el)el.hidden=true}
   function tick(){
     if(phase==='prepare'){if(modeCtl.desired!==want)end();return}
     const B=cityBuildings;if(!cityOn()||!B?.shown()||performance.now()-t0>20000)return end();
     const {ready,total}=B.progress();if(total&&ready>=total)return end();
-    show(total?`건물 짓는 중 ${ready}/${total}`:'건물 짓는 중',total?ready/total:null)}
+    show(total?tr('건물 짓는 중 {ready}/{total}',{ready,total}):tr('건물 짓는 중'),total?ready/total:null)}
   return {
-    request(id:string,now:string){want=id;if(id===now){end();return}phase='prepare';t0=performance.now();show(id==='coaster'&&!coasterGeo.bld?'롤코 자료 받는 중':'모드 자료 받는 중',null);clearInterval(timer);timer=setInterval(tick,200)},
+    request(id:string,now:string){want=id;if(id===now){end();return}phase='prepare';t0=performance.now();show(id==='coaster'&&!coasterGeo.bld?tr('롤코 자료 받는 중'):tr('모드 자료 받는 중'),null);clearInterval(timer);timer=setInterval(tick,200)},
     committed(id:string){if(id!==want)return;phase='build';t0=performance.now();if(!timer)timer=setInterval(tick,200);tick()},
     end};
 })();
@@ -1098,7 +1102,7 @@ function commitMode(prev:string,next:string,{speed}:{speed?:number}={}){
 // 롤러코스터: on, the lines are lifted onto their own paths (coasterPath; the route lines on the ground follow them, faintly) and the view
 // tilts to show it; the speed buttons run its clock ×1/×5/×20 (1배 = back to the live positions)
 // 롤코 속도 안내 한 줄(메뉴 · 다리 prefs 가 같이 쓴다)
-function speedNote(){return modeCtl.speed>1?'실제보다 앞서 달려요':'실시간'}
+function speedNote(){return modeCtl.speed>1?tr('실제보다 앞서 달려요'):tr('실시간')}
 function applyCoaster(on:boolean,speed?:number){
   if(!on)stopRide(false);   // 롤코를 끄면 1인칭에서도 내려요(옛 상태를 읽을 수 있는 동안)
   if(on&&modeCtl.current!=='basic'&&modeCtl.current!=='coaster'){modeCtl.enter('basic');menu.press('toggleSimcity',false);menu.press('toggleJoseon',false);showRace('coaster')}
@@ -1224,7 +1228,7 @@ menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:(
     const page=id?$(id):null;
     for(const p of pages)p.hidden=p!==page;
     root.hidden=!!page;back.hidden=!page;
-    title.textContent=page?(page.getAttribute('aria-label')||page.querySelector('h3')?.textContent||''):'메뉴';
+    title.textContent=page?(page.getAttribute('aria-label')||page.querySelector('h3')?.textContent||''):tr('메뉴');
     if(!animate)return;
     if(page){slide(page,'menu-in');back.focus({preventScroll:true})}
     else{slide(root,'menu-out');pageFrom?.focus({preventScroll:true})}

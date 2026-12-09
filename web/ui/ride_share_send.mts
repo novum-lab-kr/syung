@@ -7,6 +7,7 @@
 //    (hold 없는 PUT 은 서버가 장부 줄을 새로 만들어 구간 시각을 다시 센다 — 되풀이하면 시각으로 못 넘긴다) · holding(true) 면 그 자리 hold PUT + 1분 알림 다시
 //  - 남은 공유는 같은 타고 가기(새로고침 · 탭 다시 열기 — 시작 시각 startedMs 가 같음)일 때만 이어 간다. 다른 타고 가기 · 기록 없음이면 DELETE 로 끄고 꺼짐에서 시작(묻는 창 없음)
 //  - 서버가 끝냈으면(PUT 404 · 만료) 조용히 꺼짐 · 카드에서 타고 가기를 끝내면 DELETE · 도착이면 지우지 않는다(받는 쪽이 「도착했어요」를 30분 본다)
+import { tr } from '../i18n/index.mts';
 import type { RideLegState } from '../lib/ride-along.mts';
 import { readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_HOLD_EVERY_MS, SHARE_SAVE_KEY, shareBody, shareErrorText, shareRoute, shareSpotKey, SHARE_COPY_BY_HAND, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_TEXT, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
 
@@ -206,14 +207,14 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
         catch (error) { if (auto || (error instanceof DOMException && error.name === 'AbortError')) return; }   // 띄워 보기 실패 · 사용자가 공유 창을 닫음
       }
       if (auto) return;
-      try { if (!copy) throw Error('복사 없음'); await copy(url); set({ note: '링크를 복사했어요' }); }
+      try { if (!copy) throw Error('복사 없음'); await copy(url); set({ note: tr('링크를 복사했어요') }); }
       catch { set({ note: SHARE_COPY_BY_HAND }); }
     },
     async stop() {
       if (state.stage !== 'on') return;
       const answer = await call('DELETE');
       if (answer.status === 204 || answer.status === 404 || answer.status === 401) { turnOff(); set({ open: false }); }
-      else set({ note: '공유를 끄지 못했어요. 다시 눌러 주세요.' });
+      else set({ note: tr('공유를 끄지 못했어요. 다시 눌러 주세요.') });
     },
   };
 }

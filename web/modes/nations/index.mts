@@ -7,13 +7,14 @@ import { NETHERLANDS_DELTA } from './netherlands.mts';
 import { PARIS_DELTA } from './paris.mts';
 import { EGYPT_DELTA } from './egypt.mts';
 import { SEOUL_KEEP } from '../starcraft/style.mts';   // 서울 대표 건물은 원래 모양에 나라 색만(스타와 같은 목록)
+import { tr } from '../../i18n/index.mts';
 // 팩에 race: 나라 건물을 스타 종족 건물처럼 통째로(모형 템플릿 — web/modes/nations/models.mts, 그리기는 스타와 같은 인스턴스 길)
 const withModels = <P extends object>(pack:P, kind:string) => ({ ...pack, race: { kind, keep: SEOUL_KEEP } });
 
 export const GREECE = {
   id: 'greece',
   from: 'simcity',
-  label: '그리스',
+  label: tr('그리스'),
   settings: {
     city: { zoomOutBasic: false, heritage: false, pack: withModels(GREECE_DELTA, 'greece') },   // 흰 회벽 · 파스텔 · 파란 돔 · 돌길 · 에게해
   },
@@ -21,7 +22,7 @@ export const GREECE = {
 export const NETHERLANDS = {
   id: 'netherlands',
   from: 'simcity',
-  label: '네덜란드',
+  label: tr('네덜란드'),
   settings: {
     city: { zoomOutBasic: false, heritage: false, pack: withModels(NETHERLANDS_DELTA, 'netherlands') },   // 벽돌 · 박공 · 가파른 지붕 · 운하 · 풍차
   },
@@ -29,7 +30,7 @@ export const NETHERLANDS = {
 export const PARIS = {
   id: 'paris',
   from: 'simcity',
-  label: '파리',
+  label: tr('파리'),
   settings: {
     city: { zoomOutBasic: false, heritage: false, pack: withModels(PARIS_DELTA, 'paris') },   // 석회석 · 망사르드 · 지붕창 · 굴뚝 · 철제 발코니
   },
@@ -37,7 +38,7 @@ export const PARIS = {
 export const EGYPT = {
   id: 'egypt',
   from: 'simcity',
-  label: '이집트',
+  label: tr('이집트'),
   settings: {
     city: { zoomOutBasic: false, heritage: false, pack: withModels(EGYPT_DELTA, 'egypt') },   // 사암 · 옥상 살림 · 모스크 · 피라미드 · 나일
   },

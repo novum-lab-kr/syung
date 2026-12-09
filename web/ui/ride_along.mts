@@ -4,6 +4,7 @@
 // 땅 위: 내 위치로 진행 · 지하철: 탄 열차(짐작 — 지도에서 같은 노선 열차를 누르면 그 열차로 바로잡기)의 실시간 위치로 · 위치도 열차도 없으면 시각으로.
 // 버스: 기다리는 동안은 정류장 도착(남은 시간)과 노선 버스 위치(곧 올 차가 정류장에 들어오면 탄 것 · 승강장 시간 전이면 놓침 — 2026-11-07 사용자 결정),
 // 탄 뒤에는 내 위치와 남은 정거장으로 · 탄 차는 슝 실시간 위치 대신 내 위치에 그린다(버스 안 GPS 가 더 정확 — 2026-11-07 사용자 결정)
+import { tr } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';
 import type { RideAlertSink } from './ride_alerts.mts';
 import {
@@ -584,7 +585,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (!ride || !current) return null;
     const character = characterOf(look()), base = {image: character.file, flip: character.flip, following, detour: false, say: noLocation ? RIDE_NO_LOCATION_SAY : null};
     if (current.kind === 'done') {
-      const now = new Date(), done = {...base, following: true, say: null, title: '슝 도착!', sub: doneSub(ride.toName, now, ride.startedMs)};
+      const now = new Date(), done = {...base, following: true, say: null, title: tr('슝 도착!'), sub: doneSub(ride.toName, now, ride.startedMs)};
       // 미룬 도착은 연기(arrival)를 빼고 그린다 — 다시 보일 때 연기를 붙여 그리면 처음부터 튼다
       return arrivalHeld ? done : {...done, arrival: {...doneParts(ride.toName, now, ride.startedMs), at: endSpot()}};
     }
@@ -623,7 +624,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       ...(skyAt ? {sky: {name: transit.to, at: skyAt}} : {})}};
   }
   // 목록의 다른 열차 이름(누르면 뜨는 확인 팝업 — 「7호선 장암행」 · 행선지를 모르면 노선만)
-  const trainName = (leg:RideTrainLeg, id:string):string => { const dest = planOf(id)?.t?.destination; return dest ? `${leg.line} ${dest}행` : leg.line; };
+  const trainName = (leg:RideTrainLeg, id:string):string => { const dest = planOf(id)?.t?.destination; return dest ? tr('{line} {station}행', {line: leg.line, station: dest}) : leg.line; };
   // 정보 화면 역 목록의 구간별 역 이름 · 색(lib/ride-along rideList) — 지하철은 구간 역 번호(사이 역 모두)의 이름 · 하나라도 모르면 null
   function stopNames(leg:RideTrainLeg | RideBusLeg):string[] | null {
     if (leg.type === 'bus') return busStops(leg);
