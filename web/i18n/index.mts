@@ -166,6 +166,11 @@ export function lineName(ko: string): string {
 }
 
 // 공공 자료 글(도착 안내 · 방향 · 행사 분류): words → patterns(차례대로 처음 맞은 것 · 역 칸은 stationName) → 한국어 그대로
+// 방면 칸(「강남방면」 · 「신도림방면 (급행)」 — 한국어 원문) → 한국어가 아니면 역 이름만 바꿔 「{place} 방면」 꼴로(급행은 옆 꼬리표가 따로 보인다) · 한국어 · 꼴이 다르면 그대로
+export function towardText(via: string): string {
+  const place = /^(.+?)방면(?:\s*\(급행\))?$/.exec(via)?.[1];
+  return current === 'ko' || !place ? via : tr('{place} 방면', { place: stationName(place) });
+}
 export function liveText(ko: string): string {
   if (current === 'ko' || !ko) return ko
   const plain = ko.trim()

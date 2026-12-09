@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { pickLang, tr, trPieces, setLang, withLang, LANGS, LANG_CHOICES, setPublicWords, stationName, lineName, liveText } from '../web/i18n/index.mts';
+import { pickLang, tr, trPieces, setLang, withLang, LANGS, LANG_CHOICES, setPublicWords, stationName, lineName, liveText, towardText } from '../web/i18n/index.mts';
 import { DEVICE_PREFERENCES, PREF_KEYS } from '../web/user/prefs.mts';
 
 const WEB = new URL('../web/', import.meta.url).pathname;
@@ -232,6 +232,7 @@ test('stationName · lineName · liveText: 한국어는 그대로 · 표대로 �
     assert.equal(liveText('5분후[3번째 전]'), 'In 5 min [3 stops away]');
     assert.equal(liveText('표에 없는 글'), '표에 없는 글');
     assert.equal(liveText('화전 도착'), 'At 화전');   // 역 칸만 한국어
+    assert.equal(towardText('신도림방면 (급행)'), tr('{place} 방면', { place: 'Sindorim' }));   // 급행 꼴도 역 이름만(한국어 안 섞임)
     setLang('ja', {});
     setPublicWords(publicFile('names', 'ja'), publicFile('live', 'ja'));
     assert.equal(lineName('2호선'), '2号線');

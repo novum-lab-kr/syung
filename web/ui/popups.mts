@@ -1,7 +1,7 @@
 // 정보창: 열차 정보창(지금 상태 · 원본 기록 · 롤코면 자리 고르기), 지도에서 열차 고르기(pickTrain), 실시간 끊김 알림 줄, 역 도착 정보창(곧 오는 열차 · 출구).
 // 역 요청 번호(stationSeq) · 알림 줄 DOM 의 주인. 시트 상태는 sheetUI(시트가 주인), 자리는 rider.seat(1인칭이 주인).
 // 다른 화면 파일을 import 하지 않는다: 바뀌는 값(지금 모드 설정 settings · 열차 켬 · 노선 끔 · 출구 자료 · 실시간 받기 feed)은 live.<이름> 으로 그때그때 읽는다.
-import { tr, locale, withLang, lang, stationName, lineName, liveText } from '../i18n/index.mts';
+import { tr, locale, withLang, lang, stationName, lineName, liveText, towardText } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로
 import type { LngLat, Map as MapLibre, Point } from 'maplibre-gl';
 import type { Settings } from '../modes/merge.mts';
@@ -126,8 +126,6 @@ export function createPopups({map,maplibregl,planner,colors,age,destLabel,trainP
   }
   // 지금 들어오는 열차(곧 도착 · 「OO 도착」 · 진입) — 한국어 원문으로 가른다(보이는 글은 다른 언어일 수 있다)
   function arrivingNow(a:Arrival):boolean{if(a.eta!>0)return a.eta!-age(a.receivedAt)<60;return /도착|진입/.test(a.message)&&!/전역/.test(a.message)}
-  // 큰 방면 이름: 「강남방면」(heading 「{to}행 - {via}방면」의 뒤) — 한국어가 아니면 역 이름을 바꿔 「{place} 방면」 꼴로
-  function towardText(heading:string):string{const via=(heading.split('-')[1]||'').trim();if(lang()==='ko'||!via)return via;return tr('{place} 방면',{place:stationName(via.replace(/방면$/,''))})}
   function arrivalRank(a:Arrival):number{if(a.eta!>0)return Math.max(0,a.eta!-age(a.receivedAt));const m=a.message;if(/도착|진입/.test(m)&&!/전역/.test(m))return 0;const n=+(m.match(/\[(\d+)\]/)||[])[1]!;return n?n*120:/전역/.test(m)?90:600}
   // 출구 칸(번호마다 하나): 역 도착 시트의 출구 줄
   function exitItems(st:MapStation):ExitItem[]{
@@ -141,7 +139,7 @@ export function createPopups({map,maplibregl,planner,colors,age,destLabel,trainP
     for(const a of (d.arrivals||[])){const k=`${a.line}|${a.direction}`;if(!groups.has(k))groups.set(k,[]);groups.get(k)!.push(a)}
     const lines=st.lines.map(x=>x.name),order=[...groups.keys()].sort((x,y)=>lines.indexOf(x.split('|')[0]!)-lines.indexOf(y.split('|')[0]!)||x.localeCompare(y,'ko'));
     return order.map(k=>{const [line,dir]=k.split('|') as [string,string],list=groups.get(k)!.sort((a,b)=>arrivalRank(a)-arrivalRank(b)).slice(0,2);
-      return {line:lineName(line),direction:liveText(dir),toward:towardText(list[0]!.heading),color:colors[line]||'#52646a',
+      return {line:lineName(line),direction:liveText(dir),toward:towardText((list[0]!.heading.split('-')[1]||'').trim()),color:colors[line]||'#52646a',
         rows:list.map(a=>({text:arrivalText(a),destination:stationName(a.destination),express:a.express,last:a.last,now:arrivingNow(a)}))}});
   }
   async function showStationPopup(st:MapStation|undefined,lngLat?:LngLat):Promise<void>{
