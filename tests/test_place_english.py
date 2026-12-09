@@ -57,6 +57,24 @@ class JusoSourceTest(unittest.TestCase):
         same = [{"roadAddr": SEOUL_EN}, {"roadAddr": SEOUL_EN + " "}]
         self.assertEqual(self.call(SEOUL, answer(rows=same))[0], SEOUL_EN)
 
+    def test_several_results_pick_the_exact_korean_address(self):
+        """운영 12-09: 「서울 종로구 종로 1」 은 1741건 — 종로 1 · 종로 지하129 · 종로 19 … 가 같이 온다."""
+        rows = [{"roadAddr": "1 Jong-ro, Jongno-gu, Seoul", "korAddr": "서울특별시 종로구 종로 1"},
+                {"roadAddr": "B129 Jong-ro, Jongno-gu, Seoul", "korAddr": "서울특별시 종로구 종로 지하129"},
+                {"roadAddr": "19 Jong-ro, Jongno-gu, Seoul", "korAddr": "서울특별시 종로구 종로 19"}]
+        self.assertEqual(self.call("서울 종로구 종로 1", answer(rows=rows))[0], "1 Jong-ro, Jongno-gu, Seoul")
+        self.assertIsNone(self.call("서울 종로구 종로 2", answer(rows=rows))[0])   # 똑같은 줄이 없으면 그대로 한국어
+        chungbuk = [{"roadAddr": "1 Sangdang-ro, Cheongju", "korAddr": "충청북도 청주시 상당구 상당로 1"},
+                    {"roadAddr": "10 Sangdang-ro, Cheongju", "korAddr": "충청북도 청주시 상당구 상당로 10"}]
+        self.assertEqual(self.call("충북 청주시 상당구 상당로 1", answer(rows=chungbuk))[0], "1 Sangdang-ro, Cheongju")
+
+    def test_same_address_matches_short_province_names_only(self):
+        self.assertTrue(juso.same_address("서울특별시 종로구 종로 1", "서울 종로구 종로 1"))
+        self.assertTrue(juso.same_address("전라남도 목포시 영산로 1", "전남 목포시 영산로 1"))
+        self.assertTrue(juso.same_address("서울특별시 종로구 종로 1", "서울특별시 종로구 종로 1"))
+        self.assertFalse(juso.same_address("부산광역시 중구 중앙대로 1", "서울 중구 중앙대로 1"))
+        self.assertFalse(juso.same_address("서울특별시 종로구 종로 19", "서울 종로구 종로 1"))
+
     def test_api_error_codes_and_missing_key_raise(self):
         for code in ("E0001", "E0014", "-999"):
             with self.subTest(code=code), self.assertRaises(ValueError) as caught:
