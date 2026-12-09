@@ -1,6 +1,7 @@
 // 기초 컴포넌트: 경로의 단계 목록(출발 → 걷기 · 승차 · 하차 → 도착) — 세로선(.js-rail · 걷기와 환승은 회색 점선)과 동그라미(.js-dot), #122 규칙.
 // 길찾기 시트의 경로 카드 · 승차권(경로 고르기 · 뒷면)이 같이 쓴다(옛 DOM 그대로). 그릴 거리(StepView)는 lib/journey-ui.mts 의 routeSteps 가 만든다
 import { Component } from 'preact';
+import { tr } from '../i18n/index.mts';
 import { ALT_SHOWN } from '../lib/journey-ui.mts';
 import type { AlightChipView, BusChipView, StepView } from '../lib/journey-ui.mts';
 import { Chip } from './chip.tsx';
@@ -17,7 +18,7 @@ class BusChips extends Component<{ chips:BusChipView[] }, { all:boolean; tapped:
       <span class="js-chips">{shown.map(chip => chip.detail === null
         ? <Chip kind="line" color={chip.color} ink={chip.ink} icon={BUS}>{chip.route}</Chip>
         : <button type="button" class="js-chip side" style={`--c:${chip.color};--t:${chip.ink}`} aria-expanded={this.state.tapped === chip.route} onClick={event => { event.stopPropagation(); this.setState({ tapped: this.state.tapped === chip.route ? null : chip.route }); }}>{BUS}{chip.route}<small>{chip.side}</small></button>)}
-        {hidden > 0 && <button type="button" class="jp-more" onClick={event => { event.stopPropagation(); this.setState({ all: true }); }}>{`외 ${hidden}대`}</button>}</span>
+        {hidden > 0 && <button type="button" class="jp-more" onClick={event => { event.stopPropagation(); this.setState({ all: true }); }}>{tr('외 {n}대', { n: hidden })}</button>}</span>
       {note != null && <small class="js-side">{note}</small>}
     </>;
   }

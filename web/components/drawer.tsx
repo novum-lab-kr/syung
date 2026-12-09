@@ -1,5 +1,6 @@
 // 틀: 설정 서랍의 머리줄(뒤로 · 제목 · 닫기) · 목록 줄 · 스위치 줄. 겉모양만 그린다.
 // 서랍 열기 · 닫기 · 쪽 넘기기 · Tab 가두기는 화면(본체 · user/account.mts)에 남는다. 머리줄 · 목록 줄은 화면이 한 번만 그리고 그쪽이 id · data-menu-page 로 찾아 건다.
+import { tr } from '../i18n/index.mts';
 import type { ComponentChildren } from 'preact';
 
 const BACK = <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>;
@@ -7,9 +8,9 @@ const CLOSE = <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="cu
 const CHEVRON = <svg class="menu-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>;
 
 export const DrawerHead = ({ title, back = false }:{ title:string; back?:boolean }) => <>
-  <button id="menuBack" class="menu-back" type="button" aria-label="메뉴로 돌아가기" hidden={!back}>{BACK}</button>
+  <button id="menuBack" class="menu-back" type="button" aria-label={tr('메뉴로 돌아가기')} hidden={!back}>{BACK}</button>
   <h2 id="settingsTitle">{title}</h2>
-  <button id="settingsClose" class="menu-close" type="button" aria-label="메뉴 닫기">{CLOSE}</button>
+  <button id="settingsClose" class="menu-close" type="button" aria-label={tr('메뉴 닫기')}>{CLOSE}</button>
 </>;
 
 export interface MenuItemProps { page:string; icon:ComponentChildren; name?:string; id?:string; nameId?:string; hidden?:boolean; disabled?:boolean }

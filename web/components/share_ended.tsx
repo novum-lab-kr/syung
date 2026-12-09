@@ -1,6 +1,7 @@
 // 위치 공유가 끝난 화면(2026-12-05 사용자 「공유가 끝난 거는 화면 다 날리고 새로운 화면」 · 색연필 노트 시안 b 로 정함): 타고 가기 틀(풍경 · 역 목록 · 말풍선 · ✕) 대신 이 화면 하나.
 // 그릴 거리(글 · 그림 · 단추)는 lib/ride-share shareEndedView — 여기서는 그리기만. ui/ride_watch 가 끝남일 때만 지연 로드한다.
 // 위 = 내려오던 색연필 선이 끊긴 자리에 끝난 알림 · 점선 아래 = 짧은 슝 소개(한 줄 + 기능 셋 · 색연필 아이콘) · 맨 아래 = 앱 받기 · 웹에서 열기
+import { tr } from '../i18n/index.mts';
 import { render } from 'preact';
 import type { ShareEndedView, ShareFeatureIcon, ShareStoreLink } from '../lib/ride-share.mts';
 
@@ -25,7 +26,7 @@ function Get({ view }:{ view:ShareEndedView }) {
       {view.stores.map(link =>
         <a key={link.href} class="se-badge" href={link.href} target="_blank" rel="noopener" aria-label={link.label}>
           <StoreLogo store={link.store} />
-          <span class="se-badge-words"><small>슝 앱 받기</small><b>{STORE_NAME[link.store]}</b></span>
+          <span class="se-badge-words"><small>{tr('슝 앱 받기')}</small><b>{STORE_NAME[link.store]}</b></span>
         </a>)}
       <a class="se-web" href={view.web.href}>
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
@@ -93,7 +94,7 @@ function Intro({ view }:{ view:ShareEndedView }) {
   return <section class="se-b-intro" aria-labelledby="se-intro">
     <div class="se-b-hello">
       <div class="se-b-hello-words">
-        <p class="se-b-brand"><img src="./brand/syung-light.svg" alt="" width="26" height="26" />슝</p>
+        <p class="se-b-brand"><img src="./brand/syung-light.svg" alt="" width="26" height="26" />{tr('슝')}</p>
         <p class="se-b-tag"><Marker /><span>{intro.tag}</span></p>
       </div>
       <i class={`se-sprout${view.flip ? ' flip' : ''}`} aria-hidden="true" style={`background-image:url("./brand/characters/${view.image}")`} />

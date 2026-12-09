@@ -2,6 +2,7 @@
 // 줄을 누르면 목록은 그대로 두고 그 위에 자세히 보기 모달(event_modal.tsx — 「가는 길」 · 행사 페이지는 거기서) — 목록 줄에는 단추가 없다(2026-11-29 사용자 결정).
 // 줄 모양은 역 시트 「오늘 뭐 하지?」 카드 그대로(course-place · 썸네일 · 이름 · 분류 · 거리 · 행사 줄) — 썸네일만 그림이 없을 때 새싹 얼굴.
 // 글자 만들기 · 정렬은 map/events.mts(eventRows · eventRowView) — 이 파일은 그리기만. 글자 · 주소는 텍스트 · 속성으로만(innerHTML 안 씀)
+import { liveText, tr } from '../i18n/index.mts';
 import { render } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { CoursePlaceView } from '../lib/course.mts';
@@ -46,7 +47,7 @@ export function EventKinds({ tabs, onKind }:{ tabs:EventKindTab[]; onKind:(kind:
     return () => row.removeEventListener('scroll', edges);
   }, [pressed, tabs.length]);
   return <div class="event-kinds-wrap" ref={box}>
-    <Segmented label="행사 분류" class="jkinds event-kinds" attr="kind" items={tabs.map(tab => ({ id: tab.id, name: tab.id === 'all' ? tab.name : <><EventKindMark kind={tab.id} />{tab.name}</>, count: tab.count, pressed: tab.pressed }))} onPick={onKind} />
+    <Segmented label={tr('행사 분류')} class="jkinds event-kinds" attr="kind" items={tabs.map(tab => ({ id: tab.id, name: tab.id === 'all' ? tab.name : <><EventKindMark kind={tab.id} />{tab.name}</>, count: tab.count, pressed: tab.pressed }))} onPick={onKind} />
   </div>;
 }
 
@@ -59,7 +60,7 @@ const EventRowInner = ({ place }:{ place:CoursePlaceView }) => <>
   <span class="course-thumb event-face">{place.image && <img src={place.image} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={hideBroken} />}</span>
   <span class="course-text">
     <b>{place.name}</b>
-    <span class="muted" style={place.kind ? { background: eventKindColor(place.kind) } : undefined}>{[place.kind, place.walk].filter(Boolean).join(' · ')}</span>
+    <span class="muted" style={place.kind ? { background: eventKindColor(place.kind) } : undefined}>{[liveText(place.kind), place.walk].filter(Boolean).join(' · ')}</span>
     {place.event && <span class="course-event">{place.event}</span>}
   </span>
 </>;
@@ -69,14 +70,14 @@ const EventPick = ({ place, onPick }:{ place:CoursePlaceView; onPick:()=>void })
   <div class="course-place event-row"><button type="button" class="event-open" onClick={onPick}><EventRowInner place={place} /></button></div>;
 
 function Body({ state, onPick }:EventListProps) {
-  if (state.kind === 'loading') return <p class="muted empty">오늘 행사 불러오는 중…</p>;
-  if (state.kind === 'failed') return <p class="muted empty">행사를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.</p>;
-  if (!state.rows.length) return <p class="muted empty">{state.filtered ? '이 분류의 오늘 행사가 없어요.' : '오늘 하는 행사가 없어요.'}</p>;
+  if (state.kind === 'loading') return <p class="muted empty">{tr('오늘 행사 불러오는 중…')}</p>;
+  if (state.kind === 'failed') return <p class="muted empty">{tr('행사를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.')}</p>;
+  if (!state.rows.length) return <p class="muted empty">{state.filtered ? tr('이 분류의 오늘 행사가 없어요.') : tr('오늘 하는 행사가 없어요.')}</p>;
   return <>{state.rows.map(row => <EventPick place={row.place} onPick={() => onPick(row.i)} />)}</>;
 }
 
 export const EventList = (props:EventListProps) =>
-  <div class="train-inspect station-sheet event-list"><div class="course"><div class="course-h"><span>오늘 문화행사</span></div><Body {...props} /></div></div>;
+  <div class="train-inspect station-sheet event-list"><div class="course"><div class="course-h"><span>{tr('오늘 문화행사')}</span></div><Body {...props} /></div></div>;
 
 export const drawEventList = (body:HTMLElement, props:EventListProps):void => render(<EventList {...props} />, body);
 export const clearEventList = (body:HTMLElement):void => render(null, body);

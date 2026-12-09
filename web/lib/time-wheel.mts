@@ -1,5 +1,6 @@
 // 출발 시각 바퀴(오전 · 오후 / 시 / 5분 단위 분)의 움직임. 칸은 components/time_field.tsx TimeWheels 가 한 번만 그리고, 칸 속(단추 · 스크롤 자리 · on/near · aria-valuetext)은 여기서 바닐라로 다룬다.
 // 발권 화면(user/account.mts)과 길찾기 시각 고르기(lib/journey-ui.mts)가 같이 쓴다.
+import { tr } from '../i18n/index.mts';
 const ROW = 34;   // 바퀴 한 칸 높이(syung.css .tw-col button)
 const pad = (value:number) => String(value).padStart(2, '0');
 type WheelPart = 'ampm' | 'hour' | 'minute';
@@ -53,7 +54,7 @@ export function createTimeWheel(box:HTMLElement, onChange:(time:string)=>void):T
     show(shown) {
       const parts = clockParts(shown), minutes = Array.from({length: 12}, (_, index) => index * 5);
       if (!minutes.includes(parts.minute)) { minutes.push(parts.minute); minutes.sort((left, right) => left - right); }   // 예전 승차권의 08:13 같은 시각은 그대로 보여 준다
-      fill('ampm', [0, 1], value => value ? '오후' : '오전', parts.ampm);
+      fill('ampm', [0, 1], value => value ? tr('오후') : tr('오전'), parts.ampm);
       fill('hour', Array.from({length: 12}, (_, index) => index + 1), String, parts.hour);
       fill('minute', minutes, pad, parts.minute);
     },

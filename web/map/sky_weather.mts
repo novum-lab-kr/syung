@@ -2,6 +2,7 @@
 // 움직이는 것(구름 · 비 · 눈 · 낙뢰 · 지하철)은 Lottie 장면이라 sky_motion.mts 가 맡는다. 첫 화면에서는 받지 않는다:
 // theme.mts 가 메뉴를 열 때 import() 로 부른다. 개발용 칸: 주소 끝 ?weather=rain&temp=12 (localhost 에서만 — 운영에서는 안 먹는다).
 
+import { tr, trPieces, withLang } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로
 export type SkyCover = 'clear' | 'cloudy' | 'overcast';   // 맑음 · 구름 많음 · 흐림
 export type Precip = 'none' | 'rain' | 'rain_snow' | 'snow' | 'drizzle' | 'sleet_drizzle' | 'flurry';
@@ -21,15 +22,15 @@ const W = 320, H = 110;   // 하늘 SVG 와 같은 viewBox
 const SEOUL: [number, number] = [37.5665, 126.978];   // 시청 근처(위치를 허락하지 않았을 때)
 export const WEATHER_CACHE_MS = 10 * 60 * 1000;   // 같은 자리 날씨를 다시 묻지 않는 동안(타고 가기 날씨 줄은 이만큼마다 다시 받는다 — ride_info_motion SKY_REFRESH_MS)
 
-const SKY_NAME: Record<SkyCover, string> = { clear: '맑음', cloudy: '구름 많음', overcast: '흐림' };
-const PRECIP_NAME: Record<Precip, string> = { none: '', rain: '비', rain_snow: '진눈깨비', snow: '눈', drizzle: '빗방울', sleet_drizzle: '진눈깨비', flurry: '눈날림' };
+const SKY_NAME: Record<SkyCover, string> = { clear: tr('맑음'), cloudy: tr('구름 많음'), overcast: tr('흐림') };
+const PRECIP_NAME: Record<Precip, string> = { none: '', rain: tr('비'), rain_snow: tr('진눈깨비'), snow: tr('눈'), drizzle: tr('빗방울'), sleet_drizzle: tr('진눈깨비'), flurry: tr('눈날림') };
 
 const f = (value:number) => value.toFixed(1);
 
 export function weatherLabel(w:Weather):string {
   const parts = [PRECIP_NAME[w.precip] || SKY_NAME[w.sky]];
-  if (w.lightning) parts.unshift('낙뢰');
-  if (w.tempC !== null) parts.push(`${Math.round(w.tempC)}도`);
+  if (w.lightning) parts.unshift(tr('낙뢰'));
+  if (w.tempC !== null) parts.push(tr('{n}도', { n: Math.round(w.tempC) }));
   return parts.join(' ');
 }
 
@@ -39,14 +40,14 @@ export function weatherLabel(w:Weather):string {
 export type WeatherSaid = string | { text:string; mark:'bold' };
 export interface WeatherTalk { icon:'sun' | 'cloud' | 'rain' | 'snow' | 'bolt'; said:WeatherSaid[]; tip:string | null }
 const COLD_C = 5, HOT_C = 30;
-const SKY_SAID: Record<SkyCover, string> = { clear: '맑아요', cloudy: '구름이 많아요', overcast: '흐려요' };
-const PRECIP_SAID: Record<Precip, string> = { none: '', rain: '비가 와요', rain_snow: '진눈깨비가 와요', snow: '눈이 와요', drizzle: '빗방울이 떨어져요', sleet_drizzle: '진눈깨비가 와요', flurry: '눈이 날려요' };
+const SKY_SAID: Record<SkyCover, string> = { clear: tr('맑아요'), cloudy: tr('구름이 많아요'), overcast: tr('흐려요') };
+const PRECIP_SAID: Record<Precip, string> = { none: '', rain: tr('비가 와요'), rain_snow: tr('진눈깨비가 와요'), snow: tr('눈이 와요'), drizzle: tr('빗방울이 떨어져요'), sleet_drizzle: tr('진눈깨비가 와요'), flurry: tr('눈이 날려요') };
 function weatherTip(w:Weather):string | null {
-  if (w.lightning) return '조심해서 가요!';
-  if (w.precip === 'snow' || w.precip === 'flurry') return '미끄러우니 조심해요!';
-  if (w.precip !== 'none') return '우산 챙겨요!';
-  if (w.tempC !== null && w.tempC <= COLD_C) return '외투 꼭 잠가요!';
-  return w.tempC !== null && w.tempC >= HOT_C ? '물 챙겨요!' : null;
+  if (w.lightning) return tr('조심해서 가요!');
+  if (w.precip === 'snow' || w.precip === 'flurry') return tr('미끄러우니 조심해요!');
+  if (w.precip !== 'none') return tr('우산 챙겨요!');
+  if (w.tempC !== null && w.tempC <= COLD_C) return tr('외투 꼭 잠가요!');
+  return w.tempC !== null && w.tempC >= HOT_C ? tr('물 챙겨요!') : null;
 }
 function weatherIcon(w:Weather):WeatherTalk['icon'] {
   if (w.lightning) return 'bolt';
@@ -55,14 +56,15 @@ function weatherIcon(w:Weather):WeatherTalk['icon'] {
   return w.sky === 'clear' ? 'sun' : 'cloud';
 }
 function weatherSaid(w:Weather):string {
-  if (w.lightning) return '천둥 번개가 쳐요';
-  if (w.precip === 'rain' && w.rainMm >= 10) return '비가 많이 와요';
+  if (w.lightning) return tr('천둥 번개가 쳐요');
+  if (w.precip === 'rain' && w.rainMm >= 10) return tr('비가 많이 와요');
   return PRECIP_SAID[w.precip] || SKY_SAID[w.sky];
 }
 function tempSaid(tempC:number | null):WeatherSaid[] {
   if (tempC === null) return [];
   const degrees = Math.round(tempC);
-  return [', ', { text: degrees < 0 ? `영하 ${-degrees}도` : `${degrees}도`, mark: 'bold' }, '예요'];
+  const temp = { text: degrees < 0 ? tr('영하 {n}도', { n: -degrees }) : tr('{n}도', { n: degrees }), mark: 'bold' } as const;
+  return trPieces<WeatherSaid>(', {temp}예요', {}, { temp });
 }
 // 「(비가 와요), (12도)예요.」
 export const weatherTalk = (w:Weather):WeatherTalk => ({ icon: weatherIcon(w), said: [{ text: weatherSaid(w), mark: 'bold' }, ...tempSaid(w.tempC), '.'], tip: weatherTip(w) });
@@ -172,7 +174,7 @@ export async function fetchWeather(here:[number, number] | null):Promise<Weather
   if (cache && cache.key === key && Date.now() - cache.at < WEATHER_CACHE_MS) return cache.weather;
   let weather:Weather | null = null;
   try {
-    const response = await fetch(serverUrl(`./api/weather?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`), { cache: 'no-store' });
+    const response = await fetch(serverUrl(`./api/weather?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`), withLang({ cache: 'no-store' }));
     if (response.ok) weather = readReply(await response.json() as WeatherReply);
   } catch { /* 날씨 없음 */ }
   cache = { key, at: Date.now(), weather };

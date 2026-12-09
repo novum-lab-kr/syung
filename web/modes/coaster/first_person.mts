@@ -5,6 +5,7 @@
 // 카메라는 maplibre 의 center · zoom · elevation · bearing · pitch · roll 로 바꿔 jumpTo 한다. 줌은 RIDE_ZOOM 으로 고정해
 // (열차 · 고가 · 롤코 선로가 실제 크기로 그려지는 줌), 눈에서 시선 방향으로 그 줌의 카메라 거리만큼 앞에 center 를 둔다.
 // (maplibre 의 calculateCameraOptionsFromCameraLngLatAltRotation 은 수평 시선에서 거리를 1만 m 로 바꿔 줌이 12 대로 떨어진다)
+import { tr } from '../../i18n/index.mts';
 
 export const RIDE_ZOOM = 18;      // 1인칭 동안의 줌(지도 최대 줌): 열차 몸 폭이 실제 4.6 m
 export const RIDE_HFOV = 90;      // 가로 시야각(°): 롤코 POV 영상(액션캠)쯤. 세로 60° 고정이던 때는 세로 휴대폰에서 가로 30° 라 망원처럼 확대돼 보였다(2026-10-06 덕배)
@@ -85,11 +86,11 @@ export function seatPickerHTML(cars:number, rows:number, sel:Seat) {
   for (let car = 1; car <= cars; car++) {
     let seats = '';
     for (let row = 1; row <= rows; row++) for (const side of [-1, 1]) {
-      const on = sel.car === car && sel.row === row && sel.side === side, name = `${car}칸 ${row}열 ${side < 0 ? '왼쪽' : '오른쪽'}`;
+      const on = sel.car === car && sel.row === row && sel.side === side, name = seatLabel({ car, row, side });
       seats += `<button type="button" class="seat${on ? ' on' : ''}" data-car="${car}" data-row="${row}" data-side="${side}" aria-pressed="${on}" aria-label="${esc(name)}" title="${esc(name)}"></button>`;
     }
-    h += `<div class="ride-car${car === 1 ? ' lead' : ''}"><span class="n">${car === 1 ? '맨 앞' : car}</span><div class="seats" style="--rows:${rows}">${seats}</div></div>`;
+    h += `<div class="ride-car${car === 1 ? ' lead' : ''}"><span class="n">${car === 1 ? tr('맨 앞') : car}</span><div class="seats" style="--rows:${rows}">${seats}</div></div>`;
   }
   return h;
 }
-export const seatLabel = (sel:Seat) => `${sel.car}칸 ${sel.row}열 ${sel.side < 0 ? '왼쪽' : '오른쪽'}`;
+export const seatLabel = (sel:Seat) => sel.side < 0 ? tr('{car}칸 {row}열 왼쪽', { car: sel.car, row: sel.row }) : tr('{car}칸 {row}열 오른쪽', { car: sel.car, row: sel.row });

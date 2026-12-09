@@ -4,6 +4,7 @@ import type { Feature } from 'geojson';
 import type { GeoJSONSource, Map as MapLibre } from 'maplibre-gl';
 import type { MapStation } from '../trains/types.mts';
 import {signAnchor,sortLines,placeholderText} from '../lib/station_signs.mts';
+import {stationName} from '../i18n/index.mts';   // 보이는 이름만 바꾼다(역 id · 노선 비교는 한국어 그대로)
 
 // 이름표 하나(승강장 층이 getLabels 로 읽는다)
 export interface StationLabel { station:MapStation; line:string; text:string }
@@ -18,7 +19,7 @@ export function createStationLabels({map,stations,stationRects,colors,getSelecte
     const visible=stations.filter(s=>selected==='all'||s.lines.some(x=>x.name===selected)).sort((a,b)=>b.lines.length-a.lines.length);
     for(const s of visible){
       const line=selected!=='all'&&s.lines.some(x=>x.name===selected)?selected:s.lines[0]!.name;
-      labels.push({station:s,line,text:s.name});
+      labels.push({station:s,line,text:stationName(s.name)});
     }
     // 보이는 승강장의 교차 · 근접 구간을 우선하고, 한 노선이면 호 길이의 가운데에 놓아요
     const src=map.getSource<GeoJSONSource>('station-labels');

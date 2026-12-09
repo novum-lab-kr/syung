@@ -3,6 +3,7 @@
 // 시트 몸통은 화면 조각(Preact — ui/journey_sheet.tsx)이 그린다: 이 파일은 상태 · 셈(그릴 거리 JourneyView)과 누르기 처리를 맡고,
 // 바뀔 때마다 본체가 넘긴 drawJourney 로 다시 그린다. 시트를 닫으면 길찾기가 끝난다(아래 막대 없음 — 2026-12-04 사용자 · 앱과 같다).
 // 서버 응답(server/services/journey_graph.py · sources/kakao.py) 중 이 파일이 읽는 칸(path · stations · trainNo 는 여정 지도 표시 ui/journey 가 읽는다)
+import { lineName, stationName, tr, withLang } from '../i18n/index.mts';
 import { appMapMode, serverUrl } from './server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로 · 브라우저 뒤로는 웹에서만
 import { endName, findEvents, sharedFromName, findStations, inkOn, mergeHits, sameSpot, swappedEnds, type FoundPlace, type PlaceHit, type PlaceKind, type SearchableEvent, type SearchableStation } from './place-search.mts';
 import { createTimeWheel, type TimeWheel } from './time-wheel.mts';
@@ -23,6 +24,9 @@ type TrackTransit = Pick<TrainLeg, 'type' | 'line' | 'departs' | 'arrives' | 'wa
 export type TrackLeg = (Pick<WalkLeg, 'type' | 'seconds'> & { exit?:string }) | TrackTransit;
 export interface Plan { tag?:string; tags?:string[]; kind:string; leaveBy:string; arrives:string; minutes:number; transfers:number; walkMinutes:number; legs:Leg[] }
 // 경로의 이름표 전부(가장 빠른 길 · 환승 적은 길 · 덜 걷는 길 · 걸어가기 — 서버가 준 차례). tags 가 없는 옛 응답 · 저장된 경로는 tag 하나로
+// 서버 길 이름표(server journey_graph tags — 한국어 값)를 보일 때만 바꾼다. 비교 · 저장은 한국어 값 그대로 · 모르는 값은 그대로(앱 serverWords.ts 와 같은 넷)
+const TAG_TEXT:Readonly<Record<string, () => string>> = {'가장 빠른 길': () => tr('가장 빠른 길'), '환승 적은 길': () => tr('환승 적은 길'), '덜 걷는 길': () => tr('덜 걷는 길'), '걸어가기': () => tr('걸어가기')};
+export const tagText = (tag:string):string => TAG_TEXT[tag]?.() ?? tag;
 export const planTags = (plan:Pick<Plan, 'tag' | 'tags'>):string[] => Array.isArray(plan.tags) ? plan.tags.filter(name => typeof name === 'string' && name !== '') : plan.tag ? [plan.tag] : [];
 interface PlaceAnswer { ok:boolean; error?:string; places:FoundPlace[] }
 interface RouteAnswer { ok:boolean; error?:string; plans:Plan[] }
@@ -98,9 +102,9 @@ export interface JourneyDeps {
   // 서울 실시간 혼잡도(본체가 혼잡 층 map/crowd.mts 를 잇는다): 점이 드는 가장 작은 영역의 지금 한 줄 · 도착 시각 한 줄(자료 없으면 null)
   crowd?:{ nowAt(lat:number, lng:number):CrowdNowView | null; arriveAt(lat:number, lng:number, arriveMs:number):CrowdArriveView | null };
 }
-const HERE_NAME = '내 위치';
-const HERE_WAIT = '내 위치를 찾고 있어요';
-const HERE_FAIL = '내 위치를 받지 못했어요. 출발할 곳을 검색해 주세요.';
+const HERE_NAME = tr('내 위치');
+const HERE_WAIT = tr('내 위치를 찾고 있어요');
+const HERE_FAIL = tr('내 위치를 받지 못했어요. 출발할 곳을 검색해 주세요.');
 const PICK_ZOOM = 16;   // 고른 곳으로 옮길 때 이보다 멀면 이만큼 당긴다
 const SEEK_LIMIT_MS = 10000;   // 장소 답을 기다리는 한도: 서버의 카카오 시간 제한(8초)보다 조금 길게(내부 구현값)
 const PICK_PAD = 200;   // 작은 시트에 가리지 않게 고른 곳을 위로
@@ -111,8 +115,13 @@ const min = (s:number) => Math.max(1, Math.round(s / 60));
 const hm = (t:string) => { const [h, m] = String(t).split(':').map(Number) as [number, number]; return h * 60 + m; };
 const legSecs = (l:TrackLeg) => l.type === 'walk' ? l.seconds : Math.max(60, ((hm(l.arrives) - hm(l.departs) + 1440) % 1440) * 60);
 const legColorOf = (l:TrackTransit, colors:Colors) => l.type === 'bus' ? l.color : (colors[l.line] || '#888');
-const legName = (l:TrackTransit) => l.type === 'bus' ? l.route : l.line;
-const legShort = (l:TrackTransit) => l.type === 'bus' ? l.route : l.line.replace(/호선$/, '').replace(/선$/, '');
+const legName = (l:TrackTransit) => l.type === 'bus' ? l.route : lineName(l.line);
+// 좁을 때 이름: 숫자 노선은 숫자만(2호선 → 2), 그 밖은 한국어면 「선」 뗀 이름 · 다른 언어면 그 언어 노선 이름(표에 없으면 한국어 줄인 이름)
+const legShort = (l:TrackTransit) => {
+  if (l.type === 'bus') return l.route;
+  const short = l.line.replace(/호선$/, '').replace(/선$/, '');
+  return /^\d+$/.test(short) || lineName(l.line) === l.line ? short : lineName(l.line);
+};
 const BUS = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-1 1.7V20a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H7v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2.3A2 2 0 0 1 3 16V5a2 2 0 0 1 2-2zm0 3v5h14V6zm2 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm10 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>';
 const textW = (t:string) => [...String(t)].reduce((w, ch) => w + (/[가-힣]/.test(ch) ? 11.5 : 7), 0);   // at the bar's 11.5px
 // 단계 목록을 만들 때 읽는 구간 칸. 길찾기 구간과 승차권에 저장한 구간이 같이 쓰는 모양이라 모두 있을 수도 없을 수도 있다
@@ -123,36 +132,36 @@ export interface StepLeg { type:string; label?:string; seconds?:number; metres?:
 const rideMinutes = (leg:StepLeg) => leg.departs && leg.arrives ? Math.max(1, (hm(leg.arrives) - hm(leg.departs) + 1440) % 1440) : null;
 // 걷기 한 줄의 글자: 어디까지 걸어서 가는지(지하철에서 나올 때는 출구부터)
 function walkText(prev:StepLeg | undefined, next:StepLeg | undefined, exit:string, label:string | undefined):string {
-  const door = exit ? `${exit}번 출구` : '';
-  const out = prev?.type === 'ride' && door ? `${door}로 나와 ` : '';
-  if (!next) return `${out}목적지까지 걸어서`;
-  if (next.type === 'walk') return `${out}${label ? `${label} 걸어서` : '걸어서 이동'}`;   // 경유지 앞뒤로 걷기가 이어질 때: 다음이 역인지 모르니 서버 글(label)을 따른다(저장한 구간에는 없다)
-  if (next.type === 'bus') return `${out}${next.from ?? ''} 정류장까지 걸어서`;
-  return `${next.from ?? ''}역${prev?.type !== 'ride' && door ? ` ${door}` : ''}까지 걸어서`;
+  const door = exit ? tr('{n}번 출구', { n: exit }) : '';
+  const out = prev?.type === 'ride' && door ? tr('{exit}로 나와 ', { exit: door }) : '';
+  if (!next) return `${out}${tr('목적지까지 걸어서')}`;
+  if (next.type === 'walk') return `${out}${label ? tr('{label} 걸어서', { label }) : tr('걸어서 이동')}`;   // 경유지 앞뒤로 걷기가 이어질 때: 다음이 역인지 모르니 서버 글(label)을 따른다(저장한 구간에는 없다)
+  if (next.type === 'bus') return `${out}${tr('{stop} 정류장까지 걸어서', { stop: next.from ?? '' })}`;
+  return prev?.type !== 'ride' && door ? tr('{station}역 {exit}까지 걸어서', { station: stationName(next.from ?? ''), exit: door }) : tr('{station}역까지 걸어서', { station: stationName(next.from ?? '') });
 }
 // 탈 수 있는 버스 칩은 고른 버스 + 다른 버스 이만큼까지 보이고 나머지는 '외 N대' 를 눌러 펼친다
 export const ALT_SHOWN = 3;
-const sideStop = (stop:SideStop) => stop.walkMinutes ? `${stop.walkMinutes}분` : `${stop.metres}m`;
+const sideStop = (stop:SideStop) => stop.walkMinutes ? tr('{n}분', { n: stop.walkMinutes }) : `${stop.metres}m`;
 // 경로의 단계 목록: 출발 → (걷기 / 승차 → 타기 → 하차)… → 도착. times 가 있으면(길찾기) 시각 · 기다림 · 실시간 줄을 더한다
 export function routeSteps(legs:readonly StepLeg[], ends:{ from:string; to:string }, colors:Colors, times:{ start:string; end:string } | null = null):StepView[] {
   const rows:StepView[] = [{kind: 'place', at: 'start', name: ends.from, time: times?.start ?? null}];
   legs.forEach((leg, at) => {
     if (leg.type === 'walk') {
       const minutes = min(leg.seconds ?? 0);
-      rows.push({kind: 'walk', text: walkText(legs[at - 1], legs[at + 1], leg.exit ?? '', leg.label), detail: `${minutes}분${leg.metres ? ` · ${Math.round(leg.metres / 10) * 10}m` : ''}`});
+      rows.push({kind: 'walk', text: walkText(legs[at - 1], legs[at + 1], leg.exit ?? '', leg.label), detail: `${tr('{n}분', { n: minutes })}${leg.metres ? ` · ${Math.round(leg.metres / 10) * 10}m` : ''}`});
       return;
     }
-    const bus = leg.type === 'bus', place = (name:string | undefined) => bus ? name ?? '' : `${name ?? ''}역`;
+    const bus = leg.type === 'bus', place = (name:string | undefined) => bus ? name ?? '' : tr('{station}역', { station: stationName(name ?? '') });
     const color = bus ? leg.color ?? '#888' : colors[leg.line ?? ''] || '#888', ink = inkOn(color);
     const others = bus ? leg.alternatives ?? [] : [];
-    const chips:BusChipView[] = bus ? [{route: leg.route ?? '', color, ink, side: null, detail: null}, ...others.map(other => ({route: other.route, color: other.color, ink: inkOn(other.color), side: other.boardAt ? `옆 ${sideStop(other.boardAt)}` : null,
-      detail: other.boardAt ? `${other.boardAt.name}${other.boardAt.ars ? ` ${other.boardAt.ars}` : ''} · 걸어서 ${sideStop(other.boardAt)}${other.boardAt.exit ? ` · ${other.boardAt.exit}번 출구 쪽` : ''}` : null}))] : [];
-    const minutes = rideMinutes(leg), waits = times && (leg.wait ?? 0) > 60 ? `${min(leg.wait ?? 0)}분 기다림` : null;
-    const info = [leg.stops ? `${leg.stops}개 ${bus ? '정류장' : '역'}` : null, minutes ? `${minutes}분` : null, waits].filter(Boolean).join(' · ');
-    const toward = bus ? (leg.toward ? `${leg.toward} 방면` : null) : leg.destination ? `${leg.destination} 방면` : leg.direction || null;
-    rows.push({kind: 'board', name: `${place(leg.from)} 승차`, color, time: times ? leg.departs ?? null : null},
-      {kind: 'ride', color, ink, bus, chip: bus ? leg.route ?? '' : leg.line ?? '', toward, chips, info, live: times && !bus && leg.realtime ? `실시간 · 지금 ${leg.trainNow ?? ''}` : null},
-      {kind: 'alight', name: `${place(leg.to)} 하차`, color, time: times ? leg.arrives ?? null : null,
+    const chips:BusChipView[] = bus ? [{route: leg.route ?? '', color, ink, side: null, detail: null}, ...others.map(other => ({route: other.route, color: other.color, ink: inkOn(other.color), side: other.boardAt ? tr('옆 {far}', { far: sideStop(other.boardAt) }) : null,
+      detail: other.boardAt ? `${other.boardAt.name}${other.boardAt.ars ? ` ${other.boardAt.ars}` : ''} · ${tr('걸어서 {far}', { far: sideStop(other.boardAt) })}${other.boardAt.exit ? ` · ${tr('{n}번 출구 쪽', { n: other.boardAt.exit })}` : ''}` : null}))] : [];
+    const minutes = rideMinutes(leg), waits = times && (leg.wait ?? 0) > 60 ? tr('{n}분 기다림', { n: min(leg.wait ?? 0) }) : null;
+    const info = [leg.stops ? (bus ? tr('{n}개 정류장', { n: leg.stops }) : tr('{n}개 역', { n: leg.stops })) : null, minutes ? tr('{n}분', { n: minutes }) : null, waits].filter(Boolean).join(' · ');
+    const toward = bus ? (leg.toward ? tr('{place} 방면', { place: leg.toward }) : null) : leg.destination ? tr('{place} 방면', { place: stationName(leg.destination) }) : leg.direction || null;
+    rows.push({kind: 'board', name: tr('{place} 승차', { place: place(leg.from) }), color, time: times ? leg.departs ?? null : null},
+      {kind: 'ride', color, ink, bus, chip: bus ? leg.route ?? '' : lineName(leg.line ?? ''), toward, chips, info, live: times && !bus && leg.realtime ? tr('실시간 · 지금 {place}', { place: stationName(leg.trainNow ?? '') }) : null},
+      {kind: 'alight', name: tr('{place} 하차', { place: place(leg.to) }), color, time: times ? leg.arrives ?? null : null,
         chips: others.flatMap(other => other.alightAt ? [{route: other.route, color: other.color, ink: inkOn(other.color), where: other.alightAt.name}] : [])});
   });
   rows.push({kind: 'place', at: 'end', name: ends.to, time: times?.end ?? null});
@@ -187,7 +196,7 @@ export function keepPickable(at:Date, now = new Date()):Date { const latest = ne
 // 바퀴의 'HH:MM' 은 늘 오늘 기준이다: 앞서 맞춘 날짜를 이어 쓰면 바퀴를 연 채 자정을 넘겼을 때 어제 시각이 된다
 export function wheelDate(time:string, now = new Date()):Date { const [hours = 0, minutes = 0] = time.split(':').map(Number), at = new Date(now); at.setHours(hours, minutes, 0, 0); return at; }
 
-const TICKET_NO_START = '내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.';   // 펼친 카드는 길어 위 안내 줄이 안 보인다: 단추 바로 위에
+const TICKET_NO_START = tr('내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.');   // 펼친 카드는 길어 위 안내 줄이 안 보인다: 단추 바로 위에
 
 export function initJourney({openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events, crowd}:JourneyDeps) {
   const picked:{ from:End | null; to:End | null } = {from: null, to: null};
@@ -205,8 +214,8 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   // 지금 그린 몸통: 열 때마다 번호가 하나씩 늘고, 다른 시트가 자리를 차지하면(치우는 함수) 0 — 늦게 온 답은 번호로 버린다(옛 out.isConnected)
   let body:HTMLElement | null = null, mounted = 0, mountSeq = 0;
   const hereKnown = () => !!myLocation();
-  const emptySearch = (fixed:FixedEnd | null = null):PlaceSearchView => ({title: fixed?.which === 'from' ? '어디로 갈까요?' : fixed ? '어디서 출발할까요?' : '어디로 갈까요?', query: '', hits: [], pending: false, failed: false, fixed, here: fixed?.which === 'to' && (hereKnown() || !!locate)});   // 위치가 없어도 줄은 보인다 — 누르면 그때 묻는다(2026-12-03 범위 추가 ③)
-  const freshView = ():JourneyView => ({stage: 'search', search: emptySearch(), picked: null, done: false, summary: null, whenText: '지금 출발', whenAt: false, whenOpen: false, status: {text: '', sr: false}, result: {kind: 'none'}});
+  const emptySearch = (fixed:FixedEnd | null = null):PlaceSearchView => ({title: fixed?.which === 'from' ? tr('어디로 갈까요?') : fixed ? tr('어디서 출발할까요?') : tr('어디로 갈까요?'), query: '', hits: [], pending: false, failed: false, fixed, here: fixed?.which === 'to' && (hereKnown() || !!locate)});   // 위치가 없어도 줄은 보인다 — 누르면 그때 묻는다(2026-12-03 범위 추가 ③)
+  const freshView = ():JourneyView => ({stage: 'search', search: emptySearch(), picked: null, done: false, summary: null, whenText: tr('지금 출발'), whenAt: false, whenOpen: false, status: {text: '', sr: false}, result: {kind: 'none'}});
   let view = freshView();
   const paint = () => { if (body) { view.canBack = canGoBack(); view.pickedCrowd = view.picked && crowd ? crowd.nowAt(view.picked.lat, view.picked.lng) : null; drawJourney(body, view, actions); } };
   const focusSearch = () => document.getElementById('placeInput')?.focus({preventScroll: true});
@@ -218,7 +227,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   const hhmm = (d:Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const isTomorrow = (d:Date) => d.toDateString() !== new Date().toDateString();
   function whenValue() { return when.k === 'at' ? local(when.d) : ''; }
-  function whenLabel() { return when.k === 'at' ? `${isTomorrow(when.d) ? '내일' : '오늘'} ${hhmm(when.d)} 출발` : '지금 출발'; }
+  function whenLabel() { return when.k === 'at' ? (isTomorrow(when.d) ? tr('내일 {time} 출발', { time: hhmm(when.d) }) : tr('오늘 {time} 출발', { time: hhmm(when.d) })) : tr('지금 출발'); }
   function whenSet(chosen:When) {
     when = chosen;
     view.whenText = whenLabel(); view.whenAt = chosen.k === 'at';
@@ -259,7 +268,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
       const centre = map.getCenter(), limit = new AbortController(), timer = setTimeout(() => limit.abort(), SEEK_LIMIT_MS);
       const show = (places:FoundPlace[], isFailed:boolean) => { search.places = places; search.asked = query; search.hits = merged(); search.failed = isFailed; search.pending = false; paint(); };
       try {
-        const response = await fetch(serverUrl(`./api/place?q=${encodeURIComponent(query)}&near=${centre.lat.toFixed(5)},${centre.lng.toFixed(5)}`), {signal: limit.signal});
+        const response = await fetch(serverUrl(`./api/place?q=${encodeURIComponent(query)}&near=${centre.lat.toFixed(5)},${centre.lng.toFixed(5)}`), withLang({signal: limit.signal}));
         const answer:PlaceAnswer = await response.json();
         if (mine === seekSeq) show(answer.ok ? answer.places : [], !answer.ok);
       } catch { if (mine === seekSeq) show([], true); } finally { clearTimeout(timer); }
@@ -326,16 +335,16 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   function fold() {
     const label = whenLabel();
     view.done = true; view.stage = 'route';
-    view.summary = {from: names.from, to: names.to, when: label, aria: `${names.from}에서 ${names.to}까지, ${label}`};
+    view.summary = {from: names.from, to: names.to, when: label, aria: tr('{from}에서 {to}까지, {when}', { from: names.from, to: names.to, when: label })};
   }
 
   // ---- results: one row per route; a bar shows each part of the trip at its real share of the time
   const durParts = (total:number):DurationView => total >= 60 ? {hours: Math.floor(total / 60), minutes: total % 60} : {hours: null, minutes: total};
 
   function planView(plan:Plan):PlanView {
-    const tags = planTags(plan);
-    return {aria: `${tags.join(', ') || '경로'} ${plan.minutes}분, ${plan.arrives} 도착, 지도에서 보기`, duration: durParts(plan.minutes), arrive: `${plan.leaveBy} → ${plan.arrives}`, tags,
-      track: trackParts(plan, colors), meta: `환승 ${plan.transfers}번 · 걷기 ${plan.walkMinutes}분`, live: plan.legs.some(leg => leg.realtime), steps: routeSteps(plan.legs, {from: last?.from || '출발', to: last?.to || '도착'}, colors, {start: plan.leaveBy, end: plan.arrives}),
+    const tags = planTags(plan).map(tagText);
+    return {aria: tr('{tag} {min}분, {time} 도착, 지도에서 보기', { tag: tags.join(', ') || tr('경로'), min: plan.minutes, time: plan.arrives }), duration: durParts(plan.minutes), arrive: `${plan.leaveBy} → ${plan.arrives}`, tags,
+      track: trackParts(plan, colors), meta: tr('환승 {n}번 · 걷기 {walk}분', { n: plan.transfers, walk: plan.walkMinutes }), live: plan.legs.some(leg => leg.realtime), steps: routeSteps(plan.legs, {from: last?.from || tr('출발'), to: last?.to || tr('도착')}, colors, {start: plan.leaveBy, end: plan.arrives}),
       crowd: planCrowd(plan)};
   }
   // 도착지(고른 도착 장소)가 드는 혼잡 영역의 도착 정시 예보 — 출발 기준은 고른 시각(없으면 지금)
@@ -345,7 +354,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     return crowd.arriveAt(to.lat, to.lng, arrivalMs(last?.when.k === 'at' ? last.when.d : new Date(), plan.leaveBy, plan.arrives));
   }
 
-  const KINDS = [['all', '전체'], ['subway', '지하철'], ['bus', '버스'], ['mixed', '지하철+버스']] as const;
+  const KINDS = [['all', tr('전체')], ['subway', tr('지하철')], ['bus', tr('버스')], ['mixed', tr('지하철+버스')]] as const;
   const cardsOf = () => view.result.kind === 'plans' ? view.result.cards : [];
   // 경로 하나 고르기: 지도에 보이고, opened 면 카드도 펼친다(옛것처럼 그린 다음 showRoute). 결과가 처음 나올 때는 지도에만 그리고 카드는 접어 둔다
   function pick(index:number, opened = true) {
@@ -366,7 +375,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     if (!station) { paint(); return; }
     let ask = nearAsked.get(station.id);
     if (!ask) {
-      ask = fetch(serverUrl(`./api/course?station=${station.id}`), {cache: 'no-store'})
+      ask = fetch(serverUrl(`./api/course?station=${station.id}`), withLang({cache: 'no-store'}))
         .then(async res => res.ok ? courseView(await res.json() as CourseResponse) : null).catch(() => null);
       nearAsked.set(station.id, ask);
       ask.then(course => { if (!course) nearAsked.delete(station.id); });   // 못 받음 · 0곳은 다음에 다시 묻는다
@@ -412,7 +421,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   }
 
   function failed(message:string) {
-    view.status = {text: `경로를 찾지 못했어요. ${message}`, sr: true};   // announced; the card below shows it
+    view.status = {text: tr('경로를 찾지 못했어요. {why}', { why: message }), sr: true};   // announced; the card below shows it
     view.result = {kind: 'failed', message};
     paint();
   }
@@ -422,7 +431,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     const trip = {from: names.from, to: names.to, picked: {...picked}};
     if (!from || !to) { searchFor(from ? 'from' : 'to', from ? names.from : names.to); return; }
     if (sameSpot(from, to)) {   // 찾지 않고 알린다: 고르던 단계면 그 자리에, 결과 단계면 결과 칸에
-      if (view.stage === 'route') failed('출발과 도착이 같아요'); else { view.notice = '출발과 도착이 같아요'; paint(); }
+      if (view.stage === 'route') failed(tr('출발과 도착이 같아요')); else { view.notice = tr('출발과 도착이 같아요'); paint(); }
       return;
     }
     view.notice = '';
@@ -431,14 +440,14 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     const at = whenValue();
     setPlaceMarker(null);
     // while the routes are worked out (a few seconds): the rows they will fill, 슝 running along the first
-    view.status = {text: '경로를 찾고 있어요', sr: false}; view.result = {kind: 'loading'}; view.picked = null; fold(); paint();
+    view.status = {text: tr('경로를 찾고 있어요'), sr: false}; view.result = {kind: 'loading'}; view.picked = null; fold(); paint();
     (document.activeElement as HTMLElement | null)?.blur?.();   // phone keyboard down, so the results have the room
     const current = () => my === goSeq && mine !== 0 && mounted === mine;   // a newer search took over, or the sheet shows something else now
     try {
-      const response = await fetch(serverUrl(`./api/route?from=${from.lat},${from.lng}&to=${to.lat},${to.lng}${at ? `&at=${encodeURIComponent(at)}` : ''}`));
+      const response = await fetch(serverUrl(`./api/route?from=${from.lat},${from.lng}&to=${to.lat},${to.lng}${at ? `&at=${encodeURIComponent(at)}` : ''}`), withLang());
       const answer:RouteAnswer = await response.json();
       if (!current()) return;
-      if (!answer.ok) { failed(answer.error || '출발지나 도착지를 바꿔 보세요.'); return; }
+      if (!answer.ok) { failed(answer.error || tr('출발지나 도착지를 바꿔 보세요.')); return; }
       view.status.text = '';
       last = {d: answer, sel: 0, from: trip.from, to: trip.to, at, when: {...when}, picked: trip.picked};
       // trail · routeBack · originStation 은 버리지 않는다 — 접은 목록의 ‹ 가 경로를 찾기 직전 화면으로 돌아간다(2026-12-04 사용자 · 앱과 같다).
@@ -447,7 +456,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
       dispatchEvent(new CustomEvent('syung:route'));   // 내 통계의 길찾기 횟수(user/account.mjs 가 로그인했을 때만 센다) · 방문 통계(lib/analytics.mts) — 둘 다 장소 · 시각은 안 보낸다
       paint();
       const sheetBody = body?.closest('.sheet-body'); if (sheetBody) sheetBody.scrollTop = 0;   // the trip line and the tabs first
-    } catch { if (current()) failed('연결이 불안정해요. 잠시 뒤 다시 찾아 주세요.'); }
+    } catch { if (current()) failed(tr('연결이 불안정해요. 잠시 뒤 다시 찾아 주세요.')); }
   }
 
   // 펼친 카드의 「승차권 등록」: 경로 목록은 그대로 두고 그 위에 값이 채워진 발권 화면을 연다. 로그인 전이면 로그인 팝업
@@ -458,7 +467,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     view.status = {text: '', sr: false};
     const desk = await ticketDesk?.();
     if (last !== search) return;
-    if (!desk) { view.status = {text: '지금은 승차권을 등록할 수 없어요.', sr: false}; paint(); return; }
+    if (!desk) { view.status = {text: tr('지금은 승차권을 등록할 수 없어요.'), sr: false}; paint(); return; }
     const here = search.picked.from ? null : fromOf(), start = search.picked.from ?? here, end = search.picked.to;
     if (!start || !end) { const card = cardsOf()[index]; if (card) { card.note = TICKET_NO_START; paint(); } return; }
     desk.start({from: {name: search.from, lat: start.lat, lng: start.lng}, to: {name: search.to, lat: end.lat, lng: end.lng}, leaveBy: plan.leaveBy, tomorrow: search.when.k === 'at' && isTomorrow(search.when.d), fromHere: !!here, plan}, search);
@@ -679,7 +688,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     const end = plan ? walkEnd(plan.legs, index) : null;
     if (!search || !to || !plan || !end) return null;
     try {
-      const response = await fetch(serverUrl(`./api/route?${walkQuery(spot, end, to)}`));
+      const response = await fetch(serverUrl(`./api/route?${walkQuery(spot, end, to)}`), withLang());
       const fresh = freshWalk(await response.json());
       if (!fresh || last !== search) return null;
       const next = spliceWalk(plan, index, fresh, end, new Date());

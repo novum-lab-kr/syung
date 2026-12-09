@@ -2,6 +2,7 @@
 // 시트 상태(sheetToken · sheetTrain · following · easing · followBus · sheetStation)와 따라가기 카메라의 주인. 바깥은 같은 이름의 getter · setter 로 읽고 쓴다.
 // 다른 화면 파일을 import 하지 않는다: 나중에 생기는 길찾기(journey · routeBounds) · 버스 층 · 1인칭(rider · stopRide)은 live.<이름> 으로 그때그때 읽는다.
 // 만들 때 등록하는 순서(animFrame 의 열차 · 버스 카메라 → 뒤에 1인칭, Esc · dragstart)는 옛 본체 순서 그대로.
+import { tr } from '../i18n/index.mts';
 import { h, render } from 'preact';
 import type { LngLat, Map as MapLibre } from 'maplibre-gl';
 import { SheetFrame } from '../components/sheet_frame.tsx';
@@ -33,7 +34,7 @@ export interface BottomSheetDeps {
   laneOffsetPx:(zoom:number)=>number; animFrame:(()=>void)[]; FOLLOW_FPS:number; trainFrameSoon:(ms:number)=>void; fitRoute:(bottom:number)=>void; live:SheetLive;
 }
 export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,laneOffsetPx,animFrame,FOLLOW_FPS,trainFrameSoon,fitRoute,live}:BottomSheetDeps){
-  const sheet=document.createElement('section');sheet.className='sheet';sheet.hidden=true;sheet.setAttribute('aria-label','상세 정보');
+  const sheet=document.createElement('section');sheet.className='sheet';sheet.hidden=true;sheet.setAttribute('aria-label',tr('상세 정보'));
   render(h(SheetFrame,null),sheet);   // 틀은 한 번만 그린다: 아래 동작이 그려진 단추를 찾아 걸고 고친다
   const sheetBody=sheet.querySelector<HTMLElement>('.sheet-body')!,followBtn=sheet.querySelector<HTMLButtonElement>('.sheet-follow')!;   // 바로 위 innerHTML 에 있다
   let sheetToken=0,sheetTrain:string|null=null,following:string|null=null,easing=false;
@@ -125,7 +126,7 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
     const z=map.getZoom(),unit=1/(512*2**z),q=trackPoint(plan,trainPose(plan).dist),o=(q.off+laneOffsetPx(z))*unit;
     return new maplibregl.MercatorCoordinate(q.x+q.r[0]*o,q.y+q.r[1]*o,0).toLngLat();
   }
-  function follow(id:string):void{following=id;followBus=null;followBtn.hidden=true;followBtn.textContent='이 열차 따라가기';const plan=planner.plans.find(p=>p.id===id);if(!plan)return;
+  function follow(id:string):void{following=id;followBus=null;followBtn.hidden=true;followBtn.textContent=tr('이 열차 따라가기');const plan=planner.plans.find(p=>p.id===id);if(!plan)return;
     easing=true;cam=null;map.once('moveend',()=>{easing=false;map.triggerRepaint()});
     map.easeTo({center:trainLngLat(plan),zoom:Math.max(map.getZoom(),16),padding:{top:0,bottom:sheetPad(),left:0,right:0},duration:700})}
   // bus: 그 버스로 옮겨 가 따라간다. 멀리 있었으면 줌 16 으로(가까이 볼 때 버스가 보이는 크기)
@@ -196,7 +197,7 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
   });
   // 시트의 따라가기(열차 · 버스)를 끈다 — 손으로 지도를 끌 때, 타고 가기 카드의 「다시 따라가기」(ui/ride_along.mts)가 탄 열차로 돌아올 때
   function stopFollow():void{if(following){following=null;followBtn.hidden=!sheetTrain}
-    if(followBus){followBus=null;followBtn.textContent='이 버스 따라가기';followBtn.hidden=live.busLayer?.selection?.kind!=='bus';busFollowChanged()}}
+    if(followBus){followBus=null;followBtn.textContent=tr('이 버스 따라가기');followBtn.hidden=live.busLayer?.selection?.kind!=='bus';busFollowChanged()}}
   map.on('dragstart',stopFollow);
 
   return {sheet,sheetBody,followBtn,openSheetView,closeSheet,sheetBusy,sheetPad,tuck,trainLngLat,follow,followBusStart,followSoon,stopFollow,get sheetTrain(){return sheetTrain},set sheetTrain(v:string|null){sheetTrain=v},get following(){return following},set following(v:string|null){following=v},get easing(){return easing},set easing(v:boolean){easing=v},get followBus(){return followBus},set followBus(v:string|null){followBus=v},get sheetStation(){return sheetStation},set sheetStation(v:SheetStation|null){sheetStation=v},get sheetToken(){return sheetToken}};

@@ -2,6 +2,7 @@
 // 응답 모양은 서버 server/services/course.py `events_today` 그대로(계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←7 계약).
 // 셈(응답 → 점 · 카드 글자)은 위쪽 함수들(Node 시험이 부른다), 지도에 붙이기는 createEventLayer. 누른 행사의 자세히 보기는 화면 가운데 모달(components/event_modal.tsx).
 // 출처(attribution)는 화면에 안 쓴다 — 메뉴 「데이터 출처」에 모음. 이름 · 장소 · 링크 · 그림 주소는 글자 · 속성으로만 넘긴다(innerHTML 안 씀).
+import { tr } from '../i18n/index.mts';
 import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, PointLike } from 'maplibre-gl';
 import { eventText, safeLink } from '../lib/course.mts';
 import type { CoursePlaceView } from '../lib/course.mts';
@@ -54,7 +55,7 @@ export function eventLabel(name:string):string {
 // 분류 칸(걸러보기 · 2026-11-30 사용자 결정): 서울시 CODENAME 을 칸 다섯으로 묶는다. 「기타」 와 아래 표에 없는 분류는 「전체」 에만 나온다
 export type EventKind = 'all' | 'exhibit' | 'program' | 'stage' | 'film' | 'festival';
 export const EVENT_KINDS:{ id:EventKind; name:string }[] = [
-  { id: 'all', name: '전체' }, { id: 'exhibit', name: '전시' }, { id: 'program', name: '체험' }, { id: 'stage', name: '공연' }, { id: 'film', name: '영화' }, { id: 'festival', name: '축제' },
+  { id: 'all', name: tr('전체') }, { id: 'exhibit', name: tr('전시') }, { id: 'program', name: tr('체험') }, { id: 'stage', name: tr('공연') }, { id: 'film', name: tr('영화') }, { id: 'festival', name: tr('축제') },
 ];
 const KIND_OF:Record<string, EventKind> = { '전시/미술': 'exhibit', '교육/체험': 'program', '콘서트': 'stage', '클래식': 'stage', '국악': 'stage', '뮤지컬/오페라': 'stage', '연극': 'stage', '무용': 'stage', '독주/독창회': 'stage', '영화': 'film' };
 // 행사 분류 글자 → 칸(축제는 「축제-문화/예술」 처럼 뒤가 여럿) · 묶음에 없으면 '' (전체에만)
@@ -69,12 +70,12 @@ export function eventKind(category:string):EventKind | '' {
 export type EventLookId = Exclude<EventKind, 'all'> | 'etc';
 export interface EventIconPart { d:string; fill?:boolean }
 export const EVENT_LOOK:Record<EventLookId, { name:string; color:string; icon:EventIconPart[] }> = {
-  exhibit: { name: '전시', color: '#7048e8', icon: [{ d: 'M4 5h16v14H4z' }, { d: 'M4 18l5.5-6 4 4 2.5-2.5 4 4.5z', fill: true }] },   // 액자
-  program: { name: '체험', color: '#0c9a7a', icon: [{ d: 'M15 4l5 5L9 20H4v-5z' }, { d: 'M12.5 6.5l5 5' }] },   // 연필
-  stage: { name: '공연', color: DOT, icon: [{ d: 'M9 17V6l11-2.5v11' }, { d: 'M9 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 14.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', fill: true }] },   // 음표
-  film: { name: '영화', color: '#2f5bd3', icon: [{ d: 'M3.5 5.5h17v13h-17z' }, { d: 'M10 8.8v6.4l5.2-3.2z', fill: true }] },   // 화면 + 재생
-  festival: { name: '축제', color: '#e8590c', icon: [{ d: 'M6 21V3.5' }, { d: 'M6 4h13l-3.5 4.5L19 13H6z', fill: true }] },   // 깃발
-  etc: { name: '기타', color: '#6b7280', icon: [{ d: 'm12 2.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z', fill: true }] },   // 별(지금 핀과 같은 뜻)
+  exhibit: { name: tr('전시'), color: '#7048e8', icon: [{ d: 'M4 5h16v14H4z' }, { d: 'M4 18l5.5-6 4 4 2.5-2.5 4 4.5z', fill: true }] },   // 액자
+  program: { name: tr('체험'), color: '#0c9a7a', icon: [{ d: 'M15 4l5 5L9 20H4v-5z' }, { d: 'M12.5 6.5l5 5' }] },   // 연필
+  stage: { name: tr('공연'), color: DOT, icon: [{ d: 'M9 17V6l11-2.5v11' }, { d: 'M9 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 14.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', fill: true }] },   // 음표
+  film: { name: tr('영화'), color: '#2f5bd3', icon: [{ d: 'M3.5 5.5h17v13h-17z' }, { d: 'M10 8.8v6.4l5.2-3.2z', fill: true }] },   // 화면 + 재생
+  festival: { name: tr('축제'), color: '#e8590c', icon: [{ d: 'M6 21V3.5' }, { d: 'M6 4h13l-3.5 4.5L19 13H6z', fill: true }] },   // 깃발
+  etc: { name: tr('기타'), color: '#6b7280', icon: [{ d: 'm12 2.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z', fill: true }] },   // 별(지금 핀과 같은 뜻)
 };
 export const eventLookId = (kind:EventKind | ''):EventLookId => kind === '' || kind === 'all' ? 'etc' : kind;
 // 분류 글자 → 그 분류 색(목록 줄 · 모달의 분류 딱지 바탕 — 지도 핀과 같은 색)
@@ -108,7 +109,7 @@ export function eventCardView(event:DayEvent):CoursePlaceView {
 // 행사 하나 → 자세히 보기 모달 칸(그림 · 이름 · 분류 · 장소 · 날짜 · 요금 따로). 요금은 역 시트 카드와 같은 규칙(무료면 「무료」 · 아니면 요금 글자) · 링크 · 그림은 http(s) 만
 export interface EventModalView { name:string; kind:string; venue:string; date:string; fee:string; link:string; image:string }
 export function eventModalView(event:DayEvent):EventModalView {
-  return { name: event.name.trim(), kind: event.category.trim(), venue: event.venue.trim(), date: event.date.trim(), fee: event.free ? '무료' : event.fee.trim(),
+  return { name: event.name.trim(), kind: event.category.trim(), venue: event.venue.trim(), date: event.date.trim(), fee: event.free ? tr('무료') : event.fee.trim(),
     link: safeLink(event.link), image: safeLink(event.image) };
 }
 

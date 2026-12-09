@@ -3,6 +3,7 @@
 // 「오늘 뭐 하지?」(course)는 주면 출구 아래에 그린다 — 안 주면 옛 모양 그대로. 글자 만들기는 lib/course.mts `courseView`(타입만 import — 첫 화면 요청 단계가 늘지 않게).
 // 표시(DOM 모양 · class · 문구 · aria)는 옛 HTML 글자와 같다: 스타일(syung.css)과 단추 찾기(.st-journey [data-end])가 그대로 맞는다. 곧 오는 열차 줄만 2026-12-01 한 방향 한 줄로 바꿨다(.arr-mid · .arr-right).
 
+import { liveText, tr } from '../i18n/index.mts';
 import type { CoursePlaceView, CourseView } from '../lib/course.mts';
 import type { CrowdNowView } from '../map/crowd.mts';
 import { CrowdNowLine } from './crowd_line.tsx';
@@ -10,7 +11,8 @@ import { eventKindColor } from '../map/events.mts';   // 분류 딱지 색(지�
 
 // 노선 칩 하나 · 곧 오는 열차 한 줄 · 노선 · 방향 하나(ui/popups.mts 가 도착 정보에서 고른다)
 export interface StationChip { name:string; color:string }
-export interface ArrivalRow { text:string; destination:string; express:boolean; last:boolean }
+// now: 지금 들어오는 열차(노선 색) — 주면 그것(보이는 글이 다른 언어일 때 · ui/popups.mts), 안 주면 한국어 글로 가른다(스토리 · 옛 자료)
+export interface ArrivalRow { text:string; destination:string; express:boolean; last:boolean; now?:boolean }
 export interface ArrivalCard { line:string; direction:string; toward:string; color:string; rows:ArrivalRow[] }
 // 출구 한 칸: 번호 · 휠체어 가능
 export interface ExitItem { ref:string; wheelchair:boolean }
@@ -25,7 +27,7 @@ function Head({ name, chips, sub, crowd }:{ name:string; chips:StationChip[]; su
     <div class="tp-dest">{name}</div>
     {crowd && <CrowdNowLine view={crowd} />}
     <div class="tp-now">{sub}</div>
-    <div class="st-journey"><button type="button" data-end="from">여기서 출발</button><button type="button" data-end="to">여기로 도착</button></div>
+    <div class="st-journey"><button type="button" data-end="from">{tr('여기서 출발')}</button><button type="button" data-end="to">{tr('여기로 도착')}</button></div>
   </>;
 }
 
@@ -35,8 +37,8 @@ function splitTime(text:string):{ big:string; small:string; long:boolean } {
   return found?.[1] ? { big: found[1], small: '후', long: false } : { big: text, small: '', long: text.length > 5 };
 }
 // 지금 들어오는 열차(곧 도착 · "OO 도착" · 진입 — ui/popups.mts arrivalRank 가 0 으로 보는 글)는 노선 색으로
-const arrivingNow = (text:string):boolean => text === '곧 도착' || (/도착|진입/.test(text) && !/전역/.test(text));
-const rowTags = (row:ArrivalRow):string => `${row.express ? ' · 급행' : ''}${row.last ? ' · 막차' : ''}`;
+const arrivingNow = (text:string):boolean => text === tr('곧 도착') || (/도착|진입/.test(text) && !/전역/.test(text));
+const rowTags = (row:ArrivalRow):string => `${row.express ? ` · ${tr('급행')}` : ''}${row.last ? ` · ${tr('막차')}` : ''}`;
 
 // 한 방향 한 줄(2026-12-01 사용자 결정 · 시안 C — 앱과 같은 모양): 왼쪽 방면 이름 + 노선 색 노선 이름 · 상행/하행 · 행선지, 오른쪽 다음 열차 시간을 크게 + 그다음 열차 「다음 …」
 function ArrivalLine({ card }:{ card:ArrivalCard }) {
@@ -45,17 +47,17 @@ function ArrivalLine({ card }:{ card:ArrivalCard }) {
   return <div class="arr" style={`--c:${card.color}`}>
     <div class="arr-mid">
       <b class="arr-toward">{card.toward || card.direction}</b>
-      <span class="arr-sub"><b>{card.line}</b> {card.direction}{next ? ` · ${next.destination}행${rowTags(next)}` : ''}</span>
+      <span class="arr-sub"><b>{card.line}</b> {card.direction}{next ? ` · ${tr('{station}행', { station: next.destination })}${rowTags(next)}` : ''}</span>
     </div>
     <div class="arr-right">
-      <span class={`arr-time${time.long ? ' long' : ''}${next && arrivingNow(next.text) ? ' now' : ''}`}><b>{time.big}</b>{time.small && <small> {time.small}</small>}</span>
-      {after && <span class="arr-after">다음 {after.text}</span>}
+      <span class={`arr-time${time.long ? ' long' : ''}${next && (next.now ?? arrivingNow(next.text)) ? ' now' : ''}`}><b>{time.big}</b>{time.small && <small> {time.small}</small>}</span>
+      {after && <span class="arr-after">{tr('다음 {time}', { time: after.text })}</span>}
     </div>
   </div>;
 }
 
 function Exits({ exits }:{ exits:ExitItem[] }) {
-  return <div class="exits">{exits.map(exit => <span class="exit" title={`${exit.ref}번 출구${exit.wheelchair ? ' · 휠체어 가능' : ''}`}>{exit.ref}{exit.wheelchair && <i>♿</i>}</span>)}</div>;
+  return <div class="exits">{exits.map(exit => <span class="exit" title={`${tr('{n}번 출구', { n: exit.ref })}${exit.wheelchair ? ` · ${tr('휠체어 가능')}` : ''}`}>{exit.ref}{exit.wheelchair && <i>♿</i>}</span>)}</div>;
 }
 
 // 행사 썸네일: 못 불러오면 그 칸을 숨긴다(글자 줄이 왼쪽으로 붙는다)
@@ -67,10 +69,10 @@ export function CoursePlaceCard({ place }:{ place:CoursePlaceView }) {
     {place.image && <img class="course-thumb" src={place.image} alt={place.name} loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={hideBroken} />}
     <div class="course-text">
       <b>{place.name}</b>
-      <span class="muted" style={place.kind ? { background: eventKindColor(place.kind) } : undefined}>{[place.kind, place.walk].filter(Boolean).join(' · ')}</span>
+      <span class="muted" style={place.kind ? { background: eventKindColor(place.kind) } : undefined}>{[liveText(place.kind), place.walk].filter(Boolean).join(' · ')}</span>
       {place.event && <span class="course-event">{place.event}</span>}
     </div>
-    {place.link && <a class="course-link" href={place.link} target="_blank" rel="noopener noreferrer">자세히</a>}
+    {place.link && <a class="course-link" href={place.link} target="_blank" rel="noopener noreferrer">{tr('자세히')}</a>}
   </div>;
 }
 
@@ -79,7 +81,7 @@ export function CoursePlaceCard({ place }:{ place:CoursePlaceView }) {
 export function Course({ course, where = '' }:{ course:CourseView; where?:string }) {
   return (
     <div class="course">
-      <div class="course-h"><span>오늘 뭐 하지?</span></div>
+      <div class="course-h"><span>{tr('오늘 뭐 하지?')}</span></div>
       {where && <p class="course-where">{where}</p>}
       {course.places.map(place => <CoursePlaceCard place={place} />)}
     </div>
@@ -87,17 +89,17 @@ export function Course({ course, where = '' }:{ course:CourseView; where?:string
 }
 
 export function StationSheet({ name, chips, exits, state, course, crowd }:StationSheetProps) {
-  if (state.kind === 'failed') return <div class="train-inspect station-sheet"><Head name={name} chips={chips} crowd={crowd} sub="도착 정보를 불러오지 못했어요. 잠시 후 다시 눌러 주세요." /></div>;
+  if (state.kind === 'failed') return <div class="train-inspect station-sheet"><Head name={name} chips={chips} crowd={crowd} sub={tr('도착 정보를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.')} /></div>;
   if (state.kind === 'loading') return <div class="train-inspect station-sheet">
-    <Head name={name} chips={chips} crowd={crowd} sub="도착 정보 불러오는 중…" />
-    <div class="sec">곧 오는 열차</div>
+    <Head name={name} chips={chips} crowd={crowd} sub={tr('도착 정보 불러오는 중…')} />
+    <div class="sec">{tr('곧 오는 열차')}</div>
     <div class="arrs st-sk" aria-hidden="true">{Array.from({ length: state.rows }, () => <div class="arr"><div class="arr-mid"><i></i><i></i></div><i></i></div>)}</div>
   </div>;
   return <div class="train-inspect station-sheet">
-    <Head name={name} chips={chips} crowd={crowd} sub={`서울시 실시간 도착정보 · ${state.time} 기준`} />
-    <div class="sec">곧 오는 열차</div>
-    {state.cards.length ? <div class="arrs">{state.cards.map(card => <ArrivalLine card={card} />)}</div> : <div class="muted empty">지금 도착 예정 열차 정보가 없어요.</div>}
-    {exits.length > 0 && <><div class="sec">출구</div><Exits exits={exits} /></>}
+    <Head name={name} chips={chips} crowd={crowd} sub={tr('서울시 실시간 도착정보 · {time} 기준', { time: state.time })} />
+    <div class="sec">{tr('곧 오는 열차')}</div>
+    {state.cards.length ? <div class="arrs">{state.cards.map(card => <ArrivalLine card={card} />)}</div> : <div class="muted empty">{tr('지금 도착 예정 열차 정보가 없어요.')}</div>}
+    {exits.length > 0 && <><div class="sec">{tr('출구')}</div><Exits exits={exits} /></>}
     {course && <Course course={course} />}
   </div>;
 }

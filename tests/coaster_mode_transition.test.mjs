@@ -20,7 +20,7 @@ function setup(defs=modeDefs){
   const races=STARCRAFT.map(race=>({dataset:{race}}));   // 종족 줄의 버튼
   const nationBtns=NATIONS.map(nation=>({dataset:{nation}}));   // 나라 줄의 버튼
   class Bounds{extend(){return this}}
-  const context=vm.createContext({Map,Math,STARCRAFT,NATIONS,CITY_FAMILY,coasterGeo:{bld:true},kitReady:true,loadModeKit:()=>Promise.resolve(),loadCoasterBuildings:()=>Promise.resolve(),
+  const context=vm.createContext({tr:(text,vars={})=>text.replace(/\{(\w+)\}/g,(whole,name)=>name in vars?String(vars[name]):whole),Map,Math,STARCRAFT,NATIONS,CITY_FAMILY,coasterGeo:{bld:true},kitReady:true,loadModeKit:()=>Promise.resolve(),loadCoasterBuildings:()=>Promise.resolve(),
     offsetCoords,trackStart,extendStart,closestPlatformPoint,
     stations,byId:new Map(stations.map(s=>[s.id,s])),paths:{L:[[1,2]]},colors:{L:'#123'},stopDirs:{},stopHalf:{},platformHalf:{},stopWidth:{},stopReach:{},
     cityViaduct:{snapped:()=>snapped,setGaps(){}},coasterGaps:()=>[],edgeCoords:()=>base,stopPos:(_,s)=>[s.lon,s.lat],edgeOffset:()=>0,edgeLines:new Map(),edgeKey:(a,b)=>a<b?`${a}:${b}`:`${b}:${a}`,stopMerc:new Map(),snapStops:{},

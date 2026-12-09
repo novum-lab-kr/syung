@@ -4,6 +4,7 @@
 // 표시(DOM 모양 · class · id · 문구 · aria)는 옛 index.html · 옛 innerHTML 과 같다(옛 코드가 한 덩어리로 넣던 글자는 템플릿 하나로 — 글자 노드가 갈리면 커닝이 달라진다).
 // 겉모양 부품은 components/(내 정보 틀 · 기기 목록 · 프로필 줄 · 프로필 수정 · 통계 · 레이어 팝업 · 로그인 팝업) — 여기는 상태를 값으로 풀어 넘긴다. 토스트는 그대로.
 import { render } from 'preact';
+import { tr } from '../i18n/index.mts';
 import type { ComponentChildren } from 'preact';
 import { AccountPage as AccountPageView, DeviceList } from '../components/account_page.tsx';
 import type { Session } from '../components/account_page.tsx';
@@ -20,7 +21,7 @@ export type { Session, Stats };
 
 const PHOTO_URL = /^\/api\/me\/avatar\/[\w-]{32}\.(?:webp|jpg)$/;   // 서버가 주는 내 사진 주소 모양(그 밖은 그리지 않는다)
 export const NAME_MAX = 12;
-const PROVIDER_NAMES:Record<string, string> = { kakao: '카카오', google: '구글', apple: 'Apple' };
+const PROVIDER_NAMES:Record<string, string> = { kakao: tr('카카오'), google: tr('구글'), apple: 'Apple' };
 export const nameLength = (text:string) => [...text.trim()].length;
 
 // 프로필 칸 그림: 올린 사진이면 칸을 꽉 채우고(photo), 아니면 캐릭터 얼굴(face). big: 큰 칸(240 그림)
@@ -91,7 +92,7 @@ function AccountPage():ComponentChildren {
 // 두 팝업의 속을 한 번 그린다(열기 · 닫기는 account.mts 가 찾아 건다 — 아래 #profileBody 는 그 안에 생기니 이 뒤에 찾는다)
 const loginRoot = document.getElementById('loginSheet'), profileRoot = document.getElementById('profileSheet');
 if (loginRoot) render(<LayerSheet labelledBy="loginTitle"><LoginSheetBody /></LayerSheet>, loginRoot);
-if (profileRoot) render(<LayerSheet label="프로필 수정"><ProfileSheetBody /></LayerSheet>, profileRoot);
+if (profileRoot) render(<LayerSheet label={tr('프로필 수정')}><ProfileSheetBody /></LayerSheet>, profileRoot);
 // 받은 로그인 방법으로 단추를 그린다
 export function drawProviders(providers:string[]) { const box = document.getElementById('accountProviders'); if (box) render(<SocialButtons providers={providers} />, box); }
 

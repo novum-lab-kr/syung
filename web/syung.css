@@ -998,12 +998,11 @@ html[data-theme=dark] .brand-icon{content:url(./brand/syung-light.svg)}
 .sheet.kb{max-height:calc(100% - var(--kb,0px) - 8px);border-radius:var(--radius-22) var(--radius-22) 0 0;--sheet-end:10px}
 @media(prefers-reduced-motion:reduce){.sheet{transition:none}}
 
-/* ㅅ슈슝~ | 어디쯤이슝? — the tagline sits on the name's line, after a thin rule */
+/* 로고 옆 「어디쯤이슝?」 — 이름 「ㅅ슈슝~」 글자는 화면에서 뺐다(2026-12-09 사용자 요청 · 화면 읽기 프로그램만 읽는다) */
 .identity .brand-line{display:flex;align-items:center;gap:10px;min-width:0}
-.identity .brand-line h1{margin:0;white-space:nowrap}
-.identity .brand-line p{display:flex;align-items:center;gap:10px;margin:0;font-size:var(--text-14);white-space:nowrap}
-.identity .brand-line p::before{content:"";width:1.5px;height:14px;border-radius:1px;background:currentColor;opacity:.45}
-@media(max-width:720px){.identity .brand-line p{display:none}}   /* phones: the name only */
+.identity .brand-line h1{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.identity .brand-line p{margin:0;font-size:var(--text-14);white-space:nowrap}
+@media(max-width:720px){.identity .brand-line p{display:none}}   /* phones: the logo only */
 
 /* 출발 시각: 카드의 셋째 줄; tapped, it opens in place — the time wheels */
 .jwhen{display:block}
@@ -1546,3 +1545,8 @@ html[data-theme=dark] .tk-strip{background:#efdf9b}
 html[data-theme=dark] .tk-strip span{color:#3a3410}
 html[data-theme=dark] .tk-today{background:#f6f0da;color:#a23f24}
 html[data-theme=dark] .sy-btn.on-ticket,html[data-theme=dark] .sy-btn.on-ticket.sy-btn-text{--btn-ink:#4a4216;--btn-on:#f3e8b4;--btn-focus:#4a4216}
+/* 설정 → 언어 쪽: 고른 줄은 바탕 · 오른쪽 체크(스위치 대신) */
+.lang-list .lang-choice{min-height:52px}
+.lang-list .lang-choice[aria-pressed=true]{background:var(--selected)}
+.lang-check{display:inline-flex;width:20px;height:20px;flex:none;color:var(--ink)}
+html[data-theme=dark] .lang-check{color:var(--syung)}
