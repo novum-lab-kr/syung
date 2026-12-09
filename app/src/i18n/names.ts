@@ -19,6 +19,8 @@ function tablesOf(lang: Lang): { names: NameTable; live: LiveTable } | null {
 }
 
 const TABLES = tablesOf(LANG);
+// 웹 모듈(web/i18n setPublicWords)에도 같은 표를 넘긴다 — i18n/webLang.ts · 한국어면 null
+export const PUBLIC_TABLES = TABLES;
 const PATTERNS = (TABLES?.live.patterns ?? []).map((pattern) => ({ ...pattern, regex: new RegExp(pattern.re, 'u') }));
 
 // 역 이름: 그대로 → 자료가 바뀐 이름(stationAliases) → 끝 괄호 떼기(군자(능동) → 군자) → 끝 「역」 떼기(서울역 → 서울) · 못 찾으면 한국어
