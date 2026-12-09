@@ -1,5 +1,5 @@
 // 로그인 부품: 로그인 팝업의 속 — 로고 · 제목 · 로그인 방법 단추 칸 · 개인정보처리방침 · 알림 칸. 팝업 열기 · 닫기 · 로고 움직임은 화면(user/account.mts)에 남는다.
-import { tr } from '../i18n/index.mts';
+import { legalHref, tr } from '../i18n/index.mts';
 import type { ComponentChildren } from 'preact';
 
 const KAKAO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 5.9l-.9 3.3c-.1.3.3.6.6.4l3.9-2.6c.4 0 .8.1 1.2.1 5 0 9-3.1 9-7S17 4 12 4z" fill="#191919"/></svg>';
@@ -18,8 +18,8 @@ export const LoginSheetBody = ({ message, children }:{ message?:string; children
   <img class="login-brand" src="./brand/syung-light.svg" alt="" width={47} height={47} />
   <h2 id="loginTitle">{tr('로그인')}</h2>
   <div id="accountProviders" class="login-list">{children}</div>
-  <a class="login-privacy" href="./privacy.html" target="_blank" rel="noopener">{tr('개인정보처리방침')}</a>
-  <a class="login-privacy" href="./terms.html" target="_blank" rel="noopener">{tr('이용약관')}</a>
-  <a class="login-privacy" href="./location-terms.html" target="_blank" rel="noopener">{tr('위치기반서비스 이용약관')}</a>
+  <a class="login-privacy" href={legalHref('./privacy.html')} target="_blank" rel="noopener">{tr('개인정보처리방침')}</a>
+  <a class="login-privacy" href={legalHref('./terms.html')} target="_blank" rel="noopener">{tr('이용약관')}</a>
+  <a class="login-privacy" href={legalHref('./location-terms.html')} target="_blank" rel="noopener">{tr('위치기반서비스 이용약관')}</a>
   <p id="loginMsg" class="login-msg" role="status" aria-live="polite">{message}</p>
 </>;

@@ -2,6 +2,7 @@
 // 글 · 저장은 user/location_consent.mts. [동의하고 계속]이면 true · [취소] · 가림막 · Esc 면 false. 한 번 답하면 지운다.
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { legalHref } from '../i18n/index.mts';
 import { LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT as text } from '../user/location_consent.mts';
 import { LayerSheet } from './layer_sheet.tsx';
 
@@ -22,7 +23,7 @@ export function LocationConsent({ answer }:{ answer:(ok:boolean) => void }) {
         <button type="button" class="loc-consent-btn agree" onClick={() => answer(true)}>{text.agree}</button>
         <button type="button" class="loc-consent-btn" onClick={() => answer(false)}>{text.cancel}</button>
       </div>
-      <a class="loc-consent-link" href={LOCATION_CONSENT_TERMS} target="_blank" rel="noopener noreferrer">{text.link}</a>
+      <a class="loc-consent-link" href={legalHref(LOCATION_CONSENT_TERMS)} target="_blank" rel="noopener noreferrer">{text.link}</a>
     </LayerSheet>
   </div>;
 }

@@ -24,10 +24,27 @@
   th,td{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
   .todo{background:var(--warn);padding:0 4px;border-radius:4px}
   a{color:inherit;text-underline-offset:2px}
+  /* 언어별 본문 — 고른 언어 하나만 보인다(스크립트가 꺼지면 한국어) */
+  main[lang]{display:none}
+  html:not([data-doc]) main[lang="ko"],html[data-doc="ko"] main[lang="ko"],html[data-doc="en"] main[lang="en"],html[data-doc="ja"] main[lang="ja"],html[data-doc="zh-Hans"] main[lang="zh-Hans"],html[data-doc="zh-Hant"] main[lang="zh-Hant"]{display:block}
+  main:lang(ja){font-family:"Hiragino Sans","Noto Sans JP",sans-serif}
+  main:lang(zh-Hans){font-family:"PingFang SC","Noto Sans SC",sans-serif}
+  main:lang(zh-Hant){font-family:"PingFang TC","Noto Sans TC",sans-serif}
 </style>
+<script>
+/* 약관 언어(계약 「약관 언어」 2026-12-09): 쿼리 lang → subway-lang(auto 는 없음과 같다) → 브라우저 선호 언어 → 영어.
+   중국어 고르기는 web/i18n/index.mts pickLang 과 같다. 약관끼리 잇는 링크에도 lang 을 붙인다. 시험 tests/legal_i18n.test.mjs */
+(function(){var f=function(t){var p=String(t||"").trim().toLowerCase().split(/[-_]/);if(p[0]==="zh")return p.indexOf("hans")>0?"zh-Hans":p.slice(1).some(function(x){return /^(hant|tw|hk|mo)$/.test(x)})?"zh-Hant":"zh-Hans";return ["ko","en","ja"].indexOf(p[0])<0?null:p[0]};
+var g=null;try{g=f(new URLSearchParams(location.search).get("lang"))}catch(e){}
+if(!g)try{g=f(localStorage.getItem("subway-lang"))}catch(e){}
+var a=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language];for(var i=0;!g&&i<a.length;i++)g=f(a[i]);g=g||"en";
+var d=document.documentElement;d.lang=g;d.setAttribute("data-doc",g);
+document.addEventListener("DOMContentLoaded",function(){var m=document.querySelector('main[lang="'+g+'"]');if(m&&m.getAttribute("data-title"))document.title=m.getAttribute("data-title");
+var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){var h=ls[k].getAttribute("href");if(/^\.\/[\w-]+\.html$/.test(h))ls[k].setAttribute("href",h+"?lang="+g)}})})();
+</script>
 </head>
 <body>
-<main>
+<main lang="ko" data-title="슝 개인정보처리방침(초안)">
 <p class="draft"><b>초안</b> — 운영자 검토 전입니다. 노란 칸(확인 필요)을 채운 뒤 게시합니다.</p>
 <h1>슝 개인정보처리방침</h1>
 <p>슝(<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>, 이하 "슝")은 「개인정보 보호법」에 따라 이용자의 개인정보를 어떻게 처리하는지 알려 드립니다.
@@ -152,6 +169,510 @@
 <p>이 방침이 바뀌면 이 페이지로 알립니다. <span class="todo">[확인 필요: 미리 알리는 기간(예: 시행 7일 전)]</span></p>
 <p>시행일: 2026년 11월 1일</p>
 <span class="basis">근거: 제30조제2항(공개)</span>
+</main>
+<main lang="en" data-title="슝 Privacy Policy (draft)">
+<p class="draft"><b>Draft</b> — Not yet reviewed by the operator. It will be published after the yellow fields (to be confirmed) are filled in.</p>
+<h1>슝 Privacy Policy</h1>
+<p>슝 (<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>, "슝") explains how it processes users' personal information in accordance with the Personal Information Protection Act.
+If you use the map · trains · buses · directions without logging in, no member information is received.</p>
+
+<h2>1. Purposes of processing</h2>
+<ul>
+  <li>Identifying members and keeping them logged in</li>
+  <li>Storing tickets issued by users (start point · destination · departure time · days of travel · chosen route) and showing them again</li>
+  <li>Showing the nickname and profile photo (if uploaded) · character set by the user in My info and the menu</li>
+  <li>Showing logged-in devices in My info and allowing logout per device</li>
+  <li>Showing My stats in My info (daily usage counts · this month's estimated transit fare based on tickets) to the user themself</li>
+  <li>When "Go this way" is tapped in the 슝 app, updating the directions on the lock screen · Dynamic Island (current step · this station · next station) even when the app is closed, and alerting with sound · vibration at the station just before the station to get off (Section 3)</li>
+  <li>Keeping location · judgment records when developer members designated by the operators use ride-along on the web map, to improve the accuracy of arrival predictions (Section 2)</li>
+  <li>Looking at visits to the map web and use of key features as statistics to improve the service (Google Analytics — Sections 3 · 6)</li>
+</ul>
+<p>Information is not used beyond the purposes above, and if the purposes change, we will notify you in advance and obtain any necessary consent.</p>
+<span class="basis">Basis: Personal Information Protection Act, Article 30(1)1 (purposes of processing), Article 15 (collection · use)</span>
+
+<h2>2. Items processed and retention periods</h2>
+<table>
+  <tr><th>When</th><th>Items</th><th>Retention period</th></tr>
+  <tr><td>Sign-up · login (whichever of Kakao · Google · Apple is chosen)</td><td>Type of login service, the member number of that service, nickname (Kakao nickname · Google name, not received from Apple — the user can change it in My info), sign-up time</td><td>Until account deletion</td></tr>
+  <tr><td>Keeping logged in</td><td>Hash of the login token (cookie), creation time · expiry time, device type (only the operating system and browser name, such as 'iPhone · Safari', from the information the browser sends at login — the original information · versions · IP address are not stored), last used time (updated only in 1-hour units)</td><td>30 days or until logout (this device · other devices from My info) · account deletion</td></tr>
+  <tr><td>My stats (while logged in)</td><td>Only usage counts per date (Korean date) · per type — times 슝 was opened, times directions results were received, times the back of a ticket was viewed. Location · search terms · start points · destinations · times are not stored</td><td>1 year (records for dates more than 1 year old are deleted daily) or until account deletion</td></tr>
+  <tr><td>Tickets (only when issued by the user)</td><td>Ticket name, place names and coordinates of the start point · destination · (if chosen) waypoint (if "My location" is chosen as the start or destination, the name 'My location' and the coordinates at that moment), departure time, days of travel (days of the week), chosen route (lines to take · bus numbers · stations · stops to board and alight and times), creation · modification times</td><td>Until account deletion (the user can edit or delete it at any time)</td></tr>
+  <tr><td>Profile photo (only when uploaded by the user)</td><td>An image made by cropping the center of the photo chosen by the user to a square and shrinking it (256×256 · received with photo information such as the shooting location removed) or the chosen character</td><td>Until account deletion (the user can change it or reset it to the default at any time)</td></tr>
+  <tr><td>Ride-along test records (only when developer members designated by the operators use ride-along on the web map · nothing is collected or sent for regular users)</td><td>Line · train (bus) number · station names boarded and start · arrival · departure · end times, a location point every 5 seconds (latitude · longitude · accuracy · speed · heading), app judgment text, "Boarded · Not boarded" pressed by the developer, phone acceleration sensor values. Member number not included. Accumulated on this device (localStorage syung-dev-ride-log) until sent</td><td>Deleted on the server 90 days after each date. Since there is no member number, they are not separately deleted by account deletion. Web records previously received without login (per device number) are no longer received and are deleted after the same 90 days</td></tr>
+  <tr><td>Lock screen directions (only when "Go this way" is tapped in the 슝 app · login not required)</td><td>Activity identifier created by the app, push token given to the device by Apple, destination name, route (segment type · segment order · line · bus number · bus direction · names of where to board and alight · numbers of stations passed · departure · arrival times · walking time · waiting time · walking guidance text · train number estimated at directions time for each segment), current segment · step · train number held by the app, whether the alert before getting off is on, the last display content sent. The requester's access address (IP) and the time of entrusting are used only to count requests in 10 minutes to prevent entrusting many at once. Not linked to member number · nickname, and my location sent by the app is not received</td><td>Kept only in server memory and not written to files · databases. Expires at the earlier of "6 hours after entrusting" and "1 hour after the estimated arrival", and is deleted only after successfully notifying Apple of the end at expiry · arrival (if it fails, it is not deleted immediately but sent again next time, and is discarded if sending fails 20 times in a row or Apple says the token can no longer be used). Deleted immediately when the app requests ending (when the delete request reaches the server) (one display already being sent at that moment may go out). If the app was deleted or the end request did not arrive, the server does not know and keeps it until expiry · failure. Access address · entrusting time records remain even after the route is deleted, and are deleted from those older than 10 minutes when the next new entrusting request comes in (if there is no new request in the meantime, they may remain until the server restarts). Everything disappears when the server restarts</td></tr>
+  <tr><td>Location sharing link (only when a logged-in member turns on "Location sharing" in ride-along)</td><td>Hash of the link number (the original number is not stored), member number, entrusted route (destination name · the place name if starting from a searched place · segment type · line · bus number · stations · stops to board and alight · stations passed · times), current segment · step · boarded train number, creation · end · ended times and reason for ending (arrival · turned off · expired · new share). My location coordinates are not received</td><td>Ends at the earliest of arrival · turning off · 3 hours after creation, and the route content is deleted (if it ended by arrival, only the arrival route to be shown on the receiving screen — line · bus number · stations · stops boarded and alighted · names of stations passed for the segments ridden — is kept in server memory for 30 minutes and deleted · not written to files · databases · disappears when the server restarts) · the remaining row (times · reason for ending) is deleted after one day · deleted immediately upon account deletion</td></tr>
+</table>
+<p>This month's estimated transit fare is calculated each time it is viewed from stored tickets (chosen route · days of travel) and is not stored separately.
+Information such as email · phone number · birthday is not received. Start points · destinations entered in directions are not stored on the server. Place search keeps results in server memory keyed by the search term and map center coordinates and reuses them for the same search for 10 minutes (10 minutes is the reuse time; entries after that may remain in memory until they are cleared when exceeding 5,000 or the server restarts · not written to files). However, when lock screen directions are started, only the values in the table above are kept in server memory for the retention period in the table above.
+Push tokens are not left in logs or files.</p>
+<span class="basis">Basis: Article 30(1)2 (processing and retention periods), Article 15(2) (matters to notify)</span>
+
+<h2>3. Provision to third parties and outsourcing of processing</h2>
+<p>Member information (Section 2) is not provided to third parties.</p>
+<p><b>Location sharing</b>: If a user turns on "Location sharing" in ride-along and sends the link, <b>anyone with the link</b> (without login) can see the following — nickname, start place name (only if starting from a searched place), destination name, whether currently walking · waiting · riding, line · train (bus) number boarded, this station · next station · remaining stops, the whole route (lines · bus numbers · stations · stops boarded and alighted · stations passed for past · current · remaining segments), estimated arrival time. My location coordinates are not shown. Sharing is confirmed with a dialog each time it is turned on, and ends at the earliest of arrival · "Stop sharing" · 3 hours (after arrival, "Arrived" and the route traveled are shown for 30 minutes). 슝 cannot prevent recipients from forwarding the link.</p>
+<p>"Get ticket &amp; share" · "Send again" only pass a fixed guidance text and link to the device's share sheet; 슝 does not send anything separately.</p>
+<p>Outsourcing of processing: <span class="todo">[To be confirmed: if there is a hosting company the server is entrusted to, the company name · outsourced work]</span></p>
+<p>Login is done directly with the service chosen by the user (Kakao · Google · Apple) on that service's screen. 슝 receives only the member number · nickname in Section 2 above from that service.
+Place search terms are sent to Kakao Local search to find results, and keyword searches also send the coordinates of the center of the map screen (may not be your location) (member information is not sent).</p>
+<p><b>Lock screen directions (Apple Push Notification service)</b>: When "Go this way" is tapped in the 슝 app, the 슝 server sends the content below to the Apple Push Notification service (APNs, api.push.apple.com) to update the lock screen · Dynamic Island, and this may be processed overseas via the internet. Member information is not sent.</p>
+<table>
+  <tr><th>Recipient</th><td>Apple Inc.</td></tr>
+  <tr><th>Contact · legal basis for transfer</th><td><span class="todo">[To be confirmed: 슝 has not confirmed Apple's privacy contact or the legal basis for the overseas transfer]</span></td></tr>
+  <tr><th>Country of transfer</th><td>Countries where Apple's servers that process push are located (슝 has not confirmed the specific countries — see the <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple Privacy Policy</a>)</td></tr>
+  <tr><th>Items</th><td>The device's push token (a value Apple uses to find the device to send to), content to be shown on the lock screen — current guidance text (may include destination · station · stop names · bus number · bus direction · walking guidance text), step, segment order, line (number for buses), this station · next station names, estimated arrival time, whether train information is not being received, and the alert text before getting off (station to get off · destination · line or bus number to transfer to)</td></tr>
+  <tr><th>Timing · method</th><td>Sent over an encrypted internet connection (HTTP/2) when the route is entrusted, whenever the display changes, and when ending upon arrival or expiry (if sending the end fails, again next time)</td></tr>
+  <tr><th>Purpose</th><td>Updating lock screen · Dynamic Island directions even when the app is closed, and alerting before getting off</td></tr>
+  <tr><th>Retention period</th><td>As per the <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple Privacy Policy</a> (the period the 슝 server keeps it is in Section 2)</td></tr>
+  <tr><th>How to refuse</th><td>If you do not tap "Go this way" or turn off Live Activities in iOS settings, nothing is entrusted to the server (the in-app ride-along screen still works; only the lock screen · Dynamic Island and the alert before getting off are unavailable). The alert before getting off can be turned off in app menu → Notifications (the lock screen display is still updated). Features unavailable if you refuse: lock screen · Dynamic Island directions and the alert before getting off (the map · directions screens still work). When you end the route, the app requests the server to end it, and once the request arrives nothing more is sent (one already being sent at that moment may go out)</td></tr>
+</table>
+<p><b>Visit statistics (Google Analytics)</b>: When you use the map web (map.syung.novum-lab.com), the content below is sent directly to Google via the internet for visit statistics and may be processed overseas. It is not used in the map inside the 슝 app or on development addresses.</p>
+<table>
+  <tr><th>Recipient</th><td>Google LLC (contact: googlekrsupport@google.com · Privacy Matters c/o Google LLC, 1600 Amphitheatre Parkway, Mountain View, California 94043 USA)</td></tr>
+  <tr><th>Country of transfer</th><td>The United States and countries where Google or its sub-processors have facilities</td></tr>
+  <tr><th>Items</th><td>A random identifier in a cookie, browser · device information, language, approximate region derived from the IP address (according to Google, IP addresses are not logged · stored), address · title of pages visited, activity within pages, four usage records sent by 슝 — received directions results (no value) · changed map mode (mode name) · logged in (type of login service) · chose a place as start or destination (only whether start · destination, the place is not sent)</td></tr>
+  <tr><th>Timing · method</th><td>Sent over an encrypted internet connection when opening a page or using the features above</td></tr>
+  <tr><th>Purpose</th><td>Statistics on number of visitors and feature usage</td></tr>
+  <tr><th>Retention period</th><td>14 months</td></tr>
+  <tr><th>How to refuse</th><td>Section 6</td></tr>
+</table>
+<p>Location · station names · search terms · start points · destinations and member number · nickname, and location sharing link numbers (the receiving screen sends only the address without the number) are not sent to Google Analytics.</p>
+<span class="basis">Basis: Article 30(1)3 (provision to third parties) · 4 (outsourcing of processing)</span>
+
+<h2>4. Destruction procedures and methods</h2>
+<p>Routes entrusted for lock screen directions are not member information and are not deleted by account deletion. They are deleted from server memory when the app requests ending, or when notifying Apple of the end at expiry · arrival succeeds (Section 2), and do not remain in files · backups.
+When you delete your account (the same applies when the connection is cut from the Kakao side or an administrator deletes the account), member information · login connections · login session records (including device type) · tickets · daily usage counts are deleted from the database at once immediately, and uploaded profile photo files are also deleted (if this fails, the same cleanup deletes them again).
+When you change your photo or reset it to the default, the previous photo file is deleted (if deletion fails, the cleanup before the daily backup deletes it again). Expired login session records are deleted along with a new login.
+Daily usage counts more than 1 year old are deleted once a day.
+No personal information is kept separately under other laws.</p>
+<p>Backups: To prepare for failures, the member database and uploaded profile photos are backed up once a day within the same server (readable only by the server operating account), and backups whose name date is older than 14 days are deleted.
+So deleted account information remains in backups for up to 14 days and is then deleted.
+Records of administrator actions (Section 8 — time · action · member number · reason) remain even after the member is deleted, and rows older than 1 year are deleted when the next administration record is written (if there are no new records in the meantime, they may remain longer).</p>
+<span class="basis">Basis: Article 30(1)3-2 (destruction procedures · methods), Article 21 (destruction of personal information)</span>
+
+<h2>5. User rights and how to exercise them</h2>
+<ul>
+  <li>Access: You can view the stored nickname · profile · logged-in devices · My stats in Menu → My info, and tickets in Menu → Tickets.
+    Via My info → Account → Download my data, you can receive member information · login methods · logged-in devices · tickets · daily usage counts as a single file (JSON).</li>
+  <li>Correction · deletion: You can edit or delete your nickname · profile photo in Menu → My info, and tickets in Menu → Tickets.
+    In My info → Account, you can end logins on other devices one by one or all at once.</li>
+  <li>Suspension of processing · withdrawal of consent: Tapping My info → Delete account stops processing of information handled as a member (the first five rows of Section 2) and deletes it all. Consent to location use (Location-Based Service Terms Section 4) is stored only on the device and is not deleted by account deletion; delete it with "Withdraw location consent" in "Performance · battery" in the menu (same on web · app). Lock screen directions entrusted without login are not linked to members and are not deleted by account deletion; they end within the period in Section 2.</li>
+  <li>Other requests can be made to the contact in Section 7, and can also be made through a legal representative.</li>
+</ul>
+<p>The connection on the login service side (e.g. 'Connected services' of a Kakao account) can be cut in that service's settings.</p>
+<span class="basis">Basis: Article 30(1)5 (rights · how to exercise), Article 35 (access), Article 36 (correction · deletion), Article 37 (suspension of processing, etc.)</span>
+
+<h2>6. Devices that collect automatically</h2>
+<table>
+  <tr><th>Name</th><th>What</th><th>Period</th></tr>
+  <tr><td>syung_session (cookie)</td><td>Keeping logged in</td><td>30 days · deleted on logout</td></tr>
+  <tr><td>syung_login (cookie)</td><td>Checking during login that the request started from 슝 (forgery prevention)</td><td>10 minutes</td></tr>
+  <tr><td>_ga · _ga_&lt;ID&gt; (Google Analytics cookies · map web)</td><td>Distinguishing visitors and visits for statistics (Section 3)</td><td>Google default 2 years</td></tr>
+  <tr><td>Temporary storage for this tab (sessionStorage)</td><td>To continue the chosen start · destination · route when going to log in during ticket registration</td><td>Deleted on return · when login is abandoned · when the tab is closed, not sent to the server</td></tr>
+  <tr><td>Storage on this device (localStorage)</td><td>Choices of theme · map color · pre-build buildings · power saving · cultural events · crowds on, the date of consent to location use (syung.location-consent), and records before sending only when developer members use ride-along (syung-dev-ride-log)</td><td>Stored only on the device (records are deleted once sent to the server). Location consent is deleted together when the browser's site data is cleared</td></tr>
+</table>
+<p>The syung_session · syung_login cookies are essential for login. If you block cookies in your browser, you cannot use login, but you can still use the map · directions.</p>
+<p>Google Analytics cookies are for statistics, and 슝 has turned off advertising features (Google signals · ads personalization). You can refuse by clearing or blocking cookies in your browser settings, and can also block them with the <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google Analytics opt-out browser add-on</a>. Even if blocked, you can still use the map · directions.</p>
+<p>Web server access records: <span class="todo">[To be confirmed: whether the web server (Caddy) keeps access records (IP address · address · time), and if so, the retention period]</span></p>
+<span class="basis">Basis: Article 30(1)7 (installation · operation and refusal of automatic collection devices)</span>
+
+<h2>7. Chief privacy officer</h2>
+<p>Name · contact: <span class="todo">[To be confirmed: name (or responsible department) · email · phone number]</span></p>
+<p>Reports · consultations about privacy infringement can also be made to the Personal Information Infringement Report Center (privacy.kisa.or.kr, 118 without area code) and the Personal Information Dispute Mediation Committee (www.kopico.go.kr, 1833-6972).</p>
+<span class="basis">Basis: Article 30(1)6, Article 31 (designation of chief privacy officer, etc.)</span>
+
+<h2>8. Security measures</h2>
+<ul>
+  <li>Entrusting lock screen directions is accepted without login, and we only check whether the request has the fixed header set by 슝 (X-Requested-With) (this does not guarantee the request came from the app). Limits on new entries are 300 at once · 60 per minute · 10 per 10 minutes per address, and push tokens are not recorded.</li>
+  <li>For login session tokens, the original value is not stored, only its hash.</li>
+  <li>Cookies are sent as HttpOnly · Secure · SameSite=Lax, and requests that change information are accepted only from 슝 screens.</li>
+  <li>The member database file and profile photo files can be read and written only by the server operating account (permission 0600). The 슝 app server does not keep request records (logs) (the web server in front of it is to be confirmed in Section 6).</li>
+  <li>Profile photos are stored under unguessable names and can be viewed only by the logged-in user and administrators (checking before removal — recorded each time viewed).</li>
+  <li>When an administrator views ticket places, forces a member to log out · deletes the account, removes a profile photo, or resets a nickname, a reason must be written, and each time the time · action · member number · reason are recorded (administrator access addresses are not kept. Records remain even after the member is deleted, and rows older than 1 year are destroyed when the next administration record is written).</li>
+</ul>
+<span class="basis">Basis: Article 29 (duty of security measures)</span>
+
+<h2>9. When this policy changes</h2>
+<p>If this policy changes, we will announce it on this page. <span class="todo">[To be confirmed: advance notice period (e.g. 7 days before taking effect)]</span></p>
+<p>Effective date: November 1, 2026</p>
+<span class="basis">Basis: Article 30(2) (disclosure)</span>
+</main>
+<main lang="ja" data-title="슝 プライバシーポリシー（草案）">
+<p class="draft"><b>草案</b> — 運営者の確認前です。黄色の欄（要確認）を埋めてから掲載します。</p>
+<h1>슝 プライバシーポリシー</h1>
+<p>슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>、以下「슝」）は、「個人情報保護法」（大韓民国）に基づき、利用者の個人情報をどのように処理するかをお知らせします。
+ログインせずに地図・列車・バス・経路検索を使う場合、会員情報は受け取りません。</p>
+
+<h2>1. 処理の目的</h2>
+<ul>
+  <li>会員の確認とログインの維持</li>
+  <li>利用者が発券した乗車券（出発地・到着地・出発時刻・乗る日・選んだ経路）を保存して再表示すること</li>
+  <li>利用者が決めたニックネームとプロフィール写真（アップロードした場合）・キャラクターをマイ情報とメニューに表示すること</li>
+  <li>マイ情報でログイン中の端末を表示し、端末ごとにログアウトできるようにすること</li>
+  <li>マイ情報のマイ統計（日付別利用回数・乗車券に基づく今月の予想交通費）を利用者本人に表示すること</li>
+  <li>슝 アプリで「このルートで出発」を押したとき、アプリが閉じていてもロック画面・ダイナミックアイランドの経路案内（現在の段階・この駅・次の駅）を更新して表示し、降りる駅の1つ手前の駅で音・振動でお知らせすること（第3節）</li>
+  <li>運営陣が指定した開発者会員がウェブの地図で乗車案内を使うときの位置・判定の記録を残し、到着予測の精度を改善すること（第2節）</li>
+  <li>地図ウェブへの訪問と主な機能の利用を統計として見て、サービスを改善すること（Google アナリティクス — 第3節・第6節）</li>
+</ul>
+<p>上記の目的以外には使わず、目的が変わる場合は事前にお知らせし、必要な同意を得ます。</p>
+<span class="basis">根拠：「個人情報保護法」第30条第1項第1号（処理の目的）、第15条（収集・利用）</span>
+
+<h2>2. 処理する項目と保有期間</h2>
+<table>
+  <tr><th>いつ</th><th>項目</th><th>保有期間</th></tr>
+  <tr><td>登録・ログイン（カカオ・Google・Apple のうち選んだもの）</td><td>ログインサービスの種類、そのサービスの会員番号、ニックネーム（カカオのニックネーム・Google の名前、Apple からは受け取らない — 利用者がマイ情報で変更可能）、登録時刻</td><td>退会するまで</td></tr>
+  <tr><td>ログインの維持</td><td>ログイン票（Cookie）のハッシュ値、作成時刻・終了時刻、端末の種類（ログイン時にブラウザが送る情報から「iPhone・Safari」のように OS とブラウザ名だけ — その情報の原文・バージョン・IP アドレスは保存しない）、最後に使った時刻（1時間単位でのみ更新）</td><td>30日またはログアウト（この端末・マイ情報から他の端末）・退会するまで</td></tr>
+  <tr><td>マイ統計（ログインしている間）</td><td>日付（韓国の日付）別・種類別の利用回数のみ — 슝 を開いた回数、経路検索の結果を受け取った回数、乗車券の裏面を見た回数。位置・検索語・出発地・到着地・時刻は保存しない</td><td>1年（1年を過ぎた日付の記録は毎日削除）または退会するまで</td></tr>
+  <tr><td>乗車券（自分で発券するときのみ）</td><td>乗車券の名前、出発地・到着地・（選んだ場合）経由地の場所名と座標（出発地または到着地を「現在地」に選ぶと、名前「現在地」とその瞬間の座標）、出発時刻、乗る日（曜日）、選んだ経路（乗る路線・バス番号・乗り降りする駅・停留所と時刻）、作成・変更時刻</td><td>退会するまで（利用者がいつでも修正・削除可能）</td></tr>
+  <tr><td>プロフィール写真（自分でアップロードするときのみ）</td><td>利用者が選んだ写真の中央を正方形に小さく縮小した画像（256×256・撮影場所などの写真情報は除いて受け取る）または選んだキャラクター</td><td>退会するまで（利用者がいつでも変更したり、デフォルトに戻したりできる）</td></tr>
+  <tr><td>乗車案内のテスト記録（ウェブの地図で運営陣が指定した開発者会員が乗車案内を使うときのみ・一般利用者は記録も送信もしない）</td><td>乗った路線・列車（バス）番号・駅名と開始・到着・出発・終了時刻、5秒に1点ずつの位置（緯度・経度・精度・速度・方向）、アプリの判定文字、開発者が押した「乗った・乗らなかった」、携帯電話の加速度センサーの値。会員番号は含めない。送信するまではこの端末（localStorage syung-dev-ride-log）に蓄積</td><td>サーバーで日付ごとに90日後に削除。会員番号がないため退会では別途削除されない。以前ログインなしで受け取っていたウェブの記録（端末番号単位）は現在はこれ以上受け取らず、同じく90日後に削除</td></tr>
+  <tr><td>ロック画面の経路案内（슝 アプリで「このルートで出発」を押したときのみ・ログイン不要）</td><td>アプリが作ったアクティビティ識別値、Apple が端末に発行したプッシュトークン、到着地の名前、経路（区間の種類・区間の順番・路線・バス番号・バスの方面・乗る場所と降りる場所の名前・通過する駅の番号・出発・到着時刻・歩く所要時間・待ち時間・徒歩案内の文・区間ごとに経路検索時に推定した列車番号）、現在の区間・段階・アプリが捉えた列車番号、降りる前のお知らせをオンにしたかどうか、最後に送った表示内容。リクエストした側の接続アドレス（IP）と預けた時刻は、一度に大量に預けることを防ぐために10分間の回数を数えることにのみ使う。会員番号・ニックネームと結びつけず、アプリが送る現在地は受け取らない</td><td>サーバーのメモリにのみ置き、ファイル・データベースには書き込まない。「預けてから6時間」と「到着予定の1時間後」のうち早い方が期限で、期限・到着時に Apple に終了を知らせることに成功した場合に削除（失敗した場合はすぐには削除せず次の順番で再送し、送信が20回連続で失敗するか Apple がトークンをもう使えないと応答した場合は破棄）。アプリが終了をリクエストすると（削除リクエストがサーバーに届いたとき）すぐに削除（その瞬間すでに送信中の表示1件は送られることがある）。アプリを削除した場合や終了リクエストが届かなかった場合、サーバーはそのことを知らず期限・失敗まで保持。接続アドレス・預けた時刻の記録は経路を削除しても残り、次に新しく預けるリクエストが来たときに10分を過ぎたものから削除される（その間新しいリクエストがなければサーバーを再起動するまで残ることがある）。サーバーを再起動するとすべて消える</td></tr>
+  <tr><td>位置共有リンク（ログインした会員が乗車案内で「位置共有」をオンにするときのみ）</td><td>リンク番号のハッシュ値（番号の原文は保存しない）、会員番号、預けた経路（到着地の名前・検索した場所から出発した場合はその場所の名前・区間の種類・路線・バス番号・乗り降りする駅・停留所・通過する駅・時刻）、現在の区間・段階・乗った列車番号、作成・終了予定・終了した時刻と終了した理由（到着・オフ・期限切れ・新しい共有）。現在地の座標は受け取らない</td><td>到着・オフ・作成から3時間のうち最も早いときに終了し、経路の内容を削除（到着で終了した場合、受け取る画面に表示する到着経路 — 乗った区間の路線・バス番号・乗り降りする駅・停留所・通過する駅の名前 — だけをサーバーのメモリに30分置いて削除・ファイル・データベースには書き込まない・サーバーを再起動すると消える）・残りの行（時刻・終了した理由）は1日後に削除・退会するとすぐに削除</td></tr>
+</table>
+<p>今月の予想交通費は、保存された乗車券（選んだ経路・乗る日）から表示するたびに計算し、別途保存しません。
+メールアドレス・電話番号・誕生日のような情報は受け取りません。経路検索に入力した出発地・到着地はサーバーに保存しません。場所検索は検索語と地図中心の座標をキーに結果をサーバーのメモリに置き、同じ検索に10分間再利用します（10分は再利用の時間であり、その後の項目は5千件を超えて消去されるか、サーバーを再起動するまでメモリに残ることがあります・ファイルには書き込みません）。ただしロック画面の経路案内を開始すると、上の表の値だけを上の表の保有期間の間サーバーのメモリに置きます。
+プッシュトークンはログやファイルに残しません。</p>
+<span class="basis">根拠：第30条第1項第2号（処理および保有期間）、第15条第2項（知らせる事項）</span>
+
+<h2>3. 第三者提供と処理の委託</h2>
+<p>会員情報（第2節）を第三者に提供しません。</p>
+<p><b>位置共有</b>：利用者が乗車案内で「位置共有」をオンにしてリンクを送ると、<b>リンクを持つ人は誰でも</b>（ログインなしで）以下を見ることができます — ニックネーム、出発場所の名前（検索した場所から出発したときのみ）、到着地の名前、現在 徒歩中・待機中・乗車中、乗った路線・列車（バス）番号、この駅・次の駅・残りの停車駅数、経路全体（通過した・現在の・残りの区間の路線・バス番号・乗り降りする駅・停留所・通過する駅）、到着予定時刻。現在地の座標は表示しません。共有はオンにするたびに確認画面で尋ね、到着・「共有をやめる」・3時間のうち最も早いときに終了します（到着すると30分間「到着」と通過した経路が表示されます）。受け取った人がリンクを再送することは 슝 には防げません。</p>
+<p>「チケットを切って共有」・「もう一度送る」は、決まった案内文とリンクを端末の共有画面に渡すだけで、슝 が別途送ることはありません。</p>
+<p>処理の委託：<span class="todo">[要確認：サーバーを預けたホスティング業者があれば業者名・委託業務]</span></p>
+<p>ログインは利用者が選んだサービス（カカオ・Google・Apple）の画面で、そのサービスに直接行います。슝 はそのサービスから上記第2節の会員番号・ニックネームだけを受け取ります。
+場所の検索語は結果を探すためにカカオのローカル検索に送り、キーワード検索では地図画面の中心座標（現在地ではない場合がある）も一緒に送ります（会員情報は一緒に送りません）。</p>
+<p><b>ロック画面の経路案内（Apple プッシュ通知サービス）</b>：슝 アプリで「このルートで出発」を押すと、슝 のサーバーが Apple プッシュ通知サービス（APNs、api.push.apple.com）に以下の内容を送ってロック画面・ダイナミックアイランドを更新し、これはインターネットを通じて国外で処理されることがあります。会員情報は一緒に送りません。</p>
+<table>
+  <tr><th>移転を受ける者</th><td>Apple Inc.</td></tr>
+  <tr><th>連絡先・移転の根拠</th><td><span class="todo">[要確認：Apple 側の個人情報の問い合わせ先と国外移転の法的根拠は 슝 が確認できていない]</span></td></tr>
+  <tr><th>移転される国</th><td>Apple がプッシュを処理するサーバーがある国（슝 は具体的な国を確認できていない — <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple プライバシーポリシー</a>参照）</td></tr>
+  <tr><th>項目</th><td>端末のプッシュトークン（Apple が送り先の端末を探す値）、ロック画面に表示する内容 — 現在の案内文（到着地・駅・停留所の名前・バス番号・バスの方面・徒歩案内の文が入ることがある）、段階、区間の順番、路線（バスは番号）、この駅・次の駅の名前、到着予定時刻、列車情報を受け取れていないかどうか、そして降りる前のお知らせの文（降りる駅・到着地・乗り換える路線やバス番号）</td></tr>
+  <tr><th>時期・方法</th><td>経路を預けるときと表示が変わるたび、到着または期限切れで終了するとき（終了の送信が失敗した場合は次の順番で再送）に暗号化されたインターネット接続（HTTP/2）で送信</td></tr>
+  <tr><th>目的</th><td>アプリが閉じていてもロック画面・ダイナミックアイランドの経路案内を更新し、降りる前にお知らせすること</td></tr>
+  <tr><th>保有期間</th><td><a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple プライバシーポリシー</a>に従う（슝 のサーバーが置く期間は第2節）</td></tr>
+  <tr><th>拒否する方法</th><td>「このルートで出発」を押さないか、iOS の設定でライブアクティビティをオフにすると、サーバーに預けない（アプリ内の乗車案内画面はそのまま使え、ロック画面・ダイナミックアイランドと降りる前のお知らせだけが使えない）。降りる前のお知らせはアプリのメニュー → 通知でオフにできる（それでもロック画面の表示は更新される）。拒否すると使えない機能：ロック画面・ダイナミックアイランドの経路案内と降りる前のお知らせ（地図・経路検索の画面はそのまま使える）。経路を終えるとアプリがサーバーに終了をリクエストし、リクエストが届くとそれ以上送らない（その瞬間すでに送信中の1件は送られることがある）</td></tr>
+</table>
+<p><b>訪問統計（Google アナリティクス）</b>：地図ウェブ（map.syung.novum-lab.com）を使うと、訪問統計のために以下の内容がインターネットを通じて Google に直接送信され、国外で処理されることがあります。슝 アプリ内の地図と開発用アドレスでは使いません。</p>
+<table>
+  <tr><th>移転を受ける者</th><td>Google LLC（連絡先：googlekrsupport@google.com · Privacy Matters c/o Google LLC, 1600 Amphitheatre Parkway, Mountain View, California 94043 USA）</td></tr>
+  <tr><th>移転される国</th><td>米国および Google またはその再委託先の施設がある国</td></tr>
+  <tr><th>項目</th><td>Cookie のランダムな識別値、ブラウザ・端末の情報、言語、IP アドレスから得たおおよその地域（Google の案内によると IP アドレスはログ記録・保存しない）、訪問したページのアドレス・タイトル、ページ内の活動、슝 が送る利用記録4種類 — 経路検索の結果を受け取った（値なし）・地図モードを変えた（モード名）・ログインした（ログインサービスの種類）・場所を出発地または到着地に選んだ（出発・到着の区別だけで、場所は送らない）</td></tr>
+  <tr><th>時期・方法</th><td>ページを開いたり上記の機能を使ったりするときに暗号化されたインターネット接続で送信</td></tr>
+  <tr><th>目的</th><td>訪問者数と機能の利用量の統計</td></tr>
+  <tr><th>保有期間</th><td>14か月</td></tr>
+  <tr><th>拒否する方法</th><td>第6節</td></tr>
+</table>
+<p>位置・駅名・検索語・出発地・到着地と会員番号・ニックネーム、位置共有リンクの番号（受け取る画面は番号を除いたアドレスのみ）は Google アナリティクスに送りません。</p>
+<span class="basis">根拠：第30条第1項第3号（第三者提供）・第4号（処理の委託）</span>
+
+<h2>4. 破棄の手続きと方法</h2>
+<p>ロック画面の経路案内に預けた経路は会員情報ではないため、退会では削除されません。アプリが終了をリクエストするか、期限・到着時に Apple に終了を知らせることに成功するとサーバーのメモリから削除し（第2節）、ファイル・バックアップには残りません。
+退会すると（カカオ側で連携を解除した場合や管理者が退会処理した場合も同じ）、その時点で会員情報・ログイン連携・ログイン維持記録（端末の種類を含む）・乗車券・日付別利用回数をデータベースから一度に削除し、アップロードしたプロフィール写真のファイルも削除します（失敗した場合は同じ整理処理が再び削除します）。
+写真を変更したりデフォルトに戻したりすると、以前の写真ファイルを削除します（削除に失敗した場合は1日1回のバックアップ前の整理処理が再び削除します）。終了したログイン維持記録は新しいログインのときに一緒に削除します。
+1年を過ぎた日付別利用回数は毎日1回削除します。
+他の法令に基づいて別途保管する個人情報はありません。</p>
+<p>バックアップ：障害に備えて会員データベースとアップロードしたプロフィール写真を1日1回同じサーバー内にバックアップし（サーバー運用アカウントのみ読み取り可能）、バックアップは名前の日付が14日より古くなると削除します。
+そのため、退会した情報はバックアップに最大14日残ったあと削除されます。
+管理者の措置記録（第8節 — 時刻・行ったこと・会員番号・理由）は会員を削除しても残り、1年を過ぎた行は次の管理記録を書くときに一緒に削除します（その間新しい記録がなければその後も残ることがあります）。</p>
+<span class="basis">根拠：第30条第1項第3号の2（破棄の手続き・方法）、第21条（個人情報の破棄）</span>
+
+<h2>5. 利用者の権利と行使方法</h2>
+<ul>
+  <li>閲覧：メニュー → マイ情報で保存されたニックネーム・プロフィール・ログイン中の端末・マイ統計を、メニュー → 乗車券で乗車券を見ることができます。
+    マイ情報 → アカウント → データをダウンロードで、会員情報・ログイン方法・ログイン中の端末・乗車券・日付別利用回数をファイル（JSON）1つで受け取ることができます。</li>
+  <li>訂正・削除：メニュー → マイ情報でニックネーム・プロフィール写真を、メニュー → 乗車券で乗車券を修正・削除できます。
+    マイ情報 → アカウントで他の端末のログインを1つずつ、またはすべて終了できます。</li>
+  <li>処理停止・同意の撤回：マイ情報 → 退会を押すと、会員として処理する情報（第2節の最初の5行）の処理を停止し、すべて削除します。位置情報の利用への同意（位置情報サービス利用規約第4節）は端末にのみ保存されているため退会では削除されず、メニューの「性能 · バッテリー」の「位置情報の同意を撤回」で削除します（ウェブ・アプリ共通）。ログインなしで預けたロック画面の経路案内は会員と結びつけていないため退会では削除されず、第2節の期間内に終了します。</li>
+  <li>その他の要請は第7節の連絡先に行うことができ、法定代理人を通じて行うこともできます。</li>
+</ul>
+<p>ログインサービス側の連携（例：カカオアカウントの「連携サービス」）は、そのサービスの設定で解除できます。</p>
+<span class="basis">根拠：第30条第1項第5号（権利・行使方法）、第35条（閲覧）、第36条（訂正・削除）、第37条（処理停止等）</span>
+
+<h2>6. 自動で収集する仕組み</h2>
+<table>
+  <tr><th>名前</th><th>内容</th><th>期間</th></tr>
+  <tr><td>syung_session（Cookie）</td><td>ログインの維持</td><td>30日・ログアウトすると削除</td></tr>
+  <tr><td>syung_login（Cookie）</td><td>ログイン中、リクエストが 슝 から始まったかを確認（偽造防止）</td><td>10分</td></tr>
+  <tr><td>_ga · _ga_&lt;ID&gt;（Google アナリティクスの Cookie・地図ウェブ）</td><td>訪問者と訪問を区別して統計を出す（第3節）</td><td>Google の既定値 2年</td></tr>
+  <tr><td>このタブの一時保存（sessionStorage）</td><td>乗車券の登録中にログインしに行って戻るとき、選んだ出発・到着・経路を引き継ぐため</td><td>戻ったとき・ログインをやめたとき・タブを閉じたときに削除、サーバーには送らない</td></tr>
+  <tr><td>この端末の保存（localStorage）</td><td>テーマ・地図の色・建物を先に建てる・省電力・文化イベント・混雑度のオンの選択、位置情報の利用に同意した日付（syung.location-consent）、開発者会員が乗車案内を使うときだけ送信前の記録（syung-dev-ride-log）</td><td>端末にのみ保存（記録はサーバーに送ると削除）。位置情報の同意はブラウザのサイトデータを消すと一緒に削除される</td></tr>
+</table>
+<p>syung_session・syung_login の Cookie はログインに必須です。ブラウザで Cookie をブロックするとログインは使えませんが、地図・経路検索はそのまま使えます。</p>
+<p>Google アナリティクスの Cookie は統計用で、슝 は広告機能（Google シグナル・広告のパーソナライズ）をオフにしています。ブラウザの設定で Cookie を削除またはブロックすると拒否でき、<a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google アナリティクス オプトアウト アドオン</a>でもブロックできます。ブロックしても地図・経路検索はそのまま使えます。</p>
+<p>ウェブサーバーのアクセス記録：<span class="todo">[要確認：ウェブサーバー（Caddy）がアクセス記録（IP アドレス・アドレス・時刻）を残すかどうか、残す場合は保管期間]</span></p>
+<span class="basis">根拠：第30条第1項第7号（自動収集装置の設置・運営および拒否）</span>
+
+<h2>7. 個人情報保護責任者</h2>
+<p>氏名・連絡先：<span class="todo">[要確認：氏名（または担当部署）・メールアドレス・電話番号]</span></p>
+<p>個人情報の侵害に関する申告・相談は、個人情報侵害申告センター（privacy.kisa.or.kr、局番なしで 118）、個人情報紛争調停委員会（www.kopico.go.kr、1833-6972）にも行うことができます。</p>
+<span class="basis">根拠：第30条第1項第6号、第31条（個人情報保護責任者の指定等）</span>
+
+<h2>8. 安全性確保の措置</h2>
+<ul>
+  <li>ロック画面の経路案内の預け入れはログインなしで受け付け、リクエストに 슝 が定めた固定ヘッダー（X-Requested-With）があるかだけを検査します（アプリから来たリクエストであることを保証するものではありません）。新たに受け付ける上限は同時に300件・1分に60件・アドレス1つにつき10分に10件で、プッシュトークンは記録しません。</li>
+  <li>ログイン維持票は元の値を保存せず、ハッシュ値だけを保存します。</li>
+  <li>Cookie は HttpOnly・Secure・SameSite=Lax で送り、情報を変更するリクエストは 슝 の画面から来たものだけを受け付けます。</li>
+  <li>会員データベースのファイルとプロフィール写真のファイルは、サーバー運用アカウントだけが読み書きできます（権限 0600）。슝 アプリのサーバーはリクエストの記録（ログ）を残しません（その前のウェブサーバーは第6節で要確認）。</li>
+  <li>プロフィール写真は推測できない名前で保存し、ログインした本人と管理者（削除前の確認 — 見るたびに記録）だけが見ることができます。</li>
+  <li>管理者が乗車券の場所を見たり、会員を強制ログアウト・退会処理したり、プロフィール写真を削除したり、ニックネームを初期化したりするときは理由を記入しなければならず、そのたびに時刻・行ったこと・会員番号・理由を記録します（管理者の接続アドレスは残しません。記録は会員を削除しても残り、1年を過ぎた行は次の管理記録を書くときに破棄します）。</li>
+</ul>
+<span class="basis">根拠：第29条（安全措置義務）</span>
+
+<h2>9. 変わるとき</h2>
+<p>このポリシーが変わる場合はこのページでお知らせします。<span class="todo">[要確認：事前に知らせる期間（例：施行7日前）]</span></p>
+<p>施行日：2026年11月1日</p>
+<span class="basis">根拠：第30条第2項（公開）</span>
+</main>
+<main lang="zh-Hans" data-title="슝 隐私政策（草案）">
+<p class="draft"><b>草案</b> — 尚未经运营者审核。黄色栏（待确认）填写完成后再发布。</p>
+<h1>슝 隐私政策</h1>
+<p>슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>，以下称“슝”）依据大韩民国《个人信息保护法》，告知用户个人信息的处理方式。
+不登录而使用地图 · 列车 · 公交 · 路线查询时，不收集会员信息。</p>
+
+<h2>1. 处理目的</h2>
+<ul>
+  <li>确认会员身份并保持登录</li>
+  <li>保存用户出票的乘车券（起点 · 终点 · 出发时间 · 乘车日 · 所选路线）并再次显示</li>
+  <li>在我的信息和菜单中显示用户设置的昵称和头像（如已上传）· 角色</li>
+  <li>在我的信息中显示已登录的设备，并可按设备退出登录</li>
+  <li>向用户本人显示我的信息中的我的统计（按日期统计的使用次数 · 基于乘车券的本月预计交通费）</li>
+  <li>在 슝 应用中点击“走这条路线”后，即使应用已关闭，也会更新锁屏 · 灵动岛上的路线导航（当前阶段 · 本站 · 下一站），并在下车站的前一站以声音 · 振动提醒（第3节）</li>
+  <li>记录运营团队指定的开发者会员在网页地图上使用乘车导航时的位置 · 判定记录，以改进到达预测的准确性（第2节）</li>
+  <li>以统计方式查看地图网页的访问和主要功能的使用情况，以改进服务（Google Analytics — 第3节 · 第6节）</li>
+</ul>
+<p>不会用于上述目的以外的用途，如目的变更，将事先告知并取得必要的同意。</p>
+<span class="basis">依据：《个人信息保护法》第30条第1款第1项（处理目的），第15条（收集 · 使用）</span>
+
+<h2>2. 处理的项目和保存期限</h2>
+<table>
+  <tr><th>何时</th><th>项目</th><th>保存期限</th></tr>
+  <tr><td>注册 · 登录（Kakao · Google · Apple 中所选的一种）</td><td>登录服务类型、该服务的会员编号、昵称（Kakao 昵称 · Google 名字，不从 Apple 获取 — 用户可在我的信息中修改）、注册时间</td><td>至注销为止</td></tr>
+  <tr><td>保持登录</td><td>登录凭证（Cookie）的哈希值、创建时间 · 结束时间、设备类型（仅从登录时浏览器发送的信息中提取如“iPhone · Safari”这样的操作系统和浏览器名称 — 不保存该信息原文 · 版本 · IP 地址）、最后使用时间（仅以1小时为单位更新）</td><td>30天或至退出登录（本设备 · 在我的信息中退出其他设备）· 注销为止</td></tr>
+  <tr><td>我的统计（登录期间）</td><td>仅按日期（韩国日期）· 按类型统计的使用次数 — 打开 슝 的次数、获取路线查询结果的次数、查看乘车券背面的次数。不保存位置 · 搜索词 · 起点 · 终点 · 时间</td><td>1年（超过1年的日期记录每天删除）或至注销为止</td></tr>
+  <tr><td>乘车券（仅在自己出票时）</td><td>乘车券名称，起点 · 终点 · （如有选择）途经点的地点名称和坐标（将起点或终点选为“我的位置”时，为名称“我的位置”及该时刻的坐标），出发时间，乘车日（星期），所选路线（乘坐的线路 · 公交号码 · 上下车的车站 · 站点及时间），创建 · 修改时间</td><td>至注销为止（用户可随时修改或删除）</td></tr>
+  <tr><td>头像（仅在自己上传时）</td><td>将用户所选照片的中央裁成正方形并缩小的图片（256×256 · 去除拍摄地点等照片信息后接收）或所选角色</td><td>至注销为止（用户可随时更换或恢复为默认）</td></tr>
+  <tr><td>乘车导航测试记录（仅在运营团队指定的开发者会员于网页地图上使用乘车导航时 · 普通用户既不记录也不发送）</td><td>所乘线路 · 列车（公交）编号 · 站名及开始 · 到达 · 出发 · 结束时间，每5秒一个点的位置（纬度 · 经度 · 精度 · 速度 · 方向），应用判定文字，开发者点击的“已上车 · 未上车”，手机加速度传感器数值。不含会员编号。发送之前累积在本设备（localStorage syung-dev-ride-log）中</td><td>在服务器上按日期90天后删除。由于没有会员编号，不会因注销而另行删除。以前未登录时接收的网页记录（以设备编号为单位）现在不再接收，并同样在90天后删除</td></tr>
+  <tr><td>锁屏导航（仅在 슝 应用中点击“走这条路线”时 · 无需登录）</td><td>应用生成的活动标识值、Apple 发给设备的推送令牌、目的地名称、路线（路段类型 · 路段顺序 · 线路 · 公交号码 · 公交方向 · 上车处和下车处名称 · 途经车站编号 · 出发 · 到达时间 · 步行所需时间 · 等待时间 · 步行导航文字 · 各路段在路线查询时推测的列车编号）、当前路段 · 阶段 · 应用锁定的列车编号、是否开启下车前提醒、最后发送的显示内容。请求方的访问地址（IP）和托付时间仅用于统计10分钟内的次数，以防止一次性大量托付。不与会员编号 · 昵称关联，也不接收应用发送的我的位置</td><td>仅保存在服务器内存中，不写入文件 · 数据库。以“托付后6小时”和“预计到达1小时后”中较早者为到期时间，在到期 · 到达时成功通知 Apple 结束后删除（若失败则不立即删除，而在下一轮重新发送；若连续发送失败20次或 Apple 表示令牌不能再使用，则丢弃）。应用请求结束时（删除请求到达服务器时）立即删除（此时正在发送的一条显示可能会发出）。如果应用已被删除或结束请求未能到达，服务器无从得知，会保留到到期 · 失败为止。访问地址 · 托付时间记录在路线删除后仍会保留，在下一次有新的托付请求时从超过10分钟的开始删除（如期间没有新请求，可能会保留到服务器重启为止）。服务器重启后全部消失</td></tr>
+  <tr><td>位置分享链接（仅在已登录会员于乘车导航中开启“位置分享”时）</td><td>链接编号的哈希值（不保存编号原文）、会员编号、托付的路线（目的地名称 · 如从搜索的地点出发则为该地点名称 · 路段类型 · 线路 · 公交号码 · 上下车的车站 · 站点 · 途经车站 · 时间）、当前路段 · 阶段 · 所乘列车编号、创建 · 预定结束 · 实际结束时间及结束原因（到达 · 关闭 · 到期 · 新的分享）。不接收我的位置坐标</td><td>在到达 · 关闭 · 创建后3小时中最早的时刻结束并删除路线内容（如因到达而结束，仅将接收界面上显示的到达路线 — 所乘路段的线路 · 公交号码 · 上下车的车站 · 站点 · 途经车站名称 — 在服务器内存中保存30分钟后删除 · 不写入文件 · 数据库 · 服务器重启后消失）· 剩余的行（时间 · 结束原因）在一天后删除 · 注销时立即删除</td></tr>
+</table>
+<p>本月预计交通费在每次查看时根据已保存的乘车券（所选路线 · 乘车日）计算，不另行保存。
+不收集电子邮箱 · 电话号码 · 生日等信息。路线查询中输入的起点 · 终点不保存在服务器上。地点搜索以搜索词和地图中心坐标为键将结果保存在服务器内存中，并在10分钟内对相同搜索重复使用（10分钟为重复使用时间，之后的条目可能在内存中保留到超过5千条被清空或服务器重启为止 · 不写入文件）。但开始锁屏导航后，仅将上表中的值在上表的保存期限内保存在服务器内存中。
+推送令牌不会留在日志或文件中。</p>
+<span class="basis">依据：第30条第1款第2项（处理及保存期限），第15条第2款（应告知事项）</span>
+
+<h2>3. 向第三方提供及委托处理</h2>
+<p>不向第三方提供会员信息（第2节）。</p>
+<p><b>位置分享</b>：用户在乘车导航中开启“位置分享”并发送链接后，<b>任何持有链接的人</b>（无需登录）都可以看到以下内容 — 昵称、出发地点名称（仅在从搜索的地点出发时）、目的地名称、当前是步行中 · 等待中 · 乘车中、所乘线路 · 列车（公交）编号、本站 · 下一站 · 剩余站数、整条路线（已经过 · 当前 · 剩余路段的线路 · 公交号码 · 上下车的车站 · 站点 · 途经车站）、预计到达时间。不显示我的位置坐标。每次开启分享时都会通过确认窗口询问，并在到达 · “停止分享” · 3小时中最早的时刻结束（到达后30分钟内显示“已到达”和已经过的路线）。슝 无法阻止收到链接的人再次转发。</p>
+<p>“出票并分享” · “重新发送”只是将固定的引导文字和链接交给设备的分享窗口，슝 不会另行发送。</p>
+<p>委托处理：<span class="todo">[待确认：如有托管服务器的主机服务商，则写明服务商名称 · 委托业务]</span></p>
+<p>登录是在用户所选服务（Kakao · Google · Apple）的界面上直接向该服务进行。슝 仅从该服务获取上述第2节中的会员编号 · 昵称。
+地点搜索词会发送到 Kakao 本地搜索以查找结果，关键词搜索时还会一并发送地图画面中心坐标（可能不是我的位置）（不会一并发送会员信息）。</p>
+<p><b>锁屏导航（Apple 推送通知服务）</b>：在 슝 应用中点击“走这条路线”后，슝 服务器会将以下内容发送到 Apple 推送通知服务（APNs，api.push.apple.com）以更新锁屏 · 灵动岛，这可能会通过互联网在境外处理。不会一并发送会员信息。</p>
+<table>
+  <tr><th>接收转移者</th><td>Apple Inc.</td></tr>
+  <tr><th>联系方式 · 转移依据</th><td><span class="todo">[待确认：슝 未能确认 Apple 方面的个人信息咨询渠道及境外转移的法律依据]</span></td></tr>
+  <tr><th>转移至的国家</th><td>Apple 处理推送的服务器所在的国家（슝 未能确认具体国家 — 参见 <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 隐私政策</a>）</td></tr>
+  <tr><th>项目</th><td>设备的推送令牌（Apple 用于查找发送目标设备的值）、锁屏上显示的内容 — 当前引导文字（可能包含目的地 · 车站 · 站点名称 · 公交号码 · 公交方向 · 步行导航文字）、阶段、路段顺序、线路（公交为号码）、本站 · 下一站名称、预计到达时间、是否未能获取列车信息，以及下车前提醒文字（下车站 · 目的地 · 换乘的线路或公交号码）</td></tr>
+  <tr><th>时间 · 方式</th><td>在托付路线时、每次显示变化时、因到达或到期而结束时（结束发送失败时在下一轮重新发送），通过加密的互联网连接（HTTP/2）发送</td></tr>
+  <tr><th>目的</th><td>即使应用已关闭也更新锁屏 · 灵动岛路线导航，并在下车前提醒</td></tr>
+  <tr><th>保存期限</th><td>依照 <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 隐私政策</a>（슝 服务器保存的期限见第2节）</td></tr>
+  <tr><th>拒绝方式</th><td>不点击“走这条路线”，或在 iOS 设置中关闭实时活动，则不会托付给服务器（应用内的乘车导航界面仍可照常使用，只是无法使用锁屏 · 灵动岛和下车前提醒）。下车前提醒可在应用菜单 → 通知中关闭（锁屏显示仍会更新）。拒绝后无法使用的功能：锁屏 · 灵动岛路线导航和下车前提醒（地图 · 路线查询界面仍可照常使用）。结束路线时应用会向服务器请求结束，请求到达后不再发送（此时正在发送的一条可能会发出）</td></tr>
+</table>
+<p><b>访问统计（Google Analytics）</b>：使用地图网页（map.syung.novum-lab.com）时，为进行访问统计，以下内容会通过互联网直接发送给 Google，并可能在境外处理。슝 应用内的地图和开发用地址不使用。</p>
+<table>
+  <tr><th>接收转移者</th><td>Google LLC（联系方式：googlekrsupport@google.com · Privacy Matters c/o Google LLC, 1600 Amphitheatre Parkway, Mountain View, California 94043 USA）</td></tr>
+  <tr><th>转移至的国家</th><td>美国以及 Google 或其次级处理者设有设施的国家</td></tr>
+  <tr><th>项目</th><td>Cookie 中的随机标识值、浏览器 · 设备信息、语言、根据 IP 地址得出的大致地区（据 Google 说明，IP 地址不会被记录 · 保存）、访问页面的地址 · 标题、页面内的活动、슝 发送的四种使用记录 — 获取了路线查询结果（无值）· 切换了地图模式（模式名称）· 登录了（登录服务类型）· 将地点选为起点或终点（仅区分起点 · 终点，不发送地点）</td></tr>
+  <tr><th>时间 · 方式</th><td>打开页面或使用上述功能时，通过加密的互联网连接发送</td></tr>
+  <tr><th>目的</th><td>访问人数和功能使用量的统计</td></tr>
+  <tr><th>保存期限</th><td>14个月</td></tr>
+  <tr><th>拒绝方式</th><td>第6节</td></tr>
+</table>
+<p>位置 · 站名 · 搜索词 · 起点 · 终点以及会员编号 · 昵称、位置分享链接编号（接收界面仅发送去除编号后的地址）不会发送给 Google Analytics。</p>
+<span class="basis">依据：第30条第1款第3项（向第三方提供）· 第4项（委托处理）</span>
+
+<h2>4. 销毁程序和方法</h2>
+<p>托付给锁屏导航的路线不属于会员信息，不会因注销而删除。当应用请求结束，或在到期 · 到达时成功通知 Apple 结束后，会从服务器内存中删除（第2节），不会留在文件 · 备份中。
+注销后（在 Kakao 一方解除关联或管理员进行注销处理的情况相同），会立即从数据库中一次性删除会员信息 · 登录关联 · 登录保持记录（包括设备类型）· 乘车券 · 按日期统计的使用次数，并删除上传的头像文件（如失败，同样的清理会再次删除）。
+更换照片或恢复为默认时，会删除之前的照片文件（如删除失败，每天一次的备份前清理会再次删除）。已结束的登录保持记录会在新登录时一并删除。
+超过1年的按日期统计的使用次数每天删除一次。
+没有依据其他法律另行保存的个人信息。</p>
+<p>备份：为防备故障，每天一次在同一服务器内备份会员数据库和上传的头像（仅服务器运营账号可读取），名称中的日期超过14天的备份会被删除。
+因此，注销的信息最多在备份中保留14天后删除。
+管理员处理记录（第8节 — 时间 · 所做操作 · 会员编号 · 理由）在删除会员后仍会保留，超过1年的行会在写入下一条管理记录时一并删除（如期间没有新记录，可能会保留更久）。</p>
+<span class="basis">依据：第30条第1款第3项之2（销毁程序 · 方法），第21条（个人信息的销毁）</span>
+
+<h2>5. 用户的权利及行使方式</h2>
+<ul>
+  <li>查阅：可在菜单 → 我的信息中查看已保存的昵称 · 个人资料 · 已登录的设备 · 我的统计，在菜单 → 乘车券中查看乘车券。
+    通过我的信息 → 账号 → 下载我的数据，可以将会员信息 · 登录方式 · 已登录的设备 · 乘车券 · 按日期统计的使用次数作为一个文件（JSON）下载。</li>
+  <li>更正 · 删除：可在菜单 → 我的信息中修改或删除昵称 · 头像，在菜单 → 乘车券中修改或删除乘车券。
+    可在我的信息 → 账号中逐个或全部结束其他设备的登录。</li>
+  <li>停止处理 · 撤回同意：点击我的信息 → 注销账号，将停止处理作为会员处理的信息（第2节前五行）并全部删除。位置使用同意（位置服务条款第4节）仅保存在设备上，不会因注销而删除，可通过菜单“性能 · 电量”中的“撤回位置授权”删除（网页 · 应用相同）。未登录时托付的锁屏导航不与会员关联，不会因注销而删除，会在第2节的期限内结束。</li>
+  <li>其他请求可通过第7节的联系方式提出，也可通过法定代理人提出。</li>
+</ul>
+<p>登录服务一方的关联（例如 Kakao 账号的“已关联服务”）可在该服务的设置中解除。</p>
+<span class="basis">依据：第30条第1款第5项（权利 · 行使方式），第35条（查阅），第36条（更正 · 删除），第37条（停止处理等）</span>
+
+<h2>6. 自动收集的装置</h2>
+<table>
+  <tr><th>名称</th><th>用途</th><th>期限</th></tr>
+  <tr><td>syung_session（Cookie）</td><td>保持登录</td><td>30天 · 退出登录时删除</td></tr>
+  <tr><td>syung_login（Cookie）</td><td>登录过程中确认请求是否从 슝 发起（防止伪造）</td><td>10分钟</td></tr>
+  <tr><td>_ga · _ga_&lt;ID&gt;（Google Analytics Cookie · 地图网页）</td><td>区分访问者和访问以进行统计（第3节）</td><td>Google 默认值2年</td></tr>
+  <tr><td>本标签页临时存储（sessionStorage）</td><td>在登记乘车券过程中去登录再回来时，接续所选的起点 · 终点 · 路线</td><td>返回时 · 放弃登录时 · 关闭标签页时删除，不发送到服务器</td></tr>
+  <tr><td>本设备存储（localStorage）</td><td>主题 · 地图颜色 · 预先建造建筑 · 省电 · 文化活动 · 拥挤度开启的选择、位置使用同意日期（syung.location-consent）、仅在开发者会员使用乘车导航时发送前的记录（syung-dev-ride-log）</td><td>仅保存在设备上（记录发送到服务器后删除）。清除浏览器的网站数据时，位置同意也会一并删除</td></tr>
+</table>
+<p>syung_session · syung_login Cookie 是登录所必需的。在浏览器中阻止 Cookie 后无法使用登录，但地图 · 路线查询仍可照常使用。</p>
+<p>Google Analytics Cookie 用于统计，슝 已关闭广告功能（Google 信号 · 广告个性化）。可在浏览器设置中清除或阻止 Cookie 来拒绝，也可通过 <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google Analytics 停用浏览器插件</a>阻止。即使阻止，地图 · 路线查询仍可照常使用。</p>
+<p>网页服务器访问记录：<span class="todo">[待确认：网页服务器（Caddy）是否保留访问记录（IP 地址 · 地址 · 时间），如保留则写明保存期限]</span></p>
+<span class="basis">依据：第30条第1款第7项（自动收集装置的设置 · 运营及拒绝）</span>
+
+<h2>7. 个人信息保护负责人</h2>
+<p>姓名 · 联系方式：<span class="todo">[待确认：姓名（或负责部门）· 电子邮箱 · 电话号码]</span></p>
+<p>有关个人信息侵害的举报 · 咨询，也可向个人信息侵害举报中心（privacy.kisa.or.kr，直拨 118）、个人信息纠纷调解委员会（www.kopico.go.kr，1833-6972）提出。</p>
+<span class="basis">依据：第30条第1款第6项，第31条（个人信息保护负责人的指定等）</span>
+
+<h2>8. 安全保障措施</h2>
+<ul>
+  <li>锁屏导航的托付无需登录即可接收，仅检查请求中是否带有 슝 规定的固定请求头（X-Requested-With）（并不能保证请求来自应用）。新接收的上限为同时300个 · 每分钟60个 · 每个地址每10分钟10个，不记录推送令牌。</li>
+  <li>登录保持凭证不保存原始值，只保存哈希值。</li>
+  <li>Cookie 以 HttpOnly · Secure · SameSite=Lax 发送，更改信息的请求只接受来自 슝 界面的请求。</li>
+  <li>会员数据库文件和头像文件只有服务器运营账号可以读写（权限 0600）。슝 应用服务器不保留请求记录（日志）（其前面的网页服务器待第6节确认）。</li>
+  <li>头像以无法推测的名称保存，只有已登录的本人和管理员（撤下前确认 — 每次查看都会记录）可以查看。</li>
+  <li>管理员查看乘车券地点、对会员进行强制退出登录 · 注销处理、撤下头像或重置昵称时必须写明理由，并且每次都会记录时间 · 所做操作 · 会员编号 · 理由（不保留管理员的访问地址。记录在删除会员后仍会保留，超过1年的行会在写入下一条管理记录时销毁）。</li>
+</ul>
+<span class="basis">依据：第29条（安全措施义务）</span>
+
+<h2>9. 变更时</h2>
+<p>本政策变更时将在本页面通知。<span class="todo">[待确认：事先通知的期限（例：生效前7天）]</span></p>
+<p>生效日期：2026年11月1日</p>
+<span class="basis">依据：第30条第2款（公开）</span>
+</main>
+<main lang="zh-Hant" data-title="슝 隱私權政策（草案）">
+<p class="draft"><b>草案</b> — 尚未經營運者審閱。黃色欄位（待確認）填寫完成後再發布。</p>
+<h1>슝 隱私權政策</h1>
+<p>슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>，以下稱「슝」）依據大韓民國《個人資訊保護法》，告知使用者個人資料的處理方式。
+不登入而使用地圖 · 列車 · 公車 · 路線查詢時，不收集會員資料。</p>
+
+<h2>1. 處理目的</h2>
+<ul>
+  <li>確認會員身分並保持登入</li>
+  <li>儲存使用者出票的乘車券（起點 · 終點 · 出發時間 · 搭乘日 · 所選路線）並再次顯示</li>
+  <li>在我的資訊和選單中顯示使用者設定的暱稱和大頭貼（如已上傳）· 角色</li>
+  <li>在我的資訊中顯示已登入的裝置，並可按裝置登出</li>
+  <li>向使用者本人顯示我的資訊中的我的統計（按日期統計的使用次數 · 依乘車券計算的本月預估交通費）</li>
+  <li>在 슝 App 中點選「走這條路線」後，即使 App 已關閉，也會更新鎖定畫面 · 動態島上的路線導航（目前階段 · 本站 · 下一站），並在下車站的前一站以聲音 · 震動提醒（第3節）</li>
+  <li>記錄營運團隊指定的開發者會員在網頁地圖上使用乘車導航時的位置 · 判定紀錄，以改善到達預測的準確度（第2節）</li>
+  <li>以統計方式查看地圖網頁的造訪和主要功能的使用情況，以改善服務（Google Analytics — 第3節 · 第6節）</li>
+</ul>
+<p>不會用於上述目的以外的用途，如目的變更，將事先告知並取得必要的同意。</p>
+<span class="basis">依據：《個人資訊保護法》第30條第1項第1款（處理目的），第15條（收集 · 利用）</span>
+
+<h2>2. 處理的項目和保存期間</h2>
+<table>
+  <tr><th>何時</th><th>項目</th><th>保存期間</th></tr>
+  <tr><td>註冊 · 登入（Kakao · Google · Apple 中所選的一種）</td><td>登入服務類型、該服務的會員編號、暱稱（Kakao 暱稱 · Google 名字，不從 Apple 取得 — 使用者可在我的資訊中修改）、註冊時間</td><td>至刪除帳號為止</td></tr>
+  <tr><td>保持登入</td><td>登入憑證（Cookie）的雜湊值、建立時間 · 結束時間、裝置類型（僅從登入時瀏覽器傳送的資訊中擷取如「iPhone · Safari」這樣的作業系統和瀏覽器名稱 — 不儲存該資訊原文 · 版本 · IP 位址）、最後使用時間（僅以1小時為單位更新）</td><td>30天或至登出（此裝置 · 在我的資訊中登出其他裝置）· 刪除帳號為止</td></tr>
+  <tr><td>我的統計（登入期間）</td><td>僅按日期（韓國日期）· 按類型統計的使用次數 — 開啟 슝 的次數、取得路線查詢結果的次數、查看乘車券背面的次數。不儲存位置 · 搜尋字詞 · 起點 · 終點 · 時間</td><td>1年（超過1年的日期紀錄每天刪除）或至刪除帳號為止</td></tr>
+  <tr><td>乘車券（僅在自己出票時）</td><td>乘車券名稱，起點 · 終點 · （如有選擇）途經點的地點名稱和座標（將起點或終點選為「我的位置」時，為名稱「我的位置」及該時刻的座標），出發時間，搭乘日（星期），所選路線（搭乘的路線 · 公車號碼 · 上下車的車站 · 站牌及時間），建立 · 修改時間</td><td>至刪除帳號為止（使用者可隨時修改或刪除）</td></tr>
+  <tr><td>大頭貼（僅在自己上傳時）</td><td>將使用者所選照片的中央裁成正方形並縮小的圖片（256×256 · 去除拍攝地點等照片資訊後接收）或所選角色</td><td>至刪除帳號為止（使用者可隨時更換或恢復為預設）</td></tr>
+  <tr><td>乘車導航測試紀錄（僅在營運團隊指定的開發者會員於網頁地圖上使用乘車導航時 · 一般使用者既不記錄也不傳送）</td><td>所搭路線 · 列車（公車）編號 · 站名及開始 · 到達 · 出發 · 結束時間，每5秒一個點的位置（緯度 · 經度 · 精確度 · 速度 · 方向），App 判定文字，開發者點選的「已上車 · 未上車」，手機加速度感測器數值。不含會員編號。傳送之前累積在此裝置（localStorage syung-dev-ride-log）中</td><td>在伺服器上按日期90天後刪除。由於沒有會員編號，不會因刪除帳號而另行刪除。以前未登入時接收的網頁紀錄（以裝置編號為單位）現在不再接收，並同樣在90天後刪除</td></tr>
+  <tr><td>鎖定畫面導航（僅在 슝 App 中點選「走這條路線」時 · 不需登入）</td><td>App 產生的活動識別值、Apple 發給裝置的推播權杖、目的地名稱、路線（路段類型 · 路段順序 · 路線 · 公車號碼 · 公車方向 · 上車處和下車處名稱 · 途經車站編號 · 出發 · 到達時間 · 步行所需時間 · 等候時間 · 步行導航文字 · 各路段在路線查詢時推測的列車編號）、目前路段 · 階段 · App 鎖定的列車編號、是否開啟下車前提醒、最後傳送的顯示內容。請求方的連線位址（IP）和託付時間僅用於統計10分鐘內的次數，以防止一次大量託付。不與會員編號 · 暱稱關聯，也不接收 App 傳送的我的位置</td><td>僅保存在伺服器記憶體中，不寫入檔案 · 資料庫。以「託付後6小時」和「預計到達1小時後」中較早者為到期時間，在到期 · 到達時成功通知 Apple 結束後刪除（若失敗則不立即刪除，而在下一輪重新傳送；若連續傳送失敗20次或 Apple 表示權杖不能再使用，則捨棄）。App 請求結束時（刪除請求到達伺服器時）立即刪除（此時正在傳送的一則顯示可能會送出）。如果 App 已被刪除或結束請求未能到達，伺服器無從得知，會保留到到期 · 失敗為止。連線位址 · 託付時間紀錄在路線刪除後仍會保留，在下一次有新的託付請求時從超過10分鐘的開始刪除（如期間沒有新請求，可能會保留到伺服器重新啟動為止）。伺服器重新啟動後全部消失</td></tr>
+  <tr><td>位置分享連結（僅在已登入會員於乘車導航中開啟「位置分享」時）</td><td>連結編號的雜湊值（不儲存編號原文）、會員編號、託付的路線（目的地名稱 · 如從搜尋的地點出發則為該地點名稱 · 路段類型 · 路線 · 公車號碼 · 上下車的車站 · 站牌 · 途經車站 · 時間）、目前路段 · 階段 · 所搭列車編號、建立 · 預定結束 · 實際結束時間及結束原因（到達 · 關閉 · 到期 · 新的分享）。不接收我的位置座標</td><td>在到達 · 關閉 · 建立後3小時中最早的時刻結束並刪除路線內容（如因到達而結束，僅將接收畫面上顯示的到達路線 — 所搭路段的路線 · 公車號碼 · 上下車的車站 · 站牌 · 途經車站名稱 — 在伺服器記憶體中保存30分鐘後刪除 · 不寫入檔案 · 資料庫 · 伺服器重新啟動後消失）· 剩餘的列（時間 · 結束原因）在一天後刪除 · 刪除帳號時立即刪除</td></tr>
+</table>
+<p>本月預估交通費在每次查看時依據已儲存的乘車券（所選路線 · 搭乘日）計算，不另行儲存。
+不收集電子郵件 · 電話號碼 · 生日等資訊。路線查詢中輸入的起點 · 終點不儲存在伺服器上。地點搜尋以搜尋字詞和地圖中心座標為鍵將結果保存在伺服器記憶體中，並在10分鐘內對相同搜尋重複使用（10分鐘為重複使用時間，之後的項目可能在記憶體中保留到超過5千筆被清空或伺服器重新啟動為止 · 不寫入檔案）。但開始鎖定畫面導航後，僅將上表中的值在上表的保存期間內保存在伺服器記憶體中。
+推播權杖不會留在日誌或檔案中。</p>
+<span class="basis">依據：第30條第1項第2款（處理及保存期間），第15條第2項（應告知事項）</span>
+
+<h2>3. 向第三方提供及委託處理</h2>
+<p>不向第三方提供會員資料（第2節）。</p>
+<p><b>位置分享</b>：使用者在乘車導航中開啟「位置分享」並傳送連結後，<b>任何持有連結的人</b>（不需登入）都可以看到以下內容 — 暱稱、出發地點名稱（僅在從搜尋的地點出發時）、目的地名稱、目前是步行中 · 等候中 · 搭乘中、所搭路線 · 列車（公車）編號、本站 · 下一站 · 剩餘站數、整條路線（已經過 · 目前 · 剩餘路段的路線 · 公車號碼 · 上下車的車站 · 站牌 · 途經車站）、預計到達時間。不顯示我的位置座標。每次開啟分享時都會透過確認視窗詢問，並在到達 · 「停止分享」 · 3小時中最早的時刻結束（到達後30分鐘內顯示「已到達」和已經過的路線）。슝 無法阻止收到連結的人再次轉傳。</p>
+<p>「出票並分享」 · 「重新傳送」只是將固定的引導文字和連結交給裝置的分享視窗，슝 不會另行傳送。</p>
+<p>委託處理：<span class="todo">[待確認：如有託管伺服器的主機服務商，則寫明服務商名稱 · 委託業務]</span></p>
+<p>登入是在使用者所選服務（Kakao · Google · Apple）的畫面上直接向該服務進行。슝 僅從該服務取得上述第2節中的會員編號 · 暱稱。
+地點搜尋字詞會傳送到 Kakao 在地搜尋以尋找結果，關鍵字搜尋時還會一併傳送地圖畫面中心座標（可能不是我的位置）（不會一併傳送會員資料）。</p>
+<p><b>鎖定畫面導航（Apple 推播通知服務）</b>：在 슝 App 中點選「走這條路線」後，슝 伺服器會將以下內容傳送到 Apple 推播通知服務（APNs，api.push.apple.com）以更新鎖定畫面 · 動態島，這可能會透過網際網路在境外處理。不會一併傳送會員資料。</p>
+<table>
+  <tr><th>接收移轉者</th><td>Apple Inc.</td></tr>
+  <tr><th>聯絡方式 · 移轉依據</th><td><span class="todo">[待確認：슝 未能確認 Apple 方面的個人資料諮詢管道及境外移轉的法律依據]</span></td></tr>
+  <tr><th>移轉至的國家</th><td>Apple 處理推播的伺服器所在的國家（슝 未能確認具體國家 — 參見 <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 隱私權政策</a>）</td></tr>
+  <tr><th>項目</th><td>裝置的推播權杖（Apple 用於尋找傳送目標裝置的值）、鎖定畫面上顯示的內容 — 目前引導文字（可能包含目的地 · 車站 · 站牌名稱 · 公車號碼 · 公車方向 · 步行導航文字）、階段、路段順序、路線（公車為號碼）、本站 · 下一站名稱、預計到達時間、是否未能取得列車資訊，以及下車前提醒文字（下車站 · 目的地 · 轉乘的路線或公車號碼）</td></tr>
+  <tr><th>時間 · 方式</th><td>在託付路線時、每次顯示變化時、因到達或到期而結束時（結束傳送失敗時在下一輪重新傳送），透過加密的網際網路連線（HTTP/2）傳送</td></tr>
+  <tr><th>目的</th><td>即使 App 已關閉也更新鎖定畫面 · 動態島路線導航，並在下車前提醒</td></tr>
+  <tr><th>保存期間</th><td>依照 <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 隱私權政策</a>（슝 伺服器保存的期間見第2節）</td></tr>
+  <tr><th>拒絕方式</th><td>不點選「走這條路線」，或在 iOS 設定中關閉即時動態，則不會託付給伺服器（App 內的乘車導航畫面仍可照常使用，只是無法使用鎖定畫面 · 動態島和下車前提醒）。下車前提醒可在 App 選單 → 通知中關閉（鎖定畫面顯示仍會更新）。拒絕後無法使用的功能：鎖定畫面 · 動態島路線導航和下車前提醒（地圖 · 路線查詢畫面仍可照常使用）。結束路線時 App 會向伺服器請求結束，請求到達後不再傳送（此時正在傳送的一則可能會送出）</td></tr>
+</table>
+<p><b>造訪統計（Google Analytics）</b>：使用地圖網頁（map.syung.novum-lab.com）時，為進行造訪統計，以下內容會透過網際網路直接傳送給 Google，並可能在境外處理。슝 App 內的地圖和開發用位址不使用。</p>
+<table>
+  <tr><th>接收移轉者</th><td>Google LLC（聯絡方式：googlekrsupport@google.com · Privacy Matters c/o Google LLC, 1600 Amphitheatre Parkway, Mountain View, California 94043 USA）</td></tr>
+  <tr><th>移轉至的國家</th><td>美國以及 Google 或其次級處理者設有設施的國家</td></tr>
+  <tr><th>項目</th><td>Cookie 中的隨機識別值、瀏覽器 · 裝置資訊、語言、依據 IP 位址得出的大致地區（據 Google 說明，IP 位址不會被記錄 · 儲存）、造訪頁面的位址 · 標題、頁面內的活動、슝 傳送的四種使用紀錄 — 取得了路線查詢結果（無值）· 切換了地圖模式（模式名稱）· 登入了（登入服務類型）· 將地點選為起點或終點（僅區分起點 · 終點，不傳送地點）</td></tr>
+  <tr><th>時間 · 方式</th><td>開啟頁面或使用上述功能時，透過加密的網際網路連線傳送</td></tr>
+  <tr><th>目的</th><td>造訪人數和功能使用量的統計</td></tr>
+  <tr><th>保存期間</th><td>14個月</td></tr>
+  <tr><th>拒絕方式</th><td>第6節</td></tr>
+</table>
+<p>位置 · 站名 · 搜尋字詞 · 起點 · 終點以及會員編號 · 暱稱、位置分享連結編號（接收畫面僅傳送去除編號後的位址）不會傳送給 Google Analytics。</p>
+<span class="basis">依據：第30條第1項第3款（向第三方提供）· 第4款（委託處理）</span>
+
+<h2>4. 銷毀程序和方法</h2>
+<p>託付給鎖定畫面導航的路線不屬於會員資料，不會因刪除帳號而刪除。當 App 請求結束，或在到期 · 到達時成功通知 Apple 結束後，會從伺服器記憶體中刪除（第2節），不會留在檔案 · 備份中。
+刪除帳號後（在 Kakao 一方解除連結或管理員進行刪除帳號處理的情況相同），會立即從資料庫中一次刪除會員資料 · 登入連結 · 登入保持紀錄（包括裝置類型）· 乘車券 · 按日期統計的使用次數，並刪除上傳的大頭貼檔案（如失敗，同樣的清理會再次刪除）。
+更換照片或恢復為預設時，會刪除之前的照片檔案（如刪除失敗，每天一次的備份前清理會再次刪除）。已結束的登入保持紀錄會在新登入時一併刪除。
+超過1年的按日期統計的使用次數每天刪除一次。
+沒有依據其他法令另行保存的個人資料。</p>
+<p>備份：為防備故障，每天一次在同一伺服器內備份會員資料庫和上傳的大頭貼（僅伺服器營運帳號可讀取），名稱中的日期超過14天的備份會被刪除。
+因此，刪除帳號的資料最多在備份中保留14天後刪除。
+管理員處置紀錄（第8節 — 時間 · 所做操作 · 會員編號 · 理由）在刪除會員後仍會保留，超過1年的列會在寫入下一筆管理紀錄時一併刪除（如期間沒有新紀錄，可能會保留更久）。</p>
+<span class="basis">依據：第30條第1項第3款之2（銷毀程序 · 方法），第21條（個人資料的銷毀）</span>
+
+<h2>5. 使用者的權利及行使方式</h2>
+<ul>
+  <li>查閱：可在選單 → 我的資訊中查看已儲存的暱稱 · 個人檔案 · 已登入的裝置 · 我的統計，在選單 → 乘車券中查看乘車券。
+    透過我的資訊 → 帳號 → 下載我的資料，可以將會員資料 · 登入方式 · 已登入的裝置 · 乘車券 · 按日期統計的使用次數作為一個檔案（JSON）下載。</li>
+  <li>更正 · 刪除：可在選單 → 我的資訊中修改或刪除暱稱 · 大頭貼，在選單 → 乘車券中修改或刪除乘車券。
+    可在我的資訊 → 帳號中逐一或全部結束其他裝置的登入。</li>
+  <li>停止處理 · 撤回同意：點選我的資訊 → 刪除帳號，將停止處理作為會員處理的資料（第2節前五列）並全部刪除。位置使用同意（定位服務條款第4節）僅儲存在裝置上，不會因刪除帳號而刪除，可透過選單「效能 · 電量」中的「撤回位置授權」刪除（網頁 · App 相同）。未登入時託付的鎖定畫面導航不與會員關聯，不會因刪除帳號而刪除，會在第2節的期間內結束。</li>
+  <li>其他請求可透過第7節的聯絡方式提出，也可透過法定代理人提出。</li>
+</ul>
+<p>登入服務一方的連結（例如 Kakao 帳號的「已連結的服務」）可在該服務的設定中解除。</p>
+<span class="basis">依據：第30條第1項第5款（權利 · 行使方式），第35條（查閱），第36條（更正 · 刪除），第37條（停止處理等）</span>
+
+<h2>6. 自動收集的裝置</h2>
+<table>
+  <tr><th>名稱</th><th>用途</th><th>期間</th></tr>
+  <tr><td>syung_session（Cookie）</td><td>保持登入</td><td>30天 · 登出時刪除</td></tr>
+  <tr><td>syung_login（Cookie）</td><td>登入過程中確認請求是否從 슝 發起（防止偽造）</td><td>10分鐘</td></tr>
+  <tr><td>_ga · _ga_&lt;ID&gt;（Google Analytics Cookie · 地圖網頁）</td><td>區分造訪者和造訪以進行統計（第3節）</td><td>Google 預設值2年</td></tr>
+  <tr><td>此分頁暫存（sessionStorage）</td><td>在登記乘車券過程中去登入再回來時，接續所選的起點 · 終點 · 路線</td><td>返回時 · 放棄登入時 · 關閉分頁時刪除，不傳送到伺服器</td></tr>
+  <tr><td>此裝置儲存（localStorage）</td><td>主題 · 地圖顏色 · 預先建造建築 · 省電 · 文化活動 · 擁擠度開啟的選擇、位置使用同意日期（syung.location-consent）、僅在開發者會員使用乘車導航時傳送前的紀錄（syung-dev-ride-log）</td><td>僅儲存在裝置上（紀錄傳送到伺服器後刪除）。清除瀏覽器的網站資料時，位置同意也會一併刪除</td></tr>
+</table>
+<p>syung_session · syung_login Cookie 是登入所必需的。在瀏覽器中封鎖 Cookie 後無法使用登入，但地圖 · 路線查詢仍可照常使用。</p>
+<p>Google Analytics Cookie 用於統計，슝 已關閉廣告功能（Google 信號 · 廣告個人化）。可在瀏覽器設定中清除或封鎖 Cookie 來拒絕，也可透過 <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google Analytics 停用瀏覽器外掛程式</a>封鎖。即使封鎖，地圖 · 路線查詢仍可照常使用。</p>
+<p>網頁伺服器存取紀錄：<span class="todo">[待確認：網頁伺服器（Caddy）是否保留存取紀錄（IP 位址 · 位址 · 時間），如保留則寫明保存期間]</span></p>
+<span class="basis">依據：第30條第1項第7款（自動收集裝置的設置 · 營運及拒絕）</span>
+
+<h2>7. 個人資料保護負責人</h2>
+<p>姓名 · 聯絡方式：<span class="todo">[待確認：姓名（或負責部門）· 電子郵件 · 電話號碼]</span></p>
+<p>有關個人資料侵害的檢舉 · 諮詢，也可向個人資料侵害檢舉中心（privacy.kisa.or.kr，直撥 118）、個人資料糾紛調解委員會（www.kopico.go.kr，1833-6972）提出。</p>
+<span class="basis">依據：第30條第1項第6款，第31條（個人資料保護負責人的指定等）</span>
+
+<h2>8. 安全維護措施</h2>
+<ul>
+  <li>鎖定畫面導航的託付不需登入即可接收，僅檢查請求中是否帶有 슝 規定的固定標頭（X-Requested-With）（並不能保證請求來自 App）。新接收的上限為同時300個 · 每分鐘60個 · 每個位址每10分鐘10個，不記錄推播權杖。</li>
+  <li>登入保持憑證不儲存原始值，只儲存雜湊值。</li>
+  <li>Cookie 以 HttpOnly · Secure · SameSite=Lax 傳送，變更資料的請求只接受來自 슝 畫面的請求。</li>
+  <li>會員資料庫檔案和大頭貼檔案只有伺服器營運帳號可以讀寫（權限 0600）。슝 App 伺服器不保留請求紀錄（日誌）（其前方的網頁伺服器待第6節確認）。</li>
+  <li>大頭貼以無法推測的名稱儲存，只有已登入的本人和管理員（移除前確認 — 每次查看都會記錄）可以查看。</li>
+  <li>管理員查看乘車券地點、對會員進行強制登出 · 刪除帳號處理、移除大頭貼或重設暱稱時必須寫明理由，並且每次都會記錄時間 · 所做操作 · 會員編號 · 理由（不保留管理員的連線位址。紀錄在刪除會員後仍會保留，超過1年的列會在寫入下一筆管理紀錄時銷毀）。</li>
+</ul>
+<span class="basis">依據：第29條（安全措施義務）</span>
+
+<h2>9. 變更時</h2>
+<p>本政策變更時將在本頁面通知。<span class="todo">[待確認：事先通知的期間（例：生效前7天）]</span></p>
+<p>生效日期：2026年11月1日</p>
+<span class="basis">依據：第30條第2項（公開）</span>
 </main>
 </body>
 </html>
