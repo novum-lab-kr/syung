@@ -1,10 +1,11 @@
+import { tr } from "../i18n/index.mjs";
 // web/lib/course.mts
 var KIND_LABEL = {
-	event: "행사",
-	sight: "명소",
-	culture: "문화시설",
-	cafe: "카페",
-	food: "음식점"
+	event: tr("행사"),
+	sight: tr("명소"),
+	culture: tr("문화시설"),
+	cafe: tr("카페"),
+	food: tr("음식점")
 };
 var MAX_PLACES = 3;
 function safeLink(raw) {
@@ -16,7 +17,7 @@ function kindText(place) {
 	return KIND_LABEL[place.kind] ?? "";
 }
 function feeText(event) {
-	if (event.free) return "무료";
+	if (event.free) return tr("무료");
 	return event.fee;
 }
 function eventText(event) {
@@ -32,7 +33,7 @@ function courseView(body) {
 	const places = body.places.filter((place) => place.kind === "event" && place.name.trim()).slice(0, MAX_PLACES).map((place) => ({
 		name: place.name.trim(),
 		kind: kindText(place),
-		walk: place.walkMin ? `걸어서 ${place.walkMin}분` : "",
+		walk: place.walkMin ? tr("걸어서 {n}분", { n: place.walkMin }) : "",
 		event: eventText(place.event),
 		link: safeLink(place.link),
 		image: safeLink(place.event?.image ?? "")

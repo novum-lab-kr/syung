@@ -1,3 +1,4 @@
+import { tr } from "../../i18n/index.mjs";
 import { SEOUL_KEEP } from "../starcraft/style.mjs";
 import { GREECE_DELTA } from "./greece.mjs";
 import { NETHERLANDS_DELTA } from "./netherlands.mjs";
@@ -14,7 +15,7 @@ var withModels = (pack, kind) => ({
 var GREECE = {
 	id: "greece",
 	from: "simcity",
-	label: "그리스",
+	label: tr("그리스"),
 	settings: { city: {
 		zoomOutBasic: false,
 		heritage: false,
@@ -24,7 +25,7 @@ var GREECE = {
 var NETHERLANDS = {
 	id: "netherlands",
 	from: "simcity",
-	label: "네덜란드",
+	label: tr("네덜란드"),
 	settings: { city: {
 		zoomOutBasic: false,
 		heritage: false,
@@ -34,7 +35,7 @@ var NETHERLANDS = {
 var PARIS = {
 	id: "paris",
 	from: "simcity",
-	label: "파리",
+	label: tr("파리"),
 	settings: { city: {
 		zoomOutBasic: false,
 		heritage: false,
@@ -44,7 +45,7 @@ var PARIS = {
 var EGYPT = {
 	id: "egypt",
 	from: "simcity",
-	label: "이집트",
+	label: tr("이집트"),
 	settings: { city: {
 		zoomOutBasic: false,
 		heritage: false,

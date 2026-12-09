@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { eventText, safeLink } from "../lib/course.mjs";
 // web/map/events.mts
 var EVENTS_URL = "/api/course/events";
@@ -68,27 +69,27 @@ function eventLabel(name) {
 var EVENT_KINDS = [
 	{
 		id: "all",
-		name: "전체"
+		name: tr("전체")
 	},
 	{
 		id: "exhibit",
-		name: "전시"
+		name: tr("전시")
 	},
 	{
 		id: "program",
-		name: "체험"
+		name: tr("체험")
 	},
 	{
 		id: "stage",
-		name: "공연"
+		name: tr("공연")
 	},
 	{
 		id: "film",
-		name: "영화"
+		name: tr("영화")
 	},
 	{
 		id: "festival",
-		name: "축제"
+		name: tr("축제")
 	}
 ];
 var KIND_OF = {
@@ -110,7 +111,7 @@ function eventKind(category) {
 }
 var EVENT_LOOK = {
 	exhibit: {
-		name: "전시",
+		name: tr("전시"),
 		color: "#7048e8",
 		icon: [{ d: "M4 5h16v14H4z" }, {
 			d: "M4 18l5.5-6 4 4 2.5-2.5 4 4.5z",
@@ -118,12 +119,12 @@ var EVENT_LOOK = {
 		}]
 	},
 	program: {
-		name: "체험",
+		name: tr("체험"),
 		color: "#0c9a7a",
 		icon: [{ d: "M15 4l5 5L9 20H4v-5z" }, { d: "M12.5 6.5l5 5" }]
 	},
 	stage: {
-		name: "공연",
+		name: tr("공연"),
 		color: DOT,
 		icon: [{ d: "M9 17V6l11-2.5v11" }, {
 			d: "M9 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 14.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
@@ -131,7 +132,7 @@ var EVENT_LOOK = {
 		}]
 	},
 	film: {
-		name: "영화",
+		name: tr("영화"),
 		color: "#2f5bd3",
 		icon: [{ d: "M3.5 5.5h17v13h-17z" }, {
 			d: "M10 8.8v6.4l5.2-3.2z",
@@ -139,7 +140,7 @@ var EVENT_LOOK = {
 		}]
 	},
 	festival: {
-		name: "축제",
+		name: tr("축제"),
 		color: "#e8590c",
 		icon: [{ d: "M6 21V3.5" }, {
 			d: "M6 4h13l-3.5 4.5L19 13H6z",
@@ -147,7 +148,7 @@ var EVENT_LOOK = {
 		}]
 	},
 	etc: {
-		name: "기타",
+		name: tr("기타"),
 		color: "#6b7280",
 		icon: [{
 			d: "m12 2.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z",
@@ -211,7 +212,7 @@ function eventModalView(event) {
 		kind: event.category.trim(),
 		venue: event.venue.trim(),
 		date: event.date.trim(),
-		fee: event.free ? "무료" : event.fee.trim(),
+		fee: event.free ? tr("무료") : event.fee.trim(),
 		link: safeLink(event.link),
 		image: safeLink(event.image)
 	};

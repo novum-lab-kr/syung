@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 // web/bus/sheet_view.tsx
@@ -71,7 +72,7 @@ function Hero({ hero }) {
 			}),
 			hero.onMap && /* @__PURE__ */ a("span", {
 				class: "bus-hero-on",
-				children: "지도에 표시 중"
+				children: tr("지도에 표시 중")
 			})
 		]
 	}) : /* @__PURE__ */ a("span", {
@@ -87,7 +88,7 @@ function Hero({ hero }) {
 			class: "bus-hero-now",
 			children: [/* @__PURE__ */ a("span", {
 				class: "bus-hero-soon",
-				children: "곧 도착"
+				children: tr("곧 도착")
 			}), hero.next && /* @__PURE__ */ a("span", {
 				class: "bus-hero-next",
 				children: hero.next
@@ -138,14 +139,14 @@ function RowTime({ row }) {
 		class: "bus-row-time",
 		children: /* @__PURE__ */ a("span", {
 			class: "bus-away",
-			children: "도착 정보 없음"
+			children: tr("도착 정보 없음")
 		})
 	});
 	if (time.kind === "soon") return /* @__PURE__ */ a("span", {
 		class: "bus-row-time",
 		children: /* @__PURE__ */ a("span", {
 			class: "bus-soon",
-			children: "곧 도착"
+			children: tr("곧 도착")
 		})
 	});
 	if (time.kind === "away") return /* @__PURE__ */ a("span", {
@@ -186,7 +187,7 @@ function Row({ row }) {
 		"aria-pressed": row.pressed,
 		children: [inner, /* @__PURE__ */ a("span", {
 			class: "bus-sr",
-			children: ", 곧 올 버스 따라가기"
+			children: tr(", 곧 올 버스 따라가기")
 		})]
 	}) : /* @__PURE__ */ a("div", {
 		class: "bus-row",
@@ -221,7 +222,7 @@ function StopSheet({ view }) {
 					type: "button",
 					class: refresh.loading ? "bus-refresh is-loading" : "bus-refresh",
 					"data-bus-refresh": "",
-					"aria-label": refresh.clock ? `도착 정보 새로 받기 · ${refresh.clock} 기준` : "도착 정보 새로 받기",
+					"aria-label": refresh.clock ? tr("도착 정보 새로 받기 · {time} 기준", { time: refresh.clock }) : tr("도착 정보 새로 받기"),
 					children: [/* @__PURE__ */ a("span", { children: refresh.clock }), REFRESH_ICON]
 				})]
 			}),
@@ -237,7 +238,7 @@ function StopSheet({ view }) {
 			}),
 			view.mock && /* @__PURE__ */ a("p", {
 				class: "bus-detail-note",
-				children: "예시 데이터 · 실제 운행 정보 아님"
+				children: tr("예시 데이터 · 실제 운행 정보 아님")
 			}),
 			view.hero && /* @__PURE__ */ a(Hero, { hero: view.hero }),
 			/* @__PURE__ */ a("div", {
@@ -246,7 +247,7 @@ function StopSheet({ view }) {
 			}),
 			view.ended.length > 0 && /* @__PURE__ */ a("div", {
 				class: "bus-ended",
-				children: [/* @__PURE__ */ a("span", { children: "운행 종료" }), view.ended.map((item) => item.live ? /* @__PURE__ */ a("button", {
+				children: [/* @__PURE__ */ a("span", { children: tr("운행 종료") }), view.ended.map((item) => item.live ? /* @__PURE__ */ a("button", {
 					type: "button",
 					"data-bus-route": item.routeId,
 					"aria-pressed": item.pressed,
@@ -264,13 +265,13 @@ function RouteSheet({ view }) {
 				class: "bus-type",
 				style: `--bus-color:${view.typeColor}`,
 				children: view.typeName
-			}), ` ${view.name}번`]
+			}), ` ${tr("{line}번", { line: view.name })}`]
 		}),
 		view.grid && /* @__PURE__ */ a("dl", {
 			class: "bus-detail-grid",
 			children: [
-				/* @__PURE__ */ a("dt", { children: "다음 정류장" }),
-				/* @__PURE__ */ a("dd", { children: [view.grid.next, view.grid.onPath && /* @__PURE__ */ a("small", { children: "경로 기준" })] }),
+				/* @__PURE__ */ a("dt", { children: tr("다음 정류장") }),
+				/* @__PURE__ */ a("dd", { children: [view.grid.next, view.grid.onPath && /* @__PURE__ */ a("small", { children: tr("경로 기준") })] }),
 				/* @__PURE__ */ a("dt", { children: view.grid.clockLabel }),
 				/* @__PURE__ */ a("dd", { children: view.grid.time })
 			]
@@ -281,7 +282,7 @@ function RouteSheet({ view }) {
 		}),
 		view.approx && /* @__PURE__ */ a("p", {
 			class: "bus-detail-note",
-			children: "정류장을 연결한 근사 경로예요."
+			children: tr("정류장을 연결한 근사 경로예요.")
 		})
 	] });
 }

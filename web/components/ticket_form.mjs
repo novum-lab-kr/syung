@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { TicketFront } from "./ticket_card.mjs";
@@ -30,14 +31,14 @@ function TicketForm({ preview, places, time, days, routeHTML, routeEmpty, routeN
 			/* @__PURE__ */ a("label", {
 				class: "tf-l",
 				for: "ticketName",
-				children: "승차권 이름"
+				children: tr("승차권 이름")
 			}),
 			/* @__PURE__ */ a("div", {
 				class: "tf-in",
 				children: [/* @__PURE__ */ a("input", {
 					id: "ticketName",
 					maxlength: 12,
-					placeholder: "이름 넣기",
+					placeholder: tr("이름 넣기"),
 					enterkeyhint: "done",
 					value: name,
 					onInput: (event) => onName?.(event.currentTarget.value)
@@ -59,7 +60,7 @@ function TicketForm({ preview, places, time, days, routeHTML, routeEmpty, routeN
 			/* @__PURE__ */ a("span", {
 				id: "ticketRouteLabel",
 				class: "tf-l",
-				children: "경로"
+				children: tr("경로")
 			}),
 			/* @__PURE__ */ a("button", {
 				id: "ticketRoute",
@@ -78,7 +79,7 @@ function TicketForm({ preview, places, time, days, routeHTML, routeEmpty, routeN
 				id: "ticketSave",
 				type: "submit",
 				disabled: saveDisabled,
-				children: sending ? "발권하는 중…" : "발권하기"
+				children: sending ? tr("발권하는 중…") : tr("발권하기")
 			}),
 			/* @__PURE__ */ a("button", {
 				id: "ticketDelete",
@@ -86,7 +87,7 @@ function TicketForm({ preview, places, time, days, routeHTML, routeEmpty, routeN
 				type: "button",
 				hidden: deleteHidden,
 				onClick: () => onDelete?.(),
-				children: deleteArmed ? "한 번 더 누르면 지워요" : "이 승차권 지우기"
+				children: deleteArmed ? tr("한 번 더 누르면 지워요") : tr("이 승차권 지우기")
 			})
 		]
 	})] });

@@ -1,3 +1,4 @@
+import { lang, lineName, liveText, locale, stationName, towardText, tr, withLang } from "../i18n/index.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
 import { courseView } from "../lib/course.mjs";
 import { clearPanel, drawStationSheet } from "./station_sheet.mjs";
@@ -26,7 +27,7 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 	function riderState(plan) {
 		if (trainPose(plan).moving === false && plan.hold != null) {
 			const i = plan.cum.findIndex((c) => Math.abs(c - plan.hold) < 1e-9);
-			if (i >= 0) return `${plan.seq[i].name}역에 정차 중`;
+			if (i >= 0) return tr("{station}역에 정차 중", { station: stationName(plan.seq[i].name) });
 		}
 		let el = age(plan.t.receivedAt) + plan.lead, ph = plan.phases[plan.phases.length - 1];
 		for (const x of plan.phases) {
@@ -36,27 +37,34 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 			}
 			el -= x.dur;
 		}
-		if (ph.dur === Infinity) return `${ph.to.name}역에 있어요`;
-		const left = Math.max(0, ph.dur - el), when = left < 60 ? `${Math.round(left / 10) * 10}초` : `${Math.round(left / 60)}분`;
-		if (ph.k0 === ph.k1) return `${ph.k0 === 0 ? ph.from.name : ph.to.name}역에 정차 중`;
-		return left < 10 ? `${ph.from.name} → ${ph.to.name} · 곧 도착` : `${ph.from.name} → ${ph.to.name} · 약 ${when} 뒤 도착`;
+		if (ph.dur === Infinity) return tr("{station}역에 있어요", { station: stationName(ph.to.name) });
+		const left = Math.max(0, ph.dur - el), when = left < 60 ? tr("{n}초", { n: Math.round(left / 10) * 10 }) : tr("{n}분", { n: Math.round(left / 60) });
+		if (ph.k0 === ph.k1) return tr("{station}역에 정차 중", { station: stationName(ph.k0 === 0 ? ph.from.name : ph.to.name) });
+		return left < 10 ? tr("{from} → {to} · 곧 도착", {
+			from: stationName(ph.from.name),
+			to: stationName(ph.to.name)
+		}) : tr("{from} → {to} · 약 {when} 뒤 도착", {
+			from: stationName(ph.from.name),
+			to: stationName(ph.to.name),
+			when
+		});
 	}
 	function trainView(plan, ride) {
 		const t = plan.t;
 		return {
 			color: String(colors[t.line]),
-			line: String(t.line),
+			line: lineName(String(t.line)),
 			trainNo: String(t.trainNo),
 			express: !!t.express,
 			last: !!t.last,
-			dest: destLabel(t) || "행선지 정보 없음",
+			dest: destLabel(t) || tr("행선지 정보 없음"),
 			now: riderState(plan),
 			ride,
 			raw: rawFeed(t)
 		};
 	}
 	function rawFeed(t) {
-		const kst = (v) => v ? new Date(v).toLocaleTimeString("ko-KR", {
+		const kst = (v) => v ? new Date(v).toLocaleTimeString(locale(), {
 			timeZone: "Asia/Seoul",
 			hour12: false
 		}) : "-";
@@ -71,14 +79,14 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 		};
 	}
 	const trainNow = (plan) => ({
-		dest: destLabel(plan.t) || "행선지 정보 없음",
+		dest: destLabel(plan.t) || tr("행선지 정보 없음"),
 		now: riderState(plan),
 		raw: rawFeed(plan.t)
 	});
 	function showTrainPopup(plan) {
 		const first = trainView(plan, canRide() ? {
 			seatsHTML: seatPickerHTML(plan.cars, rideRows(plan), rider.seat),
-			goLabel: `${seatLabel(rider.seat)}에 타기`
+			goLabel: tr("{seat}에 타기", { seat: seatLabel(rider.seat) })
 		} : null), token = openSheetView((body) => {
 			drawTrainSheet(body, first);
 			return () => clearPanel(body);
@@ -91,7 +99,7 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 			if (!pl) return;
 			drawTrainSheet(sheetBody, {
 				...first,
-				dest: destLabel(pl.t) || "행선지 정보 없음",
+				dest: destLabel(pl.t) || tr("행선지 정보 없음"),
 				now: riderState(pl),
 				raw: rawFeed(pl.t)
 			});
@@ -126,11 +134,11 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 	liveNotice.setAttribute("role", "status");
 	document.head.insertAdjacentHTML("beforeend", `<style>${LIVE_NOTICE_CSS}</style>`);
 	function updateLiveNotice(msg) {
-		if (!msg && live.feed.fetchedAt && live.feed.on && Date.now() - new Date(live.feed.fetchedAt).getTime() > 18e4) msg = `실시간 정보가 ${new Date(live.feed.fetchedAt).toLocaleTimeString("ko-KR", {
+		if (!msg && live.feed.fetchedAt && live.feed.on && Date.now() - new Date(live.feed.fetchedAt).getTime() > 18e4) msg = tr("실시간 정보가 {time} 이후 갱신되지 않았어요.", { time: new Date(live.feed.fetchedAt).toLocaleTimeString(locale(), {
 			hour: "2-digit",
 			minute: "2-digit",
 			timeZone: "Asia/Seoul"
-		})} 이후 갱신되지 않았어요.`;
+		}) });
 		liveNotice.textContent = msg || "";
 		liveNotice.hidden = !msg || !live.feed.on;
 	}
@@ -138,9 +146,17 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 	function arrivalText(a) {
 		if (a.eta > 0) {
 			const left = Math.max(0, a.eta - age(a.receivedAt));
-			return left < 60 ? "곧 도착" : `${Math.floor(left / 60)}분 후`;
+			return left < 60 ? tr("곧 도착") : tr("{n}분 후", { n: Math.floor(left / 60) });
+		}
+		if (lang() !== "ko") {
+			const shown = liveText(a.message);
+			if (shown !== a.message) return shown;
 		}
 		return a.message.replace(/\[(\d+)\]번째 전역/, "$1번째 전역") || "-";
+	}
+	function arrivingNow(a) {
+		if (a.eta > 0) return a.eta - age(a.receivedAt) < 60;
+		return /도착|진입/.test(a.message) && !/전역/.test(a.message);
 	}
 	function arrivalRank(a) {
 		if (a.eta > 0) return Math.max(0, a.eta - age(a.receivedAt));
@@ -169,15 +185,16 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 		return [...groups.keys()].sort((x, y) => lines.indexOf(x.split("|")[0]) - lines.indexOf(y.split("|")[0]) || x.localeCompare(y, "ko")).map((k) => {
 			const [line, dir] = k.split("|"), list = groups.get(k).sort((a, b) => arrivalRank(a) - arrivalRank(b)).slice(0, 2);
 			return {
-				line,
-				direction: dir,
-				toward: (list[0].heading.split("-")[1] || "").trim(),
+				line: lineName(line),
+				direction: liveText(dir),
+				toward: towardText((list[0].heading.split("-")[1] || "").trim()),
 				color: colors[line] || "#52646a",
 				rows: list.map((a) => ({
 					text: arrivalText(a),
-					destination: a.destination,
+					destination: stationName(a.destination),
 					express: a.express,
-					last: a.last
+					last: a.last,
+					now: arrivingNow(a)
 				}))
 			};
 		});
@@ -190,9 +207,9 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 		sheetUI.sheetStation = st;
 		let course = null;
 		const view = (state) => ({
-			name: st.name,
+			name: stationName(st.name),
 			chips: st.lines.map((x) => ({
-				name: x.name,
+				name: lineName(x.name),
 				color: colors[x.name] || "#52646a"
 			})),
 			exits: exitItems(st),
@@ -202,7 +219,7 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 		});
 		const ready = (d) => ({
 			kind: "ready",
-			time: new Date(d.fetchedAt).toLocaleTimeString("ko-KR", {
+			time: new Date(d.fetchedAt).toLocaleTimeString(locale(), {
 				hour: "2-digit",
 				minute: "2-digit",
 				timeZone: "Asia/Seoul"
@@ -212,14 +229,14 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 		const failed = { kind: "failed" };
 		const seq = ++stationSeq;
 		let d = null, err = false;
-		const settled = fetch(serverUrl(`./api/live?arrivals=${encodeURIComponent(st.name.replace(/\([^)]*\)/g, ""))}`), { cache: "no-store" }).then(async (r) => {
+		const settled = fetch(serverUrl(`./api/live?arrivals=${encodeURIComponent(st.name.replace(/\([^)]*\)/g, ""))}`), withLang({ cache: "no-store" })).then(async (r) => {
 			const x = await r.json();
 			if (!r.ok || !x.ok) throw Error();
 			d = x;
 		}, () => {
 			err = true;
 		});
-		const courseAsk = fetch(serverUrl(`./api/course?station=${st.id}`), { cache: "no-store" }).then(async (r) => {
+		const courseAsk = fetch(serverUrl(`./api/course?station=${st.id}`), withLang({ cache: "no-store" })).then(async (r) => {
 			if (r.ok) course = courseView(await r.json());
 		}, () => {});
 		await Promise.race([settled, new Promise((r) => setTimeout(r, 700))]);

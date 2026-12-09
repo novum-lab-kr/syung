@@ -1,9 +1,10 @@
+import { tr } from "../../i18n/index.mjs";
 import { JOSEON_DELTA } from "./style.mjs";
 // web/modes/joseon/index.mts
 var joseon_default = {
 	id: "joseon",
 	from: "simcity",
-	label: "조선",
+	label: tr("조선"),
 	settings: {
 		city: {
 			zoomOutBasic: false,

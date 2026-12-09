@@ -1,3 +1,4 @@
+import { tr, trPieces, withLang } from "../i18n/index.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
 // web/map/sky_weather.mts
 var W = 320;
@@ -5,48 +6,48 @@ var H = 110;
 var SEOUL = [37.5665, 126.978];
 var WEATHER_CACHE_MS = 6e5;
 var SKY_NAME = {
-	clear: "맑음",
-	cloudy: "구름 많음",
-	overcast: "흐림"
+	clear: tr("맑음"),
+	cloudy: tr("구름 많음"),
+	overcast: tr("흐림")
 };
 var PRECIP_NAME = {
 	none: "",
-	rain: "비",
-	rain_snow: "진눈깨비",
-	snow: "눈",
-	drizzle: "빗방울",
-	sleet_drizzle: "진눈깨비",
-	flurry: "눈날림"
+	rain: tr("비"),
+	rain_snow: tr("진눈깨비"),
+	snow: tr("눈"),
+	drizzle: tr("빗방울"),
+	sleet_drizzle: tr("진눈깨비"),
+	flurry: tr("눈날림")
 };
 var f = (value) => value.toFixed(1);
 function weatherLabel(w) {
 	const parts = [PRECIP_NAME[w.precip] || SKY_NAME[w.sky]];
-	if (w.lightning) parts.unshift("낙뢰");
-	if (w.tempC !== null) parts.push(`${Math.round(w.tempC)}도`);
+	if (w.lightning) parts.unshift(tr("낙뢰"));
+	if (w.tempC !== null) parts.push(tr("{n}도", { n: Math.round(w.tempC) }));
 	return parts.join(" ");
 }
 var COLD_C = 5;
 var HOT_C = 30;
 var SKY_SAID = {
-	clear: "맑아요",
-	cloudy: "구름이 많아요",
-	overcast: "흐려요"
+	clear: tr("맑아요"),
+	cloudy: tr("구름이 많아요"),
+	overcast: tr("흐려요")
 };
 var PRECIP_SAID = {
 	none: "",
-	rain: "비가 와요",
-	rain_snow: "진눈깨비가 와요",
-	snow: "눈이 와요",
-	drizzle: "빗방울이 떨어져요",
-	sleet_drizzle: "진눈깨비가 와요",
-	flurry: "눈이 날려요"
+	rain: tr("비가 와요"),
+	rain_snow: tr("진눈깨비가 와요"),
+	snow: tr("눈이 와요"),
+	drizzle: tr("빗방울이 떨어져요"),
+	sleet_drizzle: tr("진눈깨비가 와요"),
+	flurry: tr("눈이 날려요")
 };
 function weatherTip(w) {
-	if (w.lightning) return "조심해서 가요!";
-	if (w.precip === "snow" || w.precip === "flurry") return "미끄러우니 조심해요!";
-	if (w.precip !== "none") return "우산 챙겨요!";
-	if (w.tempC !== null && w.tempC <= COLD_C) return "외투 꼭 잠가요!";
-	return w.tempC !== null && w.tempC >= HOT_C ? "물 챙겨요!" : null;
+	if (w.lightning) return tr("조심해서 가요!");
+	if (w.precip === "snow" || w.precip === "flurry") return tr("미끄러우니 조심해요!");
+	if (w.precip !== "none") return tr("우산 챙겨요!");
+	if (w.tempC !== null && w.tempC <= COLD_C) return tr("외투 꼭 잠가요!");
+	return w.tempC !== null && w.tempC >= HOT_C ? tr("물 챙겨요!") : null;
 }
 function weatherIcon(w) {
 	if (w.lightning) return "bolt";
@@ -55,21 +56,18 @@ function weatherIcon(w) {
 	return w.sky === "clear" ? "sun" : "cloud";
 }
 function weatherSaid(w) {
-	if (w.lightning) return "천둥 번개가 쳐요";
-	if (w.precip === "rain" && w.rainMm >= 10) return "비가 많이 와요";
+	if (w.lightning) return tr("천둥 번개가 쳐요");
+	if (w.precip === "rain" && w.rainMm >= 10) return tr("비가 많이 와요");
 	return PRECIP_SAID[w.precip] || SKY_SAID[w.sky];
 }
 function tempSaid(tempC) {
 	if (tempC === null) return [];
 	const degrees = Math.round(tempC);
-	return [
-		", ",
-		{
-			text: degrees < 0 ? `영하 ${-degrees}도` : `${degrees}도`,
-			mark: "bold"
-		},
-		"예요"
-	];
+	const temp = {
+		text: degrees < 0 ? tr("영하 {n}도", { n: -degrees }) : tr("{n}도", { n: degrees }),
+		mark: "bold"
+	};
+	return trPieces(", {temp}예요", {}, { temp });
 }
 var weatherTalk = (w) => ({
 	icon: weatherIcon(w),
@@ -256,7 +254,7 @@ async function fetchWeather(here) {
 	if (cache && cache.key === key && Date.now() - cache.at < 6e5) return cache.weather;
 	let weather = null;
 	try {
-		const response = await fetch(serverUrl(`./api/weather?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`), { cache: "no-store" });
+		const response = await fetch(serverUrl(`./api/weather?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`), withLang({ cache: "no-store" }));
 		if (response.ok) weather = readReply(await response.json());
 	} catch {}
 	cache = {

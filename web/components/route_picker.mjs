@@ -1,4 +1,5 @@
-import { routeTrack } from "../lib/journey-ui.mjs";
+import { tr } from "../i18n/index.mjs";
+import { routeTrack, tagText } from "../lib/journey-ui.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { StepList } from "./step_list.mjs";
@@ -9,7 +10,7 @@ import { RouteHead } from "./route_head.mjs";
 import { SaveButton } from "./save_button.mjs";
 // web/components/route_picker.tsx
 function planHTML(plan, colors) {
-	return `<i class="rt-radio" aria-hidden="true"></i><span class="rt-b"><span class="jp-top"><strong class="jp-min"><small>약 </small>${plan.minutes}<small>분</small></strong>${plan.tag ? `<span class="jp-tag">${esc(plan.tag)}</span>` : ""}</span>${routeTrack(plan, colors, 250)}</span>`;
+	return `<i class="rt-radio" aria-hidden="true"></i><span class="rt-b"><span class="jp-top"><strong class="jp-min"><small>${tr("약")} </small>${plan.minutes}<small>${tr("분")}</small></strong>${plan.tag ? `<span class="jp-tag">${esc(tagText(plan.tag))}</span>` : ""}</span>${routeTrack(plan, colors, 250)}</span>`;
 }
 function RoutePicker({ when, from, to, filter, rows, colors, message, loading, onKind, onPlan, onSteps, onPick }) {
 	return /* @__PURE__ */ a(M, { children: [
@@ -21,7 +22,7 @@ function RoutePicker({ when, from, to, filter, rows, colors, message, loading, o
 		filter && /* @__PURE__ */ a("div", {
 			class: "rt-filters",
 			children: /* @__PURE__ */ a(Segmented, {
-				label: "경로 종류",
+				label: tr("경로 종류"),
 				class: "jkinds",
 				attr: "k",
 				items: filter.kinds.map((tab) => ({
@@ -37,7 +38,7 @@ function RoutePicker({ when, from, to, filter, rows, colors, message, loading, o
 			id: "routeList",
 			class: "rt-list",
 			role: "radiogroup",
-			"aria-label": "경로",
+			"aria-label": tr("경로"),
 			children: rows.map(({ index, plan, chosen, steps }) => /* @__PURE__ */ a("div", {
 				class: "rt-item",
 				children: [/* @__PURE__ */ a("div", {
@@ -47,14 +48,18 @@ function RoutePicker({ when, from, to, filter, rows, colors, message, loading, o
 						class: "rt-plan",
 						role: "radio",
 						"aria-checked": chosen ? "true" : "false",
-						"aria-label": `${plan.tag || "경로"} 약 ${plan.minutes}분, 환승 ${plan.transfers}번`,
+						"aria-label": tr("{tag} 약 {min}분, 환승 {n}번", {
+							tag: plan.tag ? tagText(plan.tag) : tr("경로"),
+							min: plan.minutes,
+							n: plan.transfers
+						}),
 						onClick: () => onPlan?.(index),
 						dangerouslySetInnerHTML: { __html: planHTML(plan, colors) }
 					}), /* @__PURE__ */ a("button", {
 						type: "button",
 						class: "rt-open",
 						"aria-expanded": steps ? "true" : "false",
-						"aria-label": "경로 자세히 보기",
+						"aria-label": tr("경로 자세히 보기"),
 						onClick: () => onSteps?.(plan),
 						children: /* @__PURE__ */ a("svg", {
 							viewBox: "0 0 24 24",
@@ -73,7 +78,10 @@ function RoutePicker({ when, from, to, filter, rows, colors, message, loading, o
 					class: "rt-steps",
 					children: [/* @__PURE__ */ a("p", {
 						class: "jp-meta",
-						children: `환승 ${plan.transfers}번 · 걷기 ${plan.walkMinutes}분`
+						children: tr("환승 {n}번 · 걷기 {walk}분", {
+							n: plan.transfers,
+							walk: plan.walkMinutes
+						})
 					}), /* @__PURE__ */ a(StepList, {
 						steps,
 						className: "jsteps shown"
@@ -83,7 +91,7 @@ function RoutePicker({ when, from, to, filter, rows, colors, message, loading, o
 		}),
 		filter?.empty && /* @__PURE__ */ a("div", {
 			class: "rt-empty",
-			children: [/* @__PURE__ */ a("b", { children: filter.empty }), /* @__PURE__ */ a("p", { children: "다른 조건을 골라 보세요" })]
+			children: [/* @__PURE__ */ a("b", { children: filter.empty }), /* @__PURE__ */ a("p", { children: tr("다른 조건을 골라 보세요") })]
 		}),
 		/* @__PURE__ */ a("p", {
 			id: "routeMsg",
@@ -99,7 +107,7 @@ function RoutePicker({ when, from, to, filter, rows, colors, message, loading, o
 			children: /* @__PURE__ */ a(SaveButton, {
 				id: "routePick",
 				onClick: () => onPick?.(),
-				children: "이 경로로"
+				children: tr("이 경로로")
 			})
 		})
 	] });

@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 // web/lib/time-wheel.mts
 var ROW = 34;
 var pad = (value) => String(value).padStart(2, "0");
@@ -71,7 +72,7 @@ function createTimeWheel(box, onChange) {
 				minutes.push(parts.minute);
 				minutes.sort((left, right) => left - right);
 			}
-			fill("ampm", [0, 1], (value) => value ? "오후" : "오전", parts.ampm);
+			fill("ampm", [0, 1], (value) => value ? tr("오후") : tr("오전"), parts.ampm);
 			fill("hour", Array.from({ length: 12 }, (_, index) => index + 1), String, parts.hour);
 			fill("minute", minutes, pad, parts.minute);
 		},

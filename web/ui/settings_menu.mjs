@@ -1,7 +1,8 @@
+import { tr } from "../i18n/index.mjs";
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { DrawerHead } from "../components/drawer.mjs";
-import { AccountRows, CityModes, DevModeSwitch, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from "../components/settings.mjs";
+import { AccountRows, CityModes, DevModeSwitch, DeviceSettings, LanguagePicker, MapLayerSettings, MenuNav, SourceList, ThemePicker } from "../components/settings.mjs";
 import { LOCATION_WITHDRAW_TEXT } from "../user/location_consent.mjs";
 var state = {
 	pressed: Object.fromEntries([
@@ -22,7 +23,7 @@ var state = {
 		nationRow: true,
 		coasterSpeed: true
 	},
-	speedNote: "실시간",
+	speedNote: tr("실시간"),
 	icons: {
 		coaster: "",
 		speed: ""
@@ -31,7 +32,8 @@ var state = {
 	sky: {
 		html: "",
 		night: false
-	}
+	},
+	language: "auto"
 };
 var handlers = { switches: {} };
 var Modes = () => /* @__PURE__ */ a(CityModes, {
@@ -73,12 +75,17 @@ var Theme = () => /* @__PURE__ */ a(ThemePicker, {
 	sky: state.sky,
 	onPick: (choice) => handlers.theme?.(choice)
 });
+var Language = () => /* @__PURE__ */ a(LanguagePicker, {
+	choice: state.language,
+	onPick: (choice) => handlers.language?.(choice)
+});
 var roots = [
 	[document.querySelector("#menuRoot .theme-pick"), () => /* @__PURE__ */ a(Theme, {})],
 	[document.getElementById("menuModes"), () => /* @__PURE__ */ a(Modes, {})],
 	[document.getElementById("menuDevice"), () => /* @__PURE__ */ a(Device, {})],
 	[document.getElementById("menuMapShow"), () => /* @__PURE__ */ a(MapLayers, {})],
-	[document.getElementById("menuDevMode"), () => /* @__PURE__ */ a(DevMode, {})]
+	[document.getElementById("menuDevMode"), () => /* @__PURE__ */ a(DevMode, {})],
+	[document.getElementById("menuLanguage"), () => /* @__PURE__ */ a(Language, {})]
 ];
 function paint(patch) {
 	state = {
@@ -121,6 +128,9 @@ var settingsMenu = {
 	theme(choice) {
 		paint({ theme: choice });
 	},
+	language(choice) {
+		paint({ language: choice });
+	},
 	location(agreed) {
 		paint({ location: agreed });
 	},
@@ -137,13 +147,14 @@ var settingsMenu = {
 		if (more.nation) handlers.nation = more.nation;
 		if (more.speed) handlers.speed = more.speed;
 		if (more.theme) handlers.theme = more.theme;
+		if (more.language) handlers.language = more.language;
 		if (more.withdrawLocation) handlers.withdrawLocation = more.withdrawLocation;
 	}
 };
 var once = [
-	[document.querySelector("#settingsPanel .menu-head"), /* @__PURE__ */ a(DrawerHead, { title: "메뉴" })],
+	[document.querySelector("#settingsPanel .menu-head"), /* @__PURE__ */ a(DrawerHead, { title: tr("메뉴") })],
 	[document.getElementById("accountItem"), /* @__PURE__ */ a(AccountRows, {})],
-	[document.querySelector("#menuRoot .menu-nav"), /* @__PURE__ */ a(MenuNav, {})],
+	[document.querySelector("#menuRoot .menu-nav"), /* @__PURE__ */ a(MenuNav, { language: document.documentElement.dataset.app !== "map" })],
 	[document.getElementById("menuSources"), /* @__PURE__ */ a(SourceList, {})]
 ];
 for (const [root, view] of once) if (root) K(view, root);

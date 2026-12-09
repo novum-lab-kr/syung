@@ -6,13 +6,22 @@ var PREF_KEYS = Object.freeze({
 	prebuild: "subway-prebuild",
 	saver: "subway-saver",
 	events: "subway-events",
-	crowd: "subway-crowd"
+	crowd: "subway-crowd",
+	lang: "subway-lang"
 });
 var DEVICE_PREFERENCES = Object.freeze({
 	prebuild: Object.freeze(["on", "off"]),
 	saver: Object.freeze(["on", "off"]),
 	events: Object.freeze(["on", "off"]),
-	crowd: Object.freeze(["on", "off"])
+	crowd: Object.freeze(["on", "off"]),
+	lang: Object.freeze([
+		"auto",
+		"ko",
+		"en",
+		"ja",
+		"zh-Hans",
+		"zh-Hant"
+	])
 });
 function createUserPrefs(opts = {}) {
 	const allowed = opts.allowed || {

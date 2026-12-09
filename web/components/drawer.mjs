@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 // web/components/drawer.tsx
@@ -36,7 +37,7 @@ var DrawerHead = ({ title, back = false }) => /* @__PURE__ */ a(M, { children: [
 		id: "menuBack",
 		class: "menu-back",
 		type: "button",
-		"aria-label": "메뉴로 돌아가기",
+		"aria-label": tr("메뉴로 돌아가기"),
 		hidden: !back,
 		children: BACK
 	}),
@@ -48,7 +49,7 @@ var DrawerHead = ({ title, back = false }) => /* @__PURE__ */ a(M, { children: [
 		id: "settingsClose",
 		class: "menu-close",
 		type: "button",
-		"aria-label": "메뉴 닫기",
+		"aria-label": tr("메뉴 닫기"),
 		children: CLOSE
 	})
 ] });

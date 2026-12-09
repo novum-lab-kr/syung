@@ -1,3 +1,4 @@
+import { tr, trPieces } from "../i18n/index.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 // web/components/route_head.tsx
 function RouteHead({ when, from, to }) {
@@ -6,11 +7,15 @@ function RouteHead({ when, from, to }) {
 		children: [when && /* @__PURE__ */ a("div", {
 			class: "rt-cal",
 			id: "routeWhen",
-			"aria-label": `${when.month}월 ${when.day}일 ${when.weekday}`,
+			"aria-label": tr("{month}월 {day}일 {weekday}", {
+				month: when.month,
+				day: when.day,
+				weekday: when.weekday
+			}),
 			children: [
 				/* @__PURE__ */ a("span", {
 					class: "rt-month",
-					children: [when.month, "월"]
+					children: tr("{month}월", { month: when.month })
 				}),
 				/* @__PURE__ */ a("b", {
 					class: "rt-day",
@@ -26,24 +31,24 @@ function RouteHead({ when, from, to }) {
 			children: [
 				/* @__PURE__ */ a("p", {
 					class: "rt-origin",
-					children: [/* @__PURE__ */ a("b", {
+					children: trPieces("{place}에서", {}, { place: /* @__PURE__ */ a("b", {
 						id: "routeFrom",
 						children: from
-					}), "에서"]
+					}) })
 				}),
 				/* @__PURE__ */ a("p", {
 					class: "rt-dest",
-					children: [/* @__PURE__ */ a("b", {
+					children: trPieces("{place}까지", {}, { place: /* @__PURE__ */ a("b", {
 						id: "routeTo",
 						children: to
-					}), /* @__PURE__ */ a("span", {
+					}) }).map((part) => typeof part === "string" ? /* @__PURE__ */ a("span", {
 						class: "rt-to-sfx",
-						children: "까지"
-					})]
+						children: part
+					}) : part)
 				}),
 				when && /* @__PURE__ */ a("p", {
 					class: "rt-time",
-					children: [/* @__PURE__ */ a("b", { children: [when.time, " 출발"] }), /* @__PURE__ */ a("span", { children: "이 시각 출발 기준으로 찾은 경로" })]
+					children: [/* @__PURE__ */ a("b", { children: tr("{time} 출발", { time: when.time }) }), /* @__PURE__ */ a("span", { children: tr("이 시각 출발 기준으로 찾은 경로") })]
 				})
 			]
 		})]

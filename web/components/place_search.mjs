@@ -1,3 +1,4 @@
+import { lineName, liveText, stationName, tr } from "../i18n/index.mjs";
 import { distanceText, inkOn } from "../lib/place-search.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { startWhereMotion } from "../lib/where_motion.mjs";
@@ -104,7 +105,7 @@ var HERE = /* @__PURE__ */ a("svg", {
 		/* @__PURE__ */ a("path", { d: "M12 2.5v3M12 18.500v3M2.500 12h3M18.500 12h3" })
 	]
 });
-var PLACE_SEARCH_LABEL = "장소 검색";
+var PLACE_SEARCH_LABEL = tr("장소 검색");
 var noop = () => {};
 function PlaceSearchField({ value = "", label = PLACE_SEARCH_LABEL, onInput = noop, onClear = noop, onEnter = noop }) {
 	return /* @__PURE__ */ a("div", {
@@ -127,7 +128,7 @@ function PlaceSearchField({ value = "", label = PLACE_SEARCH_LABEL, onInput = no
 			value && /* @__PURE__ */ a("button", {
 				type: "button",
 				class: "ps-clear",
-				"aria-label": "지우기",
+				"aria-label": tr("지우기"),
 				onClick: onClear,
 				children: CLEAR
 			})
@@ -163,7 +164,7 @@ function SubLine({ hit, query }) {
 	if (!hit.event) return /* @__PURE__ */ a("small", { children: [hit.address, metresText(hit)].filter(Boolean).join(" · ") });
 	const parts = [
 		{
-			text: hit.event.kind,
+			text: liveText(hit.event.kind),
 			mark: false
 		},
 		{
@@ -181,7 +182,7 @@ var Chips = ({ hit }) => /* @__PURE__ */ a("span", {
 	class: "ps-chips",
 	children: hit.lines.map((line) => /* @__PURE__ */ a("i", {
 		style: `--c:${line.color};--t:${inkOn(line.color)}`,
-		children: line.name
+		children: lineName(line.name)
 	}))
 });
 var PlaceRow = ({ hit, query, onPick = noop }) => /* @__PURE__ */ a("button", {
@@ -191,7 +192,7 @@ var PlaceRow = ({ hit, query, onPick = noop }) => /* @__PURE__ */ a("button", {
 	children: [tileOf(hit), /* @__PURE__ */ a("span", {
 		class: "ps-text",
 		children: [/* @__PURE__ */ a(Marked, {
-			name: hit.name,
+			name: hit.lines ? stationName(hit.name) : hit.name,
 			query
 		}), /* @__PURE__ */ a(SubLine, {
 			hit,
@@ -201,7 +202,7 @@ var PlaceRow = ({ hit, query, onPick = noop }) => /* @__PURE__ */ a("button", {
 });
 var PlaceList = ({ hits, query, onPick, here }) => /* @__PURE__ */ a("ul", {
 	class: "ps-list",
-	"aria-label": "찾은 곳",
+	"aria-label": tr("찾은 곳"),
 	children: [here && /* @__PURE__ */ a("li", { children: here }), hits.map((hit) => /* @__PURE__ */ a("li", { children: /* @__PURE__ */ a(PlaceRow, {
 		hit,
 		query,
@@ -217,7 +218,7 @@ var PlaceHereRow = ({ onPick }) => /* @__PURE__ */ a("button", {
 		children: HERE
 	}), /* @__PURE__ */ a("span", {
 		class: "ps-text",
-		children: /* @__PURE__ */ a("b", { children: "내 위치" })
+		children: /* @__PURE__ */ a("b", { children: tr("내 위치") })
 	})]
 });
 var LOGO = /* @__PURE__ */ a("img", {
@@ -246,25 +247,21 @@ var PlaceEmpty = ({ query, failed = false, onRetry }) => /* @__PURE__ */ a("div"
 			})
 		})] }) : LOGO,
 		failed && /* @__PURE__ */ a(M, { children: [
-			/* @__PURE__ */ a("b", { children: "검색하지 못했어요" }),
-			/* @__PURE__ */ a("small", { children: "잠시 뒤 다시 찾아 보세요" }),
+			/* @__PURE__ */ a("b", { children: tr("검색하지 못했어요") }),
+			/* @__PURE__ */ a("small", { children: tr("잠시 뒤 다시 찾아 보세요") }),
 			onRetry && /* @__PURE__ */ a("button", {
 				type: "button",
 				class: "ps-retry",
 				onClick: onRetry,
-				children: "다시 찾기"
+				children: tr("다시 찾기")
 			})
 		] }),
-		!failed && query && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("b", { children: "찾는 곳이 없어요" }), /* @__PURE__ */ a("small", { children: [
-			"「",
-			query,
-			"」 대신 다른 이름으로 찾아 보세요"
-		] })] }),
-		!failed && !query && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("b", { children: "어디든 슝!" }), /* @__PURE__ */ a("small", { children: "가는 길은 슝이 함께해요" })] })
+		!failed && query && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("b", { children: tr("찾는 곳이 없어요") }), /* @__PURE__ */ a("small", { children: tr("「{query}」 대신 다른 이름으로 찾아 보세요", { query }) })] }),
+		!failed && !query && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("b", { children: tr("어디든 슝!") }), /* @__PURE__ */ a("small", { children: tr("가는 길은 슝이 함께해요") })] })
 	]
 });
 var MIN_ASK = 2;
-var PlaceSearch = ({ title = "어디로 갈까요?", query = "", hits = [], failed = false, pending = false, notice = "", onPick, onRetry, here, children }) => {
+var PlaceSearch = ({ title = tr("어디로 갈까요?"), query = "", hits = [], failed = false, pending = false, notice = "", onPick, onRetry, here, children }) => {
 	const wanted = query.trim(), listed = hits.length > 0 || !!here;
 	return /* @__PURE__ */ a("div", {
 		class: "ps",
@@ -291,16 +288,16 @@ var PlaceSearch = ({ title = "어디로 갈까요?", query = "", hits = [], fail
 			pending && /* @__PURE__ */ a("p", {
 				class: "ps-pending",
 				role: "status",
-				children: "장소를 찾고 있어요"
+				children: tr("장소를 찾고 있어요")
 			}),
 			listed && failed && /* @__PURE__ */ a("p", {
 				class: "ps-failed",
 				role: "status",
-				children: ["장소를 찾지 못했어요", onRetry && /* @__PURE__ */ a("button", {
+				children: [tr("장소를 찾지 못했어요"), onRetry && /* @__PURE__ */ a("button", {
 					type: "button",
 					class: "ps-retry",
 					onClick: onRetry,
-					children: "다시 찾기"
+					children: tr("다시 찾기")
 				})]
 			}),
 			!listed && !pending && /* @__PURE__ */ a(PlaceEmpty, {
@@ -326,7 +323,7 @@ var PlacePickedSheet = ({ hit, notice = "", crowd = null, onEnd = noop, onArriva
 			type: "button",
 			class: "ps-arrivals",
 			onClick: onArrivals,
-			children: "곧 오는 열차"
+			children: tr("곧 오는 열차")
 		}),
 		/* @__PURE__ */ a("div", {
 			class: "ps-ends",
@@ -334,13 +331,13 @@ var PlacePickedSheet = ({ hit, notice = "", crowd = null, onEnd = noop, onArriva
 				type: "button",
 				"data-end": "from",
 				onClick: () => onEnd("from"),
-				children: "여기서 출발"
+				children: tr("여기서 출발")
 			}), /* @__PURE__ */ a("button", {
 				type: "button",
 				class: "to",
 				"data-end": "to",
 				onClick: () => onEnd("to"),
-				children: "여기로 도착"
+				children: tr("여기로 도착")
 			})]
 		})
 	]
@@ -351,11 +348,11 @@ var PlaceEndsCard = ({ fixedName, fixed, value = "", onInput = noop, onClear = n
 		children: [/* @__PURE__ */ a("i", {
 			class: `jdot ${fixed}`,
 			"aria-hidden": "true"
-		}), /* @__PURE__ */ a("span", { children: [/* @__PURE__ */ a("small", { children: fixed === "from" ? "출발" : "도착" }), /* @__PURE__ */ a("b", { children: fixedName })] })]
+		}), /* @__PURE__ */ a("span", { children: [/* @__PURE__ */ a("small", { children: fixed === "from" ? tr("출발") : tr("도착") }), /* @__PURE__ */ a("b", { children: fixedName })] })]
 	});
 	const field = /* @__PURE__ */ a(PlaceSearchField, {
 		value,
-		label: fixed === "from" ? "도착지" : "출발지",
+		label: fixed === "from" ? tr("도착지") : tr("출발지"),
 		onInput,
 		onClear,
 		onEnter
@@ -380,7 +377,7 @@ var BACK = /* @__PURE__ */ a("svg", {
 var JourneyStep = ({ canBack, onPress = noop }) => /* @__PURE__ */ a("button", {
 	type: "button",
 	class: canBack ? "jstep back" : "jstep",
-	"aria-label": canBack ? "뒤로" : "닫기",
+	"aria-label": canBack ? tr("뒤로") : tr("닫기"),
 	onClick: onPress,
 	children: canBack ? BACK : CLEAR
 });

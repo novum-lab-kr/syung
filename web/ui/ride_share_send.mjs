@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { SHARE_COPY_BY_HAND, SHARE_HOLD_EVERY_MS, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_SAVE_KEY, SHARE_TEXT, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareRoute, shareSpotKey } from "../lib/ride-share-send.mjs";
 // web/ui/ride_share_send.mts
 var CHANGE = {
@@ -340,7 +341,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 			try {
 				if (!copy) throw Error("복사 없음");
 				await copy(url);
-				set({ note: "링크를 복사했어요" });
+				set({ note: tr("링크를 복사했어요") });
 			} catch {
 				set({ note: SHARE_COPY_BY_HAND });
 			}
@@ -351,7 +352,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 			if (answer.status === 204 || answer.status === 404 || answer.status === 401) {
 				turnOff();
 				set({ open: false });
-			} else set({ note: "공유를 끄지 못했어요. 다시 눌러 주세요." });
+			} else set({ note: tr("공유를 끄지 못했어요. 다시 눌러 주세요.") });
 		}
 	};
 }

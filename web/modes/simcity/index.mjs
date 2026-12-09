@@ -1,8 +1,9 @@
+import { tr } from "../../i18n/index.mjs";
 // web/modes/simcity/index.mts
 var simcity_default = {
 	id: "simcity",
 	from: "basic",
-	label: "심시티",
+	label: tr("심시티"),
 	settings: {
 		map: { paletteKind: "city" },
 		city: {

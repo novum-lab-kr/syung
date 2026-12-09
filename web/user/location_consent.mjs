@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 // web/user/location_consent.mts
 var LOCATION_CONSENT_KEY = "syung.location-consent";
@@ -5,16 +6,16 @@ var LOCATION_CONSENT_TERMS = "./location-terms.html";
 var LOCATION_TERMS_VERSION = "2026-12-01";
 var LOCATION_CONSENT_EVENT = "syung:location-consent";
 var LOCATION_CONSENT_TEXT = Object.freeze({
-	title: "내 위치를 써도 될까요?",
-	body: "내 위치 단추 · 길찾기 출발점 · 타고 가기를 누를 때 이 기기의 위치를 받아 지도에 보여 줘요. 길찾기에 쓴 위치는 저장하지 않고, 승차권에 「내 위치」로 담을 때만 그 자리가 저장돼요.",
-	link: "위치기반서비스 이용약관",
-	agree: "동의하고 계속",
-	cancel: "취소"
+	title: tr("내 위치를 써도 될까요?"),
+	body: tr("내 위치 단추 · 길찾기 출발점 · 타고 가기를 누를 때 이 기기의 위치를 받아 지도에 보여 줘요. 길찾기에 쓴 위치는 저장하지 않고, 승차권에 「내 위치」로 담을 때만 그 자리가 저장돼요."),
+	link: tr("위치기반서비스 이용약관"),
+	agree: tr("동의하고 계속"),
+	cancel: tr("취소")
 });
 var LOCATION_WITHDRAW_TEXT = Object.freeze({
-	name: "위치 동의 철회",
-	note: "이 기기에서 위치 받기를 멈추고 동의를 거둬요",
-	noteOff: "동의한 적이 없어요 · 위치를 처음 쓸 때 물어요"
+	name: tr("위치 동의 철회"),
+	note: tr("이 기기에서 위치 받기를 멈추고 동의를 거둬요"),
+	noteOff: tr("동의한 적이 없어요 · 위치를 처음 쓸 때 물어요")
 });
 function createLocationConsent(deps) {
 	const read = () => {

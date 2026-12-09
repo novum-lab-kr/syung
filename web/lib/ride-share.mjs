@@ -1,3 +1,4 @@
+import { stationName, tr, trPieces } from "../i18n/index.mjs";
 import { rideList } from "./ride-along.mjs";
 // web/lib/ride-share.mts
 var SHARE_PATH = /^\/(share|s)\/([^/]*)\/?$/;
@@ -101,10 +102,10 @@ function toward(word) {
 	const final = code % 28;
 	return final === 0 || final === 8 ? "로" : "으로";
 }
-var busName = (line) => `${line}번`;
+var busName = (line) => tr("{line}번", { line });
 var vehicleName = (line, vehicle) => vehicle === "bus" ? busName(line) : line;
-var placeName = (station, vehicle) => vehicle === "bus" ? `${station} 정류장` : station.endsWith("역") ? station : `${station}역`;
-var who = (name) => name ? `${name}님` : "친구";
+var placeName = (station, vehicle) => vehicle === "bus" ? tr("{station} 정류장", { station }) : station.endsWith("역") && stationName(station) === station ? station : tr("{station}역", { station: stationName(station) });
+var who = (name) => name ? tr("{name}님", { name }) : tr("친구");
 var SYUNG_APP_STORE = Object.freeze({
 	ios: "",
 	android: ""
@@ -117,12 +118,12 @@ function shareDevice(userAgent, touchPoints = 0) {
 function shareStoreLinks(device, store = SYUNG_APP_STORE) {
 	const ios = store.ios ? {
 		store: "ios",
-		label: device === "desktop" ? "App Store에서 받기" : "슝 앱 받기",
+		label: device === "desktop" ? tr("App Store에서 받기") : tr("슝 앱 받기"),
 		href: store.ios
 	} : null;
 	const android = store.android ? {
 		store: "android",
-		label: device === "desktop" ? "Google Play에서 받기" : "슝 앱 받기",
+		label: device === "desktop" ? tr("Google Play에서 받기") : tr("슝 앱 받기"),
 		href: store.android
 	} : null;
 	if (device === "ios") return ios ? [ios] : [];
@@ -131,35 +132,35 @@ function shareStoreLinks(device, store = SYUNG_APP_STORE) {
 }
 function shareEndedView(input) {
 	return {
-		title: "위치 공유가 끝났어요",
-		sub: "도착했거나 공유를 껐거나 링크 시간이 지났어요",
+		title: tr("위치 공유가 끝났어요"),
+		sub: tr("도착했거나 공유를 껐거나 링크 시간이 지났어요"),
 		image: input.image,
 		flip: input.flip,
 		intro: {
-			tag: "어디쯤이슝?",
-			head: "지금 열차가 어디쯤인지, 지도에서 보세요",
+			tag: tr("어디쯤이슝?"),
+			head: tr("지금 열차가 어디쯤인지, 지도에서 보세요"),
 			features: [
 				{
 					icon: "train",
-					title: "열차가 지금 어디쯤인지 보여요",
-					body: "열차가 실제 선로를 따라 움직여요."
+					title: tr("열차가 지금 어디쯤인지 보여요"),
+					body: tr("열차가 실제 선로를 따라 움직여요.")
 				},
 				{
 					icon: "route",
-					title: "어디로 갈지만 정하세요",
-					body: "지하철 · 버스 · 걷기를 이어 가장 빠른 길부터 보여 줘요."
+					title: tr("어디로 갈지만 정하세요"),
+					body: tr("지하철 · 버스 · 걷기를 이어 가장 빠른 길부터 보여 줘요.")
 				},
 				{
 					icon: "ticket",
-					title: "승차권 — 자주 타는 길을, 타는 시각에 맞춰",
-					body: "출퇴근길처럼 늘 같은 시각에 타는 길을 승차권 한 장으로 저장해 두세요."
+					title: tr("승차권 — 자주 타는 길을, 타는 시각에 맞춰"),
+					body: tr("출퇴근길처럼 늘 같은 시각에 타는 길을 승차권 한 장으로 저장해 두세요.")
 				}
 			]
 		},
 		stores: input.stores,
-		soon: input.stores.length ? null : "앱 출시 예정 · 지금은 웹에서 쓸 수 있어요",
+		soon: input.stores.length ? null : tr("앱 출시 예정 · 지금은 웹에서 쓸 수 있어요"),
 		web: {
-			label: "웹에서 열기",
+			label: tr("웹에서 열기"),
 			href: "/"
 		}
 	};
@@ -197,23 +198,23 @@ function shareList(reply, input) {
 	const from = tracking?.from ?? null;
 	const start = {
 		kind: "stop",
-		name: from ?? "출발",
+		name: from ?? tr("출발"),
 		color: PATH,
 		edge: "first",
 		off: false
 	};
-	if (from) start.tag = "출발";
+	if (from) start.tag = tr("출발");
 	const rows = [start, { kind: "gap" }];
 	let at = -1, note;
 	if (walkTo) {
 		at = 0;
-		note = `${walkTo}까지 걷는 중`;
+		note = tr("{place}까지 걷는 중", { place: walkTo });
 	}
 	const transferRows = (transfer) => {
 		if (!transfer?.line) return;
 		rows.push({ kind: "gap" }, {
 			kind: "leg",
-			text: `${vehicleName(transfer.line, transfer.vehicle)} 갈아타기`,
+			text: tr("{line} 갈아타기", { line: vehicleName(transfer.line, transfer.vehicle) }),
 			color: colorOf(transfer.line)
 		});
 	};
@@ -234,13 +235,13 @@ function shareList(reply, input) {
 		const part = where ? rideList([leg], 0, where, () => now.stations, () => colorOf(line)) : null;
 		if (part) {
 			at = rows.length + part.at;
-			if (now.status === "wait") note = "여기서 기다려요";
+			if (now.status === "wait") note = tr("여기서 기다려요");
 			const end = part.rows.at(-1);
-			if (last && end?.kind === "stop" && end.off) end.tag = "여기서 내려요";
+			if (last && end?.kind === "stop" && end.off) end.tag = tr("여기서 내려요");
 			rows.push(...part.rows);
 		} else rows.push({
 			kind: "leg",
-			text: `${vehicleName(line, now.vehicle)} ${now.status === "wait" ? "기다리는 중" : "타는 중"}`,
+			text: now.status === "wait" ? tr("{line} 기다리는 중", { line: vehicleName(line, now.vehicle) }) : tr("{line} 타는 중", { line: vehicleName(line, now.vehicle) }),
 			color: colorOf(line)
 		});
 	}
@@ -271,7 +272,7 @@ function shareList(reply, input) {
 				edge: spot === 0 ? "first" : end ? "last" : null,
 				off
 			};
-			if (off && final) row.tag = "여기서 내려요";
+			if (off && final) row.tag = tr("여기서 내려요");
 			rows.push(row);
 		});
 	});
@@ -287,7 +288,7 @@ function shareList(reply, input) {
 					edge: order === 0 ? "first" : end ? "last" : null,
 					off: end
 				};
-				if (end && !transfer) row.tag = "여기서 내려요";
+				if (end && !transfer) row.tag = tr("여기서 내려요");
 				rows.push(row);
 			});
 			transferRows(transfer);
@@ -318,15 +319,15 @@ function shareList(reply, input) {
 	const goal = tracking?.to ?? "";
 	if (reply?.status === "arrived") {
 		at = rows.length;
-		note = "슝 도착!";
+		note = tr("슝 도착!");
 	}
 	rows.push({
 		kind: "stop",
-		name: goal || "도착",
+		name: goal || tr("도착"),
 		color: PATH,
 		edge: "last",
 		off: false,
-		...goal ? { tag: "도착" } : {}
+		...goal ? { tag: tr("도착") } : {}
 	});
 	return {
 		rows,
@@ -355,117 +356,120 @@ function shareCard(reply, input, failed = false) {
 	};
 	if (!reply) return failed ? {
 		...base,
-		title: "잠시 위치를 못 받았어요",
-		sub: "곧 다시 받아요",
+		title: tr("잠시 위치를 못 받았어요"),
+		sub: tr("곧 다시 받아요"),
 		info
 	} : {
 		...base,
-		title: "친구 위치를 받는 중이에요",
-		sub: "잠깐만요",
+		title: tr("친구 위치를 받는 중이에요"),
+		sub: tr("잠깐만요"),
 		info
 	};
 	if (reply.status === "ended") return {
 		...base,
-		title: "위치 공유가 끝났어요",
-		sub: "도착했거나 공유를 껐거나 링크 시간이 지났어요",
+		title: tr("위치 공유가 끝났어요"),
+		sub: tr("도착했거나 공유를 껐거나 링크 시간이 지났어요"),
 		info
 	};
 	if (reply.status === "arrived") {
 		const at = shareClock(reply.arrivedAt);
 		return {
 			...base,
-			title: `${who(reply.name)} 슝 도착!`,
-			sub: at ? `${at}에 도착했어요` : "도착했어요",
+			title: tr("{who} 슝 도착!", { who: who(reply.name) }),
+			sub: at ? tr("{time}에 도착했어요", { time: at }) : tr("도착했어요"),
 			info
 		};
 	}
-	const subject = reply.name ? `${reply.name}님은` : "친구는", at = shareClock(reply.arrivesAt), line = reply.line ?? "";
-	const arrive = at ? `${reply.to} ${at}쯤 도착 예정` : `${reply.to}까지 가는 중`;
-	const planned = reply.status === "ride" && reply.vehicle === "subway" && !reply.live ? "실시간이 아니라 예정 시각으로 보여요" : null;
+	const subject = reply.name ? tr("{name}님은", { name: reply.name }) : tr("친구는"), at = shareClock(reply.arrivesAt), line = reply.line ?? "";
+	const arrive = at ? tr("{place} {time}쯤 도착 예정", {
+		place: reply.to,
+		time: at
+	}) : tr("{place}까지 가는 중", { place: reply.to });
+	const planned = reply.status === "ride" && reply.vehicle === "subway" && !reply.live ? tr("실시간이 아니라 예정 시각으로 보여요") : null;
 	const card = {
 		...base,
-		say: failed ? "잠시 위치를 못 받았어요 · 곧 다시 받아요" : planned,
+		say: failed ? tr("잠시 위치를 못 받았어요 · 곧 다시 받아요") : planned,
 		info
 	};
 	if (reply.status === "walk") {
 		const board = reply.board;
 		if (!board) return {
 			...card,
-			title: `${subject} 걷는 중이에요`,
+			title: tr("{who} 걷는 중이에요", { who: subject }),
 			sub: arrive
 		};
 		const what = board.line ? vehicleName(board.line, board.vehicle) : null;
 		return {
 			...card,
-			title: `${subject} ${placeName(board.station, board.vehicle)}으로 걷는 중`,
-			sub: [what ? `${what} 탈 예정` : null, arrive].filter(Boolean).join(" · ")
+			title: tr("{who} {place}으로 걷는 중", {
+				who: subject,
+				place: placeName(board.station, board.vehicle)
+			}),
+			sub: [what ? tr("{line} 탈 예정", { line: what }) : null, arrive].filter(Boolean).join(" · ")
 		};
 	}
 	if (reply.status === "wait") {
-		const what = vehicleName(line, reply.vehicle), place = reply.now ? `${placeName(reply.now, reply.vehicle)}에서 ` : "";
+		const what = vehicleName(line, reply.vehicle);
+		const title = reply.now ? tr("{who} {place}에서 {line} 기다리는 중", {
+			who: subject,
+			place: placeName(reply.now, reply.vehicle),
+			line: what
+		}) : tr("{who} {line} 기다리는 중", {
+			who: subject,
+			line: what
+		});
 		return {
 			...card,
-			title: `${subject} ${place}${what} 기다리는 중`,
+			title,
 			sub: arrive
 		};
 	}
 	if (reply.vehicle === "bus") return {
 		...card,
-		title: `${subject} ${busName(line)} 타는 중`,
-		sub: [reply.next ? `${reply.next}에서 내려요` : null, arrive].filter(Boolean).join(" · ")
+		title: tr("{who} {line} 타는 중", {
+			who: subject,
+			line: busName(line)
+		}),
+		sub: [reply.next ? tr("{place}에서 내려요", { place: reply.next }) : null, arrive].filter(Boolean).join(" · ")
 	};
 	const alight = alightOf(reply), left = reply.stopsLeft;
-	const title = alight ? `${subject} ${alight}에서 내려요` : `${subject} ${line} 타는 중`;
+	const title = alight ? tr("{who} {place}에서 내려요", {
+		who: subject,
+		place: alight
+	}) : tr("{who} {line} 타는 중", {
+		who: subject,
+		line
+	});
 	const spot = shareWhere(reply);
 	const sub = [
-		spot ? `지금 ${spot.now}` : null,
-		spot?.next && left !== 1 ? `다음 ${spot.next}` : null,
-		left !== null && left > 1 ? `${left}정거장` : null,
-		left === 1 ? "다음 역에서 내려요" : null,
+		spot ? tr("지금 {place}", { place: spot.now }) : null,
+		spot?.next && left !== 1 ? tr("다음 {place}", { place: spot.next }) : null,
+		left !== null && left > 1 ? tr("{n}정거장", { n: left }) : null,
+		left === 1 ? tr("다음 역에서 내려요") : null,
 		at
 	].filter(Boolean).join(" · ") || arrive;
-	const talkTitle = alight ? [
-		`${subject} `,
-		{
-			text: alight,
-			mark: "line"
-		},
-		"에서 내려요"
-	] : [
-		`${subject} `,
-		{
-			text: line,
-			mark: "line"
-		},
-		" 타는 중"
-	];
+	const talkTitle = alight ? trPieces("{who} {place}에서 내려요", { who: subject }, { place: {
+		text: alight,
+		mark: "line"
+	} }) : trPieces("{who} {line} 타는 중", { who: subject }, { line: {
+		text: line,
+		mark: "line"
+	} });
 	const talkSub = left !== null && left <= 1 ? [{
-		text: "다음 역에서 내려요!",
+		text: tr("다음 역에서 내려요!"),
 		mark: "star"
-	}] : [...left !== null ? [
-		"아직 ",
-		{
-			text: `${left}정거장`,
-			mark: "bold"
-		},
-		" 남았어요. "
-	] : [], ...at ? [
-		`${reply.to} `,
-		{
-			text: at,
-			mark: "bold"
-		},
-		"쯤 도착 예정이에요"
-	] : [`${reply.to}까지 가는 중이에요`]];
+	}] : [...left !== null ? trPieces("아직 {left} 남았어요. ", {}, { left: {
+		text: tr("{n}정거장", { n: left }),
+		mark: "bold"
+	} }) : [], ...at ? trPieces("{place} {time}쯤 도착 예정이에요", { place: reply.to }, { time: {
+		text: at,
+		mark: "bold"
+	} }) : [tr("{place}까지 가는 중이에요", { place: reply.to })]];
 	const transfer = reply.transfer, what = transfer?.line ? vehicleName(transfer.line, transfer.vehicle) : null;
-	const todo = what ? [
-		"내리면 ",
-		{
-			text: what,
-			mark: "line"
-		},
-		`${toward(what)} 갈아타요`
-	] : null;
+	const todo = what ? trPieces("내리면 {line}{_ro} 갈아타요", { _ro: toward(what) }, { line: {
+		text: what,
+		mark: "line"
+	} }) : null;
 	return {
 		...card,
 		title,

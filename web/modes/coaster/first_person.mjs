@@ -1,3 +1,4 @@
+import { tr } from "../../i18n/index.mjs";
 var RIDE_VFOV = [55, 105];
 var COCKPIT_NEAR_M = .1;
 var RIDE_FAR_M = 4e4;
@@ -115,12 +116,22 @@ function seatPickerHTML(cars, rows, sel) {
 	for (let car = 1; car <= cars; car++) {
 		let seats = "";
 		for (let row = 1; row <= rows; row++) for (const side of [-1, 1]) {
-			const on = sel.car === car && sel.row === row && sel.side === side, name = `${car}칸 ${row}열 ${side < 0 ? "왼쪽" : "오른쪽"}`;
+			const on = sel.car === car && sel.row === row && sel.side === side, name = seatLabel({
+				car,
+				row,
+				side
+			});
 			seats += `<button type="button" class="seat${on ? " on" : ""}" data-car="${car}" data-row="${row}" data-side="${side}" aria-pressed="${on}" aria-label="${esc(name)}" title="${esc(name)}"></button>`;
 		}
-		h += `<div class="ride-car${car === 1 ? " lead" : ""}"><span class="n">${car === 1 ? "맨 앞" : car}</span><div class="seats" style="--rows:${rows}">${seats}</div></div>`;
+		h += `<div class="ride-car${car === 1 ? " lead" : ""}"><span class="n">${car === 1 ? tr("맨 앞") : car}</span><div class="seats" style="--rows:${rows}">${seats}</div></div>`;
 	}
 	return h;
 }
-var seatLabel = (sel) => `${sel.car}칸 ${sel.row}열 ${sel.side < 0 ? "왼쪽" : "오른쪽"}`;
+var seatLabel = (sel) => sel.side < 0 ? tr("{car}칸 {row}열 왼쪽", {
+	car: sel.car,
+	row: sel.row
+}) : tr("{car}칸 {row}열 오른쪽", {
+	car: sel.car,
+	row: sel.row
+});
 export { COCKPIT_NEAR_M, EYE_Z, LOOK_DOWN, RIDE_FAR_M, RIDE_VFOV, nearMatrix, orientation, rideCamera, rideFov, seatEye, seatIndex, seatLabel, seatNumber, seatPickerHTML, seatRows };

@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { TimeWheels } from "./time_field.mjs";
 // web/components/journey_when.tsx
@@ -47,7 +48,7 @@ function JourneyWhen({ text, isSet, open, onRow, onNow, onGo }) {
 			class: "jw-panel",
 			id: "jWhenPanel",
 			role: "group",
-			"aria-label": "출발 시각",
+			"aria-label": tr("출발 시각"),
 			hidden: !open,
 			children: [/* @__PURE__ */ a("div", {
 				class: "tf-wheel jw-wheel",
@@ -60,13 +61,13 @@ function JourneyWhen({ text, isSet, open, onRow, onNow, onGo }) {
 					class: "jw-now",
 					id: "jWhenNow",
 					onClick: onNow,
-					children: "지금으로"
+					children: tr("지금으로")
 				}), /* @__PURE__ */ a("button", {
 					type: "button",
 					class: "jw-go",
 					id: "jWhenGo",
 					onClick: onGo,
-					children: "이 시간에 출발"
+					children: tr("이 시간에 출발")
 				})]
 			})]
 		})]

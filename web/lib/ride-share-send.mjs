@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 // web/lib/ride-share-send.mts
 function shareBody(ride, state, hold = true) {
 	return {
@@ -57,32 +58,32 @@ function readShareMine(body) {
 	};
 }
 var SHARE_ASK = {
-	title: "지금 가는 길을 공유할까요?",
+	title: tr("지금 가는 길을 공유할까요?"),
 	points: [
-		"링크를 받은 사람은 누구나 로그인 없이 볼 수 있어요",
-		"내 닉네임 · 탄 노선과 열차 · 가는 길 전체(타고 내리는 역)와 지금 역 · 도착 예정 시각이 보여요. 정확한 내 위치(GPS)는 보내지 않아요",
-		"도착하거나 끄면 바로 끝나고, 늦어도 3시간 뒤엔 끝나요"
+		tr("링크를 받은 사람은 누구나 로그인 없이 볼 수 있어요"),
+		tr("내 닉네임 · 탄 노선과 열차 · 가는 길 전체(타고 내리는 역)와 지금 역 · 도착 예정 시각이 보여요. 정확한 내 위치(GPS)는 보내지 않아요"),
+		tr("도착하거나 끄면 바로 끝나고, 늦어도 3시간 뒤엔 끝나요")
 	],
-	no: "취소",
-	yes: "공유 시작"
+	no: tr("취소"),
+	yes: tr("공유 시작")
 };
-var SHARE_LABEL = "위치 공유";
-var SHARE_ON_LABEL = "공유 중";
-var SHARE_COPY_BY_HAND = "아래 링크를 길게 눌러 복사해 주세요";
+var SHARE_LABEL = tr("위치 공유");
+var SHARE_ON_LABEL = tr("공유 중");
+var SHARE_COPY_BY_HAND = tr("아래 링크를 길게 눌러 복사해 주세요");
 var SHARE_LOGIN = {
-	text: "로그인하면 공유할 수 있어요",
-	go: "로그인",
-	no: "취소"
+	text: tr("로그인하면 공유할 수 있어요"),
+	go: tr("로그인"),
+	no: tr("취소")
 };
 var SHARE_ON_TICKET = {
-	title: "지금 내 길 공유 중",
-	again: "다시 보내기",
-	off: "공유 끄기"
+	title: tr("지금 내 길 공유 중"),
+	again: tr("다시 보내기"),
+	off: tr("공유 끄기")
 };
 var SHARE_TICKET = {
-	kind: "슝 · 같이 보기 표",
-	yes: "표 끊고 공유",
-	making: "표 만드는 중…"
+	kind: tr("슝 · 같이 보기 표"),
+	yes: tr("표 끊고 공유"),
+	making: tr("표 만드는 중…")
 };
 function shareRoute(ride) {
 	const first = ride.plan.legs.find((leg) => {
@@ -91,23 +92,23 @@ function shareRoute(ride) {
 	});
 	const boarded = typeof first?.from === "string" && first.from ? first.from : null;
 	return {
-		from: ride.fromName || boarded || "출발",
-		to: ride.toName || "도착"
+		from: ride.fromName || boarded || tr("출발"),
+		to: ride.toName || tr("도착")
 	};
 }
 var SHARE_TEXT = {
-	title: "[슝] 지금 이동 중 · 실시간 위치",
-	text: "도착할 때까지 내 열차 위치를 보여 드려요"
+	title: tr("[슝] 지금 이동 중 · 실시간 위치"),
+	text: tr("도착할 때까지 내 열차 위치를 보여 드려요")
 };
 function shareUntil(expiresAt) {
 	const at = /* @__PURE__ */ new Date(expiresAt * 1e3), pad = (value) => String(value).padStart(2, "0");
-	return `${pad(at.getHours())}:${pad(at.getMinutes())}까지 · 도착하거나 끄면 바로 끝나요`;
+	return tr("{time}까지 · 도착하거나 끄면 바로 끝나요", { time: `${pad(at.getHours())}:${pad(at.getMinutes())}` });
 }
 function shareErrorText(status, code) {
-	if (status === 0) return "연결을 확인하고 다시 해 주세요.";
-	if (code === "limit" || status === 429) return "공유를 너무 자주 만들었어요. 잠시 뒤 다시 해 주세요.";
-	if (code === "not_found" || status === 404) return "지금은 위치 공유를 쓸 수 없어요.";
-	if (code === "bad_request" || code === "too_large") return "이 길은 공유할 수 없어요.";
-	return "공유하지 못했어요. 잠시 뒤 다시 해 주세요.";
+	if (status === 0) return tr("연결을 확인하고 다시 해 주세요.");
+	if (code === "limit" || status === 429) return tr("공유를 너무 자주 만들었어요. 잠시 뒤 다시 해 주세요.");
+	if (code === "not_found" || status === 404) return tr("지금은 위치 공유를 쓸 수 없어요.");
+	if (code === "bad_request" || code === "too_large") return tr("이 길은 공유할 수 없어요.");
+	return tr("공유하지 못했어요. 잠시 뒤 다시 해 주세요.");
 }
 export { SHARE_ASK, SHARE_COPY_BY_HAND, SHARE_HOLD_EVERY_MS, SHARE_LABEL, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_ON_LABEL, SHARE_ON_TICKET, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareRoute, shareSpotKey, shareUntil };

@@ -1,3 +1,4 @@
+import { liveText, tr } from "../i18n/index.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { EVENT_LOOK, eventKindColor, eventLookId } from "../map/events.mjs";
@@ -49,7 +50,7 @@ function EventKinds({ tabs, onKind }) {
 		class: "event-kinds-wrap",
 		ref: box,
 		children: /* @__PURE__ */ a(Segmented, {
-			label: "행사 분류",
+			label: tr("행사 분류"),
 			class: "jkinds event-kinds",
 			attr: "kind",
 			items: tabs.map((tab) => ({
@@ -82,7 +83,7 @@ var EventRowInner = ({ place }) => /* @__PURE__ */ a(M, { children: [/* @__PURE_
 		/* @__PURE__ */ a("span", {
 			class: "muted",
 			style: place.kind ? { background: eventKindColor(place.kind) } : void 0,
-			children: [place.kind, place.walk].filter(Boolean).join(" · ")
+			children: [liveText(place.kind), place.walk].filter(Boolean).join(" · ")
 		}),
 		place.event && /* @__PURE__ */ a("span", {
 			class: "course-event",
@@ -102,15 +103,15 @@ var EventPick = ({ place, onPick }) => /* @__PURE__ */ a("div", {
 function Body({ state, onPick }) {
 	if (state.kind === "loading") return /* @__PURE__ */ a("p", {
 		class: "muted empty",
-		children: "오늘 행사 불러오는 중…"
+		children: tr("오늘 행사 불러오는 중…")
 	});
 	if (state.kind === "failed") return /* @__PURE__ */ a("p", {
 		class: "muted empty",
-		children: "행사를 불러오지 못했어요. 잠시 후 다시 눌러 주세요."
+		children: tr("행사를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.")
 	});
 	if (!state.rows.length) return /* @__PURE__ */ a("p", {
 		class: "muted empty",
-		children: state.filtered ? "이 분류의 오늘 행사가 없어요." : "오늘 하는 행사가 없어요."
+		children: state.filtered ? tr("이 분류의 오늘 행사가 없어요.") : tr("오늘 하는 행사가 없어요.")
 	});
 	return /* @__PURE__ */ a(M, { children: state.rows.map((row) => /* @__PURE__ */ a(EventPick, {
 		place: row.place,
@@ -123,7 +124,7 @@ var EventList = (props) => /* @__PURE__ */ a("div", {
 		class: "course",
 		children: [/* @__PURE__ */ a("div", {
 			class: "course-h",
-			children: /* @__PURE__ */ a("span", { children: "오늘 문화행사" })
+			children: /* @__PURE__ */ a("span", { children: tr("오늘 문화행사") })
 		}), /* @__PURE__ */ a(Body, { ...props })]
 	})
 });

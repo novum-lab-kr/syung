@@ -1,3 +1,4 @@
+import { lineName, stationName, tr, withLang } from "../i18n/index.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
 import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, boardingAway, catchFromS, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitNote, waitStillHere, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkStepJudge, walkSub, walkTitle } from "../lib/ride-along.mjs";
 import { markLocationPress } from "../user/location_consent.mjs";
@@ -183,7 +184,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		if (!ride || leg?.type !== "ride" || !leg.direction) return;
 		const mine = ride;
 		try {
-			const answer = await (await fetch(serverUrl(`./api/live?arrivals=${encodeURIComponent(leg.from.replace(/\([^)]*\)/g, ""))}`), { cache: "no-store" })).json();
+			const answer = await (await fetch(serverUrl(`./api/live?arrivals=${encodeURIComponent(leg.from.replace(/\([^)]*\)/g, ""))}`), withLang({ cache: "no-store" }))).json();
 			if (ride !== mine || mine.steps[mine.at]?.kind !== "wait") return;
 			const seqOf = (row) => row.trainNo ? planOf(`${leg.line}:${row.trainNo}`)?.seq.map((station) => station.id) ?? null : null;
 			mine.arrivals = (answer.arrivals ?? []).filter((row) => arrivalFits(row, leg, seqOf(row), (id) => byId.get(id)?.name));
@@ -721,7 +722,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 				...base,
 				following: true,
 				say: null,
-				title: "슝 도착!",
+				title: tr("슝 도착!"),
 				sub: doneSub(ride.toName, now, ride.startedMs)
 			};
 			return arrivalHeld ? done : {
@@ -816,7 +817,10 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 	}
 	const trainName = (leg, id) => {
 		const dest = planOf(id)?.t?.destination;
-		return dest ? `${leg.line} ${dest}행` : leg.line;
+		return dest ? tr("{line} {station}행", {
+			line: lineName(leg.line),
+			station: stationName(dest)
+		}) : lineName(leg.line);
 	};
 	function stopNames(leg) {
 		if (leg.type === "bus") return busStops(leg);

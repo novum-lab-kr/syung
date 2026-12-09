@@ -1,7 +1,8 @@
+import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { useEffect as A, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";
-import { SHARE_ASK, SHARE_LABEL, SHARE_LOGIN, SHARE_ON_LABEL, SHARE_ON_TICKET, SHARE_TICKET, shareUntil } from "../lib/ride-share-send.mjs";
+import { SHARE_ASK, SHARE_COPY_BY_HAND, SHARE_LABEL, SHARE_LOGIN, SHARE_ON_LABEL, SHARE_ON_TICKET, SHARE_TICKET, shareUntil } from "../lib/ride-share-send.mjs";
 // web/components/ride_share.tsx
 var SHARE_ICON = /* @__PURE__ */ a("svg", {
 	viewBox: "0 0 24 24",
@@ -26,7 +27,7 @@ function useShare(sender) {
 function RideShare({ sender, top }) {
 	const state = useShare(sender);
 	if (!state.shown) return null;
-	const label = state.stage === "on" ? `${SHARE_LABEL} ${SHARE_ON_LABEL} — 보내기 · 끄기` : SHARE_LABEL;
+	const label = state.stage === "on" ? `${SHARE_LABEL} ${SHARE_ON_LABEL} — ${tr("보내기 · 끄기")}` : SHARE_LABEL;
 	return /* @__PURE__ */ a("button", {
 		type: "button",
 		class: top === void 0 ? "rg-share" : "rg-share rg-share-map",
@@ -43,8 +44,8 @@ function RideShareSheet({ sender }) {
 		sender,
 		state,
 		route: state.route ?? {
-			from: "출발",
-			to: "도착"
+			from: tr("출발"),
+			to: tr("도착")
 		}
 	}) : null;
 }
@@ -124,12 +125,12 @@ function ShareTicket({ sender, state, route }) {
 							role: "status",
 							children: state.note
 						}),
-						on && state.url && state.note === "아래 링크를 길게 눌러 복사해 주세요" && /* @__PURE__ */ a("input", {
+						on && state.url && state.note === SHARE_COPY_BY_HAND && /* @__PURE__ */ a("input", {
 							class: "rg-ticket-url",
 							type: "text",
 							readOnly: true,
 							value: state.url,
-							"aria-label": "공유 링크",
+							"aria-label": tr("공유 링크"),
 							onFocus: (event) => event.currentTarget.select()
 						})
 					]
@@ -170,7 +171,7 @@ function TicketButtons({ sender, state, first, making }) {
 		class: "sy-btn sy-btn-primary",
 		ref: first,
 		onClick: close,
-		children: "확인"
+		children: tr("확인")
 	});
 	if (state.stage === "on") return /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("button", {
 		type: "button",

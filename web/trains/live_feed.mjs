@@ -1,3 +1,4 @@
+import { locale, tr, withLang } from "../i18n/index.mjs";
 import { key } from "../lib/routing.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
 var LONG_LAST_LEG_SECONDS = 1200;
@@ -142,7 +143,7 @@ function createLiveFeed({ map, stations, liveState, getSelected, getSheetTrain, 
 				onClear();
 			}
 			liveState.parentElement.dataset.state = "idle";
-			liveState.textContent = !on ? "줌 13 이상에서 실시간 열차를 표시합니다" : "이 화면에는 운행 노선이 없습니다";
+			liveState.textContent = !on ? tr("줌 13 이상에서 실시간 열차를 표시합니다") : tr("이 화면에는 운행 노선이 없습니다");
 			onState?.();
 			return;
 		}
@@ -153,10 +154,10 @@ function createLiveFeed({ map, stations, liveState, getSelected, getSheetTrain, 
 		key = k;
 		at = Date.now();
 		if (!hasPlans()) liveState.parentElement.dataset.state = "loading";
-		liveState.textContent = `${lines.join(" · ")} 열차 위치 확인 중`;
+		liveState.textContent = tr("{lines} 열차 위치 확인 중", { lines: lines.join(" · ") });
 		onState?.();
 		try {
-			const r = await fetch(serverUrl(`./api/live?lines=${encodeURIComponent(lines.join(","))}${focus ? `&focus=${encodeURIComponent(focus)}` : ""}`), { cache: "no-store" }), d = await r.json();
+			const r = await fetch(serverUrl(`./api/live?lines=${encodeURIComponent(lines.join(","))}${focus ? `&focus=${encodeURIComponent(focus)}` : ""}`), withLang({ cache: "no-store" })), d = await r.json();
 			if (mine !== request) return;
 			if (!r.ok || !d.ok) throw Error(d.error || r.status);
 			const all = d.trains || [];
@@ -169,10 +170,10 @@ function createLiveFeed({ map, stations, liveState, getSelected, getSheetTrain, 
 			const stale = all.length - trains.length;
 			fetchedAt = d.fetchedAt;
 			failures = 0;
-			updateLiveNotice(d.quotaExhausted ? "오늘 실시간 조회 한도를 다 썼어요. 내일 첫차 무렵부터 다시 보여요." : d.warnings && d.warnings.length ? "실시간 정보 일부가 지연되고 있어요. 이전 자료로 표시 중이에요." : null);
+			updateLiveNotice(d.quotaExhausted ? tr("오늘 실시간 조회 한도를 다 썼어요. 내일 첫차 무렵부터 다시 보여요.") : d.warnings && d.warnings.length ? tr("실시간 정보 일부가 지연되고 있어요. 이전 자료로 표시 중이에요.") : null);
 			const placed = onTrains(trains), unplaced = trains.length - placed, shown = d.lines || lines;
 			liveState.parentElement.dataset.state = "ok";
-			liveState.textContent = `추정 위치 ${placed}대${unplaced ? ` (역 미확인 ${unplaced})` : ""}${stale ? ` (오래된 기록 ${stale} 제외)` : ""} · ${shown.join(" · ")} · ${new Date(d.fetchedAt).toLocaleTimeString("ko-KR", {
+			liveState.textContent = `${tr("추정 위치 {n}대", { n: placed })}${unplaced ? ` ${tr("(역 미확인 {n})", { n: unplaced })}` : ""}${stale ? ` ${tr("(오래된 기록 {n} 제외)", { n: stale })}` : ""} · ${shown.join(" · ")} · ${new Date(d.fetchedAt).toLocaleTimeString(locale(), {
 				hour: "2-digit",
 				minute: "2-digit",
 				timeZone: "Asia/Seoul"
@@ -184,9 +185,9 @@ function createLiveFeed({ map, stations, liveState, getSelected, getSheetTrain, 
 				key = "";
 				failures++;
 				liveState.parentElement.dataset.state = "error";
-				liveState.textContent = "실시간 위치 연결 실패 · 잠시 후 재시도";
+				liveState.textContent = tr("실시간 위치 연결 실패 · 잠시 후 재시도");
 				onState?.();
-				if (failures >= 2 || !hasPlans()) updateLiveNotice("실시간 열차 정보에 연결하지 못했어요. 20초마다 다시 시도해요.");
+				if (failures >= 2 || !hasPlans()) updateLiveNotice(tr("실시간 열차 정보에 연결하지 못했어요. 20초마다 다시 시도해요."));
 			}
 		}
 	}

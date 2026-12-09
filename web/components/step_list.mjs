@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import "../lib/journey-ui.mjs";
 import { Component as x, Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
@@ -41,7 +42,7 @@ var BusChips = class extends x {
 					event.stopPropagation();
 					this.setState({ all: true });
 				},
-				children: `외 ${hidden}대`
+				children: tr("외 {n}대", { n: hidden })
 			})]
 		}), note != null && /* @__PURE__ */ a("small", {
 			class: "js-side",

@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { routeSteps, routeTrack } from "../lib/journey-ui.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
@@ -13,22 +14,22 @@ var todayDay = () => ((/* @__PURE__ */ new Date()).getDay() + 6) % 7 + 1;
 function timeParts(time) {
 	const [hour, minute] = (time || "08:00").split(":").map(Number);
 	return {
-		ampm: hour < 12 ? "오전" : "오후",
+		ampm: hour < 12 ? tr("오전") : tr("오후"),
 		clock: `${hour % 12 || 12}:${String(minute).padStart(2, "0")}`
 	};
 }
 var CHEVRON = "<svg class=\"tf-chev\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9 6 6 6-6 6\"/></svg>";
 var PLACE_TEXT = {
 	from: [
-		"출발",
-		"출발지 고르기",
-		"출발지",
+		tr("출발"),
+		tr("출발지 고르기"),
+		tr("출발지"),
 		"ticketFrom"
 	],
 	to: [
-		"도착",
-		"도착지 고르기",
-		"도착지",
+		tr("도착"),
+		tr("도착지 고르기"),
+		tr("도착지"),
 		"ticketTo"
 	]
 };
@@ -116,8 +117,8 @@ function Place({ which }) {
 	});
 }
 function routeHTML(route) {
-	if (!route) return `<span class="pk">경로 고르기</span>${CHEVRON}`;
-	return `${routeTrack(route, view.colors, 270)}<span class="pk"><b>약 ${route.minutes}분</b> · 환승 ${route.transfers}</span><u>바꾸기</u>`;
+	if (!route) return `<span class="pk">${tr("경로 고르기")}</span>${CHEVRON}`;
+	return `${routeTrack(route, view.colors, 270)}<span class="pk"><b>${tr("약 {min}분", { min: route.minutes })}</b> · ${tr("환승 {n}", { n: route.transfers })}</span><u>${tr("바꾸기")}</u>`;
 }
 function TicketPage() {
 	const { opened } = view, time = timeParts(view.time), draft = {
@@ -167,8 +168,8 @@ function RoutePage() {
 			plan,
 			chosen: index === view.chosen,
 			steps: view.stepsOf === plan ? routeSteps(plan.legs, {
-				from: view.from?.name ?? "출발",
-				to: view.to?.name ?? "도착"
+				from: view.from?.name ?? tr("출발"),
+				to: view.to?.name ?? tr("도착")
 			}, view.colors) : null
 		};
 	});

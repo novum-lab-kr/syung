@@ -1,8 +1,9 @@
+import { tr } from "../../i18n/index.mjs";
 // web/modes/coaster/index.mts
 var coaster_default = {
 	id: "coaster",
 	from: "simcity",
-	label: "롤러코스터",
+	label: tr("롤러코스터"),
 	settings: {
 		map: {
 			paletteKind: "park-city",

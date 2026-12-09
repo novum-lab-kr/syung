@@ -1,3 +1,4 @@
+import { liveText, tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { eventKindColor } from "../map/events.mjs";
@@ -27,11 +28,11 @@ function Head({ name, chips, sub, crowd }) {
 			children: [/* @__PURE__ */ a("button", {
 				type: "button",
 				"data-end": "from",
-				children: "여기서 출발"
+				children: tr("여기서 출발")
 			}), /* @__PURE__ */ a("button", {
 				type: "button",
 				"data-end": "to",
-				children: "여기로 도착"
+				children: tr("여기로 도착")
 			})]
 		})
 	] });
@@ -48,8 +49,8 @@ function splitTime(text) {
 		long: text.length > 5
 	};
 }
-var arrivingNow = (text) => text === "곧 도착" || /도착|진입/.test(text) && !/전역/.test(text);
-var rowTags = (row) => `${row.express ? " · 급행" : ""}${row.last ? " · 막차" : ""}`;
+var arrivingNow = (text) => text === tr("곧 도착") || /도착|진입/.test(text) && !/전역/.test(text);
+var rowTags = (row) => `${row.express ? ` · ${tr("급행")}` : ""}${row.last ? ` · ${tr("막차")}` : ""}`;
 function ArrivalLine({ card }) {
 	const [next, after] = card.rows;
 	const time = splitTime(next?.text ?? "-");
@@ -67,17 +68,17 @@ function ArrivalLine({ card }) {
 					/* @__PURE__ */ a("b", { children: card.line }),
 					" ",
 					card.direction,
-					next ? ` · ${next.destination}행${rowTags(next)}` : ""
+					next ? ` · ${tr("{station}행", { station: next.destination })}${rowTags(next)}` : ""
 				]
 			})]
 		}), /* @__PURE__ */ a("div", {
 			class: "arr-right",
 			children: [/* @__PURE__ */ a("span", {
-				class: `arr-time${time.long ? " long" : ""}${next && arrivingNow(next.text) ? " now" : ""}`,
+				class: `arr-time${time.long ? " long" : ""}${next && (next.now ?? arrivingNow(next.text)) ? " now" : ""}`,
 				children: [/* @__PURE__ */ a("b", { children: time.big }), time.small && /* @__PURE__ */ a("small", { children: [" ", time.small] })]
 			}), after && /* @__PURE__ */ a("span", {
 				class: "arr-after",
-				children: ["다음 ", after.text]
+				children: tr("다음 {time}", { time: after.text })
 			})]
 		})]
 	});
@@ -87,7 +88,7 @@ function Exits({ exits }) {
 		class: "exits",
 		children: exits.map((exit) => /* @__PURE__ */ a("span", {
 			class: "exit",
-			title: `${exit.ref}번 출구${exit.wheelchair ? " · 휠체어 가능" : ""}`,
+			title: `${tr("{n}번 출구", { n: exit.ref })}${exit.wheelchair ? ` · ${tr("휠체어 가능")}` : ""}`,
 			children: [exit.ref, exit.wheelchair && /* @__PURE__ */ a("i", { children: "♿" })]
 		}))
 	});
@@ -115,7 +116,7 @@ function CoursePlaceCard({ place }) {
 					/* @__PURE__ */ a("span", {
 						class: "muted",
 						style: place.kind ? { background: eventKindColor(place.kind) } : void 0,
-						children: [place.kind, place.walk].filter(Boolean).join(" · ")
+						children: [liveText(place.kind), place.walk].filter(Boolean).join(" · ")
 					}),
 					place.event && /* @__PURE__ */ a("span", {
 						class: "course-event",
@@ -128,7 +129,7 @@ function CoursePlaceCard({ place }) {
 				href: place.link,
 				target: "_blank",
 				rel: "noopener noreferrer",
-				children: "자세히"
+				children: tr("자세히")
 			})
 		]
 	});
@@ -139,7 +140,7 @@ function Course({ course, where = "" }) {
 		children: [
 			/* @__PURE__ */ a("div", {
 				class: "course-h",
-				children: /* @__PURE__ */ a("span", { children: "오늘 뭐 하지?" })
+				children: /* @__PURE__ */ a("span", { children: tr("오늘 뭐 하지?") })
 			}),
 			where && /* @__PURE__ */ a("p", {
 				class: "course-where",
@@ -156,7 +157,7 @@ function StationSheet({ name, chips, exits, state, course, crowd }) {
 			name,
 			chips,
 			crowd,
-			sub: "도착 정보를 불러오지 못했어요. 잠시 후 다시 눌러 주세요."
+			sub: tr("도착 정보를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.")
 		})
 	});
 	if (state.kind === "loading") return /* @__PURE__ */ a("div", {
@@ -166,11 +167,11 @@ function StationSheet({ name, chips, exits, state, course, crowd }) {
 				name,
 				chips,
 				crowd,
-				sub: "도착 정보 불러오는 중…"
+				sub: tr("도착 정보 불러오는 중…")
 			}),
 			/* @__PURE__ */ a("div", {
 				class: "sec",
-				children: "곧 오는 열차"
+				children: tr("곧 오는 열차")
 			}),
 			/* @__PURE__ */ a("div", {
 				class: "arrs st-sk",
@@ -192,22 +193,22 @@ function StationSheet({ name, chips, exits, state, course, crowd }) {
 				name,
 				chips,
 				crowd,
-				sub: `서울시 실시간 도착정보 · ${state.time} 기준`
+				sub: tr("서울시 실시간 도착정보 · {time} 기준", { time: state.time })
 			}),
 			/* @__PURE__ */ a("div", {
 				class: "sec",
-				children: "곧 오는 열차"
+				children: tr("곧 오는 열차")
 			}),
 			state.cards.length ? /* @__PURE__ */ a("div", {
 				class: "arrs",
 				children: state.cards.map((card) => /* @__PURE__ */ a(ArrivalLine, { card }))
 			}) : /* @__PURE__ */ a("div", {
 				class: "muted empty",
-				children: "지금 도착 예정 열차 정보가 없어요."
+				children: tr("지금 도착 예정 열차 정보가 없어요.")
 			}),
 			exits.length > 0 && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("div", {
 				class: "sec",
-				children: "출구"
+				children: tr("출구")
 			}), /* @__PURE__ */ a(Exits, { exits })] }),
 			course && /* @__PURE__ */ a(Course, { course })
 		]

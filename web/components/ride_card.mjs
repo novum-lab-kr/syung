@@ -1,3 +1,4 @@
+import { tr, trPieces } from "../i18n/index.mjs";
 import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideOffText, ridePassedPx, rideSwapAsk } from "../lib/ride-along.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
@@ -18,12 +19,12 @@ var CLOSE = /* @__PURE__ */ a("svg", {
 	"stroke-linecap": "round",
 	children: /* @__PURE__ */ a("path", { d: "M6 6l12 12M18 6 6 18" })
 });
-var DEV_ANSWERS = [["rode", "탔음"], ["not_rode", "안 탔음"]];
+var DEV_ANSWERS = [["rode", tr("탔음")], ["not_rode", tr("안 탔음")]];
 function DevAnswer({ dev, answer }) {
 	return /* @__PURE__ */ a("div", {
 		class: "rg-dev",
 		role: "group",
-		"aria-label": "개발자 기록 — 탔는지 표시",
+		"aria-label": tr("개발자 기록 — 탔는지 표시"),
 		children: DEV_ANSWERS.map(([value, label]) => /* @__PURE__ */ a("button", {
 			type: "button",
 			class: `sy-btn ${dev.answered === value ? "sy-btn-primary" : "sy-btn-secondary"}`,
@@ -37,7 +38,7 @@ function FixAsk({ fix, act }) {
 	return /* @__PURE__ */ a(M, { children: [fix.buttons.length > 0 && /* @__PURE__ */ a("div", {
 		class: "rg-ask",
 		role: "group",
-		"aria-label": "열차에 탔는지 알려 주기",
+		"aria-label": tr("열차에 탔는지 알려 주기"),
 		children: fix.buttons.map((button) => /* @__PURE__ */ a("button", {
 			type: "button",
 			class: `sy-btn ${button.main ? "sy-btn-primary" : "sy-btn-secondary"}`,
@@ -201,13 +202,7 @@ function RideSky({ spot }) {
 	}, [key]);
 	return sky ? /* @__PURE__ */ a("p", {
 		class: "rg-more rg-more-sky",
-		children: [/* @__PURE__ */ a(SkyArt, { icon: sky.icon }), /* @__PURE__ */ a("span", { children: [
-			"지금 ",
-			spot.name,
-			"엔 ",
-			said(sky.said),
-			sky.tip && /* @__PURE__ */ a(M, { children: [" ", /* @__PURE__ */ a(Starred, { text: sky.tip })] })
-		] })]
+		children: [/* @__PURE__ */ a(SkyArt, { icon: sky.icon }), /* @__PURE__ */ a("span", { children: [trPieces("지금 {place}엔 {said}", { place: spot.name }, { said: said(sky.said) }), sky.tip && /* @__PURE__ */ a(M, { children: [" ", /* @__PURE__ */ a(Starred, { text: sky.tip })] })] })]
 	}) : null;
 }
 function RideCard({ view, actions, ending = false, setEnding = () => {} }) {
@@ -226,7 +221,7 @@ function RideCard({ view, actions, ending = false, setEnding = () => {} }) {
 			view,
 			actions,
 			close: actions.close,
-			closeLabel: "타고 가기 끝내기"
+			closeLabel: tr("타고 가기 끝내기")
 		}), /* @__PURE__ */ a("i", {
 			class: sprout,
 			"aria-hidden": "true",
@@ -245,7 +240,7 @@ function RideCard({ view, actions, ending = false, setEnding = () => {} }) {
 				type: "button",
 				class: "sheet-follow rg-follow",
 				onClick: actions.follow,
-				children: "다시 따라가기"
+				children: tr("다시 따라가기")
 			}),
 			ending ? /* @__PURE__ */ a("div", {
 				class: "rg-talk rg-talk-ask",
@@ -271,19 +266,19 @@ function RideCard({ view, actions, ending = false, setEnding = () => {} }) {
 			}) : folded ? /* @__PURE__ */ a("button", {
 				type: "button",
 				class: "rg-mini",
-				"aria-label": "말풍선 펼치기",
+				"aria-label": tr("말풍선 펼치기"),
 				onClick: () => setFolded(false),
 				children: "…"
 			}) : /* @__PURE__ */ a(RideTalk, {
 				view,
 				actions,
 				close: () => setFolded(true),
-				closeLabel: "말풍선 접기"
+				closeLabel: tr("말풍선 접기")
 			}),
 			/* @__PURE__ */ a("button", {
 				type: "button",
 				class: sprout,
-				"aria-label": ending ? "계속 가기" : folded ? "말풍선 펼치기" : "말풍선 접기",
+				"aria-label": ending ? tr("계속 가기") : folded ? tr("말풍선 펼치기") : tr("말풍선 접기"),
 				style: art,
 				onClick: tapSprout
 			})
@@ -312,7 +307,7 @@ function RideTalk({ view, actions, close, closeLabel }) {
 					event.preventDefault();
 					actions.detour();
 				},
-				children: "다른 길 찾기 ›"
+				children: tr("다른 길 찾기 ›")
 			}) : talk ? said(talk.sub) : view.sub }),
 			talk?.todo && /* @__PURE__ */ a("p", {
 				class: "rg-more",
@@ -748,7 +743,7 @@ function TrainMark({ mark, color, pick, order = 0, count = 1, step = LIST_ROW_PX
 		type: "button",
 		class: `rg-train ${size}${count > 1 ? " stacked" : ""}`,
 		style: vars || void 0,
-		"aria-label": `${mark.name ?? "이 열차"} — 탄 열차로 바꾸기`,
+		"aria-label": tr("{train} — 탄 열차로 바꾸기", { train: mark.name ?? tr("이 열차") }),
 		onClick: () => pick({
 			...mark,
 			id
@@ -840,7 +835,7 @@ function RideList({ list, pick }) {
 							class: list.me.flip ? "rg-list-me flip" : "rg-list-me",
 							"aria-hidden": "true",
 							style: `background-image:url("./brand/characters/${list.me.image}")`
-						}), /* @__PURE__ */ a("span", { children: /* @__PURE__ */ a("em", { children: list.note ?? "환승구간 걷는 중" }) })] })
+						}), /* @__PURE__ */ a("span", { children: /* @__PURE__ */ a("em", { children: list.note ?? tr("환승구간 걷는 중") }) })] })
 					});
 					if (row.kind === "leg") return /* @__PURE__ */ a("li", {
 						class: `leg${pastClass(order)}${tail ? " tail" : ""}`,
@@ -848,8 +843,8 @@ function RideList({ list, pick }) {
 						children: /* @__PURE__ */ a("b", { children: row.text })
 					});
 					const now = order === focus, marks = row.marks ?? [], others = marks.filter((mark) => !mark.mine);
-					let note = order === 0 ? "여기서 탔어요" : "지금 여기예요";
-					if (list.ahead) note = "다음은 여기예요";
+					let note = order === 0 ? tr("여기서 탔어요") : tr("지금 여기예요");
+					if (list.ahead) note = tr("다음은 여기예요");
 					if (list.note) note = list.note;
 					const tag = row.tag ?? (row.off ? rideOffText(list.rows, order) : null);
 					return /* @__PURE__ */ a("li", {
@@ -971,7 +966,7 @@ function RideInfo({ info, pick, end }) {
 	}, []);
 	return /* @__PURE__ */ a("section", {
 		class: "rg-info",
-		"aria-label": "타고 가는 곳",
+		"aria-label": tr("타고 가는 곳"),
 		children: [
 			/* @__PURE__ */ a("div", {
 				class: "rg-info-view",

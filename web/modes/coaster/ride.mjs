@@ -1,3 +1,4 @@
+import { tr } from "../../i18n/index.mjs";
 import { PARK_DEFAULTS } from "../basic/park.mjs";
 import { RIDE_FAR_M, rideCamera, rideFov, seatEye, seatIndex, seatLabel, seatNumber, seatRows } from "./first_person.mjs";
 // web/modes/coaster/ride.mts
@@ -16,7 +17,7 @@ function createCoasterRide({ map, maplibregl, RIDE_PX = 0, planner, colors, city
 	rideBar.className = "ride-bar";
 	rideBar.hidden = true;
 	rideBar.setAttribute("role", "status");
-	rideBar.innerHTML = "<span class=\"dot\"></span><span class=\"txt\"></span><button type=\"button\" class=\"ride-off\">내리기</button>";
+	rideBar.innerHTML = "<span class=\"dot\"></span><span class=\"txt\"></span><button type=\"button\" class=\"ride-off\">" + tr("내리기") + "</button>";
 	rideBar.querySelector(".ride-off").onclick = () => stopRide(true);
 	sheetBody.addEventListener("click", (e) => {
 		const b = e.target.closest(".ride-pick .seat");
@@ -32,7 +33,7 @@ function createCoasterRide({ map, maplibregl, RIDE_PX = 0, planner, colors, city
 				x.setAttribute("aria-pressed", String(on));
 			}
 			const go = sheetBody.querySelector(".ride-go");
-			if (go) go.textContent = `${seatLabel(rideSeat)}에 타기`;
+			if (go) go.textContent = tr("{seat}에 타기", { seat: seatLabel(rideSeat) });
 			return;
 		}
 		if (e.target.closest(".ride-go") && getSheetTrain()) startRide(getSheetTrain());

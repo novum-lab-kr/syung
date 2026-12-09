@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { createElement as k, render as K } from "../npm/preact/dist/preact.mjs";
 import { SheetFrame } from "../components/sheet_frame.mjs";
 import { SHEET_HIGH, bindSheetGrab, growSteps } from "./sheet_grab.mjs";
@@ -6,7 +7,7 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 	const sheet = document.createElement("section");
 	sheet.className = "sheet";
 	sheet.hidden = true;
-	sheet.setAttribute("aria-label", "상세 정보");
+	sheet.setAttribute("aria-label", tr("상세 정보"));
 	K(k(SheetFrame, null), sheet);
 	const sheetBody = sheet.querySelector(".sheet-body"), followBtn = sheet.querySelector(".sheet-follow");
 	let sheetToken = 0, sheetTrain = null, following = null, easing = false;
@@ -232,7 +233,7 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 		following = id;
 		followBus = null;
 		followBtn.hidden = true;
-		followBtn.textContent = "이 열차 따라가기";
+		followBtn.textContent = tr("이 열차 따라가기");
 		const plan = planner.plans.find((p) => p.id === id);
 		if (!plan) return;
 		easing = true;
@@ -434,7 +435,7 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 		}
 		if (followBus) {
 			followBus = null;
-			followBtn.textContent = "이 버스 따라가기";
+			followBtn.textContent = tr("이 버스 따라가기");
 			followBtn.hidden = live.busLayer?.selection?.kind !== "bus";
 			busFollowChanged();
 		}

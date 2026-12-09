@@ -1,3 +1,4 @@
+import { stationName } from "../i18n/index.mjs";
 import { placeholderText, signAnchor, sortLines } from "../lib/station_signs.mjs";
 // web/map/labels.mts
 function createStationLabels({ map, stations, stationRects, colors, getSelected }) {
@@ -18,7 +19,7 @@ function createStationLabels({ map, stations, stationRects, colors, getSelected 
 			labels.push({
 				station: s,
 				line,
-				text: s.name
+				text: stationName(s.name)
 			});
 		}
 		const src = map.getSource("station-labels");

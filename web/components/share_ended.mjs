@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 // web/components/share_ended.tsx
@@ -55,7 +56,7 @@ function Get({ view }) {
 				"aria-label": link.label,
 				children: [/* @__PURE__ */ a(StoreLogo, { store: link.store }), /* @__PURE__ */ a("span", {
 					class: "se-badge-words",
-					children: [/* @__PURE__ */ a("small", { children: "슝 앱 받기" }), /* @__PURE__ */ a("b", { children: STORE_NAME[link.store] })]
+					children: [/* @__PURE__ */ a("small", { children: tr("슝 앱 받기") }), /* @__PURE__ */ a("b", { children: STORE_NAME[link.store] })]
 				})]
 			}, link.href)), /* @__PURE__ */ a("a", {
 				class: "se-web",
@@ -286,7 +287,7 @@ function Intro({ view }) {
 							alt: "",
 							width: "26",
 							height: "26"
-						}), "슝"]
+						}), tr("슝")]
 					}), /* @__PURE__ */ a("p", {
 						class: "se-b-tag",
 						children: [/* @__PURE__ */ a(Marker, {}), /* @__PURE__ */ a("span", { children: intro.tag })]

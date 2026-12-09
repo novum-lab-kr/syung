@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 // web/components/login_button.tsx
 var LoginButton = () => /* @__PURE__ */ a("button", {
@@ -13,7 +14,7 @@ var LoginButton = () => /* @__PURE__ */ a("button", {
 		}),
 		/* @__PURE__ */ a("span", {
 			class: "login-open-name",
-			children: "로그인"
+			children: tr("로그인")
 		}),
 		/* @__PURE__ */ a("svg", {
 			class: "login-open-go",

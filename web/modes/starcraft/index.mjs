@@ -1,9 +1,10 @@
+import { tr } from "../../i18n/index.mjs";
 import { PROTOSS_DELTA, TERRAN_DELTA, ZERG_DELTA } from "./style.mjs";
 // web/modes/starcraft/index.mts
 var TERRAN = {
 	id: "terran",
 	from: "simcity",
-	label: "테란",
+	label: tr("테란"),
 	settings: {
 		city: {
 			zoomOutBasic: false,
@@ -40,7 +41,7 @@ var TERRAN = {
 var ZERG = {
 	id: "zerg",
 	from: "simcity",
-	label: "저그",
+	label: tr("저그"),
 	settings: {
 		city: {
 			zoomOutBasic: false,
@@ -76,7 +77,7 @@ var ZERG = {
 var PROTOSS = {
 	id: "protoss",
 	from: "simcity",
-	label: "프로토스",
+	label: tr("프로토스"),
 	settings: {
 		city: {
 			zoomOutBasic: false,

@@ -1,12 +1,13 @@
+import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { useEffect as A, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";
 import { LayerSheet } from "./layer_sheet.mjs";
 // web/components/account_page.tsx
 var LEGAL = [
-	["./privacy.html", "개인정보처리방침"],
-	["./terms.html", "이용약관"],
-	["./location-terms.html", "위치기반서비스 이용약관"]
+	["./privacy.html", tr("개인정보처리방침")],
+	["./terms.html", tr("이용약관")],
+	["./location-terms.html", tr("위치기반서비스 이용약관")]
 ];
 var OPEN = /* @__PURE__ */ a("svg", {
 	class: "menu-chev",
@@ -32,13 +33,16 @@ var CHEVRON = /* @__PURE__ */ a("svg", {
 });
 var monthDay = (seconds) => {
 	const date = /* @__PURE__ */ new Date(seconds * 1e3);
-	return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+	return tr("{month}월 {day}일", {
+		month: date.getMonth() + 1,
+		day: date.getDate()
+	});
 };
 function DeviceList({ sessions, busy, onLogoutDevice, onLogoutOthers, onExport }) {
 	return /* @__PURE__ */ a(M, { children: [
 		/* @__PURE__ */ a("p", {
 			class: "acct-sub",
-			children: `로그인한 기기 ${sessions.length}대`
+			children: tr("로그인한 기기 {n}대", { n: sessions.length })
 		}),
 		/* @__PURE__ */ a("ul", {
 			class: "dv-list",
@@ -47,15 +51,18 @@ function DeviceList({ sessions, busy, onLogoutDevice, onLogoutOthers, onExport }
 				children: [
 					/* @__PURE__ */ a("span", {
 						class: "dv-name",
-						children: [item.device, item.current && /* @__PURE__ */ a("em", { children: "이 기기" })]
+						children: [item.device, item.current && /* @__PURE__ */ a("em", { children: tr("이 기기") })]
 					}),
-					/* @__PURE__ */ a("small", { children: `마지막 사용 ${monthDay(item.lastUsedAt)} · 로그인 ${monthDay(item.createdAt)}` }),
+					/* @__PURE__ */ a("small", { children: tr("마지막 사용 {used} · 로그인 {login}", {
+						used: monthDay(item.lastUsedAt),
+						login: monthDay(item.createdAt)
+					}) }),
 					!item.current && /* @__PURE__ */ a("button", {
 						type: "button",
 						class: "dv-out",
 						disabled: busy.includes(item.id),
 						onClick: () => onLogoutDevice?.(item.id),
-						children: "로그아웃"
+						children: tr("로그아웃")
 					})
 				]
 			}))
@@ -66,17 +73,17 @@ function DeviceList({ sessions, busy, onLogoutDevice, onLogoutOthers, onExport }
 				type: "button",
 				id: "deviceOthers",
 				onClick: () => onLogoutOthers?.(),
-				children: "다른 기기 모두 로그아웃"
+				children: tr("다른 기기 모두 로그아웃")
 			}), /* @__PURE__ */ a("button", {
 				type: "button",
 				id: "dataExport",
 				onClick: () => onExport?.(),
-				children: "내 데이터 내려받기"
+				children: tr("내 데이터 내려받기")
 			})]
 		}),
 		/* @__PURE__ */ a("p", {
 			class: "st-note",
-			children: "내려받기: 회원 정보 · 로그인 기기 · 승차권 · 날짜별 사용 횟수를 JSON 파일 하나로 받아요."
+			children: tr("내려받기: 회원 정보 · 로그인 기기 · 승차권 · 날짜별 사용 횟수를 JSON 파일 하나로 받아요.")
 		})
 	] });
 }
@@ -114,7 +121,7 @@ function DeleteAsk({ busy, no, yes }) {
 			labelledBy: "accountConfirmTitle",
 			children: [/* @__PURE__ */ a("h2", {
 				id: "accountConfirmTitle",
-				children: "탈퇴하면 승차권까지 모두 지워져요"
+				children: tr("탈퇴하면 승차권까지 모두 지워져요")
 			}), /* @__PURE__ */ a("div", {
 				class: "account-ask-do",
 				children: [/* @__PURE__ */ a("button", {
@@ -123,7 +130,7 @@ function DeleteAsk({ busy, no, yes }) {
 					class: "sy-btn sy-btn-secondary",
 					disabled: busy,
 					onClick: cancel,
-					children: "취소"
+					children: tr("취소")
 				}), /* @__PURE__ */ a("button", {
 					id: "accountConfirmYes",
 					type: "button",
@@ -131,7 +138,7 @@ function DeleteAsk({ busy, no, yes }) {
 					ref: sure,
 					disabled: busy,
 					onClick: yes,
-					children: "탈퇴"
+					children: tr("탈퇴")
 				})]
 			})]
 		})
@@ -148,7 +155,7 @@ function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen,
 			children: [/* @__PURE__ */ a("h4", {
 				id: "accountStatsTitle",
 				class: "pf-l",
-				children: "내 통계"
+				children: tr("내 통계")
 			}), /* @__PURE__ */ a("div", {
 				id: "accountStatsBody",
 				"aria-live": "polite",
@@ -163,7 +170,7 @@ function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen,
 			children: [/* @__PURE__ */ a("h4", {
 				id: "accountSafeTitle",
 				class: "pf-l",
-				children: "계정"
+				children: tr("계정")
 			}), /* @__PURE__ */ a("div", {
 				id: "accountSafeBody",
 				children: safe
@@ -172,7 +179,7 @@ function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen,
 		/* @__PURE__ */ a("h4", {
 			id: "accountLegalTitle",
 			class: "pf-l account-group-h",
-			children: "약관 및 정책"
+			children: tr("약관 및 정책")
 		}),
 		/* @__PURE__ */ a("div", {
 			class: "account-group",
@@ -198,7 +205,7 @@ function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen,
 				onClick: () => onLogout?.(),
 				children: /* @__PURE__ */ a("span", {
 					class: "setting-name",
-					children: "로그아웃"
+					children: tr("로그아웃")
 				})
 			}), /* @__PURE__ */ a("button", {
 				id: "accountDelete",
@@ -207,7 +214,7 @@ function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen,
 				onClick: () => onDeleteAsk?.(),
 				children: [/* @__PURE__ */ a("span", {
 					class: "setting-name",
-					children: "탈퇴하기"
+					children: tr("탈퇴하기")
 				}), CHEVRON]
 			})]
 		}),

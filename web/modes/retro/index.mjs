@@ -1,9 +1,10 @@
+import { tr } from "../../i18n/index.mjs";
 import { RETRO_DELTA } from "./style.mjs";
 // web/modes/retro/index.mts
 var retro_default = {
 	id: "retro",
 	from: "simcity",
-	label: "레트로",
+	label: tr("레트로"),
 	settings: {
 		map: {
 			pixel: { enabled: true },

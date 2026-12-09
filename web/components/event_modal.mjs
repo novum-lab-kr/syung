@@ -1,3 +1,4 @@
+import { liveText, tr } from "../i18n/index.mjs";
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { EXTERNAL, ROUTE } from "./icons.mjs";
@@ -62,9 +63,9 @@ function EventModal({ view, onRoute, onClose }) {
 		zoomByKey.current = false;
 	}, [zoom]);
 	const facts = [
-		["장소", view.venue],
-		["날짜", view.date],
-		["요금", view.fee]
+		[tr("장소"), view.venue],
+		[tr("날짜"), view.date],
+		[tr("요금"), view.fee]
 	].filter(([, text]) => text);
 	return /* @__PURE__ */ a("div", {
 		ref: root,
@@ -101,7 +102,7 @@ function EventModal({ view, onRoute, onClose }) {
 						hasImage && /* @__PURE__ */ a("button", {
 							type: "button",
 							class: "em-zoom-btn",
-							"aria-label": "그림 크게 보기",
+							"aria-label": tr("그림 크게 보기"),
 							ref: zoomBtn,
 							onClick: () => setZoom(true),
 							children: ZOOM
@@ -109,7 +110,7 @@ function EventModal({ view, onRoute, onClose }) {
 						/* @__PURE__ */ a("button", {
 							type: "button",
 							class: "profile-x em-x",
-							"aria-label": "닫기",
+							"aria-label": tr("닫기"),
 							onClick: onClose,
 							children: CLOSE
 						})
@@ -123,7 +124,7 @@ function EventModal({ view, onRoute, onClose }) {
 				view.kind && /* @__PURE__ */ a("span", {
 					class: "em-kind",
 					style: { background: eventKindColor(view.kind) },
-					children: view.kind
+					children: liveText(view.kind)
 				}),
 				facts.length > 0 && /* @__PURE__ */ a("dl", {
 					class: "em-facts",
@@ -135,20 +136,20 @@ function EventModal({ view, onRoute, onClose }) {
 						type: "button",
 						class: "sy-btn sy-btn-primary em-route",
 						onClick: onRoute,
-						children: [ROUTE, /* @__PURE__ */ a("span", { children: "가는 길" })]
+						children: [ROUTE, /* @__PURE__ */ a("span", { children: tr("가는 길") })]
 					}), view.link && /* @__PURE__ */ a("a", {
 						class: "sy-btn em-link",
 						href: view.link,
 						target: "_blank",
 						rel: "noopener noreferrer",
-						children: [EXTERNAL, /* @__PURE__ */ a("span", { children: "행사 홈페이지" })]
+						children: [EXTERNAL, /* @__PURE__ */ a("span", { children: tr("행사 홈페이지") })]
 					})]
 				})
 			]
 		}), zoom && hasImage && /* @__PURE__ */ a("div", {
 			class: "em-zoom",
 			role: "dialog",
-			"aria-label": "행사 그림 크게 보기",
+			"aria-label": tr("행사 그림 크게 보기"),
 			tabIndex: -1,
 			ref: zoomBox,
 			onClick: (event) => {
@@ -163,7 +164,7 @@ function EventModal({ view, onRoute, onClose }) {
 			}), /* @__PURE__ */ a("button", {
 				type: "button",
 				class: "profile-x em-zoom-x",
-				"aria-label": "크게 보기 닫기",
+				"aria-label": tr("크게 보기 닫기"),
 				children: CLOSE
 			})]
 		})]

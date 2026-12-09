@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 // web/map/theme.mts
 function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, applyGroundTexture, syncCity, updateSun, focusRoute, journeyMap, rider, prefs, live, onTheme, onSky }) {
@@ -109,8 +110,8 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 		menu.theme(cur.themeChoice);
 		if (cur.themeChoice === "auto") {
 			const now = /* @__PURE__ */ new Date(), { rise, set } = seoulSun(now), nextRise = now >= set ? seoulSun(new Date(now.getTime() + 864e5)).rise : rise;
-			noteText = t === "dark" ? `지금은 다크 · ${hm(nextRise)} 해 뜨면 라이트로` : `지금은 라이트 · ${hm(set)} 해 지면 다크로`;
-		} else noteText = "자동은 해 뜨면 라이트, 해 지면 다크예요";
+			noteText = t === "dark" ? tr("지금은 다크 · {time} 해 뜨면 라이트로", { time: hm(nextRise) }) : tr("지금은 라이트 · {time} 해 지면 다크로", { time: hm(set) });
+		} else noteText = tr("자동은 해 뜨면 라이트, 해 지면 다크예요");
 		onTheme?.(themeState());
 		drawSky();
 		if (!live.ready) return;
@@ -271,7 +272,7 @@ html[data-theme=dark] .train-inspect .sec{color:var(--ink);border-bottom-color:#
 		});
 		syncMotion();
 	}
-	const sunPathHTML = (parts) => parts.back + parts.sun + parts.front + (parts.temp ? `<div class="sun-temp">${parts.temp}</div>` : "") + `<div class="sun-times"><span>해 짐 ${parts.sunset}</span><span>${parts.sunrise} 해 뜸</span></div>`;
+	const sunPathHTML = (parts) => parts.back + parts.sun + parts.front + (parts.temp ? `<div class="sun-temp">${parts.temp}</div>` : "") + `<div class="sun-times"><span>${tr("해 짐 {time}", { time: parts.sunset })}</span><span>${tr("{time} 해 뜸", { time: parts.sunrise })}</span></div>`;
 	function skyParts(now, rise, set, art = null) {
 		const W = 320, H = 110, left = 30, right = 290, base = 84, arcBase = 62, top = -22, dayLen = +set - +rise, day = now >= rise && now < set, nightLen = 864e5 - dayLen;
 		const clamp = (v) => Math.min(1, Math.max(0, v));

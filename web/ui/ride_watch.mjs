@@ -1,3 +1,4 @@
+import { withLang } from "../i18n/index.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
 import { characterOf } from "../lib/ride-along.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
@@ -51,7 +52,7 @@ function createRideWatch({ id, drawRideCard, look, lineColor }) {
 		if (!id || asking || document.hidden) return;
 		asking = true;
 		try {
-			const response = await fetch(serverUrl(`./api/ride/share/${encodeURIComponent(id)}`), { cache: "no-store" });
+			const response = await fetch(serverUrl(`./api/ride/share/${encodeURIComponent(id)}`), withLang({ cache: "no-store" }));
 			const answer = response.ok ? readShareReply(await response.json()) : null;
 			failed = !answer;
 			if (answer) reply = answer;

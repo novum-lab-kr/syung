@@ -1,10 +1,11 @@
+import { tr } from "../i18n/index.mjs";
 // web/map/crowd.mts
 var CROWD_URL = "/api/crowd";
 var CROWD_LEVELS = [
-	"여유",
-	"보통",
-	"약간 붐빔",
-	"붐빔"
+	tr("여유"),
+	tr("보통"),
+	tr("약간 붐빔"),
+	tr("붐빔")
 ];
 var CROWD_COLORS = {
 	light: [
@@ -108,7 +109,10 @@ function crowdNowView(place) {
 	if (!place) return null;
 	const now = Date.parse(place.updatedAt);
 	const change = place.forecast.find((item) => isLevel(item.level) && item.level !== place.level && Date.parse(item.time) > now);
-	const next = change ? `${kstHour(Date.parse(change.time))}시부터 ${CROWD_LEVELS[change.level]}` : "";
+	const next = change ? tr("{hour}시부터 {level}", {
+		hour: kstHour(Date.parse(change.time)),
+		level: CROWD_LEVELS[change.level] ?? ""
+	}) : "";
 	return {
 		level: place.level,
 		name: place.name,

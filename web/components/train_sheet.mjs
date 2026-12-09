@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 // web/components/train_sheet.tsx
@@ -6,20 +7,20 @@ function Raw({ raw }) {
 	return /* @__PURE__ */ a("dl", {
 		class: "kv",
 		children: [
-			/* @__PURE__ */ a("dt", { children: "역" }),
+			/* @__PURE__ */ a("dt", { children: tr("역") }),
 			/* @__PURE__ */ a("dd", { children: raw.station }),
-			/* @__PURE__ */ a("dt", { children: "상태" }),
+			/* @__PURE__ */ a("dt", { children: tr("상태") }),
 			/* @__PURE__ */ a("dd", { children: raw.status }),
-			/* @__PURE__ */ a("dt", { children: "방향" }),
+			/* @__PURE__ */ a("dt", { children: tr("방향") }),
 			/* @__PURE__ */ a("dd", { children: raw.direction }),
-			/* @__PURE__ */ a("dt", { children: "행선지" }),
+			/* @__PURE__ */ a("dt", { children: tr("행선지") }),
 			/* @__PURE__ */ a("dd", { children: raw.destination }),
-			/* @__PURE__ */ a("dt", { children: "기록 시각" }),
+			/* @__PURE__ */ a("dt", { children: tr("기록 시각") }),
 			/* @__PURE__ */ a("dd", { children: [`${raw.recorded} `, /* @__PURE__ */ a("span", {
 				class: "muted",
-				children: `(${raw.ageSec}초 전)`
+				children: tr("({n}초 전)", { n: raw.ageSec })
 			})] }),
-			/* @__PURE__ */ a("dt", { children: "받은 시각" }),
+			/* @__PURE__ */ a("dt", { children: tr("받은 시각") }),
 			/* @__PURE__ */ a("dd", { children: raw.fetched })
 		]
 	});
@@ -40,11 +41,11 @@ function TrainSheet({ color, line, trainNo, express, last, dest, now, ride, raw 
 					}),
 					express && /* @__PURE__ */ a("span", {
 						class: "b ex",
-						children: "급행"
+						children: tr("급행")
 					}),
 					last && /* @__PURE__ */ a("span", {
 						class: "b last",
-						children: "막차"
+						children: tr("막차")
 					})
 				]
 			}),
@@ -59,10 +60,14 @@ function TrainSheet({ color, line, trainNo, express, last, dest, now, ride, raw 
 			ride && /* @__PURE__ */ a(M, { children: [
 				/* @__PURE__ */ a("div", {
 					class: "sec",
-					children: ["자리 고르고 타기 ", /* @__PURE__ */ a("span", {
-						class: "muted",
-						children: "· 위가 진행 방향"
-					})]
+					children: [
+						tr("자리 고르고 타기"),
+						" ",
+						/* @__PURE__ */ a("span", {
+							class: "muted",
+							children: tr("· 위가 진행 방향")
+						})
+					]
 				}),
 				/* @__PURE__ */ a("div", {
 					class: "ride-pick",
@@ -76,7 +81,7 @@ function TrainSheet({ color, line, trainNo, express, last, dest, now, ride, raw 
 			] }),
 			/* @__PURE__ */ a("div", {
 				class: "sec",
-				children: "서울시 실시간 원본"
+				children: tr("서울시 실시간 원본")
 			}),
 			/* @__PURE__ */ a(Raw, { raw })
 		]

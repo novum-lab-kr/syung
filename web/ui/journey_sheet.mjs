@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlacePickedSheet, PlaceSearch, PlaceSearchField } from "../components/place_search.mjs";
@@ -7,7 +8,7 @@ import { RouteCard, RouteFailed, RouteLoading, RouteNote } from "../components/r
 import { Segmented } from "../components/segmented.mjs";
 import { Course } from "../components/station_sheet.mjs";
 // web/ui/journey_sheet.tsx
-var nearWhere = (station) => station ? `${station.endsWith("역") ? station : `${station}역`} 근처` : "";
+var nearWhere = (station) => station ? tr("{station} 근처", { station: station.endsWith("역") ? station : `${station}역` }) : "";
 var Near = ({ near }) => /* @__PURE__ */ a("div", {
 	class: "station-sheet jnear",
 	children: /* @__PURE__ */ a(Course, {
@@ -24,7 +25,7 @@ function Result({ result, near, actions }) {
 	});
 	return /* @__PURE__ */ a(M, { children: [
 		result.tabs && /* @__PURE__ */ a(Segmented, {
-			label: "경로 종류",
+			label: tr("경로 종류"),
 			class: "jkinds",
 			attr: "k",
 			items: result.tabs.map((tab) => ({

@@ -1,3 +1,4 @@
+import { lang, localizeDom, publicWordsReady, stationName, tr, withLang } from "./i18n/index.mjs";
 import { NEW_NAMES, createRouter, key, normStatus } from "./lib/routing.mjs";
 import { seoulSun, sunPosition as sunPosition$1 } from "./lib/sun.mjs";
 import { appMapMode, serverUrl } from "./lib/server_url.mjs";
@@ -121,6 +122,7 @@ import { stops as stops$1 } from "./city/viaduct_snap.mjs";
 import { CityViaduct } from "./city/viaduct.mjs";
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 // web/maplibre_runtime.mts
+localizeDom(document);
 var fakeGpsPage = new URLSearchParams(location.search).get("fakegps") === "1";
 var fakeGps = fakeGpsPage ? await __vitePreload(() => import("./dev/fake_gps.mjs").then((mod) => mod.installFakeGps()), [], import.meta.url).catch(() => null) : null;
 var fakeGpsSending = () => fakeGps?.faking() ?? false;
@@ -583,7 +585,7 @@ var shapesReady = fetch(serverUrl("./track_shapes.json"), { cache: "no-cache" })
 	coasterMotion.clear();
 	coasterGeo.reset();
 	stopMerc.clear();
-	if (Object.keys(shapes).length) document.querySelector(".provenance")?.insertAdjacentHTML("beforeend", " 선로 형태는 © OpenStreetMap contributors 자료를 사용했습니다.");
+	if (Object.keys(shapes).length) document.querySelector(".provenance")?.insertAdjacentHTML("beforeend", " " + tr("선로 형태는 © OpenStreetMap contributors 자료를 사용했습니다."));
 	planner.rebuild();
 }).catch(() => {});
 var PHONE = matchMedia("(max-width:720px),(pointer:coarse)").matches;
@@ -650,7 +652,13 @@ document.addEventListener("visibilitychange", () => {
 var map = new maplibregl.Map({
 	container: "map",
 	pixelRatio: Math.min(devicePixelRatio || 1, PHONE ? 2 : 3),
-	localIdeographFontFamily: "\"Noto Sans KR\",\"Apple SD Gothic Neo\",\"Malgun Gothic\",sans-serif",
+	localIdeographFontFamily: {
+		ko: "",
+		en: "",
+		ja: "\"Hiragino Sans\",\"Hiragino Kaku Gothic ProN\",\"Noto Sans JP\",\"Yu Gothic\",",
+		"zh-Hans": "\"PingFang SC\",\"Noto Sans SC\",\"Microsoft YaHei\",",
+		"zh-Hant": "\"PingFang TC\",\"Noto Sans TC\",\"Microsoft JhengHei\","
+	}[lang()] + "\"Noto Sans KR\",\"Apple SD Gothic Neo\",\"Malgun Gothic\",sans-serif",
 	...HOME,
 	pitch: 45,
 	bearing: 0,
@@ -669,8 +677,8 @@ var map = new maplibregl.Map({
 	attributionControl: false,
 	canvasContextAttributes: { antialias: !location.hash.includes("noaa") },
 	locale: {
-		"GeolocateControl.FindMyLocation": "내 위치 찾기",
-		"GeolocateControl.LocationNotAvailable": "내 위치를 쓸 수 없어요"
+		"GeolocateControl.FindMyLocation": tr("내 위치 찾기"),
+		"GeolocateControl.LocationNotAvailable": tr("내 위치를 쓸 수 없어요")
 	}
 });
 var BASE_PR = map.getPixelRatio();
@@ -796,7 +804,7 @@ geolocate.on("error", (e) => {
 		return;
 	}
 	if (myLocation && e.code !== 1) return;
-	updateLiveNotice(appMapMode() ? "위치를 받지 못했어요. 내 위치 단추를 다시 누르면 다시 물어봐요." : "위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.");
+	updateLiveNotice(appMapMode() ? tr("위치를 받지 못했어요. 내 위치 단추를 다시 누르면 다시 물어봐요.") : tr("위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요."));
 });
 var METRO_AREA = [
 	126.3,
@@ -1545,7 +1553,7 @@ function blendShift(plan, mid) {
 }
 var destLabel = (t) => {
 	const d = String(t.destination || "");
-	return !d ? "" : /순환$/.test(d) ? `${d.replace(/순환$/, "")} 방면(순환)` : `${d}행`;
+	return !d ? "" : /순환$/.test(d) ? tr("{station} 방면(순환)", { station: stationName(d.replace(/순환$/, "")) }) : tr("{station}행", { station: stationName(d) });
 };
 var hexRGB = (v) => [
 	parseInt(v.slice(1, 3), 16) / 255,
@@ -1865,7 +1873,7 @@ var rideStore = (() => {
 	}
 })();
 var rideShare = appBridge ? null : createRideShareSend({
-	fetch: (input, init) => fetch(input, init),
+	fetch: (input, init) => fetch(input, withLang(init)),
 	store: rideStore,
 	askLogin: (message) => {
 		accountDesk?.().then((desk) => desk?.askLogin(message));
@@ -2187,6 +2195,9 @@ var scheduleLabels = stationLabels.schedule;
 function rebuildLabels() {
 	stationLabels.rebuild();
 }
+publicWordsReady().then(() => {
+	if (map.getSource("station-labels")) rebuildLabels();
+});
 function filterLine(line) {
 	if (!ready) {
 		pendingLine = line;
@@ -2205,8 +2216,14 @@ function filterLine(line) {
 	]);
 	rebuildLabels();
 	const visible = stations.filter((s) => line === "all" || s.lines.some((x) => x.name === line));
-	$("mapTitle").textContent = line === "all" ? `${stations.length}개 역 노드 전체 보기` : `${line} · ${visible.length}개 역`;
-	$("status").textContent = `${line === "all" ? "전체 노선" : line} · ${visible.length}개 역 위치와 역명을 표시합니다.`;
+	$("mapTitle").textContent = line === "all" ? tr("{n}개 역 노드 전체 보기", { n: stations.length }) : tr("{line} · {n}개 역", {
+		line,
+		n: visible.length
+	});
+	$("status").textContent = tr("{line} · {n}개 역 위치와 역명을 표시합니다.", {
+		line: line === "all" ? tr("전체 노선") : line,
+		n: visible.length
+	});
 	feed.reset();
 	planner.clear();
 	lastPose.clear();
@@ -2484,7 +2501,7 @@ map.on("load", () => {
 	addBasemap();
 	crowdLayer = createCrowdLayer({
 		map,
-		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
+		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, withLang(init)),
 		theme: effectiveTheme(),
 		enabled: crowdOn
 	});
@@ -2495,7 +2512,7 @@ map.on("load", () => {
 	map.on("dragstart", () => showCrowdTip(null));
 	eventLayer = createEventLayer({
 		map,
-		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
+		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, withLang(init)),
 		theme: effectiveTheme(),
 		onLoad: () => drawEventKinds()
 	});
@@ -2517,7 +2534,7 @@ map.on("load", () => {
 	busLayer = createBusLayer({
 		map,
 		phone: PHONE,
-		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, init),
+		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, withLang(init)),
 		frameMs,
 		requestRender: () => trainFrameSoon(0),
 		vehiclesOff: routeBrowsing,
@@ -3033,7 +3050,10 @@ var modeBusy = (() => {
 			text = el.querySelector("span");
 			bar = el.querySelector("em");
 		}
-		el.querySelector("b").textContent = `${label(want)}${ro(label(want))} 바꾸는 중`;
+		el.querySelector("b").textContent = tr("{mode}{_ro} 바꾸는 중", {
+			mode: label(want),
+			_ro: ro(label(want))
+		});
 		text.textContent = sub;
 		el.classList.toggle("mode-busy--wait", frac == null);
 		bar.style.width = frac == null ? "" : `${Math.round(Math.max(.06, frac) * 100)}%`;
@@ -3054,7 +3074,10 @@ var modeBusy = (() => {
 		if (!cityOn() || !B?.shown() || performance.now() - t0 > 2e4) return end();
 		const { ready, total } = B.progress();
 		if (total && ready >= total) return end();
-		show(total ? `건물 짓는 중 ${ready}/${total}` : "건물 짓는 중", total ? ready / total : null);
+		show(total ? tr("건물 짓는 중 {ready}/{total}", {
+			ready,
+			total
+		}) : tr("건물 짓는 중"), total ? ready / total : null);
 	}
 	return {
 		request(id, now) {
@@ -3065,7 +3088,7 @@ var modeBusy = (() => {
 			}
 			phase = "prepare";
 			t0 = performance.now();
-			show(id === "coaster" && !coasterGeo.bld ? "롤코 자료 받는 중" : "모드 자료 받는 중", null);
+			show(id === "coaster" && !coasterGeo.bld ? tr("롤코 자료 받는 중") : tr("모드 자료 받는 중"), null);
 			clearInterval(timer);
 			timer = setInterval(tick, 200);
 		},
@@ -3108,7 +3131,7 @@ function commitMode(prev, next, { speed } = {}) {
 	applySimcity(true, next);
 }
 function speedNote() {
-	return modeCtl.speed > 1 ? "실제보다 앞서 달려요" : "실시간";
+	return modeCtl.speed > 1 ? tr("실제보다 앞서 달려요") : tr("실시간");
 }
 function applyCoaster(on, speed) {
 	if (!on) stopRide(false);
@@ -3480,6 +3503,14 @@ settingsMenu.on({ switches: {
 	toggleEvents: () => setEvents(!eventsOn),
 	toggleCrowd: () => setCrowd(!crowdOn)
 } });
+settingsMenu.language(prefs.get("lang") ?? "auto");
+settingsMenu.on({ language: (choice) => {
+	if (choice === (prefs.get("lang") ?? "auto")) return;
+	prefs.set("lang", choice);
+	const url = new URL(location.href);
+	url.searchParams.delete("lang");
+	location.assign(url.href);
+} });
 {
 	map.on("zoom", syncZoomOut);
 	syncZoomOut();
@@ -3501,7 +3532,7 @@ settingsMenu.on({ switches: {
 		for (const p of pages) p.hidden = p !== page;
 		root.hidden = !!page;
 		back.hidden = !page;
-		title.textContent = page ? page.getAttribute("aria-label") || page.querySelector("h3")?.textContent || "" : "메뉴";
+		title.textContent = page ? page.getAttribute("aria-label") || page.querySelector("h3")?.textContent || "" : tr("메뉴");
 		if (!animate) return;
 		if (page) {
 			slide(page, "menu-in");

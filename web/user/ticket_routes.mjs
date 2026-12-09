@@ -1,12 +1,13 @@
+import { tr } from "../i18n/index.mjs";
 // web/user/ticket_routes.mts
 var DAYS = [
-	"월",
-	"화",
-	"수",
-	"목",
-	"금",
-	"토",
-	"일"
+	tr("월"),
+	tr("화"),
+	tr("수"),
+	tr("목"),
+	tr("금"),
+	tr("토"),
+	tr("일")
 ];
 var esc = (text) => String(text).replace(/[&<>"']/g, (mark) => ({
 	"&": "&amp;",
@@ -30,9 +31,9 @@ function quickestRoute(plans) {
 	return usefulRoutes(plans).reduce((best, plan) => !best || ahead(plan, best) ? plan : best, null);
 }
 var ROUTE_KINDS = [
-	["all", "전체"],
-	["subway", "지하철만"],
-	["bus", "버스만"]
+	["all", tr("전체")],
+	["subway", tr("지하철만")],
+	["bus", tr("버스만")]
 ];
 var fits = (plan, kind) => kind === "all" || plan.kind === kind;
 function routeOrder(plans, kind) {
@@ -49,7 +50,7 @@ function routeFilterView(plans, kind) {
 			pressed: each === kind
 		})),
 		order,
-		empty: order.length ? "" : `${name} 타는 경로가 없어요`
+		empty: order.length ? "" : tr("{kind} 타는 경로가 없어요", { kind: name })
 	};
 }
 function chosenAfter(plans, order, saved) {

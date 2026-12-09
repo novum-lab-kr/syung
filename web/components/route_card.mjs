@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { BUS } from "./icons.mjs";
@@ -45,10 +46,10 @@ function RouteCard({ plan, index, on, hidden = false, note, onPick, onTicket, on
 						class: "jp-min",
 						children: duration.hours !== null ? /* @__PURE__ */ a(M, { children: [
 							`${duration.hours}`,
-							/* @__PURE__ */ a("small", { children: "시간" }),
+							/* @__PURE__ */ a("small", { children: tr("시간") }),
 							` ${duration.minutes}`,
-							/* @__PURE__ */ a("small", { children: "분" })
-						] }) : /* @__PURE__ */ a(M, { children: [`${duration.minutes}`, /* @__PURE__ */ a("small", { children: "분" })] })
+							/* @__PURE__ */ a("small", { children: tr("분") })
+						] }) : /* @__PURE__ */ a(M, { children: [`${duration.minutes}`, /* @__PURE__ */ a("small", { children: tr("분") })] })
 					}),
 					/* @__PURE__ */ a("span", {
 						class: "jp-arr",
@@ -69,7 +70,7 @@ function RouteCard({ plan, index, on, hidden = false, note, onPick, onTicket, on
 				class: "jp-meta",
 				children: [plan.meta, plan.live && /* @__PURE__ */ a("span", {
 					class: "jp-live",
-					children: "실시간"
+					children: tr("실시간")
 				})]
 			}),
 			/* @__PURE__ */ a(StepList, {
@@ -90,7 +91,7 @@ function RouteCard({ plan, index, on, hidden = false, note, onPick, onTicket, on
 						event.stopPropagation();
 						onGo(index);
 					},
-					children: "이 길로 출발"
+					children: tr("이 길로 출발")
 				}), onTicket && /* @__PURE__ */ a("button", {
 					type: "button",
 					class: "jp-ticket",
@@ -98,7 +99,7 @@ function RouteCard({ plan, index, on, hidden = false, note, onPick, onTicket, on
 						event.stopPropagation();
 						onTicket(index);
 					},
-					children: "승차권 등록"
+					children: tr("승차권 등록")
 				})]
 			})
 		]
@@ -108,13 +109,13 @@ function RouteFailed({ message, onRetry }) {
 	return /* @__PURE__ */ a("div", {
 		class: "jerr",
 		children: [
-			/* @__PURE__ */ a("b", { children: "경로를 찾지 못했어요" }),
+			/* @__PURE__ */ a("b", { children: tr("경로를 찾지 못했어요") }),
 			/* @__PURE__ */ a("p", { children: message }),
 			/* @__PURE__ */ a("button", {
 				type: "button",
 				class: "jerr-retry",
 				onClick: onRetry,
-				children: "다시 찾기"
+				children: tr("다시 찾기")
 			})
 		]
 	});
@@ -122,7 +123,7 @@ function RouteFailed({ message, onRetry }) {
 function RouteNote() {
 	return /* @__PURE__ */ a("p", {
 		class: "jp-note",
-		children: "경로를 누르면 지도에 보여요. 첫 열차는 실시간 위치로, 이후 열차는 배차 간격으로, 버스는 시간표로 계산한 예상 시간이에요."
+		children: tr("경로를 누르면 지도에 보여요. 첫 열차는 실시간 위치로, 이후 열차는 배차 간격으로, 버스는 시간표로 계산한 예상 시간이에요.")
 	});
 }
 function RouteLoading() {

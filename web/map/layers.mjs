@@ -1,4 +1,13 @@
+import { lang } from "../i18n/index.mjs";
 // web/map/layers.mts
+function placeNameKeys(code) {
+	if (code === "ko") return ["name:ko"];
+	return [
+		...code === "zh-Hans" || code === "zh-Hant" ? [`name:${code}`, "name:zh"] : code === "en" ? [] : [`name:${code}`],
+		"name:en",
+		"name:latin"
+	];
+}
 function registerTransitLayers({ map, shapesReady, buildLineFeatures, buildStationFeatures, basicRouteCache, rebuildLabels, stationNames, STATION_WIDTH_STOPS, PHONE, signCollisionLayout, live }) {
 	let labelsStale = false;
 	map.addSource("routes", {
@@ -579,7 +588,7 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 	} catch {}
 	const name = [
 		"coalesce",
-		["get", "name:ko"],
+		...placeNameKeys(lang()).map((key) => ["get", key]),
 		["get", "name"]
 	], font = ["Noto Sans Regular"], halo = {
 		"text-halo-color": "rgba(255,255,255,.9)",
@@ -705,4 +714,4 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 	addCityLayers(map, { pack: CITY_STYLE });
 	applyTheme();
 }
-export { addBasemap, registerExitLayers, registerLocationLayers, registerTransitLayers };
+export { addBasemap, placeNameKeys, registerExitLayers, registerLocationLayers, registerTransitLayers };

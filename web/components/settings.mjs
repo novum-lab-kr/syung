@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { EVENT_PIN } from "./icons.mjs";
@@ -281,17 +282,17 @@ var THEME_CHOICES = [
 	[
 		"auto",
 		ICON.auto,
-		"자동"
+		tr("자동")
 	],
 	[
 		"light",
 		ICON.light,
-		"라이트"
+		tr("라이트")
 	],
 	[
 		"dark",
 		ICON.dark,
-		"다크"
+		tr("다크")
 	]
 ];
 var ThemePicker = ({ theme, sky, onPick }) => /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("div", {
@@ -310,7 +311,7 @@ var ThemePicker = ({ theme, sky, onPick }) => /* @__PURE__ */ a(M, { children: [
 }), /* @__PURE__ */ a("div", {
 	class: "theme-seg",
 	role: "group",
-	"aria-label": "테마",
+	"aria-label": tr("테마"),
 	children: THEME_CHOICES.map(([choice, icon, label]) => /* @__PURE__ */ a("button", {
 		type: "button",
 		"data-theme-choice": choice,
@@ -320,16 +321,16 @@ var ThemePicker = ({ theme, sky, onPick }) => /* @__PURE__ */ a(M, { children: [
 	}))
 })] });
 var RACES = [
-	["terran", "테란"],
-	["zerg", "저그"],
-	["protoss", "프로토스"]
+	["terran", tr("테란")],
+	["zerg", tr("저그")],
+	["protoss", tr("프로토스")]
 ];
 var SHOW_NATION = false;
 var NATIONS = [
-	["greece", "그리스"],
-	["netherlands", "네덜란드"],
-	["paris", "파리"],
-	["egypt", "이집트"]
+	["greece", tr("그리스")],
+	["netherlands", tr("네덜란드")],
+	["paris", tr("파리")],
+	["egypt", tr("이집트")]
 ];
 var SPEEDS = [
 	1,
@@ -356,28 +357,28 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 		/* @__PURE__ */ a("h3", {
 			id: "cityModeTitle",
 			class: "sr",
-			children: "도시 모드"
+			children: tr("도시 모드")
 		}),
 		/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleSimcity",
-			name: "심시티",
-			desc: "작은 서울을 거닐어요",
+			name: tr("심시티"),
+			desc: tr("작은 서울을 거닐어요"),
 			icon: /* @__PURE__ */ a(Icon, { children: ICON.simcity }),
 			pressed: pressed.toggleSimcity,
 			onSwitch
 		}),
 		/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleJoseon",
-			name: "조선",
-			desc: "한양 기와집 사이를 거닐어요",
+			name: tr("조선"),
+			desc: tr("한양 기와집 사이를 거닐어요"),
 			icon: /* @__PURE__ */ a(Icon, { children: ICON.joseon }),
 			pressed: pressed.toggleJoseon,
 			onSwitch
 		}),
 		/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleStarcraft",
-			name: "스타크래프트",
-			desc: "종족을 골라 서울을 거닐어요",
+			name: tr("스타크래프트"),
+			desc: tr("종족을 골라 서울을 거닐어요"),
 			icon: /* @__PURE__ */ a(Icon, { children: ICON.starcraft }),
 			controls: "starcraftRace",
 			pressed: pressed.toggleStarcraft,
@@ -391,12 +392,12 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 				/* @__PURE__ */ a(Icon, {}),
 				/* @__PURE__ */ a("span", {
 					class: "setting-name",
-					children: "종족"
+					children: tr("종족")
 				}),
 				/* @__PURE__ */ a("div", {
 					class: "segmented",
 					role: "group",
-					"aria-label": "종족",
+					"aria-label": tr("종족"),
 					children: RACES.map(([value, label]) => /* @__PURE__ */ a("button", {
 						type: "button",
 						"data-race": value,
@@ -409,16 +410,16 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 		}),
 		/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleRetro",
-			name: "레트로",
-			desc: "도트 게임 속 서울을 거닐어요",
+			name: tr("레트로"),
+			desc: tr("도트 게임 속 서울을 거닐어요"),
 			icon: /* @__PURE__ */ a(Icon, { children: ICON.retro }),
 			pressed: pressed.toggleRetro,
 			onSwitch
 		}),
 		SHOW_NATION && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleNation",
-			name: "세계 여행",
-			desc: "서울을 다른 나라 풍으로 거닐어요",
+			name: tr("세계 여행"),
+			desc: tr("서울을 다른 나라 풍으로 거닐어요"),
 			icon: /* @__PURE__ */ a(Icon, { children: ICON.nation }),
 			controls: "nationRow",
 			pressed: pressed.toggleNation,
@@ -431,12 +432,12 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 				/* @__PURE__ */ a(Icon, {}),
 				/* @__PURE__ */ a("span", {
 					class: "setting-name",
-					children: "나라"
+					children: tr("나라")
 				}),
 				/* @__PURE__ */ a("div", {
 					class: "segmented",
 					role: "group",
-					"aria-label": "나라",
+					"aria-label": tr("나라"),
 					children: NATIONS.map(([value, label]) => /* @__PURE__ */ a("button", {
 						type: "button",
 						"data-nation": value,
@@ -449,8 +450,8 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 		})] }),
 		/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleCoaster",
-			name: "롤러코스터",
-			desc: "도시 위를 달려요",
+			name: tr("롤러코스터"),
+			desc: tr("도시 위를 달려요"),
 			icon: /* @__PURE__ */ a(RawIcon, { svg: icons.coaster }),
 			controls: "coasterSpeed",
 			pressed: pressed.toggleCoaster,
@@ -464,7 +465,7 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 				/* @__PURE__ */ a(RawIcon, { svg: icons.speed }),
 				/* @__PURE__ */ a("span", {
 					class: "setting-name",
-					children: ["열차 속도", /* @__PURE__ */ a("small", {
+					children: [tr("열차 속도"), /* @__PURE__ */ a("small", {
 						id: "speedNote",
 						children: speedNote
 					})]
@@ -472,13 +473,13 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 				/* @__PURE__ */ a("div", {
 					class: "segmented",
 					role: "group",
-					"aria-label": "열차 속도",
+					"aria-label": tr("열차 속도"),
 					children: SPEEDS.map((value) => /* @__PURE__ */ a("button", {
 						type: "button",
 						"data-speed": value,
 						"aria-pressed": pressedBy(speed, value),
 						onClick: () => onSpeed?.(value),
-						children: `${value}배`
+						children: tr("{n}배", { n: value })
 					}))
 				})
 			]
@@ -487,9 +488,9 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 			id: "cityModeHelp",
 			class: "setting-help",
 			children: [
-				"한 번에 하나만 켤 수 있어요.",
+				tr("한 번에 하나만 켤 수 있어요."),
 				/* @__PURE__ */ a("br", {}),
-				"모두 끄면 기본 지도예요."
+				tr("모두 끄면 기본 지도예요.")
 			]
 		})
 	] });
@@ -497,16 +498,16 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 var DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location }) => /* @__PURE__ */ a(M, { children: [
 	/* @__PURE__ */ a(SettingSwitch, {
 		id: "togglePrebuild",
-		name: "건물 미리 짓기",
-		note: "모드 전환이 빨라져요 · 발열 주의",
+		name: tr("건물 미리 짓기"),
+		note: tr("모드 전환이 빨라져요 · 발열 주의"),
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.prebuild }),
 		pressed: prebuild,
 		onClick: onPrebuild
 	}),
 	/* @__PURE__ */ a(SettingSwitch, {
 		id: "toggleSaver",
-		name: "절전",
-		note: "움직임을 조금 덜 부드럽게 · 배터리 아낌",
+		name: tr("절전"),
+		note: tr("움직임을 조금 덜 부드럽게 · 배터리 아낌"),
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.saver }),
 		pressed: saver,
 		onClick: onSaver
@@ -526,15 +527,15 @@ var DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location }) => /* 
 ] });
 var MapLayerSettings = ({ events, crowd, onEvents, onCrowd }) => /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(SettingSwitch, {
 	id: "toggleEvents",
-	name: "문화행사",
-	note: "오늘 하는 서울 공연 · 전시 · 축제를 지도에",
+	name: tr("문화행사"),
+	note: tr("오늘 하는 서울 공연 · 전시 · 축제를 지도에"),
 	icon: /* @__PURE__ */ a(Icon, { children: ICON.events }),
 	pressed: events,
 	onClick: onEvents
 }), /* @__PURE__ */ a(SettingSwitch, {
 	id: "toggleCrowd",
-	name: "혼잡도",
-	note: "붐비는 서울 장소를 지도에 색으로",
+	name: tr("혼잡도"),
+	note: tr("붐비는 서울 장소를 지도에 색으로"),
 	icon: /* @__PURE__ */ a(Icon, { children: ICON.crowd }),
 	pressed: crowd,
 	onClick: onCrowd
@@ -556,47 +557,47 @@ var SourceList = () => /* @__PURE__ */ a("ul", {
 	class: "source-list",
 	children: [
 		/* @__PURE__ */ a("li", { children: [
-			/* @__PURE__ */ a("b", { children: "노선 · 역 · 시간표" }),
-			/* @__PURE__ */ a("span", { children: "KTDB(국가교통DB, 한국교통연구원) 대중교통 GTFS" }),
+			/* @__PURE__ */ a("b", { children: tr("노선 · 역 · 시간표") }),
+			/* @__PURE__ */ a("span", { children: tr("KTDB(국가교통DB, 한국교통연구원) 대중교통 GTFS") }),
 			/* @__PURE__ */ a(SourceLink, {
 				href: "https://www.ktdb.go.kr/",
 				children: "ktdb.go.kr"
 			})
 		] }),
 		/* @__PURE__ */ a("li", { children: [
-			/* @__PURE__ */ a("b", { children: "실시간 열차 위치 · 도착" }),
-			/* @__PURE__ */ a("span", { children: "서울특별시 열린데이터광장 지하철 실시간 도착 · 위치 정보" }),
+			/* @__PURE__ */ a("b", { children: tr("실시간 열차 위치 · 도착") }),
+			/* @__PURE__ */ a("span", { children: tr("서울특별시 열린데이터광장 지하철 실시간 도착 · 위치 정보") }),
 			/* @__PURE__ */ a(SourceLink, {
 				href: "https://data.seoul.go.kr/",
 				children: "data.seoul.go.kr"
 			})
 		] }),
 		/* @__PURE__ */ a("li", { children: [
-			/* @__PURE__ */ a("b", { children: "버스 노선 · 정류장" }),
-			/* @__PURE__ */ a("span", { children: "서울특별시 열린데이터광장 버스 노선 · 정류소 정보 · 공공누리 제1유형(출처표시)" }),
+			/* @__PURE__ */ a("b", { children: tr("버스 노선 · 정류장") }),
+			/* @__PURE__ */ a("span", { children: tr("서울특별시 열린데이터광장 버스 노선 · 정류소 정보 · 공공누리 제1유형(출처표시)") }),
 			/* @__PURE__ */ a(SourceLink, {
 				href: "https://data.seoul.go.kr/",
 				children: "data.seoul.go.kr"
 			})
 		] }),
-		/* @__PURE__ */ a("li", { children: [/* @__PURE__ */ a("b", { children: "실시간 버스 위치 · 도착" }), /* @__PURE__ */ a("span", { children: "서울특별시 버스 정보 API(ws.bus.go.kr)" })] }),
+		/* @__PURE__ */ a("li", { children: [/* @__PURE__ */ a("b", { children: tr("실시간 버스 위치 · 도착") }), /* @__PURE__ */ a("span", { children: tr("서울특별시 버스 정보 API(ws.bus.go.kr)") })] }),
 		/* @__PURE__ */ a("li", { children: [
-			/* @__PURE__ */ a("b", { children: "날씨" }),
-			/* @__PURE__ */ a("span", { children: "기상청 단기예보 조회서비스(공공데이터포털) 초단기실황 · 초단기예보 · 공공누리 제1유형(출처표시)" }),
+			/* @__PURE__ */ a("b", { children: tr("날씨") }),
+			/* @__PURE__ */ a("span", { children: tr("기상청 단기예보 조회서비스(공공데이터포털) 초단기실황 · 초단기예보 · 공공누리 제1유형(출처표시)") }),
 			/* @__PURE__ */ a(SourceLink, {
 				href: "https://www.data.go.kr/data/15084084/openapi.do",
 				children: "data.go.kr"
 			})
 		] }),
 		/* @__PURE__ */ a("li", { children: [
-			/* @__PURE__ */ a("b", { children: "문화행사" }),
-			/* @__PURE__ */ a("span", { children: "서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)" }),
+			/* @__PURE__ */ a("b", { children: tr("문화행사") }),
+			/* @__PURE__ */ a("span", { children: tr("서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)") }),
 			/* @__PURE__ */ a(SourceLink, {
 				href: "https://data.seoul.go.kr/",
 				children: "data.seoul.go.kr"
 			})
 		] }),
-		/* @__PURE__ */ a("li", { children: [/* @__PURE__ */ a("b", { children: "배경 지도 · 선로" }), /* @__PURE__ */ a("span", { children: [
+		/* @__PURE__ */ a("li", { children: [/* @__PURE__ */ a("b", { children: tr("배경 지도 · 선로") }), /* @__PURE__ */ a("span", { children: [
 			/* @__PURE__ */ a(Out, {
 				href: "https://openmaptiles.org/",
 				children: "© OpenMapTiles"
@@ -606,7 +607,8 @@ var SourceList = () => /* @__PURE__ */ a("ul", {
 				href: "https://www.openstreetmap.org/copyright",
 				children: "© OpenStreetMap"
 			}),
-			" 기여자(ODbL) · 지도 타일 OpenFreeMap"
+			" ",
+			tr("기여자(ODbL) · 지도 타일 OpenFreeMap")
 		] })] })
 	]
 });
@@ -627,7 +629,7 @@ var AccountRows = () => /* @__PURE__ */ a(M, { children: [
 		id: "ticketsRow",
 		page: "menuTickets",
 		hidden: true,
-		name: "승차권",
+		name: tr("승차권"),
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.tickets })
 	}),
 	/* @__PURE__ */ a("button", {
@@ -649,32 +651,92 @@ var AccountRows = () => /* @__PURE__ */ a(M, { children: [
 ] });
 var DevModeSwitch = ({ on, onClick }) => /* @__PURE__ */ a(SettingSwitch, {
 	id: "toggleDevMode",
-	name: "개발자 모드",
-	note: "가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요",
+	name: tr("개발자 모드"),
+	note: tr("가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요"),
 	icon: /* @__PURE__ */ a(Icon, { children: ICON.device }),
 	pressed: on,
 	onClick
 });
-var MenuNav = () => /* @__PURE__ */ a(M, { children: [
+var MenuNav = ({ language = true }) => /* @__PURE__ */ a(M, { children: [
 	/* @__PURE__ */ a(MenuItem, {
 		page: "menuModes",
-		name: "도시 모드",
+		name: tr("도시 모드"),
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.simcity })
 	}),
 	/* @__PURE__ */ a(MenuItem, {
 		page: "menuMapShow",
-		name: "지도에 보기",
+		name: tr("지도에 보기"),
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.events })
 	}),
 	/* @__PURE__ */ a(MenuItem, {
 		page: "menuDevice",
-		name: "성능 · 배터리",
+		name: tr("성능 · 배터리"),
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.device })
 	}),
 	/* @__PURE__ */ a(MenuItem, {
+		page: "menuLanguage",
+		name: tr("언어"),
+		icon: /* @__PURE__ */ a(Icon, { children: ICON.nation }),
+		hidden: !language
+	}),
+	/* @__PURE__ */ a(MenuItem, {
 		page: "menuSources",
-		name: "데이터 출처",
+		name: tr("데이터 출처"),
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.sources })
 	})
 ] });
-export { AccountRows, CityModes, DevModeSwitch, DeviceSettings, ICON, MapLayerSettings, MenuNav, SourceList, ThemePicker };
+var LANGUAGE_NAMES = [
+	["ko", "한국어"],
+	["en", "English"],
+	["ja", "日本語"],
+	["zh-Hans", "简体中文"],
+	["zh-Hant", "繁體中文"]
+];
+var CHECK = /* @__PURE__ */ a("svg", {
+	viewBox: "0 0 24 24",
+	width: "20",
+	height: "20",
+	fill: "none",
+	stroke: "currentColor",
+	"stroke-width": "2.2",
+	"stroke-linecap": "round",
+	"stroke-linejoin": "round",
+	"aria-hidden": "true",
+	children: /* @__PURE__ */ a("path", { d: "m5 12.5 4.5 4.5L19 7.5" })
+});
+var LanguageRow = ({ value, name, note, nameLang, choice, onPick }) => /* @__PURE__ */ a("button", {
+	type: "button",
+	class: "setting-switch lang-choice",
+	"data-lang-choice": value,
+	"aria-pressed": yes(choice === value),
+	onClick: () => onPick?.(value),
+	children: [/* @__PURE__ */ a("span", {
+		class: "setting-name",
+		children: [/* @__PURE__ */ a("span", {
+			lang: nameLang,
+			children: name
+		}), note && /* @__PURE__ */ a("small", { children: note })]
+	}), /* @__PURE__ */ a("span", {
+		class: "lang-check",
+		children: choice === value && CHECK
+	})]
+});
+var LanguagePicker = ({ choice, onPick }) => /* @__PURE__ */ a("div", {
+	class: "lang-list",
+	role: "group",
+	"aria-label": tr("언어"),
+	children: [/* @__PURE__ */ a(LanguageRow, {
+		value: "auto",
+		name: tr("자동"),
+		note: tr("기기 언어를 따라요"),
+		choice,
+		onPick
+	}), LANGUAGE_NAMES.map(([value, name]) => /* @__PURE__ */ a(LanguageRow, {
+		value,
+		name,
+		nameLang: value,
+		choice,
+		onPick
+	}, value))]
+});
+export { AccountRows, CityModes, DevModeSwitch, DeviceSettings, ICON, LanguagePicker, MapLayerSettings, MenuNav, SourceList, ThemePicker };

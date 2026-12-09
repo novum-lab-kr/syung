@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 // web/components/place_field.tsx
 var PIN = "<svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"3.2\"/><circle cx=\"12\" cy=\"12\" r=\"7.5\"/><path d=\"M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3\"/></svg>";
@@ -61,14 +62,14 @@ function PlaceField({ id, head, name, placeholder, to = false, value, listHidden
 				id: `${id}Here`,
 				class: "tf-here",
 				type: "button",
-				"aria-label": `내 위치를 ${name}로`,
-				title: "내 위치",
+				"aria-label": tr("내 위치를 {field}로", { field: name }),
+				title: tr("내 위치"),
 				onClick: onHere,
 				dangerouslySetInnerHTML: { __html: PIN }
 			})]
 		}), /* @__PURE__ */ a(PlaceResults, {
 			id: `${id}List`,
-			label: `${name} 찾기 결과`,
+			label: tr("{field} 찾기 결과", { field: name }),
 			hidden: listHidden,
 			rows,
 			onPick

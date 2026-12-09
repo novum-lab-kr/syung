@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 // web/components/journey_summary.tsx
 var SWAP = /* @__PURE__ */ a("svg", {
@@ -21,13 +22,13 @@ function JourneySummary({ summary, onEnd, onSwap }) {
 			children: [/* @__PURE__ */ a("button", {
 				type: "button",
 				class: "jsum-end",
-				"aria-label": `출발 ${summary.from} 바꾸기`,
+				"aria-label": tr("출발 {place} 바꾸기", { place: summary.from }),
 				onClick: () => onEnd("from"),
 				children: [/* @__PURE__ */ a("i", { class: "jdot from" }), /* @__PURE__ */ a("b", { children: summary.from })]
 			}), /* @__PURE__ */ a("button", {
 				type: "button",
 				class: "jsum-end",
-				"aria-label": `도착 ${summary.to} 바꾸기`,
+				"aria-label": tr("도착 {place} 바꾸기", { place: summary.to }),
 				onClick: () => onEnd("to"),
 				children: [/* @__PURE__ */ a("i", { class: "jdot to" }), /* @__PURE__ */ a("b", { children: summary.to })]
 			})]
@@ -35,8 +36,8 @@ function JourneySummary({ summary, onEnd, onSwap }) {
 			type: "button",
 			class: "jsum-swap",
 			id: "jSwap",
-			"aria-label": "출발지와 도착지 바꾸기",
-			title: "바꾸기",
+			"aria-label": tr("출발지와 도착지 바꾸기"),
+			title: tr("바꾸기"),
 			onClick: onSwap,
 			children: SWAP
 		})]

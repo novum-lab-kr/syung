@@ -1,3 +1,4 @@
+import { tr, withLang } from "../i18n/index.mjs";
 import { ticketTime } from "../lib/place-search.mjs";
 import { createTimeWheel } from "../lib/time-wheel.mjs";
 import { routeTrack } from "../lib/journey-ui.mjs";
@@ -21,9 +22,9 @@ import { ticketsView, timeParts } from "./tickets_view.mjs";
 var $ = (id) => document.getElementById(id);
 var CHANGE = { "X-Requested-With": "syung" };
 var LOGIN_ERRORS = {
-	denied: "로그인을 취소했어요.",
-	provider: "로그인 서비스가 답하지 않아요. 잠시 뒤 다시 해 주세요.",
-	limit: "시도가 너무 많아요. 10분 뒤 다시 해 주세요."
+	denied: tr("로그인을 취소했어요."),
+	provider: tr("로그인 서비스가 답하지 않아요. 잠시 뒤 다시 해 주세요."),
+	limit: tr("시도가 너무 많아요. 10분 뒤 다시 해 주세요.")
 };
 var PHOTO_SIDE = 256;
 var PHOTO_MAX = 153600;
@@ -77,17 +78,17 @@ async function shrinkPhoto(file) {
 }
 var stationOnly = (name) => name.replace(/^(.+역)\s+\S*선$/, "$1");
 async function getJson(url) {
-	const r = await fetch(url, {
+	const r = await fetch(url, withLang({
 		cache: "no-store",
 		credentials: "same-origin"
-	});
+	}));
 	return {
 		status: r.status,
 		body: r.headers.get("content-type")?.includes("json") ? await r.json() : null
 	};
 }
 async function send(method, url, body) {
-	const r = await fetch(url, {
+	const r = await fetch(url, withLang({
 		method,
 		credentials: "same-origin",
 		headers: body ? {
@@ -95,7 +96,7 @@ async function send(method, url, body) {
 			"Content-Type": "application/json"
 		} : CHANGE,
 		body: body ? JSON.stringify(body) : void 0
-	});
+	}));
 	return {
 		status: r.status,
 		ok: r.ok,
@@ -109,7 +110,7 @@ function chainHTML(t, legs) {
 		...rides.slice(0, -1).map((l) => l.to),
 		stationOnly(t.to.name)
 	];
-	const tag = rides.length > 1 ? `환승 ${rides.length - 1}` : rides.length ? "바로" : "걸어서";
+	const tag = rides.length > 1 ? tr("환승 {n}", { n: rides.length - 1 }) : rides.length ? tr("바로") : tr("걸어서");
 	return names.map((n) => `<span title="${esc(n)}">${esc(shortName(n))}</span>`).join("<em>→</em>") + `<small>${tag}</small>`;
 }
 var chains = /* @__PURE__ */ new Map();
@@ -132,11 +133,11 @@ async function fillChain(t, put) {
 		html = chainHTML(t, plan.legs);
 		chains.set(key, html);
 	} catch {
-		html = `<span>${esc(shortName(t.from.name))}</span><em>→</em><span>${esc(shortName(t.to.name))}</span><small>길을 찾지 못했어요</small>`;
+		html = `<span>${esc(shortName(t.from.name))}</span><em>→</em><span>${esc(shortName(t.to.name))}</span><small>${tr("길을 찾지 못했어요")}</small>`;
 	}
 	put(html);
 }
-var ROUTE_CHANGED_NOTE = "이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요";
+var ROUTE_CHANGED_NOTE = tr("이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요");
 var TICKET_DRAFT_KEY = "syung-ticket-draft";
 var MAP_WAIT_MS = 15e3;
 async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation, signedOut } = {}) {
@@ -413,7 +414,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		} catch {
 			if (mine === choiceSeq && turn === editTurn) {
 				accountView.set({ converting: false });
-				popSay("이 사진은 열 수 없어요. 다른 사진을 골라 주세요.", true);
+				popSay(tr("이 사진은 열 수 없어요. 다른 사진을 골라 주세요."), true);
 			}
 			return;
 		}
@@ -433,7 +434,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		const name = accountView.state.nameValue.trim(), count = nameLength(name), draft = accountView.state.draft;
 		const nameChanged = name !== me?.name, avatarChanged = draft.kind !== "keep";
 		if (nameChanged && (count < 1 || count > 12)) {
-			popSay(`닉네임은 1~12자예요`, true);
+			popSay(tr("닉네임은 1~{max}자예요", { max: 12 }), true);
 			$("nameInput").focus();
 			return;
 		}
@@ -449,15 +450,18 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 				if (r.status === 401) {
 					me = null;
 					show();
-					toast(avatarSaved ? "프로필 사진은 바꿨어요. 닉네임은 다시 로그인한 뒤 바꿔 주세요." : "로그인이 끝났어요. 다시 로그인해 주세요.", true);
+					toast(avatarSaved ? tr("프로필 사진은 바꿨어요. 닉네임은 다시 로그인한 뒤 바꿔 주세요.") : tr("로그인이 끝났어요. 다시 로그인해 주세요."), true);
 					return "";
 				}
-				const why = r.body?.error?.message || "잠시 뒤 다시 해 주세요.";
-				return avatarSaved ? `프로필 사진은 바꿨지만 닉네임을 바꾸지 못했어요. ${why}` : `${what}을 바꾸지 못했어요. ${why}`;
+				const why = r.body?.error?.message || tr("잠시 뒤 다시 해 주세요.");
+				return avatarSaved ? tr("프로필 사진은 바꿨지만 닉네임을 바꾸지 못했어요. {why}", { why }) : tr("{what}을 바꾸지 못했어요. {why}", {
+					what,
+					why
+				});
 			};
 			if (avatarChanged) {
 				const blob = draftBlob;
-				const r = draft.kind === "photo" && blob ? await fetch("./api/me/avatar", {
+				const r = draft.kind === "photo" && blob ? await fetch("./api/me/avatar", withLang({
 					method: "PUT",
 					credentials: "same-origin",
 					headers: {
@@ -465,13 +469,13 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 						"Content-Type": blob.type
 					},
 					body: blob
-				}).then(async (res) => ({
+				})).then(async (res) => ({
 					status: res.status,
 					ok: res.ok,
 					body: res.headers.get("content-type")?.includes("json") ? await res.json().catch(() => null) : null
 				})) : await (draft.id === "sprout" ? send("DELETE", "./api/me/avatar") : send("PUT", "./api/me/avatar", { character: draft.id }));
 				if (!r.ok) {
-					const why = fail(r, "프로필 사진");
+					const why = fail(r, tr("프로필 사진"));
 					if (why) popSay(why, true);
 					return;
 				}
@@ -482,7 +486,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			if (nameChanged) {
 				const r = await send("PUT", "./api/me/profile", { name });
 				if (!r.ok) {
-					const why = fail(r, "닉네임");
+					const why = fail(r, tr("닉네임"));
 					if (avatarSaved) {
 						dropPreview();
 						accountView.set({ draft: { kind: "keep" } });
@@ -494,13 +498,13 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 				show();
 			}
 			if (turn === editTurn) closeEdit();
-			toast(avatarChanged && nameChanged ? "프로필을 바꿨어요" : avatarChanged ? "프로필 사진을 바꿨어요" : "닉네임을 바꿨어요");
+			toast(avatarChanged && nameChanged ? tr("프로필을 바꿨어요") : avatarChanged ? tr("프로필 사진을 바꿨어요") : tr("닉네임을 바꿨어요"));
 		} catch {
 			if (avatarSaved) {
 				dropPreview();
 				accountView.set({ draft: { kind: "keep" } });
 			}
-			popSay(avatarSaved ? "프로필 사진은 바꿨지만 닉네임을 바꾸지 못했어요. 연결을 확인해 주세요." : "바꾸지 못했어요. 연결을 확인해 주세요.", true);
+			popSay(avatarSaved ? tr("프로필 사진은 바꿨지만 닉네임을 바꾸지 못했어요. 연결을 확인해 주세요.") : tr("바꾸지 못했어요. 연결을 확인해 주세요."), true);
 		} finally {
 			busy(false);
 		}
@@ -568,7 +572,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		ticketsView.set({ days: DAYS.map((_, index) => index + 1).filter((day) => days.includes(day)) });
 	}
 	function routeGone() {
-		if (form().route) toast("출발 · 도착 · 시각이 바뀌어서 경로를 다시 골라 주세요", true);
+		if (form().route) toast(tr("출발 · 도착 · 시각이 바뀌어서 경로를 다시 골라 주세요"), true);
 		ticketsView.set({
 			route: null,
 			routeNote: ""
@@ -605,11 +609,11 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 				const { body } = await getJson(`./api/place?q=${encodeURIComponent(query)}`);
 				if (my !== placeSeq) return;
 				if (!body?.ok) ticketsView.set({
-					placeRows: "검색하지 못했어요",
+					placeRows: tr("검색하지 못했어요"),
 					placeHidden: false
 				});
 				else if (!body.places.length) ticketsView.set({
-					placeRows: "찾는 곳이 없어요",
+					placeRows: tr("찾는 곳이 없어요"),
 					placeHidden: false
 				});
 				else ticketsView.set({
@@ -618,7 +622,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 				});
 			} catch {
 				if (my === placeSeq) ticketsView.set({
-					placeRows: "검색하지 못했어요",
+					placeRows: tr("검색하지 못했어요"),
 					placeHidden: false
 				});
 			}
@@ -700,7 +704,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		const fix = await currentFix();
 		if (token !== hereToken || epoch !== spotEpoch || $("menuTicket").hidden) return;
 		if (!fix) {
-			toast("위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.", true);
+			toast(tr("위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요."), true);
 			return;
 		}
 		clearTimeout(placeTimer);
@@ -712,7 +716,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			placeRows: []
 		});
 		setSpot(which, {
-			name: "내 위치",
+			name: tr("내 위치"),
 			lat: fix.lat,
 			lng: fix.lng
 		}, true);
@@ -771,7 +775,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		lastField = $("ticketRoute");
 		const { from, to } = form();
 		if (!from || !to) {
-			toast("출발지 · 도착지를 먼저 골라 주세요", true);
+			toast(tr("출발지 · 도착지를 먼저 골라 주세요"), true);
 			$(from ? "ticketTo" : "ticketFrom").focus();
 			return;
 		}
@@ -785,7 +789,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			},
 			plans: [],
 			chosen: -1,
-			routeMsg: "경로를 찾고 있어요",
+			routeMsg: tr("경로를 찾고 있어요"),
 			routeLoading: true,
 			routeFilter: null,
 			stepsOf: null
@@ -799,7 +803,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			if (my !== routeSeq) return;
 			if (status !== 200 || !body?.ok || !body.plans?.length) {
 				ticketsView.set({
-					routeMsg: body?.error || "경로를 찾지 못했어요.",
+					routeMsg: body?.error || tr("경로를 찾지 못했어요."),
 					routeLoading: false
 				});
 				return;
@@ -819,7 +823,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			previewPlan();
 		} catch {
 			if (my === routeSeq) ticketsView.set({
-				routeMsg: "경로를 찾지 못했어요. 연결을 확인해 주세요.",
+				routeMsg: tr("경로를 찾지 못했어요. 연결을 확인해 주세요."),
 				routeLoading: false
 			});
 		}
@@ -881,8 +885,8 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 	const routeGrab = document.createElement("button");
 	routeGrab.type = "button";
 	routeGrab.className = "panel-grab";
-	routeGrab.title = "끌거나 눌러서 높이 바꾸기";
-	routeGrab.setAttribute("aria-label", "경로 목록 높이 바꾸기");
+	routeGrab.title = tr("끌거나 눌러서 높이 바꾸기");
+	routeGrab.setAttribute("aria-label", tr("경로 목록 높이 바꾸기"));
 	routePanel.prepend(routeGrab);
 	const ROUTE_LOW = .42;
 	const routeGrabCtl = bindSheetGrab({
@@ -938,7 +942,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 	const mapBar = document.createElement("div");
 	mapBar.className = "jbar";
 	mapBar.hidden = true;
-	mapBar.innerHTML = "<button type=\"button\" class=\"jbar-open\"></button><button type=\"button\" class=\"jbar-x\" aria-label=\"닫고 돌아가기\" title=\"닫고 돌아가기\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\"><path d=\"M6 6l12 12M18 6 6 18\"/></svg></button>";
+	mapBar.innerHTML = "<button type=\"button\" class=\"jbar-open\"></button><button type=\"button\" class=\"jbar-x\" aria-label=\"" + tr("닫고 돌아가기") + "\" title=\"" + tr("닫고 돌아가기") + "\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\"><path d=\"M6 6l12 12M18 6 6 18\"/></svg></button>";
 	document.body.append(mapBar);
 	const mapBarOpen = mapBar.querySelector(".jbar-open");
 	let mapShown = null;
@@ -958,8 +962,8 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			plan,
 			back
 		};
-		mapBarOpen.innerHTML = `<span class="jbar-top"><b><small>약 </small>${plan.minutes}<small>분</small></b><span>‹ ${esc(backTo)}${note ? ` · ${esc(note)}` : ""}</span></span>${routeTrack(plan, colors, 240)}`;
-		mapBarOpen.setAttribute("aria-label", `${backTo} 돌아가기${note ? `. ${note}` : ""}`);
+		mapBarOpen.innerHTML = `<span class="jbar-top"><b><small>${tr("약")} </small>${plan.minutes}<small>${tr("분")}</small></b><span>‹ ${esc(backTo)}${note ? ` · ${esc(note)}` : ""}</span></span>${routeTrack(plan, colors, 240)}`;
+		mapBarOpen.setAttribute("aria-label", `${tr("{place} 돌아가기", { place: backTo })}${note ? `. ${note}` : ""}`);
 		mapBar.hidden = false;
 		mapBarOpen.focus({ preventScroll: true });
 	}
@@ -1006,15 +1010,15 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			const same = saved === null ? null : quickestRoute(plans.filter((plan) => rideSig(plan) === saved));
 			const plan = same || quickestRoute(plans);
 			if (!plan) {
-				toast(body?.error || "길을 찾지 못했어요", true);
+				toast(body?.error || tr("길을 찾지 못했어요"), true);
 				return;
 			}
-			showOnMap(plan, "승차권으로", ticket.route && !same ? "지금은 다른 길이 빨라요" : "", () => {
+			showOnMap(plan, tr("승차권으로"), ticket.route && !same ? tr("지금은 다른 길이 빨라요") : "", () => {
 				$("ticketsRow").click();
 				$("ticketList").children[index]?.querySelector(".tk-map")?.focus({ preventScroll: true });
 			});
 		} catch {
-			if (my === mapSeq) toast("길을 찾지 못했어요. 연결을 확인해 주세요.", true);
+			if (my === mapSeq) toast(tr("길을 찾지 못했어요. 연결을 확인해 주세요."), true);
 		} finally {
 			if (my === mapSeq) ticketsView.set({ mapping: -1 });
 		}
@@ -1030,7 +1034,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		clearTimeout(placeTimer);
 		placeSeq++;
 		routeKind = "all";
-		$("menuTicket").setAttribute("aria-label", t ? "승차권 고치기" : "승차권 발권");
+		$("menuTicket").setAttribute("aria-label", t ? tr("승차권 고치기") : tr("승차권 발권"));
 		closeWheel(false);
 		ticketsView.set({
 			opened: true,
@@ -1088,9 +1092,9 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 				route: slimRoute(route),
 				routeNote: changed ? ROUTE_CHANGED_NOTE : ""
 			});
-			else toast("경로를 찾지 못했어요. 경로를 골라 주세요", true);
+			else toast(tr("경로를 찾지 못했어요. 경로를 골라 주세요"), true);
 		} catch {
-			if (still()) toast("경로를 찾지 못했어요. 연결을 확인해 주세요.", true);
+			if (still()) toast(tr("경로를 찾지 못했어요. 연결을 확인해 주세요."), true);
 		}
 	}
 	async function submitTicket() {
@@ -1106,17 +1110,17 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			route: now.route
 		};
 		if (!body.from || !body.to) {
-			toast("출발지 · 도착지를 골라 주세요", true);
+			toast(tr("출발지 · 도착지를 골라 주세요"), true);
 			$(body.from ? "ticketTo" : "ticketFrom").focus();
 			return;
 		}
 		if (!body.route) {
-			toast("경로를 골라 주세요", true);
+			toast(tr("경로를 골라 주세요"), true);
 			$("routeList").scrollIntoView({ block: "nearest" });
 			return;
 		}
 		if (!body.name) {
-			toast("승차권 이름을 넣어 주세요", true);
+			toast(tr("승차권 이름을 넣어 주세요"), true);
 			$("ticketName").focus();
 			return;
 		}
@@ -1126,20 +1130,20 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			if (r.status === 401) {
 				me = null;
 				show();
-				toast("로그인이 끝났어요. 다시 로그인해 주세요.", true);
+				toast(tr("로그인이 끝났어요. 다시 로그인해 주세요."), true);
 				return;
 			}
 			if (!r.ok) {
-				toast(r.body?.error?.message || "발권하지 못했어요.", true);
+				toast(r.body?.error?.message || tr("발권하지 못했어요."), true);
 				return;
 			}
 			const fixed = !!editing;
 			await loadTickets();
 			if (ticketFrom) closeToJourney();
 			else $("ticketsRow").click();
-			toast(fixed ? "승차권을 고쳤어요" : "발권했어요");
+			toast(fixed ? tr("승차권을 고쳤어요") : tr("발권했어요"));
 		} catch {
-			toast("발권하지 못했어요. 연결을 확인해 주세요.", true);
+			toast(tr("발권하지 못했어요. 연결을 확인해 주세요."), true);
 		} finally {
 			ticketsView.set({ sending: false });
 		}
@@ -1154,14 +1158,14 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		try {
 			const r = await send("DELETE", `./api/me/tickets/${editing.id}`);
 			if (!r.ok && r.status !== 404) {
-				toast("지우지 못했어요.", true);
+				toast(tr("지우지 못했어요."), true);
 				return;
 			}
 			await loadTickets();
 			$("ticketsRow").click();
-			toast("승차권을 지웠어요");
+			toast(tr("승차권을 지웠어요"));
 		} catch {
-			toast("지우지 못했어요. 연결을 확인해 주세요.", true);
+			toast(tr("지우지 못했어요. 연결을 확인해 주세요."), true);
 		}
 	}
 	ticketsView.on({
@@ -1239,17 +1243,17 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			if (r.status === 401) {
 				me = null;
 				show();
-				toast("로그인이 끝났어요. 다시 로그인해 주세요.", true);
+				toast(tr("로그인이 끝났어요. 다시 로그인해 주세요."), true);
 				return;
 			}
 			if (!r.ok && r.status !== 404) {
-				toast("로그아웃하지 못했어요.", true);
+				toast(tr("로그아웃하지 못했어요."), true);
 				return;
 			}
-			toast("그 기기에서 로그아웃했어요");
+			toast(tr("그 기기에서 로그아웃했어요"));
 			loadAccountPage();
 		} catch {
-			toast("로그아웃하지 못했어요. 연결을 확인해 주세요.", true);
+			toast(tr("로그아웃하지 못했어요. 연결을 확인해 주세요."), true);
 		} finally {
 			outBusy(id, false);
 		}
@@ -1260,17 +1264,17 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			if (r.status === 401) {
 				me = null;
 				show();
-				toast("로그인이 끝났어요. 다시 로그인해 주세요.", true);
+				toast(tr("로그인이 끝났어요. 다시 로그인해 주세요."), true);
 				return;
 			}
 			if (!r.ok) {
-				toast("로그아웃하지 못했어요.", true);
+				toast(tr("로그아웃하지 못했어요."), true);
 				return;
 			}
-			toast(`다른 기기 ${r.body?.removed ?? 0}대에서 로그아웃했어요`);
+			toast(tr("다른 기기 {n}대에서 로그아웃했어요", { n: r.body?.removed ?? 0 }));
 			loadAccountPage();
 		} catch {
-			toast("로그아웃하지 못했어요. 연결을 확인해 주세요.", true);
+			toast(tr("로그아웃하지 못했어요. 연결을 확인해 주세요."), true);
 		}
 	}
 	async function exportData() {
@@ -1279,11 +1283,11 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			if (r.status === 401) {
 				me = null;
 				show();
-				toast("로그인이 끝났어요. 다시 로그인해 주세요.", true);
+				toast(tr("로그인이 끝났어요. 다시 로그인해 주세요."), true);
 				return;
 			}
 			if (r.status !== 200) {
-				toast("내려받지 못했어요. 잠시 뒤 다시 해 주세요.", true);
+				toast(tr("내려받지 못했어요. 잠시 뒤 다시 해 주세요."), true);
 				return;
 			}
 			const now = /* @__PURE__ */ new Date(), pad = (n) => String(n).padStart(2, "0");
@@ -1294,9 +1298,9 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			a.click();
 			a.remove();
 			setTimeout(() => URL.revokeObjectURL(a.href), 1e3);
-			toast("내 데이터를 내려받았어요");
+			toast(tr("내 데이터를 내려받았어요"));
 		} catch {
-			toast("내려받지 못했어요. 연결을 확인해 주세요.", true);
+			toast(tr("내려받지 못했어요. 연결을 확인해 주세요."), true);
 		}
 	}
 	async function logout() {
@@ -1307,7 +1311,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		tickets = [];
 		show();
 		$("menuBack").click();
-		toast("로그아웃했어요");
+		toast(tr("로그아웃했어요"));
 	}
 	async function deleteMe() {
 		if (accountView.state.deleting) return;
@@ -1315,7 +1319,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		try {
 			const r = await send("DELETE", "./api/me");
 			if (!r.ok && r.status !== 401) {
-				toast("탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요.", true);
+				toast(tr("탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요."), true);
 				return;
 			}
 			me = null;
@@ -1323,9 +1327,9 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			accountView.set({ confirmOpen: false });
 			show();
 			$("menuBack").click();
-			toast("탈퇴했어요");
+			toast(tr("탈퇴했어요"));
 		} catch {
-			toast("탈퇴하지 못했어요. 연결을 확인해 주세요.", true);
+			toast(tr("탈퇴하지 못했어요. 연결을 확인해 주세요."), true);
 		} finally {
 			accountView.set({ deleting: false });
 		}
@@ -1359,7 +1363,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		history.replaceState(null, "", location.pathname + location.search);
 		const succeeded = back[1] === "ok" || back[1] === "new";
 		if (succeeded && me) dispatchEvent(new CustomEvent("syung:login", { detail: me.provider }));
-		if (!me) openSheet(LOGIN_ERRORS[back[1]] || "로그인하지 못했어요. 잠시 뒤 다시 해 주세요.", back[1] !== "denied");
+		if (!me) openSheet(LOGIN_ERRORS[back[1]] || tr("로그인하지 못했어요. 잠시 뒤 다시 해 주세요."), back[1] !== "denied");
 		else if (!succeeded) $("settingsButton")?.click();
 		let saved = null;
 		try {
@@ -1404,7 +1408,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 						search
 					}));
 				} catch {}
-				openSheet("로그인하면 승차권을 등록할 수 있어요");
+				openSheet(tr("로그인하면 승차권을 등록할 수 있어요"));
 				return;
 			}
 			setTimeout(() => {

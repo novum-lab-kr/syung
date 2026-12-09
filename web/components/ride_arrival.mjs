@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { useEffect as A, useRef as T } from "../npm/preact/hooks/dist/hooks.mjs";
@@ -77,7 +78,11 @@ function MapArrival({ map, at, arrival, onClose, onError, onPlayed, hideMe }) {
 		class: "ra ram rac",
 		role: "status",
 		"aria-live": "polite",
-		"aria-label": `${arrival.to} 슝 도착 · ${arrival.time} 도착 · ${arrival.took}분 걸렸어요 · 지도를 누르면 길찾기를 끝내요`,
+		"aria-label": tr("{place} 슝 도착 · {time} 도착 · {took}분 걸렸어요 · 지도를 누르면 길찾기를 끝내요", {
+			place: arrival.to,
+			time: arrival.time,
+			took: arrival.took
+		}),
 		children: [/* @__PURE__ */ a("span", {
 			ref: box,
 			class: "ral-scene rac-scene rac-ride",
@@ -85,7 +90,7 @@ function MapArrival({ map, at, arrival, onClose, onError, onPlayed, hideMe }) {
 		}), /* @__PURE__ */ a("span", {
 			class: "rac-say",
 			"aria-hidden": "true",
-			children: "도착!"
+			children: tr("도착!")
 		})]
 	});
 }

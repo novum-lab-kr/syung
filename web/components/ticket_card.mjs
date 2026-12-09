@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { DOWN } from "./icons.mjs";
@@ -14,9 +15,9 @@ var STRIP = [
 	5,
 	6
 ];
-var daysText = (days) => days.length ? days.map((day) => DAYS[day - 1]).join(" ") : "없음";
+var daysText = (days) => days.length ? days.map((day) => DAYS[day - 1]).join(" ") : tr("없음");
 function TicketFront({ ticket, today }) {
-	const name = ticket.name || "승차권", label = ticket.name ? `${name}권` : name;
+	const name = ticket.name || tr("승차권"), label = ticket.name ? tr("{name}권", { name }) : name;
 	const serial = `${ticket.id ? String(ticket.id).padStart(4, "0") : "----"} ${ticket.days.map((day) => DAYS[day - 1]).join("")} ${(ticket.depart || "").replace(":", "")}`;
 	return /* @__PURE__ */ a("div", {
 		class: "tk-face tk-front",
@@ -45,12 +46,12 @@ function TicketFront({ ticket, today }) {
 			}),
 			today ? /* @__PURE__ */ a("span", {
 				class: "tk-today",
-				children: "오늘"
+				children: tr("오늘")
 			}) : null,
 			ticket.id ? /* @__PURE__ */ a("button", {
 				class: "tk-flip",
 				type: "button",
-				"aria-label": "뒤집기",
+				"aria-label": tr("뒤집기"),
 				children: "↻"
 			}) : null
 		]
@@ -96,26 +97,26 @@ function TicketCard({ ticket, today, flipped, chain, mapping, steps, onFlip, onE
 							variant: "text",
 							class: "on-ticket tk-steps-btn",
 							expanded: steps !== null,
-							children: ["경로 자세히", DOWN]
+							children: [tr("경로 자세히"), DOWN]
 						})
 					}),
 					/* @__PURE__ */ a("p", {
 						class: "tk-time",
-						children: [/* @__PURE__ */ a("span", { children: "출발 시각" }), /* @__PURE__ */ a("b", { children: ticket.depart })]
+						children: [/* @__PURE__ */ a("span", { children: tr("출발 시각") }), /* @__PURE__ */ a("b", { children: ticket.depart })]
 					}),
 					/* @__PURE__ */ a("div", { class: "tk-mag" }),
 					/* @__PURE__ */ a("div", {
 						class: "tk-foot",
-						children: [/* @__PURE__ */ a("span", { children: `타는 날 ${daysText(ticket.days)}` }), /* @__PURE__ */ a("span", {
+						children: [/* @__PURE__ */ a("span", { children: tr("타는 날 {days}", { days: daysText(ticket.days) }) }), /* @__PURE__ */ a("span", {
 							class: "tk-acts",
 							children: [/* @__PURE__ */ a(Button, {
 								variant: "secondary",
 								class: "on-ticket tk-map",
-								loading: mapping ? "찾는 중…" : void 0,
-								children: "지도에서 보기"
+								loading: mapping ? tr("찾는 중…") : void 0,
+								children: tr("지도에서 보기")
 							}), /* @__PURE__ */ a(Button, {
 								class: "on-ticket tk-edit",
-								children: "고치기 ›"
+								children: tr("고치기 ›")
 							})]
 						})]
 					})
@@ -140,7 +141,7 @@ function TicketList({ onNew, children }) {
 		class: "ticket-new",
 		type: "button",
 		onClick: onNew,
-		children: "+ 승차권 예매하기"
+		children: tr("+ 승차권 예매하기")
 	})] });
 }
 export { TicketCard, TicketFront, TicketList };

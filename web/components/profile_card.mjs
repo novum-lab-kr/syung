@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 // web/components/profile_card.tsx
 var BADGE = /* @__PURE__ */ a("svg", {
@@ -18,7 +19,7 @@ function ProfileCard({ name, provider, look, onEdit }) {
 			id: "accountAvatarBig",
 			class: `account-avatar big ${look?.photo ? "photo" : "face"}`,
 			type: "button",
-			"aria-label": "프로필 수정",
+			"aria-label": tr("프로필 수정"),
 			"aria-haspopup": "dialog",
 			style: look ? { backgroundImage: look.image } : void 0,
 			onClick: () => onEdit?.(),

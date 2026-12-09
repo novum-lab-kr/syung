@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.mjs";
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { LayerSheet } from "../components/layer_sheet.mjs";
@@ -9,8 +10,8 @@ import { StatsPanel } from "../components/stats_panel.mjs";
 // web/user/account_view.tsx
 var PHOTO_URL = /^\/api\/me\/avatar\/[\w-]{32}\.(?:webp|jpg)$/;
 var PROVIDER_NAMES = {
-	kakao: "카카오",
-	google: "구글",
+	kakao: tr("카카오"),
+	google: tr("구글"),
 	apple: "Apple"
 };
 var nameLength = (text) => [...text.trim()].length;
@@ -124,7 +125,7 @@ if (loginRoot) K(/* @__PURE__ */ a(LayerSheet, {
 	children: /* @__PURE__ */ a(LoginSheetBody, {})
 }), loginRoot);
 if (profileRoot) K(/* @__PURE__ */ a(LayerSheet, {
-	label: "프로필 수정",
+	label: tr("프로필 수정"),
 	children: /* @__PURE__ */ a(ProfileSheetBody, {})
 }), profileRoot);
 function drawProviders(providers) {
