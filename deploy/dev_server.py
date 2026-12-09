@@ -41,6 +41,8 @@ JOURNEY_PATHS = {"/api/route": "/route", "/api/place": "/place", "/api/weather":
 WEB = ROOT / "dist" / "web"
 # 공유 링크 받는 화면 주소 — server/Caddyfile.example @share_page 와 같은 모양(번호 검사는 화면이 한다)
 SHARE_PAGE = re.compile(r"/(share|s)/[^/]*/?")
+# 링크 미리보기 언어(?hl=<코드> — 보낸 사람 폰 언어 · Caddyfile.example @share_page map 과 같은 표) → 빌드가 만든 미리보기 판(tools/share_meta.mjs). 없거나 모르는 값은 share.html(한국어)
+SHARE_META_PAGES = {code: f"/share-{code}.html" for code in ("en", "ja", "zh-Hans", "zh-Hant")}
 # published path → file in the repo
 DATA = {
     "/track_shapes.json": ROOT / "data" / "osm-tracks" / "track_shapes.json",
@@ -215,7 +217,8 @@ class Handler(SimpleHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         # 운영 Caddy 처럼 공유 링크 /share/<번호> · /s/<번호> → share.html(받는 화면)
         if SHARE_PAGE.fullmatch(path):
-            self.path = "/share.html"
+            hl = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("hl", [""])[0]
+            self.path = SHARE_META_PAGES.get(hl, "/share.html")
             path = self.path
         # 운영처럼 /admin/members → admin/members.html
         if path.startswith("/admin/") and "." not in path.rsplit("/", 1)[-1] and (WEB / (path[1:] + ".html")).is_file():

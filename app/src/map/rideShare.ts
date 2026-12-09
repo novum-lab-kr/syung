@@ -15,7 +15,7 @@ import type { RideLegState } from '../../../web/lib/ride-along.mts';
 import { showToast } from '../account/toast';
 import { readToken } from '../account/token';
 import { SERVER_ORIGIN } from '../config';
-import { LANG_HEADERS } from '../i18n/t';
+import { LANG, LANG_HEADERS, type Lang } from '../i18n/t';
 import type { RideLeg, RoutePlan } from './bridge';
 import { planForServer } from './liveActivity';
 
@@ -36,13 +36,23 @@ const shareFetch: typeof fetch = async (_input, init) => {
   return fetch(`${SERVER_ORIGIN}/api/ride/share`, { method: init?.method ?? 'GET', headers, ...(init?.body ? { body: init.body } : {}) });
 };
 
+// 보내는 링크에 보낸 사람 화면 언어를 붙인다(계약 정본 「공유 링크 언어(D8)」 — 카톡 · 문자 미리보기 글만 그 언어 · 받는 화면은 받는 사람 언어).
+// `lang` 이 아니라 `hl` — `?lang=` 은 받는 사람 화면 언어를 강제한다. 저장 · 서버 상태의 링크는 그대로 두고 공유 창에 넘길 때만 붙인다
+export function shareLink(url: string, lang: Lang): string {
+  const [base = '', hash] = url.split('#', 2);
+  const joined = `${base}${base.includes('?') ? '&' : '?'}hl=${encodeURIComponent(lang)}`;
+  return hash === undefined ? joined : `${joined}#${hash}`;
+}
+
 const sender = createRideShareSend({
   fetch: shareFetch,
   store,
   askLogin: (message) => { showToast(message); router.push('/account'); },
   // 휴대폰 공유 창(「표 끊고 공유」 뒤 바로 · 「다시 보내기」). 닫아도 · 못 띄워도 던지지 않는다(웹 모듈은 던지면 복사로 넘어가는데 앱엔 복사가 없다)
+  // 문구(title · text)는 웹 모듈 SHARE_TEXT 라 이미 앱 언어다(i18n/webLang) — 링크에 같은 언어를 붙인다
   share: async ({ title, text, url }) => {
-    try { await Share.share({ title, message: `${text}\n${url}`, url }, { dialogTitle: title, subject: title }); }
+    const link = shareLink(url, LANG);
+    try { await Share.share({ title, message: `${text}\n${link}`, url: link }, { dialogTitle: title, subject: title }); }
     catch (error: unknown) { console.warn('위치 공유 창', error); }
   },
 });
