@@ -1,6 +1,6 @@
 // 내 정보 쪽 틀: 프로필 · 내 통계 · 계정(로그인한 기기 · 내려받기) · 약관 및 정책 묶음 · 로그아웃 · 탈퇴하기 묶음 · 탈퇴 확인. props 만 받아 그린다.
 // 받기 · 바꾸기 · 알림은 화면(user/account.mts · account_view.tsx). 단추 id 는 옛 화면 그대로 — 스타일은 syung.css.
-import { tr } from '../i18n/index.mts';
+import { legalHref, tr } from '../i18n/index.mts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { LayerSheet } from './layer_sheet.tsx';
@@ -66,7 +66,7 @@ export function AccountPage({ profile, statsShown, stats, safeShown, safe, confi
     <section id="accountSafe" class="acct-sec" aria-labelledby="accountSafeTitle" hidden={!safeShown}><h4 id="accountSafeTitle" class="pf-l">{tr('계정')}</h4>
       <div id="accountSafeBody">{safe}</div></section>
     <h4 id="accountLegalTitle" class="pf-l account-group-h">{tr('약관 및 정책')}</h4>
-    <div class="account-group" role="group" aria-labelledby="accountLegalTitle">{LEGAL.map(([href, label]) => <a class="menu-item" href={href} target="_blank" rel="noopener"><span class="setting-name">{label}</span>{OPEN}</a>)}</div>
+    <div class="account-group" role="group" aria-labelledby="accountLegalTitle">{LEGAL.map(([href, label]) => <a class="menu-item" href={legalHref(href)} target="_blank" rel="noopener"><span class="setting-name">{label}</span>{OPEN}</a>)}</div>
     <div class="account-group"><button id="accountLogout" class="menu-item" type="button" onClick={() => onLogout?.()}><span class="setting-name">{tr('로그아웃')}</span></button>
       <button id="accountDelete" type="button" class="menu-item account-delete" onClick={() => onDeleteAsk?.()}><span class="setting-name">{tr('탈퇴하기')}</span>{CHEVRON}</button></div>
     {confirmOpen && <DeleteAsk busy={deleting} no={() => onDeleteNo?.()} yes={() => onDeleteYes?.()} />}

@@ -21,10 +21,28 @@
   th,td{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
   .todo{background:var(--warn);padding:0 4px;border-radius:4px}
   a{color:inherit;text-underline-offset:2px}
+  .prevail{margin:0 0 20px;font-size:14px;color:var(--muted)}
+  /* 언어별 본문 — 고른 언어 하나만 보인다(스크립트가 꺼지면 한국어) */
+  main[lang]{display:none}
+  html:not([data-doc]) main[lang="ko"],html[data-doc="ko"] main[lang="ko"],html[data-doc="en"] main[lang="en"],html[data-doc="ja"] main[lang="ja"],html[data-doc="zh-Hans"] main[lang="zh-Hans"],html[data-doc="zh-Hant"] main[lang="zh-Hant"]{display:block}
+  main:lang(ja){font-family:"Hiragino Sans","Noto Sans JP",sans-serif}
+  main:lang(zh-Hans){font-family:"PingFang SC","Noto Sans SC",sans-serif}
+  main:lang(zh-Hant){font-family:"PingFang TC","Noto Sans TC",sans-serif}
 </style>
+<script>
+/* 약관 언어(계약 「약관 언어」 2026-12-09): 쿼리 lang → subway-lang(auto 는 없음과 같다) → 브라우저 선호 언어 → 영어.
+   중국어 고르기는 web/i18n/index.mts pickLang 과 같다. 약관끼리 잇는 링크에도 lang 을 붙인다. 시험 tests/legal_i18n.test.mjs */
+(function(){var f=function(t){var p=String(t||"").trim().toLowerCase().split(/[-_]/);if(p[0]==="zh")return p.indexOf("hans")>0?"zh-Hans":p.slice(1).some(function(x){return /^(hant|tw|hk|mo)$/.test(x)})?"zh-Hant":"zh-Hans";return ["ko","en","ja"].indexOf(p[0])<0?null:p[0]};
+var g=null;try{g=f(new URLSearchParams(location.search).get("lang"))}catch(e){}
+if(!g)try{g=f(localStorage.getItem("subway-lang"))}catch(e){}
+var a=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language];for(var i=0;!g&&i<a.length;i++)g=f(a[i]);g=g||"en";
+var d=document.documentElement;d.lang=g;d.setAttribute("data-doc",g);
+document.addEventListener("DOMContentLoaded",function(){var m=document.querySelector('main[lang="'+g+'"]');if(m&&m.getAttribute("data-title"))document.title=m.getAttribute("data-title");
+var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){var h=ls[k].getAttribute("href");if(/^\.\/[\w-]+\.html$/.test(h))ls[k].setAttribute("href",h+"?lang="+g)}})})();
+</script>
 </head>
 <body>
-<main>
+<main lang="ko" data-title="슝 이용약관(초안)">
 <p class="draft"><b>초안</b> — 운영자 검토 전입니다. 노란 칸(확인 필요)을 채운 뒤 게시합니다.</p>
 <h1>슝 이용약관</h1>
 <p>이 약관은 슝(<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> 과 슝 앱, 이하 "슝")을 쓰는 이용자와 슝 운영자 사이의 권리 · 의무를 정합니다.
@@ -88,6 +106,270 @@
 <h2>10. 약관 바뀔 때</h2>
 <p>약관이 바뀌면 이 페이지로 알립니다. 미리 알리는 기간: <span class="todo">[확인 필요: 예: 시행 7일 전 · 불리한 변경은 30일 전]</span></p>
 <p>시행일: <span class="todo">[확인 필요: 시행일]</span></p>
+</main>
+<main lang="en" data-title="슝 Terms of Service (draft)">
+<p class="draft"><b>Draft</b> — Not yet reviewed by the operator. It will be published after the yellow fields (to be confirmed) are filled in.</p>
+<p class="prevail">This document is a translation of the Korean version. If the translation and the Korean version differ, the Korean version prevails.</p>
+<h1>슝 Terms of Service</h1>
+<p>These terms set out the rights and obligations between users of 슝 (<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> and the 슝 app, "슝") and the operator of 슝.
+Personal information is covered separately by the <a href="./privacy.html">Privacy Policy</a>, and location information by the <a href="./location-terms.html">Location-Based Service Terms</a>.</p>
+
+<h2>1. Operator</h2>
+<p>Operator name · contact: <span class="todo">[To be confirmed: operator (business) name · email · phone number]</span></p>
+
+<h2>2. Service</h2>
+<ul>
+  <li>You can use the map · trains · buses · directions without logging in.</li>
+  <li>If you log in (with one of Kakao · Google · Apple), you can use a nickname and profile photo · character, tickets you made, devices you are logged in on, and your stats.</li>
+  <li>If you tap "Go this way" in the 슝 app, directions are shown on the lock screen · Dynamic Island, and you are alerted before you get off (available without logging in).</li>
+  <li>Fees: <span class="todo">[To be confirmed: whether it is free now · whether paid features are planned]</span></li>
+</ul>
+
+<h2>3. Sign-up and account deletion</h2>
+<ul>
+  <li>You sign up by logging in with Kakao · Google · Apple. 슝 does not take a separate password. The information received is as described in Section 2 of the Privacy Policy.</li>
+  <li>Nicknames are 1–12 characters and can be changed in My info. Profile photos are uploaded by users themselves.</li>
+  <li>Users can delete their account at any time via My info → Delete account. When you do, your member information · login connections · login session records · tickets · daily usage counts · uploaded photos are deleted (Privacy Policy Section 4 — photo cleanup · backups for 14 days · records of administrator actions remain even after the member is deleted). Disconnecting from the Kakao side is also treated as account deletion.</li>
+  <li>Use by children under 14 · consent of a legal guardian: <span class="todo">[To be confirmed: minimum age for sign-up · how legal guardian consent is obtained]</span></li>
+</ul>
+
+<h2>4. What users must follow</h2>
+<ul>
+  <li>Do not use another person's login · tickets · profile.</li>
+  <li>Do not put content that violates laws or public order in nicknames · profile photos.</li>
+  <li>Do not deliberately interfere with the operation of the service (including repeatedly downloading data automatically).</li>
+  <li>Other prohibited acts: <span class="todo">[To be confirmed: final list of prohibited acts]</span></li>
+</ul>
+
+<h2>5. Actions by the operator</h2>
+<p>When there is use that violates these terms or the law, administrators may take the actions below against a member. When taking an action, the administrator must write down a reason, and each time the time · action · member number · reason are recorded (Privacy Policy Section 8).</p>
+<ul>
+  <li>Forced logout (ends all logged-in devices)</li>
+  <li>Removing the profile photo (the uploaded photo file is also deleted)</li>
+  <li>Resetting the nickname</li>
+  <li>Deleting the account (as with account deletion, member information · login connections · login session records · tickets · daily usage counts · photos are deleted)</li>
+</ul>
+<p>How users are notified before an action · where to raise objections: <span class="todo">[To be confirmed: notification method (this page · in-app notice, etc. — 슝 does not collect email) · contact for objections]</span></p>
+
+<h2>6. Changes to · suspension of the service</h2>
+<p>슝 may change or stop part or all of the service when needed for operational · technical reasons. It may also stop due to things 슝 cannot control, such as maintenance · outages · interruptions of external data (public data · login services · Apple push · maps · place search).
+How and how far in advance this is announced: <span class="todo">[To be confirmed: announcement method · period (e.g. 7 days before · this page)]</span></p>
+
+<h2>7. Limits of the information and liability</h2>
+<ul>
+  <li>Real-time train positions are shown from public data and may be 20 seconds to 1 minute late, and position data only changes every 15–25 seconds. They may be wrong or missing.</li>
+  <li>Crowds · bus arrivals · events · weather are also shown from public data from the Seoul Metropolitan Government and others, and may differ from reality.</li>
+  <li>Directions · estimated arrivals · "Get off at the next station" alerts · lock screen guidance are for reference only. We do not state "in N minutes" from timetables alone, and if a train cannot be found, the last display may remain as is. Users decide on transfers · getting off by checking the guidance at the station.</li>
+  <li>Scope of the operator's liability for losses caused by things users did relying only on that guidance (missed trains · being late · missed stations, etc.): <span class="todo">[To be confirmed: limitation of liability wording requires legal review — it is common to exclude intent · gross negligence]</span></li>
+</ul>
+
+<h2>8. Intellectual property</h2>
+<p>Rights to 슝's screens · text · images belong to the operator. Rights to profile photos uploaded by users belong to the users, and 슝 uses those photos only to show them in My info · the menu. Rights to data · names · logos of third parties such as maps · public data · login services · Apple · Kakao belong to their respective right holders and are not transferred by these terms. Sources and terms of use are in the app menu → Data sources.</p>
+
+<h2>9. Disputes</h2>
+<p>The laws of the Republic of Korea apply to these terms and the use of 슝. Competent court: <span class="todo">[To be confirmed: competent court]</span></p>
+
+<h2>10. Changes to these terms</h2>
+<p>If these terms change, we will announce it on this page. Advance notice period: <span class="todo">[To be confirmed: e.g. 7 days before taking effect · 30 days for unfavorable changes]</span></p>
+<p>Effective date: <span class="todo">[To be confirmed: effective date]</span></p>
+</main>
+<main lang="ja" data-title="슝 利用規約（草案）">
+<p class="draft"><b>草案</b> — 運営者の確認前です。黄色の欄（要確認）を埋めてから掲載します。</p>
+<p class="prevail">この文書は韓国語版を翻訳したものです。翻訳文と韓国語版の内容が異なる場合は、韓国語版が優先します。</p>
+<h1>슝 利用規約</h1>
+<p>この規約は、슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> と 슝 アプリ、以下「슝」）を利用する利用者と 슝 運営者との間の権利・義務を定めます。
+個人情報は<a href="./privacy.html">プライバシーポリシー</a>、位置情報は<a href="./location-terms.html">位置情報サービス利用規約</a>が別に定めます。</p>
+
+<h2>1. 運営者</h2>
+<p>運営者名・連絡先：<span class="todo">[要確認：運営者（事業者）名・メールアドレス・電話番号]</span></p>
+
+<h2>2. サービス</h2>
+<ul>
+  <li>ログインしなくても地図・列車・バス・経路検索を使えます。</li>
+  <li>ログインすると（カカオ・Google・Apple のいずれか）、ニックネームとプロフィール写真・キャラクター、自分で作った乗車券、ログイン中の端末、マイ統計を使えます。</li>
+  <li>슝 アプリで「このルートで出発」を押すと、ロック画面・ダイナミックアイランドに経路案内を表示し、降りる前にお知らせします（ログインなしでも利用可能）。</li>
+  <li>利用料金：<span class="todo">[要確認：現在無料かどうか・今後有料機能の予定があるかどうか]</span></li>
+</ul>
+
+<h2>3. 登録と退会</h2>
+<ul>
+  <li>登録はカカオ・Google・Apple ログインで行います。슝 が別途パスワードを受け取ることはありません。受け取る情報はプライバシーポリシー第2節のとおりです。</li>
+  <li>ニックネームは1〜12文字で、マイ情報で変更できます。プロフィール写真は利用者が自分でアップロードします。</li>
+  <li>利用者はマイ情報 → 退会でいつでも退会でき、退会すると会員情報・ログイン連携・ログイン維持記録・乗車券・日付別利用回数・アップロードした写真が削除されます（プライバシーポリシー第4節 — 写真の整理・バックアップ14日・管理者措置の記録は会員を削除しても残ります）。カカオ側で連携を解除した場合も退会として処理されます。</li>
+  <li>14歳未満の利用・法定代理人の同意：<span class="todo">[要確認：登録年齢の基準・法定代理人の同意方法]</span></li>
+</ul>
+
+<h2>4. 利用者が守ること</h2>
+<ul>
+  <li>他人のログイン・乗車券・プロフィールを不正に使用しません。</li>
+  <li>ニックネーム・プロフィール写真に法令や公共の秩序に反する内容を使いません。</li>
+  <li>サービスの運営を故意に妨害しません（データを自動で繰り返し取得することを含む）。</li>
+  <li>その他禁止する行為：<span class="todo">[要確認：禁止行為の一覧の確定]</span></li>
+</ul>
+
+<h2>5. 運営者の措置</h2>
+<p>管理者は、規約や法令に反する利用があった場合、会員に対して以下の措置を行うことができます。措置を行う際は理由を記入しなければならず、そのたびに時刻・行ったこと・会員番号・理由を記録します（プライバシーポリシー第8節）。</p>
+<ul>
+  <li>強制ログアウト（ログイン中の端末をすべて終了）</li>
+  <li>プロフィール写真の削除（アップロードした写真ファイルも削除）</li>
+  <li>ニックネームの初期化</li>
+  <li>退会処理（退会と同様に会員情報・ログイン連携・ログイン維持記録・乗車券・日付別利用回数・写真を削除）</li>
+</ul>
+<p>措置の前に利用者に知らせる方法・異議申し立て窓口：<span class="todo">[要確認：通知方法（このページ・アプリ内のお知らせなど — 슝 はメールアドレスを受け取りません）・異議申し立ての連絡先]</span></p>
+
+<h2>6. サービスの変更・中断</h2>
+<p>슝 は運営・技術上必要な場合、サービスの一部または全部を変更・停止することがあります。点検・障害・外部データ（公共データ・ログインサービス・Apple プッシュ・地図・場所検索）の停止のように 슝 が制御できない事情でも停止することがあります。
+事前に知らせる方法と期間：<span class="todo">[要確認：告知方法・期間（例：7日前・このページ）]</span></p>
+
+<h2>7. 案内の限界と責任</h2>
+<ul>
+  <li>リアルタイムの列車位置は公共データを受け取って表示しており、20秒〜1分遅れることがあり、位置データは15〜25秒ごとにしか更新されません。誤っていたり、欠けていたりすることがあります。</li>
+  <li>混雑度・バス到着・イベント・天気もソウル市などの公共データを受け取って表示しており、実際と異なることがあります。</li>
+  <li>経路検索・到着予想・「次の駅で降ります」のお知らせ・ロック画面の案内は参考用です。時刻表だけで「N分後」と断定せず、列車が見つからない場合は最後の表示がそのまま残ることがあります。乗り換え・降車は利用者が駅の案内を確認して決めます。</li>
+  <li>利用者がその案内だけを信じて行ったこと（乗り遅れ・遅刻・乗り過ごしなど）によって生じた損害に対する運営者の責任範囲：<span class="todo">[要確認：責任制限の文言は法務確認 — 故意・重過失は除外するのが一般的]</span></li>
+</ul>
+
+<h2>8. 知的財産</h2>
+<p>슝 の画面・文章・画像に関する権利は運営者に帰属します。利用者がアップロードしたプロフィール写真の権利は利用者に帰属し、슝 はその写真をマイ情報・メニューに表示するためだけに使います。地図・公共データ・ログインサービス・Apple・カカオなど第三者のデータ・名称・ロゴに関する権利は各権利者に帰属し、この規約によって移転しません。出典と利用条件はアプリのメニュー → データ出典にあります。</p>
+
+<h2>9. 紛争</h2>
+<p>この規約と 슝 の利用には大韓民国の法律を適用します。管轄裁判所：<span class="todo">[要確認：管轄裁判所]</span></p>
+
+<h2>10. 規約が変わるとき</h2>
+<p>規約が変わる場合はこのページでお知らせします。事前に知らせる期間：<span class="todo">[要確認：例：施行7日前・不利な変更は30日前]</span></p>
+<p>施行日：<span class="todo">[要確認：施行日]</span></p>
+</main>
+<main lang="zh-Hans" data-title="슝 服务条款（草案）">
+<p class="draft"><b>草案</b> — 尚未经运营者审核。黄色栏（待确认）填写完成后再发布。</p>
+<p class="prevail">本文件是韩语版的译文。译文与韩语版内容不一致时，以韩语版为准。</p>
+<h1>슝 服务条款</h1>
+<p>本条款规定使用 슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> 及 슝 应用，以下称“슝”）的用户与 슝 运营者之间的权利与义务。
+个人信息另由<a href="./privacy.html">隐私政策</a>规定，位置信息另由<a href="./location-terms.html">位置服务条款</a>规定。</p>
+
+<h2>1. 运营者</h2>
+<p>运营者名称 · 联系方式：<span class="todo">[待确认：运营者（经营者）名称 · 电子邮箱 · 电话号码]</span></p>
+
+<h2>2. 服务</h2>
+<ul>
+  <li>不登录也可以使用地图 · 列车 · 公交 · 路线查询。</li>
+  <li>登录后（Kakao · Google · Apple 任选其一），可以使用昵称和头像 · 角色、自己制作的乘车券、已登录的设备以及我的统计。</li>
+  <li>在 슝 应用中点击“走这条路线”后，会在锁屏 · 灵动岛上显示路线导航，并在下车前提醒（无需登录也可使用）。</li>
+  <li>使用费用：<span class="todo">[待确认：目前是否免费 · 今后是否计划推出收费功能]</span></li>
+</ul>
+
+<h2>3. 注册与注销</h2>
+<ul>
+  <li>通过 Kakao · Google · Apple 登录进行注册。슝 不另行收取密码。收集的信息与隐私政策第2节相同。</li>
+  <li>昵称为1~12个字符，可在我的信息中修改。头像由用户自行上传。</li>
+  <li>用户可随时通过我的信息 → 注销账号进行注销。注销后，会员信息 · 登录关联 · 登录保持记录 · 乘车券 · 按日期统计的使用次数 · 上传的照片将被删除（隐私政策第4节 — 照片清理 · 备份14天 · 管理员处理记录在删除会员后仍会保留）。在 Kakao 一方解除关联的情况也按注销处理。</li>
+  <li>未满14岁的使用 · 法定代理人同意：<span class="todo">[待确认：注册年龄标准 · 法定代理人同意方式]</span></li>
+</ul>
+
+<h2>4. 用户应遵守的事项</h2>
+<ul>
+  <li>不得盗用他人的登录 · 乘车券 · 个人资料。</li>
+  <li>不得在昵称 · 头像中使用违反法律或公共秩序的内容。</li>
+  <li>不得故意妨碍服务运营（包括自动反复获取数据）。</li>
+  <li>其他禁止事项：<span class="todo">[待确认：确定禁止行为清单]</span></li>
+</ul>
+
+<h2>5. 运营者的处理措施</h2>
+<p>当存在违反本条款或法律的使用时，管理员可以对会员采取以下措施。采取措施时必须写明理由，并且每次都会记录时间 · 所做操作 · 会员编号 · 理由（隐私政策第8节）。</p>
+<ul>
+  <li>强制退出登录（结束所有已登录的设备）</li>
+  <li>撤下头像（同时删除上传的照片文件）</li>
+  <li>重置昵称</li>
+  <li>注销处理（与注销相同，删除会员信息 · 登录关联 · 登录保持记录 · 乘车券 · 按日期统计的使用次数 · 照片）</li>
+</ul>
+<p>采取措施前通知用户的方式 · 异议申诉渠道：<span class="todo">[待确认：通知方式（本页面 · 应用内公告等 — 슝 不收集电子邮箱）· 异议申诉联系方式]</span></p>
+
+<h2>6. 服务的变更 · 中止</h2>
+<p>슝 在运营 · 技术上有需要时，可以变更或停止部分或全部服务。也可能因维护 · 故障 · 外部数据（公共数据 · 登录服务 · Apple 推送 · 地图 · 地点搜索）中断等 슝 无法控制的情况而停止。
+事先通知的方式和期限：<span class="todo">[待确认：公告方式 · 期限（例：提前7天 · 本页面）]</span></p>
+
+<h2>7. 信息的局限与责任</h2>
+<ul>
+  <li>实时列车位置来自公共数据，可能延迟20秒~1分钟，位置数据每15~25秒才更新一次。可能有误或缺失。</li>
+  <li>拥挤度 · 公交到站 · 活动 · 天气同样来自首尔市等的公共数据，可能与实际不同。</li>
+  <li>路线查询 · 预计到达 · “下一站下车”提醒 · 锁屏导航仅供参考。不会仅凭时刻表断言“N分钟后”，找不到列车时可能会保留最后的显示。换乘 · 下车由用户确认车站的引导后自行决定。</li>
+  <li>用户仅凭该信息所做的事情（错过列车 · 迟到 · 坐过站等）造成损失时运营者的责任范围：<span class="todo">[待确认：责任限制条款需法务审核 — 通常排除故意 · 重大过失]</span></li>
+</ul>
+
+<h2>8. 知识产权</h2>
+<p>슝 的界面 · 文字 · 图片的权利归运营者所有。用户上传的头像的权利归用户所有，슝 仅将该照片用于在我的信息 · 菜单中显示。地图 · 公共数据 · 登录服务 · Apple · Kakao 等第三方的数据 · 名称 · 标志的权利归各权利人所有，不因本条款而转移。出处和使用条件见应用菜单 → 数据来源。</p>
+
+<h2>9. 争议</h2>
+<p>本条款及 슝 的使用适用大韩民国法律。管辖法院：<span class="todo">[待确认：管辖法院]</span></p>
+
+<h2>10. 条款变更时</h2>
+<p>条款变更时将在本页面通知。事先通知的期限：<span class="todo">[待确认：例：生效前7天 · 不利变更提前30天]</span></p>
+<p>生效日期：<span class="todo">[待确认：生效日期]</span></p>
+</main>
+<main lang="zh-Hant" data-title="슝 服務條款（草案）">
+<p class="draft"><b>草案</b> — 尚未經營運者審閱。黃色欄位（待確認）填寫完成後再發布。</p>
+<p class="prevail">本文件為韓文版的譯文。譯文與韓文版內容不一致時，以韓文版為準。</p>
+<h1>슝 服務條款</h1>
+<p>本條款規定使用 슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> 及 슝 App，以下稱「슝」）的使用者與 슝 營運者之間的權利與義務。
+個人資料另由<a href="./privacy.html">隱私權政策</a>規定，位置資訊另由<a href="./location-terms.html">定位服務條款</a>規定。</p>
+
+<h2>1. 營運者</h2>
+<p>營運者名稱 · 聯絡方式：<span class="todo">[待確認：營運者（事業者）名稱 · 電子郵件 · 電話號碼]</span></p>
+
+<h2>2. 服務</h2>
+<ul>
+  <li>不登入也可以使用地圖 · 列車 · 公車 · 路線查詢。</li>
+  <li>登入後（Kakao · Google · Apple 任選其一），可以使用暱稱和大頭貼 · 角色、自己製作的乘車券、已登入的裝置以及我的統計。</li>
+  <li>在 슝 App 中點選「走這條路線」後，會在鎖定畫面 · 動態島上顯示路線導航，並在下車前提醒（不登入也可使用）。</li>
+  <li>使用費用：<span class="todo">[待確認：目前是否免費 · 今後是否計畫推出付費功能]</span></li>
+</ul>
+
+<h2>3. 註冊與刪除帳號</h2>
+<ul>
+  <li>透過 Kakao · Google · Apple 登入進行註冊。슝 不另外收取密碼。收集的資訊與隱私權政策第2節相同。</li>
+  <li>暱稱為1~12個字元，可在我的資訊中修改。大頭貼由使用者自行上傳。</li>
+  <li>使用者可隨時透過我的資訊 → 刪除帳號進行刪除。刪除後，會員資訊 · 登入連結 · 登入保持紀錄 · 乘車券 · 按日期統計的使用次數 · 上傳的照片將被刪除（隱私權政策第4節 — 照片清理 · 備份14天 · 管理員處置紀錄在刪除會員後仍會保留）。在 Kakao 一方解除連結的情況也按刪除帳號處理。</li>
+  <li>未滿14歲的使用 · 法定代理人同意：<span class="todo">[待確認：註冊年齡標準 · 法定代理人同意方式]</span></li>
+</ul>
+
+<h2>4. 使用者應遵守的事項</h2>
+<ul>
+  <li>不得盜用他人的登入 · 乘車券 · 個人檔案。</li>
+  <li>不得在暱稱 · 大頭貼中使用違反法令或公共秩序的內容。</li>
+  <li>不得故意妨礙服務營運（包括自動反覆取得資料）。</li>
+  <li>其他禁止事項：<span class="todo">[待確認：確定禁止行為清單]</span></li>
+</ul>
+
+<h2>5. 營運者的處置</h2>
+<p>當有違反本條款或法令的使用時，管理員可以對會員採取以下處置。採取處置時必須寫明理由，並且每次都會記錄時間 · 所做操作 · 會員編號 · 理由（隱私權政策第8節）。</p>
+<ul>
+  <li>強制登出（結束所有已登入的裝置）</li>
+  <li>移除大頭貼（同時刪除上傳的照片檔案）</li>
+  <li>重設暱稱</li>
+  <li>刪除帳號處理（與刪除帳號相同，刪除會員資訊 · 登入連結 · 登入保持紀錄 · 乘車券 · 按日期統計的使用次數 · 照片）</li>
+</ul>
+<p>採取處置前通知使用者的方式 · 異議申訴管道：<span class="todo">[待確認：通知方式（本頁面 · App 內公告等 — 슝 不收集電子郵件）· 異議申訴聯絡方式]</span></p>
+
+<h2>6. 服務的變更 · 中止</h2>
+<p>슝 在營運 · 技術上有需要時，可以變更或停止部分或全部服務。也可能因維護 · 故障 · 外部資料（公共資料 · 登入服務 · Apple 推播 · 地圖 · 地點搜尋）中斷等 슝 無法控制的情況而停止。
+事先通知的方式和期間：<span class="todo">[待確認：公告方式 · 期間（例：提前7天 · 本頁面）]</span></p>
+
+<h2>7. 資訊的局限與責任</h2>
+<ul>
+  <li>即時列車位置來自公共資料，可能延遲20秒~1分鐘，位置資料每15~25秒才更新一次。可能有誤或缺漏。</li>
+  <li>擁擠度 · 公車到站 · 活動 · 天氣同樣來自首爾市等的公共資料，可能與實際不同。</li>
+  <li>路線查詢 · 預計到達 · 「下一站下車」提醒 · 鎖定畫面導航僅供參考。不會僅憑時刻表斷言「N分鐘後」，找不到列車時可能會保留最後的顯示。轉乘 · 下車由使用者確認車站的指引後自行決定。</li>
+  <li>使用者僅憑該資訊所做的事情（錯過列車 · 遲到 · 坐過站等）造成損失時營運者的責任範圍：<span class="todo">[待確認：責任限制條款需法務審閱 — 通常排除故意 · 重大過失]</span></li>
+</ul>
+
+<h2>8. 智慧財產</h2>
+<p>슝 的畫面 · 文字 · 圖片的權利歸營運者所有。使用者上傳的大頭貼的權利歸使用者所有，슝 僅將該照片用於在我的資訊 · 選單中顯示。地圖 · 公共資料 · 登入服務 · Apple · Kakao 等第三方的資料 · 名稱 · 標誌的權利歸各權利人所有，不因本條款而移轉。出處和使用條件見 App 選單 → 資料來源。</p>
+
+<h2>9. 爭議</h2>
+<p>本條款及 슝 的使用適用大韓民國法律。管轄法院：<span class="todo">[待確認：管轄法院]</span></p>
+
+<h2>10. 條款變更時</h2>
+<p>條款變更時將在本頁面通知。事先通知的期間：<span class="todo">[待確認：例：生效前7天 · 不利變更提前30天]</span></p>
+<p>生效日期：<span class="todo">[待確認：生效日期]</span></p>
 </main>
 </body>
 </html>

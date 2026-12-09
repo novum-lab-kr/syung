@@ -61,6 +61,11 @@ export function lang(): Lang {
   return current
 }
 
+// 약관 · 방침 주소에 지금 화면 언어를 붙인다(계약 「약관 언어」 2026-12-09 — 약관 페이지가 쿼리 lang 을 먼저 본다)
+export function legalHref(path: string): string {
+  return `${path}?lang=${current}`
+}
+
 // 시험용: 언어와 사전을 바꾼다
 // 언어 바꾸기 — 앱(웹 모듈을 import 해 쓰는 쪽 · 사전 전역 없이 시작해 ko) · 시험이 쓴다. 웹 화면은 첫 스크립트가 정하니 부르지 않는다.
 //  dict 를 안 주면 먼저 불러 둔 사전 파일(i18n/<언어>.js — globalThis.__syungI18n)을 읽는다(언어가 같을 때만 · 없으면 빈 사전 = 한국어 원문)
