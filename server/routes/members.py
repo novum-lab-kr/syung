@@ -36,7 +36,7 @@ GET    /api/me/tickets                → {"tickets":[{id,name,from:{name,lat,ln
 POST   /api/me/tickets                → 201 승차권 한 장(발권) · 400(검사 실패) · 409(20장 넘음)
 PUT    /api/me/tickets/<번호>          → 200 고친 한 장 · 404(남의 것 · 없음)
 DELETE /api/me/tickets/<번호>          → 204 · 404
-GET    /api/me/sessions               → {"sessions":[{id,device:"아이폰 · 사파리",createdAt,lastUsedAt,current}]}(지금 기기 먼저)
+GET    /api/me/sessions               → {"sessions":[{id,device:"아이폰 · 사파리",createdAt,lastUsedAt,current}]}(지금 기기 먼저 · device 는 Accept-Language 언어)
 DELETE /api/me/sessions?others=1      → 200 {"removed":N}(지금 기기만 남기고 내 다른 기기 모두 로그아웃) · 400(others=1 이 없음)
 DELETE /api/me/sessions/<번호>         → 204(내 기기 하나 로그아웃 — 지금 기기면 세션 쿠키도 지움) · 404(남의 것 · 없음)
 GET    /api/me/stats                  → 내 통계 {joinedAt,daysTogether,tickets,weeklyRides,recent:{days,openDays,route,ticket},
@@ -71,6 +71,7 @@ from server.routes.debug import RIDE_BYTES
 from server.routes.errors import api_error
 from server.routes.response import Response
 from server.services.debug import MAP_SOURCE, BadRequest
+from server.services.i18n import device, pick_lang
 from server.services.members import (APP_CHALLENGE, SESSION_AGE, STATE_AGE, TICKET_LIMIT, LoginError, TicketLimit,
                                      WebhookError, token_hash)
 from server.services.profile import PHOTO_MAX_BYTES
@@ -207,7 +208,9 @@ def _route(members: MemberService, method: str, bare: str, query: dict[str, list
     if rides:
         return _rides(members, method, user_id, read_body, cast("RecordRide", record_ride))   # 위에서 있는 것을 봤다
     if bare in ACCOUNT_PATHS or session:
-        return _account(members, method, bare, session, query, user_id, cast("str", token), read_body)   # 로그인했으면 토큰이 있다
+        # 로그인했으면 토큰이 있다 · 기기 이름 글은 Accept-Language 언어로
+        return _account(members, method, bare, session, query, user_id, cast("str", token), read_body,
+                        pick_lang(headers.get("Accept-Language")))
     if bare == "/me":
         if method == "GET":
             return _json(me)
@@ -271,8 +274,8 @@ def _rides(members: MemberService, method: str, user_id: int, read_body: ReadBod
 
 
 def _account(members: MemberService, method: str, bare: str, session: re.Match[str] | None, query: dict[str, list[str]], user_id: int, token: str,
-             read_body: ReadBody) -> Response:
-    """계정 칸 · 내 통계(로그인한 본인 것만 — 모두 user_id 로만 읽고 지운다)."""
+             read_body: ReadBody, lang: str = "ko") -> Response:
+    """계정 칸 · 내 통계(로그인한 본인 것만 — 모두 user_id 로만 읽고 지운다). lang: 기기 이름 글의 언어(Accept-Language)."""
     if session:
         if method == "DELETE":
             removed = members.logout_session(user_id, session.group(1))
@@ -283,7 +286,7 @@ def _account(members: MemberService, method: str, bare: str, session: re.Match[s
             return Response(204, "empty", cookie=_cookie(SESSION_COOKIE, "", 0, "/") if current else None)
     elif bare == "/me/sessions":
         if method == "GET":
-            return _json({"sessions": members.sessions(user_id, token)})
+            return _json({"sessions": [{**view, "device": device(view["device"], lang)} for view in members.sessions(user_id, token)]})
         if method == "DELETE":
             if query.get("others", [""])[0] != "1":
                 return _error(400, "bad_request", "다른 기기 모두 로그아웃은 others=1 이에요")

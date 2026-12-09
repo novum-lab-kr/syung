@@ -35,6 +35,7 @@ from server.routes import ride_share as share_routes
 from server.routes.errors import api_error
 from server.routes.response import Response
 from server.services.debug import MAX_SHOT_BYTES
+from server.services.i18n import error_body, pick_lang, route_body
 
 if TYPE_CHECKING:   # 타입만
     from collections.abc import Callable
@@ -298,14 +299,19 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
                 return self._send(*hit)
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             body, status = GET_JSON[path](services, query)
+            if path == "/route":   # 걷기 label 을 Accept-Language 언어로(tag 값은 앱이 한국어로 비교하니 그대로)
+                body = route_body(body, pick_lang(self.headers.get("Accept-Language")))
             data = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
             if cached:
                 cache.put(self.path, status, data)
             self._send(status, data)
 
         def _send(self, status: int, data: bytes) -> None:
+            # 오류 글은 Accept-Language 언어로(services/i18n.py — 헤더가 없으면 한국어 그대로 · 캐시에는 한국어 원문)
+            data = error_body(data, pick_lang(self.headers.get("Accept-Language")))
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Vary", "Accept-Language")
             self.send_header("Cache-Control", "no-store" if self.path.startswith(("/live", "/auth", "/bus/", "/api/bus/", ADMIN + "/", "/me", "/api/me", "/api/auth/", "/ride/", "/api/ride/")) else "public, max-age=30")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(data)))

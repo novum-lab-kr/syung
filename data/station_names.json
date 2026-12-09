@@ -1,0 +1,4051 @@
+{
+ "source": {
+  "name": "서울교통공사_노선별 지하철역 정보(서울 열린데이터광장 OA-15442)",
+  "license": "이용허락범위 제한 없음",
+  "fetched": "2026-12-09",
+  "lines": "LINE_NAMES(AI 번역 · D5)"
+ },
+ "stations": {
+  "4·19민주묘지": {
+   "en": "April 19th National Cemetery",
+   "ja": "サ.イルグミンジュミョジ",
+   "zh-Hans": "四一九民主墓地",
+   "zh-Hant": "四一九民主墓地"
+  },
+  "가능": {
+   "en": "Ganeung",
+   "ja": "カヌン",
+   "zh-Hans": "佳陵",
+   "zh-Hant": "佳陵"
+  },
+  "가락시장": {
+   "en": "Garak Market",
+   "ja": "カラク・シジャン",
+   "zh-Hans": "可乐市场",
+   "zh-Hant": "可樂市場"
+  },
+  "가산디지털단지": {
+   "en": "Gasan Digital Complex",
+   "ja": "カサン・デジタルダンジ",
+   "zh-Hans": "加山数码园区",
+   "zh-Hant": "加山數碼園區"
+  },
+  "가양": {
+   "en": "Gayang",
+   "ja": "カヤン",
+   "zh-Hans": "加阳",
+   "zh-Hant": "加陽"
+  },
+  "가오리": {
+   "en": "Gaori",
+   "ja": "カオリ",
+   "zh-Hans": "加五里",
+   "zh-Hant": "加五里"
+  },
+  "가재울": {
+   "en": "Gajaeul",
+   "ja": "カジェウル",
+   "zh-Hans": "蝲蛄溪",
+   "zh-Hant": "蝲蛄溪"
+  },
+  "가정": {
+   "en": "Gajeong",
+   "ja": "佳亭",
+   "zh-Hans": "佳亭",
+   "zh-Hant": "佳亭"
+  },
+  "가정중앙시장": {
+   "en": "Gajeong Jungang Market",
+   "ja": "佳亭中央市場",
+   "zh-Hans": "佳亭中央市场",
+   "zh-Hant": "佳亭中央市場"
+  },
+  "가좌": {
+   "en": "Gajwa",
+   "ja": "カジュア",
+   "zh-Hans": "加佐",
+   "zh-Hant": "加佐"
+  },
+  "가천대": {
+   "en": "Gachon Univ.",
+   "ja": "カチョンデ",
+   "zh-Hans": "嘉泉大学",
+   "zh-Hant": "嘉泉大學"
+  },
+  "가평": {
+   "en": "Gapyeong",
+   "ja": "カピョン",
+   "zh-Hans": "加平",
+   "zh-Hant": "加平"
+  },
+  "간석": {
+   "en": "Ganseok",
+   "ja": "カンソク",
+   "zh-Hans": "间石",
+   "zh-Hant": "間石"
+  },
+  "간석오거리": {
+   "en": "Ganseogogeori",
+   "ja": "カンソク・オゴリ",
+   "zh-Hans": "间石五岔路口",
+   "zh-Hant": "間石五岔路口"
+  },
+  "갈매": {
+   "en": "Galmae",
+   "ja": "カルメ",
+   "zh-Hans": "葛梅",
+   "zh-Hant": "葛梅"
+  },
+  "갈산": {
+   "en": "Galsan",
+   "ja": "カルサン",
+   "zh-Hans": "葛山",
+   "zh-Hant": "葛山"
+  },
+  "강남": {
+   "en": "Gangnam",
+   "ja": "カンナム",
+   "zh-Hans": "江南",
+   "zh-Hant": "江南"
+  },
+  "강남구청": {
+   "en": "Gangnam-gu Office",
+   "ja": "カンナムグチョン",
+   "zh-Hans": "江南区厅",
+   "zh-Hant": "江南區廳"
+  },
+  "강남대": {
+   "en": "Kangnam Univ.",
+   "ja": "カンナムデ",
+   "zh-Hans": "江南大学",
+   "zh-Hant": "江南大學"
+  },
+  "강동": {
+   "en": "Gangdong",
+   "ja": "カンドン",
+   "zh-Hans": "江东",
+   "zh-Hant": "江東"
+  },
+  "강동구청": {
+   "en": "Gangdong-gu Office",
+   "ja": "カンドングチョン",
+   "zh-Hans": "江东区厅",
+   "zh-Hant": "江東區廳"
+  },
+  "강매": {
+   "en": "Gangmae",
+   "ja": "カンメ",
+   "zh-Hans": "江梅",
+   "zh-Hant": "江梅"
+  },
+  "강변": {
+   "en": "Gangbyeon",
+   "ja": "カンビョン",
+   "zh-Hans": "江边(东首尔客运站)",
+   "zh-Hant": "江邊(東首爾客運站)"
+  },
+  "강일": {
+   "en": "Gangil",
+   "ja": "カンイル",
+   "zh-Hans": "江一",
+   "zh-Hant": "江一"
+  },
+  "강촌": {
+   "en": "Gangchon",
+   "ja": "カンチョン",
+   "zh-Hans": "江村",
+   "zh-Hant": "江村"
+  },
+  "개롱": {
+   "en": "Gaerong",
+   "ja": "ケロン",
+   "zh-Hans": "开笼",
+   "zh-Hant": "開籠"
+  },
+  "개봉": {
+   "en": "Gaebong",
+   "ja": "ケボン",
+   "zh-Hans": "开峰",
+   "zh-Hant": "開峯"
+  },
+  "개포동": {
+   "en": "Gaepo-dong",
+   "ja": "ケポドン",
+   "zh-Hans": "开浦洞",
+   "zh-Hant": "開浦洞"
+  },
+  "개화": {
+   "en": "Gaehwa",
+   "ja": "ケファ",
+   "zh-Hans": "开化",
+   "zh-Hant": "開化"
+  },
+  "개화산": {
+   "en": "Gaehwasan",
+   "ja": "ケファサン",
+   "zh-Hans": "开花山",
+   "zh-Hant": "開花山"
+  },
+  "거여": {
+   "en": "Geoyeo",
+   "ja": "コヨ",
+   "zh-Hans": "巨余",
+   "zh-Hant": "巨余"
+  },
+  "건대입구": {
+   "en": "Konkuk Univ.",
+   "ja": "コンデイック",
+   "zh-Hans": "建国大学",
+   "zh-Hant": "建國大學"
+  },
+  "걸포북변": {
+   "en": "Geolpo Bukbyeon",
+   "ja": "コルポブクビョン",
+   "zh-Hans": "杰浦北边",
+   "zh-Hant": "傑浦北邊"
+  },
+  "검단사거리": {
+   "en": "Geomdan Sageori",
+   "ja": "黔丹サゴリ",
+   "zh-Hans": "黔丹十字路口",
+   "zh-Hant": "黔丹十字路口"
+  },
+  "검단오류": {
+   "en": "Geomdan Oryu",
+   "ja": "黔丹梧柳",
+   "zh-Hans": "黔丹梧柳",
+   "zh-Hant": "黔丹梧柳"
+  },
+  "검단호수공원": {
+   "en": "Geomdan Lake Park",
+   "ja": "コムダンホスゴンウォン",
+   "zh-Hans": "黔丹湖水公园",
+   "zh-Hant": "黔丹湖水公園"
+  },
+  "검바위": {
+   "en": "Geombawi",
+   "ja": "コムバウィ",
+   "zh-Hans": "黔石",
+   "zh-Hant": "黔石"
+  },
+  "검암": {
+   "en": "Geomam",
+   "ja": "コマム",
+   "zh-Hans": "黔岩",
+   "zh-Hant": "黔巖"
+  },
+  "경기광주": {
+   "en": "GyeonggiGwangju",
+   "ja": "キョンギクァンジュ",
+   "zh-Hans": "京畿广州",
+   "zh-Hant": "京畿廣州"
+  },
+  "경기도청북부청사": {
+   "en": "Gyeonggi Provincial Government Northern Office",
+   "ja": "キョンギドチョンプップチョンサ",
+   "zh-Hans": "京畿道厅北部厅舍",
+   "zh-Hant": "京畿道廳北部廳舍"
+  },
+  "경마공원": {
+   "en": "Seoul Racecourse Park",
+   "ja": "キョンマゴンウォン",
+   "zh-Hans": "赛马公园",
+   "zh-Hant": "賽馬公園"
+  },
+  "경복궁": {
+   "en": "Gyeongbokgung",
+   "ja": "キョンボックン",
+   "zh-Hans": "景福宫(政府首尔厅舍)",
+   "zh-Hant": "景福宮(政府首爾廳舍)"
+  },
+  "경인교대입구": {
+   "en": "Gyeong-in Nat'l Univ. of Education",
+   "ja": "キョンインギョデイック",
+   "zh-Hans": "京仁教育大学",
+   "zh-Hant": "京仁教育大學"
+  },
+  "경전철의정부": {
+   "en": "Lrt Uijeongbu",
+   "ja": "キョンジョンチョルウィジョンブ",
+   "zh-Hans": "轻电铁议政府",
+   "zh-Hant": "輕電鐵議政府"
+  },
+  "경찰병원": {
+   "en": "National Police Hospital",
+   "ja": "キョンチャル・ピョンウォン",
+   "zh-Hans": "警察医院",
+   "zh-Hant": "警察醫院"
+  },
+  "계산": {
+   "en": "Gyesan",
+   "ja": "ケサン",
+   "zh-Hans": "桂山",
+   "zh-Hant": "桂山"
+  },
+  "계양": {
+   "en": "Gyeyang",
+   "ja": "ケヤン",
+   "zh-Hans": "桂阳",
+   "zh-Hant": "桂陽"
+  },
+  "고덕": {
+   "en": "Godeok",
+   "ja": "コドク",
+   "zh-Hans": "高德",
+   "zh-Hant": "高德"
+  },
+  "고려대": {
+   "en": "Korea Univ.",
+   "ja": "コリョデ",
+   "zh-Hans": "高丽大学",
+   "zh-Hant": "高麗大學"
+  },
+  "고색": {
+   "en": "Gosaek",
+   "ja": "ゴセク",
+   "zh-Hans": "古索",
+   "zh-Hant": "古索"
+  },
+  "고속터미널": {
+   "en": "Express Bus Terminal",
+   "ja": "コソクターミナル",
+   "zh-Hans": "高速巴士客运站",
+   "zh-Hant": "高速巴士客運站"
+  },
+  "고잔": {
+   "en": "Gojan",
+   "ja": "コジャン",
+   "zh-Hans": "古栈",
+   "zh-Hant": "古棧"
+  },
+  "고진": {
+   "en": "Gojin",
+   "ja": "コジン",
+   "zh-Hans": "古阵",
+   "zh-Hant": "古陣"
+  },
+  "고촌": {
+   "en": "Gochon",
+   "ja": "コチョン",
+   "zh-Hans": "高村",
+   "zh-Hant": "高村"
+  },
+  "곡산": {
+   "en": "Goksan",
+   "ja": "コッサン",
+   "zh-Hans": "谷山",
+   "zh-Hant": "谷山"
+  },
+  "곤제": {
+   "en": "gonjae",
+   "ja": "コンジェ",
+   "zh-Hans": "昆弟",
+   "zh-Hant": "昆弟"
+  },
+  "곤지암": {
+   "en": "Gonjiam",
+   "ja": "コンジアム",
+   "zh-Hans": "昆池岩",
+   "zh-Hant": "昆池巖"
+  },
+  "공덕": {
+   "en": "Gongdeok",
+   "ja": "コンドク",
+   "zh-Hans": "孔德",
+   "zh-Hant": "孔德"
+  },
+  "공릉": {
+   "en": "Gongneung",
+   "ja": "コンヌン",
+   "zh-Hans": "孔陵",
+   "zh-Hant": "孔陵"
+  },
+  "공항시장": {
+   "en": "Airport Market",
+   "ja": "コンハンシジャン",
+   "zh-Hans": "空港市场",
+   "zh-Hant": "空港市場"
+  },
+  "공항화물청사": {
+   "en": "Incheon Intl. Airport Cargo Terminal",
+   "ja": "コンハンファムルチョンサ",
+   "zh-Hans": "机场货物厅舍",
+   "zh-Hant": "機場貨物廳舍"
+  },
+  "과천": {
+   "en": "Gwacheon",
+   "ja": "クァチョン",
+   "zh-Hans": "果川",
+   "zh-Hant": "果川"
+  },
+  "관악": {
+   "en": "Gwanak",
+   "ja": "クァナク",
+   "zh-Hans": "冠岳",
+   "zh-Hant": "冠嶽"
+  },
+  "관악산": {
+   "en": "Gwanaksan",
+   "ja": "クァナクサン",
+   "zh-Hans": "冠岳山",
+   "zh-Hant": "冠嶽山"
+  },
+  "광교": {
+   "en": "Gwanggyo",
+   "ja": "クァンギョ",
+   "zh-Hans": "光教",
+   "zh-Hant": "光敎"
+  },
+  "광교중앙": {
+   "en": "GwanggyoJungang",
+   "ja": "クァンギョジュンアン",
+   "zh-Hans": "光教中央",
+   "zh-Hant": "光敎中央"
+  },
+  "광나루": {
+   "en": "Gwangnaru",
+   "ja": "クァンナル",
+   "zh-Hans": "广渡口",
+   "zh-Hant": "廣渡口"
+  },
+  "광명": {
+   "en": "Gwangmyeong",
+   "ja": "クァンミョン",
+   "zh-Hans": "光明",
+   "zh-Hant": "光明"
+  },
+  "광명사거리": {
+   "en": "Gwangmyeongsageori",
+   "ja": "クァンミョンサゴリ",
+   "zh-Hans": "光明十字路口",
+   "zh-Hant": "光明十字路口"
+  },
+  "광운대": {
+   "en": "Kwangwoon Univ.",
+   "ja": "光云大",
+   "zh-Hans": "光云大",
+   "zh-Hant": "光雲大"
+  },
+  "광화문": {
+   "en": "Gwanghwamun",
+   "ja": "クァンファムン",
+   "zh-Hans": "光化门",
+   "zh-Hant": "光化門"
+  },
+  "광흥창": {
+   "en": "Gwangheungchang",
+   "ja": "クァンフンチャン",
+   "zh-Hans": "广兴仓",
+   "zh-Hant": "廣興倉"
+  },
+  "교대": {
+   "en": "Seoul Nat'l Univ. of Education",
+   "ja": "キョデ",
+   "zh-Hans": "首尔教育大学",
+   "zh-Hant": "首爾教育大學"
+  },
+  "구래": {
+   "en": "Gurae",
+   "ja": "クレ",
+   "zh-Hans": "九来",
+   "zh-Hant": "九來"
+  },
+  "구로": {
+   "en": "Guro",
+   "ja": "クロ",
+   "zh-Hans": "九老",
+   "zh-Hant": "九老"
+  },
+  "구로디지털단지": {
+   "en": "Guro Digital Complex",
+   "ja": "クロ・デジタルダンジ",
+   "zh-Hans": "九老数码园区",
+   "zh-Hant": "九老數碼園區"
+  },
+  "구룡": {
+   "en": "Guryong",
+   "ja": "クリョン",
+   "zh-Hans": "九龙",
+   "zh-Hant": "九龍"
+  },
+  "구리": {
+   "en": "Guri",
+   "ja": "クリ",
+   "zh-Hans": "九里",
+   "zh-Hant": "九里"
+  },
+  "구반포": {
+   "en": "Gubanpo",
+   "ja": "クバンポ",
+   "zh-Hans": "旧盘浦",
+   "zh-Hant": "舊盤浦"
+  },
+  "구산": {
+   "en": "Gusan",
+   "ja": "クサン",
+   "zh-Hans": "龟山",
+   "zh-Hant": "龜山"
+  },
+  "구성": {
+   "en": "Guseong",
+   "ja": "クソン",
+   "zh-Hans": "驹城",
+   "zh-Hant": "駒城"
+  },
+  "구의(광진구청)": {
+   "en": "Guui",
+   "ja": "クイ",
+   "zh-Hans": "九宜",
+   "zh-Hant": "九宜"
+  },
+  "구일(동양미래대학)": {
+   "en": "Guil",
+   "ja": "クイル",
+   "zh-Hans": "九一",
+   "zh-Hant": "九一"
+  },
+  "구파발": {
+   "en": "Gupabal",
+   "ja": "クパバル",
+   "zh-Hans": "旧把拨",
+   "zh-Hant": "舊把撥"
+  },
+  "국수": {
+   "en": "Guksu",
+   "ja": "クッス",
+   "zh-Hans": "菊秀",
+   "zh-Hant": "菊秀"
+  },
+  "국제업무지구": {
+   "en": "Intl. Business District",
+   "ja": "ククチェオンムジグ",
+   "zh-Hans": "国际业务园区",
+   "zh-Hant": "國際業務園區"
+  },
+  "국회의사당": {
+   "en": "National Assembly",
+   "ja": "ククェウィサダン",
+   "zh-Hans": "国会议事堂",
+   "zh-Hant": "國會議事堂"
+  },
+  "군자": {
+   "en": "Gunja",
+   "ja": "クンジャ",
+   "zh-Hans": "君子",
+   "zh-Hant": "君子"
+  },
+  "군포": {
+   "en": "Gunpo",
+   "ja": "クンポ",
+   "zh-Hans": "军浦",
+   "zh-Hant": "軍浦"
+  },
+  "굴봉산": {
+   "en": "Gulbongsan",
+   "ja": "クルボンサン",
+   "zh-Hans": "屈峰山",
+   "zh-Hant": "屈峯山"
+  },
+  "굴포천": {
+   "en": "Gulpocheon",
+   "ja": "クルポチョン",
+   "zh-Hans": "掘浦川",
+   "zh-Hant": "掘浦川"
+  },
+  "굽은다리(강동구민회관앞)": {
+   "en": "Gubeundari",
+   "ja": "クブンダリ",
+   "zh-Hans": "曲桥",
+   "zh-Hant": "曲橋"
+  },
+  "귤현": {
+   "en": "Gyulhyeon",
+   "ja": "キュルチョン",
+   "zh-Hans": "橘岘",
+   "zh-Hant": "橘峴"
+  },
+  "금곡": {
+   "en": "Geumgok",
+   "ja": "クムゴク",
+   "zh-Hans": "金谷",
+   "zh-Hant": "金谷"
+  },
+  "금릉": {
+   "en": "Geumneung",
+   "ja": "クムヌン",
+   "zh-Hans": "金陵",
+   "zh-Hant": "金陵"
+  },
+  "금정": {
+   "en": "Geumjeong",
+   "ja": "クムジョン",
+   "zh-Hans": "衿井",
+   "zh-Hant": "衿井"
+  },
+  "금천구청": {
+   "en": "Geumcheon-Gu Office",
+   "ja": "クムチョングチョン",
+   "zh-Hans": "衿川区厅",
+   "zh-Hant": "衿川區廳"
+  },
+  "금촌": {
+   "en": "Geumchon",
+   "ja": "クムチョン",
+   "zh-Hans": "金村",
+   "zh-Hant": "金村"
+  },
+  "금호": {
+   "en": "Geumho",
+   "ja": "クムホ",
+   "zh-Hans": "金湖",
+   "zh-Hant": "金湖"
+  },
+  "기흥": {
+   "en": "Giheung",
+   "ja": "キフン",
+   "zh-Hans": "器兴",
+   "zh-Hant": "器興"
+  },
+  "길동": {
+   "en": "Gil-dong",
+   "ja": "キルトン",
+   "zh-Hans": "吉洞",
+   "zh-Hant": "吉洞"
+  },
+  "길음": {
+   "en": "Gireum",
+   "ja": "キルム",
+   "zh-Hans": "吉音",
+   "zh-Hant": "吉音"
+  },
+  "김량장": {
+   "en": "Gimnyangjang",
+   "ja": "キムニャンジャン",
+   "zh-Hans": "金良场",
+   "zh-Hant": "金良場"
+  },
+  "김유정": {
+   "en": "Gimyujeong",
+   "ja": "キミュジョン",
+   "zh-Hans": "金裕贞",
+   "zh-Hant": "金裕貞"
+  },
+  "김포공항": {
+   "en": "Gimpo Intl. Airport",
+   "ja": "キンポゴンハン",
+   "zh-Hans": "金浦机场",
+   "zh-Hant": "金浦機場"
+  },
+  "까치산": {
+   "en": "Kkachisan",
+   "ja": "カチサン",
+   "zh-Hans": "喜鹊山",
+   "zh-Hant": "喜鵲山"
+  },
+  "까치울": {
+   "en": "Kkachiul",
+   "ja": "カチウル",
+   "zh-Hans": "喜鹊屋",
+   "zh-Hant": "喜鵲屋"
+  },
+  "낙성대": {
+   "en": "Nakseongdae",
+   "ja": "ナクソンデ",
+   "zh-Hans": "落星垈",
+   "zh-Hant": "落星垈"
+  },
+  "남구로": {
+   "en": "Namguro",
+   "ja": "ナムグロ",
+   "zh-Hans": "南九老",
+   "zh-Hant": "南九老"
+  },
+  "남동구청": {
+   "en": "Namdong-gu Office",
+   "ja": "南洞区庁",
+   "zh-Hans": "南洞区厅",
+   "zh-Hant": "南洞區廳"
+  },
+  "남동인더스파크": {
+   "en": "Namdong Induspark",
+   "ja": "ナムドン・インドスパーク",
+   "zh-Hans": "南洞产业园地",
+   "zh-Hant": "南洞產業園地"
+  },
+  "남부터미널": {
+   "en": "Nambu Bus Terminal",
+   "ja": "ナンブターミナル",
+   "zh-Hans": "南部客运站",
+   "zh-Hant": "南部客運站"
+  },
+  "남성": {
+   "en": "Namseong",
+   "ja": "ナムソン",
+   "zh-Hans": "南城",
+   "zh-Hant": "南城"
+  },
+  "남영": {
+   "en": "Namyeong",
+   "ja": "ナミョン",
+   "zh-Hans": "南营",
+   "zh-Hant": "南營"
+  },
+  "남위례": {
+   "en": "Namwirye",
+   "ja": "ナムィレ",
+   "zh-Hans": "南慰礼",
+   "zh-Hant": "南慰禮"
+  },
+  "남춘천": {
+   "en": "Namchuncheon",
+   "ja": "ナムチュンチョン",
+   "zh-Hans": "南春川",
+   "zh-Hant": "南春川"
+  },
+  "남태령": {
+   "en": "Namtaeryeong",
+   "ja": "ナムテリョン",
+   "zh-Hans": "南泰岭",
+   "zh-Hant": "南泰嶺"
+  },
+  "남한산성입구": {
+   "en": "Namhansanseong",
+   "ja": "ナムハンサンソンイック",
+   "zh-Hans": "南汉山城",
+   "zh-Hant": "南漢山城"
+  },
+  "내방": {
+   "en": "Naebang",
+   "ja": "ネバン",
+   "zh-Hans": "内方",
+   "zh-Hant": "內方"
+  },
+  "노들": {
+   "en": "Nodeul",
+   "ja": "ノドゥル",
+   "zh-Hans": "鹭得",
+   "zh-Hant": "鷺得"
+  },
+  "노량진": {
+   "en": "Noryangjin",
+   "ja": "ノリャンジン",
+   "zh-Hans": "鹭梁津",
+   "zh-Hant": "鷺梁津"
+  },
+  "노원": {
+   "en": "Nowon",
+   "ja": "ノウォン",
+   "zh-Hans": "芦原",
+   "zh-Hant": "蘆原"
+  },
+  "녹번": {
+   "en": "Nokbeon",
+   "ja": "ノッポン",
+   "zh-Hans": "碌磻",
+   "zh-Hant": "碌磻"
+  },
+  "녹사평(용산구청)": {
+   "en": "Noksapyeong",
+   "ja": "ノッサピョン",
+   "zh-Hans": "绿莎坪",
+   "zh-Hant": "綠莎坪"
+  },
+  "녹양": {
+   "en": "Nogyang",
+   "ja": "ノギャン",
+   "zh-Hans": "绿杨",
+   "zh-Hant": "綠楊"
+  },
+  "녹천": {
+   "en": "Nokcheon",
+   "ja": "ノクチョン",
+   "zh-Hans": "鹿川",
+   "zh-Hant": "鹿川"
+  },
+  "논현": {
+   "en": "Nonhyeon",
+   "ja": "ノンヒョン",
+   "zh-Hans": "论岘",
+   "zh-Hant": "論峴"
+  },
+  "능곡": {
+   "en": "Neunggok",
+   "ja": "ヌンゴク",
+   "zh-Hans": "陵谷",
+   "zh-Hant": "陵谷"
+  },
+  "다산": {
+   "en": "Dasan",
+   "ja": "タサン",
+   "zh-Hans": "茶山",
+   "zh-Hant": "茶山"
+  },
+  "단대오거리": {
+   "en": "Dandaeogeori",
+   "ja": "タンデオゴリ",
+   "zh-Hans": "丹垈五岔路口",
+   "zh-Hant": "丹垈五岔路口"
+  },
+  "달미": {
+   "en": "Dalmi",
+   "ja": "タルミ",
+   "zh-Hans": "达美",
+   "zh-Hant": "達美"
+  },
+  "달월": {
+   "en": "Dalwol",
+   "ja": "タロル",
+   "zh-Hans": "达月",
+   "zh-Hant": "達月"
+  },
+  "답십리": {
+   "en": "Dapsimni",
+   "ja": "タプシムニ",
+   "zh-Hans": "踏十里",
+   "zh-Hant": "踏十里"
+  },
+  "당고개": {
+   "en": "Buramsan",
+   "ja": "プラムサン",
+   "zh-Hans": "佛岩山",
+   "zh-Hant": "佛巖山"
+  },
+  "당곡": {
+   "en": "Danggok",
+   "ja": "タンゴク",
+   "zh-Hans": "堂谷",
+   "zh-Hant": "堂谷"
+  },
+  "당산": {
+   "en": "Dangsan",
+   "ja": "タンサン",
+   "zh-Hans": "堂山",
+   "zh-Hant": "堂山"
+  },
+  "당정": {
+   "en": "Dangjeong",
+   "ja": "タンジョン",
+   "zh-Hans": "堂井",
+   "zh-Hant": "堂井"
+  },
+  "대곡": {
+   "en": "Daegok",
+   "ja": "テゴク",
+   "zh-Hans": "大谷",
+   "zh-Hant": "大谷"
+  },
+  "대공원": {
+   "en": "Seoul Grand Park",
+   "ja": "テゴンウォン",
+   "zh-Hans": "首尔大公园",
+   "zh-Hant": "首爾大公園"
+  },
+  "대림": {
+   "en": "Daerim",
+   "ja": "テリム",
+   "zh-Hans": "大林(九老区厅)",
+   "zh-Hant": "大林(九老區廳)"
+  },
+  "대모산입구": {
+   "en": "Daemosan",
+   "ja": "テモサンイック",
+   "zh-Hans": "大母山",
+   "zh-Hant": "大母山"
+  },
+  "대방": {
+   "en": "Daebang",
+   "ja": "テバン",
+   "zh-Hans": "大方",
+   "zh-Hant": "大方"
+  },
+  "대성리": {
+   "en": "Daeseong-ri",
+   "ja": "テソンニ",
+   "zh-Hans": "大成里",
+   "zh-Hant": "大成里"
+  },
+  "대야미": {
+   "en": "Daeyami",
+   "ja": "テヤミ",
+   "zh-Hans": "大夜味",
+   "zh-Hant": "大夜味"
+  },
+  "대청": {
+   "en": "Daecheong",
+   "ja": "テチョン",
+   "zh-Hans": "大厅",
+   "zh-Hant": "大廳"
+  },
+  "대치": {
+   "en": "Daechi",
+   "ja": "テチ",
+   "zh-Hans": "大峙",
+   "zh-Hant": "大峙"
+  },
+  "대화": {
+   "en": "Daehwa",
+   "ja": "大化",
+   "zh-Hans": "大化",
+   "zh-Hant": "大化"
+  },
+  "대흥": {
+   "en": "Daeheung",
+   "ja": "テフン",
+   "zh-Hans": "大兴",
+   "zh-Hant": "大興"
+  },
+  "덕계": {
+   "en": "Deokgye",
+   "ja": "トッケ",
+   "zh-Hans": "德溪",
+   "zh-Hant": "德溪"
+  },
+  "덕소": {
+   "en": "Deokso",
+   "ja": "トッソ",
+   "zh-Hans": "德沼",
+   "zh-Hant": "德沼"
+  },
+  "덕정": {
+   "en": "Deokjeong",
+   "ja": "トクチョン",
+   "zh-Hans": "德亭",
+   "zh-Hant": "德亭"
+  },
+  "도곡": {
+   "en": "Dogok",
+   "ja": "トゴク",
+   "zh-Hans": "道谷",
+   "zh-Hant": "道谷"
+  },
+  "도농": {
+   "en": "Donong",
+   "ja": "トノン",
+   "zh-Hans": "陶农",
+   "zh-Hant": "陶農"
+  },
+  "도림천": {
+   "en": "Dorimcheon",
+   "ja": "トリムチョン",
+   "zh-Hans": "道林川",
+   "zh-Hant": "道林川"
+  },
+  "도봉": {
+   "en": "Dobong",
+   "ja": "トボン",
+   "zh-Hans": "道峰",
+   "zh-Hant": "道峯"
+  },
+  "도봉산": {
+   "en": "Dobongsan",
+   "ja": "トボンサン",
+   "zh-Hans": "道峰山",
+   "zh-Hant": "道峯山"
+  },
+  "도심": {
+   "en": "Dosim",
+   "ja": "トシム",
+   "zh-Hans": "陶深",
+   "zh-Hant": "陶深"
+  },
+  "도원": {
+   "en": "Dowon",
+   "ja": "トウォン",
+   "zh-Hans": "桃源",
+   "zh-Hant": "桃源"
+  },
+  "도화": {
+   "en": "Dohwa",
+   "ja": "トファ",
+   "zh-Hans": "道禾",
+   "zh-Hant": "道禾"
+  },
+  "독립문": {
+   "en": "Dongnimmun",
+   "ja": "トンニンムン",
+   "zh-Hans": "独立门",
+   "zh-Hant": "獨立門"
+  },
+  "독바위": {
+   "en": "Dokbawi",
+   "ja": "トッパウィ",
+   "zh-Hans": "瓮岩",
+   "zh-Hant": "甕巖"
+  },
+  "독산": {
+   "en": "Doksan",
+   "ja": "トッサン",
+   "zh-Hans": "秃山",
+   "zh-Hant": "禿山"
+  },
+  "독정": {
+   "en": "Dokjeong",
+   "ja": "ドクチョン",
+   "zh-Hans": "笃亭",
+   "zh-Hant": "篤亭"
+  },
+  "돌곶이": {
+   "en": "Dolgoji",
+   "ja": "トルゴジ",
+   "zh-Hans": "石串",
+   "zh-Hant": "石串"
+  },
+  "동구릉": {
+   "en": "Donggureung",
+   "ja": "トングルン",
+   "zh-Hans": "东九陵",
+   "zh-Hant": "東九陵"
+  },
+  "동대문": {
+   "en": "Dongdaemun",
+   "ja": "トンデムン",
+   "zh-Hans": "东大门",
+   "zh-Hant": "東大門"
+  },
+  "동대문역사문화공원": {
+   "en": "Dongdaemun History & Culture Park",
+   "ja": "トンデムンヨクサムンファゴンウォン(DDP)",
+   "zh-Hans": "东大门历史文化公园(DDP)",
+   "zh-Hant": "東大門歷史文化公園(DDP)"
+  },
+  "동대입구": {
+   "en": "Dongguk Univ.",
+   "ja": "トンデイック",
+   "zh-Hans": "东国大学",
+   "zh-Hant": "東國大學"
+  },
+  "동두천": {
+   "en": "Dongducheon",
+   "ja": "トンドゥチョン",
+   "zh-Hans": "东豆川",
+   "zh-Hant": "東豆川"
+  },
+  "동두천중앙": {
+   "en": "Dongducheonjungang",
+   "ja": "トンドゥチョン・チュンアン",
+   "zh-Hans": "东豆川中央",
+   "zh-Hant": "東豆川中央"
+  },
+  "동막": {
+   "en": "Dongmak",
+   "ja": "トンマク",
+   "zh-Hans": "东幕",
+   "zh-Hant": "東幕"
+  },
+  "동묘앞": {
+   "en": "Dongmyo",
+   "ja": "トンミョアプ",
+   "zh-Hans": "东庙",
+   "zh-Hant": "東廟"
+  },
+  "동백": {
+   "en": "Dongbaek",
+   "ja": "トンベク",
+   "zh-Hans": "东栢",
+   "zh-Hant": "東栢"
+  },
+  "동수": {
+   "en": "Dongsu",
+   "ja": "トンス",
+   "zh-Hans": "东树",
+   "zh-Hant": "東樹"
+  },
+  "동암": {
+   "en": "Dongam",
+   "ja": "トンアム",
+   "zh-Hans": "铜岩",
+   "zh-Hant": "銅巖"
+  },
+  "동오": {
+   "en": "Dong-o",
+   "ja": "トンオ",
+   "zh-Hans": "东梧",
+   "zh-Hant": "東梧"
+  },
+  "동인천": {
+   "en": "Dongincheon",
+   "ja": "トンインチョン",
+   "zh-Hans": "东仁川",
+   "zh-Hant": "東仁川"
+  },
+  "동작": {
+   "en": "Dongjak",
+   "ja": "トンジャク",
+   "zh-Hans": "铜雀(显忠院)",
+   "zh-Hant": "銅雀(顯忠院)"
+  },
+  "동천": {
+   "en": "Dongcheon",
+   "ja": "トンチョン",
+   "zh-Hans": "东川",
+   "zh-Hant": "東川"
+  },
+  "동춘": {
+   "en": "Dongchun",
+   "ja": "トンチュン",
+   "zh-Hans": "东春",
+   "zh-Hant": "東春"
+  },
+  "동탄": {
+   "en": "Dongtan",
+   "ja": "トンタン",
+   "zh-Hans": "东滩",
+   "zh-Hant": "東灘"
+  },
+  "두정": {
+   "en": "Dujeong",
+   "ja": "トゥジョン",
+   "zh-Hans": "斗井",
+   "zh-Hant": "斗井"
+  },
+  "둔전": {
+   "en": "Dunjeon",
+   "ja": "トゥンジョン",
+   "zh-Hans": "屯田",
+   "zh-Hant": "屯田"
+  },
+  "둔촌동": {
+   "en": "Dunchon-dong",
+   "ja": "トゥンチョンドン",
+   "zh-Hans": "遁村洞",
+   "zh-Hant": "遁村洞"
+  },
+  "둔촌오륜": {
+   "en": "Dunchon Oryun",
+   "ja": "トゥンチョノリュン",
+   "zh-Hans": "遁村五轮",
+   "zh-Hant": "遁村五輪"
+  },
+  "등촌": {
+   "en": "Deungchon",
+   "ja": "トゥンチョン",
+   "zh-Hans": "登村",
+   "zh-Hant": "登村"
+  },
+  "디지털미디어시티": {
+   "en": "Digital Media City",
+   "ja": "デジタルメディアシティ",
+   "zh-Hans": "数码媒体城",
+   "zh-Hant": "數碼媒體城"
+  },
+  "뚝섬": {
+   "en": "Ttukseom",
+   "ja": "トゥッソム",
+   "zh-Hans": "纛岛",
+   "zh-Hant": "纛島"
+  },
+  "뚝섬유원지": {
+   "en": "Jayang",
+   "ja": "チャヤン",
+   "zh-Hans": "紫阳",
+   "zh-Hant": "紫陽"
+  },
+  "마곡": {
+   "en": "Magok",
+   "ja": "マゴク",
+   "zh-Hans": "麻谷",
+   "zh-Hant": "麻谷"
+  },
+  "마곡나루": {
+   "en": "Magongnaru",
+   "ja": "マゴンナル",
+   "zh-Hans": "麻谷渡口",
+   "zh-Hant": "麻谷渡口"
+  },
+  "마두": {
+   "en": "Madu",
+   "ja": "馬頭",
+   "zh-Hans": "马头",
+   "zh-Hant": "馬頭"
+  },
+  "마들": {
+   "en": "Madeul",
+   "ja": "マドゥル",
+   "zh-Hans": "马得",
+   "zh-Hant": "馬得"
+  },
+  "마산": {
+   "en": "Masan",
+   "ja": "マサン",
+   "zh-Hans": "麻山",
+   "zh-Hant": "麻山"
+  },
+  "마석": {
+   "en": "Maseok",
+   "ja": "マソク",
+   "zh-Hans": "磨石",
+   "zh-Hant": "磨石"
+  },
+  "마장": {
+   "en": "Majang",
+   "ja": "マジャン",
+   "zh-Hans": "马场",
+   "zh-Hant": "馬場"
+  },
+  "마전": {
+   "en": "Majeon",
+   "ja": "麻田",
+   "zh-Hans": "麻田",
+   "zh-Hant": "麻田"
+  },
+  "마천": {
+   "en": "Macheon",
+   "ja": "マチョン",
+   "zh-Hans": "马川",
+   "zh-Hant": "馬川"
+  },
+  "마포": {
+   "en": "Mapo",
+   "ja": "マポ",
+   "zh-Hans": "麻浦",
+   "zh-Hant": "麻浦"
+  },
+  "마포구청": {
+   "en": "Mapo-gu Office",
+   "ja": "マポグチョン",
+   "zh-Hans": "麻浦区厅",
+   "zh-Hant": "麻浦區廳"
+  },
+  "만수": {
+   "en": "Mansu",
+   "ja": "萬寿",
+   "zh-Hans": "万寿",
+   "zh-Hant": "萬壽"
+  },
+  "망우": {
+   "en": "Mangu",
+   "ja": "マンウ",
+   "zh-Hans": "忘忧",
+   "zh-Hant": "忘憂"
+  },
+  "망원": {
+   "en": "Mangwon",
+   "ja": "マンウォン",
+   "zh-Hans": "望远",
+   "zh-Hant": "望遠"
+  },
+  "망월사": {
+   "en": "Mangwolsa",
+   "ja": "マンウォルサ",
+   "zh-Hans": "望月寺",
+   "zh-Hant": "望月寺"
+  },
+  "망포": {
+   "en": "Mangpo",
+   "ja": "マンポ",
+   "zh-Hans": "网浦",
+   "zh-Hant": "網浦"
+  },
+  "매교": {
+   "en": "Maegyo",
+   "ja": "メギョ",
+   "zh-Hans": "梅桥",
+   "zh-Hant": "梅橋"
+  },
+  "매봉": {
+   "en": "Maebong",
+   "ja": "メボン",
+   "zh-Hans": "梅峰",
+   "zh-Hant": "梅峯"
+  },
+  "매탄권선": {
+   "en": "MaetanGwonseon",
+   "ja": "メタン",
+   "zh-Hans": "梅滩",
+   "zh-Hant": "梅灘"
+  },
+  "먹골": {
+   "en": "Meokgol",
+   "ja": "モッコル",
+   "zh-Hans": "墨谷",
+   "zh-Hant": "墨谷"
+  },
+  "면목": {
+   "en": "Myeonmok",
+   "ja": "ミョンモク",
+   "zh-Hans": "面牧",
+   "zh-Hant": "面牧"
+  },
+  "명동": {
+   "en": "Myeong-dong",
+   "ja": "ミョンドン",
+   "zh-Hans": "明洞",
+   "zh-Hant": "明洞"
+  },
+  "명일": {
+   "en": "Myeongil",
+   "ja": "ミョンイル",
+   "zh-Hans": "明逸",
+   "zh-Hant": "明逸"
+  },
+  "명지대": {
+   "en": "Myongji Univ.",
+   "ja": "ミョンジデ",
+   "zh-Hans": "明知大",
+   "zh-Hant": "明知大"
+  },
+  "명학": {
+   "en": "Myeonghak",
+   "ja": "ミョンハク",
+   "zh-Hans": "鸣鹤",
+   "zh-Hant": "鳴鶴"
+  },
+  "모란": {
+   "en": "Moran",
+   "ja": "モラン",
+   "zh-Hans": "牡丹",
+   "zh-Hant": "牡丹"
+  },
+  "모래내시장": {
+   "en": "Moraenae Market",
+   "ja": "モレネ市場",
+   "zh-Hans": "沙丘市场",
+   "zh-Hant": "沙丘市場"
+  },
+  "목동": {
+   "en": "Mok-dong",
+   "ja": "モクトン",
+   "zh-Hans": "木洞",
+   "zh-Hant": "木洞"
+  },
+  "몽촌토성": {
+   "en": "Mongchontoseong",
+   "ja": "モンチョントソン",
+   "zh-Hans": "梦村土城",
+   "zh-Hant": "夢村土城"
+  },
+  "무악재": {
+   "en": "Muakjae",
+   "ja": "ムアクチェ",
+   "zh-Hans": "毋岳岭",
+   "zh-Hant": "毋嶽嶺"
+  },
+  "문래": {
+   "en": "Mullae",
+   "ja": "ムンレ",
+   "zh-Hans": "文来",
+   "zh-Hant": "文來"
+  },
+  "문산": {
+   "en": "Munsan",
+   "ja": "ムンサン",
+   "zh-Hans": "汶山",
+   "zh-Hant": "汶山"
+  },
+  "문정": {
+   "en": "Munjeong",
+   "ja": "ムンジョン",
+   "zh-Hans": "文井",
+   "zh-Hant": "文井"
+  },
+  "문학경기장": {
+   "en": "Munhak Sports Complex",
+   "ja": "ムンハク・キョンギジャン",
+   "zh-Hans": "文鹤体育场",
+   "zh-Hant": "文鶴體育場"
+  },
+  "미금": {
+   "en": "Migeum",
+   "ja": "ミグム",
+   "zh-Hans": "美金",
+   "zh-Hant": "美金"
+  },
+  "미사": {
+   "en": "Misa",
+   "ja": "ミサ",
+   "zh-Hans": "渼沙",
+   "zh-Hant": "渼沙"
+  },
+  "미아": {
+   "en": "Mia",
+   "ja": "ミア",
+   "zh-Hans": "弥阿(首尔网络大学)",
+   "zh-Hant": "彌阿(首爾網絡大學)"
+  },
+  "미아사거리": {
+   "en": "Miasageori",
+   "ja": "ミアサゴリ",
+   "zh-Hans": "弥阿十字路口",
+   "zh-Hant": "彌阿十字路口"
+  },
+  "박촌": {
+   "en": "Bakchon",
+   "ja": "パクチョン",
+   "zh-Hans": "朴村",
+   "zh-Hant": "朴村"
+  },
+  "반월": {
+   "en": "Banwol",
+   "ja": "パヌォル",
+   "zh-Hans": "半月",
+   "zh-Hant": "半月"
+  },
+  "반포": {
+   "en": "Banpo",
+   "ja": "パンポ",
+   "zh-Hans": "盘浦",
+   "zh-Hant": "盤浦"
+  },
+  "발곡": {
+   "en": "Balgok",
+   "ja": "バルゴク",
+   "zh-Hans": "钵谷",
+   "zh-Hant": "鉢谷"
+  },
+  "발산": {
+   "en": "Balsan",
+   "ja": "パルサン",
+   "zh-Hans": "钵山",
+   "zh-Hant": "鉢山"
+  },
+  "방배": {
+   "en": "Bangbae",
+   "ja": "パンベ",
+   "zh-Hans": "方背",
+   "zh-Hant": "方背"
+  },
+  "방이": {
+   "en": "Bangi",
+   "ja": "パンイ",
+   "zh-Hans": "芳荑",
+   "zh-Hant": "芳荑"
+  },
+  "방학": {
+   "en": "Banghak",
+   "ja": "パンハク",
+   "zh-Hans": "放鹤",
+   "zh-Hant": "放鶴"
+  },
+  "방화": {
+   "en": "Banghwa",
+   "ja": "パンファ",
+   "zh-Hans": "傍花",
+   "zh-Hant": "傍花"
+  },
+  "배방": {
+   "en": "Baebang",
+   "ja": "ペバン",
+   "zh-Hans": "排芳",
+   "zh-Hant": "排芳"
+  },
+  "백마": {
+   "en": "Baengma",
+   "ja": "ペンマ",
+   "zh-Hans": "白马",
+   "zh-Hant": "白馬"
+  },
+  "백석": {
+   "en": "Baekseok",
+   "ja": "白石",
+   "zh-Hans": "白石",
+   "zh-Hant": "白石"
+  },
+  "백양리": {
+   "en": "Baegyang-ri",
+   "ja": "ペギャンニ",
+   "zh-Hans": "白杨里",
+   "zh-Hant": "白楊里"
+  },
+  "백운": {
+   "en": "Baegun",
+   "ja": "ペグン",
+   "zh-Hans": "白云",
+   "zh-Hant": "白雲"
+  },
+  "버티고개": {
+   "en": "Beotigogae",
+   "ja": "ポティゴゲ",
+   "zh-Hans": "波堤岭",
+   "zh-Hant": "波堤嶺"
+  },
+  "범계": {
+   "en": "Beomgye",
+   "ja": "ポムゲ",
+   "zh-Hans": "凡溪",
+   "zh-Hant": "凡溪"
+  },
+  "범골": {
+   "en": "Beomgol",
+   "ja": "ポムゴル",
+   "zh-Hans": "虎谷",
+   "zh-Hant": "虎谷"
+  },
+  "별내": {
+   "en": "Byeollae",
+   "ja": "ピョルネ",
+   "zh-Hans": "别内",
+   "zh-Hant": "別內"
+  },
+  "별내별가람": {
+   "en": "Byeollae Byeolgaram",
+   "ja": "ピョルネビョルガラム",
+   "zh-Hans": "别内星江",
+   "zh-Hant": "別內星江"
+  },
+  "병점": {
+   "en": "Byeongjeom",
+   "ja": "ピョンチョム",
+   "zh-Hans": "饼店",
+   "zh-Hant": "餅店"
+  },
+  "보라매": {
+   "en": "Boramae",
+   "ja": "ポラメ",
+   "zh-Hans": "波拉美",
+   "zh-Hant": "波拉美"
+  },
+  "보라매공원": {
+   "en": "Boramae Park",
+   "ja": "ポラメゴンウォン",
+   "zh-Hans": "波拉美公园",
+   "zh-Hant": "波拉美公園"
+  },
+  "보라매병원": {
+   "en": "Boramae MedicalCenter",
+   "ja": "ポラメビョンウォン",
+   "zh-Hans": "波拉美医院",
+   "zh-Hant": "波拉美醫院"
+  },
+  "보문": {
+   "en": "Bomun",
+   "ja": "ポムン",
+   "zh-Hans": "普门",
+   "zh-Hant": "普門"
+  },
+  "보산": {
+   "en": "Bosan",
+   "ja": "ポサン",
+   "zh-Hans": "保山",
+   "zh-Hant": "保山"
+  },
+  "보정": {
+   "en": "Bojeong",
+   "ja": "ポジョン",
+   "zh-Hans": "宝亭",
+   "zh-Hant": "寶亭"
+  },
+  "보평": {
+   "en": "Bopyeong",
+   "ja": "ポピョン",
+   "zh-Hans": "洑坪",
+   "zh-Hant": "洑坪"
+  },
+  "복정": {
+   "en": "Bokjeong",
+   "ja": "ポクチョン",
+   "zh-Hans": "福井",
+   "zh-Hant": "福井"
+  },
+  "봉명": {
+   "en": "Bongmyeong",
+   "ja": "ポンミョン",
+   "zh-Hans": "凤鸣",
+   "zh-Hant": "鳳鳴"
+  },
+  "봉은사": {
+   "en": "Bongeunsa",
+   "ja": "ポンウンサ",
+   "zh-Hans": "奉恩寺",
+   "zh-Hant": "奉恩寺"
+  },
+  "봉천": {
+   "en": "Bongcheon",
+   "ja": "ポンチョン",
+   "zh-Hans": "奉天",
+   "zh-Hant": "奉天"
+  },
+  "봉화산": {
+   "en": "Bonghwasan",
+   "ja": "ポンファサン",
+   "zh-Hans": "烽火山",
+   "zh-Hant": "烽火山"
+  },
+  "부개": {
+   "en": "Bugae",
+   "ja": "プゲ",
+   "zh-Hans": "富开",
+   "zh-Hant": "富開"
+  },
+  "부발": {
+   "en": "Bubal",
+   "ja": "プバル",
+   "zh-Hans": "夫钵",
+   "zh-Hant": "夫鉢"
+  },
+  "부천": {
+   "en": "Bucheon",
+   "ja": "プチョン",
+   "zh-Hans": "富川",
+   "zh-Hant": "富川"
+  },
+  "부천시청": {
+   "en": "Bucheon City Hall",
+   "ja": "プチョンシチョン",
+   "zh-Hans": "富川市厅",
+   "zh-Hant": "富川市廳"
+  },
+  "부천종합운동장": {
+   "en": "Bucheon Stadium",
+   "ja": "プチョンジョンハブンドンジャン",
+   "zh-Hans": "富川综合运动场",
+   "zh-Hant": "富川綜合運動場"
+  },
+  "부평": {
+   "en": "Bupyeong",
+   "ja": "プピョン",
+   "zh-Hans": "富平",
+   "zh-Hant": "富平"
+  },
+  "부평구청": {
+   "en": "Bupyeong-gu Office",
+   "ja": "プピョングチョン",
+   "zh-Hans": "富平区厅",
+   "zh-Hant": "富平區廳"
+  },
+  "부평삼거리": {
+   "en": "Bupyeongsamgeori",
+   "ja": "プピョンサムゴリ",
+   "zh-Hans": "富平丁字路口",
+   "zh-Hant": "富平丁字路口"
+  },
+  "부평시장": {
+   "en": "Bupyeong Market",
+   "ja": "富平市場",
+   "zh-Hans": "富平市场",
+   "zh-Hant": "富平市場"
+  },
+  "북한산보국문": {
+   "en": "Bukhansan Bogungmun",
+   "ja": "プカンサンボグンムン",
+   "zh-Hans": "北汉山辅国门",
+   "zh-Hant": "北漢山輔國門"
+  },
+  "북한산우이": {
+   "en": "Bukhansan Ui",
+   "ja": "プカンサンウイ",
+   "zh-Hans": "北汉山牛耳",
+   "zh-Hant": "北漢山牛耳"
+  },
+  "불광": {
+   "en": "Bulgwang",
+   "ja": "プルグァン",
+   "zh-Hans": "佛光",
+   "zh-Hant": "佛光"
+  },
+  "사가정": {
+   "en": "Sagajeong",
+   "ja": "サガジョン",
+   "zh-Hans": "四佳亭",
+   "zh-Hant": "四佳亭"
+  },
+  "사당": {
+   "en": "Sadang",
+   "ja": "サダン",
+   "zh-Hans": "舍堂",
+   "zh-Hant": "舍堂"
+  },
+  "사릉": {
+   "en": "Sareung",
+   "ja": "サルン",
+   "zh-Hans": "思陵",
+   "zh-Hant": "思陵"
+  },
+  "사리": {
+   "en": "Sari",
+   "ja": "サリ",
+   "zh-Hans": "四里",
+   "zh-Hant": "四里"
+  },
+  "사우": {
+   "en": "Sau",
+   "ja": "サウ",
+   "zh-Hans": "沙隅",
+   "zh-Hant": "沙隅"
+  },
+  "사평": {
+   "en": "Sapyeong",
+   "ja": "サピョン",
+   "zh-Hans": "砂平",
+   "zh-Hant": "砂平"
+  },
+  "산곡": {
+   "en": "Sangok",
+   "ja": "サンゴク",
+   "zh-Hans": "山谷",
+   "zh-Hant": "山谷"
+  },
+  "산본": {
+   "en": "Sanbon",
+   "ja": "サンボン",
+   "zh-Hans": "山本",
+   "zh-Hant": "山本"
+  },
+  "산성": {
+   "en": "Sanseong",
+   "ja": "サンソン",
+   "zh-Hans": "山城",
+   "zh-Hant": "山城"
+  },
+  "삼가": {
+   "en": "Samga",
+   "ja": "サムガ",
+   "zh-Hans": "三街",
+   "zh-Hant": "三街"
+  },
+  "삼각지": {
+   "en": "Samgakji",
+   "ja": "サムガクチ",
+   "zh-Hans": "三角地",
+   "zh-Hant": "三角地"
+  },
+  "삼동": {
+   "en": "Samdong",
+   "ja": "サムドン",
+   "zh-Hans": "三洞",
+   "zh-Hant": "三洞"
+  },
+  "삼산체육관": {
+   "en": "Samsan Gymnasium",
+   "ja": "サムサン・チェユックァン",
+   "zh-Hans": "三山体育馆",
+   "zh-Hant": "三山體育館"
+  },
+  "삼성": {
+   "en": "Samseong",
+   "ja": "サムソン(三成)",
+   "zh-Hans": "三成(会展中心)",
+   "zh-Hant": "三成(會展中心)"
+  },
+  "삼성중앙": {
+   "en": "Samseong Jungang",
+   "ja": "サムソン・チュンアン",
+   "zh-Hans": "三成中央",
+   "zh-Hant": "三成中央"
+  },
+  "삼송": {
+   "en": "Samsong",
+   "ja": "三松",
+   "zh-Hans": "三松",
+   "zh-Hant": "三松"
+  },
+  "삼양": {
+   "en": "Samyang",
+   "ja": "サミャン",
+   "zh-Hans": "三阳",
+   "zh-Hant": "三陽"
+  },
+  "삼양사거리": {
+   "en": "Samyang Sageori",
+   "ja": "サミャンサゴリ",
+   "zh-Hans": "三阳十字路口",
+   "zh-Hant": "三陽十字路口"
+  },
+  "삼전": {
+   "en": "Samjeon",
+   "ja": "サムジョン",
+   "zh-Hans": "三田",
+   "zh-Hant": "三田"
+  },
+  "상갈": {
+   "en": "Sanggal",
+   "ja": "サンガル",
+   "zh-Hans": "上葛",
+   "zh-Hant": "上葛"
+  },
+  "상계": {
+   "en": "Sanggye",
+   "ja": "サンゲ",
+   "zh-Hans": "上溪",
+   "zh-Hant": "上溪"
+  },
+  "상도": {
+   "en": "Sangdo",
+   "ja": "サンド",
+   "zh-Hans": "上道",
+   "zh-Hant": "上道"
+  },
+  "상동": {
+   "en": "Sang-dong",
+   "ja": "サンドン",
+   "zh-Hans": "上洞",
+   "zh-Hant": "上洞"
+  },
+  "상록수": {
+   "en": "Sangnoksu",
+   "ja": "サンロッス",
+   "zh-Hans": "常绿树",
+   "zh-Hant": "常綠樹"
+  },
+  "상봉": {
+   "en": "Sangbong",
+   "ja": "サンボン",
+   "zh-Hans": "上凤(市外巴士客运站)",
+   "zh-Hant": "上鳳(市外巴士客運站)"
+  },
+  "상수": {
+   "en": "Sangsu",
+   "ja": "サンス",
+   "zh-Hans": "上水",
+   "zh-Hant": "上水"
+  },
+  "상왕십리": {
+   "en": "Sangwangsimni",
+   "ja": "サンワンシムニ",
+   "zh-Hans": "上往十里",
+   "zh-Hant": "上往十里"
+  },
+  "상월곡": {
+   "en": "Sangwolgok",
+   "ja": "サンウォルゴク",
+   "zh-Hans": "上月谷",
+   "zh-Hant": "上月谷"
+  },
+  "상일동": {
+   "en": "Sangil-dong",
+   "ja": "サンイルトン",
+   "zh-Hans": "上一洞",
+   "zh-Hant": "上一洞"
+  },
+  "상천": {
+   "en": "Sangcheon",
+   "ja": "サンチョン",
+   "zh-Hans": "上泉",
+   "zh-Hant": "上泉"
+  },
+  "상현": {
+   "en": "Sanghyeon",
+   "ja": "サンヒョン",
+   "zh-Hans": "上岘",
+   "zh-Hant": "上峴"
+  },
+  "새말": {
+   "en": "sae-mal",
+   "ja": "セマル",
+   "zh-Hans": "赛马",
+   "zh-Hant": "賽馬"
+  },
+  "새절": {
+   "en": "Saejeol",
+   "ja": "セジョル",
+   "zh-Hans": "赛折",
+   "zh-Hant": "賽折"
+  },
+  "샛강": {
+   "en": "Saetgang",
+   "ja": "セッカン",
+   "zh-Hans": "赛江",
+   "zh-Hant": "賽江"
+  },
+  "서강대": {
+   "en": "Sogang Univ.",
+   "ja": "ソガンデ",
+   "zh-Hans": "西江大",
+   "zh-Hant": "西江大"
+  },
+  "서대문": {
+   "en": "Seodaemun",
+   "ja": "ソデムン",
+   "zh-Hans": "西大门",
+   "zh-Hant": "西大門"
+  },
+  "서동탄": {
+   "en": "Seodongtan",
+   "ja": "ソドンタン",
+   "zh-Hans": "西东滩",
+   "zh-Hant": "西東灘"
+  },
+  "서부여성회관": {
+   "en": "West Woman's Community Center",
+   "ja": "ソブヨソンフェグァン",
+   "zh-Hans": "西部女性会馆",
+   "zh-Hant": "西部女性會館"
+  },
+  "서빙고": {
+   "en": "Seobinggo",
+   "ja": "ソビンゴ",
+   "zh-Hans": "西冰库",
+   "zh-Hant": "西冰庫"
+  },
+  "서울": {
+   "en": "Seoul",
+   "ja": "ソウル",
+   "zh-Hans": "首尔",
+   "zh-Hant": "首爾"
+  },
+  "서울대벤처타운": {
+   "en": "Seoul National Univ. Venture Town",
+   "ja": "ソウルデベンチャータウン",
+   "zh-Hans": "首尔大学创投城",
+   "zh-Hant": "首爾大學創投城"
+  },
+  "서울대입구": {
+   "en": "Seoul Nat'l Univ.",
+   "ja": "ソウルデイック",
+   "zh-Hans": "首尔大学(冠岳区厅)",
+   "zh-Hant": "首爾大學(冠嶽區廳)"
+  },
+  "서울숲": {
+   "en": "Seoul-forest",
+   "ja": "ソウルスプ",
+   "zh-Hans": "首尔林",
+   "zh-Hant": "首爾林"
+  },
+  "서울지방병무청": {
+   "en": "Seoul Regional Office of Military Manpower",
+   "ja": "ソウルジバンビョンムチョン",
+   "zh-Hans": "首尔地方兵务厅",
+   "zh-Hant": "首爾地方兵務廳"
+  },
+  "서원": {
+   "en": "Sutgogae",
+   "ja": "スッコゲ",
+   "zh-Hans": "炭岭",
+   "zh-Hant": "炭嶺"
+  },
+  "서정리": {
+   "en": "Seojeong-ri",
+   "ja": "ソジョンニ",
+   "zh-Hans": "西井里",
+   "zh-Hant": "西井里"
+  },
+  "서초": {
+   "en": "Seocho",
+   "ja": "ソチョ",
+   "zh-Hans": "瑞草",
+   "zh-Hant": "瑞草"
+  },
+  "서현": {
+   "en": "Seohyeon",
+   "ja": "ソヒョン",
+   "zh-Hans": "书岘",
+   "zh-Hant": "書峴"
+  },
+  "석계": {
+   "en": "Seokgye",
+   "ja": "ソッケ",
+   "zh-Hans": "石溪",
+   "zh-Hant": "石溪"
+  },
+  "석남": {
+   "en": "Seongnam",
+   "ja": "石南",
+   "zh-Hans": "石南",
+   "zh-Hant": "石南"
+  },
+  "석바위시장": {
+   "en": "Seokbawi Market",
+   "ja": "ソッバウィ市場",
+   "zh-Hans": "石岩市场",
+   "zh-Hant": "石巖市場"
+  },
+  "석수": {
+   "en": "Seoksu",
+   "ja": "ソッス",
+   "zh-Hans": "石水",
+   "zh-Hant": "石水"
+  },
+  "석천사거리": {
+   "en": "Seokcheon Sageori",
+   "ja": "石泉サゴリ",
+   "zh-Hans": "石泉十字路口",
+   "zh-Hant": "石泉十字路口"
+  },
+  "석촌": {
+   "en": "Seokchon",
+   "ja": "ソクチョン",
+   "zh-Hans": "石村",
+   "zh-Hant": "石村"
+  },
+  "석촌고분": {
+   "en": "Seokchon Gobun",
+   "ja": "ソクチョンコブン",
+   "zh-Hans": "石村古坟",
+   "zh-Hant": "石村古墳"
+  },
+  "선릉": {
+   "en": "Seolleung",
+   "ja": "ソンルン",
+   "zh-Hans": "宣陵",
+   "zh-Hant": "宣陵"
+  },
+  "선바위": {
+   "en": "Seonbawi",
+   "ja": "ソンバウィ",
+   "zh-Hans": "立岩",
+   "zh-Hant": "立巖"
+  },
+  "선부": {
+   "en": "Seonbu",
+   "ja": "ソンブ",
+   "zh-Hans": "仙府",
+   "zh-Hant": "仙府"
+  },
+  "선유도": {
+   "en": "Seonyudo",
+   "ja": "ソニュド",
+   "zh-Hans": "仙游岛",
+   "zh-Hant": "仙游島"
+  },
+  "선정릉": {
+   "en": "Seonjeongneung",
+   "ja": "ソンジョンヌン",
+   "zh-Hans": "宣靖陵",
+   "zh-Hant": "宣靖陵"
+  },
+  "선학": {
+   "en": "Seonhak",
+   "ja": "ソンハク",
+   "zh-Hans": "仙鹤",
+   "zh-Hant": "仙鶴"
+  },
+  "성균관대": {
+   "en": "Sungkyunkwan Univ.",
+   "ja": "ソンギュングァンデ",
+   "zh-Hans": "成均馆大学",
+   "zh-Hant": "成均館大學"
+  },
+  "성남": {
+   "en": "Seongnam",
+   "ja": "ソンナム",
+   "zh-Hans": "城南",
+   "zh-Hant": "城南"
+  },
+  "성복": {
+   "en": "Seongbok",
+   "ja": "ソンボク",
+   "zh-Hans": "星福",
+   "zh-Hant": "星福"
+  },
+  "성수": {
+   "en": "Seongsu",
+   "ja": "ソンス",
+   "zh-Hans": "圣水",
+   "zh-Hant": "聖水"
+  },
+  "성신여대입구": {
+   "en": "Sungshin Women's Univ.",
+   "ja": "ソンシンヨデイック",
+   "zh-Hans": "诚信女子大学(敦岩)",
+   "zh-Hant": "誠信女子大學(敦巖)"
+  },
+  "성환": {
+   "en": "Seonghwan",
+   "ja": "ソンファン",
+   "zh-Hans": "成欢",
+   "zh-Hant": "成歡"
+  },
+  "세류": {
+   "en": "Seryu",
+   "ja": "セリュ",
+   "zh-Hans": "细柳",
+   "zh-Hant": "細柳"
+  },
+  "세마": {
+   "en": "Sema",
+   "ja": "セマ",
+   "zh-Hans": "洗马",
+   "zh-Hant": "洗馬"
+  },
+  "세종대왕릉": {
+   "en": "Sejongdaewangneung",
+   "ja": "セジョンデワンヌン",
+   "zh-Hans": "世宗大王陵",
+   "zh-Hant": "世宗大王陵"
+  },
+  "센트럴파크": {
+   "en": "Central Park",
+   "ja": "セントラルパーク",
+   "zh-Hans": "中央公园",
+   "zh-Hant": "中央公園"
+  },
+  "소래포구": {
+   "en": "Soraepogu",
+   "ja": "ソレポグ",
+   "zh-Hans": "苏莱浦口",
+   "zh-Hant": "蘇萊浦口"
+  },
+  "소사": {
+   "en": "Sosa",
+   "ja": "ソサ",
+   "zh-Hans": "素砂",
+   "zh-Hant": "素砂"
+  },
+  "소새울": {
+   "en": "Sosaeul",
+   "ja": "ソセウル",
+   "zh-Hans": "素砂屋",
+   "zh-Hant": "素砂屋"
+  },
+  "소요산": {
+   "en": "Soyosan",
+   "ja": "ソヨサン",
+   "zh-Hans": "逍遥山",
+   "zh-Hant": "逍遙山"
+  },
+  "솔밭공원": {
+   "en": "Solbat Park",
+   "ja": "ソルバッコンウォン",
+   "zh-Hans": "松林公园",
+   "zh-Hant": "松林公園"
+  },
+  "솔샘": {
+   "en": "Solsaem",
+   "ja": "ソルセム",
+   "zh-Hans": "松泉",
+   "zh-Hant": "松泉"
+  },
+  "송내": {
+   "en": "Songnae",
+   "ja": "ソンネ",
+   "zh-Hans": "松内",
+   "zh-Hant": "松內"
+  },
+  "송도": {
+   "en": "Songdo",
+   "ja": "ソンド",
+   "zh-Hans": "松岛",
+   "zh-Hant": "松島"
+  },
+  "송도달빛축제공원": {
+   "en": "Songdo Moonlight Festival Park",
+   "ja": "ソンドダルピッチュクチェゴンウォン",
+   "zh-Hans": "松岛月光庆典公园",
+   "zh-Hant": "松島月光慶典公園"
+  },
+  "송산": {
+   "en": "Songsan",
+   "ja": "ソンサン",
+   "zh-Hans": "松山",
+   "zh-Hant": "松山"
+  },
+  "송정": {
+   "en": "Songjeong",
+   "ja": "ソンジョン",
+   "zh-Hans": "松亭",
+   "zh-Hant": "松亭"
+  },
+  "송탄": {
+   "en": "Songtan",
+   "ja": "ソンタン",
+   "zh-Hans": "松炭",
+   "zh-Hant": "松炭"
+  },
+  "송파": {
+   "en": "Songpa",
+   "ja": "ソンパ",
+   "zh-Hans": "松坡",
+   "zh-Hant": "松坡"
+  },
+  "송파나루": {
+   "en": "Songpanaru",
+   "ja": "ソンパナル",
+   "zh-Hans": "松坡渡口",
+   "zh-Hant": "松坡渡口"
+  },
+  "수내": {
+   "en": "Sunae",
+   "ja": "スネ",
+   "zh-Hans": "薮内",
+   "zh-Hant": "藪內"
+  },
+  "수락산": {
+   "en": "Suraksan",
+   "ja": "スラッサン",
+   "zh-Hans": "水落山",
+   "zh-Hant": "水落山"
+  },
+  "수리산": {
+   "en": "Surisan",
+   "ja": "スリサン",
+   "zh-Hans": "修理山",
+   "zh-Hant": "修理山"
+  },
+  "수색": {
+   "en": "Susaek",
+   "ja": "スセク",
+   "zh-Hans": "水色",
+   "zh-Hant": "水色"
+  },
+  "수서": {
+   "en": "Suseo",
+   "ja": "スソ",
+   "zh-Hans": "水西",
+   "zh-Hant": "水西"
+  },
+  "수원": {
+   "en": "Suwon",
+   "ja": "スウォン",
+   "zh-Hans": "水原",
+   "zh-Hant": "水原"
+  },
+  "수원시청": {
+   "en": "Suwon City Hall",
+   "ja": "スウォンシチョン",
+   "zh-Hans": "水原市厅",
+   "zh-Hant": "水原市廳"
+  },
+  "수유(강북구청)": {
+   "en": "Suyu",
+   "ja": "スユ",
+   "zh-Hans": "水逾(江北区厅)",
+   "zh-Hant": "水逾(江北區廳)"
+  },
+  "수지구청": {
+   "en": "Suji-gu office",
+   "ja": "スヅグチョン",
+   "zh-Hans": "水枝区厅",
+   "zh-Hant": "水枝區廳"
+  },
+  "수진": {
+   "en": "Sujin",
+   "ja": "スジン",
+   "zh-Hans": "寿进",
+   "zh-Hant": "壽進"
+  },
+  "숙대입구": {
+   "en": "Sookmyung Women's Univ.",
+   "ja": "スクテイック",
+   "zh-Hans": "淑明女子大学(葛月)",
+   "zh-Hant": "淑明女子大學(葛月)"
+  },
+  "숭실대입구": {
+   "en": "Soongsil Univ.",
+   "ja": "スンシルデイック",
+   "zh-Hans": "崇实大学(赛毗岭)",
+   "zh-Hant": "崇實大學(賽毗嶺)"
+  },
+  "숭의": {
+   "en": "Sungui",
+   "ja": "スンイ",
+   "zh-Hans": "崇义",
+   "zh-Hant": "崇義"
+  },
+  "시민공원": {
+   "en": "Citizens Park",
+   "ja": "市民公園",
+   "zh-Hans": "市民公园",
+   "zh-Hant": "市民公園"
+  },
+  "시우": {
+   "en": "Siu",
+   "ja": "ウォンゴク",
+   "zh-Hans": "元谷",
+   "zh-Hant": "元谷"
+  },
+  "시청": {
+   "en": "City Hall",
+   "ja": "シチョン",
+   "zh-Hans": "市厅",
+   "zh-Hant": "市廳"
+  },
+  "시청·용인대": {
+   "en": "City Hall, Yongin Univ.",
+   "ja": "シチョン,ヨンインデ",
+   "zh-Hans": "市厅龙仁大",
+   "zh-Hant": "市廳龍仁大"
+  },
+  "시흥능곡": {
+   "en": "Siheung Neunggok",
+   "ja": "シフンヌンゴク",
+   "zh-Hans": "始兴陵谷",
+   "zh-Hant": "始興陵谷"
+  },
+  "시흥대야": {
+   "en": "Siheung Daeya",
+   "ja": "シフンデヤ",
+   "zh-Hans": "始兴大也",
+   "zh-Hant": "始興大也"
+  },
+  "시흥시청": {
+   "en": "Siheung City Hall",
+   "ja": "シフンシチョン",
+   "zh-Hans": "始兴市厅",
+   "zh-Hant": "始興市廳"
+  },
+  "신갈": {
+   "en": "Singal",
+   "ja": "シンガル",
+   "zh-Hans": "新葛",
+   "zh-Hant": "新葛"
+  },
+  "신검단중앙": {
+   "en": "Singeomdanjungang",
+   "ja": "シンゴムダンジュンアン",
+   "zh-Hans": "新黔丹中央",
+   "zh-Hant": "新黔丹中央"
+  },
+  "신금호": {
+   "en": "Singeumho",
+   "ja": "シングムホ",
+   "zh-Hans": "新金湖",
+   "zh-Hant": "新金湖"
+  },
+  "신길": {
+   "en": "Singil",
+   "ja": "シンギル",
+   "zh-Hans": "新吉",
+   "zh-Hant": "新吉"
+  },
+  "신길온천": {
+   "en": "Neunggil",
+   "ja": "シンギル・オンチョン",
+   "zh-Hans": "新吉温泉",
+   "zh-Hant": "新吉溫泉"
+  },
+  "신내": {
+   "en": "Sinnae",
+   "ja": "シンネ",
+   "zh-Hans": "新内",
+   "zh-Hant": "新內"
+  },
+  "신논현": {
+   "en": "Sinnonhyeon",
+   "ja": "シンノンヒョン",
+   "zh-Hans": "新论岘",
+   "zh-Hant": "新論峴"
+  },
+  "신답": {
+   "en": "Sindap",
+   "ja": "シンダプ",
+   "zh-Hans": "新踏",
+   "zh-Hant": "新踏"
+  },
+  "신당": {
+   "en": "Sindang",
+   "ja": "シンダン",
+   "zh-Hans": "新堂",
+   "zh-Hant": "新堂"
+  },
+  "신대방": {
+   "en": "Sindaebang",
+   "ja": "シンデバン",
+   "zh-Hans": "新大方",
+   "zh-Hant": "新大方"
+  },
+  "신대방삼거리": {
+   "en": "Sindaebangsamgeori",
+   "ja": "シンデバンサムゴリ",
+   "zh-Hans": "新大方丁字路口",
+   "zh-Hant": "新大方丁字路口"
+  },
+  "신도림": {
+   "en": "Sindorim",
+   "ja": "シンドリム",
+   "zh-Hans": "新道林",
+   "zh-Hant": "新道林"
+  },
+  "신둔도예촌": {
+   "en": "Sindundoyechon",
+   "ja": "シンドゥンドイェチョン",
+   "zh-Hans": "新屯陶艺村",
+   "zh-Hant": "新屯陶藝村"
+  },
+  "신림": {
+   "en": "Sillim",
+   "ja": "シンリム",
+   "zh-Hans": "新林",
+   "zh-Hant": "新林"
+  },
+  "신목동": {
+   "en": "Sinmokdong",
+   "ja": "シンモクトン",
+   "zh-Hans": "新木洞",
+   "zh-Hant": "新木洞"
+  },
+  "신반포": {
+   "en": "Sinbanpo",
+   "ja": "シンバンポ",
+   "zh-Hans": "新盘浦",
+   "zh-Hant": "新盤浦"
+  },
+  "신방화": {
+   "en": "Sinbanghwa",
+   "ja": "シンバンファ",
+   "zh-Hans": "新傍花",
+   "zh-Hant": "新傍花"
+  },
+  "신사": {
+   "en": "Sinsa",
+   "ja": "シンサ",
+   "zh-Hans": "新沙",
+   "zh-Hant": "新沙"
+  },
+  "신설동": {
+   "en": "Sinseol-dong",
+   "ja": "シンソルトン",
+   "zh-Hans": "新设洞",
+   "zh-Hant": "新設洞"
+  },
+  "신연수": {
+   "en": "Sinyeonsu",
+   "ja": "シニョンス",
+   "zh-Hans": "新延寿",
+   "zh-Hant": "新延壽"
+  },
+  "신용산": {
+   "en": "Sinyongsan",
+   "ja": "シニョンサン",
+   "zh-Hans": "新龙山",
+   "zh-Hant": "新龍山"
+  },
+  "신원": {
+   "en": "Sinwon",
+   "ja": "シヌォン",
+   "zh-Hans": "新院",
+   "zh-Hant": "新院"
+  },
+  "신이문": {
+   "en": "Sinimun",
+   "ja": "シニムン",
+   "zh-Hans": "新里门",
+   "zh-Hant": "新里門"
+  },
+  "신정": {
+   "en": "Sinjeong",
+   "ja": "シンジョン",
+   "zh-Hans": "新亭",
+   "zh-Hant": "新亭"
+  },
+  "신정네거리": {
+   "en": "Sinjeongnegeori",
+   "ja": "シンジョンネゴリ",
+   "zh-Hans": "新亭十字路口",
+   "zh-Hant": "新亭十字路口"
+  },
+  "신중동": {
+   "en": "Sinjung-dong",
+   "ja": "シンジュンドン",
+   "zh-Hans": "新中洞",
+   "zh-Hant": "新中洞"
+  },
+  "신창": {
+   "en": "Sinchang",
+   "ja": "シンチャン",
+   "zh-Hans": "新昌",
+   "zh-Hant": "新昌"
+  },
+  "신천": {
+   "en": "Sincheon",
+   "ja": "シンチョン(新川)",
+   "zh-Hans": "新川",
+   "zh-Hant": "新川"
+  },
+  "신촌": {
+   "en": "Sinchon",
+   "ja": "シンチョン(新村)",
+   "zh-Hans": "新村",
+   "zh-Hant": "新村"
+  },
+  "신포": {
+   "en": "Sinpo",
+   "ja": "シンポ",
+   "zh-Hans": "新浦",
+   "zh-Hant": "新浦"
+  },
+  "신풍": {
+   "en": "Sinpung",
+   "ja": "シンプン",
+   "zh-Hans": "新丰",
+   "zh-Hant": "新豐"
+  },
+  "신현": {
+   "en": "Sinhyeon",
+   "ja": "シンヒョン",
+   "zh-Hans": "新岘",
+   "zh-Hant": "新峴"
+  },
+  "신흥": {
+   "en": "Sinheung",
+   "ja": "シンフン",
+   "zh-Hans": "新兴",
+   "zh-Hant": "新興"
+  },
+  "쌍문": {
+   "en": "Ssangmun",
+   "ja": "サンムン",
+   "zh-Hans": "双门",
+   "zh-Hant": "雙門"
+  },
+  "쌍용": {
+   "en": "Ssangyong",
+   "ja": "サンヨン",
+   "zh-Hans": "双龙",
+   "zh-Hant": "雙龍"
+  },
+  "아라": {
+   "en": "Ara",
+   "ja": "アラ",
+   "zh-Hans": "北部法院·检察厅",
+   "zh-Hant": "北部法院·檢察廳"
+  },
+  "아산": {
+   "en": "Asan",
+   "ja": "アサン",
+   "zh-Hans": "牙山",
+   "zh-Hant": "牙山"
+  },
+  "아시아드경기장": {
+   "en": "Asiad Stadium",
+   "ja": "アジアード競技場",
+   "zh-Hans": "亚运会赛场",
+   "zh-Hant": "亞運會賽場"
+  },
+  "아신": {
+   "en": "Asin",
+   "ja": "アシン",
+   "zh-Hans": "我新",
+   "zh-Hant": "我新"
+  },
+  "아차산": {
+   "en": "Achasan",
+   "ja": "アチャサン",
+   "zh-Hans": "峨嵯山",
+   "zh-Hant": "峨嵯山"
+  },
+  "아현": {
+   "en": "Ahyeon",
+   "ja": "アヒョン",
+   "zh-Hans": "阿岘",
+   "zh-Hant": "阿峴"
+  },
+  "안국": {
+   "en": "Anguk",
+   "ja": "アングク",
+   "zh-Hans": "安国",
+   "zh-Hant": "安國"
+  },
+  "안산": {
+   "en": "Ansan",
+   "ja": "アンサン",
+   "zh-Hans": "安山",
+   "zh-Hant": "安山"
+  },
+  "안암": {
+   "en": "Anam",
+   "ja": "アナム",
+   "zh-Hans": "安岩",
+   "zh-Hant": "安巖"
+  },
+  "안양": {
+   "en": "Anyang",
+   "ja": "アニヤン",
+   "zh-Hans": "安养",
+   "zh-Hant": "安養"
+  },
+  "암사": {
+   "en": "Amsa",
+   "ja": "アムサ",
+   "zh-Hans": "岩寺",
+   "zh-Hant": "巖寺"
+  },
+  "암사역사공원": {
+   "en": "Amsa History Park",
+   "ja": "アムサヨクサゴンウォン",
+   "zh-Hans": "岩寺历史公园",
+   "zh-Hant": "巖寺歷史公園"
+  },
+  "압구정": {
+   "en": "Apgujeong",
+   "ja": "アックジョン",
+   "zh-Hans": "狎鸥亭",
+   "zh-Hant": "狎鷗亭"
+  },
+  "압구정로데오": {
+   "en": "Apgujeong rodeo",
+   "ja": "アックジョンロデオ",
+   "zh-Hans": "狎鸥亭罗德奥",
+   "zh-Hant": "狎鷗亭羅德奧"
+  },
+  "애오개": {
+   "en": "Aeogae",
+   "ja": "エオゲ",
+   "zh-Hans": "儿岭",
+   "zh-Hant": "兒嶺"
+  },
+  "야당": {
+   "en": "Yadang",
+   "ja": "ヤダン",
+   "zh-Hans": "野塘",
+   "zh-Hant": "野塘"
+  },
+  "야목": {
+   "en": "Yamok",
+   "ja": "ヤモク",
+   "zh-Hans": "野牧",
+   "zh-Hant": "野牧"
+  },
+  "야탑": {
+   "en": "Yatap",
+   "ja": "ヤタプ",
+   "zh-Hans": "野塔",
+   "zh-Hant": "野塔"
+  },
+  "약수": {
+   "en": "Yaksu",
+   "ja": "ヤクス",
+   "zh-Hans": "药水",
+   "zh-Hant": "藥水"
+  },
+  "양수": {
+   "en": "Yangsu",
+   "ja": "ヤンス",
+   "zh-Hans": "两水",
+   "zh-Hant": "兩水"
+  },
+  "양원": {
+   "en": "Yangwon",
+   "ja": "ヤンウォン",
+   "zh-Hans": "养源",
+   "zh-Hant": "養源"
+  },
+  "양재": {
+   "en": "Yangjae",
+   "ja": "ヤンジェ",
+   "zh-Hans": "良才(瑞草区厅)",
+   "zh-Hant": "良才(瑞草區廳)"
+  },
+  "양재시민의숲": {
+   "en": "Yangjae Citizen's Forest",
+   "ja": "ヤンジェ・シミネスプ",
+   "zh-Hans": "良才市民之林",
+   "zh-Hant": "良才市民之林"
+  },
+  "양정": {
+   "en": "Yangjeong",
+   "ja": "ヤンジョン",
+   "zh-Hans": "养正",
+   "zh-Hant": "養正"
+  },
+  "양주": {
+   "en": "Yangju",
+   "ja": "ヤンジュ",
+   "zh-Hans": "杨州",
+   "zh-Hant": "楊州"
+  },
+  "양천구청": {
+   "en": "Yangcheon-gu Office",
+   "ja": "ヤンチョングチョン",
+   "zh-Hans": "阳川区厅",
+   "zh-Hant": "陽川區廳"
+  },
+  "양천향교": {
+   "en": "Yangcheon Hyanggyo",
+   "ja": "ヤンチョンヒャンギョ",
+   "zh-Hans": "阳川乡校",
+   "zh-Hant": "陽川鄉校"
+  },
+  "양촌": {
+   "en": "Yangchon",
+   "ja": "ヤンチョン",
+   "zh-Hans": "阳村",
+   "zh-Hant": "陽村"
+  },
+  "양평": {
+   "en": "Yangpyeong",
+   "ja": "ヤンピョン",
+   "zh-Hans": "杨平",
+   "zh-Hant": "楊平"
+  },
+  "어룡": {
+   "en": "eoryong",
+   "ja": "オリョン",
+   "zh-Hans": "鱼龙",
+   "zh-Hant": "魚龍"
+  },
+  "어린이대공원": {
+   "en": "Children's Grand Park",
+   "ja": "オリニ・テゴンウォン",
+   "zh-Hans": "儿童大公园",
+   "zh-Hant": "兒童大公園"
+  },
+  "어정": {
+   "en": "Eojeong",
+   "ja": "オジョン",
+   "zh-Hans": "御井",
+   "zh-Hant": "御井"
+  },
+  "어천": {
+   "en": "Eocheon",
+   "ja": "オチョン",
+   "zh-Hans": "渔川",
+   "zh-Hant": "漁川"
+  },
+  "언주": {
+   "en": "Eonju",
+   "ja": "オンジュ",
+   "zh-Hans": "彦州",
+   "zh-Hant": "彥州"
+  },
+  "여의나루": {
+   "en": "Yeouinaru",
+   "ja": "ヨイナル",
+   "zh-Hans": "汝矣渡口",
+   "zh-Hant": "汝矣渡口"
+  },
+  "여의도": {
+   "en": "Yeouido",
+   "ja": "ヨイド",
+   "zh-Hans": "汝矣岛",
+   "zh-Hant": "汝矣島"
+  },
+  "여주": {
+   "en": "Yeoju",
+   "ja": "ヨジュ",
+   "zh-Hans": "骊州",
+   "zh-Hant": "驪州"
+  },
+  "역곡": {
+   "en": "Yeokgok",
+   "ja": "ヨッコク",
+   "zh-Hans": "驿谷",
+   "zh-Hant": "驛谷"
+  },
+  "역삼": {
+   "en": "Yeoksam",
+   "ja": "ヨッサム",
+   "zh-Hans": "驿三",
+   "zh-Hant": "驛三"
+  },
+  "역촌": {
+   "en": "Yeokchon",
+   "ja": "ヨクチョン",
+   "zh-Hans": "驿村",
+   "zh-Hant": "驛村"
+  },
+  "연수": {
+   "en": "Yeonsu",
+   "ja": "ヨンス",
+   "zh-Hans": "延寿",
+   "zh-Hant": "延壽"
+  },
+  "연신내": {
+   "en": "Yeonsinnae",
+   "ja": "ヨンシンネ",
+   "zh-Hans": "延新川",
+   "zh-Hant": "延新川"
+  },
+  "연천": {
+   "en": "Yeoncheon",
+   "ja": "ヨンチョン",
+   "zh-Hans": "涟川",
+   "zh-Hant": "漣川"
+  },
+  "염창": {
+   "en": "Yeomchang",
+   "ja": "ヨムチャン",
+   "zh-Hans": "盐仓",
+   "zh-Hant": "鹽倉"
+  },
+  "영등포": {
+   "en": "Yeongdeungpo",
+   "ja": "ヨンドゥンポ",
+   "zh-Hans": "永登浦",
+   "zh-Hant": "永登浦"
+  },
+  "영등포구청": {
+   "en": "Yeongdeungpo-gu Office",
+   "ja": "ヨンドゥンポグチョン",
+   "zh-Hans": "永登浦区厅",
+   "zh-Hant": "永登浦區廳"
+  },
+  "영등포시장": {
+   "en": "Yeongdeungpo Market",
+   "ja": "ヨンドゥンポシジャン",
+   "zh-Hans": "永登浦市场",
+   "zh-Hant": "永登浦市場"
+  },
+  "영종": {
+   "en": "Yeongjong",
+   "ja": "ヨンジョン",
+   "zh-Hans": "永宗",
+   "zh-Hant": "永宗"
+  },
+  "영통": {
+   "en": "Yeongtong",
+   "ja": "ヨントン",
+   "zh-Hans": "灵通",
+   "zh-Hant": "靈通"
+  },
+  "예술회관": {
+   "en": "Arts Center",
+   "ja": "イェスルフェグァン",
+   "zh-Hans": "艺术会馆",
+   "zh-Hant": "藝術會館"
+  },
+  "오금": {
+   "en": "Ogeum",
+   "ja": "オグム",
+   "zh-Hans": "梧琴",
+   "zh-Hant": "梧琴"
+  },
+  "오남": {
+   "en": "Onam",
+   "ja": "オナム",
+   "zh-Hans": "梧南",
+   "zh-Hant": "梧南"
+  },
+  "오류동": {
+   "en": "Oryu-dong",
+   "ja": "オリュドン",
+   "zh-Hans": "梧柳洞",
+   "zh-Hant": "梧柳洞"
+  },
+  "오리": {
+   "en": "Ori",
+   "ja": "オリ",
+   "zh-Hans": "梧里",
+   "zh-Hant": "梧里"
+  },
+  "오목교": {
+   "en": "Omokgyo",
+   "ja": "オモッキョ",
+   "zh-Hans": "梧木桥",
+   "zh-Hant": "梧木橋"
+  },
+  "오목천": {
+   "en": "Omokcheon",
+   "ja": "オモックチョン",
+   "zh-Hans": "梧木川",
+   "zh-Hant": "梧木川"
+  },
+  "오빈": {
+   "en": "Obin",
+   "ja": "オビン",
+   "zh-Hans": "梧滨",
+   "zh-Hant": "梧濱"
+  },
+  "오산": {
+   "en": "Osan",
+   "ja": "オサン",
+   "zh-Hans": "乌山",
+   "zh-Hant": "烏山"
+  },
+  "오산대": {
+   "en": "Osan College",
+   "ja": "オサンデ",
+   "zh-Hans": "乌山大学",
+   "zh-Hant": "烏山大學"
+  },
+  "오이도": {
+   "en": "Oido",
+   "ja": "オイド",
+   "zh-Hans": "乌耳岛",
+   "zh-Hant": "烏耳島"
+  },
+  "옥수": {
+   "en": "Oksu",
+   "ja": "オクス",
+   "zh-Hans": "玉水",
+   "zh-Hant": "玉水"
+  },
+  "온수": {
+   "en": "Onsu",
+   "ja": "オンス",
+   "zh-Hans": "温水",
+   "zh-Hant": "溫水"
+  },
+  "온양온천": {
+   "en": "Onyang oncheon",
+   "ja": "オニャンオンチョン",
+   "zh-Hans": "温阳温泉",
+   "zh-Hant": "溫陽溫泉"
+  },
+  "올림픽공원": {
+   "en": "Olympic Park",
+   "ja": "オリンピックゴンウォン",
+   "zh-Hans": "奥林匹克公园",
+   "zh-Hant": "奧林匹克公園"
+  },
+  "완정": {
+   "en": "Wanjeong",
+   "ja": "完井",
+   "zh-Hans": "完井",
+   "zh-Hant": "完井"
+  },
+  "왕길": {
+   "en": "Wanggil",
+   "ja": "旺吉",
+   "zh-Hans": "旺吉",
+   "zh-Hant": "旺吉"
+  },
+  "왕십리": {
+   "en": "Wangsimni",
+   "ja": "ワンシムニ",
+   "zh-Hans": "往十里",
+   "zh-Hant": "往十里"
+  },
+  "외대앞": {
+   "en": "Hankuk Univ. of Foreign Studies",
+   "ja": "ウェデアプ",
+   "zh-Hans": "韩国外国语大学",
+   "zh-Hant": "韓國外國語大學"
+  },
+  "용답": {
+   "en": "Yongdap",
+   "ja": "ヨンダプ",
+   "zh-Hans": "龙踏",
+   "zh-Hant": "龍踏"
+  },
+  "용두": {
+   "en": "Yongdu",
+   "ja": "ヨンドゥ",
+   "zh-Hans": "龙头(东大门区厅)",
+   "zh-Hant": "龍頭(東大門區廳)"
+  },
+  "용마산": {
+   "en": "Yongmasan",
+   "ja": "ヨンマサン",
+   "zh-Hans": "龙马山",
+   "zh-Hant": "龍馬山"
+  },
+  "용문": {
+   "en": "Yongmun",
+   "ja": "ヨンムン",
+   "zh-Hans": "龙门",
+   "zh-Hant": "龍門"
+  },
+  "용산": {
+   "en": "Yongsan",
+   "ja": "ヨンサン",
+   "zh-Hans": "龙山",
+   "zh-Hant": "龍山"
+  },
+  "우장산": {
+   "en": "Ujangsan",
+   "ja": "ウジャンサン",
+   "zh-Hans": "雨装山",
+   "zh-Hant": "雨裝山"
+  },
+  "운길산": {
+   "en": "Ungilsan",
+   "ja": "ウンギルサン",
+   "zh-Hans": "云吉山",
+   "zh-Hant": "雲吉山"
+  },
+  "운서": {
+   "en": "Unseo",
+   "ja": "ウンソ",
+   "zh-Hans": "云西",
+   "zh-Hant": "雲西"
+  },
+  "운양": {
+   "en": "Unyang",
+   "ja": "ウニャン",
+   "zh-Hans": "云阳",
+   "zh-Hant": "雲陽"
+  },
+  "운연": {
+   "en": "Unyeon",
+   "ja": "雲宴",
+   "zh-Hans": "云宴",
+   "zh-Hant": "雲宴"
+  },
+  "운정": {
+   "en": "Unjeong",
+   "ja": "ウンジョン",
+   "zh-Hans": "云井",
+   "zh-Hant": "雲井"
+  },
+  "운정중앙": {
+   "en": "Unjeongjungang",
+   "ja": "ウンジョンジュンアン",
+   "zh-Hans": "云井中央",
+   "zh-Hant": "雲井中央"
+  },
+  "원당": {
+   "en": "Wondang",
+   "ja": "元堂",
+   "zh-Hans": "元堂",
+   "zh-Hant": "元堂"
+  },
+  "원덕": {
+   "en": "Wondeok",
+   "ja": "ウォンドク",
+   "zh-Hans": "元德",
+   "zh-Hant": "元德"
+  },
+  "원시": {
+   "en": "Wonsi",
+   "ja": "ウォンシ",
+   "zh-Hans": "元时",
+   "zh-Hant": "元時"
+  },
+  "원인재": {
+   "en": "Woninjae",
+   "ja": "ウォニンジェ",
+   "zh-Hans": "源仁斋",
+   "zh-Hant": "源仁齋"
+  },
+  "원종": {
+   "en": "Wonjong",
+   "ja": "ウォンジョン",
+   "zh-Hans": "远宗",
+   "zh-Hant": "遠宗"
+  },
+  "원흥": {
+   "en": "Wonheung",
+   "ja": "ウォンフン",
+   "zh-Hans": "元兴",
+   "zh-Hant": "元興"
+  },
+  "월계": {
+   "en": "Wolgye",
+   "ja": "ウォルゲ",
+   "zh-Hans": "月溪",
+   "zh-Hant": "月溪"
+  },
+  "월곡": {
+   "en": "Wolgok",
+   "ja": "ウォルゴク",
+   "zh-Hans": "月谷",
+   "zh-Hant": "月谷"
+  },
+  "월곶": {
+   "en": "Wolgot",
+   "ja": "ウォルゴッ",
+   "zh-Hans": "月串",
+   "zh-Hant": "月串"
+  },
+  "월드컵경기장": {
+   "en": "World Cup Stadium",
+   "ja": "ワールドカップ・キョンギジャン",
+   "zh-Hans": "世界杯体育场",
+   "zh-Hant": "世界杯體育場"
+  },
+  "월롱": {
+   "en": "Wollong",
+   "ja": "ウォルロン",
+   "zh-Hans": "月笼",
+   "zh-Hant": "月籠"
+  },
+  "을지로3가": {
+   "en": "Euljiro 3(sam)-ga",
+   "ja": "ウルチロサムガ",
+   "zh-Hans": "乙支路三街",
+   "zh-Hant": "乙支路三街"
+  },
+  "을지로4가": {
+   "en": "Euljiro 4(sa)-ga",
+   "ja": "ウルチロサガ",
+   "zh-Hans": "乙支路四街",
+   "zh-Hant": "乙支路四街"
+  },
+  "을지로입구": {
+   "en": "Euljiro 1(il)-ga",
+   "ja": "ウルチロイック",
+   "zh-Hans": "乙支路入口",
+   "zh-Hant": "乙支路入口"
+  },
+  "응봉": {
+   "en": "Eungbong",
+   "ja": "ウンボン",
+   "zh-Hans": "鹰峰",
+   "zh-Hant": "鷹峯"
+  },
+  "응암": {
+   "en": "Eungam",
+   "ja": "ウンアム",
+   "zh-Hans": "鹰岩",
+   "zh-Hant": "鷹巖"
+  },
+  "의왕": {
+   "en": "Uiwang",
+   "ja": "ウィワン",
+   "zh-Hans": "仪王",
+   "zh-Hant": "儀王"
+  },
+  "의정부": {
+   "en": "Uijeongbu",
+   "ja": "ウィジョンブ",
+   "zh-Hans": "议政府",
+   "zh-Hant": "議政府"
+  },
+  "의정부시청": {
+   "en": "Uijeongbu City Hall",
+   "ja": "ウィジョンブシチョン",
+   "zh-Hans": "议政府市厅",
+   "zh-Hant": "議政府市廳"
+  },
+  "의정부중앙": {
+   "en": "Uijeongbu Jung-ang",
+   "ja": "ウィジョンブチュンアン",
+   "zh-Hans": "议政府中央",
+   "zh-Hant": "議政府中央"
+  },
+  "이대": {
+   "en": "Ewha Womans Univ.",
+   "ja": "イデ",
+   "zh-Hans": "梨花女子大学",
+   "zh-Hant": "梨花女子大學"
+  },
+  "이매": {
+   "en": "Imae",
+   "ja": "イメ",
+   "zh-Hans": "二梅",
+   "zh-Hant": "二梅"
+  },
+  "이천": {
+   "en": "Icheon",
+   "ja": "イチョン",
+   "zh-Hans": "利川",
+   "zh-Hant": "利川"
+  },
+  "이촌": {
+   "en": "Ichon",
+   "ja": "イチョン",
+   "zh-Hans": "二村",
+   "zh-Hant": "二村"
+  },
+  "이태원": {
+   "en": "Itaewon",
+   "ja": "イテウォン",
+   "zh-Hans": "梨泰院",
+   "zh-Hant": "梨泰院"
+  },
+  "인덕원": {
+   "en": "Indeogwon",
+   "ja": "インドグォン",
+   "zh-Hans": "仁德院",
+   "zh-Hant": "仁德院"
+  },
+  "인천": {
+   "en": "Incheon",
+   "ja": "インチョン",
+   "zh-Hans": "仁川",
+   "zh-Hant": "仁川"
+  },
+  "인천가좌": {
+   "en": "Incheon Gajwa",
+   "ja": "インチョンカジュア",
+   "zh-Hans": "仁川佳佐",
+   "zh-Hant": "仁川佳佐"
+  },
+  "인천공항1터미널": {
+   "en": "Incheon Int’l Airport Terminal 1",
+   "ja": "仁川国際空港 1ターミナル",
+   "zh-Hans": "仁川国际机场 1号航站楼",
+   "zh-Hant": "仁川國際機場 1號航站樓"
+  },
+  "인천공항2터미널": {
+   "en": "Incheon Int’l Airport Terminal 2",
+   "ja": "仁川国際空港 ２ターミナル",
+   "zh-Hans": "仁川国际机场 2号航站楼",
+   "zh-Hant": "仁川國際機場 2號航站樓"
+  },
+  "인천논현": {
+   "en": "Incheon Nonhyeon",
+   "ja": "インチョンノンヒョン",
+   "zh-Hans": "仁川论岘",
+   "zh-Hant": "仁川論峴"
+  },
+  "인천대공원": {
+   "en": "Incheon Grand Park",
+   "ja": "仁川大公園",
+   "zh-Hans": "仁川大公园",
+   "zh-Hant": "仁川大公園"
+  },
+  "인천대입구": {
+   "en": "Incheon Nat'l Univ.",
+   "ja": "インチョンデイック",
+   "zh-Hans": "仁川大学",
+   "zh-Hant": "仁川大學"
+  },
+  "인천시청": {
+   "en": "Incheon City Hall",
+   "ja": "インチョンシチョン",
+   "zh-Hans": "仁川市厅",
+   "zh-Hant": "仁川市廳"
+  },
+  "인천터미널": {
+   "en": "Incheon Bus Terminal",
+   "ja": "インチョンターミナル",
+   "zh-Hans": "仁川客运站",
+   "zh-Hant": "仁川客運站"
+  },
+  "인하대": {
+   "en": "Inha Univ.",
+   "ja": "インハデ",
+   "zh-Hans": "仁荷大学",
+   "zh-Hant": "仁荷大學"
+  },
+  "일산": {
+   "en": "Ilsan",
+   "ja": "イルサン",
+   "zh-Hans": "一山",
+   "zh-Hant": "一山"
+  },
+  "일원": {
+   "en": "Irwon",
+   "ja": "イルォン",
+   "zh-Hans": "逸院",
+   "zh-Hant": "逸院"
+  },
+  "임학": {
+   "en": "Imhak",
+   "ja": "イムハク",
+   "zh-Hans": "林鹤",
+   "zh-Hant": "林鶴"
+  },
+  "작전": {
+   "en": "Jakjeon",
+   "ja": "チャクチョン",
+   "zh-Hans": "鹊田",
+   "zh-Hant": "鵲田"
+  },
+  "잠실": {
+   "en": "Jamsil",
+   "ja": "チャムシル",
+   "zh-Hans": "蚕室(松坡区厅)",
+   "zh-Hant": "蠶室(松坡區廳)"
+  },
+  "잠실나루": {
+   "en": "Jamsillaru",
+   "ja": "チャムシルナル",
+   "zh-Hans": "蚕室渡口",
+   "zh-Hant": "蠶室渡口"
+  },
+  "잠실새내": {
+   "en": "Jamsilsaenae",
+   "ja": "チャムシルセネ",
+   "zh-Hans": "蚕室新川",
+   "zh-Hant": "蠶室新川"
+  },
+  "잠원": {
+   "en": "Jamwon",
+   "ja": "チャムォン",
+   "zh-Hans": "蚕院",
+   "zh-Hant": "蠶院"
+  },
+  "장기": {
+   "en": "Janggi",
+   "ja": "チャンギ",
+   "zh-Hans": "场基",
+   "zh-Hant": "場基"
+  },
+  "장승배기": {
+   "en": "Jangseungbaegi",
+   "ja": "チャンスンベギ",
+   "zh-Hans": "长丞拜基",
+   "zh-Hant": "長丞拜基"
+  },
+  "장암": {
+   "en": "Jangam",
+   "ja": "チャンアム",
+   "zh-Hans": "长岩",
+   "zh-Hant": "長巖"
+  },
+  "장자호수공원": {
+   "en": "Jangja Lake Park",
+   "ja": "チャンジャホスゴンウォン",
+   "zh-Hans": "长者湖水公园",
+   "zh-Hant": "長者湖水公園"
+  },
+  "장지": {
+   "en": "Jangji",
+   "ja": "チャンジ",
+   "zh-Hans": "长旨",
+   "zh-Hant": "長旨"
+  },
+  "장한평": {
+   "en": "Janghanpyeong",
+   "ja": "チャンハンピョン",
+   "zh-Hans": "长汉坪",
+   "zh-Hant": "長漢坪"
+  },
+  "전곡": {
+   "en": "Jeongok",
+   "ja": "チョンゴク",
+   "zh-Hans": "全谷",
+   "zh-Hant": "全谷"
+  },
+  "전대·에버랜드": {
+   "en": "Jeondae · Everland",
+   "ja": "チョンデ・エバーランド",
+   "zh-Hans": "前垈･爱宝乐园",
+   "zh-Hant": "前垈･愛寶樂園"
+  },
+  "정릉": {
+   "en": "Jeongneung",
+   "ja": "チョンヌン",
+   "zh-Hans": "贞陵",
+   "zh-Hant": "貞陵"
+  },
+  "정발산": {
+   "en": "Jeongbalsan",
+   "ja": "鼎鉢山",
+   "zh-Hans": "鼎钵山",
+   "zh-Hant": "鼎鉢山"
+  },
+  "정부과천청사": {
+   "en": "Government Complex Gwacheon",
+   "ja": "チョンブ・クァチョンチョンサ",
+   "zh-Hans": "政府果川厅舍",
+   "zh-Hant": "政府果川廳舍"
+  },
+  "정왕": {
+   "en": "Jeongwang",
+   "ja": "チョンワン",
+   "zh-Hans": "正往",
+   "zh-Hant": "正往"
+  },
+  "정자": {
+   "en": "Jeongja",
+   "ja": "チョンジャ",
+   "zh-Hans": "亭子",
+   "zh-Hant": "亭子"
+  },
+  "제기동": {
+   "en": "Jegi-dong",
+   "ja": "チェギドン",
+   "zh-Hans": "祭基洞",
+   "zh-Hant": "祭基洞"
+  },
+  "제물포": {
+   "en": "Jemulpo",
+   "ja": "チェムルポ",
+   "zh-Hans": "济物浦",
+   "zh-Hant": "濟物浦"
+  },
+  "종각": {
+   "en": "Jonggak",
+   "ja": "チョンガク",
+   "zh-Hans": "钟阁",
+   "zh-Hant": "鍾閣"
+  },
+  "종로3가": {
+   "en": "Jongno 3(sam)-ga",
+   "ja": "チョンノサムガ",
+   "zh-Hans": "钟路三街",
+   "zh-Hant": "鍾路三街"
+  },
+  "종로5가": {
+   "en": "Jongno 5(o)-ga",
+   "ja": "チョンノオガ",
+   "zh-Hans": "钟路五街",
+   "zh-Hant": "鍾路五街"
+  },
+  "종합운동장": {
+   "en": "Sports Complex",
+   "ja": "チョンハブンドンジャン",
+   "zh-Hans": "综合运动场",
+   "zh-Hant": "綜合運動場"
+  },
+  "종합운동장(잠실)": {
+   "en": "Sports Complex",
+   "ja": "チョンハブンドンジャン",
+   "zh-Hans": "综合运动场",
+   "zh-Hant": "綜合運動場"
+  },
+  "주안": {
+   "en": "Juan",
+   "ja": "チュアン",
+   "zh-Hans": "朱安",
+   "zh-Hant": "朱安"
+  },
+  "주안국가산단": {
+   "en": "Juan National Industrial Complex",
+   "ja": "朱安国家産団",
+   "zh-Hans": "朱安国家产团",
+   "zh-Hant": "朱安國家産團"
+  },
+  "주엽": {
+   "en": "Juyeop",
+   "ja": "注葉",
+   "zh-Hans": "注叶",
+   "zh-Hant": "注葉"
+  },
+  "죽전": {
+   "en": "Jukjeon",
+   "ja": "チュクチョン",
+   "zh-Hans": "竹田",
+   "zh-Hant": "竹田"
+  },
+  "중계": {
+   "en": "Junggye",
+   "ja": "チュンゲ",
+   "zh-Hans": "中溪",
+   "zh-Hant": "中溪"
+  },
+  "중곡": {
+   "en": "Junggok",
+   "ja": "チュンゴク",
+   "zh-Hans": "中谷",
+   "zh-Hant": "中谷"
+  },
+  "중동": {
+   "en": "Jung-dong",
+   "ja": "チュンドン",
+   "zh-Hans": "中洞",
+   "zh-Hant": "中洞"
+  },
+  "중랑": {
+   "en": "Jungnang",
+   "ja": "チュンナン",
+   "zh-Hans": "中浪",
+   "zh-Hant": "中浪"
+  },
+  "중앙": {
+   "en": "Jungang",
+   "ja": "チュンアン",
+   "zh-Hans": "中央",
+   "zh-Hant": "中央"
+  },
+  "중앙보훈병원": {
+   "en": "VHS Medical Center",
+   "ja": "チュンアンボフンビョンウォン",
+   "zh-Hans": "中央报勋医院",
+   "zh-Hant": "中央報勳醫院"
+  },
+  "중화": {
+   "en": "Junghwa",
+   "ja": "チュンファ",
+   "zh-Hans": "中和",
+   "zh-Hant": "中和"
+  },
+  "증미": {
+   "en": "Jeungmi",
+   "ja": "チュンミ",
+   "zh-Hans": "曾米",
+   "zh-Hant": "曾米"
+  },
+  "증산": {
+   "en": "Jeungsan",
+   "ja": "チュンサン",
+   "zh-Hans": "缯山",
+   "zh-Hant": "繒山"
+  },
+  "지석": {
+   "en": "Jiseok",
+   "ja": "チソク",
+   "zh-Hans": "支石",
+   "zh-Hant": "支石"
+  },
+  "지식정보단지": {
+   "en": "BIT Zone",
+   "ja": "チシク・チョンボダンジ",
+   "zh-Hans": "知识信息园区",
+   "zh-Hant": "知識信息園區"
+  },
+  "지축": {
+   "en": "Jichuk",
+   "ja": "チチュク",
+   "zh-Hans": "纸杻",
+   "zh-Hant": "紙杻"
+  },
+  "지평": {
+   "en": "Jipyeong",
+   "ja": "チピョン",
+   "zh-Hans": "砥平",
+   "zh-Hant": "砥平"
+  },
+  "지행": {
+   "en": "Jihaeng",
+   "ja": "チヘン",
+   "zh-Hans": "纸杏",
+   "zh-Hant": "紙杏"
+  },
+  "직산": {
+   "en": "Jiksan",
+   "ja": "チッサン",
+   "zh-Hans": "稷山",
+   "zh-Hant": "稷山"
+  },
+  "진위": {
+   "en": "Jinwi",
+   "ja": "チヌィ",
+   "zh-Hans": "振威",
+   "zh-Hant": "振威"
+  },
+  "진접": {
+   "en": "Jinjeop",
+   "ja": "チンジョプ",
+   "zh-Hans": "榛接",
+   "zh-Hant": "榛接"
+  },
+  "창동": {
+   "en": "Chang-dong",
+   "ja": "チャンドン",
+   "zh-Hans": "仓洞",
+   "zh-Hant": "倉洞"
+  },
+  "창신": {
+   "en": "Changsin",
+   "ja": "チャンシン",
+   "zh-Hans": "昌信",
+   "zh-Hant": "昌信"
+  },
+  "천마산": {
+   "en": "Cheonmasan",
+   "ja": "チョンマサン",
+   "zh-Hans": "天摩山",
+   "zh-Hant": "天摩山"
+  },
+  "천안": {
+   "en": "Cheonan",
+   "ja": "チョナン",
+   "zh-Hans": "天安",
+   "zh-Hant": "天安"
+  },
+  "천왕": {
+   "en": "Cheonwang",
+   "ja": "チョヌァン",
+   "zh-Hans": "天旺",
+   "zh-Hant": "天旺"
+  },
+  "천호": {
+   "en": "Cheonho",
+   "ja": "チョンホ",
+   "zh-Hans": "千户",
+   "zh-Hant": "千戶"
+  },
+  "철산": {
+   "en": "Cheolsan",
+   "ja": "チョルサン",
+   "zh-Hans": "铁山",
+   "zh-Hant": "鐵山"
+  },
+  "청계산입구": {
+   "en": "Cheonggyesan",
+   "ja": "チョンゲサンイック",
+   "zh-Hans": "淸溪山入口",
+   "zh-Hant": "淸溪山入口"
+  },
+  "청구": {
+   "en": "Cheonggu",
+   "ja": "チョング",
+   "zh-Hans": "青丘",
+   "zh-Hant": "青丘"
+  },
+  "청담": {
+   "en": "Cheongdam",
+   "ja": "チョンダム",
+   "zh-Hans": "清潭",
+   "zh-Hant": "清潭"
+  },
+  "청라국제도시": {
+   "en": "Cheongna Int’l City Station",
+   "ja": "チョンナグクチェドシ",
+   "zh-Hans": "靑罗国际城驿",
+   "zh-Hant": "靑羅國際城驛"
+  },
+  "청량리": {
+   "en": "Cheongnyangni",
+   "ja": "チョンニャンニ",
+   "zh-Hans": "清凉里",
+   "zh-Hant": "清涼里"
+  },
+  "청명": {
+   "en": "Cheongmyeong",
+   "ja": "チョンミョン",
+   "zh-Hans": "清明",
+   "zh-Hant": "清明"
+  },
+  "청평": {
+   "en": "Cheongpyeong",
+   "ja": "チョンピョン",
+   "zh-Hans": "淸平",
+   "zh-Hant": "淸平"
+  },
+  "초당": {
+   "en": "Chodang",
+   "ja": "チョダン",
+   "zh-Hans": "草堂",
+   "zh-Hant": "草堂"
+  },
+  "초월": {
+   "en": "Chowol",
+   "ja": "チョウォル",
+   "zh-Hans": "草月",
+   "zh-Hant": "草月"
+  },
+  "초지": {
+   "en": "Choji",
+   "ja": "チョジ",
+   "zh-Hans": "草芝",
+   "zh-Hant": "草芝"
+  },
+  "총신대입구": {
+   "en": "Chongshin Univ.",
+   "ja": "チョンシンデイック",
+   "zh-Hans": "总神大学",
+   "zh-Hant": "總神大學"
+  },
+  "춘의": {
+   "en": "Chunui",
+   "ja": "チュニ",
+   "zh-Hans": "春衣",
+   "zh-Hant": "春衣"
+  },
+  "춘천": {
+   "en": "Chuncheon",
+   "ja": "チュンチョン",
+   "zh-Hans": "春川",
+   "zh-Hant": "春川"
+  },
+  "충무로": {
+   "en": "Chungmuro",
+   "ja": "チュンムロ",
+   "zh-Hans": "忠武路",
+   "zh-Hant": "忠武路"
+  },
+  "충정로": {
+   "en": "Chungjeongno",
+   "ja": "チュンジョンノ",
+   "zh-Hans": "忠正路(京畿大学)",
+   "zh-Hant": "忠正路(京畿大學)"
+  },
+  "캠퍼스타운": {
+   "en": "Campus Town",
+   "ja": "キャンパスタウン",
+   "zh-Hans": "大学城",
+   "zh-Hant": "大學城"
+  },
+  "킨텍스": {
+   "en": "Kintex",
+   "ja": "キンテックス",
+   "zh-Hans": "韩国国际会展中心",
+   "zh-Hant": "韓國國際會展中心"
+  },
+  "탄현": {
+   "en": "Tanhyeon",
+   "ja": "タンヒョン",
+   "zh-Hans": "炭岘",
+   "zh-Hant": "炭峴"
+  },
+  "탑석": {
+   "en": "Tapseok",
+   "ja": "タプソク",
+   "zh-Hans": "塔石",
+   "zh-Hant": "塔石"
+  },
+  "탕정": {
+   "en": "Tangjeong",
+   "ja": "タンジョン",
+   "zh-Hans": "汤井",
+   "zh-Hant": "湯井"
+  },
+  "태릉입구": {
+   "en": "Taereung",
+   "ja": "テルンイック",
+   "zh-Hans": "泰陵",
+   "zh-Hant": "泰陵"
+  },
+  "태평": {
+   "en": "Taepyeong",
+   "ja": "テピョン",
+   "zh-Hans": "太平",
+   "zh-Hant": "太平"
+  },
+  "테크노파크": {
+   "en": "Technopark",
+   "ja": "テクノパーク",
+   "zh-Hans": "科技园",
+   "zh-Hant": "科技園"
+  },
+  "퇴계원": {
+   "en": "Toegyewon",
+   "ja": "トェゲウォン",
+   "zh-Hans": "退溪院",
+   "zh-Hant": "退溪院"
+  },
+  "파주": {
+   "en": "Paju",
+   "ja": "パジュ",
+   "zh-Hans": "坡州",
+   "zh-Hant": "坡州"
+  },
+  "판교": {
+   "en": "Pangyo",
+   "ja": "パンギョ",
+   "zh-Hans": "板桥",
+   "zh-Hant": "板橋"
+  },
+  "팔당": {
+   "en": "Paldang",
+   "ja": "パルタン",
+   "zh-Hans": "八堂",
+   "zh-Hant": "八堂"
+  },
+  "평내호평": {
+   "en": "Pyeongnae Hopyeong",
+   "ja": "ピョンネホピョン",
+   "zh-Hans": "坪内好坪",
+   "zh-Hant": "坪內好坪"
+  },
+  "평촌": {
+   "en": "Pyeongchon",
+   "ja": "ピョンチョン",
+   "zh-Hans": "坪村",
+   "zh-Hant": "坪村"
+  },
+  "평택": {
+   "en": "Pyeongtaek",
+   "ja": "ピョンテク",
+   "zh-Hans": "平泽",
+   "zh-Hant": "平澤"
+  },
+  "평택지제": {
+   "en": "PyeongtaekJije",
+   "ja": "ピョンテクチジェ",
+   "zh-Hans": "平泽芝制",
+   "zh-Hant": "平澤芝制"
+  },
+  "풍무": {
+   "en": "Pungmu",
+   "ja": "プンム",
+   "zh-Hans": "丰舞",
+   "zh-Hant": "豐舞"
+  },
+  "풍산": {
+   "en": "Pungsan",
+   "ja": "プンサン",
+   "zh-Hans": "枫山",
+   "zh-Hant": "楓山"
+  },
+  "하계": {
+   "en": "Hagye",
+   "ja": "ハゲ",
+   "zh-Hans": "下溪",
+   "zh-Hant": "下溪"
+  },
+  "하남검단산": {
+   "en": "Hanam Geomdansan",
+   "ja": "ハナムゴムダンサン",
+   "zh-Hans": "河南黔丹山",
+   "zh-Hant": "河南黔丹山"
+  },
+  "하남시청": {
+   "en": "Hanam City Hall",
+   "ja": "ハナムシチョン",
+   "zh-Hans": "河南市厅",
+   "zh-Hant": "河南市廳"
+  },
+  "하남풍산": {
+   "en": "Hanam Pungsan",
+   "ja": "ハナンプンサン",
+   "zh-Hans": "河南丰山",
+   "zh-Hant": "河南豐山"
+  },
+  "학동": {
+   "en": "Hak-dong",
+   "ja": "ハクトン",
+   "zh-Hans": "鹤洞",
+   "zh-Hant": "鶴洞"
+  },
+  "학여울": {
+   "en": "Hangnyeoul",
+   "ja": "ハンニョウル",
+   "zh-Hans": "鹤滩",
+   "zh-Hant": "鶴灘"
+  },
+  "한강진": {
+   "en": "Hangangjin",
+   "ja": "ハンガンジン",
+   "zh-Hans": "汉江镇",
+   "zh-Hant": "漢江鎮"
+  },
+  "한남": {
+   "en": "Hannam",
+   "ja": "ハンナム",
+   "zh-Hans": "汉南",
+   "zh-Hant": "漢南"
+  },
+  "한대앞": {
+   "en": "Hanyang Univ. at Ansan",
+   "ja": "ハンデアプ",
+   "zh-Hans": "汉阳大学",
+   "zh-Hant": "漢陽大學"
+  },
+  "한성대입구": {
+   "en": "Hansung Univ.",
+   "ja": "ハンソンデイック",
+   "zh-Hans": "汉城大学",
+   "zh-Hant": "漢城大學"
+  },
+  "한성백제": {
+   "en": "Hanseong Baekje",
+   "ja": "ハンソンベクチェ",
+   "zh-Hans": "汉城百济",
+   "zh-Hant": "漢城百濟"
+  },
+  "한양대": {
+   "en": "Hanyang Univ.",
+   "ja": "ハニャンデ",
+   "zh-Hans": "汉阳大学",
+   "zh-Hant": "漢陽大學"
+  },
+  "한티": {
+   "en": "Hanti",
+   "ja": "ハンティ",
+   "zh-Hans": "汉堤",
+   "zh-Hant": "漢堤"
+  },
+  "합정": {
+   "en": "Hapjeong",
+   "ja": "ハプチョン",
+   "zh-Hans": "合井",
+   "zh-Hant": "合井"
+  },
+  "행당": {
+   "en": "Haengdang",
+   "ja": "ヘンダン",
+   "zh-Hans": "杏堂",
+   "zh-Hant": "杏堂"
+  },
+  "행신": {
+   "en": "Haengsin",
+   "ja": "ヘンシン",
+   "zh-Hans": "幸信",
+   "zh-Hant": "幸信"
+  },
+  "혜화": {
+   "en": "Hyehwa",
+   "ja": "ヘファ",
+   "zh-Hans": "惠化",
+   "zh-Hant": "惠化"
+  },
+  "호구포": {
+   "en": "Hogupo",
+   "ja": "ホグポ",
+   "zh-Hans": "虎口浦",
+   "zh-Hant": "虎口浦"
+  },
+  "홍대입구": {
+   "en": "Hongik Univ.",
+   "ja": "ホンデイック",
+   "zh-Hans": "弘益大学",
+   "zh-Hant": "弘益大學"
+  },
+  "홍제": {
+   "en": "Hongje",
+   "ja": "ホンジェ",
+   "zh-Hans": "弘济",
+   "zh-Hant": "弘濟"
+  },
+  "화계": {
+   "en": "Hwagye",
+   "ja": "ファゲ",
+   "zh-Hans": "华溪",
+   "zh-Hant": "華溪"
+  },
+  "화곡": {
+   "en": "Hwagok",
+   "ja": "ファゴク",
+   "zh-Hans": "禾谷",
+   "zh-Hant": "禾谷"
+  },
+  "화랑대": {
+   "en": "Hwarangdae",
+   "ja": "ファランデ",
+   "zh-Hans": "花郞台",
+   "zh-Hant": "花郞臺"
+  },
+  "화서": {
+   "en": "Hwaseo",
+   "ja": "ファソ",
+   "zh-Hans": "华西",
+   "zh-Hant": "華西"
+  },
+  "화정": {
+   "en": "Hwajeong",
+   "ja": "花井",
+   "zh-Hans": "花井",
+   "zh-Hant": "花井"
+  },
+  "회기": {
+   "en": "Hoegi",
+   "ja": "フェギ",
+   "zh-Hans": "回基",
+   "zh-Hant": "回基"
+  },
+  "회룡": {
+   "en": "Hoeryong",
+   "ja": "フェリョン",
+   "zh-Hans": "回龙",
+   "zh-Hant": "回龍"
+  },
+  "회현": {
+   "en": "Hoehyeon",
+   "ja": "フェヒョン",
+   "zh-Hans": "会贤(南大门市场)",
+   "zh-Hant": "會賢(南大門市場)"
+  },
+  "효자": {
+   "en": "hyoja",
+   "ja": "ヒョジャ",
+   "zh-Hans": "孝子",
+   "zh-Hant": "孝子"
+  },
+  "효창공원앞": {
+   "en": "Hyochang park",
+   "ja": "ヒョチャンゴンウォンアプ",
+   "zh-Hans": "孝昌公园",
+   "zh-Hant": "孝昌公園"
+  },
+  "흑석": {
+   "en": "Heukseok",
+   "ja": "フッソク",
+   "zh-Hans": "黑石",
+   "zh-Hant": "黑石"
+  },
+  "흥선": {
+   "en": "Heungseon",
+   "ja": "ホンソン",
+   "zh-Hans": "兴宣",
+   "zh-Hant": "興宣"
+  }
+ },
+ "lines": {
+  "1호선": {
+   "en": "Line 1",
+   "ja": "1号線",
+   "zh-Hans": "1号线",
+   "zh-Hant": "1號線"
+  },
+  "2호선": {
+   "en": "Line 2",
+   "ja": "2号線",
+   "zh-Hans": "2号线",
+   "zh-Hant": "2號線"
+  },
+  "3호선": {
+   "en": "Line 3",
+   "ja": "3号線",
+   "zh-Hans": "3号线",
+   "zh-Hant": "3號線"
+  },
+  "4호선": {
+   "en": "Line 4",
+   "ja": "4号線",
+   "zh-Hans": "4号线",
+   "zh-Hant": "4號線"
+  },
+  "5호선": {
+   "en": "Line 5",
+   "ja": "5号線",
+   "zh-Hans": "5号线",
+   "zh-Hant": "5號線"
+  },
+  "6호선": {
+   "en": "Line 6",
+   "ja": "6号線",
+   "zh-Hans": "6号线",
+   "zh-Hant": "6號線"
+  },
+  "7호선": {
+   "en": "Line 7",
+   "ja": "7号線",
+   "zh-Hans": "7号线",
+   "zh-Hant": "7號線"
+  },
+  "8호선": {
+   "en": "Line 8",
+   "ja": "8号線",
+   "zh-Hans": "8号线",
+   "zh-Hant": "8號線"
+  },
+  "9호선": {
+   "en": "Line 9",
+   "ja": "9号線",
+   "zh-Hans": "9号线",
+   "zh-Hant": "9號線"
+  },
+  "GTX-A": {
+   "en": "GTX-A",
+   "ja": "GTX-A",
+   "zh-Hans": "GTX-A",
+   "zh-Hant": "GTX-A"
+  },
+  "경강선": {
+   "en": "Gyeonggang Line",
+   "ja": "京江線",
+   "zh-Hans": "京江线",
+   "zh-Hant": "京江線"
+  },
+  "경의중앙선": {
+   "en": "Gyeongui–Jungang Line",
+   "ja": "京義・中央線",
+   "zh-Hans": "京义中央线",
+   "zh-Hant": "京義中央線"
+  },
+  "경춘선": {
+   "en": "Gyeongchun Line",
+   "ja": "京春線",
+   "zh-Hans": "京春线",
+   "zh-Hant": "京春線"
+  },
+  "공항철도": {
+   "en": "AREX",
+   "ja": "空港鉄道",
+   "zh-Hans": "机场铁路",
+   "zh-Hant": "機場鐵路"
+  },
+  "김포골드라인": {
+   "en": "Gimpo Goldline",
+   "ja": "金浦ゴールドライン",
+   "zh-Hans": "金浦黄金线",
+   "zh-Hant": "金浦黃金線"
+  },
+  "서해선": {
+   "en": "Seohae Line",
+   "ja": "西海線",
+   "zh-Hans": "西海线",
+   "zh-Hant": "西海線"
+  },
+  "수인분당선": {
+   "en": "Suin–Bundang Line",
+   "ja": "水仁・盆唐線",
+   "zh-Hans": "水仁盆唐线",
+   "zh-Hant": "水仁盆唐線"
+  },
+  "신림선": {
+   "en": "Sillim Line",
+   "ja": "新林線",
+   "zh-Hans": "新林线",
+   "zh-Hant": "新林線"
+  },
+  "신분당선": {
+   "en": "Shinbundang Line",
+   "ja": "新盆唐線",
+   "zh-Hans": "新盆唐线",
+   "zh-Hant": "新盆唐線"
+  },
+  "에버라인선": {
+   "en": "Yongin EverLine",
+   "ja": "龍仁エバーライン",
+   "zh-Hans": "龙仁轻轨",
+   "zh-Hant": "龍仁輕軌"
+  },
+  "우이신설선": {
+   "en": "Ui–Sinseol Line",
+   "ja": "牛耳新設線",
+   "zh-Hans": "牛耳新设线",
+   "zh-Hant": "牛耳新設線"
+  },
+  "의정부선": {
+   "en": "Uijeongbu LRT",
+   "ja": "議政府軽電鉄",
+   "zh-Hans": "议政府轻轨",
+   "zh-Hant": "議政府輕軌"
+  },
+  "인천1호선": {
+   "en": "Incheon Line 1",
+   "ja": "仁川1号線",
+   "zh-Hans": "仁川1号线",
+   "zh-Hant": "仁川1號線"
+  },
+  "인천2호선": {
+   "en": "Incheon Line 2",
+   "ja": "仁川2号線",
+   "zh-Hans": "仁川2号线",
+   "zh-Hant": "仁川2號線"
+  }
+ },
+ "missing": [
+  "서구청",
+  "운동장·송담대",
+  "차량기지임시승강장",
+  "초성리",
+  "화전"
+ ]
+}
