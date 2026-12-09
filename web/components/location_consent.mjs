@@ -1,3 +1,4 @@
+import { legalHref } from "../i18n/index.mjs";
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT } from "../user/location_consent.mjs";
@@ -54,7 +55,7 @@ function LocationConsent({ answer }) {
 				}),
 				/* @__PURE__ */ a("a", {
 					class: "loc-consent-link",
-					href: LOCATION_CONSENT_TERMS,
+					href: legalHref(LOCATION_CONSENT_TERMS),
 					target: "_blank",
 					rel: "noopener noreferrer",
 					children: LOCATION_CONSENT_TEXT.link

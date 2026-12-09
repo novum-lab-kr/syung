@@ -1,4 +1,4 @@
-import { tr } from "../i18n/index.mjs";
+import { legalHref, tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { useEffect as A, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";
@@ -187,7 +187,7 @@ function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen,
 			"aria-labelledby": "accountLegalTitle",
 			children: LEGAL.map(([href, label]) => /* @__PURE__ */ a("a", {
 				class: "menu-item",
-				href,
+				href: legalHref(href),
 				target: "_blank",
 				rel: "noopener",
 				children: [/* @__PURE__ */ a("span", {

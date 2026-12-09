@@ -1,4 +1,4 @@
-import { tr } from "../i18n/index.mjs";
+import { legalHref, tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 var PROVIDERS = {
@@ -33,21 +33,21 @@ var LoginSheetBody = ({ message, children }) => /* @__PURE__ */ a(M, { children:
 	}),
 	/* @__PURE__ */ a("a", {
 		class: "login-privacy",
-		href: "./privacy.html",
+		href: legalHref("./privacy.html"),
 		target: "_blank",
 		rel: "noopener",
 		children: tr("개인정보처리방침")
 	}),
 	/* @__PURE__ */ a("a", {
 		class: "login-privacy",
-		href: "./terms.html",
+		href: legalHref("./terms.html"),
 		target: "_blank",
 		rel: "noopener",
 		children: tr("이용약관")
 	}),
 	/* @__PURE__ */ a("a", {
 		class: "login-privacy",
-		href: "./location-terms.html",
+		href: legalHref("./location-terms.html"),
 		target: "_blank",
 		rel: "noopener",
 		children: tr("위치기반서비스 이용약관")

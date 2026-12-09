@@ -25,6 +25,9 @@ if (typeof document !== "undefined" && document.documentElement) document.docume
 function lang() {
 	return current;
 }
+function legalHref(path) {
+	return `${path}?lang=${current}`;
+}
 function withLang(init = {}) {
 	const { headers } = init;
 	if (headers instanceof Headers) {
@@ -167,4 +170,4 @@ function localizeDom(root) {
 		if (hit) element.setAttribute(name, hit);
 	}
 }
-export { LANGS, lang, lineName, liveText, locale, localizeDom, publicWordsReady, setPublicWords, stationName, towardText, tr, trPieces, withLang };
+export { LANGS, lang, legalHref, lineName, liveText, locale, localizeDom, publicWordsReady, setPublicWords, stationName, towardText, tr, trPieces, withLang };
