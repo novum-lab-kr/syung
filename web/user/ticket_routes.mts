@@ -2,10 +2,11 @@
 // 길 모양 = 탄 노선 + 타고 내린 역(rideSig). 같은 모양은 가장 빠른 것 하나만 남기고, 다른 모양은 웬만하면 다 보인다
 // (한참 느린 길 빼기 · 환승 적게 / 덜 걷기 정렬은 뺐다 — 사용자 결정 2026-10-29). '가장 빠른 길' 태그 길은 늘 남는다.
 // 길찾기("어디로 갈까요?")는 이 거르기를 쓰지 않는다 — 서버(/api/route) 응답 모양도 그대로.
+import { tr } from '../i18n/index.mts';
 import type { Plan } from '../lib/journey-ui.mts';
 import type { SlimRoute } from './tickets_view.tsx';
 
-export const DAYS = ['월', '화', '수', '목', '금', '토', '일'];   // 1(월) … 7(일)
+export const DAYS = [tr('월'), tr('화'), tr('수'), tr('목'), tr('금'), tr('토'), tr('일')];   // 1(월) … 7(일)
 // HTML 글자에 넣을 때 막기
 export const esc = (text:unknown) => String(text).replace(/[&<>"']/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[mark]!);
 
@@ -38,7 +39,7 @@ export function quickestRoute<P extends Shaped>(plans:readonly P[]):P | null {
 // ---- 조건 바꾸기(사용자 결정 2026-10-29 — 마음에 드는 경로가 없을 때): 묶기(usefulRoutes) 뒤 받은 길을 종류로 다시 나눠 보인다(서버를 다시 부르지 않는다) ----
 // 종류: 길찾기 시트의 종류 탭(.jkinds)처럼 서버가 준 kind(subway · bus · mixed · walk)로 나눈다. 섞어 타기 · 걸어가기는 '전체'에만
 export type RouteKind = 'all' | 'subway' | 'bus';
-export const ROUTE_KINDS:readonly (readonly [RouteKind, string])[] = [['all', '전체'], ['subway', '지하철만'], ['bus', '버스만']];
+export const ROUTE_KINDS:readonly (readonly [RouteKind, string])[] = [['all', tr('전체')], ['subway', tr('지하철만')], ['bus', tr('버스만')]];
 type Kinded = Pick<Plan, 'kind'>;
 const fits = (plan:Kinded, kind:RouteKind) => kind === 'all' || plan.kind === kind;
 
@@ -57,7 +58,7 @@ export function routeFilterView(plans:readonly Kinded[], kind:RouteKind):RouteFi
   const name = ROUTE_KINDS.find(([each]) => each === kind)![1];
   return {
     kinds: ROUTE_KINDS.map(([each, label]) => ({kind: each, name: label, count: plans.filter(plan => fits(plan, each)).length, pressed: each === kind})),
-    order, empty: order.length ? '' : `${name} 타는 경로가 없어요`,
+    order, empty: order.length ? '' : tr('{kind} 타는 경로가 없어요', { kind: name }),
   };
 }
 

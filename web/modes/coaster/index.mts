@@ -1,8 +1,9 @@
 // 롤러코스터 모드: 심시티 도시 위 공원(언덕 선로 · 88열차 · 놀이기구 · 1인칭). 다른 것만 적는다 — 설정 키는 4단계 커밋마다 옮겨 온다.
+import { tr } from '../../i18n/index.mts';
 export default {
   id: 'coaster',
   from: 'simcity',
-  label: '롤러코스터',
+  label: tr('롤러코스터'),
   settings: {
     map: { paletteKind: 'park-city', verticalGradient: false },   // 파스텔 공원 색, 건물은 고른 색(고층 · 랜드마크는 심시티 그대로 — 놀이기구는 공원 안, 2026-10-11 행님)
     city: { xray: false, tone: 'coaster', lampPool: null, zoomOutBasic: false },   // zoomOutBasic: 축소하면 기본 지하철은 심시티만(2026-11-27 사용자 답) — 공원에서는 건물을 유리로 안 바꾸고, 차분한 공원 톤(팩 modes.coaster)

@@ -5,6 +5,7 @@
 // 「표 끊고 공유」를 누르면 링크를 만든 바로 뒤 휴대폰 공유 창을 띄우고, 닫으면 같은 승차표 결의 공유 중 표가 남는다(2026-12-09 사용자 C 안 —
 // 카카오톡 · 문자 줄과 링크 글은 뺐다: 공유 창이 다 한다). 공유 창이 막히면(링크를 기다린 사이 누름이 풀림) 조용히 이 표에 머물러 [다시 보내기]로 띄운다.
 // 그리기만 한다 — 상태 · 요청은 ui/ride_share_send.mts(구독), 글 · 출발 도착 셈은 lib/ride-share-send.mts
+import { tr } from '../i18n/index.mts';
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SHARE_ASK, SHARE_COPY_BY_HAND, SHARE_LABEL, SHARE_LOGIN, SHARE_ON_LABEL, SHARE_ON_TICKET, SHARE_TICKET, shareUntil, type ShareRoute } from '../lib/ride-share-send.mts';
@@ -24,7 +25,7 @@ function useShare(sender:RideShareSend):ShareState {
 export function RideShare({ sender, top }:{ sender:RideShareSend; top?:number }) {
   const state = useShare(sender);
   if (!state.shown) return null;
-  const label = state.stage === 'on' ? `${SHARE_LABEL} ${SHARE_ON_LABEL} — 보내기 · 끄기` : SHARE_LABEL;
+  const label = state.stage === 'on' ? `${SHARE_LABEL} ${SHARE_ON_LABEL} — ${tr('보내기 · 끄기')}` : SHARE_LABEL;
   return <button type="button" class={top === undefined ? 'rg-share' : 'rg-share rg-share-map'} style={top === undefined ? undefined : `top:${top}px`} title={label} aria-label={label} onClick={() => sender.press()}>
     {SHARE_ICON}
   </button>;
@@ -33,7 +34,7 @@ export function RideShare({ sender, top }:{ sender:RideShareSend; top?:number })
 // 창 — 정보 화면(.rg-info)은 제 쌓임 맥락이라 단추와 따로 그 밖(카드 옆)에 그린다(열차 바꾸기 확인과 같다)
 export function RideShareSheet({ sender }:{ sender:RideShareSend }) {
   const state = useShare(sender);
-  return state.open ? <ShareTicket sender={sender} state={state} route={state.route ?? { from: '출발', to: '도착' }} /> : null;
+  return state.open ? <ShareTicket sender={sender} state={state} route={state.route ?? { from: tr('출발'), to: tr('도착') }} /> : null;
 }
 
 function ShareTicket({ sender, state, route }:{ sender:RideShareSend; state:ShareState; route:ShareRoute }) {
@@ -64,7 +65,7 @@ function ShareTicket({ sender, state, route }:{ sender:RideShareSend; state:Shar
         {on && state.expiresAt !== null && <p class="rg-ticket-until">{shareUntil(state.expiresAt)}</p>}
         {state.note && <p class="rg-share-note" role="status">{state.note}</p>}
         {/* 공유 창도 복사도 안 될 때만 링크 글(길게 눌러 복사) */}
-        {on && state.url && state.note === SHARE_COPY_BY_HAND && <input class="rg-ticket-url" type="text" readOnly value={state.url} aria-label="공유 링크" onFocus={event => event.currentTarget.select()} />}
+        {on && state.url && state.note === SHARE_COPY_BY_HAND && <input class="rg-ticket-url" type="text" readOnly value={state.url} aria-label={tr('공유 링크')} onFocus={event => event.currentTarget.select()} />}
       </div>
       <div class="rg-ticket-tear" aria-hidden="true" />
       <div class="rg-ticket-do">
@@ -81,7 +82,7 @@ function TicketButtons({ sender, state, first, making }:{ sender:RideShareSend; 
     <button type="button" class="sy-btn sy-btn-secondary" onClick={close}>{SHARE_LOGIN.no}</button>
     <button type="button" class="sy-btn sy-btn-primary" ref={first} onClick={() => sender.login()}>{SHARE_LOGIN.go}</button>
   </>;
-  if (state.stage === 'off') return <button type="button" class="sy-btn sy-btn-primary" ref={first} onClick={close}>확인</button>;
+  if (state.stage === 'off') return <button type="button" class="sy-btn sy-btn-primary" ref={first} onClick={close}>{tr('확인')}</button>;
   if (state.stage === 'on') return <>
     <button type="button" class="sy-btn sy-btn-secondary" onClick={() => void sender.stop()}>{SHARE_ON_TICKET.off}</button>
     <button type="button" class="sy-btn sy-btn-primary" ref={first} onClick={() => void sender.send()}>{SHARE_ON_TICKET.again}</button>

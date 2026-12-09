@@ -5,6 +5,7 @@
 // 출발 시각 바퀴의 칸 속(.tw-col 의 단추 · 스크롤 자리 · on/near · aria-valuetext)은 account.mts 가 바닐라로 그대로 다룬다 — 여기서는 다시 그리지 않는다.
 // 서랍 껍데기 · 쪽(section) 숨기기 · 쪽 이름(aria-label)은 본체 · account.mts 그대로.
 import { render } from 'preact';
+import { tr } from '../i18n/index.mts';
 import { routeSteps, routeTrack } from '../lib/journey-ui.mts';   // 경로 띠: 길찾기 결과와 같은 그림(본체가 이미 받은 파일)
 import type { Plan, TrackLeg } from '../lib/journey-ui.mts';
 // 승차권 · 발권 부품(값과 콜백만 받는다 — 상태 · 누름 전달은 이 파일)
@@ -32,13 +33,13 @@ const todayDay = () => (new Date().getDay() + 6) % 7 + 1;   // 1(월) … 7(일)
 // 출발 시각 글자: '오전' · '8:00'(발권 화면 시각 칸 · 경로 선택 머리말)
 export function timeParts(time:string) {
   const [hour, minute] = (time || '08:00').split(':').map(Number) as [number, number];
-  return { ampm: hour < 12 ? '오전' : '오후', clock: `${hour % 12 || 12}:${String(minute).padStart(2, '0')}` };
+  return { ampm: hour < 12 ? tr('오전') : tr('오후'), clock: `${hour % 12 || 12}:${String(minute).padStart(2, '0')}` };
 }
 // 경로 칸 오른쪽 꺾쇠
 const CHEVRON = '<svg class="tf-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
 export type PlaceKey = 'from' | 'to';
 // 칸마다: [머리 글자, 빈 칸 글자, 이름, 칸 id]
-const PLACE_TEXT = { from: ['출발', '출발지 고르기', '출발지', 'ticketFrom'], to: ['도착', '도착지 고르기', '도착지', 'ticketTo'] } as const;
+const PLACE_TEXT = { from: [tr('출발'), tr('출발지 고르기'), tr('출발지'), 'ticketFrom'], to: [tr('도착'), tr('도착지 고르기'), tr('도착지'), 'ticketTo'] } as const;
 
 interface Handlers {
   ticketFlip(index:number):void; ticketEdit(index:number):void; ticketMap(index:number):void; ticketNew():void;
@@ -94,8 +95,8 @@ function Place({ which }:{ which:PlaceKey }) {
 }
 // 발권 화면의 경로 칸 속(옛 showRoute 의 innerHTML 글자) — 경로 목록과 같이 도착 시각은 빼고 '약 N분'(2026-10-29)
 function routeHTML(route:SlimRoute | null) {
-  if (!route) return `<span class="pk">경로 고르기</span>${CHEVRON}`;
-  return `${routeTrack(route, view.colors, 270)}<span class="pk"><b>약 ${route.minutes}분</b> · 환승 ${route.transfers}</span><u>바꾸기</u>`;
+  if (!route) return `<span class="pk">${tr('경로 고르기')}</span>${CHEVRON}`;
+  return `${routeTrack(route, view.colors, 270)}<span class="pk"><b>${tr('약 {min}분', { min: route.minutes })}</b> · ${tr('환승 {n}', { n: route.transfers })}</span><u>${tr('바꾸기')}</u>`;
 }
 function TicketPage() {
   const { opened } = view, time = timeParts(view.time), draft = { id: view.editingId, name: view.name.trim(), depart: view.time, days: view.days };
@@ -112,7 +113,7 @@ function RoutePage() {
   const filter = view.routeFilter, order = filter ? filter.order : view.plans.map((_plan, index) => index);
   const rows = order.map(index => {
     const plan = view.plans[index]!;
-    return { index, plan, chosen: index === view.chosen, steps: view.stepsOf === plan ? routeSteps(plan.legs, { from: view.from?.name ?? '출발', to: view.to?.name ?? '도착' }, view.colors) : null };
+    return { index, plan, chosen: index === view.chosen, steps: view.stepsOf === plan ? routeSteps(plan.legs, { from: view.from?.name ?? tr('출발'), to: view.to?.name ?? tr('도착') }, view.colors) : null };
   });
   return <RoutePicker when={view.routeWhen} from={view.from?.name} to={view.to?.name} filter={filter} rows={rows} colors={view.colors} message={view.routeMsg} loading={view.routeLoading}
     onKind={kind => call('routeKind')(kind)} onPlan={index => call('plan')(index)} onSteps={plan => set({ stepsOf: view.stepsOf === plan ? null : plan })} onPick={call('planPick')} />;

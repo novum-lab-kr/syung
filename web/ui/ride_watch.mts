@@ -1,6 +1,7 @@
 // 위치 공유 받는 화면(링크 /share/<번호> · 옛 /s/<번호> → share.html 전용 페이지 share_page 가 부른다).
 // 지도는 보여 주지 않는다(2026-12-04 23:55 사용자 · 지도 앱과 떼어 냄 2026-12-08 d1) — 타고 가기 정보 화면(풍경 + 역 목록 + 새싹이 말풍선 · components/ride_card drawRideCard)만 보기 전용으로 그린다.
 // 서버 답(GET /api/ride/share/<번호> · 20초마다)을 lib/ride-share shareCard 로 카드(RideCardView)로 바꾼다. 좌표는 서버가 주지 않는다(D1).
+import { withLang } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';
 import { characterOf, type RideCardView } from '../lib/ride-along.mts';
 import { readShareReply, shareCard, shareDevice, shareEndedView, shareSettled, shareStoreLinks, SHARE_POLL_MS, type ShareReply } from '../lib/ride-share.mts';
@@ -50,7 +51,7 @@ export function createRideWatch({ id, drawRideCard, look, lineColor }:RideWatchD
     if (!id || asking || document.hidden) return;
     asking = true;
     try {
-      const response = await fetch(serverUrl(`./api/ride/share/${encodeURIComponent(id)}`), { cache: 'no-store' });
+      const response = await fetch(serverUrl(`./api/ride/share/${encodeURIComponent(id)}`), withLang({ cache: 'no-store' }));
       const answer = response.ok ? readShareReply(await response.json()) : null;
       failed = !answer;
       if (answer) reply = answer;

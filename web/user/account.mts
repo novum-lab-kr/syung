@@ -16,6 +16,7 @@
 // 데스크톱은 서랍 그대로 옆 지도. 고른 카드의 길을 바로 그리고, 발권 화면을 떠나면(어떤 길로든) 지운다.
 // 로그인 방법이 하나도 설정되지 않았으면(/api/auth/providers 빈 목록 · 실패) 아무것도 보이지 않는다 — 로그인 안 한 화면은 지금과 같다.
 // 본체가 지도를 다 띄운 뒤 import() 로 부른다(첫 화면 코드에 없음).
+import { tr, withLang } from '../i18n/index.mts';
 import {routeTrack} from '../lib/journey-ui.mts';   // 아래 막대의 경로 띠(본체가 이미 받은 파일)
 import type {Plan, TicketDesk, TicketReturn, TicketStart} from '../lib/journey-ui.mts';
 // 승차권 창구 + 로그인 팝업 열기(위치 공유 단추가 로그인 안 했을 때 — ui/ride_share_send askLogin)
@@ -50,9 +51,9 @@ interface MotionData { op:number; markers?:{ tm:number; cm:string; dr:number }[]
 const $ = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
 const CHANGE = {'X-Requested-With': 'syung'};   // 바꾸는 요청에 붙이는 머리말(서버가 확인한다)
 const LOGIN_ERRORS:Record<string, string> = {
-  denied: '로그인을 취소했어요.',
-  provider: '로그인 서비스가 답하지 않아요. 잠시 뒤 다시 해 주세요.',
-  limit: '시도가 너무 많아요. 10분 뒤 다시 해 주세요.',
+  denied: tr('로그인을 취소했어요.'),
+  provider: tr('로그인 서비스가 답하지 않아요. 잠시 뒤 다시 해 주세요.'),
+  limit: tr('시도가 너무 많아요. 10분 뒤 다시 해 주세요.'),
 };
 
 const PHOTO_SIDE = 256, PHOTO_MAX = 150 * 1024;   // 서버 한도(160 KB)보다 조금 작게
@@ -101,12 +102,12 @@ async function shrinkPhoto(file:Blob) {
 const stationOnly = (name:string) => name.replace(/^(.+역)\s+\S*선$/, '$1');
 
 async function getJson<B = unknown>(url:string):Promise<Reply<B>> {
-  const r = await fetch(url, {cache: 'no-store', credentials: 'same-origin'});
+  const r = await fetch(url, withLang({cache: 'no-store', credentials: 'same-origin'}));
   return {status: r.status, body: r.headers.get('content-type')?.includes('json') ? await r.json() : null};
 }
 async function send<B = Changed>(method:string, url:string, body?:unknown):Promise<Reply<B>> {
-  const r = await fetch(url, {method, credentials: 'same-origin', headers: body ? {...CHANGE, 'Content-Type': 'application/json'} : CHANGE,
-    body: body ? JSON.stringify(body) : undefined});
+  const r = await fetch(url, withLang({method, credentials: 'same-origin', headers: body ? {...CHANGE, 'Content-Type': 'application/json'} : CHANGE,
+    body: body ? JSON.stringify(body) : undefined}));
   return {status: r.status, ok: r.ok, body: r.headers.get('content-type')?.includes('json') ? await r.json().catch(() => null) : null};
 }
 
@@ -115,7 +116,7 @@ async function send<B = Changed>(method:string, url:string, body?:unknown):Promi
 function chainHTML(t:Ticket, legs:readonly SlimLeg[]) {
   const rides = legs.filter(l => l.type !== 'walk');
   const names = [stationOnly(t.from.name), ...rides.slice(0, -1).map(l => l.to), stationOnly(t.to.name)];
-  const tag = rides.length > 1 ? `환승 ${rides.length - 1}` : rides.length ? '바로' : '걸어서';
+  const tag = rides.length > 1 ? tr('환승 {n}', { n: rides.length - 1 }) : rides.length ? tr('바로') : tr('걸어서');
   return names.map(n => `<span title="${esc(n)}">${esc(shortName(n!))}</span>`).join('<em>→</em>') + `<small>${tag}</small>`;
 }
 const chains = new Map<string, string>();   // 승차권 번호 + 출발 · 도착 · 물은 시각(다음 탈 날) → 그린 HTML(한 화면에서 다시 안 부름)
@@ -133,13 +134,13 @@ async function fillChain(t:Ticket, put:(html:string)=>void) {
     html = chainHTML(t, plan.legs);
     chains.set(key, html);
   } catch {
-    html = `<span>${esc(shortName(t.from.name))}</span><em>→</em><span>${esc(shortName(t.to.name))}</span><small>길을 찾지 못했어요</small>`;
+    html = `<span>${esc(shortName(t.from.name))}</span><em>→</em><span>${esc(shortName(t.to.name))}</span><small>${tr('길을 찾지 못했어요')}</small>`;
   }
   put(html);
 }
 
 // colors: 노선 이름 → 색(본체) · routeMap: 여정 지도 표시(본체) · myLocation: 본체가 알고 있는 내 위치 [경도, 위도](없으면 null)
-const ROUTE_CHANGED_NOTE = '이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요';
+const ROUTE_CHANGED_NOTE = tr('이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요');
 const TICKET_DRAFT_KEY = 'syung-ticket-draft';   // 승차권 등록 중 로그인하러 다녀오는 동안만(이 탭 sessionStorage)
 const MAP_WAIT_MS = 15000;   // 로그인 복귀: 지도를 이만큼만 기다리고 발권 화면을 연다
 // signedOut: 로그인이 끝났다(로그아웃 · 탈퇴 · 만료로 401) — 본체가 길찾기 · 타고 가기를 전부 비운다(2026-12-03 사용자 「전부 초기화」)
@@ -331,7 +332,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     accountView.set({converting: true});   // 줄이는 동안 [저장] 은 막는다
     let blob:Blob;
     try { blob = await shrinkPhoto(file); } catch {
-      if (mine === choiceSeq && turn === editTurn) { accountView.set({converting: false}); popSay('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.', true); }
+      if (mine === choiceSeq && turn === editTurn) { accountView.set({converting: false}); popSay(tr('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.'), true); }
       return;
     }
     if (mine !== choiceSeq || turn !== editTurn) return;   // 그사이 다른 것을 골랐거나 닫았다 — 늦은 결과는 버린다
@@ -344,7 +345,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     if (saving || accountView.state.converting) return;
     const name = accountView.state.nameValue.trim(), count = nameLength(name), draft = accountView.state.draft;
     const nameChanged = name !== me?.name, avatarChanged = draft.kind !== 'keep';
-    if (nameChanged && (count < 1 || count > NAME_MAX)) { popSay(`닉네임은 1~${NAME_MAX}자예요`, true); $('nameInput').focus(); return; }
+    if (nameChanged && (count < 1 || count > NAME_MAX)) { popSay(tr('닉네임은 1~{max}자예요', { max: NAME_MAX }), true); $('nameInput').focus(); return; }
     if (!nameChanged && !avatarChanged) { closeEdit(); return; }
     busy(true);
     let avatarSaved = false;
@@ -354,25 +355,25 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
       const fail = (r:Reply<Me & Changed>, what:string) => {
         if (r.status === 401) {
           me = null; show();
-          toast(avatarSaved ? '프로필 사진은 바꿨어요. 닉네임은 다시 로그인한 뒤 바꿔 주세요.' : '로그인이 끝났어요. 다시 로그인해 주세요.', true);
+          toast(avatarSaved ? tr('프로필 사진은 바꿨어요. 닉네임은 다시 로그인한 뒤 바꿔 주세요.') : tr('로그인이 끝났어요. 다시 로그인해 주세요.'), true);
           return '';
         }
-        const why = r.body?.error?.message || '잠시 뒤 다시 해 주세요.';
-        return avatarSaved ? `프로필 사진은 바꿨지만 닉네임을 바꾸지 못했어요. ${why}` : `${what}을 바꾸지 못했어요. ${why}`;
+        const why = r.body?.error?.message || tr('잠시 뒤 다시 해 주세요.');
+        return avatarSaved ? tr('프로필 사진은 바꿨지만 닉네임을 바꾸지 못했어요. {why}', { why }) : tr('{what}을 바꾸지 못했어요. {why}', { what, why });
       };
       if (avatarChanged) {
         const blob = draftBlob;
         const r = draft.kind === 'photo' && blob
-          ? await fetch('./api/me/avatar', {method: 'PUT', credentials: 'same-origin', headers: {...CHANGE, 'Content-Type': blob.type}, body: blob})
+          ? await fetch('./api/me/avatar', withLang({method: 'PUT', credentials: 'same-origin', headers: {...CHANGE, 'Content-Type': blob.type}, body: blob}))
             .then(async res => ({status: res.status, ok: res.ok, body: res.headers.get('content-type')?.includes('json') ? await res.json().catch(() => null) : null}) as Reply<Me & Changed>)
           : await (draft.id === 'sprout' ? send<Me & Changed>('DELETE', './api/me/avatar') : send<Me & Changed>('PUT', './api/me/avatar', {character: draft.id}));
-        if (!r.ok) { const why = fail(r, '프로필 사진'); if (why) popSay(why, true); return; }
+        if (!r.ok) { const why = fail(r, tr('프로필 사진')); if (why) popSay(why, true); return; }
         me = r.body; show(); avatarSaved = true;
       }
       if (nameChanged) {
         const r = await send<Me & Changed>('PUT', './api/me/profile', {name});
         if (!r.ok) {
-          const why = fail(r, '닉네임');
+          const why = fail(r, tr('닉네임'));
           if (avatarSaved) { dropPreview(); accountView.set({draft: {kind: 'keep'}}); }   // 사진은 이미 저장됨 — 다시 저장해도 닉네임만 보낸다
           if (why) popSay(why, true);
           return;
@@ -380,10 +381,10 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
         me = r.body; show();
       }
       if (turn === editTurn) closeEdit();
-      toast(avatarChanged && nameChanged ? '프로필을 바꿨어요' : avatarChanged ? '프로필 사진을 바꿨어요' : '닉네임을 바꿨어요');
+      toast(avatarChanged && nameChanged ? tr('프로필을 바꿨어요') : avatarChanged ? tr('프로필 사진을 바꿨어요') : tr('닉네임을 바꿨어요'));
     } catch {
       if (avatarSaved) { dropPreview(); accountView.set({draft: {kind: 'keep'}}); }
-      popSay(avatarSaved ? '프로필 사진은 바꿨지만 닉네임을 바꾸지 못했어요. 연결을 확인해 주세요.' : '바꾸지 못했어요. 연결을 확인해 주세요.', true);
+      popSay(avatarSaved ? tr('프로필 사진은 바꿨지만 닉네임을 바꾸지 못했어요. 연결을 확인해 주세요.') : tr('바꾸지 못했어요. 연결을 확인해 주세요.'), true);
     } finally { busy(false); }
   }
   // ---- 승차권 목록(그리기는 tickets_view.tsx) ----
@@ -433,7 +434,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   }
   // 출발 · 도착 · 시각이 바뀌면 고른 경로는 풀린다(그 경로는 그 조건에서 찾은 것)
   function routeGone() {
-    if (form().route) toast('출발 · 도착 · 시각이 바뀌어서 경로를 다시 골라 주세요', true);
+    if (form().route) toast(tr('출발 · 도착 · 시각이 바뀌어서 경로를 다시 골라 주세요'), true);
     ticketsView.set({route: null, routeNote: ''});
   }
   const sameSpot = (left:Place | null, right:Place | null) => !!left && !!right && left.lat === right.lat && left.lng === right.lng;
@@ -459,10 +460,10 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
       try {
         const {body} = await getJson<{ ok?:boolean; places:FoundPlace[] }>(`./api/place?q=${encodeURIComponent(query)}`);
         if (my !== placeSeq) return;
-        if (!body?.ok) ticketsView.set({placeRows: '검색하지 못했어요', placeHidden: false});
-        else if (!body!.places.length) ticketsView.set({placeRows: '찾는 곳이 없어요', placeHidden: false});
+        if (!body?.ok) ticketsView.set({placeRows: tr('검색하지 못했어요'), placeHidden: false});
+        else if (!body!.places.length) ticketsView.set({placeRows: tr('찾는 곳이 없어요'), placeHidden: false});
         else ticketsView.set({placeRows: body!.places, placeHidden: false});
-      } catch { if (my === placeSeq) ticketsView.set({placeRows: '검색하지 못했어요', placeHidden: false}); }
+      } catch { if (my === placeSeq) ticketsView.set({placeRows: tr('검색하지 못했어요'), placeHidden: false}); }
     }, 300);
   }
   const hereFlag = (which:PlaceKey, here:boolean) => which === 'from' ? {fromHere: here} : {toHere: here};
@@ -507,10 +508,10 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     if (known?.[0] == null && ensureLocation && !(await ensureLocation())) return;   // 위치를 처음 쓰기 전 동의 — 취소면 그 칸만 그대로
     const fix = await currentFix();
     if (token !== hereToken || epoch !== spotEpoch || $('menuTicket').hidden) return;
-    if (!fix) { toast('위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.', true); return; }
+    if (!fix) { toast(tr('위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.'), true); return; }
     clearTimeout(placeTimer); placeSeq++;
     ticketsView.set({placeFor: null, placeQuery: '', placeHidden: true, placeRows: []});
-    setSpot(which, {name: '내 위치', lat: fix.lat, lng: fix.lng}, true);
+    setSpot(which, {name: tr('내 위치'), lat: fix.lat, lng: fix.lng}, true);
     if (which === 'from' && !form().to) $('ticketTo').focus();
   }
   // 출발 시각 휠(사용자와 정한 시안 B): 오전/오후 · 시 · 분(5분 단위)을 돌려 가운데 띠에 맞춘다.
@@ -542,10 +543,10 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   async function findRoutes() {
     lastField = $('ticketRoute');
     const {from, to} = form();
-    if (!from || !to) { toast('출발지 · 도착지를 먼저 골라 주세요', true); $(from ? 'ticketTo' : 'ticketFrom').focus(); return; }
+    if (!from || !to) { toast(tr('출발지 · 도착지를 먼저 골라 주세요'), true); $(from ? 'ticketTo' : 'ticketFrom').focus(); return; }
     const when = nextRide(), time = timeParts(form().time);
     ticketsView.set({routeWhen: {month: when.getMonth() + 1, day: when.getDate(), weekday: DAYS[(when.getDay() + 6) % 7]!, time: `${time.ampm} ${time.clock}`},
-      plans: [], chosen: -1, routeMsg: '경로를 찾고 있어요', routeLoading: true, routeFilter: null, stepsOf: null});   // 길찾기 시트와 같은 글자 · 뼈대 카드
+      plans: [], chosen: -1, routeMsg: tr('경로를 찾고 있어요'), routeLoading: true, routeFilter: null, stepsOf: null});   // 길찾기 시트와 같은 글자 · 뼈대 카드
     previewGone();
     $('routeOpen').click();
     const my = ++routeSeq;
@@ -553,7 +554,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     try {
       const {status, body} = await getJson<RouteAnswer>(routeUrl(from, to, at));
       if (my !== routeSeq) return;
-      if (status !== 200 || !body?.ok || !body.plans?.length) { ticketsView.set({routeMsg: body?.error || '경로를 찾지 못했어요.', routeLoading: false}); return; }
+      if (status !== 200 || !body?.ok || !body.plans?.length) { ticketsView.set({routeMsg: body?.error || tr('경로를 찾지 못했어요.'), routeLoading: false}); return; }
       const plans = usefulRoutes(body.plans!), route = form().route;   // 같은 길 모양은 가장 빠른 것 하나로 묶는다(ticket_routes.mts)
       const mine = route ? plans.findIndex(p => rideSig(p) === rideSig(route)) : -1;
       const fastest = plans.findIndex(p => p.tag === '가장 빠른 길');
@@ -562,7 +563,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
         routeFilter: routeFilterView(plans, routeKind)});
       focusChosen();
       previewPlan();   // 처음 고른 카드의 길을 바로 그린다
-    } catch { if (my === routeSeq) ticketsView.set({routeMsg: '경로를 찾지 못했어요. 연결을 확인해 주세요.', routeLoading: false}); }
+    } catch { if (my === routeSeq) ticketsView.set({routeMsg: tr('경로를 찾지 못했어요. 연결을 확인해 주세요.'), routeLoading: false}); }
   }
   function pickPlan() {
     const plan = form().plans[form().chosen];
@@ -612,8 +613,8 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   // 누름은 높이 바꾸기, 닫지 않는다(닫기는 머리줄 ✕ · ‹ — drop 없음).
   // 데스크톱(오른쪽 서랍)에서는 CSS 가 숨긴다. 높이를 바꾸면 지도에 그린 길을 새 시트 높이만큼 다시 띄운다.
   const routeGrab = document.createElement('button');
-  routeGrab.type = 'button'; routeGrab.className = 'panel-grab'; routeGrab.title = '끌거나 눌러서 높이 바꾸기';
-  routeGrab.setAttribute('aria-label', '경로 목록 높이 바꾸기');
+  routeGrab.type = 'button'; routeGrab.className = 'panel-grab'; routeGrab.title = tr('끌거나 눌러서 높이 바꾸기');
+  routeGrab.setAttribute('aria-label', tr('경로 목록 높이 바꾸기'));
   routePanel.prepend(routeGrab);
   const ROUTE_LOW = .42;
   const routeGrabCtl = bindSheetGrab({
@@ -656,7 +657,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   // ---- 지도에서 보기: 서랍을 닫고 지도에 길 전체, 아래 막대(길찾기 막대와 같은 모양)로 돌아온다 ----
   const mapBar = document.createElement('div');
   mapBar.className = 'jbar'; mapBar.hidden = true;
-  mapBar.innerHTML = '<button type="button" class="jbar-open"></button><button type="button" class="jbar-x" aria-label="닫고 돌아가기" title="닫고 돌아가기"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
+  mapBar.innerHTML = '<button type="button" class="jbar-open"></button><button type="button" class="jbar-x" aria-label="' + tr('닫고 돌아가기') + '" title="' + tr('닫고 돌아가기') + '"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
   document.body.append(mapBar);
   const mapBarOpen = mapBar.querySelector<HTMLElement>('.jbar-open')!;
   let mapShown:{ plan:Plan; back:()=>void } | null = null;
@@ -674,8 +675,8 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     $('settingsClose').click();   // 서랍 닫기(닫기 단추와 같은 길)
     routeMap.show(plan);
     mapShown = {plan, back};
-    mapBarOpen.innerHTML = `<span class="jbar-top"><b><small>약 </small>${plan.minutes}<small>분</small></b><span>‹ ${esc(backTo)}${note ? ` · ${esc(note)}` : ''}</span></span>${routeTrack(plan, colors, 240)}`;
-    mapBarOpen.setAttribute('aria-label', `${backTo} 돌아가기${note ? `. ${note}` : ''}`);
+    mapBarOpen.innerHTML = `<span class="jbar-top"><b><small>${tr('약')} </small>${plan.minutes}<small>${tr('분')}</small></b><span>‹ ${esc(backTo)}${note ? ` · ${esc(note)}` : ''}</span></span>${routeTrack(plan, colors, 240)}`;
+    mapBarOpen.setAttribute('aria-label', `${tr('{place} 돌아가기', { place: backTo })}${note ? `. ${note}` : ''}`);
     mapBar.hidden = false;
     mapBarOpen.focus({preventScroll: true});
   }
@@ -718,19 +719,19 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
       const saved = ticket.route ? rideSig(ticket.route) : null;
       const same = saved === null ? null : quickestRoute(plans.filter(plan => rideSig(plan) === saved));
       const plan = same || quickestRoute(plans);
-      if (!plan) { toast(body?.error || '길을 찾지 못했어요', true); return; }
-      showOnMap(plan, '승차권으로', ticket.route && !same ? '지금은 다른 길이 빨라요' : '', () => {
+      if (!plan) { toast(body?.error || tr('길을 찾지 못했어요'), true); return; }
+      showOnMap(plan, tr('승차권으로'), ticket.route && !same ? tr('지금은 다른 길이 빨라요') : '', () => {
         $('ticketsRow').click();
         $('ticketList').children[index]?.querySelector<HTMLElement>('.tk-map')?.focus({preventScroll: true});
       });
-    } catch { if (my === mapSeq) toast('길을 찾지 못했어요. 연결을 확인해 주세요.', true); }
+    } catch { if (my === mapSeq) toast(tr('길을 찾지 못했어요. 연결을 확인해 주세요.'), true); }
     finally { if (my === mapSeq) ticketsView.set({mapping: -1}); }
   }
 
   let deleteArmed = false, prefillSeq = 0;   // prefillSeq: 길찾기에서 연 발권 화면의 경로 채우기 — 다른 승차권을 열면 늦은 답을 버린다
   function openTicket(t:Ticket | null) {
     prefillSeq++; editing = t || null; deleteArmed = false; lastField = null; routeSeq++; spotEpoch++; clearTimeout(placeTimer); placeSeq++; routeKind = 'all';   // 이전 승차권의 검색 · 위치 · 경로 답은 모두 버린다
-    $('menuTicket').setAttribute('aria-label', t ? '승차권 고치기' : '승차권 발권');
+    $('menuTicket').setAttribute('aria-label', t ? tr('승차권 고치기') : tr('승차권 발권'));
     closeWheel(false);
     ticketsView.set({opened: true, editingId: t?.id, name: t?.name || '', time: t?.depart || '08:00', from: t?.from || null, to: t?.to || null, route: t?.route || null, routeNote: '',
       days: DAYS.map((_, index) => index + 1).filter(day => t ? t.days.includes(day) : false), deleteArmed: false, fromHere: false, toHere: false,
@@ -752,28 +753,28 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
       const plans = status === 200 && body?.plans ? usefulRoutes(body.plans) : [];
       const {route, changed} = routeForTicket(plans, draft.plan);
       if (route) ticketsView.set({route: slimRoute(route), routeNote: changed ? ROUTE_CHANGED_NOTE : ''});
-      else toast('경로를 찾지 못했어요. 경로를 골라 주세요', true);
-    } catch { if (still()) toast('경로를 찾지 못했어요. 연결을 확인해 주세요.', true); }
+      else toast(tr('경로를 찾지 못했어요. 경로를 골라 주세요'), true);
+    } catch { if (still()) toast(tr('경로를 찾지 못했어요. 연결을 확인해 주세요.'), true); }
   }
   async function submitTicket() {
     closeWheel();
     const now = form();
     if (!now.route) return;   // 휠을 접으며 시각이 바뀌어 경로가 풀렸다(토스트로 알림)
     const body = {name: now.name.trim(), from: now.from, to: now.to, depart: now.time, days: now.days, route: now.route};
-    if (!body.from || !body.to) { toast('출발지 · 도착지를 골라 주세요', true); $(body.from ? 'ticketTo' : 'ticketFrom').focus(); return; }
-    if (!body.route) { toast('경로를 골라 주세요', true); $('routeList').scrollIntoView({block: 'nearest'}); return; }
-    if (!body.name) { toast('승차권 이름을 넣어 주세요', true); $('ticketName').focus(); return; }
+    if (!body.from || !body.to) { toast(tr('출발지 · 도착지를 골라 주세요'), true); $(body.from ? 'ticketTo' : 'ticketFrom').focus(); return; }
+    if (!body.route) { toast(tr('경로를 골라 주세요'), true); $('routeList').scrollIntoView({block: 'nearest'}); return; }
+    if (!body.name) { toast(tr('승차권 이름을 넣어 주세요'), true); $('ticketName').focus(); return; }
     ticketsView.set({sending: true});   // 단추를 막고 '발권하는 중…'
     try {
       const r = editing ? await send('PUT', `./api/me/tickets/${(editing as Ticket).id}`, body) : await send('POST', './api/me/tickets', body);
-      if (r.status === 401) { me = null; show(); toast('로그인이 끝났어요. 다시 로그인해 주세요.', true); return; }
-      if (!r.ok) { toast(r.body?.error?.message || '발권하지 못했어요.', true); return; }
+      if (r.status === 401) { me = null; show(); toast(tr('로그인이 끝났어요. 다시 로그인해 주세요.'), true); return; }
+      if (!r.ok) { toast(r.body?.error?.message || tr('발권하지 못했어요.'), true); return; }
       const fixed = !!editing;
       await loadTickets();
       if (ticketFrom) closeToJourney();   // 길찾기에서 왔으면 경로 목록으로
       else $('ticketsRow').click();
-      toast(fixed ? '승차권을 고쳤어요' : '발권했어요');
-    } catch { toast('발권하지 못했어요. 연결을 확인해 주세요.', true); }
+      toast(fixed ? tr('승차권을 고쳤어요') : tr('발권했어요'));
+    } catch { toast(tr('발권하지 못했어요. 연결을 확인해 주세요.'), true); }
     finally { ticketsView.set({sending: false}); }   // 단추는 경로 유무로 다시 열린다
   }
   async function removeTicket() {
@@ -781,11 +782,11 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     if (!deleteArmed) { deleteArmed = true; ticketsView.set({deleteArmed: true}); return; }
     try {
       const r = await send('DELETE', `./api/me/tickets/${editing!.id}`);
-      if (!r.ok && r.status !== 404) { toast('지우지 못했어요.', true); return; }
+      if (!r.ok && r.status !== 404) { toast(tr('지우지 못했어요.'), true); return; }
       await loadTickets();
       $('ticketsRow').click();
-      toast('승차권을 지웠어요');
-    } catch { toast('지우지 못했어요. 연결을 확인해 주세요.', true); }
+      toast(tr('승차권을 지웠어요'));
+    } catch { toast(tr('지우지 못했어요. 연결을 확인해 주세요.'), true); }
   }
   // 승차권 쪽들에서 누른 것(tickets_view.tsx 가 전한다)
   ticketsView.on({
@@ -830,50 +831,50 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     outBusy(id, true);
     try {
       const r = await send('DELETE', `./api/me/sessions/${encodeURIComponent(id)}`);
-      if (r.status === 401) { me = null; show(); toast('로그인이 끝났어요. 다시 로그인해 주세요.', true); return; }
-      if (!r.ok && r.status !== 404) { toast('로그아웃하지 못했어요.', true); return; }
-      toast('그 기기에서 로그아웃했어요');
+      if (r.status === 401) { me = null; show(); toast(tr('로그인이 끝났어요. 다시 로그인해 주세요.'), true); return; }
+      if (!r.ok && r.status !== 404) { toast(tr('로그아웃하지 못했어요.'), true); return; }
+      toast(tr('그 기기에서 로그아웃했어요'));
       loadAccountPage();
-    } catch { toast('로그아웃하지 못했어요. 연결을 확인해 주세요.', true); }
+    } catch { toast(tr('로그아웃하지 못했어요. 연결을 확인해 주세요.'), true); }
     finally { outBusy(id, false); }
   }
   async function logoutOthers() {
     try {
       const r = await send('DELETE', './api/me/sessions?others=1');
-      if (r.status === 401) { me = null; show(); toast('로그인이 끝났어요. 다시 로그인해 주세요.', true); return; }
-      if (!r.ok) { toast('로그아웃하지 못했어요.', true); return; }
-      toast(`다른 기기 ${r.body?.removed ?? 0}대에서 로그아웃했어요`);
+      if (r.status === 401) { me = null; show(); toast(tr('로그인이 끝났어요. 다시 로그인해 주세요.'), true); return; }
+      if (!r.ok) { toast(tr('로그아웃하지 못했어요.'), true); return; }
+      toast(tr('다른 기기 {n}대에서 로그아웃했어요', { n: r.body?.removed ?? 0 }));
       loadAccountPage();
-    } catch { toast('로그아웃하지 못했어요. 연결을 확인해 주세요.', true); }
+    } catch { toast(tr('로그아웃하지 못했어요. 연결을 확인해 주세요.'), true); }
   }
   async function exportData() {
     try {
       const r = await getJson('./api/me/export');
-      if (r.status === 401) { me = null; show(); toast('로그인이 끝났어요. 다시 로그인해 주세요.', true); return; }
-      if (r.status !== 200) { toast('내려받지 못했어요. 잠시 뒤 다시 해 주세요.', true); return; }
+      if (r.status === 401) { me = null; show(); toast(tr('로그인이 끝났어요. 다시 로그인해 주세요.'), true); return; }
+      if (r.status !== 200) { toast(tr('내려받지 못했어요. 잠시 뒤 다시 해 주세요.'), true); return; }
       const now = new Date(), pad = (n:number) => String(n).padStart(2, '0');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(r.body, null, 2)], {type: 'application/json'}));
       a.download = `syung-my-data-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.json`;
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      toast('내 데이터를 내려받았어요');
-    } catch { toast('내려받지 못했어요. 연결을 확인해 주세요.', true); }
+      toast(tr('내 데이터를 내려받았어요'));
+    } catch { toast(tr('내려받지 못했어요. 연결을 확인해 주세요.'), true); }
   }
 
   // ---- 로그아웃 · 탈퇴 ----
   async function logout() {
     try { await send('POST', './api/auth/logout'); } catch { /* 쿠키는 서버가 지운다 */ }
-    me = null; tickets = []; show(); $('menuBack').click(); toast('로그아웃했어요');
+    me = null; tickets = []; show(); $('menuBack').click(); toast(tr('로그아웃했어요'));
   }
   async function deleteMe() {
     if (accountView.state.deleting) return;
     accountView.set({deleting: true});
     try {
       const r = await send('DELETE', './api/me');
-      if (!r.ok && r.status !== 401) { toast('탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요.', true); return; }
-      me = null; tickets = []; accountView.set({confirmOpen: false}); show(); $('menuBack').click(); toast('탈퇴했어요');
-    } catch { toast('탈퇴하지 못했어요. 연결을 확인해 주세요.', true); }
+      if (!r.ok && r.status !== 401) { toast(tr('탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요.'), true); return; }
+      me = null; tickets = []; accountView.set({confirmOpen: false}); show(); $('menuBack').click(); toast(tr('탈퇴했어요'));
+    } catch { toast(tr('탈퇴하지 못했어요. 연결을 확인해 주세요.'), true); }
     finally { accountView.set({deleting: false}); }
   }
   // 내 정보 쪽에서 누른 것(account_view.tsx 가 전한다)
@@ -896,7 +897,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     history.replaceState(null, '', location.pathname + location.search);
     const succeeded = back[1] === 'ok' || back[1] === 'new';
     if (succeeded && me) dispatchEvent(new CustomEvent('syung:login', {detail: me.provider}));   // 방문 통계(lib/analytics.mts — 로그인 방법 이름만 · 회원 식별값 없음)
-    if (!me) openSheet(LOGIN_ERRORS[back[1]!] || '로그인하지 못했어요. 잠시 뒤 다시 해 주세요.', back[1] !== 'denied');
+    if (!me) openSheet(LOGIN_ERRORS[back[1]!] || tr('로그인하지 못했어요. 잠시 뒤 다시 해 주세요.'), back[1] !== 'denied');
     else if (!succeeded) $('settingsButton')?.click();
     // 승차권 등록하러 로그인을 다녀왔다: 하던 발권 화면으로(뒤로 가면 저장해 둔 경로 목록). 실패면 초안을 버린다
     let saved:string | null = null;
@@ -920,7 +921,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     start(draft, search) {
       if (!me) {
         try { sessionStorage.setItem(TICKET_DRAFT_KEY, JSON.stringify({draft, search})); } catch { /* 너무 크거나 막힘: 로그인 뒤 지도 첫 화면 */ }
-        openSheet('로그인하면 승차권을 등록할 수 있어요');
+        openSheet(tr('로그인하면 승차권을 등록할 수 있어요'));
         return;
       }
       setTimeout(() => { openFromJourney(draft, search); });   // 이 누름이 document 까지 올라간 뒤에 연다(본체의 '서랍 밖을 눌렀나' 가 방금 연 서랍을 닫지 않게)

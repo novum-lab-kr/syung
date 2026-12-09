@@ -6,13 +6,15 @@ import {readFileSync} from 'node:fs';
 // .tsx 는 Node 가 못 읽으니 글자로 비교한다: 한쪽만 고치면 여기서 걸린다.
 const read=file=>readFileSync(new URL(`../web/${file}`,import.meta.url),'utf8');
 const html=read('index.html');
+// 컴포넌트의 번역 감싸기(tr — web/i18n)를 벗겨 원문으로: aria-label={tr('…')} → aria-label="…" · {tr('…')} → …
+const plain=src=>src.replace(/=\{tr\('([^'\\]*)'\)\}/g,'="$1"').replace(/\{tr\('([^'\\]*)'\)\}/g,'$1');
 const element=(from,to)=>{const start=html.indexOf(from);assert.ok(start>=0,`index.html 에 ${from} 없음`);return html.slice(start,html.indexOf(to,start)+to.length)};
 
 test('길찾기 단추는 index.html 과 컴포넌트가 같다',()=>{
-  assert.ok(read('components/route_button.tsx').includes(element('<button id="routeButton"','</button>')));
+  assert.ok(plain(read('components/route_button.tsx')).includes(element('<button id="routeButton"','</button>')));
 });
 test('메뉴 단추는 index.html 과 컴포넌트가 같다',()=>{
-  const bar=read('components/top_bar.tsx');
+  const bar=plain(read('components/top_bar.tsx'));
   assert.ok(bar.includes(element('<button id="settingsButton"','</button>')));
   // 머리줄의 줌 표시 · 새로고침 단추는 뺐다(2026-11-26)
   for(const id of ['zoomBadge','refreshButton'])assert.ok(!html.includes(`id="${id}"`)&&!bar.includes(`id="${id}"`),id);

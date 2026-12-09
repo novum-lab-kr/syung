@@ -2,9 +2,17 @@
 // 다른 화면 파일을 import 하지 않는다: 자료 · 만드는 함수는 본체가 넘기고, 바뀌는 값(지금 모드의 선로 live.track · 내 위치)은 live.<이름> 으로 읽고 쓴다. 모두 동기로 등록하고 자료 Promise 는 지금처럼 나중에 채운다.
 
 import type { Feature } from 'geojson';
+import { lang, type Lang } from '../i18n/index.mts';
 import type { AddLayerObject, CircleLayerSpecification, CustomLayerInterface, ExpressionSpecification, FilterSpecification, GeoJSONSource, GeolocateControl, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 // 스타일 식은 maplibre 타입이 정해진 길이의 튜플이라 펼친(...) 단계 목록은 식으로 알려 준다(실행 때 아무것도 안 한다)
 type Expr = ExpressionSpecification;
+
+// 바탕 지도(OpenMapTiles 꼴) 이름 칸: 화면 언어 이름 → (외국어면) 영어 · 로마자 → 원래 이름. 없는 칸은 coalesce 가 건너뛴다
+export function placeNameKeys(code:Lang):string[] {
+  if (code === 'ko') return ['name:ko'];
+  const own = code === 'zh-Hans' || code === 'zh-Hant' ? [`name:${code}`, 'name:zh'] : code === 'en' ? [] : [`name:${code}`];
+  return [...own, 'name:en', 'name:latin'];
+}
 
 // 늦게 정해지는 값(본체가 getter 로 넘긴다)
 interface TransitLive { track:{ kind:string } }
@@ -89,7 +97,7 @@ export function addBasemap({map,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyT
   L({id:'bm-road-major',type:'line',source:'ofm','source-layer':'transportation',filter:['in',['get','class'],['literal',['motorway','trunk','primary','secondary']]],paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],10,.8,14,3,17,9]}});
   // labels: glyphs from OpenFreeMap for Latin; Hangul is drawn with the device's own font (localIdeographFontFamily)
   try{if(!map.getGlyphs?.())map.setGlyphs('https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf')}catch{}
-  const name:Expr=['coalesce',['get','name:ko'],['get','name']],font=['Noto Sans Regular'],halo={'text-halo-color':'rgba(255,255,255,.9)','text-halo-width':1.4};
+  const name:Expr=['coalesce',...placeNameKeys(lang()).map((key):Expr=>['get',key]),['get','name']],font=['Noto Sans Regular'],halo={'text-halo-color':'rgba(255,255,255,.9)','text-halo-width':1.4};
   L({id:'bm-rail',type:'line',source:'ofm','source-layer':'transportation',filter:['==',['get','class'],'rail'],minzoom:12,paint:{'line-color':'#c3cbcf','line-width':1.2,'line-dasharray':[3,2]}});
   // symbols sit under the route lines so map text never covers lines, stations or trains
   const sym=(id:string,layer:string,filter:FilterSpecification|null,minzoom:number,layout:SymbolLayerSpecification['layout'],paint:SymbolLayerSpecification['paint'])=>map.addLayer({id,type:'symbol',source:'ofm','source-layer':layer,...(filter?{filter}:{}),minzoom,layout:{'text-field':name,'text-font':font,...layout},paint:{...halo,...paint}},'routes');

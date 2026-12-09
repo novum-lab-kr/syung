@@ -1,6 +1,7 @@
 // 타고 가기 카드: 카드 자체가 캐릭터의 말풍선(슝 소개 사이트 첫 화면 모양 — 시안 .storybook/ride_along.stories.tsx (라)).
 // 큰 글 한 줄 · 한마디(형광펜, 기다리기 카드만) · 작은 글(또는 「다른 길 찾기 ›」) · ✕, 오른쪽 아래에 캐릭터 온몸(꼬리가 가리킨다).
 // 그리기만 한다 — 글 · 그림 이름은 lib/ride-along.mts, 상태 · 위치 · 카메라는 ui/ride_along.mts
+import { tr, trPieces } from '../i18n/index.mts';
 import { Fragment, render } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { RideCardView, RideDevView, RideFixAct, RideFixView, RideInfoView, RideListView, RideMark, RideSaid, RideSkySpot } from '../lib/ride-along.mts';
@@ -18,9 +19,9 @@ export interface RideCardActions { close():void; detour():void; follow():void; p
 
 // 개발자 회원만(2026-11-11 계획서 D2): 정답 누름 [탔음] [안 탔음] — 기초 버튼(components/button.tsx)과 같은 class(.sy-btn)로 그린다
 // (그 파일을 부르면 첫 화면에 받는 파일이 늘어 모양만 같이 쓴다). 누른 쪽은 주 버튼 모양 · aria-pressed
-const DEV_ANSWERS = [['rode', '탔음'], ['not_rode', '안 탔음']] as const;
+const DEV_ANSWERS = [['rode', tr('탔음')], ['not_rode', tr('안 탔음')]] as const;
 function DevAnswer({ dev, answer }:{ dev:RideDevView; answer?:RideCardActions['answer'] }) {
-  return <div class="rg-dev" role="group" aria-label="개발자 기록 — 탔는지 표시">
+  return <div class="rg-dev" role="group" aria-label={tr('개발자 기록 — 탔는지 표시')}>
     {DEV_ANSWERS.map(([value, label]) => <button key={value} type="button" class={`sy-btn ${dev.answered === value ? 'sy-btn-primary' : 'sy-btn-secondary'}`}
       aria-pressed={dev.answered === value ? 'true' : 'false'} onClick={() => answer?.(value)}>{label}</button>)}
   </div>;
@@ -29,7 +30,7 @@ function DevAnswer({ dev, answer }:{ dev:RideDevView; answer?:RideCardActions['a
 // 바로잡기 창구(2026-11-26 사용자 결정 A+B — 글 · 고르기는 lib/ride-along rideFixView): 슝이 헷갈릴 때 묻는 단추(.sy-btn — DevAnswer 와 같은 까닭으로 모양만) · 늘 보이는 글 링크(「다른 길 찾기 ›」와 같은 .rg-detour)
 function FixAsk({ fix, act }:{ fix:RideFixView; act?:RideCardActions['fix'] }) {
   return <>
-    {fix.buttons.length > 0 && <div class="rg-ask" role="group" aria-label="열차에 탔는지 알려 주기">
+    {fix.buttons.length > 0 && <div class="rg-ask" role="group" aria-label={tr('열차에 탔는지 알려 주기')}>
       {fix.buttons.map(button => <button key={button.act} type="button" class={`sy-btn ${button.main ? 'sy-btn-primary' : 'sy-btn-secondary'}`} onClick={() => act?.(button.act)}>{button.text}</button>)}
     </div>}
     {fix.links.length > 0 && <p class="rg-fix">
@@ -85,7 +86,7 @@ function RideSky({ spot }:{ spot:RideSkySpot }) {
     }).catch(() => { /* 날씨 줄 없이 */ });
     return () => { gone = true; stop(); };
   }, [key]);
-  return sky ? <p class="rg-more rg-more-sky"><SkyArt icon={sky.icon} /><span>지금 {spot.name}엔 {said(sky.said)}{sky.tip && <> <Starred text={sky.tip} /></>}</span></p> : null;
+  return sky ? <p class="rg-more rg-more-sky"><SkyArt icon={sky.icon} /><span>{trPieces('지금 {place}엔 {said}', { place: spot.name }, { said: said(sky.said) })}{sky.tip && <> <Starred text={sky.tip} /></>}</span></p> : null;
 }
 
 export function RideCard({ view, actions, ending = false, setEnding = () => {} }:{ view:RideCardView; actions:RideCardActions; ending?:boolean; setEnding?:(on:boolean) => void }) {
@@ -101,23 +102,23 @@ export function RideCard({ view, actions, ending = false, setEnding = () => {} }
   if (askKey !== seenAsk) { setSeenAsk(askKey); if (askKey) setFolded(false); }
   const sprout = view.flip ? 'rg-sprout flip' : 'rg-sprout', art = `background-image:url("./brand/characters/${view.image}")`;
   if (arrived) return <div class="rg-stack">
-    <RideTalk view={view} actions={actions} close={actions.close} closeLabel="타고 가기 끝내기" />
+    <RideTalk view={view} actions={actions} close={actions.close} closeLabel={tr('타고 가기 끝내기')} />
     <i class={sprout} aria-hidden="true" style={art} />
   </div>;
   const ask = rideEndAsk();
   // 새싹이: 묻는 중이면 물음을 닫고(계속 가기) · 아니면 접기 ↔ 펼치기
   const tapSprout = () => { if (ending) setEnding(false); else setFolded(!folded); };
   return <div class="rg-stack">
-    {!view.following && <button type="button" class="sheet-follow rg-follow" onClick={actions.follow}>다시 따라가기</button>}
+    {!view.following && <button type="button" class="sheet-follow rg-follow" onClick={actions.follow}>{tr('다시 따라가기')}</button>}
     {ending ? <div class="rg-talk rg-talk-ask" role="alertdialog" aria-label={ask.title}>
       <b>{ask.title}</b>
       <div class="rg-ask">
         <button type="button" class="sy-btn sy-btn-primary" onClick={() => setEnding(false)}>{ask.no}</button>
         <button type="button" class="sy-btn sy-btn-secondary" onClick={() => { setEnding(false); actions.close(); }}>{ask.yes}</button>
       </div>
-    </div> : folded ? <button type="button" class="rg-mini" aria-label="말풍선 펼치기" onClick={() => setFolded(false)}>…</button>
-      : <RideTalk view={view} actions={actions} close={() => setFolded(true)} closeLabel="말풍선 접기" />}
-    <button type="button" class={sprout} aria-label={ending ? '계속 가기' : folded ? '말풍선 펼치기' : '말풍선 접기'} style={art} onClick={tapSprout} />
+    </div> : folded ? <button type="button" class="rg-mini" aria-label={tr('말풍선 펼치기')} onClick={() => setFolded(false)}>…</button>
+      : <RideTalk view={view} actions={actions} close={() => setFolded(true)} closeLabel={tr('말풍선 접기')} />}
+    <button type="button" class={sprout} aria-label={ending ? tr('계속 가기') : folded ? tr('말풍선 펼치기') : tr('말풍선 접기')} style={art} onClick={tapSprout} />
   </div>;
 }
 
@@ -127,7 +128,7 @@ function RideTalk({ view, actions, close, closeLabel }:{ view:RideCardView; acti
   return <div class="rg-talk" role="status" aria-live="polite">
     <b>{talk ? said(talk.title) : view.title}</b>
     {view.say && <p class="rg-said"><span class="rg-pen">{view.say}</span></p>}
-    <small>{view.detour ? <a href="#" class="rg-detour" onClick={event => { event.preventDefault(); actions.detour(); }}>다른 길 찾기 ›</a> : talk ? said(talk.sub) : view.sub}</small>
+    <small>{view.detour ? <a href="#" class="rg-detour" onClick={event => { event.preventDefault(); actions.detour(); }}>{tr('다른 길 찾기 ›')}</a> : talk ? said(talk.sub) : view.sub}</small>
     {talk?.todo && <p class="rg-more">{said(talk.todo)}</p>}
     {info?.sky && <RideSky spot={info.sky} />}
     {view.fix && <FixAsk fix={view.fix} act={actions.fix} />}
@@ -230,7 +231,7 @@ function TrainMark({ mark, color, pick, order = 0, count = 1, step = LIST_ROW_PX
   if (mark.mine || !mark.id || !pick) return <i class={`rg-train ${size}${mark.bus ? ' bus' : ''}`} style={mark.slide ? `--rg-slide:${mark.slide.toFixed(3)};--rg-step:${step}px` : undefined} aria-hidden="true">{art}</i>;
   // 다른 열차도 역 사이 간 몫만큼(--rg-slide × --rg-step — 옆 줄 역 점까지 거리 · 2026-11-26 사용자 「다 움직여」) · 쌓임 간격은 --rg-shift
   const id = mark.id, shift = (order - (count - 1) / 2) * STACK_PX, vars = [shift ? `--rg-shift:${shift}px` : '', mark.slide ? `--rg-slide:${mark.slide.toFixed(3)};--rg-step:${step}px` : ''].filter(Boolean).join(';');
-  return <button type="button" class={`rg-train ${size}${count > 1 ? ' stacked' : ''}`} style={vars || undefined} aria-label={`${mark.name ?? '이 열차'} — 탄 열차로 바꾸기`} onClick={() => pick({...mark, id})}>{art}</button>;
+  return <button type="button" class={`rg-train ${size}${count > 1 ? ' stacked' : ''}`} style={vars || undefined} aria-label={tr('{train} — 탄 열차로 바꾸기', { train: mark.name ?? tr('이 열차') })} onClick={() => pick({...mark, id})}>{art}</button>;
 }
 function RideList({ list, pick }:{ list:RideListView; pick?:(mark:RideMark) => void }) {
   const box = useRef<HTMLDivElement>(null), touching = useRef(false), waiting = useRef(false), opened = useRef(false);
@@ -287,12 +288,12 @@ function RideList({ list, pick }:{ list:RideListView; pick?:(mark:RideMark) => v
         // 갈아타기 줄은 점선만(글 없음 · 2026-11-26 사용자) — 걷는 중만 배지(위치 공유 받는 화면은 note 글 · 새싹이도 이 줄에)
         if (row.kind === 'gap') return <li class={`gap${pastClass(order)}`} style={cutStyle(order).slice(1) || undefined}>{order === walkGap && <>
           {list.me && <i class={list.me.flip ? 'rg-list-me flip' : 'rg-list-me'} aria-hidden="true" style={`background-image:url("./brand/characters/${list.me.image}")`} />}
-          <span><em>{list.note ?? '환승구간 걷는 중'}</em></span>
+          <span><em>{list.note ?? tr('환승구간 걷는 중')}</em></span>
         </>}</li>;
         if (row.kind === 'leg') return <li class={`leg${pastClass(order)}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}${cutStyle(order)}`}><b>{row.text}</b></li>;
         const now = order === focus, marks = row.marks ?? [], others = marks.filter(mark => !mark.mine);
-        let note = order === 0 ? '여기서 탔어요' : '지금 여기예요';
-        if (list.ahead) note = '다음은 여기예요';
+        let note = order === 0 ? tr('여기서 탔어요') : tr('지금 여기예요');
+        if (list.ahead) note = tr('다음은 여기예요');
         if (list.note) note = list.note;
         const tag = row.tag ?? (row.off ? rideOffText(list.rows, order) : null);
         return <li class={`stop${now ? ' now' : ''}${pastClass(order)}${row.edge ? ` ${row.edge}` : ''}${marks.length ? ' marked' : ''}${tail ? ' tail' : ''}`} style={`--rg-line:${row.color}${cutStyle(order)}`} aria-current={now ? 'step' : undefined}>
@@ -366,7 +367,7 @@ function RideInfo({ info, pick, end }:{ info:RideInfoView; pick?:(mark:RideMark)
     void import('../lib/ride_info_motion.mts').then(motion => { if (!gone && box.current) stop = motion.startRideMotion(box.current); }).catch(() => { /* 풍경 없이 역 목록만 */ });
     return () => { gone = true; stop?.(); };
   }, []);
-  return <section class="rg-info" aria-label="타고 가는 곳">
+  return <section class="rg-info" aria-label={tr('타고 가는 곳')}>
     <div class="rg-info-view" aria-hidden="true"><div class="rg-info-scene" ref={box}></div></div>
     <i class="rg-platform" aria-hidden="true" dangerouslySetInnerHTML={{ __html: platformArt() }} />
     <RideList list={info.list} pick={pick} />

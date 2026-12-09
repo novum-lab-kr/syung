@@ -3,11 +3,12 @@
 // 내 위치는 그 종족 일꾼. 유닛 모양은 unit_shapes.mts(Codex 시안). 사람 · 차 · 하늘 유닛은 다음 단계(행님 2026-10-22).
 // city.zoomOutBasic: 축소하면 기본 지하철은 심시티만(2026-11-27 사용자 답 '심시티만') — 심시티에서 물려받은 참을 끈다
 import { TERRAN_DELTA, ZERG_DELTA, PROTOSS_DELTA } from './style.mts';
+import { tr } from '../../i18n/index.mts';
 
 export const TERRAN = {
   id: 'terran',
   from: 'simcity',
-  label: '테란',
+  label: tr('테란'),
   settings: {
     city: { zoomOutBasic: false, pack: TERRAN_DELTA, life: { units: { people: ['marine', 'marine', 'firebat', 'medic', 'ghost'], cars: ['vulture', 'goliath'] } } },   // 강철 기지, 사람 · 차 대신 보병 · 벌처 · 골리앗
     trains: { look: 'units', units: { lead: 'dropship', rest: 'dropship' } },   // 드랍십 편대(2026-10-22 행님: 지하철은 수송선)
@@ -19,7 +20,7 @@ export const TERRAN = {
 export const ZERG = {
   id: 'zerg',
   from: 'simcity',
-  label: '저그',
+  label: tr('저그'),
   settings: {
     city: { zoomOutBasic: false, pack: ZERG_DELTA, groundTexture: true, life: { units: { people: ['zergling', 'zergling', 'hydralisk'], cars: ['lurker', 'defiler'] } } },   // 황무지 흙 위 크립 건물, 사람 · 차 대신 저글링 · 히드라 · 러커 · 디파일러
     trains: { look: 'units', units: { lead: 'overlord', rest: 'overlord' } },   // 오버로드 떼
@@ -31,7 +32,7 @@ export const ZERG = {
 export const PROTOSS = {
   id: 'protoss',
   from: 'simcity',
-  label: '프로토스',
+  label: tr('프로토스'),
   settings: {
     city: { zoomOutBasic: false, pack: PROTOSS_DELTA, life: { units: { people: ['zealot', 'zealot', 'highTemplar', 'darkTemplar'], cars: ['dragoon', 'archon'] } } },   // 사막 위 금빛 건물, 사람 · 차 대신 질럿 · 템플러 · 드라군 · 아콘(리버는 버스라 차에서 뺌 — 행님 2026-10-22: 겹친다)
     trains: { look: 'units', units: { lead: 'shuttle', rest: 'shuttle' } },   // 셔틀 편대

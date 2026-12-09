@@ -2,6 +2,7 @@
 // 응답 모양은 서버 server/services/course.py `_build` 그대로(계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←2 계약).
 // 셈만 둔다 — 그리기는 components/station_sheet.tsx `Course`(Node 시험이 .tsx 를 못 읽어서 나눔).
 
+import { tr } from '../i18n/index.mts';
 export type CourseKind = 'event' | 'sight' | 'culture' | 'cafe' | 'food';
 // image: 행사 썸네일 주소(culturalEventInfo MAIN_IMG · 없으면 "") — 서버가 추가하는 칸이라 아직 없을 수 있다
 export interface CourseEvent { venue:string; date:string; free:boolean; fee:string; image?:string }
@@ -20,7 +21,7 @@ export interface CoursePlaceView { name:string; kind:string; walk:string; event:
 // 출처(attribution)는 응답에 있지만 칸에는 안 쓴다 — 메뉴 「데이터 출처」에 모음(2026-11-29 ←7). 상권(area)도 응답에는 있지만 화면에 안 쓴다(2026-11-29 사용자 「상권 줄은 빼줘」)
 export interface CourseView { places:CoursePlaceView[] }
 
-const KIND_LABEL:Record<CourseKind, string> = { event: '행사', sight: '명소', culture: '문화시설', cafe: '카페', food: '음식점' };
+const KIND_LABEL:Record<CourseKind, string> = { event: tr('행사'), sight: tr('명소'), culture: tr('문화시설'), cafe: tr('카페'), food: tr('음식점') };
 const MAX_PLACES = 3;
 
 // 바깥 링크는 http(s) 주소만 연다(서버도 거르지만 한 번 더 — javascript: 같은 것은 빈 글자)
@@ -36,7 +37,7 @@ function kindText(place:CoursePlace):string {
 }
 
 function feeText(event:CourseEvent):string {
-  if (event.free) return '무료';
+  if (event.free) return tr('무료');
   return event.fee;
 }
 
@@ -52,7 +53,7 @@ export function courseView(body:CourseResponse | null):CourseView | null {
   const places = body.places.filter(place => place.kind === 'event' && place.name.trim()).slice(0, MAX_PLACES).map(place => ({
     name: place.name.trim(),
     kind: kindText(place),
-    walk: place.walkMin ? `걸어서 ${place.walkMin}분` : '',
+    walk: place.walkMin ? tr('걸어서 {n}분', { n: place.walkMin }) : '',
     event: eventText(place.event),
     link: safeLink(place.link),
     image: safeLink(place.event?.image ?? ''),

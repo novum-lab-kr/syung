@@ -2,6 +2,7 @@
 // 새싹이가 뛰어내려 도착 자리에 착지 → 빈 열차는 다시 달려 화면 밖으로 · 머리 위 「도착!」. 지도 속 도착 자리에 붙어 지도와 같이 움직인다(상자 · 막 없음).
 // 닫기: ✕ 없음 — 도착 뒤 지도 아무 데나 누르면(연기 도중이어도) 닫는다(길찾기를 다 끝낸다 · 12차 사용자). 키보드는 Esc
 // 다 읽는 글(도착 역 · 시간)은 화면 읽기 프로그램용 이름표로만. 움직임 장면은 lib/arrival_motion.mts(도착할 때만 받는다)
+import { tr } from '../i18n/index.mts';
 import { useEffect, useRef } from 'preact/hooks';
 import type { RideArrivalParts } from '../lib/ride-along.mts';
 import type { ArrivalScene } from '../lib/arrival_motion.mts';
@@ -71,8 +72,8 @@ export function MapArrival({ map, at, arrival, onClose, onError, onPlayed, hideM
   const anchor = useAnchor(map, at), box = useMotion('char-ride', onError, onPlayed);
   useEffect(() => { hideMe?.(true); return () => hideMe?.(false); }, [hideMe]);
   useTapClose(map, onClose);
-  return <div ref={anchor} class="ra ram rac" role="status" aria-live="polite" aria-label={`${arrival.to} 슝 도착 · ${arrival.time} 도착 · ${arrival.took}분 걸렸어요 · 지도를 누르면 길찾기를 끝내요`}>
+  return <div ref={anchor} class="ra ram rac" role="status" aria-live="polite" aria-label={tr('{place} 슝 도착 · {time} 도착 · {took}분 걸렸어요 · 지도를 누르면 길찾기를 끝내요', { place: arrival.to, time: arrival.time, took: arrival.took })}>
     <span ref={box} class="ral-scene rac-scene rac-ride" aria-hidden="true" />
-    <span class="rac-say" aria-hidden="true">도착!</span>
+    <span class="rac-say" aria-hidden="true">{tr('도착!')}</span>
   </div>;
 }

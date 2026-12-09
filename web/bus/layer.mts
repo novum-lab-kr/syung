@@ -1,5 +1,6 @@
 // Seoul bus map contract v1: /data/bus/{routes,stops}.json and /api/bus/live.
 // Selected routes sit below the subway. Buses and BUS posts share the train WebGL overlay.
+import { liveText, locale, tr, trPieces } from '../i18n/index.mts';
 import {buildBusPath, busPointAt, busPathSlice, busPathPasses, snapBusToPath, nextBusMotion, retimeBusMotion, busLeadDistance, busPaceLead, busKstHour, busMotionDistance,
   validCoordinate, intersects, contains} from './motion.mts';
 import {BusRenderer, busMercator, projectBusPoint, busModelScale, busPostScale, busStopGrowFrom} from './mesh.mts';
@@ -104,14 +105,14 @@ export const BUS_ROAD_LINE = {from: 14, to: 15};
 const lodOpacity:ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], BUS_ROAD_LINE.from, 1, BUS_ROAD_LINE.to, ['match', ['get', 'lod'], 'plan', 0, 1]];
 const JOURNEY_APPROACH_M = 5000;   // 길찾기: 탈 곳까지 이만큼(선 따라) 안에서 오는 버스만 — 열차의 앞길 8정거장과 비슷하게(10~15분)
 export const BUS_TYPES:Record<string, { name:string; light:string; dark:string }> = {
-  trunk: {name: '간선', light: '#3567C8', dark: '#7FAAFF'},
-  branch: {name: '지선', light: '#328044', dark: '#7AC98C'},
-  express: {name: '광역', light: '#C74744', dark: '#FA9991'},
-  circular: {name: '순환', light: '#916900', dark: '#E8C455'},
-  night: {name: '심야', light: '#3567C8', dark: '#7FAAFF'},
-  airport: {name: '공항', light: '#63747B', dark: '#A4B5BB'},
-  village: {name: '마을', light: '#328044', dark: '#7AC98C'},
-  other: {name: '버스', light: '#63747B', dark: '#A4B5BB'},
+  trunk: {name: tr('간선'), light: '#3567C8', dark: '#7FAAFF'},
+  branch: {name: tr('지선'), light: '#328044', dark: '#7AC98C'},
+  express: {name: tr('광역'), light: '#C74744', dark: '#FA9991'},
+  circular: {name: tr('순환'), light: '#916900', dark: '#E8C455'},
+  night: {name: tr('심야'), light: '#3567C8', dark: '#7FAAFF'},
+  airport: {name: tr('공항'), light: '#63747B', dark: '#A4B5BB'},
+  village: {name: tr('마을'), light: '#328044', dark: '#7AC98C'},
+  other: {name: tr('버스'), light: '#63747B', dark: '#A4B5BB'},
 };
 const SOURCE_ROUTES = 'bus-routes';
 const LAYERS = ['bus-route-casing','bus-route-road','bus-route-approx','bus-route-stop'] as const;
@@ -144,6 +145,23 @@ export function arrivalParts(bus:ArrivalBus | null | undefined) {
     .replace(/^(\d+)분(\d+초)?\s*후$/, '$1분 후').replace(/^\d+초\s*후$/, '곧 도착') || '도착 정보 없음';
   return {when, detail: [where?.[1], last && '막차'].filter(Boolean).join(' · ')};
 }
+// 화면에 쓸 글: arrivalParts 는 서울시 한국어 원문을 다듬은 것(셈 · 견주기용)이라 보일 때만 지금 언어로 바꾼다. 모르는 서울시 글(출발대기 등)은 그대로
+export function shownWhen(when:string):string {
+  const minutes = when.match(/^(\d+)분 후$/);
+  if (minutes) return tr('{n}분 후', { n: minutes[1]! });
+  if (when === '곧 도착') return tr('곧 도착');
+  if (when === '도착 정보 없음') return tr('도착 정보 없음');
+  if (when === '운행종료') return tr('운행종료');
+  return liveText(when);   // 출발대기 등 공공 자료 글 표(i18n/live) — 없으면 한국어 그대로
+}
+function shownDetail(detail:string):string {
+  return detail.split(' · ').map(part => { const order = part.match(/^(\d+)번째 전$/); return order ? tr('{n}번째 전', { n: order[1]! }) : part === '막차' ? tr('막차') : bracketWord(part); }).join(' · ');
+}
+// 「[차고지출발]」 처럼 괄호째 표에 있는 글(arrivalParts 가 괄호를 뗀다) — 없으면 그대로
+function bracketWord(part:string):string {
+  const word = liveText(`[${part}]`);
+  return word === `[${part}]` ? part : word;
+}
 // 가마꾼의 걸음 위상(0..1): 버스마다 고정, 한 줄로 달리는 가마들이 발을 맞추지 않게
 function stepPhase(id:unknown) { let h = 2166136261; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; }
 // 곧 오는 순서: 곧 도착(그 안에서는 남은 초), 남은 초, 출발 · 회차 대기, 운행 종료 · 정보 없음은 맨 뒤
@@ -158,7 +176,8 @@ const isEnded = (row:ArrivalRow | null | undefined) => /운행종료/.test(Strin
 // 남은 초 → '7분 12초' · '48초' · '도착 중'(0이 되면 새 정보가 올 때까지)
 export function countdownText(seconds:number) {
   const s = Math.max(0, Math.round(seconds));
-  return s <= 0 ? '도착 중' : s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`;
+  if (s <= 0) return tr('도착 중');
+  return s < 60 ? tr('{s}초', { s }) : tr('{m}분 {s}초', { m: Math.floor(s / 60), s: String(s % 60).padStart(2, '0') });
 }
 const rgb = (hex:string) => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)/255);
 // 정류장의 버스 종류: 지나는 노선이 가장 많은 종류(같으면 BUS_TYPES 차례 — 간선 먼저). 조선 모드 청사초롱의 비단 색
@@ -177,7 +196,7 @@ export function prepareBusData(routes:{ schemaVersion?:number; routes:RawRoute[]
   const stopById = new Map<string, BusStop>(), routeById = new Map<string, BusRoute>(), routesByStop = new Map<string, BusRoute[]>();
   for (const stop of stops.stops) {
     if (typeof stop.id !== 'string' || !validCoordinate([stop.lng, stop.lat])) continue;
-    stopById.set(stop.id, {...stop, name: String(stop.name || '이름 없는 정류장')} as BusStop);
+    stopById.set(stop.id, {...stop, name: String(stop.name || tr('이름 없는 정류장'))} as BusStop);
   }
   for (const raw of routes.routes) {
     if (typeof raw.id !== 'string' || !Array.isArray(raw.path) || raw.path.length < 2 || !raw.path.every(validCoordinate)) continue;
@@ -522,7 +541,7 @@ class BusLayer {
       this.journeyIds=journeyBusRouteIds(this.data,this.journeyLegs);
       this.renderCheck(); this.refreshView();
     } catch (error) {
-      if (!controller.signal.aborted) { this.loading = false; this.status = '버스 노선을 불러오지 못했어요 · 새로고침해 주세요'; this.updateStatus(); }
+      if (!controller.signal.aborted) { this.loading = false; this.status = tr('버스 노선을 불러오지 못했어요 · 새로고침해 주세요'); this.updateStatus(); }
     } finally { if (this.staticController === controller) this.staticController = null; }
   }
 
@@ -1099,7 +1118,7 @@ class BusLayer {
     if (!this.selectedRoute || this.selection?.kind !== 'stop') return;
     if (what === 'follow') {
       // 곧 올 버스가 지금 없으면(막 지나감 · 위치가 아직 안 옴) 노선을 다시 맞추지 않고 그 자리에서 알린다 — 아무 일도 안 일어나 여러 번 눌러야 하는 것처럼 보였다(2026-10-20 덕배)
-      if (!this.approachingBus(this.data!.routeById.get(this.selectedRoute), this.selection.id)) { this.followNote('곧 올 버스 위치가 아직 없어요'); this.renderFollowUI(); return; }
+      if (!this.approachingBus(this.data!.routeById.get(this.selectedRoute), this.selection.id)) { this.followNote(tr('곧 올 버스 위치가 아직 없어요')); this.renderFollowUI(); return; }
       this.stopRoute(this.selectedRoute); return;
     }
     if (what === 'route') { this.stopView = 'route'; this.onFollow(null); this.renderFollowUI(); this.onRouteSelect(this.selectedLeg(), {fit: true}); this.refreshDetail(); return; }
@@ -1137,41 +1156,41 @@ class BusLayer {
     const ahead = target ? stops.filter(s => s.distance > d! + 15 && s.distance <= target.distance) : [];
     const row = this.arrivals?.stopId === stop.id ? this.arrivals.rows?.find(r => r.routeId === route.id) : null, first = row?.buses?.[0];
     const secs = first?.etaAt ? (first.etaAt - Date.now()) / 1000 : null;
-    const eta = isSoon(row) || (secs != null && secs <= 45) ? '곧 도착' : secs != null ? `약 ${Math.max(1, Math.ceil(secs / 60))}분` : first ? arrivalParts(first).when : '';
+    const eta = isSoon(row) || (secs != null && secs <= 45) ? tr('곧 도착') : secs != null ? tr('약 {min}분', { min: Math.max(1, Math.ceil(secs / 60)) }) : first ? shownWhen(arrivalParts(first).when) : '';
     const age = bus?.observed != null ? Math.max(0, Math.round((Date.now() - bus.observed) / 1000)) : null;
     const set = (key:'summary' | 'details' | 'controls', html:string) => { if (this.followKeys[key] !== html) { this.followKeys[key] = html; parts[key].innerHTML = html; } };   // 바뀐 칸만(버튼 포커스가 1초마다 날아가지 않게)
     const open = !!this.followExpanded, whole = this.stopView === 'route';
     // 펼침: 둘째 줄 오른쪽 '자세히' 칩(덕배가 고른 Codex 시안 03 — 시간 옆 ⌄ 는 작고 시간에 붙어 보였다)
     const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
     // 노선 전체 칸은 글자 없이 화살표만, 칸 오른쪽 위에(행님 2026-10-20)
-    const more = `<button type="button" class="bfu-more${whole ? ' icon' : ''}" data-bfu-more aria-expanded="${open}" aria-label="${text(route.name)}번 방면 · 다음 정류장 · 위치 자료 ${open ? '접기' : '펼치기'}">${whole ? '' : `<span>${open ? '접기' : '자세히'}</span>`}${chev}</button>`;
-    const ends = route.start && route.end ? `${text(route.start)} ↔ ${text(route.end)}` : '노선 전체';
+    const more = `<button type="button" class="bfu-more${whole ? ' icon' : ''}" data-bfu-more aria-expanded="${open}" aria-label="${text(tr('{line}번 방면 · 다음 정류장 · 위치 자료', { line: route.name }))} ${open ? tr('접기') : tr('펼치기')}">${whole ? '' : `<span>${open ? tr('접기') : tr('자세히')}</span>`}${chev}</button>`;
+    const ends = route.start && route.end ? `${text(route.start)} ↔ ${text(route.end)}` : tr('노선 전체');
     set('summary', whole
       // 노선 전체(덕배가 고른 Codex 노선 시안 01 '노선의 양 끝'): 이 노선이 어디서 어디까지인지 + 내 정류장 도착
       ? `<div class="bfu-line">${routeBadge(route)}<b class="bfu-stop">${ends}</b>${more}</div>` +
-        `<div class="bfu-line2"><span class="bfu-lead"><b>${text(stop.name)}</b> ${this.stopFollow ? (eta ? `<b class="bfu-eta-s">${text(eta)}</b>` : '') : '· 위치 확인 불가'}</span>` +
-        `${this.stopNote ? `<span class="bfu-sub"><b class="bfu-note">${text(this.stopNote)}</b></span>` : this.stopFollow && ahead.length ? `<span class="bfu-sub">${ahead.length}정거장 전</span>` : ''}</div>`
-      : `<div class="bfu-line">${routeBadge(route)}<b class="bfu-stop">${text(stop.name)}</b><span class="bfu-to">까지</span>${eta ? `<b class="bfu-eta">${text(eta)}</b>` : ''}</div>` +
-        `<div class="bfu-line2"><span class="bfu-lead">${ahead.length ? `${ahead.length}정거장 전` : ''}</span><span class="bfu-state${following ? '' : ' off'}"><i aria-hidden="true"></i>${following ? '따라가는 중' : '따라가기 멈춤'}</span>${more}</div>`);
+        `<div class="bfu-line2"><span class="bfu-lead"><b>${text(stop.name)}</b> ${this.stopFollow ? (eta ? `<b class="bfu-eta-s">${text(eta)}</b>` : '') : `· ${tr('위치 확인 불가')}`}</span>` +
+        `${this.stopNote ? `<span class="bfu-sub"><b class="bfu-note">${text(this.stopNote)}</b></span>` : this.stopFollow && ahead.length ? `<span class="bfu-sub">${tr('{n}정거장 전', { n: ahead.length })}</span>` : ''}</div>`
+      : `<div class="bfu-line">${routeBadge(route)}${trPieces('{stop}까지', {}, { stop: { html: `<b class="bfu-stop">${text(stop.name)}</b>` } }).map(part => typeof part === 'string' ? `<span class="bfu-to">${text(part)}</span>` : part.html).join('')}${eta ? `<b class="bfu-eta">${text(eta)}</b>` : ''}</div>` +
+        `<div class="bfu-line2"><span class="bfu-lead">${ahead.length ? tr('{n}정거장 전', { n: ahead.length }) : ''}</span><span class="bfu-state${following ? '' : ' off'}"><i aria-hidden="true"></i>${following ? tr('따라가는 중') : tr('따라가기 멈춤')}</span>${more}</div>`);
     const next = ahead[0]?.stop.name, running = [...this.fleet.values()].filter(b => b.route.id === route.id && !b.stale).length;
-    set('details', open ? `<p><b>${text(route.name)}번${row?.direction ? ` · ${text(row.direction)} 방면` : ''}</b></p>${route.start && route.end ? `<p>${ends}</p>` : ''}` +
-      `${next ? `<p>다음 정류장 · ${text(next)}</p>` : ''}${whole && running ? `<p>지금 다니는 버스 ${running}대</p>` : ''}` +
-      `${age != null ? `<p>위치 자료 ${age < 60 ? `${age}초` : `${Math.round(age / 60)}분`} 전에 받음</p>` : ''}<p>실제 위치는 20~60초 늦을 수 있어요.</p>` : '');
+    set('details', open ? `<p><b>${text(tr('{line}번', { line: route.name }))}${row?.direction ? ` · ${text(tr('{place} 방면', { place: row.direction }))}` : ''}</b></p>${route.start && route.end ? `<p>${ends}</p>` : ''}` +
+      `${next ? `<p>${tr('다음 정류장')} · ${text(next)}</p>` : ''}${whole && running ? `<p>${tr('지금 다니는 버스 {n}대', { n: running })}</p>` : ''}` +
+      `${age != null ? `<p>${age < 60 ? tr('위치 자료 {s}초 전에 받음', { s: age }) : tr('위치 자료 {m}분 전에 받음', { m: Math.round(age / 60) })}</p>` : ''}<p>${tr('실제 위치는 20~60초 늦을 수 있어요.')}</p>` : '');
     parts.details.hidden = !open;
     const btn = (what:string, label:string, cls:string, aria?:string) => `<button type="button" data-bus-stop-view="${what}" class="${cls}"${aria ? ` aria-label="${text(aria)}"` : ''}>${label}</button>`;
-    set('controls', whole ? btn('follow', '버스 따라가기', 'primary', `${route.name}번 곧 올 버스 따라가기`) + btn('stop', '정류장으로', 'outline')
-      : following ? btn('route', '노선 전체', 'primary') + btn('stop', '정류장으로', 'outline')
-      : btn('follow', '다시 따라가기', 'primary', `${route.name}번 다시 따라가기`) + btn('route', '노선 전체', 'outline') + btn('stop', '정류장으로', 'outline'));
+    set('controls', whole ? btn('follow', tr('버스 따라가기'), 'primary', tr('{line}번 곧 올 버스 따라가기', { line: route.name })) + btn('stop', tr('정류장으로'), 'outline')
+      : following ? btn('route', tr('노선 전체'), 'primary') + btn('stop', tr('정류장으로'), 'outline')
+      : btn('follow', tr('다시 따라가기'), 'primary', tr('{line}번 다시 따라가기', { line: route.name })) + btn('route', tr('노선 전체'), 'outline') + btn('stop', tr('정류장으로'), 'outline'));
   }
   // 정류장 시트 위쪽: 고른 번호의 지금 상태와 다음에 할 수 있는 것(접힌 시트에서도 보이게 맨 위)
   followLine(rowOf:(id:string)=>string):BusFollowLineView | null {
     const route = this.selectedRoute && this.data?.routeById.get(this.selectedRoute); if (!route || !this.stopView) return null;
     const following = !!this.stopFollow && this.followedBus() === this.stopFollow;
-    const state = !this.stopFollow ? '곧 올 버스 위치를 아직 확인할 수 없어요'
-      : following ? '따라가는 중' : this.stopView === 'follow' ? '따라가기 멈춤' : '노선 전체';
+    const state = !this.stopFollow ? tr('곧 올 버스 위치를 아직 확인할 수 없어요')
+      : following ? tr('따라가는 중') : this.stopView === 'follow' ? tr('따라가기 멈춤') : tr('노선 전체');
     const btn = (what:string, label:string, aria = ''):BusStopButton => ({what, label, aria});
     const paused = !following && this.stopView === 'follow' && !!this.stopFollow;   // 멈춘 뒤에도 노선 전체로 바로(Codex 검토)
-    const buttons = [following ? btn('route', '노선 전체') : btn('follow', paused ? '다시 따라가기' : '버스 따라가기', `${route.name}번 곧 올 버스 따라가기`), ...(paused ? [btn('route', '노선 전체')] : []), btn('stop', '정류장으로')];
+    const buttons = [following ? btn('route', tr('노선 전체')) : btn('follow', paused ? tr('다시 따라가기') : tr('버스 따라가기'), tr('{line}번 곧 올 버스 따라가기', { line: route.name })), ...(paused ? [btn('route', tr('노선 전체'))] : []), btn('stop', tr('정류장으로'))];
     return {following, badge: badgeView(route), state, arrival: rowOf(route.id), buttons};
   }
 
@@ -1256,10 +1275,10 @@ class BusLayer {
     const a = this.arrivals?.stopId === stop.id ? this.arrivals : null;
     const rows = new Map((a?.rows || []).map(row => [row.routeId, row])), known = new Set(routes.map(r => r.id));
     const answered = a && ['fresh', 'cached', 'stale', 'mock'].includes(a.state), waiting = !a || a.state === 'loading';
-    const clock = a?.fetchedAt == null ? '' : new Date(a.fetchedAt).toLocaleTimeString('ko-KR', {hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul'});
-    const note = !a || waiting ? '' : a.state === 'none' ? '이 정류장은 도착 정보가 없어요.' : a.state === 'unavailable' ? '지금은 도착 정보를 쓸 수 없어요.'
-      : a.mode === 'mock' ? '예시 데이터 · 실제 운행 정보 아님' : a.state === 'stale' ? '도착 정보 갱신 지연 · 마지막으로 받은 정보예요.'
-      : answered ? '' : a.code === 'daily_limit' ? '오늘 도착 정보 조회 한도를 다 썼어요.' : '도착 정보를 불러오지 못했어요.';
+    const clock = a?.fetchedAt == null ? '' : new Date(a.fetchedAt).toLocaleTimeString(locale(), {hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul'});
+    const note = !a || waiting ? '' : a.state === 'none' ? tr('이 정류장은 도착 정보가 없어요.') : a.state === 'unavailable' ? tr('지금은 도착 정보를 쓸 수 없어요.')
+      : a.mode === 'mock' ? tr('예시 데이터 · 실제 운행 정보 아님') : a.state === 'stale' ? tr('도착 정보 갱신 지연 · 마지막으로 받은 정보예요.')
+      : answered ? '' : a.code === 'daily_limit' ? tr('오늘 도착 정보 조회 한도를 다 썼어요.') : tr('도착 정보를 불러오지 못했어요.');
     // 우리 노선 자료에 없는 번호(공항버스 등)도 도착 정보는 보여 주되, 지도에 그릴 경로가 없어 누를 수 없다
     const items:StopItem[] = [...routes.map(route => ({route, row: rows.get(route.id), live: true})),
       ...[...rows.values()].filter(row => !known.has(row.routeId)).map(row => ({route: {id: row.routeId, name: row.name, type: row.type}, row, live: false}))];
@@ -1276,26 +1295,27 @@ class BusLayer {
       const fits = (list:StopItem[]) => list.reduce((w, i) => w + width(i.route.name), 0) <= 300;
       let shown = soon;
       if (!fits(soon)) { shown = []; for (const i of soon) { if (!fits([...shown, i]) || shown.reduce((w, x) => w + width(x.route.name), 0) + width(i.route.name) > 300 - 44) break; shown.push(i); } }
-      const next = nextBus === '곧 도착' ? '다음 버스도 곧 도착' : /분 후$/.test(nextBus) ? `다음 ${nextBus.replace(/ 후$/, '')}` : '';
+      const nextMinutes = nextBus.match(/^(\d+)분 후$/);
+      const next = nextBus === '곧 도착' ? tr('다음 버스도 곧 도착') : nextMinutes ? tr('다음 {n}분', { n: nextMinutes[1]! }) : '';
       hero = {one, button: one && lead.live, routeId: lead.route.id, pressed: lead.route.id === this.selectedRoute,
         badges: (one ? [lead] : shown).map(i => badgeView(i.route)), more: one ? 0 : soon.length - shown.length,
-        direction: lead.row.direction ? `${lead.row.direction} 방면` : typeName(lead.route), onMap: lead.live && lead.route.id === this.selectedRoute, next,
+        direction: lead.row.direction ? tr('{place} 방면', { place: lead.row.direction }) : typeName(lead.route), onMap: lead.live && lead.route.id === this.selectedRoute, next,
         trackRoute: lead.live ? lead.route.id : null, ratio: near.ratio, prev: near.prev || '', stop: stop.name, after: near.next || ''};
     }
     const rowView = ({route, row, live}:StopItem):BusRowView => {
       const first = row?.buses?.[0], parts = first ? arrivalParts(first) : null;
-      const where = parts?.detail.split(' · ').filter(t => t !== '막차' && t !== '0번째 전').join(' · ') || '';   // 서울시가 가끔 주는 '0번째 전'은 뺀다
-      const tag = parts?.detail.includes('막차') ? '막차' : live ? '' : '지도 없음';
+      const where = shownDetail(parts?.detail.split(' · ').filter(t => t !== '막차' && t !== '0번째 전').join(' · ') || '');   // 서울시가 가끔 주는 '0번째 전'은 뺀다
+      const tag = parts?.detail.includes('막차') ? tr('막차') : live ? '' : tr('지도 없음');
       const time:BusRowTime = waiting && !row ? {kind: 'wait'}
         : !row ? {kind: 'none'}
         : isSoon(row) ? {kind: 'soon'}
         : first?.etaAt ? {kind: 'eta', where, at: Math.round(first.etaAt), left: countdownText((first.etaAt - Date.now()) / 1000)}
-        : {kind: 'away', text: parts!.when};
-      return {routeId: route.id, live, pressed: route.id === this.selectedRoute, badge: badgeView(route), direction: row?.direction ? `${row.direction} 방면` : typeName(route), tag, time};
+        : {kind: 'away', text: shownWhen(parts!.when)};
+      return {routeId: route.id, live, pressed: route.id === this.selectedRoute, badge: badgeView(route), direction: row?.direction ? tr('{place} 방면', { place: row.direction }) : typeName(route), tag, time};
     };
     // 고른 번호의 상태 칸(맨 위): 그 노선의 첫 버스 도착 · 방면
     const followLine = this.followLine(id => { const r = rows.get(id), first = r?.buses?.[0];
-      return [r?.direction ? `${r.direction} 방면` : '', isSoon(r) ? '곧 도착' : first ? arrivalParts(first).when : ''].filter(Boolean).join(' · ') });
+      return [r?.direction ? tr('{place} 방면', { place: r.direction }) : '', isSoon(r) ? tr('곧 도착') : first ? shownWhen(arrivalParts(first).when) : ''].filter(Boolean).join(' · ') });
     return {kind: 'stop', name: stop.name, arsId: stop.arsId || '',
       // 따라가는 동안(멈춤 포함)은 시트에 상태 칸만: 지도를 가리지 않게(2026-10-19 덕배). 정류장 이름은 화면 읽기 · 포커스용으로만 둔다
       compact: this.stopView === 'follow' && !!followLine,
@@ -1316,13 +1336,13 @@ class BusLayer {
     const bus = selection.kind === 'bus' ? this.fleet.get(selection.id) : null;
     const route = bus?.route || this.data!.routeById.get(this.selectedRoute!); if (!route) return null;
     const head = {kind: 'route' as const, typeName: BUS_TYPES[route.type]!.name, typeColor: color(route, this.theme), name: route.name, approx: !!route.approximate};
-    if (!bus) return {...head, grid: null, note: selection.kind === 'bus' ? '이 버스의 최신 위치를 확인하지 못했어요.' : `${route.stopIds.length}개 정류장`};
+    if (!bus) return {...head, grid: null, note: selection.kind === 'bus' ? tr('이 버스의 최신 위치를 확인하지 못했어요.') : tr('{n}개 정류장', { n: route.stopIds.length })};
     const position = busMotionDistance(bus.motion, performance.now());
     const next = bus.path.stops.find(s => s.distance > position + 8)?.stop;
     const clock = bus.received ?? bus.fetched;
-    const time = clock == null ? '확인되지 않음' : new Date(clock).toLocaleTimeString('ko-KR', {hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Seoul'});
-    const state = bus.mock ? '예시 데이터 · 실제 운행 정보 아님' : bus.stale ? '위치 갱신 지연 · 마지막 위치' : '마지막 수신 위치를 연결해 보여요';
-    return {...head, grid: {next: next?.name || '정보 없음', onPath: !!next, clockLabel: bus.received ? '수신 시각' : '조회 시각', time}, note: state};
+    const time = clock == null ? tr('확인되지 않음') : new Date(clock).toLocaleTimeString(locale(), {hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Seoul'});
+    const state = bus.mock ? tr('예시 데이터 · 실제 운행 정보 아님') : bus.stale ? tr('위치 갱신 지연 · 마지막 위치') : tr('마지막 수신 위치를 연결해 보여요');
+    return {...head, grid: {next: next?.name || tr('정보 없음'), onPath: !!next, clockLabel: bus.received ? tr('수신 시각') : tr('조회 시각'), time}, note: state};
   }
 
   updateStatus() {
@@ -1333,8 +1353,8 @@ class BusLayer {
       Object.values(this.routeStates || {}).some(s => ['stale', 'deferred', 'error'].includes(s.status!));
     if (this.nearby) { this.nearby.hidden = false; this.nearby.disabled = !this.stopFeatures?.length || zoom < BUS_ZOOM.stops; }
     const chosen=new Set(this.chosenIds()),approximate=this.visible.some(v=>chosen.has(v.route.id)&&v.route.approximate),mock=this.mode==='mock'||[...this.fleet.values()].some(b=>b.mock);
-    const notice = this.status || (mock ? '버스 예시 데이터 · 실제 운행 정보 아님' : delayed ? '버스 위치 갱신 지연' : '');   // 스위치 설명이 없어져 불러오기 실패도 지도 알림으로
-    this.notice.textContent = [notice, approximate ? `${notice ? '' : '버스 · '}정류장 연결선` : ''].filter(Boolean).join(' · ');
+    const notice = this.status || (mock ? tr('버스 예시 데이터 · 실제 운행 정보 아님') : delayed ? tr('버스 위치 갱신 지연') : '');   // 스위치 설명이 없어져 불러오기 실패도 지도 알림으로
+    this.notice.textContent = [notice, approximate ? (notice ? tr('정류장 연결선') : tr('버스 · 정류장 연결선')) : ''].filter(Boolean).join(' · ');
     this.notice.hidden = !(this.enabled||chosen.size||this.journeyLegs.length) || !this.active() || !this.notice.textContent;
   }
 

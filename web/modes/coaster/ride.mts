@@ -4,6 +4,7 @@
 // 프레임 순서(planner.setFrame → rideFrame → 그리기) · 내리기 줄(rideBar) 붙이기 · 이벤트 연결은 본체가 한다.
 import {RIDE_ZOOM,rideFov,RIDE_NEAR_M,RIDE_FAR_M,seatRows,seatIndex,seatNumber,seatEye,rideCamera,seatLabel} from './first_person.mts';
 import { PARK_DEFAULTS as COASTER_STYLE } from '../basic/park.mts';
+import { tr } from '../../i18n/index.mts';
 import type { LngLat, LngLatLike, Map as MapLibre, MercatorCoordinate, SkySpecification } from 'maplibre-gl';
 import type { CityViaduct } from '../../city/viaduct.mts';
 import type { MapStation, Merc, TrainPlan } from '../../trains/types.mts';
@@ -45,13 +46,13 @@ export function createCoasterRide({map,maplibregl,RIDE_PX=0,planner,colors,cityV
   const rideRows=(plan:TrainPlan)=>{const unit=1/(512*2**RIDE_ZOOM),body=coasterBodyPx(RIDE_ZOOM),m=mercStop(plan.t.line,plan.seq[0]!).meterInMercatorCoordinateUnits(),n=plan.cars;
     return seatRows(Math.max(n*plan.carMetres*m,TRAIN_MIN_PX*unit,n*body*1.6*unit)/n/unit-1.4,body)};   // 1인칭 줌에서 칸마다 줄 수(drawTrains 와 같은 칸 길이)
   const rideBar=document.createElement('div');rideBar.className='ride-bar';rideBar.hidden=true;rideBar.setAttribute('role','status');
-  rideBar.innerHTML='<span class="dot"></span><span class="txt"></span><button type="button" class="ride-off">내리기</button>';
+  rideBar.innerHTML='<span class="dot"></span><span class="txt"></span><button type="button" class="ride-off">'+tr('내리기')+'</button>';
   rideBar.querySelector<HTMLElement>('.ride-off')!.onclick=()=>stopRide(true);
   sheetBody.addEventListener('click',e=>{
     const b=(e.target as Element).closest<HTMLElement>('.ride-pick .seat');
     if(b){rideSeat={car:+b.dataset.car!,row:+b.dataset.row!,side:+b.dataset.side!};
       for(const x of sheetBody.querySelectorAll('.ride-pick .seat')){const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on))}
-      const go=sheetBody.querySelector('.ride-go');if(go)go.textContent=`${seatLabel(rideSeat)}에 타기`;return}
+      const go=sheetBody.querySelector('.ride-go');if(go)go.textContent=tr('{seat}에 타기',{seat:seatLabel(rideSeat)});return}
     if((e.target as Element).closest('.ride-go')&&getSheetTrain())startRide(getSheetTrain()!)});
   function rideBarText(plan:TrainPlan){rideBar.style.setProperty('--c',colors[plan.t.line]||'#52646a');const text=rideBar.querySelector('.txt')!.textContent=`${plan.t.line} ${seatLabel(ride!.seat)} · ${riderState(plan)}`;onRide?.({riding:true,id:ride!.id,text})}
   function startRide(id:string){

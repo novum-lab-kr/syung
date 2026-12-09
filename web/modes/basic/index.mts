@@ -4,10 +4,11 @@
 import { MAP_THEMES, MAP_COLORS, PARK_COLORS } from './palette.mts';
 import CITY_PACK from './city.mts';
 import PARK_DEFAULTS from './park.mts';
+import { tr } from '../../i18n/index.mts';
 
 export default {
   id: 'basic',
-  label: '기본',
+  label: tr('기본'),
   settings: {
     themeChoice: 'auto',   // 내 설정(테마): auto · light · dark — 저장 이름 subway-theme
     mapColor: 'calm',      // 내 설정(지도 색): calm · color — 저장 이름 subway-map-color

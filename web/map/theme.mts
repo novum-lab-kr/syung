@@ -3,6 +3,7 @@
 // 지도 색은 메뉴에서 뺐다(2026-10-26) — 저장된 값(subway-map-color)은 읽지 않고 늘 모드 설정의 기본값(basic: calm).
 // 색 자료는 지금 모드 설정의 map.themes · colors · park(원본 web/modes/basic/palette.mjs, 모드가 덧쓸 수 있다).
 // 다른 화면 파일을 import 하지 않는다: 바뀌는 값(지금 모드의 설정 live.settings · 버스 층 · 지도 준비)은 live.<이름> 으로 읽는다. applyTheme 를 만들 때 부르지 않는다(본체가 부른다).
+import { tr } from '../i18n/index.mts';
 import type { Map as MapLibre } from 'maplibre-gl';
 import type { UserPrefs } from '../user/prefs.mts';
 import type { SettingsMenu } from '../ui/settings_menu.tsx';
@@ -68,8 +69,8 @@ export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,a
     if(cur.themeChoice==='auto'){
       // 다음에 바뀌는 때: 낮이면 오늘 일몰, 일출 전이면 오늘 일출, 일몰 뒤면 내일 일출(서울 날짜 기준 seoulSun 에 하루 뒤를 준다)
       const now=new Date(),{rise,set}=seoulSun(now),nextRise=now>=set?seoulSun(new Date(now.getTime()+864e5)).rise:rise;
-      noteText=t==='dark'?`지금은 다크 · ${hm(nextRise)} 해 뜨면 라이트로`:`지금은 라이트 · ${hm(set)} 해 지면 다크로`;
-    }else noteText='자동은 해 뜨면 라이트, 해 지면 다크예요';
+      noteText=t==='dark'?tr('지금은 다크 · {time} 해 뜨면 라이트로',{time:hm(nextRise)}):tr('지금은 라이트 · {time} 해 지면 다크로',{time:hm(set)});
+    }else noteText=tr('자동은 해 뜨면 라이트, 해 지면 다크예요');
     onTheme?.(themeState());
     drawSky();
     if(!live.ready)return;
@@ -165,7 +166,7 @@ html[data-theme=dark] .train-inspect .sec{color:var(--ink);border-bottom-color:#
   }
   // 메뉴에 넣는 글자: 조각을 옛 차례 그대로 잇는다
   const sunPathHTML=(parts:SkyParts):string=>parts.back+parts.sun+parts.front+(parts.temp?`<div class="sun-temp">${parts.temp}</div>`:'')
-    +`<div class="sun-times"><span>해 짐 ${parts.sunset}</span><span>${parts.sunrise} 해 뜸</span></div>`;
+    +`<div class="sun-times"><span>${tr('해 짐 {time}',{time:parts.sunset})}</span><span>${tr('{time} 해 뜸',{time:parts.sunrise})}</span></div>`;
   function skyParts(now:Date,rise:Date,set:Date,art:import('./sky_weather.mts').WeatherArt|null=null):SkyParts{
     const W=320,H=110,left=30,right=290,base=84,arcBase=62,top=-22,dayLen=+set-+rise,day=now>=rise&&now<set,nightLen=864e5-dayLen;
     const clamp=(v:number)=>Math.min(1,Math.max(0,v));

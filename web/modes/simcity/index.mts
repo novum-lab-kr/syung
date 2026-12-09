@@ -1,8 +1,9 @@
 // 심시티 모드: 기본 위에 미니어처 도시(고가 · 건물 · x-ray). 다른 것만 적는다 — 설정 키는 4단계 커밋마다 옮겨 온다.
+import { tr } from '../../i18n/index.mts';
 export default {
   id: 'simcity',
   from: 'basic',
-  label: '심시티',
+  label: tr('심시티'),
   settings: {
     map: { paletteKind: 'city' },   // 지도 색 위에 도시 땅 색
     city: { enabled: true, xray: true, heritage: true, zoomOutBasic: true },   // zoomOutBasic: 멀리 축소하면 지하철은 기본 모드 모습(2026-11-27 행님 '축소하면 기본 지하철로')   // heritage: 문화유산 모델(광화문 · 궁 · 동상)을 넣는 모드 — 나라 모드는 끈다   // 역 · 열차를 가린 건물은 유리로

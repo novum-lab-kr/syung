@@ -3,6 +3,7 @@
 // 그림은 정사각 칸에 잘리지 않게 전체 · 남는 곳은 같은 그림을 흐리게 깔고, 그림이나 오른쪽 아래 단추를 누르면 화면 가득 크게(누르거나 X · Esc 로 닫기 — Esc 는 크게 보기부터 · 2026-11-30 사용자 「다 보여줄 순 없나?」 → A + C).
 // 그림 칸(오른쪽 위 모서리에 닫기 X 하나 — 바탕 원 없이 그림자만 · 2026-11-30 사용자 「닫기버튼 좀 심플하게」 · 그림이 오는 동안은 그 칸 바탕에, 없거나 못 받으면 그 자리에 슝 새싹 얼굴 — 2026-11-29 사용자 「B」) · 이름 · 분류 칩(분류 색 — 지도 핀과 같은 색) · 장소 · 날짜 · 요금 → 맨 아래 단추 두 개 나란히(좁으면 위아래): 「가는 길」(노랑 주 · 길 그림) · 「행사 홈페이지」(연한 바탕 보조 · 바깥 링크 그림 · 링크 있을 때 새 창).
 // 글자 셈은 map/events.mts eventModalView — 이 파일은 그리기만. 글자 · 주소는 텍스트 · 속성으로만(innerHTML 안 씀). 열기 · 닫기 · 가는 길은 본체.
+import { liveText, tr } from '../i18n/index.mts';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { eventKindColor } from '../map/events.mts';
@@ -43,26 +44,26 @@ export function EventModal({ view, onRoute, onClose }:EventModalProps) {
     zoomOpened.current = zoom;
     zoomByKey.current = false;
   }, [zoom]);
-  const facts = [['장소', view.venue], ['날짜', view.date], ['요금', view.fee]].filter(([, text]) => text);
+  const facts = [[tr('장소'), view.venue], [tr('날짜'), view.date], [tr('요금'), view.fee]].filter(([, text]) => text);
   return <div ref={root} class={`login-sheet event-modal${open ? ' open' : ''}`} onClick={event => { if ((event.target as HTMLElement).classList.contains('login-scrim')) onClose(); }}>
     <LayerSheet labelledBy="eventModalTitle">
       <div class={`em-media${hasImage ? ' has-img' : ''}`}>
         {hasImage && <img class="em-blur" src={view.image} alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer" />}
         {hasImage ? <img class="em-img" src={view.image} alt="" decoding="async" referrerpolicy="no-referrer" onError={() => setBroken(true)} onClick={() => setZoom(true)} /> : <div class="em-face" aria-hidden="true"></div>}
-        {hasImage && <button type="button" class="em-zoom-btn" aria-label="그림 크게 보기" ref={zoomBtn} onClick={() => setZoom(true)}>{ZOOM}</button>}
-        <button type="button" class="profile-x em-x" aria-label="닫기" onClick={onClose}>{CLOSE}</button>
+        {hasImage && <button type="button" class="em-zoom-btn" aria-label={tr('그림 크게 보기')} ref={zoomBtn} onClick={() => setZoom(true)}>{ZOOM}</button>}
+        <button type="button" class="profile-x em-x" aria-label={tr('닫기')} onClick={onClose}>{CLOSE}</button>
       </div>
       <h2 id="eventModalTitle" class="em-name">{view.name}</h2>
-      {view.kind && <span class="em-kind" style={{ background: eventKindColor(view.kind) }}>{view.kind}</span>}
+      {view.kind && <span class="em-kind" style={{ background: eventKindColor(view.kind) }}>{liveText(view.kind)}</span>}
       {facts.length > 0 && <dl class="em-facts">{facts.map(([label, text]) => <div><dt>{label}</dt><dd>{text}</dd></div>)}</dl>}
       <div class="em-do">
-        <button type="button" class="sy-btn sy-btn-primary em-route" onClick={onRoute}>{ROUTE}<span>가는 길</span></button>
-        {view.link && <a class="sy-btn em-link" href={view.link} target="_blank" rel="noopener noreferrer">{EXTERNAL}<span>행사 홈페이지</span></a>}
+        <button type="button" class="sy-btn sy-btn-primary em-route" onClick={onRoute}>{ROUTE}<span>{tr('가는 길')}</span></button>
+        {view.link && <a class="sy-btn em-link" href={view.link} target="_blank" rel="noopener noreferrer">{EXTERNAL}<span>{tr('행사 홈페이지')}</span></a>}
       </div>
     </LayerSheet>
-    {zoom && hasImage && <div class="em-zoom" role="dialog" aria-label="행사 그림 크게 보기" tabIndex={-1} ref={zoomBox} onClick={event => { zoomByKey.current = event.detail === 0; setZoom(false); }}>
+    {zoom && hasImage && <div class="em-zoom" role="dialog" aria-label={tr('행사 그림 크게 보기')} tabIndex={-1} ref={zoomBox} onClick={event => { zoomByKey.current = event.detail === 0; setZoom(false); }}>
       <img src={view.image} alt={view.name} decoding="async" referrerpolicy="no-referrer" />
-      <button type="button" class="profile-x em-zoom-x" aria-label="크게 보기 닫기">{CLOSE}</button>
+      <button type="button" class="profile-x em-zoom-x" aria-label={tr('크게 보기 닫기')}>{CLOSE}</button>
     </div>}
   </div>;
 }
