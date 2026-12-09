@@ -1,7 +1,7 @@
 // 「오늘 뭐 하지?」 칸: 웹 components/station_sheet.tsx Course · CoursePlaceCard + syung.css .course*(B 노선도 모양)을 네이티브로.
 // 역 시트(출구 아래)와 길찾기 결과(도착역 근처 — 이름판 아래 「○○역 근처」)가 같이 쓴다. 그릴 거리는 data/events.ts courseView(웹 lib/course.mts 그대로).
 // 행사 = 굵은 노란 세로 노선 위의 역 동그라미(그림 · 없거나 못 받으면 빈 동그라미) · 분류는 지도 핀과 같은 분류 색 칩 · 「자세히」는 앱 위 브라우저. 글자 · 주소는 텍스트 · 속성으로만.
-import { liveText } from '../i18n/names';
+import { liveText, stationName } from '../i18n/names';
 import { t } from '../i18n/t';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
@@ -21,7 +21,12 @@ function openLink(url: string): void {
 }
 
 // 길찾기 도착역 근처일 때 이름판 아래 한 줄(웹 journey_sheet.tsx nearWhere)
-export const nearWhere = (station: string): string => (station ? t('course.near', { station: station.endsWith('역') ? station : t('station.named', { name: station }) }) : '');
+// 외국어면 역 이름 표로 바꿔 「… Station」 꼴로(못 찾은 이름은 한국어 「○○역」 그대로) · 한국어는 전과 같다
+export const nearWhere = (station: string): string => {
+  if (!station) return '';
+  const shown = stationName(station);
+  return t('course.near', { station: shown.endsWith('역') ? shown : t('station.named', { name: shown }) });
+};
 
 export function CourseSection({ course, where = '' }: { course: CourseView; where?: string }) {
   const theme = useTheme();

@@ -28,6 +28,8 @@ export const LANG: Lang = LANG_CHOICE ?? pickLang(getLocales().map((locale) => l
 
 // 서버에 어느 언어로 답해 달라고 알린다(계약 정본 「앱 · 웹 → 서버」) — /api 요청 머리에 붙인다
 export const LANG_HEADERS: Readonly<Record<string, string>> = { 'Accept-Language': LANG };
+// 나란히 놓인 단추 글: 외국어 글이 길어 두 줄로 접히지 않게 한 줄에 맞춰 글자를 줄인다(Text 에 펼쳐 넣는다) · 한국어는 전과 같다
+export const ONE_LINE = LANG === 'ko' ? {} : ({ numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.7 } as const);
 
 // 「{n}분」 의 {n} 같은 자리를 채운다 — 없는 자리는 그대로 둔다
 export function t(key: TextKey, params?: Readonly<Record<string, string | number>>): string {

@@ -2,7 +2,7 @@
 // 말풍선(큰 글 · 한마디 · 작은 글 · 바로잡기 · ✕ 접기) + 캐릭터 + 오른쪽 위 「안내 종료」 아이콘 단추(누르면 말풍선이 「끝낼까요?」로 묻는다). 지하철 · 버스를 탄 동안엔 지도 대신 여정 전체 역 목록(정보 화면)이 깔린다.
 // 색연필 질감 · 풍경 · 승강장 · 목록 그림은 Crayon.tsx · RideArt.tsx · RideList.tsx · RideScenery.tsx 가 웹 그대로 그린다.
 import { stationName } from '../i18n/names';
-import { t } from '../i18n/t';
+import { ONE_LINE, t } from '../i18n/t';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useFocusEffect } from 'expo-router';
 import Svg, { Line, Path } from 'react-native-svg';
@@ -197,7 +197,7 @@ function Chip({ label, main, onPress, size = 'ask', busy = false }: { label: str
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: main, disabled: busy, busy }} disabled={busy} onPress={onPress}
       style={({ pressed }) => [styles.chip, box, main ? { backgroundColor: theme.color.ink } : { borderWidth: 1.5, borderColor: theme.color.ink, paddingVertical: 1.5, paddingHorizontal: 8.5 }, busy && styles.busy, pressed && styles.pressed]}>
-      <Text style={[styles.chipText, { fontSize, color: main ? theme.color.paper : theme.color.ink, fontFamily: theme.font.round }]}>{label}</Text>
+      <Text {...ONE_LINE} style={[styles.chipText, { fontSize, color: main ? theme.color.paper : theme.color.ink, fontFamily: theme.font.round }]}>{label}</Text>
     </Pressable>
   );
 }

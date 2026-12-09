@@ -1,6 +1,6 @@
 // 장소 검색 화면 조각: 웹 components/place_search.tsx + syung.css .ps-* · .jstep 와 같은 구조 · 문구 · 크기. 상태 · 찾기는 JourneySheet 가 들고 여기는 그리기만.
 import { lineName, liveText, stationName } from '../i18n/names';
-import { t } from '../i18n/t';
+import { ONE_LINE, t } from '../i18n/t';
 import { Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
 import type { ComponentRef, Ref } from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
@@ -222,9 +222,9 @@ export function PlacePickedSheet({ hit, notice, onEnd, onArrivals }: { hit: Plac
       <View style={styles.ends}>
         {/* 웹 .ps-ends button: 출발 --shadow-edge · 도착 --shadow-edge-brand(또렷한 아래 띠) · 누르면 2px 내려가며 그림자를 없앤다 */}
         <Pressable accessibilityRole="button" onPress={() => onEnd('from')}
-          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.control, boxShadow: theme.shadow.edge }, pressed && styles.endPressed]}><Text style={[styles.endText, round, { color: theme.color.ink }]}>{t('station.departHere')}</Text></Pressable>
+          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.control, boxShadow: theme.shadow.edge }, pressed && styles.endPressed]}><Text {...ONE_LINE} style={[styles.endText, round, { color: theme.color.ink }]}>{t('station.departHere')}</Text></Pressable>
         <Pressable accessibilityRole="button" onPress={() => onEnd('to')}
-          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edgeBrand }, pressed && styles.endPressed]}><Text style={[styles.endText, round, { color: theme.color.syungInk }]}>{t('station.arriveHere')}</Text></Pressable>
+          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edgeBrand }, pressed && styles.endPressed]}><Text {...ONE_LINE} style={[styles.endText, round, { color: theme.color.syungInk }]}>{t('station.arriveHere')}</Text></Pressable>
       </View>
     </View>
   );

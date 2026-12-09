@@ -8,7 +8,7 @@ import { AccessibilityInfo, Animated, Easing, Keyboard, PanResponder, Platform, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { growSteps, MOVE_PX, restHeight, SHEET_HIGH, shouldClose } from '../../../web/ui/sheet_grab.mts';
 import { MAST_BAR } from './Header';
-import { t } from '../i18n/t';
+import { ONE_LINE, t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
 
@@ -273,7 +273,7 @@ export function SheetButton({ label, onPress, primary }: { label: string; onPres
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
       style={({ pressed }) => [styles.button, { backgroundColor: primary ? theme.color.syung : theme.color.control, opacity: pressed ? 0.8 : 1 }]}>
-      <Text style={[styles.buttonText, { color: primary ? theme.color.syungInk : theme.color.ink, fontFamily: theme.font.round }]}>{label}</Text>
+      <Text {...ONE_LINE} style={[styles.buttonText, { color: primary ? theme.color.syungInk : theme.color.ink, fontFamily: theme.font.round }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -283,7 +283,7 @@ export function FollowButton({ label, onPress }: { label: string; onPress(): voi
   const theme = useTheme();
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={[styles.follow, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edge }]}>
-      <Text style={[styles.buttonText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{label}</Text>
+      <Text {...ONE_LINE} style={[styles.buttonText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{label}</Text>
     </Pressable>
   );
 }

@@ -1,7 +1,7 @@
 // 행사 자세히 보기 창: 웹 components/event_modal.tsx + syung.css .event-modal. 화면 가운데 카드(RN Modal).
 // 그림은 정사각 틀 안에 contain(잘리지 않게) + 같은 그림을 흐리게 깐 바탕, 없거나 못 받으면 새싹 얼굴. 그림을 누르면 크게 보기. 글자는 모두 텍스트로만.
 import { liveText } from '../i18n/names';
-import { t } from '../i18n/t';
+import { ONE_LINE, t } from '../i18n/t';
 import { useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -67,12 +67,12 @@ export function EventModal({ view, onRoute, onClose }: EventModalProps) {
             <View style={styles.buttons}>
               <Pressable accessibilityRole="button" onPress={onRoute} style={[styles.button, { backgroundColor: theme.color.syung }]}>
                 <RouteIcon size={18} color={theme.color.syungInk} />
-                <Text style={[styles.buttonText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('events.directions')}</Text>
+                <Text {...ONE_LINE} style={[styles.buttonText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('events.directions')}</Text>
               </Pressable>
               {view.link ? (
                 <Pressable accessibilityRole="link" onPress={() => openLink(view.link)} style={[styles.button, { backgroundColor: theme.color.control }]}>
                   <ExternalIcon size={18} color={theme.color.ink} />
-                  <Text style={[styles.buttonText, { color: theme.color.ink, fontFamily: theme.font.round }]}>{t('events.homepage')}</Text>
+                  <Text {...ONE_LINE} style={[styles.buttonText, { color: theme.color.ink, fontFamily: theme.font.round }]}>{t('events.homepage')}</Text>
                 </Pressable>
               ) : null}
             </View>

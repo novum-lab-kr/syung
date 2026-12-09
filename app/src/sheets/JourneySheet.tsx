@@ -1,5 +1,6 @@
 // 길찾기 시트: web/ui/journey_sheet.tsx(구조 · 문구) + web/lib/journey-ui.mts(상태 · 셈 · 요청) + syung.css(.j*).
 // 마지막 검색(JourneyMemory)은 다른 시트(역 · 발권)가 잠깐 자리를 차지하거나 타고 가는 동안에도 경로와 함께 남아야 하니 부모가 들고, 시트는 열릴 때 받아 되돌리고 바뀌면 onMemory 로 알린다. 시트를 닫으면(onClose) 부모가 길찾기를 끝낸다.
+import { stationName } from '../i18n/names';
 import { LANG_HEADERS, t } from '../i18n/t';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Animated, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -617,12 +618,13 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
         {showSummary ? (
           <View style={[styles.summary, { backgroundColor: theme.color.control }]}>
             <View style={styles.summaryTrip}>
+            {/* 보이는 이름만 역 이름 표로(칸 값 texts 는 서버에 보내는 한국어 그대로 · 장소는 표에 없어 그대로) */}
               <DottedRail color={theme.color.muted} width={2} opacity={0.7} style={styles.summaryRail} />
-              <Pressable accessibilityRole="button" accessibilityLabel={t('journey.changeFrom', { place: texts.from })} onPress={() => changeEnd('from')} style={styles.summaryEnd}>
-                <EndDot theme={theme} which="from" small /><Text numberOfLines={1} style={[styles.summaryName, body, { color: theme.color.ink }]}>{texts.from}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('journey.changeFrom', { place: stationName(texts.from) })} onPress={() => changeEnd('from')} style={styles.summaryEnd}>
+                <EndDot theme={theme} which="from" small /><Text numberOfLines={1} style={[styles.summaryName, body, { color: theme.color.ink }]}>{stationName(texts.from)}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={t('journey.changeTo', { place: texts.to })} onPress={() => changeEnd('to')} style={styles.summaryEnd}>
-                <EndDot theme={theme} which="to" small /><Text numberOfLines={1} style={[styles.summaryName, body, { color: theme.color.ink }]}>{texts.to}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('journey.changeTo', { place: stationName(texts.to) })} onPress={() => changeEnd('to')} style={styles.summaryEnd}>
+                <EndDot theme={theme} which="to" small /><Text numberOfLines={1} style={[styles.summaryName, body, { color: theme.color.ink }]}>{stationName(texts.to)}</Text>
               </Pressable>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel={t('journey.swap')} onPress={swap} style={[styles.swapButton, { backgroundColor: theme.color.paper }]}>

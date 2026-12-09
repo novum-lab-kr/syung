@@ -1,5 +1,5 @@
 // 경로 조각: web/components/{route_card,step_list,segmented,chip}.tsx 구조 그대로 + syung.css(.jp · .js · .jseg · .segmented · .jsk).
-import { t } from '../i18n/t';
+import { ONE_LINE, t } from '../i18n/t';
 import { useContext, useEffect, useRef, useState, type ComponentRef, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewProps, type ViewStyle } from 'react-native';
 import MaskedViewClass from '@react-native-masked-view/masked-view';
@@ -306,13 +306,13 @@ export function RouteCard({ plan, on, onPick, note, onGo, onTicket }: RouteCardP
           <StickFade color={theme.color.control} height={stick.barHeight} below={stick.lift} />
           {onGo ? (
             <Pressable accessibilityRole="button" onPress={onGo} style={({ pressed }) => [styles.cardAct, styles.cardGo, { backgroundColor: theme.color.syung }, pressed && styles.cardActPressed]}>
-              <Text style={[styles.cardActText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('journey.go')}</Text>
+              <Text {...ONE_LINE} style={[styles.cardActText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('journey.go')}</Text>
             </Pressable>
           ) : null}
           {onTicket ? (
             <Pressable accessibilityRole="button" onPress={onTicket}
               style={({ pressed }) => [styles.cardAct, { backgroundColor: onGo ? mixHex(theme.color.ink, theme.color.control, 0.09) : theme.color.syung }, pressed && styles.cardActPressed]}>
-              <Text style={[styles.cardActText, { color: onGo ? theme.color.ink : theme.color.syungInk, fontFamily: theme.font.round }]}>{t('journey.saveTicket')}</Text>
+              <Text {...ONE_LINE} style={[styles.cardActText, { color: onGo ? theme.color.ink : theme.color.syungInk, fontFamily: theme.font.round }]}>{t('journey.saveTicket')}</Text>
             </Pressable>
           ) : null}
         </Animated.View>
