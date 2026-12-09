@@ -59,7 +59,7 @@ globalThis.fetch = async (url, init = {}) => {
 const settle = async () => { for (let turn = 0; turn < 5; turn += 1) await new Promise((done) => setTimeout(done, 0)); };
 
 globalThis.__keychain.set('syung.session', 'tok-test');   // 가짜 토큰(이 시험 안에서만)
-const { rideShare, rideShareBegin, rideShareEnded, rideShareFollow, rideShareLeg } = await import('../src/map/rideShare.ts');
+const { rideShare, rideShareBegin, rideShareEnded, rideShareFollow, rideShareLeg, shareLink } = await import('../src/map/rideShare.ts');
 
 const PLAN = { arrives: '18:40', legs: [
   { type: 'walk', seconds: 300, path: [[127.0, 37.5], [127.01, 37.51]], from: '집', to: '강남' },
@@ -153,11 +153,19 @@ test('잠금 중: 풀면 hold:false 한 번 뒤 안 보내고 · 다시 붙들�
   assert.equal(calls.length, 0);
 });
 
-test('링크 보내기: 휴대폰 공유 창에 글 · 링크', async () => {
+test('링크 보내기: 휴대폰 공유 창에 글 · 링크(보낸 사람 언어 hl — 계약 「공유 링크 언어(D8)」)', async () => {
   await rideShare.send();
   const [sent] = globalThis.__shared;
-  assert.ok(sent.content.message.includes('https://syung.test/s/abc'));
-  assert.equal(sent.content.url, 'https://syung.test/s/abc');
+  assert.equal(sent.content.message, '도착할 때까지 내 열차 위치를 보여 드려요\nhttps://syung.test/s/abc?hl=ko');
+  assert.equal(sent.content.url, 'https://syung.test/s/abc?hl=ko');
+  assert.equal(rideShare.state.url, 'https://syung.test/s/abc');   // 저장 · 서버 상태의 링크는 그대로
+});
+
+test('공유 링크 언어: 다섯 언어 코드 그대로 hl 에 · 다른 쿼리 · # 은 지킨다', () => {
+  const url = 'https://map.syung.novum-lab.com/share/AbCdEfGhIjKlMnOpQrStUv';
+  for (const lang of ['ko', 'en', 'ja', 'zh-Hans', 'zh-Hant']) assert.equal(shareLink(url, lang), `${url}?hl=${lang}`);
+  assert.equal(shareLink(`${url}?x=1`, 'ja'), `${url}?x=1&hl=ja`);
+  assert.equal(shareLink(`${url}#top`, 'en'), `${url}?hl=en#top`);
 });
 
 test('도착으로 끝나면 서버 공유를 지우지 않는다 · 앱 쪽 표시와 출발 이름은 치운다', async () => {
