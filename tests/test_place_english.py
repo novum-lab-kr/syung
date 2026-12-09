@@ -67,6 +67,13 @@ class JusoSourceTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             juso.english_address("", SEOUL)
 
+    def test_cut_response_is_an_os_error(self):
+        """응답이 중간에 끊기면(IncompleteRead) 통신 실패(OSError)로 — places 가 한국어로 두고 5분 뒤 다시."""
+        opener = Mock(side_effect=http.client.IncompleteRead(b"{"))
+        with patch.object(juso.urllib.request, "urlopen", opener), self.assertRaises(OSError) as caught:
+            juso.english_address(KEY, SEOUL)
+        self.assertNotIn(KEY, str(caught.exception))
+
 
 class LocalizeTest(unittest.TestCase):
     def setUp(self):

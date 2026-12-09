@@ -3,7 +3,6 @@
 가게 · 건물 이름은 한국어 그대로). 바꾸지 못하면(키 없음 · 실패 · 결과 없음) 한국어 그대로."""
 from __future__ import annotations
 
-import http.client
 import time
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
@@ -90,5 +89,5 @@ class PlaceSearch:
     def _one(self, text: str) -> tuple[str | None, float]:
         try:
             return self.english_address(self.config.juso_eng_key, text), self.ENGLISH_SECONDS
-        except (OSError, ValueError, RuntimeError, urllib.error.URLError, http.client.HTTPException):   # 응답이 중간에 끊겨도(IncompleteRead) 한국어로
+        except (OSError, ValueError, RuntimeError, urllib.error.URLError):   # 응답이 중간에 끊긴 것도 sources/juso.py 가 OSError 로 넘긴다
             return None, self.RETRY_SECONDS

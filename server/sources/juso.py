@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import urllib.parse
@@ -34,8 +35,11 @@ def english_address(key: str, address: str, timeout: float = 3.0) -> str | None:
     form = urllib.parse.urlencode({"confmKey": key, "currentPage": 1, "countPerPage": 5,
                                    "keyword": word, "resultType": "json"}).encode()
     req = urllib.request.Request(URL, data=form, headers={"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        body: object = json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body: object = json.load(r)
+    except http.client.HTTPException as error:   # 응답이 중간에 끊겨도(IncompleteRead) 통신 실패로 — 받는 쪽은 OSError 만 본다
+        raise OSError(f"juso: {type(error).__name__}") from error
     results: object = cast("dict[str, Any]", body).get("results") if isinstance(body, dict) else None
     common: object = cast("dict[str, Any]", results).get("common") if isinstance(results, dict) else None
     if not isinstance(results, dict) or not isinstance(common, dict):
