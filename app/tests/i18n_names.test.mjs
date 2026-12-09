@@ -32,7 +32,7 @@ globalThis.require = createRequire(new URL('../src/i18n/names.ts', import.meta.u
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const NAMES = readJson('../../web/i18n/names/en.json');
 const LIVE = readJson('../../web/i18n/live/en.json');
-const { stationName, lineName, liveText } = await import('../src/i18n/names.ts');
+const { stationName, lineName, liveText, towardText } = await import('../src/i18n/names.ts');
 const { arrivalText, arrivalCards } = await import('../src/data/arrivals.ts');
 
 test('역 이름: 그대로 → 바뀐 이름 → 끝 괄호 → 끝 「역」 · 없으면 한국어', () => {
@@ -66,4 +66,10 @@ test('도착 줄: 서버 글은 보일 때만 바꾸고 「지금 들어옴」�
   assert.equal(card.line, '2호선');   // 비교 · 색 열쇠는 한국어 그대로
   assert.equal(card.rows[0].text, `At ${NAMES.stations['대림']}`);
   assert.equal(card.rows[0].arriving, true);
+});
+
+test('방면: 역 이름만 바꿔 다시 적고 급행 꼬리는 뗀다', () => {
+  assert.equal(towardText('서울역방면'), `Toward ${NAMES.stations['서울']}`);
+  assert.equal(towardText('신도림방면 (급행)'), `Toward ${NAMES.stations['신도림']}`);
+  assert.equal(towardText('어딘가'), '어딘가');
 });

@@ -1,7 +1,7 @@
 // 역 · 노선 외국어 이름(D2)과 공공 자료 글(D7)을 화면에 보일 때만 바꾼다 — 계약 정본 「역 · 노선 외국어 이름」 · 「공공 자료 글(D7)」.
 // 표는 서버 쪽이 만든 web/i18n/names/<코드>.json · web/i18n/live/<코드>.json(pipeline/build_station_names.py · build_live_words.py).
 // 비교 · 파싱 · 서버에 보내는 값은 늘 한국어 원문이다. 표에 없으면 한국어 그대로 보인다. 한국어 화면은 표를 쓰지 않는다.
-import { LANG, type Lang } from './t';
+import { LANG, t, type Lang } from './t';
 
 interface NameTable { stations: Readonly<Record<string, string>>; lines: Readonly<Record<string, string>> }
 interface LivePattern { re: string; slots: string[]; text: string }
@@ -57,4 +57,10 @@ export function liveText(text: string): string {
     });
   }
   return text;
+}
+
+// 「서울역방면」 · 「신도림방면 (급행)」(heading 의 방면 칸 · 한국어 원문) → 외국어면 「Toward Seoul」처럼 역 이름만 바꿔 다시 적는다(급행은 옆 꼬리표가 이미 보인다) · 한국어는 그대로
+export function towardText(toward: string): string {
+  const via = /^(.+?)방면(?:\s*\(급행\))?$/.exec(toward)?.[1];
+  return LANG === 'ko' || !via ? toward : t('step.toward', { dir: stationName(via) });
 }

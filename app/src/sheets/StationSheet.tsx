@@ -1,8 +1,8 @@
 // 역 도착 시트: web/ui/station_sheet.tsx(문구 · 차례) + popups.mts(0.7초 규칙 · 15초 다시 그리기) + syung.css .station-sheet.
 // 웹과 같이 도착 정보가 오면 그때 올라오고, 0.7초가 넘으면 뼈대 줄로 먼저 연다. 15초마다는 다시 받지 않고 받은 값으로 "N분 후"만 새로 센다.
 // 「곧 오는 열차」는 한 방향 한 줄(왼쪽 방면 · 노선 · 행선지, 오른쪽 다음 열차를 크게 + 「다음 …」) — 웹 components/station_sheet.tsx 와 같은 모양(2026-12-01 사용자 결정 · 시안 C).
-import { lineName, liveText, stationName } from '../i18n/names';
-import { LANG, t } from '../i18n/t';
+import { lineName, liveText, stationName, towardText } from '../i18n/names';
+import { t } from '../i18n/t';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Sheet, SheetButton } from '../components/Sheet';
@@ -135,12 +135,6 @@ const IN_MIN = new RegExp(`^${t('arrival.inMin').replace(/[.*+?^$()|[\]\\]/g, '\
 function splitTime(text: string): { big: string; small: string; long: boolean } {
   const found = IN_MIN.exec(text);
   return found?.[1] ? { big: t('arrival.big', { n: found[1] }), small: t('arrival.small'), long: false } : { big: text, small: '', long: text.length > 5 };
-}
-
-// 「서울역방면」(heading 의 방면 칸 · 한국어 원문) → 외국어면 「Toward Seoul」처럼 역 이름만 바꿔 다시 적는다 · 한국어는 그대로
-function towardText(toward: string): string {
-  const via = /^(.+)방면$/.exec(toward)?.[1];
-  return LANG === 'ko' || !via ? toward : t('step.toward', { dir: stationName(via) });
 }
 
 function ArrivalLine({ theme, card, color: lineColor, first: isFirst }: { theme: Theme; card: ArrivalCard; color: string; first: boolean }) {
