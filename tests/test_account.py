@@ -70,7 +70,7 @@ class AccountHttpTest(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def request(self, method, path, *, cookie=None, body=None, agent=None, csrf=True):
+    def request(self, method, path, *, cookie=None, body=None, agent=None, csrf=True, lang=None):
         connection = http.client.HTTPConnection(*self.server.server_address, timeout=5)
         headers = {}
         if cookie:
@@ -79,6 +79,8 @@ class AccountHttpTest(unittest.TestCase):
             headers["X-Requested-With"] = "syung"
         if agent:
             headers["User-Agent"] = agent
+        if lang:
+            headers["Accept-Language"] = lang
         data = None
         if body is not None:
             data = json.dumps(body).encode()
@@ -119,6 +121,8 @@ class AccountHttpTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/api/me/sessions", cookie=phone).json["sessions"][0]["device"], "아이폰 · 사파리",
                          "지금 기기가 먼저")
         self.assertEqual(self.request("GET", "/api/me/sessions").status, 401)
+        listed = self.request("GET", "/api/me/sessions", cookie=pc, lang="ja-JP").json["sessions"]
+        self.assertEqual([item["device"] for item in listed], ["Windows · Chrome", "iPhone · Safari"], "기기 이름은 Accept-Language 언어로")
 
     def test_cannot_log_out_someone_elses_device(self):
         mine = self.login("42", "민지")
