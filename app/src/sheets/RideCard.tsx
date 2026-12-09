@@ -1,6 +1,7 @@
 // 타고 가기 카드: 웹 components/ride_card.tsx + syung.css .rg-*. 엔진은 지도(웹)가 돌리고 글(RideCardView)만 받아 그린다 — 단추는 rideAct 로 돌려보낸다.
 // 말풍선(큰 글 · 한마디 · 작은 글 · 바로잡기 · ✕ 접기) + 캐릭터 + 오른쪽 위 「안내 종료」 아이콘 단추(누르면 말풍선이 「끝낼까요?」로 묻는다). 지하철 · 버스를 탄 동안엔 지도 대신 여정 전체 역 목록(정보 화면)이 깔린다.
 // 색연필 질감 · 풍경 · 승강장 · 목록 그림은 Crayon.tsx · RideArt.tsx · RideList.tsx · RideScenery.tsx 가 웹 그대로 그린다.
+import { stationName } from '../i18n/names';
 import { t } from '../i18n/t';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useFocusEffect } from 'expo-router';
@@ -323,7 +324,8 @@ function ShareTicket() {
   const close = () => rideShare.close();
   const slideUp = { transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 600] }) }] };
   const sharing = state.stage === 'on';
-  const route = state.route ?? { from: t('place.from'), to: t('place.to') };   // 웹 shareRoute — 검색한 출발 이름 → 첫 지하철 · 버스 탄 곳 → 「출발」
+  const shared = state.route;   // 웹 shareRoute — 검색한 출발 이름 → 첫 지하철 · 버스 탄 곳 → 「출발」 · 역이면 보일 때만 역 이름 표로
+  const route = shared ? { from: stationName(shared.from), to: stationName(shared.to) } : { from: t('place.from'), to: t('place.to') };
   const ink = { color: theme.color.ink, fontFamily: theme.font.round };
   const quiet = { color: theme.color.secondary, fontFamily: theme.font.body };
   const paper = { backgroundColor: theme.color.paper };

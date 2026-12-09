@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Runner } from '../sheets/RouteParts';
-import { t } from '../i18n/t';
+import { lineName, liveText, stationName } from '../i18n/names';
+import { LANG, t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import type { BusAlternative, PlanLeg } from './api';
@@ -19,7 +20,12 @@ export const setLineColors = (colors: Colors) => { Object.assign(LINE_COLORS, co
 const ALT_SHOWN = 3;
 const hm = (clock: string | undefined) => { const [hour = 0, minute = 0] = String(clock).split(':').map(Number); return hour * 60 + minute; };
 const legSecs = (leg: Leg) => (leg.type === 'walk' ? leg.seconds ?? 0 : Math.max(60, ((hm(leg.arrives) - hm(leg.departs) + 1440) % 1440) * 60));
-const textW = (text: string) => [...text].reduce((width, letter) => width + (/[가-힣]/.test(letter) ? 11.5 : 7), 0);
+const textW = (text: string) => [...text].reduce((width, letter) => width + (/[가-힣\u3040-\u30ff\u4e00-\u9fff]/.test(letter) ? 11.5 : 7), 0);   // 한글 · 가나 · 한자는 넓게
+// 짧은 노선 이름: 「2호선」 → 「2」 · 「경의중앙선」 → 「경의중앙」. 외국어 화면은 숫자만 남는 노선만 줄이고 나머지는 바꾼 이름 그대로(sheets/routeView legShort 와 같다)
+function lineShort(line: string): string {
+  const short = line.replace(/호선$/, '').replace(/선$/, '');
+  return LANG === 'ko' || /^\d+$/.test(short) ? short : lineName(line);
+}
 const minutesOf = (seconds: number) => Math.max(1, Math.round(seconds / 60));
 const fieldText = (value: unknown) => (typeof value === 'string' ? value : '');
 const fieldNumber = (value: unknown) => (typeof value === 'number' ? value : 0);
@@ -91,8 +97,8 @@ export function Track({ legs, colors, width = 330, height }: { legs: readonly Le
         if (leg.type === 'walk') return [<View key={index} style={[styles.walk, fill]}><View style={styles.walkDots}>{Array.from({ length: 24 }, (_item, dot) => <View key={dot} style={styles.dot} />)}</View></View>];
         const color = colorOf(leg, colors, theme.literal.lineFallback);
         const bus = leg.type === 'bus';
-        const full = (bus ? leg.route : leg.line) ?? '';
-        const short = bus ? full : full.replace(/호선$/, '').replace(/선$/, '');
+        const full = bus ? leg.route ?? '' : lineName(leg.line ?? '');   // 노선 이름은 보일 때만 바꾼다(색 열쇠는 한국어 leg.line)
+        const short = bus ? full : lineShort(leg.line ?? '');
         const pixels = (secs / seconds) * width;
         const ink = inkOn(color);
         const ride = (
@@ -115,7 +121,7 @@ function walkText(prev: Leg | undefined, next: Leg | undefined, leg: Leg) {
   if (!next) return out + t('step.walkToGoal');
   if (next.type === 'walk') { const label = 'label' in leg ? leg.label : undefined; return out + (label ? t('step.walkLabel', { label }) : t('step.walkMove')); }   // label 은 서버가 Accept-Language 따라 번역
   if (next.type === 'bus') return out + t('step.walkToStop', { stop: next.from ?? '' });
-  return t('step.walkToStation', { station: t('station.named', { name: next.from ?? '' }) + (prev?.type !== 'ride' && door ? ` ${door}` : '') });
+  return t('step.walkToStation', { station: t('station.named', { name: stationName(next.from ?? '') }) + (prev?.type !== 'ride' && door ? ` ${door}` : '') });
 }
 
 const sideStop = (stop: Record<string, unknown>) => (fieldNumber(stop.walkMinutes) ? t('unit.min', { n: fieldNumber(stop.walkMinutes) }) : `${fieldNumber(stop.metres)}m`);
@@ -128,7 +134,7 @@ type Step =
 
 // 승차권용 단계(시각 없이 — 웹 routeSteps 의 times 없는 경우)
 function stepsOf(legs: readonly Leg[], ends: { from: string; to: string }, colors: Colors, fallback: string): Step[] {
-  const rows: Step[] = [{ kind: 'place', at: 'start', name: ends.from }];
+  const rows: Step[] = [{ kind: 'place', at: 'start', name: stationName(ends.from) }];
   legs.forEach((leg, at) => {
     if (leg.type === 'walk') {
       const metres = 'metres' in leg ? leg.metres : undefined;
@@ -136,7 +142,7 @@ function stepsOf(legs: readonly Leg[], ends: { from: string; to: string }, color
       return;
     }
     const bus = leg.type === 'bus';
-    const place = (name: string | undefined) => (bus ? name ?? '' : t('station.named', { name: name ?? '' }));
+    const place = (name: string | undefined) => (bus ? name ?? '' : t('station.named', { name: stationName(name ?? '') }));
     const color = colorOf(leg, colors, fallback);
     const ink = inkOn(color);
     const others = bus ? alternativesOf(leg) : [];
@@ -149,12 +155,12 @@ function stepsOf(legs: readonly Leg[], ends: { from: string; to: string }, color
     const minutes = leg.departs && leg.arrives ? Math.max(1, (hm(leg.arrives) - hm(leg.departs) + 1440) % 1440) : null;
     const info = [stops ? t(bus ? 'step.stopsBus' : 'step.stopsTrain', { n: stops }) : null, minutes ? t('unit.min', { n: minutes }) : null].filter(Boolean).join(' · ');
     const towardBus = 'toward' in leg && leg.toward ? t('step.toward', { dir: leg.toward }) : null;
-    const towardTrain = 'destination' in leg && leg.destination ? t('step.toward', { dir: leg.destination }) : ('direction' in leg && leg.direction) || null;
+    const towardTrain = 'destination' in leg && leg.destination ? t('step.toward', { dir: stationName(leg.destination) }) : ('direction' in leg && leg.direction && liveText(leg.direction)) || null;
     rows.push({ kind: 'board', name: t('step.board', { place: place(leg.from) }), color },
-      { kind: 'ride', color, ink, bus, chip: bus ? leg.route ?? '' : leg.line ?? '', toward: bus ? towardBus : towardTrain, chips, info },
+      { kind: 'ride', color, ink, bus, chip: bus ? leg.route ?? '' : lineName(leg.line ?? ''), toward: bus ? towardBus : towardTrain, chips, info },
       { kind: 'alight', name: t('step.alight', { place: place(leg.to) }), color });
   });
-  rows.push({ kind: 'place', at: 'end', name: ends.to });
+  rows.push({ kind: 'place', at: 'end', name: stationName(ends.to) });
   return rows;
 }
 

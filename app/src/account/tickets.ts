@@ -1,7 +1,8 @@
 // 내 승차권 목록(모듈 저장소 — 목록 화면과 발권 화면이 같이 본다). 서버 /api/me/tickets(웹과 같은 주소 · 모양).
 import { useSyncExternalStore } from 'react';
 import { call, errorMessage, planOf, ticketOf, type Place, type Plan, type PlanLeg, type SlimLeg, type SlimRoute, type Ticket, type TicketBody } from './api';
-import { t } from '../i18n/t';
+import { stationName } from '../i18n/names';
+import { LANG, t } from '../i18n/t';
 import { readToken } from './token';
 import { quickestRoute, routeAt, routePath, nextRideDay, shortName, type Shaped } from './ticketRoutes';
 
@@ -116,9 +117,11 @@ export async function findPlans(from: { lat: number; lng: number }, to: { lat: n
 // 뒷면 첫 줄(웹 chainHTML 과 같은 셈): 출발지 → (마지막 빼고) 탄 구간마다 내린 곳 → 도착지 · 환승 N(없으면 바로 · 타지 않으면 걸어서)
 const stationOnly = (name: string) => name.replace(/^(.+역)\s+\S*선$/, '$1');
 export interface Chain { names: string[]; tag: string }
+// 뒷면 이름: 한국어는 전처럼 줄여 쓰고(shortName — 한글 길이 기준), 외국어는 역 이름 표로 바꿔 줄이지 않는다(줄이면 「Gas‥ex」 처럼 못 읽는다)
+const chainName = (name: string) => (LANG === 'ko' ? shortName(name) : stationName(name));
 export function chainOf(ticket: Pick<Ticket, 'from' | 'to'>, legs: readonly { type: string; to?: string }[]): Chain {
   const rides = legs.filter(leg => leg.type !== 'walk');
-  const names = [stationOnly(ticket.from.name), ...rides.slice(0, -1).map(leg => leg.to ?? ''), stationOnly(ticket.to.name)].map(shortName);
+  const names = [stationOnly(ticket.from.name), ...rides.slice(0, -1).map(leg => leg.to ?? ''), stationOnly(ticket.to.name)].map(chainName);
   let tag = t('tickets.chainWalk');
   if (rides.length > 1) tag = t('tickets.chainTransfers', { n: rides.length - 1 });
   else if (rides.length) tag = t('tickets.chainDirect');

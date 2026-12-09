@@ -1,4 +1,5 @@
 // 장소 검색 화면 조각: 웹 components/place_search.tsx + syung.css .ps-* · .jstep 와 같은 구조 · 문구 · 크기. 상태 · 찾기는 JourneySheet 가 들고 여기는 그리기만.
+import { lineName, liveText, stationName } from '../i18n/names';
 import { t } from '../i18n/t';
 import { Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
 import type { ComponentRef, Ref } from 'react';
@@ -15,6 +16,8 @@ import { useTheme } from '../theme/useTheme';
 
 export const PLACE_SEARCH_LABEL = t('search.label');
 const MIN_ASK = 2;
+// 역 줄(노선이 있는 줄)만 역 이름 표로 바꿔 보인다 — 고른 값 · 찾기 맞춤은 한국어 원문(hit.name) 그대로
+const hitName = (hit: PlaceHit) => (hit.lines ? stationName(hit.name) : hit.name);
 
 // 웹 .jstep: 시트 맨 위 모서리 44 단추(손잡이 줄에 얹는다 — Sheet corner 로 넘겨 시트 기준 top 0 · 옆 6) — 돌아갈 곳이 있으면 왼쪽 「뒤로」, 없으면 오른쪽 「닫기」
 export function JourneyStep({ canBack, onPress }: { canBack: boolean; onPress(): void }) {
@@ -76,7 +79,7 @@ function Chips({ hit }: { hit: PlaceHit }) {
   return (
     <View style={styles.chips}>
       {(hit.lines ?? []).map((line) => (
-        <View key={line.name} style={[styles.chip, { backgroundColor: line.color }]}><Text style={[styles.chipText, { color: inkOn(line.color) }]}>{line.name}</Text></View>
+        <View key={line.name} style={[styles.chip, { backgroundColor: line.color }]}><Text style={[styles.chipText, { color: inkOn(line.color) }]}>{lineName(line.name)}</Text></View>
       ))}
     </View>
   );
@@ -88,7 +91,7 @@ function SubLine({ hit, query }: { hit: PlaceHit; query: string }) {
   if (hit.lines) return <Chips hit={hit} />;
   const metres = hit.metres === undefined ? '' : distanceText(hit.metres);
   if (!hit.event) return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[hit.address, metres].filter(Boolean).join(' · ')}</Text>;
-  return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[hit.event.kind, hit.event.venue, metres].filter(Boolean).join(' · ')}</Text>;
+  return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[liveText(hit.event.kind), hit.event.venue, metres].filter(Boolean).join(' · ')}</Text>;
 }
 
 function Tile({ hit, here }: { hit: PlaceHit; here?: boolean }) {
@@ -105,7 +108,7 @@ export function PlaceRow({ hit, query, onPick, last }: { hit: PlaceHit; query: s
     <Pressable accessibilityRole="button" onPress={() => onPick(hit)} style={({ pressed }) => [styles.row, { borderBottomColor: last ? 'transparent' : theme.color.rule }, pressed ? { backgroundColor: theme.color.control } : null]}>
       <Tile hit={hit} />
       <View style={styles.text}>
-        <Marked text={hit.name} query={query} style={styles.name} color={theme.color.ink} />
+        <Marked text={hitName(hit)} query={query} style={styles.name} color={theme.color.ink} />
         <SubLine hit={hit} query={query} />
       </View>
     </Pressable>
@@ -172,7 +175,7 @@ export function PlaceSearch({ title, query, hits, failed, pending, notice, here,
       <View style={[styles.endDot, { backgroundColor: fixed.end === 'from' ? theme.color.syung : theme.color.syungInk, borderColor: theme.color.syungInk }]} />
       <View>
         <Text style={[styles.endSmall, body, { color: theme.color.secondary }]}>{fixed.end === 'from' ? t('place.from') : t('place.to')}</Text>
-        <Text style={[styles.endName, body, { color: theme.color.syungInk }]} numberOfLines={1}>{fixed.name}</Text>
+        <Text style={[styles.endName, body, { color: theme.color.syungInk }]} numberOfLines={1}>{stationName(fixed.name)}</Text>
       </View>
     </View>
   ) : null;
@@ -210,7 +213,7 @@ export function PlacePickedSheet({ hit, notice, onEnd, onArrivals }: { hit: Plac
   const round = { fontFamily: theme.font.round };
   return (
     <View style={styles.picked}>
-      <Text accessibilityRole="header" style={[styles.pickedName, round, { color: theme.color.ink }]}>{hit.name}</Text>
+      <Text accessibilityRole="header" style={[styles.pickedName, round, { color: theme.color.ink }]}>{hitName(hit)}</Text>
       {hit.lines ? <Chips hit={hit} /> : hit.address ? <Text style={[styles.pickedAddress, body, { color: theme.color.secondary }]}>{hit.address}</Text> : null}
       {notice ? <Text accessibilityRole="alert" style={[styles.note, body, { color: theme.color.ink }]}>{notice}</Text> : null}
       {hit.lines && hit.stationId !== undefined ? (

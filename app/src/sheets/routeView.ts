@@ -1,6 +1,7 @@
 // 길찾기 그릴 거리 셈: web/lib/journey-ui.mts 의 routeSteps · trackParts · inkOn · walkText 를 그대로 옮겼다(웹 파일은 DOM 을 함께 다뤄 import 하지 않는다). 칸 이름은 서버 응답(/api/route) 그대로.
+import { lineName, liveText, stationName } from '../i18n/names';
 import { routeTagText } from '../i18n/serverWords';
-import { t } from '../i18n/t';
+import { LANG, t } from '../i18n/t';
 import { foundPlaceOf, isRecord, planOf, type Plan as AccountPlan, type PlanLeg } from '../account/api';
 import type { LineColors } from './types';
 import { sheetColors } from './webColors';
@@ -43,9 +44,16 @@ function clockMinutes(time: string): number {
 const spanMinutes = (departs: string, arrives: string) => (clockMinutes(arrives) - clockMinutes(departs) + 1440) % 1440;
 const legSeconds = (leg: Leg) => (leg.type === 'walk' ? leg.seconds : Math.max(60, spanMinutes(leg.departs, leg.arrives) * 60));
 const legColor = (leg: TrainLeg | BusLeg, colors: LineColors) => (leg.type === 'bus' ? leg.color : colors[leg.line] || sheetColors.fallbackLeg);
-const legName = (leg: TrainLeg | BusLeg) => (leg.type === 'bus' ? leg.route : leg.line);
-const legShort = (leg: TrainLeg | BusLeg) => (leg.type === 'bus' ? leg.route : leg.line.replace(/호선$/, '').replace(/선$/, ''));
-const textWidth = (text: string) => [...text].reduce((width, letter) => width + (/[가-힣]/.test(letter) ? 11.5 : 7), 0);
+// 노선 이름은 보일 때만 바꾼다(leg.line 은 색 · 비교 열쇠라 한국어 그대로)
+const legName = (leg: TrainLeg | BusLeg) => (leg.type === 'bus' ? leg.route : lineName(leg.line));
+// 짧은 이름: 「2호선」 → 「2」 · 「경의중앙선」 → 「경의중앙」. 외국어 화면은 숫자만 남는 노선만 줄이고 나머지는 바꾼 이름 그대로
+function legShort(leg: TrainLeg | BusLeg): string {
+  if (leg.type === 'bus') return leg.route;
+  const short = leg.line.replace(/호선$/, '').replace(/선$/, '');
+  return LANG === 'ko' || /^\d+$/.test(short) ? short : lineName(leg.line);
+}
+// 글자 폭 어림: 한글 · 가나 · 한자는 넓게
+const textWidth = (text: string) => [...text].reduce((width, letter) => width + (/[가-힣\u3040-\u30ff\u4e00-\u9fff]/.test(letter) ? 11.5 : 7), 0);
 
 // 노선 색 위 글자: 더 잘 읽히는 쪽(밝은 노선은 어두운 글자, 나머지는 흰 글자)
 export function inkOn(hex: string): string {
@@ -63,7 +71,7 @@ function walkText(prev: Leg | undefined, next: Leg | undefined, exit: string, la
   // label 은 서버가 Accept-Language 따라 번역해 보낸다(계약 「앱 · 웹 → 서버」)
   if (next.type === 'walk') return out + (label ? t('step.walkLabel', { label }) : t('step.walkMove'));
   if (next.type === 'bus') return out + t('step.walkToStop', { stop: next.from });
-  return t('step.walkToStation', { station: t('station.named', { name: next.from }) + (prev?.type !== 'ride' && door ? ` ${door}` : '') });
+  return t('step.walkToStation', { station: t('station.named', { name: stationName(next.from) }) + (prev?.type !== 'ride' && door ? ` ${door}` : '') });
 }
 
 const sideStop = (stop: SideStop) => (stop.walkMinutes ? t('unit.min', { n: stop.walkMinutes }) : `${stop.metres}m`);
@@ -76,14 +84,15 @@ function busChip(other: BusAlternative): BusChipView {
 }
 
 export function routeSteps(legs: readonly Leg[], ends: { from: string; to: string }, colors: LineColors, times: { start: string; end: string }): StepView[] {
-  const rows: StepView[] = [{ kind: 'place', at: 'start', name: ends.from, time: times.start }];
+  // 끝 이름(고른 역이면 역 이름 표로 · 장소 이름은 그대로)
+  const rows: StepView[] = [{ kind: 'place', at: 'start', name: stationName(ends.from), time: times.start }];
   legs.forEach((leg, at) => {
     if (leg.type === 'walk') {
       rows.push({ kind: 'walk', text: walkText(legs[at - 1], legs[at + 1], leg.exit, leg.label), detail: `${t('unit.min', { n: toMinutes(leg.seconds) })}${leg.metres ? ` · ${Math.round(leg.metres / 10) * 10}m` : ''}` });
       return;
     }
     const bus = leg.type === 'bus';
-    const place = (name: string) => (bus ? name : t('station.named', { name }));
+    const place = (name: string) => (bus ? name : t('station.named', { name: stationName(name) }));
     const color = legColor(leg, colors);
     const ink = inkOn(color);
     const others = bus ? leg.alternatives ?? [] : [];
@@ -91,7 +100,7 @@ export function routeSteps(legs: readonly Leg[], ends: { from: string; to: strin
     const minutes = Math.max(1, spanMinutes(leg.departs, leg.arrives));
     const waits = leg.wait > 60 ? t('step.wait', { n: toMinutes(leg.wait) }) : null;
     const info = [leg.stops ? t(bus ? 'step.stopsBus' : 'step.stopsTrain', { n: leg.stops }) : null, t('unit.min', { n: minutes }), waits].filter(Boolean).join(' · ');
-    const towardTrain = leg.type === 'ride' ? (leg.destination ? t('step.toward', { dir: leg.destination }) : leg.direction || null) : null;
+    const towardTrain = leg.type === 'ride' ? (leg.destination ? t('step.toward', { dir: stationName(leg.destination) }) : (leg.direction && liveText(leg.direction)) || null) : null;
     rows.push(
       { kind: 'board', name: t('step.board', { place: place(leg.from) }), color, time: leg.departs },
       {
@@ -104,7 +113,7 @@ export function routeSteps(legs: readonly Leg[], ends: { from: string; to: strin
       },
     );
   });
-  rows.push({ kind: 'place', at: 'end', name: ends.to, time: times.end });
+  rows.push({ kind: 'place', at: 'end', name: stationName(ends.to), time: times.end });
   return rows;
 }
 

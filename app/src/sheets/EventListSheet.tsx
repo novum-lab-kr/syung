@@ -1,5 +1,6 @@
 // 오늘 문화행사 목록(아래 시트): 웹 components/event_list.tsx. 내 위치(없으면 지도 가운데)에서 가까운 차례. 줄을 누르면 자세히 보기 창(목록은 그대로).
 // 줄 모양 = 역 시트 「오늘 뭐 하지?」 카드(썸네일 · 이름 · 분류 · 거리 · 행사 줄) — 썸네일은 그림이 없거나 못 받으면 새싹 얼굴.
+import { liveText } from '../i18n/names';
 import { t } from '../i18n/t';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -33,7 +34,7 @@ function Row({ row, onPick, first }: { row: EventRow; onPick(): void; first: boo
   const body = { fontFamily: theme.font.body };
   const { event } = row;
   const line = eventText({ venue: event.venue, date: event.date, free: event.free, fee: event.fee });
-  const tag = [event.category, distanceText(row.metres)].filter(Boolean).join(' · ');
+  const tag = [liveText(event.category), distanceText(row.metres)].filter(Boolean).join(' · ');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={event.name} onPress={onPick} style={styles.row}>
       {first ? null : <View pointerEvents="none" style={[styles.divider, { borderColor: theme.color.rule }]} />}
