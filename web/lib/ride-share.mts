@@ -1,7 +1,7 @@
 // 위치 공유 받는 쪽(링크 /share/<번호> · 옛 /s/<번호> → share.html 전용 페이지(share_page) · ui/ride_watch)의 셈: 주소에서 번호 읽기 · 서버 답 확인 · 타고 가기 카드 그릴 거리.
 // 카드 · 정보 화면(역 목록)은 타고 가기와 같은 것(components/ride_card drawRideCard)을 쓰고, 여기서는 친구 쪽 글로 RideCardView 를 짓는다(2026-12-04 사용자 「타고 가는 화면처럼」).
 // 계약 정본: server/routes/ride_share.py · server/services/ride_share.py share_view(좌표 없음 · 도착 시각은 계획 시각 — D1 · D7)
-import { stationName, tr, trPieces } from '../i18n/index.mts';
+import { lineName, stationName, tr, trPieces } from '../i18n/index.mts';
 import { rideList, type RideCardView, type RideListRow, type RideListView, type RideSaid, type RideTrainLeg, type RideWhere } from './ride-along.mts';
 
 // 서버 답 — 따라가는 중(status walk · wait · ride) / 도착(30분까지) / 끝(끈 · 바꿔 낀 · 만료 · 없는 번호 · 기능 꺼짐 모두 같은 답)
@@ -106,7 +106,26 @@ function toward(word:string):string {
   return final === 0 || final === 8 ? '로' : '으로';
 }
 const busName = (line:string) => tr('{line}번', { line });
-const vehicleName = (line:string, vehicle:'subway' | 'bus' | null) => vehicle === 'bus' ? busName(line) : line;
+// 노선 칸은 색 열쇠(LINE_COLORS)라 한국어로 두고 보일 때만 외국어 이름(lineName)으로
+const vehicleName = (line:string, vehicle:'subway' | 'bus' | null) => vehicle === 'bus' ? busName(line) : lineName(line);
+
+// 서버 답의 이름을 화면 언어로(계약 「앱 · 웹 → 서버」 — 위치 공유 응답은 한국어 그대로, 받는 쪽이 이름 JSON 으로 바꾼다 · 2026-12-09 사용자 「공유 화면 언어 패치 안 됨」).
+// 지하철 역 이름 · 목적지 · 출발 이름만 stationName — 버스 정류장은 자료가 없어 그대로, 노선은 색 열쇠라 그대로(vehicleName 이 보일 때 바꾼다).
+// 한 번에 모두 바꿔 역 목록 · 이번 역 · 다음 역이 같은 이름끼리 맞춰진다(shareWhere · rideList 가 이름으로 자리를 찾는다). 한국어면 그대로
+export function shareNames(reply:ShareReply):ShareReply {
+  if (reply.status === 'ended') return reply;
+  const named = (name:string, vehicle:'subway' | 'bus' | null) => vehicle === 'bus' ? name : stationName(name);
+  const listed = (names:string[] | null) => names && names.map(stationName);
+  const legs = reply.legs && reply.legs.map(leg => ({ ...leg, from: named(leg.from, leg.vehicle), to: named(leg.to, leg.vehicle), stations: listed(leg.stations) }));
+  if (reply.status === 'arrived') return { ...reply, legs };
+  const place = (spot:ShareTransfer | null) => spot && { ...spot, station: named(spot.station, spot.vehicle) };
+  const board = reply.board && { ...reply.board, station: named(reply.board.station, reply.board.vehicle), stations: listed(reply.board.stations) };
+  return {
+    ...reply, to: stationName(reply.to), from: reply.from && stationName(reply.from),
+    now: reply.now && named(reply.now, reply.vehicle), next: reply.next && named(reply.next, reply.vehicle),
+    stations: listed(reply.stations), transfer: place(reply.transfer), board, legs,
+  };
+}
 // 탈 곳 이름: 지하철 「강남역」(이미 「…역」이면 그대로) · 버스 「강남역 정류장」
 const placeName = (station:string, vehicle:'subway' | 'bus' | null) => vehicle === 'bus' ? tr('{station} 정류장', { station }) : station.endsWith('역') && stationName(station) === station ? station : tr('{station}역', { station: stationName(station) });
 // 「민지님」 — 이름이 비었으면 「친구」
@@ -208,7 +227,7 @@ function shareList(reply:ShareReply | null, input:ShareCardInput):RideListView {
   // 지금 구간(기다리는 · 타는 중): 타고 가기 rideList 그대로 — 이번 역 자리(at) · 지나온 역. last: 이 구간이 마지막으로 내리는 곳인가
   function currentRows(now:ShareTracking, last:boolean) {
     const where = shareWhere(now), line = now.line ?? '';
-    const leg:RideTrainLeg = { type: 'ride', line, from: now.stations?.[0] ?? where?.now ?? '', to: alightOf(now) ?? now.next ?? where?.now ?? '', departs: '', arrives: '', direction: null, stops: now.stopsLeft ?? 0, wait: 0, stations: [] };
+    const leg:RideTrainLeg = { type: 'ride', line: lineName(line), from: now.stations?.[0] ?? where?.now ?? '', to: alightOf(now) ?? now.next ?? where?.now ?? '', departs: '', arrives: '', direction: null, stops: now.stopsLeft ?? 0, wait: 0, stations: [] };
     const part = where ? rideList([leg], 0, where, () => now.stations, () => colorOf(line)) : null;
     if (part) {
       at = rows.length + part.at;
@@ -297,11 +316,11 @@ export function shareCard(reply:ShareReply | null, input:ShareCardInput, failed 
   if (reply.vehicle === 'bus') return { ...card, title: tr('{who} {line} 타는 중', { who: subject, line: busName(line) }), sub: [reply.next ? tr('{place}에서 내려요', { place: reply.next }) : null, arrive].filter(Boolean).join(' · ') };
   // 지하철 타는 중: 말하는 투의 글(타고 가기 rideTalk 와 같은 꼴 — 목록과 겹치는 「지금 ○○ · 다음 ○○」 은 뺀다)
   const alight = alightOf(reply), left = reply.stopsLeft;
-  const title = alight ? tr('{who} {place}에서 내려요', { who: subject, place: alight }) : tr('{who} {line} 타는 중', { who: subject, line });
+  const title = alight ? tr('{who} {place}에서 내려요', { who: subject, place: alight }) : tr('{who} {line} 타는 중', { who: subject, line: lineName(line) });
   const spot = shareWhere(reply);
   const parts = [spot ? tr('지금 {place}', { place: spot.now }) : null, spot?.next && left !== 1 ? tr('다음 {place}', { place: spot.next }) : null, left !== null && left > 1 ? tr('{n}정거장', { n: left }) : null, left === 1 ? tr('다음 역에서 내려요') : null, at];
   const sub = parts.filter(Boolean).join(' · ') || arrive;
-  const talkTitle:RideSaid[] = alight ? trPieces<RideSaid>('{who} {place}에서 내려요', { who: subject }, { place: { text: alight, mark: 'line' } }) : trPieces<RideSaid>('{who} {line} 타는 중', { who: subject }, { line: { text: line, mark: 'line' } });
+  const talkTitle:RideSaid[] = alight ? trPieces<RideSaid>('{who} {place}에서 내려요', { who: subject }, { place: { text: alight, mark: 'line' } }) : trPieces<RideSaid>('{who} {line} 타는 중', { who: subject }, { line: { text: lineName(line), mark: 'line' } });
   const talkSub:RideSaid[] = left !== null && left <= 1 ? [{ text: tr('다음 역에서 내려요!'), mark: 'star' }]
     : [...left !== null ? trPieces<RideSaid>('아직 {left} 남았어요. ', {}, { left: { text: tr('{n}정거장', { n: left }), mark: 'bold' } }) : [], ...at ? trPieces<RideSaid>('{place} {time}쯤 도착 예정이에요', { place: reply.to }, { time: { text: at, mark: 'bold' } }) : [tr('{place}까지 가는 중이에요', { place: reply.to })]];
   const transfer = reply.transfer, what = transfer?.line ? vehicleName(transfer.line, transfer.vehicle) : null;

@@ -83,9 +83,18 @@ map.syung.novum-lab.com {
 	# 공유 링크 받는 화면: /share/<번호> · 옛 /s/<번호> → share.html(웹 빌드 결과 · 번호는 화면이 주소에서 읽고 검사한다)
 	#   번호 모양(22자)은 여기서 보지 않는다 — 잘린 번호 · 끝 / 도 share.html 이 받아 「끝난 화면」을 보여 준다(2026-12-08 d2 A)
 	@share_page path_regexp ^/(share|s)/[^/]*/?$
+	#   링크 미리보기 언어 ?hl=<코드>(보낸 사람 폰 언어 · 2026-12-09 D8) → 빌드가 만든 미리보기 판 share-<코드>.html(tools/share_meta.mjs — 제목 · 미리보기 글만 그 언어)
+	#   hl 이 없거나 모르는 값이면 share.html(한국어 — 옛 링크). 받는 화면 글은 언제나 받는 사람 언어(?lang 은 따로)
 	handle @share_page {
 		root * /var/www/syung
-		rewrite * /share.html
+		map {query.hl} {share_page_file} {
+			en /share-en.html
+			ja /share-ja.html
+			zh-Hans /share-zh-Hans.html
+			zh-Hant /share-zh-Hant.html
+			default /share.html
+		}
+		rewrite * {share_page_file}
 		header Cache-Control "no-store"
 		header X-Content-Type-Options "nosniff"
 		header Referrer-Policy "no-referrer"

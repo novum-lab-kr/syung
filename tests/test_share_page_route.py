@@ -60,9 +60,28 @@ class SharePageRouteTest(unittest.TestCase):
         block = re.search(r"handle @share_page \{(.*?)\n\t\}", text, re.S)
         self.assertIsNotNone(block)
         body = block.group(1) if block else ""
-        for line in ('rewrite * /share.html', 'header Cache-Control "no-store"',
+        for line in ('rewrite * {share_page_file}', 'header Cache-Control "no-store"',
                      'header X-Content-Type-Options "nosniff"', 'header Referrer-Policy "no-referrer"'):
             self.assertIn(line, body)
+
+    def test_preview_language_pages_match(self) -> None:
+        """링크 미리보기 언어 ?hl=<코드>(D8): Caddy map · dev_server 표 · 빌드가 만드는 판(tools/share_meta.mjs)이 같은 코드 → 같은 파일, 그 밖은 share.html."""
+        text = CADDYFILE.read_text(encoding="utf-8")
+        block = re.search(r"map \{query\.hl\} \{share_page_file\} \{(.*?)\n\t\t\}", text, re.S)
+        self.assertIsNotNone(block)
+        rows = dict(line.split() for line in (block.group(1) if block else "").strip().splitlines())
+        self.assertEqual(rows.pop("default"), "/share.html")
+        tools = (ROOT / "tools" / "share_meta.mjs").read_text(encoding="utf-8")
+        langs = re.search(r"SHARE_META_LANGS = /\*\* @type \{const\} \*/ \(\[([^\]]*)\]\)", tools)
+        self.assertIsNotNone(langs)
+        codes = re.findall(r"'([^']+)'", langs.group(1) if langs else "")
+        self.assertEqual(rows, {code: f"/share-{code}.html" for code in codes})
+        spec = importlib.util.spec_from_file_location("dev_server_for_meta", ROOT / "deploy" / "dev_server.py")
+        if spec is None or spec.loader is None:
+            raise AssertionError("deploy/dev_server.py 를 못 읽음")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.SHARE_META_PAGES, rows)
 
 
 if __name__ == "__main__":

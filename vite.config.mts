@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
+import { writeShareMetaPages } from './tools/share_meta.mjs'
 
 const root = path.join(import.meta.dirname, 'web')
 const vendor = path.join(root, 'vendor')
@@ -45,6 +46,8 @@ function copyStatic(): Plugin {
         fs.mkdirSync(path.dirname(to), { recursive: true })
         fs.copyFileSync(from, to)
       }
+      // 공유 링크 미리보기 언어판 share-<코드>.html(D8 — 보낸 사람 폰 언어 · tools/share_meta.mjs)
+      writeShareMetaPages(root, outDir)
     },
   }
 }

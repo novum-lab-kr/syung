@@ -1,10 +1,10 @@
 // 위치 공유 받는 화면(링크 /share/<번호> · 옛 /s/<번호> → share.html 전용 페이지 share_page 가 부른다).
 // 지도는 보여 주지 않는다(2026-12-04 23:55 사용자 · 지도 앱과 떼어 냄 2026-12-08 d1) — 타고 가기 정보 화면(풍경 + 역 목록 + 새싹이 말풍선 · components/ride_card drawRideCard)만 보기 전용으로 그린다.
 // 서버 답(GET /api/ride/share/<번호> · 20초마다)을 lib/ride-share shareCard 로 카드(RideCardView)로 바꾼다. 좌표는 서버가 주지 않는다(D1).
-import { withLang } from '../i18n/index.mts';
+import { publicWordsReady, withLang } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';
 import { characterOf, type RideCardView } from '../lib/ride-along.mts';
-import { readShareReply, shareCard, shareDevice, shareEndedView, shareSettled, shareStoreLinks, SHARE_POLL_MS, type ShareReply } from '../lib/ride-share.mts';
+import { readShareReply, shareCard, shareDevice, shareEndedView, shareNames, shareSettled, shareStoreLinks, SHARE_POLL_MS, type ShareReply } from '../lib/ride-share.mts';
 
 // 카드 단추(components/ride_card RideCardActions 의 쓰는 칸 — 끝내기 · 바꾸기 · 따라가기는 보기 전용이라 할 일이 없다)
 export interface RideWatchActions { close():void; detour():void; follow():void }
@@ -38,7 +38,8 @@ export function createRideWatch({ id, drawRideCard, look, lineColor }:RideWatchD
       if (painted !== 'ended') { painted = 'ended'; drawEnded(character.file, character.flip); }
       return;
     }
-    const next = shareCard(reply, { image: character.file, flip: character.flip, colorOf: lineColor }, failed);
+    // 역 · 노선 이름은 그릴 때마다 화면 언어로(이름 JSON 이 늦게 오면 아래 publicWordsReady 뒤 다시 그린다)
+    const next = shareCard(reply && shareNames(reply), { image: character.file, flip: character.flip, colorOf: lineColor }, failed);
     const text = JSON.stringify(next);
     if (text === painted) return;
     painted = text;
@@ -71,5 +72,7 @@ export function createRideWatch({ id, drawRideCard, look, lineColor }:RideWatchD
   });
   document.body.classList.add('riding-along');
   draw();
+  // 한국어가 아니면 첫 스크립트가 받기 시작한 역 · 노선 이름(i18n/names · live)을 기다렸다 다시 그린다(같은 글이면 draw 가 건너뛴다)
+  void publicWordsReady().then(draw);
   if (!reply || !shareSettled(reply)) void poll();
 }

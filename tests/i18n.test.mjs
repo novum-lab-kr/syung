@@ -8,6 +8,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { pickLang, tr, trPieces, setLang, withLang, LANGS, LANG_CHOICES, setPublicWords, stationName, lineName, liveText, towardText } from '../web/i18n/index.mts';
 import { DEVICE_PREFERENCES, PREF_KEYS } from '../web/user/prefs.mts';
+import { shareMetaKeys } from '../tools/share_meta.mjs';
 
 const WEB = new URL('../web/', import.meta.url).pathname;
 const OTHER_LANGS = LANGS.filter(code => code !== 'ko');
@@ -163,6 +164,8 @@ const slots = (text, ko = true) => [...text.matchAll(/\{(\w+)\}/g)].map(match =>
 test('번역 빠짐 검사: 사전마다 쓰는 열쇠가 다 있고 · 안 쓰는 열쇠가 없고 · {이름} 칸이 같다', () => {
   const used = codeKeys();
   for (const file of ['index.html', 'share.html']) for (const key of htmlKeys(file)) if (!used.has(key)) used.set(key, file);
+  // share.html 머리의 제목 · 미리보기 글 — 빌드가 언어마다 미리보기 판을 만든다(tools/share_meta.mjs · D8)
+  for (const key of shareMetaKeys(fs.readFileSync(path.join(WEB, 'share.html'), 'utf8'))) if (!used.has(key)) used.set(key, 'share.html <head>');
   assert.ok(used.size > 0);
   for (const [code, dict] of Object.entries(dicts)) {
     const missing = [...used].filter(([key]) => !(key in dict)).map(([key, file]) => `${file}: ${key}`);
