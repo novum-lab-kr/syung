@@ -192,14 +192,16 @@ class BusServerConfig:
 
 @dataclass
 class JourneyConfig:
-    """길찾기: 장소 검색(카카오) · 걷기(OSRM) · 탐색 일꾼 수."""
+    """길찾기: 장소 검색(카카오) · 외국어 화면의 영문 주소(행안부 영문주소 API) · 걷기(OSRM) · 탐색 일꾼 수."""
     kakao_key: str = field(default="", repr=False)
+    juso_eng_key: str = field(default="", repr=False)
     osrm_url: str = "http://127.0.0.1:5000"
     workers: int = 3
 
     @classmethod
     def from_env(cls):
         return cls(kakao_key=_env("KAKAO_REST_KEY", "").strip(),
+                   juso_eng_key=_env("JUSO_ENG_KEY", "").strip(),
                    osrm_url=_env("OSRM_URL", "http://127.0.0.1:5000").rstrip("/"),
                    workers=max(0, int(_env("JOURNEY_WORKERS", "3"))))
 
