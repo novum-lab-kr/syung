@@ -464,6 +464,7 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "표 만드는 중…": "Making ticket…",
   "[슝] 지금 이동 중 · 실시간 위치": "[슝] On the move · live location",
   "도착할 때까지 내 열차 위치를 보여 드려요": "See where my train is until I arrive",
+  "슝 친구가 지금 어느 열차를 타고 어디쯤 가는지, 언제쯤 도착하는지 보여 줘요": "See which train your 슝 friend is on, where they are now, and when they'll arrive",
   "{time}까지 · 도착하거나 끄면 바로 끝나요": "Until {time} · ends as soon as I arrive or turn it off",
   "연결을 확인하고 다시 해 주세요.": "Please check your connection and try again.",
   "공유를 너무 자주 만들었어요. 잠시 뒤 다시 해 주세요.": "You've created shares too often. Please try again in a moment.",

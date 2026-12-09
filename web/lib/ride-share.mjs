@@ -1,4 +1,4 @@
-import { stationName, tr, trPieces } from "../i18n/index.mjs";
+import { lineName, stationName, tr, trPieces } from "../i18n/index.mjs";
 import { rideList } from "./ride-along.mjs";
 // web/lib/ride-share.mts
 var SHARE_PATH = /^\/(share|s)\/([^/]*)\/?$/;
@@ -103,7 +103,42 @@ function toward(word) {
 	return final === 0 || final === 8 ? "로" : "으로";
 }
 var busName = (line) => tr("{line}번", { line });
-var vehicleName = (line, vehicle) => vehicle === "bus" ? busName(line) : line;
+var vehicleName = (line, vehicle) => vehicle === "bus" ? busName(line) : lineName(line);
+function shareNames(reply) {
+	if (reply.status === "ended") return reply;
+	const named = (name, vehicle) => vehicle === "bus" ? name : stationName(name);
+	const listed = (names) => names && names.map(stationName);
+	const legs = reply.legs && reply.legs.map((leg) => ({
+		...leg,
+		from: named(leg.from, leg.vehicle),
+		to: named(leg.to, leg.vehicle),
+		stations: listed(leg.stations)
+	}));
+	if (reply.status === "arrived") return {
+		...reply,
+		legs
+	};
+	const place = (spot) => spot && {
+		...spot,
+		station: named(spot.station, spot.vehicle)
+	};
+	const board = reply.board && {
+		...reply.board,
+		station: named(reply.board.station, reply.board.vehicle),
+		stations: listed(reply.board.stations)
+	};
+	return {
+		...reply,
+		to: stationName(reply.to),
+		from: reply.from && stationName(reply.from),
+		now: reply.now && named(reply.now, reply.vehicle),
+		next: reply.next && named(reply.next, reply.vehicle),
+		stations: listed(reply.stations),
+		transfer: place(reply.transfer),
+		board,
+		legs
+	};
+}
 var placeName = (station, vehicle) => vehicle === "bus" ? tr("{station} 정류장", { station }) : station.endsWith("역") && stationName(station) === station ? station : tr("{station}역", { station: stationName(station) });
 var who = (name) => name ? tr("{name}님", { name }) : tr("친구");
 var SYUNG_APP_STORE = Object.freeze({
@@ -222,7 +257,7 @@ function shareList(reply, input) {
 		const where = shareWhere(now), line = now.line ?? "";
 		const leg = {
 			type: "ride",
-			line,
+			line: lineName(line),
 			from: now.stations?.[0] ?? where?.now ?? "",
 			to: alightOf(now) ?? now.next ?? where?.now ?? "",
 			departs: "",
@@ -438,7 +473,7 @@ function shareCard(reply, input, failed = false) {
 		place: alight
 	}) : tr("{who} {line} 타는 중", {
 		who: subject,
-		line
+		line: lineName(line)
 	});
 	const spot = shareWhere(reply);
 	const sub = [
@@ -452,7 +487,7 @@ function shareCard(reply, input, failed = false) {
 		text: alight,
 		mark: "line"
 	} }) : trPieces("{who} {line} 타는 중", { who: subject }, { line: {
-		text: line,
+		text: lineName(line),
 		mark: "line"
 	} });
 	const talkSub = left !== null && left <= 1 ? [{
@@ -484,4 +519,4 @@ function shareCard(reply, input, failed = false) {
 		}
 	};
 }
-export { SHARE_POLL_MS, SYUNG_APP_STORE, readShareReply, shareCard, shareClock, shareDevice, shareEndedView, shareIdFromPath, sharePagePath, shareSettled, shareStoreLinks, shareWhere };
+export { SHARE_POLL_MS, SYUNG_APP_STORE, readShareReply, shareCard, shareClock, shareDevice, shareEndedView, shareIdFromPath, shareNames, sharePagePath, shareSettled, shareStoreLinks, shareWhere };
