@@ -25,7 +25,8 @@ def keyword(address: str) -> str:
 
 
 def english_address(key: str, address: str, timeout: float = 3.0) -> str | None:
-    """한국어 주소 → 영문 도로명주소. 결과가 없거나 여러 주소로 갈리면 None(한국어를 그대로 쓰게).
+    """한국어 주소 → 영문 도로명주소. 한국어 주소가 똑같은 결과가 하나면 그것, 아니면 결과가 한 주소일 때만 —
+    결과가 없거나 여러 주소로 갈리면 None(한국어를 그대로 쓰게).
     키가 없으면 RuntimeError, 통신 실패는 OSError(URLError) 그대로 올린다."""
     if not key:
         raise RuntimeError("JUSO_ENG_KEY 가 설정되지 않았어요")
@@ -49,8 +50,29 @@ def english_address(key: str, address: str, timeout: float = 3.0) -> str | None:
         raise ValueError(f"juso errorCode {code}")   # 사용자에게 안 보이는 글(places 가 받아 한국어 주소로 둔다)
     rows: object = cast("dict[str, Any]", results).get("juso") or []
     found: set[str] = set()
+    exact: set[str] = set()
     for row in cast("list[object]", rows) if isinstance(rows, list) else []:
-        if isinstance(row, dict):
-            found.add(str(cast("dict[str, Any]", row).get("roadAddr") or "").strip())
-    found.discard("")
+        if not isinstance(row, dict):
+            continue
+        item = cast("dict[str, Any]", row)
+        english = str(item.get("roadAddr") or "").strip()
+        if not english:
+            continue
+        found.add(english)
+        if same_address(str(item.get("korAddr") or ""), address):
+            exact.add(english)
+    if len(exact) == 1:   # 「종로 1」 은 종로 지하129 · 종로 19 … 도 같이 온다(운영 12-09 확인) — 한국어 주소가 똑같은 줄을 쓴다
+        return exact.pop()
     return found.pop() if len(found) == 1 else None
+
+
+def same_sido(full: str, short: str) -> bool:
+    """「서울특별시」↔「서울」 · 「충청북도」↔「충북」 처럼 시도 이름의 줄임말까지 같은 것으로 본다."""
+    return full == short or (len(short) == 2 and short in (full[:2], full[:1] + full[2:3]))
+
+
+def same_address(kor: str, address: str) -> bool:
+    """juso 의 한국어 도로명주소(시도 전체 이름)와 검색 결과 주소(시도 줄임말일 수 있음)가 같은 주소인지."""
+    left, right = kor.split(), address.split()
+    return (len(left) == len(right) > 1 and left[1:] == right[1:]
+            and (same_sido(left[0], right[0]) or same_sido(right[0], left[0])))
