@@ -284,3 +284,47 @@ test('앱을 다시 띄우면 같은 타고 가기는 남은 공유를 이어 �
   assert.equal(globalThis.__keychain.has('syung.ride-share-started'), false, '끝나면 시작 시각도 지운다');
   } finally { for (const end of ends) end(); }
 });
+
+// 2026-12-10 노원(계획서 plans/task/20261210-syung-fe-…-도착-.md ②): 웹은 도착하면 rideLeg null 을 먼저 · 도착 카드를 다음에 보낸다.
+// 예전엔 자리가 비어 더 안 보내고 도착 끝(ended(true))도 아무것도 안 보내 — 서버는 마지막 hold PUT 뒤 3분(HOLD_FOR)을 붙든 채 「걷는 중」으로 두었다(운영: 마지막 PUT 08:54:48 뒤 없음)
+test('도착 카드가 오면 마지막 자리로 붙들기를 한 번 푼다(hold:false) · 앞에 와도 옛 자리로 다시 안 붙든다 · 다음 타고 가기는 다시 붙든다', async () => {
+  answers.GET = [200, { enabled: true, share: null }];
+  answers.POST = [201, { id: 'b'.repeat(22), url: `https://syung.test/s/${'b'.repeat(22)}`, expiresAt: Math.floor(Date.now() / 1000) + 3 * 3600 }];
+  const share = await import('../src/map/rideShare.ts?arrive');
+  const WALK_LAST = { arrives: '08:52', legs: [...PLAN.legs, { type: 'walk', seconds: 240, from: '잠실', to: '롯데월드몰' }] };
+  try {
+    share.rideShareEnded(false);
+    share.rideShareBegin(null);
+    share.rideShareFollow(WALK_LAST, '롯데월드몰');
+    share.rideShareLeg({ leg: 2, step: 'walk', trainNo: null });
+    share.rideShare.press();
+    await share.rideShare.start();
+    await settle();
+    assert.equal(share.rideShare.state.stage, 'on');
+    calls.length = 0;
+
+    share.rideShareLeg(null);   // 웹: 도착 — 자리 먼저 비움
+    await settle();
+    assert.equal(calls.length, 0, '자리가 비면 아무것도 안 보낸다(고치기 전엔 여기서 끝 — 서버는 3분 붙든다)');
+    share.rideShareArrived();   // 다음: 도착 카드(숨은 채면 done:true 만)
+    await settle();
+    assert.deepEqual(calls.map((call) => [call.method, call.body.leg, call.body.step, call.body.hold]), [['PUT', 2, 'walk', false]], '마지막 걷기 자리로 풀기 한 번');
+    calls.length = 0;
+    share.rideShareArrived();   // 다시 보여 연기를 붙인 도착 카드 — 또 안 보낸다
+    share.rideShare.holding(true);   // 앞에 옴(rideLock) — 자리가 없으니 옛 자리로 hold PUT 을 안 보낸다
+    await settle();
+    assert.equal(calls.length, 0);
+    share.rideShareEnded(true);   // 카드 null — 도착이라 지우지 않는다
+    await settle();
+    assert.equal(calls.length, 0);
+
+    share.rideShareBegin(null);   // 다음 타고 가기: 붙들기가 기본으로 돌아왔다
+    share.rideShareFollow(PLAN, '잠실');
+    share.rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+    share.rideShare.press();
+    await share.rideShare.start();
+    await settle();
+    const made = calls.find((call) => call.method === 'POST');
+    assert.equal(made?.body.hold, true);
+  } finally { share.rideShare.ended(true); }
+});

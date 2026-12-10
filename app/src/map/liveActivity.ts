@@ -253,11 +253,19 @@ async function begin(title: string, plan: RoutePlan, to: string, arrival: number
   if (started.id) { pending.id = started.id; keepHolding(); changed(); } else shown = null;
 }
 
+// 도착 카드인가 — 연기를 붙인 것(arrival)이나 done:true. 화면이 숨은 채 도착하면 웹은 연기를 다시 보일 때로 미뤄 arrival 을 빼고 보낸다
+//  (web/ui/ride_along.mts arrivalHeld) — 그 카드도 done:true 라 도착이다(2026-12-10 노원: arrival 만 보다 잠금 화면 「슝 도착!」이 끝나지 않고 남았다).
+//  옛 지도(done 칸 없음)는 지금처럼 arrival 만 본다
+export function rideCardArrived(view: RideCardView | null): boolean {
+  if (!view) return false;
+  return view.arrival !== undefined || ('done' in view && view.done === true);
+}
+
 // 타고 가기 카드가 올 때마다 부른다. plan · to: 지금 타고 가는 경로와 목적지(모르면 시작하지 않는다)
 export function followRideCard(view: RideCardView | null, plan: RoutePlan | null, to: string) {
   if (!native) return;
   if (!view) { serverDone = false; if (arrived) arrived = false; else endRideActivity(); return; }
-  if (view.arrival) { serverDone = false; arriveRideActivity(view.title); return; }
+  if (rideCardArrived(view)) { serverDone = false; arriveRideActivity(view.title); return; }
   if (serverDone) return;   // 웹이 rideArrived 를 받아 곧 도착 카드를 보낸다
   arrived = false;
   if (shown) {

@@ -89,14 +89,31 @@ export function rideShareFollow(plan: RoutePlan | null, to: string) {
 }
 
 // 지금 자리(다리 rideLeg — 바뀔 때만 · null = 그만둠 · 도착)
+let lastSpot: RideLegState | null = null;   // 마지막으로 안 자리 — 도착 때 붙들기를 풀 자리(웹은 도착 카드보다 rideLeg null 을 먼저 보낸다)
+let arrivalSent = false;   // 이번 타고 가기에서 도착으로 붙들기를 풀었다(다시 보여 연기를 붙인 도착 카드에 또 보내지 않게)
 export function rideShareLeg(now: RideLeg | null) {
   const state: RideLegState | null = now;   // 다리 RideLeg 는 웹 RideLegState 와 같은 칸
+  if (state) lastSpot = state;
   sender.leg(state);
+}
+
+// 도착 카드(liveActivity rideCardArrived — 숨은 채 도착한 done 카드도)가 왔다: 마지막 자리로 붙들기를 한 번 푼다(hold:false PUT).
+// 붙든 채 두면 서버는 마지막 hold PUT 뒤 3분(HOLD_FOR)이 지나야 걷기 끝을 지나 「도착」으로 넘긴다 — 그동안 받는 쪽은 「걷는 중」(2026-12-10 노원).
+// 풀어도 도착 시각은 서버가 계획 시각으로 센다(앱이 「도착」을 직접 알리는 창구는 없다). 끝(rideShareEnded)이 붙들기를 다시 기본(true)으로 돌린다
+export function rideShareArrived() {
+  if (arrivalSent) return;
+  arrivalSent = true;
+  if (lastSpot) sender.leg(lastSpot);   // 이미 rideLeg null 로 비운 자리를 잠깐 되살려 그 자리로 푼다(같은 자리라 hold PUT 은 다시 안 나간다)
+  sender.holding(false);
+  sender.leg(null);   // 앞에 올 때 다시 붙들어도(rideLock holding(true)) 옛 자리로 hold PUT 이 나가지 않게
 }
 
 // 타고 가기 끝(rideCard null · 로그아웃 · 이어 갈 타고 가기 없이 지도가 다시 뜸): 도착이 아니면 서버 공유도 끈다(도착이면 받는 쪽이 「도착했어요」를 30분 본다)
 export function rideShareEnded(arrived: boolean) {
   sender.ended(arrived);
+  sender.holding(true);   // 도착으로 풀었던 붙들기를 다음 타고 가기를 위해 기본으로(공유가 꺼진 뒤라 PUT 은 안 나간다)
+  lastSpot = null;
+  arrivalSent = false;
   fromName = null;
   saveKept(FROM_KEY, null);
   startedMs = undefined;
