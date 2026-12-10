@@ -183,3 +183,27 @@ test('옛 지도가 rideArrived 를 모르면(unknown_type) 다시 평소대로 
   await settle();
   assert.deepEqual(fakeActivity.calls.at(-1), ['start', '태릉입구']);
 });
+
+// 2026-12-10 노원(계획서 plans/task/20261210-syung-fe-…-도착-.md ④): 화면이 숨은 채 도착하면 웹은 연기를 미루려 도착 카드에서 arrival 을 빼고 보낸다
+// (web/ui/ride_along.mts arrivalHeld). 그래도 done:true 가 있으면 도착이다 — 제목만 「슝 도착!」으로 바꾸고 활동을 살려 두면 앱을 열 때까지 잠금 화면에 남았다
+test('숨은 채 도착한 카드(arrival 없음 · done:true)도 「슝 도착!」으로 끝내고 5분 뒤 치운다', async () => {
+  reset();
+  await startRide();
+  live.followRideCard(card('슝 도착!', { done: true }), PLAN, '태릉입구');
+  await settle();
+  assert.deepEqual(fakeActivity.calls.filter(([kind]) => kind !== 'start'), [['end', 'done', 300]]);
+  assert.equal(live.rideActivityShown(), false);
+  // 다시 보여 연기를 붙인 카드 → 끝(null)이 와도 다시 띄우거나 바로 치우지 않는다
+  live.followRideCard(card('슝 도착!', { done: true, arrival: {} }), PLAN, '태릉입구');
+  live.followRideCard(null, null, '');
+  await settle();
+  assert.deepEqual(fakeActivity.calls.filter(([kind]) => kind !== 'start'), [['end', 'done', 300]]);
+});
+
+test('도착 카드인지: arrival 이 있거나 done:true 일 때만', () => {
+  assert.equal(live.rideCardArrived(card('슝 도착!', { arrival: {} })), true);
+  assert.equal(live.rideCardArrived(card('슝 도착!', { done: true })), true);
+  assert.equal(live.rideCardArrived(card('슝 도착!')), false);   // 옛 지도(칸 없음)는 지금처럼
+  assert.equal(live.rideCardArrived(card('목적지까지 걸어요')), false);
+  assert.equal(live.rideCardArrived(null), false);
+});

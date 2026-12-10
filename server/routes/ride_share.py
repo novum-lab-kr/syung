@@ -5,6 +5,7 @@ POST   /api/ride/share        {to, plan:{legs, arrives?}, leg?, step?, trainNo?,
                                → 201 {id, url, expiresAt} · 400 bad_request · 401 login · 404 not_found(꺼짐) · 429 limit
                                내 앞 공유는 끝난다(한 사람에 하나)
 PUT    /api/ride/share        같은 본문 → 200 {ok, expiresAt} — 지금 공유의 길 · 자리 바로잡기 · 404 not_found(지금 공유 없음)
+                               + arrived?: true(폰이 실제로 도착 — 바로 「도착」으로 끝냄 · 도착 시각 = 받은 때 · 2026-12-10) · bool 아니면 400
 DELETE /api/ride/share        → 204(지금 공유 끄기 · 없어도 204)
 GET    /api/ride/share        → 200 {enabled, share: {createdAt, expiresAt} | null}(로그인 안 했으면 share null · 401 아님)
                                + kakaoKey(카카오 JavaScript 키 · KAKAO_JS_KEY 가 있을 때만 · 로그인 상관없이)

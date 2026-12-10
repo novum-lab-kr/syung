@@ -157,7 +157,8 @@ test('링크 보내기: 휴대폰 공유 창에 글 · 링크(보낸 사람 언�
   await rideShare.send();
   const [sent] = globalThis.__shared;
   assert.equal(sent.content.message, '도착할 때까지 내 열차 위치를 보여 드려요\nhttps://syung.test/s/abc?hl=ko');
-  assert.equal(sent.content.url, 'https://syung.test/s/abc?hl=ko');
+  // 링크는 글 속 한 번만 — url 도 넘기면 iOS 가 글 · URL 두 덩이로 나눠 카톡에 카드가 두 장 생긴다(2026-12-10 캡처 shot-20261210-share-double-card)
+  assert.equal(sent.content.url, undefined);
   assert.equal(rideShare.state.url, 'https://syung.test/s/abc');   // 저장 · 서버 상태의 링크는 그대로
 });
 
@@ -283,4 +284,92 @@ test('앱을 다시 띄우면 같은 타고 가기는 남은 공유를 이어 �
   fresh.rideShareEnded(false);
   assert.equal(globalThis.__keychain.has('syung.ride-share-started'), false, '끝나면 시작 시각도 지운다');
   } finally { for (const end of ends) end(); }
+});
+
+// 2026-12-10 노원(계획서 plans/task/20261210-syung-fe-…-도착-.md ②): 웹은 도착하면 rideLeg null 을 먼저 · 도착 카드를 다음에 보낸다.
+// 예전엔 자리가 비어 더 안 보내고 도착 끝(ended(true))도 아무것도 안 보내 — 서버는 마지막 hold PUT 뒤 3분(HOLD_FOR)을 붙든 채 「걷는 중」으로 두었다(운영: 마지막 PUT 08:54:48 뒤 없음)
+test('도착 카드가 오면 마지막 자리로 붙들기를 한 번 푼다(hold:false) · 앞에 와도 옛 자리로 다시 안 붙든다 · 다음 타고 가기는 다시 붙든다', async () => {
+  answers.GET = [200, { enabled: true, share: null }];
+  answers.POST = [201, { id: 'b'.repeat(22), url: `https://syung.test/s/${'b'.repeat(22)}`, expiresAt: Math.floor(Date.now() / 1000) + 3 * 3600 }];
+  const share = await import('../src/map/rideShare.ts?arrive');
+  const WALK_LAST = { arrives: '08:52', legs: [...PLAN.legs, { type: 'walk', seconds: 240, from: '잠실', to: '롯데월드몰' }] };
+  try {
+    share.rideShareEnded(false);
+    share.rideShareBegin(null);
+    share.rideShareFollow(WALK_LAST, '롯데월드몰');
+    share.rideShareLeg({ leg: 2, step: 'walk', trainNo: null });
+    share.rideShare.press();
+    await share.rideShare.start();
+    await settle();
+    assert.equal(share.rideShare.state.stage, 'on');
+    calls.length = 0;
+
+    share.rideShareLeg(null);   // 웹: 도착 — 자리 먼저 비움
+    await settle();
+    assert.equal(calls.length, 0, '자리가 비면 아무것도 안 보낸다(고치기 전엔 여기서 끝 — 서버는 3분 붙든다)');
+    share.rideShareArrived();   // 다음: 도착 카드(숨은 채면 done:true 만)
+    await settle();
+    assert.deepEqual(calls.map((call) => [call.method, call.body.leg, call.body.step, call.body.hold, call.body.arrived]), [['PUT', 2, 'walk', false, true]], '마지막 걷기 자리로 풀기 · 실제 도착 한 번');
+    calls.length = 0;
+    share.rideShareArrived();   // 다시 보여 연기를 붙인 도착 카드 — 또 안 보낸다
+    share.rideShare.holding(true);   // 앞에 옴(rideLock) — 자리가 없으니 옛 자리로 hold PUT 을 안 보낸다
+    await settle();
+    assert.equal(calls.length, 0);
+    share.rideShareEnded(true);   // 카드 null — 도착이라 지우지 않는다
+    await settle();
+    assert.equal(calls.length, 0);
+
+    share.rideShareBegin(null);   // 다음 타고 가기: 붙들기가 기본으로 돌아왔다
+    share.rideShareFollow(PLAN, '잠실');
+    share.rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+    share.rideShare.press();
+    await share.rideShare.start();
+    await settle();
+    const made = calls.find((call) => call.method === 'POST');
+    assert.equal(made?.body.hold, true);
+  } finally { share.rideShare.ended(true); }
+});
+
+// 2026-12-10 리뷰: index.tsx rideCard 분기 — 도착 판정 if 가 「카드가 없어짐」 else if 를 가로채 걷기 카드가 다시 올 때마다 rideShareEnded(false) → DELETE 로 공유가 꺼졌다.
+// 카드 처리는 rideShareCard 하나로: 끝은 카드가 null 일 때만 · 도착 카드 뒤의 끝은 지우지 않는다
+test('카드 처리(rideShareCard): 걷기 카드가 거듭 와도 DELETE 없음 · 도착 카드(done)면 풀기 한 번 · 그 뒤 null 은 안 지움 · 도착 전 null 은 DELETE', async () => {
+  answers.GET = [200, { enabled: true, share: null }];
+  answers.POST = [201, { id: 'c'.repeat(22), url: `https://syung.test/s/${'c'.repeat(22)}`, expiresAt: Math.floor(Date.now() / 1000) + 3 * 3600 }];
+  const share = await import('../src/map/rideShare.ts?card');
+  const WALK_LAST = { arrives: '08:52', legs: [...PLAN.legs, { type: 'walk', seconds: 240, from: '잠실', to: '롯데월드몰' }] };
+  const walking = { title: '걷는 중', say: null, sub: '', detour: false, image: 'a.png', flip: false, following: true };
+  const arrived = { ...walking, title: '슝 도착!', done: true };   // 숨은 채 도착(arrival 없이 done 만)
+  const begin = async () => {
+    share.rideShareBegin(null);
+    share.rideShareCard(walking, null, WALK_LAST, '롯데월드몰');
+    share.rideShareLeg({ leg: 2, step: 'walk', trainNo: null });
+    share.rideShare.press();
+    await share.rideShare.start();
+    await settle();
+    assert.equal(share.rideShare.state.stage, 'on');
+    calls.length = 0;
+  };
+  try {
+    share.rideShareEnded(false);
+    await begin();
+    share.rideShareCard({ ...walking, say: '거의 다 왔어요' }, walking, WALK_LAST, '롯데월드몰');   // 걷기 카드 다시
+    share.rideShareCard({ ...walking, sub: '1분' }, walking, WALK_LAST, '롯데월드몰');   // 또
+    await settle();
+    assert.deepEqual(calls.filter((call) => call.method === 'DELETE'), [], '걷기 카드가 다시 와도 공유를 끄지 않는다');
+    assert.equal(share.rideShare.state.stage, 'on');
+
+    share.rideShareLeg(null);   // 웹: 도착 — 자리 먼저 비움
+    share.rideShareCard(arrived, walking, WALK_LAST, '롯데월드몰');
+    await settle();
+    assert.deepEqual(calls.map((call) => [call.method, call.body?.hold, call.body?.arrived]), [['PUT', false, true]], '도착 카드 — 풀기 · 실제 도착 한 번');
+    calls.length = 0;
+    share.rideShareCard(null, arrived, WALK_LAST, '롯데월드몰');   // 연기가 끝나 카드 null — 도착이라 지우지 않는다
+    await settle();
+    assert.equal(calls.length, 0);
+
+    await begin();   // 다음 타고 가기를 도중에 끝냄
+    share.rideShareCard(null, walking, WALK_LAST, '롯데월드몰');
+    await settle();
+    assert.deepEqual(calls.map((call) => call.method), ['DELETE']);
+  } finally { share.rideShare.ended(true); }
 });

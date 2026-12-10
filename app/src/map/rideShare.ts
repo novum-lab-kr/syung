@@ -11,13 +11,13 @@ import { router } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 import { Share } from 'react-native';
 import { createRideShareSend, type ShareState } from '../../../web/ui/ride_share_send.mts';
-import type { RideLegState } from '../../../web/lib/ride-along.mts';
+import type { RideCardView, RideLegState } from '../../../web/lib/ride-along.mts';
 import { showToast } from '../account/toast';
 import { readToken } from '../account/token';
 import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS, type Lang } from '../i18n/t';
 import type { RideLeg, RoutePlan } from './bridge';
-import { planForServer } from './liveActivity';
+import { planForServer, rideCardArrived } from './liveActivity';
 
 const FROM_KEY = 'syung.ride-share-from';   // 지금 타고 가는 길의 출발 이름(없으면 키 없음)
 const STARTED_KEY = 'syung.ride-share-started';   // 지금 타고 가기를 시작한 때(ms 글자 · 없으면 키 없음)
@@ -52,7 +52,9 @@ const sender = createRideShareSend({
   // 문구(title · text)는 웹 모듈 SHARE_TEXT 라 이미 앱 언어다(i18n/webLang) — 링크에 같은 언어를 붙인다
   share: async ({ title, text, url }) => {
     const link = shareLink(url, LANG);
-    try { await Share.share({ title, message: `${text}\n${link}`, url: link }, { dialogTitle: title, subject: title }); }
+    // 링크는 글 속 한 번만 싣는다 — url 도 넘기면 iOS 가 글 · URL 두 덩이로 나눠 카톡에 카드 → 글+링크 → 카드로 두 장 간다(2026-12-10 캡처).
+    // 글 속 링크로 메신저가 미리보기 카드를 한 장 만든다(Android 는 원래 message 만 쓴다)
+    try { await Share.share({ title, message: `${text}\n${link}` }, { dialogTitle: title, subject: title }); }
     catch (error: unknown) { console.warn('위치 공유 창', error); }
   },
 });
@@ -89,18 +91,44 @@ export function rideShareFollow(plan: RoutePlan | null, to: string) {
 }
 
 // 지금 자리(다리 rideLeg — 바뀔 때만 · null = 그만둠 · 도착)
+let lastSpot: RideLegState | null = null;   // 마지막으로 안 자리 — 도착 때 붙들기를 풀 자리(웹은 도착 카드보다 rideLeg null 을 먼저 보낸다)
+let arrivalSent = false;   // 이번 타고 가기에서 도착으로 붙들기를 풀었다(다시 보여 연기를 붙인 도착 카드에 또 보내지 않게)
 export function rideShareLeg(now: RideLeg | null) {
   const state: RideLegState | null = now;   // 다리 RideLeg 는 웹 RideLegState 와 같은 칸
+  if (state) lastSpot = state;
   sender.leg(state);
+}
+
+// 도착 카드(liveActivity rideCardArrived — 숨은 채 도착한 done 카드도)가 왔다: 마지막 자리로 붙들기를 풀며 실제 도착을 알린다(hold:false · arrived:true PUT 한 번 — 웹 모듈 arrived()).
+// 서버는 계획 시각 · 붙들기(HOLD_FOR 3분)를 기다리지 않고 바로 「도착」(arrivedAt = 받은 때 · 계획서 「공통 스펙」 실제 도착 알리기). 옛 서버는 arrived 를 무시해 hold:false 로만 동작한다(2026-12-10 노원).
+// 끝(rideShareEnded)이 붙들기를 다시 기본(true)으로 돌린다
+export function rideShareArrived() {
+  if (arrivalSent) return;
+  arrivalSent = true;
+  if (lastSpot) sender.leg(lastSpot);   // 이미 rideLeg null 로 비운 자리를 잠깐 되살려 그 자리로 푼다(같은 자리라 hold PUT 은 다시 안 나간다)
+  sender.arrived();
+  sender.leg(null);   // 앞에 올 때 다시 붙들어도(rideLock holding(true)) 옛 자리로 hold PUT 이 나가지 않게
 }
 
 // 타고 가기 끝(rideCard null · 로그아웃 · 이어 갈 타고 가기 없이 지도가 다시 뜸): 도착이 아니면 서버 공유도 끈다(도착이면 받는 쪽이 「도착했어요」를 30분 본다)
 export function rideShareEnded(arrived: boolean) {
   sender.ended(arrived);
+  sender.holding(true);   // 도착으로 풀었던 붙들기를 다음 타고 가기를 위해 기본으로(공유가 꺼진 뒤라 PUT 은 안 나간다)
+  lastSpot = null;
+  arrivalSent = false;
   fromName = null;
   saveKept(FROM_KEY, null);
   startedMs = undefined;
   saveKept(STARTED_KEY, null);
+}
+
+// 지도 카드(다리 rideCard)마다: 타는 동안은 길 · 목적지를 넘기고(도착 카드면 붙들기도 풀고), 카드가 없어지면 끝 — 도착 카드 뒤의 끝이면 끄지 않는다(받는 쪽 「도착했어요」).
+// 끝(rideShareEnded)은 카드가 null 일 때만이다 — 걷기 · 타기 카드가 바뀌어 다시 올 때 부르면 공유가 DELETE 로 꺼진다(2026-12-10 리뷰)
+export function rideShareCard(view: RideCardView | null, last: RideCardView | null, plan: RoutePlan | null, to: string) {
+  if (view) {
+    rideShareFollow(plan, to);
+    if (rideCardArrived(view)) rideShareArrived();   // 도착 — 공유 붙들기를 바로 풀어 받는 쪽이 3분 기다리지 않게
+  } else if (last) rideShareEnded(rideCardArrived(last));
 }
 
 export const rideShare = sender;

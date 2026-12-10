@@ -5,7 +5,7 @@
 
 - 따라가기: Live Activity 와 같은 셈(services/ride_activity.py parse_ride · advance · content_state)을 푸시 없이 돌린다 —
   APNs 가 꺼져 있어도, Android · 웹에서 보내도 서버가 탄 열차를 15초마다 따라간다(D5 · jobs/ride_share.py). 기존 Live Activity 장부와 따로다.
-- 끝: 도착(마지막 구간을 지남) · 보낸 사람이 끄기 · 만든 때부터 3시간 중 먼저(D3). 한 사람에 공유 하나 — 새로 만들면 앞 것은 끝난다.
+- 끝: 도착(마지막 구간을 지남 · 또는 폰이 PUT arrived:true 로 실제 도착을 알림) · 보낸 사람이 끄기 · 만든 때부터 3시간 중 먼저(D3). 한 사람에 공유 하나 — 새로 만들면 앞 것은 끝난다.
 - 저장: 회원 DB ride_shares(마이그레이션 12) — 링크 번호는 해시로만. 서버를 다시 켜도 DB 에서 다시 읽어 잇는다.
   끝나면 맡긴 길을 지우고 줄은 하루 뒤 지운다. 탈퇴하면 줄이 같이 지워지고 다음 차례에 메모리에서도 빠진다.
 - 도착 예정은 계획 시각 그대로(D7 · 실시간 보정 없음). 남은 정거장은 지금 구간(지하철)의 내릴 역까지.
@@ -327,12 +327,18 @@ class RideShareService:
 
     def update(self, user_id: int, body: object) -> dict[str, Any]:
         """지금 공유의 길 · 자리를 바로잡는다(앱 · 웹이 앞에 와서 다시 알릴 때 · 다른 길로 바꿨을 때) → {ok, expiresAt}.
-        hold:true 면 그 자리를 붙든다(폰 따르기 · ride_activity HOLD_FOR — 보내는 쪽은 1분마다 같은 자리를 다시 보낸다)."""
+        hold:true 면 그 자리를 붙든다(폰 따르기 · ride_activity HOLD_FOR — 보내는 쪽은 1분마다 같은 자리를 다시 보낸다).
+        arrived:true 면 폰이 실제로 도착했다 — 계획 시각 · 붙들기를 기다리지 않고 지금 「도착」으로 끝낸다(도착 시각 = 지금 ·
+        2026-12-10 노원: 계획 시각 + 붙들기 3분 동안 받는 쪽이 「걷는 중」). 칸이 없는 옛 앱은 그대로."""
         if not self.enabled:
             raise RideShareError(404, "not_found", "위치 공유가 꺼져 있어요")
         self._load()
         now = self.clock()
         ride, from_name, request = self._parse(body, now)
+        arrived = cast("Row", body).get("arrived", False)
+        if not isinstance(arrived, bool):
+            raise RideShareError(400, "bad_request", "arrived 가 맞지 않아요")
+        done: list[dict[str, Any]] = []   # 도착이면 도착 화면 경로
         with self._lock:
             id_hash = self._by_user.get(user_id)
             share = self._shares.get(id_hash) if id_hash else None
@@ -340,8 +346,15 @@ class RideShareService:
                 raise RideShareError(404, "not_found", "지금 공유가 없어요")
             activity = ride.activity(share.id_hash, "", share.created_at, share.expires_at, now)
             keep_display(activity, share.activity)
-            share.activity, share.from_name = activity, from_name
-            share.saved = _progress_of(activity)
+            if arrived:   # 차례(tick)의 도착과 같이 끝낸다 — 경로는 모두 지나옴. 메모리는 DB 에 끝을 적은 뒤에 바꾼다
+                activity.leg = len(activity.legs)
+                done = _legs(activity, self._view)
+            else:
+                share.activity, share.from_name = activity, from_name
+                share.saved = _progress_of(activity)
+        if arrived:
+            self._end(share.id_hash, int(now), "arrived", done)
+            return {"ok": True, "expiresAt": round(share.expires_at)}
         self.store.update_ride_share(share.id_hash, json.dumps(request, ensure_ascii=False, separators=(",", ":")), int(now), share.saved)
         self.wake.set()
         return {"ok": True, "expiresAt": round(share.expires_at)}
@@ -351,9 +364,18 @@ class RideShareService:
         self._load()
         with self._lock:
             id_hash = self._by_user.get(user_id)
-            if id_hash:
-                self._drop(id_hash)
-        return id_hash is not None and self.store.end_ride_share(id_hash, int(self.clock()), "stopped")
+        return id_hash is not None and self._end(id_hash, int(self.clock()), "stopped")
+
+    def _end(self, id_hash: str, now: int, reason: str, legs: list[dict[str, Any]] | None = None) -> bool:
+        """DB 에 끝을 적은 뒤에만 메모리에서 뺀다(잠그지 않고 부른다) → DB 에서 끝낸 줄이 있었나.
+        DB 쓰기가 실패하면(예외) 메모리에 그대로 남아 — 서버를 다시 켜도 DB 와 같다 · 차례가 다음에 다시 끝낸다(PR #321 리뷰).
+        legs: 도착이면 도착 화면의 경로 전체(메모리에만 ARRIVED_SHOW 동안)."""
+        ended = self.store.end_ride_share(id_hash, now, reason)
+        with self._lock:
+            if legs is not None:
+                self._arrived[id_hash] = (now, legs)
+            self._drop(id_hash)
+        return ended
 
     def mine(self, user_id: int | None) -> dict[str, Any]:
         """{enabled, share: {createdAt, expiresAt} | null, kakaoKey?} — 링크 번호는 해시로만 두어 다시 줄 수 없다(만들 때 받은 url 을 쓴다).
@@ -395,6 +417,10 @@ class RideShareService:
         id_hash = share_hash(share_id) if SHARE_ID.fullmatch(share_id) else ""
         with self._lock:
             share = self._shares.get(id_hash) if id_hash else None
+            if share is not None and share.activity.leg >= len(share.activity.legs):   # 차례가 도착으로 끝내는 중(DB 끝 기록 전 · 실패하면 다음 차례까지)
+                kept = self._arrived.get(id_hash)
+                return ({"ok": True, "status": "arrived", "name": share.name, "arrivedAt": round(kept[0]), "legs": kept[1]}
+                        if kept else dict(ENDED))
             if share is not None and now < share.expires_at:   # 차례가 늦어도 3시간을 넘겨 보이지 않는다
                 return share_view(share, self._view)
             if share is not None:
@@ -440,15 +466,13 @@ class RideShareService:
                 advance(activity, now, view)
                 if activity.leg >= len(activity.legs):
                     ended.append((share.id_hash, "arrived"))
-                    self._arrived[share.id_hash] = (now, _legs(activity, view))   # 모든 구간 done
+                    self._arrived[share.id_hash] = (now, _legs(activity, view))   # 모든 구간 done — DB 에 끝을 적는 동안에도 「도착」
                     continue
                 progress = _progress_of(activity)
                 if progress != share.saved:
                     share.saved = progress
                     moved.append((*progress, share.id_hash))
-            for id_hash, _ in ended:
-                self._drop(id_hash)
         self.store.save_ride_share_progress(moved)
-        for id_hash, reason in ended:
-            self.store.end_ride_share(id_hash, int(now), reason)
+        for id_hash, reason in ended:   # 하나씩 DB 에 끝을 적고 메모리에서 뺀다 — 실패하면 남은 것은 다음 차례에 다시
+            self._end(id_hash, int(now), reason)
         return len(ended)

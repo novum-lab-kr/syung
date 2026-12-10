@@ -16,11 +16,11 @@ import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
-import { endRideActivity, followRideCard, forgetServerArrival, onServerArrival, resumeRideActivity, serverArrivalRefused } from '../map/liveActivity';
+import { endRideActivity, followRideCard, forgetServerArrival, onServerArrival, resumeRideActivity, rideCardArrived, serverArrivalRefused } from '../map/liveActivity';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
 import { setRideBackground } from '../map/rideBackground';
 import { followWebLeg, setLockRide } from '../map/rideLock';
-import { rideShareBegin, rideShareEnded, rideShareFollow } from '../map/rideShare';
+import { rideShareBegin, rideShareCard, rideShareEnded } from '../map/rideShare';
 import { BusSheet } from '../sheets/BusSheet';
 import { EventListSheet, type EventListState } from '../sheets/EventListSheet';
 import { EventModal } from '../sheets/EventModal';
@@ -186,12 +186,12 @@ export default function MapScreen() {
         // 웹도 끝나면 경로를 지우지만(journey-ui rideEnded → endJourney) 앱 길찾기 기억도 여기서 지운다. 「다른 길 찾기」로 길찾기 시트를 이미 열었으면 그 시트가 그 경로를 쓰니 둔다
         if (!message.view && lastRideCard.current && selectedNow.current?.kind !== 'journey') { setJourney(null); shownPlan.current = null; map.current?.send({ type: 'clearRoute' }); }
         // 위치 공유(app/src/map/rideShare — 웹과 같은 동작): 타는 동안 길 · 목적지를 넘기고, 끝나면 끈다(도착 카드 뒤의 끝이면 끄지 않는다 — 받는 쪽 「도착했어요」)
-        if (message.view) rideShareFollow(shownPlan.current, rideTo.current);
-        else if (lastRideCard.current) rideShareEnded(lastRideCard.current.arrival !== undefined);
+        rideShareCard(message.view, lastRideCard.current, shownPlan.current, rideTo.current);
         lastRideCard.current = message.view;
         followRideCard(message.view, shownPlan.current, rideTo.current);
-        setRideBackground(message.view && message.view.arrival === undefined ? shownPlan.current : null);   // 잠금 중 위치 받기 — 타는 동안만(도착 · 끝이면 멈춤)
-        setLockRide(message.view && message.view.arrival === undefined ? shownPlan.current : null);   // 잠금 중 판정할 길
+        // 도착은 숨은 채 도착한 카드(arrival 없이 done:true)까지 — 그래야 잠금 중 판정이 공유 · 잠금 화면 붙들기를 풀어 서버가 도착으로 넘긴다(2026-12-10 노원)
+        setRideBackground(message.view && !rideCardArrived(message.view) ? shownPlan.current : null);   // 잠금 중 위치 받기 — 타는 동안만(도착 · 끝이면 멈춤)
+        setLockRide(message.view && !rideCardArrived(message.view) ? shownPlan.current : null);   // 잠금 중 판정할 길
         setRideCard(message.view);
         if (message.view) setSelected(null); else { setRideSky(null); setRideHeight(0); setRideEnding(false); }
         break;

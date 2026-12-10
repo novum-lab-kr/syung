@@ -585,7 +585,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (!ride || !current) return null;
     const character = characterOf(look()), base = {image: character.file, flip: character.flip, following, detour: false, say: noLocation ? RIDE_NO_LOCATION_SAY : null};
     if (current.kind === 'done') {
-      const now = new Date(), done = {...base, following: true, say: null, title: tr('슝 도착!'), sub: doneSub(ride.toName, now, ride.startedMs)};
+      const now = new Date(), done = {...base, following: true, say: null, done: true as const, title: tr('슝 도착!'), sub: doneSub(ride.toName, now, ride.startedMs)};
       // 미룬 도착은 연기(arrival)를 빼고 그린다 — 다시 보일 때 연기를 붙여 그리면 처음부터 튼다
       return arrivalHeld ? done : {...done, arrival: {...doneParts(ride.toName, now, ride.startedMs), at: endSpot()}};
     }
