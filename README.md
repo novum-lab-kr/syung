@@ -86,10 +86,17 @@ cp server/subway-live.service /etc/systemd/system/ && systemctl enable --now sub
 SQLite 로 되돌리기(회원 DB 에 쓰는 것을 모두 멈춘 뒤 내보낸다 — 내보낸 뒤 쓴 탈퇴 · 세션이 빠지지 않게):
 ① `systemctl stop subway-live subway-member-backup.timer`(돌고 있으면 `subway-member-backup.service` 가 끝나길 기다린다) →
 ② `python3 -m server.jobs.member_move to-sqlite /var/lib/subway-live/members-from-pg.sqlite3`(0600 · 대조 — 종료 코드 0 이 아니면 여기서 멈추고
-다시 켠다) → ③ 옛 `members.sqlite3` 와 옆에 남은 `-wal` · `-shm` 을 **함께** 다른 폴더에 원래 이름 그대로 옮겨 둔다(예:
-`mkdir -m 700 /var/lib/subway-live/before-pg && mv members.sqlite3* /var/lib/subway-live/before-pg/` — 본체만 옮기고 `-wal` 을 지우면 거기 남은
-커밋이 사라진다 · 서버가 멈춰 연결이 없을 때) → ④ 새 파일을 `members.sqlite3` 로 옮긴다(0600 그대로) → ⑤ SQLite 코드로 되돌린 릴리스를 켜고
-타이머를 다시 켠다. 다시 Postgres 로 올 때는 syung DB 의 표를
+다시 켠다) → ③④ 옛 본체 · `-wal` · `-shm` 을 **함께** 원래 이름 그대로 다른 폴더에 옮기고(본체만 옮기고 `-wal` 을 지우면 거기 남은 커밋이
+사라지고, 남겨 두면 새 파일에 옛 WAL 이 붙는다) 세 자리가 모두 빈 것을 본 뒤에만 새 파일(0600 그대로)을 놓는다 — 어느 폴더에서 돌려도
+같게 절대 경로로(`SYUNG_MEMBER_DB` 가 다르면 `DB=` 를 그 값으로 · 하나라도 실패하면 아무것도 놓지 않고 멈춘다):
+```bash
+sh -ec 'DB=/var/lib/subway-live/members.sqlite3; NEW=/var/lib/subway-live/members-from-pg.sqlite3; KEEP=$(dirname "$DB")/before-pg
+mkdir -m 700 "$KEEP"
+for f in "$DB" "$DB-wal" "$DB-shm"; do if [ -e "$f" ]; then mv "$f" "$KEEP/"; fi; done
+for f in "$DB" "$DB-wal" "$DB-shm"; do if [ -e "$f" ]; then echo "남음: $f"; exit 1; fi; done
+mv "$NEW" "$DB"'
+```
+→ ⑤ SQLite 코드로 되돌린 릴리스를 켜고 타이머를 다시 켠다. 다시 Postgres 로 올 때는 syung DB 의 표를
 모두 지우고(syung 으로 `DROP TABLE … CASCADE` — 스키마는 두어야 `syung_ro` 권한이 남는다) 표지 파일도 지운 뒤 켠다(안 비우면 옮기지 않고 그 표를 쓴다).
 회원 DB 백업: `subway-member-backup.timer` 가 매일 03:30 `/var/backups/syung/members-YYYYMMDD.dump`(pg_dump -Fc) · `avatars-YYYYMMDD.tar.gz` 로
 남기고 14일 보관한다(서버 밖 사본은 없음). 이 유닛 둘은 배포(`deploy/remote_deploy.sh`)가 깔고 켠다. 되살리기:
