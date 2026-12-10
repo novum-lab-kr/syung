@@ -5,7 +5,7 @@
 import { tr } from '../i18n/index.mts';
 import { render } from 'preact';
 import type { ArrivalNearView, JourneyActions, JourneyResultView, JourneyView } from '../lib/journey-ui.mts';
-import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlacePickedSheet, PlaceSearch, PlaceSearchField } from '../components/place_search.tsx';
+import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlaceMapRow, PlacePickedSheet, PlaceSearch, PlaceSearchField } from '../components/place_search.tsx';
 import { JourneySummary } from '../components/journey_summary.tsx';
 import { JourneyWhen } from '../components/journey_when.tsx';
 import { RouteCard, RouteFailed, RouteLoading, RouteNote } from '../components/route_card.tsx';
@@ -28,9 +28,12 @@ function Result({ result, near, actions }:{ result:JourneyResultView; near:Arriv
   </>;
 }
 
+// 목록 맨 위 줄: 「내 위치」 · 그 아래 「지도에서 고르기」(검색어가 비었을 때만 — 앱과 같다)
+const rows = (here:boolean, onMap:boolean, actions:JourneyActions) => here || onMap ? <>{here && <PlaceHereRow onPick={actions.here} />}{onMap && <PlaceMapRow onPick={actions.mapPick} />}</> : null;
+
 function Search({ view, actions }:{ view:JourneyView; actions:JourneyActions }) {
   const { title, query, hits, pending, failed, fixed, here } = view.search;
-  return <PlaceSearch title={title} query={query} hits={hits} pending={pending} failed={failed} notice={view.notice ?? ''} onPick={actions.place} onRetry={actions.retrySeek} here={here ? <PlaceHereRow onPick={actions.here} /> : null}>
+  return <PlaceSearch title={title} query={query} hits={hits} pending={pending} failed={failed} notice={view.notice ?? ''} onPick={actions.place} onRetry={actions.retrySeek} here={rows(here, !!view.mapPick && !query.trim(), actions)}>
     {fixed ? <PlaceEndsCard fixedName={fixed.name} fixed={fixed.which} value={query} onInput={actions.typed} onClear={actions.clear} onEnter={actions.enter} /> : <PlaceSearchField value={query} onInput={actions.typed} onClear={actions.clear} onEnter={actions.enter} />}
   </PlaceSearch>;
 }

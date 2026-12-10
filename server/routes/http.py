@@ -1,6 +1,6 @@
 """통합 서버(:3113)의 HTTP 처리: 주소 → 담당 route, 응답 쓰기(옛 subway_live_proxy.Handler 와 같은 머리말 · 직렬화).
 
-GET  /live · /health · /api/health · /route · /place · /api/weather · /api/course · /api/course/events · /api/crowd · /auth · /bus/live · /api/bus/live · /admin/debug/recent · /admin/debug/bus-route
+GET  /live · /health · /api/health · /route · /place · /api/place/reverse · /api/weather · /api/course · /api/course/events · /api/crowd · /auth · /bus/live · /api/bus/live · /admin/debug/recent · /admin/debug/bus-route
 POST /login · /logout · /admin/debug/ride · /admin/debug/shot
 OPTIONS PUBLIC_GET(앱 지도 웹뷰의 CORS 사전 요청 — 204, CORS 머리는 Caddy)
 관리(routes/admin.py): GET /admin/status · /admin/members[/stats|/<번호>|/<번호>/avatar(사진)],
@@ -80,6 +80,7 @@ GET_JSON: dict[str, Callable[[Services, Query], tuple[dict[str, Any], int]]] = {
     "/api/health": lambda services, query: (services.health.report(), 200),
     "/route": journey_routes.route,
     "/place": journey_routes.place,
+    "/api/place/reverse": journey_routes.reverse,   # 좌표 → 주소(지도 길게 눌러 출발 · 도착)
     "/api/weather": weather_routes.weather,   # 메뉴 하늘 그림 날씨(기상청 단기예보)
     "/api/course": course_routes.course,   # 역에서 내려 갈 곳(문화행사 · 상권 · 카카오)
     "/api/course/events": course_routes.events,   # 오늘 하는 문화행사 전체(지도 행사 층)
@@ -303,6 +304,8 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
                 body = route_body(body, pick_lang(self.headers.get("Accept-Language")))
             if path == "/place":   # 외국어 화면이면 주소만 공식 영문(services/places.py — 이름 · 모양은 그대로)
                 body = services.places.localize(body, pick_lang(self.headers.get("Accept-Language")))
+            if path == "/api/place/reverse" and status == 200:   # 외국어 화면이면 주소를 공식 영문으로(같은 규칙)
+                body = services.places.localize_address(body, pick_lang(self.headers.get("Accept-Language")))
             data = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
             if cached:
                 cache.put(self.path, status, data)

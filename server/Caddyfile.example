@@ -59,6 +59,10 @@ map.syung.novum-lab.com {
 		rewrite * /place
 		reverse_proxy 127.0.0.1:3113
 	}
+	# 좌표 → 주소(지도 길게 눌러 출발 · 도착 · 2026-12-10) — 서버가 /api/place/reverse 그대로 받는다(위 /api/place 는 꼭 그 경로만 맞는다)
+	handle /api/place/reverse {
+		reverse_proxy 127.0.0.1:3113
+	}
 	# 어드민 자료(/api/admin/status · /api/admin/members…) → 서버의 /admin/… (주인 쿠키는 서버가 본다)
 	handle /api/admin/* {
 		uri strip_prefix /api

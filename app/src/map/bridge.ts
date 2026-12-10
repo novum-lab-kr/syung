@@ -40,6 +40,8 @@ export type MapMessage =
   | { type: 'rideLogSend'; id: string; events: unknown[] }
   // askView 의 답: 지금 지도 가운데 · 줌(행사 목록을 가까운 순으로 셀 기준)
   | { type: 'view'; lat: number; lng: number; zoom: number }
+  // 지도 빈 자리를 길게 누름(2026-12-10 더하기만 · version 2 그대로 · 계획서 20261210 지도 길게 눌러 출발 · 도착) — 앱이 「여기서 출발 · 여기로 도착」을 묻는다
+  | { type: 'mapLongPress'; lat: number; lng: number }
   | { type: 'error'; code: string; message: string; request?: string }
   | { type: 'followChanged'; id: string | null }
   | { type: 'rideChanged'; riding: boolean; id: string | null; text: string }
@@ -91,6 +93,8 @@ export type AppCommand =
   | { type: 'setEventKind'; kind: EventKind }
   | { type: 'focusPoint'; lat: number; lng: number; zoom?: number }
   | { type: 'askView' }
+  // 「지도에서 고르기」 가운데 핀(2026-12-10 더하기만 · version 2 그대로): on 이면 웹이 지도 보이는 가운데(setPadding 반영)에 길찾기 장소 핀을 고정해 그리고, off 면 지운다 — 고른 자리는 askView 로 묻는다
+  | { type: 'centerPin'; on: boolean }
   // 길찾기 고른 곳 새싹이(2026-12-04 더하기만 · version 2 그대로): 좌표가 있으면 그 자리에 · 없으면 지움(웹 길찾기 setPlaceMarker 와 같은 그림 — 지도 방향을 따라 돈다)
   | { type: 'placeMarker'; lat?: number; lng?: number }
   // 타고 가기: 지금 showRoute 한 경로로 출발(to = 목적지 이름 · from = 출발 이름, 2026-12-03 더하기만 · 선택 칸 — 개발자 타고 가기 기록의 start 에 싣는다) · 카드 단추
@@ -256,6 +260,11 @@ export function parseMapMessage(text: string): MapMessage | null {
     }
     case 'view':
       return isNumber(data.lat) && isNumber(data.lng) && isNumber(data.zoom) ? { type: 'view', lat: data.lat, lng: data.lng, zoom: data.zoom } : null;
+    case 'mapLongPress': {
+      const { lat, lng } = data;
+      if (!isNumber(lat) || !isNumber(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+      return { type: 'mapLongPress', lat, lng };
+    }
     case 'themeChanged': {
       const { type: _type, ...rest } = data;
       const theme = themeOf(rest);

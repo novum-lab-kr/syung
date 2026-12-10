@@ -1030,6 +1030,12 @@ class BusLayer {
     const pose = zoom < BUS_ZOOM.buses || !this.map.querySourceFeatures ? busPointAt(bus.path, distance) : busLinePointAt(this.snappedLine(bus.route, bus.path), distance);
     return pose?.coordinate || null;
   }
+  // 누른 자리에 버스 · 정류장이 있는가(고르지 않는다 — 지도 길게 누르기는 그 위에선 안 뜬다 · ui/map_press.mts). 노선 선은 빈 땅처럼 본다
+  hasAt(point:ScreenPt) {
+    if (!this.data) return false;
+    const inside = (hit:{ bounds:Parameters<typeof contains>[0] }) => contains(hit.bounds, [point.x, point.y]);
+    return this.hits.some(inside) || (this.map.getZoom() >= BUS_ZOOM.stops && this.stopHits.some(inside));
+  }
   // stops:false — 정류장은 열지 않는다(타고 가기 중 · 2026-11-07 사용자 결정). 정류장을 누른 것은 빈 곳처럼 false(그 아래 노선 선도 고르지 않는다) · 버스는 그대로
   selectAt(point:ScreenPt, {stops = true}:{ stops?:boolean } = {}) {
     if (!this.data) return false;

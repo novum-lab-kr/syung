@@ -1,4 +1,4 @@
-"""/route · /place: 좌표 · 시각 · 검색어 검사. 길찾기 결과는 (찾지 못해도) 200, 장소 검색 실패는 503."""
+"""/route · /place · /api/place/reverse: 좌표 · 시각 · 검색어 검사. 길찾기 결과는 (찾지 못해도) 200, 장소 검색 · 좌표→주소 실패는 503."""
 from __future__ import annotations
 
 import math
@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from server.clock import KST
+from server.routes.errors import api_error
 
 if TYPE_CHECKING:   # 타입만
     from server.services.runtime import Services
@@ -88,3 +89,18 @@ def place(services: Services, query: dict[str, list[str]]) -> tuple[dict[str, An
         pass
     body = services.places.search(q, near)
     return body, 200 if body["ok"] else 503
+
+
+def reverse(services: Services, query: dict[str, list[str]]) -> tuple[dict[str, Any], int]:
+    """/api/place/reverse?lat=&lng= — 좌표 → 주소(지도 길게 눌러 출발 · 도착 칸 이름). 답: {"address": 도로명 | 지번 | null, "kind": "road" | "jibun" | null}
+    (주소 없는 자리면 둘 다 null · 200). 좌표가 잘못이면 400, 카카오를 못 받으면 503 — 오류는 api_error 모양."""
+    try:
+        lat, lng = float(query.get("lat", [""])[0]), float(query.get("lng", [""])[0])
+    except ValueError:
+        return api_error("bad_coordinates", "lat 과 lng 가 필요해요"), 400
+    if not (math.isfinite(lat) and math.isfinite(lng) and -90 <= lat <= 90 and -180 <= lng <= 180):
+        return api_error("bad_coordinates", "좌표 범위가 맞지 않아요"), 400
+    body = services.places.reverse(lat, lng)
+    if body is None:
+        return api_error("unavailable", "주소를 받지 못했어요"), 503
+    return body, 200

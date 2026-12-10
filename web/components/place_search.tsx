@@ -51,6 +51,9 @@ export const PlaceList = ({ hits, query, onPick, here }:{ hits:PlaceHit[]; query
 // 출발을 다시 찾을 때 맨 위 한 줄: 내 위치로 되돌리기
 export const PlaceHereRow = ({ onPick }:{ onPick():void }) =>
   <button type="button" class="ps-row" onClick={onPick}><span class="ps-tile">{HERE}</span><span class="ps-text"><b>{tr('내 위치')}</b></span></button>;
+// 「지도에서 고르기」: 장소 핀 그림 칸(찾은 장소 줄과 같은 PIN) — 누르면 시트가 내려가고 지도 가운데 슝 마커로 고른다
+export const PlaceMapRow = ({ onPick }:{ onPick():void }) =>
+  <button type="button" class="ps-row" onClick={onPick}><span class="ps-tile">{PIN}</span><span class="ps-text"><b>{tr('지도에서 고르기')}</b></span></button>;
 
 // 처음 안내의 로고: 멈춘 로고 자리에 로그인과 같은 「타고 가는」 움직임을 얹는다(lib/where_motion.mts). 칸이 생기고 없어질 때만 불리도록 ref 는 고정 함수
 const LOGO = <img src="./brand/syung-light.svg" alt="" width={47} height={47} />;
