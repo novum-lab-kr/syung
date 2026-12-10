@@ -836,6 +836,29 @@ class DeveloperRideTest(unittest.TestCase):
         self.assertIs(rides["f1"]["fakeGps"], True)
         self.assertNotIn("fakeGps", rides["r1"], "실제 탑승은 칸 없음")
 
+    def test_phone_state_is_saved_and_summed_per_ride(self):
+        """앱이 실은 폰 상태(2026-12-10) — 배터리 0~1 · 절전 bool · 발열 단계. 이상한 값은 그 칸만 버리고 사건은 남긴다."""
+        t = self.now * 1000
+        events = [{"ride": "b1", "kind": "gps", "mode": "subway", "t": t + 30000, "lat": 37.5, "lng": 127.1,
+                   "battery": 0.7, "lowPower": True, "thermal": "fair"},
+                  {"ride": "b1", "kind": "start", "mode": "subway", "t": t, "battery": 0.8234, "lowPower": False, "thermal": "serious"},
+                  {"ride": "b1", "kind": "end", "mode": "subway", "t": t + 60000, "battery": 0.65, "thermal": "nominal"},
+                  {"ride": "b1", "kind": "gps", "mode": "subway", "t": t + 40000, "lat": 37.5, "lng": 127.1,
+                   "battery": 1.5, "lowPower": "yes", "thermal": "hot"},
+                  {"ride": "b1", "kind": "gps", "mode": "subway", "t": t + 50000, "lat": 37.5, "lng": 127.1, "battery": True},
+                  {"ride": "b1", "kind": "gps", "mode": "subway", "t": t + 55000, "lat": 37.5, "lng": 127.1, "battery": 10 ** 400},
+                  {"ride": "w1", "kind": "start", "mode": "subway", "t": t}]
+        self.assertEqual(self.request("POST", "/api/me/rides", cookie=self.developer, body={"events": events}).status, 200)
+        saved = self.saved()
+        self.assertEqual([(row.get("battery"), row.get("lowPower"), row.get("thermal")) for row in saved],
+                         [(0.7, True, "fair"), (0.823, False, "serious"), (0.65, None, "nominal"),
+                          (None, None, None), (None, None, None), (None, None, None), (None, None, None)])
+        rides = {ride["ride"]: ride for ride in self.debug.recent()["rides"]}
+        self.assertEqual({k: rides["b1"][k] for k in ("battery", "lowPower", "thermal")},
+                         {"battery": {"start": 0.823, "end": 0.65}, "lowPower": True, "thermal": "serious"})
+        for name in ("battery", "lowPower", "thermal"):
+            self.assertNotIn(name, rides["w1"], "폰 상태가 없는 기록(웹 · 옛 기록)은 칸 없음")
+
     def test_only_developers_can_send(self):
         body = {"events": self.events()}
         self.assertEqual(self.request("POST", "/api/me/rides", body=body).status, 401)

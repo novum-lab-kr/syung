@@ -5,6 +5,8 @@
 개발자 회원의 지도 타고 가기 기록(2026-11-11, POST /api/me/rides)도 같은 자리 · 같은 모양으로 남긴다 — 서버가 source:"map" 을 붙이고,
 지도만 보내는 사건 둘을 더 받는다: judge(앱 판정 — state 글자) · answer(개발자가 누른 정답 — answer "rode" | "not_rode").
 가짜 GPS 화면(?fakegps=1 · 앱 개발자 모드)에서 탄 기록은 사건에 fakeGps:true 를 실어 보낸다(2026-12-03) — 실제 탑승과 같은 자리에 남기고 표시만 붙인다.
+앱은 지도 타고 가기 기록(/api/me/rides)의 사건에 폰 상태 세 칸을 같이 싣는다(2026-12-10 — 디버깅 페이지 기록은 버린다): battery(배터리 잔량 0~1) · lowPower(절전 모드 bool) · thermal(발열 단계 THERMAL 중 하나).
+웹(브라우저)은 싣지 않는다 — 없으면 칸 없음, 이상한 값은 그 칸만 버린다.
 로그인 안 한 사람(과 개발자 아닌 회원)의 익명 지도 기록(2026-11-26 사용자 C안 — 사건마다 웹 기기 id device)은
 2026-12-01 사용자 결정으로 더 받지 않는다. 그때 남은 기록은 지우지 않아 recent 가 device 로 묶어 그대로 보여 준다.
 기록은 KEEP_DAYS 일 지나면 지운다(jobs/debug_prune.py — 디버깅 페이지 기록 · 캡처도 같이).
@@ -40,6 +42,7 @@ TEXT = {"ride": 40, "line": 40, "routeId": 20, "routeName": 20, "station": 60, "
 JUDGE_INFO = ("mode", "line", "routeName", "station", "vehicle", "train", "note")   # recent() judges 줄에 그 판정 때 구간 정보 · 근거 한 줄(note)로 더 싣는 칸
 STATE_TEXT = 40   # judge 의 state 길이 상한
 MOTION_VALUES = 1500   # motion 한 사건의 m 길이 상한(10 Hz × 5초 × 10칸 = 500)
+THERMAL = ("nominal", "fair", "serious", "critical")   # 발열 단계 — 낮은 것부터(iOS thermalState · Android thermal status 를 앱이 맞춘 이름)
 NUMBER = {"t": (1.6e12, 4.1e12), "lat": (33.0, 39.0), "lng": (124.0, 132.0), "acc": (0, 1e5), "speed": (0, 100), "heading": (0, 360)}
 
 
@@ -47,7 +50,8 @@ class BadRequest(ValueError):
     """사람이 읽을 고정 문구만 싣는다."""
 
 
-def clean_event(raw: object, kinds: set[str] = RIDE_KINDS) -> dict[str, Any]:
+def clean_event(raw: object, kinds: set[str] = RIDE_KINDS, phone: bool = False) -> dict[str, Any]:
+    """phone=True(지도 타고 가기 기록 /api/me/rides 만)일 때만 폰 상태 battery · lowPower · thermal 을 남긴다 — 디버깅 페이지 기록은 버린다."""
     if not isinstance(raw, dict):
         raise BadRequest("사건 모양이 아니에요")
     raw = cast("dict[str, Any]", raw)   # JSON 객체 — 키는 늘 글자
@@ -78,6 +82,13 @@ def clean_event(raw: object, kinds: set[str] = RIDE_KINDS) -> dict[str, Any]:
         if not isinstance(state, str) or not state.strip():
             raise BadRequest("judge 에는 state(판정 글자)가 있어야 해요")
         event["state"] = state.strip()[:STATE_TEXT]
+    battery = raw.get("battery") if phone else None
+    if isinstance(battery, (int, float)) and not isinstance(battery, bool) and 0 <= battery <= 1:   # NaN · inf · 아주 큰 정수도 범위에서 걸러진다
+        event["battery"] = round(float(battery), 3)
+    if phone and isinstance(raw.get("lowPower"), bool):
+        event["lowPower"] = raw["lowPower"]
+    if phone and raw.get("thermal") in THERMAL:
+        event["thermal"] = raw["thermal"]
     if raw.get("fakeGps") is True:   # 가짜 GPS 로 탄 기록 표시 — true 만 남기고 나머지 값은 버린다
         event["fakeGps"] = True
     if kind == "answer":
@@ -110,7 +121,7 @@ class DebugService:
         raw = cast("list[Any]", raw)   # 위에서 list 인지 봤다
         now = self.clock()
         kinds, stamp = (MAP_KINDS, {"source": MAP_SOURCE}) if source == MAP_SOURCE else (RIDE_KINDS, {})
-        events = [{**clean_event(e, kinds), **stamp, "receivedAt": round(now * 1000)} for e in raw]
+        events = [{**clean_event(e, kinds, phone=source == MAP_SOURCE), **stamp, "receivedAt": round(now * 1000)} for e in raw]
         self.store.append_rides(events, now)
         return {"ok": True, "saved": len(events)}
 
@@ -135,11 +146,14 @@ class DebugService:
         judges[{t,state}](앱 판정 흐름 — 그 사건에 있으면 JUDGE_INFO 칸도) · answers[{t,answer}](누른 정답)를 더 싣는다 — 디버깅 페이지 기록 줄은 옛 모양 그대로.
         탑승에 처음 나온 origin · dest(찾은 길의 출발 · 도착 이름)가 있으면 그 칸도 싣는다 — 없는 옛 기록은 칸 없음.
         사건 하나라도 fakeGps:true 면 탑승에 fakeGps:true(가짜 GPS 로 탄 기록) — 실제 탑승은 칸 없음.
+        앱이 실은 폰 상태가 있으면 battery{start,end}(시각이 가장 이른 · 늦은 사건의 잔량 0~1) · thermal(가장 높은 발열 단계) ·
+        lowPower(한 번이라도 절전이면 true) — 그 값을 실은 사건이 없으면 칸 없음.
         탑승은 (device, ride) 로 묶는다 — 다른 기기가 같은 ride 글자를 보내도 섞이지 않게(device 없는 기록은 예전처럼 ride 하나로)."""
         today = datetime.fromtimestamp(self.clock(), KST).strftime("%Y%m%d")
         day = day if len(day) == 8 and day.isdigit() else today
         rides: dict[tuple[str, str], dict[str, Any]] = {}
         motions: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        batteries: dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]] = {}   # 탑승 → ((이른 t, 잔량), (늦은 t, 잔량))
         for e in self.store.recent_rides(day):
             key = (str(e.get("device") or ""), e["ride"])
             if e["kind"] == "motion":
@@ -148,11 +162,19 @@ class DebugService:
                                        "from": e["t"], "to": e["t"], "stops": 0, "gps": 0, "taps": []})
             if e.get("source") == MAP_SOURCE and "source" not in r:
                 r.update(source=MAP_SOURCE, device=e.get("device"), judges=[], answers=[])
-            for key in ("origin", "dest"):
-                if key not in r and e.get(key):
-                    r[key] = e[key]
+            for field in ("origin", "dest"):   # key(탑승 묶음)를 덮지 않게 다른 이름
+                if field not in r and e.get(field):
+                    r[field] = e[field]
             if e.get("fakeGps") is True:
                 r["fakeGps"] = True
+            if "battery" in e:
+                point = (e["t"], e["battery"])
+                first, last = batteries.get(key, (point, point))
+                batteries[key] = (min(first, point), max(last, point))
+            if "lowPower" in e:
+                r["lowPower"] = r.get("lowPower", False) or e["lowPower"]
+            if e.get("thermal") in THERMAL and THERMAL.index(e["thermal"]) >= THERMAL.index(r.get("thermal", THERMAL[0])):
+                r["thermal"] = e["thermal"]
             if e["kind"] == "judge" and "judges" in r:
                 r["judges"].append({"t": e["t"], "state": e.get("state"), **{k: e[k] for k in JUDGE_INFO if e.get(k)}})
             elif e["kind"] == "answer" and "answers" in r:
@@ -166,6 +188,8 @@ class DebugService:
                     r["stops"] -= r["taps"].pop(before[-1])["kind"] == "arrive"
             r["to"] = max(r["to"], e["t"])
             r["gps"] += e["kind"] == "gps"
+        for key, (first, last) in batteries.items():
+            rides[key]["battery"] = {"start": first[1], "end": last[1]}
         for key, r in rides.items():   # 센서가 잡은 섰다 · 떠났다(시험판, ride_motion)
             if "judges" in r:   # 늦게 다시 보낸 묶음이 있어도 시각 차례로
                 r["judges"].sort(key=_at)
