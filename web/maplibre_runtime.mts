@@ -565,6 +565,7 @@ const prebuildWant=()=>prebuildOn??=/(^|[^o])prebuild/.test(location.hash)?true:
 function prebuildCity(){if(prebuildWant()&&cityBuildings&&!cityOn()&&!document.hidden&&cityBuildings.basePack===modes.settings('simcity').city.pack)cityBuildings.prebuild(map)}   // (기본 모드 팩 = 심시티 팩: 다르면 짓지 않는다)
 let heritageFilterOn:boolean|undefined;
 function syncCity(){if(!ready||!cityBuildings)return;if(cityOn()&&!map.getLayer('city-buildings'))map.addLayer(cityBuildings,map.getLayer('station-names')?'station-names':undefined);
+  placeShopLabels();
   // 문화유산 모델: 기본 모드는 도시를 미리 짓는 중이라 심시티 설정을 따른다(바꿔 끼울 때 다시 짓지 않게)
   const heritage=!!(cityOn()?modeCtl.settings():modes.settings('simcity')).city.heritage;
   cityBuildings.set({on:cityOn(),tone:modeCtl.settings().city.tone,theme:effectiveTheme(),pack:cityPack(),heritage,night:{lights:nightNow().lights}});
@@ -572,6 +573,12 @@ function syncCity(){if(!ready||!cityBuildings)return;if(cityOn()&&!map.getLayer(
   if(filterOn!==heritageFilterOn){heritageFilterOn=filterOn;for(const id of ['bm-bld','bm-bld3d'])if(map.getLayer(id))map.setFilter(id,(filterOn?monumentBuildingFilter():null) as never)}
   syncNightBloom();
 }
+// 가게 · 큰 곳 이름표(map/layers.mts — 기본 모드는 반투명 3D 건물 위): 도시 모드에선 도시 건물(불투명) 아래로 내려 건물 뒤 · 안 이름이 가려지게 하고, 나가면 bm-bld3d 바로 위로 되돌린다
+// (2026-12-10 사용자 「건물에 가려져야할 건물이름들이 다 노출」 — #324 가 이름표를 맨 위로 올려 도시 건물 위에 그려졌다). 이미 그 자리면 옮기지 않는다
+function placeShopLabels(){if(!map.getLayer('bm-label-shop')||!map.getLayer('bm-label-poi'))return;const order=map.getLayersOrder(),city=cityOn()&&order.includes('city-buildings');
+  const placed=city?order.indexOf('bm-label-poi')<order.indexOf('city-buildings'):order.indexOf('bm-label-shop')>order.indexOf('bm-bld3d');
+  if(placed)return;const before=city?'city-buildings':order[order.indexOf('bm-bld3d')+1];
+  for(const id of ['bm-label-shop','bm-label-poi'])map.moveLayer(id,before)}   // 가게 → 큰 곳 차례 그대로(큰 곳이 위 — 먼저 자리를 잡는다)
 // 도시 모드 밤 빛(팩 night — web/modes/basic/city.mts): ① 불빛 다시 맞추기(lights) ② 빛 번짐(bloom, 휴대폰은 팩 night.bloom.phone 일 때만) ③ 바닥 빛(ground).
 // 다크 테마 · 도시 모드에서만 켜진다. nightLook 은 점검 창구(window.__subwayWebGL.setNightLook)로 하나씩 끄고 켜는 스위치(시안 비교) — 평소엔 다 켬
 const nightLook={lights:true,bloom:true,ground:true,bloomTune:null as NightPack['bloom']};   // bloomTune: 점검용 번짐 값 덮어쓰기({strength, threshold …})
