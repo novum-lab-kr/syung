@@ -81,12 +81,16 @@ const POI_KIND:Expr=['match',['get','class'],
   ['shop','grocery','clothing_store','convenience','butcher','alcohol_shop','hairdresser','jewelry','furniture','florist','hardware','mobile_phone','music','optician','shoe','toys','books','gift','electronics','sports','cosmetics'],'shop',
   'other'];
 // 종류 아이콘: 지름 16px 색 원판 + 흰 그림(테마와 상관없이 같은 그림 — 다크에서도 원판 색이 보인다). 캔버스로 그려 등록(출구 번호판과 같은 방법)
+// 둥근 네모: roundRect 가 없는 WebView(iOS 15 등 — 없으면 TypeError)는 그냥 네모로
+function box(pen:CanvasRenderingContext2D,x:number,y:number,width:number,height:number,radii:number|number[]){
+  if(typeof pen.roundRect==='function')pen.roundRect(x,y,width,height,radii);else pen.rect(x,y,width,height);
+}
 function addPoiIcons(map:MapLibre){
   const R=2,S=16*R,C=S/2;
   const draw:Record<string,[string,(pen:CanvasRenderingContext2D)=>void]>={
-    cafe:['#a0704a',pen=>{pen.beginPath();pen.roundRect(C-4.5*R,C-3.5*R,7*R,7*R,[0,0,2*R,2*R]);pen.fill();pen.beginPath();pen.arc(C+2.6*R,C-.5*R,1.9*R,-Math.PI/2,Math.PI/2);pen.stroke()}],   // 잔
+    cafe:['#a0704a',pen=>{pen.beginPath();box(pen,C-4.5*R,C-3.5*R,7*R,7*R,[0,0,2*R,2*R]);pen.fill();pen.beginPath();pen.arc(C+2.6*R,C-.5*R,1.9*R,-Math.PI/2,Math.PI/2);pen.stroke()}],   // 잔
     food:['#ee7a35',pen=>{pen.beginPath();pen.moveTo(C-2.5*R,C-4.5*R);pen.lineTo(C-2.5*R,C+4.5*R);pen.moveTo(C-4*R,C-4.5*R);pen.lineTo(C-4*R,C-1.5*R);pen.lineTo(C-1*R,C-1.5*R);pen.lineTo(C-1*R,C-4.5*R);pen.moveTo(C+2.5*R,C+4.5*R);pen.lineTo(C+2.5*R,C-4.5*R);pen.quadraticCurveTo(C+4.5*R,C-2.5*R,C+2.5*R,C+.5*R);pen.stroke()}],   // 포크 · 칼
-    shop:['#4f86d9',pen=>{pen.beginPath();pen.roundRect(C-4*R,C-1.5*R,8*R,6*R,1*R);pen.fill();pen.beginPath();pen.arc(C,C-1.5*R,2.2*R,Math.PI,0);pen.stroke()}],   // 쇼핑백
+    shop:['#4f86d9',pen=>{pen.beginPath();box(pen,C-4*R,C-1.5*R,8*R,6*R,1*R);pen.fill();pen.beginPath();pen.arc(C,C-1.5*R,2.2*R,Math.PI,0);pen.stroke()}],   // 쇼핑백
     other:['#8b95a1',pen=>{pen.fillRect(C-3.5*R,C-4.5*R,7*R,9*R);pen.clearRect(C-2*R,C-3*R,1.5*R,1.5*R);pen.clearRect(C+.5*R,C-3*R,1.5*R,1.5*R);pen.clearRect(C-2*R,C-.5*R,1.5*R,1.5*R);pen.clearRect(C+.5*R,C-.5*R,1.5*R,1.5*R)}],   // 건물(창 넷)
   };
   for(const [kind,[fill,picture]] of Object.entries(draw)){
@@ -120,7 +124,7 @@ export function addBasemap({map,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyT
   L({id:'bm-road-minor-case',type:'line',source:'ofm','source-layer':'transportation',minzoom:14,filter:['in',['get','class'],['literal',['tertiary','minor']]],paint:{'line-color':'#cfd8da','line-width':['interpolate',['linear'],['zoom'],14,1.4,17,4.6],'line-opacity':.8}});
   L({id:'bm-road-minor',type:'line',source:'ofm','source-layer':'transportation',minzoom:14,filter:['in',['get','class'],['literal',['tertiary','minor']]],paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],14,.6,17,3],'line-opacity':.8}});
   L({id:'bm-road-major',type:'line',source:'ofm','source-layer':'transportation',filter:['in',['get','class'],['literal',['motorway','trunk','primary','secondary']]],paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],10,.8,14,3,17,9]}});
-  addPoiIcons(map);
+  try{addPoiIcons(map)}catch(err){console.warn('가게 아이콘을 못 그렸다 — 이름만 보인다',err)}   // 아이콘이 실패해도 아래 이름표 · 도시 층은 그대로 등록한다
   // labels: glyphs from OpenFreeMap for Latin; Hangul is drawn with the device's own font (localIdeographFontFamily)
   try{if(!map.getGlyphs?.())map.setGlyphs('https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf')}catch{}
   const name:Expr=['coalesce',...placeNameKeys(lang()).map((key):Expr=>['get',key]),['get','name']],font=['Noto Sans Regular'],halo={'text-halo-color':'rgba(255,255,255,.9)','text-halo-width':1.4};
