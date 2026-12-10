@@ -3,7 +3,7 @@
 //   v2(더하기만): themeChanged · trainUpdate · trainGone · followChanged · rideChanged · prefsChanged · status · sky · busTap · busUpdate · busClosed · rideAlerts · eventTap · view · rideCard · rideSky · rideLeg
 // 앱 → 지도: 웹뷰의 postMessage(JSON 글자 — iOS 는 window, Android 는 document 의 message 이벤트) — showRoute · clearRoute · focusStation · setMode
 //   v2(더하기만): setTheme · setPadding · setInsets · watchTrain · unwatchTrain · followTrain · stopFollow · startRide · stopRide · setPref · skyOpen
-//   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct · placeMarker · rideArrived
+//   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct · placeMarker · rideArrived · centerPin
 // 문화행사 앱 네이티브(2026-11-30 더하기만 · version 2 그대로 · 계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←8): 웹 행사 단추 · 칸 줄 · 목록 · 모달은 앱 지도 모드에서 안 쓰고
 //   지도 핀만 웹이 그린다 — 분류 거르기(setEventKind) · 그 자리로 옮기기(focusPoint) · 지도 가운데 묻기(askView → view)는 앱이 부른다
 // 타고 가기 이어 가기(2026-11-30 더하기만): ready.ride — 다시 뜬 지도가 이어 가는 타고 가기(없으면 null · ReadyRide)
@@ -21,6 +21,10 @@
 // 화면 가장자리 여백(2026-12-09 더하기만 · version 2 그대로 · 계획서 plans/task/20261209-syung-app-Android-하단-백버튼-줄과-겹치는-화면-전체-점검-햄버거-메뉴와-지.md): setInsets(앱 → 지도) —
 //   top · bottom · left · right(화면 px · 0 이상). Android 웹뷰(Chrome 133 실측)는 env(safe-area-inset-*) 가 늘 0 이라 지도 출처 등이 내비 줄 밑에 깔린다 —
 //   앱이 아는 안전 영역을 받아 html 의 --app-inset-* 에 넣고, syung.css 의 --safe-* 가 env() 와 이 값 중 큰 쪽을 쓴다(안 보내면 env() 그대로)
+// 지도 길게 누름(2026-12-10 더하기만 · version 2 그대로 · 계획서 plans/feature/20261210-슝-지도-길게-눌러-출발-도착.md 「계약 정본」): mapLongPress(지도 → 앱) —
+//   빈 자리를 길게 눌렀다(lat · lng = 누른 자리). 웹은 작은 창을 안 띄우고 앱이 「여기서 출발 · 여기로 도착」을 묻는다. 역 · 열차 · 행사 · 버스 위 · 타는 중이면 안 보낸다
+// 지도에서 고르기(2026-12-10 더하기만 · version 2 그대로 · 같은 계획서): centerPin(앱 → 지도 · on:boolean) — true 면 지도 가운데(setPadding 반영)에 슝 마커를 고정해 그리고
+//   지도를 움직이면 따라간다, false 면 지운다(placeMarker 와 따로 · 타는 중엔 안 그림). 고른 좌표는 앱이 기존 askView → view 로 받는다
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
@@ -102,6 +106,7 @@ export type MapMessage =
   | { type:'trainTap'; train:TrainInfo }
   | { type:'modeChanged'; mode:string }
   | { type:'rideLogSend'; id:string; events:unknown[] }
+  | { type:'mapLongPress'; lat:number; lng:number }
   | { type:'error'; code:ErrorCode; message:string; request?:string };
 // 앱 → 지도(검사를 거친 것)
 export interface RoutePadding { bottom?:number; right?:number }
@@ -127,6 +132,7 @@ export type AppCommand =
   | { type:'focusPoint'; lat:number; lng:number; zoom:number }
   | { type:'askView' }
   | { type:'placeMarker'; at:Position|null }
+  | { type:'centerPin'; on:boolean }
   | { type:'rideBegin'; to:string; from:string|null }
   | ({ type:'rideAct' } & RideAct)
   | { type:'rideLogDeveloper'; on:boolean }
@@ -274,6 +280,9 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (data.lat === undefined && data.lng === undefined) return { ok:true, command:{ type, at:null } };
       if (!isNumber(data.lat) || data.lat < -90 || data.lat > 90 || !isNumber(data.lng) || data.lng < -180 || data.lng > 180) return bad('lat 은 -90~90 · lng 는 -180~180 의 수(둘 다 없으면 지우기)');
       return { ok:true, command:{ type, at:[data.lng, data.lat] } };
+    case 'centerPin':
+      if (typeof data.on !== 'boolean') return bad('on 은 true · false');
+      return { ok:true, command:{ type, on:data.on } };
     case 'rideBegin':
       if (typeof data.to !== 'string' || !data.to.trim()) return bad('to 는 목적지 이름(빈 글자 아님 — 카드 「○○까지」 · 「슝 도착!」 글에 쓴다)');
       if (data.from !== undefined && data.from !== null && typeof data.from !== 'string') return bad('from 은 출발 이름 글자(없어도 된다 — 개발자 기록의 origin)');
@@ -324,6 +333,7 @@ export interface BridgeActions {
   setEventKind?(kind:EventKind):void;
   focusPoint?(lat:number, lng:number, zoom:number):void;
   placeMarker?(at:Position|null):void;   // at: [경도, 위도] · null 은 지우기
+  centerPin?(on:boolean):void;   // 「지도에서 고르기」 가운데 슝 마커 켜기 · 끄기
   view?():MapView;
   rideBegin?(to:string, from:string|null):void;
   // 지금 카드의 단추 묶음(타고 가는 중이 아니면 null — rideAct 는 failed)
@@ -370,6 +380,7 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     case 'setEventKind': need(actions.setEventKind, command.type).call(actions, command.kind); return;
     case 'focusPoint': need(actions.focusPoint, command.type).call(actions, command.lat, command.lng, command.zoom); return;
     case 'placeMarker': need(actions.placeMarker, command.type).call(actions, command.at); return;
+    case 'centerPin': need(actions.centerPin, command.type).call(actions, command.on); return;
     case 'askView': { const view = need(actions.view, command.type).call(actions); reply({ type:'view', lat:view.lat, lng:view.lng, zoom:view.zoom }); return }
     case 'rideBegin': need(actions.rideBegin, command.type).call(actions, command.to, command.from); return;
     case 'rideAct': {
@@ -474,6 +485,7 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     busUpdate(view:BusSheetView, selection:BusSelection):void { if (busOpen) state({ type:'busUpdate', view, selection }) },
     // 문화행사: 누름은 늘 보낸다(같은 행사여도 새로 연다 · 닫힘 알림은 없다 — 앱 시트가 제가 닫는다)
     eventTap(event:EventTapInfo):void { if (actions) send({ type:'eventTap', event }) },
+    mapLongPress(lat:number, lng:number):void { if (actions) send({ type:'mapLongPress', lat, lng }) },
     // 타고 가기 카드: 글이 바뀔 때만(null = 끝 · 카드를 앱이 그린다) · 내릴 곳 날씨는 받을 때마다(본체가 자리가 바뀔 때만 받는다 · at 과 함께 — 못 받으면 talk null)
     rideCard(view:RideCardView | null):void { state({ type:'rideCard', view }) },
     // 타고 가기 지금 자리(lib/ride-along rideLegState): 구간 차례 · 단계 · 붙든 열차가 바뀔 때만(null = 끝 · 도착 — 처음부터 null 이면 보내지 않는다)

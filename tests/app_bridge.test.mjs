@@ -254,13 +254,13 @@ function sliceBetween(source, start, end) {
   assert.ok(from >= 0 && to > from, `표지를 찾지 못했다: ${start}`);
   return source.slice(from, to + end.length);
 }
-const emptyTapSource = sliceBetween(runtimeSource, "map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;", 'showCrowdTip({view,lngLat:e.lngLat})}});');
+const emptyTapSource = sliceBetween(runtimeSource, "map.on('click',e=>{showCrowdTip(null);if(rider.ride||mapPick.active)return;", 'showCrowdTip({view,lngLat:e.lngLat})}});');
 const appModeGetter = sliceBetween(runtimeSource, 'get appMode(){', '}');
 const sheetBusySource = sliceBetween(sheetSource, 'function sheetBusy()', '\n');
-function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = []}) {
+function tapEmptyMap({picking = false, app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = []}) {
   const closed = [];
   const context = vm.createContext({
-    appBridge: app ? {} : null, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
+    appBridge: app ? {} : null, mapPick: {active: picking}, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
     busLayer: {selection, followView: () => followView, selectAt: () => false},
     rider: {ride: null}, map: {on: (_name, handler) => { context.tap = handler; }, queryRenderedFeatures: () => []},
     openEvent: () => false,   // 문화행사 층(꺼짐 — 누른 행사 없음)
@@ -641,4 +641,48 @@ test('다리 도착 맞추기: rideArrived 는 다른 칸이 있어도 그대로
   try { oldMap.receive({type: 'rideArrived'}) } finally { console.error = quiet }
   assert.deepEqual(old.map(message => [message.code, message.request]), [['failed', 'rideArrived']]);
   assert.match(runtimeSource, /rideArrived:\(\)=>\{rideAlong\.arrive\(\)\}/, '본체는 엔진 arrive 로(반환값은 버린다 — 없으면 조용히)');
+});
+
+// 지도 길게 누름(2026-12-10 더하기만 · version 2 그대로): 앱 지도 모드에서는 웹 「고른 장소」 시트 대신 mapLongPress — ready 전에는 안 보낸다
+test('다리 mapLongPress: ready 뒤에만 · 누른 자리 그대로', () => {
+  const sent = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.mapLongPress(37.5, 127);
+  assert.deepEqual(sent, []);
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  sent.length = 0;
+  bridge.mapLongPress(37.49812, 127.02763);
+  assert.deepEqual(sent, [{type: 'mapLongPress', lat: 37.49812, lng: 127.02763}]);
+  assert.match(runtimeSource, /createMapPress\(\{[^\n]*app:appBridge,/);
+});
+
+test('지도 누름: 「지도에서 고르기」 중이면 아무것도 안 한다(시트 · 고르기 그대로)', () => {
+  assert.equal(tapEmptyMap({picking: true, hidden: false}), false);
+  assert.equal(tapEmptyMap({hidden: false}), true);
+});
+
+// 지도에서 고르기(2026-12-10 더하기만 · version 2 그대로): 앱이 centerPin on 으로 가운데 슝 마커를 켜고 끈다 — 좌표는 기존 askView
+test('다리 지도에서 고르기: centerPin 칸 검사 · 넘기기 · 옛 지도는 failed', () => {
+  const ok = message => parseAppMessage(message, facts);
+  assert.deepEqual(ok({type: 'centerPin', on: true}).command, {type: 'centerPin', on: true});
+  assert.deepEqual(ok({type: 'centerPin', on: false}).command, {type: 'centerPin', on: false});
+  for (const bad of [{type: 'centerPin'}, {type: 'centerPin', on: 'true'}, {type: 'centerPin', on: 1}]) {
+    const result = ok(bad);
+    assert.equal(result.code, 'bad_field', JSON.stringify(bad));
+    assert.equal(result.request, 'centerPin');
+  }
+  const sent = [], done = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, centerPin: on => done.push(on)}, info());
+  bridge.receive({type: 'centerPin', on: true});
+  bridge.receive({type: 'centerPin', on: false});
+  assert.deepEqual(done, [true, false]);
+  const old = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  old.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  sent.length = 0;
+  const quiet = console.error;console.error = () => {};
+  try { old.receive({type: 'centerPin', on: true}) } finally { console.error = quiet }
+  assert.deepEqual(sent.map(message => [message.code, message.request]), [['failed', 'centerPin']]);
+  // 본체: 웹 「지도에서 고르기」와 같은 centerPin 값(overlay 가 가운데에 그린다)
+  assert.match(runtimeSource, /centerPin:\(on[^)]*\)=>\{centerPin=on;trainFrameSoon\(0\)\}/);
 });

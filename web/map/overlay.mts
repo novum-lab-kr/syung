@@ -44,7 +44,7 @@ interface NightNow { bloom:boolean; ground?:boolean; N:{ bloom:BloomTune & { ove
 type Life = LifeOptions['night'];
 // 늦게 생기는 값 · 바뀌는 값(본체가 getter 로 넘긴다). drawTrains · wallsNow 는 이 파일이 채운다(setter)
 interface OverlayLive {
-  placeMarker:readonly number[] | null; me:ReturnType<typeof createMyMotion>; meHidden:boolean; frameStats:FrameStats; frameMs:number; saver:boolean; trainFrameDue:number; coveredFrom:number | null; LifeUnits:typeof LifeUnits | undefined; night:NightNow & Life;
+  placeMarker:readonly number[] | null; centerPin:boolean; me:ReturnType<typeof createMyMotion>; meHidden:boolean; frameStats:FrameStats; frameMs:number; saver:boolean; trainFrameDue:number; coveredFrom:number | null; LifeUnits:typeof LifeUnits | undefined; night:NightNow & Life;
   bloomTune:BloomTune | null | undefined; NightBloom:typeof NightBloom | undefined; PixelPalette:typeof PixelPalette | undefined;
   CoasterRidePlacement:typeof CoasterRidePlacement; FestoonLayer:typeof FestoonLayer; RideLayer:typeof RideLayer; busLayer:ReturnType<typeof createBusLayer> | null;
   cityBuildings:CityBuildings | null; cityLandmarks:CityLandmarks | null; settings:OverlaySettings; kitReady:boolean; sampleRideTracks:typeof sampleRideTracks;
@@ -223,7 +223,9 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
         meShape=avatar.outline(pd.mainMatrix,pose,m.clientWidth,m.clientHeight);
         if(me.animating)trainFrameSoon(1000/TRAIN_FPS)}}
     // 장소 검색에서 고른 곳의 슝 마커: 어떤 3D 보다 위에(건물 · 열차에 가리지 않게). 지도가 다시 그릴 때만 그리고 다음 프레임을 부탁하지 않는다
-    if(live.placeMarker&&!rider.ride){const q=maplibregl.MercatorCoordinate.fromLngLat(live.placeMarker as XY),O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+    // 「지도에서 고르기」 중이면 지도 가운데에(움직이면 이 그리기가 다시 불려 따라간다 — 본체 centerPin · 앱 다리 centerPin)
+    const markAt=live.centerPin?map.getCenter().toArray():live.placeMarker;
+    if(markAt&&!rider.ride){const q=maplibregl.MercatorCoordinate.fromLngLat(markAt as XY),O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
       if(!avatar)avatar=new AvatarRenderer();
       avatar.renderMarker(gl,pd.mainMatrix,{world:[q.x,q.y],origin:[O.x,O.y],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),dark:effectiveTheme()==='dark'})}
     drawSigns(pd.mainMatrix);   // 역 이름표: 3D 를 다 그린 뒤 그 위 캔버스에
