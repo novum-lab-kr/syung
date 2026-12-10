@@ -20,6 +20,8 @@ from server.services.apple_token import (SHA256_PREFIX, AppleKeys, AppleTokenVer
 from server.services.members import TRIES, MemberService, apple_name
 from server.sources.oauth import ProviderError
 
+import pg_helper
+
 NOW = 1_800_000_000
 BUNDLE, SERVICES = "com.novumlab.syung", "com.novumlab.syung.web"
 NONCE = "raw-nonce-" + "n" * 30   # 시험용 원래 nonce
@@ -219,7 +221,8 @@ class AppleServer(unittest.TestCase):
         self.now = NOW
         self.fetch = Fetcher(KEY)
         verifier = AppleTokenVerifier((BUNDLE, SERVICES), AppleKeys(self.fetch)) if apple else None
-        self.members = MemberService(MemberConfig(db_file=Path(folder.name) / "members.sqlite3", public_url="https://syung.test"),
+        self.members = MemberService(MemberConfig(db_file=Path(folder.name) / "members.sqlite3", database_url=pg_helper.fresh_url(self),
+                                                  public_url="https://syung.test"),
                                      providers=web, clock=lambda: self.now, apple_native=verifier)
         self.server = Server(("127.0.0.1", 0), make_handler(SimpleNamespace(members=self.members), 0))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()

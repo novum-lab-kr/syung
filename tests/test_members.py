@@ -1,12 +1,9 @@
-"""회원 로그인 · 세션 · 출퇴근 설정: 임시 SQLite 파일 + 가짜 제공자로 HTTP 서버를 끝까지 돌려 본다(바깥 API 를 부르지 않는다)."""
+"""회원 로그인 · 세션 · 출퇴근 설정: 시험용 Postgres 의 새 스키마(tests/pg_helper.py) + 가짜 제공자로 HTTP 서버를 끝까지 돌려 본다(바깥 API 를 부르지 않는다)."""
 
 import base64
-import contextlib
 import http.client
 import json
 import os
-import sqlite3
-import stat
 import tempfile
 import threading
 import unittest
@@ -16,6 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from server.config import MemberConfig
+from server.errors import MemberDbError
 from server.services.debug import DebugService
 from server.store.debug_log import DebugStore
 from server.routes.http import Server, make_handler
@@ -25,6 +23,8 @@ from server.services.members import (APP_CODE_AGE, APP_START_LIMIT, SESSION_AGE,
                                      clean_ticket, pkce_challenge)
 from server.sources.oauth import ProviderError
 from server.store.members import MIGRATIONS, MemberStore
+
+import pg_helper
 
 NOW = 1_800_000_000
 ADMIN_KEY = "test-admin-key"   # 시험용 가짜 대표 어드민 키
@@ -70,9 +70,10 @@ class MemberHttpTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="syung-members-test-")
         self.addCleanup(folder.cleanup)
         self.db = Path(folder.name) / "members.sqlite3"
+        self.url = pg_helper.fresh_url(self)
         self.now = NOW
         self.provider = FakeProvider()
-        self.members = MemberService(MemberConfig(db_file=self.db, public_url="https://syung.test"),
+        self.members = MemberService(MemberConfig(db_file=self.db, database_url=self.url, public_url="https://syung.test"),
                                      providers={"kakao": self.provider}, clock=lambda: self.now)
         self.server = Server(("127.0.0.1", 0), make_handler(SimpleNamespace(members=self.members), 0))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -368,7 +369,7 @@ class MemberHttpTest(unittest.TestCase):
         gone = self.request("DELETE", "/api/me", cookie=again)
         self.assertEqual(gone.status, 204)
         self.assertEqual(self.request("GET", "/api/me", cookie=again).status, 401)
-        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+        with pg_helper.connect(self.url) as conn:
             self.assertEqual(conn.execute("SELECT count(*) FROM users WHERE id=1").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT * FROM withdraw_stats").fetchall(), [("2027-01-15", "self", 1)],
                              "본인 탈퇴는 한국 날짜 · 사유 · 수만 남긴다")
@@ -490,7 +491,7 @@ class MemberHttpTest(unittest.TestCase):
         result = self.unlink()
         self.assertEqual((result.status, result.raw), (200, b""), "본문 없이 200(카카오 문서)")
         self.assertEqual(self.request("GET", "/api/me", cookie=session).status, 401, "세션도 지워진다")
-        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+        with pg_helper.connect(self.url) as conn:
             for table in ("users", "identities", "sessions", "tickets"):
                 self.assertEqual(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 0 if table == "tickets" else 1, table)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM admin_log").fetchone()[0], 0, "관리 기록은 남기지 않는다")
@@ -500,7 +501,7 @@ class MemberHttpTest(unittest.TestCase):
         # 같은 알림이 다시 와도(재전송) · 없는 회원이어도 200 — GET 도 받는다
         self.assertEqual(self.unlink("GET").status, 200)
         self.assertEqual(self.unlink(fields={"app_id": "1234", "user_id": "999", "referrer_type": "ACCOUNT_DELETE"}).status, 200)
-        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+        with pg_helper.connect(self.url) as conn:
             self.assertEqual(conn.execute("SELECT count FROM withdraw_stats").fetchall(), [(1,)], "다시 온 알림 · 없는 회원은 안 센다")
         # 다시 카카오로 들어오면 새 회원
         self.login(subject="42")
@@ -519,7 +520,7 @@ class MemberHttpTest(unittest.TestCase):
 
     def test_kakao_unlink_answers_503_when_the_db_is_missing(self):
         self.members.config.kakao_admin_key = ADMIN_KEY
-        self.members.store = MemberStore(self.db.parent / "없는 폴더" / "members.sqlite3")
+        self.members.store = MemberStore(pg_helper.closed_url(), self.db)
         result = self.unlink()
         self.assertEqual((result.status, result.json["error"]["code"]), (503, "unavailable"), "못 지웠으면 200 을 주지 않아 다시 받는다")
 
@@ -535,7 +536,7 @@ class MemberHttpTest(unittest.TestCase):
         self.assertEqual(self.unlink().status, 200)
 
     def test_missing_db_folder_answers_503_without_details(self):
-        self.members.store = MemberStore(self.db.parent / "없는 폴더" / "members.sqlite3")
+        self.members.store = MemberStore(pg_helper.closed_url(), self.db)
         result = self.request("GET", "/api/me", cookie="syung_session=abc")
         self.assertEqual(result.status, 503)
         self.assertEqual(result.json, {"error": {"code": "unavailable", "message": "회원 기능을 잠시 쓸 수 없어요"}})
@@ -546,15 +547,25 @@ class MemberHttpTest(unittest.TestCase):
 
 
 class MemberStoreTest(unittest.TestCase):
-    def test_new_file_is_owner_only_and_migrated(self):
+    def test_new_db_is_migrated_once(self):
         with tempfile.TemporaryDirectory() as folder:
-            store = MemberStore(Path(folder) / "m.sqlite3")
+            store = pg_helper.store(self, Path(folder) / "m.sqlite3")
             self.assertEqual(store.schema_version(), MIGRATIONS[-1][0])
-            self.assertEqual(stat.S_IMODE(os.stat(store.path).st_mode), 0o600)
+            self.assertIsNone(store.moved, "옛 SQLite 파일이 없으면 옮기지 않는다")
             # 다시 열어도 마이그레이션을 두 번 돌지 않는다
-            again = MemberStore(store.path)
+            again = MemberStore(store.url, store.path)
             self.assertEqual(again.schema_version(), MIGRATIONS[-1][0])
-            self.assertEqual([number for number, _ in MIGRATIONS], list(range(1, len(MIGRATIONS) + 1)), "번호는 1부터 빈틈없이")
+            with pg_helper.connect(store.url) as conn:
+                self.assertEqual(conn.execute("SELECT count(*) FROM schema_version").fetchone(), (1,))
+            self.assertEqual(MIGRATIONS[0][0], 12, "Postgres 는 옛 SQLite 12번 모양에서 시작한다")
+            numbers = [number for number, _ in MIGRATIONS]
+            self.assertEqual(numbers, list(range(12, 12 + len(MIGRATIONS))), "번호는 12부터 빈틈없이")
+
+    def test_no_address_or_closed_db_is_member_db_error(self):
+        for url in ("", pg_helper.closed_url()):
+            with self.subTest(url=bool(url)), self.assertRaises(MemberDbError) as failed:
+                MemberStore(url, Path("/nonexistent/m.sqlite3")).user(1)
+            self.assertNotIn("postgresql://", str(failed.exception), "오류 글에 접속 문자열을 싣지 않는다")
 
 
 class ProviderTest(unittest.TestCase):
@@ -675,50 +686,6 @@ class CleanViaTest(unittest.TestCase):
                 clean_ticket(dict(TICKET, via=via))
 
 
-class MigrationTest(unittest.TestCase):
-    def test_version_seven_tickets_read_without_via(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "m.sqlite3"
-            with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as conn:
-                conn.execute("CREATE TABLE schema_version (version INTEGER NOT NULL)")
-                conn.execute("INSERT INTO schema_version VALUES (7)")
-                for _number, sql in MIGRATIONS[:7]:
-                    for statement in (part.strip() for part in sql.split(";")):
-                        if statement and not statement.startswith(("INSERT INTO tickets", "DROP TABLE commute")):
-                            conn.execute(statement)
-                conn.execute("INSERT INTO users (id, display_name, created_at) VALUES (1, '옛 회원', 100)")
-                conn.execute("INSERT INTO tickets (user_id, name, from_name, from_lat, from_lng, to_name, to_lat, to_lng, depart_at, days, "
-                             "created_at, updated_at) VALUES (1, '출근', '집', 37.5, 127.0, '회사', 37.4, 127.1, '08:10', '1', 5, 5)")
-            members = MemberService(MemberConfig(db_file=path), providers={})
-            self.assertEqual(members.store.schema_version(), MIGRATIONS[-1][0])
-            [ticket] = members.tickets(1)
-            self.assertEqual((ticket["name"], ticket["route"], ticket["via"]), ("출근", None, None), "옛 승차권은 경유지 없이 그대로")
-
-    def test_version_one_commute_rows_become_tickets(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "m.sqlite3"
-            with contextlib.closing(sqlite3.connect(path)) as conn:
-                conn.execute("CREATE TABLE schema_version (version INTEGER NOT NULL)")
-                conn.execute("INSERT INTO schema_version VALUES (1)")
-                for statement in (part.strip() for part in MIGRATIONS[0][1].split(";")):
-                    if statement:
-                        conn.execute(statement)
-                conn.execute("INSERT INTO users VALUES (1, '민지', 0), (2, '준호', 0)")
-                conn.execute("INSERT INTO commute VALUES (1, '집', 37.5, 127.0, '회사', 37.4, 127.1, '08:10', '18:30', '1,2,3', 5)")
-                conn.execute("INSERT INTO commute VALUES (2, '집', 37.5, 127.0, NULL, NULL, NULL, '09:00', NULL, '', 6)")
-                conn.commit()
-            store = MemberStore(path)
-            self.assertEqual(store.schema_version(), MIGRATIONS[-1][0])
-            tickets = store.tickets(1)
-            self.assertEqual([(t["name"], t["from_name"], t["to_name"], t["depart_at"], t["days"]) for t in tickets],
-                             [("출근", "집", "회사", "08:10", "1,2,3"), ("퇴근", "회사", "집", "18:30", "1,2,3")])
-            self.assertEqual(store.tickets(2), [], "장소가 빠진 줄은 옮기지 않는다")
-            self.assertEqual([t["route"] for t in tickets], [None, None], "옮긴 승차권은 고른 경로가 없다")
-            with contextlib.closing(sqlite3.connect(path)) as conn:
-                self.assertIsNone(conn.execute("SELECT name FROM sqlite_master WHERE name='commute'").fetchone())
-
-
-
 class DeveloperRideTest(unittest.TestCase):
     """개발자 회원(SYUNG_DEVELOPER_IDS)의 지도 타고 가기 기록: /api/me 표시 · POST /api/me/rides → 디버깅 기록(rides/)."""
     request = MemberHttpTest.request
@@ -730,10 +697,12 @@ class DeveloperRideTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="syung-dev-rides-test-")
         self.addCleanup(folder.cleanup)
         self.db = Path(folder.name) / "members.sqlite3"
+        self.url = pg_helper.fresh_url(self)
         self.debug_dir = Path(folder.name) / "debug"
         self.now = NOW
         self.provider = FakeProvider()
-        self.members = MemberService(MemberConfig(db_file=self.db, public_url="https://syung.test", developer_ids=frozenset({1})),
+        self.members = MemberService(MemberConfig(db_file=self.db, database_url=self.url, public_url="https://syung.test",
+                                                  developer_ids=frozenset({1})),
                                      providers={"kakao": self.provider}, clock=lambda: self.now)
         self.debug = DebugService(DebugStore(self.debug_dir), clock=lambda: self.now)
         self.server = Server(("127.0.0.1", 0), make_handler(SimpleNamespace(members=self.members, debug=self.debug), 0))
@@ -894,7 +863,8 @@ class DeveloperRideTest(unittest.TestCase):
 
     def test_rides_need_member_feature(self):
         """회원 기능(로그인 제공자)이 꺼져 있으면 device 가 있어도 받지 않는다(다른 회원 주소와 같은 404)."""
-        off = MemberService(MemberConfig(db_file=self.db, public_url="https://syung.test"), providers={}, clock=lambda: self.now)
+        off = MemberService(MemberConfig(db_file=self.db, database_url=self.url, public_url="https://syung.test"), providers={},
+                            clock=lambda: self.now)
         self.assertFalse(off.enabled)
         server = Server(("127.0.0.1", 0), make_handler(SimpleNamespace(members=off, debug=self.debug), 0))
         threading.Thread(target=server.serve_forever, daemon=True).start()

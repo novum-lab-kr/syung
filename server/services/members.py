@@ -51,7 +51,6 @@ from server.store.members import USAGE_DAYS, MemberStore
 
 if TYPE_CHECKING:   # 타입만
     from collections.abc import Callable
-    from pathlib import Path
 
     class LoginProvider(Protocol):
         """로그인 제공자가 갖춘 것(login_providers 의 카카오 · 구글 · Apple, 개발 서버 · 시험의 가짜)."""
@@ -313,7 +312,7 @@ class MemberService:
             apple_native = AppleTokenVerifier(self.config.apple_app_ids + (self.config.apple_client_id,))
         self.apple_native = apple_native
         self._apple_nonces: dict[str, float] = {}   # 쓴 nonce 의 해시 → 토큰이 끝나는 시각
-        self.store = store or MemberStore(self.config.db_file)
+        self.store = store or MemberStore(self.config.database_url, self.config.db_file)
         self.avatars = AvatarFiles(avatar_dir(self.store.path))   # 사진 폴더는 늘 회원 DB 옆(config.avatar_dir)
         self._clock = clock
         self._tries: dict[str, list[float]] = {}
@@ -558,10 +557,6 @@ class MemberService:
             return None
         data = self.avatars.read(name)
         return (data, name.rsplit(".", 1)[1]) if data is not None else None
-
-    def photos_in_copy(self, db_file: Path) -> set[str]:
-        """회원 DB 사본(백업이 막 뜬 파일)이 가리키는 사진 이름들."""
-        return {name for name in map(photo_name, MemberStore.avatars_in_file(db_file)) if name}
 
     def sweep_photos(self) -> list[str]:
         """어느 회원도 쓰지 않는 사진 파일(지우다 멈춘 것 등)을 지운다 → 지운 이름. 갓 쓴 파일(ORPHAN_AGE 안)은 둔다.

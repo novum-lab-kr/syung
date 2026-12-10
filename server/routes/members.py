@@ -65,11 +65,11 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 import urllib.parse
 from typing import TYPE_CHECKING, Any, cast
 
 from server.routes.debug import RIDE_BYTES
+from server.errors import MemberDbError
 from server.routes.errors import api_error
 from server.routes.response import Response
 from server.services.debug import MAP_SOURCE, BadRequest
@@ -155,14 +155,14 @@ def handle(members: MemberService, method: str, path: str, headers: Message, rea
     if bare == UNLINK_PATH:
         try:
             return _kakao_unlink(members, method, split.query, headers, read_body)
-        except (OSError, sqlite3.Error):
+        except (OSError, MemberDbError):
             # 못 지웠다 — 200 이 아니면 카카오가 다시 보낸다(5분 · 30분 · 60분)
             return _error(503, "unavailable", "회원 기능을 잠시 쓸 수 없어요")
     if method in ("POST", "PUT", "DELETE") and headers.get(CSRF_HEADER) != CSRF_VALUE:
         return _error(403, "forbidden", "이 요청은 슝 화면에서만 할 수 있어요")
     try:
         return _route(members, method, bare, urllib.parse.parse_qs(split.query), headers, read_body, address, record_ride)
-    except (OSError, sqlite3.Error):
+    except (OSError, MemberDbError):
         # DB 자리가 아직 없거나 잠겼다 — 내용(경로 · SQL)은 밖으로 내지 않는다
         return _error(503, "unavailable", "회원 기능을 잠시 쓸 수 없어요")
 
@@ -174,7 +174,7 @@ def _signed_in(members: MemberService, headers: Message) -> dict[str, Any] | Non
     try:
         user_id = members.user_id(session_token(headers))
         return members.me(user_id) if user_id else None
-    except (OSError, sqlite3.Error):
+    except (OSError, MemberDbError):
         return None
 
 

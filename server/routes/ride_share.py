@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 from typing import TYPE_CHECKING, Any
 
+from server.errors import MemberDbError
 from server.routes.errors import api_error
 from server.routes.members import CSRF_HEADER, CSRF_VALUE, session_token
 from server.routes.response import Response
@@ -70,7 +70,7 @@ def handle(service: Callable[[], RideShareService], members: Callable[[], Member
         return _owner(service(), members(), method, headers, read_body)
     except RideShareError as error:
         return _error(error.status, error.code, error.message)
-    except (OSError, sqlite3.Error):   # 회원 DB 를 못 쓴다 — 내용(경로 · SQL)은 밖으로 내지 않는다
+    except (OSError, MemberDbError):   # 회원 DB 를 못 쓴다 — 내용(경로 · SQL)은 밖으로 내지 않는다
         return _error(503, "unavailable", "위치 공유를 잠시 쓸 수 없어요")
 
 

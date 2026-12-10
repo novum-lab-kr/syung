@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:   # 타입만
@@ -239,6 +239,23 @@ class DebugConfig:
         return cls(debug_dir=Path(_env("SYUNG_DEBUG_DIR", "/var/lib/subway-live/debug")))
 
 
+def pg_env(database_url: str) -> dict[str, str]:
+    """pg_dump 같은 Postgres 명령에 넘길 환경 변수: 지금 환경 + 접속 문자열을 PGHOST · PGPORT · PGUSER · PGPASSWORD · PGDATABASE 로 푼 것.
+    비밀번호를 명령 인자(ps 에 보인다)가 아니라 환경으로 넘기려고 쓴다. 접속 문자열은 postgresql://사용자:비밀번호@호스트:포트/DB 모양만."""
+    parts = urlsplit(database_url)
+    if parts.scheme not in ("postgresql", "postgres") or not parts.path.strip("/"):
+        raise ValueError("SYUNG_MEMBER_DATABASE_URL is not a postgresql:// URL with a database")   # 값은 글에 싣지 않는다(비밀번호)
+    env = dict(os.environ)
+    named = {"PGHOST": parts.hostname, "PGPORT": str(parts.port) if parts.port else None,
+             "PGUSER": unquote(parts.username) if parts.username else None,
+             "PGPASSWORD": unquote(parts.password) if parts.password else None,
+             "PGDATABASE": unquote(parts.path.strip("/"))}
+    env.update({key: value for key, value in named.items() if value})
+    for key, values in parse_qs(parts.query).items():   # ?sslmode=… · ?options=… 같은 덧붙임
+        env[f"PG{key.upper()}"] = values[-1]
+    return env
+
+
 def avatar_dir(db_file: Path) -> Path:
     """프로필 사진 폴더 = 회원 DB 옆 avatars/(기본 /var/lib/subway-live/avatars). 서버 · 관리 · 백업이 모두 이 이름으로 찾는다."""
     return Path(db_file).parent / "avatars"
@@ -260,8 +277,12 @@ class MemberConfig:
     개발자 회원(2026-11-11): SYUNG_DEVELOPER_IDS 에 회원번호를 쉼표로(예 "1,7"). 그 회원은 /api/me 에 developer:true 가 붙고
     지도 타고 가기 기록을 POST /api/me/rides 로 보낼 수 있다. 비었거나 없으면 아무도 개발자가 아니다(숫자가 아닌 값은 버린다).
     관리 화면에서 지정한 개발자(2026-12-02 · 회원 DB users.developer)도 같이 인정한다 — 이 설정으로 된 회원은 관리 화면에서 끌 수 없다.
+    회원 DB(2026-12-10 Postgres 로 옮김): SYUNG_MEMBER_DATABASE_URL 에 접속 문자열(postgresql://syung:<비밀번호>@127.0.0.1:5433/syung —
+    비밀번호가 들어 있어 찍지 않는다). 비면 회원 DB 를 못 써 회원 주소가 503 이다. SYUNG_MEMBER_DB(옛 SQLite 파일)는 처음 옮길 원본이자
+    프로필 사진 폴더의 자리(파일 옆 avatars/)로 남는다 — 옛 파일은 지우지 않는다.
     """
     db_file: Path = Path("/var/lib/subway-live/members.sqlite3")
+    database_url: str = field(default="", repr=False)
     public_url: str = "https://syung.novum-lab.com"   # 리다이렉트 URI 의 앞부분(제공자 콘솔에 등록한 것과 같아야 한다)
     kakao_client_id: str = field(default="", repr=False)
     kakao_client_secret: str = field(default="", repr=False)
@@ -283,6 +304,7 @@ class MemberConfig:
     def from_env(cls) -> MemberConfig:
         kakao_on = _env("KAKAO_LOGIN", "0").strip() == "1"
         return cls(db_file=Path(_env("SYUNG_MEMBER_DB", "/var/lib/subway-live/members.sqlite3")),
+                   database_url=_env("SYUNG_MEMBER_DATABASE_URL", "").strip(),
                    public_url=_env("SYUNG_PUBLIC_URL", "https://syung.novum-lab.com").strip().rstrip("/"),
                    kakao_client_id=(_env("KAKAO_LOGIN_CLIENT_ID", "") or _env("KAKAO_REST_KEY", "")).strip() if kakao_on else "",
                    kakao_client_secret=_env("KAKAO_CLIENT_SECRET", "").strip() if kakao_on else "",

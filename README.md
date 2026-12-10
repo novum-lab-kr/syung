@@ -77,10 +77,14 @@ cp server/subway-live.service /etc/systemd/system/ && systemctl enable --now sub
 ```
 운영 설정 예시: Caddy 는 `server/Caddyfile.example`(운영 `/etc/caddy/Caddyfile` 의 슝 블록과 같게 둔다), 환경 변수(키 · 회원 로그인)는
 `server/subway-live.env.example`. 둘 다 서버에서 고쳤으면 예시도 같이 맞춘다.
-회원 DB 백업: `subway-member-backup.timer` 가 매일 03:30 `/var/backups/syung/members-YYYYMMDD.sqlite3.gz` 로 남기고 14일 보관한다
-(서버 밖 사본은 없음). 이 유닛 둘은 배포(`deploy/remote_deploy.sh`)가 깔고 켠다. 되살리기는 서버를 멈추고 옛 WAL 을 치운 뒤에(남은 `-wal` 이 새 파일에 덧씌워진다):
-`systemctl stop subway-live` → `/var/lib/subway-live/members.sqlite3-wal` · `-shm` 지우기 →
-`(umask 077; gunzip -c <사본> > /var/lib/subway-live/members.sqlite3)`(0600) → `systemctl start subway-live`.
+회원 DB(2026-12-10 SQLite → Postgres 16 · 서버 127.0.0.1:5433 DB `syung`): 접속 문자열은 `/etc/subway-live.env` 의 `SYUNG_MEMBER_DATABASE_URL`.
+새 서버가 처음 켜질 때 옛 SQLite(`SYUNG_MEMBER_DB` · `/var/lib/subway-live/members.sqlite3`)를 한 트랜잭션으로 옮기고 표마다 대조한다(다르면 되돌리고
+회원 주소 503) — 옛 파일은 지우지 않는다. 미리 해 보기 `python3 -m server.jobs.member_move check`(옮겨 대조하고 되돌림), 되돌리기
+`python3 -m server.jobs.member_move to-sqlite <새 파일>`(Postgres → 옛 SQLite 12번 모양 → 그 파일을 `members.sqlite3` 자리에 두고 코드를 되돌린다).
+회원 DB 백업: `subway-member-backup.timer` 가 매일 03:30 `/var/backups/syung/members-YYYYMMDD.dump`(pg_dump -Fc) · `avatars-YYYYMMDD.tar.gz` 로
+남기고 14일 보관한다(서버 밖 사본은 없음). 이 유닛 둘은 배포(`deploy/remote_deploy.sh`)가 깔고 켠다. 되살리기:
+`systemctl stop subway-live` → `pg_restore --clean --if-exists --no-owner -d syung <덤프>`(접속은 `SYUNG_MEMBER_DATABASE_URL` 의 계정) →
+`systemctl start subway-live`. 사진은 `avatars-*.tar.gz` 를 `/var/lib/subway-live/` 에 푼다(`avatars/`).
 
 ## 데이터 다시 만들기
 
