@@ -49,6 +49,8 @@ POST   /api/me/rides                  {"events":[…]} → 200 {"ok":true,"saved
                                          developer:true)의 지도 타고 가기 기록. 사건 모양은 디버깅 기록과 같고(services/debug.py clean_event)
                                          judge · answer 를 더 받는다. 서버가 source:"map" 을 붙여 디버깅 기록(rides/)에 남긴다 ·
                                          가짜 GPS 로 탄 기록은 사건에 fakeGps:true(true 만 남김 — 관리 요약 탑승에 fakeGps:true) ·
+                                         앱은 사건에 폰 상태 battery(0~1) · lowPower(bool) · thermal(nominal|fair|serious|critical)을 더 싣는다
+                                         (이상한 값은 그 칸만 버림 — 관리 요약 탑승에 battery{start,end} · thermal(최고) · lowPower) ·
                                          401 · 403 forbidden(개발자 아님 — 본문을 읽지 않는다) · 400 bad_request · 413 too_large(1 MB).
                                          로그인 안 한 사람 · 개발자 아닌 회원의 익명 기록(2026-11-26 C안 · 본문 device)은 2026-12-01 사용자 결정으로
                                          다시 받지 않는다 — device 를 실어 보내도 401 · 403. 이미 남은 익명 기록(rides/ 의 device 칸)은 그대로 둔다
