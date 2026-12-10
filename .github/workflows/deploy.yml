@@ -15,6 +15,16 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # 회원 DB 시험용 Postgres(2026-12-10 회원 DB 를 Postgres 로 옮김 — 서버와 같은 16). 시험이 끝나면 사라지는 일회용이라 비밀번호는 비밀값이 아니다
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SYUNG_TEST_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
     steps:
       # main 은 바뀐 경로를 재려고 기록을 받는다(내용 없이 · 기록만이라 가볍다). PR 은 지금처럼 최신 하나만
       - uses: actions/checkout@v4

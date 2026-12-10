@@ -1,6 +1,6 @@
 # 슝 (syung) — 에이전트 안내
 
-수도권 지하철 실시간 위치 지도(MapLibre + 직접 짠 WebGL). 모드: 기본 · 심시티 · 조선 · 롤코 · 스타크래프트(종족 셋 — 테란 · 저그 · 프로토스, 모드 하나씩). 웹은 Vite 로 빌드(`web/` → `dist/web` · 모듈 하나 = 파일 하나 · 묶지 않음), 서버는 Python 표준 라이브러리.
+수도권 지하철 실시간 위치 지도(MapLibre + 직접 짠 WebGL). 모드: 기본 · 심시티 · 조선 · 롤코 · 스타크래프트(종족 셋 — 테란 · 저그 · 프로토스, 모드 하나씩). 웹은 Vite 로 빌드(`web/` → `dist/web` · 모듈 하나 = 파일 하나 · 묶지 않음), 서버는 Python 표준 라이브러리 + 회원 DB 만 Postgres(apt python3-psycopg · `server/store/members.py`).
 
 ## 어디서 무엇을 고치나
 | 경로 | 내용 |

@@ -23,9 +23,9 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 from typing import TYPE_CHECKING, Any, cast
 
+from server.errors import MemberDbError
 from server.routes.errors import api_error
 from server.routes.response import Response
 from server.services.admin import AdminError
@@ -63,7 +63,7 @@ def photo(admin: AdminService, path: str) -> Response | None:
     match = cast("re.Match[str]", MEMBER.fullmatch(path))   # is_photo_path 가 맞다고 봤다
     try:
         found = admin.photo(int(match.group(1)))
-    except (OSError, sqlite3.Error):
+    except (OSError, MemberDbError):
         return Response(503, body=json.dumps(api_error("unavailable", "회원 DB 를 잠시 쓸 수 없어요"), ensure_ascii=False).encode())
     if found is None:
         return Response(404, body=json.dumps(api_error("not_found", "올린 사진이 없어요"), ensure_ascii=False).encode())
@@ -88,7 +88,7 @@ def handle(admin: AdminService, method: str, path: str, query: dict[str, list[st
         return _route(admin, method, path, query, read_body)
     except AdminError as error:
         return api_error("bad_request", str(error)), 400
-    except (OSError, sqlite3.Error):
+    except (OSError, MemberDbError):
         # DB 자리가 아직 없거나 잠겼다 — 내용(경로 · SQL)은 밖으로 내지 않는다
         return api_error("unavailable", "회원 DB 를 잠시 쓸 수 없어요"), 503
 

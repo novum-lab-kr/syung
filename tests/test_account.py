@@ -1,14 +1,11 @@
 """내 정보 계정 칸 · 내 통계(2026-10-27 계획서 D1~D4): 로그인 기기 · 기기 로그아웃 · 내 데이터 내려받기 · 날짜별 사용 횟수.
 임시 SQLite 파일 + 가짜 제공자로 HTTP 서버를 끝까지 돌려 본다(바깥 API 를 부르지 않는다)."""
 
-import contextlib
 import http.client
 import json
-import sqlite3
 import tempfile
 import threading
 import unittest
-import unittest.mock
 import urllib.parse
 from datetime import date
 from pathlib import Path
@@ -21,7 +18,7 @@ from server.services.account import USAGE_MOST, app_device, device_label, device
 from server.services.admin import AdminService
 from server.services.location_consent import KEEP_ROWS, SOURCES
 from server.services.members import TOUCH_EVERY, MemberService
-from server.store.members import MIGRATIONS, MemberStore
+import pg_helper
 from test_members import ADMIN_KEY, ROUTE, TICKET, FakeProvider
 
 NOW = 1_800_000_000   # 2027-01-15 17:00 KST
@@ -62,8 +59,9 @@ class AccountHttpTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="syung-account-test-")
         self.addCleanup(folder.cleanup)
         self.db = Path(folder.name) / "members.sqlite3"
+        self.url = pg_helper.fresh_url(self)
         self.now = NOW
-        self.members = MemberService(MemberConfig(db_file=self.db, public_url="https://syung.test"),
+        self.members = MemberService(MemberConfig(db_file=self.db, database_url=self.url, public_url="https://syung.test"),
                                      providers={"kakao": FakeProvider()}, clock=lambda: self.now)
         self.server = Server(("127.0.0.1", 0), make_handler(SimpleNamespace(members=self.members), 0))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -102,7 +100,7 @@ class AccountHttpTest(unittest.TestCase):
         return next(c for c in done.cookies if c.startswith("syung_session=")).split(";")[0]
 
     def rows(self, sql, args=()):
-        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+        with pg_helper.connect(self.url) as conn:
             return conn.execute(sql, args).fetchall()
 
     def test_device_list_shows_kind_and_keeps_no_raw_agent(self):
@@ -179,7 +177,7 @@ class AccountHttpTest(unittest.TestCase):
         self.assertEqual(self.rows("SELECT day, kind, count FROM usage_daily ORDER BY day, kind"),
                          [("2027-01-15", "open", 2), ("2027-01-15", "route", 1), ("2027-01-15", "ticket", 1), ("2027-01-17", "open", 1)],
                          "한국 날짜 · 종류 · 횟수만")
-        self.assertEqual([row[1] for row in self.rows("PRAGMA table_info(usage_daily)")], ["user_id", "day", "kind", "count"])
+        self.assertEqual([row[1] for row in self.rows(pg_helper.columns_sql("usage_daily"))], ["user_id", "day", "kind", "count"])
         stats = self.request("GET", "/api/me/stats", cookie=session).json
         self.assertEqual((stats["daysTogether"], stats["tickets"], stats["weeklyRides"]), (3, 1, 4))
         self.assertEqual(stats["recent"], {"days": 30, "openDays": 2, "route": 1, "ticket": 1})
@@ -242,7 +240,8 @@ class AccountHttpTest(unittest.TestCase):
         for back in (365, 364, 0):
             store.count_usage(user_id, NOW - back * DAY, "open", USAGE_MOST)
         self.assertEqual(len(self.rows("SELECT * FROM usage_daily")), 3)
-        lines = backup_all(MemberConfig(db_file=self.db), self.db.parent / "backups", date(2027, 1, 15))
+        lines = backup_all(MemberConfig(db_file=self.db, database_url=self.url), self.db.parent / "backups", date(2027, 1, 15),
+                           pg_dump=pg_helper.pg_bin("pg_dump") or "pg_dump")
         # 백업 작업은 진짜 시계로 돈다 — 2027 년 날짜 줄은 아직 1년이 안 지났다
         self.assertFalse(any("사용 기록" in line for line in lines))
         self.assertEqual(store.prune_usage(NOW), 1, "오늘 포함 365일만 남긴다")
@@ -300,37 +299,6 @@ class AccountHttpTest(unittest.TestCase):
         self.assertEqual(self.rows("SELECT count(*), min(at), max(at) FROM location_consents"),
                          [(KEEP_ROWS, NOW + 5, NOW + KEEP_ROWS + 4)], "오래된 줄부터 지운다")
 
-
-class MigrationTest(unittest.TestCase):
-    def test_version_six_sessions_get_device_and_last_use(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "members.sqlite3"
-            with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as conn:
-                conn.execute("CREATE TABLE schema_version (version INTEGER NOT NULL)")
-                conn.execute("INSERT INTO schema_version VALUES (6)")
-                for number, sql in MIGRATIONS[:6]:
-                    for statement in (part.strip() for part in sql.split(";")):
-                        if statement and not statement.startswith(("INSERT INTO tickets", "DROP TABLE commute")):
-                            conn.execute(statement)
-                conn.execute("INSERT INTO users (id, display_name, created_at) VALUES (1, '옛 회원', 100)")
-                conn.execute("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES ('h', 1, 123, 9999999999)")
-            store = MemberStore(path)
-            self.assertEqual(store.schema_version(), MIGRATIONS[-1][0])
-            self.assertEqual(store.sessions(1, 200), [{"token_hash": "h", "device": "", "created_at": 123, "used_at": 123}])
-
-
-    def test_version_nine_gets_an_empty_location_consent_table(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "members.sqlite3"
-            old = MemberStore(path)
-            with unittest.mock.patch("server.store.members.MIGRATIONS", [item for item in MIGRATIONS if item[0] <= 9]):
-                self.assertEqual(old.schema_version(), 9)
-            with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as conn:
-                conn.execute("INSERT INTO users (id, display_name, created_at) VALUES (1, '옛 회원', 100)")
-            store = MemberStore(path)
-            self.assertEqual(store.schema_version(), MIGRATIONS[-1][0])
-            self.assertEqual(store.location_consents(1), [])
-            self.assertIsNone(store.admin_member(1, 200)["location_consent"])
 
 if __name__ == "__main__":
     unittest.main()

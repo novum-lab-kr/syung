@@ -1,4 +1,4 @@
-# 서버(server/) 검사 설정 — 설치할 패키지는 없다(표준 라이브러리만). 검사 도구만 따로: pip install --group dev
+# 서버(server/) 검사 설정 — 서버가 쓰는 패키지는 apt python3-psycopg(회원 DB · 2026-12-10) 하나, 나머지는 표준 라이브러리. 검사 도구만 따로: pip install --group dev
 #   ruff check            # 린트(E4 · E7 · E9 · F 기본 + B 버그 냄새 + UP 최신 문법)
 #   pyright               # 타입 검사(server/ 는 strict)
 # pipeline/ · tests/ · deploy/ 는 아직 범위 밖(서버 먼저 · 계획서 4단계)
@@ -8,7 +8,7 @@ version = "0"
 requires-python = ">=3.10"   # README · 로컬 dev_server.py 가 server 코드를 import 한다(운영은 3.12)
 
 [dependency-groups]
-dev = ["ruff==0.17.3", "pyright==1.1.414"]
+dev = ["ruff==0.17.3", "pyright==1.1.414", "psycopg==3.1.17"]   # psycopg: 서버 apt python3-psycopg 와 같은 판(pyright 타입 · CI 는 바퀴 psycopg-binary 를 더 깐다)
 pipeline = ["opencc-python-reimplemented==0.1.7"]   # pipeline/build_station_names.py 중국어 간체 · 번체(서버 · 화면은 안 쓴다)
 
 [tool.ruff]

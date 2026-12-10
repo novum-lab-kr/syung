@@ -10,8 +10,9 @@ Serves the built web (dist/web) and the data files at the same paths as the depl
 edit — reload). /api/live (and /api/route · /api/place) is forwarded to the production proxy, so no Seoul API
 key is needed locally. Set SUBWAY_LIVE_UPSTREAM to use another proxy (e.g. http://127.0.0.1:3113/live).
 
-회원 주소(/api/auth/… · /api/me…)는 서버와 같은 코드(server/routes/members.py)로 여기서 답한다. DB 는 임시 폴더
-(SYUNG_MEMBER_DB 로 바꿈). SYUNG_DEV_LOGIN=1 이면 카카오 자리에 가짜 제공자를 넣어 바로 '개발용 사용자'로 로그인된다
+회원 주소(/api/auth/… · /api/me…)는 서버와 같은 코드(server/routes/members.py)로 여기서 답한다. 회원 DB 는 Postgres —
+SYUNG_MEMBER_DATABASE_URL 에 로컬 Postgres 접속 문자열을 줘야 쓸 수 있다(없으면 회원 주소가 503 · 로그인 줄은 그대로 뜬다, psycopg 도 필요).
+프로필 사진 폴더는 임시 폴더(SYUNG_MEMBER_DB 로 바꿈 — 그 파일 옆 avatars/). SYUNG_DEV_LOGIN=1 이면 카카오 자리에 가짜 제공자를 넣어 바로 '개발용 사용자'로 로그인된다
 (카카오 앱 없이 화면 확인용 — 운영 서버에는 이 제공자가 없다). 아니면 운영처럼 환경 변수의 제공자를 쓴다.
 관리 주소(/api/admin/members… · /api/admin/status)도 서버와 같은 코드(server/routes/admin.py)로 답한다. 주인 로그인은 없어서
 SYUNG_DEV_LOGIN=1 일 때만 주인으로 치고(아니면 401), /admin/<이름> 은 운영처럼 /admin/<이름>.html 을 준다.
@@ -80,7 +81,7 @@ def members(port: int):
         from server.services.members import MemberService
         config = MemberConfig.from_env()
         config.public_url = f"http://localhost:{port}"
-        if "SYUNG_MEMBER_DB" not in os.environ:
+        if "SYUNG_MEMBER_DB" not in os.environ:   # 사진 폴더 자리(옛 SQLite 파일은 만들지 않는다)
             config.db_file = Path(tempfile.gettempdir()) / "syung-dev-members.sqlite3"
         dev = os.environ.get("SYUNG_DEV_LOGIN") == "1"
         _members = MemberService(config, providers={"kakao": DevLogin()} if dev else None)

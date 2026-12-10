@@ -77,10 +77,33 @@ cp server/subway-live.service /etc/systemd/system/ && systemctl enable --now sub
 ```
 운영 설정 예시: Caddy 는 `server/Caddyfile.example`(운영 `/etc/caddy/Caddyfile` 의 슝 블록과 같게 둔다), 환경 변수(키 · 회원 로그인)는
 `server/subway-live.env.example`. 둘 다 서버에서 고쳤으면 예시도 같이 맞춘다.
-회원 DB 백업: `subway-member-backup.timer` 가 매일 03:30 `/var/backups/syung/members-YYYYMMDD.sqlite3.gz` 로 남기고 14일 보관한다
-(서버 밖 사본은 없음). 이 유닛 둘은 배포(`deploy/remote_deploy.sh`)가 깔고 켠다. 되살리기는 서버를 멈추고 옛 WAL 을 치운 뒤에(남은 `-wal` 이 새 파일에 덧씌워진다):
-`systemctl stop subway-live` → `/var/lib/subway-live/members.sqlite3-wal` · `-shm` 지우기 →
-`(umask 077; gunzip -c <사본> > /var/lib/subway-live/members.sqlite3)`(0600) → `systemctl start subway-live`.
+회원 DB(2026-12-10 SQLite → Postgres 16 · 서버 127.0.0.1:5433 DB `syung`): 접속 문자열은 `/etc/subway-live.env` 의 `SYUNG_MEMBER_DATABASE_URL`.
+새 서버가 처음 켜질 때 옛 SQLite(`SYUNG_MEMBER_DB` · `/var/lib/subway-live/members.sqlite3`)를 한 트랜잭션으로 옮기고 표마다 대조한다(다르면 되돌리고
+회원 주소 503) — 코드는 옛 파일을 지우지 않는다. 옮긴 줄 수는 서비스 로그(`members: 옛 SQLite 를 …`)에 남고, 옛 파일 옆에 표지
+`members.sqlite3.moved-to-postgres` 가 생긴다 — 표지가 있으면 Postgres 가 비어도 옛 파일을 다시 옮기지 않는다(503 · 끊은 세션 · 탈퇴 회원이 되살아나지 않게). 운영에서 옮김을
+확인하면 옛 `members.sqlite3` · `-wal` · `-shm` 은 손으로 지운다(2026-12-11 사용자 결정 · 처리방침 탈퇴 정보 14일) — 표지는 남긴다(지워도 빈 DB 로 새로 시작하지 않게).
+미리 해 보기 `python3 -m server.jobs.member_move check`(옮겨 대조하고 되돌림 · 줄 수만 찍음).
+SQLite 로 되돌리기(회원 DB 에 쓰는 것을 모두 멈춘 뒤 내보낸다 — 내보낸 뒤 쓴 탈퇴 · 세션이 빠지지 않게):
+① `systemctl stop subway-live subway-member-backup.timer`(돌고 있으면 `subway-member-backup.service` 가 끝나길 기다린다) →
+② `python3 -m server.jobs.member_move to-sqlite /var/lib/subway-live/members-from-pg.sqlite3`(0600 · 대조 — 종료 코드 0 이 아니면 여기서 멈추고
+다시 켠다) → ③④ 옛 본체 · `-wal` · `-shm` 을 **함께** 원래 이름 그대로 다른 폴더에 옮기고(본체만 옮기고 `-wal` 을 지우면 거기 남은 커밋이
+사라지고, 남겨 두면 새 파일에 옛 WAL 이 붙는다) 세 자리가 모두 빈 것을 본 뒤에만 새 파일(0600 그대로)을 놓는다 — 어느 폴더에서 돌려도
+같게 절대 경로로(`SYUNG_MEMBER_DB` 가 다르면 `DB=` 를 그 값으로 · 하나라도 실패하면 아무것도 놓지 않고 멈춘다):
+```bash
+sh -ec 'DB=/var/lib/subway-live/members.sqlite3; NEW=/var/lib/subway-live/members-from-pg.sqlite3; KEEP=$(dirname "$DB")/before-pg
+mkdir -m 700 "$KEEP"
+for f in "$DB" "$DB-wal" "$DB-shm"; do if [ -e "$f" ]; then mv "$f" "$KEEP/"; fi; done
+for f in "$DB" "$DB-wal" "$DB-shm"; do if [ -e "$f" ]; then echo "남음: $f"; exit 1; fi; done
+mv "$NEW" "$DB"'
+```
+→ ⑤ SQLite 코드로 되돌린 릴리스를 켜고 타이머를 다시 켠다. 다시 Postgres 로 올 때는 syung DB 의 표를
+모두 지우고(syung 으로 `DROP TABLE … CASCADE` — 스키마는 두어야 `syung_ro` 권한이 남는다) 표지 파일도 지운 뒤 켠다(안 비우면 옮기지 않고 그 표를 쓴다).
+회원 DB 백업: `subway-member-backup.timer` 가 매일 03:30 `/var/backups/syung/members-YYYYMMDD.dump`(pg_dump -Fc) · `avatars-YYYYMMDD.tar.gz` 로
+남기고 14일 보관한다(서버 밖 사본은 없음). 이 유닛 둘은 배포(`deploy/remote_deploy.sh`)가 깔고 켠다. 되살리기:
+① `systemctl stop subway-live subway-member-backup.timer` → ② `pg_restore --clean --if-exists --single-transaction --no-owner -h 127.0.0.1 -p 5433 -U syung -d syung -W <덤프>`
+(한 트랜잭션 — 중간에 실패하면 지운 것까지 모두 되돌아가 지금 표가 그대로 남는다 · 5432 는 다른 클러스터 · 비밀번호는 `/etc/subway-live.env` 의
+`SYUNG_MEMBER_DATABASE_URL` — 명령 줄에 쓰지 않고 `-W` 로 묻게). 종료 코드 0 이 아니면 여기서 멈춘다 → ③ 같은 날짜의 `avatars-YYYYMMDD.tar.gz` 를
+`/var/lib/subway-live/` 에 푼다(`avatars/` — 덤프와 같은 시점의 사진) → ④ `systemctl start subway-live subway-member-backup.timer`.
 
 ## 데이터 다시 만들기
 

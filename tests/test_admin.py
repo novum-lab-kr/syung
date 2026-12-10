@@ -3,7 +3,6 @@
 
 import http.client
 import json
-import sqlite3
 import tempfile
 import threading
 import unittest
@@ -17,6 +16,8 @@ from server.services.admin import AdminService
 from server.services.location_consent import SOURCES
 from server.services.members import clean_ticket
 from server.store.members import MIGRATIONS, MemberStore
+
+import pg_helper
 
 NOW = 1_800_000_000   # 2027-01-15 17:00 KST
 DAY = 86400
@@ -35,7 +36,7 @@ class AdminHttpTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="syung-admin-test-")
         self.addCleanup(folder.cleanup)
         self.db = Path(folder.name) / "members.sqlite3"
-        self.store = MemberStore(self.db)
+        self.store = pg_helper.store(self, self.db)
         self.now = NOW
         self.admin = AdminService(self.store, clock=lambda: self.now, started_at=NOW - 3600)
         services = SimpleNamespace(admin=self.admin, auth=SimpleNamespace(valid_token=lambda value: value == GOOD))
@@ -73,11 +74,8 @@ class AdminHttpTest(unittest.TestCase):
         return status, json.loads(text)
 
     def rows(self, sql, args=()):
-        conn = sqlite3.connect(self.db)
-        try:
+        with pg_helper.connect(self.store.url) as conn:
             return conn.execute(sql, args).fetchall()
-        finally:
-            conn.close()
 
     def test_every_admin_address_needs_the_owner_cookie(self):
         calls = [("GET", "/admin/members/stats", None), ("GET", "/admin/members", None), ("GET", "/admin/members?q=김", None),
@@ -90,7 +88,7 @@ class AdminHttpTest(unittest.TestCase):
                 with self.subTest(method=method, path=path, cookie=cookie):
                     status, answer = self.json(method, path, body, cookie=cookie)
                     self.assertEqual((status, answer["error"]["code"]), (401, "login"))
-        self.assertEqual(len(self.rows("SELECT * FROM sessions WHERE user_id=?", (self.kim,))), 2, "쿠키 없이는 아무것도 안 바뀐다")
+        self.assertEqual(len(self.rows("SELECT * FROM sessions WHERE user_id=%s", (self.kim,))), 2, "쿠키 없이는 아무것도 안 바뀐다")
         self.assertEqual(self.rows("SELECT * FROM admin_log"), [])
 
     def test_stats_count_signups_by_day_and_provider(self):
@@ -127,7 +125,7 @@ class AdminHttpTest(unittest.TestCase):
         self.assertEqual(out["daily"][-4], {"day": "2027-01-12", "count": 1})
         self.assertEqual(body["total"], 0, "회원 수는 지운 만큼 준다")
         # 표에는 날짜 · 사유 · 수만 — 회원을 알아볼 칸이 없다
-        self.assertEqual([column[1] for column in self.rows("PRAGMA table_info(withdraw_stats)")], ["day", "reason", "count"])
+        self.assertEqual([column[1] for column in self.rows(pg_helper.columns_sql("withdraw_stats"))], ["day", "reason", "count"])
         dump = repr(self.rows("SELECT * FROM withdraw_stats"))
         for word in ("김슝", "이슝", "오래된 회원", "옛 회원", "subject-", "본인 요청"):
             self.assertNotIn(word, dump)
@@ -203,20 +201,20 @@ class AdminHttpTest(unittest.TestCase):
         self.assertEqual((status, body), (200, {"ok": True, "sessions": 2}))
         self.assertEqual(self.rows("SELECT user_id FROM sessions"), [(self.lee,)], "다른 회원 세션은 그대로")
         self.assertEqual(self.rows("SELECT action, user_id, reason FROM admin_log"), [("logout", self.kim, "기기 분실 신고")])
-        self.assertEqual(len(self.rows("SELECT * FROM tickets WHERE user_id=?", (self.kim,))), 2, "승차권은 그대로")
+        self.assertEqual(len(self.rows("SELECT * FROM tickets WHERE user_id=%s", (self.kim,))), 2, "승차권은 그대로")
 
     def test_delete_needs_the_number_again_and_removes_every_row(self):
         status, body = self.json("DELETE", f"/admin/members/{self.kim}", {"reason": "본인 요청", "confirm": str(self.lee)})
         self.assertEqual((status, body["error"]["code"]), (400, "bad_request"))
         self.assertEqual(self.json("DELETE", f"/admin/members/{self.kim}", {"confirm": str(self.kim)})[0], 400)
         self.assertEqual(self.call("DELETE", f"/admin/members/{self.kim}", b"", headers=WRITE)[0], 400, "본문이 없으면 400")
-        self.assertEqual(len(self.rows("SELECT * FROM users WHERE id=?", (self.kim,))), 1, "확인이 틀리면 지우지 않는다")
+        self.assertEqual(len(self.rows("SELECT * FROM users WHERE id=%s", (self.kim,))), 1, "확인이 틀리면 지우지 않는다")
 
         status, body = self.json("DELETE", f"/admin/members/{self.kim}", {"reason": "본인 요청(메일)", "confirm": self.kim})
         self.assertEqual((status, body), (200, {"ok": True, "removed": {"identities": 1, "sessions": 2, "tickets": 2, "photo": 0}}))
         for table in ("users", "identities", "sessions", "tickets"):
             column = "id" if table == "users" else "user_id"
-            self.assertEqual(self.rows(f"SELECT * FROM {table} WHERE {column}=?", (self.kim,)), [], table)
+            self.assertEqual(self.rows(f"SELECT * FROM {table} WHERE {column}=%s", (self.kim,)), [], table)
         self.assertEqual(len(self.rows("SELECT * FROM users")), 2, "다른 회원은 그대로")
         self.assertEqual(self.rows("SELECT action, user_id, reason FROM admin_log"), [("delete", self.kim, "본인 요청(메일)")],
                          "회원이 지워져도 기록은 남는다")
@@ -228,11 +226,9 @@ class AdminHttpTest(unittest.TestCase):
     def test_log_keeps_no_address_or_search_words(self):
         self.call("GET", "/admin/members?q=비밀검색어")
         self.json("POST", f"/admin/members/{self.kim}/logout", {"reason": "확인"}, headers=WRITE | {"X-Forwarded-For": "203.0.113.9"})
-        self.assertEqual(self.rows("PRAGMA table_info(admin_log)")[1:], [(1, "at", "INTEGER", 1, None, 0),
-                                                                         (2, "action", "TEXT", 1, None, 0),
-                                                                         (3, "user_id", "INTEGER", 1, None, 0),
-                                                                         (4, "reason", "TEXT", 1, None, 0)])
-        dump = "\n".join(self.rows("SELECT ? || group_concat(reason) FROM admin_log", ("",))[0])
+        self.assertEqual(self.rows(pg_helper.columns_sql("admin_log"))[1:], [(1, "at", "BIGINT", 1), (2, "action", "TEXT", 1),
+                                                                              (3, "user_id", "BIGINT", 1), (4, "reason", "TEXT", 1)])
+        dump = "\n".join(self.rows("SELECT string_agg(reason, ',') FROM admin_log")[0])
         self.assertNotIn("203.0.113.9", dump)
         self.assertNotIn("비밀검색어", dump)
         self.assertEqual(self.store.schema_version(), MIGRATIONS[-1][0])
@@ -318,7 +314,7 @@ class AdminStatusTest(unittest.TestCase):
         arrivals = SimpleNamespace(ledger=FakeLedger(0, 950, broken=True), cache={}, config=SimpleNamespace(daily_limit=950))
         health = SimpleNamespace(report=lambda: {"checkedAt": "2027-01-15T17:00:00+09:00", "checks": [
             {"key": "source:all", "ok": True, "text": "정상"}, {"key": "live:7호선", "ok": False, "text": "7호선 열차가 적어요"}]})
-        admin = AdminService(MemberStore(Path("/nonexistent/members.sqlite3")), live=lambda: live, health=lambda: health,
+        admin = AdminService(MemberStore("", Path("/nonexistent/members.sqlite3")), live=lambda: live, health=lambda: health,
                              bus=lambda: bus, arrivals=lambda: arrivals, started_at=NOW - 7200, clock=lambda: NOW)
         body = admin.status()
         self.assertEqual((body["uptimeSeconds"], body["startedAt"]), (7200, "2027-01-15T15:00:00+09:00"))

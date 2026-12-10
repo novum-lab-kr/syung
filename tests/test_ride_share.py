@@ -1,11 +1,10 @@
 """타고 가기 위치 공유 링크(services/ride_share.py · routes/ride_share.py · store ride_shares).
 
-회원 DB 는 임시 파일, 열차 자료는 가짜(바깥을 부르지 않는다). 시각은 2026-12-01 08:00 KST 부터.
+회원 DB 는 시험용 Postgres 의 새 스키마(tests/pg_helper.py), 열차 자료는 가짜(바깥을 부르지 않는다). 시각은 2026-12-01 08:00 KST 부터.
 """
 from __future__ import annotations
 
 import json
-import sqlite3
 import tempfile
 import unittest
 from datetime import datetime
@@ -17,7 +16,9 @@ from server.clock import KST
 from server.config import RideShareConfig
 from server.routes import ride_share as share_routes
 from server.services import ride_share as shares
-from server.store.members import MemberStore
+from server.errors import MemberDbError
+
+import pg_helper
 from test_ride_activity import FakeView, plan, train
 
 T0 = datetime(2026, 12, 1, 8, 0, tzinfo=KST).timestamp()
@@ -34,10 +35,10 @@ def body(**more: Any) -> dict[str, Any]:
 class Box:
     """임시 회원 DB + 공유 서비스(시계 · 열차 자료는 손으로 돌린다)."""
 
-    def __init__(self, folder: str, config: RideShareConfig | None = None) -> None:
+    def __init__(self, case: unittest.TestCase, folder: str, config: RideShareConfig | None = None) -> None:
         self.now = T0
         self.view = FakeView([])
-        self.store = MemberStore(Path(folder) / "members.sqlite3")
+        self.store = pg_helper.store(case, Path(folder) / "members.sqlite3")
         self.user, _ = self.store.find_or_create_user("kakao", "42", "민지", int(T0))
         self.other, _ = self.store.find_or_create_user("kakao", "43", "도윤", int(T0))
         self.config = config or RideShareConfig(base_url="https://map.syung.test")
@@ -55,7 +56,7 @@ class ShareTest(unittest.TestCase):
     def setUp(self) -> None:
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
-        self.box = Box(self.folder.name)
+        self.box = Box(self, self.folder.name)
 
     def test_create_and_follow_without_coordinates(self):
         box = self.box
@@ -73,7 +74,7 @@ class ShareTest(unittest.TestCase):
                                  "arrivesAt": round(at(8, 17)),
                                  "live": False})
         # 링크 번호는 해시로만 · 맡긴 길에는 좌표(path)가 없다
-        with sqlite3.connect(box.store.path) as db:
+        with pg_helper.connect(box.store.url) as db:
             stored = db.execute("SELECT id_hash, request FROM ride_shares").fetchall()
         self.assertEqual(stored[0][0], shares.share_hash(made["id"]))
         self.assertNotIn(made["id"], json.dumps(stored))
@@ -251,21 +252,21 @@ class ShareTest(unittest.TestCase):
         real_end = box.store.end_ride_share
 
         def broken(id_hash: str, now: int, reason: str) -> bool:
-            raise sqlite3.OperationalError("disk I/O error")
+            raise MemberDbError("OperationalError")
         box.store.end_ride_share = broken   # type: ignore[method-assign]
         made = box.service.create(box.user, "민지", body(hold=True, leg=2, step="walk"))
         # 폰이 도착을 알림
-        with self.assertRaises(sqlite3.OperationalError):
+        with self.assertRaises(MemberDbError):
             box.service.update(box.user, body(leg=2, step="walk", arrived=True))
         self.assertEqual(box.service.count(), 1, "arrived — DB 실패면 메모리에 남는다")
         self.assertEqual(box.service.view(made["id"])["status"], "walk", "되돌린 공유는 아직 걷는 중")
         # 보낸 사람이 끔
-        with self.assertRaises(sqlite3.OperationalError):
+        with self.assertRaises(MemberDbError):
             box.service.stop(box.user)
         self.assertEqual(box.service.count(), 1, "stop — DB 실패면 메모리에 남는다")
         # 차례가 도착으로 끝냄
         box.now = at(8, 30)
-        with self.assertRaises(sqlite3.OperationalError):
+        with self.assertRaises(MemberDbError):
             box.service.tick()
         self.assertEqual(box.service.count(), 1, "tick — DB 실패면 메모리에 남는다")
         self.assertEqual(box.service.view(made["id"])["status"], "arrived", "끝 기록 전에도 받는 쪽은 「도착」(지난 구간을 잘못 읽지 않는다)")
@@ -437,7 +438,7 @@ class ShareTest(unittest.TestCase):
         for name, config in (("kakao", RideShareConfig(kakao_js_key="js-key")), ("kakao-off", RideShareConfig(enabled=False, kakao_js_key="js-key"))):
             folder = Path(self.folder.name, name)
             folder.mkdir()
-            box = Box(str(folder), config)
+            box = Box(self, str(folder), config)
             if config.enabled:
                 self.assertEqual(box.service.mine(None), {"enabled": True, "share": None, "kakaoKey": "js-key"})
                 self.assertEqual(box.service.mine(box.user)["kakaoKey"], "js-key")
@@ -448,7 +449,7 @@ class ShareTest(unittest.TestCase):
     def test_disabled(self):
         folder = Path(self.folder.name, "off")
         folder.mkdir()
-        box = Box(str(folder), RideShareConfig(enabled=False))
+        box = Box(self, str(folder), RideShareConfig(enabled=False))
         with self.assertRaises(shares.RideShareError) as off:
             box.service.create(box.user, "민지", body())
         self.assertEqual((off.exception.status, off.exception.code), (404, "not_found"))
@@ -480,7 +481,7 @@ class RouteTest(unittest.TestCase):
     def setUp(self) -> None:
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
-        self.box = Box(self.folder.name)
+        self.box = Box(self, self.folder.name)
         self.assertEqual(self.box.user, 1)
 
     def call(self, method: str, path: str, raw: bytes | None = b"", **head: Any) -> tuple[int, Any]:

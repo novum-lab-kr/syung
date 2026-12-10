@@ -3,12 +3,10 @@
 사진은 서버가 디코드하지 않으므로(형식 · 크기 · 가로세로 · 구조만 본다) 시험 사진은 머리말만 맞춘 바이트로 만든다.
 """
 
-import contextlib
 import gzip
 import http.client
 import json
 import os
-import sqlite3
 import stat
 import struct
 import tarfile
@@ -30,7 +28,10 @@ from server.services.admin import AdminService
 from server.services.members import MemberService
 from server.services.profile import PHOTO_MAX_BYTES, PhotoError, check_photo, clean_name
 from server.sources.oauth import ProviderError
+from server.errors import MemberDbError
 from server.store.avatars import AvatarFiles
+
+import pg_helper
 
 NOW = 1_800_000_000
 ADMIN_KEY = "test-admin-key"   # 시험용 가짜 대표 어드민 키
@@ -98,7 +99,9 @@ class ProfileHttpTest(unittest.TestCase):
         self.db = Path(folder.name) / "members.sqlite3"
         self.photos = Path(folder.name) / "avatars"
         self.now = NOW
-        self.members = MemberService(MemberConfig(db_file=self.db, public_url="https://syung.test", kakao_admin_key=ADMIN_KEY),
+        self.url = pg_helper.fresh_url(self)
+        self.members = MemberService(MemberConfig(db_file=self.db, database_url=self.url, public_url="https://syung.test",
+                                                  kakao_admin_key=ADMIN_KEY),
                                      providers={"kakao": FakeProvider()}, clock=lambda: self.now)
         self.admin = AdminService(self.members.store, clock=lambda: self.now, started_at=NOW)
         services = SimpleNamespace(members=self.members, admin=self.admin,
@@ -142,7 +145,7 @@ class ProfileHttpTest(unittest.TestCase):
         return sorted(path.name for path in self.photos.iterdir() if not path.name.startswith(".")) if self.photos.exists() else []
 
     def rows(self, sql, args=()):
-        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+        with pg_helper.connect(self.url) as conn:
             return conn.execute(sql, args).fetchall()
 
     def owner(self, method, path, body=None):
@@ -257,6 +260,7 @@ class ProfileHttpTest(unittest.TestCase):
 
     def test_photo_names_cannot_walk_out_of_the_folder(self):
         session = self.login()
+        self.db.write_bytes(b"old")   # 사진 폴더 옆 옛 회원 DB 파일(운영에 남아 있다 — 옮긴 뒤라 다시 읽지 않는다)
         self.upload(session, webp())
         for path in ("/api/me/avatar/../members.sqlite3", "/api/me/avatar/%2e%2e%2fmembers.sqlite3", "/api/me/avatar/x.webp"):
             with self.subTest(path=path):
@@ -279,7 +283,7 @@ class ProfileHttpTest(unittest.TestCase):
         self.assertEqual(self.request("GET", url, cookie=session).status, 200, "DB 가 가리키는 새 사진은 남는다")
         self.assertEqual(len(self.files()), 2, "못 지운 앞 사진은 나중 정리가 지운다")
         self.assertNotEqual(first, url)
-        with mock.patch.object(self.members.store, "set_avatar", side_effect=sqlite3.OperationalError("locked")):
+        with mock.patch.object(self.members.store, "set_avatar", side_effect=MemberDbError("OperationalError")):
             self.assertEqual(self.upload(session, webp()).status, 503)
         self.assertEqual(len(self.files()), 2, "DB 를 못 바꾼 새 사진만 지운다")
         self.assertEqual(self.request("GET", url, cookie=session).status, 200)
@@ -358,12 +362,12 @@ class ProfileHttpTest(unittest.TestCase):
 
 
 class BackupSyncTest(unittest.TestCase):
-    """백업이 DB 사본을 뜬 뒤 사진을 바꾸거나 탈퇴해도 그 사본이 가리키는 사진이 사진 백업에 들어간다."""
+    """백업이 DB 덤프를 뜬 뒤 사진을 바꾸거나 탈퇴해도 그 덤프가 가리키는 사진이 사진 백업에 들어간다."""
     def test_photos_of_the_db_copy_survive_a_change_during_backup(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         base = Path(temp.name)
-        config = MemberConfig(db_file=base / "members.sqlite3")
+        config = MemberConfig(db_file=base / "members.sqlite3", database_url=pg_helper.fresh_url(self))
         members = MemberService(config, providers={})
         keep_id = members.store.find_or_create_user("kakao", "1", "가", NOW)[0]
         leave_id = members.store.find_or_create_user("kakao", "2", "나", NOW)[0]
@@ -374,7 +378,7 @@ class BackupSyncTest(unittest.TestCase):
 
         def backup_then_change(*args, **kwargs):
             made = real_backup(*args, **kwargs)
-            # 사본을 뜬 바로 뒤 서버가 사진을 바꾸고 다른 회원이 탈퇴한다(잠금 때문에 파일 지우기는 기다린다)
+            # 덤프를 뜬 바로 뒤 서버가 사진을 바꾸고 다른 회원이 탈퇴한다(잠금 때문에 파일 지우기는 기다린다)
             for work in (lambda: members.reset_avatar(keep_id), lambda: members.delete(leave_id)):
                 thread = threading.Thread(target=work)
                 thread.start()
@@ -382,7 +386,7 @@ class BackupSyncTest(unittest.TestCase):
             time.sleep(0.3)
             return made
         with mock.patch.object(member_backup, "backup", backup_then_change):
-            lines = backup_all(config, base / "backups", date(2026, 10, 27))
+            lines = backup_all(config, base / "backups", date(2026, 10, 27), pg_dump=pg_helper.pg_bin("pg_dump") or "pg_dump")
         for thread in changers:
             thread.join(5)
         self.assertTrue(any("사진 백업" in line for line in lines), lines)
@@ -390,6 +394,23 @@ class BackupSyncTest(unittest.TestCase):
             self.assertEqual(sorted(tar.getnames()), sorted([f"avatars/{keep_name}", f"avatars/{leave_name}"]))
         self.assertEqual(AvatarFiles(config.avatar_dir).names(), [], "백업이 끝나면 바뀐 · 탈퇴한 사진은 지워진다")
         self.assertFalse((config.avatar_dir / ".backup").exists(), "붙잡아 둔 폴더는 남기지 않는다")
+
+
+class BackupOrphanTest(unittest.TestCase):
+    def test_a_photo_no_member_uses_is_not_backed_up(self):
+        """탈퇴 뒤 지우다 멈춰 파일만 남은 사진은 덤프와 같은 시점에 쓰는 사람이 없어 백업에 담지 않는다."""
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        base = Path(temp.name)
+        config = MemberConfig(db_file=base / "members.sqlite3", database_url=pg_helper.fresh_url(self))
+        members = MemberService(config, providers={})
+        user_id = members.store.find_or_create_user("kakao", "1", "가", NOW)[0]
+        used = members.upload_photo(user_id, webp())["avatar"]["url"].rsplit("/", 1)[1]
+        orphan = AvatarFiles(config.avatar_dir).save(jpeg(), "jpg")
+        backup_all(config, base / "backups", date(2026, 10, 27), pg_dump=pg_helper.pg_bin("pg_dump") or "pg_dump")
+        with tarfile.open(base / "backups" / "avatars-20261027.tar.gz") as tar:
+            self.assertEqual(tar.getnames(), [f"avatars/{used}"])
+        self.assertIn(orphan, AvatarFiles(config.avatar_dir).names(), "갓 남은 파일은 백업에서 빠질 뿐 정리는 ORPHAN_AGE 뒤")
 
 
 class PhotoBackupTest(unittest.TestCase):
@@ -411,9 +432,11 @@ class PhotoBackupTest(unittest.TestCase):
             self.assertEqual(sorted(tar.getnames()), sorted(f"avatars/{name}" for name in names))
             self.assertTrue(all(member.mode == 0o600 and member.uid == 0 for member in tar.getmembers()))
         (self.dest / "avatars-20261001.tar.gz").write_bytes(gzip.compress(b""))
-        (self.dest / "members-20261001.sqlite3.gz").write_bytes(gzip.compress(b""))
+        (self.dest / "members-20261001.sqlite3.gz").write_bytes(gzip.compress(b""))   # 옮기기 전 SQLite 사본
+        (self.dest / "members-20261002.dump").write_bytes(b"")
         removed = sorted(path.name for path in prune(self.dest, date(2026, 10, 27)))
-        self.assertEqual(removed, ["avatars-20261001.tar.gz", "members-20261001.sqlite3.gz"], "14일 지난 사본은 둘 다 지운다")
+        self.assertEqual(removed, ["avatars-20261001.tar.gz", "members-20261001.sqlite3.gz", "members-20261002.dump"],
+                         "14일 지난 사본은 모두 지운다")
         self.assertTrue(made.exists())
 
 

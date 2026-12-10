@@ -22,3 +22,8 @@ class BusError(Exception):
     def __init__(self, code: str):
         self.code = code if code in MESSAGES else "upstream_error"
         super().__init__(MESSAGES[self.code])
+
+
+class MemberDbError(Exception):
+    """회원 DB(Postgres)를 못 쓴다 — 주소가 없거나 · 드라이버(psycopg)가 없거나 · 붙지 못했거나 · SQL 이 실패했다.
+    store 가 드라이버 오류를 이것으로 바꿔 내고 routes 는 이것만 잡아 503 으로 답한다. 글에는 오류 종류만 싣는다(주소 · 비밀번호 · SQL 없음)."""
