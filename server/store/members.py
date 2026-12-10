@@ -264,10 +264,11 @@ class MemberStore:
             if number > current:
                 _run(conn, sql)
                 conn.execute("UPDATE schema_version SET version=%s", (number,))
-        if current == 0 and source is not None and source.is_file():
-            if moved_mark(source).exists():
+        if current == 0 and source is not None:
+            if moved_mark(source).exists():   # 옛 파일을 지운 다음에도(옮김 확인 뒤 ops 가 지운다) 빈 DB 로 새로 시작하지 않는다
                 raise MemberDbError("옛 SQLite 를 이미 옮겼는데 Postgres 가 비었다 — 다시 옮기지 않는다(표지 파일)")
-            return _import_sqlite(conn, source)
+            if source.is_file():
+                return _import_sqlite(conn, source)
         return None
 
     def open(self) -> None:

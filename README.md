@@ -79,8 +79,9 @@ cp server/subway-live.service /etc/systemd/system/ && systemctl enable --now sub
 `server/subway-live.env.example`. 둘 다 서버에서 고쳤으면 예시도 같이 맞춘다.
 회원 DB(2026-12-10 SQLite → Postgres 16 · 서버 127.0.0.1:5433 DB `syung`): 접속 문자열은 `/etc/subway-live.env` 의 `SYUNG_MEMBER_DATABASE_URL`.
 새 서버가 처음 켜질 때 옛 SQLite(`SYUNG_MEMBER_DB` · `/var/lib/subway-live/members.sqlite3`)를 한 트랜잭션으로 옮기고 표마다 대조한다(다르면 되돌리고
-회원 주소 503) — 옛 파일은 지우지 않는다. 옮긴 줄 수는 서비스 로그(`members: 옛 SQLite 를 …`)에 남고, 옛 파일 옆에 표지
-`members.sqlite3.moved-to-postgres` 가 생긴다 — 표지가 있으면 Postgres 가 비어도 옛 파일을 다시 옮기지 않는다(503 · 끊은 세션 · 탈퇴 회원이 되살아나지 않게).
+회원 주소 503) — 코드는 옛 파일을 지우지 않는다. 옮긴 줄 수는 서비스 로그(`members: 옛 SQLite 를 …`)에 남고, 옛 파일 옆에 표지
+`members.sqlite3.moved-to-postgres` 가 생긴다 — 표지가 있으면 Postgres 가 비어도 옛 파일을 다시 옮기지 않는다(503 · 끊은 세션 · 탈퇴 회원이 되살아나지 않게). 운영에서 옮김을
+확인하면 옛 `members.sqlite3` · `-wal` · `-shm` 은 손으로 지운다(2026-12-11 사용자 결정 · 처리방침 탈퇴 정보 14일) — 표지는 남긴다(지워도 빈 DB 로 새로 시작하지 않게).
 미리 해 보기 `python3 -m server.jobs.member_move check`(옮겨 대조하고 되돌림 · 줄 수만 찍음).
 SQLite 로 되돌리기: ① `python3 -m server.jobs.member_move to-sqlite /var/lib/subway-live/members-from-pg.sqlite3`(0600 · 대조) →
 ② `systemctl stop subway-live` → ③ 옛 `members.sqlite3` 를 이름 바꿔 남기고(예: `members.sqlite3.before-pg`) 옆의 `-wal` · `-shm` 을 지운다 →

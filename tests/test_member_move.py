@@ -103,6 +103,10 @@ class MemberMoveTest(unittest.TestCase):
         self.assertFalse(self.has_tables(), "끊은 세션 · 탈퇴 회원을 옛 파일에서 되살리지 않는다")
         self.assertIn("members: DB 를 못 열었다", failed.getvalue())
         self.assertNotIn("postgresql://", failed.getvalue())
+        path.unlink()   # 옮김 확인 뒤 옛 파일을 지워도(표지는 남긴다) 빈 DB 로 새로 시작하지 않는다
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(MemberDbError):
+            MemberStore(self.url, path).open()
+        self.assertFalse(self.has_tables())
 
     def test_a_mismatch_rolls_everything_back(self):
         path = old_file(self.folder)
