@@ -5,7 +5,7 @@
 개발자 회원의 지도 타고 가기 기록(2026-11-11, POST /api/me/rides)도 같은 자리 · 같은 모양으로 남긴다 — 서버가 source:"map" 을 붙이고,
 지도만 보내는 사건 둘을 더 받는다: judge(앱 판정 — state 글자) · answer(개발자가 누른 정답 — answer "rode" | "not_rode").
 가짜 GPS 화면(?fakegps=1 · 앱 개발자 모드)에서 탄 기록은 사건에 fakeGps:true 를 실어 보낸다(2026-12-03) — 실제 탑승과 같은 자리에 남기고 표시만 붙인다.
-앱은 사건에 폰 상태 세 칸을 같이 싣는다(2026-12-10): battery(배터리 잔량 0~1) · lowPower(절전 모드 bool) · thermal(발열 단계 THERMAL 중 하나).
+앱은 지도 타고 가기 기록(/api/me/rides)의 사건에 폰 상태 세 칸을 같이 싣는다(2026-12-10 — 디버깅 페이지 기록은 버린다): battery(배터리 잔량 0~1) · lowPower(절전 모드 bool) · thermal(발열 단계 THERMAL 중 하나).
 웹(브라우저)은 싣지 않는다 — 없으면 칸 없음, 이상한 값은 그 칸만 버린다.
 로그인 안 한 사람(과 개발자 아닌 회원)의 익명 지도 기록(2026-11-26 사용자 C안 — 사건마다 웹 기기 id device)은
 2026-12-01 사용자 결정으로 더 받지 않는다. 그때 남은 기록은 지우지 않아 recent 가 device 로 묶어 그대로 보여 준다.
@@ -50,7 +50,8 @@ class BadRequest(ValueError):
     """사람이 읽을 고정 문구만 싣는다."""
 
 
-def clean_event(raw: object, kinds: set[str] = RIDE_KINDS) -> dict[str, Any]:
+def clean_event(raw: object, kinds: set[str] = RIDE_KINDS, phone: bool = False) -> dict[str, Any]:
+    """phone=True(지도 타고 가기 기록 /api/me/rides 만)일 때만 폰 상태 battery · lowPower · thermal 을 남긴다 — 디버깅 페이지 기록은 버린다."""
     if not isinstance(raw, dict):
         raise BadRequest("사건 모양이 아니에요")
     raw = cast("dict[str, Any]", raw)   # JSON 객체 — 키는 늘 글자
@@ -81,12 +82,12 @@ def clean_event(raw: object, kinds: set[str] = RIDE_KINDS) -> dict[str, Any]:
         if not isinstance(state, str) or not state.strip():
             raise BadRequest("judge 에는 state(판정 글자)가 있어야 해요")
         event["state"] = state.strip()[:STATE_TEXT]
-    battery = raw.get("battery")
+    battery = raw.get("battery") if phone else None
     if isinstance(battery, (int, float)) and not isinstance(battery, bool) and 0 <= battery <= 1:   # NaN · inf · 아주 큰 정수도 범위에서 걸러진다
         event["battery"] = round(float(battery), 3)
-    if isinstance(raw.get("lowPower"), bool):
+    if phone and isinstance(raw.get("lowPower"), bool):
         event["lowPower"] = raw["lowPower"]
-    if raw.get("thermal") in THERMAL:
+    if phone and raw.get("thermal") in THERMAL:
         event["thermal"] = raw["thermal"]
     if raw.get("fakeGps") is True:   # 가짜 GPS 로 탄 기록 표시 — true 만 남기고 나머지 값은 버린다
         event["fakeGps"] = True
@@ -120,7 +121,7 @@ class DebugService:
         raw = cast("list[Any]", raw)   # 위에서 list 인지 봤다
         now = self.clock()
         kinds, stamp = (MAP_KINDS, {"source": MAP_SOURCE}) if source == MAP_SOURCE else (RIDE_KINDS, {})
-        events = [{**clean_event(e, kinds), **stamp, "receivedAt": round(now * 1000)} for e in raw]
+        events = [{**clean_event(e, kinds, phone=source == MAP_SOURCE), **stamp, "receivedAt": round(now * 1000)} for e in raw]
         self.store.append_rides(events, now)
         return {"ok": True, "saved": len(events)}
 
