@@ -998,11 +998,10 @@ html[data-theme=dark] .brand-icon{content:url(./brand/syung-light.svg)}
 .sheet.kb{max-height:calc(100% - var(--kb,0px) - 8px);border-radius:var(--radius-22) var(--radius-22) 0 0;--sheet-end:10px}
 @media(prefers-reduced-motion:reduce){.sheet{transition:none}}
 
-/* 로고 옆 「어디쯤이슝?」 — 이름 「ㅅ슈슝~」 글자는 화면에서 뺐다(2026-12-09 사용자 요청 · 화면 읽기 프로그램만 읽는다) */
+/* 머리줄은 로고만 — 이름 「ㅅ슈슝~」은 화면에서 뺐고(2026-12-09 사용자 요청 · 화면 읽기 프로그램만 읽는다), 「어디쯤이슝?」도 넓은 · 좁은 화면 모두 뺐다(2026-12-10 사용자 「아직도 남아있는데 왜 안지움」) */
 .identity .brand-line{display:flex;align-items:center;gap:10px;min-width:0}
 .identity .brand-line h1{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.identity .brand-line p{margin:0;font-size:var(--text-14);white-space:nowrap}
-@media(max-width:720px){.identity .brand-line p{display:none}}   /* phones: the logo only */
+.identity .brand-line p{display:none}
 
 /* 출발 시각: 카드의 셋째 줄; tapped, it opens in place — the time wheels */
 .jwhen{display:block}
