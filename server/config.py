@@ -384,3 +384,15 @@ class CrowdConfig:
             refresh = 300
         return cls(seoul_key=_env("SEOUL_OPENAPI_KEY", "").strip(), refresh_seconds=min(3600, max(300, refresh)),
                    areas_file=Path(_env("SYUNG_CROWD_AREAS", str(ROOT / "data/crowd/areas.json"))))
+
+
+@dataclass
+class BuildingsConfig:
+    """건물 벡터 타일(/api/buildings/{z}/{x}/{y}.pbf, 2026-12-11): 국토부 GIS건물통합정보(V-World · CC BY)를
+    pipeline/build_kr_buildings.py 가 만든 MBTiles 한 파일. git · 릴리스에 싣지 않는다(수백 MB) — 서버에 따로 올려 두고
+    새 판은 옆에 올린 뒤 이름을 바꿔 끼운다(서버는 파일이 바뀐 것을 보고 다시 연다). 파일이 없으면 타일 주소가 503."""
+    tiles_file: Path = Path("/var/lib/subway-live/kr-buildings.mbtiles")
+
+    @classmethod
+    def from_env(cls) -> BuildingsConfig:
+        return cls(tiles_file=Path(_env("SYUNG_BUILDINGS_MBTILES", "/var/lib/subway-live/kr-buildings.mbtiles")))
