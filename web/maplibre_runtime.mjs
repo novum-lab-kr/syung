@@ -7,6 +7,7 @@ import "./lib/time-wheel.mjs";
 import "./lib/ride-along.mjs";
 import "./lib/course.mjs";
 import { createCrowdLayer } from "./map/crowd.mjs";
+import { createMapPick, createMapPress } from "./ui/map_press.mjs";
 import { initJourney } from "./lib/journey-ui.mjs";
 import { createElement as k, render as K } from "./npm/preact/dist/preact.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
@@ -100,6 +101,7 @@ import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
 import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
 import { EventKinds, clearEventList, drawEventList } from "./components/event_list.mjs";
 import { EventButtons } from "./components/map_controls.mjs";
+import { drawPickBar } from "./components/map_pick_bar.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "./lib/journey_map_style.mjs";
 import { createBusLayer } from "./bus/layer.mjs";
 import { AvatarRenderer, avatarScale, createMyMotion, registerAvatar } from "./map/avatar.mjs";
@@ -688,6 +690,7 @@ var crowdTip = document.createElement("div");
 crowdTip.className = "crowd-tip";
 crowdTip.hidden = true;
 var crowdTipOn = null;
+var mapPress = null;
 var showCrowdTip = (on) => {
 	crowdTipOn = on;
 	drawCrowdTip(crowdTip, on?.view ?? null, on ? map.project(on.lngLat) : void 0);
@@ -1641,6 +1644,44 @@ var journeyMap = createJourneyMap({
 var { rideCoords, showRoute, fitRoute, clearRoute, setSubwayOff, setRouteOpacity, focusRoute } = journeyMap;
 var ticketRouteGone = null;
 var placeMarker = null;
+var centerPin = false;
+var pickBar = document.createElement("div");
+pickBar.className = "pick-bar";
+pickBar.hidden = true;
+map.getContainer().append(pickBar);
+for (const type of [
+	"mousedown",
+	"mouseup",
+	"click",
+	"dblclick",
+	"contextmenu",
+	"touchstart",
+	"touchend",
+	"pointerdown",
+	"pointerup",
+	"wheel"
+]) pickBar.addEventListener(type, (e) => e.stopPropagation());
+var mapPick = createMapPick({
+	center: () => {
+		const at = map.getCenter();
+		return {
+			lat: at.lat,
+			lng: at.lng
+		};
+	},
+	pin: (on) => {
+		centerPin = on;
+		trainFrameSoon(0);
+	},
+	tuck: (on) => sheetUI.tuck(on),
+	draw: (view) => drawPickBar(pickBar, view)
+});
+addEventListener("keydown", (e) => {
+	if (e.key === "Escape" && mapPick.active) {
+		e.stopImmediatePropagation();
+		mapPick.cancel();
+	}
+}, true);
 var ticketDesk = null;
 var accountDesk = null;
 var journey = initJourney({
@@ -1650,6 +1691,7 @@ var journey = initJourney({
 		placeMarker = spot;
 		trainFrameSoon(0);
 	},
+	pickOnMap: (confirm) => mapPick.start(confirm),
 	ticketDesk: async () => ticketDesk?.(),
 	openSheetView,
 	drawJourney,
@@ -2332,6 +2374,9 @@ map.on("load", () => {
 			get placeMarker() {
 				return placeMarker;
 			},
+			get centerPin() {
+				return centerPin;
+			},
 			get me() {
 				return me;
 			},
@@ -2440,7 +2485,7 @@ map.on("load", () => {
 	};
 	map.on("click", (e) => {
 		showCrowdTip(null);
-		if (rider.ride) return;
+		if (rider.ride || mapPick.active) return;
 		if (map.queryRenderedFeatures(e.point, { layers: ["stations", "stations-casing"] }).length) return;
 		const sign = signStation(e.point);
 		if (sign) {
@@ -2510,6 +2555,18 @@ map.on("load", () => {
 		if (crowdTipOn) showCrowdTip(crowdTipOn);
 	});
 	map.on("dragstart", () => showCrowdTip(null));
+	mapPress = createMapPress({
+		blockers: {
+			busy: () => !!rider.ride || rideAlong.active || mapPick.active || centerPin,
+			hitAt: (point) => map.queryRenderedFeatures(point, { layers: ["stations", "stations-casing"] }).length > 0 || !!signStation(point) || !!pickTrain(point) || !!eventLayer?.pickAt(point) || !!busLayer?.hasAt(point)
+		},
+		app: appBridge,
+		choose: (at) => journey.pickPoint(at.lat, at.lng)
+	});
+	map.on("contextmenu", (e) => {
+		showCrowdTip(null);
+		mapPress?.press(e.point, e.lngLat);
+	});
 	eventLayer = createEventLayer({
 		map,
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, withLang(init)),
@@ -2804,6 +2861,10 @@ function appActions() {
 		},
 		placeMarker: (at) => {
 			placeMarker = at;
+			trainFrameSoon(0);
+		},
+		centerPin: (on) => {
+			centerPin = on;
 			trainFrameSoon(0);
 		},
 		rideBegin: (to, from) => {

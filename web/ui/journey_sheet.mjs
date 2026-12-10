@@ -1,7 +1,7 @@
 import { tr } from "../i18n/index.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
-import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlacePickedSheet, PlaceSearch, PlaceSearchField } from "../components/place_search.mjs";
+import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlaceMapRow, PlacePickedSheet, PlaceSearch, PlaceSearchField } from "../components/place_search.mjs";
 import { JourneySummary } from "../components/journey_summary.mjs";
 import { JourneyWhen } from "../components/journey_when.mjs";
 import { RouteCard, RouteFailed, RouteLoading, RouteNote } from "../components/route_card.mjs";
@@ -53,6 +53,7 @@ function Result({ result, near, actions }) {
 		/* @__PURE__ */ a(RouteNote, {})
 	] });
 }
+var rows = (here, onMap, actions) => here || onMap ? /* @__PURE__ */ a(M, { children: [here && /* @__PURE__ */ a(PlaceHereRow, { onPick: actions.here }), onMap && /* @__PURE__ */ a(PlaceMapRow, { onPick: actions.mapPick })] }) : null;
 function Search({ view, actions }) {
 	const { title, query, hits, pending, failed, fixed, here } = view.search;
 	return /* @__PURE__ */ a(PlaceSearch, {
@@ -64,7 +65,7 @@ function Search({ view, actions }) {
 		notice: view.notice ?? "",
 		onPick: actions.place,
 		onRetry: actions.retrySeek,
-		here: here ? /* @__PURE__ */ a(PlaceHereRow, { onPick: actions.here }) : null,
+		here: rows(here, !!view.mapPick && !query.trim(), actions),
 		children: fixed ? /* @__PURE__ */ a(PlaceEndsCard, {
 			fixedName: fixed.name,
 			fixed: fixed.which,

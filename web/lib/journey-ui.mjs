@@ -5,6 +5,7 @@ import { createTimeWheel } from "./time-wheel.mjs";
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from "./ride-along.mjs";
 import { courseView } from "./course.mjs";
 import { arrivalMs } from "../map/crowd.mjs";
+import { reversePlace } from "../ui/map_press.mjs";
 // web/lib/journey-ui.mts
 var TAG_TEXT = {
 	"가장 빠른 길": () => tr("가장 빠른 길"),
@@ -190,7 +191,7 @@ function wheelDate(time, now = /* @__PURE__ */ new Date()) {
 	return at;
 }
 var TICKET_NO_START = tr("내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.");
-function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, ticketDesk, rideStart, events, crowd }) {
+function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, events, crowd }) {
 	const picked = {
 		from: null,
 		to: null
@@ -240,6 +241,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	const paint = () => {
 		if (body) {
 			view.canBack = canGoBack();
+			view.mapPick = !!pickOnMap;
 			view.pickedCrowd = view.picked && crowd ? crowd.nowAt(view.picked.lat, view.picked.lng) : null;
 			drawJourney(body, view, actions);
 		}
@@ -373,8 +375,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		view.notice = "";
 		const fixed = view.search.fixed;
 		if (fixed) {
-			fillEnd(fixed.which === "from" ? "to" : "from", endOf(hit));
-			go();
+			fillOther(fixed.which, endOf(hit));
 			return;
 		}
 		document.activeElement?.blur?.();
@@ -397,6 +398,16 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	function fillEnd(which, end) {
 		picked[which] = end;
 		names[which] = end.name;
+	}
+	function fillOther(fixed, end) {
+		const kept = fixed === "from" ? fromOf() : picked.to;
+		if (kept && sameSpot(kept, end)) {
+			view.notice = tr("출발과 도착이 같아요");
+			paint();
+			return;
+		}
+		fillEnd(fixed === "from" ? "to" : "from", end);
+		go();
 	}
 	const useHere = () => {
 		picked.from = null;
@@ -469,6 +480,71 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			}
 			view.notice = HERE_FAIL;
 			paint();
+		});
+	}
+	let point = null;
+	function showPoint(at) {
+		cutSeek();
+		view.notice = "";
+		const hit = {
+			name: tr("주소 찾는 중…"),
+			lat: at.lat,
+			lng: at.lng
+		};
+		const mine = {
+			hit,
+			place: reversePlace(at.lat, at.lng),
+			going: false
+		};
+		point = mine;
+		view.picked = hit;
+		view.stage = "picked";
+		paint();
+		setPlaceMarker([at.lng, at.lat]);
+		mine.place.then((place) => {
+			hit.name = place.name;
+			if (place.kind) hit.kind = place.kind;
+			if (view.picked === hit) paint();
+		});
+	}
+	function pointEnd(which, hit) {
+		const mine = point;
+		if (!mine || mine.hit !== hit) return false;
+		if (mine.going) return true;
+		mine.going = true;
+		mine.place.then((place) => {
+			mine.going = false;
+			if (view.picked === hit && view.stage === "picked") chooseEnd(which, place);
+		});
+		return true;
+	}
+	function pickPoint(lat, lng) {
+		last = null;
+		picked.from = picked.to = null;
+		clearRoute?.();
+		open();
+		view.search = emptySearch();
+		showPoint({
+			lat,
+			lng
+		});
+	}
+	function mapPick() {
+		if (!pickOnMap) return;
+		const mine = mounted, asked = view.search;
+		document.activeElement?.blur?.();
+		pickOnMap(async (at) => {
+			if (mounted !== mine || view.search !== asked || view.stage !== "search") return;
+			const fixed = view.search.fixed;
+			if (!fixed) {
+				showPoint(at);
+				return;
+			}
+			const place = await reversePlace(at.lat, at.lng);
+			if (mounted !== mine || view.search !== asked || view.stage !== "search") return;
+			cutSeek();
+			view.notice = "";
+			fillOther(fixed.which, place);
 		});
 	}
 	const fromOf = () => picked.from || (names.from === HERE_NAME && myLocation() ? {
@@ -782,6 +858,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		typed,
 		place: placePicked,
 		here: hereRow,
+		mapPick,
 		swap,
 		clear() {
 			typed("");
@@ -800,7 +877,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		},
 		end(which) {
 			const hit = view.picked;
-			if (hit) chooseEnd(which, endOf(hit));
+			if (hit && !pointEnd(which, hit)) chooseEnd(which, endOf(hit));
 		},
 		arrivals() {
 			const hit = view.picked, station = hit && stations.find((one) => one.name === hit.name && one.lat === hit.lat);
@@ -1177,6 +1254,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	return {
 		open,
 		openWith,
+		pickPoint,
 		back,
 		sheetClosed,
 		sheetReplaced,

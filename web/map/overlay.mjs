@@ -519,8 +519,9 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 				if (me.animating) trainFrameSoon(1e3 / TRAIN_FPS);
 			}
 		}
-		if (live.placeMarker && !rider.ride) {
-			const q = maplibregl.MercatorCoordinate.fromLngLat(live.placeMarker), O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+		const markAt = live.centerPin ? map.getCenter().toArray() : live.placeMarker;
+		if (markAt && !rider.ride) {
+			const q = maplibregl.MercatorCoordinate.fromLngLat(markAt), O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
 			if (!avatar) avatar = new AvatarRenderer();
 			avatar.renderMarker(gl, pd.mainMatrix, {
 				world: [q.x, q.y],

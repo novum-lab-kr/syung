@@ -1569,6 +1569,11 @@ var BusLayer = class {
 		const zoom = this.map.getZoom(), distance = this.shownDistance(bus, performance.now());
 		return (zoom < BUS_ZOOM.buses || !this.map.querySourceFeatures ? busPointAt(bus.path, distance) : busLinePointAt(this.snappedLine(bus.route, bus.path), distance))?.coordinate || null;
 	}
+	hasAt(point) {
+		if (!this.data) return false;
+		const inside = (hit) => contains(hit.bounds, [point.x, point.y]);
+		return this.hits.some(inside) || this.map.getZoom() >= BUS_ZOOM.stops && this.stopHits.some(inside);
+	}
 	selectAt(point, { stops = true } = {}) {
 		if (!this.data) return false;
 		let nearest = null, distance = Infinity;

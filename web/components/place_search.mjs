@@ -221,6 +221,18 @@ var PlaceHereRow = ({ onPick }) => /* @__PURE__ */ a("button", {
 		children: /* @__PURE__ */ a("b", { children: tr("내 위치") })
 	})]
 });
+var PlaceMapRow = ({ onPick }) => /* @__PURE__ */ a("button", {
+	type: "button",
+	class: "ps-row",
+	onClick: onPick,
+	children: [/* @__PURE__ */ a("span", {
+		class: "ps-tile",
+		children: PIN
+	}), /* @__PURE__ */ a("span", {
+		class: "ps-text",
+		children: /* @__PURE__ */ a("b", { children: tr("지도에서 고르기") })
+	})]
+});
 var LOGO = /* @__PURE__ */ a("img", {
 	src: "./brand/syung-light.svg",
 	alt: "",
@@ -381,4 +393,4 @@ var JourneyStep = ({ canBack, onPress = noop }) => /* @__PURE__ */ a("button", {
 	onClick: onPress,
 	children: canBack ? BACK : CLEAR
 });
-export { JourneyStep, PLACE_SEARCH_LABEL, PlaceEmpty, PlaceEndsCard, PlaceHereRow, PlaceList, PlacePickedSheet, PlaceRow, PlaceSearch, PlaceSearchField };
+export { JourneyStep, PLACE_SEARCH_LABEL, PlaceEmpty, PlaceEndsCard, PlaceHereRow, PlaceList, PlaceMapRow, PlacePickedSheet, PlaceRow, PlaceSearch, PlaceSearchField };

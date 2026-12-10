@@ -317,6 +317,15 @@ function parseAppMessage(raw, facts) {
 					at: [data.lng, data.lat]
 				}
 			};
+		case "centerPin":
+			if (typeof data.on !== "boolean") return bad("on 은 true · false");
+			return {
+				ok: true,
+				command: {
+					type,
+					on: data.on
+				}
+			};
 		case "rideBegin":
 			if (typeof data.to !== "string" || !data.to.trim()) return bad("to 는 목적지 이름(빈 글자 아님 — 카드 「○○까지」 · 「슝 도착!」 글에 쓴다)");
 			if (data.from !== void 0 && data.from !== null && typeof data.from !== "string") return bad("from 은 출발 이름 글자(없어도 된다 — 개발자 기록의 origin)");
@@ -477,6 +486,9 @@ function run(actions, command, reply) {
 			return;
 		case "placeMarker":
 			need(actions.placeMarker, command.type).call(actions, command.at);
+			return;
+		case "centerPin":
+			need(actions.centerPin, command.type).call(actions, command.on);
 			return;
 		case "askView": {
 			const view = need(actions.view, command.type).call(actions);
@@ -748,6 +760,13 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 			if (actions) send({
 				type: "eventTap",
 				event
+			});
+		},
+		mapLongPress(lat, lng) {
+			if (actions) send({
+				type: "mapLongPress",
+				lat,
+				lng
 			});
 		},
 		rideCard(view) {
