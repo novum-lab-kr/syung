@@ -281,37 +281,39 @@ function shareList(reply, input) {
 		});
 	}
 	const legs = reply && reply.status !== "ended" ? reply.legs : null;
-	if (legs) legs.forEach((leg, order) => {
-		const color = colorOf(leg.line), final = order === legs.length - 1;
-		if (walkTo && leg.status === "later" && legs[order - 1]?.status !== "later") at = order ? rows.length - 1 : 0;
-		if (order) rows.push({ kind: "gap" });
-		if (leg.status === "now" && tracking) {
-			currentRows(tracking, final);
-			return;
-		}
-		const names = leg.stations;
-		if (!names) {
-			rows.push({
-				kind: "leg",
-				text: `${vehicleName(leg.line ?? "", leg.vehicle)} ${leg.from} → ${leg.to}`,
-				color
+	if (legs) {
+		legs.forEach((leg, order) => {
+			const color = colorOf(leg.line), final = order === legs.length - 1;
+			if (walkTo && leg.status === "later" && legs[order - 1]?.status !== "later") at = order ? rows.length - 1 : 0;
+			if (order) rows.push({ kind: "gap" });
+			if (leg.status === "now" && tracking) {
+				currentRows(tracking, final);
+				return;
+			}
+			const names = leg.stations;
+			if (!names) {
+				rows.push({
+					kind: "leg",
+					text: `${vehicleName(leg.line ?? "", leg.vehicle)} ${leg.from} → ${leg.to}`,
+					color
+				});
+				return;
+			}
+			names.forEach((name, spot) => {
+				const end = spot === names.length - 1, off = end && leg.status !== "done";
+				const row = {
+					kind: "stop",
+					name,
+					color,
+					edge: spot === 0 ? "first" : end ? "last" : null,
+					off
+				};
+				if (off && final) row.tag = tr("여기서 내려요");
+				rows.push(row);
 			});
-			return;
-		}
-		names.forEach((name, spot) => {
-			const end = spot === names.length - 1, off = end && leg.status !== "done";
-			const row = {
-				kind: "stop",
-				name,
-				color,
-				edge: spot === 0 ? "first" : end ? "last" : null,
-				off
-			};
-			if (off && final) row.tag = tr("여기서 내려요");
-			rows.push(row);
 		});
-	});
-	else if (tracking?.status === "walk" && tracking.board) {
+		if (walkTo && !legs.some((leg) => leg.status === "later")) at = rows.length - 1;
+	} else if (tracking?.status === "walk" && tracking.board) {
 		const board = tracking.board, color = colorOf(board.line), transfer = tracking.transfer, names = board.stations;
 		if (names) {
 			names.forEach((name, order) => {

@@ -722,6 +722,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 				...base,
 				following: true,
 				say: null,
+				done: true,
 				title: tr("슝 도착!"),
 				sub: doneSub(ride.toName, now, ride.startedMs)
 			};

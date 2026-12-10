@@ -1,6 +1,6 @@
 import { tr } from "../i18n/index.mjs";
 // web/lib/ride-share-send.mts
-function shareBody(ride, state, hold = true) {
+function shareBody(ride, state, hold = true, arrived = false) {
 	return {
 		to: ride.toName,
 		from: ride.fromName ?? null,
@@ -11,7 +11,8 @@ function shareBody(ride, state, hold = true) {
 		leg: state.leg,
 		step: state.step,
 		trainNo: state.trainNo,
-		hold
+		hold,
+		...arrived ? { arrived: true } : {}
 	};
 }
 var SHARE_HOLD_EVERY_MS = 6e4;

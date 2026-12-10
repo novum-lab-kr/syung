@@ -6,6 +6,14 @@ var CHANGE = {
 	"Content-Type": "application/json"
 };
 var API = "./api/ride/share";
+var ARRIVAL_RETRY_MS = [
+	5e3,
+	15e3,
+	3e4,
+	6e4,
+	6e4,
+	6e4
+];
 function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 	let state = {
 		shown: false,
@@ -32,6 +40,9 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 	let expiry;
 	let holdTimer;
 	let holdOn = true, release = "none";
+	let arrival = false, pending = null, arrivalTry = 0;
+	let arrivalTimer;
+	let inflight = Promise.resolve();
 	let queue = Promise.resolve();
 	let attempt = 0;
 	let reopen = false;
@@ -139,8 +150,33 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 			return null;
 		}
 	};
+	async function putArrival(body, mine, tries) {
+		await inflight;
+		const answer = await call("PUT", body);
+		if (answer.status === 200 || answer.status === 400) return;
+		if (answer.status === 404 || answer.status === 401) {
+			if (state.stage === "on") {
+				turnOff();
+				set({ open: false });
+			}
+			return;
+		}
+		const wait = ARRIVAL_RETRY_MS[tries];
+		if (wait !== void 0 && mine === arrivalTry) arrivalTimer = setTimeout(() => {
+			if (mine === arrivalTry) queue = queue.then(() => putArrival(body, mine, tries + 1));
+		}, wait);
+	}
+	function sendArrival(body) {
+		const mine = ++arrivalTry;
+		queue = queue.then(() => putArrival(body, mine, 0));
+	}
+	const stopArrival = () => {
+		arrivalTry++;
+		clearTimeout(arrivalTimer);
+		arrivalTimer = void 0;
+	};
 	async function sync(remind = false) {
-		if (state.stage !== "on" || !ride || !spot) return;
+		if (state.stage !== "on" || !ride || !spot || arrival) return;
 		if (!holdOn && release === "sent") return;
 		const key = shareSpotKey(spot), legs = ride.plan.legs, releasing = !holdOn;
 		if (!remind && !releasing && key === sentKey && legs === sentLegs) return;
@@ -152,7 +188,9 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 		sendingHold = !releasing;
 		sentKey = key;
 		sentLegs = legs;
-		const answer = await call("PUT", shareBody(ride, spot, !releasing));
+		const put = call("PUT", shareBody(ride, spot, !releasing));
+		inflight = put;
+		const answer = await put;
 		sending = false;
 		if (answer.status === 404 || answer.status === 401) {
 			turnOff();
@@ -194,7 +232,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 			sync();
 		},
 		holding(on) {
-			if (on === holdOn) return;
+			if (on === holdOn || on && arrival) return;
 			holdOn = on;
 			clearInterval(holdTimer);
 			holdTimer = void 0;
@@ -211,6 +249,20 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 				sync(true);
 			}
 		},
+		arrived() {
+			if (state.stage !== "on" && state.stage !== "making" || arrival || !ride || !spot) return;
+			arrival = true;
+			holdOn = false;
+			release = "sent";
+			clearInterval(holdTimer);
+			holdTimer = void 0;
+			const body = shareBody(ride, spot, false, true);
+			if (state.stage === "on") sendArrival(body);
+			else pending = {
+				attempt,
+				body
+			};
+		},
 		leg(next) {
 			spot = next;
 			if (state.shown !== shownNow()) set({ shown: shownNow() });
@@ -218,10 +270,15 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 			sync();
 		},
 		ended(arrived) {
-			if (state.stage === "on" && !arrived) drop();
+			if (state.stage === "on" && !arrived) {
+				stopArrival();
+				drop();
+			}
 			ride = null;
 			spot = null;
 			reopen = false;
+			arrival = false;
+			if (!arrived) pending = null;
 			turnOff();
 			set({
 				shown: false,
@@ -274,8 +331,10 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 				stage: "making",
 				note: null
 			});
-			const mine = ++attempt, startedMs = ride.startedMs;
-			const gone = () => attempt !== mine || state.stage !== "making" || !ride || !spot || ride.startedMs !== startedMs;
+			stopArrival();
+			const mine = ++attempt, startedMs = ride.startedMs, pressRide = ride, pressSpot = spot;
+			const arriving = () => pending?.attempt === mine;
+			const gone = () => attempt !== mine || !arriving() && (state.stage !== "making" || !ride || !spot || ride.startedMs !== startedMs);
 			const giveUp = () => {
 				if (attempt === mine && state.stage === "making") set({
 					stage: "off",
@@ -283,17 +342,44 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 				});
 			};
 			const turn = queue.then(async () => {
-				if (gone() || !ride || !spot) {
+				const postRide = arriving() ? pressRide : ride, postSpot = arriving() ? pressSpot : spot;
+				if (gone() || !postRide || !postSpot) {
 					giveUp();
 					return;
 				}
-				const hold = holdOn, answer = await call("POST", shareBody(ride, spot, hold)), made = answer.status === 201 ? readShareMade(answer.body) : null;
-				if (gone() || !ride || !spot) {
+				const hold = holdOn, answer = await call("POST", shareBody(postRide, postSpot, hold)), made = answer.status === 201 ? readShareMade(answer.body) : null;
+				if (gone()) {
 					if (made) await call("DELETE");
 					giveUp();
 					return;
 				}
-				if (made) {
+				if (arriving() && pending) {
+					const body = pending.body;
+					pending = null;
+					if (!made) {
+						if (state.stage === "making") set({
+							stage: "off",
+							shown: shownNow(),
+							note: shareErrorText(answer.status, answer.code)
+						});
+						return;
+					}
+					if (state.stage === "making") {
+						sharedStartedMs = startedMs;
+						save({
+							...made,
+							startedMs: startedMs ?? null
+						});
+						turnOn(made);
+					}
+					await putArrival(body, ++arrivalTry, 0);
+					return;
+				}
+				if (!ride) {
+					giveUp();
+					return;
+				}
+				if (made && spot) {
 					if (!hold && !holdOn) release = "sent";
 					sharedStartedMs = startedMs;
 					save({
