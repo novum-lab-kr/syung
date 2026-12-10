@@ -10,7 +10,8 @@ import type { TicketDraft } from '../account/tickets';
 import { loadStations } from '../data/stations';
 import type { StationInfo } from '../map/bridge';
 import { askMyLocation } from '../map/useMyLocation';
-import { JourneyStep, PlacePickedSheet, PlaceSearch } from './PlaceSearchParts';
+import { JourneyStep, PlaceMapPickBar, PlacePickedSheet, PlaceSearch } from './PlaceSearchParts';
+import { fetchAddressSoon } from '../data/reverse';
 import { SERVER_ORIGIN } from '../config';
 import { arrivalStation, fetchCourse, type CourseView, type DayEvent } from '../data/events';
 import { tokens } from '../theme/tokens';
@@ -49,6 +50,9 @@ interface Props {
   onStation(station: StationInfo): void;
   onPlace(hit: PlaceHit): void;   // 검색에서 장소 하나를 골라 「고른 장소」 시트로 갈 때 — 지도를 그 자리로(웹 journey-ui placePicked 의 flyTo)
   onMarker(at: PlaceHit | null): void;   // 고른 곳 새싹이를 지도에 찍기 · 지우기(웹 journey-ui setPlaceMarker 와 같은 때)
+  // 「지도에서 고르기」: 지도 가운데 핀 켜기 · 끄기(다리 centerPin) · 지금 지도 가운데(askView → view — 못 받으면 null)
+  onCenterPin(on: boolean): void;
+  askCenter(): Promise<{ lat: number; lng: number } | null>;
   showRoute(plan: Plan): void;
   clearRoute(): void;
   onClose(): void;
@@ -72,7 +76,8 @@ function latest(): Date { const date = new Date(); date.setDate(date.getDate() +
 const clamp = (date: Date) => new Date(Math.min(+latest(), Math.max(+soonest(), +date)));
 // 시트 낮은 높이(웹 syung.css .sheet:has(.ps) · .journey.done 과 같게): 경로 결과 50% · 장소 검색 45% · 고른 곳 작은 시트는 내용 높이(최대 72%).
 // 늘린 높이는 어디서나 내용 다 보이는 높이(최대 80%) — 내용이 낮은 높이에 다 들어가면 늘리지 않는다
-function stepsOf(showSummary: boolean, stage: 'search' | 'picked'): { low: number } | null {
+type Stage = 'search' | 'picked' | 'map';
+function stepsOf(showSummary: boolean, stage: Stage): { low: number } | null {
   if (showSummary) return { low: 0.5 };
   if (stage === 'search') return { low: 0.45 };
   return null;
@@ -132,7 +137,7 @@ function EndDot({ theme, which, focused, small }: { theme: Theme; which: EndKind
   return <View style={[styles.dot, small ? styles.dotSmall : null, focused ? styles.dotFocused : null, { backgroundColor: from ? theme.color.syung : theme.color.syungInk, boxShadow: `0 0 0 2px ${from ? ring : theme.color.syung}` }]} />;
 }
 
-export function JourneySheet({ colors, center, myLocation, initial, memory, onMemory, events, needEvents, onStation, onPlace, onMarker, showRoute, clearRoute, onClose, onRide, onTicket, backKeyRef }: Props) {
+export function JourneySheet({ colors, center, myLocation, initial, memory, onMemory, events, needEvents, onStation, onPlace, onMarker, onCenterPin, askCenter, showRoute, clearRoute, onClose, onRide, onTicket, backKeyRef }: Props) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const here = myLocation !== null;
@@ -153,7 +158,13 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   const [result, setResult] = useState<Result>(!initial && memory ? { kind: 'plans' } : { kind: 'none' });
   const [done, setDone] = useState(Boolean(!initial && memory));
   // 웹 journey-ui 의 단계: search(장소 검색 · 한쪽이 정해졌으면 fixed) → picked(고른 곳 작은 시트) → 경로 결과(done)
-  const [stage, setStage] = useState<'search' | 'picked'>('search');
+  // map: 검색에서 「지도에서 고르기」 — 검색 시트를 내리고 지도 가운데 핀으로 고른다(고르면 검색 결과 하나를 고른 것과 같다)
+  const [stage, setStage] = useState<Stage>('search');
+  const [mapBusy, setMapBusy] = useState(false);
+  const mapSeq = useRef(0);
+  // 지도에서 고른 곳의 주소(D4): 고른 장소 시트는 「주소 찾는 중…」으로 바로 뜨고, 출발 · 도착 단추는 이 답(최대 3초)을 기다렸다 넣는다
+  const addressWait = useRef<Promise<string | null> | null>(null);
+  const endPending = useRef(false);
   const [search, setSearch] = useState<SearchState>(() => {
     if (initial) return { which: initial.end === 'from' ? 'to' : 'from', query: '', fixed: { end: initial.end, name: initial.place.name } };
     return { which: 'to', query: '', fixed: null };
@@ -191,6 +202,13 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const timer = setTimeout(() => inputRef.current?.focus(), 60);
     return () => clearTimeout(timer);
   }, [searching, fixedKey]);
+  // 가운데 핀은 「지도에서 고르기」 동안만(뒤로 · 고름 · 닫힘이면 지운다)
+  const mapPicking = !done && stage === 'map';
+  useEffect(() => {
+    if (!mapPicking) return;
+    onCenterPin(true);
+    return () => onCenterPin(false);
+  }, [mapPicking, onCenterPin]);
   // 「내 위치」 줄이 위치를 묻는 동안 출발 · 도착 · 찾는 끝 · 단계 · 때가 바뀌거나 닫히면, 늦게 온 위치는 버린다(새 선택을 덮지 않게)
   useEffect(() => () => { hereSeq.current += 1; }, [texts, when, search.which, fixedKey, stage, done]);
   useEffect(() => {
@@ -327,7 +345,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   function chooseEnd(which: EndKind, hit: PlaceHit) {
     const name = endName(hit);
     const other = which === 'from' ? 'to' : 'from';
-    if (stage === 'picked' && placeHit) setTrail({ hit: placeHit, search });
+    if (stage === 'picked' && placeHit) setTrail({ hit, search });   // 받은 hit(주소를 기다렸다 넣은 이름까지) — 보통은 placeHit 그대로
     picked.current = { ...picked.current, [which]: { lat: hit.lat, lng: hit.lng, name, ...(hit.kind ? { kind: hit.kind } : {}) } };
     if (which === 'to' && here) {
       picked.current.from = null;
@@ -351,6 +369,53 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const now = { ...texts, [search.which]: name };
     setTexts(now);
     void go(now, when);
+  }
+  // 「지도에서 고르기」: 검색 시트 → 가운데 핀 시트. 「이 자리로」면 지도 가운데 → 주소(못 받으면 「지도에서 고른 곳」) → 검색 결과 하나를 고른 것처럼(pickOther)
+  function openMapPick() {
+    Keyboard.dismiss();
+    setNotice('');
+    setStage('map');
+  }
+  async function confirmMapPick() {
+    mapSeq.current += 1;
+    const mine = mapSeq.current;
+    setMapBusy(true);
+    setNotice('');
+    const at = await askCenter();
+    if (mine !== mapSeq.current) return;
+    if (!at) { setMapBusy(false); setNotice(t('mapPick.noCenter')); return; }
+    // kind 'address': 주소는 집일 수 있어 위치 공유 「…에서 출발」 이름에 싣지 않는다(sharedFromName 은 'place' 만 · 길게 눌러 고른 곳과 같게)
+    const named = (address: string | null): PlaceHit => ({ name: address ?? t('mapPick.place'), lat: at.lat, lng: at.lng, kind: 'address' });
+    const ask = fetchAddressSoon(at.lat, at.lng);
+    if (search.fixed) {
+      // 한쪽이 정해졌으면 반대쪽을 채워 바로 길찾기(D3) — 칸 이름이 있어야 하니 주소를 기다린다(단추는 잠근 채)
+      const address = await ask;
+      if (mine !== mapSeq.current) return;
+      setMapBusy(false);
+      setStage('search');
+      pickOther(named(address));
+      return;
+    }
+    // 처음 검색: 고른 장소 시트로 출발 · 도착을 묻는다(D3) — 시트는 바로, 이름은 주소가 오면 바꾼다(D4)
+    setMapBusy(false);
+    addressWait.current = ask;
+    pickOther({ ...named(null), name: t('mapPick.finding') });
+    const address = await ask;
+    if (mine !== mapSeq.current) return;
+    addressWait.current = null;
+    setPlaceHit((now) => (now && now.lat === at.lat && now.lng === at.lng ? named(address) : now));
+  }
+  // 고른 장소 시트의 출발 · 도착: 지도에서 고른 곳이 아직 주소를 기다리면 받은 뒤(못 받으면 「지도에서 고른 곳」) 넣는다 · 기다리는 동안 다시 눌러도 한 번만
+  async function endPicked(which: EndKind, hit: PlaceHit) {
+    const waiting = addressWait.current;
+    if (!waiting) { chooseEnd(which, hit); return; }
+    if (endPending.current) return;
+    endPending.current = true;
+    const mine = mapSeq.current;
+    const address = await waiting;
+    endPending.current = false;
+    if (mine !== mapSeq.current) return;
+    chooseEnd(which, { ...hit, name: address ?? t('mapPick.place') });
   }
   // 「내 위치」 줄: 위치를 알면 바로, 모르면(동의 안 함 · 거절 · 아직 못 받음) 누를 때마다 다시 묻는다 — 동의 시트 → OS 권한(거절 뒤면 설정 안내) → 받은 자리로 출발.
   // 못 받으면(취소 · 거절 · 시간 초과) 그대로 검색에 남는다
@@ -387,7 +452,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   function backable(): boolean {
     if (listed) return true;   // 펼친 카드 → 접은 목록 → 찾기 직전 화면(없으면 빈 첫 검색)
     if (result.kind !== 'none') return Boolean(last || routeBack || trail || origin);
-    if (stage === 'picked') return true;
+    if (stage === 'picked' || stage === 'map') return true;
     if (search.fixed) return Boolean(last || trail || origin);
     return search.query.trim() !== '';
   }
@@ -408,7 +473,8 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
       else toOrigin();
       return;
     }
-    if (stage === 'picked') { setStage('search'); setPlaceHit(null); setMarker(null); setTrail(null); return; }
+    if (stage === 'picked') { mapSeq.current += 1; addressWait.current = null; setStage('search'); setPlaceHit(null); setMarker(null); setTrail(null); return; }
+    if (stage === 'map') { mapSeq.current += 1; setMapBusy(false); setStage('search'); return; }   // 기다리던 가운데 · 주소는 버린다
     if (!search.fixed) { typed(''); return; }
     if (last) { backToResults(last); return; }
     toOrigin();
@@ -609,10 +675,11 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
         {!showSummary && stage === 'search' ? (
           <PlaceSearch title={t('journey.where')} query={search.query} hits={hits} failed={failed} pending={pending} notice={notice}
             here={search.which === 'from' && !search.query.trim()} fixed={search.fixed} inputRef={inputRef}
-            onQuery={typed} onPick={pickOther} onHere={() => void pickHere()} onRetry={retrySearch} />
+            onQuery={typed} onPick={pickOther} onHere={() => void pickHere()} onMap={openMapPick} onRetry={retrySearch} />
         ) : null}
+        {!showSummary && stage === 'map' ? <PlaceMapPickBar busy={mapBusy} notice={notice} onConfirm={() => void confirmMapPick()} /> : null}
         {!showSummary && stage === 'picked' && placeHit ? (
-          <PlacePickedSheet hit={placeHit} notice={notice} onEnd={(which) => chooseEnd(which, placeHit)}
+          <PlacePickedSheet hit={placeHit} notice={notice} onEnd={(which) => void endPicked(which, placeHit)}
             onArrivals={() => { const station = stations.find((item) => item.id === placeHit.stationId); if (station) onStation(station); }} />
         ) : null}
         {showSummary ? (

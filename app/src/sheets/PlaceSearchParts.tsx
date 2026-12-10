@@ -126,6 +126,35 @@ export function PlaceHereRow({ onPick }: { onPick(): void }) {
   );
 }
 
+// 검색어가 비었을 때 한 줄: 「지도에서 고르기」 — 검색 시트를 내리고 지도 가운데 핀으로 고른다(계획서 20261210)
+export function PlaceMapRow({ onPick, last }: { onPick(): void; last: boolean }) {
+  const theme = useTheme();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPick} style={({ pressed }) => [styles.row, { borderBottomColor: last ? 'transparent' : theme.color.rule }, pressed ? { backgroundColor: theme.color.control } : null]}>
+      <View style={[styles.tile, { backgroundColor: theme.color.control }]}><PinTile color={theme.color.secondary} /></View>
+      <View style={styles.text}><Text style={[styles.name, { color: theme.color.ink, fontFamily: theme.font.body }]}>{t('mapPick.open')}</Text></View>
+    </Pressable>
+  );
+}
+
+// 「지도에서 고르기」 동안의 작은 시트: 지도를 움직여 가운데 핀을 맞추고 「이 자리로」(주소를 받는 동안은 단추를 잠근다)
+export function PlaceMapPickBar({ busy, notice, onConfirm }: { busy: boolean; notice: string; onConfirm(): void }) {
+  const theme = useTheme();
+  const body = { fontFamily: theme.font.body };
+  const round = { fontFamily: theme.font.round };
+  return (
+    <View style={styles.picked}>
+      <Text accessibilityRole="header" style={[styles.pickedName, round, { color: theme.color.ink }]}>{t('mapPick.open')}</Text>
+      <Text style={[styles.pickedAddress, body, { color: theme.color.secondary }]}>{t('mapPick.hint')}</Text>
+      {notice ? <Text accessibilityRole="alert" style={[styles.note, body, { color: theme.color.ink }]}>{notice}</Text> : null}
+      <View style={styles.ends}>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={onConfirm}
+          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edgeBrand }, pressed && styles.endPressed, busy && styles.busy]}><Text {...ONE_LINE} style={[styles.endText, round, { color: theme.color.syungInk }]}>{t('mapPick.confirm')}</Text></Pressable>
+      </View>
+    </View>
+  );
+}
+
 // 빈 상태: 아직 안 적음 · 못 찾음 · 찾기 실패
 export function PlaceEmpty({ query, failed, onRetry }: { query: string; failed: boolean; onRetry(): void }) {
   const theme = useTheme();
@@ -161,14 +190,15 @@ interface SearchProps {
   title: string; query: string; hits: PlaceHit[]; failed: boolean; pending: boolean; notice: string; here: boolean;
   fixed: { end: 'from' | 'to'; name: string } | null;
   inputRef: Ref<ComponentRef<typeof TextInput>>;
-  onQuery(text: string): void; onPick(hit: PlaceHit): void; onHere(): void; onRetry(): void;
+  onQuery(text: string): void; onPick(hit: PlaceHit): void; onHere(): void; onMap(): void; onRetry(): void;
 }
 // 웹 PlaceSearch(+ 한쪽이 정해졌으면 PlaceEndsCard)
-export function PlaceSearch({ title, query, hits, failed, pending, notice, here, fixed, inputRef, onQuery, onPick, onHere, onRetry }: SearchProps) {
+export function PlaceSearch({ title, query, hits, failed, pending, notice, here, fixed, inputRef, onQuery, onPick, onHere, onMap, onRetry }: SearchProps) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const wanted = query.trim();
   const listed = hits.length > 0 || here;
+  const mapRow = wanted ? null : <PlaceMapRow onPick={onMap} last={hits.length === 0} />;
   const field = <PlaceSearchField value={query} label={fixed ? (fixed.end === 'from' ? t('place.toPlace') : t('place.fromPlace')) : PLACE_SEARCH_LABEL} onChange={onQuery} inputRef={inputRef} bare={fixed !== null} />;
   const fixedRow = fixed ? (
     <View style={styles.endRow}>
@@ -191,6 +221,7 @@ export function PlaceSearch({ title, query, hits, failed, pending, notice, here,
       {listed ? (
         <View accessibilityLabel={t('search.results')}>
           {here ? <PlaceHereRow onPick={onHere} /> : null}
+          {mapRow}
           {hits.map((hit, index) => <PlaceRow key={`${hit.name}|${hit.lat}|${hit.lng}|${hit.event?.i ?? ''}`} hit={hit} query={wanted} onPick={onPick} last={index === hits.length - 1} />)}
         </View>
       ) : null}
@@ -201,7 +232,7 @@ export function PlaceSearch({ title, query, hits, failed, pending, notice, here,
           <Pressable accessibilityRole="button" onPress={onRetry} style={[styles.retry, { backgroundColor: theme.color.control }]}><Text style={[styles.retryText, body, { color: theme.color.ink }]}>{t('search.retry')}</Text></Pressable>
         </View>
       ) : null}
-      {!listed && !pending ? <PlaceEmpty query={wanted.length >= MIN_ASK ? wanted : ''} failed={failed} onRetry={onRetry} /> : null}
+      {!listed && !pending ? <>{mapRow}<PlaceEmpty query={wanted.length >= MIN_ASK ? wanted : ''} failed={failed} onRetry={onRetry} /></> : null}
     </View>
   );
 }
@@ -270,6 +301,7 @@ const styles = StyleSheet.create({
   arrivalsText: { fontSize: tokens.text[15] },
   ends: { flexDirection: 'row', gap: tokens.space[2], marginTop: tokens.space[3] },
   endButton: { flex: 1, height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
+  busy: { opacity: 0.55 },
   endPressed: { transform: [{ translateY: 2 }], boxShadow: 'none' },
   endText: { fontSize: tokens.text[17] },
 });

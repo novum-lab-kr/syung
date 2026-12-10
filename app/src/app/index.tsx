@@ -24,7 +24,8 @@ import { rideShareBegin, rideShareCard, rideShareEnded } from '../map/rideShare'
 import { BusSheet } from '../sheets/BusSheet';
 import { EventListSheet, type EventListState } from '../sheets/EventListSheet';
 import { EventModal } from '../sheets/EventModal';
-import { JourneySheet, type EndKind, type JourneyMemory } from '../sheets/JourneySheet';
+import { JourneySheet, type EndKind, type JourneyEnd, type JourneyMemory } from '../sheets/JourneySheet';
+import { MapPointSheet, type MapPoint } from '../sheets/MapPointSheet';
 import { RideBar } from '../sheets/RideBar';
 import { RideCard, type SkyReport } from '../sheets/RideCard';
 import type { Plan } from '../sheets/routeView';
@@ -48,7 +49,9 @@ type Selected =
   | { kind: 'train'; train: TrainInfo }
   | { kind: 'bus'; view: BusSheetView; selection: BusSelection }
   | { kind: 'eventList' }
-  | { kind: 'journey'; initial?: { end: EndKind; place: { lat: number; lng: number; name: string }; station?: StationInfo } }
+  | { kind: 'journey'; initial?: { end: EndKind; place: JourneyEnd & { name: string }; station?: StationInfo } }
+  // 지도 빈 자리 길게 누름(다리 mapLongPress) — 출발 · 도착을 묻는 작은 시트
+  | { kind: 'mapPoint'; at: MapPoint }
   | null;
 
 // 지도(web setPadding)가 패딩을 옮기는 시간 300ms + 여유
@@ -58,6 +61,7 @@ const ROUTE_BAR_SPACE = 140;
 // 장소 검색 기준: 고른 역이 없을 때는 시청역(첫 화면 근처)으로 둔다
 const PICK_ZOOM = 16;   // 검색에서 장소를 골랐을 때 지도 확대(웹 journey-ui PICK_ZOOM — 웹은 이보다 가까우면 그대로, 앱 다리 focusPoint 는 이 값으로 옮긴다)
 const FOCUS_WAIT_MS = 1500;   // 장소를 고른 뒤 이 안에 시트 높이가 바뀌면 패딩 움직임 뒤에 focusPoint 를 다시 보낸다
+const CENTER_WAIT_MS = 2000;   // 「지도에서 고르기」 확인 때 지도 가운데(view) 답을 이만큼 기다린다 — 넘으면 다시 누르라고 한다
 const SEARCH_CENTER = { lat: 37.5645695, lng: 126.976262 };
 
 // 행사 단추 · 분류 칩 줄 자리: 웹 앱 모드와 같은 값 — 내 위치 단추(top 14) 바로 아래 58 · 칩 줄 top 14(웹 .event-kind-float) · 안내 줄은 칩 줄 아래 66
@@ -129,6 +133,22 @@ export default function MapScreen() {
   const readyNow = useRef(false);
   useEffect(() => { readyNow.current = ready; }, [ready]);
   const sendSheet: SendCommand = send;
+  // 길찾기 「지도에서 고르기」: 가운데 핀 켜기 · 끄기, 지금 지도 가운데 묻기(askView → view 를 한 번 기다린다 · 못 받으면 null)
+  const centerPin = useCallback((on: boolean) => send({ type: 'centerPin', on }), [send]);
+  const centerWait = useRef<((at: MapPoint | null) => void) | null>(null);
+  const askCenter = useCallback(() => new Promise<MapPoint | null>((resolve) => {
+    if (!readyNow.current) { resolve(null); return; }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const take = (at: MapPoint | null) => {
+      clearTimeout(timer);
+      if (centerWait.current === take) centerWait.current = null;
+      resolve(at);
+    };
+    centerWait.current?.(null);   // 앞서 기다리던 것은 놓는다
+    centerWait.current = take;
+    timer = setTimeout(() => take(null), CENTER_WAIT_MS);
+    send({ type: 'askView' });
+  }), [send]);
 
   // 행사 자료: 단추를 켜면 받는다(껐다 켜면 다시 · 실패하면 다음에 열 때 다시)
   const loadEvents = useCallback(() => {
@@ -203,7 +223,9 @@ export default function MapScreen() {
         void sendRideLog(events).then((status) => { if (readyNow.current) map.current?.send({ type: 'rideLogSent', id, status }); });
         break;
       }
-      case 'view': setMapView({ lat: message.lat, lng: message.lng }); break;
+      case 'view': setMapView({ lat: message.lat, lng: message.lng }); centerWait.current?.({ lat: message.lat, lng: message.lng }); break;
+      // 타는 중(롤코 · 타고 가기)에는 웹이 보내지 않지만 앱도 한 번 더 막는다
+      case 'mapLongPress': if (!lastRideCard.current) setSelected({ kind: 'mapPoint', at: { lat: message.lat, lng: message.lng } }); break;
       case 'busUpdate': setSelected((current) => (current?.kind === 'bus' ? { ...current, view: message.view, selection: message.selection } : current)); break;
       case 'busClosed':
         if (selectedNow.current?.kind === 'bus') mapClosedBus.current = true;
@@ -421,6 +443,10 @@ export default function MapScreen() {
     if (eventsLoad.kind === 'failed') loadEvents();
     setSelected({ kind: 'eventList' });
   };
+  const mapPointPick = (end: EndKind, place: JourneyEnd & { name: string }) => {
+    searchCenter.current = { lat: place.lat, lng: place.lng };
+    setSelected({ kind: 'journey', initial: { end, place } });
+  };
   const eventRoute = (place: EventPlace) => {
     setEventModal(null);
     searchCenter.current = { lat: place.lat, lng: place.lng };
@@ -487,10 +513,13 @@ export default function MapScreen() {
             setEventModal(placeOfEvent(row.event));
           }} />
         ) : null}
+        {selected?.kind === 'mapPoint' ? (
+          <MapPointSheet key={`${selected.at.lat},${selected.at.lng}`} at={selected.at} onClose={closeSheet} onMarker={placeMarker} onPick={mapPointPick} />
+        ) : null}
         {selected?.kind === 'journey' ? (
           <JourneySheet colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})}
             memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }}
-            onPlace={(hit) => focusPlace(hit.lat, hit.lng)} onMarker={placeMarker} showRoute={showRoute} clearRoute={clearRoute} onClose={closeJourney}
+            onPlace={(hit) => focusPlace(hit.lat, hit.lng)} onMarker={placeMarker} onCenterPin={centerPin} askCenter={askCenter} showRoute={showRoute} clearRoute={clearRoute} onClose={closeJourney}
             onRide={(to, from, sharedFrom) => { setSelected(null); beginRide(to, from, sharedFrom); }} onTicket={openTicketFrom} backKeyRef={journeyBack} />
         ) : null}
         </SheetHeightContext.Provider>
