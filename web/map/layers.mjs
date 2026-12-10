@@ -804,7 +804,7 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 			]]
 		]
 	];
-	L({
+	map.addLayer({
 		id: "bm-label-shop",
 		type: "symbol",
 		source: "ofm",
@@ -857,11 +857,26 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 			"text-color": "#8a7f6d"
 		}
 	});
-	sym("bm-label-poi", "poi", BIG_POI, 15, {
-		"text-size": 11,
-		"text-anchor": "top",
-		"text-offset": [0, .3]
-	}, { "text-color": "#8a7f6d" });
+	map.addLayer({
+		id: "bm-label-poi",
+		type: "symbol",
+		source: "ofm",
+		"source-layer": "poi",
+		filter: BIG_POI,
+		minzoom: 15,
+		layout: {
+			"text-field": name,
+			"text-font": font,
+			"text-size": 11,
+			"text-anchor": "top",
+			"text-offset": [0, .3]
+		},
+		paint: {
+			...halo,
+			"text-color": "#8a7f6d"
+		}
+	});
+	if (map.getLayer("station-labels")) map.moveLayer("station-labels");
 	sym("bm-label-place", "place", [
 		"in",
 		["get", "class"],

@@ -21,7 +21,7 @@ var BUS_LOOKS = {
 var BUS_ZOOM = {
 	routes: 0,
 	buses: 15,
-	stops: 15,
+	stops: 16,
 	labels: 16
 };
 var BUS_ROAD_LINE = {
@@ -860,7 +860,7 @@ var BusLayer = class {
 			return;
 		}
 		if (!this.data) {
-			if (this.map.getZoom() >= BUS_ZOOM.stops || this.journeyLegs.length) this.loadStatic();
+			if (this.map.getZoom() >= Math.min(BUS_ZOOM.buses, BUS_ZOOM.stops) || this.journeyLegs.length) this.loadStatic();
 			return;
 		}
 		this.box = padded(boundsArray(this.map.getBounds()));

@@ -508,6 +508,10 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 		map.triggerRepaint();
 		live.eventLayer?.setFade(on ? ROUTE_FADE : 1);
 		live.crowdLayer?.setFade(on ? ROUTE_FADE : 1);
+		for (const id of ["bm-label-shop", "bm-label-poi"]) if (map.getLayer(id)) {
+			map.setPaintProperty(id, "text-opacity", on ? ROUTE_FADE : 1);
+			map.setPaintProperty(id, "icon-opacity", on ? ROUTE_FADE : 1);
+		}
 		if (on) {
 			for (const id of ["me-ring", "me-dot"]) if (map.getLayer(id)) map.moveLayer(id);
 		}
