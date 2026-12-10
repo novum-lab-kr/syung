@@ -11,6 +11,7 @@ pg_advisory_xact_lock 으로 줄을 세운다.
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 from collections.abc import Callable, Generator, Sequence
@@ -138,6 +139,18 @@ TABLES: list[tuple[str, tuple[str, ...], int]] = [
 ]
 IDENTITY_TABLES = ("users", "tickets", "admin_log", "location_consents")   # 옮긴 뒤 다음 번호를 맞출 표(setval)
 SCHEMA_LOCK = 0x73796E67   # pg_advisory_xact_lock 열쇠('syng') — 마이그레이션 · 옮기기를 한 번에 하나만
+def moved_mark(path: Path) -> Path:
+    """옛 SQLite 를 Postgres 로 옮겼다는 표지 파일(옛 파일 옆). 표지가 있는데 Postgres 가 비었으면 다시 옮기지 않는다 —
+    옮긴 뒤 끊은 세션 · 탈퇴한 회원이 옛 파일에서 되살아나지 않게(2026-12-11 보안 검토)."""
+    return path.with_name(path.name + ".moved-to-postgres")
+
+
+def _write_mark(mark: Path, counts: str) -> None:
+    descriptor = os.open(mark, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as out:
+        out.write(f"{datetime.now(timezone.utc).isoformat(timespec='seconds')} {counts}\n")
+
+
 CONNECT_TIMEOUT = 5   # 초 — DB 가 안 뜨면 요청을 오래 붙잡지 않고 503
 KST_SECONDS = 9 * 3600   # 날짜별 가입 · 탈퇴 수는 한국 날짜로 센다
 ADMIN_LOG_AGE = 365 * 86400   # 관리 기록은 1년 보관 후 파기(사용자 2026-10-27 — 개인정보처리방침 8절)
@@ -219,6 +232,7 @@ class MemberStore:
         self.path = Path(path)
         self._lock = threading.Lock()
         self._ready = False
+        self._last_error = ""
         self.moved: dict[str, int] | None = None   # 이 프로세스가 옛 SQLite 를 옮겼으면 표마다 줄 수(찍을 거리 — 수만)
 
     @contextmanager
@@ -251,6 +265,8 @@ class MemberStore:
                 _run(conn, sql)
                 conn.execute("UPDATE schema_version SET version=%s", (number,))
         if current == 0 and source is not None and source.is_file():
+            if moved_mark(source).exists():
+                raise MemberDbError("옛 SQLite 를 이미 옮겼는데 Postgres 가 비었다 — 다시 옮기지 않는다(표지 파일)")
             return _import_sqlite(conn, source)
         return None
 
@@ -259,9 +275,23 @@ class MemberStore:
         with self._lock:
             if self._ready:
                 return
-            with self._session() as conn, conn.transaction():
-                self.moved = self._migrate(conn, self.path)
+            try:
+                with self._session() as conn, conn.transaction():
+                    self.moved = self._migrate(conn, self.path)
+            except (MemberDbError, OSError) as error:
+                reason = f"{type(error).__name__}: {error}"   # 오류 글에는 종류만 싣는다(접속 문자열 · 회원 정보 없음)
+                if reason != self._last_error:   # 요청마다 다시 열어 보니 같은 실패는 한 번만 찍는다
+                    print(f"members: DB 를 못 열었다 — {reason}", flush=True)
+                    self._last_error = reason
+                raise
             self._ready = True
+            if self.moved is not None:
+                counts = " · ".join(f"{name} {count}" for name, count in self.moved.items())
+                print(f"members: 옛 SQLite 를 Postgres 로 옮겨 대조했다 — {counts}", flush=True)
+                try:
+                    _write_mark(moved_mark(self.path), counts)
+                except OSError as error:   # 이미 커밋했고 표가 있어 다시 옮기지는 않는다 — 찍기만
+                    print(f"members: 옮김 표지를 못 남겼다 — {type(error).__name__}", flush=True)
 
     def rehearse(self, source: Path) -> dict[str, int]:
         """리허설: 빈 DB 에 표를 만들고 source(옛 SQLite 또는 그 사본)를 옮겨 대조한 뒤 모두 되돌린다 → 표마다 줄 수.

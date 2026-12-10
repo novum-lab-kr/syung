@@ -79,11 +79,17 @@ cp server/subway-live.service /etc/systemd/system/ && systemctl enable --now sub
 `server/subway-live.env.example`. 둘 다 서버에서 고쳤으면 예시도 같이 맞춘다.
 회원 DB(2026-12-10 SQLite → Postgres 16 · 서버 127.0.0.1:5433 DB `syung`): 접속 문자열은 `/etc/subway-live.env` 의 `SYUNG_MEMBER_DATABASE_URL`.
 새 서버가 처음 켜질 때 옛 SQLite(`SYUNG_MEMBER_DB` · `/var/lib/subway-live/members.sqlite3`)를 한 트랜잭션으로 옮기고 표마다 대조한다(다르면 되돌리고
-회원 주소 503) — 옛 파일은 지우지 않는다. 미리 해 보기 `python3 -m server.jobs.member_move check`(옮겨 대조하고 되돌림), 되돌리기
-`python3 -m server.jobs.member_move to-sqlite <새 파일>`(Postgres → 옛 SQLite 12번 모양 → 그 파일을 `members.sqlite3` 자리에 두고 코드를 되돌린다).
+회원 주소 503) — 옛 파일은 지우지 않는다. 옮긴 줄 수는 서비스 로그(`members: 옛 SQLite 를 …`)에 남고, 옛 파일 옆에 표지
+`members.sqlite3.moved-to-postgres` 가 생긴다 — 표지가 있으면 Postgres 가 비어도 옛 파일을 다시 옮기지 않는다(503 · 끊은 세션 · 탈퇴 회원이 되살아나지 않게).
+미리 해 보기 `python3 -m server.jobs.member_move check`(옮겨 대조하고 되돌림 · 줄 수만 찍음).
+SQLite 로 되돌리기: ① `python3 -m server.jobs.member_move to-sqlite /var/lib/subway-live/members-from-pg.sqlite3`(0600 · 대조) →
+② `systemctl stop subway-live` → ③ 옛 `members.sqlite3` 를 이름 바꿔 남기고(예: `members.sqlite3.before-pg`) 옆의 `-wal` · `-shm` 을 지운다 →
+④ 새 파일을 `members.sqlite3` 로 옮긴다(0600 그대로) → ⑤ SQLite 코드로 되돌린 릴리스를 켠다. 다시 Postgres 로 올 때는 syung DB 의 표를
+모두 지우고(syung 으로 `DROP TABLE … CASCADE` — 스키마는 두어야 `syung_ro` 권한이 남는다) 표지 파일도 지운 뒤 켠다(안 비우면 옮기지 않고 그 표를 쓴다).
 회원 DB 백업: `subway-member-backup.timer` 가 매일 03:30 `/var/backups/syung/members-YYYYMMDD.dump`(pg_dump -Fc) · `avatars-YYYYMMDD.tar.gz` 로
 남기고 14일 보관한다(서버 밖 사본은 없음). 이 유닛 둘은 배포(`deploy/remote_deploy.sh`)가 깔고 켠다. 되살리기:
-`systemctl stop subway-live` → `pg_restore --clean --if-exists --no-owner -d syung <덤프>`(접속은 `SYUNG_MEMBER_DATABASE_URL` 의 계정) →
+`systemctl stop subway-live` → `pg_restore --clean --if-exists --no-owner -h 127.0.0.1 -p 5433 -U syung -d syung -W <덤프>`(5432 는 다른 클러스터 ·
+비밀번호는 `/etc/subway-live.env` 의 `SYUNG_MEMBER_DATABASE_URL` — 명령 줄에 쓰지 않고 `-W` 로 묻게) →
 `systemctl start subway-live`. 사진은 `avatars-*.tar.gz` 를 `/var/lib/subway-live/` 에 푼다(`avatars/`).
 
 ## 데이터 다시 만들기

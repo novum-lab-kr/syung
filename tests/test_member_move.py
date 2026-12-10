@@ -86,6 +86,24 @@ class MemberMoveTest(unittest.TestCase):
         self.assertIsNone(again.moved)
         self.assertEqual(len(self.pg_rows()["users"]), 4)
 
+    def test_an_emptied_postgres_does_not_bring_the_old_file_back(self):
+        path = old_file(self.folder)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            MemberStore(self.url, path).open()
+        mark = members_store.moved_mark(path)
+        self.assertTrue(mark.is_file(), "옮긴 뒤 표지를 남긴다")
+        self.assertEqual(stat.S_IMODE(mark.stat().st_mode), 0o600)
+        self.assertIn(f"users {len(ROWS['users'])} · ", out.getvalue(), "옮긴 줄 수를 로그에 남긴다")
+        with pg_helper.connect(self.url) as conn:   # 누가 Postgres 를 비웠다
+            conn.execute(f"DROP TABLE {', '.join(name for name, _ in PLAIN)}, schema_version CASCADE")
+        failed = io.StringIO()
+        with contextlib.redirect_stdout(failed), self.assertRaises(MemberDbError):
+            MemberStore(self.url, path).open()
+        self.assertFalse(self.has_tables(), "끊은 세션 · 탈퇴 회원을 옛 파일에서 되살리지 않는다")
+        self.assertIn("members: DB 를 못 열었다", failed.getvalue())
+        self.assertNotIn("postgresql://", failed.getvalue())
+
     def test_a_mismatch_rolls_everything_back(self):
         path = old_file(self.folder)
         with mock.patch.object(members_store, "_differences", return_value=["tickets"]):
