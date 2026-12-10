@@ -224,6 +224,38 @@ class ShareTest(unittest.TestCase):
         again.tick()
         self.assertEqual(again.view(made["id"])["status"], "arrived")
 
+    def test_phone_arrival_ends_at_once(self):
+        """앱이 실제로 도착했다고 알리면(arrived:true · 2026-12-10 노원 — 계획 시각 · 붙들기 3분을 기다리지 않는다) 그 자리에서 「도착」 · 도착 시각은 알린 때."""
+        box = self.box
+        made = box.service.create(box.user, "민지", body(hold=True, leg=2, step="walk"))
+        box.now = at(8, 15, 20)   # 계획 도착(08:17)보다 일찍 · 붙든 중
+        box.service.update(box.user, body(hold=True, leg=2, step="walk"))
+        box.now = at(8, 15, 40)
+        self.assertEqual(box.service.update(box.user, body(hold=False, leg=2, step="walk", arrived=True)),
+                         {"ok": True, "expiresAt": round(T0 + 3 * 3600)})
+        seen = box.service.view(made["id"])
+        legs = seen.pop("legs")
+        self.assertEqual(seen, {"ok": True, "status": "arrived", "name": "민지", "arrivedAt": round(at(8, 15, 40))})
+        self.assertEqual([leg["status"] for leg in legs], ["done"], "도착 화면 경로는 모두 지나옴")
+        self.assertEqual(box.service.count(), 0)
+        self.assertEqual((box.row(made["id"])["end_reason"], box.row(made["id"])["request"]), ("arrived", ""))
+        self.assertIsNone(box.service.mine(box.user)["share"])
+        self.assertEqual(box.service.tick(), 0, "이미 끝난 공유는 차례가 다시 끝내지 않는다")
+        with self.assertRaises(shares.RideShareError) as again:   # 끝난 뒤 다시 알리면 지금 공유가 없다
+            box.service.update(box.user, body(arrived=True))
+        self.assertEqual(again.exception.code, "not_found")
+
+    def test_phone_arrival_flag_checked(self):
+        """arrived 는 true · false 만 — false 는 지금처럼(바로 끝내지 않는다)."""
+        box = self.box
+        made = box.service.create(box.user, "민지", body())
+        box.service.update(box.user, body(arrived=False))
+        self.assertEqual(box.service.view(made["id"])["status"], "walk")
+        with self.assertRaises(shares.RideShareError) as bad:
+            box.service.update(box.user, body(arrived="yes"))
+        self.assertEqual((bad.exception.status, bad.exception.code), (400, "bad_request"))
+        self.assertEqual(box.service.view(made["id"])["status"], "walk", "틀린 본문은 공유를 건드리지 않는다")
+
     def test_without_hold_moves_by_plan(self):
         """hold 가 없는 옛 앱은 그대로 — 같은 자리를 다시 보내도 계획 시각이 지나면 넘어간다."""
         box = self.box
@@ -436,6 +468,7 @@ class RouteTest(unittest.TestCase):
         self.assertEqual((status, seen["status"], seen["name"]), (200, "walk", "민지"))
         self.assertEqual(self.call("GET", f"/ride/share/{made['id']}?t=1", token=None)[1]["status"], "walk")
         self.assertEqual(self.call("PUT", "/api/ride/share", json.dumps(body(trainNo="3311")).encode())[0], 200)
+        self.assertEqual(self.call("PUT", "/api/ride/share", json.dumps(body(arrived="yes")).encode())[1]["error"]["code"], "bad_request")
         self.assertEqual(self.call("DELETE", "/api/ride/share"), (204, None))
         self.assertEqual(self.call("GET", f"/api/ride/share/{made['id']}", token=None)[1], {"ok": True, "status": "ended"})
         self.assertEqual(self.call("DELETE", "/api/ride/share")[0], 204)   # 없어도 204

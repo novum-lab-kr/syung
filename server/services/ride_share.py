@@ -5,7 +5,7 @@
 
 - 따라가기: Live Activity 와 같은 셈(services/ride_activity.py parse_ride · advance · content_state)을 푸시 없이 돌린다 —
   APNs 가 꺼져 있어도, Android · 웹에서 보내도 서버가 탄 열차를 15초마다 따라간다(D5 · jobs/ride_share.py). 기존 Live Activity 장부와 따로다.
-- 끝: 도착(마지막 구간을 지남) · 보낸 사람이 끄기 · 만든 때부터 3시간 중 먼저(D3). 한 사람에 공유 하나 — 새로 만들면 앞 것은 끝난다.
+- 끝: 도착(마지막 구간을 지남 · 또는 폰이 PUT arrived:true 로 실제 도착을 알림) · 보낸 사람이 끄기 · 만든 때부터 3시간 중 먼저(D3). 한 사람에 공유 하나 — 새로 만들면 앞 것은 끝난다.
 - 저장: 회원 DB ride_shares(마이그레이션 12) — 링크 번호는 해시로만. 서버를 다시 켜도 DB 에서 다시 읽어 잇는다.
   끝나면 맡긴 길을 지우고 줄은 하루 뒤 지운다. 탈퇴하면 줄이 같이 지워지고 다음 차례에 메모리에서도 빠진다.
 - 도착 예정은 계획 시각 그대로(D7 · 실시간 보정 없음). 남은 정거장은 지금 구간(지하철)의 내릴 역까지.
@@ -327,12 +327,17 @@ class RideShareService:
 
     def update(self, user_id: int, body: object) -> dict[str, Any]:
         """지금 공유의 길 · 자리를 바로잡는다(앱 · 웹이 앞에 와서 다시 알릴 때 · 다른 길로 바꿨을 때) → {ok, expiresAt}.
-        hold:true 면 그 자리를 붙든다(폰 따르기 · ride_activity HOLD_FOR — 보내는 쪽은 1분마다 같은 자리를 다시 보낸다)."""
+        hold:true 면 그 자리를 붙든다(폰 따르기 · ride_activity HOLD_FOR — 보내는 쪽은 1분마다 같은 자리를 다시 보낸다).
+        arrived:true 면 폰이 실제로 도착했다 — 계획 시각 · 붙들기를 기다리지 않고 지금 「도착」으로 끝낸다(도착 시각 = 지금 ·
+        2026-12-10 노원: 계획 시각 + 붙들기 3분 동안 받는 쪽이 「걷는 중」). 칸이 없는 옛 앱은 그대로."""
         if not self.enabled:
             raise RideShareError(404, "not_found", "위치 공유가 꺼져 있어요")
         self._load()
         now = self.clock()
         ride, from_name, request = self._parse(body, now)
+        arrived = cast("Row", body).get("arrived", False)
+        if not isinstance(arrived, bool):
+            raise RideShareError(400, "bad_request", "arrived 가 맞지 않아요")
         with self._lock:
             id_hash = self._by_user.get(user_id)
             share = self._shares.get(id_hash) if id_hash else None
@@ -342,6 +347,13 @@ class RideShareService:
             keep_display(activity, share.activity)
             share.activity, share.from_name = activity, from_name
             share.saved = _progress_of(activity)
+            if arrived:   # 차례(tick)의 도착과 같이 끝낸다 — 경로는 모두 지나옴
+                activity.leg = len(activity.legs)
+                self._arrived[share.id_hash] = (now, _legs(activity, self._view))
+                self._drop(share.id_hash)
+        if arrived:
+            self.store.end_ride_share(share.id_hash, int(now), "arrived")
+            return {"ok": True, "expiresAt": round(share.expires_at)}
         self.store.update_ride_share(share.id_hash, json.dumps(request, ensure_ascii=False, separators=(",", ":")), int(now), share.saved)
         self.wake.set()
         return {"ok": True, "expiresAt": round(share.expires_at)}
