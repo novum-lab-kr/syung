@@ -661,6 +661,17 @@ test('지도 누름: 「지도에서 고르기」 중이면 아무것도 안 한
   assert.equal(tapEmptyMap({hidden: false}), true);
 });
 
+// 앱 「지도에서 고르기」(centerPin 켜짐) 중 길게 누름은 mapLongPress 를 보내지 않는다 — 보내면 앱 시트가 고른 장소 시트로 바뀌어 고르던 단계가 사라진다(PR #322 리뷰)
+test('지도 길게 누름: 가운데 핀(앱 · 웹 지도에서 고르기) · 타는 중이면 막는다', () => {
+  const busySource = sliceBetween(runtimeSource, 'busy:()=>', ',hitAt');
+  const busy = state => vm.runInNewContext(busySource.slice('busy:()=>'.length, -',hitAt'.length), {rider: {ride: null}, rideAlong: {active: false}, mapPick: {active: false}, centerPin: false, ...state});
+  assert.equal(busy({}), false);
+  assert.equal(busy({centerPin: true}), true, '앱이 centerPin 을 켠 채(고르는 중)');
+  assert.equal(busy({mapPick: {active: true}}), true);
+  assert.equal(!!busy({rider: {ride: {}}}), true);
+  assert.equal(busy({rideAlong: {active: true}}), true);
+});
+
 // 지도에서 고르기(2026-12-10 더하기만 · version 2 그대로): 앱이 centerPin on 으로 가운데 슝 마커를 켜고 끈다 — 좌표는 기존 askView
 test('다리 지도에서 고르기: centerPin 칸 검사 · 넘기기 · 옛 지도는 failed', () => {
   const ok = message => parseAppMessage(message, facts);

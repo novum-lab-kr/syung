@@ -887,7 +887,7 @@ map.on('load',()=>{
   map.getContainer().append(crowdTip);map.on('move',()=>{if(crowdTipOn)showCrowdTip(crowdTipOn)});map.on('dragstart',()=>showCrowdTip(null));
   // 빈 자리 길게 누름(한 손가락 0.5초 — MapLibre 가 움직임 · 두 손가락이면 취소) · 오른쪽 클릭 → 그 자리 「여기서 출발 · 여기로 도착」 → 길찾기 칸에 주소(ui/map_press.mts)
   // 역 · 역 이름표 · 열차 · 행사 · 버스 · 정류장 위와 타는 중 · 타고 가기 중엔 안 뜬다. 앱 지도 모드는 창 없이 앱에 mapLongPress
-  mapPress=createMapPress({blockers:{busy:()=>!!rider.ride||rideAlong.active||mapPick.active,hitAt:(point:Point)=>map.queryRenderedFeatures(point,{layers:['stations','stations-casing']}).length>0||!!signStation(point)||!!pickTrain(point)||!!eventLayer?.pickAt(point)||!!busLayer?.hasAt(point)},app:appBridge,choose:at=>journey.pickPoint(at.lat,at.lng)});
+  mapPress=createMapPress({blockers:{busy:()=>!!rider.ride||rideAlong.active||mapPick.active||centerPin,hitAt:(point:Point)=>map.queryRenderedFeatures(point,{layers:['stations','stations-casing']}).length>0||!!signStation(point)||!!pickTrain(point)||!!eventLayer?.pickAt(point)||!!busLayer?.hasAt(point)},app:appBridge,choose:at=>journey.pickPoint(at.lat,at.lng)});
   map.on('contextmenu',e=>{showCrowdTip(null);mapPress?.press(e.point,e.lngLat)});
   // 문화행사 층: 역 이름표 밑 · 켜져 있을 때만 받는다(설정에서 켠 이 기기 값 그대로)
   eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),theme:effectiveTheme(),onLoad:()=>drawEventKinds()});eventLayer.setEnabled(eventsOn);
