@@ -1,7 +1,7 @@
 // 지도 길게 누름 · 「지도에서 고르기」(web/ui/map_press.mts): 막는 자리 · 앱 지도 모드 · 확인 막대 · 주소 받기 · 내려앉기
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMapPick, createMapPress, placeFromReverse, reversePlace, PICKED_NAME} from '../web/ui/map_press.mts';
+import {createMapPick, createMapPress, createPinFollow, placeFromReverse, reversePlace, PICKED_NAME} from '../web/ui/map_press.mts';
 
 const here = {lng: 127.02763, lat: 37.49812};
 function setup({busy = false, hit = false, app = null} = {}) {
@@ -87,4 +87,42 @@ test('주소 받기: 주소 · 소수 5자리 · 실패와 늦음은 내려앉�
   assert.equal(thrown.name, PICKED_NAME);
   const slow = await reversePlace(1, 2, {waitMs: 10, fetcher: (url, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('abort'))))});
   assert.equal(slow.name, PICKED_NAME);
+});
+
+// 지도를 끄는 흉내: 화면 점 = (경도 - 왼쪽) · (위도 - 위쪽)을 그대로 쓰는 납작한 지도. offset 을 바꾸면 지도가 밑에서 움직인다
+function flatMap() {
+  const view = {left: 0, top: 0};
+  return {view, project: at => ({x: at.lng - view.left, y: at.lat - view.top}), unproject: point => ({lng: point.x + view.left, lat: point.y + view.top})};
+}
+
+test('핀 따라가기: 손으로 움직이면 핀은 화면 그 자리 · 멈추면 핀 아래 새 자리로 한 번', () => {
+  const flat = flatMap(), marks = [], settled = [], holds = [];
+  let shown = {lat: 37.5, lng: 127};
+  const follow = createPinFollow({shown: () => shown, project: flat.project, unproject: flat.unproject, mark: at => marks.push(at), settle: at => settled.push(at), hold: on => holds.push(on)});
+  follow.start(true);
+  flat.view.left = 0.01; follow.move();
+  flat.view.top = 0.02; follow.move();
+  assert.deepEqual(marks.at(-1), {lng: 127.01, lat: 37.52}, '화면 같은 자리의 새 좌표로 마커만');
+  assert.equal(settled.length, 0, '움직이는 동안은 주소를 묻지 않는다');
+  follow.end();
+  assert.deepEqual(settled, [{lng: 127.01, lat: 37.52}]);
+  follow.move(); follow.end();
+  assert.equal(settled.length, 1, '끝난 뒤의 움직임은 따라가지 않는다');
+  assert.deepEqual(holds, [true, false], '움직이는 동안만 넣기를 미룬다');
+});
+
+test('핀 따라가기: 코드 이동 · 고른 자리 없음이면 안 한다 · 움직이는 중 시트가 바뀌면 그만', () => {
+  const flat = flatMap(), marks = [], settled = [], holds = [];
+  let shown = {lat: 37.5, lng: 127};
+  const follow = createPinFollow({shown: () => shown, project: flat.project, unproject: flat.unproject, mark: at => marks.push(at), settle: at => settled.push(at), hold: on => holds.push(on)});
+  follow.start(false); flat.view.left = 0.01; follow.move(); follow.end();
+  assert.equal(marks.length + settled.length, 0, '손이 아닌 움직임(시트 여백 · 경로 맞추기)은 핀이 지도와 같이 간다');
+  shown = null;
+  follow.start(true); follow.move(); follow.end();
+  assert.equal(marks.length + settled.length, 0, '고른 자리가 없으면 아무것도 안 한다');
+  shown = {lat: 37.5, lng: 127};
+  follow.start(true); flat.view.left = 0.02; follow.move();
+  shown = null; follow.move(); follow.end();
+  assert.equal(settled.length, 0, '움직이는 중에 시트가 다른 것을 보이면 주소를 묻지 않는다');
+  assert.deepEqual(holds, [true, false], '미루기는 풀린다');
 });

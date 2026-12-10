@@ -343,11 +343,11 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
 
   // 지도에서 고른 자리(길게 누름 · 「지도에서 고르기」 — 계획서 D2~D4): 「고른 장소」 시트를 바로 띄우고 이름 자리는 「주소 찾는 중…」 → 주소(못 받으면 「지도에서 고른 곳」)로 바꾼다.
   // 출발 · 도착을 먼저 누르면 주소(최대 3초)를 기다렸다 넣는다(그사이 다시 눌러도 한 번만)
-  let point:{ hit:PlaceHit; place:Promise<End & { name:string }>; going:boolean } | null = null;
+  let point:{ hit:PlaceHit; place:Promise<End & { name:string }>; going:EndKind | null } | null = null;   // going: 주소를 기다리며 넣을 쪽
   function showPoint(at:{ lat:number; lng:number }) {
     cutSeek(); view.notice = '';
     const hit:PlaceHit = {name: tr('주소 찾는 중…'), lat: at.lat, lng: at.lng};
-    const mine = {hit, place: reversePlace(at.lat, at.lng), going: false};
+    const mine = {hit, place: reversePlace(at.lat, at.lng), going: null as EndKind | null};
     point = mine;
     view.picked = hit; view.stage = 'picked'; paint();
     setPlaceMarker([at.lng, at.lat]);
@@ -361,12 +361,34 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     const mine = point;
     if (!mine || mine.hit !== hit) return false;
     if (mine.going) return true;
-    mine.going = true;
+    mine.going = which;
     void mine.place.then(place => {
-      mine.going = false;
+      if (held) return;   // 손으로 지도를 움직이는 중: 핀이 다른 자리로 갈 수 있다 — 멈춘 자리(movePoint)에서 넣는다
+      mine.going = null;
       if (view.picked === hit && view.stage === 'picked') chooseEnd(which, place);
     });
     return true;
+  }
+  // 손으로 지도를 움직이는 동안(본체 ui/map_press createPinFollow start ~ end): 기다리던 출발 · 도착 넣기를 멈춘 자리까지 미룬다
+  let held = false;
+  function holdPoint(on:boolean) { held = on; }
+  // 지금 시트가 지도에서 고른 자리를 보이고 있으면 그 좌표(본체 ui/map_press createPinFollow 가 지도를 손으로 움직일 때 핀을 화면에 고정한다)
+  function pointShown():{ lat:number; lng:number } | null {
+    return point && mounted && view.stage === 'picked' && view.picked === point.hit ? {lat: point.hit.lat, lng: point.hit.lng} : null;
+  }
+  // 지도가 멈췄다: 핀 아래 새 자리로 다시 「주소 찾는 중…」 → 주소(앞 자리의 늦은 대답은 view.picked 가 달라 버린다).
+  // 앞 자리에서 이미 출발 · 도착을 눌러 주소를 기다리던 중이면 그 쪽을 새 자리로 넣는다(단추는 마지막 자리로)
+  function movePoint(lat:number, lng:number) {
+    const was = point;
+    if (!was || !pointShown()) return;
+    const going = was.going;
+    was.going = null;
+    if (was.hit.lat.toFixed(5) === lat.toFixed(5) && was.hit.lng.toFixed(5) === lng.toFixed(5)) {   // 서버 담기와 같은 소수 5자리 — 그대로면 다시 안 묻고, 미뤄 둔 쪽은 그 자리로 넣는다
+      if (going) pointEnd(going, was.hit);
+      return;
+    }
+    showPoint({lat, lng});
+    if (going && point) pointEnd(going, point.hit);
   }
   // 길게 누름(본체 ui/map_press): 지난 길찾기를 접고 그 자리의 「고른 장소」 시트(지도는 그대로)
   function pickPoint(lat:number, lng:number) {
@@ -796,5 +818,5 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   }
 
   button.addEventListener('click', start);
-  return {open, openWith, pickPoint, back, sheetClosed, sheetReplaced, drop, reset, ticketReturn, rideEnded, fromHere, reroute, rideSnapshot, rideFrom, rideResume};
+  return {open, openWith, pickPoint, pointShown, holdPoint, movePoint, back, sheetClosed, sheetReplaced, drop, reset, ticketReturn, rideEnded, fromHere, reroute, rideSnapshot, rideFrom, rideResume};
 }
