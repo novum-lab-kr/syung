@@ -1135,6 +1135,7 @@ var heritageFilterOn;
 function syncCity() {
 	if (!ready || !cityBuildings) return;
 	if (cityOn() && !map.getLayer("city-buildings")) map.addLayer(cityBuildings, map.getLayer("station-names") ? "station-names" : void 0);
+	placeShopLabels();
 	const heritage = !!(cityOn() ? modeCtl.settings() : modes.settings("simcity")).city.heritage;
 	cityBuildings.set({
 		on: cityOn(),
@@ -1150,6 +1151,13 @@ function syncCity() {
 		for (const id of ["bm-bld", "bm-bld3d"]) if (map.getLayer(id)) map.setFilter(id, filterOn ? monumentBuildingFilter() : null);
 	}
 	syncNightBloom();
+}
+function placeShopLabels() {
+	if (!map.getLayer("bm-label-shop") || !map.getLayer("bm-label-poi")) return;
+	const order = map.getLayersOrder(), city = cityOn() && order.includes("city-buildings");
+	if (city ? order.indexOf("bm-label-poi") < order.indexOf("city-buildings") : order.indexOf("bm-label-shop") > order.indexOf("bm-bld3d")) return;
+	const before = city ? "city-buildings" : order[order.indexOf("bm-bld3d") + 1];
+	for (const id of ["bm-label-shop", "bm-label-poi"]) map.moveLayer(id, before);
 }
 var nightLook = {
 	lights: true,
