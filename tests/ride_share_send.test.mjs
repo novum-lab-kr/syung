@@ -257,6 +257,61 @@ test('도착 — 풀기 PUT 을 보내는 중에 도착하면 끝난 뒤 arrived
   } finally { sender.ended(true); }
 });
 
+// 리뷰 #321 1) 도착 PUT 이 잠깐 실패(503 · 끊김)하면 간격을 두고 다시 — 앱은 도착을 한 번만 알린다(arrivalSent)
+test('도착 — 도착 PUT 이 503 이면 잠시 뒤 다시 보내 200 으로 확정 · 그 뒤로는 안 보낸다', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const expiresAt = later();
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 503, body: null }, { status: 200, body: { ok: true, expiresAt } }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+  const arrivedPuts = () => calls.filter(call => call.method === 'PUT' && call.body.arrived);
+  const flush = async () => { for (let turn = 0; turn < 50; turn++) await Promise.resolve(); };   // settle 은 setTimeout 이라 가짜 타이머 아래선 안 끝난다
+  try {
+    sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null }); await flush();
+    sender.press(); await sender.start();
+    sender.arrived(); sender.leg(null); await flush(); await flush();
+    assert.equal(arrivedPuts().length, 1);
+    mock.timers.tick(5_000); await flush(); await flush();
+    assert.equal(arrivedPuts().length, 2, '잠시 뒤 같은 본문으로 다시');
+    assert.deepEqual(arrivedPuts().at(-1).body, arrivedPuts()[0].body);
+    mock.timers.tick(600_000); await flush();
+    assert.equal(arrivedPuts().length, 2, '200 뒤엔 더 안 보낸다');
+  } finally { sender.ended(true); mock.timers.reset(); }
+});
+
+// 리뷰 #321 2) 앞선 PUT 의 답이 늦는 사이 도착 카드가 닫혀(ended(true)) 자리 · 길이 지워져도 도착은 보낸다
+test('도착 — 앞선 PUT 답을 기다리는 사이 ended(true) 여도 arrived:true 를 보낸다(앞선 PUT 뒤에)', async () => {
+  const expiresAt = later();
+  let open = null;
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const slow = async (url, init) => { if (init.method === 'PUT' && !open) await new Promise(done => { open = done; }); return fetch(url, init); };
+  const sender = createRideShareSend({ fetch: slow, store: fakeStore(), askLogin: () => {} });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null }); await settle();
+  sender.press(); await sender.start();
+  sender.leg({ leg: 1, step: 'walk', trainNo: null });   // hold PUT 이 걸림
+  sender.arrived(); sender.leg(null); sender.ended(true);
+  open(); await settle(); await settle(); await settle();
+  assert.deepEqual(calls.filter(call => call.method === 'PUT').map(call => [call.body.leg, call.body.hold, call.body.arrived]), [[1, true, undefined], [1, false, true]]);
+  assert.equal(calls.some(call => call.method === 'DELETE'), false, '도착이면 끄지 않는다');
+});
+
+// 리뷰 #321 3) 공유를 만드는(POST) 중에 도착 카드가 오면 만든 뒤 바로 도착을 알린다
+test('도착 — POST 답을 기다리는 사이 도착하면 만든 공유를 끄지 않고 바로 arrived:true', async () => {
+  const expiresAt = later();
+  let open = null;
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const slow = async (url, init) => { if (init.method === 'POST') await new Promise(done => { open = done; }); return fetch(url, init); };
+  const sender = createRideShareSend({ fetch: slow, store: fakeStore(), askLogin: () => {} });
+  try {
+    sender.ride(RIDE); sender.leg({ leg: 2, step: 'walk', trainNo: null }); await settle();
+    sender.press(); const started = sender.start(); await settle();
+    sender.arrived(); sender.leg(null);
+    open(); await started; await settle(); await settle();
+    assert.equal(calls.some(call => call.method === 'DELETE'), false, '만든 공유를 끄지 않는다');
+    assert.deepEqual(calls.filter(call => call.method === 'PUT').map(call => [call.body.leg, call.body.hold, call.body.arrived]), [[2, false, true]]);
+    assert.equal(sender.state.stage, 'on');
+  } finally { sender.ended(true); }
+});
+
 test('붙들기 — hold PUT 을 보내는 중에 풀면 끝난 뒤 hold:false 를 한 번 더(겸하지 않는다)', async () => {
   const expiresAt = later();
   let open = null;

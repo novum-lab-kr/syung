@@ -5,12 +5,14 @@
 //  - 공유 중이면 1분마다 같은 자리도 다시 PUT(본문 hold:true — 그동안 서버는 시각으로 앞서 가지 않는다 · 끊기면 3분 뒤 지금처럼)
 //  - holding(false)(앱이 잠금 중 판정으로 — 웹은 부르지 않는다): 1분 알림을 멈추고 지금 자리를 hold:false 로 한 번만 PUT 한 뒤 더 안 보낸다
 //    (hold 없는 PUT 은 서버가 장부 줄을 새로 만들어 구간 시각을 다시 센다 — 되풀이하면 시각으로 못 넘긴다) · holding(true) 면 그 자리 hold PUT + 1분 알림 다시
-//  - arrived()(앱 — 도착 카드): 붙들기를 풀고 그 풀기 PUT 한 번에 arrived:true(서버가 바로 「도착」) — 그 뒤로는 다시 붙들지도 보내지도 않는다(끝 ended 가 되돌린다)
+//  - arrived()(앱 — 도착 카드): 붙들기를 풀고 그 자리 본문에 arrived:true 를 실어 한 번 PUT(서버가 바로 「도착」) — 그 뒤로는 다시 붙들지도 보내지도 않는다(끝 ended 가 되돌린다).
+//    본문은 그 자리에서 만들어 요청 줄(queue)로 보낸다 — 앞선 PUT 의 답 뒤 · 다음 공유 POST 앞에, 카드가 닫혀도(ended(true)). 만드는 중(POST)이면 만든 바로 뒤.
+//    앱은 도착을 한 번만 알리니 잠깐 실패(끊김 · 5xx)하면 간격을 두고 다시(리뷰 #321)
 //  - 남은 공유는 같은 타고 가기(새로고침 · 탭 다시 열기 — 시작 시각 startedMs 가 같음)일 때만 이어 간다. 다른 타고 가기 · 기록 없음이면 DELETE 로 끄고 꺼짐에서 시작(묻는 창 없음)
 //  - 서버가 끝냈으면(PUT 404 · 만료) 조용히 꺼짐 · 카드에서 타고 가기를 끝내면 DELETE · 도착이면 지우지 않는다(받는 쪽이 「도착했어요」를 30분 본다)
 import { tr } from '../i18n/index.mts';
 import type { RideLegState } from '../lib/ride-along.mts';
-import { readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_HOLD_EVERY_MS, SHARE_SAVE_KEY, shareBody, shareErrorText, shareRoute, shareSpotKey, SHARE_COPY_BY_HAND, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_TEXT, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
+import { readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_HOLD_EVERY_MS, SHARE_SAVE_KEY, shareBody, shareErrorText, shareRoute, shareSpotKey, SHARE_COPY_BY_HAND, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_TEXT, type ShareBody, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
 
 export type ShareStage = 'off' | 'ask' | 'making' | 'on';
 // open: 창(확인 · 공유 중)이 떠 있나 · note: 창 안 안내 한 줄 · url: 들고 있는 링크(공유 중이 아니면 null)
@@ -27,6 +29,7 @@ export interface RideShareDeps {
 }
 const CHANGE = { 'X-Requested-With': 'syung', 'Content-Type': 'application/json' };   // 서버가 바꾸는 요청에서 확인하는 머리말
 const API = './api/ride/share';
+const ARRIVAL_RETRY_MS = [5_000, 15_000, 30_000, 60_000, 60_000, 60_000];   // 도착 PUT 이 잠깐 실패하면 다시 보낼 간격(약 4분 — 그 뒤는 서버가 시각으로 끝낸다)
 
 export function createRideShareSend({ fetch: request, store, askLogin, share, copy }:RideShareDeps) {
   let state:ShareState = { shown: false, stage: 'off', open: false, note: null, url: null, expiresAt: null, route: null, login: false };
@@ -41,8 +44,11 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   let holdTimer:ReturnType<typeof setInterval> | undefined;   // 공유 중 1분마다 같은 자리 다시 알림
   // 붙들기(holding — 기본 true) · 풀기 PUT 차례(due: 보낼 것 · sent: 보냈으니 더 안 보냄 · none: 붙드는 중)
   let holdOn = true, release:'none' | 'due' | 'sent' = 'none';
-  // 도착 알림 차례(none · due: 다음 풀기 PUT 에 arrived:true · sent: 서버가 받음) · 알릴 자리(앱이 도착 뒤 자리를 비워도 그 자리로 보낸다)
-  let arrival:'none' | 'due' | 'sent' = 'none', arrivalSpot:RideLegState | null = null, sendingArrived = false;
+  // 도착(arrived — 한 타고 가기에 한 번 · ended 가 되돌린다): 알렸으면 hold · 자리 PUT 을 더 보내지 않는다.
+  //  arrivalBody: 만드는 중(POST)에 도착 — 만든 바로 뒤 보낼 본문 · arrivalTry: 다시 보내기 번호(새 POST · ended(false) 가 올려 남은 다시 보내기를 멈춘다)
+  let arrival = false, arrivalBody:ShareBody | null = null, arrivalTry = 0;
+  let arrivalTimer:ReturnType<typeof setTimeout> | undefined;
+  let inflight:Promise<unknown> = Promise.resolve();   // 보내는 중인 자리 PUT(sync) — 도착 PUT 은 그 답 뒤에 나간다
   // 공유를 만들고 · 끄는 요청 줄(POST · DELETE) — 하나씩 차례로. 새 POST 는 앞선 POST 의 답 · 그 뒤 정리 DELETE · 앞선 끄기가 다 끝난 뒤에만 나간다
   //  (늦게 닿은 DELETE 나 늦게 온 옛 POST 의 정리가 방금 만든 공유를 끄지 않게)
   let queue:Promise<unknown> = Promise.resolve();
@@ -99,23 +105,40 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   const drop = () => { queue = queue.then(() => call('DELETE')); };
   const safeRead = () => { try { return store?.getItem(SHARE_SAVE_KEY) ?? null; } catch { return null; } };
 
+  // 도착 PUT: 요청 줄에서 앞선 PUT 의 답 뒤에 한 번 — 200 이면 끝 · 404 · 401 이면 서버가 이미 끝냈다 · 400 은 다시 해도 같다 · 그 밖(끊김 · 5xx · 429)은 간격을 두고 다시
+  function sendArrival(body:ShareBody) {
+    const mine = ++arrivalTry;
+    const turn = (tries:number) => {
+      queue = queue.then(async () => {
+        await inflight;
+        const answer = await call('PUT', body);
+        if (answer.status === 200 || answer.status === 400) return;
+        if (answer.status === 404 || answer.status === 401) { if (state.stage === 'on') { turnOff(); set({ open: false }); } return; }
+        const wait = ARRIVAL_RETRY_MS[tries];
+        if (wait !== undefined && mine === arrivalTry) arrivalTimer = setTimeout(() => { if (mine === arrivalTry) turn(tries + 1); }, wait);
+      });
+    };
+    turn(0);
+  }
+  const stopArrival = () => { arrivalTry++; clearTimeout(arrivalTimer); arrivalTimer = undefined; };
+
   // 공유 중이면 바뀐 자리 · 길을 PUT — 보내는 중에 또 바뀌면 끝난 뒤 한 번 더.
   //  remind: 1분 알림 · 붙들기 다시(같은 자리여도 보낸다) — 보내는 중이면 그 요청이 알림을 겸한다
   //  붙들기를 풀었으면(holdOn false) 풀기 PUT 한 번(release due)만 보내고 그 뒤로는 자리가 바뀌어도 안 보낸다
   async function sync(remind = false) {
-    const at = spot ?? (arrival === 'due' ? arrivalSpot : null);
-    if (state.stage !== 'on' || !ride || !at) return;
-    if (!holdOn && release === 'sent' && arrival !== 'due') return;   // 풀었으면 더 안 보낸다 — 도착을 아직 못 실었으면 한 번 더
-    const key = shareSpotKey(at), legs = ride.plan.legs, releasing = !holdOn, arriving = arrival === 'due';
+    if (state.stage !== 'on' || !ride || !spot || arrival) return;   // 도착을 알렸으면 더 안 보낸다(sendArrival 몫)
+    if (!holdOn && release === 'sent') return;
+    const key = shareSpotKey(spot), legs = ride.plan.legs, releasing = !holdOn;
     if (!remind && !releasing && key === sentKey && legs === sentLegs) return;
-    // 보내는 중인 PUT 의 hold 가 지금과 다르거나 · 도착을 실어야 하는데 안 실었으면 겸할 수 없다 — 끝난 뒤 한 번 더
-    if (sending) { if (!remind || sendingHold === releasing || (arriving && !sendingArrived)) again = true; return; }
-    sending = true; sendingHold = !releasing; sendingArrived = arriving; sentKey = key; sentLegs = legs;
-    const answer = await call('PUT', shareBody(ride, at, !releasing, arriving));
+    if (sending) { if (!remind || sendingHold === releasing) again = true; return; }   // 보내는 중인 PUT 의 hold 가 지금과 다르면 겸할 수 없다 — 끝난 뒤 한 번 더
+    sending = true; sendingHold = !releasing; sentKey = key; sentLegs = legs;
+    const put = call('PUT', shareBody(ride, spot, !releasing));
+    inflight = put;
+    const answer = await put;
     sending = false;
     if (answer.status === 404 || answer.status === 401) { turnOff(); set({ open: false }); return; }   // 서버가 끝냈다(만료 · 도착 · 바꿔 낌) · 로그아웃
-    if (answer.status !== 200) { sentKey = ''; sentLegs = null; }   // 다음 바뀜 때 다시(풀기 · 도착도 due 그대로)
-    else if (releasing && !holdOn) { release = 'sent'; if (arriving && arrival === 'due') arrival = 'sent'; }
+    if (answer.status !== 200) { sentKey = ''; sentLegs = null; }   // 다음 바뀜 때 다시(풀기도 due 그대로)
+    else if (releasing && !holdOn) release = 'sent';
     if (again) { again = false; void sync(sendingHold !== holdOn); }   // 붙들기가 바뀌었으면 같은 자리여도
   }
 
@@ -133,7 +156,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     },
     // 붙들기(앱 — 잠금 중 판정: 탈 역에서 멀어지면 false · 다시 붙들면 true · 웹은 부르지 않아 늘 true)
     holding(on:boolean) {
-      if (on === holdOn || (on && arrival !== 'none')) return;   // 도착을 알렸으면(알리는 중이어도) 다시 붙들지 않는다 — 끝(ended)까지
+      if (on === holdOn || (on && arrival)) return;   // 도착을 알렸으면(알리는 중이어도) 다시 붙들지 않는다 — 끝(ended)까지
       holdOn = on;
       clearInterval(holdTimer); holdTimer = undefined;
       if (on) {
@@ -145,12 +168,14 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
       }
     },
     // 도착(앱 — 도착 카드 · 숨은 채 도착한 done 카드도): 붙들기를 풀고 지금 자리를 hold:false · arrived:true 로 한 번(이미 풀었어도).
-    //  공유 중이 아니면 아무것도 안 한다 · 한 타고 가기에 한 번(ended 가 되돌린다)
+    //  공유 중 · 만드는 중이 아니면 아무것도 안 한다 · 한 타고 가기에 한 번(ended 가 되돌린다)
     arrived() {
-      if (state.stage !== 'on' || arrival !== 'none' || !spot) return;
-      arrival = 'due'; arrivalSpot = spot; holdOn = false; release = 'due';
+      if ((state.stage !== 'on' && state.stage !== 'making') || arrival || !ride || !spot) return;
+      arrival = true; holdOn = false; release = 'sent';
       clearInterval(holdTimer); holdTimer = undefined;
-      void sync(true);
+      const body = shareBody(ride, spot, false, true);
+      if (state.stage === 'on') sendArrival(body);
+      else arrivalBody = body;   // 만든 바로 뒤(start)
     },
     // 지금 자리(ui/ride_along legState — 그릴 때마다 · 끝나면 null)
     leg(next:RideLegState | null) {
@@ -161,8 +186,8 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     },
     // 카드에서 타고 가기를 끝냄(ui/ride_along ended) · 「다른 길 찾기」로 멈춤(본체 detour) · 로그아웃: 도착이 아니면 서버 공유도 끈다
     ended(arrived:boolean) {
-      if (state.stage === 'on' && !arrived) drop();
-      ride = null; spot = null; reopen = false; arrival = 'none'; arrivalSpot = null;
+      if (state.stage === 'on' && !arrived) { stopArrival(); drop(); }   // 도착이면 남은 도착 PUT 은 그대로 간다
+      ride = null; spot = null; reopen = false; arrival = false; arrivalBody = null;
       turnOff();
       set({ shown: false, open: false, note: null, route: null, login: false });
     },
@@ -190,18 +215,20 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     async start() {
       if (state.stage !== 'ask' || !ride || !spot) return;
       set({ stage: 'making', note: null });
+      stopArrival();   // 앞선 공유의 도착 다시 보내기는 여기서 멈춘다(이미 줄에 선 한 번은 이 POST 앞에 나간다 — 같은 회원 PUT 이 새 공유에 닿지 않게)
       const mine = ++attempt, startedMs = ride.startedMs;   // 이 누름 · 이 공유를 켠 타고 가기
       // 기다리는 사이 끝났거나(ended) 다른 타고 가기 · 다른 누름으로 바뀌었나(함수로 — await 너머라 매번 다시 읽는다)
-      const gone = () => attempt !== mine || state.stage !== 'making' || !ride || !spot || ride.startedMs !== startedMs;
+      const gone = () => attempt !== mine || state.stage !== 'making' || !ride || (!spot && !arrivalBody) || ride.startedMs !== startedMs;   // 도착을 기다리면 자리를 비워도(앱 leg(null)) 그대로
       const giveUp = () => { if (attempt === mine && state.stage === 'making') set({ stage: 'off', open: false }); };   // 뒤 누름의 「만드는 중」은 건드리지 않는다
       // 줄의 한 차례: POST → (끝났거나 바뀌었으면) 만든 공유 정리 DELETE · 아니면 켜기까지 한 번에.
       //  정리는 줄 안에서 바로 — 줄 끝에 붙이면 뒤에 선 새 POST 다음에 나가 그 공유를 끈다
       const turn = queue.then(async () => {
-        if (gone() || !ride || !spot) { giveUp(); return; }   // 보내지 않는다
+        if (gone() || !ride || !spot) { giveUp(); return; }   // 보내지 않는다(POST 전에는 자리가 있다 — 도착은 그 뒤에만 온다)
         const hold = holdOn, answer = await call('POST', shareBody(ride, spot, hold)), made = answer.status === 201 ? readShareMade(answer.body) : null;
-        if (gone() || !ride || !spot) { if (made) await call('DELETE'); giveUp(); return; }   // 새 길을 켜지 않은 채 공유하지 않게
+        if (gone() || !ride) { if (made) await call('DELETE'); giveUp(); return; }   // 새 길을 켜지 않은 채 공유하지 않게
         // POST 에 실은 hold 와 지금 붙들기가 다르면(답을 기다리는 사이 holding 이 바뀜) 같은 자리여도 지금 붙들기로 바로 다시 보낸다(리뷰 #304)
-        if (made) { if (!hold && !holdOn) release = 'sent'; sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(hold !== holdOn); return; }
+        if (made && arrivalBody) { const body = arrivalBody; arrivalBody = null; sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); turnOn(made); sendArrival(body); return; }   // 만드는 사이 도착
+        if (made && spot) { if (!hold && !holdOn) release = 'sent'; sharedStartedMs = startedMs; save({ ...made, startedMs: startedMs ?? null }); sentKey = shareSpotKey(spot); sentLegs = ride.plan.legs; turnOn(made); void sync(hold !== holdOn); return; }
         if (answer.code === 'login' || answer.status === 401) { set({ stage: 'off', open: true, login: true, note: null }); return; }   // 창은 두고 로그인 안내(login)
         if (answer.code === 'not_found') enabled = false;   // 기능이 꺼졌다 — 창은 안내를 보여 주고, 닫으면 단추도 없다
         set({ stage: 'off', shown: shownNow(), note: shareErrorText(answer.status, answer.code) });
