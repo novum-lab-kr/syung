@@ -157,7 +157,8 @@ test('링크 보내기: 휴대폰 공유 창에 글 · 링크(보낸 사람 언�
   await rideShare.send();
   const [sent] = globalThis.__shared;
   assert.equal(sent.content.message, '도착할 때까지 내 열차 위치를 보여 드려요\nhttps://syung.test/s/abc?hl=ko');
-  assert.equal(sent.content.url, 'https://syung.test/s/abc?hl=ko');
+  // 링크는 글 속 한 번만 — url 도 넘기면 iOS 가 글 · URL 두 덩이로 나눠 카톡에 카드가 두 장 생긴다(2026-12-10 캡처 shot-20261210-share-double-card)
+  assert.equal(sent.content.url, undefined);
   assert.equal(rideShare.state.url, 'https://syung.test/s/abc');   // 저장 · 서버 상태의 링크는 그대로
 });
 
@@ -308,7 +309,7 @@ test('도착 카드가 오면 마지막 자리로 붙들기를 한 번 푼다(ho
     assert.equal(calls.length, 0, '자리가 비면 아무것도 안 보낸다(고치기 전엔 여기서 끝 — 서버는 3분 붙든다)');
     share.rideShareArrived();   // 다음: 도착 카드(숨은 채면 done:true 만)
     await settle();
-    assert.deepEqual(calls.map((call) => [call.method, call.body.leg, call.body.step, call.body.hold]), [['PUT', 2, 'walk', false]], '마지막 걷기 자리로 풀기 한 번');
+    assert.deepEqual(calls.map((call) => [call.method, call.body.leg, call.body.step, call.body.hold, call.body.arrived]), [['PUT', 2, 'walk', false, true]], '마지막 걷기 자리로 풀기 · 실제 도착 한 번');
     calls.length = 0;
     share.rideShareArrived();   // 다시 보여 연기를 붙인 도착 카드 — 또 안 보낸다
     share.rideShare.holding(true);   // 앞에 옴(rideLock) — 자리가 없으니 옛 자리로 hold PUT 을 안 보낸다
@@ -360,7 +361,7 @@ test('카드 처리(rideShareCard): 걷기 카드가 거듭 와도 DELETE 없음
     share.rideShareLeg(null);   // 웹: 도착 — 자리 먼저 비움
     share.rideShareCard(arrived, walking, WALK_LAST, '롯데월드몰');
     await settle();
-    assert.deepEqual(calls.map((call) => [call.method, call.body?.hold]), [['PUT', false]], '도착 카드 — 풀기 한 번');
+    assert.deepEqual(calls.map((call) => [call.method, call.body?.hold, call.body?.arrived]), [['PUT', false, true]], '도착 카드 — 풀기 · 실제 도착 한 번');
     calls.length = 0;
     share.rideShareCard(null, arrived, WALK_LAST, '롯데월드몰');   // 연기가 끝나 카드 null — 도착이라 지우지 않는다
     await settle();

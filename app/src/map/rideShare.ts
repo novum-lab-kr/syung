@@ -52,7 +52,9 @@ const sender = createRideShareSend({
   // 문구(title · text)는 웹 모듈 SHARE_TEXT 라 이미 앱 언어다(i18n/webLang) — 링크에 같은 언어를 붙인다
   share: async ({ title, text, url }) => {
     const link = shareLink(url, LANG);
-    try { await Share.share({ title, message: `${text}\n${link}`, url: link }, { dialogTitle: title, subject: title }); }
+    // 링크는 글 속 한 번만 싣는다 — url 도 넘기면 iOS 가 글 · URL 두 덩이로 나눠 카톡에 카드 → 글+링크 → 카드로 두 장 간다(2026-12-10 캡처).
+    // 글 속 링크로 메신저가 미리보기 카드를 한 장 만든다(Android 는 원래 message 만 쓴다)
+    try { await Share.share({ title, message: `${text}\n${link}` }, { dialogTitle: title, subject: title }); }
     catch (error: unknown) { console.warn('위치 공유 창', error); }
   },
 });
@@ -97,14 +99,14 @@ export function rideShareLeg(now: RideLeg | null) {
   sender.leg(state);
 }
 
-// 도착 카드(liveActivity rideCardArrived — 숨은 채 도착한 done 카드도)가 왔다: 마지막 자리로 붙들기를 한 번 푼다(hold:false PUT).
-// 붙든 채 두면 서버는 마지막 hold PUT 뒤 3분(HOLD_FOR)이 지나야 걷기 끝을 지나 「도착」으로 넘긴다 — 그동안 받는 쪽은 「걷는 중」(2026-12-10 노원).
-// 풀어도 도착 시각은 서버가 계획 시각으로 센다(앱이 「도착」을 직접 알리는 창구는 없다). 끝(rideShareEnded)이 붙들기를 다시 기본(true)으로 돌린다
+// 도착 카드(liveActivity rideCardArrived — 숨은 채 도착한 done 카드도)가 왔다: 마지막 자리로 붙들기를 풀며 실제 도착을 알린다(hold:false · arrived:true PUT 한 번 — 웹 모듈 arrived()).
+// 서버는 계획 시각 · 붙들기(HOLD_FOR 3분)를 기다리지 않고 바로 「도착」(arrivedAt = 받은 때 · 계획서 「공통 스펙」 실제 도착 알리기). 옛 서버는 arrived 를 무시해 hold:false 로만 동작한다(2026-12-10 노원).
+// 끝(rideShareEnded)이 붙들기를 다시 기본(true)으로 돌린다
 export function rideShareArrived() {
   if (arrivalSent) return;
   arrivalSent = true;
   if (lastSpot) sender.leg(lastSpot);   // 이미 rideLeg null 로 비운 자리를 잠깐 되살려 그 자리로 푼다(같은 자리라 hold PUT 은 다시 안 나간다)
-  sender.holding(false);
+  sender.arrived();
   sender.leg(null);   // 앞에 올 때 다시 붙들어도(rideLock holding(true)) 옛 자리로 hold PUT 이 나가지 않게
 }
 
