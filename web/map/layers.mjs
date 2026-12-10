@@ -310,6 +310,122 @@ function registerExitLayers({ map, exitsReady, exitFeatures, EXIT_MINZOOM }) {
 		features: exitFeatures()
 	}));
 }
+var POI_KIND = [
+	"match",
+	["get", "class"],
+	[
+		"cafe",
+		"bakery",
+		"ice_cream"
+	],
+	"cafe",
+	[
+		"restaurant",
+		"fast_food",
+		"bar",
+		"beer"
+	],
+	"food",
+	[
+		"shop",
+		"grocery",
+		"clothing_store",
+		"convenience",
+		"butcher",
+		"alcohol_shop",
+		"hairdresser",
+		"jewelry",
+		"furniture",
+		"florist",
+		"hardware",
+		"mobile_phone",
+		"music",
+		"optician",
+		"shoe",
+		"toys",
+		"books",
+		"gift",
+		"electronics",
+		"sports",
+		"cosmetics"
+	],
+	"shop",
+	"other"
+];
+function box(pen, x, y, width, height, radii) {
+	if (typeof pen.roundRect === "function") pen.roundRect(x, y, width, height, radii);
+	else pen.rect(x, y, width, height);
+}
+function addPoiIcons(map) {
+	const R = 2, S = 32, C = S / 2;
+	const draw = {
+		cafe: ["#a0704a", (pen) => {
+			pen.beginPath();
+			box(pen, C - 4.5 * R, C - 3.5 * R, 14, 14, [
+				0,
+				0,
+				4,
+				4
+			]);
+			pen.fill();
+			pen.beginPath();
+			pen.arc(21.2, C - .5 * R, 1.9 * R, -Math.PI / 2, Math.PI / 2);
+			pen.stroke();
+		}],
+		food: ["#ee7a35", (pen) => {
+			pen.beginPath();
+			pen.moveTo(C - 2.5 * R, C - 4.5 * R);
+			pen.lineTo(C - 2.5 * R, 25);
+			pen.moveTo(8, C - 4.5 * R);
+			pen.lineTo(8, C - 1.5 * R);
+			pen.lineTo(14, C - 1.5 * R);
+			pen.lineTo(14, C - 4.5 * R);
+			pen.moveTo(21, 25);
+			pen.lineTo(21, C - 4.5 * R);
+			pen.quadraticCurveTo(25, C - 2.5 * R, 21, 17);
+			pen.stroke();
+		}],
+		shop: ["#4f86d9", (pen) => {
+			pen.beginPath();
+			box(pen, 8, C - 1.5 * R, 16, 12, 2);
+			pen.fill();
+			pen.beginPath();
+			pen.arc(C, C - 1.5 * R, 2.2 * R, Math.PI, 0);
+			pen.stroke();
+		}],
+		other: ["#8b95a1", (pen) => {
+			pen.fillRect(C - 3.5 * R, C - 4.5 * R, 14, 18);
+			pen.clearRect(12, 10, 1.5 * R, 1.5 * R);
+			pen.clearRect(17, 10, 1.5 * R, 1.5 * R);
+			pen.clearRect(12, C - .5 * R, 1.5 * R, 1.5 * R);
+			pen.clearRect(17, C - .5 * R, 1.5 * R, 1.5 * R);
+		}]
+	};
+	for (const [kind, [fill, picture]] of Object.entries(draw)) {
+		const canvas = document.createElement("canvas");
+		canvas.width = S;
+		canvas.height = S;
+		const pen = canvas.getContext("2d");
+		const glyph = document.createElement("canvas");
+		glyph.width = S;
+		glyph.height = S;
+		const ink = glyph.getContext("2d");
+		ink.fillStyle = ink.strokeStyle = "#ffffff";
+		ink.lineWidth = 1.3 * R;
+		ink.lineCap = "round";
+		ink.lineJoin = "round";
+		picture(ink);
+		pen.beginPath();
+		pen.arc(C, C, C - .5 * R, 0, Math.PI * 2);
+		pen.fillStyle = fill;
+		pen.fill();
+		pen.lineWidth = R;
+		pen.strokeStyle = "rgba(255,255,255,.9)";
+		pen.stroke();
+		pen.drawImage(glyph, 0, 0);
+		map.addImage(`poi-${kind}`, pen.getImageData(0, 0, S, S), { pixelRatio: R });
+	}
+}
 function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTheme }) {
 	map.addSource("ofm", {
 		type: "vector",
@@ -584,6 +700,11 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 		}
 	});
 	try {
+		addPoiIcons(map);
+	} catch (err) {
+		console.warn("가게 아이콘을 못 그렸다 — 이름만 보인다", err);
+	}
+	try {
 		if (!map.getGlyphs?.()) map.setGlyphs("https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf");
 	} catch {}
 	const name = [
@@ -659,7 +780,7 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 		"symbol-placement": "line",
 		"text-max-angle": 30
 	}, { "text-color": "#7a8589" });
-	sym("bm-label-poi", "poi", [
+	const BIG_POI = [
 		"all",
 		[
 			"<=",
@@ -682,7 +803,61 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 				"attraction"
 			]]
 		]
-	], 15, {
+	];
+	L({
+		id: "bm-label-shop",
+		type: "symbol",
+		source: "ofm",
+		"source-layer": "poi",
+		minzoom: 16,
+		filter: [
+			"all",
+			["has", "name"],
+			["!", BIG_POI],
+			["!", [
+				"in",
+				["get", "class"],
+				["literal", [
+					"bus",
+					"parking",
+					"entrance",
+					"bicycle_rental",
+					"railway",
+					"recycling",
+					"garden",
+					"playground",
+					"gate",
+					"toilets",
+					"pitch",
+					"shelter",
+					"waste_basket",
+					"bollard",
+					"bench",
+					"drinking_water"
+				]]
+			]]
+		],
+		layout: {
+			"text-field": name,
+			"text-font": font,
+			"text-size": 11,
+			"text-anchor": "top",
+			"text-offset": [0, .75],
+			"text-max-width": 8,
+			"icon-image": [
+				"concat",
+				"poi-",
+				POI_KIND
+			],
+			"icon-size": 1,
+			"symbol-sort-key": ["get", "rank"]
+		},
+		paint: {
+			...halo,
+			"text-color": "#8a7f6d"
+		}
+	});
+	sym("bm-label-poi", "poi", BIG_POI, 15, {
 		"text-size": 11,
 		"text-anchor": "top",
 		"text-offset": [0, .3]

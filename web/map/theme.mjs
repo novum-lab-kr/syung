@@ -138,7 +138,8 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 			["bm-label-road", P.road],
 			["bm-label-water", P.waterText],
 			["bm-label-park", P.parkText],
-			["bm-label-poi", P.poi]
+			["bm-label-poi", P.poi],
+			["bm-label-shop", P.poi]
 		]) {
 			set(id, "text-color", c);
 			set(id, "text-halo-color", P.halo);
