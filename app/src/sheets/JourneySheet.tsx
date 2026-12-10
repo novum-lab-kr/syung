@@ -218,10 +218,12 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   useEffect(() => {
     const running = seek.current;
     const searches = goSeq;
+    const picks = mapSeq;
     return () => {
       if (running.timer) clearTimeout(running.timer);
       running.seq += 1;
       searches.current += 1;
+      picks.current += 1;   // 지도에서 고른 곳의 가운데 · 주소를 기다리던 중이면 닫힌 뒤 길찾기로 넘어가지 않게
     };
   }, []);
 

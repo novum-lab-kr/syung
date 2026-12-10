@@ -23,6 +23,12 @@ export function MapPointSheet({ at, onClose, onMarker, onPick }: Props) {
   // 주소 답(최대 3초 · 못 받으면 null): 시트는 바로 「주소 찾는 중…」으로 뜨고, 단추를 먼저 누르면 이 답을 기다렸다 넣는다(계획서 D4)
   const ask = useMemo(() => fetchAddressSoon(lat, lng), [lat, lng]);
   const pending = useRef(false);
+  // 닫힘 표시: 주소를 기다리던 중 시트가 닫히면 뒤늦게 길찾기를 열지 않는다
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => { closed.current = true; };
+  }, []);
 
   useEffect(() => {
     let stale = false;
@@ -40,6 +46,7 @@ export function MapPointSheet({ at, onClose, onMarker, onPick }: Props) {
     if (pending.current) return;   // 기다리는 동안 다시 눌러도 한 번만
     pending.current = true;
     const name = address?.name ?? (await ask) ?? t('mapPick.place');
+    if (closed.current) return;
     // kind 'address'(길찾기 끝에도 같이): 주소는 집일 수 있어 위치 공유 「…에서 출발」 이름에 싣지 않는다(sharedFromName 은 'place' 만)
     onPick(end, { lat, lng, name, kind: 'address' });
   }
