@@ -11,13 +11,13 @@ import { router } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 import { Share } from 'react-native';
 import { createRideShareSend, type ShareState } from '../../../web/ui/ride_share_send.mts';
-import type { RideLegState } from '../../../web/lib/ride-along.mts';
+import type { RideCardView, RideLegState } from '../../../web/lib/ride-along.mts';
 import { showToast } from '../account/toast';
 import { readToken } from '../account/token';
 import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS, type Lang } from '../i18n/t';
 import type { RideLeg, RoutePlan } from './bridge';
-import { planForServer } from './liveActivity';
+import { planForServer, rideCardArrived } from './liveActivity';
 
 const FROM_KEY = 'syung.ride-share-from';   // 지금 타고 가는 길의 출발 이름(없으면 키 없음)
 const STARTED_KEY = 'syung.ride-share-started';   // 지금 타고 가기를 시작한 때(ms 글자 · 없으면 키 없음)
@@ -118,6 +118,15 @@ export function rideShareEnded(arrived: boolean) {
   saveKept(FROM_KEY, null);
   startedMs = undefined;
   saveKept(STARTED_KEY, null);
+}
+
+// 지도 카드(다리 rideCard)마다: 타는 동안은 길 · 목적지를 넘기고(도착 카드면 붙들기도 풀고), 카드가 없어지면 끝 — 도착 카드 뒤의 끝이면 끄지 않는다(받는 쪽 「도착했어요」).
+// 끝(rideShareEnded)은 카드가 null 일 때만이다 — 걷기 · 타기 카드가 바뀌어 다시 올 때 부르면 공유가 DELETE 로 꺼진다(2026-12-10 리뷰)
+export function rideShareCard(view: RideCardView | null, last: RideCardView | null, plan: RoutePlan | null, to: string) {
+  if (view) {
+    rideShareFollow(plan, to);
+    if (rideCardArrived(view)) rideShareArrived();   // 도착 — 공유 붙들기를 바로 풀어 받는 쪽이 3분 기다리지 않게
+  } else if (last) rideShareEnded(rideCardArrived(last));
 }
 
 export const rideShare = sender;

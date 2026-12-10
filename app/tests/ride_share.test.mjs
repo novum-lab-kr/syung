@@ -328,3 +328,47 @@ test('도착 카드가 오면 마지막 자리로 붙들기를 한 번 푼다(ho
     assert.equal(made?.body.hold, true);
   } finally { share.rideShare.ended(true); }
 });
+
+// 2026-12-10 리뷰: index.tsx rideCard 분기 — 도착 판정 if 가 「카드가 없어짐」 else if 를 가로채 걷기 카드가 다시 올 때마다 rideShareEnded(false) → DELETE 로 공유가 꺼졌다.
+// 카드 처리는 rideShareCard 하나로: 끝은 카드가 null 일 때만 · 도착 카드 뒤의 끝은 지우지 않는다
+test('카드 처리(rideShareCard): 걷기 카드가 거듭 와도 DELETE 없음 · 도착 카드(done)면 풀기 한 번 · 그 뒤 null 은 안 지움 · 도착 전 null 은 DELETE', async () => {
+  answers.GET = [200, { enabled: true, share: null }];
+  answers.POST = [201, { id: 'c'.repeat(22), url: `https://syung.test/s/${'c'.repeat(22)}`, expiresAt: Math.floor(Date.now() / 1000) + 3 * 3600 }];
+  const share = await import('../src/map/rideShare.ts?card');
+  const WALK_LAST = { arrives: '08:52', legs: [...PLAN.legs, { type: 'walk', seconds: 240, from: '잠실', to: '롯데월드몰' }] };
+  const walking = { title: '걷는 중', say: null, sub: '', detour: false, image: 'a.png', flip: false, following: true };
+  const arrived = { ...walking, title: '슝 도착!', done: true };   // 숨은 채 도착(arrival 없이 done 만)
+  const begin = async () => {
+    share.rideShareBegin(null);
+    share.rideShareCard(walking, null, WALK_LAST, '롯데월드몰');
+    share.rideShareLeg({ leg: 2, step: 'walk', trainNo: null });
+    share.rideShare.press();
+    await share.rideShare.start();
+    await settle();
+    assert.equal(share.rideShare.state.stage, 'on');
+    calls.length = 0;
+  };
+  try {
+    share.rideShareEnded(false);
+    await begin();
+    share.rideShareCard({ ...walking, say: '거의 다 왔어요' }, walking, WALK_LAST, '롯데월드몰');   // 걷기 카드 다시
+    share.rideShareCard({ ...walking, sub: '1분' }, walking, WALK_LAST, '롯데월드몰');   // 또
+    await settle();
+    assert.deepEqual(calls.filter((call) => call.method === 'DELETE'), [], '걷기 카드가 다시 와도 공유를 끄지 않는다');
+    assert.equal(share.rideShare.state.stage, 'on');
+
+    share.rideShareLeg(null);   // 웹: 도착 — 자리 먼저 비움
+    share.rideShareCard(arrived, walking, WALK_LAST, '롯데월드몰');
+    await settle();
+    assert.deepEqual(calls.map((call) => [call.method, call.body?.hold]), [['PUT', false]], '도착 카드 — 풀기 한 번');
+    calls.length = 0;
+    share.rideShareCard(null, arrived, WALK_LAST, '롯데월드몰');   // 연기가 끝나 카드 null — 도착이라 지우지 않는다
+    await settle();
+    assert.equal(calls.length, 0);
+
+    await begin();   // 다음 타고 가기를 도중에 끝냄
+    share.rideShareCard(null, walking, WALK_LAST, '롯데월드몰');
+    await settle();
+    assert.deepEqual(calls.map((call) => call.method), ['DELETE']);
+  } finally { share.rideShare.ended(true); }
+});
