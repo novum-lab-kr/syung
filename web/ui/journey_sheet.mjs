@@ -99,6 +99,7 @@ function JourneySheet({ view, actions }) {
 			hit: view.picked,
 			notice: view.notice ?? "",
 			crowd: view.pickedCrowd ?? null,
+			only: view.pickedOnly ?? null,
 			onEnd: actions.end,
 			onArrivals: actions.arrivals
 		})]

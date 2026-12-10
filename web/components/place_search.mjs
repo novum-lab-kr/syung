@@ -320,7 +320,7 @@ var PlaceSearch = ({ title = tr("어디로 갈까요?"), query = "", hits = [], 
 		]
 	});
 };
-var PlacePickedSheet = ({ hit, notice = "", crowd = null, onEnd = noop, onArrivals = noop }) => /* @__PURE__ */ a("div", {
+var PlacePickedSheet = ({ hit, notice = "", crowd = null, only = null, onEnd = noop, onArrivals = noop }) => /* @__PURE__ */ a("div", {
 	class: "ps-picked",
 	children: [
 		/* @__PURE__ */ a("h3", { children: hit.name }),
@@ -338,13 +338,13 @@ var PlacePickedSheet = ({ hit, notice = "", crowd = null, onEnd = noop, onArriva
 			children: tr("곧 오는 열차")
 		}),
 		/* @__PURE__ */ a("div", {
-			class: "ps-ends",
-			children: [/* @__PURE__ */ a("button", {
+			class: only ? "ps-ends one" : "ps-ends",
+			children: [only !== "to" && /* @__PURE__ */ a("button", {
 				type: "button",
 				"data-end": "from",
 				onClick: () => onEnd("from"),
 				children: tr("여기서 출발")
-			}), /* @__PURE__ */ a("button", {
+			}), only !== "from" && /* @__PURE__ */ a("button", {
 				type: "button",
 				class: "to",
 				"data-end": "to",

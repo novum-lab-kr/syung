@@ -242,6 +242,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		if (body) {
 			view.canBack = canGoBack();
 			view.mapPick = !!pickOnMap;
+			view.pickedOnly = pointShown() ? point.only : null;
 			view.pickedCrowd = view.picked && crowd ? crowd.nowAt(view.picked.lat, view.picked.lng) : null;
 			drawJourney(body, view, actions);
 		}
@@ -417,7 +418,8 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		dispatchEvent(new CustomEvent("syung:place_end", { detail: which }));
 		if (view.picked) trail = {
 			hit: view.picked,
-			search: view.search
+			search: view.search,
+			point: pointShown() ? point : null
 		};
 		fillEnd(which, end);
 		if (which === "to" && hereKnown()) {
@@ -483,7 +485,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		});
 	}
 	let point = null;
-	function showPoint(at) {
+	function showPoint(at, from) {
 		cutSeek();
 		view.notice = "";
 		const hit = {
@@ -491,10 +493,13 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			lat: at.lat,
 			lng: at.lng
 		};
+		const only = from.fixed ? from.fixed === "from" ? "to" : "from" : null;
 		const mine = {
 			hit,
 			place: reversePlace(at.lat, at.lng),
-			going: null
+			going: null,
+			only,
+			...from
 		};
 		point = mine;
 		view.picked = hit;
@@ -515,7 +520,15 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		mine.place.then((place) => {
 			if (held) return;
 			mine.going = null;
-			if (view.picked === hit && view.stage === "picked") chooseEnd(which, place);
+			if (view.picked !== hit || view.stage !== "picked") return;
+			if (!mine.fixed) {
+				chooseEnd(which, place);
+				return;
+			}
+			view.stage = "search";
+			view.picked = null;
+			setPlaceMarker(null);
+			fillOther(mine.fixed, place);
 		});
 		return true;
 	}
@@ -541,6 +554,9 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		showPoint({
 			lat,
 			lng
+		}, {
+			pressed: was.pressed,
+			fixed: was.fixed
 		});
 		if (going && point) pointEnd(going, point.hit);
 	}
@@ -553,24 +569,32 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		showPoint({
 			lat,
 			lng
+		}, {
+			pressed: true,
+			fixed: null
 		});
 	}
 	function mapPick() {
-		if (!pickOnMap) return;
-		const mine = mounted, asked = view.search;
+		if (!pickOnMap || view.stage !== "search") return;
 		document.activeElement?.blur?.();
-		pickOnMap(async (at) => {
-			if (mounted !== mine || view.search !== asked || view.stage !== "search") return;
-			const fixed = view.search.fixed;
-			if (!fixed) {
-				showPoint(at);
-				return;
-			}
-			const place = await reversePlace(at.lat, at.lng);
-			if (mounted !== mine || view.search !== asked || view.stage !== "search") return;
-			cutSeek();
-			view.notice = "";
-			fillOther(fixed.which, place);
+		const at = map.getCenter();
+		showPoint({
+			lat: at.lat,
+			lng: at.lng
+		}, {
+			pressed: false,
+			fixed: view.search.fixed?.which ?? null
+		});
+		map.flyTo({
+			center: [at.lng, at.lat],
+			zoom: map.getZoom(),
+			padding: {
+				top: 0,
+				bottom: PICK_PAD,
+				left: 0,
+				right: 0
+			},
+			duration: 600
 		});
 	}
 	const fromOf = () => picked.from || (names.from === HERE_NAME && myLocation() ? {
@@ -1028,6 +1052,10 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		stopSeeking();
 		if (trail) {
 			const { hit, search } = trail;
+			if (trail.point) {
+				point = trail.point;
+				point.going = null;
+			}
 			picked.from = picked.to = null;
 			useHere();
 			names.to = "";
@@ -1083,8 +1111,9 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		paint();
 		return true;
 	}
+	const pressedShown = () => !!pointShown() && point.pressed;
 	function canGoBack() {
-		if (view.stage === "picked") return true;
+		if (view.stage === "picked") return !pressedShown();
 		if (hasPlans()) return true;
 		if (view.stage === "search") return view.search.fixed ? !!(last || trail || originStation) : !!view.search.query.trim();
 		return !!(last || routeBack || trail || originStation);
@@ -1097,11 +1126,12 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			return true;
 		}
 		view.notice = "";
+		if (pressedShown()) return false;
 		if (view.stage === "picked") {
+			if (!(pointShown() && point.fixed)) trail = null;
 			setPlaceMarker(null);
 			view.stage = "search";
 			view.picked = null;
-			trail = null;
 			paint();
 			resumeSeek();
 			return true;
