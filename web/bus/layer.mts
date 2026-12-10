@@ -96,7 +96,8 @@ export interface BusLayerOptions {
 // growFrom: 이 줌 위로는 화면 크기 고정을 풀고 지도와 같이 커진다 — 버스 18(행님 2026-10-22: 18 이상에서 축소되지 않게, 스타크래프트 버스 유닛도 이 칸) · 가마 17
 const BUS_LOOKS:Record<string, { widthK:number; halfWidth:number; growFrom?:number; sizeK?:number }>={bus:{widthK:1.12,halfWidth:.56,growFrom:18,sizeK:1.6},palanquin:{widthK:1.3,halfWidth:.65,growFrom:17,sizeK:1}};
 
-export const BUS_ZOOM = {routes: 0, buses: 15, stops: 15, labels: 16};
+// 정류장은 줌 16 부터(2026-12-10 사용자 「버스정류장은 너무 많으니 확대했을 때만」 — 정류장 이름도 정류장과 같이) — 버스는 15 그대로
+export const BUS_ZOOM = {routes: 0, buses: 15, stops: 16, labels: 16};
 // 노선 선은 줌 from~to 사이에서 미리 맞춘 표시선(lod 'plan') → 심시티 도로에 붙인 선(lod 'road')으로 엇갈려 바뀐다(2026-10-11 행님: 15 에서
 // 선이 툭 바뀜). 도로 선은 진하게 밑에 깔고 위의 표시선이 from → to 동안 사라진다 — 둘 다 반투명해 흐려지는 때가 없게. 도로 모으기도 from 부터.
 // 차량 차로 · BUS 기둥은 BUS_ZOOM 그대로. (속성 따라 다른 줌 식은 타일 줌 · 그 +1 에서만 값을 구하므로 멈춤점은 정수 줌 둘만)
@@ -548,7 +549,7 @@ class BusLayer {
   refreshView() {
     if (this.disposed || document.hidden) return;
     if (this.map.getZoom() < BUS_ZOOM.routes) { this.stopLive(); this.visible = []; this.renderStatic(); this.updateStatus(); return; }
-    if (!this.data) { if(this.map.getZoom()>=BUS_ZOOM.stops||this.journeyLegs.length)this.loadStatic(); return; }
+    if (!this.data) { if(this.map.getZoom()>=Math.min(BUS_ZOOM.buses,BUS_ZOOM.stops)||this.journeyLegs.length)this.loadStatic(); return; }   // 버스(15)가 정류장(16)보다 먼저 보이니 자료는 둘 중 낮은 줌부터
     this.box = padded(boundsArray(this.map.getBounds()));
     this.visible = visibleBusRoutes(this.data, this.box, this.selectedRoute);
     if(this.map.getZoom()>=Math.min(BUS_ZOOM.buses,BUS_ROAD_LINE.from)&&(this.enabled||this.check||this.chosenIds().length)){
