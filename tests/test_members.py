@@ -698,6 +698,7 @@ class DeveloperRideTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.db = Path(folder.name) / "members.sqlite3"
         self.url = pg_helper.fresh_url(self)
+        MemberStore(self.url, self.db).open()   # 개발자 번호가 있으면 옮길 옛 파일 없이 빈 DB 로 시작하지 않는다 — 표를 먼저 만든다
         self.debug_dir = Path(folder.name) / "debug"
         self.now = NOW
         self.provider = FakeProvider()

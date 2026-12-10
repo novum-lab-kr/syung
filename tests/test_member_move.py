@@ -175,6 +175,28 @@ class MemberMoveTest(unittest.TestCase):
         for secret in (self.url, "민지", "hash-a"):
             self.assertNotIn(secret, text)
 
+    def test_failure_prints_kinds_not_driver_text(self):
+        cause = RuntimeError("password=hunter2 host=10.0.0.9")   # 드라이버 글에 설정 값이 섞인 꼴
+        try:
+            raise MemberDbError("OperationalError") from cause
+        except MemberDbError as error:
+            text = member_move.failure(error)
+        self.assertEqual(text, "MemberDbError: OperationalError (원인 RuntimeError)")
+        missing = FileNotFoundError(2, "No such file or directory", "/secret/path")
+        self.assertEqual(member_move.failure(missing), "FileNotFoundError: No such file or directory")
+
+    def test_developer_ids_without_the_old_file_do_not_start_an_empty_db(self):
+        # 옛 파일 경로가 틀린 첫 전환 — 개발자 번호가 있으면 새 가입자가 그 번호(개발자 권한)를 받지 않게 빈 DB 로 시작하지 않는다
+        store = MemberStore(self.url, self.folder / "wrong" / "members.sqlite3", developer_ids=frozenset({1}))
+        with contextlib.redirect_stdout(io.StringIO()) as log, self.assertRaises(MemberDbError):
+            store.open()
+        self.assertIn("SYUNG_DEVELOPER_IDS", log.getvalue())
+        self.assertFalse(self.has_tables(), "표도 만들지 않는다")
+        moved = MemberStore(self.url, old_file(self.folder), developer_ids=frozenset({1}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            moved.open()   # 옛 파일이 있으면 옮긴다
+        self.assertTrue(self.has_tables())
+
     def test_config_keeps_the_address_out_of_repr(self):
         config = MemberConfig(database_url="postgresql://syung:secret@127.0.0.1:5433/syung")
         self.assertNotIn("secret", repr(config))

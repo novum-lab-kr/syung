@@ -32,6 +32,8 @@ import re
 import secrets
 import threading
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, cast
 
@@ -312,7 +314,7 @@ class MemberService:
             apple_native = AppleTokenVerifier(self.config.apple_app_ids + (self.config.apple_client_id,))
         self.apple_native = apple_native
         self._apple_nonces: dict[str, float] = {}   # 쓴 nonce 의 해시 → 토큰이 끝나는 시각
-        self.store = store or MemberStore(self.config.database_url, self.config.db_file)
+        self.store = store or MemberStore(self.config.database_url, self.config.db_file, self.config.developer_ids)
         self.avatars = AvatarFiles(avatar_dir(self.store.path))   # 사진 폴더는 늘 회원 DB 옆(config.avatar_dir)
         self._clock = clock
         self._tries: dict[str, list[float]] = {}
@@ -557,6 +559,12 @@ class MemberService:
             return None
         data = self.avatars.read(name)
         return (data, name.rsplit(".", 1)[1]) if data is not None else None
+
+    @contextmanager
+    def backup_snapshot(self) -> Generator[tuple[str, set[str]], None, None]:
+        """백업 한 시점 → (Postgres 스냅샷 이름, 그 시점에 회원이 쓰는 사진 파일 이름). 이 안에서 pg_dump --snapshot 으로 뜬다."""
+        with self.store.snapshot() as (name, values):
+            yield name, {found for found in (photo_name(value) for value in values) if found}
 
     def sweep_photos(self) -> list[str]:
         """어느 회원도 쓰지 않는 사진 파일(지우다 멈춘 것 등)을 지운다 → 지운 이름. 갓 쓴 파일(ORPHAN_AGE 안)은 둔다.

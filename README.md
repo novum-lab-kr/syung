@@ -83,15 +83,20 @@ cp server/subway-live.service /etc/systemd/system/ && systemctl enable --now sub
 `members.sqlite3.moved-to-postgres` 가 생긴다 — 표지가 있으면 Postgres 가 비어도 옛 파일을 다시 옮기지 않는다(503 · 끊은 세션 · 탈퇴 회원이 되살아나지 않게). 운영에서 옮김을
 확인하면 옛 `members.sqlite3` · `-wal` · `-shm` 은 손으로 지운다(2026-12-11 사용자 결정 · 처리방침 탈퇴 정보 14일) — 표지는 남긴다(지워도 빈 DB 로 새로 시작하지 않게).
 미리 해 보기 `python3 -m server.jobs.member_move check`(옮겨 대조하고 되돌림 · 줄 수만 찍음).
-SQLite 로 되돌리기: ① `python3 -m server.jobs.member_move to-sqlite /var/lib/subway-live/members-from-pg.sqlite3`(0600 · 대조) →
-② `systemctl stop subway-live` → ③ 옛 `members.sqlite3` 를 이름 바꿔 남기고(예: `members.sqlite3.before-pg`) 옆의 `-wal` · `-shm` 을 지운다 →
-④ 새 파일을 `members.sqlite3` 로 옮긴다(0600 그대로) → ⑤ SQLite 코드로 되돌린 릴리스를 켠다. 다시 Postgres 로 올 때는 syung DB 의 표를
+SQLite 로 되돌리기(회원 DB 에 쓰는 것을 모두 멈춘 뒤 내보낸다 — 내보낸 뒤 쓴 탈퇴 · 세션이 빠지지 않게):
+① `systemctl stop subway-live subway-member-backup.timer`(돌고 있으면 `subway-member-backup.service` 가 끝나길 기다린다) →
+② `python3 -m server.jobs.member_move to-sqlite /var/lib/subway-live/members-from-pg.sqlite3`(0600 · 대조 — 종료 코드 0 이 아니면 여기서 멈추고
+다시 켠다) → ③ 옛 `members.sqlite3` 와 옆에 남은 `-wal` · `-shm` 을 **함께** 다른 폴더에 원래 이름 그대로 옮겨 둔다(예:
+`mkdir -m 700 /var/lib/subway-live/before-pg && mv members.sqlite3* /var/lib/subway-live/before-pg/` — 본체만 옮기고 `-wal` 을 지우면 거기 남은
+커밋이 사라진다 · 서버가 멈춰 연결이 없을 때) → ④ 새 파일을 `members.sqlite3` 로 옮긴다(0600 그대로) → ⑤ SQLite 코드로 되돌린 릴리스를 켜고
+타이머를 다시 켠다. 다시 Postgres 로 올 때는 syung DB 의 표를
 모두 지우고(syung 으로 `DROP TABLE … CASCADE` — 스키마는 두어야 `syung_ro` 권한이 남는다) 표지 파일도 지운 뒤 켠다(안 비우면 옮기지 않고 그 표를 쓴다).
 회원 DB 백업: `subway-member-backup.timer` 가 매일 03:30 `/var/backups/syung/members-YYYYMMDD.dump`(pg_dump -Fc) · `avatars-YYYYMMDD.tar.gz` 로
 남기고 14일 보관한다(서버 밖 사본은 없음). 이 유닛 둘은 배포(`deploy/remote_deploy.sh`)가 깔고 켠다. 되살리기:
-`systemctl stop subway-live` → `pg_restore --clean --if-exists --no-owner -h 127.0.0.1 -p 5433 -U syung -d syung -W <덤프>`(5432 는 다른 클러스터 ·
-비밀번호는 `/etc/subway-live.env` 의 `SYUNG_MEMBER_DATABASE_URL` — 명령 줄에 쓰지 않고 `-W` 로 묻게) →
-`systemctl start subway-live`. 사진은 `avatars-*.tar.gz` 를 `/var/lib/subway-live/` 에 푼다(`avatars/`).
+① `systemctl stop subway-live subway-member-backup.timer` → ② `pg_restore --clean --if-exists --single-transaction --no-owner -h 127.0.0.1 -p 5433 -U syung -d syung -W <덤프>`
+(한 트랜잭션 — 중간에 실패하면 지운 것까지 모두 되돌아가 지금 표가 그대로 남는다 · 5432 는 다른 클러스터 · 비밀번호는 `/etc/subway-live.env` 의
+`SYUNG_MEMBER_DATABASE_URL` — 명령 줄에 쓰지 않고 `-W` 로 묻게). 종료 코드 0 이 아니면 여기서 멈춘다 → ③ 같은 날짜의 `avatars-YYYYMMDD.tar.gz` 를
+`/var/lib/subway-live/` 에 푼다(`avatars/` — 덤프와 같은 시점의 사진) → ④ `systemctl start subway-live subway-member-backup.timer`.
 
 ## 데이터 다시 만들기
 

@@ -98,6 +98,12 @@ class MemberBackupTest(unittest.TestCase):
         with self.assertRaises(ValueError) as bad:
             pg_env("mysql://syung:secret@127.0.0.1/syung")
         self.assertNotIn("secret", str(bad.exception), "오류 글에 비밀번호를 싣지 않는다")
+        # libpq 처럼 ?dbname= 이 경로를 이긴다 — 서버가 붙는 DB 와 같은 곳을 덤프한다
+        self.assertEqual(pg_env("postgresql://syung@127.0.0.1:5433/postgres?dbname=syung")["PGDATABASE"], "syung")
+        for bad_url in ("postgresql://syung:secret@127.0.0.1:5433/syung?nosuch=1", "postgresql://syung:secret@127.0.0.1:5433"):
+            with self.assertRaises(ValueError) as bad:
+                pg_env(bad_url)
+            self.assertNotIn("secret", str(bad.exception))
 
     def test_units(self):
         service = (ROOT / "server/subway-member-backup.service").read_text()

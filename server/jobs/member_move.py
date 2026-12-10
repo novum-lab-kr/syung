@@ -8,7 +8,7 @@ python3 -m server.jobs.member_move check [--sqlite 파일]
 python3 -m server.jobs.member_move to-sqlite 새파일
     되돌리기: 지금 Postgres 의 줄을 모두 옛 SQLite 12번 모양의 새 파일(0600)로 내보내고 대조한다. 그 파일을 SYUNG_MEMBER_DB 자리에
     갈아 끼운 뒤 서버 코드를 되돌리면 Postgres 로 옮긴 뒤 쌓인 것(세션 · 승차권 · 위치 동의 기록 …)을 잃지 않는다. 파일이 있으면 덮지 않는다.
-실패하면 종료 코드 1 과 오류 종류만 찍는다.
+실패하면 종료 코드 1 과 오류 종류 · 미리 정한 글만 찍는다(원인 예외는 종류 이름만 — 접속 설정 값이 섞이지 않게).
 """
 from __future__ import annotations
 
@@ -37,6 +37,14 @@ def to_sqlite(config: MemberConfig, target: Path) -> list[str]:
     return [f"내보냄 — {target}(SQLite 12번 모양 · 0600) · 대조 통과", *_lines(counts)]
 
 
+def failure(error: MemberDbError | OSError) -> str:
+    """찍을 실패 글: 종류 이름과 미리 정한 글만. MemberDbError 의 글은 store 가 정한 문구(표 이름 · 판 번호뿐)이고, 원인 예외
+    (드라이버 · SQLite)는 글에 접속 설정 값이 섞일 수 있어 종류 이름만. OSError 는 시스템 글(strerror)만 — 경로 · 값은 싣지 않는다."""
+    text = str(error) if isinstance(error, MemberDbError) else (error.strerror or "")
+    cause = error.__cause__
+    return f"{type(error).__name__}" + (f": {text}" if text else "") + (f" (원인 {type(cause).__name__})" if cause else "")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="회원 DB 옮기기 리허설 · 되돌리기")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -52,10 +60,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             lines = to_sqlite(config, args.target)
     except (MemberDbError, OSError) as error:
-        # 종류와 글만(드라이버 글에 비밀번호는 없다 — 접속 문자열은 찍지 않는다)
-        cause = error.__cause__
-        detail = f" ({type(cause).__name__}: {str(cause).strip().splitlines()[0] if str(cause).strip() else ''})" if cause else ""
-        print(f"실패: {type(error).__name__}: {error}{detail}", file=sys.stderr)
+        print(f"실패: {failure(error)}", file=sys.stderr)
         return 1
     for line in lines:
         print(line)

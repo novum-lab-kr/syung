@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:   # 타입만
@@ -239,20 +239,32 @@ class DebugConfig:
         return cls(debug_dir=Path(_env("SYUNG_DEBUG_DIR", "/var/lib/subway-live/debug")))
 
 
+BAD_DATABASE_URL = "SYUNG_MEMBER_DATABASE_URL is not a postgresql:// URL with a database"   # 값은 글에 싣지 않는다(비밀번호)
+# libpq 접속 키 → 같은 뜻의 환경 변수(PostgreSQL 문서 「Environment Variables」). 여기 없는 키가 든 주소는 pg_env 가 거절한다.
+PG_ENV_NAMES = {"host": "PGHOST", "hostaddr": "PGHOSTADDR", "port": "PGPORT", "dbname": "PGDATABASE", "user": "PGUSER",
+                "password": "PGPASSWORD", "passfile": "PGPASSFILE", "options": "PGOPTIONS", "application_name": "PGAPPNAME",
+                "sslmode": "PGSSLMODE", "sslrootcert": "PGSSLROOTCERT", "sslcert": "PGSSLCERT", "sslkey": "PGSSLKEY",
+                "connect_timeout": "PGCONNECT_TIMEOUT", "target_session_attrs": "PGTARGETSESSIONATTRS"}
+
+
 def pg_env(database_url: str) -> dict[str, str]:
     """pg_dump 같은 Postgres 명령에 넘길 환경 변수: 지금 환경 + 접속 문자열을 PGHOST · PGPORT · PGUSER · PGPASSWORD · PGDATABASE 로 푼 것.
-    비밀번호를 명령 인자(ps 에 보인다)가 아니라 환경으로 넘기려고 쓴다. 접속 문자열은 postgresql://사용자:비밀번호@호스트:포트/DB 모양만."""
-    parts = urlsplit(database_url)
-    if parts.scheme not in ("postgresql", "postgres") or not parts.path.strip("/"):
-        raise ValueError("SYUNG_MEMBER_DATABASE_URL is not a postgresql:// URL with a database")   # 값은 글에 싣지 않는다(비밀번호)
+    비밀번호를 명령 인자(ps 에 보인다)가 아니라 환경으로 넘기려고 쓴다. 접속 문자열은 postgresql://… 모양만 — libpq(psycopg)로 풀어
+    서버가 붙는 DB 와 같은 곳을 고른다. 서버에서만 부른다(psycopg 가 있어야 한다)."""
+    from psycopg import ProgrammingError
+    from psycopg.conninfo import conninfo_to_dict   # 서버(회원 DB)와 같은 libpq 규칙으로 푼다(?dbname=… 이 경로를 이기는 것까지)
+
+    if urlsplit(database_url).scheme not in ("postgresql", "postgres"):
+        raise ValueError(BAD_DATABASE_URL)
+    try:
+        parsed = conninfo_to_dict(database_url)
+    except ProgrammingError:
+        raise ValueError(BAD_DATABASE_URL) from None   # 드라이버 글에 값이 섞일 수 있어 버린다
+    unknown = sorted(set(parsed) - set(PG_ENV_NAMES))
+    if not parsed.get("dbname") or unknown:   # 모르는 키를 버리면 서버와 다른 곳에 붙을 수 있다 — 아예 거절
+        raise ValueError(BAD_DATABASE_URL + (f" (unknown keys: {', '.join(unknown)})" if unknown else ""))
     env = dict(os.environ)
-    named = {"PGHOST": parts.hostname, "PGPORT": str(parts.port) if parts.port else None,
-             "PGUSER": unquote(parts.username) if parts.username else None,
-             "PGPASSWORD": unquote(parts.password) if parts.password else None,
-             "PGDATABASE": unquote(parts.path.strip("/"))}
-    env.update({key: value for key, value in named.items() if value})
-    for key, values in parse_qs(parts.query).items():   # ?sslmode=… · ?options=… 같은 덧붙임
-        env[f"PG{key.upper()}"] = values[-1]
+    env.update({PG_ENV_NAMES[key]: str(value) for key, value in parsed.items() if value is not None})
     return env
 
 

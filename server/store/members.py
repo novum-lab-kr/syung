@@ -225,11 +225,14 @@ def _import_sqlite(conn: Conn, path: Path) -> dict[str, int]:
 _T = TypeVar("_T")   # _write 가 돌려주는 것 = work 가 돌려주는 것
 
 class MemberStore:
-    def __init__(self, url: str, path: Path):
+    def __init__(self, url: str, path: Path, developer_ids: frozenset[int] = frozenset()):
         """url: Postgres 접속 문자열(config 의 SYUNG_MEMBER_DATABASE_URL — 비밀번호가 들어 있어 찍지 않는다).
-        path: 옛 SQLite 파일(config 의 SYUNG_MEMBER_DB) — 처음 옮길 원본이자 프로필 사진 폴더의 자리(config.avatar_dir — 파일 옆 avatars/)."""
+        path: 옛 SQLite 파일(config 의 SYUNG_MEMBER_DB) — 처음 옮길 원본이자 프로필 사진 폴더의 자리(config.avatar_dir — 파일 옆 avatars/).
+        developer_ids: 설정의 개발자 회원번호(SYUNG_DEVELOPER_IDS) — 있으면 옛 회원이 있다는 뜻이라 옮길 옛 파일 없이 빈 DB 로 시작하지 않는다
+        (빈 DB 의 새 가입자가 그 번호를 받아 개발자 권한까지 얻지 않게)."""
         self.url = url
         self.path = Path(path)
+        self.developer_ids = developer_ids
         self._lock = threading.Lock()
         self._ready = False
         self._last_error = ""
@@ -269,6 +272,8 @@ class MemberStore:
                 raise MemberDbError("옛 SQLite 를 이미 옮겼는데 Postgres 가 비었다 — 다시 옮기지 않는다(표지 파일)")
             if source.is_file():
                 return _import_sqlite(conn, source)
+            if self.developer_ids:   # 옛 파일 경로가 틀렸을 수 있다 — 새로 시작하려면 개발자 번호 설정을 비우고 켠다
+                raise MemberDbError("개발자 번호(SYUNG_DEVELOPER_IDS)가 있는데 옮길 옛 SQLite 가 없다 — 빈 DB 로 시작하지 않는다")
         return None
 
     def open(self) -> None:
@@ -375,6 +380,16 @@ class MemberStore:
             conn.execute("UPDATE users SET avatar=%s WHERE id=%s", (value, user_id))
             return True, row["avatar"]
         return self._write(work)
+
+    @contextmanager
+    def snapshot(self) -> Generator[tuple[str, set[str]], None, None]:
+        """한 시점(REPEATABLE READ · 읽기만 트랜잭션의 내보낸 스냅샷) → (스냅샷 이름, 그 시점에 회원이 쓰는 avatar 값). 이 안에서
+        pg_dump --snapshot=<이름> 을 돌리면 덤프와 사진 이름이 같은 시점이다(백업 — 탈퇴로 지워진 회원의 사진은 담지 않는다)."""
+        with self._session() as conn, conn.transaction():
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            row = conn.execute("SELECT pg_export_snapshot() AS name").fetchone()
+            names = {item["avatar"] for item in conn.execute("SELECT avatar FROM users WHERE avatar IS NOT NULL").fetchall()}
+            yield cast("str", cast("DictRow", row)["name"]), names
 
     def avatars_in_use(self) -> set[str]:
         """지금 회원이 쓰는 avatar 값 모두(남은 사진 파일 정리용)."""

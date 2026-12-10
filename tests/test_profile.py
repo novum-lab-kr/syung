@@ -396,6 +396,23 @@ class BackupSyncTest(unittest.TestCase):
         self.assertFalse((config.avatar_dir / ".backup").exists(), "붙잡아 둔 폴더는 남기지 않는다")
 
 
+class BackupOrphanTest(unittest.TestCase):
+    def test_a_photo_no_member_uses_is_not_backed_up(self):
+        """탈퇴 뒤 지우다 멈춰 파일만 남은 사진은 덤프와 같은 시점에 쓰는 사람이 없어 백업에 담지 않는다."""
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        base = Path(temp.name)
+        config = MemberConfig(db_file=base / "members.sqlite3", database_url=pg_helper.fresh_url(self))
+        members = MemberService(config, providers={})
+        user_id = members.store.find_or_create_user("kakao", "1", "가", NOW)[0]
+        used = members.upload_photo(user_id, webp())["avatar"]["url"].rsplit("/", 1)[1]
+        orphan = AvatarFiles(config.avatar_dir).save(jpeg(), "jpg")
+        backup_all(config, base / "backups", date(2026, 10, 27), pg_dump=pg_helper.pg_bin("pg_dump") or "pg_dump")
+        with tarfile.open(base / "backups" / "avatars-20261027.tar.gz") as tar:
+            self.assertEqual(tar.getnames(), [f"avatars/{used}"])
+        self.assertIn(orphan, AvatarFiles(config.avatar_dir).names(), "갓 남은 파일은 백업에서 빠질 뿐 정리는 ORPHAN_AGE 뒤")
+
+
 class PhotoBackupTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
