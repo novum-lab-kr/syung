@@ -245,6 +245,37 @@ class ShareTest(unittest.TestCase):
             box.service.update(box.user, body(arrived=True))
         self.assertEqual(again.exception.code, "not_found")
 
+    def test_end_kept_in_memory_when_db_fails(self):
+        """끝 기록(DB)이 실패하면 메모리에서도 지우지 않는다 — 메모리만 사라지면 서버를 다시 켤 때 되살아난다(PR #321 리뷰)."""
+        box = self.box
+        real_end = box.store.end_ride_share
+
+        def broken(id_hash: str, now: int, reason: str) -> bool:
+            raise sqlite3.OperationalError("disk I/O error")
+        box.store.end_ride_share = broken   # type: ignore[method-assign]
+        made = box.service.create(box.user, "민지", body(hold=True, leg=2, step="walk"))
+        # 폰이 도착을 알림
+        with self.assertRaises(sqlite3.OperationalError):
+            box.service.update(box.user, body(leg=2, step="walk", arrived=True))
+        self.assertEqual(box.service.count(), 1, "arrived — DB 실패면 메모리에 남는다")
+        self.assertEqual(box.service.view(made["id"])["status"], "walk", "되돌린 공유는 아직 걷는 중")
+        # 보낸 사람이 끔
+        with self.assertRaises(sqlite3.OperationalError):
+            box.service.stop(box.user)
+        self.assertEqual(box.service.count(), 1, "stop — DB 실패면 메모리에 남는다")
+        # 차례가 도착으로 끝냄
+        box.now = at(8, 30)
+        with self.assertRaises(sqlite3.OperationalError):
+            box.service.tick()
+        self.assertEqual(box.service.count(), 1, "tick — DB 실패면 메모리에 남는다")
+        self.assertEqual(box.service.view(made["id"])["status"], "arrived", "끝 기록 전에도 받는 쪽은 「도착」(지난 구간을 잘못 읽지 않는다)")
+        self.assertEqual(box.service.view(made["id"])["arrivedAt"], round(at(8, 30)))
+        box.store.end_ride_share = real_end   # type: ignore[method-assign]
+        box.now = at(8, 30, 15)
+        self.assertEqual(box.service.tick(), 1, "다음 차례에 다시 끝낸다")
+        self.assertEqual((box.service.count(), box.row(made["id"])["end_reason"]), (0, "arrived"))
+        self.assertEqual(box.service.view(made["id"])["status"], "arrived")
+
     def test_phone_arrival_flag_checked(self):
         """arrived 는 true · false 만 — false 는 지금처럼(바로 끝내지 않는다)."""
         box = self.box
