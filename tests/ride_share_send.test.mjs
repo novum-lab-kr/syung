@@ -196,6 +196,67 @@ test('붙들기 다시 — holding(true) 면 그 자리를 hold:true 로 바로 
   } finally { sender.ended(true); mock.timers.reset(); }
 });
 
+// 도착(앱 — 도착 카드): 붙들기를 풀고 그 풀기 PUT 한 번에 arrived:true(서버 PUT arrived — 받는 화면이 바로 「도착」 · 2026-12-10 노원)
+test('도착 — arrived() 면 지금 자리를 hold:false · arrived:true 로 한 번만 PUT · 다시 붙들지 않는다', async () => {
+  mock.timers.enable({ apis: ['setInterval'] });
+  const { sender, puts } = await sharingSender();
+  try {
+    sender.arrived(); await settle();
+    assert.deepEqual(puts().map(call => [call.body.leg, call.body.step, call.body.hold, call.body.arrived]), [[0, 'walk', false, true]]);
+    sender.leg(null); sender.arrived(); await settle();
+    sender.holding(true); mock.timers.tick(180_000); await settle();
+    assert.equal(puts().length, 1, '도착을 보낸 뒤엔 다시 붙들지도 · 알리지도 않는다');
+    assert.equal(sender.state.stage, 'on', '도착이면 끄지 않는다(받는 쪽 「도착했어요」)');
+  } finally { sender.ended(true); mock.timers.reset(); }
+});
+
+test('도착 — 이미 붙들기를 풀었어도(풀기 PUT 보냄) arrived:true 를 한 번 더 · 붙들기 PUT 에는 arrived 칸이 없다', async () => {
+  const { sender, puts } = await sharingSender();
+  try {
+    sender.leg({ leg: 1, step: 'wait', trainNo: null }); await settle();
+    assert.equal('arrived' in puts().at(-1).body, false, '평소 PUT 은 옛 모양 그대로');
+    sender.holding(false); await settle();
+    sender.arrived(); await settle();
+    assert.deepEqual(puts().map(call => [call.body.hold, call.body.arrived]), [[true, undefined], [false, undefined], [false, true]]);
+  } finally { sender.ended(true); }
+});
+
+test('도착 — 공유 중이 아니면 보내지 않는다 · 끝(ended) 뒤 새 공유는 다시 붙든다', async () => {
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }] });
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {} });
+  sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null }); await settle();
+  sender.arrived(); await settle();
+  assert.equal(calls.filter(call => call.method === 'PUT').length, 0);
+  sender.ended(true);
+  const { sender: next, puts } = await sharingSender();
+  try {
+    next.arrived(); await settle();
+    next.ended(true); next.holding(true);
+    next.ride(RIDE); next.leg({ leg: 0, step: 'walk', trainNo: null }); await settle();
+    next.press(); await next.start(); await settle();
+    next.leg({ leg: 1, step: 'wait', trainNo: null }); await settle();
+    assert.deepEqual(puts().at(-1).body.hold, true, '새 타고 가기는 붙든다');
+    assert.equal('arrived' in puts().at(-1).body, false);
+  } finally { next.ended(true); }
+});
+
+test('도착 — 풀기 PUT 을 보내는 중에 도착하면 끝난 뒤 arrived:true 를 한 번 더(그 사이 자리를 비워도)', async () => {
+  const expiresAt = later();
+  let open = null;
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const slow = async (url, init) => { if (init.method === 'PUT' && !open) await new Promise(done => { open = done; }); return fetch(url, init); };
+  const sender = createRideShareSend({ fetch: slow, store: fakeStore(), askLogin: () => {} });
+  try {
+    sender.ride(RIDE); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+    await settle();
+    sender.press(); await sender.start();
+    sender.holding(false);   // 풀기 PUT 이 걸림
+    sender.arrived(); sender.leg(null);
+    open(); await settle(); await settle();
+    assert.deepEqual(calls.filter(call => call.method === 'PUT').map(call => [call.body.step, call.body.hold, call.body.arrived]), [['walk', false, undefined], ['walk', false, true]]);
+  } finally { sender.ended(true); }
+});
+
 test('붙들기 — hold PUT 을 보내는 중에 풀면 끝난 뒤 hold:false 를 한 번 더(겸하지 않는다)', async () => {
   const expiresAt = later();
   let open = null;

@@ -5,6 +5,7 @@
 //  - 공유 중이면 1분마다 같은 자리도 다시 PUT(본문 hold:true — 그동안 서버는 시각으로 앞서 가지 않는다 · 끊기면 3분 뒤 지금처럼)
 //  - holding(false)(앱이 잠금 중 판정으로 — 웹은 부르지 않는다): 1분 알림을 멈추고 지금 자리를 hold:false 로 한 번만 PUT 한 뒤 더 안 보낸다
 //    (hold 없는 PUT 은 서버가 장부 줄을 새로 만들어 구간 시각을 다시 센다 — 되풀이하면 시각으로 못 넘긴다) · holding(true) 면 그 자리 hold PUT + 1분 알림 다시
+//  - arrived()(앱 — 도착 카드): 붙들기를 풀고 그 풀기 PUT 한 번에 arrived:true(서버가 바로 「도착」) — 그 뒤로는 다시 붙들지도 보내지도 않는다(끝 ended 가 되돌린다)
 //  - 남은 공유는 같은 타고 가기(새로고침 · 탭 다시 열기 — 시작 시각 startedMs 가 같음)일 때만 이어 간다. 다른 타고 가기 · 기록 없음이면 DELETE 로 끄고 꺼짐에서 시작(묻는 창 없음)
 //  - 서버가 끝냈으면(PUT 404 · 만료) 조용히 꺼짐 · 카드에서 타고 가기를 끝내면 DELETE · 도착이면 지우지 않는다(받는 쪽이 「도착했어요」를 30분 본다)
 import { tr } from '../i18n/index.mts';
@@ -40,6 +41,8 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   let holdTimer:ReturnType<typeof setInterval> | undefined;   // 공유 중 1분마다 같은 자리 다시 알림
   // 붙들기(holding — 기본 true) · 풀기 PUT 차례(due: 보낼 것 · sent: 보냈으니 더 안 보냄 · none: 붙드는 중)
   let holdOn = true, release:'none' | 'due' | 'sent' = 'none';
+  // 도착 알림 차례(none · due: 다음 풀기 PUT 에 arrived:true · sent: 서버가 받음) · 알릴 자리(앱이 도착 뒤 자리를 비워도 그 자리로 보낸다)
+  let arrival:'none' | 'due' | 'sent' = 'none', arrivalSpot:RideLegState | null = null, sendingArrived = false;
   // 공유를 만들고 · 끄는 요청 줄(POST · DELETE) — 하나씩 차례로. 새 POST 는 앞선 POST 의 답 · 그 뒤 정리 DELETE · 앞선 끄기가 다 끝난 뒤에만 나간다
   //  (늦게 닿은 DELETE 나 늦게 온 옛 POST 의 정리가 방금 만든 공유를 끄지 않게)
   let queue:Promise<unknown> = Promise.resolve();
@@ -100,17 +103,19 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   //  remind: 1분 알림 · 붙들기 다시(같은 자리여도 보낸다) — 보내는 중이면 그 요청이 알림을 겸한다
   //  붙들기를 풀었으면(holdOn false) 풀기 PUT 한 번(release due)만 보내고 그 뒤로는 자리가 바뀌어도 안 보낸다
   async function sync(remind = false) {
-    if (state.stage !== 'on' || !ride || !spot) return;
-    if (!holdOn && release === 'sent') return;
-    const key = shareSpotKey(spot), legs = ride.plan.legs, releasing = !holdOn;
+    const at = spot ?? (arrival === 'due' ? arrivalSpot : null);
+    if (state.stage !== 'on' || !ride || !at) return;
+    if (!holdOn && release === 'sent' && arrival !== 'due') return;   // 풀었으면 더 안 보낸다 — 도착을 아직 못 실었으면 한 번 더
+    const key = shareSpotKey(at), legs = ride.plan.legs, releasing = !holdOn, arriving = arrival === 'due';
     if (!remind && !releasing && key === sentKey && legs === sentLegs) return;
-    if (sending) { if (!remind || sendingHold === releasing) again = true; return; }   // 보내는 중인 PUT 의 hold 가 지금과 다르면 겸할 수 없다 — 끝난 뒤 한 번 더
-    sending = true; sendingHold = !releasing; sentKey = key; sentLegs = legs;
-    const answer = await call('PUT', shareBody(ride, spot, !releasing));
+    // 보내는 중인 PUT 의 hold 가 지금과 다르거나 · 도착을 실어야 하는데 안 실었으면 겸할 수 없다 — 끝난 뒤 한 번 더
+    if (sending) { if (!remind || sendingHold === releasing || (arriving && !sendingArrived)) again = true; return; }
+    sending = true; sendingHold = !releasing; sendingArrived = arriving; sentKey = key; sentLegs = legs;
+    const answer = await call('PUT', shareBody(ride, at, !releasing, arriving));
     sending = false;
     if (answer.status === 404 || answer.status === 401) { turnOff(); set({ open: false }); return; }   // 서버가 끝냈다(만료 · 도착 · 바꿔 낌) · 로그아웃
-    if (answer.status !== 200) { sentKey = ''; sentLegs = null; }   // 다음 바뀜 때 다시(풀기도 due 그대로)
-    else if (releasing && !holdOn) release = 'sent';
+    if (answer.status !== 200) { sentKey = ''; sentLegs = null; }   // 다음 바뀜 때 다시(풀기 · 도착도 due 그대로)
+    else if (releasing && !holdOn) { release = 'sent'; if (arriving && arrival === 'due') arrival = 'sent'; }
     if (again) { again = false; void sync(sendingHold !== holdOn); }   // 붙들기가 바뀌었으면 같은 자리여도
   }
 
@@ -128,7 +133,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     },
     // 붙들기(앱 — 잠금 중 판정: 탈 역에서 멀어지면 false · 다시 붙들면 true · 웹은 부르지 않아 늘 true)
     holding(on:boolean) {
-      if (on === holdOn) return;
+      if (on === holdOn || (on && arrival !== 'none')) return;   // 도착을 알렸으면(알리는 중이어도) 다시 붙들지 않는다 — 끝(ended)까지
       holdOn = on;
       clearInterval(holdTimer); holdTimer = undefined;
       if (on) {
@@ -138,6 +143,14 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
         release = 'due';
         void sync(true);   // 지금 자리를 hold:false 로 한 번(공유 중이 아니면 보내지 않는다)
       }
+    },
+    // 도착(앱 — 도착 카드 · 숨은 채 도착한 done 카드도): 붙들기를 풀고 지금 자리를 hold:false · arrived:true 로 한 번(이미 풀었어도).
+    //  공유 중이 아니면 아무것도 안 한다 · 한 타고 가기에 한 번(ended 가 되돌린다)
+    arrived() {
+      if (state.stage !== 'on' || arrival !== 'none' || !spot) return;
+      arrival = 'due'; arrivalSpot = spot; holdOn = false; release = 'due';
+      clearInterval(holdTimer); holdTimer = undefined;
+      void sync(true);
     },
     // 지금 자리(ui/ride_along legState — 그릴 때마다 · 끝나면 null)
     leg(next:RideLegState | null) {
@@ -149,7 +162,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     // 카드에서 타고 가기를 끝냄(ui/ride_along ended) · 「다른 길 찾기」로 멈춤(본체 detour) · 로그아웃: 도착이 아니면 서버 공유도 끈다
     ended(arrived:boolean) {
       if (state.stage === 'on' && !arrived) drop();
-      ride = null; spot = null; reopen = false;
+      ride = null; spot = null; reopen = false; arrival = 'none'; arrivalSpot = null;
       turnOff();
       set({ shown: false, open: false, note: null, route: null, login: false });
     },
