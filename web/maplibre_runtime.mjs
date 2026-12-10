@@ -7,7 +7,7 @@ import "./lib/time-wheel.mjs";
 import "./lib/ride-along.mjs";
 import "./lib/course.mjs";
 import { createCrowdLayer } from "./map/crowd.mjs";
-import { createMapPick, createMapPress } from "./ui/map_press.mjs";
+import { createMapPick, createMapPress, createPinFollow } from "./ui/map_press.mjs";
 import { initJourney } from "./lib/journey-ui.mjs";
 import { createElement as k, render as K } from "./npm/preact/dist/preact.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
@@ -2579,6 +2579,34 @@ map.on("load", () => {
 		showCrowdTip(null);
 		mapPress?.press(e.point, e.lngLat);
 	});
+	{
+		const pinFollow = createPinFollow({
+			shown: () => journey.pointShown(),
+			project: (at) => map.project([at.lng, at.lat]),
+			unproject: (point) => {
+				const at = map.unproject(point);
+				return {
+					lat: at.lat,
+					lng: at.lng
+				};
+			},
+			mark: (at) => {
+				placeMarker = [at.lng, at.lat];
+			},
+			settle: (at) => journey.movePoint(at.lat, at.lng),
+			hold: (on) => journey.holdPoint(on)
+		});
+		let wheelAt = -Infinity;
+		map.getCanvasContainer().addEventListener("wheel", () => {
+			wheelAt = performance.now();
+		}, {
+			passive: true,
+			capture: true
+		});
+		map.on("movestart", (e) => pinFollow.start(!!e.originalEvent || performance.now() - wheelAt < 250));
+		map.on("move", () => pinFollow.move());
+		map.on("moveend", () => pinFollow.end());
+	}
 	eventLayer = createEventLayer({
 		map,
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, withLang(init)),

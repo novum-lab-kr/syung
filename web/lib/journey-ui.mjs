@@ -494,7 +494,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		const mine = {
 			hit,
 			place: reversePlace(at.lat, at.lng),
-			going: false
+			going: null
 		};
 		point = mine;
 		view.picked = hit;
@@ -511,12 +511,38 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		const mine = point;
 		if (!mine || mine.hit !== hit) return false;
 		if (mine.going) return true;
-		mine.going = true;
+		mine.going = which;
 		mine.place.then((place) => {
-			mine.going = false;
+			if (held) return;
+			mine.going = null;
 			if (view.picked === hit && view.stage === "picked") chooseEnd(which, place);
 		});
 		return true;
+	}
+	let held = false;
+	function holdPoint(on) {
+		held = on;
+	}
+	function pointShown() {
+		return point && mounted && view.stage === "picked" && view.picked === point.hit ? {
+			lat: point.hit.lat,
+			lng: point.hit.lng
+		} : null;
+	}
+	function movePoint(lat, lng) {
+		const was = point;
+		if (!was || !pointShown()) return;
+		const going = was.going;
+		was.going = null;
+		if (was.hit.lat.toFixed(5) === lat.toFixed(5) && was.hit.lng.toFixed(5) === lng.toFixed(5)) {
+			if (going) pointEnd(going, was.hit);
+			return;
+		}
+		showPoint({
+			lat,
+			lng
+		});
+		if (going && point) pointEnd(going, point.hit);
 	}
 	function pickPoint(lat, lng) {
 		last = null;
@@ -1255,6 +1281,9 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		open,
 		openWith,
 		pickPoint,
+		pointShown,
+		holdPoint,
+		movePoint,
 		back,
 		sheetClosed,
 		sheetReplaced,

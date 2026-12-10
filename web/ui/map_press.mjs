@@ -37,6 +37,34 @@ function createMapPress({ blockers, app, choose }) {
 		return true;
 	} };
 }
+function createPinFollow({ shown, project, unproject, mark, settle, hold }) {
+	let pinned = null;
+	return {
+		start(byHand) {
+			const at = byHand ? shown() : null;
+			if (at && !pinned) {
+				pinned = project(at);
+				hold(true);
+			}
+		},
+		move() {
+			if (!pinned) return;
+			if (!shown()) {
+				pinned = null;
+				hold(false);
+				return;
+			}
+			mark(unproject(pinned));
+		},
+		end() {
+			if (!pinned) return;
+			const at = unproject(pinned);
+			pinned = null;
+			hold(false);
+			if (shown()) settle(at);
+		}
+	};
+}
 function createMapPick({ center, pin, tuck, draw }) {
 	let on = null;
 	const paint = () => {
@@ -85,4 +113,4 @@ function createMapPick({ center, pin, tuck, draw }) {
 		}
 	};
 }
-export { REVERSE_WAIT_MS, createMapPick, createMapPress, placeFromReverse, reversePlace };
+export { REVERSE_WAIT_MS, createMapPick, createMapPress, createPinFollow, placeFromReverse, reversePlace };
