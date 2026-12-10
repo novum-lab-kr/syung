@@ -254,13 +254,13 @@ function sliceBetween(source, start, end) {
   assert.ok(from >= 0 && to > from, `표지를 찾지 못했다: ${start}`);
   return source.slice(from, to + end.length);
 }
-const emptyTapSource = sliceBetween(runtimeSource, "map.on('click',e=>{showCrowdTip(null);if(rider.ride||mapPick.active)return;", 'showCrowdTip({view,lngLat:e.lngLat})}});');
+const emptyTapSource = sliceBetween(runtimeSource, "map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;", 'showCrowdTip({view,lngLat:e.lngLat})}});');
 const appModeGetter = sliceBetween(runtimeSource, 'get appMode(){', '}');
 const sheetBusySource = sliceBetween(sheetSource, 'function sheetBusy()', '\n');
-function tapEmptyMap({picking = false, app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = []}) {
+function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = []}) {
   const closed = [];
   const context = vm.createContext({
-    appBridge: app ? {} : null, mapPick: {active: picking}, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
+    appBridge: app ? {} : null, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
     busLayer: {selection, followView: () => followView, selectAt: () => false},
     rider: {ride: null}, map: {on: (_name, handler) => { context.tap = handler; }, queryRenderedFeatures: () => []},
     openEvent: () => false,   // 문화행사 층(꺼짐 — 누른 행사 없음)
@@ -656,18 +656,12 @@ test('다리 mapLongPress: ready 뒤에만 · 누른 자리 그대로', () => {
   assert.match(runtimeSource, /createMapPress\(\{[^\n]*app:appBridge,/);
 });
 
-test('지도 누름: 「지도에서 고르기」 중이면 아무것도 안 한다(시트 · 고르기 그대로)', () => {
-  assert.equal(tapEmptyMap({picking: true, hidden: false}), false);
-  assert.equal(tapEmptyMap({hidden: false}), true);
-});
-
 // 앱 「지도에서 고르기」(centerPin 켜짐) 중 길게 누름은 mapLongPress 를 보내지 않는다 — 보내면 앱 시트가 고른 장소 시트로 바뀌어 고르던 단계가 사라진다(PR #322 리뷰)
-test('지도 길게 누름: 가운데 핀(앱 · 웹 지도에서 고르기) · 타는 중이면 막는다', () => {
+test('지도 길게 누름: 가운데 핀(앱 지도에서 고르기) · 타는 중이면 막는다', () => {
   const busySource = sliceBetween(runtimeSource, 'busy:()=>', ',hitAt');
-  const busy = state => vm.runInNewContext(busySource.slice('busy:()=>'.length, -',hitAt'.length), {rider: {ride: null}, rideAlong: {active: false}, mapPick: {active: false}, centerPin: false, ...state});
+  const busy = state => vm.runInNewContext(busySource.slice('busy:()=>'.length, -',hitAt'.length), {rider: {ride: null}, rideAlong: {active: false}, centerPin: false, ...state});
   assert.equal(busy({}), false);
   assert.equal(busy({centerPin: true}), true, '앱이 centerPin 을 켠 채(고르는 중)');
-  assert.equal(busy({mapPick: {active: true}}), true);
   assert.equal(!!busy({rider: {ride: {}}}), true);
   assert.equal(busy({rideAlong: {active: true}}), true);
 });

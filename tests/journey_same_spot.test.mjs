@@ -10,21 +10,21 @@ const START = {name: '강남역', lat: 37.4979, lng: 127.0276};
 
 function setup() {
   const views = [], asked = [];
-  let confirm = null;
+  let center = {lat: 37.5, lng: 127};
   globalThis.fetch = async url => {
     asked.push(String(url));
     if (String(url).includes('/api/place/reverse')) return new Response(JSON.stringify({address: '서울 강남구 강남대로 396', kind: 'road'}), {status: 200, headers: {'Content-Type': 'application/json'}});
     return new Promise(() => {});   // 경로 찾기는 대답하지 않는다(불렀는지만 본다)
   };
   const journey = initJourney({
-    openSheetView: draw => { draw({}); }, closeSheet() {}, map: {getCenter: () => ({lat: 37.5, lng: 127}), getZoom: () => 15, flyTo() {}, on() {}},
+    openSheetView: draw => { draw({}); }, closeSheet() {}, map: {getCenter: () => center, getZoom: () => 15, flyTo() {}, on() {}},
     colors: {}, myLocation: () => null, locate: async () => false, button: {addEventListener() {}},
     showRoute() {}, clearRoute() {}, drawJourney: (_body, view, actions) => { views.push({view, actions}); }, clearJourney() {},
-    stations: [], showStation() {}, setPlaceMarker() {}, pickOnMap: given => { confirm = given; },
+    stations: [], showStation() {}, setPlaceMarker() {}, pickOnMap: true,
   });
   const now = () => views.at(-1);
   const routeAsked = () => asked.filter(url => !url.includes('/api/place/reverse')).length;
-  return {journey, now, routeAsked, confirm: at => confirm(at)};
+  return {journey, now, routeAsked, centerAt: at => { center = at; }};
 }
 
 test('반대쪽 목록에서 정해진 쪽과 같은 자리 → 칸을 채우지 않고 안내만 · 다른 자리면 바로 길찾기', () => {
@@ -40,14 +40,84 @@ test('반대쪽 목록에서 정해진 쪽과 같은 자리 → 칸을 채우지
   assert.equal(routeAsked() > 0, true, '다른 자리면 경로를 찾는다');
 });
 
-test('지도에서 고르기도 같은 자리면 안내만', async () => {
-  const {journey, now, routeAsked, confirm} = setup();
+// 「지도에서 고르기」(2026-12-10 사용자 「우클릭한 것처럼」): 지도 가운데로 길게 누름과 같은 「고른 장소」 시트 · 연 칸의 단추 하나만 · ‹ 는 그 검색으로
+test('지도에서 고르기: 가운데로 고른 장소 시트 · 출발이 정해졌으면 「여기로 도착」 하나 · 같은 자리면 안내만', async () => {
+  const {journey, now, routeAsked, centerAt} = setup();
   journey.openWith('from', START);
+  centerAt({lat: START.lat, lng: START.lng});
   now().actions.mapPick();
-  await confirm({lat: START.lat, lng: START.lng});
+  assert.equal(now().view.stage, 'picked');
+  assert.equal(now().view.pickedOnly, 'to');
+  assert.equal(now().view.canBack, true, '앞 검색이 있어 ‹');
+  assert.deepEqual(journey.pointShown(), {lat: START.lat, lng: START.lng}, '끌면 핀 고정 · 멈추면 주소 다시(본체 createPinFollow)');
+  now().actions.end('to');
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(now().view.notice, '출발과 도착이 같아요');
   assert.equal(now().view.stage, 'search');
+  assert.equal(now().view.search.fixed?.which, 'from');
   assert.equal(routeAsked(), 0);
+});
+
+test('지도에서 고르기: 다른 자리면 연 칸(도착)에 넣어 바로 길찾기 · ‹ 는 출발이 정해진 그 검색으로', async () => {
+  const {journey, now, routeAsked, centerAt} = setup();
+  journey.openWith('from', START);
+  centerAt({lat: 37.51, lng: 127.01});
+  now().actions.mapPick();
+  now().actions.leave();   // ‹
+  assert.equal(now().view.stage, 'search');
+  assert.equal(now().view.search.fixed?.which, 'from');
+  now().actions.mapPick();
+  now().actions.end('to');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(now().view.stage, 'route');
+  assert.equal(now().view.summary.to, '서울 강남구 강남대로 396');
+  assert.equal(routeAsked() > 0, true);
+});
+
+test('지도에서 고르기: 첫 검색(아무 칸도 안 정함)이면 출발 · 도착 둘 다(계획서 D3) · ‹', () => {
+  const {journey, now} = setup();
+  journey.open();
+  now().actions.mapPick();
+  assert.equal(now().view.stage, 'picked');
+  assert.equal(now().view.pickedOnly, null);
+  assert.equal(now().view.canBack, true);
+});
+
+// 길게 누름 · 오른쪽 클릭으로 연 고른 장소(2026-12-10 사용자 「바로 닫는 게 없고 뒤로가기가 있네」): 앞 단계가 없어 ‹ 대신 닫기 · 뒤로(Esc · 브라우저)도 닫는다
+test('길게 누름으로 연 고른 장소는 ‹ 대신 닫기 · 주소를 다시 찾아도 · 출발로 넘어갔다 돌아와도', async () => {
+  const {journey, now} = setup();
+  journey.pickPoint(37.5, 127);
+  assert.equal(now().view.canBack, false);
+  assert.equal(now().view.pickedOnly, null);
+  journey.movePoint(37.51, 127.01);
+  assert.equal(now().view.canBack, false, '멈춘 자리로 다시 찾아도 닫기');
+  assert.equal(journey.back(), false, '뒤로는 닫기로(시트가 닫는다)');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  now().actions.end('from');   // 내 위치 없음 → 도착 검색
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(now().view.stage, 'search');
+  assert.equal(now().view.canBack, true);
+  now().actions.leave();
+  assert.equal(now().view.stage, 'picked', '‹ 로 고른 장소로 돌아온다');
+  assert.equal(now().view.canBack, false, '돌아와도 닫기');
+});
+
+// 길게 누름 → 「여기서 출발」 → 도착 검색의 「지도에서 고르기」 → ‹ → ‹(PR 리뷰 재현): 처음 고른 자리로 돌아오면 그 자리(닫기 · 핀 따라가기)도 되살린다
+test('길게 누름 → 출발 → 지도에서 고르기 → ‹ ‹ 로 돌아온 고른 장소도 닫기 · 핀 따라가기 그대로', async () => {
+  const {journey, now, centerAt} = setup();
+  journey.pickPoint(37.5, 127);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  now().actions.end('from');   // 내 위치 없음 → 도착 검색
+  await new Promise(resolve => setTimeout(resolve, 0));
+  centerAt({lat: 37.51, lng: 127.01});
+  now().actions.mapPick();
+  assert.equal(now().view.pickedOnly, 'to');
+  now().actions.leave();
+  assert.equal(now().view.stage, 'search', '‹ 는 도착 검색으로');
+  now().actions.leave();
+  assert.equal(now().view.stage, 'picked', '‹ 로 처음 고른 장소로');
+  assert.equal(now().view.canBack, false, '돌아와도 닫기');
+  assert.deepEqual(journey.pointShown(), {lat: 37.5, lng: 127}, '끌면 핀이 따라가는 자리도 처음 그 자리');
 });
 
 // 「고른 장소」 시트 중 지도를 움직여 멈춤(web/lib/journey-ui.mts movePoint — 2026-12-10 사용자): 핀 아래 새 자리로 다시 「주소 찾는 중…」 → 주소 · 단추는 마지막 자리로
