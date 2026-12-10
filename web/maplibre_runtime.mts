@@ -52,7 +52,7 @@ import {createLiveFeed} from './trains/live_feed.mts';   // 실시간 열차 받
 import {trainLayerClass,buildingDepthClass} from './trains/draw.mts';   // 열차 그리기 · 건물 깊이
 import {createCrowdLayer,type CrowdNowView} from './map/crowd.mts';import {drawCrowdTip} from './components/crowd_line.tsx';   // 서울 실시간 혼잡도 층(약간 붐빔 · 붐빔만 칠함)과 글 한 줄 조각 — 같은 단계에서 요청
 import {createEventLayer,eventModalView,eventTapInfo,eventRows,eventRowView,eventKindCounts,EVENT_KINDS,type DayEvent,type EventKind} from './map/events.mts';import {drawEventModal,clearEventModal} from './components/event_modal.tsx';import 'preact/hooks';import './lib/course.mts';import {drawEventList,clearEventList,EventKinds,type EventListState,type EventKindTab} from './components/event_list.tsx';import {EventButtons} from './components/map_controls.tsx';import {h as viewNode,render as renderView} from 'preact';   // 문화행사 층(설정 「지도에 보기」 · 지도 위 단추 · 기본 꺼짐)과 행사 자세히 보기 모달 · 오늘 행사 목록 — 그것들이 부르는 셈 · 부품도 같은 단계에서 요청
-import {createMapPick,createMapPress} from './ui/map_press.mts';import {drawPickBar} from './components/map_pick_bar.tsx';   // 지도 길게 누름 · 오른쪽 클릭 · 「지도에서 고르기」(고르기 · 주소)와 확인 막대 조각 — 같은 단계에서 요청
+import {createMapPick,createMapPress,createPinFollow} from './ui/map_press.mts';import {drawPickBar} from './components/map_pick_bar.tsx';   // 지도 길게 누름 · 오른쪽 클릭 · 「지도에서 고르기」(고르기 · 주소)와 확인 막대 조각 — 같은 단계에서 요청
 import {createBusLayer} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
 import {registerBusLook} from './bus/mesh.mts';   // 버스 모양 등록(조선 가마)
 import {AvatarRenderer,createMyMotion,registerAvatar,avatarScale,AVATAR_MINZOOM} from './map/avatar.mts';   // 내 위치 캐릭터(줌 15 부터 점 대신)
@@ -894,6 +894,11 @@ map.on('load',()=>{
   // 역 · 역 이름표 · 열차 · 행사 · 버스 · 정류장 위와 타는 중 · 타고 가기 중엔 안 뜬다. 앱 지도 모드는 창 없이 앱에 mapLongPress
   mapPress=createMapPress({blockers:{busy:()=>!!rider.ride||rideAlong.active||mapPick.active||centerPin,hitAt:(point:Point)=>map.queryRenderedFeatures(point,{layers:['stations','stations-casing']}).length>0||!!signStation(point)||!!pickTrain(point)||!!eventLayer?.pickAt(point)||!!busLayer?.hasAt(point)},app:appBridge,choose:at=>journey.pickPoint(at.lat,at.lng)});
   map.on('contextmenu',e=>{showCrowdTip(null);mapPress?.press(e.point,e.lngLat)});
+  // 「고른 장소」 시트가 지도에서 고른 자리를 보이는 동안 손으로 지도를 움직이면 핀은 화면 그 자리에 고정 · 멈출 때마다 핀 아래 주소를 다시(ui/map_press.mts createPinFollow).
+  // 손 움직임만: originalEvent(끌기 · 두 손가락 · 관성 이동까지 붙는다) — 휠 확대는 MapLibre 가 안 붙여 방금 지도에 휠을 굴렸는지로 본다(2026-12-10 실제 화면 확인) · 마커는 move 에서 옮겨 같은 프레임의 render 가 그린다
+  {const pinFollow=createPinFollow({shown:()=>journey.pointShown(),project:at=>map.project([at.lng,at.lat]),unproject:(point:Point)=>{const at=map.unproject(point);return {lat:at.lat,lng:at.lng}},mark:at=>{placeMarker=[at.lng,at.lat]},settle:at=>journey.movePoint(at.lat,at.lng),hold:on=>journey.holdPoint(on)});
+    let wheelAt=-Infinity;map.getCanvasContainer().addEventListener('wheel',()=>{wheelAt=performance.now()},{passive:true,capture:true});
+    map.on('movestart',e=>pinFollow.start(!!e.originalEvent||performance.now()-wheelAt<250));map.on('move',()=>pinFollow.move());map.on('moveend',()=>pinFollow.end())}
   // 문화행사 층: 역 이름표 밑 · 켜져 있을 때만 받는다(설정에서 켠 이 기기 값 그대로)
   eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),theme:effectiveTheme(),onLoad:()=>drawEventKinds()});eventLayer.setEnabled(eventsOn);
   // 지도 위 문화행사 단추 하나: 내 위치 단추 묶음 안(같은 테두리 · 그림자 · 사이 구분선 — 옛 + − 처럼 한 덩어리 · 2026-11-29 사용자 결정) 아래칸. 누르면 지도 행사 점 켜기 ↔ 끄기만(목록은 안 엶 — pressEvents)

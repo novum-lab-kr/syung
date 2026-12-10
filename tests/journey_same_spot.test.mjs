@@ -49,3 +49,76 @@ test('지도에서 고르기도 같은 자리면 안내만', async () => {
   assert.equal(now().view.stage, 'search');
   assert.equal(routeAsked(), 0);
 });
+
+// 「고른 장소」 시트 중 지도를 움직여 멈춤(web/lib/journey-ui.mts movePoint — 2026-12-10 사용자): 핀 아래 새 자리로 다시 「주소 찾는 중…」 → 주소 · 단추는 마지막 자리로
+test('고른 장소 시트 중 지도가 멈추면 새 자리 주소를 다시 · 같은 자리면 다시 안 묻는다', async () => {
+  const {journey, now} = setup();
+  journey.pickPoint(37.5, 127);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(now().view.picked.name, '서울 강남구 강남대로 396');
+  assert.deepEqual(journey.pointShown(), {lat: 37.5, lng: 127});
+  journey.movePoint(37.500001, 127.000001);   // 소수 5자리에서 그대로
+  assert.equal(now().view.picked.name, '서울 강남구 강남대로 396');
+  journey.movePoint(37.51, 127.01);
+  assert.equal(now().view.picked.name, '주소 찾는 중…');
+  assert.deepEqual([now().view.picked.lat, now().view.picked.lng], [37.51, 127.01]);
+  assert.deepEqual(journey.pointShown(), {lat: 37.51, lng: 127.01});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(now().view.picked.name, '서울 강남구 강남대로 396');
+});
+
+test('주소를 기다리며 「여기로 도착」을 누른 뒤 지도를 움직이면 마지막 자리로 넣는다 · 시트가 다른 것을 보이면 안 따른다', async () => {
+  const {journey, now} = setup();
+  const reverseAt = [];
+  const reply = [];
+  globalThis.fetch = async url => {
+    if (!String(url).includes('/api/place/reverse')) return new Promise(() => {});
+    reverseAt.push(String(url));
+    return new Promise(resolve => reply.push(() => resolve(new Response(JSON.stringify({address: `주소 ${reply.length}`, kind: 'road'}), {status: 200}))));
+  };
+  journey.pickPoint(37.5, 127);
+  now().actions.end('to');   // 주소 기다림
+  journey.movePoint(37.52, 127.02);
+  assert.equal(reverseAt.length, 2);
+  reply[0]();   // 앞 자리의 늦은 대답은 버린다
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(now().view.stage, 'picked');
+  assert.equal(now().view.picked.name, '주소 찾는 중…');
+  reply[1]();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.notEqual(now().view.stage, 'picked', '새 자리 주소가 오면 도착으로 넣고 넘어간다');
+  assert.equal(journey.pointShown(), null);
+  journey.movePoint(37.6, 127.1);
+  assert.equal(reverseAt.length, 2, '고른 장소 시트가 아니면 다시 묻지 않는다');
+});
+
+test('「여기서 출발」을 누르고 지도를 끄는 중에 앞 자리 주소가 와도 넣지 않고 멈춘 자리로 · 같은 자리에 멈추면 그 주소로 바로', async () => {
+  const {journey, now} = setup();
+  const reply = [];
+  globalThis.fetch = async url => {
+    if (!String(url).includes('/api/place/reverse')) return new Promise(() => {});
+    return new Promise(resolve => reply.push(() => resolve(new Response(JSON.stringify({address: `주소 ${reply.length}`, kind: 'road'}), {status: 200}))));
+  };
+  journey.pickPoint(37.5, 127);
+  now().actions.end('from');
+  journey.holdPoint(true);   // 손으로 끄는 중
+  reply[0]();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(now().view.stage, 'picked', '끄는 동안은 앞 자리로 넣지 않는다');
+  journey.holdPoint(false); journey.movePoint(37.53, 127.03);
+  assert.equal(now().view.picked.name, '주소 찾는 중…');
+  reply[1]();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.notEqual(now().view.stage, 'picked', '멈춘 자리 주소로 넣는다');
+
+  const again = setup();
+  globalThis.fetch = async url => String(url).includes('/api/place/reverse') ? new Response(JSON.stringify({address: '그 자리', kind: 'road'}), {status: 200}) : new Promise(() => {});
+  again.journey.pickPoint(37.5, 127);
+  again.now().actions.end('from');
+  again.journey.holdPoint(true);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(again.now().view.stage, 'picked');
+  again.journey.holdPoint(false); again.journey.movePoint(37.5, 127);   // 거의 안 움직이고 멈춤
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.notEqual(again.now().view.stage, 'picked', '같은 자리면 다시 묻지 않고 그 주소로 넣는다');
+});

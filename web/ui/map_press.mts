@@ -1,6 +1,7 @@
 // 지도 빈 자리 길게 누르기(손가락 약 0.5초 · PC 는 오른쪽 클릭) · 길찾기 「지도에서 고르기」 → 길찾기 「고른 장소」 시트(그 자리 주소 · 여기서 출발 · 여기로 도착)
 // 누름 알아보기는 MapLibre 가 한다: 한 손가락 0.5초(움직이면 · 두 손가락이면 취소)와 오른쪽 클릭을 지도 'contextmenu' 로 낸다(web/vendor/maplibre-gl.mjs).
 // 주소는 서버 GET /api/place/reverse(server/routes/journey.py reverse) — 주소가 없거나(바다 · 나라 밖) 실패 · 늦으면 「지도에서 고른 곳」으로 내려앉고 길찾기는 좌표 그대로.
+// 시트가 떠 있는 동안 지도를 손으로 움직이면 핀은 화면에 고정 · 멈출 때마다 핀 아래 주소를 다시 찾는다(createPinFollow).
 // 이 파일은 고르기 · 받기만 한다(시트는 lib/journey-ui.mts · 확인 막대 그림은 components/map_pick_bar.tsx — 본체가 같은 단계에서 요청해 넘긴다). 계획서 plans/feature/20261210-슝-지도-길게-눌러-출발-도착.md
 import { tr, withLang } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';
@@ -48,6 +49,39 @@ export function createMapPress<P extends Spot>({ blockers, app, choose }:MapPres
       if (blockers.busy() || blockers.hitAt(point)) return false;
       if (app) app.mapLongPress(lngLat.lat, lngLat.lng); else choose({ lng:lngLat.lng, lat:lngLat.lat });
       return true;
+    },
+  };
+}
+
+// 「고른 장소」 시트가 지도에서 고른 자리를 보이는 동안 손으로 지도를 움직이면(끌기 · 확대 · 돌리기 · 관성까지): 핀은 화면 그 자리에 멈춰 있고 지도만 밑에서 움직인다 →
+// 멈출 때마다 핀 아래 새 자리로 settle(journey 가 주소를 다시 찾는다 — 2026-12-10 사용자 「찍어둔 위치는 고정하고 멈출 때마다 위치를 다시 찾아줘」).
+// 손이 아닌 움직임(시트 여백 · 경로 맞추기 같은 코드 이동 — MapLibre 이벤트에 originalEvent 가 없다)은 핀이 지도와 같이 간다(지금 그대로)
+type LatLng = { lat:number; lng:number };
+export interface PinFollowDeps<P extends Spot> {
+  shown():LatLng | null;   // 지금 시트가 보이는 지도에서 고른 자리(없으면 따라가지 않는다)
+  project(at:LatLng):P; unproject(point:P):LatLng;
+  mark(at:LatLng):void;   // 마커만 옮기기(지도가 이어서 그린다)
+  settle(at:LatLng):void;   // 멈춘 자리
+  hold(on:boolean):void;   // 손으로 움직이는 동안 켜짐(journey 가 기다리던 출발 · 도착 넣기를 멈춘 자리까지 미룬다)
+}
+export function createPinFollow<P extends Spot>({ shown, project, unproject, mark, settle, hold }:PinFollowDeps<P>) {
+  let pinned:P | null = null;   // 손으로 움직이는 동안 핀이 머무는 화면 자리
+  return {
+    start(byHand:boolean) {
+      const at = byHand ? shown() : null;
+      if (at && !pinned) { pinned = project(at); hold(true); }
+    },
+    move() {
+      if (!pinned) return;
+      if (!shown()) { pinned = null; hold(false); return; }   // 그새 시트가 다른 것을 보인다
+      mark(unproject(pinned));
+    },
+    end() {
+      if (!pinned) return;
+      const at = unproject(pinned);
+      pinned = null;
+      hold(false);
+      if (shown()) settle(at);
     },
   };
 }
