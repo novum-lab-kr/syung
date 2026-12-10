@@ -74,7 +74,32 @@ export function registerExitLayers({map,exitsReady,exitFeatures,EXIT_MINZOOM}:{m
   exitsReady.then(()=>map.getSource<GeoJSONSource>('exits')!.setData({type:'FeatureCollection',features:exitFeatures()}));
 }
 
-export const BASEMAP_LAYERS=['bm-landcover','bm-park','bm-water','bm-bld','bm-bld3d','bm-road-alley-case','bm-road-alley','bm-road-minor-case','bm-road-minor','bm-road-major','bm-rail','bm-label-water','bm-label-park','bm-label-road','bm-label-poi','bm-label-place'];
+// 가게 · 건물 이름표의 종류(바탕 지도 poi 층 class — OpenMapTiles 꼴): 카페 · 음식 · 가게 · 그 밖(은행 · 회사 · 숙소 · 병원 …)
+const POI_KIND:Expr=['match',['get','class'],
+  ['cafe','bakery','ice_cream'],'cafe',
+  ['restaurant','fast_food','bar','beer'],'food',
+  ['shop','grocery','clothing_store','convenience','butcher','alcohol_shop','hairdresser','jewelry','furniture','florist','hardware','mobile_phone','music','optician','shoe','toys','books','gift','electronics','sports','cosmetics'],'shop',
+  'other'];
+// 종류 아이콘: 지름 16px 색 원판 + 흰 그림(테마와 상관없이 같은 그림 — 다크에서도 원판 색이 보인다). 캔버스로 그려 등록(출구 번호판과 같은 방법)
+function addPoiIcons(map:MapLibre){
+  const R=2,S=16*R,C=S/2;
+  const draw:Record<string,[string,(pen:CanvasRenderingContext2D)=>void]>={
+    cafe:['#a0704a',pen=>{pen.beginPath();pen.roundRect(C-4.5*R,C-3.5*R,7*R,7*R,[0,0,2*R,2*R]);pen.fill();pen.beginPath();pen.arc(C+2.6*R,C-.5*R,1.9*R,-Math.PI/2,Math.PI/2);pen.stroke()}],   // 잔
+    food:['#ee7a35',pen=>{pen.beginPath();pen.moveTo(C-2.5*R,C-4.5*R);pen.lineTo(C-2.5*R,C+4.5*R);pen.moveTo(C-4*R,C-4.5*R);pen.lineTo(C-4*R,C-1.5*R);pen.lineTo(C-1*R,C-1.5*R);pen.lineTo(C-1*R,C-4.5*R);pen.moveTo(C+2.5*R,C+4.5*R);pen.lineTo(C+2.5*R,C-4.5*R);pen.quadraticCurveTo(C+4.5*R,C-2.5*R,C+2.5*R,C+.5*R);pen.stroke()}],   // 포크 · 칼
+    shop:['#4f86d9',pen=>{pen.beginPath();pen.roundRect(C-4*R,C-1.5*R,8*R,6*R,1*R);pen.fill();pen.beginPath();pen.arc(C,C-1.5*R,2.2*R,Math.PI,0);pen.stroke()}],   // 쇼핑백
+    other:['#8b95a1',pen=>{pen.fillRect(C-3.5*R,C-4.5*R,7*R,9*R);pen.clearRect(C-2*R,C-3*R,1.5*R,1.5*R);pen.clearRect(C+.5*R,C-3*R,1.5*R,1.5*R);pen.clearRect(C-2*R,C-.5*R,1.5*R,1.5*R);pen.clearRect(C+.5*R,C-.5*R,1.5*R,1.5*R)}],   // 건물(창 넷)
+  };
+  for(const [kind,[fill,picture]] of Object.entries(draw)){
+    const canvas=document.createElement('canvas');canvas.width=S;canvas.height=S;const pen=canvas.getContext('2d')!;
+    const glyph=document.createElement('canvas');glyph.width=S;glyph.height=S;const ink=glyph.getContext('2d')!;
+    ink.fillStyle=ink.strokeStyle='#ffffff';ink.lineWidth=1.3*R;ink.lineCap='round';ink.lineJoin='round';picture(ink);   // 그림은 따로 그려 창(clearRect)이 원판 색으로 보이게
+    pen.beginPath();pen.arc(C,C,C-.5*R,0,Math.PI*2);pen.fillStyle=fill;pen.fill();pen.lineWidth=R;pen.strokeStyle='rgba(255,255,255,.9)';pen.stroke();   // 얇은 흰 테 — 어두운 바탕 · 건물 위에서도 떨어져 보이게
+    pen.drawImage(glyph,0,0);
+    map.addImage(`poi-${kind}`,pen.getImageData(0,0,S,S),{pixelRatio:R});
+  }
+}
+
+export const BASEMAP_LAYERS=['bm-landcover','bm-park','bm-water','bm-bld','bm-bld3d','bm-road-alley-case','bm-road-alley','bm-road-minor-case','bm-road-minor','bm-road-major','bm-rail','bm-label-water','bm-label-park','bm-label-road','bm-label-shop','bm-label-poi','bm-label-place'];
 export function addBasemap({map,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyTheme}:{map:MapLibre,sunShadows:CustomLayerInterface,PHONE:boolean,CITY_STYLE:unknown,addCityLayers:(map:MapLibre,options:{pack:unknown})=>void,applyTheme:()=>void}){
   map.addSource('ofm',{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'});
   const L=(o:AddLayerObject)=>map.addLayer(o,'routes');
@@ -95,6 +120,7 @@ export function addBasemap({map,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyT
   L({id:'bm-road-minor-case',type:'line',source:'ofm','source-layer':'transportation',minzoom:14,filter:['in',['get','class'],['literal',['tertiary','minor']]],paint:{'line-color':'#cfd8da','line-width':['interpolate',['linear'],['zoom'],14,1.4,17,4.6],'line-opacity':.8}});
   L({id:'bm-road-minor',type:'line',source:'ofm','source-layer':'transportation',minzoom:14,filter:['in',['get','class'],['literal',['tertiary','minor']]],paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],14,.6,17,3],'line-opacity':.8}});
   L({id:'bm-road-major',type:'line',source:'ofm','source-layer':'transportation',filter:['in',['get','class'],['literal',['motorway','trunk','primary','secondary']]],paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],10,.8,14,3,17,9]}});
+  addPoiIcons(map);
   // labels: glyphs from OpenFreeMap for Latin; Hangul is drawn with the device's own font (localIdeographFontFamily)
   try{if(!map.getGlyphs?.())map.setGlyphs('https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf')}catch{}
   const name:Expr=['coalesce',...placeNameKeys(lang()).map((key):Expr=>['get',key]),['get','name']],font=['Noto Sans Regular'],halo={'text-halo-color':'rgba(255,255,255,.9)','text-halo-width':1.4};
@@ -104,7 +130,16 @@ export function addBasemap({map,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyT
   sym('bm-label-water','water_name',null,11,{'text-size':12,'text-letter-spacing':.1},{'text-color':'#5d8aa3'});
   sym('bm-label-park','park',null,14,{'text-size':11,'symbol-placement':'point'},{'text-color':'#5f8a5a'});
   sym('bm-label-road','transportation_name',['in',['get','class'],['literal',['motorway','trunk','primary','secondary','tertiary']]],13,{'text-size':['interpolate',['linear'],['zoom'],13,10,17,13],'symbol-placement':'line','text-max-angle':30},{'text-color':'#7a8589'});
-  sym('bm-label-poi','poi',['all',['<=',['get','rank'],8],['in',['get','class'],['literal',['college','school','hospital','park','stadium','castle','monument','museum','townhall','attraction']]]],15,{'text-size':11,'text-anchor':'top','text-offset':[0,.3]},{'text-color':'#8a7f6d'});
+  // 큰 곳(학교 · 병원 · 공원 · 경기장 · 박물관 …): 줌 15 부터 이름만
+  const BIG_POI:FilterSpecification=['all',['<=',['get','rank'],8],['in',['get','class'],['literal',['college','school','hospital','park','stadium','castle','monument','museum','townhall','attraction']]]];
+  // 가게 · 건물 이름(2026-12-10 사용자 「건물만 띡있으니깐 지도에서 찾기가 힘드네」 · 카카오맵처럼): 줌 16 부터 작은 종류 아이콘 + 이름. 겹치면 rank(타일 안 중요한 차례 — 작을수록 앞)가 먼저 자리를 잡는다.
+  //  이름 없는 것 · 위의 큰 곳(이미 그린다) · 이름표로 쓸모없는 것(정류장 · 주차장 · 지하철 출입구(역 · 출구는 우리가 그린다) · 자전거 대여 · 놀이터 · 화장실 …)은 뺀다(OpenFreeMap 강남 z14 타일에서 본 class 값)
+  //  큰 곳 층(bm-label-poi) 아래에 둬서 큰 곳 이름이 먼저 자리를 잡는다. 글자색은 큰 곳과 같은 P.poi(map/theme.mts — 다크 · 모드 색)
+  L({id:'bm-label-shop',type:'symbol',source:'ofm','source-layer':'poi',minzoom:16,
+    filter:['all',['has','name'],['!',BIG_POI],['!',['in',['get','class'],['literal',['bus','parking','entrance','bicycle_rental','railway','recycling','garden','playground','gate','toilets','pitch','shelter','waste_basket','bollard','bench','drinking_water']]]]],
+    layout:{'text-field':name,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.75],'text-max-width':8,'icon-image':['concat','poi-',POI_KIND],'icon-size':1,'symbol-sort-key':['get','rank']},
+    paint:{...halo,'text-color':'#8a7f6d'}});
+  sym('bm-label-poi','poi',BIG_POI,15,{'text-size':11,'text-anchor':'top','text-offset':[0,.3]},{'text-color':'#8a7f6d'});
   sym('bm-label-place','place',['in',['get','class'],['literal',['city','town','suburb','quarter','neighbourhood']]],10,{'text-size':['match',['get','class'],'suburb',14,'quarter',12,'neighbourhood',11,15],'text-letter-spacing':.05},{'text-color':'#56656a'});
   addCityLayers(map,{pack:CITY_STYLE});   // city-life: the city ground's layers (hidden until a city mode is on)
   applyTheme();
