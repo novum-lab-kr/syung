@@ -79,6 +79,7 @@ export interface JourneyView {
   pickedCrowd?:CrowdNowView | null;   // 고른 곳이 드는 혼잡 영역의 지금 한 줄(없으면 숨김)
   notice?:string; canBack?:boolean; mapPick?:boolean;   // mapPick: 「지도에서 고르기」 줄을 보일지(본체가 pickOnMap 을 넘겼다)
     // notice: 찾지 않고 알리는 말(출발과 도착이 같을 때) · canBack: 한 단계 돌아갈 곳이 있다(없으면 닫기)
+  pickedOnly?:EndKind | null;   // 고른 장소 시트에 이 단추 하나만(한쪽이 정해진 검색에서 「지도에서 고르기」 — 연 칸에만 넣는다)
 }
 // 화면 조각의 단추 · 입력칸이 부르는 것
 export interface JourneyActions {
@@ -97,8 +98,8 @@ export interface JourneyDeps {
   button:HTMLElement; showRoute?:(plan:Plan, busSelection?:boolean, refit?:boolean)=>void; clearRoute?:()=>void;   // refit false: 지도를 경로에 맞추지 않는다(타고 가기 중 다시 찾음 — 따라가기 카메라 그대로)
   drawJourney:(body:HTMLElement, view:JourneyView, actions:JourneyActions)=>void; clearJourney:(body:HTMLElement)=>void;
   stations:readonly SearchableStation[]; showStation:(station:SearchableStation)=>void; setPlaceMarker:(spot:readonly [number, number] | null)=>void; ticketDesk?:()=>Promise<TicketDesk | undefined>;
-  // 「지도에서 고르기」(본체 ui/map_press createMapPick): 시트를 내리고 가운데 마커 → 「이 자리로」를 누르면 그 좌표로 confirm(끝날 때까지 막대는 기다림)
-  pickOnMap?:(confirm:(at:{ lat:number; lng:number })=>Promise<void>)=>void;
+  // 「지도에서 고르기」 줄을 보일지: 누르면 지도 가운데에 길게 누름과 같은 「고른 장소」 시트(지도를 끌면 핀 고정 · 멈추면 주소 다시 — 본체 ui/map_press createPinFollow)
+  pickOnMap?:boolean;
   locate?:()=>Promise<boolean>;   // 위치가 없을 때 「내 위치」 줄: 동의 시트 → 위치 받기(받으면 true — 본체 locateOnce · 2026-12-03)
   rideStart?:(plan:Plan, toName:string, fromName:string)=>void;   // 「이 길로 출발」: 타고 가기 카드를 연다(본체가 ui/ride_along 을 잇는다)
   // 오늘 문화행사(본체가 행사 층 map/events.mts 를 잇는다): list 받아 둔 행사(아직 없으면 null) · load 받기(층이 꺼져 있어도) · open 누른 행사의 모달
@@ -210,7 +211,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   let riding = false;   // 타고 가는 중: 시트를 닫아도 길찾기를 끝내지 않는다(타고 가기 카드가 그 경로를 쓴다)
   let goSeq = 0;   // the latest route search; older answers are dropped   // the journey sheet (not a station or train one) is what's open
   // 한 단계 뒤로 갈 곳: trail 고른 곳의 작은 시트(그때의 검색 그대로) · routeBack 경로를 찾기 전 반대쪽 검색(그때 고정 끝의 좌표 · 이름 — 결과에서 바꾸기를 해도 그 끝으로 되살린다) · originStation 이 패널을 연 역 시트
-  let trail:{ hit:PlaceHit; search:PlaceSearchView } | null = null, routeBack:{ search:PlaceSearchView; which:EndKind; end:End | null; name:string } | null = null, originStation:SearchableStation | null = null;
+  let trail:{ hit:PlaceHit; search:PlaceSearchView; point:MapPoint | null } | null = null, routeBack:{ search:PlaceSearchView; which:EndKind; end:End | null; name:string } | null = null, originStation:SearchableStation | null = null;
 
   // 길찾기 끝: 지도 경로 · 지난 검색을 지운다 — 다음 패널은 빈칸에서
   const endJourney = () => { last = null; clearRoute?.(); trail = null; view = freshView(); };
@@ -221,7 +222,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   const emptySearch = (fixed:FixedEnd | null = null):PlaceSearchView => ({title: fixed?.which === 'from' ? tr('어디로 갈까요?') : fixed ? tr('어디서 출발할까요?') : tr('어디로 갈까요?'), query: '', hits: [], pending: false, failed: false, fixed, here: fixed?.which === 'to' && (hereKnown() || !!locate)});   // 위치가 없어도 줄은 보인다 — 누르면 그때 묻는다(2026-12-03 범위 추가 ③)
   const freshView = ():JourneyView => ({stage: 'search', search: emptySearch(), picked: null, done: false, summary: null, whenText: tr('지금 출발'), whenAt: false, whenOpen: false, status: {text: '', sr: false}, result: {kind: 'none'}});
   let view = freshView();
-  const paint = () => { if (body) { view.canBack = canGoBack(); view.mapPick = !!pickOnMap; view.pickedCrowd = view.picked && crowd ? crowd.nowAt(view.picked.lat, view.picked.lng) : null; drawJourney(body, view, actions); } };
+  const paint = () => { if (body) { view.canBack = canGoBack(); view.mapPick = !!pickOnMap; view.pickedOnly = pointShown() ? point!.only : null; view.pickedCrowd = view.picked && crowd ? crowd.nowAt(view.picked.lat, view.picked.lng) : null; drawJourney(body, view, actions); } };
   const focusSearch = () => document.getElementById('placeInput')?.focus({preventScroll: true});
 
   // 출발 시각: 지금, 또는 오늘의 5분 단위 시각(발권 화면과 같은 바퀴 — 지금보다 앞은 고를 수 없다)
@@ -307,7 +308,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   // 「여기서 출발」 · 「여기로 도착」(작은 시트 · 역 시트): 도착이고 내 위치를 알면 바로 경로, 아니면 다른 쪽을 찾는다
   function chooseEnd(which:EndKind, end:End & { name:string }) {
     dispatchEvent(new CustomEvent('syung:place_end', {detail: which}));   // 방문 통계(lib/analytics.mts — 출발 · 도착 구분만, 장소는 안 보낸다)
-    if (view.picked) trail = {hit: view.picked, search: view.search};
+    if (view.picked) trail = {hit: view.picked, search: view.search, point: pointShown() ? point : null};   // 지도에서 고른 자리면 그 자리(닫기 · 핀 따라가기)도 같이 — ‹ 로 돌아와도 그대로
     fillEnd(which, end);
     if (which === 'to' && hereKnown()) { useHere(); go(); return; }
     if (which === 'from') { picked.to = null; names.to = ''; } else { picked.from = null; names.from = ''; }
@@ -343,11 +344,15 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
 
   // 지도에서 고른 자리(길게 누름 · 「지도에서 고르기」 — 계획서 D2~D4): 「고른 장소」 시트를 바로 띄우고 이름 자리는 「주소 찾는 중…」 → 주소(못 받으면 「지도에서 고른 곳」)로 바꾼다.
   // 출발 · 도착을 먼저 누르면 주소(최대 3초)를 기다렸다 넣는다(그사이 다시 눌러도 한 번만)
-  let point:{ hit:PlaceHit; place:Promise<End & { name:string }>; going:EndKind | null } | null = null;   // going: 주소를 기다리며 넣을 쪽
-  function showPoint(at:{ lat:number; lng:number }) {
+  // pressed: 길게 누름으로 열었다(앞 단계가 없어 손잡이 단추는 ‹ 대신 닫기) · fixed: 한쪽이 정해진 검색의 「지도에서 고르기」 — 반대쪽(only) 단추 하나로 그 칸에 넣는다
+  type PointFrom = { pressed:boolean; fixed:EndKind | null };
+  type MapPoint = { hit:PlaceHit; place:Promise<End & { name:string }>; going:EndKind | null; only:EndKind | null } & PointFrom;
+  let point:MapPoint | null = null;   // going: 주소를 기다리며 넣을 쪽
+  function showPoint(at:{ lat:number; lng:number }, from:PointFrom) {
     cutSeek(); view.notice = '';
     const hit:PlaceHit = {name: tr('주소 찾는 중…'), lat: at.lat, lng: at.lng};
-    const mine = {hit, place: reversePlace(at.lat, at.lng), going: null as EndKind | null};
+    const only:EndKind | null = from.fixed ? (from.fixed === 'from' ? 'to' : 'from') : null;
+    const mine = {hit, place: reversePlace(at.lat, at.lng), going: null as EndKind | null, only, ...from};
     point = mine;
     view.picked = hit; view.stage = 'picked'; paint();
     setPlaceMarker([at.lng, at.lat]);
@@ -365,7 +370,10 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     void mine.place.then(place => {
       if (held) return;   // 손으로 지도를 움직이는 중: 핀이 다른 자리로 갈 수 있다 — 멈춘 자리(movePoint)에서 넣는다
       mine.going = null;
-      if (view.picked === hit && view.stage === 'picked') chooseEnd(which, place);
+      if (view.picked !== hit || view.stage !== 'picked') return;
+      if (!mine.fixed) { chooseEnd(which, place); return; }
+      view.stage = 'search'; view.picked = null; setPlaceMarker(null);   // 목록에서 고른 것과 같게 검색 단계에서 반대쪽을 채운다(같은 자리면 안내만 · 경로 뒤 ‹ 는 이 검색으로)
+      fillOther(mine.fixed, place);
     });
     return true;
   }
@@ -387,7 +395,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
       if (going) pointEnd(going, was.hit);
       return;
     }
-    showPoint({lat, lng});
+    showPoint({lat, lng}, {pressed: was.pressed, fixed: was.fixed});
     if (going && point) pointEnd(going, point.hit);
   }
   // 길게 누름(본체 ui/map_press): 지난 길찾기를 접고 그 자리의 「고른 장소」 시트(지도는 그대로)
@@ -395,22 +403,16 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     last = null; picked.from = picked.to = null; clearRoute?.();
     open();
     view.search = emptySearch();   // 앞 검색어를 잇지 않는다(역 시트에서 연 길찾기와 같게)
-    showPoint({lat, lng});
+    showPoint({lat, lng}, {pressed: true, fixed: null});
   }
-  // 「지도에서 고르기」: 한쪽이 정해져 있으면 「이 자리로」를 잠근 채 주소를 받아 반대쪽을 채워 바로 길찾기(같은 자리면 go 가 안내만), 아니면 「고른 장소」 시트로 묻기
+  // 「지도에서 고르기」(2026-12-10 사용자 「우클릭한 것처럼」): 지금 지도 가운데에 길게 누름과 같은 「고른 장소」 시트 — 지도를 끌면 핀은 화면에 고정 · 멈추면 주소 다시.
+  // 한쪽이 정해진 검색이면 반대쪽 단추 하나만(누르면 그 칸을 채워 바로 길찾기 · 같은 자리면 안내만), 아니면 출발 · 도착 둘 다(계획서 D3). ‹ 는 이 검색으로
   function mapPick() {
-    if (!pickOnMap) return;
-    const mine = mounted, asked = view.search;
+    if (!pickOnMap || view.stage !== 'search') return;
     (document.activeElement as HTMLElement | null)?.blur?.();
-    pickOnMap(async at => {
-      if (mounted !== mine || view.search !== asked || view.stage !== 'search') return;   // 그새 다른 시트 · 다른 검색
-      const fixed = view.search.fixed;
-      if (!fixed) { showPoint(at); return; }
-      const place = await reversePlace(at.lat, at.lng);
-      if (mounted !== mine || view.search !== asked || view.stage !== 'search') return;
-      cutSeek(); view.notice = '';
-      fillOther(fixed.which, place);
-    });
+    const at = map.getCenter();
+    showPoint({lat: at.lat, lng: at.lng}, {pressed: false, fixed: view.search.fixed?.which ?? null});
+    map.flyTo({center: [at.lng, at.lat], zoom: map.getZoom(), padding: {top: 0, bottom: PICK_PAD, left: 0, right: 0}, duration: 600});   // 작은 시트 위로(줌은 그대로)
   }
 
   const fromOf = () => picked.from || (names.from === HERE_NAME && myLocation() ? {lat: myLocation()![1]!, lng: myLocation()![0]!} : null);
@@ -652,6 +654,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     stopSeeking();
     if (trail) {
       const {hit, search} = trail;
+      if (trail.point) { point = trail.point; point.going = null; }
       picked.from = picked.to = null; useHere(); names.to = ''; if (!hereKnown()) names.from = '';
       view.search = search; view.picked = hit; view.stage = 'picked'; view.done = false; view.status = {text: '', sr: false}; view.result = {kind: 'none'}; routeBack = null;
       paint(); setPlaceMarker([hit.lng, hit.lat]);
@@ -679,8 +682,9 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     view.search = emptySearch(); paint();
     return true;
   }
+  const pressedShown = () => !!pointShown() && point!.pressed;   // 길게 누름으로 연 고른 장소(앞 단계 없음 — 빈 「어디로 갈까요?」로 가는 ‹ 는 뜻이 없어 닫기)
   function canGoBack() {
-    if (view.stage === 'picked') return true;
+    if (view.stage === 'picked') return !pressedShown();
     if (hasPlans()) return true;   // 펼친 카드 → 접은 목록 → 경로를 찾기 직전 화면
     if (view.stage === 'search') return view.search.fixed ? !!(last || trail || originStation) : !!view.search.query.trim();   // 첫 검색: 검색어가 있으면 비우기로 한 단계
     return !!(last || routeBack || trail || originStation);
@@ -694,7 +698,11 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
       return true;
     }
     view.notice = '';
-    if (view.stage === 'picked') { setPlaceMarker(null); view.stage = 'search'; view.picked = null; trail = null; paint(); resumeSeek(); return true; }
+    if (pressedShown()) return false;
+    if (view.stage === 'picked') {
+      if (!(pointShown() && point!.fixed)) trail = null;   // 한쪽이 정해진 검색에서 연 「지도에서 고르기」는 그 검색의 앞 단계(trail)를 남긴다
+      setPlaceMarker(null); view.stage = 'search'; view.picked = null; paint(); resumeSeek(); return true;
+    }
     if (view.stage === 'search') {
       if (!view.search.fixed) {   // 첫 검색(반대쪽 고르기 전): 검색어가 있으면 비워 빈 「어디로 갈까요?」로, 비어 있으면 닫기(2026-12-04 사용자 · 앱과 같다)
         if (!view.search.query.trim()) return false;

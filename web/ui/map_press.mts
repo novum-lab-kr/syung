@@ -2,7 +2,7 @@
 // 누름 알아보기는 MapLibre 가 한다: 한 손가락 0.5초(움직이면 · 두 손가락이면 취소)와 오른쪽 클릭을 지도 'contextmenu' 로 낸다(web/vendor/maplibre-gl.mjs).
 // 주소는 서버 GET /api/place/reverse(server/routes/journey.py reverse) — 주소가 없거나(바다 · 나라 밖) 실패 · 늦으면 「지도에서 고른 곳」으로 내려앉고 길찾기는 좌표 그대로.
 // 시트가 떠 있는 동안 지도를 손으로 움직이면 핀은 화면에 고정 · 멈출 때마다 핀 아래 주소를 다시 찾는다(createPinFollow).
-// 이 파일은 고르기 · 받기만 한다(시트는 lib/journey-ui.mts · 확인 막대 그림은 components/map_pick_bar.tsx — 본체가 같은 단계에서 요청해 넘긴다). 계획서 plans/feature/20261210-슝-지도-길게-눌러-출발-도착.md
+// 이 파일은 고르기 · 받기만 한다(시트는 lib/journey-ui.mts — 「지도에서 고르기」도 지도 가운데로 같은 시트를 연다). 계획서 plans/feature/20261210-슝-지도-길게-눌러-출발-도착.md
 import { tr, withLang } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';
 import type { PlaceKind } from '../lib/place-search.mts';
@@ -84,32 +84,4 @@ export function createPinFollow<P extends Spot>({ shown, project, unproject, mar
       if (shown()) settle(at);
     },
   };
-}
-
-// 「지도에서 고르기」(길찾기 장소 검색 목록 줄 · 2026-12-10 사용자): 시트를 내리고 지도 가운데에 슝 마커를 고정(지도를 움직이면 따라간다) →
-// 「이 자리로」를 누르면 그 가운데 좌표로 confirm(주소 받기 · 칸 채우기 — journey-ui), 끝나면 시트를 다시 올린다. 앱 지도 모드는 앱이 다리 centerPin · askView 로 같은 일을 한다
-export interface MapPickView { waiting:boolean; ok():void; cancel():void }
-export interface MapPickDeps {
-  center():{ lat:number; lng:number };   // 지금 지도 가운데(map.getCenter — 핀이 그려지는 자리와 같다)
-  pin(on:boolean):void;   // 가운데 슝 마커 켜기 · 끄기(본체 centerPin — overlay 가 그린다)
-  tuck(on:boolean):void;   // 길찾기 시트 내리기 · 올리기(sheet.mts tuck)
-  draw(view:MapPickView | null):void;   // 아래 확인 막대
-}
-export function createMapPick({ center, pin, tuck, draw }:MapPickDeps) {
-  let on:{ confirm:(at:{ lat:number; lng:number })=>Promise<void>; waiting:boolean } | null = null;
-  const paint = () => { if (on) draw({ waiting: on.waiting, ok, cancel }) };
-  function end() { on = null; draw(null); pin(false); tuck(false) }
-  function start(confirm:(at:{ lat:number; lng:number })=>Promise<void>) {
-    if (on) return;
-    on = { confirm, waiting: false };
-    tuck(true); pin(true); paint();
-  }
-  async function ok() {
-    const now = on;
-    if (!now || now.waiting) return;
-    now.waiting = true; paint();
-    try { await now.confirm(center()) } finally { if (on === now) end() }
-  }
-  function cancel() { if (on) end() }
-  return { start, ok, cancel, get active() { return !!on } };
 }

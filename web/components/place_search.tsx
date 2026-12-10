@@ -51,7 +51,7 @@ export const PlaceList = ({ hits, query, onPick, here }:{ hits:PlaceHit[]; query
 // 출발을 다시 찾을 때 맨 위 한 줄: 내 위치로 되돌리기
 export const PlaceHereRow = ({ onPick }:{ onPick():void }) =>
   <button type="button" class="ps-row" onClick={onPick}><span class="ps-tile">{HERE}</span><span class="ps-text"><b>{tr('내 위치')}</b></span></button>;
-// 「지도에서 고르기」: 장소 핀 그림 칸(찾은 장소 줄과 같은 PIN) — 누르면 시트가 내려가고 지도 가운데 슝 마커로 고른다
+// 「지도에서 고르기」: 장소 핀 그림 칸(찾은 장소 줄과 같은 PIN) — 누르면 지도 가운데로 길게 누름과 같은 「고른 장소」 시트(끌면 핀 고정 · 멈추면 주소 다시)
 export const PlaceMapRow = ({ onPick }:{ onPick():void }) =>
   <button type="button" class="ps-row" onClick={onPick}><span class="ps-tile">{PIN}</span><span class="ps-text"><b>{tr('지도에서 고르기')}</b></span></button>;
 
@@ -88,15 +88,15 @@ export const PlaceSearch = ({ title = tr('어디로 갈까요?'), query = '', hi
 };
 
 // crowd: 고른 곳이 드는 혼잡 영역의 지금 한 줄(map/crowd.mts — 자료 없으면 null · 안 그림)
-export interface PlacePickedSheetProps { hit:PlaceHit; notice?:string; crowd?:CrowdNowView | null; onEnd?:(which:'from' | 'to')=>void; onArrivals?:()=>void }
-// 고른 뒤 작은 시트: 역이든 장소든 같은 모양. 역은 주소 없이 노선 칩과 「곧 오는 열차」
-export const PlacePickedSheet = ({ hit, notice = '', crowd = null, onEnd = noop, onArrivals = noop }:PlacePickedSheetProps) => <div class="ps-picked">
+export interface PlacePickedSheetProps { hit:PlaceHit; notice?:string; crowd?:CrowdNowView | null; only?:'from' | 'to' | null; onEnd?:(which:'from' | 'to')=>void; onArrivals?:()=>void }
+// 고른 뒤 작은 시트: 역이든 장소든 같은 모양. 역은 주소 없이 노선 칩과 「곧 오는 열차」. only: 그 단추 하나만(한쪽이 정해진 검색의 「지도에서 고르기」)
+export const PlacePickedSheet = ({ hit, notice = '', crowd = null, only = null, onEnd = noop, onArrivals = noop }:PlacePickedSheetProps) => <div class="ps-picked">
   <h3>{hit.name}</h3>
   {hit.lines ? <Chips hit={hit} /> : hit.address && <p>{hit.address}</p>}
   {crowd && <CrowdNowLine view={crowd} />}
   {notice && <p class="ps-notice" role="alert">{notice}</p>}
   {hit.lines && <button type="button" class="ps-arrivals" onClick={onArrivals}>{tr('곧 오는 열차')}</button>}
-  <div class="ps-ends"><button type="button" data-end="from" onClick={() => onEnd('from')}>{tr('여기서 출발')}</button><button type="button" class="to" data-end="to" onClick={() => onEnd('to')}>{tr('여기로 도착')}</button></div>
+  <div class={only ? 'ps-ends one' : 'ps-ends'}>{only !== 'to' && <button type="button" data-end="from" onClick={() => onEnd('from')}>{tr('여기서 출발')}</button>}{only !== 'from' && <button type="button" class="to" data-end="to" onClick={() => onEnd('to')}>{tr('여기로 도착')}</button>}</div>
 </div>;
 
 export interface PlaceEndsCardProps { fixedName:string; fixed:'from' | 'to'; value?:string; onInput?:(text:string)=>void; onClear?:()=>void; onEnter?:()=>void }

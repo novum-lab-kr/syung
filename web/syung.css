@@ -1448,17 +1448,8 @@ body.riding .crowd-tip{display:none!important}
 .crowd-tip[hidden]{display:none}
 .crowd-tip p.crowd-line{margin:0}
 .crowd-tip::after{content:"";position:absolute;left:calc(50% + var(--tail,0px));bottom:-5px;width:10px;height:10px;margin-left:-5px;background:var(--paper);transform:rotate(45deg)}
-/* 「지도에서 고르기」 아래 확인 막대(components/map_pick_bar.tsx) — 알약 단추 둘 */
-.pick-bar{position:absolute;left:0;right:0;bottom:calc(24px + var(--safe-bottom));z-index:9;display:flex;justify-content:center;pointer-events:none}
-.pick-bar[hidden]{display:none}
-body.riding .pick-bar{display:none}
-.pick-card{display:grid;justify-items:center;gap:8px;pointer-events:auto}
-.pick-hint{margin:0;padding:6px 14px;border-radius:var(--radius-pill);background:var(--paper);box-shadow:var(--shadow);color:var(--secondary);font-size:var(--text-13)}
-.pick-ends{display:flex;gap:6px;padding:6px;border-radius:var(--radius-pill);background:var(--paper);box-shadow:var(--shadow)}
-.pick-ends button{height:48px;padding:0 22px;border:0;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font-family:var(--round);font-size:var(--text-16);white-space:nowrap;cursor:pointer}
-.pick-ends button.to{background:var(--syung);color:var(--syung-ink)}
-.pick-ends button:disabled{opacity:.6;cursor:progress}
 .ps-ends{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2);margin-top:var(--space-3)}
+.ps-ends.one{grid-template-columns:1fr}
 .ps-ends button{height:50px;border:0;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font-family:var(--round);font-size:var(--text-17);box-shadow:var(--shadow-edge);cursor:pointer}
 .ps-ends button.to{background:var(--syung);color:var(--syung-ink);box-shadow:var(--shadow-edge-brand)}
 .ps-ends button:active{transform:translateY(2px);box-shadow:none}
