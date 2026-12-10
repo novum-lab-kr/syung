@@ -188,6 +188,7 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
     live.stationAlpha=subwayOff?0:on?ROUTE_FADE:1;map.triggerRepaint();
     live.eventLayer?.setFade(on?ROUTE_FADE:1);   // 문화행사 점 · 핀 · 이름표도 역과 같은 만큼(버스 노선을 골라도 감추지 않고 흐리게만)
     live.crowdLayer?.setFade(on?ROUTE_FADE:1);   // 혼잡 이름표도 같은 만큼(칠하기 · 테두리는 가림막 아래라 같이 물러난다)
+    for(const id of ['bm-label-shop','bm-label-poi'])if(map.getLayer(id)){map.setPaintProperty(id,'text-opacity',on?ROUTE_FADE:1);map.setPaintProperty(id,'icon-opacity',on?ROUTE_FADE:1)}   // 가게 · 큰 곳 이름표는 3D 건물 위(가림막 위)라 가림막에 안 흐려진다 — 길찾기 동안만 같은 만큼 흐리게
     if(on)for(const id of ['me-ring','me-dot'])if(map.getLayer(id))map.moveLayer(id);
   }
   return {rideCoords,showRoute,fitRoute,clearRoute,markWalked,setSubwayOff,setRouteOpacity,focusRoute,trainShown,rideLines,journeyRides,get displayedRoute(){return displayedRoute},set displayedRoute(v:DisplayedRoute|null){displayedRoute=v},get routeBounds(){return routeBounds},set routeBounds(v:LngLatBounds|null){routeBounds=v},get busRouteFocus(){return busRouteFocus},set busRouteFocus(v:boolean){busRouteFocus=v},get routeFocus(){return routeFocus},set routeFocus(v:boolean){routeFocus=v},get subwayOff(){return subwayOff},set subwayOff(v:boolean){subwayOff=v}};
