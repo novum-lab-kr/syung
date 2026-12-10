@@ -139,11 +139,14 @@ export function addBasemap({map,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyT
   // 가게 · 건물 이름(2026-12-10 사용자 「건물만 띡있으니깐 지도에서 찾기가 힘드네」 · 카카오맵처럼): 줌 16 부터 작은 종류 아이콘 + 이름. 겹치면 rank(타일 안 중요한 차례 — 작을수록 앞)가 먼저 자리를 잡는다.
   //  이름 없는 것 · 위의 큰 곳(이미 그린다) · 이름표로 쓸모없는 것(정류장 · 주차장 · 지하철 출입구(역 · 출구는 우리가 그린다) · 자전거 대여 · 놀이터 · 화장실 …)은 뺀다(OpenFreeMap 강남 z14 타일에서 본 class 값)
   //  큰 곳 층(bm-label-poi) 아래에 둬서 큰 곳 이름이 먼저 자리를 잡는다. 글자색은 큰 곳과 같은 P.poi(map/theme.mts — 다크 · 모드 색)
-  L({id:'bm-label-shop',type:'symbol',source:'ofm','source-layer':'poi',minzoom:16,
+  //  가게 · 큰 곳 이름표는 다른 바탕 이름표와 달리 3D 건물(bm-bld3d) 위에 둔다(2026-12-10 사용자 「건물들땜에 가려져서 잘 안보이는」 — 건물 아래면 반투명 건물이 덮어 흐려졌다).
+  //  MapLibre 는 위 층부터 자리를 잡으니, 보이지 않는 역 이름표 자리(station-labels)는 그 위로 다시 올려 역 이름이 먼저 자리를 잡게 한다
+  map.addLayer({id:'bm-label-shop',type:'symbol',source:'ofm','source-layer':'poi',minzoom:16,
     filter:['all',['has','name'],['!',BIG_POI],['!',['in',['get','class'],['literal',['bus','parking','entrance','bicycle_rental','railway','recycling','garden','playground','gate','toilets','pitch','shelter','waste_basket','bollard','bench','drinking_water']]]]],
     layout:{'text-field':name,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.75],'text-max-width':8,'icon-image':['concat','poi-',POI_KIND],'icon-size':1,'symbol-sort-key':['get','rank']},
     paint:{...halo,'text-color':'#8a7f6d'}});
-  sym('bm-label-poi','poi',BIG_POI,15,{'text-size':11,'text-anchor':'top','text-offset':[0,.3]},{'text-color':'#8a7f6d'});
+  map.addLayer({id:'bm-label-poi',type:'symbol',source:'ofm','source-layer':'poi',filter:BIG_POI,minzoom:15,layout:{'text-field':name,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.3]},paint:{...halo,'text-color':'#8a7f6d'}});
+  if(map.getLayer('station-labels'))map.moveLayer('station-labels');
   sym('bm-label-place','place',['in',['get','class'],['literal',['city','town','suburb','quarter','neighbourhood']]],10,{'text-size':['match',['get','class'],'suburb',14,'quarter',12,'neighbourhood',11,15],'text-letter-spacing':.05},{'text-color':'#56656a'});
   addCityLayers(map,{pack:CITY_STYLE});   // city-life: the city ground's layers (hidden until a city mode is on)
   applyTheme();
