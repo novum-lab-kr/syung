@@ -1,10 +1,10 @@
-"""카카오 로컬 검색(KAKAO_REST_KEY): 검색어 → 장소 좌표. 키는 헤더로만 보낸다."""
+"""카카오 로컬(KAKAO_REST_KEY): 검색어 → 장소 좌표 · 좌표 → 주소. 키는 헤더로만 보낸다."""
 from __future__ import annotations
 
 import json
 import urllib.parse
 import urllib.request
-from typing import Any
+from typing import Any, cast
 
 
 def search_places(key: str, query: str, near: tuple[float, float] | None = None) -> list[dict[str, Any]]:
@@ -29,6 +29,32 @@ def search_places(key: str, query: str, near: tuple[float, float] | None = None)
         if out:
             break
     return out
+
+
+def address_at(key: str, lat: float, lng: float) -> tuple[str, str] | None:
+    """카카오 좌표→주소(/v2/local/geo/coord2address.json — 공식 문서 2026-12-10 확인): (주소, "road" | "jibun").
+    documents 앞 줄부터 road_address.address_name(도로명)이 있으면 그것, 없으면 address.address_name(지번). 주소가 없는 자리(바다 등)면 None.
+    키가 없으면 RuntimeError, 통신 실패는 OSError(URLError) 그대로, 모양이 다르면 ValueError."""
+    if not key:
+        raise RuntimeError("KAKAO_REST_KEY 가 설정되지 않았어요")
+    params: dict[str, str | float] = {"x": lng, "y": lat, "input_coord": "WGS84"}
+    req = urllib.request.Request(f"https://dapi.kakao.com/v2/local/geo/coord2address.json?{urllib.parse.urlencode(params)}",
+                                 headers={"Authorization": f"KakaoAK {key}"})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        body: object = json.load(r)
+    docs: object = cast("dict[str, Any]", body).get("documents") if isinstance(body, dict) else None
+    if not isinstance(docs, list):
+        raise ValueError("kakao coord2address: unexpected body")
+    for doc in cast("list[object]", docs):
+        if not isinstance(doc, dict):
+            continue
+        row = cast("dict[str, Any]", doc)
+        for field, kind in (("road_address", "road"), ("address", "jibun")):
+            part: object = row.get(field)
+            name: object = cast("dict[str, Any]", part).get("address_name") if isinstance(part, dict) else None
+            if isinstance(name, str) and name.strip():
+                return name.strip(), kind
+    return None
 
 
 def category_places(key: str, code: str, lat: float, lng: float, radius: int) -> list[dict[str, Any]]:

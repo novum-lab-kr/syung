@@ -80,6 +80,7 @@ MESSAGES: dict[str, dict[str, str]] = {   # 오류 글
     '잠시 뒤에 다시 볼 수 있어요': {"en": 'Please try again in a moment', "ja": 'しばらくしてからもう一度ご覧ください', "zh-Hans": '请稍后再查看', "zh-Hant": '請稍後再查看'},
     '장소 검색 실패: {}': {"en": 'Place search failed: {0}', "ja": '場所の検索に失敗しました: {0}', "zh-Hans": '地点搜索失败：{0}', "zh-Hant": '地點搜尋失敗：{0}'},
     '좌표 범위가 맞지 않아요': {"en": 'Coordinates are out of range', "ja": '座標の範囲が正しくありません', "zh-Hans": '坐标超出范围', "zh-Hant": '座標超出範圍'},
+    '주소를 받지 못했어요': {"en": "Couldn't get the address", "ja": '住所を取得できませんでした', "zh-Hans": '无法获取地址', "zh-Hant": '無法取得地址'},
     '지금 공유가 없어요': {"en": 'Nothing is being shared right now', "ja": '現在共有中のものはありません', "zh-Hans": '当前没有共享', "zh-Hant": '當前沒有共享'},
     '지금은 공유를 더 만들 수 없어요': {"en": "You can't create more shares right now", "ja": '現在これ以上共有を作成できません', "zh-Hans": '目前无法创建更多共享', "zh-Hant": '目前無法建立更多共享'},
     '지금은 더 받을 수 없어요': {"en": "Can't accept more right now", "ja": '現在これ以上受け付けられません', "zh-Hans": '目前无法接受更多请求', "zh-Hant": '目前無法接受更多請求'},
