@@ -312,6 +312,44 @@ test('도착 — POST 답을 기다리는 사이 도착하면 만든 공유를 �
   } finally { sender.ended(true); }
 });
 
+// 리뷰 #321 라운드 2 1) POST 답 전에 도착 → 카드가 닫힘(ended(true)) — 만든 공유를 끄지 않고 같은 차례에 도착 PUT
+test('도착 — POST 답 전에 arrived() · ended(true) 가 잇따라 와도 만든 공유에 arrived:true(DELETE 없음)', async () => {
+  const expiresAt = later();
+  let open = null;
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const slow = async (url, init) => { if (init.method === 'POST') await new Promise(done => { open = done; }); return fetch(url, init); };
+  const sender = createRideShareSend({ fetch: slow, store: fakeStore(), askLogin: () => {} });
+  sender.ride(RIDE); sender.leg({ leg: 2, step: 'walk', trainNo: null }); await settle();
+  sender.press(); const started = sender.start(); await settle();
+  sender.arrived(); sender.leg(null); sender.ended(true);
+  open(); await started; await settle(); await settle();
+  assert.equal(calls.some(call => call.method === 'DELETE'), false, '만든 공유를 끄지 않는다');
+  assert.deepEqual(calls.filter(call => call.method === 'PUT').map(call => [call.body.leg, call.body.hold, call.body.arrived]), [[2, false, true]]);
+  assert.equal(sender.state.stage, 'off', '카드는 닫혔다');
+  assert.equal(sender.state.open, false);
+});
+
+// 리뷰 #321 라운드 2 2) 앞선 DELETE 가 늦어 POST 가 줄에서 기다리는 사이 도착 · 자리 비움 — 누른 때 자리로 POST 한 뒤 도착 PUT
+test('도착 — 앞선 DELETE 로 POST 가 늦는 사이 도착하고 자리를 비워도 POST → arrived:true', async () => {
+  const expiresAt = later();
+  let open = null;
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }], DELETE: [{ status: 204, body: null }] });
+  const slow = async (url, init) => { if (init.method === 'DELETE' && !open) await new Promise(done => { open = done; }); return fetch(url, init); };
+  const sender = createRideShareSend({ fetch: slow, store: fakeStore(), askLogin: () => {} });
+  try {
+    sender.ride(RIDE); sender.leg({ leg: 2, step: 'walk', trainNo: null }); await settle();
+    sender.press(); await sender.start();
+    sender.ride({ ...RIDE, startedMs: 5 }); await settle();   // 새 타고 가기 — 앞 공유 DELETE 가 걸림
+    sender.leg({ leg: 2, step: 'walk', trainNo: null });
+    sender.press(); const started = sender.start(); await settle();
+    sender.arrived(); sender.leg(null);
+    open(); await started; await settle(); await settle();
+    assert.deepEqual(calls.filter(call => call.method !== 'GET').map(call => [call.method, call.body?.arrived ?? null]), [['POST', null], ['DELETE', null], ['POST', null], ['PUT', true]]);
+    assert.equal(calls.filter(call => call.method === 'POST').at(-1).body.leg, 2, '누른 때 자리로');
+    assert.equal(sender.state.stage, 'on');
+  } finally { sender.ended(true); }
+});
+
 test('붙들기 — hold PUT 을 보내는 중에 풀면 끝난 뒤 hold:false 를 한 번 더(겸하지 않는다)', async () => {
   const expiresAt = later();
   let open = null;
