@@ -47,6 +47,16 @@ class KakaoAddressAtTest(unittest.TestCase):
         self.assertIsNone(self.call(answer([]))[0])   # 바다 등 주소 없는 자리
         self.assertIsNone(self.call(answer([{"road_address": None, "address": None}]))[0])
 
+    def test_cut_response_is_an_os_error(self):
+        """응답이 중간에 끊기면(IncompleteRead) 통신 실패(OSError)로 — places 가 None 을 내 503 이 된다(리뷰 2026-12-10)."""
+        opener = Mock(side_effect=http.client.IncompleteRead(b"{"))
+        with patch.object(kakao.urllib.request, "urlopen", opener), self.assertRaises(OSError) as caught:
+            kakao.address_at(KEY, 37.5, 127.0)
+        self.assertNotIn(KEY, str(caught.exception))
+        service = places.PlaceSearch(JourneyConfig(kakao_key=KEY), search=Mock())
+        with patch.object(kakao.urllib.request, "urlopen", opener):
+            self.assertIsNone(service.reverse(37.5, 127.0))
+
     def test_bad_body_and_missing_key_raise(self):
         with self.assertRaises(ValueError):
             self.call(io.BytesIO(b"[]"))
@@ -81,6 +91,12 @@ class ReverseServiceTest(unittest.TestCase):
         self.address.side_effect = None
         self.address.return_value = (SEOUL, "road")
         self.assertEqual(self.service.reverse(37.1, 126.0)["address"], SEOUL)
+
+    def test_outside_korea_is_no_address_without_calling(self):
+        for lat, lng in ((35.68, 139.76), (0.0, 0.0), (37.5, 123.9)):
+            with self.subTest(lat=lat, lng=lng):
+                self.assertEqual(self.service.reverse(lat, lng), {"address": None, "kind": None})
+        self.address.assert_not_called()
 
     def test_foreign_screens_get_english_address(self):
         body = self.service.reverse(37.5, 127.0)

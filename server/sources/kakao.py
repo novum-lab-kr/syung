@@ -1,6 +1,7 @@
 """카카오 로컬(KAKAO_REST_KEY): 검색어 → 장소 좌표 · 좌표 → 주소. 키는 헤더로만 보낸다."""
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.parse
 import urllib.request
@@ -40,8 +41,11 @@ def address_at(key: str, lat: float, lng: float) -> tuple[str, str] | None:
     params: dict[str, str | float] = {"x": lng, "y": lat, "input_coord": "WGS84"}
     req = urllib.request.Request(f"https://dapi.kakao.com/v2/local/geo/coord2address.json?{urllib.parse.urlencode(params)}",
                                  headers={"Authorization": f"KakaoAK {key}"})
-    with urllib.request.urlopen(req, timeout=5) as r:
-        body: object = json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            body: object = json.load(r)
+    except http.client.HTTPException as error:   # 응답이 중간에 끊겨도(IncompleteRead) 통신 실패로 — 받는 쪽은 OSError 만 본다(juso.py 와 같다)
+        raise OSError(f"kakao: {type(error).__name__}") from error
     docs: object = cast("dict[str, Any]", body).get("documents") if isinstance(body, dict) else None
     if not isinstance(docs, list):
         raise ValueError("kakao coord2address: unexpected body")

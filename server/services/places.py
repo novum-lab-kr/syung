@@ -20,6 +20,7 @@ class PlaceSearch:
     ENGLISH_SECONDS = 7 * 86400   # 영문 주소(없다는 답 포함) 담아 두는 시간 — 주소의 영문 표기는 잘 안 바뀐다
     RETRY_SECONDS = 300           # 통신 실패 · API 오류(키 틀림 · 기간 끝)는 5분 뒤 다시
     REVERSE_SECONDS = 86400       # 좌표→주소(없다는 답 포함) 담아 두는 시간 — 자리의 주소는 잘 안 바뀐다
+    KOREA = (33.0, 39.0, 124.0, 132.0)   # 위도 · 경도 범위(남 · 북 · 서 · 동) — 밖이면 카카오를 부르지 않고 주소 없음(호출 한도를 아낀다)
 
     def __init__(self, config: JourneyConfig | None = None, *, search: Callable[[str, str, tuple[float, float] | None], list[dict[str, Any]]] | None = None,
                  english: Callable[[str, str], str | None] | None = None,
@@ -48,8 +49,11 @@ class PlaceSearch:
         return {"ok": True, "places": places}
 
     def reverse(self, lat: float, lng: float) -> dict[str, Any] | None:
-        """좌표 → {"address": 도로명(없으면 지번) | None(주소 없는 자리), "kind": "road" | "jibun" | None}. 실패(키 없음 · 통신 · 모양)면 None.
+        """좌표 → {"address": 도로명(없으면 지번) | None(주소 없는 자리 · 나라 밖), "kind": "road" | "jibun" | None}. 실패(키 없음 · 통신 · 모양)면 None.
         같은 자리(소수 5자리)는 하루 담아 둔다 — 실패는 담지 않는다."""
+        south, north, west, east = self.KOREA
+        if not (south <= lat <= north and west <= lng <= east):
+            return {"address": None, "kind": None}
         k, now = f"{lat:.5f},{lng:.5f}", time.time()
         hit = self.reverse_cache.get(k)
         if hit and now < hit[0]:
