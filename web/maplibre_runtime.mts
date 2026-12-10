@@ -389,7 +389,12 @@ let busLayer:ReturnType<typeof createBusLayer>|null=null;   // bus: owns its loa
 // My location (no station popup opens by itself; tap a station for its trains).
 const me=createMyMotion();   // 내 위치 캐릭터의 걷기 · 서기 · 미끄러지듯 옮기기(위치마다 fix, 그릴 때 at)
 const GPS:PositionOptions={enableHighAccuracy:true,maximumAge:2000};
-const geolocate=new maplibregl.GeolocateControl({positionOptions:GPS,trackUserLocation:true,showAccuracyCircle:false,fitBoundsOptions:{maxZoom:16}});
+// 내 위치로 옮길 때의 줌 상한: 「내 위치」 단추는 16 · 처음 켤 때 저절로 옮기는 것만 15(2026-12-10 사용자 「줌만 좀 조절하자」 — 카카오맵처럼 둘레가 더 보이게).
+//  라이브러리는 따라가는 동안 위치를 받을 때마다 options.fitBoundsOptions 로 다시 맞춘다 — 저절로 켤 때 15 로 바꿔 끼워 그 따라가기 동안 15 를 지키고,
+//  손으로 켜거나 누르면(trigger · 단추 누름) 16 으로 되돌린다 · 저절로 켜다 오류가 나도 되돌린다
+const LOCATE_ZOOM=16,AUTO_LOCATE_ZOOM=15;
+const geolocate=new maplibregl.GeolocateControl({positionOptions:GPS,trackUserLocation:true,showAccuracyCircle:false,fitBoundsOptions:{maxZoom:LOCATE_ZOOM}});
+const locateZoom=(zoom:number)=>{geolocate.options.fitBoundsOptions={...geolocate.options.fitBoundsOptions,maxZoom:zoom}};
 map.addControl(geolocate,'top-right');   // under +/−; alone on phones, where +/− are hidden   // 정확한 위치로 자주: 내 위치 캐릭터가 걷는지 알려면(배터리를 조금 더 쓴다, 2026-10-22 행님)
 let autoLocating=false,lastFix:GeolocationCoordinates|null=null;
 // 타고 가기로 지하철을 탄 동안은 위치를 덜 정확하게 · 드물게(ui/ride_along gpsMode — 땅 밑에서 GPS 가 위성을 찾느라 배터리를 쓴다, 2026-11-25 사용자 추천안 D).
@@ -401,7 +406,7 @@ const locationConsent=browserLocationConsent(appMapMode(),()=>document.getElemen
 // 위치를 못 쓰게 됨(동의 취소 · 위치 권한 거부 code 1)을 듣는 곳: 타고 가기의 「위치 없이 시간표로 따라가요」(ui/ride_along locationRefused · 2026-12-03)
 const locationRefusedListeners=new Set<()=>void>();
 const locationRefused=()=>locationRefusedListeners.forEach(listener=>listener());
-{const trigger=geolocate.trigger.bind(geolocate);geolocate.trigger=()=>{if(locationConsent.agreed())return trigger();void locationConsent.ensure().then(ok=>{if(ok)trigger();else locationRefused()});return false}}
+{const trigger=geolocate.trigger.bind(geolocate);geolocate.trigger=()=>{if(!autoLocating)locateZoom(LOCATE_ZOOM);if(locationConsent.agreed())return trigger();void locationConsent.ensure().then(ok=>{if(ok)trigger();else locationRefused()});return false}}
 // 타고 가기로 탄 열차를 따라가는 동안은 이름표 fade 를 끈다(ui/ride_along labelMode — 카메라가 1초에 2번 움직일 때마다 fade 0.3초 동안 지도를 프레임마다 다시 그렸다 · 2026-11-25).
 // MapLibre 는 fadeDuration 을 만들 때만 받아서 안쪽 값(_fadeDuration)을 바꾼다
 // 시트에서 열차 · 버스를 따라가는 동안도 끈다 — 따라가기 카메라가 움직일 때마다 fade 가 다시 시작돼 지도를 1초 50~57번 다시 그렸다(2026-11-27 잼 · 모바일 점검 표 A #1).
@@ -422,8 +427,8 @@ function gpsLowPower(on:boolean){gpsWatch.lowPower(on)}
 const geolocateButton=map.getContainer().querySelector<HTMLButtonElement>('.maplibregl-ctrl-geolocate');
 geolocateButton?.addEventListener('click',ev=>{markLocationPress();const cls=geolocateButton.classList;   // 손으로 누름(앱 위치 대역 — 영구 거절이면 설정 안내)
   if(!cls.contains('maplibregl-ctrl-geolocate-active')||cls.contains('maplibregl-ctrl-geolocate-active-error'))return;
-  ev.stopImmediatePropagation();if(cls.contains('maplibregl-ctrl-geolocate-waiting')||!lastFix)return;
-  map.fitBounds(maplibregl.LngLatBounds.fromLngLat(new maplibregl.LngLat(lastFix.longitude,lastFix.latitude),lastFix.accuracy),{maxZoom:16,bearing:map.getBearing()},{geolocateSource:true});   // 라이브러리가 위치를 받을 때 옮기는 것과 같게
+  ev.stopImmediatePropagation();locateZoom(LOCATE_ZOOM);if(cls.contains('maplibregl-ctrl-geolocate-waiting')||!lastFix)return;
+  map.fitBounds(maplibregl.LngLatBounds.fromLngLat(new maplibregl.LngLat(lastFix.longitude,lastFix.latitude),lastFix.accuracy),{maxZoom:LOCATE_ZOOM,bearing:map.getBearing()},{geolocateSource:true});   // 라이브러리가 위치를 받을 때 옮기는 것과 같게
 },true);
 // 내 위치 따라가기만 푼다(위치 받기 · 점은 그대로 · 단추는 「지도를 움직여 둔」 모양 — 누르면 다시 따라간다): 라이브러리가 손으로 움직였을 때(_onMoveStart) 하는 것과 같게.
 //  경로를 보일 때(ui/journey fitRoute) — fitBounds 는 줌이 바뀌어 라이브러리가 안 풀어 다음 위치에 내 위치로 돌아갔다(2026-12-02)
@@ -441,7 +446,7 @@ function locateOnce():Promise<boolean>{if(myLocation)return Promise.resolve(true
 function unfreezeLocate(){if(!geolocateButton)return;const label=(map as unknown as {_getUIString(key:string):string})._getUIString('GeolocateControl.FindMyLocation');
   geolocateButton.disabled=false;geolocateButton.title=label;geolocateButton.setAttribute('aria-label',label)}
 geolocate.on('error',e=>{if(e.code===1){unfreezeLocate();locationRefused()}
-  if(autoLocating){autoLocating=false;return}if(myLocation&&e.code!==1)return;   // 이미 위치를 받는 중의 일시 오류(정확한 위치로 계속 받으면 가끔 난다)는 알리지 않는다 — 권한 거부만
+  if(autoLocating){autoLocating=false;locateZoom(LOCATE_ZOOM);return}if(myLocation&&e.code!==1)return;   // 이미 위치를 받는 중의 일시 오류(정확한 위치로 계속 받으면 가끔 난다)는 알리지 않는다 — 권한 거부만
   // 앱 지도 모드: 위치 권한은 앱이 묻고(설정 열기도 앱 — app/src/map/webGeolocation.ts) 웹뷰에는 「브라우저」가 없다(2026-12-03 범위 추가 ⑦)
   updateLiveNotice(appMapMode()?tr('위치를 받지 못했어요. 내 위치 단추를 다시 누르면 다시 물어봐요.'):tr('위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.'))});
 // First visit: fly to where the viewer is (inside the 수도권 only; elsewhere, or without permission,
@@ -454,7 +459,7 @@ map.once('load',()=>{
     const {longitude:x,latitude:y}=pos.coords,[w,s,e,n]=METRO_AREA;
     if(x<w||x>e||y<s||y>n)return;
     if((geolocate as unknown as {_watchState:string})._watchState!=='OFF')return;   // 그새 켰다(이어 간 타고 가기 · 손으로 누름): 또 누르면 꺼진다
-    autoLocating=true;geolocate.trigger();   // same as pressing the button: blue dot, zoom 16
+    autoLocating=true;locateZoom(AUTO_LOCATE_ZOOM);geolocate.trigger();   // 단추를 누른 것과 같게(파란 점) — 줌만 15
   },()=>{},{enableHighAccuracy:false,timeout:8000,maximumAge:300000})});
 });
 geolocate.on('geolocate',e=>{
