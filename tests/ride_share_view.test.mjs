@@ -212,6 +212,11 @@ test('경로 전체 legs — 걷는 중에도 갈아탄 뒤 구간 역까지 · 
   const bus = { line: '472', vehicle: 'bus', from: '성수역', to: '뚝섬', stations: null, status: 'later' };
   const between = shareCard(read({ ...walk, board: { station: '성수역', line: '472', vehicle: 'bus', stations: null }, transfer: null, legs: [leg('7호선', ['상봉', '면목'], 'done'), bus] }), INPUT).info.list;
   assert.equal(lineup(between), '출발 ┊ 상봉 *면목 ┊ [472번 성수역 → 뚝섬] ┊ 프라임빌딩(도착)');
+  // 마지막으로 내린 뒤 목적지까지 걷는 중(남은 탈 구간 없음 · board null — 2026-12-10 노원 내려 걷는 중이 출발 쪽에 보였다): 새싹이는 마지막 내린 역 아래 점선
+  const last = shareCard(read({ ...walk, board: null, transfer: null, legs: [leg('7호선', ['태릉입구', '공릉', '하계', '중계', '노원'], 'done')] }), INPUT).info.list;
+  assert.equal(lineup(last), '출발 ┊ 태릉입구 공릉 하계 중계 *노원 ┊ 프라임빌딩(도착)');
+  assert.equal(last.walking, true);
+  assert.equal(last.note, '프라임빌딩까지 걷는 중');
 });
 test('경로 전체 legs — 타는 중(지나온 구간 · 지금 구간 · 남은 구간) · 도착(모두 지나옴)', () => {
   const ride = { ...RIDE, line: '2호선', stations: ['건대입구', '성수', '뚝섬'], now: '성수', next: '뚝섬', stopsLeft: 1, transfer: null, legs: [leg('7호선', ['상봉', '면목', '건대입구'], 'done'), leg('2호선', ['건대입구', '성수', '뚝섬'], 'now')] };

@@ -257,6 +257,8 @@ function shareList(reply:ShareReply | null, input:ShareCardInput):RideListView {
         rows.push(row);
       });
     });
+    // 남은 탈 구간이 없는 걷기(마지막으로 내린 뒤 목적지까지)면 새싹이는 마지막 내린 역 아래 점선 — 출발 줄에 두지 않는다(2026-12-10 노원 내려 걷는 중이 출발 쪽에 보임)
+    if (walkTo && !legs.some(leg => leg.status === 'later')) at = rows.length - 1;
   } else if (tracking?.status === 'walk' && tracking.board) {
     // 탈 구간 역 모두(board.stations — 2026-12-07 사용자 「걷고있어도 전체 경로는 보여주게」) · 없으면(버스 · 옛 서버) 탈 역 → 갈아탈 역(알면)
     const board = tracking.board, color = colorOf(board.line), transfer = tracking.transfer, names = board.stations;

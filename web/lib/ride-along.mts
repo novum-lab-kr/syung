@@ -279,7 +279,8 @@ export function rideLegState(step:RideStep | null, legs:readonly { type:string }
 // look: 카드 캐릭터 그림 이름 · detour: 작은 글 자리에 「다른 길 찾기 ›」 · flip: 오른쪽을 보는 그림이라 말풍선 쪽(왼쪽)으로 뒤집는다
 // arrival: 도착 카드에만 — 도착 연기(components/ride_arrival.tsx)가 글을 나눠 쓴다(목적지 · 도착 시각 · 걸린 분)
 // watch: 보기 전용 — 위치 공유 받는 화면(ui/ride_watch · lib/ride-share shareCard). 끝내기 단추 없음 · 열차 바꾸기 없음(actions.pick 을 넘기지 않는다)
-export interface RideCardView { title:string; say:string | null; sub:string; detour:boolean; image:string; flip:boolean; following:boolean; arrival?:RideArrivalParts; dev?:RideDevView; info?:RideInfoView; fix?:RideFixView; watch?:boolean }
+export interface RideCardView { title:string; say:string | null; sub:string; detour:boolean; image:string; flip:boolean; following:boolean; arrival?:RideArrivalParts; dev?:RideDevView; info?:RideInfoView; fix?:RideFixView; watch?:boolean; done?:true }
+// done: 도착 카드(「슝 도착!」 — 화면이 숨어 연기 arrival 을 미룬 것도). 앱은 arrival 이나 done 으로 도착을 안다(다리 rideCard 더하기만 · 2026-12-10 syung-app app/src/map/liveActivity.ts rideCardArrived)
 // info: 지하철 · 버스를 탄 동안 지도 대신 보여 주는 정보 화면(여정 전체 역 목록 · 말풍선 글 — 2026-11-25 사용자 결정)
 // sky: 내릴 곳 날씨를 물을 자리와 그 이름(자리를 모르면 칸 없음 — 다른 곳 날씨를 보여 주지 않는다)
 export interface RideInfoView { list:RideListView; talk:RideTalk | null; sky?:RideSkySpot }

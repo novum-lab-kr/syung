@@ -37,10 +37,12 @@ test('숨김 중 도착: 연기 없이 기다렸다가 다시 보일 때 연기�
   context.mock.timers.tick(30000);   // 숨김 판정 주기를 넉넉히 넘긴다
   assert.equal(views.at(-1)?.title, '슝 도착!');
   assert.equal(views.at(-1)?.arrival, undefined, '숨김 중에는 연기를 틀지 않는다');
+  assert.equal(views.at(-1)?.done, true, '연기를 미룬 도착 카드도 done — 앱이 도착을 안다(다리 rideCard)');
   context.mock.timers.tick(60000);
   assert.deepEqual(ends, [], '숨김 중에는 닫힘 시간을 세지 않는다');
   setHidden(false);
   assert.equal(views.at(-1)?.arrival?.to, '아차산역', '다시 보이면 연기를 붙여 그린다');
+  assert.equal(views.at(-1)?.done, true);
   context.mock.timers.tick(14000);
   assert.deepEqual(ends, []);
   context.mock.timers.tick(1000);
