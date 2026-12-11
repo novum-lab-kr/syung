@@ -1056,13 +1056,13 @@ function updateSun(){
   // buildings
   if(!up||map.getZoom()<14.5||!map.getLayer('bm-bld3d')||map.getLayoutProperty('bm-bld3d','visibility')==='none'){sunShadows.set(null,0);map.triggerRepaint();return}
   const k=1/Math.tan(el*Math.PI/180),ux=Math.sin(away),uy=Math.cos(away),seen=new Set(),tris=[];
-  const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),bb=map.getBounds(),near=nearBuildings({west:bb.getWest(),east:bb.getEast(),south:bb.getSouth(),north:bb.getNorth()},400);   // 화면 둘레 400 m(그림자 최대 250 m · 멈출 때만 다시 만드니 넉넉히) 밖 건물은 건너뜀(building_props nearBox)
+  const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),bb=map.getBounds(),near=nearBuildings({west:bb.getWest(),east:bb.getEast(),south:bb.getSouth(),north:bb.getNorth()},400);   // 화면 둘레 400 m(그림자 최대 250 m · 멈출 때만 다시 만드니 넉넉히) 밖 건물은 건너뜀(building_props nearBox — 외곽선 상자가 겹치는지)
   for(const f of map.querySourceFeatures(BUILDING_SOURCE,{sourceLayer:'building'})){
     const h0=buildingHeightM(f.properties)||10,h=S.sun.lowHouseM!=null&&h0<S.city.pack.hanok.tall.towerMinH?S.sun.lowHouseM:h0,g=f.geometry;   // 조선: a low building is a low house; a tall one keeps its height (한옥 고층 · 목탑)
     if(!h||!g)continue;
     const rings=g.type==='Polygon'?[g.coordinates[0]]:g.type==='MultiPolygon'?g.coordinates.map(p=>p[0]):[];
     for(const ring of rings){
-      if(!ring||ring.length<3||!near(ring[0]![0]!,ring[0]![1]!))continue;
+      if(!ring||ring.length<3||!near(ring))continue;
       const key=ring[0]![0]!.toFixed(6)+ring[0]![1]!.toFixed(6)+h;if(seen.has(key))continue;seen.add(key);
       // real low-sun shadows run ~10× the height; on a map that blankets whole blocks, so cap at 3.5× height / 250 m
       const len=Math.min(S.city.enabled?+(S.city.pack.lighting?.shadow?.maxLengthM??80):250,h*Math.min(k,3.5)),kx=Math.cos(ring[0]![1]!*Math.PI/180),dx=ux*len/(111320*kx),dy=uy*len/111320;

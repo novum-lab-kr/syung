@@ -527,10 +527,11 @@ export function buildingDepthClass({cityOn,map,PHONE,maplibregl,live}:BuildingDe
       this.n=0;if(!this.shown())return;
       const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),mpu=O.meterInMercatorCoordinateUnits(),out:number[]=[];this.ox=O.x;this.oy=O.y;
       const X=(l:number)=>(l+180)/360-O.x,Y=(a:number)=>(180-180/Math.PI*Math.log(Math.tan(Math.PI/4+a*Math.PI/360)))/360-O.y;
-      const bb=map.getBounds(),near=nearBox({west:bb.getWest(),east:bb.getEast(),south:bb.getSouth(),north:bb.getNorth()},400);   // 화면 둘레 400 m 밖 건물 벽은 싣지 않는다(building_props nearBox — 벽은 지도가 멈출 때만 다시 만드니 옮기는 동안 가장자리가 비지 않게 넉넉히)
+      const bb=map.getBounds(),near=nearBox({west:bb.getWest(),east:bb.getEast(),south:bb.getSouth(),north:bb.getNorth()},400);   // 화면 둘레 400 m 밖 건물 벽은 싣지 않는다(building_props nearBox — 외곽선 상자로 · 벽은 지도가 멈출 때만 다시 만드니 옮기는 동안 가장자리가 비지 않게 넉넉히)
       for(const f of map.querySourceFeatures('bld',{sourceLayer:'building'})){   // 지도 건물 source(map/buildings.mts BUILDING_SOURCE)
         const g=f.geometry,top=(buildingHeightM(f.properties)||10)*mpu,base=buildingBaseM(f.properties)*mpu;if(top<=base)continue;
-        for(const poly of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[])for(const ring of poly){const p0=ring[0];if(!p0||!near(p0[0]!,p0[1]!))continue;
+        for(const poly of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[])for(const ring of poly){if(!ring.length||!near(ring))continue;   // 외곽선 상자가 둘레와 겹치는 것만(긴 건물의 한쪽 끝만 보여도 벽 전부)
+
           for(let i=0;i+1<ring.length;i++){const x0=X(ring[i]![0]!),y0=Y(ring[i]![1]!),x1=X(ring[i+1]![0]!),y1=Y(ring[i+1]![1]!);
             out.push(x0,y0,base,x1,y1,base,x1,y1,top,x0,y0,base,x1,y1,top,x0,y0,top)}}
       }

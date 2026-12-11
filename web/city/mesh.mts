@@ -108,7 +108,7 @@ interface Chunk { lo:number[]; walls:number[]; hi:number[]; inst:InstLists; inst
 // 1단계에서 읽은 외곽 하나
 interface Item {
   item:number; outer:Ring; holes:Ring[]; clipped:boolean; A:number; H:number; minH:number; landuse:string; seed:number; ix:number; iy:number;
-  idLo:number; idHi:number; raw:Ring; fi:number; ri:number; drop?:boolean; containers?:Set<number>; depth?:number; lower?:number;
+  idLo:number; idHi:number; raw:Ring; rawHoles:Ring[]; fi:number; ri:number; drop?:boolean; containers?:Set<number>; depth?:number; lower?:number;
 }
 interface LanduseArea { cls:string; outer:Ring; holes:Ring[]; bbox:[number, number, number, number]; area:number }
 interface FaceView { abut:number; near:number; dist:number; short?:boolean }
@@ -435,7 +435,7 @@ export class TileBuilder {
     const seed = this.seedOf(outer, clipped);
     const key = seed + ':' + H; if (this.seen.has(key)) return; this.seen.add(key);   // the same outline twice (duplicate features)
     const item = this.items.length;
-    this.items.push({ item, outer, holes, clipped, A, H, minH, landuse, seed, ix, iy, idLo: cur.idLo, idHi: cur.idHi, raw, fi: this.fi, ri: poly.idx });
+    this.items.push({ item, outer, holes, clipped, A, H, minH, landuse, seed, ix, iy, idLo: cur.idLo, idHi: cur.idHi, raw, rawHoles: poly.holes, fi: this.fi, ri: poly.idx });
     this.blockers!.push({ ring: raw, item });
   }
   // phase boundary: a footprint lying inside another one (a part traced over its outline, a courtyard ring wound the wrong
@@ -588,7 +588,7 @@ export class TileBuilder {
     const hit = (list:ThroughEntry[]) => { if (!list.length) return 0; let segs:number[] | null = null; for (const e of list) { const s = this.pathSegs(e); if (s) segs = segs ? segs.concat(s) : s } return { railM: num(list[0]!.railM, this.P.through.railM), segs } };   // every stretch crossing it (a station structure spans two edges): all their paths
     const byRing = (TH as ThroughMaps).byRing || null, byId = (TH as ThroughMaps).byId || (TH as ThroughById);   // {byId, byRing} from the layer, or a bare Map by id
     // 국토부 건물(피처 id 없음 — map/buildings.mts): 목록의 osm id · 고리 열쇠는 이 타일과 맞지 않으니, 이 타일 안의 통과 점 중 이 외곽 안에 든 것으로(2026-12-11 사용자 답 「자리로 맞춤」)
-    if (!it.idLo && !it.idHi) { const ring = it.raw || it.outer; return hit((this.throughHere ??= this.throughInTile(byId, byRing)).filter(h => pointInPolygon(h.x, h.y, ring, [])).map(h => h.entry)) }
+    if (!it.idLo && !it.idHi) { const ring = it.raw || it.outer, holes = it.raw ? it.rawHoles : it.holes; return hit((this.throughHere ??= this.throughInTile(byId, byRing)).filter(h => pointInPolygon(h.x, h.y, ring, holes)).map(h => h.entry)) }   // 중정(안쪽 고리 — 자르기 전 그대로) 안의 점은 통과가 아니다
     if (byRing && byRing.size) { const a = byRing.get(`${this.src.z}/${this.src.x}/${this.src.y}/${it.fi}/${it.ri}`); if (a) return hit(Array.isArray(a) ? a : [a]) }   // the exact ring of this tile version
     const list = byId && byId.size ? byId.get(it.idLo + it.idHi * 4294967296) : null; if (!list) return 0;
     const n = 2 ** this.src.z, E = this.E, ring = it.raw || it.outer, inside:ThroughEntry[] = [], near:ThroughEntry[] = [];

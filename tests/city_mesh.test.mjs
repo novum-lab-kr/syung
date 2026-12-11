@@ -23,6 +23,14 @@ test('국토부 건물(피처 id 없음)은 고가 통과 점이 외곽 안에 �
   assert.equal(h2, 0, '점이 밖이면 통과 건물 아님');
 });
 
+test('국토부 건물(피처 id 없음) 중정 안의 고가 통과 점은 통과가 아니다(안쪽 고리까지 본다)', () => {
+  const [lng, lat] = lngLat(2000, 2000), path = [lngLat(2000 - 60 * UPM, 2000), lngLat(2000 + 60 * UPM, 2000)], through = new Map([[7, [{ lng, lat, railM: 18, path }]]]);
+  const court = square(2000, 2000, 10 * UPM).reverse();   // 반시계 = 안쪽 고리(중정 20 m)
+  const halls = feats => { const m = build(feats, { through }).result(); let n = 0; for (let v = 0; v < m.verts.byteLength / STRIDE; v++) if (new Int8Array(m.verts.buffer, m.verts.byteOffset)[v * STRIDE + 15] === 6) n++; return n };
+  assert.equal(halls([{ props: { height: 40 }, rings: [square(2000, 2000, 30 * UPM), court] }]), 0, '점이 중정 안 — 통과구 없음');
+  assert.ok(halls([{ props: { height: 40 }, rings: [square(2000, 2000, 30 * UPM)] }]) > 0, '중정이 없으면 통과 건물');
+});
+
 test('a same-height footprint wholly inside another is dropped (a duplicate, not a second roof in the same plane)', () => {
   const tb = build([{ id: 1, props: { render_height: 12 }, rings: [square(2000, 2000, 20 * UPM)] }, { id: 2, props: { render_height: 12 }, rings: [square(2000, 2000, 14 * UPM)] }]);
   const kept = tb.items.filter(it => !it.drop);

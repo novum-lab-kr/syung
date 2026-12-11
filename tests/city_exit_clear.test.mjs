@@ -39,3 +39,21 @@ test('the deck probe marks the strip under a viaduct, and an exit pushed off a b
   assert.ok(!inB(x, y, EXIT_CLEAR.wallM) && !deck(x, y, EXIT_CLEAR.wallM), `건물도 상판도 아닌 곳 (${x.toFixed(1)}, ${y.toFixed(1)})`);
   assert.equal(new CityViaduct({net: {}}).deckProbe(0, 0, 10), null, '노선이 아직 없으면 묻지 않는다');
 });
+
+// 도시 생활 칸은 길 · 땅('ofm')과 건물('bld') 두 source 에서 모은다 — 어느 쪽이 먼저 와도 둘 다 다 오기 전엔 칸을 내지 않는다(2026-12-11 자동 리뷰)
+test('gather: ofm · bld 가 둘 다 다 와야 칸을 낸다(어느 차례로 와도)', async () => {
+  const { CityLife } = await import('../web/city/life.mts');
+  const tile = { z: 14, x: 1, y: 2 };
+  const fakeMap = loaded => ({
+    isSourceLoaded: id => loaded.has(id),
+    querySourceFeatures: (id, { sourceLayer }) => (loaded.has(id) && (id === 'bld') === (sourceLayer === 'building') ? [{ tile, properties: {}, geometry: { type: 'Point', coordinates: [0, 0] } }] : []),
+  });
+  const life = new CityLife();
+  for (const first of ['bld', 'ofm']) {
+    life.map = fakeMap(new Set([first]));
+    assert.equal(life.gather().size, 0, `${first} 만 왔을 때는 칸 없음`);
+  }
+  life.map = fakeMap(new Set(['bld', 'ofm']));
+  const cell = life.gather().get('14/1/2');
+  assert.ok(cell && cell.building.length === 1 && cell.transportation.length === 1, '둘 다 오면 건물 · 길이 같이 든 칸');
+});

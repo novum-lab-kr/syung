@@ -41,11 +41,47 @@ test('이름 점: 넓은 외곽의 가운데, 같은 이름이 가까이 여럿�
   assert.ok(near.properties.rank < 0, '넓을수록 작은 차례(먼저 자리를 잡는다)');
 });
 
-test('nearBox: 화면 상자 둘레 padM 미터 안의 점만', async () => {
+test('nearBox: 외곽선 상자가 화면 상자 둘레 padM 미터와 겹치는 것만(첫 꼭짓점만 보지 않는다)', async () => {
   const { nearBox } = await import('../web/map/building_props.mts');
-  const near = nearBox({ west: 127, east: 127.01, south: 37.5, north: 37.51 }, 400);
-  assert.equal(near(127.005, 37.505), true, '안');
-  assert.equal(near(127.01 + 300 / (111320 * Math.cos(37.505 * Math.PI / 180)), 37.505), true, '동쪽 300 m — 둘레 안');
-  assert.equal(near(127.01 + 600 / (111320 * Math.cos(37.505 * Math.PI / 180)), 37.505), false, '동쪽 600 m — 밖');
-  assert.equal(near(127.005, 37.5 - 500 / 111320), false, '남쪽 500 m — 밖');
+  const near = nearBox({ west: 127, east: 127.01, south: 37.5, north: 37.51 }, 400), mLng = 1 / (111320 * Math.cos(37.505 * Math.PI / 180));
+  const at = (lng, lat) => [[lng, lat], [lng + 1e-5, lat], [lng + 1e-5, lat + 1e-5], [lng, lat]];
+  assert.equal(near(at(127.005, 37.505)), true, '안');
+  assert.equal(near(at(127.01 + 300 * mLng, 37.505)), true, '동쪽 300 m — 둘레 안');
+  assert.equal(near(at(127.01 + 600 * mLng, 37.505)), false, '동쪽 600 m — 밖');
+  assert.equal(near(at(127.005, 37.5 - 500 / 111320)), false, '남쪽 500 m — 밖');
+  const long = [[127.01 + 900 * mLng, 37.505], [127.005, 37.505], [127.005, 37.5051], [127.01 + 900 * mLng, 37.5051], [127.01 + 900 * mLng, 37.505]];   // 첫 꼭짓점은 900 m 밖 · 반대쪽 끝은 화면 안
+  assert.equal(near(long), true, '긴 건물의 한쪽 끝만 화면 안이어도');
+});
+
+test('쓰임새 이름 거르기는 긴 이름에도 금방 끝난다(정규식 되짚기 없음)', () => {
+  const long = '다세대주택'.repeat(40) + '가나';
+  const started = performance.now();
+  assert.equal(buildingLabel(long), long);
+  assert.equal(buildingLabel('다세대주택'.repeat(40)), null);
+  assert.equal(buildingLabel('다가구용단독주택'), null);
+  assert.ok(performance.now() - started < 200, `${performance.now() - started} ms`);
+});
+
+test('이름 점: 같은 이름은 넓은 것부터 · 잡은 점에서 sameNameM 안은 버림 — 받은 차례와 상관없이 같다', () => {
+  const box = { west: 126.9, east: 127.1, south: 37.4, north: 37.6 }, mLng = 1 / (111320 * Math.cos(37.5 * Math.PI / 180));
+  const square = (lng, lat, half) => ({ geometry: { type: 'Polygon', coordinates: [[[lng - half, lat - half], [lng + half, lat - half], [lng + half, lat + half], [lng - half, lat + half], [lng - half, lat - half]]] }, properties: { name: '한신아파트' } });
+  const feats = [square(127, 37.5, .0001), square(127 + 100 * mLng, 37.5, .0001), square(127 + 50 * mLng, 37.5, .0003)];   // 0 · 100 m(작음) · 50 m(가장 넓음)
+  const spots = list => buildingNamePoints(list, box, name => name).map(point => point.geometry.coordinates[0].toFixed(7)).sort();
+  const want = spots(feats);
+  assert.equal(want.length, 1, '가장 넓은 50 m 것 하나 — 0 m · 100 m 는 둘 다 80 m 안');
+  for (const order of [[0, 2, 1], [1, 0, 2], [2, 1, 0], [1, 2, 0]]) assert.deepEqual(spots(order.map(index => feats[index])), want, String(order));
+});
+
+test('isBuildingTile: building 층이 있는 벡터 타일만 — HTML · 잘린 몸통 · 빈 것은 아니다', async () => {
+  const { isBuildingTile } = await import('../web/map/building_props.mts');
+  const bytesOf = text => [...new TextEncoder().encode(text)];
+  const layer = (name, extra = []) => { const body = [0x0a, name.length, ...bytesOf(name), 0x78, 0x02, ...extra]; return [0x1a, body.length, ...body] };   // 1: 이름 · 15: 판 2
+  assert.equal(isBuildingTile(new Uint8Array(layer('building'))), true);
+  assert.equal(isBuildingTile(new Uint8Array([...layer('water'), ...layer('building')])), true, '층 여럿 중 building');
+  assert.equal(isBuildingTile(new Uint8Array(layer('water'))), false, 'building 층 없음');
+  const whole = layer('building', [0x12, 0x03, 1, 2, 3]);
+  assert.equal(isBuildingTile(new Uint8Array(whole.slice(0, whole.length - 2))), false, '잘린 몸통');
+  assert.equal(isBuildingTile(new TextEncoder().encode('<html><body>502 Bad Gateway</body></html>')), false, '오류 안내 HTML');
+  assert.equal(isBuildingTile(new Uint8Array(0)), false, '빈 몸통');
+  assert.equal(isBuildingTile(new Uint8Array([0x1f, 0x8b, 0x08, 0])), false, '풀지 않은 gzip');
 });

@@ -8,7 +8,7 @@
 import type { GeoJSONSource, LayerSpecification, Map as MapLibre, SymbolLayerSpecification, VectorSourceSpecification } from 'maplibre-gl';
 import { serverUrl } from '../lib/server_url.mts';
 import { romanizeKorean } from '../lib/romanize.mts';
-import { buildingNamePoints } from './building_props.mts';
+import { buildingNamePoints, isBuildingTile } from './building_props.mts';
 
 export type BuildingKind = 'kr' | 'osm';
 export const BUILDING_SOURCE = 'bld';
@@ -41,13 +41,13 @@ function ofmTemplate(map:MapLibre):Promise<string> {
   return tileJsonAsk;
 }
 
-// 타일 한 장: kr 이면 국토부(200 이고 내용이 있을 때만) → 아니면(204 빈 타일 · 503 자료 없음 · 그 밖 오류) 같은 z/x/y 의 OpenFreeMap 타일
+// 타일 한 장: kr 이면 국토부(200 이고 몸통이 건물 벡터 타일일 때만 — isBuildingTile) → 아니면(204 빈 타일 · 503 자료 없음 · 오류 안내 HTML · 잘린 몸통 · 그 밖 오류) 같은 z/x/y 의 OpenFreeMap 타일
 async function loadTile(map:MapLibre, url:string, signal:AbortSignal):Promise<{ data:ArrayBuffer }> {
   const [kind, ...rest] = url.slice(`${PROTOCOL}://`.length).split('/'), [z, x, y] = rest.map(Number) as [number, number, number];
   if (kind === 'kr' && inKrBox(z, x, y)) {
     try {
       const res = await fetch(serverUrl(`./api/buildings/${z}/${x}/${y}.pbf`), { signal });
-      if (res.status === 200) { const data = await res.arrayBuffer(); if (data.byteLength) return { data } }
+      if (res.status === 200) { const data = await res.arrayBuffer(); if (isBuildingTile(new Uint8Array(data))) return { data } }
     } catch (err) { if (signal.aborted) throw err }   // 끊긴 연결 · 서버 오류는 OpenFreeMap 으로(지도에서 건물이 사라지지 않게)
   }
   const template = await ofmTemplate(map);

@@ -488,7 +488,9 @@ export class CityLife {
   // the tiles' features by cell: queried for every source layer at once, at most every 400 ms, only while a cell waits
   gather():Map<string, CellFeatures> {
     const map = this.map, by = new Map<string, CellFeatures>(), key = (f:Feature) => { const t = f.tile; return t ? `${t.z}/${t.x}/${t.y}` : '' };
-    try { if (map.isSourceLoaded?.('bld') === false) return by } catch { return by }   // 건물 타일('bld')이 길('ofm')보다 늦게 오면 칸을 건물 없이 지어 사람 · 나무가 건물 안에 남는다 — 다 올 때까지 빈 것(칸은 다시 묻는다). 모드 전환으로 source 가 잠깐 없으면 던진다
+    // 칸 하나를 길 · 물 · 땅('ofm')과 건물('bld') 두 source 에서 모은다 — 한쪽만 와 있으면 다른 쪽이 빈 채로 칸을 지어(건물이 없으면 사람 · 나무가 건물 안에,
+    // 길이 없으면 칸이 빈 채로) 다시 짓지 않으니, 둘 다 다 올 때까지 빈 것(칸은 다시 묻는다). 모드 전환으로 'bld' 가 잠깐 없으면 던진다
+    try { if (map.isSourceLoaded?.('ofm') === false || map.isSourceLoaded?.('bld') === false) return by } catch { return by }
     for (const layer of ['transportation', 'building', 'water', 'landcover', 'landuse', 'poi'] as const) {
       let fs:Feature[] = []; try { fs = map.querySourceFeatures(layer === 'building' ? 'bld' : 'ofm', { sourceLayer: layer }) } catch { }   // 건물은 지도 건물 source 'bld'(map/buildings.mts — 같은 z14 타일 열쇠)
       for (const f of fs) { const k = key(f); if (!k) continue; let g = by.get(k); if (!g) by.set(k, g = { transportation: [], building: [], water: [], landcover: [], landuse: [], poi: [] }); g[layer].push(f) }
