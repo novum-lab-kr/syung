@@ -3,6 +3,7 @@
 
 import type { Feature } from 'geojson';
 import { lang, type Lang } from '../i18n/index.mts';
+import { latinPlaceLabel } from '../lib/romanize.mts';
 import type { AddLayerObject, CircleLayerSpecification, CustomLayerInterface, ExpressionSpecification, FilterSpecification, GeoJSONSource, GeolocateControl, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 // 스타일 식은 maplibre 타입이 정해진 길이의 튜플이라 펼친(...) 단계 목록은 식으로 알려 준다(실행 때 아무것도 안 한다)
 type Expr = ExpressionSpecification;
@@ -103,6 +104,46 @@ function addPoiIcons(map:MapLibre){
   }
 }
 
+// 외국어 화면의 가게 · 큰 곳 이름표 자료: 지도가 멈추거나 바탕 타일이 다 오면 화면(가로 · 세로 반씩 더) 안 타일 poi 를 꺼내 이름표 글을 붙여 GeoJSON 으로 넘긴다.
+// 줌 15(큰 곳 층 minzoom) 밑에서는 안 짓는다. 모은 것이 전과 같으면 setData 를 건너뛴다(다시 그리기 · worker 일 줄이기). 옮긴 이름은 이름별로 기억한다
+// class · subclass · rank 는 타일 그대로 싣는다 — 층 filter · 종류 아이콘(POI_KIND) · 겹침 차례(symbol-sort-key rank)가 한국어 화면과 같이 돈다
+const POI_LATIN_SOURCE='bm-poi-latin';
+const POI_LATIN_MINZOOM=15;
+function followLatinPoi(map:MapLibre,keys:readonly string[]){
+  const labels=new Map<string,string|null>();
+  let lastKey='',timer=0;
+  const rebuild=()=>{
+    timer=0;
+    const source=map.getSource<GeoJSONSource>(POI_LATIN_SOURCE);
+    if(!source||map.getZoom()<POI_LATIN_MINZOOM)return;
+    const bounds=map.getBounds(),padLng=(bounds.getEast()-bounds.getWest())/2,padLat=(bounds.getNorth()-bounds.getSouth())/2;
+    const west=bounds.getWest()-padLng,east=bounds.getEast()+padLng,south=bounds.getSouth()-padLat,north=bounds.getNorth()+padLat;
+    const seen=new Set<string>(),features:Feature[]=[];
+    for(const found of map.querySourceFeatures('ofm',{sourceLayer:'poi',filter:['has','name']})){
+      const props=found.properties as Record<string,unknown>,geometry=found.geometry;
+      if(geometry.type!=='Point'||typeof props.name!=='string')continue;
+      const [lng,lat]=geometry.coordinates as [number,number];
+      if(lng<west||lng>east||lat<south||lat>north)continue;
+      const key=`${props.name}|${lng.toFixed(6)},${lat.toFixed(6)}`;   // 타일 경계의 같은 점은 이웃 타일에 겹쳐 들어 있다
+      if(seen.has(key))continue;
+      seen.add(key);
+      const labelKey=[...keys,'name:ko-Latn','name'].map(name=>String(props[name]??'')).join('|');
+      let label=labels.get(labelKey);
+      if(label===undefined){label=latinPlaceLabel(props,keys);labels.set(labelKey,label)}
+      if(!label)continue;
+      features.push({type:'Feature',geometry:{type:'Point',coordinates:[lng,lat]},properties:{name:props.name,label,class:props.class,subclass:props.subclass,rank:props.rank}});
+    }
+    const setKey=[...seen].join('\n');
+    if(setKey===lastKey)return;
+    lastKey=setKey;
+    source.setData({type:'FeatureCollection',features});
+  };
+  const soon=()=>{if(!timer)timer=window.setTimeout(rebuild,120)};
+  map.on('moveend',soon);
+  map.on('sourcedata',event=>{if(event.sourceId==='ofm'&&event.isSourceLoaded)soon()});
+  soon();
+}
+
 export const BASEMAP_LAYERS=['bm-landcover','bm-park','bm-water','bm-bld','bm-bld3d','bm-road-alley-case','bm-road-alley','bm-road-minor-case','bm-road-minor','bm-road-major','bm-rail','bm-label-water','bm-label-park','bm-label-road','bm-label-shop','bm-label-poi','bm-label-place'];
 export function addBasemap({map,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyTheme}:{map:MapLibre,sunShadows:CustomLayerInterface,PHONE:boolean,CITY_STYLE:unknown,addCityLayers:(map:MapLibre,options:{pack:unknown})=>void,applyTheme:()=>void}){
   map.addSource('ofm',{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'});
@@ -141,13 +182,20 @@ export function addBasemap({map,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyT
   //  큰 곳 층(bm-label-poi) 아래에 둬서 큰 곳 이름이 먼저 자리를 잡는다. 글자색은 큰 곳과 같은 P.poi(map/theme.mts — 다크 · 모드 색)
   //  가게 · 큰 곳 이름표는 다른 바탕 이름표와 달리 3D 건물(bm-bld3d) 위에 둔다(2026-12-10 사용자 「건물들땜에 가려져서 잘 안보이는」 — 건물 아래면 반투명 건물이 덮어 흐려졌다).
   //  MapLibre 는 위 층부터 자리를 잡으니, 보이지 않는 역 이름표 자리(station-labels)는 그 위로 다시 올려 역 이름이 먼저 자리를 잡게 한다
-  map.addLayer({id:'bm-label-shop',type:'symbol',source:'ofm','source-layer':'poi',minzoom:16,
+  // 외국어 화면(2026-12-11 사용자 안 A): 타일 가게 이름은 대부분 한글뿐이고 로마자 칸이 없다 — 가게 · 큰 곳 두 층만 같은 id 로 GeoJSON(bm-poi-latin)에서 읽고
+  //  글은 화면 언어 → 영어 · 로마자 → 한글을 로마자로 옮긴 이름(lib/romanize.mts). 자료는 followLatinPoi 가 화면 근처 타일 poi 에서 채운다. 한국어 화면은 전과 같다(타일 그대로)
+  const foreign=lang()!=='ko';
+  if(foreign)map.addSource(POI_LATIN_SOURCE,{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  const poiSource=foreign?{source:POI_LATIN_SOURCE}:{source:'ofm','source-layer':'poi'};
+  const poiText:Expr=foreign?['get','label']:name;
+  map.addLayer({id:'bm-label-shop',type:'symbol',...poiSource,minzoom:16,
     filter:['all',['has','name'],['!',BIG_POI],['!',['in',['get','class'],['literal',['bus','parking','entrance','bicycle_rental','railway','recycling','garden','playground','gate','toilets','pitch','shelter','waste_basket','bollard','bench','drinking_water']]]]],
-    layout:{'text-field':name,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.75],'text-max-width':8,'icon-image':['concat','poi-',POI_KIND],'icon-size':1,'symbol-sort-key':['get','rank']},
+    layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.75],'text-max-width':8,'icon-image':['concat','poi-',POI_KIND],'icon-size':1,'symbol-sort-key':['get','rank']},
     paint:{...halo,'text-color':'#8a7f6d'}});
-  map.addLayer({id:'bm-label-poi',type:'symbol',source:'ofm','source-layer':'poi',filter:BIG_POI,minzoom:15,layout:{'text-field':name,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.3]},paint:{...halo,'text-color':'#8a7f6d'}});
+  map.addLayer({id:'bm-label-poi',type:'symbol',...poiSource,filter:BIG_POI,minzoom:15,layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.3]},paint:{...halo,'text-color':'#8a7f6d'}});
   if(map.getLayer('station-labels'))map.moveLayer('station-labels');
   sym('bm-label-place','place',['in',['get','class'],['literal',['city','town','suburb','quarter','neighbourhood']]],10,{'text-size':['match',['get','class'],'suburb',14,'quarter',12,'neighbourhood',11,15],'text-letter-spacing':.05},{'text-color':'#56656a'});
+  if(foreign)followLatinPoi(map,placeNameKeys(lang()));
   addCityLayers(map,{pack:CITY_STYLE});   // city-life: the city ground's layers (hidden until a city mode is on)
   applyTheme();
 }
