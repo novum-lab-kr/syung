@@ -76,6 +76,7 @@ test('station labels keep their route names in every mode (the coaster rides the
   context.modes = registry;
   context.modeCtl = { settings: () => registry.settings(context.coaster ? 'coaster' : context.simcity ? 'simcity' : 'basic') };   // 본체처럼 지금 모드의 설정
   context.monumentBuildingFilter = () => ['!', ['within', {}]];
+  const kinds = []; context.setBuildingKind = (map, kind) => kinds.push(kind);   // 지도 건물 자료 갈아 끼우기(web/map/buildings.mts) — 모드 설정의 map.buildings 를 넘긴다
   context.map.setFilter = () => {};
   vm.runInContext('let heritageFilterOn=false;const cityBuildings=new CityBuildings();const cityOn=()=>modeCtl.settings().city.enabled;\n'+source.slice(start, end), context);
   const sync = coaster => { context.coaster = coaster; vm.runInContext('syncCity()', context); };
@@ -85,4 +86,5 @@ test('station labels keep their route names in every mode (the coaster rides the
   assert.equal(updates.length, 0, 'mode changes do no symbol layout work');
   sync(false);
   for (const [id, field] of original) assert.deepEqual(plain(layers.get(id).layout['text-field']), field, 'the ordinary map keeps them too');
+  assert.deepEqual(kinds, ['kr', 'osm', 'kr'], '기본은 국토부 건물, 롤코는 OpenFreeMap 건물');
 });

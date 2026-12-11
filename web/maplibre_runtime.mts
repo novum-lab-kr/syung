@@ -22,6 +22,7 @@ import {createTrainOverlay} from './map/overlay.mts';   // 열차 캔버스 · �
 import {StaticLayer} from './map/static_layer.mts';   // 열차 캔버스의 정적 층 캐시(멈춘 화면에서 나무 · 고가 · 랜드마크를 담아 두고 되살림)
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
 import {registerTransitLayers,registerLocationLayers,registerExitLayers,addBasemap as addBasemapLayers,BASEMAP_LAYERS} from './map/layers.mts';   // 정적 층 등록 · 바탕 지도
+import {setBuildingKind,BUILDING_NAME_LAYER,BUILDING_SOURCE,type BuildingKind} from './map/buildings.mts';import {buildingHeightM,nearBox as nearBuildings} from './map/building_props.mts';   // 지도 건물 source 'bld'(수도권 국토부 · 그 밖 OpenFreeMap) · 건물 높이 규칙 — layers.mts · draw.mts 가 부르니 같은 단계에서 요청
 import './lib/romanize.mts';   // (외국어 화면 가게 이름 로마자 — layers 가 부른다: 같은 단계에서 요청)
 import {ownGpsWatch,type GpsWatchControl} from './map/gps_watch.mts';   // 내 위치 단추의 GPS 옵션(켤 때마다 · 타고 가기 낮춤)
 import {createMapTheme} from './map/theme.mts';   // 테마 · 지도 색 · 해 위치 아이콘
@@ -101,7 +102,7 @@ interface RuntimeOwnSettings{
   trains:{predictStops:number;timeWarp:boolean;body?:string};
   city:{enabled:boolean;heritage:boolean;tone:string;pack:CityPack};
   park:{enabled:boolean};
-  map:{exitLook:string;fov?:number|null;paletteKind:string;pixel:{enabled:boolean;size:number;palette:string;outline:boolean};park:Record<'dark'|'light',{lightK:number;light:string}>};
+  map:{exitLook:string;buildings:BuildingKind;fov?:number|null;paletteKind:string;pixel:{enabled:boolean;size:number;palette:string;outline:boolean};park:Record<'dark'|'light',{lightK:number;light:string}>};
   sun:{light:string;lowHouseM?:number|null};
 }
 // 도시 팩 night(밤 빛): 불빛 · 바닥 빛 · 번짐
@@ -565,7 +566,8 @@ let prebuildOn=null;
 const prebuildWant=()=>prebuildOn??=/(^|[^o])prebuild/.test(location.hash)?true:location.hash.includes('noprebuild')?false:(v=>v?v==='on':!PHONE)(prefs.get('prebuild'));
 function prebuildCity(){if(prebuildWant()&&cityBuildings&&!cityOn()&&!document.hidden&&cityBuildings.basePack===modes.settings('simcity').city.pack)cityBuildings.prebuild(map)}   // (기본 모드 팩 = 심시티 팩: 다르면 짓지 않는다)
 let heritageFilterOn:boolean|undefined;
-function syncCity(){if(!ready||!cityBuildings)return;if(cityOn()&&!map.getLayer('city-buildings'))map.addLayer(cityBuildings,map.getLayer('station-names')?'station-names':undefined);
+function syncCity(){if(ready)setBuildingKind(map,modeCtl.settings().map.buildings);   // 지도 건물 자료: 모드 설정 map.buildings(국토부 · OpenFreeMap) — 바뀌면 source 를 갈아 끼운다(도시 건물은 타일 관리자가 바뀐 걸 보고 다시 짓는다)
+  if(!ready||!cityBuildings)return;if(cityOn()&&!map.getLayer('city-buildings'))map.addLayer(cityBuildings,map.getLayer('station-names')?'station-names':undefined);
   placeShopLabels();
   // 문화유산 모델: 기본 모드는 도시를 미리 짓는 중이라 심시티 설정을 따른다(바꿔 끼울 때 다시 짓지 않게)
   const heritage=!!(cityOn()?modeCtl.settings():modes.settings('simcity')).city.heritage;
@@ -579,7 +581,7 @@ function syncCity(){if(!ready||!cityBuildings)return;if(cityOn()&&!map.getLayer(
 function placeShopLabels(){if(!map.getLayer('bm-label-shop')||!map.getLayer('bm-label-poi'))return;const order=map.getLayersOrder(),city=cityOn()&&order.includes('city-buildings');
   const placed=city?order.indexOf('bm-label-poi')<order.indexOf('city-buildings'):order.indexOf('bm-label-shop')>order.indexOf('bm-bld3d');
   if(placed)return;const before=city?'city-buildings':order[order.indexOf('bm-bld3d')+1];
-  for(const id of ['bm-label-shop','bm-label-poi'])map.moveLayer(id,before)}   // 가게 → 큰 곳 차례 그대로(큰 곳이 위 — 먼저 자리를 잡는다)
+  for(const id of [BUILDING_NAME_LAYER,'bm-label-shop','bm-label-poi'])if(map.getLayer(id))map.moveLayer(id,before)}   // 건물 이름 → 가게 → 큰 곳 차례 그대로(위가 먼저 자리를 잡는다)
 // 도시 모드 밤 빛(팩 night — web/modes/basic/city.mts): ① 불빛 다시 맞추기(lights) ② 빛 번짐(bloom, 휴대폰은 팩 night.bloom.phone 일 때만) ③ 바닥 빛(ground).
 // 다크 테마 · 도시 모드에서만 켜진다. nightLook 은 점검 창구(window.__subwayWebGL.setNightLook)로 하나씩 끄고 켜는 스위치(시안 비교) — 평소엔 다 켬
 const nightLook={lights:true,bloom:true,ground:true,bloomTune:null as NightPack['bloom']};   // bloomTune: 점검용 번짐 값 덮어쓰기({strength, threshold …})
@@ -889,7 +891,7 @@ map.on('load',()=>{
   map.addControl(new maplibregl.AttributionControl({compact:false}),'bottom-left');
   // recompute shadows when the view settles or building tiles arrive (debounced)
   let sunTimer=0;const sunSoon=()=>{clearTimeout(sunTimer);sunTimer=setTimeout(()=>{if(!map.isMoving())updateSun()},400)};   // not mid-pan (as the walls): moveend runs it
-  map.on('moveend',sunSoon);map.on('sourcedata',e=>{if(e.sourceId==='ofm'&&e.isSourceLoaded&&e.tile)sunSoon()});
+  map.on('moveend',sunSoon);map.on('sourcedata',e=>{if(e.sourceId===BUILDING_SOURCE&&e.isSourceLoaded&&e.tile)sunSoon()});
   addBasemap();
   // 서울 실시간 혼잡도 층: 바탕 이름표 · 지하철 선 밑(행사 · 열차 · 역 이름표는 위) · 자료가 있을 때만 그린다(없거나 실패면 층도 글 줄도 없음)
   crowdLayer=createCrowdLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),theme:effectiveTheme(),enabled:crowdOn});
@@ -1054,13 +1056,13 @@ function updateSun(){
   // buildings
   if(!up||map.getZoom()<14.5||!map.getLayer('bm-bld3d')||map.getLayoutProperty('bm-bld3d','visibility')==='none'){sunShadows.set(null,0);map.triggerRepaint();return}
   const k=1/Math.tan(el*Math.PI/180),ux=Math.sin(away),uy=Math.cos(away),seen=new Set(),tris=[];
-  const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
-  for(const f of map.querySourceFeatures('ofm',{sourceLayer:'building'})){
-    const h0=+(f.properties.render_height??10),h=S.sun.lowHouseM!=null&&h0<S.city.pack.hanok.tall.towerMinH?S.sun.lowHouseM:h0,g=f.geometry;   // 조선: a low building is a low house; a tall one keeps its height (한옥 고층 · 목탑)
+  const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),bb=map.getBounds(),near=nearBuildings({west:bb.getWest(),east:bb.getEast(),south:bb.getSouth(),north:bb.getNorth()},400);   // 화면 둘레 400 m(그림자 최대 250 m · 멈출 때만 다시 만드니 넉넉히) 밖 건물은 건너뜀(building_props nearBox)
+  for(const f of map.querySourceFeatures(BUILDING_SOURCE,{sourceLayer:'building'})){
+    const h0=buildingHeightM(f.properties)||10,h=S.sun.lowHouseM!=null&&h0<S.city.pack.hanok.tall.towerMinH?S.sun.lowHouseM:h0,g=f.geometry;   // 조선: a low building is a low house; a tall one keeps its height (한옥 고층 · 목탑)
     if(!h||!g)continue;
     const rings=g.type==='Polygon'?[g.coordinates[0]]:g.type==='MultiPolygon'?g.coordinates.map(p=>p[0]):[];
     for(const ring of rings){
-      if(!ring||ring.length<3)continue;
+      if(!ring||ring.length<3||!near(ring[0]![0]!,ring[0]![1]!))continue;
       const key=ring[0]![0]!.toFixed(6)+ring[0]![1]!.toFixed(6)+h;if(seen.has(key))continue;seen.add(key);
       // real low-sun shadows run ~10× the height; on a map that blankets whole blocks, so cap at 3.5× height / 250 m
       const len=Math.min(S.city.enabled?+(S.city.pack.lighting?.shadow?.maxLengthM??80):250,h*Math.min(k,3.5)),kx=Math.cos(ring[0]![1]!*Math.PI/180),dx=ux*len/(111320*kx),dy=uy*len/111320;
@@ -1084,7 +1086,7 @@ applyTheme();
 // Background map: OpenFreeMap vector tiles (OSM data, no key) drawn with only water, green space,
 // streets and faint building footprints — no shops, stops or labels competing with the lines.
 // 바탕 지도: OpenFreeMap 벡터 타일(web/map/layers.mjs) — 처음 켤 때 한 번 등록
-function addBasemap(){addBasemapLayers({map,sunShadows,PHONE,CITY_STYLE,addCityLayers:addCityLayers as unknown as Parameters<typeof addBasemapLayers>[0]['addCityLayers'],applyTheme})}
+function addBasemap(){addBasemapLayers({map,maplibre:maplibregl,buildingKind:modeCtl.settings().map.buildings,sunShadows,PHONE,CITY_STYLE,addCityLayers:addCityLayers as unknown as Parameters<typeof addBasemapLayers>[0]['addCityLayers'],applyTheme})}
 // ---- 모드 전환 (상태의 주인: modeCtl — web/modes/transition.mjs) ----------------------------------------
 // 준비: 모드 코드(심시티 · 조선 · 롤코 — 첫 화면에서는 받지 않았다), 롤코는 언덕을 정할 건물 높이도. 이미 있으면 true(바로 바꾼다)
 function prepareMode(id:string){

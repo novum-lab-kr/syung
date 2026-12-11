@@ -67,7 +67,7 @@ interface GpuModels { vao:WebGLVertexArrayObject; vbo:WebGLBuffer; tpl:ModelTemp
 interface GpuTile { vao:WebGLVertexArrayObject; vbo:WebGLBuffer; ibo:WebGLBuffer; vOff:number; iOff:number; done:boolean; inst:Partial<Record<InstKind, GpuInst>>; models?:GpuModels }
 
 interface TileEntry {
-  key:string; z:number; x:number; y:number; state:'queued' | 'building' | 'ready'; tile:Tile | null; builder:TileBuilder | null; mesh:TileMesh | null;
+  key:string; z:number; x:number; y:number; state:'queued' | 'building' | 'ready'; tile:Tile | null; btile:Tile | null; builder:TileBuilder | null; mesh:TileMesh | null;
   gpu:Map<WebGL2RenderingContext, GpuTile>; readyAt:number; used:number; prio:number; bytes?:number; t0?:number;
 }
 type BuildWorker = Worker & { busy:TileEntry | null };
@@ -669,7 +669,7 @@ export class CityBuildings {
   declare useWorker:boolean; declare workers:BuildWorker[] | null;
   declare basePack:MeshPack; declare heritage:boolean;   // basePack: 모드가 준 팩(기념물 자리 비우기를 덧붙이기 전)
   declare debug:number; declare lodHi:number; declare cull:'cw' | 'ccw' | 'none'; declare noCull:boolean; declare skipDraw:boolean;
-  declare M64:Float64Array; declare M32:Float32Array; declare through:ReturnType<typeof throughIndex>;
+  declare M64:Float64Array; declare M32:Float32Array; declare through:ReturnType<typeof throughIndex>; declare bldTiles:unknown;   // bldTiles: 지금 읽는 건물 source 'bld' 의 타일 관리자(바뀌면 다시 짓는다)
   declare map:MapLibreMap | null; declare gl:WebGL2RenderingContext | undefined;
   declare signAtlas:SignAtlas | undefined; declare signTex:WeakMap<WebGL2RenderingContext, WebGLTexture> | undefined;
   declare xrayIn:XrayTarget[] | null | undefined; declare xr:Xray | null | undefined; declare xrSeen:Map<string, number> | undefined;
@@ -740,8 +740,13 @@ export class CityBuildings {
   // ── tiles ──
   // the canonical z14 tiles the map is showing: meshes for those we have, builds queued for the rest
   collect() {
-    const map = this.map!, tm = map.style?.tileManagers?.ofm; this.visible = [];
-    if (!tm) return;
+    // 건물은 지도 건물 source 'bld'(map/buildings.mts — 수도권 국토부 · 그 밖 OpenFreeMap) 타일, 땅 쓰임새(landuse)는 바탕 'ofm' 타일에서.
+    // 모드가 바뀌어 'bld' 를 갈아 끼우면(타일 관리자가 다른 것) 지은 타일을 다 버리고 다시 짓는다 — Worker 에서 돌아오는 옛 일은 버려진다(setPack 과 같다)
+    const map = this.map!, tm = map.style?.tileManagers?.ofm, bm = map.style?.tileManagers?.bld; this.visible = [];
+    if (!tm || !bm) return;
+    if (bm !== this.bldTiles) { if (this.bldTiles) { for (const e of this.tiles.values()) for (const gl of this.ctx.keys()) this.free(gl, e); this.tiles.clear() } this.bldTiles = bm }
+    const bldByKey = new Map<string, Tile>();
+    try { for (const id of bm.getRenderableIds()) { const tile = bm.getTileByID(id), cz = tile?.tileID.canonical; if (tile && cz) bldByKey.set(cz.z + '/' + cz.x + '/' + cz.y, tile) } } catch { return }
     const maxz = map.getSource('ofm')?.maxzoom ?? 14, seen = new Set(), c = map.getCenter(), cm = [c.lng / 360 + .5, .5 - Math.log(Math.tan(Math.PI / 4 + c.lat * RAD / 2)) / (2 * Math.PI)];
     const far = this.phone ? this.farLimit(map.getZoom())[1] / (EARTH * Math.cos(c.lat * RAD)) : Infinity;   // phones: tiles wholly beyond the far fade are not built
     let ids; try { ids = tm.getRenderableIds() } catch { return }
@@ -752,9 +757,10 @@ export class CityBuildings {
       const key = cz.z + '/' + cz.x + '/' + cz.y; if (seen.has(key)) continue; seen.add(key);
       let e = this.tiles.get(key);
       if (!e) {
-        if (!tile.latestFeatureIndex?.rawTileData) continue;   // no data yet (or an empty tile)
+        const btile = bldByKey.get(key);
+        if (!tile.latestFeatureIndex?.rawTileData || !btile?.latestFeatureIndex?.rawTileData) continue;   // no data yet (or an empty tile) — 건물 타일도 와야 짓는다
         if (far < Infinity) { const n = 2 ** cz.z, dx = Math.max(cz.x / n - cm[0]!, 0, cm[0]! - (cz.x + 1) / n), dy = Math.max(cz.y / n - cm[1]!, 0, cm[1]! - (cz.y + 1) / n); if (Math.hypot(dx, dy) > far) continue }
-        e = { key, z: cz.z, x: cz.x, y: cz.y, state: 'queued', tile, builder: null, mesh: null, gpu: new Map(), readyAt: 0, used: 0, prio: 0 };
+        e = { key, z: cz.z, x: cz.x, y: cz.y, state: 'queued', tile, btile, builder: null, mesh: null, gpu: new Map(), readyAt: 0, used: 0, prio: 0 };
         this.tiles.set(key, e); queued = true;
       }
       e.used = this.frame;
@@ -806,10 +812,10 @@ export class CityBuildings {
       for (const w of this.workers!) {
         while (!w.busy) {
           const e = pending.find(e => e.state === 'queued'); if (!e) break;
-          const raw = e.tile?.latestFeatureIndex?.rawTileData;
-          if (!raw) { this.tiles.delete(e.key); pending.splice(pending.indexOf(e), 1); continue }   // gone before we got to it: again when it is back
-          const pbf = raw.slice(0); e.state = 'building'; e.t0 = performance.now(); e.tile = null; w.busy = e;
-          w.postMessage({ type: 'build', key: e.key, z: e.z, x: e.x, y: e.y, pbf, phone: this.phone }, [pbf]);
+          const raw = e.tile?.latestFeatureIndex?.rawTileData, braw = e.btile?.latestFeatureIndex?.rawTileData;
+          if (!raw || !braw) { this.tiles.delete(e.key); pending.splice(pending.indexOf(e), 1); continue }   // gone before we got to it: again when it is back
+          const pbf = raw.slice(0), bpbf = braw.slice(0); e.state = 'building'; e.t0 = performance.now(); e.tile = null; e.btile = null; w.busy = e;
+          w.postMessage({ type: 'build', key: e.key, z: e.z, x: e.x, y: e.y, pbf, bpbf, phone: this.phone }, [pbf, bpbf]);   // pbf: 땅 쓰임새 · bpbf: 건물
         }
       }
       return;
@@ -818,10 +824,10 @@ export class CityBuildings {
     for (const e of pending) {
       if (performance.now() - t0 > budget) break;
       if (!e.builder) {
-        const fi = e.tile?.latestFeatureIndex; let layers = null; try { layers = fi?.rawTileData ? fi.loadVTLayers() : null } catch { }
-        if (!layers) { this.tiles.delete(e.key); continue }   // gone before we got to it: again when it is back
-        e.builder = new TileBuilder({ z: e.z, x: e.x, y: e.y, extent: layers.building?.extent || 4096, buildings: (layers.building || null) as TileSource['buildings'], landuse: (layers.landuse || null) as TileSource['landuse'] }, this.P, { phone: this.phone, classify: this.opts.classify, through: this.through });
-        e.t0 = performance.now(); e.tile = null; e.state = 'building';
+        const fi = e.tile?.latestFeatureIndex, bfi = e.btile?.latestFeatureIndex; let layers = null, blayers = null; try { layers = fi?.rawTileData ? fi.loadVTLayers() : null; blayers = bfi?.rawTileData ? bfi.loadVTLayers() : null } catch { }
+        if (!layers || !blayers) { this.tiles.delete(e.key); continue }   // gone before we got to it: again when it is back
+        e.builder = new TileBuilder({ z: e.z, x: e.x, y: e.y, extent: blayers.building?.extent || 4096, buildings: (blayers.building || null) as TileSource['buildings'], landuse: (layers.landuse || null) as TileSource['landuse'] }, this.P, { phone: this.phone, classify: this.opts.classify, through: this.through });
+        e.t0 = performance.now(); e.tile = null; e.btile = null; e.state = 'building';
       }
       const left = budget - (performance.now() - t0), ts = performance.now(), done = e.builder.step(Math.max(1, left)); this.stats.mainBuildMs = (this.stats.mainBuildMs || 0) + performance.now() - ts;   // main-thread time spent in slices (0 with workers)
       if (done) {

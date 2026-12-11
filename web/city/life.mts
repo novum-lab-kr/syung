@@ -105,7 +105,7 @@ interface LifeStats {
   cells:number; ready:number; trees:number; lamps:number; cross:number; cars:number; people:number; building:boolean; waiting:number; buildMs:number; cpuMs:number; maxStep:number;
   phases:LifeCell['phases'][]; counts:LifeCell['counts'][]; treeCand?:number; traffic?:TrafficSim['stats']; units?:number; ms?:number;
 }
-interface MapLike { querySourceFeatures(source:string, o:{ sourceLayer:string }):Feature[] }
+interface MapLike { querySourceFeatures(source:string, o:{ sourceLayer:string }):Feature[]; isSourceLoaded?(source:string):boolean }
 
 const EARTH = 40075016.685578488, ORIGIN:XY = [126.978, 37.5665];
 const mercX = (lon:number) => lon / 360 + .5, mercY = (lat:number) => .5 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / (2 * Math.PI);
@@ -488,8 +488,9 @@ export class CityLife {
   // the tiles' features by cell: queried for every source layer at once, at most every 400 ms, only while a cell waits
   gather():Map<string, CellFeatures> {
     const map = this.map, by = new Map<string, CellFeatures>(), key = (f:Feature) => { const t = f.tile; return t ? `${t.z}/${t.x}/${t.y}` : '' };
+    try { if (map.isSourceLoaded?.('bld') === false) return by } catch { return by }   // 건물 타일('bld')이 길('ofm')보다 늦게 오면 칸을 건물 없이 지어 사람 · 나무가 건물 안에 남는다 — 다 올 때까지 빈 것(칸은 다시 묻는다). 모드 전환으로 source 가 잠깐 없으면 던진다
     for (const layer of ['transportation', 'building', 'water', 'landcover', 'landuse', 'poi'] as const) {
-      let fs:Feature[] = []; try { fs = map.querySourceFeatures('ofm', { sourceLayer: layer }) } catch { }
+      let fs:Feature[] = []; try { fs = map.querySourceFeatures(layer === 'building' ? 'bld' : 'ofm', { sourceLayer: layer }) } catch { }   // 건물은 지도 건물 source 'bld'(map/buildings.mts — 같은 z14 타일 열쇠)
       for (const f of fs) { const k = key(f); if (!k) continue; let g = by.get(k); if (!g) by.set(k, g = { transportation: [], building: [], water: [], landcover: [], landuse: [], poi: [] }); g[layer].push(f) }
     }
     return by;

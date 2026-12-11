@@ -12,6 +12,7 @@ export const POSTS = 12;   // (조선) 벽 한 면에 세울 수 있는 기둥 �
 import { signedArea2, area as ringArea, bbox as ringBbox, pointInPolygon, edgeDistance, interiorPoint, simplifyRing, classifyRings, clipRing, ringInBox, insetRing, orientedBox, deepestPoint, triangulate } from './geom.mts';
 import type { Ring, RingPolygon } from './geom.mts';
 import type { Layer } from './mvt.mts';
+import { buildingBaseM, buildingHeightM } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 height · floors / OSM render_height — 지도 3D 건물과 같다)
 
 // ── 타입(이 파일이 읽는 칸만 — 도시 팩은 web/modes/basic/city.mts, 모드가 다른 값만 덮는다) ──────────────────
 type LightDark = { light:string; dark:string };
@@ -323,7 +324,7 @@ export class TileBuilder {
   declare W:Writer; declare chunks:Chunk[]; declare zmax:number; declare count:number; declare fi:number; declare polys:RingPolygon[] | null; declare pi:number;
   declare landuse:LanduseArea[] | null; declare done:boolean; declare seen:Set<string>; declare items:Item[]; declare blockers:{ ring:Ring; item:number }[] | null;
   declare ei:number; declare grid:Map<number, number[]> | null; declare cell:number; declare goff:number; declare models:number[][] | null;
-  declare marks:{ x:number; y:number; r:number; minH:number; area?:number[] }[]; declare cur:{ idLo:number; idHi:number; H:number; minH:number }; declare warned:boolean | undefined;
+  declare marks:{ x:number; y:number; r:number; minH:number; area?:number[] }[]; declare throughHere:{ x:number; y:number; entry:ThroughEntry }[] | undefined; declare cur:{ idLo:number; idHi:number; H:number; minH:number }; declare warned:boolean | undefined;
   constructor(src:TileSource, P:ResolvedPack, opts:BuilderOptions) {
     this.src = src; this.P = P; this.opts = opts; this.E = src.extent || 4096; this.through = opts.through || null;   // through: Map osm id → [{lng, lat, railM}] (web/city/through_buildings.mjs), the buildings the viaduct passes through
     const n = 2 ** src.z, latN = Math.atan(Math.sinh(Math.PI * (1 - 2 * src.y / n))), latS = Math.atan(Math.sinh(Math.PI * (1 - 2 * (src.y + 1) / n))), lat = (latN + latS) / 2;
@@ -359,9 +360,9 @@ export class TileBuilder {
         if (p.hide_3d === true || p.hide_3d === 'true') { this.fi++; continue }
         let rings; try { rings = f.loadGeometry() } catch { this.fi++; continue }
         const flat = rings.map(r => { const a:number[] = new Array(r.length * 2); for (let i = 0; i < r.length; i++) { a[i * 2] = r[i]!.x; a[i * 2 + 1] = r[i]!.y } return a });
-        if (this.marks.length && this.landmarkPart(flat, num(p.render_height, 0))) { this.fi++; continue }
+        if (this.marks.length && this.landmarkPart(flat, buildingHeightM(p) || 0)) { this.fi++; continue }
         this.polys = classifyRings(flat); this.pi = 0;
-        const id = f.id ?? 0; this.cur = { idLo: id >>> 0, idHi: Math.floor(id / 4294967296) >>> 0, H: num(p.render_height, NaN), minH: Math.max(0, num(p.render_min_height, 0)) };
+        const id = f.id ?? 0; this.cur = { idLo: id >>> 0, idHi: Math.floor(id / 4294967296) >>> 0, H: buildingHeightM(p), minH: buildingBaseM(p) };   // (높이를 모르면 NaN — 팩의 missingH)
       }
       while (this.pi < this.polys.length) {
         const poly = this.polys[this.pi++]!;
@@ -586,6 +587,8 @@ export class TileBuilder {
     const TH = this.through; if (!TH) return 0;
     const hit = (list:ThroughEntry[]) => { if (!list.length) return 0; let segs:number[] | null = null; for (const e of list) { const s = this.pathSegs(e); if (s) segs = segs ? segs.concat(s) : s } return { railM: num(list[0]!.railM, this.P.through.railM), segs } };   // every stretch crossing it (a station structure spans two edges): all their paths
     const byRing = (TH as ThroughMaps).byRing || null, byId = (TH as ThroughMaps).byId || (TH as ThroughById);   // {byId, byRing} from the layer, or a bare Map by id
+    // 국토부 건물(피처 id 없음 — map/buildings.mts): 목록의 osm id · 고리 열쇠는 이 타일과 맞지 않으니, 이 타일 안의 통과 점 중 이 외곽 안에 든 것으로(2026-12-11 사용자 답 「자리로 맞춤」)
+    if (!it.idLo && !it.idHi) { const ring = it.raw || it.outer; return hit((this.throughHere ??= this.throughInTile(byId, byRing)).filter(h => pointInPolygon(h.x, h.y, ring, [])).map(h => h.entry)) }
     if (byRing && byRing.size) { const a = byRing.get(`${this.src.z}/${this.src.x}/${this.src.y}/${it.fi}/${it.ri}`); if (a) return hit(Array.isArray(a) ? a : [a]) }   // the exact ring of this tile version
     const list = byId && byId.size ? byId.get(it.idLo + it.idHi * 4294967296) : null; if (!list) return 0;
     const n = 2 ** this.src.z, E = this.E, ring = it.raw || it.outer, inside:ThroughEntry[] = [], near:ThroughEntry[] = [];
@@ -595,6 +598,18 @@ export class TileBuilder {
       else { const b = ringBbox(ring), m = 2 / this.mPerUnit; if (x >= b[0] - m && x <= b[2] + m && y >= b[1] - m && y <= b[3] + m) near.push(e) }   // a centre outside its own (concave) outline: its box, 2 m wide
     }
     return hit(inside.length ? inside : near);
+  }
+  // 이 타일(둘레 조금 더) 안에 있는 통과 점 전부 — 타일 단위 자리와 함께(같은 점은 한 번)
+  throughInTile(byId:ThroughById | null, byRing:Map<string, ThroughEntry | ThroughEntry[]> | null):{ x:number; y:number; entry:ThroughEntry }[] {
+    const n = 2 ** this.src.z, E = this.E, seen = new Set<ThroughEntry>(), out:{ x:number; y:number; entry:ThroughEntry }[] = [];
+    const add = (entry:ThroughEntry) => {
+      if (seen.has(entry)) return; seen.add(entry);
+      const x = ((entry.lng / 360 + .5) * n - this.src.x) * E, y = ((.5 - Math.log(Math.tan(Math.PI / 4 + entry.lat * RAD / 2)) / (2 * Math.PI)) * n - this.src.y) * E;
+      if (x > -E * .1 && x < E * 1.1 && y > -E * .1 && y < E * 1.1) out.push({ x, y, entry });
+    };
+    for (const list of byId?.values() ?? []) for (const entry of list) add(entry);
+    for (const value of byRing?.values() ?? []) for (const entry of Array.isArray(value) ? value : [value]) add(entry);
+    return out;
   }
   // the viaduct's path at a listed building (the entry's lng/lat points) as segments in tile units [x0, y0, x1, y1, …], or null
   pathSegs(e:ThroughEntry):number[] | null {
@@ -726,9 +741,9 @@ export class TileBuilder {
     const obb = outer.length <= 400 ? orientedBox(outer) : null, ang = obb ? obb.ang : 0;
     const bbx = ringBbox(outer); this.extend(ch, bbx[0] * this.unit, bbx[1] * this.unit, bbx[2] * this.unit, bbx[3] * this.unit, H);
     const tris = triangulate(outer, holes); if (!tris.length) { ctx.roofZ = H; return }
-    this.capWith(ch.lo, outer, holes, tris, H, KIND.ROOF, pick, ang);
+    const lo0 = ch.lo.length; this.capWith(ch.lo, outer, holes, tris, H, KIND.ROOF, pick, ang);
     const p = T.parapetM, d = P.parapetT / this.mPerUnit, inset = withParapet && !this.opts.phone && p > 0 ? insetRing(outer, d) : null;
-    if (!inset) { this.capWith(ch.hi, outer, holes, tris, H, KIND.ROOF, pick, ang); ctx.roofZ = H; return }
+    if (!inset) { for (let i = lo0; i < ch.lo.length; i++) ch.hi.push(ch.lo[i]!); ctx.roofZ = H; return }   // 가까이도 같은 지붕: 꼭짓점은 한 벌(먼 쪽 것)을 같이 쓰고 삼각형 번호만 한 번 더(휴대폰은 늘 이쪽 — 국토부 건물 메모리, 2026-12-11)
     const n = outer.length / 2, E = this.E, cut:boolean[] = new Array(n);
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; cut[i] = this.cutEdge(outer[i * 2]!, outer[i * 2 + 1]!, outer[j * 2]!, outer[j * 2 + 1]!) }
     for (let i = 0; i < n; i++) if (cut[i] || cut[(i + n - 1) % n]) {   // a vertex on the cut: back onto the tile edge, so both tiles' roofs meet there
@@ -889,9 +904,11 @@ export class TileBuilder {
     };
     const L = 2 * hx * mpu, D = 2 * hy * mpu, p00 = c(-1, -1), p10 = c(1, -1), p11 = c(1, 1), p01 = c(-1, 1);
     // 벽에 붙은 면은 안 보여 빼요: 가로 간판(axis 1)은 +v 면, 돌출 간판(2)은 −u 끝면(at() 의 밖 방향 = −v · +u)
-    side(p00, p10, -vx, -vy, L, true); side(p10, p11, ux, uy, D, false); if (axis !== 1) side(p11, p01, vx, vy, L, true); if (axis !== 2) side(p01, p00, -ux, -uy, D, false);
+    // 휴대폰은 글자 면만(얇은 끝면 · 위아래 없이 — 간판 꼭짓점이 1/4~1/3 로: 국토부 건물은 OSM 보다 약 15배 많아 도시 메시가 휴대폰 한도 56 MB 를 넘었다, 2026-12-11)
+    const lite = !!this.opts.phone;
+    side(p00, p10, -vx, -vy, L, true); if (!lite) side(p10, p11, ux, uy, D, false); if (axis !== 1) side(p11, p01, vx, vy, L, true); if (axis !== 2 && !lite) side(p01, p00, -ux, -uy, D, false);
     W.w = [0, 0, 0, hq]; const cz = (p10[0] - p00[0]) * (p11[1] - p00[1]) - (p10[1] - p00[1]) * (p11[0] - p00[0]);
-    for (const [z, nz] of [[z1, 1], [z0, -1]] as const) {   // 위 · 아래(눈높이에선 간판 밑면이 보인다)
+    for (const [z, nz] of lite ? [] : [[z1, 1], [z0, -1]] as const) {   // 위 · 아래(눈높이에선 간판 밑면이 보인다)
       W.normal(0, 0, nz); const t0 = W.v(p00[0], p00[1], z, 0), t1 = W.v(p10[0], p10[1], z, 0), t2 = W.v(p11[0], p11[1], z, 0), t3 = W.v(p01[0], p01[1], z, 0);
       if ((cz > 0) === (nz > 0)) list.push(t0, t1, t2, t0, t2, t3); else list.push(t0, t2, t1, t0, t3, t2);
     }

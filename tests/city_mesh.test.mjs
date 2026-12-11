@@ -13,6 +13,16 @@ const build = (feats, opts = {}) => { const tb = new TileBuilder({ z: Z, x: TX, 
 const lngLat = (x, y) => [((TX + x / E) / N) * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * (TY + y / E) / N))) * 180 / Math.PI];
 const bbox = r => { let x0 = 1e9, x1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]) } return [x0, x1] };
 
+test('국토부 건물(피처 id 없음)은 고가 통과 점이 외곽 안에 들면 통과 건물, 높이는 height · 층수 규칙', () => {
+  const [lng, lat] = lngLat(2000, 2000), path = [lngLat(2000 - 60 * UPM, 2000), lngLat(2000 + 60 * UPM, 2000)], through = new Map([[7, [{ lng, lat, railM: 18, path }]]]);
+  const feats = [{ props: { height: 40, floors: 10 }, rings: [square(2000, 2000, 30 * UPM)] }, { props: { height: 300, floors: 3 }, rings: [square(2300, 2300, 15 * UPM)] }];   // 둘째: 층당 100 m — 층수 × 3.2 m
+  const tb = build(feats, { through }), m = tb.result(), hall = (verts => { let n = 0; for (let v = 0; v < verts.byteLength / STRIDE; v++) if (new Int8Array(verts.buffer, verts.byteOffset)[v * STRIDE + 15] === 6) n++; return n })(m.verts);
+  assert.equal(hall, 8, '점이 든 건물만 통과 건물(문 두 쪽)');
+  assert.deepEqual(tb.items.map(it => +it.H.toFixed(2)).sort((a, b) => a - b), [9.6, 40]);
+  const far = build([{ props: { height: 40 }, rings: [square(2600, 2600, 30 * UPM)] }], { through }).result(); let h2 = 0; for (let v = 0; v < far.verts.byteLength / STRIDE; v++) if (new Int8Array(far.verts.buffer, far.verts.byteOffset)[v * STRIDE + 15] === 6) h2++;
+  assert.equal(h2, 0, '점이 밖이면 통과 건물 아님');
+});
+
 test('a same-height footprint wholly inside another is dropped (a duplicate, not a second roof in the same plane)', () => {
   const tb = build([{ id: 1, props: { render_height: 12 }, rings: [square(2000, 2000, 20 * UPM)] }, { id: 2, props: { render_height: 12 }, rings: [square(2000, 2000, 14 * UPM)] }]);
   const kept = tb.items.filter(it => !it.drop);
@@ -57,6 +67,16 @@ test('간판: 상가 건물에만, 휴대폰에서는 창 간판 없이 줄어�
   const shop = signVerts({ render_height: 20, class: 'commercial' }), phone = signVerts({ render_height: 20, class: 'commercial' }, { phone: true });
   assert.ok(shop > 0, 'a shop gets signs'); assert.ok(phone > 0 && phone < shop, `phone ${phone} < ${shop}`);
   assert.equal(signVerts({ render_height: 12 }), 0, 'a house gets none');
+  assert.ok(phone * 2 < shop, `휴대폰은 글자 면만(끝면 · 위아래 없이 — 국토부 건물 메모리): ${phone} × 2 < ${shop}`);
+});
+
+test('난간 없는 지붕(휴대폰은 늘)은 먼 쪽 · 가까운 쪽 LOD 가 꼭짓점 한 벌을 같이 쓴다(국토부 건물 메모리)', () => {
+  const feats = Array.from({ length: 12 }, (_, i) => ({ props: { height: 9, floors: 3 }, rings: [square(400 + i * 300, 2000, 9 * UPM)] }));
+  const r = build(feats, { phone: true }).result(), dv = new DataView(r.verts.buffer, r.verts.byteOffset);
+  let roof = 0; for (let o = 0; o < r.verts.byteLength; o += STRIDE) if (dv.getInt8(o + 15) === KIND.ROOF) roof++;
+  assert.equal(roof, 12 * 4, '네모 지붕 하나에 꼭짓점 4개');
+  const lo = r.chunks.reduce((n, c) => n + c.iLo - c.i0, 0), hi = r.chunks.reduce((n, c) => n + c.i1 - c.iW, 0);
+  assert.ok(lo >= 12 * 6 && hi >= 12 * 6, `두 LOD 모두 지붕 삼각형을 그린다(${lo} · ${hi})`);
 });
 
 // 조선 모드 (web/modes/joseon/hanok.mts): the Joseon pack builds every footprint as 기와집

@@ -9,7 +9,7 @@ export default {
   label: tr('조선'),
   settings: {
     city: { zoomOutBasic: false, pack: JOSEON_DELTA, groundTexture: true, life: { cars: false, crossings: false }, landmarks: 'wood-tower' },   // 도시 팩에서 조선만 다른 것(흙바닥 · 한옥 · 수로 …), 흙 질감, 차 · 횡단보도 없음, 나무 탑
-    map: { exitLook: 'jangseung' },   // 출구 표지: 장승(관모에 노선색 띠, 몸통에 출구 번호) + 양쪽 횃불(2026-10-11 행님)
+    map: { exitLook: 'jangseung', buildings: 'osm' },   // 출구 표지: 장승(관모에 노선색 띠, 몸통에 출구 번호) + 양쪽 횃불(2026-10-11 행님)
     trains: { look: 'fleet' },
     me: { look: 'seonbi' },   // 내 위치: 갓 쓴 꼬마 선비(2026-10-22 행님)
     buses: { look: 'palanquin' },   // 버스 대신 가마   // 열차 대신 배 선단(맨 앞 거북선)
