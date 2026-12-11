@@ -19,8 +19,8 @@ from server.routes import http as http_routes
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CADDYFILE = ROOT / "server" / "Caddyfile.example"
 APP_ORIGIN = "http://127.0.0.1:38127"
-# 계약(계획서 "앱 묶음 → 서버 CORS"): 공개 API 여섯(+ /api/course · /api/course/events 2026-11-29 · /api/crowd 2026-12-01) + 서버 릴리스가 내는 지도 자료
-APP_PATHS = ["/api/live", "/api/route", "/api/place", "/api/weather", "/api/course", "/api/course/events", "/api/crowd", "/api/bus/live",
+# 계약(계획서 "앱 묶음 → 서버 CORS"): 공개 API 여섯(+ /api/course · /api/course/events 2026-11-29 · /api/crowd 2026-12-01 · /api/buildings/* 2026-12-11) + 서버 릴리스가 내는 지도 자료
+APP_PATHS = ["/api/live", "/api/route", "/api/place", "/api/weather", "/api/course", "/api/course/events", "/api/crowd", "/api/bus/live", "/api/buildings/*",
              "/track_shapes.json", "/live-timing.json", "/edge_times.json", "/exits.json",
              "/coaster_buildings.bin", "/coaster_towers.json", "/data/bus/*"]
 ACAO = "Access-Control-Allow-Origin"
@@ -130,7 +130,8 @@ class CaddyAppCorsTest(unittest.TestCase):
         self.assertEqual(self.matchers["@app_preflight"]["method"], ["OPTIONS"])
 
     def test_allowed_origin_gets_its_own_origin_back_without_credentials(self) -> None:
-        for path in [*APP_PATHS[:-1], "/data/bus/routes.json", "/data/bus/pace/100100118.json"]:
+        exact = [path for path in APP_PATHS if not path.endswith("*")]
+        for path in [*exact, "/data/bus/routes.json", "/data/bus/pace/100100118.json", "/api/buildings/14/13970/6344.pbf"]:
             for method in ("GET", "HEAD", "OPTIONS"):
                 with self.subTest(path=path, method=method):
                     headers, _ = self.respond(method, path, APP_ORIGIN)
@@ -195,7 +196,10 @@ class CaddyAppCorsTest(unittest.TestCase):
             if path.startswith("/api/"):
                 with self.subTest(path=path):
                     self.assertIn(path, rewrites)
-                    self.assertIn(rewrites[path], http_routes.PUBLIC_GET)
+                    if path.endswith("*"):   # 앞부분이 같은 주소(건물 타일) — 서버도 앞부분으로 받는다
+                        self.assertIn(rewrites[path][:-1], http_routes.PUBLIC_GET_PREFIX)
+                    else:
+                        self.assertIn(rewrites[path], http_routes.PUBLIC_GET)
 
 
 class ServerOptionsTest(unittest.TestCase):

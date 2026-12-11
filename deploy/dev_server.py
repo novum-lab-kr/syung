@@ -16,6 +16,8 @@ SYUNG_MEMBER_DATABASE_URL 에 로컬 Postgres 접속 문자열을 줘야 쓸 수
 (카카오 앱 없이 화면 확인용 — 운영 서버에는 이 제공자가 없다). 아니면 운영처럼 환경 변수의 제공자를 쓴다.
 관리 주소(/api/admin/members… · /api/admin/status)도 서버와 같은 코드(server/routes/admin.py)로 답한다. 주인 로그인은 없어서
 SYUNG_DEV_LOGIN=1 일 때만 주인으로 치고(아니면 401), /admin/<이름> 은 운영처럼 /admin/<이름>.html 을 준다.
+건물 타일(/api/buildings/{z}/{x}/{y}.pbf)도 서버와 같은 코드(server/routes/buildings.py)로 답한다. 파일은 pipeline/build_kr_buildings.py 가
+만든 build/kr-buildings.mbtiles(SYUNG_BUILDINGS_MBTILES 로 바꿈) — 없으면 운영처럼 503.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ import urllib.parse
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -98,6 +101,17 @@ def services(port: int):
 
 
 _ride_shares = None
+_buildings = None
+
+
+def buildings():
+    """건물 타일 서비스(로컬 build/ 의 MBTiles — 운영 경로 /var/lib/subway-live 가 아니다)."""
+    global _buildings
+    if _buildings is None:
+        from server.services.buildings import BuildingTileService
+        from server.store.building_tiles import BuildingTileFile
+        _buildings = BuildingTileService(BuildingTileFile(Path(os.environ.get("SYUNG_BUILDINGS_MBTILES") or ROOT / "build" / "kr-buildings.mbtiles")))
+    return _buildings
 
 
 def ride_shares(port: int):
@@ -212,10 +226,32 @@ class Handler(SimpleHTTPRequestHandler):
         if not self._member("DELETE") and not self._share("DELETE") and not self._admin("DELETE"):
             self.send_error(404)
 
+    def _building_tile(self, path: str) -> bool:
+        """건물 타일 주소면 서버와 같은 routes 로 답하고 True(헤더는 server/routes/http.py _send_tile 과 같은 뜻)."""
+        from server.routes import buildings as building_routes
+        if not path.startswith(building_routes.PREFIX):
+            return False
+        response = building_routes.tile(SimpleNamespace(buildings=buildings()), path, self.headers.get("Accept-Encoding") or "")
+        self.send_response(response.status)
+        if response.kind != "tile":   # 오류(JSON)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+        elif response.status != 204:
+            self.send_header("Content-Type", response.content_type)
+            if response.encoding:
+                self.send_header("Content-Encoding", response.encoding)
+        if response.status != 204:
+            self.send_header("Content-Length", str(len(response.body)))
+        self.end_headers()
+        if response.status != 204:
+            self.wfile.write(response.body)
+        return True
+
     def do_GET(self):
         if self._member("GET") or self._share("GET") or self._admin("GET"):
             return
         path = self.path.split("?", 1)[0]
+        if self._building_tile(path):
+            return
         # 운영 Caddy 처럼 공유 링크 /share/<번호> · /s/<번호> → share.html(받는 화면)
         if SHARE_PAGE.fullmatch(path):
             hl = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("hl", [""])[0]

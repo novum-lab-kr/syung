@@ -1,6 +1,6 @@
 """통합 서버(:3113)의 HTTP 처리: 주소 → 담당 route, 응답 쓰기(옛 subway_live_proxy.Handler 와 같은 머리말 · 직렬화).
 
-GET  /live · /health · /api/health · /route · /place · /api/place/reverse · /api/weather · /api/course · /api/course/events · /api/crowd · /auth · /bus/live · /api/bus/live · /admin/debug/recent · /admin/debug/bus-route
+GET  /live · /health · /api/health · /api/buildings/{z}/{x}/{y}.pbf(건물 벡터 타일 · routes/buildings.py) · /route · /place · /api/place/reverse · /api/weather · /api/course · /api/course/events · /api/crowd · /auth · /bus/live · /api/bus/live · /admin/debug/recent · /admin/debug/bus-route
 POST /login · /logout · /admin/debug/ride · /admin/debug/shot
 OPTIONS PUBLIC_GET(앱 지도 웹뷰의 CORS 사전 요청 — 204, CORS 머리는 Caddy)
 관리(routes/admin.py): GET /admin/status · /admin/members[/stats|/<번호>|/<번호>/avatar(사진)],
@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, Any, cast
 
 from server.routes import admin as admin_routes
+from server.routes import buildings as building_routes
 from server.routes import bus as bus_routes
 from server.routes import course as course_routes
 from server.routes import crowd as crowd_routes
@@ -90,6 +91,8 @@ GET_JSON: dict[str, Callable[[Services, Query], tuple[dict[str, Any], int]]] = {
 # 로그인 없이 읽는 주소 중 앱 지도 웹뷰(다른 출처)가 부르는 것 — Caddy 가 /api/live · /api/route · /api/place 를 /live · /route · /place 로 바꿔 넘긴다.
 # 사전 요청(OPTIONS)에 204 만 답한다(do_OPTIONS). 허용 출처 · CORS 머리는 Caddy 한 곳(server/Caddyfile.example @app_cors)
 PUBLIC_GET = ("/live", "/route", "/place", "/api/weather", "/api/course", "/api/course/events", "/api/crowd", "/bus/live", "/api/bus/live")
+# 앞부분이 같은 공개 GET(끝에 번호가 붙는 주소 — Caddy 는 "/api/buildings/*" 로 넘긴다)
+PUBLIC_GET_PREFIX = (building_routes.PREFIX,)
 
 # 관리 주소(주인 쿠키만, 앞의 /admin 을 뗀 이름) — 쿠키를 받아야 해서 GET_JSON 과 따로
 ADMIN = "/admin"
@@ -128,6 +131,8 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
                 return self.send_error(response.status)
             if response.kind == "image":
                 return self._send_image(response)
+            if response.kind == "tile":
+                return self._send_tile(response)
             self.send_response(response.status)
             if response.kind == "redirect":
                 self.send_header("Location", response.location)
@@ -145,6 +150,21 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             self.send_header("Cache-Control", response.cache or "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+            self.send_header("Content-Length", str(len(response.body)))
+            self.end_headers()
+            self.wfile.write(response.body)
+
+        def _send_tile(self, response: Response) -> None:
+            """건물 벡터 타일: 빈 타일은 204(본문 없음). gzip 으로 담긴 타일은 Content-Encoding 을 붙여 그대로(Caddy 는 다시 줄이지 않는다)."""
+            self.send_response(response.status)
+            self.send_header("Cache-Control", response.cache or "no-store")
+            if response.status == 204:
+                return self.end_headers()
+            self.send_header("Content-Type", response.content_type)
+            if response.encoding:
+                self.send_header("Content-Encoding", response.encoding)
+            self.send_header("Vary", "Accept-Encoding")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(response.body)))
             self.end_headers()
             self.wfile.write(response.body)
@@ -171,7 +191,8 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
         def do_OPTIONS(self) -> None:
             """앱 지도 웹뷰의 CORS 사전 요청: 공개 GET 주소만 204(본문 없음). CORS 머리는 Caddy 가 허용 출처에만 붙인다
             (server/Caddyfile.example "앱 지도 웹뷰 CORS" — 여기서도 붙이면 머리가 둘이 된다). 그 밖은 옛 그대로 501."""
-            if self.path.split("?", 1)[0] not in PUBLIC_GET:
+            path = self.path.split("?", 1)[0]
+            if path not in PUBLIC_GET and not path.startswith(PUBLIC_GET_PREFIX):
                 return self.send_error(501)
             self.send_response(204)
             self.send_header("Allow", "GET, HEAD, OPTIONS")
@@ -292,6 +313,8 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
                     return self._send(400, b'{"ok":false,"error":"invalid_request"}')
                 body, status = bus_routes.snapshot(services, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
                 return self._send(status, json.dumps(body, ensure_ascii=False, allow_nan=False).encode())
+            if path.startswith(building_routes.PREFIX):
+                return self._write(building_routes.tile(services, path, self.headers.get("Accept-Encoding") or ""))
             if path not in GET_JSON:
                 self.send_error(404)
                 return

@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""국토부 GIS건물통합정보(V-World dsId=18) 시도 zip 들 → 건물 벡터 타일 한 파일(MBTiles).
+
+    python3 pipeline/build_kr_buildings.py [--out build/kr-buildings.mbtiles] <시도 zip>…
+    예) python3 pipeline/build_kr_buildings.py ~/Downloads/kr-buildings/AL_D010_11_20261209.zip AL_D010_28_….zip AL_D010_41_….zip
+
+- 출처: V-World 「GIS건물통합정보」 https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?svcCde=NA&dsId=18
+  (CC BY — 영리 · 변경 가능 · 출처 표시). 받기는 V-World 로그인이 있어야 해서 이 스크립트는 받지 않는다 — 화면에서 받은 시도 zip 경로를 넘긴다.
+  시도 단위 파일뿐이다(서울 11 · 인천 28 · 경기 41). 월간 「전체데이터」를 받아 다시 돌린다.
+- zip 안은 shp 한 벌(AL_D010_<시도>_<기준일>.shp · .dbf · .shx · .prj — .cpg 없음 · 글자 CP949 · EPSG:5186).
+  큰 시도는 100만 건씩 조각(경기: …(2).shp · …(3).shp 더)이라 zip 안 shp 를 모두 읽는다. 고유번호(A1)와 도형이 다 같은 줄(원본 중복)은 한 번만 싣는다.
+  칸 뜻은 V-World 「컬럼 정의서」(국가중점데이터_컬럼정의서_배포용.xlsx · AL_D010): A24 건물명 · A26 지상층_수 · A16 높이(m).
+- 결과 층 하나 `building`, 칸(값이 있을 때만 싣는다):
+    name   건물명(A24 — 빈 글자 · null 은 뺀다)
+    floors 지상층수(A26 — 0 이하는 뺀다)
+    height 높이 m(A16 — 0 이하는 뺀다, 소수 1자리). 원본 그대로라 입력 오류가 섞여 있다(예: 서울 1층 건물에 404 m)
+- 줌 13~14. 웹 도시 엔진이 바탕 타일을 z14 까지만 읽는다(web/city/buildings.mts). z14 는 건물을 하나도 버리지 않고 모양도 그대로,
+  z13 은 타일이 Z13_BYTES(gzip)를 넘으면 작은 건물부터 덜어 낸다 — 두 번 지어 tile-join 으로 합친다.
+- 도구: ogr2ogr(GDAL — PATH 에 없으면 OGR2OGR=<경로>) · tippecanoe · tile-join(tippecanoe 2.x 에 같이 온다 — brew install tippecanoe).
+  중간 파일은 <결과>.work/ 에 두고 지운다. 결과는 다 쓴 뒤 이름을 바꿔 끼운다(돌던 서버가 반쯤 쓴 파일을 읽지 않게). 기본 출력 build/ 는 git 이 무시한다.
+- 서버에 싣기: 결과는 git · 릴리스에 넣지 않는다(크다 · 달마다 바뀐다). 서버가 SYUNG_BUILDINGS_MBTILES(기본 /var/lib/subway-live/kr-buildings.mbtiles)를 읽어
+  /api/buildings/{z}/{x}/{y}.pbf 로 낸다(server/routes/buildings.py). 옆 이름으로 올린 뒤 mv 로 바꿔 끼우면 서버가 다음 요청부터 새 파일을 연다(재시작 없음):
+      scp build/kr-buildings.mbtiles <서버>:/var/lib/subway-live/kr-buildings.mbtiles.new
+      ssh <서버> 'mv /var/lib/subway-live/kr-buildings.mbtiles.new /var/lib/subway-live/kr-buildings.mbtiles'
+- 월간 갱신: V-World 에 로그인해 서울 · 인천 · 경기 「전체데이터」 zip 을 새 기준일로 받는다 → 셋을 이 스크립트에 넘겨 다시 짓는다 → 위처럼 바꿔 끼운다.
+- 출처 표시(CC BY — 지도에 꼭): 「국토교통부 GIS건물통합정보(V-World)」 — 타일 metadata attribution 에도 넣는다(ATTRIBUTION).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+from typing import IO, Any
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "build" / "kr-buildings.mbtiles"
+LAYER = "building"
+MIN_ZOOM, MAX_ZOOM = 13, 14
+Z13_BYTES = 250_000   # z13 타일 하나의 gzip 크기 상한(z14 는 한도 없음)
+ATTRIBUTION = "국토교통부 GIS건물통합정보(V-World)"
+GDAL_FALLBACK = "/Applications/Postgres.app/Contents/Versions/latest/bin/ogr2ogr"   # 맥 Postgres.app 에 딸린 GDAL
+
+
+def tool(env_name: str, name: str, fallback: str = "") -> str:
+    """도구 경로: 환경 변수 → PATH → 알려진 자리. 없으면 멈춘다."""
+    found = os.environ.get(env_name) or shutil.which(name) or (fallback if fallback and Path(fallback).exists() else "")
+    if not found:
+        raise SystemExit(f"{name} 가 없어요 — 설치하거나 {env_name}=<경로> 로 알려 주세요")
+    return found
+
+
+def shps_in(path: Path) -> list[str]:
+    """zip 안 .shp 이름들. 큰 시도는 dbf 2 GB 한도로 조각이 난다(경기: AL_D010_41_<기준일>.shp · …(2).shp · …(3).shp — 100만 건씩)."""
+    with zipfile.ZipFile(path) as archive:
+        names = sorted(info.filename for info in archive.infolist() if info.filename.lower().endswith(".shp"))
+    if not names:
+        raise SystemExit(f"{path.name}: zip 안에 .shp 가 없어요")
+    return names
+
+
+def clean(props: dict[str, Any]) -> dict[str, Any]:
+    """원본 칸 → 결과 칸(값이 있는 것만)."""
+    out: dict[str, Any] = {}
+    name = props.get("name")
+    if isinstance(name, str) and name.strip():
+        out["name"] = name.strip()
+    floors = props.get("floors")
+    if isinstance(floors, int) and floors > 0:
+        out["floors"] = floors
+    height = props.get("height")
+    if isinstance(height, (int, float)) and height > 0:
+        out["height"] = round(float(height), 1)
+    return out
+
+
+def feed(ogr2ogr: str, path: Path, sink: IO[str], seen: set[str]) -> tuple[int, int]:
+    """시도 zip 하나(조각 모두)를 WGS84 GeoJSON 줄로 바꿔 sink 에 쓴다. (쓴 건물 수, 이미 본 고유번호라 건너뛴 수)."""
+    written = skipped = 0
+    for shp in shps_in(path):
+        count, again = feed_shp(ogr2ogr, path, shp, sink, seen)
+        written, skipped = written + count, skipped + again
+    return written, skipped
+
+
+def feed_shp(ogr2ogr: str, path: Path, shp: str, sink: IO[str], seen: set[str]) -> tuple[int, int]:
+    """zip 안 shp 한 조각 → sink. 같은 건물(A1 GIS건물통합식별번호 + 도형)이 두 번 들면 한 번만."""
+    layer = Path(shp).stem
+    command = [ogr2ogr, "-f", "GeoJSONSeq", "/vsistdout/", f"/vsizip/{path.resolve()}/{shp}",
+               "-oo", "ENCODING=CP949", "-t_srs", "EPSG:4326", "-lco", "COORDINATE_PRECISION=7",
+               "-sql", f'SELECT A1 AS uid, A24 AS name, A26 AS floors, A16 AS height FROM "{layer}"']
+    count = skipped = 0
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as proc:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            line = line.strip().lstrip("\x1e")   # GeoJSONSeq 는 줄 앞에 RS 를 붙일 수 있다
+            if not line:
+                continue
+            feature = json.loads(line)
+            if not feature.get("geometry"):
+                continue
+            props = feature.get("properties") or {}
+            # 원본에 같은 건물이 두 번 든 줄이 있다(인천 한 파일 안 14,205 · 경기 조각 사이) — 고유번호 + 도형이 같으면 한 번만.
+            # 고유번호가 같아도 도형이 다르면(인천 15) 다른 건물로 보고 싣는다
+            geometry = json.dumps(feature["geometry"], separators=(",", ":"))
+            key = f"{props.get('uid') or ''}|{hashlib.blake2b(geometry.encode(), digest_size=12).hexdigest()}"
+            if key in seen:
+                skipped += 1
+                continue
+            seen.add(key)
+            sink.write(json.dumps({"type": "Feature", "geometry": feature["geometry"], "properties": clean(props)},
+                                  ensure_ascii=False, separators=(",", ":")) + "\n")
+            count += 1
+    if proc.returncode:
+        raise SystemExit(f"{path.name}/{shp}: ogr2ogr 가 실패했어요(종료 코드 {proc.returncode})")
+    return count, skipped
+
+
+def run(command: list[str], what: str) -> None:
+    done = subprocess.run(command, check=False)
+    if done.returncode:
+        raise SystemExit(f"{what} 가 실패했어요(종료 코드 {done.returncode})")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="GIS건물통합정보 시도 zip → 건물 벡터 타일(MBTiles)")
+    parser.add_argument("zips", nargs="+", type=Path, help="V-World 에서 받은 시도 zip(AL_D010_<시도>_<기준일>.zip)")
+    parser.add_argument("--out", type=Path, default=OUT, help=f"결과 파일(기본 {OUT.relative_to(ROOT)})")
+    args = parser.parse_args()
+    missing = [str(path) for path in args.zips if not path.is_file()]
+    if missing:
+        raise SystemExit("없는 파일: " + ", ".join(missing))
+    ogr2ogr = tool("OGR2OGR", "ogr2ogr", GDAL_FALLBACK)
+    tippecanoe, tile_join = tool("TIPPECANOE", "tippecanoe"), tool("TILE_JOIN", "tile-join")
+    out: Path = args.out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    work = out.with_name(out.name + ".work")
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir()
+    try:
+        # 1) 시도마다 WGS84 GeoJSON 줄로 한 파일에(타일을 두 번 짓는다)
+        features, total, seen = work / "buildings.geojsonl", 0, set[str]()
+        with features.open("w", encoding="utf-8") as sink:
+            for path in args.zips:
+                count, skipped = feed(ogr2ogr, path, sink, seen)
+                total += count
+                print(f"{path.name}: 건물 {count:,} · 겹쳐 건너뜀 {skipped:,}", file=sys.stderr, flush=True)
+        common = [tippecanoe, "-l", LAYER, "-P", "--no-tile-stats", "--quiet", str(features)]
+        # 2) z14: 건물을 하나도 버리지 않고 모양도 그대로(크기 · 개수 한도 없음 · 아주 작은 도형도 뭉개지 않음)
+        run([*common, "-o", str(work / "z14.mbtiles"), "-Z", str(MAX_ZOOM), "-z", str(MAX_ZOOM),
+             "--no-feature-limit", "--no-tile-size-limit", "--no-tiny-polygon-reduction-at-maximum-zoom"], "tippecanoe(z14)")
+        # 3) z13: 한 화면에 타일이 4배로 넓다 — 타일이 Z13_BYTES(gzip)를 넘으면 작은 건물부터 덜어 낸다
+        run([*common, "-o", str(work / "z13.mbtiles"), "-Z", str(MIN_ZOOM), "-z", str(MIN_ZOOM),
+             "--drop-smallest-as-needed", "-M", str(Z13_BYTES)], "tippecanoe(z13)")
+        # 4) 한 파일로 합친다 → 다 쓴 뒤 이름을 바꿔 끼운다
+        sources = ", ".join(path.stem for path in args.zips)
+        joined = work / "joined.mbtiles"
+        run([tile_join, "-pk", "-n", "kr-buildings", "-N", f"GIS건물통합정보 건물({sources})", "-A", ATTRIBUTION,
+             "-o", str(joined), str(work / "z13.mbtiles"), str(work / "z14.mbtiles")], "tile-join")
+        joined.replace(out)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    print(f"{out}: 건물 {total:,} · {out.stat().st_size / 1e6:.1f} MB", file=sys.stderr)
+
+if __name__ == "__main__":
+    main()
