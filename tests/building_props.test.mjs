@@ -72,16 +72,45 @@ test('이름 점: 같은 이름은 넓은 것부터 · 잡은 점에서 sameName
   for (const order of [[0, 2, 1], [1, 0, 2], [2, 1, 0], [1, 2, 0]]) assert.deepEqual(spots(order.map(index => feats[index])), want, String(order));
 });
 
-test('isBuildingTile: building 층이 있는 벡터 타일만 — HTML · 잘린 몸통 · 빈 것은 아니다', async () => {
+// 벡터 타일 조각(시험용): 칸 머리 · varint · 길이 있는 칸
+const varint = value => { const out = []; while (value >= 0x80) { out.push(value & 0x7f | 0x80); value = Math.floor(value / 128) } out.push(value); return out };
+const field = (number, wire, body) => wire === 2 ? [...varint(number * 8 + 2), ...varint(body.length), ...body] : [...varint(number * 8 + wire), ...body];
+const text = value => [...new TextEncoder().encode(value)];
+// 층: 이름 · 피처 하나(태그 0,0 · 다각형 종류 3 · 네모 도형) · 키 'height' · 값 12 · 판 2 · 범위 4096
+const square = [9, 0, 0, 26, 20, 0, 0, 20, 19, 0, 15];   // MoveTo(0,0) · LineTo ×3 · ClosePath
+const feature = (extra = []) => field(2, 2, [...field(2, 2, [0, 0]), ...field(3, 0, [3]), ...field(4, 2, square), ...extra]);
+const layer = (name, features = [feature()]) => field(3, 2, [...field(15, 0, [2]), ...field(1, 2, text(name)), ...features.flat(), ...field(3, 2, text('height')), ...field(4, 2, field(5, 0, [12])), ...field(5, 0, varint(4096))]);
+
+test('isBuildingTile: building 층(피처 있음)이 있는 벡터 타일을 끝까지 읽혀야 — HTML · 잘린 몸통 · 층 안이 깨진 몸통 · 빈 것은 아니다', async () => {
   const { isBuildingTile } = await import('../web/map/building_props.mts');
-  const bytesOf = text => [...new TextEncoder().encode(text)];
-  const layer = (name, extra = []) => { const body = [0x0a, name.length, ...bytesOf(name), 0x78, 0x02, ...extra]; return [0x1a, body.length, ...body] };   // 1: 이름 · 15: 판 2
-  assert.equal(isBuildingTile(new Uint8Array(layer('building'))), true);
-  assert.equal(isBuildingTile(new Uint8Array([...layer('water'), ...layer('building')])), true, '층 여럿 중 building');
-  assert.equal(isBuildingTile(new Uint8Array(layer('water'))), false, 'building 층 없음');
-  const whole = layer('building', [0x12, 0x03, 1, 2, 3]);
+  const tile = (...parts) => new Uint8Array(parts.flat());
+  assert.equal(isBuildingTile(tile(layer('building'))), true);
+  assert.equal(isBuildingTile(tile(layer('water'), layer('building'))), true, '층 여럿 중 building');
+  assert.equal(isBuildingTile(tile(layer('water'))), false, 'building 층 없음');
+  assert.equal(isBuildingTile(tile(layer('building', []))), false, 'building 층에 피처 없음');
+  const whole = layer('building');
   assert.equal(isBuildingTile(new Uint8Array(whole.slice(0, whole.length - 2))), false, '잘린 몸통');
+  assert.equal(isBuildingTile(tile(field(3, 2, [...field(1, 2, text('building')), 0x0f, 0x01]))), false, '이름 뒤 칸이 깨짐(바깥 길이는 맞음 · 모르는 꼴 7)');
+  assert.equal(isBuildingTile(tile(field(3, 2, [...field(1, 2, text('building')), ...field(2, 2, [...field(4, 2, [9, 0])])]))), false, '도형 MoveTo 의 수가 모자람');
+  assert.equal(isBuildingTile(tile(field(3, 2, [...field(1, 2, text('building')), ...field(2, 2, field(2, 2, [5, 0])), ...field(3, 2, text('height')), ...field(4, 2, field(5, 0, [1]))]))), false, '태그가 없는 키 번호');
+  assert.equal(isBuildingTile(tile(field(3, 2, [...field(1, 0, [1]), ...feature()]))), false, '이름 칸 꼴이 다름');
   assert.equal(isBuildingTile(new TextEncoder().encode('<html><body>502 Bad Gateway</body></html>')), false, '오류 안내 HTML');
   assert.equal(isBuildingTile(new Uint8Array(0)), false, '빈 몸통');
   assert.equal(isBuildingTile(new Uint8Array([0x1f, 0x8b, 0x08, 0])), false, '풀지 않은 gzip');
+});
+
+test('loadTile: 국토부 200 이라도 층 안이 깨진 몸통이면 같은 z/x/y 의 OpenFreeMap 타일', async () => {
+  const { loadTile } = await import('../web/map/buildings.mts');
+  const broken = new Uint8Array(field(3, 2, [...field(1, 2, text('building')), 0x0f, 0x01])), good = new Uint8Array(layer('building')), ofm = new Uint8Array([1, 2, 3]);
+  const map = { getSource: () => ({ tiles: ['https://ofm.test/{z}/{x}/{y}.pbf'] }) };
+  const asked = [], realFetch = globalThis.fetch;
+  try {
+    for (const [body, want] of [[broken, 'ofm'], [good, 'kr']]) {
+      asked.length = 0;
+      globalThis.fetch = async url => { asked.push(String(url)); return String(url).includes('/api/buildings/') ? new Response(body, { status: 200 }) : new Response(ofm, { status: 200 }) };
+      const { data } = await loadTile(map, 'syung-bld://kr/14/13969/6349', new AbortController().signal);
+      if (want === 'ofm') { assert.deepEqual(asked, ['./api/buildings/14/13969/6349.pbf', 'https://ofm.test/14/13969/6349.pbf']); assert.deepEqual([...new Uint8Array(data)], [...ofm]) }
+      else { assert.deepEqual(asked, ['./api/buildings/14/13969/6349.pbf']); assert.equal(data.byteLength, good.length) }
+    }
+  } finally { globalThis.fetch = realFetch }
 });

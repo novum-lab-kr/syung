@@ -142,39 +142,112 @@ export function buildingNamePoints(found:Iterable<BuildingFeature>, box:{ west:n
   return points;
 }
 
-// 국토부 서버가 200 으로 준 몸통이 정말 벡터 타일인가(2026-12-11 자동 리뷰 — 프록시의 오류 안내 HTML · 잘린 몸통이면 MapLibre 가 못 읽어
-// 그 자리 건물이 통째로 빠진다). 맨 바깥만 훑는다: 칸이 모두 「층(3번 · 길이 있는 칸)」이고 길이가 몸통 끝에 꼭 맞으며, 그중 이름이 building 인 층이 있는가.
-// 층 안쪽은 MapLibre 가 읽는다(바깥 길이가 맞으면 잘린 몸통은 여기서 걸린다)
+// 국토부 서버가 200 으로 준 몸통이 정말 벡터 타일인가(2026-12-11 자동 리뷰 — 프록시의 오류 안내 HTML · 잘린 몸통 · 층 안이 깨진 몸통이면
+// MapLibre 가 못 읽어 그 자리 건물이 통째로 빠진다). 벡터 타일 꼴(Mapbox Vector Tile 2.1)대로 끝까지 읽어 본다 — 층 · 키 · 값 · 피처 · 태그 번호 · 도형 명령까지,
+// 칸마다 정해진 꼴(varint · 길이 있는 칸 …)이고 길이가 제 범위 안에 꼭 맞는가. 그리고 이름이 building 인 층에 피처가 하나라도 있는가.
+// 값을 만들지 않고 자리만 훑는다(지도 본 스레드에서 타일마다 한 번 — 신림 z14 327 KB 약 수 ms)
 export function isBuildingTile(bytes:Uint8Array):boolean {
-  const varint = (from:number):[number, number] | null => {
+  try { return readTile(bytes) } catch { return false }
+}
+class TileReader {
+  declare bytes:Uint8Array; declare at:number;
+  constructor(bytes:Uint8Array, at:number) { this.bytes = bytes; this.at = at }
+  varint(end:number):number {
     let value = 0, scale = 1;
-    for (let at = from; at < bytes.length && at < from + 8; at++) {
-      const byte = bytes[at]!;
+    for (let count = 0; count < 10; count++) {
+      if (this.at >= end) throw new Error('varint 이 범위 밖');
+      const byte = this.bytes[this.at++]!;
       value += (byte & 0x7f) * scale; scale *= 128;
-      if (byte < 0x80) return [value, at + 1];
+      if (byte < 0x80) return value;
     }
-    return null;
-  };
-  const layerName = (start:number, end:number):string | null => {   // 층 안의 1번 칸(이름 — 길이 있는 칸)
-    let at = start;
-    while (at < end) {
-      const key = varint(at); if (!key) return null;
-      const wire = key[0] % 8; at = key[1];
-      if (wire === 0) { const skip = varint(at); if (!skip) return null; at = skip[1]; continue }
-      if (wire !== 2) return null;
-      const size = varint(at); if (!size || size[1] + size[0] > end) return null;
-      if (key[0] >>> 3 === 1) return new TextDecoder().decode(bytes.subarray(size[1], size[1] + size[0]));
-      at = size[1] + size[0];
-    }
-    return null;
-  };
-  let at = 0, building = false;
-  while (at < bytes.length) {
-    const key = varint(at); if (!key || key[0] !== (3 << 3 | 2)) return false;
-    const size = varint(key[1]); if (!size) return false;
-    const end = size[1] + size[0]; if (end > bytes.length) return false;
-    if (!building && layerName(size[1], end) === 'building') building = true;
-    at = end;
+    throw new Error('varint 이 너무 길다');
   }
-  return building;
+  // 길이 있는 칸의 [시작, 끝]
+  span(end:number):[number, number] {
+    const size = this.varint(end), start = this.at;
+    if (start + size > end) throw new Error('길이가 범위 밖');
+    this.at = start + size;
+    return [start, this.at];
+  }
+  // 칸 머리 [번호, 꼴]
+  key(end:number):[number, number] {
+    const key = this.varint(end), field = Math.floor(key / 8);
+    if (!field) throw new Error('칸 번호 0');
+    return [field, key % 8];
+  }
+  skip(wire:number, end:number):void {
+    if (wire === 0) this.varint(end);
+    else if (wire === 2) this.span(end);
+    else if (wire === 1 || wire === 5) { this.at += wire === 1 ? 8 : 4; if (this.at > end) throw new Error('고정 길이 칸이 범위 밖') }
+    else throw new Error(`모르는 꼴 ${wire}`);
+  }
+}
+const expectWire = (wire:number, want:number) => { if (wire !== want) throw new Error(`칸 꼴 ${wire} ≠ ${want}`) };
+function readTile(bytes:Uint8Array):boolean {
+  const reader = new TileReader(bytes, 0);
+  let buildings = 0;
+  while (reader.at < bytes.length) {
+    const [field, wire] = reader.key(bytes.length);
+    if (field !== 3) { reader.skip(wire, bytes.length); continue }
+    expectWire(wire, 2);
+    const [start, end] = reader.span(bytes.length), layer = readLayer(bytes, start, end);
+    if (layer.name === 'building') buildings += layer.features;
+  }
+  return buildings > 0;
+}
+// 층 하나: 이름(1) · 피처(2) · 키(3) · 값(4) · 판(15) · 범위(5). 피처의 태그 번호는 키 · 값 개수를 다 센 뒤에 본다(층 안 칸 차례는 정해져 있지 않다)
+function readLayer(bytes:Uint8Array, start:number, end:number):{ name:string; features:number } {
+  const reader = new TileReader(bytes, start), features:[number, number][] = [];
+  let name:string | null = null, keys = 0, values = 0;
+  while (reader.at < end) {
+    const [field, wire] = reader.key(end);
+    if (field === 1) { expectWire(wire, 2); const [from, to] = reader.span(end); name = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(from, to)) }
+    else if (field === 2) { expectWire(wire, 2); features.push(reader.span(end)) }
+    else if (field === 3) { expectWire(wire, 2); reader.span(end); keys++ }
+    else if (field === 4) { expectWire(wire, 2); const [from, to] = reader.span(end); readValue(bytes, from, to); values++ }
+    else if (field === 5 || field === 15) { expectWire(wire, 0); reader.varint(end) }
+    else reader.skip(wire, end);
+  }
+  if (!name) throw new Error('층 이름이 없다');
+  for (const [from, to] of features) readFeature(bytes, from, to, keys, values);
+  return { name, features: features.length };
+}
+// 값 하나: 글자(1) · float(2) · double(3) · int(4) · uint(5) · sint(6) · 참거짓(7)
+function readValue(bytes:Uint8Array, start:number, end:number):void {
+  const reader = new TileReader(bytes, start), wires = [-1, 2, 5, 1, 0, 0, 0, 0];
+  while (reader.at < end) {
+    const [field, wire] = reader.key(end);
+    if (field < wires.length) expectWire(wire, wires[field]!);
+    reader.skip(wire, end);
+  }
+}
+// 피처 하나: id(1) · 태그(2 — 키 번호 · 값 번호 짝) · 종류(3) · 도형(4 — 명령 MoveTo 1 · LineTo 2 는 점마다 수 둘, ClosePath 7 은 수 없이)
+function readFeature(bytes:Uint8Array, start:number, end:number, keys:number, values:number):void {
+  const reader = new TileReader(bytes, start);
+  while (reader.at < end) {
+    const [field, wire] = reader.key(end);
+    if (field === 1 || field === 3) { expectWire(wire, 0); reader.varint(end) }
+    else if (field === 2) {
+      expectWire(wire, 2);
+      const [from, to] = reader.span(end);
+      readTags(bytes, from, to, keys, values);
+    }
+    else if (field === 4) { expectWire(wire, 2); const [from, to] = reader.span(end); readGeometry(bytes, from, to) }
+    else reader.skip(wire, end);
+  }
+}
+function readTags(bytes:Uint8Array, start:number, end:number, keys:number, values:number):void {
+  const reader = new TileReader(bytes, start);
+  while (reader.at < end) {
+    if (reader.varint(end) >= keys) throw new Error('태그 키 번호가 없는 키');
+    if (reader.varint(end) >= values) throw new Error('태그 값 번호가 없는 값');
+  }
+}
+function readGeometry(bytes:Uint8Array, start:number, end:number):void {
+  const reader = new TileReader(bytes, start);
+  while (reader.at < end) {
+    const command = reader.varint(end), id = command & 7, count = Math.floor(command / 8);
+    if (id === 1 || id === 2) for (let index = 0; index < count * 2; index++) reader.varint(end);
+    else if (id !== 7) throw new Error(`모르는 도형 명령 ${id}`);
+  }
 }
