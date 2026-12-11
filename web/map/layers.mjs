@@ -1,4 +1,5 @@
 import { lang } from "../i18n/index.mjs";
+import { latinPoiFeatures } from "../lib/romanize.mjs";
 // web/map/layers.mts
 function placeNameKeys(code) {
 	if (code === "ko") return ["name:ko"];
@@ -426,6 +427,43 @@ function addPoiIcons(map) {
 		map.addImage(`poi-${kind}`, pen.getImageData(0, 0, S, S), { pixelRatio: R });
 	}
 }
+var POI_LATIN_SOURCE = "bm-poi-latin";
+var POI_LATIN_MINZOOM = 15;
+function followLatinPoi(map, keys) {
+	const labels = /* @__PURE__ */ new Map();
+	let lastKey = "", timer = 0;
+	const rebuild = () => {
+		timer = 0;
+		const source = map.getSource(POI_LATIN_SOURCE);
+		if (!source || map.getZoom() < POI_LATIN_MINZOOM) return;
+		const bounds = map.getBounds(), padLng = (bounds.getEast() - bounds.getWest()) / 2, padLat = (bounds.getNorth() - bounds.getSouth()) / 2;
+		const west = bounds.getWest() - padLng, east = bounds.getEast() + padLng, south = bounds.getSouth() - padLat, north = bounds.getNorth() + padLat;
+		const features = latinPoiFeatures(map.querySourceFeatures("ofm", {
+			sourceLayer: "poi",
+			filter: ["has", "name"]
+		}), keys, {
+			west,
+			east,
+			south,
+			north
+		}, labels);
+		const setKey = JSON.stringify(features);
+		if (setKey === lastKey) return;
+		lastKey = setKey;
+		source.setData({
+			type: "FeatureCollection",
+			features
+		});
+	};
+	const soon = () => {
+		if (!timer) timer = window.setTimeout(rebuild, 120);
+	};
+	map.on("moveend", soon);
+	map.on("sourcedata", (event) => {
+		if (event.sourceId === "ofm" && event.isSourceLoaded) soon();
+	});
+	soon();
+}
 function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTheme }) {
 	map.addSource("ofm", {
 		type: "vector",
@@ -804,11 +842,23 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 			]]
 		]
 	];
+	const foreign = lang() !== "ko";
+	if (foreign) map.addSource(POI_LATIN_SOURCE, {
+		type: "geojson",
+		data: {
+			type: "FeatureCollection",
+			features: []
+		}
+	});
+	const poiSource = foreign ? { source: POI_LATIN_SOURCE } : {
+		source: "ofm",
+		"source-layer": "poi"
+	};
+	const poiText = foreign ? ["get", "label"] : name;
 	map.addLayer({
 		id: "bm-label-shop",
 		type: "symbol",
-		source: "ofm",
-		"source-layer": "poi",
+		...poiSource,
 		minzoom: 16,
 		filter: [
 			"all",
@@ -838,7 +888,7 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 			]]
 		],
 		layout: {
-			"text-field": name,
+			"text-field": poiText,
 			"text-font": font,
 			"text-size": 11,
 			"text-anchor": "top",
@@ -860,12 +910,11 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 	map.addLayer({
 		id: "bm-label-poi",
 		type: "symbol",
-		source: "ofm",
-		"source-layer": "poi",
+		...poiSource,
 		filter: BIG_POI,
 		minzoom: 15,
 		layout: {
-			"text-field": name,
+			"text-field": poiText,
 			"text-font": font,
 			"text-size": 11,
 			"text-anchor": "top",
@@ -901,6 +950,7 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 		],
 		"text-letter-spacing": .05
 	}, { "text-color": "#56656a" });
+	if (foreign) followLatinPoi(map, placeNameKeys(lang()));
 	addCityLayers(map, { pack: CITY_STYLE });
 	applyTheme();
 }
