@@ -3,7 +3,7 @@
 
 import type { Feature } from 'geojson';
 import { lang, type Lang } from '../i18n/index.mts';
-import { latinPlaceLabel } from '../lib/romanize.mts';
+import { latinPoiFeatures } from '../lib/romanize.mts';
 import type { AddLayerObject, CircleLayerSpecification, CustomLayerInterface, ExpressionSpecification, FilterSpecification, GeoJSONSource, GeolocateControl, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 // 스타일 식은 maplibre 타입이 정해진 길이의 튜플이라 펼친(...) 단계 목록은 식으로 알려 준다(실행 때 아무것도 안 한다)
 type Expr = ExpressionSpecification;
@@ -105,8 +105,7 @@ function addPoiIcons(map:MapLibre){
 }
 
 // 외국어 화면의 가게 · 큰 곳 이름표 자료: 지도가 멈추거나 바탕 타일이 다 오면 화면(가로 · 세로 반씩 더) 안 타일 poi 를 꺼내 이름표 글을 붙여 GeoJSON 으로 넘긴다.
-// 줌 15(큰 곳 층 minzoom) 밑에서는 안 짓는다. 모은 것이 전과 같으면 setData 를 건너뛴다(다시 그리기 · worker 일 줄이기). 옮긴 이름은 이름별로 기억한다
-// class · subclass · rank 는 타일 그대로 싣는다 — 층 filter · 종류 아이콘(POI_KIND) · 겹침 차례(symbol-sort-key rank)가 한국어 화면과 같이 돈다
+// 줌 15(큰 곳 층 minzoom) 밑에서는 안 짓는다. 보낼 것이 전과 같으면 setData 를 건너뛴다(다시 그리기 · worker 일 줄이기). 자료 고르기 · 겹침 거르기는 lib/romanize.mts latinPoiFeatures
 const POI_LATIN_SOURCE='bm-poi-latin';
 const POI_LATIN_MINZOOM=15;
 function followLatinPoi(map:MapLibre,keys:readonly string[]){
@@ -118,22 +117,8 @@ function followLatinPoi(map:MapLibre,keys:readonly string[]){
     if(!source||map.getZoom()<POI_LATIN_MINZOOM)return;
     const bounds=map.getBounds(),padLng=(bounds.getEast()-bounds.getWest())/2,padLat=(bounds.getNorth()-bounds.getSouth())/2;
     const west=bounds.getWest()-padLng,east=bounds.getEast()+padLng,south=bounds.getSouth()-padLat,north=bounds.getNorth()+padLat;
-    const seen=new Set<string>(),features:Feature[]=[];
-    for(const found of map.querySourceFeatures('ofm',{sourceLayer:'poi',filter:['has','name']})){
-      const props=found.properties as Record<string,unknown>,geometry=found.geometry;
-      if(geometry.type!=='Point'||typeof props.name!=='string')continue;
-      const [lng,lat]=geometry.coordinates as [number,number];
-      if(lng<west||lng>east||lat<south||lat>north)continue;
-      const key=`${props.name}|${lng.toFixed(6)},${lat.toFixed(6)}`;   // 타일 경계의 같은 점은 이웃 타일에 겹쳐 들어 있다
-      if(seen.has(key))continue;
-      seen.add(key);
-      const labelKey=[...keys,'name:ko-Latn','name'].map(name=>String(props[name]??'')).join('|');
-      let label=labels.get(labelKey);
-      if(label===undefined){label=latinPlaceLabel(props,keys);labels.set(labelKey,label)}
-      if(!label)continue;
-      features.push({type:'Feature',geometry:{type:'Point',coordinates:[lng,lat]},properties:{name:props.name,label,class:props.class,subclass:props.subclass,rank:props.rank}});
-    }
-    const setKey=[...seen].join('\n');
+    const features=latinPoiFeatures(map.querySourceFeatures('ofm',{sourceLayer:'poi',filter:['has','name']}),keys,{west,east,south,north},labels);
+    const setKey=JSON.stringify(features);   // 보낼 좌표 · 글 · 분류 전부로 바뀜을 본다(번역명 · 분류만 바뀌어도 다시 넣는다)
     if(setKey===lastKey)return;
     lastKey=setKey;
     source.setData({type:'FeatureCollection',features});
