@@ -1,6 +1,7 @@
 import { BULB_FS, ORIGIN, bulbSize, compile, hexRGB, lightsOff, lightsOn } from "./night.mjs";
 import { LANDMARKS, landmarkMerc } from "../../city/landmarks_data.mjs";
 import { classifyRings } from "../../city/geom.mjs";
+import { cityGrow } from "../../city/zoom_gate.mjs";
 import { decodeTile } from "../../city/mvt.mjs";
 // web/modes/coaster/festoon.mts
 var EARTH = 40075016.68557849;
@@ -377,7 +378,8 @@ var FestoonLayer = class {
 	render(gl, matrix, opts = {}) {
 		if (!this.p) return;
 		const { zoom = 15, phone = false, reducedMotion = false, bounds, pixelRatio = 1, now = performance.now() } = opts, F = this.F;
-		let keep = keepAt(zoom, F);
+		const grow = cityGrow(phone, zoom);
+		let keep = keepAt(zoom, F) * grow;
 		this.stats.keep = keep;
 		this.stats.drawn = 0;
 		if (keep <= 0) return;
@@ -393,7 +395,7 @@ var FestoonLayer = class {
 		if (!vis.length) return;
 		const mpp = EARTH * Math.cos(ORIGIN[1] * Math.PI / 180) / (512 * 2 ** zoom), stride = Math.max(1, Math.ceil(F.minPx * mpp / F.roofM));
 		const cap = phone ? F.cap.phone : F.cap.desk, count = (k, kv, part) => vis.reduce((s, T) => s + survivors(T, k, kv, stride, part), 0);
-		let vert = zoom >= F.vertZoom ? Math.min(1, zoom - F.vertZoom + .3) : 0;
+		let vert = zoom >= F.vertZoom ? Math.min(1, zoom - F.vertZoom + .3) * grow : 0;
 		const memo = `${stride}|${keep.toFixed(3)}|${vert.toFixed(2)}|${cap}|${vis.map((T) => T.d).join()}`;
 		if (this.capMemo?.k === memo) ({keep, vert} = this.capMemo);
 		else {

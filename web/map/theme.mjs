@@ -132,9 +132,9 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 			"interpolate",
 			["linear"],
 			["zoom"],
-			14,
-			0,
 			15,
+			0,
+			16,
 			kr ? P.krBldOpacity : .9
 		]);
 		set("bm-bld3d", "fill-extrusion-color", kr && useColors ? useCols(P.bld3d) : P.bld3d);

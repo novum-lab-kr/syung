@@ -511,16 +511,16 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 		type: "fill",
 		source: "bld",
 		"source-layer": "building",
-		minzoom: 14,
+		minzoom: 15,
 		paint: {
 			"fill-color": "#dfe4e6",
 			"fill-opacity": [
 				"interpolate",
 				["linear"],
 				["zoom"],
-				14,
-				0,
 				15,
+				0,
+				16,
 				.9
 			]
 		}
@@ -531,16 +531,16 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 		type: "fill-extrusion",
 		source: "bld",
 		"source-layer": "building",
-		minzoom: PHONE ? 15 : 14,
+		minzoom: PHONE ? 16 : 15,
 		paint: {
 			"fill-extrusion-color": "#d9dde0",
 			"fill-extrusion-height": [
 				"interpolate",
 				["linear"],
 				["zoom"],
-				14,
-				0,
 				15,
+				0,
+				16,
 				buildingHeightExpr(10)
 			],
 			"fill-extrusion-base": [

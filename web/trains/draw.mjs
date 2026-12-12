@@ -739,7 +739,7 @@ function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live }) {
 		}
 		shown() {
 			if (cityOn()) return false;
-			return map.getZoom() >= (PHONE ? 15 : 14) && map.getLayer("bm-bld3d") && map.getLayoutProperty("bm-bld3d", "visibility") !== "none";
+			return map.getZoom() >= (PHONE ? 16 : 15) && map.getLayer("bm-bld3d") && map.getLayoutProperty("bm-bld3d", "visibility") !== "none";
 		}
 		rebuild() {
 			this.n = 0;
@@ -777,7 +777,7 @@ function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live }) {
 			for (let r = 0; r < 4; r++) MT[12 + r] = M[r] * this.ox + M[4 + r] * this.oy + M[12 + r];
 			gl.useProgram(this.p);
 			gl.uniformMatrix4fv(this.um, false, MT);
-			gl.uniform1f(this.uh, Math.max(0, Math.min(1, map.getZoom() - 14)));
+			gl.uniform1f(this.uh, Math.max(0, Math.min(1, map.getZoom() - 15)));
 			gl.bindBuffer(gl.ARRAY_BUFFER, this.b);
 			gl.enableVertexAttribArray(this.a);
 			gl.vertexAttribPointer(this.a, 3, gl.FLOAT, false, 12, 0);

@@ -4,7 +4,7 @@ var smoothstep = (from, to, x) => {
 	return t * t * (3 - 2 * t);
 };
 var GROW_ZOOM_SPAN = .6;
-var cityMinZoom = (phone) => phone ? 14.5 : 14;
+var cityMinZoom = (phone) => phone ? 15.5 : 15;
 var cityGrow = (phone, zoom) => smoothstep(cityMinZoom(phone), cityMinZoom(phone) + GROW_ZOOM_SPAN, zoom);
 var cityFarLimit = (zoom) => {
 	const end = Math.min(2600, 1200 * 2 ** ((zoom - 15) * .5));

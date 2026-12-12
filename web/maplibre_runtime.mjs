@@ -3057,7 +3057,7 @@ function updateSun() {
 	}
 	const sh = up ? Math.min(7, 1.6 / Math.tan(el * Math.PI / 180)) : 1.2, away = (az + 180) * Math.PI / 180;
 	sunTrainShadow = up ? [Math.sin(away) * sh, -Math.cos(away) * sh] : [.8, 1.1];
-	if (!up || map.getZoom() < 14.5 || !map.getLayer("bm-bld3d") || map.getLayoutProperty("bm-bld3d", "visibility") === "none") {
+	if (!up || map.getZoom() < (PHONE && !cityOn() ? 16 : 15.5) || !map.getLayer("bm-bld3d") || map.getLayoutProperty("bm-bld3d", "visibility") === "none") {
 		sunShadows.set(null, 0);
 		map.triggerRepaint();
 		return;
