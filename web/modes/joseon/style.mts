@@ -8,6 +8,8 @@
 export const JOSEON_DELTA = {
   id: 'joseon',
   label: '한양 / 조선',
+  useColors: null,   // 국토부 용도 모습(용도별 색 · 종류 · 간판 상가만)과 1층 문은 기본 · 심시티 도시만 — 이 모드는 제 색 · 모양 그대로
+  groundDoors: false,
   // 흙바닥: 다진 흙 마당, 밝은 마른 흙 큰길, 조금 어두운 골목. 노란 필터가 아니라 회갈색 흙
   ground: {
     // 흙 질감 (city_style.mjs applyGroundTexture): a size-px tile at pixelRatio — blotches ±blotch, grain ±grain, crumbs, pebbles

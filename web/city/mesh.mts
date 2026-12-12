@@ -13,9 +13,11 @@ import { signedArea2, area as ringArea, bbox as ringBbox, pointInPolygon, edgeDi
 import type { Ring, RingPolygon } from './geom.mts';
 import type { Layer } from './mvt.mts';
 import { buildingBaseM, buildingHeightM } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 height · floors / OSM render_height — 지도 3D 건물과 같다)
+import { useGroup, USE_GROUPS, OFFICE_MIN_FLOORS, type UseGroup } from '../map/building_use.mts';   // 국토부 건물 용도 묶음
 
 // ── 타입(이 파일이 읽는 칸만 — 도시 팩은 web/modes/basic/city.mts, 모드가 다른 값만 덮는다) ──────────────────
 type LightDark = { light:string; dark:string };
+type LightDarkList = { light:string[]; dark:string[] };
 type ColorLists = { light?:string[]; dark?:string[] };
 // 벽 한 면의 창 정책(facadeFaces.byType): 'full' | 'sparse' | 'single' | 'blank' | 'same'(짧은 면을 다르게 하지 않음)
 interface FacePolicy { glass?:string; masonry?:FacePolicy; abutting?:string; shortFaces?:string; near?:string; primaryOnly?:boolean; open?:string; windowScale?:number }
@@ -53,6 +55,8 @@ interface SignsSpec {
 type LightSpec = { ambient:number; directional:number; color:string; maxSideDarken?:number; maxRoofBrighten?:number };
 export interface MeshPack {
   buildings?:Record<string, BuildingSpec>;
+  useColors?:Partial<Record<UseGroup, { light:string[]; dark:string[]; roof?:LightDarkList; weights?:number[] }>> | null;   // 용도 묶음마다 벽 · 지붕 색 변주(국토부 타일 use 칸이 있을 때만 · 건물마다 하나) — null 이면 용도 모습을 다 끈다(종류 · 색 · 간판)
+  groundDoors?:boolean;   // 1층 문(셰이더 u_door)
   buildingDefaults?:{
     equipment?:{ minZoom?:number; minHeightM?:number; minAreaM2?:number; penthouseAreaRatio?:[number, number]; penthouseHeightM?:number; hvacCount?:[number, number]; hvacSizeM?:[number, number, number]; colors?:LightDark };
     litWindows?:{ colors?:string[]; emission?:number; groundFloorEmission?:number; floorProbabilityMultiplier?:number[] };
@@ -108,14 +112,14 @@ interface Chunk { lo:number[]; walls:number[]; hi:number[]; inst:InstLists; inst
 // 1단계에서 읽은 외곽 하나
 interface Item {
   item:number; outer:Ring; holes:Ring[]; clipped:boolean; A:number; H:number; minH:number; landuse:string; seed:number; ix:number; iy:number;
-  idLo:number; idHi:number; raw:Ring; rawHoles:Ring[]; fi:number; ri:number; drop?:boolean; containers?:Set<number>; depth?:number; lower?:number;
+  idLo:number; idHi:number; use:UseGroup | null; floors:number; raw:Ring; rawHoles:Ring[]; fi:number; ri:number; drop?:boolean; containers?:Set<number>; depth?:number; lower?:number;
 }
 interface LanduseArea { cls:string; outer:Ring; holes:Ring[]; bbox:[number, number, number, number]; area:number }
 interface FaceView { abut:number; near:number; dist:number; short?:boolean }
 // 건물 하나를 짓는 동안의 칸(부품 race · nation 도 받는다) — slab · roofSlot · th 는 만든 바로 뒤에 넣는다
 export interface BuildCtx {
   outer:Ring; holes:Ring[]; A:number; H:number; minH:number; T:BuildingType; ti:number; seed:number; chunk:Chunk; clipped:boolean; landuse:string;
-  storefront:boolean; merged:boolean; mat:number; item:number; ignore:Set<number> | null;
+  storefront:boolean; merged:boolean; mat:number; item:number; ignore:Set<number> | null; floors:number; use:UseGroup | null;   // floors: 창 줄에 쓰는 국토부 지상층수(없으면 0 — 창 줄은 높이 ÷ 종류 층 높이) · use: 용도 묶음(용도 모습이 꺼졌으면 null)
   slab:{ ux:number; uy:number } | null; roofSlot:number; th:{ segs:number[]; half:number; near:number; rq:number } | null;
   cuts?:number[] | null; roofZ?:number; roofRing?:Ring; roofHoles?:Ring[];
 }
@@ -138,6 +142,20 @@ export const GROW_MS = 420;
 // nested / a mere duplicate, and how far the inner one is pulled in (m per nesting) and the smaller down (m, when the heights match)
 // so the two never share a plane
 export const OVERLAP = { touchShare: .1, nestedShare: .6, redundantShare: .9, insetM: .05, lowerM: .08 };
+// 용도 묶음 → 건물 종류(창 · 지붕 모양): 빌라는 낮은 집 꼴, 상가 · 업무는 높으면 사무실
+// 아파트 단지 느낌: 아파트 색 변주는 건물마다가 아니라 이 크기(m) 칸마다 — 붙어 선 동들이 같은 도장 색
+const APT_BLOCK_M = 160;
+// (상가 · 업무가 사무실 꼴인지: 층수를 알면 층수로 — 기본 지도 색 식과 같은 OFFICE_MIN_FLOORS — 모를 때만 높이로 어림)
+const USE_TYPE:Record<UseGroup, ((H:number, floors:number) => string) | null> = { apt: () => 'apartment', villa: () => 'house', house: () => 'house', shop: (H, floors) => (floors > 0 ? floors >= OFFICE_MIN_FLOORS : H >= OFFICE_MIN_FLOORS * 3.4) ? 'office' : 'shop', public: () => 'civic', factory: () => 'industrial' };
+// 층 나누기(셰이더 buildings.mts FS 와 같은 식): 1층(groundM — 상가 띠), 나머지는 높이에 맞춰 나눔. 층수(floors)를 알면 위층 수 = 층수 - 1
+// (1층이 한 층 몫의 1.5배를 넘지 않게 — 높이가 낮게 적힌 건물에서 위층이 납작해지지 않게), 1층짜리는 1층이 벽 전체
+export function storeyRows(H:number, floorM:number, groundM:number, floors:number) {
+  if (floors > 0) {
+    if (floors === 1) return { gEff: H, nUp: 0, fM: floorM };
+    const gEff = Math.min(groundM, H / floors * 1.5, H), up = H - gEff, nUp = floors - 1; return { gEff, nUp, fM: up / nUp };
+  }
+  const gEff = Math.min(groundM, H), up = H - gEff, nUp = up < floorM * .6 ? 0 : Math.max(1, Math.round(up / floorM)); return { gEff, nUp, fM: nUp ? up / nUp : floorM };
+}
 const LANDUSE_ALIASES:Record<string, string> = { library: 'civic', kindergarten: 'school', government: 'civic', townhall: 'civic' };
 
 // ── small helpers ────────────────────────────────────────────────────────────────────────────────
@@ -211,6 +229,19 @@ export function resolvePack(pack:MeshPack) {
     const sum = T.mats.reduce((a, m) => a + m[1], 0) || 1; for (const m of T.mats) m[1] /= sum;
     T.famFacade = String(A.facadePolicyByType?.[T.key] || '').startsWith('use-family');
   }
+  // 용도 묶음 재질 칸: 묶음마다 벽 색 변주 몇 칸(창 · 무늬는 종류 그대로) — 건물마다 seed 로 하나를 골라 한 묶음이 한 색 덩어리가 되지 않게
+  const useMat:Partial<Record<UseGroup, [number, number][]>> = {};
+  for (const group of USE_GROUPS) {
+    const col = pack.useColors?.[group]; if (!col?.light.length) continue;
+    const weights = col.weights || col.light.map(() => 1), slots:[number, number][] = [];
+    col.light.forEach((light, variant) => {
+      slots.push([materials.length, num(weights[variant], 1)]);
+      const roof = col.roof ? { light: at(col.roof.light, variant), dark: at(col.roof.dark, variant) } : null;
+      materials.push({ family: 'use-' + group, kind: '', wall: { light, dark: col.dark[variant] ?? col.dark[0] ?? light }, glass: null, roof, pattern: -1, winW: 0, winH: 0, refl: .1, bayM: 0, glassKind: false } as Material);
+    });
+    const sum = slots.reduce((acc, slot) => acc + slot[1], 0) || 1; for (const slot of slots) slot[1] /= sum;
+    useMat[group] = slots;
+  }
   // the bay actually used: the pack's bay widened until the pier between windows is at least minPierM (curtain walls keep theirs);
   // a family facade's own bay (stone offices) likewise, against the office's pier
   const pierBay = (bay:number, pattern:number, winW:number, pier:number) => pattern === 3 || pattern < 0 ? bay : Math.max(bay, pier / Math.max(.05, 1 - winW));
@@ -223,8 +254,10 @@ export function resolvePack(pack:MeshPack) {
   for (const T of types) { T.roofVarBase = roofs.length; const rv = T.roofVariants; for (let v = 0; v < 4; v++) roofs.push(rv ? { light: at(rv.light, v), dark: at(rv.dark || rv.light, v) } : null) }
   const waterSlot = roofs.length; roofs.push(wp.colors || { light: '#7D9282', dark: '#3A5047' });
   for (const T of types) { T.legacyRoofSlot = roofs.length; roofs.push(T.roof) }
+  // 땅 쓰임별 밤 불빛 비율 중 첫 값(0..255): 층수가 있는 건물은 이 값을 비트 하나로만 싣는다(셰이더 u_litLand) — 지금 팩은 병원 땅 하나
+  const litLand = types.flatMap(T => Object.values(T.litByLanduse || {})).map(v => Math.round(v * 255)).find(v => v > 0) ?? 0;
   return {
-    materials, famIndex, roofs, waterSlot, variantSalt: num(A.variantSeedSalt, 173), roofSalt: num(A.roofSeedSalt, 431),
+    materials, famIndex, roofs, waterSlot, useMat, useLook: pack.useColors != null, doors: pack.groundDoors === true, litLand, variantSalt: num(A.variantSeedSalt, 173), roofSalt: num(A.roofSeedSalt, 431),
     roofPriority: A.roofPriority || ['waterproof-subset', 'type-roof-variants', 'family-roof', 'legacy-flat'], roofPriorityByType: A.roofPriorityByType || {},
     lodPx: [num(D.windowBandMinPx, .65), num(D.windowCellMinPx, 1.25)],
     pack, types, byKey: Object.fromEntries(types.map((t, i) => [t.key, i])),
@@ -324,7 +357,8 @@ export class TileBuilder {
   declare W:Writer; declare chunks:Chunk[]; declare zmax:number; declare count:number; declare fi:number; declare polys:RingPolygon[] | null; declare pi:number;
   declare landuse:LanduseArea[] | null; declare done:boolean; declare seen:Set<string>; declare items:Item[]; declare blockers:{ ring:Ring; item:number }[] | null;
   declare ei:number; declare grid:Map<number, number[]> | null; declare cell:number; declare goff:number; declare models:number[][] | null;
-  declare marks:{ x:number; y:number; r:number; minH:number; area?:number[] }[]; declare throughHere:{ x:number; y:number; entry:ThroughEntry }[] | undefined; declare cur:{ idLo:number; idHi:number; H:number; minH:number }; declare warned:boolean | undefined;
+  declare marks:{ x:number; y:number; r:number; minH:number; area?:number[] }[]; declare throughHere:{ x:number; y:number; entry:ThroughEntry }[] | undefined; declare cur:{ idLo:number; idHi:number; H:number; minH:number; use:UseGroup | null; floors:number }; declare warned:boolean | undefined;
+  declare hasUse:boolean;   // 이 타일에 국토부 용도 칸이 붙은 건물이 하나라도 있나(있으면 간판은 상가 용도에만 — 없으면 옛 규칙: use 칸 전 타일 · OpenFreeMap)
   constructor(src:TileSource, P:ResolvedPack, opts:BuilderOptions) {
     this.src = src; this.P = P; this.opts = opts; this.E = src.extent || 4096; this.through = opts.through || null;   // through: Map osm id → [{lng, lat, railM}] (web/city/through_buildings.mjs), the buildings the viaduct passes through
     const n = 2 ** src.z, latN = Math.atan(Math.sinh(Math.PI * (1 - 2 * src.y / n))), latS = Math.atan(Math.sinh(Math.PI * (1 - 2 * (src.y + 1) / n))), lat = (latN + latS) / 2;
@@ -334,7 +368,7 @@ export class TileBuilder {
     this.ox = src.x / n; this.oy = src.y / n;          // the tile's origin in mercator
     this.wox = (this.ox - G[0]) * S; this.woy = (this.oy - G[1]) * S;   // and in city metres
     this.W = new Writer(); this.chunks = []; for (let i = 0; i < CHUNKS * CHUNKS; i++) this.chunks.push({ lo: [], walls: [], hi: [], inst: { skirt: [], roof: [], box: [] }, instFar: { skirt: [], roof: [], box: [] }, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, zmax: 0, n: 0 });
-    this.zmax = 0; this.count = 0; this.fi = 0; this.polys = null; this.pi = 0; this.landuse = null; this.done = false; this.seen = new Set();
+    this.zmax = 0; this.count = 0; this.fi = 0; this.polys = null; this.pi = 0; this.landuse = null; this.done = false; this.seen = new Set(); this.hasUse = false;
     this.items = []; this.blockers = []; this.ei = 0; this.grid = null; this.models = null;   // models: 모형 기록(부품 'race' — 스타크래프트 종족 건물, 꼭짓점 대신 템플릿 번호 · 자리)
     // 랜드마크 자리(타일 단위): 그 안에 중심이 있는 높은 조각 건물은 빼고 전용 모델(city_landmarks.mjs)이 그린다
     // (팩 landmarkHide: 그 팩에서만 빼는 자리 — 조선: 남산타워 자리에 석탑, 2026-10-11)
@@ -362,7 +396,8 @@ export class TileBuilder {
         const flat = rings.map(r => { const a:number[] = new Array(r.length * 2); for (let i = 0; i < r.length; i++) { a[i * 2] = r[i]!.x; a[i * 2 + 1] = r[i]!.y } return a });
         if (this.marks.length && this.landmarkPart(flat, buildingHeightM(p) || 0)) { this.fi++; continue }
         this.polys = classifyRings(flat); this.pi = 0;
-        const id = f.id ?? 0; this.cur = { idLo: id >>> 0, idHi: Math.floor(id / 4294967296) >>> 0, H: buildingHeightM(p), minH: buildingBaseM(p) };   // (높이를 모르면 NaN — 팩의 missingH)
+        if (this.P.useLook && p.use != null && p.use !== '') this.hasUse = true;
+        const id = f.id ?? 0; this.cur = { idLo: id >>> 0, idHi: Math.floor(id / 4294967296) >>> 0, H: buildingHeightM(p), minH: buildingBaseM(p), use: this.P.useLook ? useGroup(p.use, p.floors) : null, floors: Math.min(255, Math.max(0, Math.round(Number(p.floors) || 0))) };   // (높이를 모르면 NaN — 팩의 missingH)
       }
       while (this.pi < this.polys.length) {
         const poly = this.polys[this.pi++]!;
@@ -435,7 +470,7 @@ export class TileBuilder {
     const seed = this.seedOf(outer, clipped);
     const key = seed + ':' + H; if (this.seen.has(key)) return; this.seen.add(key);   // the same outline twice (duplicate features)
     const item = this.items.length;
-    this.items.push({ item, outer, holes, clipped, A, H, minH, landuse, seed, ix, iy, idLo: cur.idLo, idHi: cur.idHi, raw, rawHoles: poly.holes, fi: this.fi, ri: poly.idx });
+    this.items.push({ item, outer, holes, clipped, A, H, minH, landuse, seed, ix, iy, idLo: cur.idLo, idHi: cur.idHi, use: cur.use, floors: cur.floors, raw, rawHoles: poly.holes, fi: this.fi, ri: poly.idx });
     this.blockers!.push({ ring: raw, item });
   }
   // phase boundary: a footprint lying inside another one (a part traced over its outline, a courtyard ring wound the wrong
@@ -530,14 +565,22 @@ export class TileBuilder {
     const info:BuildingInfo = { heightM: H, areaM2: A, landuse, id: it.idLo + it.idHi * 4294967296, props: null };
     let est = classifyBuilding(info, P);
     if (this.opts.classify) { const t = this.opts.classify(info, est); if (t && P.byKey[t] != null) est = { ...est, type: t } }
-    const ti = P.byKey[est.type] ?? 2, T = P.types[ti]!;
-    const mat = T.mats[pick(T.mats.map(m => m[1]), unit(seed, P.variantSalt))]![0];   // the building's material slot (family and variant together)
+    // 용도를 알면 그 종류 · 그 묶음 색 변주 하나. 사무실 꼴(높은 상가 · 업무)과 색이 없는 묶음(공장)은 종류 재질 그대로
+    const useType = it.use ? USE_TYPE[it.use] : null; if (useType) est = { ...est, type: useType(H, it.floors || 0) };
+    const useSlots = it.use && est.type !== 'office' ? P.useMat[it.use] : undefined;
+    const ti = P.byKey[est.type] ?? 2, T = P.types[ti]!, mats = useSlots ?? T.mats;
+    const blockSeed = () => { const k = APT_BLOCK_M / this.mPerUnit; return mix32(Math.floor((this.src.x * E + ix) / k), Math.floor((this.src.y * E + iy) / k), 7, 11) };
+    const mat = mats[pick(mats.map(m => m[1]), unit(useSlots && it.use === 'apt' ? blockSeed() : seed, P.variantSalt))]![0];   // the building's material slot (family and variant together)
     // per-building bytes
     const W = this.W, storefront = T.storefront ? T.storefront.includes(landuse) : false;
     const litOverride = T.litByLanduse && T.litByLanduse[landuse] != null ? Math.round(T.litByLanduse[landuse]! * 255) : 0;
-    const Hq = Math.min(65535, Math.round(H * 10));
+    // 국토부 층수가 있으면 창 줄 수 = 층수: 셰이더에 층수를 a_misc.y 로 넘기고 a_misc.w 맨 윗 비트(128)로 알린다. 층수가 없으면 a_misc.y 는
+    // 땅 쓰임별 밤 불빛 비율(병원 땅 — 팩 night.landuseLitRatio). 둘 다면 불빛 비율은 a_misc.w 의 64 비트 + 팩 값 하나(P.litLand · 셰이더 u_litLand)
+    // — 높이는 층수 있으면 14비트(1638 m 까지), 없으면 16비트. 팩에 불빛 비율 값이 여럿이면 litLand 와 다른 건물은 불빛을 지키고 창 줄은 옛 규칙
+    const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : it.floors;
+    const Hq = Math.min(storeys ? 16383 : 65535, Math.round(H * 10));
     const chunk = this.chunks[Math.min(CHUNKS - 1, Math.floor(ix / E * CHUNKS)) + CHUNKS * Math.min(CHUNKS - 1, Math.floor(iy / E * CHUNKS))]!;
-    const ctx = { outer, holes, A, H, minH, T, ti, seed, chunk, clipped, landuse, storefront, merged: est.mergedLowrise, mat, item: it.item, ignore: it.containers || null } as BuildCtx;
+    const ctx = { outer, holes, A, H, minH, T, ti, seed, chunk, clipped, landuse, storefront, merged: est.mergedLowrise, mat, item: it.item, ignore: it.containers || null, floors: storeys, use: it.use } as BuildCtx;
     const obb = outer.length <= 400 ? orientedBox(outer) : null;   // a slab (long/short ≥ slabAspect): its ends are the short faces
     ctx.slab = obb && obb.hh > 0 && obb.hw / obb.hh >= P.faces.slab ? { ux: obb.ux, uy: obb.uy } : null;
     ctx.roofSlot = this.roofSlotOf(ctx);
@@ -564,7 +607,7 @@ export class TileBuilder {
     const th = this.throughLevel(it);   // the viaduct passes through it: {railM, segs: its path here} or 0 — wallsOf opens the band only on the wall pieces the path crosses, which carry the rail height
     ctx.th = th && th.segs ? { segs: th.segs, half: P.through.portalHalf, near: P.through.near / this.mPerUnit, rq: Math.max(0, Math.min(63, Math.round((th.railM - RAIL_Q.base) / RAIL_Q.step))) } : null;
     W.b = [seed & 255, (seed >>> 8) & 255, ti | (crown << 3) | (T.famFacade ? 32 : 0), (est.mergedLowrise ? FLAG.MERGED : 0) | (storefront ? FLAG.STOREFRONT : 0) | (cwQ << 4)];
-    W.m = [mat, litOverride, Hq & 255, Hq >>> 8];
+    W.m = storeys ? [mat, storeys, Hq & 255, (Hq >>> 8) | 128 | (litBit ? 64 : 0)] : [mat, litOverride, Hq & 255, Hq >>> 8];
     this.count++; chunk.n++;
     if (P.race && (cityPart('race') as BuildingPart).building(this, ctx, unit)) return;   // 스타크래프트: 종족 건물(못 지으면 아래 보통 건물)
     if (P.nation && (cityPart('nation') as BuildingPart).building(this, ctx, unit)) return;   // 나라 모드: 그 나라 건물(고른 몇 채만)
@@ -729,6 +772,7 @@ export class TileBuilder {
     const P = this.P, T = ctx.T, m = P.materials[ctx.mat]!;
     for (const step of P.roofPriorityByType[T.key] || P.roofPriority) {
       if (step === 'waterproof-subset') { if (ctx.H <= P.waterproof.maxH && unit(ctx.seed, 5) < P.waterproof.p) return P.waterSlot }
+      else if (m.roof && m.family.startsWith('use-')) return ctx.mat;   // 용도 묶음 재질은 제 지붕(지붕 칸 = 재질 칸 번호) — 내려다보면 지붕이 화면 대부분이라 종류 지붕(빨강 · 회색)이면 묶음 색이 묻힌다
       else if (step === 'type-roof-variants') { if (T.roofVariants) return T.roofVarBase + pick(T.roofVariantW || [.25, .25, .25, .25], unit(ctx.seed, P.roofSalt)) }
       else if (step === 'family-roof') { if (m.roof) { const F = P.famIndex[m.family]!; return F.base + pick(F.weights, unit(ctx.seed, P.roofSalt)) } }
       else if (step === 'legacy-flat') return T.legacyRoofSlot;
@@ -920,6 +964,7 @@ export class TileBuilder {
   signs(ctx:BuildCtx) {
     const S = this.P.signs, T = ctx.T; if (!S || ctx.H < num(S.minHeightM, 4) || ctx.H > num(S.maxHeightM, 32)) return;
     if (!ctx.storefront && !(S.types || []).includes(T.key)) return;
+    if (this.hasUse && ctx.use !== 'shop') return;   // 용도 칸이 있는 타일: 국토부 용도가 상가 · 업무(shop 묶음)인 건물에만 — 빌라 · 아파트 · 단독 · 공공 · 공장 · 용도 빈 칸엔 없음
     if (unit(ctx.seed, 20) >= num(S.probability, .8)) return;
     const r = ctx.outer, n = r.length / 2, E = this.E, mpu = this.mPerUnit, edges:[number, number][] = [];
     for (let i = 0; i < n; i++) {
@@ -929,7 +974,7 @@ export class TileBuilder {
     }
     if (!edges.length) return; edges.sort((a, b) => b[1] - a[1]);
     const F = S.fascia || {}, U = S.upper || {}, B = S.blade || {}, wts = S.weights || [1], H = ctx.H;
-    const gEff = Math.min(T.groundM, H), up = H - gEff, nUp = up < T.floorM * .6 ? 0 : Math.max(1, Math.round(up / T.floorM)), fM = nUp ? up / nUp : T.floorM;
+    const { gEff, nUp, fM } = storeyRows(H, T.floorM, T.groundM, ctx.floors);
     let k = 0; const rnd = () => unit(ctx.seed, 21 + k++), col = () => pick(wts, rnd()), list = ctx.chunk.hi, ch = ctx.chunk;
     for (const [w, [i, l]] of edges.slice(0, num(S.maxWalls, 2)).entries()) {
       const j = (i + 1) % n, ax = r[i * 2]!, ay = r[i * 2 + 1]!, ex = (r[j * 2]! - ax) / l, ey = (r[j * 2 + 1]! - ay) / l, nx = ey, ny = -ex, lm = l * mpu;

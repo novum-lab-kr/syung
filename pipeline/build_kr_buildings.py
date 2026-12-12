@@ -10,10 +10,15 @@
 - zip 안은 shp 한 벌(AL_D010_<시도>_<기준일>.shp · .dbf · .shx · .prj — .cpg 없음 · 글자 CP949 · EPSG:5186).
   큰 시도는 100만 건씩 조각(경기: …(2).shp · …(3).shp 더)이라 zip 안 shp 를 모두 읽는다. 고유번호(A1)와 도형이 다 같은 줄(원본 중복)은 한 번만 싣는다.
   칸 뜻은 V-World 「컬럼 정의서」(국가중점데이터_컬럼정의서_배포용.xlsx · AL_D010): A24 건물명 · A26 지상층_수 · A16 높이(m).
+  A8 주용도 코드 · A9 주용도 이름은 원본 값으로 확인했다(정의서 원본은 못 봄 · 2026-12-12 3시도 330만 건: "02000" ↔ 공동주택 · "01000" ↔ 단독주택 …).
 - 결과 층 하나 `building`, 칸(값이 있을 때만 싣는다):
     name   건물명(A24 — 빈 글자 · null 은 뺀다)
     floors 지상층수(A26 — 0 이하는 뺀다)
     height 높이 m(A16 — 0 이하는 뺀다, 소수 1자리). 원본 그대로라 입력 오류가 섞여 있다(예: 서울 1층 건물에 404 m)
+    use    주용도 코드(A8 — 원본 글자 그대로 · 앞뒤 공백만 뗀다 · 빈 칸은 뺀다). 대분류 5자리만 온다("01000" 단독 · "02000" 공동 ·
+           "04000" 2종근생 · "14000" 업무 · "Z3000" …) — 세부 코드(02001 아파트 등)는 사실상 없다. 채움 서울 78.5% · 인천 61.3% · 경기 44.2%.
+           5자리가 아닌 값이 아주 조금 섞여 있다(3시도 "JY" 16 · "b0000" 4 · "000" 1) — 걸러 내지 않고 그대로 싣는다(묶음은 웹이 앞 두 자리로 가름
+           · web/map/building_use.mts, 모르는 코드는 용도 없음으로 본다)
 - 줌 13~14. 웹 도시 엔진이 바탕 타일을 z14 까지만 읽는다(web/city/buildings.mts). z14 는 건물을 하나도 버리지 않고 모양도 그대로,
   z13 은 타일이 Z13_BYTES(gzip)를 넘으면 작은 건물부터 덜어 낸다 — 두 번 지어 tile-join 으로 합친다.
 - 도구: ogr2ogr(GDAL — PATH 에 없으면 OGR2OGR=<경로>) · tippecanoe · tile-join(tippecanoe 2.x 에 같이 온다 — brew install tippecanoe).
@@ -77,6 +82,9 @@ def clean(props: dict[str, Any]) -> dict[str, Any]:
     height = props.get("height")
     if isinstance(height, (int, float)) and height > 0:
         out["height"] = round(float(height), 1)
+    use = props.get("use")
+    if isinstance(use, str) and use.strip():
+        out["use"] = use.strip()
     return out
 
 
@@ -94,7 +102,7 @@ def feed_shp(ogr2ogr: str, path: Path, shp: str, sink: IO[str], seen: set[str]) 
     layer = Path(shp).stem
     command = [ogr2ogr, "-f", "GeoJSONSeq", "/vsistdout/", f"/vsizip/{path.resolve()}/{shp}",
                "-oo", "ENCODING=CP949", "-t_srs", "EPSG:4326", "-lco", "COORDINATE_PRECISION=7",
-               "-sql", f'SELECT A1 AS uid, A24 AS name, A26 AS floors, A16 AS height FROM "{layer}"']
+               "-sql", f'SELECT A1 AS uid, A24 AS name, A26 AS floors, A16 AS height, A8 AS use FROM "{layer}"']
     count = skipped = 0
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as proc:
         assert proc.stdout is not None
