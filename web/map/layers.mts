@@ -4,6 +4,8 @@
 import type { Feature } from 'geojson';
 import { lang, type Lang } from '../i18n/index.mts';
 import { latinPoiFeatures } from '../lib/romanize.mts';
+import { addBuildingSource, addBuildingNames, BUILDING_NAME_LAYER, BUILDING_SOURCE, type BuildingKind } from './buildings.mts';
+import { buildingHeightExpr } from './building_props.mts';
 import type { AddLayerObject, CircleLayerSpecification, CustomLayerInterface, ExpressionSpecification, FilterSpecification, GeoJSONSource, GeolocateControl, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 // 스타일 식은 maplibre 타입이 정해진 길이의 튜플이라 펼친(...) 단계 목록은 식으로 알려 준다(실행 때 아무것도 안 한다)
 type Expr = ExpressionSpecification;
@@ -129,19 +131,22 @@ function followLatinPoi(map:MapLibre,keys:readonly string[]){
   soon();
 }
 
-export const BASEMAP_LAYERS=['bm-landcover','bm-park','bm-water','bm-bld','bm-bld3d','bm-road-alley-case','bm-road-alley','bm-road-minor-case','bm-road-minor','bm-road-major','bm-rail','bm-label-water','bm-label-park','bm-label-road','bm-label-shop','bm-label-poi','bm-label-place'];
-export function addBasemap({map,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyTheme}:{map:MapLibre,sunShadows:CustomLayerInterface,PHONE:boolean,CITY_STYLE:unknown,addCityLayers:(map:MapLibre,options:{pack:unknown})=>void,applyTheme:()=>void}){
+export const BASEMAP_LAYERS=['bm-landcover','bm-park','bm-water','bm-bld','bm-bld3d','bm-road-alley-case','bm-road-alley','bm-road-minor-case','bm-road-minor','bm-road-major','bm-rail','bm-label-water','bm-label-park','bm-label-road',BUILDING_NAME_LAYER,'bm-label-shop','bm-label-poi','bm-label-place'];
+export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyTheme}:{map:MapLibre,maplibre:Parameters<typeof addBuildingSource>[1],buildingKind:BuildingKind,sunShadows:CustomLayerInterface,PHONE:boolean,CITY_STYLE:unknown,addCityLayers:(map:MapLibre,options:{pack:unknown})=>void,applyTheme:()=>void}){
   map.addSource('ofm',{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'});
+  // 건물은 source 'bld'(map/buildings.mts — 수도권은 국토부 GIS건물통합정보, 그 밖은 OpenFreeMap 타일 그대로)
+  addBuildingSource(map,maplibre,buildingKind);
   const L=(o:AddLayerObject)=>map.addLayer(o,'routes');
   L({id:'bm-landcover',type:'fill',source:'ofm','source-layer':'landcover',filter:['in',['get','class'],['literal',['wood','grass']]],paint:{'fill-color':'#e1eadf','fill-opacity':.7}});
   L({id:'bm-park',type:'fill',source:'ofm','source-layer':'park',paint:{'fill-color':'#dde8da','fill-opacity':.8}});
   L({id:'bm-water',type:'fill',source:'ofm','source-layer':'water',paint:{'fill-color':'#cfe0e8'}});
-  L({id:'bm-bld',type:'fill',source:'ofm','source-layer':'building',minzoom:14,paint:{'fill-color':'#dfe4e6','fill-opacity':['interpolate',['linear'],['zoom'],14,0,15,.9]}});
+  L({id:'bm-bld',type:'fill',source:BUILDING_SOURCE,'source-layer':'building',minzoom:14,paint:{'fill-color':'#dfe4e6','fill-opacity':['interpolate',['linear'],['zoom'],14,0,15,.9]}});
   // buildings rise in 3D from zoom 14; trains read their depth so they pass between them
   map.addLayer(sunShadows,'routes');   // on the ground: over water/parks/building footprints, under streets (added next), lines and 3D buildings
   // Translucent buildings drawn last, over lines, platforms and trains: whatever is behind a building
   // shows through it; trains write their depth first so a building behind a train doesn't cover it.
-  map.addLayer({id:'bm-bld3d',type:'fill-extrusion',source:'ofm','source-layer':'building',minzoom:PHONE?15:14,paint:{'fill-extrusion-color':'#d9dde0','fill-extrusion-height':['interpolate',['linear'],['zoom'],14,0,15,['coalesce',['get','render_height'],10]],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.5}});
+  // 높이: 국토부 height(층당 10 m 를 넘으면 층수 × 3.2 m) → 층수 × 3.2 m → OSM render_height → 10 m(map/building_props.mts)
+  map.addLayer({id:'bm-bld3d',type:'fill-extrusion',source:BUILDING_SOURCE,'source-layer':'building',minzoom:PHONE?15:14,paint:{'fill-extrusion-color':'#d9dde0','fill-extrusion-height':['interpolate',['linear'],['zoom'],14,0,15,buildingHeightExpr(10) as Expr],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.5}});
   // 골목(차 다니는 뒷길 service · 보행로 path · 농로 track): 확대 15 부터만(폰에서 넓게 볼 때 선이 너무 많아지지 않게), 주택가 길보다 가늘게. 지하 통로 · 승강장 · 광장 면은 뺀다
   // 골목 테두리: 골목도 주택가 길처럼 흰 선 아래에 조금 넓게 깐다(같은 걸러내기 · 같은 확대 기준)
   L({id:'bm-road-alley-case',type:'line',source:'ofm','source-layer':'transportation',minzoom:15,filter:['all',['in',['get','class'],['literal',['service','path','track']]],['!=',['get','subclass'],'platform'],['!=',['get','brunnel'],'tunnel'],['==',['geometry-type'],'LineString']],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#cfd8da','line-width':['interpolate',['linear'],['zoom'],15,1.1,17,3,19,5],'line-opacity':.8}});
@@ -178,6 +183,8 @@ export function addBasemap({map,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyT
     layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.75],'text-max-width':8,'icon-image':['concat','poi-',POI_KIND],'icon-size':1,'symbol-sort-key':['get','rank']},
     paint:{...halo,'text-color':'#8a7f6d'}});
   map.addLayer({id:'bm-label-poi',type:'symbol',...poiSource,filter:BIG_POI,minzoom:15,layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.3]},paint:{...halo,'text-color':'#8a7f6d'}});
+  // 건물 이름(줌 17 부터 · 아이콘 없는 작은 회색 글자): 가게 이름표 밑 — 가게 · 큰 곳이 먼저 자리를 잡는다
+  addBuildingNames(map,{before:'bm-label-shop',font,halo,foreign});
   if(map.getLayer('station-labels'))map.moveLayer('station-labels');
   sym('bm-label-place','place',['in',['get','class'],['literal',['city','town','suburb','quarter','neighbourhood']]],10,{'text-size':['match',['get','class'],'suburb',14,'quarter',12,'neighbourhood',11,15],'text-letter-spacing':.05},{'text-color':'#56656a'});
   if(foreign)followLatinPoi(map,placeNameKeys(lang()));

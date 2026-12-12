@@ -9,7 +9,7 @@ export default {
   from: 'simcity',
   label: tr('레트로'),
   settings: {
-    map: { pixel: { enabled: true }, fov: 12 },   // 지도 · 열차를 큰 도트로(크기 · 팔레트 · 윤곽은 기본 모드 map.pixel), 좁은 시야각
+    map: { pixel: { enabled: true }, fov: 12, buildings: 'osm' },   // 지도 · 열차를 큰 도트로(크기 · 팔레트 · 윤곽은 기본 모드 map.pixel), 좁은 시야각
     city: { zoomOutBasic: false, pack: RETRO_DELTA },   // 16비트 마을 색 · 경사 지붕
   },
 };

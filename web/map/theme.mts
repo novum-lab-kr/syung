@@ -6,6 +6,7 @@
 import { tr } from '../i18n/index.mts';
 import type { Map as MapLibre } from 'maplibre-gl';
 import type { UserPrefs } from '../user/prefs.mts';
+import type { BuildingKind } from './buildings.mts';
 import type { SettingsMenu } from '../ui/settings_menu.tsx';
 
 // 지도 색 한 벌(밝은 · 어두운 각각 — modes/basic/palette.mts MAP_THEMES 등)
@@ -16,7 +17,7 @@ type Theme = 'light' | 'dark';
 // 지금 모드 설정에서 이 파일이 읽는 칸(modes/basic/index.mjs)
 interface ThemeSettings {
   mapColor:string; themeChoice:string;
-  map:{ themes:Record<Theme,Palette>; colors:Record<Theme,Palette>; park:Record<Theme,ParkPalette>; paletteKind:string; verticalGradient:boolean };
+  map:{ themes:Record<Theme,Palette>; colors:Record<Theme,Palette>; park:Record<Theme,ParkPalette>; paletteKind:string; verticalGradient:boolean; buildings:BuildingKind };
   city:{ pack:unknown; tone:unknown; enabled:boolean; groundTexture:unknown };
 }
 interface ThemeLive { settings:ThemeSettings; busLayer?:{ setTheme(theme:Theme):void }|null; eventLayer?:{ setTheme(theme:Theme):void }|null; crowdLayer?:{ setTheme(theme:Theme):void }|null; ready:boolean; myLocation?:[number,number]|null }   // myLocation: [경도, 위도] — 하늘 그림 날씨의 자리
@@ -77,9 +78,11 @@ export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,a
     const set=(id:string,prop:Parameters<MapLibre['setPaintProperty']>[1],v:unknown)=>{if(map.getLayer(id))map.setPaintProperty(id,prop,v as Parameters<MapLibre['setPaintProperty']>[2])};
     set('background','background-color',P.bg);map.triggerRepaint();
     set('bm-water','fill-color',P.water);set('bm-park','fill-color',P.park);set('bm-landcover','fill-color',P.land);set('bm-bld','fill-color',P.bld);
-    set('bm-bld3d','fill-extrusion-color',P.bld3d);set('bm-bld3d','fill-extrusion-opacity',S.city.enabled?0:P.bld3dOpacity);if(map.getLayer('bm-bld3d'))map.setPaintProperty('bm-bld3d','fill-extrusion-vertical-gradient',S.map.verticalGradient)
+    const kr=S.map.buildings==='kr';   // 국토부 건물은 촘촘해 옅게(palette kr* 설명)
+    set('bm-bld','fill-opacity',['interpolate',['linear'],['zoom'],14,0,15,kr?P.krBldOpacity:.9]);
+    set('bm-bld3d','fill-extrusion-color',P.bld3d);set('bm-bld3d','fill-extrusion-opacity',S.city.enabled?0:P[kr?'krBld3dOpacity':'bld3dOpacity']);if(map.getLayer('bm-bld3d'))map.setPaintProperty('bm-bld3d','fill-extrusion-vertical-gradient',S.map.verticalGradient)
     set('bm-road-alley-case','line-color',P.roadCase);set('bm-road-alley','line-color',P.roadAlley);set('bm-road-minor-case','line-color',P.roadCase);set('bm-road-minor','line-color',P.roadMinor);set('bm-road-major','line-color',P.roadMajor);set('bm-rail','line-color',P.rail);
-    for(const [id,c] of [['bm-label-place',P.text],['bm-label-road',P.road],['bm-label-water',P.waterText],['bm-label-park',P.parkText],['bm-label-poi',P.poi],['bm-label-shop',P.poi]] as [string,unknown][]){set(id,'text-color',c);set(id,'text-halo-color',P.halo)}
+    for(const [id,c] of [['bm-label-place',P.text],['bm-label-road',P.road],['bm-label-water',P.waterText],['bm-label-park',P.parkText],['bm-label-poi',P.poi],['bm-label-shop',P.poi],['bm-label-bld',P.bldName]] as [string,unknown][]){set(id,'text-color',c);set(id,'text-halo-color',P.halo)}
     set('station-labels','text-color',P.stationText);set('station-labels','text-halo-color',P.halo);
     // 내 위치 점 · 출구 번호판: 다크는 덜 쨍한 노랑(시트 · 단추의 web/syung.css 다크 값과 같다)
     set('me-dot','circle-color',t==='dark'?'#e3c54f':'#ffd400');

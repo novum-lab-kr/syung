@@ -233,7 +233,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
   map.on('render',()=>{live.frameStats.mapRenders++;mapFrame=true;try{live.drawTrains()}finally{mapFrame=false}});   // the camera moved or the map redrew: trains follow in the same frame
   // walls: again when new building tiles arrive or the view settles somewhere new
   let wallTimer=0;const wallsSoon=()=>{clearTimeout(wallTimer);wallTimer=setTimeout(()=>{if(map.isMoving())return;walls.rebuild();requestAnimationFrame(live.drawTrains)},250)};   // not while moving (tiles arriving mid-pan ran it, 50–350 ms a stall): moveend runs it   // city-life: the walkers' streets went with the walkers (city_life.mjs)
-  live.wallsNow=()=>{walls.rebuild();requestAnimationFrame(live.drawTrains)};map.on('moveend',wallsSoon);map.on('sourcedata',e=>{if(e.sourceId==='ofm'&&e.isSourceLoaded)wallsSoon()});
+  live.wallsNow=()=>{walls.rebuild();requestAnimationFrame(live.drawTrains)};map.on('moveend',wallsSoon);map.on('sourcedata',e=>{if(e.sourceId==='bld'&&e.isSourceLoaded)wallsSoon()});   // 건물 벽은 지도 건물 source(map/buildings.mts)에서
   // 누른 자리의 역 이름표(마지막에 그린 것 · 위에 그린 것부터) → 역 id. 이름표는 캔버스 그림이라 지도 층 눌림에 안 잡힌다 — 본체 click 이 열차보다 먼저 묻는다(2026-11-28 사용성 조사 #2)
   const stationSignAt=(point:{ x:number; y:number }):string | null=>{
     if(!signShown)return null;

@@ -16,6 +16,7 @@ export const GREECE = {
   from: 'simcity',
   label: tr('그리스'),
   settings: {
+    map: { buildings: 'osm' },   // 지도 건물 자료: OpenFreeMap 그대로(국토부 건물은 기본 · 심시티 — map/buildings.mts)
     city: { zoomOutBasic: false, heritage: false, pack: withModels(GREECE_DELTA, 'greece') },   // 흰 회벽 · 파스텔 · 파란 돔 · 돌길 · 에게해
   },
 };
@@ -24,6 +25,7 @@ export const NETHERLANDS = {
   from: 'simcity',
   label: tr('네덜란드'),
   settings: {
+    map: { buildings: 'osm' },   // 지도 건물 자료: OpenFreeMap 그대로(국토부 건물은 기본 · 심시티 — map/buildings.mts)
     city: { zoomOutBasic: false, heritage: false, pack: withModels(NETHERLANDS_DELTA, 'netherlands') },   // 벽돌 · 박공 · 가파른 지붕 · 운하 · 풍차
   },
 };
@@ -32,6 +34,7 @@ export const PARIS = {
   from: 'simcity',
   label: tr('파리'),
   settings: {
+    map: { buildings: 'osm' },   // 지도 건물 자료: OpenFreeMap 그대로(국토부 건물은 기본 · 심시티 — map/buildings.mts)
     city: { zoomOutBasic: false, heritage: false, pack: withModels(PARIS_DELTA, 'paris') },   // 석회석 · 망사르드 · 지붕창 · 굴뚝 · 철제 발코니
   },
 };
@@ -40,6 +43,7 @@ export const EGYPT = {
   from: 'simcity',
   label: tr('이집트'),
   settings: {
+    map: { buildings: 'osm' },   // 지도 건물 자료: OpenFreeMap 그대로(국토부 건물은 기본 · 심시티 — map/buildings.mts)
     city: { zoomOutBasic: false, heritage: false, pack: withModels(EGYPT_DELTA, 'egypt') },   // 사암 · 옥상 살림 · 모스크 · 피라미드 · 나일
   },
 };

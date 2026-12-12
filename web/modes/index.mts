@@ -69,7 +69,7 @@ export function createModeRegistry(definitions:readonly ModeDefinition[] | Reado
     };
     for (const k of ['themes', 'colors', 'park']) if (S.map?.[k] != null) colors(S.map[k], `${id}.map.${k}`);
     const oneOf = (v:unknown, list:readonly unknown[], path:string) => { if (v !== undefined && !list.includes(v)) throw new Error(`${path}: 허용되지 않는 값 ${v}`) };
-    oneOf(S.map?.paletteKind, ['base', 'city', 'park-city'], `${id}.map.paletteKind`); oneOf(S.map?.exitLook, ['pillar', 'jangseung'], `${id}.map.exitLook`); oneOf(S.sun?.light, ['map', 'park'], `${id}.sun.light`);
+    oneOf(S.map?.paletteKind, ['base', 'city', 'park-city'], `${id}.map.paletteKind`); oneOf(S.map?.exitLook, ['pillar', 'jangseung'], `${id}.map.exitLook`); oneOf(S.map?.buildings, ['kr', 'osm'], `${id}.map.buildings`); oneOf(S.sun?.light, ['map', 'park'], `${id}.sun.light`);
     oneOf(S.track?.kind, ['ground', 'viaduct', 'coaster'], `${id}.track.kind`); oneOf(S.me?.look, ['sprout', 'builder', 'seonbi', 'visitor', 'scv', 'drone', 'probe'], `${id}.me.look`); oneOf(S.trains?.look, ['commuter', 'fleet', 'coaster88', 'units'], `${id}.trains.look`); oneOf(S.city?.landmarks, ['tower', 'wood-tower'], `${id}.city.landmarks`); oneOf(S.buses?.look, ['bus', 'palanquin', 'siegeTank', 'ultralisk', 'reaver'], `${id}.buses.look`);
     if (S.sky && !(Array.isArray(S.sky.units) && S.sky.units.every(v => typeof v === 'string'))) throw new Error(`${id}.sky.units: 유닛 모양 이름 목록이어야`);
     const LU = S.city?.life?.units; if (LU != null) for (const k of ['people', 'cars']) if (!Array.isArray(LU[k]) || !(LU[k] as unknown[]).every(v => typeof v === 'string')) throw new Error(`${id}.city.life.units.${k}: 유닛 모양 이름 목록이어야`);
