@@ -558,7 +558,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 	};
 	map.on("moveend", wallsSoon);
 	map.on("sourcedata", (e) => {
-		if (e.sourceId === "ofm" && e.isSourceLoaded) wallsSoon();
+		if (e.sourceId === "bld" && e.isSourceLoaded) wallsSoon();
 	});
 	const stationSignAt = (point) => {
 		if (!signShown) return null;

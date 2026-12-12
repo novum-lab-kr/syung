@@ -1244,6 +1244,11 @@ var CityLife = class {
 			const t = f.tile;
 			return t ? `${t.z}/${t.x}/${t.y}` : "";
 		};
+		try {
+			if (map.isSourceLoaded?.("ofm") === false || map.isSourceLoaded?.("bld") === false) return by;
+		} catch {
+			return by;
+		}
 		for (const layer of [
 			"transportation",
 			"building",
@@ -1254,7 +1259,7 @@ var CityLife = class {
 		]) {
 			let fs = [];
 			try {
-				fs = map.querySourceFeatures("ofm", { sourceLayer: layer });
+				fs = map.querySourceFeatures(layer === "building" ? "bld" : "ofm", { sourceLayer: layer });
 			} catch {}
 			for (const f of fs) {
 				const k = key(f);

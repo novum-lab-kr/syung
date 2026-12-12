@@ -8,7 +8,8 @@ var retro_default = {
 	settings: {
 		map: {
 			pixel: { enabled: true },
-			fov: 12
+			fov: 12,
+			buildings: "osm"
 		},
 		city: {
 			zoomOutBasic: false,

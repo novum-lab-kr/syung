@@ -7,7 +7,8 @@ var coaster_default = {
 	settings: {
 		map: {
 			paletteKind: "park-city",
-			verticalGradient: false
+			verticalGradient: false,
+			buildings: "osm"
 		},
 		city: {
 			xray: false,

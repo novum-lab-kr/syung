@@ -101,6 +101,7 @@ function createModeRegistry(definitions, { root = "basic", maxDepth = 2, prefere
 			"park-city"
 		], `${id}.map.paletteKind`);
 		oneOf(S.map?.exitLook, ["pillar", "jangseung"], `${id}.map.exitLook`);
+		oneOf(S.map?.buildings, ["kr", "osm"], `${id}.map.buildings`);
 		oneOf(S.sun?.light, ["map", "park"], `${id}.sun.light`);
 		oneOf(S.track?.kind, [
 			"ground",

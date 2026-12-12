@@ -124,8 +124,18 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 		set("bm-park", "fill-color", P.park);
 		set("bm-landcover", "fill-color", P.land);
 		set("bm-bld", "fill-color", P.bld);
+		const kr = S.map.buildings === "kr";
+		set("bm-bld", "fill-opacity", [
+			"interpolate",
+			["linear"],
+			["zoom"],
+			14,
+			0,
+			15,
+			kr ? P.krBldOpacity : .9
+		]);
 		set("bm-bld3d", "fill-extrusion-color", P.bld3d);
-		set("bm-bld3d", "fill-extrusion-opacity", S.city.enabled ? 0 : P.bld3dOpacity);
+		set("bm-bld3d", "fill-extrusion-opacity", S.city.enabled ? 0 : P[kr ? "krBld3dOpacity" : "bld3dOpacity"]);
 		if (map.getLayer("bm-bld3d")) map.setPaintProperty("bm-bld3d", "fill-extrusion-vertical-gradient", S.map.verticalGradient);
 		set("bm-road-alley-case", "line-color", P.roadCase);
 		set("bm-road-alley", "line-color", P.roadAlley);
@@ -139,7 +149,8 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 			["bm-label-water", P.waterText],
 			["bm-label-park", P.parkText],
 			["bm-label-poi", P.poi],
-			["bm-label-shop", P.poi]
+			["bm-label-shop", P.poi],
+			["bm-label-bld", P.bldName]
 		]) {
 			set(id, "text-color", c);
 			set(id, "text-halo-color", P.halo);

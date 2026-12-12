@@ -3,6 +3,9 @@ var MAP_THEMES = {
 	light: {
 		bld3d: "#d9dde0",
 		bld3dOpacity: .5,
+		krBld3dOpacity: .22,
+		krBldOpacity: .45,
+		bldName: "#66737a",
 		bg: "#edf2f1",
 		water: "#cfe0e8",
 		park: "#dde8da",
@@ -24,6 +27,9 @@ var MAP_THEMES = {
 	dark: {
 		bld3d: "#3a4a53",
 		bld3dOpacity: .78,
+		krBld3dOpacity: .28,
+		krBldOpacity: .32,
+		bldName: "#a9b8bd",
 		bg: "#10181c",
 		water: "#16293a",
 		park: "#15241c",

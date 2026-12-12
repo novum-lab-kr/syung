@@ -67,6 +67,8 @@ import { createTrainOverlay } from "./map/overlay.mjs";
 import { StaticLayer } from "./map/static_layer.mjs";
 import { monumentBuildingFilter } from "./city/monuments_data.mjs";
 import "./lib/romanize.mjs";
+import { buildingHeightM, nearBox as nearBox$1 } from "./map/building_props.mjs";
+import { BUILDING_NAME_LAYER, setBuildingKind } from "./map/buildings.mjs";
 import { addBasemap as addBasemap$1, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
 import { ownGpsWatch } from "./map/gps_watch.mjs";
 import { createMapTheme } from "./map/theme.mjs";
@@ -1133,6 +1135,7 @@ function prebuildCity() {
 }
 var heritageFilterOn;
 function syncCity() {
+	if (ready) setBuildingKind(map, modeCtl.settings().map.buildings);
 	if (!ready || !cityBuildings) return;
 	if (cityOn() && !map.getLayer("city-buildings")) map.addLayer(cityBuildings, map.getLayer("station-names") ? "station-names" : void 0);
 	placeShopLabels();
@@ -1157,7 +1160,11 @@ function placeShopLabels() {
 	const order = map.getLayersOrder(), city = cityOn() && order.includes("city-buildings");
 	if (city ? order.indexOf("bm-label-poi") < order.indexOf("city-buildings") : order.indexOf("bm-label-shop") > order.indexOf("bm-bld3d")) return;
 	const before = city ? "city-buildings" : order[order.indexOf("bm-bld3d") + 1];
-	for (const id of ["bm-label-shop", "bm-label-poi"]) map.moveLayer(id, before);
+	for (const id of [
+		BUILDING_NAME_LAYER,
+		"bm-label-shop",
+		"bm-label-poi"
+	]) if (map.getLayer(id)) map.moveLayer(id, before);
 }
 var nightLook = {
 	lights: true,
@@ -2524,7 +2531,7 @@ map.on("load", () => {
 	};
 	map.on("moveend", sunSoon);
 	map.on("sourcedata", (e) => {
-		if (e.sourceId === "ofm" && e.isSourceLoaded && e.tile) sunSoon();
+		if (e.sourceId === "bld" && e.isSourceLoaded && e.tile) sunSoon();
 	});
 	addBasemap();
 	crowdLayer = createCrowdLayer({
@@ -3055,13 +3062,18 @@ function updateSun() {
 		return;
 	}
 	const k = 1 / Math.tan(el * Math.PI / 180), ux = Math.sin(away), uy = Math.cos(away), seen = /* @__PURE__ */ new Set(), tris = [];
-	const O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
-	for (const f of map.querySourceFeatures("ofm", { sourceLayer: "building" })) {
-		const h0 = +(f.properties.render_height ?? 10), h = S.sun.lowHouseM != null && h0 < S.city.pack.hanok.tall.towerMinH ? S.sun.lowHouseM : h0, g = f.geometry;
+	const O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()), bb = map.getBounds(), near = nearBox$1({
+		west: bb.getWest(),
+		east: bb.getEast(),
+		south: bb.getSouth(),
+		north: bb.getNorth()
+	}, 400);
+	for (const f of map.querySourceFeatures("bld", { sourceLayer: "building" })) {
+		const h0 = buildingHeightM(f.properties) || 10, h = S.sun.lowHouseM != null && h0 < S.city.pack.hanok.tall.towerMinH ? S.sun.lowHouseM : h0, g = f.geometry;
 		if (!h || !g) continue;
 		const rings = g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map((p) => p[0]) : [];
 		for (const ring of rings) {
-			if (!ring || ring.length < 3) continue;
+			if (!ring || ring.length < 3 || !near(ring)) continue;
 			const key = ring[0][0].toFixed(6) + ring[0][1].toFixed(6) + h;
 			if (seen.has(key)) continue;
 			seen.add(key);
@@ -3093,6 +3105,8 @@ applyTheme();
 function addBasemap() {
 	addBasemap$1({
 		map,
+		maplibre: maplibregl,
+		buildingKind: modeCtl.settings().map.buildings,
 		sunShadows,
 		PHONE,
 		CITY_STYLE: SEOUL_CITY_STYLE,

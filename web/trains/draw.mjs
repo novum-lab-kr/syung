@@ -1,3 +1,4 @@
+import { buildingBaseM, buildingHeightM, nearBox } from "../map/building_props.mjs";
 // web/trains/draw.mts
 var TRAIN_VS = `#version 300 es
 in vec3 a_pos;in vec2 a_local;in vec4 a_info;in vec3 a_color;in float a_face;
@@ -747,12 +748,21 @@ function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live }) {
 			this.ox = O.x;
 			this.oy = O.y;
 			const X = (l) => (l + 180) / 360 - O.x, Y = (a) => (180 - 180 / Math.PI * Math.log(Math.tan(Math.PI / 4 + a * Math.PI / 360))) / 360 - O.y;
-			for (const f of map.querySourceFeatures("ofm", { sourceLayer: "building" })) {
-				const g = f.geometry, top = (f.properties.render_height ?? 10) * mpu, base = (f.properties.render_min_height ?? 0) * mpu;
+			const bb = map.getBounds(), near = nearBox({
+				west: bb.getWest(),
+				east: bb.getEast(),
+				south: bb.getSouth(),
+				north: bb.getNorth()
+			}, 400);
+			for (const f of map.querySourceFeatures("bld", { sourceLayer: "building" })) {
+				const g = f.geometry, top = (buildingHeightM(f.properties) || 10) * mpu, base = buildingBaseM(f.properties) * mpu;
 				if (top <= base) continue;
-				for (const poly of g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []) for (const ring of poly) for (let i = 0; i + 1 < ring.length; i++) {
-					const x0 = X(ring[i][0]), y0 = Y(ring[i][1]), x1 = X(ring[i + 1][0]), y1 = Y(ring[i + 1][1]);
-					out.push(x0, y0, base, x1, y1, base, x1, y1, top, x0, y0, base, x1, y1, top, x0, y0, top);
+				for (const poly of g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []) for (const ring of poly) {
+					if (!ring.length || !near(ring)) continue;
+					for (let i = 0; i + 1 < ring.length; i++) {
+						const x0 = X(ring[i][0]), y0 = Y(ring[i][1]), x1 = X(ring[i + 1][0]), y1 = Y(ring[i + 1][1]);
+						out.push(x0, y0, base, x1, y1, base, x1, y1, top, x0, y0, base, x1, y1, top, x0, y0, top);
+					}
 				}
 			}
 			const gl = this.gl;

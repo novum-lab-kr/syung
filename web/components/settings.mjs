@@ -597,6 +597,14 @@ var SourceList = () => /* @__PURE__ */ a("ul", {
 				children: "data.seoul.go.kr"
 			})
 		] }),
+		/* @__PURE__ */ a("li", { children: [
+			/* @__PURE__ */ a("b", { children: tr("건물(수도권)") }),
+			/* @__PURE__ */ a("span", { children: tr("국토교통부 GIS건물통합정보(V-World) · CC BY") }),
+			/* @__PURE__ */ a(SourceLink, {
+				href: "https://www.vworld.kr/",
+				children: "vworld.kr"
+			})
+		] }),
 		/* @__PURE__ */ a("li", { children: [/* @__PURE__ */ a("b", { children: tr("배경 지도 · 선로") }), /* @__PURE__ */ a("span", { children: [
 			/* @__PURE__ */ a(Out, {
 				href: "https://openmaptiles.org/",

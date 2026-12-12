@@ -1,5 +1,7 @@
 import { lang } from "../i18n/index.mjs";
 import { latinPoiFeatures } from "../lib/romanize.mjs";
+import { buildingHeightExpr } from "./building_props.mjs";
+import { addBuildingNames, addBuildingSource } from "./buildings.mjs";
 // web/map/layers.mts
 function placeNameKeys(code) {
 	if (code === "ko") return ["name:ko"];
@@ -464,12 +466,13 @@ function followLatinPoi(map, keys) {
 	});
 	soon();
 }
-function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTheme }) {
+function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTheme }) {
 	map.addSource("ofm", {
 		type: "vector",
 		url: "https://tiles.openfreemap.org/planet",
 		attribution: "<a href=\"https://openmaptiles.org/\" target=\"_blank\" rel=\"noopener\">© OpenMapTiles</a> <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener\">© OpenStreetMap</a>"
 	});
+	addBuildingSource(map, maplibre, buildingKind);
 	const L = (o) => map.addLayer(o, "routes");
 	L({
 		id: "bm-landcover",
@@ -506,7 +509,7 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 	L({
 		id: "bm-bld",
 		type: "fill",
-		source: "ofm",
+		source: "bld",
 		"source-layer": "building",
 		minzoom: 14,
 		paint: {
@@ -526,7 +529,7 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 	map.addLayer({
 		id: "bm-bld3d",
 		type: "fill-extrusion",
-		source: "ofm",
+		source: "bld",
 		"source-layer": "building",
 		minzoom: PHONE ? 15 : 14,
 		paint: {
@@ -538,11 +541,7 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 				14,
 				0,
 				15,
-				[
-					"coalesce",
-					["get", "render_height"],
-					10
-				]
+				buildingHeightExpr(10)
 			],
 			"fill-extrusion-base": [
 				"coalesce",
@@ -924,6 +923,12 @@ function addBasemap({ map, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTh
 			...halo,
 			"text-color": "#8a7f6d"
 		}
+	});
+	addBuildingNames(map, {
+		before: "bm-label-shop",
+		font,
+		halo,
+		foreign
 	});
 	if (map.getLayer("station-labels")) map.moveLayer("station-labels");
 	sym("bm-label-place", "place", [

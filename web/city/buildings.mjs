@@ -822,9 +822,25 @@ var CityBuildings = class {
 		};
 	}
 	collect() {
-		const map = this.map, tm = map.style?.tileManagers?.ofm;
+		const map = this.map, tm = map.style?.tileManagers?.ofm, bm = map.style?.tileManagers?.bld;
 		this.visible = [];
-		if (!tm) return;
+		if (!tm || !bm) return;
+		if (bm !== this.bldTiles) {
+			if (this.bldTiles) {
+				for (const e of this.tiles.values()) for (const gl of this.ctx.keys()) this.free(gl, e);
+				this.tiles.clear();
+			}
+			this.bldTiles = bm;
+		}
+		const bldByKey = /* @__PURE__ */ new Map();
+		try {
+			for (const id of bm.getRenderableIds()) {
+				const tile = bm.getTileByID(id), cz = tile?.tileID.canonical;
+				if (tile && cz) bldByKey.set(cz.z + "/" + cz.x + "/" + cz.y, tile);
+			}
+		} catch {
+			return;
+		}
 		const maxz = map.getSource("ofm")?.maxzoom ?? 14, seen = /* @__PURE__ */ new Set(), c = map.getCenter(), cm = [c.lng / 360 + .5, .5 - Math.log(Math.tan(Math.PI / 4 + c.lat * RAD / 2)) / (2 * Math.PI)];
 		const far = this.phone ? this.farLimit(map.getZoom())[1] / (EARTH * Math.cos(c.lat * RAD)) : Infinity;
 		let ids;
@@ -844,7 +860,8 @@ var CityBuildings = class {
 			seen.add(key);
 			let e = this.tiles.get(key);
 			if (!e) {
-				if (!tile.latestFeatureIndex?.rawTileData) continue;
+				const btile = bldByKey.get(key);
+				if (!tile.latestFeatureIndex?.rawTileData || !btile?.latestFeatureIndex?.rawTileData) continue;
 				if (far < Infinity) {
 					const n = 2 ** cz.z, dx = Math.max(cz.x / n - cm[0], 0, cm[0] - (cz.x + 1) / n), dy = Math.max(cz.y / n - cm[1], 0, cm[1] - (cz.y + 1) / n);
 					if (Math.hypot(dx, dy) > far) continue;
@@ -856,6 +873,7 @@ var CityBuildings = class {
 					y: cz.y,
 					state: "queued",
 					tile,
+					btile,
 					builder: null,
 					mesh: null,
 					gpu: /* @__PURE__ */ new Map(),
@@ -897,7 +915,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-DJ2ZksJ6.js", import.meta.url).href,
+					new URL("../assets/worker-3EcASQod.js", import.meta.url).href,
 					"" + import.meta.url
 				), { type: "module" });
 				w.busy = null;
@@ -959,16 +977,17 @@ var CityBuildings = class {
 			for (const w of this.workers) while (!w.busy) {
 				const e = pending.find((e) => e.state === "queued");
 				if (!e) break;
-				const raw = e.tile?.latestFeatureIndex?.rawTileData;
-				if (!raw) {
+				const raw = e.tile?.latestFeatureIndex?.rawTileData, braw = e.btile?.latestFeatureIndex?.rawTileData;
+				if (!raw || !braw) {
 					this.tiles.delete(e.key);
 					pending.splice(pending.indexOf(e), 1);
 					continue;
 				}
-				const pbf = raw.slice(0);
+				const pbf = raw.slice(0), bpbf = braw.slice(0);
 				e.state = "building";
 				e.t0 = performance.now();
 				e.tile = null;
+				e.btile = null;
 				w.busy = e;
 				w.postMessage({
 					type: "build",
@@ -977,8 +996,9 @@ var CityBuildings = class {
 					x: e.x,
 					y: e.y,
 					pbf,
+					bpbf,
 					phone: this.phone
-				}, [pbf]);
+				}, [pbf, bpbf]);
 			}
 			return;
 		}
@@ -986,12 +1006,13 @@ var CityBuildings = class {
 		for (const e of pending) {
 			if (performance.now() - t0 > budget) break;
 			if (!e.builder) {
-				const fi = e.tile?.latestFeatureIndex;
-				let layers = null;
+				const fi = e.tile?.latestFeatureIndex, bfi = e.btile?.latestFeatureIndex;
+				let layers = null, blayers = null;
 				try {
 					layers = fi?.rawTileData ? fi.loadVTLayers() : null;
+					blayers = bfi?.rawTileData ? bfi.loadVTLayers() : null;
 				} catch {}
-				if (!layers) {
+				if (!layers || !blayers) {
 					this.tiles.delete(e.key);
 					continue;
 				}
@@ -999,8 +1020,8 @@ var CityBuildings = class {
 					z: e.z,
 					x: e.x,
 					y: e.y,
-					extent: layers.building?.extent || 4096,
-					buildings: layers.building || null,
+					extent: blayers.building?.extent || 4096,
+					buildings: blayers.building || null,
 					landuse: layers.landuse || null
 				}, this.P, {
 					phone: this.phone,
@@ -1009,6 +1030,7 @@ var CityBuildings = class {
 				});
 				e.t0 = performance.now();
 				e.tile = null;
+				e.btile = null;
 				e.state = "building";
 			}
 			const left = budget - (performance.now() - t0), ts = performance.now(), done = e.builder.step(Math.max(1, left));

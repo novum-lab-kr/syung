@@ -760,6 +760,82 @@ function triangulate(outer, holes) {
 	earcutLinked(outerNode, tris, 0);
 	return tris;
 }
+// web/map/building_props.mts
+const FLOOR_M = 3.2;
+const positive = (value) => {
+	const n = Number(value);
+	return value != null && Number.isFinite(n) && n > 0 ? n : NaN;
+};
+function buildingHeightM(props) {
+	const height = positive(props.height), floors = positive(props.floors);
+	if (height > 0 && !(floors > 0 && height / floors > 10)) return height;
+	if (floors > 0) return floors * FLOOR_M;
+	const osm = Number(props.render_height);
+	return props.render_height != null && Number.isFinite(osm) ? osm : NaN;
+}
+function buildingBaseM(props) {
+	const base = Number(props.render_min_height);
+	return props.render_min_height != null && Number.isFinite(base) && base > 0 ? base : 0;
+}
+[
+	"근린생활시설",
+	"근생",
+	"다세대주택",
+	"다가구주택",
+	"단독주택",
+	"공동주택",
+	"연립주택",
+	"주택",
+	"다세대",
+	"다가구",
+	"연립",
+	"일반음식점",
+	"휴게음식점",
+	"음식점",
+	"사무소",
+	"사무실",
+	"업무시설",
+	"창고시설",
+	"창고",
+	"공장",
+	"상가",
+	"점포",
+	"주차장",
+	"경비실",
+	"관리동",
+	"관리사무소",
+	"부속건물",
+	"부속동",
+	"화장실",
+	"기계실",
+	"전기실",
+	"노유자시설",
+	"교육연구시설",
+	"판매시설",
+	"숙박시설",
+	"위락시설",
+	"종교시설",
+	"의료시설",
+	"운동시설",
+	"축사",
+	"차고",
+	"오피스텔",
+	"아파트",
+	"빌라",
+	"원룸",
+	"도시형생활주택",
+	"근생시설",
+	"빌딩",
+	"임대주택",
+	"복합주택",
+	"다중주택"
+].flatMap((word) => word === "근린생활시설" ? [
+	"제1종",
+	"제2종",
+	"1종",
+	"2종",
+	""
+].map((kind) => kind + word) : [word]).sort((left, right) => right.length - left.length);
 // web/city/mesh.mts
 const HANOK_KIND = {
 	ROOF: 8,
@@ -1424,7 +1500,7 @@ var TileBuilder = class {
 					}
 					return a;
 				});
-				if (this.marks.length && this.landmarkPart(flat, num(p.render_height, 0))) {
+				if (this.marks.length && this.landmarkPart(flat, buildingHeightM(p) || 0)) {
 					this.fi++;
 					continue;
 				}
@@ -1434,8 +1510,8 @@ var TileBuilder = class {
 				this.cur = {
 					idLo: id >>> 0,
 					idHi: Math.floor(id / 4294967296) >>> 0,
-					H: num(p.render_height, NaN),
-					minH: Math.max(0, num(p.render_min_height, 0))
+					H: buildingHeightM(p),
+					minH: buildingBaseM(p)
 				};
 			}
 			while (this.pi < this.polys.length) {
@@ -1579,6 +1655,7 @@ var TileBuilder = class {
 			idLo: cur.idLo,
 			idHi: cur.idHi,
 			raw,
+			rawHoles: poly.holes,
 			fi: this.fi,
 			ri: poly.idx
 		});
@@ -1840,6 +1917,10 @@ var TileBuilder = class {
 			};
 		};
 		const byRing = TH.byRing || null, byId = TH.byId || TH;
+		if (!it.idLo && !it.idHi) {
+			const ring = it.raw || it.outer, holes = it.raw ? it.rawHoles : it.holes;
+			return hit((this.throughHere ??= this.throughInTile(byId, byRing)).filter((h) => pointInPolygon(h.x, h.y, ring, holes)).map((h) => h.entry));
+		}
 		if (byRing && byRing.size) {
 			const a = byRing.get(`${this.src.z}/${this.src.x}/${this.src.y}/${it.fi}/${it.ri}`);
 			if (a) return hit(Array.isArray(a) ? a : [a]);
@@ -1856,6 +1937,22 @@ var TileBuilder = class {
 			}
 		}
 		return hit(inside.length ? inside : near);
+	}
+	throughInTile(byId, byRing) {
+		const n = 2 ** this.src.z, E = this.E, seen = /* @__PURE__ */ new Set(), out = [];
+		const add = (entry) => {
+			if (seen.has(entry)) return;
+			seen.add(entry);
+			const x = ((entry.lng / 360 + .5) * n - this.src.x) * E, y = ((.5 - Math.log(Math.tan(Math.PI / 4 + entry.lat * RAD / 2)) / (2 * Math.PI)) * n - this.src.y) * E;
+			if (x > -E * .1 && x < E * 1.1 && y > -E * .1 && y < E * 1.1) out.push({
+				x,
+				y,
+				entry
+			});
+		};
+		for (const list of byId?.values() ?? []) for (const entry of list) add(entry);
+		for (const value of byRing?.values() ?? []) for (const entry of Array.isArray(value) ? value : [value]) add(entry);
+		return out;
 	}
 	pathSegs(e) {
 		const p = e.path;
@@ -2112,10 +2209,11 @@ var TileBuilder = class {
 			ctx.roofZ = H;
 			return;
 		}
+		const lo0 = ch.lo.length;
 		this.capWith(ch.lo, outer, holes, tris, H, KIND.ROOF, pick, ang);
 		const p = T.parapetM, d = P.parapetT / this.mPerUnit, inset = withParapet && !this.opts.phone && p > 0 ? insetRing(outer, d) : null;
 		if (!inset) {
-			this.capWith(ch.hi, outer, holes, tris, H, KIND.ROOF, pick, ang);
+			for (let i = lo0; i < ch.lo.length; i++) ch.hi.push(ch.lo[i]);
 			ctx.roofZ = H;
 			return;
 		}
@@ -2391,10 +2489,11 @@ var TileBuilder = class {
 			list.push(a0, b0, b1, a0, b1, a1);
 		};
 		const L = 2 * hx * mpu, D = 2 * hy * mpu, p00 = c(-1, -1), p10 = c(1, -1), p11 = c(1, 1), p01 = c(-1, 1);
+		const lite = !!this.opts.phone;
 		side(p00, p10, -vx, -vy, L, true);
-		side(p10, p11, ux, uy, D, false);
+		if (!lite) side(p10, p11, ux, uy, D, false);
 		if (axis !== 1) side(p11, p01, vx, vy, L, true);
-		if (axis !== 2) side(p01, p00, -ux, -uy, D, false);
+		if (axis !== 2 && !lite) side(p01, p00, -ux, -uy, D, false);
 		W.w = [
 			0,
 			0,
@@ -2402,7 +2501,7 @@ var TileBuilder = class {
 			hq
 		];
 		const cz = (p10[0] - p00[0]) * (p11[1] - p00[1]) - (p10[1] - p00[1]) * (p11[0] - p00[0]);
-		for (const [z, nz] of [[z1, 1], [z0, -1]]) {
+		for (const [z, nz] of lite ? [] : [[z1, 1], [z0, -1]]) {
 			W.normal(0, 0, nz);
 			const t0 = W.v(p00[0], p00[1], z, 0), t1 = W.v(p10[0], p10[1], z, 0), t2 = W.v(p11[0], p11[1], z, 0), t3 = W.v(p01[0], p01[1], z, 0);
 			if (cz > 0 === nz > 0) list.push(t0, t1, t2, t0, t2, t3);
@@ -7170,13 +7269,13 @@ self.onmessage = (e) => {
 	if (m.type !== "build") return;
 	try {
 		if (!P) throw Error("city-build worker: no style pack yet");
-		const L = decodeTile(m.pbf, /* @__PURE__ */ new Set(["building", "landuse"]));
+		const L = decodeTile(m.pbf, /* @__PURE__ */ new Set(["landuse"])), B = decodeTile(m.bpbf, /* @__PURE__ */ new Set(["building"]));
 		const tb = new TileBuilder({
 			z: m.z,
 			x: m.x,
 			y: m.y,
-			extent: L.building?.extent || 4096,
-			buildings: L.building || null,
+			extent: B.building?.extent || 4096,
+			buildings: B.building || null,
 			landuse: L.landuse || null
 		}, P, {
 			phone: m.phone,

@@ -16,7 +16,10 @@ var joseon_default = {
 			},
 			landmarks: "wood-tower"
 		},
-		map: { exitLook: "jangseung" },
+		map: {
+			exitLook: "jangseung",
+			buildings: "osm"
+		},
 		trains: { look: "fleet" },
 		me: { look: "seonbi" },
 		buses: { look: "palanquin" },

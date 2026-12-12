@@ -22,6 +22,7 @@ var basic_default = {
 				palette: "endesga32",
 				outline: true
 			},
+			buildings: "kr",
 			fov: null
 		},
 		city: {
