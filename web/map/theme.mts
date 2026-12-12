@@ -7,6 +7,7 @@ import { tr } from '../i18n/index.mts';
 import type { Map as MapLibre } from 'maplibre-gl';
 import type { UserPrefs } from '../user/prefs.mts';
 import type { BuildingKind } from './buildings.mts';
+import { useColorExpr, type UseColors } from './building_use.mts';
 import type { SettingsMenu } from '../ui/settings_menu.tsx';
 
 // 지도 색 한 벌(밝은 · 어두운 각각 — modes/basic/palette.mts MAP_THEMES 등)
@@ -79,8 +80,11 @@ export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,a
     set('background','background-color',P.bg);map.triggerRepaint();
     set('bm-water','fill-color',P.water);set('bm-park','fill-color',P.park);set('bm-landcover','fill-color',P.land);set('bm-bld','fill-color',P.bld);
     const kr=S.map.buildings==='kr';   // 국토부 건물은 촘촘해 옅게(palette kr* 설명)
+    // 국토부 건물은 용도 묶음 색(map/building_use.mts — 용도 칸이 없거나 모르는 코드면 bld · bld3d 그대로)
+    const useColors=P.useColors as UseColors|undefined,useCols=(fallback:unknown)=>useColorExpr(useColors!,fallback as string);
+    if(kr&&useColors)set('bm-bld','fill-color',useCols(P.bld));
     set('bm-bld','fill-opacity',['interpolate',['linear'],['zoom'],14,0,15,kr?P.krBldOpacity:.9]);
-    set('bm-bld3d','fill-extrusion-color',P.bld3d);set('bm-bld3d','fill-extrusion-opacity',S.city.enabled?0:P[kr?'krBld3dOpacity':'bld3dOpacity']);if(map.getLayer('bm-bld3d'))map.setPaintProperty('bm-bld3d','fill-extrusion-vertical-gradient',S.map.verticalGradient)
+    set('bm-bld3d','fill-extrusion-color',kr&&useColors?useCols(P.bld3d):P.bld3d);set('bm-bld3d','fill-extrusion-opacity',S.city.enabled?0:P[kr?'krBld3dOpacity':'bld3dOpacity']);if(map.getLayer('bm-bld3d'))map.setPaintProperty('bm-bld3d','fill-extrusion-vertical-gradient',S.map.verticalGradient)
     set('bm-road-alley-case','line-color',P.roadCase);set('bm-road-alley','line-color',P.roadAlley);set('bm-road-minor-case','line-color',P.roadCase);set('bm-road-minor','line-color',P.roadMinor);set('bm-road-major','line-color',P.roadMajor);set('bm-rail','line-color',P.rail);
     for(const [id,c] of [['bm-label-place',P.text],['bm-label-road',P.road],['bm-label-water',P.waterText],['bm-label-park',P.parkText],['bm-label-poi',P.poi],['bm-label-shop',P.poi],['bm-label-bld',P.bldName]] as [string,unknown][]){set(id,'text-color',c);set(id,'text-halo-color',P.halo)}
     set('station-labels','text-color',P.stationText);set('station-labels','text-halo-color',P.halo);

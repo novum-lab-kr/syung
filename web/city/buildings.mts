@@ -36,7 +36,7 @@ export { TileBuilder, classifyBuilding };
 type Theme = 'light' | 'dark';
 type Range2 = [number, number];
 type ColorPick = { light?:string | null; dark?:string | null; [k:string]:unknown } | null | undefined;
-type Uniform = 'u_ao' | 'u_art' | 'u_artBelt' | 'u_artDim' | 'u_artDL' | 'u_artTop' | 'u_awning' | 'u_base' | 'u_bay' | 'u_debug' | 'u_detail' | 'u_equip' | 'u_giwa' | 'u_ground'
+type Uniform = 'u_ao' | 'u_art' | 'u_artBelt' | 'u_artDim' | 'u_artDL' | 'u_artTop' | 'u_awning' | 'u_base' | 'u_bay' | 'u_debug' | 'u_detail' | 'u_door' | 'u_equip' | 'u_giwa' | 'u_ground'
   | 'u_grow' | 'u_hk' | 'u_hk2' | 'u_hkE' | 'u_hkG' | 'u_hkP' | 'u_lightCol' | 'u_lit' | 'u_litMean' | 'u_lodPx' | 'u_matrix' | 'u_maxH' | 'u_mbay' | 'u_mfac' | 'u_mglass' | 'u_mpu'
   | 'u_mwall' | 'u_nightF' | 'u_nightK' | 'u_nightUp' | 'u_pitched' | 'u_post' | 'u_rd' | 'u_refl' | 'u_reflB' | 'u_reflD' | 'u_reflH' | 'u_rf' | 'u_roofPal' | 'u_S' | 'u_shade'
   | 'u_sign' | 'u_signHW' | 'u_signInk' | 'u_signNight' | 'u_signOn' | 'u_signText' | 'u_signVL' | 'u_sk' | 'u_sky' | 'u_sun' | 'u_tA' | 'u_tB' | 'u_tC' | 'u_tD' | 'u_tE' | 'u_tF'
@@ -118,7 +118,7 @@ layout(location=4) in vec4 a_wall;layout(location=5) in vec4 a_bld;layout(locati
 uniform mat4 u_matrix;uniform float u_mpu;uniform vec2 u_wo;uniform float u_S;uniform float u_grow;uniform vec2 u_detail;uniform float u_maxH;
 out vec3 v_n;out float v_z;out float v_u;out vec2 v_wm;flat out vec4 v_wall;flat out vec4 v_bld;flat out vec4 v_misc;flat out float v_kind;
 void main(){
-  float kind=floor(a_nk.w*127.0+0.5),H=(a_misc.z+a_misc.w*256.0)*0.1,z=a_z;
+  float kind=floor(a_nk.w*127.0+0.5),H=(a_misc.z+mod(a_misc.w,128.0)*256.0)*0.1,z=a_z;
   if(kind==3.0)z=a_u+(a_z-a_u)*u_detail.x;   // roof plant grows out of the roof as the view comes closer
   if(kind==5.0)z=a_u+(a_z-a_u)*u_detail.y;   // awnings likewise
   if(kind==7.0){float z0=a_misc.y*0.2;z=z0+(a_z-z0)*u_detail.y;}   // 간판도(밑면 z0 에서 자라난다)
@@ -323,14 +323,17 @@ void main(){
     if(v_z>rail-u_thBand.x&&v_z<rail+u_thBand.y)discard;}
   o=vec4(0.0);
 }`;
+// 재질 · 지붕 칸 수(셰이더 배열 크기): 팩이 쓰는 만큼만 — 칸마다 fragment uniform 이 재질 4줄(벽 · 유리 · 무늬 · 칸 폭) · 지붕 1줄 늘어 휴대폰 한도를 먹는다.
+// 기본 · 심시티 팩 재질 42(종류 27 + 용도 묶음 15) · 지붕 73(2026-12-12). 넘치면 칸이 잘려 검게 나온다 — tests/city_slots.test.mjs 가 모든 모드 팩을 잰다
+export const MAT_SLOTS = 44, ROOF_SLOTS = 76;
 const FS = `#version 300 es
 precision highp float;
 in vec3 v_n;in float v_z;in float v_u;in vec2 v_wm;flat in vec4 v_wall;flat in vec4 v_bld;flat in vec4 v_misc;flat in float v_kind;
 uniform vec4 u_tA[6];uniform vec4 u_tB[6];uniform vec4 u_tC[6];uniform vec4 u_tD[6];uniform vec4 u_tE[6];uniform vec4 u_tF[6];uniform vec4 u_tG[6];
-uniform vec3 u_mwall[32];uniform vec3 u_mglass[32];uniform vec4 u_mfac[32];uniform float u_mbay[32];uniform vec3 u_roofPal[64];
+uniform vec3 u_mwall[${MAT_SLOTS}];uniform vec3 u_mglass[${MAT_SLOTS}];uniform vec4 u_mfac[${MAT_SLOTS}];uniform float u_mbay[${MAT_SLOTS}];uniform vec3 u_roofPal[${ROOF_SLOTS}];
 uniform vec3 u_hk[8];uniform vec3 u_hk2[7];uniform vec3 u_giwa[4];uniform vec4 u_hkP;uniform vec2 u_hkE;uniform vec4 u_hkG[2];   // 조선 모드: wood, plaster, paper, stone, 담장, the eave's underside, lit paper, ridge; 초가 ×3, 흙벽, 돌담 ×2, 고층 유리창; 기와 ×3; platform height, post width, 창호 share, lit share; lit paper's emission; 고층 처마 무리(city_hanok.mjs skirtGroups: 폭, 사이, 모서리 몫 · 최소 · 최대, 가운데 최소)
 uniform vec4 u_ground[6];uniform vec3 u_pitched[3];uniform vec3 u_awning[3];uniform vec3 u_sign[8];uniform vec3 u_signInk[2];uniform float u_signNight;uniform sampler2D u_signText;uniform float u_signHW[64];uniform float u_signVL[24];uniform float u_signOn;uniform vec3 u_equip;uniform vec3 u_lit[3];uniform vec3 u_litMean[6];
-uniform vec3 u_sun;uniform vec3 u_lightCol;uniform vec4 u_shade;uniform vec4 u_nightUp;uniform vec4 u_nightK;uniform vec2 u_nightF;uniform vec2 u_ao;uniform vec4 u_refl;uniform vec4 u_reflB;uniform vec3 u_sky[2];uniform vec4 u_art;uniform vec3 u_artTop;uniform vec4 u_artBelt;uniform vec4 u_artDim;uniform vec4 u_artDL;uniform vec4 u_reflH;uniform vec4 u_reflD;uniform vec2 u_lodPx;uniform float u_debug;
+uniform vec3 u_sun;uniform vec3 u_lightCol;uniform vec4 u_shade;uniform vec4 u_nightUp;uniform vec4 u_nightK;uniform vec2 u_nightF;uniform vec2 u_ao;uniform vec4 u_refl;uniform vec4 u_reflB;uniform vec3 u_sky[2];uniform vec4 u_art;uniform vec3 u_artTop;uniform vec4 u_artBelt;uniform vec4 u_artDim;uniform vec4 u_artDL;uniform vec4 u_reflH;uniform vec4 u_reflD;uniform vec2 u_lodPx;uniform float u_debug;uniform float u_door;   // u_door: 1층 문(팩 groundDoors) — 0 끔(옛 1층 창) · 1 켬
 ${XR_GLSL}
 uniform vec4 u_xa;   // the glass pass: opacity, outline opacity, outline width (px)
 uniform vec4 u_through;uniform vec4 u_thBand;uniform vec3 u_thGlass;uniform vec3 u_thFrame;uniform vec3 u_thInside;uniform vec3 u_thMix;   // buildings the viaduct passes through: rail height code base/step (m) + depth-open flag; band below/above, post width/spacing; glass, posts, the lit hall by day; sky mix, hall mix by day, night brightness relative to the type's lit windows
@@ -349,7 +352,7 @@ float yOfL(float L){return L>8.0?pow((L+16.0)/116.0,3.0):L/903.3;}
 float dlMul(float Y,float dL){Y=max(Y,1e-3);return clamp(yOfL(max(0.0,lstar(Y)+dL))/Y,0.25,4.0);}
 void shade(){
   int kind=int(v_kind+0.5),tv=int(v_bld.z+0.5),type=tv&7,crown=(tv>>3)&3,flags=int(v_bld.w+0.5),slot=int(v_misc.x+0.5);bool famFac=(tv&32)!=0;
-  float seed=v_bld.x+v_bld.y*256.0,H=(v_misc.z+v_misc.w*256.0)*0.1;
+  float seed=v_bld.x+v_bld.y*256.0,H=(v_misc.z+mod(v_misc.w,128.0)*256.0)*0.1,storeys=v_misc.w>=128.0?v_misc.y:0.0;   // storeys: 국토부 층수(a_misc.w 맨 윗 비트가 켜졌을 때 a_misc.y — mesh.mts storeyRows)
   bool night=u_shade.z>0.5;
   vec3 n=normalize(v_n);
   // light: a world direction; faces away from it at most u_shade.x darker (linear), roofs up to u_shade.y brighter
@@ -537,6 +540,7 @@ void shade(){
     int fcls=int(mod(floor(v_wall.w/16.0),4.0)+0.5);   // the face's windows, decided by the mesh from what the wall looks onto: 0 every bay, 1 every other bay, 2 one narrow column in the middle (no windows at all = bays 0)
     // floors: the ground floor, then the rest fitted into the height so no window is cut by the roof
     float gEff=min(gM,H),up=H-gEff,nUp=up<floorM*0.6?0.0:max(1.0,floor(up/floorM+0.5)),fM=nUp>0.0?up/nUp:floorM;
+    if(storeys>1.5){gEff=min(min(gM,H/storeys*1.5),H);up=H-gEff;nUp=storeys-1.0;fM=up/nUp;}else if(storeys>0.5){gEff=H;nUp=0.0;}   // 층수를 알면 창 줄 = 층수(mesh.mts storeyRows 와 같은 식)
     bool ground=v_z<gEff||nUp==0.0;
     float ty=ground?v_z/max(gEff,0.1):(v_z-gEff)/fM,fIdx=ground?0.0:1.0+floor(ty),fy=fract(ty),cellH=ground?gEff:fM;
     float bays=v_wall.x,len=(v_wall.y+v_wall.z*256.0)*0.05,bay=absU?bayM:(bays>0.0?len/bays:bayM);
@@ -568,6 +572,27 @@ void shade(){
         if((cA&&v_u<cw)||(cB&&len-v_u<cw))wallMul*=mix(1.0,dlMul(Yw,dir*mix(u_artDL.x,u_artDL.y,hash(vec3(seed,53.0,1.0)))),artK);
       }
     }
+    // 1층 문(u_door): 층이 둘 이상이면 1층 창을 다 빼고, 트인 면(길 쪽 · fcls 0)마다 문 하나 — 긴 면은 약 20 m 마다 하나.
+    // 단층은 창을 두고 문만 더한다. 문 크기(넓이 × 높이): 집 1.6 × 2.5 m · 아파트 공동현관 3.2 × 2.9 · 가게 · 사무실 · 공공 2.8 × 2.9 · 공장 셔터 4.5 × 3.8,
+    // 멀리서는 더 크게(아래 far). 문 위에 차양 띠(집은 좁은 처마)
+    float doorK=0.0,doorIn=0.0,doorDu=0.0,doorH=0.0,doorW=0.0,doorCell=0.0,canK=0.0;
+    if(u_door>0.5&&kind==0&&ground){
+      if(nUp>0.0)solid=true;
+      float uw=max(fwidth(v_u),1e-4),zw=max(fwidth(v_z),1e-4);
+      float far=smoothstep(0.12,0.4,uw);   // 멀리서(평소 확대 — 1 px 가 0.4 m 쯤): 문을 화면 18 px 폭 · 1층 높이의 8할까지 키운다(세 배까지)
+      float dw=type==4?4.5:type==0?1.6:type==1?3.2:2.8;dw*=clamp(18.0*uw/dw,1.0,3.0);
+      doorH=min(mix(type==4?3.8:type==0?2.5:2.9,gEff*0.8,far),gEff-0.3);
+      if(fcls==0&&bays>0.5&&doorH>1.5&&(absU||len>=dw+1.2)){
+        float span=absU?20.0:len/max(1.0,floor(len/20.0+0.5)),cell=floor(v_u/span),cu=v_u-cell*span;
+        float cx=span*(0.5+(hash(vec3(seed,cell+mod(v_wall.w,16.0)*7.0,61.0))-0.5)*max(0.0,1.0-2.0*(dw+1.0)/span));   // 칸 안 어디쯤(모서리와 1 m 띄움)
+        float du=abs(cu-cx),fr=max(0.18,1.5*uw);   // 틀 18 cm(멀면 1.5 px)
+        doorK=(1.0-smoothstep(dw*0.5-uw,dw*0.5+uw,du))*(1.0-smoothstep(doorH-zw,doorH+zw,v_z));
+        doorIn=(1.0-smoothstep(dw*0.5-fr-uw,dw*0.5-fr+uw,du))*(1.0-smoothstep(doorH-fr-zw,doorH-fr+zw,v_z));
+        float cw=dw*0.5+(type==0?0.2:0.45),c0=doorH+0.06,c1=c0+(type==0?0.28:0.5);
+        if(c1<gEff)canK=(1.0-smoothstep(cw-uw,cw+uw,du))*smoothstep(c0-zw,c0+zw,v_z)*(1.0-smoothstep(c1-zw,c1+zw,v_z));
+        doorDu=du;doorW=dw;doorCell=cell;
+      }
+    }
     float cov=solid?0.0:pulse(tx,x0,x1,wx)*pulse(ty,y0,y1,wy);
     // ambient occlusion: the base, and the corners of fitted walls
     float ao=1.0;
@@ -591,7 +616,7 @@ void shade(){
     float lx0=x0,lx1=x1,ly0=y0,ly1=y1;
     if(tF.x>0.0&&!(ground&&storefront)){lx0=max(x0,0.5-tF.x*0.5);lx1=min(x1,0.5+tF.x*0.5);ly0=max(y0,0.5-tF.y*0.5);ly1=min(y1,0.5+tF.y*0.5);}
     float covLit=(solid||lx1<=lx0||ly1<=ly0)?0.0:pulse(tx,lx0,lx1,wx)*pulse(ty,ly0,ly1,wy);
-    float litRatio=ground?gLit:litR;if(v_misc.y>0.5)litRatio=v_misc.y/255.0;
+    float litRatio=ground?gLit:litR;if(v_misc.y>0.5&&storeys<0.5)litRatio=v_misc.y/255.0;
     litRatio*=ground?u_nightK.z:u_nightK.x;   // 밤 불빛(팩 night.lights): 켜진 몫 ×
     float pr=min(litRatio*mix(tE.z,tE.w,hash(vec3(seed,fIdx,3.0))),ground?u_nightK.w:u_nightK.y);   // (층마다 곱한 뒤의 상한: 끄면 1)
     float isLit=hash(vec3(seed,fIdx*131.0+bIdx,7.0))<pr?1.0:0.0;
@@ -603,6 +628,22 @@ void shade(){
     E*=tG.w>0.0?(h3<tG.w?tG.x:h3<tF.w?tG.y:tG.z):mix(0.72,1.08,h3);   // three tiers when the type has them, else each window its own
     col=mix(wallC,glassC,cov);
     col=mix(col,litC*E,min(1.0,covLit*litV*(1.0+u_nightF.x*(1.0-litMix))));   // (밤 불빛: 멀리서 창 평균으로 섞일 때 그 몫을 키운다 — 넓게 본 동네도 켜진 것처럼)
+    if(doorK>0.0||canK>0.0){   // 문: 틀은 벽과 반대 밝기(밝은 벽엔 짙은 틀 · 어두운 벽엔 흰 틀), 안은 종류마다 — 집 칠한 철문(빨강 · 초록 · 남색 · 밤색, 손잡이 밝은 점) ·
+      // 공장 밝은 은색 셔터(가로 줄) · 아파트 · 가게 · 사무실 · 공공 밝은 유리문(가운데 세로 틀, 밤엔 환히 켜짐). 차양: 집 짙은 처마(밤엔 문등) · 아파트 흰 콘크리트 · 가게 · 공공 천 색 · 공장 노랑 · 검정 빗금
+      float hd=hash(vec3(seed,doorCell+mod(v_wall.w,16.0)*7.0,67.0)),uw=max(fwidth(v_u),1e-4);
+      vec3 frameC=(lum(wall)<0.42?vec3(0.92,0.90,0.85):vec3(0.14,0.15,0.16))*light,inC,canC;
+      if(type==0){inC=(hd<0.3?vec3(0.60,0.11,0.09):hd<0.55?vec3(0.09,0.35,0.22):hd<0.8?vec3(0.11,0.19,0.42):vec3(0.36,0.19,0.09))*light;
+        inC=mix(inC,vec3(0.95,0.85,0.55)*light,(1.0-smoothstep(0.07,0.07+uw,abs(doorDu-doorW*0.3)))*(1.0-smoothstep(0.07,0.07+uw,abs(v_z-1.05))));}
+      else if(type==4){inC=vec3(0.72,0.74,0.75)*light*(1.0-0.3*pulse(fract(v_z/0.25),0.0,0.22,fwidth(v_z/0.25)));}
+      else{inC=night?litC*tE.y*1.4:mix(glassC,vec3(0.55,0.74,0.86)*light,0.6);inC=mix(inC,frameC,pulse(doorDu,0.0,0.06,uw));}
+      if(type==0)canC=night?u_lit[0]*1.3:vec3(0.20,0.19,0.18)*light;
+      else if(type==1)canC=vec3(0.95,0.95,0.93)*light;
+      else if(type==4)canC=pulse(fract((v_u+v_z)/0.6),0.0,0.5,fwidth((v_u+v_z)/0.6))>0.5?vec3(0.95,0.76,0.10)*light:vec3(0.10,0.10,0.10)*light;
+      else canC=(hd<0.3?vec3(0.78,0.16,0.13):hd<0.55?vec3(0.06,0.46,0.46):hd<0.8?vec3(0.12,0.24,0.52):vec3(0.90,0.50,0.12))*light;
+      if(night&&type!=0)canC=mix(canC,u_lit[0],0.35);
+      col=mix(col,mix(frameC,inC,doorIn),doorK);
+      col=mix(col,canC,canK);
+    }
   }
   if(u_debug>0.5){vec3 d=kind==0?vec3(0.6):kind==1?vec3(0.2,0.7,0.2):kind==2?vec3(0.9,0.1,0.1):kind==3?vec3(0.1,0.3,0.9):kind==4?vec3(1.0,0.6,0.1):vec3(0.9,0.1,0.9);col=d*(0.6+0.4*k);
     if(u_debug>1.5)col=vec3(max(0.0,-n.z),abs(n.x)*0.5+abs(n.y)*0.5,max(0.0,n.z));   // 2: the normal (blue up, green sideways, red down)
@@ -618,7 +659,7 @@ void main(){
   float f=xray();if(f<0.01)discard;
   shade();
   int kind=int(v_kind+0.5);float a=u_xa.x;
-  if(kind==0||kind==6){float H=(v_misc.z+v_misc.w*256.0)*0.1,len=(v_wall.y+v_wall.z*256.0)*0.05;bool absU=(int(v_bld.w+0.5)&1)!=0;
+  if(kind==0||kind==6){float H=(v_misc.z+mod(v_misc.w,128.0)*256.0)*0.1,len=(v_wall.y+v_wall.z*256.0)*0.05;bool absU=(int(v_bld.w+0.5)&1)!=0;
     float dz=(H-v_z)/max(wz,1e-4),du=absU?1e4:min(v_u,len-v_u)/max(wu,1e-4);a=mix(u_xa.y,a,smoothstep(u_xa.z,u_xa.z+1.0,min(dz,du)));}
   else if(kind==2)a=u_xa.y;
   a=mix(1.0,a,f);o=vec4(o.rgb*a,a);
@@ -906,14 +947,14 @@ export class CityBuildings {
     const pick = <V = string,>(o:unknown) => (o && ((o as Partial<Record<string, V>>)[th] || (o as Partial<Record<string, V>>).light)) as V | undefined;
     // material slots: wall, glass (the family's; a legacy type slot takes the type's glass, else the default), facade
     const mwall = [], mglass = [], mfac = [], mbay = [], defGlass = pick(P.glass) || '#52696C';
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < MAT_SLOTS; i++) {
       const m = P.materials[i]; if (!m) { mwall.push(0, 0, 0); mglass.push(0, 0, 0); mfac.push(-1, 0, 0, 0); mbay.push(0); continue }
       mbay.push(m.bayEff || 0);
       mwall.push(...L(pick(m.wall) || '#999999'));
       let g = pick(m.glass); if (!g && m.family.startsWith('type-')) { const T = P.types[P.byKey[m.family.slice(5)]!]; g = T && pick(T.glass) }
       mglass.push(...L(g || defGlass)); mfac.push(m.pattern, m.winW, m.winH, m.refl);
     }
-    const roofPal = []; for (let i = 0; i < 64; i++) { const r = P.roofs[i]; roofPal.push(...(r ? L(pick(r) || '#888888') : [.3, .3, .3])) }
+    const roofPal = []; for (let i = 0; i < ROOF_SLOTS; i++) { const r = P.roofs[i]; roofPal.push(...(r ? L(pick(r) || '#888888') : [.3, .3, .3])) }
     const ground = [], tA = [], tB = [], tC = [], tD = [], tE = [], tF = [], tG = [], litMean = [];
     const NL = th === 'dark' && this.night?.lights ? (P.pack as BuildingsPack | undefined)?.night?.lights : null;   // 밤 불빛 다시 맞추기(팩 night.lights): 다크 · 켰을 때만
     const litCols = P.lit.colors.map(c => c.map(v => v ** 2.2)), em = num(mode.windowEmission, 1), emK = NL ? num(NL.emissionMul, 1) : 1, gemK = NL ? num(NL.groundEmissionMul, 1) : 1;
@@ -1044,7 +1085,7 @@ export class CityBuildings {
     }
     const lodE = this.P.lod.equipment;
     gl.uniform2f(u.u_detail, sm(lodE[0]!, lodE[1]!, zoom), sm(lodE[1]!, lodE[1]! + .5, zoom)); gl.uniform1f(u.u_maxH, this.maxHeight); gl.uniform1f(u.u_S, S);
-    if (!depthOnly) gl.uniform1f(u.u_debug, this.debug);
+    if (!depthOnly) { gl.uniform1f(u.u_debug, this.debug); gl.uniform1f(u.u_door, this.P.doors ? 1 : 0) }
     this.xrayUniforms(gl, u, glass);   // x-ray boxes: the depth pass and the glass pass on the train canvas; none in the map's own pass (it has no boxes then)
   }
   draw(gl:WebGL2RenderingContext, M:ArrayLike<number>, depthOnly:boolean, glass = false, erase = false) {

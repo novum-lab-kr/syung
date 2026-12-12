@@ -4,6 +4,8 @@
 export const GREECE_DELTA = {
  "id": "greece",
  "label": "그리스 / 산토리니",
+ "useColors": null,   // 국토부 용도 모습(용도별 색 · 종류 · 간판 상가만)과 1층 문은 기본 · 심시티 도시만 — 이 모드는 제 색 · 모양 그대로
+ "groundDoors": false,
  "nation": {
   "kind": "greece"
  },
