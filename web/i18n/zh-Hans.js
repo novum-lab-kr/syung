@@ -267,6 +267,7 @@ globalThis.__syungI18n = { lang: 'zh-Hans', words: {
   "서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)": "首尔特别市开放数据广场 文化活动信息（OA-15486）· 公共Nuri 第1类型（标注出处）",
   "건물(수도권)": "建筑(首都圈)",
   "국토교통부 GIS건물통합정보(V-World) · CC BY": "国土交通部 GIS建筑综合信息(V-World) · CC BY",
+  "국토교통부 GIS건물통합정보(V-World)": "国土交通部 GIS建筑综合信息(V-World)",
   "배경 지도 · 선로": "底图 · 轨道",
   "기여자(ODbL) · 지도 타일 OpenFreeMap": "贡献者（ODbL）· 地图瓦片 OpenFreeMap",
   "승차권": "乘车券",
