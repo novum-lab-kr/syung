@@ -57,7 +57,7 @@ export async function loadTile(map:MapLibre, url:string, signal:AbortSignal):Pro
   return { data: await res.arrayBuffer() };
 }
 
-// 'bld' source 정의: 국토부 · OpenFreeMap 모두 z14 타일 하나만(더 가까이는 MapLibre 가 늘려 그린다 — 건물 층은 줌 14 부터)
+// 'bld' source 정의: 국토부 · OpenFreeMap 모두 z14 타일 하나만(더 가까이는 MapLibre 가 늘려 그린다 — 건물 층은 줌 15 부터 · map/layers.mts)
 function sourceSpec(kind:BuildingKind):VectorSourceSpecification {
   return { type: 'vector', tiles: [`${PROTOCOL}://${kind}/{z}/{x}/{y}`], minzoom: 14, maxzoom: 14, ...(kind === 'kr' ? { attribution: KR_BUILDINGS_ATTRIBUTION } : {}) };
 }

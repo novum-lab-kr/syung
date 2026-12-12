@@ -522,7 +522,7 @@ export function buildingDepthClass({cityOn,map,PHONE,maplibregl,live}:BuildingDe
       this.a=gl.getAttribLocation(this.p,'a_pos');this.um=gl.getUniformLocation(this.p,'u_matrix');this.uh=gl.getUniformLocation(this.p,'u_h');
       this.b=gl.createBuffer();this.n=0;this.gl=gl;this.M=new Float32Array(16);
     }
-    shown(){if(cityOn())return false;const z=map.getZoom();return z>=(PHONE?15:14)&&map.getLayer('bm-bld3d')&&map.getLayoutProperty('bm-bld3d','visibility')!=='none'}
+    shown(){if(cityOn())return false;const z=map.getZoom();return z>=(PHONE?16:15)&&map.getLayer('bm-bld3d')&&map.getLayoutProperty('bm-bld3d','visibility')!=='none'}
     rebuild(){
       this.n=0;if(!this.shown())return;
       const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),mpu=O.meterInMercatorCoordinateUnits(),out:number[]=[];this.ox=O.x;this.oy=O.y;
@@ -541,7 +541,7 @@ export function buildingDepthClass({cityOn,map,PHONE,maplibregl,live}:BuildingDe
     draw(M:ArrayLike<number>){
       if(!this.n||!this.shown())return false;
       const gl=this.gl,MT=this.M;MT.set(M);for(let r=0;r<4;r++)MT[12+r]=M[r]!*this.ox+M[4+r]!*this.oy+M[12+r]!;
-      gl.useProgram(this.p);gl.uniformMatrix4fv(this.um,false,MT);gl.uniform1f(this.uh,Math.max(0,Math.min(1,map.getZoom()-14)));   // the map grows buildings in over z14–15
+      gl.useProgram(this.p);gl.uniformMatrix4fv(this.um,false,MT);gl.uniform1f(this.uh,Math.max(0,Math.min(1,map.getZoom()-15)));   // the map grows buildings in over z15–16
       gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.enableVertexAttribArray(this.a);gl.vertexAttribPointer(this.a,3,gl.FLOAT,false,12,0);
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthMask(true);gl.colorMask(false,false,false,false);gl.disable(gl.CULL_FACE);
       gl.drawArrays(gl.TRIANGLES,0,this.n);gl.colorMask(true,true,true,true);gl.disableVertexAttribArray(this.a);

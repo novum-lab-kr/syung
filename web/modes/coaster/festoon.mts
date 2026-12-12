@@ -13,6 +13,7 @@
 import { decodeTile } from '../../city/mvt.mts';
 import { classifyRings } from '../../city/geom.mts';
 import { LANDMARKS, landmarkMerc } from '../../city/landmarks_data.mts';
+import { cityGrow } from '../../city/zoom_gate.mts';   // 도시 건물이 자라는 만큼만 전구를 켠다(건물 없이 전구만 뜨지 않게)
 import { BULB_FS, compile, lightsOn, lightsOff, bulbSize, hexRGB, ORIGIN } from './night.mts';
 import type { Layer } from '../../city/mvt.mts';
 import type { NightRenderOptions } from './night.mts';
@@ -226,7 +227,8 @@ export class FestoonLayer {
   render(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, opts:NightRenderOptions = {}) {
     if (!this.p) return;
     const { zoom = 15, phone = false, reducedMotion = false, bounds, pixelRatio = 1, now = performance.now() } = opts, F = this.F;
-    let keep = keepAt(zoom, F); this.stats.keep = keep; this.stats.drawn = 0;
+    const grow = cityGrow(phone, zoom);   // 2026-12-12 건물 보이는 줌을 올려(폰 15.5 · PC 15) 그 아래에선 지붕이 없다
+    let keep = keepAt(zoom, F) * grow; this.stats.keep = keep; this.stats.drawn = 0;
     if (keep <= 0) return;
     let x0 = -Infinity, y0 = -Infinity, x1 = Infinity, y1 = Infinity;
     if (bounds) { x0 = Math.min(bounds[0]!, bounds[2]!); x1 = Math.max(bounds[0]!, bounds[2]!); y0 = Math.min(bounds[1]!, bounds[3]!); y1 = Math.max(bounds[1]!, bounds[3]!) }
@@ -237,7 +239,7 @@ export class FestoonLayer {
     const mpp = EARTH * Math.cos(ORIGIN[1] * Math.PI / 180) / (512 * 2 ** zoom), stride = Math.max(1, Math.ceil(F.minPx * mpp / F.roofM));
     // 상한: 켤 몫에서 실제로 남을 전구 수를 상한에 맞춘다 — 세로 줄은 상한의 vertShare 까지, 지붕은 남은 만큼(0 까지)
     const cap = phone ? F.cap.phone : F.cap.desk, count = (k:number, kv:number, part?:string) => vis.reduce((s, T) => s + survivors(T, k, kv, stride, part), 0);
-    let vert = zoom >= F.vertZoom ? Math.min(1, zoom - F.vertZoom + .3) : 0;
+    let vert = zoom >= F.vertZoom ? Math.min(1, zoom - F.vertZoom + .3) * grow : 0;
     const memo = `${stride}|${keep.toFixed(3)}|${vert.toFixed(2)}|${cap}|${vis.map(T => T.d).join()}`;   // 같은 줌 · 같은 타일이면 다시 세지 않는다(매 프레임)
     if (this.capMemo?.k === memo) ({ keep, vert } = this.capMemo);
     else {

@@ -140,13 +140,14 @@ export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYL
   L({id:'bm-landcover',type:'fill',source:'ofm','source-layer':'landcover',filter:['in',['get','class'],['literal',['wood','grass']]],paint:{'fill-color':'#e1eadf','fill-opacity':.7}});
   L({id:'bm-park',type:'fill',source:'ofm','source-layer':'park',paint:{'fill-color':'#dde8da','fill-opacity':.8}});
   L({id:'bm-water',type:'fill',source:'ofm','source-layer':'water',paint:{'fill-color':'#cfe0e8'}});
-  L({id:'bm-bld',type:'fill',source:BUILDING_SOURCE,'source-layer':'building',minzoom:14,paint:{'fill-color':'#dfe4e6','fill-opacity':['interpolate',['linear'],['zoom'],14,0,15,.9]}});
-  // buildings rise in 3D from zoom 14; trains read their depth so they pass between them
+  L({id:'bm-bld',type:'fill',source:BUILDING_SOURCE,'source-layer':'building',minzoom:15,paint:{'fill-color':'#dfe4e6','fill-opacity':['interpolate',['linear'],['zoom'],15,0,16,.9]}});
+  // 건물 보이는 줌(2026-12-12 사용자 「더 가까이서만 · 모든 모드」 — 한 줌씩 올림): 평면 15 부터 · 3D 는 PC 15 · 폰 16 부터 솟는다. 열차가 깊이를 읽어 건물 사이로 지나간다
+  //  (같은 문턱: map/theme.mts 평면 투명도 · trains/draw.mts 열차 깊이 · 본체 updateSun 해 그림자 · 도시 모드는 city/zoom_gate.mts)
   map.addLayer(sunShadows,'routes');   // on the ground: over water/parks/building footprints, under streets (added next), lines and 3D buildings
   // Translucent buildings drawn last, over lines, platforms and trains: whatever is behind a building
   // shows through it; trains write their depth first so a building behind a train doesn't cover it.
   // 높이: 국토부 height(층당 10 m 를 넘으면 층수 × 3.2 m) → 층수 × 3.2 m → OSM render_height → 10 m(map/building_props.mts)
-  map.addLayer({id:'bm-bld3d',type:'fill-extrusion',source:BUILDING_SOURCE,'source-layer':'building',minzoom:PHONE?15:14,paint:{'fill-extrusion-color':'#d9dde0','fill-extrusion-height':['interpolate',['linear'],['zoom'],14,0,15,buildingHeightExpr(10) as Expr],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.5}});
+  map.addLayer({id:'bm-bld3d',type:'fill-extrusion',source:BUILDING_SOURCE,'source-layer':'building',minzoom:PHONE?16:15,paint:{'fill-extrusion-color':'#d9dde0','fill-extrusion-height':['interpolate',['linear'],['zoom'],15,0,16,buildingHeightExpr(10) as Expr],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.5}});
   // 골목(차 다니는 뒷길 service · 보행로 path · 농로 track): 확대 15 부터만(폰에서 넓게 볼 때 선이 너무 많아지지 않게), 주택가 길보다 가늘게. 지하 통로 · 승강장 · 광장 면은 뺀다
   // 골목 테두리: 골목도 주택가 길처럼 흰 선 아래에 조금 넓게 깐다(같은 걸러내기 · 같은 확대 기준)
   L({id:'bm-road-alley-case',type:'line',source:'ofm','source-layer':'transportation',minzoom:15,filter:['all',['in',['get','class'],['literal',['service','path','track']]],['!=',['get','subclass'],'platform'],['!=',['get','brunnel'],'tunnel'],['==',['geometry-type'],'LineString']],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#cfd8da','line-width':['interpolate',['linear'],['zoom'],15,1.1,17,3,19,5],'line-opacity':.8}});
