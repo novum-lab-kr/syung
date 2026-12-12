@@ -408,11 +408,11 @@ test('보이는 줌: 모델 · 담장 · 궁 안 건물 · 나무 · 횃불이 �
   const gate = await import('../web/city/zoom_gate.mts');
   const buildings = readFileSync(new URL('../web/city/buildings.mts', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   assert.ok(buildings.includes('cityMinZoom(this.phone)') && buildings.includes('cityGrow(this.phone, zoom)') && buildings.includes('cityFarLimit(zoom)'), '도시 건물은 공용 셈을 쓴다');
-  assert.ok(!/14\.5\s*:\s*14/.test(buildings), '도시 건물에 14 / 14.5 복사본 없음');
-  assert.equal(gate.cityMinZoom(false), 14); assert.equal(gate.cityMinZoom(true), 14.5);
-  // 서서히 자라기: 문턱 0 → 0.6 줌 뒤 1(데스크톱 14~14.6 · 폰 14.5~15.1)
-  assert.equal(gate.cityGrow(false, 14), 0); assert.equal(gate.cityGrow(false, 13.9), 0); assert.ok(gate.cityGrow(false, 14.3) > 0 && gate.cityGrow(false, 14.3) < 1); assert.equal(gate.cityGrow(false, 14.6), 1);
-  assert.equal(gate.cityGrow(true, 14.5), 0); assert.ok(gate.cityGrow(true, 14.8) > 0 && gate.cityGrow(true, 14.8) < 1); assert.equal(gate.cityGrow(true, 15.1), 1);
+  assert.ok(!/15\.5\s*:\s*15/.test(buildings), '도시 건물에 15 / 15.5 복사본 없음');
+  assert.equal(gate.cityMinZoom(false), 15); assert.equal(gate.cityMinZoom(true), 15.5);
+  // 서서히 자라기: 문턱 0 → 0.6 줌 뒤 1(데스크톱 15~15.6 · 폰 15.5~16.1)
+  assert.equal(gate.cityGrow(false, 15), 0); assert.equal(gate.cityGrow(false, 14.9), 0); assert.ok(gate.cityGrow(false, 15.3) > 0 && gate.cityGrow(false, 15.3) < 1); assert.equal(gate.cityGrow(false, 15.6), 1);
+  assert.equal(gate.cityGrow(true, 15.5), 0); assert.ok(gate.cityGrow(true, 15.8) > 0 && gate.cityGrow(true, 15.8) < 1); assert.equal(gate.cityGrow(true, 16.1), 1);
   // 폰의 먼 곳 줄이기: 가까우면 1, 끝 거리 밖이면 0
   const [from, to] = gate.cityFarLimit(15); assert.equal(gate.cityFarFade(from - 1, 15), 1); assert.equal(gate.cityFarFade(to + 1, 15), 0); assert.ok(gate.cityFarFade((from + to) / 2, 15) > 0);
   for (const monument of MONUMENTS) assert.ok(!('minZoom' in monument), `${monument.id}: 줌 기준은 하나(zoom_gate)`);
@@ -804,9 +804,9 @@ test('도성문 렌더링: 로드 중 · 실패 · 낮 · 줌 문턱에는 횃�
   assert.ok(!calls.some(call => call[0] === 'drawArraysInstanced'));
   render({}); assert.ok(calls.filter(call => call[0] === 'drawArraysInstanced').length >= 2);
   assert.ok(calls.some(call => call[0] === 'uniform1i' && call[1] === 'u_openingsOnly' && call[2] === 1));
-  render({ zoom: 14.3 }); assert.ok(calls.filter(call => call[0] === 'drawArraysInstanced').length >= 2);
+  render({ zoom: 15.3 }); assert.ok(calls.filter(call => call[0] === 'drawArraysInstanced').length >= 2);
   assert.ok(calls.some(call => call[0] === 'uniform1f' && call[1] === 'u_grow' && Math.abs(call[2] - .5) < .001));
-  for (const changes of [{ zoom: 13.9 }, { zoom: 14.3, phone: true }]) { render(changes); assert.equal(calls.length, 0); }
+  for (const changes of [{ zoom: 14.9 }, { zoom: 15.3, phone: true }]) { render(changes); assert.equal(calls.length, 0); }
   const vertexCount = layer.items.find(item => item.M.id === 'heunginjimun').mesh.chunks.reduce((sum, chunk) => sum + chunk.n, 0);
   layer.dispose(); assert.ok(calls.some(call => call[0] === 'deleteBuffer')); assert.ok(vertexCount > 0);
   assert.equal(layer.items.find(item => item.M.id === 'heunginjimun').mesh, null);

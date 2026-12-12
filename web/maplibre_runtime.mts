@@ -345,7 +345,7 @@ function buildStationFeatures(){
 }
 
 const shapesReady=fetch(serverUrl('./track_shapes.json'),{cache:'no-cache'}).then(r=>r.ok?r.json():{}).then((d:TrackShapes|null)=>{d=d||{};shapes=d.edges||(d.stops?{}:d as unknown as Record<string,LngLat[]>);stops=d.stops||{};stopDirs=d.stopDirs||{};stopHalf=d.stopHalf||{};platformHalf=d.platformHalf||{};stopWidth=d.stopWidth||{};stopReach=d.stopReach||{};smoothCache.clear();basicRouteCache.clear();stationRects.clear();rectsV++;edgeGeom.clear();coasterMotion.clear();coasterGeo.reset();stopMerc.clear();if(Object.keys(shapes).length)document.querySelector('.provenance')?.insertAdjacentHTML('beforeend',' '+tr('선로 형태는 © OpenStreetMap contributors 자료를 사용했습니다.'));planner.rebuild()}).catch(()=>{});
-// Phones (touch devices): render at most 2× device pixels and raise 3D buildings from zoom 15.
+// Phones (touch devices): render at most 2× device pixels and raise 3D buildings from zoom 16 (map/layers.mts).
 const PHONE=matchMedia('(max-width:720px),(pointer:coarse)').matches;
 // 롤코 1인칭 발열(덕배 2026-10-17): 휴대폰은 탈 때만 그리는 배율 1.5(점 수 약 44 % 줄임). 비교: 주소에 #ridepx=2(배율 그대로).
 // (탄 열차가 역에 서 있을 때는 이미 거의 안 그린다 — 맥 측정 0 fps — 그래서 따로 묶지 않는다)
@@ -1054,8 +1054,8 @@ function updateSun(){
   // trains: shadow away from the sun, longer when it is low
   const sh=up?Math.min(7,1.6/Math.tan(el*Math.PI/180)):1.2,away=(az+180)*Math.PI/180;
   sunTrainShadow=up?[Math.sin(away)*sh,-Math.cos(away)*sh]:[.8,1.1];
-  // buildings
-  if(!up||map.getZoom()<14.5||!map.getLayer('bm-bld3d')||map.getLayoutProperty('bm-bld3d','visibility')==='none'){sunShadows.set(null,0);map.triggerRepaint();return}
+  // buildings — 해 그림자는 건물이 보일 때부터(폰 16 · 폰 도시 모드 15.5 · PC 15.5 — map/layers.mts bm-bld3d · city/zoom_gate.mts 문턱. 폰은 전에 3D 가 안 보이는 줌에서도 그림자를 셈했다)
+  if(!up||map.getZoom()<(PHONE&&!cityOn()?16:15.5)||!map.getLayer('bm-bld3d')||map.getLayoutProperty('bm-bld3d','visibility')==='none'){sunShadows.set(null,0);map.triggerRepaint();return}
   const k=1/Math.tan(el*Math.PI/180),ux=Math.sin(away),uy=Math.cos(away),seen=new Set(),tris=[];
   const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),bb=map.getBounds(),near=nearBuildings({west:bb.getWest(),east:bb.getEast(),south:bb.getSouth(),north:bb.getNorth()},400);   // 화면 둘레 400 m(그림자 최대 250 m · 멈출 때만 다시 만드니 넉넉히) 밖 건물은 건너뜀(building_props nearBox — 외곽선 상자가 겹치는지)
   for(const f of map.querySourceFeatures(BUILDING_SOURCE,{sourceLayer:'building'})){

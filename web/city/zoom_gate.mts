@@ -3,8 +3,8 @@
 // 잎 모듈(다른 import 없음) — 첫 화면 import 깊이를 늘리지 않는다.
 export const smoothstep = (from:number, to:number, x:number):number => { const t = Math.max(0, Math.min(1, (x - from) / (to - from))); return t * t * (3 - 2 * t) };
 export const GROW_ZOOM_SPAN = .6;   // 문턱에서 이만큼 더 확대하는 동안 높이가 0 → 전체로 자란다
-// 이 줌보다 멀면 그리지 않는다(휴대폰은 조금 늦게 — 먼 곳 줄이기가 가볍게 해 준다)
-export const cityMinZoom = (phone:boolean):number => phone ? 14.5 : 14;
+// 이 줌보다 멀면 그리지 않는다(휴대폰은 조금 늦게 — 먼 곳 줄이기가 가볍게 해 준다). 2026-12-12 사용자 「더 가까이서만 · 모든 모드」로 한 줌씩 올림(폰 14.5 → 15.5 · PC 14 → 15)
+export const cityMinZoom = (phone:boolean):number => phone ? 15.5 : 15;
 // 줌에 따른 높이 비율(0 = 문턱 아래 · 1 = 전체)
 export const cityGrow = (phone:boolean, zoom:number):number => smoothstep(cityMinZoom(phone), cityMinZoom(phone) + GROW_ZOOM_SPAN, zoom);
 // 휴대폰: 화면 가운데에서 이 거리(m)보다 멀면 땅 속으로 가라앉다 사라진다 — [시작, 끝]

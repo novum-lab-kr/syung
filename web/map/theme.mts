@@ -83,7 +83,7 @@ export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,a
     // 국토부 건물은 용도 묶음 색(map/building_use.mts — 용도 칸이 없거나 모르는 코드면 bld · bld3d 그대로)
     const useColors=P.useColors as UseColors|undefined,useCols=(fallback:unknown)=>useColorExpr(useColors!,fallback as string);
     if(kr&&useColors)set('bm-bld','fill-color',useCols(P.bld));
-    set('bm-bld','fill-opacity',['interpolate',['linear'],['zoom'],14,0,15,kr?P.krBldOpacity:.9]);
+    set('bm-bld','fill-opacity',['interpolate',['linear'],['zoom'],15,0,16,kr?P.krBldOpacity:.9]);
     set('bm-bld3d','fill-extrusion-color',kr&&useColors?useCols(P.bld3d):P.bld3d);set('bm-bld3d','fill-extrusion-opacity',S.city.enabled?0:P[kr?'krBld3dOpacity':'bld3dOpacity']);if(map.getLayer('bm-bld3d'))map.setPaintProperty('bm-bld3d','fill-extrusion-vertical-gradient',S.map.verticalGradient)
     set('bm-road-alley-case','line-color',P.roadCase);set('bm-road-alley','line-color',P.roadAlley);set('bm-road-minor-case','line-color',P.roadCase);set('bm-road-minor','line-color',P.roadMinor);set('bm-road-major','line-color',P.roadMajor);set('bm-rail','line-color',P.rail);
     for(const [id,c] of [['bm-label-place',P.text],['bm-label-road',P.road],['bm-label-water',P.waterText],['bm-label-park',P.parkText],['bm-label-poi',P.poi],['bm-label-shop',P.poi],['bm-label-bld',P.bldName]] as [string,unknown][]){set(id,'text-color',c);set(id,'text-halo-color',P.halo)}
