@@ -321,6 +321,8 @@ export const ja: Record<TextKey, string> = {
   'sources.weatherBody': '気象庁 短期予報照会サービス(公共データポータル)超短期実況 · 超短期予報 · 公共ヌリ第1類型(出典表示)',
   'sources.events': '文化イベント',
   'sources.eventsBody': 'ソウル特別市オープンデータ広場 文化イベント情報(OA-15486) · 公共ヌリ第1類型(出典表示)',
+  'sources.buildings': '建物(首都圏)',
+  'sources.buildingsBody': '国土交通部 GIS建物統合情報(V-World) · CC BY',
   'sources.map': '背景地図 · 線路',
   'sources.mapBody': ' 寄稿者(ODbL) · 地図タイル OpenFreeMap',
   'intro.home': '家',

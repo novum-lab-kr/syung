@@ -321,6 +321,8 @@ export const zhHans: Record<TextKey, string> = {
   'sources.weatherBody': '韩国气象厅 短期预报查询服务(公共数据门户)超短期实况 · 超短期预报 · 公共Nuri第1类(注明出处)',
   'sources.events': '文化活动',
   'sources.eventsBody': '首尔特别市开放数据广场 文化活动信息(OA-15486) · 公共Nuri第1类(注明出处)',
+  'sources.buildings': '建筑(首都圈)',
+  'sources.buildingsBody': '国土交通部 GIS建筑综合信息(V-World) · CC BY',
   'sources.map': '底图 · 轨道',
   'sources.mapBody': ' 贡献者(ODbL) · 地图瓦片 OpenFreeMap',
   'intro.home': '家',

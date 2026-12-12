@@ -20,6 +20,7 @@ export function Sources() {
     { title: t('sources.busLive'), body: t('sources.busLiveBody') },
     { title: t('sources.weather'), body: t('sources.weatherBody'), link: ['data.go.kr', 'https://www.data.go.kr/data/15084084/openapi.do'] },
     { title: t('sources.events'), body: t('sources.eventsBody'), link: ['data.seoul.go.kr', 'https://data.seoul.go.kr/'] },
+    { title: t('sources.buildings'), body: t('sources.buildingsBody'), link: ['vworld.kr', 'https://www.vworld.kr/'] },
     {
       title: t('sources.map'),
       body: <Fragment><Link theme={theme} url="https://openmaptiles.org/">© OpenMapTiles</Link>{' · '}<Link theme={theme} url="https://www.openstreetmap.org/copyright">© OpenStreetMap</Link>{t('sources.mapBody')}</Fragment>,

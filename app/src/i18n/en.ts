@@ -321,6 +321,8 @@ export const en: Record<TextKey, string> = {
   'sources.weatherBody': 'Korea Meteorological Administration short-term forecast service (Public Data Portal), current conditions · ultra-short-term forecast · KOGL Type 1 (attribution)',
   'sources.events': 'Cultural events',
   'sources.eventsBody': 'Seoul Open Data Plaza, cultural event data (OA-15486) · KOGL Type 1 (attribution)',
+  'sources.buildings': 'Buildings (capital area)',
+  'sources.buildingsBody': 'MOLIT GIS integrated building data (V-World) · CC BY',
   'sources.map': 'Base map · Tracks',
   'sources.mapBody': ' contributors (ODbL) · Map tiles OpenFreeMap',
   'intro.home': 'Home',

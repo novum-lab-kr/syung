@@ -332,6 +332,8 @@ export const ko = {
   'sources.weatherBody': '기상청 단기예보 조회서비스(공공데이터포털) 초단기실황 · 초단기예보 · 공공누리 제1유형(출처표시)',
   'sources.events': '문화행사',
   'sources.eventsBody': '서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)',
+  'sources.buildings': '건물(수도권)',
+  'sources.buildingsBody': '국토교통부 GIS건물통합정보(V-World) · CC BY',
   'sources.map': '배경 지도 · 선로',
   'sources.mapBody': ' 기여자(ODbL) · 지도 타일 OpenFreeMap',
   'intro.home': '집',
