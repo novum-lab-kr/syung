@@ -43,11 +43,12 @@ test('도시 엔진: use 칸 없는 타일은 옛 규칙(종류 · 재질 · 간
   assert.equal(noFloors[1], 0); assert.ok(noFloors[3] < 128, '층수 없으면 옛 창 줄 규칙');
 });
 
-test('도시 엔진: use 칸이 있어도 재질(색)은 옛 규칙 그대로, 간판만 상가 · 업무에만', () => {
+test('도시 엔진: 건물 종류 · 재질 · 지붕은 #337 전처럼 모양 · 높이로만(용도로 종류를 바꾸지 않음 — 2026-12-13 의도된 되돌림), 간판만 상가 · 업무에만', () => {
   const villa = build(P, [{ props: { height: 12, floors: 4, use: '02000' }, rings: [square(2000, 2000, 10 * UPM)] }]);
   assert.equal(villa.hasUse, true); assert.equal(villa.items[0].use, 'villa');
   assert.ok(P.materials.every(m => !m.family.startsWith('use-')), '용도 묶음 재질 칸 없음');
-  // 같은 자리 · 같은 높이 건물은 용도가 무엇이든(없어도) 같은 재질 · 지붕 — #337 전 색
+  // 같은 자리 · 같은 높이 건물은 용도가 무엇이든(없어도) 같은 종류 · 재질 · 지붕 — #337 전 모습. 사용자 결정 「#337 전 색으로 되돌리기」:
+  // 용도로 종류(빌라 → house · 교육 → civic)만 정하고 종류 색을 쓰는 조합은 #337 전에도 #337 에도 없어 색이 달라지므로 넣지 않는다
   for (const [props, half] of [[{ height: 12, floors: 4 }, 10], [{ height: 40, floors: 12 }, 15], [{ height: 8, floors: 2 }, 6]]) {
     const plain = wallMisc(build(P, [{ props, rings: [square(2000, 2000, half * UPM)] }]))[0];
     for (const use of ['01000', '02000', '04000', '14000', '10000', '17000']) assert.equal(wallMisc(build(P, [{ props: { ...props, use }, rings: [square(2000, 2000, half * UPM)] }]))[0], plain, `${use} ${props.height} m 재질`);
