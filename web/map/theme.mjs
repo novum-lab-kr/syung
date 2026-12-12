@@ -1,5 +1,6 @@
 import { tr } from "../i18n/index.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
+import { useColorExpr } from "./building_use.mjs";
 // web/map/theme.mts
 function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, applyGroundTexture, syncCity, updateSun, focusRoute, journeyMap, rider, prefs, live, onTheme, onSky }) {
 	const mixHex = (a, b, t) => "#" + [
@@ -125,6 +126,8 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 		set("bm-landcover", "fill-color", P.land);
 		set("bm-bld", "fill-color", P.bld);
 		const kr = S.map.buildings === "kr";
+		const useColors = P.useColors, useCols = (fallback) => useColorExpr(useColors, fallback);
+		if (kr && useColors) set("bm-bld", "fill-color", useCols(P.bld));
 		set("bm-bld", "fill-opacity", [
 			"interpolate",
 			["linear"],
@@ -134,7 +137,7 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 			15,
 			kr ? P.krBldOpacity : .9
 		]);
-		set("bm-bld3d", "fill-extrusion-color", P.bld3d);
+		set("bm-bld3d", "fill-extrusion-color", kr && useColors ? useCols(P.bld3d) : P.bld3d);
 		set("bm-bld3d", "fill-extrusion-opacity", S.city.enabled ? 0 : P[kr ? "krBld3dOpacity" : "bld3dOpacity"]);
 		if (map.getLayer("bm-bld3d")) map.setPaintProperty("bm-bld3d", "fill-extrusion-vertical-gradient", S.map.verticalGradient);
 		set("bm-road-alley-case", "line-color", P.roadCase);

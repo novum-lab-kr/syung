@@ -2,6 +2,8 @@
 var PARIS_DELTA = {
 	"id": "paris",
 	"label": "프랑스 / 파리",
+	"useColors": null,
+	"groundDoors": false,
 	"nation": { "kind": "paris" },
 	"ground": {
 		"light": {

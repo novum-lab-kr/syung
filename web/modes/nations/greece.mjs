@@ -2,6 +2,8 @@
 var GREECE_DELTA = {
 	"id": "greece",
 	"label": "그리스 / 산토리니",
+	"useColors": null,
+	"groundDoors": false,
 	"nation": { "kind": "greece" },
 	"ground": {
 		"light": {

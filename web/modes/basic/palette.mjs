@@ -6,6 +6,16 @@ var MAP_THEMES = {
 		krBld3dOpacity: .22,
 		krBldOpacity: .45,
 		bldName: "#66737a",
+		useColors: {
+			groups: {
+				apt: ["#fbfaf4"],
+				villa: ["#b06a58"],
+				house: ["#97b39c"],
+				shop: ["#a7abaa"],
+				public: ["#cda283"]
+			},
+			office: "#a3b3bf"
+		},
 		bg: "#edf2f1",
 		water: "#cfe0e8",
 		park: "#dde8da",
@@ -30,6 +40,16 @@ var MAP_THEMES = {
 		krBld3dOpacity: .28,
 		krBldOpacity: .32,
 		bldName: "#a9b8bd",
+		useColors: {
+			groups: {
+				apt: ["#8e9391"],
+				villa: ["#6c3a2f"],
+				house: ["#3e5a45"],
+				shop: ["#4b5051"],
+				public: ["#6c5141"]
+			},
+			office: "#4c5f6b"
+		},
 		bg: "#10181c",
 		water: "#16293a",
 		park: "#15241c",

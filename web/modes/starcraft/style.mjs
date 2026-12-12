@@ -109,6 +109,8 @@ var SEOUL_KEEP = [
 var TERRAN_DELTA = {
 	"id": "terran",
 	"label": "테란 / 황무지 강철 기지",
+	"useColors": null,
+	"groundDoors": false,
 	"ground": {
 		"light": {
 			"base": "#444f5b",
@@ -901,6 +903,8 @@ var TERRAN_DELTA = {
 var ZERG_DELTA = {
 	"id": "zerg",
 	"label": "저그 / 보랏빛 크립 군락",
+	"useColors": null,
+	"groundDoors": false,
 	"ground": {
 		"light": {
 			"base": "#897053",
@@ -1694,6 +1698,8 @@ var ZERG_DELTA = {
 var PROTOSS_DELTA = {
 	"id": "protoss",
 	"label": "프로토스 / 상아와 수정의 도시",
+	"useColors": null,
+	"groundDoors": false,
 	"ground": {
 		"light": {
 			"base": "#cbb58c",

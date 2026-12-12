@@ -2,6 +2,8 @@
 var RETRO_DELTA = {
 	"id": "retro",
 	"label": "레트로 / 16비트 마을",
+	"useColors": null,
+	"groundDoors": false,
 	"ground": {
 		"light": {
 			"base": "#63C74D",

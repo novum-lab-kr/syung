@@ -2,6 +2,8 @@
 var NETHERLANDS_DELTA = {
 	"id": "netherlands",
 	"label": "네덜란드 / 암스테르담",
+	"useColors": null,
+	"groundDoors": false,
 	"nation": { "kind": "netherlands" },
 	"ground": {
 		"light": {

@@ -2,6 +2,8 @@
 var JOSEON_DELTA = {
 	id: "joseon",
 	label: "한양 / 조선",
+	useColors: null,
+	groundDoors: false,
 	ground: {
 		texture: {
 			size: 256,

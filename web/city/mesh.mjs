@@ -1,4 +1,5 @@
 import { buildingBaseM, buildingHeightM } from "../map/building_props.mjs";
+import { USE_GROUPS, useGroup } from "../map/building_use.mjs";
 import { cityPart } from "./parts.mjs";
 import { LANDMARKS, landmarkMerc } from "./landmarks_data.mjs";
 import { area, bbox, classifyRings, clipRing, deepestPoint, edgeDistance, insetRing, interiorPoint, orientedBox, pointInPolygon, ringInBox, signedArea2, simplifyRing, triangulate } from "./geom.mjs";
@@ -63,6 +64,36 @@ var OVERLAP = {
 	insetM: .05,
 	lowerM: .08
 };
+var APT_BLOCK_M = 160;
+var USE_TYPE = {
+	apt: () => "apartment",
+	villa: () => "house",
+	house: () => "house",
+	shop: (H, floors) => (floors > 0 ? floors >= 7 : H >= 23.8) ? "office" : "shop",
+	public: () => "civic",
+	factory: () => "industrial"
+};
+function storeyRows(H, floorM, groundM, floors) {
+	if (floors > 0) {
+		if (floors === 1) return {
+			gEff: H,
+			nUp: 0,
+			fM: floorM
+		};
+		const gEff = Math.min(groundM, H / floors * 1.5, H), up = H - gEff, nUp = floors - 1;
+		return {
+			gEff,
+			nUp,
+			fM: up / nUp
+		};
+	}
+	const gEff = Math.min(groundM, H), up = H - gEff, nUp = up < floorM * .6 ? 0 : Math.max(1, Math.round(up / floorM));
+	return {
+		gEff,
+		nUp,
+		fM: nUp ? up / nUp : floorM
+	};
+}
 var LANDUSE_ALIASES = {
 	library: "civic",
 	kindergarten: "school",
@@ -264,6 +295,38 @@ function resolvePack(pack) {
 		for (const m of T.mats) m[1] /= sum;
 		T.famFacade = String(A.facadePolicyByType?.[T.key] || "").startsWith("use-family");
 	}
+	const useMat = {};
+	for (const group of USE_GROUPS) {
+		const col = pack.useColors?.[group];
+		if (!col?.light.length) continue;
+		const weights = col.weights || col.light.map(() => 1), slots = [];
+		col.light.forEach((light, variant) => {
+			slots.push([materials.length, num(weights[variant], 1)]);
+			const roof = col.roof ? {
+				light: at(col.roof.light, variant),
+				dark: at(col.roof.dark, variant)
+			} : null;
+			materials.push({
+				family: "use-" + group,
+				kind: "",
+				wall: {
+					light,
+					dark: col.dark[variant] ?? col.dark[0] ?? light
+				},
+				glass: null,
+				roof,
+				pattern: -1,
+				winW: 0,
+				winH: 0,
+				refl: .1,
+				bayM: 0,
+				glassKind: false
+			});
+		});
+		const sum = slots.reduce((acc, slot) => acc + slot[1], 0) || 1;
+		for (const slot of slots) slot[1] /= sum;
+		useMat[group] = slots;
+	}
 	const pierBay = (bay, pattern, winW, pier) => pattern === 3 || pattern < 0 ? bay : Math.max(bay, pier / Math.max(.05, 1 - winW));
 	for (const T of types) T.bayEff = pierBay(T.bayM, T.pattern, T.winW, T.minPier);
 	const officeT = types.find((T) => T.key === "office") || types[0];
@@ -286,11 +349,16 @@ function resolvePack(pack) {
 		T.legacyRoofSlot = roofs.length;
 		roofs.push(T.roof);
 	}
+	const litLand = types.flatMap((T) => Object.values(T.litByLanduse || {})).map((v) => Math.round(v * 255)).find((v) => v > 0) ?? 0;
 	return {
 		materials,
 		famIndex,
 		roofs,
 		waterSlot,
+		useMat,
+		useLook: pack.useColors != null,
+		doors: pack.groundDoors === true,
+		litLand,
 		variantSalt: num(A.variantSeedSalt, 173),
 		roofSalt: num(A.roofSeedSalt, 431),
 		roofPriority: A.roofPriority || [
@@ -606,6 +674,7 @@ var TileBuilder = class {
 		this.landuse = null;
 		this.done = false;
 		this.seen = /* @__PURE__ */ new Set();
+		this.hasUse = false;
 		this.items = [];
 		this.blockers = [];
 		this.ei = 0;
@@ -674,12 +743,15 @@ var TileBuilder = class {
 				}
 				this.polys = classifyRings(flat);
 				this.pi = 0;
+				if (this.P.useLook && p.use != null && p.use !== "") this.hasUse = true;
 				const id = f.id ?? 0;
 				this.cur = {
 					idLo: id >>> 0,
 					idHi: Math.floor(id / 4294967296) >>> 0,
 					H: buildingHeightM(p),
-					minH: buildingBaseM(p)
+					minH: buildingBaseM(p),
+					use: this.P.useLook ? useGroup(p.use, p.floors) : null,
+					floors: Math.min(255, Math.max(0, Math.round(Number(p.floors) || 0)))
 				};
 			}
 			while (this.pi < this.polys.length) {
@@ -822,6 +894,8 @@ var TileBuilder = class {
 			iy,
 			idLo: cur.idLo,
 			idHi: cur.idHi,
+			use: cur.use,
+			floors: cur.floors,
 			raw,
 			rawHoles: poly.holes,
 			fi: this.fi,
@@ -963,11 +1037,22 @@ var TileBuilder = class {
 				type: t
 			};
 		}
-		const ti = P.byKey[est.type] ?? 2, T = P.types[ti];
-		const mat = T.mats[pick(T.mats.map((m) => m[1]), unit(seed, P.variantSalt))][0];
+		const useType = it.use ? USE_TYPE[it.use] : null;
+		if (useType) est = {
+			...est,
+			type: useType(H, it.floors || 0)
+		};
+		const useSlots = it.use && est.type !== "office" ? P.useMat[it.use] : void 0;
+		const ti = P.byKey[est.type] ?? 2, T = P.types[ti], mats = useSlots ?? T.mats;
+		const blockSeed = () => {
+			const k = APT_BLOCK_M / this.mPerUnit;
+			return mix32(Math.floor((this.src.x * E + ix) / k), Math.floor((this.src.y * E + iy) / k), 7, 11);
+		};
+		const mat = mats[pick(mats.map((m) => m[1]), unit(useSlots && it.use === "apt" ? blockSeed() : seed, P.variantSalt))][0];
 		const W = this.W, storefront = T.storefront ? T.storefront.includes(landuse) : false;
 		const litOverride = T.litByLanduse && T.litByLanduse[landuse] != null ? Math.round(T.litByLanduse[landuse] * 255) : 0;
-		const Hq = Math.min(65535, Math.round(H * 10));
+		const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : it.floors;
+		const Hq = Math.min(storeys ? 16383 : 65535, Math.round(H * 10));
 		const chunk = this.chunks[Math.min(3, Math.floor(ix / E * 4)) + 4 * Math.min(3, Math.floor(iy / E * 4))];
 		const ctx = {
 			outer,
@@ -985,7 +1070,9 @@ var TileBuilder = class {
 			merged: est.mergedLowrise,
 			mat,
 			item: it.item,
-			ignore: it.containers || null
+			ignore: it.containers || null,
+			floors: storeys,
+			use: it.use
 		};
 		const obb = outer.length <= 400 ? orientedBox(outer) : null;
 		ctx.slab = obb && obb.hh > 0 && obb.hw / obb.hh >= P.faces.slab ? {
@@ -1044,7 +1131,12 @@ var TileBuilder = class {
 			ti | crown << 3 | (T.famFacade ? 32 : 0),
 			(est.mergedLowrise ? FLAG.MERGED : 0) | (storefront ? FLAG.STOREFRONT : 0) | cwQ << 4
 		];
-		W.m = [
+		W.m = storeys ? [
+			mat,
+			storeys,
+			Hq & 255,
+			Hq >>> 8 | 128 | (litBit ? 64 : 0)
+		] : [
 			mat,
 			litOverride,
 			Hq & 255,
@@ -1352,7 +1444,8 @@ var TileBuilder = class {
 		const P = this.P, T = ctx.T, m = P.materials[ctx.mat];
 		for (const step of P.roofPriorityByType[T.key] || P.roofPriority) if (step === "waterproof-subset") {
 			if (ctx.H <= P.waterproof.maxH && unit(ctx.seed, 5) < P.waterproof.p) return P.waterSlot;
-		} else if (step === "type-roof-variants") {
+		} else if (m.roof && m.family.startsWith("use-")) return ctx.mat;
+		else if (step === "type-roof-variants") {
 			if (T.roofVariants) return T.roofVarBase + pick(T.roofVariantW || [
 				.25,
 				.25,
@@ -1695,6 +1788,7 @@ var TileBuilder = class {
 		const S = this.P.signs, T = ctx.T;
 		if (!S || ctx.H < num(S.minHeightM, 4) || ctx.H > num(S.maxHeightM, 32)) return;
 		if (!ctx.storefront && !(S.types || []).includes(T.key)) return;
+		if (this.hasUse && ctx.use !== "shop") return;
 		if (unit(ctx.seed, 20) >= num(S.probability, .8)) return;
 		const r = ctx.outer, n = r.length / 2, E = this.E, mpu = this.mPerUnit, edges = [];
 		for (let i = 0; i < n; i++) {
@@ -1706,7 +1800,7 @@ var TileBuilder = class {
 		if (!edges.length) return;
 		edges.sort((a, b) => b[1] - a[1]);
 		const F = S.fascia || {}, U = S.upper || {}, B = S.blade || {}, wts = S.weights || [1], H = ctx.H;
-		const gEff = Math.min(T.groundM, H), up = H - gEff, nUp = up < T.floorM * .6 ? 0 : Math.max(1, Math.round(up / T.floorM)), fM = nUp ? up / nUp : T.floorM;
+		const { gEff, nUp, fM } = storeyRows(H, T.floorM, T.groundM, ctx.floors);
 		let k = 0;
 		const rnd = () => unit(ctx.seed, 21 + k++), col = () => pick(wts, rnd()), list = ctx.chunk.hi, ch = ctx.chunk;
 		for (const [w, [i, l]] of edges.slice(0, num(S.maxWalls, 2)).entries()) {
@@ -1803,4 +1897,4 @@ var TileBuilder = class {
 		};
 	}
 };
-export { EARTH, G, HANOK_KIND, INST_STRIDES, KIND, OVERLAP, POSTS, RAD, RAIL_Q, S, TileBuilder, classifyBuilding, hexRGB, num, resolvePack };
+export { EARTH, G, HANOK_KIND, INST_STRIDES, KIND, OVERLAP, POSTS, RAD, RAIL_Q, S, TileBuilder, classifyBuilding, hexRGB, num, resolvePack, storeyRows };
