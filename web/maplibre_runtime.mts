@@ -33,7 +33,7 @@ import {zoomOutSettings} from './modes/zoom_out.mts';   // 축소하면 기본 �
 import './modes/merge.mts';   // (모드 목록이 부르는 합치기: 같은 단계에서 요청)
 import BASIC_MODE from './modes/basic/index.mts';   // 기본 모드: 모든 설정의 원본
 import './modes/basic/palette.mts';   // (기본 모드의 지도 색 자료: 같은 단계에서 요청)
-import './map/building_use.mts';   // (건물 용도 묶음 — theme · 도시 엔진이 부른다: 같은 단계에서 요청)
+import './map/building_use.mts';   // (건물 용도 묶음 — 도시 엔진이 부른다: 같은 단계에서 요청)
 import CITY_STYLE from './modes/basic/city.mts';   // city-life: the one style pack (colours, metres, zooms) the city reads — 기본 모드의 도시 팩 원본
 import SIMCITY_MODE from './modes/simcity/index.mts';
 import JOSEON_MODE from './modes/joseon/index.mts';
