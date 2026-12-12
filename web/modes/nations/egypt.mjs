@@ -2,7 +2,7 @@
 var EGYPT_DELTA = {
 	"id": "egypt",
 	"label": "이집트 / 카이로",
-	"useColors": null,
+	"useLook": false,
 	"groundDoors": false,
 	"nation": { "kind": "egypt" },
 	"ground": {

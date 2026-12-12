@@ -71,7 +71,6 @@ import { buildingHeightM, nearBox as nearBox$1 } from "./map/building_props.mjs"
 import { BUILDING_NAME_LAYER, setBuildingKind } from "./map/buildings.mjs";
 import { addBasemap as addBasemap$1, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
 import { ownGpsWatch } from "./map/gps_watch.mjs";
-import "./map/building_use.mjs";
 import { createMapTheme } from "./map/theme.mjs";
 import "./modes/merge.mjs";
 import { createModeRegistry } from "./modes/index.mjs";
@@ -80,6 +79,7 @@ import { CITY_FAMILY, NATIONS, STARCRAFT, createModeController } from "./modes/t
 import { zoomOutSettings } from "./modes/zoom_out.mjs";
 import "./modes/basic/palette.mjs";
 import basic_default from "./modes/basic/index.mjs";
+import "./map/building_use.mjs";
 import simcity_default from "./modes/simcity/index.mjs";
 import "./modes/joseon/style.mjs";
 import joseon_default from "./modes/joseon/index.mjs";

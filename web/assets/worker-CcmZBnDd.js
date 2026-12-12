@@ -836,15 +836,6 @@ function buildingBaseM(props) {
 	"2종",
 	""
 ].map((kind) => kind + word) : [word]).sort((left, right) => right.length - left.length);
-// web/map/building_use.mts
-const USE_GROUPS = [
-	"apt",
-	"villa",
-	"house",
-	"shop",
-	"public",
-	"factory"
-];
 const BY_PREFIX = {
 	"01": "house",
 	"03": "shop",
@@ -943,15 +934,6 @@ const OVERLAP = {
 	redundantShare: .9,
 	insetM: .05,
 	lowerM: .08
-};
-const APT_BLOCK_M = 160;
-const USE_TYPE = {
-	apt: () => "apartment",
-	villa: () => "house",
-	house: () => "house",
-	shop: (H, floors) => (floors > 0 ? floors >= 7 : H >= 23.8) ? "office" : "shop",
-	public: () => "civic",
-	factory: () => "industrial"
 };
 function storeyRows(H, floorM, groundM, floors) {
 	if (floors > 0) {
@@ -1175,38 +1157,6 @@ function resolvePack(pack) {
 		for (const m of T.mats) m[1] /= sum;
 		T.famFacade = String(A.facadePolicyByType?.[T.key] || "").startsWith("use-family");
 	}
-	const useMat = {};
-	for (const group of USE_GROUPS) {
-		const col = pack.useColors?.[group];
-		if (!col?.light.length) continue;
-		const weights = col.weights || col.light.map(() => 1), slots = [];
-		col.light.forEach((light, variant) => {
-			slots.push([materials.length, num(weights[variant], 1)]);
-			const roof = col.roof ? {
-				light: at(col.roof.light, variant),
-				dark: at(col.roof.dark, variant)
-			} : null;
-			materials.push({
-				family: "use-" + group,
-				kind: "",
-				wall: {
-					light,
-					dark: col.dark[variant] ?? col.dark[0] ?? light
-				},
-				glass: null,
-				roof,
-				pattern: -1,
-				winW: 0,
-				winH: 0,
-				refl: .1,
-				bayM: 0,
-				glassKind: false
-			});
-		});
-		const sum = slots.reduce((acc, slot) => acc + slot[1], 0) || 1;
-		for (const slot of slots) slot[1] /= sum;
-		useMat[group] = slots;
-	}
 	const pierBay = (bay, pattern, winW, pier) => pattern === 3 || pattern < 0 ? bay : Math.max(bay, pier / Math.max(.05, 1 - winW));
 	for (const T of types) T.bayEff = pierBay(T.bayM, T.pattern, T.winW, T.minPier);
 	const officeT = types.find((T) => T.key === "office") || types[0];
@@ -1235,8 +1185,7 @@ function resolvePack(pack) {
 		famIndex,
 		roofs,
 		waterSlot,
-		useMat,
-		useLook: pack.useColors != null,
+		useLook: pack.useLook === true,
 		doors: pack.groundDoors === true,
 		litLand,
 		variantSalt: num(A.variantSeedSalt, 173),
@@ -1917,18 +1866,8 @@ var TileBuilder = class {
 				type: t
 			};
 		}
-		const useType = it.use ? USE_TYPE[it.use] : null;
-		if (useType) est = {
-			...est,
-			type: useType(H, it.floors || 0)
-		};
-		const useSlots = it.use && est.type !== "office" ? P.useMat[it.use] : void 0;
-		const ti = P.byKey[est.type] ?? 2, T = P.types[ti], mats = useSlots ?? T.mats;
-		const blockSeed = () => {
-			const k = APT_BLOCK_M / this.mPerUnit;
-			return mix32(Math.floor((this.src.x * E + ix) / k), Math.floor((this.src.y * E + iy) / k), 7, 11);
-		};
-		const mat = mats[pick(mats.map((m) => m[1]), unit(useSlots && it.use === "apt" ? blockSeed() : seed, P.variantSalt))][0];
+		const ti = P.byKey[est.type] ?? 2, T = P.types[ti];
+		const mat = T.mats[pick(T.mats.map((m) => m[1]), unit(seed, P.variantSalt))][0];
 		const W = this.W, storefront = T.storefront ? T.storefront.includes(landuse) : false;
 		const litOverride = T.litByLanduse && T.litByLanduse[landuse] != null ? Math.round(T.litByLanduse[landuse] * 255) : 0;
 		const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : it.floors;
@@ -2324,8 +2263,7 @@ var TileBuilder = class {
 		const P = this.P, T = ctx.T, m = P.materials[ctx.mat];
 		for (const step of P.roofPriorityByType[T.key] || P.roofPriority) if (step === "waterproof-subset") {
 			if (ctx.H <= P.waterproof.maxH && unit(ctx.seed, 5) < P.waterproof.p) return P.waterSlot;
-		} else if (m.roof && m.family.startsWith("use-")) return ctx.mat;
-		else if (step === "type-roof-variants") {
+		} else if (step === "type-roof-variants") {
 			if (T.roofVariants) return T.roofVarBase + pick(T.roofVariantW || [
 				.25,
 				.25,
