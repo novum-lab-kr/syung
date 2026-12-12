@@ -321,6 +321,8 @@ export const zhHant: Record<TextKey, string> = {
   'sources.weatherBody': '韓國氣象廳 短期預報查詢服務(公共資料入口網)超短期實況 · 超短期預報 · 公共Nuri第1類(標示出處)',
   'sources.events': '文化活動',
   'sources.eventsBody': '首爾特別市開放資料廣場 文化活動資訊(OA-15486) · 公共Nuri第1類(標示出處)',
+  'sources.buildings': '建築(首都圈)',
+  'sources.buildingsBody': '國土交通部 GIS建築綜合資訊(V-World) · CC BY',
   'sources.map': '底圖 · 軌道',
   'sources.mapBody': ' 貢獻者(ODbL) · 地圖圖磚 OpenFreeMap',
   'intro.home': '家',
