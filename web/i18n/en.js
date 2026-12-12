@@ -267,6 +267,7 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)": "Seoul Open Data Plaza cultural event info (OA-15486) · KOGL Type 1 (attribution)",
   "건물(수도권)": "Buildings (capital area)",
   "국토교통부 GIS건물통합정보(V-World) · CC BY": "MOLIT GIS integrated building data (V-World) · CC BY",
+  "국토교통부 GIS건물통합정보(V-World)": "MOLIT GIS integrated building data (V-World)",
   "배경 지도 · 선로": "Base map · tracks",
   "기여자(ODbL) · 지도 타일 OpenFreeMap": "contributors (ODbL) · map tiles OpenFreeMap",
   "승차권": "Tickets",

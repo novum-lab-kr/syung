@@ -8,6 +8,7 @@
 import type { GeoJSONSource, LayerSpecification, Map as MapLibre, SymbolLayerSpecification, VectorSourceSpecification } from 'maplibre-gl';
 import { serverUrl } from '../lib/server_url.mts';
 import { romanizeKorean } from '../lib/romanize.mts';
+import { tr } from '../i18n/index.mts';
 import { buildingNamePoints, isBuildingTile } from './building_props.mts';
 
 export type BuildingKind = 'kr' | 'osm';
@@ -16,8 +17,8 @@ export const BUILDING_NAME_LAYER = 'bm-label-bld';
 const BUILDING_NAME_SOURCE = 'bm-bld-name';
 const PROTOCOL = 'syung-bld';
 const OFM_TILEJSON = 'https://tiles.openfreemap.org/planet';
-// 출처 표시는 자료 조건(CC BY)이라 국토부 자료를 쓰는 동안 늘 지도에 보인다
-export const KR_BUILDINGS_ATTRIBUTION = '<a href="https://www.vworld.kr/" target="_blank" rel="noopener">국토교통부 GIS건물통합정보(V-World)</a>';
+// 출처 표시는 자료 조건(CC BY)이라 국토부 자료를 쓰는 동안 늘 지도에 보인다. 글은 화면 언어로(언어를 바꾸면 페이지를 다시 열어 이 값도 다시 정해진다)
+export const KR_BUILDINGS_ATTRIBUTION = `<a href="https://www.vworld.kr/" target="_blank" rel="noopener">${tr('국토교통부 GIS건물통합정보(V-World)')}</a>`;
 // 국토부 타일이 있을 수 있는 곳(서울 · 인천 · 경기 — 서해 섬까지 넉넉히): 밖은 서버에 묻지 않고 바로 OpenFreeMap
 const KR_BOX = { west: 124.5, east: 127.9, south: 36.8, north: 38.4 };
 const NAME_MINZOOM = 17;
