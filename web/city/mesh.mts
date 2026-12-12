@@ -145,7 +145,8 @@ export const OVERLAP = { touchShare: .1, nestedShare: .6, redundantShare: .9, in
 // 용도 묶음 → 건물 종류(창 · 지붕 모양): 빌라는 낮은 집 꼴, 상가 · 업무는 높으면 사무실
 // 아파트 단지 느낌: 아파트 색 변주는 건물마다가 아니라 이 크기(m) 칸마다 — 붙어 선 동들이 같은 도장 색
 const APT_BLOCK_M = 160;
-const USE_TYPE:Record<UseGroup, ((H:number) => string) | null> = { apt: () => 'apartment', villa: () => 'house', house: () => 'house', shop: H => H >= OFFICE_MIN_FLOORS * 3.4 ? 'office' : 'shop', public: () => 'civic', factory: () => 'industrial' };
+// (상가 · 업무가 사무실 꼴인지: 층수를 알면 층수로 — 기본 지도 색 식과 같은 OFFICE_MIN_FLOORS — 모를 때만 높이로 어림)
+const USE_TYPE:Record<UseGroup, ((H:number, floors:number) => string) | null> = { apt: () => 'apartment', villa: () => 'house', house: () => 'house', shop: (H, floors) => (floors > 0 ? floors >= OFFICE_MIN_FLOORS : H >= OFFICE_MIN_FLOORS * 3.4) ? 'office' : 'shop', public: () => 'civic', factory: () => 'industrial' };
 // 층 나누기(셰이더 buildings.mts FS 와 같은 식): 1층(groundM — 상가 띠), 나머지는 높이에 맞춰 나눔. 층수(floors)를 알면 위층 수 = 층수 - 1
 // (1층이 한 층 몫의 1.5배를 넘지 않게 — 높이가 낮게 적힌 건물에서 위층이 납작해지지 않게), 1층짜리는 1층이 벽 전체
 export function storeyRows(H:number, floorM:number, groundM:number, floors:number) {
@@ -253,8 +254,10 @@ export function resolvePack(pack:MeshPack) {
   for (const T of types) { T.roofVarBase = roofs.length; const rv = T.roofVariants; for (let v = 0; v < 4; v++) roofs.push(rv ? { light: at(rv.light, v), dark: at(rv.dark || rv.light, v) } : null) }
   const waterSlot = roofs.length; roofs.push(wp.colors || { light: '#7D9282', dark: '#3A5047' });
   for (const T of types) { T.legacyRoofSlot = roofs.length; roofs.push(T.roof) }
+  // 땅 쓰임별 밤 불빛 비율 중 첫 값(0..255): 층수가 있는 건물은 이 값을 비트 하나로만 싣는다(셰이더 u_litLand) — 지금 팩은 병원 땅 하나
+  const litLand = types.flatMap(T => Object.values(T.litByLanduse || {})).map(v => Math.round(v * 255)).find(v => v > 0) ?? 0;
   return {
-    materials, famIndex, roofs, waterSlot, useMat, useLook: pack.useColors != null, doors: pack.groundDoors === true, variantSalt: num(A.variantSeedSalt, 173), roofSalt: num(A.roofSeedSalt, 431),
+    materials, famIndex, roofs, waterSlot, useMat, useLook: pack.useColors != null, doors: pack.groundDoors === true, litLand, variantSalt: num(A.variantSeedSalt, 173), roofSalt: num(A.roofSeedSalt, 431),
     roofPriority: A.roofPriority || ['waterproof-subset', 'type-roof-variants', 'family-roof', 'legacy-flat'], roofPriorityByType: A.roofPriorityByType || {},
     lodPx: [num(D.windowBandMinPx, .65), num(D.windowCellMinPx, 1.25)],
     pack, types, byKey: Object.fromEntries(types.map((t, i) => [t.key, i])),
@@ -563,7 +566,7 @@ export class TileBuilder {
     let est = classifyBuilding(info, P);
     if (this.opts.classify) { const t = this.opts.classify(info, est); if (t && P.byKey[t] != null) est = { ...est, type: t } }
     // 용도를 알면 그 종류 · 그 묶음 색 변주 하나. 사무실 꼴(높은 상가 · 업무)과 색이 없는 묶음(공장)은 종류 재질 그대로
-    const useType = it.use ? USE_TYPE[it.use] : null; if (useType) est = { ...est, type: useType(H) };
+    const useType = it.use ? USE_TYPE[it.use] : null; if (useType) est = { ...est, type: useType(H, it.floors || 0) };
     const useSlots = it.use && est.type !== 'office' ? P.useMat[it.use] : undefined;
     const ti = P.byKey[est.type] ?? 2, T = P.types[ti]!, mats = useSlots ?? T.mats;
     const blockSeed = () => { const k = APT_BLOCK_M / this.mPerUnit; return mix32(Math.floor((this.src.x * E + ix) / k), Math.floor((this.src.y * E + iy) / k), 7, 11) };
@@ -571,9 +574,11 @@ export class TileBuilder {
     // per-building bytes
     const W = this.W, storefront = T.storefront ? T.storefront.includes(landuse) : false;
     const litOverride = T.litByLanduse && T.litByLanduse[landuse] != null ? Math.round(T.litByLanduse[landuse]! * 255) : 0;
-    // 국토부 층수가 있으면 창 줄 수 = 층수: 셰이더에 층수를 a_misc.y 로 넘기고 a_misc.w 맨 윗 비트로 알린다(높이는 15비트 — 3276 m 까지).
-    // a_misc.y 는 땅 쓰임별 밤 불빛 비율(병원 땅 — 팩 night.landuseLitRatio)과 같은 칸이라, 그 비율이 붙는 건물은 불빛을 지키고 창 줄은 옛 규칙(높이 ÷ 층 높이)
-    const storeys = litOverride ? 0 : it.floors, Hq = Math.min(storeys ? 32767 : 65535, Math.round(H * 10));
+    // 국토부 층수가 있으면 창 줄 수 = 층수: 셰이더에 층수를 a_misc.y 로 넘기고 a_misc.w 맨 윗 비트(128)로 알린다. 층수가 없으면 a_misc.y 는
+    // 땅 쓰임별 밤 불빛 비율(병원 땅 — 팩 night.landuseLitRatio). 둘 다면 불빛 비율은 a_misc.w 의 64 비트 + 팩 값 하나(P.litLand · 셰이더 u_litLand)
+    // — 높이는 층수 있으면 14비트(1638 m 까지), 없으면 16비트. 팩에 불빛 비율 값이 여럿이면 litLand 와 다른 건물은 불빛을 지키고 창 줄은 옛 규칙
+    const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : it.floors;
+    const Hq = Math.min(storeys ? 16383 : 65535, Math.round(H * 10));
     const chunk = this.chunks[Math.min(CHUNKS - 1, Math.floor(ix / E * CHUNKS)) + CHUNKS * Math.min(CHUNKS - 1, Math.floor(iy / E * CHUNKS))]!;
     const ctx = { outer, holes, A, H, minH, T, ti, seed, chunk, clipped, landuse, storefront, merged: est.mergedLowrise, mat, item: it.item, ignore: it.containers || null, floors: storeys, use: it.use } as BuildCtx;
     const obb = outer.length <= 400 ? orientedBox(outer) : null;   // a slab (long/short ≥ slabAspect): its ends are the short faces
@@ -602,7 +607,7 @@ export class TileBuilder {
     const th = this.throughLevel(it);   // the viaduct passes through it: {railM, segs: its path here} or 0 — wallsOf opens the band only on the wall pieces the path crosses, which carry the rail height
     ctx.th = th && th.segs ? { segs: th.segs, half: P.through.portalHalf, near: P.through.near / this.mPerUnit, rq: Math.max(0, Math.min(63, Math.round((th.railM - RAIL_Q.base) / RAIL_Q.step))) } : null;
     W.b = [seed & 255, (seed >>> 8) & 255, ti | (crown << 3) | (T.famFacade ? 32 : 0), (est.mergedLowrise ? FLAG.MERGED : 0) | (storefront ? FLAG.STOREFRONT : 0) | (cwQ << 4)];
-    W.m = storeys ? [mat, storeys, Hq & 255, (Hq >>> 8) | 128] : [mat, litOverride, Hq & 255, Hq >>> 8];
+    W.m = storeys ? [mat, storeys, Hq & 255, (Hq >>> 8) | 128 | (litBit ? 64 : 0)] : [mat, litOverride, Hq & 255, Hq >>> 8];
     this.count++; chunk.n++;
     if (P.race && (cityPart('race') as BuildingPart).building(this, ctx, unit)) return;   // 스타크래프트: 종족 건물(못 지으면 아래 보통 건물)
     if (P.nation && (cityPart('nation') as BuildingPart).building(this, ctx, unit)) return;   // 나라 모드: 그 나라 건물(고른 몇 채만)

@@ -94,13 +94,25 @@ test('도시 엔진: use 칸이 있으면 묶음 재질 · 종류, 간판은 상
   assert.ok(signs(build(P, villas(20).map(f => ({ ...f, props: { height: 10, floors: 3 } })))) > 0, 'use 칸 없는 타일은 옛 규칙 — 같은 건물에 간판');
 });
 
-test('도시 엔진: 병원 땅 불빛 비율이 붙는 건물은 불빛을 지키고 창 줄은 옛 규칙', () => {
+test('도시 엔진: 병원 땅 불빛 비율과 국토부 층수를 둘 다 싣는다', () => {
   const T = P.types.find(t => t.litByLanduse), [landuseKey] = Object.keys(T.litByLanduse);
+  assert.equal(P.litLand, Math.round(T.litByLanduse[landuseKey] * 255));
   const landuse = { length: 1, extent: E, feature: () => ({ properties: { class: landuseKey }, loadGeometry: () => [square(2000, 2000, 1500)] }) };
   const tb = build(P, [{ props: { height: 30, floors: 8 }, rings: [square(2000, 2000, 15 * UPM)] }], landuse), misc = wallMisc(tb);
   assert.equal(tb.items[0].landuse, landuseKey);
-  assert.equal(misc[1], Math.round(T.litByLanduse[landuseKey] * 255), '불빛 비율 그대로');
-  assert.ok(misc[3] < 128, '층수 비트 없음(창 줄 옛 규칙)');
+  assert.equal(misc[1], 8, '층수 8');
+  assert.ok(misc[3] >= 128, '층수 있음 비트');
+  assert.ok((misc[3] & 64) !== 0, '땅 불빛 비율 비트');
+  assert.equal(((misc[3] & 63) * 256 + misc[2]) / 10, 30, '높이 14비트');
+  const noFloors = wallMisc(build(P, [{ props: { height: 30 }, rings: [square(2000, 2000, 15 * UPM)] }], landuse));
+  assert.equal(noFloors[1], P.litLand, '층수가 없으면 불빛 비율은 a_misc.y 그대로'); assert.ok(noFloors[3] < 128);
+});
+
+test('도시 엔진: 상가 · 업무가 사무실 꼴인지는 층수가 있으면 층수로(기본 지도 색 식과 같은 기준)', () => {
+  const fam = (props) => P.materials[wallMisc(build(P, [{ props, rings: [square(2000, 2000, 15 * UPM)] }]))[0]].family;
+  assert.ok(!fam({ height: 22, floors: OFFICE_MIN_FLOORS, use: '14000' }).startsWith('use-'), '7층 22 m 업무 = 사무실 재질');
+  assert.ok(fam({ height: 30, floors: OFFICE_MIN_FLOORS - 1, use: '14000' }).startsWith('use-'), '6층 30 m = 낮은 상가 재질');
+  assert.ok(!fam({ height: 30, use: '14000' }).startsWith('use-'), '층수가 없으면 높이로 어림(30 m = 사무실)');
 });
 
 test('테마 모드(조선 · 스타 · 레트로 · 나라)는 용도 모습 · 1층 문이 꺼지고, 모든 모드 팩이 셰이더 칸 안에 든다', async () => {
