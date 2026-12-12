@@ -30,7 +30,7 @@ export const SEOUL_KEEP = [
 export const TERRAN_DELTA = {
   "id": "terran",
   "label": "테란 / 황무지 강철 기지",
-  "useColors": null,   // 국토부 용도 모습(용도별 색 · 종류 · 간판 상가만)과 1층 문은 기본 · 심시티 도시만 — 이 모드는 제 색 · 모양 그대로
+  "useLook": false,   // 국토부 용도(간판 상가만)와 1층 문은 기본 · 심시티 도시만 — 이 모드는 제 모양 그대로
   "groundDoors": false,
   "ground": {
     "light": {
@@ -866,7 +866,7 @@ export const TERRAN_DELTA = {
 export const ZERG_DELTA = {
   "id": "zerg",
   "label": "저그 / 보랏빛 크립 군락",
-  "useColors": null,   // 국토부 용도 모습(용도별 색 · 종류 · 간판 상가만)과 1층 문은 기본 · 심시티 도시만 — 이 모드는 제 색 · 모양 그대로
+  "useLook": false,   // 국토부 용도(간판 상가만)와 1층 문은 기본 · 심시티 도시만 — 이 모드는 제 모양 그대로
   "groundDoors": false,
   "ground": {
     "light": {
@@ -1702,7 +1702,7 @@ export const ZERG_DELTA = {
 export const PROTOSS_DELTA = {
   "id": "protoss",
   "label": "프로토스 / 상아와 수정의 도시",
-  "useColors": null,   // 국토부 용도 모습(용도별 색 · 종류 · 간판 상가만)과 1층 문은 기본 · 심시티 도시만 — 이 모드는 제 색 · 모양 그대로
+  "useLook": false,   // 국토부 용도(간판 상가만)와 1층 문은 기본 · 심시티 도시만 — 이 모드는 제 모양 그대로
   "groundDoors": false,
   "ground": {
     "light": {
