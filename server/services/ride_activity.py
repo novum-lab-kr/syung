@@ -649,8 +649,14 @@ class RideActivityService:
             if not result.ok:
                 failed.append(result)
             with self._lock:
-                if self._activities.get(activity_id) is not job:
-                    continue   # 그사이 지웠거나 바로잡았다
+                current = self._activities.get(activity_id)
+                if current is not job:
+                    # 그사이 지웠거나 바로잡았다. 이미 닿은 알림은 다시 울리지 않게, 같은 기기(같은 토큰)가 바로잡은 새 맡기기에
+                    # 울린 역 · 알람 열쇠를 넘긴다(PR #344 Claude 리뷰 — 넘기지 않으면 다음 차례에 한 번 더 울린다)
+                    if result.ok and rung and current is not None and hmac.compare_digest(current.token, token):
+                        current.alerted.add(rung[0])
+                        current.alarm = rung[1]
+                    continue
                 activity = job
                 if result.ok:
                     _delivered(activity, content, rung)   # 못 보냈으면 다음 차례에 다시

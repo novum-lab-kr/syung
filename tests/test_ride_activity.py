@@ -620,6 +620,23 @@ class AndroidTest(unittest.TestCase):
         box.service.tick()
         self.assertEqual(len(box.fcm.sent), 1)   # 바로잡은 자리(도보)는 알릴 것이 없다
 
+    def test_correction_during_alert_send_keeps_alerted(self):
+        box = Harness()
+        box.service.register(body(leg=1, step="ride", trainNo="2233"))
+        box.view.rows = [train("2233", "교대", "진입")]
+        send = box.pusher.send_live_activity
+        def slow(device_token: str, payload: dict[str, Any], priority: int = 10) -> PushResult:
+            if not box.pusher.sent:   # 알림을 보내는 사이 같은 기기가 같은 길을 바로잡았다(PR #344 Claude 리뷰)
+                box.service.register(body(leg=1, step="ride", trainNo="2233"))
+            return send(device_token, payload, priority)
+        box.pusher.send_live_activity = slow   # type: ignore[method-assign]
+        box.service.tick()
+        self.assertEqual(box.last()["alert"]["title"], "다음 역 교대에서 내려요!")
+        box.now += 15
+        box.service.tick()
+        self.assertEqual(len([sent for sent in box.pusher.sent if "alert" in sent[1]["aps"]]), 1)   # 같은 역을 다시 안 울린다
+        self.assertEqual(box.last()["content-state"]["alarm"], "1:3")   # 새 맡기기도 울린 알람 열쇠를 안다
+
     def test_android_alerts_off_is_not_kept(self):
         box = Harness()
         answer = box.service.register(android_body(alerts=False))   # 보낼 것이 없다 — 자리를 붙들지 않는다(보안 검토 p2et 낮음 1)
