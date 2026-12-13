@@ -131,6 +131,8 @@ export function clearSpot(x:number, y:number, blocked:(x:number, y:number, m:num
 // 국토부 건물(촘촘)일 때 출구 · 정류장 기둥 자리(CityLife.spotAt — 2026-12-13 사용자 「심시티는 추천으로」): 기둥은 화면 크기라 줌이 낮을수록
 // 땅을 넓게 차지한다(출구 줌 16 약 10 m · 17 약 6.6 m 폭) — 그 줌의 기둥 반지름만큼 벽에서 띄우고, 이 거리 안에 빈 곳이 없으면 제자리
 export const FIT_MOVE_M = 15;
+// spotAt 이 더 피할 자리(mercator 를 받아 참이면 막힘) · 그 판이 바뀌면 달라지는 key(기억 칸 열쇠)
+export interface SpotAvoid { key:number; at:(mx:number, my:number) => boolean }
 const PICK = (weights:number[], r:number) => { let a = 0; for (let i = 0; i < weights.length; i++) { a += weights[i]!; if (r < a) return i } return weights.length - 1 };
 
 // ── meshes ──────────────────────────────────────────────────────────────────────────────────────
@@ -856,13 +858,14 @@ export class CityLife {
   spotsChanged():void { this.spotMemo.clear(); this.spotGen++ }
   // 기둥 자리(mercator): (lon, lat) 를 건물 벽에서 wallM 띄운 가장 가까운 곳(FIT_MOVE_M 안, 없으면 제자리). deck: 고가 상판 · 승강장 밑도 피한다(출구).
   // 그 셀이 아직 안 지어졌으면 null(원래 자리에 그린다). wallM 은 부르는 쪽이 줌 단계로 끊어 넘긴다(기억 칸이 줌마다 늘지 않게)
-  spotAt(lon:number, lat:number, wallM:number, deck = false):{ x:number; y:number } | null {
-    const mk = lon + ',' + lat + ',' + wallM + (deck ? ',d' : ''); if (this.spotMemo.has(mk)) return this.spotMemo.get(mk)!;
+  // avoid: 그 자리(mercator)도 피한다 — 버스 정류장은 차도(버스 층 도로망 · 그 판 번호가 key). 벽에서 띄우다 차도로 나가 기둥이 찻길 위에 섰다(2026-12-13 신촌 · 종로)
+  spotAt(lon:number, lat:number, wallM:number, deck = false, avoid:SpotAvoid | null = null):{ x:number; y:number } | null {
+    const mk = lon + ',' + lat + ',' + wallM + (deck ? ',d' : '') + (avoid ? ',r' + avoid.key : ''); if (this.spotMemo.has(mk)) return this.spotMemo.get(mk)!;
     const [x, y] = toM(lon, lat); let r:{ x:number; y:number } | null = null;
     for (const c of this.cells.values()) { const b = c.box; if (x < b[0] || x >= b[2] || y < b[1] || y >= b[3]) continue; if (c.state !== 'ready') break;
       // 건물은 후보마다 그 둘레 셀을 다 본다(셀 경계 너머 벽) · 고가는 deck 이면 이 셀에 건물이 없어도(bare) 본다 — 둘은 따로 막는다(리뷰 2026-12-13)
       const probe = deck ? this.deck(x, y, FIT_MOVE_M + wallM) : null;
-      const blocked = (px:number, py:number, m:number) => this.buildingNear(px, py, m) || !!probe?.(px, py, m);
+      const blocked = (px:number, py:number, m:number) => this.buildingNear(px, py, m) || !!probe?.(px, py, m) || !!avoid?.at(px * MU + O.x, py * MU + O.y);
       // 15 m 안에 기둥 폭만큼 빈 곳이 없을 때 제자리가 건물 속(여유 0)이면 여유를 줄여(¾ · ½ · 0.5 m) 다시 — 건물 속보다 벽에 붙는 게 낫다(홍대입구 출구).
       // 건물 밖(벽에 가깝기만)이면 제자리 그대로(군자역 출구 — 줄여 옮기면 오히려 벽에 붙는다)
       let q:XY = clearSpot(x, y, blocked, { wallM, maxMoveM: FIT_MOVE_M });

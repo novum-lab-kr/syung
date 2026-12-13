@@ -8,7 +8,7 @@ import type { EdgeGeom } from '../modes/coaster/types.mts';
 import type { RoofLabels } from '../city/roof_labels.mts';
 import type { Settings } from '../modes/merge.mts';
 import type { trainLayerClass, buildingDepthClass } from '../trains/draw.mts';
-import type { CityLife } from '../city/life.mts';
+import type { CityLife, SpotAvoid } from '../city/life.mts';
 import type { CityBuildings } from '../city/buildings.mts';
 import type { CityLandmarks } from '../city/landmarks.mts';
 import type { CityViaduct } from '../city/viaduct.mts';
@@ -251,10 +251,11 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
   const fitStand=()=>cityOn()&&live.settings.map.buildings==='kr';
   let exitIds:{ of:object; by:Map<string, string> } | null=null;   // 출구 좌표 → 역 id(고가 계단이 내려오는 출구인지 hasStair 가 id 로 묻는다)
   const exitId=(lon:number,lat:number)=>{const E=exitPillars.d.getExits();if(exitIds?.of!==E){const by=new Map<string, string>();for(const [id,list] of Object.entries(E))for(const [x,y] of list as unknown as XY[])by.set(x+','+y,id);exitIds={of:E,by}}return exitIds.by.get(lon+','+lat)};
-  const standAt=(kind:'exit'|'stop',lngLat:readonly number[],zoom:number):XY | null=>{
+  // avoid: 더 피할 자리 — 버스 층이 정류장 기둥에 차도를 넘긴다(CityLife.spotAt)
+  const standAt=(kind:'exit'|'stop',lngLat:readonly number[],zoom:number,avoid:SpotAvoid | null=null):XY | null=>{
     if(!cityLife||!fitStand())return null;const lon=lngLat[0]!,lat=lngLat[1]!;
     if(kind==='exit'){const id=exitId(lon,lat);if(id!=null&&cityViaduct.hasStair(id,lon,lat))return null}
-    const q=cityLife.spotAt(lon,lat,kind==='exit'?exitPillars.clearM(zoom):busStopClearM(zoom),true);return q?[q.x,q.y]:null};   // 정류장도 고가 상판 · 승강장 밑을 피한다(혼자 선 정류장은 비켜 세우기를 안 거친다 — 리뷰 2026-12-13)
+    const q=cityLife.spotAt(lon,lat,kind==='exit'?exitPillars.clearM(zoom):busStopClearM(zoom),true,avoid);return q?[q.x,q.y]:null};   // 정류장도 고가 상판 · 승강장 밑을 피한다(혼자 선 정류장은 비켜 세우기를 안 거친다 — 리뷰 2026-12-13)
   const standKey=()=>fitStand()?cityLife?.spotGen??-1:-2;
   // 비켜 세운 정류장 자리(mercator)가 건물 바닥 · 벽 wallM 안이 아닌가를 묻는 함수 — 심시티 · 국토부 건물일 때만, 그 밖(다른 모드)은 null(버스 층이 옛 비키기 차례 그대로). 셀이 아직이면 참(거르지 않음)
   const freeAt=(world:Readonly<XY>,wallM:number)=>cityLife?.freeAt(world[0],world[1],wallM)!==false;
