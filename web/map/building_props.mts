@@ -103,9 +103,37 @@ function ringCentroid(ring:Ring):{ lng:number; lat:number; area:number } | null 
     area += cross; cx += (ax + bx) * cross; cy += (ay + by) * cross;
   }
   if (!area) return null;
-  return { lng: lng0 + cx / (3 * area) / kx, lat: lat0 + cy / (3 * area), area: Math.abs(area / 2) * 111320 * 111320 };
+  const lng = lng0 + cx / (3 * area) / kx, lat = lat0 + cy / (3 * area), inside = insideAt(ring, lng, lat);
+  return { lng: inside[0], lat: inside[1], area: Math.abs(area / 2) * 111320 * 111320 };
 }
-// 화면 근처 건물 피처(querySourceFeatures — 경위도 GeoJSON) → 이름표 점: 이름이 쓸 만한 것만, 가장 큰 외곽의 무게중심에.
+// 무게중심이 건물 밖이면(ㄱ · ㄷ자 학교 · 휜 건물 — 서울난우초등학교 이름이 운동장 땅에 찍혔다 2026-12-13) 그 위도 가로줄이 건물 안을 지나는 가장 긴 구간의 가운데.
+// 그 줄이 건물을 안 지나면 위아래 몇 줄을 더 본다. 끝내 못 찾으면 무게중심 그대로
+function insideAt(ring:Ring, lng:number, lat:number):[number, number] {
+  if (pointInLngLat(ring, lng, lat)) return [lng, lat];
+  let south = Infinity, north = -Infinity;
+  for (const point of ring) { if (point[1] < south) south = point[1]; if (point[1] > north) north = point[1] }
+  for (const at of [lat, ...[.5, .35, .65, .2, .8].map(part => south + (north - south) * part)]) {
+    const cross:number[] = [];
+    for (let index = 0, prev = ring.length - 1; index < ring.length; prev = index++) {
+      const [ax, ay] = ring[prev]!, [bx, by] = ring[index]!;
+      if ((ay > at) !== (by > at)) cross.push(ax + (bx - ax) * (at - ay) / (by - ay));
+    }
+    cross.sort((left, right) => left - right);
+    let best = -1, width = 0;
+    for (let index = 0; index + 1 < cross.length; index += 2) if (cross[index + 1]! - cross[index]! > width) { width = cross[index + 1]! - cross[index]!; best = index }
+    if (best >= 0) return [(cross[best]! + cross[best + 1]!) / 2, at];
+  }
+  return [lng, lat];
+}
+function pointInLngLat(ring:Ring, lng:number, lat:number):boolean {
+  let inside = false;
+  for (let index = 0, prev = ring.length - 1; index < ring.length; prev = index++) {
+    const [ax, ay] = ring[prev]!, [bx, by] = ring[index]!;
+    if ((ay > lat) !== (by > lat) && lng < (bx - ax) * (lat - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+// 화면 근처 건물 피처(querySourceFeatures — 경위도 GeoJSON) → 이름표 점: 이름이 쓸 만한 것만, 가장 큰 외곽의 무게중심에(밖이면 건물 안 점 — insideAt).
 // 타일 경계에서 잘린 조각 · 같은 이름이 가까이(sameNameM) 여럿이면 넓은 것 하나만. rank 가 작을수록(넓을수록) 먼저 자리를 잡는다.
 // label: 이름표 글로 바꾸기(외국어 화면은 로마자 — 부르는 쪽이 준다)
 export function buildingNamePoints(found:Iterable<BuildingFeature>, box:{ west:number; east:number; south:number; north:number },
