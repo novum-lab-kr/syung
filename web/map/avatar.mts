@@ -194,6 +194,10 @@ export class AvatarRenderer {
     gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
     this.render(gl, matrix, { look: MARKER_LOOK, world, origin, yaw: facingYaw(bearing), scale: avatarScale(zoom) * MARKER_SIZE, unit: 1 / (512 * 2 ** zoom), dark, nod: nodAngle(pitch), lightYaw: MARKER_LIGHT_YAW });
   }
+  // 마커가 화면(CSS px)에서 차지하는 윤곽(renderMarker 와 같은 크기 · 방향 — 고개 기울기는 뺀다) — 심시티 지붕 이름표가 비켜 간다
+  markerOutline(matrix:ArrayLike<number>, { world, zoom, bearing }:{ world:readonly number[]; zoom:number; bearing:number }, width:number, height:number) {
+    return this.outline(matrix, { look: MARKER_LOOK, world, yaw: facingYaw(bearing), scale: avatarScale(zoom) * MARKER_SIZE, unit: 1 / (512 * 2 ** zoom) }, width, height);
+  }
   // 화면(CSS px)에서 몸이 차지하는 윤곽: 몸 꼭짓점을 render 와 같은 셈으로 옮긴 볼록 껍질(선 자세 · 걸음 들썩임은 뺀다). 못 셈하면 null
   outline(matrix:ArrayLike<number>, { look = null, world, yaw, scale, unit, dark = false }:AvatarOutlineOptions, width:number, height:number) {
     if (!this.gl) return null; const m = this.mesh(look, dark) || this.mesh(LOOKS.keys().next().value, dark); if (!m) return null;

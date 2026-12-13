@@ -1,0 +1,360 @@
+// 지붕 이름표(심시티 — 국토부 건물일 때): 건물 · 가게 · 큰 곳 이름을 도시 건물 지붕 높이에 우리 캔버스로 그린다.
+// MapLibre 6.11 의 symbol 층은 이름표에 높이를 줄 수 없어, 도시 모드에선 땅 높이 이름표가 도시 건물(불투명) 밑에 깔려 거의 안 보였다
+// (2026-12-10 「가려져야 할 이름 노출」 뒤 건물 밑으로 내린 것 — 본체 placeShopLabels). 그래서 켜져 있는 동안은 세 층(bm-label-bld · shop · poi)을
+// 숨기고 같은 자료 · 같은 글 · 같은 색을 여기서 그린다:
+//  · 자리: 그 점을 담은 건물 중 가장 높은 것의 지붕(도시 건물과 같은 높이 규칙 · 자라기 · 폰 먼 곳 가라앉기 · 저층 늦게 보이기). 건물 밖이면 땅
+//  · 가림: 지붕 점에서 카메라 쪽으로 광선을 걸어 더 높은 건물 바닥 안을 지나면 뺀다(앞 건물 벽에 남의 이름이 붙지 않게)
+//  · 겹침: 큰 곳 → 가게 → 건물 차례(지도 층 "위가 먼저"와 같다), 같은 묶음 안은 전에 보이던 것 → rank. 역 팻말 자리는 피한다
+//  · 층: 지도 캔버스(도시 건물)와 열차 캔버스 사이 — 열차 · 고가 노선 · 나무 · 차는 전처럼 이름표를 덮는다(2026-12-13 사용자 결정 「열차·노선이 위」)
+// 고르기 · 셈(격자 · 가림 · 겹침 · 줄 나누기)은 위쪽 순수 함수 — Node 시험(tests/roof_labels.test.mjs)이 그대로 부른다.
+// 모드 코드 묶음(본체 loadModeKit)으로 받는다 — 첫 화면에서 받지 않는다.
+import type { Map as MapLibre, FilterSpecification } from 'maplibre-gl';
+import { buildingHeightM, type BuildingProps } from '../map/building_props.mts';
+import { cityGrow, cityFarFade, smoothstep } from './zoom_gate.mts';
+
+const EARTH_M = 40075016.686;   // 적도 둘레(MapLibre MercatorCoordinate 와 같은 값)
+export const mercX = (lng:number):number => (180 + lng) / 360;
+export const mercY = (lat:number):number => (180 - 180 / Math.PI * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360;
+// 메르카토르 1 단위 = 몇 m 의 역수(그 위도에서 1 m 가 메르카토르로 얼마)
+export const mercPerMeter = (lat:number):number => 1 / (EARTH_M * Math.cos(lat * Math.PI / 180));
+
+// ── 건물 격자 ─────────────────────────────────────────────────────────────
+// 바닥 하나(외곽선 — 메르카토르 x,y 차례) · 상자 · 높이(m, 이미 기본값 · 최저값을 맞춘 값) · 저층 여부(lowRise)
+export interface Footprint { ring:Float64Array; x0:number; y0:number; x1:number; y1:number; h:number; low:boolean }
+export function pointInRing(ring:Float64Array, x:number, y:number):boolean {
+  let inside = false;
+  for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) {
+    const ax = ring[prev]!, ay = ring[prev + 1]!, bx = ring[index]!, by = ring[index + 1]!;
+    if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+// 선분 (x,y)+(dx,dy)·t 가 바닥 테두리를 처음 지나는 t(tMin~tMax 안 · 없으면 null)
+export function entryT(ring:Float64Array, x:number, y:number, dx:number, dy:number, tMin:number, tMax:number):number | null {
+  let best = Infinity;
+  for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) {
+    const ax = ring[prev]!, ay = ring[prev + 1]!, ex = ring[index]! - ax, ey = ring[index + 1]! - ay, denom = dx * ey - dy * ex;
+    if (denom === 0) continue;   // 나란한 변(스치기만 한다)
+    const qx = ax - x, qy = ay - y, t = (qx * ey - qy * ex) / denom, along = (qx * dy - qy * dx) / denom;
+    if (along >= 0 && along <= 1 && t >= tMin && t <= tMax && t < best) best = t;
+  }
+  return best === Infinity ? null : best;
+}
+// 높이 배율(자라기 · 가라앉기 · 저층) — 그리는 때마다 바뀐다
+export type HeightScale = (footprint:Footprint) => number;
+export class BuildingGrid {
+  declare cell:number; declare cells:Map<number, Footprint[]>; declare maxH:number; declare count:number;
+  constructor(cell:number) { this.cell = cell; this.cells = new Map(); this.maxH = 0; this.count = 0 }
+  key(ix:number, iy:number):number { return ix * 1048576 + iy }
+  add(footprint:Footprint):void {
+    const C = this.cell;
+    for (let ix = Math.floor(footprint.x0 / C); ix <= Math.floor(footprint.x1 / C); ix++) for (let iy = Math.floor(footprint.y0 / C); iy <= Math.floor(footprint.y1 / C); iy++) {
+      const key = this.key(ix, iy), list = this.cells.get(key);
+      if (list) list.push(footprint); else this.cells.set(key, [footprint]);
+    }
+    if (footprint.h > this.maxH) this.maxH = footprint.h;
+    this.count++;
+  }
+  // 그 점을 담은 건물 중 지금 가장 높은 것(없으면 null)
+  roofAt(x:number, y:number, scale:HeightScale):Footprint | null {
+    let best:Footprint | null = null, bestH = 0;
+    for (const footprint of this.cells.get(this.key(Math.floor(x / this.cell), Math.floor(y / this.cell))) ?? []) {
+      if (x < footprint.x0 || x > footprint.x1 || y < footprint.y0 || y > footprint.y1) continue;
+      const h = footprint.h * scale(footprint);
+      if (h > bestH && pointInRing(footprint.ring, x, y)) { best = footprint; bestH = h }
+    }
+    return best;
+  }
+  // 지붕점 (x,y,zM) 에서 카메라(cx,cy,czM)로 가는 광선이 그보다 높은 건물을 지나는가. mpu: 1 m 의 메르카토르 길이
+  // 지나는 칸을 차례로 따라가며(DDA) 건물마다 바닥 테두리에 처음 들어서는 점의 광선 높이를 건물 높이와 견준다 — 광선은 올라가기만 하니 들어서는 점이 가장 낮다
+  // (일정 간격으로 걷던 것은 얇은 모서리 사이로 빠졌다 — 2 m 간격에 명동 2개 · 0.25 m 에도 종로 1개)
+  blocked(x:number, y:number, zM:number, cx:number, cy:number, czM:number, mpu:number, scale:HeightScale):boolean {
+    const dx = cx - x, dy = cy - y, distM = Math.hypot(dx, dy) / mpu, rise = czM - zM;
+    if (!(distM > 0) || rise <= 0 || zM >= this.maxH) return false;
+    const tEnd = Math.min(1, (this.maxH - zM) / rise), tMin = .05 / distM;   // 어떤 건물보다 높아지는 곳까지 · 제자리(5 cm)는 빼고
+    const C = this.cell, stepX = Math.sign(dx), stepY = Math.sign(dy), seen = new Set<Footprint>();
+    let ix = Math.floor(x / C), iy = Math.floor(y / C);
+    const lastX = Math.floor((x + dx * tEnd) / C), lastY = Math.floor((y + dy * tEnd) / C);
+    const deltaX = stepX ? C / Math.abs(dx) : Infinity, deltaY = stepY ? C / Math.abs(dy) : Infinity;
+    let tx = stepX ? ((ix + (stepX > 0 ? 1 : 0)) * C - x) / dx : Infinity, ty = stepY ? ((iy + (stepY > 0 ? 1 : 0)) * C - y) / dy : Infinity;
+    for (;;) {
+      for (const footprint of this.cells.get(this.key(ix, iy)) ?? []) {
+        if (seen.has(footprint)) continue;
+        seen.add(footprint);
+        const h = footprint.h * scale(footprint);
+        if (h <= zM) continue;
+        const t = entryT(footprint.ring, x, y, dx, dy, tMin, tEnd);
+        if (t !== null && zM + rise * t < h) return true;
+      }
+      if (ix === lastX && iy === lastY) return false;
+      if (tx < ty) { if (tx > tEnd) return false; ix += stepX; tx += deltaX } else { if (ty > tEnd) return false; iy += stepY; ty += deltaY }
+    }
+  }
+}
+
+// ── 겹침 ───────────────────────────────────────────────────────────────────
+export interface Box { left:number; top:number; right:number; bottom:number }
+// 차례대로 자리를 잡는다 — 앞서 잡은 상자 · 피할 상자와 겹치면 뺀다. 화면을 칸으로 나눠 가까운 상자만 본다. 잡은 것의 차례 번호를 돌려준다
+export function placeBoxes(boxes:readonly Box[], avoid:readonly Box[] = [], cellPx = 64):number[] {
+  const cells = new Map<number, Box[]>(), placed:number[] = [];
+  const span = (box:Box, visit:(key:number) => boolean | void):boolean => {
+    for (let ix = Math.floor(box.left / cellPx); ix <= Math.floor(box.right / cellPx); ix++) for (let iy = Math.floor(box.top / cellPx); iy <= Math.floor(box.bottom / cellPx); iy++) if (visit(ix * 65536 + iy)) return true;
+    return false;
+  };
+  const hits = (one:Box, two:Box) => one.left < two.right && two.left < one.right && one.top < two.bottom && two.top < one.bottom;
+  const put = (box:Box) => { span(box, key => { const list = cells.get(key); if (list) list.push(box); else cells.set(key, [box]) }) };
+  for (const box of avoid) put(box);
+  boxes.forEach((box, index) => {
+    if (span(box, key => cells.get(key)?.some(other => hits(box, other)))) return;
+    put(box); placed.push(index);
+  });
+  return placed;
+}
+
+// ── 줄 나누기 ──────────────────────────────────────────────────────────────
+// 띄어쓰기에서만 나눈다(지도 text-max-width 와 같은 뜻 — 넓이 maxPx 를 넘으면 다음 줄). 한 낱말이 길면 그대로 한 줄
+export function wrapText(text:string, maxPx:number, measure:(part:string) => number):string[] {
+  const words = text.split(' ').filter(Boolean), lines:string[] = [];
+  let line = '';
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && measure(next) > maxPx) { lines.push(line); line = word } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+// ── 고르는 차례 ────────────────────────────────────────────────────────────
+export type LabelKind = 'poi' | 'shop' | 'bld';
+export const KIND_ORDER:Record<LabelKind, number> = { poi: 0, shop: 1, bld: 2 };
+export interface Ranked { kind:LabelKind; rank:number; id:string }
+// 큰 곳 → 가게 → 건물, 같은 묶음 안은 전에 보이던 것 → rank 작은 것 → id(같은 결과)
+export function labelOrder(shown:ReadonlySet<string>):(one:Ranked, two:Ranked) => number {
+  return (one, two) => KIND_ORDER[one.kind] - KIND_ORDER[two.kind] || Number(shown.has(two.id)) - Number(shown.has(one.id)) || one.rank - two.rank || (one.id < two.id ? -1 : one.id > two.id ? 1 : 0);
+}
+
+// ── 지도에 붙이기 ──────────────────────────────────────────────────────────
+const LAYERS:Record<LabelKind, string> = { poi: 'bm-label-poi', shop: 'bm-label-shop', bld: 'bm-label-bld' };
+const PAD:Record<LabelKind, number> = { poi: 2, shop: 2, bld: 4 };   // 이름표 둘레 여백 px
+const KEEP = 'roof-keep-';   // 자료 받기만 하는 보이지 않는 층 이름 앞머리
+const LIFT_M = .5;   // 지붕 바로 위
+const FADE_MS = 200;
+const PLACE_MS = 120;   // 움직이는 동안 가림 · 겹침을 다시 셈하는 간격(위치는 매 프레임)
+const FONT = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+interface Candidate extends Ranked { x:number; y:number; text:string; icon:string | null }
+interface Shown { c:Candidate; sx:number; sy:number; size:number; lines:string[]; width:number; box:Box }
+interface Look { color:string; halo:string; haloWidth:number; opacity:number }
+export interface RoofLabelsDeps {
+  map:MapLibre; phone:boolean;
+  before:HTMLElement;   // 이 캔버스 바로 앞에 끼운다(열차 캔버스 — 열차 · 고가 노선 · 역 팻말이 이름표 위)
+  poiText:(props:BuildingProps) => string | null;   // 가게 · 큰 곳 글(화면 언어 — 본체가 지도 층과 같은 규칙으로)
+  poiKind:(cls:unknown) => string;
+  heights:() => { minH:number; missingH:number };   // 도시 팩 높이 기본값(missingHeightM · minimumHeightM)
+  lowRise:() => { maxHeightM:number; zoom:readonly [number, number] } | null;
+}
+export interface RoofLabelStats { on:boolean; candidates:number; buildings:number; onScreen:number; hidden:number; placed:number; collectMs:number; placeMs:number }
+export class RoofLabels {
+  declare deps:RoofLabelsDeps; declare canvas:HTMLCanvasElement; declare pen:CanvasRenderingContext2D;
+  declare on:boolean; declare grid:BuildingGrid; declare candidates:Candidate[]; declare dirty:boolean; declare timer:ReturnType<typeof setTimeout> | 0;
+  declare lastM:number[] | null; declare placedAt:number; declare placed:Shown[]; declare alpha:Map<string, number>; declare fading:boolean; declare frameAt:number;
+  declare leaving:Map<string, Shown>; declare measures:Map<string, { lines:string[]; width:number }>; declare icons:Map<string, HTMLCanvasElement | null>; declare shown:boolean; declare stat:RoofLabelStats; declare lookKey:string;
+  constructor(deps:RoofLabelsDeps) {
+    this.deps = deps; this.on = false; this.grid = new BuildingGrid(1); this.candidates = []; this.dirty = false; this.timer = 0;
+    this.lastM = null; this.placedAt = 0; this.placed = []; this.alpha = new Map(); this.fading = false; this.frameAt = 0;
+    this.leaving = new Map(); this.measures = new Map(); this.icons = new Map(); this.shown = false; this.lookKey = '';
+    this.stat = { on: false, candidates: 0, buildings: 0, onScreen: 0, hidden: 0, placed: 0, collectMs: 0, placeMs: 0 };
+    this.canvas = document.createElement('canvas'); this.canvas.className = 'roof-labels';
+    this.canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;visibility:hidden';
+    deps.before.before(this.canvas); this.pen = this.canvas.getContext('2d')!;
+    const soon = () => { if (this.on && !this.timer) this.timer = setTimeout(() => { this.timer = 0; this.collect() }, 150) };
+    deps.map.on('moveend', () => { if (!this.on) return; this.dirty = true; deps.map.triggerRepaint(); soon() });   // 멈춘 자리에서 가림 · 겹침을 바로 다시
+    deps.map.on('sourcedata', event => { if (event.isSourceLoaded && ['bld', 'ofm', 'bm-bld-name', 'bm-poi-latin'].includes(event.sourceId)) soon() });
+  }
+  stats():RoofLabelStats { return { ...this.stat, on: this.on, placed: this.placed.length } }
+  // 켬 · 끔(본체 syncCity — 심시티 국토부 건물일 때만): 켜면 지도 이름표 세 층을 숨기고 끄면 되돌린다
+  set(on:boolean):void {
+    if (on === this.on) { if (on) { this.hideLayers(); this.dirty = true; this.deps.map.triggerRepaint() } return }   // (테마가 바뀌었을 수 있다 — 색을 다시 읽어 그린다)
+    this.on = on;
+    for (const id of Object.values(LAYERS)) if (this.deps.map.getLayer(id)) this.deps.map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
+    if (on) this.collect(); else { this.dropKeep(); this.candidates = []; this.placed = []; this.alpha.clear(); this.leaving.clear(); this.lastM = null; this.grid = new BuildingGrid(1); this.show(false) }
+    this.deps.map.triggerRepaint();
+  }
+  hideLayers():void {   // 바탕 지도를 다시 그리면(테마 · 언어) 층이 새로 생긴다
+    const map = this.deps.map;
+    for (const kind of Object.keys(LAYERS) as LabelKind[]) {
+      const id = LAYERS[kind], layer = map.getLayer(id);
+      if (!layer) continue;
+      if (map.getLayoutProperty(id, 'visibility') !== 'none') map.setLayoutProperty(id, 'visibility', 'none');
+      // 숨긴 층만 쓰던 소스(bm-bld-name · bm-poi-latin)는 보이는 층이 없으면 타일을 안 받아 querySourceFeatures 가 비었다 — 같은 소스 · 필터의 보이지 않는 원 층으로 받게 둔다
+      const keep = KEEP + kind, sourceLayer = (layer as { sourceLayer?:string }).sourceLayer, filter = map.getFilter(id) as FilterSpecification | undefined;
+      if (!map.getLayer(keep)) map.addLayer({ id: keep, type: 'circle', source: layer.source, ...(sourceLayer ? { 'source-layer': sourceLayer } : {}), minzoom: layer.minzoom, ...(filter ? { filter } : {}), paint: { 'circle-opacity': 0, 'circle-stroke-opacity': 0 } });
+    }
+  }
+  dropKeep():void { for (const kind of Object.keys(LAYERS)) if (this.deps.map.getLayer(KEEP + kind)) this.deps.map.removeLayer(KEEP + kind) }
+  show(on:boolean):void { if (on !== this.shown) { this.shown = on; this.canvas.style.visibility = on ? '' : 'hidden' } }
+  // 화면 근처 건물 → 격자, 세 층 자료 → 후보(지도가 멈추거나 타일이 오면)
+  collect():void {
+    if (!this.on) return;
+    this.hideLayers();
+    const t0 = performance.now(), map = this.deps.map, zoom = map.getZoom(), bounds = map.getBounds();
+    const padLng = (bounds.getEast() - bounds.getWest()) / 2, padLat = (bounds.getNorth() - bounds.getSouth()) / 2;
+    const west = mercX(bounds.getWest() - padLng), east = mercX(bounds.getEast() + padLng), north = mercY(bounds.getNorth() + padLat), south = mercY(bounds.getSouth() - padLat);
+    const mpu = mercPerMeter(map.getCenter().lat), { minH, missingH } = this.deps.heights(), low = this.deps.lowRise();
+    const grid = new BuildingGrid(24 * mpu);
+    for (const feature of map.querySourceFeatures('bld', { sourceLayer: 'building' })) {
+      const geometry = feature.geometry;
+      const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+      const raw = buildingHeightM(feature.properties), h = Math.max(minH, Number.isFinite(raw) ? raw : missingH);
+      for (const polygon of polygons) {
+        const outer = polygon[0];
+        if (!outer || outer.length < 3) continue;
+        const ring = new Float64Array(outer.length * 2);
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        outer.forEach((point, index) => {
+          const x = mercX(point[0]!), y = mercY(point[1]!); ring[index * 2] = x; ring[index * 2 + 1] = y;
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        });
+        if (x1 < west || x0 > east || y1 < north || y0 > south) continue;
+        grid.add({ ring, x0, y0, x1, y1, h, low: !!low && h < low.maxHeightM });
+      }
+    }
+    const candidates:Candidate[] = [], seen = new Set<string>();
+    for (const kind of ['poi', 'shop', 'bld'] as LabelKind[]) {
+      const layer = map.getLayer(LAYERS[kind]);
+      if (!layer || zoom < layer.minzoom) continue;
+      const filter = map.getFilter(LAYERS[kind]) as FilterSpecification | undefined;
+      const sourceLayer = (layer as { sourceLayer?:string }).sourceLayer;
+      for (const feature of map.querySourceFeatures(layer.source, { ...(sourceLayer ? { sourceLayer } : {}), ...(filter ? { filter } : {}) })) {
+        if (feature.geometry.type !== 'Point') continue;
+        const [lng, lat] = feature.geometry.coordinates as [number, number], x = mercX(lng), y = mercY(lat);
+        if (x < west || x > east || y < north || y > south) continue;
+        const props = feature.properties, text = kind === 'bld' ? (typeof props.label === 'string' ? props.label : null) : this.deps.poiText(props);
+        if (!text) continue;
+        const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;   // 타일 경계에서 겹쳐 오는 같은 점은 하나만
+        if (seen.has(id)) continue; seen.add(id);
+        candidates.push({ kind, id, x, y, text, rank: Number(props.rank) || 0, icon: kind === 'shop' ? this.deps.poiKind(props.class) : null });
+      }
+    }
+    this.grid = grid; this.candidates = candidates; this.dirty = true;
+    this.stat.candidates = candidates.length; this.stat.buildings = grid.count; this.stat.collectMs = Math.round((performance.now() - t0) * 10) / 10;
+    map.triggerRepaint();
+  }
+  // 지금 높이 배율: 자라기 × (폰) 먼 곳 가라앉기 × (저층) 늦게 보이기 — 도시 건물 그리기와 같은 셈(city/buildings.mts draw · zoom_gate)
+  scaleNow(zoom:number):HeightScale {
+    const map = this.deps.map, grow = cityGrow(this.deps.phone, zoom), low = this.deps.lowRise(), lowK = low ? smoothstep(low.zoom[0], low.zoom[1], zoom) : 1;
+    const centre = map.getCenter(), cx = mercX(centre.lng), cy = mercY(centre.lat), mpu = mercPerMeter(centre.lat), phone = this.deps.phone;
+    return footprint => grow * (footprint.low ? lowK : 1) * (phone ? cityFarFade(Math.hypot((footprint.x0 + footprint.x1) / 2 - cx, (footprint.y0 + footprint.y1) / 2 - cy) / mpu, zoom) : 1);
+  }
+  look(kind:LabelKind):Look {
+    const map = this.deps.map, id = LAYERS[kind];
+    const color = map.getPaintProperty(id, 'text-color'), halo = map.getPaintProperty(id, 'text-halo-color'), width = map.getPaintProperty(id, 'text-halo-width'), opacity = map.getPaintProperty(id, 'text-opacity');
+    return { color: typeof color === 'string' ? color : '#8a7f6d', halo: typeof halo === 'string' ? halo : 'rgba(255,255,255,.9)', haloWidth: typeof width === 'number' ? width : 1.4, opacity: typeof opacity === 'number' ? opacity : 1 };
+  }
+  textSize(kind:LabelKind, zoom:number):number { return kind === 'bld' ? 9 + 1.5 * Math.max(0, Math.min(1, (zoom - 17) / 2)) : 11 }   // 지도 층과 같은 크기(건물 17→9, 19→10.5)
+  measure(text:string, size:number, kind:LabelKind):{ lines:string[]; width:number } {
+    const key = `${size}|${kind}|${text}`;
+    let found = this.measures.get(key);
+    if (!found) {
+      if (this.measures.size > 3000) this.measures.clear();
+      this.pen.font = `${size}px ${FONT}`;
+      const lines = wrapText(text, (kind === 'shop' ? 8 : 7) * size, part => this.pen.measureText(part).width);
+      found = { lines, width: Math.max(...lines.map(line => this.pen.measureText(line).width)) };
+      this.measures.set(key, found);
+    }
+    return found;
+  }
+  icon(kind:string):HTMLCanvasElement | null {
+    if (this.icons.has(kind)) return this.icons.get(kind)!;
+    const image = this.deps.map.getImage(`poi-${kind}`);
+    let canvas:HTMLCanvasElement | null = null;
+    if (image) {
+      const { width, height, data } = image.data;
+      canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+      canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
+    }
+    this.icons.set(kind, canvas);
+    return canvas;
+  }
+  // 매 프레임(열차 캔버스 그리기 끝 — 역 팻말 그리기 바로 앞). avoid: 역 팻말 상자(CSS px)
+  draw(M:ArrayLike<number>, avoid:() => Box[]):void {
+    if (!this.on) return;
+    const map = this.deps.map, view = map.getCanvas(), W = view.clientWidth, H = view.clientHeight, now = performance.now();
+    const moved = !this.lastM || this.lastM.some((value, index) => value !== M[index]);
+    const looks = new Map((Object.keys(LAYERS) as LabelKind[]).map(kind => [kind, this.look(kind)])), lookKey = JSON.stringify([...looks.values()]);
+    const restyled = lookKey !== this.lookKey; this.lookKey = lookKey;   // 색 · 투명도(길찾기 흐리게 · 테마)가 바뀌었으면 카메라가 그대로여도 다시 그린다
+    if (!moved && !this.dirty && !this.fading && !restyled) return;   // 카메라 · 자료 · 페이드 · 모양이 그대로면 지난 그림 그대로
+    const zoom = map.getZoom(), pr = Math.min(globalThis.devicePixelRatio || 1, this.deps.phone ? 2 : 3), CW = Math.round(W * pr), CH = Math.round(H * pr);
+    if (this.canvas.width !== CW || this.canvas.height !== CH) { this.canvas.width = CW; this.canvas.height = CH }
+    this.canvas.style.width = view.style.width; this.canvas.style.height = view.style.height;
+    const scale = this.scaleNow(zoom), centre = map.getCenter(), mpu = mercPerMeter(centre.lat);
+    const project = (candidate:Candidate):{ sx:number; sy:number; zM:number } | null => {
+      const roof = this.grid.roofAt(candidate.x, candidate.y, scale), zM = (roof ? roof.h * scale(roof) : 0) + LIFT_M, z = zM * mpu, { x, y } = candidate;
+      const cx = M[0]! * x + M[4]! * y + M[8]! * z + M[12]!, cy = M[1]! * x + M[5]! * y + M[9]! * z + M[13]!, cw = M[3]! * x + M[7]! * y + M[11]! * z + M[15]!;
+      if (!(cw > 0)) return null;
+      return { sx: (cx / cw * .5 + .5) * W, sy: (.5 - cy / cw * .5) * H, zM };
+    };
+    // 가림 · 겹침: 자료가 새로 왔거나, 움직이는 동안 PLACE_MS 마다 · 멈추면 바로
+    if (this.dirty || (moved && now - this.placedAt > PLACE_MS)) {
+      const t0 = performance.now(), eye = map.painter.transform, camera = eye.getCameraLngLat(), camX = mercX(camera.lng), camY = mercY(camera.lat), camZ = eye.getCameraAltitude();   // 지금 그린 카메라(열차 층 투영과 같은 것)
+      const shownBefore = new Set(this.placed.map(item => item.c.id)), order = [...this.candidates].sort(labelOrder(shownBefore)), items:Shown[] = [];
+      let onScreen = 0, hidden = 0;
+      for (const candidate of order) {
+        const layer = map.getLayer(LAYERS[candidate.kind]);
+        if (!layer || zoom < layer.minzoom) continue;
+        const at = project(candidate);
+        if (!at || at.sx < -40 || at.sx > W + 40 || at.sy < -40 || at.sy > H + 40) continue;
+        onScreen++;
+        if (this.grid.blocked(candidate.x, candidate.y, at.zM, camX, camY, camZ, mpu, scale)) { hidden++; continue }
+        items.push(this.layout(candidate, at.sx, at.sy, zoom));
+      }
+      this.placed = placeBoxes(items.map(item => item.box), avoid()).map(index => items[index]!);
+      this.placedAt = now; this.dirty = false;
+      this.stat.onScreen = onScreen; this.stat.hidden = hidden; this.stat.placeMs = Math.round((performance.now() - t0) * 10) / 10;
+    } else {
+      // 사이 프레임: 잡은 이름표만 지금 카메라로 다시 투영(자리 · 상자는 따라 옮긴다)
+      this.placed = this.placed.flatMap(item => { const at = project(item.c); return at ? [this.layout(item.c, at.sx, at.sy, zoom)] : [] });
+    }
+    this.lastM = Array.from(M);
+    // 페이드: 잡힌 것은 1 로, 빠진 것은 0 으로(빠지는 동안도 지금 카메라로 따라 옮긴다)
+    const dt = this.frameAt ? Math.min(100, now - this.frameAt) : FADE_MS, step = dt / FADE_MS, live = new Map(this.placed.map(item => [item.c.id, item]));
+    this.frameAt = now; this.fading = false;
+    const drawn:[Shown, number][] = [];
+    for (const item of this.placed) if (!this.alpha.has(item.c.id)) this.alpha.set(item.c.id, 0);
+    for (const [id, value] of this.alpha) {
+      const target = live.has(id) ? 1 : 0, next = target ? Math.min(1, value + step) : Math.max(0, value - step);
+      let item = live.get(id);
+      if (!item) { const old = this.leaving.get(id), at = old && project(old.c); item = at ? this.layout(old.c, at.sx, at.sy, zoom) : undefined }
+      if (!item || (next <= 0 && !target)) { this.alpha.delete(id); this.leaving.delete(id); continue }
+      this.alpha.set(id, next); this.leaving.set(id, item); if (next !== target) this.fading = true;
+      drawn.push([item, next]);
+    }
+    const pen = this.pen;
+    pen.setTransform(1, 0, 0, 1, 0, 0); pen.clearRect(0, 0, CW, CH);
+    this.show(drawn.length > 0);
+    if (!drawn.length) return;
+    pen.setTransform(pr, 0, 0, pr, 0, 0); pen.textAlign = 'center'; pen.textBaseline = 'top'; pen.lineJoin = 'round';
+    drawn.sort((one, two) => one[0].sy - two[0].sy);   // 먼 것(화면 위)부터
+    for (const [item, value] of drawn) {
+      const look = looks.get(item.c.kind)!;
+      pen.globalAlpha = value * look.opacity;
+      if (item.c.icon) { const icon = this.icon(item.c.icon); if (icon) pen.drawImage(icon, item.sx - 8, item.sy - 8, 16, 16) }
+      pen.font = `${item.size}px ${FONT}`; pen.lineWidth = look.haloWidth * 2; pen.strokeStyle = look.halo; pen.fillStyle = look.color;
+      const lineH = item.size * 1.2, top = this.textTop(item.c.kind, item.sy, item.size, item.lines.length);
+      item.lines.forEach((line, index) => { pen.strokeText(line, item.sx, top + index * lineH); pen.fillText(line, item.sx, top + index * lineH) });
+    }
+    pen.globalAlpha = 1;
+    if (this.fading) map.triggerRepaint();
+  }
+  // 글 첫 줄 위 끝: 건물은 점에 가운데, 가게는 아이콘 밑(.75em), 큰 곳은 점 밑(.3em) — 지도 층 text-anchor · text-offset 그대로
+  textTop(kind:LabelKind, sy:number, size:number, lines:number):number {
+    if (kind === 'bld') return sy - lines * size * 1.2 / 2;
+    return sy + (kind === 'shop' ? .75 : .3) * size;
+  }
+  layout(candidate:Candidate, sx:number, sy:number, zoom:number):Shown {
+    const size = this.textSize(candidate.kind, zoom), { lines, width } = this.measure(candidate.text, size, candidate.kind), pad = PAD[candidate.kind];
+    const top = this.textTop(candidate.kind, sy, size, lines.length), bottom = top + lines.length * size * 1.2;
+    const box = { left: sx - width / 2 - pad, right: sx + width / 2 + pad, top: Math.min(top, candidate.icon ? sy - 8 : top) - pad, bottom: bottom + pad };
+    if (candidate.icon) { box.left = Math.min(box.left, sx - 8 - pad); box.right = Math.max(box.right, sx + 8 + pad) }
+    return { c: candidate, sx, sy, size, lines, width, box };
+  }
+}
