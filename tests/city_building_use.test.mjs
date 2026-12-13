@@ -110,7 +110,7 @@ test('publicSignName: 공공 시설 이름을 간판 글자로 줄인다', () =>
   assert.equal(publicSignName('우체국앞빌딩'), null, '시설 낱말로 끝나야 시설');
   assert.equal(publicSignName('우체국 앞 상가'), null);
   // 첫 낱말이 경찰서 · 소방서여도 뒤가 부속시설일 때만 그 기관(주변 상가는 아님)
-  for (const [name, want] of [['서울중랑경찰서 중랑교통정보센터', '서울중랑경찰서'], ['관악소방서 민원실', '관악소방서'], ['서울중랑경찰서 앞 상가', null], ['관악소방서 옆 빌딩', null], ['서울중랑경찰서 맞은편 약국', null]]) assert.equal(publicSignName(name), want, name);
+  for (const [name, want] of [['서울중랑경찰서 중랑교통정보센터', '서울중랑경찰서'], ['관악소방서 민원실', '관악소방서'], ['서울중랑경찰서 앞 상가', null], ['서울중랑경찰서 앞 카센터', null], ['서울중랑경찰서 민원센터', '서울중랑경찰서'], ['관악소방서 옆 빌딩', null], ['서울중랑경찰서 맞은편 약국', null]]) assert.equal(publicSignName(name), want, name);
   assert.equal(publicSignName('서울동대문경찰서 이문지구대 청사(본관)'), '이문지구대', '청사 · (본관) 은 떼고 마지막 시설 낱말');
   assert.equal(publicSignName('당곡 1 어린이집'), '당곡 1 어린이집', '앞이 한 글자면 하나 더 붙인다');
   assert.equal(publicSignName('행운동 구립어린이집'), '행운동 구립어린이집', '구립어린이집 뿐이면 동 이름을 붙인다');
