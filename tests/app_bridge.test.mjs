@@ -536,6 +536,23 @@ test('다리 타고 가기 지금 자리: rideLeg 는 바뀔 때만 · 처음부
   assert.deepEqual(fresh.map(message => message.type), ['ready'], '타고 간 적 없으면 끝도 안 보낸다');
 });
 
+test('다리 버스 정류장 이름: rideBusStops 는 legs 차례 그대로 · 바뀔 때만 · ready 전 값은 ready 뒤에 · null 은 안 보내고 잊는다', () => {
+  const sent = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.rideBusStops([null, null]);
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  assert.deepEqual(sent.slice(1), [{type: 'rideBusStops', stops: [null, null]}], 'ready 전에 기다리던 값을 ready 바로 뒤에');
+  sent.length = 0;
+  const stops = [null, ['묵동구길', '먹골역']];
+  bridge.rideBusStops([null, null]);
+  bridge.rideBusStops(stops); bridge.rideBusStops([null, [...stops[1]]]);
+  assert.deepEqual(sent, [{type: 'rideBusStops', stops}], '같은 값이면 다시 안 보낸다');
+  bridge.rideBusStops(null);
+  assert.equal(sent.length, 1, 'null(끝)은 보내지 않는다');
+  bridge.rideBusStops(stops);
+  assert.deepEqual(sent.slice(1), [{type: 'rideBusStops', stops}], '끝난 뒤 같은 길로 다시 타면 다시 보낸다');
+});
+
 test('다리 개발자 타고 가기 기록: rideLogDeveloper · rideLogSent 칸 검사', () => {
   assert.deepEqual(parseAppMessage({type: 'rideLogDeveloper', on: true}, facts), {ok: true, command: {type: 'rideLogDeveloper', on: true}});
   assert.deepEqual(parseAppMessage({type: 'rideLogSent', id: 'ride-log-1', status: 0}, facts), {ok: true, command: {type: 'rideLogSent', id: 'ride-log-1', status: 0}});

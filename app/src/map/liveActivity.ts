@@ -11,6 +11,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { AppState } from 'react-native';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
+import { shareBusStops } from '../../../web/lib/ride-share-send.mts';
 import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS } from '../i18n/t';
 import type { RideLeg, RoutePlan } from './bridge';
@@ -54,7 +55,8 @@ const DISMISS_AFTER_S = 5 * 60;
 // 같은 자리를 다시 맡기는 간격 — 서버가 붙드는 3분(HOLD_FOR) 안에 두 번 놓쳐도 이어지게
 const HOLD_EVERY_MS = MINUTE_MS;
 // 서버가 plan.legs 에서 읽는 칸(services/ride_activity.py parse_legs) — 그림 자리(path 등)는 보내지 않는다(본문 256 KB 상한)
-const LEG_KEYS = ['type', 'seconds', 'label', 'departs', 'arrives', 'wait', 'from', 'to', 'stations', 'line', 'trainNo', 'route', 'toward'] as const;
+// color: 버스 구간 색(#rrggbb — 받는 공유 화면이 버스 줄을 칠한다 · 2026-12-13 syung-be 계약 변경)
+const LEG_KEYS = ['type', 'seconds', 'label', 'departs', 'arrives', 'wait', 'from', 'to', 'stations', 'line', 'trainNo', 'route', 'toward', 'color'] as const;
 
 // "HH:MM"(서울 시각)을 지금에서 가장 가까운 그 시각으로(자정을 넘는 길 · 늦어진 도착도 ±12시간 안에서 맞춘다)
 export function arrivalTime(clock: string, now: number): number | null {
@@ -75,9 +77,27 @@ function planArrival(plan: RoutePlan, now: number): number | null {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// 서버에 맡길 경로 — 서버가 읽는 칸만 추린다
+// 지금 타고 가는 길의 버스 정류장 이름(다리 rideBusStops — legs 와 같은 차례 · 모르면 null). 타고 가기를 시작 · 이어 가기 · 끝낼 때 비운다(앱 index.tsx)
+let busStops: readonly (readonly string[] | null)[] | null = null;
+export function setRideBusStops(stops: readonly (readonly string[] | null)[] | null) { busStops = stops; }
+// 바뀌었나 보기용(같은 배열이면 같은 값) — 공유가 추린 길을 다시 만들지 정할 때(rideShare)
+export const rideBusStops = () => busStops;
+
+// 서버에 맡길 경로 — 서버가 읽는 칸만 추린다. 버스 구간에는 정류장 이름(stations — 탄 정류장 → 내릴 정류장)을 서버 모양(2~300개 · 100자 · 앞뒤 빈칸 뗌)에 맞을 때만 싣는다
+//  (틀리면 요청 전체가 400 이라 안 맞으면 칸 없이 — 옛 모양 그대로). 정류장 목록이 이 길과 길이가 다르면(다른 길의 늦은 알림) 쓰지 않는다
+//  버스 구간은 stations 를 그대로 옮기지 않는다 — 길에 이미 있는 목록 → 다리 목록 차례로 맞는 첫 것만(빈 목록 [] 이 남아 400 나던 것 · PR #343 리뷰)
 export function planForServer(plan: RoutePlan): { legs: Record<string, unknown>[]; arrives?: string } {
-  const legs = plan.legs.filter(isRecord).map((leg) => Object.fromEntries(LEG_KEYS.filter((key) => key in leg).map((key) => [key, leg[key]])));
+  const stops = busStops && busStops.length === plan.legs.length ? busStops : null;
+  const legs = plan.legs.flatMap((leg, index) => {
+    if (!isRecord(leg)) return [];
+    const bus = leg.type === 'bus';
+    const kept: Record<string, unknown> = Object.fromEntries(LEG_KEYS.filter((key) => key in leg && !(bus && key === 'stations')).map((key) => [key, leg[key]]));
+    if (!bus) return [kept];
+    // 글 아닌 것은 shareBusStops 가 걸러 낸다
+    const own = Array.isArray(leg.stations) ? shareBusStops(leg.stations as readonly string[]) : null;
+    const stations = own ?? shareBusStops(stops?.[index] ?? null);
+    return [stations ? { ...kept, stations } : kept];
+  });
   return typeof plan.arrives === 'string' ? { legs, arrives: plan.arrives } : { legs };
 }
 

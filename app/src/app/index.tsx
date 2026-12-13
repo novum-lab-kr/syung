@@ -16,11 +16,11 @@ import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
-import { endRideActivity, followRideCard, forgetServerArrival, onServerArrival, resumeRideActivity, rideCardArrived, serverArrivalRefused } from '../map/liveActivity';
+import { endRideActivity, followRideCard, forgetServerArrival, onServerArrival, resumeRideActivity, rideCardArrived, serverArrivalRefused, setRideBusStops } from '../map/liveActivity';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
 import { setRideBackground } from '../map/rideBackground';
 import { followWebLeg, setLockRide } from '../map/rideLock';
-import { rideShareBegin, rideShareCard, rideShareEnded } from '../map/rideShare';
+import { rideShareBegin, rideShareCard, rideShareEnded, rideShareFollow } from '../map/rideShare';
 import { BusSheet } from '../sheets/BusSheet';
 import { EventListSheet, type EventListState } from '../sheets/EventListSheet';
 import { EventModal } from '../sheets/EventModal';
@@ -178,7 +178,7 @@ export default function MapScreen() {
         // 웹이 타고 가기를 이어 가면 경로는 웹이 이미 그렸다 — showRoute · clearRoute(타고 가기를 끈다) · rideBegin(처음 단계부터 다시)을 보내지 않고
         // 그 경로를 그린 경로로 삼는다. 카드는 뒤이어 rideCard 로 온다
         // 잠금 화면을 서버가 이미 도착으로 끝냈으면 rideArrived 로 알린다(onServerArrival)
-        if (message.ride && !dropRideOnReady.current) { previewed.current = null; shownPlan.current = message.ride.plan; rideTo.current = message.ride.to; resumeRideActivity(message.ride.to); break; }
+        if (message.ride && !dropRideOnReady.current) { previewed.current = null; shownPlan.current = message.ride.plan; rideTo.current = message.ride.to; setRideBusStops(null); resumeRideActivity(message.ride.to); break; }
         endRideActivity();   // 이어 갈 타고 가기가 없다 — 잠금 화면에 남은 것을 치운다
         rideShareEnded(false);   // 위치 공유도(공유 중이었으면 서버에서 끈다)
         // 로그아웃 뒤 다시 뜬 지도: 웹이 이어 간 타고 가기를 끝내(웹 이어 가기 저장도 지운다) 그 경로까지 지운다
@@ -207,6 +207,7 @@ export default function MapScreen() {
         if (!message.view && lastRideCard.current && selectedNow.current?.kind !== 'journey') { setJourney(null); shownPlan.current = null; map.current?.send({ type: 'clearRoute' }); }
         // 위치 공유(app/src/map/rideShare — 웹과 같은 동작): 타는 동안 길 · 목적지를 넘기고, 끝나면 끈다(도착 카드 뒤의 끝이면 끄지 않는다 — 받는 쪽 「도착했어요」)
         rideShareCard(message.view, lastRideCard.current, shownPlan.current, rideTo.current);
+        if (!message.view) setRideBusStops(null);   // 끝 — 다음 길에 옛 정류장 이름을 싣지 않게
         lastRideCard.current = message.view;
         followRideCard(message.view, shownPlan.current, rideTo.current);
         // 도착은 숨은 채 도착한 카드(arrival 없이 done:true)까지 — 그래야 잠금 중 판정이 공유 · 잠금 화면 붙들기를 풀어 서버가 도착으로 넘긴다(2026-12-10 노원)
@@ -216,7 +217,12 @@ export default function MapScreen() {
         if (message.view) setSelected(null); else { setRideSky(null); setRideHeight(0); setRideEnding(false); }
         break;
       case 'rideSky': setRideSky({ at: message.at, talk: message.talk }); break;
-      case 'rideLeg': followWebLeg(message.now); break;   // 잠금 화면 · 공유 · 잠금 중 판정(뒤에서 온 것은 앞에 올 때)
+      case 'rideLeg': followWebLeg(message.now); break;
+      // 버스 정류장 이름(공유 · 잠금 화면 맡김의 버스 구간 stations): 적어 두고, 타는 중이면 공유에 바로 한 번 다시 넘긴다(잠금 화면은 다음 맡기기 때 실린다)
+      case 'rideBusStops':
+        setRideBusStops(message.stops);
+        if (lastRideCard.current) rideShareFollow(shownPlan.current, rideTo.current);
+        break;   // 잠금 화면 · 공유 · 잠금 중 판정(뒤에서 온 것은 앞에 올 때)
       // 개발자 타고 가기 기록 묶음: 앱이 Bearer 로 보내고 상태만 돌려준다. 그사이 지도가 다시 떴으면 답하지 않는다(웹 기록기는 30초 뒤 끊김으로 보고 다시 보낸다)
       case 'rideLogSend': {
         const { id, events } = message;
@@ -273,7 +279,7 @@ export default function MapScreen() {
   // 길찾기 시트를 닫으면(✕ · 손잡이 내려 끌기 · 안드로이드 뒤로) 길찾기 끝 — 고른 길과 지도 경로를 지운다(2026-12-04 사용자 · 아래 막대 없앰).
   // 「이 길로 출발」은 시트만 닫아(setSelected(null)) 타고 가는 동안 경로를 둔다(타고 가기가 끝나면 rideCard 가 지운다)
   const closeJourney = useCallback(() => { dropJourney(); setSelected(null); }, [dropJourney]);
-  const beginRide = useCallback((to: string, from: string, sharedFrom: string | null) => { rideTo.current = to; forgetServerArrival(); rideShareBegin(sharedFrom); send(rideBeginCommand(to, from)); }, [send]);
+  const beginRide = useCallback((to: string, from: string, sharedFrom: string | null) => { rideTo.current = to; forgetServerArrival(); setRideBusStops(null); rideShareBegin(sharedFrom); send(rideBeginCommand(to, from)); }, [send]);
   // 잠금 화면 Live Activity 를 서버가 뒤에서 「슝 도착!」으로 끝냈다(앱이 앞에 올 때 · 지도가 이어 가기로 다시 뜰 때 안다) — 지도 타고 가기도 도착으로(2026-12-04 사용자 결정 B).
   // 지도가 아직 안 떴으면 이 글은 사라지지만 ready.ride 때 resumeRideActivity 가 다시 알린다
   useEffect(() => onServerArrival(() => map.current?.send({ type: 'rideArrived' })), []);

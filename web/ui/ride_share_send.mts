@@ -12,7 +12,7 @@
 //  - 서버가 끝냈으면(PUT 404 · 만료) 조용히 꺼짐 · 카드에서 타고 가기를 끝내면 DELETE · 도착이면 지우지 않는다(받는 쪽이 「도착했어요」를 30분 본다)
 import { tr } from '../i18n/index.mts';
 import type { RideLegState } from '../lib/ride-along.mts';
-import { readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_HOLD_EVERY_MS, SHARE_SAVE_KEY, shareBody, shareErrorText, shareRoute, shareSpotKey, SHARE_COPY_BY_HAND, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_TEXT, type ShareBody, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
+import { readShareMade, readShareMine, readShareSaved, sameRideShare, SHARE_HOLD_EVERY_MS, SHARE_SAVE_KEY, shareBody, shareErrorText, shareRoute, shareSpotKey, SHARE_COPY_BY_HAND, withBusStops, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_TEXT, type ShareBody, type ShareMade, type ShareRide, type ShareRoute, type ShareSaved } from '../lib/ride-share-send.mts';
 
 export type ShareStage = 'off' | 'ask' | 'making' | 'on';
 // open: 창(확인 · 공유 중)이 떠 있나 · note: 창 안 안내 한 줄 · url: 들고 있는 링크(공유 중이 아니면 null)
@@ -26,12 +26,13 @@ export interface RideShareDeps {
   askLogin:(message:string) => void;   // 로그인 팝업(user/account askLogin — 받기 전이면 받고 연다)
   share?:(data:{ title:string; text:string; url:string }) => Promise<void>;   // navigator.share(없으면 복사)
   copy?:(text:string) => Promise<void>;   // navigator.clipboard.writeText
+  busStops?:(leg:unknown) => readonly string[] | null;   // 버스 구간의 정류장 이름(본체 — 버스 층 journeyStops · 자료를 아직 못 받았으면 null)
 }
 const CHANGE = { 'X-Requested-With': 'syung', 'Content-Type': 'application/json' };   // 서버가 바꾸는 요청에서 확인하는 머리말
 const API = './api/ride/share';
 const ARRIVAL_RETRY_MS = [5_000, 15_000, 30_000, 60_000, 60_000, 60_000];   // 도착 PUT 이 잠깐 실패하면 다시 보낼 간격(약 4분 — 그 뒤는 서버가 시각으로 끝낸다)
 
-export function createRideShareSend({ fetch: request, store, askLogin, share, copy }:RideShareDeps) {
+export function createRideShareSend({ fetch: request, store, askLogin, share, copy, busStops = () => null }:RideShareDeps) {
   let state:ShareState = { shown: false, stage: 'off', open: false, note: null, url: null, expiresAt: null, route: null, login: false };
   const listeners = new Set<(next:ShareState) => void>();
   const set = (patch:Partial<ShareState>) => { state = { ...state, ...patch }; for (const listener of listeners) listener(state); };
@@ -55,6 +56,16 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   let queue:Promise<unknown> = Promise.resolve();
   let attempt = 0;   // 공유 만들기 누름 번호(늦게 끝난 옛 누름이 새 누름의 상태를 바꾸지 않게)
   let reopen = false;   // 로그인하고 돌아옴(back) — 단추가 보이게 되면 묻는 표를 다시 연다
+  // 버스 정류장 이름을 실은 길(lib withBusStops) — 같은 길(배열)이면 실은 배열도 그대로 둔다(같은 배열 = 같은 길이라 PUT 을 다시 보내지 않는다).
+  //  이름이 빠진 버스 구간만 부를 때마다 다시 채운다 — 버스 자료가 늦게 와 이름이 새로 잡히면 그때 한 번 새 배열(PUT 한 번 · 일부만 채워졌어도 나머지를 다음에)
+  //  ride() 뿐 아니라 보내기 직전(sync · start)에도 부른다(리뷰 p2eh — 이어 가기 기록이 다음 단계까지 안 바뀌면 그동안 빠진 채 나갔다)
+  let stopsFor:readonly unknown[] | null = null, stopsLegs:readonly unknown[] = [];
+  const withStops = (next:ShareRide):ShareRide => {
+    const legs = next.plan.legs;
+    if (legs !== stopsFor && legs !== stopsLegs) { stopsFor = legs; stopsLegs = legs; }
+    stopsLegs = withBusStops(stopsLegs, busStops);
+    return stopsLegs === legs ? next : { ...next, plan: { ...next.plan, legs: stopsLegs } };
+  };
 
   const save = (saved:ShareSaved | null) => {
     try { if (saved) store?.setItem(SHARE_SAVE_KEY, JSON.stringify(saved)); else store?.removeItem(SHARE_SAVE_KEY); } catch { /* 못 쓰는 저장소면 이 탭에서만 */ }
@@ -130,6 +141,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
   async function sync(remind = false) {
     if (state.stage !== 'on' || !ride || !spot || arrival) return;   // 도착을 알렸으면 더 안 보낸다(sendArrival 몫)
     if (!holdOn && release === 'sent') return;
+    ride = withStops(ride);
     const key = shareSpotKey(spot), legs = ride.plan.legs, releasing = !holdOn;
     if (!remind && !releasing && key === sentKey && legs === sentLegs) return;
     if (sending) { if (!remind || sendingHold === releasing) again = true; return; }   // 보내는 중인 PUT 의 hold 가 지금과 다르면 겸할 수 없다 — 끝난 뒤 한 번 더
@@ -150,7 +162,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     // 이어 가기 기록(ui/ride_along remember) — null 은 그만둠 · 도착(공유는 ended 가 정한다)
     ride(next:ShareRide | null) {
       if (next && state.stage === 'on' && next.startedMs !== sharedStartedMs) { drop(); turnOff(); set({ open: false }); }   // 같은 탭에서 새 타고 가기로 바뀜
-      ride = next;
+      ride = next && withStops(next);
       if (next && !checked && !checking) void check();
       set({ shown: shownNow(), route: next && shareRoute(next) });
       askAgain();
@@ -217,6 +229,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
     },
     async start() {
       if (state.stage !== 'ask' || !ride || !spot) return;
+      ride = withStops(ride);
       set({ stage: 'making', note: null });
       stopArrival();   // 앞선 공유의 도착 다시 보내기는 여기서 멈춘다(이미 줄에 선 한 번은 이 POST 앞에 나간다 — 같은 회원 PUT 이 새 공유에 닿지 않게)
       const mine = ++attempt, startedMs = ride.startedMs, pressRide = ride, pressSpot = spot;   // 이 누름 · 이 공유를 켠 타고 가기 · 누른 때 길과 자리
@@ -228,6 +241,7 @@ export function createRideShareSend({ fetch: request, store, askLogin, share, co
       // 줄의 한 차례: POST → (끝났거나 바뀌었으면) 만든 공유 정리 DELETE · 아니면 켜기까지 한 번에.
       //  정리는 줄 안에서 바로 — 줄 끝에 붙이면 뒤에 선 새 POST 다음에 나가 그 공유를 끈다
       const turn = queue.then(async () => {
+        if (ride) ride = withStops(ride);
         const postRide = arriving() ? pressRide : ride, postSpot = arriving() ? pressSpot : spot;
         if (gone() || !postRide || !postSpot) { giveUp(); return; }   // 보내지 않는다
         const hold = holdOn, answer = await call('POST', shareBody(postRide, postSpot, hold)), made = answer.status === 201 ? readShareMade(answer.body) : null;

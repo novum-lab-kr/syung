@@ -25,12 +25,12 @@ function fakeLog(developer = true) {
   };
 }
 
-function ride(context, log) {
+function ride(context, log, watch = 'ACTIVE') {
   const views = [];
   let actions = null, onFix = null;
   const rideAlong = createRideAlong({
     map: {getZoom: () => 16, isMoving: () => false, project: () => ({x: 0, y: 0}), getContainer: () => ({clientWidth: 390, clientHeight: 844}), easeTo() {}, jumpTo() {}, on() {}},
-    geolocate: {_watchState: 'ACTIVE', trigger() {}, on: (_type, listener) => { onFix = listener; }},
+    geolocate: {_watchState: watch, trigger() {}, on: (_type, listener) => { onFix = listener; }},
     planner: {plans: []}, trainPose: () => ({dist: 0}), trainLngLat: () => ({lng: 0, lat: 0}), arrivalRank: () => 0, byId: new Map(), animFrame: [],
     drawRideCard: (_host, view, given) => { views.push(view); actions = given; }, look: () => 'sprout', walked() {}, ended() {}, detour() {},
     otherFollow: {active: () => false, stop() {}}, reroute: async () => null, exitsOf: () => [], busStopAt: () => null,
@@ -71,7 +71,8 @@ test('개발자: 정류장까지 걷는 동안은 [탔음] [안 탔음] 이 없�
 test('개발자: 도착하면 done 판정 → 끝 · 도착 카드에는 버튼이 없고 ✕ 에서 다시 끝내지 않는다', context => {
   context.mock.timers.enable({apis: ['setInterval']});
   const log = fakeLog();
-  const {rideAlong, views, actions} = ride(context, log);
+  // 위치 받기 꺼짐(「위치가 없다」 — 켜진 채 첫 위치를 기다리면 시각으로 끝내지 않는다 · 2026-12-13 결정 ①)
+  const {rideAlong, views, actions} = ride(context, log, 'OFF');
   rideAlong.start({arrives: at(-1), legs: [{type: 'walk', metres: 200, minutes: 3}]}, '시청역');
   context.mock.timers.tick(1000);
   assert.equal(views.at(-1).title, '슝 도착!');

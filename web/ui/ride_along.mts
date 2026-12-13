@@ -8,7 +8,7 @@ import { lineName, stationName, tr, withLang } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';
 import type { RideAlertSink } from './ride_alerts.mts';
 import {
-  BAD_FIX_M, BOARD_GIVE_UP_MS, NEAR_HOLD_MS, NEAR_M, OFF_M, RUN_S, STATION_ACCESS_S, catchFromS, ringSwapAhead,
+  BAD_FIX_M, BOARD_GIVE_UP_MS, NEAR_HOLD_MS, NEAR_M, OFF_M, WALK_OFF_M, RUN_S, STATION_ACCESS_S, catchFromS, ringSwapAhead,
   arrivalFits, arrivedEarly, mapArrived, stillComing, ringEnded, ringSuccessor, RING_SWAP_STATION, catchable, rideAlerts, rideList, transferList, arriveOutcome, boardNow, characterOf, leftBehind, nearBoarding, nearestM, pickedArrived, doneParts, doneSub, rideEndSpot, leftStation, legOverByTime, walkOverByTime, measuredPace, metres, onPath, onPathFrom, pickedLeft, offFixes, rideOver, rideAhead, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, shouldReroute, rideSub, rideTalk, stayedFixes, rideTitle, reached, splitPath, stopsLeft, stopsLeftByTime,
   transferS, waitText, waitTitle, boardWalkS, walkLeftM, walkLeftS, walkLengthM, walkPaceRatio, walkSub, walkTitle, rideFixView, rideTrainSpots, boardedPick,
   type LngLat, type RideFixAct, type RideBusLeg, type RideCardView, type RideWhere, type RideLeg, type RideStep, type RideTrainLeg,
@@ -99,6 +99,11 @@ const BUS_ARRIVALS_MS = 30000, BUS_MISS_MS = 30000;
 const TICK_MS = 1000, ARRIVALS_MS = 20000, ARRIVALS_STALE_MS = ARRIVALS_MS * 3, FIX_FRESH_MS = 30000;
 // 화면이 숨은 동안 tick 간격 — 판정 · 알림 예약은 이어 가되 1초마다 돌지 않는다(배터리)
 const HIDDEN_TICK_MS = 5000;
+// 짧게 숨음(shortHide): 이 안이면 숨기 전 · 숨은 동안 위치를 믿는다(2026-12-13 ③ — 운영 숨김 약 10초 · 4분 숨으면 시각으로 끝내는 2026-12-08 결정 A 사이에서 고른 값)
+const SHORT_HIDE_MS = 60000;
+// 타는 중 → 걷기 되돌림(④): 걷는 길 위 같은 자리(오차 안)에 이만큼 머문 위치가 둘 넘게 와야 — 탄 뒤 처음 받은 위치 하나로는 되감지 않는다(선로가 걷는 길과 나란하면 열차 안 위치도 길 위다 · 2026-12-13 리뷰).
+//  움직이는 열차는 30초면 수백 m 가서 같은 자리에 못 남는다
+const WALK_BACK_HOLD_MS = 30000;
 const FOLLOW_ZOOM = 16, RIDE_ZOOM = 15, FOLLOW_EASE = 0.25;
 // 걷기 · 기다리기: 내 위치가 화면(카드 위 칸)의 가장자리 이 몫 안으로 들어왔을 때만 카메라를 옮긴다(위치마다 옮기면 1초에 0.6초씩 지도를 다시 그렸다 — 배터리, 2026-11-25 사용자 추천안 B)
 const EDGE_SHARE = 0.2;
@@ -128,6 +133,10 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     busBoard:{ routeId:string; stopId:string; arsId:string | null; routeName?:string } | null; etas:number[] | null; etasAt:number; car:string | null; missedAt:number; ridden:string | null;
     // busAt: 버스 구간 길(leg.path) 위 지난 자리(m) — 고리 노선에서 앞으로만 찾는다(onPathFrom)
     busAt:number;
+    // busFrom: 이 버스 기다리기에서 버스 길 위로 처음 본 자리(m) · 그 위치의 차례(fixSeq) — 차를 못 봤으면 그 뒤 다른 때 받은 위치가 길을 따라 나아가야 탄 것(한 점은 길 위에 서 있는 것과 못 가른다 · 2026-12-13 리뷰)
+    busFrom:{ at:number; seq:number } | null;
+    // walkBack: 타는 중에 바로 앞 걷는 길 위(탈 곳에서 먼 곳)에서 머물기 시작한 위치 · 받은 때 · 오차 m — 그 자리에 측정 오차 안으로 머문 위치가 WALK_BACK_HOLD_MS 뒤에도 와야 걷기로 되돌린다(rideBackToWalk · 2026-12-13 리뷰)
+    walkBack:{ leg:number; spot:LngLat; t:number; accuracy:number } | null;
     // boardedMs: 지금 탄 구간에 탄 때(내림 준비 알림의 계획 시각 — 0 = 아직)
     boardedMs:number;
     // settled: 지하철을 탄 뒤 탄 역에 남겨졌는지(leftWithoutMe)는 더 볼 것이 없다 — 위치를 덜 정확하게 받아도 된다(gpsMode)
@@ -137,7 +146,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   };
   let ride:Ride | null = null, timer:ReturnType<typeof setInterval> | 0 = 0, arrivalsTimer:ReturnType<typeof setInterval> | 0 = 0, busTimer:ReturnType<typeof setInterval> | 0 = 0;
   // fix.newAt: 좌표가 바뀐 위치를 마지막으로 받은 때 — 지하에서 브라우저가 마지막 위치를 그대로 다시 주면 t 만 늘고 newAt 은 그대로(2026-11-26 사용자 결정 A)
-  let fix:{ spot:LngLat; t:number; newAt:number } | null = null, following = true, turnedOn = false, cam:{ lng:number; lat:number } | null = null, camAt = 0, camKey = '';
+  let fix:{ spot:LngLat; t:number; newAt:number; accuracy:number } | null = null, following = true, turnedOn = false, cam:{ lng:number; lat:number } | null = null, camAt = 0, camKey = '';
 
   const step = () => ride ? ride.steps[ride.at]! : null;
   const legAt = (index:number) => ride?.legs[index];
@@ -145,11 +154,19 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   // 카메라를 옮길 내 위치: 위치를 받는 중이면 마지막 위치(앱 위치 대역은 5 m 움직여야 새로 준다 — 서 있으면 30초가 지나도 그 자리다 · 2026-12-02),
   //  꺼져 있었으면 30초 안의 것만. fixWatch: fix 가 지금 켜진 위치 받기에서 왔나(타고 가기가 켠 위치 받기의 첫 위치 전에는 꺼 두기 전의 옛 위치다)
   let fixWatch = false;
+  // fixSeq: 새 위치(같은 좌표 되풀이 아님)를 받을 때마다 하나씩 — 「다른 때 받은 위치」를 가린다(busMoved)
+  let fixSeq = 0;
   let noLocation = false;   // 이번 타고 가기에서 위치를 못 쓰게 됐다(위치가 다시 오면 풀린다)
   locationRefused(() => { if (!ride || noLocation) return; noLocation = true; draw(); });
   const knownFix = () => fix && fixWatch && geolocate._watchState !== 'OFF' ? fix.spot : freshFix();
-  // 새 위치가 끊긴 것이 「서 있음」인가(걷기를 시각으로 끝내지 않는다 — tick): 화면이 보이고 · 켜진 위치 받기에서 위치를 받았고 · 위치 받기가 꺼지거나 오류가 아니다
-  const standingStill = () => !!fix && fixWatch && !noLocation && !document.hidden && geolocate._watchState !== 'OFF' && !geolocate._watchState.endsWith('ERROR');
+  // 짧게 숨음(2026-12-13 사용자 결정 ③): 화면이 숨은 지 SHORT_HIDE_MS 안 — 숨기 전 서 있던 위치 · 숨은 동안 받은 위치를 보이는 동안처럼 믿는다
+  //  (운영 11:06:33 약 10초 숨은 사이 숨은 tick 하나가 출발지에 서 있는데 걷기 → 버스 → 다음 걷기를 계획 시각으로 한 번에 넘겼다). 오래 숨으면 예전대로 시각(화면 끄고 걸어가 타는 경우 · 2026-12-08 결정 A)
+  const shortHide = () => document.hidden && Date.now() - hiddenAt < SHORT_HIDE_MS;
+  // 새 위치가 끊긴 것이 「서 있음」인가(걷기를 시각으로 끝내지 않는다 — tick): 화면이 보이거나 짧게 숨었고 · 위치 받기가 꺼지거나 오류가 아니다
+  //  위치를 아직 한 번도 못 받았어도(첫 위치를 기다리는 중) 서 있음 — 시각으로 끝내지 않는다(2026-12-13 사용자 결정 ①). 거부 · 꺼짐 · 오류면 시각
+  const standingStill = () => !noLocation && (!document.hidden || shortHide()) && geolocate._watchState !== 'OFF' && !geolocate._watchState.endsWith('ERROR');
+  // 판정에 쓸 내 자리: 서 있음이면 켜진 위치 받기에서 받은 마지막 위치(오래됐어도), 아니면 30초 안 위치(모르면 null) · 오차 m 와 같이
+  const heldFix = ():{ spot:LngLat; accuracy:number } | null => fix && ((standingStill() && fixWatch) || Date.now() - fix.t < FIX_FRESH_MS) ? fix : null;
   // 출발 · 이어 가기 때 옮긴 자리(위치가 아직 없을 때의 걷는 길 처음 — 그 단계 동안만 · repad 가 새 패딩으로 다시 맞춘다)
   let aim:{ at:number; spot:LngLat } | null = null;
   // 내림 판정(2026-11-26 — 중화에서 내렸는데 계속 열차를 따라감): 지금 타는 구간 · 열차마다 따로 센다(구간 · 열차가 바뀌면 처음부터)
@@ -181,17 +198,21 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (event.coords.accuracy > BAD_FIX_M) return;
     const spot:LngLat = [event.coords.longitude, event.coords.latitude], nowMs = Date.now();
     const repeat = !!fix && fix.spot[0] === spot[0] && fix.spot[1] === spot[1];
-    fix = {spot, t: nowMs, newAt: repeat ? fix!.newAt : nowMs};
+    fix = {spot, t: nowMs, newAt: repeat ? fix!.newAt : nowMs, accuracy: event.coords.accuracy};
     fixWatch = true;
     noLocation = false;
+    if (!repeat) fixSeq++;
     if (!ride) return;
     offTrack(fix.spot);
     // 같은 좌표 되풀이는 새 위치가 아니다(2026-11-26 사용자 결정 A · ①): 붙든 동안 열차를 따라갔는지 · 탄 뒤 탄 역에 남았는지 셀 거리가 없다
     //  지하에서 같은 좌표만 오는데 진짜로 못 탄 경우는 사용자가 「못 탔어요」로 바로잡는다
-    if (!repeat) leftWithoutMe(fix.spot);
+    // 「탐」 뒤에도 탈 곳에서 먼 걷는 길 위에 그대로면 걷기로(④ — 탄 것으로 보는 leftWithoutMe 의 settled 보다 먼저)
+    //  되돌림 후보 위치(걷는 길 위 먼 곳)는 탄 역을 벗어난 위치로 치지 않는다 — settled 가 서면 머물러도 되돌리지 못한다
+    const walkBack = !repeat && (!document.hidden || shortHide()) && rideBackToWalk(fix.spot, event.coords.accuracy);
+    if (!repeat && !walkBack) leftWithoutMe(fix.spot);
     if (!repeat) offTrain(fix.spot);
-    // 화면이 보이는 채 받은 위치만(숨은 동안 받은 위치는 그 뒤 움직였을 수 있다 — 2026-12-08 사용자 결정 「걷기로 되돌리기」)
-    if (!document.hidden) backToWalk(fix.spot, event.coords.accuracy);
+    // 화면이 보이는 채 받은 위치 · 짧게 숨은 동안 받은 위치만(오래 숨은 동안 받은 위치는 그 뒤 움직였을 수 있다 — 2026-12-08 사용자 결정 「걷기로 되돌리기」 · 2026-12-13 ③)
+    if (!document.hidden || shortHide()) backToWalk(fix.spot, event.coords.accuracy);
     tick();
     const current = step();
     if (following && current && current.kind !== 'done' && !(current.kind === 'ride' && legAt(current.leg)?.type === 'ride') && !infoOn && nearEdge(fix.spot)) map.easeTo({center: [...fix.spot], zoom: Math.max(map.getZoom(), FOLLOW_ZOOM), padding: pad(), duration: 600});
@@ -282,7 +303,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   const startBusWait = (index:number) => {
     const leg = legAt(index);
     if (!ride || leg?.type !== 'bus') return;
-    Object.assign(ride, {busBoard: bus.board(leg), etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0});
+    Object.assign(ride, {busBoard: bus.board(leg), etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0, busFrom: null});
     bus.watch(ride.busBoard?.routeId || null);
     loadBusArrivals(index);
   };
@@ -419,11 +440,54 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     return {station: station ? [station.lon, station.lat] : null, exits: exitsOf(stationId)};
   }
 
+  // 탈 곳 자리: 지하철은 역(boardingOf), 버스는 버스 길 처음(정류장 — 출구 없음)
+  const boardingSpot = (leg:RideLeg | undefined):BoardingSpot | null => leg?.type === 'bus' ? (leg.path[0] ? {station: leg.path[0], exits: []} : null) : boardingOf(leg);
+  // 탈 곳으로 가는 길 끝: 바로 앞 걷기 길 끝(정한 출구) — 없으면 탈 곳 자리 그대로
+  const boardingGoal = (index:number):LngLat => {
+    const previous = legAt(index - 1), path = previous?.type === 'walk' ? previous.path ?? [] : [];
+    return path[path.length - 1] ?? boardingSpot(legAt(index))?.station ?? [0, 0];
+  };
+  // 타는 중 → 바로 앞 걷기로 되돌림(2026-12-13 사용자 결정 ④): 열차 · 버스를 탄 것으로 넘겼는데(시각 · 숨은 동안) 받은 위치가 탈 곳에서 멀고
+  //  바로 앞 걷는 길 위(오차만큼 넓혀 WALK_OFF_M)면 아직 걷는 중 — 타고 간 사람은 선로 · 버스 길 쪽에 있다. 탄 곳을 벗어난 위치를 이미 봤으면(settled) 되돌리지 않는다
+  //  위치 하나로는 되감지 않는다 — 같은 자리에 WALK_BACK_HOLD_MS 넘게 머문 위치가 와야(2026-12-13 리뷰).
+  //  「같은 자리」는 머물기 시작한 위치에서 GPS 측정 오차(두 위치 오차 중 큰 것) 안 — 걷는 길 위인지 보는 거리(WALK_OFF_M + 오차)와 따로 본다.
+  //  오차를 넘게 움직였으면 거기서 다시 센다(걷는 길과 나란한 선로를 천천히 가는 열차가 WALK_OFF_M 안에서 30초를 채워 되감겼다 · 2026-12-13 리뷰 2)
+  //  돌려주는 값: 이 위치가 되돌림 후보(걷는 길 위 먼 곳)였나 — 그러면 탄 역을 벗어난 위치로 보지 않는다(leftWithoutMe 의 settled 를 세우지 않는다)
+  function rideBackToWalk(spot:LngLat, accuracy:number):boolean {
+    const current = step();
+    if (!ride || current?.kind !== 'ride' || ride.settled) return false;
+    if (!walkBackCandidate(current.leg, spot, accuracy)) { ride.walkBack = null; return false; }
+    const anchor = ride.walkBack, nowMs = Date.now();
+    if (!anchor || anchor.leg !== current.leg || metres(spot, anchor.spot) > Math.max(accuracy, anchor.accuracy)) { ride.walkBack = {leg: current.leg, spot, t: nowMs, accuracy}; return true; }
+    if (nowMs - anchor.t < WALK_BACK_HOLD_MS) return true;
+    const leg = legAt(current.leg)!, previous = legAt(current.leg - 1);
+    if (previous?.type !== 'walk') return true;
+    if (leg.type === 'bus') { ride.ridden = null; bus.ride(null, null, false); }
+    ride.at -= 2; ride.turn++;
+    Object.assign(ride, {waitByTime: false, nearSince: 0, offFixes: 0, detour: false, track: [], zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0,
+      train: null, missed: new Set(), guessed: new Set(), undo: null, choosing: false, stayed: 0, backed: false, boardedMs: 0, busBoard: null, car: null, busAt: 0, busFrom: null, walkBack: null, leftM: walkLengthM(previous)});
+    cam = null;
+    draw();
+    return true;
+  }
+  // 되돌림 후보: 바로 앞이 걷기 단계이고, 탈 곳에서 멀고, 그 걷는 길 위(오차만큼 넓혀)이며, 버스면 버스 길 위가 아니다
+  function walkBackCandidate(index:number, spot:LngLat, accuracy:number):boolean {
+    if (!ride) return false;
+    const leg = legAt(index), previous = legAt(index - 1), back = ride.steps[ride.at - 2];
+    if (!leg || previous?.type !== 'walk' || (previous.path?.length ?? 0) < 2 || back?.kind !== 'walk' || back.leg !== index - 1) return false;
+    const path = previous.path!;
+    if (waitStillHere(spot, path[path.length - 1]!, boardingSpot(leg), accuracy)) return false;
+    if (onPath(spot, path).off > WALK_OFF_M + accuracy) return false;
+    return leg.type !== 'bus' || onPathFrom(spot, leg.path, 0).off > OFF_M;
+  }
+
   // 1초마다(그리고 위치를 받을 때마다) 지금 단계가 끝났는지 본다
   function tick() {
     yieldToOther();
     const current = step();
     if (!ride || !current || current.kind === 'done') return;
+    // 위치 받기가 꺼졌으면 남은 fix 는 지금 켜진 위치 받기에서 온 것이 아니다(손으로 껐다 켜도 — 다시 켜면 첫 위치를 기다린다 · 2026-12-13 리뷰 2)
+    if (geolocate._watchState === 'OFF') fixWatch = false;
     const leg = legAt(current.leg)!, spot = freshFix(), nowMs = Date.now(), now = new Date();
     if (current.kind === 'walk') {
       const next = legAt(current.leg + 1), path = leg.type === 'walk' ? leg.path ?? [] : [], since = walkSince(nowMs);
@@ -433,10 +497,12 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
         // 지하로 들어가 위치가 끊김: 마지막 위치가 타는 역 150m 안이거나 그 역 아무 출구 50m 안이면 기다리기로
         // (남은 길 0 · 승강장 시간만 마지막 위치를 받은 때부터 센다 — 2026-11-07 사용자 결정)
         if (judged.advance) { ride.leftM = judged.leftM; advance(judged.atMs); return; }
-        if (fix && path.length >= 2) {
+        // 첫 위치를 기다리는 중이면 길 점이 모자라도 서 있음을 본다(2026-12-13 ① · 리뷰 — 길이 없는 걷기도 시각으로 넘어갔다).
+        //  첫 위치를 기다리는 중 = 위치가 없거나 지금 켜진 위치 받기에서 아직 못 받음(!fixWatch — 껐다 다시 켜면 옛 fix 가 남는다 · 리뷰 2). 켜짐 · 오류는 standingStill 이 본다
+        if (path.length >= 2 || !fix || !fixWatch) {
           // 서 있음: 화면이 보이고 위치 받기가 켜져(오류 아님) 이번에 위치를 받았으면 새 위치가 안 와도 마지막 위치에 서 있는 것 — 시각으로 끝내지 않는다
           //  (브라우저는 움직이지 않으면 새 위치를 몇 분씩 안 준다 — 먹골에서 600 m 앞에 서 있는데 「승강장 도착」 · 2026-12-08 사용자 결정 A)
-          //  시각으로 끝내기는 위치가 없을 때(거부 · 꺼짐 · 오류 · 아직 못 받음)와 화면이 숨은 동안만
+          //  시각으로 끝내기는 위치를 못 쓸 때(거부 · 꺼짐 · 오류)와 화면이 오래 숨은 동안만 — 첫 위치를 기다리는 중 · 짧게 숨음도 서 있음(2026-12-13 ① · ③)
           if (standingStill()) { draw(); return; }
         }
         if (walkOverByTime(ride.legs, current.leg, now, ride.arrives, since)) { advance(); ride.waitByTime = step()?.kind === 'wait'; } else draw();
@@ -455,7 +521,14 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
       return;
     }
     if (current.kind === 'wait') {
+      // 붙든 내 자리가 탈 역 · 정류장에서 멀면 「탐」으로 넘기지 않는다(2026-12-13 ③ — 먹골 600 m 앞에서 열차 도착 · 시각으로 탔다). 버스는 길을 따라 나아갔으면 탄 것이라 아래에서 먼저 본다
+      const held = heldFix(), far = !!held && !waitStillHere(held.spot, boardingGoal(current.leg), boardingSpot(leg), held.accuracy);
       if (leg.type === 'bus') {
+        if (far) {
+          if (busMoved(held!.spot, leg.path)) { advance(); return; }
+          draw();
+          return;
+        }
         // 지켜보는 곧 올 차가 정류장에 들어왔다: 승강장 시간(걷기)이 끝났으면 그 순간 탄 것 · 아직이면 놓침 → 그 차를 빼고 다음 차(지하철과 같은 규칙 — 2026-11-07 사용자 결정)
         const board = ride.busBoard;
         if (board) {
@@ -470,13 +543,13 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
           // 놓침: 지우기 전에 놓친 차 번호를 기록에(지우고 나서 남기면 vehicle 이 빠졌다)
           if (outcome === 'missed' && ride.car) { ride.missed.add(ride.car); ride.missedAt = nowMs; logJudge(true); ride.car = null; draw(); return; }
         }
-        // 차를 못 봤어도 탔다: 내 위치가 버스 길을 따라 타는 곳에서 100m 넘게 나아갔다(위치 없으면 출발 시각)
-        const where = spot ? busAlong(spot, leg.path) : null;
-        if (where ? where.off <= OFF_M && where.at > NEAR_M : passedTime(leg.departs, now, 1)) { advance(); return; }
+        // 차를 못 봤어도 탔다: 내 위치가 버스 길을 따라 타는 곳에서 100m 넘게 나아갔다. 위치 · 차가 없으면 출발 시각이 지나도 기다리기(2026-12-13 사용자 결정 ②)
+        if (spot && busMoved(spot, leg.path)) { advance(); return; }
         draw();
         return;
       }
       if (leg.type !== 'ride') return;
+      if (far) { draw(); return; }
       // 승강장에 거의 닿았는데(남은 걷기 1분 이하) 짐작으로 놓친 열차가 새 줄에선 아직 이 역에 안 왔다 — 되살려 그 열차를 다시 고른다(2026-11-30 합정 6호선 「다음 열차 14분」)
       if (ride.arrivals && nowMs - ride.arrivalsAt < ARRIVALS_STALE_MS) {
         for (const trainNo of stillComing(ride.arrivals, ride.guessed, waitWalkS(), leg.from)) { ride.missed.delete(trainNo); ride.guessed.delete(trainNo); }
@@ -576,6 +649,14 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     const where = onPathFrom(spot, path, ride!.busAt);
     if (where.off <= OFF_M) ride!.busAt = where.at;
     return where;
+  }
+  // 차를 못 봤는데 버스를 탔나: 버스 길 위(OFF_M 안) 위치가 타는 곳에서 NEAR_M 넘게 나아갔고, 이 기다리기에서 처음 본 길 위 자리보다 뒤에 받은 새 위치로 NEAR_M 넘게 나아갔다
+  //  (한 점만 보면 정류장에서 진행 방향으로 먼 길 위에 서 있는 사람도 탄 것이 된다 — 2026-12-13 리뷰). 같은 좌표 되풀이는 fixSeq 가 그대로라 나아감으로 안 친다
+  function busMoved(spot:LngLat, path:readonly LngLat[]):boolean {
+    const where = busAlong(spot, path);
+    if (!ride || !fix || where.off > OFF_M) return false;
+    if (!ride.busFrom) { ride.busFrom = {at: where.at, seq: fixSeq}; return false; }
+    return fixSeq > ride.busFrom.seq && where.at > NEAR_M && where.at - ride.busFrom.at > NEAR_M;
   }
   const passedTime = (time:string, now:Date, extraMin = 0) => { const [hours = 0, minutes = 0] = time.split(':').map(Number); return ((now.getHours() * 60 + now.getMinutes() - hours * 60 - minutes - extraMin + 1440) % 1440) < 720; };
 
@@ -830,7 +911,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (!ride) return;
     const legs = plan.legs as RideLeg[];
     Object.assign(ride, {legs, arrives: plan.arrives, steps: rideSteps(legs), at: 0, nearSince: 0, offFixes: 0, detour: false, track: [],
-      train: null, zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0, missed: new Set(), guessed: new Set(), stayed: 0, backed: false, busBoard: null, etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0, boardedMs: 0, settled: false, undo: null, choosing: false, waitFrom: {s: 0, at: Date.now()}, leftM: walkLengthM(legs[0]), waitByTime: false});
+      train: null, zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0, missed: new Set(), guessed: new Set(), stayed: 0, backed: false, busBoard: null, etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0, busFrom: null, walkBack: null, boardedMs: 0, settled: false, undo: null, choosing: false, waitFrom: {s: 0, at: Date.now()}, leftM: walkLengthM(legs[0]), waitByTime: false});
     const first = step()!;
     if (first.kind === 'wait') startWait(first.leg);
     if (first.kind === 'wait' && legs[first.leg]?.type === 'ride') { ride.train = guessTrain(first.leg); loadArrivals(first.leg); }
@@ -871,7 +952,7 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   });
   // 판정 칸이 모두 처음인 ride(경로 칸은 begin · resume 이 채운다)
   const freshRide = (plan:RidePlan, toName:string, startedMs:number):Ride => ({legs: [], arrives: plan.arrives, toName, steps: [], at: 0, startedMs, turn: 0, nearSince: 0, offFixes: 0, rerouting: false, reroutedAt: 0, detour: false, track: [],
-    train: null, zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0, missed: new Set(), guessed: new Set(), stayed: 0, backed: false, busBoard: null, etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0, boardedMs: 0, settled: false, undo: null, choosing: false, waitFrom: {s: 0, at: Date.now()}, leftM: 0, waitByTime: false});
+    train: null, zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0, missed: new Set(), guessed: new Set(), stayed: 0, backed: false, busBoard: null, etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0, busFrom: null, walkBack: null, boardedMs: 0, settled: false, undo: null, choosing: false, waitFrom: {s: 0, at: Date.now()}, leftM: 0, waitByTime: false});
   // 「이 길로 출발」
   // fromName: 찾은 길의 출발 이름(개발자 기록 start 의 origin — 모르면 null · 앱 다리 rideBegin 의 from 이 없을 때)
   function start(plan:RidePlan, toName:string, fromName:string | null = null) {

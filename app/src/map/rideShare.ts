@@ -5,7 +5,7 @@
 //  - 보내기: 휴대폰 공유 창(RN Share — 카톡 · 문자 · 링크 복사 다 여기서) · 로그인: 회원 화면
 //  - 저장: 만든 링크(번호는 서버가 다시 안 준다)와 출발 이름을 기기에(expo-secure-store 동기 읽기 — 지도가 다시 떠 이어 갈 때 PUT 이 출발 이름을 지우지 않게)
 //  - 시작 시각: 「이 길로 출발」 때 앱이 적어 둔다(다리로는 웹 엔진의 시작 시각이 안 온다) — 앱을 다시 띄워도 같은 타고 가기면 같은 값이라 남은 공유를 이어 가고, 새 타고 가기면 웹 모듈이 끈다
-// 재료는 지금 다리 메시지 그대로(새 메시지 없음): 경로 = 앱이 그린 길(shownPlan) · 목적지 = rideBegin 의 to · 지금 자리 = rideLeg · 끝 = rideCard null.
+// 재료는 다리 메시지: 경로 = 앱이 그린 길(shownPlan) · 목적지 = rideBegin 의 to · 지금 자리 = rideLeg · 끝 = rideCard null · 버스 정류장 이름 = rideBusStops(2026-12-13 더함 — planForServer 가 싣는다).
 import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
 import { useSyncExternalStore } from 'react';
@@ -17,7 +17,7 @@ import { readToken } from '../account/token';
 import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS, type Lang } from '../i18n/t';
 import type { RideLeg, RoutePlan } from './bridge';
-import { planForServer, rideCardArrived } from './liveActivity';
+import { planForServer, rideBusStops, rideCardArrived } from './liveActivity';
 
 const FROM_KEY = 'syung.ride-share-from';   // 지금 타고 가는 길의 출발 이름(없으면 키 없음)
 const STARTED_KEY = 'syung.ride-share-started';   // 지금 타고 가기를 시작한 때(ms 글자 · 없으면 키 없음)
@@ -82,12 +82,13 @@ export function rideShareBegin(from: string | null) {
 
 // 타고 가는 길(지도가 카드를 보내는 동안 — 처음 · 이어 가기). plan 이나 목적지를 모르면 단추를 숨긴다(웹과 같이 길 · 자리가 있어야 보인다)
 // 길은 잠금 화면 맡김과 같이 서버가 남기는 칸만 보낸다(그림 자리 좌표는 안 실음 · liveActivity planForServer). 같은 길이면 같은 legs 를 넘긴다 — 웹 모듈이 legs 가 바뀌었을 때만 PUT 한다
-const trimmed = new WeakMap<RoutePlan, { arrives: string; legs: readonly unknown[] }>();
+// 버스 정류장 이름이 새로 오면(rideBusStops — 버스 자료가 늦게 옴) 추린 길을 다시 만들어 한 번 PUT 한다
+const trimmed = new WeakMap<RoutePlan, { plan: { arrives: string; legs: readonly unknown[] }; stops: ReturnType<typeof rideBusStops> }>();
 export function rideShareFollow(plan: RoutePlan | null, to: string) {
   if (!plan || !to || typeof plan.arrives !== 'string') { sender.ride(null); return; }
   let kept = trimmed.get(plan);
-  if (!kept) { kept = { arrives: plan.arrives, legs: planForServer(plan).legs }; trimmed.set(plan, kept); }
-  sender.ride({ plan: kept, toName: to, fromName, startedMs });
+  if (!kept || kept.stops !== rideBusStops()) { kept = { plan: { arrives: plan.arrives, legs: planForServer(plan).legs }, stops: rideBusStops() }; trimmed.set(plan, kept); }
+  sender.ride({ plan: kept.plan, toName: to, fromName, startedMs });
 }
 
 // 지금 자리(다리 rideLeg — 바뀔 때만 · null = 그만둠 · 도착)

@@ -16,7 +16,7 @@ function ride(context) {
   const views = [], ends = [];
   const rideAlong = createRideAlong({
     map: {getZoom: () => 16, isMoving: () => false, project: () => ({x: 0, y: 0}), getContainer: () => ({clientWidth: 390, clientHeight: 844}), easeTo() {}, jumpTo() {}, on() {}},
-    geolocate: {_watchState: 'ACTIVE', trigger() {}, on() {}},
+    geolocate: {_watchState: 'OFF', trigger() {}, on() {}},   // 위치 받기 꺼짐(「위치가 없다」 — 켜진 채 첫 위치를 기다리면 시각으로 끝내지 않는다 · 2026-12-13 결정 ①)
     planner: {plans: []}, trainPose: () => ({dist: 0}), trainLngLat: () => ({lng: 0, lat: 0}), arrivalRank: () => 0, byId: new Map(), animFrame: [],
     drawRideCard: (_host, view) => { views.push(view); }, look: () => 'sprout', walked() {}, ended: arrived => { ends.push(arrived); }, detour() {},
     otherFollow: {active: () => false, stop() {}}, reroute: async () => null, exitsOf: () => [], busStopAt: () => null,

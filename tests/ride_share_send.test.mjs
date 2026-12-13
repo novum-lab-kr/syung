@@ -3,7 +3,7 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRideShareSend } from '../web/ui/ride_share_send.mts';
 import { mergeHits, sharedFromName } from '../web/lib/place-search.mts';
-import { readShareSaved, readShareMine, shareBody, shareErrorText, shareRoute, SHARE_SAVE_KEY } from '../web/lib/ride-share-send.mts';
+import { readShareSaved, readShareMine, shareBody, shareBusStops, shareErrorText, shareRoute, SHARE_SAVE_KEY, withBusStops } from '../web/lib/ride-share-send.mts';
 
 const URL = 'https://map.syung.novum-lab.com/s/abcdefghijklmnopqrstuv';
 const later = () => Math.floor(Date.now() / 1000) + 3600;
@@ -115,6 +115,85 @@ test('묻고 → 만들고 → 자리가 바뀌면 PUT · 같은 자리는 다�
   sender.close();
   assert.equal(sender.state.stage, 'on', '창을 닫아도 공유는 이어진다');
   sender.ended(true);   // 만료 타이머 정리
+});
+
+// 버스 구간 정류장 이름(2026-12-13 syung-be 계약 — 2~300개 · 하나하나 빈 글 아님 · 100자 이하, 틀리면 서버가 요청 전체를 400)
+test('셈 — 버스 구간에 정류장 이름(stations)을 싣고, 서버가 받는 모양이 아니면 안 싣는다', () => {
+  const STOPS = ['묵동구길', '묵동시장', '먹골역5번출구'];
+  const bus = { type: 'bus', route: '1224', color: '#5bb025', from: '묵동구길', to: '먹골역5번출구', path: [[127, 37]] };
+  const legs = [{ type: 'walk', seconds: 60 }, bus, { type: 'ride', line: '7호선', stations: [1, 2] }];
+  const filled = withBusStops(legs, leg => leg.type === 'bus' ? STOPS : null);
+  assert.deepEqual(filled[1], { ...bus, stations: STOPS });
+  assert.equal(filled[0], legs[0]);
+  assert.equal(filled[2], legs[2], '지하철 · 걷기는 그대로');
+  assert.equal(withBusStops(legs, () => null), legs, '모르면 같은 배열(옛 모양)');
+  assert.equal(withBusStops([{ ...bus, stations: ['가', '나'] }], () => STOPS)[0].stations[0], '가', '이미 실린 것은 그대로');
+  // 이미 든 stations 도 검사 — 빈 배열 · 틀린 목록이면 정류장 층 이름으로 바꾸고, 그것도 없으면 칸을 뺀다(빈 배열이 실려 서버 400 — 2026-12-13 리뷰)
+  const kept = [{ ...bus, stations: ['가', '나'] }];
+  assert.equal(withBusStops(kept, () => STOPS), kept, '맞는 목록이 든 길은 같은 배열');
+  assert.deepEqual(withBusStops([{ ...bus, stations: [] }], () => STOPS)[0].stations, STOPS, '빈 배열 → 정류장 층 이름');
+  assert.deepEqual(withBusStops([{ ...bus, stations: [' 가 ', '나'] }], () => null)[0].stations, ['가', '나'], '앞뒤 빈칸만 뗀다');
+  const dropped = withBusStops([{ ...bus, stations: [] }], () => null)[0];
+  assert.equal('stations' in dropped, false, '둘 다 안 맞으면 칸 없이');
+  assert.deepEqual(dropped, bus);
+  assert.deepEqual(shareBusStops([' 묵동구길 ', '먹골']), ['묵동구길', '먹골'], '앞뒤 빈칸은 뗀다');
+  assert.equal(shareBusStops(['묵동구길']), null, '하나뿐');
+  assert.equal(shareBusStops(['묵동구길', ' ']), null, '빈 이름');
+  assert.equal(shareBusStops(['묵동구길', 'x'.repeat(101)]), null, '100자 넘음');
+  assert.equal(shareBusStops(Array.from({ length: 301 }, (_, at) => `정류장${at}`)), null, '300개 넘음');
+  assert.equal(shareBusStops(Array.from({ length: 300 }, (_, at) => `정류장${at}`))?.length, 300);
+});
+test('버스 정류장 이름 — POST · PUT 본문의 버스 구간에 싣고, 같은 길이면 PUT 을 다시 보내지 않는다 · 버스 자료가 늦게 오면 그때 한 번', async () => {
+  const expiresAt = later();
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  let known = null;
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {}, busStops: leg => leg.type === 'bus' ? known : null });
+  const ride = { plan: { arrives: '11:20', legs: [{ type: 'walk', seconds: 60 }, { type: 'bus', route: '1224', from: '묵동구길', to: '먹골역5번출구' }] }, toName: '건대입구' };
+  sender.ride(ride); sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  sender.press(); await sender.start();
+  assert.equal(calls.find(call => call.method === 'POST').body.plan.legs[1].stations, undefined, '버스 자료가 없으면 칸 없이');
+  known = ['묵동구길', '먹골역5번출구'];
+  sender.ride(ride);   // 같은 길 · 이제 이름을 안다
+  await settle();
+  const puts = () => calls.filter(call => call.method === 'PUT');
+  assert.equal(puts().length, 1);
+  assert.deepEqual(puts()[0].body.plan.legs[1].stations, known);
+  sender.ride(ride); sender.ride(ride);   // 같은 길 · 같은 이름
+  await settle();
+  assert.equal(puts().length, 1, '같은 길이면 다시 안 보낸다');
+  sender.leg({ leg: 1, step: 'wait', trainNo: null });
+  await settle();
+  assert.deepEqual(puts()[1].body.plan.legs[1].stations, known);
+  sender.ended(true);
+});
+
+// 리뷰 p2eh: 이어 가기 기록(ride)이 다음 단계까지 안 바뀌면 늦게 온 버스 자료가 그동안 빠진 채 나갔다 · 일부만 채워지면 나머지를 다시 안 채웠다
+test('버스 정류장 이름 — ride() 를 다시 부르지 않아도 보내기 직전(start · sync)에 빠진 버스 구간을 다시 채운다 · 일부만 알면 나머지는 나중에', async () => {
+  const expiresAt = later();
+  const { fetch, calls } = fakeFetch({ GET: [{ status: 200, body: { enabled: true, share: null } }], POST: [{ status: 201, body: { id: 'x', url: URL, expiresAt } }], PUT: [{ status: 200, body: { ok: true, expiresAt } }] });
+  const known = new Map();
+  const sender = createRideShareSend({ fetch, store: fakeStore(), askLogin: () => {}, busStops: leg => known.get(leg.route) ?? null });
+  const legs = [{ type: 'walk', seconds: 60 }, { type: 'bus', route: '1224', from: '묵동구길', to: '먹골역' }, { type: 'walk', seconds: 60 }, { type: 'bus', route: '201', from: '먹골역', to: '건대입구' }];
+  sender.ride({ plan: { arrives: '11:20', legs }, toName: '건대입구' });   // 이어 가기 기록은 이 한 번뿐
+  sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  known.set('1224', ['묵동구길', '먹골역']);   // ride() 뒤 · 공유 누르기 전에 첫 버스 자료가 왔다
+  sender.press(); await sender.start();
+  const posted = calls.find(call => call.method === 'POST').body.plan.legs;
+  assert.deepEqual(posted[1].stations, ['묵동구길', '먹골역'], 'POST 직전에 채운다');
+  assert.equal(posted[3].stations, undefined, '모르는 버스는 칸 없이');
+  known.set('201', ['먹골역', '건대입구']);   // 둘째 버스 자료가 늦게 왔다 — ride() 없이 자리만 바뀜
+  sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  const puts = calls.filter(call => call.method === 'PUT');
+  assert.equal(puts.length, 1, '자리는 같아도 길이 채워져 한 번 보낸다');
+  assert.deepEqual(puts[0].body.plan.legs[1].stations, ['묵동구길', '먹골역']);
+  assert.deepEqual(puts[0].body.plan.legs[3].stations, ['먹골역', '건대입구'], '일부만 채워졌던 길의 나머지');
+  sender.leg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  assert.equal(calls.filter(call => call.method === 'PUT').length, 1, '다 채운 뒤 같은 자리면 다시 안 보낸다');
+  sender.ended(true);
 });
 
 test('폰 따르기 — 공유 중이면 1분마다 같은 자리도 hold:true 로 다시 PUT · 끄면 멈춘다', async () => {

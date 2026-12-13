@@ -77,6 +77,7 @@ export function parseGeoMessage(text: string): GeoMessage | null {
 const FIX_TIMEOUT = 10000;   // 웹 내 위치 단추가 기다리는 만큼(maplibre 기본 timeout 은 없고 승차권 📍 는 8초) — 넘으면 3(시간 초과)
 const WATCH_DISTANCE = 5;     // 내 위치 파란 점 · 타고 가기용이라 작게(웹 watchPosition 은 거리 제한이 없다)
 const WATCH_INTERVAL = 1000;
+const WATCH_RETRY = 5000;     // 따라가기가 오류로 끝나거나 걸기에 실패하면 이만큼 뒤 같은 번호로 다시 건다(서 있는 동안 위치를 더 받으려는 것이 아니다 — 끊긴 것만 잇는다)
 
 const fixOf = (position: LocationObject) => ({
   latitude: position.coords.latitude, longitude: position.coords.longitude,
@@ -91,6 +92,7 @@ type Inject = (script: string) => void;
 // 웹뷰 하나에 붙는 답하기. 페이지가 다시 뜨면(page 가 바뀌면 · 번호가 1부터 다시) · close()(웹뷰가 사라질 때) 켜 둔 따라가기를 다 끊는다
 export function createGeoAnswer(inject: Inject) {
   const watches = new Map<number, LocationSubscription | null>();
+  const retries = new Map<number, ReturnType<typeof setTimeout>>();   // 다시 걸기를 기다리는 따라가기
   let page = 0;          // 페이지가 다시 뜨면 올린다 — 앞 페이지에 늦게 온 답은 버린다
   let pageName = '';
   let closed = false;
@@ -102,6 +104,31 @@ export function createGeoAnswer(inject: Inject) {
     page += 1;
     for (const subscription of watches.values()) subscription?.remove();
     watches.clear();
+    for (const timer of retries.values()) clearTimeout(timer);
+    retries.clear();
+  }
+
+  function stop(id: number) {
+    watches.get(id)?.remove();
+    watches.delete(id);
+    clearTimeout(retries.get(id));
+    retries.delete(id);
+  }
+
+  // 따라가기가 끊기면(iOS 위치 스트림이 오류로 끝남 · 걸기 실패) 웹에 「못 구함」(2)을 알리고 잠시 뒤 같은 번호로 다시 건다.
+  // 대역은 따라가기에 2 가 와도 기다림을 지우지 않고, 웹 내 위치 단추는 켜진 채(ACTIVE_ERROR) 기다리다 다시 온 위치로 풀린다 — 전에는 끊기면 다시 켜지 않아 위치가 다시 오지 않았다.
+  // 다시 걸 때는 손으로 누른 것이 아니다(설정 앱 안내 없이 권한만 본다 — 없어졌으면 거부(1)로 알리고 멈춘다)
+  function broken(message: Extract<GeoMessage, { type: 'geoAsk' }>) {
+    const { id } = message;
+    if (!watches.has(id)) return;   // 그사이 clearWatch 됐다
+    watches.get(id)?.remove();
+    watches.set(id, null);
+    fail(id, 2);
+    if (retries.has(id)) return;
+    retries.set(id, setTimeout(() => {
+      retries.delete(id);
+      if (!closed && watches.has(id)) void answer({ ...message, pressed: false });
+    }, WATCH_RETRY));
   }
 
   async function answer(message: Extract<GeoMessage, { type: 'geoAsk' }>) {
@@ -132,15 +159,18 @@ export function createGeoAnswer(inject: Inject) {
         return;
       }
       if (!watches.has(id)) return;   // 묻는 사이 clearWatch 됐다
+      let ended = false;   // 이 스트림이 오류로 끝났다(걸기가 끝나기 전에 올 수도 있다)
       const subscription = await Location.watchPositionAsync(
         { accuracy, distanceInterval: WATCH_DISTANCE, timeInterval: WATCH_INTERVAL },
-        position => { if (!stale() && watches.has(id)) fix(id, position); },
+        position => { if (!ended && !stale() && watches.has(id)) fix(id, position); },
+        // iOS 는 위치 오류(locationUnknown 밖)가 오면 스트림을 끝낸다(expo-location LocationsStreamer) — 알리고 다시 건다. Android 는 이 사건을 내지 않는다
+        () => { if (ended || stale()) return; ended = true; broken(message); },
       );
-      if (stale() || !watches.has(id)) { subscription.remove(); return; }
+      if (ended || stale() || !watches.has(id)) { subscription.remove(); return; }
       watches.set(id, subscription);
     } catch {
       if (stale()) return;
-      watches.delete(id);
+      if (watch) { broken(message); return; }
       fail(id, 2);
     }
   }
@@ -160,8 +190,7 @@ export function createGeoAnswer(inject: Inject) {
       if (closed) return;
       if (message.page !== pageName) { reset(); pageName = message.page; }
       if (message.type === 'geoAsk') { void answer(message); return; }
-      watches.get(message.id)?.remove();
-      watches.delete(message.id);
+      stop(message.id);
     },
     close() {
       closed = true;
