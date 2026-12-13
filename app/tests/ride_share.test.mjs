@@ -373,3 +373,61 @@ test('카드 처리(rideShareCard): 걷기 카드가 거듭 와도 DELETE 없음
     assert.deepEqual(calls.map((call) => call.method), ['DELETE']);
   } finally { share.rideShare.ended(true); }
 });
+
+// 버스 구간 정류장 이름 · 색(2026-12-13 syung-be 계약 변경 · 다리 rideBusStops — syung-fe 와 맞춤): 앱이 보낸 공유에도 실려야 받는 화면이 버스 줄을 그린다(문제가 난 공유가 앱)
+test('버스 구간: color 를 싣고 · 정류장 이름은 rideBusStops 가 오면 서버 모양에 맞을 때만 stations 로 PUT 한 번', async () => {
+  answers.GET = [200, { enabled: true, share: null }];
+  answers.POST = [201, { id: 'd'.repeat(22), url: `https://syung.test/s/${'d'.repeat(22)}`, expiresAt: Math.floor(Date.now() / 1000) + 3 * 3600 }];
+  const share = await import('../src/map/rideShare.ts?bus');
+  const { planForServer, setRideBusStops } = await import('../src/map/liveActivity.ts');
+  const BUS = { arrives: '11:20', legs: [
+    { type: 'walk', seconds: 120, from: '집', to: 'OO정류장', path: [[127.0, 37.6], [127.01, 37.6]] },
+    { type: 'bus', route: '1224', color: '#5bb025', from: 'OO정류장', to: '먹골역', toward: '종점', departs: '10:57', arrives: '11:06', path: [[127.01, 37.6], [127.07, 37.61]] },
+    { type: 'subway', seconds: 600, line: '7', from: '먹골', to: '태릉입구', stations: ['2715', '2716'] },
+  ] };
+  const walking = { title: '걷는 중', say: null, sub: '', detour: false, image: 'a.png', flip: false, following: true };
+  try {
+    share.rideShareEnded(false);
+    setRideBusStops(null);
+    share.rideShareBegin(null);
+    share.rideShareCard(walking, null, BUS, '태릉입구');
+    share.rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+    share.rideShare.press();
+    await share.rideShare.start();
+    await settle();
+    const made = calls.find((call) => call.method === 'POST');
+    assert.equal(made.body.plan.legs[1].color, '#5bb025', '버스 색을 싣는다');
+    assert.equal('stations' in made.body.plan.legs[1], false, '정류장 이름을 아직 모르면 칸 없이(옛 모양)');
+    assert.equal('path' in made.body.plan.legs[1], false);
+    calls.length = 0;
+
+    // 웹이 버스 자료를 늦게 받아 이름을 보냄 — 앞뒤 빈칸은 떼고 PUT 한 번
+    setRideBusStops([null, [' OO정류장 ', '중간', '먹골역'], null]);
+    share.rideShareFollow(BUS, '태릉입구');
+    await settle();
+    assert.deepEqual(calls.map((call) => call.method), ['PUT']);
+    assert.deepEqual(calls[0].body.plan.legs[1].stations, ['OO정류장', '중간', '먹골역']);
+    assert.deepEqual(calls[0].body.plan.legs[2].stations, ['2715', '2716'], '지하철 역 번호는 그대로');
+    calls.length = 0;
+    share.rideShareFollow(BUS, '태릉입구');   // 같은 값 · 같은 길이면 다시 안 보낸다
+    await settle();
+    assert.equal(calls.length, 0);
+  } finally { share.rideShare.ended(true); setRideBusStops(null); }
+
+  // 서버 모양에 안 맞으면(400 이 나니) 싣지 않는다 · 다른 길의 목록(길이 다름)은 쓰지 않는다
+  for (const stops of [[null, ['하나'], null], [null, ['가', ''], null], [null, ['가', 'x'.repeat(101)], null], [null, Array(301).fill('가'), null], [null, ['가', '나']]]) {
+    setRideBusStops(stops);
+    assert.equal('stations' in planForServer(BUS).legs[1], false, JSON.stringify(stops).slice(0, 40));
+  }
+  setRideBusStops([null, Array(300).fill('가'), null]);
+  assert.equal(planForServer(BUS).legs[1].stations.length, 300, '300개까지는 싣는다');
+  setRideBusStops(null);
+});
+
+test('다리 rideBusStops 검사: 목록 속은 null 이나 글 목록만 · 웹은 원본을 보내고 서버 모양 검사는 planForServer 가 한다', async () => {
+  const { parseMapMessage } = await import('../src/map/bridge.ts');
+  const parse = (data) => parseMapMessage(JSON.stringify({ v: 2, ...data }));
+  assert.deepEqual(parse({ type: 'rideBusStops', stops: [null, ['가', '나'], null] }), { type: 'rideBusStops', stops: [null, ['가', '나'], null] });
+  assert.deepEqual(parse({ type: 'rideBusStops', stops: [] }), { type: 'rideBusStops', stops: [] });
+  for (const stops of [null, 'ab', [['가', 3]], [{}], [[null]]]) assert.equal(parse({ type: 'rideBusStops', stops }), null, JSON.stringify(stops));
+});

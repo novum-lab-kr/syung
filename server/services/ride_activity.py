@@ -6,6 +6,8 @@
 - 기다리기 · 갈아타기: 서버가 길찾기 셈(journey_graph.next_live_train)으로 탈 열차를 짐작 — 그 열차가 탈 역을 떠나면 타는 중.
 - 탄 열차를 못 찾으면 마지막 표시 그대로, 3분 넘으면 live:false 한 번.
 - 버스 · 걷기는 따라가지 않고 계획 시각으로 넘긴다(버스는 구간 시작 · 출발 때).
+  버스 구간은 정류장 이름 목록 stations(글 · 탄 정류장 → 내릴 정류장)과 노선 색 color(#rrggbb)를 받아 둔다(2026-12-13 위치 공유 —
+  길찾기 답에 정류장 이름이 없어 보내는 쪽이 버스 층에서 읽어 싣는다 · 없으면 빈 목록 · 색 null). 지하철 stations 는 역 번호 그대로.
 - 로그인 없이 받고 한꺼번에 300개까지. 바뀐 것이 있을 때만 보낸다.
 - 내릴 역(갈아타기 · 마지막) 바로 앞 역에서 한 번 소리 · 진동 알림(alert)을 같이 싣는다(2026-12-01 사용자 「자고 있으면 깨워야」 ·
   일반 알림 · 앱 설정으로 끔 alerts:false). 탄 열차를 그 차례에 실제로 봤을 때만 — 계획 시각 짐작으로는 깨우지 않는다(틀린 깨움 방지). 장부는 메모리(서버를 다시 띄우면 앱이 앞에 올 때 다시 맡긴다).
@@ -46,6 +48,7 @@ if TYPE_CHECKING:   # 타입만
 
 ACTIVITY_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
 CLOCK = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
 MAX_ACTIVITIES = 300
 MAX_LEGS = 40
 MAX_STATIONS = 300
@@ -140,6 +143,8 @@ class Leg:
     label: str = ""             # 걷기 글(서버 길찾기가 준 「서울역 15번 출구까지」 등)
     stations: list[int] = field(default_factory=lambda: cast("list[int]", []))
     train: str | None = None    # 길찾기 때 짐작한 열차 번호
+    stops: list[str] = field(default_factory=lambda: cast("list[str]", []))   # 버스 정류장 이름(탄 → 내릴 · 양 끝 포함) — 모르면 빈 목록
+    color: str | None = None    # 버스 노선 색(#rrggbb · 길찾기 답 color) — 지하철은 받는 쪽이 노선 이름으로 안다
 
 
 @dataclass
@@ -196,6 +201,22 @@ def clock_at(text: object, ref: float) -> float:
     return when.timestamp()
 
 
+def _bus_stops(value: object) -> list[str]:
+    """버스 구간 stations(정류장 이름 목록) — 없으면 빈 목록(옛 앱 · 웹). 글 2~MAX_STATIONS 개 · 하나하나 빈 글이 아니고
+    MAX_TEXT 자 안이 아니면 RideActivityError(400)."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or not 2 <= len(cast("list[Any]", value)) <= MAX_STATIONS:
+        raise RideActivityError(400, "bad_request", "stations 가 맞지 않아요")
+    return [_text(name, "stations") for name in cast("list[Any]", value)]
+
+
+def _bus_color(value: object) -> str | None:
+    """버스 노선 색 — #rrggbb 가 아니면 null. 옛 앱 · 웹도 길찾기 구간을 통째로 보내 이 칸을 싣고 있었다(서버가 읽지 않았다) —
+    모양이 다르다고 맡기기를 막지 않는다."""
+    return value.lower() if isinstance(value, str) and COLOR.fullmatch(value) else None
+
+
 def parse_legs(raw: object, ref: float) -> list[Leg]:
     """길찾기 plan.legs(웹 ride.legs 와 같다) → Leg 목록. 그림 자리(path · point …)는 버린다."""
     if not isinstance(raw, list) or not raw or len(cast("list[Any]", raw)) > MAX_LEGS:
@@ -227,6 +248,7 @@ def parse_legs(raw: object, ref: float) -> list[Leg]:
             leg.train = _train_number(row.get("trainNo"))
         else:
             leg.line, leg.toward = _text(row.get("route"), "route"), _text(row.get("toward"), "toward")
+            leg.stops, leg.color = _bus_stops(row.get("stations")), _bus_color(row.get("color"))
         legs.append(leg)
         walk_seconds.append(0.0)
     # 걷기 시각: 앞 구간이 끝난 때부터 — 다음이 탈 것이면 그 기다리기 시작까지, 아니면 걷는 시간만큼(Q5 계획 시각)

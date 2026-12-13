@@ -36,6 +36,9 @@ export type MapMessage =
   | { type: 'rideSky'; at: [number, number]; talk: WeatherTalk | null }
   // 타고 가기 지금 자리(2026-12-01 syung-fe 더하기만 · 바뀔 때만 · null = 그만둠 · 도착) — Live Activity 서버 등록에 싣는다
   | { type: 'rideLeg'; now: RideLeg | null }
+  // 타고 가는 길의 버스 정류장 이름(2026-12-13 syung-fe 와 맞춤 · 더하기만): legs 와 같은 길이 · 차례, 버스 구간은 웹 버스 층 journeyStops 원본(모르면 null) · 그 밖 null.
+  //  타고 가기 시작 · 이어 가기 직후 한 번 + 버스 자료가 늦게 와 값이 바뀔 때만 온다. 서버 모양 검사는 앱이 싣기 전에 한다(liveActivity planForServer)
+  | { type: 'rideBusStops'; stops: (string[] | null)[] }
   // 개발자 타고 가기 기록 묶음 하나(2026-12-03 더하기만 · 웹 user/dev_ride_log 가 POST /api/me/rides 에 싣는 events 그대로) — 앱이 보내고 rideLogSent 로 답한다
   | { type: 'rideLogSend'; id: string; events: unknown[] }
   // askView 의 답: 지금 지도 가운데 · 줌(행사 목록을 가까운 순으로 셀 기준)
@@ -246,6 +249,11 @@ export function parseMapMessage(text: string): MapMessage | null {
       if (!isRecord(now) || !isNumber(now.leg) || !Number.isInteger(now.leg) || now.leg < 0 || (now.trainNo !== null && !isString(now.trainNo))) return null;
       const step = RIDE_STEPS.find((item) => item === now.step);
       return step ? { type: 'rideLeg', now: { leg: now.leg, step, trainNo: now.trainNo } } : null;
+    }
+    case 'rideBusStops': {
+      const { stops } = data;
+      if (!Array.isArray(stops) || !stops.every((row) => row === null || (Array.isArray(row) && row.every(isString)))) return null;
+      return { type: 'rideBusStops', stops: stops as (string[] | null)[] };
     }
     case 'rideLogSend': {
       // events 속 칸은 서버가 검사한다(앱은 고치지 않고 그대로 싣는다)

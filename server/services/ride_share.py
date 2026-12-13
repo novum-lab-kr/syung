@@ -10,6 +10,9 @@
   끝나면 맡긴 길을 지우고 줄은 하루 뒤 지운다. 탈퇴하면 줄이 같이 지워지고 다음 차례에 메모리에서도 빠진다.
 - 도착 예정은 계획 시각 그대로(D7 · 실시간 보정 없음). 남은 정거장은 지금 구간(지하철)의 내릴 역까지.
   경로 전체(지나온 · 지금 · 남은)의 탈 구간 역 이름은 legs(2026-12-08 추가 — 기존 칸은 그대로).
+- 버스 구간(2026-12-13 추가 — 받는 화면에서 버스 줄이 회색 한 줄 · 정류장이 안 나오던 것): 보내는 쪽이 버스 구간에 실은
+  정류장 이름(stations · 한국어 그대로)을 맡겨 두었다 stations(legs · board · 지금 구간)로 돌려주고, 노선 색(color #rrggbb)을
+  line 옆 color 로 돌려준다(지하철 · 모르면 null — 받는 쪽이 노선 이름으로 칠한다). 칸을 안 싣는 옛 앱 · 웹은 지금처럼 null.
 - 없는 번호 · 끝난 번호 · 꺼진 기능은 같은 답({"status":"ended"}). 도착으로 끝난 뒤 30분은 「도착」을 보여 준다
   (그 경로 legs 는 메모리에만 30분 — DB 의 맡긴 길은 그대로 지운다 · 서버를 다시 켜면 []).
 - 한도: 동시 300(Live Activity 와 따로 센다) · 새로 만들기 1분 60 · 한 사람 1시간 10 · 조회 주소 하나 1분 60 · 맞지 않는 번호 조회 10분 60.
@@ -52,7 +55,7 @@ MISS_PER_WINDOW = 60        # 맞지 않는 번호 조회(주소 하나 · 10분
 MISS_WINDOW = 600
 CLIENTS_MAX = 10000         # 조회 한도를 세는 주소 수 상한(넘치면 비운다 — 메모리가 끝없이 늘지 않게)
 # 맡긴 길에서 남기는 칸(앱 app/src/map/liveActivity.ts LEG_KEYS 와 같다) — 그림 자리(path · point …) 좌표는 저장하지 않는다(D1)
-LEG_KEYS = ("type", "seconds", "label", "departs", "arrives", "wait", "from", "to", "stations", "line", "trainNo", "route", "toward")
+LEG_KEYS = ("type", "seconds", "label", "departs", "arrives", "wait", "from", "to", "stations", "line", "trainNo", "route", "toward", "color")
 ENDED: dict[str, Any] = {"ok": True, "status": "ended"}
 
 
@@ -139,21 +142,24 @@ def _vehicle(kind: str) -> str | None:
 
 
 def _transfer(activity: Activity) -> dict[str, Any] | None:
-    """다음에 갈아탈 곳 — 지금(또는 곧 탈) 탈 것에서 내린 뒤 또 탈 것이 있으면 {station: 내릴 역 · 정류장, line, vehicle}."""
+    """다음에 갈아탈 곳 — 지금(또는 곧 탈) 탈 것에서 내린 뒤 또 탈 것이 있으면 {station: 내릴 역 · 정류장, line, vehicle, color: 그 버스 색 | null}."""
     rides = [index for index in range(activity.leg, len(activity.legs)) if activity.legs[index].kind != "walk"]
     if len(rides) < 2:
         return None
     here, following = activity.legs[rides[0]], activity.legs[rides[1]]
-    return {"station": here.to, "line": following.line, "vehicle": _vehicle(following.kind)}
+    return {"station": here.to, "line": following.line, "vehicle": _vehicle(following.kind), "color": following.color}
 
 
 def _stations(activity: Activity, view: RailView) -> list[str] | None:
-    """지금 지하철 구간(기다리는 중 · 타는 중)의 역 이름 — 탄 역 → 내릴 역 차례. 이름을 하나라도 모르면 null(번호 · 좌표는 내지 않는다)."""
+    """지금 탈 구간(기다리는 중 · 타는 중)의 역 · 정류장 이름 — 탄 곳 → 내릴 곳 차례. 이름을 하나라도 모르면 null(번호 · 좌표는 내지 않는다)."""
     return _station_names(activity.legs[activity.leg], view)
 
 
 def _station_names(leg: Leg, view: RailView) -> list[str] | None:
-    """지하철 구간의 역 이름(탄 역 → 내릴 역 · 양 끝 포함). 버스 · 걷기이거나 이름을 하나라도 모르면 null."""
+    """탈 구간의 역 · 정류장 이름(탄 곳 → 내릴 곳 · 양 끝 포함). 지하철은 역 번호를 이름으로(하나라도 모르면 null),
+    버스는 보내는 쪽이 실은 정류장 이름 그대로(안 실었으면 null). 걷기는 null."""
+    if leg.kind == "bus":
+        return list(leg.stops) or None
     if leg.kind != "ride":
         return None
     names = [view.station_name(station) for station in leg.stations]
@@ -161,20 +167,20 @@ def _station_names(leg: Leg, view: RailView) -> list[str] | None:
 
 
 def _board(activity: Activity, view: RailView) -> dict[str, Any] | None:
-    """걷는 중이면 다음에 탈 곳 {station: 탈 역 · 정류장 이름, line, vehicle, stations: 그 지하철 구간의 역 이름 | null}
+    """걷는 중이면 다음에 탈 곳 {station: 탈 역 · 정류장 이름, line, vehicle, color: 버스 색 | null, stations: 그 구간의 역 · 정류장 이름 | null}
     (뒤에 탈 것이 없으면 null)."""
     if activity.legs[activity.leg].kind != "walk":
         return None
     following = next((leg for leg in activity.legs[activity.leg + 1:] if leg.kind != "walk"), None)
     if following is None:
         return None
-    return {"station": following.origin, "line": following.line, "vehicle": _vehicle(following.kind),
+    return {"station": following.origin, "line": following.line, "vehicle": _vehicle(following.kind), "color": following.color,
             "stations": _station_names(following, view)}
 
 
 def _legs(activity: Activity, view: RailView) -> list[dict[str, Any]]:
     """출발 → 도착 경로 전체의 탈 구간(걷기는 뺀다) 차례대로
-    {line, vehicle, from: 탈 역 · 정류장 이름, to: 내릴 역 · 정류장 이름, stations: 그 지하철 구간의 역 이름 | null,
+    {line, vehicle, color: 버스 색 | null, from: 탈 역 · 정류장 이름, to: 내릴 역 · 정류장 이름, stations: 그 구간의 역 · 정류장 이름 | null,
      status: "done"(지나옴) | "now"(지금 기다리는 · 타는 구간) | "later"(아직)}.
     걷는 중에는 "now" 가 없다(다음 탈 구간이 "later"). 갈아탄 뒤 구간의 역까지 보이게(2026-12-08 건대입구 → 2호선 뒤 역이 안 보임 ·
     사용자 「경로 전체를 보내서 다 보여지게」). 좌표 · 역 번호는 내지 않는다."""
@@ -182,7 +188,7 @@ def _legs(activity: Activity, view: RailView) -> list[dict[str, Any]]:
         if index < activity.leg:
             return "done"
         return "now" if index == activity.leg else "later"
-    return [{"line": leg.line, "vehicle": _vehicle(leg.kind), "from": leg.origin, "to": leg.to, "stations": _station_names(leg, view),
+    return [{"line": leg.line, "vehicle": _vehicle(leg.kind), "color": leg.color, "from": leg.origin, "to": leg.to, "stations": _station_names(leg, view),
              "status": status(index)}
             for index, leg in enumerate(activity.legs) if leg.kind != "walk"]
 
@@ -194,7 +200,7 @@ def share_view(share: Share, view: RailView) -> dict[str, Any]:
     leg = activity.legs[activity.leg]
     subway = leg.kind == "ride"
     return {"ok": True, "status": content["step"], "name": share.name, "from": share.from_name, "to": activity.to_name,
-            "vehicle": _vehicle(leg.kind), "line": content["line"],
+            "vehicle": _vehicle(leg.kind), "line": content["line"], "color": leg.color,
             "train": activity.train if subway and activity.step != "walk" else None,
             "now": content["now"], "next": content["next"], "stopsLeft": _stops_left(activity), "transfer": _transfer(activity),
             "stations": _stations(activity, view), "board": _board(activity, view), "legs": _legs(activity, view), "arrivesAt": activity.arrival_at, "live": subway and activity.step == "ride" and activity.tracked}

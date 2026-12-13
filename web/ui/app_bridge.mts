@@ -25,6 +25,9 @@
 //   빈 자리를 길게 눌렀다(lat · lng = 누른 자리). 웹은 작은 창을 안 띄우고 앱이 「여기서 출발 · 여기로 도착」을 묻는다. 역 · 열차 · 행사 · 버스 위 · 타는 중이면 안 보낸다
 // 지도에서 고르기(2026-12-10 더하기만 · version 2 그대로 · 같은 계획서): centerPin(앱 → 지도 · on:boolean) — true 면 지도 가운데(setPadding 반영)에 슝 마커를 고정해 그리고
 //   지도를 움직이면 따라간다, false 면 지운다(placeMarker 와 따로 · 타는 중엔 안 그림). 고른 좌표는 앱이 기존 askView → view 로 받는다
+// 타고 가기 버스 정류장 이름(2026-12-13 더하기만 · version 2 그대로 · 계획서 plans/task/20261213-syung-fe-슝-위치-공유-화면-버스-안-타고-출발지에-있는데-먹골역-가는-중-버스-.md · syung-app 과 맞춤): rideBusStops(지도 → 앱) —
+//   stops 는 지금 타고 가는 길(rideBegin 한 showRoute 길 · ready.ride 이어 가기 길)의 legs 와 같은 길이 · 같은 차례. 버스 구간은 bus/layer journeyStops 그대로(모르면 null) · 버스 아닌 구간은 null.
+//   타고 가기 시작 · 이어 가기 뒤 한 번, 그 뒤 버스 자료가 늦게 와 값이 바뀔 때만. 앱은 위치 공유 본문 버스 구간 stations 로 싣는다(모양 검사는 앱이 lib/ride-share-send shareBusStops 로 다시)
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
@@ -103,6 +106,7 @@ export type MapMessage =
   | { type:'rideCard'; view:RideCardView | null }
   | { type:'rideSky'; at:[number, number]; talk:WeatherTalk | null }
   | { type:'rideLeg'; now:RideLegState | null }
+  | { type:'rideBusStops'; stops:(string[] | null)[] }
   | { type:'stationTap'; station:StationInfo }
   | { type:'trainTap'; train:TrainInfo }
   | { type:'modeChanged'; mode:string }
@@ -452,7 +456,7 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
       send({ type:'ready', version:APP_BRIDGE_VERSION, ...info });
       lastSent.set('themeChanged', JSON.stringify({ type:'themeChanged', ...info.theme }));
       lastSent.set('prefsChanged', JSON.stringify({ type:'prefsChanged', prefs:info.prefs }));
-      for (const type of ['sky', 'status', 'followChanged', 'rideChanged', 'rideAlerts', 'rideLeg']) { const message = waiting.get(type); if (message) state(message) }
+      for (const type of ['sky', 'status', 'followChanged', 'rideChanged', 'rideAlerts', 'rideLeg', 'rideBusStops']) { const message = waiting.get(type); if (message) state(message) }
       waiting.clear();
       if (developerSoon) { const command = developerSoon; developerSoon = null; runSafe(command) }
     },
@@ -491,6 +495,11 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     rideCard(view:RideCardView | null):void { state({ type:'rideCard', view }) },
     // 타고 가기 지금 자리(lib/ride-along rideLegState): 구간 차례 · 단계 · 붙든 열차가 바뀔 때만(null = 끝 · 도착 — 처음부터 null 이면 보내지 않는다)
     rideLeg(now:RideLegState | null):void { if (now || lastSent.has('rideLeg') || waiting.has('rideLeg')) state({ type:'rideLeg', now: now && { leg:now.leg, step:now.step, trainNo:now.trainNo } }) },
+    // 타고 가기 버스 정류장 이름(같은 값이면 안 보낸다 · null = 타고 가기 끝 — 보내지 않고 잊는다: 다음 타고 가기가 같은 길이어도 다시 보낸다)
+    rideBusStops(stops:readonly (readonly string[] | null)[] | null):void {
+      if (!stops) { lastSent.delete('rideBusStops'); waiting.delete('rideBusStops'); return }
+      state({ type:'rideBusStops', stops:stops.map(names => names && [...names]) });
+    },
     rideSky(at:[number, number], talk:WeatherTalk | null):void { if (actions) send({ type:'rideSky', at:[at[0], at[1]], talk }) },
     // 개발자 타고 가기 기록 묶음 하나(앱이 POST 하고 rideLogSent 로 답한다)
     rideLogSend(id:string, events:readonly unknown[]):void { send({ type:'rideLogSend', id, events:[...events] }) },

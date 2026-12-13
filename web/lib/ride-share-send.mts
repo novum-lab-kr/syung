@@ -16,6 +16,28 @@ export interface ShareBody { to:string; from:string | null; plan:{ arrives:strin
 export function shareBody(ride:ShareRide, state:RideLegState, hold = true, arrived = false):ShareBody {
   return { to: ride.toName, from: ride.fromName ?? null, plan: { arrives: ride.plan.arrives, legs: ride.plan.legs }, leg: state.leg, step: state.step, trainNo: state.trainNo, hold, ...(arrived ? { arrived: true as const } : {}) };
 }
+// 버스 구간에 정류장 이름(stations — 탄 정류장 → 내릴 정류장 · 양 끝 포함 · 한국어 그대로)을 싣는다(2026-12-13 syung-be 계약 — 받는 화면이 정류장을 그린다).
+//  서버가 받는 모양(2~300개 · 하나하나 빈 글 아님 · 100자 이하 — 틀리면 요청 전체가 400)에 맞을 때만 싣고, 모르거나 안 맞으면 칸 없이(옛 모양 그대로).
+//  이미 stations 가 있는 버스 구간 · 지하철 · 걷기는 그대로. 실을 것이 없으면 받은 배열을 그대로 돌려준다(같은 배열 = 같은 길 — ui/ride_share_send 가 길이 바뀌었나를 배열로 본다)
+export const SHARE_BUS_STOPS_MAX = 300, SHARE_BUS_STOP_NAME_MAX = 100;
+export function shareBusStops(names:readonly string[] | null):string[] | null {
+  if (!names || names.length < 2 || names.length > SHARE_BUS_STOPS_MAX) return null;
+  const trimmed = names.map(name => typeof name === 'string' ? name.trim() : '');
+  return trimmed.every(name => name && name.length <= SHARE_BUS_STOP_NAME_MAX) ? trimmed : null;
+}
+export function withBusStops(legs:readonly unknown[], stopsOf:(leg:unknown) => readonly string[] | null):readonly unknown[] {
+  let changed = false;
+  const next = legs.map(leg => {
+    if (!leg || typeof leg !== 'object') return leg;
+    const row = leg as Record<string, unknown>;
+    if (row['type'] !== 'bus' || Array.isArray(row['stations'])) return leg;
+    const stations = shareBusStops(stopsOf(leg));
+    if (!stations) return leg;
+    changed = true;
+    return { ...row, stations };
+  });
+  return changed ? next : legs;
+}
 // 공유 중이면 자리가 안 바뀌어도 이만큼마다 같은 자리를 다시 PUT(hold) — 서버 HOLD_FOR 180초 안에 두 번 놓쳐도 붙든다.
 //  화면이 숨어 JS 가 멈추면 이 알림도 멈추고, 3분 뒤 서버는 지금처럼 시각 · 실시간으로 넘긴다
 export const SHARE_HOLD_EVERY_MS = 60_000;

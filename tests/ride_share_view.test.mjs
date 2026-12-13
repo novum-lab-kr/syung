@@ -69,7 +69,7 @@ test('모르는 답은 null · 도착 · 끝이면 묻기를 멈춘다 · 역 �
   assert.equal(read({ ...RIDE, stations: ['역삼'] }).stations, null);
   assert.equal(read({ ...RIDE, stations: ['역삼', 3] }).stations, null);
   // board.stations: 옛 서버(칸 없음) · 하나뿐 · 글 아님은 null
-  assert.deepEqual(read({ ...RIDE, status: 'walk', board: { station: '역삼', line: '2호선', vehicle: 'subway' } }).board, { station: '역삼', line: '2호선', vehicle: 'subway', stations: null });
+  assert.deepEqual(read({ ...RIDE, status: 'walk', board: { station: '역삼', line: '2호선', vehicle: 'subway' } }).board, { station: '역삼', line: '2호선', vehicle: 'subway', color: null, stations: null });
   assert.deepEqual(read({ ...RIDE, status: 'walk', board: { station: '역삼', line: '2호선', vehicle: 'subway', stations: ['역삼', '강남'] } }).board.stations, ['역삼', '강남']);
   assert.equal(read({ ...RIDE, status: 'walk', board: { station: '역삼', line: '2호선', vehicle: 'subway', stations: ['역삼'] } }).board.stations, null);
 });
@@ -217,6 +217,31 @@ test('경로 전체 legs — 걷는 중에도 갈아탄 뒤 구간 역까지 · 
   assert.equal(lineup(last), '출발 ┊ 태릉입구 공릉 하계 중계 *노원 ┊ 프라임빌딩(도착)');
   assert.equal(last.walking, true);
   assert.equal(last.note, '프라임빌딩까지 걷는 중');
+});
+// 버스 구간 정류장 · 색(2026-12-13 syung-be 계약 — 받는 화면에서 버스 줄이 회색 한 줄로 걷기처럼 보이던 것)
+test('버스 구간 — 정류장 이름을 버스 색으로 · 타는 중(자리 모름)도 정류장 줄 · 옛 답(색 · 정류장 없음)은 지금처럼', () => {
+  const STOPS = ['묵동구길', '묵동시장', '먹골역5번출구'], GREEN = '#5bb025';
+  const bus = status => ({ line: '1224', vehicle: 'bus', color: GREEN, from: '묵동구길', to: '먹골역5번출구', stations: STOPS, status });
+  const seven = status => ({ ...leg('7호선', ['먹골', '중화'], status), color: null });
+  const base = { ...RIDE, vehicle: 'bus', line: '1224', color: GREEN, train: null, next: null, stopsLeft: null, stations: STOPS, live: false, transfer: { station: '먹골역5번출구', line: '7호선', vehicle: 'subway', color: null } };
+  const colors = list => [...new Set(list.rows.filter(row => row.kind === 'stop' && STOPS.includes(row.name)).map(row => row.color))];
+  const wait = shareCard(read({ ...base, status: 'wait', now: '묵동구길', legs: [bus('now'), seven('later')] }), INPUT).info.list;
+  assert.equal(lineup(wait), '출발 ┊ *묵동구길 묵동시장 먹골역5번출구(off) ┊ 먹골 중화(여기서 내려요) ┊ 잠실(도착)');
+  assert.deepEqual(colors(wait), [GREEN]);
+  const ride = shareCard(read({ ...base, status: 'ride', now: null, legs: [bus('now'), seven('later')] }), INPUT).info.list;
+  assert.equal(lineup(ride), '출발 ┊ 묵동구길 묵동시장 먹골역5번출구(off) ┊ 먹골 중화(여기서 내려요) ┊ 잠실(도착)', '타는 중 — 자리를 몰라 새싹이 없이 정류장만');
+  assert.deepEqual(colors(ride), [GREEN]);
+  // 옛 서버(legs 없음) · 버스 타는 중: 지금 구간 정류장(맨 위 stations) · 갈아타기
+  const oldRide = shareCard(read({ ...base, status: 'ride', now: null, legs: null }), INPUT).info.list;
+  assert.equal(lineup(oldRide), '출발 ┊ 묵동구길 묵동시장 먹골역5번출구(off) ┊ [7호선 갈아타기] ┊ 잠실(도착)');
+  const done = shareCard(read({ ...base, status: 'walk', vehicle: null, line: null, color: null, now: null, stations: null, transfer: null, board: { station: '먹골', line: '7호선', vehicle: 'subway', stations: ['먹골', '중화'] }, legs: [bus('done'), seven('later')] }), INPUT).info.list;
+  assert.equal(lineup(done), '출발 ┊ 묵동구길 묵동시장 *먹골역5번출구 ┊ 먹골 중화(여기서 내려요) ┊ 잠실(도착)');
+  assert.deepEqual(colors(done), [GREEN]);
+  // 색 모양이 틀리면 버리고(노선 이름 색 → 모르면 걷기 색) · 옛 답은 지금처럼 한 줄
+  assert.equal(read({ ...base, status: 'wait', color: 'green', legs: [{ ...bus('now'), color: '#5bb02' }] }).legs[0].color, null);
+  const old = shareCard(read({ ...base, status: 'ride', now: null, color: undefined, stations: null, legs: [{ ...bus('now'), color: undefined, stations: null }] }), INPUT).info.list;
+  assert.equal(lineup(old), '출발 ┊ [1224번 타는 중] ┊ 잠실(도착)');
+  assert.equal(old.rows.find(row => row.kind === 'leg').color, '#888');
 });
 test('경로 전체 legs — 타는 중(지나온 구간 · 지금 구간 · 남은 구간) · 도착(모두 지나옴)', () => {
   const ride = { ...RIDE, line: '2호선', stations: ['건대입구', '성수', '뚝섬'], now: '성수', next: '뚝섬', stopsLeft: 1, transfer: null, legs: [leg('7호선', ['상봉', '면목', '건대입구'], 'done'), leg('2호선', ['건대입구', '성수', '뚝섬'], 'now')] };
