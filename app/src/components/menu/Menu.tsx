@@ -6,6 +6,7 @@ import { Animated, BackHandler, Easing, Platform, Pressable, ScrollView, StyleSh
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AvatarFace } from '../../account/ui';
 import { bootSession, useSession } from '../../account/session';
+import { stopAlertHere } from '../../map/stopAlarm';
 import type { PrefsState, SkyState, ThemeChoice, ThemeState } from '../../map/bridge';
 import { tokens } from '../../theme/tokens';
 import { useReducedMotion, useTheme } from '../../theme/useTheme';
@@ -160,7 +161,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                   {row(TITLES.modes, icon(<SimcityIcon size={18} color={iconColor} />), () => go('modes'))}
                   {prefs?.events === undefined && prefs?.crowd === undefined && prefs?.shadows === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
                   {row(TITLES.device, icon(<DeviceIcon size={18} color={iconColor} />), () => go('device'))}
-                  {Platform.OS === 'ios' ? row(TITLES.alerts, icon(<BellIcon size={18} color={iconColor} />), () => go('alerts')) : null}
+                  {stopAlertHere() ? row(TITLES.alerts, icon(<BellIcon size={18} color={iconColor} />), () => go('alerts')) : null}
                   {row(TITLES.language, icon(<LanguageIcon size={18} color={iconColor} />), () => go('language'))}
                   {row(TITLES.sources, icon(<SourcesIcon size={18} color={iconColor} />), () => go('sources'))}
                 </View>

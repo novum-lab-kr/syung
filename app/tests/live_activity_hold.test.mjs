@@ -23,7 +23,7 @@ globalThis.fakeAppState = { current: 'active' };
 const STUBS = {
   'expo-localization': "export const getLocales = () => [{ languageTag: 'ko-KR' }];",   // 화면 글은 한국어(i18n/t.ts)
   expo: 'export const requireOptionalNativeModule = () => globalThis.fakeActivity.module;',
-  'react-native': 'export const AppState = { get currentState() { return globalThis.fakeAppState.current; }, addEventListener: () => ({ remove() {} }) };',
+  'react-native': 'export const Platform = { OS: "ios" }; export const AppState = { get currentState() { return globalThis.fakeAppState.current; }, addEventListener: () => ({ remove() {} }) };',
   react: 'export const useSyncExternalStore = () => true;',
   'expo-secure-store': 'export const getItem = () => null; export const setItem = () => undefined;',
   '../config': "export const SERVER_ORIGIN = 'https://test.invalid';",

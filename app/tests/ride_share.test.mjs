@@ -15,6 +15,7 @@ const STUBS = {
   react: 'export const useSyncExternalStore = () => undefined;',
   expo: 'export const requireOptionalNativeModule = () => null;',
   'react-native': `
+    export const Platform = { OS: 'ios' };
     export const AppState = { addEventListener: () => ({ remove() {} }) };
     export const Share = { share: async (content, options) => { globalThis.__shared.push({ content, options }); return { action: 'sharedAction' }; } };`,
   'expo-router': 'export const router = { push: (path) => { globalThis.__pushed.push(path); } };',
@@ -27,6 +28,7 @@ const STUBS = {
     export const setItemAsync = async (key, value) => { box.set(key, value); };
     export const deleteItemAsync = async key => { box.delete(key); };`,
   '../account/toast': 'export const showToast = (text) => { globalThis.__pushed.push(`toast:${text}`); };',
+  'expo-crypto': 'export const randomUUID = () => "00000000-0000-4000-8000-000000000000";',   // androidRide.ts(iOS 에선 안 쓴다)
   '../config': "export const SERVER_ORIGIN = 'https://test.invalid';",
 };
 registerHooks({

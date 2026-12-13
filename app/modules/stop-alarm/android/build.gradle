@@ -1,0 +1,17 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.novumlab.syung'
+version = '1.0.0'
+
+android {
+  namespace "com.novumlab.syung.stopalarm"
+}
+
+dependencies {
+  // 서버가 보내는 내리기 전 알림(FCM data) 받기 — 판은 Google Maven 최신 릴리스(2026-12-13 확인).
+  // Firebase 초기화는 앱의 google-services.json(app.config.ts withGoogleServices)이 있을 때만 — 없으면 pushToken 이 null 이다
+  implementation 'com.google.firebase:firebase-messaging:26.0.3'
+}

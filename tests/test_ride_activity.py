@@ -1,6 +1,6 @@
 """길찾기 Live Activity 서버 푸시(services/ride_activity.py · routes/ride_activity.py): 단계 넘기기 · 카드 글 · 맡기기 주소.
 
-열차 자료와 APNs 는 가짜를 넣는다(바깥을 부르지 않는다). 마지막 시험만 실제 길찾기 자료(git 에 있는 것)로 공개 함수를 본다.
+열차 자료와 APNs · FCM 은 가짜를 넣는다(바깥을 부르지 않는다). 마지막 시험만 실제 길찾기 자료(git 에 있는 것)로 공개 함수를 본다.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from server.config import ApnsConfig
 from server.routes import ride_activity as ride_routes
 from server.services import ride_activity as rides
 from server.sources.apns import PushResult
+from server.sources.fcm import GONE_REASONS, FcmResult
 
 T0 = datetime(2026, 12, 1, 8, 0, tzinfo=KST).timestamp()
 NAMES = {1: "역삼", 2: "강남", 3: "교대"}
@@ -51,6 +52,16 @@ class FakePusher:
         return self.result
 
 
+class FakeFcm:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, dict[str, str], int, str]] = []
+        self.result = FcmResult(200, "")
+
+    def send_data(self, device_token: str, data: dict[str, str], ttl: int, collapse_key: str) -> FcmResult:
+        self.sent.append((device_token, data, ttl, collapse_key))
+        return self.result
+
+
 def train(no: str, station: str, status: str) -> dict[str, Any]:
     return {"line": "2호선", "trainNo": no, "station": station, "status": status}
 
@@ -72,8 +83,9 @@ class Harness:
         self.now = T0
         self.view = FakeView([])
         self.pusher = FakePusher()
+        self.fcm = FakeFcm()
         self.service = rides.RideActivityService(ApnsConfig(), pusher=self.pusher, rail=lambda lines: self.view,
-                                                 clock=lambda: self.now)
+                                                 clock=lambda: self.now, android_pusher=self.fcm)
 
     def at(self, hour: int, minute: int, second: int = 0) -> None:
         self.now = datetime(2026, 12, 1, hour, minute, second, tzinfo=KST).timestamp()
@@ -85,13 +97,15 @@ class Harness:
 class ProgressTest(unittest.TestCase):
     def test_walk_wait_ride_walk_done(self):
         box = Harness()
-        self.assertEqual(box.service.register(body())["expiresAt"], round(datetime(2026, 12, 1, 9, 17, tzinfo=KST).timestamp()))
+        answer = box.service.register(body())
+        self.assertEqual(answer["expiresAt"], round(datetime(2026, 12, 1, 9, 17, tzinfo=KST).timestamp()))
         self.assertEqual(box.service.tick(), 1)
         aps = box.last()
         self.assertEqual(aps["event"], "update")
         self.assertEqual(aps["content-state"], {"title": "역삼역 2번 출구까지 걸어요", "step": "walk", "leg": 0, "line": None,
                                                 "now": None, "next": None, "live": True,
-                                                "arrivalAt": round(datetime(2026, 12, 1, 8, 17, tzinfo=KST).timestamp())})
+                                                "arrivalAt": round(datetime(2026, 12, 1, 8, 17, tzinfo=KST).timestamp()),
+                                                "alarm": None, "alarmTitle": None, "alarmBody": None})
         self.assertEqual(box.service.tick(), 0)   # 바뀐 것이 없으면 안 보낸다
 
         box.at(8, 9, 30)   # 걷기 끝(기다리기 시작 = 출발 08:10 - 60초)
@@ -123,6 +137,13 @@ class ProgressTest(unittest.TestCase):
         aps = box.last()
         self.assertEqual((aps["event"], aps["content-state"]["title"], aps["content-state"]["step"]), ("end", "슝 도착!", "done"))
         self.assertEqual(aps["dismissal-date"], int(box.now) + rides.DISMISS_AFTER)
+        sent = len(box.pusher.sent)
+        box.now += 60
+        box.service.tick()
+        self.assertEqual(len(box.pusher.sent), sent)   # 끝낸 것은 다시 안 보낸다
+        self.assertEqual(box.service.count(), 1)   # 늦게 온 바로잡기로 되살리지 않게 5분 남긴다
+        box.now += rides.DISMISS_AFTER
+        box.service.tick()
         self.assertEqual(box.service.count(), 0)
 
     def test_lost_train_keeps_card_then_live_false_once(self):
@@ -349,6 +370,361 @@ class AlertTest(unittest.TestCase):
         self.assertEqual(rides.stop_alert(legs(airport, False), 0, "회사")["body"], "내리면 공항철도로 갈아타요")
 
 
+class AlertSettingTest(unittest.TestCase):
+    """몇 역 전(alertBefore) · 도착역만(alertStops) · content-state 알람 칸(2026-12-13 계획서 20261213 S2)."""
+
+    def test_old_body_gets_alarm_fields_and_same_alert(self):
+        box = Harness()
+        box.service.register(body(leg=1, step="ride", trainNo="2233"))   # 새 칸 없는 옛 앱
+        box.view.rows = [train("2233", "역삼", "출발")]
+        box.service.tick()
+        state = box.last()["content-state"]
+        self.assertEqual((state["alarm"], state["alarmTitle"], state["alarmBody"]), (None, None, None))
+        self.assertNotIn("alert", box.last())
+        box.now += 60
+        box.view.rows = [train("2233", "교대", "진입")]
+        box.service.tick()
+        aps = box.last()
+        self.assertEqual(aps["alert"], {"title": "다음 역 교대에서 내려요!", "body": "회사에 거의 다 왔어요", "sound": "default"})
+        self.assertEqual((aps["content-state"]["alarm"], aps["content-state"]["alarmTitle"], aps["content-state"]["alarmBody"]),
+                         ("1:3", "다음 역 교대에서 내려요!", "회사에 거의 다 왔어요"))
+        box.now += 15
+        box.view.rows = [train("2233", "교대", "도착")]   # 내렸다 — 걷기 카드에도 마지막 알람은 남는다(다시 울리지 않게 열쇠 그대로)
+        box.service.tick()
+        self.assertNotIn("alert", box.last())
+        self.assertEqual((box.last()["content-state"]["step"], box.last()["content-state"]["alarm"]), ("walk", "1:3"))
+
+    def test_two_stops_before_once(self):
+        box = Harness()
+        box.service.register(body(leg=1, step="ride", trainNo="2233", alertBefore=2))
+        box.view.rows = [train("2233", "역삼", "출발")]   # 다음 역 강남 — 교대까지 2역
+        box.service.tick()
+        aps = box.last()
+        self.assertEqual(aps["alert"], {"title": "교대까지 2역 남았어요", "body": "회사에 거의 다 왔어요", "sound": "default"})
+        self.assertEqual(aps["content-state"]["alarm"], "1:3")
+        box.now += 60
+        box.view.rows = [train("2233", "교대", "진입")]   # 다음 역 교대 — 구간마다 한 번이라 다시 안 깨운다
+        box.service.tick()
+        self.assertNotIn("alert", box.last())
+        self.assertEqual((box.last()["content-state"]["next"], box.last()["content-state"]["alarm"]), ("교대", "1:3"))
+
+    def test_short_leg_alerts_when_first_seen(self):
+        box = Harness()
+        box.service.register(body(leg=1, step="ride", trainNo="2233", alertBefore=3))   # 구간이 2역뿐
+        box.service.tick()
+        self.assertNotIn("alert", box.last())   # 탄 열차를 아직 못 봤다
+        box.view.rows = [train("2233", "역삼", "출발")]
+        box.now += 15
+        box.service.tick()
+        self.assertEqual(box.last()["alert"]["title"], "교대까지 2역 남았어요")   # 남은 역 수 그대로
+
+    def test_correction_changes_setting_but_keeps_alerted(self):
+        box = Harness()
+        box.service.register(body(leg=1, step="ride", trainNo="2233"))
+        box.view.rows = [train("2233", "역삼", "출발")]
+        box.service.tick()
+        self.assertNotIn("alert", box.last())
+        box.service.register(body(leg=1, step="ride", trainNo="2233", alertBefore=2))   # 앱에서 2역 전으로(바로잡기)
+        box.now += 15
+        box.service.tick()
+        self.assertEqual(box.last()["alert"]["title"], "교대까지 2역 남았어요")
+        box.service.register(body(leg=1, step="ride", trainNo="2233", alertBefore=3))
+        box.now += 15
+        self.assertEqual(box.service.tick(), 0)   # 이미 울린 구간은 다시 안 울린다(알람 열쇠도 이어받아 카드가 같다)
+        box.view.rows = [train("2233", "교대", "진입")]
+        box.now += 15
+        box.service.tick()
+        self.assertNotIn("alert", box.last())
+        self.assertEqual(box.last()["content-state"]["alarm"], "1:3")
+
+    def two_rides(self, last: dict[str, Any]) -> dict[str, Any]:
+        legs = plan()["legs"][:2] + [{"type": "walk", "seconds": 120}, last, {"type": "walk", "seconds": 60}]
+        return {**plan(), "arrives": "08:40", "legs": legs}
+
+    def test_final_only_skips_transfer_legs(self):
+        subway = {**plan()["legs"][1], "line": "3호선", "from": "교대", "to": "양재", "departs": "08:20", "arrives": "08:25",
+                  "trainNo": "3301", "stations": [3, 4]}
+        bus = {"type": "bus", "route": "146", "from": "교대역", "to": "서울역", "toward": "상계동", "departs": "08:20", "arrives": "08:30"}
+        for last, stops, expected in ((subway, "final", False), (bus, "final", False), (subway, "all", True), (subway, None, True)):
+            with self.subTest(last=last["type"], stops=stops):
+                box = Harness()
+                more = {"alertStops": stops} if stops else {}
+                box.service.register({**body(leg=1, step="ride", trainNo="2233", **more), "plan": self.two_rides(last)})
+                box.view.rows = [train("2233", "교대", "진입")]
+                box.service.tick()
+                self.assertEqual("alert" in box.last(), expected)
+
+    def test_final_only_alerts_last_ride(self):
+        box = Harness()
+        box.service.register(body(leg=1, step="ride", trainNo="2233", alertStops="final"))   # 내린 뒤 걷기만 — 도착역
+        box.view.rows = [train("2233", "교대", "진입")]
+        box.service.tick()
+        self.assertEqual(box.last()["alert"]["title"], "다음 역 교대에서 내려요!")
+
+    def test_left_texts(self):
+        legs = [rides.Leg("ride", line="2호선", origin="역삼", to="교대", stations=[1, 2, 3])]
+        self.assertEqual(rides.stop_alert(legs, 0, "회사", left=3), {"title": "교대까지 3역 남았어요", "body": "회사에 거의 다 왔어요"})
+        self.assertEqual(rides.stop_alert(legs, 0, "회사", left=1)["title"], "다음 역 교대에서 내려요!")
+
+
+UUID = "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b"
+FCM_TOKEN = "fcm-Token_1:" + "x" * 40
+
+
+def android_body(**more: Any) -> dict[str, Any]:
+    row = {**body(platform="android", **{"fcmToken": FCM_TOKEN, **more}), "activityId": UUID}
+    del row["pushToken"]
+    return row
+
+
+class AndroidTest(unittest.TestCase):
+    """Android 맡기기(fcmToken · 카드 없이 내리기 전 알림만 FCM data 메시지 — 2026-12-13 FCM 으로 바꿈 · 계획서 20261213)."""
+
+    def test_android_alarm_by_fcm_without_apns(self):
+        box = Harness()
+        box.service.pusher = None   # APNs 열쇠가 없는 서버
+        self.assertFalse(box.service.enabled)
+        self.assertTrue(box.service.ready)
+        with self.assertRaises(rides.RideActivityError) as raised:   # iOS 는 지금처럼 404
+            box.service.register(body())
+        self.assertEqual(raised.exception.status, 404)
+        box.service.register(android_body(leg=1, step="ride", trainNo="2233", alertBefore=2))
+        box.service.tick()   # 열차가 아직 안 보인다 — 알림 없음
+        self.assertEqual(box.fcm.sent, [])
+        box.view.rows = [train("2233", "역삼", "출발")]
+        self.assertEqual(box.service.tick(), 1)
+        token, data, ttl, collapse = box.fcm.sent[-1]
+        self.assertEqual((token, ttl, collapse), (FCM_TOKEN, rides.ALARM_TTL, UUID))
+        self.assertEqual(data, {"type": "stop-alarm", "activityId": UUID, "alarm": "1:3", "title": "교대까지 2역 남았어요",
+                                "body": "회사에 거의 다 왔어요", "sentAt": str(int(box.now))})
+        self.assertTrue(all(isinstance(value, str) for value in data.values()))   # FCM data 는 글자만
+        box.now += 60
+        box.view.rows = [train("2233", "교대", "진입")]
+        box.service.tick()
+        self.assertEqual(len(box.fcm.sent), 1)   # 구간마다 한 번
+        self.assertEqual(box.pusher.sent, [])
+
+    def test_android_and_ios_side_by_side(self):
+        box = Harness()
+        box.service.register(body(leg=1, step="ride", trainNo="2233"))   # iOS 하나는 그대로 APNs
+        box.service.register(android_body(leg=1, step="ride", trainNo="2233", pushToken=TOKEN))   # pushToken 이 와도 쓰지 않는다
+        box.view.rows = [train("2233", "교대", "진입")]
+        self.assertEqual(box.service.tick(), 2)
+        self.assertEqual([token for token, _ in box.pusher.sent], [TOKEN])
+        self.assertEqual(box.last()["content-state"]["alarm"], "1:3")
+        self.assertEqual([(token, data["title"]) for token, data, _, _ in box.fcm.sent], [(FCM_TOKEN, "다음 역 교대에서 내려요!")])
+        box.now += 30
+        box.service.tick()
+        self.assertEqual(len(box.fcm.sent), 1)   # 카드가 바뀌어도 Android 에는 안 보낸다
+
+    def test_android_without_fcm_is_404(self):
+        box = Harness()
+        box.service.android_pusher = None   # FCM 열쇠가 없는 서버 — 알림 없이 404
+        self.assertFalse(box.service.android_enabled)
+        with self.assertRaises(rides.RideActivityError) as raised:
+            box.service.register(android_body())
+        self.assertEqual((raised.exception.status, raised.exception.code), (404, "not_found"))
+        box.service.register(body())   # iOS 는 그대로
+
+    def test_failed_alarm_retries_then_gone_drops(self):
+        box = Harness()
+        box.service.register(android_body(leg=1, step="ride", trainNo="2233"))
+        box.view.rows = [train("2233", "교대", "진입")]
+        box.fcm.result = FcmResult(503, "UNAVAILABLE")
+        self.assertEqual(box.service.tick(), 0)
+        box.fcm.result = FcmResult(200, "")
+        self.assertEqual(box.service.tick(), 1)   # 못 보낸 알림은 다음 차례에 다시
+        self.assertEqual([data["alarm"] for _, data, _, _ in box.fcm.sent], ["1:3", "1:3"])
+        for reason in sorted(GONE_REASONS):
+            with self.subTest(reason=reason):
+                box.service.register({**android_body(leg=1, step="ride", trainNo="2233"), "activityId": UUID.replace("6f", "7f")})
+                box.fcm.result = FcmResult(404 if reason == "UNREGISTERED" else 400, reason)
+                with mock.patch("builtins.print"):
+                    box.service.tick()
+                self.assertNotIn(UUID.replace("6f", "7f"), box.service._activities)   # pyright: ignore[reportPrivateUsage]
+
+    def test_android_done_kept_then_gone(self):
+        box = Harness()
+        box.service.register(android_body(leg=2, step="walk"))
+        box.at(8, 30)
+        box.service.tick()
+        self.assertEqual(box.fcm.sent, [])   # 도착은 알리지 않는다(앱이 스스로 끝낸다)
+        self.assertEqual(box.service.count(), 1)
+        box.now += rides.DISMISS_AFTER
+        box.service.tick()
+        self.assertEqual(box.service.count(), 0)
+
+    def test_correction_needs_owner_to_keep_key(self):
+        box = Harness()
+        key = box.service.register(android_body(leg=1, step="ride", trainNo="2233"))["readKey"]
+        self.assertEqual(box.service.register(android_body(leg=1, step="ride", trainNo="2233"), "", key)["readKey"], key)   # 열쇠를 보이면 같은 열쇠
+        box.service._activities[UUID].alerted.add((1, 222))   # pyright: ignore[reportPrivateUsage]
+        for stranger in ("", key[:-1]):   # id 만 아는 남(열쇠 없음 · 틀림)은 갈아 끼우지 못한다 — 같은 fcmToken 이어도(PR #344 리뷰 ①)
+            with self.subTest(stranger=stranger), self.assertRaises(rides.RideActivityError) as raised:
+                box.service.register(android_body(leg=2, step="walk", alertBefore=3), "", stranger)
+            self.assertEqual((raised.exception.status, raised.exception.code), (409, "conflict"))
+        kept = box.service._activities[UUID]   # pyright: ignore[reportPrivateUsage]
+        self.assertEqual((kept.leg, kept.alert_before, kept.read_key, kept.token), (1, 1, key, FCM_TOKEN))   # 주인의 길 · 열쇠 그대로
+        self.assertIn((1, 222), kept.alerted)
+        other = "new-" + FCM_TOKEN
+        box.service.register(android_body(leg=1, step="ride", trainNo="2233", fcmToken=other), "", key)   # 주인은 토큰을 바꿀 수 있다
+        self.assertEqual(box.service._activities[UUID].token, other)   # pyright: ignore[reportPrivateUsage]
+        box.now += rides.LIFE_MAX   # 시간이 끝난 길은 새로 맡길 수 있다(앱이 409 · 404 뒤 열쇠 없이 다시 맡긴다)
+        self.assertNotEqual(box.service.register(android_body(leg=1, step="ride", trainNo="2233"))["readKey"], key)
+
+    def test_other_platform_cannot_take_id(self):
+        box = Harness()
+        ios = {**body(leg=1, step="ride", trainNo="2233"), "activityId": UUID}
+        key = box.service.register(ios)["readKey"]
+        for stranger in ("", key):   # 열쇠를 보여도 플랫폼이 다르면 갈아 끼우지 못한다(PR #344 리뷰 2/3 ⑥)
+            with self.subTest(key=bool(stranger)), self.assertRaises(rides.RideActivityError) as raised:
+                box.service.register(android_body(leg=2, step="walk"), "", stranger)
+            self.assertEqual((raised.exception.status, raised.exception.code), (409, "conflict"))
+        kept = box.service._activities[UUID]   # pyright: ignore[reportPrivateUsage]
+        self.assertEqual((kept.platform, kept.token, kept.leg, kept.read_key), ("ios", TOKEN, 1, key))
+        android_id = UUID.replace("6f", "8f")
+        box.service.register({**android_body(), "activityId": android_id})
+        with self.assertRaises(rides.RideActivityError) as raised:   # 거꾸로도
+            box.service.register({**body(), "activityId": android_id})
+        self.assertEqual(raised.exception.status, 409)
+
+    def test_finished_after_expiry_not_revived(self):
+        box = Harness()
+        key = box.service.register(android_body(leg=2, step="walk"))["readKey"]
+        kept = box.service._activities[UUID]   # pyright: ignore[reportPrivateUsage]
+        box.now = kept.expires_at - 60
+        box.service.tick()
+        self.assertTrue(kept.finished_at)
+        box.now = kept.expires_at + 60   # 시간이 끝났어도 도착 뒤 5분 안이면 남은 것(PR #344 리뷰 2/3 ⑦)
+        box.service.register(android_body(leg=1, step="ride", trainNo="2233"), "", key)
+        self.assertIs(box.service._activities[UUID], kept)   # pyright: ignore[reportPrivateUsage]
+        self.assertTrue(kept.finished_at)
+        box.now = kept.finished_at + rides.DISMISS_AFTER
+        box.service.register(android_body(leg=1, step="ride", trainNo="2233"))   # 5분 지나면 새로 맡긴다
+        self.assertFalse(box.service._activities[UUID].finished_at)   # pyright: ignore[reportPrivateUsage]
+
+    def test_correction_during_send_drops_old_alarm(self):
+        box = Harness()
+        first, second = UUID, UUID.replace("6f", "9f")
+        box.service.register({**android_body(leg=1, step="ride", trainNo="2233"), "activityId": first})
+        keys = {second: box.service.register({**android_body(leg=1, step="ride", trainNo="2233"), "activityId": second})["readKey"]}
+        box.view.rows = [train("2233", "교대", "진입")]
+        send = box.fcm.send_data
+        def slow(device_token: str, data: dict[str, str], ttl: int, collapse_key: str) -> FcmResult:
+            if not box.fcm.sent:   # 첫 건을 보내는 사이 둘째 길을 앱이 도보로 바로잡았다(PR #344 리뷰 2/3 ⑧)
+                box.service.register({**android_body(leg=2, step="walk"), "activityId": second}, "", keys[second])
+            return send(device_token, data, ttl, collapse_key)
+        box.fcm.send_data = slow   # type: ignore[method-assign]
+        self.assertEqual(box.service.tick(), 1)
+        self.assertEqual([data["activityId"] for _, data, _, _ in box.fcm.sent], [first])   # 옛 셈의 알람은 안 보냈다
+        box.service.tick()
+        self.assertEqual(len(box.fcm.sent), 1)   # 바로잡은 자리(도보)는 알릴 것이 없다
+
+    def test_correction_during_alert_send_keeps_alerted(self):
+        box = Harness()
+        box.service.register(body(leg=1, step="ride", trainNo="2233"))
+        box.view.rows = [train("2233", "교대", "진입")]
+        send = box.pusher.send_live_activity
+        def slow(device_token: str, payload: dict[str, Any], priority: int = 10) -> PushResult:
+            if not box.pusher.sent:   # 알림을 보내는 사이 같은 기기가 같은 길을 바로잡았다(PR #344 Claude 리뷰)
+                box.service.register(body(leg=1, step="ride", trainNo="2233"))
+            return send(device_token, payload, priority)
+        box.pusher.send_live_activity = slow   # type: ignore[method-assign]
+        box.service.tick()
+        self.assertEqual(box.last()["alert"]["title"], "다음 역 교대에서 내려요!")
+        box.now += 15
+        box.service.tick()
+        self.assertEqual(len([sent for sent in box.pusher.sent if "alert" in sent[1]["aps"]]), 1)   # 같은 역을 다시 안 울린다
+        self.assertEqual(box.last()["content-state"]["alarm"], "1:3")   # 새 맡기기도 울린 알람 열쇠를 안다
+
+    def test_android_alerts_off_is_not_kept(self):
+        box = Harness()
+        answer = box.service.register(android_body(alerts=False))   # 보낼 것이 없다 — 자리를 붙들지 않는다(보안 검토 p2et 낮음 1)
+        self.assertEqual((answer["ok"], answer["readKey"], box.service.count()), (True, "", 0))
+        key = box.service.register(android_body())["readKey"]
+        with self.assertRaises(rides.RideActivityError) as raised:   # 주인 아닌 끄기는 409
+            box.service.register(android_body(alerts=False), "", "wrong")
+        self.assertEqual(raised.exception.status, 409)
+        self.assertEqual(box.service.count(), 1)
+        box.service.register(android_body(alerts=False), "", key)   # 주인이 끄면 지운다
+        self.assertEqual(box.service.count(), 0)
+
+    def test_android_seat_limits(self):
+        box = Harness()
+        ids = iter(f"{number:032d}" for number in range(1000))
+        def android(client: str) -> dict[str, Any]:
+            return box.service.register({**android_body(), "activityId": next(ids)}, client)
+        for _ in range(rides.ANDROID_PER_CLIENT):
+            android("10.0.0.1")
+            box.now += 61   # 10분 한도(NEW_PER_CLIENT)가 아니라 동시 자리 상한을 본다
+            box.service._recent.clear()   # pyright: ignore[reportPrivateUsage]
+        with self.assertRaises(rides.RideActivityError) as raised:   # 주소 하나가 붙드는 Android 자리(보안 검토 p2en)
+            android("10.0.0.1")
+        self.assertEqual(raised.exception.status, 429)
+        for index in range(rides.ANDROID_MAX - rides.ANDROID_PER_CLIENT):
+            android(f"10.1.{index // 200}.{index % 200}")
+            box.service._recent.clear()   # pyright: ignore[reportPrivateUsage]
+        with self.assertRaises(rides.RideActivityError):   # Android 몫이 찼다
+            android("10.9.9.9")
+        box.service.register(body(), "10.9.9.9")   # iOS 자리는 남아 있다
+        self.assertEqual(box.service.count(), rides.ANDROID_MAX + 1)
+
+    def test_correction_to_other_step_resets_alarm_place(self):
+        box = Harness()
+        key = box.service.register(android_body(leg=1, step="ride", trainNo="2233"))["readKey"]
+        box.view.rows = [train("2233", "역삼", "출발")]
+        box.service.tick()
+        box.service.register(android_body(leg=2, step="walk"), "", key)   # 앱이 앞에 와 바로잡음 — 앱 자리를 따른다
+        kept = box.service._activities[UUID]   # pyright: ignore[reportPrivateUsage]
+        self.assertEqual((kept.leg, kept.step), (2, "walk"))
+        box.view.rows = [train("2233", "교대", "진입")]
+        box.service.tick()
+        self.assertEqual(box.fcm.sent, [])   # 이미 내린 구간 알림은 울리지 않는다
+
+    def test_late_put_after_done_keeps_finished(self):
+        box = Harness()
+        key = box.service.register(android_body(leg=2, step="walk"))["readKey"]
+        box.at(8, 30)
+        box.service.tick()
+        answer = box.service.register(android_body(leg=1, step="ride", trainNo="2233"), "", key)   # 도착 뒤 늦게 온 바로잡기(리뷰 ③)
+        self.assertEqual(answer["readKey"], key)
+        kept = box.service._activities[UUID]   # pyright: ignore[reportPrivateUsage]
+        self.assertTrue(kept.finished_at)   # 도착 그대로 · 다시 타는 중으로 돌아가지 않는다
+        box.view.rows = [train("2233", "교대", "진입")]
+        box.service.tick()
+        self.assertEqual(box.fcm.sent, [])
+        box.now += rides.DISMISS_AFTER
+        box.service.tick()
+        self.assertEqual(box.service.count(), 0)   # 5분 뒤 지금처럼 버린다
+
+    def test_read_key_keeps_on_correction(self):
+        box = Harness()
+        key = box.service.register(body())["readKey"]   # iOS 도 열쇠를 받는다(쓰지 않아도)
+        self.assertGreaterEqual(len(key), 32)
+        self.assertEqual(box.service.register(body(leg=1))["readKey"], key)   # 바로잡아도 같은 열쇠
+        self.assertNotEqual(box.service.register({**body(), "activityId": "ACT-0002"})["readKey"], key)
+
+    def test_android_delete_needs_key(self):
+        box = Harness()
+        key = box.service.register(android_body())["readKey"]
+        self.assertFalse(box.service.remove(UUID))   # 열쇠 없음 · 틀림은 못 지운다
+        self.assertFalse(box.service.remove(UUID, key[:-1]))
+        self.assertTrue(box.service.remove(UUID, key))
+        box.service.register(body())
+        self.assertTrue(box.service.remove("ACT-0001"))   # iOS 는 지금처럼 열쇠 없이(옛 앱)
+
+    def test_android_body_checks(self):
+        box = Harness()
+        bads = ({**android_body(), "activityId": "ACT-0001"}, android_body(alertBefore=5), {**body(platform="ios"), "pushToken": None},
+                android_body(fcmToken=None), android_body(fcmToken="short"), android_body(fcmToken="x" * 40 + " y"),
+                android_body(fcmToken="x" * 1025), android_body(fcmToken=["x" * 40]))
+        for bad in bads:
+            with self.subTest(bad=json.dumps(bad)[:60]), self.assertRaises(rides.RideActivityError) as raised:
+                box.service.register(bad)
+            self.assertEqual(raised.exception.status, 400)
+        self.assertEqual(box.service.count(), 0)
+
+
 class ParseTest(unittest.TestCase):
     def test_clock_crosses_midnight(self):
         late = datetime(2026, 12, 1, 23, 50, tzinfo=KST).timestamp()
@@ -371,7 +747,8 @@ class ParseTest(unittest.TestCase):
                {**body(), "plan": {"legs": [{"type": "fly"}]}}, body(leg=5), body(leg=1.5), body(step="walk", leg=1),
                body(trainNo=123), {**body(), "plan": {"legs": [{**plan()["legs"][1], "stations": [1]}]}},
                {**body(), "plan": {"legs": [{**plan()["legs"][1], "departs": "8:10"}]}}, body(alerts="yes"), body(alerts=1),
-               body(hold="yes"), body(hold=1)]
+               body(hold="yes"), body(hold=1), body(alertBefore=0), body(alertBefore=4), body(alertBefore=2.0), body(alertBefore=True),
+               body(alertBefore="2"), body(alertStops="last"), body(alertStops=None), body(platform="windows"), body(platform=None)]
         for one in bad:
             with self.subTest(one=json.dumps(one, ensure_ascii=False)[:80]), self.assertRaises(rides.RideActivityError) as raised:
                 box.service.register(one)
@@ -439,6 +816,32 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(box.service.count(), 0)
         self.assertEqual(self.call(box.service, "DELETE", "/api/ride/activity/ACT-0001")[0], 204)   # 없어도 204
 
+    def test_android_delete_route_needs_key(self):
+        box = Harness()
+        key = self.call(box.service, "PUT", "/api/ride/activity", json.dumps(android_body()).encode())[1]["readKey"]
+        self.assertEqual(self.call(box.service, "DELETE", f"/api/ride/activity/{UUID}"), (204, None))   # 틀려도 204 — 있는지 알리지 않는다
+        self.assertEqual(box.service.count(), 1)
+        good = headers(True)
+        good["X-Ride-Key"] = key
+        response = ride_routes.handle(lambda: box.service, "DELETE", f"/api/ride/activity/{UUID}", good, lambda limit: None)
+        self.assertEqual((response.status if response else None, box.service.count()), (204, 0))
+
+    def test_android_route_and_no_get(self):
+        box = Harness()
+        key = self.call(box.service, "PUT", "/api/ride/activity", json.dumps(android_body()).encode())[1]["readKey"]
+        good = headers(True)
+        good["X-Ride-Key"] = key
+        response = ride_routes.handle(lambda: box.service, "GET", f"/api/ride/activity/{UUID}", good, lambda limit: None)
+        self.assertEqual(response.status if response else None, 404)   # 묻기 주소는 없다(FCM 으로 바꿈)
+        apns_only = rides.RideActivityService(ApnsConfig(), pusher=FakePusher(), rail=lambda lines: FakeView([]),
+                                              android_pusher=None, fcm=rides.FcmConfig())   # FCM 없음 — Android 는 404 · iOS 는 받는다
+        self.assertEqual(self.call(apns_only, "PUT", "/api/ride/activity", json.dumps(android_body()).encode())[1]["error"]["code"], "not_found")
+        self.assertEqual(self.call(apns_only, "PUT", "/api/ride/activity", json.dumps(body()).encode())[0], 200)
+        fcm_only = rides.RideActivityService(ApnsConfig(), rail=lambda lines: FakeView([]), android_pusher=FakeFcm())
+        self.assertEqual(self.call(fcm_only, "PUT", "/api/ride/activity", json.dumps(android_body()).encode())[0], 200)
+        none = rides.RideActivityService(ApnsConfig(), fcm=rides.FcmConfig())   # 열쇠 둘 다 없음
+        self.assertEqual(self.call(none, "PUT", "/api/ride/activity", json.dumps(android_body()).encode())[0], 404)
+
     def test_errors(self):
         box = Harness()
         self.assertEqual(self.call(box.service, "PUT", "/api/ride/activity", b"{}", csrf=False)[1]["error"]["code"], "forbidden")
@@ -447,7 +850,7 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(self.call(box.service, "PUT", "/api/ride/activity", b"{}")[1]["error"]["code"], "bad_request")
         self.assertEqual(self.call(box.service, "GET", "/api/ride/activity")[0], 404)
         self.assertEqual(self.call(box.service, "DELETE", "/api/ride/activity")[0], 404)
-        off = rides.RideActivityService(ApnsConfig(), rail=lambda lines: FakeView([]))
+        off = rides.RideActivityService(ApnsConfig(), rail=lambda lines: FakeView([]), android_pusher=FakeFcm())
         self.assertEqual(self.call(off, "PUT", "/api/ride/activity", json.dumps(body()).encode())[1]["error"]["code"], "not_found")
         self.assertIsNone(ride_routes.handle(lambda: off, "PUT", "/api/me", headers(), lambda limit: b""))
 

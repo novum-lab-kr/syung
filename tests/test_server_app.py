@@ -156,7 +156,7 @@ class AppTest(unittest.TestCase):
         services = SimpleNamespace(
             live=SimpleNamespace(load_quota=Mock(side_effect=lambda: events.append("load"))),
             journey=object(), bus=object(), health=object(), debug=object(), crowd=object(),
-            ride_activity=SimpleNamespace(enabled=push),   # 길찾기 Live Activity 푸시(APNS_* 가 있을 때만 켜진다)
+            ride_activity=SimpleNamespace(ready=push),   # 길찾기 Live Activity 차례(APNs · FCM 가운데 하나라도 있으면)
             ride_share=SimpleNamespace(enabled=share),   # 타고 가기 위치 공유 따라가기(회원 · SYUNG_RIDE_SHARE 가 켜졌을 때)
         )
         threads = []
@@ -228,7 +228,7 @@ class AppTest(unittest.TestCase):
         class BrokenServices:
             live = SimpleNamespace(load_quota=Mock(side_effect=lambda: events.append("load")))
             health = object()
-            ride_activity = SimpleNamespace(enabled=False)
+            ride_activity = SimpleNamespace(ready=False)
             ride_share = SimpleNamespace(enabled=False)
             crowd = object()
 

@@ -15,6 +15,7 @@ import { Menu } from '../components/menu/Menu';
 import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
+import { followAndroidRide } from '../map/androidRide';
 import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
 import { endRideActivity, followRideCard, forgetServerArrival, onServerArrival, resumeRideActivity, rideCardArrived, serverArrivalRefused, setRideBusStops } from '../map/liveActivity';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
@@ -210,6 +211,7 @@ export default function MapScreen() {
         if (!message.view) setRideBusStops(null);   // 끝 — 다음 길에 옛 정류장 이름을 싣지 않게
         lastRideCard.current = message.view;
         followRideCard(message.view, shownPlan.current, rideTo.current);
+        followAndroidRide(message.view, shownPlan.current, rideTo.current);   // Android 내리기 전 알림(서버에 맡기고 FCM 으로 받기)
         // 도착은 숨은 채 도착한 카드(arrival 없이 done:true)까지 — 그래야 잠금 중 판정이 공유 · 잠금 화면 붙들기를 풀어 서버가 도착으로 넘긴다(2026-12-10 노원)
         setRideBackground(message.view && !rideCardArrived(message.view) ? shownPlan.current : null);   // 잠금 중 위치 받기 — 타는 동안만(도착 · 끝이면 멈춤)
         setLockRide(message.view && !rideCardArrived(message.view) ? shownPlan.current : null);   // 잠금 중 판정할 길

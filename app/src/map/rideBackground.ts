@@ -59,9 +59,11 @@ TaskManager?.defineTask<{ locations?: unknown }>(TASK, ({ data, error }) => {
     if (__DEV__) console.log('잠금 중 위치', AppState.currentState, fix.latitude.toFixed(5), fix.longitude.toFixed(5), fix.accuracy);
     for (const listener of fixListeners) listener(fix);
   }
-  checkServerArrival();   // 서버가 그사이 도착으로 끝냈나(잠금 화면 활동 — 끝냈으면 활동 바뀜 알림으로 아래가 끈다)
+  // 서버가 그사이 도착으로 끝냈나(잠금 화면 활동 — 끝냈으면 활동 바뀜 알림으로 아래가 끈다) · 내리기 전 알람(iOS)
+  const arrival = checkServerArrival();
   follow();               // 앱을 안 연 채 끝났으면(수명 · 도착) 여기서 끈다 · 앞서 끄기 실패면 다시
-  return Promise.resolve();
+  // 묻기 · 알람 울리기가 끝날 때까지 작업을 붙든다 — 먼저 끝났다고 알리면 응답을 받기 전에 JS 가 멈출 수 있다(안에서 오류를 삼킨다)
+  return arrival.then(() => undefined, () => undefined);
 });
 
 // 타고 가는 중인가(지도가 보낸 타고 가기 카드가 있고 도착 카드가 아님 — 지도 화면이 알려 준다) · 그 길 · 받기를 그만둘 시각
@@ -80,7 +82,8 @@ export function rideEndsAt(plan: RoutePlan, startMs: number): number {
   return Math.min(startMs + LIFE_MAX_MS, arrival === null ? Infinity : arrival + LIFE_AFTER_ARRIVAL_MS);
 }
 
-// 켤 조건: 서버가 뒤에서 따라가는 것이 실제로 있을 때만 — 위치 공유 중이거나 잠금 화면 활동을 실제로 띄웠을 때(켤 수 있는 기기인지가 아니라)
+// 켤 조건: 서버가 뒤에서 따라가는 것이 실제로 있을 때만 — 위치 공유 중이거나 잠금 화면 활동을 실제로 띄웠을 때(켤 수 있는 기기인지가 아니라).
+//  Android 내리기 전 알림은 서버가 FCM 으로 보내 뒤 위치가 필요 없다(androidRide) — 공유 중이면 그 위치로 자리를 바로잡을 뿐
 export const wanted = () => RIDE_BACKGROUND_ON && !!ridePlan && !arrivedLocked && Date.now() < endsAt
   && (rideShare.state.stage === 'on' || rideActivityShown());
 

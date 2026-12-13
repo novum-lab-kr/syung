@@ -3,6 +3,7 @@
 // 위치 공유도 같은 결과로 붙들고 푼다(웹 #304 holding(on) — 계약 정본 「공유 붙들기 창구」). 앞에 오면 다시 붙든다(웹이 자리를 정함).
 import { AppState } from 'react-native';
 import type { RideLeg, RoutePlan } from './bridge';
+import { followAndroidLeg, followAndroidLockedPlace } from './androidRide';
 import { followLockedPlace, followRideLeg } from './liveActivity';
 import { onRideFix, rideBackgroundArrived } from './rideBackground';
 import { boardingStationOf, createLegGate, judgeLocked, sendLocked, type BoardingSpot, type Judges, type LockFix, type LockSink } from './rideLockJudge';
@@ -55,12 +56,12 @@ function setLockPlace(now: RideLeg | null) {
 }
 
 // 웹이 보낸 지금 자리(다리 rideLeg) — 잠금 화면 · 공유 · 잠금 중 판정 시작점. 뒤에서 온 것은 앞에 올 때 넘긴다(잠금 중 판정을 덮지 않게)
-const webLegs = createLegGate((now) => { followRideLeg(now); rideShareLeg(now); setLockPlace(now); });
+const webLegs = createLegGate((now) => { followRideLeg(now); followAndroidLeg(now); rideShareLeg(now); setLockPlace(now); });
 export function followWebLeg(now: RideLeg | null) {
   webLegs.take(now, AppState.currentState === 'active');
 }
 
-const sink: LockSink = { activity: followLockedPlace, shareLeg: rideShareLeg, shareHolding: (on) => rideShare.holding(on) };
+const sink: LockSink = { activity: (now, hold) => { followLockedPlace(now, hold); followAndroidLockedPlace(now, hold); }, shareLeg: rideShareLeg, shareHolding: (on) => rideShare.holding(on) };
 
 function judgeNow() {
   if (AppState.currentState === 'active') return;

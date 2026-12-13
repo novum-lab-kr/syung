@@ -401,6 +401,28 @@ class ApnsConfig:
 
 
 @dataclass
+class FcmConfig:
+    """Firebase 푸시(FCM HTTP v1) — Android 내리기 전 알람(2026-12-13). 열쇠가 없으면 꺼진다(Android 맡기기는 404).
+
+    FCM_SERVICE_ACCOUNT_FILE: Firebase 프로젝트 서비스 계정 열쇠 JSON 파일 경로(project_id · client_email · private_key 를 쓴다 ·
+    글은 여기서 한 번 읽는다 · 못 읽으면 꺼짐). 값은 기록 · 오류 글에 싣지 않는다."""
+    service_account: str = field(default="", repr=False)
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.service_account)
+
+    @classmethod
+    def from_env(cls) -> FcmConfig:
+        key_file = _env("FCM_SERVICE_ACCOUNT_FILE", "").strip()
+        try:
+            text = Path(key_file).read_text(encoding="utf-8") if key_file else ""
+        except (OSError, ValueError):
+            text = ""
+        return cls(service_account=text)
+
+
+@dataclass
 class CrowdConfig:
     """서울 실시간 혼잡도(/api/crowd, 2026-12-01): 열린데이터광장 citydata_ppltn(OA-21778 · 한 번에 한 장소) 121곳 +
     장소 영역(data/crowd/areas.json ← pipeline/build_crowd_areas.py). 키는 문화행사와 같은 SEOUL_OPENAPI_KEY(「일반 인증키」) —

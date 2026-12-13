@@ -238,3 +238,7 @@ class LiveActivityLangTest(unittest.TestCase):
                          {"title": "次は" + i18n.station("교대", "ja") + "、ここで降ります！", "body": "降りたら3号線に乗り換えます"})
         self.assertEqual(rides.stop_alert(legs[:1], 0, "강남", "zh-Hant")["body"], "快到江南了")
         self.assertEqual(rides.stop_alert(legs, 0, "회사"), {"title": "다음 역 교대에서 내려요!", "body": "내리면 3호선으로 갈아타요"})
+        gyodae = i18n.station("교대", "ja")
+        self.assertEqual(rides.stop_alert(legs, 0, "회사", "ja", left=2)["title"], gyodae + "まであと2駅")   # 2 · 3역 전(2026-12-13)
+        self.assertEqual(rides.stop_alert(legs, 0, "회사", "en", left=3)["title"], "3 stops to " + i18n.station("교대", "en"))
+        self.assertEqual(rides.stop_alert(legs, 0, "회사", "zh-Hans", left=2)["body"], "下车后换乘3号线")

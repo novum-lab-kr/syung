@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- 알림 보이기(Android 13+ 는 켤 때 묻는다) · 잠금 화면에서 알람을 크게 띄우기(14+ 는 사용자가 허락해야 할 수 있다) -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <application>
+    <!-- 서버가 보낸 내리기 전 알림(FCM data) — 앱이 꺼져 있어도 받는다 -->
+    <service android:name=".StopAlarmMessagingService" android:exported="false">
+      <intent-filter>
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

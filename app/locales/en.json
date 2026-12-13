@@ -1,5 +1,6 @@
 {
   "ios": {
-    "NSLocationWhenInUseUsageDescription": "We use your location to show where you are on the map and move the map nearby. While riding, we keep using it even when the screen is locked so the lock screen and location sharing can follow you (it stops when the ride ends)."
+    "NSLocationWhenInUseUsageDescription": "We use your location to show where you are on the map and move the map nearby. While riding, we keep using it even when the screen is locked so the lock screen and location sharing can follow you (it stops when the ride ends).",
+    "NSAlarmKitUsageDescription": "Syung uses alarms to wake you before your transfer or your stop while you ride."
   }
 }
