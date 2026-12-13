@@ -13,7 +13,8 @@
         "NSLocationWhenInUseUsageDescription": "지도에 내 위치를 보여 주고 가까운 곳으로 지도를 옮기려고 위치를 써요. 타고 가는 동안에는 화면을 잠가도 잠금 화면 · 위치 공유가 지금 자리를 따라가게 위치를 써요(타고 가기가 끝나면 멈춰요).",
         "ITSAppUsesNonExemptEncryption": false,
         "NSSupportsLiveActivities": true,
-        "NSSupportsLiveActivitiesFrequentUpdates": true
+        "NSSupportsLiveActivitiesFrequentUpdates": true,
+        "NSAlarmKitUsageDescription": "타고 가는 동안 갈아탈 역 · 내릴 역 전에 알람으로 깨워 드리려고 알람을 써요."
       },
       "bundleIdentifier": "com.novumlab.syung",
       "appleTeamId": "AQUDD2QFNC",

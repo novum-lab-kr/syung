@@ -14,7 +14,8 @@ import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS } from '../i18n/t';
 import type { RideLeg, RoutePlan } from './bridge';
-import { stopAlertOn, subscribeStopAlert } from './stopAlert';
+import { heardAlarm, type AlarmState } from './stopAlarm';
+import { alertBody, subscribeStopAlert } from './stopAlert';
 
 interface PushToken { activityId: string; token: string }
 interface LiveActivityModule {
@@ -27,10 +28,13 @@ interface LiveActivityModule {
   // 활동 하나의 지금 상태(id 가 null 이면 남은 아무 활동) — 없으면 null
   status(id: string | null): ActivityStatus | null;
   addListener(event: 'onPushToken', listener: (event: PushToken) => void): { remove(): void };
+  // 서버 푸시로 상태가 바뀔 때(앱이 깨어 있을 때만) — 내리기 전 알람(stopAlarm.ts)
+  addListener(event: 'onContent', listener: (event: AlarmState & { activityId: string }) => void): { remove(): void };
 }
 
-// state: ActivityKit activityState(active · ended · dismissed · stale · pending) · step: 마지막 content-state 단계 · destination: 목적지 이름
-interface ActivityStatus { state: string; step: string; destination: string }
+// state: ActivityKit activityState(active · ended · dismissed · stale · pending) · destination: 목적지 이름 ·
+// step · leg · alarm …: 마지막 content-state(옛 빌드엔 leg · alarm 칸이 없다)
+interface ActivityStatus extends Partial<AlarmState> { state: string; step: string; destination: string }
 
 // 위젯 ContentState · 서버 content-state 와 같은 키(모든 키를 늘 넣고 없으면 null)
 interface RideState {
@@ -42,6 +46,10 @@ interface RideState {
   next: string | null;
   arrivalAt: number;
   live: boolean;
+  // 마지막으로 보낸 내리기 전 알림(서버가 채운다 — 앱이 만드는 상태는 늘 null)
+  alarm: string | null;
+  alarmTitle: string | null;
+  alarmBody: string | null;
 }
 
 const native = requireOptionalNativeModule<LiveActivityModule>('LiveActivity');
@@ -122,7 +130,7 @@ function forget(ids: readonly string[]) {
 // 푸시 토큰을 서버에 맡긴다(같은 activityId 로 다시 보내면 서버가 고쳐 쓴다 — 토큰이 바뀔 때마다).
 // 404 는 서버 푸시가 꺼진 것이라 조용히 넘긴다(카운트다운 · 앱이 앞에 있을 때 갱신만 된다)
 // leg · step · trainNo 는 웹이 알려 준 지금 자리(모르면 빼서 서버가 첫 구간부터 셈한다)
-// alerts 는 「내리기 전 알림」 설정(메뉴 · 알림) — 서버가 갈아탈 역 · 내릴 역 한 역 전 갱신에 소리 알림을 싣는다(없으면 서버도 켜짐)
+// alerts · alertBefore · alertStops 는 「내리기 전 알림」 설정(메뉴 · 알림) — 서버가 갈아탈 역 · 내릴 역 N역 전 갱신에 소리 알림을 싣는다(없으면 서버도 켜짐 · 1역 전 · 갈아타는 역도)
 // hold 는 앱이 앞에 있고 지금 자리를 알 때만 — 뒤에서 온 토큰 갱신 등은 웹이 멈춘 채의 옛 자리라 붙들지 않는다
 async function register(activity: Shown) {
   if (!activity.id || !activity.token) return;
@@ -131,7 +139,7 @@ async function register(activity: Shown) {
   const where = place && place.leg < activity.plan.legs.length ? { leg: place.leg, step: place.step, trainNo: place.trainNo } : {};
   const hold = (AppState.currentState === 'active' || lockedHold) && 'leg' in where;
   sentHold = hold;
-  const body = { activityId: activity.id, pushToken: activity.token, to: activity.to, plan: planForServer(activity.plan), ...where, alerts: stopAlertOn(), lang: LANG, ...(hold ? { hold: true } : {}) };
+  const body = { activityId: activity.id, pushToken: activity.token, to: activity.to, plan: planForServer(activity.plan), ...where, ...alertBody(), lang: LANG, ...(hold ? { hold: true } : {}) };
   const response = await fetch(`${SERVER_ORIGIN}/api/ride/activity`, {
     method: 'PUT',
     headers: { ...LANG_HEADERS, 'Content-Type': 'application/json', 'X-Requested-With': 'syung' },
@@ -187,7 +195,17 @@ AppState.addEventListener('change', (state) => {
 
 // 띄운 활동을 서버가 도착으로 끝냈으면 맞춘다 — 앞에 올 때 · 잠금 중 위치가 올 때(rideBackground — 앱을 안 연 채 도착해도 위치 받기를 끄게)
 export function checkServerArrival() {
-  if (shown?.id && endedByServer(shown.id)) serverArrived();
+  if (!shown?.id) return;
+  checkAlarm(shown.id);
+  if (endedByServer(shown.id)) serverArrived();
+}
+
+// 마지막 content-state 의 내리기 전 알람을 본다(잠금 중 위치로 깨어날 때 · 앞에 올 때 — 서버 푸시는 앱을 깨우지 않는다)
+function checkAlarm(id: string) {
+  const status = native?.status(id);
+  if (status && typeof status.leg === 'number' && status.alarm !== undefined) {
+    heardAlarm(id, { step: status.step, leg: status.leg, alarm: status.alarm, alarmTitle: status.alarmTitle ?? null, alarmBody: status.alarmBody ?? null });
+  }
 }
 
 // 지도가 다시 떠 타고 가기를 이어 갈 때(ready.ride): 앞서 알린 도착을 웹이 못 받았을 수 있으니 다시 알리고,
@@ -209,6 +227,10 @@ export function serverArrivalRefused(code: string) {
 
 // 설정을 켜고 끄면 같은 activityId 로 다시 맡긴다(바로잡기 · 이미 알린 역은 서버가 다시 안 알린다)
 subscribeStopAlert(() => { if (shown) quiet(register(shown)); });
+
+native?.addListener('onContent', (content) => {
+  if (shown?.id === content.activityId) heardAlarm(content.activityId, content);
+});
 
 native?.addListener('onPushToken', (push) => {
   if (!shown || shown.id !== push.activityId) return;
@@ -243,7 +265,7 @@ function firstStep(plan: RoutePlan): RideState['step'] {
 async function begin(title: string, plan: RoutePlan, to: string, arrival: number) {
   if (!native) return;
   const known = place && place.leg < plan.legs.length ? place : null;
-  const state: RideState = { title, step: known?.step ?? firstStep(plan), leg: known?.leg ?? 0, line: null, now: null, next: null, arrivalAt: Math.round(arrival / 1000), live: true };
+  const state: RideState = { title, step: known?.step ?? firstStep(plan), leg: known?.leg ?? 0, line: null, now: null, next: null, arrivalAt: Math.round(arrival / 1000), live: true, alarm: null, alarmTitle: null, alarmBody: null };
   const pending: Shown = { id: null, token: null, title, state, to, plan };
   shown = pending;
   const started = await native.start(to, JSON.stringify(state), LANG);   // 위젯 고정 낱말도 앱과 같은 언어(설정에서 고른 값 포함)

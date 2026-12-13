@@ -22,6 +22,11 @@ struct RideActivityAttributes: ActivityAttributes {
     var arrivalAt: Double
     // 탄 열차를 3분 넘게 못 보면 false — 이번 역 · 다음 역은 마지막 값 그대로다
     var live: Bool
+    // 마지막으로 보낸 내리기 전 알림의 열쇠 "<구간>:<내릴 역 번호>" · 그 글(없으면 null — 앱이 처음 보는 열쇠면 알람을 울린다 · src/map/stopAlarm.ts).
+    // 옛 서버 · 앱이 만든 상태엔 없어도 된다(옵셔널 — 키가 없으면 nil)
+    var alarm: String? = nil
+    var alarmTitle: String? = nil
+    var alarmBody: String? = nil
   }
 
   // 목적지 이름(펼친 아일랜드 · 잠금 화면 아래 줄)

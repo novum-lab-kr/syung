@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- 알림 보이기(Android 13+ 는 켤 때 묻는다) · 잠금 화면에서 알람을 크게 띄우기(14+ 는 사용자가 허락해야 할 수 있다) -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+</manifest>

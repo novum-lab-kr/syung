@@ -19,6 +19,7 @@ import type * as ExpoTaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import type { RoutePlan } from './bridge';
 import { rideShare } from './rideShare';
+import { androidRideShown, onAndroidRideChange, pollAndroidRide } from './androidRide';
 import { arrivalTime, checkServerArrival, onActivityChange, rideActivityShown } from './liveActivity';
 
 // 되돌리기 스위치 — false 면 잠금 중 위치를 받지 않는다(지금까지의 동작)
@@ -59,7 +60,8 @@ TaskManager?.defineTask<{ locations?: unknown }>(TASK, ({ data, error }) => {
     if (__DEV__) console.log('잠금 중 위치', AppState.currentState, fix.latitude.toFixed(5), fix.longitude.toFixed(5), fix.accuracy);
     for (const listener of fixListeners) listener(fix);
   }
-  checkServerArrival();   // 서버가 그사이 도착으로 끝냈나(잠금 화면 활동 — 끝냈으면 활동 바뀜 알림으로 아래가 끈다)
+  checkServerArrival();   // 서버가 그사이 도착으로 끝냈나(잠금 화면 활동 — 끝냈으면 활동 바뀜 알림으로 아래가 끈다) · 내리기 전 알람(iOS)
+  pollAndroidRide();      // Android 내리기 전 알림 — 뒤에서는 이 사건 동안만 서버에 물을 수 있다
   follow();               // 앱을 안 연 채 끝났으면(수명 · 도착) 여기서 끈다 · 앞서 끄기 실패면 다시
   return Promise.resolve();
 });
@@ -81,8 +83,9 @@ export function rideEndsAt(plan: RoutePlan, startMs: number): number {
 }
 
 // 켤 조건: 서버가 뒤에서 따라가는 것이 실제로 있을 때만 — 위치 공유 중이거나 잠금 화면 활동을 실제로 띄웠을 때(켤 수 있는 기기인지가 아니라)
+//  · Android 내리기 전 알림을 서버에 맡겼을 때(androidRide — 뒤에서 물으려면 위치 사건으로 깨어나야 한다)
 export const wanted = () => RIDE_BACKGROUND_ON && !!ridePlan && !arrivedLocked && Date.now() < endsAt
-  && (rideShare.state.stage === 'on' || rideActivityShown());
+  && (rideShare.state.stage === 'on' || rideActivityShown() || androidRideShown());
 
 async function apply() {
   if (!Location) return;
@@ -138,6 +141,7 @@ export function rideBackgroundArrived() {
 
 rideShare.subscribe(follow);
 onActivityChange(follow);
+onAndroidRideChange(follow);
 follow();
 AppState.addEventListener('change', (state) => {
   if (state !== 'active') return;

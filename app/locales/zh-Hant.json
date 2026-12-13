@@ -1,5 +1,6 @@
 {
   "ios": {
-    "NSLocationWhenInUseUsageDescription": "我們使用你的位置在地圖上顯示你所在的位置,並將地圖移到附近。搭乘期間即使鎖定螢幕也會繼續使用位置,讓鎖定畫面 · 位置分享跟隨你目前的位置(搭乘結束後停止)。"
+    "NSLocationWhenInUseUsageDescription": "我們使用你的位置在地圖上顯示你所在的位置,並將地圖移到附近。搭乘期間即使鎖定螢幕也會繼續使用位置,讓鎖定畫面 · 位置分享跟隨你目前的位置(搭乘結束後停止)。",
+    "NSAlarmKitUsageDescription": "乘車時，在轉乘站或下車站前用鬧鐘提醒你。"
   }
 }

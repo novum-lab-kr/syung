@@ -14,7 +14,8 @@ public class LiveActivityModule: Module {
     Name("LiveActivity")
 
     // 푸시 토큰이 처음 나오거나 바뀔 때 { activityId, token(hex) }
-    Events("onPushToken")
+    // 서버 푸시로 상태가 바뀔 때(앱이 깨어 있을 때만 온다) { activityId, step, leg, alarm, alarmTitle, alarmBody } — 내리기 전 알람(src/map/stopAlarm.ts)
+    Events("onPushToken", "onContent")
 
     // 사용자가 설정에서 Live Activity 를 껐거나 기기가 못 하면 false
     Function("isEnabled") { () -> Bool in
@@ -41,6 +42,11 @@ public class LiveActivityModule: Module {
           self?.sendEvent("onPushToken", ["activityId": activity.id, "token": token])
         }
       }
+      Task { [weak self] in
+        for await content in activity.contentUpdates {
+          self?.sendEvent("onContent", Self.alarmFields(content.state).merging(["activityId": activity.id]) { first, _ in first })
+        }
+      }
       return ["id": activity.id, "ended": ended]
     }
 
@@ -56,12 +62,14 @@ public class LiveActivityModule: Module {
     }
 
     // 활동 하나의 지금 상태(id 가 null 이면 남아 있는 아무 활동 — 한 번에 하나만 둔다). 없으면 null.
-    // 돌려줌: state(active · ended · dismissed · stale · pending) · step(마지막 content-state — 서버가 도착으로 끝냈으면 done) · destination
+    // 돌려줌: state(active · ended · dismissed · stale · pending) · step(마지막 content-state — 서버가 도착으로 끝냈으면 done) · destination ·
+    //  leg · alarm · alarmTitle · alarmBody(마지막 content-state — 잠금 중 깨어날 때 내리기 전 알람을 보려고)
     Function("status") { (id: String?) -> [String: Any]? in
       let listed = Activity<RideActivityAttributes>.activities
       let found = id.map { wanted in listed.first { $0.id == wanted } ?? (self.last?.id == wanted ? self.last : nil) } ?? listed.first
       guard let activity = found else { return nil }
-      return ["state": Self.stateName(activity.activityState), "step": activity.content.state.step, "destination": activity.attributes.destination]
+      let fields: [String: Any] = ["state": Self.stateName(activity.activityState), "destination": activity.attributes.destination]
+      return fields.merging(Self.alarmFields(activity.content.state)) { first, _ in first }
     }
 
     // state: 마지막 모양(도착 — null 이면 그대로) · dismissAfter: 잠금 화면에 남길 초(0 이면 바로 치움)
@@ -70,6 +78,17 @@ public class LiveActivityModule: Module {
       let final = try state.map { try Self.decode($0) }
       return await self.endAll(final, dismissAfter: dismissAfter)
     }
+  }
+
+  // 내리기 전 알람을 가를 칸(없으면 NSNull — JS 에는 null)
+  private static func alarmFields(_ state: RideActivityAttributes.ContentState) -> [String: Any] {
+    return [
+      "step": state.step,
+      "leg": state.leg,
+      "alarm": state.alarm ?? NSNull(),
+      "alarmTitle": state.alarmTitle ?? NSNull(),
+      "alarmBody": state.alarmBody ?? NSNull(),
+    ]
   }
 
   private static func stateName(_ state: ActivityState) -> String {

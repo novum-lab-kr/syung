@@ -48,6 +48,8 @@ const STUBS = {
   expo: 'export const requireOptionalNativeModule = () => ({});',
   'react-native': `export const AppState = { get currentState() { return globalThis.fakeBackground.appState; }, addEventListener: (_event, listener) => { globalThis.fakeBackground.appListeners.push(listener); return { remove() {} }; } };
 export const Platform = { get OS() { return globalThis.fakeBackground.os; } };`,
+  // Android 내리기 전 알림(서버에 맡기고 묻기)은 맡긴 것이 없는 것으로 — 켤 조건은 위치 공유 · 잠금 화면 활동으로 본다
+  './androidRide': 'export const androidRideShown = () => false; export const onAndroidRideChange = () => () => {}; export const pollAndroidRide = () => {};',
   './rideShare': 'export const rideShare = { get state() { return globalThis.fakeBackground.share.state; }, subscribe: (listener) => { globalThis.fakeBackground.share.listeners.push(listener); return () => {}; } };',
   // 「HH:MM」 도착 시각: 시험은 지금(가짜 시계)부터 그 분만큼 뒤로 셈한다(서울 시각 셈은 live_activity 시험 몫)
   './liveActivity': `export const arrivalTime = (clock, now) => { const [hours, minutes] = clock.split(':').map(Number); return now + (hours * 60 + minutes) * 60000; };
