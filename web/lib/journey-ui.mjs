@@ -561,6 +561,18 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		if (going && point) pointEnd(going, point.hit);
 	}
 	function pickPoint(lat, lng) {
+		const fixed = inSheet && mounted && !last && view.stage !== "route" ? view.search.fixed?.which ?? null : null;
+		if (fixed) {
+			document.activeElement?.blur?.();
+			showPoint({
+				lat,
+				lng
+			}, {
+				pressed: false,
+				fixed
+			});
+			return;
+		}
 		last = null;
 		picked.from = picked.to = null;
 		clearRoute?.();
