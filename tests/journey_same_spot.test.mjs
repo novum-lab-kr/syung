@@ -213,3 +213,44 @@ test('우클릭으로 연 고른 장소를 Esc(시트 닫기)로 닫은 뒤 지�
   assert.equal(asked.length, before, '주소를 다시 찾지 않는다');
   assert.equal(marks.at(-1), null, '새싹은 치운 그대로');
 });
+
+// 우클릭 → 「여기서 출발」 → 다른 곳 우클릭 → 「여기로 도착」(2026-12-13 사용자 「출발지가 내 위치로 바뀌네?」): 두 번째 우클릭이 정해진 출발을 지우지 않는다 — 반대쪽 단추 하나로 그 칸만
+for (const here of [true, false]) {
+  for (const first of ['from', 'to']) {
+    const other = first === 'from' ? 'to' : 'from';
+    test(`우클릭으로 ${first === 'from' ? '출발' : '도착'}을 정한 뒤 다른 곳 우클릭은 반대쪽만 채운다(내 위치 ${here ? '있음' : '없음'})`, async () => {
+      const asked = [], views = [];
+      globalThis.fetch = async url => {
+        asked.push(String(url));
+        const lat = /lat=([\d.]+)/.exec(String(url))?.[1];
+        if (String(url).includes('/api/place/reverse')) return new Response(JSON.stringify({address: `주소 ${lat}`, kind: 'road'}), {status: 200});
+        return new Promise(() => {});
+      };
+      const journey = initJourney({
+        openSheetView: draw => { draw({}); }, closeSheet() {}, map: {getCenter: () => ({lat: 37.5, lng: 127}), getZoom: () => 15, flyTo() {}, on() {}},
+        colors: {}, myLocation: () => here ? [126.9, 37.4] : null, locate: async () => false, button: {addEventListener() {}},
+        showRoute() {}, clearRoute() {}, drawJourney: (_body, view, actions) => { views.push({view, actions}); }, clearJourney() {},
+        stations: [], showStation() {}, setPlaceMarker() {}, pickOnMap: true,
+      });
+      const now = () => views.at(-1);
+      journey.pickPoint(37.5, 127);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      now().actions.end(first);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (first === 'to' && here) {   // 도착 + 내 위치 → 바로 길찾기(지금 규칙) — 그 뒤 우클릭은 지난 길찾기를 접는다(바꾸지 않음)
+        assert.equal(now().view.stage, 'route');
+        return;
+      }
+      assert.equal(now().view.search.fixed?.which, first);
+      journey.pickPoint(37.55, 127.05);
+      assert.equal(now().view.pickedOnly, other, '정해진 쪽이 있으면 반대쪽 단추 하나');
+      assert.equal(now().view.canBack, true, '‹ 는 정해진 쪽 검색으로');
+      await new Promise(resolve => setTimeout(resolve, 0));
+      now().actions.end(other);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      assert.equal(now().view.stage, 'route');
+      assert.equal(now().view.summary[first], '주소 37.50000');
+      assert.equal(now().view.summary[other], '주소 37.55000');
+    });
+  }
+}
