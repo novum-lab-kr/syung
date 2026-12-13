@@ -18,7 +18,7 @@ type Theme = 'light' | 'dark';
 interface ThemeSettings {
   mapColor:string; themeChoice:string;
   map:{ themes:Record<Theme,Palette>; colors:Record<Theme,Palette>; park:Record<Theme,ParkPalette>; paletteKind:string; verticalGradient:boolean; buildings:BuildingKind };
-  city:{ pack:unknown; tone:unknown; enabled:boolean; groundTexture:unknown };
+  city:{ pack:unknown; tone:unknown; enabled:boolean; groundTexture:unknown; realRoads?:boolean };
 }
 interface ThemeLive { settings:ThemeSettings; busLayer?:{ setTheme(theme:Theme):void }|null; eventLayer?:{ setTheme(theme:Theme):void }|null; crowdLayer?:{ setTheme(theme:Theme):void }|null; ready:boolean; myLocation?:[number,number]|null }   // myLocation: [경도, 위도] — 하늘 그림 날씨의 자리
 export interface MapThemeDeps {
@@ -87,7 +87,7 @@ export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,a
     // 내 위치 점 · 출구 번호판: 다크는 덜 쨍한 노랑(시트 · 단추의 web/syung.css 다크 값과 같다)
     set('me-dot','circle-color',t==='dark'?'#e3c54f':'#ffd400');
     if(map.getLayer('exit-refs'))map.setLayoutProperty('exit-refs','icon-image',t==='dark'?'exit-sign-dark':'exit-sign');
-    applyCityStyle(map,{on:S.city.enabled,theme:t,tone:S.city.tone,mapOn:true,pack:S.city.pack,ride:!!rider.ride});   // city-life: the city ground's layers in this theme and mode (the stock roads step aside)
+    applyCityStyle(map,{on:S.city.enabled,theme:t,tone:S.city.tone,mapOn:true,pack:S.city.pack,ride:!!rider.ride,realRoads:!!S.city.realRoads});   // city-life: the city ground's layers in this theme and mode (the stock roads step aside)
     applyGroundTexture(map,{on:S.city.groundTexture,theme:t,pack:S.city.pack});   // 조선: 흙 질감 (packed earth instead of a flat floor)
     syncCity();   // city-build: the buildings follow the mode and theme
   }

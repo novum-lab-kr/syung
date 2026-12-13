@@ -8,7 +8,10 @@
 //   import {addCityLayers, applyCityStyle, cityPalette} from './city/style.mts';
 //   addCityLayers(map, {pack});                                   // once, at the end of addBasemap()
 //   Object.assign(palette, cityPalette(theme, {pack, tone}));  // in mapPalette() — tone: 팩의 modes 항목 이름(모드 설정 city.tone: simcity · coaster)
-//   applyCityStyle(map, {on, theme, tone, mapOn, pack});       // in applyTheme() and the map toggle
+//   applyCityStyle(map, {on, theme, tone, mapOn, pack, realRoads});   // in applyTheme() and the map toggle
+//
+// realRoads(모드 설정 city.realRoads — 심시티): 길 자리 · 모양은 지도 도로 선 그대로, 굵기만 실폭도로 면에서 잰 폭으로(source 'roads' 층 line —
+// map/real_roads.mts lineRuns 가 선마다 차도 cw · 인도 sb 를 단다 · 칸이 없는 선은 등급 폭). 끄면 전처럼 등급별 굵기.
 //
 // In coaster mode the ground is the same city, toned down (spec §7: luma mix in linear light, then a
 // touch darker) so the rides and the trains stand out against it.
@@ -47,7 +50,7 @@ interface CityLayerDef { id:string; type:string; source:string; 'source-layer':s
 export interface CityLayer { before:string[]; layer:CityLayerDef }
 // 이 파일이 쓰는 지도 기능(MapLibre Map 의 일부)
 export interface CityStyleMap {
-  getLayer(id:string):unknown; addLayer(layer:CityLayerDef, before?:string):unknown;
+  getLayer(id:string):unknown; getSource?(id:string):unknown; addLayer(layer:CityLayerDef, before?:string):unknown;
   setLayoutProperty(id:string, name:string, value:unknown):unknown; setPaintProperty(id:string, name:string, value:unknown):unknown; getPaintProperty(id:string, name:string):unknown;
   hasImage(id:string):boolean; addImage(id:string, image:{ width:number; height:number; data:Uint8ClampedArray }, options:{ pixelRatio?:number }):unknown;
 }
@@ -106,12 +109,29 @@ const fac = ['*', ['case', ['==', ['get', 'ramp'], 1], RAMP_K, 1], ['case', ['ha
 // a width that follows the ground between the stops (×2 a zoom), with a pixel floor zoomed out
 const zoomCurve = (fn:(z:number) => unknown, stops = [14, 15, 16, 17, 18]) => ['interpolate', ['exponential', 2], ['zoom'], ...stops.flatMap(z => [z, fn(z)])];
 const floorFor = (c:string) => c === 'service' ? .8 : c === 'minor' ? 1.3 : c === 'tertiary' ? 1.8 : 2.4;
-const roadWidth = (pack:CityStylePack) => zoomCurve(z => ['*', matchClass(c => px(roadSpec(pack, c).widthM, z, floorFor(c))), fac]);
-const caseWidth = (pack:CityStylePack) => zoomCurve(z => ['+', ['*', matchClass(c => px(roadSpec(pack, c).widthM, z, floorFor(c))), fac], matchClass(c => { const s = roadSpec(pack, c); return px(2 * (s.sidewalkM || .6), z, s.sidewalkM ? 1.4 : .8) })]);
+const roadPx = (pack:CityStylePack, z:number) => ['*', matchClass(c => px(roadSpec(pack, c).widthM, z, floorFor(c))), fac];
+const roadWidth = (pack:CityStylePack) => zoomCurve(z => roadPx(pack, z));
+const casePx = (pack:CityStylePack, z:number) => ['+', roadPx(pack, z), matchClass(c => { const s = roadSpec(pack, c); return px(2 * (s.sidewalkM || .6), z, s.sidewalkM ? 1.4 : .8) })];
+const caseWidth = (pack:CityStylePack) => zoomCurve(z => casePx(pack, z));
+// 실폭도로 굵기(realRoads — 층 line): 잰 차도 cw · 인도 sb(m)가 있으면 그 폭, 없으면(면 밖 · 램프) 위 등급 폭 그대로. 좁은 골목 인도 0 m 도 가장자리 한 줄(0.8 px)은 남긴다
+const realCarriage = (z:number) => ['max', matchClass(floorFor), ['/', ['get', 'cw'], MPP(z)]];
+const realRoadWidth = (pack:CityStylePack) => zoomCurve(z => ['case', ['has', 'cw'], realCarriage(z), roadPx(pack, z)]);
+const realCaseWidth = (pack:CityStylePack) => zoomCurve(z => ['case', ['has', 'cw'], ['+', realCarriage(z), ['max', .8, ['/', ['*', ['case', ['has', 'co'], 1, 2], ['get', 'sb']], MPP(z)]]], casePx(pack, z)]);
+// 오가는 길의 반쪽 선(칸 off · co — map/real_roads.mts lineRuns): 차도는 짝 쪽으로 밀고 인도는 바깥쪽에만(그 밖의 선은 0)
+const realOffset = (prop:string) => zoomCurve(z => ['/', ['coalesce', ['get', prop], 0], MPP(z)]);
 // lanes: each way on a two-way street; across the whole (narrower) width on a one-way one — as city_life lays the cars
 const onewayLanes = (w:number) => w < 7 ? 1 : Math.max(2, 2 * Math.round(w / 6.6));
 const notTunnel = ['!=', ['coalesce', ['get', 'brunnel'], ''], 'tunnel'];
 const onGround = ['!', ['has', 'brunnel']];
+// 실폭도로 굵기(realRoads)가 켜지면 등급별 굵기 층(OFM)을 숨기고 같은 모양의 짝 층(source 'roads' 층 line — 이름 city-real-…)을 보인다
+const ROAD_SOURCE = 'roads';
+const LANE_IDS = ['city-lane-1p', 'city-lane-1n', 'city-lane-2p', 'city-lane-2n', 'city-lane-center', 'city-lane-center-1way'];
+export const CLASS_ROAD_IDS = ['city-road-case', 'city-road-case-hwy', ...['service', 'minor', 'tertiary', 'secondary', 'primary', 'motorway'].map(c => 'city-road-' + c), ...LANE_IDS];
+const realId = (id:string) => 'city-real-' + id.slice('city-'.length);
+// 잰 폭 차선: 칸 cw · n 이 있는 선은 그 폭으로 다시 나눈다(이름 city-real-lane-w…) — 등급 차선 짝 층은 칸이 없는 선만
+const REAL_LANE_K = [1, 2, 3, 4];   // 한쪽 차로 수가 5 를 넘는 길은 없다(강남대로 한쪽 4~5)
+const MEASURED_LANE_IDS = [...REAL_LANE_K.flatMap(k => [`city-real-lane-w${k}p`, `city-real-lane-w${k}n`]), 'city-real-lane-wcenter', 'city-real-lane-wcenter-1way'];
+export const REAL_ROAD_IDS = [...CLASS_ROAD_IDS.map(realId), ...MEASURED_LANE_IDS];
 const roadFilter = (classes:readonly string[], ...more:unknown[]) => ['all', ['in', ['get', 'class'], ['literal', classes]], notTunnel, ['!=', ['geometry-type'], 'Polygon'], ...more];
 // lane marks are metric: dash and gap in units of the line's width, by zoom
 const laneWidthPx = ['step', ['zoom'], .8, 17, 1, 18, 1.3];
@@ -166,6 +186,42 @@ export function cityLayers({ pack = SEOUL as CityStylePack, theme = 'light' as T
       filter: ['all', notTunnel, ['!=', ['get', 'ramp'], 1], ['!=', ['geometry-type'], 'Polygon'], ['any', ['all', ['has', 'oneway'], ['in', ['get', 'class'], ['literal', one]]], ['all', ['!', ['has', 'oneway']], ['in', ['get', 'class'], ['literal', two]]]]],
       paint: { 'line-color': t(R.lane.colors[theme]), 'line-opacity': R.lane.opacity[theme], 'line-width': laneWidthPx, 'line-dasharray': laneDash(pack), 'line-offset': zoomCurve(offset, [16, 17, 18]), 'line-color-transition': tr } });
   };
+  // 등급별 굵기 층(OFM 선) — 인도 테두리부터, 차도는 좁은 길부터
+  const byClass:CityLayer[] = [
+    L('city-road-case', UNDER, { type: 'line', 'source-layer': 'transportation', minzoom: 14, filter: roadFilter(ROAD_CLASSES.slice(2)),
+      layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': sidewalk, 'line-width': caseWidth(pack), 'line-color-transition': tr } }),
+    L('city-road-case-hwy', UNDER, { type: 'line', 'source-layer': 'transportation', minzoom: 14, filter: roadFilter(['motorway', 'trunk']),
+      layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': kerb, 'line-width': caseWidth(pack), 'line-color-transition': tr } }),
+    // carriageways, narrowest first: a wide road's surface runs over the end of the alley that meets it
+    fill(['service']), fill(['minor']), fill(['tertiary']), fill(['secondary']), fill(['primary']), fill(['motorway', 'trunk']),
+  ];
+  const lanes:CityLayer[] = [
+    laneK(1, 1), laneK(1, -1), laneK(2, 1), laneK(2, -1),
+    L('city-lane-center', UNDER, { type: 'line', 'source-layer': 'transportation', minzoom: R.lane.minZoom, filter: roadFilter(R.lane.classes, ['!', ['has', 'oneway']], ['!=', ['get', 'ramp'], 1]),
+      paint: { 'line-color': t(R.centerLine.colors[theme]), 'line-opacity': R.centerLine.opacity?.[theme] ?? 1, 'line-width': ['step', ['zoom'], .8, 17, 1, 18, 1.4], 'line-color-transition': tr } }),
+    L('city-lane-center-1way', UNDER, { type: 'line', 'source-layer': 'transportation', minzoom: R.lane.minZoom, filter: roadFilter(R.lane.classes.filter(c => onewayLanes(roadSpec(pack, c).widthM * ONEWAY_K) >= 2), ['has', 'oneway'], ['!=', ['get', 'ramp'], 1]),
+      paint: { 'line-color': t(R.lane.colors[theme]), 'line-opacity': R.lane.opacity[theme], 'line-width': laneWidthPx, 'line-dasharray': laneDash(pack), 'line-color-transition': tr } }),
+  ];
+  // 실폭도로 짝 층: 같은 모양 · 같은 거름에 source 'roads' 층 line, 굵기는 잰 폭(없으면 등급 폭). 등급 차선 짝은 칸 cw 가 없는 선만
+  const realLayer = ({ before, layer }:CityLayer, width?:unknown, more?:unknown[]):CityLayer => ({ before, layer: { ...layer, id: realId(layer.id), source: ROAD_SOURCE, 'source-layer': 'line',
+    ...(more ? { filter: [...(layer.filter as unknown[]), ...more] } : {}), ...(width ? { paint: { ...layer.paint, 'line-width': width } } : {}) } });
+  const realByClass = byClass.map(x => {
+    const edge = x.layer.id.startsWith('city-road-case'), real = realLayer(x, edge ? realCaseWidth(pack) : realRoadWidth(pack));
+    return { ...real, layer: { ...real.layer, paint: { ...real.layer.paint, 'line-offset': realOffset(edge ? 'co' : 'off') } } };
+  });
+  // 잰 폭 차선: 오가는 길은 한쪽 차로 폭 cw/(2n), 한쪽 방향 길은 cw/n 간격(위 laneK 와 같은 자리 셈을 등급 폭 대신 잰 폭으로)
+  const measuredLane = (id:string, filter:unknown[], paint:Record<string, unknown>):CityLayer => ({ before: UNDER, layer: { id, type: 'line', source: ROAD_SOURCE, 'source-layer': 'line', minzoom: R.lane.minZoom,
+    filter: ['all', ['in', ['get', 'class'], ['literal', R.lane.classes]], ['has', 'cw'], ['!=', ['get', 'ramp'], 1], ...filter], layout: { ...hidden }, paint: { ...paint, 'line-color-transition': tr } } });
+  const laneGap = ['case', ['has', 'oneway'], ['/', ['get', 'cw'], ['get', 'n']], ['/', ['get', 'cw'], ['*', 2, ['get', 'n']]]];
+  const dash = { 'line-color': t(R.lane.colors[theme]), 'line-opacity': R.lane.opacity[theme], 'line-width': laneWidthPx, 'line-dasharray': laneDash(pack) };
+  const realLanes:CityLayer[] = [
+    ...lanes.map(x => realLayer(x, undefined, [['!', ['has', 'cw']]])),
+    ...REAL_LANE_K.flatMap(k => [1, -1].map(sign => measuredLane(`city-real-lane-w${k}${sign > 0 ? 'p' : 'n'}`, [['>', ['case', ['has', 'oneway'], ['/', ['get', 'n'], 2], ['get', 'n']], k]],
+      { ...dash, 'line-offset': zoomCurve(z => ['/', ['+', ['*', sign * k, laneGap], ['coalesce', ['get', 'off'], 0]], MPP(z)], [16, 17, 18]) }))),
+    measuredLane('city-real-lane-wcenter', [['!', ['has', 'oneway']]],
+      { 'line-color': t(R.centerLine.colors[theme]), 'line-opacity': R.centerLine.opacity?.[theme] ?? 1, 'line-width': ['step', ['zoom'], .8, 17, 1, 18, 1.4] }),
+    measuredLane('city-real-lane-wcenter-1way', [['has', 'oneway'], ['>=', ['get', 'n'], 2]], { ...dash, 'line-offset': zoomCurve(z => ['/', ['coalesce', ['get', 'off'], 0], MPP(z)], [16, 17, 18]) }),
+  ];
   const list = [
     // zone floors, under everything the basemap paints
     L('city-landuse', BOTTOM, { type: 'fill', 'source-layer': 'landuse', paint: { 'fill-color': landuseColor(pack, theme, mode, ride), 'fill-antialias': false, 'fill-color-transition': tr } }),
@@ -177,23 +233,17 @@ export function cityLayers({ pack = SEOUL as CityStylePack, theme = 'light' as T
     L('city-road-tunnel', UNDER, { type: 'line', 'source-layer': 'transportation', minzoom: 15, filter: ['all', ['in', ['get', 'class'], ['literal', ROAD_CLASSES.slice(0, 5)]], ['==', ['get', 'brunnel'], 'tunnel']],
       paint: { 'line-color': sidewalk, 'line-opacity': .4, 'line-width': zoomCurve(z => matchClass(c => px(roadSpec(pack, c).widthM * .35, z, 1))), 'line-dasharray': ['literal', [2.5, 2]] } }),
     // pavements: a casing wider than the carriageway, all of them before any carriageway so junctions join cleanly
-    L('city-road-case', UNDER, { type: 'line', 'source-layer': 'transportation', minzoom: 14, filter: roadFilter(ROAD_CLASSES.slice(2)),
-      layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': sidewalk, 'line-width': caseWidth(pack), 'line-color-transition': tr } }),
-    L('city-road-case-hwy', UNDER, { type: 'line', 'source-layer': 'transportation', minzoom: 14, filter: roadFilter(['motorway', 'trunk']),
-      layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': kerb, 'line-width': caseWidth(pack), 'line-color-transition': tr } }),
-    // carriageways, narrowest first: a wide road's surface runs over the end of the alley that meets it
-    fill(['service']), fill(['minor']), fill(['tertiary']), fill(['secondary']), fill(['primary']), fill(['motorway', 'trunk']),
+    ...byClass,
+    // 실폭도로(realRoads): 같은 길 선을 잰 폭으로(등급 층과 번갈아 보인다 — applyCityStyle)
+    ...realByClass,
     // 밤 바닥 빛(팩 night.ground, 다크에서만 보인다 — applyCityStyle): 큰길을 따라 길 밖까지 번지는 가로등 빛, 가게가 모인 곳의 따뜻한 빛 지도
     ...nightGround(pack),
     // paths and tracks through the parks
     L('city-path', UNDER, { type: 'line', 'source-layer': 'transportation', minzoom: 16, filter: ['all', ['in', ['get', 'class'], ['literal', ['path', 'track']]], notTunnel, ['!=', ['geometry-type'], 'Polygon'], ['!=', ['get', 'subclass'], 'steps']],
       layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': sidewalk, 'line-opacity': .95, 'line-width': zoomCurve(z => px(1.6, z, 1), [16, 17, 18]), 'line-color-transition': tr } }),
     // lane marks: dividers between lanes going the same way (white dashes), the centre line (yellow, two-way roads)
-    laneK(1, 1), laneK(1, -1), laneK(2, 1), laneK(2, -1),
-    L('city-lane-center', UNDER, { type: 'line', 'source-layer': 'transportation', minzoom: R.lane.minZoom, filter: roadFilter(R.lane.classes, ['!', ['has', 'oneway']], ['!=', ['get', 'ramp'], 1]),
-      paint: { 'line-color': t(R.centerLine.colors[theme]), 'line-opacity': R.centerLine.opacity?.[theme] ?? 1, 'line-width': ['step', ['zoom'], .8, 17, 1, 18, 1.4], 'line-color-transition': tr } }),
-    L('city-lane-center-1way', UNDER, { type: 'line', 'source-layer': 'transportation', minzoom: R.lane.minZoom, filter: roadFilter(R.lane.classes.filter(c => onewayLanes(roadSpec(pack, c).widthM * ONEWAY_K) >= 2), ['has', 'oneway'], ['!=', ['get', 'ramp'], 1]),
-      paint: { 'line-color': t(R.lane.colors[theme]), 'line-opacity': R.lane.opacity[theme], 'line-width': laneWidthPx, 'line-dasharray': laneDash(pack), 'line-color-transition': tr } }),
+    ...lanes,
+    ...realLanes,
   ];
   return list;
 }
@@ -201,17 +251,18 @@ export const CITY_LAYER_IDS = cityLayers().map(x => x.layer.id);
 
 // Add every city layer to the map (hidden), each under the first of its `before` candidates that exists.
 export function addCityLayers(map:CityStyleMap, { pack = SEOUL as CityStylePack } = {}):void {
-  for (const { layer, before } of cityLayers({ pack })) { if (map.getLayer(layer.id)) continue; const at = before.find(id => map.getLayer(id)); map.addLayer(layer, at) }
+  for (const { layer, before } of cityLayers({ pack })) { if (map.getLayer(layer.id) || (map.getSource && !map.getSource(layer.source))) continue; const at = before.find(id => map.getLayer(id)); map.addLayer(layer, at) }   // (source 가 없는 층 — 실폭도로 'roads' 를 안 넣은 지도 — 은 건너뛴다)
 }
 
 // Show the city ground (on && mapOn) in this theme and mode, or hide it and give the stock roads back.
 // The stock road layers stay 'visible' at opacity 0 while the city is on: other code reads their
 // visibility as "the background map is on".
-export function applyCityStyle(map:CityStyleMap, { on = false, theme = 'light' as Theme, tone = 'simcity', mapOn = true, pack = SEOUL as CityStylePack, ride = false, groundLight = false } = {}):boolean {   // groundLight: 밤 바닥 빛 켬(다크일 때만 보인다)
+export function applyCityStyle(map:CityStyleMap, { on = false, theme = 'light' as Theme, tone = 'simcity', mapOn = true, pack = SEOUL as CityStylePack, ride = false, groundLight = false, realRoads = false } = {}):boolean {   // groundLight: 밤 바닥 빛 켬(다크일 때만 보인다) · realRoads: 길 굵기를 실폭도로 면에서 잰 폭으로
   if (!map.getLayer || !map.getLayer(CITY_LAYER_IDS[0]!)) return false;
   const show = on && mapOn, mode = tone;
   for (const { layer, before } of cityLayers({ pack, theme, mode, ride })) {
-    const night = NIGHT_GROUND_IDS.includes(layer.id), vis = show && (!night || (groundLight && theme === 'dark'));
+    const night = NIGHT_GROUND_IDS.includes(layer.id), real = REAL_ROAD_IDS.includes(layer.id), byClass = CLASS_ROAD_IDS.includes(layer.id);
+    const vis = show && (!night || (groundLight && theme === 'dark')) && (realRoads ? !byClass : !real);
     if (night && vis && !map.getLayer(layer.id)) { const at = before.find(id => map.getLayer(id)); map.addLayer({ ...layer, layout: { ...layer.layout, visibility: 'visible' } }, at) }   // (조선 팩처럼 처음 만들 때 없던 팩: 그때 더한다)
     if (!map.getLayer(layer.id)) continue;
     map.setLayoutProperty(layer.id, 'visibility', vis ? 'visible' : 'none');

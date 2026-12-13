@@ -9,7 +9,7 @@ import { cityPart } from './parts.mts';   // 조선 모드: every footprint as �
 // 초가), the 기와 담장's walls, 초가 thatch, 돌담 (fieldstone) — 메시 형식의 몫이라 여기에 둔다
 export const HANOK_KIND = { ROOF: 8, WALL: 9, DAM: 10, THATCH: 11, STONE: 12 };
 export const POSTS = 12;   // (조선) 벽 한 면에 세울 수 있는 기둥 수(칸 + 1): 이보다 칸이 많으면 그 면은 기둥 없이 — 한옥 상자 템플릿 · 셰이더가 같이 쓴다
-import { signedArea2, area as ringArea, bbox as ringBbox, pointInPolygon, edgeDistance, interiorPoint, simplifyRing, classifyRings, clipRing, ringInBox, insetRing, orientedBox, deepestPoint, triangulate } from './geom.mts';
+import { signedArea2, area as ringArea, bbox as ringBbox, pointInPolygon, pointInRing, edgeDistance, interiorPoint, simplifyRing, classifyRings, clipRing, ringInBox, insetRing, orientedBox, deepestPoint, triangulate } from './geom.mts';
 import type { Ring, RingPolygon } from './geom.mts';
 import type { Layer } from './mvt.mts';
 import { buildingBaseM, buildingHeightM } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 height · floors / OSM render_height — 지도 3D 건물과 같다)
@@ -77,6 +77,7 @@ export interface MeshPack {
   xray?:{ alpha?:number; edgeAlpha?:number; edgePx?:number; featherPx?:number; fadeMs?:number; maxTargets?:number; pieceM?:number; platformMarginM?:number; platformBelowM?:number; platformAboveM?:number; trainHalfWidthM?:number; trainBelowM?:number; trainAboveM?:number; trains?:boolean } | null;
   viaduct?:{ railHeightM?:number };
   landmarkHide?:{ lngLat:[number, number]; radiusM:number; minH:number; area?:[number, number][] }[];   // 그 팩에서만 빼는 랜드마크 자리
+  passageLift?:boolean;   // 길이 밑으로 지나는 건물(낙원상가처럼 · 실폭도로 모드)은 몸통을 PASSAGE_CLEAR_M 위로 띄운다(web/city/buildings.mts withPassageLift)
 }
 // 재질 칸 하나(가족 × 변형, 또는 가족 없이 유형마다 벽 넷) — bayEff 는 다 모은 뒤 덧붙인다
 interface Material {
@@ -104,7 +105,7 @@ interface Estimate { type:string; mergedLowrise:boolean }
 interface ThroughEntry { lng:number; lat:number; railM?:number; line?:string; path?:[number, number][] | null }
 type ThroughById = Map<number, ThroughEntry[]>;
 interface ThroughMaps { byId?:ThroughById; byRing?:Map<string, ThroughEntry | ThroughEntry[]>; size?:number }
-export interface TileSource { z:number; x:number; y:number; extent?:number; buildings:Layer | null; landuse:Layer | null }
+export interface TileSource { z:number; x:number; y:number; extent?:number; buildings:Layer | null; landuse:Layer | null; passages?:Float32Array | null }   // passages: 건물 통로 점(x, y 건물 타일 좌표 — web/map/real_roads.mts passagePoints)
 export interface BuilderOptions { phone?:boolean; through?:ThroughMaps | ThroughById | null; classify?:((info:BuildingInfo, est:Estimate) => string | null | undefined) | null }
 type InstLists = Record<string, ArrayBufferView[]>;   // 종류(skirt · roof · box)마다 인스턴스 바이트(조선 — hanok.mjs 가 넣는다)
 interface Chunk { lo:number[]; walls:number[]; hi:number[]; inst:InstLists; instFar:InstLists; x0:number; y0:number; x1:number; y1:number; zmax:number; n:number }
@@ -127,6 +128,7 @@ type BuildingPart = { building:(tb:TileBuilder, it:Item | BuildCtx, unit:(h:numb
 type Quad = [number, number, number, number];
 
 export const EARTH = 40075016.685578488, RAD = Math.PI / 180;
+const PASSAGE_CLEAR_M = 6, PASSAGE_HITS = 3;   // 통로 건물을 띄우는 높이(m · 낙원상가 밑 길 높이쯤 — 기울여 보면 밑 길이 보인다) · 외곽 안에 든 통로 점 수(점 사이 4 칸 ≈ 2 m)
 const CITY_LNG = 126.98, CITY_LAT = 37.53;   // the metre frame's origin (windows are placed in world metres, kept small for float precision)
 export const G:[number, number] = [CITY_LNG / 360 + .5, .5 - Math.log(Math.tan(Math.PI / 4 + CITY_LAT * RAD / 2)) / (2 * Math.PI)], S = EARTH * Math.cos(CITY_LAT * RAD);   // mercator → metres
 const TYPES = ['house', 'apartment', 'shop', 'office', 'industrial', 'civic'];
@@ -363,6 +365,13 @@ export class TileBuilder {
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     return this.marks.some(m => H >= m.minH && (m.area ? insideArea(cx, cy, m.area) : Math.hypot(cx - m.x, cy - m.y) < m.r && Math.max(x1 - x0, y1 - y0) < 2.5 * m.r));
   }
+  // 건물 통로 점(src.passages)이 이 외곽 안에 PASSAGE_HITS 개 넘게 들었나(가장자리만 스친 통로는 아니다)
+  overPassage(outer:Ring):boolean {
+    const pts = this.src.passages; if (!pts) return false;
+    const [x0, y0, x1, y1] = ringBbox(outer); let hits = 0;
+    for (let i = 0; i < pts.length; i += 2) { const x = pts[i]!, y = pts[i + 1]!; if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && pointInRing(x, y, outer) && ++hits >= PASSAGE_HITS) return true }
+    return false;
+  }
   // run until the budget (ms) is spent; true when the tile is finished. Two phases: every footprint is read first (and all
   // outlines indexed, so each wall can look for the building across from it), then the meshes are written
   step(budget:number):boolean {
@@ -446,7 +455,9 @@ export class TileBuilder {
     holes = holes.map(h => simplifyRing(h, .05)).filter(h => h.length >= 6);
     const m2 = this.mPerUnit * this.mPerUnit, A = (Math.abs(signedArea2(outer)) / 2 - holes.reduce((s, h) => s + ringArea(h), 0)) * m2;
     if (A < 4) return;
-    const H = Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH), minH = Math.min(cur.minH, H - .5);
+    const H = Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH);
+    let minH = Math.min(cur.minH, H - .5);
+    if (P.pack?.passageLift && H >= PASSAGE_CLEAR_M + 3 && this.overPassage(outer)) minH = Math.max(minH, PASSAGE_CLEAR_M);   // 밑으로 길이 지나는 건물: 그 길이 보이게 몸통을 띄운다
     const [ix, iy] = interiorPoint(outer, holes), landuse = this.landuseAt(ix, iy);
     const seed = this.seedOf(outer, clipped);
     const key = seed + ':' + H; if (this.seen.has(key)) return; this.seen.add(key);   // the same outline twice (duplicate features)
