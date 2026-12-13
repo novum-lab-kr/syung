@@ -2851,6 +2851,7 @@ function appActions() {
 			else if (key === "saver") setSaver(!!value);
 			else if (key === "events") setEvents(!!value);
 			else if (key === "crowd") setCrowd(!!value);
+			else if (key === "shadows") setShadows(!!value);
 			else {
 				if (modeCtl.current !== "coaster") throw Error("롤코 모드에서만 속도를 바꾼다");
 				setCoaster(true, value);
@@ -2931,6 +2932,7 @@ html[data-theme=dark] .maplibregl-ctrl-group .map-toggle[aria-pressed=false],htm
 </style>`);
 var wallsNow = () => {};
 var prefs = createUserPrefs();
+var shadowsOn = prefs.get("shadows") !== "off";
 saverOn = prefs.get("saver") === "on" || location.hash.includes("saver");
 var theme = createMapTheme({
 	map,
@@ -3057,7 +3059,7 @@ function updateSun() {
 	}
 	const sh = up ? Math.min(7, 1.6 / Math.tan(el * Math.PI / 180)) : 1.2, away = (az + 180) * Math.PI / 180;
 	sunTrainShadow = up ? [Math.sin(away) * sh, -Math.cos(away) * sh] : [.8, 1.1];
-	if (!up || map.getZoom() < (PHONE && !cityOn() ? 16 : 15.5) || !map.getLayer("bm-bld3d") || map.getLayoutProperty("bm-bld3d", "visibility") === "none") {
+	if (!shadowsOn || !up || map.getZoom() < (PHONE && !cityOn() ? 16 : 15.5) || !map.getLayer("bm-bld3d") || map.getLayoutProperty("bm-bld3d", "visibility") === "none") {
 		sunShadows.set(null, 0);
 		map.triggerRepaint();
 		return;
@@ -3099,7 +3101,7 @@ function updateSun() {
 		data: new Float32Array(tris),
 		ox: O.x,
 		oy: O.y
-	}, cityA != null ? cityA * fade * phone : Math.min(S.map.paletteKind === "park-city" ? mapPalette().shadow : .34, .14 + el / 150) * fade * (dark ? .55 : 1) * phone);
+	}, (cityA != null ? cityA * fade * phone : Math.min(S.map.paletteKind === "park-city" ? mapPalette().shadow : .34, .14 + el / 150) * fade * (dark ? .55 : 1) * phone) * .45);
 	map.triggerRepaint();
 }
 applyTheme();
@@ -3402,6 +3404,13 @@ function setCrowd(on) {
 	crowdLayer?.setEnabled(on);
 	appBridge?.prefsChanged(prefsState());
 }
+function setShadows(on) {
+	shadowsOn = on;
+	prefs.set("shadows", on ? "on" : "off");
+	settingsMenu.press("toggleShadows", on);
+	updateSun();
+	appBridge?.prefsChanged(prefsState());
+}
 function drawEventButtons() {
 	K(k(EventButtons, {
 		on: eventsOn,
@@ -3534,13 +3543,15 @@ function prefsState() {
 		speed: modeCtl.speed,
 		speedNote: speedNote(),
 		events: eventsOn,
-		crowd: crowdOn
+		crowd: crowdOn,
+		shadows: shadowsOn
 	};
 }
 settingsMenu.press("togglePrebuild", prebuildWant());
 settingsMenu.press("toggleSaver", saverOn);
 settingsMenu.press("toggleEvents", eventsOn);
 settingsMenu.press("toggleCrowd", crowdOn);
+settingsMenu.press("toggleShadows", shadowsOn);
 if (!appMapMode()) {
 	settingsMenu.location(locationConsent.agreed());
 	locationConsent.subscribe((on) => settingsMenu.location(on));
@@ -3588,7 +3599,8 @@ settingsMenu.on({ switches: {
 	togglePrebuild: () => setPrebuild(!prebuildWant()),
 	toggleSaver: () => setSaver(!saverOn),
 	toggleEvents: () => setEvents(!eventsOn),
-	toggleCrowd: () => setCrowd(!crowdOn)
+	toggleCrowd: () => setCrowd(!crowdOn),
+	toggleShadows: () => setShadows(!shadowsOn)
 } });
 settingsMenu.language(prefs.get("lang") ?? "auto");
 settingsMenu.on({ language: (choice) => {

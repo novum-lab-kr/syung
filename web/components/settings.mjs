@@ -236,6 +236,26 @@ var ICON = {
 			/* @__PURE__ */ a("path", { d: "M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.3a5.2 5.2 0 0 1 3 5.2" })
 		]
 	}),
+	shadow: /* @__PURE__ */ a("svg", {
+		viewBox: "0 0 24 24",
+		width: "20",
+		height: "20",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.9",
+		"stroke-linecap": "round",
+		"stroke-linejoin": "round",
+		"aria-hidden": "true",
+		children: [
+			/* @__PURE__ */ a("circle", {
+				cx: "18.5",
+				cy: "5.5",
+				r: "2.2"
+			}),
+			/* @__PURE__ */ a("path", { d: "M5 20V9h5v11" }),
+			/* @__PURE__ */ a("path", { d: "M10 20h9.5l-4-5H10" })
+		]
+	}),
 	events: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",
 		width: "20",
@@ -525,21 +545,32 @@ var DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location }) => /* 
 		})]
 	})
 ] });
-var MapLayerSettings = ({ events, crowd, onEvents, onCrowd }) => /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(SettingSwitch, {
-	id: "toggleEvents",
-	name: tr("문화행사"),
-	note: tr("오늘 하는 서울 공연 · 전시 · 축제를 지도에"),
-	icon: /* @__PURE__ */ a(Icon, { children: ICON.events }),
-	pressed: events,
-	onClick: onEvents
-}), /* @__PURE__ */ a(SettingSwitch, {
-	id: "toggleCrowd",
-	name: tr("혼잡도"),
-	note: tr("붐비는 서울 장소를 지도에 색으로"),
-	icon: /* @__PURE__ */ a(Icon, { children: ICON.crowd }),
-	pressed: crowd,
-	onClick: onCrowd
-})] });
+var MapLayerSettings = ({ events, crowd, shadows, onEvents, onCrowd, onShadows }) => /* @__PURE__ */ a(M, { children: [
+	/* @__PURE__ */ a(SettingSwitch, {
+		id: "toggleEvents",
+		name: tr("문화행사"),
+		note: tr("오늘 하는 서울 공연 · 전시 · 축제를 지도에"),
+		icon: /* @__PURE__ */ a(Icon, { children: ICON.events }),
+		pressed: events,
+		onClick: onEvents
+	}),
+	/* @__PURE__ */ a(SettingSwitch, {
+		id: "toggleCrowd",
+		name: tr("혼잡도"),
+		note: tr("붐비는 서울 장소를 지도에 색으로"),
+		icon: /* @__PURE__ */ a(Icon, { children: ICON.crowd }),
+		pressed: crowd,
+		onClick: onCrowd
+	}),
+	/* @__PURE__ */ a(SettingSwitch, {
+		id: "toggleShadows",
+		name: tr("그림자"),
+		note: tr("건물의 해 그림자를 지도에"),
+		icon: /* @__PURE__ */ a(Icon, { children: ICON.shadow }),
+		pressed: shadows,
+		onClick: onShadows
+	})
+] });
 var Out = ({ href, children }) => /* @__PURE__ */ a("a", {
 	href,
 	target: "_blank",

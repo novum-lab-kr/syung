@@ -7,6 +7,7 @@ var PREF_KEYS = Object.freeze({
 	saver: "subway-saver",
 	events: "subway-events",
 	crowd: "subway-crowd",
+	shadows: "subway-shadows",
 	lang: "subway-lang"
 });
 var DEVICE_PREFERENCES = Object.freeze({
@@ -14,6 +15,7 @@ var DEVICE_PREFERENCES = Object.freeze({
 	saver: Object.freeze(["on", "off"]),
 	events: Object.freeze(["on", "off"]),
 	crowd: Object.freeze(["on", "off"]),
+	shadows: Object.freeze(["on", "off"]),
 	lang: Object.freeze([
 		"auto",
 		"ko",

@@ -16,6 +16,7 @@ var state = {
 		"toggleSaver",
 		"toggleEvents",
 		"toggleCrowd",
+		"toggleShadows",
 		"toggleDevMode"
 	].map((id) => [id, false])),
 	hidden: {
@@ -63,8 +64,10 @@ var Device = () => /* @__PURE__ */ a(DeviceSettings, {
 var MapLayers = () => /* @__PURE__ */ a(MapLayerSettings, {
 	events: state.pressed.toggleEvents,
 	crowd: state.pressed.toggleCrowd,
+	shadows: state.pressed.toggleShadows,
 	onEvents: () => handlers.switches.toggleEvents?.(),
-	onCrowd: () => handlers.switches.toggleCrowd?.()
+	onCrowd: () => handlers.switches.toggleCrowd?.(),
+	onShadows: () => handlers.switches.toggleShadows?.()
 });
 var DevMode = () => /* @__PURE__ */ a(DevModeSwitch, {
 	on: state.pressed.toggleDevMode,
