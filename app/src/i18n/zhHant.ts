@@ -227,6 +227,8 @@ export const zhHant: Record<TextKey, string> = {
   'menu.eventsNote': '在地圖上顯示今日首爾演出 · 展覽 · 節慶',
   'menu.crowd': '擁擠度',
   'menu.crowdNote': '用顏色在地圖上標出首爾擁擠的地方',
+  'menu.shadows': '陰影',
+  'menu.shadowsNote': '在地圖上顯示建築物的日照陰影',
   'sheet.detail': '詳細資訊',
   'crowd.relaxed': '寬鬆',
   'crowd.normal': '一般',

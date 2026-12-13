@@ -26,7 +26,7 @@ const STANDARD = Easing.bezier(x1, y1, x2, y2);
 
 interface Props {
   open: boolean; covered: boolean; aside: boolean; onClose(): void; wantedMode: string; onPickMode(mode: string): void; onAccount(): void; onTickets(): void;
-  themeState: ThemeState | null; sky: SkyState | null; prefs: PrefsState | null; onTheme(choice: ThemeChoice): void; onPref(key: 'prebuild' | 'saver' | 'events' | 'crowd' | 'speed', value: boolean | number): void;
+  themeState: ThemeState | null; sky: SkyState | null; prefs: PrefsState | null; onTheme(choice: ThemeChoice): void; onPref(key: 'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows' | 'speed', value: boolean | number): void;
 }
 
 export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, onAccount, onTickets, themeState, sky, prefs, onTheme, onPref }: Props) {
@@ -158,7 +158,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                 ) : null}
                 <View style={[styles.section, rule]}>
                   {row(TITLES.modes, icon(<SimcityIcon size={18} color={iconColor} />), () => go('modes'))}
-                  {prefs?.events === undefined && prefs?.crowd === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
+                  {prefs?.events === undefined && prefs?.crowd === undefined && prefs?.shadows === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
                   {row(TITLES.device, icon(<DeviceIcon size={18} color={iconColor} />), () => go('device'))}
                   {Platform.OS === 'ios' ? row(TITLES.alerts, icon(<BellIcon size={18} color={iconColor} />), () => go('alerts')) : null}
                   {row(TITLES.language, icon(<LanguageIcon size={18} color={iconColor} />), () => go('language'))}

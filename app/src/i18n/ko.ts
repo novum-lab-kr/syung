@@ -238,6 +238,8 @@ export const ko = {
   'menu.eventsNote': '오늘 하는 서울 공연 · 전시 · 축제를 지도에',
   'menu.crowd': '혼잡도',
   'menu.crowdNote': '붐비는 서울 장소를 지도에 색으로',
+  'menu.shadows': '그림자',
+  'menu.shadowsNote': '건물의 해 그림자를 지도에',
   'sheet.detail': '상세 정보',
   'crowd.relaxed': '여유',
   'crowd.normal': '보통',

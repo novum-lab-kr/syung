@@ -227,6 +227,8 @@ export const en: Record<TextKey, string> = {
   'menu.eventsNote': 'Today\'s Seoul shows, exhibitions and festivals on the map',
   'menu.crowd': 'Crowds',
   'menu.crowdNote': 'Colors busy places in Seoul on the map',
+  'menu.shadows': 'Shadows',
+  'menu.shadowsNote': 'Buildings\' sun shadows on the map',
   'sheet.detail': 'Details',
   'crowd.relaxed': 'Quiet',
   'crowd.normal': 'Normal',

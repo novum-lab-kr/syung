@@ -227,6 +227,8 @@ export const ja: Record<TextKey, string> = {
   'menu.eventsNote': '今日のソウルの公演 · 展示 · 祭りを地図に',
   'menu.crowd': '混雑度',
   'menu.crowdNote': '混雑しているソウルの場所を地図に色で',
+  'menu.shadows': '影',
+  'menu.shadowsNote': '建物の日影を地図に',
   'sheet.detail': '詳細情報',
   'crowd.relaxed': 'ゆったり',
   'crowd.normal': '普通',
