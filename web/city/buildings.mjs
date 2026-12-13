@@ -215,7 +215,7 @@ var FS_DEPTH = `#version 300 es
 precision highp float;in float v_z;flat in vec4 v_bld;flat in vec4 v_wall;flat in float v_kind;uniform vec4 u_through;uniform vec4 u_thBand;out vec4 o;
 ${XR_GLSL}
 void main(){
-  if(int(v_kind+0.5)==7&&int(v_wall.x+0.5)==5)discard;   // 학교 옥상 글자(판 없음): 깊이를 안 쓴다 — 보이지 않는 판이 뒤 열차를 가리지 않게
+  if(int(v_kind+0.5)==7&&int(v_wall.x+0.5)>=5)discard;   // 학교 옥상 글자(판 없음 · 앞면 5 · 옆면 6): 깊이를 안 쓴다 — 보이지 않는 판이 뒤 열차를 가리지 않게
   if(xray()>0.5)discard;   // a building hiding a station or a train: no depth there, so the train canvas draws them (the glass pass tints them after)
   if(u_through.w>0.5&&int(v_kind+0.5)==6){   // a wall piece the viaduct passes through (kind 6): its glass band writes no depth, so the deck and the trains show through it
     int rq=((int(v_bld.z+0.5)>>6)&3)*16+(int(v_bld.w+0.5)>>4);float rail=u_through.x+float(rq)*u_through.y;   // the deck's rail height there (6 bits)
@@ -395,7 +395,7 @@ void shade(){
     col=c*light;
   }
   else if(kind==7){   // 간판: 바탕색, 긴 면엔 글자 무늬(axis 1 가로 글줄 · 2 세로 글줄)와 어두운 테두리. 밤에는 스스로 빛난다
-    vec3 bg=u_sign[slot&7],inkC=lum(bg)>0.3?u_signInk[1]:u_signInk[0];int ax=int(v_wall.x+0.5);bool rf=ax==5,nm=ax==3||rf,ne=ax==4;if(nm)ax=1;if(ne)ax=0;   // axis 3: 공공 시설 이름 간판(가로) — 글자는 이름 글자 그림에서 · 4: 그 간판의 글자 없는 면 · 5: 학교 옥상 글자(판 없이 글자만)
+    vec3 bg=u_sign[slot&7],inkC=lum(bg)>0.3?u_signInk[1]:u_signInk[0];int ax=int(v_wall.x+0.5);bool rs=ax==6,rf=ax==5||rs,nm=ax==3||rf,ne=ax==4;if(nm)ax=1;if(ne)ax=0;   // axis 3: 공공 시설 이름 간판(가로) — 글자는 이름 글자 그림에서 · 4: 그 간판의 글자 없는 면 · 5: 학교 옥상 입체 글자의 앞면(판 없이 글자만) · 6: 그 글자의 옆면(두께)
     if(ne){vec4 q=u_name[(slot>>3)>>1];int nk=int((((slot>>3)&1)==1?q.z:q.x)+0.5)>>6;if(nk>0)bg=u_pub[(nk-1)*4];}   // 옆 · 위아래 면도 판 바탕색(공공 시설 종류가 있을 때)
     float len=(v_wall.y+v_wall.z*256.0)*0.05,h=max(v_wall.w*0.05,0.05),z0=v_misc.y*0.2,t=v_z-z0,ink=0.0,rim=0.0;
     if(ax>0&&u_signOn>0.5){   // 진짜 한글: 간판마다 업종 이름 하나(1층 가로 · 2층 창 · 세로 돌출 낱말 묶음에서), 간판 크기에 맞춰 가운데에(web/city/sign_text.mjs)
@@ -407,7 +407,7 @@ void shade(){
       float gh=LB*(rf?0.98:0.68),gw=gh*aspect;if(gw>LA*0.98){gw=LA*0.98;gh=gw/aspect;}
       float uA=(A-(LA-gw)*0.5)/gw,vB=(Bv-(LB-gh)*0.5)/gh;bool band=uA>0.0&&uA<1.0&&vB>0.0&&vB<1.0;
       bool mk=false;if(nm&&!rf&&nk>0){float mp=nk==1?${PUBLIC_MARK_PX[1].toFixed(1)}:nk==2?${PUBLIC_MARK_PX[2].toFixed(1)}:${PUBLIC_MARK_PX[3].toFixed(1)};mk=(1.0-uA)*ww*${NAME_ATLAS.W.toFixed(1)}<mp;int pb=(nk-1)*4;bg=u_pub[mk?pb+2:pb];inkC=u_pub[mk?pb+3:pb+1];}   // 공공 시설 색(sign_text.mts PUBLIC_LOOK): 글 앞쪽 끝 ~ 표시 칸은 칸 바탕 · 표시 색, 그 뒤는 판 바탕 · 글자 색
-      if(nm){band=band&&ns>=0;if(band){vec2 tc=vec2((float(ns%${NAME_ATLAS.cols})*${NAME_ATLAS.W.toFixed(1)}+(1.0-uA)*ww*${NAME_ATLAS.W.toFixed(1)})/${NAME_ATLAS.size.toFixed(1)},(float(ns/${NAME_ATLAS.cols})*${NAME_ATLAS.H.toFixed(1)}+(1.0-vB)*${NAME_ATLAS.H.toFixed(1)})/${NAME_ATLAS.size.toFixed(1)});ink=smoothstep(0.25,0.6,texture(u_nameText,tc).r);}}
+      if(nm){band=band&&ns>=0;if(band){vec2 tc=vec2((float(ns%${NAME_ATLAS.cols})*${NAME_ATLAS.W.toFixed(1)}+(1.0-uA)*ww*${NAME_ATLAS.W.toFixed(1)})/${NAME_ATLAS.size.toFixed(1)},(float(ns/${NAME_ATLAS.cols})*${NAME_ATLAS.H.toFixed(1)}+(1.0-vB)*${NAME_ATLAS.H.toFixed(1)})/${NAME_ATLAS.size.toFixed(1)});ink=smoothstep(0.25,0.6,texture(u_nameText,tc).r);if(rs){vec2 o=vec2(1.6/${NAME_ATLAS.size.toFixed(1)},0.0);ink=max(ink,smoothstep(0.25,0.6,max(max(texture(u_nameText,tc+o).r,texture(u_nameText,tc-o).r),max(texture(u_nameText,tc+o.yx).r,texture(u_nameText,tc-o.yx).r))));}}}   // 옆면은 글자를 조금 굵게 — 앞면 둘레에 짙은 테두리가 남아 밝은 지붕에서도 글자가 떨어져 보인다
       else if(band){vec2 tc=ax==1?vec2((float(wi%${SIGN_ATLAS.hCols})*${SIGN_ATLAS.hW.toFixed(1)}+(1.0-uA)*ww*${SIGN_ATLAS.hW.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)},(float(wi/${SIGN_ATLAS.hCols})*${SIGN_ATLAS.hH.toFixed(1)}+(1.0-vB)*${SIGN_ATLAS.hH.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)})
         :vec2((float(wi)*${SIGN_ATLAS.vW.toFixed(1)}+(1.0-vB)*${SIGN_ATLAS.vW.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)},(${SIGN_ATLAS.vY.toFixed(1)}+(1.0-uA)*ww*${SIGN_ATLAS.vH.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)});
         ink=smoothstep(0.25,0.6,texture(u_signText,tc).r);}
@@ -430,7 +430,7 @@ void shade(){
       float e=min(min(v_u,len-v_u),min(t,h-t));rim=1.0-smoothstep(0.05,0.09,e);
     }
     vec3 c=mix(mix(bg,inkC,ink),bg*0.45,rim);if(ax==0)c=bg*0.8;
-    if(rf){if(ink<0.5||u_art.z<${18 .toFixed(1)})discard;c=vec3(0.96,0.96,0.94);}   // 줌 SCHOOL_SIGN_ZOOM 아래는 지붕 이름표가 이름을 맡아 글자를 숨긴다(u_art.z = 지금 줌) · 글자 밖은 비우고 흰 글자만(사용자 예시 사진)
+    if(rf){if(ink<0.5||u_art.z<${18 .toFixed(1)})discard;c=rs?vec3(0.3,0.33,0.4):vec3(0.97,0.97,0.95);}   // 줌 SCHOOL_SIGN_ZOOM 아래는 지붕 이름표가 이름을 맡아 글자를 숨긴다(u_art.z = 지금 줌) · 글자 밖은 비우고 흰 글자만(사용자 예시 사진)
     col=night?c*u_signNight*(ax>0?1.0:0.5):c*light;
   }
   else{   // walls (0) and the parapet's inner faces (2): the material slot's wall and glass
@@ -981,7 +981,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-DZB4wl5H.js", import.meta.url).href,
+					new URL("../assets/worker-CWZw92NB.js", import.meta.url).href,
 					"" + import.meta.url
 				), { type: "module" });
 				w.busy = null;

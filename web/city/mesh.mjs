@@ -1721,10 +1721,10 @@ var TileBuilder = class {
 		W.m[1] = Math.min(255, Math.round(z0 / .2));
 		W.b[3] = flags | FLAG.NO_AO;
 		const c = (i, j) => [(cx + ux * hx * i + vx * hy * j) * u, (cy + uy * hx * i + vy * hy * j) * u], hq = Math.min(255, Math.round((z1 - z0) / .05));
-		const side = (p, q, nx, ny, len, text) => {
+		const side = (p, q, nx, ny, len, text, ax = axis) => {
 			const lq = Math.min(65535, Math.round(len / .05));
 			W.w = [
-				text ? axis : edge,
+				text ? ax : edge,
 				lq & 255,
 				lq >> 8,
 				hq
@@ -1737,8 +1737,11 @@ var TileBuilder = class {
 		const L = 2 * hx * mpu, D = 2 * hy * mpu, p00 = c(-1, -1), p10 = c(1, -1), p11 = c(1, 1), p01 = c(-1, 1);
 		const lite = !!this.opts.phone;
 		if (axis === 5) {
-			side(p00, p10, -vx, -vy, L, true);
-			side(p11, p01, vx, vy, L, true);
+			for (let s = 0; s <= 8; s++) {
+				const j = -1 + 2 * s / 8, a = c(-1, j), b = c(1, j);
+				side(a, b, -vx, -vy, L, true, s === 0 ? 5 : 6);
+				side(b, a, vx, vy, L, true, s === 8 ? 5 : 6);
+			}
 			W.m[0] = m0;
 			W.m[1] = m1;
 			W.b[3] = flags;
@@ -1912,9 +1915,10 @@ var TileBuilder = class {
 			k = this.names.push(name) - 1;
 		}
 		const { r, n, i, l } = wall, mpu = this.mPerUnit, j = (i + 1) % n, ax = r[i * 2], ay = r[i * 2 + 1], ex = (r[j * 2] - ax) / l, ey = (r[j * 2 + 1] - ay) / l, nx = ey, ny = -ex;
-		const chars = [...name].length, wallM = l * mpu, hM = Math.min(2.4, Math.max(1.2, wallM * .8 / (chars * 1.05))), spanM = Math.min(wallM * .9, chars * 1.05 * hM + .4);
-		const inset = .6 / mpu, cx = ax + ex * l / 2 - nx * inset, cy = ay + ey * l / 2 - ny * inset, z0 = ctx.H + .6, z1 = z0 + hM, ch = ctx.chunk;
-		this.signBox(ch, cx, cy, ex, ey, spanM / 2 / mpu, .04 / mpu, z0, z1, 7 | k << 3, 5, ch.hi);
+		const chars = [...name].length, wallM = l * mpu, hM = Math.min(4.5, Math.max(2.4, wallM * .95 / chars)), spanM = Math.min(wallM * .96, chars * hM + .4);
+		const depthM = Math.min(.6, Math.max(.3, hM * .14));
+		const inset = (.6 + depthM / 2) / mpu, cx = ax + ex * l / 2 - nx * inset, cy = ay + ey * l / 2 - ny * inset, z0 = ctx.H + .6, z1 = z0 + hM, ch = ctx.chunk;
+		this.signBox(ch, cx, cy, ex, ey, spanM / 2 / mpu, depthM / 2 / mpu, z0, z1, 7 | k << 3, 5, ch.hi);
 		const posts = Math.max(2, Math.round(spanM / 3));
 		for (let p = 0; p < posts; p++) {
 			const a = (-.5 + (p + .5) / posts) * spanM / mpu;
