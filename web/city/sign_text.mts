@@ -55,3 +55,22 @@ export function drawNameCell(name:string):{ data:Uint8Array; width:number } | nu
   for (let i = 0; i < data.length; i++) data[i] = px[i * 4]!;
   return { data, width: (Math.min(m, A.W - 8) + 8) / A.W };
 }
+
+// 이름 → 글자 그림 칸 나눠 주기(그리기와 떼어 시험한다). 타일 하나를 그릴 때마다 차례(turn)를 하나 올리고, 그 차례에 쓴 칸은 비우지 않는다.
+// 칸이 차면 지금 차례에 안 쓴 칸 중 가장 오래 안 쓴 것을 다시 쓴다 — 앞 타일의 그리기 명령은 이미 냈으니(GL 명령 차례) 바꿔 올려도 그 타일은 옛 글자로
+// 그려진다. 그래서 한 장에 보이는 이름이 칸 수보다 많아도 타일 하나(이름 31개까지)만 칸 안에 들면 모두 글자가 나온다
+export class NameSlots {
+  slot = new Map<string, number>(); name:(string | null)[]; used:Int32Array; turn = 0;
+  constructor(count:number) { this.name = new Array<string | null>(count).fill(null); this.used = new Int32Array(count).fill(-1) }
+  next() { this.turn++ }
+  // 칸 번호(-1 = 이번 차례에 칸이 다 쓰임)와 새로 받은 칸인가(새 칸이면 글자를 다시 그려 올린다)
+  take(name:string):{ slot:number; fresh:boolean } {
+    const had = this.slot.get(name);
+    if (had !== undefined) { this.used[had] = this.turn; return { slot: had, fresh: false } }
+    let best = -1; for (let i = 0; i < this.used.length; i++) if (this.used[i]! < this.turn && (best < 0 || this.used[i]! < this.used[best]!)) best = i;
+    if (best < 0) return { slot: -1, fresh: false };
+    const old = this.name[best]; if (old != null) this.slot.delete(old);
+    this.name[best] = name; this.slot.set(name, best); this.used[best] = this.turn;
+    return { slot: best, fresh: true };
+  }
+}

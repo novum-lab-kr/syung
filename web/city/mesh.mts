@@ -13,7 +13,7 @@ import { signedArea2, area as ringArea, bbox as ringBbox, pointInPolygon, edgeDi
 import type { Ring, RingPolygon } from './geom.mts';
 import type { Layer } from './mvt.mts';
 import { buildingBaseM, buildingHeightM } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 height · floors / OSM render_height — 지도 3D 건물과 같다)
-import { useGroup, publicSignName, villaName, type UseGroup } from '../map/building_use.mts';   // 국토부 건물 용도 묶음(간판 상가만) · 이름으로 공공 시설 · 빌라 가르기
+import { useGroup, publicSignName, villaName, nbhdUse, type UseGroup } from '../map/building_use.mts';   // 국토부 건물 용도 묶음(간판 상가만) · 이름으로 공공 시설 · 빌라 가르기
 
 // ── 타입(이 파일이 읽는 칸만 — 도시 팩은 web/modes/basic/city.mts, 모드가 다른 값만 덮는다) ──────────────────
 type LightDark = { light:string; dark:string };
@@ -111,14 +111,14 @@ interface Chunk { lo:number[]; walls:number[]; hi:number[]; inst:InstLists; inst
 // 1단계에서 읽은 외곽 하나
 interface Item {
   item:number; outer:Ring; holes:Ring[]; clipped:boolean; A:number; H:number; minH:number; landuse:string; seed:number; ix:number; iy:number;
-  idLo:number; idHi:number; use:UseGroup | null; floors:number; name:string | null; raw:Ring; rawHoles:Ring[]; fi:number; ri:number; drop?:boolean; containers?:Set<number>; depth?:number; lower?:number;
+  idLo:number; idHi:number; use:UseGroup | null; floors:number; name:string | null; nbhd:boolean; raw:Ring; rawHoles:Ring[]; fi:number; ri:number; drop?:boolean; containers?:Set<number>; depth?:number; lower?:number;
 }
 interface LanduseArea { cls:string; outer:Ring; holes:Ring[]; bbox:[number, number, number, number]; area:number }
 interface FaceView { abut:number; near:number; dist:number; short?:boolean }
 // 건물 하나를 짓는 동안의 칸(부품 race · nation 도 받는다) — slab · roofSlot · th 는 만든 바로 뒤에 넣는다
 export interface BuildCtx {
   outer:Ring; holes:Ring[]; A:number; H:number; minH:number; T:BuildingType; ti:number; seed:number; chunk:Chunk; clipped:boolean; landuse:string;
-  storefront:boolean; merged:boolean; mat:number; item:number; ignore:Set<number> | null; floors:number; use:UseGroup | null; name:string | null;   // name: 국토부 건물 이름(용도 모습이 꺼졌으면 null — 간판 가르기만) · floors: 창 줄에 쓰는 국토부 지상층수(없으면 0 — 창 줄은 높이 ÷ 종류 층 높이) · use: 용도 묶음(용도 모습이 꺼졌으면 null)
+  storefront:boolean; merged:boolean; mat:number; item:number; ignore:Set<number> | null; floors:number; use:UseGroup | null; name:string | null; nbhd:boolean; raw:Ring;   // nbhd: 원본 용도가 근생(03 · 04)인가 · raw: 자르기 전 윤곽(타일 버퍼까지 — 이름 간판 자리를 이웃 타일과 같게) · name: 국토부 건물 이름(용도 모습이 꺼졌으면 null — 간판 가르기만) · floors: 창 줄에 쓰는 국토부 지상층수(없으면 0 — 창 줄은 높이 ÷ 종류 층 높이) · use: 용도 묶음(용도 모습이 꺼졌으면 null)
   slab:{ ux:number; uy:number } | null; roofSlot:number; th:{ segs:number[]; half:number; near:number; rq:number } | null;
   cuts?:number[] | null; roofZ?:number; roofRing?:Ring; roofHoles?:Ring[];
 }
@@ -338,7 +338,7 @@ export class TileBuilder {
   declare W:Writer; declare chunks:Chunk[]; declare zmax:number; declare count:number; declare fi:number; declare polys:RingPolygon[] | null; declare pi:number;
   declare landuse:LanduseArea[] | null; declare done:boolean; declare seen:Set<string>; declare items:Item[]; declare blockers:{ ring:Ring; item:number }[] | null;
   declare ei:number; declare grid:Map<number, number[]> | null; declare cell:number; declare goff:number; declare models:number[][] | null;
-  declare marks:{ x:number; y:number; r:number; minH:number; area?:number[] }[]; declare throughHere:{ x:number; y:number; entry:ThroughEntry }[] | undefined; declare cur:{ idLo:number; idHi:number; H:number; minH:number; use:UseGroup | null; floors:number; name:string | null }; declare warned:boolean | undefined;
+  declare marks:{ x:number; y:number; r:number; minH:number; area?:number[] }[]; declare throughHere:{ x:number; y:number; entry:ThroughEntry }[] | undefined; declare cur:{ idLo:number; idHi:number; H:number; minH:number; use:UseGroup | null; floors:number; name:string | null; nbhd:boolean }; declare warned:boolean | undefined;
   declare names:string[];   // 공공 시설 이름 간판의 이름들(이 타일 차례 — 간판 꼭짓점은 번호만, 글자는 메인 스레드가 그린다 · buildings.mts nameText)
   declare hasUse:boolean;   // 이 타일에 국토부 용도 칸이 붙은 건물이 하나라도 있나(있으면 간판은 상가 용도에만 — 없으면 옛 규칙: use 칸 전 타일 · OpenFreeMap)
   constructor(src:TileSource, P:ResolvedPack, opts:BuilderOptions) {
@@ -379,7 +379,7 @@ export class TileBuilder {
         if (this.marks.length && this.landmarkPart(flat, buildingHeightM(p) || 0)) { this.fi++; continue }
         this.polys = classifyRings(flat); this.pi = 0;
         if (this.P.useLook && p.use != null && p.use !== '') this.hasUse = true;
-        const id = f.id ?? 0; this.cur = { idLo: id >>> 0, idHi: Math.floor(id / 4294967296) >>> 0, H: buildingHeightM(p), minH: buildingBaseM(p), use: this.P.useLook ? useGroup(p.use, p.floors) : null, floors: Math.min(255, Math.max(0, Math.round(Number(p.floors) || 0))), name: this.P.useLook && typeof p.name === 'string' && p.name ? p.name : null };   // (높이를 모르면 NaN — 팩의 missingH)
+        const id = f.id ?? 0; this.cur = { idLo: id >>> 0, idHi: Math.floor(id / 4294967296) >>> 0, H: buildingHeightM(p), minH: buildingBaseM(p), use: this.P.useLook ? useGroup(p.use, p.floors) : null, floors: Math.min(255, Math.max(0, Math.round(Number(p.floors) || 0))), name: this.P.useLook && typeof p.name === 'string' && p.name ? p.name : null, nbhd: this.P.useLook && nbhdUse(p.use) };   // (높이를 모르면 NaN — 팩의 missingH)
       }
       while (this.pi < this.polys.length) {
         const poly = this.polys[this.pi++]!;
@@ -452,7 +452,7 @@ export class TileBuilder {
     const seed = this.seedOf(outer, clipped);
     const key = seed + ':' + H; if (this.seen.has(key)) return; this.seen.add(key);   // the same outline twice (duplicate features)
     const item = this.items.length;
-    this.items.push({ item, outer, holes, clipped, A, H, minH, landuse, seed, ix, iy, idLo: cur.idLo, idHi: cur.idHi, use: cur.use, floors: cur.floors, name: cur.name, raw, rawHoles: poly.holes, fi: this.fi, ri: poly.idx });
+    this.items.push({ item, outer, holes, clipped, A, H, minH, landuse, seed, ix, iy, idLo: cur.idLo, idHi: cur.idHi, use: cur.use, floors: cur.floors, name: cur.name, nbhd: cur.nbhd, raw, rawHoles: poly.holes, fi: this.fi, ri: poly.idx });
     this.blockers!.push({ ring: raw, item });
   }
   // phase boundary: a footprint lying inside another one (a part traced over its outline, a courtyard ring wound the wrong
@@ -558,7 +558,7 @@ export class TileBuilder {
     const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : it.floors;
     const Hq = Math.min(storeys ? 16383 : 65535, Math.round(H * 10));
     const chunk = this.chunks[Math.min(CHUNKS - 1, Math.floor(ix / E * CHUNKS)) + CHUNKS * Math.min(CHUNKS - 1, Math.floor(iy / E * CHUNKS))]!;
-    const ctx = { outer, holes, A, H, minH, T, ti, seed, chunk, clipped, landuse, storefront, merged: est.mergedLowrise, mat, item: it.item, ignore: it.containers || null, floors: storeys, use: it.use, name: it.name } as BuildCtx;
+    const ctx = { outer, holes, A, H, minH, T, ti, seed, chunk, clipped, landuse, storefront, merged: est.mergedLowrise, mat, item: it.item, ignore: it.containers || null, floors: storeys, use: it.use, name: it.name, nbhd: it.nbhd, raw: it.raw } as BuildCtx;
     const obb = outer.length <= 400 ? orientedBox(outer) : null;   // a slab (long/short ≥ slabAspect): its ends are the short faces
     ctx.slab = obb && obb.hh > 0 && obb.hw / obb.hh >= P.faces.slab ? { ux: obb.ux, uy: obb.uy } : null;
     ctx.roofSlot = this.roofSlotOf(ctx);
@@ -942,7 +942,7 @@ export class TileBuilder {
     const S = this.P.signs, T = ctx.T; if (!S || ctx.H < num(S.minHeightM, 4) || ctx.H > num(S.maxHeightM, 32)) return;
     const own = publicSignName(ctx.name); if (own) { this.nameSign(ctx, own); return }   // 공공 시설: 가게 간판 대신 제 이름 간판 하나(이름은 용도 모습이 켜진 팩에서만 온다)
     if (!ctx.storefront && !(S.types || []).includes(T.key)) return;
-    if (villaName(ctx.name)) return;   // 이름이 빌라 · 원룸 · 고시원류: 원본이 근생으로 적은 근생빌라 — 간판 없음(사용자 「빌라는 간판 안해도댜」 2026-12-13)
+    if (ctx.nbhd && villaName(ctx.name)) return;   // 근생(03 · 04)인데 이름이 빌라 · 원룸 · 고시원류: 근생빌라 — 간판 없음(판매 · 업무 「…하우스」는 그대로)(사용자 「빌라는 간판 안해도댜」 2026-12-13)
     if (this.hasUse && ctx.use !== 'shop') return;   // 용도 칸이 있는 타일: 국토부 용도가 상가 · 업무(shop 묶음)인 건물에만 — 빌라 · 아파트 · 단독 · 공공 · 공장 · 용도 빈 칸엔 없음
     if (unit(ctx.seed, 20) >= num(S.probability, .8)) return;
     const r = ctx.outer, n = r.length / 2, E = this.E, mpu = this.mPerUnit, edges:[number, number][] = [];
@@ -981,13 +981,18 @@ export class TileBuilder {
   // 공공 시설 이름 간판(2026-12-13): 가장 긴 바깥 벽(타일 안) 1층 위에 가로 간판 하나, 글자는 그 시설 이름(셰이더 axis 3 — 타일 이름 번호는 색 칸 위 비트).
   // 바탕은 간판 색 마지막 칸(기본 · 심시티 팩 짙은 남색). 이름이 타일에 31개를 넘으면 그 뒤로는 간판 없음
   nameSign(ctx:BuildCtx, name:string) {
-    const S = this.P.signs!, r = ctx.outer, n = r.length / 2, E = this.E, mpu = this.mPerUnit; let best = -1, bl = 0;
+    // 타일 경계에 걸친 건물은 두 타일이 같은 자리를 고르게 자르기 전 윤곽(raw — 타일 버퍼까지)에서 벽을 고르고, 간판 가운데가 든 타일만 단다.
+    // 버퍼 테두리(타일 밖 5/256 — tippecanoe 기본 버퍼)에 잘려 생긴 변은 벽이 아니라 뺀다(버퍼보다 큰 건물은 두 타일이 다르게 고를 수 있다 — 드묾)
+    const S = this.P.signs!, r = ctx.clipped ? ctx.raw : ctx.outer, n = r.length / 2, E = this.E, mpu = this.mPerUnit, C = E * 5 / 256 - .5; let best = -1, bl = 0;
+    const onFrame = (p:number, q:number) => (p <= -C && q <= -C) || (p >= E + C && q >= E + C);
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, ax = r[i * 2]!, ay = r[i * 2 + 1]!, bx = r[j * 2]!, by = r[j * 2 + 1]!;
-      if (ax <= 0 || ax >= E || ay <= 0 || ay >= E || bx <= 0 || bx >= E || by <= 0 || by >= E) continue;
+      if (onFrame(ax, bx) || onFrame(ay, by)) continue;
       const l = Math.hypot(bx - ax, by - ay); if (l * mpu >= num(S.minWallM, 4) && l > bl) { best = i; bl = l }
     }
     if (best < 0) return;
+    const mx = (r[best * 2]! + r[(best + 1) % n * 2]!) / 2, my = (r[best * 2 + 1]! + r[(best + 1) % n * 2 + 1]!) / 2;
+    if (mx < 0 || mx >= E || my < 0 || my >= E) return;   // 간판 자리가 이웃 타일 안 — 그 타일이 단다
     let k = this.names.indexOf(name); if (k < 0) { if (this.names.length >= 31) return; k = this.names.push(name) - 1 }
     const F = S.fascia || {}, H = ctx.H, { gEff, nUp } = storeyRows(H, ctx.T.floorM, ctx.T.groundM, ctx.floors);
     const z1 = nUp ? gEff - num(F.belowM, .1) + num(F.heightM, .9) : H - .25, z0 = z1 - num(F.heightM, .9); if (z0 <= 2.2) return;
