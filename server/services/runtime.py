@@ -23,6 +23,7 @@ from server.services.owner_auth import OwnerAuth
 from server.services.places import PlaceSearch
 from server.services.ride_activity import LiveRail, RideActivityService
 from server.services.ride_share import RideShareService
+from server.services.roads import RoadTileService
 from server.services.weather import WeatherService
 from server.store.debug_log import DebugStore
 from server.store.live_samples import LiveSamples
@@ -35,14 +36,15 @@ class Services:
                  debug: DebugService | None = None, members: MemberService | None = None,
                  weather: WeatherService | None = None, course: CourseService | None = None,
                  ride_activity: RideActivityService | None = None, crowd: CrowdService | None = None,
-                 ride_share: RideShareService | None = None, buildings: BuildingTileService | None = None):
+                 ride_share: RideShareService | None = None, buildings: BuildingTileService | None = None,
+                 roads: RoadTileService | None = None):
         self._lock = threading.RLock()   # journey 를 만들 때 live 를 같이 꺼낸다
         self._bus, self._arrivals, self._live = bus, arrivals, live
         self._journey, self._places, self._auth, self._health, self._debug = journey, places, auth, health, debug
         self._members, self._admin, self._weather = members, None, weather
         self._course, self._crowd = course, crowd
         self._ride_activity, self._ride_share = ride_activity, ride_share
-        self._buildings = buildings
+        self._buildings, self._roads = buildings, roads
         self.started_at = time.time()   # 관리 화면 '서버 시작 시각'
 
     @property
@@ -121,6 +123,14 @@ class Services:
             if self._buildings is None:
                 self._buildings = BuildingTileService()
             return self._buildings
+
+    @property
+    def roads(self) -> RoadTileService:
+        """도로 면 벡터 타일(/api/roads/… — 행정안전부 도로명주소 실폭도로 · 파일이 없으면 503)."""
+        with self._lock:
+            if self._roads is None:
+                self._roads = RoadTileService()
+            return self._roads
 
     @property
     def auth(self) -> OwnerAuth:

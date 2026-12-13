@@ -1,4 +1,4 @@
-"""건물 벡터 타일 파일(MBTiles — pipeline/build_kr_buildings.py 가 만든다) 읽기.
+"""벡터 타일 파일(MBTiles) 읽기 — 건물(pipeline/build_kr_buildings.py) · 도로 면(pipeline/build_kr_roads.py)이 같이 쓴다.
 
 MBTiles = SQLite 하나: tiles(zoom_level, tile_column, tile_row, tile_data) · tile_row 는 TMS(아래에서 위로) 라 XYZ 의 y 를 뒤집어 찾는다.
 tile_data 는 tippecanoe 가 gzip 으로 줄여 담은 바이트 그대로 돌려준다(푸는 것은 services).
@@ -14,7 +14,7 @@ if TYPE_CHECKING:   # 타입만
     from pathlib import Path
 
 
-class BuildingTileFile:
+class MBTilesFile:
     def __init__(self, path: Path):
         self.path = path
         self._lock = threading.Lock()

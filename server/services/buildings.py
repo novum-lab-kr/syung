@@ -6,35 +6,13 @@
 """
 from __future__ import annotations
 
-import gzip
-from dataclasses import dataclass
-
 from server.config import BuildingsConfig
-from server.store.building_tiles import BuildingTileFile
+from server.services.vector_tiles import TileSource, VectorTileService
+from server.store.mbtiles import MBTilesFile
 
 MIN_ZOOM, MAX_ZOOM = 13, 14   # pipeline/build_kr_buildings.py 와 같게
 
 
-@dataclass
-class Tile:
-    """found=False 면 타일 파일이 없다(서버 설정 문제). data 가 비면 빈 타일."""
-    found: bool
-    data: bytes = b""
-    gzipped: bool = False
-
-
-class BuildingTileService:
-    def __init__(self, tiles: BuildingTileFile | None = None):
-        self.tiles = tiles or BuildingTileFile(BuildingsConfig.from_env().tiles_file)
-
-    def tile(self, zoom: int, x: int, y: int, accepts_gzip: bool) -> Tile:
-        """XYZ 타일. 받는 쪽이 gzip 을 받으면 줄인 그대로, 아니면 풀어서."""
-        if not MIN_ZOOM <= zoom <= MAX_ZOOM:
-            return Tile(found=True)
-        data = self.tiles.tile(zoom, x, y)
-        if data is None:
-            return Tile(found=False)
-        gzipped = data[:2] == b"\x1f\x8b"
-        if gzipped and not accepts_gzip:
-            return Tile(found=True, data=gzip.decompress(data))
-        return Tile(found=True, data=data, gzipped=gzipped)
+class BuildingTileService(VectorTileService):
+    def __init__(self, tiles: TileSource | None = None):
+        super().__init__(tiles or MBTilesFile(BuildingsConfig.from_env().tiles_file), MIN_ZOOM, MAX_ZOOM)

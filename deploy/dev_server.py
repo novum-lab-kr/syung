@@ -18,6 +18,7 @@ SYUNG_MEMBER_DATABASE_URL 에 로컬 Postgres 접속 문자열을 줘야 쓸 수
 SYUNG_DEV_LOGIN=1 일 때만 주인으로 치고(아니면 401), /admin/<이름> 은 운영처럼 /admin/<이름>.html 을 준다.
 건물 타일(/api/buildings/{z}/{x}/{y}.pbf)도 서버와 같은 코드(server/routes/buildings.py)로 답한다. 파일은 pipeline/build_kr_buildings.py 가
 만든 build/kr-buildings.mbtiles(SYUNG_BUILDINGS_MBTILES 로 바꿈) — 없으면 운영처럼 503.
+도로 면 타일(/api/roads/{z}/{x}/{y}.pbf)도 같다 — server/routes/roads.py · build/kr-roads.mbtiles(pipeline/build_kr_roads.py · SYUNG_ROADS_MBTILES 로 바꿈).
 """
 
 from __future__ import annotations
@@ -102,6 +103,7 @@ def services(port: int):
 
 _ride_shares = None
 _buildings = None
+_roads = None
 
 
 def buildings():
@@ -109,9 +111,19 @@ def buildings():
     global _buildings
     if _buildings is None:
         from server.services.buildings import BuildingTileService
-        from server.store.building_tiles import BuildingTileFile
-        _buildings = BuildingTileService(BuildingTileFile(Path(os.environ.get("SYUNG_BUILDINGS_MBTILES") or ROOT / "build" / "kr-buildings.mbtiles")))
+        from server.store.mbtiles import MBTilesFile
+        _buildings = BuildingTileService(MBTilesFile(Path(os.environ.get("SYUNG_BUILDINGS_MBTILES") or ROOT / "build" / "kr-buildings.mbtiles")))
     return _buildings
+
+
+def roads():
+    """도로 면 타일 서비스(로컬 build/ 의 MBTiles — 운영 경로 /var/lib/subway-live 가 아니다)."""
+    global _roads
+    if _roads is None:
+        from server.services.roads import RoadTileService
+        from server.store.mbtiles import MBTilesFile
+        _roads = RoadTileService(MBTilesFile(Path(os.environ.get("SYUNG_ROADS_MBTILES") or ROOT / "build" / "kr-roads.mbtiles")))
+    return _roads
 
 
 def ride_shares(port: int):
@@ -226,12 +238,17 @@ class Handler(SimpleHTTPRequestHandler):
         if not self._member("DELETE") and not self._share("DELETE") and not self._admin("DELETE"):
             self.send_error(404)
 
-    def _building_tile(self, path: str) -> bool:
-        """건물 타일 주소면 서버와 같은 routes 로 답하고 True(헤더는 server/routes/http.py _send_tile 과 같은 뜻)."""
+    def _vector_tile(self, path: str) -> bool:
+        """건물 · 도로 면 타일 주소면 서버와 같은 routes 로 답하고 True(헤더는 server/routes/http.py _send_tile 과 같은 뜻)."""
         from server.routes import buildings as building_routes
-        if not path.startswith(building_routes.PREFIX):
+        from server.routes import roads as road_routes
+        accept = self.headers.get("Accept-Encoding") or ""
+        if path.startswith(building_routes.PREFIX):
+            response = building_routes.tile(SimpleNamespace(buildings=buildings()), path, accept)
+        elif path.startswith(road_routes.PREFIX):
+            response = road_routes.tile(SimpleNamespace(roads=roads()), path, accept)
+        else:
             return False
-        response = building_routes.tile(SimpleNamespace(buildings=buildings()), path, self.headers.get("Accept-Encoding") or "")
         self.send_response(response.status)
         if response.kind != "tile":   # 오류(JSON)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -250,7 +267,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self._member("GET") or self._share("GET") or self._admin("GET"):
             return
         path = self.path.split("?", 1)[0]
-        if self._building_tile(path):
+        if self._vector_tile(path):
             return
         # 운영 Caddy 처럼 공유 링크 /share/<번호> · /s/<번호> → share.html(받는 화면)
         if SHARE_PAGE.fullmatch(path):
