@@ -210,7 +210,7 @@ export default function MapScreen() {
         rideShareCard(message.view, lastRideCard.current, shownPlan.current, rideTo.current);
         lastRideCard.current = message.view;
         followRideCard(message.view, shownPlan.current, rideTo.current);
-        followAndroidRide(message.view, shownPlan.current, rideTo.current);   // Android 내리기 전 알림(서버에 맡기고 묻기)
+        followAndroidRide(message.view, shownPlan.current, rideTo.current);   // Android 내리기 전 알림(서버에 맡기고 FCM 으로 받기)
         // 도착은 숨은 채 도착한 카드(arrival 없이 done:true)까지 — 그래야 잠금 중 판정이 공유 · 잠금 화면 붙들기를 풀어 서버가 도착으로 넘긴다(2026-12-10 노원)
         setRideBackground(message.view && !rideCardArrived(message.view) ? shownPlan.current : null);   // 잠금 중 위치 받기 — 타는 동안만(도착 · 끝이면 멈춤)
         setLockRide(message.view && !rideCardArrived(message.view) ? shownPlan.current : null);   // 잠금 중 판정할 길

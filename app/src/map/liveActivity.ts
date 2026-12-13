@@ -190,22 +190,25 @@ export function onServerArrival(listener: () => void): () => void {
 // 앱이 앞에 올 때: 띄운 활동을 서버가 그사이 도착으로 끝냈으면 맞춘다(뒤에 있는 동안은 웹뷰가 멈춰 웹 타고 가기가 따라오지 못한다)
 AppState.addEventListener('change', (state) => {
   if (state === 'active') lockedHold = false;
-  if (state === 'active') checkServerArrival();
+  if (state === 'active') quiet(checkServerArrival());
 });
 
 // 띄운 활동을 서버가 도착으로 끝냈으면 맞춘다 — 앞에 올 때 · 잠금 중 위치가 올 때(rideBackground — 앱을 안 연 채 도착해도 위치 받기를 끄게)
-export function checkServerArrival() {
-  if (!shown?.id) return;
-  checkAlarm(shown.id);
+// 내리기 전 알람을 울리기까지 기다리는 Promise(잠금 중 위치 사건이 그동안 작업을 붙든다 — rideBackground)
+export function checkServerArrival(): Promise<void> {
+  if (!shown?.id) return Promise.resolve();
+  const ringing = checkAlarm(shown.id);
   if (endedByServer(shown.id)) serverArrived();
+  return ringing;
 }
 
 // 마지막 content-state 의 내리기 전 알람을 본다(잠금 중 위치로 깨어날 때 · 앞에 올 때 — 서버 푸시는 앱을 깨우지 않는다)
-function checkAlarm(id: string) {
+function checkAlarm(id: string): Promise<void> {
   const status = native?.status(id);
   if (status && typeof status.leg === 'number' && status.alarm !== undefined) {
-    heardAlarm(id, { step: status.step, leg: status.leg, alarm: status.alarm, alarmTitle: status.alarmTitle ?? null, alarmBody: status.alarmBody ?? null });
+    return heardAlarm(id, { step: status.step, leg: status.leg, alarm: status.alarm, alarmTitle: status.alarmTitle ?? null, alarmBody: status.alarmBody ?? null });
   }
+  return Promise.resolve();
 }
 
 // 지도가 다시 떠 타고 가기를 이어 갈 때(ready.ride): 앞서 알린 도착을 웹이 못 받았을 수 있으니 다시 알리고,
@@ -229,7 +232,7 @@ export function serverArrivalRefused(code: string) {
 subscribeStopAlert(() => { if (shown) quiet(register(shown)); });
 
 native?.addListener('onContent', (content) => {
-  if (shown?.id === content.activityId) heardAlarm(content.activityId, content);
+  if (shown?.id === content.activityId) quiet(heardAlarm(content.activityId, content));
 });
 
 native?.addListener('onPushToken', (push) => {

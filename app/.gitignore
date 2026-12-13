@@ -17,6 +17,8 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+# Firebase 프로젝트 파일(사용자 준비물 — 로컬은 여기 · EAS 는 GOOGLE_SERVICES_JSON 파일 환경 변수)
+google-services.json
 
 # Metro
 .metro-health-check*
