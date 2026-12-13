@@ -30,6 +30,8 @@ object StopAlarmRinger {
   const val KEY_ALARM = "alarm"
   const val KEY_ALERT_NAME = "alertName"
   const val KEY_ALARM_NAME = "alarmName"
+  // 지금 서버에 맡긴 길(activityId) — 이 길의 알림만 울린다(끝났거나 바뀐 길의 늦은 FCM 은 버린다 · JS 가 setRide 로 적는다)
+  const val KEY_RIDE = "ride"
   private const val KEY_RUNG = "rung"
   private const val KEY_RANG_AT = "rangAt"
 
@@ -43,9 +45,11 @@ object StopAlarmRinger {
     return manager(context)?.areNotificationsEnabled() == true
   }
 
-  // FCM 으로 온 알림 — 설정을 보고 처음 보는 열쇠면 울린다(울렸을 때만 적는다 — 권한이 돌아오면 서버가 다시 보낸 것을 울린다)
-  fun ringOnce(context: Context, key: String, title: String, body: String) {
+  // FCM 으로 온 알림 — 지금 맡긴 길이고 설정이 켜졌고 처음 보는 열쇠면 울린다(울렸을 때만 적는다 — 권한이 돌아오면 서버가 다시 보낸 것을 울린다)
+  fun ringOnce(context: Context, activityId: String, alarmKey: String, title: String, body: String) {
     val prefs = prefs(context)
+    val key = "$activityId|$alarmKey"
+    if (prefs.getString(KEY_RIDE, null) != activityId) return
     if (!prefs.getBoolean(KEY_ON, true) || prefs.getString(KEY_RUNG, null) == key) return
     val alarm = prefs.getBoolean(KEY_ALARM, false)
     val channelName = prefs.getString(if (alarm) KEY_ALARM_NAME else KEY_ALERT_NAME, null) ?: title

@@ -23,6 +23,7 @@ interface StopAlarmModule {
   // Android 만: 앱이 꺼져 있어도 FCM 받기가 읽을 설정 · FCM 등록 토큰(Firebase 없는 빌드면 null)
   setPrefs?(on: boolean, alarm: boolean, alertName: string, alarmName: string): void;
   pushToken?(): Promise<string | null>;
+  setRide?(activityId: string | null): void;
 }
 
 // 서버 content-state 중 알람을 가를 칸(services/ride_activity.py _alarm_fields — 늘 실리고 없으면 null)
@@ -53,33 +54,42 @@ export function alarmFresh(state: AlarmState): boolean {
   return !!match && state.step === 'ride' && state.leg === Number(match[1]);
 }
 
-// 울리는 중인 열쇠 — 네이티브 ring 을 기다리는 사이 같은 열쇠로 두 번 부르지 않게
-let ringing: string | null = null;
+// 울리는 중인 것 — 네이티브 ring 을 기다리는 사이 같은 열쇠로 다시 부르면(앞의 상태 갱신 · 잠금 중 위치 사건이 겹침) 같은 울리기를 기다린다
+let ringing: { key: string; task: Promise<void> } | null = null;
 
-// 상태를 볼 때마다 부른다(같은 열쇠는 한 번만). 울리기를 다 마치면 끝난다(잠금 중 위치 사건이 기다린다 — rideBackground)
-export async function heardAlarm(activityId: string, state: AlarmState): Promise<void> {
-  if (!native || !state.alarm) return;
-  const key = `${activityId}|${state.alarm}`;
-  if (key === rung || key === ringing) return;
-  const settings = stopAlertSettings();
-  // 늦은 열쇠는 적지 않는다 — 적으면 울린 열쇠를 덮어, 서버가 잊었다 다시 맡긴 뒤(ANDROID_IDLE) 같은 열쇠를 또 보낼 때 두 번 울린다
-  if (!settings.on || !alarmFresh(state)) return;
-  const alarm = settings.alarm && native.isSupported();
-  if (!alarm && Platform.OS !== 'android') return;   // iOS 보통 알림은 서버 푸시가 이미 울렸다
+const remember = (key: string) => {
+  rung = key;
+  SecureStore.setItemAsync(RUNG_KEY, key).catch(() => undefined);
+};
+
+async function ringNow(key: string, state: AlarmState, alarm: boolean) {
+  if (!native) return;
   const title = state.alarmTitle ?? t('menu.stopAlert');
   const channel = alarm ? t('menu.stopAlarm') : t('menu.stopAlert');
-  ringing = key;
   rangAt = Date.now();
   try {
     // 울렸을 때만 적는다 — 권한이 꺼져 못 울렸으면(false) 같은 구간에서 권한이 돌아온 뒤 다음 상태에 다시 울린다
-    if (!(await native.ring(title, state.alarmBody ?? '', alarm, channel))) return;
-    rung = key;
-    SecureStore.setItemAsync(RUNG_KEY, key).catch(() => undefined);
+    if (await native.ring(title, state.alarmBody ?? '', alarm, channel)) remember(key);
   } catch (error: unknown) {
     console.warn('내리기 전 알람', error);
-  } finally {
-    if (ringing === key) ringing = null;
   }
+}
+
+// 상태를 볼 때마다 부른다(같은 열쇠는 한 번만). 울리기를 다 마치면 끝난다(잠금 중 위치 사건이 기다린다 — rideBackground)
+export function heardAlarm(activityId: string, state: AlarmState): Promise<void> {
+  if (!native || !state.alarm) return Promise.resolve();
+  const key = `${activityId}|${state.alarm}`;
+  if (key === rung) return Promise.resolve();
+  if (ringing?.key === key) return ringing.task;
+  const settings = stopAlertSettings();
+  // 늦은 열쇠는 적지 않는다 — 적으면 울린 열쇠를 덮어, 서버가 다시 보낸 같은 열쇠를 두 번 울린다
+  if (!settings.on || !alarmFresh(state)) return Promise.resolve();
+  const alarm = settings.alarm && native.isSupported();
+  // iOS 보통 알림은 서버 푸시가 이미 울렸다 — 안내한 것으로 적어 둔다(같은 구간에서 「알람으로 울리기」를 켜고 돌아와도 이 역을 또 울리지 않게)
+  if (!alarm && Platform.OS !== 'android') { remember(key); return Promise.resolve(); }
+  const task = ringNow(key, state, alarm).finally(() => { if (ringing?.key === key) ringing = null; });
+  ringing = { key, task };
+  return task;
 }
 
 // 「알람으로 울리기」 켜기 — 권한을 묻고 허락돼야 켠다(거절이면 그대로 끔)
@@ -101,6 +111,11 @@ export async function askAlertPermission(): Promise<boolean> {
 export async function pushToken(): Promise<string | null> {
   if (Platform.OS !== 'android' || !native?.pushToken) return null;
   return native.pushToken().catch(() => null);
+}
+
+// 지금 서버에 맡긴 길(Android) — 네이티브 FCM 받기가 이 길의 알림만 울린다(끝나면 null — 끝난 · 바뀐 길의 늦은 알림은 버린다)
+export function alarmRide(activityId: string | null) {
+  if (Platform.OS === 'android') native?.setRide?.(activityId);
 }
 
 // 묻지 않고 지금 알림 권한이 있나(설정에서 다시 허락하고 앱으로 돌아왔을 때 — androidRide)

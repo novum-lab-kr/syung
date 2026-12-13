@@ -12,7 +12,7 @@ import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS } from '../i18n/t';
 import type { RideLeg, RoutePlan } from './bridge';
 import { planForServer, rideCardArrived } from './liveActivity';
-import { alertPermitted, askAlertPermission, pushToken, stopAlertHere } from './stopAlarm';
+import { alarmRide, alertPermitted, askAlertPermission, pushToken, stopAlertHere } from './stopAlarm';
 import { alertBody, stopAlertOn, subscribeStopAlert } from './stopAlert';
 
 // 앞에 있는 동안 1분마다 같은 자리를 다시 맡긴다(liveActivity HOLD_EVERY_MS 와 같다 — 서버 HOLD_FOR 3분 안에 두 번 놓쳐도 이어지게) · 못 맡긴 길도 이때 다시
@@ -24,7 +24,8 @@ interface Ride {
   key: string | null;         // 서버가 준 readKey — 맡기기 전엔 null
   to: string;
   plan: RoutePlan;
-  token: string | null;       // FCM 토큰 — 권한 · 토큰을 받기 전엔 null(맡기지 않는다)
+  allowed: boolean;           // 알림 권한을 받았다 — 받기 전엔 맡기지 않는다
+  token: string | null;       // FCM 토큰 — 못 받았으면 null(맡기지 않고 앞에 있는 동안 1분마다 다시 받아 본다)
   putting: Promise<void> | null;   // 지금 보내는 PUT(길마다 한 번에 하나)
   again: boolean;             // 보내는 사이 자리 · 설정이 바뀌었다 — 끝나면 최신 값으로 한 번 더
 }
@@ -45,14 +46,19 @@ const warn = (error: unknown) => { console.warn('Android 내리기 전 알림', 
 const quiet = (task: Promise<unknown>) => { task.catch(warn); };
 
 async function put(ride: Ride) {
+  heldAt = Date.now();
   // FCM 토큰은 바뀔 수 있다 — 맡길 때마다 다시 읽어 보낸다(바뀌면 서버가 같은 id 로 새 토큰으로 바꾼다 · 계약 2026-12-13). 못 읽으면 쥔 것 그대로
-  ride.token = (await pushToken()) ?? ride.token;
-  if (!ride.token) return;
+  const token = (await pushToken()) ?? ride.token;
+  // 토큰을 기다리는 사이 끝난 길(도착 · 알림 끔 · 다른 길) — 지금 자리 · 설정을 읽지도 보내지도 않는다
+  if (ride !== current) return;
+  ride.token = token;
+  // 토큰이 없다(Firebase 파일 없는 빌드 · Play 서비스 없음 · 잠깐 끊김) — 서버가 알릴 길이 없으니 맡기지 않는다(holdAndroidRide 가 다시 받아 본다)
+  if (!token) return;
+  alarmRide(ride.id);   // 이 길의 FCM 만 울리게(409 로 id 가 바뀌어도 보내기 전에 적는다)
   const where = place && place.leg < ride.plan.legs.length ? { leg: place.leg, step: place.step, trainNo: place.trainNo } : {};
   const hold = (AppState.currentState === 'active' || lockedHold) && 'leg' in where;
   sentHold = hold;
-  heldAt = Date.now();
-  const body = { activityId: ride.id, platform: 'android', fcmToken: ride.token, to: ride.to, plan: planForServer(ride.plan), ...where, ...alertBody(), lang: LANG, ...(hold ? { hold: true } : {}) };
+  const body = { activityId: ride.id, platform: 'android', fcmToken: token, to: ride.to, plan: planForServer(ride.plan), ...where, ...alertBody(), lang: LANG, ...(hold ? { hold: true } : {}) };
   // 다시 맡길 때(바로잡기)는 받은 열쇠를 머리말로 — 주인임을 보인다(없거나 틀리면 409)
   const keyHeader: Record<string, string> = ride.key ? { 'X-Ride-Key': ride.key } : {};
   const response = await fetch(`${SERVER_ORIGIN}/api/ride/activity`, { method: 'PUT', headers: { ...HEADERS, ...keyHeader, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -76,7 +82,7 @@ async function put(ride: Ride) {
 // 길마다 PUT 은 한 번에 하나 — 두 PUT 의 응답 차례가 뒤집혀 서버가 이미 바꾼 열쇠를 쥐지 않게.
 // 보내는 사이 다시 부르면 끝난 뒤 그때의 최신 자리 · 설정으로 한 번 더 보낸다
 function register(ride: Ride): Promise<void> {
-  if (!ride.token) return Promise.resolve();
+  if (!ride.allowed) return Promise.resolve();
   if (ride.putting) { ride.again = true; return ride.putting; }
   const run = async () => {
     try {
@@ -93,25 +99,23 @@ function forget(ride: Ride) {
   quiet(fetch(`${SERVER_ORIGIN}/api/ride/activity/${encodeURIComponent(ride.id)}`, { method: 'DELETE', headers: { ...HEADERS, 'X-Ride-Key': ride.key } }));
 }
 
-// 1분마다(앞에 있을 때만 돈다 — 뒤에서는 JS 타이머가 멈춘다): 못 맡긴 길(404 · 429 · 네트워크)은 다시 맡기고, 붙드는 중이면 같은 자리를 다시 맡긴다
+// 1분마다(앞에 있을 때만 돈다 — 뒤에서는 JS 타이머가 멈춘다): 못 맡긴 길(토큰 못 받음 · 404 · 429 · 네트워크)은 다시 맡기고, 붙드는 중이면 같은 자리를 다시 맡긴다
 export function holdAndroidRide() {
   const ride = current;
-  if (!ride?.token || Date.now() - heldAt < HOLD_EVERY_MS) return;
+  if (!ride?.allowed || Date.now() - heldAt < HOLD_EVERY_MS) return;
   if (!ride.key || ((AppState.currentState === 'active' || lockedHold) && place)) quiet(register(ride));
 }
 
 function start(plan: RoutePlan, to: string) {
-  const ride: Ride = { id: randomUUID(), key: null, to, plan, token: null, putting: null, again: false };
+  const ride: Ride = { id: randomUUID(), key: null, to, plan, allowed: false, token: null, putting: null, again: false };
   current = ride;
   quiet((async () => {
     const granted = await askAlertPermission();
     if (ride !== current) return;
     // 알림을 띄울 수 없으면 길 · 열차를 서버에 보내지 않는다
     if (!granted) { refused = plan; current = null; return; }
-    const token = await pushToken();
-    // FCM 토큰이 없다(Firebase 파일 없는 빌드 · Play 서비스 없음) — 서버가 알릴 길이 없으니 맡기지 않는다
-    if (ride !== current || !token) return;
-    ride.token = token;
+    // 토큰은 맡길 때 받는다(put) — 못 받아도 이 길은 두고 1분마다 다시 받아 본다
+    ride.allowed = true;
     holdTimer ??= setInterval(holdAndroidRide, HOLD_EVERY_MS / 4);
     await register(ride);
   })());
@@ -124,7 +128,9 @@ function stopServing() {
   sentHold = false;
   clearInterval(holdTimer);
   holdTimer = undefined;
-  if (ride) forget(ride);
+  if (!ride) return;
+  alarmRide(null);   // 끝난 길에 늦게 온 FCM 은 울리지 않는다
+  forget(ride);
 }
 
 // 타고 가기가 끝났다 · 다른 길 — 자리도 버린다

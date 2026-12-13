@@ -53,6 +53,16 @@ class StopAlarmModule : Module() {
       Unit
     }
 
+    // 지금 서버에 맡긴 길(activityId · 끝나면 null) — FCM 받기가 이 길의 알림만 울린다
+    Function("setRide") { activityId: String? ->
+      context()?.let {
+        val edit = StopAlarmRinger.prefs(it).edit()
+        if (activityId == null) edit.remove(StopAlarmRinger.KEY_RIDE) else edit.putString(StopAlarmRinger.KEY_RIDE, activityId)
+        edit.apply()
+      }
+      Unit
+    }
+
     // FCM 등록 토큰 — Firebase 가 없는 빌드(google-services.json 없음) · 받기 실패면 null
     AsyncFunction("pushToken") { promise: Promise ->
       val context = context()
