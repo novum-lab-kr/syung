@@ -178,14 +178,23 @@ export function passageRuns(roads:readonly TileLines[], buildings:readonly [numb
 // 건물 바닥 띄우기(도시 건물 — web/city/mesh.mts passageAt): 바탕 타일(OFM transportation)의 건물 통로(passageRuns)를 건물 타일 좌표의 점으로.
 //  건물은 지도 건물 타일(수도권 국토부 · 그 밖 OFM)이라 통로도 그 건물 면으로 가린다. 점 사이 PASSAGE_STEP(타일 좌표) · 없으면 null
 // 띄우는 것은 차 길(service 빼고) 통로가 지나는 건물만(2026-12-13 사용자 「건물 밑 통로 높은 건물은 걍 전으로」 — 서비스 통로 위 88~132 m 건물까지 뜨던 것 · 낙원상가만 남김)
+// 그리고 PASSAGE_LIFT_PLACES 상자 안의 통로만(2026-12-14 사용자 「건 빼기로 하지 않았나?」 — 결정은 낙원상가만인데 OFM 이 굴로 둔 차 길 위 건물이
+//  서울에만 11채 더 떴다: 세운상가 · 홍제 · 구파발 · 화양 · 중계 … 운영 파일로 훑음). 상자와 겹치지 않는 타일은 셈하지 않는다
 const PASSAGE_STEP = 4;
-export function passagePoints(base:Uint8Array, bld:Uint8Array):Float32Array | null {
+export const PASSAGE_LIFT_PLACES:readonly { name:string; west:number; south:number; east:number; north:number }[] = [
+  { name: '낙원상가', west: 126.9874, south: 37.5719, east: 126.9887, north: 37.5737 },   // 건물 외곽 126.98753~126.98850 · 37.57202~37.57354 에 약 10 m 여유
+];
+export function passagePoints(base:Uint8Array, bld:Uint8Array, tile:{ z:number; x:number; y:number }):Float32Array | null {
+  const n = 2 ** tile.z, lngAt = (tx:number) => tx / n * 360 - 180, latAt = (ty:number) => Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / n))) * 180 / Math.PI;
+  const places = PASSAGE_LIFT_PLACES.filter(place => lngAt(tile.x + 1) > place.west && lngAt(tile.x) < place.east && latAt(tile.y) > place.south && latAt(tile.y + 1) < place.north);
+  if (!places.length) return null;
   const lines = readLines(base, 'transportation'), polys = readPolygons(bld, 'building');
   if (!lines.feats.length || !polys.polys.length) return null;
   // passageRuns 의 길이 기준(UNDER_MIN)은 4096 칸 타일 좌표라 두 타일을 4096 칸으로 맞춰 고르고, 점은 건물 타일 좌표로 되돌린다
   const k = polys.extent / lines.extent, unit = 4096 / polys.extent, feats = lines.feats.map(f => ({ props: f.props, lines: f.lines.map(line => line.map(([x, y]):[number, number] => [x * k, y * k])) }));
   const out:number[] = [];
-  for (const run of passageRuns(feats, polys.polys, unit)) if (run.props.class !== 'service') eachPoint(run.pts, PASSAGE_STEP, (x, y) => { out.push(x / unit, y / unit) });
+  const inPlace = (x:number, y:number) => { const lng = lngAt(tile.x + x / 4096), lat = latAt(tile.y + y / 4096); return places.some(place => lng >= place.west && lng <= place.east && lat >= place.south && lat <= place.north) };
+  for (const run of passageRuns(feats, polys.polys, unit)) if (run.props.class !== 'service') eachPoint(run.pts, PASSAGE_STEP, (x, y) => { if (inPlace(x, y)) out.push(x / unit, y / unit) });
   return out.length ? new Float32Array(out) : null;
 }
 

@@ -641,7 +641,10 @@ export class CityLife {
       if (seenN.has(node) || node.boundary || node.x < bx0 || node.x >= bx1 || node.y < by0 || node.y >= by1) continue; seenN.add(node);
       if (node.out.length < 3 || node.out.some(o => o.e.cls === 'motorway' || o.e.cls === 'trunk' || o.e.level !== 0) || node.out.filter(o => MAJORX.has(o.e.cls)).length < 2) continue;
       for (const o of node.out) { if (o.e.cls === 'service') continue; let back = 0; for (const q of node.out) if (q.e !== o.e) back = Math.max(back, q.e.width / 2); const d = back + XW.cornerSetbackM + XW.depthM / 2;
-        if (o.e.len < d + XW.depthM) continue; const hd = RoadGraph.heading(o); cross.push(node.x + Math.cos(hd) * d, node.y + Math.sin(hd) * d, hd, o.e.width) }
+        if (o.e.len < d + XW.depthM) continue; const hd = RoadGraph.heading(o);
+        // 반쪽 길은 차도가 shift 만큼 비켜 있다(poseAt 의 + 쪽 = 선 방향 a→b 의 (−fy, fx)) — 이 끝에서 나가는 방향이 b→a 면 쪽이 뒤집힌다
+        const sh = (o.e.shift || 0) * (o.end === 0 ? 1 : -1);
+        cross.push(node.x + Math.cos(hd) * d - Math.sin(hd) * sh, node.y + Math.sin(hd) * d + Math.cos(hd) * sh, hd, o.e.width) }
     }
     // the pavements people walk: each street's two sides (streets with a pavement; the alleys themselves), park paths
     for (const e of edges) { if (e.level !== 0 || e.cls === 'motorway' || e.cls === 'trunk' || e.ramp) continue; const p = this.graph.poseAt(e, e.len / 2, 0, 1), z = zoneAt(p.x, p.y), live = liveliness(p.x, p.y);
