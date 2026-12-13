@@ -23,7 +23,7 @@ self.onmessage = (e:MessageEvent<WorkerMessage>) => {
   try {
     if (!P) throw Error('city-build worker: no style pack yet');
     const L = decodeTile(m.pbf, new Set(['landuse'])), B = decodeTile(m.bpbf, new Set(['building']));
-    const tb = new TileBuilder({ z: m.z, x: m.x, y: m.y, extent: B.building?.extent || 4096, buildings: B.building || null, landuse: L.landuse || null, passages: P.pack?.passageLift ? passagePoints(new Uint8Array(m.pbf), new Uint8Array(m.bpbf)) : null }, P, { phone: m.phone, through: TH });
+    const tb = new TileBuilder({ z: m.z, x: m.x, y: m.y, extent: B.building?.extent || 4096, buildings: B.building || null, landuse: L.landuse || null, passages: P.pack?.passageLift ? passagePoints(new Uint8Array(m.pbf), new Uint8Array(m.bpbf), m) : null }, P, { phone: m.phone, through: TH });
     while (!tb.step(1e9));
     const r = tb.result();
     (self as unknown as WorkerScope).postMessage({ type: 'done', key: m.key, mesh: r }, [r.verts.buffer, r.idx.buffer, ...Object.values(r.inst).map(b => b.buffer), ...(r.models ? [r.models.data.buffer] : [])]);

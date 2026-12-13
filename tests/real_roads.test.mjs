@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { kerbBand, roadAreaIndex, measureLines } from '../web/city/road_width.mts';
 import { readRoadTile, readLines, encodeLayer, buildRoadTile, passagePoints, lineRuns, loadRoadTile } from '../web/map/real_roads.mts';
+import { createExpression } from '@maplibre/maplibre-gl-style-spec';
+import { cityLayers, MPP } from '../web/city/style.mts';
 
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
 
@@ -46,6 +48,40 @@ test('줄 폭: 반쪽 줄은 차도를 짝 쪽으로 비키고(off) 인도는 �
   assert.equal(got[2], null);
   const solo = measureLines(idx, [{ pts: [[0, 0], [200, 0]], oneway: 0 }])[0];
   assert.equal(solo.off, 0); assert.equal(solo.outer, 0);
+});
+
+test('줄 폭: 짝이 차도 두 배보다 멀면(넓은 교차로 · 망우로×동일로) 두 선 사이 가운데까지 차도 — 바닥색 틈이 남지 않게', () => {
+  // 차도 안쪽 끝(짝 쪽) = −outer·off + width/2 · 바깥 끝 = −outer·off − width/2 (선 기준 · 짝 쪽이 +)
+  const inner = m => -m.outer * m.off + m.width / 2, outer = m => -m.outer * m.off - m.width / 2;
+  // 폭 30 m 면 · 선 사이 26 m · 한쪽 차도 15 − 4.8 = 10.2 m(26 m 의 반보다 좁다): 예전에는 가운데 2·(13 − 10.2) m 가 바닥색. 차도를 13 m 로 넓혀 선을 바깥 끝에
+  const idx = roadAreaIndex([{ rings: [rect(0, -15, 200, 15)], w: 30 }]);
+  const far = measureLines(idx, [{ pts: [[0, -13], [200, -13]], oneway: 1 }, { pts: [[200, 13], [0, 13]], oneway: 1 }]);
+  for (const m of far) { assert.equal(m.width, 13); assert.ok(Math.abs(inner(m) - 13) < 1e-6); assert.ok(Math.abs(outer(m)) < 1e-6) }
+  // 짝이 차도 두 배 안(폭 60 m · 선 사이 40 m · 차도 22 m)이면 넓히지 않고 안쪽 끝만 가운데에
+  const idx2 = roadAreaIndex([{ rings: [rect(0, -30, 200, 30)], w: 60 }]);
+  for (const m of measureLines(idx2, [{ pts: [[0, -20], [200, -20]], oneway: 1 }, { pts: [[200, 20], [0, 20]], oneway: 1 }])) {
+    assert.equal(m.width, 22); assert.ok(Math.abs(inner(m) - 20) < 1e-6, `안쪽 끝 ${inner(m)}`);
+  }
+});
+
+test('실폭 층 굵기 · 비킴은 줌 14~20 어디서나 같은 m — 18 에서 멈추면 확대할수록 차도가 좁아지고 선 사이가 벌어진다', () => {
+  const spec = { type: 'number', 'property-type': 'data-driven', expression: { interpolated: true, parameters: ['zoom', 'feature'] } };
+  const feature = { type: 2, properties: { class: 'primary', oneway: 1, cw: 10, sb: 3, co: -1, off: -2.5, n: 3 } };
+  const layers = cityLayers().map(x => x.layer).filter(layer => layer.id.startsWith('city-real-'));
+  const metres = (layer, key, zoom) => { const ex = createExpression(layer.paint[key], spec); assert.equal(ex.result, 'success', `${layer.id} ${key}`); return ex.value.evaluate({ zoom }, feature) * MPP(zoom) };
+  const road = layers.find(layer => layer.id === 'city-real-road-primary');
+  assert.ok(road, 'city-real-road-primary 층');
+  for (const zoom of [14, 15, 16, 17, 18, 19, 20]) {
+    assert.ok(Math.abs(metres(road, 'line-width', zoom) - 10) < 1e-6, `차도 굵기 z${zoom}`);
+    assert.ok(Math.abs(metres(road, 'line-offset', zoom) + 2.5) < 1e-6, `차도 비킴 z${zoom}`);
+  }
+  // 차선 · 가운데 선(16 부터 보이는 층)도 18 위에서 m 그대로 — 차도와 같이 움직여야 차선이 차도 밖으로 안 나간다
+  const lanes = layers.filter(layer => layer.paint?.['line-offset'] && !layer.id.startsWith('city-real-road-'));
+  assert.ok(lanes.length > 0, '차선 층');
+  for (const layer of lanes) {
+    const at18 = metres(layer, 'line-offset', 18);
+    for (const zoom of [19, 20]) assert.ok(Math.abs(metres(layer, 'line-offset', zoom) - at18) < 1e-6, `${layer.id} z${zoom}`);
+  }
 });
 
 test('면 찾기: 고리 여럿(MultiPolygon 을 고리 목록 하나로 넘김)이면 둘째 고리 자리도 찾는다', () => {
@@ -136,14 +172,28 @@ test('통로: 건물 안을 대부분 지나는 차 길 굴 묶음(낙원상가 
   assert.equal(line.filter(f => f.props.class === 'primary').length, 2, 'line 에 땅 위 길처럼(굴 표시 없이)');
   assert.ok(line.every(f => f.props.brunnel == null && f.props.class !== 'secondary'));
   assert.equal(line.filter(f => f.props.class === 'service').length, 1, '서비스 통로도 line 에');
-  // 건물 띄우기 점: 서비스 빼고 통로 묶음 위에만, 건물 타일 좌표로(건물 타일 칸 수가 달라도 — 1024 칸이면 1/4)
-  for (const [ext, k] of [[4096, 1], [1024, .25]]) {
-    const pts = passagePoints(roads, encodeLayer('building', houses(k), ext));
-    assert.ok(pts && pts.length >= 2 * 20, '점 사이 4 칸쯤');
-    for (let i = 0; i < pts.length; i += 2) { assert.ok(Math.abs(pts[i] - 1000 * k) < 1e-3); assert.ok(pts[i + 1] >= 0 && pts[i + 1] <= 200 * k) }
-  }
+  // 건물 띄우기 점은 낙원상가 상자(PASSAGE_LIFT_PLACES) 밖이면 없다 — 같은 통로라도 다른 곳 건물은 띄우지 않는다(2026-12-14)
+  assert.equal(passagePoints(roads, encodeLayer('building', houses(1)), { z: 14, x: 13960, y: 6337 }), null, '상자와 겹치지 않는 타일');
+  assert.equal(passagePoints(roads, encodeLayer('building', houses(1)), NAKWON_TILE), null, '상자가 든 타일이어도 상자 밖 통로');
   // 건물 층이 없으면 통로도 없다
-  assert.equal(passagePoints(roads, encodeLayer('building', [])), null);
+  assert.equal(passagePoints(roads, encodeLayer('building', []), NAKWON_TILE), null);
+});
+
+// 낙원상가가 든 z14 타일(13971/6344): 건물 외곽이 타일 좌표 x 1407~1588 · y 1381~1739 쯤
+const NAKWON_TILE = { z: 14, x: 13971, y: 6344 };
+test('통로 건물 띄우기 점: 낙원상가 상자 안 통로만 · 서비스 빼고 · 건물 타일 좌표로', () => {
+  const roads = encodeLayer('transportation', [
+    { type: 2, parts: [[[1500, 1400], [1500, 1700]]], props: { class: 'primary', brunnel: 'tunnel', oneway: 1 } },   // 낙원상가 밑 삼일대로
+    { type: 2, parts: [[[1450, 1400], [1450, 1700]]], props: { class: 'service', brunnel: 'tunnel' } },               // 같은 건물 밑 서비스 통로
+    { type: 2, parts: [[[600, 1400], [600, 1700]]], props: { class: 'primary', brunnel: 'tunnel' } },                 // 같은 타일 · 상자 밖 건물
+  ]);
+  // 건물 타일 칸 수가 달라도(1024 칸이면 1/4) 점은 건물 타일 좌표로
+  for (const [ext, k] of [[4096, 1], [1024, .25]]) {
+    const houses = [rect(1420, 1408, 1580, 1700), rect(548, 1408, 652, 1700)].map(ring => ({ type: 3, parts: [ring.map(([x, y]) => [x * k, y * k])], props: {} }));
+    const pts = passagePoints(roads, encodeLayer('building', houses, ext), NAKWON_TILE);
+    assert.ok(pts && pts.length >= 2 * 20, '점 사이 4 칸쯤');
+    for (let i = 0; i < pts.length; i += 2) { assert.ok(Math.abs(pts[i] - 1500 * k) < 1e-3, '삼일대로 통로만(서비스 · 상자 밖 빼고)'); assert.ok(pts[i + 1] >= 1400 * k && pts[i + 1] <= 1700 * k) }
+  }
 });
 
 function concat(parts) { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { out.set(p, at); at += p.length } return out }
