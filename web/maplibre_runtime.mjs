@@ -2932,7 +2932,7 @@ html[data-theme=dark] .maplibregl-ctrl-group .map-toggle[aria-pressed=false],htm
 </style>`);
 var wallsNow = () => {};
 var prefs = createUserPrefs();
-var shadowsOn = prefs.get("shadows") !== "off";
+var shadowsOn = prefs.get("shadows") === "on";
 saverOn = prefs.get("saver") === "on" || location.hash.includes("saver");
 var theme = createMapTheme({
 	map,
