@@ -2488,8 +2488,8 @@ var CityLife = class {
 		this.spotMemo.clear();
 		this.spotGen++;
 	}
-	spotAt(lon, lat, wallM, deck = false) {
-		const mk = lon + "," + lat + "," + wallM + (deck ? ",d" : "");
+	spotAt(lon, lat, wallM, deck = false, avoid = null) {
+		const mk = lon + "," + lat + "," + wallM + (deck ? ",d" : "") + (avoid ? ",r" + avoid.key : "");
 		if (this.spotMemo.has(mk)) return this.spotMemo.get(mk);
 		const [x, y] = toM(lon, lat);
 		let r = null;
@@ -2498,7 +2498,7 @@ var CityLife = class {
 			if (x < b[0] || x >= b[2] || y < b[1] || y >= b[3]) continue;
 			if (c.state !== "ready") break;
 			const probe = deck ? this.deck(x, y, 15 + wallM) : null;
-			const blocked = (px, py, m) => this.buildingNear(px, py, m) || !!probe?.(px, py, m);
+			const blocked = (px, py, m) => this.buildingNear(px, py, m) || !!probe?.(px, py, m) || !!avoid?.at(px * MU + O.x, py * MU + O.y);
 			let q = clearSpot(x, y, blocked, {
 				wallM,
 				maxMoveM: 15

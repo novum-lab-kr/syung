@@ -365,6 +365,9 @@ var BusRoadNetwork = class {
 		}
 		return hit;
 	}
+	onRoad(mx, my) {
+		return !!this.roadAt((mx - ORIGIN[0]) / MU, (my - ORIGIN[1]) / MU, false);
+	}
 	kerbside(p) {
 		const [x0, y0] = metric(p), far = this.kerbMove(x0, y0, true), best = far && far.moved <= 30 ? far : this.kerbMove(x0, y0, false);
 		return best ? coordinate([best.x, best.y]) : p;

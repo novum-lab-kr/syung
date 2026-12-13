@@ -601,14 +601,14 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		}
 		return exitIds.by.get(lon + "," + lat);
 	};
-	const standAt = (kind, lngLat, zoom) => {
+	const standAt = (kind, lngLat, zoom, avoid = null) => {
 		if (!cityLife || !fitStand()) return null;
 		const lon = lngLat[0], lat = lngLat[1];
 		if (kind === "exit") {
 			const id = exitId(lon, lat);
 			if (id != null && cityViaduct.hasStair(id, lon, lat)) return null;
 		}
-		const q = cityLife.spotAt(lon, lat, kind === "exit" ? exitPillars.clearM(zoom) : busStopClearM(zoom), true);
+		const q = cityLife.spotAt(lon, lat, kind === "exit" ? exitPillars.clearM(zoom) : busStopClearM(zoom), true, avoid);
 		return q ? [q.x, q.y] : null;
 	};
 	const standKey = () => fitStand() ? cityLife?.spotGen ?? -1 : -2;

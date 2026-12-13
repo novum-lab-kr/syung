@@ -407,7 +407,7 @@ function busStopClearM(zoom) {
 	return Math.round((7.5 * busPostScale(z) * SEOUL_M_PER_UNIT / (512 * 2 ** z) + .5) * 10) / 10;
 }
 function placeStopPosts(features, exits, view) {
-	const { project, width, height, zoom, unit, origin, bearing = 0, phone = false, selected = null, tint = null, growFrom = null, stand = null, free = null } = view, posts = [], hits = [];
+	const { project, width, height, zoom, unit, origin, bearing = 0, phone = false, selected = null, tint = null, growFrom = null, stand = null, free = null, road = null } = view, posts = [], hits = [];
 	const grow = growFrom == null ? 1 : 2 ** Math.max(0, zoom - growFrom);
 	const bounds = (points) => [
 		Math.min(...points.map((p) => p.x)),
@@ -472,11 +472,11 @@ function placeStopPosts(features, exits, view) {
 			const block = spot.exit || placed.find((q) => Math.hypot(q.base.x - spot.base.x, q.base.y - spot.base.y) < (spot.rectangle[2] - spot.rectangle[0]) / 2)?.rectangle;
 			const away = Math.sign(spot.rectangle[0] + spot.rectangle[2] - (block[0] + block[2])) || 1;
 			const home = busMercator(f.geometry.coordinates), near = (w) => Math.hypot(w[0] - home[0], w[1] - home[1]) * SEOUL_M_PER_UNIT <= STAND_MOVE_M;
-			const walls = free ? [
-				busStopClearM(zoom),
-				.5,
-				-1
-			] : [-1], across = [[
+			const walls = [
+				...free ? [busStopClearM(zoom), .5] : [],
+				-1,
+				...road ? [0] : []
+			], across = [[
 				c,
 				s,
 				away
@@ -497,18 +497,24 @@ function placeStopPosts(features, exits, view) {
 					-1
 				]
 			];
+			let onRoad = null;
 			nudge: for (const wall of walls) for (const k of [
 				1,
 				1.5,
 				2,
 				2.5
 			]) for (const [wx, wy, side] of wall < 0 ? across : along) {
+				if (wall === 0 && !onRoad) break nudge;
 				const d = 15 * k * side * scale * unit, moved = fits([world[0] + wx * d, world[1] + wy * d]);
-				if (moved && !moved.exit && !moved.crowded && (wall < 0 || !free || near(moved.world) && free(moved.world, wall))) {
+				if (!moved || moved.exit || moved.crowded) continue;
+				if (wall > 0 && !(near(moved.world) && free?.(moved.world, wall))) continue;
+				if (!road?.(moved.world)) {
 					spot = moved;
 					break nudge;
 				}
+				if (wall < 0) onRoad ??= moved;
 			}
+			if ((spot.exit || spot.crowded) && onRoad) spot = onRoad;
 			if (spot.exit || spot.crowded) spot = null;
 		}
 		if (!spot || spot.exit || spot.crowded) continue;
@@ -900,7 +906,8 @@ var BusLayer = class {
 		}
 		this.box = padded(boundsArray(this.map.getBounds()));
 		this.visible = visibleBusRoutes(this.data, this.box, this.selectedRoute);
-		if (this.map.getZoom() >= Math.min(BUS_ZOOM.buses, BUS_ROAD_LINE.from) && (this.enabled || this.check || this.chosenIds().length)) try {
+		const zoom = this.map.getZoom();
+		if (zoom >= Math.min(BUS_ZOOM.buses, BUS_ROAD_LINE.from) && (this.enabled || this.check || this.chosenIds().length || zoom >= BUS_ZOOM.stops)) try {
 			this.roads.update(this.map.querySourceFeatures?.("ofm", { sourceLayer: "transportation" }) || []);
 		} catch {}
 		this.exitCoordinates = this.getExitCoordinates().filter((p) => contains(this.box, p));
@@ -1536,8 +1543,13 @@ var BusLayer = class {
 			if (vehicles.length >= (this.phone ? 160 : 320)) break;
 		}
 		const stopFeatures = zoom < BUS_ZOOM.stops ? null : this.stopFeatures || null, bearing = (this.map.getBearing?.() || 0) * Math.PI / 180, chosenStop = this.selection?.id;
+		const roads = this.roads, onRoad = {
+			key: roads.version,
+			at: (mx, my) => roads.onRoad(mx, my)
+		};
 		const standAt = this.standAt, placeKey = [
 			stopFeatures,
+			roads.version,
 			this.exitCoordinates,
 			width,
 			height,
@@ -1562,8 +1574,9 @@ var BusLayer = class {
 			selected: chosenStop,
 			tint: (f) => rgb(color({ type: f.properties.type }, this.theme)),
 			growFrom: busStopGrowFrom(this.look),
-			stand: standAt ? (kind, c) => standAt(kind, c, zoom) : null,
-			free: this.standFree?.() ?? null
+			stand: standAt ? (kind, c) => standAt(kind, c, zoom, kind === "stop" ? onRoad : null) : null,
+			free: this.standFree?.() ?? null,
+			road: (w) => roads.onRoad(w[0], w[1])
 		});
 		this.stopPlace = {
 			key: placeKey,
