@@ -4,6 +4,7 @@ import SEOUL from '../modes/basic/city.mts';
 import {RoadGraph} from '../city/traffic.mts';
 import {busMercator} from './mesh.mts';
 import {busPointAt} from './motion.mts';
+import {roadAreaIndex,measureLines} from '../city/road_width.mts';
 import type {Edge, GraphNode} from '../city/traffic.mts';
 import type {BusPath, BusPoint, LngLatPt} from './motion.mts';
 
@@ -13,6 +14,8 @@ interface RoadPack { roads:{ aliases?:Record<string, string>; classes:Record<str
 // OFM 도로 타일 지물의 속성 · 지물
 export interface RoadProps { class?:string; brunnel?:string; oneway?:number; ramp?:number }
 export interface RoadFeature { tile?:{ z:number; x:number; y:number } | null; properties?:RoadProps | null; geometry?:{ type:string; coordinates?:unknown } | null }
+// 실폭도로 면(source 'roads' 층 road — 칸 w)
+export interface RoadAreaFeature { tile?:{ z:number; x:number; y:number } | null; properties?:{ w?:unknown } | null; geometry?:{ type:string; coordinates?:unknown } | null }
 export type BusRoad = NonNullable<ReturnType<typeof busRoadProfile>>;
 interface GridSeg { e:Edge; a:XY; b:XY; len:number; s:number }
 // 도로 후보: 길 · 길 위 거리 · 방향 · 거리 오차 · 점수 · 도로 중심선 위 자리
@@ -37,24 +40,34 @@ const gridKey=(x:number,y:number)=>`${Math.floor(x/CELL)},${Math.floor(y/CELL)}`
 const cellId=(cx:number,cy:number)=>(cx+1e6)*2e6+(cy+1e6); // 문자열 없이 칸을 찾는 숫자 키(서울 반경 수백 km 안에서 겹치지 않는다)
 export const busMetresPerPixel=(zoom:number,lat=37.5)=>EARTH*Math.cos(lat*Math.PI/180)/(512*2**zoom);
 
+const laneCount=(width:number,oneway:number)=>oneway?(width<7?1:Math.max(2,2*Math.round(width/6.6))):Math.max(1,Math.round(width/3.5/2));   // (city/life.mts 와 같은 셈)
 export function busRoadProfile(p:RoadProps,pack:RoadPack=SEOUL){
   const cls=pack.roads.aliases?.[p.class!]??p.class,spec=pack.roads.classes[cls!];
   if(!spec||p.brunnel==='tunnel')return null;
   const oneway=p.oneway===1?1:p.oneway===-1?-1:0,ramp=p.ramp===1;
   const width=spec.widthM*(oneway?.72:1)*(ramp?.55:1);
-  const lanes=oneway?(width<7?1:Math.max(2,2*Math.round(width/6.6))):Math.max(1,Math.round(width/3.5/2));
-  return {cls:p.class!,width,lanes,oneway,ramp,level:p.brunnel==='bridge'?1:0,sidewalk:ramp?0:spec.sidewalkM};
+  const lanes=laneCount(width,oneway);
+  return {cls:p.class!,width,lanes,oneway,ramp,level:p.brunnel==='bridge'?1:0,sidewalk:ramp?0:spec.sidewalkM,shift:0,kerbSide:0};
 }
-export function busRoadLane(road:{ width:number; lanes:number; oneway:number } | null | undefined){
+// dir: 버스가 가는 쪽(1 = 길의 점 차례 · −1 거꾸로) — 실폭도로 반쪽 길(shift)은 차도 가운데가 선에서 비켜나 있다(city/road_width.mts MeasuredRoad off)
+export function busRoadLane(road:{ width:number; lanes:number; oneway:number; shift?:number } | null | undefined,dir=1){
   if(!road)return {offset:1.5,laneWidth:3}; // One lane at most; never a zoom-driven metre offset.
   const laneWidth=road.width/(road.lanes*(road.oneway?1:2));
-  return {offset:Math.max(0,road.width/2-laneWidth/2),laneWidth};
+  return {offset:Math.max(0,road.width/2-laneWidth/2)+(road.shift||0)*dir,laneWidth};
 }
 
 export class BusRoadNetwork {
   declare graph:RoadGraph; declare tiles:Map<string, string>; declare grid:Map<string, GridSeg[]>; declare cells:Set<number>; declare version:number;
   constructor(){this.graph=new RoadGraph();this.tiles=new Map();this.grid=new Map();this.cells=new Set();this.version=0;}
-  update(features:Iterable<RoadFeature>){
+  // areas: 실폭도로 면(설정 city.realRoads 일 때만 — 도시 생활과 같은 폭 셈 city/road_width.mts). 없으면 등급 폭 그대로
+  update(features:Iterable<RoadFeature>,areas:Iterable<RoadAreaFeature> | null=null){
+    const areaBy=new Map<string, { rings:XY[][]; w:number }[]>();
+    for(const f of areas||[]){
+      const t=f.tile,g=f.geometry,w=Number(f.properties?.w);if(!t||t.z<14||!g)continue;
+      const key=`${t.z}/${t.x}/${t.y}`;let list=areaBy.get(key);if(!list)areaBy.set(key,list=[]);
+      const polys=(g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[]) as number[][][][];
+      for(const pg of polys)list.push({rings:pg.map(ring=>ring.map(metric)),w});
+    }
     const groups=new Map<string, { t:RoadFeature['tile']; lines:(BusRoad & { pts:XY[] })[]; seen:Set<string> }>();
     for(const f of features){
       const t=f.tile;if(t&&t.z<14)continue; // Coarse overview tiles cannot position a vehicle.
@@ -70,9 +83,13 @@ export class BusRoadNetwork {
     }
     let changed=false;
     for(const [key,g] of groups){
-      const signature=[...g.seen].sort().join('|'),old=this.tiles.get(key);
+      const polys=areaBy.get(key),signature=[...g.seen].sort().join('|')+(polys?`|areas:${polys.length}`:''),old=this.tiles.get(key);
       this.tiles.delete(key);this.tiles.set(key,signature);
       if(old===signature)continue;
+      if(polys?.length){   // 실폭도로: 면의 폭으로 차도 · 차로 수 · 인도를 덮어쓴다(램프 · 면 밖 줄은 그대로)
+        const flat=g.lines.filter(line=>!line.ramp),got=measureLines(roadAreaIndex(polys),flat);
+        flat.forEach((line,i)=>{const m=got[i];if(!m)return;line.width=m.width;line.lanes=laneCount(m.width,line.oneway);line.sidewalk=m.sidewalk;line.shift=m.off;line.kerbSide=m.outer;});   // 반쪽 길: 차도 비킴 · 인도는 바깥쪽만(도시 생활 · 지도와 같이)
+      }
       const n=g.t?2**g.t.z:0;
       const box:[number, number, number, number]=g.t?[(g.t.x/n-ORIGIN[0])/MU,(g.t.y/n-ORIGIN[1])/MU,((g.t.x+1)/n-ORIGIN[0])/MU,((g.t.y+1)/n-ORIGIN[1])/MU]:[-1e6,-1e6,1e6,1e6];
       this.graph.addCell(key,g.lines,box);changed=true;
@@ -132,7 +149,7 @@ export class BusRoadNetwork {
     if(a.e.level!==b.e.level)return null;
     const A=this.graph.poseAt(a.e,a.s,0,a.dir),B=this.graph.poseAt(b.e,b.s,0,b.dir);
     if(A.fx*B.fx+A.fy*B.fy<.96)return null;
-    const laneA=busRoadLane(a.e),laneB=busRoadLane(b.e),laneWidth=Math.min(laneA.laneWidth,laneB.laneWidth);
+    const laneA=busRoadLane(a.e,a.dir),laneB=busRoadLane(b.e,b.dir),laneWidth=Math.min(laneA.laneWidth,laneB.laneWidth);
     const p:XY=[A.x-A.fy*laneA.offset,A.y+A.fx*laneA.offset],q:XY=[B.x-B.fy*laneB.offset,B.y+B.fx*laneB.offset],length=Math.hypot(q[0]-p[0],q[1]-p[1]);
     if(length>45||(q[0]-p[0])*A.fx+(q[1]-p[1])*A.fy<-.1)return null;
     const steps=Math.max(1,Math.ceil(length));
@@ -141,7 +158,7 @@ export class BusRoadNetwork {
       for(let gx=-1;gx<=1&&!inside;gx++)for(let gy=-1;gy<=1&&!inside;gy++)for(const seg of this.grid.get(gridKey(x+gx*CELL,y+gy*CELL))||[]){
         if(seg.e.level!==a.e.level)continue;
         const dx=seg.b[0]-seg.a[0],dy=seg.b[1]-seg.a[1],t=clamp(((x-seg.a[0])*dx+(y-seg.a[1])*dy)/(seg.len*seg.len),0,1);
-        if(Math.hypot(x-seg.a[0]-dx*t,y-seg.a[1]-dy*t)+laneWidth*.46<=seg.e.width/2){inside=true;break;}
+        if(Math.hypot(x-seg.a[0]-dx*t,y-seg.a[1]-dy*t)+laneWidth*.46<=seg.e.width/2+Math.abs(seg.e.shift||0)){inside=true;break;}
       }
       if(!inside)return null;
     }
@@ -149,7 +166,7 @@ export class BusRoadNetwork {
       {coordinate:coordinate(q),width:b.e.width,laneWidth,offset:laneB.offset,edge:b.e.id}]};
   }
   partPoints({e,from,to,dir}:Part){
-    const {offset,laneWidth}=busRoadLane(e),distances=[from,...Array.from(e.cum).filter(s=>s>Math.min(from,to)+.01&&s<Math.max(from,to)-.01),to].sort((a,b)=>(a-b)*dir),points:RoadPoint[]=[];
+    const {offset,laneWidth}=busRoadLane(e,dir),distances=[from,...Array.from(e.cum).filter(s=>s>Math.min(from,to)+.01&&s<Math.max(from,to)-.01),to].sort((a,b)=>(a-b)*dir),points:RoadPoint[]=[];
     for(let i=0;i<distances.length;i++){
       const s=distances[i]!,sides=i===0?[dir]:i===distances.length-1?[-dir]:[-dir,dir];
       for(const side of sides){
@@ -207,7 +224,7 @@ export class BusRoadNetwork {
       xy[i*2]=states[k]!.x;xy[i*2+1]=states[k]!.y;
       if(c){
         // 선은 도로 중심선, 버스는 같은 자리에서 진행 방향 오른쪽 바깥 차로(lane)로.
-        const {offset,laneWidth}=busRoadLane(c.e),q=this.graph.poseAt(c.e,c.s,offset,c.dir);
+        const {offset,laneWidth}=busRoadLane(c.e,c.dir),q=this.graph.poseAt(c.e,c.s,offset,c.dir);
         samples[i]={distance:s,coordinate:coordinate([states[k]!.x,states[k]!.y]),lane:coordinate([q.x,q.y]),laneWidth,width:c.e.width};
       }else samples[i]={distance:s,coordinate:pose.coordinate,lane:pose.coordinate,laneWidth:3,width:null};
       k=states[k]!.back!;
@@ -225,7 +242,7 @@ export class BusRoadNetwork {
       if(seg.e.cls==='service'||(!decks&&seg.e.level!==0))continue;
       const dx=(seg.b[0]-seg.a[0])/seg.len,dy=(seg.b[1]-seg.a[1])/seg.len,t=(x-seg.a[0])*dx+(y-seg.a[1])*dy;
       if(t<0||t>seg.len)continue;
-      const d=(x-seg.a[0])*-dy+(y-seg.a[1])*dx,half=seg.e.width/2;
+      const d=(x-seg.a[0])*-dy+(y-seg.a[1])*dx-(seg.e.shift||0),half=seg.e.width/2;   // d: 차도 가운데에서(반쪽 길은 선에서 shift 비켜남)
       if(Math.abs(d)<half+1.5&&(!hit||Math.abs(d)<Math.abs(hit.d)))hit={d,nx:-dy,ny:dx,half,walk:seg.e.sidewalk||3};
     }
     return hit;

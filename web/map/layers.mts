@@ -6,6 +6,7 @@ import { lang, type Lang } from '../i18n/index.mts';
 import { latinPoiFeatures } from '../lib/romanize.mts';
 import { addBuildingSource, addBuildingNames, BUILDING_NAME_LAYER, BUILDING_SOURCE, type BuildingKind } from './buildings.mts';
 import { buildingHeightExpr } from './building_props.mts';
+import { addRoadSource } from './real_roads.mts';
 import type { AddLayerObject, CircleLayerSpecification, CustomLayerInterface, ExpressionSpecification, FilterSpecification, GeoJSONSource, GeolocateControl, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 // 스타일 식은 maplibre 타입이 정해진 길이의 튜플이라 펼친(...) 단계 목록은 식으로 알려 준다(실행 때 아무것도 안 한다)
 type Expr = ExpressionSpecification;
@@ -139,6 +140,7 @@ export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYL
   map.addSource('ofm',{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'});
   // 건물은 source 'bld'(map/buildings.mts — 수도권은 국토부 GIS건물통합정보, 그 밖은 OpenFreeMap 타일 그대로)
   addBuildingSource(map,maplibre,buildingKind);
+  addRoadSource(map,maplibre);   // 실폭도로 면(심시티 city.realRoads 층만 읽는다 — 숨은 동안은 받지 않는다)
   const L=(o:AddLayerObject)=>map.addLayer(o,'routes');
   L({id:'bm-landcover',type:'fill',source:'ofm','source-layer':'landcover',filter:['in',['get','class'],['literal',['wood','grass']]],paint:{'fill-color':'#e1eadf','fill-opacity':.7}});
   L({id:'bm-park',type:'fill',source:'ofm','source-layer':'park',paint:{'fill-color':'#dde8da','fill-opacity':.8}});

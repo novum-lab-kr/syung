@@ -22,6 +22,7 @@
 import { cityPart } from './parts.mts';
 import { MODEL_STRIDE } from './mesh.mts';   // 조선 한옥 템플릿은 부품 'hanok'(web/modes/joseon/hanok.mts 가 등록 — 모드 코드 받기에 들어 있다)
 import { withMonumentHides } from './monuments_data.mts';
+import { passagePoints } from '../map/real_roads.mts';   // 길이 밑으로 지나는 건물(낙원상가) 띄우기 — 바탕 · 건물 타일에서 통로 점
 import { smoothstep, cityMinZoom, cityGrow, cityFarLimit } from './zoom_gate.mts';   // 보이는 줌 · 자라기 · 폰의 먼 곳: 문화유산 모델과 같은 셈
 import { TileBuilder, resolvePack, classifyBuilding, STRIDE, INST_STRIDES, LOD_HI, GROW_MS, RAIL_Q, EARTH, RAD, S, num, hexRGB, POSTS } from './mesh.mts';
 import { SEOUL_CITY_STYLE } from '../modes/basic/city.mts';
@@ -99,7 +100,12 @@ interface SignsLook { colors?:string[]; ink?:{ light?:string; dark?:string }; ni
 export interface CityBuildingsOptions { phone?:boolean; stylePack?:MeshPack; worker?:boolean; classify?:BuilderOptions['classify']; through?:unknown[] }
 // 저층 건물을 확대해야 보이게(모드 설정 city.lowRise): 높이 maxHeightM 미만 건물은 줌 zoom[0] → zoom[1] 동안 건물마다 차례로 나타난다
 interface LowRise { maxHeightM:number; zoom:readonly [number, number] }
-interface SetOptions { pack?:MeshPack; heritage?:boolean; on?:boolean | null; tone?:string; theme?:Theme; maxHeight?:number | null; night?:{ lights?:boolean }; lowRise?:LowRise | null }
+// 팩마다 한 번 만든 「통로 건물 띄우기」 팩(같은 팩이면 같은 객체 — set 이 부를 때마다 다시 짓지 않게)
+const liftPacks = new WeakMap<MeshPack, MeshPack>();
+function withPassageLift(pack:MeshPack):MeshPack {
+  let out = liftPacks.get(pack); if (!out) { out = { ...pack, passageLift: true }; liftPacks.set(pack, out) } return out;
+}
+interface SetOptions { pack?:MeshPack; heritage?:boolean; on?:boolean | null; tone?:string; theme?:Theme; maxHeight?:number | null; night?:{ lights?:boolean }; lowRise?:LowRise | null; passageLift?:boolean }
 interface Stats { built:number; buildMs:number; verts:number; mainBuildMs?:number; uploadMs?:number; uploads?:number; feedMaxMs?:number; glassDraws?:number; modelDraws?:number; draws?:number; [k:string]:number | undefined }
 type SignAtlas = ReturnType<typeof buildSignAtlas>;
 type Palette = ReturnType<CityBuildings['paletteFor']>;
@@ -712,7 +718,7 @@ export class CityBuildings {
   declare timer:ReturnType<typeof setTimeout> | 0; declare growing:boolean;
   declare maxTiles:number; declare maxBytes:number; declare palette:Palette | null; declare stats:Stats;
   declare useWorker:boolean; declare workers:BuildWorker[] | null;
-  declare basePack:MeshPack; declare heritage:boolean;   // basePack: 모드가 준 팩(기념물 자리 비우기를 덧붙이기 전)
+  declare basePack:MeshPack; declare heritage:boolean; declare passageLift:boolean;   // basePack: 모드가 준 팩(기념물 자리 비우기를 덧붙이기 전)
   declare debug:number; declare lodHi:number; declare cull:'cw' | 'ccw' | 'none'; declare noCull:boolean; declare skipDraw:boolean;
   declare M64:Float64Array; declare M32:Float32Array; declare through:ReturnType<typeof throughIndex>; declare bldTiles:unknown;   // bldTiles: 지금 읽는 건물 source 'bld' 의 타일 관리자(바뀌면 다시 짓는다)
   declare map:MapLibreMap | null; declare gl:WebGL2RenderingContext | undefined;
@@ -720,7 +726,7 @@ export class CityBuildings {
   declare xrayIn:XrayTarget[] | null | undefined; declare xr:Xray | null | undefined; declare xrSeen:Map<string, number> | undefined;
   constructor(opts:CityBuildingsOptions = {}) {
     this.id = 'city-buildings'; this.type = 'custom'; this.renderingMode = '3d';
-    this.opts = opts; this.phone = !!opts.phone; this.basePack = (opts.stylePack || SEOUL_CITY_STYLE) as MeshPack; this.heritage = false; this.P = resolvePack(this.basePack);
+    this.opts = opts; this.phone = !!opts.phone; this.basePack = (opts.stylePack || SEOUL_CITY_STYLE) as MeshPack; this.heritage = false; this.passageLift = false; this.P = resolvePack(this.basePack);
     this.on = false; this.tone = 'simcity'; this.theme = 'light'; this.maxHeight = Infinity; this.lowRise = null;
     this.tiles = new Map(); this.visible = []; this.ctx = new Map(); this.frame = 0; this.now = 0; this.timer = 0; this.growing = false;
     this.maxTiles = this.phone ? 18 : 40; this.maxBytes = this.phone ? 56e6 : Infinity; this.palette = null; this.stats = { built: 0, buildMs: 0, verts: 0 };
@@ -734,7 +740,9 @@ export class CityBuildings {
   // on/off, tone 'simcity' | 'coaster'(팩의 modes 항목), 'light' | 'dark', maxHeight (m; the coaster's towers are rides, not buildings)
   set(o:SetOptions) {
     // 문화유산 모델을 넣는 모드(heritage — 모드 설정 city.heritage)에서는 모드가 준 팩(basePack)에 기념물 자리 비우기를 덧붙여 쓴다(monuments.mts 머리)
-    if (o.pack || o.heritage != null) { if (o.pack) this.basePack = o.pack; if (o.heritage != null) this.heritage = o.heritage; const want = this.heritage ? withMonumentHides(this.basePack) : this.basePack; if (want !== this.P.pack) this.setPack(want) }
+    // 길이 밑으로 지나는 건물 띄우기(passageLift — 모드 설정 city.realRoads: 실폭도로가 그 길을 그리는 모드만)도 팩에 덧붙여 바뀌면 다시 짓는다
+    if (o.pack || o.heritage != null || o.passageLift != null) { if (o.pack) this.basePack = o.pack; if (o.heritage != null) this.heritage = o.heritage; if (o.passageLift != null) this.passageLift = o.passageLift;
+      const kept = this.heritage ? withMonumentHides(this.basePack) : this.basePack, want = this.passageLift ? withPassageLift(kept) : kept; if (want !== this.P.pack) this.setPack(want) }
     if (o.on != null) this.on = o.on; if (o.tone) this.tone = o.tone; if (o.theme) this.theme = o.theme; if (o.maxHeight != null) this.maxHeight = o.maxHeight; if (o.night) this.night = o.night; if (o.lowRise !== undefined) this.lowRise = o.lowRise && o.lowRise.maxHeightM > 0 ? o.lowRise : null;   // night: {lights} 밤 불빛 켬(팩 night.lights)
     this.palette = null; this.map?.triggerRepaint();
   }
@@ -871,7 +879,7 @@ export class CityBuildings {
       if (!e.builder) {
         const fi = e.tile?.latestFeatureIndex, bfi = e.btile?.latestFeatureIndex; let layers = null, blayers = null; try { layers = fi?.rawTileData ? fi.loadVTLayers() : null; blayers = bfi?.rawTileData ? bfi.loadVTLayers() : null } catch { }
         if (!layers || !blayers) { this.tiles.delete(e.key); continue }   // gone before we got to it: again when it is back
-        e.builder = new TileBuilder({ z: e.z, x: e.x, y: e.y, extent: blayers.building?.extent || 4096, buildings: (blayers.building || null) as TileSource['buildings'], landuse: (layers.landuse || null) as TileSource['landuse'] }, this.P, { phone: this.phone, classify: this.opts.classify, through: this.through });
+        e.builder = new TileBuilder({ z: e.z, x: e.x, y: e.y, extent: blayers.building?.extent || 4096, buildings: (blayers.building || null) as TileSource['buildings'], landuse: (layers.landuse || null) as TileSource['landuse'], passages: this.P.pack?.passageLift && fi?.rawTileData && bfi?.rawTileData ? passagePoints(new Uint8Array(fi.rawTileData), new Uint8Array(bfi.rawTileData)) : null }, this.P, { phone: this.phone, classify: this.opts.classify, through: this.through });
         e.t0 = performance.now(); e.tile = null; e.btile = null; e.state = 'building';
       }
       const left = budget - (performance.now() - t0), ts = performance.now(), done = e.builder.step(Math.max(1, left)); this.stats.mainBuildMs = (this.stats.mainBuildMs || 0) + performance.now() - ts;   // main-thread time spent in slices (0 with workers)

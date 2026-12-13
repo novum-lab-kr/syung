@@ -23,6 +23,7 @@ import {StaticLayer} from './map/static_layer.mts';   // 열차 캔버스의 정
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
 import {registerTransitLayers,registerLocationLayers,registerExitLayers,addBasemap as addBasemapLayers,BASEMAP_LAYERS,placeNameKeys,poiKind} from './map/layers.mts';   // 정적 층 등록 · 바탕 지도
 import {setBuildingKind,BUILDING_NAME_LAYER,BUILDING_SOURCE,type BuildingKind} from './map/buildings.mts';import {buildingHeightM,nearBox as nearBuildings} from './map/building_props.mts';   // 지도 건물 source 'bld'(수도권 국토부 · 그 밖 OpenFreeMap) · 건물 높이 규칙 — layers.mts · draw.mts 가 부르니 같은 단계에서 요청
+import './map/real_roads.mts';import './city/road_width.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 — layers · 도시 생활 · 버스가 부른다: 같은 단계에서 요청)
 import './lib/romanize.mts';   // (외국어 화면 가게 이름 로마자 — layers 가 부른다: 같은 단계에서 요청)
 import {ownGpsWatch,type GpsWatchControl} from './map/gps_watch.mts';   // 내 위치 단추의 GPS 옵션(켤 때마다 · 타고 가기 낮춤)
 import {createMapTheme} from './map/theme.mts';   // 테마 · 지도 색 · 해 위치 아이콘
@@ -536,7 +537,7 @@ function cityXrayTargets(){
   const zoom=map.getZoom(),unit=1/(512*2**zoom),pad=(B.x-A.x)*.3,inV=(x:number,y:number)=>x>A.x-pad&&x<B.x+pad&&y>B.y-pad&&y<A.y+pad;
   cityViaduct.levelsOf();   // 높이를 먼저 맞춰 둔다(stationH 가 늦게 다시 셈하면 세대 값이 바뀐다)
   const key=[A.x,A.y,B.x,B.y,zoom,m,X,rectsV,stationRects.size,cityViaduct.levelsVersion,cityViaduct.V];
-  if(!xrayPlat||xrayPlat.key.some((v,i)=>v!==key[i]))xrayPlat={key,out:xrayPlatforms(X,inV,m,unit)};
+  if(!xrayPlat||xrayPlat.key.some((v,i)=>v!==key[i]))xrayPlat={key,out:xrayPlatforms(X,inV,m,unit).concat(xrayThrough(X,inV,m,unit,zoom))};
   const out=[...xrayPlat.out];
   if(X.trains&&trainsEnabled)xrayTrains(X,out,inV,m,unit,zoom);
   return out}
@@ -553,6 +554,15 @@ function xrayPlatforms(X:XrayPack,inV:(x:number,y:number)=>boolean,m:number,unit
       continue}
     const dx=Q.x-P.x,dy=Q.y-P.y,d=Math.hypot(dx,dy)||1e-12,L=Math.max(20*m,d*Math.max(.1,Math.min(1,r.plat||1)))/2;
     out.push({id:'s'+k,ax:cx-dx/d*L,ay:cy-dy/d*L,bx:cx+dx/d*L,by:cy+dy/d*L,...box})}
+  return out}
+// 고가가 지나는 건물(city/through_buildings — 낙원상가 같은 관통 건물): 그 안을 지나는 고가 길도 상자로 — 지붕 · 앞벽이 고가를 덮던 것을 유리로 비친다
+// (2026-12-13 사용자 「5호선 고가가 낙원상가에 가림」). 높이는 고가 바닥 밑 ~ 열차 지붕 위, 폭은 상판(두 줄 차로 + 열차 폭) + 승강장 여백
+function xrayThrough(X:XrayPack,inV:(x:number,y:number)=>boolean,m:number,unit:number,zoom:number){
+  const out:XrayBox[]=[],T=cityBuildings!.through,seen=new Set<object>();if(!T)return out;
+  const bodyPx=trainBodyPx(zoom),lane=cityViaduct.train(zoom,bodyPx).lanePx,w=X.platformMarginM*m+(lane+bodyPx)*unit;
+  let n=0;for(const list of [...T.byId.values(),...T.byRing.values()])for(const e of list){if(seen.has(e)||!e.path)continue;seen.add(e);n++;
+    const P=e.path.map(q=>maplibregl.MercatorCoordinate.fromLngLat(q));if(!P.some(q=>inV(q.x,q.y)))continue;
+    for(let i=1;i<P.length;i++){const A=P[i-1]!,B=P[i]!;out.push({id:'h'+n+':'+i,ax:A.x,ay:A.y,bx:B.x,by:B.y,z0:(e.railM-X.trainBelowM)*m,z1:(e.railM+X.trainAboveM)*m,w,m})}}
   return out}
 // 열차: 가운데 자리는 간격 맞추기 · 열차 층과 같이 쓰고(trainMid), 두 역 상자가 화면 여백 밖인 열차는 자리를 셈하지 않는다(nearBox)
 function xrayTrains(X:XrayPack,out:XrayBox[],inV:(x:number,y:number)=>boolean,m:number,unit:number,zoom:number){
@@ -573,7 +583,7 @@ function syncCity(){if(ready)setBuildingKind(map,modeCtl.settings().map.building
   // 문화유산 모델: 기본 모드는 도시를 미리 짓는 중이라 심시티 설정을 따른다(바꿔 끼울 때 다시 짓지 않게)
   const heritage=!!(cityOn()?modeCtl.settings():modes.settings('simcity')).city.heritage;
   const lowRise=modeCtl.settings().map.buildings==='kr'?modeCtl.settings().city.lowRise:null;   // 저층 늦게 보이기는 국토부 건물(촘촘)일 때만
-  cityBuildings.set({on:cityOn(),tone:modeCtl.settings().city.tone,theme:effectiveTheme(),pack:cityPack(),heritage,night:{lights:nightNow().lights},lowRise});
+  cityBuildings.set({on:cityOn(),tone:modeCtl.settings().city.tone,theme:effectiveTheme(),pack:cityPack(),heritage,night:{lights:nightNow().lights},lowRise,passageLift:!!modeCtl.settings().city.realRoads});
   const filterOn=!!modeCtl.settings().city.heritage;   // 지도 건물 층도 같은 자리를 비운다
   if(filterOn!==heritageFilterOn){heritageFilterOn=filterOn;for(const id of ['bm-bld','bm-bld3d'])if(map.getLayer(id))map.setFilter(id,(filterOn?monumentBuildingFilter():null) as never)}
   syncNightBloom();
