@@ -95,7 +95,11 @@ def feed(ogr2ogr: str, path: Path, sink: IO[str], seen: set[tuple[int, ...]]) ->
     """시도 zip 하나 → WGS84 GeoJSON 줄(칸 w 만)로 sink 에. (쓴 면 수, 겹쳐 건너뛴 수 — 넓이 0 인 면 포함)."""
     written = skipped = 0
     for shp in shps_in(path):
-        command = [ogr2ogr, "-f", "GeoJSONSeq", "/vsistdout/", f"/vsizip/{path.resolve()}/{shp}",
+        # OGR_ORGANIZE_POLYGONS=DEFAULT: 고리 방향을 믿지 않고 포함 관계로 바깥 · 구멍을 다시 가른다.
+        # 원자료 일부는 감는 방향이 틀려(작은 고리가 바깥 · 큰 고리가 구멍으로 붙어) 넓이가 0 아래로 나와
+        # 면 302개(길 약 92 km — 분당내곡로 등)가 빠졌다(2026-12-13 누락 점검).
+        command = [ogr2ogr, "--config", "OGR_ORGANIZE_POLYGONS", "DEFAULT",
+                   "-f", "GeoJSONSeq", "/vsistdout/", f"/vsizip/{path.resolve()}/{shp}",
                    "-oo", "ENCODING=CP949", "-t_srs", "EPSG:4326", "-lco", "COORDINATE_PRECISION=7",
                    "-sql", f'SELECT RW_SN FROM "{Path(shp).stem}"']
         with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as proc:

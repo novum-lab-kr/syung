@@ -1,13 +1,19 @@
 """도로 면 타일 자료 만들기(pipeline/build_kr_roads.py): 넓이 · 둘레 · 폭(w) 셈 · 겹쳐 등록된 면 걸러 내기.
 
-ogr2ogr · tippecanoe 는 부르지 않는다 — 셈과 칸 다루기만 본다. 폭 칸 w 는 웹(심시티 차 · 사람 · 버스 폭)이 읽는 계약이다.
+tippecanoe 는 부르지 않는다 — 셈과 칸 다루기만 본다. 폭 칸 w 는 웹(심시티 차 · 사람 · 버스 폭)이 읽는 계약이다.
+ogr2ogr 는 고리 방향이 틀린 면 시험 하나만 부른다(없으면 건너뜀).
 """
 import io
 import json
 import math
+import os
+import shutil
+import struct
 import subprocess
 import sys
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -86,6 +92,55 @@ class FeedTest(unittest.TestCase):
         feature = json.loads(sink.getvalue())
         self.assertEqual(feature["properties"], {"w": 8.0})
         self.assertEqual(feature["geometry"]["type"], "Polygon")
+
+
+WGS84_PRJ = ('GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],'
+             'PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]')
+
+
+def write_zip(path, rings):
+    """면 하나(고리 rings — 위경도, 감는 방향 그대로)짜리 SHP 를 손으로 써서 zip 에 담는다. 칸 RW_SN 하나."""
+    points = [point for ring in rings for point in ring]
+    xs, ys = [x for x, _ in points], [y for _, y in points]
+    bbox = struct.pack("<4d", min(xs), min(ys), max(xs), max(ys))
+    starts, offset = [], 0
+    for ring in rings:
+        starts.append(offset); offset += len(ring)
+    content = (struct.pack("<i", 5) + bbox + struct.pack("<2i", len(rings), len(points))
+               + struct.pack(f"<{len(rings)}i", *starts) + b"".join(struct.pack("<2d", x, y) for x, y in points))
+    record = struct.pack(">2i", 1, len(content) // 2) + content
+
+    def header(total_bytes):
+        return struct.pack(">7i", 9994, 0, 0, 0, 0, 0, total_bytes // 2) + struct.pack("<2i", 1000, 5) + bbox + struct.pack("<4d", 0, 0, 0, 0)
+
+    shp = header(100 + len(record)) + record
+    shx = header(108) + struct.pack(">2i", 50, len(content) // 2)
+    field = b"RW_SN".ljust(11, b"\0") + b"N" + b"\0" * 4 + bytes([10, 0]) + b"\0" * 14
+    dbf = (struct.pack("<4BIHH", 3, 126, 12, 13, 1, 32 + 32 + 1, 1 + 10) + b"\0" * 20 + field + b"\r"
+           + b" " + b"7".rjust(10) + b"\x1a")
+    with zipfile.ZipFile(path, "w") as archive:
+        for ext, data in (("shp", shp), ("shx", shx), ("dbf", dbf), ("prj", WGS84_PRJ.encode())):
+            archive.writestr(f"TL_SPRD_RW_11_202611.{ext}", data)
+
+
+OGR2OGR = os.environ.get("OGR2OGR") or shutil.which("ogr2ogr") or (build.GDAL_FALLBACK if Path(build.GDAL_FALLBACK).exists() else "")
+
+
+@unittest.skipUnless(OGR2OGR, "ogr2ogr 가 없다")
+class WrongWindingTest(unittest.TestCase):
+    def test_face_with_wrong_ring_direction_is_kept(self):
+        # 원자료에 있던 꼴(분당내곡로 RW_SN 690 · 고리 0 = 큰 반시계(SHP 에선 구멍) · 고리 1 = 그 안 작은 시계(바깥)).
+        # 방향을 믿으면 작은 고리가 바깥 · 큰 고리가 구멍이 되어 넓이가 0 아래 → 면이 빠졌다
+        big = box(40, 200)["coordinates"][0]                                   # 반시계
+        small = list(reversed(box(10, 50, west=127.0 + 20 * METER_LON, south=LAT + 10 * METER_LAT)["coordinates"][0]))   # 시계
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "roads.zip"
+            write_zip(path, [big, small])
+            sink = io.StringIO()
+            written, skipped = build.feed(OGR2OGR, path, sink, set())
+        self.assertEqual((written, skipped), (1, 0))
+        area, _ = build.measure(json.loads(sink.getvalue())["geometry"])
+        self.assertAlmostEqual(area, 40 * 200 - 10 * 50, delta=40)   # 큰 고리 - 구멍
 
 
 if __name__ == "__main__":
