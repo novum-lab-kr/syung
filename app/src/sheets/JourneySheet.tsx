@@ -419,8 +419,9 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     endPending.current = true;
     const mine = mapSeq.current;
     const address = await waiting;
-    endPending.current = false;
+    // 그사이 다른 곳을 길게 눌렀으면(새 요청) 잠금은 그 요청 몫이다 — 지난 응답은 풀지 않고 버린다
     if (mine !== mapSeq.current) return;
+    endPending.current = false;
     endChosen(which, { ...hit, name: address ?? t('mapPick.place') });
   }
   // 고른 장소 시트의 단추: 보통은 출발 · 도착 고르기, 한쪽이 정해진 검색에서 길게 누른 곳이면 검색 단계로 돌아가 반대쪽을 채워 바로 길찾기
