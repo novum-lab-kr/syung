@@ -85,12 +85,17 @@ export const rideBusStops = () => busStops;
 
 // 서버에 맡길 경로 — 서버가 읽는 칸만 추린다. 버스 구간에는 정류장 이름(stations — 탄 정류장 → 내릴 정류장)을 서버 모양(2~300개 · 100자 · 앞뒤 빈칸 뗌)에 맞을 때만 싣는다
 //  (틀리면 요청 전체가 400 이라 안 맞으면 칸 없이 — 옛 모양 그대로). 정류장 목록이 이 길과 길이가 다르면(다른 길의 늦은 알림) 쓰지 않는다
+//  버스 구간은 stations 를 그대로 옮기지 않는다 — 길에 이미 있는 목록 → 다리 목록 차례로 맞는 첫 것만(빈 목록 [] 이 남아 400 나던 것 · PR #343 리뷰)
 export function planForServer(plan: RoutePlan): { legs: Record<string, unknown>[]; arrives?: string } {
   const stops = busStops && busStops.length === plan.legs.length ? busStops : null;
   const legs = plan.legs.flatMap((leg, index) => {
     if (!isRecord(leg)) return [];
-    const kept: Record<string, unknown> = Object.fromEntries(LEG_KEYS.filter((key) => key in leg).map((key) => [key, leg[key]]));
-    const stations = leg.type === 'bus' && !Array.isArray(leg.stations) ? shareBusStops(stops?.[index] ?? null) : null;
+    const bus = leg.type === 'bus';
+    const kept: Record<string, unknown> = Object.fromEntries(LEG_KEYS.filter((key) => key in leg && !(bus && key === 'stations')).map((key) => [key, leg[key]]));
+    if (!bus) return [kept];
+    // 글 아닌 것은 shareBusStops 가 걸러 낸다
+    const own = Array.isArray(leg.stations) ? shareBusStops(leg.stations as readonly string[]) : null;
+    const stations = own ?? shareBusStops(stops?.[index] ?? null);
     return [stations ? { ...kept, stations } : kept];
   });
   return typeof plan.arrives === 'string' ? { legs, arrives: plan.arrives } : { legs };

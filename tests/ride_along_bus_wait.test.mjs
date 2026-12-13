@@ -66,7 +66,9 @@ test('버스 층이 차를 못 보면 탄 차는 모름(실시간 위치 그대�
   fix(STOP);
   rideAlong.start({arrives: hhmm, legs: [BUS]}, '신사역');
   await settle();
-  fix([126.9798, 37.5642]);   // 버스 길 위 약 114m(타는 곳에서 100m 넘게)
+  fix(STOP);   // 기다리는 동안 정류장에서 받은 위치(판정이 버스 길 위 첫 자리로 잡는다)
+  // 버스 길 위 약 114m(타는 곳에서 100m 넘게) — 정류장에서 받은 위치 뒤의 새 위치로 나아갔다(한 점만으로는 안 됨 · 2026-12-13 리뷰는 ride_along_hold_spot)
+  fix([126.9798, 37.5642]);
   assert.equal(view().title, '신사역에서 내려요');
   fix([126.9798, 37.5642]);
   assert.equal(calls.ride.at(-1)[0], null);

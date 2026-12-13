@@ -424,6 +424,24 @@ test('버스 구간: color 를 싣고 · 정류장 이름은 rideBusStops 가 �
   setRideBusStops(null);
 });
 
+test('버스 구간 stations: 길에 이미 있는 목록 → 다리 목록 차례로 서버 모양에 처음 맞는 것만 · 둘 다 아니면 칸 없이(틀린 목록을 그대로 실어 400 나지 않게)', async () => {
+  const { planForServer, setRideBusStops } = await import('../src/map/liveActivity.ts');
+  const busWith = (stations) => ({ arrives: '11:20', legs: [
+    { type: 'walk', seconds: 120, from: '집', to: 'OO정류장' },
+    { type: 'bus', route: '1224', color: '#5bb025', from: 'OO정류장', to: '먹골역', stations },
+  ] });
+  const bridged = [null, ['OO정류장', '먹골역']];
+  try {
+    setRideBusStops(bridged);
+    assert.deepEqual(planForServer(busWith([])).legs[1].stations, ['OO정류장', '먹골역'], '빈 목록이면 다리 목록');
+    assert.deepEqual(planForServer(busWith(['하나'])).legs[1].stations, ['OO정류장', '먹골역'], '모양이 틀린 목록이면 다리 목록');
+    assert.deepEqual(planForServer(busWith([' 가 ', '나'])).legs[1].stations, ['가', '나'], '맞는 목록이 먼저(앞뒤 빈칸 뗌)');
+    setRideBusStops(null);
+    assert.equal('stations' in planForServer(busWith([])).legs[1], false, '둘 다 아니면 칸 없이');
+    assert.equal('stations' in planForServer(busWith('가')).legs[1], false, '목록이 아니어도 칸 없이');
+  } finally { setRideBusStops(null); }
+});
+
 test('다리 rideBusStops 검사: 목록 속은 null 이나 글 목록만 · 웹은 원본을 보내고 서버 모양 검사는 planForServer 가 한다', async () => {
   const { parseMapMessage } = await import('../src/map/bridge.ts');
   const parse = (data) => parseMapMessage(JSON.stringify({ v: 2, ...data }));

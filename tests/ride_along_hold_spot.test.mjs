@@ -138,7 +138,49 @@ test('④ 시각으로 「탐」에 넘어간 뒤 받은 위치가 탈 역에서
       assert.match(view().title, /중화에서 내려요/, '숨은 동안 시각으로 탄 것');
       fix(spot);
       await sec(1);
+      assert.match(view().title, /중화에서 내려요/, '위치 하나로는 되감지 않는다(2026-12-13 리뷰)');
+      await sec(30);
+      fix(spot);   // 같은 자리에 30초 넘게 머문 두 번째 위치
+      await sec(1);
       assert.match(view().title, expected);
     });
   }
+});
+
+// 2026-12-13 PR #343 자동 리뷰 라운드 1 — ③ 길 점이 모자란 걷기 · ④ 버스 한 점 · ⑤ 나란한 선로
+test('① 길 점이 하나뿐인 걷기도 첫 위치를 기다리는 동안 계획 시각으로 끝내지 않는다', async context => {
+  const {rideAlong, at, sec, view} = setup(context, {watch: 'WAITING_ACTIVE'});
+  rideAlong.start({arrives: at(20), legs: [{type: 'walk', seconds: 60, metres: 50, path: [STATION]}, subway(at)]}, '중화');
+  await settle();
+  const walking = view().title;
+  await sec(240);
+  assert.equal(view().title, walking, '위치를 기다리는 중 — 걷기 그대로');
+});
+
+test('② 정류장에서 진행 방향으로 먼 버스 길 위에 서 있기만 하면 탄 것이 아니다 · 다른 때 위치로 나아가면 탄 것', async context => {
+  const {rideAlong, at, fix, sec, view} = setup(context);
+  const MID = [127.0800, 37.6130];   // 버스 길 중간(정류장에서 약 200 m)
+  fix(MID);
+  rideAlong.start({arrives: at(20), legs: [{type: 'bus', route: '1224', from: '출발 정류장', to: '먹골역', toward: '먹골역', departs: at(1), arrives: at(10), stops: 5, wait: 60, path: [BUS_STOP, MID, BUS_END]}]}, '먹골역');
+  await settle();
+  const waiting = view().title;
+  assert.match(waiting, /1224 먹골역 방면 타는 곳으로/);
+  for (let index = 0; index < 5; index++) { fix(MID); await sec(20); }
+  assert.equal(view().title, waiting, '같은 자리 — 기다리기 그대로');
+  fix(BUS_END);   // 버스 길을 따라 200 m 넘게 나아감
+  await sec(1);
+  assert.notEqual(view().title, waiting, '나아갔으면 탄 것');
+});
+
+test('④ 탄 뒤 걷는 길과 나란히 움직이는 위치로는 걷기로 되감지 않는다', async context => {
+  const {rideAlong, at, sec, fix, view} = setup(context, {watch: 'WAITING_ACTIVE'});
+  rideAlong.start({arrives: at(40), legs: [walkToStation(), subway(at, {rideArrives: 35})]}, '중화');
+  await settle();
+  setHidden(true);
+  await sec(900);
+  setHidden(false);
+  await sec(1);
+  assert.match(view().title, /중화에서 내려요/);
+  for (const spot of [START, [127.0790, 37.6140], [127.0785, 37.6128]]) { fix(spot); await sec(31); }
+  assert.match(view().title, /중화에서 내려요/, '자리마다 달라 머문 것이 아니다');
 });

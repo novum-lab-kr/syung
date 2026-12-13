@@ -128,6 +128,14 @@ test('셈 — 버스 구간에 정류장 이름(stations)을 싣고, 서버가 �
   assert.equal(filled[2], legs[2], '지하철 · 걷기는 그대로');
   assert.equal(withBusStops(legs, () => null), legs, '모르면 같은 배열(옛 모양)');
   assert.equal(withBusStops([{ ...bus, stations: ['가', '나'] }], () => STOPS)[0].stations[0], '가', '이미 실린 것은 그대로');
+  // 이미 든 stations 도 검사 — 빈 배열 · 틀린 목록이면 정류장 층 이름으로 바꾸고, 그것도 없으면 칸을 뺀다(빈 배열이 실려 서버 400 — 2026-12-13 리뷰)
+  const kept = [{ ...bus, stations: ['가', '나'] }];
+  assert.equal(withBusStops(kept, () => STOPS), kept, '맞는 목록이 든 길은 같은 배열');
+  assert.deepEqual(withBusStops([{ ...bus, stations: [] }], () => STOPS)[0].stations, STOPS, '빈 배열 → 정류장 층 이름');
+  assert.deepEqual(withBusStops([{ ...bus, stations: [' 가 ', '나'] }], () => null)[0].stations, ['가', '나'], '앞뒤 빈칸만 뗀다');
+  const dropped = withBusStops([{ ...bus, stations: [] }], () => null)[0];
+  assert.equal('stations' in dropped, false, '둘 다 안 맞으면 칸 없이');
+  assert.deepEqual(dropped, bus);
   assert.deepEqual(shareBusStops([' 묵동구길 ', '먹골']), ['묵동구길', '먹골'], '앞뒤 빈칸은 뗀다');
   assert.equal(shareBusStops(['묵동구길']), null, '하나뿐');
   assert.equal(shareBusStops(['묵동구길', ' ']), null, '빈 이름');

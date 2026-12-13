@@ -18,7 +18,8 @@ export function shareBody(ride:ShareRide, state:RideLegState, hold = true, arriv
 }
 // 버스 구간에 정류장 이름(stations — 탄 정류장 → 내릴 정류장 · 양 끝 포함 · 한국어 그대로)을 싣는다(2026-12-13 syung-be 계약 — 받는 화면이 정류장을 그린다).
 //  서버가 받는 모양(2~300개 · 하나하나 빈 글 아님 · 100자 이하 — 틀리면 요청 전체가 400)에 맞을 때만 싣고, 모르거나 안 맞으면 칸 없이(옛 모양 그대로).
-//  이미 stations 가 있는 버스 구간 · 지하철 · 걷기는 그대로. 실을 것이 없으면 받은 배열을 그대로 돌려준다(같은 배열 = 같은 길 — ui/ride_share_send 가 길이 바뀌었나를 배열로 본다)
+//  버스 구간은 이미 든 stations 도 같은 검사를 거친다 — 맞으면 그대로, 아니면(빈 배열 등) stopsOf 결과로, 그것도 아니면 칸을 뺀다(2026-12-13 리뷰 — 빈 배열이 실려 400).
+//  지하철 · 걷기는 그대로. 바꿀 것이 없으면 받은 배열을 그대로 돌려준다(같은 배열 = 같은 길 — ui/ride_share_send 가 길이 바뀌었나를 배열로 본다)
 export const SHARE_BUS_STOPS_MAX = 300, SHARE_BUS_STOP_NAME_MAX = 100;
 export function shareBusStops(names:readonly string[] | null):string[] | null {
   if (!names || names.length < 2 || names.length > SHARE_BUS_STOPS_MAX) return null;
@@ -30,11 +31,15 @@ export function withBusStops(legs:readonly unknown[], stopsOf:(leg:unknown) => r
   const next = legs.map(leg => {
     if (!leg || typeof leg !== 'object') return leg;
     const row = leg as Record<string, unknown>;
-    if (row['type'] !== 'bus' || Array.isArray(row['stations'])) return leg;
-    const stations = shareBusStops(stopsOf(leg));
-    if (!stations) return leg;
+    if (row['type'] !== 'bus') return leg;
+    const had = row['stations'], kept = Array.isArray(had) ? shareBusStops(had as string[]) : null;
+    if (kept && kept.every((name, index) => name === (had as unknown[])[index])) return leg;
+    const stations = kept ?? shareBusStops(stopsOf(leg));
+    if (stations) { changed = true; return { ...row, stations }; }
+    if (!('stations' in row)) return leg;
     changed = true;
-    return { ...row, stations };
+    const { stations: _dropped, ...rest } = row;
+    return rest;
   });
   return changed ? next : legs;
 }
