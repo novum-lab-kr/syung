@@ -117,6 +117,8 @@ const CELL_Z = 14, MINZ = 14.5, RASTER = 4;   // cells are the source's z14 tile
 const smooth = (a:number, b:number, x:number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) };
 const ROAD = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service']);
 const SIDEWALK_TREES = new Set(['primary', 'secondary', 'tertiary']);
+// 인도가 있는 쪽(poseAt 의 offset 부호) — 실폭도로 반쪽 길은 바깥쪽 하나만(안쪽은 맞은편 차도)
+const kerbSides = (e:Edge):number[] => e.kerbSide ? [e.kerbSide] : [-1, 1];
 // 지하철 출구 표지(map/platform.mjs ExitPillars)가 건물 · 나무와 겹치지 않게(덕배 2026-10-15): 출구 점이 건물 외곽선 안이나 벽에
 // 붙어 있으면(OSM 출구는 건물 안 입구에 찍힌 게 많다) 가장 가까운 바깥으로 옮기고, 그 둘레엔 나무를 심지 않는다.
 // 표지는 화면 크기라 줌 18 기준으로 잰다: 기둥 한 변 약 4 m(반대각 2.8 m), 장승 양옆 횃불은 가운데서 약 5 m.
@@ -528,7 +530,7 @@ export class CityLife {
       const polys:{ rings:XY[][]; w:number }[] = [];
       for (const f of F.road) { const g = f.geometry, w = Number(f.properties.w); if (g.type === 'Polygon') polys.push({ rings: g.coordinates.map(r => r.map(c => toM(c[0]!, c[1]!))), w }); else if (g.type === 'MultiPolygon') for (const pg of g.coordinates) polys.push({ rings: pg.map(r => r.map(c => toM(c[0]!, c[1]!))), w }) }
       const flat = lines.filter(l => !l.ramp), got = measureLines(roadAreaIndex(polys), flat);
-      flat.forEach((l, i) => { const m = got[i]; if (!m) return; l.width = m.width; l.lanes = l.oneway ? onewayLanes(m.width) : lanesPerDir(m.width); l.sidewalk = m.sidewalk });
+      flat.forEach((l, i) => { const m = got[i]; if (!m) return; l.width = m.width; l.lanes = l.oneway ? onewayLanes(m.width) : lanesPerDir(m.width); l.sidewalk = m.sidewalk; l.shift = m.off; l.kerbSide = m.outer });   // 반쪽 길: 차도는 off 만큼 비켜 · 인도는 바깥쪽만(지도와 같이)
     }
     mark('parse-roads'); yield;
     // the street graph for this cell (edges, nodes, signals)
@@ -542,7 +544,7 @@ export class CityLife {
     const segDist = (x:number, y:number, e:Edge, i:number) => { const ax = e.xs[i]!, ay = e.ys[i]!, dx = e.xs[i + 1]! - ax, dy = e.ys[i + 1]! - ay, l2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); return Math.hypot(ax + dx * u - x, ay + dy * u - y) };
     // clear of every street but `self` by `margin` beyond its half width?
     const roadClear = (x:number, y:number, self:Edge | null, margin:number) => { const cx = Math.floor(x / SC), cy = Math.floor(y / SC);
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [e, i] of SG.get((cx + dx) + ',' + (cy + dy)) || []) { if (e === self) continue; if (segDist(x, y, e, i) < e.width / 2 + margin) return false } return true };
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [e, i] of SG.get((cx + dx) + ',' + (cy + dy)) || []) { if (e === self) continue; if (segDist(x, y, e, i) < e.width / 2 + Math.abs(e.shift || 0) + margin) return false } return true };   // 반쪽 길은 차도가 선에서 비켜난 만큼 넓게
     const railGrid = new Map<string, [XY, XY][]>(); for (const pts of rails) for (let i = 0; i + 1 < pts.length; i++) { const k = sk((pts[i]![0] + pts[i + 1]![0]) / 2, (pts[i]![1] + pts[i + 1]![1]) / 2); let a = railGrid.get(k); if (!a) railGrid.set(k, a = []); a.push([pts[i]!, pts[i + 1]!]) }
     const railClear = (x:number, y:number, m:number) => { const cx = Math.floor(x / SC), cy = Math.floor(y / SC); for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (const [A, B] of railGrid.get((cx + dx) + ',' + (cy + dy)) || []) { const ex = B[0] - A[0], ey = B[1] - A[1], l2 = ex * ex + ey * ey || 1, u = Math.max(0, Math.min(1, ((x - A[0]) * ex + (y - A[1]) * ey) / l2)); if (Math.hypot(A[0] + ex * u - x, A[1] + ey * u - y) < m) return false } return true };
     const pathGrid = new Map<string, [XY, XY][]>(); for (const pth of paths) for (let i = 0; i + 1 < pth.pts.length; i++) { const A = pth.pts[i]!, B = pth.pts[i + 1]!; const k = sk((A[0]! + B[0]!) / 2, (A[1]! + B[1]!) / 2); let a = pathGrid.get(k); if (!a) pathGrid.set(k, a = []); a.push([A, B]) }
@@ -607,7 +609,7 @@ export class CityLife {
     for (const e of edges) {
       if (e.level !== 0) continue; const sp = T.streetSpacingM[e.cls]; if (!sp || e.ramp) continue;
       const off = e.width / 2 + e.sidewalk * .55; if (!e.sidewalk) continue;
-      for (const side of [-1, 1]) for (let s = sp * (.4 + .3 * hashi(e.id, side, 11)); s < e.len - 6; s += sp) { if (s < 6) continue; const p = this.graph.poseAt(e, s, side * off, 1); if (okTree(p.x, p.y, e, 1)) treeAt(p.x, p.y, 0, T.streetHeightM[0], T.streetHeightM[1], T.streetCrownDiameterM[0], T.streetCrownDiameterM[1]) }
+      for (const side of kerbSides(e)) for (let s = sp * (.4 + .3 * hashi(e.id, side, 11)); s < e.len - 6; s += sp) { if (s < 6) continue; const p = this.graph.poseAt(e, s, side * off + (e.shift || 0), 1); if (okTree(p.x, p.y, e, 1)) treeAt(p.x, p.y, 0, T.streetHeightM[0], T.streetHeightM[1], T.streetCrownDiameterM[0], T.streetCrownDiameterM[1]) }
       if (++n % 60 === 0) yield;
     }
     mark('street-trees'); yield;
@@ -626,9 +628,9 @@ export class CityLife {
     const LM = P.lamps;
     for (const e of edges) {
       const minor = e.cls === 'minor' && LM.minorSpacingM > 0;
-      if (e.level !== 0 || e.ramp || !(SIDEWALK_TREES.has(e.cls) || minor)) continue; const off = e.width / 2 + .45, sides = e.cls === 'primary' ? [1, -1] : [1], step = minor ? LM.minorSpacingM : LM.spacingM;
+      if (e.level !== 0 || e.ramp || !(SIDEWALK_TREES.has(e.cls) || minor)) continue; const off = e.width / 2 + .45, sides = e.kerbSide ? [e.kerbSide] : e.cls === 'primary' ? [1, -1] : [1], step = minor ? LM.minorSpacingM : LM.spacingM;
       for (const side of sides) for (let s = (side > 0 ? step / 2 : step / 2 + LM.primaryStaggerM) % step; s < e.len; s += step) {
-        if (s < LM.intersectionClearanceM || e.len - s < LM.intersectionClearanceM) continue; const p = this.graph.poseAt(e, s, side * off, 1);
+        if (s < LM.intersectionClearanceM || e.len - s < LM.intersectionClearanceM) continue; const p = this.graph.poseAt(e, s, side * off + (e.shift || 0), 1);
         if (p.x < bx0 || p.x >= bx1 || p.y < by0 || p.y >= by1 || (maskAt(p.x, p.y) & 1) || inBuilding(p.x, p.y, .5) || !roadClear(p.x, p.y, e, .3)) continue;
         lamps.push(p.x, p.y, Math.atan2(-side * p.fx, side * p.fy), hashi(Math.round(p.x), Math.round(p.y), 31)) }   // yaw: the arm toward the road (−side × right)
     }
@@ -643,7 +645,7 @@ export class CityLife {
     }
     // the pavements people walk: each street's two sides (streets with a pavement; the alleys themselves), park paths
     for (const e of edges) { if (e.level !== 0 || e.cls === 'motorway' || e.cls === 'trunk' || e.ramp) continue; const p = this.graph.poseAt(e, e.len / 2, 0, 1), z = zoneAt(p.x, p.y), live = liveliness(p.x, p.y);
-      for (const side of e.sidewalk ? [-1, 1] : [1]) walks.push({ e, side, off: e.sidewalk ? e.width / 2 + e.sidewalk * .5 : 0, zone: z, live, len: e.len, path: false }) }
+      for (const side of e.sidewalk ? kerbSides(e) : [1]) walks.push({ e, side, off: e.sidewalk ? e.width / 2 + e.sidewalk * .5 + side * (e.shift || 0) : 0, zone: z, live, len: e.len, path: false }) }   // side × off = 비켜난 차도 끝 너머 인도
     for (const pth of paths) { if (pth.pts.length < 2) continue; const xs = new Float64Array(pth.pts.length), ys = new Float64Array(pth.pts.length), cum = new Float64Array(pth.pts.length);
       const bb:number[] = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < pth.pts.length; i++) { xs[i] = pth.pts[i]![0]; ys[i] = pth.pts[i]![1]; if (i) cum[i] = cum[i - 1]! + Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!); if (xs[i]! < bb[0]!) bb[0] = xs[i]!; if (xs[i]! > bb[2]!) bb[2] = xs[i]!; if (ys[i]! < bb[1]!) bb[1] = ys[i]!; if (ys[i]! > bb[3]!) bb[3] = ys[i]! }
       const len = cum[cum.length - 1]!; if (len < 10) continue; const mx = xs[xs.length >> 1]!, my = ys[ys.length >> 1]!; if (mx < bx0 || mx >= bx1 || my < by0 || my >= by1) continue;

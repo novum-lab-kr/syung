@@ -142,44 +142,11 @@ export function lineRuns(polys:readonly RoadTilePoly[], roads:readonly TileLines
     const got = measureLines(roadAreaIndex(polys.map(p => ({ rings: p.rings.map(r => r.map(toM)), w: p.w }))), flat.map(l => ({ pts: l.run.pts.map(toM), oneway: l.oneway })));
     const r1 = (v:number) => Math.round(v * 10) / 10;
     flat.forEach((l, i) => { const m = got[i]; if (m) Object.assign(l.run.props, { cw: r1(m.width), sb: r1(m.sidewalk), n: laneCount(m.width, !!l.oneway) }) });
-    // 반쪽(오가는 길의 한쪽 방향 선 둘이 면 하나를 나눔): 두 선 사이 가운데까지가 이 선 몫이라 차도를 짝 쪽으로 밀고(off) 인도는 바깥쪽에만(co).
-    //  선 가운데로 그리면 두 차도 사이가 비고 안쪽 인도 띠가 길 한복판에 선다(낙원상가 앞 삼일대로 — 선 사이 9~12 m · 차도 8.2 m).
-    //  off · co: 지도 line-offset 과 같은 쪽(선 방향 오른쪽 +) m. 미는 폭은 차도 반 폭까지(선이 늘 차도 안 — 도시 생활의 차는 선을 따라 달린다)
-    flat.forEach((l, i) => {
-      const m = got[i]; if (!m?.half) return;
-      const pts = l.run.pts.map(toM), partners = flat.filter((o, j) => j !== i && got[j]?.half && got[j]!.area === m.area && facing(l, o) < 0).map(o => o.run.pts.map(toM));
-      const near = [.25, .5, .75].map(u => nearestSide(pts, u, partners)).filter((x):x is [number, number] => !!x).sort((x, y) => x[0] - y[0]);
-      const mid = near[near.length >> 1]; if (!mid) return;
-      const [dist, side] = mid, push = Math.max(-m.width / 2, Math.min(m.width / 2, m.width / 2 - dist / 2));
-      const off = -side * push;   // 짝이 오른쪽(side +1)이면 바깥은 왼쪽
-      Object.assign(l.run.props, { off: r1(off), co: r1(off - side * m.sidewalk / 2) });
-    });
+    // 반쪽(오가는 길의 한쪽 방향 선 둘이 면 하나를 나눔): 차도를 off 만큼 밀고 인도는 바깥쪽(co)에만 — 셈은 measureLines(도시 생활 · 버스와 같은 값).
+    //  off · co: 지도 line-offset 과 같은 쪽(선 방향 오른쪽 +) m
+    flat.forEach((l, i) => { const m = got[i]; if (m?.outer) Object.assign(l.run.props, { off: r1(m.off), co: r1(m.off + m.outer * m.sidewalk / 2) }) });
   }
   return [...out, ...passages];
-}
-
-// 두 한쪽 방향 선이 가는 쪽의 내적(음수 = 서로 반대로 — oneway -1 은 거꾸로)
-function facing(a:{ run:LineRun; oneway:number }, b:{ run:LineRun; oneway:number }):number {
-  const dir = (l:{ run:LineRun; oneway:number }):[number, number] => { const p = l.run.pts, s = Math.sign(l.oneway); return [(p[p.length - 1]![0] - p[0]![0]) * s, (p[p.length - 1]![1] - p[0]![1]) * s] };
-  const [ax, ay] = dir(a), [bx, by] = dir(b); return ax * bx + ay * by;
-}
-// 선 길이 u 자리 점에서 가장 가까운 짝 선까지 거리와 그 짝이 선 방향의 어느 쪽인지(+1 오른쪽 — 타일 좌표 y 아래) · 짝이 없으면 null
-function nearestSide(pts:readonly [number, number][], u:number, partners:readonly [number, number][][]):[number, number] | null {
-  let at:[number, number, number, number] | null = null;   // 점 x, y · 방향 dx, dy
-  let left = u * pts.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - pts[i]![0], p[1] - pts[i]![1]), 0);
-  for (let i = 1; i < pts.length && !at; i++) {
-    const a = pts[i - 1]!, b = pts[i]!, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (left <= len || i === pts.length - 1) { const t = len ? Math.min(1, left / len) : 0; at = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, b[0] - a[0], b[1] - a[1]] }
-    left -= len;
-  }
-  if (!at) return null;
-  const [x, y, dx, dy] = at; let best:[number, number] | null = null;
-  for (const line of partners) for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1]!, b = line[i]!, ex = b[0] - a[0], ey = b[1] - a[1], ll = ex * ex + ey * ey;
-    const t = ll ? Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / ll)) : 0, px = a[0] + ex * t - x, py = a[1] + ey * t - y, d = Math.hypot(px, py);
-    if (!best || d < best[0]) best = [d, Math.sign(px * -dy + py * dx) || 1];
-  }
-  return best;
 }
 
 // 건물 밑 통로(passage · 2026-12-13 사용자 「낙원상가 밑으로 삼일대로가 이어지게」 — 카카오맵처럼): 원자료(도로명주소 실폭도로)는 건물 밑 토막에 면이 없고

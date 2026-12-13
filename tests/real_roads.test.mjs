@@ -37,6 +37,23 @@ test('줄 폭: 같은 방향으로 이어진 한쪽 방향 토막끼리는 반�
   assert.equal(got[0].total, 16);
 });
 
+test('줄 폭: 반쪽 줄은 차도를 짝 쪽으로 비키고(off) 인도는 바깥쪽 하나(outer) — 지도 · 도시 생활 · 버스가 같이 쓰는 값', () => {
+  // 폭 40 m 면을 동쪽 · 서쪽으로 가는 선 둘(10 m 사이)이 나눔 — 한쪽 차도 13.7 m. (−dy, dx) 쪽: 동쪽으로 가는 줄은 +y
+  const idx = roadAreaIndex([{ rings: [rect(0, -20, 200, 20)], w: 40 }]);
+  const got = measureLines(idx, [{ pts: [[0, -5], [200, -5]], oneway: 1 }, { pts: [[200, 5], [0, 5]], oneway: 1 }, { pts: [[0, 100], [200, 100]], oneway: 0 }]);
+  assert.equal(got[0].outer, -1); assert.ok(Math.abs(got[0].off + 1.85) < 1e-6);   // 짝(+y) 반대쪽으로 1.85 → 차도 안쪽 끝이 두 선 사이 가운데(y 0)
+  assert.equal(got[1].outer, -1); assert.ok(Math.abs(got[1].off + 1.85) < 1e-6);   // 서쪽으로 가는 줄의 (−dy, dx) 는 −y — 짝은 그 반대
+  assert.equal(got[2], null);
+  const solo = measureLines(idx, [{ pts: [[0, 0], [200, 0]], oneway: 0 }])[0];
+  assert.equal(solo.off, 0); assert.equal(solo.outer, 0);
+});
+
+test('면 찾기: 고리 여럿(MultiPolygon 을 고리 목록 하나로 넘김)이면 둘째 고리 자리도 찾는다', () => {
+  const idx = roadAreaIndex([{ rings: [rect(0, 0, 10, 10), rect(200, 0, 300, 10)], w: 10 }]);
+  const [got] = measureLines(idx, [{ pts: [[200, 5], [300, 5]], oneway: 0 }]);
+  assert.equal(got?.total, 10);
+});
+
 test('지도에 넘길 타일: road 층은 그대로 · OFM 차 길 선을 자리 그대로 line 에 · 면 위 선에만 잰 폭 칸', () => {
   const road = encodeLayer('road', [{ type: 3, parts: [rect(0, 1000, 2000, 1040)], props: { w: 20 } }]);
   const ofm = encodeLayer('transportation', [

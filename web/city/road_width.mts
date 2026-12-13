@@ -21,7 +21,9 @@ const MIN_CARRIAGE = 2.5;   // 차가 다니는 폭의 바닥(m) — 이보다 �
 
 export interface RoadArea { rings:XY[][]; w:number; box:[number, number, number, number] }
 export interface RoadAreaIndex { areas:RoadArea[]; grid:Map<string, number[]>; cell:number }
-export interface MeasuredRoad { width:number; sidewalk:number; total:number; half:boolean; area:number }   // area: 가장 길게 지난 면 번호
+// area: 가장 길게 지난 면 번호 · off: 차도 가운데가 선에서 비켜난 거리(m) · outer: 인도가 있는 쪽(0 = 양쪽, ±1 = 한쪽만).
+//  off · outer 의 + 는 선 방향(점 차례) (dx, dy) 의 (−dy, dx) 쪽 — city/traffic.mts poseAt 의 offset 과 같은 쪽(지도 타일 좌표로는 선 방향 오른쪽)
+export interface MeasuredRoad { width:number; sidewalk:number; total:number; half:boolean; area:number; off:number; outer:number }
 
 const CELL = 40;
 const key = (cx:number, cy:number) => cx + ',' + cy;
@@ -32,7 +34,7 @@ export function roadAreaIndex(polys:Iterable<{ rings:XY[][]; w:number }>):RoadAr
   for (const p of polys) {
     if (!(p.w > 0) || !p.rings[0]?.length) continue;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const pt of p.rings[0]) { x0 = Math.min(x0, pt[0]!); y0 = Math.min(y0, pt[1]!); x1 = Math.max(x1, pt[0]!); y1 = Math.max(y1, pt[1]!) }
+    for (const ring of p.rings) for (const pt of ring) { x0 = Math.min(x0, pt[0]!); y0 = Math.min(y0, pt[1]!); x1 = Math.max(x1, pt[0]!); y1 = Math.max(y1, pt[1]!) }   // 고리 모두(MultiPolygon 을 고리 목록 하나로 넘기는 쪽도 있다)
     const id = areas.length; areas.push({ rings: p.rings, w: p.w, box: [x0, y0, x1, y1] });
     for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cy = Math.floor(y0 / CELL); cy <= Math.floor(y1 / CELL); cy++) {
       const k = key(cx, cy); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(id);
@@ -81,21 +83,62 @@ function mainArea(index:RoadAreaIndex, pts:readonly XY[]):number {
 
 // 줄마다 잰 폭: width 차도(차 · 차로가 쓰는 폭) · sidewalk 한쪽 인도 띠 · total 그 줄 몫의 면 폭 · half 오가는 길의 한쪽(면 하나를 둘이 나눔).
 // half 는 같은 면을 쓰는 한쪽 방향 줄 가운데 반대로 가는 짝이 있을 때만(같은 방향으로 이어진 토막끼리는 한 길이다).
+// 반쪽 줄은 두 줄 사이 가운데까지가 제 몫이라 차도를 짝 쪽으로 밀고(off) 인도는 바깥쪽에만(outer) — 선 가운데로 두면 두 차도 사이가 비고
+//  안쪽 인도가 길 한복판에 선다(낙원상가 앞 삼일대로 — 선 사이 9~12 m · 차도 8.2 m). 미는 폭은 차도 반 폭까지(선이 늘 차도 안 — 차는 선을 따라 달린다).
+//  지도(map/real_roads.mts) · 도시 생활 · 버스가 이 값을 같이 쓴다.
 // 면 밖 줄(수도권 밖 · 자료 없는 길)은 null — 부르는 쪽이 등급 폭을 그대로 쓴다
-export function measureLines(index:RoadAreaIndex, lines:readonly { pts:readonly XY[]; oneway?:number }[]):(MeasuredRoad | null)[] {
+type Line = { pts:readonly XY[]; oneway?:number };
+export function measureLines(index:RoadAreaIndex, lines:readonly Line[]):(MeasuredRoad | null)[] {
   const main = lines.map(l => mainArea(index, l.pts)), byArea = new Map<number, [number, number][]>();
   // 한쪽 방향 줄의 가는 방향(처음 → 끝, oneway -1 은 거꾸로)
   lines.forEach((l, i) => {
     const id = main[i]!, a = l.pts[0], b = l.pts[l.pts.length - 1]; if (!l.oneway || id < 0 || !a || !b) return;
     const sign = Math.sign(l.oneway), list = byArea.get(id) ?? []; list.push([(b[0]! - a[0]!) * sign, (b[1]! - a[1]!) * sign]); byArea.set(id, list);
   });
-  return lines.map((l, i) => {
+  const got = lines.map((l, i):MeasuredRoad | null => {
     const id = main[i]!; if (id < 0) return null;
-    const a = l.pts[0]!, b = l.pts[l.pts.length - 1]!, sign = Math.sign(l.oneway || 0), dx = (b[0]! - a[0]!) * sign, dy = (b[1]! - a[1]!) * sign;
+    const [dx, dy] = heading(l);
     const half = !!l.oneway && (byArea.get(id) ?? []).some(([ox, oy]) => dx * ox + dy * oy < 0);
     const w = index.areas[id]!.w, total = half ? w / 2 : w, sidewalk = kerbBand(w);
-    return { width: Math.max(MIN_CARRIAGE, total - (half ? 1 : 2) * sidewalk), sidewalk, total, half, area: id };   // 한쪽 몫은 바깥 인도 하나만(가운데는 맞은편 차도)
+    return { width: Math.max(MIN_CARRIAGE, total - (half ? 1 : 2) * sidewalk), sidewalk, total, half, area: id, off: 0, outer: 0 };   // 한쪽 몫은 바깥 인도 하나만(가운데는 맞은편 차도)
   });
+  // 반쪽 줄: 같은 면 · 반대로 가는 짝 줄까지의 거리(줄 길이 1/4 · 1/2 · 3/4 자리의 가운데 값)와 짝이 있는 쪽으로 off · outer
+  const halves = new Map<number, number[]>();
+  got.forEach((m, i) => { if (m?.half) { const list = halves.get(m.area) ?? []; list.push(i); halves.set(m.area, list) } });
+  for (const list of halves.values()) for (const i of list) {
+    const m = got[i]!, [dx, dy] = heading(lines[i]!);
+    const partners = list.filter(j => j !== i && (([ox, oy]) => dx * ox + dy * oy < 0)(heading(lines[j]!))).map(j => lines[j]!.pts);
+    if (!partners.length) continue;
+    const near = [.25, .5, .75].map(u => nearestSide(lines[i]!.pts, u, partners)).filter((x):x is [number, number] => !!x).sort((x, y) => x[0] - y[0]);
+    const mid = near[near.length >> 1]; if (!mid) continue;
+    const [dist, side] = mid, push = Math.max(-m.width / 2, Math.min(m.width / 2, m.width / 2 - dist / 2));
+    m.off = -side * push; m.outer = -side;   // 짝이 + 쪽(side +1)이면 바깥은 − 쪽
+  }
+  return got;
+}
+// 줄이 가는 방향(처음 → 끝 · oneway -1 은 거꾸로)
+function heading(l:Line):[number, number] {
+  const a = l.pts[0]!, b = l.pts[l.pts.length - 1]!, sign = Math.sign(l.oneway || 0) || 1;
+  return [(b[0]! - a[0]!) * sign, (b[1]! - a[1]!) * sign];
+}
+// 줄 길이 u 자리 점에서 가장 가까운 짝 줄까지 거리와 그 짝이 (−dy, dx) 쪽(+1)인지 반대쪽(−1)인지 · 짝이 없으면 null
+function nearestSide(pts:readonly XY[], u:number, partners:readonly (readonly XY[])[]):[number, number] | null {
+  let at:[number, number, number, number] | null = null;   // 점 x, y · 방향 dx, dy
+  let left = 0; for (let i = 1; i < pts.length; i++) left += Math.hypot(pts[i]![0]! - pts[i - 1]![0]!, pts[i]![1]! - pts[i - 1]![1]!);
+  left *= u;
+  for (let i = 1; i < pts.length && !at; i++) {
+    const a = pts[i - 1]!, b = pts[i]!, len = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!);
+    if (left <= len || i === pts.length - 1) { const t = len ? Math.min(1, left / len) : 0; at = [a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, b[0]! - a[0]!, b[1]! - a[1]!] }
+    left -= len;
+  }
+  if (!at) return null;
+  const [x, y, dx, dy] = at; let best:[number, number] | null = null;
+  for (const line of partners) for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!, b = line[i]!, ex = b[0]! - a[0]!, ey = b[1]! - a[1]!, ll = ex * ex + ey * ey;
+    const t = ll ? Math.max(0, Math.min(1, ((x - a[0]!) * ex + (y - a[1]!) * ey) / ll)) : 0, px = a[0]! + ex * t - x, py = a[1]! + ey * t - y, d = Math.hypot(px, py);
+    if (!best || d < best[0]) best = [d, Math.sign(px * -dy + py * dx) || 1];
+  }
+  return best;
 }
 
 export default { kerbBand, laneCount, roadAreaIndex, areaAt, measureLines, KERB };
