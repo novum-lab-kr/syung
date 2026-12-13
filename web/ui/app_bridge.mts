@@ -53,7 +53,8 @@ export type ThemeChoice = 'auto' | 'light' | 'dark';
 export interface ThemeState { choice:string; theme:'light' | 'dark'; note:string }
 // events: 문화행사 층 켬(2026-11-29 더하기만 — 웹 메뉴 「문화행사」와 같은 값 · 기기 저장 subway-events · 없으면 꺼짐)
 // crowd: 혼잡도 층 켬(2026-12-01 더하기만 — 웹 메뉴 「혼잡도」와 같은 값 · 기기 저장 subway-crowd · 없으면 켜짐)
-export interface PrefsState { prebuild:boolean; saver:boolean; speed:number; speedNote:string; events:boolean; crowd:boolean }
+// shadows: 해 그림자 켬(2026-12-13 더하기만 — 웹 메뉴 「그림자」와 같은 값 · 기기 저장 subway-shadows · 없으면 켜짐)
+export interface PrefsState { prebuild:boolean; saver:boolean; speed:number; speedNote:string; events:boolean; crowd:boolean; shadows:boolean }
 export interface LiveStatus { state:string; text:string }   // state: idle · loading · ok · error(trains/live_feed.mts)
 export interface MapStatus { zoom:number; live:LiveStatus }
 export interface SkyMotion { clouds:string|null; fall:string|null; trainSpeed:number }   // 이름 = brand/sky-<이름>.json · 지하철(sky-train)은 늘
@@ -123,7 +124,7 @@ export type AppCommand =
   | { type:'watchTrain' | 'followTrain' | 'followBus'; id:string }
   | { type:'unwatchTrain' | 'stopFollow' | 'stopRide' | 'closeBus' | 'busRefresh' }
   | { type:'startRide'; id:string; seat:Seat }
-  | { type:'setPref'; key:'prebuild' | 'saver' | 'events' | 'crowd'; value:boolean }
+  | { type:'setPref'; key:'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows'; value:boolean }
   | { type:'setPref'; key:'speed'; value:number }
   | { type:'skyOpen'; open:boolean }
   | { type:'busRoute'; routeId:string }
@@ -250,7 +251,7 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (!isSeat(data.seat)) return bad('seat 는 { car, row (1 이상 정수), side (-1 · 1) }');
       return { ok:true, command:{ type, id:data.id, seat:{ car:data.seat.car, row:data.seat.row, side:data.seat.side } } };
     case 'setPref':
-      if (data.key === 'prebuild' || data.key === 'saver' || data.key === 'events' || data.key === 'crowd') {
+      if (data.key === 'prebuild' || data.key === 'saver' || data.key === 'events' || data.key === 'crowd' || data.key === 'shadows') {
         if (typeof data.value !== 'boolean') return bad(`${data.key} 의 value 는 참 · 거짓`);
         return { ok:true, command:{ type, key:data.key, value:data.value } };
       }
@@ -258,7 +259,7 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
         if (!isNumber(data.value) || !COASTER_SPEEDS.includes(data.value)) return bad('speed 의 value 는 1 · 5 · 20');
         return { ok:true, command:{ type, key:data.key, value:data.value } };
       }
-      return bad('key 는 prebuild · saver · events · crowd · speed');
+      return bad('key 는 prebuild · saver · events · crowd · shadows · speed');
     case 'skyOpen':
       if (typeof data.open !== 'boolean') return bad('open 은 참 · 거짓');
       return { ok:true, command:{ type, open:data.open } };
@@ -323,7 +324,7 @@ export interface BridgeActions {
   stopFollow?():void;
   startRide?(id:string, seat:Seat):void;
   stopRide?():void;
-  setPref?(key:'prebuild' | 'saver' | 'events' | 'crowd' | 'speed', value:boolean | number):void;
+  setPref?(key:'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows' | 'speed', value:boolean | number):void;
   skyOpen?(open:boolean):void;
   closeBus?():void;
   followBus?(id:string):void;

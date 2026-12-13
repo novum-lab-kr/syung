@@ -254,6 +254,8 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "오늘 하는 서울 공연 · 전시 · 축제를 지도에": "Today's Seoul shows · exhibitions · festivals on the map",
   "혼잡도": "Crowds",
   "붐비는 서울 장소를 지도에 색으로": "Busy places in Seoul, coloured on the map",
+  "그림자": "Shadows",
+  "건물의 해 그림자를 지도에": "Buildings' sun shadows on the map",
   "노선 · 역 · 시간표": "Lines · stations · timetables",
   "KTDB(국가교통DB, 한국교통연구원) 대중교통 GTFS": "KTDB (Korea Transport Database, The Korea Transport Institute) public transit GTFS",
   "실시간 열차 위치 · 도착": "Live train positions · arrivals",
