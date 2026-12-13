@@ -255,7 +255,14 @@ async function fetchTile(url:string, signal:AbortSignal):Promise<Uint8Array | nu
   try { const res = await fetch(url, { signal }); return res.status === 200 ? new Uint8Array(await res.arrayBuffer()) : null }
   catch (err) { if (signal.aborted) throw err; return null }
 }
-export async function loadRoadTile(url:string, signal:AbortSignal, ofmTiles:() => string | null = () => null):Promise<{ data:ArrayBuffer }> {
+// ofmReady: OFM 타일 주소가 생길 때까지 기다리는 약속 — 그 전에 만든 타일은 line 층 없이 캐시돼 심시티(등급 층 숨김)에서 그 자리 길이 사라진다
+export async function loadRoadTile(url:string, signal:AbortSignal, ofmTiles:() => string | null = () => null, ofmReady:Promise<void> | null = null):Promise<{ data:ArrayBuffer }> {
+  if (ofmReady) await new Promise<void>((resolve, reject) => {
+    const abort = () => reject(new DOMException('aborted', 'AbortError'));
+    if (signal.aborted) { abort(); return }
+    signal.addEventListener('abort', abort, { once: true });
+    void ofmReady.then(() => { signal.removeEventListener('abort', abort); resolve() });
+  });
   const [z, x, y] = url.slice(`${PROTOCOL}://`.length).split('/').map(Number) as [number, number, number], ofmUrl = ofmTiles();
   const [roads, ofm] = await Promise.all([
     inKrBox(z, x, y) ? fetchTile(serverUrl(`./api/roads/${z}/${x}/${y}.pbf`), signal) : null,
@@ -268,7 +275,14 @@ interface ProtocolHost { addProtocol(name:string, load:(params:{ url:string }, a
 export function addRoadSource(map:MapLibre, maplibre:ProtocolHost) {
   // 길 선을 가져올 OFM 타일 주소(바탕 지도 source 'ofm' 의 TileJSON 이 온 뒤에야 있다 — 없으면 면만)
   const ofmTiles = () => (map.getSource('ofm') as { tiles?:string[] } | undefined)?.tiles?.[0] ?? null;
-  maplibre.addProtocol(PROTOCOL, (params, abort) => loadRoadTile(params.url, abort.signal, ofmTiles));
+  // ofm 은 TileJSON 주소라 tiles 가 늦게 생긴다 — 생길 때까지 길 타일을 만들지 않는다(처음 한 번만 기다림)
+  let ofmReady:Promise<void> | null = null;
+  const waitOfm = () => ofmReady ??= new Promise<void>(resolve => {
+    if (ofmTiles()) { resolve(); return }
+    const check = () => { if (ofmTiles()) { map.off('sourcedata', check); resolve() } };
+    map.on('sourcedata', check);
+  });
+  maplibre.addProtocol(PROTOCOL, (params, abort) => loadRoadTile(params.url, abort.signal, ofmTiles, waitOfm()));
   const spec:VectorSourceSpecification = { type: 'vector', tiles: [`${PROTOCOL}://{z}/{x}/{y}`], minzoom: 13, maxzoom: 14, attribution: ROAD_ATTRIBUTION };
   map.addSource(ROAD_SOURCE, spec);
 }

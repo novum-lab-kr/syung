@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { kerbBand, roadAreaIndex, measureLines } from '../web/city/road_width.mts';
-import { readRoadTile, readLines, encodeLayer, buildRoadTile, passagePoints, lineRuns } from '../web/map/real_roads.mts';
+import { readRoadTile, readLines, encodeLayer, buildRoadTile, passagePoints, lineRuns, loadRoadTile } from '../web/map/real_roads.mts';
 
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
 
@@ -147,3 +147,15 @@ test('통로: 건물 안을 대부분 지나는 차 길 굴 묶음(낙원상가 
 });
 
 function concat(parts) { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { out.set(p, at); at += p.length } return out }
+
+test('타일 받기: OFM 주소가 생길 때까지 기다렸다 만든다(먼저 만들면 line 층 없는 타일이 캐시된다) · 기다리는 동안 취소되면 그만', async () => {
+  let open, asked = 0;
+  const ready = new Promise(resolve => { open = resolve });
+  const job = loadRoadTile('syung-road://13/0/0', new AbortController().signal, () => { asked++; return null }, ready);   // (수도권 밖 타일 — 실폭도로는 안 받는다)
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(asked, 0, '주소가 생기기 전에는 OFM 주소를 묻지 않는다');
+  open(); await job; assert.equal(asked, 1);
+  const ac = new AbortController(), waiting = loadRoadTile('syung-road://13/0/0', ac.signal, () => null, new Promise(() => {}));
+  ac.abort(); await assert.rejects(waiting, { name: 'AbortError' });
+});
+

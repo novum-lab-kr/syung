@@ -829,7 +829,7 @@ export class CityLife {
     const vis:[Walk, number, Visible][] = []; let want = 0;
     for (const c of ready) for (const w of c.walks!) { const e = w.e, B = e.box; if (B && (B[2] < box[0] || B[0] > box[2] || B[3] < box[1] || B[1] > box[3])) continue; const V = visibleRanges(e, box); if (!V.len) continue; const r = (RATE[w.zone] ?? 2) * w.live * (w.path ? 1 : .5); vis.push([w, r, V]); want += V.len / 100 * r }   // the part of each pavement in view (a street's middle vertex was the test: long streets through the view got nobody)
     const cap = PP.maxVisible[phone ? 'phone' : 'desktop'], target = Math.min(cap, Math.round(want * fade));
-    const G = this.graph, at = (p:Person) => { const e = p.w.e, q = G.poseAt(e as Edge, p.s, p.w.side * p.w.off + p.jit, p.dir), h = p.hop; p.fx = q.fx; p.fy = q.fy;
+    const G = this.graph, at = (p:Person) => { const e = p.w.e, q = G.poseAt(e as Edge, p.s, (p.w.side * p.w.off + p.jit) * ((e as Edge).kerbSide ? p.dir : 1), p.dir), h = p.hop; p.fx = q.fx; p.fy = q.fy;
       if (h) { if (!h.T) { h.T = Math.hypot(q.x - h.x0, q.y - h.y0) / p.v; if (h.T < .05) p.hop = null } if (p.hop) { const k = Math.min(1, h.t / h.T); p.x = h.x0 + (q.x - h.x0) * k; p.y = h.y0 + (q.y - h.y0) * k; return } }   // round the corner: from where they were to the next pavement, at walking pace
       p.x = q.x; p.y = q.y };
     for (let i = L.length - 1; i >= 0; i--) {
