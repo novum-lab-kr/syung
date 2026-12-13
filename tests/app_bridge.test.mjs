@@ -41,7 +41,7 @@ const ride = {type: 'ride', line: '2호선', stations: [1, 2, 3], trainNo: null}
 const bus = {type: 'bus', path: [[127, 37.5], [127.01, 37.51]], route: '472'};
 // ready 에 싣는 지도 상태(다리 v2) — 시험용 가짜 값
 const theme = {choice: 'auto', theme: 'light', note: '지금은 낮이라 밝게'};
-const prefs = {prebuild: false, saver: false, speed: 1, speedNote: '실시간', events: false, crowd: true, shadows: true};
+const prefs = {prebuild: false, saver: false, speed: 1, speedNote: '실시간', events: false, crowd: true, shadows: false};
 const info = (mode = 'basic', modes = ['basic', 'simcity', 'coaster'], ride = null) => ({mode, modes, colors: {'2호선': '#00A84D'}, theme, prefs, ride});
 
 test('앱 → 지도 메시지: 글자(JSON) · 객체 모두 받고 칸을 검사한다', () => {

@@ -1017,8 +1017,8 @@ html[data-theme=dark] .maplibregl-ctrl-group .map-toggle[aria-pressed=false],htm
 // ---- light / dark theme (web/map/theme.mjs) ---------------------------------------------------
 let wallsNow=()=>{};   // the train canvas's building walls, again (set up with it)
 const prefs=createUserPrefs();   // 내 설정: 이 기기에 고른 테마 · 지도 색(허용 값만)
-// 해 그림자(설정 「지도에 보기 · 그림자」 · 기본 켬 — 끄면 updateSun 이 건물 그림자를 셈하지 않는다). updateSun 보다 먼저 정한다
-let shadowsOn=prefs.get('shadows')!=='off';
+// 해 그림자(설정 「지도에 보기 · 그림자」 · 기본 꺼짐(2026-12-13 사용자 결정 — 켬으로 고른 때만 켬) — 끄면 updateSun 이 건물 그림자를 셈하지 않는다). updateSun 보다 먼저 정한다
+let shadowsOn=prefs.get('shadows')==='on';
 saverOn=prefs.get('saver')==='on'||location.hash.includes('saver');   // 절전: 이 기기에 고른 값(주소 #saver 로도 — 폰 비교용)
 const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as ThemeDeps['cityPalette'],applyCityStyle:(m,o)=>applyCityStyle(m as unknown as CityStyleMap,{...o,groundLight:nightNow().ground}),applyGroundTexture:applyGroundTexture as unknown as ThemeDeps['applyGroundTexture'],syncCity,updateSun,focusRoute,journeyMap,rider,prefs,onTheme:state=>appBridge?.themeChanged(state),onSky:sky=>appBridge?.sky(sky),live:{get settings(){return modeCtl.settings()},get busLayer(){return busLayer},get eventLayer(){return eventLayer},get crowdLayer(){return crowdLayer},get ready(){return ready},get myLocation(){return myLocation}}});
 // 앞에서 만든 층 · 1인칭이 값으로 받아 간 이름이라 끌어올려지는 함수로 남긴다(부르는 건 테마를 만든 뒤)

@@ -53,7 +53,7 @@ export type ThemeChoice = 'auto' | 'light' | 'dark';
 export interface ThemeState { choice:string; theme:'light' | 'dark'; note:string }
 // events: 문화행사 층 켬(2026-11-29 더하기만 — 웹 메뉴 「문화행사」와 같은 값 · 기기 저장 subway-events · 없으면 꺼짐)
 // crowd: 혼잡도 층 켬(2026-12-01 더하기만 — 웹 메뉴 「혼잡도」와 같은 값 · 기기 저장 subway-crowd · 없으면 켜짐)
-// shadows: 해 그림자 켬(2026-12-13 더하기만 — 웹 메뉴 「그림자」와 같은 값 · 기기 저장 subway-shadows · 없으면 켜짐)
+// shadows: 해 그림자 켬(2026-12-13 더하기만 — 웹 메뉴 「그림자」와 같은 값 · 기기 저장 subway-shadows · 없으면 꺼짐 — 2026-12-13 기본 꺼짐으로)
 export interface PrefsState { prebuild:boolean; saver:boolean; speed:number; speedNote:string; events:boolean; crowd:boolean; shadows:boolean }
 export interface LiveStatus { state:string; text:string }   // state: idle · loading · ok · error(trains/live_feed.mts)
 export interface MapStatus { zoom:number; live:LiveStatus }
