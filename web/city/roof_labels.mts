@@ -10,6 +10,7 @@
 // 모드 코드 묶음(본체 loadModeKit)으로 받는다 — 첫 화면에서 받지 않는다.
 import type { Map as MapLibre, FilterSpecification } from 'maplibre-gl';
 import { buildingHeightM, type BuildingProps } from '../map/building_props.mts';
+import { schoolSignName, SCHOOL_SIGN_ZOOM } from '../map/building_use.mts';   // 학교 건물 이름(옥상 글자 간판과 같은 판정)
 import { cityGrow, cityFarFade, smoothstep } from './zoom_gate.mts';
 
 const EARTH_M = 40075016.686;   // 적도 둘레(MapLibre MercatorCoordinate 와 같은 값)
@@ -135,18 +136,28 @@ export function labelOrder(shown:ReadonlySet<string>):(one:Ranked, two:Ranked) =
 
 // ── 학교 이름 ──────────────────────────────────────────────────────────────
 // 학교 · 대학 점(OSM — 차례 8 이하는 큰 곳 층, 그 밖은 가게 층에 온다)은 학교 땅 가운데라 운동장 땅에 찍힌다(2026-12-13 사용자 「학교는 건물 위에 무슨 학교 라고 써주고」).
-// 같은 이름의 건물 이름 점(국토부 — 그 이름 건물 중 가장 넓은 것 안)이 near 안에 있으면 학교 이름표를 그 자리(지붕)로 옮기고 건물 이름표는 뺀다(같은 이름 둘 X).
-// 같은 이름 건물이 여럿이면 가장 가까운 것. 지운 건물 이름표 차례 번호를 돌려준다
-export interface NamedSpot { kind:LabelKind; text:string; x:number; y:number; school?:boolean }
+// 같은 이름의 건물 이름 점(국토부 — 같은 이름 건물이 80 m 넘게 떨어지면 점이 여럿, building_props.mts sameNameM)이 near 안에 있으면 학교 이름표를 가장 가까운 그 자리(지붕)로
+// 옮기고 near 안의 같은 이름 건물 이름표는 모두 뺀다 — 두 번 나오던 것(사용자 「초등학교는 왜 두번 작성되져있고」 2026-12-13). 학교 점이 없는 학교 건물 이름도 near 안에서
+// 차례(rank — 넓은 것)가 앞선 하나만. 이렇게 남은 학교 이름표는 signed — 가까이서는 옥상 글자 간판(mesh.mts roofSign)이 이름을 대신해 숨긴다(SCHOOL_SIGN_ZOOM).
+// 지운 차례 번호를 돌려준다
+export interface NamedSpot { kind:LabelKind; text:string; x:number; y:number; rank?:number; school?:boolean; signed?:boolean }
 export function snapSchools(list:NamedSpot[], near:number):Set<number> {
   const byText = new Map<string, number[]>(), drop = new Set<number>();
   list.forEach((spot, index) => { if (spot.kind !== 'bld') return; const found = byText.get(spot.text); if (found) found.push(index); else byText.set(spot.text, [index]) });
   for (const spot of list) {
     if (spot.kind === 'bld' || !spot.school) continue;
-    let best = -1, bestD = near;
-    for (const index of byText.get(spot.text) ?? []) { const other = list[index]!, dist = Math.hypot(other.x - spot.x, other.y - spot.y); if (dist <= bestD && !drop.has(index)) { best = index; bestD = dist } }
-    if (best < 0) continue;
-    spot.x = list[best]!.x; spot.y = list[best]!.y; drop.add(best);
+    const x = spot.x, y = spot.y, same = (byText.get(spot.text) ?? []).filter(index => !drop.has(index) && Math.hypot(list[index]!.x - x, list[index]!.y - y) <= near);
+    if (!same.length) continue;
+    let best = same[0]!; for (const index of same) if (Math.hypot(list[index]!.x - x, list[index]!.y - y) < Math.hypot(list[best]!.x - x, list[best]!.y - y)) best = index;
+    spot.x = list[best]!.x; spot.y = list[best]!.y; spot.signed = true;
+    for (const index of same) drop.add(index);
+  }
+  const schoolBld = list.map((spot, index) => index).filter(index => !drop.has(index) && list[index]!.kind === 'bld' && schoolSignName(list[index]!.text))
+    .sort((one, two) => (list[one]!.rank ?? 0) - (list[two]!.rank ?? 0) || one - two);
+  for (const index of schoolBld) {
+    if (drop.has(index)) continue;
+    const spot = list[index]!; spot.signed = true;
+    for (const other of byText.get(spot.text)!) if (other !== index && !drop.has(other) && Math.hypot(list[other]!.x - spot.x, list[other]!.y - spot.y) <= near) drop.add(other);
   }
   return drop;
 }
@@ -154,14 +165,14 @@ export function snapSchools(list:NamedSpot[], near:number):Set<number> {
 // ── 지도에 붙이기 ──────────────────────────────────────────────────────────
 const LAYERS:Record<LabelKind, string> = { poi: 'bm-label-poi', shop: 'bm-label-shop', bld: 'bm-label-bld' };
 const PAD:Record<LabelKind, number> = { poi: 2, shop: 2, bld: 4 };   // 이름표 둘레 여백 px
-const KEEP = 'roof-keep-';
+const KEEP = 'roof-keep-';   // 자료 받기만 하는 보이지 않는 층 이름 앞머리
 const SCHOOL = new Set(['school', 'college']);   // OSM 학교 · 대학 class(큰 곳 층 · 가게 층 어느 쪽이든)
-const SCHOOL_NEAR_M = 300;   // 학교 점에서 같은 이름 건물을 찾는 거리(학교 땅 한 변 — 신림 학교들 100~250 m)   // 자료 받기만 하는 보이지 않는 층 이름 앞머리
+const SCHOOL_NEAR_M = 300;   // 학교 점에서 같은 이름 건물을 찾는 거리(학교 땅 한 변 — 신림 학교들 100~250 m)
 const LIFT_M = .5;   // 지붕 바로 위
 const FADE_MS = 200;
 const PLACE_MS = 120;   // 움직이는 동안 가림 · 겹침을 다시 셈하는 간격(위치는 매 프레임)
 const FONT = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
-interface Candidate extends Ranked { x:number; y:number; text:string; icon:string | null; school?:boolean }
+interface Candidate extends Ranked { x:number; y:number; text:string; icon:string | null; school?:boolean; signed?:boolean }
 interface Shown { c:Candidate; sx:number; sy:number; size:number; lines:string[]; width:number; box:Box }
 interface Look { color:string; halo:string; haloWidth:number; opacity:number }
 export interface RoofLabelsDeps {
@@ -322,6 +333,7 @@ export class RoofLabels {
       for (const candidate of order) {
         const layer = map.getLayer(LAYERS[candidate.kind]);
         if (!layer || zoom < layer.minzoom) continue;
+        if (candidate.signed && zoom >= SCHOOL_SIGN_ZOOM) continue;   // 가까이선 옥상 글자 간판이 학교 이름
         const at = project(candidate);
         if (!at || at.sx < -40 || at.sx > W + 40 || at.sy < -40 || at.sy > H + 40) continue;
         onScreen++;

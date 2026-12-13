@@ -54,6 +54,20 @@ export function publicSignName(name:unknown):string | null {
   return last > 0 && OWNER_END.test(words[0]!) && OWNER_PART.test(words[last]!) ? words[0]! : null;
 }
 
+// 학교 건물이면 옥상 글자 간판에 쓸 학교 이름, 아니면 null(2026-12-13 사용자 「이렇게 건물 위에 이름만 있는 간판」 — 옥상 난간 위 판 없는 입체 글자).
+// 국토부 학교 건물은 본관 · 별관 · 체육관이 모두 같은 이름(「서울난우초등학교」)이라 어느 건물인지는 이름으로 못 가른다 — 고르기는 mesh.mts(가장 넓은 것).
+// 마지막 낱말이 「…학교」(초 · 중 · 고 · 대학교)일 때만(「학교법인성보학원」 · 「…학교 앞 문구」는 아니다). 건물 부분(본관 · 괄호 동)은 떼고 본다
+// 이 줌부터 학교 이름은 옥상 글자 간판이, 그 아래는 지붕 이름표 하나가 맡는다(이름은 어느 줌에서나 한 번만 — 글자 셰이더 buildings.mts · 이름표 roof_labels.mts 가 같은 값)
+export const SCHOOL_SIGN_ZOOM = 18;
+
+export function schoolSignName(name:unknown):string | null {
+  if (typeof name !== 'string') return null;
+  let s = name.trim();
+  for (let prev = ''; prev !== s;) { prev = s; s = s.replace(BUILDING_PART, '').trim() }
+  const words = s.replace(/\([^()]*\)/g, ' ').split(/\s+/).filter(Boolean), last = words[words.length - 1];
+  return last && last.length >= 4 && /학교$/.test(last) ? last : null;
+}
+
 // 간판 이름(publicSignName 결과) → 간판 모습 종류: 1 경찰(파출소 · 지구대 · 치안센터 · 경찰서) · 2 우체국 · 3 소방(119안전센터 · 소방서) · 0 그 밖(주민센터 · 보건소 …
 // — 전국 공통 간판 색을 확인 못 해 예전 남색 그대로). 색 · 표시 그림은 sign_text.mts PUBLIC_LOOK · drawNameCell
 export const PUBLIC_KIND = { none: 0, police: 1, post: 2, fire: 3 } as const;

@@ -90,3 +90,20 @@ test('snapSchools: 학교 큰 곳 이름은 가까운 같은 이름 건물 자�
   assert.deepEqual([list[0].x, list[0].y], [120, 40]);
   assert.deepEqual([list[3].x, list[5].x], [0, 500]);
 });
+
+test('snapSchools: 학교 점 근처 같은 이름 건물 이름표는 모두 빼고, 학교 점이 없는 학교 건물 이름도 가까운 것 중 하나만(signed — 가까이선 옥상 글자가 대신)', () => {
+  const list = [
+    { kind: 'shop', text: '서울난우초등학교', x: 0, y: 0, school: true },
+    { kind: 'bld', text: '서울난우초등학교', x: 60, y: -70, rank: -3000 },   // 가까운 것 — 이리로
+    { kind: 'bld', text: '서울난우초등학교', x: 130, y: 90, rank: -5000 },   // 80 m 넘게 떨어진 같은 학교 건물 — 전엔 따로 한 번 더 보였다
+    { kind: 'bld', text: '신림고등학교', x: 1000, y: 0, rank: -900 },
+    { kind: 'bld', text: '신림고등학교', x: 1100, y: 50, rank: -4000 },        // 넓은 것 — 남는다
+    { kind: 'bld', text: '삼성빌딩', x: 2000, y: 0 },
+    { kind: 'bld', text: '삼성빌딩', x: 2100, y: 0 },                          // 학교 아님 — 그대로
+  ];
+  const drop = snapSchools(list, 300);
+  assert.deepEqual([...drop].sort(), [1, 2, 3]);
+  assert.deepEqual([list[0].x, list[0].y, list[0].signed], [60, -70, true]);
+  assert.equal(list[4].signed, true);
+  assert.equal(list[5].signed, undefined);
+});

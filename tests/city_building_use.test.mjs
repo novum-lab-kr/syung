@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { useGroup, APT_MIN_FLOORS, publicSignName, villaName } from '../web/map/building_use.mts';
+import { useGroup, APT_MIN_FLOORS, publicSignName, villaName, schoolSignName } from '../web/map/building_use.mts';
 import { TileBuilder, resolvePack, STRIDE } from '../web/city/mesh.mts';
 import { NameSlots } from '../web/city/sign_text.mts';
 import { SEOUL_CITY_STYLE } from '../web/modes/basic/city.mts';
@@ -176,4 +176,22 @@ test('publicKind: 간판 이름 끝 낱말로 경찰 · 우체국 · 소방 모�
   for (const [name, kind] of [['먹골파출소', 'police'], ['이문지구대', 'police'], ['서울중랑경찰서', 'police'], ['신림치안센터', 'police'], ['서울관악우체국', 'post'],
     ['공덕119안전센터', 'fire'], ['마포소방서', 'fire'], ['신사동 주민센터', 'none'], ['관악구보건소', 'none'], ['구립 어린이집', 'none']]) assert.equal(publicKind(name), PUBLIC_KIND[kind], name);
   assert.equal(PUBLIC_MARK_PX.length, 4); assert.equal(PUBLIC_MARK_PX[0], 0);
+});
+
+test('schoolSignName: 마지막 낱말이 …학교인 건물만 학교 이름(건물 부분은 뗀다)', () => {
+  for (const [name, want] of [['서울난우초등학교', '서울난우초등학교'], ['신림고등학교 (본관)', '신림고등학교'], ['서울대학교', '서울대학교'], ['신관중학교', '신관중학교'],
+    ['학교법인성보학원', null], ['난우초등학교 앞 문구', null], ['신림동 487-7 교육연구시설 (학교법인영광학원 권혁재)', null], ['중학교', null], [null, null]]) assert.equal(schoolSignName(name), want, String(name));
+});
+
+test('도시 엔진: 학교는 가장 넓은 건물 하나에만 옥상 글자 간판(axis 5 · 받침 기둥), 다른 학교 건물 · 가게 간판 없음', () => {
+  const verts = tb => { const m = tb.result(), u8 = new Uint8Array(m.verts.buffer, m.verts.byteOffset, m.verts.byteLength), out = []; for (let v = 0; v < m.verts.byteLength / STRIDE; v++) if (u8[v * STRIDE + 15] === 7) out.push({ axis: u8[v * STRIDE + 20], z: m.verts }); return { list: out, names: m.names } };
+  const school = (name, half, x, height = 13.2) => ({ props: { height, floors: 4, use: '10000', name }, rings: [square(x, 2000, half * UPM)] });
+  const tb = build(P, [school('서울난우초등학교', 30, 1500), school('서울난우초등학교', 12, 2500), school('서울난우초등학교', 8, 2900)]);
+  const got = verts(tb);
+  assert.ok(got.list.length > 0, '학교에 옥상 글자');
+  assert.ok(got.list.every(v => v.axis === 5), '간판은 옥상 글자(axis 5)뿐 — 가게 간판 없음');
+  assert.equal(got.list.length, 8, '글자 상자 하나 = 앞뒤 두 면(판 끝 · 위아래 면 없음)');
+  assert.deepEqual(got.names, ['서울난우초등학교']);
+  // 같은 크기 둘이면 좌표로 하나만
+  assert.equal(verts(build(P, [school('신림고등학교', 20, 1500), school('신림고등학교', 20, 2500)])).list.length, 8, '같은 넓이도 하나');
 });
