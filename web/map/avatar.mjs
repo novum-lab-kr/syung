@@ -1,8 +1,9 @@
 // web/map/avatar.mts
 var RAD = Math.PI / 180;
+var AVATAR_SIZE = .7;
 function avatarScale(zoom) {
 	const d = Math.max(0, Math.min(3, zoom - 15));
-	return (40 + d * 6 + d * d * 1.2) * 1.5 ** Math.max(0, zoom - 18);
+	return AVATAR_SIZE * (40 + d * 6 + d * d * 1.2) * 1.5 ** Math.max(0, zoom - 18);
 }
 var LOOKS = /* @__PURE__ */ new Map();
 function registerAvatar(id, look) {
