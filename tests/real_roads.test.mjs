@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { kerbBand, roadAreaIndex, measureLines } from '../web/city/road_width.mts';
 import { readRoadTile, readLines, encodeLayer, buildRoadTile, passagePoints, lineRuns, loadRoadTile } from '../web/map/real_roads.mts';
-import { createExpression } from '@maplibre/maplibre-gl-style-spec';
 import { cityLayers, MPP } from '../web/city/style.mts';
 
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
@@ -62,13 +61,48 @@ test('줄 폭: 짝이 차도 두 배보다 멀면(넓은 교차로 · 망우로�
   for (const m of measureLines(idx2, [{ pts: [[0, -20], [200, -20]], oneway: 1 }, { pts: [[200, 20], [0, 20]], oneway: 1 }])) {
     assert.equal(m.width, 22); assert.ok(Math.abs(inner(m) - 20) < 1e-6, `안쪽 끝 ${inner(m)}`);
   }
+  // 짝이 면 폭보다 멀면(큰 면 하나에 멀리 떨어진 두 길) 넓히지 않는다 — 상한 없이 넓히면 수백 m 가 나왔다(리뷰)
+  const idx3 = roadAreaIndex([{ rings: [rect(0, -15, 200, 15), rect(0, 185, 200, 215)], w: 30 }]);
+  for (const m of measureLines(idx3, [{ pts: [[0, 0], [200, 0]], oneway: 1 }, { pts: [[200, 200], [0, 200]], oneway: 1 }])) assert.equal(m.width, 10.2);
 });
 
 test('실폭 층 굵기 · 비킴은 줌 14~20 어디서나 같은 m — 18 에서 멈추면 확대할수록 차도가 좁아지고 선 사이가 벌어진다', () => {
-  const spec = { type: 'number', 'property-type': 'data-driven', expression: { interpolated: true, parameters: ['zoom', 'feature'] } };
-  const feature = { type: 2, properties: { class: 'primary', oneway: 1, cw: 10, sb: 3, co: -1, off: -2.5, n: 3 } };
+  // 지도 식 계산기(이 층들이 쓰는 것만) — npm 패키지를 부르지 않는다(npm ci 전에 도는 배포 시험)
+  const evaluate = (expr, zoom, props) => {
+    const run = sub => evaluate(sub, zoom, props);
+    if (!Array.isArray(expr)) return expr;
+    const [op, ...args] = expr;
+    switch (op) {
+      case 'literal': return args[0];
+      case 'zoom': return zoom;
+      case 'get': return props[args[0]];
+      case 'has': return args[0] in props;
+      case '!': return !run(args[0]);
+      case '==': return run(args[0]) === run(args[1]);
+      case '>': return run(args[0]) > run(args[1]);
+      case '+': return args.reduce((sum, sub) => sum + run(sub), 0);
+      case '*': return args.reduce((product, sub) => product * run(sub), 1);
+      case '/': return run(args[0]) / run(args[1]);
+      case 'max': return Math.max(...args.map(run));
+      case 'coalesce': { for (const sub of args) { const value = run(sub); if (value !== undefined && value !== null) return value } return null }
+      case 'case': { for (let index = 0; index + 1 < args.length; index += 2) if (run(args[index])) return run(args[index + 1]); return run(args[args.length - 1]) }
+      case 'match': { const value = run(args[0]); for (let index = 1; index + 1 < args.length; index += 2) { const label = args[index]; if (Array.isArray(label) ? label.includes(value) : label === value) return run(args[index + 1]) } return run(args[args.length - 1]) }
+      case 'interpolate': {
+        const [kind, , ...stops] = args; assert.deepEqual(kind, ['exponential', 2]);
+        const at = index => [stops[index * 2], stops[index * 2 + 1]], count = stops.length / 2;
+        if (zoom <= at(0)[0]) return run(at(0)[1]);
+        for (let index = 0; index + 1 < count; index++) {
+          const [z0, out0] = at(index), [z1, out1] = at(index + 1);
+          if (zoom <= z1) { const ratio = (2 ** (zoom - z0) - 1) / (2 ** (z1 - z0) - 1); return run(out0) + (run(out1) - run(out0)) * ratio }
+        }
+        return run(at(count - 1)[1]);
+      }
+      default: throw new Error(`계산기에 없는 식 ${op}`);
+    }
+  };
+  const props = { class: 'primary', oneway: 1, cw: 10, sb: 3, co: -1, off: -2.5, n: 3 };
   const layers = cityLayers().map(x => x.layer).filter(layer => layer.id.startsWith('city-real-'));
-  const metres = (layer, key, zoom) => { const ex = createExpression(layer.paint[key], spec); assert.equal(ex.result, 'success', `${layer.id} ${key}`); return ex.value.evaluate({ zoom }, feature) * MPP(zoom) };
+  const metres = (layer, key, zoom) => evaluate(layer.paint[key], zoom, props) * MPP(zoom);
   const road = layers.find(layer => layer.id === 'city-real-road-primary');
   assert.ok(road, 'city-real-road-primary 층');
   for (const zoom of [14, 15, 16, 17, 18, 19, 20]) {
