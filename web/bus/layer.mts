@@ -81,7 +81,7 @@ interface BusHit { x:number; y:number; bounds:Rect; bus:FleetBus; coordinate:Lng
 interface StopView { project:(world:readonly number[], z:number)=>ScreenPt | null; width:number; height:number; zoom:number; unit:number; origin:Readonly<XY>; bearing?:number; phone?:boolean; selected?:string | null; tint?:((f:StopFeature)=>number[]) | null; growFrom?:number | null; stand?:StandAt | null; free?:StandFree | null }
 // 기둥 자리(mercator): 국토부 건물(심시티)이면 건물 벽에서 띄운 곳, 아니면 null(제자리) — 본체가 열차 캔버스(map/overlay standAt)에서 받아 넘긴다
 type StandAt = (kind:'exit' | 'stop', lngLat:readonly number[])=>Readonly<XY> | null;
-// 비켜 세운 정류장 자리(mercator)가 건물 바닥 · 벽 wallM(m) 안이 아닌가 — 국토부 건물(심시티)일 때만 본체가 넘긴다(map/overlay standFree)
+// 비켜 세운 정류장 자리(mercator)가 건물 바닥 · 벽 wallM(m) 안이 아닌가 — 국토부 건물(심시티)일 때만 있다(본체가 넘기는 map/overlay standFree() 가 그때만 이 함수, 아니면 null)
 type StandFree = (world:Readonly<XY>, wallM:number)=>boolean;
 type BusLegOut = { type:string; routeId:string; route:string; path:LngLatPt[]; color:string } | null;
 // 지도: 시험의 가짜 지도에는 없을 수 있는 것(코드가 ?. · 있는지 보고 쓴다)은 선택 칸
@@ -92,7 +92,7 @@ export interface BusLayerOptions {
   map:BusMap; phone?:boolean; beforeId?:string; onSelect?:(view:BusSheetView | null)=>((view:BusSheetView | null)=>void) | null | undefined | void; onClear?:()=>void; onRelease?:()=>void; fetcher?:typeof fetch;
   requestRender?:()=>void; getExitCoordinates?:()=>LngLatPt[]; onRouteSelect?:(leg:BusLegOut, o?:{ fit:boolean })=>void; onFollow?:(id:string | null)=>void;
   followedBus?:()=>string | null; sheetPad?:()=>number; onFollowView?:(on:boolean)=>void; frameMs?:()=>number;
-  standAt?:((kind:'exit' | 'stop', lngLat:readonly number[], zoom:number)=>Readonly<XY> | null) | null; standKey?:()=>unknown; standFree?:StandFree | null;   // 출구 · 정류장 기둥 자리(StandAt) · 그 자리가 바뀌면 달라지는 값(배치 기억을 다시 셈)
+  standAt?:((kind:'exit' | 'stop', lngLat:readonly number[], zoom:number)=>Readonly<XY> | null) | null; standKey?:()=>unknown; standFree?:(()=>StandFree | null) | null;   // 출구 · 정류장 기둥 자리(StandAt) · 그 자리가 바뀌면 달라지는 값(배치 기억을 다시 셈)
   vehiclesOff?:()=>boolean;   // 참이면 움직이는 버스를 안 그린다(노선 선 · 정류장은 그대로) — 본체: 길찾기 경로를 보는 동안(타고 가기 전)
 }
 // 차 모양마다 크기 규칙(모델의 몫): widthK 모델 폭(차로에 맞출 때), halfWidth 클릭 상자 반폭, growFrom 이 줌 위로는 지도와 같이 커짐(없으면 화면 크기 상한)
@@ -337,9 +337,11 @@ export function journeyBusRange(line:BusPath | null | undefined, leg:BusLeg | nu
 // growFrom: 이 줌 위로는 기둥 · 출구 자리가 지도와 같이 커진다(조선 청사초롱 · 장승 — 줌 18 위에서 화면 크기 고정이면 너무 작았다, 덕배 2026-10-11)
 // 정류장 기둥이 땅에서 차지하는 반지름(m) — 위 원판(반지름 7.5 · busPostScale 배 화면 px) + 0.5 m. 국토부 건물일 때 벽에서 이만큼 띄운다(CityLife.spotAt).
 // 줌은 반 단계로 내려 셈(기억 칸이 줌마다 늘지 않게 · 낮은 쪽이 더 크다), 18 위로는 18 값. 커지는 모양(growFrom — 조선)은 국토부 건물 모드에 없다
+// 건물 · 고가를 피해 비켜 세운 정류장은 원래 정류장 좌표에서 이만큼(지상 m)까지만 — 기둥 자리 찾기(city/life FIT_MOVE_M)와 같은 한도
+const STAND_MOVE_M=15,SEOUL_M_PER_UNIT=40075016.686*Math.cos(37.5665*Math.PI/180);
 export function busStopClearM(zoom:number) {
   const z=Math.min(18,Math.floor(zoom*2)/2);
-  return Math.round((7.5*busPostScale(z)*40075016.686*Math.cos(37.5665*Math.PI/180)/(512*2**z)+.5)*10)/10;
+  return Math.round((7.5*busPostScale(z)*SEOUL_M_PER_UNIT/(512*2**z)+.5)*10)/10;
 }
 export function placeStopPosts(features:StopFeature[], exits:readonly LngLatPt[], view:StopView) {
   const {project,width,height,zoom,unit,origin,bearing=0,phone=false,selected=null,tint=null,growFrom=null,stand=null,free=null}=view,posts:BusItem[]=[],hits:StopHit[]=[];
@@ -384,11 +386,13 @@ export function placeStopPosts(features:StopFeature[], exits:readonly LngLatPt[]
       const away=Math.sign((spot.rectangle[0]+spot.rectangle[2])-(block[0]+block[2]))||1;
       // 국토부 건물(free): 비킨 자리가 건물 속 · 벽 · 고가 밑이면 거른다 — 먼저 기둥 반지름만큼 띄운 곳, 없으면 바닥만 피한 곳(강남역서초현대타워앞 줌 17, 2026-12-13).
       // 옆(화면 가로) 두 쪽이 건물 · 고가로 막히기 쉬워 화면 세로 두 쪽도 본다(가로 먼저 — free 가 없으면 옛 차례 그대로).
+      // 비킨 자리는 원래 정류장 좌표에서 15 m 안만(stand 가 벽을 피해 이미 옮겼으면 그만큼 덜 — 리뷰 2026-12-13).
       // 그래도 다 막히면 예전처럼 건물을 안 보고 비켜 세운다(wall -1) — 정류장을 빼지는 않는다(55° 에서 강남역 둘레 두 곳이 빠졌다)
+      const home=busMercator(f.geometry.coordinates),near=(w:Readonly<XY>)=>Math.hypot(w[0]-home[0],w[1]-home[1])*SEOUL_M_PER_UNIT<=STAND_MOVE_M;
       const walls=free?[busStopClearM(zoom),.5,-1]:[-1],across:[number,number,number][]=[[c,s,away],[c,s,-away]],along:[number,number,number][]=[...across,[-s,c,1],[-s,c,-1]];
       nudge:for(const wall of walls)for(const k of [1,1.5,2,2.5])for(const [wx,wy,side] of wall<0?across:along){
         const d=15*k*side*scale*unit,moved=fits([world[0]+wx*d,world[1]+wy*d]);
-        if(moved&&!moved.exit&&!moved.crowded&&(wall<0||!free||free(moved.world,wall))){spot=moved;break nudge;}
+        if(moved&&!moved.exit&&!moved.crowded&&(wall<0||!free||near(moved.world)&&free(moved.world,wall))){spot=moved;break nudge;}
       }
       if(spot.exit||spot.crowded)spot=null;
     }
@@ -407,7 +411,7 @@ export function createBusLayer(options:BusLayerOptions) { return new BusLayer(op
 class BusLayer {
   // 필드는 선언만(declare — 실행 코드 없음, 값은 constructor 와 메서드가 넣는다)
   declare map:BusMap; declare phone:boolean; declare frameMs:()=>number; declare beforeId:string; declare onSelect:NonNullable<BusLayerOptions['onSelect']>; declare onClear:()=>void; declare onRelease:()=>void;
-  declare fetcher:(...args:Parameters<typeof fetch>)=>Promise<Response>; declare requestRender:()=>void; declare vehiclesOff:()=>boolean; declare getExitCoordinates:()=>LngLatPt[]; declare standAt:BusLayerOptions['standAt'] | null; declare standKey:()=>unknown; declare standFree:StandFree | null; declare renderer:BusRenderer;
+  declare fetcher:(...args:Parameters<typeof fetch>)=>Promise<Response>; declare requestRender:()=>void; declare vehiclesOff:()=>boolean; declare getExitCoordinates:()=>LngLatPt[]; declare standAt:BusLayerOptions['standAt'] | null; declare standKey:()=>unknown; declare standFree:(()=>StandFree | null) | null; declare renderer:BusRenderer;
   declare stopHits:StopHit[]; declare requested:string[]; declare journeyLegs:BusLeg[]; declare journeyIds:string[]; declare roads:BusRoadNetwork;
   // 타고 가기로 탄 차와 그 차를 그릴 노선 선 위 거리(내 GPS 를 비춘 자리 — rideWith)
   declare ridden:{ id:string; distance:number } | null;
@@ -1018,7 +1022,7 @@ class BusLayer {
     const last=this.stopPlace,placement=last&&last.key.length===placeKey.length&&last.key.every((v,i)=>v===placeKey[i])?last.result
       :placeStopPosts(stopFeatures||[],this.exitCoordinates||[],
         {project,width,height,zoom,unit,origin,bearing,phone:this.phone,selected:chosenStop,
-          tint:f=>rgb(color({type:f.properties.type},this.theme)),growFrom:busStopGrowFrom(this.look),stand:standAt?(kind,c)=>standAt(kind,c,zoom):null,free:this.standFree});   // 정류장 색 = 버스 종류 색(BUS 기둥은 쓰지 않고, 조선 청사초롱 비단이 쓴다)
+          tint:f=>rgb(color({type:f.properties.type},this.theme)),growFrom:busStopGrowFrom(this.look),stand:standAt?(kind,c)=>standAt(kind,c,zoom):null,free:this.standFree?.()??null});   // 정류장 색 = 버스 종류 색(BUS 기둥은 쓰지 않고, 조선 청사초롱 비단이 쓴다)
     this.stopPlace={key:placeKey,result:placement};
     posts.push(...placement.posts);this.stopHits.push(...placement.hits);
     this.renderer.render(gl,matrix,{origin,unit,pitch:(this.map.getPitch?.()||0)*Math.PI/180,dark:this.theme==='dark',vehicles,stops:posts,occlude,look:this.look,time:now/1000});

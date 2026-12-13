@@ -248,10 +248,11 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
   const standAt=(kind:'exit'|'stop',lngLat:readonly number[],zoom:number):XY | null=>{
     if(!cityLife||!fitStand())return null;const lon=lngLat[0]!,lat=lngLat[1]!;
     if(kind==='exit'){const id=exitId(lon,lat);if(id!=null&&cityViaduct.hasStair(id,lon,lat))return null}
-    const q=cityLife.spotAt(lon,lat,kind==='exit'?exitPillars.clearM(zoom):busStopClearM(zoom),kind==='exit');return q?[q.x,q.y]:null};
+    const q=cityLife.spotAt(lon,lat,kind==='exit'?exitPillars.clearM(zoom):busStopClearM(zoom),true);return q?[q.x,q.y]:null};   // 정류장도 고가 상판 · 승강장 밑을 피한다(혼자 선 정류장은 비켜 세우기를 안 거친다 — 리뷰 2026-12-13)
   const standKey=()=>fitStand()?cityLife?.spotGen??-1:-2;
-  // 비켜 세운 정류장 자리(mercator)가 건물 바닥 · 벽 wallM 안이 아닌가 — 그 밖(다른 모드 · 셀이 아직)은 참(거르지 않음)
-  const standFree=(world:Readonly<XY>,wallM:number)=>!cityLife||!fitStand()||cityLife.freeAt(world[0],world[1],wallM)!==false;
+  // 비켜 세운 정류장 자리(mercator)가 건물 바닥 · 벽 wallM 안이 아닌가를 묻는 함수 — 심시티 · 국토부 건물일 때만, 그 밖(다른 모드)은 null(버스 층이 옛 비키기 차례 그대로). 셀이 아직이면 참(거르지 않음)
+  const freeAt=(world:Readonly<XY>,wallM:number)=>cityLife?.freeAt(world[0],world[1],wallM)!==false;
+  const standFree=()=>cityLife&&fitStand()?freeAt:null;
   return {stationSignAt,standAt,standKey,standFree};
 }
 // 그린 이름표 + 그 역 id(dodgeSign 은 펼쳐 복사하니 id 가 따라간다)

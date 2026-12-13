@@ -607,6 +607,20 @@ test('국토부 건물(심시티): 출구 기둥을 피해 비켜 세운 자리�
   assert.deepEqual(placeStopPosts([stop], [exit], {...view, free: null}).posts[0].world, plain);
 });
 
+test('국토부 건물(심시티): 비킨 자리는 원래 정류장 좌표에서 15 m 안만 — stand 가 이미 옮겼으면 그만큼 덜(리뷰 2026-12-13)', async () => {
+  const {busMercator} = await import('../web/bus/mesh.mts');
+  const exit = [127.052099, 37.519287], coords = [127.05209, 37.519291], stop = stopPoint('진흥아파트', ...coords), view = topDownView(17, exit);
+  const M = 40075016.686 * Math.cos(37.5665 * Math.PI / 180), home = busMercator(coords), meters = world => Math.hypot(world[0] - home[0], world[1] - home[1]) * M;
+  const shift = 12 / M, east = ([x, y]) => [x + shift, y];   // 정류장 · 출구 모두 벽을 피해 동쪽 12 m 로 옮겨졌다
+  const stand = (kind, c) => east(kind === 'exit' ? busMercator(exit) : busMercator(c));
+  const fallback = placeStopPosts([stop], [exit], {...view, stand, free: () => false}).posts[0].world;
+  // 15 m 넘는 자리만 비어 있다(예전 자리는 빼고) → 그곳을 고르지 않고 예전 자리로
+  const asked = [], far = world => { asked.push(meters(world)); return meters(world) > 15 && Math.hypot(world[0] - fallback[0], world[1] - fallback[1]) > 1e-12 };
+  const got = placeStopPosts([stop], [exit], {...view, stand, free: far}).posts[0].world;
+  assert.deepEqual(got, fallback, `15 m 넘는 자리 대신 예전 자리 (${meters(got).toFixed(1)} m)`);
+  assert.ok(asked.every(m => m <= 15), '15 m 넘는 후보는 free 에 묻지도 않는다');
+});
+
 test('정류장 버스 종류: 지나는 노선이 가장 많은 종류, 같으면 간선 먼저 · 정류장 기둥 색은 tint 로',async()=>{
   const {stopType}=await import('../web/bus/layer.mts');
   const data={routesByStop:new Map([['a',[{type:'branch'},{type:'trunk'},{type:'branch'}]],['b',[{type:'branch'},{type:'trunk'}]]])};

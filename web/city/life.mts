@@ -543,8 +543,8 @@ export class CityLife {
     const pip = (x:number, y:number, rings:XY[][]) => { let inside = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const yi = r[i]![1], yj = r[j]![1]; if ((yi > y) !== (yj > y) && x < (r[j]![0] - r[i]![0]) * (y - yi) / (yj - yi) + r[i]![0]) inside = !inside } return inside };
     const edgeNear = (x:number, y:number, rings:XY[][], m:number) => { for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const ax = r[j]![0], ay = r[j]![1], dx = r[i]![0] - ax, dy = r[i]![1] - ay, l2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); if (Math.hypot(ax + dx * u - x, ay + dy * u - y) < m) return true } return false };
     const inGrid = (a:number[] | undefined, x:number, y:number, m:number) => { if (a) for (const id of a) { const P = polys[id]!, b = P.box; if (x < b[0]! - m || x > b[2]! + m || y < b[1]! - m || y > b[3]! + m) continue; if (pip(x, y, P.rings) || (m > 0 && edgeNear(x, y, P.rings, m))) return true } return false };
-    // 격자는 건물 둘레 2 m 까지만 담는다 — 여유가 3 m 넘게 크면(국토부 건물 기둥 자리 CityLife.spotAt) 그 둘레 칸도 본다(옆 칸 벽을 놓치지 않게)
-    const inBuilding = (x:number, y:number, m:number) => { if (m <= 3) return inGrid(BG.get(Math.floor(x / BC) + ',' + Math.floor(y / BC)), x, y, m);
+    // 격자는 건물 둘레 2 m 까지만 담는다 — 여유가 2 m 를 넘으면 그 둘레 칸도 본다(옆 칸 벽을 놓치지 않게 — 2 m 넘는 여유를 한 칸만 보면 경계 너머 벽을 놓쳤다, 리뷰 2026-12-13)
+    const inBuilding = (x:number, y:number, m:number) => { if (m <= 2) return inGrid(BG.get(Math.floor(x / BC) + ',' + Math.floor(y / BC)), x, y, m);
       for (let cx = Math.floor((x - m) / BC); cx <= Math.floor((x + m) / BC); cx++) for (let cy = Math.floor((y - m) / BC); cy <= Math.floor((y + m) / BC); cy++) if (inGrid(BG.get(cx + ',' + cy), x, y, m)) return true; return false };
     cell.inBuilding = inBuilding;   // kept on the cell: the viaduct's piers ask it (CityLife.inBuilding)
     // 지하철 출구: 건물 안 · 벽에 붙은 표지는 가장 가까운 바깥으로(EXIT_CLEAR), 옮긴 자리를 셀에 둔다(CityLife.exitSpot)
@@ -860,19 +860,23 @@ export class CityLife {
     const mk = lon + ',' + lat + ',' + wallM + (deck ? ',d' : ''); if (this.spotMemo.has(mk)) return this.spotMemo.get(mk)!;
     const [x, y] = toM(lon, lat); let r:{ x:number; y:number } | null = null;
     for (const c of this.cells.values()) { const b = c.box; if (x < b[0] || x >= b[2] || y < b[1] || y >= b[3]) continue; if (c.state !== 'ready') break;
-      const inB = c.bare ? null : c.inBuilding, probe = inB && deck ? this.deck(x, y, FIT_MOVE_M + wallM) : null;
-      const blocked = inB && (probe ? (px:number, py:number, m:number) => inB(px, py, m) || probe(px, py, m) : inB);
-      // 15 m 안에 기둥 폭만큼 빈 곳이 없을 때 제자리가 건물 속이면 여유를 줄여(¾ · ½ · 0.5 m) 다시 — 건물 속보다 벽에 붙는 게 낫다(홍대입구 출구).
+      // 건물은 후보마다 그 둘레 셀을 다 본다(셀 경계 너머 벽) · 고가는 deck 이면 이 셀에 건물이 없어도(bare) 본다 — 둘은 따로 막는다(리뷰 2026-12-13)
+      const probe = deck ? this.deck(x, y, FIT_MOVE_M + wallM) : null;
+      const blocked = (px:number, py:number, m:number) => this.buildingNear(px, py, m) || !!probe?.(px, py, m);
+      // 15 m 안에 기둥 폭만큼 빈 곳이 없을 때 제자리가 건물 속(여유 0)이면 여유를 줄여(¾ · ½ · 0.5 m) 다시 — 건물 속보다 벽에 붙는 게 낫다(홍대입구 출구).
       // 건물 밖(벽에 가깝기만)이면 제자리 그대로(군자역 출구 — 줄여 옮기면 오히려 벽에 붙는다)
-      let q:XY = blocked ? clearSpot(x, y, blocked, { wallM, maxMoveM: FIT_MOVE_M }) : [x, y];
-      if (blocked && q[0] === x && q[1] === y && blocked(x, y, .5)) for (const w of [wallM * .75, wallM * .5, .5]) { q = clearSpot(x, y, blocked, { wallM: w, maxMoveM: FIT_MOVE_M }); if (q[0] !== x || q[1] !== y) break }
+      let q:XY = clearSpot(x, y, blocked, { wallM, maxMoveM: FIT_MOVE_M });
+      if (q[0] === x && q[1] === y && blocked(x, y, 0)) for (const w of [wallM * .75, wallM * .5, .5]) { q = clearSpot(x, y, blocked, { wallM: w, maxMoveM: FIT_MOVE_M }); if (q[0] !== x || q[1] !== y) break }
       r = { x: q[0] * MU + O.x, y: q[1] * MU + O.y }; break }
     this.spotMemo.set(mk, r); return r }
+  // (x, y)(로컬 m) 둘레 m 안에 건물이 있나 — 그 점과 여유가 닿는 준비된 셀을 다 본다(셀은 제 칸 둘레 5 m 건물까지만 안다). 안 지어진 셀은 모른다(없다고 본다)
+  buildingNear(x:number, y:number, m:number):boolean { for (const c of this.cells.values()) { if (c.state !== 'ready' || c.bare || !c.inBuilding) continue; const b = c.box;
+    if (x < b[0] - m || x >= b[2] + m || y < b[1] - m || y >= b[3] + m) continue; if (c.inBuilding(x, y, m)) return true } return false }
   // 이 자리(mercator)가 건물 바닥 · 벽 m 안도, 고가 상판 · 승강장 밑도 아닌가 — 버스 정류장을 옆으로 비켜 세울 때 비킨 자리를 거른다
   // (건물만 보면 찻길 위 고가 밑으로 비켜 상판에 가려졌다 — 강남역서초현대타워앞, 2026-12-13). 셀이 아직이면 undefined(모름)
   freeAt(mx:number, my:number, m:number):boolean | undefined { const x = (mx - O.x) / MU, y = (my - O.y) / MU;
     for (const c of this.cells.values()) { const b = c.box; if (x < b[0] || x >= b[2] || y < b[1] || y >= b[3]) continue; if (c.state !== 'ready') return undefined;
-      if (!c.bare && c.inBuilding?.(x, y, m)) return false; const deck = this.deck(x, y, m + 1); return !deck?.(x, y, m) }
+      if (this.buildingNear(x, y, m)) return false; const deck = this.deck(x, y, m + 1); return !deck?.(x, y, m) }
     return undefined }
   findSpot(lon:number, lat:number):{ x:number; y:number } | null { const [x, y] = toM(lon, lat);
     for (const c of this.cells.values()) { const b = c.box; if (x < b[0] || x >= b[2] || y < b[1] || y >= b[3]) continue; const q = c.state === 'ready' && c.exitSpots?.get(lon + ',' + lat); return q ? { x: q[0] * MU + O.x, y: q[1] * MU + O.y } : null }

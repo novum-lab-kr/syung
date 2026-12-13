@@ -78,4 +78,34 @@ test('spotAt: 기둥 크기만큼 띄우고, 15 m 안에 없으면 건물 속일
   life.spotsChanged();
   const [x4] = at(23, 0, 6.4);   // 건물 밖(벽에서 3 m) — 줄여 옮기지 않고 제자리
   assert.ok(Math.abs(x4 - 23) < .5, `건물 밖이면 제자리 (${x4.toFixed(1)})`);
+  const [x5] = at(20.3, 0, 6.4);   // 벽 바깥 0.3 m — 건물 속이 아니니 줄인 여유(3.2 m)로 옮기지 않는다(리뷰 2026-12-13: 0.5 m 로 재면 건물 속으로 쳤다)
+  assert.ok(Math.abs(x5 - 20.3) < .05, `벽에 붙었어도 건물 밖이면 제자리 (${x5.toFixed(2)})`);
+});
+
+test('spotAt: 셀 경계 너머 옆 셀의 건물도 피하고, 건물 없는 셀(bare)도 deck 이면 고가 밑을 피한다', async () => {
+  const { CityLife, MU, MERC_ORIGIN } = await import('../web/city/life.mts');
+  const { toLL } = await import('../web/city/viaduct.mts');
+  const life = new CityLife();
+  const at = (x, y, wallM, deck = false) => { const [lon, lat] = toLL(x, y), q = life.spotAt(lon, lat, wallM, deck); return [(q.x - MERC_ORIGIN.x) / MU, (q.y - MERC_ORIGIN.y) / MU] };
+  // 서쪽 셀 건물(-20…-1) 속 → 동쪽으로 나가면 경계(0) 너머 동쪽 셀 건물(0…30) 속이다. 둘 다 보면 15 m 안에 빈 곳이 없어 제자리
+  const west = box(-20, -20, -1, 20), east = box(0, -20, 30, 20);
+  life.cells.set('w', { box: [-1e4, -1e4, 0, 1e4], state: 'ready', bare: false, inBuilding: west });
+  life.cells.set('e', { box: [0, -1e4, 1e4, 1e4], state: 'ready', bare: false, inBuilding: east });
+  const [x1, y1] = at(-3.3, 0, 1);
+  assert.ok(!east(x1, y1, 0), `옆 셀 건물 속으로 옮기지 않는다 (${x1.toFixed(1)}, ${y1.toFixed(1)})`);
+  // 건물이 없는 셀(bare)이어도 고가 상판(|y| < 5)은 피한다
+  life.cells.clear(); life.spotsChanged();
+  life.cells.set('b', { box: [-1e4, -1e4, 1e4, 1e4], state: 'ready', bare: true });
+  life.deck = () => (x, y, m) => Math.abs(y) < 5 + m;
+  const [, y2] = at(0, 0, 1, true);
+  assert.ok(Math.abs(y2) >= 6 - .01 && Math.abs(y2) < 7, `상판 밖으로 (${y2.toFixed(1)})`);
+  const [, y3] = at(0, 0, 1);
+  assert.equal(Math.round(y3 * 100), 0, 'deck 을 안 물으면 그대로');
+  // freeAt 도 옆 셀 건물을 본다(기둥 중심은 서쪽 셀, 반지름이 경계를 넘어 동쪽 벽에 닿음)
+  life.cells.clear(); life.spotsChanged(); life.deck = () => null;
+  life.cells.set('w', { box: [-1e4, -1e4, 0, 1e4], state: 'ready', bare: false, inBuilding: () => false });
+  life.cells.set('e', { box: [0, -1e4, 1e4, 1e4], state: 'ready', bare: false, inBuilding: box(1, -20, 30, 20) });
+  const [mx, my] = toLL(-.5, 0), q = life.spotAt(mx, my, 0);
+  assert.equal(life.freeAt(q.x, q.y, 2), false, '반지름 2 m 이면 경계 너머 1.5 m 벽에 닿는다');
+  assert.equal(life.freeAt(q.x, q.y, 1), true);
 });
