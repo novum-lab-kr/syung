@@ -56,7 +56,7 @@ import {trainLayerClass,buildingDepthClass} from './trains/draw.mts';   // 열�
 import {createCrowdLayer,type CrowdNowView} from './map/crowd.mts';import {drawCrowdTip} from './components/crowd_line.tsx';   // 서울 실시간 혼잡도 층(약간 붐빔 · 붐빔만 칠함)과 글 한 줄 조각 — 같은 단계에서 요청
 import {createEventLayer,eventModalView,eventTapInfo,eventRows,eventRowView,eventKindCounts,EVENT_KINDS,type DayEvent,type EventKind} from './map/events.mts';import {drawEventModal,clearEventModal} from './components/event_modal.tsx';import 'preact/hooks';import './lib/course.mts';import {drawEventList,clearEventList,EventKinds,type EventListState,type EventKindTab} from './components/event_list.tsx';import {EventButtons} from './components/map_controls.tsx';import {h as viewNode,render as renderView} from 'preact';   // 문화행사 층(설정 「지도에 보기」 · 지도 위 단추 · 기본 꺼짐)과 행사 자세히 보기 모달 · 오늘 행사 목록 — 그것들이 부르는 셈 · 부품도 같은 단계에서 요청
 import {createMapPress,createPinFollow} from './ui/map_press.mts';   // 지도 길게 누름 · 오른쪽 클릭 · 「지도에서 고르기」(고르기 · 주소 · 핀 따라가기)
-import {createBusLayer} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
+import {createBusLayer,busStopClearM} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
 import {registerBusLook} from './bus/mesh.mts';   // 버스 모양 등록(조선 가마)
 import {AvatarRenderer,createMyMotion,registerAvatar,avatarScale,AVATAR_MINZOOM} from './map/avatar.mts';   // 내 위치 캐릭터(줌 15 부터 점 대신)
 import * as sproutAvatar from './map/avatars/sprout.mts';   // 내 위치 캐릭터 모양(모드 설정 me.look): 기본 새싹 볼빵 후디
@@ -101,7 +101,7 @@ interface ShadowLook{shadowOpacity?:Partial<Record<'dark'|'light',number>>}
 interface RuntimeOwnSettings{
   track:{kind:string;platform:string};
   trains:{predictStops:number;timeWarp:boolean;body?:string};
-  city:{enabled:boolean;heritage:boolean;tone:string;pack:CityPack};
+  city:{enabled:boolean;heritage:boolean;tone:string;pack:CityPack;lowRise:{maxHeightM:number;zoom:readonly [number,number]}|null};
   park:{enabled:boolean};
   map:{exitLook:string;buildings:BuildingKind;fov?:number|null;paletteKind:string;pixel:{enabled:boolean;size:number;palette:string;outline:boolean};park:Record<'dark'|'light',{lightK:number;light:string}>};
   sun:{light:string;lowHouseM?:number|null};
@@ -572,7 +572,8 @@ function syncCity(){if(ready)setBuildingKind(map,modeCtl.settings().map.building
   placeShopLabels();
   // 문화유산 모델: 기본 모드는 도시를 미리 짓는 중이라 심시티 설정을 따른다(바꿔 끼울 때 다시 짓지 않게)
   const heritage=!!(cityOn()?modeCtl.settings():modes.settings('simcity')).city.heritage;
-  cityBuildings.set({on:cityOn(),tone:modeCtl.settings().city.tone,theme:effectiveTheme(),pack:cityPack(),heritage,night:{lights:nightNow().lights}});
+  const lowRise=modeCtl.settings().map.buildings==='kr'?modeCtl.settings().city.lowRise:null;   // 저층 늦게 보이기는 국토부 건물(촘촘)일 때만
+  cityBuildings.set({on:cityOn(),tone:modeCtl.settings().city.tone,theme:effectiveTheme(),pack:cityPack(),heritage,night:{lights:nightNow().lights},lowRise});
   const filterOn=!!modeCtl.settings().city.heritage;   // 지도 건물 층도 같은 자리를 비운다
   if(filterOn!==heritageFilterOn){heritageFilterOn=filterOn;for(const id of ['bm-bld','bm-bld3d'])if(map.getLayer(id))map.setFilter(id,(filterOn?monumentBuildingFilter():null) as never)}
   syncNightBloom();
@@ -871,7 +872,7 @@ function refreshLive(force=false){return feed.refresh(force)}
 map.on('load',()=>{
   registerTransitLayers({map,shapesReady,buildLineFeatures,buildStationFeatures,basicRouteCache,rebuildLabels,stationNames,STATION_WIDTH_STOPS,PHONE,signCollisionLayout:signCollisionLayout as TransitDeps['signCollisionLayout'],live:{get track(){return modeCtl.settings().track}}});   // 노선 · 승강장 · 역 이름표 자리(web/map/layers.mjs)
   // trains: their own canvas over the map (see TRAIN_FPS) — web/map/overlay.mjs
-  const overlay=createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiveRatio,signRows,drawStationSigns,signBounds,dodgeSign,effectiveTheme,REDUCED,TRAIN_FPS,TrainLayer,BuildingDepth,cityOn,cityXrayTargets,mapPalette:mapPalette as unknown as TrainOverlayDeps['mapPalette'],coasterGeo,coasterTrack,geom,edgeOffset,coasterBodyPx,trainBodyPx,cityViaduct,StaticLayer,CORK_HEART,PHONE,trainFrameSoon,CityLife,CITY_STYLE:CITY_STYLE as unknown as CityPack,cityPack,$,sunPosition,NightLayer,journeyMap,exitPillars,RIDE_ZOOM,nearMatrix,COCKPIT_NEAR_M,AvatarRenderer,avatarScale,AVATAR_MINZOOM,
+  const overlay=createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiveRatio,signRows,drawStationSigns,signBounds,dodgeSign,effectiveTheme,REDUCED,TRAIN_FPS,TrainLayer,BuildingDepth,cityOn,cityXrayTargets,mapPalette:mapPalette as unknown as TrainOverlayDeps['mapPalette'],coasterGeo,coasterTrack,geom,edgeOffset,coasterBodyPx,trainBodyPx,cityViaduct,StaticLayer,CORK_HEART,PHONE,trainFrameSoon,CityLife,CITY_STYLE:CITY_STYLE as unknown as CityPack,cityPack,$,sunPosition,NightLayer,journeyMap,exitPillars,RIDE_ZOOM,nearMatrix,COCKPIT_NEAR_M,AvatarRenderer,avatarScale,AVATAR_MINZOOM,busStopClearM,
     live:{get coveredFrom(){return drawerCover()},get placeMarker(){return placeMarker},get centerPin(){return centerPin},get me(){return me},get meHidden(){return meHidden},get frameStats(){return frameStats},get frameMs(){return frameMs()},get saver(){return saverOn},get trainFrameDue(){return trainTimer?trainAt:Infinity},get LifeUnits(){return LifeUnits},get night(){return nightNow() as TrainOverlayDeps['live']['night']},get bloomTune(){return nightLook.bloomTune},get NightBloom(){return NightBloom},get PixelPalette(){return PixelPalette},get CoasterRidePlacement(){return CoasterRidePlacement},get FestoonLayer(){return FestoonLayer},get RideLayer(){return RideLayer},get busLayer(){return busLayer},get cityBuildings(){return cityBuildings},get cityLandmarks(){return cityLandmarks},get settings(){return modeCtl.settings()},get kitReady(){return kitReady},get sampleRideTracks(){return sampleRideTracks},get selected(){return selected},get stationAlpha(){return stationAlpha},get brightStations(){return rideAlong.stationIds},get drawTrains(){return drawTrains},set drawTrains(v){drawTrains=v},get wallsNow(){return wallsNow},set wallsNow(v){wallsNow=v}}});
   registerLocationLayers({map,geolocate,dotMaxzoom:AVATAR_MINZOOM,live:{get myLocation(){return myLocation},set myLocation(v){myLocation=v}}});   // 내 위치 점
   // 역 이름표(캔버스 그림)를 눌렀으면 열차보다 역 — 그 아래를 지나는 열차가 먼저 골라지던 것(2026-11-28 사용성 조사 #2). 타고 가기 중엔 지금처럼 역 정보창을 열지 않는다
@@ -913,7 +914,7 @@ map.on('load',()=>{
    if(geoGroup)geoGroup.append(eventCtrl);else map.addControl({onAdd:()=>{const group=document.createElement('div');group.className='maplibregl-ctrl maplibregl-ctrl-group';group.append(eventCtrl);return group},onRemove:()=>eventCtrl.remove()},'top-right');
    drawEventButtons()}
   // bus: below subway lines, using the existing detail sheet and settings controls.
-  busLayer=createBusLayer({map,phone:PHONE,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),frameMs,requestRender:()=>trainFrameSoon(0),vehiclesOff:routeBrowsing,getExitCoordinates:()=>Object.values(exits).flat() as unknown as ReturnType<BusDeps['getExitCoordinates']&{}>,onSelect:view=>{   // bus: redraw only the train canvas; reserve exit pillars
+  busLayer=createBusLayer({map,phone:PHONE,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),frameMs,requestRender:()=>trainFrameSoon(0),vehiclesOff:routeBrowsing,getExitCoordinates:()=>Object.values(exits).flat() as unknown as ReturnType<BusDeps['getExitCoordinates']&{}>,standAt:overlay.standAt,standKey:overlay.standKey,standFree:overlay.standFree,onSelect:view=>{   // bus: redraw only the train canvas; reserve exit pillars
     if(appBridge){sheetUI.following=null;sheetUI.followBus=null;return appBus(view)}   // 앱 지도 모드: 웹 시트 대신 앱에(busTap · busUpdate)
     // 시트 몸통은 화면 조각(bus/sheet_view.tsx)이 그린다 — 다시 그릴 때 시트 안에 초점이 있었으면 옛 innerHTML 때처럼 제목으로(옛 글자는 브라우저가 고쳐 쓴 글자와 늘 달라 정류장 시트는 매번 갈아 끼웠다)
     sheetUI.following=null;sheetUI.followBus=null;sheetUI.sheetTrain=null;followBtn.hidden=true;const token=openSheetView(body=>{drawBusSheet(body,view);return ()=>clearBusSheet(body)},'bus');

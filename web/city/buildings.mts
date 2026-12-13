@@ -37,7 +37,7 @@ type Theme = 'light' | 'dark';
 type Range2 = [number, number];
 type ColorPick = { light?:string | null; dark?:string | null; [k:string]:unknown } | null | undefined;
 type Uniform = 'u_ao' | 'u_art' | 'u_artBelt' | 'u_artDim' | 'u_artDL' | 'u_artTop' | 'u_awning' | 'u_base' | 'u_bay' | 'u_debug' | 'u_detail' | 'u_door' | 'u_litLand' | 'u_equip' | 'u_giwa' | 'u_ground'
-  | 'u_grow' | 'u_hk' | 'u_hk2' | 'u_hkE' | 'u_hkG' | 'u_hkP' | 'u_lightCol' | 'u_lit' | 'u_litMean' | 'u_lodPx' | 'u_matrix' | 'u_maxH' | 'u_mbay' | 'u_mfac' | 'u_mglass' | 'u_mpu'
+  | 'u_grow' | 'u_hk' | 'u_hk2' | 'u_hkE' | 'u_hkG' | 'u_hkP' | 'u_lightCol' | 'u_lit' | 'u_litMean' | 'u_lodPx' | 'u_matrix' | 'u_maxH' | 'u_low' | 'u_mbay' | 'u_mfac' | 'u_mglass' | 'u_mpu'
   | 'u_mwall' | 'u_nightF' | 'u_nightK' | 'u_nightUp' | 'u_pitched' | 'u_post' | 'u_rd' | 'u_refl' | 'u_reflB' | 'u_reflD' | 'u_reflH' | 'u_rf' | 'u_roofPal' | 'u_S' | 'u_shade'
   | 'u_sign' | 'u_signHW' | 'u_signInk' | 'u_signNight' | 'u_signOn' | 'u_signText' | 'u_signVL' | 'u_sk' | 'u_sky' | 'u_sun' | 'u_tA' | 'u_tB' | 'u_tC' | 'u_tD' | 'u_tE' | 'u_tF'
   | 'u_tG' | 'u_thBand' | 'u_thFrame' | 'u_thGlass' | 'u_thInside' | 'u_thMix' | 'u_through' | 'u_wo' | 'u_xa' | 'u_xd' | 'u_xn' | 'u_xr' | 'u_xv' | 'u_ztop';
@@ -97,7 +97,9 @@ interface DayReflection { enabled?:boolean; diffuseRangeLinear?:unknown; mixByHe
 interface Tiers { multipliers?:unknown[]; weights?:unknown[] }
 interface SignsLook { colors?:string[]; ink?:{ light?:string; dark?:string }; nightEmission?:number }
 export interface CityBuildingsOptions { phone?:boolean; stylePack?:MeshPack; worker?:boolean; classify?:BuilderOptions['classify']; through?:unknown[] }
-interface SetOptions { pack?:MeshPack; heritage?:boolean; on?:boolean | null; tone?:string; theme?:Theme; maxHeight?:number | null; night?:{ lights?:boolean } }
+// 저층 건물을 확대해야 보이게(모드 설정 city.lowRise): 높이 maxHeightM 미만 건물은 줌 zoom[0] → zoom[1] 동안 건물마다 차례로 나타난다
+interface LowRise { maxHeightM:number; zoom:readonly [number, number] }
+interface SetOptions { pack?:MeshPack; heritage?:boolean; on?:boolean | null; tone?:string; theme?:Theme; maxHeight?:number | null; night?:{ lights?:boolean }; lowRise?:LowRise | null }
 interface Stats { built:number; buildMs:number; verts:number; mainBuildMs?:number; uploadMs?:number; uploads?:number; feedMaxMs?:number; glassDraws?:number; modelDraws?:number; draws?:number; [k:string]:number | undefined }
 type SignAtlas = ReturnType<typeof buildSignAtlas>;
 type Palette = ReturnType<CityBuildings['paletteFor']>;
@@ -115,7 +117,7 @@ const VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 a_xy;layout(location=1) in float a_z;layout(location=2) in vec4 a_nk;layout(location=3) in float a_u;
 layout(location=4) in vec4 a_wall;layout(location=5) in vec4 a_bld;layout(location=6) in vec4 a_misc;
-uniform mat4 u_matrix;uniform float u_mpu;uniform vec2 u_wo;uniform float u_S;uniform float u_grow;uniform vec2 u_detail;uniform float u_maxH;
+uniform mat4 u_matrix;uniform float u_mpu;uniform vec2 u_wo;uniform float u_S;uniform float u_grow;uniform vec2 u_detail;uniform float u_maxH;uniform vec2 u_low;
 out vec3 v_n;out float v_z;out float v_u;out vec2 v_wm;flat out vec4 v_wall;flat out vec4 v_bld;flat out vec4 v_misc;flat out float v_kind;
 void main(){
   float kind=floor(a_nk.w*127.0+0.5),H=(a_misc.z+mod(a_misc.w,a_misc.w>=128.0?64.0:128.0)*256.0)*0.1,z=a_z;
@@ -125,6 +127,7 @@ void main(){
   z*=u_grow;
   vec4 pos=u_matrix*vec4(a_xy,z*u_mpu,1.0);
   if(H>=u_maxH)pos=vec4(0.0,0.0,2.0,1.0);   // the towers that are rides on the coaster: not drawn
+  if(H<u_low.x&&(a_bld.x+a_bld.y*256.0)/65536.0>=u_low.y)pos=vec4(0.0,0.0,2.0,1.0);   // 저층(높이 u_low.x 미만): 확대해야 보인다 — 건물 씨앗 차례로 u_low.y 비율만(set lowRise)
   gl_Position=pos;
   v_n=a_nk.xyz;v_z=z;v_u=a_u;v_wm=u_wo+a_xy*u_S;v_wall=a_wall;v_bld=a_bld;v_misc=a_misc;v_kind=kind;
 }`;
@@ -704,7 +707,7 @@ export class CityBuildings {
   // 필드는 선언만(declare — 실행 코드 없음, 값은 constructor · 쓰는 곳이 넣는다)
   declare id:string; declare type:'custom'; declare renderingMode:'3d';
   declare opts:CityBuildingsOptions; declare phone:boolean; declare P:ResolvedPack;
-  declare on:boolean; declare tone:string; declare theme:Theme; declare maxHeight:number; declare night:{ lights?:boolean } | undefined;
+  declare on:boolean; declare tone:string; declare theme:Theme; declare maxHeight:number; declare night:{ lights?:boolean } | undefined; declare lowRise:LowRise | null;
   declare tiles:Map<string, TileEntry>; declare visible:TileEntry[]; declare ctx:Map<WebGL2RenderingContext, GlCtx>; declare frame:number; declare now:number;
   declare timer:ReturnType<typeof setTimeout> | 0; declare growing:boolean;
   declare maxTiles:number; declare maxBytes:number; declare palette:Palette | null; declare stats:Stats;
@@ -718,7 +721,7 @@ export class CityBuildings {
   constructor(opts:CityBuildingsOptions = {}) {
     this.id = 'city-buildings'; this.type = 'custom'; this.renderingMode = '3d';
     this.opts = opts; this.phone = !!opts.phone; this.basePack = (opts.stylePack || SEOUL_CITY_STYLE) as MeshPack; this.heritage = false; this.P = resolvePack(this.basePack);
-    this.on = false; this.tone = 'simcity'; this.theme = 'light'; this.maxHeight = Infinity;
+    this.on = false; this.tone = 'simcity'; this.theme = 'light'; this.maxHeight = Infinity; this.lowRise = null;
     this.tiles = new Map(); this.visible = []; this.ctx = new Map(); this.frame = 0; this.now = 0; this.timer = 0; this.growing = false;
     this.maxTiles = this.phone ? 18 : 40; this.maxBytes = this.phone ? 56e6 : Infinity; this.palette = null; this.stats = { built: 0, buildMs: 0, verts: 0 };
     this.useWorker = opts.worker !== false && typeof Worker !== 'undefined' && !opts.classify; this.workers = null;   // builds run in web/city/worker.mts (a classify function cannot cross into one: main thread then)
@@ -732,7 +735,7 @@ export class CityBuildings {
   set(o:SetOptions) {
     // 문화유산 모델을 넣는 모드(heritage — 모드 설정 city.heritage)에서는 모드가 준 팩(basePack)에 기념물 자리 비우기를 덧붙여 쓴다(monuments.mts 머리)
     if (o.pack || o.heritage != null) { if (o.pack) this.basePack = o.pack; if (o.heritage != null) this.heritage = o.heritage; const want = this.heritage ? withMonumentHides(this.basePack) : this.basePack; if (want !== this.P.pack) this.setPack(want) }
-    if (o.on != null) this.on = o.on; if (o.tone) this.tone = o.tone; if (o.theme) this.theme = o.theme; if (o.maxHeight != null) this.maxHeight = o.maxHeight; if (o.night) this.night = o.night;   // night: {lights} 밤 불빛 켬(팩 night.lights)
+    if (o.on != null) this.on = o.on; if (o.tone) this.tone = o.tone; if (o.theme) this.theme = o.theme; if (o.maxHeight != null) this.maxHeight = o.maxHeight; if (o.night) this.night = o.night; if (o.lowRise !== undefined) this.lowRise = o.lowRise && o.lowRise.maxHeightM > 0 ? o.lowRise : null;   // night: {lights} 밤 불빛 켬(팩 night.lights)
     this.palette = null; this.map?.triggerRepaint();
   }
   // another style pack (조선 모드 ↔ 심시티): every tile built again with it; a build already in a worker comes back to no tile and is dropped
@@ -1086,6 +1089,7 @@ export class CityBuildings {
     }
     const lodE = this.P.lod.equipment;
     gl.uniform2f(u.u_detail, sm(lodE[0]!, lodE[1]!, zoom), sm(lodE[1]!, lodE[1]! + .5, zoom)); gl.uniform1f(u.u_maxH, this.maxHeight); gl.uniform1f(u.u_S, S);
+    const LR = this.lowRise; gl.uniform2f(u.u_low, LR ? LR.maxHeightM : 0, LR ? sm(LR.zoom[0], LR.zoom[1], zoom) : 1);
     if (!depthOnly) { gl.uniform1f(u.u_debug, this.debug); gl.uniform1f(u.u_door, this.P.doors ? 1 : 0); gl.uniform1f(u.u_litLand, this.P.litLand / 255) }
     this.xrayUniforms(gl, u, glass);   // x-ray boxes: the depth pass and the glass pass on the train canvas; none in the map's own pass (it has no boxes then)
   }
