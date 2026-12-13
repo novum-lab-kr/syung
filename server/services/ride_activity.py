@@ -525,8 +525,13 @@ class RideActivityService:
             raise RideActivityError(400, "bad_request", "platform 이 맞지 않아요")
         with self._lock:
             old = self._activities.get(activity_id)
-            if old and (now >= old.expires_at or (old.finished_at and now - old.finished_at >= DISMISS_AFTER)):
-                old = None   # 끝난 길(차례가 아직 안 치웠다) — 새로 맡긴다(앱은 404 뒤 열쇠 없이 다시 맡긴다)
+            # 끝난 길(차례가 아직 안 치웠다) — 새로 맡긴다(앱은 404 뒤 열쇠 없이 다시 맡긴다). 도착한 길은 expires_at 이 지나도
+            # DISMISS_AFTER 동안은 남은 것으로 본다 — 늦은 바로잡기로 되살리지 않게(PR #344 리뷰 2/3 ⑦)
+            if old and (now - old.finished_at >= DISMISS_AFTER if old.finished_at else now >= old.expires_at):
+                old = None
+            if old and old.platform != platform:
+                # 다른 플랫폼이 같은 id 를 갈아 끼우지 못한다 — 맡긴 길 · 열쇠 그대로(PR #344 리뷰 2/3 ⑥)
+                raise RideActivityError(409, "conflict", "이미 맡긴 길이에요")
             # 같은 주인(열쇠가 맞거나 · iOS 면 같은 pushToken)인가 — id 만 아는 남이 옛 열쇠 · 길을 가져가지 못하게
             owner = old is not None and ((old.platform != ANDROID and hmac.compare_digest(old.token, token))
                                          or hmac.compare_digest(old.read_key.encode(), read_key.encode()))
@@ -537,6 +542,12 @@ class RideActivityService:
             if old and old.finished_at:
                 # 도착한 길(DISMISS_AFTER 동안 남김)은 늦게 온 바로잡기로 되살리지 않는다
                 return {"ok": True, "expiresAt": round(old.expires_at), "readKey": old.read_key if owner else ""}
+            if android and not alerts:
+                # Android 는 내리기 전 알림만 보낸다 — 끈 길은 장부에 두지 않는다(확인 안 된 fcmToken 으로 자리를 붙들지 못하게 ·
+                # 보안 검토 p2et 낮음 1). 주인이 끄면 맡긴 길을 지운다
+                if old:
+                    del self._activities[activity_id]
+                return {"ok": True, "expiresAt": round(ride.arrival + LIFE_AFTER_ARRIVAL), "readKey": ""}
             if old is None:
                 self._admit(now, client, android)
             created = old.created_at if old else now
@@ -590,8 +601,8 @@ class RideActivityService:
                     del self._activities[activity_id]
             lines = sorted({leg.line for activity in self._activities.values() for leg in activity.legs[activity.leg:] if leg.kind == "ride"})
         view = cast("Callable[[list[str]], RailView]", self.rail)(lines)   # 바깥 자료는 잠그지 않고 받는다
-        # (id, 토큰, 카드, 보낼 몸통, 끝, 울린 알림, Android) — Android 몸통은 FCM data 칸
-        jobs: list[tuple[str, str, dict[str, Any], dict[str, Any], bool, tuple[tuple[int, int], tuple[str, str, str]] | None, bool]] = []
+        # (셈한 맡기기, 카드, 보낼 몸통, 끝, 울린 알림) — Android 몸통은 FCM data 칸
+        jobs: list[tuple[Activity, dict[str, Any], dict[str, Any], bool, tuple[tuple[int, int], tuple[str, str, str]] | None]] = []
         with self._lock:
             for activity in list(self._activities.values()):
                 if activity.finished_at:
@@ -609,7 +620,7 @@ class RideActivityService:
                     if done:
                         _finish(self._activities, activity, now, content)
                     elif rung:
-                        jobs.append((activity.activity_id, activity.token, content, alarm_data(activity, rung[1], now), False, rung, True))
+                        jobs.append((activity, content, alarm_data(activity, rung[1], now), False, rung))
                     continue
                 if content == activity.sent and not done and alert is None:
                     continue
@@ -618,13 +629,17 @@ class RideActivityService:
                     aps["dismissal-date"] = int(now) + (DISMISS_AFTER if content["step"] == "done" else 0)
                 if alert:
                     aps["alert"] = {**alert[1], "sound": "default"}   # Live Activity 는 sound 를 alert 안에 둔다
-                jobs.append((activity.activity_id, activity.token, content, {"aps": aps}, done, rung, False))
+                jobs.append((activity, content, {"aps": aps}, done, rung))
         sent = 0
         failed: list[PushResult | FcmResult] = []
-        for activity_id, token, content, payload, done, rung, android in jobs:
+        for job, content, payload, done, rung in jobs:
+            activity_id, token = job.activity_id, job.token
+            with self._lock:   # 앞 건을 보내는 사이 지웠거나 바로잡았으면(새 맡기기 객체) 옛 셈은 보내지 않는다(PR #344 리뷰 2/3 ⑧)
+                if self._activities.get(activity_id) is not job or job.finished_at:
+                    continue
             result: PushResult | FcmResult
             try:
-                if android:
+                if job.platform == ANDROID:
                     result = self._send_android(token, cast("dict[str, str]", payload), activity_id)
                 else:
                     result = cast("Pusher", self.pusher).send_live_activity(token, payload)
@@ -634,9 +649,9 @@ class RideActivityService:
             if not result.ok:
                 failed.append(result)
             with self._lock:
-                activity = self._activities.get(activity_id)
-                if activity is None or activity.token != token:
+                if self._activities.get(activity_id) is not job:
                     continue   # 그사이 지웠거나 바로잡았다
+                activity = job
                 if result.ok:
                     _delivered(activity, content, rung)   # 못 보냈으면 다음 차례에 다시
                     activity.failures = 0

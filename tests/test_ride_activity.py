@@ -572,6 +572,66 @@ class AndroidTest(unittest.TestCase):
         box.now += rides.LIFE_MAX   # 시간이 끝난 길은 새로 맡길 수 있다(앱이 409 · 404 뒤 열쇠 없이 다시 맡긴다)
         self.assertNotEqual(box.service.register(android_body(leg=1, step="ride", trainNo="2233"))["readKey"], key)
 
+    def test_other_platform_cannot_take_id(self):
+        box = Harness()
+        ios = {**body(leg=1, step="ride", trainNo="2233"), "activityId": UUID}
+        key = box.service.register(ios)["readKey"]
+        for stranger in ("", key):   # 열쇠를 보여도 플랫폼이 다르면 갈아 끼우지 못한다(PR #344 리뷰 2/3 ⑥)
+            with self.subTest(key=bool(stranger)), self.assertRaises(rides.RideActivityError) as raised:
+                box.service.register(android_body(leg=2, step="walk"), "", stranger)
+            self.assertEqual((raised.exception.status, raised.exception.code), (409, "conflict"))
+        kept = box.service._activities[UUID]   # pyright: ignore[reportPrivateUsage]
+        self.assertEqual((kept.platform, kept.token, kept.leg, kept.read_key), ("ios", TOKEN, 1, key))
+        android_id = UUID.replace("6f", "8f")
+        box.service.register({**android_body(), "activityId": android_id})
+        with self.assertRaises(rides.RideActivityError) as raised:   # 거꾸로도
+            box.service.register({**body(), "activityId": android_id})
+        self.assertEqual(raised.exception.status, 409)
+
+    def test_finished_after_expiry_not_revived(self):
+        box = Harness()
+        key = box.service.register(android_body(leg=2, step="walk"))["readKey"]
+        kept = box.service._activities[UUID]   # pyright: ignore[reportPrivateUsage]
+        box.now = kept.expires_at - 60
+        box.service.tick()
+        self.assertTrue(kept.finished_at)
+        box.now = kept.expires_at + 60   # 시간이 끝났어도 도착 뒤 5분 안이면 남은 것(PR #344 리뷰 2/3 ⑦)
+        box.service.register(android_body(leg=1, step="ride", trainNo="2233"), "", key)
+        self.assertIs(box.service._activities[UUID], kept)   # pyright: ignore[reportPrivateUsage]
+        self.assertTrue(kept.finished_at)
+        box.now = kept.finished_at + rides.DISMISS_AFTER
+        box.service.register(android_body(leg=1, step="ride", trainNo="2233"))   # 5분 지나면 새로 맡긴다
+        self.assertFalse(box.service._activities[UUID].finished_at)   # pyright: ignore[reportPrivateUsage]
+
+    def test_correction_during_send_drops_old_alarm(self):
+        box = Harness()
+        first, second = UUID, UUID.replace("6f", "9f")
+        box.service.register({**android_body(leg=1, step="ride", trainNo="2233"), "activityId": first})
+        keys = {second: box.service.register({**android_body(leg=1, step="ride", trainNo="2233"), "activityId": second})["readKey"]}
+        box.view.rows = [train("2233", "교대", "진입")]
+        send = box.fcm.send_data
+        def slow(device_token: str, data: dict[str, str], ttl: int, collapse_key: str) -> FcmResult:
+            if not box.fcm.sent:   # 첫 건을 보내는 사이 둘째 길을 앱이 도보로 바로잡았다(PR #344 리뷰 2/3 ⑧)
+                box.service.register({**android_body(leg=2, step="walk"), "activityId": second}, "", keys[second])
+            return send(device_token, data, ttl, collapse_key)
+        box.fcm.send_data = slow   # type: ignore[method-assign]
+        self.assertEqual(box.service.tick(), 1)
+        self.assertEqual([data["activityId"] for _, data, _, _ in box.fcm.sent], [first])   # 옛 셈의 알람은 안 보냈다
+        box.service.tick()
+        self.assertEqual(len(box.fcm.sent), 1)   # 바로잡은 자리(도보)는 알릴 것이 없다
+
+    def test_android_alerts_off_is_not_kept(self):
+        box = Harness()
+        answer = box.service.register(android_body(alerts=False))   # 보낼 것이 없다 — 자리를 붙들지 않는다(보안 검토 p2et 낮음 1)
+        self.assertEqual((answer["ok"], answer["readKey"], box.service.count()), (True, "", 0))
+        key = box.service.register(android_body())["readKey"]
+        with self.assertRaises(rides.RideActivityError) as raised:   # 주인 아닌 끄기는 409
+            box.service.register(android_body(alerts=False), "", "wrong")
+        self.assertEqual(raised.exception.status, 409)
+        self.assertEqual(box.service.count(), 1)
+        box.service.register(android_body(alerts=False), "", key)   # 주인이 끄면 지운다
+        self.assertEqual(box.service.count(), 0)
+
     def test_android_seat_limits(self):
         box = Harness()
         ids = iter(f"{number:032d}" for number in range(1000))

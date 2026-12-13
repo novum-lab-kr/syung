@@ -116,6 +116,7 @@ class KeyTest(unittest.TestCase):
         signature = fcm.rs256_sign(b"hello", key)
         self.assertTrue(rsa_sha256_ok(b"hello", signature, MODULUS, EXPONENT))
         self.assertFalse(rsa_sha256_ok(b"hellp", signature, MODULUS, EXPONENT))
+        self.assertNotIn(str(key.secret), repr(fcm.load_service_account(account_text())))   # 개인 지수는 repr 에 없다(보안 검토 p2et 낮음 2)
 
     def test_bad_keys(self):
         small, _, _ = make_key(1024, seed=3)

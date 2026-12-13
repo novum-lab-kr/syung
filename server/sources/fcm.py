@@ -19,7 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:   # 타입만
@@ -60,7 +60,7 @@ PEM_BODY = re.compile(f"-----BEGIN {PEM_LABEL}-----(.+?)-----END {PEM_LABEL}----
 class RsaKey:
     modulus: int
     exponent: int
-    secret: int
+    secret: int = field(repr=False)   # 개인 지수 — repr 에 싣지 않는다
 
 
 def _der(data: bytes, at: int, tag: int) -> tuple[int, int]:
