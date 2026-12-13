@@ -30,14 +30,15 @@ export function useGroup(use:unknown, floors:unknown):UseGroup | null {
 // 시설 낱말은 낱말 끝에 와야 시설 이름이다(「119빌딩」 · 「우체국앞빌딩」은 상가 — 리뷰 2026-12-13). 119 는 「…119안전센터」로만
 const FACILITY = '경찰서|파출소|지구대|치안센터|주민센터|행정복지센터|자치회관|119안전센터|소방서|우체국|어린이집|보건소|보건지소|변전소';
 const FACILITY_END = new RegExp(`(${FACILITY})$`);
-const OWNER_END = /(경찰서|소방서)$/;   // 첫 낱말이 이것이면 그 기관 건물(「서울중랑경찰서 중랑교통정보센터」 → 서울중랑경찰서)
+const OWNER_END = /(경찰서|소방서)$/;   // 첫 낱말이 이것이고 마지막 낱말이 기관 부속시설이면 그 기관 건물(「서울중랑경찰서 중랑교통정보센터」 → 서울중랑경찰서)
+const OWNER_PART = /(센터|민원실|기동대|지원단|별관|본관|신관|관사)$/;   // 기관 부속시설 낱말 — 「서울중랑경찰서 앞 상가」 같은 주변 상가는 아니다(리뷰 2026-12-13)
 const GENERIC_PUBLIC = new RegExp(`^(구립|국공립|시립)?(${FACILITY})$`);   // 이 낱말뿐이면 앞 낱말(동 이름)을 붙인다(앞이 「1」처럼 한 글자면 하나 더)
 const BUILDING_PART = /\s*\((본관|별관|신관|구관|본관동|별관동|신관동|[가-하]동|[A-Z]동|\d+동)\)\s*$|\s+(청사|본관|별관|신관|구관)$/;   // 이름 끝의 건물 부분 · 「청사」
 const VILLA_NAME = /빌라|빌리지|하우스|맨션|원룸|고시원|고시텔|다세대|다가구|연립|단독주택|빌(?=$|[\s\d(A-Za-z])|홈(?=$|[\s\d(])/;
 
 // 공공 시설이면 간판에 쓸 짧은 이름, 아니면 null. 시설 낱말로 끝나는 괄호가 있으면 그것(「서울중랑경찰서(본관)(먹골파출소)」 → 먹골파출소),
 // 아니면 시설 낱말로 끝나는 마지막 낱말(「서울동대문경찰서 이문지구대 청사(본관)」 → 이문지구대 — 그 뒤엔 건물 부분만 올 수 있다), 그 낱말이 일반어뿐이면
-// 앞 낱말과 함께(「신사동 주민센터」), 그래도 없으면 첫 낱말이 경찰서 · 소방서일 때 그 기관 이름
+// 앞 낱말과 함께(「신사동 주민센터」), 그래도 없으면 첫 낱말이 경찰서 · 소방서이고 마지막 낱말이 부속시설(…센터 · 민원실 · 기동대 …)일 때 그 기관 이름
 export function publicSignName(name:unknown):string | null {
   if (typeof name !== 'string') return null;
   let s = name.trim();
@@ -50,7 +51,7 @@ export function publicSignName(name:unknown):string | null {
     if (GENERIC_PUBLIC.test(words[last]!)) while (from > 0 && words.slice(from, last).join('').length < 2) from--;
     return words.slice(from).join(' ');
   }
-  return last > 0 && OWNER_END.test(words[0]!) ? words[0]! : null;
+  return last > 0 && OWNER_END.test(words[0]!) && OWNER_PART.test(words[last]!) ? words[0]! : null;
 }
 
 // 원본 용도가 근린생활시설(03 · 04)인가 — 빌라 이름으로 간판을 빼는 것은 이 두 코드에서만(판매 07 「그린하우스」 등은 그대로)

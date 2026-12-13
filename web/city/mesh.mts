@@ -983,12 +983,17 @@ export class TileBuilder {
   nameSign(ctx:BuildCtx, name:string) {
     // 타일 경계에 걸친 건물은 두 타일이 같은 자리를 고르게 자르기 전 윤곽(raw — 타일 버퍼까지)에서 벽을 고르고, 간판 가운데가 든 타일만 단다.
     // 버퍼 테두리(타일 밖 5/256 — tippecanoe 기본 버퍼)에 잘려 생긴 변은 벽이 아니라 뺀다(버퍼보다 큰 건물은 두 타일이 다르게 고를 수 있다 — 드묾)
-    const S = this.P.signs!, r = ctx.clipped ? ctx.raw : ctx.outer, n = r.length / 2, E = this.E, mpu = this.mPerUnit, C = E * 5 / 256 - .5; let best = -1, bl = 0;
+    // 가장 긴 벽이 여럿이면(직사각형의 마주 보는 두 벽) 가운데 x · y, 그다음 작은 끝점 x · y 가 작은 쪽 — 두 타일 윤곽의 시작 꼭짓점이 달라도 같은 벽을 고른다
+    // (좌표는 타일마다 같은 만큼 옮겨질 뿐이라 크기 차례가 같다)
+    const S = this.P.signs!, r = ctx.clipped ? ctx.raw : ctx.outer, n = r.length / 2, E = this.E, mpu = this.mPerUnit, C = E * 5 / 256 - .5; let best = -1, bl = 0, bk:number[] = [];
     const onFrame = (p:number, q:number) => (p <= -C && q <= -C) || (p >= E + C && q >= E + C);
+    const before = (key:number[], than:number[]) => { for (let m = 0; m < key.length; m++) if (key[m] !== than[m]) return key[m]! < than[m]!; return false };
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, ax = r[i * 2]!, ay = r[i * 2 + 1]!, bx = r[j * 2]!, by = r[j * 2 + 1]!;
       if (onFrame(ax, bx) || onFrame(ay, by)) continue;
-      const l = Math.hypot(bx - ax, by - ay); if (l * mpu >= num(S.minWallM, 4) && l > bl) { best = i; bl = l }
+      const l = Math.hypot(bx - ax, by - ay); if (l * mpu < num(S.minWallM, 4) || l < bl) continue;
+      const key = [ax + bx, ay + by, Math.min(ax, bx), Math.min(ay, by)];
+      if (l > bl || before(key, bk)) { best = i; bl = l; bk = key }
     }
     if (best < 0) return;
     const mx = (r[best * 2]! + r[(best + 1) % n * 2]!) / 2, my = (r[best * 2 + 1]! + r[(best + 1) % n * 2 + 1]!) / 2;
