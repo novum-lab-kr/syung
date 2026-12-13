@@ -192,3 +192,24 @@ test('「여기서 출발」을 누르고 지도를 끄는 중에 앞 자리 주
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.notEqual(again.now().view.stage, 'picked', '같은 자리면 다시 묻지 않고 그 주소로 넣는다');
 });
+
+test('우클릭으로 연 고른 장소를 Esc(시트 닫기)로 닫은 뒤 지도를 끌어도 새싹이 다시 뜨지 않는다', () => {
+  const marks = [], asked = [];
+  globalThis.fetch = async url => { asked.push(String(url)); return new Promise(() => {}); };
+  // 시트 몸통은 닫아도 다음 시트까지 치우지 않는다(ui/sheet.mts closeSheet 와 같게 — 정리 함수를 부르지 않는다)
+  const journey = initJourney({
+    openSheetView: draw => { draw({}); }, closeSheet() {}, map: {getCenter: () => ({lat: 37.5, lng: 127}), getZoom: () => 15, flyTo() {}, on() {}},
+    colors: {}, myLocation: () => null, locate: async () => false, button: {addEventListener() {}},
+    showRoute() {}, clearRoute() {}, drawJourney() {}, clearJourney() {},
+    stations: [], showStation() {}, setPlaceMarker: spot => { marks.push(spot); }, pickOnMap: true,
+  });
+  journey.pickPoint(37.5, 127);
+  assert.deepEqual(journey.pointShown(), {lat: 37.5, lng: 127});
+  assert.equal(journey.back(), false, '우클릭으로 연 고른 장소의 Esc 는 시트를 닫는다');
+  journey.sheetClosed();   // closeSheet 가 부른다
+  assert.equal(journey.pointShown(), null, '닫힌 시트의 자리는 핀 따라가기가 쓰지 않는다');
+  const before = asked.length;
+  journey.movePoint(37.51, 127.01);   // 끌기가 멈춘 자리(본체 createPinFollow settle)
+  assert.equal(asked.length, before, '주소를 다시 찾지 않는다');
+  assert.equal(marks.at(-1), null, '새싹은 치운 그대로');
+});

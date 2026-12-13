@@ -381,8 +381,9 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   let held = false;
   function holdPoint(on:boolean) { held = on; }
   // 지금 시트가 지도에서 고른 자리를 보이고 있으면 그 좌표(본체 ui/map_press createPinFollow 가 지도를 손으로 움직일 때 핀을 화면에 고정한다)
+  // inSheet: 닫은 시트(Esc · 닫기 · 내려 끌기)는 몸통을 다음 시트까지 치우지 않아 mounted 가 남는다 — 닫힌 뒤 지도를 끌면 새싹이 다시 떴다(2026-12-13 사용자)
   function pointShown():{ lat:number; lng:number } | null {
-    return point && mounted && view.stage === 'picked' && view.picked === point.hit ? {lat: point.hit.lat, lng: point.hit.lng} : null;
+    return point && inSheet && mounted && view.stage === 'picked' && view.picked === point.hit ? {lat: point.hit.lat, lng: point.hit.lng} : null;
   }
   // 지도가 멈췄다: 핀 아래 새 자리로 다시 「주소 찾는 중…」 → 주소(앞 자리의 늦은 대답은 view.picked 가 달라 버린다).
   // 앞 자리에서 이미 출발 · 도착을 눌러 주소를 기다리던 중이면 그 쪽을 새 자리로 넣는다(단추는 마지막 자리로)
