@@ -238,7 +238,8 @@ export function PlaceSearch({ title, query, hits, failed, pending, notice, here,
 }
 
 // 고른 뒤 작은 시트: 역이든 장소든 같은 모양. 역은 주소 없이 노선 칩과 「곧 오는 열차」
-export function PlacePickedSheet({ hit, notice, onEnd, onArrivals }: { hit: PlaceHit; notice: string; onEnd(which: 'from' | 'to'): void; onArrivals(): void }) {
+// only: 그 단추 하나만(한쪽이 정해진 길찾기 검색에서 지도를 길게 누름 — 웹 place_search PlacePickedSheet only 와 같다 · 단추는 flex 1 이라 혼자면 한 줄을 다 채운다)
+export function PlacePickedSheet({ hit, notice, only = null, onEnd, onArrivals }: { hit: PlaceHit; notice: string; only?: 'from' | 'to' | null; onEnd(which: 'from' | 'to'): void; onArrivals(): void }) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const round = { fontFamily: theme.font.round };
@@ -252,10 +253,14 @@ export function PlacePickedSheet({ hit, notice, onEnd, onArrivals }: { hit: Plac
       ) : null}
       <View style={styles.ends}>
         {/* 웹 .ps-ends button: 출발 --shadow-edge · 도착 --shadow-edge-brand(또렷한 아래 띠) · 누르면 2px 내려가며 그림자를 없앤다 */}
-        <Pressable accessibilityRole="button" onPress={() => onEnd('from')}
-          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.control, boxShadow: theme.shadow.edge }, pressed && styles.endPressed]}><Text {...ONE_LINE} style={[styles.endText, round, { color: theme.color.ink }]}>{t('station.departHere')}</Text></Pressable>
-        <Pressable accessibilityRole="button" onPress={() => onEnd('to')}
-          style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edgeBrand }, pressed && styles.endPressed]}><Text {...ONE_LINE} style={[styles.endText, round, { color: theme.color.syungInk }]}>{t('station.arriveHere')}</Text></Pressable>
+        {only !== 'to' ? (
+          <Pressable accessibilityRole="button" onPress={() => onEnd('from')}
+            style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.control, boxShadow: theme.shadow.edge }, pressed && styles.endPressed]}><Text {...ONE_LINE} style={[styles.endText, round, { color: theme.color.ink }]}>{t('station.departHere')}</Text></Pressable>
+        ) : null}
+        {only !== 'from' ? (
+          <Pressable accessibilityRole="button" onPress={() => onEnd('to')}
+            style={({ pressed }) => [styles.endButton, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.edgeBrand }, pressed && styles.endPressed]}><Text {...ONE_LINE} style={[styles.endText, round, { color: theme.color.syungInk }]}>{t('station.arriveHere')}</Text></Pressable>
+        ) : null}
       </View>
     </View>
   );

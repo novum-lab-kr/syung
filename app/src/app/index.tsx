@@ -94,6 +94,7 @@ export default function MapScreen() {
   const [trainUpdate, setTrainUpdate] = useState<TrainUpdate | null>(null);
   const [journey, setJourney] = useState<JourneyMemory | null>(null);
   const journeyBack = useRef<(() => void) | null>(null);   // 길찾기 시트의 한 단계 뒤로(모서리 ‹ · ✕ 와 같다) — 시트가 걸어 둔다
+  const journeyPress = useRef<((at: MapPoint) => boolean) | null>(null);   // 길찾기 시트가 지도 길게 누름을 먼저 받기(한쪽이 정해진 검색 — sheets/journeyPress) — 시트가 걸어 둔다
   const [sheetHeight, setSheetHeight] = useState(0);
   // 오늘 문화행사: 지도 핀은 웹 지도가 그리고, 단추 · 분류 칩 · 목록 · 행사 창은 앱이 그린다(자료는 서버에서 따로 받는다)
   const [eventsLoad, setEventsLoad] = useState<EventsLoad>({ kind: 'idle' });
@@ -233,7 +234,14 @@ export default function MapScreen() {
       }
       case 'view': setMapView({ lat: message.lat, lng: message.lng }); centerWait.current?.({ lat: message.lat, lng: message.lng }); break;
       // 타는 중(롤코 · 타고 가기)에는 웹이 보내지 않지만 앱도 한 번 더 막는다
-      case 'mapLongPress': if (!lastRideCard.current) setSelected({ kind: 'mapPoint', at: { lat: message.lat, lng: message.lng } }); break;
+      // 길찾기 시트가 떠 있으면 먼저 묻는다: 한쪽이 정해진 검색이면 시트 안에서 반대쪽만 고른다(시트를 바꾸면 정한 출발 · 도착이 사라졌다 — 2026-12-13 사용자 · 웹 #352 와 같게)
+      case 'mapLongPress': {
+        if (lastRideCard.current) break;
+        const at = { lat: message.lat, lng: message.lng };
+        if (selectedNow.current?.kind === 'journey' && journeyPress.current?.(at)) break;
+        setSelected({ kind: 'mapPoint', at });
+        break;
+      }
       case 'busUpdate': setSelected((current) => (current?.kind === 'bus' ? { ...current, view: message.view, selection: message.selection } : current)); break;
       case 'busClosed':
         if (selectedNow.current?.kind === 'bus') mapClosedBus.current = true;
@@ -528,7 +536,7 @@ export default function MapScreen() {
           <JourneySheet colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})}
             memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }}
             onPlace={(hit) => focusPlace(hit.lat, hit.lng)} onMarker={placeMarker} onCenterPin={centerPin} askCenter={askCenter} showRoute={showRoute} clearRoute={clearRoute} onClose={closeJourney}
-            onRide={(to, from, sharedFrom) => { setSelected(null); beginRide(to, from, sharedFrom); }} onTicket={openTicketFrom} backKeyRef={journeyBack} />
+            onRide={(to, from, sharedFrom) => { setSelected(null); beginRide(to, from, sharedFrom); }} onTicket={openTicketFrom} backKeyRef={journeyBack} pressRef={journeyPress} />
         ) : null}
         </SheetHeightContext.Provider>
         {eventModal ? <EventModal view={eventModal} onRoute={() => eventRoute(eventModal)} onClose={() => setEventModal(null)} /> : null}
