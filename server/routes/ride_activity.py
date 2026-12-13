@@ -8,6 +8,7 @@ PUT    /api/ride/activity        {activityId, pushToken, to, plan:{legs, arrives
                                   hold: 이 자리를 3분 붙든다 — 서버가 시각 · 실시간으로 옮기지 않는다(bool · 없으면 false ·
                                         보내는 쪽이 1분마다 같은 자리를 다시 보낸다 · services/ride_activity.py HOLD_FOR)
                                   같은 activityId 로 다시 보내면 바로잡기(앱이 앞에 왔을 때 — 앱 값이 맞다)
+                                  Android 는 바로잡기에 머리말 X-Ride-Key 가 맞아야 한다(아니면 409 conflict) · 자리가 차면 429 limit
 GET    /api/ride/activity/<id>   머리말 X-Ride-Key: <readKey> → 200 {state: content-state 와 같은 모양, expiresAt} — 앱이 타는 동안 묻는다
                                   (Android 알람 · iOS 도 됨). 없음 · 시간 끝 · 도착 뒤 5분 지남 · 열쇠 틀림은 모두 404 not_found. 도착하면 5분 동안 step "done"
 DELETE /api/ride/activity/<id>   앱이 스스로 끝냈다 → 204(없어도 204). Android 맡기기는 머리말 X-Ride-Key 가 맞아야 지운다(틀려도 204)

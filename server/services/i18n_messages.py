@@ -11,6 +11,7 @@ MESSAGES: dict[str, dict[str, str]] = {   # 오류 글
     'Apple 로그인을 확인하지 못했어요. 다시 로그인해 주세요': {"en": "Couldn't verify your Apple sign-in. Please sign in again", "ja": 'Appleログインを確認できませんでした。もう一度ログインしてください', "zh-Hans": '无法验证Apple登录，请重新登录', "zh-Hant": '無法驗證Apple登入，請重新登入'},
     'JPEG 사진을 읽을 수 없어요': {"en": "Couldn't read the JPEG photo", "ja": 'JPEG写真を読み込めません', "zh-Hans": '无法读取JPEG照片', "zh-Hant": '無法讀取JPEG照片'},
     '맡긴 길이 없어요': {"en": 'No ride found', "ja": '登録されたルートがありません', "zh-Hans": '没有找到登记的路线', "zh-Hant": '沒有找到登記的路線'},
+    '이미 맡긴 길이에요': {"en": 'This ride is already registered', "ja": 'このルートはすでに登録されています', "zh-Hans": '这条路线已经登记', "zh-Hant": '這條路線已經登記'},
     'Live Activity 푸시가 꺼져 있어요': {"en": 'Live Activity push is turned off', "ja": 'ライブアクティビティのプッシュはオフです', "zh-Hans": '实时活动推送已关闭', "zh-Hant": '實時活動推送已關閉'},
     'WebP · JPEG 사진만 올릴 수 있어요': {"en": 'Only WebP or JPEG photos can be uploaded', "ja": 'アップロードできるのはWebP・JPEG写真のみです', "zh-Hans": '只能上传WebP或JPEG照片', "zh-Hant": '只能上傳WebP或JPEG照片'},
     'WebP · JPEG 사진이나 캐릭터만 받아요': {"en": 'Only a WebP or JPEG photo, or a character, is accepted', "ja": 'WebP・JPEG写真またはキャラクターのみ受け付けます', "zh-Hans": '仅接受WebP或JPEG照片或角色', "zh-Hant": '僅接受WebP或JPEG照片或角色'},

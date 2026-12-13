@@ -21,6 +21,8 @@
   같은 activityId 로 바로잡아도 열쇠는 그대로. Android activityId 는 앱이 만든 UUID(32자 이상)만 받는다.
   Android 는 로그인 없이 자리를 붙들지 못하게 ANDROID_IDLE(10분) 동안 맡기기 · 묻기가 없으면 버리고(앱은 404 를 보고 다시 맡긴다),
   지우기(DELETE)도 열쇠가 맞아야 한다(2026-12-13 보안 검토 — iOS 는 옛 앱 그대로 열쇠 없이).
+  이미 있는 Android 길은 열쇠 없이 · 틀린 열쇠로 다시 맡기면 409 conflict(갈아 끼우지 못한다) · 도착한 길은 늦은 바로잡기로 되살리지 않는다.
+  Android 자리는 동시 ANDROID_MAX(공용 300 중 절반) · 주소 하나 ANDROID_PER_CLIENT 까지(PR #344 리뷰 · 보안 검토).
 - 폰 따르기(2026-12-08 사용자 「폰이 살아 있으면 폰 따르기」): 맡기기 본문에 hold:true 가 있으면 그때부터 HOLD_FOR 동안
   서버는 구간 · 단계를 스스로 옮기지 않는다(폰이 걷는 중이라 하면 계획 시각이 지나도 걷는 중). 보내는 쪽은 약 1분마다 지금 자리를
   같은 모양으로 다시 보낸다. 알림이 끊기면(앱이 뒤로 가 멈춤 · 화면 꺼짐) HOLD_FOR 뒤 지금처럼 시각 · 실시간으로 넘긴다.
@@ -72,6 +74,8 @@ DISMISS_AFTER = 5 * 60      # 도착 뒤 잠금 화면에 남기는 시간
 ANDROID_IDLE = 10 * 60      # Android 맡기기를 이만큼 묻지 않으면(GET · PUT) 버린다 — 로그인 없이 받으니 자리를 6시간 붙들지 못하게.
                             # 앱은 20초마다 묻는다 · 지하에서 잠금 중 깨어남이 끊겨도 버틸 만큼 넉넉히(버려도 앱이 404 를 보고 다시 맡긴다)
 NEW_PER_MINUTE = 60         # 새로 맡기기 상한(전체 · 1분) — 로그인 없이 받으니 가짜 토큰으로 APNs 를 두드리지 못하게
+ANDROID_MAX = MAX_ACTIVITIES // 2   # Android 몫 동시 상한 — 기기 증명(푸시 토큰) 없이 받으니 묻기만 해서 공용 자리를 다 붙들지 못하게
+ANDROID_PER_CLIENT = 10     # 주소 하나가 동시에 붙드는 Android 자리(2026-12-13 보안 검토 p2en)
 NEW_PER_CLIENT = 10         # 새로 맡기기 상한(요청한 쪽 주소 하나 · 10분). 바로잡기(같은 activityId)는 세지 않는다
 CLIENT_WINDOW = 600
 HOLD_FOR = 180             # hold:true 알림 하나가 단계를 붙드는 시간 — 1분마다 오니 두 번까지 놓쳐도 붙든다(LOST_AFTER 와 같은 3분)
@@ -194,6 +198,7 @@ class Activity:
     state: dict[str, Any] | None = None   # 마지막 차례에 셈한 content-state(알람 칸 포함) — GET 이 돌려준다
     finished_at: float = 0.0    # 도착(step done)을 마친 때 — 이때부터 DISMISS_AFTER 동안 GET 에만 남긴다
     read_at: float = 0.0        # 앱이 마지막으로 맡기거나 물은 때(Android 는 ANDROID_IDLE 지나면 버린다)
+    client: str = ""            # 처음 맡긴 쪽 주소(Android 주소별 동시 상한 · 찍지 않는다)
     failures: int = 0
 
 
@@ -312,16 +317,18 @@ def parse_ride(row: Row, now: float) -> RideRequest:
     return RideRequest(to_name, legs, arrival, leg_index, cast("str", step), _train_number(row.get("trainNo")), hold)
 
 
-def keep_display(activity: Activity, old: Activity) -> None:
+def keep_display(activity: Activity, old: Activity) -> bool:
     """같은 길 · 같은 자리를 다시 알렸으면(폰 따르기 · 1분마다) 실시간으로 고친 이번 역 · 다음 역을 이어 받는다 —
-    다음 차례까지 탄 역으로 되돌아가 보이지 않게."""
+    다음 차례까지 탄 역으로 되돌아가 보이지 않게. 이어 받았으면 True."""
     if (activity.leg, activity.step, activity.train) != (old.leg, old.step, old.train) or activity.leg >= len(old.legs):
-        return
+        return False
     # 구간 시각은 맡긴 때마다 달라진다(첫 걷기는 맡긴 때부터) — 같은 구간인지는 탈 것 · 역으로만 본다
     new_leg, old_leg = activity.legs[activity.leg], old.legs[activity.leg]
     if (new_leg.kind, new_leg.line, new_leg.origin, new_leg.to, new_leg.stations) == (old_leg.kind, old_leg.line, old_leg.origin, old_leg.to, old_leg.stations):
         activity.now_at, activity.next_at, activity.live, activity.tracked = old.now_at, old.next_at, old.live, old.tracked
         activity.seen_at = old.seen_at
+        return True
+    return False
 
 
 def _train_number(value: object) -> str | None:
@@ -496,28 +503,43 @@ class RideActivityService:
             raise RideActivityError(400, "bad_request", "platform 이 맞지 않아요")
         with self._lock:
             old = self._activities.get(activity_id)
+            if old and (now >= old.expires_at or (old.finished_at and now - old.finished_at >= DISMISS_AFTER)):
+                old = None   # 끝난 길(차례가 아직 안 치웠다) — 새로 맡긴다(앱은 404 뒤 열쇠 없이 다시 맡긴다)
+            # 같은 주인(열쇠가 맞거나 · iOS 면 같은 pushToken)인가 — id 만 아는 남이 옛 열쇠 · 길을 가져가지 못하게
+            owner = old is not None and ((bool(old.token) and hmac.compare_digest(old.token, token.lower()))
+                                         or hmac.compare_digest(old.read_key.encode(), read_key.encode()))
+            if old and not owner and not old.token:
+                # Android 는 열쇠가 곧 주인 — 열쇠 없이 · 틀린 열쇠로 갈아 끼우지 못한다(iOS 는 푸시 토큰이 바뀌면 옛 앱이 열쇠 없이
+                # 다시 맡기므로 지금처럼 받는다 · PR #344 리뷰)
+                raise RideActivityError(409, "conflict", "이미 맡긴 길이에요")
+            if old and old.finished_at:
+                # 도착한 길(DISMISS_AFTER 동안 묻기에만 남김)은 늦게 온 바로잡기로 되살리지 않는다
+                return {"ok": True, "expiresAt": round(old.expires_at), "readKey": old.read_key if owner else ""}
             if old is None:
-                self._admit(now, client)
+                self._admit(now, client, android)
             created = old.created_at if old else now
             activity = ride.activity(activity_id, token.lower(), created, min(created + LIFE_MAX, ride.arrival + LIFE_AFTER_ARRIVAL), now)
             activity.sent, activity.alerts, activity.lang = (old.sent if old else None), alerts, lang
             activity.alert_before, activity.alert_stops, activity.platform = cast("int", before), cast("str", stops), cast("str", platform)
-            # 같은 주인(열쇠가 맞거나 · iOS 면 같은 pushToken)일 때만 열쇠 · 카드를 이어받는다 — id 만 아는 남이 옛 열쇠를 받아 가지 못하게
-            owner = old is not None and ((bool(old.token) and hmac.compare_digest(old.token, activity.token))
-                                         or hmac.compare_digest(old.read_key.encode(), read_key.encode()))
             if old:
                 activity.alerted = old.alerted   # 바로잡아도 같은 역을 두 번 깨우지 않는다
             if old and owner:
-                keep_display(activity, old)
-                activity.alarm, activity.state = old.alarm, old.state
+                activity.alarm = old.alarm
+                if keep_display(activity, old):
+                    activity.state = old.state   # 같은 자리면 셈한 카드 그대로 — 구간 · 단계가 바뀌면 묻기가 새 단계로 셈한다
             activity.read_key = old.read_key if old and owner else secrets.token_urlsafe(24)
-            activity.read_at = now
+            activity.read_at, activity.client = now, (old.client if old else client)
             self._activities[activity_id] = activity
         self.wake.set()
         return {"ok": True, "expiresAt": round(activity.expires_at), "readKey": activity.read_key}
 
-    def _admit(self, now: float, client: str) -> None:
-        """새로 맡기기 한도(잠근 채 부른다): 동시 MAX_ACTIVITIES · 1분 NEW_PER_MINUTE · 주소 하나 10분 NEW_PER_CLIENT."""
+    def _admit(self, now: float, client: str, android: bool = False) -> None:
+        """새로 맡기기 한도(잠근 채 부른다): 동시 MAX_ACTIVITIES · 1분 NEW_PER_MINUTE · 주소 하나 10분 NEW_PER_CLIENT.
+        Android 는 더해 동시 ANDROID_MAX · 주소 하나 동시 ANDROID_PER_CLIENT(iOS 자리를 남겨 둔다)."""
+        if android:
+            phones = [activity.client for activity in self._activities.values() if not activity.token]
+            if len(phones) >= ANDROID_MAX or phones.count(client) >= ANDROID_PER_CLIENT:
+                raise RideActivityError(429, "limit", "지금은 더 받을 수 없어요")
         while self._recent and now - self._recent[0][0] >= CLIENT_WINDOW:
             self._recent.popleft()
         if (len(self._activities) >= MAX_ACTIVITIES or sum(1 for when, _ in self._recent if now - when < 60) >= NEW_PER_MINUTE

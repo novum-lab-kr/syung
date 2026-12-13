@@ -517,11 +517,62 @@ class AndroidTest(unittest.TestCase):
         key = box.service.register(android_body(leg=1, step="ride", trainNo="2233"))["readKey"]
         self.assertEqual(box.service.register(android_body(leg=1, step="ride", trainNo="2233"), "", key)["readKey"], key)   # 열쇠를 보이면 같은 열쇠
         box.service._activities[UUID].alerted.add((1, 222))   # pyright: ignore[reportPrivateUsage]
-        stolen = box.service.register(android_body(leg=1, step="ride", trainNo="2233"))["readKey"]   # id 만 아는 남(열쇠 없음)
-        self.assertNotEqual(stolen, key)   # 옛 열쇠를 돌려주지 않는다
-        with self.assertRaises(rides.RideActivityError):
-            box.service.state(UUID, key)   # 옛 열쇠는 이제 못 쓴다(새 주인이 덮었다)
-        self.assertIn((1, 222), box.service._activities[UUID].alerted)   # pyright: ignore[reportPrivateUsage] — 울린 역은 그대로
+        for stranger in ("", key[:-1]):   # id 만 아는 남(열쇠 없음 · 틀림)은 갈아 끼우지 못한다(PR #344 리뷰 ①)
+            with self.subTest(stranger=stranger), self.assertRaises(rides.RideActivityError) as raised:
+                box.service.register(android_body(leg=2, step="walk", alertBefore=3), "", stranger)
+            self.assertEqual((raised.exception.status, raised.exception.code), (409, "conflict"))
+        kept = box.service._activities[UUID]   # pyright: ignore[reportPrivateUsage]
+        self.assertEqual((kept.leg, kept.alert_before, kept.read_key), (1, 1, key))   # 주인의 길 · 열쇠 그대로
+        self.assertIn((1, 222), kept.alerted)
+        self.assertEqual(box.service.state(UUID, key)["state"]["step"], "ride")
+        box.now += rides.LIFE_MAX   # 시간이 끝난 길은 새로 맡길 수 있다(앱이 404 뒤 열쇠 없이 다시 맡긴다)
+        self.assertNotEqual(box.service.register(android_body(leg=1, step="ride", trainNo="2233"))["readKey"], key)
+
+    def test_android_seat_limits(self):
+        box = Harness()
+        ids = iter(f"{number:032d}" for number in range(1000))
+        def android(client: str) -> dict[str, Any]:
+            return box.service.register({**android_body(), "activityId": next(ids)}, client)
+        for _ in range(rides.ANDROID_PER_CLIENT):
+            android("10.0.0.1")
+            box.now += 61   # 10분 한도(NEW_PER_CLIENT)가 아니라 동시 자리 상한을 본다
+            box.service._recent.clear()   # pyright: ignore[reportPrivateUsage]
+        with self.assertRaises(rides.RideActivityError) as raised:   # 주소 하나가 붙드는 Android 자리(보안 검토 p2en)
+            android("10.0.0.1")
+        self.assertEqual(raised.exception.status, 429)
+        for index in range(rides.ANDROID_MAX - rides.ANDROID_PER_CLIENT):
+            android(f"10.1.{index // 200}.{index % 200}")
+            box.service._recent.clear()   # pyright: ignore[reportPrivateUsage]
+        with self.assertRaises(rides.RideActivityError):   # Android 몫이 찼다
+            android("10.9.9.9")
+        box.service.register(body(), "10.9.9.9")   # iOS 자리는 남아 있다
+        self.assertEqual(box.service.count(), rides.ANDROID_MAX + 1)
+
+    def test_correction_to_other_step_drops_cached_state(self):
+        box = Harness()
+        key = box.service.register(android_body(leg=1, step="ride", trainNo="2233"))["readKey"]
+        box.view.rows = [train("2233", "역삼", "출발")]
+        box.service.tick()
+        self.assertEqual(box.service.state(UUID, key)["state"]["next"], "강남")
+        box.service.register(android_body(leg=2, step="walk"), "", key)   # 앱이 앞에 와 바로잡음 — 다음 차례 전에 물어도 새 단계(리뷰 ②)
+        state = box.service.state(UUID, key)["state"]
+        self.assertEqual((state["step"], state["leg"], state["next"]), ("walk", 2, None))
+        box.service.register(android_body(leg=2, step="walk"), "", key)   # 같은 자리를 다시 알리면 셈한 카드 그대로
+        self.assertEqual(box.service.state(UUID, key)["state"]["step"], "walk")
+
+    def test_late_put_after_done_keeps_finished(self):
+        box = Harness()
+        key = box.service.register(android_body(leg=2, step="walk"))["readKey"]
+        box.at(8, 30)
+        box.service.state(UUID, key)
+        box.service.tick()
+        self.assertEqual(box.service.state(UUID, key)["state"]["step"], "done")
+        answer = box.service.register(android_body(leg=1, step="ride", trainNo="2233"), "", key)   # 도착 뒤 늦게 온 바로잡기(리뷰 ③)
+        self.assertEqual(answer["readKey"], key)
+        self.assertEqual(box.service.state(UUID, key)["state"]["step"], "done")   # 도착 그대로 · 다시 타는 중으로 돌아가지 않는다
+        box.now += rides.DISMISS_AFTER
+        box.service.tick()
+        self.assertEqual(box.service.count(), 0)   # 5분 뒤 지금처럼 버린다
 
     def test_read_key_guards_and_keeps_on_correction(self):
         box = Harness()
