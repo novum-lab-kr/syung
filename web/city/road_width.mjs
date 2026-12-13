@@ -127,7 +127,9 @@ function measureLines(index, lines) {
 		].map((u) => nearestSide(lines[i].pts, u, partners)).filter((x) => !!x).sort((x, y) => x[0] - y[0]);
 		const mid = near[near.length >> 1];
 		if (!mid) continue;
-		const [dist, side] = mid, push = Math.max(-m.width / 2, Math.min(m.width / 2, m.width / 2 - dist / 2));
+		const [dist, side] = mid;
+		if (dist > 2 * m.width && dist <= index.areas[m.area].w) m.width = dist / 2;
+		const push = Math.max(-m.width / 2, Math.min(m.width / 2, m.width / 2 - dist / 2));
 		m.off = -side * push;
 		m.outer = -side;
 	}

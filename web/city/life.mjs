@@ -1687,7 +1687,8 @@ var CityLife = class {
 				const d = back + XW.cornerSetbackM + XW.depthM / 2;
 				if (o.e.len < d + XW.depthM) continue;
 				const hd = RoadGraph.heading(o);
-				cross.push(node.x + Math.cos(hd) * d, node.y + Math.sin(hd) * d, hd, o.e.width);
+				const sh = (o.e.shift || 0) * (o.end === 0 ? 1 : -1);
+				cross.push(node.x + Math.cos(hd) * d - Math.sin(hd) * sh, node.y + Math.sin(hd) * d + Math.cos(hd) * sh, hd, o.e.width);
 			}
 		}
 		for (const e of edges) {

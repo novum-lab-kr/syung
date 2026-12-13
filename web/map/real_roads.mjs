@@ -271,7 +271,17 @@ function passageRuns(roads, buildings, scale = 1) {
 	});
 }
 var PASSAGE_STEP = 4;
-function passagePoints(base, bld) {
+var PASSAGE_LIFT_PLACES = [{
+	name: "낙원상가",
+	west: 126.9874,
+	south: 37.5719,
+	east: 126.9887,
+	north: 37.5737
+}];
+function passagePoints(base, bld, tile) {
+	const n = 2 ** tile.z, lngAt = (tx) => tx / n * 360 - 180, latAt = (ty) => Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / n))) * 180 / Math.PI;
+	const places = PASSAGE_LIFT_PLACES.filter((place) => lngAt(tile.x + 1) > place.west && lngAt(tile.x) < place.east && latAt(tile.y) > place.south && latAt(tile.y + 1) < place.north);
+	if (!places.length) return null;
 	const lines = readLines(base, "transportation"), polys = readPolygons(bld, "building");
 	if (!lines.feats.length || !polys.polys.length) return null;
 	const k = polys.extent / lines.extent, unit = 4096 / polys.extent, feats = lines.feats.map((f) => ({
@@ -279,8 +289,12 @@ function passagePoints(base, bld) {
 		lines: f.lines.map((line) => line.map(([x, y]) => [x * k, y * k]))
 	}));
 	const out = [];
+	const inPlace = (x, y) => {
+		const lng = lngAt(tile.x + x / 4096), lat = latAt(tile.y + y / 4096);
+		return places.some((place) => lng >= place.west && lng <= place.east && lat >= place.south && lat <= place.north);
+	};
 	for (const run of passageRuns(feats, polys.polys, unit)) if (run.props.class !== "service") eachPoint(run.pts, PASSAGE_STEP, (x, y) => {
-		out.push(x / unit, y / unit);
+		if (inPlace(x, y)) out.push(x / unit, y / unit);
 	});
 	return out.length ? new Float32Array(out) : null;
 }
@@ -437,4 +451,4 @@ function addRoadSource(map, maplibre) {
 	};
 	map.addSource(ROAD_SOURCE, spec);
 }
-export { ROAD_ATTRIBUTION, ROAD_CLASSES, ROAD_SOURCE, addRoadSource, buildRoadTile, encodeLayer, lineRuns, loadRoadTile, passagePoints, passageRuns, readLines, readPolygons, readRoadTile };
+export { PASSAGE_LIFT_PLACES, ROAD_ATTRIBUTION, ROAD_CLASSES, ROAD_SOURCE, addRoadSource, buildRoadTile, encodeLayer, lineRuns, loadRoadTile, passagePoints, passageRuns, readLines, readPolygons, readRoadTile };

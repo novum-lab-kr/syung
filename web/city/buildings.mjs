@@ -981,7 +981,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-CWZw92NB.js", import.meta.url).href,
+					new URL("../assets/worker-m5hwmidX.js", import.meta.url).href,
 					"" + import.meta.url
 				), { type: "module" });
 				w.busy = null;
@@ -1089,7 +1089,7 @@ var CityBuildings = class {
 					extent: blayers.building?.extent || 4096,
 					buildings: blayers.building || null,
 					landuse: layers.landuse || null,
-					passages: this.P.pack?.passageLift && fi?.rawTileData && bfi?.rawTileData ? passagePoints(new Uint8Array(fi.rawTileData), new Uint8Array(bfi.rawTileData)) : null
+					passages: this.P.pack?.passageLift && fi?.rawTileData && bfi?.rawTileData ? passagePoints(new Uint8Array(fi.rawTileData), new Uint8Array(bfi.rawTileData), e) : null
 				}, this.P, {
 					phone: this.phone,
 					classify: this.opts.classify,

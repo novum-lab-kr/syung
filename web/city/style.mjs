@@ -149,12 +149,28 @@ var realCarriage = (z) => [
 		MPP(z)
 	]
 ];
+var REAL_STOPS = [
+	14,
+	15,
+	16,
+	17,
+	18,
+	19,
+	20
+];
+var REAL_LANE_STOPS = [
+	16,
+	17,
+	18,
+	19,
+	20
+];
 var realRoadWidth = (pack) => zoomCurve((z) => [
 	"case",
 	["has", "cw"],
 	realCarriage(z),
 	roadPx(pack, z)
-]);
+], REAL_STOPS);
 var realCaseWidth = (pack) => zoomCurve((z) => [
 	"case",
 	["has", "cw"],
@@ -181,7 +197,7 @@ var realCaseWidth = (pack) => zoomCurve((z) => [
 		]
 	],
 	casePx(pack, z)
-]);
+], REAL_STOPS);
 var realOffset = (prop) => zoomCurve((z) => [
 	"/",
 	[
@@ -190,7 +206,7 @@ var realOffset = (prop) => zoomCurve((z) => [
 		0
 	],
 	MPP(z)
-]);
+], REAL_STOPS);
 var onewayLanes = (w) => w < 7 ? 1 : Math.max(2, 2 * Math.round(w / 6.6));
 var notTunnel = [
 	"!=",
@@ -441,7 +457,7 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 			"line-color-transition": tr
 		}
 	});
-	const laneK = (k, sign) => {
+	const laneK = (k, sign, stops) => {
 		const two = R.lane.classes.filter((c) => lanesPerDir(pack, c) > k), one = R.lane.classes.filter((c) => onewayLanes(roadSpec(pack, c).widthM * ONEWAY_K) / 2 > k);
 		const byClass = (classes, fn) => classes.length ? [
 			"match",
@@ -502,11 +518,7 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 				"line-opacity": R.lane.opacity[theme],
 				"line-width": laneWidthPx,
 				"line-dasharray": laneDash(pack),
-				"line-offset": zoomCurve(offset, [
-					16,
-					17,
-					18
-				]),
+				"line-offset": zoomCurve(offset, stops),
 				"line-color-transition": tr
 			}
 		});
@@ -549,11 +561,11 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 		fill(["primary"]),
 		fill(["motorway", "trunk"])
 	];
-	const lanes = [
-		laneK(1, 1),
-		laneK(1, -1),
-		laneK(2, 1),
-		laneK(2, -1),
+	const gradeLanes = (stops) => [
+		laneK(1, 1, stops),
+		laneK(1, -1, stops),
+		laneK(2, 1, stops),
+		laneK(2, -1, stops),
 		L("city-lane-center", UNDER, {
 			type: "line",
 			"source-layer": "transportation",
@@ -595,7 +607,11 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 				"line-color-transition": tr
 			}
 		})
-	];
+	], lanes = gradeLanes([
+		16,
+		17,
+		18
+	]);
 	const realLayer = ({ before, layer }, width, more) => ({
 		before,
 		layer: {
@@ -678,7 +694,7 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 		"line-dasharray": laneDash(pack)
 	};
 	const realLanes = [
-		...lanes.map((x) => realLayer(x, void 0, [["!", ["has", "cw"]]])),
+		...gradeLanes(REAL_LANE_STOPS).map((x) => realLayer(x, void 0, [["!", ["has", "cw"]]])),
 		...REAL_LANE_K.flatMap((k) => [1, -1].map((sign) => measuredLane(`city-real-lane-w${k}${sign > 0 ? "p" : "n"}`, [[
 			">",
 			[
@@ -710,11 +726,7 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 					]
 				],
 				MPP(z)
-			], [
-				16,
-				17,
-				18
-			])
+			], REAL_LANE_STOPS)
 		}))),
 		measuredLane("city-real-lane-wcenter", [["!", ["has", "oneway"]]], {
 			"line-color": t(R.centerLine.colors[theme]),
@@ -743,11 +755,7 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 					0
 				],
 				MPP(z)
-			], [
-				16,
-				17,
-				18
-			])
+			], REAL_LANE_STOPS)
 		})
 	];
 	return [
@@ -1025,4 +1033,4 @@ function cityPalette(theme = "light", { pack = SEOUL_CITY_STYLE, tone: mode = "s
 		cityMode: mode
 	};
 }
-export { CITY_LAYER_IDS, CLASS_ROAD_IDS, MPP, NIGHT_GROUND_IDS, ONEWAY_K, RAMP_K, REAL_ROAD_IDS, addCityLayers, applyCityStyle, applyGroundTexture, cityLayers, cityPalette, dirtPattern, groundHex, hexRgb, mixHex, rgbHex, tone, toneRGB };
+export { CITY_LAYER_IDS, CLASS_ROAD_IDS, MPP, NIGHT_GROUND_IDS, ONEWAY_K, RAMP_K, REAL_LANE_STOPS, REAL_ROAD_IDS, REAL_STOPS, addCityLayers, applyCityStyle, applyGroundTexture, cityLayers, cityPalette, dirtPattern, groundHex, hexRgb, mixHex, rgbHex, tone, toneRGB };
