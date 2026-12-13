@@ -21,9 +21,12 @@ export interface AvatarRenderOptions { look?:string | null; world:readonly numbe
 export type AvatarOutlineOptions = Pick<AvatarRenderOptions, 'look' | 'world' | 'yaw' | 'scale' | 'unit' | 'dark'>
 export interface MarkerRenderOptions { world:readonly number[]; origin:readonly number[]; zoom:number; bearing:number; pitch:number; dark?:boolean }
 export const AVATAR_MINZOOM = 15;   // 이 줌부터 캐릭터, 아래는 지금처럼 노란 점(map/layers.mjs 의 me 층 maxzoom)
-// 키(px): 줌 15 에서 40 px → 18 에서 69 px, 18 부터는 줌 하나에 1.5배(19 104 px · 20 155 px).
+// 키(px): 줌 15 에서 28 px → 16 33 px · 18 48 px, 18 부터는 줌 하나에 1.5배(19 72 px · 20 108 px).
 // 화면 크기를 붙잡아 두면 확대할수록 지도에 비해 작아 보였고(행님 2026-10-22: 18 부터는 줄이지 말자), 지도와 같이 2배씩은 너무 컸다(행님: 쫌만 줄이자)
-export function avatarScale(zoom:number) { const d = Math.max(0, Math.min(3, zoom - 15)); return (40 + d * 6 + d * d * 1.2) * 1.5 ** Math.max(0, zoom - 18) }
+// 0.7배: 옛 키(줌 15 40 px · 16 47 px)는 가게 아이콘 · 출구 번호 옆에서 너무 컸다(2026-12-13 사용자 「내위치 새싹이도 사이즈좀 줄여줘」).
+// 줌 15 의 28 px 는 바로 아래 줌의 노란 점(흰 테 지름 28 px — map/layers me-ring)과 같아 점 → 캐릭터로 바뀔 때 크기가 튀지 않는다
+const AVATAR_SIZE = .7;
+export function avatarScale(zoom:number) { const d = Math.max(0, Math.min(3, zoom - 15)); return AVATAR_SIZE * (40 + d * 6 + d * d * 1.2) * 1.5 ** Math.max(0, zoom - 18) }
 
 // 모양 등록: {build({box, quad}), rig: {hip, shoulder}, name}. 좌표는 x = 앞(얼굴), y = 왼쪽, z = 위, 발바닥 0 · 키 1.
 // part: 'body'(머리 포함, 안 움직임) · 'legL' · 'legR'(z = rig.hip 을 축으로 흔듦) · 'armL' · 'armR'(z = rig.shoulder 축, 다리와 반대).
@@ -35,7 +38,7 @@ export function avatarLooks() { return [...LOOKS.keys()] }
 const PARTS:Record<string, number> = { body: 0, legL: 1, legR: 2, armL: 3, armR: 4 };
 const HEAD_PART = 6;   // 몸통 윗면 위쪽의 몸(사람형 모양의 머리): 목을 축으로 고개를 든다(u_nod — 내 위치 캐릭터는 0)
 const NECK = .43;
-// 고른 곳의 슝 마커: 내 위치 캐릭터와 같은 키(줌 15 이하 40 px · 16 47 px · 18 69 px), 올려다보는 각의 이만큼 고개를 든다(정면으로 다 들면 얼굴이 하늘을 향한다)
+// 고른 곳 · 검색한 곳의 슝 마커: 내 위치 캐릭터와 같은 키(위 avatarScale — 줌 15 이하 28 px · 16 33 px · 18 48 px · 같이 줄이고 늘린다 2026-12-13 사용자 「위치 검색 새싹이도 사이즈 동일하게」), 올려다보는 각의 이만큼 고개를 든다(정면으로 다 들면 얼굴이 하늘을 향한다)
 // 1.5배(줌 16 71 px)는 출발 · 도착 점(지름 22 px — ui/journey.mts)과 내 위치 캐릭터 옆에서 너무 컸다(2026-12-13 사용자 「사이즈가 너무 커」)
 export const MARKER_SIZE = 1;
 const MARKER_LOOK = 'sprout', NOD_RATE = .6;
