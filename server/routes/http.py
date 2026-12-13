@@ -1,6 +1,6 @@
 """통합 서버(:3113)의 HTTP 처리: 주소 → 담당 route, 응답 쓰기(옛 subway_live_proxy.Handler 와 같은 머리말 · 직렬화).
 
-GET  /live · /health · /api/health · /api/buildings/{z}/{x}/{y}.pbf(건물 벡터 타일 · routes/buildings.py) · /route · /place · /api/place/reverse · /api/weather · /api/course · /api/course/events · /api/crowd · /auth · /bus/live · /api/bus/live · /admin/debug/recent · /admin/debug/bus-route
+GET  /live · /health · /api/health · /api/buildings/{z}/{x}/{y}.pbf(건물 벡터 타일 · routes/buildings.py) · /api/roads/{z}/{x}/{y}.pbf(도로 면 벡터 타일 · routes/roads.py) · /route · /place · /api/place/reverse · /api/weather · /api/course · /api/course/events · /api/crowd · /auth · /bus/live · /api/bus/live · /admin/debug/recent · /admin/debug/bus-route
 POST /login · /logout · /admin/debug/ride · /admin/debug/shot
 OPTIONS PUBLIC_GET(앱 지도 웹뷰의 CORS 사전 요청 — 204, CORS 머리는 Caddy)
 관리(routes/admin.py): GET /admin/status · /admin/members[/stats|/<번호>|/<번호>/avatar(사진)],
@@ -33,6 +33,7 @@ from server.routes import weather as weather_routes
 from server.routes import owner as owner_routes
 from server.routes import ride_activity as ride_routes
 from server.routes import ride_share as share_routes
+from server.routes import roads as road_routes
 from server.routes.errors import api_error
 from server.routes.response import Response
 from server.services.debug import MAX_SHOT_BYTES
@@ -91,8 +92,8 @@ GET_JSON: dict[str, Callable[[Services, Query], tuple[dict[str, Any], int]]] = {
 # 로그인 없이 읽는 주소 중 앱 지도 웹뷰(다른 출처)가 부르는 것 — Caddy 가 /api/live · /api/route · /api/place 를 /live · /route · /place 로 바꿔 넘긴다.
 # 사전 요청(OPTIONS)에 204 만 답한다(do_OPTIONS). 허용 출처 · CORS 머리는 Caddy 한 곳(server/Caddyfile.example @app_cors)
 PUBLIC_GET = ("/live", "/route", "/place", "/api/weather", "/api/course", "/api/course/events", "/api/crowd", "/bus/live", "/api/bus/live")
-# 앞부분이 같은 공개 GET(끝에 번호가 붙는 주소 — Caddy 는 "/api/buildings/*" 로 넘긴다)
-PUBLIC_GET_PREFIX = (building_routes.PREFIX,)
+# 앞부분이 같은 공개 GET(끝에 번호가 붙는 주소 — Caddy 는 "/api/buildings/*" · "/api/roads/*" 로 넘긴다)
+PUBLIC_GET_PREFIX = (building_routes.PREFIX, road_routes.PREFIX)
 
 # 관리 주소(주인 쿠키만, 앞의 /admin 을 뗀 이름) — 쿠키를 받아야 해서 GET_JSON 과 따로
 ADMIN = "/admin"
@@ -315,6 +316,8 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
                 return self._send(status, json.dumps(body, ensure_ascii=False, allow_nan=False).encode())
             if path.startswith(building_routes.PREFIX):
                 return self._write(building_routes.tile(services, path, self.headers.get("Accept-Encoding") or ""))
+            if path.startswith(road_routes.PREFIX):
+                return self._write(road_routes.tile(services, path, self.headers.get("Accept-Encoding") or ""))
             if path not in GET_JSON:
                 self.send_error(404)
                 return

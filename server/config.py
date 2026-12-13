@@ -452,3 +452,15 @@ class BuildingsConfig:
     @classmethod
     def from_env(cls) -> BuildingsConfig:
         return cls(tiles_file=Path(_env("SYUNG_BUILDINGS_MBTILES", "/var/lib/subway-live/kr-buildings.mbtiles")))
+
+
+@dataclass
+class RoadsConfig:
+    """도로 면 벡터 타일(/api/roads/{z}/{x}/{y}.pbf, 2026-12-13): 행정안전부 도로명주소 실폭도로(V-World)를
+    pipeline/build_kr_roads.py 가 만든 MBTiles 한 파일. 건물 타일과 같이 git · 릴리스에 싣지 않고 서버에 따로 올려
+    옆 이름 → 이름 바꿔 끼우기로 바꾼다. 파일이 없으면 타일 주소가 503."""
+    tiles_file: Path = Path("/var/lib/subway-live/kr-roads.mbtiles")
+
+    @classmethod
+    def from_env(cls) -> RoadsConfig:
+        return cls(tiles_file=Path(_env("SYUNG_ROADS_MBTILES", "/var/lib/subway-live/kr-roads.mbtiles")))

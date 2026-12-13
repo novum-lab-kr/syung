@@ -21,7 +21,8 @@ export type Box = [number, number, number, number];
 // 길의 점 [x, y] — 상자에서 잘린 점은 셋째 칸에 상자 가장자리인지
 type LinePt = [number, number, boolean?];
 // addCell 이 받는 길 하나(city/life.mjs build · bus/roads.mjs 가 만든다)
-export interface RoadLine { pts:LinePt[]; cls:string; oneway?:number; level?:number; width:number; lanes?:number; speed?:number; sidewalk?:number; ramp?:boolean }
+export interface RoadLine { pts:LinePt[]; cls:string; oneway?:number; level?:number; width:number; lanes?:number; speed?:number; sidewalk?:number; ramp?:boolean;
+  shift?:number; kerbSide?:number }   // 실폭도로 반쪽 길(city/road_width.mts MeasuredRoad off · outer): 차도 가운데가 선에서 (−dy, dx) 쪽으로 shift m · 인도는 kerbSide 쪽만(0 = 양쪽)
 // 길 그래프의 마디 · 마디에서 나가는 길(end: 그 길의 어느 끝인지 0 · 1) · 신호
 export interface GraphNode { x:number; y:number; key:string; out:EdgeEnd[]; signal:Signal | null; boundary:boolean }
 export interface EdgeEnd { e:Edge; end:number }
@@ -29,7 +30,7 @@ interface Signal { A:Set<Edge>; B:Set<Edge>; period:number; offset:number; stop:
 // 마디와 마디 사이 길 한 토막: 점 좌표 · 처음부터 잰 거리 cum · 이 길 위의 차 q(step 이 채운다)
 export interface Edge {
   id:number; cell:string; xs:Float64Array; ys:Float64Array; cum:Float64Array; len:number; cls:string; oneway:number; level:number; width:number;
-  lanes:number; speed:number; sidewalk:number; ramp:boolean; a:GraphNode; b:GraphNode; box:Box; q:Car[];
+  lanes:number; speed:number; sidewalk:number; ramp:boolean; shift?:number; kerbSide?:number; a:GraphNode; b:GraphNode; box:Box; q:Car[];
 }
 export interface Cell { key:string; edges:Edge[]; box:Box }
 // 격자에 넣는 선분 하나(교차 찾기)
@@ -141,7 +142,7 @@ export class RoadGraph {
         const a = this.nodeAt(xs[0]!, ys[0]!), b = this.nodeAt(xs[pts.length - 1]!, ys[pts.length - 1]!); if (a === b) continue;
         if (pts[0]![2]) a.boundary = true; if (pts[pts.length - 1]![2]) b.boundary = true;
         let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity; for (let i = 0; i < pts.length; i++) { bx0 = Math.min(bx0, xs[i]!); by0 = Math.min(by0, ys[i]!); bx1 = Math.max(bx1, xs[i]!); by1 = Math.max(by1, ys[i]!) }
-        const e:Edge = { id: ++this._id, cell: key, xs, ys, cum, len, cls: ln.cls, oneway: ln.oneway || 0, level: ln.level || 0, width: ln.width, lanes: ln.lanes || 1, speed: ln.speed || 8, sidewalk: ln.sidewalk || 0, ramp: !!ln.ramp, a, b, box: [bx0, by0, bx1, by1], q: [] };
+        const e:Edge = { id: ++this._id, cell: key, xs, ys, cum, len, cls: ln.cls, oneway: ln.oneway || 0, level: ln.level || 0, width: ln.width, lanes: ln.lanes || 1, speed: ln.speed || 8, sidewalk: ln.sidewalk || 0, ramp: !!ln.ramp, shift: ln.shift || 0, kerbSide: ln.kerbSide || 0, a, b, box: [bx0, by0, bx1, by1], q: [] };
         a.out.push({ e, end: 0 }); b.out.push({ e, end: 1 }); edges.push(e); this.edges.add(e); touched.add(a); touched.add(b);
       }
     });
@@ -305,7 +306,7 @@ export class TrafficSim {
     } else if (visible > target * 1.3) { let n = Math.min(3, visible - target); for (const c of cars) { if (n <= 0) break; if (!c.dying && c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1) { c.dying = true; n-- } } }
     // poses: x, y, yaw, kind, r, g, b, scale, brake, lane
     const P = this.poses; let n = 0;
-    for (const c of cars) { if (n >= this.max) break; const p = G.poseAt(c.e, c.s, this.laneOffset(c.e, c.lane), c.dir), o = n * 10;
+    for (const c of cars) { if (n >= this.max) break; const p = G.poseAt(c.e, c.s, this.laneOffset(c.e, c.lane) + (c.e.shift || 0) * c.dir, c.dir), o = n * 10;
       P[o] = p.x; P[o + 1] = p.y; P[o + 2] = Math.atan2(p.fy, p.fx); P[o + 3] = c.kind; P[o + 4] = c.col[0]!; P[o + 5] = c.col[1]!; P[o + 6] = c.col[2]!; P[o + 7] = c.sc; P[o + 8] = c.brake; P[o + 9] = c.lane; n++ }
     this.count = n; this.stats = { cars: cars.length, visible, target, edges: vis.length };
     return n;

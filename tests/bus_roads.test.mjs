@@ -161,3 +161,15 @@ test('route display line keeps its carriageway past a side road or slip road cro
   const b=slip.snapLine(path([[-100,0],[100,0]]));
   assert.ok(b.samples.every(p=>Math.abs(xy(p.coordinate)[1]+14)<.01),'never runs along the slip road beside the line');
 });
+
+test('실폭도로 반쪽 길: 차도가 선에서 비켜난 만큼 정류장도 그 차도 끝 너머로(도시 생활 · 지도와 같은 off)',()=>{
+  // 폭 40 m 면을 오가는 한쪽 방향 선 둘(10 m 사이)이 나눔 — 남쪽 차도는 y −13.7 ~ 0(선 y −5 에서 1.85 m 남쪽으로 비켜남)
+  const n14=2**14,tx=Math.floor((127+180)/360*n14),lat=37.5*Math.PI/180,ty=Math.floor((1-Math.log(Math.tan(lat)+1/Math.cos(lat))/Math.PI)/2*n14),tile={z:14,x:tx,y:ty};
+  const lines=[road([[-150,-5],[150,-5]],{oneway:1}),road([[150,5],[-150,5]],{oneway:1})].map(f=>({...f,tile}));
+  const area={tile,properties:{w:40},geometry:{type:'Polygon',coordinates:[[[-200,-20],[200,-20],[200,20],[-200,20],[-200,-20]].map(p=>coord(...p))]}};
+  const n=new BusRoadNetwork();n.update(lines,[area]);
+  const edges=[...n.graph.edges];assert.ok(edges.length>=2);for(const e of edges){assert.ok(Math.abs(Math.abs(e.shift)-1.85)<.05);assert.ok(e.kerbSide);}
+  // 남쪽 차도 끝(y −13.7) 바로 밖에 찍힌 정류장은 차도 끝 + 2 m 너머로 — 선 가운데 기준이면 차도 밖으로 보고 그대로 둔다
+  const [,y]=xy(n.kerbside(coord(0,-14.5)));assert.ok(y<-15.4,`y ${y}`);
+});
+

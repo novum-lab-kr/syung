@@ -23,6 +23,7 @@ import type { CityStylePack } from './style.mts';
 import { RoadGraph, TrafficSim, VehicleRenderer, compileProgram, hashi, visibleRanges, sampleS } from './traffic.mts';
 import type { Box, Edge, RoadLine, TrafficPack, Visible } from './traffic.mts';
 import type { MapGeoJSONFeature } from 'maplibre-gl';
+import { roadAreaIndex, measureLines } from './road_width.mts';
 
 type Theme = 'light' | 'dark';
 type Hex = string;
@@ -64,7 +65,7 @@ export interface LifePack extends CityStylePack {
 // 지도 피처(maplibre querySourceFeatures 'ofm' — tile: 그 피처가 온 타일) — 층마다 모은 것
 type Feature = MapGeoJSONFeature & { tile?:{ z:number; x:number; y:number } };
 type LayerName = 'transportation' | 'building' | 'water' | 'landcover' | 'landuse' | 'poi';
-type CellFeatures = Record<LayerName, Feature[]>;
+type CellFeatures = Record<LayerName, Feature[]> & { road?:Feature[] };   // road: 실폭도로 면(source 'roads' — 설정 city.realRoads 일 때만 모은다)
 // 셀 하나의 소품을 8×8 칸으로 나눠 GPU 에 올린 것(start: 칸마다 처음 순번, 끝에 전체 수)
 interface Binned { b:WebGLBuffer; n:number; start:Int32Array; stride:number }
 type BinnedKey = 'trees' | 'ptrees' | 'lamps' | 'cross';
@@ -93,6 +94,7 @@ export interface LifeRenderOptions {
   look?:LifePack; night?:{ lights?:unknown } | null; now?:number; zoom?:number; pitch?:number; bearing?:number; dark?:boolean; tone?:string; lampPool?:number | null;
   cars?:boolean; crossings?:boolean; people?:boolean; units?:{ people?:string[]; cars?:string[] } | null; lifeUnits?:LifeUnitsLayer | null; phone?:boolean; reducedMotion?:boolean; pixelRatio?:number;
   bounds?:number[]; mapOn?:boolean; moving?:boolean; sun?:{ azimuth:number; elevation:number } | null;
+  realRoads?:boolean;   // 길 폭을 실폭도로 면(city/road_width.mts)으로 — 값이 바뀌면 칸을 다시 짓는다
   treeKeepOut?:((x:number, y:number) => boolean) | null;   // 이 자리(지역 미터)에는 도시 나무를 심지 않는다 — 문화유산 모드의 경복궁 안(전용 나무가 따로 선다, 2026-10-31). 값이 바뀌면 칸을 다시 짓는다
   peopleDeck?:PeopleDeck | null;   // 기념물 월대처럼 땅보다 높은 바닥(있으면 그 위의 사람을 그 높이만큼 들어 올린다 — 광화문 월대, 2026-10-31)
   // 나눠 그리기(열차 캔버스의 정적 캐시 — map/static_layer.mts): 'static' 은 칸 짓기 · 나무 · 가로등 · 횡단보도 · 밤 웅덩이만, 'moving' 은 차 · 사람 · 유닛 · 밤 전구만
@@ -115,6 +117,8 @@ const CELL_Z = 14, MINZ = 14.5, RASTER = 4;   // cells are the source's z14 tile
 const smooth = (a:number, b:number, x:number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) };
 const ROAD = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service']);
 const SIDEWALK_TREES = new Set(['primary', 'secondary', 'tertiary']);
+// 인도가 있는 쪽(poseAt 의 offset 부호) — 실폭도로 반쪽 길은 바깥쪽 하나만(안쪽은 맞은편 차도)
+const kerbSides = (e:Edge):number[] => e.kerbSide ? [e.kerbSide] : [-1, 1];
 // 지하철 출구 표지(map/platform.mjs ExitPillars)가 건물 · 나무와 겹치지 않게(덕배 2026-10-15): 출구 점이 건물 외곽선 안이나 벽에
 // 붙어 있으면(OSM 출구는 건물 안 입구에 찍힌 게 많다) 가장 가까운 바깥으로 옮기고, 그 둘레엔 나무를 심지 않는다.
 // 표지는 화면 크기라 줌 18 기준으로 잰다: 기둥 한 변 약 4 m(반대각 2.8 m), 장승 양옆 횃불은 가운데서 약 5 m.
@@ -435,7 +439,7 @@ export class CityLife {
   declare spotMemo:Map<string, { x:number; y:number } | null>;   // exitSpot · spotAt 결과(출구 기둥이 프레임마다 출구마다 묻는다) — 칸이 다 지어지거나 지워질 때 비운다
   declare spotGen:number;   // 그때마다 1 씩 — 자리를 기억해 쓰는 쪽(버스 정류장 배치)이 다시 셈할 때를 안다
   declare stats:Partial<LifeStats> & { idle?:boolean }; declare _anim:boolean; declare _animS:boolean; declare _animM:boolean; declare lastQuery:number; declare building:LifeCell | null; declare M:Float32Array;
-  declare keepOut:((x:number, y:number) => boolean) | null; declare people:{ list:Person[]; poses:Float32Array; count:number; max:number; seq:number; simT:number };
+  declare keepOut:((x:number, y:number) => boolean) | null; declare realRoads:boolean; declare people:{ list:Person[]; poses:Float32Array; count:number; max:number; seq:number; simT:number };
   declare map:MapLike; declare gl:WebGL2RenderingContext | null | undefined; declare broken:boolean | undefined;
   declare pT:WebGLProgram; declare pL:WebGLProgram; declare pP:WebGLProgram; declare pB:WebGLProgram; declare pX:WebGLProgram; declare pH:WebGLProgram;
   declare uT:Uniforms<TreeUniform>; declare uL:Uniforms<LampUniform>; declare uP:Uniforms<PoolUniform>; declare uB:Uniforms<BulbUniform>; declare uX:Uniforms<CrossUniform>; declare uH:Uniforms<PersonUniform>;
@@ -444,7 +448,7 @@ export class CityLife {
   declare vaH:WebGLVertexArrayObject; declare vaQ:WebGLVertexArrayObject; declare vaL:WebGLVertexArrayObject; declare vaT:WebGLVertexArrayObject[]; declare vaP:WebGLVertexArrayObject;
   declare lamps:Map<LampSpec, LampLook>; declare lastFrame:number | undefined; declare tick:number | undefined; declare ptick:number | undefined;
   constructor({ pack = SEOUL as unknown as LifePack, exits = () => [], deck = () => null }:LifeOptions = {}) {
-    this.pack = pack; this.exits = exits; this.deck = deck; this.cells = new Map(); this.spotMemo = new Map(); this.spotGen = 0; this.keepOut = null; this.graph = new RoadGraph(); this.stats = {}; this._anim = false; this._animS = false; this._animM = false; this.lastQuery = 0; this.building = null;
+    this.pack = pack; this.exits = exits; this.deck = deck; this.cells = new Map(); this.spotMemo = new Map(); this.spotGen = 0; this.keepOut = null; this.realRoads = false; this.graph = new RoadGraph(); this.stats = {}; this._anim = false; this._animS = false; this._animM = false; this.lastQuery = 0; this.building = null;
     this.M = new Float32Array(16);
     this.people = { list: [], poses: new Float32Array(400 * 14), count: 0, max: 400, seq: 0, simT: 0 };   // seq: ids; simT: walked time (s)
   }
@@ -496,11 +500,14 @@ export class CityLife {
     const map = this.map, by = new Map<string, CellFeatures>(), key = (f:Feature) => { const t = f.tile; return t ? `${t.z}/${t.x}/${t.y}` : '' };
     // 칸 하나를 길 · 물 · 땅('ofm')과 건물('bld') 두 source 에서 모은다 — 한쪽만 와 있으면 다른 쪽이 빈 채로 칸을 지어(건물이 없으면 사람 · 나무가 건물 안에,
     // 길이 없으면 칸이 빈 채로) 다시 짓지 않으니, 둘 다 다 올 때까지 빈 것(칸은 다시 묻는다). 모드 전환으로 'bld' 가 잠깐 없으면 던진다
-    try { if (map.isSourceLoaded?.('ofm') === false || map.isSourceLoaded?.('bld') === false) return by } catch { return by }
+    // 실폭도로(realRoads)면 길 폭을 잴 면 'roads' 도 다 올 때까지(안 오면 등급 폭으로 지어 다시 짓지 않는다)
+    try { if (map.isSourceLoaded?.('ofm') === false || map.isSourceLoaded?.('bld') === false || (this.realRoads && map.isSourceLoaded?.('roads') === false)) return by } catch { return by }
     for (const layer of ['transportation', 'building', 'water', 'landcover', 'landuse', 'poi'] as const) {
       let fs:Feature[] = []; try { fs = map.querySourceFeatures(layer === 'building' ? 'bld' : 'ofm', { sourceLayer: layer }) } catch { }   // 건물은 지도 건물 source 'bld'(map/buildings.mts — 같은 z14 타일 열쇠)
       for (const f of fs) { const k = key(f); if (!k) continue; let g = by.get(k); if (!g) by.set(k, g = { transportation: [], building: [], water: [], landcover: [], landuse: [], poi: [] }); g[layer].push(f) }
     }
+    if (this.realRoads) { let fs:Feature[] = []; try { fs = map.querySourceFeatures('roads', { sourceLayer: 'road' }) } catch { }   // (같은 z14 타일 열쇠 — source 줌 13~14)
+      for (const f of fs) { const g = by.get(key(f)); if (g) (g.road || (g.road = [])).push(f) } }
     return by;
   }
   // Build a cell from its features, in slices (a generator): streets → graph, then the buildings' and water's
@@ -518,6 +525,13 @@ export class CityLife {
       else if ((cls === 'rail' || cls === 'transit') && level === 0) for (const cs of parts) rails.push(cs.map(c => toM(c[0]!, c[1]!)));
       else if ((cls === 'path' || cls === 'track') && p.subclass !== 'steps' && level >= 0) for (const cs of parts) paths.push({ pts: cs.map(c => toM(c[0]!, c[1]!)), sub: p.subclass || cls });
     }
+    // 실폭도로: 지도가 칠한 면의 폭으로 차도 · 차로 수 · 인도를 덮어쓴다(버스 bus/roads.mts 와 같은 셈 — 면 밖 줄 · 램프는 등급 폭 그대로)
+    if (F.road?.length) {
+      const polys:{ rings:XY[][]; w:number }[] = [];
+      for (const f of F.road) { const g = f.geometry, w = Number(f.properties.w); if (g.type === 'Polygon') polys.push({ rings: g.coordinates.map(r => r.map(c => toM(c[0]!, c[1]!))), w }); else if (g.type === 'MultiPolygon') for (const pg of g.coordinates) polys.push({ rings: pg.map(r => r.map(c => toM(c[0]!, c[1]!))), w }) }
+      const flat = lines.filter(l => !l.ramp), got = measureLines(roadAreaIndex(polys), flat);
+      flat.forEach((l, i) => { const m = got[i]; if (!m) return; l.width = m.width; l.lanes = l.oneway ? onewayLanes(m.width) : lanesPerDir(m.width); l.sidewalk = m.sidewalk; l.shift = m.off; l.kerbSide = m.outer });   // 반쪽 길: 차도는 off 만큼 비켜 · 인도는 바깥쪽만(지도와 같이)
+    }
     mark('parse-roads'); yield;
     // the street graph for this cell (edges, nodes, signals)
     const G = yield* this.graph.addCellGen(cell.key, lines, box), edges = G.edges; cell.inGraph = true;
@@ -530,7 +544,7 @@ export class CityLife {
     const segDist = (x:number, y:number, e:Edge, i:number) => { const ax = e.xs[i]!, ay = e.ys[i]!, dx = e.xs[i + 1]! - ax, dy = e.ys[i + 1]! - ay, l2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); return Math.hypot(ax + dx * u - x, ay + dy * u - y) };
     // clear of every street but `self` by `margin` beyond its half width?
     const roadClear = (x:number, y:number, self:Edge | null, margin:number) => { const cx = Math.floor(x / SC), cy = Math.floor(y / SC);
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [e, i] of SG.get((cx + dx) + ',' + (cy + dy)) || []) { if (e === self) continue; if (segDist(x, y, e, i) < e.width / 2 + margin) return false } return true };
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [e, i] of SG.get((cx + dx) + ',' + (cy + dy)) || []) { if (e === self) continue; if (segDist(x, y, e, i) < e.width / 2 + Math.abs(e.shift || 0) + margin) return false } return true };   // 반쪽 길은 차도가 선에서 비켜난 만큼 넓게
     const railGrid = new Map<string, [XY, XY][]>(); for (const pts of rails) for (let i = 0; i + 1 < pts.length; i++) { const k = sk((pts[i]![0] + pts[i + 1]![0]) / 2, (pts[i]![1] + pts[i + 1]![1]) / 2); let a = railGrid.get(k); if (!a) railGrid.set(k, a = []); a.push([pts[i]!, pts[i + 1]!]) }
     const railClear = (x:number, y:number, m:number) => { const cx = Math.floor(x / SC), cy = Math.floor(y / SC); for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (const [A, B] of railGrid.get((cx + dx) + ',' + (cy + dy)) || []) { const ex = B[0] - A[0], ey = B[1] - A[1], l2 = ex * ex + ey * ey || 1, u = Math.max(0, Math.min(1, ((x - A[0]) * ex + (y - A[1]) * ey) / l2)); if (Math.hypot(A[0] + ex * u - x, A[1] + ey * u - y) < m) return false } return true };
     const pathGrid = new Map<string, [XY, XY][]>(); for (const pth of paths) for (let i = 0; i + 1 < pth.pts.length; i++) { const A = pth.pts[i]!, B = pth.pts[i + 1]!; const k = sk((A[0]! + B[0]!) / 2, (A[1]! + B[1]!) / 2); let a = pathGrid.get(k); if (!a) pathGrid.set(k, a = []); a.push([A, B]) }
@@ -595,7 +609,7 @@ export class CityLife {
     for (const e of edges) {
       if (e.level !== 0) continue; const sp = T.streetSpacingM[e.cls]; if (!sp || e.ramp) continue;
       const off = e.width / 2 + e.sidewalk * .55; if (!e.sidewalk) continue;
-      for (const side of [-1, 1]) for (let s = sp * (.4 + .3 * hashi(e.id, side, 11)); s < e.len - 6; s += sp) { if (s < 6) continue; const p = this.graph.poseAt(e, s, side * off, 1); if (okTree(p.x, p.y, e, 1)) treeAt(p.x, p.y, 0, T.streetHeightM[0], T.streetHeightM[1], T.streetCrownDiameterM[0], T.streetCrownDiameterM[1]) }
+      for (const side of kerbSides(e)) for (let s = sp * (.4 + .3 * hashi(e.id, side, 11)); s < e.len - 6; s += sp) { if (s < 6) continue; const p = this.graph.poseAt(e, s, side * off + (e.shift || 0), 1); if (okTree(p.x, p.y, e, 1)) treeAt(p.x, p.y, 0, T.streetHeightM[0], T.streetHeightM[1], T.streetCrownDiameterM[0], T.streetCrownDiameterM[1]) }
       if (++n % 60 === 0) yield;
     }
     mark('street-trees'); yield;
@@ -614,9 +628,9 @@ export class CityLife {
     const LM = P.lamps;
     for (const e of edges) {
       const minor = e.cls === 'minor' && LM.minorSpacingM > 0;
-      if (e.level !== 0 || e.ramp || !(SIDEWALK_TREES.has(e.cls) || minor)) continue; const off = e.width / 2 + .45, sides = e.cls === 'primary' ? [1, -1] : [1], step = minor ? LM.minorSpacingM : LM.spacingM;
+      if (e.level !== 0 || e.ramp || !(SIDEWALK_TREES.has(e.cls) || minor)) continue; const off = e.width / 2 + .45, sides = e.kerbSide ? [e.kerbSide] : e.cls === 'primary' ? [1, -1] : [1], step = minor ? LM.minorSpacingM : LM.spacingM;
       for (const side of sides) for (let s = (side > 0 ? step / 2 : step / 2 + LM.primaryStaggerM) % step; s < e.len; s += step) {
-        if (s < LM.intersectionClearanceM || e.len - s < LM.intersectionClearanceM) continue; const p = this.graph.poseAt(e, s, side * off, 1);
+        if (s < LM.intersectionClearanceM || e.len - s < LM.intersectionClearanceM) continue; const p = this.graph.poseAt(e, s, side * off + (e.shift || 0), 1);
         if (p.x < bx0 || p.x >= bx1 || p.y < by0 || p.y >= by1 || (maskAt(p.x, p.y) & 1) || inBuilding(p.x, p.y, .5) || !roadClear(p.x, p.y, e, .3)) continue;
         lamps.push(p.x, p.y, Math.atan2(-side * p.fx, side * p.fy), hashi(Math.round(p.x), Math.round(p.y), 31)) }   // yaw: the arm toward the road (−side × right)
     }
@@ -631,7 +645,7 @@ export class CityLife {
     }
     // the pavements people walk: each street's two sides (streets with a pavement; the alleys themselves), park paths
     for (const e of edges) { if (e.level !== 0 || e.cls === 'motorway' || e.cls === 'trunk' || e.ramp) continue; const p = this.graph.poseAt(e, e.len / 2, 0, 1), z = zoneAt(p.x, p.y), live = liveliness(p.x, p.y);
-      for (const side of e.sidewalk ? [-1, 1] : [1]) walks.push({ e, side, off: e.sidewalk ? e.width / 2 + e.sidewalk * .5 : 0, zone: z, live, len: e.len, path: false }) }
+      for (const side of e.sidewalk ? kerbSides(e) : [1]) walks.push({ e, side, off: e.sidewalk ? e.width / 2 + e.sidewalk * .5 + side * (e.shift || 0) : 0, zone: z, live, len: e.len, path: false }) }   // side × off = 비켜난 차도 끝 너머 인도
     for (const pth of paths) { if (pth.pts.length < 2) continue; const xs = new Float64Array(pth.pts.length), ys = new Float64Array(pth.pts.length), cum = new Float64Array(pth.pts.length);
       const bb:number[] = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < pth.pts.length; i++) { xs[i] = pth.pts[i]![0]; ys[i] = pth.pts[i]![1]; if (i) cum[i] = cum[i - 1]! + Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!); if (xs[i]! < bb[0]!) bb[0] = xs[i]!; if (xs[i]! > bb[2]!) bb[2] = xs[i]!; if (ys[i]! < bb[1]!) bb[1] = ys[i]!; if (ys[i]! > bb[3]!) bb[3] = ys[i]! }
       const len = cum[cum.length - 1]!; if (len < 10) continue; const mx = xs[xs.length >> 1]!, my = ys[ys.length >> 1]!; if (mx < bx0 || mx >= bx1 || my < by0 || my >= by1) continue;
@@ -667,6 +681,7 @@ export class CityLife {
   }
   _render(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, opts:LifeRenderOptions):void {
     const t0 = performance.now(), { now = t0, zoom = 15, bearing = 0, dark = false, tone = 'simcity', lampPool = 1.4, cars = true, crossings = true, people = true, phone = false, reducedMotion = false, pixelRatio = 1, bounds, mapOn = true, moving = false, sun, peopleDeck = null, treeKeepOut = null } = opts;
+    if (!!opts.realRoads !== this.realRoads) { this.realRoads = !!opts.realRoads; this.building = null; for (const cell of [...this.cells.values()]) this.dropCell(cell) }   // 길 폭은 지을 때 정해지니 켜고 끌 때 다시 짓는다
     if (!!treeKeepOut !== !!this.keepOut) { this.keepOut = treeKeepOut; this.building = null; for (const cell of [...this.cells.values()]) this.dropCell(cell) }   // 칸의 나무는 지을 때 정해지니 켜고 끌 때 다시 짓는다
     const doS = opts.part !== 'moving', doM = opts.part !== 'static';   // 이번에 그릴 몫: 정적(칸 · 나무 · 가로등 · 바닥 무늬) · 움직이는 것(차 · 사람 · 전구)
     const look = opts.look || this.pack, LU = opts.units && opts.lifeUnits || null;   // LU: 사람 · 차 대신 유닛(스타크래프트)   // look: the mode's pack for the lamps' look(조선 팩: 횃불); cars · crossings: 모드 설정 city.life(조선: 차 · 횡단보도 없음)
@@ -814,7 +829,7 @@ export class CityLife {
     const vis:[Walk, number, Visible][] = []; let want = 0;
     for (const c of ready) for (const w of c.walks!) { const e = w.e, B = e.box; if (B && (B[2] < box[0] || B[0] > box[2] || B[3] < box[1] || B[1] > box[3])) continue; const V = visibleRanges(e, box); if (!V.len) continue; const r = (RATE[w.zone] ?? 2) * w.live * (w.path ? 1 : .5); vis.push([w, r, V]); want += V.len / 100 * r }   // the part of each pavement in view (a street's middle vertex was the test: long streets through the view got nobody)
     const cap = PP.maxVisible[phone ? 'phone' : 'desktop'], target = Math.min(cap, Math.round(want * fade));
-    const G = this.graph, at = (p:Person) => { const e = p.w.e, q = G.poseAt(e as Edge, p.s, p.w.side * p.w.off + p.jit, p.dir), h = p.hop; p.fx = q.fx; p.fy = q.fy;
+    const G = this.graph, at = (p:Person) => { const e = p.w.e, q = G.poseAt(e as Edge, p.s, (p.w.side * p.w.off + p.jit) * ((e as Edge).kerbSide ? p.dir : 1), p.dir), h = p.hop; p.fx = q.fx; p.fy = q.fy;
       if (h) { if (!h.T) { h.T = Math.hypot(q.x - h.x0, q.y - h.y0) / p.v; if (h.T < .05) p.hop = null } if (p.hop) { const k = Math.min(1, h.t / h.T); p.x = h.x0 + (q.x - h.x0) * k; p.y = h.y0 + (q.y - h.y0) * k; return } }   // round the corner: from where they were to the next pavement, at walking pace
       p.x = q.x; p.y = q.y };
     for (let i = L.length - 1; i >= 0; i--) {
