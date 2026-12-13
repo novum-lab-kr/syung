@@ -17,7 +17,6 @@ var PARTS = {
 };
 var HEAD_PART = 6;
 var NECK = .43;
-var MARKER_SIZE = 1.5;
 var MARKER_LOOK = "sprout";
 var NOD_RATE = .6;
 var MARKER_LIGHT_YAW = Math.atan2(.65, -.5);
@@ -448,7 +447,7 @@ var AvatarRenderer = class {
 			world,
 			origin,
 			yaw: facingYaw(bearing),
-			scale: avatarScale(zoom) * MARKER_SIZE,
+			scale: avatarScale(zoom) * 1,
 			unit: 1 / (512 * 2 ** zoom),
 			dark,
 			nod: nodAngle(pitch),
@@ -460,7 +459,7 @@ var AvatarRenderer = class {
 			look: MARKER_LOOK,
 			world,
 			yaw: facingYaw(bearing),
-			scale: avatarScale(zoom) * MARKER_SIZE,
+			scale: avatarScale(zoom) * 1,
 			unit: 1 / (512 * 2 ** zoom)
 		}, width, height);
 	}
@@ -505,4 +504,4 @@ function convexHull(points) {
 	};
 	return [...half(sorted), ...half(sorted.slice().reverse())];
 }
-export { AvatarRenderer, MARKER_SIZE, avatarScale, buildAvatarMesh, createMyMotion, facingYaw, nodAngle, registerAvatar };
+export { AvatarRenderer, avatarScale, buildAvatarMesh, createMyMotion, facingYaw, nodAngle, registerAvatar };

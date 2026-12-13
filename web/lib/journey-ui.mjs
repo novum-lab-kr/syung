@@ -537,7 +537,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		held = on;
 	}
 	function pointShown() {
-		return point && mounted && view.stage === "picked" && view.picked === point.hit ? {
+		return point && inSheet && mounted && view.stage === "picked" && view.picked === point.hit ? {
 			lat: point.hit.lat,
 			lng: point.hit.lng
 		} : null;
