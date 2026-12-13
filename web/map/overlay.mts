@@ -218,8 +218,10 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     // 역 이름표 캔버스에는 캐릭터 윤곽만큼 구멍을 낸다(meShape — drawSigns). 방향을 아직 모르면 화면 쪽을 본다
     meShape=null;
     // meHidden: 버스를 타는 동안 탄 차를 내 위치에 그리면 캐릭터는 숨긴다(본체 hideMe)
+    // 고른 곳 새싹(아래 markAt)이 떠 있는 동안도 숨긴다 — 새싹 둘이 같이 보였다(2026-12-13 사용자 「우클릭했을 때 내 위치 새싹이는 지워줘 · 종료하면 다시」). 고르기를 어떻게 끝내든 새싹이 지워지면 다시 보인다
+    const markAt=live.centerPin?map.getCenter().toArray():live.placeMarker;
     {const me=live.me.at(),zoom=map.getZoom();
-      if(me&&zoom>=AVATAR_MINZOOM&&!rider.ride&&!live.meHidden){const q=maplibregl.MercatorCoordinate.fromLngLat(me.lngLat as XY),O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),b=map.getBearing()*Math.PI/180;
+      if(me&&zoom>=AVATAR_MINZOOM&&!rider.ride&&!live.meHidden&&!markAt){const q=maplibregl.MercatorCoordinate.fromLngLat(me.lngLat as XY),O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),b=map.getBearing()*Math.PI/180;
         if(!avatar)avatar=new AvatarRenderer();
         const pose={look:S.me.look,world:[q.x,q.y],origin:[O.x,O.y],yaw:me.yaw??Math.atan2(Math.cos(b),-Math.sin(b)),scale:avatarScale(zoom),unit:1/(512*2**zoom),dark:effectiveTheme()==='dark'};
         gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -228,7 +230,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
         if(me.animating)trainFrameSoon(1000/TRAIN_FPS)}}
     // 장소 검색에서 고른 곳의 슝 마커: 어떤 3D 보다 위에(건물 · 열차에 가리지 않게). 지도가 다시 그릴 때만 그리고 다음 프레임을 부탁하지 않는다
     // 「지도에서 고르기」 중이면 지도 가운데에(움직이면 이 그리기가 다시 불려 따라간다 — 본체 centerPin · 앱 다리 centerPin)
-    const markAt=live.centerPin?map.getCenter().toArray():live.placeMarker;let markShape:[number, number][] | null=null;
+    let markShape:[number, number][] | null=null;
     if(markAt&&!rider.ride){const q=maplibregl.MercatorCoordinate.fromLngLat(markAt as XY),O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
       if(!avatar)avatar=new AvatarRenderer();
       avatar.renderMarker(gl,pd.mainMatrix,{world:[q.x,q.y],origin:[O.x,O.y],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),dark:effectiveTheme()==='dark'});
