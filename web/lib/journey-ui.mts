@@ -400,7 +400,15 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     if (going && point) pointEnd(going, point.hit);
   }
   // 길게 누름(본체 ui/map_press): 지난 길찾기를 접고 그 자리의 「고른 장소」 시트(지도는 그대로)
+  // 단 한쪽이 정해진 검색(경로 찾기 전 · 그 검색의 고른 장소 포함)이 떠 있으면 「지도에서 고르기」와 같게 그 끝은 두고 반대쪽 단추 하나 · ‹ 는 그 검색으로
+  // (2026-12-13 사용자 「우클릭으로 출발로 하고 다시 도착지를 우클릭으로 했는데 출발지가 내위치로 바뀌네?」 — 정해진 출발을 지워 「여기로 도착」이 내 위치를 출발로 썼다)
   function pickPoint(lat:number, lng:number) {
+    const fixed = inSheet && mounted && !last && view.stage !== 'route' ? view.search.fixed?.which ?? null : null;
+    if (fixed) {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      showPoint({lat, lng}, {pressed: false, fixed});
+      return;
+    }
     last = null; picked.from = picked.to = null; clearRoute?.();
     open();
     view.search = emptySearch();   // 앞 검색어를 잇지 않는다(역 시트에서 연 길찾기와 같게)
