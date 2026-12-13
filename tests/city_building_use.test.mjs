@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { useGroup, APT_MIN_FLOORS, publicSignName, villaName, schoolSignName } from '../web/map/building_use.mts';
-import { TileBuilder, resolvePack, STRIDE } from '../web/city/mesh.mts';
+import { TileBuilder, resolvePack, STRIDE, ROOF_SLICES } from '../web/city/mesh.mts';
 import { NameSlots } from '../web/city/sign_text.mts';
 import { SEOUL_CITY_STYLE } from '../web/modes/basic/city.mts';
 import { createModeRegistry } from '../web/modes/index.mts';
@@ -183,15 +183,16 @@ test('schoolSignName: 마지막 낱말이 …학교인 건물만 학교 이름(�
     ['학교법인성보학원', null], ['난우초등학교 앞 문구', null], ['신림동 487-7 교육연구시설 (학교법인영광학원 권혁재)', null], ['중학교', null], [null, null]]) assert.equal(schoolSignName(name), want, String(name));
 });
 
-test('도시 엔진: 학교는 가장 넓은 건물 하나에만 옥상 글자 간판(axis 5 · 받침 기둥), 다른 학교 건물 · 가게 간판 없음', () => {
+test('도시 엔진: 학교는 가장 넓은 건물 하나에만 옥상 입체 글자(앞면 axis 5 · 옆면 6 · 받침 기둥), 다른 학교 건물 · 가게 간판 없음', () => {
   const verts = tb => { const m = tb.result(), u8 = new Uint8Array(m.verts.buffer, m.verts.byteOffset, m.verts.byteLength), out = []; for (let v = 0; v < m.verts.byteLength / STRIDE; v++) if (u8[v * STRIDE + 15] === 7) out.push({ axis: u8[v * STRIDE + 20], z: m.verts }); return { list: out, names: m.names } };
   const school = (name, half, x, height = 13.2) => ({ props: { height, floors: 4, use: '10000', name }, rings: [square(x, 2000, half * UPM)] });
   const tb = build(P, [school('서울난우초등학교', 30, 1500), school('서울난우초등학교', 12, 2500), school('서울난우초등학교', 8, 2900)]);
   const got = verts(tb);
   assert.ok(got.list.length > 0, '학교에 옥상 글자');
-  assert.ok(got.list.every(v => v.axis === 5), '간판은 옥상 글자(axis 5)뿐 — 가게 간판 없음');
-  assert.equal(got.list.length, 8, '글자 상자 하나 = 앞뒤 두 면(판 끝 · 위아래 면 없음)');
+  assert.ok(got.list.every(v => v.axis === 5 || v.axis === 6), '간판은 옥상 글자(axis 5 · 6)뿐 — 가게 간판 없음');
+  assert.equal(got.list.filter(v => v.axis === 5).length, 8, '흰 글자 면은 맨 앞 · 맨 뒤 두 장(판 끝 · 위아래 면 없음)');
+  assert.equal(got.list.length, 8 * (ROOF_SLICES + 1), '두께를 채우는 면 ROOF_SLICES + 1 장 × 양쪽');
   assert.deepEqual(got.names, ['서울난우초등학교']);
   // 같은 크기 둘이면 좌표로 하나만
-  assert.equal(verts(build(P, [school('신림고등학교', 20, 1500), school('신림고등학교', 20, 2500)])).list.length, 8, '같은 넓이도 하나');
+  assert.equal(verts(build(P, [school('신림고등학교', 20, 1500), school('신림고등학교', 20, 2500)])).list.length, 8 * (ROOF_SLICES + 1), '같은 넓이도 하나');
 });

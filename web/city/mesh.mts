@@ -137,6 +137,7 @@ export const KIND = { WALL: 0, ROOF: 1, PARAPET: 2, EQUIP: 3, PITCHED: 4, AWNING
 export const RAIL_Q = { base: 10, step: .25 };   // a HALL piece carries the deck's rail height there in 6 bits (a_bld.z bits 6–7 high, a_bld.w bits 4–7 low): base + code × step, 10–25.75 m
 const FLAG = { ABS_U: 1, MERGED: 2, STOREFRONT: 4, NO_AO: 8 };
 export const CHUNKS = 4;   // sub-chunks a tile side
+export const ROOF_SLICES = 8;   // 학교 옥상 입체 글자(roofSign)의 두께를 채우는 면 사이 수 — 면 ROOF_SLICES + 1 장(맨 앞 · 맨 뒤는 흰 글자, 사이는 짙은 옆면)
 export const LOD_HI = 16;   // from here: roofs set back behind the parapet, roof plant, awnings
 export const GROW_MS = 420;
 // footprints over one another (resolveOverlaps): the share of sample points inside the other that counts as overlapping at all /
@@ -938,8 +939,8 @@ export class TileBuilder {
     const W = this.W, u = this.unit, mpu = this.mPerUnit, vx = -uy, vy = ux, m0 = W.m[0], m1 = W.m[1], flags = W.b[3];
     W.kind = KIND.SIGN; W.m[0] = slot; W.m[1] = Math.min(255, Math.round(z0 / .2)); W.b[3] = flags | FLAG.NO_AO;
     const c = (i:number, j:number):[number, number] => [(cx + ux * hx * i + vx * hy * j) * u, (cy + uy * hx * i + vy * hy * j) * u], hq = Math.min(255, Math.round((z1 - z0) / .05));
-    const side = (p:[number, number], q:[number, number], nx:number, ny:number, len:number, text:boolean) => {
-      const lq = Math.min(65535, Math.round(len / .05)); W.w = [text ? axis : edge, lq & 255, lq >> 8, hq]; W.normal(nx, ny, 0);
+    const side = (p:[number, number], q:[number, number], nx:number, ny:number, len:number, text:boolean, ax = axis) => {
+      const lq = Math.min(65535, Math.round(len / .05)); W.w = [text ? ax : edge, lq & 255, lq >> 8, hq]; W.normal(nx, ny, 0);
       const a0 = W.v(p[0], p[1], z0, 0), b0 = W.v(q[0], q[1], z0, len), b1 = W.v(q[0], q[1], z1, len), a1 = W.v(p[0], p[1], z1, 0); list.push(a0, b0, b1, a0, b1, a1);
     };
     const edge = axis === 3 ? 4 : 0;   // 이름 간판(3)의 글자 없는 면은 4 — 셰이더가 공공 시설 판 색으로(그냥 0 이면 가게 간판 색 7 과 못 가른다)
@@ -947,8 +948,12 @@ export class TileBuilder {
     // 벽에 붙은 면은 안 보여 빼요: 가로 간판(axis 1 · 3)은 +v 면, 돌출 간판(2)은 −u 끝면(at() 의 밖 방향 = −v · +u)
     // 휴대폰은 글자 면만(얇은 끝면 · 위아래 없이 — 간판 꼭짓점이 1/4~1/3 로: 국토부 건물은 OSM 보다 약 15배 많아 도시 메시가 휴대폰 한도 56 MB 를 넘었다, 2026-12-11)
     const lite = !!this.opts.phone;
-    if (axis === 5) {   // 옥상 글자(roofSign): 판이 없으니 끝 · 위아래 면 없이 앞뒤 두 면에 글자만(뒤에서 보면 뒷면 글자가 바로 읽힌다 — 돌출 간판처럼)
-      side(p00, p10, -vx, -vy, L, true); side(p11, p01, vx, vy, L, true);
+    if (axis === 5) {   // 옥상 글자(roofSign): 판 없이 글자 모양만 두께 2hy 로 세운 입체 글자 — 맨 앞 · 맨 뒤 면은 흰 글자(5), 그 사이 얇은 면 여러 장은 짙은 옆면(6)
+      // 면마다 바깥(−v) · 안(+v) 두 장: 뒷면 지우기로 보는 쪽 장만 그려져 그 쪽에서 글자가 바로 읽히고(돌출 간판처럼), 모두 같은 글자 자리라 겹쳐 두께가 된다
+      for (let s = 0; s <= ROOF_SLICES; s++) {
+        const j = -1 + 2 * s / ROOF_SLICES, a = c(-1, j), b = c(1, j);
+        side(a, b, -vx, -vy, L, true, s === 0 ? 5 : 6); side(b, a, vx, vy, L, true, s === ROOF_SLICES ? 5 : 6);
+      }
       W.m[0] = m0; W.m[1] = m1; W.b[3] = flags; W.w = [0, 0, 0, 0];
       for (const p of [p00, p10, p11, p01]) this.extend(ch, p[0], p[1], p[0], p[1], z1);
       return;
@@ -1040,16 +1045,17 @@ export class TileBuilder {
     this.signBox(ctx.chunk, ax + ex * a + nx * d / 2, ay + ey * a + ny * d / 2, ex, ey, span / 2, d / 2, z0, z1, 7 | (k << 3), 3, ctx.chunk.hi);
   }
   // 학교 옥상 글자 간판(2026-12-13 사용자 예시 사진 — 옥상 난간 위에 판 없이 흰 글자만 한 줄, 받침 기둥만): 그 학교에서 가장 넓은 건물(pickSchool)의
-  // 가장 긴 벽(ownWall) 바로 안쪽 옥상에 글자 상자(셰이더 axis 5 — 글자 밖은 그리지 않는다)와 가는 받침 기둥 몇 개. 글자 높이는 벽 길이의 80 % 안에 들게 1.2~2.4 m
+  // 가장 긴 벽(ownWall) 바로 안쪽 옥상에 글자 상자(셰이더 axis 5 — 글자 밖은 그리지 않는다)와 가는 받침 기둥 몇 개. 글자 높이는 벽 길이의 95 % 안에 들게 2.4~4.5 m · 두께 0.3~0.6 m(2026-12-14 사용자 「학교 글씨 좀 더 크게하고 입체감 있는 글씨로」)
   roofSign(ctx:BuildCtx, name:string) {
     const mine = this.schoolKey(ctx.raw), best = this.schools.get(name);
     if (!best || best.area !== mine.area || best.key[0] !== mine.key[0] || best.key[1] !== mine.key[1]) return;   // 같은 학교의 다른 건물(체육관 · 별관)
     const wall = this.ownWall(ctx); if (!wall) return;
     let k = this.names.indexOf(name); if (k < 0) { if (this.names.length >= 31) return; k = this.names.push(name) - 1 }
     const { r, n, i, l } = wall, mpu = this.mPerUnit, j = (i + 1) % n, ax = r[i * 2]!, ay = r[i * 2 + 1]!, ex = (r[j * 2]! - ax) / l, ey = (r[j * 2 + 1]! - ay) / l, nx = ey, ny = -ex;
-    const chars = [...name].length, wallM = l * mpu, hM = Math.min(2.4, Math.max(1.2, wallM * .8 / (chars * 1.05))), spanM = Math.min(wallM * .9, chars * 1.05 * hM + .4);
-    const inset = .6 / mpu, cx = ax + ex * l / 2 - nx * inset, cy = ay + ey * l / 2 - ny * inset, z0 = ctx.H + .6, z1 = z0 + hM, ch = ctx.chunk;   // 벽 가운데에서 옥상 쪽으로 0.6 m · 옥상 위 0.6 m 받침
-    this.signBox(ch, cx, cy, ex, ey, spanM / 2 / mpu, .04 / mpu, z0, z1, 7 | (k << 3), 5, ch.hi);
+    const chars = [...name].length, wallM = l * mpu, hM = Math.min(4.5, Math.max(2.4, wallM * .95 / chars)), spanM = Math.min(wallM * .96, chars * hM + .4);   // 글자 높이 2.4~4.5 m(벽에 안 들면 셰이더가 글자 폭에 맞춰 줄인다)
+    const depthM = Math.min(.6, Math.max(.3, hM * .14));   // 글자 두께(옆면이 보이게 높이의 약 14 %)
+    const inset = (.6 + depthM / 2) / mpu, cx = ax + ex * l / 2 - nx * inset, cy = ay + ey * l / 2 - ny * inset, z0 = ctx.H + .6, z1 = z0 + hM, ch = ctx.chunk;   // 벽 가운데에서 옥상 쪽으로 0.6 m · 옥상 위 0.6 m 받침
+    this.signBox(ch, cx, cy, ex, ey, spanM / 2 / mpu, depthM / 2 / mpu, z0, z1, 7 | (k << 3), 5, ch.hi);
     const posts = Math.max(2, Math.round(spanM / 3));   // 받침 기둥: 3 m 마다(양 끝 안쪽)
     for (let p = 0; p < posts; p++) { const a = (-.5 + (p + .5) / posts) * spanM / mpu; this.box(ch, cx + ex * a, cy + ey * a, ex, ey, .05 / mpu, .05 / mpu, ctx.H - .1, z0 + .2, KIND.EQUIP, 0, ch.hi) }
   }
