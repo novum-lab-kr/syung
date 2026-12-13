@@ -29,3 +29,10 @@ test('내 설정: localStorage 에 손대기만 해도 던지는 브라우저에
   try{const P=createUserPrefs();assert.equal(P.get('themeChoice'),null);assert.equal(P.set('themeChoice','dark'),'dark')}
   finally{if(d)Object.defineProperty(globalThis,'localStorage',d);else delete globalThis.localStorage}
 });
+
+test('내 설정: 해 그림자는 기본 꺼짐 — 켬으로 고른 기기만 켠다(2026-12-13 사용자 결정) · 혼잡도는 기본 켬 그대로', async () => {
+  const fs=await import('node:fs');
+  const runtime=fs.readFileSync(new URL('../web/maplibre_runtime.mts',import.meta.url),'utf8');
+  assert.match(runtime,/let shadowsOn=prefs\.get\('shadows'\)==='on';/,'저장 값이 없으면 그림자 끔');
+  assert.match(runtime,/let crowdOn=prefs\.get\('crowd'\)!=='off';/,'혼잡도는 끔으로 고른 때만 끔');
+});

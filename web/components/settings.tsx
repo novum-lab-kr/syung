@@ -102,7 +102,7 @@ export const DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location 
   </button>}
 </>;
 
-// ---- 지도에 보기 쪽(켜고 끄는 지도 층 · 문화행사 기본 꺼짐 · 혼잡도 · 그림자 기본 켬) ----
+// ---- 지도에 보기 쪽(켜고 끄는 지도 층 · 문화행사 기본 꺼짐 · 혼잡도 기본 켬 · 그림자 기본 꺼짐) ----
 export interface MapLayerSettingsProps { events:boolean; crowd:boolean; shadows:boolean; onEvents?:() => void; onCrowd?:() => void; onShadows?:() => void }
 export const MapLayerSettings = ({ events, crowd, shadows, onEvents, onCrowd, onShadows }:MapLayerSettingsProps) => <>
   <SettingSwitch id="toggleEvents" name={tr('문화행사')} note={tr('오늘 하는 서울 공연 · 전시 · 축제를 지도에')} icon={<Icon>{ICON.events}</Icon>} pressed={events} onClick={onEvents} />

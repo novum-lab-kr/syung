@@ -9,7 +9,7 @@ export const PREF_KEYS = Object.freeze({ themeChoice: 'subway-theme', mapColor: 
 // 절전: 켜면 움직임(열차 층 · 이름표 · 따라가기 · 버스)을 1초 20번으로 그린다(덕배 2026-10-23: 발열 · 배터리 — 기본은 꺼짐, 30번 그대로)
 // 문화행사 층: 켜면 오늘 하는 서울 문화행사를 지도에(2026-11-29 사용자 결정 · 기본 꺼짐 — map/events.mts)
 // 혼잡도 층: 끄면 지도의 혼잡 색 · 이름표 · 누르면 안내를 숨긴다(2026-12-01 사용자 · 기본 켬 — map/crowd.mts)
-// 해 그림자: 끄면 건물 해 그림자를 셈하지도 그리지도 않는다(2026-12-13 사용자 「그림자는 좀 연하게 하고 아예 빼진 말고 지도에 보기에 설정을 두자」 · 기본 켬)
+// 해 그림자: 끄면 건물 해 그림자를 셈하지도 그리지도 않는다(2026-12-13 사용자 「그림자는 좀 연하게 하고 아예 빼진 말고 지도에 보기에 설정을 두자」 · 기본 꺼짐 — 2026-12-13 사용자 결정 「그림자 기본 꺼짐」 · 저장된 켬 · 끔은 그대로)
 // 화면 언어: auto(기기 · 브라우저 언어 — 기본) 또는 언어 코드(2026-12-09 사용자 「설정에 언어 변경」 · i18n/index.mts LANG_CHOICES 와 같다 — index.html · share.html 첫 스크립트가 이 이름을 직접 읽는다)
 export const DEVICE_PREFERENCES = Object.freeze({ prebuild: Object.freeze(['on', 'off']), saver: Object.freeze(['on', 'off']), events: Object.freeze(['on', 'off']), crowd: Object.freeze(['on', 'off']), shadows: Object.freeze(['on', 'off']), lang: Object.freeze(['auto', 'ko', 'en', 'ja', 'zh-Hans', 'zh-Hant']) });
 
