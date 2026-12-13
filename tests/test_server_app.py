@@ -156,7 +156,7 @@ class AppTest(unittest.TestCase):
         services = SimpleNamespace(
             live=SimpleNamespace(load_quota=Mock(side_effect=lambda: events.append("load"))),
             journey=object(), bus=object(), health=object(), debug=object(), crowd=object(),
-            ride_activity=SimpleNamespace(ready=push),   # 길찾기 Live Activity 차례(열차 자료가 있으면 — APNs 가 없어도 Android 맡기기)
+            ride_activity=SimpleNamespace(ready=push),   # 길찾기 Live Activity 차례(APNs · FCM 가운데 하나라도 있으면)
             ride_share=SimpleNamespace(enabled=share),   # 타고 가기 위치 공유 따라가기(회원 · SYUNG_RIDE_SHARE 가 켜졌을 때)
         )
         threads = []
