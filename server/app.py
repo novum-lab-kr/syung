@@ -50,7 +50,7 @@ def main() -> None:
         threading.Thread(target=probe_loop, args=(services.live, config.probe_every), daemon=True).start()   # 이상 감지: 위치 피드 확인
     if config.station_probe:
         threading.Thread(target=station_probe_loop, args=(services.live,), daemon=True).start()   # 역 하나 도착 자료가 전 역보다 빠른지 재기
-    if services.ride_activity.enabled:
+    if services.ride_activity.ready:   # APNs 가 없어도 Android 맡기기는 돈다
         threading.Thread(target=ride_activity_loop, args=(services.ride_activity,), daemon=True).start()   # 길찾기 Live Activity 푸시
     if services.ride_share.enabled:
         threading.Thread(target=ride_share_loop, args=(services.ride_share,), daemon=True).start()   # 타고 가기 위치 공유 따라가기

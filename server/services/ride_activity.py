@@ -9,6 +9,18 @@
 - 로그인 없이 받고 한꺼번에 300개까지. 바뀐 것이 있을 때만 보낸다.
 - 내릴 역(갈아타기 · 마지막) 바로 앞 역에서 한 번 소리 · 진동 알림(alert)을 같이 싣는다(2026-12-01 사용자 「자고 있으면 깨워야」 ·
   일반 알림 · 앱 설정으로 끔 alerts:false). 탄 열차를 그 차례에 실제로 봤을 때만 — 계획 시각 짐작으로는 깨우지 않는다(틀린 깨움 방지). 장부는 메모리(서버를 다시 띄우면 앱이 앞에 올 때 다시 맡긴다).
+- 몇 역 전 · 어느 역(2026-12-13 사용자 · 계획서 20261213 확정): 맡기기 본문 alertBefore(1~3 · 없으면 1 = 위 그대로)면 남은 역이
+  그 수 이하가 될 때(구간이 더 짧으면 탄 열차를 처음 봤을 때) 구간마다 한 번. alertStops "final" 이면 뒤에 탈 것(지하철 · 버스)이 없는
+  구간에서만(없으면 "all" — 갈아타는 역도). 앱 알람(iOS AlarmKit 등)이 알아보게 content-state 에 마지막으로 보낸 알림
+  alarm("<구간>:<내릴 역 번호>") · alarmTitle · alarmBody 를 늘 싣는다(없으면 null · 위치 공유 ride_share 응답에는 싣지 않는다).
+- Android(2026-12-13 사용자 경로 P · 계획서 20261213 S4): 맡기기 본문 platform "android" 면 pushToken 없이 받고 APNs 로 보내지 않는다 —
+  차례 셈은 iOS 와 같고, 앱이 타는 동안 GET /api/ride/activity/<id>(state())로 20초마다 물어 alarm 이 새 열쇠면 울린다.
+  그래서 APNs 열쇠가 없어도(enabled 아님) 열차 자료만 있으면(ready) Android 는 받는다. 도착(step done)한 길은 묻는 쪽이 도착을
+  알도록 DISMISS_AFTER 동안 장부에 남긴다(보내지 않음 · 그 뒤 404).
+  묻기는 맡길 때 돌려준 readKey(머리말 X-Ride-Key)가 맞아야 답한다 — 주소의 activityId 만 알아서는(로그 등) 남의 길을 못 읽는다.
+  같은 activityId 로 바로잡아도 열쇠는 그대로. Android activityId 는 앱이 만든 UUID(32자 이상)만 받는다.
+  Android 는 로그인 없이 자리를 붙들지 못하게 ANDROID_IDLE(10분) 동안 맡기기 · 묻기가 없으면 버리고(앱은 404 를 보고 다시 맡긴다),
+  지우기(DELETE)도 열쇠가 맞아야 한다(2026-12-13 보안 검토 — iOS 는 옛 앱 그대로 열쇠 없이).
 - 폰 따르기(2026-12-08 사용자 「폰이 살아 있으면 폰 따르기」): 맡기기 본문에 hold:true 가 있으면 그때부터 HOLD_FOR 동안
   서버는 구간 · 단계를 스스로 옮기지 않는다(폰이 걷는 중이라 하면 계획 시각이 지나도 걷는 중). 보내는 쪽은 약 1분마다 지금 자리를
   같은 모양으로 다시 보낸다. 알림이 끊기면(앱이 뒤로 가 멈춤 · 화면 꺼짐) HOLD_FOR 뒤 지금처럼 시각 · 실시간으로 넘긴다.
@@ -21,7 +33,9 @@
 """
 from __future__ import annotations
 
+import hmac
 import re
+import secrets
 import threading
 import time
 from collections import Counter, deque
@@ -55,12 +69,19 @@ TIME_GRACE = 120            # 실시간으로 못 넘길 때 계획 시각에서
 LIFE_AFTER_ARRIVAL = 3600   # 계획 도착 + 1시간이면 끝
 LIFE_MAX = 6 * 3600         # 맡긴 때부터 6시간이면 끝
 DISMISS_AFTER = 5 * 60      # 도착 뒤 잠금 화면에 남기는 시간
+ANDROID_IDLE = 10 * 60      # Android 맡기기를 이만큼 묻지 않으면(GET · PUT) 버린다 — 로그인 없이 받으니 자리를 6시간 붙들지 못하게.
+                            # 앱은 20초마다 묻는다 · 지하에서 잠금 중 깨어남이 끊겨도 버틸 만큼 넉넉히(버려도 앱이 404 를 보고 다시 맡긴다)
 NEW_PER_MINUTE = 60         # 새로 맡기기 상한(전체 · 1분) — 로그인 없이 받으니 가짜 토큰으로 APNs 를 두드리지 못하게
 NEW_PER_CLIENT = 10         # 새로 맡기기 상한(요청한 쪽 주소 하나 · 10분). 바로잡기(같은 activityId)는 세지 않는다
 CLIENT_WINDOW = 600
 HOLD_FOR = 180             # hold:true 알림 하나가 단계를 붙드는 시간 — 1분마다 오니 두 번까지 놓쳐도 붙든다(LOST_AFTER 와 같은 3분)
 MAX_FAILURES = 20           # 보내기가 계속 실패하면(까닭이 토큰이 아니어도) 버린다
 STEPS = ("walk", "wait", "ride")
+ALERT_BEFORE = (1, 2, 3)    # 몇 역 전에 알릴지(맡기기 본문 alertBefore)
+ALERT_STOPS = ("all", "final")   # 갈아타는 역도 · 도착역만(맡기기 본문 alertStops)
+PLATFORMS = ("ios", "android")
+ANDROID = "android"
+ANDROID_ID_MIN = 32         # Android activityId 는 앱이 만든 UUID — 짧은 id 는 받지 않는다(id 가 맡긴 길의 이름표라)
 DONE_TITLE = "슝 도착!"      # 웹 도착 카드 제목과 같다(ride_along.mts view)
 
 
@@ -162,9 +183,17 @@ class Activity:
     tracked: bool = False       # 이번 차례에 탄 열차를 실시간으로 봤다(_follow)
     held_until: float = 0.0     # 이때까지는 폰이 알린 구간 · 단계를 서버가 옮기지 않는다(hold:true 알림 + HOLD_FOR)
     alerts: bool = True         # 내리기 전 역 알림(앱 설정 · 없으면 켜짐)
+    alert_before: int = 1       # 남은 역이 이 수 이하가 되면 알림(ALERT_BEFORE)
+    alert_stops: str = "all"    # all: 구간마다 · final: 뒤에 탈 것이 없는 구간만
+    platform: str = "ios"
+    alarm: tuple[str, str, str] | None = None   # 마지막으로 보낸 알림(열쇠 · 제목 · 본문) — content-state alarm 칸
     alerted: set[tuple[int, int]] = field(default_factory=lambda: cast("set[tuple[int, int]]", set()))   # 알린 (구간, 역)
     lang: str = "ko"            # 카드 · 알림 글 언어(맡기기 본문 lang · 없으면 ko · services/i18n.py)
     sent: dict[str, Any] | None = None
+    read_key: str = ""          # GET 묻기 열쇠(맡길 때 돌려준다 · 찍지 않는다)
+    state: dict[str, Any] | None = None   # 마지막 차례에 셈한 content-state(알람 칸 포함) — GET 이 돌려준다
+    finished_at: float = 0.0    # 도착(step done)을 마친 때 — 이때부터 DISMISS_AFTER 동안 GET 에만 남긴다
+    read_at: float = 0.0        # 앱이 마지막으로 맡기거나 물은 때(Android 는 ANDROID_IDLE 지나면 버린다)
     failures: int = 0
 
 
@@ -350,18 +379,19 @@ def _toward(word: str) -> str:
     return "로" if code % 28 in (0, 8) else "으로"
 
 
-def stop_alert(legs: list[Leg], index: int, to_name: str, lang: str = "ko") -> dict[str, str]:
-    """내릴 역 바로 앞 역 알림 글(웹 rideTalk 「다음 역에서 내려요!」 · rideNextText 「내리면 2호선으로 갈아타요」 말투)."""
+def stop_alert(legs: list[Leg], index: int, to_name: str, lang: str = "ko", left: int = 1) -> dict[str, str]:
+    """내리기 전 알림 글(웹 rideTalk 「다음 역에서 내려요!」 · rideNextText 「내리면 2호선으로 갈아타요」 말투).
+    left: 내릴 역까지 남은 역 수 — 2 이상이면 제목만 「교대까지 2역 남았어요」(본문은 같다)."""
     leg = legs[index]
     following = legs[index + 1] if index + 1 < len(legs) else None
     board = legs[index + 2] if following and following.kind == "walk" and index + 2 < len(legs) else following
     if lang != "ko":
-        title = live("alert_title", lang, station_name(leg.to, lang))
+        title = live("alert_title", lang, station_name(leg.to, lang)) if left <= 1 else live("alert_left", lang, station_name(leg.to, lang), str(left))
         if board is None or board.kind == "walk":
             return {"title": title, "body": live("alert_arrive", lang, place_name(to_name, lang))}
         name = live("bus_line", lang, board.line) if board.kind == "bus" else line_name(board.line, lang)
         return {"title": title, "body": live("alert_transfer", lang, name)}
-    title = f"다음 역 {leg.to}에서 내려요!"
+    title = f"다음 역 {leg.to}에서 내려요!" if left <= 1 else f"{leg.to}까지 {left}역 남았어요"
     if board is None or board.kind == "walk":
         return {"title": title, "body": f"{to_name}에 거의 다 왔어요"}
     name = f"{board.line}번" if board.kind == "bus" else board.line
@@ -369,14 +399,25 @@ def stop_alert(legs: list[Leg], index: int, to_name: str, lang: str = "ko") -> d
 
 
 def _alert(activity: Activity) -> tuple[tuple[int, int], dict[str, str]] | None:
-    """지금 보낼 내리기 전 역 알림 — (구간, 역) 열쇠와 글. 없으면 None."""
+    """지금 보낼 내리기 전 알림 — (구간, 내릴 역) 열쇠와 글. 없으면 None.
+    다음 역이 내릴 역에서 alert_before 역 안쪽이면(1 이면 다음 역 = 내릴 역) 구간마다 한 번 — 탄 열차를 실시간으로 봤을 때만."""
     if not activity.alerts or activity.step != "ride" or activity.leg >= len(activity.legs):
         return None
     leg = activity.legs[activity.leg]
-    if leg.kind != "ride" or not (activity.tracked and activity.live) or activity.next_at != leg.stations[-1]:
+    if leg.kind != "ride" or not (activity.tracked and activity.live) or activity.next_at not in leg.stations:
         return None
+    if activity.alert_stops == "final" and any(later.kind != "walk" for later in activity.legs[activity.leg + 1:]):
+        return None   # 도착역만 — 내린 뒤 또 탈 것이 있으면 갈아타는 역이다
+    left = len(leg.stations) - leg.stations.index(activity.next_at)   # 다음 역부터 내릴 역까지 역 수
     key = (activity.leg, leg.stations[-1])
-    return None if key in activity.alerted else (key, stop_alert(activity.legs, activity.leg, activity.to_name, activity.lang))
+    if left > activity.alert_before or key in activity.alerted:
+        return None
+    return key, stop_alert(activity.legs, activity.leg, activity.to_name, activity.lang, left)
+
+
+def _alarm_fields(alarm: tuple[str, str, str] | None) -> dict[str, str | None]:
+    """content-state 의 알람 칸(늘 셋 다 · 없으면 null) — 앱은 처음 보는 alarm 열쇠면 알람을 울린다."""
+    return {"alarm": alarm[0], "alarmTitle": alarm[1], "alarmBody": alarm[2]} if alarm else {"alarm": None, "alarmTitle": None, "alarmBody": None}
 
 
 # ---- 서비스 --------------------------------------------------------------------------------------------------
@@ -408,15 +449,22 @@ class RideActivityService:
 
     @property
     def enabled(self) -> bool:
+        """APNs 로 보낼 수 있다(iOS 맡기기)."""
         return self.pusher is not None and self.rail is not None
+
+    @property
+    def ready(self) -> bool:
+        """열차 자료가 있다 — Android 맡기기 · 묻기 · 지우기는 APNs 없이도 된다."""
+        return self.rail is not None
 
     def count(self) -> int:
         with self._lock:
             return len(self._activities)
 
     # ---- 맡기기 · 바로잡기 · 지우기
-    def register(self, body: object, client: str = "") -> dict[str, Any]:
-        if not self.enabled:
+    def register(self, body: object, client: str = "", read_key: str = "") -> dict[str, Any]:
+        android = isinstance(body, dict) and cast("Row", body).get("platform") == ANDROID
+        if not (self.ready if android else self.enabled):
             raise RideActivityError(404, "not_found", "Live Activity 푸시가 꺼져 있어요")
         if not isinstance(body, dict):
             raise RideActivityError(400, "bad_request", "본문이 맞지 않아요")
@@ -424,7 +472,11 @@ class RideActivityService:
         activity_id, token = row.get("activityId"), row.get("pushToken")
         if not isinstance(activity_id, str) or not ACTIVITY_ID.fullmatch(activity_id):
             raise RideActivityError(400, "bad_request", "activityId 가 맞지 않아요")
-        if not isinstance(token, str) or not DEVICE_TOKEN.fullmatch(token.lower()):
+        if android and len(activity_id) < ANDROID_ID_MIN:
+            raise RideActivityError(400, "bad_request", "activityId 가 맞지 않아요")
+        if android:
+            token = ""   # 보내지 않는다 — 앱이 묻는다(pushToken 은 와도 쓰지 않는다)
+        elif not isinstance(token, str) or not DEVICE_TOKEN.fullmatch(token.lower()):
             raise RideActivityError(400, "bad_request", "pushToken 이 맞지 않아요")
         now = self.clock()
         ride = parse_ride(row, now)
@@ -434,6 +486,14 @@ class RideActivityService:
         lang = body_lang(row.get("lang"))
         if lang is None:
             raise RideActivityError(400, "bad_request", "lang 이 맞지 않아요")
+        before = row.get("alertBefore", 1)
+        if not isinstance(before, int) or isinstance(before, bool) or before not in ALERT_BEFORE:   # 2.0 · true 는 받지 않는다
+            raise RideActivityError(400, "bad_request", "alertBefore 가 맞지 않아요")
+        stops, platform = row.get("alertStops", "all"), row.get("platform", "ios")
+        if stops not in ALERT_STOPS:
+            raise RideActivityError(400, "bad_request", "alertStops 가 맞지 않아요")
+        if platform not in PLATFORMS:
+            raise RideActivityError(400, "bad_request", "platform 이 맞지 않아요")
         with self._lock:
             old = self._activities.get(activity_id)
             if old is None:
@@ -441,12 +501,20 @@ class RideActivityService:
             created = old.created_at if old else now
             activity = ride.activity(activity_id, token.lower(), created, min(created + LIFE_MAX, ride.arrival + LIFE_AFTER_ARRIVAL), now)
             activity.sent, activity.alerts, activity.lang = (old.sent if old else None), alerts, lang
+            activity.alert_before, activity.alert_stops, activity.platform = cast("int", before), cast("str", stops), cast("str", platform)
+            # 같은 주인(열쇠가 맞거나 · iOS 면 같은 pushToken)일 때만 열쇠 · 카드를 이어받는다 — id 만 아는 남이 옛 열쇠를 받아 가지 못하게
+            owner = old is not None and ((bool(old.token) and hmac.compare_digest(old.token, activity.token))
+                                         or hmac.compare_digest(old.read_key.encode(), read_key.encode()))
             if old:
-                keep_display(activity, old)
                 activity.alerted = old.alerted   # 바로잡아도 같은 역을 두 번 깨우지 않는다
+            if old and owner:
+                keep_display(activity, old)
+                activity.alarm, activity.state = old.alarm, old.state
+            activity.read_key = old.read_key if old and owner else secrets.token_urlsafe(24)
+            activity.read_at = now
             self._activities[activity_id] = activity
         self.wake.set()
-        return {"ok": True, "expiresAt": round(activity.expires_at)}
+        return {"ok": True, "expiresAt": round(activity.expires_at), "readKey": activity.read_key}
 
     def _admit(self, now: float, client: str) -> None:
         """새로 맡기기 한도(잠근 채 부른다): 동시 MAX_ACTIVITIES · 1분 NEW_PER_MINUTE · 주소 하나 10분 NEW_PER_CLIENT."""
@@ -457,29 +525,60 @@ class RideActivityService:
             raise RideActivityError(429, "limit", "지금은 더 받을 수 없어요")
         self._recent.append((now, client))
 
-    def remove(self, activity_id: str) -> bool:
-        """앱이 스스로 끝냈다 — 보내지 않고 지우기만."""
+    def state(self, activity_id: str, read_key: str) -> dict[str, Any]:
+        """앱이 묻는 지금 카드(GET) — {state: content-state 와 같은 모양, expiresAt}. 없거나 끝났거나 열쇠가 틀리면 RideActivityError(404)
+        (틀린 열쇠도 같은 404 — 있는지조차 알리지 않는다). 첫 차례 전이면 열차 자료 없이 셈한 카드(이번 역 · 다음 역은 비거나 탈 역)."""
+        now = self.clock()
         with self._lock:
-            return self._activities.pop(activity_id, None) is not None
+            activity = self._activities.get(activity_id)
+            if (activity is None or not hmac.compare_digest(activity.read_key.encode(), read_key.encode()) or now >= activity.expires_at or (activity.finished_at and now - activity.finished_at >= DISMISS_AFTER)):
+                raise RideActivityError(404, "not_found", "맡긴 길이 없어요")
+            activity.read_at = now
+            state = activity.state or {**content_state(activity, _NO_VIEW), **_alarm_fields(activity.alarm)}
+            return {"state": dict(state), "expiresAt": round(activity.expires_at)}
+
+    def remove(self, activity_id: str, read_key: str = "") -> bool:
+        """앱이 스스로 끝냈다 — 보내지 않고 지우기만. Android(푸시 토큰 없음)는 열쇠가 맞아야 지운다(id 만 아는 남이 지우지 못하게).
+        iOS 는 지금처럼 열쇠 없이 지운다 — 옛 앱 · 지금 앱의 DELETE 에 열쇠가 없다(하위 호환)."""
+        with self._lock:
+            activity = self._activities.get(activity_id)
+            if activity is None or (not activity.token and not hmac.compare_digest(activity.read_key.encode(), read_key.encode())):
+                return False
+            del self._activities[activity_id]
+            return True
 
     # ---- 차례
     def tick(self) -> int:
         """한 차례: 단계를 셈하고 바뀐 것을 보낸다. 보낸 수."""
-        if not self.enabled:
+        if not self.ready:
             return 0
         now = self.clock()
         with self._lock:
+            for activity_id, activity in list(self._activities.items()):   # 도착을 알린 지 DISMISS_AFTER 지난 것 · 오래 안 묻는 Android 는 버린다
+                if ((activity.finished_at and now - activity.finished_at >= DISMISS_AFTER)
+                        or (not activity.token and now - activity.read_at >= ANDROID_IDLE)):
+                    del self._activities[activity_id]
             lines = sorted({leg.line for activity in self._activities.values() for leg in activity.legs[activity.leg:] if leg.kind == "ride"})
         view = cast("Callable[[list[str]], RailView]", self.rail)(lines)   # 바깥 자료는 잠그지 않고 받는다
-        jobs: list[tuple[str, str, dict[str, Any], dict[str, Any], bool, tuple[int, int] | None]] = []
+        jobs: list[tuple[str, str, dict[str, Any], dict[str, Any], bool, tuple[tuple[int, int], tuple[str, str, str]] | None]] = []
         with self._lock:
             for activity in list(self._activities.values()):
+                if activity.finished_at:
+                    continue
                 ended = now >= activity.expires_at
                 if not ended:
                     advance(activity, now, view)
                 content = content_state(activity, view)
                 done = ended or content["step"] == "done"
                 alert = None if done else _alert(activity)
+                alarm = (f"{alert[0][0]}:{alert[0][1]}", alert[1]["title"], alert[1]["body"]) if alert else activity.alarm
+                content.update(_alarm_fields(alarm))
+                activity.state = content
+                if not activity.token:   # Android — 보내지 않고 바로 보낸 것으로(앱이 state 를 묻는다)
+                    _delivered(activity, content, (alert[0], alarm) if alert and alarm else None)
+                    if done:
+                        _finish(self._activities, activity, now, content)
+                    continue
                 if content == activity.sent and not done and alert is None:
                     continue
                 aps: dict[str, Any] = {"timestamp": int(now), "event": "end" if done else "update", "content-state": content}
@@ -487,10 +586,10 @@ class RideActivityService:
                     aps["dismissal-date"] = int(now) + (DISMISS_AFTER if content["step"] == "done" else 0)
                 if alert:
                     aps["alert"] = {**alert[1], "sound": "default"}   # Live Activity 는 sound 를 alert 안에 둔다
-                jobs.append((activity.activity_id, activity.token, content, {"aps": aps}, done, alert[0] if alert else None))
+                jobs.append((activity.activity_id, activity.token, content, {"aps": aps}, done, (alert[0], alarm) if alert and alarm else None))
         sent = 0
         failed: list[PushResult] = []
-        for activity_id, token, content, payload, done, alert_key in jobs:
+        for activity_id, token, content, payload, done, rung in jobs:
             try:
                 result = cast("Pusher", self.pusher).send_live_activity(token, payload)
             except (ApnsError, OSError, ValueError) as error:   # 이 건만 실패로 — 다른 건은 계속 보낸다(토큰 · 내용은 찍지 않는다)
@@ -503,16 +602,33 @@ class RideActivityService:
                 if activity is None or activity.token != token:
                     continue   # 그사이 지웠거나 바로잡았다
                 if result.ok:
-                    activity.sent, activity.failures = content, 0
-                    if alert_key:
-                        activity.alerted.add(alert_key)   # 못 보냈으면 다음 차례에 다시
+                    _delivered(activity, content, rung)   # 못 보냈으면 다음 차례에 다시
+                    activity.failures = 0
                 else:
                     activity.failures += 1
-                if (done and result.ok) or result.gone or activity.failures >= MAX_FAILURES:
+                if result.gone or activity.failures >= MAX_FAILURES:
                     del self._activities[activity_id]
+                elif done and result.ok:
+                    _finish(self._activities, activity, now, content)
         if jobs:   # 보낸 차례만 한 줄 — 운영 로그로 푸시가 닿는지 본다(토큰 · id · 내용은 찍지 않는다)
             print(push_summary(sent, failed), flush=True)
         return sent
+
+
+def _delivered(activity: Activity, content: dict[str, Any], rung: tuple[tuple[int, int], tuple[str, str, str]] | None) -> None:
+    """보냈다(Android 는 셈한 때) — 같은 카드는 다시 안 보내고, 알림은 그 구간에서 다시 안 울린다."""
+    activity.sent = content
+    if rung:
+        activity.alerted.add(rung[0])
+        activity.alarm = rung[1]
+
+
+def _finish(activities: dict[str, Activity], activity: Activity, now: float, content: dict[str, Any]) -> None:
+    """끝냈다: 도착(step done)이면 묻는 쪽이 알도록 DISMISS_AFTER 동안 남기고, 시간이 다 돼 끝났으면 바로 버린다."""
+    if content["step"] == "done":
+        activity.finished_at = now
+    else:
+        activities.pop(activity.activity_id, None)
 
 
 def push_summary(sent: int, failed: list[PushResult]) -> str:
@@ -520,6 +636,25 @@ def push_summary(sent: int, failed: list[PushResult]) -> str:
     reasons = Counter(f"{result.status} {result.reason}".strip() for result in failed)
     detail = ", ".join(f"{reason} x{count}" for reason, count in sorted(reasons.items()))
     return f"ride activity push: {sent} ok · {len(failed)} failed" + (f" ({detail})" if detail else "")
+
+
+class _NoView:
+    """열차 자료 없이 카드를 셈할 때(첫 차례 전 GET) — 아무것도 모른다."""
+
+    def trains(self, line: str) -> list[Row]:
+        return []
+
+    def guess(self, line: str, at: int, toward: int, after: float) -> str | None:
+        return None
+
+    def station_id(self, line: str, name: str) -> int | None:
+        return None
+
+    def station_name(self, station: int) -> str | None:
+        return None
+
+
+_NO_VIEW = _NoView()
 
 
 def _next_leg(activity: Activity, now: float) -> None:

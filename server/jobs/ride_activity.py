@@ -1,5 +1,5 @@
 """길찾기 Live Activity 차례(services/ride_activity.py): TICK_EVERY 초마다 단계를 셈해 바뀐 것만 APNs 로 보낸다.
-맡긴 것이 없으면 열차 자료도 보지 않는다. 새로 맡기면 기다리지 않고 바로 한 차례(wake). APNS_* 가 없으면 띄우지 않는다(app.py)."""
+맡긴 것이 없으면 열차 자료도 보지 않는다. 새로 맡기면 기다리지 않고 바로 한 차례(wake). 열차 자료가 없으면 띄우지 않는다(app.py — APNS_* 가 없어도 Android 맡기기는 돈다)."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

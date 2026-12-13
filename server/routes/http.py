@@ -6,7 +6,7 @@ OPTIONS PUBLIC_GET(앱 지도 웹뷰의 CORS 사전 요청 — 204, CORS 머리�
 관리(routes/admin.py): GET /admin/status · /admin/members[/stats|/<번호>|/<번호>/avatar(사진)],
 POST /admin/members/<번호>/places|logout|avatar|name|developer, DELETE /admin/members/<번호>
 회원(/auth/… · /me… — /api 가 붙어도 받는다, routes/members.py): GET · POST · PUT · DELETE
-길찾기 Live Activity(앱 · routes/ride_activity.py): PUT /api/ride/activity · DELETE /api/ride/activity/<id>
+길찾기 Live Activity(앱 · routes/ride_activity.py): PUT /api/ride/activity · GET · DELETE /api/ride/activity/<id>
 타고 가기 위치 공유(routes/ride_share.py): GET · POST · PUT · DELETE /api/ride/share · GET /api/ride/share/<번호>(공개)
 /admin/… 는 주인 쿠키를 먼저 본다(없으면 401, POST 는 본문을 읽기 전에). Caddy 가 /api/admin/… 의 /api 를 떼고 넘긴다.
 그 밖은 기본 HTML 404(옛 그대로). 요청 기록(로그)은 남기지 않는다(쿼리 · 키가 든 주소가 찍히지 않게).
@@ -289,7 +289,7 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             self._send(status, json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode())
 
         def do_GET(self) -> None:
-            if self._member("GET") or self._share("GET"):
+            if self._member("GET") or self._ride("GET") or self._share("GET"):
                 return
             path = self.path.split("?", 1)[0]
             if path.startswith(ADMIN + "/"):
