@@ -10,6 +10,8 @@ var ARRIVALS_MS = 2e4;
 var ARRIVALS_STALE_MS = ARRIVALS_MS * 3;
 var FIX_FRESH_MS = 3e4;
 var HIDDEN_TICK_MS = 5e3;
+var SHORT_HIDE_MS = 6e4;
+var WALK_BACK_HOLD_MS = 3e4;
 var FOLLOW_ZOOM = 16;
 var RIDE_ZOOM = 15;
 var FOLLOW_EASE = .25;
@@ -24,6 +26,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 	const legAt = (index) => ride?.legs[index];
 	const freshFix = () => fix && Date.now() - fix.t < FIX_FRESH_MS ? fix.spot : null;
 	let fixWatch = false;
+	let fixSeq = 0;
 	let noLocation = false;
 	locationRefused(() => {
 		if (!ride || noLocation) return;
@@ -31,7 +34,9 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		draw();
 	});
 	const knownFix = () => fix && fixWatch && geolocate._watchState !== "OFF" ? fix.spot : freshFix();
-	const standingStill = () => !!fix && fixWatch && !noLocation && !document.hidden && geolocate._watchState !== "OFF" && !geolocate._watchState.endsWith("ERROR");
+	const shortHide = () => document.hidden && Date.now() - hiddenAt < SHORT_HIDE_MS;
+	const standingStill = () => !noLocation && (!document.hidden || shortHide()) && geolocate._watchState !== "OFF" && !geolocate._watchState.endsWith("ERROR");
+	const heldFix = () => fix && (standingStill() && fixWatch || Date.now() - fix.t < FIX_FRESH_MS) ? fix : null;
 	let aim = null;
 	let alight = {
 		key: "",
@@ -103,15 +108,18 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		fix = {
 			spot,
 			t: nowMs,
-			newAt: repeat ? fix.newAt : nowMs
+			newAt: repeat ? fix.newAt : nowMs,
+			accuracy: event.coords.accuracy
 		};
 		fixWatch = true;
 		noLocation = false;
+		if (!repeat) fixSeq++;
 		if (!ride) return;
 		offTrack(fix.spot);
-		if (!repeat) leftWithoutMe(fix.spot);
+		const walkBack = !repeat && (!document.hidden || shortHide()) && rideBackToWalk(fix.spot, event.coords.accuracy);
+		if (!repeat && !walkBack) leftWithoutMe(fix.spot);
 		if (!repeat) offTrain(fix.spot);
-		if (!document.hidden) backToWalk(fix.spot, event.coords.accuracy);
+		if (!document.hidden || shortHide()) backToWalk(fix.spot, event.coords.accuracy);
 		tick();
 		const current = step();
 		if (following && current && current.kind !== "done" && !(current.kind === "ride" && legAt(current.leg)?.type === "ride") && !infoOn && nearEdge(fix.spot)) map.easeTo({
@@ -237,7 +245,8 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			car: null,
 			missedAt: 0,
 			ridden: null,
-			busAt: 0
+			busAt: 0,
+			busFrom: null
 		});
 		bus.watch(ride.busBoard?.routeId || null);
 		loadBusArrivals(index);
@@ -480,10 +489,87 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			exits: exitsOf(stationId)
 		};
 	}
+	const boardingSpot = (leg) => leg?.type === "bus" ? leg.path[0] ? {
+		station: leg.path[0],
+		exits: []
+	} : null : boardingOf(leg);
+	const boardingGoal = (index) => {
+		const previous = legAt(index - 1), path = previous?.type === "walk" ? previous.path ?? [] : [];
+		return path[path.length - 1] ?? boardingSpot(legAt(index))?.station ?? [0, 0];
+	};
+	function rideBackToWalk(spot, accuracy) {
+		const current = step();
+		if (!ride || current?.kind !== "ride" || ride.settled) return false;
+		if (!walkBackCandidate(current.leg, spot, accuracy)) {
+			ride.walkBack = null;
+			return false;
+		}
+		const anchor = ride.walkBack, nowMs = Date.now();
+		if (!anchor || anchor.leg !== current.leg || metres(spot, anchor.spot) > Math.max(accuracy, anchor.accuracy)) {
+			ride.walkBack = {
+				leg: current.leg,
+				spot,
+				t: nowMs,
+				accuracy
+			};
+			return true;
+		}
+		if (nowMs - anchor.t < WALK_BACK_HOLD_MS) return true;
+		const leg = legAt(current.leg), previous = legAt(current.leg - 1);
+		if (previous?.type !== "walk") return true;
+		if (leg.type === "bus") {
+			ride.ridden = null;
+			bus.ride(null, null, false);
+		}
+		ride.at -= 2;
+		ride.turn++;
+		Object.assign(ride, {
+			waitByTime: false,
+			nearSince: 0,
+			offFixes: 0,
+			detour: false,
+			track: [],
+			zeroSince: 0,
+			arrivals: null,
+			arrivalsFor: -1,
+			picked: null,
+			pickedSaw: false,
+			ringPick: null,
+			due: null,
+			arrivalsAt: 0,
+			train: null,
+			missed: /* @__PURE__ */ new Set(),
+			guessed: /* @__PURE__ */ new Set(),
+			undo: null,
+			choosing: false,
+			stayed: 0,
+			backed: false,
+			boardedMs: 0,
+			busBoard: null,
+			car: null,
+			busAt: 0,
+			busFrom: null,
+			walkBack: null,
+			leftM: walkLengthM(previous)
+		});
+		cam = null;
+		draw();
+		return true;
+	}
+	function walkBackCandidate(index, spot, accuracy) {
+		if (!ride) return false;
+		const leg = legAt(index), previous = legAt(index - 1), back = ride.steps[ride.at - 2];
+		if (!leg || previous?.type !== "walk" || (previous.path?.length ?? 0) < 2 || back?.kind !== "walk" || back.leg !== index - 1) return false;
+		const path = previous.path;
+		if (waitStillHere(spot, path[path.length - 1], boardingSpot(leg), accuracy)) return false;
+		if (onPath(spot, path).off > 20 + accuracy) return false;
+		return leg.type !== "bus" || onPathFrom(spot, leg.path, 0).off > 60;
+	}
 	function tick() {
 		yieldToOther();
 		const current = step();
 		if (!ride || !current || current.kind === "done") return;
+		if (geolocate._watchState === "OFF") fixWatch = false;
 		const leg = legAt(current.leg), spot = freshFix(), nowMs = Date.now(), now = /* @__PURE__ */ new Date();
 		if (current.kind === "walk") {
 			const next = legAt(current.leg + 1), path = leg.type === "walk" ? leg.path ?? [] : [], since = walkSince(nowMs);
@@ -502,7 +588,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 					advance(judged.atMs);
 					return;
 				}
-				if (fix && path.length >= 2) {
+				if (path.length >= 2 || !fix || !fixWatch) {
 					if (standingStill()) {
 						draw();
 						return;
@@ -532,7 +618,16 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			return;
 		}
 		if (current.kind === "wait") {
+			const held = heldFix(), far = !!held && !waitStillHere(held.spot, boardingGoal(current.leg), boardingSpot(leg), held.accuracy);
 			if (leg.type === "bus") {
+				if (far) {
+					if (busMoved(held.spot, leg.path)) {
+						advance();
+						return;
+					}
+					draw();
+					return;
+				}
 				const board = ride.busBoard;
 				if (board) {
 					if (ride.car && bus.atStop(ride.car, board.stopId) !== true) ride.car = null;
@@ -559,8 +654,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 						return;
 					}
 				}
-				const where = spot ? busAlong(spot, leg.path) : null;
-				if (where ? where.off <= 60 && where.at > 100 : passedTime(leg.departs, now, 1)) {
+				if (spot && busMoved(spot, leg.path)) {
 					advance();
 					return;
 				}
@@ -568,6 +662,10 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 				return;
 			}
 			if (leg.type !== "ride") return;
+			if (far) {
+				draw();
+				return;
+			}
 			if (ride.arrivals && nowMs - ride.arrivalsAt < ARRIVALS_STALE_MS) for (const trainNo of stillComing(ride.arrivals, ride.guessed, waitWalkS(), leg.from)) {
 				ride.missed.delete(trainNo);
 				ride.guessed.delete(trainNo);
@@ -702,6 +800,18 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		const where = onPathFrom(spot, path, ride.busAt);
 		if (where.off <= 60) ride.busAt = where.at;
 		return where;
+	}
+	function busMoved(spot, path) {
+		const where = busAlong(spot, path);
+		if (!ride || !fix || where.off > 60) return false;
+		if (!ride.busFrom) {
+			ride.busFrom = {
+				at: where.at,
+				seq: fixSeq
+			};
+			return false;
+		}
+		return fixSeq > ride.busFrom.seq && where.at > 100 && where.at - ride.busFrom.at > 100;
 	}
 	const passedTime = (time, now, extraMin = 0) => {
 		const [hours = 0, minutes = 0] = time.split(":").map(Number);
@@ -1143,6 +1253,8 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			missedAt: 0,
 			ridden: null,
 			busAt: 0,
+			busFrom: null,
+			walkBack: null,
 			boardedMs: 0,
 			settled: false,
 			undo: null,
@@ -1244,6 +1356,8 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		missedAt: 0,
 		ridden: null,
 		busAt: 0,
+		busFrom: null,
+		walkBack: null,
 		boardedMs: 0,
 		settled: false,
 		undo: null,

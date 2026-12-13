@@ -1883,6 +1883,7 @@ var appSkyTurn = 0;
 var appSkyStop = () => {};
 function appRideCard(view, actions) {
 	appRideActs = view ? actions : null;
+	appBusStops(appStopsLegs);
 	appBridge?.rideCard(view);
 	const spot = view?.info?.sky, key = spot ? spot.at.join() : "";
 	if (key === appSkyKey) return;
@@ -1898,6 +1899,24 @@ function appRideCard(view, actions) {
 		if (appSkyTurn === turn) appBridge?.rideSky(at, null);
 	});
 }
+var appStopsLegs = null;
+var appStopsDone = false;
+var appStopsAt = 0;
+var isBusLeg = (leg) => !!leg && leg.type === "bus";
+function appBusStops(legs) {
+	if (!appBridge) return;
+	const fresh = legs !== appStopsLegs;
+	if (fresh) {
+		appStopsLegs = legs;
+		appStopsDone = false;
+		appBridge.rideBusStops(null);
+	}
+	if (!legs || appStopsDone || !fresh && Date.now() - appStopsAt < 5e3) return;
+	appStopsAt = Date.now();
+	const stops = legs.map((leg) => isBusLeg(leg) ? busLayer?.journeyStops(leg) ?? null : null);
+	appStopsDone = legs.every((leg, at) => !isBusLeg(leg) || !!stops[at]);
+	appBridge.rideBusStops(stops);
+}
 var rideStore = (() => {
 	try {
 		return localStorage;
@@ -1912,7 +1931,8 @@ var rideShare = appBridge ? null : createRideShareSend({
 		accountDesk?.().then((desk) => desk?.askLogin(message));
 	},
 	share: typeof navigator.share === "function" ? (data) => navigator.share(data) : void 0,
-	copy: navigator.clipboard ? (text) => navigator.clipboard.writeText(text) : void 0
+	copy: navigator.clipboard ? (text) => navigator.clipboard.writeText(text) : void 0,
+	busStops: (leg) => busLayer?.journeyStops(leg) ?? null
 });
 addEventListener("syung:login", () => rideShare?.back());
 var rideAlong = createRideAlong({
@@ -1983,6 +2003,7 @@ var rideAlong = createRideAlong({
 	quietLabels,
 	infoScreen: rideInfoScreen,
 	remember: (progress) => {
+		appBusStops(progress?.plan.legs ?? null);
 		rideShare?.ride(progress && {
 			...progress,
 			fromName: journey.rideFrom()

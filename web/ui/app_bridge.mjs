@@ -645,7 +645,8 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 				"followChanged",
 				"rideChanged",
 				"rideAlerts",
-				"rideLeg"
+				"rideLeg",
+				"rideBusStops"
 			]) {
 				const message = waiting.get(type);
 				if (message) state(message);
@@ -783,6 +784,17 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 					step: now.step,
 					trainNo: now.trainNo
 				}
+			});
+		},
+		rideBusStops(stops) {
+			if (!stops) {
+				lastSent.delete("rideBusStops");
+				waiting.delete("rideBusStops");
+				return;
+			}
+			state({
+				type: "rideBusStops",
+				stops: stops.map((names) => names && [...names])
 			});
 		},
 		rideSky(at, talk) {

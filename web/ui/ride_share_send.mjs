@@ -1,5 +1,5 @@
 import { tr } from "../i18n/index.mjs";
-import { SHARE_COPY_BY_HAND, SHARE_HOLD_EVERY_MS, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_SAVE_KEY, SHARE_TEXT, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareRoute, shareSpotKey } from "../lib/ride-share-send.mjs";
+import { SHARE_COPY_BY_HAND, SHARE_HOLD_EVERY_MS, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_SAVE_KEY, SHARE_TEXT, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareRoute, shareSpotKey, withBusStops } from "../lib/ride-share-send.mjs";
 // web/ui/ride_share_send.mts
 var CHANGE = {
 	"X-Requested-With": "syung",
@@ -14,7 +14,7 @@ var ARRIVAL_RETRY_MS = [
 	6e4,
 	6e4
 ];
-function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
+function createRideShareSend({ fetch: request, store, askLogin, share, copy, busStops = () => null }) {
 	let state = {
 		shown: false,
 		stage: "off",
@@ -46,6 +46,22 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 	let queue = Promise.resolve();
 	let attempt = 0;
 	let reopen = false;
+	let stopsFor = null, stopsLegs = [];
+	const withStops = (next) => {
+		const legs = next.plan.legs;
+		if (legs !== stopsFor && legs !== stopsLegs) {
+			stopsFor = legs;
+			stopsLegs = legs;
+		}
+		stopsLegs = withBusStops(stopsLegs, busStops);
+		return stopsLegs === legs ? next : {
+			...next,
+			plan: {
+				...next.plan,
+				legs: stopsLegs
+			}
+		};
+	};
 	const save = (saved) => {
 		try {
 			if (saved) store?.setItem(SHARE_SAVE_KEY, JSON.stringify(saved));
@@ -178,6 +194,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 	async function sync(remind = false) {
 		if (state.stage !== "on" || !ride || !spot || arrival) return;
 		if (!holdOn && release === "sent") return;
+		ride = withStops(ride);
 		const key = shareSpotKey(spot), legs = ride.plan.legs, releasing = !holdOn;
 		if (!remind && !releasing && key === sentKey && legs === sentLegs) return;
 		if (sending) {
@@ -222,7 +239,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 				turnOff();
 				set({ open: false });
 			}
-			ride = next;
+			ride = next && withStops(next);
 			if (next && !checked && !checking) check();
 			set({
 				shown: shownNow(),
@@ -327,6 +344,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 		},
 		async start() {
 			if (state.stage !== "ask" || !ride || !spot) return;
+			ride = withStops(ride);
 			set({
 				stage: "making",
 				note: null
@@ -342,6 +360,7 @@ function createRideShareSend({ fetch: request, store, askLogin, share, copy }) {
 				});
 			};
 			const turn = queue.then(async () => {
+				if (ride) ride = withStops(ride);
 				const postRide = arriving() ? pressRide : ride, postSpot = arriving() ? pressSpot : spot;
 				if (gone() || !postRide || !postSpot) {
 					giveUp();

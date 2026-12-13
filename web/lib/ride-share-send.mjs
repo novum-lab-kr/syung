@@ -15,6 +15,34 @@ function shareBody(ride, state, hold = true, arrived = false) {
 		...arrived ? { arrived: true } : {}
 	};
 }
+function shareBusStops(names) {
+	if (!names || names.length < 2 || names.length > 300) return null;
+	const trimmed = names.map((name) => typeof name === "string" ? name.trim() : "");
+	return trimmed.every((name) => name && name.length <= 100) ? trimmed : null;
+}
+function withBusStops(legs, stopsOf) {
+	let changed = false;
+	const next = legs.map((leg) => {
+		if (!leg || typeof leg !== "object") return leg;
+		const row = leg;
+		if (row["type"] !== "bus") return leg;
+		const had = row["stations"], kept = Array.isArray(had) ? shareBusStops(had) : null;
+		if (kept && kept.every((name, index) => name === had[index])) return leg;
+		const stations = kept ?? shareBusStops(stopsOf(leg));
+		if (stations) {
+			changed = true;
+			return {
+				...row,
+				stations
+			};
+		}
+		if (!("stations" in row)) return leg;
+		changed = true;
+		const { stations: _dropped, ...rest } = row;
+		return rest;
+	});
+	return changed ? next : legs;
+}
 var SHARE_HOLD_EVERY_MS = 6e4;
 var shareSpotKey = (state) => `${state.leg}|${state.step}|${state.trainNo ?? ""}`;
 var SHARE_SAVE_KEY = "subway-ride-share";
@@ -112,4 +140,4 @@ function shareErrorText(status, code) {
 	if (code === "bad_request" || code === "too_large") return tr("이 길은 공유할 수 없어요.");
 	return tr("공유하지 못했어요. 잠시 뒤 다시 해 주세요.");
 }
-export { SHARE_ASK, SHARE_COPY_BY_HAND, SHARE_HOLD_EVERY_MS, SHARE_LABEL, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_ON_LABEL, SHARE_ON_TICKET, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareErrorText, shareRoute, shareSpotKey, shareUntil };
+export { SHARE_ASK, SHARE_COPY_BY_HAND, SHARE_HOLD_EVERY_MS, SHARE_LABEL, SHARE_LOGIN, SHARE_LOGIN_KEY, SHARE_ON_LABEL, SHARE_ON_TICKET, SHARE_SAVE_KEY, SHARE_TEXT, SHARE_TICKET, readShareMade, readShareMine, readShareSaved, sameRideShare, shareBody, shareBusStops, shareErrorText, shareRoute, shareSpotKey, shareUntil, withBusStops };

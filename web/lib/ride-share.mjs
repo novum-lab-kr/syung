@@ -31,6 +31,7 @@ function readShareReply(body) {
 		status: "ended"
 	};
 	const vehicleOf = (value) => value === "subway" || value === "bus" ? value : null;
+	const colorOf = (value) => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : null;
 	const stationsOf = (list) => Array.isArray(list) && list.length >= 2 && list.every((name) => typeof name === "string") ? list : null;
 	const legOf = (value) => {
 		if (!value || typeof value !== "object") return null;
@@ -39,6 +40,7 @@ function readShareReply(body) {
 		return {
 			line: text(leg["line"]),
 			vehicle: vehicleOf(leg["vehicle"]),
+			color: colorOf(leg["color"]),
 			from,
 			to,
 			stations: stationsOf(leg["stations"]),
@@ -65,7 +67,8 @@ function readShareReply(body) {
 		return station ? {
 			station,
 			line: text(place["line"]),
-			vehicle: vehicleOf(place["vehicle"])
+			vehicle: vehicleOf(place["vehicle"]),
+			color: colorOf(place["color"])
 		} : null;
 	};
 	const boardOf = (value) => {
@@ -83,6 +86,7 @@ function readShareReply(body) {
 		to: text(row["to"]) ?? "",
 		vehicle: vehicleOf(row["vehicle"]),
 		line: text(row["line"]),
+		color: colorOf(row["color"]),
 		train: text(row["train"]),
 		now: text(row["now"]),
 		next: text(row["next"]),
@@ -107,12 +111,12 @@ var vehicleName = (line, vehicle) => vehicle === "bus" ? busName(line) : lineNam
 function shareNames(reply) {
 	if (reply.status === "ended") return reply;
 	const named = (name, vehicle) => vehicle === "bus" ? name : stationName(name);
-	const listed = (names) => names && names.map(stationName);
+	const listed = (names, vehicle) => vehicle === "bus" ? names : names && names.map(stationName);
 	const legs = reply.legs && reply.legs.map((leg) => ({
 		...leg,
 		from: named(leg.from, leg.vehicle),
 		to: named(leg.to, leg.vehicle),
-		stations: listed(leg.stations)
+		stations: listed(leg.stations, leg.vehicle)
 	}));
 	if (reply.status === "arrived") return {
 		...reply,
@@ -125,7 +129,7 @@ function shareNames(reply) {
 	const board = reply.board && {
 		...reply.board,
 		station: named(reply.board.station, reply.board.vehicle),
-		stations: listed(reply.board.stations)
+		stations: listed(reply.board.stations, reply.board.vehicle)
 	};
 	return {
 		...reply,
@@ -133,7 +137,7 @@ function shareNames(reply) {
 		from: reply.from && stationName(reply.from),
 		now: reply.now && named(reply.now, reply.vehicle),
 		next: reply.next && named(reply.next, reply.vehicle),
-		stations: listed(reply.stations),
+		stations: listed(reply.stations, reply.vehicle),
 		transfer: place(reply.transfer),
 		board,
 		legs
@@ -228,7 +232,7 @@ function shareWhere(reply) {
 }
 function shareList(reply, input) {
 	const tracking = reply && reply.status !== "arrived" && reply.status !== "ended" ? reply : null;
-	const colorOf = (line) => line && input.colorOf(line) || PATH;
+	const colorOf = (line, color = null) => color || line && input.colorOf(line) || PATH;
 	const walkTo = tracking?.status === "walk" ? tracking.board ? placeName(tracking.board.station, tracking.board.vehicle) : tracking.to : null;
 	const from = tracking?.from ?? null;
 	const start = {
@@ -250,11 +254,23 @@ function shareList(reply, input) {
 		rows.push({ kind: "gap" }, {
 			kind: "leg",
 			text: tr("{line} 갈아타기", { line: vehicleName(transfer.line, transfer.vehicle) }),
-			color: colorOf(transfer.line)
+			color: colorOf(transfer.line, transfer.color)
 		});
 	};
+	const stopRows = (names, color, done, final) => names.forEach((name, spot) => {
+		const end = spot === names.length - 1, off = end && !done;
+		const row = {
+			kind: "stop",
+			name,
+			color,
+			edge: spot === 0 ? "first" : end ? "last" : null,
+			off
+		};
+		if (off && final) row.tag = tr("여기서 내려요");
+		rows.push(row);
+	});
 	function currentRows(now, last) {
-		const where = shareWhere(now), line = now.line ?? "";
+		const where = shareWhere(now), line = now.line ?? "", color = colorOf(line, now.color);
 		const leg = {
 			type: "ride",
 			line: lineName(line),
@@ -267,23 +283,24 @@ function shareList(reply, input) {
 			wait: 0,
 			stations: []
 		};
-		const part = where ? rideList([leg], 0, where, () => now.stations, () => colorOf(line)) : null;
+		const part = where ? rideList([leg], 0, where, () => now.stations, () => color) : null;
 		if (part) {
 			at = rows.length + part.at;
 			if (now.status === "wait") note = tr("여기서 기다려요");
 			const end = part.rows.at(-1);
 			if (last && end?.kind === "stop" && end.off) end.tag = tr("여기서 내려요");
 			rows.push(...part.rows);
-		} else rows.push({
+		} else if (now.stations) stopRows(now.stations, color, false, last);
+		else rows.push({
 			kind: "leg",
 			text: now.status === "wait" ? tr("{line} 기다리는 중", { line: vehicleName(line, now.vehicle) }) : tr("{line} 타는 중", { line: vehicleName(line, now.vehicle) }),
-			color: colorOf(line)
+			color
 		});
 	}
 	const legs = reply && reply.status !== "ended" ? reply.legs : null;
 	if (legs) {
 		legs.forEach((leg, order) => {
-			const color = colorOf(leg.line), final = order === legs.length - 1;
+			const color = colorOf(leg.line, leg.color), final = order === legs.length - 1;
 			if (walkTo && leg.status === "later" && legs[order - 1]?.status !== "later") at = order ? rows.length - 1 : 0;
 			if (order) rows.push({ kind: "gap" });
 			if (leg.status === "now" && tracking) {
@@ -299,22 +316,11 @@ function shareList(reply, input) {
 				});
 				return;
 			}
-			names.forEach((name, spot) => {
-				const end = spot === names.length - 1, off = end && leg.status !== "done";
-				const row = {
-					kind: "stop",
-					name,
-					color,
-					edge: spot === 0 ? "first" : end ? "last" : null,
-					off
-				};
-				if (off && final) row.tag = tr("여기서 내려요");
-				rows.push(row);
-			});
+			stopRows(names, color, leg.status === "done", final);
 		});
 		if (walkTo && !legs.some((leg) => leg.status === "later")) at = rows.length - 1;
 	} else if (tracking?.status === "walk" && tracking.board) {
-		const board = tracking.board, color = colorOf(board.line), transfer = tracking.transfer, names = board.stations;
+		const board = tracking.board, color = colorOf(board.line, board.color), transfer = tracking.transfer, names = board.stations;
 		if (names) {
 			names.forEach((name, order) => {
 				const end = order === names.length - 1;
