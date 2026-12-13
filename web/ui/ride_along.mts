@@ -135,8 +135,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     busAt:number;
     // busFrom: 이 버스 기다리기에서 버스 길 위로 처음 본 자리(m) · 그 위치의 차례(fixSeq) — 차를 못 봤으면 그 뒤 다른 때 받은 위치가 길을 따라 나아가야 탄 것(한 점은 길 위에 서 있는 것과 못 가른다 · 2026-12-13 리뷰)
     busFrom:{ at:number; seq:number } | null;
-    // walkBack: 타는 중에 바로 앞 걷는 길 위(탈 곳에서 먼 곳)에서 받은 첫 위치 · 받은 때 — 그 자리에 오차 안으로 머문 위치가 WALK_BACK_HOLD_MS 뒤에도 와야 걷기로 되돌린다(rideBackToWalk · 2026-12-13 리뷰)
-    walkBack:{ leg:number; spot:LngLat; t:number } | null;
+    // walkBack: 타는 중에 바로 앞 걷는 길 위(탈 곳에서 먼 곳)에서 머물기 시작한 위치 · 받은 때 · 오차 m — 그 자리에 측정 오차 안으로 머문 위치가 WALK_BACK_HOLD_MS 뒤에도 와야 걷기로 되돌린다(rideBackToWalk · 2026-12-13 리뷰)
+    walkBack:{ leg:number; spot:LngLat; t:number; accuracy:number } | null;
     // boardedMs: 지금 탄 구간에 탄 때(내림 준비 알림의 계획 시각 — 0 = 아직)
     boardedMs:number;
     // settled: 지하철을 탄 뒤 탄 역에 남겨졌는지(leftWithoutMe)는 더 볼 것이 없다 — 위치를 덜 정확하게 받아도 된다(gpsMode)
@@ -449,14 +449,16 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
   };
   // 타는 중 → 바로 앞 걷기로 되돌림(2026-12-13 사용자 결정 ④): 열차 · 버스를 탄 것으로 넘겼는데(시각 · 숨은 동안) 받은 위치가 탈 곳에서 멀고
   //  바로 앞 걷는 길 위(오차만큼 넓혀 WALK_OFF_M)면 아직 걷는 중 — 타고 간 사람은 선로 · 버스 길 쪽에 있다. 탄 곳을 벗어난 위치를 이미 봤으면(settled) 되돌리지 않는다
-  //  위치 하나로는 되감지 않는다 — 같은 자리(WALK_OFF_M + 오차 안)에 WALK_BACK_HOLD_MS 넘게 머문 위치가 와야(2026-12-13 리뷰).
+  //  위치 하나로는 되감지 않는다 — 같은 자리에 WALK_BACK_HOLD_MS 넘게 머문 위치가 와야(2026-12-13 리뷰).
+  //  「같은 자리」는 머물기 시작한 위치에서 GPS 측정 오차(두 위치 오차 중 큰 것) 안 — 걷는 길 위인지 보는 거리(WALK_OFF_M + 오차)와 따로 본다.
+  //  오차를 넘게 움직였으면 거기서 다시 센다(걷는 길과 나란한 선로를 천천히 가는 열차가 WALK_OFF_M 안에서 30초를 채워 되감겼다 · 2026-12-13 리뷰 2)
   //  돌려주는 값: 이 위치가 되돌림 후보(걷는 길 위 먼 곳)였나 — 그러면 탄 역을 벗어난 위치로 보지 않는다(leftWithoutMe 의 settled 를 세우지 않는다)
   function rideBackToWalk(spot:LngLat, accuracy:number):boolean {
     const current = step();
     if (!ride || current?.kind !== 'ride' || ride.settled) return false;
     if (!walkBackCandidate(current.leg, spot, accuracy)) { ride.walkBack = null; return false; }
     const anchor = ride.walkBack, nowMs = Date.now();
-    if (!anchor || anchor.leg !== current.leg || metres(spot, anchor.spot) > WALK_OFF_M + accuracy) { ride.walkBack = {leg: current.leg, spot, t: nowMs}; return true; }
+    if (!anchor || anchor.leg !== current.leg || metres(spot, anchor.spot) > Math.max(accuracy, anchor.accuracy)) { ride.walkBack = {leg: current.leg, spot, t: nowMs, accuracy}; return true; }
     if (nowMs - anchor.t < WALK_BACK_HOLD_MS) return true;
     const leg = legAt(current.leg)!, previous = legAt(current.leg - 1);
     if (previous?.type !== 'walk') return true;
@@ -484,6 +486,8 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     yieldToOther();
     const current = step();
     if (!ride || !current || current.kind === 'done') return;
+    // 위치 받기가 꺼졌으면 남은 fix 는 지금 켜진 위치 받기에서 온 것이 아니다(손으로 껐다 켜도 — 다시 켜면 첫 위치를 기다린다 · 2026-12-13 리뷰 2)
+    if (geolocate._watchState === 'OFF') fixWatch = false;
     const leg = legAt(current.leg)!, spot = freshFix(), nowMs = Date.now(), now = new Date();
     if (current.kind === 'walk') {
       const next = legAt(current.leg + 1), path = leg.type === 'walk' ? leg.path ?? [] : [], since = walkSince(nowMs);
@@ -493,8 +497,9 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
         // 지하로 들어가 위치가 끊김: 마지막 위치가 타는 역 150m 안이거나 그 역 아무 출구 50m 안이면 기다리기로
         // (남은 길 0 · 승강장 시간만 마지막 위치를 받은 때부터 센다 — 2026-11-07 사용자 결정)
         if (judged.advance) { ride.leftM = judged.leftM; advance(judged.atMs); return; }
-        // 첫 위치를 기다리는 중(!fix)이면 길 점이 모자라도 서 있음을 본다(2026-12-13 ① · 리뷰 — 길이 없는 걷기도 시각으로 넘어갔다)
-        if (path.length >= 2 || !fix) {
+        // 첫 위치를 기다리는 중이면 길 점이 모자라도 서 있음을 본다(2026-12-13 ① · 리뷰 — 길이 없는 걷기도 시각으로 넘어갔다).
+        //  첫 위치를 기다리는 중 = 위치가 없거나 지금 켜진 위치 받기에서 아직 못 받음(!fixWatch — 껐다 다시 켜면 옛 fix 가 남는다 · 리뷰 2). 켜짐 · 오류는 standingStill 이 본다
+        if (path.length >= 2 || !fix || !fixWatch) {
           // 서 있음: 화면이 보이고 위치 받기가 켜져(오류 아님) 이번에 위치를 받았으면 새 위치가 안 와도 마지막 위치에 서 있는 것 — 시각으로 끝내지 않는다
           //  (브라우저는 움직이지 않으면 새 위치를 몇 분씩 안 준다 — 먹골에서 600 m 앞에 서 있는데 「승강장 도착」 · 2026-12-08 사용자 결정 A)
           //  시각으로 끝내기는 위치를 못 쓸 때(거부 · 꺼짐 · 오류)와 화면이 오래 숨은 동안만 — 첫 위치를 기다리는 중 · 짧게 숨음도 서 있음(2026-12-13 ① · ③)

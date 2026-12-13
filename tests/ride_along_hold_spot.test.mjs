@@ -184,3 +184,34 @@ test('④ 탄 뒤 걷는 길과 나란히 움직이는 위치로는 걷기로 �
   for (const spot of [START, [127.0790, 37.6140], [127.0785, 37.6128]]) { fix(spot); await sec(31); }
   assert.match(view().title, /중화에서 내려요/, '자리마다 달라 머문 것이 아니다');
 });
+
+// 2026-12-13 PR #343 자동 리뷰 라운드 2 — ① 위치 받기를 다시 켜 옛 위치만 남음 · ④ 천천히 가는 열차
+test('① 위치 받기를 껐다 다시 켜 옛 위치만 남은 채 첫 위치를 기다리는 동안은 길 점이 하나뿐이어도 시각으로 걷기를 끝내지 않는다', async context => {
+  const {rideAlong, at, fix, sec, geolocate, view} = setup(context);
+  fix(START);   // 앞서 켜 둔 위치 받기에서 받은 위치
+  geolocate._watchState = 'OFF';   // 그 뒤 위치 받기를 끔 — 타고 가기가 다시 켜고 첫 위치를 기다린다
+  geolocate.trigger = () => { geolocate._watchState = 'WAITING_ACTIVE'; };
+  rideAlong.start({arrives: at(20), legs: [{type: 'walk', seconds: 60, metres: 50, path: [START]}, subway(at)]}, '중화');
+  await settle();
+  const walking = view().title;
+  await sec(240);
+  assert.equal(view().title, walking, '새 위치를 기다리는 중 — 걷기 그대로');
+});
+
+test('④ 걷는 길과 나란히 측정 오차보다 크고 WALK_OFF_M 보다 작게 천천히 나아가는 위치로는 걷기로 되감지 않는다', async context => {
+  const {rideAlong, at, sec, fix, view} = setup(context, {watch: 'WAITING_ACTIVE'});
+  rideAlong.start({arrives: at(40), legs: [walkToStation(), subway(at, {rideArrives: 35})]}, '중화');
+  await settle();
+  setHidden(true);
+  await sec(900);
+  setHidden(false);
+  await sec(1);
+  assert.match(view().title, /중화에서 내려요/);
+  // 출발지에서 걷는 길 첫 꺾임 쪽으로 15초마다 약 15 m(오차 10 m 보다 크고 WALK_OFF_M 20 m 보다 작다)
+  const NEXT = [127.0790, 37.6140], share = 15 / 271;
+  for (let index = 0; index < 6; index++) {
+    fix([START[0] + (NEXT[0] - START[0]) * share * index, START[1] + (NEXT[1] - START[1]) * share * index]);
+    await sec(15);
+  }
+  assert.match(view().title, /중화에서 내려요/, '머문 것이 아니라 천천히 가는 열차');
+});
