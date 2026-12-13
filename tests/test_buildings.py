@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from server.routes import http as http_routes
 from server.services.buildings import BuildingTileService
-from server.store.building_tiles import BuildingTileFile
+from server.store.mbtiles import MBTilesFile
 
 PBF = b"\x1a\x08building"   # 내용은 보지 않는다 — 바이트가 그대로 가는지만
 
@@ -34,17 +34,17 @@ class TileFileTest(unittest.TestCase):
         self.path = self.dir / "kr-buildings.mbtiles"
 
     def test_missing_file_is_none(self):
-        self.assertIsNone(BuildingTileFile(self.path).tile(14, 1, 1))
+        self.assertIsNone(MBTilesFile(self.path).tile(14, 1, 1))
 
     def test_reads_xyz_by_flipping_tms_row_and_empty_when_absent(self):
         make_mbtiles(self.path, {(14, 13970, 6344): b"seoul"})
-        store = BuildingTileFile(self.path)
+        store = MBTilesFile(self.path)
         self.assertEqual(store.tile(14, 13970, 6344), b"seoul")
         self.assertEqual(store.tile(14, 13970, 6345), b"")
 
     def test_reopens_when_file_is_swapped_by_rename(self):
         make_mbtiles(self.path, {(14, 1, 1): b"old"})
-        store = BuildingTileFile(self.path)
+        store = MBTilesFile(self.path)
         self.assertEqual(store.tile(14, 1, 1), b"old")
         fresh = self.dir / "kr-buildings.mbtiles.new"
         make_mbtiles(fresh, {(14, 1, 1): b"new-version"})
@@ -53,7 +53,7 @@ class TileFileTest(unittest.TestCase):
 
     def test_not_a_tile_file_is_none(self):
         self.path.write_bytes(b"not sqlite")
-        self.assertIsNone(BuildingTileFile(self.path).tile(14, 1, 1))
+        self.assertIsNone(MBTilesFile(self.path).tile(14, 1, 1))
 
 
 class FakeTiles:
