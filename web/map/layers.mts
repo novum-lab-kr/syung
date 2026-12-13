@@ -78,11 +78,14 @@ export function registerExitLayers({map,exitsReady,exitFeatures,EXIT_MINZOOM}:{m
 }
 
 // 가게 · 건물 이름표의 종류(바탕 지도 poi 층 class — OpenMapTiles 꼴): 카페 · 음식 · 가게 · 그 밖(은행 · 회사 · 숙소 · 병원 …)
-const POI_KIND:Expr=['match',['get','class'],
-  ['cafe','bakery','ice_cream'],'cafe',
-  ['restaurant','fast_food','bar','beer'],'food',
-  ['shop','grocery','clothing_store','convenience','butcher','alcohol_shop','hairdresser','jewelry','furniture','florist','hardware','mobile_phone','music','optician','shoe','toys','books','gift','electronics','sports','cosmetics'],'shop',
-  'other'];
+const POI_KINDS:Record<string,readonly string[]>={
+  cafe:['cafe','bakery','ice_cream'],
+  food:['restaurant','fast_food','bar','beer'],
+  shop:['shop','grocery','clothing_store','convenience','butcher','alcohol_shop','hairdresser','jewelry','furniture','florist','hardware','mobile_phone','music','optician','shoe','toys','books','gift','electronics','sports','cosmetics'],
+};
+const POI_KIND=['match',['get','class'],...Object.entries(POI_KINDS).flatMap(([kind,classes]):[string[],string]=>[[...classes],kind]),'other'] as unknown as Expr;   // (펼친 목록은 match 의 짝 꼴을 타입이 못 따라간다)
+// 같은 표의 JS 판(지붕 이름표 city/roof_labels.mts 가 아이콘 poi-<종류> 를 고른다)
+export const poiKind=(cls:unknown):string=>Object.keys(POI_KINDS).find(kind=>POI_KINDS[kind]!.includes(String(cls)))??'other';
 // 종류 아이콘: 지름 16px 색 원판 + 흰 그림(테마와 상관없이 같은 그림 — 다크에서도 원판 색이 보인다). 캔버스로 그려 등록(출구 번호판과 같은 방법)
 // 둥근 네모: roundRect 가 없는 WebView(iOS 15 등 — 없으면 TypeError)는 그냥 네모로
 function box(pen:CanvasRenderingContext2D,x:number,y:number,width:number,height:number,radii:number|number[]){

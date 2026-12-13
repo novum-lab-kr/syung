@@ -5,6 +5,7 @@
 import type { Map as MapLibre, MapGeoJSONFeature, MercatorCoordinate } from 'maplibre-gl';
 import type { Point } from 'geojson';
 import type { EdgeGeom } from '../modes/coaster/types.mts';
+import type { RoofLabels } from '../city/roof_labels.mts';
 import type { Settings } from '../modes/merge.mts';
 import type { trainLayerClass, buildingDepthClass } from '../trains/draw.mts';
 import type { CityLife } from '../city/life.mts';
@@ -49,6 +50,7 @@ interface OverlayLive {
   CoasterRidePlacement:typeof CoasterRidePlacement; FestoonLayer:typeof FestoonLayer; RideLayer:typeof RideLayer; busLayer:ReturnType<typeof createBusLayer> | null;
   cityBuildings:CityBuildings | null; cityLandmarks:CityLandmarks | null; settings:OverlaySettings; kitReady:boolean; sampleRideTracks:typeof sampleRideTracks;
   selected:NonNullable<Parameters<CityViaduct['render']>[2]>['selected']; stationAlpha:number; brightStations:ReadonlySet<string>; drawTrains:()=>void; wallsNow:()=>void;
+  roofLabels:RoofLabels | null;   // 심시티 지붕 이름표(모드 코드와 같이 온다 — 본체)
 }
 // 본체가 넘기는 것(이 파일이 쓰는 칸만)
 export interface TrainOverlayDeps {
@@ -72,6 +74,8 @@ type RideSites = Parameters<RideLayer['setSites']>[0];
 type XY = [number, number];
 // 점검 스크립트가 읽는 자리(본체가 만든다)
 declare global { interface Window { __subwayWebGL:Record<string, unknown> } }
+// 화면 윤곽 → 상자(지붕 이름표가 비켜 갈 자리)
+const shapeBox=(shape:readonly (readonly [number, number])[])=>{const xs=shape.map(([x])=>x),ys=shape.map(([,y])=>y);return{left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)}};
 export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiveRatio,signRows,drawStationSigns,signBounds,dodgeSign,effectiveTheme,REDUCED,TRAIN_FPS,TrainLayer,BuildingDepth,cityOn,cityXrayTargets,mapPalette,coasterGeo,coasterTrack,geom,edgeOffset,coasterBodyPx,trainBodyPx,cityViaduct,StaticLayer,CORK_HEART,PHONE,trainFrameSoon,CityLife,CITY_STYLE,cityPack,$,sunPosition,NightLayer,journeyMap,exitPillars,RIDE_ZOOM,nearMatrix,COCKPIT_NEAR_M,AvatarRenderer,avatarScale,AVATAR_MINZOOM,busStopClearM,live}:TrainOverlayDeps){
   const c=document.createElement('canvas');c.className='train-overlay';map.getCanvas().after(c);   // right above the map, under markers and popups
   c.style.cssText='position:absolute;left:0;top:0;pointer-events:none';
@@ -224,10 +228,12 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
         if(me.animating)trainFrameSoon(1000/TRAIN_FPS)}}
     // 장소 검색에서 고른 곳의 슝 마커: 어떤 3D 보다 위에(건물 · 열차에 가리지 않게). 지도가 다시 그릴 때만 그리고 다음 프레임을 부탁하지 않는다
     // 「지도에서 고르기」 중이면 지도 가운데에(움직이면 이 그리기가 다시 불려 따라간다 — 본체 centerPin · 앱 다리 centerPin)
-    const markAt=live.centerPin?map.getCenter().toArray():live.placeMarker;
+    const markAt=live.centerPin?map.getCenter().toArray():live.placeMarker;let markShape:[number, number][] | null=null;
     if(markAt&&!rider.ride){const q=maplibregl.MercatorCoordinate.fromLngLat(markAt as XY),O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
       if(!avatar)avatar=new AvatarRenderer();
-      avatar.renderMarker(gl,pd.mainMatrix,{world:[q.x,q.y],origin:[O.x,O.y],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),dark:effectiveTheme()==='dark'})}
+      avatar.renderMarker(gl,pd.mainMatrix,{world:[q.x,q.y],origin:[O.x,O.y],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),dark:effectiveTheme()==='dark'});
+      if(live.roofLabels)markShape=avatar.markerOutline(pd.mainMatrix,{world:[q.x,q.y],zoom:map.getZoom(),bearing:map.getBearing()},m.clientWidth,m.clientHeight)}
+    live.roofLabels?.draw(pd.mainMatrix,()=>[...drawnSigns.map(sign=>signBounds(sctx,sign)),...[meShape,markShape].flatMap(shape=>shape&&shape.length>2?[shapeBox(shape)]:[])]);   // 심시티 지붕 이름표: 지도 캔버스와 열차 캔버스 사이 캔버스(열차 · 노선이 위) — 지난 프레임 팻말 자리 · 내 위치 캐릭터 · 고른 곳 마커 자리는 비운다
     drawSigns(pd.mainMatrix);   // 역 이름표: 3D 를 다 그린 뒤 그 위 캔버스에
   };
   map.on('render',()=>{live.frameStats.mapRenders++;mapFrame=true;try{live.drawTrains()}finally{mapFrame=false}});   // the camera moved or the map redrew: trains follow in the same frame
@@ -253,7 +259,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
   // 비켜 세운 정류장 자리(mercator)가 건물 바닥 · 벽 wallM 안이 아닌가를 묻는 함수 — 심시티 · 국토부 건물일 때만, 그 밖(다른 모드)은 null(버스 층이 옛 비키기 차례 그대로). 셀이 아직이면 참(거르지 않음)
   const freeAt=(world:Readonly<XY>,wallM:number)=>cityLife?.freeAt(world[0],world[1],wallM)!==false;
   const standFree=()=>cityLife&&fitStand()?freeAt:null;
-  return {stationSignAt,standAt,standKey,standFree};
+  return {stationSignAt,standAt,standKey,standFree,trainCanvas:c};   // trainCanvas: 지붕 이름표 캔버스를 이 바로 앞에 끼운다(열차 · 고가 노선이 이름표를 덮게)
 }
 // 그린 이름표 + 그 역 id(dodgeSign 은 펼쳐 복사하니 id 가 따라간다)
 type LabeledSign = StationSign & { id:string };
