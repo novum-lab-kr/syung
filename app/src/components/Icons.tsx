@@ -36,6 +36,8 @@ export const SaverIcon = (props: IconProps) => <Line {...props} width={1.9}><Rec
 export const EventsIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><Path d="m12 6.6 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z" /></Line>;
 // 혼잡도(웹 components/settings.tsx ICON.crowd)
 export const CrowdIcon = (props: IconProps) => <Line {...props} width={1.9}><Circle cx={9} cy={8} r={3.2} /><Path d="M3.5 19.5a5.5 5.5 0 0 1 11 0" /><Path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.3a5.2 5.2 0 0 1 3 5.2" /></Line>;
+// 해 그림자(웹 components/settings.tsx ICON.shadow)
+export const ShadowIcon = (props: IconProps) => <Line {...props} width={1.9}><Circle cx={18.5} cy={5.5} r={2.2} /><Path d="M5 20V9h5v11" /><Path d="M10 20h9.5l-4-5H10" /></Line>;
 export const DeviceIcon = (props: IconProps) => <Line {...props} width={1.9}><Rect x={6} y={2} width={12} height={20} rx={2.5} /><Path d="M11 18h2" /></Line>;
 // 위치 동의하기(설정 · 동의 전): LocationOffIcon 에서 빗금만 뺀 핀
 export const LocationIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><Circle cx={12} cy={10} r={2.3} /></Line>;

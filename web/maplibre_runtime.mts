@@ -970,7 +970,7 @@ function appActions(){return {
   startRide:(id:string,seat:{car:number;row:number;side:number})=>{if(!canRide())throw Error('롤코 모드에서만 탈 수 있다');if(rider.ride)throw Error('이미 타는 중');if(!hasTrain(id))throw Error('지금 지도에 없는 열차');
     rider.seat=seat;startRide(id)},
   stopRide:()=>stopRide(false),   // 내려도 웹 열차 시트는 열지 않는다(앱이 연다)
-  setPref:(key:string,value:boolean|number)=>{if(key==='prebuild')setPrebuild(!!value);else if(key==='saver')setSaver(!!value);else if(key==='events')setEvents(!!value);else if(key==='crowd')setCrowd(!!value);
+  setPref:(key:string,value:boolean|number)=>{if(key==='prebuild')setPrebuild(!!value);else if(key==='saver')setSaver(!!value);else if(key==='events')setEvents(!!value);else if(key==='crowd')setCrowd(!!value);else if(key==='shadows')setShadows(!!value);
     else{if(modeCtl.current!=='coaster')throw Error('롤코 모드에서만 속도를 바꾼다');void setCoaster(true,value as number)}},   // 웹도 속도 단추는 롤코 모드에서만 보인다
   skyOpen:(open:boolean)=>{if(open)void theme.openSky(false);else theme.closeSky()},   // 날씨를 받아 sky 를 다시 보낸다(움직임은 앱이 그린다)
   closeBus:()=>needBus().clearSelection(),
@@ -1017,6 +1017,8 @@ html[data-theme=dark] .maplibregl-ctrl-group .map-toggle[aria-pressed=false],htm
 // ---- light / dark theme (web/map/theme.mjs) ---------------------------------------------------
 let wallsNow=()=>{};   // the train canvas's building walls, again (set up with it)
 const prefs=createUserPrefs();   // 내 설정: 이 기기에 고른 테마 · 지도 색(허용 값만)
+// 해 그림자(설정 「지도에 보기 · 그림자」 · 기본 켬 — 끄면 updateSun 이 건물 그림자를 셈하지 않는다). updateSun 보다 먼저 정한다
+let shadowsOn=prefs.get('shadows')!=='off';
 saverOn=prefs.get('saver')==='on'||location.hash.includes('saver');   // 절전: 이 기기에 고른 값(주소 #saver 로도 — 폰 비교용)
 const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as ThemeDeps['cityPalette'],applyCityStyle:(m,o)=>applyCityStyle(m as unknown as CityStyleMap,{...o,groundLight:nightNow().ground}),applyGroundTexture:applyGroundTexture as unknown as ThemeDeps['applyGroundTexture'],syncCity,updateSun,focusRoute,journeyMap,rider,prefs,onTheme:state=>appBridge?.themeChanged(state),onSky:sky=>appBridge?.sky(sky),live:{get settings(){return modeCtl.settings()},get busLayer(){return busLayer},get eventLayer(){return eventLayer},get crowdLayer(){return crowdLayer},get ready(){return ready},get myLocation(){return myLocation}}});
 // 앞에서 만든 층 · 1인칭이 값으로 받아 간 이름이라 끌어올려지는 함수로 남긴다(부르는 건 테마를 만든 뒤)
@@ -1055,7 +1057,7 @@ function updateSun(){
   const sh=up?Math.min(7,1.6/Math.tan(el*Math.PI/180)):1.2,away=(az+180)*Math.PI/180;
   sunTrainShadow=up?[Math.sin(away)*sh,-Math.cos(away)*sh]:[.8,1.1];
   // buildings — 해 그림자는 건물이 보일 때부터(폰 16 · 폰 도시 모드 15.5 · PC 15.5 — map/layers.mts bm-bld3d · city/zoom_gate.mts 문턱. 폰은 전에 3D 가 안 보이는 줌에서도 그림자를 셈했다)
-  if(!up||map.getZoom()<(PHONE&&!cityOn()?16:15.5)||!map.getLayer('bm-bld3d')||map.getLayoutProperty('bm-bld3d','visibility')==='none'){sunShadows.set(null,0);map.triggerRepaint();return}
+  if(!shadowsOn||!up||map.getZoom()<(PHONE&&!cityOn()?16:15.5)||!map.getLayer('bm-bld3d')||map.getLayoutProperty('bm-bld3d','visibility')==='none'){sunShadows.set(null,0);map.triggerRepaint();return}
   const k=1/Math.tan(el*Math.PI/180),ux=Math.sin(away),uy=Math.cos(away),seen=new Set(),tris=[];
   const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),bb=map.getBounds(),near=nearBuildings({west:bb.getWest(),east:bb.getEast(),south:bb.getSouth(),north:bb.getNorth()},400);   // 화면 둘레 400 m(그림자 최대 250 m · 멈출 때만 다시 만드니 넉넉히) 밖 건물은 건너뜀(building_props nearBox — 외곽선 상자가 겹치는지)
   for(const f of map.querySourceFeatures(BUILDING_SOURCE,{sourceLayer:'building'})){
@@ -1078,7 +1080,9 @@ function updateSun(){
   const phone=matchMedia('(max-width:720px),(pointer:coarse)').matches?.35:1;
   const cityA=cityOn()?+(cityPack().modes?.[S.city.tone]?.shadowOpacity?.[dark?'dark':'light']??.14):null;   // city-build: the city's shadow strength and colour from the style pack
   sunShadows.color=cityA!=null?hexRGB3(cityPack().lighting?.shadow?.color||'#394D4B') as [number,number,number]:null;
-  sunShadows.set({data:new Float32Array(tris),ox:O.x,oy:O.y},cityA!=null?cityA*fade*phone:Math.min(S.map.paletteKind==='park-city'?mapPalette().shadow as number:.34,.14+el/150)*fade*(dark?.55:1)*phone);
+  // 모든 모드 한 배수로 옅게(2026-12-13 사용자 「그림자는 좀 연하게」): 국토부 건물 타일(#334)로 저층 동네까지 건물이 차 그림자가 덮는 땅이 두 배쯤(군자 폰 22 → 47 %) — 동네 전체가 짙어 보였다
+  const soft=.45;
+  sunShadows.set({data:new Float32Array(tris),ox:O.x,oy:O.y},(cityA!=null?cityA*fade*phone:Math.min(S.map.paletteKind==='park-city'?mapPalette().shadow as number:.34,.14+el/150)*fade*(dark?.55:1)*phone)*soft);
   map.triggerRepaint();
 }
 
@@ -1188,6 +1192,8 @@ const eventCtrl=document.createElement('span');eventCtrl.className='event-ctrl';
 function pressEvents(){setEvents(!eventsOn)}
 // 혼잡도 층(설정 「지도에 보기 · 혼잡도」 · 기본 켬 — 끄면 지도 색 · 이름표 · 누르면 안내만 숨김, 역 시트 · 길찾기 글 한 줄은 그대로)
 function setCrowd(on:boolean){crowdOn=on;prefs.set('crowd',on?'on':'off');menu.press('toggleCrowd',on);if(!on)showCrowdTip(null);crowdLayer?.setEnabled(on);appBridge?.prefsChanged(prefsState())}
+// 해 그림자 켬 · 끔(설정 「지도에 보기 · 그림자」 · 앱 setPref shadows 도 이 길): 끄면 그림자를 지우고 다시 셈하지 않는다
+function setShadows(on:boolean){shadowsOn=on;prefs.set('shadows',on?'on':'off');menu.press('toggleShadows',on);updateSun();appBridge?.prefsChanged(prefsState())}
 function drawEventButtons(){renderView(viewNode(EventButtons,{on:eventsOn,onPress:pressEvents}),eventCtrl)}
 // 오늘 행사 목록(아래 시트): 내 위치(없으면 지도 가운데)에서 가까운 차례 · 아직 안 받았으면 받는다(층이 꺼져 있어도) · 줄을 누르면 목록 위에 그 행사 모달(닫으면 목록 그대로)
 function openEventList(){const layer=eventLayer;if(!layer||appBridge)return;   // 앱 지도 모드: 목록은 앱이 제 시트로
@@ -1224,8 +1230,8 @@ const eventModalBox=document.createElement('div');document.body.append(eventModa
 function closeEventModal(){clearEventModal(eventModalBox)}
 function showEventModal(event:DayEvent){if(appBridge)return;clearEventModal(eventModalBox);   // 앱 지도 모드: 행사 창은 앱이(누름은 eventTap)
   drawEventModal(eventModalBox,{view:eventModalView(event),onRoute:()=>{closeEventModal();routeToEvent(event)},onClose:closeEventModal})}
-function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn,crowd:crowdOn}}
-menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleEvents',eventsOn);menu.press('toggleCrowd',crowdOn);
+function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn,crowd:crowdOn,shadows:shadowsOn}}
+menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleEvents',eventsOn);menu.press('toggleCrowd',crowdOn);menu.press('toggleShadows',shadowsOn);
 // 설정의 「위치 동의 철회」 줄(앱 지도 모드는 앱 메뉴에 있다): 동의 기록을 지우고 위치 받기를 멈춘다(내 위치 점 · 단추 끔) — 다음에 위치를 쓰면 다시 동의 시트
 if(!appMapMode()){menu.location(locationConsent.agreed());locationConsent.subscribe(on=>menu.location(on));menu.on({withdrawLocation:()=>{
   locationConsent.withdraw();
@@ -1241,7 +1247,7 @@ const devModeStored=()=>{try{return localStorage.getItem(DEV_MODE_STORE)==='on'}
 const reopenFakeGps=(on:boolean)=>{const url=new URL(location.href);if(on)url.searchParams.set('fakegps','1');else url.searchParams.delete('fakegps');location.assign(url.href)};
 const devModeAllowed=(developer:boolean)=>{document.getElementById('menuDevMode')!.hidden=!developer;if(developer&&devModeStored()&&!fakeGpsPage)reopenFakeGps(true)};
 menu.press('toggleDevMode',fakeGpsPage);menu.on({switches:{toggleDevMode:()=>{try{localStorage.setItem(DEV_MODE_STORE,fakeGpsPage?'off':'on')}catch{/* 못 적으면 다음에 꺼진 채로 시작할 뿐 */}reopenFakeGps(!fakeGpsPage)}}});
-menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn),toggleCrowd:()=>setCrowd(!crowdOn)}});
+menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn),toggleCrowd:()=>setCrowd(!crowdOn),toggleShadows:()=>setShadows(!shadowsOn)}});
 // 언어(2026-12-09 사용자 「설정에 언어 변경」): 고른 값은 이 기기에(prefs lang · auto 가 기본 = 기기 · 브라우저 언어). 언어는 첫 스크립트가 사전을 끼워 넣을 때 정해지니 바꾸면 지도를 다시 연다
 // 주소의 ?lang 은 고른 값보다 먼저라 다시 열 때 뺀다. 앱 지도 모드는 메뉴 줄이 숨어 부르지 않는다(앱이 ?lang 로 정함)
 menu.language(prefs.get('lang')??'auto');

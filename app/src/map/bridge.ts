@@ -62,8 +62,8 @@ export interface BusSelection { kind: string; id: string }
 // 칸은 web/ui/app_bridge.mts ThemeState · PrefsState · SkyState 와 같다
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 export interface ThemeState { choice: ThemeChoice; theme: 'light' | 'dark'; note: string }
-// events 는 행사 층을 아는 지도만 준다(옛 지도에는 없다 — 스위치를 숨긴다) · crowd 는 혼잡도 층을 아는 지도만(2026-12-01 더하기만 · 같은 규칙)
-export interface PrefsState { prebuild: boolean; saver: boolean; speed: number; speedNote: string; events?: boolean; crowd?: boolean }
+// events 는 행사 층을 아는 지도만 준다(옛 지도에는 없다 — 스위치를 숨긴다) · crowd 는 혼잡도 층을 아는 지도만(2026-12-01 더하기만 · 같은 규칙) · shadows 는 해 그림자 켜고 끄기를 아는 지도만(2026-12-13 더하기만 · 같은 규칙)
+export interface PrefsState { prebuild: boolean; saver: boolean; speed: number; speedNote: string; events?: boolean; crowd?: boolean; shadows?: boolean }
 export interface SkyMotion { clouds: string | null; fall: string | null; trainSpeed: number }
 export interface SkyState { layers: { back: string; sun: string; front: string }; temp: string | null; sunset: string; sunrise: string; night: boolean; label: string | null; motion: SkyMotion }
 
@@ -87,7 +87,7 @@ export type AppCommand =
   | { type: 'setPadding'; bottom: number }
   // 화면 가장자리 안전 영역(화면 px · 2026-12-09 더하기만 · version 2 그대로): Android 웹뷰는 env(safe-area-inset-*) 가 0 이라 앱이 넘긴다 — 웹 syung.css --safe-*
   | { type: 'setInsets'; top: number; bottom: number; left: number; right: number }
-  | { type: 'setPref'; key: 'prebuild' | 'saver' | 'events' | 'crowd'; value: boolean }
+  | { type: 'setPref'; key: 'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows'; value: boolean }
   | { type: 'setPref'; key: 'speed'; value: number }
   // 행사 핀 분류 거르기(전체 = 'all') · 지도를 한 점으로 옮기기(zoom 기본 15) · 지금 지도 위치 묻기(답 'view')
   | { type: 'setEventKind'; kind: EventKind }
@@ -173,11 +173,12 @@ function themeOf(value: unknown): ThemeState | null {
 }
 function prefsOf(value: unknown): PrefsState | null {
   if (!isRecord(value)) return null;
-  const { prebuild, saver, speed, speedNote, events, crowd } = value;
+  const { prebuild, saver, speed, speedNote, events, crowd, shadows } = value;
   if (typeof prebuild !== 'boolean' || typeof saver !== 'boolean' || !isNumber(speed) || !isString(speedNote)) return null;
   if (events !== undefined && typeof events !== 'boolean') return null;
   if (crowd !== undefined && typeof crowd !== 'boolean') return null;
-  return { prebuild, saver, speed, speedNote, ...(events === undefined ? {} : { events }), ...(crowd === undefined ? {} : { crowd }) };
+  if (shadows !== undefined && typeof shadows !== 'boolean') return null;
+  return { prebuild, saver, speed, speedNote, ...(events === undefined ? {} : { events }), ...(crowd === undefined ? {} : { crowd }), ...(shadows === undefined ? {} : { shadows }) };
 }
 function skyOf(value: Record<string, unknown>): SkyState | null {
   const { layers, temp, sunset, sunrise, night, label, motion } = value;

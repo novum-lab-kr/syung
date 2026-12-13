@@ -227,6 +227,8 @@ export const zhHans: Record<TextKey, string> = {
   'menu.eventsNote': '在地图上显示今日首尔演出 · 展览 · 节庆',
   'menu.crowd': '拥挤度',
   'menu.crowdNote': '用颜色在地图上标出首尔拥挤的地方',
+  'menu.shadows': '阴影',
+  'menu.shadowsNote': '在地图上显示建筑物的日照阴影',
   'sheet.detail': '详细信息',
   'crowd.relaxed': '宽松',
   'crowd.normal': '一般',
