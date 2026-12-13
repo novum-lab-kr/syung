@@ -11,7 +11,7 @@ var VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 a_xy;layout(location=1) in float a_z;layout(location=2) in vec4 a_nk;layout(location=3) in float a_u;
 layout(location=4) in vec4 a_wall;layout(location=5) in vec4 a_bld;layout(location=6) in vec4 a_misc;
-uniform mat4 u_matrix;uniform float u_mpu;uniform vec2 u_wo;uniform float u_S;uniform float u_grow;uniform vec2 u_detail;uniform float u_maxH;
+uniform mat4 u_matrix;uniform float u_mpu;uniform vec2 u_wo;uniform float u_S;uniform float u_grow;uniform vec2 u_detail;uniform float u_maxH;uniform vec2 u_low;
 out vec3 v_n;out float v_z;out float v_u;out vec2 v_wm;flat out vec4 v_wall;flat out vec4 v_bld;flat out vec4 v_misc;flat out float v_kind;
 void main(){
   float kind=floor(a_nk.w*127.0+0.5),H=(a_misc.z+mod(a_misc.w,a_misc.w>=128.0?64.0:128.0)*256.0)*0.1,z=a_z;
@@ -21,6 +21,7 @@ void main(){
   z*=u_grow;
   vec4 pos=u_matrix*vec4(a_xy,z*u_mpu,1.0);
   if(H>=u_maxH)pos=vec4(0.0,0.0,2.0,1.0);   // the towers that are rides on the coaster: not drawn
+  if(H<u_low.x&&(a_bld.x+a_bld.y*256.0)/65536.0>=u_low.y)pos=vec4(0.0,0.0,2.0,1.0);   // 저층(높이 u_low.x 미만): 확대해야 보인다 — 건물 씨앗 차례로 u_low.y 비율만(set lowRise)
   gl_Position=pos;
   v_n=a_nk.xyz;v_z=z;v_u=a_u;v_wm=u_wo+a_xy*u_S;v_wall=a_wall;v_bld=a_bld;v_misc=a_misc;v_kind=kind;
 }`;
@@ -728,6 +729,7 @@ var CityBuildings = class {
 		this.tone = "simcity";
 		this.theme = "light";
 		this.maxHeight = Infinity;
+		this.lowRise = null;
 		this.tiles = /* @__PURE__ */ new Map();
 		this.visible = [];
 		this.ctx = /* @__PURE__ */ new Map();
@@ -779,6 +781,7 @@ var CityBuildings = class {
 		if (o.theme) this.theme = o.theme;
 		if (o.maxHeight != null) this.maxHeight = o.maxHeight;
 		if (o.night) this.night = o.night;
+		if (o.lowRise !== void 0) this.lowRise = o.lowRise && o.lowRise.maxHeightM > 0 ? o.lowRise : null;
 		this.palette = null;
 		this.map?.triggerRepaint();
 	}
@@ -1748,6 +1751,8 @@ var CityBuildings = class {
 		gl.uniform2f(u.u_detail, sm(lodE[0], lodE[1], zoom), sm(lodE[1], lodE[1] + .5, zoom));
 		gl.uniform1f(u.u_maxH, this.maxHeight);
 		gl.uniform1f(u.u_S, S);
+		const LR = this.lowRise;
+		gl.uniform2f(u.u_low, LR ? LR.maxHeightM : 0, LR ? sm(LR.zoom[0], LR.zoom[1], zoom) : 1);
 		if (!depthOnly) {
 			gl.uniform1f(u.u_debug, this.debug);
 			gl.uniform1f(u.u_door, this.P.doors ? 1 : 0);

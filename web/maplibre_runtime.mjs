@@ -106,7 +106,7 @@ import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
 import { EventKinds, clearEventList, drawEventList } from "./components/event_list.mjs";
 import { EventButtons } from "./components/map_controls.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "./lib/journey_map_style.mjs";
-import { createBusLayer } from "./bus/layer.mjs";
+import { busStopClearM, createBusLayer } from "./bus/layer.mjs";
 import { AvatarRenderer, avatarScale, createMyMotion, registerAvatar } from "./map/avatar.mjs";
 import { sprout_exports } from "./map/avatars/sprout.mjs";
 import { builder_exports } from "./map/avatars/builder.mjs";
@@ -1141,13 +1141,15 @@ function syncCity() {
 	if (cityOn() && !map.getLayer("city-buildings")) map.addLayer(cityBuildings, map.getLayer("station-names") ? "station-names" : void 0);
 	placeShopLabels();
 	const heritage = !!(cityOn() ? modeCtl.settings() : modes.settings("simcity")).city.heritage;
+	const lowRise = modeCtl.settings().map.buildings === "kr" ? modeCtl.settings().city.lowRise : null;
 	cityBuildings.set({
 		on: cityOn(),
 		tone: modeCtl.settings().city.tone,
 		theme: effectiveTheme(),
 		pack: cityPack(),
 		heritage,
-		night: { lights: nightNow().lights }
+		night: { lights: nightNow().lights },
+		lowRise
 	});
 	const filterOn = !!modeCtl.settings().city.heritage;
 	if (filterOn !== heritageFilterOn) {
@@ -2379,6 +2381,7 @@ map.on("load", () => {
 		AvatarRenderer,
 		avatarScale,
 		AVATAR_MINZOOM: 15,
+		busStopClearM,
 		live: {
 			get coveredFrom() {
 				return drawerCover();
@@ -2636,6 +2639,9 @@ map.on("load", () => {
 		requestRender: () => trainFrameSoon(0),
 		vehiclesOff: routeBrowsing,
 		getExitCoordinates: () => Object.values(exits).flat(),
+		standAt: overlay.standAt,
+		standKey: overlay.standKey,
+		standFree: overlay.standFree,
 		onSelect: (view) => {
 			if (appBridge) {
 				sheetUI.following = null;

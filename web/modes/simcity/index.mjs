@@ -10,7 +10,8 @@ var simcity_default = {
 			enabled: true,
 			xray: true,
 			heritage: true,
-			zoomOutBasic: true
+			zoomOutBasic: true,
+			lowRise: { maxHeightM: 14 }
 		},
 		track: { kind: "viaduct" },
 		trains: { body: "slim" },

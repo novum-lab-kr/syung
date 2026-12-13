@@ -138,6 +138,8 @@ function createModeRegistry(definitions, { root = "basic", maxDepth = 2, prefere
 		}
 		for (const k of ["lead", "rest"]) if (S.trains?.units && typeof S.trains.units[k] !== "string") throw new Error(`${id}.trains.units.${k}: 유닛 모양 이름이어야`);
 		if (S.city && "heritage" in S.city && typeof S.city.heritage !== "boolean") throw new Error(`${id}.city.heritage: 참 · 거짓`);
+		const LR = S.city?.lowRise;
+		if (LR != null && (typeof LR !== "object" || !(typeof LR.maxHeightM === "number" && LR.maxHeightM >= 0) || !Array.isArray(LR.zoom) || LR.zoom.length !== 2 || !LR.zoom.every((v) => typeof v === "number") || LR.zoom[0] > LR.zoom[1])) throw new Error(`${id}.city.lowRise: {maxHeightM: 0 이상, zoom: [앞, 뒤]} — ${JSON.stringify(LR)}`);
 		if (S.city && "zoomOutBasic" in S.city && typeof S.city.zoomOutBasic !== "boolean") throw new Error(`${id}.city.zoomOutBasic: 참 · 거짓`);
 		for (const k of ["cars", "crossings"]) if (S.city?.life && k in S.city.life && typeof S.city.life[k] !== "boolean") throw new Error(`${id}.city.life.${k}: 참 · 거짓`);
 		oneOf(S.trains?.body, ["wide", "slim"], `${id}.trains.body`);

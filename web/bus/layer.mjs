@@ -400,8 +400,14 @@ function journeyBusRange(line, leg) {
 	cache.set(line, best?.range || null);
 	return best?.range || null;
 }
+var STAND_MOVE_M = 15;
+var SEOUL_M_PER_UNIT = 40075016.686 * Math.cos(37.5665 * Math.PI / 180);
+function busStopClearM(zoom) {
+	const z = Math.min(18, Math.floor(zoom * 2) / 2);
+	return Math.round((7.5 * busPostScale(z) * SEOUL_M_PER_UNIT / (512 * 2 ** z) + .5) * 10) / 10;
+}
 function placeStopPosts(features, exits, view) {
-	const { project, width, height, zoom, unit, origin, bearing = 0, phone = false, selected = null, tint = null, growFrom = null } = view, posts = [], hits = [];
+	const { project, width, height, zoom, unit, origin, bearing = 0, phone = false, selected = null, tint = null, growFrom = null, stand = null, free = null } = view, posts = [], hits = [];
 	const grow = growFrom == null ? 1 : 2 ** Math.max(0, zoom - growFrom);
 	const bounds = (points) => [
 		Math.min(...points.map((p) => p.x)),
@@ -426,13 +432,13 @@ function placeStopPosts(features, exits, view) {
 	};
 	const occupied = [], exitHeight = (20 + Math.max(0, Math.min(2, zoom - 16)) * 8) * grow, exitHalf = (11 + 6 * Math.max(0, Math.min(1, (zoom - 16) / 2))) * grow / 2 + 2;
 	for (const coordinate of exits) {
-		const world = busMercator(coordinate), base = project(world, 0), top = project(world, exitHeight * unit);
+		const world = stand?.("exit", coordinate) ?? busMercator(coordinate), base = project(world, 0), top = project(world, exitHeight * unit);
 		if (base && top) occupied.push(pad(bounds([base, top]), exitHalf, 5));
 	}
 	const scale = busPostScale(zoom) * grow, c = Math.cos(bearing), s = Math.sin(bearing);
 	const candidates = features.map((f) => ({
 		f,
-		world: busMercator(f.geometry.coordinates)
+		world: stand?.("stop", f.geometry.coordinates) ?? busMercator(f.geometry.coordinates)
 	}));
 	candidates.sort((a, b) => Number(b.f.properties.id === selected) - Number(a.f.properties.id === selected) || (a.world[0] - origin[0]) ** 2 + (a.world[1] - origin[1]) ** 2 - ((b.world[0] - origin[0]) ** 2 + (b.world[1] - origin[1]) ** 2));
 	const placed = [];
@@ -465,14 +471,40 @@ function placeStopPosts(features, exits, view) {
 		if (spot && (spot.exit || spot.crowded && zoom >= 16)) {
 			const block = spot.exit || placed.find((q) => Math.hypot(q.base.x - spot.base.x, q.base.y - spot.base.y) < (spot.rectangle[2] - spot.rectangle[0]) / 2)?.rectangle;
 			const away = Math.sign(spot.rectangle[0] + spot.rectangle[2] - (block[0] + block[2])) || 1;
-			nudge: for (const k of [
+			const home = busMercator(f.geometry.coordinates), near = (w) => Math.hypot(w[0] - home[0], w[1] - home[1]) * SEOUL_M_PER_UNIT <= STAND_MOVE_M;
+			const walls = free ? [
+				busStopClearM(zoom),
+				.5,
+				-1
+			] : [-1], across = [[
+				c,
+				s,
+				away
+			], [
+				c,
+				s,
+				-away
+			]], along = [
+				...across,
+				[
+					-s,
+					c,
+					1
+				],
+				[
+					-s,
+					c,
+					-1
+				]
+			];
+			nudge: for (const wall of walls) for (const k of [
 				1,
 				1.5,
 				2,
 				2.5
-			]) for (const side of [away, -away]) {
-				const d = 15 * k * side * scale * unit, moved = fits([world[0] + c * d, world[1] + s * d]);
-				if (moved && !moved.exit && !moved.crowded) {
+			]) for (const [wx, wy, side] of wall < 0 ? across : along) {
+				const d = 15 * k * side * scale * unit, moved = fits([world[0] + wx * d, world[1] + wy * d]);
+				if (moved && !moved.exit && !moved.crowded && (wall < 0 || !free || near(moved.world) && free(moved.world, wall))) {
 					spot = moved;
 					break nudge;
 				}
@@ -511,7 +543,7 @@ function createBusLayer(options) {
 	return new BusLayer(options);
 }
 var BusLayer = class {
-	constructor({ map, phone = false, beforeId = "routes", onSelect = () => {}, onClear = () => {}, onRelease = () => {}, fetcher = fetch, requestRender = () => map.triggerRepaint?.(), getExitCoordinates = () => [], onRouteSelect = () => {}, onFollow = () => {}, followedBus = () => null, sheetPad = () => 0, onFollowView = () => {}, frameMs = () => 0, vehiclesOff = () => false }) {
+	constructor({ map, phone = false, beforeId = "routes", onSelect = () => {}, onClear = () => {}, onRelease = () => {}, fetcher = fetch, requestRender = () => map.triggerRepaint?.(), getExitCoordinates = () => [], standAt = null, standKey = () => 0, standFree = null, onRouteSelect = () => {}, onFollow = () => {}, followedBus = () => null, sheetPad = () => 0, onFollowView = () => {}, frameMs = () => 0, vehiclesOff = () => false }) {
 		this.map = map;
 		this.phone = phone;
 		this.frameMs = frameMs;
@@ -523,6 +555,9 @@ var BusLayer = class {
 		this.requestRender = requestRender;
 		this.vehiclesOff = vehiclesOff;
 		this.getExitCoordinates = getExitCoordinates;
+		this.standAt = standAt;
+		this.standKey = standKey;
+		this.standFree = standFree;
 		this.renderer = new BusRenderer();
 		this.stopHits = [];
 		this.requested = [];
@@ -1501,7 +1536,7 @@ var BusLayer = class {
 			if (vehicles.length >= (this.phone ? 160 : 320)) break;
 		}
 		const stopFeatures = zoom < BUS_ZOOM.stops ? null : this.stopFeatures || null, bearing = (this.map.getBearing?.() || 0) * Math.PI / 180, chosenStop = this.selection?.id;
-		const placeKey = [
+		const standAt = this.standAt, placeKey = [
 			stopFeatures,
 			this.exitCoordinates,
 			width,
@@ -1512,6 +1547,7 @@ var BusLayer = class {
 			chosenStop,
 			this.theme,
 			this.look,
+			this.standKey(),
 			...Array.from(matrix)
 		];
 		const last = this.stopPlace, placement = last && last.key.length === placeKey.length && last.key.every((v, i) => v === placeKey[i]) ? last.result : placeStopPosts(stopFeatures || [], this.exitCoordinates || [], {
@@ -1525,7 +1561,9 @@ var BusLayer = class {
 			phone: this.phone,
 			selected: chosenStop,
 			tint: (f) => rgb(color({ type: f.properties.type }, this.theme)),
-			growFrom: busStopGrowFrom(this.look)
+			growFrom: busStopGrowFrom(this.look),
+			stand: standAt ? (kind, c) => standAt(kind, c, zoom) : null,
+			free: this.standFree?.() ?? null
 		});
 		this.stopPlace = {
 			key: placeKey,
@@ -2214,4 +2252,4 @@ var BusLayer = class {
 		this.fleet.clear();
 	}
 };
-export { BUS_ROAD_LINE, BUS_TYPES, BUS_ZOOM, arrivalParts, busJoinLines, busPollDelay, busRequestURL, busRouteRefreshMs, busRoutesNearStops, busRowByName, countdownText, createBusLayer, journeyBusRange, journeyBusRouteIds, placeStopPosts, prepareBusData, shownWhen, stopType, visibleBusRoutes };
+export { BUS_ROAD_LINE, BUS_TYPES, BUS_ZOOM, arrivalParts, busJoinLines, busPollDelay, busRequestURL, busRouteRefreshMs, busRoutesNearStops, busRowByName, busStopClearM, countdownText, createBusLayer, journeyBusRange, journeyBusRouteIds, placeStopPosts, prepareBusData, shownWhen, stopType, visibleBusRoutes };

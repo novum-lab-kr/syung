@@ -971,6 +971,7 @@ var CityLife = class {
 		this.deck = deck;
 		this.cells = /* @__PURE__ */ new Map();
 		this.spotMemo = /* @__PURE__ */ new Map();
+		this.spotGen = 0;
 		this.keepOut = null;
 		this.graph = new RoadGraph();
 		this.stats = {};
@@ -1420,14 +1421,17 @@ var CityLife = class {
 			}
 			return false;
 		};
-		const inBuilding = (x, y, m) => {
-			const a = BG.get(Math.floor(x / BC) + "," + Math.floor(y / BC));
-			if (!a) return false;
-			for (const id of a) {
+		const inGrid = (a, x, y, m) => {
+			if (a) for (const id of a) {
 				const P = polys[id], b = P.box;
 				if (x < b[0] - m || x > b[2] + m || y < b[1] - m || y > b[3] + m) continue;
 				if (pip(x, y, P.rings) || m > 0 && edgeNear(x, y, P.rings, m)) return true;
 			}
+			return false;
+		};
+		const inBuilding = (x, y, m) => {
+			if (m <= 2) return inGrid(BG.get(Math.floor(x / BC) + "," + Math.floor(y / BC)), x, y, m);
+			for (let cx = Math.floor((x - m) / BC); cx <= Math.floor((x + m) / BC); cx++) for (let cy = Math.floor((y - m) / BC); cy <= Math.floor((y + m) / BC); cy++) if (inGrid(BG.get(cx + "," + cy), x, y, m)) return true;
 			return false;
 		};
 		cell.inBuilding = inBuilding;
@@ -1755,7 +1759,7 @@ var CityLife = class {
 		};
 		mark("gpu");
 		cell.state = "ready";
-		this.spotMemo.clear();
+		this.spotsChanged();
 	}
 	dropCell(cell) {
 		const gl = this.gl;
@@ -1767,7 +1771,7 @@ var CityLife = class {
 		]) if (cell[k]?.b) gl.deleteBuffer(cell[k].b);
 		this.graph.removeCell(cell.key);
 		this.cells.delete(cell.key);
-		this.spotMemo.clear();
+		this.spotsChanged();
 	}
 	ranges(cell, prop, box) {
 		const B = cell[prop];
@@ -1853,7 +1857,7 @@ var CityLife = class {
 						c.counts = {};
 						c.walks = [];
 						c.bare = true;
-						this.spotMemo.clear();
+						this.spotsChanged();
 					} else {
 						c.tries++;
 						c.retryAt = now + Math.min(8e3, 400 * 2 ** Math.min(c.tries, 5));
@@ -2479,6 +2483,64 @@ var CityLife = class {
 		const r = this.findSpot(lon, lat);
 		this.spotMemo.set(mk, r);
 		return r;
+	}
+	spotsChanged() {
+		this.spotMemo.clear();
+		this.spotGen++;
+	}
+	spotAt(lon, lat, wallM, deck = false) {
+		const mk = lon + "," + lat + "," + wallM + (deck ? ",d" : "");
+		if (this.spotMemo.has(mk)) return this.spotMemo.get(mk);
+		const [x, y] = toM(lon, lat);
+		let r = null;
+		for (const c of this.cells.values()) {
+			const b = c.box;
+			if (x < b[0] || x >= b[2] || y < b[1] || y >= b[3]) continue;
+			if (c.state !== "ready") break;
+			const probe = deck ? this.deck(x, y, 15 + wallM) : null;
+			const blocked = (px, py, m) => this.buildingNear(px, py, m) || !!probe?.(px, py, m);
+			let q = clearSpot(x, y, blocked, {
+				wallM,
+				maxMoveM: 15
+			});
+			if (q[0] === x && q[1] === y && blocked(x, y, 0)) for (const w of [
+				wallM * .75,
+				wallM * .5,
+				.5
+			]) {
+				q = clearSpot(x, y, blocked, {
+					wallM: w,
+					maxMoveM: 15
+				});
+				if (q[0] !== x || q[1] !== y) break;
+			}
+			r = {
+				x: q[0] * MU + O.x,
+				y: q[1] * MU + O.y
+			};
+			break;
+		}
+		this.spotMemo.set(mk, r);
+		return r;
+	}
+	buildingNear(x, y, m) {
+		for (const c of this.cells.values()) {
+			if (c.state !== "ready" || c.bare || !c.inBuilding) continue;
+			const b = c.box;
+			if (x < b[0] - m || x >= b[2] + m || y < b[1] - m || y >= b[3] + m) continue;
+			if (c.inBuilding(x, y, m)) return true;
+		}
+		return false;
+	}
+	freeAt(mx, my, m) {
+		const x = (mx - O.x) / MU, y = (my - O.y) / MU;
+		for (const c of this.cells.values()) {
+			const b = c.box;
+			if (x < b[0] || x >= b[2] || y < b[1] || y >= b[3]) continue;
+			if (c.state !== "ready") return void 0;
+			if (this.buildingNear(x, y, m)) return false;
+			return !this.deck(x, y, m + 1)?.(x, y, m);
+		}
 	}
 	findSpot(lon, lat) {
 		const [x, y] = toM(lon, lat);

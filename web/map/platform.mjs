@@ -410,6 +410,7 @@ void main(){
 		gl.drawArrays(gl.TRIANGLES, litFrom / 15, (data.length - litFrom) / 15);
 	}
 };
+var SEOUL_M_PER_PX = 40075016.686 * Math.cos(37.5665 * Math.PI / 180) / 512;
 var PILLAR_PX = [[
 	16,
 	11,
@@ -685,6 +686,10 @@ void main(){
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	}
+	clearM(zoom) {
+		const z = Math.min(PILLAR_PX[1][0], Math.floor(zoom * 2) / 2), f = Math.max(0, Math.min(1, (z - PILLAR_PX[0][0]) / (PILLAR_PX[1][0] - PILLAR_PX[0][0]))), side = PILLAR_PX[0][1] + (PILLAR_PX[1][1] - PILLAR_PX[0][1]) * f;
+		return Math.round((side / 2 * Math.SQRT2 * SEOUL_M_PER_PX / 2 ** z + .5) * 10) / 10;
 	}
 	render(gl, M, W, H, dpr, solid = false, spot = null) {
 		const { map, maplibregl, stations, exitCol, colors, hexRGB3, EXIT_MINZOOM, document } = this.d, exits = this.d.getExits(), selected = this.d.getSelected();

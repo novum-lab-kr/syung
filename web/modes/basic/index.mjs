@@ -39,7 +39,11 @@ var basic_default = {
 				units: null
 			},
 			landmarks: "tower",
-			pack: SEOUL_CITY_STYLE
+			pack: SEOUL_CITY_STYLE,
+			lowRise: {
+				maxHeightM: 0,
+				zoom: [17, 17.5]
+			}
 		},
 		park: {
 			enabled: false,

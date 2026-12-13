@@ -1,5 +1,5 @@
 // web/map/overlay.mts
-function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveRatio, signRows, drawStationSigns, signBounds, dodgeSign, effectiveTheme, REDUCED, TRAIN_FPS, TrainLayer, BuildingDepth, cityOn, cityXrayTargets, mapPalette, coasterGeo, coasterTrack, geom, edgeOffset, coasterBodyPx, trainBodyPx, cityViaduct, StaticLayer, CORK_HEART, PHONE, trainFrameSoon, CityLife, CITY_STYLE, cityPack, $, sunPosition, NightLayer, journeyMap, exitPillars, RIDE_ZOOM, nearMatrix, COCKPIT_NEAR_M, AvatarRenderer, avatarScale, AVATAR_MINZOOM, live }) {
+function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveRatio, signRows, drawStationSigns, signBounds, dodgeSign, effectiveTheme, REDUCED, TRAIN_FPS, TrainLayer, BuildingDepth, cityOn, cityXrayTargets, mapPalette, coasterGeo, coasterTrack, geom, edgeOffset, coasterBodyPx, trainBodyPx, cityViaduct, StaticLayer, CORK_HEART, PHONE, trainFrameSoon, CityLife, CITY_STYLE, cityPack, $, sunPosition, NightLayer, journeyMap, exitPillars, RIDE_ZOOM, nearMatrix, COCKPIT_NEAR_M, AvatarRenderer, avatarScale, AVATAR_MINZOOM, busStopClearM, live }) {
 	const c = document.createElement("canvas");
 	c.className = "train-overlay";
 	map.getCanvas().after(c);
@@ -462,7 +462,10 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 				bloom = null;
 			}
 		}
-		if (!journeyMap.subwayOff) exitPillars.render(gl, pd.mainMatrix, m.clientWidth, m.clientHeight, c.width / Math.max(1, m.clientWidth), cityOn() && drawn, cityOn() && cityLife ? (id, lon, lat) => cityViaduct.hasStair(id, lon, lat) ? null : cityLife.exitSpot(lon, lat) : null);
+		if (!journeyMap.subwayOff) {
+			const fitM = fitStand() ? exitPillars.clearM(map.getZoom()) : 0;
+			exitPillars.render(gl, pd.mainMatrix, m.clientWidth, m.clientHeight, c.width / Math.max(1, m.clientWidth), cityOn() && drawn, cityOn() && cityLife ? (id, lon, lat) => cityViaduct.hasStair(id, lon, lat) ? null : fitM ? cityLife.spotAt(lon, lat, fitM, true) : cityLife.exitSpot(lon, lat) : null);
+		}
 		if (rider.ride && park && layer.c88ride?.n) {
 			const ppm = 512 * 2 ** RIDE_ZOOM * maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits();
 			gl.depthMask(true);
@@ -568,6 +571,38 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		}
 		return null;
 	};
-	return { stationSignAt };
+	const fitStand = () => cityOn() && live.settings.map.buildings === "kr";
+	let exitIds = null;
+	const exitId = (lon, lat) => {
+		const E = exitPillars.d.getExits();
+		if (exitIds?.of !== E) {
+			const by = /* @__PURE__ */ new Map();
+			for (const [id, list] of Object.entries(E)) for (const [x, y] of list) by.set(x + "," + y, id);
+			exitIds = {
+				of: E,
+				by
+			};
+		}
+		return exitIds.by.get(lon + "," + lat);
+	};
+	const standAt = (kind, lngLat, zoom) => {
+		if (!cityLife || !fitStand()) return null;
+		const lon = lngLat[0], lat = lngLat[1];
+		if (kind === "exit") {
+			const id = exitId(lon, lat);
+			if (id != null && cityViaduct.hasStair(id, lon, lat)) return null;
+		}
+		const q = cityLife.spotAt(lon, lat, kind === "exit" ? exitPillars.clearM(zoom) : busStopClearM(zoom), true);
+		return q ? [q.x, q.y] : null;
+	};
+	const standKey = () => fitStand() ? cityLife?.spotGen ?? -1 : -2;
+	const freeAt = (world, wallM) => cityLife?.freeAt(world[0], world[1], wallM) !== false;
+	const standFree = () => cityLife && fitStand() ? freeAt : null;
+	return {
+		stationSignAt,
+		standAt,
+		standKey,
+		standFree
+	};
 }
 export { createTrainOverlay };
