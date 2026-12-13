@@ -1,4 +1,5 @@
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
+import { measureLines, roadAreaIndex } from "../city/road_width.mjs";
 import { busMercator } from "./mesh.mjs";
 import { busPointAt } from "./motion.mjs";
 import { RoadGraph } from "../city/traffic.mjs";
@@ -17,12 +18,13 @@ var coordinate = ([x, y]) => [(ORIGIN[0] + x * MU - .5) * 360, Math.atan(Math.si
 var gridKey = (x, y) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`;
 var cellId = (cx, cy) => (cx + 1e6) * 2e6 + (cy + 1e6);
 var busMetresPerPixel = (zoom, lat = 37.5) => EARTH * Math.cos(lat * Math.PI / 180) / (512 * 2 ** zoom);
+var laneCount = (width, oneway) => oneway ? width < 7 ? 1 : Math.max(2, 2 * Math.round(width / 6.6)) : Math.max(1, Math.round(width / 3.5 / 2));
 function busRoadProfile(p, pack = SEOUL_CITY_STYLE) {
 	const cls = pack.roads.aliases?.[p.class] ?? p.class, spec = pack.roads.classes[cls];
 	if (!spec || p.brunnel === "tunnel") return null;
 	const oneway = p.oneway === 1 ? 1 : p.oneway === -1 ? -1 : 0, ramp = p.ramp === 1;
 	const width = spec.widthM * (oneway ? .72 : 1) * (ramp ? .55 : 1);
-	const lanes = oneway ? width < 7 ? 1 : Math.max(2, 2 * Math.round(width / 6.6)) : Math.max(1, Math.round(width / 3.5 / 2));
+	const lanes = laneCount(width, oneway);
 	return {
 		cls: p.class,
 		width,
@@ -30,17 +32,19 @@ function busRoadProfile(p, pack = SEOUL_CITY_STYLE) {
 		oneway,
 		ramp,
 		level: p.brunnel === "bridge" ? 1 : 0,
-		sidewalk: ramp ? 0 : spec.sidewalkM
+		sidewalk: ramp ? 0 : spec.sidewalkM,
+		shift: 0,
+		kerbSide: 0
 	};
 }
-function busRoadLane(road) {
+function busRoadLane(road, dir = 1) {
 	if (!road) return {
 		offset: 1.5,
 		laneWidth: 3
 	};
 	const laneWidth = road.width / (road.lanes * (road.oneway ? 1 : 2));
 	return {
-		offset: Math.max(0, road.width / 2 - laneWidth / 2),
+		offset: Math.max(0, road.width / 2 - laneWidth / 2) + (road.shift || 0) * dir,
 		laneWidth
 	};
 }
@@ -52,7 +56,20 @@ var BusRoadNetwork = class {
 		this.cells = /* @__PURE__ */ new Set();
 		this.version = 0;
 	}
-	update(features) {
+	update(features, areas = null) {
+		const areaBy = /* @__PURE__ */ new Map();
+		for (const f of areas || []) {
+			const t = f.tile, g = f.geometry, w = Number(f.properties?.w);
+			if (!t || t.z < 14 || !g) continue;
+			const key = `${t.z}/${t.x}/${t.y}`;
+			let list = areaBy.get(key);
+			if (!list) areaBy.set(key, list = []);
+			const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+			for (const pg of polys) list.push({
+				rings: pg.map((ring) => ring.map(metric)),
+				w
+			});
+		}
 		const groups = /* @__PURE__ */ new Map();
 		for (const f of features) {
 			const t = f.tile;
@@ -78,10 +95,22 @@ var BusRoadNetwork = class {
 		}
 		let changed = false;
 		for (const [key, g] of groups) {
-			const signature = [...g.seen].sort().join("|"), old = this.tiles.get(key);
+			const polys = areaBy.get(key), signature = [...g.seen].sort().join("|") + (polys ? `|areas:${polys.length}` : ""), old = this.tiles.get(key);
 			this.tiles.delete(key);
 			this.tiles.set(key, signature);
 			if (old === signature) continue;
+			if (polys?.length) {
+				const flat = g.lines.filter((line) => !line.ramp), got = measureLines(roadAreaIndex(polys), flat);
+				flat.forEach((line, i) => {
+					const m = got[i];
+					if (!m) return;
+					line.width = m.width;
+					line.lanes = laneCount(m.width, line.oneway);
+					line.sidewalk = m.sidewalk;
+					line.shift = m.off;
+					line.kerbSide = m.outer;
+				});
+			}
 			const n = g.t ? 2 ** g.t.z : 0;
 			const box = g.t ? [
 				(g.t.x / n - ORIGIN[0]) / MU,
@@ -211,7 +240,7 @@ var BusRoadNetwork = class {
 		if (a.e.level !== b.e.level) return null;
 		const A = this.graph.poseAt(a.e, a.s, 0, a.dir), B = this.graph.poseAt(b.e, b.s, 0, b.dir);
 		if (A.fx * B.fx + A.fy * B.fy < .96) return null;
-		const laneA = busRoadLane(a.e), laneB = busRoadLane(b.e), laneWidth = Math.min(laneA.laneWidth, laneB.laneWidth);
+		const laneA = busRoadLane(a.e, a.dir), laneB = busRoadLane(b.e, b.dir), laneWidth = Math.min(laneA.laneWidth, laneB.laneWidth);
 		const p = [A.x - A.fy * laneA.offset, A.y + A.fx * laneA.offset], q = [B.x - B.fy * laneB.offset, B.y + B.fx * laneB.offset], length = Math.hypot(q[0] - p[0], q[1] - p[1]);
 		if (length > 45 || (q[0] - p[0]) * A.fx + (q[1] - p[1]) * A.fy < -.1) return null;
 		const steps = Math.max(1, Math.ceil(length));
@@ -221,7 +250,7 @@ var BusRoadNetwork = class {
 			for (let gx = -1; gx <= 1 && !inside; gx++) for (let gy = -1; gy <= 1 && !inside; gy++) for (const seg of this.grid.get(gridKey(x + gx * CELL, y + gy * CELL)) || []) {
 				if (seg.e.level !== a.e.level) continue;
 				const dx = seg.b[0] - seg.a[0], dy = seg.b[1] - seg.a[1], t = clamp(((x - seg.a[0]) * dx + (y - seg.a[1]) * dy) / (seg.len * seg.len), 0, 1);
-				if (Math.hypot(x - seg.a[0] - dx * t, y - seg.a[1] - dy * t) + laneWidth * .46 <= seg.e.width / 2) {
+				if (Math.hypot(x - seg.a[0] - dx * t, y - seg.a[1] - dy * t) + laneWidth * .46 <= seg.e.width / 2 + Math.abs(seg.e.shift || 0)) {
 					inside = true;
 					break;
 				}
@@ -246,7 +275,7 @@ var BusRoadNetwork = class {
 		};
 	}
 	partPoints({ e, from, to, dir }) {
-		const { offset, laneWidth } = busRoadLane(e), distances = [
+		const { offset, laneWidth } = busRoadLane(e, dir), distances = [
 			from,
 			...Array.from(e.cum).filter((s) => s > Math.min(from, to) + .01 && s < Math.max(from, to) - .01),
 			to
@@ -323,7 +352,7 @@ var BusRoadNetwork = class {
 			xy[i * 2] = states[k].x;
 			xy[i * 2 + 1] = states[k].y;
 			if (c) {
-				const { offset, laneWidth } = busRoadLane(c.e), q = this.graph.poseAt(c.e, c.s, offset, c.dir);
+				const { offset, laneWidth } = busRoadLane(c.e, c.dir), q = this.graph.poseAt(c.e, c.s, offset, c.dir);
 				samples[i] = {
 					distance: s,
 					coordinate: coordinate([states[k].x, states[k].y]),
@@ -354,7 +383,7 @@ var BusRoadNetwork = class {
 			if (seg.e.cls === "service" || !decks && seg.e.level !== 0) continue;
 			const dx = (seg.b[0] - seg.a[0]) / seg.len, dy = (seg.b[1] - seg.a[1]) / seg.len, t = (x - seg.a[0]) * dx + (y - seg.a[1]) * dy;
 			if (t < 0 || t > seg.len) continue;
-			const d = (x - seg.a[0]) * -dy + (y - seg.a[1]) * dx, half = seg.e.width / 2;
+			const d = (x - seg.a[0]) * -dy + (y - seg.a[1]) * dx - (seg.e.shift || 0), half = seg.e.width / 2;
 			if (Math.abs(d) < half + 1.5 && (!hit || Math.abs(d) < Math.abs(hit.d))) hit = {
 				d,
 				nx: -dy,

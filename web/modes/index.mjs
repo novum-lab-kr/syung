@@ -154,6 +154,7 @@ function createModeRegistry(definitions, { root = "basic", maxDepth = 2, prefere
 		for (const [g, k] of [
 			["map", "verticalGradient"],
 			["city", "groundTexture"],
+			["city", "realRoads"],
 			["city", "xray"],
 			["trains", "timeWarp"]
 		]) if (S[g] && k in S[g] && typeof S[g][k] !== "boolean") throw new Error(`${id}.${g}.${k}: 참 · 거짓`);

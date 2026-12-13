@@ -1,12 +1,25 @@
 import { sunPosition } from "../lib/sun.mjs";
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
 import { withMonumentHides } from "./monuments_data.mjs";
+import { passagePoints } from "../map/real_roads.mjs";
 import { cityPart } from "./parts.mjs";
 import { EARTH, INST_STRIDES, RAD, RAIL_Q, S, TileBuilder, classifyBuilding, hexRGB, num, resolvePack } from "./mesh.mjs";
 import { cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./zoom_gate.mjs";
 import { SIGN_ATLAS, buildSignAtlas } from "./sign_text.mjs";
 import through_buildings_default from "./through_buildings.mjs";
 // web/city/buildings.mts
+var liftPacks = /* @__PURE__ */ new WeakMap();
+function withPassageLift(pack) {
+	let out = liftPacks.get(pack);
+	if (!out) {
+		out = {
+			...pack,
+			passageLift: true
+		};
+		liftPacks.set(pack, out);
+	}
+	return out;
+}
 var VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 a_xy;layout(location=1) in float a_z;layout(location=2) in vec4 a_nk;layout(location=3) in float a_u;
@@ -724,6 +737,7 @@ var CityBuildings = class {
 		this.phone = !!opts.phone;
 		this.basePack = opts.stylePack || SEOUL_CITY_STYLE;
 		this.heritage = false;
+		this.passageLift = false;
 		this.P = resolvePack(this.basePack);
 		this.on = false;
 		this.tone = "simcity";
@@ -770,10 +784,11 @@ var CityBuildings = class {
 		this.map = null;
 	}
 	set(o) {
-		if (o.pack || o.heritage != null) {
+		if (o.pack || o.heritage != null || o.passageLift != null) {
 			if (o.pack) this.basePack = o.pack;
 			if (o.heritage != null) this.heritage = o.heritage;
-			const want = this.heritage ? withMonumentHides(this.basePack) : this.basePack;
+			if (o.passageLift != null) this.passageLift = o.passageLift;
+			const kept = this.heritage ? withMonumentHides(this.basePack) : this.basePack, want = this.passageLift ? withPassageLift(kept) : kept;
 			if (want !== this.P.pack) this.setPack(want);
 		}
 		if (o.on != null) this.on = o.on;
@@ -959,7 +974,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-CcmZBnDd.js", import.meta.url).href,
+					new URL("../assets/worker-DZNZC-he.js", import.meta.url).href,
 					"" + import.meta.url
 				), { type: "module" });
 				w.busy = null;
@@ -1066,7 +1081,8 @@ var CityBuildings = class {
 					y: e.y,
 					extent: blayers.building?.extent || 4096,
 					buildings: blayers.building || null,
-					landuse: layers.landuse || null
+					landuse: layers.landuse || null,
+					passages: this.P.pack?.passageLift && fi?.rawTileData && bfi?.rawTileData ? passagePoints(new Uint8Array(fi.rawTileData), new Uint8Array(bfi.rawTileData)) : null
 				}, this.P, {
 					phone: this.phone,
 					classify: this.opts.classify,

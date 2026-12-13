@@ -2,6 +2,7 @@ import { lang } from "../i18n/index.mjs";
 import { latinPoiFeatures } from "../lib/romanize.mjs";
 import { buildingHeightExpr } from "./building_props.mjs";
 import { addBuildingNames, addBuildingSource } from "./buildings.mjs";
+import { addRoadSource } from "./real_roads.mjs";
 // web/map/layers.mts
 function placeNameKeys(code) {
 	if (code === "ko") return ["name:ko"];
@@ -474,6 +475,7 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 		attribution: "<a href=\"https://openmaptiles.org/\" target=\"_blank\" rel=\"noopener\">© OpenMapTiles</a> <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener\">© OpenStreetMap</a>"
 	});
 	addBuildingSource(map, maplibre, buildingKind);
+	addRoadSource(map, maplibre);
 	const L = (o) => map.addLayer(o, "routes");
 	L({
 		id: "bm-landcover",

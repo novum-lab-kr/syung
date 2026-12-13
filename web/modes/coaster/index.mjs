@@ -12,6 +12,7 @@ var coaster_default = {
 		},
 		city: {
 			xray: false,
+			realRoads: false,
 			tone: "coaster",
 			lampPool: null,
 			zoomOutBasic: false

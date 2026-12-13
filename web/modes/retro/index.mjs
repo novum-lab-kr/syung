@@ -13,6 +13,7 @@ var retro_default = {
 		},
 		city: {
 			zoomOutBasic: false,
+			realRoads: false,
 			pack: RETRO_DELTA
 		}
 	}

@@ -234,6 +234,8 @@ var RoadGraph = class RoadGraph {
 					speed: ln.speed || 8,
 					sidewalk: ln.sidewalk || 0,
 					ramp: !!ln.ramp,
+					shift: ln.shift || 0,
+					kerbSide: ln.kerbSide || 0,
 					a,
 					b,
 					box: [
@@ -639,7 +641,7 @@ var TrafficSim = class {
 		let n = 0;
 		for (const c of cars) {
 			if (n >= this.max) break;
-			const p = G.poseAt(c.e, c.s, this.laneOffset(c.e, c.lane), c.dir), o = n * 10;
+			const p = G.poseAt(c.e, c.s, this.laneOffset(c.e, c.lane) + (c.e.shift || 0) * c.dir, c.dir), o = n * 10;
 			P[o] = p.x;
 			P[o + 1] = p.y;
 			P[o + 2] = Math.atan2(p.fy, p.fx);

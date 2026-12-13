@@ -9,6 +9,7 @@ var TERRAN = {
 		map: { buildings: "osm" },
 		city: {
 			zoomOutBasic: false,
+			realRoads: false,
 			pack: TERRAN_DELTA,
 			life: { units: {
 				people: [
@@ -47,6 +48,7 @@ var ZERG = {
 		map: { buildings: "osm" },
 		city: {
 			zoomOutBasic: false,
+			realRoads: false,
 			pack: ZERG_DELTA,
 			groundTexture: true,
 			life: { units: {
@@ -84,6 +86,7 @@ var PROTOSS = {
 		map: { buildings: "osm" },
 		city: {
 			zoomOutBasic: false,
+			realRoads: false,
 			pack: PROTOSS_DELTA,
 			life: { units: {
 				people: [

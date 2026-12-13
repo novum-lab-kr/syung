@@ -8,6 +8,7 @@ var joseon_default = {
 	settings: {
 		city: {
 			zoomOutBasic: false,
+			realRoads: false,
 			pack: JOSEON_DELTA,
 			groundTexture: true,
 			life: {

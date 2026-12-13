@@ -125,22 +125,71 @@ var zoomCurve = (fn, stops = [
 	...stops.flatMap((z) => [z, fn(z)])
 ];
 var floorFor = (c) => c === "service" ? .8 : c === "minor" ? 1.3 : c === "tertiary" ? 1.8 : 2.4;
-var roadWidth = (pack) => zoomCurve((z) => [
+var roadPx = (pack, z) => [
 	"*",
 	matchClass((c) => px(roadSpec(pack, c).widthM, z, floorFor(c))),
 	fac
-]);
-var caseWidth = (pack) => zoomCurve((z) => [
+];
+var roadWidth = (pack) => zoomCurve((z) => roadPx(pack, z));
+var casePx = (pack, z) => [
 	"+",
-	[
-		"*",
-		matchClass((c) => px(roadSpec(pack, c).widthM, z, floorFor(c))),
-		fac
-	],
+	roadPx(pack, z),
 	matchClass((c) => {
 		const s = roadSpec(pack, c);
 		return px(2 * (s.sidewalkM || .6), z, s.sidewalkM ? 1.4 : .8);
 	})
+];
+var caseWidth = (pack) => zoomCurve((z) => casePx(pack, z));
+var realCarriage = (z) => [
+	"max",
+	matchClass(floorFor),
+	[
+		"/",
+		["get", "cw"],
+		MPP(z)
+	]
+];
+var realRoadWidth = (pack) => zoomCurve((z) => [
+	"case",
+	["has", "cw"],
+	realCarriage(z),
+	roadPx(pack, z)
+]);
+var realCaseWidth = (pack) => zoomCurve((z) => [
+	"case",
+	["has", "cw"],
+	[
+		"+",
+		realCarriage(z),
+		[
+			"max",
+			.8,
+			[
+				"/",
+				[
+					"*",
+					[
+						"case",
+						["has", "co"],
+						1,
+						2
+					],
+					["get", "sb"]
+				],
+				MPP(z)
+			]
+		]
+	],
+	casePx(pack, z)
+]);
+var realOffset = (prop) => zoomCurve((z) => [
+	"/",
+	[
+		"coalesce",
+		["get", prop],
+		0
+	],
+	MPP(z)
 ]);
 var onewayLanes = (w) => w < 7 ? 1 : Math.max(2, 2 * Math.round(w / 6.6));
 var notTunnel = [
@@ -153,6 +202,41 @@ var notTunnel = [
 	"tunnel"
 ];
 var onGround = ["!", ["has", "brunnel"]];
+var ROAD_SOURCE = "roads";
+var LANE_IDS = [
+	"city-lane-1p",
+	"city-lane-1n",
+	"city-lane-2p",
+	"city-lane-2n",
+	"city-lane-center",
+	"city-lane-center-1way"
+];
+var CLASS_ROAD_IDS = [
+	"city-road-case",
+	"city-road-case-hwy",
+	...[
+		"service",
+		"minor",
+		"tertiary",
+		"secondary",
+		"primary",
+		"motorway"
+	].map((c) => "city-road-" + c),
+	...LANE_IDS
+];
+var realId = (id) => "city-real-" + id.slice(5);
+var REAL_LANE_K = [
+	1,
+	2,
+	3,
+	4
+];
+var MEASURED_LANE_IDS = [
+	...REAL_LANE_K.flatMap((k) => [`city-real-lane-w${k}p`, `city-real-lane-w${k}n`]),
+	"city-real-lane-wcenter",
+	"city-real-lane-wcenter-1way"
+];
+var REAL_ROAD_IDS = [...CLASS_ROAD_IDS.map(realId), ...MEASURED_LANE_IDS];
 var roadFilter = (classes, ...more) => [
 	"all",
 	[
@@ -427,6 +511,245 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 			}
 		});
 	};
+	const byClass = [
+		L("city-road-case", UNDER, {
+			type: "line",
+			"source-layer": "transportation",
+			minzoom: 14,
+			filter: roadFilter(ROAD_CLASSES.slice(2)),
+			layout: {
+				"line-cap": "round",
+				"line-join": "round"
+			},
+			paint: {
+				"line-color": sidewalk,
+				"line-width": caseWidth(pack),
+				"line-color-transition": tr
+			}
+		}),
+		L("city-road-case-hwy", UNDER, {
+			type: "line",
+			"source-layer": "transportation",
+			minzoom: 14,
+			filter: roadFilter(["motorway", "trunk"]),
+			layout: {
+				"line-cap": "round",
+				"line-join": "round"
+			},
+			paint: {
+				"line-color": kerb,
+				"line-width": caseWidth(pack),
+				"line-color-transition": tr
+			}
+		}),
+		fill(["service"]),
+		fill(["minor"]),
+		fill(["tertiary"]),
+		fill(["secondary"]),
+		fill(["primary"]),
+		fill(["motorway", "trunk"])
+	];
+	const lanes = [
+		laneK(1, 1),
+		laneK(1, -1),
+		laneK(2, 1),
+		laneK(2, -1),
+		L("city-lane-center", UNDER, {
+			type: "line",
+			"source-layer": "transportation",
+			minzoom: R.lane.minZoom,
+			filter: roadFilter(R.lane.classes, ["!", ["has", "oneway"]], [
+				"!=",
+				["get", "ramp"],
+				1
+			]),
+			paint: {
+				"line-color": t(R.centerLine.colors[theme]),
+				"line-opacity": R.centerLine.opacity?.[theme] ?? 1,
+				"line-width": [
+					"step",
+					["zoom"],
+					.8,
+					17,
+					1,
+					18,
+					1.4
+				],
+				"line-color-transition": tr
+			}
+		}),
+		L("city-lane-center-1way", UNDER, {
+			type: "line",
+			"source-layer": "transportation",
+			minzoom: R.lane.minZoom,
+			filter: roadFilter(R.lane.classes.filter((c) => onewayLanes(roadSpec(pack, c).widthM * ONEWAY_K) >= 2), ["has", "oneway"], [
+				"!=",
+				["get", "ramp"],
+				1
+			]),
+			paint: {
+				"line-color": t(R.lane.colors[theme]),
+				"line-opacity": R.lane.opacity[theme],
+				"line-width": laneWidthPx,
+				"line-dasharray": laneDash(pack),
+				"line-color-transition": tr
+			}
+		})
+	];
+	const realLayer = ({ before, layer }, width, more) => ({
+		before,
+		layer: {
+			...layer,
+			id: realId(layer.id),
+			source: ROAD_SOURCE,
+			"source-layer": "line",
+			...more ? { filter: [...layer.filter, ...more] } : {},
+			...width ? { paint: {
+				...layer.paint,
+				"line-width": width
+			} } : {}
+		}
+	});
+	const realByClass = byClass.map((x) => {
+		const edge = x.layer.id.startsWith("city-road-case"), real = realLayer(x, edge ? realCaseWidth(pack) : realRoadWidth(pack));
+		return {
+			...real,
+			layer: {
+				...real.layer,
+				paint: {
+					...real.layer.paint,
+					"line-offset": realOffset(edge ? "co" : "off")
+				}
+			}
+		};
+	});
+	const measuredLane = (id, filter, paint) => ({
+		before: UNDER,
+		layer: {
+			id,
+			type: "line",
+			source: ROAD_SOURCE,
+			"source-layer": "line",
+			minzoom: R.lane.minZoom,
+			filter: [
+				"all",
+				[
+					"in",
+					["get", "class"],
+					["literal", R.lane.classes]
+				],
+				["has", "cw"],
+				[
+					"!=",
+					["get", "ramp"],
+					1
+				],
+				...filter
+			],
+			layout: { ...hidden },
+			paint: {
+				...paint,
+				"line-color-transition": tr
+			}
+		}
+	});
+	const laneGap = [
+		"case",
+		["has", "oneway"],
+		[
+			"/",
+			["get", "cw"],
+			["get", "n"]
+		],
+		[
+			"/",
+			["get", "cw"],
+			[
+				"*",
+				2,
+				["get", "n"]
+			]
+		]
+	];
+	const dash = {
+		"line-color": t(R.lane.colors[theme]),
+		"line-opacity": R.lane.opacity[theme],
+		"line-width": laneWidthPx,
+		"line-dasharray": laneDash(pack)
+	};
+	const realLanes = [
+		...lanes.map((x) => realLayer(x, void 0, [["!", ["has", "cw"]]])),
+		...REAL_LANE_K.flatMap((k) => [1, -1].map((sign) => measuredLane(`city-real-lane-w${k}${sign > 0 ? "p" : "n"}`, [[
+			">",
+			[
+				"case",
+				["has", "oneway"],
+				[
+					"/",
+					["get", "n"],
+					2
+				],
+				["get", "n"]
+			],
+			k
+		]], {
+			...dash,
+			"line-offset": zoomCurve((z) => [
+				"/",
+				[
+					"+",
+					[
+						"*",
+						sign * k,
+						laneGap
+					],
+					[
+						"coalesce",
+						["get", "off"],
+						0
+					]
+				],
+				MPP(z)
+			], [
+				16,
+				17,
+				18
+			])
+		}))),
+		measuredLane("city-real-lane-wcenter", [["!", ["has", "oneway"]]], {
+			"line-color": t(R.centerLine.colors[theme]),
+			"line-opacity": R.centerLine.opacity?.[theme] ?? 1,
+			"line-width": [
+				"step",
+				["zoom"],
+				.8,
+				17,
+				1,
+				18,
+				1.4
+			]
+		}),
+		measuredLane("city-real-lane-wcenter-1way", [["has", "oneway"], [
+			">=",
+			["get", "n"],
+			2
+		]], {
+			...dash,
+			"line-offset": zoomCurve((z) => [
+				"/",
+				[
+					"coalesce",
+					["get", "off"],
+					0
+				],
+				MPP(z)
+			], [
+				16,
+				17,
+				18
+			])
+		})
+	];
 	return [
 		L("city-landuse", BOTTOM, {
 			type: "fill",
@@ -495,42 +818,8 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 				"line-dasharray": ["literal", [2.5, 2]]
 			}
 		}),
-		L("city-road-case", UNDER, {
-			type: "line",
-			"source-layer": "transportation",
-			minzoom: 14,
-			filter: roadFilter(ROAD_CLASSES.slice(2)),
-			layout: {
-				"line-cap": "round",
-				"line-join": "round"
-			},
-			paint: {
-				"line-color": sidewalk,
-				"line-width": caseWidth(pack),
-				"line-color-transition": tr
-			}
-		}),
-		L("city-road-case-hwy", UNDER, {
-			type: "line",
-			"source-layer": "transportation",
-			minzoom: 14,
-			filter: roadFilter(["motorway", "trunk"]),
-			layout: {
-				"line-cap": "round",
-				"line-join": "round"
-			},
-			paint: {
-				"line-color": kerb,
-				"line-width": caseWidth(pack),
-				"line-color-transition": tr
-			}
-		}),
-		fill(["service"]),
-		fill(["minor"]),
-		fill(["tertiary"]),
-		fill(["secondary"]),
-		fill(["primary"]),
-		fill(["motorway", "trunk"]),
+		...byClass,
+		...realByClass,
 		...nightGround(pack),
 		L("city-path", UNDER, {
 			type: "line",
@@ -570,62 +859,19 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 				"line-color-transition": tr
 			}
 		}),
-		laneK(1, 1),
-		laneK(1, -1),
-		laneK(2, 1),
-		laneK(2, -1),
-		L("city-lane-center", UNDER, {
-			type: "line",
-			"source-layer": "transportation",
-			minzoom: R.lane.minZoom,
-			filter: roadFilter(R.lane.classes, ["!", ["has", "oneway"]], [
-				"!=",
-				["get", "ramp"],
-				1
-			]),
-			paint: {
-				"line-color": t(R.centerLine.colors[theme]),
-				"line-opacity": R.centerLine.opacity?.[theme] ?? 1,
-				"line-width": [
-					"step",
-					["zoom"],
-					.8,
-					17,
-					1,
-					18,
-					1.4
-				],
-				"line-color-transition": tr
-			}
-		}),
-		L("city-lane-center-1way", UNDER, {
-			type: "line",
-			"source-layer": "transportation",
-			minzoom: R.lane.minZoom,
-			filter: roadFilter(R.lane.classes.filter((c) => onewayLanes(roadSpec(pack, c).widthM * ONEWAY_K) >= 2), ["has", "oneway"], [
-				"!=",
-				["get", "ramp"],
-				1
-			]),
-			paint: {
-				"line-color": t(R.lane.colors[theme]),
-				"line-opacity": R.lane.opacity[theme],
-				"line-width": laneWidthPx,
-				"line-dasharray": laneDash(pack),
-				"line-color-transition": tr
-			}
-		})
+		...lanes,
+		...realLanes
 	];
 }
 var CITY_LAYER_IDS = cityLayers().map((x) => x.layer.id);
 function addCityLayers(map, { pack = SEOUL_CITY_STYLE } = {}) {
 	for (const { layer, before } of cityLayers({ pack })) {
-		if (map.getLayer(layer.id)) continue;
+		if (map.getLayer(layer.id) || map.getSource && !map.getSource(layer.source)) continue;
 		const at = before.find((id) => map.getLayer(id));
 		map.addLayer(layer, at);
 	}
 }
-function applyCityStyle(map, { on = false, theme = "light", tone = "simcity", mapOn = true, pack = SEOUL_CITY_STYLE, ride = false, groundLight = false } = {}) {
+function applyCityStyle(map, { on = false, theme = "light", tone = "simcity", mapOn = true, pack = SEOUL_CITY_STYLE, ride = false, groundLight = false, realRoads = false } = {}) {
 	if (!map.getLayer || !map.getLayer(CITY_LAYER_IDS[0])) return false;
 	const show = on && mapOn, mode = tone;
 	for (const { layer, before } of cityLayers({
@@ -634,7 +880,8 @@ function applyCityStyle(map, { on = false, theme = "light", tone = "simcity", ma
 		mode,
 		ride
 	})) {
-		const night = NIGHT_GROUND_IDS.includes(layer.id), vis = show && (!night || groundLight && theme === "dark");
+		const night = NIGHT_GROUND_IDS.includes(layer.id), real = REAL_ROAD_IDS.includes(layer.id), byClass = CLASS_ROAD_IDS.includes(layer.id);
+		const vis = show && (!night || groundLight && theme === "dark") && (realRoads ? !byClass : !real);
 		if (night && vis && !map.getLayer(layer.id)) {
 			const at = before.find((id) => map.getLayer(id));
 			map.addLayer({
@@ -778,4 +1025,4 @@ function cityPalette(theme = "light", { pack = SEOUL_CITY_STYLE, tone: mode = "s
 		cityMode: mode
 	};
 }
-export { CITY_LAYER_IDS, MPP, NIGHT_GROUND_IDS, ONEWAY_K, RAMP_K, addCityLayers, applyCityStyle, applyGroundTexture, cityLayers, cityPalette, dirtPattern, groundHex, hexRgb, mixHex, rgbHex, tone, toneRGB };
+export { CITY_LAYER_IDS, CLASS_ROAD_IDS, MPP, NIGHT_GROUND_IDS, ONEWAY_K, RAMP_K, REAL_ROAD_IDS, addCityLayers, applyCityStyle, applyGroundTexture, cityLayers, cityPalette, dirtPattern, groundHex, hexRgb, mixHex, rgbHex, tone, toneRGB };

@@ -166,6 +166,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 	const lifeDraw = (S, M, part) => {
 		const b = map.getBounds(), A = maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()), B = maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()), m = map.getCanvas();
 		lifeNow().render(gl, M, {
+			realRoads: !!S.city.realRoads,
 			peopleDeck: S.city.heritage ? live.cityLandmarks?.mon?.deck ?? null : null,
 			treeKeepOut: S.city.heritage ? live.cityLandmarks?.mon?.inPalace ?? null : null,
 			look: cityPack(),
@@ -372,7 +373,10 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			lifeDraw(S, pd.mainMatrix, cache ? "moving" : void 0);
 			if (cityLife.animating()) trainFrameSoon(1e3 / TRAIN_FPS);
 		}
-		if (live.busLayer) live.busLayer.look = S.buses.look;
+		if (live.busLayer) {
+			live.busLayer.look = S.buses.look;
+			live.busLayer.realRoads = !!S.city.realRoads;
+		}
 		live.busLayer?.render(gl, pd.mainMatrix, behind);
 		if (K !== "ground" && (!cache || cityViaduct.aqueduct)) viaductDraw(pd.mainMatrix, cache ? "water" : void 0);
 		if (S.city.enabled && !cache) landmarksDraw(S, pd.mainMatrix);

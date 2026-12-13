@@ -165,7 +165,8 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 			tone: S.city.tone,
 			mapOn: true,
 			pack: S.city.pack,
-			ride: !!rider.ride
+			ride: !!rider.ride,
+			realRoads: !!S.city.realRoads
 		});
 		applyGroundTexture(map, {
 			on: S.city.groundTexture,

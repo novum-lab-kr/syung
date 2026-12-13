@@ -69,6 +69,8 @@ import { monumentBuildingFilter } from "./city/monuments_data.mjs";
 import "./lib/romanize.mjs";
 import { buildingHeightM, nearBox as nearBox$1 } from "./map/building_props.mjs";
 import { BUILDING_NAME_LAYER, setBuildingKind } from "./map/buildings.mjs";
+import "./city/road_width.mjs";
+import "./map/real_roads.mjs";
 import { addBasemap as addBasemap$1, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
 import { ownGpsWatch } from "./map/gps_watch.mjs";
 import { createMapTheme } from "./map/theme.mjs";
@@ -1056,7 +1058,7 @@ function cityXrayTargets() {
 	];
 	if (!xrayPlat || xrayPlat.key.some((v, i) => v !== key[i])) xrayPlat = {
 		key,
-		out: xrayPlatforms(X, inV, m, unit)
+		out: xrayPlatforms(X, inV, m, unit).concat(xrayThrough(X, inV, m, unit, zoom))
 	};
 	const out = [...xrayPlat.out];
 	if (X.trains && trainsEnabled) xrayTrains(X, out, inV, m, unit, zoom);
@@ -1111,6 +1113,34 @@ function xrayPlatforms(X, inV, m, unit) {
 	}
 	return out;
 }
+function xrayThrough(X, inV, m, unit, zoom) {
+	const out = [], T = cityBuildings.through, seen = /* @__PURE__ */ new Set();
+	if (!T) return out;
+	const bodyPx = trainBodyPx(zoom), lane = cityViaduct.train(zoom, bodyPx).lanePx, w = X.platformMarginM * m + (lane + bodyPx) * unit;
+	let n = 0;
+	for (const list of [...T.byId.values(), ...T.byRing.values()]) for (const e of list) {
+		if (seen.has(e) || !e.path) continue;
+		seen.add(e);
+		n++;
+		const P = e.path.map((q) => maplibregl.MercatorCoordinate.fromLngLat(q));
+		if (!P.some((q) => inV(q.x, q.y))) continue;
+		for (let i = 1; i < P.length; i++) {
+			const A = P[i - 1], B = P[i];
+			out.push({
+				id: "h" + n + ":" + i,
+				ax: A.x,
+				ay: A.y,
+				bx: B.x,
+				by: B.y,
+				z0: (e.railM - X.trainBelowM) * m,
+				z1: (e.railM + X.trainAboveM) * m,
+				w,
+				m
+			});
+		}
+	}
+	return out;
+}
 function xrayTrains(X, out, inV, m, unit, zoom) {
 	const bodyPx = trainBodyPx(zoom), lane = cityViaduct.train(zoom, bodyPx).lanePx;
 	for (const plan of planner.plans) {
@@ -1153,7 +1183,8 @@ function syncCity() {
 		pack: cityPack(),
 		heritage,
 		night: { lights: nightNow().lights },
-		lowRise
+		lowRise,
+		passageLift: !!modeCtl.settings().city.realRoads
 	});
 	const filterOn = !!modeCtl.settings().city.heritage;
 	if (filterOn !== heritageFilterOn) {

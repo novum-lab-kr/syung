@@ -20,6 +20,7 @@ var GREECE = {
 		map: { buildings: "osm" },
 		city: {
 			zoomOutBasic: false,
+			realRoads: false,
 			heritage: false,
 			pack: withModels(GREECE_DELTA, "greece")
 		}
@@ -33,6 +34,7 @@ var NETHERLANDS = {
 		map: { buildings: "osm" },
 		city: {
 			zoomOutBasic: false,
+			realRoads: false,
 			heritage: false,
 			pack: withModels(NETHERLANDS_DELTA, "netherlands")
 		}
@@ -46,6 +48,7 @@ var PARIS = {
 		map: { buildings: "osm" },
 		city: {
 			zoomOutBasic: false,
+			realRoads: false,
 			heritage: false,
 			pack: withModels(PARIS_DELTA, "paris")
 		}
@@ -59,6 +62,7 @@ var EGYPT = {
 		map: { buildings: "osm" },
 		city: {
 			zoomOutBasic: false,
+			realRoads: false,
 			heritage: false,
 			pack: withModels(EGYPT_DELTA, "egypt")
 		}

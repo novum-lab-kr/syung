@@ -30,6 +30,7 @@ var basic_default = {
 			heritage: false,
 			zoomOutBasic: false,
 			groundTexture: false,
+			realRoads: false,
 			xray: false,
 			tone: "simcity",
 			lampPool: 1.4,

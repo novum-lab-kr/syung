@@ -2,7 +2,7 @@ import { buildingBaseM, buildingHeightM } from "../map/building_props.mjs";
 import { useGroup } from "../map/building_use.mjs";
 import { cityPart } from "./parts.mjs";
 import { LANDMARKS, landmarkMerc } from "./landmarks_data.mjs";
-import { area, bbox, classifyRings, clipRing, deepestPoint, edgeDistance, insetRing, interiorPoint, orientedBox, pointInPolygon, ringInBox, signedArea2, simplifyRing, triangulate } from "./geom.mjs";
+import { area, bbox, classifyRings, clipRing, deepestPoint, edgeDistance, insetRing, interiorPoint, orientedBox, pointInPolygon, pointInRing, ringInBox, signedArea2, simplifyRing, triangulate } from "./geom.mjs";
 // web/city/mesh.mts
 var HANOK_KIND = {
 	ROOF: 8,
@@ -14,6 +14,8 @@ var HANOK_KIND = {
 var POSTS = 12;
 var EARTH = 40075016.68557849;
 var RAD = Math.PI / 180;
+var PASSAGE_CLEAR_M = 6;
+var PASSAGE_HITS = 3;
 var CITY_LNG = 126.98;
 var CITY_LAT = 37.53;
 var G = [CITY_LNG / 360 + .5, .5 - Math.log(Math.tan(Math.PI / 4 + CITY_LAT * RAD / 2)) / (2 * Math.PI)];
@@ -666,6 +668,17 @@ var TileBuilder = class {
 		const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
 		return this.marks.some((m) => H >= m.minH && (m.area ? insideArea(cx, cy, m.area) : Math.hypot(cx - m.x, cy - m.y) < m.r && Math.max(x1 - x0, y1 - y0) < 2.5 * m.r));
 	}
+	overPassage(outer) {
+		const pts = this.src.passages;
+		if (!pts) return false;
+		const [x0, y0, x1, y1] = bbox(outer);
+		let hits = 0;
+		for (let i = 0; i < pts.length; i += 2) {
+			const x = pts[i], y = pts[i + 1];
+			if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && pointInRing(x, y, outer) && ++hits >= PASSAGE_HITS) return true;
+		}
+		return false;
+	}
 	step(budget) {
 		const t0 = performance.now(), bl = this.src.buildings;
 		if (!this.landuse) this.landuse = this.readLanduse();
@@ -831,7 +844,9 @@ var TileBuilder = class {
 		holes = holes.map((h) => simplifyRing(h, .05)).filter((h) => h.length >= 6);
 		const m2 = this.mPerUnit * this.mPerUnit, A = (Math.abs(signedArea2(outer)) / 2 - holes.reduce((s, h) => s + area(h), 0)) * m2;
 		if (A < 4) return;
-		const H = Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH), minH = Math.min(cur.minH, H - .5);
+		const H = Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH);
+		let minH = Math.min(cur.minH, H - .5);
+		if (P.pack?.passageLift && H >= PASSAGE_CLEAR_M + 3 && this.overPassage(outer)) minH = Math.max(minH, PASSAGE_CLEAR_M);
 		const [ix, iy] = interiorPoint(outer, holes), landuse = this.landuseAt(ix, iy);
 		const seed = this.seedOf(outer, clipped);
 		const key = seed + ":" + H;

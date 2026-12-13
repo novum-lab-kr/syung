@@ -41,7 +41,7 @@ var Pbf = class {
 		return TD ? TD.decode(this.b.subarray(s, e)) : String.fromCharCode(...this.b.subarray(s, e));
 	}
 };
-function readValue(p, end) {
+function readValue$1(p, end) {
 	let v = null;
 	while (p.pos < end) {
 		const tag = p.varint(), f = tag >> 3, t = tag & 7;
@@ -143,7 +143,7 @@ var Layer = class {
 				const [a, b] = p.bytes();
 				const q = new Pbf(buf);
 				q.pos = a;
-				this.values.push(readValue(q, b));
+				this.values.push(readValue$1(q, b));
 			} else if (f === 5) this.extent = p.varint();
 			else p.skip(t);
 		}
@@ -165,6 +165,267 @@ function decodeTile(buffer, wanted) {
 		} else p.skip(t);
 	}
 	return out;
+}
+// web/city/road_width.mts
+const CELL = 40;
+const key = (cx, cy) => cx + "," + cy;
+function roadAreaIndex(polys) {
+	const areas = [], grid = /* @__PURE__ */ new Map();
+	for (const p of polys) {
+		if (!(p.w > 0) || !p.rings[0]?.length) continue;
+		let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+		for (const ring of p.rings) for (const pt of ring) {
+			x0 = Math.min(x0, pt[0]);
+			y0 = Math.min(y0, pt[1]);
+			x1 = Math.max(x1, pt[0]);
+			y1 = Math.max(y1, pt[1]);
+		}
+		const id = areas.length;
+		areas.push({
+			rings: p.rings,
+			w: p.w,
+			box: [
+				x0,
+				y0,
+				x1,
+				y1
+			]
+		});
+		for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cy = Math.floor(y0 / CELL); cy <= Math.floor(y1 / CELL); cy++) {
+			const k = key(cx, cy);
+			let a = grid.get(k);
+			if (!a) grid.set(k, a = []);
+			a.push(id);
+		}
+	}
+	return {
+		areas,
+		grid,
+		cell: CELL
+	};
+}
+function inside(x, y, rings) {
+	let hit = false;
+	for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+		const yi = r[i][1], yj = r[j][1];
+		if (yi > y !== yj > y && x < (r[j][0] - r[i][0]) * (y - yi) / (yj - yi) + r[i][0]) hit = !hit;
+	}
+	return hit;
+}
+function areaAt(index, x, y) {
+	let best = -1;
+	for (const id of index.grid.get(key(Math.floor(x / index.cell), Math.floor(y / index.cell))) || []) {
+		const A = index.areas[id], b = A.box;
+		if (x < b[0] || x > b[2] || y < b[1] || y > b[3] || !inside(x, y, A.rings)) continue;
+		if (best < 0 || A.w > index.areas[best].w) best = id;
+	}
+	return best;
+}
+// web/map/real_roads.mts
+function readVarint(buf, at) {
+	let value = 0, mul = 1, byte = 0;
+	do {
+		byte = buf[at.i++];
+		value += (byte & 127) * mul;
+		mul *= 128;
+	} while (byte >= 128 && at.i < buf.length);
+	return value;
+}
+function* fieldsOf(buf) {
+	const at = { i: 0 };
+	while (at.i < buf.length) {
+		const tag = readVarint(buf, at), field = Math.floor(tag / 8), type = tag & 7;
+		if (type === 0) yield [
+			field,
+			type,
+			readVarint(buf, at),
+			null
+		];
+		else if (type === 2) {
+			const len = readVarint(buf, at);
+			yield [
+				field,
+				type,
+				0,
+				buf.subarray(at.i, at.i + len)
+			];
+			at.i += len;
+		} else if (type === 5) {
+			yield [
+				field,
+				type,
+				0,
+				buf.subarray(at.i, at.i + 4)
+			];
+			at.i += 4;
+		} else if (type === 1) {
+			yield [
+				field,
+				type,
+				0,
+				buf.subarray(at.i, at.i + 8)
+			];
+			at.i += 8;
+		} else return;
+	}
+}
+const packed = (buf) => {
+	const at = { i: 0 }, out = [];
+	while (at.i < buf.length) out.push(readVarint(buf, at));
+	return out;
+};
+const unzig = (n) => n % 2 ? -(n + 1) / 2 : n / 2;
+function readValue(buf) {
+	for (const [field, , num, body] of fieldsOf(buf)) {
+		if (field === 1 && body) return new TextDecoder().decode(body);
+		if (field === 3 && body) return new DataView(body.buffer, body.byteOffset, 8).getFloat64(0, true);
+		if (field === 2 && body) return new DataView(body.buffer, body.byteOffset, 4).getFloat32(0, true);
+		if (field === 4 || field === 5) return num;
+		if (field === 6) return unzig(num);
+	}
+	return null;
+}
+function ringsOf(cmds) {
+	const rings = [];
+	let x = 0, y = 0, i = 0, cur = null;
+	while (i < cmds.length) {
+		const c = cmds[i++], id = c & 7, count = c >> 3;
+		if (id === 7) {
+			if (cur?.length) cur.push(cur[0]);
+			continue;
+		}
+		for (let k = 0; k < count && i + 1 < cmds.length; k++) {
+			x += unzig(cmds[i++]);
+			y += unzig(cmds[i++]);
+			if (id === 1) rings.push(cur = [[x, y]]);
+			else cur?.push([x, y]);
+		}
+	}
+	return rings;
+}
+function readLayer(tile, want) {
+	for (const [field, , , layer] of fieldsOf(tile)) {
+		if (field !== 3 || !layer) continue;
+		let name = "", ext = 4096;
+		const keys = [], values = [], raw = [];
+		for (const [f, , num, body] of fieldsOf(layer)) if (f === 1 && body) name = new TextDecoder().decode(body);
+		else if (f === 3 && body) keys.push(new TextDecoder().decode(body));
+		else if (f === 4 && body) values.push(readValue(body));
+		else if (f === 2 && body) raw.push(body);
+		else if (f === 5) ext = num;
+		if (name !== want) continue;
+		return {
+			feats: raw.map((feat) => {
+				let tags = [], geom = [], type = 0;
+				for (const [f, , num, body] of fieldsOf(feat)) if (f === 2 && body) tags = packed(body);
+				else if (f === 3) type = num;
+				else if (f === 4 && body) geom = packed(body);
+				const props = {};
+				for (let t = 0; t + 1 < tags.length; t += 2) props[keys[tags[t]] ?? ""] = values[tags[t + 1]] ?? null;
+				return {
+					type,
+					geom,
+					props
+				};
+			}),
+			extent: ext
+		};
+	}
+	return {
+		feats: [],
+		extent: 4096
+	};
+}
+function readLines(tile, layer) {
+	const { feats, extent } = readLayer(tile, layer);
+	return {
+		feats: feats.filter((f) => f.type === 2).map((f) => ({
+			props: f.props,
+			lines: ringsOf(f.geom)
+		})),
+		extent
+	};
+}
+function readPolygons(tile, layer) {
+	const { feats, extent } = readLayer(tile, layer);
+	return {
+		polys: feats.filter((f) => f.type === 3).map((f) => ringsOf(f.geom)),
+		extent
+	};
+}
+function eachPoint(pts, step, fn) {
+	for (let i = 1; i < pts.length; i++) {
+		const a = pts[i - 1], b = pts[i], seg = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(seg / step));
+		for (let k = 0; k < n; k++) {
+			const u = (k + .5) / n;
+			fn(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, seg / n, -(b[1] - a[1]) / (seg || 1), (b[0] - a[0]) / (seg || 1));
+		}
+	}
+}
+const ROAD_CLASSES = [
+	"motorway",
+	"trunk",
+	"primary",
+	"secondary",
+	"tertiary",
+	"minor",
+	"service"
+];
+const UNDER_MIN = 16;
+const PASSAGE_SHARE = .8;
+const PASSAGE_STEP_M = 8;
+function passageRuns(roads, buildings, scale = 1) {
+	if (!buildings.length) return [];
+	const index = roadAreaIndex(buildings.map((rings) => ({
+		rings: rings.map((r) => r.map(([x, y]) => [x * scale, y * scale])),
+		w: 1
+	})));
+	const pieces = [];
+	for (const f of roads) {
+		if (!ROAD_CLASSES.includes(String(f.props.class ?? "")) || f.props.brunnel !== "tunnel") continue;
+		const props = { class: String(f.props.class) };
+		for (const k of ["oneway", "ramp"]) {
+			const v = f.props[k];
+			if (v != null) props[k] = v;
+		}
+		for (const raw of f.lines) if (raw.length > 1) pieces.push({
+			pts: raw.map(([x, y]) => [Math.round(x * scale), Math.round(y * scale)]),
+			props
+		});
+	}
+	const root = pieces.map((_, i) => i), find = (i) => root[i] === i ? i : root[i] = find(root[i]);
+	const ends = /* @__PURE__ */ new Map();
+	pieces.forEach((piece, i) => {
+		for (const [x, y] of [piece.pts[0], piece.pts.at(-1)]) {
+			const key = x + "," + y, j = ends.get(key);
+			if (j == null) ends.set(key, i);
+			else root[find(i)] = find(j);
+		}
+	});
+	const total = /* @__PURE__ */ new Map(), inside = /* @__PURE__ */ new Map();
+	pieces.forEach((piece, i) => eachPoint(piece.pts, PASSAGE_STEP_M, (x, y, len) => {
+		const g = find(i);
+		total.set(g, (total.get(g) || 0) + len);
+		if (areaAt(index, x, y) >= 0) inside.set(g, (inside.get(g) || 0) + len);
+	}));
+	return pieces.filter((_, i) => {
+		const g = find(i), inB = inside.get(g) || 0;
+		return inB >= UNDER_MIN && inB >= PASSAGE_SHARE * (total.get(g) || 1);
+	});
+}
+const PASSAGE_STEP = 4;
+function passagePoints(base, bld) {
+	const lines = readLines(base, "transportation"), polys = readPolygons(bld, "building");
+	if (!lines.feats.length || !polys.polys.length) return null;
+	const k = polys.extent / lines.extent, unit = 4096 / polys.extent, feats = lines.feats.map((f) => ({
+		props: f.props,
+		lines: f.lines.map((line) => line.map(([x, y]) => [x * k, y * k]))
+	}));
+	const out = [];
+	for (const run of passageRuns(feats, polys.polys, unit)) if (run.props.class !== "service") eachPoint(run.pts, PASSAGE_STEP, (x, y) => {
+		out.push(x / unit, y / unit);
+	});
+	return out.length ? new Float32Array(out) : null;
 }
 // web/city/landmarks_data.mts
 const LANDMARKS = [{
@@ -886,6 +1147,8 @@ const HANOK_KIND = {
 };
 const EARTH = 40075016.68557849;
 const RAD = Math.PI / 180;
+const PASSAGE_CLEAR_M = 6;
+const PASSAGE_HITS = 3;
 const CITY_LAT = 37.53;
 const G$1 = [.8527222222222222, .5 - Math.log(Math.tan(Math.PI / 4 + CITY_LAT * RAD / 2)) / (2 * Math.PI)];
 const S = EARTH * Math.cos(CITY_LAT * RAD);
@@ -1537,6 +1800,17 @@ var TileBuilder = class {
 		const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
 		return this.marks.some((m) => H >= m.minH && (m.area ? insideArea(cx, cy, m.area) : Math.hypot(cx - m.x, cy - m.y) < m.r && Math.max(x1 - x0, y1 - y0) < 2.5 * m.r));
 	}
+	overPassage(outer) {
+		const pts = this.src.passages;
+		if (!pts) return false;
+		const [x0, y0, x1, y1] = bbox(outer);
+		let hits = 0;
+		for (let i = 0; i < pts.length; i += 2) {
+			const x = pts[i], y = pts[i + 1];
+			if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && pointInRing(x, y, outer) && ++hits >= PASSAGE_HITS) return true;
+		}
+		return false;
+	}
 	step(budget) {
 		const t0 = performance.now(), bl = this.src.buildings;
 		if (!this.landuse) this.landuse = this.readLanduse();
@@ -1702,7 +1976,9 @@ var TileBuilder = class {
 		holes = holes.map((h) => simplifyRing(h, .05)).filter((h) => h.length >= 6);
 		const m2 = this.mPerUnit * this.mPerUnit, A = (Math.abs(signedArea2(outer)) / 2 - holes.reduce((s, h) => s + area(h), 0)) * m2;
 		if (A < 4) return;
-		const H = Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH), minH = Math.min(cur.minH, H - .5);
+		const H = Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH);
+		let minH = Math.min(cur.minH, H - .5);
+		if (P.pack?.passageLift && H >= 9 && this.overPassage(outer)) minH = Math.max(minH, PASSAGE_CLEAR_M);
 		const [ix, iy] = interiorPoint(outer, holes), landuse = this.landuseAt(ix, iy);
 		const seed = this.seedOf(outer, clipped);
 		const key = seed + ":" + H;
@@ -7356,7 +7632,8 @@ self.onmessage = (e) => {
 			y: m.y,
 			extent: B.building?.extent || 4096,
 			buildings: B.building || null,
-			landuse: L.landuse || null
+			landuse: L.landuse || null,
+			passages: P.pack?.passageLift ? passagePoints(new Uint8Array(m.pbf), new Uint8Array(m.bpbf)) : null
 		}, P, {
 			phone: m.phone,
 			through: TH

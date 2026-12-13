@@ -1,4 +1,5 @@
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
+import { measureLines, roadAreaIndex } from "./road_width.mjs";
 import { RoadGraph, TrafficSim, VehicleRenderer, compileProgram, hashi, sampleS, visibleRanges } from "./traffic.mjs";
 import { BULB_FS, bulbSize } from "../modes/coaster/night.mjs";
 import { MPP, hexRgb, toneRGB } from "./style.mjs";
@@ -34,6 +35,7 @@ var SIDEWALK_TREES = /* @__PURE__ */ new Set([
 	"secondary",
 	"tertiary"
 ]);
+var kerbSides = (e) => e.kerbSide ? [e.kerbSide] : [-1, 1];
 var EXIT_CLEAR = {
 	wallM: 3,
 	treeM: 7,
@@ -973,6 +975,7 @@ var CityLife = class {
 		this.spotMemo = /* @__PURE__ */ new Map();
 		this.spotGen = 0;
 		this.keepOut = null;
+		this.realRoads = false;
 		this.graph = new RoadGraph();
 		this.stats = {};
 		this._anim = false;
@@ -1246,7 +1249,7 @@ var CityLife = class {
 			return t ? `${t.z}/${t.x}/${t.y}` : "";
 		};
 		try {
-			if (map.isSourceLoaded?.("ofm") === false || map.isSourceLoaded?.("bld") === false) return by;
+			if (map.isSourceLoaded?.("ofm") === false || map.isSourceLoaded?.("bld") === false || this.realRoads && map.isSourceLoaded?.("roads") === false) return by;
 		} catch {
 			return by;
 		}
@@ -1275,6 +1278,16 @@ var CityLife = class {
 					poi: []
 				});
 				g[layer].push(f);
+			}
+		}
+		if (this.realRoads) {
+			let fs = [];
+			try {
+				fs = map.querySourceFeatures("roads", { sourceLayer: "road" });
+			} catch {}
+			for (const f of fs) {
+				const g = by.get(key(f));
+				if (g) (g.road || (g.road = [])).push(f);
 			}
 		}
 		return by;
@@ -1312,6 +1325,30 @@ var CityLife = class {
 				sub: p.subclass || cls
 			});
 		}
+		if (F.road?.length) {
+			const polys = [];
+			for (const f of F.road) {
+				const g = f.geometry, w = Number(f.properties.w);
+				if (g.type === "Polygon") polys.push({
+					rings: g.coordinates.map((r) => r.map((c) => toM(c[0], c[1]))),
+					w
+				});
+				else if (g.type === "MultiPolygon") for (const pg of g.coordinates) polys.push({
+					rings: pg.map((r) => r.map((c) => toM(c[0], c[1]))),
+					w
+				});
+			}
+			const flat = lines.filter((l) => !l.ramp), got = measureLines(roadAreaIndex(polys), flat);
+			flat.forEach((l, i) => {
+				const m = got[i];
+				if (!m) return;
+				l.width = m.width;
+				l.lanes = l.oneway ? onewayLanes(m.width) : lanesPerDir(m.width);
+				l.sidewalk = m.sidewalk;
+				l.shift = m.off;
+				l.kerbSide = m.outer;
+			});
+		}
 		mark("parse-roads");
 		yield;
 		const edges = (yield* this.graph.addCellGen(cell.key, lines, box)).edges;
@@ -1336,7 +1373,7 @@ var CityLife = class {
 			const cx = Math.floor(x / SC), cy = Math.floor(y / SC);
 			for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [e, i] of SG.get(cx + dx + "," + (cy + dy)) || []) {
 				if (e === self) continue;
-				if (segDist(x, y, e, i) < e.width / 2 + margin) return false;
+				if (segDist(x, y, e, i) < e.width / 2 + Math.abs(e.shift || 0) + margin) return false;
 			}
 			return true;
 		};
@@ -1596,9 +1633,9 @@ var CityLife = class {
 			if (!sp || e.ramp) continue;
 			const off = e.width / 2 + e.sidewalk * .55;
 			if (!e.sidewalk) continue;
-			for (const side of [-1, 1]) for (let s = sp * (.4 + .3 * hashi(e.id, side, 11)); s < e.len - 6; s += sp) {
+			for (const side of kerbSides(e)) for (let s = sp * (.4 + .3 * hashi(e.id, side, 11)); s < e.len - 6; s += sp) {
 				if (s < 6) continue;
-				const p = this.graph.poseAt(e, s, side * off, 1);
+				const p = this.graph.poseAt(e, s, side * off + (e.shift || 0), 1);
 				if (okTree(p.x, p.y, e, 1)) treeAt(p.x, p.y, 0, T.streetHeightM[0], T.streetHeightM[1], T.streetCrownDiameterM[0], T.streetCrownDiameterM[1]);
 			}
 			if (++n % 60 === 0) yield;
@@ -1624,10 +1661,10 @@ var CityLife = class {
 		for (const e of edges) {
 			const minor = e.cls === "minor" && LM.minorSpacingM > 0;
 			if (e.level !== 0 || e.ramp || !(SIDEWALK_TREES.has(e.cls) || minor)) continue;
-			const off = e.width / 2 + .45, sides = e.cls === "primary" ? [1, -1] : [1], step = minor ? LM.minorSpacingM : LM.spacingM;
+			const off = e.width / 2 + .45, sides = e.kerbSide ? [e.kerbSide] : e.cls === "primary" ? [1, -1] : [1], step = minor ? LM.minorSpacingM : LM.spacingM;
 			for (const side of sides) for (let s = (side > 0 ? step / 2 : step / 2 + LM.primaryStaggerM) % step; s < e.len; s += step) {
 				if (s < LM.intersectionClearanceM || e.len - s < LM.intersectionClearanceM) continue;
-				const p = this.graph.poseAt(e, s, side * off, 1);
+				const p = this.graph.poseAt(e, s, side * off + (e.shift || 0), 1);
 				if (p.x < bx0 || p.x >= bx1 || p.y < by0 || p.y >= by1 || maskAt(p.x, p.y) & 1 || inBuilding(p.x, p.y, .5) || !roadClear(p.x, p.y, e, .3)) continue;
 				lamps.push(p.x, p.y, Math.atan2(-side * p.fx, side * p.fy), hashi(Math.round(p.x), Math.round(p.y), 31));
 			}
@@ -1656,10 +1693,10 @@ var CityLife = class {
 		for (const e of edges) {
 			if (e.level !== 0 || e.cls === "motorway" || e.cls === "trunk" || e.ramp) continue;
 			const p = this.graph.poseAt(e, e.len / 2, 0, 1), z = zoneAt(p.x, p.y), live = liveliness(p.x, p.y);
-			for (const side of e.sidewalk ? [-1, 1] : [1]) walks.push({
+			for (const side of e.sidewalk ? kerbSides(e) : [1]) walks.push({
 				e,
 				side,
-				off: e.sidewalk ? e.width / 2 + e.sidewalk * .5 : 0,
+				off: e.sidewalk ? e.width / 2 + e.sidewalk * .5 + side * (e.shift || 0) : 0,
 				zone: z,
 				live,
 				len: e.len,
@@ -1803,6 +1840,11 @@ var CityLife = class {
 	}
 	_render(gl, matrix, opts) {
 		const t0 = performance.now(), { now = t0, zoom = 15, bearing = 0, dark = false, tone = "simcity", lampPool = 1.4, cars = true, crossings = true, people = true, phone = false, reducedMotion = false, pixelRatio = 1, bounds, mapOn = true, moving = false, sun, peopleDeck = null, treeKeepOut = null } = opts;
+		if (!!opts.realRoads !== this.realRoads) {
+			this.realRoads = !!opts.realRoads;
+			this.building = null;
+			for (const cell of [...this.cells.values()]) this.dropCell(cell);
+		}
 		if (!!treeKeepOut !== !!this.keepOut) {
 			this.keepOut = treeKeepOut;
 			this.building = null;
@@ -2317,7 +2359,7 @@ var CityLife = class {
 		}
 		const cap = PP.maxVisible[phone ? "phone" : "desktop"], target = Math.min(cap, Math.round(want * fade));
 		const G = this.graph, at = (p) => {
-			const e = p.w.e, q = G.poseAt(e, p.s, p.w.side * p.w.off + p.jit, p.dir), h = p.hop;
+			const e = p.w.e, q = G.poseAt(e, p.s, (p.w.side * p.w.off + p.jit) * (e.kerbSide ? p.dir : 1), p.dir), h = p.hop;
 			p.fx = q.fx;
 			p.fy = q.fy;
 			if (h) {
