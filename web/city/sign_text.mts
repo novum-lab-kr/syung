@@ -1,3 +1,4 @@
+import { PUBLIC_KIND, PUBLIC_MARK_PX } from '../map/building_use.mts';   // 공공 시설 간판 종류 · 왼쪽 표시 칸 폭
 // 간판 글자: 한국 상가 간판처럼 업종 이름을 굵은 고딕으로 쓴 글자 묶음 그림(1024 × 1024, 한 채널). 도시 건물 셰이더(buildings.mjs kind 7)가
 // 간판마다 낱말 하나를 골라 간판 크기에 맞춰 가운데에 쓴다. 상호(브랜드)는 넣지 않고 업종 이름만(행님 2026-10-22: 한국 간판처럼).
 // 칸: 가로 낱말 64개(256 × 40 px, 4열 × 16줄 — 0~39 1층 가로 간판, 40~63 2층 창 간판), 세로 낱말 24개(40 × 256 px, y 656 부터).
@@ -38,22 +39,53 @@ export function buildSignAtlas():{ data:Uint8Array; hWidth:Float32Array; vLen:Fl
 // 공공 시설 이름 간판 글자(2026-12-13): 낱말 묶음에 없는 이름(「먹골파출소」)을 칸 하나에 그때그때 쓴다. 칸 512 × 40 px, 2열 × 25줄 = 50칸
 // (1024 × 1024 한 채널 — buildings.mts 가 GL 마다 텍스처 한 장으로 두고 바뀐 칸만 올린다). 글자 크기는 가로 간판과 같은 꼴(칸 높이의 80 %)
 export const NAME_ATLAS = { size: 1024, W: 512, H: 40, cols: 2, slots: 50 };
+// 공공 시설 간판 모습(publicKind 1 경찰 · 2 우체국 · 3 소방 차례): 바탕 · 글자 · 왼쪽 표시 칸 바탕 · 표시 그림 색.
+// 근거(2026-12-13 — 위키미디어 공용 간판 사진 · 기관 상징 SVG 색 값):
+//  경찰 — 파랑 판 · 흰 글자 · 금색 상징(「Seoul Mapo Police Station Yeonnam Police Box.jpg」 · 「중곡2파출소.jpg」), 색 값은 경찰청 상징 파랑 #0054A6 · 노랑 #FFCB05
+//  우체국 — 빨강 판 · 흰 글자 · 왼쪽 흰 칸에 빨강 상징(「서울 시흥동 우체국.jpg」), 색 값은 Korea Post 글자 상징 빨강 #EE2722
+//  소방 — 흰 판 · 짙은 글자 · 왼쪽에 빨강 「119」(「Seoul Mapo Fire Station Gongdeok Fire House.jpg」), 짙은 색은 소방청 상징 #3E3A39 · 빨강은 상징 값을 못 찾아 간판 팔레트 기본 빨강 #C8372D
+// 표시 그림은 기관 로고를 옮기지 않고 직접 그린 단순 모양(방패와 별 · 봉투 · 「119」 글자)
+export const PUBLIC_LOOK = [
+  { body: '#0054A6', ink: '#F7F5EE', panel: '#0054A6', mark: '#FFCB05' },
+  { body: '#EE2722', ink: '#F7F5EE', panel: '#F7F5EE', mark: '#EE2722' },
+  { body: '#F7F5EE', ink: '#3E3A39', panel: '#F7F5EE', mark: '#C8372D' },
+];
 let nameCanvas:{ g:CanvasRenderingContext2D } | null | undefined;
-// 이름 하나 → { data: 칸 크기 글자 진하기, width: 쓴 폭(칸 폭 비) } 또는 null(캔버스 없음)
-export function drawNameCell(name:string):{ data:Uint8Array; width:number } | null {
+// 표시 그림(흰색 = 진하기 1) — 칸 x0..x0+w, 높이 H. 셰이더가 표시 칸 안의 진하기를 mark 색으로 칠한다
+function drawMark(g:CanvasRenderingContext2D, kind:number, x0:number, w:number, H:number) {
+  const cx = x0 + w / 2, cy = H / 2;
+  g.save(); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineJoin = 'round';
+  if (kind === PUBLIC_KIND.police) {   // 방패 안에 별(빈 칸)
+    g.beginPath(); g.moveTo(cx - 13, cy - 15); g.lineTo(cx + 13, cy - 15); g.lineTo(cx + 13, cy - 2); g.quadraticCurveTo(cx + 12, cy + 11, cx, cy + 17); g.quadraticCurveTo(cx - 12, cy + 11, cx - 13, cy - 2); g.closePath(); g.fill();
+    g.fillStyle = '#000'; g.beginPath();
+    for (let point = 0; point < 10; point++) { const radius = point % 2 ? 3.6 : 8.5, angle = -Math.PI / 2 + point * Math.PI / 5; g.lineTo(cx + radius * Math.cos(angle), cy - 1 + radius * Math.sin(angle)) }
+    g.closePath(); g.fill();
+  } else if (kind === PUBLIC_KIND.post) {   // 봉투: 테두리 + 접힌 덮개
+    g.lineWidth = 3.4; g.strokeRect(cx - 17, cy - 11, 34, 22);
+    g.beginPath(); g.moveTo(cx - 16, cy - 10); g.lineTo(cx, cy + 3); g.lineTo(cx + 16, cy - 10); g.stroke();
+  } else if (kind === PUBLIC_KIND.fire) {   // 「119」 굵은 글자
+    g.font = `900 ${Math.round(H * .8)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const m = g.measureText('119').width, k = Math.min(1, (w - 6) / m); g.translate(cx, cy + 1); g.scale(k, 1); g.fillText('119', 0, 0);
+  }
+  g.restore();
+}
+// 이름 하나 → { data: 칸 크기 글자 진하기, width: 쓴 폭(칸 폭 비) } 또는 null(캔버스 없음). kind 가 있으면 왼쪽 PUBLIC_MARK_PX 칸에 표시 그림, 글자는 그 뒤에
+export function drawNameCell(name:string, kind = 0):{ data:Uint8Array; width:number } | null {
   const A = NAME_ATLAS;
   if (nameCanvas === undefined) {
     const doc = globalThis.document, c = doc?.createElement ? doc.createElement('canvas') : null; if (c) { c.width = A.W; c.height = A.H }
     const g = c ? c.getContext('2d', { willReadFrequently: true }) : null; nameCanvas = g ? { g } : null;
   }
   if (!nameCanvas) return null;
-  const g = nameCanvas.g, fs = Math.round(A.H * .8);
-  g.fillStyle = '#000'; g.fillRect(0, 0, A.W, A.H); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `900 ${fs}px ${FONT}`;
-  const m = g.measureText(name).width, k = Math.min(1, (A.W - 8) / m);   // 넘치면 가로로만 줄인다(간판 글씨처럼 장평)
-  g.save(); g.translate(4, A.H / 2 + 1); g.scale(k, 1); g.fillText(name, 0, 0); g.restore();
+  const g = nameCanvas.g, fs = Math.round(A.H * .8), mark = PUBLIC_MARK_PX[kind] ?? 0, x0 = mark ? mark + 6 : 4;
+  g.fillStyle = '#000'; g.fillRect(0, 0, A.W, A.H);
+  if (mark) drawMark(g, kind, 0, mark, A.H);
+  g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `900 ${fs}px ${FONT}`;
+  const m = g.measureText(name).width, k = Math.min(1, (A.W - x0 - 4) / m);   // 넘치면 가로로만 줄인다(간판 글씨처럼 장평)
+  g.save(); g.translate(x0, A.H / 2 + 1); g.scale(k, 1); g.fillText(name, 0, 0); g.restore();
   const px = g.getImageData(0, 0, A.W, A.H).data, data = new Uint8Array(A.W * A.H);
   for (let i = 0; i < data.length; i++) data[i] = px[i * 4]!;
-  return { data, width: (Math.min(m, A.W - 8) + 8) / A.W };
+  return { data, width: (Math.min(m, A.W - x0 - 4) + x0 + 4) / A.W };
 }
 
 // 이름 → 글자 그림 칸 나눠 주기(그리기와 떼어 시험한다). 타일 하나를 그릴 때마다 차례(turn)를 하나 올리고, 그 차례에 쓴 칸은 비우지 않는다.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BuildingGrid, entryT, pointInRing, placeBoxes, wrapText, labelOrder, mercPerMeter } from '../web/city/roof_labels.mts';
+import { BuildingGrid, entryT, pointInRing, placeBoxes, wrapText, labelOrder, mercPerMeter, snapSchools } from '../web/city/roof_labels.mts';
 
 // 시험 자리: 메르카토르 대신 1 = 1 m 인 평면(mpu 1)
 const square = (x0, y0, size, h, low = false) => ({ ring: Float64Array.from([x0, y0, x0 + size, y0, x0 + size, y0 + size, x0, y0 + size]), x0, y0, x1: x0 + size, y1: y0 + size, h, low });
@@ -71,4 +71,22 @@ test('labelOrder: 큰 곳 → 가게 → 건물, 같은 묶음은 전에 보이�
 
 test('mercPerMeter: 서울 위도에서 1 m 의 메르카토르 길이', () => {
   assert.ok(Math.abs(1 / mercPerMeter(37.5) - 40075016.686 * Math.cos(37.5 * Math.PI / 180)) < 1e-3);
+});
+
+test('snapSchools: 학교 큰 곳 이름은 가까운 같은 이름 건물 자리(지붕)로 옮기고 그 건물 이름표는 뺀다', () => {
+  const list = [
+    { kind: 'poi', text: '서울난우초등학교', x: 0, y: 0, school: true },     // 운동장 가운데
+    { kind: 'bld', text: '서울난우초등학교', x: 120, y: 40 },               // 본관 지붕 — 이리로
+    { kind: 'bld', text: '서울난우초등학교', x: 900, y: 0 },                // 먼 같은 이름(분교 등) — 그대로
+    { kind: 'poi', text: '관악구청', x: 0, y: 0 },                           // 학교 아님 — 그대로
+    { kind: 'bld', text: '관악구청', x: 10, y: 0 },
+    { kind: 'poi', text: '신림고등학교', x: 500, y: 500, school: true },     // 같은 이름 건물 없음 — 그대로
+    { kind: 'shop', text: '당곡중학교', x: 2000, y: 0, school: true },       // 차례가 낮아 가게 층으로 온 학교 점도
+    { kind: 'bld', text: '당곡중학교', x: 2050, y: 30 },
+  ];
+  const drop = snapSchools(list, 300);
+  assert.deepEqual([...drop].sort(), [1, 7]);
+  assert.deepEqual([list[6].x, list[6].y], [2050, 30]);
+  assert.deepEqual([list[0].x, list[0].y], [120, 40]);
+  assert.deepEqual([list[3].x, list[5].x], [0, 500]);
 });

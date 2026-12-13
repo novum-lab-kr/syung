@@ -54,6 +54,18 @@ export function publicSignName(name:unknown):string | null {
   return last > 0 && OWNER_END.test(words[0]!) && OWNER_PART.test(words[last]!) ? words[0]! : null;
 }
 
+// 간판 이름(publicSignName 결과) → 간판 모습 종류: 1 경찰(파출소 · 지구대 · 치안센터 · 경찰서) · 2 우체국 · 3 소방(119안전센터 · 소방서) · 0 그 밖(주민센터 · 보건소 …
+// — 전국 공통 간판 색을 확인 못 해 예전 남색 그대로). 색 · 표시 그림은 sign_text.mts PUBLIC_LOOK · drawNameCell
+export const PUBLIC_KIND = { none: 0, police: 1, post: 2, fire: 3 } as const;
+export function publicKind(signName:string):number {
+  if (/(경찰서|파출소|지구대|치안센터)$/.test(signName)) return PUBLIC_KIND.police;
+  if (/우체국$/.test(signName)) return PUBLIC_KIND.post;
+  if (/(119안전센터|소방서)$/.test(signName)) return PUBLIC_KIND.fire;
+  return PUBLIC_KIND.none;
+}
+// 간판 왼쪽 표시 칸 폭(이름 글자 그림 px — 글자 높이 40 px 기준, 0 = 칸 없음). 간판 길이(mesh.mts nameSign)와 셰이더의 칸 나누기가 같이 쓴다
+export const PUBLIC_MARK_PX = [0, 44, 50, 66];
+
 // 원본 용도가 근린생활시설(03 · 04)인가 — 빌라 이름으로 간판을 빼는 것은 이 두 코드에서만(판매 07 「그린하우스」 등은 그대로)
 export function nbhdUse(use:unknown):boolean {
   return typeof use === 'string' && (use.startsWith('03') || use.startsWith('04'));

@@ -41,6 +41,16 @@ test('이름 점: 넓은 외곽의 가운데, 같은 이름이 가까이 여럿�
   assert.ok(near.properties.rank < 0, '넓을수록 작은 차례(먼저 자리를 잡는다)');
 });
 
+test('이름 점: 무게중심이 건물 밖인 ㄱ자 건물은 건물 안 점에(학교 이름이 운동장에 찍히던 것)', () => {
+  const box = { west: 126.9, east: 127.1, south: 37.4, north: 37.6 }, d = .0004, w = .0001;
+  // ㄱ자: 위쪽 가로 막대 + 오른쪽 세로 막대 — 무게중심은 둘 사이 빈 곳
+  const ring = [[127, 37.5 + d], [127 + d, 37.5 + d], [127 + d, 37.5], [127 + d - w, 37.5], [127 + d - w, 37.5 + d - w], [127, 37.5 + d - w], [127, 37.5 + d]];
+  const [point] = buildingNamePoints([{ geometry: { type: 'Polygon', coordinates: [ring] }, properties: { name: '서울난우초등학교' } }], box, name => name);
+  const [lng, lat] = point.geometry.coordinates;
+  const inTop = lat >= 37.5 + d - w && lat <= 37.5 + d && lng >= 127 && lng <= 127 + d, inSide = lng >= 127 + d - w && lng <= 127 + d && lat >= 37.5 && lat <= 37.5 + d;
+  assert.ok(inTop || inSide, `건물 안이어야 — ${lng}, ${lat}`);
+});
+
 test('nearBox: 외곽선 상자가 화면 상자 둘레 padM 미터와 겹치는 것만(첫 꼭짓점만 보지 않는다)', async () => {
   const { nearBox } = await import('../web/map/building_props.mts');
   const near = nearBox({ west: 127, east: 127.01, south: 37.5, north: 37.51 }, 400), mLng = 1 / (111320 * Math.cos(37.505 * Math.PI / 180));

@@ -170,3 +170,10 @@ test('이름 칸: 타일마다 차례를 올려, 두 타일에 걸친 이름 51�
   S.next(); assert.equal(S.take('시설30').slot, second[4], '이미 있는 이름은 같은 칸');
   const T = new NameSlots(2); T.next(); T.take('가'); T.take('나'); assert.equal(T.take('다').slot, -1, '한 타일이 칸보다 많으면 넘친 이름은 -1');
 });
+
+test('publicKind: 간판 이름 끝 낱말로 경찰 · 우체국 · 소방 모습, 그 밖은 0(예전 남색)', async () => {
+  const { publicKind, PUBLIC_KIND, PUBLIC_MARK_PX } = await import('../web/map/building_use.mts');
+  for (const [name, kind] of [['먹골파출소', 'police'], ['이문지구대', 'police'], ['서울중랑경찰서', 'police'], ['신림치안센터', 'police'], ['서울관악우체국', 'post'],
+    ['공덕119안전센터', 'fire'], ['마포소방서', 'fire'], ['신사동 주민센터', 'none'], ['관악구보건소', 'none'], ['구립 어린이집', 'none']]) assert.equal(publicKind(name), PUBLIC_KIND[kind], name);
+  assert.equal(PUBLIC_MARK_PX.length, 4); assert.equal(PUBLIC_MARK_PX[0], 0);
+});

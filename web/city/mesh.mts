@@ -13,7 +13,7 @@ import { signedArea2, area as ringArea, bbox as ringBbox, pointInPolygon, edgeDi
 import type { Ring, RingPolygon } from './geom.mts';
 import type { Layer } from './mvt.mts';
 import { buildingBaseM, buildingHeightM } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 height · floors / OSM render_height — 지도 3D 건물과 같다)
-import { useGroup, publicSignName, villaName, nbhdUse, type UseGroup } from '../map/building_use.mts';   // 국토부 건물 용도 묶음(간판 상가만) · 이름으로 공공 시설 · 빌라 가르기
+import { useGroup, publicSignName, publicKind, PUBLIC_MARK_PX, villaName, nbhdUse, type UseGroup } from '../map/building_use.mts';   // 국토부 건물 용도 묶음(간판 상가만) · 이름으로 공공 시설 · 빌라 가르기
 
 // ── 타입(이 파일이 읽는 칸만 — 도시 팩은 web/modes/basic/city.mts, 모드가 다른 값만 덮는다) ──────────────────
 type LightDark = { light:string; dark:string };
@@ -920,15 +920,16 @@ export class TileBuilder {
     W.kind = KIND.SIGN; W.m[0] = slot; W.m[1] = Math.min(255, Math.round(z0 / .2)); W.b[3] = flags | FLAG.NO_AO;
     const c = (i:number, j:number):[number, number] => [(cx + ux * hx * i + vx * hy * j) * u, (cy + uy * hx * i + vy * hy * j) * u], hq = Math.min(255, Math.round((z1 - z0) / .05));
     const side = (p:[number, number], q:[number, number], nx:number, ny:number, len:number, text:boolean) => {
-      const lq = Math.min(65535, Math.round(len / .05)); W.w = [text ? axis : 0, lq & 255, lq >> 8, hq]; W.normal(nx, ny, 0);
+      const lq = Math.min(65535, Math.round(len / .05)); W.w = [text ? axis : edge, lq & 255, lq >> 8, hq]; W.normal(nx, ny, 0);
       const a0 = W.v(p[0], p[1], z0, 0), b0 = W.v(q[0], q[1], z0, len), b1 = W.v(q[0], q[1], z1, len), a1 = W.v(p[0], p[1], z1, 0); list.push(a0, b0, b1, a0, b1, a1);
     };
+    const edge = axis === 3 ? 4 : 0;   // 이름 간판(3)의 글자 없는 면은 4 — 셰이더가 공공 시설 판 색으로(그냥 0 이면 가게 간판 색 7 과 못 가른다)
     const L = 2 * hx * mpu, D = 2 * hy * mpu, p00 = c(-1, -1), p10 = c(1, -1), p11 = c(1, 1), p01 = c(-1, 1);
     // 벽에 붙은 면은 안 보여 빼요: 가로 간판(axis 1 · 3)은 +v 면, 돌출 간판(2)은 −u 끝면(at() 의 밖 방향 = −v · +u)
     // 휴대폰은 글자 면만(얇은 끝면 · 위아래 없이 — 간판 꼭짓점이 1/4~1/3 로: 국토부 건물은 OSM 보다 약 15배 많아 도시 메시가 휴대폰 한도 56 MB 를 넘었다, 2026-12-11)
     const lite = !!this.opts.phone;
     side(p00, p10, -vx, -vy, L, true); if (!lite) side(p10, p11, ux, uy, D, false); if (axis === 2) side(p11, p01, vx, vy, L, true); if (axis !== 2 && !lite) side(p01, p00, -ux, -uy, D, false);
-    W.w = [0, 0, 0, hq]; const cz = (p10[0] - p00[0]) * (p11[1] - p00[1]) - (p10[1] - p00[1]) * (p11[0] - p00[0]);
+    W.w = [edge, 0, 0, hq]; const cz = (p10[0] - p00[0]) * (p11[1] - p00[1]) - (p10[1] - p00[1]) * (p11[0] - p00[0]);
     for (const [z, nz] of lite ? [] : [[z1, 1], [z0, -1]] as const) {   // 위 · 아래(눈높이에선 간판 밑면이 보인다)
       W.normal(0, 0, nz); const t0 = W.v(p00[0], p00[1], z, 0), t1 = W.v(p10[0], p10[1], z, 0), t2 = W.v(p11[0], p11[1], z, 0), t3 = W.v(p01[0], p01[1], z, 0);
       if ((cz > 0) === (nz > 0)) list.push(t0, t1, t2, t0, t2, t3); else list.push(t0, t2, t1, t0, t3, t2);
@@ -1002,7 +1003,8 @@ export class TileBuilder {
     const F = S.fascia || {}, H = ctx.H, { gEff, nUp } = storeyRows(H, ctx.T.floorM, ctx.T.groundM, ctx.floors);
     const z1 = nUp ? gEff - num(F.belowM, .1) + num(F.heightM, .9) : H - .25, z0 = z1 - num(F.heightM, .9); if (z0 <= 2.2) return;
     const i = best, l = bl, j = (i + 1) % n, ax = r[i * 2]!, ay = r[i * 2 + 1]!, ex = (r[j * 2]! - ax) / l, ey = (r[j * 2 + 1]! - ay) / l, nx = ey, ny = -ex;
-    const span = Math.min(l - 2 * num(F.gapM, .35) / mpu, (1.2 + .75 * [...name].length) / mpu), d = num(F.depthM, .22) / mpu, a = l / 2;   // 글자 수만큼(한 자 약 0.75 m), 벽 가운데
+    const mark = PUBLIC_MARK_PX[publicKind(name)]! / 32;   // 왼쪽 표시 칸(경찰 · 우편 · 119)만큼 글자 몇 자 더 길게
+    const span = Math.min(l - 2 * num(F.gapM, .35) / mpu, (1.2 + .75 * ([...name].length + mark)) / mpu), d = num(F.depthM, .22) / mpu, a = l / 2;   // 글자 수만큼(한 자 약 0.75 m), 벽 가운데
     this.signBox(ctx.chunk, ax + ex * a + nx * d / 2, ay + ey * a + ny * d / 2, ex, ey, span / 2, d / 2, z0, z1, 7 | (k << 3), 3, ctx.chunk.hi);
   }
   // pack the result: one vertex buffer, one index buffer in chunk order [lo][walls][hi]; the instances (조선: city_hanok.mjs
