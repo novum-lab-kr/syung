@@ -506,9 +506,10 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			if (!monStatic) monumentsDraw(pd.mainMatrix);
 		} else if (live.cityLandmarks?.mon || live.cityLandmarks?.monp) live.cityLandmarks.releaseMonuments();
 		meShape = null;
+		const markAt = live.centerPin ? map.getCenter().toArray() : live.placeMarker;
 		{
 			const me = live.me.at(), zoom = map.getZoom();
-			if (me && zoom >= AVATAR_MINZOOM && !rider.ride && !live.meHidden) {
+			if (me && zoom >= AVATAR_MINZOOM && !rider.ride && !live.meHidden && !markAt) {
 				const q = maplibregl.MercatorCoordinate.fromLngLat(me.lngLat), O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()), b = map.getBearing() * Math.PI / 180;
 				if (!avatar) avatar = new AvatarRenderer();
 				const pose = {
@@ -531,7 +532,6 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 				if (me.animating) trainFrameSoon(1e3 / TRAIN_FPS);
 			}
 		}
-		const markAt = live.centerPin ? map.getCenter().toArray() : live.placeMarker;
 		let markShape = null;
 		if (markAt && !rider.ride) {
 			const q = maplibregl.MercatorCoordinate.fromLngLat(markAt), O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
