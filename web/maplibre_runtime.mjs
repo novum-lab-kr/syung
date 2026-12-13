@@ -69,7 +69,7 @@ import { monumentBuildingFilter } from "./city/monuments_data.mjs";
 import "./lib/romanize.mjs";
 import { buildingHeightM, nearBox as nearBox$1 } from "./map/building_props.mjs";
 import { BUILDING_NAME_LAYER, setBuildingKind } from "./map/buildings.mjs";
-import { addBasemap as addBasemap$1, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
+import { addBasemap as addBasemap$1, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
 import { ownGpsWatch } from "./map/gps_watch.mjs";
 import { createMapTheme } from "./map/theme.mjs";
 import "./modes/merge.mjs";
@@ -968,6 +968,7 @@ var CoasterRidePlacement;
 var sampleRideTracks;
 var FestoonLayer;
 var NightBloom;
+var RoofLabels = null;
 var PixelPalette;
 var kitReady = false;
 var kitLoad = null;
@@ -1006,8 +1007,10 @@ function loadModeKit() {
 		__vitePreload(() => import("./city/pixel_palette.mjs"), [], import.meta.url),
 		__vitePreload(() => import("./modes/nations/parts.mjs"), [], import.meta.url),
 		__vitePreload(() => import("./modes/starcraft/life_units.mjs"), [], import.meta.url),
-		__vitePreload(() => import("./modes/starcraft/sky_units.mjs"), [], import.meta.url)
-	]).then(([b, l, t, c, r, p, q, , f, nb, sc, , pp, , lu, sk]) => {
+		__vitePreload(() => import("./modes/starcraft/sky_units.mjs"), [], import.meta.url),
+		__vitePreload(() => import("./city/roof_labels.mjs"), [], import.meta.url)
+	]).then(([b, l, t, c, r, p, q, , f, nb, sc, , pp, , lu, sk, rl]) => {
+		({RoofLabels} = rl);
 		({UnitConvoy} = sc);
 		({PixelPalette} = pp);
 		({LifeUnits} = lu);
@@ -1140,6 +1143,7 @@ function syncCity() {
 	if (!ready || !cityBuildings) return;
 	if (cityOn() && !map.getLayer("city-buildings")) map.addLayer(cityBuildings, map.getLayer("station-names") ? "station-names" : void 0);
 	placeShopLabels();
+	syncRoofLabels();
 	const heritage = !!(cityOn() ? modeCtl.settings() : modes.settings("simcity")).city.heritage;
 	const lowRise = modeCtl.settings().map.buildings === "kr" ? modeCtl.settings().city.lowRise : null;
 	cityBuildings.set({
@@ -1168,6 +1172,36 @@ function placeShopLabels() {
 		"bm-label-shop",
 		"bm-label-poi"
 	]) if (map.getLayer(id)) map.moveLayer(id, before);
+}
+var roofLabels = null;
+var trainCanvas = null;
+var roofPoiText = (props) => {
+	const code = lang();
+	if (code !== "ko") return typeof props.label === "string" ? props.label : null;
+	for (const key of [...placeNameKeys(code), "name"]) {
+		const value = props[key];
+		if (typeof value === "string" && value) return value;
+	}
+	return null;
+};
+function syncRoofLabels() {
+	const want = cityOn() && modeCtl.settings().map.buildings === "kr" && map.getLayersOrder().includes("city-buildings");
+	if (want && !roofLabels && RoofLabels && trainCanvas) roofLabels = new RoofLabels({
+		map,
+		phone: PHONE,
+		before: trainCanvas,
+		poiText: roofPoiText,
+		poiKind,
+		heights: () => {
+			const C = cityPack()?.classification;
+			return {
+				minH: C?.minimumHeightM ?? 3,
+				missingH: C?.missingHeightM ?? 9
+			};
+		},
+		lowRise: () => modeCtl.settings().city.lowRise
+	});
+	roofLabels?.set(want);
 }
 var nightLook = {
 	lights: true,
@@ -2383,6 +2417,9 @@ map.on("load", () => {
 		AVATAR_MINZOOM: 15,
 		busStopClearM,
 		live: {
+			get roofLabels() {
+				return roofLabels;
+			},
 			get coveredFrom() {
 				return drawerCover();
 			},
@@ -2475,6 +2512,8 @@ map.on("load", () => {
 			}
 		}
 	});
+	trainCanvas = overlay.trainCanvas;
+	syncRoofLabels();
 	registerLocationLayers({
 		map,
 		geolocate,
@@ -3833,6 +3872,9 @@ feed.start();
 window.__subwayWebGL = {
 	map,
 	me,
+	get roofLabels() {
+		return roofLabels;
+	},
 	setNightLook,
 	get nightLook() {
 		return { ...nightLook };

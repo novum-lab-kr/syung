@@ -455,6 +455,15 @@ var AvatarRenderer = class {
 			lightYaw: MARKER_LIGHT_YAW
 		});
 	}
+	markerOutline(matrix, { world, zoom, bearing }, width, height) {
+		return this.outline(matrix, {
+			look: MARKER_LOOK,
+			world,
+			yaw: facingYaw(bearing),
+			scale: avatarScale(zoom) * MARKER_SIZE,
+			unit: 1 / (512 * 2 ** zoom)
+		}, width, height);
+	}
 	outline(matrix, { look = null, world, yaw, scale, unit, dark = false }, width, height) {
 		if (!this.gl) return null;
 		const m = this.mesh(look, dark) || this.mesh(LOOKS.keys().next().value, dark);

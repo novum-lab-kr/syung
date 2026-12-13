@@ -313,23 +313,19 @@ function registerExitLayers({ map, exitsReady, exitFeatures, EXIT_MINZOOM }) {
 		features: exitFeatures()
 	}));
 }
-var POI_KIND = [
-	"match",
-	["get", "class"],
-	[
+var POI_KINDS = {
+	cafe: [
 		"cafe",
 		"bakery",
 		"ice_cream"
 	],
-	"cafe",
-	[
+	food: [
 		"restaurant",
 		"fast_food",
 		"bar",
 		"beer"
 	],
-	"food",
-	[
+	shop: [
 		"shop",
 		"grocery",
 		"clothing_store",
@@ -351,10 +347,15 @@ var POI_KIND = [
 		"electronics",
 		"sports",
 		"cosmetics"
-	],
-	"shop",
+	]
+};
+var POI_KIND = [
+	"match",
+	["get", "class"],
+	...Object.entries(POI_KINDS).flatMap(([kind, classes]) => [[...classes], kind]),
 	"other"
 ];
+var poiKind = (cls) => Object.keys(POI_KINDS).find((kind) => POI_KINDS[kind].includes(String(cls))) ?? "other";
 function box(pen, x, y, width, height, radii) {
 	if (typeof pen.roundRect === "function") pen.roundRect(x, y, width, height, radii);
 	else pen.rect(x, y, width, height);
@@ -959,4 +960,4 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 	addCityLayers(map, { pack: CITY_STYLE });
 	applyTheme();
 }
-export { addBasemap, placeNameKeys, registerExitLayers, registerLocationLayers, registerTransitLayers };
+export { addBasemap, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers };

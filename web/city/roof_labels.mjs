@@ -1,0 +1,522 @@
+import { buildingHeightM } from "../map/building_props.mjs";
+import { cityFarFade, cityGrow, smoothstep } from "./zoom_gate.mjs";
+// web/city/roof_labels.mts
+var EARTH_M = 40075016.686;
+var mercX = (lng) => (180 + lng) / 360;
+var mercY = (lat) => (180 - 180 / Math.PI * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360;
+var mercPerMeter = (lat) => 1 / (EARTH_M * Math.cos(lat * Math.PI / 180));
+function pointInRing(ring, x, y) {
+	let inside = false;
+	for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) {
+		const ax = ring[prev], ay = ring[prev + 1], bx = ring[index], by = ring[index + 1];
+		if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+	}
+	return inside;
+}
+function entryT(ring, x, y, dx, dy, tMin, tMax) {
+	let best = Infinity;
+	for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) {
+		const ax = ring[prev], ay = ring[prev + 1], ex = ring[index] - ax, ey = ring[index + 1] - ay, denom = dx * ey - dy * ex;
+		if (denom === 0) continue;
+		const qx = ax - x, qy = ay - y, t = (qx * ey - qy * ex) / denom, along = (qx * dy - qy * dx) / denom;
+		if (along >= 0 && along <= 1 && t >= tMin && t <= tMax && t < best) best = t;
+	}
+	return best === Infinity ? null : best;
+}
+var BuildingGrid = class {
+	constructor(cell) {
+		this.cell = cell;
+		this.cells = /* @__PURE__ */ new Map();
+		this.maxH = 0;
+		this.count = 0;
+	}
+	key(ix, iy) {
+		return ix * 1048576 + iy;
+	}
+	add(footprint) {
+		const C = this.cell;
+		for (let ix = Math.floor(footprint.x0 / C); ix <= Math.floor(footprint.x1 / C); ix++) for (let iy = Math.floor(footprint.y0 / C); iy <= Math.floor(footprint.y1 / C); iy++) {
+			const key = this.key(ix, iy), list = this.cells.get(key);
+			if (list) list.push(footprint);
+			else this.cells.set(key, [footprint]);
+		}
+		if (footprint.h > this.maxH) this.maxH = footprint.h;
+		this.count++;
+	}
+	roofAt(x, y, scale) {
+		let best = null, bestH = 0;
+		for (const footprint of this.cells.get(this.key(Math.floor(x / this.cell), Math.floor(y / this.cell))) ?? []) {
+			if (x < footprint.x0 || x > footprint.x1 || y < footprint.y0 || y > footprint.y1) continue;
+			const h = footprint.h * scale(footprint);
+			if (h > bestH && pointInRing(footprint.ring, x, y)) {
+				best = footprint;
+				bestH = h;
+			}
+		}
+		return best;
+	}
+	blocked(x, y, zM, cx, cy, czM, mpu, scale) {
+		const dx = cx - x, dy = cy - y, distM = Math.hypot(dx, dy) / mpu, rise = czM - zM;
+		if (!(distM > 0) || rise <= 0 || zM >= this.maxH) return false;
+		const tEnd = Math.min(1, (this.maxH - zM) / rise), tMin = .05 / distM;
+		const C = this.cell, stepX = Math.sign(dx), stepY = Math.sign(dy), seen = /* @__PURE__ */ new Set();
+		let ix = Math.floor(x / C), iy = Math.floor(y / C);
+		const lastX = Math.floor((x + dx * tEnd) / C), lastY = Math.floor((y + dy * tEnd) / C);
+		const deltaX = stepX ? C / Math.abs(dx) : Infinity, deltaY = stepY ? C / Math.abs(dy) : Infinity;
+		let tx = stepX ? ((ix + (stepX > 0 ? 1 : 0)) * C - x) / dx : Infinity, ty = stepY ? ((iy + (stepY > 0 ? 1 : 0)) * C - y) / dy : Infinity;
+		for (;;) {
+			for (const footprint of this.cells.get(this.key(ix, iy)) ?? []) {
+				if (seen.has(footprint)) continue;
+				seen.add(footprint);
+				const h = footprint.h * scale(footprint);
+				if (h <= zM) continue;
+				const t = entryT(footprint.ring, x, y, dx, dy, tMin, tEnd);
+				if (t !== null && zM + rise * t < h) return true;
+			}
+			if (ix === lastX && iy === lastY) return false;
+			if (tx < ty) {
+				if (tx > tEnd) return false;
+				ix += stepX;
+				tx += deltaX;
+			} else {
+				if (ty > tEnd) return false;
+				iy += stepY;
+				ty += deltaY;
+			}
+		}
+	}
+};
+function placeBoxes(boxes, avoid = [], cellPx = 64) {
+	const cells = /* @__PURE__ */ new Map(), placed = [];
+	const span = (box, visit) => {
+		for (let ix = Math.floor(box.left / cellPx); ix <= Math.floor(box.right / cellPx); ix++) for (let iy = Math.floor(box.top / cellPx); iy <= Math.floor(box.bottom / cellPx); iy++) if (visit(ix * 65536 + iy)) return true;
+		return false;
+	};
+	const hits = (one, two) => one.left < two.right && two.left < one.right && one.top < two.bottom && two.top < one.bottom;
+	const put = (box) => {
+		span(box, (key) => {
+			const list = cells.get(key);
+			if (list) list.push(box);
+			else cells.set(key, [box]);
+		});
+	};
+	for (const box of avoid) put(box);
+	boxes.forEach((box, index) => {
+		if (span(box, (key) => cells.get(key)?.some((other) => hits(box, other)))) return;
+		put(box);
+		placed.push(index);
+	});
+	return placed;
+}
+function wrapText(text, maxPx, measure) {
+	const words = text.split(" ").filter(Boolean), lines = [];
+	let line = "";
+	for (const word of words) {
+		const next = line ? `${line} ${word}` : word;
+		if (line && measure(next) > maxPx) {
+			lines.push(line);
+			line = word;
+		} else line = next;
+	}
+	if (line) lines.push(line);
+	return lines;
+}
+var KIND_ORDER = {
+	poi: 0,
+	shop: 1,
+	bld: 2
+};
+function labelOrder(shown) {
+	return (one, two) => KIND_ORDER[one.kind] - KIND_ORDER[two.kind] || Number(shown.has(two.id)) - Number(shown.has(one.id)) || one.rank - two.rank || (one.id < two.id ? -1 : one.id > two.id ? 1 : 0);
+}
+var LAYERS = {
+	poi: "bm-label-poi",
+	shop: "bm-label-shop",
+	bld: "bm-label-bld"
+};
+var PAD = {
+	poi: 2,
+	shop: 2,
+	bld: 4
+};
+var KEEP = "roof-keep-";
+var LIFT_M = .5;
+var FADE_MS = 200;
+var PLACE_MS = 120;
+var FONT = "\"Noto Sans KR\",\"Apple SD Gothic Neo\",\"Malgun Gothic\",sans-serif";
+var RoofLabels = class {
+	constructor(deps) {
+		this.deps = deps;
+		this.on = false;
+		this.grid = new BuildingGrid(1);
+		this.candidates = [];
+		this.dirty = false;
+		this.timer = 0;
+		this.lastM = null;
+		this.placedAt = 0;
+		this.placed = [];
+		this.alpha = /* @__PURE__ */ new Map();
+		this.fading = false;
+		this.frameAt = 0;
+		this.leaving = /* @__PURE__ */ new Map();
+		this.measures = /* @__PURE__ */ new Map();
+		this.icons = /* @__PURE__ */ new Map();
+		this.shown = false;
+		this.lookKey = "";
+		this.stat = {
+			on: false,
+			candidates: 0,
+			buildings: 0,
+			onScreen: 0,
+			hidden: 0,
+			placed: 0,
+			collectMs: 0,
+			placeMs: 0
+		};
+		this.canvas = document.createElement("canvas");
+		this.canvas.className = "roof-labels";
+		this.canvas.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;visibility:hidden";
+		deps.before.before(this.canvas);
+		this.pen = this.canvas.getContext("2d");
+		const soon = () => {
+			if (this.on && !this.timer) this.timer = setTimeout(() => {
+				this.timer = 0;
+				this.collect();
+			}, 150);
+		};
+		deps.map.on("moveend", () => {
+			if (!this.on) return;
+			this.dirty = true;
+			deps.map.triggerRepaint();
+			soon();
+		});
+		deps.map.on("sourcedata", (event) => {
+			if (event.isSourceLoaded && [
+				"bld",
+				"ofm",
+				"bm-bld-name",
+				"bm-poi-latin"
+			].includes(event.sourceId)) soon();
+		});
+	}
+	stats() {
+		return {
+			...this.stat,
+			on: this.on,
+			placed: this.placed.length
+		};
+	}
+	set(on) {
+		if (on === this.on) {
+			if (on) {
+				this.hideLayers();
+				this.dirty = true;
+				this.deps.map.triggerRepaint();
+			}
+			return;
+		}
+		this.on = on;
+		for (const id of Object.values(LAYERS)) if (this.deps.map.getLayer(id)) this.deps.map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
+		if (on) this.collect();
+		else {
+			this.dropKeep();
+			this.candidates = [];
+			this.placed = [];
+			this.alpha.clear();
+			this.leaving.clear();
+			this.lastM = null;
+			this.grid = new BuildingGrid(1);
+			this.show(false);
+		}
+		this.deps.map.triggerRepaint();
+	}
+	hideLayers() {
+		const map = this.deps.map;
+		for (const kind of Object.keys(LAYERS)) {
+			const id = LAYERS[kind], layer = map.getLayer(id);
+			if (!layer) continue;
+			if (map.getLayoutProperty(id, "visibility") !== "none") map.setLayoutProperty(id, "visibility", "none");
+			const keep = KEEP + kind, sourceLayer = layer.sourceLayer, filter = map.getFilter(id);
+			if (!map.getLayer(keep)) map.addLayer({
+				id: keep,
+				type: "circle",
+				source: layer.source,
+				...sourceLayer ? { "source-layer": sourceLayer } : {},
+				minzoom: layer.minzoom,
+				...filter ? { filter } : {},
+				paint: {
+					"circle-opacity": 0,
+					"circle-stroke-opacity": 0
+				}
+			});
+		}
+	}
+	dropKeep() {
+		for (const kind of Object.keys(LAYERS)) if (this.deps.map.getLayer(KEEP + kind)) this.deps.map.removeLayer(KEEP + kind);
+	}
+	show(on) {
+		if (on !== this.shown) {
+			this.shown = on;
+			this.canvas.style.visibility = on ? "" : "hidden";
+		}
+	}
+	collect() {
+		if (!this.on) return;
+		this.hideLayers();
+		const t0 = performance.now(), map = this.deps.map, zoom = map.getZoom(), bounds = map.getBounds();
+		const padLng = (bounds.getEast() - bounds.getWest()) / 2, padLat = (bounds.getNorth() - bounds.getSouth()) / 2;
+		const west = mercX(bounds.getWest() - padLng), east = mercX(bounds.getEast() + padLng), north = mercY(bounds.getNorth() + padLat), south = mercY(bounds.getSouth() - padLat);
+		const mpu = mercPerMeter(map.getCenter().lat), { minH, missingH } = this.deps.heights(), low = this.deps.lowRise();
+		const grid = new BuildingGrid(24 * mpu);
+		for (const feature of map.querySourceFeatures("bld", { sourceLayer: "building" })) {
+			const geometry = feature.geometry;
+			const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
+			const raw = buildingHeightM(feature.properties), h = Math.max(minH, Number.isFinite(raw) ? raw : missingH);
+			for (const polygon of polygons) {
+				const outer = polygon[0];
+				if (!outer || outer.length < 3) continue;
+				const ring = new Float64Array(outer.length * 2);
+				let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+				outer.forEach((point, index) => {
+					const x = mercX(point[0]), y = mercY(point[1]);
+					ring[index * 2] = x;
+					ring[index * 2 + 1] = y;
+					if (x < x0) x0 = x;
+					if (x > x1) x1 = x;
+					if (y < y0) y0 = y;
+					if (y > y1) y1 = y;
+				});
+				if (x1 < west || x0 > east || y1 < north || y0 > south) continue;
+				grid.add({
+					ring,
+					x0,
+					y0,
+					x1,
+					y1,
+					h,
+					low: !!low && h < low.maxHeightM
+				});
+			}
+		}
+		const candidates = [], seen = /* @__PURE__ */ new Set();
+		for (const kind of [
+			"poi",
+			"shop",
+			"bld"
+		]) {
+			const layer = map.getLayer(LAYERS[kind]);
+			if (!layer || zoom < layer.minzoom) continue;
+			const filter = map.getFilter(LAYERS[kind]);
+			const sourceLayer = layer.sourceLayer;
+			for (const feature of map.querySourceFeatures(layer.source, {
+				...sourceLayer ? { sourceLayer } : {},
+				...filter ? { filter } : {}
+			})) {
+				if (feature.geometry.type !== "Point") continue;
+				const [lng, lat] = feature.geometry.coordinates, x = mercX(lng), y = mercY(lat);
+				if (x < west || x > east || y < north || y > south) continue;
+				const props = feature.properties, text = kind === "bld" ? typeof props.label === "string" ? props.label : null : this.deps.poiText(props);
+				if (!text) continue;
+				const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;
+				if (seen.has(id)) continue;
+				seen.add(id);
+				candidates.push({
+					kind,
+					id,
+					x,
+					y,
+					text,
+					rank: Number(props.rank) || 0,
+					icon: kind === "shop" ? this.deps.poiKind(props.class) : null
+				});
+			}
+		}
+		this.grid = grid;
+		this.candidates = candidates;
+		this.dirty = true;
+		this.stat.candidates = candidates.length;
+		this.stat.buildings = grid.count;
+		this.stat.collectMs = Math.round((performance.now() - t0) * 10) / 10;
+		map.triggerRepaint();
+	}
+	scaleNow(zoom) {
+		const map = this.deps.map, grow = cityGrow(this.deps.phone, zoom), low = this.deps.lowRise(), lowK = low ? smoothstep(low.zoom[0], low.zoom[1], zoom) : 1;
+		const centre = map.getCenter(), cx = mercX(centre.lng), cy = mercY(centre.lat), mpu = mercPerMeter(centre.lat), phone = this.deps.phone;
+		return (footprint) => grow * (footprint.low ? lowK : 1) * (phone ? cityFarFade(Math.hypot((footprint.x0 + footprint.x1) / 2 - cx, (footprint.y0 + footprint.y1) / 2 - cy) / mpu, zoom) : 1);
+	}
+	look(kind) {
+		const map = this.deps.map, id = LAYERS[kind];
+		const color = map.getPaintProperty(id, "text-color"), halo = map.getPaintProperty(id, "text-halo-color"), width = map.getPaintProperty(id, "text-halo-width"), opacity = map.getPaintProperty(id, "text-opacity");
+		return {
+			color: typeof color === "string" ? color : "#8a7f6d",
+			halo: typeof halo === "string" ? halo : "rgba(255,255,255,.9)",
+			haloWidth: typeof width === "number" ? width : 1.4,
+			opacity: typeof opacity === "number" ? opacity : 1
+		};
+	}
+	textSize(kind, zoom) {
+		return kind === "bld" ? 9 + 1.5 * Math.max(0, Math.min(1, (zoom - 17) / 2)) : 11;
+	}
+	measure(text, size, kind) {
+		const key = `${size}|${kind}|${text}`;
+		let found = this.measures.get(key);
+		if (!found) {
+			if (this.measures.size > 3e3) this.measures.clear();
+			this.pen.font = `${size}px ${FONT}`;
+			const lines = wrapText(text, (kind === "shop" ? 8 : 7) * size, (part) => this.pen.measureText(part).width);
+			found = {
+				lines,
+				width: Math.max(...lines.map((line) => this.pen.measureText(line).width))
+			};
+			this.measures.set(key, found);
+		}
+		return found;
+	}
+	icon(kind) {
+		if (this.icons.has(kind)) return this.icons.get(kind);
+		const image = this.deps.map.getImage(`poi-${kind}`);
+		let canvas = null;
+		if (image) {
+			const { width, height, data } = image.data;
+			canvas = document.createElement("canvas");
+			canvas.width = width;
+			canvas.height = height;
+			canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
+		}
+		this.icons.set(kind, canvas);
+		return canvas;
+	}
+	draw(M, avoid) {
+		if (!this.on) return;
+		const map = this.deps.map, view = map.getCanvas(), W = view.clientWidth, H = view.clientHeight, now = performance.now();
+		const moved = !this.lastM || this.lastM.some((value, index) => value !== M[index]);
+		const looks = new Map(Object.keys(LAYERS).map((kind) => [kind, this.look(kind)])), lookKey = JSON.stringify([...looks.values()]);
+		const restyled = lookKey !== this.lookKey;
+		this.lookKey = lookKey;
+		if (!moved && !this.dirty && !this.fading && !restyled) return;
+		const zoom = map.getZoom(), pr = Math.min(globalThis.devicePixelRatio || 1, this.deps.phone ? 2 : 3), CW = Math.round(W * pr), CH = Math.round(H * pr);
+		if (this.canvas.width !== CW || this.canvas.height !== CH) {
+			this.canvas.width = CW;
+			this.canvas.height = CH;
+		}
+		this.canvas.style.width = view.style.width;
+		this.canvas.style.height = view.style.height;
+		const scale = this.scaleNow(zoom), mpu = mercPerMeter(map.getCenter().lat);
+		const project = (candidate) => {
+			const roof = this.grid.roofAt(candidate.x, candidate.y, scale), zM = (roof ? roof.h * scale(roof) : 0) + LIFT_M, z = zM * mpu, { x, y } = candidate;
+			const cx = M[0] * x + M[4] * y + M[8] * z + M[12], cy = M[1] * x + M[5] * y + M[9] * z + M[13], cw = M[3] * x + M[7] * y + M[11] * z + M[15];
+			if (!(cw > 0)) return null;
+			return {
+				sx: (cx / cw * .5 + .5) * W,
+				sy: (.5 - cy / cw * .5) * H,
+				zM
+			};
+		};
+		if (this.dirty || moved && now - this.placedAt > PLACE_MS) {
+			const t0 = performance.now(), eye = map.painter.transform, camera = eye.getCameraLngLat(), camX = mercX(camera.lng), camY = mercY(camera.lat), camZ = eye.getCameraAltitude();
+			const shownBefore = new Set(this.placed.map((item) => item.c.id)), order = [...this.candidates].sort(labelOrder(shownBefore)), items = [];
+			let onScreen = 0, hidden = 0;
+			for (const candidate of order) {
+				const layer = map.getLayer(LAYERS[candidate.kind]);
+				if (!layer || zoom < layer.minzoom) continue;
+				const at = project(candidate);
+				if (!at || at.sx < -40 || at.sx > W + 40 || at.sy < -40 || at.sy > H + 40) continue;
+				onScreen++;
+				if (this.grid.blocked(candidate.x, candidate.y, at.zM, camX, camY, camZ, mpu, scale)) {
+					hidden++;
+					continue;
+				}
+				items.push(this.layout(candidate, at.sx, at.sy, zoom));
+			}
+			this.placed = placeBoxes(items.map((item) => item.box), avoid()).map((index) => items[index]);
+			this.placedAt = now;
+			this.dirty = false;
+			this.stat.onScreen = onScreen;
+			this.stat.hidden = hidden;
+			this.stat.placeMs = Math.round((performance.now() - t0) * 10) / 10;
+		} else this.placed = this.placed.flatMap((item) => {
+			const at = project(item.c);
+			return at ? [this.layout(item.c, at.sx, at.sy, zoom)] : [];
+		});
+		this.lastM = Array.from(M);
+		const step = (this.frameAt ? Math.min(100, now - this.frameAt) : FADE_MS) / FADE_MS, live = new Map(this.placed.map((item) => [item.c.id, item]));
+		this.frameAt = now;
+		this.fading = false;
+		const drawn = [];
+		for (const item of this.placed) if (!this.alpha.has(item.c.id)) this.alpha.set(item.c.id, 0);
+		for (const [id, value] of this.alpha) {
+			const target = live.has(id) ? 1 : 0, next = target ? Math.min(1, value + step) : Math.max(0, value - step);
+			let item = live.get(id);
+			if (!item) {
+				const old = this.leaving.get(id), at = old && project(old.c);
+				item = at ? this.layout(old.c, at.sx, at.sy, zoom) : void 0;
+			}
+			if (!item || next <= 0 && !target) {
+				this.alpha.delete(id);
+				this.leaving.delete(id);
+				continue;
+			}
+			this.alpha.set(id, next);
+			this.leaving.set(id, item);
+			if (next !== target) this.fading = true;
+			drawn.push([item, next]);
+		}
+		const pen = this.pen;
+		pen.setTransform(1, 0, 0, 1, 0, 0);
+		pen.clearRect(0, 0, CW, CH);
+		this.show(drawn.length > 0);
+		if (!drawn.length) return;
+		pen.setTransform(pr, 0, 0, pr, 0, 0);
+		pen.textAlign = "center";
+		pen.textBaseline = "top";
+		pen.lineJoin = "round";
+		drawn.sort((one, two) => one[0].sy - two[0].sy);
+		for (const [item, value] of drawn) {
+			const look = looks.get(item.c.kind);
+			pen.globalAlpha = value * look.opacity;
+			if (item.c.icon) {
+				const icon = this.icon(item.c.icon);
+				if (icon) pen.drawImage(icon, item.sx - 8, item.sy - 8, 16, 16);
+			}
+			pen.font = `${item.size}px ${FONT}`;
+			pen.lineWidth = look.haloWidth * 2;
+			pen.strokeStyle = look.halo;
+			pen.fillStyle = look.color;
+			const lineH = item.size * 1.2, top = this.textTop(item.c.kind, item.sy, item.size, item.lines.length);
+			item.lines.forEach((line, index) => {
+				pen.strokeText(line, item.sx, top + index * lineH);
+				pen.fillText(line, item.sx, top + index * lineH);
+			});
+		}
+		pen.globalAlpha = 1;
+		if (this.fading) map.triggerRepaint();
+	}
+	textTop(kind, sy, size, lines) {
+		if (kind === "bld") return sy - lines * size * 1.2 / 2;
+		return sy + (kind === "shop" ? .75 : .3) * size;
+	}
+	layout(candidate, sx, sy, zoom) {
+		const size = this.textSize(candidate.kind, zoom), { lines, width } = this.measure(candidate.text, size, candidate.kind), pad = PAD[candidate.kind];
+		const top = this.textTop(candidate.kind, sy, size, lines.length), bottom = top + lines.length * size * 1.2;
+		const box = {
+			left: sx - width / 2 - pad,
+			right: sx + width / 2 + pad,
+			top: Math.min(top, candidate.icon ? sy - 8 : top) - pad,
+			bottom: bottom + pad
+		};
+		if (candidate.icon) {
+			box.left = Math.min(box.left, sx - 8 - pad);
+			box.right = Math.max(box.right, sx + 8 + pad);
+		}
+		return {
+			c: candidate,
+			sx,
+			sy,
+			size,
+			lines,
+			width,
+			box
+		};
+	}
+};
+export { BuildingGrid, KIND_ORDER, RoofLabels, entryT, labelOrder, mercPerMeter, mercX, mercY, placeBoxes, pointInRing, wrapText };

@@ -1,4 +1,13 @@
 // web/map/overlay.mts
+var shapeBox = (shape) => {
+	const xs = shape.map(([x]) => x), ys = shape.map(([, y]) => y);
+	return {
+		left: Math.min(...xs),
+		right: Math.max(...xs),
+		top: Math.min(...ys),
+		bottom: Math.max(...ys)
+	};
+};
 function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveRatio, signRows, drawStationSigns, signBounds, dodgeSign, effectiveTheme, REDUCED, TRAIN_FPS, TrainLayer, BuildingDepth, cityOn, cityXrayTargets, mapPalette, coasterGeo, coasterTrack, geom, edgeOffset, coasterBodyPx, trainBodyPx, cityViaduct, StaticLayer, CORK_HEART, PHONE, trainFrameSoon, CityLife, CITY_STYLE, cityPack, $, sunPosition, NightLayer, journeyMap, exitPillars, RIDE_ZOOM, nearMatrix, COCKPIT_NEAR_M, AvatarRenderer, avatarScale, AVATAR_MINZOOM, busStopClearM, live }) {
 	const c = document.createElement("canvas");
 	c.className = "train-overlay";
@@ -523,6 +532,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			}
 		}
 		const markAt = live.centerPin ? map.getCenter().toArray() : live.placeMarker;
+		let markShape = null;
 		if (markAt && !rider.ride) {
 			const q = maplibregl.MercatorCoordinate.fromLngLat(markAt), O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
 			if (!avatar) avatar = new AvatarRenderer();
@@ -534,7 +544,13 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 				pitch: map.getPitch(),
 				dark: effectiveTheme() === "dark"
 			});
+			if (live.roofLabels) markShape = avatar.markerOutline(pd.mainMatrix, {
+				world: [q.x, q.y],
+				zoom: map.getZoom(),
+				bearing: map.getBearing()
+			}, m.clientWidth, m.clientHeight);
 		}
+		live.roofLabels?.draw(pd.mainMatrix, () => [...drawnSigns.map((sign) => signBounds(sctx, sign)), ...[meShape, markShape].flatMap((shape) => shape && shape.length > 2 ? [shapeBox(shape)] : [])]);
 		drawSigns(pd.mainMatrix);
 	};
 	map.on("render", () => {
@@ -602,7 +618,8 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		stationSignAt,
 		standAt,
 		standKey,
-		standFree
+		standFree,
+		trainCanvas: c
 	};
 }
 export { createTrainOverlay };
