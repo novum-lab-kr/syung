@@ -35,8 +35,9 @@ export function avatarLooks() { return [...LOOKS.keys()] }
 const PARTS:Record<string, number> = { body: 0, legL: 1, legR: 2, armL: 3, armR: 4 };
 const HEAD_PART = 6;   // 몸통 윗면 위쪽의 몸(사람형 모양의 머리): 목을 축으로 고개를 든다(u_nod — 내 위치 캐릭터는 0)
 const NECK = .43;
-// 고른 곳의 슝 마커: 내 위치 캐릭터보다 크고, 올려다보는 각의 이만큼 고개를 든다(정면으로 다 들면 얼굴이 하늘을 향한다)
-export const MARKER_SIZE = 1.5;
+// 고른 곳의 슝 마커: 내 위치 캐릭터와 같은 키(줌 15 이하 40 px · 16 47 px · 18 69 px), 올려다보는 각의 이만큼 고개를 든다(정면으로 다 들면 얼굴이 하늘을 향한다)
+// 1.5배(줌 16 71 px)는 출발 · 도착 점(지름 22 px — ui/journey.mts)과 내 위치 캐릭터 옆에서 너무 컸다(2026-12-13 사용자 「사이즈가 너무 커」)
+export const MARKER_SIZE = 1;
 const MARKER_LOOK = 'sprout', NOD_RATE = .6;
 const MARKER_LIGHT_YAW = Math.atan2(.65, -.5);   // 얼굴이 늘 빛 쪽(아래 FS 의 빛)이게: 지도를 돌려도 어두워지지 않는다
 // 기울기 → 고개 든 각. 카메라가 위에 있을수록(pitch 가 작을수록) 더 든다
