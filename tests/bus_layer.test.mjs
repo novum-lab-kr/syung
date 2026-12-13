@@ -650,6 +650,16 @@ test('정류장 기둥: 비켜 세운 자리가 차도(road) 위면 거른다 �
   // 차도가 없으면(road 가 늘 false) 다른 모드 · 심시티 모두 예전 자리 그대로
   assert.deepEqual(placeStopPosts([stop], [exit], {...view, road: () => false}).posts[0].world, plain, '다른 모드: 차도 없으면 그대로');
   assert.deepEqual(placeStopPosts([stop], [exit], {...view, free: () => false, road: () => false}).posts[0].world, plain, '심시티: 차도 없고 건물이 막히면 예전 자리');
+  // 가로 후보가 모두 출구로 막혀 예전엔 빠지던 정류장: 차도가 없으면(road 가 늘 false) 세로를 더 보지 않고 똑같이 빠진다(자동 리뷰 2026-12-13)
+  const asked = [];
+  placeStopPosts([stop], [exit], {...view, road: world => { asked.push(world); return true; }});
+  const toLL = ([x, y]) => [(x - .5) * 360, Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI];
+  const across = asked.filter(world => Math.abs(view.project(world).y - view.project(plain).y) < 1);
+  assert.ok(across.length >= 2, '가로 후보를 물었다');
+  const exits = [exit, ...across.map(toLL)];
+  const without = placeStopPosts([stop], exits, view).posts.length;
+  assert.equal(without, 0, '가로가 다 막히면 예전엔 빠졌다');
+  assert.equal(placeStopPosts([stop], exits, {...view, road: () => false}).posts.length, without, 'road 가 늘 false 여도 같다');
 });
 
 test('정류장 버스 종류: 지나는 노선이 가장 많은 종류, 같으면 간선 먼저 · 정류장 기둥 색은 tint 로',async()=>{

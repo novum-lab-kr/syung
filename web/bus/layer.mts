@@ -394,6 +394,7 @@ export function placeStopPosts(features:StopFeature[], exits:readonly LngLatPt[]
       const walls=[...free?[busStopClearM(zoom),.5]:[],-1,...road?[0]:[]],across:[number,number,number][]=[[c,s,away],[c,s,-away]],along:[number,number,number][]=[...across,[-s,c,1],[-s,c,-1]];
       let onRoad:typeof spot|null=null;
       nudge:for(const wall of walls)for(const k of [1,1.5,2,2.5])for(const [wx,wy,side] of wall<0?across:along){
+        if(wall===0&&!onRoad)break nudge;   // -1 이 차도 위 자리를 못 골랐으면(다 막혀 빠지는 경우 포함) 예전 그대로 — 세로를 더 보지 않는다
         const d=15*k*side*scale*unit,moved=fits([world[0]+wx*d,world[1]+wy*d]);
         if(!moved||moved.exit||moved.crowded)continue;
         if(wall>0&&!(near(moved.world)&&free?.(moved.world,wall)))continue;
