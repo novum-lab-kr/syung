@@ -1,3 +1,4 @@
+import { PUBLIC_KIND, PUBLIC_MARK_PX } from "../map/building_use.mjs";
 // web/city/sign_text.mts
 var SIGN_WORDS = {
 	fascia: [
@@ -152,4 +153,145 @@ function buildSignAtlas() {
 		vLen
 	};
 }
-export { SIGN_ATLAS, SIGN_WORDS, buildSignAtlas };
+var NAME_ATLAS = {
+	size: 1024,
+	W: 512,
+	H: 40,
+	cols: 2,
+	slots: 50
+};
+var PUBLIC_LOOK = [
+	{
+		body: "#0054A6",
+		ink: "#F7F5EE",
+		panel: "#0054A6",
+		mark: "#FFCB05"
+	},
+	{
+		body: "#EE2722",
+		ink: "#F7F5EE",
+		panel: "#F7F5EE",
+		mark: "#EE2722"
+	},
+	{
+		body: "#F7F5EE",
+		ink: "#3E3A39",
+		panel: "#F7F5EE",
+		mark: "#C8372D"
+	}
+];
+var nameCanvas;
+function drawMark(g, kind, x0, w, H) {
+	const cx = x0 + w / 2, cy = H / 2;
+	g.save();
+	g.fillStyle = "#fff";
+	g.strokeStyle = "#fff";
+	g.lineJoin = "round";
+	if (kind === PUBLIC_KIND.police) {
+		g.beginPath();
+		g.moveTo(cx - 13, cy - 15);
+		g.lineTo(cx + 13, cy - 15);
+		g.lineTo(cx + 13, cy - 2);
+		g.quadraticCurveTo(cx + 12, cy + 11, cx, cy + 17);
+		g.quadraticCurveTo(cx - 12, cy + 11, cx - 13, cy - 2);
+		g.closePath();
+		g.fill();
+		g.fillStyle = "#000";
+		g.beginPath();
+		for (let point = 0; point < 10; point++) {
+			const radius = point % 2 ? 3.6 : 8.5, angle = -Math.PI / 2 + point * Math.PI / 5;
+			g.lineTo(cx + radius * Math.cos(angle), cy - 1 + radius * Math.sin(angle));
+		}
+		g.closePath();
+		g.fill();
+	} else if (kind === PUBLIC_KIND.post) {
+		g.lineWidth = 3.4;
+		g.strokeRect(cx - 17, cy - 11, 34, 22);
+		g.beginPath();
+		g.moveTo(cx - 16, cy - 10);
+		g.lineTo(cx, cy + 3);
+		g.lineTo(cx + 16, cy - 10);
+		g.stroke();
+	} else if (kind === PUBLIC_KIND.fire) {
+		g.font = `900 ${Math.round(H * .8)}px ${FONT}`;
+		g.textAlign = "center";
+		g.textBaseline = "middle";
+		const m = g.measureText("119").width, k = Math.min(1, (w - 6) / m);
+		g.translate(cx, cy + 1);
+		g.scale(k, 1);
+		g.fillText("119", 0, 0);
+	}
+	g.restore();
+}
+function drawNameCell(name, kind = 0) {
+	const A = NAME_ATLAS;
+	if (nameCanvas === void 0) {
+		const doc = globalThis.document, c = doc?.createElement ? doc.createElement("canvas") : null;
+		if (c) {
+			c.width = A.W;
+			c.height = A.H;
+		}
+		const g = c ? c.getContext("2d", { willReadFrequently: true }) : null;
+		nameCanvas = g ? { g } : null;
+	}
+	if (!nameCanvas) return null;
+	const g = nameCanvas.g, fs = Math.round(A.H * .8), mark = PUBLIC_MARK_PX[kind] ?? 0, x0 = mark ? mark + 6 : 4;
+	g.fillStyle = "#000";
+	g.fillRect(0, 0, A.W, A.H);
+	if (mark) drawMark(g, kind, 0, mark, A.H);
+	g.fillStyle = "#fff";
+	g.textBaseline = "middle";
+	g.textAlign = "left";
+	g.font = `900 ${fs}px ${FONT}`;
+	const m = g.measureText(name).width, k = Math.min(1, (A.W - x0 - 4) / m);
+	g.save();
+	g.translate(x0, A.H / 2 + 1);
+	g.scale(k, 1);
+	g.fillText(name, 0, 0);
+	g.restore();
+	const px = g.getImageData(0, 0, A.W, A.H).data, data = new Uint8Array(A.W * A.H);
+	for (let i = 0; i < data.length; i++) data[i] = px[i * 4];
+	return {
+		data,
+		width: (Math.min(m, A.W - x0 - 4) + x0 + 4) / A.W
+	};
+}
+var NameSlots = class {
+	slot = /* @__PURE__ */ new Map();
+	name;
+	used;
+	turn = 0;
+	constructor(count) {
+		this.name = new Array(count).fill(null);
+		this.used = new Int32Array(count).fill(-1);
+	}
+	next() {
+		this.turn++;
+	}
+	take(name) {
+		const had = this.slot.get(name);
+		if (had !== void 0) {
+			this.used[had] = this.turn;
+			return {
+				slot: had,
+				fresh: false
+			};
+		}
+		let best = -1;
+		for (let i = 0; i < this.used.length; i++) if (this.used[i] < this.turn && (best < 0 || this.used[i] < this.used[best])) best = i;
+		if (best < 0) return {
+			slot: -1,
+			fresh: false
+		};
+		const old = this.name[best];
+		if (old != null) this.slot.delete(old);
+		this.name[best] = name;
+		this.slot.set(name, best);
+		this.used[best] = this.turn;
+		return {
+			slot: best,
+			fresh: true
+		};
+	}
+};
+export { NAME_ATLAS, NameSlots, PUBLIC_LOOK, SIGN_ATLAS, SIGN_WORDS, buildSignAtlas, drawNameCell };

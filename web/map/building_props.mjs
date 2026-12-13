@@ -191,11 +191,49 @@ function ringCentroid(ring) {
 		cy += (ay + by) * cross;
 	}
 	if (!area) return null;
+	const inside = insideAt(ring, lng0 + cx / (3 * area) / kx, lat0 + cy / (3 * area));
 	return {
-		lng: lng0 + cx / (3 * area) / kx,
-		lat: lat0 + cy / (3 * area),
+		lng: inside[0],
+		lat: inside[1],
 		area: Math.abs(area / 2) * 111320 * 111320
 	};
+}
+function insideAt(ring, lng, lat) {
+	if (pointInLngLat(ring, lng, lat)) return [lng, lat];
+	let south = Infinity, north = -Infinity;
+	for (const point of ring) {
+		if (point[1] < south) south = point[1];
+		if (point[1] > north) north = point[1];
+	}
+	for (const at of [lat, ...[
+		.5,
+		.35,
+		.65,
+		.2,
+		.8
+	].map((part) => south + (north - south) * part)]) {
+		const cross = [];
+		for (let index = 0, prev = ring.length - 1; index < ring.length; prev = index++) {
+			const [ax, ay] = ring[prev], [bx, by] = ring[index];
+			if (ay > at !== by > at) cross.push(ax + (bx - ax) * (at - ay) / (by - ay));
+		}
+		cross.sort((left, right) => left - right);
+		let best = -1, width = 0;
+		for (let index = 0; index + 1 < cross.length; index += 2) if (cross[index + 1] - cross[index] > width) {
+			width = cross[index + 1] - cross[index];
+			best = index;
+		}
+		if (best >= 0) return [(cross[best] + cross[best + 1]) / 2, at];
+	}
+	return [lng, lat];
+}
+function pointInLngLat(ring, lng, lat) {
+	let inside = false;
+	for (let index = 0, prev = ring.length - 1; index < ring.length; prev = index++) {
+		const [ax, ay] = ring[prev], [bx, by] = ring[index];
+		if (ay > lat !== by > lat && lng < (bx - ax) * (lat - ay) / (by - ay) + ax) inside = !inside;
+	}
+	return inside;
 }
 function buildingNamePoints(found, box, label, sameNameM = 80) {
 	const candidates = /* @__PURE__ */ new Map();

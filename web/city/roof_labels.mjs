@@ -1,4 +1,5 @@
 import { buildingHeightM } from "../map/building_props.mjs";
+import { schoolSignName } from "../map/building_use.mjs";
 import { cityFarFade, cityGrow, smoothstep } from "./zoom_gate.mjs";
 // web/city/roof_labels.mts
 var EARTH_M = 40075016.686;
@@ -129,6 +130,34 @@ var KIND_ORDER = {
 function labelOrder(shown) {
 	return (one, two) => KIND_ORDER[one.kind] - KIND_ORDER[two.kind] || Number(shown.has(two.id)) - Number(shown.has(one.id)) || one.rank - two.rank || (one.id < two.id ? -1 : one.id > two.id ? 1 : 0);
 }
+function snapSchools(list, near) {
+	const byText = /* @__PURE__ */ new Map(), drop = /* @__PURE__ */ new Set();
+	list.forEach((spot, index) => {
+		if (spot.kind !== "bld") return;
+		const found = byText.get(spot.text);
+		if (found) found.push(index);
+		else byText.set(spot.text, [index]);
+	});
+	for (const spot of list) {
+		if (spot.kind === "bld" || !spot.school) continue;
+		const x = spot.x, y = spot.y, same = (byText.get(spot.text) ?? []).filter((index) => !drop.has(index) && Math.hypot(list[index].x - x, list[index].y - y) <= near);
+		if (!same.length) continue;
+		let best = same[0];
+		for (const index of same) if (Math.hypot(list[index].x - x, list[index].y - y) < Math.hypot(list[best].x - x, list[best].y - y)) best = index;
+		spot.x = list[best].x;
+		spot.y = list[best].y;
+		spot.signed = true;
+		for (const index of same) drop.add(index);
+	}
+	const schoolBld = list.map((spot, index) => index).filter((index) => !drop.has(index) && list[index].kind === "bld" && schoolSignName(list[index].text)).sort((one, two) => (list[one].rank ?? 0) - (list[two].rank ?? 0) || one - two);
+	for (const index of schoolBld) {
+		if (drop.has(index)) continue;
+		const spot = list[index];
+		spot.signed = true;
+		for (const other of byText.get(spot.text)) if (other !== index && !drop.has(other) && Math.hypot(list[other].x - spot.x, list[other].y - spot.y) <= near) drop.add(other);
+	}
+	return drop;
+}
 var LAYERS = {
 	poi: "bm-label-poi",
 	shop: "bm-label-shop",
@@ -140,6 +169,8 @@ var PAD = {
 	bld: 4
 };
 var KEEP = "roof-keep-";
+var SCHOOL = /* @__PURE__ */ new Set(["school", "college"]);
+var SCHOOL_NEAR_M = 300;
 var LIFT_M = .5;
 var FADE_MS = 200;
 var PLACE_MS = 120;
@@ -327,14 +358,16 @@ var RoofLabels = class {
 					y,
 					text,
 					rank: Number(props.rank) || 0,
-					icon: kind === "shop" ? this.deps.poiKind(props.class) : null
+					icon: kind === "shop" ? this.deps.poiKind(props.class) : null,
+					school: kind !== "bld" && SCHOOL.has(String(props.class))
 				});
 			}
 		}
+		const drop = snapSchools(candidates, SCHOOL_NEAR_M * mpu);
 		this.grid = grid;
-		this.candidates = candidates;
+		this.candidates = drop.size ? candidates.filter((_, index) => !drop.has(index)) : candidates;
 		this.dirty = true;
-		this.stat.candidates = candidates.length;
+		this.stat.candidates = this.candidates.length;
 		this.stat.buildings = grid.count;
 		this.stat.collectMs = Math.round((performance.now() - t0) * 10) / 10;
 		map.triggerRepaint();
@@ -419,6 +452,7 @@ var RoofLabels = class {
 			for (const candidate of order) {
 				const layer = map.getLayer(LAYERS[candidate.kind]);
 				if (!layer || zoom < layer.minzoom) continue;
+				if (candidate.signed && zoom >= 18) continue;
 				const at = project(candidate);
 				if (!at || at.sx < -40 || at.sx > W + 40 || at.sy < -40 || at.sy > H + 40) continue;
 				onScreen++;
@@ -519,4 +553,4 @@ var RoofLabels = class {
 		};
 	}
 };
-export { BuildingGrid, KIND_ORDER, RoofLabels, entryT, labelOrder, mercPerMeter, mercX, mercY, placeBoxes, pointInRing, wrapText };
+export { BuildingGrid, KIND_ORDER, RoofLabels, entryT, labelOrder, mercPerMeter, mercX, mercY, placeBoxes, pointInRing, snapSchools, wrapText };

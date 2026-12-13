@@ -1,5 +1,5 @@
 import { buildingBaseM, buildingHeightM } from "../map/building_props.mjs";
-import { useGroup } from "../map/building_use.mjs";
+import { PUBLIC_MARK_PX, nbhdUse, publicKind, publicSignName, schoolSignName, useGroup, villaName } from "../map/building_use.mjs";
 import { cityPart } from "./parts.mjs";
 import { LANDMARKS, landmarkMerc } from "./landmarks_data.mjs";
 import { area, bbox, classifyRings, clipRing, deepestPoint, edgeDistance, insetRing, interiorPoint, orientedBox, pointInPolygon, pointInRing, ringInBox, signedArea2, simplifyRing, triangulate } from "./geom.mjs";
@@ -635,6 +635,8 @@ var TileBuilder = class {
 		this.done = false;
 		this.seen = /* @__PURE__ */ new Set();
 		this.hasUse = false;
+		this.names = [];
+		this.schools = /* @__PURE__ */ new Map();
 		this.items = [];
 		this.blockers = [];
 		this.ei = 0;
@@ -722,7 +724,9 @@ var TileBuilder = class {
 					H: buildingHeightM(p),
 					minH: buildingBaseM(p),
 					use: this.P.useLook ? useGroup(p.use, p.floors) : null,
-					floors: Math.min(255, Math.max(0, Math.round(Number(p.floors) || 0)))
+					floors: Math.min(255, Math.max(0, Math.round(Number(p.floors) || 0))),
+					name: this.P.useLook && typeof p.name === "string" && p.name ? p.name : null,
+					nbhd: this.P.useLook && nbhdUse(p.use)
 				};
 			}
 			while (this.pi < this.polys.length) {
@@ -826,6 +830,8 @@ var TileBuilder = class {
 		let outer = poly.outer, holes = poly.holes, clipped = false;
 		const raw = poly.outer;
 		const bb = bbox(outer);
+		const school = schoolSignName(cur.name);
+		if (school && raw.length >= 6) this.pickSchool(school, raw);
 		if (bb[2] <= 0 || bb[0] >= E || bb[3] <= 0 || bb[1] >= E) {
 			if (raw.length >= 6) this.blockers.push({
 				ring: raw,
@@ -869,6 +875,8 @@ var TileBuilder = class {
 			idHi: cur.idHi,
 			use: cur.use,
 			floors: cur.floors,
+			name: cur.name,
+			nbhd: cur.nbhd,
 			raw,
 			rawHoles: poly.holes,
 			fi: this.fi,
@@ -878,6 +886,17 @@ var TileBuilder = class {
 			ring: raw,
 			item
 		});
+	}
+	schoolKey(raw) {
+		const b = bbox(raw);
+		return {
+			area: Math.round(Math.abs(signedArea2(raw))),
+			key: [b[0] + b[2], b[1] + b[3]]
+		};
+	}
+	pickSchool(name, raw) {
+		const mine = this.schoolKey(raw), best = this.schools.get(name);
+		if (!best || mine.area > best.area || mine.area === best.area && (mine.key[0] < best.key[0] || mine.key[0] === best.key[0] && mine.key[1] < best.key[1])) this.schools.set(name, mine);
 	}
 	resolveOverlaps() {
 		const items = this.items, n = items.length, O = OVERLAP, mpu = this.mPerUnit;
@@ -1035,7 +1054,10 @@ var TileBuilder = class {
 			item: it.item,
 			ignore: it.containers || null,
 			floors: storeys,
-			use: it.use
+			use: it.use,
+			name: it.name,
+			nbhd: it.nbhd,
+			raw: it.raw
 		};
 		const obb = outer.length <= 400 ? orientedBox(outer) : null;
 		ctx.slab = obb && obb.hh > 0 && obb.hw / obb.hh >= P.faces.slab ? {
@@ -1702,7 +1724,7 @@ var TileBuilder = class {
 		const side = (p, q, nx, ny, len, text) => {
 			const lq = Math.min(65535, Math.round(len / .05));
 			W.w = [
-				text ? axis : 0,
+				text ? axis : edge,
 				lq & 255,
 				lq >> 8,
 				hq
@@ -1711,14 +1733,35 @@ var TileBuilder = class {
 			const a0 = W.v(p[0], p[1], z0, 0), b0 = W.v(q[0], q[1], z0, len), b1 = W.v(q[0], q[1], z1, len), a1 = W.v(p[0], p[1], z1, 0);
 			list.push(a0, b0, b1, a0, b1, a1);
 		};
+		const edge = axis === 3 ? 4 : 0;
 		const L = 2 * hx * mpu, D = 2 * hy * mpu, p00 = c(-1, -1), p10 = c(1, -1), p11 = c(1, 1), p01 = c(-1, 1);
 		const lite = !!this.opts.phone;
+		if (axis === 5) {
+			side(p00, p10, -vx, -vy, L, true);
+			side(p11, p01, vx, vy, L, true);
+			W.m[0] = m0;
+			W.m[1] = m1;
+			W.b[3] = flags;
+			W.w = [
+				0,
+				0,
+				0,
+				0
+			];
+			for (const p of [
+				p00,
+				p10,
+				p11,
+				p01
+			]) this.extend(ch, p[0], p[1], p[0], p[1], z1);
+			return;
+		}
 		side(p00, p10, -vx, -vy, L, true);
 		if (!lite) side(p10, p11, ux, uy, D, false);
-		if (axis !== 1) side(p11, p01, vx, vy, L, true);
+		if (axis === 2) side(p11, p01, vx, vy, L, true);
 		if (axis !== 2 && !lite) side(p01, p00, -ux, -uy, D, false);
 		W.w = [
-			0,
+			edge,
 			0,
 			0,
 			hq
@@ -1749,7 +1792,18 @@ var TileBuilder = class {
 	signs(ctx) {
 		const S = this.P.signs, T = ctx.T;
 		if (!S || ctx.H < num(S.minHeightM, 4) || ctx.H > num(S.maxHeightM, 32)) return;
+		const school = schoolSignName(ctx.name);
+		if (school) {
+			this.roofSign(ctx, school);
+			return;
+		}
+		const own = publicSignName(ctx.name);
+		if (own) {
+			this.nameSign(ctx, own);
+			return;
+		}
 		if (!ctx.storefront && !(S.types || []).includes(T.key)) return;
+		if (ctx.nbhd && villaName(ctx.name)) return;
 		if (this.hasUse && ctx.use !== "shop") return;
 		if (unit(ctx.seed, 20) >= num(S.probability, .8)) return;
 		const r = ctx.outer, n = r.length / 2, E = this.E, mpu = this.mPerUnit, edges = [];
@@ -1793,6 +1847,78 @@ var TileBuilder = class {
 					this.signBox(ch, cx, cy, nx, ny, out / 2, num(B.widthM, .3) / 2 / mpu, z0, z1, col(), 2, list);
 				}
 			}
+		}
+	}
+	ownWall(ctx) {
+		const S = this.P.signs, r = ctx.clipped ? ctx.raw : ctx.outer, n = r.length / 2, E = this.E, mpu = this.mPerUnit, C = E * 5 / 256 - .5;
+		let best = -1, bl = 0, bk = [];
+		const onFrame = (p, q) => p <= -C && q <= -C || p >= E + C && q >= E + C;
+		const before = (key, than) => {
+			for (let m = 0; m < key.length; m++) if (key[m] !== than[m]) return key[m] < than[m];
+			return false;
+		};
+		for (let i = 0; i < n; i++) {
+			const j = (i + 1) % n, ax = r[i * 2], ay = r[i * 2 + 1], bx = r[j * 2], by = r[j * 2 + 1];
+			if (onFrame(ax, bx) || onFrame(ay, by)) continue;
+			const l = Math.hypot(bx - ax, by - ay);
+			if (l * mpu < num(S.minWallM, 4) || l < bl) continue;
+			const key = [
+				ax + bx,
+				ay + by,
+				Math.min(ax, bx),
+				Math.min(ay, by)
+			];
+			if (l > bl || before(key, bk)) {
+				best = i;
+				bl = l;
+				bk = key;
+			}
+		}
+		if (best < 0) return null;
+		const mx = (r[best * 2] + r[(best + 1) % n * 2]) / 2, my = (r[best * 2 + 1] + r[(best + 1) % n * 2 + 1]) / 2;
+		if (mx < 0 || mx >= E || my < 0 || my >= E) return null;
+		return {
+			r,
+			n,
+			i: best,
+			l: bl
+		};
+	}
+	nameSign(ctx, name) {
+		const S = this.P.signs, mpu = this.mPerUnit, wall = this.ownWall(ctx);
+		if (!wall) return;
+		const { r, n } = wall;
+		let k = this.names.indexOf(name);
+		if (k < 0) {
+			if (this.names.length >= 31) return;
+			k = this.names.push(name) - 1;
+		}
+		const F = S.fascia || {}, H = ctx.H, { gEff, nUp } = storeyRows(H, ctx.T.floorM, ctx.T.groundM, ctx.floors);
+		const z1 = nUp ? gEff - num(F.belowM, .1) + num(F.heightM, .9) : H - .25, z0 = z1 - num(F.heightM, .9);
+		if (z0 <= 2.2) return;
+		const { i, l } = wall, j = (i + 1) % n, ax = r[i * 2], ay = r[i * 2 + 1], ex = (r[j * 2] - ax) / l, ey = (r[j * 2 + 1] - ay) / l, nx = ey, ny = -ex;
+		const mark = PUBLIC_MARK_PX[publicKind(name)] / 32;
+		const span = Math.min(l - 2 * num(F.gapM, .35) / mpu, (1.2 + .75 * ([...name].length + mark)) / mpu), d = num(F.depthM, .22) / mpu, a = l / 2;
+		this.signBox(ctx.chunk, ax + ex * a + nx * d / 2, ay + ey * a + ny * d / 2, ex, ey, span / 2, d / 2, z0, z1, 7 | k << 3, 3, ctx.chunk.hi);
+	}
+	roofSign(ctx, name) {
+		const mine = this.schoolKey(ctx.raw), best = this.schools.get(name);
+		if (!best || best.area !== mine.area || best.key[0] !== mine.key[0] || best.key[1] !== mine.key[1]) return;
+		const wall = this.ownWall(ctx);
+		if (!wall) return;
+		let k = this.names.indexOf(name);
+		if (k < 0) {
+			if (this.names.length >= 31) return;
+			k = this.names.push(name) - 1;
+		}
+		const { r, n, i, l } = wall, mpu = this.mPerUnit, j = (i + 1) % n, ax = r[i * 2], ay = r[i * 2 + 1], ex = (r[j * 2] - ax) / l, ey = (r[j * 2 + 1] - ay) / l, nx = ey, ny = -ex;
+		const chars = [...name].length, wallM = l * mpu, hM = Math.min(2.4, Math.max(1.2, wallM * .8 / (chars * 1.05))), spanM = Math.min(wallM * .9, chars * 1.05 * hM + .4);
+		const inset = .6 / mpu, cx = ax + ex * l / 2 - nx * inset, cy = ay + ey * l / 2 - ny * inset, z0 = ctx.H + .6, z1 = z0 + hM, ch = ctx.chunk;
+		this.signBox(ch, cx, cy, ex, ey, spanM / 2 / mpu, .04 / mpu, z0, z1, 7 | k << 3, 5, ch.hi);
+		const posts = Math.max(2, Math.round(spanM / 3));
+		for (let p = 0; p < posts; p++) {
+			const a = (-.5 + (p + .5) / posts) * spanM / mpu;
+			this.box(ch, cx + ex * a, cy + ey * a, ex, ey, .05 / mpu, .05 / mpu, ctx.H - .1, z0 + .2, KIND.EQUIP, 0, ch.hi);
 		}
 	}
 	result() {
@@ -1846,6 +1972,7 @@ var TileBuilder = class {
 			inst,
 			chunks,
 			models: packModels(this.models),
+			names: this.names,
 			count: this.count,
 			zmax: this.zmax,
 			ox: this.ox,
