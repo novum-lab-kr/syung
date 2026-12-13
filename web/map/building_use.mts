@@ -23,3 +23,34 @@ export function useGroup(use:unknown, floors:unknown):UseGroup | null {
   if (prefix === '02') return typeof floors === 'number' && floors >= APT_MIN_FLOORS ? 'apt' : 'villa';
   return BY_PREFIX[prefix] ?? null;
 }
+
+// 간판을 이름으로 다시 가른다(2026-12-13): 원본 용도는 대분류뿐이라 파출소 · 주민센터 · 우체국 · 119안전센터가 제1종근린생활시설(03)로,
+// 근생빌라 · 원룸이 제2종근린생활시설(04)로 와 상가(shop)로 묶인다(운영 먹골파출소 03000 · 신림 「나이스빌」 04000). 이름이 있는 것만 가를 수 있다.
+// 공공 시설은 무작위 가게 간판 대신 제 이름 간판 하나(사용자 「공공 시설에는 이름있으니 그이름으로 간판을 두는건」), 빌라 이름은 간판 없음(「빌라는 간판 안해도댜」).
+const PUBLIC_WORD = /경찰서|파출소|지구대|치안센터|주민센터|행정복지센터|자치회관|119|소방서|우체국|어린이집|보건소|보건지소|변전소/;
+const GENERIC_PUBLIC = /^(구립|국공립|시립)?(경찰서|파출소|지구대|치안센터|주민센터|행정복지센터|자치회관|119안전센터|소방서|우체국|어린이집|보건소|보건지소|변전소)$/;   // 이 낱말뿐이면 앞 낱말(동 이름)을 붙인다(앞이 「1」처럼 한 글자면 하나 더)
+const BUILDING_PART = /\s*\((본관|별관|신관|구관|본관동|별관동|신관동|[가-하]동|[A-Z]동|\d+동)\)\s*$|\s+청사$/;   // 이름 끝의 건물 부분 · 「청사」
+const VILLA_NAME = /빌라|빌리지|하우스|맨션|원룸|고시원|고시텔|다세대|다가구|연립|단독주택|빌(?=$|[\s\d(A-Za-z])|홈(?=$|[\s\d(])/;   // 「…빌딩」은 빌 뒤에 딩이 와서 안 걸린다
+
+// 공공 시설이면 간판에 쓸 짧은 이름, 아니면 null. 괄호 안이 시설이면 그것(「서울중랑경찰서(먹골파출소)」 → 먹골파출소),
+// 아니면 시설 낱말이 든 마지막 낱말(「서울동대문경찰서 이문지구대 청사(본관)」 → 이문지구대), 그 낱말이 일반어뿐이면 앞 낱말과 함께(「신사동 주민센터」)
+export function publicSignName(name:unknown):string | null {
+  if (typeof name !== 'string' || !PUBLIC_WORD.test(name)) return null;
+  let s = name.trim();
+  for (let prev = ''; prev !== s;) { prev = s; s = s.replace(BUILDING_PART, '').trim() }
+  const inner = /\(([^()]+)\)/.exec(s)?.[1]?.trim();
+  if (inner && PUBLIC_WORD.test(inner)) return inner;
+  const words = s.replace(/\([^()]*\)/g, ' ').split(/\s+/).filter(Boolean);
+  for (let i = words.length - 1; i >= 0; i--) {
+    if (!PUBLIC_WORD.test(words[i]!)) continue;
+    let from = i;
+    if (GENERIC_PUBLIC.test(words[i]!)) while (from > 0 && words.slice(from, i).join('').length < 2) from--;
+    return words.slice(from, i + 1).join(' ');
+  }
+  return null;
+}
+
+// 이름이 빌라 · 원룸 · 고시원 · 주택류인가(원본이 근생으로 적은 근생빌라 — 간판을 달지 않는다). 이름에 근린 · 상가가 같이 있으면 상가주택이라 아니다
+export function villaName(name:unknown):boolean {
+  return typeof name === 'string' && VILLA_NAME.test(name) && !/근린|근생|상가|점포/.test(name);   // 「근린시설및다가구주택」 같은 상가주택은 간판 그대로
+}

@@ -34,3 +34,24 @@ export function buildSignAtlas():{ data:Uint8Array; hWidth:Float32Array; vLen:Fl
   for (let i = 0; i < data.length; i++) data[i] = px[i * 4]!;
   return { data, hWidth, vLen };
 }
+
+// 공공 시설 이름 간판 글자(2026-12-13): 낱말 묶음에 없는 이름(「먹골파출소」)을 칸 하나에 그때그때 쓴다. 칸 512 × 40 px, 2열 × 25줄 = 50칸
+// (1024 × 1024 한 채널 — buildings.mts 가 GL 마다 텍스처 한 장으로 두고 바뀐 칸만 올린다). 글자 크기는 가로 간판과 같은 꼴(칸 높이의 80 %)
+export const NAME_ATLAS = { size: 1024, W: 512, H: 40, cols: 2, slots: 50 };
+let nameCanvas:{ g:CanvasRenderingContext2D } | null | undefined;
+// 이름 하나 → { data: 칸 크기 글자 진하기, width: 쓴 폭(칸 폭 비) } 또는 null(캔버스 없음)
+export function drawNameCell(name:string):{ data:Uint8Array; width:number } | null {
+  const A = NAME_ATLAS;
+  if (nameCanvas === undefined) {
+    const doc = globalThis.document, c = doc?.createElement ? doc.createElement('canvas') : null; if (c) { c.width = A.W; c.height = A.H }
+    const g = c ? c.getContext('2d', { willReadFrequently: true }) : null; nameCanvas = g ? { g } : null;
+  }
+  if (!nameCanvas) return null;
+  const g = nameCanvas.g, fs = Math.round(A.H * .8);
+  g.fillStyle = '#000'; g.fillRect(0, 0, A.W, A.H); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `900 ${fs}px ${FONT}`;
+  const m = g.measureText(name).width, k = Math.min(1, (A.W - 8) / m);   // 넘치면 가로로만 줄인다(간판 글씨처럼 장평)
+  g.save(); g.translate(4, A.H / 2 + 1); g.scale(k, 1); g.fillText(name, 0, 0); g.restore();
+  const px = g.getImageData(0, 0, A.W, A.H).data, data = new Uint8Array(A.W * A.H);
+  for (let i = 0; i < data.length; i++) data[i] = px[i * 4]!;
+  return { data, width: (Math.min(m, A.W - 8) + 8) / A.W };
+}

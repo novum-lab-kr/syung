@@ -26,7 +26,7 @@ import { smoothstep, cityMinZoom, cityGrow, cityFarLimit } from './zoom_gate.mts
 import { TileBuilder, resolvePack, classifyBuilding, STRIDE, INST_STRIDES, LOD_HI, GROW_MS, RAIL_Q, EARTH, RAD, S, num, hexRGB, POSTS } from './mesh.mts';
 import { SEOUL_CITY_STYLE } from '../modes/basic/city.mts';
 import { sunPosition } from '../lib/sun.mts';
-import { buildSignAtlas, SIGN_ATLAS } from './sign_text.mts';   // 간판 글자: 업종 이름을 쓴 글자 묶음 그림(한국 상가 간판처럼)
+import { buildSignAtlas, drawNameCell, NAME_ATLAS, SIGN_ATLAS } from './sign_text.mts';   // 간판 글자: 업종 이름을 쓴 글자 묶음 그림(한국 상가 간판처럼)
 import type { Map as MapLibreMap, Tile, CustomRenderMethodInput } from 'maplibre-gl';
 import type { MeshPack, ResolvedPack, BuilderOptions, TileSource } from './mesh.mts';
 import THROUGH_LIST from './through_buildings.mjs';   // the buildings the simcity viaduct passes through (a glass hall at the deck's level)
@@ -38,7 +38,7 @@ type Range2 = [number, number];
 type ColorPick = { light?:string | null; dark?:string | null; [k:string]:unknown } | null | undefined;
 type Uniform = 'u_ao' | 'u_art' | 'u_artBelt' | 'u_artDim' | 'u_artDL' | 'u_artTop' | 'u_awning' | 'u_base' | 'u_bay' | 'u_debug' | 'u_detail' | 'u_door' | 'u_litLand' | 'u_equip' | 'u_giwa' | 'u_ground'
   | 'u_grow' | 'u_hk' | 'u_hk2' | 'u_hkE' | 'u_hkG' | 'u_hkP' | 'u_lightCol' | 'u_lit' | 'u_litMean' | 'u_lodPx' | 'u_matrix' | 'u_maxH' | 'u_low' | 'u_mbay' | 'u_mfac' | 'u_mglass' | 'u_mpu'
-  | 'u_mwall' | 'u_nightF' | 'u_nightK' | 'u_nightUp' | 'u_pitched' | 'u_post' | 'u_rd' | 'u_refl' | 'u_reflB' | 'u_reflD' | 'u_reflH' | 'u_rf' | 'u_roofPal' | 'u_S' | 'u_shade'
+  | 'u_mwall' | 'u_name' | 'u_nameText' | 'u_nightF' | 'u_nightK' | 'u_nightUp' | 'u_pitched' | 'u_post' | 'u_rd' | 'u_refl' | 'u_reflB' | 'u_reflD' | 'u_reflH' | 'u_rf' | 'u_roofPal' | 'u_S' | 'u_shade'
   | 'u_sign' | 'u_signHW' | 'u_signInk' | 'u_signNight' | 'u_signOn' | 'u_signText' | 'u_signVL' | 'u_sk' | 'u_sky' | 'u_sun' | 'u_tA' | 'u_tB' | 'u_tC' | 'u_tD' | 'u_tE' | 'u_tF'
   | 'u_tG' | 'u_thBand' | 'u_thFrame' | 'u_thGlass' | 'u_thInside' | 'u_thMix' | 'u_through' | 'u_wo' | 'u_xa' | 'u_xd' | 'u_xn' | 'u_xr' | 'u_xv' | 'u_ztop';
 type Uniforms = Record<Uniform, WebGLUniformLocation | null>;   // (compile 의 Proxy 가 처음 읽을 때 위치를 찾아 둔다)
@@ -102,6 +102,8 @@ interface LowRise { maxHeightM:number; zoom:readonly [number, number] }
 interface SetOptions { pack?:MeshPack; heritage?:boolean; on?:boolean | null; tone?:string; theme?:Theme; maxHeight?:number | null; night?:{ lights?:boolean }; lowRise?:LowRise | null }
 interface Stats { built:number; buildMs:number; verts:number; mainBuildMs?:number; uploadMs?:number; uploads?:number; feedMaxMs?:number; glassDraws?:number; modelDraws?:number; draws?:number; [k:string]:number | undefined }
 type SignAtlas = ReturnType<typeof buildSignAtlas>;
+// 이름 간판 글자 그림(CPU 쪽 — GL 마다 텍스처로 올린다): 이름 ↔ 칸, 칸마다 쓴 폭 · 마지막으로 쓴 장 · 판 번호(바뀌면 다시 올린다)
+interface NameAtlas { slot:Map<string, number>; name:(string | null)[]; width:Float32Array; used:Int32Array; ver:Int32Array; data:Uint8Array; frame:number }
 type Palette = ReturnType<CityBuildings['paletteFor']>;
 type BuildingsPack = MeshPack & { night?:{ lights?:NightLights } };
 interface ArticulationLook { minHeightM?:unknown; minDetailZoom?:unknown; beltEveryFloors?:unknown; beltHeightM?:unknown; cornerWidthM?:unknown; cornerDeltaLStar?:unknown; crownDeltaLStar?:unknown; topZoneHeightRatio?:unknown; maxTopZoneHeightM?:unknown }
@@ -335,7 +337,7 @@ in vec3 v_n;in float v_z;in float v_u;in vec2 v_wm;flat in vec4 v_wall;flat in v
 uniform vec4 u_tA[6];uniform vec4 u_tB[6];uniform vec4 u_tC[6];uniform vec4 u_tD[6];uniform vec4 u_tE[6];uniform vec4 u_tF[6];uniform vec4 u_tG[6];
 uniform vec3 u_mwall[${MAT_SLOTS}];uniform vec3 u_mglass[${MAT_SLOTS}];uniform vec4 u_mfac[${MAT_SLOTS}];uniform float u_mbay[${MAT_SLOTS}];uniform vec3 u_roofPal[${ROOF_SLOTS}];
 uniform vec3 u_hk[8];uniform vec3 u_hk2[7];uniform vec3 u_giwa[4];uniform vec4 u_hkP;uniform vec2 u_hkE;uniform vec4 u_hkG[2];   // 조선 모드: wood, plaster, paper, stone, 담장, the eave's underside, lit paper, ridge; 초가 ×3, 흙벽, 돌담 ×2, 고층 유리창; 기와 ×3; platform height, post width, 창호 share, lit share; lit paper's emission; 고층 처마 무리(city_hanok.mjs skirtGroups: 폭, 사이, 모서리 몫 · 최소 · 최대, 가운데 최소)
-uniform vec4 u_ground[6];uniform vec3 u_pitched[3];uniform vec3 u_awning[3];uniform vec3 u_sign[8];uniform vec3 u_signInk[2];uniform float u_signNight;uniform sampler2D u_signText;uniform float u_signHW[64];uniform float u_signVL[24];uniform float u_signOn;uniform vec3 u_equip;uniform vec3 u_lit[3];uniform vec3 u_litMean[6];
+uniform vec4 u_ground[6];uniform vec3 u_pitched[3];uniform vec3 u_awning[3];uniform vec3 u_sign[8];uniform vec3 u_signInk[2];uniform float u_signNight;uniform sampler2D u_signText;uniform float u_signHW[64];uniform float u_signVL[24];uniform float u_signOn;uniform sampler2D u_nameText;uniform vec4 u_name[16];uniform vec3 u_equip;uniform vec3 u_lit[3];uniform vec3 u_litMean[6];
 uniform vec3 u_sun;uniform vec3 u_lightCol;uniform vec4 u_shade;uniform vec4 u_nightUp;uniform vec4 u_nightK;uniform vec2 u_nightF;uniform vec2 u_ao;uniform vec4 u_refl;uniform vec4 u_reflB;uniform vec3 u_sky[2];uniform vec4 u_art;uniform vec3 u_artTop;uniform vec4 u_artBelt;uniform vec4 u_artDim;uniform vec4 u_artDL;uniform vec4 u_reflH;uniform vec4 u_reflD;uniform vec2 u_lodPx;uniform float u_debug;uniform float u_door;uniform float u_litLand;   // u_door: 1층 문(팩 groundDoors) — 0 끔(옛 1층 창) · 1 켬
 ${XR_GLSL}
 uniform vec4 u_xa;   // the glass pass: opacity, outline opacity, outline width (px)
@@ -500,16 +502,18 @@ void shade(){
     col=c*light;
   }
   else if(kind==7){   // 간판: 바탕색, 긴 면엔 글자 무늬(axis 1 가로 글줄 · 2 세로 글줄)와 어두운 테두리. 밤에는 스스로 빛난다
-    vec3 bg=u_sign[slot&7],inkC=lum(bg)>0.3?u_signInk[1]:u_signInk[0];int ax=int(v_wall.x+0.5);
+    vec3 bg=u_sign[slot&7],inkC=lum(bg)>0.3?u_signInk[1]:u_signInk[0];int ax=int(v_wall.x+0.5);bool nm=ax==3;if(nm)ax=1;   // axis 3: 공공 시설 이름 간판(가로) — 글자는 이름 글자 그림에서
     float len=(v_wall.y+v_wall.z*256.0)*0.05,h=max(v_wall.w*0.05,0.05),z0=v_misc.y*0.2,t=v_z-z0,ink=0.0,rim=0.0;
     if(ax>0&&u_signOn>0.5){   // 진짜 한글: 간판마다 업종 이름 하나(1층 가로 · 2층 창 · 세로 돌출 낱말 묶음에서), 간판 크기에 맞춰 가운데에(web/city/sign_text.mjs)
       float A=ax==1?v_u:t,Bv=ax==1?t:v_u,LA=ax==1?len:h,LB=ax==1?h:len;
       float hs=hash(vec3(seed+len*3.1+float(slot),z0,float(ax)));
       int wi=ax==1?(z0>4.5?40+min(23,int(hs*24.0)):min(39,int(hs*40.0))):min(23,int(hs*24.0));   // 2층부터는 학원 · 병원 · 사무실 이름
       float ww=ax==1?u_signHW[wi]:u_signVL[wi],aspect=ww*${SIGN_ATLAS.hW.toFixed(1)}/${SIGN_ATLAS.hH.toFixed(1)};   // 낱말 길이 ÷ 글자 높이
+      int ns=-1;if(nm){int k=slot>>3;vec4 q=u_name[k>>1];bool od=(k&1)==1;ns=int((od?q.z:q.x)+0.5)-1;ww=od?q.w:q.y;aspect=ww*${NAME_ATLAS.W.toFixed(1)}/${NAME_ATLAS.H.toFixed(1)};}   // 이름 칸(없으면 -1 — 글자 없이 바탕만) · 쓴 폭
       float gh=LB*0.68,gw=gh*aspect;if(gw>LA*0.92){gw=LA*0.92;gh=gw/aspect;}
       float uA=(A-(LA-gw)*0.5)/gw,vB=(Bv-(LB-gh)*0.5)/gh;bool band=uA>0.0&&uA<1.0&&vB>0.0&&vB<1.0;
-      if(band){vec2 tc=ax==1?vec2((float(wi%${SIGN_ATLAS.hCols})*${SIGN_ATLAS.hW.toFixed(1)}+(1.0-uA)*ww*${SIGN_ATLAS.hW.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)},(float(wi/${SIGN_ATLAS.hCols})*${SIGN_ATLAS.hH.toFixed(1)}+(1.0-vB)*${SIGN_ATLAS.hH.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)})
+      if(nm){band=band&&ns>=0;if(band){vec2 tc=vec2((float(ns%${NAME_ATLAS.cols})*${NAME_ATLAS.W.toFixed(1)}+(1.0-uA)*ww*${NAME_ATLAS.W.toFixed(1)})/${NAME_ATLAS.size.toFixed(1)},(float(ns/${NAME_ATLAS.cols})*${NAME_ATLAS.H.toFixed(1)}+(1.0-vB)*${NAME_ATLAS.H.toFixed(1)})/${NAME_ATLAS.size.toFixed(1)});ink=smoothstep(0.25,0.6,texture(u_nameText,tc).r);}}
+      else if(band){vec2 tc=ax==1?vec2((float(wi%${SIGN_ATLAS.hCols})*${SIGN_ATLAS.hW.toFixed(1)}+(1.0-uA)*ww*${SIGN_ATLAS.hW.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)},(float(wi/${SIGN_ATLAS.hCols})*${SIGN_ATLAS.hH.toFixed(1)}+(1.0-vB)*${SIGN_ATLAS.hH.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)})
         :vec2((float(wi)*${SIGN_ATLAS.vW.toFixed(1)}+(1.0-vB)*${SIGN_ATLAS.vW.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)},(${SIGN_ATLAS.vY.toFixed(1)}+(1.0-uA)*ww*${SIGN_ATLAS.vH.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)});
         ink=smoothstep(0.25,0.6,texture(u_signText,tc).r);}
       float px=gh/max(fwidth(A),1e-5);ink=mix(band?0.3:0.0,ink,smoothstep(3.0,7.0,px));   // 멀면 평균(물결무늬 없이)
@@ -717,6 +721,7 @@ export class CityBuildings {
   declare M64:Float64Array; declare M32:Float32Array; declare through:ReturnType<typeof throughIndex>; declare bldTiles:unknown;   // bldTiles: 지금 읽는 건물 source 'bld' 의 타일 관리자(바뀌면 다시 짓는다)
   declare map:MapLibreMap | null; declare gl:WebGL2RenderingContext | undefined;
   declare signAtlas:SignAtlas | undefined; declare signTex:WeakMap<WebGL2RenderingContext, WebGLTexture> | undefined;
+  declare nameAtlas:NameAtlas | null | undefined; declare nameTex:WeakMap<WebGL2RenderingContext, { t:WebGLTexture; ver:Int32Array }> | undefined; declare nameBuf:Float32Array | undefined;
   declare xrayIn:XrayTarget[] | null | undefined; declare xr:Xray | null | undefined; declare xrSeen:Map<string, number> | undefined;
   constructor(opts:CityBuildingsOptions = {}) {
     this.id = 'city-buildings'; this.type = 'custom'; this.renderingMode = '3d';
@@ -945,6 +950,47 @@ export class CityBuildings {
     if (T) { const act = gl.getParameter(gl.ACTIVE_TEXTURE); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, T); gl.activeTexture(act); gl.uniform1fv(u.u_signHW, A!.hWidth); gl.uniform1fv(u.u_signVL, A!.vLen) }
     gl.uniform1i(u.u_signText, unit); gl.uniform1f(u.u_signOn, T ? 1 : 0);
   }
+  // 공공 시설 이름 간판 글자(mesh.mts nameSign): 이름마다 글자 그림 칸 하나(NAME_ATLAS 50칸 — 지금 보이는 타일들 이름이면 넉넉하다).
+  // 칸이 차면 이번 장에 안 쓴 칸부터 다시 쓴다(이번 장에 다 쓰였으면 그 이름은 글자 없이 바탕만). 캔버스가 없으면 null
+  nameSlot(name:string):number {
+    if (this.nameAtlas === undefined) {
+      const A = NAME_ATLAS; this.nameAtlas = typeof globalThis.document?.createElement === 'function' ? { slot: new Map(), name: new Array(A.slots).fill(null), width: new Float32Array(A.slots), used: new Int32Array(A.slots).fill(-1), ver: new Int32Array(A.slots), data: new Uint8Array(A.size * A.size), frame: 0 } : null;
+    }
+    const N = this.nameAtlas; if (!N) return -1;
+    let s = N.slot.get(name);
+    if (s === undefined) {
+      let best = -1; for (let i = 0; i < N.used.length; i++) if (N.used[i]! < N.frame && (best < 0 || N.used[i]! < N.used[best]!)) best = i;
+      if (best < 0) return -1;
+      const cell = drawNameCell(name); if (!cell) return -1;
+      const A = NAME_ATLAS, x0 = (best % A.cols) * A.W, y0 = Math.floor(best / A.cols) * A.H;
+      for (let row = 0; row < A.H; row++) N.data.set(cell.data.subarray(row * A.W, (row + 1) * A.W), (y0 + row) * A.size + x0);
+      const old = N.name[best]; if (old != null) N.slot.delete(old);
+      N.name[best] = name; N.slot.set(name, best); N.width[best] = cell.width; N.ver[best]!++; s = best;
+    }
+    N.used[s] = N.frame; return s;
+  }
+  // 한 타일의 이름 간판: 이름 번호 → (칸 + 1, 쓴 폭) 짝 둘씩 vec4[16] 에, 새로 그린 칸은 이 GL 텍스처에 올리고 칸 15 에 묶는다
+  nameUniforms(gl:WebGL2RenderingContext, u:Uniforms, names:readonly string[]) {
+    const buf = (this.nameBuf ||= new Float32Array(64)); buf.fill(0);
+    names.forEach((name, k) => { if (k >= 32) return; const s = this.nameSlot(name); buf[k * 2] = s + 1; buf[k * 2 + 1] = s >= 0 ? this.nameAtlas!.width[s]! : .5 });
+    const N = this.nameAtlas; if (!N) { gl.uniform4fv(u.u_name, buf); return }
+    const A = NAME_ATLAS, unit = 15, act = gl.getParameter(gl.ACTIVE_TEXTURE); let T = (this.nameTex ||= new WeakMap()).get(gl);
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    if (!T) {
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, Math.log2(A.size) + 1, gl.R8, A.size, A.size);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as [number, number][]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      this.nameTex.set(gl, T = { t, ver: new Int32Array(A.slots).fill(-1) });
+    } else gl.bindTexture(gl.TEXTURE_2D, T.t);
+    let changed = false;
+    for (let i = 0; i < A.slots; i++) if (T.ver[i] !== N.ver[i] && N.name[i] != null) {
+      if (!changed) { gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1) }
+      const x0 = (i % A.cols) * A.W, y0 = Math.floor(i / A.cols) * A.H;
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, A.size); gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, A.W, A.H, gl.RED, gl.UNSIGNED_BYTE, N.data, y0 * A.size + x0); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+      T.ver[i] = N.ver[i]!; changed = true;
+    }
+    if (changed) { gl.generateMipmap(gl.TEXTURE_2D); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4) }   // (MapLibre 가 기대하는 풀기 설정으로 되돌린다)
+    gl.activeTexture(act); gl.uniform1i(u.u_nameText, unit); gl.uniform4fv(u.u_name, buf);
+  }
   paletteFor() {
     const P = this.P, th = this.theme, mode = (P.modes[this.tone] || P.modes.simcity || {}) as BuildingsModeTone, sat = num(mode.saturation?.[th], 1), bri = num(mode.brightness?.[th], 1), lw = (P.modes.colorMath?.lumaWeights) || [.2126, .7152, .0722];
     const L = (h:string | null | undefined) => { const c = hexRGB(h).map(v => v ** 2.2), Y = c[0]! * lw[0]! + c[1]! * lw[1]! + c[2]! * lw[2]!; return c.map(v => (Y + (v - Y) * sat) * bri) };
@@ -1099,6 +1145,7 @@ export class CityBuildings {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); if (this.cull === 'none') gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(this.cull === 'ccw' ? gl.CCW : gl.CW) } gl.disable(gl.BLEND); gl.disable(gl.STENCIL_TEST); gl.disable(gl.SCISSOR_TEST);
     if (depthOnly) gl.colorMask(erase, erase, erase, erase); else gl.colorMask(true, true, true, true);   // (깊이 셰이더는 색 0 을 낸다 — erase 면 그 0 이 써진다)
     this.uniforms(gl, u, depthOnly, glass, zoom);
+    if (!depthOnly && this.nameAtlas) this.nameAtlas.frame++;   // 이름 간판 칸: 이번 장에 쓴 칸은 비우지 않는다
     if (glass) { gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.DST_ALPHA, gl.ONE_MINUS_SRC_ALPHA) }   // premultiplied, and only where the train canvas drew something behind (a deck, a platform, a train): elsewhere the map's own opaque building and the labels over it stay as they are
     const hi = zoom >= this.lodHi, zoomGrow = cityGrow(this.phone, zoom);   // the city rises over the first 0.6 zoom, as the map's boxes did
     const M64 = this.M64, M32 = this.M32, skirts = [], models = []; let growing = false, drawn = false, draws = 0;
@@ -1123,6 +1170,7 @@ export class CityBuildings {
       for (let r = 0; r < 4; r++) M64[12 + r] = M[r]! * m.ox + M[4 + r]! * m.oy + M[12 + r]!;   // M · translate(tile origin), in double
       M32.set(M64);
       gl.uniformMatrix4fv(u.u_matrix, false, M32); gl.uniform1f(u.u_mpu, m.mpu); gl.uniform2f(u.u_wo, m.wox, m.woy); gl.uniform1f(u.u_grow, grow);
+      if (!depthOnly && m.names?.length) this.nameUniforms(gl, u, m.names);   // 공공 시설 이름 간판이 있는 타일만
       gl.bindVertexArray(g.vao);
       const sk:SkirtDraw | null = Object.keys(g.inst || {}).length ? { g, m, M: Float32Array.from(M32), chunks: [] } : null;   // 조선 instances: drawn after, by their own programs
       for (const c of m.chunks) {

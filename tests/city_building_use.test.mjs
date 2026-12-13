@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { useGroup, APT_MIN_FLOORS } from '../web/map/building_use.mts';
+import { useGroup, APT_MIN_FLOORS, publicSignName, villaName } from '../web/map/building_use.mts';
 import { TileBuilder, resolvePack, STRIDE } from '../web/city/mesh.mts';
 import { SEOUL_CITY_STYLE } from '../web/modes/basic/city.mts';
 import { createModeRegistry } from '../web/modes/index.mts';
@@ -98,4 +98,36 @@ test('테마 모드(조선 · 스타 · 레트로 · 나라)는 용도(간판 �
   const retro = resolvePack(R.settings('retro').city.pack);   // (조선은 한옥 부품이 필요해 레트로로)
   const tb = build(retro, [{ props: { height: 12, floors: 4, use: '02000' }, rings: [square(2000, 2000, 10 * UPM)] }]);
   assert.equal(tb.hasUse, false); assert.equal(tb.items[0].use, null);
+});
+
+// 간판을 이름으로 가르기(2026-12-13): 공공 시설은 제 이름 간판, 빌라 이름이면 간판 없음 — 운영 국토부 타일의 실제 이름들
+test('publicSignName: 공공 시설 이름을 간판 글자로 줄인다', () => {
+  assert.equal(publicSignName('서울중랑경찰서(먹골파출소)'), '먹골파출소', '괄호 안이 시설 이름이면 그것');
+  assert.equal(publicSignName('서울동대문경찰서 이문지구대 청사(본관)'), '이문지구대', '청사 · (본관) 은 떼고 마지막 시설 낱말');
+  assert.equal(publicSignName('당곡 1 어린이집'), '당곡 1 어린이집', '앞이 한 글자면 하나 더 붙인다');
+  assert.equal(publicSignName('행운동 구립어린이집'), '행운동 구립어린이집', '구립어린이집 뿐이면 동 이름을 붙인다');
+  assert.equal(publicSignName('중화1동 자치회관 별관'), '중화1동 자치회관');
+  assert.equal(publicSignName('서울관악우체국'), '서울관악우체국');
+  assert.equal(publicSignName('신림119안전센터'), '신림119안전센터');
+  assert.equal(publicSignName('나이스빌'), null);
+  assert.equal(publicSignName('삼성빌딩'), null);
+  assert.equal(publicSignName(null), null);
+  assert.equal(publicSignName(3), null);
+});
+
+test('villaName: 근생빌라 이름만 가린다', () => {
+  for (const name of ['나이스빌', '우리빌 2', '신림빌라', '그린하우스', '해피홈', '대림맨션', '행복원룸', '고시원', '삼성빌(A동)']) assert.equal(villaName(name), true, name);
+  for (const name of ['삼성빌딩', '삼익아파트', '홈플러스', '근린시설및다가구주택', '빌리지상가', '서울관악우체국', null, undefined]) assert.equal(villaName(name), false, String(name));
+});
+
+test('도시 엔진: 공공 시설은 제 이름 간판 하나(axis 3 · 이름 번호), 빌라 이름 근생은 간판 없음', () => {
+  const kinds = tb => { const m = tb.result(), u8 = new Uint8Array(m.verts.buffer, m.verts.byteOffset, m.verts.byteLength), out = []; for (let v = 0; v < m.verts.byteLength / STRIDE; v++) if (u8[v * STRIDE + 15] === 7) out.push({ slot: u8[v * STRIDE + 28], m }); return out };
+  const one = (name, use = '03000') => [{ props: { height: 15.4, floors: 3, use, name }, rings: [square(2000, 2000, 12 * UPM)] }];
+  const pol = kinds(build(P, one('서울중랑경찰서(먹골파출소)')));
+  assert.ok(pol.length > 0, '파출소에 간판');
+  assert.deepEqual(pol[0].m.names, ['먹골파출소'], '타일 이름 목록');
+  assert.ok(pol.every(s => s.slot === 7), '모두 이름 번호 0 · 색 칸 7 — 가게 간판(무작위 색 · 낱말)은 없음');
+  const shopsNamed = n => Array.from({ length: n }, (_, i) => ({ props: { height: 10, floors: 3, use: '04000', name: '나이스빌' }, rings: [square(400 + i * 120, 2000, 12 * UPM)] }));
+  assert.equal(kinds(build(P, shopsNamed(20))).length, 0, '근생이어도 빌라 이름이면 간판 없음');
+  assert.ok(kinds(build(P, shopsNamed(20).map(f => ({ ...f, props: { ...f.props, name: '삼성빌딩' } })))).length > 0, '…빌딩 은 상가 그대로');
 });
