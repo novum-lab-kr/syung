@@ -230,6 +230,8 @@ export class BusRoadNetwork {
     }
     return hit;
   }
+  // 이 자리(mercator)가 지상 차도(+ 끝 1.5 m) 위인가 — 정류장 기둥을 벽에서 띄울 때 차도로 나가지 않게(심시티 spotAt · 비켜 세우기)
+  onRoad(mx:number,my:number){return !!this.roadAt((mx-ORIGIN[0])/MU,(my-ORIGIN[1])/MU,false);}
   kerbside(p:LngLatPt){
     // 고가까지 넘으면 30 m 넘게 멀어지는 곳은 지상 차도 끝까지만 옮긴다(정류장이 버스 길에서 너무 멀어지지 않게).
     const [x0,y0]=metric(p),far=this.kerbMove(x0,y0,true),best=far&&far.moved<=30?far:this.kerbMove(x0,y0,false);

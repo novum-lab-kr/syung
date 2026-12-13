@@ -109,3 +109,22 @@ test('spotAt: 셀 경계 너머 옆 셀의 건물도 피하고, 건물 없는 �
   assert.equal(life.freeAt(q.x, q.y, 2), false, '반지름 2 m 이면 경계 너머 1.5 m 벽에 닿는다');
   assert.equal(life.freeAt(q.x, q.y, 1), true);
 });
+
+// 정류장 기둥은 벽에서 띄우다 차도로 나가면 안 된다 — avoid(버스 도로망 onRoad)가 막는 곳은 건물처럼 피한다(종로 · 신촌 2026-12-13)
+test('spotAt: avoid 가 막는 곳(차도)으로는 띄우지 않고, avoid 판(key)이 바뀌면 다시 셈', async () => {
+  const { CityLife, MU, MERC_ORIGIN } = await import('../web/city/life.mts');
+  const { toLL } = await import('../web/city/viaduct.mts');
+  const life = new CityLife();
+  life.cells.set('c', { box: [-1e4, -1e4, 1e4, 1e4], state: 'ready', bare: false, inBuilding: box(-20, -20, 20, 20) });
+  const local = q => [(q.x - MERC_ORIGIN.x) / MU, (q.y - MERC_ORIGIN.y) / MU];
+  const at = (x, y, avoid) => { const [lon, lat] = toLL(x, y); return local(life.spotAt(lon, lat, 2, true, avoid)) };
+  const [x0] = at(18, 0, null);
+  assert.ok(x0 > 21.9 && x0 < 23, `avoid 없으면 가까운 동쪽 벽 너머 (${x0.toFixed(1)})`);
+  // 동쪽 벽 앞(x > 20)은 차도
+  const road = { key: 1, at: mx => (mx - MERC_ORIGIN.x) / MU > 20 };
+  const [x1] = at(18, 0, road);
+  assert.ok(x1 <= 20, `차도 쪽으로 나가지 않는다 (${x1.toFixed(1)})`);
+  // 같은 자리라도 도로망 판이 바뀌면(기억 칸 열쇠) 새로 셈
+  const [x2] = at(18, 0, { key: 2, at: () => false });
+  assert.ok(Math.abs(x2 - x0) < .01, '판이 바뀌면 다시 셈');
+});

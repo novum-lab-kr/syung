@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {prepareBusData, visibleBusRoutes, busRequestURL, busPollDelay, createBusLayer, busRoutesNearStops, journeyBusRouteIds, journeyBusRange, arrivalParts, countdownText, placeStopPosts, busRowByName} from '../web/bus/layer.mts';
 import {buildBusPath, busMotionDistance} from '../web/bus/motion.mts';
+import {busMercator} from '../web/bus/mesh.mts';
 import {createJourneyMap} from '../web/ui/journey.mts';
 
 const stops = {schemaVersion: 1, stops: [
@@ -90,6 +91,19 @@ test('stops load with nearby buses off, without any live request or default rout
   assert.equal(layer.map.getSource('bus-routes').data.features.length,0);
   assert.equal(layer.map.getSource('bus-stops'),undefined,'no text/dot stop source remains');
 },false));
+
+// 2026-12-13: 노선을 안 고르면 버스 도로망이 비어 차도 안 정류장이 인도로 안 옮겨졌다(버스 켜기는 늘 꺼짐) — 정류장 줌(16)부터는 노선 없이도 도로를 불러온다
+test('from the stop zoom the road network loads with no route chosen, so stops pinned in the carriageway move to the pavement', () => withLayerFixture(layer => {
+  let zoom = 15.5, asked = 0;
+  const lane = {type: 'Feature', properties: {class: 'primary'}, geometry: {type: 'LineString', coordinates: [[126.99, 37.505], [127.02, 37.505]]}};
+  Object.assign(layer.map, {getZoom: () => zoom, querySourceFeatures: () => { asked++; return [lane]; }});
+  layer.refreshView();
+  assert.equal(asked, 0, '정류장이 안 보이는 줌(15.5)에선 노선을 안 고르면 안 부른다');
+  assert.equal(layer.roads.version, 0);
+  zoom = 16; layer.refreshView();
+  assert.ok(asked > 0 && layer.roads.version > 0, '정류장 줌이면 불러온다');
+  assert.ok(layer.roads.onRoad(...busMercator([127.005, 37.505])), '도로망이 찼다');
+}, false));
 
 test('a stop no drawn route serves (마을버스 · 경기 버스만) is still on the map', () => withLayerFixture(layer => {
   const lone = {id: '09', name: '마을버스만', arsId: '22532', lng: 127.005, lat: 37.505};
@@ -619,6 +633,33 @@ test('국토부 건물(심시티): 비킨 자리는 원래 정류장 좌표에�
   const got = placeStopPosts([stop], [exit], {...view, stand, free: far}).posts[0].world;
   assert.deepEqual(got, fallback, `15 m 넘는 자리 대신 예전 자리 (${meters(got).toFixed(1)} m)`);
   assert.ok(asked.every(m => m <= 15), '15 m 넘는 후보는 free 에 묻지도 않는다');
+});
+
+test('정류장 기둥: 비켜 세운 자리가 차도(road) 위면 거른다 — 건물 칸이 다 막혀도 마지막 비키기 전에 차도 밖 자리부터(종로3가역9번출구 · 2026-12-13)', () => {
+  const exit = [127.052099, 37.519287], stop = stopPoint('진흥아파트', 127.05209, 37.519291), view = topDownView(17, exit);
+  const plain = placeStopPosts([stop], [exit], view).posts[0].world, sideOf = world => Math.sign(world[0] - view.origin[0]);
+  // 처음 비킨 쪽이 차도 → 반대쪽으로(free 없이도)
+  const road = world => sideOf(world) === sideOf(plain);
+  const got = placeStopPosts([stop], [exit], {...view, road}).posts[0].world;
+  assert.equal(sideOf(got), -sideOf(plain), '차도 아닌 쪽');
+  // 건물 칸(free)이 다 막혀도 차도만 피한 자리를 예전 자리(차도 위)보다 먼저
+  const blocked = placeStopPosts([stop], [exit], {...view, free: () => false, road}).posts[0].world;
+  assert.equal(sideOf(blocked), -sideOf(plain), '건물이 막혀도 차도 밖');
+  // 어디나 차도면 예전처럼 비켜 세운다(정류장을 빼지 않는다)
+  assert.deepEqual(placeStopPosts([stop], [exit], {...view, free: () => false, road: () => true}).posts[0].world, plain, '다 막히면 예전 자리');
+  // 차도가 없으면(road 가 늘 false) 다른 모드 · 심시티 모두 예전 자리 그대로
+  assert.deepEqual(placeStopPosts([stop], [exit], {...view, road: () => false}).posts[0].world, plain, '다른 모드: 차도 없으면 그대로');
+  assert.deepEqual(placeStopPosts([stop], [exit], {...view, free: () => false, road: () => false}).posts[0].world, plain, '심시티: 차도 없고 건물이 막히면 예전 자리');
+  // 가로 후보가 모두 출구로 막혀 예전엔 빠지던 정류장: 차도가 없으면(road 가 늘 false) 세로를 더 보지 않고 똑같이 빠진다(자동 리뷰 2026-12-13)
+  const asked = [];
+  placeStopPosts([stop], [exit], {...view, road: world => { asked.push(world); return true; }});
+  const toLL = ([x, y]) => [(x - .5) * 360, Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI];
+  const across = asked.filter(world => Math.abs(view.project(world).y - view.project(plain).y) < 1);
+  assert.ok(across.length >= 2, '가로 후보를 물었다');
+  const exits = [exit, ...across.map(toLL)];
+  const without = placeStopPosts([stop], exits, view).posts.length;
+  assert.equal(without, 0, '가로가 다 막히면 예전엔 빠졌다');
+  assert.equal(placeStopPosts([stop], exits, {...view, road: () => false}).posts.length, without, 'road 가 늘 false 여도 같다');
 });
 
 test('정류장 버스 종류: 지나는 노선이 가장 많은 종류, 같으면 간선 먼저 · 정류장 기둥 색은 tint 로',async()=>{

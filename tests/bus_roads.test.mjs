@@ -128,6 +128,17 @@ test('a stop pinned inside the carriageway moves to the pavement on its own side
   assert.ok(under[1]>14.5+26*.72/2+1.5,'past both decks, the shorter way out');
 });
 
+test('onRoad: 지상 차도(+ 끝 1.5 m) 위인지 mercator 로 묻는다 — 고가는 빼고 · kerbside 로 옮긴 자리는 차도 밖(정류장 기둥 · 2026-12-13)',async()=>{
+  const {busMercator}=await import('../web/bus/mesh.mts');
+  const on=(n,x,y)=>n.onRoad(...busMercator(coord(x,y)));
+  const two=network([road([[-150,0],[150,0]])]);
+  assert.equal(on(two,0,4),true,'차도 안');assert.equal(on(two,0,30),false,'인도');
+  assert.equal(on(two,0,...xy(two.kerbside(coord(0,4))).slice(1)),false,'kerbside 자리는 차도 밖');
+  const deck=network([road([[-150,0],[150,0]],{class:'trunk',brunnel:'bridge'})]);
+  assert.equal(on(deck,0,0),false,'고가 밑은 지상 차도가 아니다');
+  assert.equal(on(new BusRoadNetwork(),0,0),false,'도로망이 비면 false');
+});
+
 test('a bus rides the route line in the right-hand lane of its road, and never vanishes off the road graph',()=>{
   const n=network([road([[-150,0],[150,0]])]),lane=busRoadLane(busRoadProfile({class:'primary'}));
   const east=path([[-100,8],[100,8]]),west=path([[100,8],[-100,8]]);
