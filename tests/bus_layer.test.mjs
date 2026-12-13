@@ -573,6 +573,54 @@ test('two stops on the same spot both get a post from zoom 16 (석계역1번출�
   assert.equal(placeStopPosts([a, b], [], topDownView(15, [127.0656, 37.6149])).hits.length, 1, 'zoom 15 keeps one post per spot');
 });
 
+test('국토부 건물(심시티): 정류장 · 출구 기둥은 stand 가 준 자리(건물 벽에서 띄운 곳)에 — null 이면 제자리, 기둥 반지름은 줌이 낮을수록 크다', async () => {
+  const {busStopClearM} = await import('../web/bus/layer.mts');
+  const c = [127.0656, 37.6149], view = topDownView(17, c), K = 1 / view.unit, moved = [view.origin[0] + 40 / K, view.origin[1]];   // 화면에서 오른쪽 40 px
+  const asked = [], stand = (kind, lngLat) => { asked.push(kind); return kind === 'stop' ? moved : null };
+  const {posts} = placeStopPosts([stopPoint('a', ...c)], [[127.07, 37.62]], {...view, stand});
+  assert.deepEqual(posts[0].world, moved, '옮긴 자리');
+  assert.deepEqual(asked.sort(), ['exit', 'stop'], '출구 비우기 칸도 stand 로 묻는다');
+  assert.deepEqual(placeStopPosts([stopPoint('a', ...c)], [], {...view, stand: () => null}).posts[0].world, view.origin, 'null 이면 제자리');
+  assert.ok(busStopClearM(16) > busStopClearM(17) && busStopClearM(17) > busStopClearM(18) && busStopClearM(19) === busStopClearM(18), '줌 16 > 17 > 18 = 19');
+  assert.equal(busStopClearM(16.4), busStopClearM(16), '반 단계로 내려 셈(기억 칸이 줌마다 늘지 않게)');
+});
+
+test('국토부 건물(심시티): 출구 기둥을 피해 비켜 세운 자리도 free 로 거른다 — 건물 쪽이면 반대쪽 · 멀리, 다 막히면 바닥만 피한 곳(강남역서초현대타워앞)', () => {
+  const exit = [127.052099, 37.519287], stop = stopPoint('진흥아파트', 127.05209, 37.519291), view = topDownView(17, exit), K = 1 / view.unit;
+  const sideOf = world => Math.sign(world[0] - view.origin[0]);
+  const plain = placeStopPosts([stop], [exit], view).posts[0].world, first = sideOf(plain);
+  // 처음 비킨 쪽이 건물 → 반대쪽으로
+  const asked = [], blocked = (world, wallM) => { asked.push(wallM); return sideOf(world) !== first };
+  const flipped = placeStopPosts([stop], [exit], {...view, free: blocked}).posts[0].world;
+  assert.equal(sideOf(flipped), -first, '건물 쪽이 아닌 반대쪽');
+  assert.ok(asked.length > 0 && asked[0] > 1, '먼저 기둥 반지름만큼 띄운 곳을 묻는다');
+  // 가로 두 쪽이 다 막히면(건물 · 고가) 세로로
+  const stopY = view.project(placeStopPosts([stop], [], view).posts[0].world).y;
+  const vertical = placeStopPosts([stop], [exit], {...view, free: world => Math.abs(view.project(world).y - stopY) > 10}).posts[0].world;
+  assert.ok(Math.abs(view.project(vertical).y - stopY) > 10, '화면 세로로 비켜 선다');
+  // 띄울 곳은 없고 바닥만 피할 수 있으면 그곳
+  const near = placeStopPosts([stop], [exit], {...view, free: (world, wallM) => wallM < 1 && Math.abs(world[0] - view.origin[0]) * K > 25}).posts[0].world;
+  assert.ok(Math.abs(near[0] - view.origin[0]) * K > 25, '바닥만 피한 자리');
+  // 어디도 빈 곳이 없으면 예전처럼 비켜 세운다(정류장을 빼지 않는다)
+  assert.deepEqual(placeStopPosts([stop], [exit], {...view, free: () => false}).posts[0]?.world, plain, '다 막히면 예전 자리');
+  // free 가 없으면(다른 모드) 그대로
+  assert.deepEqual(placeStopPosts([stop], [exit], {...view, free: null}).posts[0].world, plain);
+});
+
+test('국토부 건물(심시티): 비킨 자리는 원래 정류장 좌표에서 15 m 안만 — stand 가 이미 옮겼으면 그만큼 덜(리뷰 2026-12-13)', async () => {
+  const {busMercator} = await import('../web/bus/mesh.mts');
+  const exit = [127.052099, 37.519287], coords = [127.05209, 37.519291], stop = stopPoint('진흥아파트', ...coords), view = topDownView(17, exit);
+  const M = 40075016.686 * Math.cos(37.5665 * Math.PI / 180), home = busMercator(coords), meters = world => Math.hypot(world[0] - home[0], world[1] - home[1]) * M;
+  const shift = 12 / M, east = ([x, y]) => [x + shift, y];   // 정류장 · 출구 모두 벽을 피해 동쪽 12 m 로 옮겨졌다
+  const stand = (kind, c) => east(kind === 'exit' ? busMercator(exit) : busMercator(c));
+  const fallback = placeStopPosts([stop], [exit], {...view, stand, free: () => false}).posts[0].world;
+  // 15 m 넘는 자리만 비어 있다(예전 자리는 빼고) → 그곳을 고르지 않고 예전 자리로
+  const asked = [], far = world => { asked.push(meters(world)); return meters(world) > 15 && Math.hypot(world[0] - fallback[0], world[1] - fallback[1]) > 1e-12 };
+  const got = placeStopPosts([stop], [exit], {...view, stand, free: far}).posts[0].world;
+  assert.deepEqual(got, fallback, `15 m 넘는 자리 대신 예전 자리 (${meters(got).toFixed(1)} m)`);
+  assert.ok(asked.every(m => m <= 15), '15 m 넘는 후보는 free 에 묻지도 않는다');
+});
+
 test('정류장 버스 종류: 지나는 노선이 가장 많은 종류, 같으면 간선 먼저 · 정류장 기둥 색은 tint 로',async()=>{
   const {stopType}=await import('../web/bus/layer.mts');
   const data={routesByStop:new Map([['a',[{type:'branch'},{type:'trunk'},{type:'branch'}]],['b',[{type:'branch'},{type:'trunk'}]]])};

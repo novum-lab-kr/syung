@@ -34,7 +34,7 @@ type OverlaySettings = Settings & {
   track:{ kind:string }; buses:{ look:string }; me:{ look:Parameters<AvatarRenderer['render']>[2]['look'] };
   park:{ enabled:boolean; towerM:number; landmarkRides:NonNullable<ConstructorParameters<typeof RideLayer>[1]>['landmarks'] };
   city:{ enabled:boolean; heritage:boolean; xray:boolean; tone:LifeOptions['tone']; lampPool:LifeOptions['lampPool']; landmarks:LandmarkOptions['look']; life:{ cars:LifeOptions['cars']; crossings:LifeOptions['crossings']; units:LifeOptions['units'] } };
-  map:{ pixel:{ enabled:boolean; palette:string; outline:NonNullable<Parameters<PixelPalette['render']>[1]>['outline'] } };
+  map:{ buildings:string; pixel:{ enabled:boolean; palette:string; outline:NonNullable<Parameters<PixelPalette['render']>[1]>['outline'] } };
 };
 // 프레임 통계(본체 frameStats) 가운데 이 파일이 세는 칸
 interface FrameStats { signs:number; signQueries:number; trains:number; mapRenders:number }
@@ -60,7 +60,7 @@ export interface TrainOverlayDeps {
   cityViaduct:CityViaduct; CORK_HEART:number; PHONE:boolean; trainFrameSoon:(ms:number)=>void; CityLife:typeof CityLife; CITY_STYLE:NonNullable<ConstructorParameters<typeof CityLife>[0]>['pack']; cityPack:()=>LifeOptions['look'];
   $:unknown; sunPosition:()=>LifeOptions['sun']; NightLayer:typeof NightLayer; journeyMap:ReturnType<typeof createJourneyMap>; exitPillars:ExitPillars; RIDE_ZOOM:number;
   nearMatrix:(M:ArrayLike<number>, near:number)=>ArrayLike<number>; COCKPIT_NEAR_M:number; AvatarRenderer:typeof AvatarRenderer; avatarScale:(zoom:number)=>number; AVATAR_MINZOOM:number;
-  StaticLayer:typeof StaticLayer;
+  StaticLayer:typeof StaticLayer; busStopClearM:(zoom:number)=>number;
   live:OverlayLive;
 }
 type Towers = ConstructorParameters<typeof RideLayer>[0];
@@ -72,7 +72,7 @@ type RideSites = Parameters<RideLayer['setSites']>[0];
 type XY = [number, number];
 // 점검 스크립트가 읽는 자리(본체가 만든다)
 declare global { interface Window { __subwayWebGL:Record<string, unknown> } }
-export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiveRatio,signRows,drawStationSigns,signBounds,dodgeSign,effectiveTheme,REDUCED,TRAIN_FPS,TrainLayer,BuildingDepth,cityOn,cityXrayTargets,mapPalette,coasterGeo,coasterTrack,geom,edgeOffset,coasterBodyPx,trainBodyPx,cityViaduct,StaticLayer,CORK_HEART,PHONE,trainFrameSoon,CityLife,CITY_STYLE,cityPack,$,sunPosition,NightLayer,journeyMap,exitPillars,RIDE_ZOOM,nearMatrix,COCKPIT_NEAR_M,AvatarRenderer,avatarScale,AVATAR_MINZOOM,live}:TrainOverlayDeps){
+export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiveRatio,signRows,drawStationSigns,signBounds,dodgeSign,effectiveTheme,REDUCED,TRAIN_FPS,TrainLayer,BuildingDepth,cityOn,cityXrayTargets,mapPalette,coasterGeo,coasterTrack,geom,edgeOffset,coasterBodyPx,trainBodyPx,cityViaduct,StaticLayer,CORK_HEART,PHONE,trainFrameSoon,CityLife,CITY_STYLE,cityPack,$,sunPosition,NightLayer,journeyMap,exitPillars,RIDE_ZOOM,nearMatrix,COCKPIT_NEAR_M,AvatarRenderer,avatarScale,AVATAR_MINZOOM,busStopClearM,live}:TrainOverlayDeps){
   const c=document.createElement('canvas');c.className='train-overlay';map.getCanvas().after(c);   // right above the map, under markers and popups
   c.style.cssText='position:absolute;left:0;top:0;pointer-events:none';
   const gl=c.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:true})!;
@@ -203,7 +203,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     else if(night||festoon){night?.dispose(gl);night=null;festoon?.dispose(gl);festoon=null;if(window.__subwayWebGL)delete window.__subwayWebGL.festoon}   // 낮 · 다른 모드: 밤 층 · 축제 전구 GL 을 치운다
     if(S.city.xray&&live.cityBuildings)live.cityBuildings.drawGlass(gl,pd.mainMatrix);   // city-build: 심시티 x-ray — the buildings hiding a station or a train, as glass over what was drawn behind them
     {const n=live.night;if(n.bloom&&live.NightBloom){if(!bloom){bloom=new live.NightBloom();bloom.init(gl)}const B={...n.N.bloom,...n.N.bloom.overlay,...live.bloomTune};bloom.render(gl,{strength:B.strength,threshold:B.threshold,knee:B.knee,levels:B.levels,tint:B.tint?[1,3,5].map(i=>parseInt(B.tint!.slice(i,i+2),16)/255):[1,1,1]})}else if(bloom){bloom.dispose(gl);bloom=null}}   // 밤 빛 번짐(도시 모드 · 다크): 3D(가로등 · 차 불빛 · 고가 · 롤코 전구 · 불꽃)를 다 그린 뒤, 출구 기둥 · 이름표 전에. 지도 캔버스(건물 창)는 본체의 custom layer 가 따로   // city-build: 심시티 x-ray — the buildings hiding a station or a train, as glass over what was drawn behind them
-    if(!journeyMap.subwayOff)exitPillars.render(gl,pd.mainMatrix,m.clientWidth,m.clientHeight,c.width/Math.max(1,m.clientWidth),cityOn()&&drawn,cityOn()&&cityLife?(id,lon,lat)=>cityViaduct.hasStair(id,lon,lat)?null:cityLife!.exitSpot(lon,lat):null);   // above the trains   // city-life: 심시티 too: behind the (opaque) buildings and the viaduct
+    if(!journeyMap.subwayOff){const fitM=fitStand()?exitPillars.clearM(map.getZoom()):0;exitPillars.render(gl,pd.mainMatrix,m.clientWidth,m.clientHeight,c.width/Math.max(1,m.clientWidth),cityOn()&&drawn,cityOn()&&cityLife?(id,lon,lat)=>cityViaduct.hasStair(id,lon,lat)?null:fitM?cityLife!.spotAt(lon,lat,fitM,true):cityLife!.exitSpot(lon,lat):null)}   // above the trains   // city-life: 심시티 too: behind the (opaque) buildings and the viaduct
     if(rider.ride&&park&&layer.c88ride?.n){   // 롤코 1인칭: 내 칸은 맨 마지막에, 깊이를 비우고 눈앞 10 cm 까지 그린다(지도는 기본에 가까운 가까운 면 — RIDE_NEAR_M)
       const ppm=512*2**RIDE_ZOOM*maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits();
       gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);layer.c88ride.draw(gl,nearMatrix(pd.mainMatrix,COCKPIT_NEAR_M*ppm),layer.ox,layer.oy,{...layer.c88o,part:'body',occlude:0})}
@@ -240,7 +240,20 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     for(let i=drawnSigns.length-1;i>=0;i--){const sign=drawnSigns[i]!,box=signBounds(sctx,sign);if(point.x>=box.left&&point.x<=box.right&&point.y>=box.top&&point.y<=box.bottom)return sign.id}
     return null;
   };
-  return {stationSignAt};
+  // 출구 · 정류장 기둥 자리(국토부 건물 — 촘촘해 기둥이 건물 속에 서기 쉽다, 2026-12-13 사용자 「심시티는 추천으로」): 그 줌의 기둥 반지름만큼 벽에서 띄운 곳(CityLife.spotAt).
+  // 버스 층이 정류장 기둥과 그 둘레 출구 비우기 칸에 쓴다. 그 밖(다른 모드 · 셀이 아직 · 고가 계단 출구)은 null = 제자리
+  const fitStand=()=>cityOn()&&live.settings.map.buildings==='kr';
+  let exitIds:{ of:object; by:Map<string, string> } | null=null;   // 출구 좌표 → 역 id(고가 계단이 내려오는 출구인지 hasStair 가 id 로 묻는다)
+  const exitId=(lon:number,lat:number)=>{const E=exitPillars.d.getExits();if(exitIds?.of!==E){const by=new Map<string, string>();for(const [id,list] of Object.entries(E))for(const [x,y] of list as unknown as XY[])by.set(x+','+y,id);exitIds={of:E,by}}return exitIds.by.get(lon+','+lat)};
+  const standAt=(kind:'exit'|'stop',lngLat:readonly number[],zoom:number):XY | null=>{
+    if(!cityLife||!fitStand())return null;const lon=lngLat[0]!,lat=lngLat[1]!;
+    if(kind==='exit'){const id=exitId(lon,lat);if(id!=null&&cityViaduct.hasStair(id,lon,lat))return null}
+    const q=cityLife.spotAt(lon,lat,kind==='exit'?exitPillars.clearM(zoom):busStopClearM(zoom),true);return q?[q.x,q.y]:null};   // 정류장도 고가 상판 · 승강장 밑을 피한다(혼자 선 정류장은 비켜 세우기를 안 거친다 — 리뷰 2026-12-13)
+  const standKey=()=>fitStand()?cityLife?.spotGen??-1:-2;
+  // 비켜 세운 정류장 자리(mercator)가 건물 바닥 · 벽 wallM 안이 아닌가를 묻는 함수 — 심시티 · 국토부 건물일 때만, 그 밖(다른 모드)은 null(버스 층이 옛 비키기 차례 그대로). 셀이 아직이면 참(거르지 않음)
+  const freeAt=(world:Readonly<XY>,wallM:number)=>cityLife?.freeAt(world[0],world[1],wallM)!==false;
+  const standFree=()=>cityLife&&fitStand()?freeAt:null;
+  return {stationSignAt,standAt,standKey,standFree};
 }
 // 그린 이름표 + 그 역 id(dodgeSign 은 펼쳐 복사하니 id 가 따라간다)
 type LabeledSign = StationSign & { id:string };

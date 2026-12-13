@@ -202,6 +202,7 @@ void main(){
 // painted grey with a band of its line's colour round the top and the exit number in yellow, like real entrance pillars.
 // The box is built in map space, so it leans with the tilt and turns with the bearing; only the sides facing
 // the viewer are drawn, lit from the south-west. Seen from straight above, the number moves onto the cap.
+const SEOUL_M_PER_PX=40075016.686*Math.cos(37.5665*Math.PI/180)/512;   // 줌 0 에서 화면 1 px 가 서울 땅에서 몇 m(512 타일)
 const PILLAR_PX=[[16,11,22],[18,17,38]] as [number, number, number][];   // [zoom, side, height] in screen px — 2026-10-05: 통로 선을 없애고 번호를 크게
 // segs: [from, to (share of the height), colour (an [r,g,b], or 1: the line's), number on it]
 // segs: [from, to (share of the height), colour (an [r,g,b], 1: the line's, 'grey': the theme's), number on it]
@@ -272,6 +273,11 @@ void main(){
     const gl=this.gl;this.faceTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.faceTex);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
     gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   }
+  // 기둥이 땅에서 차지하는 반지름(m) — 반대각 + 0.5 m. 국토부 건물일 때 벽에서 이만큼 띄운다(CityLife.spotAt). 줌은 반 단계로 내려 셈(기억 칸이 줌마다 늘지 않게 ·
+  // 낮은 쪽이 더 크다 — 화면 px 는 줌 둘에 1.5배, 1 px 땅 크기는 4분의 1), 18 위로는 18 값(약 3.4 m · 옛 EXIT_CLEAR.wallM 3 m 꼴). 장승(커지는 모양)은 국토부 건물 모드에 없다
+  clearM(zoom:number):number{
+    const z=Math.min(PILLAR_PX[1]![0],Math.floor(zoom*2)/2),f=Math.max(0,Math.min(1,(z-PILLAR_PX[0]![0])/(PILLAR_PX[1]![0]-PILLAR_PX[0]![0]))),side=PILLAR_PX[0]![1]!+(PILLAR_PX[1]![1]!-PILLAR_PX[0]![1]!)*f;
+    return Math.round((side/2*Math.SQRT2*SEOUL_M_PER_PX/2**z+.5)*10)/10}
   render(gl:WebGL2RenderingContext,M:ArrayLike<number>,W:number,H:number,dpr:number,solid=false,spot:((id:string, lon:number, lat:number)=>XY | null)|null=null){   // spot(id, lon, lat): 도시 모드 — 건물 안 · 벽에 붙거나 고가 밑에 찍힌 출구를 옮긴 자리(CityLife.exitSpot, 고가 역 계단이 내려오는 출구는 null = 그대로)
     const {map,maplibregl,stations,exitCol,colors,hexRGB3,EXIT_MINZOOM,document}=this.d,exits=this.d.getExits(),selected=this.d.getSelected();
     const z=map.getZoom();if(z<EXIT_MINZOOM||!Object.keys(exits).length)return;

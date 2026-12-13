@@ -128,6 +128,9 @@ export function clearSpot(x:number, y:number, blocked:(x:number, y:number, m:num
   }
   return [x, y];
 }
+// 국토부 건물(촘촘)일 때 출구 · 정류장 기둥 자리(CityLife.spotAt — 2026-12-13 사용자 「심시티는 추천으로」): 기둥은 화면 크기라 줌이 낮을수록
+// 땅을 넓게 차지한다(출구 줌 16 약 10 m · 17 약 6.6 m 폭) — 그 줌의 기둥 반지름만큼 벽에서 띄우고, 이 거리 안에 빈 곳이 없으면 제자리
+export const FIT_MOVE_M = 15;
 const PICK = (weights:number[], r:number) => { let a = 0; for (let i = 0; i < weights.length; i++) { a += weights[i]!; if (r < a) return i } return weights.length - 1 };
 
 // ── meshes ──────────────────────────────────────────────────────────────────────────────────────
@@ -427,7 +430,8 @@ interface LampLook { va:WebGLVertexArrayObject; mesh:Mesh }
 export class CityLife {
   // 필드는 선언만(declare — 실행 코드 없음, 값은 constructor · init · _init · render 가 넣는다)
   declare pack:LifePack; declare exits:() => XY[]; declare deck:(x:number, y:number, r:number) => ExitDeck; declare cells:Map<string, LifeCell>; declare graph:RoadGraph;
-  declare spotMemo:Map<string, { x:number; y:number } | null>;   // exitSpot 결과(출구 기둥이 프레임마다 출구마다 묻는다) — 칸이 다 지어지거나 지워질 때 비운다
+  declare spotMemo:Map<string, { x:number; y:number } | null>;   // exitSpot · spotAt 결과(출구 기둥이 프레임마다 출구마다 묻는다) — 칸이 다 지어지거나 지워질 때 비운다
+  declare spotGen:number;   // 그때마다 1 씩 — 자리를 기억해 쓰는 쪽(버스 정류장 배치)이 다시 셈할 때를 안다
   declare stats:Partial<LifeStats> & { idle?:boolean }; declare _anim:boolean; declare _animS:boolean; declare _animM:boolean; declare lastQuery:number; declare building:LifeCell | null; declare M:Float32Array;
   declare keepOut:((x:number, y:number) => boolean) | null; declare people:{ list:Person[]; poses:Float32Array; count:number; max:number; seq:number; simT:number };
   declare map:MapLike; declare gl:WebGL2RenderingContext | null | undefined; declare broken:boolean | undefined;
@@ -438,7 +442,7 @@ export class CityLife {
   declare vaH:WebGLVertexArrayObject; declare vaQ:WebGLVertexArrayObject; declare vaL:WebGLVertexArrayObject; declare vaT:WebGLVertexArrayObject[]; declare vaP:WebGLVertexArrayObject;
   declare lamps:Map<LampSpec, LampLook>; declare lastFrame:number | undefined; declare tick:number | undefined; declare ptick:number | undefined;
   constructor({ pack = SEOUL as unknown as LifePack, exits = () => [], deck = () => null }:LifeOptions = {}) {
-    this.pack = pack; this.exits = exits; this.deck = deck; this.cells = new Map(); this.spotMemo = new Map(); this.keepOut = null; this.graph = new RoadGraph(); this.stats = {}; this._anim = false; this._animS = false; this._animM = false; this.lastQuery = 0; this.building = null;
+    this.pack = pack; this.exits = exits; this.deck = deck; this.cells = new Map(); this.spotMemo = new Map(); this.spotGen = 0; this.keepOut = null; this.graph = new RoadGraph(); this.stats = {}; this._anim = false; this._animS = false; this._animM = false; this.lastQuery = 0; this.building = null;
     this.M = new Float32Array(16);
     this.people = { list: [], poses: new Float32Array(400 * 14), count: 0, max: 400, seq: 0, simT: 0 };   // seq: ids; simT: walked time (s)
   }
@@ -538,7 +542,10 @@ export class CityLife {
       for (let cx = Math.floor((x0 - 2) / BC); cx <= Math.floor((x1 + 2) / BC); cx++) for (let cy = Math.floor((y0 - 2) / BC); cy <= Math.floor((y1 + 2) / BC); cy++) { const k = cx + ',' + cy; let a = BG.get(k); if (!a) BG.set(k, a = []); a.push(id) } } }
     const pip = (x:number, y:number, rings:XY[][]) => { let inside = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const yi = r[i]![1], yj = r[j]![1]; if ((yi > y) !== (yj > y) && x < (r[j]![0] - r[i]![0]) * (y - yi) / (yj - yi) + r[i]![0]) inside = !inside } return inside };
     const edgeNear = (x:number, y:number, rings:XY[][], m:number) => { for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const ax = r[j]![0], ay = r[j]![1], dx = r[i]![0] - ax, dy = r[i]![1] - ay, l2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); if (Math.hypot(ax + dx * u - x, ay + dy * u - y) < m) return true } return false };
-    const inBuilding = (x:number, y:number, m:number) => { const a = BG.get(Math.floor(x / BC) + ',' + Math.floor(y / BC)); if (!a) return false; for (const id of a) { const P = polys[id]!, b = P.box; if (x < b[0]! - m || x > b[2]! + m || y < b[1]! - m || y > b[3]! + m) continue; if (pip(x, y, P.rings) || (m > 0 && edgeNear(x, y, P.rings, m))) return true } return false };
+    const inGrid = (a:number[] | undefined, x:number, y:number, m:number) => { if (a) for (const id of a) { const P = polys[id]!, b = P.box; if (x < b[0]! - m || x > b[2]! + m || y < b[1]! - m || y > b[3]! + m) continue; if (pip(x, y, P.rings) || (m > 0 && edgeNear(x, y, P.rings, m))) return true } return false };
+    // 격자는 건물 둘레 2 m 까지만 담는다 — 여유가 2 m 를 넘으면 그 둘레 칸도 본다(옆 칸 벽을 놓치지 않게 — 2 m 넘는 여유를 한 칸만 보면 경계 너머 벽을 놓쳤다, 리뷰 2026-12-13)
+    const inBuilding = (x:number, y:number, m:number) => { if (m <= 2) return inGrid(BG.get(Math.floor(x / BC) + ',' + Math.floor(y / BC)), x, y, m);
+      for (let cx = Math.floor((x - m) / BC); cx <= Math.floor((x + m) / BC); cx++) for (let cy = Math.floor((y - m) / BC); cy <= Math.floor((y + m) / BC); cy++) if (inGrid(BG.get(cx + ',' + cy), x, y, m)) return true; return false };
     cell.inBuilding = inBuilding;   // kept on the cell: the viaduct's piers ask it (CityLife.inBuilding)
     // 지하철 출구: 건물 안 · 벽에 붙은 표지는 가장 가까운 바깥으로(EXIT_CLEAR), 옮긴 자리를 셀에 둔다(CityLife.exitSpot)
     const exitSpots = new Map<string, XY>(), exitPts:XY[] = [];
@@ -640,9 +647,9 @@ export class CityLife {
     cell.trees = binned(street, 9); cell.ptrees = binned(park, 9); cell.lamps = binned(lamps, 4); cell.cross = binned(cross, 4); cell.walks = walks; cell.hot = hot;
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     cell.sub = { SUB, sx, sy }; cell.ms = performance.now() - t0; cell.counts = { trees: trees.length / 9, street: street.length / 9, lamps: lamps.length / 4, cross: cross.length / 4, edges: edges.length, walks: walks.length };
-    mark('gpu'); cell.state = 'ready'; this.spotMemo.clear();
+    mark('gpu'); cell.state = 'ready'; this.spotsChanged();
   }
-  dropCell(cell:LifeCell):void { const gl = this.gl!; for (const k of ['trees', 'ptrees', 'lamps', 'cross'] as const) if (cell[k]?.b) gl.deleteBuffer(cell[k].b); this.graph.removeCell(cell.key); this.cells.delete(cell.key); this.spotMemo.clear() }
+  dropCell(cell:LifeCell):void { const gl = this.gl!; for (const k of ['trees', 'ptrees', 'lamps', 'cross'] as const) if (cell[k]?.b) gl.deleteBuffer(cell[k].b); this.graph.removeCell(cell.key); this.cells.delete(cell.key); this.spotsChanged() }
   // the sub-grid ranges of a cell the view box touches: [rowStart, rowEnd) as instance ranges
   ranges(cell:LifeCell, prop:BinnedKey, box:number[]):[number, number][] {
     const B = cell[prop]; if (!B || !B.n) return []; const { SUB, sx, sy } = cell.sub!, [bx0, by0] = cell.box, out:[number, number][] = [];
@@ -676,7 +683,7 @@ export class CityLife {
       // a tile that is there but bare (water, say) is finished at once; one whose features have not come (not loaded yet, or
       // only in the padding — the map does not fetch what is off screen) is asked after again, less and less often, and is
       // built when they do come. (Settling for empty after a few tries left whole tiles bare after a pan: no trees, cars or people.)
-      for (const c of due) { const F = by.get(c.key); if (F && (F.transportation.length || F.building.length || F.landcover.length)) { c.state = 'building'; c.gen = this.build(c, F) } else if (F) { c.state = 'ready'; c.counts = {}; c.walks = []; c.bare = true; this.spotMemo.clear() } else { c.tries++; c.retryAt = now + Math.min(8000, 400 * 2 ** Math.min(c.tries, 5)) } }
+      for (const c of due) { const F = by.get(c.key); if (F && (F.transportation.length || F.building.length || F.landcover.length)) { c.state = 'building'; c.gen = this.build(c, F) } else if (F) { c.state = 'ready'; c.counts = {}; c.walks = []; c.bare = true; this.spotsChanged() } else { c.tries++; c.retryAt = now + Math.min(8000, 400 * 2 ** Math.min(c.tries, 5)) } }
     }
     // one cell at a time, nearest the centre first, within this frame's budget
     if (!this.building || this.building.state !== 'building') { const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2; this.building = [...this.cells.values()].filter(c => c.state === 'building').sort((a, b) => Math.hypot((a.box[0] + a.box[2]) / 2 - cx, (a.box[1] + a.box[3]) / 2 - cy) - Math.hypot((b.box[0] + b.box[2]) / 2 - cx, (b.box[1] + b.box[3]) / 2 - cy))[0] || null }
@@ -846,6 +853,31 @@ export class CityLife {
   // viaduct's piers wait for that, so none stands in a building whose tile has not come).
   // 출구 표지 자리(mercator): 건물을 피해 옮긴 곳. 그 셀이 아직 안 지어졌거나 그 출구를 모르면 null(원래 자리에 그린다)
   exitSpot(lon:number, lat:number):{ x:number; y:number } | null { const mk = lon + ',' + lat; if (this.spotMemo.has(mk)) return this.spotMemo.get(mk)!; const r = this.findSpot(lon, lat); this.spotMemo.set(mk, r); return r }
+  spotsChanged():void { this.spotMemo.clear(); this.spotGen++ }
+  // 기둥 자리(mercator): (lon, lat) 를 건물 벽에서 wallM 띄운 가장 가까운 곳(FIT_MOVE_M 안, 없으면 제자리). deck: 고가 상판 · 승강장 밑도 피한다(출구).
+  // 그 셀이 아직 안 지어졌으면 null(원래 자리에 그린다). wallM 은 부르는 쪽이 줌 단계로 끊어 넘긴다(기억 칸이 줌마다 늘지 않게)
+  spotAt(lon:number, lat:number, wallM:number, deck = false):{ x:number; y:number } | null {
+    const mk = lon + ',' + lat + ',' + wallM + (deck ? ',d' : ''); if (this.spotMemo.has(mk)) return this.spotMemo.get(mk)!;
+    const [x, y] = toM(lon, lat); let r:{ x:number; y:number } | null = null;
+    for (const c of this.cells.values()) { const b = c.box; if (x < b[0] || x >= b[2] || y < b[1] || y >= b[3]) continue; if (c.state !== 'ready') break;
+      // 건물은 후보마다 그 둘레 셀을 다 본다(셀 경계 너머 벽) · 고가는 deck 이면 이 셀에 건물이 없어도(bare) 본다 — 둘은 따로 막는다(리뷰 2026-12-13)
+      const probe = deck ? this.deck(x, y, FIT_MOVE_M + wallM) : null;
+      const blocked = (px:number, py:number, m:number) => this.buildingNear(px, py, m) || !!probe?.(px, py, m);
+      // 15 m 안에 기둥 폭만큼 빈 곳이 없을 때 제자리가 건물 속(여유 0)이면 여유를 줄여(¾ · ½ · 0.5 m) 다시 — 건물 속보다 벽에 붙는 게 낫다(홍대입구 출구).
+      // 건물 밖(벽에 가깝기만)이면 제자리 그대로(군자역 출구 — 줄여 옮기면 오히려 벽에 붙는다)
+      let q:XY = clearSpot(x, y, blocked, { wallM, maxMoveM: FIT_MOVE_M });
+      if (q[0] === x && q[1] === y && blocked(x, y, 0)) for (const w of [wallM * .75, wallM * .5, .5]) { q = clearSpot(x, y, blocked, { wallM: w, maxMoveM: FIT_MOVE_M }); if (q[0] !== x || q[1] !== y) break }
+      r = { x: q[0] * MU + O.x, y: q[1] * MU + O.y }; break }
+    this.spotMemo.set(mk, r); return r }
+  // (x, y)(로컬 m) 둘레 m 안에 건물이 있나 — 그 점과 여유가 닿는 준비된 셀을 다 본다(셀은 제 칸 둘레 5 m 건물까지만 안다). 안 지어진 셀은 모른다(없다고 본다)
+  buildingNear(x:number, y:number, m:number):boolean { for (const c of this.cells.values()) { if (c.state !== 'ready' || c.bare || !c.inBuilding) continue; const b = c.box;
+    if (x < b[0] - m || x >= b[2] + m || y < b[1] - m || y >= b[3] + m) continue; if (c.inBuilding(x, y, m)) return true } return false }
+  // 이 자리(mercator)가 건물 바닥 · 벽 m 안도, 고가 상판 · 승강장 밑도 아닌가 — 버스 정류장을 옆으로 비켜 세울 때 비킨 자리를 거른다
+  // (건물만 보면 찻길 위 고가 밑으로 비켜 상판에 가려졌다 — 강남역서초현대타워앞, 2026-12-13). 셀이 아직이면 undefined(모름)
+  freeAt(mx:number, my:number, m:number):boolean | undefined { const x = (mx - O.x) / MU, y = (my - O.y) / MU;
+    for (const c of this.cells.values()) { const b = c.box; if (x < b[0] || x >= b[2] || y < b[1] || y >= b[3]) continue; if (c.state !== 'ready') return undefined;
+      if (this.buildingNear(x, y, m)) return false; const deck = this.deck(x, y, m + 1); return !deck?.(x, y, m) }
+    return undefined }
   findSpot(lon:number, lat:number):{ x:number; y:number } | null { const [x, y] = toM(lon, lat);
     for (const c of this.cells.values()) { const b = c.box; if (x < b[0] || x >= b[2] || y < b[1] || y >= b[3]) continue; const q = c.state === 'ready' && c.exitSpots?.get(lon + ',' + lat); return q ? { x: q[0] * MU + O.x, y: q[1] * MU + O.y } : null }
     return null }

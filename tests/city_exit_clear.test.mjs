@@ -57,3 +57,55 @@ test('gather: ofm · bld 가 둘 다 다 와야 칸을 낸다(어느 차례로 �
   const cell = life.gather().get('14/1/2');
   assert.ok(cell && cell.building.length === 1 && cell.transportation.length === 1, '둘 다 오면 건물 · 길이 같이 든 칸');
 });
+
+// 국토부 건물(심시티)에서 출구 · 정류장 기둥은 줌별 기둥 크기만큼 벽에서 띄운다(2026-12-13) — 최대 15 m, 못 찾으면 건물 속일 때만 여유를 줄여 다시
+test('spotAt: 기둥 크기만큼 띄우고, 15 m 안에 없으면 건물 속일 때만 여유를 줄인다', async () => {
+  const { CityLife, MU, MERC_ORIGIN, FIT_MOVE_M } = await import('../web/city/life.mts');
+  const { toLL } = await import('../web/city/viaduct.mts');
+  assert.equal(FIT_MOVE_M, 15);
+  const inB = box(-20, -20, 20, 20);   // 40 × 40 m 건물
+  const life = new CityLife();
+  life.cells.set('c', { box: [-1e4, -1e4, 1e4, 1e4], state: 'ready', bare: false, inBuilding: inB });
+  const at = (x, y, wallM) => { const [lon, lat] = toLL(x, y), q = life.spotAt(lon, lat, wallM); return [(q.x - MERC_ORIGIN.x) / MU, (q.y - MERC_ORIGIN.y) / MU] };
+  const [x1, y1] = at(18, 0, 5);
+  assert.ok(x1 > 24.9 && x1 < 26.5 && Math.abs(y1) < .5, `동쪽 벽 너머 5 m (${x1.toFixed(1)}, ${y1.toFixed(1)})`);
+  const [x2] = at(-10, 0, 6.4);   // 서쪽 벽까지 10 m — 6.4 m 띄우면 16.4 m(15 m 넘음) → ¾(4.8 m) 로 14.8 m
+  assert.ok(!inB(x2, 0, 4.7) && x2 > -10 - FIT_MOVE_M - .5, `건물 속이면 여유를 줄여서라도 밖으로 (${x2.toFixed(1)})`);
+  const [x3, y3] = at(-5, 0, 6.4);   // 어느 벽이든 15 m 넘게 → 제자리
+  assert.ok(Math.abs(x3 + 5) < .5 && Math.abs(y3) < .5, '너무 깊으면 제자리');
+  const tight = (x, y, m) => m > 4 || inB(x, y, m);   // 여유 4 m 넘으면 어디든 막힘
+  life.cells.set('c', { box: [-1e4, -1e4, 1e4, 1e4], state: 'ready', bare: false, inBuilding: tight });
+  life.spotsChanged();
+  const [x4] = at(23, 0, 6.4);   // 건물 밖(벽에서 3 m) — 줄여 옮기지 않고 제자리
+  assert.ok(Math.abs(x4 - 23) < .5, `건물 밖이면 제자리 (${x4.toFixed(1)})`);
+  const [x5] = at(20.3, 0, 6.4);   // 벽 바깥 0.3 m — 건물 속이 아니니 줄인 여유(3.2 m)로 옮기지 않는다(리뷰 2026-12-13: 0.5 m 로 재면 건물 속으로 쳤다)
+  assert.ok(Math.abs(x5 - 20.3) < .05, `벽에 붙었어도 건물 밖이면 제자리 (${x5.toFixed(2)})`);
+});
+
+test('spotAt: 셀 경계 너머 옆 셀의 건물도 피하고, 건물 없는 셀(bare)도 deck 이면 고가 밑을 피한다', async () => {
+  const { CityLife, MU, MERC_ORIGIN } = await import('../web/city/life.mts');
+  const { toLL } = await import('../web/city/viaduct.mts');
+  const life = new CityLife();
+  const at = (x, y, wallM, deck = false) => { const [lon, lat] = toLL(x, y), q = life.spotAt(lon, lat, wallM, deck); return [(q.x - MERC_ORIGIN.x) / MU, (q.y - MERC_ORIGIN.y) / MU] };
+  // 서쪽 셀 건물(-20…-1) 속 → 동쪽으로 나가면 경계(0) 너머 동쪽 셀 건물(0…30) 속이다. 둘 다 보면 15 m 안에 빈 곳이 없어 제자리
+  const west = box(-20, -20, -1, 20), east = box(0, -20, 30, 20);
+  life.cells.set('w', { box: [-1e4, -1e4, 0, 1e4], state: 'ready', bare: false, inBuilding: west });
+  life.cells.set('e', { box: [0, -1e4, 1e4, 1e4], state: 'ready', bare: false, inBuilding: east });
+  const [x1, y1] = at(-3.3, 0, 1);
+  assert.ok(!east(x1, y1, 0), `옆 셀 건물 속으로 옮기지 않는다 (${x1.toFixed(1)}, ${y1.toFixed(1)})`);
+  // 건물이 없는 셀(bare)이어도 고가 상판(|y| < 5)은 피한다
+  life.cells.clear(); life.spotsChanged();
+  life.cells.set('b', { box: [-1e4, -1e4, 1e4, 1e4], state: 'ready', bare: true });
+  life.deck = () => (x, y, m) => Math.abs(y) < 5 + m;
+  const [, y2] = at(0, 0, 1, true);
+  assert.ok(Math.abs(y2) >= 6 - .01 && Math.abs(y2) < 7, `상판 밖으로 (${y2.toFixed(1)})`);
+  const [, y3] = at(0, 0, 1);
+  assert.equal(Math.round(y3 * 100), 0, 'deck 을 안 물으면 그대로');
+  // freeAt 도 옆 셀 건물을 본다(기둥 중심은 서쪽 셀, 반지름이 경계를 넘어 동쪽 벽에 닿음)
+  life.cells.clear(); life.spotsChanged(); life.deck = () => null;
+  life.cells.set('w', { box: [-1e4, -1e4, 0, 1e4], state: 'ready', bare: false, inBuilding: () => false });
+  life.cells.set('e', { box: [0, -1e4, 1e4, 1e4], state: 'ready', bare: false, inBuilding: box(1, -20, 30, 20) });
+  const [mx, my] = toLL(-.5, 0), q = life.spotAt(mx, my, 0);
+  assert.equal(life.freeAt(q.x, q.y, 2), false, '반지름 2 m 이면 경계 너머 1.5 m 벽에 닿는다');
+  assert.equal(life.freeAt(q.x, q.y, 1), true);
+});
