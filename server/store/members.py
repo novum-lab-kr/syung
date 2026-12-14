@@ -1,4 +1,4 @@
-"""회원 DB(Postgres · DB syung — 2026-12-10 SQLite 파일에서 옮김): 회원 · 로그인 제공자 연결 · 세션(기기 종류 · 마지막 사용) · 승차권 ·
+"""회원 DB(Postgres · DB syung — 2026-12-10 SQLite 파일에서 옮김): 회원 · 로그인 제공자 연결 · 세션(마지막 사용) · 승차권 ·
 날짜별 사용 횟수 · 위치 동의 기록 · 타고 가기 위치 공유. SQL 은 여기에만 둔다(옛 SQLite 읽기 · 쓰기는 members_sqlite.py).
 
 마이그레이션: 옛 SQLite 12번까지 다 돈 모양이 Postgres 의 첫 번호(12)다. 새 칸 · 새 표는 MIGRATIONS 끝에 번호를 하나 더해 붙인다
@@ -122,6 +122,9 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         CREATE INDEX ride_shares_user ON ride_shares(user_id, ended_at)
     """),
+    # 13(2026-12-14): 내 정보 「계정」 칸(로그인 기기 목록)을 뺐다 — 이미 적힌 기기 종류를 비운다. 칸은 남긴다(기본값 '' ·
+    # 옛 SQLite 옮기기 · 대조가 같은 칸을 쓴다). 칸을 지우려면 그 둘을 정리한 뒤 새 번호로.
+    (13, "UPDATE sessions SET device='' WHERE device<>''"),
 ]
 # 옮기기 · 되돌리기 · 대조가 다루는 표(외래 키 차례) — (이름, 칸 차례, 줄을 가리는 열쇠 칸 수: 앞에서부터)
 TABLES: list[tuple[str, tuple[str, ...], int]] = [
@@ -421,12 +424,12 @@ class MemberStore:
         return self._write(work)
 
     # ---- 세션 ----
-    def add_session(self, token_hash: str, user_id: int, now: int, expires_at: int, device: str = "", app: bool = False) -> None:
-        """app: 앱 로그인 세션(touch_session 이 끝나는 시각을 민다)."""
+    def add_session(self, token_hash: str, user_id: int, now: int, expires_at: int, app: bool = False) -> None:
+        """app: 앱 로그인 세션(touch_session 이 끝나는 시각을 민다). 기기 종류(device 칸)는 2026-12-14 부터 적지 않는다 — 기본값 ''."""
         def work(conn: Conn) -> None:
             conn.execute("DELETE FROM sessions WHERE expires_at<=%s", (now,))   # 끝난 것은 새로 만들 때 같이 치운다
-            conn.execute("INSERT INTO sessions (token_hash, user_id, created_at, expires_at, device, used_at, app) "
-                         "VALUES (%s, %s, %s, %s, %s, %s, %s)", (token_hash, user_id, now, expires_at, device, now, int(app)))
+            conn.execute("INSERT INTO sessions (token_hash, user_id, created_at, expires_at, used_at, app) "
+                         "VALUES (%s, %s, %s, %s, %s, %s)", (token_hash, user_id, now, expires_at, now, int(app)))
         self._write(work)
 
     def session_user(self, token_hash: str, now: int) -> tuple[int, int] | None:
@@ -443,21 +446,6 @@ class MemberStore:
 
     def delete_session(self, token_hash: str) -> None:
         self._write(lambda conn: conn.execute("DELETE FROM sessions WHERE token_hash=%s", (token_hash,)))
-
-    def sessions(self, user_id: int, now: int) -> list[dict[str, Any]]:
-        """그 회원의 살아 있는 세션(token_hash · device · created_at · used_at) — 최근에 쓴 차례."""
-        return self._all("SELECT token_hash, device, created_at, used_at FROM sessions WHERE user_id=%s AND expires_at>%s "
-                         "ORDER BY used_at DESC, created_at DESC", (user_id, now))
-
-    def delete_user_session(self, user_id: int, token_hash: str) -> bool:
-        """그 회원의 세션 하나를 지운다 → 지웠나(남의 세션 · 없는 세션이면 False)."""
-        return self._write(lambda conn: conn.execute("DELETE FROM sessions WHERE token_hash=%s AND user_id=%s",
-                                                     (token_hash, user_id)).rowcount > 0)
-
-    def delete_other_sessions(self, user_id: int, keep_hash: str) -> int:
-        """그 회원의 세션 중 keep_hash 아닌 것을 모두 지운다 → 지운 수."""
-        return self._write(lambda conn: conn.execute("DELETE FROM sessions WHERE user_id=%s AND token_hash<>%s",
-                                                     (user_id, keep_hash)).rowcount)
 
     # ---- 날짜별 사용 횟수(내 통계) ----
     def count_usage(self, user_id: int, now: int, kind: str, most: int) -> None:
@@ -557,10 +545,6 @@ class MemberStore:
     def member_since(self, user_id: int) -> int | None:
         row = self._read("SELECT created_at FROM users WHERE id=%s", (user_id,))
         return row["created_at"] if row else None
-
-    def identities(self, user_id: int) -> list[dict[str, Any]]:
-        """연결된 로그인 방법(provider · created_at). 제공자 회원번호(subject)는 꺼내지 않는다."""
-        return self._all("SELECT provider, created_at FROM identities WHERE user_id=%s ORDER BY created_at", (user_id,))
 
     # ---- 승차권(출발지 → 도착지 · 출발 시각 · 타는 날 · 고른 경로) ----
     def tickets(self, user_id: int) -> list[dict[str, Any]]:

@@ -1,13 +1,12 @@
-// 설정 서랍 '내 정보' 쪽(#menuAccount)의 속 — 프로필 큰 칸 · 프로필 수정(레이어 팝업 #profileSheet — 사진/캐릭터 고르기 + 닉네임을 한 화면에서) · 내 통계 · 계정(로그인한 기기 · 내려받기) · 로그아웃 · 탈퇴 확인.
+// 설정 서랍 '내 정보' 쪽(#menuAccount)의 속 — 프로필 큰 칸 · 프로필 수정(레이어 팝업 #profileSheet — 사진/캐릭터 고르기 + 닉네임을 한 화면에서) · 내 통계 · 로그아웃 · 탈퇴 확인.
 // 받기 · 바꾸기 · 알림(토스트)은 user/account.mts 그대로 — 이 파일은 그리기와 누름 전달만. 상태는 옛 DOM 이 들고 있던 그대로이고
 // account.mts 가 옛 DOM 을 고치던 자리에서 accountView.set(...) 으로 바꾼다. 바뀔 때마다 바로(같은 작업 안에서) 다시 그린다.
 // 표시(DOM 모양 · class · id · 문구 · aria)는 옛 index.html · 옛 innerHTML 과 같다(옛 코드가 한 덩어리로 넣던 글자는 템플릿 하나로 — 글자 노드가 갈리면 커닝이 달라진다).
-// 겉모양 부품은 components/(내 정보 틀 · 기기 목록 · 프로필 줄 · 프로필 수정 · 통계 · 레이어 팝업 · 로그인 팝업) — 여기는 상태를 값으로 풀어 넘긴다. 토스트는 그대로.
+// 겉모양 부품은 components/(내 정보 틀 · 프로필 줄 · 프로필 수정 · 통계 · 레이어 팝업 · 로그인 팝업) — 여기는 상태를 값으로 풀어 넘긴다. 토스트는 그대로.
 import { render } from 'preact';
 import { tr } from '../i18n/index.mts';
 import type { ComponentChildren } from 'preact';
-import { AccountPage as AccountPageView, DeviceList } from '../components/account_page.tsx';
-import type { Session } from '../components/account_page.tsx';
+import { AccountPage as AccountPageView } from '../components/account_page.tsx';
 import { LayerSheet } from '../components/layer_sheet.tsx';
 import { LoginSheetBody, SocialButtons } from '../components/login_sheet.tsx';
 import { ProfileCard } from '../components/profile_card.tsx';
@@ -17,7 +16,7 @@ import type { Stats } from '../components/stats_panel.tsx';
 
 export interface Avatar { type:string; url?:string; id?:string }
 export interface Me { name:string; provider:string; avatar?:Avatar | null; developer?:boolean }   // developer: 개발자 회원만 true(서버 SYUNG_DEVELOPER_IDS — 아니면 칸이 없다)
-export type { Session, Stats };
+export type { Stats };
 
 const PHOTO_URL = /^\/api\/me\/avatar\/[\w-]{32}\.(?:webp|jpg)$/;   // 서버가 주는 내 사진 주소 모양(그 밖은 그리지 않는다)
 export const NAME_MAX = 12;
@@ -44,19 +43,18 @@ export const currentChoice = (avatar:Avatar | null | undefined) => {
 export interface Draft { kind:'keep' | 'photo' | 'character'; id?:string; preview?:string }
 interface Handlers {
   edit():void; cancel():void; save():void; pickPhoto():void; photoFile(file:File | undefined):void; pickCharacter(id:string):void;
-  logoutDevice(id:string):void; logoutOthers():void; exportData():void; logout():void; deleteAsk():void; deleteNo():void; deleteYes():void;
+  logout():void; deleteAsk():void; deleteNo():void; deleteYes():void;
 }
 interface View {
   me:Me | null; marked:boolean;   // marked: 고르기 칸의 눌림을 한 번이라도 그렸나(옛 markChoice — 처음엔 aria-pressed 없음)
   draft:Draft; converting:boolean;   // converting: 고른 사진을 줄이는 중(그동안 저장 막음)
   facesLoaded:boolean; saving:boolean; nameValue:string;   // facesLoaded: 수정을 처음 열 때 캐릭터 얼굴을 받기 시작(그 뒤 그대로)
   statsShown:boolean; stats:Stats | null; statsTurn:number;   // turn: 받을 때마다 늘려 칸을 새로 만든다(옛 innerHTML 바꾸기)
-  safeShown:boolean; sessions:Session[] | null; safeTurn:number; outBusy:string[];
   confirmOpen:boolean; deleting:boolean;   // deleting: 탈퇴를 보내는 중(그동안 확인 모달을 못 닫고 단추를 막는다)
 }
 let view:View = {
   me: null, marked: false, draft: { kind: 'keep' }, converting: false, facesLoaded: false, saving: false, nameValue: '',
-  statsShown: false, stats: null, statsTurn: 0, safeShown: false, sessions: null, safeTurn: 0, outBusy: [], confirmOpen: false, deleting: false,
+  statsShown: false, stats: null, statsTurn: 0, confirmOpen: false, deleting: false,
 };
 let handlers:Handlers | null = null;
 const call = <K extends keyof Handlers>(key:K) => (...args:Parameters<Handlers[K]>) => (handlers?.[key] as (...a:Parameters<Handlers[K]>) => void)?.(...args);
@@ -85,7 +83,6 @@ function ProfileForm() {
 
 function AccountPage():ComponentChildren {
   return <AccountPageView profile={<Profile />} statsShown={view.statsShown} stats={view.stats && <StatsPanel key={view.statsTurn} stats={view.stats} />}
-    safeShown={view.safeShown} safe={view.sessions && <DeviceList key={view.safeTurn} sessions={view.sessions} busy={view.outBusy} onLogoutDevice={id => call('logoutDevice')(id)} onLogoutOthers={call('logoutOthers')} onExport={call('exportData')} />}
     confirmOpen={view.confirmOpen} deleting={view.deleting} onLogout={call('logout')} onDeleteAsk={call('deleteAsk')} onDeleteNo={call('deleteNo')} onDeleteYes={call('deleteYes')} />;
 }
 

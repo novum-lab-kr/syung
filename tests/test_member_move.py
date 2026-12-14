@@ -18,7 +18,7 @@ from server.errors import MemberDbError
 from server.jobs import member_move
 from server.store import members as members_store
 from server.store import members_sqlite
-from server.store.members import TABLES, MemberStore
+from server.store.members import MIGRATIONS, TABLES, MemberStore
 
 import pg_helper
 
@@ -72,7 +72,7 @@ class MemberMoveTest(unittest.TestCase):
         path = old_file(self.folder)
         before = path.read_bytes()
         store = MemberStore(self.url, path)
-        self.assertEqual(store.schema_version(), 12)
+        self.assertEqual(store.schema_version(), MIGRATIONS[-1][0], "12번 모양으로 옮기고 그 뒤 번호까지 돈 채")
         self.assertEqual(store.moved, counts(ROWS))
         self.assertEqual(self.pg_rows(), {name: sorted(rows, key=repr) for name, rows in ROWS.items()}, "칸 하나까지 같다")
         self.assertEqual(path.read_bytes(), before, "옛 파일은 읽기만 한다")
@@ -116,7 +116,7 @@ class MemberMoveTest(unittest.TestCase):
         self.assertIn("tickets", str(failed.exception))
         self.assertFalse(self.has_tables(), "표 만들기까지 되돌린다(회원 기능 503 · 다음 시작 때 다시 옮긴다)")
         store = MemberStore(self.url, path)
-        self.assertEqual(store.schema_version(), 12)
+        self.assertEqual(store.schema_version(), MIGRATIONS[-1][0])
         self.assertEqual(store.moved, counts(ROWS))
 
     def test_other_sqlite_versions_are_not_moved(self):

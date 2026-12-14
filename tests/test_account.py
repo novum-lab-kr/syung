@@ -1,4 +1,5 @@
-"""내 정보 계정 칸 · 내 통계(2026-10-27 계획서 D1~D4): 로그인 기기 · 기기 로그아웃 · 내 데이터 내려받기 · 날짜별 사용 횟수.
+"""내 정보 내 통계(2026-10-27 계획서 D1~D4): 날짜별 사용 횟수 · 위치 동의 기록. 계정 칸(로그인 기기 · 기기 로그아웃 ·
+내 데이터 내려받기)은 2026-12-14 사용자 결정으로 뺐다 — 주소가 없고 기기 종류도 남기지 않는지 본다.
 임시 SQLite 파일 + 가짜 제공자로 HTTP 서버를 끝까지 돌려 본다(바깥 API 를 부르지 않는다)."""
 
 import http.client
@@ -14,7 +15,7 @@ from types import SimpleNamespace
 from server.config import MemberConfig
 from server.jobs.member_backup import backup_all
 from server.routes.http import Server, make_handler
-from server.services.account import USAGE_MOST, app_device, device_label, device_of
+from server.services.account import USAGE_MOST
 from server.services.admin import AdminService
 from server.services.location_consent import KEEP_ROWS, SOURCES
 from server.services.members import TOUCH_EVERY, MemberService
@@ -27,31 +28,6 @@ WEB_SOURCE = SOURCES[0]   # 웹이 보내는 source 값 — 글자로 적으면 
 IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
           "Version/18.1 Mobile/15E148 Safari/604.1")
 WINDOWS = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
-ANDROID_KAKAO = ("Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 "
-                 "Mobile Safari/537.36 KAKAOTALK 10.8.0")
-
-
-class DeviceTest(unittest.TestCase):
-    def test_only_os_and_browser_words_are_kept(self):
-        cases = {IPHONE: "iphone/safari", WINDOWS: "windows/chrome", ANDROID_KAKAO: "android/kakaotalk",
-                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15": "mac/safari",
-                 "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0": "windows/edge",
-                 "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) CriOS/130.0 Mobile/15E148 Safari/604.1": "iphone/chrome",
-                 "Mozilla/5.0 (Linux; Android 14) SamsungBrowser/26.0 Chrome/122.0 Mobile Safari/537.36": "android/samsung",
-                 "curl/8.0": "", "": "", None: ""}
-        for agent, device in cases.items():
-            self.assertEqual(device_of(agent), device, agent)
-        self.assertEqual(device_label("iphone/safari"), "아이폰 · 사파리")
-        self.assertEqual(device_label("android/"), "안드로이드")
-        self.assertEqual(device_label(""), "알 수 없는 기기")
-        self.assertEqual(device_label("이상한/값"), "알 수 없는 기기")
-
-    def test_app_login_keeps_the_os_and_marks_the_app(self):
-        self.assertEqual(app_device(IPHONE), "iphone/app")
-        self.assertEqual(app_device(ANDROID_KAKAO), "android/app")
-        self.assertEqual(app_device(None), "/app")
-        self.assertEqual(device_label("iphone/app"), "아이폰 · 슝 앱")
-        self.assertEqual(device_label("/app"), "슝 앱")
 
 
 class AccountHttpTest(unittest.TestCase):
@@ -103,56 +79,20 @@ class AccountHttpTest(unittest.TestCase):
         with pg_helper.connect(self.url) as conn:
             return conn.execute(sql, args).fetchall()
 
-    def test_device_list_shows_kind_and_keeps_no_raw_agent(self):
+    def test_no_device_kind_is_kept_and_account_paths_are_gone(self):
         phone = self.login(agent=IPHONE)
-        self.now += 600
         pc = self.login(agent=WINDOWS)
-        listed = self.request("GET", "/api/me/sessions", cookie=pc).json["sessions"]
-        self.assertEqual([(item["device"], item["current"]) for item in listed], [("윈도우 · 크롬", True), ("아이폰 · 사파리", False)])
-        self.assertEqual(listed[1]["createdAt"], NOW)
-        self.assertRegex(listed[0]["id"], r"^[0-9a-f]{16}$")
+        self.assertEqual(self.rows("SELECT device FROM sessions"), [("",), ("",)], "기기 종류(운영체제 · 브라우저)를 남기지 않는다")
         dump = json.dumps(self.rows("SELECT * FROM sessions"), ensure_ascii=False)
-        self.assertNotIn("Mozilla", dump, "브라우저 정보 원문은 저장하지 않는다")
-        self.assertNotIn("18_1", dump, "버전도 저장하지 않는다")
-        hashes = {row[0] for row in self.rows("SELECT token_hash FROM sessions")}
-        self.assertFalse(any(item["id"] in value for item in listed for value in hashes), "세션 번호는 DB 열쇠가 아니다")
-        self.assertEqual(self.request("GET", "/api/me/sessions", cookie=phone).json["sessions"][0]["device"], "아이폰 · 사파리",
-                         "지금 기기가 먼저")
-        self.assertEqual(self.request("GET", "/api/me/sessions").status, 401)
-        listed = self.request("GET", "/api/me/sessions", cookie=pc, lang="ja-JP").json["sessions"]
-        self.assertEqual([item["device"] for item in listed], ["Windows · Chrome", "iPhone · Safari"], "기기 이름은 Accept-Language 언어로")
-
-    def test_cannot_log_out_someone_elses_device(self):
-        mine = self.login("42", "민지")
-        theirs = self.login("77", "준호", agent=WINDOWS)
-        their_id = self.request("GET", "/api/me/sessions", cookie=theirs).json["sessions"][0]["id"]
-        self.assertEqual(self.request("DELETE", f"/api/me/sessions/{their_id}", cookie=mine).status, 404)
-        self.assertEqual(self.request("GET", "/api/me", cookie=theirs).status, 200, "남의 세션은 그대로")
-        self.assertEqual(self.request("DELETE", "/api/me/sessions/zz", cookie=mine).status, 404)
-        self.assertEqual(self.request("DELETE", f"/api/me/sessions/{their_id}", cookie=mine, csrf=False).status, 403)
-        self.assertEqual(self.request("DELETE", "/api/me/sessions?others=1", cookie=mine).json, {"removed": 0},
-                         "다른 기기 모두에 남의 세션은 들지 않는다")
-        self.assertEqual(self.request("GET", "/api/me", cookie=theirs).status, 200)
-
-    def test_log_out_one_device_and_all_others(self):
-        first = self.login(agent=IPHONE)
-        second = self.login(agent=WINDOWS)
-        third = self.login(agent=ANDROID_KAKAO)
-        listed = self.request("GET", "/api/me/sessions", cookie=third).json["sessions"]
-        iphone = next(item["id"] for item in listed if item["device"] == "아이폰 · 사파리")
-        done = self.request("DELETE", f"/api/me/sessions/{iphone}", cookie=third)
-        self.assertEqual((done.status, done.cookies), (204, []), "다른 기기를 끊으면 내 쿠키는 그대로")
-        self.assertEqual(self.request("GET", "/api/me", cookie=first).status, 401)
-        self.assertEqual(self.request("DELETE", "/api/me/sessions", cookie=third).status, 400, "others=1 이 있어야 한다")
-        self.assertEqual(self.request("DELETE", "/api/me/sessions?others=1", cookie=third).json, {"removed": 1})
-        self.assertEqual(self.request("GET", "/api/me", cookie=second).status, 401)
-        self.assertEqual(self.request("GET", "/api/me", cookie=third).status, 200, "지금 기기는 빠진다")
-        mine = self.request("GET", "/api/me/sessions", cookie=third).json["sessions"]
-        self.assertEqual(len(mine), 1)
-        gone = self.request("DELETE", f"/api/me/sessions/{mine[0]['id']}", cookie=third)
-        self.assertEqual(gone.status, 204)
-        self.assertTrue(gone.cookies[0].startswith("syung_session=; Max-Age=0"), "지금 기기를 끊으면 쿠키도 지운다")
-        self.assertEqual(self.request("GET", "/api/me", cookie=third).status, 401)
+        self.assertNotIn("Mozilla", dump, "브라우저 정보 원문도 저장하지 않는다")
+        # 옛 앱이 부르면 404(401 이 아니라 로그아웃되지 않는다) — 로그인한 채여도 · 아니어도
+        for method, path in (("GET", "/api/me/sessions"), ("DELETE", "/api/me/sessions?others=1"),
+                             ("DELETE", "/api/me/sessions/0123456789abcdef"), ("GET", "/api/me/export")):
+            for cookie in (phone, None):
+                with self.subTest(method=method, path=path, signed_in=bool(cookie)):
+                    self.assertEqual(self.request(method, path, cookie=cookie).status, 404)
+        self.assertEqual(self.request("GET", "/api/me", cookie=phone).status, 200, "로그인은 그대로")
+        self.assertEqual(self.request("GET", "/api/me", cookie=pc).status, 200)
 
     def test_last_use_is_written_only_now_and_then(self):
         session = self.login()
@@ -162,7 +102,6 @@ class AccountHttpTest(unittest.TestCase):
         self.now += 1
         self.request("GET", "/api/me", cookie=session)
         self.assertEqual(self.rows("SELECT used_at FROM sessions"), [(NOW + TOUCH_EVERY,)])
-        self.assertEqual(self.request("GET", "/api/me/sessions", cookie=session).json["sessions"][0]["lastUsedAt"], NOW + TOUCH_EVERY)
 
     def test_usage_counts_and_stats(self):
         session = self.login()
@@ -195,25 +134,7 @@ class AccountHttpTest(unittest.TestCase):
             self.members.store.count_usage(user_id, NOW, "route", USAGE_MOST)
         self.assertEqual(self.rows("SELECT count FROM usage_daily"), [(USAGE_MOST,)])
 
-    def test_export_has_only_my_data(self):
-        mine = self.login("42", "민지")
-        theirs = self.login("77", "준호비밀", agent=WINDOWS)
-        self.request("POST", "/api/me/tickets", cookie=mine, body=TICKET | {"name": "내 출근"})
-        self.request("POST", "/api/me/tickets", cookie=theirs, body=TICKET | {"name": "남의 퇴근"})
-        self.request("POST", "/api/me/usage", cookie=mine, body={"kind": "route"})
-        self.request("POST", "/api/me/usage", cookie=theirs, body={"kind": "ticket"})
-        data = self.request("GET", "/api/me/export", cookie=mine).json
-        self.assertEqual(data["member"]["name"], "민지")
-        self.assertEqual(data["logins"], [{"provider": "kakao", "linkedAt": NOW}])
-        self.assertEqual([ticket["name"] for ticket in data["tickets"]], ["내 출근"])
-        self.assertEqual(data["usage"], [{"day": "2027-01-15", "kind": "route", "count": 1}])
-        self.assertEqual(data["devices"], [{"device": "아이폰 · 사파리", "createdAt": NOW, "lastUsedAt": NOW, "current": True}])
-        text = json.dumps(data, ensure_ascii=False)
-        for secret in ("준호비밀", "남의 퇴근", "윈도우", "42\"", *(row[0] for row in self.rows("SELECT token_hash FROM sessions"))):
-            self.assertNotIn(secret, text)
-        self.assertEqual(self.request("GET", "/api/me/export").status, 401)
-
-    def test_every_way_of_leaving_removes_devices_and_usage(self):
+    def test_every_way_of_leaving_removes_sessions_and_usage(self):
         self.members.config.kakao_admin_key = ADMIN_KEY
         admin = AdminService(self.members.store, clock=lambda: self.now, started_at=NOW)
         ids = {}

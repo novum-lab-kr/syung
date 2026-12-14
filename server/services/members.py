@@ -13,11 +13,12 @@
 - 앱 로그인(2026-10-30 · 앱은 쿠키 세션을 못 쓴다): 앱이 시스템 브라우저로 start(app=1 · PKCE code_challenge)를 열고 →
   제공자 → 같은 콜백(제공자 콘솔에 등록한 리다이렉트 URI 그대로)이 세션 대신 일회용 코드를 만들어 딥링크로 앱에 돌려준다(finish_app) →
   앱이 코드 + code_verifier 를 세션 토큰으로 바꾼다(redeem_app_code — RFC 7636 S256 · 한 번만). 토큰은 웹 세션과 같은 sessions 줄이라
-  로그인 기기 목록 · 기기별 로그아웃 · 탈퇴가 그대로 돈다(기기 수 제한 없음 — 웹과 같다). 일회용 코드는 메모리에만 APP_CODE_AGE 초
+  로그아웃 · 탈퇴가 그대로 돈다(기기 수 제한 없음 — 웹과 같다). 일회용 코드는 메모리에만 APP_CODE_AGE 초
   (서버가 다시 뜨면 다시 로그인). 앱 세션만 쓸 때마다 SESSION_AGE 연장(사용자 결정 2026-10-30): 마지막 사용 시각을 고쳐 쓸 때
   (TOUCH_EVERY 간격) 끝나는 시각을 그때 + SESSION_AGE 로 민다 — SESSION_AGE 동안 안 쓰면 끝난다. 웹 세션은 만든 때부터 고정 그대로.
-- 계정 · 내 통계(2026-10-27 계획서 D1~D4 — 모양은 services/account.py): 로그인 기기 목록 · 하나 / 다른 기기 모두 로그아웃,
-  내 데이터 내려받기(JSON), 날짜별 사용 횟수. 세션의 마지막 사용 시각은 TOUCH_EVERY 초가 지났을 때만 고쳐 쓴다(쓰기를 줄인다).
+- 내 통계(2026-10-27 계획서 D1~D4 — 모양은 services/account.py): 날짜별 사용 횟수. 세션의 마지막 사용 시각은 TOUCH_EVERY 초가
+  지났을 때만 고쳐 쓴다(쓰기를 줄인다). 로그인 기기 목록 · 기기별 로그아웃 · 내 데이터 내려받기는 2026-12-14 사용자 결정으로 뺐다 —
+  로그인할 때 기기 종류(User-Agent)도 더 남기지 않는다.
 - 앱 기본 Apple 로그인(2026-11-30 · iPhone Sign in with Apple 창): 앱이 받은 identityToken + 원래 nonce 를 보내면
   서명 · 발급자 · 받는 앱 · 만료 · nonce 를 보고(services/apple_token.py) 같은 앱 세션을 바로 준다(finish_apple_native).
   회원은 웹 Apple 과 같은 (apple, sub) — 같은 sub 면 같은 회원. 같은 nonce 는 토큰이 살아 있는 동안 한 번만(메모리).
@@ -39,8 +40,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, cast
 
 from server.config import MemberConfig, avatar_dir
 from server.services.apple_token import CLOCK_SKEW, AppleTokenVerifier, TokenRejected, nonce_hash
-from server.services.account import (SESSION_ID, USAGE_KINDS, USAGE_MOST, app_device, device_of, session_id,
-                                     session_view, stats_view, today_kst)
+from server.services.account import USAGE_KINDS, USAGE_MOST, stats_view, today_kst
 from server.services.fare import month_view
 from server.services.journey_limits import MAX_ALTERNATIVES
 from server.services.location_consent import KEEP_ROWS, clean_location_consent
@@ -128,7 +128,6 @@ class AppCode(NamedTuple):
     expires: int
     user_id: int
     created: bool   # 처음 가입했나(웹의 #login=new 와 같은 뜻)
-    device: str
     challenge: str
 
 
@@ -378,15 +377,13 @@ class MemberService:
             self._tries[address] = recent + [now]
             return True
 
-    def finish(self, provider: str, query: dict[str, list[str]], expected_state: str | None, address: str,
-               user_agent: str | None = None) -> tuple[str, bool]:
-        """콜백 쿼리(code · state · error) → (새 세션 토큰(쿠키 값), 처음 가입했나). 실패는 LoginError.
-        user_agent: 기기 종류만 뽑아 세션에 남긴다(원문은 저장하지 않는다)."""
+    def finish(self, provider: str, query: dict[str, list[str]], expected_state: str | None, address: str) -> tuple[str, bool]:
+        """콜백 쿼리(code · state · error) → (새 세션 토큰(쿠키 값), 처음 가입했나). 실패는 LoginError."""
         user_id, created, now = self._identify(provider, query, expected_state, address)
-        return self._new_session(user_id, now, device_of(user_agent)), created
+        return self._new_session(user_id, now), created
 
     def finish_app(self, provider: str, query: dict[str, list[str]], expected_state: str | None, address: str,
-                   user_agent: str | None, challenge: str) -> str:
+                   challenge: str) -> str:
         """앱 로그인 콜백 → 일회용 코드(딥링크로 앱에 건넨다). 세션은 앱이 코드를 바꿀 때 연다. 실패는 LoginError(finish 와 같은 code).
         challenge: start 때 앱이 보낸 PKCE S256 code_challenge(서버 메모리 기록 또는 state 쿠키에서)."""
         user_id, created, now = self._identify(provider, query, expected_state, address)
@@ -394,7 +391,7 @@ class MemberService:
         with self._lock:
             for old in [key for key, held in self._app_codes.items() if held.expires <= now]:
                 del self._app_codes[old]
-            self._app_codes[token_hash(code)] = AppCode(now + APP_CODE_AGE, user_id, created, app_device(user_agent), challenge)
+            self._app_codes[token_hash(code)] = AppCode(now + APP_CODE_AGE, user_id, created, challenge)
         return code
 
     def redeem_app_code(self, code: str, verifier: str) -> tuple[str, int, bool, int]:
@@ -411,11 +408,10 @@ class MemberService:
             raise LoginError("code")
         if self.store.user(held.user_id) is None:   # 코드를 받고 바꾸기 전에 탈퇴했다
             raise LoginError("code")
-        token = self._new_session(held.user_id, now, held.device, app=True)
+        token = self._new_session(held.user_id, now, app=True)
         return token, now + SESSION_AGE, held.created, held.user_id
 
-    def finish_apple_native(self, identity_token: str, nonce: str, full_name: object, address: str,
-                            user_agent: str | None) -> tuple[str, int, bool, int]:
+    def finish_apple_native(self, identity_token: str, nonce: str, full_name: object, address: str) -> tuple[str, int, bool, int]:
         """앱 기본 Apple 로그인 → (세션 토큰, 끝나는 시각, 처음 가입했나, 회원 번호) — redeem_app_code 와 같은 앱 세션.
         실패는 LoginError: unknown(꺼짐) · limit(시도 한도) · token(토큰 · nonce 가 맞지 않음) · provider(Apple 열쇠를 못 받음)."""
         if self.apple_native is None:
@@ -440,7 +436,7 @@ class MemberService:
             self._apple_nonces[used] = float(claims["exp"]) + CLOCK_SKEW
         now = int(moment)
         user_id, created = self.store.find_or_create_user("apple", claims["sub"], apple_name(full_name), now)
-        token = self._new_session(user_id, now, app_device(user_agent), app=True)
+        token = self._new_session(user_id, now, app=True)
         return token, now + SESSION_AGE, created, user_id
 
     def _identify(self, provider: str, query: dict[str, list[str]], expected_state: str | None, address: str) -> tuple[int, bool, int]:
@@ -465,9 +461,9 @@ class MemberService:
         user_id, created = self.store.find_or_create_user(provider, subject, name, now)
         return user_id, created, now
 
-    def _new_session(self, user_id: int, now: int, device: str = "", *, app: bool = False) -> str:
+    def _new_session(self, user_id: int, now: int, *, app: bool = False) -> str:
         token = secrets.token_urlsafe(32)
-        self.store.add_session(token_hash(token), user_id, now, now + SESSION_AGE, device, app)
+        self.store.add_session(token_hash(token), user_id, now, now + SESSION_AGE, app)
         return token
 
     # ---- 세션으로 ----
@@ -587,26 +583,6 @@ class MemberService:
         if removed:
             self._forget_file(photo_name(removed["avatar"]))
 
-    # ---- 계정: 로그인 기기 ----
-    def sessions(self, user_id: int, token: str | None) -> list[dict[str, Any]]:
-        """내 로그인 기기들(지금 기기 먼저, 그다음 최근에 쓴 차례). 지금 기기는 current: true."""
-        current = token_hash(token) if token else None
-        views = [session_view(row, current) for row in self.store.sessions(user_id, int(self._clock()))]
-        return sorted(views, key=lambda view: not view["current"])   # 안정 정렬 — 나머지는 최근 차례 그대로
-
-    def logout_session(self, user_id: int, public_id: str) -> str | None:
-        """내 세션 하나를 지운다 → 지운 세션의 해시(지금 기기인지 부르는 쪽이 본다) · 내 세션이 아니면 None."""
-        if not SESSION_ID.fullmatch(public_id or ""):
-            return None
-        for row in self.store.sessions(user_id, int(self._clock())):
-            if session_id(row["token_hash"]) == public_id and self.store.delete_user_session(user_id, row["token_hash"]):
-                return row["token_hash"]
-        return None
-
-    def logout_others(self, user_id: int, token: str) -> int:
-        """지금 기기만 남기고 내 다른 세션을 모두 지운다 → 지운 수."""
-        return self.store.delete_other_sessions(user_id, token_hash(token))
-
     # ---- 내 통계 · 사용 횟수 ----
     def count_usage(self, user_id: int, body: object) -> None:
         """본문 {kind}(open · route · ticket) → 오늘 그 종류 +1. 틀리면 ValueError."""
@@ -638,23 +614,6 @@ class MemberService:
     def prune_usage(self) -> int:
         """보관 기간(1년)이 지난 날짜별 사용 횟수를 지운다 → 지운 줄 수(하루 백업이 매일 부른다)."""
         return self.store.prune_usage(int(self._clock()))
-
-    def export(self, user_id: int, token: str | None) -> dict[str, Any] | None:
-        """내 데이터 한 묶음(회원 정보 · 로그인 방법 · 로그인 기기 · 승차권 · 날짜별 사용 횟수). 남의 것은 없다 — 모두 user_id 로만 읽는다.
-        제공자 회원번호 · 세션 토큰(해시) · 사진 파일은 넣지 않는다(사진은 화면에서 따로 본다)."""
-        me = self.me(user_id)
-        joined = self.store.member_since(user_id)
-        if me is None or joined is None:
-            return None
-        avatar = me["avatar"]
-        return {"service": "슝", "exportedAt": int(self._clock()),
-                "member": {"id": me["id"], "name": me["name"], "joinedAt": joined,
-                           "avatar": None if avatar is None else {"type": avatar["type"], **({"id": avatar["id"]} if avatar["type"] == "character" else {})}},
-                "logins": [{"provider": row["provider"], "linkedAt": row["created_at"]} for row in self.store.identities(user_id)],
-                "devices": [{key: view[key] for key in ("device", "createdAt", "lastUsedAt", "current")}
-                            for view in self.sessions(user_id, token)],
-                "tickets": self.tickets(user_id),
-                "usage": self._usage_rows(user_id)}
 
     # ---- 카카오 연결 해제 웹훅 ----
     def check_kakao_webhook(self, authorization: str | None) -> None:

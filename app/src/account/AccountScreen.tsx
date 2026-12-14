@@ -1,17 +1,16 @@
-// 내 정보(웹 서랍 안 내 정보 — web/user/account_view.tsx AccountPage 와 같은 칸 · 값): 프로필 줄 · 내 통계 · 계정(로그인 기기) · 약관 및 정책 묶음 · 로그아웃 · 탈퇴하기 묶음(탈퇴 확인은 가운데 팝업).
+// 내 정보(웹 서랍 안 내 정보 — web/user/account_view.tsx AccountPage 와 같은 칸 · 값): 프로필 줄 · 내 통계 · 약관 및 정책 묶음 · 로그아웃 · 탈퇴하기 묶음(탈퇴 확인은 가운데 팝업).
 // 로그인이 안 됐으면 웹 #loginSheet 모양의 시트(열 때 서랍은 닫고, 로그인하면 웹처럼 지도 첫 화면으로 돌아간다). 승차권은 웹처럼 메뉴 첫 단계에만 있다.
-// 내 데이터 내려받기는 후속으로 미루고 그 자리에 웹 안내 한 줄만 둔다.
 import { router } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { legalUrl } from '../i18n/legal';
 import { t, type TextKey } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
-import { call, isRecord, sessionOf, statsOf, type Session, type Stats } from './api';
+import { call, statsOf, type Stats } from './api';
 import { ExternalIcon } from '../components/Icons';
-import { ChevronRight, PencilIcon } from './icons';
+import { PencilIcon } from './icons';
 import { form } from './literals';
 import { LoginPanel } from './LoginPanel';
 import { closeMenu } from './menuLink';
@@ -27,7 +26,6 @@ const fareReason = (key: string) => { const known = FARE_REASONS[key]; return kn
 // 약관 줄(앱 안 브라우저로 연다) — 웹 account_page.tsx LEGAL 과 같은 차례 · 문구
 const LEGAL = [['/privacy.html', 'legal.privacy'], ['/terms.html', 'legal.terms'], ['/location-terms.html', 'legal.locationTerms']] as const;
 const won = (count: number) => t('unit.won', { n: count.toLocaleString('ko-KR') });
-const monthDay = (seconds: number) => { const date = new Date(seconds * 1000); return t('date.monthDay', { m: date.getMonth() + 1, d: date.getDate() }); };
 
 const useStyles = makeStyles(theme => {
   const note = { ...body(theme, tokens.text[11], tokens.weight.regular, theme.color.muted), lineHeight: tokens.text[11] * 1.45 };
@@ -60,26 +58,18 @@ const useStyles = makeStyles(theme => {
     fareCount: body(theme, tokens.text[11], tokens.weight.regular, theme.color.muted),
     fareValue: body(theme, tokens.text[13], tokens.weight.bold),
     skip: { ...body(theme, tokens.text[12], tokens.weight.bold, theme.color.secondary), marginTop: tokens.space[2], marginHorizontal: 2 },
-    sub: { ...body(theme, tokens.text[13], tokens.weight.bold), marginBottom: tokens.space[2] },
-    devices: { gap: 6 },
-    device: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[2], paddingVertical: 10, paddingHorizontal: tokens.space[3], borderRadius: tokens.radius[14], backgroundColor: theme.color.paper },
-    deviceNameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-    deviceName: body(theme, tokens.text[14], tokens.weight.bold),
-    thisDevice: { ...body(theme, tokens.text[11], tokens.weight.bold), marginLeft: 6, paddingVertical: 1, paddingHorizontal: 7, borderRadius: tokens.radius.pill, overflow: 'hidden', backgroundColor: theme.color.selected },
-    deviceWhen: body(theme, tokens.text['11.5'], tokens.weight.regular, theme.color.muted),
-    deviceOut: { alignItems: 'center', justifyContent: 'center', minHeight: 36, paddingHorizontal: tokens.space[3], borderRadius: tokens.radius[10], backgroundColor: theme.color.control },
-    deviceOutText: body(theme, tokens.text[12], tokens.weight.bold),
-    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], marginTop: 10 },
-    action: { ...plainButton, flexGrow: 1, flexBasis: 140, minHeight: 42, borderRadius: tokens.radius[12] },
-    actionText: body(theme, tokens.text[13], tokens.weight.bold),
-    // 맨 아래 목록 줄 묶음(웹 .account-group): 묶음 사이 14 · 제목 아래 8 · 줄 높이 48 · 글자 15 · 모서리 14 · 줄 사이 1px 선 · 묶음 안쪽 여백 없음
-    groupTitle: { ...body(theme, tokens.text[12], tokens.weight.bold, theme.color.muted), lineHeight: tokens.text[12] * 1.3, marginHorizontal: 6, marginBottom: tokens.space[2] },
-    group: { marginBottom: 14, borderRadius: tokens.radius[14], overflow: 'hidden', backgroundColor: theme.color.control },
-    row: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[3], minHeight: 48, paddingHorizontal: 10 },
-    rowLine: { borderTopWidth: 1, borderTopColor: theme.color.rule },
+    // 맨 아래(웹 account_page.tsx 와 같은 모양): 소제목 · 약관 맨 줄 셋(배경 없음 · 높이 48 · 글자 15 · 줄 사이 1px 선)
+    // → 첫 메뉴 목록 위 선(.menu-nav · Menu.tsx section)과 같은 가로선 뒤 로그아웃 한 줄 → 24 띄우고 가운데 작은 밑줄 글 탈퇴하기(누르는 자리 44)
+    groupTitle: { ...body(theme, tokens.text[12], tokens.weight.bold, theme.color.muted), lineHeight: tokens.text[12] * 1.3, marginHorizontal: 10, marginVertical: tokens.space[1] },
+    // 누를 때 바탕은 앱 메뉴 첫 목록 줄(Menu.tsx item)처럼 모서리 12 · 줄 사이 선은 글자 폭 안쪽(좌우 10)
+    row: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[3], minHeight: 48, paddingHorizontal: 10, borderRadius: tokens.radius[12] },
+    rowLine: { height: 1, marginHorizontal: 10, backgroundColor: theme.color.rule },
     rowPressed: { backgroundColor: theme.color.selected },
     rowName: { ...body(theme, tokens.text[15], tokens.weight.semibold), flex: 1, minWidth: 0 },
-    rowQuiet: { color: theme.color.muted },
+    logoutPart: { marginTop: tokens.space[2], paddingTop: tokens.space[2], borderTopWidth: 1, borderTopColor: theme.color.rule },
+    deleteLink: { alignSelf: 'center', justifyContent: 'center', minHeight: 44, marginTop: 24, paddingHorizontal: tokens.space[3] },
+    deleteText: { ...body(theme, tokens.text[13], tokens.weight.regular, theme.color.muted), textDecorationLine: 'underline' },
+    deletePressed: { opacity: 0.6 },
     // 탈퇴 확인 팝업(웹 탈퇴 확인 팝업과 같은 값 — 뒤 어둡게 · 가운데 카드 · 알약 단추 둘)
     backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, backgroundColor: 'rgba(18,18,18,.4)' },
     dialog: { width: '100%', maxWidth: 360, padding: tokens.space[5], borderRadius: tokens.radius[27], backgroundColor: theme.color.paper, boxShadow: '0 18px 50px rgba(23,30,24,.22)' },
@@ -122,15 +112,13 @@ export function AccountScreen() {
   );
 }
 
-// 내 통계 · 로그인 기기(못 받은 쪽은 null — 다음에 열 때 다시 · 프로필 줄은 그대로)
-async function fetchDetails(): Promise<{ stats: Stats | null; sessions: Session[] | null }> {
+// 내 통계(못 받으면 null — 다음에 열 때 다시 · 프로필 줄은 그대로)
+async function fetchStats(): Promise<Stats | null> {
   try {
-    const [statsReply, sessionsReply] = await Promise.all([call('GET', '/api/me/stats'), call('GET', '/api/me/sessions')]);
-    const stats = statsReply.ok ? statsOf(statsReply.body) : null;
-    const list = sessionsReply.ok && isRecord(sessionsReply.body) && Array.isArray(sessionsReply.body.sessions) ? sessionsReply.body.sessions : null;
-    return { stats, sessions: list ? list.map(sessionOf).filter((item): item is Session => item !== null) : null };
+    const reply = await call('GET', '/api/me/stats');
+    return reply.ok ? statsOf(reply.body) : null;
   } catch {
-    return { stats: null, sessions: null };
+    return null;
   }
 }
 
@@ -140,52 +128,15 @@ function Signed({ onLeave }: { onLeave(): void }) {
   const session = useSession();
   const me = session.status === 'in' ? session.me : null;
   const [stats, setStats] = useState<Stats | null>(null);
-  const [sessions, setSessions] = useState<Session[] | null>(null);
-  const [outBusy, setOutBusy] = useState<string[]>([]);
   const [confirm, setConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(async () => {
-    const loaded = await fetchDetails();
-    if (loaded.stats) setStats(loaded.stats);
-    if (loaded.sessions) setSessions(loaded.sessions);
-  }, []);
   useEffect(() => {
     let alive = true;
-    void fetchDetails().then(loaded => {
-      if (!alive) return;
-      if (loaded.stats) setStats(loaded.stats);
-      if (loaded.sessions) setSessions(loaded.sessions);
-    });
+    void fetchStats().then(loaded => { if (alive && loaded) setStats(loaded); });
     return () => { alive = false; };
   }, []);
 
-  const logoutDevice = async (id: string) => {
-    setOutBusy(list => [...list, id]);
-    try {
-      const reply = await call('DELETE', `/api/me/sessions/${encodeURIComponent(id)}`);
-      if (reply.status === 401) return;
-      if (!reply.ok && reply.status !== 404) { showToast(t('account.logoutFailed'), true); return; }
-      showToast(t('account.loggedOutThat'));
-      await load();
-    } catch {
-      showToast(t('account.logoutOffline'), true);
-    } finally {
-      setOutBusy(list => list.filter(each => each !== id));
-    }
-  };
-  const logoutOthers = async () => {
-    try {
-      const reply = await call('DELETE', '/api/me/sessions?others=1');
-      if (reply.status === 401) return;
-      if (!reply.ok) { showToast(t('account.logoutFailed'), true); return; }
-      const removed = isRecord(reply.body) && typeof reply.body.removed === 'number' ? reply.body.removed : 0;
-      showToast(t('account.loggedOutOthers', { n: removed }));
-      await load();
-    } catch {
-      showToast(t('account.logoutOffline'), true);
-    }
-  };
   const deleteAccount = async () => {
     setDeleting(true);
     try {
@@ -217,52 +168,27 @@ function Signed({ onLeave }: { onLeave(): void }) {
 
       {stats && <Section title={t('account.stats')}><StatsBody stats={stats} /></Section>}
 
-      {sessions && (
-        <Section title={t('account.account')}>
-          <Text style={styles.sub}>{t('account.devices', { n: sessions.length })}</Text>
-          <View style={styles.devices}>
-            {sessions.map(item => (
-              <View key={item.id} style={styles.device}>
-                <View style={styles.who}>
-                  <View style={styles.deviceNameRow}><Text style={styles.deviceName}>{item.device}</Text>{item.current && <Text style={styles.thisDevice}>{t('account.thisDevice')}</Text>}</View>
-                  <Text style={styles.deviceWhen}>{t('account.deviceWhen', { used: monthDay(item.lastUsedAt), login: monthDay(item.createdAt) })}</Text>
-                </View>
-                {!item.current && (
-                  <Pressable onPress={() => void logoutDevice(item.id)} disabled={outBusy.includes(item.id)} accessibilityRole="button" style={[styles.deviceOut, outBusy.includes(item.id) && styles.locked]}>
-                    <Text style={styles.deviceOutText}>{t('account.logout')}</Text>
-                  </Pressable>
-                )}
-              </View>
-            ))}
-          </View>
-          {sessions.length > 1 && (
-            <View style={styles.actions}>
-              <Pressable onPress={() => void logoutOthers()} accessibilityRole="button" style={styles.action}><Text style={styles.actionText}>{t('account.logoutOthers')}</Text></Pressable>
-            </View>
-          )}
-          <Text style={styles.note}>{t('account.exportOnWeb')}</Text>
-        </Section>
-      )}
-
       <Text style={styles.groupTitle} accessibilityRole="header">{t('legal.title')}</Text>
-      <View style={styles.group}>
+      <View>
         {LEGAL.map(([path, name], index) => (
-          <Pressable key={path} onPress={() => void WebBrowser.openBrowserAsync(legalUrl(path))} accessibilityRole="link"
-            style={({ pressed }) => [styles.row, index > 0 && styles.rowLine, pressed && styles.rowPressed]}>
-            <Text style={styles.rowName}>{t(name)}</Text>
-            <ExternalIcon size={20} color={theme.color.muted} />
-          </Pressable>
+          <Fragment key={path}>
+            {index > 0 && <View style={styles.rowLine} />}
+            <Pressable onPress={() => void WebBrowser.openBrowserAsync(legalUrl(path))} accessibilityRole="link"
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+              <Text style={styles.rowName}>{t(name)}</Text>
+              <ExternalIcon size={20} color={theme.color.muted} />
+            </Pressable>
+          </Fragment>
         ))}
       </View>
-      <View style={styles.group}>
+      <View style={styles.logoutPart}>
         <Pressable onPress={() => { onLeave(); void signOut(); }} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
           <Text style={styles.rowName}>{t('account.logout')}</Text>
         </Pressable>
-        <Pressable onPress={() => setConfirm(true)} accessibilityRole="button" style={({ pressed }) => [styles.row, styles.rowLine, pressed && styles.rowPressed]}>
-          <Text style={[styles.rowName, styles.rowQuiet]}>{t('account.delete')}</Text>
-          <ChevronRight size={20} color={theme.color.muted} />
-        </Pressable>
       </View>
+      <Pressable onPress={() => setConfirm(true)} accessibilityRole="button" hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.deleteLink, pressed && styles.deletePressed]}>
+        <Text style={styles.deleteText}>{t('account.delete')}</Text>
+      </Pressable>
       {confirm && (
         <Modal transparent animationType="fade" onRequestClose={() => { if (!deleting) setConfirm(false); }} statusBarTranslucent>
           <View style={styles.backdrop}>

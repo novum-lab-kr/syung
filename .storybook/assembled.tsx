@@ -1,6 +1,6 @@
 // 화면 기획의 조립 화면: 디자인 시스템 컴포넌트 + 고정 자료(tools/flows/fixtures)로 흐름의 화면을 그린다.
 // 화면 이름은 docs/flows/screens/<흐름>/<이름>.json 과 같고, JSON 의 번호(at)는 이 화면 안 요소를 고른다.
-// 아직 컴포넌트가 아닌 자리(지도 위 막대 · 경로 카드 · 기기 목록)는 web/user/*_view.tsx · web/user/account.mts 와 같은 DOM 을 여기 적는다 — view 파일은 불러오면 바로 화면을 찾아 그려서 스토리에서 못 부른다. 2e 로 컴포넌트가 되면 바꾼다
+// 아직 컴포넌트가 아닌 자리(지도 위 막대 · 경로 카드)는 web/user/*_view.tsx · web/user/account.mts 와 같은 DOM 을 여기 적는다 — view 파일은 불러오면 바로 화면을 찾아 그려서 스토리에서 못 부른다. 2e 로 컴포넌트가 되면 바꾼다
 import { render, type ComponentChildren } from 'preact';
 import indexHtml from '../web/index.html?raw';
 import { DayPicker } from '../web/components/day_picker.tsx';
@@ -28,7 +28,6 @@ import arrivalAnswer from '../tools/flows/fixtures/arrivals.json';
 import placesSeoul from '../tools/flows/fixtures/place-seoul.json';
 import providers from '../tools/flows/fixtures/providers.json';
 import routeAnswer from '../tools/flows/fixtures/route.json';
-import sessionAnswer from '../tools/flows/fixtures/sessions.json';
 import stats from '../tools/flows/fixtures/stats.json';
 import ticketAnswer from '../tools/flows/fixtures/tickets.json';
 import type { AssembledScreen } from './phone.tsx';
@@ -173,24 +172,12 @@ const TICKETS:Record<string, AssembledScreen> = {
 };
 
 // ---- 04 로그인 · 내 정보 ----
-const shortDate = (seconds:number) => {
-  const date = new Date(seconds * 1000);
-  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
-};
 function AccountPage() {
-  const { sessions } = sessionAnswer, me = providers.me;
+  const me = providers.me;
   return <section id="menuAccount" class="menu-page account-page">
     <ProfileCard name={me.name} provider="카카오" look={{ photo: false, image: 'url("./brand/faces/sprout-240.png")' }} />
     <section id="accountStats" class="acct-sec" aria-labelledby="accountStatsTitle"><h4 id="accountStatsTitle" class="pf-l">내 통계</h4>
       <div id="accountStatsBody"><StatsPanel stats={stats} /></div></section>
-    <section id="accountSafe" class="acct-sec" aria-labelledby="accountSafeTitle"><h4 id="accountSafeTitle" class="pf-l">계정</h4>
-      <div id="accountSafeBody">
-        <p class="acct-sub">{`로그인한 기기 ${sessions.length}대`}</p>
-        <ul class="dv-list">{sessions.map(item => <li key={item.id}><span class="dv-name">{item.device}{item.current && <em>이 기기</em>}</span>
-          <small>{`마지막 사용 ${shortDate(item.lastUsedAt)} · 로그인 ${shortDate(item.createdAt)}`}</small>
-          {!item.current && <button type="button" class="dv-out">로그아웃</button>}</li>)}</ul>
-        <div class="dv-actions"><button type="button" id="deviceOthers">다른 기기 모두 로그아웃</button><button type="button" id="dataExport">내 데이터 내려받기</button></div>
-      </div></section>
   </section>;
 }
 

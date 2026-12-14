@@ -32,7 +32,6 @@ export interface PlanLeg {
 // tags: 이름표 전부(서버가 준 차례 — 가장 빠른 길 · 환승 적은 길 · 덜 걷는 길 · 걸어가기). 옛 응답에는 없고 tag(= tags 의 첫째) 하나만 온다
 export interface Plan { tag?: string; tags?: string[]; kind: string; leaveBy: string; arrives: string; minutes: number; transfers: number; walkMinutes: number; legs: PlanLeg[] }
 
-export interface Session { id: string; device: string; current?: boolean; lastUsedAt: number; createdAt: number }
 export interface Stats {
   daysTogether: number; tickets: number; weeklyRides: number;
   recent: { days: number; openDays: number; route: number; ticket: number };
@@ -128,12 +127,6 @@ export function planOf(value: unknown): Plan | null {
   if (!isString(kind) || !isString(leaveBy) || !isString(arrives) || !isNumber(minutes) || !isNumber(transfers)) return null;
   const legs = value.legs.filter((leg): leg is PlanLeg => isRecord(leg) && isString(leg.type));
   return { ...(isString(value.tag) ? { tag: value.tag } : {}), ...(Array.isArray(value.tags) ? { tags: value.tags.filter(isString) } : {}), kind, leaveBy, arrives, minutes, transfers, walkMinutes: isNumber(walkMinutes) ? walkMinutes : 0, legs };
-}
-export function sessionOf(value: unknown): Session | null {
-  if (!isRecord(value)) return null;
-  const { id, device, lastUsedAt, createdAt } = value;
-  if (!isString(id) || !isString(device) || !isNumber(lastUsedAt) || !isNumber(createdAt)) return null;
-  return { id, device, lastUsedAt, createdAt, current: value.current === true };
 }
 export function statsOf(value: unknown): Stats | null {
   if (!isRecord(value) || !isRecord(value.recent) || !Array.isArray(value.daily)) return null;

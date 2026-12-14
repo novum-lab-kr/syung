@@ -151,12 +151,11 @@ class MemberHttpTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/api/auth/providers", token=token).json["me"]["id"], 1)
         self.assertEqual(self.request("POST", "/api/me/tickets", token=token, body=TICKET).status, 201)
         self.assertEqual(len(self.request("GET", "/api/me/tickets", token=token).json["tickets"]), 1)
-        sessions = self.request("GET", "/api/me/sessions", token=token).json["sessions"]
-        self.assertEqual([(row["device"], row["current"]) for row in sessions], [("아이폰 · 슝 앱", True)])
-        # 같은 사람이 웹에서도 로그인하면 같은 회원 · 기기 목록에 둘 다
+        # 같은 사람이 웹에서도 로그인하면 같은 회원에 세션 둘(기기 종류는 남기지 않는다 — 2026-12-14 계정 칸을 뺐다)
         web = self.login()
         self.assertEqual(self.last_location, "/#login=ok")
-        self.assertEqual(len(self.request("GET", "/api/me/sessions", cookie=web).json["sessions"]), 2)
+        with pg_helper.connect(self.url) as conn:
+            self.assertEqual(sorted(conn.execute("SELECT user_id, device, app FROM sessions").fetchall()), [(1, "", 0), (1, "", 1)])
         self.assertEqual(self.request("POST", "/api/auth/logout", token=token).status, 204)
         self.assertEqual(self.request("GET", "/api/me", token=token).status, 401, "로그아웃한 앱 토큰은 끝난다")
         self.assertEqual(self.request("GET", "/api/me", cookie=web).status, 200, "웹 세션은 그대로")
@@ -560,6 +559,21 @@ class MemberStoreTest(unittest.TestCase):
             self.assertEqual(MIGRATIONS[0][0], 12, "Postgres 는 옛 SQLite 12번 모양에서 시작한다")
             numbers = [number for number, _ in MIGRATIONS]
             self.assertEqual(numbers, list(range(12, 12 + len(MIGRATIONS))), "번호는 12부터 빈틈없이")
+
+    def test_migration_13_clears_kept_device_kinds(self):
+        """2026-12-14 계정 칸(로그인 기기 목록)을 뺐다 — 이미 적힌 기기 종류는 13번이 비운다. 세션 · 로그인은 그대로."""
+        with tempfile.TemporaryDirectory() as folder:
+            store = pg_helper.store(self, Path(folder) / "m.sqlite3")
+            user_id, _ = store.find_or_create_user("kakao", "42", "민지", 1_800_000_000)
+            store.add_session("hash-a", user_id, 1_800_000_000, 1_800_086_400)
+            with pg_helper.connect(store.url) as conn:   # 12번까지만 돈 운영 DB 흉내 — 옛 기기 종류가 적힌 채
+                conn.execute("UPDATE sessions SET device='iphone/safari'")
+                conn.execute("UPDATE schema_version SET version=12")
+            again = MemberStore(store.url, store.path)
+            self.assertEqual(again.schema_version(), 13)
+            with pg_helper.connect(store.url) as conn:
+                self.assertEqual(conn.execute("SELECT token_hash, user_id, device FROM sessions").fetchall(), [("hash-a", user_id, "")])
+            self.assertEqual(again.session_user("hash-a", 1_800_000_001), (user_id, 1_800_000_000), "로그인은 그대로")
 
     def test_no_address_or_closed_db_is_member_db_error(self):
         for url in ("", pg_helper.closed_url()):
