@@ -175,6 +175,7 @@ var LIFT_M = .5;
 var FADE_MS = 200;
 var PLACE_MS = 120;
 var FONT = "\"Noto Sans KR\",\"Apple SD Gothic Neo\",\"Malgun Gothic\",sans-serif";
+var COLLECT_WAIT_MS = 400;
 var RoofLabels = class {
 	constructor(deps) {
 		this.deps = deps;
@@ -213,7 +214,7 @@ var RoofLabels = class {
 			if (this.on && !this.timer) this.timer = setTimeout(() => {
 				this.timer = 0;
 				this.collect();
-			}, 150);
+			}, COLLECT_WAIT_MS);
 		};
 		deps.map.on("moveend", () => {
 			if (!this.on) return;

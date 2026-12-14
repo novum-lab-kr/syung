@@ -549,6 +549,7 @@ var CityViaduct = class {
 		this.levelsVersion = 0;
 		this.exitLayouts = /* @__PURE__ */ new Map();
 		this.stairMemo = /* @__PURE__ */ new Map();
+		this.probeChecked = null;
 	}
 	get railM() {
 		return this.V.railHeightM;
@@ -1456,8 +1457,15 @@ var CityViaduct = class {
 		if (!this.net?.paths) return null;
 		const z = this.V.exits?.checkZoom ?? 18, bp = this.net.bodyPx ? this.net.bodyPx(z) : 26, W = deckWidths(z, bp, this.pack), mpp = MPP(z), segs = [];
 		const near = (b, pad) => !(b[2] < x - r - pad || b[0] > x + r + pad || b[3] < y - r - pad || b[1] > y + r + pad);
-		for (const e of this.edgeList()) {
-			const rows = this.rowsOf(e), half = (W.lane + W.body * .5 + this.V.marginPx + Math.abs(e.eo || 0)) * mpp;
+		const edges = this.edgeList(), checked = this.probeChecked === edges;
+		if (!checked) {
+			this.probeChecked = edges;
+			queueMicrotask(() => {
+				this.probeChecked = null;
+			});
+		}
+		for (const e of edges) {
+			const rows = checked && e.rows ? e.rows : this.rowsOf(e), half = (W.lane + W.body * .5 + this.V.marginPx + Math.abs(e.eo || 0)) * mpp;
 			if (rows.length < 2 || !near(e.box, half)) continue;
 			for (let i = 1; i < rows.length; i++) {
 				const a = rows[i - 1], b = rows[i];

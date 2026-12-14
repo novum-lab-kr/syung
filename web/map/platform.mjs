@@ -455,9 +455,17 @@ var PILLAR_STYLE = {
 		1
 	]]
 };
+var SPOT_MOVE_M = 30;
+var NEAR_SQUARE = [
+	[-1, -1],
+	[1, -1],
+	[1, 1],
+	[-1, 1]
+];
 var ExitPillars = class {
 	constructor(deps) {
 		this.d = deps;
+		this.rawAt = /* @__PURE__ */ new WeakMap();
 	}
 	init(gl) {
 		const vs = `#version 300 es
@@ -748,8 +756,28 @@ void main(){
 		};
 		const ids = new Set(selected === "all" ? Object.keys(exits) : stations.filter((s) => s.lines.some((x) => x.name === selected)).map((s) => String(s.id)));
 		const items = [];
-		for (const id of ids) for (const [lon, lat, ref] of exits[id] || []) {
-			const m = spot?.(id, lon, lat) || maplibregl.MercatorCoordinate.fromLngLat([lon, lat]), b = proj(m.x, m.y, 0);
+		const R = SPOT_MOVE_M * maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits();
+		const offScreen = (x, y) => {
+			let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+			for (const [dx, dy] of NEAR_SQUARE) {
+				const q = proj(x + dx * R, y + dy * R, 0);
+				if (!q) return false;
+				x0 = Math.min(x0, q[0]);
+				x1 = Math.max(x1, q[0]);
+				y0 = Math.min(y0, q[1]);
+				y1 = Math.max(y1, q[1]);
+			}
+			return x1 < -40 || x0 > W + 40 || y1 < -60 || y0 > H + 40;
+		};
+		for (const id of ids) for (const row of exits[id] || []) {
+			const [lon, lat, ref] = row;
+			let raw = this.rawAt.get(row);
+			if (!raw) {
+				raw = maplibregl.MercatorCoordinate.fromLngLat([lon, lat]);
+				this.rawAt.set(row, raw);
+			}
+			if (spot && offScreen(raw.x, raw.y)) continue;
+			const m = spot?.(id, lon, lat) || raw, b = proj(m.x, m.y, 0);
 			if (!b || b[0] < -40 || b[0] > W + 40 || b[1] < -60 || b[1] > H + 40) continue;
 			const st = stations.find((s) => String(s.id) === id);
 			items.push([

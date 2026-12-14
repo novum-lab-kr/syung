@@ -8,6 +8,7 @@ var shapeBox = (shape) => {
 		bottom: Math.max(...ys)
 	};
 };
+var LIFE_PHONE_FPS = 15;
 function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveRatio, signRows, drawStationSigns, signBounds, dodgeSign, effectiveTheme, REDUCED, TRAIN_FPS, TrainLayer, BuildingDepth, cityOn, cityXrayTargets, mapPalette, coasterGeo, coasterTrack, geom, edgeOffset, coasterBodyPx, trainBodyPx, cityViaduct, StaticLayer, CORK_HEART, PHONE, trainFrameSoon, CityLife, CITY_STYLE, cityPack, $, sunPosition, NightLayer, journeyMap, exitPillars, RIDE_ZOOM, nearMatrix, COCKPIT_NEAR_M, AvatarRenderer, avatarScale, AVATAR_MINZOOM, busStopClearM, live }) {
 	const c = document.createElement("canvas");
 	c.className = "train-overlay";
@@ -371,7 +372,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		}
 		if (S.city.enabled) {
 			lifeDraw(S, pd.mainMatrix, cache ? "moving" : void 0);
-			if (cityLife.animating()) trainFrameSoon(1e3 / TRAIN_FPS);
+			if (cityLife.animating()) trainFrameSoon(1e3 / (PHONE ? LIFE_PHONE_FPS : TRAIN_FPS));
 		}
 		if (live.busLayer) {
 			live.busLayer.look = S.buses.look;
