@@ -208,12 +208,14 @@ const PILLAR_PX=[[16,11,22],[18,17,38]] as [number, number, number][];   // [zoo
 // segs: [from, to (share of the height), colour (an [r,g,b], 1: the line's, 'grey': the theme's), number on it]
 // grey: a slightly dark grey by day; lighter at night so the pillar stands off the dark map
 const PILLAR_STYLE={ink:[1,1,1],inkOnLight:[.08,.08,.08],cap:1,grey:{light:[.4,.42,.44],dark:[.56,.59,.62]},segs:[[0,.38,'grey'],[.38,1,1,1]] as [number, number, number[] | 1 | 'grey', number?][]};   // 노선색 면에 흰 번호(밝은 노선색이면 검은 번호), 아래만 회색 기둥
+const SPOT_MOVE_M=30,NEAR_SQUARE=[[-1,-1],[1,-1],[1,1],[-1,1]] as const;   // 도시 모드가 출구 기둥을 옮기는 가장 먼 거리(25 m)에 여유 · 그 둘레 네모 꼭짓점
 export class ExitPillars{
   // 필드는 선언만(declare — 실행 코드 없음)
   declare d:ExitPillarDeps; declare p:WebGLProgram; declare attr:Record<PillarAttr, number>; declare uView:WebGLUniformLocation | null; declare uTex:WebGLUniformLocation | null;
   declare uFace:WebGLUniformLocation | null; declare uTime:WebGLUniformLocation | null; declare b:WebGLBuffer; declare tex:WebGLTexture; declare gl:WebGL2RenderingContext;
   declare key:string; declare uv:Map<string, number[]>; declare faceTex:WebGLTexture;
-  constructor(deps:ExitPillarDeps){this.d=deps}
+  declare rawAt:WeakMap<Exits[string][number], XY>;   // 출구 원래 자리(mercator) — 출구 줄마다 한 번만 푼다
+  constructor(deps:ExitPillarDeps){this.d=deps;this.rawAt=new WeakMap()}
   init(gl:WebGL2RenderingContext){
     const vs=`#version 300 es
 in vec3 a_pos;in vec2 a_local;in vec3 a_col;in vec3 a_ink;in vec4 a_glyph;in vec4 a_guv;in float a_mode;uniform vec2 u_view;
@@ -294,8 +296,16 @@ void main(){
     const glyph=(uv:number[],w:number,h:number,fill=.8)=>{let gh=h*fill,gw=gh*uv[4]!;if(gw>w*.92){gh*=w*.92/gw;gw=w*.92}return [.5-gw/w/2,.5-gh/h/2,.5+gw/w/2,.5+gh/h/2]};
     const ids=new Set(selected==='all'?Object.keys(exits):stations.filter(s=>s.lines.some(x=>x.name===selected)).map(s=>String(s.id)));
     const items:[XY, P3, string, number[]][]=[];
-    for(const id of ids)for(const [lon,lat,ref] of exits[id]||[]){
-      const m=spot?.(id,lon,lat)||maplibregl.MercatorCoordinate.fromLngLat([lon,lat]),b=proj(m.x,m.y,0);if(!b||b[0]!<-40||b[0]!>W+40||b[1]!<-60||b[1]!>H+40)continue;
+    // 화면 밖 출구는 옮긴 자리(spot)를 묻지 않는다: 3012개 출구마다 매 장 기억 열쇠(소수 → 글자)를 만들던 것이 멈춘 심시티 JS 의 약 1/5(2026-12-14 측정).
+    // 옮긴 자리는 원래 자리에서 SPOT_MOVE_M 안이라(city/life.mts EXIT_CLEAR.maxMoveM 25 m · spotAt 15 m) 그 둘레 네모가 통째로 화면 밖이면 옮겨도 밖이다 — 그림은 그대로
+    const R=SPOT_MOVE_M*maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits();
+    const offScreen=(x:number,y:number)=>{let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+      for(const [dx,dy] of NEAR_SQUARE){const q=proj(x+dx*R,y+dy*R,0);if(!q)return false;x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}   // 카메라 뒤에 걸치면 모른다 — 묻는다
+      return x1<-40||x0>W+40||y1<-60||y0>H+40};
+    for(const id of ids)for(const row of exits[id]||[]){const [lon,lat,ref]=row;
+      let raw=this.rawAt.get(row);if(!raw){raw=maplibregl.MercatorCoordinate.fromLngLat([lon,lat]);this.rawAt.set(row,raw)}
+      if(spot&&offScreen(raw.x,raw.y))continue;
+      const m=spot?.(id,lon,lat)||raw,b=proj(m.x,m.y,0);if(!b||b[0]!<-40||b[0]!>W+40||b[1]!<-60||b[1]!>H+40)continue;
       const st=stations.find(s=>String(s.id)===id);
       items.push([m,b,String(ref),exitCol.get(lon+','+lat)||hexRGB3(colors[st?.lines[0]?.name as string]||'#52646a')]);
     }

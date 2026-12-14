@@ -364,6 +364,7 @@ export class CityViaduct {
   declare bytes:number; declare frame:number; declare stats:ViaductStats; declare edges:ViaductEdge[] | null; declare edgeIndex:Map<string, ViaductEdge> | null;
   declare gl:WebGL2RenderingContext | null; declare broken:boolean; declare rgb:Map<string, number[]>;
   declare levels:Map<string, number> | null; declare levelsVersion:number; declare exitLayouts:Map<string, PlacedLayout>;
+  declare probeChecked:ViaductEdge[] | null;   // deckProbe: 이 간선 목록의 rowsOf(선로 모양이 바뀌었나)를 지금 동기 실행 안에서 이미 확인했다 — microtask 에서 null
   declare stairMemo:Map<string, boolean | undefined>;   // hasStair 결과(출구 기둥이 프레임마다 출구마다 묻는다) — 계단 조각('ex:')이 생기거나 지워질 때 비운다
   declare gapFn:((line:string, lo:number, hi:number) => Range[] | null) | null; declare gapV:number | undefined;
   declare lineSteps:Map<string, number> | undefined; declare focus:Focus | null | undefined; declare nbr:Map<string, number> | undefined;
@@ -375,7 +376,7 @@ export class CityViaduct {
   declare pierTries:number | undefined; declare exitTries:number | undefined;
   constructor({ pack = SEOUL as ViaductPack, net }:{ pack?:ViaductPack; net?:ViaductNet } = {}) {
     this.pack = pack; this.V = V_OF(pack); this.net = net!; this.cache = new Map(); this.plats = new Map(); this.bytes = 0; this.frame = 0; this.stats = {}; this.edges = null; this.edgeIndex = null; this.gl = null; this.broken = false; this.rgb = new Map();
-    this.levels = null; this.levelsVersion = 0; this.exitLayouts = new Map(); this.stairMemo = new Map();
+    this.levels = null; this.levelsVersion = 0; this.exitLayouts = new Map(); this.stairMemo = new Map(); this.probeChecked = null;
   }
   get railM() { return this.V.railHeightM }
   // 조선 모드 ↔ 심시티: 팩만 바꾼다. 두 팩의 치수가 같아서(조선 팩은 색 · aqueduct 만 덧쓴다) 지은 조각은 그대로 쓰고 색만 새로
@@ -698,7 +699,11 @@ export class CityViaduct {
     if (!this.net?.paths) return null;
     const z = this.V.exits?.checkZoom ?? 18, bp = this.net.bodyPx ? this.net.bodyPx(z) : 26, W = deckWidths(z, bp, this.pack), mpp = MPP(z), segs:[XY, XY, number][] = [];
     const near = (b:readonly number[], pad:number) => !(b[2]! < x - r - pad || b[0]! > x + r + pad || b[3]! < y - r - pad || b[1]! > y + r + pad);
-    for (const e of this.edgeList()) { const rows = this.rowsOf(e), half = (W.lane + W.body * .5 + this.V.marginPx + Math.abs(e.eo || 0)) * mpp; if (rows.length < 2 || !near(e.box, half)) continue;
+    // 이동 중 버스 정류장 · 출구 기둥 자리 찾기가 한 장에 약 19번 부른다(2026-12-14 잼 — 간선 774개마다 rowsOf → 선로 모양 기억 열쇠(글자)가 10초에 853만 번).
+    // 한 동기 실행 안에서는 선로 모양이 그대로라 첫 번만 rowsOf 로 확인하고 다음은 그때 맞춘 e.rows · e.box 를 쓴다(결과 같음)
+    const edges = this.edgeList(), checked = this.probeChecked === edges;
+    if (!checked) { this.probeChecked = edges; queueMicrotask(() => { this.probeChecked = null }) }
+    for (const e of edges) { const rows = checked && e.rows ? e.rows : this.rowsOf(e), half = (W.lane + W.body * .5 + this.V.marginPx + Math.abs(e.eo || 0)) * mpp; if (rows.length < 2 || !near(e.box, half)) continue;
       for (let i = 1; i < rows.length; i++) { const a = rows[i - 1]!, b = rows[i]!; if (near([Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)], half)) segs.push([[a.x, a.y], [b.x, b.y], half]) } }
     const plat = platformEdgeM(z, bp, this.pack);
     for (const [k, rect] of this.net.rects || []) { const g = this.plats.get(k)?.rect === rect ? this.plats.get(k)! : this.platGeom(rect); if (!near(g.box, plat)) continue;

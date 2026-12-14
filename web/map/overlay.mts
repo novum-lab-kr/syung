@@ -76,6 +76,7 @@ type XY = [number, number];
 declare global { interface Window { __subwayWebGL:Record<string, unknown> } }
 // 화면 윤곽 → 상자(지붕 이름표가 비켜 갈 자리)
 const shapeBox=(shape:readonly (readonly [number, number])[])=>{const xs=shape.map(([x])=>x),ys=shape.map(([,y])=>y);return{left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)}};
+const LIFE_PHONE_FPS=15;   // 휴대폰에서 도시 생활(차 · 사람)만 움직일 때 열차 캔버스를 다시 그리는 횟수(1초) — 절전 SAVER_FPS 와 같은 값
 export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiveRatio,signRows,drawStationSigns,signBounds,dodgeSign,effectiveTheme,REDUCED,TRAIN_FPS,TrainLayer,BuildingDepth,cityOn,cityXrayTargets,mapPalette,coasterGeo,coasterTrack,geom,edgeOffset,coasterBodyPx,trainBodyPx,cityViaduct,StaticLayer,CORK_HEART,PHONE,trainFrameSoon,CityLife,CITY_STYLE,cityPack,$,sunPosition,NightLayer,journeyMap,exitPillars,RIDE_ZOOM,nearMatrix,COCKPIT_NEAR_M,AvatarRenderer,avatarScale,AVATAR_MINZOOM,busStopClearM,live}:TrainOverlayDeps){
   const c=document.createElement('canvas');c.className='train-overlay';map.getCanvas().after(c);   // right above the map, under markers and popups
   c.style.cssText='position:absolute;left:0;top:0;pointer-events:none';
@@ -187,7 +188,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     else if(!park&&rides){rides.dispose(gl);rides=null;if(window.__subwayWebGL)delete window.__subwayWebGL.rides}   // 공원을 나가면 놀이기구 GL 을 치운다(자리 계산 ridePlacement 은 남긴다)
     if(S.city.enabled){   // city-life: the living city (trees, lamps, cars, people) once the walls and rides have their depth, before the track and the trains. The people walk in both modes (LIFE-01): the same figures in the same places, only toned by the mode
       lifeDraw(S,pd.mainMatrix,cache?'moving':undefined);   // (정적 캐시 장: 차 · 사람 · 전구만)
-      if(cityLife!.animating())trainFrameSoon(1000/TRAIN_FPS)}
+      if(cityLife!.animating())trainFrameSoon(1000/(PHONE?LIFE_PHONE_FPS:TRAIN_FPS))}   // 휴대폰: 차 · 사람만 움직이면 15번(발열 — 2026-12-14 사용자 선택). 열차 · 버스 · 내 위치가 움직이면 그쪽이 더 이른 장을 부른다
     if(live.busLayer){live.busLayer.look=S.buses.look;live.busLayer.realRoads=!!S.city.realRoads}live.busLayer?.render(gl,pd.mainMatrix,behind);   // 조선 모드: 버스 대신 가마   // bus: shared walls/depth, instanced road vehicles and BUS posts in every mode — 건물 뒤는 열차와 같은 투명도로 비친다
     if(K!=='ground'&&(!cache||cityViaduct.aqueduct))viaductDraw(pd.mainMatrix,cache?'water':undefined);   // city-life: 심시티 고가 — (롤코도 이 고가 위를 달린다) the viaduct the trains ride (deck; piers kept off the buildings' footprints through cityLife; roofed platforms), once the cars and buses have their depth, before the trains (정적 캐시 장은 위에서 담아 두었다)
     if(S.city.enabled&&!cache)landmarksDraw(S,pd.mainMatrix);   // 랜드마크는 도시 쪽: 멀리 축소해 선로가 기본 모습이 되어도(city.zoomOutBasic) 그대로 그린다(정적 캐시 장은 위에서 담아 두었다)
