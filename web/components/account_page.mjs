@@ -20,73 +20,6 @@ var OPEN = /* @__PURE__ */ a("svg", {
 	"stroke-linejoin": "round",
 	children: [/* @__PURE__ */ a("path", { d: "M14 4h6v6M20 4l-9 9" }), /* @__PURE__ */ a("path", { d: "M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" })]
 });
-var CHEVRON = /* @__PURE__ */ a("svg", {
-	class: "menu-chev",
-	viewBox: "0 0 24 24",
-	"aria-hidden": "true",
-	fill: "none",
-	stroke: "currentColor",
-	"stroke-width": "2",
-	"stroke-linecap": "round",
-	"stroke-linejoin": "round",
-	children: /* @__PURE__ */ a("path", { d: "m9 6 6 6-6 6" })
-});
-var monthDay = (seconds) => {
-	const date = /* @__PURE__ */ new Date(seconds * 1e3);
-	return tr("{month}월 {day}일", {
-		month: date.getMonth() + 1,
-		day: date.getDate()
-	});
-};
-function DeviceList({ sessions, busy, onLogoutDevice, onLogoutOthers, onExport }) {
-	return /* @__PURE__ */ a(M, { children: [
-		/* @__PURE__ */ a("p", {
-			class: "acct-sub",
-			children: tr("로그인한 기기 {n}대", { n: sessions.length })
-		}),
-		/* @__PURE__ */ a("ul", {
-			class: "dv-list",
-			children: sessions.map((item) => /* @__PURE__ */ a("li", {
-				"data-session": item.id,
-				children: [
-					/* @__PURE__ */ a("span", {
-						class: "dv-name",
-						children: [item.device, item.current && /* @__PURE__ */ a("em", { children: tr("이 기기") })]
-					}),
-					/* @__PURE__ */ a("small", { children: tr("마지막 사용 {used} · 로그인 {login}", {
-						used: monthDay(item.lastUsedAt),
-						login: monthDay(item.createdAt)
-					}) }),
-					!item.current && /* @__PURE__ */ a("button", {
-						type: "button",
-						class: "dv-out",
-						disabled: busy.includes(item.id),
-						onClick: () => onLogoutDevice?.(item.id),
-						children: tr("로그아웃")
-					})
-				]
-			}))
-		}),
-		/* @__PURE__ */ a("div", {
-			class: "dv-actions",
-			children: [sessions.length > 1 && /* @__PURE__ */ a("button", {
-				type: "button",
-				id: "deviceOthers",
-				onClick: () => onLogoutOthers?.(),
-				children: tr("다른 기기 모두 로그아웃")
-			}), /* @__PURE__ */ a("button", {
-				type: "button",
-				id: "dataExport",
-				onClick: () => onExport?.(),
-				children: tr("내 데이터 내려받기")
-			})]
-		}),
-		/* @__PURE__ */ a("p", {
-			class: "st-note",
-			children: tr("내려받기: 회원 정보 · 로그인 기기 · 승차권 · 날짜별 사용 횟수를 JSON 파일 하나로 받아요.")
-		})
-	] });
-}
 function DeleteAsk({ busy, no, yes }) {
 	const [open, setOpen] = d(false), sure = T(null);
 	const busyRef = T(busy);
@@ -144,7 +77,7 @@ function DeleteAsk({ busy, no, yes }) {
 		})
 	});
 }
-function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen, deleting = false, onLogout, onDeleteAsk, onDeleteNo, onDeleteYes }) {
+function AccountPage({ profile, statsShown, stats, confirmOpen, deleting = false, onLogout, onDeleteAsk, onDeleteNo, onDeleteYes }) {
 	return /* @__PURE__ */ a(M, { children: [
 		profile,
 		/* @__PURE__ */ a("section", {
@@ -160,20 +93,6 @@ function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen,
 				id: "accountStatsBody",
 				"aria-live": "polite",
 				children: stats
-			})]
-		}),
-		/* @__PURE__ */ a("section", {
-			id: "accountSafe",
-			class: "acct-sec",
-			"aria-labelledby": "accountSafeTitle",
-			hidden: !safeShown,
-			children: [/* @__PURE__ */ a("h4", {
-				id: "accountSafeTitle",
-				class: "pf-l",
-				children: tr("계정")
-			}), /* @__PURE__ */ a("div", {
-				id: "accountSafeBody",
-				children: safe
 			})]
 		}),
 		/* @__PURE__ */ a("h4", {
@@ -197,8 +116,8 @@ function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen,
 			}))
 		}),
 		/* @__PURE__ */ a("div", {
-			class: "account-group",
-			children: [/* @__PURE__ */ a("button", {
+			class: "account-group account-out",
+			children: /* @__PURE__ */ a("button", {
 				id: "accountLogout",
 				class: "menu-item",
 				type: "button",
@@ -207,16 +126,14 @@ function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen,
 					class: "setting-name",
 					children: tr("로그아웃")
 				})
-			}), /* @__PURE__ */ a("button", {
-				id: "accountDelete",
-				type: "button",
-				class: "menu-item account-delete",
-				onClick: () => onDeleteAsk?.(),
-				children: [/* @__PURE__ */ a("span", {
-					class: "setting-name",
-					children: tr("탈퇴하기")
-				}), CHEVRON]
-			})]
+			})
+		}),
+		/* @__PURE__ */ a("button", {
+			id: "accountDelete",
+			type: "button",
+			class: "account-delete",
+			onClick: () => onDeleteAsk?.(),
+			children: tr("탈퇴하기")
 		}),
 		confirmOpen && /* @__PURE__ */ a(DeleteAsk, {
 			busy: deleting,
@@ -225,4 +142,4 @@ function AccountPage({ profile, statsShown, stats, safeShown, safe, confirmOpen,
 		})
 	] });
 }
-export { AccountPage, DeviceList };
+export { AccountPage };

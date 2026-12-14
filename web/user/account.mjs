@@ -298,10 +298,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		$("ticketsRow").hidden = !me;
 		if (!me) {
 			closeEdit(false);
-			accountView.set({
-				statsShown: false,
-				safeShown: false
-			});
+			accountView.set({ statsShown: false });
 			accountSeq++;
 			return;
 		}
@@ -1210,99 +1207,25 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 	async function loadAccountPage() {
 		if (!me) return;
 		const my = ++accountSeq;
-		let stats, sessions;
+		let stats;
 		try {
-			[stats, sessions] = await Promise.all([getJson("./api/me/stats"), getJson("./api/me/sessions")]);
+			stats = await getJson("./api/me/stats");
 		} catch {
 			return;
 		}
 		if (my !== accountSeq || !me) return;
-		if (stats.status === 401 || sessions.status === 401) {
+		if (stats.status === 401) {
 			me = null;
 			show();
 			return;
 		}
-		const view = accountView.state;
 		if (stats.status === 200) accountView.set({
 			stats: stats.body,
-			statsTurn: view.statsTurn + 1,
+			statsTurn: accountView.state.statsTurn + 1,
 			statsShown: true
-		});
-		if (sessions.status === 200) accountView.set({
-			sessions: sessions.body.sessions,
-			safeTurn: view.safeTurn + 1,
-			safeShown: true
 		});
 	}
 	$("accountRow").addEventListener("click", loadAccountPage);
-	const outBusy = (id, on) => accountView.set({ outBusy: on ? [...accountView.state.outBusy, id] : accountView.state.outBusy.filter((other) => other !== id) });
-	async function logoutDevice(id) {
-		outBusy(id, true);
-		try {
-			const r = await send("DELETE", `./api/me/sessions/${encodeURIComponent(id)}`);
-			if (r.status === 401) {
-				me = null;
-				show();
-				toast(tr("로그인이 끝났어요. 다시 로그인해 주세요."), true);
-				return;
-			}
-			if (!r.ok && r.status !== 404) {
-				toast(tr("로그아웃하지 못했어요."), true);
-				return;
-			}
-			toast(tr("그 기기에서 로그아웃했어요"));
-			loadAccountPage();
-		} catch {
-			toast(tr("로그아웃하지 못했어요. 연결을 확인해 주세요."), true);
-		} finally {
-			outBusy(id, false);
-		}
-	}
-	async function logoutOthers() {
-		try {
-			const r = await send("DELETE", "./api/me/sessions?others=1");
-			if (r.status === 401) {
-				me = null;
-				show();
-				toast(tr("로그인이 끝났어요. 다시 로그인해 주세요."), true);
-				return;
-			}
-			if (!r.ok) {
-				toast(tr("로그아웃하지 못했어요."), true);
-				return;
-			}
-			toast(tr("다른 기기 {n}대에서 로그아웃했어요", { n: r.body?.removed ?? 0 }));
-			loadAccountPage();
-		} catch {
-			toast(tr("로그아웃하지 못했어요. 연결을 확인해 주세요."), true);
-		}
-	}
-	async function exportData() {
-		try {
-			const r = await getJson("./api/me/export");
-			if (r.status === 401) {
-				me = null;
-				show();
-				toast(tr("로그인이 끝났어요. 다시 로그인해 주세요."), true);
-				return;
-			}
-			if (r.status !== 200) {
-				toast(tr("내려받지 못했어요. 잠시 뒤 다시 해 주세요."), true);
-				return;
-			}
-			const now = /* @__PURE__ */ new Date(), pad = (n) => String(n).padStart(2, "0");
-			const a = document.createElement("a");
-			a.href = URL.createObjectURL(new Blob([JSON.stringify(r.body, null, 2)], { type: "application/json" }));
-			a.download = `syung-my-data-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.json`;
-			document.body.append(a);
-			a.click();
-			a.remove();
-			setTimeout(() => URL.revokeObjectURL(a.href), 1e3);
-			toast(tr("내 데이터를 내려받았어요"));
-		} catch {
-			toast(tr("내려받지 못했어요. 연결을 확인해 주세요."), true);
-		}
-	}
 	async function logout() {
 		try {
 			await send("POST", "./api/auth/logout");
@@ -1343,9 +1266,6 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		},
 		photoFile: photoChosen,
 		pickCharacter,
-		logoutDevice,
-		logoutOthers,
-		exportData,
 		logout,
 		deleteAsk: () => accountView.set({ confirmOpen: true }),
 		deleteNo: () => accountView.set({ confirmOpen: false }),

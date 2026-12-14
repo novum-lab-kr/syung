@@ -2,7 +2,7 @@ import { tr } from "../i18n/index.mjs";
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { LayerSheet } from "../components/layer_sheet.mjs";
-import { AccountPage as AccountPage$1, DeviceList } from "../components/account_page.mjs";
+import { AccountPage as AccountPage$1 } from "../components/account_page.mjs";
 import { LoginSheetBody, SocialButtons } from "../components/login_sheet.mjs";
 import { ProfileCard } from "../components/profile_card.mjs";
 import { CHARACTERS, ProfileForm as ProfileForm$1, ProfileSheetBody } from "../components/profile_form.mjs";
@@ -41,10 +41,6 @@ var view = {
 	statsShown: false,
 	stats: null,
 	statsTurn: 0,
-	safeShown: false,
-	sessions: null,
-	safeTurn: 0,
-	outBusy: [],
 	confirmOpen: false,
 	deleting: false
 };
@@ -102,14 +98,6 @@ function AccountPage() {
 		profile: /* @__PURE__ */ a(Profile, {}),
 		statsShown: view.statsShown,
 		stats: view.stats && /* @__PURE__ */ a(StatsPanel, { stats: view.stats }, view.statsTurn),
-		safeShown: view.safeShown,
-		safe: view.sessions && /* @__PURE__ */ a(DeviceList, {
-			sessions: view.sessions,
-			busy: view.outBusy,
-			onLogoutDevice: (id) => call("logoutDevice")(id),
-			onLogoutOthers: call("logoutOthers"),
-			onExport: call("exportData")
-		}, view.safeTurn),
 		confirmOpen: view.confirmOpen,
 		deleting: view.deleting,
 		onLogout: call("logout"),
