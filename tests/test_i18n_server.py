@@ -16,8 +16,7 @@ from typing import Any
 
 from server.services import i18n
 from server.services import ride_activity as rides
-from server.services.account import BROWSER_NAMES, OS_NAMES
-from server.services.i18n_messages import DEVICE, LABELS, LIVE, MESSAGES, WALK
+from server.services.i18n_messages import LABELS, LIVE, MESSAGES, WALK
 from test_ride_activity import Harness, body, train
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -93,7 +92,7 @@ class TableTest(unittest.TestCase):
         self.assertEqual(sorted(set(MESSAGES) - used), [], "서버에서 안 쓰는 번역(지웠거나 글을 바꿨다)")
 
     def test_tables_complete_and_placeholders_match(self):
-        for name, table in (("MESSAGES", MESSAGES), ("LABELS", LABELS), ("LIVE", LIVE), ("WALK", WALK), ("DEVICE", DEVICE)):
+        for name, table in (("MESSAGES", MESSAGES), ("LABELS", LABELS), ("LIVE", LIVE), ("WALK", WALK)):
             for key, row in table.items():
                 self.assertEqual(sorted(row), sorted(FOREIGN), f"{name} {key}")
                 want = key.count("{}") if name == "MESSAGES" else len(set(re.findall(r"\{\d\}", row["en"])))
@@ -108,11 +107,6 @@ class TableTest(unittest.TestCase):
                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("_text", "_count", "_clock", "_place")
                   and len(node.args) > 1 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)}
         self.assertEqual(sorted(label for label in labels if HANGUL.search(label) and label not in LABELS), [])
-
-    def test_device_words(self):
-        self.assertEqual(sorted(set(OS_NAMES.values()) | set(BROWSER_NAMES.values()) | {"알 수 없는 기기"}), sorted(DEVICE))
-        self.assertEqual(i18n.device("아이폰 · 슝 앱", "zh-Hant"), "iPhone · Syung應用")
-        self.assertEqual(i18n.device("아이폰 · 사파리", "ko"), "아이폰 · 사파리")
 
     def test_message_templates(self):
         self.assertEqual(i18n.message("activityId 가 맞지 않아요", "en"), "activityId is invalid")

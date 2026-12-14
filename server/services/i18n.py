@@ -14,7 +14,7 @@ import re
 from functools import lru_cache
 from typing import Any, cast
 
-from server.services.i18n_messages import DEVICE, LABELS, LIVE, MESSAGES, WALK
+from server.services.i18n_messages import LABELS, LIVE, MESSAGES, WALK
 from server.store import station_names
 
 LANGS = ("ko", "en", "ja", "zh-Hans", "zh-Hant")
@@ -225,9 +225,3 @@ def route_body(body: dict[str, Any], lang: str) -> dict[str, Any]:
         out["leg"] = _walk_leg(body["leg"], lang)
     return out
 
-
-def device(text: str, lang: str) -> str:
-    """로그인 기기 이름(account.device_label 「아이폰 · 사파리」) → 그 언어. 모르는 낱말은 그대로."""
-    if lang == "ko" or lang not in LANGS:
-        return text
-    return " · ".join(DEVICE[word][lang] if word in DEVICE else word for word in text.split(" · "))

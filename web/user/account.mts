@@ -5,9 +5,9 @@
 // 발권 화면(2026-10-29 한 화면): 출발 · 도착 칸에서 바로 장소를 찾고(칸 아래 목록 · 📍 내 위치), 둘이 정해지면 같은 화면 아래쪽에 경로 목록(/api/route 결과 · 기본은 가장 빠른 길).
 // 내 정보(2026-10-27, 2026-10-30 한 화면으로): 프로필 수정 하나에서 닉네임 · 프로필 사진 올리기 · 캐릭터 고르기(server/routes/members.py /api/me/profile · /api/me/avatar).
 // 사진은 브라우저에서 가운데를 정사각 256×256 으로 잘라 다시 그려(WebP, 안 되면 JPEG) 올린다 — 다시 그리면 위치(GPS) 같은 사진 정보가 빠진다.
-// 내 정보 아래 내 통계 · 계정 칸(2026-10-27 계획서 D1~D6): 내 정보를 열 때만 /api/me/stats · /api/me/sessions 를 받는다.
+// 내 정보 아래 내 통계 칸(2026-10-27 계획서 D1~D6): 내 정보를 열 때만 /api/me/stats 를 받는다.
 // 내 통계 = 함께한 날 · 승차권 · 최근 30일 사용(슝 연 날 · 길찾기 · 승차권 본 번) · 이번 달 예상 교통비(승차권대로 다 탄다고 가정).
-// 계정 = 로그인한 기기(종류 · 마지막 사용 · 하나씩 로그아웃 · 다른 기기 모두) · 내 데이터 내려받기(JSON 파일).
+// 계정 칸(로그인한 기기 · 기기 로그아웃 · 내 데이터 내려받기)은 2026-12-14 사용자 결정 「통째로 빼」로 없앴다.
 // 사용 횟수는 로그인했을 때만 종류만 보낸다(장소 · 검색어 · 시각 없음): 슝을 열 때 open · 길찾기 결과(journey-ui 의 'syung:route') route ·
 // 승차권 뒷면을 볼 때 ticket.
 // 지도에서 보기(2026-10-29 사용자 결정 A — 길찾기 아래 막대와 같은 방식): 승차권 뒷면의 길을 서랍을 닫고 지도에 그린다.
@@ -25,7 +25,7 @@ import {ticketTime} from '../lib/place-search.mts';   // 본체가 이미 받은
 import {bindSheetGrab, growSteps, SHEET_HIGH} from '../ui/sheet_grab.mts';   // 아래 시트 손잡이 공용 규칙(본체가 이미 받은 파일)
 import {createTimeWheel} from '../lib/time-wheel.mts';   // 길찾기 시각 고르기와 같은 바퀴(본체가 이미 받은 파일)
 import {accountView, avatarLook, drawProviders, nameLength, NAME_MAX} from './account_view.tsx';   // 내 정보 쪽(#menuAccount) 그리기 — Preact
-import type {Me, Avatar, Stats, Session} from './account_view.tsx';
+import type {Me, Avatar, Stats} from './account_view.tsx';
 import '../components/ticket_card.tsx';import '../components/place_field.tsx';import '../components/time_field.tsx';import '../components/day_picker.tsx';import '../components/route_head.tsx';import '../components/save_button.tsx';import '../components/button.tsx';import '../components/ticket_form.tsx';import '../components/route_picker.tsx';import '../components/account_page.tsx';   // (승차권 · 내 정보 부품: tickets_view 와 같은 단계에서 요청)
 import {ticketsView, DAYS, esc, shortName, timeParts} from './tickets_view.tsx';   // 승차권 · 발권 · 장소 · 경로 쪽 그리기 — Preact
 import type {Place, FoundPlace, PlaceKey, SlimLeg, SlimRoute, Ticket} from './tickets_view.tsx';
@@ -36,8 +36,8 @@ import type {LocationConsentRecord} from './location_consent.mts';
 
 // 서버 응답(server/routes/members.py · /api/auth/providers · /api/route) 가운데 이 파일이 읽는 칸(승차권 · 장소는 tickets_view.tsx)
 interface Reply<B> { status:number; ok?:boolean; body:B | null }
-// 바꾸는 요청의 답: 실패면 error.message, 다른 기기 로그아웃이면 removed
-interface Changed { error?:{ message?:string }; removed?:number }
+// 바꾸는 요청의 답: 실패면 error.message
+interface Changed { error?:{ message?:string } }
 interface RouteAnswer { ok?:boolean; error?:string; plans?:Plan[] }
 // 본체(maplibre_runtime)가 넘기는 여정 지도 표시: 그리기 · (아직 이 길이면) 지우기 · 길찾기 · 버스 노선이 지도를 차지하면 부를 함수 걸기
 interface RouteMap { show(plan:Plan, pad?:{ bottom:number; right:number }):void; clear(plan:Plan):void; onGone(gone:(()=>void) | null):void }
@@ -270,7 +270,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     if (signedIn && !me) { mapGone(); previewGone(); signedOut?.(); }   // 승차권 길 · 길찾기 · 타고 가기를 전부 비운다
     signedIn = !!me;
     $('loginOpen').hidden = !!me; $('accountRow').hidden = !me; $('ticketsRow').hidden = !me;
-    if (!me) { closeEdit(false); accountView.set({statsShown: false, safeShown: false}); accountSeq++; return; }
+    if (!me) { closeEdit(false); accountView.set({statsShown: false}); accountSeq++; return; }
     paintAvatar($('accountAvatar'), me.avatar);   // 메뉴 내 정보 줄
     $('accountItemName').textContent = me.name;
     accountView.set({me, marked: true});   // 내 정보 쪽: 큰 칸 · 이름 · 로그인 방법 · 고르기 눌림(로그아웃해도 마지막 그림은 그대로 — 옛 모양)
@@ -811,56 +811,19 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   }
   addEventListener(LOCATION_CONSENT_EVENT, event => sendConsent((event as CustomEvent<LocationConsentRecord>).detail));
 
-  // ---- 내 정보: 내 통계 · 계정(내 정보를 열 때만 받는다) ----
+  // ---- 내 정보: 내 통계(내 정보를 열 때만 받는다) ----
   let accountSeq = 0;
   async function loadAccountPage() {
     if (!me) return;
     const my = ++accountSeq;
-    let stats:Reply<Stats>, sessions:Reply<{ sessions:Session[] }>;
-    try { [stats, sessions] = await Promise.all([getJson<Stats>('./api/me/stats'), getJson<{ sessions:Session[] }>('./api/me/sessions')]); } catch { return; }
+    let stats:Reply<Stats>;
+    try { stats = await getJson<Stats>('./api/me/stats'); } catch { return; }
     if (my !== accountSeq || !me) return;
-    if (stats.status === 401 || sessions.status === 401) { me = null; show(); return; }
-    const view = accountView.state;   // 받을 때마다 칸을 새로 만든다(옛 innerHTML 바꾸기)
-    if (stats.status === 200) accountView.set({stats: stats.body!, statsTurn: view.statsTurn + 1, statsShown: true});
-    if (sessions.status === 200) accountView.set({sessions: sessions.body!.sessions, safeTurn: view.safeTurn + 1, safeShown: true});
+    if (stats.status === 401) { me = null; show(); return; }
+    // 받을 때마다 칸을 새로 만든다(옛 innerHTML 바꾸기)
+    if (stats.status === 200) accountView.set({stats: stats.body!, statsTurn: accountView.state.statsTurn + 1, statsShown: true});
   }
   $('accountRow').addEventListener('click', loadAccountPage);   // 본체가 쪽을 여는 onclick 과 같이 돈다
-
-  const outBusy = (id:string, on:boolean) => accountView.set({outBusy: on ? [...accountView.state.outBusy, id] : accountView.state.outBusy.filter(other => other !== id)});
-  async function logoutDevice(id:string) {
-    outBusy(id, true);
-    try {
-      const r = await send('DELETE', `./api/me/sessions/${encodeURIComponent(id)}`);
-      if (r.status === 401) { me = null; show(); toast(tr('로그인이 끝났어요. 다시 로그인해 주세요.'), true); return; }
-      if (!r.ok && r.status !== 404) { toast(tr('로그아웃하지 못했어요.'), true); return; }
-      toast(tr('그 기기에서 로그아웃했어요'));
-      loadAccountPage();
-    } catch { toast(tr('로그아웃하지 못했어요. 연결을 확인해 주세요.'), true); }
-    finally { outBusy(id, false); }
-  }
-  async function logoutOthers() {
-    try {
-      const r = await send('DELETE', './api/me/sessions?others=1');
-      if (r.status === 401) { me = null; show(); toast(tr('로그인이 끝났어요. 다시 로그인해 주세요.'), true); return; }
-      if (!r.ok) { toast(tr('로그아웃하지 못했어요.'), true); return; }
-      toast(tr('다른 기기 {n}대에서 로그아웃했어요', { n: r.body?.removed ?? 0 }));
-      loadAccountPage();
-    } catch { toast(tr('로그아웃하지 못했어요. 연결을 확인해 주세요.'), true); }
-  }
-  async function exportData() {
-    try {
-      const r = await getJson('./api/me/export');
-      if (r.status === 401) { me = null; show(); toast(tr('로그인이 끝났어요. 다시 로그인해 주세요.'), true); return; }
-      if (r.status !== 200) { toast(tr('내려받지 못했어요. 잠시 뒤 다시 해 주세요.'), true); return; }
-      const now = new Date(), pad = (n:number) => String(n).padStart(2, '0');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(r.body, null, 2)], {type: 'application/json'}));
-      a.download = `syung-my-data-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.json`;
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      toast(tr('내 데이터를 내려받았어요'));
-    } catch { toast(tr('내려받지 못했어요. 연결을 확인해 주세요.'), true); }
-  }
 
   // ---- 로그아웃 · 탈퇴 ----
   async function logout() {
@@ -881,7 +844,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   accountView.on({
     edit: openEdit, cancel: () => closeEdit(), save: saveEdit,
     pickPhoto: () => { if (!saving) $('photoFile').click(); }, photoFile: photoChosen, pickCharacter,
-    logoutDevice, logoutOthers, exportData, logout,
+    logout,
     deleteAsk: () => accountView.set({confirmOpen: true}),   // 초점은 탈퇴 확인 모달이 연 순간 [탈퇴]로(account_page.tsx DeleteAsk)
     deleteNo: () => accountView.set({confirmOpen: false}), deleteYes: deleteMe,
   });

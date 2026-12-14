@@ -266,10 +266,12 @@ class AppleNativeHttpTest(AppleServer):
         self.assertEqual(result.json["me"]["name"], "김민지")
         me = self.request("GET", "/api/me", token=result.json["token"])
         self.assertEqual(me.status, 200)
-        sessions = self.request("GET", "/api/me/sessions", token=result.json["token"]).json["sessions"]
-        self.assertEqual(len(sessions), 1)
-        self.assertNotIn("a@b.test", json.dumps(self.request("GET", "/api/me/export", token=result.json["token"]).json),
-                         "이메일은 저장하지 않는다")
+        with pg_helper.connect(self.members.store.url) as conn:
+            self.assertEqual(conn.execute("SELECT device FROM sessions").fetchall(), [("",)], "앱 세션 하나 · 기기 종류는 남기지 않는다")
+            dump = json.dumps([list(row) for table in ("users", "identities", "sessions")
+                               for row in conn.execute(f"SELECT * FROM {table}").fetchall()], ensure_ascii=False)
+        self.assertNotIn("a@b.test", dump, "이메일은 저장하지 않는다")
+        self.assertNotIn("CFNetwork", dump, "기기 정보도 저장하지 않는다")
 
     def test_same_sub_as_web_apple_is_the_same_member(self):
         start = self.request("GET", "/api/auth/apple/start")

@@ -21,7 +21,7 @@ POST   /api/auth/apple/native     {identityToken, nonce, fullName?:{givenName?, 
                                          nonce 는 원래 값 · Apple 창에는 SHA-256 소문자 hex 를 넘긴다. fullName 은 처음 가입 때 닉네임으로만)
                                       → 200 /auth/app/token 과 같은 모양 · 400 invalid_token(서명 · iss · aud · exp · nonce · 다시 쓴 nonce — 하나로) ·
                                          400 bad_request(본문) · 404 not_found(APPLE_APP_BUNDLE_IDS 없음) · 429 limit · 503 unavailable(Apple 열쇠)
-앱은 그 뒤 모든 회원 주소에 Authorization: Bearer <token> 을 싣는다(쿠키 대신 — 둘 다 오면 Bearer). 로그아웃 · 기기 목록 · 탈퇴는 웹과 같은 주소.
+앱은 그 뒤 모든 회원 주소에 Authorization: Bearer <token> 을 싣는다(쿠키 대신 — 둘 다 오면 Bearer). 로그아웃 · 탈퇴는 웹과 같은 주소.
 앱 토큰은 쓸 때마다 끝나는 시각이 마지막 사용 + 30일로 밀린다(1시간에 한 번 고쳐 쓴다 · 응답에는 다시 싣지 않는다 — 401 이면 다시 로그인).
 GET    /api/me                        → {"id","name","provider","avatar"} · 401
                                          avatar: null(기본 캐릭터) · {"type":"character","id"} · {"type":"photo","url":"/api/me/avatar/<이름>"}
@@ -36,9 +36,6 @@ GET    /api/me/tickets                → {"tickets":[{id,name,from:{name,lat,ln
 POST   /api/me/tickets                → 201 승차권 한 장(발권) · 400(검사 실패) · 409(20장 넘음)
 PUT    /api/me/tickets/<번호>          → 200 고친 한 장 · 404(남의 것 · 없음)
 DELETE /api/me/tickets/<번호>          → 204 · 404
-GET    /api/me/sessions               → {"sessions":[{id,device:"아이폰 · 사파리",createdAt,lastUsedAt,current}]}(지금 기기 먼저 · device 는 Accept-Language 언어)
-DELETE /api/me/sessions?others=1      → 200 {"removed":N}(지금 기기만 남기고 내 다른 기기 모두 로그아웃) · 400(others=1 이 없음)
-DELETE /api/me/sessions/<번호>         → 204(내 기기 하나 로그아웃 — 지금 기기면 세션 쿠키도 지움) · 404(남의 것 · 없음)
 GET    /api/me/stats                  → 내 통계 {joinedAt,daysTogether,tickets,weeklyRides,recent:{days,openDays,route,ticket},
                                          year:{openDays,route,ticket},daily:[{day,open,route,ticket}]}
 POST   /api/me/usage                  {kind: open|route|ticket} → 204(오늘 그 종류 +1) · 400
@@ -54,7 +51,6 @@ POST   /api/me/rides                  {"events":[…]} → 200 {"ok":true,"saved
                                          401 · 403 forbidden(개발자 아님 — 본문을 읽지 않는다) · 400 bad_request · 413 too_large(1 MB).
                                          로그인 안 한 사람 · 개발자 아닌 회원의 익명 기록(2026-11-26 C안 · 본문 device)은 2026-12-01 사용자 결정으로
                                          다시 받지 않는다 — device 를 실어 보내도 401 · 403. 이미 남은 익명 기록(rides/ 의 device 칸)은 그대로 둔다
-GET    /api/me/export                 → 내 데이터 JSON 한 묶음(회원 정보 · 로그인 방법 · 기기 · 승차권 · 날짜별 사용 횟수 — 화면이 파일로 저장)
 GET · POST /api/auth/kakao/unlink     → 카카오 연결 해제 웹훅(카카오 서버가 부른다). Authorization: KakaoAK <대표 어드민 키>,
                                          app_id · user_id · referrer_type 은 GET 쿼리 · POST 폼으로. 200(본문 없음 · 그 회원이 없어도) ·
                                          401(키 · 앱 ID 가 다름) · 400(회원번호가 틀림) · 404(KAKAO_ADMIN_KEY 없음)
@@ -73,9 +69,8 @@ from server.errors import MemberDbError
 from server.routes.errors import api_error
 from server.routes.response import Response
 from server.services.debug import MAP_SOURCE, BadRequest
-from server.services.i18n import device, pick_lang
 from server.services.members import (APP_CHALLENGE, SESSION_AGE, STATE_AGE, TICKET_LIMIT, LoginError, TicketLimit,
-                                     WebhookError, token_hash)
+                                     WebhookError)
 from server.services.profile import PHOTO_MAX_BYTES
 
 if TYPE_CHECKING:   # 타입만
@@ -138,7 +133,6 @@ def _error(status: int, code: str, message: str) -> Response:
 
 LOGIN_NEEDED = ("login", "로그인이 필요해요")
 TICKET_PATH = re.compile(r"/me/tickets/([1-9][0-9]{0,9})")
-SESSION_PATH = re.compile(r"/me/sessions/([0-9a-f]{16})")
 PHOTO_PATH = re.compile(r"/me/avatar/([A-Za-z0-9_-]{32}\.(?:webp|jpg))")
 PHOTO_TYPES = {"image/webp": "webp", "image/jpeg": "jpg"}
 CONTENT_TYPES = {"webp": "image/webp", "jpg": "image/jpeg"}
@@ -189,7 +183,7 @@ def _route(members: MemberService, method: str, bare: str, query: dict[str, list
     if bare == APP_TOKEN_PATH and method == "POST":
         return _app_token(members, read_body)
     if bare == APPLE_NATIVE_PATH and method == "POST":
-        return _apple_native(members, read_body, address, headers.get("User-Agent"))
+        return _apple_native(members, read_body, address)
     if len(parts) == 4 and parts[1] == "auth" and method == "GET" and parts[3] in ("start", "callback"):
         return _start(members, parts[2], query) if parts[3] == "start" else _callback(members, parts[2], query, headers, address)
     if bare == "/auth/logout" and method == "POST":
@@ -197,9 +191,8 @@ def _route(members: MemberService, method: str, bare: str, query: dict[str, list
         return Response(204, "empty", cookie=_cookie(SESSION_COOKIE, "", 0, "/"))
     ticket = TICKET_PATH.fullmatch(bare)
     photo = PHOTO_PATH.fullmatch(bare)
-    session = SESSION_PATH.fullmatch(bare)
     rides = bare == RIDES_PATH and record_ride is not None
-    if bare not in ("/me", "/me/tickets", "/me/profile", "/me/avatar") + ACCOUNT_PATHS and not ticket and not photo and not session and not rides:
+    if bare not in ("/me", "/me/tickets", "/me/profile", "/me/avatar") + ACCOUNT_PATHS and not ticket and not photo and not rides:
         return _error(404, "not_found", "없는 주소예요")
     token = session_token(headers)
     user_id = members.user_id(token)
@@ -209,10 +202,8 @@ def _route(members: MemberService, method: str, bare: str, query: dict[str, list
     user_id = cast("int", user_id)   # me 가 있으면 user_id 도 있다
     if rides:
         return _rides(members, method, user_id, read_body, cast("RecordRide", record_ride))   # 위에서 있는 것을 봤다
-    if bare in ACCOUNT_PATHS or session:
-        # 로그인했으면 토큰이 있다 · 기기 이름 글은 Accept-Language 언어로
-        return _account(members, method, bare, session, query, user_id, cast("str", token), read_body,
-                        pick_lang(headers.get("Accept-Language")))
+    if bare in ACCOUNT_PATHS:
+        return _account(members, method, bare, user_id, read_body)
     if bare == "/me":
         if method == "GET":
             return _json(me)
@@ -255,7 +246,8 @@ def _route(members: MemberService, method: str, bare: str, query: dict[str, list
     return _error(405, "method_not_allowed", "이 주소에서 할 수 없는 요청이에요")
 
 
-ACCOUNT_PATHS = ("/me/sessions", "/me/stats", "/me/usage", "/me/export", "/me/location-consent")
+# 계정 칸(/me/sessions · /me/export)은 2026-12-14 사용자 결정으로 뺐다 — 옛 앱이 불러도 로그인 확인 전에 404(401 이 아니라 로그아웃되지 않는다)
+ACCOUNT_PATHS = ("/me/stats", "/me/usage", "/me/location-consent")
 RIDES_PATH = "/me/rides"
 
 
@@ -275,25 +267,9 @@ def _rides(members: MemberService, method: str, user_id: int, read_body: ReadBod
         return _error(400, "bad_request", str(error))
 
 
-def _account(members: MemberService, method: str, bare: str, session: re.Match[str] | None, query: dict[str, list[str]], user_id: int, token: str,
-             read_body: ReadBody, lang: str = "ko") -> Response:
-    """계정 칸 · 내 통계(로그인한 본인 것만 — 모두 user_id 로만 읽고 지운다). lang: 기기 이름 글의 언어(Accept-Language)."""
-    if session:
-        if method == "DELETE":
-            removed = members.logout_session(user_id, session.group(1))
-            if removed is None:
-                return _error(404, "not_found", "없는 로그인 기기예요")
-            # 지금 기기를 골랐으면 이 브라우저의 쿠키도 지운다(로그아웃과 같게)
-            current = removed == token_hash(token)
-            return Response(204, "empty", cookie=_cookie(SESSION_COOKIE, "", 0, "/") if current else None)
-    elif bare == "/me/sessions":
-        if method == "GET":
-            return _json({"sessions": [{**view, "device": device(view["device"], lang)} for view in members.sessions(user_id, token)]})
-        if method == "DELETE":
-            if query.get("others", [""])[0] != "1":
-                return _error(400, "bad_request", "다른 기기 모두 로그아웃은 others=1 이에요")
-            return _json({"removed": members.logout_others(user_id, token)})
-    elif bare == "/me/stats":
+def _account(members: MemberService, method: str, bare: str, user_id: int, read_body: ReadBody) -> Response:
+    """내 통계 · 사용 횟수 · 위치 동의(로그인한 본인 것만 — 모두 user_id 로만 읽고 쓴다)."""
+    if bare == "/me/stats":
         if method == "GET":
             stats = members.stats(user_id)
             return _json(stats) if stats else _error(401, *LOGIN_NEEDED)
@@ -309,10 +285,6 @@ def _account(members: MemberService, method: str, bare: str, session: re.Match[s
                 members.record_location_consent(user_id, body)
                 return Response(204, "empty")
             return _with_body(read_body, record)
-    elif bare == "/me/export":
-        if method == "GET":
-            data = members.export(user_id, token)
-            return _json(data) if data else _error(401, *LOGIN_NEEDED)
     return _error(405, "method_not_allowed", "이 주소에서 할 수 없는 요청이에요")
 
 
@@ -414,7 +386,7 @@ def _app_token(members: MemberService, read_body: ReadBody) -> Response:
     return _json({"token": token, "expiresAt": expires_at, "new": created, "me": members.me(user_id)})
 
 
-def _apple_native(members: MemberService, read_body: ReadBody, address: str, user_agent: str | None) -> Response:
+def _apple_native(members: MemberService, read_body: ReadBody, address: str) -> Response:
     """POST /auth/apple/native — 앱이 받은 Apple identityToken → 앱 세션 토큰(_app_token 과 같은 응답)."""
     raw = read_body(APPLE_BODY_LIMIT)
     if raw is None:
@@ -428,8 +400,7 @@ def _apple_native(members: MemberService, read_body: ReadBody, address: str, use
     if not isinstance(identity_token, str) or not isinstance(nonce, str) or not (full_name is None or isinstance(full_name, dict)):
         return _error(400, "bad_request", "identityToken · nonce 는 글자, fullName 은 객체예요")
     try:
-        token, expires_at, created, user_id = members.finish_apple_native(identity_token, nonce, cast("object", full_name), address,
-                                                                               user_agent)
+        token, expires_at, created, user_id = members.finish_apple_native(identity_token, nonce, cast("object", full_name), address)
     except LoginError as error:
         if error.code == "unknown":
             return _error(404, "not_found", "없는 로그인 방법이에요")
@@ -457,12 +428,12 @@ def _callback(members: MemberService, provider: str, query: dict[str, list[str]]
     clear_state = _cookie(STATE_COOKIE, "", 0, "/api/auth/")
     if challenge:   # 앱으로 시작한 로그인 — 세션 쿠키 대신 일회용 코드를 딥링크로
         try:
-            code = members.finish_app(provider, query, expected, address, headers.get("User-Agent"), challenge)
+            code = members.finish_app(provider, query, expected, address, challenge)
         except LoginError as error:
             return Response(302, "redirect", location=_app_return(error=error.code), cookie=clear_state)
         return Response(302, "redirect", location=_app_return(code=code), cookie=clear_state)
     try:
-        token, created = members.finish(provider, query, expected, address, headers.get("User-Agent"))
+        token, created = members.finish(provider, query, expected, address)
     except LoginError as error:
         return Response(302, "redirect", location=f"/#login={error.code}", cookie=clear_state)
     # 처음 가입이면 화면이 발권 화면으로 바로 이어 준다
