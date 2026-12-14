@@ -150,6 +150,8 @@ test('실제 모드 정의: 넷 다 검사를 지나고, 지도 색은 기본 �
   assert.throws(()=>createModeRegistry([{id:'basic',settings:{trains:null}}]),/묶음/);
   assert.deepEqual(['basic','simcity','joseon','coaster'].map(id=>R.settings(id).buses.look),['bus','bus','palanquin','bus'],'조선: 가마');
   assert.throws(()=>createModeRegistry([{id:'basic',settings:{buses:{look:'tram'}}}]),/허용되지 않는/);
+  assert.deepEqual(['basic','simcity','joseon','coaster'].map(id=>R.settings(id).buses.size),['screen','ground','screen','ground'],'버스 크기: 도시 차와 달리는 심시티 계열은 땅 위 · 조선 가마는 화면 크기');
+  assert.throws(()=>createModeRegistry([{id:'basic',settings:{buses:{size:'huge'}}}]),/허용되지 않는/);
   assert.deepEqual(['basic','simcity','joseon','coaster'].map(id=>R.settings(id).me.look),['sprout','builder','seonbi','visitor'],'내 위치 캐릭터: 모드마다');
   assert.throws(()=>createModeRegistry([{id:'basic',settings:{me:{look:'robot'}}}]),/허용되지 않는/);
   assert.throws(()=>createModeRegistry([{id:'basic',settings:{me:null}}]),/묶음/);

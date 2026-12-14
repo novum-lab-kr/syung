@@ -37,8 +37,9 @@ export default {
     // predictStops 는 새 자료 없이 미리 달려 갈 정차 역 수, timeWarp 는 배속으로 앞서 달리기(롤코 배속 버튼)
     // units: look 이 units(스타크래프트 유닛 행렬)일 때 맨 앞 · 뒤 유닛 모양 이름(web/modes/starcraft/unit_shapes.mts)
     trains: { look: 'commuter', body: 'wide', predictStops: 3, timeWarp: false, units: { lead: 'siegeTank', rest: 'siegeTank' } },
-    // 버스: look 은 모양 — bus · palanquin(가마) · siegeTank · ultralisk · reaver(스타크래프트 유닛)
-    buses: { look: 'bus' },
+    // 버스: look 은 모양 — bus · palanquin(가마) · siegeTank · ultralisk · reaver(스타크래프트 유닛),
+    // size 는 멀리서 크기 — screen(화면 크기를 지킨다 — 축소하면 땅 위에선 커진다) · ground(땅 위 크기 — 도시 차와 같이, web/bus/layer.mts busRoadScale)
+    buses: { look: 'bus', size: 'screen' },
     // 내 위치 캐릭터(줌 15 부터 노란 점 대신, web/map/avatars/): sprout(새싹 볼빵 후디) · builder(꼬마 건설 반장) · seonbi(꼬마 선비) · visitor(놀이공원 아이) · scv · drone · probe(스타크래프트 종족 일꾼)
     me: { look: 'sprout' },
     // 하늘: units 는 가끔 화면을 가로질러 나는 유닛 모양(web/modes/starcraft/unit_shapes.mts — 비면 없음), 평균 everyS 초마다 하나 · 동시에 maxN, 높이 altM · 몸 폭 sizeM(m) · 빠르기 speedMps

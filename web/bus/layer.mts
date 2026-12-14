@@ -99,7 +99,28 @@ export interface BusLayerOptions {
 // 가마(조선): 장대까지 폭 1.3, 줌 17 위로는 지도와 같이 커진다(2026-10-10 덕배: 확대할수록 작아 보여 안 보였다)
 // sizeK: 줌 15 부터 크기 배수 — 버스는 따라가기(줌 17)에서 화면 약 37 × 12 px 라 '쥐똥만' 했다(2026-10-20 덕배), 가마는 따로 맞춰 둔 크기 그대로
 // growFrom: 이 줌 위로는 화면 크기 고정을 풀고 지도와 같이 커진다 — 버스 18(행님 2026-10-22: 18 이상에서 축소되지 않게, 스타크래프트 버스 유닛도 이 칸) · 가마 17
-const BUS_LOOKS:Record<string, { widthK:number; halfWidth:number; growFrom?:number; sizeK?:number }>={bus:{widthK:1.12,halfWidth:.56,growFrom:18,sizeK:1.6},palanquin:{widthK:1.3,halfWidth:.65,growFrom:17,sizeK:1}};
+type BusLook = { widthK:number; halfWidth:number; growFrom?:number; sizeK?:number };
+const BUS_LOOKS:Record<string, BusLook>={bus:{widthK:1.12,halfWidth:.56,growFrom:18,sizeK:1.6},palanquin:{widthK:1.3,halfWidth:.65,growFrom:17,sizeK:1}};
+// 도시 차가 멀리서 안 사라지게 키우는 규칙(city/life.mts grow — 도시 팩 carSizeM[0] 4.3 m 차가 5 px 밑으로 안 줄게): 땅 위 크기 버스도 같은 배수로 키운다
+const CITY_CAR_M = 4.3, CITY_CAR_MIN_PX = 5;
+// 땅 위 크기 버스를 모두 이만큼 키운다 — 줌 18 크기(약 14 m)를 그대로 두면 따라가기(줌 17)에서 약 30 × 11 px 로 '쥐똥만' 하던 37 × 12 px 보다 작았다
+// (2026-12-14 사용자: 모두 조금 키움 → 실제 도로(차로 약 3.5 m) 줌 17 에서 약 37 × 14 px · 땅 위 약 18 m)
+const GROUND_K = 1.15;
+export type BusSize = 'screen' | 'ground';
+// 도로 위 버스 크기(scale — 몸 길이 3.1 × scale 화면 px). laneWidth: 달리는 차로 폭(m) · lat: 위도
+// size 'screen'(기본 모드): 줌 15 ~ growFrom 에서는 화면 크기를 지킨다 — 멀리서도 눈에 띄게
+// size 'ground'(심시티 — 도시 차와 같이 달린다): growFrom 줌의 크기를 땅 위에 고정한다. 화면 크기를 지키면 축소할수록 땅 위에서 커져
+//   줌 15 에서 몸 길이가 약 113 m(도시 차의 10배쯤)였다(2026-12-14 사용자 「심시티에서 화면 축소하면 버스크기가 어마어마해지네」). 멀리서는 도시 차와 같은 배수로만 키운다
+export function busRoadScale(zoom:number, lat:number, laneWidth:number, look:BusLook, size:BusSize='screen'):number {
+  const mpp=busMetresPerPixel(zoom,lat),fit=laneWidth*.88/(look.widthK*mpp);   // 가마는 장대까지 폭이 1.3
+  // 차로 폭에 맞추면 줌 15에서 4px · 16에서 8px 로 줄어 사라진 것처럼 보였다(2026-10-08 덕배): 줌 15 크기 밑으로는 줄이지 않는다
+  const near=(z:number,f:number)=>Math.min(busModelScale(z),Math.max(busModelScale(BUS_ZOOM.buses),f));   // (fit 은 줌마다 2배: growFrom 줌의 값은 fit/grow)
+  if(size==='ground'){const from=look.growFrom??18,grow=2**(zoom-from);return near(from,fit/grow)*grow*(look.sizeK||1)*GROUND_K*Math.max(1,CITY_CAR_MIN_PX*mpp/CITY_CAR_M);}
+  // 조선 모드의 가마: 줌 17 위로는 지도와 같이 커진다 — 줌 17 에서 보이는 크기(땅 위 약 18 m)를 그대로 (2026-10-10 덕배: 확대할수록
+  // 작아 보여 안 보인다. 화면 크기를 12~16.5 px 로 묶어 줌 20 에서는 땅 위 3 m 로 줄었다)
+  const grow=2**(zoom-(look.growFrom??17));
+  return (look.growFrom&&zoom>look.growFrom?near(look.growFrom,fit/grow)*grow:near(zoom,fit))*(look.sizeK||1);
+}
 
 // 정류장은 줌 16 부터(2026-12-10 사용자 「버스정류장은 너무 많으니 확대했을 때만」 — 정류장 이름도 정류장과 같이) — 버스는 15 그대로
 export const BUS_ZOOM = {routes: 0, buses: 15, stops: 16, labels: 16};
@@ -437,7 +458,7 @@ class BusLayer {
   declare lineZoom:number; declare roadLines:boolean; declare box:Box | undefined; declare checkDetail:boolean | null | undefined; declare loading:boolean; declare staticController:AbortController | null | undefined;
   declare exitCoordinates:LngLatPt[] | undefined; declare requestKey:string | null | undefined; declare liveController:AbortController | null | undefined; declare routeStates:Record<string, RouteState> | undefined;
   declare stopPlace:{ key:unknown[]; result:ReturnType<typeof placeStopPosts> } | undefined;   // 정류장 기둥 자리 기억(render)
-  declare stopFeatures:StopFeature[] | undefined; declare ends:{ legs:BusLeg[]; data:BusData; map:Map<string, [number, number][]> } | undefined; declare look:string; realRoads=false; declare restoreFocus:HTMLElement | null | undefined;
+  declare stopFeatures:StopFeature[] | undefined; declare ends:{ legs:BusLeg[]; data:BusData; map:Map<string, [number, number][]> } | undefined; declare look:string; size:BusSize='screen'; realRoads=false; declare restoreFocus:HTMLElement | null | undefined;
   declare arrivals:Arrivals | null | undefined; declare arrivalTick:ReturnType<typeof setInterval> | 0 | undefined; declare arrivalTimer:Timer | undefined; declare arrivalController:AbortController | null | undefined;
   constructor({map, phone = false, beforeId = 'routes', onSelect = () => {}, onClear = () => {}, onRelease = () => {}, fetcher = fetch,
     requestRender = () => map.triggerRepaint?.(), getExitCoordinates = () => [], standAt = null, standKey = () => 0, standFree = null, onRouteSelect = () => {}, onFollow = () => {}, followedBus = () => null, sheetPad = () => 0, onFollowView = () => {}, frameMs = () => 0, vehiclesOff = () => false}:BusLayerOptions) {   // frameMs: 절전일 때 움직임 간격(ms, 본체)   // onFollowView(켬): 지도 우선 따라가기 화면 — 아래 시트를 내리고 올린다   // followedBus: 카메라가 지금 따라가는 버스 id(시트 쪽 주인)
@@ -997,20 +1018,15 @@ class BusLayer {
       // API 좌표는 노선 선 위 지점(distance)으로만 쓴다. 멀리서는 그 선 위, 줌 15 부터는 심시티 도로의 진행 방향 오른쪽 차로.
       const overview=zoom<BUS_ZOOM.buses||!this.map.querySourceFeatures,pose:BusPoint & { laneWidth?:number }=overview?busPointAt(bus.path,distance):busLinePointAt(this.snappedLine(bus.route,bus.path),distance);
       if(!pose||!contains(view,pose.coordinate))continue;   // 지금 화면으로(this.box 는 멈춘 뒤에야 새로 잡혀 따라가는 동안 낡는다)
-      // 차로가 충분히 넓은 줌(18쯤)에서는 바퀴까지 차로 안에. 그보다 멀면 아래처럼 최소 크기를 지킨다
-      // 차로 폭에 맞추면 줌 15에서 4px · 16에서 8px 로 줄어 사라진 것처럼 보였다(2026-10-08 덕배): 줌 15 크기 밑으로는 줄이지 않는다
+      // 차로가 충분히 넓은 줌(18쯤)에서는 바퀴까지 차로 안에. 그보다 멀면 최소 크기를 지킨다(busRoadScale)
       const L=BUS_LOOKS[this.look]||BUS_LOOKS.bus!;   // 모양(모드 설정 buses.look): 버스 · 가마
-      const fit=pose.laneWidth!*.88/(L.widthK*busMetresPerPixel(zoom,pose.coordinate[1]));   // 가마는 장대까지 폭이 1.3
-      // 조선 모드의 가마: 줌 17 위로는 지도와 같이 커진다 — 줌 17 에서 보이는 크기(땅 위 약 18 m)를 그대로 (2026-10-10 덕배: 확대할수록
-      // 작아 보여 안 보인다. 화면 크기를 12~16.5 px 로 묶어 줌 20 에서는 땅 위 3 m 로 줄었다)
-      const near=(z:number,f:number)=>Math.min(busModelScale(z),Math.max(busModelScale(BUS_ZOOM.buses),f)),grow=2**(zoom-(L.growFrom??17));   // (fit 은 줌마다 2배: growFrom 줌의 값은 fit/grow)
       // 고른 노선을 멀리서 볼 때(노선 전체): 노선 선과 같은 색 · 작은 크기라 버스가 선에 묻혔다(2026-10-20 덕배) — 1.5배. 버스는 모두 같은 크기,
       // 고른 · 곧 올 버스는 키우지 않고 바닥 파장으로(덕배: 일부러 키우지 말자).
       // 색은 노선과 같은 계열을 조금 진하게(밝은 화면 × .88 · 다크 × .65) 하고 아래에 밝은 타원 바탕(mesh 의 그림자 원반, selected 2 · 3)으로 선과 떼어 놓는다
       // (흑백 몸은 '까매서 이상하다' — 덕배 · Codex 2026-10-20)
       const routeView=overview&&this.selectedRoute===bus.route.id;
       const scale=routeView?busModelScale(zoom)*1.5:overview?busModelScale(zoom)
-        :(L.growFrom&&zoom>L.growFrom?near(L.growFrom,fit/grow)*grow:near(zoom,fit))*(L.sizeK||1);
+        :busRoadScale(zoom,pose.coordinate[1],pose.laneWidth!,L,this.size);   // 크기 방식(모드 설정 buses.size): 화면 · 땅 위
       const world=busMercator(pose.coordinate),yaw=(pose.heading-90)*Math.PI/180;
       const c=Math.cos(yaw),s=Math.sin(yaw),corners:ScreenPt[]=[];
       for(const x of [-1.55,1.55])for(const y of [-L.halfWidth,L.halfWidth])for(const z of [0,1.35]){
