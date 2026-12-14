@@ -12,7 +12,7 @@ export default {
     map: { exitLook: 'jangseung', buildings: 'osm' },   // 출구 표지: 장승(관모에 노선색 띠, 몸통에 출구 번호) + 양쪽 횃불(2026-10-11 행님)
     trains: { look: 'fleet' },
     me: { look: 'seonbi' },   // 내 위치: 갓 쓴 꼬마 선비(2026-10-22 행님)
-    buses: { look: 'palanquin' },   // 버스 대신 가마   // 열차 대신 배 선단(맨 앞 거북선)
+    buses: { look: 'palanquin', size: 'screen' },   // 버스 대신 가마(크기는 따로 맞춘 화면 크기 그대로 — 심시티의 ground 를 안 이어받는다)   // 열차 대신 배 선단(맨 앞 거북선)
     sun: { lowHouseM: 5 },   // 기와집 그림자(처마 · 지붕, 용마루 조금 아래). 한옥 고층 · 목탑은 실제 높이
   },
 };

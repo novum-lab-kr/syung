@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareBusData, visibleBusRoutes, busRequestURL, busPollDelay, createBusLayer, busRoutesNearStops, journeyBusRouteIds, journeyBusRange, arrivalParts, countdownText, placeStopPosts, busRowByName} from '../web/bus/layer.mts';
+import {prepareBusData, visibleBusRoutes, busRequestURL, busPollDelay, createBusLayer, busRoutesNearStops, journeyBusRouteIds, journeyBusRange, arrivalParts, countdownText, placeStopPosts, busRowByName, busRoadScale} from '../web/bus/layer.mts';
 import {buildBusPath, busMotionDistance} from '../web/bus/motion.mts';
 import {busMercator} from '../web/bus/mesh.mts';
 import {createJourneyMap} from '../web/ui/journey.mts';
@@ -862,3 +862,20 @@ test('journeyBoard: 서울 자료에 없는 노선은 서버가 실은 정류장
   assert.deepEqual(layer.journeyBoard(leg), {routeId: '', stopId: '121000123', arsId: '22162', routeName: 'M4403'});
   assert.equal(layer.journeyBoard({...leg, fromArs: undefined, fromId: undefined}), null, '못 찾았으면(두 칸 없음) 예전처럼 null');
 }, false));
+
+// 몸 길이(3.1 × scale 화면 px)를 땅 위 m 로
+const BUS = {widthK: 1.12, halfWidth: .56, growFrom: 18, sizeK: 1.6};
+const groundM = (zoom, scale) => 3.1 * scale * 40075016.686 * Math.cos(37.5 * Math.PI / 180) / (512 * 2 ** zoom);
+test('busRoadScale: screen 은 줌 15~18 화면 크기 그대로 · ground 는 줌 18 땅 위 크기(1.15배)를 지키고 멀리서는 도시 차 배수로만', () => {
+  for (const zoom of [18, 19]) assert.ok(Math.abs(busRoadScale(zoom, 37.5, 3.1, BUS, 'ground') - busRoadScale(zoom, 37.5, 3.1, BUS) * 1.15) < 1e-9, `줌 ${zoom}: screen 의 1.15배`);
+  // 따라가기(줌 17): 예전 '쥐똥만' 하던 37 × 12 px 쯤(2026-12-14 사용자: 모두 조금 키움)
+  const px17 = 3.1 * busRoadScale(17, 37.5, 3.1, BUS, 'ground');
+  assert.ok(px17 > 32 && px17 < 40, `줌 17 몸 길이 ${px17.toFixed(1)} px`);
+  for (const zoom of [15, 16, 17]) assert.ok(Math.abs(busRoadScale(zoom, 37.5, 3.1, BUS) - 19.2) < 1e-9, '기본(screen)은 화면 크기 그대로');
+  const at18 = groundM(18, busRoadScale(18, 37.5, 3.1, BUS, 'ground'));
+  assert.ok(Math.abs(groundM(17, busRoadScale(17, 37.5, 3.1, BUS, 'ground')) - at18) < 1e-6, '줌 17 은 줌 18 과 같은 땅 위 길이');
+  // 줌 15: 지금까지 약 113 m — 도시 차(4.3 m 가 5 px 이상)와 같은 배수만큼만 커진다
+  const at15 = groundM(15, busRoadScale(15, 37.5, 3.1, BUS, 'ground')), carGrow = 5 * 40075016.686 * Math.cos(37.5 * Math.PI / 180) / (512 * 2 ** 15) / 4.3;
+  assert.ok(Math.abs(at15 - at18 * carGrow) < 1e-6 && at15 < 45, `줌 15 몸 길이 ${at15.toFixed(1)} m`);
+  assert.ok(groundM(15, busRoadScale(15, 37.5, 3.1, BUS)) > 100, 'screen 은 줌 15 에서 100 m 넘게(기본 모드 그대로)');
+});

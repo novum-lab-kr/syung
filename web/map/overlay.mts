@@ -24,7 +24,7 @@ import type { LifeUnits } from '../modes/starcraft/life_units.mts';
 import type { AvatarRenderer, createMyMotion } from './avatar.mts';
 import type { ExitPillars } from './platform.mts';
 import type { createJourneyMap } from '../ui/journey.mts';
-import type { createBusLayer } from '../bus/layer.mts';
+import type { createBusLayer, BusSize } from '../bus/layer.mts';
 import type { StaticLayer } from './static_layer.mts';
 import type { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signRows, signTextSize, StationSign } from '../lib/station_signs.mts';
 
@@ -32,7 +32,7 @@ type LifeOptions = NonNullable<Parameters<CityLife['render']>[2]>;
 type LandmarkOptions = NonNullable<Parameters<CityLandmarks['render']>[2]>;
 // 지금 모드 설정에서 이 파일이 읽는 칸
 type OverlaySettings = Settings & {
-  track:{ kind:string }; buses:{ look:string }; me:{ look:Parameters<AvatarRenderer['render']>[2]['look'] };
+  track:{ kind:string }; buses:{ look:string; size:BusSize }; me:{ look:Parameters<AvatarRenderer['render']>[2]['look'] };
   park:{ enabled:boolean; towerM:number; landmarkRides:NonNullable<ConstructorParameters<typeof RideLayer>[1]>['landmarks'] };
   city:{ enabled:boolean; heritage:boolean; realRoads?:boolean; xray:boolean; tone:LifeOptions['tone']; lampPool:LifeOptions['lampPool']; landmarks:LandmarkOptions['look']; life:{ cars:LifeOptions['cars']; crossings:LifeOptions['crossings']; units:LifeOptions['units'] } };
   map:{ buildings:string; pixel:{ enabled:boolean; palette:string; outline:NonNullable<Parameters<PixelPalette['render']>[1]>['outline'] } };
@@ -189,7 +189,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     if(S.city.enabled){   // city-life: the living city (trees, lamps, cars, people) once the walls and rides have their depth, before the track and the trains. The people walk in both modes (LIFE-01): the same figures in the same places, only toned by the mode
       lifeDraw(S,pd.mainMatrix,cache?'moving':undefined);   // (정적 캐시 장: 차 · 사람 · 전구만)
       if(cityLife!.animating())trainFrameSoon(1000/(PHONE?LIFE_PHONE_FPS:TRAIN_FPS))}   // 휴대폰: 차 · 사람만 움직이면 15번(발열 — 2026-12-14 사용자 선택). 열차 · 버스 · 내 위치가 움직이면 그쪽이 더 이른 장을 부른다
-    if(live.busLayer){live.busLayer.look=S.buses.look;live.busLayer.realRoads=!!S.city.realRoads}live.busLayer?.render(gl,pd.mainMatrix,behind);   // 조선 모드: 버스 대신 가마   // bus: shared walls/depth, instanced road vehicles and BUS posts in every mode — 건물 뒤는 열차와 같은 투명도로 비친다
+    if(live.busLayer){live.busLayer.look=S.buses.look;live.busLayer.size=S.buses.size;live.busLayer.realRoads=!!S.city.realRoads}live.busLayer?.render(gl,pd.mainMatrix,behind);   // 조선 모드: 버스 대신 가마   // bus: shared walls/depth, instanced road vehicles and BUS posts in every mode — 건물 뒤는 열차와 같은 투명도로 비친다
     if(K!=='ground'&&(!cache||cityViaduct.aqueduct))viaductDraw(pd.mainMatrix,cache?'water':undefined);   // city-life: 심시티 고가 — (롤코도 이 고가 위를 달린다) the viaduct the trains ride (deck; piers kept off the buildings' footprints through cityLife; roofed platforms), once the cars and buses have their depth, before the trains (정적 캐시 장은 위에서 담아 두었다)
     if(S.city.enabled&&!cache)landmarksDraw(S,pd.mainMatrix);   // 랜드마크는 도시 쪽: 멀리 축소해 선로가 기본 모습이 되어도(city.zoomOutBasic) 그대로 그린다(정적 캐시 장은 위에서 담아 두었다)
     coasterTrack.render(gl,pd.mainMatrix,behind);   // under the trains
