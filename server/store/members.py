@@ -31,6 +31,8 @@ if TYPE_CHECKING:   # 타입만 — 드라이버는 연결할 때 늦게 부른�
 
     Conn: TypeAlias = Connection[DictRow]
 
+# 기기 종류 비우기(13번). 빈 DB 는 마이그레이션이 옛 SQLite 옮기기보다 먼저 도니, 옮기고 대조한 뒤 한 번 더 돌린다
+CLEAR_DEVICES = "UPDATE sessions SET device='' WHERE device<>''"
 MIGRATIONS: list[tuple[int, str]] = [
     # 12(2026-12-10): 옛 SQLite 1~12번을 다 돈 모양 그대로(members_sqlite.SQLITE_MIGRATIONS 의 칸 이름 · 차례 · 기본값 · 검사).
     # 다른 점: 자동 번호는 IDENTITY(옮길 때 원래 번호를 넣고 setval) · 시각은 BIGINT(유닉스 초) · 좌표는 DOUBLE PRECISION(REAL 은 4바이트) ·
@@ -124,7 +126,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     """),
     # 13(2026-12-14): 내 정보 「계정」 칸(로그인 기기 목록)을 뺐다 — 이미 적힌 기기 종류를 비운다. 칸은 남긴다(기본값 '' ·
     # 옛 SQLite 옮기기 · 대조가 같은 칸을 쓴다). 칸을 지우려면 그 둘을 정리한 뒤 새 번호로.
-    (13, "UPDATE sessions SET device='' WHERE device<>''"),
+    (13, CLEAR_DEVICES),
 ]
 # 옮기기 · 되돌리기 · 대조가 다루는 표(외래 키 차례) — (이름, 칸 차례, 줄을 가리는 열쇠 칸 수: 앞에서부터)
 TABLES: list[tuple[str, tuple[str, ...], int]] = [
@@ -274,7 +276,9 @@ class MemberStore:
             if moved_mark(source).exists():   # 옛 파일을 지운 다음에도(옮김 확인 뒤 ops 가 지운다) 빈 DB 로 새로 시작하지 않는다
                 raise MemberDbError("옛 SQLite 를 이미 옮겼는데 Postgres 가 비었다 — 다시 옮기지 않는다(표지 파일)")
             if source.is_file():
-                return _import_sqlite(conn, source)
+                moved = _import_sqlite(conn, source)
+                conn.execute(CLEAR_DEVICES)   # 옛 파일의 기기 종류는 옮겨 대조까지만 — 남기지 않는다(13번)
+                return moved
             if self.developer_ids:   # 옛 파일 경로가 틀렸을 수 있다 — 새로 시작하려면 개발자 번호 설정을 비우고 켠다
                 raise MemberDbError("개발자 번호(SYUNG_DEVELOPER_IDS)가 있는데 옮길 옛 SQLite 가 없다 — 빈 DB 로 시작하지 않는다")
         return None

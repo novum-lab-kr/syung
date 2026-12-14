@@ -74,7 +74,9 @@ class MemberMoveTest(unittest.TestCase):
         store = MemberStore(self.url, path)
         self.assertEqual(store.schema_version(), MIGRATIONS[-1][0], "12번 모양으로 옮기고 그 뒤 번호까지 돈 채")
         self.assertEqual(store.moved, counts(ROWS))
-        self.assertEqual(self.pg_rows(), {name: sorted(rows, key=repr) for name, rows in ROWS.items()}, "칸 하나까지 같다")
+        # 칸 하나까지 같다 — 기기 종류만 옮겨 대조한 뒤 비운다(13번 · 옛 파일의 "iPhone" 을 남기지 않는다)
+        cleared = {**ROWS, "sessions": [(*row[:4], "", *row[5:]) for row in ROWS["sessions"]]}
+        self.assertEqual(self.pg_rows(), {name: sorted(rows, key=repr) for name, rows in cleared.items()})
         self.assertEqual(path.read_bytes(), before, "옛 파일은 읽기만 한다")
         # 다음 번호는 옛 번호 다음부터(빈 번호를 다시 쓰지 않는다)
         self.assertEqual(store.find_or_create_user("kakao", "new", "새 회원", NOW)[0], 5)
