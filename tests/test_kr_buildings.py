@@ -55,5 +55,38 @@ class SqlTest(unittest.TestCase):
         self.assertIn('"properties":{"floors":2,"use":"01000"}', sink.getvalue())
 
 
+class ExcludeTest(unittest.TestCase):
+    def test_listed_uid_is_dropped_and_others_kept(self):
+        # 뺄 목록의 고유번호는 싣지 않고 dropped 에 남는다 — 옆 건물은 그대로
+        uid = next(iter(build.EXCLUDE))
+        lines = "".join(
+            '{"type":"Feature","geometry":{"type":"Point","coordinates":[127,37.5]},"properties":{"uid":"%s","floors":2}}\n' % key
+            for key in (uid, "keep")
+        )
+
+        class FakeProc:
+            def __init__(self, _command, **_kwargs):
+                self.stdout = io.StringIO(lines)
+                self.returncode = 0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+        sink, dropped = io.StringIO(), set()
+        with patch.object(subprocess, "Popen", FakeProc):
+            count, skipped = build.feed_shp("ogr2ogr", Path("x.zip"), "AL_D010_11_20261209.shp", sink, set(), dropped)
+        self.assertEqual((count, skipped), (1, 0))
+        self.assertEqual(dropped, {uid})
+        self.assertEqual(sink.getvalue().count("\n"), 1)
+
+    def test_list_has_reasons(self):
+        for uid, reason in build.EXCLUDE.items():
+            self.assertRegex(uid, r"^\d{28}$")
+            self.assertTrue(reason.strip())
+
+
 if __name__ == "__main__":
     unittest.main()
