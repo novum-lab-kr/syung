@@ -65,6 +65,7 @@ function publicSignName(name) {
 	}
 	return last > 0 && OWNER_END.test(words[0]) && OWNER_PART.test(words[last]) ? words[0] : null;
 }
+var SCHOOL_TRACKING = .3;
 function schoolSignName(name) {
 	if (typeof name !== "string") return null;
 	let s = name.trim();
@@ -99,4 +100,4 @@ function nbhdUse(use) {
 function villaName(name) {
 	return typeof name === "string" && !/빌딩|근린|근생|상가|점포/.test(name) && VILLA_NAME.test(name);
 }
-export { PUBLIC_KIND, PUBLIC_MARK_PX, nbhdUse, publicKind, publicSignName, schoolSignName, useGroup, villaName };
+export { PUBLIC_KIND, PUBLIC_MARK_PX, SCHOOL_TRACKING, nbhdUse, publicKind, publicSignName, schoolSignName, useGroup, villaName };

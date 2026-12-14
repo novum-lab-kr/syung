@@ -223,7 +223,7 @@ function drawMark(g, kind, x0, w, H) {
 	}
 	g.restore();
 }
-function drawNameCell(name, kind = 0) {
+function drawNameCell(name, kind = 0, tracking = 0) {
 	const A = NAME_ATLAS;
 	if (nameCanvas === void 0) {
 		const doc = globalThis.document, c = doc?.createElement ? doc.createElement("canvas") : null;
@@ -243,11 +243,17 @@ function drawNameCell(name, kind = 0) {
 	g.textBaseline = "middle";
 	g.textAlign = "left";
 	g.font = `900 ${fs}px ${FONT}`;
-	const m = g.measureText(name).width, k = Math.min(1, (A.W - x0 - 4) / m);
+	const chars = [...name], gap = tracking * fs, m = g.measureText(name).width + gap * Math.max(0, chars.length - 1), k = Math.min(1, (A.W - x0 - 4) / m);
 	g.save();
 	g.translate(x0, A.H / 2 + 1);
 	g.scale(k, 1);
-	g.fillText(name, 0, 0);
+	if (gap) {
+		let at = 0;
+		for (const ch of chars) {
+			g.fillText(ch, at, 0);
+			at += g.measureText(ch).width + gap;
+		}
+	} else g.fillText(name, 0, 0);
 	g.restore();
 	const px = g.getImageData(0, 0, A.W, A.H).data, data = new Uint8Array(A.W * A.H);
 	for (let i = 0; i < data.length; i++) data[i] = px[i * 4];

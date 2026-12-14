@@ -2,7 +2,7 @@ import { sunPosition } from "../lib/sun.mjs";
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
 import { withMonumentHides } from "./monuments_data.mjs";
 import { passagePoints } from "../map/real_roads.mjs";
-import { PUBLIC_MARK_PX, publicKind } from "../map/building_use.mjs";
+import { PUBLIC_MARK_PX, SCHOOL_TRACKING, publicKind, schoolSignName } from "../map/building_use.mjs";
 import { cityPart } from "./parts.mjs";
 import { EARTH, INST_STRIDES, RAD, RAIL_Q, S, TileBuilder, classifyBuilding, hexRGB, num, resolvePack } from "./mesh.mjs";
 import { cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./zoom_gate.mjs";
@@ -981,7 +981,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-m5hwmidX.js", import.meta.url).href,
+					new URL("../assets/worker-3cJRmJpA.js", import.meta.url).href,
 					"" + import.meta.url
 				), { type: "module" });
 				w.busy = null;
@@ -1272,7 +1272,7 @@ var CityBuildings = class {
 	nameSlot(N, name) {
 		const { slot, fresh } = N.slots.take(name);
 		if (!fresh) return slot;
-		const cell = drawNameCell(name, publicKind(name)), A = NAME_ATLAS, x0 = slot % A.cols * A.W, y0 = Math.floor(slot / A.cols) * A.H;
+		const cell = drawNameCell(name, publicKind(name), schoolSignName(name) ? SCHOOL_TRACKING : 0), A = NAME_ATLAS, x0 = slot % A.cols * A.W, y0 = Math.floor(slot / A.cols) * A.H;
 		for (let row = 0; row < A.H; row++) N.data.fill(0, (y0 + row) * A.size + x0, (y0 + row) * A.size + x0 + A.W);
 		if (cell) for (let row = 0; row < A.H; row++) N.data.set(cell.data.subarray(row * A.W, (row + 1) * A.W), (y0 + row) * A.size + x0);
 		N.width[slot] = cell ? cell.width : .5;

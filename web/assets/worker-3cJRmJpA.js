@@ -1300,6 +1300,15 @@ const LANDUSE_ALIASES = {
 	government: "civic",
 	townhall: "civic"
 };
+const SCHOOL_FRONT_MIN_M = 15;
+const SCHOOL_FRONT_NEAR_M = 10;
+const SCHOOL_FRONT_MIN_AREA_M2 = 200;
+const SCHOOL_LAND = /* @__PURE__ */ new Set([
+	"school",
+	"college",
+	"university"
+]);
+const FIELD_LAND = /* @__PURE__ */ new Set(["pitch", "track"]);
 const mix32 = (a, b, c = 0, d = 0) => {
 	let x = Math.imul(a ^ 2654435769, 2246822507) ^ Math.imul(b + 1799596469, 3266489909) ^ Math.imul(c + 668265263, 374761393) ^ Math.imul(d + 461845907, 3432918353);
 	x ^= x >>> 15;
@@ -1844,6 +1853,8 @@ var TileBuilder = class {
 		this.hasUse = false;
 		this.names = [];
 		this.schools = /* @__PURE__ */ new Map();
+		this.schoolRings = /* @__PURE__ */ new Map();
+		this.fronts = /* @__PURE__ */ new Map();
 		this.items = [];
 		this.blockers = [];
 		this.ei = 0;
@@ -2038,7 +2049,7 @@ var TileBuilder = class {
 		const raw = poly.outer;
 		const bb = bbox(outer);
 		const school = schoolSignName(cur.name);
-		if (school && raw.length >= 6) this.pickSchool(school, raw);
+		if (school && raw.length >= 6) this.pickSchool(school, raw, this.canSign(raw, cur.H));
 		if (bb[2] <= 0 || bb[0] >= E || bb[3] <= 0 || bb[1] >= E) {
 			if (raw.length >= 6) this.blockers.push({
 				ring: raw,
@@ -2101,7 +2112,18 @@ var TileBuilder = class {
 			key: [b[0] + b[2], b[1] + b[3]]
 		};
 	}
-	pickSchool(name, raw) {
+	canSign(raw, h) {
+		const S = this.P.signs, H = Math.max(this.P.minH, Number.isFinite(h) ? h : this.P.missingH);
+		if (!S || H < num(S.minHeightM, 4) || H > num(S.maxHeightM, 32)) return false;
+		return Math.abs(signedArea2(raw)) / 2 * this.mPerUnit * this.mPerUnit >= SCHOOL_FRONT_MIN_AREA_M2;
+	}
+	pickSchool(name, raw, sign) {
+		const rings = this.schoolRings.get(name), one = {
+			r: raw,
+			sign
+		};
+		if (rings) rings.push(one);
+		else this.schoolRings.set(name, [one]);
 		const mine = this.schoolKey(raw), best = this.schools.get(name);
 		if (!best || mine.area > best.area || mine.area === best.area && (mine.key[0] < best.key[0] || mine.key[0] === best.key[0] && mine.key[1] < best.key[1])) this.schools.set(name, mine);
 	}
@@ -3111,10 +3133,77 @@ var TileBuilder = class {
 		const span = Math.min(l - 2 * num(F.gapM, .35) / mpu, (1.2 + .75 * ([...name].length + mark)) / mpu), d = num(F.depthM, .22) / mpu, a = l / 2;
 		this.signBox(ctx.chunk, ax + ex * a + nx * d / 2, ay + ey * a + ny * d / 2, ex, ey, span / 2, d / 2, z0, z1, 7 | k << 3, 3, ctx.chunk.hi);
 	}
+	schoolFront(name) {
+		if (this.fronts.has(name)) return this.fronts.get(name);
+		const found = this.findFront(name);
+		this.fronts.set(name, found);
+		return found;
+	}
+	findFront(name) {
+		const lands = this.landuse, rings = this.schoolRings.get(name), E = this.E, big = this.schools.get(name);
+		if (!lands || !lands.length || !rings || !big) return null;
+		const inTile = (r) => {
+			for (let i = 0; i < r.length; i++) if (r[i] < 0 || r[i] > E) return false;
+			return true;
+		};
+		if (!rings.every((one) => inTile(one.r))) return null;
+		const main = rings.map((one) => one.r).find((r) => {
+			const k = this.schoolKey(r);
+			return k.area === big.area && k.key[0] === big.key[0] && k.key[1] === big.key[1];
+		});
+		if (!main) return null;
+		const [bx, by] = interiorPoint(main, []);
+		let campus = null, field = null;
+		for (const l of lands) if (SCHOOL_LAND.has(l.cls) && (!campus || l.area < campus.area) && pointInPolygon(bx, by, l.outer, l.holes)) campus = l;
+		if (!campus) return null;
+		for (const l of lands) {
+			if (!FIELD_LAND.has(l.cls) || field && l.area <= field.area) continue;
+			const [fx, fy] = interiorPoint(l.outer, l.holes);
+			if (pointInPolygon(fx, fy, campus.outer, campus.holes)) field = l;
+		}
+		if (!field) return null;
+		const [px, py] = interiorPoint(field.outer, field.holes), minL = SCHOOL_FRONT_MIN_M / this.mPerUnit;
+		const walls = [];
+		for (const { r, sign } of rings) if (sign) for (let i = 0, n = r.length / 2; i < n; i++) {
+			const j = (i + 1) % n, ax = r[i * 2], ay = r[i * 2 + 1], ex = r[j * 2], ey = r[j * 2 + 1], l = Math.hypot(ex - ax, ey - ay);
+			if (l < minL) continue;
+			const mx = (ax + ex) / 2, my = (ay + ey) / 2, tx = px - mx, ty = py - my, td = Math.hypot(tx, ty);
+			if (!td || ((ey - ay) * tx - (ex - ax) * ty) / (l * td) < .5) continue;
+			walls.push({
+				r,
+				i,
+				l,
+				d: pointInPolygon(mx, my, field.outer, field.holes) ? 0 : edgeDistance(mx, my, [field.outer]),
+				key: [mx, my]
+			});
+		}
+		if (!walls.length) return null;
+		const near = Math.min(...walls.map((w) => w.d)) + SCHOOL_FRONT_NEAR_M / this.mPerUnit;
+		let best = null, bl = 0, bk = [];
+		for (const w of walls) {
+			if (w.d > near) continue;
+			const l = Math.round(w.l * 100) / 100;
+			if (l > bl || l === bl && (w.key[0] < bk[0] || w.key[0] === bk[0] && w.key[1] < bk[1])) {
+				bl = l;
+				bk = w.key;
+				best = {
+					...this.schoolKey(w.r),
+					i: w.i,
+					l: w.l
+				};
+			}
+		}
+		return best;
+	}
 	roofSign(ctx, name) {
-		const mine = this.schoolKey(ctx.raw), best = this.schools.get(name);
+		const mine = this.schoolKey(ctx.raw), front = this.schoolFront(name), best = front || this.schools.get(name);
 		if (!best || best.area !== mine.area || best.key[0] !== mine.key[0] || best.key[1] !== mine.key[1]) return;
-		const wall = this.ownWall(ctx);
+		const wall = front ? {
+			r: ctx.raw,
+			n: ctx.raw.length / 2,
+			i: front.i,
+			l: front.l
+		} : this.ownWall(ctx);
 		if (!wall) return;
 		let k = this.names.indexOf(name);
 		if (k < 0) {
@@ -3122,7 +3211,7 @@ var TileBuilder = class {
 			k = this.names.push(name) - 1;
 		}
 		const { r, n, i, l } = wall, mpu = this.mPerUnit, j = (i + 1) % n, ax = r[i * 2], ay = r[i * 2 + 1], ex = (r[j * 2] - ax) / l, ey = (r[j * 2 + 1] - ay) / l, nx = ey, ny = -ex;
-		const chars = [...name].length, wallM = l * mpu, hM = Math.min(4.5, Math.max(2.4, wallM * .95 / chars)), spanM = Math.min(wallM * .96, chars * hM + .4);
+		const chars = [...name].length * 1.3, wallM = l * mpu, hM = Math.min(4.5, Math.max(2.4, wallM * .95 / chars)), spanM = Math.min(wallM * .96, chars * hM + .4);
 		const depthM = Math.min(.6, Math.max(.3, hM * .14));
 		const inset = (.6 + depthM / 2) / mpu, cx = ax + ex * l / 2 - nx * inset, cy = ay + ey * l / 2 - ny * inset, z0 = ctx.H + .6, z1 = z0 + hM, ch = ctx.chunk;
 		this.signBox(ch, cx, cy, ex, ey, spanM / 2 / mpu, depthM / 2 / mpu, z0, z1, 7 | k << 3, 5, ch.hi);
