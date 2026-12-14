@@ -156,7 +156,7 @@ export function storeyRows(H:number, floorM:number, groundM:number, floors:numbe
 const LANDUSE_ALIASES:Record<string, string> = { library: 'civic', kindergarten: 'school', government: 'civic', townhall: 'civic' };
 // 운동장 앞 벽으로 고를 수 있는 가장 짧은 벽(m) — 학교 이름 6자를 가장 작은 글자(2.4 m)로 쓴 폭(약 19 m)에 가깝게, 그보다 짧으면 셰이더가 글자를 줄인다
 // (가장 긴 벽의 절반으로 재면 들쭉날쭉한 학교(당곡고 — 남쪽 벽 75 m · 북쪽 벽 최대 37 m)는 운동장 쪽 벽이 다 빠졌다 · 2026-12-14)
-const SCHOOL_FRONT_MIN_M = 15, SCHOOL_FRONT_NEAR_M = 10;   // 그리고 운동장에 가장 가까운 벽에서 이만큼(m) 안이면 같은 「바로 앞」으로 본다(findFront)
+const SCHOOL_FRONT_MIN_M = 15, SCHOOL_FRONT_NEAR_M = 10, SCHOOL_FRONT_MIN_AREA_M2 = 200;   // 운동장 앞 동 후보의 가장 작은 넓이(m² — canSign)   // 그리고 운동장에 가장 가까운 벽에서 이만큼(m) 안이면 같은 「바로 앞」으로 본다(findFront)
 const SCHOOL_LAND = new Set(['school', 'college', 'university']), FIELD_LAND = new Set(['pitch', 'track']);   // 학교 땅 · 그 안 운동장(OFM landuse class — findFront)
 
 // ── small helpers ────────────────────────────────────────────────────────────────────────────────
@@ -348,7 +348,7 @@ export class TileBuilder {
   declare marks:{ x:number; y:number; r:number; minH:number; area?:number[] }[]; declare throughHere:{ x:number; y:number; entry:ThroughEntry }[] | undefined; declare cur:{ idLo:number; idHi:number; H:number; minH:number; use:UseGroup | null; floors:number; name:string | null; nbhd:boolean }; declare warned:boolean | undefined;
   declare names:string[];   // 공공 시설 이름 간판의 이름들(이 타일 차례 — 간판 꼭짓점은 번호만, 글자는 메인 스레드가 그린다 · buildings.mts nameText)
   declare schools:Map<string, { area:number; key:number[] }>;   // 학교 이름 → 옥상 글자 간판을 달 건물(자르기 전 윤곽이 가장 넓은 것 — 같은 학교 건물은 모두 같은 이름이라 하나만 · roofSign)
-  declare schoolRings:Map<string, Ring[]>;   // 학교 이름 → 그 이름 건물의 자르기 전 윤곽 모두(운동장 바로 앞 벽 고르기 — schoolFront)
+  declare schoolRings:Map<string, { r:Ring; sign:boolean }[]>;   // 학교 이름 → 그 이름 건물의 자르기 전 윤곽 모두와 옥상 글자가 설 수 있는지(canSign — 운동장 바로 앞 벽 고르기 · schoolFront)
   declare fronts:Map<string, { area:number; key:number[]; i:number; l:number } | null>;   // schoolFront 결과(학교 이름마다 한 번)
   declare hasUse:boolean;   // 이 타일에 국토부 용도 칸이 붙은 건물이 하나라도 있나(있으면 간판은 상가 용도에만 — 없으면 옛 규칙: use 칸 전 타일 · OpenFreeMap)
   constructor(src:TileSource, P:ResolvedPack, opts:BuilderOptions) {
@@ -456,7 +456,7 @@ export class TileBuilder {
     const E = this.E, P = this.P, cur = this.cur;
     let outer = poly.outer, holes = poly.holes, clipped = false; const raw = poly.outer;
     const bb = ringBbox(outer);
-    const school = schoolSignName(cur.name); if (school && raw.length >= 6) this.pickSchool(school, raw);   // 타일 버퍼에만 있는 건물도 겨룬다(이웃 타일과 같은 건물을 고르게)
+    const school = schoolSignName(cur.name); if (school && raw.length >= 6) this.pickSchool(school, raw, this.canSign(raw, cur.H));   // 타일 버퍼에만 있는 건물도 겨룬다(이웃 타일과 같은 건물을 고르게)
     if (bb[2] <= 0 || bb[0] >= E || bb[3] <= 0 || bb[1] >= E) { if (raw.length >= 6) this.blockers!.push({ ring: raw, item: -1 }); return }
     if (!ringInBox(outer, 0, 0, E, E)) { outer = clipRing(outer, 0, 0, E, E); clipped = true; if (outer.length < 6) return; holes = holes.filter(h => ringInBox(h, 0, 0, E, E)) }
     else outer = simplifyRing(outer, .05);
@@ -477,8 +477,14 @@ export class TileBuilder {
   }
   // 학교 건물 겨루기: 넓이가 크면, 같으면 가운데 x · y 가 작은 쪽(nameSign 의 벽 고르기처럼 — 타일마다 좌표가 같은 만큼 옮겨질 뿐이라 이웃 타일도 같은 건물을 고른다)
   schoolKey(raw:Ring):{ area:number; key:number[] } { const b = ringBbox(raw); return { area: Math.round(Math.abs(signedArea2(raw))), key: [b[0] + b[2], b[1] + b[3]] } }
-  pickSchool(name:string, raw:Ring) {
-    const rings = this.schoolRings.get(name); if (rings) rings.push(raw); else this.schoolRings.set(name, [raw]);
+  // 옥상 글자가 실제로 서는 학교 건물인지: signs() 높이 범위(minHeightM~maxHeightM) 안 · SCHOOL_FRONT_MIN_AREA_M2 이상(그보다 작은 건 박공지붕(gable)으로 지어지면 signs() 까지 안 간다).
+  // 운동장 바로 앞 동이 1층 강당 · 매점이면 그 벽을 고르고도 글자가 안 그려졌다(서울문화고 · 성산중 · 신관중 — 2026-12-14 학교 점검)
+  canSign(raw:Ring, h:number):boolean {
+    const S = this.P.signs, H = Math.max(this.P.minH, Number.isFinite(h) ? h : this.P.missingH); if (!S || H < num(S.minHeightM, 4) || H > num(S.maxHeightM, 32)) return false;
+    return Math.abs(signedArea2(raw)) / 2 * this.mPerUnit * this.mPerUnit >= SCHOOL_FRONT_MIN_AREA_M2;
+  }
+  pickSchool(name:string, raw:Ring, sign:boolean) {
+    const rings = this.schoolRings.get(name), one = { r: raw, sign }; if (rings) rings.push(one); else this.schoolRings.set(name, [one]);
     const mine = this.schoolKey(raw), best = this.schools.get(name);
     if (!best || mine.area > best.area || (mine.area === best.area && (mine.key[0]! < best.key[0]! || (mine.key[0] === best.key[0] && mine.key[1]! < best.key[1]!)))) this.schools.set(name, mine);
   }
@@ -1063,8 +1069,8 @@ export class TileBuilder {
   findFront(name:string):{ area:number; key:number[]; i:number; l:number } | null {
     const lands = this.landuse, rings = this.schoolRings.get(name), E = this.E, big = this.schools.get(name); if (!lands || !lands.length || !rings || !big) return null;
     const inTile = (r:readonly number[]) => { for (let i = 0; i < r.length; i++) if (r[i]! < 0 || r[i]! > E) return false; return true };
-    if (!rings.every(inTile)) return null;
-    const main = rings.find(r => { const k = this.schoolKey(r); return k.area === big.area && k.key[0] === big.key[0] && k.key[1] === big.key[1] }); if (!main) return null;
+    if (!rings.every(one => inTile(one.r))) return null;
+    const main = rings.map(one => one.r).find(r => { const k = this.schoolKey(r); return k.area === big.area && k.key[0] === big.key[0] && k.key[1] === big.key[1] }); if (!main) return null;
     const [bx, by] = interiorPoint(main, []); let campus:LanduseArea | null = null, field:LanduseArea | null = null;
     for (const l of lands) if (SCHOOL_LAND.has(l.cls) && (!campus || l.area < campus.area) && pointInPolygon(bx, by, l.outer, l.holes)) campus = l;
     if (!campus) return null;
@@ -1077,7 +1083,7 @@ export class TileBuilder {
     // 들쭉날쭉한 앞면(신묵초 — 앞 동 북쪽 면이 16 · 26 · 15 m 토막)에서 몇 m 더 가까운 짧은 토막보다 가운데 긴 토막이 낫다: 가장 가까운 벽에서 SCHOOL_FRONT_NEAR_M 안의 벽 중 가장 긴 것
     // (길이가 소수 둘째 자리까지 같으면 벽 가운데 x · y 가 작은 쪽 — 윤곽 차례와 상관없이 하나로)
     const walls:{ r:Ring; i:number; l:number; d:number; key:number[] }[] = [];
-    for (const r of rings) for (let i = 0, n = r.length / 2; i < n; i++) {
+    for (const { r, sign } of rings) if (sign) for (let i = 0, n = r.length / 2; i < n; i++) {
       const j = (i + 1) % n, ax = r[i * 2]!, ay = r[i * 2 + 1]!, ex = r[j * 2]!, ey = r[j * 2 + 1]!, l = Math.hypot(ex - ax, ey - ay); if (l < minL) continue;
       const mx = (ax + ex) / 2, my = (ay + ey) / 2, tx = px - mx, ty = py - my, td = Math.hypot(tx, ty); if (!td || ((ey - ay) * tx - (ex - ax) * ty) / (l * td) < .5) continue;
       walls.push({ r, i, l, d: pointInPolygon(mx, my, field.outer, field.holes) ? 0 : edgeDistance(mx, my, [field.outer]), key: [mx, my] });

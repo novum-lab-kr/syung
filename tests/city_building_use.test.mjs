@@ -232,11 +232,17 @@ test('도시 엔진: 학교 옥상 글자는 학교 땅 안 운동장(pitch · t
   const topWall = 200 - 50 * UPM - 2000;   // 앞 동 북쪽 벽(signAt 은 2000 기준)
   assert.ok(Math.abs(topY - topWall) < 2 * UPM, `학교 땅이 타일 밖으로 넘어도 운동장 바로 앞 벽 ${(topY - topWall) / UPM}`);
   // 들쭉날쭉한 앞면(신묵초): 운동장에 몇 m 더 가까운 짧은 동(16 m)보다 10 m 안이면 긴 동(36 m) · 10 m 넘게 가까우면 짧은 동
-  const nub = dy => ({ ...school, rings: [rect(2000 - 40 * UPM, 2000 - (55 + dy) * UPM, 8 * UPM, 5 * UPM)] }), wide = { ...school, rings: [rect(2000 + 10 * UPM, 2000 - 55 * UPM, 18 * UPM, 5 * UPM)] };
+  const nub = dy => ({ ...school, rings: [rect(2000 - 40 * UPM, 2000 - (53 + dy) * UPM, 8 * UPM, 7 * UPM)] }), wide = { ...school, rings: [rect(2000 + 10 * UPM, 2000 - 55 * UPM, 18 * UPM, 5 * UPM)] };
   const [wx] = signAt(build(P, [wide, nub(3)], lands([campus, north])));
   assert.ok(Math.abs(wx - 10 * UPM) < 1, `3 m 더 가까운 짧은 동보다 긴 동 ${wx / UPM}`);
   const [nx] = signAt(build(P, [wide, nub(14)], lands([campus, north])));
   assert.ok(Math.abs(nx + 40 * UPM) < 1, `14 m 더 가까우면 짧은 동 ${nx / UPM}`);
+  // 운동장 바로 앞 동이 글자가 안 서는 건물(1층 3 m 강당 · 200 m² 아래 창고)이면 그 다음 동 — 고르고도 글자가 사라지지 않게(서울문화고)
+  const low = { ...front, props: { ...front.props, height: 3, floors: 1 } }, shed = { ...school, rings: [rect(2000, 2000 - 50 * UPM, 8 * UPM, 5 * UPM)] };
+  for (const [what, near] of [['1층', low], ['작은 동', shed]]) {
+    const [, by] = signAt(build(P, [school, near], lands([campus, north])));
+    assert.ok(by < -14 * UPM && by > -16 * UPM, `${what} 앞 동은 건너뛰고 뒤 동 운동장 쪽 벽 ${by / UPM}`);
+  }
   // 운동장이 없으면 지금대로 가장 넓은 건물(뒤 동)
   assert.ok(signAt(build(P, [school, front]))[1] > -20 * UPM, '운동장 없으면 가장 넓은 건물');
 });
