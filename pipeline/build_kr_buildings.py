@@ -19,6 +19,8 @@
            "04000" 2종근생 · "14000" 업무 · "Z3000" …) — 세부 코드(02001 아파트 등)는 사실상 없다. 채움 서울 78.5% · 인천 61.3% · 경기 44.2%.
            5자리가 아닌 값이 아주 조금 섞여 있다(3시도 "JY" 16 · "b0000" 4 · "000" 1) — 걸러 내지 않고 그대로 싣는다(묶음은 웹이 앞 두 자리로 가름
            · web/map/building_use.mts, 모르는 코드는 용도 없음으로 본다)
+- 뺄 건물(EXCLUDE): 원본에 건물이 아닌 땅 윤곽이 건물로 든 것 — 고유번호(A1)로 뺀다. 이유 · 확인한 날을 같이 적는다.
+  달마다 다시 받을 때 고유번호가 원본에서 사라지면 끝에 알린다(목록을 다시 볼 때).
 - 줌 13~14. 웹 도시 엔진이 바탕 타일을 z14 까지만 읽는다(web/city/buildings.mts). z14 는 건물을 하나도 버리지 않고 모양도 그대로,
   z13 은 타일이 Z13_BYTES(gzip)를 넘으면 작은 건물부터 덜어 낸다 — 두 번 지어 tile-join 으로 합친다.
 - 도구: ogr2ogr(GDAL — PATH 에 없으면 OGR2OGR=<경로>) · tippecanoe · tile-join(tippecanoe 2.x 에 같이 온다 — brew install tippecanoe).
@@ -50,6 +52,30 @@ LAYER = "building"
 MIN_ZOOM, MAX_ZOOM = 13, 14
 Z13_BYTES = 250_000   # z13 타일 하나의 gzip 크기 상한(z14 는 한도 없음)
 ATTRIBUTION = "국토교통부 GIS건물통합정보(V-World)"
+# 뺄 건물: 고유번호(A1) → 이유(확인한 날 · 근거). 넓이 · 용도로 한꺼번에 거르지 않는다 — 실제 큰 저층 건물(창고 · 체육관)까지 빠진다
+EXCLUDE: dict[str, str] = {
+    "2015207990824522353300000000": "중랑스포츠클라이밍경기장(중랑구 면목동 · 용마폭포공원) — 약 3만 m² · 2층 도형이 채석장 바닥 · 절벽 윤곽이다."
+                                    " 항공사진에 지붕 없음 · OSM 에 건물 없음(2026-12-14 확인)",
+    # 아래: 1만 m² 넘고 2층 이하 · OSM 건물과 10% 미만 겹치는 122개를 Esri 항공사진으로 하나씩 본 것 중 지붕이 없는 땅 윤곽(2026-12-14 확인).
+    # 지붕이 있는 창고 · 공장 · 비닐하우스는 남겼고, 흐리거나 짓는 중이라 판단이 갈리는 것도 남겼다
+    "2020225741763882883500000000": "안성 옥산동 「아양도서관」 — 약 90만 m² 도형이 논밭 · 마을 전체 윤곽이다. 항공사진에 그 넓이의 지붕 없음",
+    "2018225741113882886600000000": "안성 옥산동 — 위 아양도서관 자리와 거의 같은 약 90만 m² 윤곽(제1종근린생활시설). 논밭 · 마을",
+    "2021209792343903927800000000": "평택 죽백동 — 약 5.5만 m² · 2층 도형이 논밭 윤곽이다. 항공사진에 지붕 없음",
+    "2016176883634623711100000000": "고양 일산서구 대화동 「1동」 — 약 3.9만 m² 도형이 캠핑장 · 주차장 윤곽이다. 항공사진에 지붕 없음",
+    "1986202237433922584800000000": "평택 고덕면 해창리 옛 공장 — 약 3.1만 m² 도형이 지금은 아파트 가장자리 빈 땅 띠다. 항공사진에 지붕 없음",
+    "1973220854754221814400000000": "용인 처인구 포곡읍 삼계리 공장 — 약 2.8만 m² 도형이 빈 풀밭이다. 항공사진에 지붕 없음",
+    "2016203510664839215000000000": "양주 은현면 용암리 서정대학교 — 약 2.7만 m² 도형이 숲 띠다. 항공사진에 지붕 없음",
+    "1973220967234221587800000000": "용인 처인구 포곡읍 삼계리 공장 — 약 2.5만 m² 도형이 빈 땅이다. 항공사진에 지붕 없음",
+    "1979202176093922121400000000": "평택 고덕면 해창리 옛 공장 — 약 2.3만 m² 도형이 지금은 아파트 · 빈 땅 띠다. 항공사진에 지붕 없음",
+    "0000248266954205036200000000": "여주 세종대왕면 용은리 — 약 1.8만 m² · 0층 도형이 잔디밭 · 자갈 마당이다. 항공사진에 지붕 없음",
+    "1977174259654471595300000000": "인천 계양구 효성동 (주)풍산부평공장 — 약 1.3만 m² 옛 공장 자리가 지금은 아파트 단지다",
+    "2002206393724986698500000000": "연천 청산면 초성리 「214」 교정및군사시설 — 약 1.3만 m² 도형이 연병장 풀밭이다. 항공사진에 지붕 없음",
+    "0000330126364156477000000000": "인천 옹진군 영흥면 외리 — 약 1.3만 m² · 0층 도형이 물 위다. 항공사진에 지붕 없음",
+    "1980167923974374742200000000": "인천 미추홀구 학익동 공장 — 약 1.2만 m² 도형이 물웅덩이 · 흙 · 숲(매립 · 공사 땅)이다. 항공사진에 지붕 없음",
+    "1979166916114380935900000000": "인천 제물포구 신흥동3가 창고 — 약 1.2만 m² 옛 구획 윤곽이 길과 창고 여러 채를 덮는다."
+                                    " 안쪽 건물 11채(2018년 공장 등)가 원본에 따로 있다",
+    "1973182355884418894600000000": "부천 소사구 소사본동 공장 — 약 1.1만 m² 옛 공장 자리가 지금은 아파트 공사장이다",
+}
 GDAL_FALLBACK = "/Applications/Postgres.app/Contents/Versions/latest/bin/ogr2ogr"   # 맥 Postgres.app 에 딸린 GDAL
 
 
@@ -88,16 +114,18 @@ def clean(props: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def feed(ogr2ogr: str, path: Path, sink: IO[str], seen: set[str]) -> tuple[int, int]:
-    """시도 zip 하나(조각 모두)를 WGS84 GeoJSON 줄로 바꿔 sink 에 쓴다. (쓴 건물 수, 이미 본 고유번호라 건너뛴 수)."""
+def feed(ogr2ogr: str, path: Path, sink: IO[str], seen: set[str], dropped: set[str]) -> tuple[int, int]:
+    """시도 zip 하나(조각 모두)를 WGS84 GeoJSON 줄로 바꿔 sink 에 쓴다. (쓴 건물 수, 이미 본 고유번호라 건너뛴 수).
+    EXCLUDE 에 든 고유번호를 만나면 싣지 않고 dropped 에 넣는다."""
     written = skipped = 0
     for shp in shps_in(path):
-        count, again = feed_shp(ogr2ogr, path, shp, sink, seen)
+        count, again = feed_shp(ogr2ogr, path, shp, sink, seen, dropped)
         written, skipped = written + count, skipped + again
     return written, skipped
 
 
-def feed_shp(ogr2ogr: str, path: Path, shp: str, sink: IO[str], seen: set[str]) -> tuple[int, int]:
+def feed_shp(ogr2ogr: str, path: Path, shp: str, sink: IO[str], seen: set[str],
+             dropped: set[str] | None = None) -> tuple[int, int]:
     """zip 안 shp 한 조각 → sink. 같은 건물(A1 GIS건물통합식별번호 + 도형)이 두 번 들면 한 번만."""
     layer = Path(shp).stem
     command = [ogr2ogr, "-f", "GeoJSONSeq", "/vsistdout/", f"/vsizip/{path.resolve()}/{shp}",
@@ -114,10 +142,15 @@ def feed_shp(ogr2ogr: str, path: Path, shp: str, sink: IO[str], seen: set[str]) 
             if not feature.get("geometry"):
                 continue
             props = feature.get("properties") or {}
+            uid = props.get("uid") or ""
+            if uid in EXCLUDE:
+                if dropped is not None:
+                    dropped.add(uid)
+                continue
             # 원본에 같은 건물이 두 번 든 줄이 있다(인천 한 파일 안 14,205 · 경기 조각 사이) — 고유번호 + 도형이 같으면 한 번만.
             # 고유번호가 같아도 도형이 다르면(인천 15) 다른 건물로 보고 싣는다
             geometry = json.dumps(feature["geometry"], separators=(",", ":"))
-            key = f"{props.get('uid') or ''}|{hashlib.blake2b(geometry.encode(), digest_size=12).hexdigest()}"
+            key = f"{uid}|{hashlib.blake2b(geometry.encode(), digest_size=12).hexdigest()}"
             if key in seen:
                 skipped += 1
                 continue
@@ -153,12 +186,15 @@ def main() -> None:
     work.mkdir()
     try:
         # 1) 시도마다 WGS84 GeoJSON 줄로 한 파일에(타일을 두 번 짓는다)
-        features, total, seen = work / "buildings.geojsonl", 0, set[str]()
+        features, total, seen, dropped = work / "buildings.geojsonl", 0, set[str](), set[str]()
         with features.open("w", encoding="utf-8") as sink:
             for path in args.zips:
-                count, skipped = feed(ogr2ogr, path, sink, seen)
+                count, skipped = feed(ogr2ogr, path, sink, seen, dropped)
                 total += count
                 print(f"{path.name}: 건물 {count:,} · 겹쳐 건너뜀 {skipped:,}", file=sys.stderr, flush=True)
+        print(f"뺄 건물: 목록 {len(EXCLUDE)} · 뺌 {len(dropped)}", file=sys.stderr, flush=True)
+        for uid in sorted(set(EXCLUDE) - dropped):
+            print(f"  원본에 없음(목록 다시 보기): {uid} {EXCLUDE[uid]}", file=sys.stderr, flush=True)
         common = [tippecanoe, "-l", LAYER, "-P", "--no-tile-stats", "--quiet", str(features)]
         # 2) z14: 건물을 하나도 버리지 않고 모양도 그대로(크기 · 개수 한도 없음 · 아주 작은 도형도 뭉개지 않음)
         run([*common, "-o", str(work / "z14.mbtiles"), "-Z", str(MAX_ZOOM), "-z", str(MAX_ZOOM),
