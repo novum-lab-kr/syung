@@ -111,7 +111,12 @@ export function measureLines(index:RoadAreaIndex, lines:readonly Line[]):(Measur
     if (!partners.length) continue;
     const near = [.25, .5, .75].map(u => nearestSide(lines[i]!.pts, u, partners)).filter((x):x is [number, number] => !!x).sort((x, y) => x[0] - y[0]);
     const mid = near[near.length >> 1]; if (!mid) continue;
-    const [dist, side] = mid, push = Math.max(-m.width / 2, Math.min(m.width / 2, m.width / 2 - dist / 2));
+    const [dist, side] = mid;
+    // 짝이 차도 두 배보다 멀면(선 사이가 넓은 교차로 · 갈라진 큰길) 안쪽 끝을 두 선 가운데까지 차도로 넓힌다 — 선은 바깥 끝에 둔다.
+    //  예전에는 미는 폭을 차도 반 폭에서 잘라 두 차도 사이가 바닥색 띠로 남았다(2026-12-14 사용자 「다 차도인데 인도 색상이 입혀졌어」 · 망우로×동일로).
+    //  짝이 면 폭보다 멀면(큰 면 하나에 멀리 떨어진 두 길) 사이는 그 길 차도가 아니니 넓히지 않는다 — 상한 없이 넓히니 수백 m 가 나왔다(리뷰)
+    if (dist > 2 * m.width && dist <= index.areas[m.area]!.w) m.width = dist / 2;
+    const push = Math.max(-m.width / 2, Math.min(m.width / 2, m.width / 2 - dist / 2));
     m.off = -side * push; m.outer = -side;   // 짝이 + 쪽(side +1)이면 바깥은 − 쪽
   }
   return got;

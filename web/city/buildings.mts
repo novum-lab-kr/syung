@@ -889,7 +889,7 @@ export class CityBuildings {
       if (!e.builder) {
         const fi = e.tile?.latestFeatureIndex, bfi = e.btile?.latestFeatureIndex; let layers = null, blayers = null; try { layers = fi?.rawTileData ? fi.loadVTLayers() : null; blayers = bfi?.rawTileData ? bfi.loadVTLayers() : null } catch { }
         if (!layers || !blayers) { this.tiles.delete(e.key); continue }   // gone before we got to it: again when it is back
-        e.builder = new TileBuilder({ z: e.z, x: e.x, y: e.y, extent: blayers.building?.extent || 4096, buildings: (blayers.building || null) as TileSource['buildings'], landuse: (layers.landuse || null) as TileSource['landuse'], passages: this.P.pack?.passageLift && fi?.rawTileData && bfi?.rawTileData ? passagePoints(new Uint8Array(fi.rawTileData), new Uint8Array(bfi.rawTileData)) : null }, this.P, { phone: this.phone, classify: this.opts.classify, through: this.through });
+        e.builder = new TileBuilder({ z: e.z, x: e.x, y: e.y, extent: blayers.building?.extent || 4096, buildings: (blayers.building || null) as TileSource['buildings'], landuse: (layers.landuse || null) as TileSource['landuse'], passages: this.P.pack?.passageLift && fi?.rawTileData && bfi?.rawTileData ? passagePoints(new Uint8Array(fi.rawTileData), new Uint8Array(bfi.rawTileData), e) : null }, this.P, { phone: this.phone, classify: this.opts.classify, through: this.through });
         e.t0 = performance.now(); e.tile = null; e.btile = null; e.state = 'building';
       }
       const left = budget - (performance.now() - t0), ts = performance.now(), done = e.builder.step(Math.max(1, left)); this.stats.mainBuildMs = (this.stats.mainBuildMs || 0) + performance.now() - ts;   // main-thread time spent in slices (0 with workers)

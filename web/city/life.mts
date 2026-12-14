@@ -641,7 +641,10 @@ export class CityLife {
       if (seenN.has(node) || node.boundary || node.x < bx0 || node.x >= bx1 || node.y < by0 || node.y >= by1) continue; seenN.add(node);
       if (node.out.length < 3 || node.out.some(o => o.e.cls === 'motorway' || o.e.cls === 'trunk' || o.e.level !== 0) || node.out.filter(o => MAJORX.has(o.e.cls)).length < 2) continue;
       for (const o of node.out) { if (o.e.cls === 'service') continue; let back = 0; for (const q of node.out) if (q.e !== o.e) back = Math.max(back, q.e.width / 2); const d = back + XW.cornerSetbackM + XW.depthM / 2;
-        if (o.e.len < d + XW.depthM) continue; const hd = RoadGraph.heading(o); cross.push(node.x + Math.cos(hd) * d, node.y + Math.sin(hd) * d, hd, o.e.width) }
+        if (o.e.len < d + XW.depthM) continue; const hd = RoadGraph.heading(o);
+        // 반쪽 길은 차도가 shift 만큼 비켜 있다(poseAt 의 + 쪽 = 선 방향 a→b 의 (−fy, fx)) — 이 끝에서 나가는 방향이 b→a 면 쪽이 뒤집힌다
+        const sh = (o.e.shift || 0) * (o.end === 0 ? 1 : -1);
+        cross.push(node.x + Math.cos(hd) * d - Math.sin(hd) * sh, node.y + Math.sin(hd) * d + Math.cos(hd) * sh, hd, o.e.width) }
     }
     // the pavements people walk: each street's two sides (streets with a pavement; the alleys themselves), park paths
     for (const e of edges) { if (e.level !== 0 || e.cls === 'motorway' || e.cls === 'trunk' || e.ramp) continue; const p = this.graph.poseAt(e, e.len / 2, 0, 1), z = zoneAt(p.x, p.y), live = liveliness(p.x, p.y);
@@ -761,9 +764,10 @@ export class CityLife {
     // ── cars: the simulation, then the instanced boxes ──
     if (!doM) { /* 차 · 사람 · 유닛: 움직이는 몫에서 */ }
     else if (fadeCar > 0 && cars && !(phone && zoom < 16.3)) {
-      const V = pack.props.vehicles, dt = (now - (this.tick || now)) / 1000, grow = Math.max(1, 5 * MPP(zoom) / V.carSizeM[0]!);
-      this.traffic.step(dt, { box: vbox, cap: V.maxVisible[phone ? 'phone' : 'desktop'], fade: fadeCar, now: now / 1000, reducedMotion });
-      if (!LU) this.vehicles.draw(gl, MT, MU, this.traffic.poses, this.traffic.count, { light, lit, night: dark, glass: col(pack.buildingDefaults.glass[theme]), dark: col('#2a2f33'), grow: grow * (.2 + .8 * fadeCar), beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5), beamAlpha: NL?.carBeam?.opacity, pixelRatio });
+      const V = pack.props.vehicles, dt = (now - (this.tick || now)) / 1000, grow = Math.max(1, 5 * MPP(zoom) / V.carSizeM[0]!) * (.2 + .8 * fadeCar);
+      // 그리는 배수(페이드 포함) 하나를 시뮬레이션 · 그리기에 같이 넘긴다 — 차로에 맞춰 줄이는 셈이 실제로 그린 크기로 하게
+      this.traffic.step(dt, { box: vbox, cap: V.maxVisible[phone ? 'phone' : 'desktop'], fade: fadeCar, now: now / 1000, reducedMotion, grow });
+      if (!LU) this.vehicles.draw(gl, MT, MU, this.traffic.poses, this.traffic.count, { light, lit, night: dark, glass: col(pack.buildingDefaults.glass[theme]), dark: col('#2a2f33'), grow, beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5), beamAlpha: NL?.carBeam?.opacity, pixelRatio });
       stats.cars = this.traffic.count; stats.traffic = this.traffic.stats; if (!reducedMotion && this.traffic.count) this._animM = true;
     } else this.traffic.clear();
     if (doM) this.tick = now;
