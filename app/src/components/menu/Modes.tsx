@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { tokens } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 import type { PrefsState } from '../../map/bridge';
-import { CoasterIcon, JoseonIcon, NationIcon, RetroIcon, SimcityIcon, SpeedIcon, StarcraftIcon } from '../Icons';
+import { CoasterIcon, FlatIcon, JoseonIcon, NationIcon, RetroIcon, SimcityIcon, SpeedIcon, StarcraftIcon } from '../Icons';
 import { Switch } from './Switch';
 
 const RACES = [['terran', t('mode.terran')], ['zerg', t('mode.zerg')], ['protoss', t('mode.protoss')]] as const;
@@ -51,6 +51,7 @@ export function Modes({ wanted, onPick, prefs, onSpeed }: { wanted: string; onPi
 
   return (
     <View>
+      <Switch name={t('mode.flat')} description={t('mode.flatNote')} icon={<FlatIcon size={18} color={iconColor} />} pressed={wanted === 'flat'} onPress={() => toggle(wanted === 'flat', 'flat')} />
       <Switch name={t('mode.simcity')} description={t('mode.simcityNote')} icon={<SimcityIcon size={18} color={iconColor} />} pressed={wanted === 'simcity'} onPress={() => toggle(wanted === 'simcity', 'simcity')} />
       <Switch name={t('mode.joseon')} description={t('mode.joseonNote')} icon={<JoseonIcon size={18} color={iconColor} />} pressed={wanted === 'joseon'} onPress={() => toggle(wanted === 'joseon', 'joseon')} />
       <Switch name={t('mode.starcraft')} description={t('mode.starcraftNote')} icon={<StarcraftIcon size={18} color={iconColor} />} pressed={raceOn} onPress={() => toggle(raceOn, lastRace.current)} />

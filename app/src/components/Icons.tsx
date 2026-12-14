@@ -21,6 +21,8 @@ export const LanguageIcon = (props: IconProps) => <Line {...props} width={1.9}><
 export const BackIcon = (props: IconProps) => <Line {...props} width={2}><Path d="m15 6-6 6 6 6" /></Line>;
 export const CloseIcon = (props: IconProps) => <Line {...props} width={2}><Path d="M6 6l12 12M18 6 6 18" /></Line>;
 export const ChevronIcon = (props: IconProps) => <Line {...props} width={2}><Path d="m9 6 6 6-6 6" /></Line>;
+// 평면(웹 components/settings.tsx ICON.flat — 접힌 지도)
+export const FlatIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20" /></Line>;
 export const SimcityIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M3 21h18M4 21V10h6v11M10 21V3h9v18M7 13v1m0 3v1m6-11h3m-3 4h3m-3 4h3m-3 4h3" /></Line>;
 export const JoseonIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M2 10.5c3.5.3 6.5-1.8 10-5.5 3.5 3.7 6.5 5.8 10 5.5M5 9.5V20M19 9.5V20M3 20h18M9.5 20v-5h5v5" /></Line>;
 export const StarcraftIcon = (props: IconProps) => <Line {...props} width={1.9}><Circle cx={12} cy={12} r={7} /><Circle cx={12} cy={12} r={2} /><Path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></Line>;

@@ -233,7 +233,7 @@ const MODE_ICONS = {
   coaster: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M2 18c4 0 5-10 9-10s4 6 11 6"/></svg>',
   speed: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 16a8 8 0 1 1 16 0M12 16l4-5"/></svg>',
 };
-const MODES_OFF = { toggleSimcity: false, toggleJoseon: false, toggleStarcraft: false, toggleRetro: false, toggleNation: false, toggleCoaster: false };
+const MODES_OFF = { toggleFlat: false, toggleSimcity: false, toggleJoseon: false, toggleStarcraft: false, toggleRetro: false, toggleNation: false, toggleCoaster: false };
 const ROWS_HIDDEN = { starcraftRace: true, nationRow: true, coasterSpeed: true };
 // 메뉴 첫 쪽: 로그인한 모습 — web/user/account.mts 가 하듯 숨은 줄을 열고 이름 · 얼굴을 넣는다
 function fillAccountRows(doc:Document) {

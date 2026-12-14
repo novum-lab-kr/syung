@@ -99,8 +99,9 @@ export interface BusLayerOptions {
 // 가마(조선): 장대까지 폭 1.3, 줌 17 위로는 지도와 같이 커진다(2026-10-10 덕배: 확대할수록 작아 보여 안 보였다)
 // sizeK: 줌 15 부터 크기 배수 — 버스는 따라가기(줌 17)에서 화면 약 37 × 12 px 라 '쥐똥만' 했다(2026-10-20 덕배), 가마는 따로 맞춰 둔 크기 그대로
 // growFrom: 이 줌 위로는 화면 크기 고정을 풀고 지도와 같이 커진다 — 버스 18(행님 2026-10-22: 18 이상에서 축소되지 않게, 스타크래프트 버스 유닛도 이 칸) · 가마 17
-type BusLook = { widthK:number; halfWidth:number; growFrom?:number; sizeK?:number };
-const BUS_LOOKS:Record<string, BusLook>={bus:{widthK:1.12,halfWidth:.56,growFrom:18,sizeK:1.6},palanquin:{widthK:1.3,halfWidth:.65,growFrom:17,sizeK:1}};
+// dotPx: 평면 모드 점 — 차로 · 땅 위 크기를 따르지 않고 늘 화면 지름 이만큼(줌 13 기준, 줌 하나 오를 때마다 2^(1/8)배 — 열차 점과 같은 비율, 조금 작게)
+type BusLook = { widthK:number; halfWidth:number; growFrom?:number; sizeK?:number; dotPx?:number };
+const BUS_LOOKS:Record<string, BusLook>={bus:{widthK:1.12,halfWidth:.56,growFrom:18,sizeK:1.6},palanquin:{widthK:1.3,halfWidth:.65,growFrom:17,sizeK:1},dot:{widthK:1.2,halfWidth:.6,dotPx:16}};
 // 도시 차가 멀리서 안 사라지게 키우는 규칙(city/life.mts grow — 도시 팩 carSizeM[0] 4.3 m 차가 5 px 밑으로 안 줄게): 땅 위 크기 버스도 같은 배수로 키운다
 const CITY_CAR_M = 4.3, CITY_CAR_MIN_PX = 5;
 // 땅 위 크기 버스를 모두 이만큼 키운다 — 줌 18 크기(약 14 m)를 그대로 두면 따라가기(줌 17)에서 약 30 × 11 px 로 '쥐똥만' 하던 37 × 12 px 보다 작았다
@@ -1025,7 +1026,8 @@ class BusLayer {
       // 색은 노선과 같은 계열을 조금 진하게(밝은 화면 × .88 · 다크 × .65) 하고 아래에 밝은 타원 바탕(mesh 의 그림자 원반, selected 2 · 3)으로 선과 떼어 놓는다
       // (흑백 몸은 '까매서 이상하다' — 덕배 · Codex 2026-10-20)
       const routeView=overview&&this.selectedRoute===bus.route.id;
-      const scale=routeView?busModelScale(zoom)*1.5:overview?busModelScale(zoom)
+      const scale=L.dotPx?L.dotPx*2**((zoom-13)/8)/1.2*(routeView?1.3:1)   // 평면 점: 늘 화면 크기(메시 지름 1.2)
+        :routeView?busModelScale(zoom)*1.5:overview?busModelScale(zoom)
         :busRoadScale(zoom,pose.coordinate[1],pose.laneWidth!,L,this.size);   // 크기 방식(모드 설정 buses.size): 화면 · 땅 위
       const world=busMercator(pose.coordinate),yaw=(pose.heading-90)*Math.PI/180;
       const c=Math.cos(yaw),s=Math.sin(yaw),corners:ScreenPt[]=[];

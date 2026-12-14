@@ -8,7 +8,7 @@ import {createJourneyMap} from '../web/ui/journey.mts';
 import {journeyCasingPaint,journeyRidePaint,journeyStopPaint} from '../web/lib/journey_map_style.mts';
 import {createModeRegistry} from '../web/modes/index.mts';
 import {createModeController,STARCRAFT,NATIONS,CITY_FAMILY} from '../web/modes/transition.mts';
-const modeDefs=(await Promise.all(['basic','simcity','joseon','coaster','starcraft','nations','retro'].map(n=>import(`../web/modes/${n}/index.mts`).then(m=>m.default)))).flat();   // (스타크래프트는 종족 셋)
+const modeDefs=(await Promise.all(['basic','simcity','joseon','coaster','starcraft','nations','retro','flat'].map(n=>import(`../web/modes/${n}/index.mts`).then(m=>m.default)))).flat();   // (스타크래프트는 종족 셋)
 const source=stripTypeScriptTypes(readFileSync(new URL('../web/maplibre_runtime.mts',import.meta.url),'utf8'));   // 본체의 타입을 걷어 낸 JS(vm 은 JS 만 — 자리는 공백으로 남아 표지 글자 그대로)
 const part=(a,b)=>{const start=source.indexOf(a),end=source.indexOf(b,start);assert.ok(start>=0&&end>start);return source.slice(start,end)};
 const plain=x=>JSON.parse(JSON.stringify(x));
@@ -16,7 +16,7 @@ function setup(defs=modeDefs){
   const snapped=[[127,37],[127.001,37.001]],base=[[127,37],[127.001,37]];
   const stations=[{id:1,name:'출발',lon:127,lat:37,lines:[{name:'L'}]},{id:2,name:'도착',lon:127.001,lat:37,lines:[{name:'L'}]}];
   const sources=new Map(['stations','journey','routes'].map(id=>[id,{data:null,setData(data){this.data=plain(data)}}]));
-  let labels=0,fits=0,rides=0,rebuilds=0;const buttons={};
+  let labels=0,fits=0,rides=0,rebuilds=0;const buttons={},views=[],maxPitch=[],moveEnd=[];   // easeTo 는 동작 줄이기(duration 0)처럼 그 자리에서 moveend 를 부른다
   const races=STARCRAFT.map(race=>({dataset:{race}}));   // 종족 줄의 버튼
   const nationBtns=NATIONS.map(nation=>({dataset:{nation}}));   // 나라 줄의 버튼
   class Bounds{extend(){return this}}
@@ -24,7 +24,7 @@ function setup(defs=modeDefs){
     offsetCoords,trackStart,extendStart,closestPlatformPoint,
     stations,byId:new Map(stations.map(s=>[s.id,s])),paths:{L:[[1,2]]},colors:{L:'#123'},stopDirs:{},stopHalf:{},platformHalf:{},stopWidth:{},stopReach:{},
     cityViaduct:{snapped:()=>snapped,setGaps(){}},coasterGaps:()=>[],edgeCoords:()=>base,stopPos:(_,s)=>[s.lon,s.lat],edgeOffset:()=>0,edgeLines:new Map(),edgeKey:(a,b)=>a<b?`${a}:${b}`:`${b}:${a}`,stopMerc:new Map(),snapStops:{},
-    map:{getSource:id=>sources.get(id),getPitch:()=>60,getZoom:()=>15,triggerRepaint(){},fitBounds(){fits++}},
+    map:{getSource:id=>sources.get(id),getPitch:()=>60,getZoom:()=>15,triggerRepaint(){},fitBounds(){fits++},easeTo(view){views.push(view);for(const done of moveEnd.splice(0))done()},once(name,done){if(name==='moveend')moveEnd.push(done)},stop(){},setMaxPitch(v){maxPitch.push(v)}},modes:createModeRegistry(defs),BASE_MAX_PITCH:85,REDUCED:{matches:true},
     maplibregl:{LngLatBounds:Bounds},busLayer:null,appBridge:null,sheetPad:()=>0,stopRide(){rides++},
     $:id=>(buttons[id]??={setAttribute(k,v){if(k==='aria-pressed')this.pressed=v}}),setRouteOpacity(){},
     // 설정 서랍의 몸통 칸(ui/settings_menu.tsx) 창구: 옛 DOM 처럼 버튼마다 눌림(글자) · 줄마다 숨김을 남긴다
@@ -53,7 +53,7 @@ function setup(defs=modeDefs){
   Object.assign(context,{journeyMap,showRoute:journeyMap.showRoute,clearRoute:journeyMap.clearRoute,setRouteOpacity:journeyMap.setRouteOpacity,focusRoute:journeyMap.focusRoute,setSubwayOff:journeyMap.setSubwayOff});
   const run=code=>vm.runInContext(code,context);
   run("map.getSource('stations').setData({type:'FeatureCollection',features:buildStationFeatures()});showRoute({legs:[{type:'ride',line:'L',stations:[1,2]}]})");
-  return {run,sources,base,snapped,rect:()=>plain(run("stationRects.get('L:1')")),labels:()=>labels,fits:()=>fits,rides:()=>rides,rebuilds:()=>rebuilds,
+  return {views,maxPitch,buttons,run,sources,base,snapped,rect:()=>plain(run("stationRects.get('L:1')")),labels:()=>labels,fits:()=>fits,rides:()=>rides,rebuilds:()=>rebuilds,
     pressed:()=>Object.fromEntries(['toggleSimcity','toggleJoseon','toggleCoaster'].map(id=>[id,buttons[id]?.pressed])),
     star:()=>({on:buttons.toggleStarcraft?.pressed,row:buttons.starcraftRace?.hidden,race:races.filter(b=>b.pressed==='true').map(b=>b.dataset.race)}),
     nation:()=>({on:buttons.toggleNation?.pressed,row:buttons.nationRow?.hidden,pick:nationBtns.filter(b=>b.pressed==='true').map(b=>b.dataset.nation)})};
@@ -144,4 +144,16 @@ test('나라: 스위치를 켜면 마지막 나라(처음엔 그리스) — 심�
   r.run("setStarcraft(true,'terran')");assert.equal(r.run('modeCtl.current'),'terran');assert.deepEqual(r.nation(),{on:'false',row:true,pick:[]});
   r.run('setNation(true)');assert.equal(r.run('modeCtl.current'),'greece','다시 켜면 마지막 나라');
   r.run('setNation(false)');assert.equal(r.run('modeCtl.current'),'basic');
+});
+
+test('평면: 켜면 위에서 똑바로(기울기 0 · 북쪽 위로) — 선로는 기본 그대로라 승강장 · 예측을 다시 만들지 않고, 끄면 최대 기울기를 되돌린다',()=>{
+  const t=setup(),rebuilt=t.rebuilds();
+  t.run('kitReady=false');   // 모드 킷을 안 받았어도 기다리지 않고 바로 바뀐다
+  assert.equal(t.run("setFlat(true)"),true);
+  assert.equal(t.run('modeCtl.current'),'flat');assert.equal(t.buttons.toggleFlat.pressed,'true');assert.equal(t.rebuilds(),rebuilt);
+  assert.deepEqual(plain(t.views.at(-1)),{pitch:0,bearing:0,duration:0});
+  assert.deepEqual(t.maxPitch,[0]);   // 바로 끝나는 easeTo 에서도 최대 기울기 0 이 걸린다   // (vm 쪽 객체라 plain 으로)
+  assert.equal(t.run("modeCtl.settings().trains.look"),'dot');assert.equal(t.run("modeCtl.settings().map.buildings3d"),false);
+  t.run("setFlat(false)");
+  assert.equal(t.run('modeCtl.current'),'basic');assert.equal(t.buttons.toggleFlat.pressed,'false');assert.deepEqual(t.maxPitch,[0,85]);
 });
