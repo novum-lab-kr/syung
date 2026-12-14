@@ -16,6 +16,11 @@ var BUS_LOOKS = {
 		halfWidth: .65,
 		growFrom: 17,
 		sizeK: 1
+	},
+	dot: {
+		widthK: 1.2,
+		halfWidth: .6,
+		dotPx: 16
 	}
 };
 var CITY_CAR_M = 4.3;
@@ -1513,7 +1518,7 @@ var BusLayer = class {
 			if (!pose || !contains(view, pose.coordinate)) continue;
 			const L = BUS_LOOKS[this.look] || BUS_LOOKS.bus;
 			const routeView = overview && this.selectedRoute === bus.route.id;
-			const scale = routeView ? busModelScale(zoom) * 1.5 : overview ? busModelScale(zoom) : busRoadScale(zoom, pose.coordinate[1], pose.laneWidth, L, this.size);
+			const scale = L.dotPx ? L.dotPx * 2 ** ((zoom - 13) / 8) / 1.2 * (routeView ? 1.3 : 1) : routeView ? busModelScale(zoom) * 1.5 : overview ? busModelScale(zoom) : busRoadScale(zoom, pose.coordinate[1], pose.laneWidth, L, this.size);
 			const world = busMercator(pose.coordinate), yaw = (pose.heading - 90) * Math.PI / 180;
 			const c = Math.cos(yaw), s = Math.sin(yaw), corners = [];
 			for (const x of [-1.55, 1.55]) for (const y of [-L.halfWidth, L.halfWidth]) for (const z of [0, 1.35]) {

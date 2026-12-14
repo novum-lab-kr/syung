@@ -102,6 +102,7 @@ function createModeRegistry(definitions, { root = "basic", maxDepth = 2, prefere
 		], `${id}.map.paletteKind`);
 		oneOf(S.map?.exitLook, ["pillar", "jangseung"], `${id}.map.exitLook`);
 		oneOf(S.map?.buildings, ["kr", "osm"], `${id}.map.buildings`);
+		oneOf(S.map?.view, ["tilt", "flat"], `${id}.map.view`);
 		oneOf(S.sun?.light, ["map", "park"], `${id}.sun.light`);
 		oneOf(S.track?.kind, [
 			"ground",
@@ -121,7 +122,8 @@ function createModeRegistry(definitions, { root = "basic", maxDepth = 2, prefere
 			"commuter",
 			"fleet",
 			"coaster88",
-			"units"
+			"units",
+			"dot"
 		], `${id}.trains.look`);
 		oneOf(S.city?.landmarks, ["tower", "wood-tower"], `${id}.city.landmarks`);
 		oneOf(S.buses?.look, [
@@ -129,7 +131,8 @@ function createModeRegistry(definitions, { root = "basic", maxDepth = 2, prefere
 			"palanquin",
 			"siegeTank",
 			"ultralisk",
-			"reaver"
+			"reaver",
+			"dot"
 		], `${id}.buses.look`);
 		oneOf(S.buses?.size, ["screen", "ground"], `${id}.buses.size`);
 		if (S.sky && !(Array.isArray(S.sky.units) && S.sky.units.every((v) => typeof v === "string"))) throw new Error(`${id}.sky.units: 유닛 모양 이름 목록이어야`);
@@ -154,6 +157,7 @@ function createModeRegistry(definitions, { root = "basic", maxDepth = 2, prefere
 		if (S.trains && "predictStops" in S.trains && !(Number.isInteger(S.trains.predictStops) && S.trains.predictStops >= 1)) throw new Error(`${id}.trains.predictStops: 1 이상 정수`);
 		for (const [g, k] of [
 			["map", "verticalGradient"],
+			["map", "buildings3d"],
 			["city", "groundTexture"],
 			["city", "realRoads"],
 			["city", "xray"],

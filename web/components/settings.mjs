@@ -105,6 +105,18 @@ var ICON = {
 			/* @__PURE__ */ a("path", { d: "M12 2v4M12 18v4M2 12h4M18 12h4" })
 		]
 	}),
+	flat: /* @__PURE__ */ a("svg", {
+		viewBox: "0 0 24 24",
+		width: "20",
+		height: "20",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.9",
+		"stroke-linecap": "round",
+		"stroke-linejoin": "round",
+		"aria-hidden": "true",
+		children: /* @__PURE__ */ a("path", { d: "M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20" })
+	}),
 	retro: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",
 		width: "20",
@@ -378,6 +390,14 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 			id: "cityModeTitle",
 			class: "sr",
 			children: tr("도시 모드")
+		}),
+		/* @__PURE__ */ a(ModeSwitch, {
+			id: "toggleFlat",
+			name: tr("평면"),
+			desc: tr("위에서 내려다보는 가벼운 2D 지도예요"),
+			icon: /* @__PURE__ */ a(Icon, { children: ICON.flat }),
+			pressed: pressed.toggleFlat,
+			onSwitch
 		}),
 		/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleSimcity",

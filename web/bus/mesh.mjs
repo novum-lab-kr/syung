@@ -526,6 +526,10 @@ float shape(float d){return 1.-smoothstep(-fwidth(d),fwidth(d),d);}
 void main(){vec3 col=v_color.rgb; float alpha=v_color.a;float m=v_material;
   if(m>35.5&&m<36.5){   // 청사초롱 밤 불빛(조선 정류장): 가운데가 짙은 둥근 빛, 비단 종류 색이 살짝 섞인 따뜻한 빛
     float d=length((v_uv-.5)*2.),g=1.-smoothstep(0.,1.,d);col=mix(vec3(1.,.8,.5),v_color.rgb,.22);alpha*=.8*g*g;}
+  else if(m>36.5&&m<37.5){   // 평면 모드 점(buses.look dot): 버스 종류 색 원(가운데가 조금 밝다) + 흰 테 + 옅은 먹 테 + 가는 쪽(+x) 흰 화살표 — 열차 점과 같은 그림
+    vec2 q=(v_uv-.5)*2.;float d=length(q),tri=max(-.33-q.x,abs(q.y)-.40*(.48-q.x)/.81);
+    col=mix(vec3(.10,.13,.16),vec3(1.),shape(d-.86));col=mix(col,mix(v_color.rgb*1.08,v_color.rgb*.82,d/.86),shape(d-.72));
+    col=min(mix(col,vec3(1.),shape(tri)),vec3(1.));alpha*=shape(d-.95);}
   else if(m>10.5&&m<11.5){float d=length((v_uv-.5)*2.);
     if(v_info.y>1.5){alpha*=.9*(1.-smoothstep(.88,1.,d));col=vec3(1.,.992,.965);}   // 노선 전체: #FFFDF6 바탕, 가장자리 12 % 만 흐리게(Codex 2026-10-20) — 곧 올 버스도 같은 크기(덕배: 다 같은 크기로)
     else{alpha*=.22*(1.-smoothstep(.35,1.,d));col=vec3(.08,.10,.10);}}
@@ -678,12 +682,52 @@ function effectMesh(beam) {
 	}
 	return new Float32Array(data);
 }
+function buildBusDotMesh() {
+	const data = [], c = [
+		[
+			-.6,
+			-.6,
+			0,
+			0
+		],
+		[
+			.6,
+			-.6,
+			1,
+			0
+		],
+		[
+			.6,
+			.6,
+			1,
+			1
+		],
+		[
+			-.6,
+			.6,
+			0,
+			1
+		]
+	];
+	for (const i of [
+		0,
+		1,
+		2,
+		0,
+		2,
+		3
+	]) {
+		const [x, y, u, v] = c[i];
+		data.push(x, y, .05, 0, 0, 1, u, v, 37);
+	}
+	return new Float32Array(data);
+}
 var BUS_LOOKS = /* @__PURE__ */ new Map([["bus", {
 	build: buildBusMesh,
 	carriers: false,
 	headlights: true
 }]]);
-function registerBusLook(name, { build, carriers = false, headlights = false, stop = null, stopGlow = null, stopGrowFrom = null, palette = null }) {
+function registerBusLook(name, { build, carriers = false, headlights = false, stop = null, stopGlow = null, stopGrowFrom = null, palette = null, effects = true }) {
 	BUS_LOOKS.set(name, {
 		build,
 		carriers,
@@ -691,7 +735,8 @@ function registerBusLook(name, { build, carriers = false, headlights = false, st
 		stop,
 		stopGlow,
 		stopGrowFrom,
-		palette
+		palette,
+		effects
 	});
 }
 function busStopGrowFrom(look) {
@@ -900,7 +945,7 @@ var BusRenderer = class {
 			gl.depthFunc(gl.LEQUAL);
 			gl.uniform1f(this.u.fade, 1);
 		}
-		draw(this.batches[2], vehicles, false);
+		draw(this.batches[2], L.effects === false ? vehicles.filter((v) => v.selected === 1 || v.selected === 3 || v.selected === true) : vehicles, false);
 		draw(body, vehicles, true);
 		draw(post, stops, true);
 		if (dark && L.headlights) draw(this.batches[3], vehicles, false);
@@ -923,4 +968,4 @@ var BusRenderer = class {
 		this.gl = null;
 	}
 };
-export { BusRenderer, buildBusMesh, buildBusPostMesh, busMercator, busModelScale, busPostScale, busStopGrowFrom, meshBuilder, projectBusPoint, registerBusLook };
+export { BusRenderer, buildBusDotMesh, buildBusMesh, buildBusPostMesh, busMercator, busModelScale, busPostScale, busStopGrowFrom, meshBuilder, projectBusPoint, registerBusLook };

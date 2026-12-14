@@ -6,6 +6,7 @@ import { AccountRows, CityModes, DevModeSwitch, DeviceSettings, LanguagePicker, 
 import { LOCATION_WITHDRAW_TEXT } from "../user/location_consent.mjs";
 var state = {
 	pressed: Object.fromEntries([
+		"toggleFlat",
 		"toggleSimcity",
 		"toggleJoseon",
 		"toggleStarcraft",

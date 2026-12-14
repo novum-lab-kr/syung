@@ -90,13 +90,14 @@ import "./modes/starcraft/style.mjs";
 import starcraft_default from "./modes/starcraft/index.mjs";
 import "./modes/retro/style.mjs";
 import retro_default from "./modes/retro/index.mjs";
+import flat_default from "./modes/flat/index.mjs";
 import "./modes/nations/greece.mjs";
 import "./modes/nations/netherlands.mjs";
 import "./modes/nations/paris.mjs";
 import "./modes/nations/egypt.mjs";
 import nations_default from "./modes/nations/index.mjs";
 import { UNIT_SHAPES } from "./modes/starcraft/unit_shapes.mjs";
-import { registerBusLook } from "./bus/mesh.mjs";
+import { buildBusDotMesh, registerBusLook } from "./bus/mesh.mjs";
 import { unitBusLook } from "./modes/starcraft/units.mjs";
 import { SunShadowLayer, hull } from "./map/sun.mjs";
 import { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signCollisionLayout, signRows, signTextSize } from "./lib/station_signs.mjs";
@@ -140,7 +141,8 @@ var modes = createModeRegistry([
 	coaster_default,
 	...starcraft_default,
 	retro_default,
-	...nations_default
+	...nations_default,
+	flat_default
 ]);
 registerAvatar("sprout", sprout_exports);
 registerAvatar("builder", builder_exports);
@@ -161,6 +163,10 @@ registerBusLook("palanquin", {
 	stop: buildChorongPostMesh,
 	stopGlow: buildChorongGlowMesh,
 	stopGrowFrom: 18
+});
+registerBusLook("dot", {
+	build: buildBusDotMesh,
+	effects: false
 });
 var JOSEON_STYLE = modes.settings("joseon").city.pack;
 var json = (id) => JSON.parse(document.getElementById(id).textContent);
@@ -690,6 +696,7 @@ var map = new maplibregl.Map({
 });
 var BASE_PR = map.getPixelRatio();
 var BASE_FOV = map.getVerticalFieldOfView();
+var BASE_MAX_PITCH = map.getMaxPitch();
 var crowdLayer = null;
 var crowdTip = document.createElement("div");
 crowdTip.className = "crowd-tip";
@@ -1165,7 +1172,7 @@ function xrayTrains(X, out, inV, m, unit, zoom) {
 var prebuildOn = null;
 var prebuildWant = () => prebuildOn ??= /(^|[^o])prebuild/.test(location.hash) ? true : location.hash.includes("noprebuild") ? false : ((v) => v ? v === "on" : !PHONE)(prefs.get("prebuild"));
 function prebuildCity() {
-	if (prebuildWant() && cityBuildings && !cityOn() && !document.hidden && cityBuildings.basePack === modes.settings("simcity").city.pack) cityBuildings.prebuild(map);
+	if (prebuildWant() && cityBuildings && !cityOn() && modeCtl.settings().map.buildings3d && !document.hidden && cityBuildings.basePack === modes.settings("simcity").city.pack) cityBuildings.prebuild(map);
 }
 var heritageFilterOn;
 function syncCity() {
@@ -1559,15 +1566,17 @@ var TRAIN_MIN_PX = 36;
 var TRAIN_ICON_RATIO = 2.7;
 var trainIcon = () => {
 	const S = modeCtl.settings();
-	return S.track.kind === "ground" && S.trains.look === "commuter";
+	return S.track.kind === "ground" && (S.trains.look === "commuter" || S.trains.look === "dot");
 };
 var laneOffsetPx = (z, body = bodyWidthPx(z)) => (1.5 + 2.5 * Math.max(0, Math.min(1, (z - 8) / 7))) / 2 + 3.5 + body / 2;
 var coasterBodyPx = (z) => Math.min(bodyWidthPx(z), Math.max(7, 20 * pxPerMetre(z) / 1.6));
 var commuterBodyPx = (z) => 15 * 2 ** ((z - 13) / 4);
+var dotBodyPx = (z) => 14 * 2 ** ((z - 13) / 8);
 var trainBodyPx = (z) => {
 	const s = modeCtl.settings();
 	if (s.trains.body === "slim") return coasterBodyPx(z);
-	return s.trains.look === "commuter" && s.track.kind === "ground" ? commuterBodyPx(z) : bodyWidthPx(z);
+	if (s.track.kind !== "ground") return bodyWidthPx(z);
+	return s.trains.look === "dot" ? dotBodyPx(z) : s.trains.look === "commuter" ? commuterBodyPx(z) : bodyWidthPx(z);
 };
 var canRide = () => {
 	const S = modeCtl.settings();
@@ -3091,6 +3100,8 @@ function syncPixels() {
 		map.setPixelRatio(size ? d / Math.max(1, Math.round(size * d)) : BASE_PR);
 		map.getContainer().classList.toggle("pixel-art", !!size);
 	}
+	const solid = M.buildings3d ? "visible" : "none";
+	if (map.getLayer("bm-bld3d") && map.getLayoutProperty("bm-bld3d", "visibility") !== solid) map.setLayoutProperty("bm-bld3d", "visibility", solid);
 	const fov = M.fov ?? null;
 	if (fov !== fovNow) {
 		const was = fovNow;
@@ -3215,7 +3226,7 @@ function addBasemap() {
 	});
 }
 function prepareMode(id) {
-	if (id === "basic") return true;
+	if (id === "basic" || id === "flat") return true;
 	if (id === "coaster") return coasterGeo.bld && kitReady ? true : Promise.all([loadCoasterBuildings(), loadModeKit()]);
 	return kitReady ? true : loadModeKit();
 }
@@ -3292,6 +3303,7 @@ function showModeButtons(want) {
 	settingsMenu.press("toggleSimcity", want === "simcity");
 	settingsMenu.press("toggleJoseon", want === "joseon");
 	settingsMenu.press("toggleRetro", want === "retro");
+	settingsMenu.press("toggleFlat", want === "flat");
 	showNation(want);
 	settingsMenu.press("toggleCoaster", want === "coaster");
 	showRace(want);
@@ -3304,14 +3316,44 @@ function showRace(want) {
 	settingsMenu.hide("starcraftRace", !on);
 	settingsMenu.race(want);
 }
+var flatView = false;
+function syncView(id) {
+	const flat = modes.settings(id).map.view === "flat";
+	if (flat === flatView) return;
+	flatView = flat;
+	if (flat) {
+		map.stop();
+		map.once("moveend", () => {
+			if (flatView) map.setMaxPitch(0);
+		});
+		map.easeTo({
+			pitch: 0,
+			bearing: 0,
+			duration: REDUCED.matches ? 0 : 600
+		});
+	} else {
+		map.setMaxPitch(BASE_MAX_PITCH);
+		if (map.getPitch() < 1) map.easeTo({
+			pitch: 45,
+			duration: REDUCED.matches ? 0 : 600
+		});
+	}
+}
 function commitMode(prev, next, { speed } = {}) {
+	syncView(next);
 	if (next === "coaster") {
 		applyCoaster(true, speed ?? (prev === "coaster" ? modeCtl.speed : 1));
 		return;
 	}
 	if (prev === "coaster") applyCoaster(false);
-	if (next === "basic") {
+	if (next === "basic" || next === "flat") {
 		if (CITY_FAMILY.includes(prev)) applySimcity(false);
+		if (modeCtl.current !== next) {
+			modeCtl.enter(next);
+			applyTheme();
+			updateSun();
+			map.triggerRepaint();
+		}
 		return;
 	}
 	applySimcity(true, next);
@@ -3436,6 +3478,9 @@ function setStarcraft(on, race) {
 function setRetro(on) {
 	return on ? modeCtl.request("retro") : offFamily(["retro"]);
 }
+function setFlat(on) {
+	return on ? modeCtl.request("flat") : offFamily(["flat"]);
+}
 var lastNation = NATIONS[0];
 function showNation(want) {
 	const on = NATIONS.includes(want);
@@ -3453,6 +3498,7 @@ settingsMenu.on({
 		toggleJoseon: () => setSimcity(modeCtl.desired !== "joseon", true),
 		toggleStarcraft: () => setStarcraft(!STARCRAFT.includes(modeCtl.desired)),
 		toggleRetro: () => setRetro(modeCtl.desired !== "retro"),
+		toggleFlat: () => setFlat(modeCtl.desired !== "flat"),
 		toggleNation: () => setNation(!NATIONS.includes(modeCtl.desired)),
 		toggleCoaster: () => setCoaster(modeCtl.desired !== "coaster")
 	},
@@ -3798,6 +3844,7 @@ settingsMenu.on({ language: (choice) => {
 		"toggleJoseon",
 		"toggleStarcraft",
 		"toggleRetro",
+		"toggleFlat",
 		"toggleNation",
 		"toggleCoaster"
 	], OPENS_ROW = ["toggleStarcraft", "toggleNation"];
@@ -3933,6 +3980,10 @@ window.__subwayWebGL = {
 	setRetro,
 	get retro() {
 		return modeCtl.current === "retro";
+	},
+	setFlat,
+	get flat() {
+		return modeCtl.current === "flat";
 	},
 	setNation,
 	get nation() {

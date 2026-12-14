@@ -23,7 +23,9 @@ var basic_default = {
 				outline: true
 			},
 			buildings: "kr",
-			fov: null
+			fov: null,
+			view: "tilt",
+			buildings3d: true
 		},
 		city: {
 			enabled: false,
