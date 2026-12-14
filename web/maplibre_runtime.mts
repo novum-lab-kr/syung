@@ -42,6 +42,7 @@ import './modes/joseon/style.mts';   // (조선 모드의 도시 팩 덧쓰기: 
 import COASTER_MODE from './modes/coaster/index.mts';
 import STARCRAFT_MODES from './modes/starcraft/index.mts';
 import RETRO_MODE from './modes/retro/index.mts';   // 레트로: 심시티 도시를 도트로
+import FLAT_MODE from './modes/flat/index.mts';   // 평면: 위에서 내려다보는 2D(기울기 없음 · 3D 건물 없음 · 열차 · 버스 점)
 import './modes/retro/style.mts';   // (레트로 도시 팩 덧쓰기: 같은 단계에서 요청)
 import NATION_MODES from './modes/nations/index.mts';   // 나라: 나라마다 모드 하나(그리스 …)
 import './modes/nations/greece.mts';import './modes/nations/netherlands.mts';import './modes/nations/paris.mts';import './modes/nations/egypt.mts';   // (나라 도시 팩: 같은 단계에서 요청)
@@ -58,7 +59,7 @@ import {createCrowdLayer,type CrowdNowView} from './map/crowd.mts';import {drawC
 import {createEventLayer,eventModalView,eventTapInfo,eventRows,eventRowView,eventKindCounts,EVENT_KINDS,type DayEvent,type EventKind} from './map/events.mts';import {drawEventModal,clearEventModal} from './components/event_modal.tsx';import 'preact/hooks';import './lib/course.mts';import {drawEventList,clearEventList,EventKinds,type EventListState,type EventKindTab} from './components/event_list.tsx';import {EventButtons} from './components/map_controls.tsx';import {h as viewNode,render as renderView} from 'preact';   // 문화행사 층(설정 「지도에 보기」 · 지도 위 단추 · 기본 꺼짐)과 행사 자세히 보기 모달 · 오늘 행사 목록 — 그것들이 부르는 셈 · 부품도 같은 단계에서 요청
 import {createMapPress,createPinFollow} from './ui/map_press.mts';   // 지도 길게 누름 · 오른쪽 클릭 · 「지도에서 고르기」(고르기 · 주소 · 핀 따라가기)
 import {createBusLayer,busStopClearM} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
-import {registerBusLook} from './bus/mesh.mts';   // 버스 모양 등록(조선 가마)
+import {registerBusLook,buildBusDotMesh} from './bus/mesh.mts';   // 버스 모양 등록(조선 가마 · 평면 점)
 import {AvatarRenderer,createMyMotion,registerAvatar,avatarScale,AVATAR_MINZOOM} from './map/avatar.mts';   // 내 위치 캐릭터(줌 15 부터 점 대신)
 import * as sproutAvatar from './map/avatars/sprout.mts';   // 내 위치 캐릭터 모양(모드 설정 me.look): 기본 새싹 볼빵 후디
 import * as builderAvatar from './map/avatars/builder.mts';import * as seonbiAvatar from './map/avatars/seonbi.mts';import * as visitorAvatar from './map/avatars/visitor.mts';
@@ -104,7 +105,7 @@ interface RuntimeOwnSettings{
   trains:{predictStops:number;timeWarp:boolean;body?:string};
   city:{enabled:boolean;heritage:boolean;tone:string;pack:CityPack;lowRise:{maxHeightM:number;zoom:readonly [number,number]}|null};
   park:{enabled:boolean};
-  map:{exitLook:string;buildings:BuildingKind;fov?:number|null;paletteKind:string;pixel:{enabled:boolean;size:number;palette:string;outline:boolean};park:Record<'dark'|'light',{lightK:number;light:string}>};
+  map:{exitLook:string;buildings:BuildingKind;fov?:number|null;view:string;buildings3d:boolean;paletteKind:string;pixel:{enabled:boolean;size:number;palette:string;outline:boolean};park:Record<'dark'|'light',{lightK:number;light:string}>};
   sun:{light:string;lowHouseM?:number|null};
 }
 // 도시 팩 night(밤 빛): 불빛 · 바닥 빛 · 번짐
@@ -156,10 +157,11 @@ const fakeGps=fakeGpsPage?await import('./dev/fake_gps.mts').then(mod=>mod.insta
 const fakeGpsSending=()=>fakeGps?.faking()??false;
 
 // 모드 설정: 기본이 원본, 모드는 다른 것만. 시작할 때 한 번 검사 · 합치고 얼려 둔다(잘못된 정의는 여기서 멈춘다)
-const modes=createModeRegistry([BASIC_MODE,SIMCITY_MODE,JOSEON_MODE,COASTER_MODE,...STARCRAFT_MODES,RETRO_MODE,...NATION_MODES] as ModeDefinition[]) as ModeRegistry;
+const modes=createModeRegistry([BASIC_MODE,SIMCITY_MODE,JOSEON_MODE,COASTER_MODE,...STARCRAFT_MODES,RETRO_MODE,...NATION_MODES,FLAT_MODE] as ModeDefinition[]) as ModeRegistry;
 registerAvatar('sprout',sproutAvatar);registerAvatar('builder',builderAvatar);registerAvatar('seonbi',seonbiAvatar);registerAvatar('visitor',visitorAvatar);registerAvatar('scv',scvAvatar);registerAvatar('drone',droneAvatar);registerAvatar('probe',probeAvatar);   // 내 위치 캐릭터 모양(이름 = 모드 설정 me.look)
 for(const k of ['siegeTank','ultralisk','reaver'])registerBusLook(k,unitBusLook(k) as BusLook);   // 스타크래프트 버스: 시즈 탱크 · 울트라리스크 · 리버
 registerBusLook('palanquin',{build:buildPalanquinMesh,carriers:true,headlights:false,stop:buildChorongPostMesh,stopGlow:buildChorongGlowMesh,stopGrowFrom:18});   // 조선 모드의 버스 모양: 가마꾼은 움직이는 동안 걷고, 밤에 전조등 대신 초롱(메시 안) · 정류장은 청사초롱 장대(밤에 불)
+registerBusLook('dot',{build:buildBusDotMesh,effects:false});   // 평면 모드의 버스: 버스 종류 색 점 + 가는 쪽 화살표(바닥 그림자 · 파장 없이)
 const JOSEON_STYLE=modes.settings('joseon').city.pack;   // 조선 모드: the same city in packed earth and 기와집 (cityPack()) — 기본 팩 + 조선 덧쓰기, 한 번 합쳐 얼린 것
 const json=(id:string):unknown=>JSON.parse(document.getElementById(id)!.textContent!);
 const stations=(json('stationData') as MapStation[]).map(s=>NEW_NAMES[s.name]?{...s,name:NEW_NAMES[s.name]!}:s),counts=json('lineCounts'),paths=json('linePaths') as LinePaths;
@@ -382,7 +384,7 @@ function repaintSoon(ms:number){const at=performance.now()+ms;if(repaintTimer&&r
 // 한자 · 가나를 기기 글꼴로 그릴 때 그 언어 글꼴을 앞에(한국어 글꼴로 그리면 일본 · 중국 글자 모양이 어긋난다) — 한글은 뒤의 한국어 글꼴로
 const IDEOGRAPH_FONTS:Record<ReturnType<typeof lang>,string>={ko:'',en:'',ja:'"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",','zh-Hans':'"PingFang SC","Noto Sans SC","Microsoft YaHei",','zh-Hant':'"PingFang TC","Noto Sans TC","Microsoft JhengHei",'};
 const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:IDEOGRAPH_FONTS[lang()]+'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:45,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':tr('내 위치 찾기'),'GeolocateControl.LocationNotAvailable':tr('내 위치를 쓸 수 없어요')}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
-const BASE_PR=map.getPixelRatio(),BASE_FOV=map.getVerticalFieldOfView();   // 지도 캔버스 픽셀 비율 · 시야각(레트로일 때만 바꾼다 — syncPixels)
+const BASE_PR=map.getPixelRatio(),BASE_FOV=map.getVerticalFieldOfView(),BASE_MAX_PITCH=map.getMaxPitch();   // 지도 캔버스 픽셀 비율 · 시야각(레트로일 때만 바꾼다 — syncPixels)
 let crowdLayer:ReturnType<typeof createCrowdLayer>|null=null;   // 서울 실시간 혼잡도 층(지도가 뜬 뒤 만든다)
 const crowdTip=document.createElement('div');crowdTip.className='crowd-tip';crowdTip.hidden=true;let crowdTipOn:{view:CrowdNowView;lngLat:{lng:number;lat:number}}|null=null;   // 칠한 영역을 누르면 그 자리 위 말풍선(지도 칸 안 · 웹 · 앱 지도 모드 같은 것) · 누른 땅 자리를 따라간다
 let mapPress:ReturnType<typeof createMapPress>|null=null;   // 지도 길게 누름 → 길찾기 「고른 장소」 시트(지도가 뜬 뒤 만든다)
@@ -575,7 +577,7 @@ function xrayTrains(X:XrayPack,out:XrayBox[],inV:(x:number,y:number)=>boolean,m:
 // (덕배 2026-10-12: 몇 분 쓰니 손가락이 뜨거울 만큼 발열 — 원인 확정 전, 버튼으로 껐다 켰다 비교)
 let prebuildOn=null;
 const prebuildWant=()=>prebuildOn??=/(^|[^o])prebuild/.test(location.hash)?true:location.hash.includes('noprebuild')?false:(v=>v?v==='on':!PHONE)(prefs.get('prebuild'));
-function prebuildCity(){if(prebuildWant()&&cityBuildings&&!cityOn()&&!document.hidden&&cityBuildings.basePack===modes.settings('simcity').city.pack)cityBuildings.prebuild(map)}   // (기본 모드 팩 = 심시티 팩: 다르면 짓지 않는다)
+function prebuildCity(){if(prebuildWant()&&cityBuildings&&!cityOn()&&modeCtl.settings().map.buildings3d&&!document.hidden&&cityBuildings.basePack===modes.settings('simcity').city.pack)cityBuildings.prebuild(map)}   // (기본 모드 팩 = 심시티 팩: 다르면 짓지 않는다)
 let heritageFilterOn:boolean|undefined;
 function syncCity(){if(ready)setBuildingKind(map,modeCtl.settings().map.buildings);   // 지도 건물 자료: 모드 설정 map.buildings(국토부 · OpenFreeMap) — 바뀌면 source 를 갈아 끼운다(도시 건물은 타일 관리자가 바뀐 걸 보고 다시 짓는다)
   if(!ready||!cityBuildings)return;if(cityOn()&&!map.getLayer('city-buildings'))map.addLayer(cityBuildings,map.getLayer('station-names')?'station-names':undefined);
@@ -718,7 +720,7 @@ const farBodyPx=(z:number)=>15+13*smooth(Math.max(0,Math.min(1,(z-13)/4)));
 const bodyWidthPx=(z:number)=>{const far=farBodyPx(z),k=smooth(Math.max(0,Math.min(1,(z-TRAIN_CLOSE_ZOOM[0]!)/(TRAIN_CLOSE_ZOOM[1]!-TRAIN_CLOSE_ZOOM[0]!))));
   return k<=0?far:far*(TRAIN_CLOSE_M*pxPerMetre(z)/far)**k},TRAIN_MIN_PX=36;   // min on-screen length when zoomed out; 줄어드는 구간은 비율로 이어서 매끄럽게
 const TRAIN_ICON_RATIO=2.7;   // 땅 선로 통근 열차: 칸 나눔 없는 캡슐 한 덩어리의 길이 ÷ 몸 폭(운영 낮은 줌 막대 아이콘 — 줌 13 2.4 · 줌 14 3.1 사이) — 그리기 · 고르기 · 건물 비침이 같이 쓴다
-const trainIcon=()=>{const S=modeCtl.settings();return S.track.kind==='ground'&&S.trains.look==='commuter'};
+const trainIcon=()=>{const S=modeCtl.settings();return S.track.kind==='ground'&&(S.trains.look==='commuter'||S.trains.look==='dot')};   // (평면 점도 같은 길이 몫 — 고르기 · 건물 비침)
 const laneOffsetPx=(z:number,body=bodyWidthPx(z))=>(1.5+2.5*Math.max(0,Math.min(1,(z-8)/7)))/2+3.5+body/2;
 // on the coaster (always car by car) zoomed out: a slimmer body, so a 20 m car stays longer than wide (≥ 7 px across)
 const coasterBodyPx=(z:number)=>Math.min(bodyWidthPx(z),Math.max(7,20*pxPerMetre(z)/1.6));
@@ -727,7 +729,10 @@ const coasterBodyPx=(z:number)=>Math.min(bodyWidthPx(z),Math.max(7,20*pxPerMetre
 // — 실제 크기를 따르지 않는 아이콘이라 가까이서는 실제 열차(10량 200 m)보다 짧다
 const commuterBodyPx=(z:number)=>15*2**((z-13)/4);
 // 지금 모드의 열차 굵기(trains.body: wide · slim) — 그리기 · 클릭 · 고가 상판 · x-ray 가 같은 값을 쓴다
-const trainBodyPx=(z:number)=>{const s=modeCtl.settings();if(s.trains.body==='slim')return coasterBodyPx(z);return s.trains.look==='commuter'&&s.track.kind==='ground'?commuterBodyPx(z):bodyWidthPx(z)};
+// 평면 모드 점(trains.look dot): 지름 줌 13 에서 14 px, 줌 하나 오를 때마다 2^(1/8)배(줌 15 약 17 · 17 약 20 px) — 노선 선 옆 차선에 앉는다
+const dotBodyPx=(z:number)=>14*2**((z-13)/8);
+const trainBodyPx=(z:number)=>{const s=modeCtl.settings();if(s.trains.body==='slim')return coasterBodyPx(z);if(s.track.kind!=='ground')return bodyWidthPx(z);
+  return s.trains.look==='dot'?dotBodyPx(z):s.trains.look==='commuter'?commuterBodyPx(z):bodyWidthPx(z)};
 // 1인칭으로 탈 수 있는지: 공원이 켜져 있고 롤코 길 위(자리 고르기 버튼 · 타기 · 내린 뒤 정보창이 같은 조건)
 const canRide=()=>{const S=modeCtl.settings();return S.park.enabled&&S.track.kind==='coaster'};
 // 롤코 칸 하나의 틀(fr: 뒤 끝 바닥 가운데, F 앞, R 오른쪽, U 위)과 길이 L(px) — drawTrains 와 1인칭 카메라가 같은 식을 써요.
@@ -1060,6 +1065,7 @@ function applyTheme(){syncPixels();return theme.applyTheme()}
 let pixelSize:number|null=null,fovNow:number|null=null;
 function syncPixels(){const M=modeCtl.settings().map,X=M.pixel,size=X.enabled?X.size:0;if(size!==pixelSize){pixelSize=size;const d=globalThis.devicePixelRatio||1;map.setPixelRatio(size?d/Math.max(1,Math.round(size*d)):BASE_PR);   // 도트 한 칸 = 기기 화소 정수 개(4 · 5 화소가 섞이면 흐릿하고 고르지 않다)
   map.getContainer().classList.toggle('pixel-art',!!size)}
+  const solid=M.buildings3d?'visible':'none';if(map.getLayer('bm-bld3d')&&map.getLayoutProperty('bm-bld3d','visibility')!==solid)map.setLayoutProperty('bm-bld3d','visibility',solid);   // 3D 건물(map.buildings3d — 평면은 바닥 윤곽 bm-bld 만)
   const fov=M.fov??null;if(fov!==fovNow){const was=fovNow;fovNow=fov;map.setVerticalFieldOfView(fov??BASE_FOV);if(fov!=null&&was==null&&ready)map.easeTo({bearing:45,pitch:55,duration:700})}
   if(!ready)return;const want=!!size&&X.palette!=='none';   // 색표 · 윤곽 층: 지도 캔버스 맨 위(나중에 붙은 도시 층보다도 위로 다시 올린다)
   if(want){if(!map.getLayer('retro-pixels'))map.addLayer(mapPixels);else map.moveLayer('retro-pixels')}else if(map.getLayer('retro-pixels'))map.removeLayer('retro-pixels')}
@@ -1124,7 +1130,7 @@ function addBasemap(){addBasemapLayers({map,maplibre:maplibregl,buildingKind:mod
 // ---- 모드 전환 (상태의 주인: modeCtl — web/modes/transition.mjs) ----------------------------------------
 // 준비: 모드 코드(심시티 · 조선 · 롤코 — 첫 화면에서는 받지 않았다), 롤코는 언덕을 정할 건물 높이도. 이미 있으면 true(바로 바꾼다)
 function prepareMode(id:string){
-  if(id==='basic')return true;
+  if(id==='basic'||id==='flat')return true;   // 평면은 기본 선로 · 그리기만 써서 모드 킷(도시 건물 · 랜드마크 …)을 받지 않는다
   if(id==='coaster')return coasterGeo.bld&&kitReady?true:Promise.all([loadCoasterBuildings(),loadModeKit()]);   // its courses need the buildings: wait for them
   return kitReady?true:loadModeKit();
 }
@@ -1150,16 +1156,25 @@ const modeBusy=(()=>{
     end};
 })();
 // 버튼: 원하는 모드(받는 중이면 그 모드)를 눌린 것으로, 준비가 실패하면 지금 모드로
-function showModeButtons(want:string){menu.press('toggleSimcity',want==='simcity');menu.press('toggleJoseon',want==='joseon');menu.press('toggleRetro',want==='retro');showNation(want);menu.press('toggleCoaster',want==='coaster');showRace(want)}
+function showModeButtons(want:string){menu.press('toggleSimcity',want==='simcity');menu.press('toggleJoseon',want==='joseon');menu.press('toggleRetro',want==='retro');menu.press('toggleFlat',want==='flat');showNation(want);menu.press('toggleCoaster',want==='coaster');showRace(want)}
 let lastRace='terran';   // 마지막에 고른 종족(처음엔 테란) — 스위치만 켜면 이 종족으로
 // 스타크래프트: 스위치는 종족 하나라도 켜져 있으면 눌림, 그 아래 종족 줄은 켜져 있을 때만(고른 종족이 눌림)
 function showRace(want:string){const on=STARCRAFT.includes(want);if(on)lastRace=want;menu.press('toggleStarcraft',on);menu.hide('starcraftRace',!on);
   menu.race(want)}
+// 시점(모드 설정 map.view): flat 이면 위에서 똑바로(기울기 0 · 북쪽 위로 돌린 뒤 최대 기울기 0 — 손가락 · 롤코 · 타고 가기의 기울이기도 0 에 멈춘다,
+// 회전은 그대로 — 카카오맵처럼). 나가면 최대 기울기를 되돌리고 처음 기울기(45)로. 다른 모드의 기울이기(롤코 60 · 레트로 55)보다 먼저 부른다
+let flatView=false;
+function syncView(id:string){const flat=modes.settings(id).map.view==='flat';if(flat===flatView)return;flatView=flat;
+  // once 를 easeTo 앞에 건다: 동작 줄이기(duration 0)면 easeTo 안에서 moveend 가 바로 끝나 뒤에 건 once 는 못 듣는다
+  if(flat){map.stop();map.once('moveend',()=>{if(flatView)map.setMaxPitch(0)});map.easeTo({pitch:0,bearing:0,duration:REDUCED.matches?0:600})}
+  else{map.setMaxPitch(BASE_MAX_PITCH);if(map.getPitch()<1)map.easeTo({pitch:45,duration:REDUCED.matches?0:600})}}
 // 바꾸기: 옛 setCoaster · setSimcity 가 하던 차례 그대로(롤코 → 심시티는 롤코를 끈 뒤 심시티를 켠다)
 function commitMode(prev:string,next:string,{speed}:{speed?:number}={}){
+  syncView(next);
   if(next==='coaster'){applyCoaster(true,speed??(prev==='coaster'?modeCtl.speed:1));return}   // (심시티 · 조선에서 오면 applyCoaster 가 먼저 끈다)
   if(prev==='coaster')applyCoaster(false);
-  if(next==='basic'){if(CITY_FAMILY.includes(prev))applySimcity(false);return}
+  if(next==='basic'||next==='flat'){if(CITY_FAMILY.includes(prev))applySimcity(false);   // 도시 없는 모드(기본 · 평면): 도시를 끄고, 평면을 오가면 그 모드 설정으로 다시 칠한다
+    if(modeCtl.current!==next){modeCtl.enter(next);applyTheme();updateSun();map.triggerRepaint()}return}
   applySimcity(true,next);
 }
 // 롤러코스터: on, the lines are lifted onto their own paths (coasterPath; the route lines on the ground follow them, faintly) and the view
@@ -1197,6 +1212,7 @@ function setSimcity(on:boolean,asJoseon=false){return on?modeCtl.request(asJoseo
 // 스타크래프트: 종족(race)을 안 주면 마지막에 고른 종족(lastRace)
 function setStarcraft(on:boolean,race?:string){return on?modeCtl.request(race??lastRace):offFamily(STARCRAFT)}
 function setRetro(on:boolean){return on?modeCtl.request('retro'):offFamily(['retro'])}
+function setFlat(on:boolean){return on?modeCtl.request('flat'):offFamily(['flat'])}
 // 나라: 스위치는 나라 하나라도 켜져 있으면 눌림, 그 아래 나라 줄은 켜져 있을 때만. 나라를 안 주면 마지막에 고른 나라
 let lastNation=NATIONS[0]!;
 function showNation(want:string){const on=NATIONS.includes(want);if(on)lastNation=want;menu.press('toggleNation',on);menu.hide('nationRow',!on);
@@ -1204,7 +1220,7 @@ function showNation(want:string){const on=NATIONS.includes(want);if(on)lastNatio
 function setNation(on:boolean,id?:string){return on?modeCtl.request(id??lastNation):offFamily(NATIONS)}
 menu.on({switches:{toggleSimcity:()=>setSimcity(modeCtl.desired!=='simcity'),   // 받는 중에 다시 누르면 취소
   toggleJoseon:()=>setSimcity(modeCtl.desired!=='joseon',true),toggleStarcraft:()=>setStarcraft(!STARCRAFT.includes(modeCtl.desired)),
-  toggleRetro:()=>setRetro(modeCtl.desired!=='retro'),toggleNation:()=>setNation(!NATIONS.includes(modeCtl.desired)),toggleCoaster:()=>setCoaster(modeCtl.desired!=='coaster')},
+  toggleRetro:()=>setRetro(modeCtl.desired!=='retro'),toggleFlat:()=>setFlat(modeCtl.desired!=='flat'),toggleNation:()=>setNation(!NATIONS.includes(modeCtl.desired)),toggleCoaster:()=>setCoaster(modeCtl.desired!=='coaster')},
   nation:id=>setNation(true,id),race:race=>setStarcraft(true,race),speed:speed=>setCoaster(true,speed)});
 const setJoseon=(on:boolean)=>setSimcity(on,true);
 // 건물 미리 짓기 버튼: 바꾸면 이 기기에 저장, 켜면 바로 한 번 짓는다(이미 지은 건 끌 때 그대로 — 비교는 바꾼 뒤 새로고침) — 앱의 setPref 도 같은 길
@@ -1324,7 +1340,7 @@ menu.on({language:choice=>{if(choice===(prefs.get('lang')??'auto'))return;prefs.
   $('settingsClose').onclick=close;
   // 지도 모드를 고르면 서랍을 닫아 바뀐 지도를 바로 보인다(2026-11-28 사용성 조사 #7). 스타크래프트 · 세계 여행을 켤 땐 그 아래 종족 · 나라 줄이 열리니 그 줄에서 고를 때 닫는다. 롤코 열차 속도는 모드가 아니라 닫지 않는다
   // 잡는 단계(capture)에서 본다 — 단추의 onClick 이 눌림(aria-pressed)을 바꾸기 전 상태로 '켜는 중'을 가린다
-  const MODE_SWITCHES=['toggleSimcity','toggleJoseon','toggleStarcraft','toggleRetro','toggleNation','toggleCoaster'],OPENS_ROW=['toggleStarcraft','toggleNation'];
+  const MODE_SWITCHES=['toggleSimcity','toggleJoseon','toggleStarcraft','toggleRetro','toggleFlat','toggleNation','toggleCoaster'],OPENS_ROW=['toggleStarcraft','toggleNation'];
   $('menuModes').addEventListener('click',e=>{
     const pick=(e.target as Element).closest<HTMLButtonElement>('button');if(!pick||pick.disabled)return;
     const turningOn=pick.getAttribute('aria-pressed')!=='true';
@@ -1360,4 +1376,4 @@ if(!appBridge){const mapLoaded=new Promise<void>(done=>map.once('load',()=>done(
     for(const type of ['pointerdown','click'])document.getElementById('settingsButton')?.addEventListener(type,goAll,{once:true})}}
 map.on('move',scheduleLabels);map.on('resize',scheduleLabels);
 feed.start();
-window.__subwayWebGL={map,me,get roofLabels(){return roofLabels},setNightLook,get nightLook(){return {...nightLook}},get nightDebug(){return {night:nightNow(),mapLayer:!!map.getLayer('city-night-bloom'),mapFx:!!mapBloom.fx,mapErr:mapBloom.fx?map.painter.context.gl.getError():null,order:map.getStyle().layers.map(l=>l.id).slice(-12)}},modeSettings:(name:string)=>modes.settings(name),explainMode:(name:string)=>modes.explain(name),get cityBuildings(){return cityBuildings},loadModeKit,cityViaduct,setSimcity,setJoseon,setStarcraft,setCoaster,setRetro,get retro(){return modeCtl.current==='retro'},setNation,get nation(){return NATIONS.includes(modeCtl.current)?modeCtl.current:null},get simcity(){return modeOn.simcity},get joseon(){return modeOn.joseon},get starcraft(){return modeOn.starcraft?modeCtl.current:null},get coaster(){return modeOn.coaster},refreshLive,updateSun,applyTheme,sunPosition,trackPoint,edgeCoords,coasterRises,coasterProfile,inversion,loopD,get paths(){return paths},get byId(){return byId},get plans(){return planner.plans},get renderer(){return map.getCanvas().getContext('webgl2')?'webgl2':'none'},showTrainPopup,startRide,stopRide,get ride(){return rider.ride},get c88(){return CoasterTrain.last},get ships(){return TurtleShips.last},get convoy(){return UnitConvoy?.last??null},get frames(){return {...frameStats}},get sky(){return SkyUnits?.last??null},rideFrame,set rideSeat(v:typeof rider.seat){rider.seat=v}};
+window.__subwayWebGL={map,me,get roofLabels(){return roofLabels},setNightLook,get nightLook(){return {...nightLook}},get nightDebug(){return {night:nightNow(),mapLayer:!!map.getLayer('city-night-bloom'),mapFx:!!mapBloom.fx,mapErr:mapBloom.fx?map.painter.context.gl.getError():null,order:map.getStyle().layers.map(l=>l.id).slice(-12)}},modeSettings:(name:string)=>modes.settings(name),explainMode:(name:string)=>modes.explain(name),get cityBuildings(){return cityBuildings},loadModeKit,cityViaduct,setSimcity,setJoseon,setStarcraft,setCoaster,setRetro,get retro(){return modeCtl.current==='retro'},setFlat,get flat(){return modeCtl.current==='flat'},setNation,get nation(){return NATIONS.includes(modeCtl.current)?modeCtl.current:null},get simcity(){return modeOn.simcity},get joseon(){return modeOn.joseon},get starcraft(){return modeOn.starcraft?modeCtl.current:null},get coaster(){return modeOn.coaster},refreshLive,updateSun,applyTheme,sunPosition,trackPoint,edgeCoords,coasterRises,coasterProfile,inversion,loopD,get paths(){return paths},get byId(){return byId},get plans(){return planner.plans},get renderer(){return map.getCanvas().getContext('webgl2')?'webgl2':'none'},showTrainPopup,startRide,stopRide,get ride(){return rider.ride},get c88(){return CoasterTrain.last},get ships(){return TurtleShips.last},get convoy(){return UnitConvoy?.last??null},get frames(){return {...frameStats}},get sky(){return SkyUnits?.last??null},rideFrame,set rideSeat(v:typeof rider.seat){rider.seat=v}};

@@ -26,7 +26,7 @@ interface MenuState {
   language:string;   // 언어 쪽에서 고른 값(auto · 언어 코드)
 }
 
-const SWITCHES:SwitchId[] = ['toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleEvents', 'toggleCrowd', 'toggleShadows', 'toggleDevMode'];
+const SWITCHES:SwitchId[] = ['toggleFlat', 'toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleEvents', 'toggleCrowd', 'toggleShadows', 'toggleDevMode'];
 let state:MenuState = {
   pressed: Object.fromEntries(SWITCHES.map(id => [id, false])) as Record<SwitchId, boolean>,
   hidden: { starcraftRace: true, nationRow: true, coasterSpeed: true },

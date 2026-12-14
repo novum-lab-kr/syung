@@ -3,6 +3,7 @@ import { t, type TextKey } from '../i18n/t';
 
 const LABELS: Record<string, TextKey> = {
   basic: 'mode.basic',
+  flat: 'mode.flat',
   simcity: 'mode.simcity',
   joseon: 'mode.joseon',
   coaster: 'mode.coaster',
