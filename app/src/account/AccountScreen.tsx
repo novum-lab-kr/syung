@@ -1,4 +1,4 @@
-// 내 정보(웹 서랍 안 내 정보 — web/user/account_view.tsx AccountPage 와 같은 칸 · 값): 프로필 줄 · 내 통계 · 약관 및 정책 묶음 · 로그아웃 · 탈퇴하기 묶음(탈퇴 확인은 가운데 팝업).
+// 내 정보(웹 서랍 안 내 정보 — web/user/account_view.tsx AccountPage 와 같은 칸 · 값): 프로필 줄 · 내 통계 · 약관 및 정책 묶음 · 로그아웃 단추 · 탈퇴하기 묶음(탈퇴 확인은 가운데 팝업).
 // 로그인이 안 됐으면 웹 #loginSheet 모양의 시트(열 때 서랍은 닫고, 로그인하면 웹처럼 지도 첫 화면으로 돌아간다). 승차권은 웹처럼 메뉴 첫 단계에만 있다.
 import { router } from 'expo-router';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
@@ -15,7 +15,7 @@ import { form } from './literals';
 import { LoginPanel } from './LoginPanel';
 import { closeMenu } from './menuLink';
 import { dropSession, refreshMe, signOut, useSession } from './session';
-import { body, makeStyles } from './style';
+import { body, makeStyles, round } from './style';
 import { resetTickets } from './tickets';
 import { showToast } from './toast';
 import { AvatarFace, BottomSheet, closeAll, goBack, Message, PROVIDER_NAMES, Screen, Section } from './ui';
@@ -59,7 +59,7 @@ const useStyles = makeStyles(theme => {
     fareValue: body(theme, tokens.text[13], tokens.weight.bold),
     skip: { ...body(theme, tokens.text[12], tokens.weight.bold, theme.color.secondary), marginTop: tokens.space[2], marginHorizontal: 2 },
     // 맨 아래(웹 account_page.tsx 와 같은 모양): 소제목 · 약관 맨 줄 셋(배경 없음 · 높이 48 · 글자 15 · 줄 사이 1px 선)
-    // → 첫 메뉴 목록 위 선(.menu-nav · Menu.tsx section)과 같은 가로선 뒤 로그아웃 한 줄 → 24 띄우고 가운데 작은 밑줄 글 탈퇴하기(누르는 자리 44)
+    // → 첫 메뉴 목록 위 선(.menu-nav · Menu.tsx section)과 같은 가로선 뒤 로그아웃 단추 → 24 띄우고 가운데 작은 밑줄 글 탈퇴하기(누르는 자리 44)
     groupTitle: { ...body(theme, tokens.text[12], tokens.weight.bold, theme.color.muted), lineHeight: tokens.text[12] * 1.3, marginHorizontal: 10, marginVertical: tokens.space[1] },
     // 누를 때 바탕은 앱 메뉴 첫 목록 줄(Menu.tsx item)처럼 모서리 12 · 줄 사이 선은 글자 폭 안쪽(좌우 10)
     row: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[3], minHeight: 48, paddingHorizontal: 10, borderRadius: tokens.radius[12] },
@@ -67,6 +67,11 @@ const useStyles = makeStyles(theme => {
     rowPressed: { backgroundColor: theme.color.selected },
     rowName: { ...body(theme, tokens.text[15], tokens.weight.semibold), flex: 1, minWidth: 0 },
     logoutPart: { marginTop: tokens.space[2], paddingTop: tokens.space[2], borderTopWidth: 1, borderTopColor: theme.color.rule },
+    // 로그아웃: 가로 가득 보조 단추(2026-12-14 사용자 「로그아웃 버튼형태로」) — 웹 .account-out .account-logout(sy-btn-secondary)과 같은 값:
+    // 알약 · 테두리 1.5 글자색 · 바탕 없음 · 높이 44 · round 글꼴 15. 누르면 .94 로 작아지고 바탕은 글자색 14%(웹 .sy-btn:active)
+    logout: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill, borderWidth: 1.5, borderColor: theme.color.ink },
+    logoutPressed: { transform: [{ scale: 0.94 }], backgroundColor: `${theme.color.ink}24` },   // 24 = 14% 불투명(ink 는 #rrggbb)
+    logoutText: { ...round(theme, tokens.text[15]), lineHeight: 17 },
     deleteLink: { alignSelf: 'center', justifyContent: 'center', minHeight: 44, marginTop: 24, paddingHorizontal: tokens.space[3] },
     deleteText: { ...body(theme, tokens.text[13], tokens.weight.regular, theme.color.muted), textDecorationLine: 'underline' },
     deletePressed: { opacity: 0.6 },
@@ -182,8 +187,8 @@ function Signed({ onLeave }: { onLeave(): void }) {
         ))}
       </View>
       <View style={styles.logoutPart}>
-        <Pressable onPress={() => { onLeave(); void signOut(); }} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-          <Text style={styles.rowName}>{t('account.logout')}</Text>
+        <Pressable onPress={() => { onLeave(); void signOut(); }} accessibilityRole="button" style={({ pressed }) => [styles.logout, pressed && styles.logoutPressed]}>
+          <Text style={styles.logoutText}>{t('account.logout')}</Text>
         </Pressable>
       </View>
       <Pressable onPress={() => setConfirm(true)} accessibilityRole="button" hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.deleteLink, pressed && styles.deletePressed]}>

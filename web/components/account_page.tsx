@@ -1,4 +1,4 @@
-// 내 정보 쪽 틀: 프로필 · 내 통계 · 약관 및 정책 줄 · 로그아웃 줄 · 맨 아래 탈퇴하기(작은 글 단추) · 탈퇴 확인. props 만 받아 그린다.
+// 내 정보 쪽 틀: 프로필 · 내 통계 · 약관 및 정책 줄 · 로그아웃 단추 · 맨 아래 탈퇴하기(작은 글 단추) · 탈퇴 확인. props 만 받아 그린다.
 // 받기 · 바꾸기 · 알림은 화면(user/account.mts · account_view.tsx). 단추 id 는 옛 화면 그대로 — 스타일은 syung.css.
 import { legalHref, tr } from '../i18n/index.mts';
 import type { ComponentChildren } from 'preact';
@@ -42,10 +42,11 @@ export function AccountPage({ profile, statsShown, stats, confirmOpen, deleting 
     {profile}
     <section id="accountStats" class="acct-sec" aria-labelledby="accountStatsTitle" hidden={!statsShown}><h4 id="accountStatsTitle" class="pf-l">{tr('내 통계')}</h4>
       <div id="accountStatsBody" aria-live="polite">{stats}</div></section>
-    {/* 아래쪽은 서랍 첫 목록(.menu-nav)처럼 배경 없는 맨 줄 + 가는 선. 탈퇴는 로그아웃 줄에서 떨어진 맨 아래 작은 글 단추(실수로 누르기 어렵게 · 누르면 확인 모달) */}
+    {/* 약관은 서랍 첫 목록(.menu-nav)처럼 배경 없는 맨 줄 + 가는 선 → 선 아래 로그아웃은 가로 가득 보조 단추(2026-12-14 사용자 「로그아웃 버튼형태로」 · 탈퇴 확인 [취소]와 같은 모양).
+        탈퇴는 로그아웃에서 떨어진 맨 아래 작은 글 단추(실수로 누르기 어렵게 · 누르면 확인 모달) */}
     <h4 id="accountLegalTitle" class="pf-l account-group-h">{tr('약관 및 정책')}</h4>
     <div class="account-group" role="group" aria-labelledby="accountLegalTitle">{LEGAL.map(([href, label]) => <a class="menu-item" href={legalHref(href)} target="_blank" rel="noopener"><span class="setting-name">{label}</span>{OPEN}</a>)}</div>
-    <div class="account-group account-out"><button id="accountLogout" class="menu-item" type="button" onClick={() => onLogout?.()}><span class="setting-name">{tr('로그아웃')}</span></button></div>
+    <div class="account-group account-out"><button id="accountLogout" class="sy-btn sy-btn-secondary account-logout" type="button" onClick={() => onLogout?.()}>{tr('로그아웃')}</button></div>
     <button id="accountDelete" type="button" class="account-delete" onClick={() => onDeleteAsk?.()}>{tr('탈퇴하기')}</button>
     {confirmOpen && <DeleteAsk busy={deleting} no={() => onDeleteNo?.()} yes={() => onDeleteYes?.()} />}
   </>;
