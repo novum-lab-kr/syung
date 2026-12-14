@@ -183,6 +183,8 @@ export interface RoofLabelsDeps {
   heights:() => { minH:number; missingH:number };   // 도시 팩 높이 기본값(missingHeightM · minimumHeightM)
   lowRise:() => { maxHeightM:number; zoom:readonly [number, number] } | null;
 }
+// 멈추거나 타일이 온 뒤 이름 후보를 다시 모으기까지 기다리는 시간 — 모으기(건물 모양 풀기)가 휴대폰 이동 중 가장 큰 몫이라(2026-12-14 잼 약 15%) 잇단 이동 · 타일 도착을 한 번으로 묶는다(150 → 400 ms · 사용자 선택 M1)
+const COLLECT_WAIT_MS = 400;
 export interface RoofLabelStats { on:boolean; candidates:number; buildings:number; onScreen:number; hidden:number; placed:number; collectMs:number; placeMs:number }
 export class RoofLabels {
   declare deps:RoofLabelsDeps; declare canvas:HTMLCanvasElement; declare pen:CanvasRenderingContext2D;
@@ -197,7 +199,7 @@ export class RoofLabels {
     this.canvas = document.createElement('canvas'); this.canvas.className = 'roof-labels';
     this.canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;visibility:hidden';
     deps.before.before(this.canvas); this.pen = this.canvas.getContext('2d')!;
-    const soon = () => { if (this.on && !this.timer) this.timer = setTimeout(() => { this.timer = 0; this.collect() }, 150) };
+    const soon = () => { if (this.on && !this.timer) this.timer = setTimeout(() => { this.timer = 0; this.collect() }, COLLECT_WAIT_MS) };
     deps.map.on('moveend', () => { if (!this.on) return; this.dirty = true; deps.map.triggerRepaint(); soon() });   // 멈춘 자리에서 가림 · 겹침을 바로 다시
     deps.map.on('sourcedata', event => { if (event.isSourceLoaded && ['bld', 'ofm', 'bm-bld-name', 'bm-poi-latin'].includes(event.sourceId)) soon() });
   }
