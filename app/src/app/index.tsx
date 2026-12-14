@@ -41,7 +41,7 @@ import { setLineColors } from '../account/journey';
 import { setTicketDraft, type TicketDraft } from '../account/tickets';
 import { bootSession, useSession, whenSignedOut } from '../account/session';
 import { useDevMode } from '../map/devMode';
-import { rideLogDeveloperOf, sendRideLog } from '../map/rideLog';
+import { noteMapMode, rideLogDeveloperOf, sendRideLog } from '../map/rideLog';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
 
@@ -173,7 +173,7 @@ export default function MapScreen() {
     switch (message.type) {
       case 'ready':
         if (message.version !== BRIDGE_VERSION) setNotice(t('map.bridgeMismatch', { map: message.version, app: BRIDGE_VERSION }));
-        setReady(true); setColors(message.colors); setLineColors(message.colors); setMode(message.mode); setWantedMode(message.mode); setLoadError(null);
+        setReady(true); setColors(message.colors); setLineColors(message.colors); setMode(message.mode); setWantedMode(message.mode); noteMapMode(message.mode); setLoadError(null);
         if (message.theme) { setThemeState(message.theme); setMapTheme(message.theme.theme); }
         if (message.prefs) setPrefs(message.prefs);
         followEvents(message.prefs);
@@ -262,7 +262,7 @@ export default function MapScreen() {
         setSelected(null);
         break;
       }
-      case 'modeChanged': setMode(message.mode); setWantedMode(message.mode); break;
+      case 'modeChanged': setMode(message.mode); setWantedMode(message.mode); noteMapMode(message.mode); break;   // 타고 가기 기록 사건의 mapMode(rideLog.ts)
       case 'error':
         console.warn('지도 다리 오류', message.code, message.request ?? '', message.message);
         if (message.request === 'setMode') setWantedMode((current) => (current === mode ? current : mode));

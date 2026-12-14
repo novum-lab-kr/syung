@@ -1,5 +1,6 @@
 // 개발자 타고 가기 기록의 앱 몫(계획서 20261203 "공통 스펙" · "추가 요청"): 다리 rideLogSend 검사 · rideBegin 출발 이름(from) · 개발자 회원 알림 값 · Bearer 로 POST /api/me/rides 한 상태 돌려주기.
 // 폰 상태(2026-12-10): 보낼 때 최근 사건에 battery · lowPower · thermal 덧붙이기(phoneState.ts).
+// 지도 모드(2026-12-14): 사건마다 그 시각에 켜 둔 모드 mapMode(다리 ready · modeChanged 로 적은 것).
 // 실제 bridge.ts · rideLog.ts · phoneState.ts · api.ts · token.ts 를 돌리고 바깥(키체인 · fetch · 네이티브 모듈)만 가짜로 둔다. 실행: app/ 에서 npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,7 +44,7 @@ globalThis.fetch = async (url, init) => {
 };
 
 const { parseMapMessage, rideBeginCommand } = await import('../src/map/bridge.ts');
-const { rideLogDeveloperOf, sendRideLog } = await import('../src/map/rideLog.ts');
+const { noteMapMode, rideLogDeveloperOf, sendRideLog } = await import('../src/map/rideLog.ts');
 
 const EVENTS = [{ kind: 'start', mode: 'bus', ride: 'map-1', t: 1, routeName: '240' }];
 
@@ -136,4 +137,32 @@ test('다리: rideBegin 에 출발 이름(from)을 화면 글자 그대로 싣�
   assert.deepEqual(rideBeginCommand('성수역', '  강남역 '), { type: 'rideBegin', to: '성수역', from: '강남역' });
   assert.deepEqual(rideBeginCommand('성수역', ''), { type: 'rideBegin', to: '성수역' });
   assert.deepEqual(rideBeginCommand('성수역', '   '), { type: 'rideBegin', to: '성수역' });
+});
+
+// 모드 기록은 모듈 하나에 쌓이니 맨 끝에 둔다(앞 시험의 본문에 mapMode 가 붙지 않게)
+test('지도 모드: 사건 시각에 켜져 있던 모드를 mapMode 로 싣는다(적기 전 사건 · 이미 있는 칸 · 객체 아닌 것은 그대로 · 폰 상태와 같이)', async () => {
+  const now = Date.now();
+  noteMapMode('basic', now - 60000);
+  noteMapMode('basic', now - 40000);   // 같은 모드 다시(지도 다시 뜸) — 바뀐 때를 옮기지 않는다
+  noteMapMode('simcity', now - 20000);
+  phoneWith({ batteryLevel: 0.5, lowPowerMode: false, batteryState: 1 }, 'fair');
+  sent.length = 0;
+  reply = 200;
+  const events = [
+    { kind: 'start', mode: 'subway', ride: 'map-4', t: now - 90000 },
+    { kind: 'gps', mode: 'subway', ride: 'map-4', t: now - 50000, lat: 37.5, lng: 127 },
+    { kind: 'gps', mode: 'subway', ride: 'map-4', t: now - 1000, lat: 37.5, lng: 127 },
+    { kind: 'judge', mode: 'subway', ride: 'map-4', t: now - 1000, state: 'riding', mapMode: 'coaster' },
+    'odd',
+  ];
+  assert.equal(await sendRideLog(events), 200);
+  assert.deepEqual(sent[0].body.events, [
+    { kind: 'start', mode: 'subway', ride: 'map-4', t: now - 90000 },
+    { kind: 'gps', mode: 'subway', ride: 'map-4', t: now - 50000, lat: 37.5, lng: 127, mapMode: 'basic' },
+    { battery: 0.5, lowPower: false, thermal: 'fair', kind: 'gps', mode: 'subway', ride: 'map-4', t: now - 1000, lat: 37.5, lng: 127, mapMode: 'simcity' },
+    { battery: 0.5, lowPower: false, thermal: 'fair', kind: 'judge', mode: 'subway', ride: 'map-4', t: now - 1000, state: 'riding', mapMode: 'coaster' },
+    'odd',
+  ]);
+  assert.equal(events[1].mapMode, undefined);   // 웹이 넘긴 목록은 건드리지 않는다
+  delete globalThis.phone;
 });
