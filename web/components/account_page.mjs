@@ -119,13 +119,10 @@ function AccountPage({ profile, statsShown, stats, confirmOpen, deleting = false
 			class: "account-group account-out",
 			children: /* @__PURE__ */ a("button", {
 				id: "accountLogout",
-				class: "menu-item",
+				class: "sy-btn sy-btn-secondary account-logout",
 				type: "button",
 				onClick: () => onLogout?.(),
-				children: /* @__PURE__ */ a("span", {
-					class: "setting-name",
-					children: tr("로그아웃")
-				})
+				children: tr("로그아웃")
 			})
 		}),
 		/* @__PURE__ */ a("button", {

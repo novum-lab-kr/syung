@@ -1143,7 +1143,7 @@ html[data-theme=dark] .pf-in input{color:var(--ink)}html[data-theme=dark] .pf-in
 .pf-note{margin:var(--space-2) 2px 0;font-size:var(--text-11);line-height:1.45;color:var(--muted)}
 .ticket-list{display:flex;flex-direction:column;gap:var(--space-3)}
 .ticket-new{margin-top:var(--space-3);width:100%;min-height:46px;border:0;border-radius:var(--radius-14);background:var(--control);color:var(--ink);font:inherit;font-size:var(--text-14);font-weight:var(--weight-bold);cursor:pointer}
-/* 내 정보 맨 아래: 약관 및 정책 줄 → 선 → 로그아웃 줄 → 떨어진 탈퇴하기 글 단추. 줄은 서랍 첫 목록(.menu-item)과 같은 배경 없는 맨 줄 */
+/* 내 정보 맨 아래: 약관 및 정책 줄 → 선 → 로그아웃 단추 → 떨어진 탈퇴하기 글 단추. 줄은 서랍 첫 목록(.menu-item)과 같은 배경 없는 맨 줄 */
 .account-group-h{margin:var(--space-1) 10px var(--space-1)}
 .account-group{margin:0 0 var(--space-2)}
 .account-group .menu-item{min-height:48px;font-size:var(--text-15);text-decoration:none;box-sizing:border-box}
@@ -1151,6 +1151,7 @@ html[data-theme=dark] .pf-in input{color:var(--ink)}html[data-theme=dark] .pf-in
 .account-group .menu-item + .menu-item:before{content:"";position:absolute;left:10px;right:10px;top:0;border-top:1px solid var(--rule)}   /* 줄 사이 선: 글자 폭만큼(누르면 둥근 바탕이 선을 덮는다) */
 .account-group .menu-item:focus-visible{outline:var(--focus-width-thin) solid var(--focus);outline-offset:calc(-1 * var(--focus-width-thin))}
 .account-out{margin-top:var(--space-2);padding-top:var(--space-2);border-top:1px solid var(--rule)}   /* 로그아웃: 약관 아래 선(서랍 첫 목록 .menu-nav 위 선과 같은 모양) */
+.account-out .account-logout{display:block;width:100%;min-height:44px;font-size:var(--text-15)}   /* 로그아웃: 가로 가득 보조 단추 — 탈퇴 확인 [취소](.account-ask-do .sy-btn)와 같은 높이 · 글자(class 둘 — .sy-btn 기본 글자 11 을 싣는 차례와 상관없이 이긴다) */
 /* 탈퇴하기: 줄이 아닌 맨 아래 작은 밑줄 글 — 로그아웃과 24 띄워 잘못 누르기 어렵게. 누르는 자리는 44 높이 */
 .account-delete{display:block;min-height:44px;margin:var(--space-6) auto 0;padding:0 var(--space-3);border:0;border-radius:var(--radius-10);background:transparent;color:var(--muted);font:inherit;font-size:var(--text-13);font-weight:var(--weight-medium);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .account-delete:hover{color:var(--secondary)}
