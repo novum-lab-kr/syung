@@ -29,7 +29,10 @@ var TERRAN = {
 				rest: "dropship"
 			}
 		},
-		buses: { look: "siegeTank" },
+		buses: {
+			look: "siegeTank",
+			size: "screen"
+		},
 		sky: { units: [
 			"wraith",
 			"wraith",
@@ -67,7 +70,10 @@ var ZERG = {
 				rest: "overlord"
 			}
 		},
-		buses: { look: "ultralisk" },
+		buses: {
+			look: "ultralisk",
+			size: "screen"
+		},
 		sky: { units: [
 			"mutalisk",
 			"mutalisk",
@@ -105,7 +111,10 @@ var PROTOSS = {
 				rest: "shuttle"
 			}
 		},
-		buses: { look: "reaver" },
+		buses: {
+			look: "reaver",
+			size: "screen"
+		},
 		sky: { units: [
 			"scout",
 			"carrier",

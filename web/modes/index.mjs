@@ -131,6 +131,7 @@ function createModeRegistry(definitions, { root = "basic", maxDepth = 2, prefere
 			"ultralisk",
 			"reaver"
 		], `${id}.buses.look`);
+		oneOf(S.buses?.size, ["screen", "ground"], `${id}.buses.size`);
 		if (S.sky && !(Array.isArray(S.sky.units) && S.sky.units.every((v) => typeof v === "string"))) throw new Error(`${id}.sky.units: 유닛 모양 이름 목록이어야`);
 		const LU = S.city?.life?.units;
 		if (LU != null) {

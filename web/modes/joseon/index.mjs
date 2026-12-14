@@ -23,7 +23,10 @@ var joseon_default = {
 		},
 		trains: { look: "fleet" },
 		me: { look: "seonbi" },
-		buses: { look: "palanquin" },
+		buses: {
+			look: "palanquin",
+			size: "screen"
+		},
 		sun: { lowHouseM: 5 }
 	}
 };

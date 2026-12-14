@@ -18,6 +18,19 @@ var BUS_LOOKS = {
 		sizeK: 1
 	}
 };
+var CITY_CAR_M = 4.3;
+var CITY_CAR_MIN_PX = 5;
+var GROUND_K = 1.15;
+function busRoadScale(zoom, lat, laneWidth, look, size = "screen") {
+	const mpp = busMetresPerPixel(zoom, lat), fit = laneWidth * .88 / (look.widthK * mpp);
+	const near = (z, f) => Math.min(busModelScale(z), Math.max(busModelScale(BUS_ZOOM.buses), f));
+	if (size === "ground") {
+		const from = look.growFrom ?? 18, grow = 2 ** (zoom - from);
+		return near(from, fit / grow) * grow * (look.sizeK || 1) * GROUND_K * Math.max(1, CITY_CAR_MIN_PX * mpp / CITY_CAR_M);
+	}
+	const grow = 2 ** (zoom - (look.growFrom ?? 17));
+	return (look.growFrom && zoom > look.growFrom ? near(look.growFrom, fit / grow) * grow : near(zoom, fit)) * (look.sizeK || 1);
+}
 var BUS_ZOOM = {
 	routes: 0,
 	buses: 15,
@@ -549,6 +562,7 @@ function createBusLayer(options) {
 	return new BusLayer(options);
 }
 var BusLayer = class {
+	size = "screen";
 	realRoads = false;
 	constructor({ map, phone = false, beforeId = "routes", onSelect = () => {}, onClear = () => {}, onRelease = () => {}, fetcher = fetch, requestRender = () => map.triggerRepaint?.(), getExitCoordinates = () => [], standAt = null, standKey = () => 0, standFree = null, onRouteSelect = () => {}, onFollow = () => {}, followedBus = () => null, sheetPad = () => 0, onFollowView = () => {}, frameMs = () => 0, vehiclesOff = () => false }) {
 		this.map = map;
@@ -1498,10 +1512,8 @@ var BusLayer = class {
 			const overview = zoom < BUS_ZOOM.buses || !this.map.querySourceFeatures, pose = overview ? busPointAt(bus.path, distance) : busLinePointAt(this.snappedLine(bus.route, bus.path), distance);
 			if (!pose || !contains(view, pose.coordinate)) continue;
 			const L = BUS_LOOKS[this.look] || BUS_LOOKS.bus;
-			const fit = pose.laneWidth * .88 / (L.widthK * busMetresPerPixel(zoom, pose.coordinate[1]));
-			const near = (z, f) => Math.min(busModelScale(z), Math.max(busModelScale(BUS_ZOOM.buses), f)), grow = 2 ** (zoom - (L.growFrom ?? 17));
 			const routeView = overview && this.selectedRoute === bus.route.id;
-			const scale = routeView ? busModelScale(zoom) * 1.5 : overview ? busModelScale(zoom) : (L.growFrom && zoom > L.growFrom ? near(L.growFrom, fit / grow) * grow : near(zoom, fit)) * (L.sizeK || 1);
+			const scale = routeView ? busModelScale(zoom) * 1.5 : overview ? busModelScale(zoom) : busRoadScale(zoom, pose.coordinate[1], pose.laneWidth, L, this.size);
 			const world = busMercator(pose.coordinate), yaw = (pose.heading - 90) * Math.PI / 180;
 			const c = Math.cos(yaw), s = Math.sin(yaw), corners = [];
 			for (const x of [-1.55, 1.55]) for (const y of [-L.halfWidth, L.halfWidth]) for (const z of [0, 1.35]) {
@@ -2266,4 +2278,4 @@ var BusLayer = class {
 		this.fleet.clear();
 	}
 };
-export { BUS_ROAD_LINE, BUS_TYPES, BUS_ZOOM, arrivalParts, busJoinLines, busPollDelay, busRequestURL, busRouteRefreshMs, busRoutesNearStops, busRowByName, busStopClearM, countdownText, createBusLayer, journeyBusRange, journeyBusRouteIds, placeStopPosts, prepareBusData, shownWhen, stopType, visibleBusRoutes };
+export { BUS_ROAD_LINE, BUS_TYPES, BUS_ZOOM, arrivalParts, busJoinLines, busPollDelay, busRequestURL, busRoadScale, busRouteRefreshMs, busRoutesNearStops, busRowByName, busStopClearM, countdownText, createBusLayer, journeyBusRange, journeyBusRouteIds, placeStopPosts, prepareBusData, shownWhen, stopType, visibleBusRoutes };

@@ -16,6 +16,7 @@ var simcity_default = {
 		},
 		track: { kind: "viaduct" },
 		trains: { body: "slim" },
+		buses: { size: "ground" },
 		me: { look: "builder" }
 	}
 };

@@ -376,6 +376,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		}
 		if (live.busLayer) {
 			live.busLayer.look = S.buses.look;
+			live.busLayer.size = S.buses.size;
 			live.busLayer.realRoads = !!S.city.realRoads;
 		}
 		live.busLayer?.render(gl, pd.mainMatrix, behind);

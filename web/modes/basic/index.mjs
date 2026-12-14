@@ -66,7 +66,10 @@ var basic_default = {
 				rest: "siegeTank"
 			}
 		},
-		buses: { look: "bus" },
+		buses: {
+			look: "bus",
+			size: "screen"
+		},
 		me: { look: "sprout" },
 		sky: {
 			units: [],
