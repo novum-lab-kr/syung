@@ -242,7 +242,8 @@ export class TrafficSim {
     this.cars.push(car); return car;
   }
   // dt in s; box: the view in local metres; cap: cars allowed in view; fade: 0..1 (zoom); now: s
-  step(dt:number, { box, cap = 240, fade = 1, now = 0, reducedMotion = false }:{ box:Box; cap?:number; fade?:number; now?:number; reducedMotion?:boolean }):number {
+  // grow: 그리는 쪽이 낮은 줌에서 차를 키우는 배수(life.mts — 최소 몇 px) — 차로에 맞춰 줄이는 셈에 쓴다
+  step(dt:number, { box, cap = 240, fade = 1, now = 0, reducedMotion = false, grow = 1 }:{ box:Box; cap?:number; fade?:number; now?:number; reducedMotion?:boolean; grow?:number }):number {
     const G = this.G, cars = this.cars; dt = Math.min(.1, Math.max(0, dt)); this._t = now;
     const [x0, y0, x1, y1] = box, W = x1 - x0, H = y1 - y0, far = [x0 - Math.max(300, W * .75), y0 - Math.max(300, H * .75), x1 + Math.max(300, W * .75), y1 + Math.max(300, H * .75)];
     // the streets in view and how many cars they call for
@@ -306,13 +307,26 @@ export class TrafficSim {
     } else if (visible > target * 1.3) { let n = Math.min(3, visible - target); for (const c of cars) { if (n <= 0) break; if (!c.dying && c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1) { c.dying = true; n-- } } }
     // poses: x, y, yaw, kind, r, g, b, scale, brake, lane
     const P = this.poses; let n = 0;
-    for (const c of cars) { if (n >= this.max) break; const p = G.poseAt(c.e, c.s, this.laneOffset(c.e, c.lane) + (c.e.shift || 0) * c.dir, c.dir), o = n * 10;
-      P[o] = p.x; P[o + 1] = p.y; P[o + 2] = Math.atan2(p.fy, p.fx); P[o + 3] = c.kind; P[o + 4] = c.col[0]!; P[o + 5] = c.col[1]!; P[o + 6] = c.col[2]!; P[o + 7] = c.sc; P[o + 8] = c.brake; P[o + 9] = c.lane; n++ }
+    // 차는 제 차로 폭에 맞춰 줄이고(fitScale) 가장자리가 차도 밖으로 나가지 않게 선에서 덜 비킨다(keepOnRoad) — 잰 폭(실폭도로)이 좁은 골목 · 키운 낮은 줌
+    const V = this.pack.props.vehicles;
+    for (const c of cars) { if (n >= this.max) break;
+      const carW = (c.kind ? V.suvSizeM : V.carSizeM)[1]!, scale = fitScale(laneWidthOf(c.e), carW, grow), off = keepOnRoad(this.laneOffset(c.e, c.lane), c.e.width, carW * grow * scale / 2);
+      const p = G.poseAt(c.e, c.s, off + (c.e.shift || 0) * c.dir, c.dir), o = n * 10;
+      P[o] = p.x; P[o + 1] = p.y; P[o + 2] = Math.atan2(p.fy, p.fx); P[o + 3] = c.kind; P[o + 4] = c.col[0]!; P[o + 5] = c.col[1]!; P[o + 6] = c.col[2]!; P[o + 7] = c.sc * scale; P[o + 8] = c.brake; P[o + 9] = c.lane; n++ }
     this.count = n; this.stats = { cars: cars.length, visible, target, edges: vis.length };
     return n;
   }
   clear() { this.cars.length = 0; this.count = 0 }
 }
+
+// 차로 하나의 폭(m): 한쪽 방향 길은 차도를 차로 수로, 오가는 길은 한쪽 몫을 차로 수로(laneOffset 과 같은 셈)
+export const laneWidthOf = (e:{ width:number; lanes:number; oneway:number }):number => e.width / ((e.oneway ? 1 : 2) * Math.max(1, e.lanes | 0));
+// 차 크기 배수: 키운 차(grow)가 차로의 LANE_FILL 보다 넓으면 그만큼 줄인다 — 그래도 MIN_FIT 아래로는 안 줄인다(안 보이지 않게)
+//  (2026-12-14 사용자 「도로 사이즈에 맞게 차들 사이즈도 바꾸고 달리는 위치도」 — 줌 15~16 에서 6 m 골목에 폭 4 m 차가 섰다)
+export const LANE_FILL = .9, MIN_FIT = .5;
+export const fitScale = (laneW:number, carW:number, grow:number):number => Math.max(MIN_FIT, Math.min(1, laneW * LANE_FILL / (carW * grow)));
+// 선에서 비키는 거리를 차 반 폭만큼 차도 안으로 — 좁은 골목은 가운데로 모인다
+export const keepOnRoad = (off:number, roadW:number, halfCar:number):number => { const room = Math.max(0, roadW / 2 - halfCar); return Math.max(-room, Math.min(room, off)) };
 
 // ── the renderer ────────────────────────────────────────────────────────────────────────────────
 // One low-poly car mesh in unit space (x along, y across, z up; 0..1 each), scaled per kind by the pack's
