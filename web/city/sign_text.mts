@@ -69,8 +69,9 @@ function drawMark(g:CanvasRenderingContext2D, kind:number, x0:number, w:number, 
   }
   g.restore();
 }
-// 이름 하나 → { data: 칸 크기 글자 진하기, width: 쓴 폭(칸 폭 비) } 또는 null(캔버스 없음). kind 가 있으면 왼쪽 PUBLIC_MARK_PX 칸에 표시 그림, 글자는 그 뒤에
-export function drawNameCell(name:string, kind = 0):{ data:Uint8Array; width:number } | null {
+// 이름 하나 → { data: 칸 크기 글자 진하기, width: 쓴 폭(칸 폭 비) } 또는 null(캔버스 없음). kind 가 있으면 왼쪽 PUBLIC_MARK_PX 칸에 표시 그림, 글자는 그 뒤에.
+// tracking(글자 높이 비)이 있으면 글자를 하나씩 그만큼 띄워 쓴다(학교 옥상 글자 — SCHOOL_TRACKING)
+export function drawNameCell(name:string, kind = 0, tracking = 0):{ data:Uint8Array; width:number } | null {
   const A = NAME_ATLAS;
   if (nameCanvas === undefined) {
     const doc = globalThis.document, c = doc?.createElement ? doc.createElement('canvas') : null; if (c) { c.width = A.W; c.height = A.H }
@@ -81,8 +82,10 @@ export function drawNameCell(name:string, kind = 0):{ data:Uint8Array; width:num
   g.fillStyle = '#000'; g.fillRect(0, 0, A.W, A.H);
   if (mark) drawMark(g, kind, 0, mark, A.H);
   g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `900 ${fs}px ${FONT}`;
-  const m = g.measureText(name).width, k = Math.min(1, (A.W - x0 - 4) / m);   // 넘치면 가로로만 줄인다(간판 글씨처럼 장평)
-  g.save(); g.translate(x0, A.H / 2 + 1); g.scale(k, 1); g.fillText(name, 0, 0); g.restore();
+  const chars = [...name], gap = tracking * fs, m = g.measureText(name).width + gap * Math.max(0, chars.length - 1), k = Math.min(1, (A.W - x0 - 4) / m);   // 넘치면 가로로만 줄인다(간판 글씨처럼 장평)
+  g.save(); g.translate(x0, A.H / 2 + 1); g.scale(k, 1);
+  if (gap) { let at = 0; for (const ch of chars) { g.fillText(ch, at, 0); at += g.measureText(ch).width + gap } } else g.fillText(name, 0, 0);
+  g.restore();
   const px = g.getImageData(0, 0, A.W, A.H).data, data = new Uint8Array(A.W * A.H);
   for (let i = 0; i < data.length; i++) data[i] = px[i * 4]!;
   return { data, width: (Math.min(m, A.W - x0 - 4) + x0 + 4) / A.W };

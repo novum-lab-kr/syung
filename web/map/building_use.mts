@@ -59,6 +59,8 @@ export function publicSignName(name:unknown):string | null {
 // 마지막 낱말이 「…학교」(초 · 중 · 고 · 대학교)일 때만(「학교법인성보학원」 · 「…학교 앞 문구」는 아니다). 건물 부분(본관 · 괄호 동)은 떼고 본다
 // 이 줌부터 학교 이름은 옥상 글자 간판이, 그 아래는 지붕 이름표 하나가 맡는다(이름은 어느 줌에서나 한 번만 — 글자 셰이더 buildings.mts · 이름표 roof_labels.mts 가 같은 값)
 export const SCHOOL_SIGN_ZOOM = 18;
+// 학교 옥상 글자의 글자 사이(글자 높이 비) — 글자 그림(sign_text.mts drawNameCell)과 간판 폭(mesh.mts roofSign)이 같은 값(2026-12-14 사용자 「글자 자간도 좀 띄워줘」)
+export const SCHOOL_TRACKING = .3;
 
 export function schoolSignName(name:unknown):string | null {
   if (typeof name !== 'string') return null;
