@@ -196,3 +196,47 @@ test('도시 엔진: 학교는 가장 넓은 건물 하나에만 옥상 입체 �
   // 같은 크기 둘이면 좌표로 하나만
   assert.equal(verts(build(P, [school('신림고등학교', 20, 1500), school('신림고등학교', 20, 2500)])).list.length, 8 * (ROOF_SLICES + 1), '같은 넓이도 하나');
 });
+
+test('도시 엔진: 학교 옥상 글자는 학교 땅 안 운동장(pitch · track) 쪽 벽에, 운동장이 없거나 학교 밖이면 가장 긴 벽(2026-12-14)', () => {
+  const rect = (cx, cy, hx, hy) => [{ x: cx - hx, y: cy - hy }, { x: cx + hx, y: cy - hy }, { x: cx + hx, y: cy + hy }, { x: cx - hx, y: cy + hy }, { x: cx - hx, y: cy - hy }];
+  const lands = areas => ({ length: areas.length, extent: E, feature: i => ({ properties: { class: areas[i][0] }, loadGeometry: () => [areas[i][1]] }) });
+  // 가로로 긴 학교 건물(60 × 30 m): 가장 긴 벽은 북 · 남, 동쪽 벽은 그 절반
+  const school = { props: { height: 13.2, floors: 4, use: '10000', name: '서울난우초등학교' }, rings: [rect(2000, 2000, 30 * UPM, 15 * UPM)] };
+  const campus = ['school', rect(2000, 2000, 150 * UPM, 150 * UPM)];
+  // 옥상 글자 앞면(axis 5) 꼭짓점 가운데(타일 단위)
+  const signAt = tb => {
+    const m = tb.result(), u8 = new Uint8Array(m.verts.buffer, m.verts.byteOffset, m.verts.byteLength), f32 = new Float32Array(m.verts.buffer, m.verts.byteOffset, m.verts.byteLength / 4), unit = 1 / N / E;
+    let sx = 0, sy = 0, cnt = 0; for (let v = 0; v < m.verts.byteLength / STRIDE; v++) if (u8[v * STRIDE + 15] === 7 && u8[v * STRIDE + 20] === 5) { sx += f32[v * STRIDE / 4] / unit; sy += f32[v * STRIDE / 4 + 1] / unit; cnt++ }
+    assert.ok(cnt > 0, '옥상 글자 있음'); return [sx / cnt - 2000, sy / cnt - 2000];
+  };
+  const [ex, ey] = signAt(build(P, [school], lands([campus, ['pitch', rect(2000 + 80 * UPM, 2000, 30 * UPM, 40 * UPM)]])));
+  assert.ok(ex > 25 * UPM && Math.abs(ey) < 1, `운동장이 동쪽이면 동쪽 벽(짧아도) ${ex / UPM} ${ey / UPM}`);
+  const [, sy] = signAt(build(P, [school], lands([campus, ['track', rect(2000, 2000 + 90 * UPM, 50 * UPM, 40 * UPM)], ['pitch', rect(2000, 2000 - 50 * UPM, 5 * UPM, 5 * UPM)]])));
+  assert.ok(sy > 10 * UPM, '운동장이 여럿이면 가장 넓은 것(남쪽 트랙) 쪽');
+  const longest = signAt(build(P, [school]));
+  assert.ok(Math.abs(longest[1]) > 10 * UPM, '운동장 자료 없으면 가장 긴 벽(북 · 남) 그대로');
+  assert.deepEqual(signAt(build(P, [school], lands([['pitch', rect(2000 + 80 * UPM, 2000, 30 * UPM, 40 * UPM)]]))), longest, '학교 땅이 없으면(운동장이 학교 안인지 모름) 지금대로');
+  assert.deepEqual(signAt(build(P, [school], lands([campus, ['pitch', rect(2000 + 400 * UPM, 2000, 30 * UPM, 40 * UPM)]]))), longest, '학교 땅 밖 운동장은 안 본다');
+  // 타일 동쪽 경계에 걸친 건물: 이웃 타일은 이 운동장을 못 볼 수 있어 두 타일이 다른 벽을 고르지 않게 가장 긴 벽(북 · 남 — 가운데가 이 타일 안)
+  const cx = E - 10 * UPM, edge = { ...school, rings: [rect(cx, 2000, 30 * UPM, 15 * UPM)] };
+  const [, edgeY] = signAt(build(P, [edge], lands([['school', rect(cx - 100 * UPM, 2000, 150 * UPM, 150 * UPM)], ['pitch', rect(cx - 80 * UPM, 2000, 30 * UPM, 40 * UPM)]])));
+  assert.ok(Math.abs(edgeY) > 10 * UPM, `타일 경계에 걸친 학교 건물은 운동장을 안 보고 가장 긴 벽 ${edgeY / UPM}`);
+  // 앞뒤 두 동(2026-12-14 사용자 「운동장 바로 앞 건물에 둬야해」): 운동장(북)에 더 가까운 앞 동(더 작아도)의 북쪽 벽 — 뒤 동 북쪽 벽도 운동장을 보지만 더 멀다
+  const front = { ...school, rings: [rect(2000, 2000 - 50 * UPM, 20 * UPM, 10 * UPM)] }, north = ['pitch', rect(2000, 2000 - 110 * UPM, 40 * UPM, 30 * UPM)];
+  const [fx, fy] = signAt(build(P, [school, front], lands([campus, north])));
+  assert.ok(Math.abs(fx) < 1 && fy < -55 * UPM && fy > -60 * UPM, `운동장 바로 앞 동의 운동장 쪽 벽 ${fx / UPM} ${fy / UPM}`);
+  assert.ok(signAt(build(P, [front, school], lands([campus, north])))[1] < -55 * UPM, '건물 차례가 바뀌어도 같은 벽');
+  // 학교 땅 · 운동장이 타일 위 경계를 넘어도(당곡고) 건물이 모두 타일 안이면 운동장 쪽 — 뒤 동 남쪽 벽이 아니라 앞 동 북쪽 벽
+  const top = { ...school, rings: [rect(2000, 200, 30 * UPM, 15 * UPM)] }, topFront = { ...school, rings: [rect(2000, 200 - 40 * UPM, 20 * UPM, 10 * UPM)] };
+  const [, topY] = signAt(build(P, [top, topFront], lands([['school', rect(2000, 150, 150 * UPM, 150 * UPM)], ['pitch', rect(2000, 200 - 90 * UPM, 40 * UPM, 30 * UPM)]])));
+  const topWall = 200 - 50 * UPM - 2000;   // 앞 동 북쪽 벽(signAt 은 2000 기준)
+  assert.ok(Math.abs(topY - topWall) < 2 * UPM, `학교 땅이 타일 밖으로 넘어도 운동장 바로 앞 벽 ${(topY - topWall) / UPM}`);
+  // 들쭉날쭉한 앞면(신묵초): 운동장에 몇 m 더 가까운 짧은 동(16 m)보다 10 m 안이면 긴 동(36 m) · 10 m 넘게 가까우면 짧은 동
+  const nub = dy => ({ ...school, rings: [rect(2000 - 40 * UPM, 2000 - (55 + dy) * UPM, 8 * UPM, 5 * UPM)] }), wide = { ...school, rings: [rect(2000 + 10 * UPM, 2000 - 55 * UPM, 18 * UPM, 5 * UPM)] };
+  const [wx] = signAt(build(P, [wide, nub(3)], lands([campus, north])));
+  assert.ok(Math.abs(wx - 10 * UPM) < 1, `3 m 더 가까운 짧은 동보다 긴 동 ${wx / UPM}`);
+  const [nx] = signAt(build(P, [wide, nub(14)], lands([campus, north])));
+  assert.ok(Math.abs(nx + 40 * UPM) < 1, `14 m 더 가까우면 짧은 동 ${nx / UPM}`);
+  // 운동장이 없으면 지금대로 가장 넓은 건물(뒤 동)
+  assert.ok(signAt(build(P, [school, front]))[1] > -20 * UPM, '운동장 없으면 가장 넓은 건물');
+});

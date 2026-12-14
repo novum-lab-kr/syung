@@ -27,7 +27,7 @@ import { smoothstep, cityMinZoom, cityGrow, cityFarLimit } from './zoom_gate.mts
 import { TileBuilder, resolvePack, classifyBuilding, STRIDE, INST_STRIDES, LOD_HI, GROW_MS, RAIL_Q, EARTH, RAD, S, num, hexRGB, POSTS } from './mesh.mts';
 import { SEOUL_CITY_STYLE } from '../modes/basic/city.mts';
 import { sunPosition } from '../lib/sun.mts';
-import { publicKind, PUBLIC_MARK_PX, SCHOOL_SIGN_ZOOM } from '../map/building_use.mts';   // 공공 시설 이름 간판 종류(경찰 · 우체국 · 소방) — 색 · 왼쪽 표시 칸
+import { publicKind, PUBLIC_MARK_PX, SCHOOL_SIGN_ZOOM, SCHOOL_TRACKING, schoolSignName } from '../map/building_use.mts';   // 공공 시설 이름 간판 종류(경찰 · 우체국 · 소방) — 색 · 왼쪽 표시 칸
 import { buildSignAtlas, drawNameCell, NAME_ATLAS, NameSlots, PUBLIC_LOOK, SIGN_ATLAS } from './sign_text.mts';   // 간판 글자: 업종 이름을 쓴 글자 묶음 그림(한국 상가 간판처럼)
 import type { Map as MapLibreMap, Tile, CustomRenderMethodInput } from 'maplibre-gl';
 import type { MeshPack, ResolvedPack, BuilderOptions, TileSource } from './mesh.mts';
@@ -972,7 +972,7 @@ export class CityBuildings {
   }
   nameSlot(N:NameAtlas, name:string):number {
     const { slot, fresh } = N.slots.take(name); if (!fresh) return slot;
-    const cell = drawNameCell(name, publicKind(name)), A = NAME_ATLAS, x0 = (slot % A.cols) * A.W, y0 = Math.floor(slot / A.cols) * A.H;
+    const cell = drawNameCell(name, publicKind(name), schoolSignName(name) ? SCHOOL_TRACKING : 0), A = NAME_ATLAS, x0 = (slot % A.cols) * A.W, y0 = Math.floor(slot / A.cols) * A.H;
     for (let row = 0; row < A.H; row++) N.data.fill(0, (y0 + row) * A.size + x0, (y0 + row) * A.size + x0 + A.W);
     if (cell) for (let row = 0; row < A.H; row++) N.data.set(cell.data.subarray(row * A.W, (row + 1) * A.W), (y0 + row) * A.size + x0);
     N.width[slot] = cell ? cell.width : .5; N.ver[slot]!++; return slot;

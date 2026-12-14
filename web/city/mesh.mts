@@ -13,7 +13,7 @@ import { signedArea2, area as ringArea, bbox as ringBbox, pointInPolygon, pointI
 import type { Ring, RingPolygon } from './geom.mts';
 import type { Layer } from './mvt.mts';
 import { buildingBaseM, buildingHeightM } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 height · floors / OSM render_height — 지도 3D 건물과 같다)
-import { useGroup, publicSignName, publicKind, PUBLIC_MARK_PX, villaName, nbhdUse, schoolSignName, type UseGroup } from '../map/building_use.mts';   // 국토부 건물 용도 묶음(간판 상가만) · 이름으로 공공 시설 · 빌라 · 학교 가르기
+import { useGroup, publicSignName, publicKind, PUBLIC_MARK_PX, villaName, nbhdUse, schoolSignName, SCHOOL_TRACKING, type UseGroup } from '../map/building_use.mts';   // 국토부 건물 용도 묶음(간판 상가만) · 이름으로 공공 시설 · 빌라 · 학교 가르기
 
 // ── 타입(이 파일이 읽는 칸만 — 도시 팩은 web/modes/basic/city.mts, 모드가 다른 값만 덮는다) ──────────────────
 type LightDark = { light:string; dark:string };
@@ -154,6 +154,10 @@ export function storeyRows(H:number, floorM:number, groundM:number, floors:numbe
   const gEff = Math.min(groundM, H), up = H - gEff, nUp = up < floorM * .6 ? 0 : Math.max(1, Math.round(up / floorM)); return { gEff, nUp, fM: nUp ? up / nUp : floorM };
 }
 const LANDUSE_ALIASES:Record<string, string> = { library: 'civic', kindergarten: 'school', government: 'civic', townhall: 'civic' };
+// 운동장 앞 벽으로 고를 수 있는 가장 짧은 벽(m) — 학교 이름 6자를 가장 작은 글자(2.4 m)로 쓴 폭(약 19 m)에 가깝게, 그보다 짧으면 셰이더가 글자를 줄인다
+// (가장 긴 벽의 절반으로 재면 들쭉날쭉한 학교(당곡고 — 남쪽 벽 75 m · 북쪽 벽 최대 37 m)는 운동장 쪽 벽이 다 빠졌다 · 2026-12-14)
+const SCHOOL_FRONT_MIN_M = 15, SCHOOL_FRONT_NEAR_M = 10;   // 그리고 운동장에 가장 가까운 벽에서 이만큼(m) 안이면 같은 「바로 앞」으로 본다(findFront)
+const SCHOOL_LAND = new Set(['school', 'college', 'university']), FIELD_LAND = new Set(['pitch', 'track']);   // 학교 땅 · 그 안 운동장(OFM landuse class — findFront)
 
 // ── small helpers ────────────────────────────────────────────────────────────────────────────────
 const mix32 = (a:number, b:number, c = 0, d = 0) => { let x = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x6b43a9b5, 0xc2b2ae35) ^ Math.imul(c + 0x27d4eb2f, 0x165667b1) ^ Math.imul(d + 0x1b873593, 0xcc9e2d51); x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12; x = Math.imul(x, 0x297a2d39); x ^= x >>> 15; return x >>> 0 };
@@ -344,6 +348,8 @@ export class TileBuilder {
   declare marks:{ x:number; y:number; r:number; minH:number; area?:number[] }[]; declare throughHere:{ x:number; y:number; entry:ThroughEntry }[] | undefined; declare cur:{ idLo:number; idHi:number; H:number; minH:number; use:UseGroup | null; floors:number; name:string | null; nbhd:boolean }; declare warned:boolean | undefined;
   declare names:string[];   // 공공 시설 이름 간판의 이름들(이 타일 차례 — 간판 꼭짓점은 번호만, 글자는 메인 스레드가 그린다 · buildings.mts nameText)
   declare schools:Map<string, { area:number; key:number[] }>;   // 학교 이름 → 옥상 글자 간판을 달 건물(자르기 전 윤곽이 가장 넓은 것 — 같은 학교 건물은 모두 같은 이름이라 하나만 · roofSign)
+  declare schoolRings:Map<string, Ring[]>;   // 학교 이름 → 그 이름 건물의 자르기 전 윤곽 모두(운동장 바로 앞 벽 고르기 — schoolFront)
+  declare fronts:Map<string, { area:number; key:number[]; i:number; l:number } | null>;   // schoolFront 결과(학교 이름마다 한 번)
   declare hasUse:boolean;   // 이 타일에 국토부 용도 칸이 붙은 건물이 하나라도 있나(있으면 간판은 상가 용도에만 — 없으면 옛 규칙: use 칸 전 타일 · OpenFreeMap)
   constructor(src:TileSource, P:ResolvedPack, opts:BuilderOptions) {
     this.src = src; this.P = P; this.opts = opts; this.E = src.extent || 4096; this.through = opts.through || null;   // through: Map osm id → [{lng, lat, railM}] (web/city/through_buildings.mjs), the buildings the viaduct passes through
@@ -354,7 +360,7 @@ export class TileBuilder {
     this.ox = src.x / n; this.oy = src.y / n;          // the tile's origin in mercator
     this.wox = (this.ox - G[0]) * S; this.woy = (this.oy - G[1]) * S;   // and in city metres
     this.W = new Writer(); this.chunks = []; for (let i = 0; i < CHUNKS * CHUNKS; i++) this.chunks.push({ lo: [], walls: [], hi: [], inst: { skirt: [], roof: [], box: [] }, instFar: { skirt: [], roof: [], box: [] }, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, zmax: 0, n: 0 });
-    this.zmax = 0; this.count = 0; this.fi = 0; this.polys = null; this.pi = 0; this.landuse = null; this.done = false; this.seen = new Set(); this.hasUse = false; this.names = []; this.schools = new Map();
+    this.zmax = 0; this.count = 0; this.fi = 0; this.polys = null; this.pi = 0; this.landuse = null; this.done = false; this.seen = new Set(); this.hasUse = false; this.names = []; this.schools = new Map(); this.schoolRings = new Map(); this.fronts = new Map();
     this.items = []; this.blockers = []; this.ei = 0; this.grid = null; this.models = null;   // models: 모형 기록(부품 'race' — 스타크래프트 종족 건물, 꼭짓점 대신 템플릿 번호 · 자리)
     // 랜드마크 자리(타일 단위): 그 안에 중심이 있는 높은 조각 건물은 빼고 전용 모델(city_landmarks.mjs)이 그린다
     // (팩 landmarkHide: 그 팩에서만 빼는 자리 — 조선: 남산타워 자리에 석탑, 2026-10-11)
@@ -472,6 +478,7 @@ export class TileBuilder {
   // 학교 건물 겨루기: 넓이가 크면, 같으면 가운데 x · y 가 작은 쪽(nameSign 의 벽 고르기처럼 — 타일마다 좌표가 같은 만큼 옮겨질 뿐이라 이웃 타일도 같은 건물을 고른다)
   schoolKey(raw:Ring):{ area:number; key:number[] } { const b = ringBbox(raw); return { area: Math.round(Math.abs(signedArea2(raw))), key: [b[0] + b[2], b[1] + b[3]] } }
   pickSchool(name:string, raw:Ring) {
+    const rings = this.schoolRings.get(name); if (rings) rings.push(raw); else this.schoolRings.set(name, [raw]);
     const mine = this.schoolKey(raw), best = this.schools.get(name);
     if (!best || mine.area > best.area || (mine.area === best.area && (mine.key[0]! < best.key[0]! || (mine.key[0] === best.key[0] && mine.key[1]! < best.key[1]!)))) this.schools.set(name, mine);
   }
@@ -1044,15 +1051,55 @@ export class TileBuilder {
     const span = Math.min(l - 2 * num(F.gapM, .35) / mpu, (1.2 + .75 * ([...name].length + mark)) / mpu), d = num(F.depthM, .22) / mpu, a = l / 2;   // 글자 수만큼(한 자 약 0.75 m), 벽 가운데
     this.signBox(ctx.chunk, ax + ex * a + nx * d / 2, ay + ey * a + ny * d / 2, ex, ey, span / 2, d / 2, z0, z1, 7 | (k << 3), 3, ctx.chunk.hi);
   }
-  // 학교 옥상 글자 간판(2026-12-13 사용자 예시 사진 — 옥상 난간 위에 판 없이 흰 글자만 한 줄, 받침 기둥만): 그 학교에서 가장 넓은 건물(pickSchool)의
+  // 학교 운동장 바로 앞 벽(2026-12-14 사용자 「방향은 맞는데 운동장 바로 앞 건물에 둬야해」): 그 이름 학교 건물(자르기 전 윤곽) 모두의 벽 가운데
+  // 바깥이 운동장 쪽을 보고(바깥 법선(ey, −ex)과 벽 가운데 → 운동장 안쪽 점 방향의 내적 0.5 이상 — 60° 안) 글자가 들어갈 만큼 긴(SCHOOL_FRONT_MIN_M) 벽 중, 가운데가 운동장에 가장 가까운 것(10 m 안이면 그중 가장 긴 것).
+  // 운동장 = 가장 넓은 건물의 안쪽 점이 든 학교 땅(가장 작은 것 — OFM landuse school · college · university) 안에 안쪽 점이 있는 pitch · track 중 가장 넓은 것.
+  // 그 이름 건물이 하나라도 타일 밖으로 나가면 null(이웃 타일은 다른 운동장 · 건물을 봐 다른 벽을 고를 수 있다 — 두 쪽 다 가장 넓은 건물의 가장 긴 벽) · 운동장 · 마주 보는 벽이 없어도 null.
+  // 학교 땅 · 운동장은 타일 경계를 넘어도 된다(건물이 모두 이 타일 안이면 이웃 타일은 그 건물에 글자를 달지 않는다 — 2026-12-14 당곡고: 학교 땅이 위 타일로 넘어가 가장 긴 남쪽 벽에 달렸던 것)
+  schoolFront(name:string):{ area:number; key:number[]; i:number; l:number } | null {
+    if (this.fronts.has(name)) return this.fronts.get(name)!;
+    const found = this.findFront(name); this.fronts.set(name, found); return found;
+  }
+  findFront(name:string):{ area:number; key:number[]; i:number; l:number } | null {
+    const lands = this.landuse, rings = this.schoolRings.get(name), E = this.E, big = this.schools.get(name); if (!lands || !lands.length || !rings || !big) return null;
+    const inTile = (r:readonly number[]) => { for (let i = 0; i < r.length; i++) if (r[i]! < 0 || r[i]! > E) return false; return true };
+    if (!rings.every(inTile)) return null;
+    const main = rings.find(r => { const k = this.schoolKey(r); return k.area === big.area && k.key[0] === big.key[0] && k.key[1] === big.key[1] }); if (!main) return null;
+    const [bx, by] = interiorPoint(main, []); let campus:LanduseArea | null = null, field:LanduseArea | null = null;
+    for (const l of lands) if (SCHOOL_LAND.has(l.cls) && (!campus || l.area < campus.area) && pointInPolygon(bx, by, l.outer, l.holes)) campus = l;
+    if (!campus) return null;
+    for (const l of lands) {
+      if (!FIELD_LAND.has(l.cls) || (field && l.area <= field.area)) continue;
+      const [fx, fy] = interiorPoint(l.outer, l.holes); if (pointInPolygon(fx, fy, campus.outer, campus.holes)) field = l;
+    }
+    if (!field) return null;
+    const [px, py] = interiorPoint(field.outer, field.holes), minL = SCHOOL_FRONT_MIN_M / this.mPerUnit;
+    // 들쭉날쭉한 앞면(신묵초 — 앞 동 북쪽 면이 16 · 26 · 15 m 토막)에서 몇 m 더 가까운 짧은 토막보다 가운데 긴 토막이 낫다: 가장 가까운 벽에서 SCHOOL_FRONT_NEAR_M 안의 벽 중 가장 긴 것
+    // (길이가 소수 둘째 자리까지 같으면 벽 가운데 x · y 가 작은 쪽 — 윤곽 차례와 상관없이 하나로)
+    const walls:{ r:Ring; i:number; l:number; d:number; key:number[] }[] = [];
+    for (const r of rings) for (let i = 0, n = r.length / 2; i < n; i++) {
+      const j = (i + 1) % n, ax = r[i * 2]!, ay = r[i * 2 + 1]!, ex = r[j * 2]!, ey = r[j * 2 + 1]!, l = Math.hypot(ex - ax, ey - ay); if (l < minL) continue;
+      const mx = (ax + ex) / 2, my = (ay + ey) / 2, tx = px - mx, ty = py - my, td = Math.hypot(tx, ty); if (!td || ((ey - ay) * tx - (ex - ax) * ty) / (l * td) < .5) continue;
+      walls.push({ r, i, l, d: pointInPolygon(mx, my, field.outer, field.holes) ? 0 : edgeDistance(mx, my, [field.outer]), key: [mx, my] });
+    }
+    if (!walls.length) return null;
+    const near = Math.min(...walls.map(w => w.d)) + SCHOOL_FRONT_NEAR_M / this.mPerUnit; let best:{ area:number; key:number[]; i:number; l:number } | null = null, bl = 0, bk:number[] = [];
+    for (const w of walls) {
+      if (w.d > near) continue;
+      const l = Math.round(w.l * 100) / 100;
+      if (l > bl || (l === bl && (w.key[0]! < bk[0]! || (w.key[0] === bk[0] && w.key[1]! < bk[1]!)))) { bl = l; bk = w.key; best = { ...this.schoolKey(w.r), i: w.i, l: w.l } }
+    }
+    return best;
+  }
+  // 학교 옥상 글자 간판(2026-12-13 사용자 예시 사진 — 옥상 난간 위에 판 없이 흰 글자만 한 줄, 받침 기둥만): 운동장 바로 앞 벽(schoolFront), 없으면 그 학교에서 가장 넓은 건물(pickSchool)의
   // 가장 긴 벽(ownWall) 바로 안쪽 옥상에 글자 상자(셰이더 axis 5 — 글자 밖은 그리지 않는다)와 가는 받침 기둥 몇 개. 글자 높이는 벽 길이의 95 % 안에 들게 2.4~4.5 m · 두께 0.3~0.6 m(2026-12-14 사용자 「학교 글씨 좀 더 크게하고 입체감 있는 글씨로」)
   roofSign(ctx:BuildCtx, name:string) {
-    const mine = this.schoolKey(ctx.raw), best = this.schools.get(name);
+    const mine = this.schoolKey(ctx.raw), front = this.schoolFront(name), best = front || this.schools.get(name);   // 운동장이 있으면 운동장 바로 앞 벽(schoolFront), 없으면 가장 넓은 건물의 가장 긴 벽
     if (!best || best.area !== mine.area || best.key[0] !== mine.key[0] || best.key[1] !== mine.key[1]) return;   // 같은 학교의 다른 건물(체육관 · 별관)
-    const wall = this.ownWall(ctx); if (!wall) return;
+    const wall = front ? { r: ctx.raw, n: ctx.raw.length / 2, i: front.i, l: front.l } : this.ownWall(ctx); if (!wall) return;
     let k = this.names.indexOf(name); if (k < 0) { if (this.names.length >= 31) return; k = this.names.push(name) - 1 }
     const { r, n, i, l } = wall, mpu = this.mPerUnit, j = (i + 1) % n, ax = r[i * 2]!, ay = r[i * 2 + 1]!, ex = (r[j * 2]! - ax) / l, ey = (r[j * 2 + 1]! - ay) / l, nx = ey, ny = -ex;
-    const chars = [...name].length, wallM = l * mpu, hM = Math.min(4.5, Math.max(2.4, wallM * .95 / chars)), spanM = Math.min(wallM * .96, chars * hM + .4);   // 글자 높이 2.4~4.5 m(벽에 안 들면 셰이더가 글자 폭에 맞춰 줄인다)
+    const chars = [...name].length * (1 + SCHOOL_TRACKING), wallM = l * mpu, hM = Math.min(4.5, Math.max(2.4, wallM * .95 / chars)), spanM = Math.min(wallM * .96, chars * hM + .4);   // 글자 높이 2.4~4.5 m · 글자 사이 SCHOOL_TRACKING 만큼 띄운 폭(벽에 안 들면 셰이더가 글자 폭에 맞춰 줄인다)
     const depthM = Math.min(.6, Math.max(.3, hM * .14));   // 글자 두께(옆면이 보이게 높이의 약 14 %)
     const inset = (.6 + depthM / 2) / mpu, cx = ax + ex * l / 2 - nx * inset, cy = ay + ey * l / 2 - ny * inset, z0 = ctx.H + .6, z1 = z0 + hM, ch = ctx.chunk;   // 벽 가운데에서 옥상 쪽으로 0.6 m · 옥상 위 0.6 m 받침
     this.signBox(ch, cx, cy, ex, ey, spanM / 2 / mpu, depthM / 2 / mpu, z0, z1, 7 | (k << 3), 5, ch.hi);
