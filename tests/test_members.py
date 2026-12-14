@@ -843,6 +843,26 @@ class DeveloperRideTest(unittest.TestCase):
         for name in ("battery", "lowPower", "thermal"):
             self.assertNotIn(name, rides["w1"], "폰 상태가 없는 기록(웹 · 옛 기록)은 칸 없음")
 
+    def test_map_mode_is_saved_and_listed_per_ride(self):
+        """그때 켜 둔 지도 모드(2026-12-14) — 웹 모드 id 만 남기고, 관리 요약 탑승에는 처음 쓴 시각 차례로 한 번씩(바꿨으면 여럿)."""
+        t = self.now * 1000
+        events = [{"ride": "c1", "kind": "gps", "mode": "subway", "t": t + 30000, "lat": 37.5, "lng": 127.1, "mapMode": "basic"},
+                  {"ride": "c1", "kind": "start", "mode": "subway", "t": t, "mapMode": "simcity"},
+                  {"ride": "c1", "kind": "gps", "mode": "subway", "t": t + 40000, "lat": 37.5, "lng": 127.1, "mapMode": "simcity"},
+                  {"ride": "c1", "kind": "gps", "mode": "subway", "t": t + 45000, "lat": 37.5, "lng": 127.1, "mapMode": "nope"},
+                  {"ride": "c1", "kind": "end", "mode": "subway", "t": t + 60000, "mapMode": 3},
+                  {"ride": "s1", "kind": "start", "mode": "bus", "t": t, "mapMode": "terran"},
+                  {"ride": "s1", "kind": "end", "mode": "bus", "t": t + 1000, "mapMode": "terran"},
+                  {"ride": "w1", "kind": "start", "mode": "subway", "t": t}]
+        self.assertEqual(self.request("POST", "/api/me/rides", cookie=self.developer, body={"events": events}).status, 200)
+        self.assertEqual([row.get("mapMode") for row in self.saved()],
+                         ["basic", "simcity", "simcity", None, None, "terran", "terran", None], "모르는 값은 그 칸만 버리고 사건은 남긴다")
+        rides = {ride["ride"]: ride for ride in self.debug.recent()["rides"]}
+        self.assertEqual(rides["c1"]["mapModes"], ["simcity", "basic"])
+        self.assertEqual(rides["s1"]["mapModes"], ["terran"])
+        self.assertEqual(rides["s1"]["mode"], "bus", "기존 mode(subway · bus) 칸은 그대로")
+        self.assertNotIn("mapModes", rides["w1"], "지도 모드가 없는 기록(옛 기록)은 칸 없음")
+
     def test_only_developers_can_send(self):
         body = {"events": self.events()}
         self.assertEqual(self.request("POST", "/api/me/rides", body=body).status, 401)

@@ -134,11 +134,12 @@ class DebugPageTest(unittest.TestCase):
             self.assertEqual(caught.exception.code, 404, path)
 
     def test_phone_state_is_dropped_on_the_owner_page(self):
-        # 폰 상태(battery · lowPower · thermal)는 개발자 회원의 지도 기록(/api/me/rides)만 — 디버깅 페이지 기록은 버린다
-        event = {"ride": "r1", "kind": "start", "mode": "subway", "t": NOW * 1000, "battery": 0.8, "lowPower": True, "thermal": "serious"}
+        # 폰 상태(battery · lowPower · thermal) · 지도 모드(mapMode)는 개발자 회원의 지도 기록(/api/me/rides)만 — 디버깅 페이지 기록은 버린다
+        event = {"ride": "r1", "kind": "start", "mode": "subway", "t": NOW * 1000, "battery": 0.8, "lowPower": True, "thermal": "serious",
+                 "mapMode": "simcity"}
         self.assertEqual(self.call("/admin/debug/ride", json.dumps({"events": [event]}).encode())[0], 200)
         row = json.loads((self.root / "rides" / "20261012.jsonl").read_text().splitlines()[0])
-        for name in ("battery", "lowPower", "thermal"):
+        for name in ("battery", "lowPower", "thermal", "mapMode", "mapModes"):
             self.assertNotIn(name, row)
             self.assertNotIn(name, self.call("/admin/debug/recent")[1]["rides"][0])
 
