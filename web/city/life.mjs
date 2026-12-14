@@ -2106,13 +2106,14 @@ var CityLife = class {
 			}
 		}
 		if (!doM) {} else if (fadeCar > 0 && cars && !(phone && zoom < 16.3)) {
-			const V = pack.props.vehicles, dt = (now - (this.tick || now)) / 1e3, grow = Math.max(1, 5 * MPP(zoom) / V.carSizeM[0]);
+			const V = pack.props.vehicles, dt = (now - (this.tick || now)) / 1e3, grow = Math.max(1, 5 * MPP(zoom) / V.carSizeM[0]) * (.2 + .8 * fadeCar);
 			this.traffic.step(dt, {
 				box: vbox,
 				cap: V.maxVisible[phone ? "phone" : "desktop"],
 				fade: fadeCar,
 				now: now / 1e3,
-				reducedMotion
+				reducedMotion,
+				grow
 			});
 			if (!LU) this.vehicles.draw(gl, MT, MU, this.traffic.poses, this.traffic.count, {
 				light,
@@ -2120,7 +2121,7 @@ var CityLife = class {
 				night: dark,
 				glass: col(pack.buildingDefaults.glass[theme]),
 				dark: col("#2a2f33"),
-				grow: grow * (.2 + .8 * fadeCar),
+				grow,
 				beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5),
 				beamAlpha: NL?.carBeam?.opacity,
 				pixelRatio

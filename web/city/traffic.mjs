@@ -479,7 +479,7 @@ var TrafficSim = class {
 		this.cars.push(car);
 		return car;
 	}
-	step(dt, { box, cap = 240, fade = 1, now = 0, reducedMotion = false }) {
+	step(dt, { box, cap = 240, fade = 1, now = 0, reducedMotion = false, grow = 1 }) {
 		const G = this.G, cars = this.cars;
 		dt = Math.min(.1, Math.max(0, dt));
 		this._t = now;
@@ -639,9 +639,11 @@ var TrafficSim = class {
 		}
 		const P = this.poses;
 		let n = 0;
+		const V = this.pack.props.vehicles;
 		for (const c of cars) {
 			if (n >= this.max) break;
-			const p = G.poseAt(c.e, c.s, this.laneOffset(c.e, c.lane) + (c.e.shift || 0) * c.dir, c.dir), o = n * 10;
+			const carW = (c.kind ? V.suvSizeM : V.carSizeM)[1], scale = fitScale(laneWidthOf(c.e), carW, grow), off = keepOnRoad(this.laneOffset(c.e, c.lane), c.e.width, carW * grow * scale / 2);
+			const p = G.poseAt(c.e, c.s, off + (c.e.shift || 0) * c.dir, c.dir), o = n * 10;
 			P[o] = p.x;
 			P[o + 1] = p.y;
 			P[o + 2] = Math.atan2(p.fy, p.fx);
@@ -649,7 +651,7 @@ var TrafficSim = class {
 			P[o + 4] = c.col[0];
 			P[o + 5] = c.col[1];
 			P[o + 6] = c.col[2];
-			P[o + 7] = c.sc;
+			P[o + 7] = c.sc * scale;
 			P[o + 8] = c.brake;
 			P[o + 9] = c.lane;
 			n++;
@@ -667,6 +669,14 @@ var TrafficSim = class {
 		this.cars.length = 0;
 		this.count = 0;
 	}
+};
+var laneWidthOf = (e) => e.width / ((e.oneway ? 1 : 2) * Math.max(1, e.lanes | 0));
+var LANE_FILL = .9;
+var MIN_FIT = .5;
+var fitScale = (laneW, carW, grow) => Math.max(MIN_FIT, Math.min(1, laneW * LANE_FILL / (carW * grow)));
+var keepOnRoad = (off, roadW, halfCar) => {
+	const room = Math.max(0, roadW / 2 - halfCar);
+	return Math.max(-room, Math.min(room, off));
 };
 function carMesh() {
 	const d = [];
@@ -1114,4 +1124,4 @@ var VehicleRenderer = class {
 		this.p = null;
 	}
 };
-export { RoadGraph, TrafficSim, VehicleRenderer, compileProgram, hashi, sampleS, visibleRanges };
+export { LANE_FILL, MIN_FIT, RoadGraph, TrafficSim, VehicleRenderer, compileProgram, fitScale, hashi, keepOnRoad, laneWidthOf, sampleS, visibleRanges };
