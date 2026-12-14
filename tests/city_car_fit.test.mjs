@@ -14,6 +14,8 @@ test('차 크기: 차로보다 넓으면 줄이고 · 넉넉하면 그대로 · 
   assert.equal(fitScale(3.5, 1.8, 1), 1);
   assert.ok(Math.abs(fitScale(3, 1.8, 2.2) * 1.8 * 2.2 - 3 * .9) < 1e-9);   // 줌 15 · 6 m 골목: 폭 4 m 차를 차로 90 % 로
   assert.equal(fitScale(.5, 1.8, 3), MIN_FIT);
+  // 반쯤 페이드(fadeCar .5 → 2.2 × .6 = 1.32): 그린 폭 2.38 m 는 3 m 차로 90 %(2.7 m) 안이라 줄이지 않는다
+  assert.equal(fitScale(3, 1.8, 2.2 * (.2 + .8 * .5)), 1);
 });
 
 test('달리는 자리: 차 반 폭만큼 차도 안 · 좁으면 가운데로', () => {
