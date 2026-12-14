@@ -58,7 +58,8 @@ class SqlTest(unittest.TestCase):
 class ExcludeTest(unittest.TestCase):
     def test_listed_uid_is_dropped_and_others_kept(self):
         # 뺄 목록의 고유번호는 싣지 않고 dropped 에 남는다 — 옆 건물은 그대로
-        uid = next(iter(build.EXCLUDE))
+        # 용마폭포공원 중랑스포츠클라이밍경기장(서울 원본에서 확인한 A1) — 목록의 번호가 바뀌면 실패한다
+        uid = "2015207990824522353300000000"
         lines = "".join(
             '{"type":"Feature","geometry":{"type":"Point","coordinates":[127,37.5]},"properties":{"uid":"%s","floors":2}}\n' % key
             for key in (uid, "keep")
