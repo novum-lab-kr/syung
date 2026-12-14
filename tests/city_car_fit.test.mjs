@@ -24,18 +24,30 @@ test('달리는 자리: 차 반 폭만큼 차도 안 · 좁으면 가운데로',
   assert.equal(Math.abs(keepOnRoad(-.75, 1.5, .9)), 0);   // (−0 도 가운데)
 });
 
+// 무작위(차종 · 방향 · 차로)를 고정 시드로 — 돌 때마다 같은 차가 나온다(mulberry32)
+const seeded = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296 };
+
 test('TrafficSim: 좁은 골목 · 키운 줌에서도 차가 차도 안에 · 크기는 차로에 맞게', () => {
-  const graph = new RoadGraph();
-  graph.addCell('k', [{ pts: [[0, 50], [200, 50]], cls: 'minor', width: 3, lanes: 1, level: 0, oneway: 0 }], [0, 0, 200, 100]);
-  const sim = new TrafficSim(graph, { pack: CITY });
-  const grow = 2.2, box = [0, 0, 200, 100];
-  for (let frame = 0; frame < 40; frame++) sim.step(.05, { box, cap: 20, fade: 1, now: frame * .05, grow });
-  assert.ok(sim.count > 0, '차가 나와야 한다');
-  const V = CITY.props.vehicles;
-  for (let index = 0; index < sim.count; index++) {
-    const o = index * 10, kind = sim.poses[o + 3], carW = (kind ? V.suvSizeM : V.carSizeM)[1], car = sim.cars[index];
-    const scale = sim.poses[o + 7] / car.sc, half = carW * grow * scale / 2;
-    assert.ok(Math.abs(sim.poses[o + 1] - 50) + half <= 1.5 + 1e-6, `차 ${index} 가장자리 ${Math.abs(sim.poses[o + 1] - 50) + half}`);
-    assert.ok(carW * grow * scale <= 1.5 * .9 + 1e-6 || scale === MIN_FIT, `차 ${index} 폭`);
-  }
+  // 길은 원점(y = 0)에: poses 는 Float32Array 라 y ≈ 50 이면 칸 간격이 3.8e-6 m 로 허용치 1e-6 보다 커서,
+  // 가장자리에 딱 붙은 차(keepOnRoad 가 정확히 1.5 m 로 맞춘다)가 반올림 방향에 따라 통과 · 실패를 오갔다(2026-12-14 · #358 · #359 배포 막힘)
+  const random = Math.random, V = CITY.props.vehicles, grow = 2.2, box = [0, -50, 200, 50], seen = new Set();
+  try {
+    // 시드 20개: 승용차 · SUV(MIN_FIT 까지 줄인다)가 길 양쪽에 다 나온다
+    for (let seed = 1; seed <= 20; seed++) {
+      Math.random = seeded(seed);
+      const graph = new RoadGraph();
+      graph.addCell('k', [{ pts: [[0, 0], [200, 0]], cls: 'minor', width: 3, lanes: 1, level: 0, oneway: 0 }], box);
+      const sim = new TrafficSim(graph, { pack: CITY });
+      for (let frame = 0; frame < 40; frame++) sim.step(.05, { box, cap: 20, fade: 1, now: frame * .05, grow });
+      assert.ok(sim.count > 0, `시드 ${seed}: 차가 나와야 한다`);
+      for (let index = 0; index < sim.count; index++) {
+        const o = index * 10, kind = sim.poses[o + 3], carW = (kind ? V.suvSizeM : V.carSizeM)[1], car = sim.cars[index];
+        const scale = sim.poses[o + 7] / car.sc, half = carW * grow * scale / 2, y = sim.poses[o + 1];
+        assert.ok(Math.abs(y) + half <= 1.5 + 1e-6, `시드 ${seed} 차 ${index} 가장자리 ${Math.abs(y) + half}`);
+        assert.ok(carW * grow * scale <= 1.5 * .9 + 1e-6 || scale === MIN_FIT, `시드 ${seed} 차 ${index} 폭`);
+        seen.add(`${kind}/${Math.sign(y)}`);
+      }
+    }
+  } finally { Math.random = random }
+  assert.deepEqual([...seen].sort(), ['0/-1', '0/1', '1/-1', '1/1'], '승용차 · SUV 가 길 양쪽에 다 나와야 한다');
 });
