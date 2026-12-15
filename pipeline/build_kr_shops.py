@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """소상공인 상가(상권)정보 전국 zip → 가게 벡터 타일 한 파일(MBTiles).
 
-    python3 pipeline/build_kr_shops.py [--out build/kr-shops.mbtiles] [--regions 서울,인천,경기,강원,충남] <상가정보 zip>
-    예) python3 pipeline/build_kr_shops.py ~/Downloads/소상공인시장진흥공단_상가(상권)정보_20260930.zip
+    python3 pipeline/build_kr_shops.py [--out build/kr-shops.mbtiles] [--regions 서울,인천,경기,강원,충남] <상가정보 zip> [--buildings <국토부 건물 zip>…]
+    예) python3 pipeline/build_kr_shops.py ~/Downloads/소상공인시장진흥공단_상가(상권)정보_20260930.zip --buildings ~/Downloads/kr-buildings/AL_D010_*_20261209.zip
+    (--buildings · --licenses 는 뒤의 이름을 모두 건물 zip 으로 받는다 — 상가정보 zip 은 그 앞에)
+    인허가로 최신화: … <상가정보 zip> --licenses <업종별 전국 CSV…> [--since 2026-10-01] --buildings …
 
 - 출처: 공공데이터포털 「소상공인시장진흥공단_상가(상권)정보」 https://www.data.go.kr/data/15083033/fileData.do
   (이용허락범위 제한 없음 · 분기마다 새 판 — 2026-09-30 판 349 MB). 이 스크립트는 받지 않는다 — 화면에서 받은 zip 경로를 넘긴다.
@@ -12,6 +14,26 @@
   2026-09 판 서울 552,422 · 인천 136,379 · 경기 666,254 · 강원 109,517 · 충남 123,567 곳(층정보 빈 칸 46%).
 - 고를 시도(--regions): 파일 이름에 그 글자가 든 CSV 만 읽는다. 기본은 지하철이 지나는 다섯(서울 · 인천 · 경기 · 강원 · 충남).
 - 같은 가게가 두 줄(상호명 · 지점명 · 소분류 · 좌표가 다 같음)이면 한 번만 싣는다(서울 앞 30만 줄에 762). 좌표가 없거나 한국 밖이면 뺀다.
+- 한 점에 겹친 가게 펼치기: 상가정보 좌표는 가게 자리가 아니라 건물 대표점이라 한 건물 가게가 한 점에 겹친다(2026-09 판 157만 곳 중
+  약 80% · 한 점에 많게는 1,113곳). 겹친 채면 지도가 점마다 이름표 하나만 놓아 나머지가 안 보인다 — 그래서 겹친 가게를 그 점이 든
+  국토부 건물 면(--buildings · pipeline/build_kr_buildings.py 와 같은 V-World 시도 zip · 뺄 건물 EXCLUDE 도 같이) 안에 서로 떨어지게 나눠 놓는다.
+  면이 있으면 작은 건물이어도 격자를 다 들어갈 때까지 좁혀 모든 가게를 면 안에 둔다(반올림한 마지막 좌표로 다시 본다).
+  면이 없으면(건물 밖 점 · --buildings 없음) 그 점 둘레 작은 원(SPIRAL_STEP_M 간격 해바라기 꼴)에 놓는다.
+  나눈 자리는 그 건물 안 어딘가일 뿐 실제 가게 자리가 아니다(지도에서 정밀 자리처럼 쓰지 않는다 — 길찾기 · 거리 셈 금지).
+  차례: 1층(층 칸 빈 것 포함) · 음식 · 소매가 먼저 원래 점 가까이, 그다음 가게는 앞 가게들과 가장 먼 자리로(웹 가게 층 shopRank 와 같은 차례).
+  같은 입력이면 늘 같은 자리다(무작위 없음 — 차례가 같으면 상호 · 지점 · 소분류 글자 차례).
+- 인허가로 최신화(--licenses · 행안부 LOCALDATA 업종별 전국 파일 — file.localdata.go.kr · cp949 · 좌표 EPSG:5174 · 매일 갱신 · 칸 이름이 같다):
+  일반 · 휴게음식점 · 약국 · 의원 · 병원 · 미용업 · 세탁업 · 숙박업 · 노래연습장업 · 당구장업 · 안경업 · 체육도장업 · 체력단련장업 ·
+  제과점영업 · 골프연습장업(2026-12-15 맞추기율: 상가정보 그 업종 중 영업 인허가와 맞음 — 약국 89% · 의원 88% · 노래 80% · 당구 78% ·
+  안경 74% · 미용 68% · 병원 63% · 체육도장 63% · 체력단련 57% · 제과 39% · 세탁 38% · 골프 30% · 숙박 27%(펜션은 숙박업이 아니라 낮다)
+  — 맞은 가게 업종이 맞는 비율은 대개 80% 넘음). 관광숙박업은 넣지 않는다(상가정보에 호스텔 업종이 없어 새 가게 업종이 32% 만 맞음).
+  상가정보는 분기 판이라 그 뒤 연 · 닫은 가게가 빠져 있다. 기준일(--since · 기본 zip 이름 날짜 다음 날) 뒤 변화만 반영한다.
+  같은 가게 = 도로명주소 기본부(norm_address)가 같고 이름(norm_name — 상호+지점 또는 상호)이 같거나 한쪽이 다른 쪽을 품을 때.
+  빼기: 영업 중 인허가와는 안 맞고 이름이 정확히 같은 기준일 뒤 폐업 인허가가 있을 때만(품기만 하면 빼지 않는다 — 같은 주소 폐업 식당 「부자」가
+  「부자공인중개사사무소」를 빼지 않게). 더하기: 기준일 뒤 인허가 · 영업 중 · 맞는 상가정보가 없음 · 좌표 있음 · 고른 시도 안.
+  새 가게 소분류는 그 업태(파일 이름 : 업태구분명 [/ 첫 진료과목])가 영업 중 인허가와 맞은 상가정보에서 가장 많은 소분류(짓는 때마다 센다 —
+  식당 「기타」는 카페로 가는 등 거칠다), 층은 비운다.
+  좌표는 인허가도 건물 대표점이라 아래 펼치기가 나눈다. 2026-09 판 + 2026-12-14 인허가(위 15개 파일): 뺌 5,324 · 더함 9,611.
 - 결과 층 하나 `shop`(Point · 가게 하나), 칸(값이 있을 때만 — 웹 가게 층이 읽는 계약 · server/services/shops.py):
     name    상호명(늘)        branch 지점명
     cat     대분류 코드(늘)   kind   소분류 코드(늘)
@@ -33,17 +55,22 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime
 import io
 import json
+import math
+import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
-from typing import IO
+from collections.abc import Callable, Iterable, Iterator
+from typing import IO, Any
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from pipeline.build_kr_buildings import run, tool  # noqa: E402
+from pipeline.build_kr_buildings import EXCLUDE, GDAL_FALLBACK, run, shps_in, tool  # noqa: E402
 
 OUT = ROOT / "build" / "kr-shops.mbtiles"
 LAYER = "shop"
@@ -54,6 +81,23 @@ ATTRIBUTION = "소상공인시장진흥공단 상가(상권)정보"
 KOREA = (124.0, 33.0, 132.0, 39.0)   # 서 · 남 · 동 · 북 — 이 밖 좌표는 입력 오류로 본다
 COLUMNS = {"name": "상호명", "branch": "지점명", "cat": "상권업종대분류코드", "kind": "상권업종소분류코드",
            "floor": "층정보", "lon": "경도", "lat": "위도"}
+# 펼치기(spread_group): 미터 셈은 점 둘레 평면 근사(건물 하나 크기라 충분)
+M_PER_DEG_LAT = 110_540.0
+M_PER_DEG_LON = 111_320.0   # × cos(위도)
+SPIRAL_STEP_M = 3.0         # 건물 면이 없을 때 해바라기 꼴 간격(m) — 가게 n 곳이면 반지름 약 3·√n m
+GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
+GRID_MIN_STEP_M = 0.01      # 건물 면 안 격자 간격을 0.85 배씩 줄여 가는 바닥(m) — 면이 있으면 다 들어갈 때까지 줄인다(이 밑은 넓이가 거의 없는 면 · 해바라기 꼴)
+INDEX_DEG = 0.002           # 겹친 점 찾기 격자 칸(도) — 약 200 m
+GROUND_FLOORS = ("", "1", "01")
+ADDRESS_COLUMN = "도로명주소"   # 상가정보 · 인허가 둘 다 같은 이름
+# 인허가(행안부 식품 일반 · 휴게음식점 · file.localdata.go.kr 시도별 CSV · cp949 · 좌표 EPSG:5174)
+LICENSE_COLUMNS = {"state": "영업상태명", "name": "사업장명", "opened": "인허가일자", "closed": "폐업일자",
+                   "kind": "업태구분명", "dept": "진료과목내용명", "x": "좌표정보(X)", "y": "좌표정보(Y)"}
+LICENSE_OPEN = "영업/정상"
+LICENSE_SRS = "EPSG:5174"
+NAME_NOISE = re.compile(r"\((?:주|유)\)|주식회사|유한회사|[\s()\[\]{}·.,'\"\-_&/㈜]")
+CAT_FIRST, CAT_NEXT = ("I2", "G2"), ("Q1", "I1", "S2", "P1", "R1")
+Ring = list[tuple[float, float]]
 
 
 def csvs_in(path: Path, regions: tuple[str, ...]) -> list[str]:
@@ -86,9 +130,138 @@ def shop_of(row: dict[str, str]) -> tuple[list[float], dict[str, str]] | None:
     return [round(lon, 7), round(lat, 7)], props
 
 
-def feed(path: Path, member: str, sink: IO[str], seen: set[tuple[object, ...]]) -> tuple[int, int, int]:
-    """zip 안 CSV 하나 → sink(GeoJSON 줄). (쓴 가게, 겹쳐 건너뜀, 좌표 · 칸이 없어 뺌)."""
-    written = skipped = dropped = 0
+def norm_name(text: str) -> str:
+    """가게 이름 맞추기용 — 공백 · 괄호 · 문장부호 · 회사 꼴을 떼고 소문자."""
+    return NAME_NOISE.sub("", text or "").lower()
+
+
+def norm_address(text: str) -> str:
+    """도로명주소 맞추기용 기본부 — 괄호(동) · 쉼표(층 · 호) 뒤를 떼고 시도 이름을 두 글자로(서울특별시 → 서울 · 충청남도 → 충남 · 강원특별자치도 → 강원)."""
+    words = re.sub(r"\s*\(.*", "", text or "").split(",")[0].split()
+    if not words:
+        return ""
+    head = words[0]
+    words[0] = head[0] + head[2] if head[:2] in ("충청", "경상", "전라") and len(head) > 2 else head[:2]
+    return " ".join(words)
+
+
+def same_name(left: str, right: str) -> bool:
+    """정규화한 두 이름이 같은 가게인가 — 같거나, 두 글자 넘는 한쪽이 다른 쪽에 들어 있으면(「코블러 연희」 · 「본가마순대국」)."""
+    return left == right or (len(left) >= 2 and len(right) >= 2 and (left in right or right in left))
+
+
+class License:
+    """인허가 한 줄 — 맞추기에 쓰는 것만."""
+    __slots__ = ("name", "open", "recent_close", "new", "kind", "label", "x", "y", "matched")
+
+    def __init__(self, row: dict[str, str], since: str, group: str = "") -> None:
+        def cell(key: str) -> str:
+            return (row.get(LICENSE_COLUMNS[key]) or row.get(LICENSE_COLUMNS[key] + " ") or "").strip()
+        self.label = cell("name")
+        self.name = norm_name(self.label)
+        self.open = cell("state") == LICENSE_OPEN
+        self.recent_close = not self.open and cell("closed") >= since
+        self.new = self.open and cell("opened") >= since
+        # 업태 셈 열쇠 = 업종(파일 이름) : 업태 [/ 첫 진료과목] — 다른 업종의 같은 업태 이름(「기타」)이 섞이지 않고, 업태 칸이 없는 업종(약국)도
+        # 묶이며, 의원은 진료과목으로 소분류가 갈린다(업태만이면 「의원」 → 내과 30% · 첫 진료과목까지 보면 의원 전체 맞음 63% → 80%)
+        dept = cell("dept").split(",")[0].strip()
+        self.kind = f"{group}:{cell('kind')}" + (f"/{dept}" if dept else "")
+        self.x, self.y = cell("x"), cell("y")
+        self.matched = False
+
+
+def load_licenses(paths: list[Path], since: str) -> dict[str, list[License]]:
+    """인허가 CSV 들 → 도로명주소 기본부 → 인허가 목록. 맞추기에 쓸 것만 남긴다(영업 중 전부 · 기준일 뒤 폐업)."""
+    by_address: dict[str, list[License]] = {}
+    for path in paths:
+        with path.open(encoding="cp949", errors="replace", newline="") as file:
+            for row in csv.DictReader(file):
+                record = License(row, since, path.stem)
+                address = norm_address(row.get(ADDRESS_COLUMN) or "")
+                if address and record.name and (record.open or record.recent_close):
+                    by_address.setdefault(address, []).append(record)
+    return by_address
+
+
+def license_verdict(row: dict[str, str], licenses: dict[str, list[License]]) -> tuple[bool, str]:
+    """상가정보 한 줄 ↔ 같은 주소 인허가. (뺄까, 영업 중 맞은 인허가의 업태 · 없으면 "").
+    맞춘 인허가(matched)는 새 가게에서 빠지고 업태 셈에 쓰인다. 차례(입력 줄 차례에 기대지 않게):
+      1) 상호+지점과 정확히 같은 영업 인허가 → 2) 상호만과 정확히 같은 영업 인허가 — 그것만 맞춘다
+         (같은 주소 「미가본점」 · 새 「미가」가 있어도 「미가/본점」 줄은 「미가본점」만 먹는다)
+      3) 정확히 같은 영업은 없고 정확히 같은 기준일 뒤 폐업이 있으면 뺀다 — 품기만 하는 영업 인허가(새 「미가약국」)는 새 가게로 남긴다
+      4) 그 밖에 한쪽이 다른 쪽을 품는(same_name) 인허가를 맞춘다 — 영업 중이 있으면 그 업태, 빼지는 않는다
+         (같은 주소 폐업 식당 「부자」가 「부자공인중개사사무소」를 빼지 않게)."""
+    found = licenses.get(norm_address(row.get(ADDRESS_COLUMN) or ""))
+    if not found:
+        return False, ""
+    base = norm_name(row.get(COLUMNS["name"]) or "")
+    full = norm_name((row.get(COLUMNS["name"]) or "") + (row.get(COLUMNS["branch"]) or ""))
+    names = [name for name in dict.fromkeys((full, base)) if name]
+    for name in names:
+        exact = [record for record in found if record.open and record.name == name]
+        if exact:
+            for record in exact:
+                record.matched = True
+            return False, exact[0].kind
+    closed = [record for record in found if record.recent_close and record.name in names]
+    if closed:
+        for record in closed:
+            record.matched = True
+        return True, ""
+    hits = [record for record in found if any(same_name(name, record.name) for name in names)]
+    for record in hits:
+        record.matched = True
+    opened = [record for record in hits if record.open]
+    return False, opened[0].kind if opened else ""
+
+
+def new_licenses(licenses: dict[str, list[License]], regions: tuple[str, ...]) -> list[License]:
+    """기준일 뒤 인허가 · 영업 중 · 상가정보에 맞는 가게가 없고 좌표가 있는 것 · 주소 시도가 regions 안(전국 파일이라) — 파일 차례 그대로."""
+    return [record for address, records in licenses.items() if address.split(" ", 1)[0] in regions
+            for record in records if record.new and not record.matched and record.x and record.y]
+
+
+def to_wgs84(gdaltransform: str, records: list[License]) -> list[list[float] | None]:
+    """인허가 좌표(EPSG:5174 · m) → [경도, 위도]. 못 바꾸면 None."""
+    if not records:
+        return []
+    text = "".join(f"{record.x} {record.y}\n" for record in records)
+    done = subprocess.run([gdaltransform, "-s_srs", LICENSE_SRS, "-t_srs", "EPSG:4326"], input=text, capture_output=True, text=True, check=True)
+    points: list[list[float] | None] = []
+    for line in done.stdout.splitlines()[:len(records)]:
+        try:
+            lon, lat = (float(value) for value in line.split()[:2])
+        except ValueError:
+            points.append(None)
+            continue
+        points.append([round(lon, 7), round(lat, 7)])
+    return points
+
+
+def licence_shops(records: list[License], points: list[list[float] | None], kinds: dict[str, dict[str, int]]) -> Iterator[dict[str, Any]]:
+    """새 인허가 → 가게 GeoJSON. 소분류는 맞춘 쌍에서 그 업태가 가장 많이 맞은 상가정보 소분류(없으면 전체에서 가장 많은 것) —
+    짓는 때마다 자료로 센다. 층은 모른다(칸 비움)."""
+    overall: dict[str, int] = {}
+    for counts in kinds.values():
+        for kind, count in counts.items():
+            overall[kind] = overall.get(kind, 0) + count
+    def top(counts: dict[str, int]) -> str:
+        return min(counts.items(), key=lambda item: (-item[1], item[0]))[0]
+    fallback = top(overall) if overall else ""
+    west, south, east, north = KOREA
+    for record, point in zip(records, points):
+        kind = top(kinds[record.kind]) if kinds.get(record.kind) else fallback
+        if point is None or not kind or not (west <= point[0] <= east and south <= point[1] <= north):
+            continue
+        yield {"type": "Feature", "geometry": {"type": "Point", "coordinates": point},
+               "properties": {"name": record.label, "cat": kind[:2], "kind": kind}}
+
+
+def feed(path: Path, member: str, sink: IO[str], seen: set[tuple[object, ...]],
+         licenses: dict[str, list[License]] | None = None, kinds: dict[str, dict[str, int]] | None = None) -> tuple[int, int, int, int]:
+    """zip 안 CSV 하나 → sink(GeoJSON 줄). (쓴 가게, 겹쳐 건너뜀, 좌표 · 칸이 없어 뺌, 인허가로 폐업이라 뺌).
+    licenses 가 있으면 같은 주소 · 이름 인허가가 모두 기준일 뒤 폐업인 가게를 빼고, 영업 중으로 맞은 쌍의 업태 → 소분류 수를 kinds 에 센다."""
+    written = skipped = dropped = closed = 0
     with zipfile.ZipFile(path) as archive, archive.open(member) as raw:
         for row in csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")):
             shop = shop_of(row)
@@ -96,15 +269,222 @@ def feed(path: Path, member: str, sink: IO[str], seen: set[tuple[object, ...]]) 
                 dropped += 1
                 continue
             point, props = shop
+            if licenses is not None:
+                gone, licence_kind = license_verdict(row, licenses)
+                if gone:
+                    closed += 1
+                    continue
+            else:
+                licence_kind = ""
             key = (props.get("name"), props.get("branch"), props.get("kind"), *point)
             if key in seen:
                 skipped += 1
                 continue
             seen.add(key)
+            if licence_kind and kinds is not None:   # 같은 가게 두 줄을 두 번 세지 않게 겹침 검사 뒤에 센다
+                counts = kinds.setdefault(licence_kind, {})
+                counts[props["kind"]] = counts.get(props["kind"], 0) + 1
             feature = {"type": "Feature", "geometry": {"type": "Point", "coordinates": point}, "properties": props}
             sink.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
             written += 1
-    return written, skipped, dropped
+    return written, skipped, dropped, closed
+
+
+def write_unseen(features: Iterable[dict[str, Any]], sink: IO[str], seen: set[tuple[object, ...]]) -> int:
+    """가게 GeoJSON → sink, feed 와 같은 열쇠(상호 · 지점 · 소분류 · 좌표)로 이미 쓴 것은 건너뛴다 — 같은 인허가가 두 줄이어도
+    (같은 파일을 두 번 넘겨도) 한 가게가 두 곳으로 펼쳐지지 않게. 쓴 수를 돌려준다."""
+    written = 0
+    for feature in features:
+        props = feature["properties"]
+        key = (props.get("name"), props.get("branch"), props.get("kind"), *feature["geometry"]["coordinates"])
+        if key in seen:
+            continue
+        seen.add(key)
+        sink.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
+        written += 1
+    return written
+
+
+def shop_rank(props: dict[str, str]) -> tuple[int, str, str, str]:
+    """겹친 가게 차례(작을수록 앞) — web/map/shops.mts shopRank 와 같은 셈: 1층(빈 칸 포함) 0 · 그 밖 3 + 음식 · 소매 0 · 병원 · 숙박 · 수리 · 교육 · 운동 1 · 그 밖 2.
+    같으면 상호 · 지점 · 소분류 글자 차례(입력 줄 차례에 기대지 않게)."""
+    floor = 0 if props.get("floor", "") in GROUND_FLOORS else 3
+    cat = props.get("cat", "")
+    kind = 0 if cat in CAT_FIRST else 1 if cat in CAT_NEXT else 2
+    return floor + kind, props.get("name", ""), props.get("branch", ""), props.get("kind", "")
+
+
+def inside(x: float, y: float, rings: list[Ring]) -> bool:
+    """점이 면 안인가(짝홀 규칙 — 첫 고리 바깥 · 나머지 구멍)."""
+    hit = False
+    for ring in rings:
+        count = len(ring)
+        for index in range(count):
+            (ax, ay), (bx, by) = ring[index], ring[index - 1]
+            if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+                hit = not hit
+    return hit
+
+
+def ring_area(ring: Ring) -> float:
+    return abs(sum(ax * by - bx * ay for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1]))) / 2
+
+
+def polygons_of(geometry: dict[str, Any]) -> list[list[Ring]]:
+    """GeoJSON Polygon · MultiPolygon → 면 목록(면마다 고리 목록 · 경도 · 위도)."""
+    kind, coordinates = geometry.get("type"), geometry.get("coordinates") or []
+    parts = [coordinates] if kind == "Polygon" else coordinates if kind == "MultiPolygon" else []
+    return [[[(float(point[0]), float(point[1])) for point in ring] for ring in part if len(ring) >= 4] for part in parts if part]
+
+
+def cells_of(west: float, south: float, east: float, north: float) -> list[tuple[int, int]]:
+    return [(cx, cy) for cx in range(math.floor(west / INDEX_DEG), math.floor(east / INDEX_DEG) + 1)
+            for cy in range(math.floor(south / INDEX_DEG), math.floor(north / INDEX_DEG) + 1)]
+
+
+def footprints_for(points: list[tuple[float, float]], buildings: Iterable[dict[str, Any]]) -> dict[tuple[float, float], list[Ring]]:
+    """겹친 점마다 그 점이 든 건물 면(여럿이면 가장 작은 것 — 큰 단지 윤곽보다 실제 건물). buildings: GeoJSON 도형을 하나씩 내는 것."""
+    index: dict[tuple[int, int], list[tuple[float, float]]] = {}
+    for point in points:
+        index.setdefault(cells_of(point[0], point[1], point[0], point[1])[0], []).append(point)
+    found: dict[tuple[float, float], tuple[float, list[Ring]]] = {}
+    for geometry in buildings:
+        for rings in polygons_of(geometry):
+            outer = rings[0]
+            west, east = min(x for x, _ in outer), max(x for x, _ in outer)
+            south, north = min(y for _, y in outer), max(y for _, y in outer)
+            near = [point for cell in cells_of(west, south, east, north) for point in index.get(cell, ())
+                    if west <= point[0] <= east and south <= point[1] <= north]
+            if not near:
+                continue
+            area = ring_area(outer)
+            for point in near:
+                if inside(point[0], point[1], rings) and (point not in found or area < found[point][0]):
+                    found[point] = (area, rings)
+    return {point: rings for point, (_, rings) in found.items()}
+
+
+def spiral(count: int) -> list[tuple[float, float]]:
+    """해바라기 꼴 자리(m · 원점 둘레) — 첫 자리가 원점, 바깥으로 SPIRAL_STEP_M 간격."""
+    return [(SPIRAL_STEP_M * math.sqrt(step) * math.cos(step * GOLDEN_ANGLE),
+             SPIRAL_STEP_M * math.sqrt(step) * math.sin(step * GOLDEN_ANGLE)) for step in range(count)]
+
+
+def grid_inside(rings: list[Ring], count: int, keep: Callable[[float, float], bool]) -> list[tuple[float, float]] | None:
+    """면(m · 원점 기준) 안 격자 자리 count 곳 이상 — 간격은 √(넓이/count) 에서 GRID_MIN_STEP_M 까지 0.85 배씩 줄여 간다. 끝내 모자라면 None.
+    격자는 원점(원래 점)에 맞춘다 — 원래 점이 늘 후보다. keep: 자리를 마지막 좌표(반올림한 경도 · 위도)로 바꿔도 면 안인가."""
+    outer = rings[0]
+    west, east = min(x for x, _ in outer), max(x for x, _ in outer)
+    south, north = min(y for _, y in outer), max(y for _, y in outer)
+    step = math.sqrt(ring_area(outer) / count) if ring_area(outer) > 0 else GRID_MIN_STEP_M
+    while step >= GRID_MIN_STEP_M:
+        spots = [(column * step, row * step)
+                 for column in range(math.floor(west / step), math.ceil(east / step) + 1)
+                 for row in range(math.floor(south / step), math.ceil(north / step) + 1)
+                 if inside(column * step, row * step, rings) and keep(column * step, row * step)]
+        if len(spots) >= count:
+            return spots
+        step *= 0.85
+    return None
+
+
+def spread_order(spots: list[tuple[float, float]], count: int) -> list[tuple[float, float]]:
+    """후보 중 count 곳: 첫 자리는 원점에 가장 가까운 곳, 그다음은 이미 고른 자리들과 가장 먼 곳(같으면 앞 후보)."""
+    first = min(range(len(spots)), key=lambda index: (spots[index][0] ** 2 + spots[index][1] ** 2, index))
+    nearest = [math.inf] * len(spots)
+    chosen: list[tuple[float, float]] = []
+    pick = first
+    for _ in range(count):
+        px, py = spots[pick]
+        chosen.append((px, py))
+        nearest = [min(gap, (x - px) ** 2 + (y - py) ** 2) for gap, (x, y) in zip(nearest, spots)]
+        pick = max(range(len(spots)), key=lambda index: (nearest[index], -index))
+    return chosen
+
+
+def spread_group(origin: tuple[float, float], count: int, rings: list[Ring] | None) -> tuple[list[list[float]], bool]:
+    """한 점에 겹친 가게 count 곳의 새 자리([경도, 위도] · 차례대로)와 건물 면 안에 놓였는가. rings: 그 점이 든 건물 면(경도 · 위도) 또는 None.
+    면이 있으면 모든 자리가 (반올림한 마지막 좌표로도) 그 면 안이다 — 넓이가 거의 없는 면만 해바라기 꼴로 돌린다."""
+    lon0, lat0 = origin
+    per_lon, per_lat = M_PER_DEG_LON * math.cos(math.radians(lat0)), M_PER_DEG_LAT
+    def place(x: float, y: float) -> list[float]:
+        return [round(lon0 + x / per_lon, 7), round(lat0 + y / per_lat, 7)]
+    spots = None
+    if rings:
+        local = [[((x - lon0) * per_lon, (y - lat0) * per_lat) for x, y in ring] for ring in rings]
+        spots = grid_inside(local, count, lambda x, y: inside(*place(x, y), rings))
+    placed = spread_order(spots, count) if spots else spiral(count)
+    return [place(x, y) for x, y in placed], spots is not None
+
+
+def spread(lines: Iterable[str], sink: IO[str], buildings: Callable[[], Iterable[dict[str, Any]]] | None) -> tuple[int, int, int]:
+    """GeoJSON 줄(가게) → 겹친 점의 가게를 펼쳐 sink 에. buildings: 건물 도형을 하나씩 내는 것을 돌려주는 함수(없으면 None — 작은 원).
+    (겹친 점 수, 건물 면 안에 펼친 점 수, 면이 없어 원에 펼친 점 수). 쓰는 차례는 점이 처음 나온 차례 · 점 안에선 shop_rank 차례.
+    157만 곳을 dict 로 들고 있지 않게 줄 글자로 묶고, 겹친 점의 줄만 다시 읽는다."""
+    groups: dict[tuple[float, float], list[str]] = {}
+    for line in lines:
+        if line.strip():
+            point = json.loads(line)["geometry"]["coordinates"]
+            groups.setdefault((point[0], point[1]), []).append(line.rstrip("\n"))
+    stacked = [point for point, members in groups.items() if len(members) > 1]
+    footprints = footprints_for(stacked, buildings()) if buildings and stacked else {}
+    in_building = 0
+    for point, members in groups.items():
+        if len(members) == 1:
+            sink.write(members[0] + "\n")
+            continue
+        features = sorted((json.loads(line) for line in members), key=lambda feature: shop_rank(feature["properties"]))
+        spots, kept = spread_group(point, len(features), footprints.get(point))
+        in_building += kept
+        for feature, spot in zip(features, spots):
+            feature["geometry"]["coordinates"] = spot
+            sink.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
+    return len(stacked), in_building, len(stacked) - in_building
+
+
+def building_shapes(ogr2ogr: str, zips: list[Path]) -> Callable[[], Iterator[dict[str, Any]]]:
+    """국토부 건물 시도 zip(조각 모두) → GeoJSON 도형을 하나씩(WGS84) 내는 함수. 뺄 건물(build_kr_buildings.EXCLUDE)은 건너뛴다."""
+    def shapes() -> Iterator[dict[str, Any]]:
+        for path in zips:
+            for shp in shps_in(path):
+                command = [ogr2ogr, "-f", "GeoJSONSeq", "/vsistdout/", f"/vsizip/{path.resolve()}/{shp}",
+                           "-oo", "ENCODING=CP949", "-t_srs", "EPSG:4326", "-lco", "COORDINATE_PRECISION=7",
+                           "-sql", f'SELECT A1 AS uid FROM "{Path(shp).stem}"']
+                with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as proc:
+                    assert proc.stdout is not None
+                    for line in proc.stdout:
+                        line = line.strip().lstrip("\x1e")   # GeoJSONSeq 는 줄 앞에 RS 를 붙일 수 있다
+                        if not line:
+                            continue
+                        feature = json.loads(line)
+                        if feature.get("geometry") and (feature.get("properties") or {}).get("uid") not in EXCLUDE:
+                            yield feature["geometry"]
+                if proc.returncode:
+                    raise SystemExit(f"{path.name}/{shp}: ogr2ogr 가 실패했어요(종료 코드 {proc.returncode})")
+                print(f"  건물 {path.name}/{shp} 읽음", file=sys.stderr, flush=True)
+    return shapes
+
+
+def since_of(path: Path) -> str:
+    """상가정보 zip 이름의 기준일(8자리) 다음 날 — 「…_20260930.zip」 → 2026-10-01. 없으면 멈춘다(--since 로 준다)."""
+    found = re.findall(r"(20\d{6})", path.name)
+    if not found:
+        raise SystemExit("상가정보 zip 이름에 기준일(YYYYMMDD)이 없어요 — --since YYYY-MM-DD 로 알려 주세요")
+    day = datetime.datetime.strptime(found[-1], "%Y%m%d").date() + datetime.timedelta(days=1)
+    return day.isoformat()
+
+
+def since_arg(text: str) -> str:
+    """--since 값 → ISO 날짜. 꼴은 YYYYMMDD 또는 YYYY-MM-DD 고정 자릿수만(strptime 은 「2026111」도 받아 버린다) —
+    인허가 날짜 칸과 글자로 견주므로 꼴을 맞춘다. 못 읽으면 멈춘다."""
+    value = text.strip()
+    for pattern, form in ((r"\d{8}", "%Y%m%d"), (r"\d{4}-\d{2}-\d{2}", "%Y-%m-%d")):
+        if re.fullmatch(pattern, value):
+            try:
+                return datetime.datetime.strptime(value, form).date().isoformat()
+            except ValueError:
+                break
+    raise SystemExit(f"--since 날짜를 못 읽어요: {text!r} — YYYY-MM-DD 로 주세요")
 
 
 def main() -> None:
@@ -112,12 +492,26 @@ def main() -> None:
     parser.add_argument("zip", type=Path, help="공공데이터포털에서 받은 전국 zip(시도별 CSV)")
     parser.add_argument("--out", type=Path, default=OUT, help=f"결과 파일(기본 {OUT.relative_to(ROOT)})")
     parser.add_argument("--regions", default=",".join(REGIONS), help=f"싣는 시도(쉼표 · 기본 {','.join(REGIONS)})")
+    parser.add_argument("--buildings", nargs="+", type=Path, default=[],
+                        help="겹친 가게를 펼칠 국토부 건물 시도 zip(AL_D010_<시도>_<기준일>.zip — 없으면 점 둘레 작은 원에 펼친다)")
+    parser.add_argument("--licenses", nargs="+", type=Path, default=[],
+                        help="행안부 LOCALDATA 업종별 인허가 전국 CSV(일반 · 휴게음식점 · 미용 · 약국 … file.localdata.go.kr — 기준일 뒤 폐업 빼기 · 새 가게 더하기)")
+    parser.add_argument("--since", default="", help="상가정보 기준일 다음 날(YYYY-MM-DD) — 이 날부터의 폐업 · 인허가만 반영. 없으면 zip 이름의 8자리 날짜 다음 날")
     args = parser.parse_args()
-    if not args.zip.is_file():
-        raise SystemExit(f"없는 파일: {args.zip}")
+    missing = [str(path) for path in [args.zip, *args.buildings, *args.licenses] if not path.is_file()]
+    if missing:
+        raise SystemExit("없는 파일: " + ", ".join(missing))
     regions = tuple(region.strip() for region in args.regions.split(",") if region.strip())
     members = csvs_in(args.zip, regions)
     tippecanoe, tile_join = tool("TIPPECANOE", "tippecanoe"), tool("TILE_JOIN", "tile-join")
+    buildings = building_shapes(tool("OGR2OGR", "ogr2ogr", GDAL_FALLBACK), args.buildings) if args.buildings else None
+    licenses: dict[str, list[License]] | None = None
+    gdaltransform = ""
+    if args.licenses:
+        since = since_arg(args.since) if args.since else since_of(args.zip)
+        gdaltransform = tool("GDALTRANSFORM", "gdaltransform", str(Path(GDAL_FALLBACK).with_name("gdaltransform")))
+        licenses = load_licenses(args.licenses, since)
+        print(f"인허가 {sum(len(records) for records in licenses.values()):,}건(영업 중 · {since} 뒤 폐업)", file=sys.stderr, flush=True)
     out: Path = args.out
     out.parent.mkdir(parents=True, exist_ok=True)
     work = out.with_name(out.name + ".work")
@@ -125,12 +519,24 @@ def main() -> None:
     work.mkdir()
     try:
         # 1) 시도 CSV 를 GeoJSON 줄로 한 파일에(타일을 두 번 짓는다)
-        features, total, seen = work / "shops.geojsonl", 0, set[tuple[object, ...]]()
-        with features.open("w", encoding="utf-8") as sink:
+        raw, features, total, seen = work / "raw.geojsonl", work / "shops.geojsonl", 0, set[tuple[object, ...]]()
+        kinds: dict[str, dict[str, int]] = {}
+        with raw.open("w", encoding="utf-8") as sink:
             for member in members:
-                count, skipped, dropped = feed(args.zip, member, sink, seen)
+                count, skipped, dropped, closed = feed(args.zip, member, sink, seen, licenses, kinds)
                 total += count
-                print(f"{Path(member).stem}: 가게 {count:,} · 겹쳐 건너뜀 {skipped:,} · 좌표 · 칸 없어 뺌 {dropped:,}", file=sys.stderr, flush=True)
+                print(f"{Path(member).stem}: 가게 {count:,} · 겹쳐 건너뜀 {skipped:,} · 좌표 · 칸 없어 뺌 {dropped:,} · 인허가 폐업이라 뺌 {closed:,}", file=sys.stderr, flush=True)
+            # 1-1) 기준일 뒤 새로 연 음식점 · 카페(인허가) — 자리는 건물 대표점이라 아래 펼치기가 나눈다
+            if licenses is not None:
+                fresh = new_licenses(licenses, regions)
+                added = write_unseen(licence_shops(fresh, to_wgs84(gdaltransform, fresh), kinds), sink, seen)
+                total += added
+                print(f"인허가 새 가게 {added:,}", file=sys.stderr, flush=True)
+        # 1-2) 한 점에 겹친 가게를 건물 면 안(없으면 작은 원)에 펼친다
+        with raw.open(encoding="utf-8") as lines, features.open("w", encoding="utf-8") as sink:
+            stacked, in_building, in_circle = spread(lines, sink, buildings)
+        raw.unlink()
+        print(f"겹친 점 {stacked:,}: 건물 면 안에 펼침 {in_building:,} · 작은 원 {in_circle:,}", file=sys.stderr, flush=True)
         common = [tippecanoe, "-l", LAYER, "-P", "--no-tile-stats", "--quiet", str(features)]
         # 2) z16: 가게를 하나도 버리지 않는다(크기 · 개수 한도 없음)
         run([*common, "-o", str(work / "z16.mbtiles"), "-Z", str(MAX_ZOOM), "-z", str(MAX_ZOOM), "-r1",
