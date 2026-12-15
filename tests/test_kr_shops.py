@@ -173,6 +173,48 @@ class LicenseTest(unittest.TestCase):
         assert point is not None
         self.assertLess(math.hypot((point[0] - 127.07932) * 88_000, (point[1] - 37.6164622) * 110_540), 5)   # 상가정보 점(건물 대표점)과 5 m 안
 
+    def test_exact_open_licence_is_matched_first(self) -> None:
+        # 같은 주소 기존 「미가」와 새 「미가약국」 — 상가정보 「미가」 한 줄은 정확히 같은 「미가」만 먹고 새 약국은 새 가게로 남는다
+        licenses = self.licenses([
+            ["영업/정상", "미가", "2001-01-01", "", "한식", "서울특별시 서초구 서초대로 286", "1", "1"],
+            ["영업/정상", "미가약국", "2026-11-20", "", "약국", "서울특별시 서초구 서초대로 286", "1", "1"],
+        ])
+        self.assertEqual(build.license_verdict(self.sbiz("미가", "서울특별시 서초구 서초대로 286"), licenses), (False, "seoul:한식"))
+        self.assertEqual([record.label for record in build.new_licenses(licenses, ("서울",))], ["미가약국"])
+
+    def test_kinds_count_each_shop_once(self) -> None:
+        # A 가게 한 곳이 세 줄 · B 가게 두 곳이 한 줄씩 — 업태 셈은 겹침 검사를 지난 줄만(A 1 · B 2 → 새 가게는 B 소분류)
+        head = [*HEADER, "도로명주소"]
+        def shop(name: str, kind: str, number: int) -> list[str]:
+            return ["MA", name, "", "I2", "음식", kind, "1", "127.0276", "37.4979", f"서울특별시 서초구 서초대로 {number}"]
+        text = io.StringIO()
+        writer = csv.writer(text)
+        writer.writerow(head)
+        writer.writerows([shop("에이", "I20101", 1)] * 3 + [shop("비하나", "I20102", 2), shop("비둘", "I20102", 3)])
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        with zipfile.ZipFile(folder / "sbiz.zip", "w") as archive:
+            archive.writestr("서울.csv", "\ufeff" + text.getvalue())
+        licenses = self.licenses([["영업/정상", name, "2001-01-01", "", "한식", f"서울특별시 서초구 서초대로 {number}", "1", "1"]
+                                  for name, number in (("에이", 1), ("비하나", 2), ("비둘", 3))])
+        kinds: dict[str, dict[str, int]] = {}
+        build.feed(folder / "sbiz.zip", "서울.csv", io.StringIO(), set(), licenses, kinds)
+        self.assertEqual(kinds, {"seoul:한식": {"I20101": 1, "I20102": 2}})
+
+    def test_new_licence_shop_written_once(self) -> None:
+        feature = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [127.0, 37.5]}, "properties": {"name": "새집", "cat": "I2", "kind": "I20101"}}
+        sink, seen = io.StringIO(), set()
+        self.assertEqual(build.write_unseen([feature, json.loads(json.dumps(feature))], sink, seen), 1)   # 같은 인허가 두 줄 → 한 곳
+        self.assertEqual(build.write_unseen([feature], sink, seen), 0)
+        self.assertEqual(len(sink.getvalue().splitlines()), 1)
+
+    def test_since_argument_is_checked_and_normalized(self) -> None:
+        self.assertEqual(build.since_arg("20261001"), "2026-10-01")
+        self.assertEqual(build.since_arg("2026-10-01"), "2026-10-01")
+        for broken in ("2026/10/01", "20261301", "어제"):
+            with self.assertRaises(SystemExit):
+                build.since_arg(broken)
+
     def test_since_from_zip_name(self) -> None:
         self.assertEqual(build.since_of(Path("소상공인시장진흥공단_상가(상권)정보_20260930.zip")), "2026-10-01")
         with self.assertRaises(SystemExit):
@@ -190,7 +232,8 @@ class SpreadTest(unittest.TestCase):
 
     def test_spread_inside_building_keeps_apart_and_first_at_point(self):
         rings = build.polygons_of(square(*self.ORIGIN, 15))[0]
-        spots = build.spread_group(self.ORIGIN, 12, rings)
+        spots, kept = build.spread_group(self.ORIGIN, 12, rings)
+        self.assertTrue(kept)
         self.assertEqual(len({tuple(spot) for spot in spots}), 12)
         self.assertEqual(spots[0], [self.ORIGIN[0], self.ORIGIN[1]])
         for spot in spots:
@@ -198,17 +241,26 @@ class SpreadTest(unittest.TestCase):
         local = [meters(self.ORIGIN, spot) for spot in spots[:4]]
         closest = min(math.dist(one, two) for index, one in enumerate(local) for two in local[index + 1:])
         self.assertGreater(closest, 10)   # 앞 넷은 30 m 건물 안에서 서로 멀리
-        self.assertEqual(spots, build.spread_group(self.ORIGIN, 12, rings))   # 매번 같다
+        self.assertEqual((spots, True), build.spread_group(self.ORIGIN, 12, rings))   # 매번 같다
 
     def test_spread_without_building_is_small_circle(self):
-        spots = build.spread_group(self.ORIGIN, 9, None)
+        spots, kept = build.spread_group(self.ORIGIN, 9, None)
+        self.assertFalse(kept)
         self.assertEqual(spots[0], [self.ORIGIN[0], self.ORIGIN[1]])
         self.assertEqual(len({tuple(spot) for spot in spots}), 9)
         self.assertLess(max(math.hypot(*meters(self.ORIGIN, spot)) for spot in spots), build.SPIRAL_STEP_M * 3 + .1)
 
-    def test_too_small_building_falls_back_to_circle(self):
+    def test_small_building_keeps_every_shop_inside(self):
+        # 한 변 1 m 건물에 40곳 — 격자를 다 들어갈 때까지 좁혀 모두 면 안(반올림한 마지막 좌표로도) · 서로 다른 자리
         rings = build.polygons_of(square(*self.ORIGIN, .5))[0]
-        self.assertEqual(build.spread_group(self.ORIGIN, 40, rings), build.spread_group(self.ORIGIN, 40, None))
+        spots, kept = build.spread_group(self.ORIGIN, 40, rings)
+        self.assertTrue(kept)
+        self.assertEqual(len(spots), 40)
+        self.assertEqual(len({tuple(spot) for spot in spots}), 40)
+        for spot in spots:
+            self.assertTrue(build.inside(spot[0], spot[1], rings), spot)
+        flat = build.polygons_of({"type": "Polygon", "coordinates": [[[127.0, 37.5], [127.001, 37.5], [127.0, 37.5], [127.0, 37.5]]]})[0]
+        self.assertFalse(build.spread_group((127.0, 37.5), 5, flat)[1])   # 넓이 없는 면만 원으로
 
     def test_footprint_is_smallest_building_around_point(self):
         other = (127.1, 37.5)
