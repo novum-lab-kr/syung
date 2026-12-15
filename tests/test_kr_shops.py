@@ -1,4 +1,4 @@
-"""가게 타일: 자료 만들기(pipeline/build_kr_shops.py — CSV 한 줄 → 칸 · 겹침 · 시도 고르기)와 /api/shops 주소(routes/http).
+"""가게 타일: 자료 만들기(pipeline/build_kr_shops.py — CSV 한 줄 → 칸 · 겹침 · 시도 고르기 · 한 점에 겹친 가게 펼치기)와 /api/shops 주소(routes/http).
 
 tippecanoe 는 부르지 않는다. 칸 name · branch · cat · kind · floor 는 웹 가게 층이 읽는 계약이다.
 """
@@ -7,6 +7,7 @@ import gzip
 import http.client
 import io
 import json
+import math
 import shutil
 import sys
 import tempfile
@@ -71,10 +72,172 @@ class ZipTest(unittest.TestCase):
     def test_same_shop_twice_is_written_once(self):
         sink, seen = io.StringIO(), set()
         counts = build.feed(self.zip, "소상공인시장진흥공단_상가(상권)정보_서울_202609.csv", sink, seen)
-        self.assertEqual(counts, (2, 1, 1))   # 쓴 것 · 겹침 · 뺀 것
+        self.assertEqual(counts, (2, 1, 1, 0))   # 쓴 것 · 겹침 · 뺀 것 · 인허가 폐업(인허가 없음)
         features = [json.loads(line) for line in sink.getvalue().splitlines()]
         self.assertEqual([feature["properties"].get("branch") for feature in features], [None, "2호점"])
         self.assertEqual(features[0]["geometry"], {"type": "Point", "coordinates": [127.0276, 37.4979]})
+
+
+def square(lon, lat, half_m):
+    """(lon, lat) 가운데 한 변 2·half_m 미터 정사각형 건물 도형(GeoJSON Polygon)."""
+    dlon = half_m / (build.M_PER_DEG_LON * math.cos(math.radians(lat)))
+    dlat = half_m / build.M_PER_DEG_LAT
+    ring = [[lon - dlon, lat - dlat], [lon + dlon, lat - dlat], [lon + dlon, lat + dlat], [lon - dlon, lat + dlat], [lon - dlon, lat - dlat]]
+    return {"type": "Polygon", "coordinates": [ring]}
+
+
+def meters(origin, point):
+    return ((point[0] - origin[0]) * build.M_PER_DEG_LON * math.cos(math.radians(origin[1])), (point[1] - origin[1]) * build.M_PER_DEG_LAT)
+
+
+class LicenseTest(unittest.TestCase):
+    """인허가로 최신화 — 같은 가게 맞추기(이름 · 도로명주소) · 기준일 뒤 폐업 빼기 · 새 가게 더하기 · 업태 → 소분류는 맞춘 쌍에서."""
+
+    HEAD = ["영업상태명", "사업장명", "인허가일자", "폐업일자", "업태구분명", "도로명주소", "좌표정보(X)", "좌표정보(Y) "]
+
+    def write(self, stem: str, head: list[str], rows: list[list[str]]) -> Path:
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        path = folder / f"{stem}.csv"
+        with path.open("w", encoding="cp949", newline="") as file:
+            writer = csv.writer(file)
+            writer.writerow(head)
+            writer.writerows(rows)
+        return path
+
+    def licenses(self, rows: list[list[str]], since: str = "2026-10-01") -> dict[str, list[build.License]]:
+        return build.load_licenses([self.write("seoul", self.HEAD, rows)], since)
+
+    def sbiz(self, name: str, address: str, branch: str = "") -> dict[str, str]:
+        return {"상호명": name, "지점명": branch, "도로명주소": address}
+
+    def test_normalize(self) -> None:
+        self.assertEqual(build.norm_address("서울특별시 노원구 공릉로 65, 1층 (공릉동)"), "서울 노원구 공릉로 65")
+        self.assertEqual(build.norm_address("서울 노원구 공릉로 65"), "서울 노원구 공릉로 65")
+        self.assertEqual(build.norm_address("충청남도 천안시 동남구 만남로 1"), "충남 천안시 동남구 만남로 1")
+        self.assertEqual(build.norm_address("강원특별자치도 춘천시 중앙로 1"), build.norm_address("강원도 춘천시 중앙로 1"))
+        self.assertEqual(build.norm_name("(주)본 가마 순대국"), build.norm_name("본가마순대국"))
+        self.assertTrue(build.same_name(build.norm_name("코블러앤컴퍼니 연희"), build.norm_name("코블러앤컴퍼니")))
+        self.assertFalse(build.same_name("김", "김밥천국"))
+
+    def test_closed_after_since_is_removed_only_without_open_licence(self) -> None:
+        licenses = self.licenses([
+            ["폐업", "미가", "2010-01-01", "2026-11-02", "한식", "서울특별시 서초구 서초대로 286", "1", "1"],
+            ["폐업", "옛집", "2010-01-01", "2020-01-01", "한식", "서울특별시 서초구 서초대로 290", "1", "1"],
+            ["폐업", "새단장", "2010-01-01", "2026-11-02", "한식", "서울특별시 서초구 서초대로 300", "1", "1"],
+            ["영업/정상", "새단장", "2026-11-03", "", "한식", "서울특별시 서초구 서초대로 300", "1", "1"],
+        ])
+        self.assertEqual(build.license_verdict(self.sbiz("미가", "서울특별시 서초구 서초대로 286"), licenses), (True, ""))
+        self.assertEqual(build.license_verdict(self.sbiz("옛집", "서울특별시 서초구 서초대로 290"), licenses), (False, ""))   # 기준일 전 폐업은 버려 둠
+        self.assertEqual(build.license_verdict(self.sbiz("새단장", "서울특별시 서초구 서초대로 300"), licenses), (False, "seoul:한식"))
+        self.assertEqual(build.license_verdict(self.sbiz("다른집", "서울특별시 서초구 서초대로 286"), licenses), (False, ""))
+        self.assertEqual(build.license_verdict(self.sbiz("미가공인중개사사무소", "서울특별시 서초구 서초대로 286"), licenses), (False, ""))   # 품기만 하면 빼지 않는다
+        self.assertEqual(build.license_verdict(self.sbiz("미 가", "서울특별시 서초구 서초대로 286", "(주)"), licenses), (True, ""))
+
+    def test_new_shop_after_since_unmatched_with_measured_kind(self) -> None:
+        licenses = self.licenses([
+            ["영업/정상", "태능설렁탕", "2001-01-01", "", "한식", "서울특별시 노원구 공릉로 65", "206934.01", "457125.95"],
+            ["영업/정상", "새로연집", "2026-11-20", "", "한식", "서울특별시 노원구 공릉로 65", "206934.01", "457125.95"],
+            ["영업/정상", "이미있는집", "2026-11-20", "", "한식", "서울특별시 노원구 공릉로 67", "206940", "457130"],
+            ["영업/정상", "좌표없음", "2026-11-20", "", "한식", "서울특별시 노원구 공릉로 69", "", ""],
+            ["영업/정상", "모르는업태", "2026-11-21", "", "푸드트럭", "서울특별시 노원구 공릉로 71", "206950", "457140"],
+        ])
+        kinds = {"seoul:한식": {"I20102": 3, "I20101": 5}, "seoul:일식": {"I20301": 9}}
+        build.license_verdict(self.sbiz("이미있는집", "서울 노원구 공릉로 67"), licenses)
+        fresh = build.new_licenses(licenses, ("서울",))
+        self.assertEqual([record.label for record in fresh], ["새로연집", "모르는업태"])
+        self.assertEqual(build.new_licenses(licenses, ("경기",)), [])   # 고른 시도 밖은 더하지 않는다
+        shops = list(build.licence_shops(fresh, [[127.0793253, 37.6164462], [127.0794, 37.6165]], kinds))
+        self.assertEqual(shops[0]["properties"], {"name": "새로연집", "cat": "I2", "kind": "I20101"})
+        self.assertEqual(shops[1]["properties"]["kind"], "I20301")   # 처음 보는 업태 → 전체에서 가장 많이 맞은 소분류
+        self.assertEqual(list(build.licence_shops(fresh, [None, None], kinds)), [])
+
+    def test_kind_key_keeps_trades_apart_and_uses_first_department(self) -> None:
+        # 업종(파일 이름)이 다르면 같은 업태 이름(「기타」)도 따로 센다 · 업태 칸이 없는 약국도 묶인다 · 의원은 첫 진료과목까지
+        food = self.write("식당", self.HEAD, [["영업/정상", "한끼", "2001-01-01", "", "기타", "서울특별시 노원구 공릉로 1", "1", "1"]])
+        hair = self.write("미용업", self.HEAD, [["영업/정상", "머리방", "2001-01-01", "", "기타", "서울특별시 노원구 공릉로 3", "1", "1"]])
+        pharmacy = self.write("약국", ["영업상태명", "사업장명", "인허가일자", "폐업일자", "도로명주소", "좌표정보(X)", "좌표정보(Y)"],
+                              [["영업/정상", "온누리약국", "2001-01-01", "", "서울특별시 노원구 공릉로 5", "1", "1"]])
+        clinic = self.write("의원", ["영업상태명", "사업장명", "인허가일자", "폐업일자", "업태구분명", "진료과목내용명", "도로명주소", "좌표정보(X)", "좌표정보(Y)"],
+                            [["영업/정상", "밝은안과", "2001-01-01", "", "의원", "안과, 내과", "서울특별시 노원구 공릉로 7", "1", "1"]])
+        licenses = build.load_licenses([food, hair, pharmacy, clinic], "2026-10-01")
+        verdicts = [build.license_verdict(self.sbiz(name, f"서울 노원구 공릉로 {number}"), licenses)[1]
+                    for name, number in (("한끼", 1), ("머리방", 3), ("온누리약국", 5), ("밝은안과", 7))]
+        self.assertEqual(verdicts, ["식당:기타", "미용업:기타", "약국:", "의원:의원/안과"])
+
+    @unittest.skipUnless(shutil.which("gdaltransform") or Path("/Applications/Postgres.app/Contents/Versions/latest/bin/gdaltransform").exists(), "gdaltransform 없음")
+    def test_epsg5174_matches_sbiz_point(self) -> None:
+        tool = shutil.which("gdaltransform") or "/Applications/Postgres.app/Contents/Versions/latest/bin/gdaltransform"
+        licenses = self.licenses([["영업/정상", "새로연집", "2026-11-20", "", "한식", "서울특별시 노원구 공릉로 65", "206934.01", "457125.95"]])
+        point = build.to_wgs84(tool, build.new_licenses(licenses, ("서울",)))[0]
+        assert point is not None
+        self.assertLess(math.hypot((point[0] - 127.07932) * 88_000, (point[1] - 37.6164622) * 110_540), 5)   # 상가정보 점(건물 대표점)과 5 m 안
+
+    def test_since_from_zip_name(self) -> None:
+        self.assertEqual(build.since_of(Path("소상공인시장진흥공단_상가(상권)정보_20260930.zip")), "2026-10-01")
+        with self.assertRaises(SystemExit):
+            build.since_of(Path("sbiz.zip"))
+
+
+class SpreadTest(unittest.TestCase):
+    ORIGIN = (127.07932, 37.6164622)
+
+    def test_rank_puts_ground_food_and_retail_first(self):
+        shops = [{"name": "사무소", "cat": "M1", "kind": "M11101"}, {"name": "2층식당", "cat": "I2", "kind": "I20102", "floor": "2"},
+                 {"name": "병원", "cat": "Q1", "kind": "Q10201", "floor": "1"}, {"name": "설렁탕", "cat": "I2", "kind": "I20102"},
+                 {"name": "가게", "cat": "G2", "kind": "G20405", "floor": "1"}]
+        self.assertEqual([shop["name"] for shop in sorted(shops, key=build.shop_rank)], ["가게", "설렁탕", "병원", "사무소", "2층식당"])
+
+    def test_spread_inside_building_keeps_apart_and_first_at_point(self):
+        rings = build.polygons_of(square(*self.ORIGIN, 15))[0]
+        spots = build.spread_group(self.ORIGIN, 12, rings)
+        self.assertEqual(len({tuple(spot) for spot in spots}), 12)
+        self.assertEqual(spots[0], [self.ORIGIN[0], self.ORIGIN[1]])
+        for spot in spots:
+            self.assertTrue(build.inside(spot[0], spot[1], rings), spot)
+        local = [meters(self.ORIGIN, spot) for spot in spots[:4]]
+        closest = min(math.dist(one, two) for index, one in enumerate(local) for two in local[index + 1:])
+        self.assertGreater(closest, 10)   # 앞 넷은 30 m 건물 안에서 서로 멀리
+        self.assertEqual(spots, build.spread_group(self.ORIGIN, 12, rings))   # 매번 같다
+
+    def test_spread_without_building_is_small_circle(self):
+        spots = build.spread_group(self.ORIGIN, 9, None)
+        self.assertEqual(spots[0], [self.ORIGIN[0], self.ORIGIN[1]])
+        self.assertEqual(len({tuple(spot) for spot in spots}), 9)
+        self.assertLess(max(math.hypot(*meters(self.ORIGIN, spot)) for spot in spots), build.SPIRAL_STEP_M * 3 + .1)
+
+    def test_too_small_building_falls_back_to_circle(self):
+        rings = build.polygons_of(square(*self.ORIGIN, .5))[0]
+        self.assertEqual(build.spread_group(self.ORIGIN, 40, rings), build.spread_group(self.ORIGIN, 40, None))
+
+    def test_footprint_is_smallest_building_around_point(self):
+        other = (127.1, 37.5)
+        found = build.footprints_for([self.ORIGIN, other], [square(*self.ORIGIN, 200), square(*self.ORIGIN, 10), square(127.2, 37.5, 10)])
+        self.assertEqual(list(found), [self.ORIGIN])
+        self.assertAlmostEqual(meters(self.ORIGIN, found[self.ORIGIN][0][1])[0], 10, places=3)
+
+    def test_spread_lines_moves_only_stacked_shops(self):
+        def line(name, lon, lat, **props):
+            feature = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": {"name": name, "cat": "I2", "kind": "I20102", **props}}
+            return json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+        lines = [line("혼자", 127.1, 37.5), line("사무", *self.ORIGIN, cat="M1"), line("태능설렁탕", *self.ORIGIN), line("2층", *self.ORIGIN, floor="2")]
+
+        def run(buildings):
+            sink = io.StringIO()
+            counts = build.spread(lines, sink, buildings)
+            return counts, [json.loads(text) for text in sink.getvalue().splitlines()]
+
+        counts, features = run(lambda: iter([square(*self.ORIGIN, 15)]))
+        self.assertEqual(counts, (1, 1, 0))
+        self.assertEqual([feature["properties"]["name"] for feature in features], ["혼자", "태능설렁탕", "사무", "2층"])
+        self.assertEqual(features[0]["geometry"]["coordinates"], [127.1, 37.5])
+        self.assertEqual(features[1]["geometry"]["coordinates"], list(self.ORIGIN))
+        self.assertEqual(len({tuple(feature["geometry"]["coordinates"]) for feature in features}), 4)
+        self.assertEqual(run(lambda: iter([square(*self.ORIGIN, 15)]))[1], features)   # 같은 입력 → 같은 결과
+        counts, circle = run(None)
+        self.assertEqual(counts, (1, 0, 1))
+        self.assertEqual([feature["properties"]["name"] for feature in circle], ["혼자", "태능설렁탕", "사무", "2층"])
 
 
 class FakeTiles:
