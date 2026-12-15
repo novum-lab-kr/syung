@@ -184,25 +184,35 @@ def load_licenses(paths: list[Path], since: str) -> dict[str, list[License]]:
 
 
 def license_verdict(row: dict[str, str], licenses: dict[str, list[License]]) -> tuple[bool, str]:
-    """상가정보 한 줄 ↔ 같은 주소 · 같은 이름 인허가. (뺄까, 영업 중 맞은 인허가의 업태 · 없으면 "").
-    맞음(same_name — 한쪽이 다른 쪽을 품어도)은 새 가게 중복 막기와 업태 셈에 쓴다. 이름이 정확히 같은 영업 인허가가 있으면 그것만 맞춘다
-    (품기만 하는 다른 인허가는 새 가게 판정에 남긴다). 빼기는 더 엄하게: 영업 중 인허가와는 하나도 안 맞고,
-    이름이 정확히 같은 기준일 뒤 폐업 인허가가 있을 때만(같은 주소 폐업 식당 「부자」가 「부자공인중개사사무소」를 빼지 않게)."""
+    """상가정보 한 줄 ↔ 같은 주소 인허가. (뺄까, 영업 중 맞은 인허가의 업태 · 없으면 "").
+    맞춘 인허가(matched)는 새 가게에서 빠지고 업태 셈에 쓰인다. 차례(입력 줄 차례에 기대지 않게):
+      1) 상호+지점과 정확히 같은 영업 인허가 → 2) 상호만과 정확히 같은 영업 인허가 — 그것만 맞춘다
+         (같은 주소 「미가본점」 · 새 「미가」가 있어도 「미가/본점」 줄은 「미가본점」만 먹는다)
+      3) 정확히 같은 영업은 없고 정확히 같은 기준일 뒤 폐업이 있으면 뺀다 — 품기만 하는 영업 인허가(새 「미가약국」)는 새 가게로 남긴다
+      4) 그 밖에 한쪽이 다른 쪽을 품는(same_name) 인허가를 맞춘다 — 영업 중이 있으면 그 업태, 빼지는 않는다
+         (같은 주소 폐업 식당 「부자」가 「부자공인중개사사무소」를 빼지 않게)."""
     found = licenses.get(norm_address(row.get(ADDRESS_COLUMN) or ""))
     if not found:
         return False, ""
-    names = {norm_name((row.get(COLUMNS["name"]) or "") + (row.get(COLUMNS["branch"]) or "")), norm_name(row.get(COLUMNS["name"]) or "")}
-    hits = [record for record in found if any(same_name(name, record.name) for name in names if name)]
-    # 이름이 정확히 같은 영업 인허가가 있으면 그것만 맞춘다 — 같은 주소 기존 「미가」 줄이 새 「미가약국」 인허가까지 먹지 않게
-    exact = [record for record in hits if record.open and record.name in names]
-    if exact:
-        hits = exact
+    base = norm_name(row.get(COLUMNS["name"]) or "")
+    full = norm_name((row.get(COLUMNS["name"]) or "") + (row.get(COLUMNS["branch"]) or ""))
+    names = [name for name in dict.fromkeys((full, base)) if name]
+    for name in names:
+        exact = [record for record in found if record.open and record.name == name]
+        if exact:
+            for record in exact:
+                record.matched = True
+            return False, exact[0].kind
+    closed = [record for record in found if record.recent_close and record.name in names]
+    if closed:
+        for record in closed:
+            record.matched = True
+        return True, ""
+    hits = [record for record in found if any(same_name(name, record.name) for name in names)]
     for record in hits:
         record.matched = True
     opened = [record for record in hits if record.open]
-    if opened:
-        return False, opened[0].kind
-    return any(record.recent_close and record.name in names for record in hits), ""
+    return False, opened[0].kind if opened else ""
 
 
 def new_licenses(licenses: dict[str, list[License]], regions: tuple[str, ...]) -> list[License]:
@@ -465,12 +475,15 @@ def since_of(path: Path) -> str:
 
 
 def since_arg(text: str) -> str:
-    """--since 값 → ISO 날짜(YYYY-MM-DD · YYYYMMDD 둘 다 받는다). 인허가 날짜 칸과 글자로 견주므로 꼴을 맞춘다 — 못 읽으면 멈춘다."""
-    for form in ("%Y-%m-%d", "%Y%m%d"):
-        try:
-            return datetime.datetime.strptime(text.strip(), form).date().isoformat()
-        except ValueError:
-            continue
+    """--since 값 → ISO 날짜. 꼴은 YYYYMMDD 또는 YYYY-MM-DD 고정 자릿수만(strptime 은 「2026111」도 받아 버린다) —
+    인허가 날짜 칸과 글자로 견주므로 꼴을 맞춘다. 못 읽으면 멈춘다."""
+    value = text.strip()
+    for pattern, form in ((r"\d{8}", "%Y%m%d"), (r"\d{4}-\d{2}-\d{2}", "%Y-%m-%d")):
+        if re.fullmatch(pattern, value):
+            try:
+                return datetime.datetime.strptime(value, form).date().isoformat()
+            except ValueError:
+                break
     raise SystemExit(f"--since 날짜를 못 읽어요: {text!r} — YYYY-MM-DD 로 주세요")
 
 

@@ -182,6 +182,24 @@ class LicenseTest(unittest.TestCase):
         self.assertEqual(build.license_verdict(self.sbiz("미가", "서울특별시 서초구 서초대로 286"), licenses), (False, "seoul:한식"))
         self.assertEqual([record.label for record in build.new_licenses(licenses, ("서울",))], ["미가약국"])
 
+    def test_branch_exact_match_first_in_any_order(self) -> None:
+        # 「미가/본점」 줄 · 같은 주소 기존 「미가본점」과 새 「미가」 — 차례를 바꿔도 상호+지점이 먼저라 새 「미가」가 남는다
+        rows = [["영업/정상", "미가본점", "2001-01-01", "", "한식", "서울특별시 서초구 서초대로 286", "1", "1"],
+                ["영업/정상", "미가", "2026-11-20", "", "카페", "서울특별시 서초구 서초대로 286", "1", "1"]]
+        for order in (rows, rows[::-1]):
+            licenses = self.licenses(order)
+            self.assertEqual(build.license_verdict(self.sbiz("미가", "서울특별시 서초구 서초대로 286", "본점"), licenses), (False, "seoul:한식"))
+            self.assertEqual([record.label for record in build.new_licenses(licenses, ("서울",))], ["미가"])
+
+    def test_exact_recent_close_wins_over_partial_open(self) -> None:
+        # 기존 「미가」 폐업 · 새 「미가약국」 영업 — 「미가」 줄은 빠지고 약국은 새 가게로 남는다
+        licenses = self.licenses([
+            ["폐업", "미가", "2001-01-01", "2026-11-02", "한식", "서울특별시 서초구 서초대로 286", "1", "1"],
+            ["영업/정상", "미가약국", "2026-11-20", "", "약국", "서울특별시 서초구 서초대로 286", "1", "1"],
+        ])
+        self.assertEqual(build.license_verdict(self.sbiz("미가", "서울특별시 서초구 서초대로 286"), licenses), (True, ""))
+        self.assertEqual([record.label for record in build.new_licenses(licenses, ("서울",))], ["미가약국"])
+
     def test_kinds_count_each_shop_once(self) -> None:
         # A 가게 한 곳이 세 줄 · B 가게 두 곳이 한 줄씩 — 업태 셈은 겹침 검사를 지난 줄만(A 1 · B 2 → 새 가게는 B 소분류)
         head = [*HEADER, "도로명주소"]
@@ -211,7 +229,7 @@ class LicenseTest(unittest.TestCase):
     def test_since_argument_is_checked_and_normalized(self) -> None:
         self.assertEqual(build.since_arg("20261001"), "2026-10-01")
         self.assertEqual(build.since_arg("2026-10-01"), "2026-10-01")
-        for broken in ("2026/10/01", "20261301", "어제"):
+        for broken in ("2026/10/01", "20261301", "어제", "2026111", "2026-1-11", "202611011"):   # 7자리 · 한 자리 달 · 9자리도 멈춘다
             with self.assertRaises(SystemExit):
                 build.since_arg(broken)
 
