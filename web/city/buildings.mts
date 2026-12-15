@@ -73,6 +73,29 @@ interface TileEntry {
   gpu:Map<WebGL2RenderingContext, GpuTile>; readyAt:number; used:number; prio:number; bytes?:number; t0?:number;
 }
 type BuildWorker = Worker & { busy:TileEntry | null };
+
+// 휴대폰 메모리 안전망(2026-12-15): 화면 안 타일만으로 maxBytes 를 넘으면 화면 중심에서 먼 타일(prio 큰 것)부터 버린다.
+// 가장 가까운 한 장은 남긴다(화면이 통째로 비지 않게). 다 지은 타일만 — 짓는 중인 것은 크기를 모른다. 버릴 것을 돌려준다
+interface BudgetTile { bytes?:number; prio:number; state:string }
+export function farFirstDrops<T extends BudgetTile>(inView:readonly T[], maxBytes:number):T[] {
+  let bytes = 0; for (const e of inView) bytes += e.bytes || 0;
+  if (bytes <= maxBytes) return [];
+  const ready = inView.filter(e => e.state === 'ready').sort((a, b) => b.prio - a.prio), drops:T[] = [];
+  for (const e of ready.slice(0, -1)) { if (bytes <= maxBytes) break; drops.push(e); bytes -= e.bytes || 0 }
+  return drops;
+}
+// 버린 타일(over: 열쇠 → 버릴 때 크기)을 다시 짓는 때: 화면 안 타일이 다 지어져 크기를 알고(inViewBytes — 모르면 null),
+// 가까운 것부터 그 크기를 더해도 maxBytes 안일 때만. 같은 자료는 같은 크기로 지어지니 다시 지어도 곧바로 다시 버려지지 않는다. 다시 지을 열쇠를 돌려준다
+export function readmitHeld(held:readonly { key:string; prio:number }[], over:ReadonlyMap<string, number>, inViewBytes:number | null, maxBytes:number):string[] {
+  if (inViewBytes == null) return [];
+  let used = inViewBytes; const keys:string[] = [];
+  for (const h of [...held].sort((a, b) => a.prio - b.prio)) {
+    const size = over.get(h.key) ?? 0;
+    if (used + size > maxBytes) break;
+    used += size; keys.push(h.key);
+  }
+  return keys;
+}
 type WorkerReply = { type:'done'; key:string; mesh:Built } | { type:'fail'; key:string; error:string };   // (worker.mts 가 보낸다)
 // 심시티 x-ray 대상(본체가 매 프레임): 메르카토르 선분 · 밑 · 위 높이 · 반폭, m = 1 m
 interface XrayTarget { id:string | number; ax:number; ay:number; bx:number; by:number; z0:number; z1:number; w:number; m:number }
@@ -725,7 +748,8 @@ export class CityBuildings {
   declare on:boolean; declare tone:string; declare theme:Theme; declare maxHeight:number; declare night:{ lights?:boolean } | undefined; declare lowRise:LowRise | null;
   declare tiles:Map<string, TileEntry>; declare visible:TileEntry[]; declare ctx:Map<WebGL2RenderingContext, GlCtx>; declare frame:number; declare now:number;
   declare timer:ReturnType<typeof setTimeout> | 0; declare growing:boolean;
-  declare maxTiles:number; declare maxBytes:number; declare palette:Palette | null; declare stats:Stats;
+  declare maxTiles:number; declare maxBytes:number; declare over:Map<string, number>;   // over: 화면 안인데 한도 때문에 버린 타일 → 그때 크기(farFirstDrops)
+  declare palette:Palette | null; declare stats:Stats;
   declare useWorker:boolean; declare workers:BuildWorker[] | null;
   declare basePack:MeshPack; declare heritage:boolean; declare passageLift:boolean;   // basePack: 모드가 준 팩(기념물 자리 비우기를 덧붙이기 전)
   declare debug:number; declare lodHi:number; declare cull:'cw' | 'ccw' | 'none'; declare noCull:boolean; declare skipDraw:boolean;
@@ -739,7 +763,7 @@ export class CityBuildings {
     this.opts = opts; this.phone = !!opts.phone; this.basePack = (opts.stylePack || SEOUL_CITY_STYLE) as MeshPack; this.heritage = false; this.passageLift = false; this.P = resolvePack(this.basePack);
     this.on = false; this.tone = 'simcity'; this.theme = 'light'; this.maxHeight = Infinity; this.lowRise = null;
     this.tiles = new Map(); this.visible = []; this.ctx = new Map(); this.frame = 0; this.now = 0; this.timer = 0; this.growing = false;
-    this.maxTiles = this.phone ? 18 : 40; this.maxBytes = this.phone ? 56e6 : Infinity; this.palette = null; this.stats = { built: 0, buildMs: 0, verts: 0 };
+    this.maxTiles = this.phone ? 18 : 40; this.maxBytes = this.phone ? 56e6 : Infinity; this.over = new Map(); this.palette = null; this.stats = { built: 0, buildMs: 0, verts: 0 };
     this.useWorker = opts.worker !== false && typeof Worker !== 'undefined' && !opts.classify; this.workers = null;   // builds run in web/city/worker.mts (a classify function cannot cross into one: main thread then)
     this.debug = 0; this.lodHi = LOD_HI; this.cull = 'cw'; this.noCull = false; this.skipDraw = false;   // dev knobs: kind colours, culling, LOD, draw calls off (JS cost alone)
     this.M64 = new Float64Array(16); this.M32 = new Float32Array(16);
@@ -750,7 +774,7 @@ export class CityBuildings {
   // on/off, tone 'simcity' | 'coaster'(팩의 modes 항목), 'light' | 'dark', maxHeight (m; the coaster's towers are rides, not buildings)
   set(o:SetOptions) {
     // 문화유산 모델을 넣는 모드(heritage — 모드 설정 city.heritage)에서는 모드가 준 팩(basePack)에 기념물 자리 비우기를 덧붙여 쓴다(monuments.mts 머리)
-    // 길이 밑으로 지나는 건물 띄우기(passageLift — 모드 설정 city.realRoads: 실폭도로가 그 길을 그리는 모드만)도 팩에 덧붙여 바뀌면 다시 짓는다
+    // 길이 밑으로 지나는 건물 띄우기(passageLift — 실폭도로가 그 길을 그린다 · 2026-12-15 부터 모든 도시 모드)도 팩에 덧붙여 바뀌면 다시 짓는다
     if (o.pack || o.heritage != null || o.passageLift != null) { if (o.pack) this.basePack = o.pack; if (o.heritage != null) this.heritage = o.heritage; if (o.passageLift != null) this.passageLift = o.passageLift;
       const kept = this.heritage ? withMonumentHides(this.basePack) : this.basePack, want = this.passageLift ? withPassageLift(kept) : kept; if (want !== this.P.pack) this.setPack(want) }
     if (o.on != null) this.on = o.on; if (o.tone) this.tone = o.tone; if (o.theme) this.theme = o.theme; if (o.maxHeight != null) this.maxHeight = o.maxHeight; if (o.night) this.night = o.night; if (o.lowRise !== undefined) this.lowRise = o.lowRise && o.lowRise.maxHeightM > 0 ? o.lowRise : null;   // night: {lights} 밤 불빛 켬(팩 night.lights)
@@ -760,7 +784,7 @@ export class CityBuildings {
   setPack(pack:MeshPack) {
     this.P = resolvePack(pack); this.palette = null;
     for (const e of this.tiles.values()) for (const gl of this.ctx.keys()) this.free(gl, e);
-    this.tiles.clear(); this.visible = [];
+    this.tiles.clear(); this.visible = []; this.over.clear();
     for (const w of this.workers || []) w.postMessage({ type: 'pack', pack, through: this.through });
   }
   shown() { return this.on && this.canShow() }
@@ -813,12 +837,14 @@ export class CityBuildings {
     const maxz = map.getSource('ofm')?.maxzoom ?? 14, seen = new Set(), c = map.getCenter(), cm = [c.lng / 360 + .5, .5 - Math.log(Math.tan(Math.PI / 4 + c.lat * RAD / 2)) / (2 * Math.PI)];
     const far = this.phone ? this.farLimit(map.getZoom())[1] / (EARTH * Math.cos(c.lat * RAD)) : Infinity;   // phones: tiles wholly beyond the far fade are not built
     let ids; try { ids = tm.getRenderableIds() } catch { return }
-    let queued = false;
+    let queued = false; const held:{ key:string; prio:number }[] = [];
     for (const id of ids) {
       const tile = tm.getTileByID(id); if (!tile) continue; const cz = tile.tileID.canonical;
       if (cz.z !== maxz) continue;
       const key = cz.z + '/' + cz.x + '/' + cz.y; if (seen.has(key)) continue; seen.add(key);
       let e = this.tiles.get(key);
+      const n = 2 ** cz.z, prio = Math.hypot((cz.x + .5) / n - cm[0]!, (cz.y + .5) / n - cm[1]!);
+      if (!e && this.over.has(key)) { held.push({ key, prio }); continue }   // 한도로 버린 타일: 자리가 나야 다시 짓는다(아래 readmitHeld)
       if (!e) {
         const btile = bldByKey.get(key);
         if (!tile.latestFeatureIndex?.rawTileData || !btile?.latestFeatureIndex?.rawTileData) continue;   // no data yet (or an empty tile) — 건물 타일도 와야 짓는다
@@ -827,7 +853,7 @@ export class CityBuildings {
         this.tiles.set(key, e); queued = true;
       }
       e.used = this.frame;
-      const n = 2 ** cz.z; e.prio = Math.hypot((cz.x + .5) / n - cm[0]!, (cz.y + .5) / n - cm[1]!);
+      e.prio = prio;
       if (e.state === 'ready') this.visible.push(e); else queued = true;
     }
     if (queued) this.schedule();
@@ -840,6 +866,18 @@ export class CityBuildings {
         if (this.tiles.size <= this.maxTiles && bytes <= this.maxBytes) break;
         for (const gl of this.ctx.keys()) this.free(gl, e); this.tiles.delete(e.key); bytes -= e.bytes || 0;
       }
+    }
+    // 화면 안 타일만으로도 넘으면(레트로 먹골 휴대폰 화면 안 47.6 MB — 2026-12-15) 위의 흐름은 지울 것이 없다: 중심에서 먼 타일부터 버리고 기억한다
+    for (const k of this.over.keys()) if (!seen.has(k)) this.over.delete(k);   // 화면을 벗어난 것은 잊는다(돌아오면 처음처럼 짓는다)
+    const inView = [...this.tiles.values()].filter(e => e.used === this.frame), drops = farFirstDrops(inView, this.maxBytes);
+    if (drops.length) {
+      for (const e of drops) { for (const gl of this.ctx.keys()) this.free(gl, e); this.tiles.delete(e.key); this.over.set(e.key, e.bytes || 0) }
+      const gone = new Set(drops); this.visible = this.visible.filter(e => !gone.has(e));
+    } else if (held.length) {
+      const known = inView.every(e => e.state === 'ready') ? inView.reduce((sum, e) => sum + (e.bytes || 0), 0) : null;
+      const back = readmitHeld(held, this.over, known, this.maxBytes);
+      for (const k of back) this.over.delete(k);
+      if (back.length) this.map?.triggerRepaint();   // 다음 프레임 collect 가 짓기에 넣는다
     }
   }
   schedule() { if (!this.timer) this.timer = setTimeout(() => this.work(), 1) }

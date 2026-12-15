@@ -1,8 +1,8 @@
 // 실폭도로 source 'roads'(2026-12-13): 행정안전부 도로명주소 실폭도로 면 — 서버 GET /api/roads/{z}/{x}/{y}.pbf(줌 13~14 · 층 road · 칸 w = 그 토막 폭 m).
-// 심시티 모드(설정 city.realRoads)는 길 자리 · 모양을 지도 도로 선(OFM) 그대로 두고 굵기만 이 면에서 잰 폭으로 그린다(city/style.mts) —
+// 모든 모드의 바탕 도로(map/layers.mts addBaseRoads · 도시 모드는 city/style.mts city-real-*)가 길 자리 · 모양을 지도 도로 선(OFM) 그대로 두고 굵기만 이 면에서 잰 폭으로 그린다 —
 //  2026-12-14 사용자 「길은 도로길에 맞게 그리고 폭만 가져가야지」: 면을 그대로 칠하면 원자료가 인도 · 보행 공간까지 넓게 그린 면이 차도로 보이고
 //  차선이 면 안을 비스듬히 지났다. 그래서 받은 타일에 층 line 을 더 붙인다(lineRuns) — OFM 차 길 선에 잰 폭 칸(cw · sb · n)을 단 것.
-//  면 층 road 는 그대로 넘긴다(도시 생활 · 버스가 같은 면으로 같은 셈을 한다 — city/life.mts · bus/roads.mts). 다른 모드는 이 source 를 읽는 층이 숨어 있어 받지도 않는다.
+//  면 층 road 는 그대로 넘긴다(도시 생활 · 버스가 같은 면으로 같은 셈을 한다 — city/life.mts · bus/roads.mts). 2026-12-15 부터 바탕 지도라 모든 모드가 받는다(타일 만들기는 Worker — map/tile_jobs.mts).
 // 다른 화면 파일을 import 하지 않는다(본체가 직접 import — 첫 화면 요청 한 단계).
 
 import type { Map as MapLibre, VectorSourceSpecification } from 'maplibre-gl';
@@ -11,10 +11,9 @@ import { laneCount, roadAreaIndex, areaAt, measureLines } from '../city/road_wid
 
 export const ROAD_SOURCE = 'roads';
 const PROTOCOL = 'syung-road';
-// 출처 표시(공공누리 1유형 — 출처 표시): 이 source 를 읽는 층이 보이는 동안(심시티) 지도 아래 출처에 나온다
-export const ROAD_ATTRIBUTION = '<a href="https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?dsId=30057" target="_blank" rel="noopener">행정안전부 도로명주소 실폭도로(V-World)</a>';
-// 자료가 있는 곳(서울 · 인천 · 경기 — 섬까지 넉넉히): 밖은 서버에 묻지 않는다
-const KR_BOX = { west: 124.5, east: 127.9, south: 36.8, north: 38.4 };
+// 자료가 있는 곳(서울 · 인천 · 경기 · 강원 · 충남 — 섬까지 넉넉히 · 2026-12-15 강원 · 충남 더함): 밖은 서버에 묻지 않는다
+//  (서버 tiles.json bounds 는 원본 좌표 오류 몇 개로 동경 137° · 북위 49° 까지 부풀어 있어 쓰지 않는다 — syung-be 계약)
+const KR_BOX = { west: 124.5, east: 129.6, south: 35.9, north: 38.7 };
 
 function inKrBox(z:number, x:number, y:number):boolean {
   const n = 2 ** z, lng = (tx:number) => tx / n * 360 - 180, lat = (ty:number) => Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / n))) * 180 / Math.PI;
@@ -50,11 +49,13 @@ function readValue(buf:Uint8Array):string | number | null {
     if (field === 2 && body) return new DataView(body.buffer, body.byteOffset, 4).getFloat32(0, true);
     if (field === 4 || field === 5) return num;
     if (field === 6) return unzig(num);
+    // 불리언(OFM 건물 hide_3d 등): 다시 쓸 때(encodeLayer) 글자로 남도록 'true' · 'false' — 읽는 쪽(city/mesh.mts)은 true · 'true' 둘 다 본다
+    if (field === 7) return num ? 'true' : 'false';
   }
   return null;
 }
 // 도형 명령 → 고리들(타일 좌표). ClosePath 는 첫 점을 다시 붙인다
-function ringsOf(cmds:number[]):[number, number][][] {
+export function ringsOf(cmds:number[]):[number, number][][] {
   const rings:[number, number][][] = []; let x = 0, y = 0, i = 0, cur:[number, number][] | null = null;
   while (i < cmds.length) {
     const c = cmds[i++]!, id = c & 7, count = c >> 3;
@@ -67,8 +68,9 @@ function ringsOf(cmds:number[]):[number, number][][] {
   return rings;
 }
 // 층 하나의 지물들(도형 명령 · 속성) — 없으면 빈 목록
-interface TileFeature { type:number; geom:number[]; props:Record<string, string | number | null> }
-function readLayer(tile:Uint8Array, want:string):{ feats:TileFeature[]; extent:number } {
+// id: 지물 번호(OSM 건물 — 국토부 건물은 없다)
+export interface TileFeature { id?:number; type:number; geom:number[]; props:Record<string, string | number | null> }
+export function readLayer(tile:Uint8Array, want:string):{ feats:TileFeature[]; extent:number } {
   for (const [field, , , layer] of fieldsOf(tile)) {
     if (field !== 3 || !layer) continue;
     let name = '', ext = 4096; const keys:string[] = [], values:(string | number | null)[] = [], raw:Uint8Array[] = [];
@@ -81,11 +83,11 @@ function readLayer(tile:Uint8Array, want:string):{ feats:TileFeature[]; extent:n
     }
     if (name !== want) continue;
     const feats = raw.map(feat => {
-      let tags:number[] = [], geom:number[] = [], type = 0;
-      for (const [f, , num, body] of fieldsOf(feat)) { if (f === 2 && body) tags = packed(body); else if (f === 3) type = num; else if (f === 4 && body) geom = packed(body) }
+      let tags:number[] = [], geom:number[] = [], type = 0, id:number | undefined;
+      for (const [f, , num, body] of fieldsOf(feat)) { if (f === 1) id = num; else if (f === 2 && body) tags = packed(body); else if (f === 3) type = num; else if (f === 4 && body) geom = packed(body) }
       const props:TileFeature['props'] = {};
       for (let t = 0; t + 1 < tags.length; t += 2) props[keys[tags[t]!] ?? ''] = values[tags[t + 1]!] ?? null;
-      return { type, geom, props };
+      return id === undefined ? { type, geom, props } : { id, type, geom, props };
     });
     return { feats, extent: ext };
   }
@@ -209,8 +211,8 @@ function writeValue(value:string | number):number[] {
   else { const v = new Uint8Array(8); new DataView(v.buffer).setFloat64(0, value, true); writeVarint(msg, 3 * 8 + 1); for (const c of v) msg.push(c) }   // double
   return msg;
 }
-// type 2 선(parts = 선들) · 3 면(parts = 고리들 — 끝점이 첫 점과 같으면 빼고 ClosePath)
-export interface TileWriteFeature { type:2 | 3; parts:readonly (readonly [number, number])[][]; props:Record<string, string | number> }
+// type 2 선(parts = 선들) · 3 면(parts = 고리들 — 끝점이 첫 점과 같으면 빼고 ClosePath) · id 지물 번호(있을 때만)
+export interface TileWriteFeature { id?:number; type:2 | 3; parts:readonly (readonly [number, number])[][]; props:Record<string, string | number> }
 export function encodeLayer(name:string, feats:readonly TileWriteFeature[], extent = 4096):Uint8Array {
   const layer:number[] = [], keys = new Map<string, number>(), values = new Map<string, [number, string | number]>();
   writeVarint(layer, 15 * 8); writeVarint(layer, 2);   // version 2
@@ -233,6 +235,7 @@ export function encodeLayer(name:string, feats:readonly TileWriteFeature[], exte
       writeVarint(tags, keys.get(k)!); writeVarint(tags, values.get(vk)![0]);
     }
     const feat:number[] = [], g:number[] = []; for (const v of geom) writeVarint(g, v);
+    if (f.id !== undefined) { writeVarint(feat, 1 * 8); writeVarint(feat, f.id) }
     writeBytes(feat, 2, tags); writeVarint(feat, 3 * 8); writeVarint(feat, f.type); writeBytes(feat, 4, g);
     writeBytes(layer, 2, feat);
   }
@@ -265,7 +268,10 @@ async function fetchTile(url:string, signal:AbortSignal):Promise<Uint8Array | nu
   catch (err) { if (signal.aborted) throw err; return null }
 }
 // ofmReady: OFM 타일 주소가 생길 때까지 기다리는 약속 — 그 전에 만든 타일은 line 층 없이 캐시돼 심시티(등급 층 숨김)에서 그 자리 길이 사라진다
-export async function loadRoadTile(url:string, signal:AbortSignal, ofmTiles:() => string | null = () => null, ofmReady:Promise<void> | null = null):Promise<{ data:ArrayBuffer }> {
+// build: 받은 두 타일로 지도 타일 만들기 — 지도는 Worker 에서(map/tile_jobs.mts buildRoadTileOff · layers.mts 가 넘긴다), 없으면 이 자리에서
+export type RoadTileBuild = (roads:Uint8Array | null, ofm:Uint8Array | null, at:{ z:number; y:number }, signal:AbortSignal) => Promise<Uint8Array>;
+const buildHere:RoadTileBuild = (roads, ofm, at) => Promise.resolve(buildRoadTile(roads, ofm, at));
+export async function loadRoadTile(url:string, signal:AbortSignal, ofmTiles:() => string | null = () => null, ofmReady:Promise<void> | null = null, build:RoadTileBuild = buildHere):Promise<{ data:ArrayBuffer }> {
   if (ofmReady) await new Promise<void>((resolve, reject) => {
     const abort = () => reject(new DOMException('aborted', 'AbortError'));
     if (signal.aborted) { abort(); return }
@@ -276,12 +282,13 @@ export async function loadRoadTile(url:string, signal:AbortSignal, ofmTiles:() =
   const [roads, ofm] = await Promise.all([
     inKrBox(z, x, y) ? fetchTile(serverUrl(`./api/roads/${z}/${x}/${y}.pbf`), signal) : null,
     ofmUrl ? fetchTile(ofmUrl.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)), signal) : null]);
-  return { data: asBuffer(buildRoadTile(roads, ofm, { z, y })) };
+  return { data: asBuffer(await build(roads, ofm, { z, y }, signal)) };
 }
 
 interface ProtocolHost { addProtocol(name:string, load:(params:{ url:string }, abort:AbortController) => Promise<{ data:ArrayBuffer }>):void }
-// 바탕 지도를 올릴 때 한 번(layers.mts addBasemap): 받는 길 등록 + source(줌 13~14 — 더 가까이는 MapLibre 가 z14 를 키워 그린다)
-export function addRoadSource(map:MapLibre, maplibre:ProtocolHost) {
+// 바탕 지도를 올릴 때 한 번(layers.mts addBasemap): 받는 길 등록 + source(줌 13~14 — 더 가까이는 MapLibre 가 z14 를 키워 그린다).
+//  build: 타일 만들기(layers.mts 는 Worker 쪽 map/tile_jobs.mts buildRoadTileOff 를 넘긴다)
+export function addRoadSource(map:MapLibre, maplibre:ProtocolHost, build:RoadTileBuild = buildHere) {
   // 길 선을 가져올 OFM 타일 주소(바탕 지도 source 'ofm' 의 TileJSON 이 온 뒤에야 있다 — 없으면 면만)
   const ofmTiles = () => (map.getSource('ofm') as { tiles?:string[] } | undefined)?.tiles?.[0] ?? null;
   // ofm 은 TileJSON 주소라 tiles 가 늦게 생긴다 — 생길 때까지 길 타일을 만들지 않는다(처음 한 번만 기다림)
@@ -291,7 +298,7 @@ export function addRoadSource(map:MapLibre, maplibre:ProtocolHost) {
     const check = () => { if (ofmTiles()) { map.off('sourcedata', check); resolve() } };
     map.on('sourcedata', check);
   });
-  maplibre.addProtocol(PROTOCOL, (params, abort) => loadRoadTile(params.url, abort.signal, ofmTiles, waitOfm()));
-  const spec:VectorSourceSpecification = { type: 'vector', tiles: [`${PROTOCOL}://{z}/{x}/{y}`], minzoom: 13, maxzoom: 14, attribution: ROAD_ATTRIBUTION };
+  maplibre.addProtocol(PROTOCOL, (params, abort) => loadRoadTile(params.url, abort.signal, ofmTiles, waitOfm(), build));
+  const spec:VectorSourceSpecification = { type: 'vector', tiles: [`${PROTOCOL}://{z}/{x}/{y}`], minzoom: 13, maxzoom: 14 };   // 출처는 지도 아래 줄이 아니라 메뉴 「데이터 출처」(components/settings.tsx SourceList · 2026-10-26 규칙)
   map.addSource(ROAD_SOURCE, spec);
 }

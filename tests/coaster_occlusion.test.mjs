@@ -59,7 +59,7 @@ test('station labels keep their route names in every mode (the coaster rides the
       getLayoutProperty: (id, key) => layers.get(id).layout[key],
       setLayoutProperty: (id, key, value) => { layers.get(id).layout[key] = value; updates.push(id); } } });
   // 본체가 load 때 부르는 실제 등록 함수(web/map/layers.mjs)가 만든 층
-  Object.assign(context.map, { addSource() {}, addImage() {}, on() {}, getSource: () => ({ setData() {} }) });
+  Object.assign(context.map, { addSource() {}, addImage() {}, on() {}, getSource: () => ({ setData() {} }), getLayersOrder: () => [...layers.keys()] });   // (롤코도 바탕 지도 건물이라 지붕 이름표 맞추기가 층 차례를 본다 — 2026-12-15 결정 D2)
   registerTransitLayers({ map: context.map, shapesReady: new Promise(() => {}), basicRouteCache: new Map(), buildLineFeatures: () => [], buildStationFeatures: () => [],
     rebuildLabels() {}, stationNames: { id: 'station-names', type: 'custom' }, STATION_WIDTH_STOPS: [[8, 2], [15, 6]], PHONE: false, signCollisionLayout,
     live: { get track() { return { kind: context.coaster ? 'coaster' : context.simcity ? 'viaduct' : 'ground' }; } } });
@@ -86,5 +86,5 @@ test('station labels keep their route names in every mode (the coaster rides the
   assert.equal(updates.length, 0, 'mode changes do no symbol layout work');
   sync(false);
   for (const [id, field] of original) assert.deepEqual(plain(layers.get(id).layout['text-field']), field, 'the ordinary map keeps them too');
-  assert.deepEqual(kinds, ['kr', 'osm', 'kr'], '기본은 국토부 건물, 롤코는 OpenFreeMap 건물');
+  assert.deepEqual(kinds, ['kr', 'kr', 'kr'], '롤코도 바탕 지도 건물(국토부 + 겹치지 않는 OSM — 2026-12-15 결정 D2 · 전엔 OpenFreeMap)');
 });

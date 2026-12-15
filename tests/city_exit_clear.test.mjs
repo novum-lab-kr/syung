@@ -41,7 +41,7 @@ test('the deck probe marks the strip under a viaduct, and an exit pushed off a b
 });
 
 // 도시 생활 칸은 길 · 땅('ofm')과 건물('bld') 두 source 에서 모은다 — 어느 쪽이 먼저 와도 둘 다 다 오기 전엔 칸을 내지 않는다(2026-12-11 자동 리뷰)
-test('gather: ofm · bld 가 둘 다 다 와야 칸을 낸다(어느 차례로 와도)', async () => {
+test('gather: ofm · bld · roads(실폭도로 면 — 바탕 지도가 늘 싣는다)가 다 와야 칸을 낸다(어느 차례로 와도)', async () => {
   const { CityLife } = await import('../web/city/life.mts');
   const tile = { z: 14, x: 1, y: 2 };
   const fakeMap = loaded => ({
@@ -54,6 +54,8 @@ test('gather: ofm · bld 가 둘 다 다 와야 칸을 낸다(어느 차례로 �
     assert.equal(life.gather().size, 0, `${first} 만 왔을 때는 칸 없음`);
   }
   life.map = fakeMap(new Set(['bld', 'ofm']));
+  assert.equal(life.gather().size, 0, 'roads 가 아직이면 칸 없음(길 폭을 등급 폭으로 지어 버리지 않게)');
+  life.map = fakeMap(new Set(['bld', 'ofm', 'roads']));
   const cell = life.gather().get('14/1/2');
   assert.ok(cell && cell.building.length === 1 && cell.transportation.length === 1, '둘 다 오면 건물 · 길이 같이 든 칸');
 });

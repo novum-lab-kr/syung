@@ -6,7 +6,10 @@ import { lang, type Lang } from '../i18n/index.mts';
 import { latinPoiFeatures } from '../lib/romanize.mts';
 import { addBuildingSource, addBuildingNames, BUILDING_NAME_LAYER, BUILDING_SOURCE, type BuildingKind } from './buildings.mts';
 import { buildingHeightExpr } from './building_props.mts';
-import { addRoadSource } from './real_roads.mts';
+import { addRoadSource, ROAD_SOURCE } from './real_roads.mts';
+import { buildRoadTileOff, mergeBuildingTilesOff } from './tile_jobs.mts';
+import { addShopLayer, shopIcon } from './shops.mts';
+import { addSidewalkLayer, SIDEWALK_LAYER } from './sidewalks.mts';
 import type { AddLayerObject, CircleLayerSpecification, CustomLayerInterface, ExpressionSpecification, FilterSpecification, GeoJSONSource, GeolocateControl, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 // 스타일 식은 maplibre 타입이 정해진 길이의 튜플이라 펼친(...) 단계 목록은 식으로 알려 준다(실행 때 아무것도 안 한다)
 type Expr = ExpressionSpecification;
@@ -85,8 +88,8 @@ const POI_KINDS:Record<string,readonly string[]>={
   shop:['shop','grocery','clothing_store','convenience','butcher','alcohol_shop','hairdresser','jewelry','furniture','florist','hardware','mobile_phone','music','optician','shoe','toys','books','gift','electronics','sports','cosmetics'],
 };
 const POI_KIND=['match',['get','class'],...Object.entries(POI_KINDS).flatMap(([kind,classes]):[string[],string]=>[[...classes],kind]),'other'] as unknown as Expr;   // (펼친 목록은 match 의 짝 꼴을 타입이 못 따라간다)
-// 같은 표의 JS 판(지붕 이름표 city/roof_labels.mts 가 아이콘 poi-<종류> 를 고른다)
-export const poiKind=(cls:unknown):string=>Object.keys(POI_KINDS).find(kind=>POI_KINDS[kind]!.includes(String(cls)))??'other';
+// 같은 표의 JS 판(지붕 이름표 city/roof_labels.mts 가 아이콘 poi-<종류> 를 고른다 — 칸 kind 가 있으면 공공 상가정보 가게(map/shops.mts), 없으면 OSM class)
+export const poiKind=(props:Readonly<Record<string,unknown>>):string=>typeof props.kind==='string'?shopIcon(props):Object.keys(POI_KINDS).find(kind=>POI_KINDS[kind]!.includes(String(props.class)))??'other';
 // 종류 아이콘: 지름 16px 색 원판 + 흰 그림(테마와 상관없이 같은 그림 — 다크에서도 원판 색이 보인다). 캔버스로 그려 등록(출구 번호판과 같은 방법)
 // 둥근 네모: roundRect 가 없는 WebView(iOS 15 등 — 없으면 TypeError)는 그냥 네모로
 function box(pen:CanvasRenderingContext2D,x:number,y:number,width:number,height:number,radii:number|number[]){
@@ -135,17 +138,42 @@ function followLatinPoi(map:MapLibre,keys:readonly string[]){
   soon();
 }
 
-export const BASEMAP_LAYERS=['bm-landcover','bm-park','bm-water','bm-bld','bm-bld3d','bm-road-alley-case','bm-road-alley','bm-road-minor-case','bm-road-minor','bm-road-major','bm-rail','bm-label-water','bm-label-park','bm-label-road',BUILDING_NAME_LAYER,'bm-label-shop','bm-label-poi','bm-label-place'];
+// 바탕 도로 층(아래부터): 먼 줌 큰길 · 인도 길 · 인도 띠 · 골목 테두리 · 골목 · 연석 · 차도. 도시 모드는 숨기고 city/style.mts 의 실폭 층(city-real-*)을 쓴다(city/style.mts applyCityStyle)
+export const BASE_ROAD_LAYERS=['bm-road-far','bm-road-path','bm-road-walk','bm-road-alley-case','bm-road-alley','bm-road-case','bm-road-car'];
+// 땅 크기 폭: m → 화면 px(512 px 타일 · 수도권 위도 37.5° — 다른 위도는 조금 다를 뿐 그리는 데 문제없다). 줌 13~20 사이 2배씩
+const MPP_Z0=78271.517*Math.cos(37.5*Math.PI/180);
+const groundPx=(meters:Expr|number,z:number):Expr=>['/',meters,MPP_Z0/2**z];
+const byGround=(fn:(z:number)=>Expr):Expr=>['interpolate',['exponential',2],['zoom'],13,fn(13),20,fn(20)];
+function addBaseRoads(L:(o:AddLayerObject)=>void){
+  const cls:Expr=['get','class'],lay={'line-cap':'round' as const,'line-join':'round' as const};
+  // 차도 폭 cw(잰 값 — 없으면 등급 폭: 큰길 14 · 2차 10 · 3차 7 · 골목 5 · 서비스 3 m) · 한쪽 인도 띠 sb(없으면 0)
+  const cw:Expr=['coalesce',['get','cw'],['match',cls,['motorway','trunk','primary'],14,'secondary',10,'tertiary',7,'minor',5,3]];
+  const sb:Expr=['coalesce',['get','sb'],0];
+  // 골목: 주택가 길 · 서비스 길이면서 인도 띠가 없는 것(면 폭 8 m 미만이면 sb 0 · 면 밖) — 앞 계획서 조사 ④(먹골 골목 96 % 가 8 m 미만)
+  const alley:Expr=['all',['in',cls,['literal',['minor','service']]],['==',sb,0]];
+  const road:FilterSpecification=['!',alley] as FilterSpecification,alleyOnly=alley as FilterSpecification;
+  const off=byGround(z=>groundPx(['coalesce',['get','off'],0],z)),walkOff=byGround(z=>groundPx(['coalesce',['get','co'],['get','off'],0],z));
+  const line={type:'line' as const,source:ROAD_SOURCE,'source-layer':'line',layout:lay};
+  L({id:'bm-road-far',type:'line',source:'ofm','source-layer':'transportation',maxzoom:13,filter:['in',['get','class'],['literal',['motorway','trunk','primary','secondary']]],paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],10,.8,13,2.4]}});
+  L({id:'bm-road-path',type:'line',source:'ofm','source-layer':'transportation',minzoom:15,filter:['all',['in',['get','class'],['literal',['path','track']]],['!=',['coalesce',['get','brunnel'],''],'tunnel'],['!=',['get','subclass'],'platform'],['==',['geometry-type'],'LineString']],layout:lay,paint:{'line-color':'#d5cebf','line-width':byGround(z=>['max',1,groundPx(3,z)])}});
+  L({id:'bm-road-walk',...line,filter:road,paint:{'line-color':'#e2ddd3','line-width':byGround(z=>['max',1,groundPx(['+',cw,['*',2,sb]],z)]),'line-offset':walkOff}});
+  L({id:'bm-road-alley-case',...line,filter:alleyOnly,paint:{'line-color':'#d9cdb5','line-width':byGround(z=>['+',1,['max',.8,groundPx(cw,z)]]),'line-offset':off}});
+  L({id:'bm-road-alley',...line,filter:alleyOnly,paint:{'line-color':'#f3ead8','line-width':byGround(z=>['max',.8,groundPx(cw,z)]),'line-offset':off}});
+  L({id:'bm-road-case',...line,filter:road,paint:{'line-color':'#b9c4c9','line-width':byGround(z=>['+',1,['max',1,groundPx(cw,z)]]),'line-offset':off}});
+  L({id:'bm-road-car',...line,filter:road,paint:{'line-color':['match',cls,['motorway','trunk','primary'],'#fff1c2','#ffffff'],'line-width':byGround(z=>['max',1,groundPx(cw,z)]),'line-offset':off}});
+}
+export const BASEMAP_LAYERS=['bm-landcover','bm-park','bm-water','bm-bld','bm-bld-line','bm-bld3d',SIDEWALK_LAYER,...BASE_ROAD_LAYERS,'bm-rail','bm-label-water','bm-label-park','bm-label-road',BUILDING_NAME_LAYER,'bm-label-shop-kr','bm-label-shop','bm-label-poi','bm-label-place'];
 export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyTheme}:{map:MapLibre,maplibre:Parameters<typeof addBuildingSource>[1],buildingKind:BuildingKind,sunShadows:CustomLayerInterface,PHONE:boolean,CITY_STYLE:unknown,addCityLayers:(map:MapLibre,options:{pack:unknown})=>void,applyTheme:()=>void}){
   map.addSource('ofm',{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'});
   // 건물은 source 'bld'(map/buildings.mts — 수도권은 국토부 GIS건물통합정보, 그 밖은 OpenFreeMap 타일 그대로)
-  addBuildingSource(map,maplibre,buildingKind);
-  addRoadSource(map,maplibre);   // 실폭도로 면(심시티 city.realRoads 층만 읽는다 — 숨은 동안은 받지 않는다)
+  addBuildingSource(map,maplibre,buildingKind,mergeBuildingTilesOff);   // (국토부 + 겹치지 않는 OSM 건물 합치기는 Worker — map/building_merge.mts)
+  addRoadSource(map,maplibre,buildRoadTileOff);   // 실폭도로(바탕 도로 bm-road-* · 도시 모드 city-real-* 가 읽는다 — 타일 만들기는 Worker)
   const L=(o:AddLayerObject)=>map.addLayer(o,'routes');
   L({id:'bm-landcover',type:'fill',source:'ofm','source-layer':'landcover',filter:['in',['get','class'],['literal',['wood','grass']]],paint:{'fill-color':'#e1eadf','fill-opacity':.7}});
   L({id:'bm-park',type:'fill',source:'ofm','source-layer':'park',paint:{'fill-color':'#dde8da','fill-opacity':.8}});
   L({id:'bm-water',type:'fill',source:'ofm','source-layer':'water',paint:{'fill-color':'#cfe0e8'}});
   L({id:'bm-bld',type:'fill',source:BUILDING_SOURCE,'source-layer':'building',minzoom:15,paint:{'fill-color':'#dfe4e6','fill-opacity':['interpolate',['linear'],['zoom'],15,0,16,.9]}});
+  L({id:'bm-bld-line',type:'line',source:BUILDING_SOURCE,'source-layer':'building',minzoom:15,paint:{'line-color':'#b3bec7','line-width':['interpolate',['linear'],['zoom'],15,.4,17,1]}});   // 건물 테두리 — 블록이 바탕에 묻히지 않게(색 map/theme.mts bldLine)
   // 건물 보이는 줌(2026-12-12 사용자 「더 가까이서만 · 모든 모드」 — 한 줌씩 올림): 평면 15 부터 · 3D 는 PC 15 · 폰 16 부터 솟는다. 열차가 깊이를 읽어 건물 사이로 지나간다
   //  (같은 문턱: map/theme.mts 평면 투명도 · trains/draw.mts 열차 깊이 · 본체 updateSun 해 그림자 · 도시 모드는 city/zoom_gate.mts)
   map.addLayer(sunShadows,'routes');   // on the ground: over water/parks/building footprints, under streets (added next), lines and 3D buildings
@@ -153,14 +181,12 @@ export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYL
   // shows through it; trains write their depth first so a building behind a train doesn't cover it.
   // 높이: 국토부 height(층당 10 m 를 넘으면 층수 × 3.2 m) → 층수 × 3.2 m → OSM render_height → 10 m(map/building_props.mts)
   map.addLayer({id:'bm-bld3d',type:'fill-extrusion',source:BUILDING_SOURCE,'source-layer':'building',minzoom:PHONE?16:15,paint:{'fill-extrusion-color':'#d9dde0','fill-extrusion-height':['interpolate',['linear'],['zoom'],15,0,16,buildingHeightExpr(10) as Expr],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.5}});
-  // 골목(차 다니는 뒷길 service · 보행로 path · 농로 track): 확대 15 부터만(폰에서 넓게 볼 때 선이 너무 많아지지 않게), 주택가 길보다 가늘게. 지하 통로 · 승강장 · 광장 면은 뺀다
-  // 골목 테두리: 골목도 주택가 길처럼 흰 선 아래에 조금 넓게 깐다(같은 걸러내기 · 같은 확대 기준)
-  L({id:'bm-road-alley-case',type:'line',source:'ofm','source-layer':'transportation',minzoom:15,filter:['all',['in',['get','class'],['literal',['service','path','track']]],['!=',['get','subclass'],'platform'],['!=',['get','brunnel'],'tunnel'],['==',['geometry-type'],'LineString']],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#cfd8da','line-width':['interpolate',['linear'],['zoom'],15,1.1,17,3,19,5],'line-opacity':.8}});
-  L({id:'bm-road-alley',type:'line',source:'ofm','source-layer':'transportation',minzoom:15,filter:['all',['in',['get','class'],['literal',['service','path','track']]],['!=',['get','subclass'],'platform'],['!=',['get','brunnel'],'tunnel'],['==',['geometry-type'],'LineString']],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],15,.5,17,1.6,19,3]}});
-  // 주택가 길 테두리: 흰 선 아래에 조금 넓게 깔아 밝은 바탕에서도 길이 보이게(선 모양 · 색은 그대로)
-  L({id:'bm-road-minor-case',type:'line',source:'ofm','source-layer':'transportation',minzoom:14,filter:['in',['get','class'],['literal',['tertiary','minor']]],paint:{'line-color':'#cfd8da','line-width':['interpolate',['linear'],['zoom'],14,1.4,17,4.6],'line-opacity':.8}});
-  L({id:'bm-road-minor',type:'line',source:'ofm','source-layer':'transportation',minzoom:14,filter:['in',['get','class'],['literal',['tertiary','minor']]],paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],14,.6,17,3],'line-opacity':.8}});
-  L({id:'bm-road-major',type:'line',source:'ofm','source-layer':'transportation',filter:['in',['get','class'],['literal',['motorway','trunk','primary','secondary']]],paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],10,.8,14,3,17,9]}});
+  // 도로(2026-12-15 사용자 「실폭 자료를 기본 지도 베이스로」 · 확정 시안): 모든 모드가 같이 쓰는 바탕 길을 땅 크기(실제 폭)로 그린다 — source 'roads' 층 line
+  //  (map/real_roads.mts lineRuns: OFM 차 길 선 + 실폭도로 면에서 잰 차도 cw · 한쪽 인도 띠 sb · 반쪽 비킴 off · co m). 잰 폭이 없는 선(면 밖 · 램프 · 수도권 밖)은 등급 폭.
+  //  차도 · 골목(차와 사람이 같이 다니는 길) · 인도 띠 · 인도 길(OFM path) 을 다른 색으로(색은 map/theme.mts — palette road* · walk*). 줌 13 밑은 OFM 큰길 선(bm-road-far)
+  addBaseRoads(L);
+  // 인도 면(국토지리정보원 보도경계면 · 서버 자료가 있을 때만 — map/sidewalks.mts): 바탕 길 맨 아래에 인도 띠와 같은 색으로. 없으면 위의 인도 띠만
+  addSidewalkLayer(map);
   try{addPoiIcons(map)}catch(err){console.warn('가게 아이콘을 못 그렸다 — 이름만 보인다',err)}   // 아이콘이 실패해도 아래 이름표 · 도시 층은 그대로 등록한다
   // labels: glyphs from OpenFreeMap for Latin; Hangul is drawn with the device's own font (localIdeographFontFamily)
   try{if(!map.getGlyphs?.())map.setGlyphs('https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf')}catch{}
@@ -191,6 +217,8 @@ export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYL
   map.addLayer({id:'bm-label-poi',type:'symbol',...poiSource,filter:BIG_POI,minzoom:15,layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.3]},paint:{...halo,'text-color':'#8a7f6d'}});
   // 건물 이름(줌 17 부터 · 아이콘 없는 작은 회색 글자): 가게 이름표 밑 — 가게 · 큰 곳이 먼저 자리를 잡는다
   addBuildingNames(map,{before:'bm-label-shop',font,halo,foreign});
+  // 공공 상가정보 가게(2026-12-15 바탕 지도 정밀화 4단계): 서버 자료가 있으면 bm-label-shop 바로 밑에 bm-label-shop-kr 을 붙이고 그 범위의 OSM 가게는 상가정보에 없는 종류만 남긴다(map/shops.mts)
+  addShopLayer(map,{font,halo,foreign});
   if(map.getLayer('station-labels'))map.moveLayer('station-labels');
   sym('bm-label-place','place',['in',['get','class'],['literal',['city','town','suburb','quarter','neighbourhood']]],10,{'text-size':['match',['get','class'],'suburb',14,'quarter',12,'neighbourhood',11,15],'text-letter-spacing':.05},{'text-color':'#56656a'});
   if(foreign)followLatinPoi(map,placeNameKeys(lang()));

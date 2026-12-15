@@ -17,8 +17,8 @@ type Theme = 'light' | 'dark';
 // 지금 모드 설정에서 이 파일이 읽는 칸(modes/basic/index.mjs)
 interface ThemeSettings {
   mapColor:string; themeChoice:string;
-  map:{ themes:Record<Theme,Palette>; colors:Record<Theme,Palette>; park:Record<Theme,ParkPalette>; paletteKind:string; verticalGradient:boolean; buildings:BuildingKind };
-  city:{ pack:unknown; tone:unknown; enabled:boolean; groundTexture:unknown; realRoads?:boolean };
+  map:{ themes:Record<Theme,Palette>; colors:Record<Theme,Palette>; park:Record<Theme,ParkPalette>; paletteKind:string; verticalGradient:boolean; buildings:BuildingKind; buildings3d:boolean };
+  city:{ pack:unknown; tone:unknown; enabled:boolean; groundTexture:unknown };
 }
 interface ThemeLive { settings:ThemeSettings; busLayer?:{ setTheme(theme:Theme):void }|null; eventLayer?:{ setTheme(theme:Theme):void }|null; crowdLayer?:{ setTheme(theme:Theme):void }|null; ready:boolean; myLocation?:[number,number]|null }   // myLocation: [경도, 위도] — 하늘 그림 날씨의 자리
 export interface MapThemeDeps {
@@ -79,15 +79,21 @@ export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,a
     set('background','background-color',P.bg);map.triggerRepaint();
     set('bm-water','fill-color',P.water);set('bm-park','fill-color',P.park);set('bm-landcover','fill-color',P.land);set('bm-bld','fill-color',P.bld);
     const kr=S.map.buildings==='kr';   // 국토부 건물은 촘촘해 옅게(palette kr* 설명)
-    set('bm-bld','fill-opacity',['interpolate',['linear'],['zoom'],15,0,16,kr?P.krBldOpacity:.9]);
+    // 3D 건물이 보이는 모드(map.buildings3d · 도시 모드 아님)는 3D 가 나오는 줌에서 바닥 면 · 테두리를 끈다 — 지붕과 바닥이 같은 색으로 겹쳐 평면처럼 보였다(2026-12-15 사용자 「건물 바닥 색상 때문에 3d처럼 안 보이는」 → 안 B).
+    //  3D 가 나오는 줌은 층에서 읽는다(map/layers.mts bm-bld3d minzoom — PC 15 · 폰 16): 그 전까지는 바닥을 그대로 둬 건물이 비는 줌이 없게
+    const solid3d=S.map.buildings3d&&!S.city.enabled,z3=map.getLayer('bm-bld3d')?.minzoom??15,flatOp=kr?P.krBldOpacity:.9;
+    const bldOp=solid3d?['interpolate',['linear'],['zoom'],14.5,0,15,flatOp,...(z3>15.6?[z3-.05,flatOp,z3,0]:[15.6,0])]:['interpolate',['linear'],['zoom'],14.5,0,15.5,flatOp];
+    set('bm-bld','fill-opacity',bldOp);set('bm-bld-line','line-color',P.bldLine??P.bld);
     set('bm-bld3d','fill-extrusion-color',P.bld3d);set('bm-bld3d','fill-extrusion-opacity',S.city.enabled?0:P[kr?'krBld3dOpacity':'bld3dOpacity']);if(map.getLayer('bm-bld3d'))map.setPaintProperty('bm-bld3d','fill-extrusion-vertical-gradient',S.map.verticalGradient)
-    set('bm-road-alley-case','line-color',P.roadCase);set('bm-road-alley','line-color',P.roadAlley);set('bm-road-minor-case','line-color',P.roadCase);set('bm-road-minor','line-color',P.roadMinor);set('bm-road-major','line-color',P.roadMajor);set('bm-rail','line-color',P.rail);
-    for(const [id,c] of [['bm-label-place',P.text],['bm-label-road',P.road],['bm-label-water',P.waterText],['bm-label-park',P.parkText],['bm-label-poi',P.poi],['bm-label-shop',P.poi],['bm-label-bld',P.bldName]] as [string,unknown][]){set(id,'text-color',c);set(id,'text-halo-color',P.halo)}
+    set('bm-road-far','line-color',P.roadCar);set('bm-road-path','line-color',P.walkPath);set('bm-road-walk','line-color',P.walk);set('bm-sidewalk','fill-color',P.walk);set('bm-road-alley-case','line-color',P.roadAlleyCase);set('bm-road-alley','line-color',P.roadAlley);set('bm-road-case','line-color',P.roadCurb);
+    set('bm-road-car','line-color',['match',['get','class'],['motorway','trunk','primary'],P.roadMajor,P.roadCar]);set('bm-rail','line-color',P.rail);   // 바탕 도로(map/layers.mts addBaseRoads) — 큰길만 다른 차도 색
+    for(const [id,c] of [['bm-label-place',P.text],['bm-label-road',P.road],['bm-label-water',P.waterText],['bm-label-park',P.parkText],['bm-label-poi',P.poi],['bm-label-shop',P.poi],['bm-label-shop-kr',P.poi],['bm-label-bld',P.bldName]] as [string,unknown][]){set(id,'text-color',c);set(id,'text-halo-color',P.halo)}
     set('station-labels','text-color',P.stationText);set('station-labels','text-halo-color',P.halo);
     // 내 위치 점 · 출구 번호판: 다크는 덜 쨍한 노랑(시트 · 단추의 web/syung.css 다크 값과 같다)
     set('me-dot','circle-color',t==='dark'?'#e3c54f':'#ffd400');
     if(map.getLayer('exit-refs'))map.setLayoutProperty('exit-refs','icon-image',t==='dark'?'exit-sign-dark':'exit-sign');
-    applyCityStyle(map,{on:S.city.enabled,theme:t,tone:S.city.tone,mapOn:true,pack:S.city.pack,ride:!!rider.ride,realRoads:!!S.city.realRoads});   // city-life: the city ground's layers in this theme and mode (the stock roads step aside)
+    applyCityStyle(map,{on:S.city.enabled,theme:t,tone:S.city.tone,mapOn:true,pack:S.city.pack,ride:!!rider.ride});   // city-life: the city ground's layers in this theme and mode (the stock roads step aside)
+    if(solid3d)set('bm-bld-line','line-opacity',bldOp);   // 건물 테두리도 바닥과 같이 끈다(applyCityStyle 이 도시 모드 아니면 1 로 되돌린 뒤에)
     applyGroundTexture(map,{on:S.city.groundTexture,theme:t,pack:S.city.pack});   // 조선: 흙 질감 (packed earth instead of a flat floor)
     syncCity();   // city-build: the buildings follow the mode and theme
   }

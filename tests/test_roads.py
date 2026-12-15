@@ -1,6 +1,7 @@
 """도로 면 벡터 타일: 줌 범위(services/roads) · /api/roads 주소(routes/http). MBTiles 읽기 · gzip 은 test_buildings 가 본다(같은 코드)."""
 import gzip
 import http.client
+import json
 import threading
 import unittest
 from types import SimpleNamespace
@@ -11,6 +12,9 @@ from server.services.roads import RoadTileService
 PBF = b"\x1a\x04road"   # 내용은 보지 않는다 — 바이트가 그대로 가는지만
 
 
+VERSION = "0123456789ab"
+
+
 class FakeTiles:
     def __init__(self, data):
         self.data = data
@@ -19,6 +23,11 @@ class FakeTiles:
     def tile(self, zoom, x, y):
         self.asked.append((zoom, x, y))
         return self.data
+
+    def describe(self):
+        if self.data is None:
+            return None
+        return VERSION, {"name": "kr-roads", "attribution": "국토교통부", "bounds": "126.5,37.2,127.3,37.8"}
 
 
 class ServiceTest(unittest.TestCase):
@@ -82,6 +91,33 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(status, 503)
         self.assertIn(b'"code":"unavailable"', body)
         self.assertIn("도로 자료".encode(), body)
+
+    def test_tile_json_points_at_the_versioned_address(self):
+        status, headers, body = self.request("/api/roads/tiles.json")
+        self.assertEqual((status, headers["Content-Type"]), (200, "application/json; charset=utf-8"))
+        self.assertEqual(headers["Cache-Control"], "public, max-age=30")
+        tile_json = json.loads(body)
+        self.assertEqual(tile_json["tiles"], [f"/api/roads/{VERSION}/{{z}}/{{x}}/{{y}}.pbf"])
+        self.assertEqual((tile_json["version"], tile_json["minzoom"], tile_json["maxzoom"]), (VERSION, 13, 14))
+        self.assertEqual((tile_json["name"], tile_json["attribution"]), ("kr-roads", "국토교통부"))
+        self.assertEqual(tile_json["bounds"], [126.5, 37.2, 127.3, 37.8])
+        self.assertEqual(tile_json["vector_layers"], [{"id": "road", "fields": {}}])
+        self.roads.data = None
+        status, _, body = self.request("/api/roads/tiles.json")
+        self.assertEqual(status, 503)
+        self.assertIn(b'"code":"unavailable"', body)
+
+    def test_versioned_tile_is_immutable_only_for_the_current_version(self):
+        status, headers, body = self.request(f"/api/roads/{VERSION}/14/13970/6344.pbf")
+        self.assertEqual((status, body), (200, PBF))
+        self.assertEqual(headers["Cache-Control"], "public, max-age=31536000, immutable")
+        status, headers, body = self.request("/api/roads/ffffffffffff/14/13970/6344.pbf")
+        self.assertEqual((status, body), (200, PBF))   # 옛 판도 지금 자료를 준다 — 짧게만 묵힌다
+        self.assertEqual(headers["Cache-Control"], "public, max-age=300")
+        status, headers, _ = self.request(f"/api/roads/{VERSION}/16/0/0.pbf")
+        self.assertEqual((status, headers["Cache-Control"]), (204, "public, max-age=31536000, immutable"))
+        self.assertEqual(self.request("/api/roads/0123456789AB/14/0/0.pbf")[0], 400)   # 판은 소문자 12자
+        self.assertEqual(self.request("/api/roads/0123/14/0/0.pbf")[0], 400)
 
     def test_preflight_is_allowed(self):
         self.assertNotEqual(self.request("/api/roads/14/0/0.pbf", method="OPTIONS")[0], 501)
