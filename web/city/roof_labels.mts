@@ -163,7 +163,9 @@ export function snapSchools(list:NamedSpot[], near:number):Set<number> {
 }
 
 // ── 지도에 붙이기 ──────────────────────────────────────────────────────────
-const LAYERS:Record<LabelKind, string> = { poi: 'bm-label-poi', shop: 'bm-label-shop', bld: 'bm-label-bld' };
+const LAYERS:Record<LabelKind, string> = { poi: 'bm-label-poi', shop: 'bm-label-shop', bld: 'bm-label-bld' };   // 모양(색 · 줌)을 읽는 층
+// 자료를 모으고 숨기는 층: 가게는 OSM 층과 공공 상가정보 층(map/shops.mts — 서버 자료가 있을 때만 생긴다) 둘이 같은 묶음
+const SOURCES:readonly (readonly [LabelKind, string])[] = [['poi', 'bm-label-poi'], ['shop', 'bm-label-shop'], ['shop', 'bm-label-shop-kr'], ['bld', 'bm-label-bld']];
 const PAD:Record<LabelKind, number> = { poi: 2, shop: 2, bld: 4 };   // 이름표 둘레 여백 px
 const KEEP = 'roof-keep-';   // 자료 받기만 하는 보이지 않는 층 이름 앞머리
 const SCHOOL = new Set(['school', 'college']);   // OSM 학교 · 대학 class(큰 곳 층 · 가게 층 어느 쪽이든)
@@ -179,7 +181,7 @@ export interface RoofLabelsDeps {
   map:MapLibre; phone:boolean;
   before:HTMLElement;   // 이 캔버스 바로 앞에 끼운다(열차 캔버스 — 열차 · 고가 노선 · 역 팻말이 이름표 위)
   poiText:(props:BuildingProps) => string | null;   // 가게 · 큰 곳 글(화면 언어 — 본체가 지도 층과 같은 규칙으로)
-  poiKind:(cls:unknown) => string;
+  poiKind:(props:Readonly<Record<string, unknown>>) => string;   // 종류 아이콘(OSM class · 상가정보 kind — map/layers.mts poiKind)
   heights:() => { minH:number; missingH:number };   // 도시 팩 높이 기본값(missingHeightM · minimumHeightM)
   lowRise:() => { maxHeightM:number; zoom:readonly [number, number] } | null;
 }
@@ -201,29 +203,29 @@ export class RoofLabels {
     deps.before.before(this.canvas); this.pen = this.canvas.getContext('2d')!;
     const soon = () => { if (this.on && !this.timer) this.timer = setTimeout(() => { this.timer = 0; this.collect() }, COLLECT_WAIT_MS) };
     deps.map.on('moveend', () => { if (!this.on) return; this.dirty = true; deps.map.triggerRepaint(); soon() });   // 멈춘 자리에서 가림 · 겹침을 바로 다시
-    deps.map.on('sourcedata', event => { if (event.isSourceLoaded && ['bld', 'ofm', 'bm-bld-name', 'bm-poi-latin'].includes(event.sourceId)) soon() });
+    deps.map.on('sourcedata', event => { if (event.isSourceLoaded && ['bld', 'ofm', 'bm-bld-name', 'bm-poi-latin', 'shops', 'bm-shop-latin'].includes(event.sourceId)) soon() });
   }
   stats():RoofLabelStats { return { ...this.stat, on: this.on, placed: this.placed.length } }
   // 켬 · 끔(본체 syncCity — 심시티 국토부 건물일 때만): 켜면 지도 이름표 세 층을 숨기고 끄면 되돌린다
   set(on:boolean):void {
     if (on === this.on) { if (on) { this.hideLayers(); this.dirty = true; this.deps.map.triggerRepaint() } return }   // (테마가 바뀌었을 수 있다 — 색을 다시 읽어 그린다)
     this.on = on;
-    for (const id of Object.values(LAYERS)) if (this.deps.map.getLayer(id)) this.deps.map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
+    for (const [, id] of SOURCES) if (this.deps.map.getLayer(id)) this.deps.map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
     if (on) this.collect(); else { this.dropKeep(); this.candidates = []; this.placed = []; this.alpha.clear(); this.leaving.clear(); this.lastM = null; this.grid = new BuildingGrid(1); this.show(false) }
     this.deps.map.triggerRepaint();
   }
   hideLayers():void {   // 바탕 지도를 다시 그리면(테마 · 언어) 층이 새로 생긴다
     const map = this.deps.map;
-    for (const kind of Object.keys(LAYERS) as LabelKind[]) {
-      const id = LAYERS[kind], layer = map.getLayer(id);
+    for (const [, id] of SOURCES) {
+      const layer = map.getLayer(id);
       if (!layer) continue;
       if (map.getLayoutProperty(id, 'visibility') !== 'none') map.setLayoutProperty(id, 'visibility', 'none');
       // 숨긴 층만 쓰던 소스(bm-bld-name · bm-poi-latin)는 보이는 층이 없으면 타일을 안 받아 querySourceFeatures 가 비었다 — 같은 소스 · 필터의 보이지 않는 원 층으로 받게 둔다
-      const keep = KEEP + kind, sourceLayer = (layer as { sourceLayer?:string }).sourceLayer, filter = map.getFilter(id) as FilterSpecification | undefined;
+      const keep = KEEP + id, sourceLayer = (layer as { sourceLayer?:string }).sourceLayer, filter = map.getFilter(id) as FilterSpecification | undefined;
       if (!map.getLayer(keep)) map.addLayer({ id: keep, type: 'circle', source: layer.source, ...(sourceLayer ? { 'source-layer': sourceLayer } : {}), minzoom: layer.minzoom, ...(filter ? { filter } : {}), paint: { 'circle-opacity': 0, 'circle-stroke-opacity': 0 } });
     }
   }
-  dropKeep():void { for (const kind of Object.keys(LAYERS)) if (this.deps.map.getLayer(KEEP + kind)) this.deps.map.removeLayer(KEEP + kind) }
+  dropKeep():void { for (const [, id] of SOURCES) if (this.deps.map.getLayer(KEEP + id)) this.deps.map.removeLayer(KEEP + id) }
   show(on:boolean):void { if (on !== this.shown) { this.shown = on; this.canvas.style.visibility = on ? '' : 'hidden' } }
   // 화면 근처 건물 → 격자, 세 층 자료 → 후보(지도가 멈추거나 타일이 오면)
   collect():void {
@@ -252,10 +254,10 @@ export class RoofLabels {
       }
     }
     const candidates:Candidate[] = [], seen = new Set<string>();
-    for (const kind of ['poi', 'shop', 'bld'] as LabelKind[]) {
-      const layer = map.getLayer(LAYERS[kind]);
+    for (const [kind, layerId] of SOURCES) {
+      const layer = map.getLayer(layerId);
       if (!layer || zoom < layer.minzoom) continue;
-      const filter = map.getFilter(LAYERS[kind]) as FilterSpecification | undefined;
+      const filter = map.getFilter(layerId) as FilterSpecification | undefined;
       const sourceLayer = (layer as { sourceLayer?:string }).sourceLayer;
       for (const feature of map.querySourceFeatures(layer.source, { ...(sourceLayer ? { sourceLayer } : {}), ...(filter ? { filter } : {}) })) {
         if (feature.geometry.type !== 'Point') continue;
@@ -265,7 +267,7 @@ export class RoofLabels {
         if (!text) continue;
         const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;   // 타일 경계에서 겹쳐 오는 같은 점은 하나만
         if (seen.has(id)) continue; seen.add(id);
-        candidates.push({ kind, id, x, y, text, rank: Number(props.rank) || 0, icon: kind === 'shop' ? this.deps.poiKind(props.class) : null, school: kind !== 'bld' && SCHOOL.has(String(props.class)) });
+        candidates.push({ kind, id, x, y, text, rank: Number(props.rank) || 0, icon: kind === 'shop' ? this.deps.poiKind(props) : null, school: kind !== 'bld' && SCHOOL.has(String(props.class)) });
       }
     }
     const drop = snapSchools(candidates, SCHOOL_NEAR_M * mpu);   // 학교 이름은 같은 이름 건물 지붕으로

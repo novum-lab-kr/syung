@@ -19,6 +19,9 @@ SYUNG_DEV_LOGIN=1 일 때만 주인으로 치고(아니면 401), /admin/<이름>
 건물 타일(/api/buildings/{z}/{x}/{y}.pbf)도 서버와 같은 코드(server/routes/buildings.py)로 답한다. 파일은 pipeline/build_kr_buildings.py 가
 만든 build/kr-buildings.mbtiles(SYUNG_BUILDINGS_MBTILES 로 바꿈) — 없으면 운영처럼 503.
 도로 면 타일(/api/roads/{z}/{x}/{y}.pbf)도 같다 — server/routes/roads.py · build/kr-roads.mbtiles(pipeline/build_kr_roads.py · SYUNG_ROADS_MBTILES 로 바꿈).
+가게 타일(/api/shops/{z}/{x}/{y}.pbf)도 같다 — server/routes/shops.py · build/kr-shops.mbtiles(pipeline/build_kr_shops.py · SYUNG_SHOPS_MBTILES 로 바꿈).
+인도 면 타일(/api/sidewalks/{z}/{x}/{y}.pbf)도 같다 — server/routes/sidewalks.py · build/kr-sidewalks.mbtiles(pipeline/build_kr_sidewalks.py · SYUNG_SIDEWALKS_MBTILES 로 바꿈).
+넷 다 판 주소(<판>/{z}/{x}/{y}.pbf)와 tiles.json 도 서버와 같다(캐시 머리만 내지 않는다).
 """
 
 from __future__ import annotations
@@ -104,6 +107,8 @@ def services(port: int):
 _ride_shares = None
 _buildings = None
 _roads = None
+_shops = None
+_sidewalks = None
 
 
 def buildings():
@@ -124,6 +129,26 @@ def roads():
         from server.store.mbtiles import MBTilesFile
         _roads = RoadTileService(MBTilesFile(Path(os.environ.get("SYUNG_ROADS_MBTILES") or ROOT / "build" / "kr-roads.mbtiles")))
     return _roads
+
+
+def shops():
+    """가게 타일 서비스(로컬 build/ 의 MBTiles — 운영 경로 /var/lib/subway-live 가 아니다)."""
+    global _shops
+    if _shops is None:
+        from server.services.shops import ShopTileService
+        from server.store.mbtiles import MBTilesFile
+        _shops = ShopTileService(MBTilesFile(Path(os.environ.get("SYUNG_SHOPS_MBTILES") or ROOT / "build" / "kr-shops.mbtiles")))
+    return _shops
+
+
+def sidewalks():
+    """인도 면 타일 서비스(로컬 build/ 의 MBTiles — 운영 경로 /var/lib/subway-live 가 아니다)."""
+    global _sidewalks
+    if _sidewalks is None:
+        from server.services.sidewalks import SidewalkTileService
+        from server.store.mbtiles import MBTilesFile
+        _sidewalks = SidewalkTileService(MBTilesFile(Path(os.environ.get("SYUNG_SIDEWALKS_MBTILES") or ROOT / "build" / "kr-sidewalks.mbtiles")))
+    return _sidewalks
 
 
 def ride_shares(port: int):
@@ -239,18 +264,24 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(404)
 
     def _vector_tile(self, path: str) -> bool:
-        """건물 · 도로 면 타일 주소면 서버와 같은 routes 로 답하고 True(헤더는 server/routes/http.py _send_tile 과 같은 뜻)."""
+        """건물 · 도로 면 · 가게 · 인도 면 타일 주소면 서버와 같은 routes 로 답하고 True(헤더는 server/routes/http.py _send_tile 과 같은 뜻)."""
         from server.routes import buildings as building_routes
         from server.routes import roads as road_routes
+        from server.routes import shops as shop_routes
+        from server.routes import sidewalks as sidewalk_routes
         accept = self.headers.get("Accept-Encoding") or ""
         if path.startswith(building_routes.PREFIX):
             response = building_routes.tile(SimpleNamespace(buildings=buildings()), path, accept)
         elif path.startswith(road_routes.PREFIX):
             response = road_routes.tile(SimpleNamespace(roads=roads()), path, accept)
+        elif path.startswith(shop_routes.PREFIX):
+            response = shop_routes.tile(SimpleNamespace(shops=shops()), path, accept)
+        elif path.startswith(sidewalk_routes.PREFIX):
+            response = sidewalk_routes.tile(SimpleNamespace(sidewalks=sidewalks()), path, accept)
         else:
             return False
         self.send_response(response.status)
-        if response.kind != "tile":   # 오류(JSON)
+        if response.kind != "tile":   # 오류 · tiles.json(JSON)
             self.send_header("Content-Type", "application/json; charset=utf-8")
         elif response.status != 204:
             self.send_header("Content-Type", response.content_type)

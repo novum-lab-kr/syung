@@ -1,7 +1,8 @@
 // 지도 건물 자료(2026-12-11): 수도권은 국토교통부 GIS건물통합정보(V-World · CC BY — 서버 /api/buildings/{z}/{x}/{y}.pbf, 층 building · 칸 name · floors · height),
-// 그 밖 · 서버에 자료가 없을 때는 지금처럼 OpenFreeMap(OSM). 타일마다 둘 중 하나만 쓴다(겹쳐 그리지 않는다).
+// 그 밖 · 서버에 자료가 없을 때는 지금처럼 OpenFreeMap(OSM). 국토부 타일이 있으면 같은 자리 OSM 건물 중 국토부 윤곽과 겹치지 않는 것만 더한다
+// (2026-12-15 바탕 지도 정밀화 3단계 — 국토부에 아직 없는 새 건물 · 셈은 Worker map/tile_jobs.mts · map/building_merge.mts). 같은 건물을 두 번 그리지 않는다.
 // 건물을 읽는 모두(바탕 건물 bm-bld · 3D bm-bld3d · 해 그림자 · 열차 깊이 · 도시 건물 · 도시 생활)가 source 'bld' 하나를 읽는다.
-// 모드 설정 map.buildings: 'kr'(국토부 먼저) · 'osm'(OpenFreeMap 그대로 — 조선 · 레트로 · 나라 · 스타 · 롤코는 지금 건물 처리 그대로).
+// 모드 설정 map.buildings: 'kr'(국토부 먼저) · 'osm'(OpenFreeMap 그대로 — 2026-12-15 D2 로 모든 모드가 kr, 지금 쓰는 모드 없음).
 // 종류가 바뀌면 source 를 지우고 다시 넣는다: setTiles 는 다시 받는 동안 옛 타일이 남아 도시 건물이 옛 자료로 지을 틈이 있다.
 // 다른 화면 파일을 import 하지 않는다(본체가 직접 import — 첫 화면 요청 한 단계).
 
@@ -18,8 +19,8 @@ const PROTOCOL = 'syung-bld';
 const OFM_TILEJSON = 'https://tiles.openfreemap.org/planet';
 // 출처 표시는 자료 조건(CC BY)이라 국토부 자료를 쓰는 동안 늘 지도에 보인다
 export const KR_BUILDINGS_ATTRIBUTION = '<a href="https://www.vworld.kr/" target="_blank" rel="noopener">국토교통부 GIS건물통합정보(V-World)</a>';
-// 국토부 타일이 있을 수 있는 곳(서울 · 인천 · 경기 — 서해 섬까지 넉넉히): 밖은 서버에 묻지 않고 바로 OpenFreeMap
-const KR_BOX = { west: 124.5, east: 127.9, south: 36.8, north: 38.4 };
+// 국토부 타일이 있을 수 있는 곳(서울 · 인천 · 경기 · 강원 · 충남 — 서해 섬까지 넉넉히 · map/real_roads.mts 와 같은 네모): 밖은 서버에 묻지 않고 바로 OpenFreeMap
+const KR_BOX = { west: 124.5, east: 129.6, south: 35.9, north: 38.7 };
 const NAME_MINZOOM = 17;
 
 // 그 줌 · 자리 타일의 경위도 범위가 국토부 상자와 겹치는가
@@ -41,20 +42,40 @@ function ofmTemplate(map:MapLibre):Promise<string> {
   return tileJsonAsk;
 }
 
-// 타일 한 장(시험이 부르니 export): kr 이면 국토부(200 이고 몸통이 건물 벡터 타일일 때만 — isBuildingTile) → 아니면(204 빈 타일 · 503 자료 없음 · 오류 안내 HTML · 잘린 몸통 · 그 밖 오류) 같은 z/x/y 의 OpenFreeMap 타일
-export async function loadTile(map:MapLibre, url:string, signal:AbortSignal):Promise<{ data:ArrayBuffer }> {
-  const [kind, ...rest] = url.slice(`${PROTOCOL}://`.length).split('/'), [z, x, y] = rest.map(Number) as [number, number, number];
-  if (kind === 'kr' && inKrBox(z, x, y)) {
-    try {
-      const res = await fetch(serverUrl(`./api/buildings/${z}/${x}/${y}.pbf`), { signal });
-      if (res.status === 200) { const data = await res.arrayBuffer(); if (isBuildingTile(new Uint8Array(data))) return { data } }
-    } catch (err) { if (signal.aborted) throw err }   // 끊긴 연결 · 서버 오류는 OpenFreeMap 으로(지도에서 건물이 사라지지 않게)
-  }
+// 국토부 + OSM 합치기(map/tile_jobs.mts mergeBuildingTilesOff — Worker). 들어온 바이트는 옮겨 보낼 수 있으니 부른 쪽은 다시 쓰지 않는다
+export type BuildingMerge = (kr:Uint8Array, ofm:Uint8Array, signal:AbortSignal) => Promise<Uint8Array>;
+const asBuffer = (bytes:Uint8Array) => bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer as ArrayBuffer : bytes.slice().buffer;
+
+// 국토부 타일(200 이고 몸통이 건물 벡터 타일일 때만 — isBuildingTile · 아니면 null: 204 빈 타일 · 503 자료 없음 · 오류 안내 HTML · 잘린 몸통 · 끊긴 연결)
+async function fetchKr(z:number, x:number, y:number, signal:AbortSignal):Promise<Uint8Array | null> {
+  try {
+    const res = await fetch(serverUrl(`./api/buildings/${z}/${x}/${y}.pbf`), { signal });
+    if (res.status !== 200) return null;
+    const data = new Uint8Array(await res.arrayBuffer());
+    return isBuildingTile(data) ? data : null;
+  } catch (err) { if (signal.aborted) throw err; return null }   // 끊긴 연결 · 서버 오류는 OpenFreeMap 으로(지도에서 건물이 사라지지 않게)
+}
+// 같은 z/x/y 의 OpenFreeMap 타일(204 · 404 = 그 자리에 아무것도 없음 → 빈 것)
+async function fetchOfm(map:MapLibre, z:number, x:number, y:number, signal:AbortSignal):Promise<Uint8Array> {
   const template = await ofmTemplate(map);
   const res = await fetch(template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)), { signal });
-  if (res.status === 204 || res.status === 404) return { data: new ArrayBuffer(0) };   // (그 자리에 아무것도 없음)
+  if (res.status === 204 || res.status === 404) return new Uint8Array(0);
   if (!res.ok) throw new Error(`건물 타일 ${z}/${x}/${y}: ${res.status}`);
-  return { data: await res.arrayBuffer() };
+  return new Uint8Array(await res.arrayBuffer());
+}
+// 타일 한 장(시험이 부르니 export): kr 이고 국토부 상자 안이면 국토부 · OFM 을 같이 받아 —
+//  국토부가 있으면 합친 것(OFM 이 없거나 실패 · 합치기 실패면 국토부만), 없으면 OFM 그대로. osm 이거나 상자 밖이면 OFM 그대로
+export async function loadTile(map:MapLibre, url:string, signal:AbortSignal, merge:BuildingMerge | null = null):Promise<{ data:ArrayBuffer }> {
+  const [kind, ...rest] = url.slice(`${PROTOCOL}://`.length).split('/'), [z, x, y] = rest.map(Number) as [number, number, number];
+  if (kind !== 'kr' || !inKrBox(z, x, y)) return { data: asBuffer(await fetchOfm(map, z, x, y, signal)) };
+  // OFM 이 실패해도 국토부가 있으면 그것만(OFM 오류는 국토부가 없을 때만 던진다)
+  const [kr, ofm] = await Promise.all([fetchKr(z, x, y, signal), fetchOfm(map, z, x, y, signal).then(data => ({ data }), (err:unknown) => ({ err }))]);
+  if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+  if (!kr) { if ('err' in ofm) throw ofm.err; return { data: asBuffer(ofm.data) } }
+  if (!merge || 'err' in ofm || !ofm.data.length) return { data: asBuffer(kr) };
+  const keep = kr.slice();   // (합치기에 옮겨 보내니 실패하면 이것으로)
+  try { return { data: asBuffer(await merge(kr, ofm.data, signal)) } }
+  catch (err) { if (signal.aborted) throw err; console.warn('건물 타일 합치기 실패 — 국토부만', z, x, y, err); return { data: asBuffer(keep) } }
 }
 
 // 'bld' source 정의: 국토부 · OpenFreeMap 모두 z14 타일 하나만(더 가까이는 MapLibre 가 늘려 그린다 — 건물 층은 줌 15 부터 · map/layers.mts)
@@ -63,9 +84,9 @@ function sourceSpec(kind:BuildingKind):VectorSourceSpecification {
 }
 interface ProtocolHost { addProtocol(name:string, load:(params:{ url:string }, abort:AbortController) => Promise<{ data:ArrayBuffer }>):void }
 let current:BuildingKind | null = null;
-// 바탕 지도를 올릴 때 한 번(layers.mts addBasemap): 받는 길 등록 + source. kind 는 지금 모드의 map.buildings
-export function addBuildingSource(map:MapLibre, maplibre:ProtocolHost, kind:BuildingKind) {
-  maplibre.addProtocol(PROTOCOL, (params, abort) => loadTile(map, params.url, abort.signal));
+// 바탕 지도를 올릴 때 한 번(layers.mts addBasemap): 받는 길 등록 + source. kind 는 지금 모드의 map.buildings · merge 는 국토부 + OSM 합치기(layers.mts 가 Worker 쪽을 넘긴다)
+export function addBuildingSource(map:MapLibre, maplibre:ProtocolHost, kind:BuildingKind, merge:BuildingMerge | null = null) {
+  maplibre.addProtocol(PROTOCOL, (params, abort) => loadTile(map, params.url, abort.signal, merge));
   map.addSource(BUILDING_SOURCE, sourceSpec(kind));
   current = kind;
 }

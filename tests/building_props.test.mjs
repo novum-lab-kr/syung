@@ -120,7 +120,53 @@ test('loadTile: 국토부 200 이라도 층 안이 깨진 몸통이면 같은 z/
       globalThis.fetch = async url => { asked.push(String(url)); return String(url).includes('/api/buildings/') ? new Response(body, { status: 200 }) : new Response(ofm, { status: 200 }) };
       const { data } = await loadTile(map, 'syung-bld://kr/14/13969/6349', new AbortController().signal);
       if (want === 'ofm') { assert.deepEqual(asked, ['./api/buildings/14/13969/6349.pbf', 'https://ofm.test/14/13969/6349.pbf']); assert.deepEqual([...new Uint8Array(data)], [...ofm]) }
-      else { assert.deepEqual(asked, ['./api/buildings/14/13969/6349.pbf']); assert.equal(data.byteLength, good.length) }
+      else { assert.deepEqual(asked.sort(), ['./api/buildings/14/13969/6349.pbf', 'https://ofm.test/14/13969/6349.pbf']); assert.equal(data.byteLength, good.length, '합치기 없이 부르면 국토부 그대로') }
     }
+  } finally { globalThis.fetch = realFetch }
+});
+
+// 3단계(2026-12-15): 국토부 + 겹치지 않는 OSM 건물 합치기
+const box = (x, y, size) => [[[x, y], [x + size, y], [x + size, y + size], [x, y + size], [x, y]]];
+test('mergeBuildingTiles: 국토부 건물은 그대로, OSM 은 국토부 윤곽과 겹치지 않는 것만(번호 · 칸 그대로) — 좌표는 국토부 extent 로', async () => {
+  const { mergeBuildingTiles } = await import('../web/map/building_merge.mts');
+  const { encodeLayer, readLayer, ringsOf } = await import('../web/map/real_roads.mts');
+  const kr = encodeLayer('building', [{ type: 3, parts: box(1000, 1000, 400), props: { name: '국토부', floors: 5 } }], 4096);
+  // OFM 은 extent 8192(두 배) — 같은 자리 건물(겹침) · 떨어진 새 건물 · 아주 작은데 국토부 안에 든 것
+  const ofm = encodeLayer('building', [
+    { id: 11, type: 3, parts: box(2100, 2100, 600), props: { render_height: 12 } },
+    { id: 22, type: 3, parts: box(6000, 6000, 400), props: { render_height: 80 } },
+    { id: 33, type: 3, parts: box(2400, 2400, 6), props: { render_height: 3 } }], 8192);
+  const { feats, extent } = readLayer(mergeBuildingTiles(kr, ofm), 'building');
+  assert.equal(extent, 4096);
+  assert.equal(feats.length, 2, '국토부 하나 + 겹치지 않는 OSM 하나');
+  assert.equal(feats[0].props.name, '국토부');
+  assert.equal(feats[0].id, undefined, '국토부 건물은 번호 없음 그대로');
+  assert.equal(feats[1].id, 22);
+  assert.equal(feats[1].props.render_height, 80);
+  assert.deepEqual(ringsOf(feats[1].geom)[0][0], [3000, 3000], 'OSM 좌표를 국토부 extent 로');
+});
+test('mergeBuildingTiles: 더할 OSM 건물이 없으면 국토부 타일 바이트 그대로', async () => {
+  const { mergeBuildingTiles } = await import('../web/map/building_merge.mts');
+  const { encodeLayer } = await import('../web/map/real_roads.mts');
+  const kr = encodeLayer('building', [{ type: 3, parts: box(0, 0, 4096), props: { floors: 1 } }], 4096);
+  assert.equal(mergeBuildingTiles(kr, encodeLayer('building', [{ id: 1, type: 3, parts: box(100, 100, 300), props: {} }], 4096)), kr);
+  assert.equal(mergeBuildingTiles(kr, encodeLayer('water', [{ type: 3, parts: box(0, 0, 10), props: {} }], 4096)), kr);
+});
+test('loadTile: 합치기를 넘기면 국토부 · OFM 을 합친 것, 합치기가 실패하면 국토부만 · 국토부가 없으면 OFM 그대로', async () => {
+  const { loadTile } = await import('../web/map/buildings.mts');
+  const kr = new Uint8Array(layer('building')), ofm = new Uint8Array([9, 9]);
+  const map = { getSource: () => ({ tiles: ['https://ofm.test/{z}/{x}/{y}.pbf'] }) };
+  const realFetch = globalThis.fetch, url = 'syung-bld://kr/14/13969/6349';
+  try {
+    globalThis.fetch = async u => String(u).includes('/api/buildings/') ? new Response(kr, { status: 200 }) : new Response(ofm, { status: 200 });
+    let got = null;
+    const merged = await loadTile(map, url, new AbortController().signal, async (a, b) => { got = [[...a], [...b]]; return new Uint8Array([7]) });
+    assert.deepEqual(got, [[...kr], [...ofm]]);
+    assert.deepEqual([...new Uint8Array(merged.data)], [7]);
+    const failed = await loadTile(map, url, new AbortController().signal, async () => { throw new Error('x') });
+    assert.deepEqual([...new Uint8Array(failed.data)], [...kr]);
+    globalThis.fetch = async u => String(u).includes('/api/buildings/') ? new Response(null, { status: 204 }) : new Response(ofm, { status: 200 });
+    const none = await loadTile(map, url, new AbortController().signal, async () => { throw new Error('부르면 안 된다') });
+    assert.deepEqual([...new Uint8Array(none.data)], [...ofm]);
   } finally { globalThis.fetch = realFetch }
 });

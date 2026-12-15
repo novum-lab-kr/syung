@@ -23,7 +23,7 @@ import {StaticLayer} from './map/static_layer.mts';   // 열차 캔버스의 정
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
 import {registerTransitLayers,registerLocationLayers,registerExitLayers,addBasemap as addBasemapLayers,BASEMAP_LAYERS,placeNameKeys,poiKind} from './map/layers.mts';   // 정적 층 등록 · 바탕 지도
 import {setBuildingKind,BUILDING_NAME_LAYER,BUILDING_SOURCE,type BuildingKind} from './map/buildings.mts';import {buildingHeightM,nearBox as nearBuildings} from './map/building_props.mts';   // 지도 건물 source 'bld'(수도권 국토부 · 그 밖 OpenFreeMap) · 건물 높이 규칙 — layers.mts · draw.mts 가 부르니 같은 단계에서 요청
-import './map/real_roads.mts';import './city/road_width.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 — layers · 도시 생활 · 버스가 부른다: 같은 단계에서 요청)
+import './map/real_roads.mts';import './city/road_width.mts';import './map/tile_jobs.mts';import './map/building_merge.mts';import {shopName} from './map/shops.mts';import './map/sidewalks.mts';import './map/tilejson.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 · 타일 셈 Worker 창구 · 건물 타일 합치기 · 공공 상가정보 가게 층 — layers · 도시 생활 · 버스 · tile_jobs 가 부른다: 같은 단계에서 요청)
 import './lib/romanize.mts';   // (외국어 화면 가게 이름 로마자 — layers 가 부른다: 같은 단계에서 요청)
 import {ownGpsWatch,type GpsWatchControl} from './map/gps_watch.mts';   // 내 위치 단추의 GPS 옵션(켤 때마다 · 타고 가기 낮춤)
 import {createMapTheme} from './map/theme.mts';   // 테마 · 지도 색 · 해 위치 아이콘
@@ -585,7 +585,7 @@ function syncCity(){if(ready)setBuildingKind(map,modeCtl.settings().map.building
   // 문화유산 모델: 기본 모드는 도시를 미리 짓는 중이라 심시티 설정을 따른다(바꿔 끼울 때 다시 짓지 않게)
   const heritage=!!(cityOn()?modeCtl.settings():modes.settings('simcity')).city.heritage;
   const lowRise=modeCtl.settings().map.buildings==='kr'?modeCtl.settings().city.lowRise:null;   // 저층 늦게 보이기는 국토부 건물(촘촘)일 때만
-  cityBuildings.set({on:cityOn(),tone:modeCtl.settings().city.tone,theme:effectiveTheme(),pack:cityPack(),heritage,night:{lights:nightNow().lights},lowRise,passageLift:!!modeCtl.settings().city.realRoads});
+  cityBuildings.set({on:cityOn(),tone:modeCtl.settings().city.tone,theme:effectiveTheme(),pack:cityPack(),heritage,night:{lights:nightNow().lights},lowRise,passageLift:true});
   const filterOn=!!modeCtl.settings().city.heritage;   // 지도 건물 층도 같은 자리를 비운다
   if(filterOn!==heritageFilterOn){heritageFilterOn=filterOn;for(const id of ['bm-bld','bm-bld3d'])if(map.getLayer(id))map.setFilter(id,(filterOn?monumentBuildingFilter():null) as never)}
   syncNightBloom();
@@ -595,11 +595,12 @@ function syncCity(){if(ready)setBuildingKind(map,modeCtl.settings().map.building
 function placeShopLabels(){if(!map.getLayer('bm-label-shop')||!map.getLayer('bm-label-poi'))return;const order=map.getLayersOrder(),city=cityOn()&&order.includes('city-buildings');
   const placed=city?order.indexOf('bm-label-poi')<order.indexOf('city-buildings'):order.indexOf('bm-label-shop')>order.indexOf('bm-bld3d');
   if(placed)return;const before=city?'city-buildings':order[order.indexOf('bm-bld3d')+1];
-  for(const id of [BUILDING_NAME_LAYER,'bm-label-shop','bm-label-poi'])if(map.getLayer(id))map.moveLayer(id,before)}   // 건물 이름 → 가게 → 큰 곳 차례 그대로(위가 먼저 자리를 잡는다)
+  for(const id of [BUILDING_NAME_LAYER,'bm-label-shop-kr','bm-label-shop','bm-label-poi'])if(map.getLayer(id))map.moveLayer(id,before)}   // 건물 이름 → 가게 → 큰 곳 차례 그대로(위가 먼저 자리를 잡는다)
 // 심시티 지붕 이름표(city/roof_labels.mts — 모드 코드와 같이 온다): 국토부 건물(map.buildings 'kr')인 도시 모드에서만 위 세 층 대신 지붕 높이에 그린다.
 // 다른 도시 모드(OSM 건물)는 위처럼 도시 건물 밑 그대로. 캔버스는 열차 캔버스 바로 앞(trainCanvas — 열차 · 고가 노선이 이름표를 덮는다 · 열차 층이 지도에 붙은 뒤에 생긴다)
 let roofLabels:import('./city/roof_labels.mts').RoofLabels|null=null,trainCanvas:HTMLCanvasElement|null=null;
-const roofPoiText=(props:Record<string,unknown>)=>{const code=lang();if(code!=='ko')return typeof props.label==='string'?props.label:null;   // 지도 층 글과 같은 규칙(map/layers.mts — 외국어는 bm-poi-latin 의 label)
+const roofPoiText=(props:Record<string,unknown>)=>{const code=lang();if(code!=='ko')return typeof props.label==='string'?props.label:null;   // 지도 층 글과 같은 규칙(map/layers.mts — 외국어는 bm-poi-latin · bm-shop-latin 의 label)
+  if(typeof props.kind==='string')return shopName(props);   // 공공 상가정보 가게: 상호 + 지점(map/shops.mts)
   for(const key of [...placeNameKeys(code),'name']){const value=props[key];if(typeof value==='string'&&value)return value}return null};
 function syncRoofLabels(){
   const want=cityOn()&&modeCtl.settings().map.buildings==='kr'&&map.getLayersOrder().includes('city-buildings');
