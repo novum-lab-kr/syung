@@ -87,17 +87,6 @@ void shade(){
   vec2 cab=vec2(radius-endX,abs(p.y)-(halfW-radius));
   float rounded=length(max(cab,0.))+min(max(cab.x,cab.y),0.)-radius;
   float edge=max(max(-p.x,p.x-L),max(abs(p.y)-halfW,rounded));
-  if(v_face>7.5){
-    // 평면 모드 점(trains.look dot): 노선 색 원(가운데가 조금 밝다) + 흰 테 + 옅은 먹 테 + 가는 쪽(+x) 흰 화살표 — 땅 그림자 패스에는 없다
-    if(u_shadow>.5)discard;
-    float R=W*.5,d=length(p),rim=max(1.5,R*.17);
-    vec2 q=p/R;float tri=max(-.38-q.x,abs(q.y)-.46*(.56-q.x)/.94)*R;   // 화살표: 끝 (.56, 0) · 밑변 x=-.38, 반높이 .46
-    float a=ink(d-R-1.);
-    vec3 col=mix(vec3(.10,.13,.16),vec3(1.),ink(d-R));
-    col=mix(col,mix(v_color*1.08,v_color*.82,d/R),ink(d-(R-rim)));
-    col=mix(col,vec3(1.),ink(tri));
-    outColor=vec4(min(col,vec3(1.))*a,a);return;
-  }
   if(v_face>6.5){
     // selected train: one calm line-colour pulse, like the my-location pulse, under every train body
     if(u_shadow<.5)discard;
@@ -334,7 +323,7 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
       const S=live.settings,K=S.track.kind,look=S.trains.look,c88=look==='coaster88';
       // 땅 선로의 기본 통근 열차: 줌과 상관없이 늘 칸 나눔 없는 캡슐 한 덩어리(아래 막대 아이콘 가지) — 길이 = 몸 폭 × TRAIN_ICON_RATIO 로
       // 같은 그림을 크기만 바꿔 그린다(2026-11-13 사용자: 운영 낮은 줌처럼 하나만 보이게). 열차 실제 길이와는 다르다(가운데 기준)
-      const icon=K==='ground'&&(look==='commuter'||look==='dot');   // 평면 점(dot)도 같은 길이 몫(고르기 · 화면 밖 셈) — 그림은 그 가운데 점 하나
+      const icon=K==='ground'&&look==='commuter';
       const zoom=map.getZoom(),unit=1/(512*2**zoom),bodyPx=trainBodyPx(zoom),MIN_PX=TRAIN_MIN_PX,MARGIN=3;   // city-life: 심시티 — the slim body too (the viaduct's deck is cut to it)
       // Lane: clear of the route line (its drawn width) by a visible gap, then half a car body.
       const lanePx=K!=='ground'?cityViaduct.train(zoom,bodyPx).lanePx:laneOffsetPx(zoom,bodyPx);   // city-life: 심시티 — no route line on the ground to keep clear of: the two lanes close up on the deck
@@ -378,13 +367,6 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
           const one=(d0:number,len:number,kind:string,j:number)=>{const c=coasterCarFrame(P,d0,len,0,1,unit,bodyPx,lanePx,0);if(c)this.units?.unit(c.fr,c.L,bodyPx,kind,color,pose.moving,plan.id+':'+j)};
           one(head,Math.min(total,lead),U.lead,0);
           for(let j=0;j<r;j++)one(tail+j*span,span,U.rest,j+1);
-          continue}
-        if(look==='dot'){   // 평면 모드: 열차 가운데(차선 쪽)에 화면 크기 점 하나 — 바닥에 납작하게, 화살표는 가는 쪽(뒤 끝 → 앞 끝)
-          const q=P(tail+total/2),A=P(tail),B=P(tail+total),dx=B.x-A.x,dy=B.y-A.y,len=Math.hypot(dx,dy);if(len<unit*.01)continue;
-          const o=(q.off+lanePx)*unit,R=bodyPx/2+2;
-          this.cx=q.x+q.r[0]!*o;this.cy=q.y+q.r[1]!*o;this.tx=dx/len;this.ty=dy/len;this.length=0;this.kind=0;this.carPx=0;
-          this.corner(-R,-R,.4,-R,-R,8);this.corner(R,-R,.4,R,-R,8);this.corner(R,R,.4,R,R,8);
-          this.corner(-R,-R,.4,-R,-R,8);this.corner(R,R,.4,R,R,8);this.corner(-R,R,.4,-R,R,8);
           continue}
         const ratio=car/unit/bodyPx,separate=!icon&&(c88||ratio>=1.5);   // on the coaster: always car by car, so the train bends over the hills
         const unfold=c88?1:smooth(Math.max(0,Math.min(1,(ratio-1.5)/.9))),gap=1.4*unit*unfold;

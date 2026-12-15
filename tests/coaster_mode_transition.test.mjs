@@ -153,7 +153,7 @@ test('평면: 켜면 위에서 똑바로(기울기 0 · 북쪽 위로) — 선�
   assert.equal(t.run('modeCtl.current'),'flat');assert.equal(t.buttons.toggleFlat.pressed,'true');assert.equal(t.rebuilds(),rebuilt);
   assert.deepEqual(plain(t.views.at(-1)),{pitch:0,bearing:0,duration:0});
   assert.deepEqual(t.maxPitch,[0]);   // 바로 끝나는 easeTo 에서도 최대 기울기 0 이 걸린다   // (vm 쪽 객체라 plain 으로)
-  assert.equal(t.run("modeCtl.settings().trains.look"),'dot');assert.equal(t.run("modeCtl.settings().map.buildings3d"),false);
+  assert.equal(t.run("modeCtl.settings().trains.look"),'commuter','열차는 기본 모양 그대로');assert.equal(t.run("modeCtl.settings().buses.look"),'dot');assert.equal(t.run("modeCtl.settings().map.buildings3d"),false);
   t.run("setFlat(false)");
   assert.equal(t.run('modeCtl.current'),'basic');assert.equal(t.buttons.toggleFlat.pressed,'false');assert.deepEqual(t.maxPitch,[0,85]);
 });
