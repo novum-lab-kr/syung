@@ -21,8 +21,7 @@ export function addSidewalkLayer(map:MapLibre) {
   tilesAsk ??= fetch(serverUrl('./api/sidewalks/tiles.json')).then(res => res.ok ? res.json() as Promise<unknown> : null).then(readTileJson).catch(() => null);
   void tilesAsk.then(tiles => {
     if (!tiles || tiles.maxzoom < MINZOOM || map.getSource(SIDEWALK_SOURCE) || !map.getLayer(BEFORE) || !map.getLayer(LOOK)) return;
-    map.addSource(SIDEWALK_SOURCE, { type: 'vector', tiles: [tileUrl(tiles.tiles)], minzoom: tiles.minzoom, maxzoom: tiles.maxzoom, bounds: BOX,
-      ...(tiles.attribution ? { attribution: tiles.attribution } : {}) });
+    map.addSource(SIDEWALK_SOURCE, { type: 'vector', tiles: [tileUrl(tiles.tiles)], minzoom: tiles.minzoom, maxzoom: tiles.maxzoom, bounds: BOX });   // 출처(CC BY)는 메뉴 「데이터 출처」에(지도 아래 줄은 OFM 만)
     const paint = (map.getLayer(LOOK)?.serialize() as LineLayerSpecification | undefined)?.paint ?? {};
     const color = typeof paint['line-color'] === 'string' ? paint['line-color'] : '#e2ddd3', opacity = typeof paint['line-opacity'] === 'number' ? paint['line-opacity'] : 1;
     map.addLayer({ id: SIDEWALK_LAYER, type: 'fill', source: SIDEWALK_SOURCE, 'source-layer': 'sidewalk', minzoom: MINZOOM, paint: { 'fill-color': color, 'fill-opacity': opacity } }, BEFORE);

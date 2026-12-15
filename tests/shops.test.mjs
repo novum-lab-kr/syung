@@ -7,7 +7,7 @@ const TILEJSON = { tilejson: '3.0.0', name: 'kr-shops', version: 'abcdef012345',
   bounds: [124.61892, 35.984229, 129.362227, 38.732946], attribution: '소상공인시장진흥공단 상가(상권)정보', vector_layers: [{ id: 'shop', fields: {} }] };
 
 test('tiles.json: 서버 모양이면 판 주소 · 줌 · 범위 · 출처를, 아니면 null', () => {
-  assert.deepEqual(readShopTiles(TILEJSON), { tiles: '/api/shops/abcdef012345/{z}/{x}/{y}.pbf', minzoom: 15, maxzoom: 16, bounds: TILEJSON.bounds, attribution: TILEJSON.attribution });
+  assert.deepEqual(readShopTiles(TILEJSON), { tiles: '/api/shops/abcdef012345/{z}/{x}/{y}.pbf', minzoom: 15, maxzoom: 16, bounds: TILEJSON.bounds });
   assert.equal(readShopTiles({ ...TILEJSON, bounds: undefined }).bounds, null);   // bounds 는 metadata 에 있을 때만
   assert.equal(readShopTiles(null), null);
   assert.equal(readShopTiles({ error: { code: 'unavailable', message: '' } }), null);
@@ -73,7 +73,7 @@ test('외국어 화면 자료: 범위 안 점만 · 같은 가게 하나만 · �
 test('tiles.json 공용 읽기 · 판 주소: 인도처럼 줌 14 하나인 자료도 읽고, 판 주소는 온전한 주소로', async () => {
   const { readTileJson, tileUrl } = await import('../web/map/tilejson.mts');
   const sidewalks = readTileJson({ tiles: ['/api/sidewalks/968a7c887156/{z}/{x}/{y}.pbf'], minzoom: 14, maxzoom: 14, attribution: '국토지리정보원 국가기본도 보도경계면(V-World)' });
-  assert.deepEqual(sidewalks, { tiles: '/api/sidewalks/968a7c887156/{z}/{x}/{y}.pbf', minzoom: 14, maxzoom: 14, bounds: null, attribution: '국토지리정보원 국가기본도 보도경계면(V-World)' });
+  assert.deepEqual(sidewalks, { tiles: '/api/sidewalks/968a7c887156/{z}/{x}/{y}.pbf', minzoom: 14, maxzoom: 14, bounds: null });
   assert.equal(readShopTiles({ ...sidewalks, tiles: [sidewalks.tiles] }), null);   // 가게는 줌 16 을 그려야
   const had = globalThis.location;
   globalThis.location = { href: 'https://map.syung.novum-lab.com/' };

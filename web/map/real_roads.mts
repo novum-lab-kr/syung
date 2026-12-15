@@ -11,8 +11,6 @@ import { laneCount, roadAreaIndex, areaAt, measureLines } from '../city/road_wid
 
 export const ROAD_SOURCE = 'roads';
 const PROTOCOL = 'syung-road';
-// 출처 표시(공공누리 1유형 — 출처 표시): 이 source 를 읽는 층(바탕 도로)이 보이는 동안 지도 아래 출처에 나온다
-export const ROAD_ATTRIBUTION = '<a href="https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?dsId=30057" target="_blank" rel="noopener">행정안전부 도로명주소 실폭도로(V-World)</a>';
 // 자료가 있는 곳(서울 · 인천 · 경기 · 강원 · 충남 — 섬까지 넉넉히 · 2026-12-15 강원 · 충남 더함): 밖은 서버에 묻지 않는다
 //  (서버 tiles.json bounds 는 원본 좌표 오류 몇 개로 동경 137° · 북위 49° 까지 부풀어 있어 쓰지 않는다 — syung-be 계약)
 const KR_BOX = { west: 124.5, east: 129.6, south: 35.9, north: 38.7 };
@@ -299,6 +297,6 @@ export function addRoadSource(map:MapLibre, maplibre:ProtocolHost, build:RoadTil
     map.on('sourcedata', check);
   });
   maplibre.addProtocol(PROTOCOL, (params, abort) => loadRoadTile(params.url, abort.signal, ofmTiles, waitOfm(), build));
-  const spec:VectorSourceSpecification = { type: 'vector', tiles: [`${PROTOCOL}://{z}/{x}/{y}`], minzoom: 13, maxzoom: 14, attribution: ROAD_ATTRIBUTION };
+  const spec:VectorSourceSpecification = { type: 'vector', tiles: [`${PROTOCOL}://{z}/{x}/{y}`], minzoom: 13, maxzoom: 14 };   // 출처는 지도 아래 줄이 아니라 메뉴 「데이터 출처」(components/settings.tsx SourceList · 2026-10-26 규칙)
   map.addSource(ROAD_SOURCE, spec);
 }

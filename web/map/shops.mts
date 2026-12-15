@@ -116,7 +116,7 @@ export function addShopLayer(map:MapLibre, { font, halo, foreign }:{ font:string
   void tilesAsk.then(tiles => {
     if (!tiles || map.getSource(SHOP_SOURCE) || !map.getLayer('bm-label-shop')) return;
     map.addSource(SHOP_SOURCE, { type: 'vector', tiles: [tileUrl(tiles.tiles)], minzoom: Math.max(MINZOOM, tiles.minzoom), maxzoom: tiles.maxzoom,
-      ...(tiles.bounds ? { bounds: tiles.bounds } : {}), ...(tiles.attribution ? { attribution: tiles.attribution } : {}) });
+      ...(tiles.bounds ? { bounds: tiles.bounds } : {}) });   // 출처는 메뉴 「데이터 출처」에(지도 아래 줄은 OFM 만)
     const osm = 'bm-label-shop', was = (map.getLayer(osm)?.serialize() as SymbolLayerSpecification | undefined)?.paint ?? {};
     const { 'text-color': textColor = '#8a7f6d', 'text-halo-color': haloColor, 'text-opacity': textOpacity, 'icon-opacity': iconOpacity } = was;
     const source = foreign ? { source: SHOP_LATIN_SOURCE } : { source: SHOP_SOURCE, 'source-layer': 'shop' };

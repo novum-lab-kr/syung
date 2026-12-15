@@ -17,8 +17,6 @@ export const BUILDING_NAME_LAYER = 'bm-label-bld';
 const BUILDING_NAME_SOURCE = 'bm-bld-name';
 const PROTOCOL = 'syung-bld';
 const OFM_TILEJSON = 'https://tiles.openfreemap.org/planet';
-// 출처 표시는 자료 조건(CC BY)이라 국토부 자료를 쓰는 동안 늘 지도에 보인다
-export const KR_BUILDINGS_ATTRIBUTION = '<a href="https://www.vworld.kr/" target="_blank" rel="noopener">국토교통부 GIS건물통합정보(V-World)</a>';
 // 국토부 타일이 있을 수 있는 곳(서울 · 인천 · 경기 · 강원 · 충남 — 서해 섬까지 넉넉히 · map/real_roads.mts 와 같은 네모): 밖은 서버에 묻지 않고 바로 OpenFreeMap
 const KR_BOX = { west: 124.5, east: 129.6, south: 35.9, north: 38.7 };
 const NAME_MINZOOM = 17;
@@ -80,7 +78,7 @@ export async function loadTile(map:MapLibre, url:string, signal:AbortSignal, mer
 
 // 'bld' source 정의: 국토부 · OpenFreeMap 모두 z14 타일 하나만(더 가까이는 MapLibre 가 늘려 그린다 — 건물 층은 줌 15 부터 · map/layers.mts)
 function sourceSpec(kind:BuildingKind):VectorSourceSpecification {
-  return { type: 'vector', tiles: [`${PROTOCOL}://${kind}/{z}/{x}/{y}`], minzoom: 14, maxzoom: 14, ...(kind === 'kr' ? { attribution: KR_BUILDINGS_ATTRIBUTION } : {}) };
+  return { type: 'vector', tiles: [`${PROTOCOL}://${kind}/{z}/{x}/{y}`], minzoom: 14, maxzoom: 14 };   // 국토부 건물 출처(CC BY)는 메뉴 「데이터 출처」에(지도 아래 줄은 OFM 만 · 2026-10-26 규칙)
 }
 interface ProtocolHost { addProtocol(name:string, load:(params:{ url:string }, abort:AbortController) => Promise<{ data:ArrayBuffer }>):void }
 let current:BuildingKind | null = null;

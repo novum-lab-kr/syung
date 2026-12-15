@@ -122,7 +122,10 @@ export const SourceList = () => <ul class="source-list">
   <li><b>{tr('실시간 버스 위치 · 도착')}</b><span>{tr('서울특별시 버스 정보 API(ws.bus.go.kr)')}</span></li>
   <li><b>{tr('날씨')}</b><span>{tr('기상청 단기예보 조회서비스(공공데이터포털) 초단기실황 · 초단기예보 · 공공누리 제1유형(출처표시)')}</span><SourceLink href="https://www.data.go.kr/data/15084084/openapi.do">data.go.kr</SourceLink></li>
   <li><b>{tr('문화행사')}</b><span>{tr('서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)')}</span><SourceLink href="https://data.seoul.go.kr/">data.seoul.go.kr</SourceLink></li>
-  <li><b>{tr('건물(수도권)')}</b><span>{tr('국토교통부 GIS건물통합정보(V-World) · CC BY')}</span><SourceLink href="https://www.vworld.kr/">vworld.kr</SourceLink></li>
+  <li><b>{tr('건물(수도권 · 강원 · 충남)')}</b><span>{tr('국토교통부 GIS건물통합정보(V-World) · CC BY')}</span><SourceLink href="https://www.vworld.kr/">vworld.kr</SourceLink></li>
+  <li><b>{tr('도로 폭(수도권 · 강원 · 충남)')}</b><span>{tr('행정안전부 도로명주소 실폭도로(V-World)')}</span><SourceLink href="https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?dsId=30057">vworld.kr</SourceLink></li>
+  <li><b>{tr('인도(수도권 · 강원 · 충남)')}</b><span>{tr('국토지리정보원 국가기본도 보도경계면(V-World) · CC BY')}</span><SourceLink href="https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?dsId=20250121DS00018">vworld.kr</SourceLink></li>
+  <li><b>{tr('가게(수도권 · 강원 · 충남)')}</b><span>{tr('소상공인시장진흥공단 상가(상권)정보(공공데이터포털) · 이용허락범위 제한 없음')}</span><SourceLink href="https://www.data.go.kr/data/15083033/fileData.do">data.go.kr</SourceLink></li>
   <li><b>{tr('배경 지도 · 선로')}</b><span><Out href="https://openmaptiles.org/">© OpenMapTiles</Out> · <Out href="https://www.openstreetmap.org/copyright">© OpenStreetMap</Out> {tr('기여자(ODbL) · 지도 타일 OpenFreeMap')}</span></li>
 </ul>;
 
