@@ -5,12 +5,11 @@ var BUILDING_NAME_LAYER = "bm-label-bld";
 var BUILDING_NAME_SOURCE = "bm-bld-name";
 var PROTOCOL = "syung-bld";
 var OFM_TILEJSON = "https://tiles.openfreemap.org/planet";
-var KR_BUILDINGS_ATTRIBUTION = "<a href=\"https://www.vworld.kr/\" target=\"_blank\" rel=\"noopener\">국토교통부 GIS건물통합정보(V-World)</a>";
 var KR_BOX = {
 	west: 124.5,
-	east: 127.9,
-	south: 36.8,
-	north: 38.4
+	east: 129.6,
+	south: 35.9,
+	north: 38.7
 };
 var NAME_MINZOOM = 17;
 function inKrBox(z, x, y) {
@@ -31,35 +30,55 @@ function ofmTemplate(map) {
 	});
 	return tileJsonAsk;
 }
-async function loadTile(map, url, signal) {
-	const [kind, ...rest] = url.slice(`${PROTOCOL}://`.length).split("/"), [z, x, y] = rest.map(Number);
-	if (kind === "kr" && inKrBox(z, x, y)) try {
+var asBuffer = (bytes) => bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer;
+async function fetchKr(z, x, y, signal) {
+	try {
 		const res = await fetch(serverUrl(`./api/buildings/${z}/${x}/${y}.pbf`), { signal });
-		if (res.status === 200) {
-			const data = await res.arrayBuffer();
-			if (isBuildingTile(new Uint8Array(data))) return { data };
-		}
+		if (res.status !== 200) return null;
+		const data = new Uint8Array(await res.arrayBuffer());
+		return isBuildingTile(data) ? data : null;
 	} catch (err) {
 		if (signal.aborted) throw err;
+		return null;
 	}
+}
+async function fetchOfm(map, z, x, y, signal) {
 	const template = await ofmTemplate(map);
 	const res = await fetch(template.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y)), { signal });
-	if (res.status === 204 || res.status === 404) return { data: /* @__PURE__ */ new ArrayBuffer(0) };
+	if (res.status === 204 || res.status === 404) return /* @__PURE__ */ new Uint8Array(0);
 	if (!res.ok) throw new Error(`건물 타일 ${z}/${x}/${y}: ${res.status}`);
-	return { data: await res.arrayBuffer() };
+	return new Uint8Array(await res.arrayBuffer());
+}
+async function loadTile(map, url, signal, merge = null) {
+	const [kind, ...rest] = url.slice(`${PROTOCOL}://`.length).split("/"), [z, x, y] = rest.map(Number);
+	if (kind !== "kr" || !inKrBox(z, x, y)) return { data: asBuffer(await fetchOfm(map, z, x, y, signal)) };
+	const [kr, ofm] = await Promise.all([fetchKr(z, x, y, signal), fetchOfm(map, z, x, y, signal).then((data) => ({ data }), (err) => ({ err }))]);
+	if (signal.aborted) throw new DOMException("aborted", "AbortError");
+	if (!kr) {
+		if ("err" in ofm) throw ofm.err;
+		return { data: asBuffer(ofm.data) };
+	}
+	if (!merge || "err" in ofm || !ofm.data.length) return { data: asBuffer(kr) };
+	const keep = kr.slice();
+	try {
+		return { data: asBuffer(await merge(kr, ofm.data, signal)) };
+	} catch (err) {
+		if (signal.aborted) throw err;
+		console.warn("건물 타일 합치기 실패 — 국토부만", z, x, y, err);
+		return { data: asBuffer(keep) };
+	}
 }
 function sourceSpec(kind) {
 	return {
 		type: "vector",
 		tiles: [`${PROTOCOL}://${kind}/{z}/{x}/{y}`],
 		minzoom: 14,
-		maxzoom: 14,
-		...kind === "kr" ? { attribution: KR_BUILDINGS_ATTRIBUTION } : {}
+		maxzoom: 14
 	};
 }
 var current = null;
-function addBuildingSource(map, maplibre, kind) {
-	maplibre.addProtocol(PROTOCOL, (params, abort) => loadTile(map, params.url, abort.signal));
+function addBuildingSource(map, maplibre, kind, merge = null) {
+	maplibre.addProtocol(PROTOCOL, (params, abort) => loadTile(map, params.url, abort.signal, merge));
 	map.addSource("bld", sourceSpec(kind));
 	current = kind;
 }
@@ -155,4 +174,4 @@ function addBuildingNames(map, { before, font, halo, foreign }) {
 	});
 	soon();
 }
-export { BUILDING_NAME_LAYER, KR_BUILDINGS_ATTRIBUTION, addBuildingNames, addBuildingSource, loadTile, setBuildingKind };
+export { BUILDING_NAME_LAYER, addBuildingNames, addBuildingSource, loadTile, setBuildingKind };

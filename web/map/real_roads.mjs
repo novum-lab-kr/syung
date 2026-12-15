@@ -3,12 +3,11 @@ import { areaAt, laneCount, measureLines, roadAreaIndex } from "../city/road_wid
 // web/map/real_roads.mts
 var ROAD_SOURCE = "roads";
 var PROTOCOL = "syung-road";
-var ROAD_ATTRIBUTION = "<a href=\"https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?dsId=30057\" target=\"_blank\" rel=\"noopener\">행정안전부 도로명주소 실폭도로(V-World)</a>";
 var KR_BOX = {
 	west: 124.5,
-	east: 127.9,
-	south: 36.8,
-	north: 38.4
+	east: 129.6,
+	south: 35.9,
+	north: 38.7
 };
 function inKrBox(z, x, y) {
 	const n = 2 ** z, lng = (tx) => tx / n * 360 - 180, lat = (ty) => Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / n))) * 180 / Math.PI;
@@ -74,6 +73,7 @@ function readValue(buf) {
 		if (field === 2 && body) return new DataView(body.buffer, body.byteOffset, 4).getFloat32(0, true);
 		if (field === 4 || field === 5) return num;
 		if (field === 6) return unzig(num);
+		if (field === 7) return num ? "true" : "false";
 	}
 	return null;
 }
@@ -108,13 +108,19 @@ function readLayer(tile, want) {
 		if (name !== want) continue;
 		return {
 			feats: raw.map((feat) => {
-				let tags = [], geom = [], type = 0;
-				for (const [f, , num, body] of fieldsOf(feat)) if (f === 2 && body) tags = packed(body);
+				let tags = [], geom = [], type = 0, id;
+				for (const [f, , num, body] of fieldsOf(feat)) if (f === 1) id = num;
+				else if (f === 2 && body) tags = packed(body);
 				else if (f === 3) type = num;
 				else if (f === 4 && body) geom = packed(body);
 				const props = {};
 				for (let t = 0; t + 1 < tags.length; t += 2) props[keys[tags[t]] ?? ""] = values[tags[t + 1]] ?? null;
-				return {
+				return id === void 0 ? {
+					type,
+					geom,
+					props
+				} : {
+					id,
 					type,
 					geom,
 					props
@@ -357,6 +363,10 @@ function encodeLayer(name, feats, extent = 4096) {
 		}
 		const feat = [], g = [];
 		for (const v of geom) writeVarint(g, v);
+		if (f.id !== void 0) {
+			writeVarint(feat, 8);
+			writeVarint(feat, f.id);
+		}
 		writeBytes(feat, 2, tags);
 		writeVarint(feat, 24);
 		writeVarint(feat, f.type);
@@ -405,7 +415,8 @@ async function fetchTile(url, signal) {
 		return null;
 	}
 }
-async function loadRoadTile(url, signal, ofmTiles = () => null, ofmReady = null) {
+var buildHere = (roads, ofm, at) => Promise.resolve(buildRoadTile(roads, ofm, at));
+async function loadRoadTile(url, signal, ofmTiles = () => null, ofmReady = null, build = buildHere) {
 	if (ofmReady) await new Promise((resolve, reject) => {
 		const abort = () => reject(new DOMException("aborted", "AbortError"));
 		if (signal.aborted) {
@@ -420,12 +431,12 @@ async function loadRoadTile(url, signal, ofmTiles = () => null, ofmReady = null)
 	});
 	const [z, x, y] = url.slice(`${PROTOCOL}://`.length).split("/").map(Number), ofmUrl = ofmTiles();
 	const [roads, ofm] = await Promise.all([inKrBox(z, x, y) ? fetchTile(serverUrl(`./api/roads/${z}/${x}/${y}.pbf`), signal) : null, ofmUrl ? fetchTile(ofmUrl.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y)), signal) : null]);
-	return { data: asBuffer(buildRoadTile(roads, ofm, {
+	return { data: asBuffer(await build(roads, ofm, {
 		z,
 		y
-	})) };
+	}, signal)) };
 }
-function addRoadSource(map, maplibre) {
+function addRoadSource(map, maplibre, build = buildHere) {
 	const ofmTiles = () => map.getSource("ofm")?.tiles?.[0] ?? null;
 	let ofmReady = null;
 	const waitOfm = () => ofmReady ??= new Promise((resolve) => {
@@ -441,14 +452,13 @@ function addRoadSource(map, maplibre) {
 		};
 		map.on("sourcedata", check);
 	});
-	maplibre.addProtocol(PROTOCOL, (params, abort) => loadRoadTile(params.url, abort.signal, ofmTiles, waitOfm()));
+	maplibre.addProtocol(PROTOCOL, (params, abort) => loadRoadTile(params.url, abort.signal, ofmTiles, waitOfm(), build));
 	const spec = {
 		type: "vector",
 		tiles: [`${PROTOCOL}://{z}/{x}/{y}`],
 		minzoom: 13,
-		maxzoom: 14,
-		attribution: ROAD_ATTRIBUTION
+		maxzoom: 14
 	};
 	map.addSource(ROAD_SOURCE, spec);
 }
-export { PASSAGE_LIFT_PLACES, ROAD_ATTRIBUTION, ROAD_CLASSES, ROAD_SOURCE, addRoadSource, buildRoadTile, encodeLayer, lineRuns, loadRoadTile, passagePoints, passageRuns, readLines, readPolygons, readRoadTile };
+export { PASSAGE_LIFT_PLACES, ROAD_CLASSES, ROAD_SOURCE, addRoadSource, buildRoadTile, encodeLayer, lineRuns, loadRoadTile, passagePoints, passageRuns, readLayer, readLines, readPolygons, readRoadTile, ringsOf };

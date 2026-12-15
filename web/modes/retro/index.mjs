@@ -8,12 +8,10 @@ var retro_default = {
 	settings: {
 		map: {
 			pixel: { enabled: true },
-			fov: 12,
-			buildings: "osm"
+			fov: 12
 		},
 		city: {
 			zoomOutBasic: false,
-			realRoads: false,
 			pack: RETRO_DELTA
 		}
 	}

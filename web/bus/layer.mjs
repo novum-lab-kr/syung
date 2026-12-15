@@ -568,7 +568,6 @@ function createBusLayer(options) {
 }
 var BusLayer = class {
 	size = "screen";
-	realRoads = false;
 	constructor({ map, phone = false, beforeId = "routes", onSelect = () => {}, onClear = () => {}, onRelease = () => {}, fetcher = fetch, requestRender = () => map.triggerRepaint?.(), getExitCoordinates = () => [], standAt = null, standKey = () => 0, standFree = null, onRouteSelect = () => {}, onFollow = () => {}, followedBus = () => null, sheetPad = () => 0, onFollowView = () => {}, frameMs = () => 0, vehiclesOff = () => false }) {
 		this.map = map;
 		this.phone = phone;
@@ -928,7 +927,7 @@ var BusLayer = class {
 		this.visible = visibleBusRoutes(this.data, this.box, this.selectedRoute);
 		const zoom = this.map.getZoom();
 		if (zoom >= Math.min(BUS_ZOOM.buses, BUS_ROAD_LINE.from) && (this.enabled || this.check || this.chosenIds().length || zoom >= BUS_ZOOM.stops)) try {
-			this.roads.update(this.map.querySourceFeatures?.("ofm", { sourceLayer: "transportation" }) || [], this.realRoads ? this.map.querySourceFeatures?.("roads", { sourceLayer: "road" }) || [] : null);
+			this.roads.update(this.map.querySourceFeatures?.("ofm", { sourceLayer: "transportation" }) || [], this.map.querySourceFeatures?.("roads", { sourceLayer: "road" }) || []);
 		} catch {}
 		this.exitCoordinates = this.getExitCoordinates().filter((p) => contains(this.box, p));
 		const canvas = this.map.getCanvas(), screen = this.map.project ? {

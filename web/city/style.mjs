@@ -219,27 +219,6 @@ var notTunnel = [
 ];
 var onGround = ["!", ["has", "brunnel"]];
 var ROAD_SOURCE = "roads";
-var LANE_IDS = [
-	"city-lane-1p",
-	"city-lane-1n",
-	"city-lane-2p",
-	"city-lane-2n",
-	"city-lane-center",
-	"city-lane-center-1way"
-];
-var CLASS_ROAD_IDS = [
-	"city-road-case",
-	"city-road-case-hwy",
-	...[
-		"service",
-		"minor",
-		"tertiary",
-		"secondary",
-		"primary",
-		"motorway"
-	].map((c) => "city-road-" + c),
-	...LANE_IDS
-];
 var realId = (id) => "city-real-" + id.slice(5);
 var REAL_LANE_K = [
 	1,
@@ -247,12 +226,6 @@ var REAL_LANE_K = [
 	3,
 	4
 ];
-var MEASURED_LANE_IDS = [
-	...REAL_LANE_K.flatMap((k) => [`city-real-lane-w${k}p`, `city-real-lane-w${k}n`]),
-	"city-real-lane-wcenter",
-	"city-real-lane-wcenter-1way"
-];
-var REAL_ROAD_IDS = [...CLASS_ROAD_IDS.map(realId), ...MEASURED_LANE_IDS];
 var roadFilter = (classes, ...more) => [
 	"all",
 	[
@@ -607,11 +580,7 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 				"line-color-transition": tr
 			}
 		})
-	], lanes = gradeLanes([
-		16,
-		17,
-		18
-	]);
+	];
 	const realLayer = ({ before, layer }, width, more) => ({
 		before,
 		layer: {
@@ -826,7 +795,6 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 				"line-dasharray": ["literal", [2.5, 2]]
 			}
 		}),
-		...byClass,
 		...realByClass,
 		...nightGround(pack),
 		L("city-path", UNDER, {
@@ -867,7 +835,6 @@ function cityLayers({ pack = SEOUL_CITY_STYLE, theme = "light", mode = "simcity"
 				"line-color-transition": tr
 			}
 		}),
-		...lanes,
 		...realLanes
 	];
 }
@@ -879,7 +846,17 @@ function addCityLayers(map, { pack = SEOUL_CITY_STYLE } = {}) {
 		map.addLayer(layer, at);
 	}
 }
-function applyCityStyle(map, { on = false, theme = "light", tone = "simcity", mapOn = true, pack = SEOUL_CITY_STYLE, ride = false, groundLight = false, realRoads = false } = {}) {
+var BASE_LINE_IDS = [
+	"bm-road-far",
+	"bm-road-path",
+	"bm-road-walk",
+	"bm-road-alley-case",
+	"bm-road-alley",
+	"bm-road-case",
+	"bm-road-car",
+	"bm-bld-line"
+];
+function applyCityStyle(map, { on = false, theme = "light", tone = "simcity", mapOn = true, pack = SEOUL_CITY_STYLE, ride = false, groundLight = false } = {}) {
 	if (!map.getLayer || !map.getLayer(CITY_LAYER_IDS[0])) return false;
 	const show = on && mapOn, mode = tone;
 	for (const { layer, before } of cityLayers({
@@ -888,8 +865,8 @@ function applyCityStyle(map, { on = false, theme = "light", tone = "simcity", ma
 		mode,
 		ride
 	})) {
-		const night = NIGHT_GROUND_IDS.includes(layer.id), real = REAL_ROAD_IDS.includes(layer.id), byClass = CLASS_ROAD_IDS.includes(layer.id);
-		const vis = show && (!night || groundLight && theme === "dark") && (realRoads ? !byClass : !real);
+		const night = NIGHT_GROUND_IDS.includes(layer.id);
+		const vis = show && (!night || groundLight && theme === "dark");
 		if (night && vis && !map.getLayer(layer.id)) {
 			const at = before.find((id) => map.getLayer(id));
 			map.addLayer({
@@ -910,13 +887,8 @@ function applyCityStyle(map, { on = false, theme = "light", tone = "simcity", ma
 		const has = new Set(nightGround(pack).map((x) => x.layer.id));
 		for (const id of NIGHT_GROUND_IDS) if (!has.has(id) && map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
 	}
-	for (const [id, op] of [
-		["bm-road-alley-case", .8],
-		["bm-road-alley", 1],
-		["bm-road-minor-case", .8],
-		["bm-road-minor", .8],
-		["bm-road-major", 1]
-	]) if (map.getLayer(id)) map.setPaintProperty(id, "line-opacity", show ? 0 : op);
+	for (const id of BASE_LINE_IDS) if (map.getLayer(id)) map.setPaintProperty(id, "line-opacity", show ? 0 : 1);
+	if (map.getLayer("bm-sidewalk")) map.setPaintProperty("bm-sidewalk", "fill-opacity", show ? 0 : 1);
 	for (const [id, op] of [["bm-landcover", .7], ["bm-park", .8]]) if (map.getLayer(id)) map.setPaintProperty(id, "fill-opacity", show ? 1 : op);
 	return show;
 }
@@ -1024,7 +996,7 @@ function cityPalette(theme = "light", { pack = SEOUL_CITY_STYLE, tone: mode = "s
 			t(G.grass)
 		],
 		bld: t(mixHex(G.base, ink, .07)),
-		roadMinor: t(R.minor.colors[theme]),
+		roadCar: t(R.minor.colors[theme]),
 		roadMajor: t(R.primary.colors[theme]),
 		rail: t(mixHex(G.ballast, ink, .3)),
 		shadow: (pack.modes?.[mode])?.shadowOpacity?.[theme] ?? .18,
@@ -1033,4 +1005,4 @@ function cityPalette(theme = "light", { pack = SEOUL_CITY_STYLE, tone: mode = "s
 		cityMode: mode
 	};
 }
-export { CITY_LAYER_IDS, CLASS_ROAD_IDS, MPP, NIGHT_GROUND_IDS, ONEWAY_K, RAMP_K, REAL_LANE_STOPS, REAL_ROAD_IDS, REAL_STOPS, addCityLayers, applyCityStyle, applyGroundTexture, cityLayers, cityPalette, dirtPattern, groundHex, hexRgb, mixHex, rgbHex, tone, toneRGB };
+export { CITY_LAYER_IDS, MPP, NIGHT_GROUND_IDS, ONEWAY_K, RAMP_K, REAL_LANE_STOPS, REAL_STOPS, addCityLayers, applyCityStyle, applyGroundTexture, cityLayers, cityPalette, dirtPattern, groundHex, hexRgb, mixHex, rgbHex, tone, toneRGB };

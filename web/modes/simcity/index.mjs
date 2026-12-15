@@ -11,7 +11,6 @@ var simcity_default = {
 			xray: true,
 			heritage: true,
 			zoomOutBasic: true,
-			realRoads: true,
 			lowRise: { maxHeightM: 14 }
 		},
 		track: { kind: "viaduct" },

@@ -163,6 +163,12 @@ var LAYERS = {
 	shop: "bm-label-shop",
 	bld: "bm-label-bld"
 };
+var SOURCES = [
+	["poi", "bm-label-poi"],
+	["shop", "bm-label-shop"],
+	["shop", "bm-label-shop-kr"],
+	["bld", "bm-label-bld"]
+];
 var PAD = {
 	poi: 2,
 	shop: 2,
@@ -227,7 +233,9 @@ var RoofLabels = class {
 				"bld",
 				"ofm",
 				"bm-bld-name",
-				"bm-poi-latin"
+				"bm-poi-latin",
+				"shops",
+				"bm-shop-latin"
 			].includes(event.sourceId)) soon();
 		});
 	}
@@ -248,7 +256,7 @@ var RoofLabels = class {
 			return;
 		}
 		this.on = on;
-		for (const id of Object.values(LAYERS)) if (this.deps.map.getLayer(id)) this.deps.map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
+		for (const [, id] of SOURCES) if (this.deps.map.getLayer(id)) this.deps.map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
 		if (on) this.collect();
 		else {
 			this.dropKeep();
@@ -264,11 +272,11 @@ var RoofLabels = class {
 	}
 	hideLayers() {
 		const map = this.deps.map;
-		for (const kind of Object.keys(LAYERS)) {
-			const id = LAYERS[kind], layer = map.getLayer(id);
+		for (const [, id] of SOURCES) {
+			const layer = map.getLayer(id);
 			if (!layer) continue;
 			if (map.getLayoutProperty(id, "visibility") !== "none") map.setLayoutProperty(id, "visibility", "none");
-			const keep = KEEP + kind, sourceLayer = layer.sourceLayer, filter = map.getFilter(id);
+			const keep = KEEP + id, sourceLayer = layer.sourceLayer, filter = map.getFilter(id);
 			if (!map.getLayer(keep)) map.addLayer({
 				id: keep,
 				type: "circle",
@@ -284,7 +292,7 @@ var RoofLabels = class {
 		}
 	}
 	dropKeep() {
-		for (const kind of Object.keys(LAYERS)) if (this.deps.map.getLayer(KEEP + kind)) this.deps.map.removeLayer(KEEP + kind);
+		for (const [, id] of SOURCES) if (this.deps.map.getLayer(KEEP + id)) this.deps.map.removeLayer(KEEP + id);
 	}
 	show(on) {
 		if (on !== this.shown) {
@@ -331,14 +339,10 @@ var RoofLabels = class {
 			}
 		}
 		const candidates = [], seen = /* @__PURE__ */ new Set();
-		for (const kind of [
-			"poi",
-			"shop",
-			"bld"
-		]) {
-			const layer = map.getLayer(LAYERS[kind]);
+		for (const [kind, layerId] of SOURCES) {
+			const layer = map.getLayer(layerId);
 			if (!layer || zoom < layer.minzoom) continue;
-			const filter = map.getFilter(LAYERS[kind]);
+			const filter = map.getFilter(layerId);
 			const sourceLayer = layer.sourceLayer;
 			for (const feature of map.querySourceFeatures(layer.source, {
 				...sourceLayer ? { sourceLayer } : {},
@@ -359,7 +363,7 @@ var RoofLabels = class {
 					y,
 					text,
 					rank: Number(props.rank) || 0,
-					icon: kind === "shop" ? this.deps.poiKind(props.class) : null,
+					icon: kind === "shop" ? this.deps.poiKind(props) : null,
 					school: kind !== "bld" && SCHOOL.has(String(props.class))
 				});
 			}

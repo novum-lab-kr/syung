@@ -282,6 +282,7 @@ function readValue(buf) {
 		if (field === 2 && body) return new DataView(body.buffer, body.byteOffset, 4).getFloat32(0, true);
 		if (field === 4 || field === 5) return num;
 		if (field === 6) return unzig(num);
+		if (field === 7) return num ? "true" : "false";
 	}
 	return null;
 }
@@ -316,13 +317,19 @@ function readLayer(tile, want) {
 		if (name !== want) continue;
 		return {
 			feats: raw.map((feat) => {
-				let tags = [], geom = [], type = 0;
-				for (const [f, , num, body] of fieldsOf(feat)) if (f === 2 && body) tags = packed(body);
+				let tags = [], geom = [], type = 0, id;
+				for (const [f, , num, body] of fieldsOf(feat)) if (f === 1) id = num;
+				else if (f === 2 && body) tags = packed(body);
 				else if (f === 3) type = num;
 				else if (f === 4 && body) geom = packed(body);
 				const props = {};
 				for (let t = 0; t + 1 < tags.length; t += 2) props[keys[tags[t]] ?? ""] = values[tags[t + 1]] ?? null;
-				return {
+				return id === void 0 ? {
+					type,
+					geom,
+					props
+				} : {
+					id,
 					type,
 					geom,
 					props

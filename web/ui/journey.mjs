@@ -509,6 +509,7 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 		live.eventLayer?.setFade(on ? ROUTE_FADE : 1);
 		live.crowdLayer?.setFade(on ? ROUTE_FADE : 1);
 		for (const id of [
+			"bm-label-shop-kr",
 			"bm-label-shop",
 			"bm-label-poi",
 			"bm-label-bld"

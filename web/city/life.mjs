@@ -975,7 +975,6 @@ var CityLife = class {
 		this.spotMemo = /* @__PURE__ */ new Map();
 		this.spotGen = 0;
 		this.keepOut = null;
-		this.realRoads = false;
 		this.graph = new RoadGraph();
 		this.stats = {};
 		this._anim = false;
@@ -1249,7 +1248,7 @@ var CityLife = class {
 			return t ? `${t.z}/${t.x}/${t.y}` : "";
 		};
 		try {
-			if (map.isSourceLoaded?.("ofm") === false || map.isSourceLoaded?.("bld") === false || this.realRoads && map.isSourceLoaded?.("roads") === false) return by;
+			if (map.isSourceLoaded?.("ofm") === false || map.isSourceLoaded?.("bld") === false || map.isSourceLoaded?.("roads") === false) return by;
 		} catch {
 			return by;
 		}
@@ -1280,7 +1279,7 @@ var CityLife = class {
 				g[layer].push(f);
 			}
 		}
-		if (this.realRoads) {
+		{
 			let fs = [];
 			try {
 				fs = map.querySourceFeatures("roads", { sourceLayer: "road" });
@@ -1841,11 +1840,6 @@ var CityLife = class {
 	}
 	_render(gl, matrix, opts) {
 		const t0 = performance.now(), { now = t0, zoom = 15, bearing = 0, dark = false, tone = "simcity", lampPool = 1.4, cars = true, crossings = true, people = true, phone = false, reducedMotion = false, pixelRatio = 1, bounds, mapOn = true, moving = false, sun, peopleDeck = null, treeKeepOut = null } = opts;
-		if (!!opts.realRoads !== this.realRoads) {
-			this.realRoads = !!opts.realRoads;
-			this.building = null;
-			for (const cell of [...this.cells.values()]) this.dropCell(cell);
-		}
 		if (!!treeKeepOut !== !!this.keepOut) {
 			this.keepOut = treeKeepOut;
 			this.building = null;

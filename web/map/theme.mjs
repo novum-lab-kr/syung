@@ -125,23 +125,53 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 		set("bm-landcover", "fill-color", P.land);
 		set("bm-bld", "fill-color", P.bld);
 		const kr = S.map.buildings === "kr";
-		set("bm-bld", "fill-opacity", [
+		const solid3d = S.map.buildings3d && !S.city.enabled, z3 = map.getLayer("bm-bld3d")?.minzoom ?? 15, flatOp = kr ? P.krBldOpacity : .9;
+		const bldOp = solid3d ? [
 			"interpolate",
 			["linear"],
 			["zoom"],
-			15,
+			14.5,
 			0,
-			16,
-			kr ? P.krBldOpacity : .9
-		]);
+			15,
+			flatOp,
+			...z3 > 15.6 ? [
+				z3 - .05,
+				flatOp,
+				z3,
+				0
+			] : [15.6, 0]
+		] : [
+			"interpolate",
+			["linear"],
+			["zoom"],
+			14.5,
+			0,
+			15.5,
+			flatOp
+		];
+		set("bm-bld", "fill-opacity", bldOp);
+		set("bm-bld-line", "line-color", P.bldLine ?? P.bld);
 		set("bm-bld3d", "fill-extrusion-color", P.bld3d);
 		set("bm-bld3d", "fill-extrusion-opacity", S.city.enabled ? 0 : P[kr ? "krBld3dOpacity" : "bld3dOpacity"]);
 		if (map.getLayer("bm-bld3d")) map.setPaintProperty("bm-bld3d", "fill-extrusion-vertical-gradient", S.map.verticalGradient);
-		set("bm-road-alley-case", "line-color", P.roadCase);
+		set("bm-road-far", "line-color", P.roadCar);
+		set("bm-road-path", "line-color", P.walkPath);
+		set("bm-road-walk", "line-color", P.walk);
+		set("bm-sidewalk", "fill-color", P.walk);
+		set("bm-road-alley-case", "line-color", P.roadAlleyCase);
 		set("bm-road-alley", "line-color", P.roadAlley);
-		set("bm-road-minor-case", "line-color", P.roadCase);
-		set("bm-road-minor", "line-color", P.roadMinor);
-		set("bm-road-major", "line-color", P.roadMajor);
+		set("bm-road-case", "line-color", P.roadCurb);
+		set("bm-road-car", "line-color", [
+			"match",
+			["get", "class"],
+			[
+				"motorway",
+				"trunk",
+				"primary"
+			],
+			P.roadMajor,
+			P.roadCar
+		]);
 		set("bm-rail", "line-color", P.rail);
 		for (const [id, c] of [
 			["bm-label-place", P.text],
@@ -150,6 +180,7 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 			["bm-label-park", P.parkText],
 			["bm-label-poi", P.poi],
 			["bm-label-shop", P.poi],
+			["bm-label-shop-kr", P.poi],
 			["bm-label-bld", P.bldName]
 		]) {
 			set(id, "text-color", c);
@@ -165,9 +196,9 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 			tone: S.city.tone,
 			mapOn: true,
 			pack: S.city.pack,
-			ride: !!rider.ride,
-			realRoads: !!S.city.realRoads
+			ride: !!rider.ride
 		});
+		if (solid3d) set("bm-bld-line", "line-opacity", bldOp);
 		applyGroundTexture(map, {
 			on: S.city.groundTexture,
 			theme: t,

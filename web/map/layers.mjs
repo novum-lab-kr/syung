@@ -2,7 +2,10 @@ import { lang } from "../i18n/index.mjs";
 import { latinPoiFeatures } from "../lib/romanize.mjs";
 import { buildingHeightExpr } from "./building_props.mjs";
 import { addBuildingNames, addBuildingSource } from "./buildings.mjs";
-import { addRoadSource } from "./real_roads.mjs";
+import { ROAD_SOURCE, addRoadSource } from "./real_roads.mjs";
+import { buildRoadTileOff, mergeBuildingTilesOff } from "./tile_jobs.mjs";
+import { addShopLayer, shopIcon } from "./shops.mjs";
+import { addSidewalkLayer } from "./sidewalks.mjs";
 // web/map/layers.mts
 function placeNameKeys(code) {
 	if (code === "ko") return ["name:ko"];
@@ -356,7 +359,7 @@ var POI_KIND = [
 	...Object.entries(POI_KINDS).flatMap(([kind, classes]) => [[...classes], kind]),
 	"other"
 ];
-var poiKind = (cls) => Object.keys(POI_KINDS).find((kind) => POI_KINDS[kind].includes(String(cls))) ?? "other";
+var poiKind = (props) => typeof props.kind === "string" ? shopIcon(props) : Object.keys(POI_KINDS).find((kind) => POI_KINDS[kind].includes(String(props.class))) ?? "other";
 function box(pen, x, y, width, height, radii) {
 	if (typeof pen.roundRect === "function") pen.roundRect(x, y, width, height, radii);
 	else pen.rect(x, y, width, height);
@@ -468,14 +471,269 @@ function followLatinPoi(map, keys) {
 	});
 	soon();
 }
+var BASE_ROAD_LAYERS = [
+	"bm-road-far",
+	"bm-road-path",
+	"bm-road-walk",
+	"bm-road-alley-case",
+	"bm-road-alley",
+	"bm-road-case",
+	"bm-road-car"
+];
+var MPP_Z0 = 78271.517 * Math.cos(37.5 * Math.PI / 180);
+var groundPx = (meters, z) => [
+	"/",
+	meters,
+	MPP_Z0 / 2 ** z
+];
+var byGround = (fn) => [
+	"interpolate",
+	["exponential", 2],
+	["zoom"],
+	13,
+	fn(13),
+	20,
+	fn(20)
+];
+function addBaseRoads(L) {
+	const cls = ["get", "class"], lay = {
+		"line-cap": "round",
+		"line-join": "round"
+	};
+	const cw = [
+		"coalesce",
+		["get", "cw"],
+		[
+			"match",
+			cls,
+			[
+				"motorway",
+				"trunk",
+				"primary"
+			],
+			14,
+			"secondary",
+			10,
+			"tertiary",
+			7,
+			"minor",
+			5,
+			3
+		]
+	];
+	const sb = [
+		"coalesce",
+		["get", "sb"],
+		0
+	];
+	const alley = [
+		"all",
+		[
+			"in",
+			cls,
+			["literal", ["minor", "service"]]
+		],
+		[
+			"==",
+			sb,
+			0
+		]
+	];
+	const road = ["!", alley], alleyOnly = alley;
+	const off = byGround((z) => groundPx([
+		"coalesce",
+		["get", "off"],
+		0
+	], z)), walkOff = byGround((z) => groundPx([
+		"coalesce",
+		["get", "co"],
+		["get", "off"],
+		0
+	], z));
+	const line = {
+		type: "line",
+		source: ROAD_SOURCE,
+		"source-layer": "line",
+		layout: lay
+	};
+	L({
+		id: "bm-road-far",
+		type: "line",
+		source: "ofm",
+		"source-layer": "transportation",
+		maxzoom: 13,
+		filter: [
+			"in",
+			["get", "class"],
+			["literal", [
+				"motorway",
+				"trunk",
+				"primary",
+				"secondary"
+			]]
+		],
+		paint: {
+			"line-color": "#ffffff",
+			"line-width": [
+				"interpolate",
+				["linear"],
+				["zoom"],
+				10,
+				.8,
+				13,
+				2.4
+			]
+		}
+	});
+	L({
+		id: "bm-road-path",
+		type: "line",
+		source: "ofm",
+		"source-layer": "transportation",
+		minzoom: 15,
+		filter: [
+			"all",
+			[
+				"in",
+				["get", "class"],
+				["literal", ["path", "track"]]
+			],
+			[
+				"!=",
+				[
+					"coalesce",
+					["get", "brunnel"],
+					""
+				],
+				"tunnel"
+			],
+			[
+				"!=",
+				["get", "subclass"],
+				"platform"
+			],
+			[
+				"==",
+				["geometry-type"],
+				"LineString"
+			]
+		],
+		layout: lay,
+		paint: {
+			"line-color": "#d5cebf",
+			"line-width": byGround((z) => [
+				"max",
+				1,
+				groundPx(3, z)
+			])
+		}
+	});
+	L({
+		id: "bm-road-walk",
+		...line,
+		filter: road,
+		paint: {
+			"line-color": "#e2ddd3",
+			"line-width": byGround((z) => [
+				"max",
+				1,
+				groundPx([
+					"+",
+					cw,
+					[
+						"*",
+						2,
+						sb
+					]
+				], z)
+			]),
+			"line-offset": walkOff
+		}
+	});
+	L({
+		id: "bm-road-alley-case",
+		...line,
+		filter: alleyOnly,
+		paint: {
+			"line-color": "#d9cdb5",
+			"line-width": byGround((z) => [
+				"+",
+				1,
+				[
+					"max",
+					.8,
+					groundPx(cw, z)
+				]
+			]),
+			"line-offset": off
+		}
+	});
+	L({
+		id: "bm-road-alley",
+		...line,
+		filter: alleyOnly,
+		paint: {
+			"line-color": "#f3ead8",
+			"line-width": byGround((z) => [
+				"max",
+				.8,
+				groundPx(cw, z)
+			]),
+			"line-offset": off
+		}
+	});
+	L({
+		id: "bm-road-case",
+		...line,
+		filter: road,
+		paint: {
+			"line-color": "#b9c4c9",
+			"line-width": byGround((z) => [
+				"+",
+				1,
+				[
+					"max",
+					1,
+					groundPx(cw, z)
+				]
+			]),
+			"line-offset": off
+		}
+	});
+	L({
+		id: "bm-road-car",
+		...line,
+		filter: road,
+		paint: {
+			"line-color": [
+				"match",
+				cls,
+				[
+					"motorway",
+					"trunk",
+					"primary"
+				],
+				"#fff1c2",
+				"#ffffff"
+			],
+			"line-width": byGround((z) => [
+				"max",
+				1,
+				groundPx(cw, z)
+			]),
+			"line-offset": off
+		}
+	});
+}
+[...BASE_ROAD_LAYERS];
 function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE, addCityLayers, applyTheme }) {
 	map.addSource("ofm", {
 		type: "vector",
 		url: "https://tiles.openfreemap.org/planet",
 		attribution: "<a href=\"https://openmaptiles.org/\" target=\"_blank\" rel=\"noopener\">© OpenMapTiles</a> <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener\">© OpenStreetMap</a>"
 	});
-	addBuildingSource(map, maplibre, buildingKind);
-	addRoadSource(map, maplibre);
+	addBuildingSource(map, maplibre, buildingKind, mergeBuildingTilesOff);
+	addRoadSource(map, maplibre, buildRoadTileOff);
 	const L = (o) => map.addLayer(o, "routes");
 	L({
 		id: "bm-landcover",
@@ -528,6 +786,25 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 			]
 		}
 	});
+	L({
+		id: "bm-bld-line",
+		type: "line",
+		source: "bld",
+		"source-layer": "building",
+		minzoom: 15,
+		paint: {
+			"line-color": "#b3bec7",
+			"line-width": [
+				"interpolate",
+				["linear"],
+				["zoom"],
+				15,
+				.4,
+				17,
+				1
+			]
+		}
+	});
 	map.addLayer(sunShadows, "routes");
 	map.addLayer({
 		id: "bm-bld3d",
@@ -554,191 +831,8 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 			"fill-extrusion-opacity": .5
 		}
 	});
-	L({
-		id: "bm-road-alley-case",
-		type: "line",
-		source: "ofm",
-		"source-layer": "transportation",
-		minzoom: 15,
-		filter: [
-			"all",
-			[
-				"in",
-				["get", "class"],
-				["literal", [
-					"service",
-					"path",
-					"track"
-				]]
-			],
-			[
-				"!=",
-				["get", "subclass"],
-				"platform"
-			],
-			[
-				"!=",
-				["get", "brunnel"],
-				"tunnel"
-			],
-			[
-				"==",
-				["geometry-type"],
-				"LineString"
-			]
-		],
-		layout: {
-			"line-cap": "round",
-			"line-join": "round"
-		},
-		paint: {
-			"line-color": "#cfd8da",
-			"line-width": [
-				"interpolate",
-				["linear"],
-				["zoom"],
-				15,
-				1.1,
-				17,
-				3,
-				19,
-				5
-			],
-			"line-opacity": .8
-		}
-	});
-	L({
-		id: "bm-road-alley",
-		type: "line",
-		source: "ofm",
-		"source-layer": "transportation",
-		minzoom: 15,
-		filter: [
-			"all",
-			[
-				"in",
-				["get", "class"],
-				["literal", [
-					"service",
-					"path",
-					"track"
-				]]
-			],
-			[
-				"!=",
-				["get", "subclass"],
-				"platform"
-			],
-			[
-				"!=",
-				["get", "brunnel"],
-				"tunnel"
-			],
-			[
-				"==",
-				["geometry-type"],
-				"LineString"
-			]
-		],
-		layout: {
-			"line-cap": "round",
-			"line-join": "round"
-		},
-		paint: {
-			"line-color": "#ffffff",
-			"line-width": [
-				"interpolate",
-				["linear"],
-				["zoom"],
-				15,
-				.5,
-				17,
-				1.6,
-				19,
-				3
-			]
-		}
-	});
-	L({
-		id: "bm-road-minor-case",
-		type: "line",
-		source: "ofm",
-		"source-layer": "transportation",
-		minzoom: 14,
-		filter: [
-			"in",
-			["get", "class"],
-			["literal", ["tertiary", "minor"]]
-		],
-		paint: {
-			"line-color": "#cfd8da",
-			"line-width": [
-				"interpolate",
-				["linear"],
-				["zoom"],
-				14,
-				1.4,
-				17,
-				4.6
-			],
-			"line-opacity": .8
-		}
-	});
-	L({
-		id: "bm-road-minor",
-		type: "line",
-		source: "ofm",
-		"source-layer": "transportation",
-		minzoom: 14,
-		filter: [
-			"in",
-			["get", "class"],
-			["literal", ["tertiary", "minor"]]
-		],
-		paint: {
-			"line-color": "#ffffff",
-			"line-width": [
-				"interpolate",
-				["linear"],
-				["zoom"],
-				14,
-				.6,
-				17,
-				3
-			],
-			"line-opacity": .8
-		}
-	});
-	L({
-		id: "bm-road-major",
-		type: "line",
-		source: "ofm",
-		"source-layer": "transportation",
-		filter: [
-			"in",
-			["get", "class"],
-			["literal", [
-				"motorway",
-				"trunk",
-				"primary",
-				"secondary"
-			]]
-		],
-		paint: {
-			"line-color": "#ffffff",
-			"line-width": [
-				"interpolate",
-				["linear"],
-				["zoom"],
-				10,
-				.8,
-				14,
-				3,
-				17,
-				9
-			]
-		}
-	});
+	addBaseRoads(L);
+	addSidewalkLayer(map);
 	try {
 		addPoiIcons(map);
 	} catch (err) {
@@ -933,6 +1027,11 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 		halo,
 		foreign
 	});
+	addShopLayer(map, {
+		font,
+		halo,
+		foreign
+	});
 	if (map.getLayer("station-labels")) map.moveLayer("station-labels");
 	sym("bm-label-place", "place", [
 		"in",
@@ -962,4 +1061,4 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 	addCityLayers(map, { pack: CITY_STYLE });
 	applyTheme();
 }
-export { addBasemap, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers };
+export { BASE_ROAD_LAYERS, addBasemap, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers };

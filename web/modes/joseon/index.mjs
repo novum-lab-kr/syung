@@ -8,7 +8,6 @@ var joseon_default = {
 	settings: {
 		city: {
 			zoomOutBasic: false,
-			realRoads: false,
 			pack: JOSEON_DELTA,
 			groundTexture: true,
 			life: {
@@ -17,10 +16,7 @@ var joseon_default = {
 			},
 			landmarks: "wood-tower"
 		},
-		map: {
-			exitLook: "jangseung",
-			buildings: "osm"
-		},
+		map: { exitLook: "jangseung" },
 		trains: { look: "fleet" },
 		me: { look: "seonbi" },
 		buses: {

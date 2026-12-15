@@ -16,57 +16,41 @@ var GREECE = {
 	id: "greece",
 	from: "simcity",
 	label: tr("그리스"),
-	settings: {
-		map: { buildings: "osm" },
-		city: {
-			zoomOutBasic: false,
-			realRoads: false,
-			heritage: false,
-			pack: withModels(GREECE_DELTA, "greece")
-		}
-	}
+	settings: { city: {
+		zoomOutBasic: false,
+		heritage: false,
+		pack: withModels(GREECE_DELTA, "greece")
+	} }
 };
 var NETHERLANDS = {
 	id: "netherlands",
 	from: "simcity",
 	label: tr("네덜란드"),
-	settings: {
-		map: { buildings: "osm" },
-		city: {
-			zoomOutBasic: false,
-			realRoads: false,
-			heritage: false,
-			pack: withModels(NETHERLANDS_DELTA, "netherlands")
-		}
-	}
+	settings: { city: {
+		zoomOutBasic: false,
+		heritage: false,
+		pack: withModels(NETHERLANDS_DELTA, "netherlands")
+	} }
 };
 var PARIS = {
 	id: "paris",
 	from: "simcity",
 	label: tr("파리"),
-	settings: {
-		map: { buildings: "osm" },
-		city: {
-			zoomOutBasic: false,
-			realRoads: false,
-			heritage: false,
-			pack: withModels(PARIS_DELTA, "paris")
-		}
-	}
+	settings: { city: {
+		zoomOutBasic: false,
+		heritage: false,
+		pack: withModels(PARIS_DELTA, "paris")
+	} }
 };
 var EGYPT = {
 	id: "egypt",
 	from: "simcity",
 	label: tr("이집트"),
-	settings: {
-		map: { buildings: "osm" },
-		city: {
-			zoomOutBasic: false,
-			realRoads: false,
-			heritage: false,
-			pack: withModels(EGYPT_DELTA, "egypt")
-		}
-	}
+	settings: { city: {
+		zoomOutBasic: false,
+		heritage: false,
+		pack: withModels(EGYPT_DELTA, "egypt")
+	} }
 };
 var nations_default = [
 	GREECE,

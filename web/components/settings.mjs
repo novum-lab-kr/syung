@@ -649,11 +649,35 @@ var SourceList = () => /* @__PURE__ */ a("ul", {
 			})
 		] }),
 		/* @__PURE__ */ a("li", { children: [
-			/* @__PURE__ */ a("b", { children: tr("건물(수도권)") }),
+			/* @__PURE__ */ a("b", { children: tr("건물(수도권 · 강원 · 충남)") }),
 			/* @__PURE__ */ a("span", { children: tr("국토교통부 GIS건물통합정보(V-World) · CC BY") }),
 			/* @__PURE__ */ a(SourceLink, {
 				href: "https://www.vworld.kr/",
 				children: "vworld.kr"
+			})
+		] }),
+		/* @__PURE__ */ a("li", { children: [
+			/* @__PURE__ */ a("b", { children: tr("도로 폭(수도권 · 강원 · 충남)") }),
+			/* @__PURE__ */ a("span", { children: tr("행정안전부 도로명주소 실폭도로(V-World)") }),
+			/* @__PURE__ */ a(SourceLink, {
+				href: "https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?dsId=30057",
+				children: "vworld.kr"
+			})
+		] }),
+		/* @__PURE__ */ a("li", { children: [
+			/* @__PURE__ */ a("b", { children: tr("인도(수도권 · 강원 · 충남)") }),
+			/* @__PURE__ */ a("span", { children: tr("국토지리정보원 국가기본도 보도경계면(V-World) · CC BY") }),
+			/* @__PURE__ */ a(SourceLink, {
+				href: "https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?dsId=20250121DS00018",
+				children: "vworld.kr"
+			})
+		] }),
+		/* @__PURE__ */ a("li", { children: [
+			/* @__PURE__ */ a("b", { children: tr("가게(수도권 · 강원 · 충남)") }),
+			/* @__PURE__ */ a("span", { children: tr("소상공인시장진흥공단 상가(상권)정보(공공데이터포털) · 이용허락범위 제한 없음") }),
+			/* @__PURE__ */ a(SourceLink, {
+				href: "https://www.data.go.kr/data/15083033/fileData.do",
+				children: "data.go.kr"
 			})
 		] }),
 		/* @__PURE__ */ a("li", { children: [/* @__PURE__ */ a("b", { children: tr("배경 지도 · 선로") }), /* @__PURE__ */ a("span", { children: [

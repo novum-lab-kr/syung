@@ -9,6 +9,30 @@ import { cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./zoom_gate.mjs
 import { NAME_ATLAS, NameSlots, PUBLIC_LOOK, SIGN_ATLAS, buildSignAtlas, drawNameCell } from "./sign_text.mjs";
 import through_buildings_default from "./through_buildings.mjs";
 // web/city/buildings.mts
+function farFirstDrops(inView, maxBytes) {
+	let bytes = 0;
+	for (const e of inView) bytes += e.bytes || 0;
+	if (bytes <= maxBytes) return [];
+	const ready = inView.filter((e) => e.state === "ready").sort((a, b) => b.prio - a.prio), drops = [];
+	for (const e of ready.slice(0, -1)) {
+		if (bytes <= maxBytes) break;
+		drops.push(e);
+		bytes -= e.bytes || 0;
+	}
+	return drops;
+}
+function readmitHeld(held, over, inViewBytes, maxBytes) {
+	if (inViewBytes == null) return [];
+	let used = inViewBytes;
+	const keys = [];
+	for (const h of [...held].sort((a, b) => a.prio - b.prio)) {
+		const size = over.get(h.key) ?? 0;
+		if (used + size > maxBytes) break;
+		used += size;
+		keys.push(h.key);
+	}
+	return keys;
+}
 var liftPacks = /* @__PURE__ */ new WeakMap();
 function withPassageLift(pack) {
 	let out = liftPacks.get(pack);
@@ -760,6 +784,7 @@ var CityBuildings = class {
 		this.growing = false;
 		this.maxTiles = this.phone ? 18 : 40;
 		this.maxBytes = this.phone ? 56e6 : Infinity;
+		this.over = /* @__PURE__ */ new Map();
 		this.palette = null;
 		this.stats = {
 			built: 0,
@@ -813,6 +838,7 @@ var CityBuildings = class {
 		for (const e of this.tiles.values()) for (const gl of this.ctx.keys()) this.free(gl, e);
 		this.tiles.clear();
 		this.visible = [];
+		this.over.clear();
 		for (const w of this.workers || []) w.postMessage({
 			type: "pack",
 			pack,
@@ -916,6 +942,7 @@ var CityBuildings = class {
 			return;
 		}
 		let queued = false;
+		const held = [];
 		for (const id of ids) {
 			const tile = tm.getTileByID(id);
 			if (!tile) continue;
@@ -925,6 +952,14 @@ var CityBuildings = class {
 			if (seen.has(key)) continue;
 			seen.add(key);
 			let e = this.tiles.get(key);
+			const n = 2 ** cz.z, prio = Math.hypot((cz.x + .5) / n - cm[0], (cz.y + .5) / n - cm[1]);
+			if (!e && this.over.has(key)) {
+				held.push({
+					key,
+					prio
+				});
+				continue;
+			}
 			if (!e) {
 				const btile = bldByKey.get(key);
 				if (!tile.latestFeatureIndex?.rawTileData || !btile?.latestFeatureIndex?.rawTileData) continue;
@@ -951,8 +986,7 @@ var CityBuildings = class {
 				queued = true;
 			}
 			e.used = this.frame;
-			const n = 2 ** cz.z;
-			e.prio = Math.hypot((cz.x + .5) / n - cm[0], (cz.y + .5) / n - cm[1]);
+			e.prio = prio;
 			if (e.state === "ready") this.visible.push(e);
 			else queued = true;
 		}
@@ -968,6 +1002,22 @@ var CityBuildings = class {
 				bytes -= e.bytes || 0;
 			}
 		}
+		for (const k of this.over.keys()) if (!seen.has(k)) this.over.delete(k);
+		const inView = [...this.tiles.values()].filter((e) => e.used === this.frame), drops = farFirstDrops(inView, this.maxBytes);
+		if (drops.length) {
+			for (const e of drops) {
+				for (const gl of this.ctx.keys()) this.free(gl, e);
+				this.tiles.delete(e.key);
+				this.over.set(e.key, e.bytes || 0);
+			}
+			const gone = new Set(drops);
+			this.visible = this.visible.filter((e) => !gone.has(e));
+		} else if (held.length) {
+			const known = inView.every((e) => e.state === "ready") ? inView.reduce((sum, e) => sum + (e.bytes || 0), 0) : null;
+			const back = readmitHeld(held, this.over, known, this.maxBytes);
+			for (const k of back) this.over.delete(k);
+			if (back.length) this.map?.triggerRepaint();
+		}
 	}
 	schedule() {
 		if (!this.timer) this.timer = setTimeout(() => this.work(), 1);
@@ -981,7 +1031,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-3cJRmJpA.js", import.meta.url).href,
+					new URL("../assets/worker-By402iBZ.js", import.meta.url).href,
 					"" + import.meta.url
 				), { type: "module" });
 				w.busy = null;
@@ -2241,4 +2291,4 @@ var CityBuildings = class {
 		};
 	}
 };
-export { CityBuildings, MAT_SLOTS, ROOF_SLOTS, TileBuilder, classifyBuilding };
+export { CityBuildings, MAT_SLOTS, ROOF_SLOTS, TileBuilder, classifyBuilding, farFirstDrops, readmitHeld };

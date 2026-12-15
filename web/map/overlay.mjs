@@ -141,6 +141,10 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 	layer.onAdd(map, gl);
 	const walls = new BuildingDepth(gl);
 	let lifeUnits = null;
+	const bld3dOpacity = (S) => {
+		const P = mapPalette();
+		return S.map.buildings === "kr" ? P.krBld3dOpacity ?? P.bld3dOpacity : P.bld3dOpacity;
+	};
 	const lifeUnitsFor = (gl, S) => {
 		if (S.city.life.units && live.LifeUnits) return lifeUnits ??= new live.LifeUnits();
 		if (lifeUnits) {
@@ -167,7 +171,6 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 	const lifeDraw = (S, M, part) => {
 		const b = map.getBounds(), A = maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()), B = maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()), m = map.getCanvas();
 		lifeNow().render(gl, M, {
-			realRoads: !!S.city.realRoads,
 			peopleDeck: S.city.heritage ? live.cityLandmarks?.mon?.deck ?? null : null,
 			treeKeepOut: S.city.heritage ? live.cityLandmarks?.mon?.inPalace ?? null : null,
 			look: cityPack(),
@@ -313,7 +316,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			if (!pending && !cityLife._animS) statik.snapshot(lastKey, c.width, c.height, performance.now());
 			else statik.invalidate();
 		} else if (cache === "reuse") statik.restore();
-		const drawn = cityOn() && live.cityBuildings ? live.cityBuildings.drawDepth(gl, pd.mainMatrix, !!cache) : walls.draw(pd.mainMatrix), behind = drawn && !cityOn() ? 1 - mapPalette().bld3dOpacity : 0;
+		const drawn = cityOn() && live.cityBuildings ? live.cityBuildings.drawDepth(gl, pd.mainMatrix, !!cache) : walls.draw(pd.mainMatrix), behind = drawn && !cityOn() ? 1 - bld3dOpacity(S) : 0;
 		if (cityOn() && live.cityBuildings?.xr?.fading) trainFrameSoon(0);
 		if (park && live.kitReady && coasterGeo.bld?.towers?.length) {
 			if (!rides) {
@@ -377,7 +380,6 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		if (live.busLayer) {
 			live.busLayer.look = S.buses.look;
 			live.busLayer.size = S.buses.size;
-			live.busLayer.realRoads = !!S.city.realRoads;
 		}
 		live.busLayer?.render(gl, pd.mainMatrix, behind);
 		if (K !== "ground" && (!cache || cityViaduct.aqueduct)) viaductDraw(pd.mainMatrix, cache ? "water" : void 0);

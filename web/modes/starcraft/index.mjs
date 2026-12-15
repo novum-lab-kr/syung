@@ -6,10 +6,8 @@ var TERRAN = {
 	from: "simcity",
 	label: tr("테란"),
 	settings: {
-		map: { buildings: "osm" },
 		city: {
 			zoomOutBasic: false,
-			realRoads: false,
 			pack: TERRAN_DELTA,
 			life: { units: {
 				people: [
@@ -48,10 +46,8 @@ var ZERG = {
 	from: "simcity",
 	label: tr("저그"),
 	settings: {
-		map: { buildings: "osm" },
 		city: {
 			zoomOutBasic: false,
-			realRoads: false,
 			pack: ZERG_DELTA,
 			groundTexture: true,
 			life: { units: {
@@ -89,10 +85,8 @@ var PROTOSS = {
 	from: "simcity",
 	label: tr("프로토스"),
 	settings: {
-		map: { buildings: "osm" },
 		city: {
 			zoomOutBasic: false,
-			realRoads: false,
 			pack: PROTOSS_DELTA,
 			life: { units: {
 				people: [

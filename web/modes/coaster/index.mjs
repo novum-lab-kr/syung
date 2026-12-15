@@ -7,12 +7,10 @@ var coaster_default = {
 	settings: {
 		map: {
 			paletteKind: "park-city",
-			verticalGradient: false,
-			buildings: "osm"
+			verticalGradient: false
 		},
 		city: {
 			xray: false,
-			realRoads: false,
 			tone: "coaster",
 			lampPool: null,
 			zoomOutBasic: false

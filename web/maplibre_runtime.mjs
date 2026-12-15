@@ -71,6 +71,11 @@ import { buildingHeightM, nearBox as nearBox$1 } from "./map/building_props.mjs"
 import { BUILDING_NAME_LAYER, setBuildingKind } from "./map/buildings.mjs";
 import "./city/road_width.mjs";
 import "./map/real_roads.mjs";
+import "./map/building_merge.mjs";
+import "./map/tile_jobs.mjs";
+import "./map/tilejson.mjs";
+import { shopName } from "./map/shops.mjs";
+import "./map/sidewalks.mjs";
 import { addBasemap as addBasemap$1, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
 import { ownGpsWatch } from "./map/gps_watch.mjs";
 import { createMapTheme } from "./map/theme.mjs";
@@ -1191,7 +1196,7 @@ function syncCity() {
 		heritage,
 		night: { lights: nightNow().lights },
 		lowRise,
-		passageLift: !!modeCtl.settings().city.realRoads
+		passageLift: true
 	});
 	const filterOn = !!modeCtl.settings().city.heritage;
 	if (filterOn !== heritageFilterOn) {
@@ -1207,6 +1212,7 @@ function placeShopLabels() {
 	const before = city ? "city-buildings" : order[order.indexOf("bm-bld3d") + 1];
 	for (const id of [
 		BUILDING_NAME_LAYER,
+		"bm-label-shop-kr",
 		"bm-label-shop",
 		"bm-label-poi"
 	]) if (map.getLayer(id)) map.moveLayer(id, before);
@@ -1216,6 +1222,7 @@ var trainCanvas = null;
 var roofPoiText = (props) => {
 	const code = lang();
 	if (code !== "ko") return typeof props.label === "string" ? props.label : null;
+	if (typeof props.kind === "string") return shopName(props);
 	for (const key of [...placeNameKeys(code), "name"]) {
 		const value = props[key];
 		if (typeof value === "string" && value) return value;
