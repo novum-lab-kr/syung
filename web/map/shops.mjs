@@ -87,95 +87,6 @@ var NAME_EXPR = [
 	],
 	["get", "name"]
 ];
-var OSM_ONLY_CLASSES = [
-	"bank",
-	"post",
-	"police",
-	"fire_station",
-	"library",
-	"place_of_worship",
-	"town_hall",
-	"townhall",
-	"school",
-	"college",
-	"kindergarten",
-	"museum",
-	"art_gallery",
-	"information",
-	"embassy",
-	"prison",
-	"cemetery",
-	"attraction",
-	"castle",
-	"monument",
-	"stadium",
-	"zoo",
-	"park"
-];
-var CELL_N = 2 ** 16;
-var cellLng = (x) => x / CELL_N * 360 - 180;
-var cellLat = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / CELL_N))) * 180 / Math.PI;
-function shopCells(found) {
-	const cells = /* @__PURE__ */ new Set();
-	for (const shop of found) {
-		if (shop.geometry.type !== "Point") continue;
-		const [lng, lat] = shop.geometry.coordinates;
-		const x = Math.floor((lng + 180) / 360 * CELL_N), y = Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * CELL_N);
-		if (x >= 0 && x < CELL_N && y >= 0 && y < CELL_N) cells.add(`${x}/${y}`);
-	}
-	return [...cells].sort();
-}
-function cellsPolygon(cells) {
-	return {
-		type: "MultiPolygon",
-		coordinates: cells.map((cell) => {
-			const [x, y] = cell.split("/").map(Number);
-			const west = cellLng(x), east = cellLng(x + 1), north = cellLat(y), south = cellLat(y + 1);
-			return [[
-				[west, south],
-				[east, south],
-				[east, north],
-				[west, north],
-				[west, south]
-			]];
-		})
-	};
-}
-function osmShopFilter(base, cells) {
-	if (!cells.length) return base;
-	return [
-		"all",
-		base,
-		[
-			"any",
-			[
-				"in",
-				["get", "class"],
-				["literal", OSM_ONLY_CLASSES]
-			],
-			["!", ["within", cellsPolygon(cells)]]
-		]
-	];
-}
-function followShopCells(map, osm, base) {
-	let lastKey = "", timer = 0;
-	const rebuild = () => {
-		timer = 0;
-		if (!map.getLayer(osm) || map.getZoom() < MINZOOM - .5) return;
-		const cells = shopCells(map.querySourceFeatures(SHOP_SOURCE, { sourceLayer: "shop" })), key = cells.join(",");
-		if (key === lastKey) return;
-		lastKey = key;
-		map.setFilter(osm, osmShopFilter(base, cells));
-	};
-	const soon = () => {
-		if (!timer) timer = window.setTimeout(rebuild, 150);
-	};
-	map.on("moveend", soon);
-	map.on("sourcedata", (event) => {
-		if (event.sourceId === "shops" && event.isSourceLoaded) soon();
-	});
-	soon();
-}
 function shopLatinFeatures(found, box, labels) {
 	const seen = /* @__PURE__ */ new Set();
 	const features = [];
@@ -312,8 +223,7 @@ function addShopLayer(map, { font, halo, foreign }) {
 				...iconOpacity === void 0 ? {} : { "icon-opacity": iconOpacity }
 			}
 		}, osm);
-		followShopCells(map, osm, map.getFilter(osm));
 		if (foreign) followLatinShops(map);
 	});
 }
-export { OSM_ONLY_CLASSES, SHOP_LAYER, SHOP_SOURCE, addShopLayer, osmShopFilter, readShopTiles, shopCells, shopIcon, shopLatinFeatures, shopName };
+export { SHOP_LAYER, SHOP_SOURCE, addShopLayer, readShopTiles, shopIcon, shopLatinFeatures, shopName };
