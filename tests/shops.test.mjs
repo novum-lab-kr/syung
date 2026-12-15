@@ -1,7 +1,7 @@
 // 바탕 지도 공공 상가정보 가게 층(web/map/shops.mts)의 고르기 · 셈
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readShopTiles, shopIcon, shopRank, shopName, osmShopFilter, shopLatinFeatures, OSM_ONLY_CLASSES } from '../web/map/shops.mts';
+import { readShopTiles, shopIcon, shopRank, shopName, osmShopFilter, shopCells, shopLatinFeatures, OSM_ONLY_CLASSES } from '../web/map/shops.mts';
 
 const TILEJSON = { tilejson: '3.0.0', name: 'kr-shops', version: 'abcdef012345', tiles: ['/api/shops/abcdef012345/{z}/{x}/{y}.pbf'], minzoom: 15, maxzoom: 16,
   bounds: [124.61892, 35.984229, 129.362227, 38.732946], attribution: '소상공인시장진흥공단 상가(상권)정보', vector_layers: [{ id: 'shop', fields: {} }] };
@@ -38,9 +38,18 @@ test('이름표 글: 상호 + 지점, 상호가 없으면 null', () => {
   assert.equal(shopName({ name: '  ' }), null);
 });
 
-test('OSM 가게 필터: 자료 범위 안은 OSM 에만 있는 종류만, 범위 밖은 전과 같게', () => {
+test('가게 칸: 상가정보 가게 점이 든 z16 타일만(겹친 것 하나 · 정렬) — 점이 없는 곳(대전 등 빈 타일)은 칸이 없다', () => {
+  const point = at => ({ geometry: { type: 'Point', coordinates: at }, properties: { name: '가게' } });
+  // 광화문 둘레 z16 타일 55880/25376(경도 126.9580~126.9635 · 위도 37.5751~37.5794) 안 두 점 + 동쪽 옆 타일 한 점 + 점 아닌 것
+  const cells = shopCells([point([126.960, 37.577]), point([126.961, 37.578]), point([126.965, 37.577]), { geometry: { type: 'LineString', coordinates: [] }, properties: {} }]);
+  assert.deepEqual(cells, ['55880/25376', '55881/25376']);
+  assert.deepEqual(shopCells([]), []);
+});
+
+test('OSM 가게 필터: 상가정보 가게가 온 칸 안은 OSM 에만 있는 종류만, 칸 밖 · 칸이 없으면 전과 같게(bounds 네모로 거르지 않는다)', () => {
   const base = ['has', 'name'];
-  const filter = osmShopFilter(base, TILEJSON.bounds);
+  assert.deepEqual(osmShopFilter(base, []), base, '받은 가게가 없으면 OSM 가게 그대로');
+  const filter = osmShopFilter(base, ['55880/25376']);
   assert.equal(filter[0], 'all');
   assert.deepEqual(filter[1], base);
   const [any, onlyOsm, outside] = filter[2];
@@ -48,9 +57,12 @@ test('OSM 가게 필터: 자료 범위 안은 OSM 에만 있는 종류만, 범�
   assert.deepEqual(onlyOsm, ['in', ['get', 'class'], ['literal', OSM_ONLY_CLASSES]]);
   assert.equal(outside[0], '!');
   assert.equal(outside[1][0], 'within');
-  assert.deepEqual(outside[1][1].coordinates[0][0], [124.61892, 35.984229]);
+  const area = outside[1][1];
+  assert.equal(area.type, 'MultiPolygon');
+  assert.equal(area.coordinates.length, 1);
+  const [west, south] = area.coordinates[0][0][0], [east, , north] = [area.coordinates[0][0][2][0], 0, area.coordinates[0][0][2][1]];
+  assert.ok(Math.abs(west - 126.9580078) < 1e-6 && Math.abs(east - 126.9635010) < 1e-6 && Math.abs(south - 37.5750590) < 1e-6 && Math.abs(north - 37.5794125) < 1e-6, '칸 네모 = 그 타일 경계');
   assert.ok(OSM_ONLY_CLASSES.includes('bank') && !OSM_ONLY_CLASSES.includes('cafe') && !OSM_ONLY_CLASSES.includes('restaurant'));
-  assert.deepEqual(osmShopFilter(base, null)[2], ['in', ['get', 'class'], ['literal', OSM_ONLY_CLASSES]]);   // 범위를 모르면 어디서나
 });
 
 test('외국어 화면 자료: 범위 안 점만 · 같은 가게 하나만 · 로마자 이름표', () => {

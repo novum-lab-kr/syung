@@ -49,6 +49,8 @@ function readValue(buf:Uint8Array):string | number | null {
     if (field === 2 && body) return new DataView(body.buffer, body.byteOffset, 4).getFloat32(0, true);
     if (field === 4 || field === 5) return num;
     if (field === 6) return unzig(num);
+    // 불리언(OFM 건물 hide_3d 등): 다시 쓸 때(encodeLayer) 글자로 남도록 'true' · 'false' — 읽는 쪽(city/mesh.mts)은 true · 'true' 둘 다 본다
+    if (field === 7) return num ? 'true' : 'false';
   }
   return null;
 }

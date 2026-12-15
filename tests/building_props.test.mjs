@@ -145,6 +145,26 @@ test('mergeBuildingTiles: 국토부 건물은 그대로, OSM 은 국토부 윤�
   assert.equal(feats[1].props.render_height, 80);
   assert.deepEqual(ringsOf(feats[1].geom)[0][0], [3000, 3000], 'OSM 좌표를 국토부 extent 로');
 });
+// OFM 건물 타일의 hide_3d 는 불리언 값(field 7) — encodeLayer 는 불리언을 못 쓰니 손으로 짠다(층 building · 건물 둘 · 칸 hide_3d true / false)
+function ofmBoolTile() {
+  const varint = num => { const out = []; while (num >= 0x80) { out.push((num & 0x7f) | 0x80); num = Math.floor(num / 128) } out.push(num); return out };
+  const bytes = (field, body) => [...varint(field * 8 + 2), ...varint(body.length), ...body];
+  const zig = num => num < 0 ? -2 * num - 1 : 2 * num;
+  const square = (x, y, size) => [9, zig(x), zig(y), (3 << 3) | 2, zig(size), 0, 0, zig(size), zig(-size), 0, 15];
+  const feature = (id, valueIndex, x) => [...varint(8), ...varint(id), ...bytes(2, [0, valueIndex]), 0x18, 3, ...bytes(4, square(x, 6000, 400).flatMap(varint))];
+  const text = word => [...new TextEncoder().encode(word)];
+  const layer = [0x78, 2, ...bytes(1, text('building')), ...bytes(2, feature(44, 0, 5000)), ...bytes(2, feature(55, 1, 7000)),
+    ...bytes(3, text('hide_3d')), ...bytes(4, [0x38, 1]), ...bytes(4, [0x38, 0]), 0x28, ...varint(8192)];
+  return new Uint8Array(bytes(3, layer));
+}
+test('mergeBuildingTiles: OSM 건물의 불리언 hide_3d 를 글자로 남긴다(도시 모드가 부품 자리 외곽선을 짓지 않게 — city/mesh.mts)', async () => {
+  const { mergeBuildingTiles } = await import('../web/map/building_merge.mts');
+  const { encodeLayer, readLayer } = await import('../web/map/real_roads.mts');
+  assert.deepEqual(readLayer(ofmBoolTile(), 'building').feats.map(feat => feat.props.hide_3d), ['true', 'false']);
+  const kr = encodeLayer('building', [{ type: 3, parts: box(100, 100, 300), props: { name: '국토부' } }], 4096);
+  const { feats } = readLayer(mergeBuildingTiles(kr, ofmBoolTile()), 'building');
+  assert.deepEqual(feats.map(feat => [feat.id, feat.props.hide_3d]), [[undefined, undefined], [44, 'true'], [55, 'false']]);
+});
 test('mergeBuildingTiles: 더할 OSM 건물이 없으면 국토부 타일 바이트 그대로', async () => {
   const { mergeBuildingTiles } = await import('../web/map/building_merge.mts');
   const { encodeLayer } = await import('../web/map/real_roads.mts');
