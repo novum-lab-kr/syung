@@ -1,11 +1,12 @@
 // 바탕 지도 가게 이름표 — 공공 상가정보(2026-12-15 바탕 지도 정밀화 4단계 · 사용자 「가게 정보가 너무 없고」).
 // 자료: 소상공인시장진흥공단 상가(상권)정보(서버 /api/shops — 층 shop · 칸 name · branch · cat(대분류 2자) · kind(소분류 6자) · floor · z15~16).
-// 서버가 자료를 내주면(tiles.json 200) 가게 층 bm-label-shop-kr 을 붙이고, 상가정보 가게가 실제로 온 z16 타일 칸 안의 OpenFreeMap 가게 층(bm-label-shop)은
-//  상가정보에 없는 종류(은행 · 우체국 · 관공서 · 학교 …)만 남긴다. 자료가 없으면(503 · 404 · 끊김) 지금처럼 OpenFreeMap 가게 그대로.
-//  (bounds 네모로 거르지 않는다 — 네모 안 대전 · 청주 · 세종 · 안동은 상가정보 타일이 비어 OSM 가게까지 사라졌다 · 2026-12-15 리뷰)
+// 서버가 자료를 내주면(tiles.json 200) 가게 층 bm-label-shop-kr 을 OpenFreeMap 가게 층(bm-label-shop) 바로 밑에 붙인다 — OSM 가게는 하나도 거르지 않고
+//  먼저 자리를 잡고, 상가정보 가게는 남은 빈자리만 채운다(같은 가게가 겹치면 위 OSM 이 이겨 두 번 보이는 일이 드물다). 자료가 없으면(503 · 404 · 끊김) OpenFreeMap 가게만.
+//  (OSM 가게를 상가정보로 바꿔 끼우지 않는다 — 상가정보 좌표는 가게 자리가 아니라 건물 대표점이라 한 건물 가게가 한 점에 겹쳐 이름표가 건물마다 하나만 놓였다.
+//   상가정보 점이 온 칸의 OSM 가게를 지우던 때 강남 · 광화문 · 성수 z16 에서 전에 보이던 가게 60~64곳이 사라졌다 · 2026-12-15 사용자 「옛날부터 있던 가게들도 안 보여」)
 // 모든 모드가 같이 쓰는 바탕 층이다. 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청 — map/layers.mts 가 부른다).
 
-import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 import { serverUrl } from '../lib/server_url.mts';
 import { romanizeKorean } from '../lib/romanize.mts';
 import { readTileJson, tileUrl, type TileJson } from './tilejson.mts';
@@ -51,55 +52,6 @@ export function shopName(props:Readonly<Record<string, unknown>>):string | null 
   return branch ? `${name} ${branch}` : name;
 }
 const NAME_EXPR:Expr = ['case', ['has', 'branch'], ['concat', ['get', 'name'], ' ', ['get', 'branch']], ['get', 'name']];
-
-// OpenFreeMap 가게 중 상가정보에 없는 종류(OpenMapTiles poi class): 가게 자료 범위 안에서도 이것들은 OSM 으로 남긴다
-export const OSM_ONLY_CLASSES = ['bank', 'post', 'police', 'fire_station', 'library', 'place_of_worship', 'town_hall', 'townhall', 'school', 'college', 'kindergarten', 'museum', 'art_gallery', 'information', 'embassy', 'prison', 'cemetery', 'attraction', 'castle', 'monument', 'stadium', 'zoo', 'park'];
-// 가게 칸 = 가게 층 타일 줌(16)의 타일 하나. 상가정보 가게 점이 하나라도 온 칸만 '자료 있는 칸'으로 친다(204 · 빈 타일은 점이 없어 빠진다)
-const CELL_Z = 16, CELL_N = 2 ** CELL_Z;
-const cellLng = (x:number) => x / CELL_N * 360 - 180;
-const cellLat = (y:number) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / CELL_N))) * 180 / Math.PI;
-// 가게 점들 → 그 점이 든 칸 열쇠 'x/y'(겹친 것 하나 · 정렬 — 전과 같은지 글자로 견준다)
-export function shopCells(found:Iterable<TileShop>):string[] {
-  const cells = new Set<string>();
-  for (const shop of found) {
-    if (shop.geometry.type !== 'Point') continue;
-    const [lng, lat] = shop.geometry.coordinates as [number, number];
-    const x = Math.floor((lng + 180) / 360 * CELL_N), y = Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * CELL_N);
-    if (x >= 0 && x < CELL_N && y >= 0 && y < CELL_N) cells.add(`${x}/${y}`);
-  }
-  return [...cells].sort();
-}
-// 칸들 → 'within' 식이 읽는 GeoJSON MultiPolygon(칸마다 네모 하나)
-function cellsPolygon(cells:readonly string[]) {
-  const coordinates = cells.map(cell => {
-    const [x, y] = cell.split('/').map(Number) as [number, number];
-    const west = cellLng(x), east = cellLng(x + 1), north = cellLat(y), south = cellLat(y + 1);
-    return [[[west, south], [east, south], [east, north], [west, north], [west, south]]];
-  });
-  return { type: 'MultiPolygon' as const, coordinates };
-}
-// OpenFreeMap 가게 층 필터: 상가정보 가게가 온 칸 안은 OSM 에만 있는 종류만, 그 밖(칸이 없으면 어디서나)은 전과 같게
-export function osmShopFilter(base:FilterSpecification, cells:readonly string[]):FilterSpecification {
-  if (!cells.length) return base;
-  const osmOnly:Expr = ['in', ['get', 'class'], ['literal', OSM_ONLY_CLASSES]];
-  return ['all', base as Expr, ['any', osmOnly, ['!', ['within', cellsPolygon(cells)]]]] as FilterSpecification;
-}
-// 지도가 멈추거나 가게 타일이 오면 받아 둔 가게 타일의 칸을 다시 세어, 바뀌었을 때만 OpenFreeMap 가게 층 필터를 고친다(base = 붙이기 전 필터)
-function followShopCells(map:MapLibre, osm:string, base:FilterSpecification) {
-  let lastKey = '', timer = 0;
-  const rebuild = () => {
-    timer = 0;
-    if (!map.getLayer(osm) || map.getZoom() < MINZOOM - .5) return;
-    const cells = shopCells(map.querySourceFeatures(SHOP_SOURCE, { sourceLayer: 'shop' })), key = cells.join(',');
-    if (key === lastKey) return;
-    lastKey = key;
-    map.setFilter(osm, osmShopFilter(base, cells));
-  };
-  const soon = () => { if (!timer) timer = window.setTimeout(rebuild, 150) };
-  map.on('moveend', soon);
-  map.on('sourcedata', event => { if (event.sourceId === SHOP_SOURCE && event.isSourceLoaded) soon() });
-  soon();
-}
 
 // 외국어 화면 자료: 화면 근처 가게 점 → 로마자 이름표 GeoJSON 점(타일 경계에서 겹쳐 오는 같은 가게는 하나만). labels 는 옮긴 이름 기억
 export interface TileShop { geometry:{ type:string; coordinates?:unknown }; properties:Record<string, unknown> }
@@ -165,7 +117,6 @@ export function addShopLayer(map:MapLibre, { font, halo, foreign }:{ font:string
       layout: { 'text-field': foreign ? ['get', 'label'] : NAME_EXPR, 'text-font': font, 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, .75], 'text-max-width': 8,
         'icon-image': ['concat', 'poi-', ICON_EXPR], 'icon-size': 1, 'symbol-sort-key': RANK_EXPR, visibility: map.getLayoutProperty(osm, 'visibility') === 'none' ? 'none' : 'visible' },
       paint: { ...halo, 'text-color': textColor, ...(haloColor === undefined ? {} : { 'text-halo-color': haloColor }), ...(textOpacity === undefined ? {} : { 'text-opacity': textOpacity }), ...(iconOpacity === undefined ? {} : { 'icon-opacity': iconOpacity }) } }, osm);
-    followShopCells(map, osm, map.getFilter(osm) as FilterSpecification);
     if (foreign) followLatinShops(map);
   });
 }

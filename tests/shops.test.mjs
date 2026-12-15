@@ -1,7 +1,7 @@
 // 바탕 지도 공공 상가정보 가게 층(web/map/shops.mts)의 고르기 · 셈
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readShopTiles, shopIcon, shopRank, shopName, osmShopFilter, shopCells, shopLatinFeatures, OSM_ONLY_CLASSES } from '../web/map/shops.mts';
+import { readShopTiles, shopIcon, shopRank, shopName, shopLatinFeatures, addShopLayer, SHOP_LAYER } from '../web/map/shops.mts';
 
 const TILEJSON = { tilejson: '3.0.0', name: 'kr-shops', version: 'abcdef012345', tiles: ['/api/shops/abcdef012345/{z}/{x}/{y}.pbf'], minzoom: 15, maxzoom: 16,
   bounds: [124.61892, 35.984229, 129.362227, 38.732946], attribution: '소상공인시장진흥공단 상가(상권)정보', vector_layers: [{ id: 'shop', fields: {} }] };
@@ -38,31 +38,30 @@ test('이름표 글: 상호 + 지점, 상호가 없으면 null', () => {
   assert.equal(shopName({ name: '  ' }), null);
 });
 
-test('가게 칸: 상가정보 가게 점이 든 z16 타일만(겹친 것 하나 · 정렬) — 점이 없는 곳(대전 등 빈 타일)은 칸이 없다', () => {
-  const point = at => ({ geometry: { type: 'Point', coordinates: at }, properties: { name: '가게' } });
-  // 광화문 둘레 z16 타일 55880/25376(경도 126.9580~126.9635 · 위도 37.5751~37.5794) 안 두 점 + 동쪽 옆 타일 한 점 + 점 아닌 것
-  const cells = shopCells([point([126.960, 37.577]), point([126.961, 37.578]), point([126.965, 37.577]), { geometry: { type: 'LineString', coordinates: [] }, properties: {} }]);
-  assert.deepEqual(cells, ['55880/25376', '55881/25376']);
-  assert.deepEqual(shopCells([]), []);
-});
-
-test('OSM 가게 필터: 상가정보 가게가 온 칸 안은 OSM 에만 있는 종류만, 칸 밖 · 칸이 없으면 전과 같게(bounds 네모로 거르지 않는다)', () => {
-  const base = ['has', 'name'];
-  assert.deepEqual(osmShopFilter(base, []), base, '받은 가게가 없으면 OSM 가게 그대로');
-  const filter = osmShopFilter(base, ['55880/25376']);
-  assert.equal(filter[0], 'all');
-  assert.deepEqual(filter[1], base);
-  const [any, onlyOsm, outside] = filter[2];
-  assert.equal(any, 'any');
-  assert.deepEqual(onlyOsm, ['in', ['get', 'class'], ['literal', OSM_ONLY_CLASSES]]);
-  assert.equal(outside[0], '!');
-  assert.equal(outside[1][0], 'within');
-  const area = outside[1][1];
-  assert.equal(area.type, 'MultiPolygon');
-  assert.equal(area.coordinates.length, 1);
-  const [west, south] = area.coordinates[0][0][0], [east, , north] = [area.coordinates[0][0][2][0], 0, area.coordinates[0][0][2][1]];
-  assert.ok(Math.abs(west - 126.9580078) < 1e-6 && Math.abs(east - 126.9635010) < 1e-6 && Math.abs(south - 37.5750590) < 1e-6 && Math.abs(north - 37.5794125) < 1e-6, '칸 네모 = 그 타일 경계');
-  assert.ok(OSM_ONLY_CLASSES.includes('bank') && !OSM_ONLY_CLASSES.includes('cafe') && !OSM_ONLY_CLASSES.includes('restaurant'));
+test('가게 층 붙이기: 상가정보 층은 OSM 가게 층 바로 밑 · OSM 가게 필터는 건드리지 않는다(상가정보 점이 온 자리에서도 OSM 가게가 그대로)', async () => {
+  // 2026-12-15 회귀: 상가정보 점이 온 z16 칸의 OSM 가게를 지워 강남 · 광화문 · 성수 z16 에서 전에 보이던 가게 60~64곳이 사라졌다
+  const osmFilter = ['has', 'name'];
+  const layers = [{ id: 'bm-label-shop', paint: { 'text-color': '#8a7f6d' } }], sources = {}, setFilters = [], handlers = {};
+  const map = {
+    getSource: id => sources[id], addSource: (id, spec) => { sources[id] = spec },
+    getLayer: id => layers.find(layer => layer.id === id) && { serialize: () => layers.find(layer => layer.id === id) },
+    addLayer: (spec, before) => { layers.splice(before ? layers.findIndex(layer => layer.id === before) : layers.length, 0, spec) },
+    getLayoutProperty: () => 'visible', getFilter: () => osmFilter, setFilter: (id, filter) => setFilters.push([id, filter]),
+    on: (type, handler) => { (handlers[type] ??= []).push(handler) }, getZoom: () => 17, getBounds: () => ({ getWest: () => 127, getEast: () => 127.1, getSouth: () => 37.5, getNorth: () => 37.6 }),
+    querySourceFeatures: () => [{ geometry: { type: 'Point', coordinates: [126.96, 37.577] }, properties: { name: '가게', cat: 'I2', kind: 'I21201' } }],
+  };
+  const saved = { fetch: globalThis.fetch, location: globalThis.location, window: globalThis.window };
+  globalThis.fetch = async () => ({ ok: true, json: async () => TILEJSON });
+  globalThis.location = { href: 'http://localhost:8080/' };
+  globalThis.window = globalThis;
+  try {
+    addShopLayer(map, { font: ['Noto Sans Regular'], halo: {}, foreign: false });
+    await new Promise(done => setTimeout(done, 50));
+    for (const handler of [...(handlers.moveend ?? []), ...(handlers.sourcedata ?? [])]) handler({ sourceId: 'shops', isSourceLoaded: true });
+    await new Promise(done => setTimeout(done, 300));   // (옛 코드는 150 ms 뒤 OSM 필터를 좁혔다)
+  } finally { Object.assign(globalThis, saved) }
+  assert.deepEqual(layers.map(layer => layer.id), [SHOP_LAYER, 'bm-label-shop'], '상가정보 층은 OSM 가게 층 밑 — 위 OSM 이 먼저 자리를 잡는다');
+  assert.deepEqual(setFilters.filter(([id]) => id === 'bm-label-shop'), [], 'OSM 가게 필터를 바꾸지 않는다');
 });
 
 test('외국어 화면 자료: 범위 안 점만 · 같은 가게 하나만 · 로마자 이름표', () => {
