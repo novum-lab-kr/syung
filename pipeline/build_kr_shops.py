@@ -18,9 +18,10 @@
   약 80% · 한 점에 많게는 1,113곳). 겹친 채면 지도가 점마다 이름표 하나만 놓아 나머지가 안 보인다 — 그래서 겹친 가게를 그 점이 든
   국토부 건물 면(--buildings · pipeline/build_kr_buildings.py 와 같은 V-World 시도 zip · 뺄 건물 EXCLUDE 도 같이) 안에 서로 떨어지게 나눠 놓는다.
   면이 있으면 작은 건물이어도 격자를 다 들어갈 때까지 좁혀 모든 가게를 면 안에 둔다(반올림한 마지막 좌표로 다시 본다).
-  점이 어떤 면에도 안 들면(상가정보 점이 건물 밖 길가에 찍힌 곳 — 2026-09 판 서울 점 167,463 중 12,079) 붙일 건물을 찾는다:
-  같은 지번(상가정보 지번코드 19자리 = 국토부 A2 PNU) 건물이 SAME_LOT_M 안이면 그중 가장 가까운 것, 없으면 지번 없이 NEAR_M 안
-  가장 가까운 건물(인허가 새 가게는 지번코드가 없어 이것만). 한 점짜리 가게도 면 밖이면 같은 규칙으로 그 면 안 원래 점 가까운 자리로 옮긴다.
+  점이 어떤 면에도 안 들면(상가정보 점이 건물 밖 길가에 찍힌 곳 — 2026-09 판 서울 점 167,463 중 12,079) 가게마다 붙일 건물을 찾는다:
+  그 가게 지번(상가정보 지번코드 19자리 = 국토부 A2 PNU) 건물이 SAME_LOT_M 안이면 그중 가장 가까운 것, 없으면 지번 없이 NEAR_M 안
+  가장 가까운 건물(인허가 새 가게는 지번코드가 없어 이것만). 거리는 외곽선 · 안뜰(내곽선) 중 가까운 변까지. 같은 건물로 정해진 가게끼리
+  그 면 안 원래 점 가까운 자리부터 펼치고(한 곳이어도), 붙일 건물이 없는 가게는 원래 점에 남는다(여럿이면 작은 원).
   상한 근거(2026-12-16 서울 측정): 면 밖 점에서 가장 가까운 건물이 같은 지번인 비율 0~2 m 80% · 2~5 m 55% · 5~10 m 20% → 지번 없이 5 m.
   같은 지번 건물까지 거리 50% 1.5 · 90% 11 · 95% 17.8 m, 10~30 m 는 백화점 · 큰 단지처럼 넓은 지번 → 같은 지번 30 m.
   붙일 건물도 없으면 그 점 둘레 작은 원(SPIRAL_STEP_M 간격 해바라기 꼴)에 놓는다(한 점짜리는 그대로).
@@ -110,7 +111,7 @@ CAT_FIRST, CAT_NEXT = ("I2", "G2"), ("Q1", "I1", "S2", "P1", "R1")
 Ring = list[tuple[float, float]]
 Point = tuple[float, float]
 Building = tuple[dict[str, Any], str]   # (GeoJSON 도형, 지번 PNU — 모르면 "")
-Footprint = tuple[list[Ring], str]      # (면, 어떻게 — "in" 점이 든 면 · "lot" 같은 지번 · "near" 가까운 건물)
+Footprint = tuple[list[Ring], str]      # (면, 어떻게 — "lot" 같은 지번 · "near" 가까운 건물)
 
 
 def csvs_in(path: Path, regions: tuple[str, ...]) -> list[str]:
@@ -371,11 +372,16 @@ def ring_gap_m(point: Point, ring: Ring) -> float:
     return best
 
 
-def footprints_for(points: list[Point], lots: dict[Point, str], buildings: Callable[[], Iterable[Building]]) -> dict[Point, Footprint]:
-    """점마다 펼칠 건물 면. buildings: (도형, 지번)을 하나씩 내는 것을 돌려주는 함수(두 번 부른다).
-    1차: 점이 든 면(여럿이면 가장 작은 것 — 큰 단지 윤곽보다 실제 건물) → "in".
-    2차(1차에서 못 찾은 점만): 같은 지번(lots) 건물 SAME_LOT_M 안 가장 가까운 것 → "lot", 없으면 지번 없이 NEAR_M 안 가장 가까운 것 → "near".
-    거리가 같으면 먼저 나온 건물(입력 차례 그대로 — 매번 같다). 그 밖 점은 결과에 없다."""
+def face_gap_m(point: Point, rings: list[Ring]) -> float:
+    """점(면 밖)에서 건물 면까지 가장 짧은 거리(m) — 외곽선 · 안뜰(내곽선) 모든 변 중 가장 가까운 것."""
+    return min(ring_gap_m(point, ring) for ring in rings)
+
+
+def footprints_for(points: list[Point], lots: dict[Point, set[str]], buildings: Callable[[], Iterable[Building]]
+                   ) -> tuple[dict[Point, list[Ring]], dict[Point, dict[str, Footprint]]]:
+    """점마다 펼칠 건물 면. buildings: (도형, 지번)을 하나씩 내는 것을 돌려주는 함수(두 번 부른다). lots: 점에 놓인 가게들의 지번.
+    1차(돌려주는 첫째): 점이 든 면(여럿이면 가장 작은 것 — 큰 단지 윤곽보다 실제 건물).
+    2차(둘째 · 1차에서 못 찾은 점만): 점 → {가게 지번("" = 지번 없음): 붙일 면} — snap_outside."""
     index: dict[tuple[int, int], list[Point]] = {}
     for point in points:
         index.setdefault(cells_of(point[0], point[1], point[0], point[1])[0], []).append(point)
@@ -393,19 +399,18 @@ def footprints_for(points: list[Point], lots: dict[Point, str], buildings: Calla
             for point in near:
                 if inside(point[0], point[1], rings) and (point not in found or area < found[point][0]):
                     found[point] = (area, rings)
-    result: dict[Point, Footprint] = {point: (rings, "in") for point, (_, rings) in found.items()}
+    faces = {point: rings for point, (_, rings) in found.items()}
     outside = [point for point in points if point not in found]
-    if outside:
-        result.update(snap_outside(outside, lots, buildings()))
-    return result
+    return faces, snap_outside(outside, lots, buildings()) if outside else {}
 
 
-def snap_outside(points: list[Point], lots: dict[Point, str], buildings: Iterable[Building]) -> dict[Point, Footprint]:
-    """면 밖 점 → 붙일 건물 면(footprints_for 2차). 같은 지번이 거리 상관없이(SAME_LOT_M 안) 지번 없는 가까운 건물보다 먼저다."""
+def snap_outside(points: list[Point], lots: dict[Point, set[str]], buildings: Iterable[Building]) -> dict[Point, dict[str, Footprint]]:
+    """면 밖 점 → {가게 지번: 붙일 면}(footprints_for 2차). 지번마다 그 지번 건물 SAME_LOT_M 안 가장 가까운 것("lot")이 먼저,
+    없으면 지번 없이 NEAR_M 안 가장 가까운 건물("near") — 지번 "" 는 이것만. 거리가 같으면 먼저 나온 건물(매번 같다). 붙일 곳 없는 지번은 빠진다."""
     index: dict[tuple[int, int], list[Point]] = {}
     for point in points:
         index.setdefault(cells_of(point[0], point[1], point[0], point[1])[0], []).append(point)
-    same: dict[Point, tuple[float, list[Ring]]] = {}
+    same: dict[tuple[Point, str], tuple[float, list[Ring]]] = {}
     close: dict[Point, tuple[float, list[Ring]]] = {}
     for geometry, pnu in buildings:
         for rings in polygons_of(geometry):
@@ -418,18 +423,26 @@ def snap_outside(points: list[Point], lots: dict[Point, str], buildings: Iterabl
             for cell in cells_of(west - pad_lon, south - pad_lat, east + pad_lon, north + pad_lat):
                 for point in index.get(cell, ()):
                     x, y = point
-                    if pnu and lots.get(point) == pnu:
-                        if not (west - pad_lon <= x <= east + pad_lon and south - pad_lat <= y <= north + pad_lat):
-                            continue
-                        gap = ring_gap_m(point, outer)
-                        if gap <= SAME_LOT_M and gap < same.get(point, (math.inf, []))[0]:
-                            same[point] = (gap, rings)
-                    elif west - near_lon <= x <= east + near_lon and south - near_lat <= y <= north + near_lat:
-                        gap = ring_gap_m(point, outer)
-                        if gap <= NEAR_M and gap < close.get(point, (math.inf, []))[0]:
-                            close[point] = (gap, rings)
-    result: dict[Point, Footprint] = {point: (rings, "near") for point, (_, rings) in close.items()}
-    result.update({point: (rings, "lot") for point, (_, rings) in same.items()})
+                    mine = bool(pnu) and pnu in lots.get(point, ()) and \
+                        west - pad_lon <= x <= east + pad_lon and south - pad_lat <= y <= north + pad_lat
+                    nearby = west - near_lon <= x <= east + near_lon and south - near_lat <= y <= north + near_lat
+                    if not (mine or nearby):
+                        continue
+                    gap = face_gap_m(point, rings)
+                    if mine and gap <= SAME_LOT_M and gap < same.get((point, pnu), (math.inf, []))[0]:
+                        same[(point, pnu)] = (gap, rings)
+                    if nearby and gap <= NEAR_M and gap < close.get(point, (math.inf, []))[0]:
+                        close[point] = (gap, rings)
+    result: dict[Point, dict[str, Footprint]] = {}
+    for point in points:
+        targets: dict[str, Footprint] = {}
+        for lot in sorted(lots.get(point, set()) | {""}):
+            if lot and (point, lot) in same:
+                targets[lot] = (same[(point, lot)][1], "lot")
+            elif point in close:
+                targets[lot] = (close[point][1], "near")
+        if targets:
+            result[point] = targets
     return result
 
 
@@ -490,56 +503,75 @@ def spread_group(origin: Point, count: int, rings: list[Ring] | None, at_least: 
 SPREAD_KEYS = ("stacked", "in", "lot", "near", "circle", "single_lot", "single_near")
 
 
-def majority(counts: dict[str, int]) -> str:
-    """가장 많은 값(같으면 글자 차례 앞 — 매번 같게)."""
-    return min(counts.items(), key=lambda item: (-item[1], item[0]))[0]
+def dump(feature: dict[str, Any]) -> str:
+    return json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
 def spread(lines: Iterable[str], sink: IO[str], buildings: Callable[[], Iterable[Building]] | None) -> dict[str, int]:
-    """GeoJSON 줄(가게) → 겹친 점의 가게를 펼치고 면 밖 한 점 가게를 붙여 sink 에(줄 바깥 멤버 lot 은 뺀다).
+    """GeoJSON 줄(가게) → 겹친 점의 가게를 펼치고 면 밖 점의 가게를 가게마다 붙일 건물로 옮겨 sink 에(줄 바깥 멤버 lot 은 뺀다).
     buildings: (건물 도형, 지번)을 하나씩 내는 것을 돌려주는 함수(없으면 None — 겹친 점은 작은 원 · 한 점은 그대로).
-    돌려주는 수(SPREAD_KEYS): stacked 겹친 점 · in 점이 든 면 안에 펼침 · lot 같은 지번 건물에 붙여 펼침 · near 가까운 건물에 붙여 펼침 ·
-    circle 작은 원 · single_lot · single_near 한 점 가게를 같은 지번 · 가까운 건물로 옮김.
-    쓰는 차례는 점이 처음 나온 차례 · 점 안에선 shop_rank 차례. 157만 곳을 dict 로 들고 있지 않게 줄 글자로 묶는다."""
+    돌려주는 수(SPREAD_KEYS): stacked 겹친 점 · in 겹친 점을 점이 든 면 안에 펼침 · circle 작은 원으로 남은 묶음 /
+    면 밖 점은 같은 건물로 정해진 가게 묶음마다 — lot · near 여러 곳을 같은 지번 · 가까운 건물에 펼침 · single_lot · single_near 한 곳을 옮김.
+    쓰는 차례는 점이 처음 나온 차례 · 점 안에선 shop_rank 차례(면 밖 점은 묶음이 처음 나온 차례로 묶음째 · 붙일 곳 없는 가게는 끝에).
+    157만 곳을 dict 로 들고 있지 않게 줄 글자로 묶는다(lot 은 쓸 때 뺀다)."""
     groups: dict[Point, list[str]] = {}
-    lot_counts: dict[Point, dict[str, int]] = {}
+    lots: dict[Point, set[str]] = {}
     for line in lines:
         if not line.strip():
             continue
         feature = json.loads(line)
         point = feature["geometry"]["coordinates"]
         key = (point[0], point[1])
-        lot = feature.pop("lot", "")
-        if lot:
-            counts = lot_counts.setdefault(key, {})
-            counts[lot] = counts.get(lot, 0) + 1
-            line = json.dumps(feature, ensure_ascii=False, separators=(",", ":"))
+        if feature.get("lot"):
+            lots.setdefault(key, set()).add(feature["lot"])
         groups.setdefault(key, []).append(line.rstrip("\n"))
-    lots = {point: majority(counts) for point, counts in lot_counts.items()}
-    del lot_counts
-    footprints = footprints_for(list(groups), lots, buildings) if buildings and groups else {}
+    faces, snapped = footprints_for(list(groups), lots, buildings) if buildings and groups else ({}, {})
+    del lots
     tally = dict.fromkeys(SPREAD_KEYS, 0)
     for point, members in groups.items():
-        footprint = footprints.get(point)
-        rings, how = footprint if footprint else (None, "")
-        if len(members) == 1:
-            if how in ("lot", "near"):
-                spots, kept = spread_group(point, 1, rings, SNAP_GRID)
-                if kept:
-                    feature = json.loads(members[0])
-                    feature["geometry"]["coordinates"] = spots[0]
-                    sink.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
-                    tally["single_" + how] += 1
-                    continue
-            sink.write(members[0] + "\n")
+        targets = snapped.get(point, {})
+        if len(members) == 1 and not targets:
+            feature = json.loads(members[0])
+            if feature.pop("lot", None) is None:
+                sink.write(members[0] + "\n")
+            else:
+                sink.write(dump(feature))
             continue
-        tally["stacked"] += 1
         features = sorted((json.loads(line) for line in members), key=lambda feature: shop_rank(feature["properties"]))
-        spots, kept = spread_group(point, len(features), rings, SNAP_GRID if how in ("lot", "near") else 0)
-        tally[how if kept else "circle"] += 1
-        for feature, spot in zip(features, spots):
-            feature["geometry"]["coordinates"] = spot
-            sink.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
+        lot_of = [str(feature.pop("lot", "")) for feature in features]
+        if len(features) > 1:
+            tally["stacked"] += 1
+        if point in faces or not targets:
+            spots, kept = spread_group(point, len(features), faces.get(point))
+            tally["in" if kept else "circle"] += 1
+            sink.writelines(dump({**feature, "geometry": {**feature["geometry"], "coordinates": spot}}) for feature, spot in zip(features, spots))
+            continue
+        # 면 밖: 가게마다 제 지번의 붙일 건물 → 같은 건물(같은 면 목록)끼리 묶는다 · 붙일 곳 없는 가게는 한 묶음으로 원래 점에
+        bundles: dict[int, tuple[list[Ring] | None, list[str], list[dict[str, Any]]]] = {}
+        for feature, lot in zip(features, lot_of):
+            target = targets.get(lot)
+            rings = target[0] if target else None
+            bundle = bundles.setdefault(id(rings) if rings else 0, (rings, [], []))
+            bundle[1].append(target[1] if target else "")
+            bundle[2].append(feature)
+        stay: list[dict[str, Any]] = []
+        for rings, hows, shops in bundles.values():
+            if rings is None:
+                stay.extend(shops)
+                continue
+            spots, kept = spread_group(point, len(shops), rings, SNAP_GRID)
+            if not kept:
+                stay.extend(shops)
+                continue
+            how = "lot" if "lot" in hows else "near"
+            tally[how if len(shops) > 1 else "single_" + how] += 1
+            sink.writelines(dump({**feature, "geometry": {**feature["geometry"], "coordinates": spot}}) for feature, spot in zip(shops, spots))
+        if len(stay) == 1:
+            sink.write(dump(stay[0]))   # 혼자 남은 가게는 원래 좌표 그대로
+        elif stay:
+            spots, _ = spread_group(point, len(stay), None)
+            tally["circle"] += 1
+            sink.writelines(dump({**feature, "geometry": {**feature["geometry"], "coordinates": spot}}) for feature, spot in zip(stay, spots))
     return tally
 
 
@@ -638,8 +670,9 @@ def main() -> None:
         with raw.open(encoding="utf-8") as lines, features.open("w", encoding="utf-8") as sink:
             tally = spread(lines, sink, buildings)
         raw.unlink()
-        print(f"겹친 점 {tally['stacked']:,}: 점이 든 면 안에 펼침 {tally['in']:,} · 같은 지번 건물 {tally['lot']:,} · 가까운 건물 {tally['near']:,} · "
-              f"작은 원 {tally['circle']:,} / 면 밖 한 점 가게 옮김: 같은 지번 {tally['single_lot']:,} · 가까운 건물 {tally['single_near']:,}", file=sys.stderr, flush=True)
+        print(f"겹친 점 {tally['stacked']:,}: 점이 든 면 안에 펼침 {tally['in']:,} · 작은 원 {tally['circle']:,} / "
+              f"면 밖 점 → 건물 안: 여러 곳 묶음 같은 지번 {tally['lot']:,} · 가까운 건물 {tally['near']:,} · "
+              f"한 곳 같은 지번 {tally['single_lot']:,} · 가까운 건물 {tally['single_near']:,}", file=sys.stderr, flush=True)
         common = [tippecanoe, "-l", LAYER, "-P", "--no-tile-stats", "--quiet", str(features)]
         # 2) z16: 가게를 하나도 버리지 않는다(크기 · 개수 한도 없음)
         run([*common, "-o", str(work / "z16.mbtiles"), "-Z", str(MAX_ZOOM), "-z", str(MAX_ZOOM), "-r1",

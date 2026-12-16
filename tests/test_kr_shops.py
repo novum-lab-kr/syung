@@ -285,10 +285,9 @@ class SpreadTest(unittest.TestCase):
     def test_footprint_is_smallest_building_around_point(self):
         other = (127.1, 37.5)
         shapes = [(square(*self.ORIGIN, 200), ""), (square(*self.ORIGIN, 10), ""), (square(127.2, 37.5, 10), "")]
-        found = build.footprints_for([self.ORIGIN, other], {}, lambda: iter(shapes))
-        self.assertEqual(list(found), [self.ORIGIN])
-        rings, how = found[self.ORIGIN]
-        self.assertEqual(how, "in")
+        faces, snapped = build.footprints_for([self.ORIGIN, other], {}, lambda: iter(shapes))
+        self.assertEqual((list(faces), snapped), ([self.ORIGIN], {}))
+        rings = faces[self.ORIGIN]
         self.assertAlmostEqual(meters(self.ORIGIN, rings[0][1])[0], 10, places=3)
 
     def east(self, metres):
@@ -299,14 +298,25 @@ class SpreadTest(unittest.TestCase):
         # 점이 면 밖: 같은 지번 건물이 30 m 안이면 더 가까운 남의 건물보다 그쪽 · 없으면 지번 없이 5 m 안 가장 가까운 건물 · 그 밖은 없음
         point = self.ORIGIN
         mine, theirs = (square(*self.east(25), 5), "LOT-A"), (square(*self.east(8), 5), "LOT-B")   # 가장자리까지 20 m · 3 m
-        found = build.footprints_for([point], {point: "LOT-A"}, lambda: iter([theirs, mine]))
-        self.assertEqual(found[point][1], "lot")
-        self.assertAlmostEqual(meters(point, found[point][0][0][0])[0], 20, places=2)
-        found = build.footprints_for([point], {point: "LOT-C"}, lambda: iter([mine, theirs]))
-        self.assertEqual(found[point][1], "near")
-        self.assertAlmostEqual(meters(point, found[point][0][0][0])[0], 3, places=2)
+        faces, snapped = build.footprints_for([point], {point: {"LOT-A", "LOT-C"}}, lambda: iter([theirs, mine]))
+        self.assertEqual(faces, {})
+        targets = snapped[point]
+        self.assertEqual({lot: how for lot, (_, how) in targets.items()}, {"LOT-A": "lot", "LOT-C": "near", "": "near"})   # 가게 지번마다 따로
+        self.assertAlmostEqual(meters(point, targets["LOT-A"][0][0][0])[0], 20, places=2)
+        self.assertAlmostEqual(meters(point, targets["LOT-C"][0][0][0])[0], 3, places=2)
+        self.assertIs(targets[""][0], targets["LOT-C"][0])   # 지번 없는 가게도 5 m 규칙 — 같은 건물
         far_lot, far_other = (square(*self.east(40), 5), "LOT-A"), (square(*self.east(11), 5), "LOT-B")   # 35 m · 6 m — 상한 밖
-        self.assertEqual(build.footprints_for([point], {point: "LOT-A"}, lambda: iter([far_lot, far_other])), {})
+        self.assertEqual(build.footprints_for([point], {point: {"LOT-A"}}, lambda: iter([far_lot, far_other])), ({}, {}))
+
+    def test_courtyard_point_measures_to_inner_ring(self):
+        # 안뜰(구멍) 안 점: 외곽선까지 42 m 여도 내곽선까지 2 m — 같은 지번 30 m · 지번 없이 5 m 둘 다 그 건물로
+        hole = square(*self.ORIGIN, 10)["coordinates"][0]
+        courtyard = ({"type": "Polygon", "coordinates": [square(*self.ORIGIN, 50)["coordinates"][0], hole]}, "LOT-Y")
+        point = self.east(8)
+        faces, snapped = build.footprints_for([point], {point: {"LOT-Y"}}, lambda: iter([courtyard]))
+        self.assertEqual(faces, {})
+        self.assertEqual({lot: how for lot, (_, how) in snapped[point].items()}, {"LOT-Y": "lot", "": "near"})
+        self.assertAlmostEqual(build.face_gap_m(point, snapped[point][""][0]), 2, places=2)
 
     def test_spread_lines_moves_only_stacked_shops(self):
         lines = [line("혼자", 127.1, 37.5), line("사무", *self.ORIGIN, cat="M1"), line("태능설렁탕", *self.ORIGIN), line("2층", *self.ORIGIN, floor="2")]
@@ -323,7 +333,8 @@ class SpreadTest(unittest.TestCase):
 
 
     def test_spread_lines_snap_outside_points_and_drop_lot(self):
-        # 길가 점(건물 면 밖): 같은 지번 건물(20 m 떨어짐)에 겹친 가게를 펼치고, 2 m 옆 한 점 가게는 가까운 건물로 옮긴다 · lot 은 결과에 없다
+        # 길가 점(건물 면 밖): 같은 지번 건물(20 m 떨어짐)에 그 지번 가게를 펼치고(남의 지번 가게는 붙일 곳 없어 그대로),
+        # 2 m 옆 한 점 가게는 가까운 건물로 옮긴다 · lot 은 결과에 없다
         lot_building = (square(*self.east(25), 5), "LOT-A")
         lone = self.east(48)                          # 옆 건물(가운데 55 m · 반 5 m) 가장자리까지 2 m
         lines = [line("가", *self.ORIGIN, lot="LOT-A"), line("나", *self.ORIGIN, lot="LOT-A"), line("다", *self.ORIGIN, lot="LOT-B"),
@@ -332,13 +343,29 @@ class SpreadTest(unittest.TestCase):
         counts, features = self.run_spread(lines, lambda: iter(shapes))
         self.assertEqual(counts, {"stacked": 1, "in": 0, "lot": 1, "near": 0, "circle": 0, "single_lot": 0, "single_near": 1})
         rings = build.polygons_of(shapes[0][0])[0]
-        for feature in features[:3]:
+        for feature in features[:2]:
             self.assertTrue(build.inside(*feature["geometry"]["coordinates"], rings), feature)
+        self.assertEqual((features[2]["properties"]["name"], features[2]["geometry"]["coordinates"]), ("다", list(self.ORIGIN)))
         moved = features[3]["geometry"]["coordinates"]
         self.assertTrue(build.inside(*moved, build.polygons_of(shapes[1][0])[0]))
         self.assertLess(math.dist(meters(lone, moved), (0, 0)), 4)   # 원래 점 가까운 가장자리 쪽
         self.assertEqual(features[4]["geometry"]["coordinates"], [127.3, 37.5])   # 붙일 건물 없음 → 그대로
         self.assertFalse(any("lot" in feature for feature in features))
+        self.assertEqual(self.run_spread(lines, lambda: iter(shapes))[1], features)   # 매번 같다
+
+    def test_spread_lines_mixed_lots_follow_each_shop(self):
+        # 면 밖 한 점에 A 지번 둘 · B 지번 하나 · 지번 없는 인허가 하나: A 건물(동 20 m) · B 건물(서 20 m) 각자 · 지번 없는 가게는 5 m 안 건물이 없어 그대로
+        west = (self.ORIGIN[0] - (self.east(25)[0] - self.ORIGIN[0]), self.ORIGIN[1])
+        shapes = [(square(*self.east(25), 5), "LOT-A"), (square(*west, 5), "LOT-B")]
+        lines = [line("가", *self.ORIGIN, lot="LOT-A"), line("나", *self.ORIGIN, lot="LOT-B"), line("다", *self.ORIGIN, lot="LOT-A"), line("새가게", *self.ORIGIN)]
+        counts, features = self.run_spread(lines, lambda: iter(shapes))
+        self.assertEqual(counts, {"stacked": 1, "in": 0, "lot": 1, "near": 0, "circle": 0, "single_lot": 1, "single_near": 0})
+        where = {feature["properties"]["name"]: feature["geometry"]["coordinates"] for feature in features}
+        a_rings, b_rings = (build.polygons_of(shape)[0] for shape, _ in shapes)
+        self.assertTrue(all(build.inside(*where[name], a_rings) for name in ("가", "다")))
+        self.assertTrue(build.inside(*where["나"], b_rings))
+        self.assertEqual(where["새가게"], list(self.ORIGIN))
+        self.assertEqual(len({tuple(spot) for spot in where.values()}), 4)
         self.assertEqual(self.run_spread(lines, lambda: iter(shapes))[1], features)   # 매번 같다
 
     @staticmethod
