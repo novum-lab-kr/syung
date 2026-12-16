@@ -8,7 +8,7 @@ import { addBuildingSource, addBuildingNames, BUILDING_NAME_LAYER, BUILDING_SOUR
 import { buildingHeightExpr } from './building_props.mts';
 import { addRoadSource, ROAD_SOURCE } from './real_roads.mts';
 import { buildRoadTileOff, mergeBuildingTilesOff } from './tile_jobs.mts';
-import { addShopLayer, shopIcon } from './shops.mts';
+import { addShopLayer, osmShopFilter, shopIcon } from './shops.mts';
 import { addSidewalkLayer, SIDEWALK_LAYER } from './sidewalks.mts';
 import type { AddLayerObject, CircleLayerSpecification, CustomLayerInterface, ExpressionSpecification, FilterSpecification, GeoJSONSource, GeolocateControl, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 // 스타일 식은 maplibre 타입이 정해진 길이의 튜플이라 펼친(...) 단계 목록은 식으로 알려 준다(실행 때 아무것도 안 한다)
@@ -211,7 +211,8 @@ export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYL
   const poiSource=foreign?{source:POI_LATIN_SOURCE}:{source:'ofm','source-layer':'poi'};
   const poiText:Expr=foreign?['get','label']:name;
   map.addLayer({id:'bm-label-shop',type:'symbol',...poiSource,minzoom:16,
-    filter:['all',['has','name'],['!',BIG_POI],['!',['in',['get','class'],['literal',['bus','parking','entrance','bicycle_rental','railway','recycling','garden','playground','gate','toilets','pitch','shelter','waste_basket','bollard','bench','drinking_water']]]]],
+    // (줌 18 아래는 순위 높은 가게만 거리 칸마다 하나 — 고른 번호를 osmShopFilter 가 붙인다 · map/shops.mts)
+    filter:osmShopFilter(['all',['has','name'],['!',BIG_POI],['!',['in',['get','class'],['literal',['bus','parking','entrance','bicycle_rental','railway','recycling','garden','playground','gate','toilets','pitch','shelter','waste_basket','bollard','bench','drinking_water']]]]] as Expr) as FilterSpecification,
     layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.75],'text-max-width':8,'icon-image':['concat','poi-',POI_KIND],'icon-size':1,'symbol-sort-key':['get','rank']},
     paint:{...halo,'text-color':'#8a7f6d'}});
   map.addLayer({id:'bm-label-poi',type:'symbol',...poiSource,filter:BIG_POI,minzoom:15,layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.3]},paint:{...halo,'text-color':'#8a7f6d'}});

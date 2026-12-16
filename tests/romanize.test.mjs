@@ -58,6 +58,8 @@ test('외국어 이름표 자료: 타일 사본만 거르고 다르게 보일 �
   const withId = latinPoiFeatures([poi(parking, 1), poi(shop, 2), poi(shop, 2, [127.000001, 37.5])], ['name:en'], BOX, new Map());
   assert.deepEqual(withId.map(feature => feature.properties.class), ['parking', 'shop']);
   assert.deepEqual(withId[1].properties, { name: '목동점', label: 'Mokdongjeom', class: 'shop', subclass: 'convenience', rank: 3 });
+  assert.equal(withId[1].id, 2);   // (지도 가게 층이 번호로 거른다 — map/shops.mts showOsmShops)
+  assert.equal('id' in withoutId[0], false);
   assert.equal(latinPoiFeatures([poi(shop, 3, [130, 37.5])], [], BOX, new Map()).length, 0);
 });
 

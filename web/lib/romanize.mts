@@ -101,7 +101,7 @@ export interface LngLatBox { west: number; east: number; south: number; north: n
 // labels 는 옮긴 이름 기억(부르는 쪽이 계속 들고 있는다)
 export function latinPoiFeatures(found: Iterable<TilePoi>, keys: readonly string[], box: LngLatBox, labels: Map<string, string | null>) {
   const seen = new Set<string>();
-  const features: { type: 'Feature'; geometry: { type: 'Point'; coordinates: [number, number] }; properties: Record<string, unknown> }[] = [];
+  const features: { type: 'Feature'; id?: string | number; geometry: { type: 'Point'; coordinates: [number, number] }; properties: Record<string, unknown> }[] = [];
   const nameKeys = [...keys, 'name:ko-Latn', 'name'];
   for (const poi of found) {
     const props = poi.properties;
@@ -116,7 +116,8 @@ export function latinPoiFeatures(found: Iterable<TilePoi>, keys: readonly string
     const copyKey = poi.id == null ? JSON.stringify([lng, lat, properties]) : `id:${poi.id}`;
     if (seen.has(copyKey)) continue;
     seen.add(copyKey);
-    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties });
+    // (feature id = 타일 번호 — 지도 가게 층이 줌 18 아래에서 고른 번호로 거른다 · map/shops.mts showOsmShops)
+    features.push({ type: 'Feature', ...(poi.id == null ? {} : { id: poi.id }), geometry: { type: 'Point', coordinates: [lng, lat] }, properties });
   }
   return features;
 }

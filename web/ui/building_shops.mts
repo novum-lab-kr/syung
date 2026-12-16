@@ -5,12 +5,12 @@
 //  MALL_RADIUS_M 안에서 건물 면 밖에 놓인 가게를 그 상가 가게로 본다 → 이름표에서 빼고(map/shops.mts hideShops) 상가 이름표를 누르면 같은 시트에 목록.
 //  제대로 하려면 자료 쪽(가게 자료가 건물 면 밖 · 지하상가 가게를 표시)이 필요하다 — syung-be 후속.
 
-import type { GeoJSONSource, Map as MapLibre, MapGeoJSONFeature, PointLike } from 'maplibre-gl';
+import type { FilterSpecification, GeoJSONSource, Map as MapLibre, MapGeoJSONFeature, PointLike } from 'maplibre-gl';
 import { BUILDING_SOURCE } from '../map/buildings.mts';
 import { buildingHeightExpr } from '../map/building_props.mts';
 import { tr } from '../i18n/index.mts';
-import { hiddenShopKeys, insideRing, readFloor, sortShops, type ListShop } from '../map/shop_floors.mts';
-import { hideShops, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank } from '../map/shops.mts';
+import { hiddenShopKeys, insideRing, keptOsmShops, readFloor, shopCellM, sortShops, type ListShop, type OsmShop } from '../map/shop_floors.mts';
+import { hideShops, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, showOsmShops } from '../map/shops.mts';
 import type { BuildingShopsView } from './building_shops_sheet.tsx';
 
 const MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
@@ -112,7 +112,8 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark }:Buildin
     for (const feature of map.querySourceFeatures(SHOP_SOURCE, { sourceLayer: 'shop' })) {
       const name = shopName(feature.properties);
       if (feature.geometry.type !== 'Point' || !name) continue;
-      const at = feature.geometry.coordinates as [number, number], key = `${name}|${at[0].toFixed(6)},${at[1].toFixed(6)}`;
+      // (겹침 열쇠에 층도 — 같은 자리 같은 이름이 9층 · 1층 두 줄로 오면 1층 줄이 빠져 지도 거르기에서 안 숨겨졌다 · 2026-12-16 강남 베리굿성형외과의원)
+      const at = feature.geometry.coordinates as [number, number], key = `${name}|${String(feature.properties.floor ?? '')}|${at[0].toFixed(6)},${at[1].toFixed(6)}`;
       if (seen.has(key)) continue;
       seen.add(key);
       // (name 은 상호만 · 지점은 branch 로 따로 — 시트가 지점을 옅게 그린다. 숨길 열쇠 · 겹침 열쇠는 상호 + 지점 그대로)
@@ -143,8 +144,25 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark }:Buildin
     };
   };
 
-  // 지도가 멈추거나 가게 · 건물 타일이 오면: ① 건물마다 1층 가게 이름표 하나(차례 shopRank → 이름 — 카카오맵 강남역 밀도 참고) ② 지하상가 셈(상가 점 → 둘레의 건물 면 밖 가게)
+  // 지도가 멈추거나 가게 · 건물 타일이 오면: ① 건물마다 1층 가게 이름표 하나(차례 shopRank → 이름 — 카카오맵 강남역 밀도 참고)
+  //  — 줌 18 아래는 그중 순위 0 만 거리 칸마다 하나(shopCellM — 나머지는 건물을 누르면 시트에) ② 지하상가 셈(상가 점 → 둘레의 건물 면 밖 가게)
+  // 바탕 지도(OSM) 가게 층: 같은 칸 크기로 순위 0 업종만 칸마다 하나(map/shop_floors.mts keptOsmShops). 상가정보 자료가 없어도 한다
+  //  (지금 층 필터를 통과하는 것만 후보 — 정류장 · 큰 곳처럼 원래 안 그리는 점이 칸을 차지하지 않게)
+  const refreshOsm = () => {
+    const zoom = map.getZoom(), cellM = shopCellM(zoom), base = osmShopBase();
+    if (zoom < 16) return;   // (가게 층 minzoom — 다시 들어올 때 고른다)
+    if (!cellM || !base || !map.getSource('ofm')) { showOsmShops(map, null); return }
+    const found:OsmShop[] = [];
+    for (const feature of map.querySourceFeatures('ofm', { sourceLayer: 'poi', filter: base as FilterSpecification })) {
+      const props = feature.properties, id = feature.id;
+      if (feature.geometry.type !== 'Point' || id == null) continue;
+      found.push({ id, name: String(props.name), cls: String(props.class), sub: String(props.subclass ?? ''), rank: Number(props.rank) || 0, at: feature.geometry.coordinates as [number, number] });
+    }
+    showOsmShops(map, keptOsmShops(found, cellM));
+  };
+
   const refresh = () => {
+    refreshOsm();
     if (!map.getSource(SHOP_SOURCE) || map.getZoom() < 16) return;   // (가게 타일이 없는 곳 · 줌)
     const found = new Map<string, Mall>();
     for (const feature of map.querySourceFeatures('ofm', { sourceLayer: 'poi' })) {
@@ -160,7 +178,7 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark }:Buildin
     for (const mall of malls) next.set(mall.name, all.filter(shop => where.get(shop) === -1 && mallFloor(shop.floor) && metersBetween(shop.at, mall.at) <= MALL_RADIUS_M));
     mallShops = next;
     const inMall = new Set<Shop>([...next.values()].flat());
-    hideShops(map, hiddenShopKeys(all.map(shop => ({ ...shop, name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name, ring: where.get(shop) ?? -1, mall: inMall.has(shop) }))));
+    hideShops(map, hiddenShopKeys(all.map(shop => ({ ...shop, name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name, ring: where.get(shop) ?? -1, mall: inMall.has(shop) })), shopCellM(map.getZoom())));
   };
   let timer = 0;
   const soon = () => { if (!timer) timer = window.setTimeout(() => { timer = 0; refresh() }, 300) };
