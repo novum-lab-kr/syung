@@ -18,7 +18,13 @@
   약 80% · 한 점에 많게는 1,113곳). 겹친 채면 지도가 점마다 이름표 하나만 놓아 나머지가 안 보인다 — 그래서 겹친 가게를 그 점이 든
   국토부 건물 면(--buildings · pipeline/build_kr_buildings.py 와 같은 V-World 시도 zip · 뺄 건물 EXCLUDE 도 같이) 안에 서로 떨어지게 나눠 놓는다.
   면이 있으면 작은 건물이어도 격자를 다 들어갈 때까지 좁혀 모든 가게를 면 안에 둔다(반올림한 마지막 좌표로 다시 본다).
-  면이 없으면(건물 밖 점 · --buildings 없음) 그 점 둘레 작은 원(SPIRAL_STEP_M 간격 해바라기 꼴)에 놓는다.
+  점이 어떤 면에도 안 들면(상가정보 점이 건물 밖 길가에 찍힌 곳 — 2026-09 판 서울 점 167,463 중 12,079) 가게마다 붙일 건물을 찾는다:
+  그 가게 지번(상가정보 지번코드 19자리 = 국토부 A2 PNU) 건물이 SAME_LOT_M 안이면 그중 가장 가까운 것, 없으면 지번 없이 NEAR_M 안
+  가장 가까운 건물(인허가 새 가게는 지번코드가 없어 이것만). 거리는 외곽선 · 안뜰(내곽선) 중 가까운 변까지. 같은 건물로 정해진 가게끼리
+  그 면 안 원래 점 가까운 자리부터 펼치고(한 곳이어도), 붙일 건물이 없는 가게는 원래 점에 남는다(여럿이면 작은 원).
+  상한 근거(2026-12-16 서울 측정): 면 밖 점에서 가장 가까운 건물이 같은 지번인 비율 0~2 m 80% · 2~5 m 55% · 5~10 m 20% → 지번 없이 5 m.
+  같은 지번 건물까지 거리 50% 1.5 · 90% 11 · 95% 17.8 m, 10~30 m 는 백화점 · 큰 단지처럼 넓은 지번 → 같은 지번 30 m.
+  붙일 건물도 없으면 그 점 둘레 작은 원(SPIRAL_STEP_M 간격 해바라기 꼴)에 놓는다(한 점짜리는 그대로).
   나눈 자리는 그 건물 안 어딘가일 뿐 실제 가게 자리가 아니다(지도에서 정밀 자리처럼 쓰지 않는다 — 길찾기 · 거리 셈 금지).
   차례: 1층(층 칸 빈 것 포함) · 음식 · 소매가 먼저 원래 점 가까이, 그다음 가게는 앞 가게들과 가장 먼 자리로(웹 가게 층 shopRank 와 같은 차례).
   같은 입력이면 늘 같은 자리다(무작위 없음 — 차례가 같으면 상호 · 지점 · 소분류 글자 차례).
@@ -89,6 +95,11 @@ GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
 GRID_MIN_STEP_M = 0.01      # 건물 면 안 격자 간격을 0.85 배씩 줄여 가는 바닥(m) — 면이 있으면 다 들어갈 때까지 줄인다(이 밑은 넓이가 거의 없는 면 · 해바라기 꼴)
 INDEX_DEG = 0.002           # 겹친 점 찾기 격자 칸(도) — 약 200 m
 GROUND_FLOORS = ("", "1", "01")
+# 면 밖 점 붙이기(footprints_for 2차) — 근거는 머리 문서 「상한 근거」
+SAME_LOT_M = 30.0           # 같은 지번 건물을 찾는 거리(m)
+NEAR_M = 5.0                # 지번 없이 가장 가까운 건물을 찾는 거리(m)
+SNAP_GRID = 20              # 붙인 면 안 격자 후보를 이 수 이상으로 — 원래 점(면 밖) 가까운 자리가 면 가장자리 가까이 나오게
+LOT_COLUMN = "지번코드"     # 상가정보 지번코드(19자리 — 국토부 A2 PNU 와 같은 꼴)
 ADDRESS_COLUMN = "도로명주소"   # 상가정보 · 인허가 둘 다 같은 이름
 # 인허가(행안부 식품 일반 · 휴게음식점 · file.localdata.go.kr 시도별 CSV · cp949 · 좌표 EPSG:5174)
 LICENSE_COLUMNS = {"state": "영업상태명", "name": "사업장명", "opened": "인허가일자", "closed": "폐업일자",
@@ -98,6 +109,9 @@ LICENSE_SRS = "EPSG:5174"
 NAME_NOISE = re.compile(r"\((?:주|유)\)|주식회사|유한회사|[\s()\[\]{}·.,'\"\-_&/㈜]")
 CAT_FIRST, CAT_NEXT = ("I2", "G2"), ("Q1", "I1", "S2", "P1", "R1")
 Ring = list[tuple[float, float]]
+Point = tuple[float, float]
+Building = tuple[dict[str, Any], str]   # (GeoJSON 도형, 지번 PNU — 모르면 "")
+Footprint = tuple[list[Ring], str]      # (면, 어떻게 — "lot" 같은 지번 · "near" 가까운 건물)
 
 
 def csvs_in(path: Path, regions: tuple[str, ...]) -> list[str]:
@@ -284,7 +298,10 @@ def feed(path: Path, member: str, sink: IO[str], seen: set[tuple[object, ...]],
             if licence_kind and kinds is not None:   # 같은 가게 두 줄을 두 번 세지 않게 겹침 검사 뒤에 센다
                 counts = kinds.setdefault(licence_kind, {})
                 counts[props["kind"]] = counts.get(props["kind"], 0) + 1
-            feature = {"type": "Feature", "geometry": {"type": "Point", "coordinates": point}, "properties": props}
+            feature: dict[str, Any] = {"type": "Feature", "geometry": {"type": "Point", "coordinates": point}, "properties": props}
+            lot = (row.get(LOT_COLUMN) or "").strip()
+            if lot:
+                feature["lot"] = lot   # 타일 칸이 아니다 — 면 밖 점 붙이기에만 쓰고 spread 가 뺀다
             sink.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
             written += 1
     return written, skipped, dropped, closed
@@ -342,13 +359,34 @@ def cells_of(west: float, south: float, east: float, north: float) -> list[tuple
             for cy in range(math.floor(south / INDEX_DEG), math.floor(north / INDEX_DEG) + 1)]
 
 
-def footprints_for(points: list[tuple[float, float]], buildings: Iterable[dict[str, Any]]) -> dict[tuple[float, float], list[Ring]]:
-    """겹친 점마다 그 점이 든 건물 면(여럿이면 가장 작은 것 — 큰 단지 윤곽보다 실제 건물). buildings: GeoJSON 도형을 하나씩 내는 것."""
-    index: dict[tuple[int, int], list[tuple[float, float]]] = {}
+def ring_gap_m(point: Point, ring: Ring) -> float:
+    """점에서 고리 변까지 가장 짧은 거리(m · 점 둘레 평면 근사)."""
+    per_lon, per_lat = M_PER_DEG_LON * math.cos(math.radians(point[1])), M_PER_DEG_LAT
+    best = math.inf
+    for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1]):
+        px, py = (point[0] - ax) * per_lon, (point[1] - ay) * per_lat
+        vx, vy = (bx - ax) * per_lon, (by - ay) * per_lat
+        length = vx * vx + vy * vy
+        along = max(0.0, min(1.0, (px * vx + py * vy) / length)) if length else 0.0
+        best = min(best, math.hypot(px - along * vx, py - along * vy))
+    return best
+
+
+def face_gap_m(point: Point, rings: list[Ring]) -> float:
+    """점(면 밖)에서 건물 면까지 가장 짧은 거리(m) — 외곽선 · 안뜰(내곽선) 모든 변 중 가장 가까운 것."""
+    return min(ring_gap_m(point, ring) for ring in rings)
+
+
+def footprints_for(points: list[Point], lots: dict[Point, set[str]], buildings: Callable[[], Iterable[Building]]
+                   ) -> tuple[dict[Point, list[Ring]], dict[Point, dict[str, Footprint]]]:
+    """점마다 펼칠 건물 면. buildings: (도형, 지번)을 하나씩 내는 것을 돌려주는 함수(두 번 부른다). lots: 점에 놓인 가게들의 지번.
+    1차(돌려주는 첫째): 점이 든 면(여럿이면 가장 작은 것 — 큰 단지 윤곽보다 실제 건물).
+    2차(둘째 · 1차에서 못 찾은 점만): 점 → {가게 지번("" = 지번 없음): 붙일 면} — snap_outside."""
+    index: dict[tuple[int, int], list[Point]] = {}
     for point in points:
         index.setdefault(cells_of(point[0], point[1], point[0], point[1])[0], []).append(point)
-    found: dict[tuple[float, float], tuple[float, list[Ring]]] = {}
-    for geometry in buildings:
+    found: dict[Point, tuple[float, list[Ring]]] = {}
+    for geometry, _ in buildings():
         for rings in polygons_of(geometry):
             outer = rings[0]
             west, east = min(x for x, _ in outer), max(x for x, _ in outer)
@@ -361,7 +399,51 @@ def footprints_for(points: list[tuple[float, float]], buildings: Iterable[dict[s
             for point in near:
                 if inside(point[0], point[1], rings) and (point not in found or area < found[point][0]):
                     found[point] = (area, rings)
-    return {point: rings for point, (_, rings) in found.items()}
+    faces = {point: rings for point, (_, rings) in found.items()}
+    outside = [point for point in points if point not in found]
+    return faces, snap_outside(outside, lots, buildings()) if outside else {}
+
+
+def snap_outside(points: list[Point], lots: dict[Point, set[str]], buildings: Iterable[Building]) -> dict[Point, dict[str, Footprint]]:
+    """면 밖 점 → {가게 지번: 붙일 면}(footprints_for 2차). 지번마다 그 지번 건물 SAME_LOT_M 안 가장 가까운 것("lot")이 먼저,
+    없으면 지번 없이 NEAR_M 안 가장 가까운 건물("near") — 지번 "" 는 이것만. 거리가 같으면 먼저 나온 건물(매번 같다). 붙일 곳 없는 지번은 빠진다."""
+    index: dict[tuple[int, int], list[Point]] = {}
+    for point in points:
+        index.setdefault(cells_of(point[0], point[1], point[0], point[1])[0], []).append(point)
+    same: dict[tuple[Point, str], tuple[float, list[Ring]]] = {}
+    close: dict[Point, tuple[float, list[Ring]]] = {}
+    for geometry, pnu in buildings:
+        for rings in polygons_of(geometry):
+            outer = rings[0]
+            west, east = min(x for x, _ in outer), max(x for x, _ in outer)
+            south, north = min(y for _, y in outer), max(y for _, y in outer)
+            per_lon = M_PER_DEG_LON * math.cos(math.radians(north))
+            pad_lon, pad_lat = SAME_LOT_M / per_lon, SAME_LOT_M / M_PER_DEG_LAT
+            near_lon, near_lat = NEAR_M / per_lon, NEAR_M / M_PER_DEG_LAT
+            for cell in cells_of(west - pad_lon, south - pad_lat, east + pad_lon, north + pad_lat):
+                for point in index.get(cell, ()):
+                    x, y = point
+                    mine = bool(pnu) and pnu in lots.get(point, ()) and \
+                        west - pad_lon <= x <= east + pad_lon and south - pad_lat <= y <= north + pad_lat
+                    nearby = west - near_lon <= x <= east + near_lon and south - near_lat <= y <= north + near_lat
+                    if not (mine or nearby):
+                        continue
+                    gap = face_gap_m(point, rings)
+                    if mine and gap <= SAME_LOT_M and gap < same.get((point, pnu), (math.inf, []))[0]:
+                        same[(point, pnu)] = (gap, rings)
+                    if nearby and gap <= NEAR_M and gap < close.get(point, (math.inf, []))[0]:
+                        close[point] = (gap, rings)
+    result: dict[Point, dict[str, Footprint]] = {}
+    for point in points:
+        targets: dict[str, Footprint] = {}
+        for lot in sorted(lots.get(point, set()) | {""}):
+            if lot and (point, lot) in same:
+                targets[lot] = (same[(point, lot)][1], "lot")
+            elif point in close:
+                targets[lot] = (close[point][1], "near")
+        if targets:
+            result[point] = targets
+    return result
 
 
 def spiral(count: int) -> list[tuple[float, float]]:
@@ -402,9 +484,10 @@ def spread_order(spots: list[tuple[float, float]], count: int) -> list[tuple[flo
     return chosen
 
 
-def spread_group(origin: tuple[float, float], count: int, rings: list[Ring] | None) -> tuple[list[list[float]], bool]:
-    """한 점에 겹친 가게 count 곳의 새 자리([경도, 위도] · 차례대로)와 건물 면 안에 놓였는가. rings: 그 점이 든 건물 면(경도 · 위도) 또는 None.
-    면이 있으면 모든 자리가 (반올림한 마지막 좌표로도) 그 면 안이다 — 넓이가 거의 없는 면만 해바라기 꼴로 돌린다."""
+def spread_group(origin: Point, count: int, rings: list[Ring] | None, at_least: int = 0) -> tuple[list[list[float]], bool]:
+    """한 점에 겹친 가게 count 곳의 새 자리([경도, 위도] · 차례대로)와 건물 면 안에 놓였는가. rings: 펼칠 건물 면(경도 · 위도) 또는 None.
+    면이 있으면 모든 자리가 (반올림한 마지막 좌표로도) 그 면 안이다 — 넓이가 거의 없는 면만 해바라기 꼴로 돌린다.
+    at_least: 격자 후보를 이 수 이상으로(면 밖 점을 붙일 때 — 첫 자리가 원래 점에 가까운 면 가장자리로 나오게)."""
     lon0, lat0 = origin
     per_lon, per_lat = M_PER_DEG_LON * math.cos(math.radians(lat0)), M_PER_DEG_LAT
     def place(x: float, y: float) -> list[float]:
@@ -412,44 +495,94 @@ def spread_group(origin: tuple[float, float], count: int, rings: list[Ring] | No
     spots = None
     if rings:
         local = [[((x - lon0) * per_lon, (y - lat0) * per_lat) for x, y in ring] for ring in rings]
-        spots = grid_inside(local, count, lambda x, y: inside(*place(x, y), rings))
+        spots = grid_inside(local, max(count, at_least), lambda x, y: inside(*place(x, y), rings))
     placed = spread_order(spots, count) if spots else spiral(count)
     return [place(x, y) for x, y in placed], spots is not None
 
 
-def spread(lines: Iterable[str], sink: IO[str], buildings: Callable[[], Iterable[dict[str, Any]]] | None) -> tuple[int, int, int]:
-    """GeoJSON 줄(가게) → 겹친 점의 가게를 펼쳐 sink 에. buildings: 건물 도형을 하나씩 내는 것을 돌려주는 함수(없으면 None — 작은 원).
-    (겹친 점 수, 건물 면 안에 펼친 점 수, 면이 없어 원에 펼친 점 수). 쓰는 차례는 점이 처음 나온 차례 · 점 안에선 shop_rank 차례.
-    157만 곳을 dict 로 들고 있지 않게 줄 글자로 묶고, 겹친 점의 줄만 다시 읽는다."""
-    groups: dict[tuple[float, float], list[str]] = {}
+SPREAD_KEYS = ("stacked", "in", "lot", "near", "circle", "single_lot", "single_near")
+
+
+def dump(feature: dict[str, Any]) -> str:
+    return json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+
+def spread(lines: Iterable[str], sink: IO[str], buildings: Callable[[], Iterable[Building]] | None) -> dict[str, int]:
+    """GeoJSON 줄(가게) → 겹친 점의 가게를 펼치고 면 밖 점의 가게를 가게마다 붙일 건물로 옮겨 sink 에(줄 바깥 멤버 lot 은 뺀다).
+    buildings: (건물 도형, 지번)을 하나씩 내는 것을 돌려주는 함수(없으면 None — 겹친 점은 작은 원 · 한 점은 그대로).
+    돌려주는 수(SPREAD_KEYS): stacked 겹친 점 · in 겹친 점을 점이 든 면 안에 펼침 · circle 작은 원으로 남은 묶음 /
+    면 밖 점은 같은 건물로 정해진 가게 묶음마다 — lot · near 여러 곳을 같은 지번 · 가까운 건물에 펼침 · single_lot · single_near 한 곳을 옮김.
+    쓰는 차례는 점이 처음 나온 차례 · 점 안에선 shop_rank 차례(면 밖 점은 묶음이 처음 나온 차례로 묶음째 · 붙일 곳 없는 가게는 끝에).
+    157만 곳을 dict 로 들고 있지 않게 줄 글자로 묶는다(lot 은 쓸 때 뺀다)."""
+    groups: dict[Point, list[str]] = {}
+    lots: dict[Point, set[str]] = {}
     for line in lines:
-        if line.strip():
-            point = json.loads(line)["geometry"]["coordinates"]
-            groups.setdefault((point[0], point[1]), []).append(line.rstrip("\n"))
-    stacked = [point for point, members in groups.items() if len(members) > 1]
-    footprints = footprints_for(stacked, buildings()) if buildings and stacked else {}
-    in_building = 0
+        if not line.strip():
+            continue
+        feature = json.loads(line)
+        point = feature["geometry"]["coordinates"]
+        key = (point[0], point[1])
+        if feature.get("lot"):
+            lots.setdefault(key, set()).add(feature["lot"])
+        groups.setdefault(key, []).append(line.rstrip("\n"))
+    faces, snapped = footprints_for(list(groups), lots, buildings) if buildings and groups else ({}, {})
+    del lots
+    tally = dict.fromkeys(SPREAD_KEYS, 0)
     for point, members in groups.items():
-        if len(members) == 1:
-            sink.write(members[0] + "\n")
+        targets = snapped.get(point, {})
+        if len(members) == 1 and not targets:
+            feature = json.loads(members[0])
+            if feature.pop("lot", None) is None:
+                sink.write(members[0] + "\n")
+            else:
+                sink.write(dump(feature))
             continue
         features = sorted((json.loads(line) for line in members), key=lambda feature: shop_rank(feature["properties"]))
-        spots, kept = spread_group(point, len(features), footprints.get(point))
-        in_building += kept
-        for feature, spot in zip(features, spots):
-            feature["geometry"]["coordinates"] = spot
-            sink.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
-    return len(stacked), in_building, len(stacked) - in_building
+        lot_of = [str(feature.pop("lot", "")) for feature in features]
+        if len(features) > 1:
+            tally["stacked"] += 1
+        if point in faces or not targets:
+            spots, kept = spread_group(point, len(features), faces.get(point))
+            tally["in" if kept else "circle"] += 1
+            sink.writelines(dump({**feature, "geometry": {**feature["geometry"], "coordinates": spot}}) for feature, spot in zip(features, spots))
+            continue
+        # 면 밖: 가게마다 제 지번의 붙일 건물 → 같은 건물(같은 면 목록)끼리 묶는다 · 붙일 곳 없는 가게는 한 묶음으로 원래 점에
+        bundles: dict[int, tuple[list[Ring] | None, list[str], list[dict[str, Any]]]] = {}
+        for feature, lot in zip(features, lot_of):
+            target = targets.get(lot)
+            rings = target[0] if target else None
+            bundle = bundles.setdefault(id(rings) if rings else 0, (rings, [], []))
+            bundle[1].append(target[1] if target else "")
+            bundle[2].append(feature)
+        stay: list[dict[str, Any]] = []
+        for rings, hows, shops in bundles.values():
+            if rings is None:
+                stay.extend(shops)
+                continue
+            spots, kept = spread_group(point, len(shops), rings, SNAP_GRID)
+            if not kept:
+                stay.extend(shops)
+                continue
+            how = "lot" if "lot" in hows else "near"
+            tally[how if len(shops) > 1 else "single_" + how] += 1
+            sink.writelines(dump({**feature, "geometry": {**feature["geometry"], "coordinates": spot}}) for feature, spot in zip(shops, spots))
+        if len(stay) == 1:
+            sink.write(dump(stay[0]))   # 혼자 남은 가게는 원래 좌표 그대로
+        elif stay:
+            spots, _ = spread_group(point, len(stay), None)
+            tally["circle"] += 1
+            sink.writelines(dump({**feature, "geometry": {**feature["geometry"], "coordinates": spot}}) for feature, spot in zip(stay, spots))
+    return tally
 
 
-def building_shapes(ogr2ogr: str, zips: list[Path]) -> Callable[[], Iterator[dict[str, Any]]]:
-    """국토부 건물 시도 zip(조각 모두) → GeoJSON 도형을 하나씩(WGS84) 내는 함수. 뺄 건물(build_kr_buildings.EXCLUDE)은 건너뛴다."""
-    def shapes() -> Iterator[dict[str, Any]]:
+def building_shapes(ogr2ogr: str, zips: list[Path]) -> Callable[[], Iterator[Building]]:
+    """국토부 건물 시도 zip(조각 모두) → (GeoJSON 도형(WGS84), 지번 A2 PNU)을 하나씩 내는 함수. 뺄 건물(build_kr_buildings.EXCLUDE)은 건너뛴다."""
+    def shapes() -> Iterator[Building]:
         for path in zips:
             for shp in shps_in(path):
                 command = [ogr2ogr, "-f", "GeoJSONSeq", "/vsistdout/", f"/vsizip/{path.resolve()}/{shp}",
                            "-oo", "ENCODING=CP949", "-t_srs", "EPSG:4326", "-lco", "COORDINATE_PRECISION=7",
-                           "-sql", f'SELECT A1 AS uid FROM "{Path(shp).stem}"']
+                           "-sql", f'SELECT A1 AS uid, A2 AS pnu FROM "{Path(shp).stem}"']
                 with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as proc:
                     assert proc.stdout is not None
                     for line in proc.stdout:
@@ -457,8 +590,9 @@ def building_shapes(ogr2ogr: str, zips: list[Path]) -> Callable[[], Iterator[dic
                         if not line:
                             continue
                         feature = json.loads(line)
-                        if feature.get("geometry") and (feature.get("properties") or {}).get("uid") not in EXCLUDE:
-                            yield feature["geometry"]
+                        props = feature.get("properties") or {}
+                        if feature.get("geometry") and props.get("uid") not in EXCLUDE:
+                            yield feature["geometry"], str(props.get("pnu") or "")
                 if proc.returncode:
                     raise SystemExit(f"{path.name}/{shp}: ogr2ogr 가 실패했어요(종료 코드 {proc.returncode})")
                 print(f"  건물 {path.name}/{shp} 읽음", file=sys.stderr, flush=True)
@@ -532,11 +666,13 @@ def main() -> None:
                 added = write_unseen(licence_shops(fresh, to_wgs84(gdaltransform, fresh), kinds), sink, seen)
                 total += added
                 print(f"인허가 새 가게 {added:,}", file=sys.stderr, flush=True)
-        # 1-2) 한 점에 겹친 가게를 건물 면 안(없으면 작은 원)에 펼친다
+        # 1-2) 한 점에 겹친 가게를 건물 면 안(없으면 작은 원)에 펼치고, 면 밖 한 점 가게는 붙일 건물 면 안으로 옮긴다
         with raw.open(encoding="utf-8") as lines, features.open("w", encoding="utf-8") as sink:
-            stacked, in_building, in_circle = spread(lines, sink, buildings)
+            tally = spread(lines, sink, buildings)
         raw.unlink()
-        print(f"겹친 점 {stacked:,}: 건물 면 안에 펼침 {in_building:,} · 작은 원 {in_circle:,}", file=sys.stderr, flush=True)
+        print(f"겹친 점 {tally['stacked']:,}: 점이 든 면 안에 펼침 {tally['in']:,} · 작은 원 {tally['circle']:,} / "
+              f"면 밖 점 → 건물 안: 여러 곳 묶음 같은 지번 {tally['lot']:,} · 가까운 건물 {tally['near']:,} · "
+              f"한 곳 같은 지번 {tally['single_lot']:,} · 가까운 건물 {tally['single_near']:,}", file=sys.stderr, flush=True)
         common = [tippecanoe, "-l", LAYER, "-P", "--no-tile-stats", "--quiet", str(features)]
         # 2) z16: 가게를 하나도 버리지 않는다(크기 · 개수 한도 없음)
         run([*common, "-o", str(work / "z16.mbtiles"), "-Z", str(MAX_ZOOM), "-z", str(MAX_ZOOM), "-r1",
