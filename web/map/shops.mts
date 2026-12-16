@@ -10,7 +10,7 @@ import type { ExpressionSpecification, GeoJSONSource, Map as MapLibre, SymbolLay
 import { serverUrl } from '../lib/server_url.mts';
 import { romanizeKorean } from '../lib/romanize.mts';
 import { readTileJson, tileUrl, type TileJson } from './tilejson.mts';
-import { GROUND_FLOORS } from './shop_floors.mts';
+import { GROUND_FLOORS, OSM_REDUCED_CLASSES } from './shop_floors.mts';
 
 type Expr = ExpressionSpecification;
 export const SHOP_SOURCE = 'shops';
@@ -54,7 +54,8 @@ export function shopName(props:Readonly<Record<string, unknown>>):string | null 
 const NAME_EXPR:Expr = ['case', ['has', 'branch'], ['concat', ['get', 'name'], ' ', ['get', 'branch']], ['get', 'name']];
 
 // 층 거르기(2026-12-16 사용자 「지하 · 층마다 있는 게 겹쳐 뒤죽박죽」 → 시안 A 고름): 모든 줌에서 1층(빈 칸 포함)만 이름표,
-//  그것도 건물마다 하나(ui/building_shops.mts 가 대표 하나만 남기고 나머지를 hideShops 로 뺀다). 다른 층은 건물을 누르면 층별 목록 시트
+//  그것도 건물마다 하나(ui/building_shops.mts 가 대표 하나만 남기고 나머지를 hideShops 로 뺀다 — 줌 18 아래는 순위 0 만 거리 칸마다 하나 · map/shop_floors.mts shopCellM).
+//  다른 가게는 건물을 누르면 목록 시트
 const FLOOR_EXPR:Expr = ['coalesce', ['get', 'floor'], ''];
 const GROUND_EXPR:Expr = ['in', FLOOR_EXPR, ['literal', GROUND_FLOORS]];
 // 숨길 가게는 상호 + 지점 글자로 고른다(타일에 가게 번호가 없다) — 외국어 화면 자료는 같은 글자를 key 칸에 담아 둔다(shopLatinFeatures)
@@ -68,6 +69,23 @@ export function hideShops(map:MapLibre, keys:string[]):void {
   if (keys.join('\n') === hiddenKeys.join('\n') || !map.getLayer(SHOP_LAYER)) { hiddenKeys = keys; return }
   hiddenKeys = keys;
   map.setFilter(SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== undefined));
+}
+
+// 바탕 지도(OSM) 가게 층도 같은 기준으로 줄인다(2026-12-16 사용자 「OSM 이름표도 같이 줄여」): 줌 18 아래는 ui/building_shops.mts 가 고른 번호(keptOsmShops)만 보인다.
+//  가게 class 만 타일 feature 번호(id)로 거른다(경찰 · 도서관 같은 가게 아닌 곳은 그대로) — 외국어 화면 GeoJSON(lib/romanize.mts latinPoiFeatures)도 같은 번호를 feature id 로 싣는다. null = 거르지 않음(줌 18+ · 처음)
+//  base: map/layers.mts 가 층을 만들 때 넘긴 원래 필터(테마 · 언어로 층을 다시 만들면 그때 고른 번호를 그대로 붙인다)
+export const OSM_SHOP_LAYER = 'bm-label-shop';
+let shownOsm:(number | string)[] | null = null, osmBase:Expr | null = null;
+export function osmShopFilter(base:Expr):Expr {
+  osmBase = base;
+  // 가게(OSM_REDUCED_CLASSES)만 고른 번호로 거르고 가게가 아닌 곳은 그대로 통과
+  return shownOsm ? ['all', base, ['any', ['!', ['in', ['get', 'class'], ['literal', OSM_REDUCED_CLASSES]]], ['in', ['id'], ['literal', shownOsm]]]] : base;
+}
+export const osmShopBase = ():Expr | null => osmBase;
+export function showOsmShops(map:MapLibre, ids:(number | string)[] | null):void {
+  if ((ids?.join('\n') ?? null) === (shownOsm?.join('\n') ?? null)) return;
+  shownOsm = ids;
+  if (osmBase && map.getLayer(OSM_SHOP_LAYER)) map.setFilter(OSM_SHOP_LAYER, osmShopFilter(osmBase));
 }
 
 // 외국어 화면 자료: 화면 근처 가게 점 → 로마자 이름표 GeoJSON 점(타일 경계에서 겹쳐 오는 같은 가게는 하나만). labels 는 옮긴 이름 기억

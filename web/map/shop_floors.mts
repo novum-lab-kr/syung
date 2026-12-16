@@ -43,22 +43,73 @@ export function sortShops(shops:Iterable<ListShop>):ListShop[] {
   return [...found.values()].sort((one, two) => one.name.localeCompare(two.name, 'ko') || one.branch.localeCompare(two.branch, 'ko'));
 }
 
+const M_PER_DEG = 111_320;   // 위도 1도 m
+const LNG_M_PER_DEG = M_PER_DEG * Math.cos(37.5 * Math.PI / 180);   // 경도 1도 m — 수도권 가운데 위도 하나로 고정(점마다 cos 를 쓰면 칸이 기운 평행사변형이 된다)
+// 거리 칸(경도 · 위도를 m 로 나눈 칸 — 땅에 박혀 있어 지도를 옮겨도 같은 칸)
+const cellOf = ([lng, lat]:readonly [number, number], cellM:number):string =>
+  `${Math.floor(lng * LNG_M_PER_DEG / cellM)}/${Math.floor(lat * M_PER_DEG / cellM)}`;
+
 // 지도에서 뺄 가게 열쇠(상호|지점): 건물마다 1층 대표 하나(차례 rank → 이름)만 남기고 나머지 1층 가게 · 지하상가로 본 가게를 뺀다.
 //  열쇠가 글자라 같은 상호 · 지점이 여러 자리에 있으면 같이 빠진다 — 보여야 하는 가게(건물 대표 · 건물 면 밖 1층 가게 중 지하상가가 아닌 것)의 열쇠는 끝에 다시 살린다
-//  ring: 가게 점이 든 건물 면 번호(없으면 -1) · mall: 지하상가로 본 가게
-export interface PlacedShop { key:string; name:string; rank:number; floor:unknown; ring:number; mall:boolean }
-export function hiddenShopKeys(shops:Iterable<PlacedShop>):string[] {
-  const hidden = new Set<string>(), shown = new Set<string>(), best = new Map<number, PlacedShop>();
+//  ring: 가게 점이 든 건물 면 번호(없으면 -1) · mall: 지하상가로 본 가게 · at: 가게 점(경도, 위도)
+//  cellM(2026-12-16 사용자 「순위 높은 것만 남겨」 → 「순위 + 70 m 마다 하나」): 0 보다 크면 그렇게 남은 가게 중 순위 0(1층 음식 · 소매)만,
+//  그것도 cellM 칸(경도 · 위도를 m 로 나눈 칸)마다 하나(rank → 이름). 칸은 땅에 박혀 있어 지도를 옮겨도 고른 가게가 그대로다
+export interface PlacedShop { key:string; name:string; rank:number; floor:unknown; ring:number; mall:boolean; at:readonly [number, number] }
+export function hiddenShopKeys(shops:Iterable<PlacedShop>, cellM:number = 0):string[] {
+  const hidden = new Set<string>(), loose:PlacedShop[] = [], best = new Map<number, PlacedShop>();
+  const wins = (shop:PlacedShop, kept:PlacedShop | undefined):boolean => !kept || shop.rank < kept.rank || (shop.rank === kept.rank && shop.name < kept.name);
   for (const shop of shops) {
     if (shop.mall) { hidden.add(shop.key); continue }
     if (!isGroundFloor(shop.floor)) continue;   // (지하 · 위층은 지도 필터가 뺀다)
-    if (shop.ring < 0) { shown.add(shop.key); continue }
+    if (shop.ring < 0) { loose.push(shop); continue }
     const kept = best.get(shop.ring);
-    if (!kept || shop.rank < kept.rank || (shop.rank === kept.rank && shop.name < kept.name)) { if (kept) hidden.add(kept.key); best.set(shop.ring, shop) }
+    if (wins(shop, kept)) { if (kept) hidden.add(kept.key); best.set(shop.ring, shop) }
     else hidden.add(shop.key);
   }
-  for (const shop of best.values()) shown.add(shop.key);
-  return [...hidden].filter(key => !shown.has(key)).sort();
+  let shown = [...best.values(), ...loose];
+  if (cellM > 0) {
+    const cells = new Map<string, PlacedShop>();
+    for (const shop of shown) {
+      if (shop.rank > 0) { hidden.add(shop.key); continue }
+      const cell = cellOf(shop.at, cellM), kept = cells.get(cell);
+      if (wins(shop, kept)) { if (kept) hidden.add(kept.key); cells.set(cell, shop) }
+      else hidden.add(shop.key);
+    }
+    shown = [...cells.values()];
+  }
+  const shownKeys = new Set(shown.map(shop => shop.key));
+  return [...hidden].filter(key => !shownKeys.has(key)).sort();
+}
+// 바탕 지도(OpenFreeMap · OpenMapTiles 꼴 poi) 가게 중 「순위 0」 업종 — 상가정보 순위 0(음식 I2 · 소매 G2)에 맞는 class(map/layers.mts POI_KINDS 카페 · 음식 · 가게 묶음에서
+//  미용실(hairdresser — 상가정보는 개인서비스 S2 · 순위 1)만 뺀 것). OSM 타일은 층 칸(level)이 거의 없어(강남 z16 9993곳 중 271곳 · 2026-12-16) 층은 보지 않는다
+export const OSM_FIRST_CLASSES:readonly string[] = ['cafe', 'bakery', 'ice_cream', 'restaurant', 'fast_food', 'bar', 'beer', 'shop', 'grocery', 'clothing_store', 'convenience',
+  'butcher', 'alcohol_shop', 'jewelry', 'furniture', 'florist', 'hardware', 'mobile_phone', 'music', 'optician', 'shoe', 'toys', 'books', 'gift', 'electronics', 'sports', 'cosmetics'];
+// class shop 은 OSM shop=* 의 나머지를 다 받아 서비스업이 섞인다 — 상가정보 개인서비스(S2 · 순위 1)에 맞는 subclass 는 순위 0 에서 뺀다
+//  (강남 z16 타일 shop 중 beauty 723 · massage 15 — 화면 남은 OSM 가게 70곳 중 네일 · 미용 17곳 · 2026-12-16)
+export const OSM_SERVICE_SUBCLASSES:readonly string[] = ['beauty', 'massage', 'hairdresser', 'tailor', 'locksmith', 'copyshop', 'laundry', 'dry_cleaning', 'travel_agency', 'tattoo'];
+// 줄이는 대상 class(map/layers.mts POI_KINDS — 카페 · 음식 · 가게 그림이 붙는 것): 그 밖(경찰 · 도서관 · 우체국 · 종교 · 학교 · 병원 …)은 줄이지 않고 그대로 보인다
+export const OSM_REDUCED_CLASSES:readonly string[] = [...OSM_FIRST_CLASSES, 'hairdresser'];
+const osmFirst = (shop:OsmShop):boolean => OSM_FIRST_CLASSES.includes(shop.cls) && !OSM_SERVICE_SUBCLASSES.includes(shop.sub);
+// 지도에 남길 바탕 지도 가게 번호(2026-12-16 사용자 「OSM 이름표도 같이 줄여」 — 상가정보와 같은 기준): 순위 0 업종(osmFirst)만, cellM 칸마다 하나.
+//  칸 안 차례: 타일 rank(OpenMapTiles — 타일 안 중요도, 작을수록 앞 · 지금 층의 symbol-sort-key) → 이름 → 번호. 같은 번호가 타일 경계로 여러 번 와도 하나
+export interface OsmShop { id:number | string; name:string; cls:string; sub:string; rank:number; at:readonly [number, number] }
+export function keptOsmShops(shops:Iterable<OsmShop>, cellM:number):(number | string)[] {
+  const cells = new Map<string, OsmShop>();
+  const wins = (shop:OsmShop, kept:OsmShop | undefined):boolean => !kept || shop.rank < kept.rank
+    || (shop.rank === kept.rank && (shop.name < kept.name || (shop.name === kept.name && String(shop.id) < String(kept.id))));
+  for (const shop of shops) {
+    if (!osmFirst(shop)) continue;
+    const cell = cellOf(shop.at, cellM), kept = cells.get(cell);
+    if (wins(shop, kept)) cells.set(cell, shop);
+  }
+  return [...new Set([...cells.values()].map(shop => shop.id))].sort((one, two) => String(one).localeCompare(String(two)));
+}
+
+// 줌 → 거리 칸(m): 16~17 70 m · 17~18 40 m · 18 부터는 칸 없이 지금처럼(1층 · 건물마다 하나 · 순위 가리지 않음)
+//  (강남역 · 성수 · 태릉 z16 이름표 23 · 44 · 59 → 9 · 19 · 35 — 계획서 20261216 잰 값)
+export function shopCellM(zoom:number):number {
+  if (zoom >= 18) return 0;
+  return zoom >= 17 ? 40 : 70;
 }
 
 // 점이 다각형(바깥 고리) 안인가 — 경도 · 위도 그대로(건물 한 채 크기라 왜곡은 상관없다)

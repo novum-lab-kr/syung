@@ -1,8 +1,9 @@
 // 가게 층 거르기(시안 A — 2026-12-16): 층 칸 읽기 · 시트 목록 차례 · 점-면 셈 · 지도 이름표 필터(1층만 · 숨긴 가게 빼기)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFloor, isGroundFloor, sortShops, insideRing, hiddenShopKeys, GROUND_FLOORS } from '../web/map/shop_floors.mts';
-import { hideShops, shopKey, shopLatinFeatures, SHOP_LAYER } from '../web/map/shops.mts';
+import { featureFilter } from '@maplibre/maplibre-gl-style-spec';
+import { readFloor, isGroundFloor, sortShops, insideRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
+import { hideShops, shopKey, shopLatinFeatures, SHOP_LAYER, OSM_SHOP_LAYER, osmShopFilter, showOsmShops } from '../web/map/shops.mts';
 
 test('층 칸 읽기: 지하 · 1층 · 위층 · 빈 칸 · 이상값', () => {
   assert.deepEqual(readFloor('B1'), { kind: 'under', level: -1, label: 'B1' });
@@ -43,6 +44,22 @@ test('뺄 가게: 건물마다 1층 대표 하나 · 지하상가 가게는 빼�
   assert.deepEqual(hiddenShopKeys([]), []);
 });
 
+test('줌 18 아래: 순위 0 만 거리 칸마다 하나 · 18 부터는 지금처럼', () => {
+  // 서울 위도에서 경도 0.0001° ≈ 8.8 m · 위도 0.0001° ≈ 11 m
+  const shop = (key, ring, at, more = {}) => ({ key, name: key.split('|')[0], rank: 0, floor: '1', ring, mall: false, at, ...more });
+  const near = [shop('나식당|', 0, [127.02761, 37.49791]), shop('가카페|', 1, [127.02765, 37.49793]), shop('병원|', 2, [127.0278, 37.4979], { rank: 1 })];
+  const far = shop('다방|', 3, [127.0400, 37.5100]);
+  // 칸 없음(줌 18+): 건물마다 대표라 다 보인다
+  assert.deepEqual(hiddenShopKeys([...near, far]), []);
+  // 70 m 칸: 가까운 둘 중 이름 앞(가카페)만 · 순위 1 병원은 뺀다 · 먼 다방은 제 칸 대표
+  assert.deepEqual(hiddenShopKeys([...near, far], 70), ['나식당|', '병원|']);
+  // 건물 면 밖 가게도 같은 칸 규칙 · 지하상가 가게는 그대로 빠진다
+  assert.deepEqual(hiddenShopKeys([shop('길가|', -1, [127.02761, 37.49791]), shop('가게|', -1, [127.02762, 37.49791]), shop('지하|', -1, [127.0277, 37.4979], { floor: '', mall: true })], 70), ['길가|', '지하|']);
+  // 같은 열쇠가 다른 칸에서 대표면 살린다
+  assert.deepEqual(hiddenShopKeys([shop('가편의점|', 0, [127.02761, 37.49791]), shop('나분식|', 1, [127.02762, 37.49791]), shop('나분식|', 2, [127.0400, 37.5100])], 70), []);
+  assert.deepEqual([15.9, 16, 16.99, 17, 17.5, 18, 19].map(shopCellM), [70, 70, 70, 40, 40, 0, 0]);
+});
+
 test('점-면 셈: 사각형 · ㄷ자 면 안팎', () => {
   const square = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]];
   assert.equal(insideRing([.5, .5], square), true);
@@ -77,4 +94,56 @@ test('숨기기: 바뀌었을 때만 필터를 다시 건다 · 1층 거르기�
   assert.match(JSON.stringify(calls[1][1]), /\["!",\["in",\["get","key"\],\["literal",\["다\|"\]\]\]\]/);
   hideShops(map(false), []);
   assert.equal(JSON.stringify(calls[2][1]).includes('"!"'), false, '숨길 것이 없으면 빼기 조건 없음');
+});
+
+const osm = (id, cls, rank, at, name = `가게${id}`, sub = cls) => ({ id, name, cls, sub, rank, at });
+test('바탕 지도(OSM) 가게: 순위 0 업종만 칸마다 하나 · 차례 타일 rank → 이름 · 같은 번호는 하나', () => {
+  const near = [osm(1, 'restaurant', 5, [127.02761, 37.49791]), osm(2, 'cafe', 2, [127.02765, 37.49793]), osm(3, 'bank', 1, [127.0277, 37.4979]), osm(4, 'hairdresser', 1, [127.0276, 37.4979])];
+  // 은행 · 미용실(순위 1)은 rank 가 앞이어도 못 남고, 음식 · 카페 중 타일 rank 앞(2)이 칸 대표
+  assert.deepEqual(keptOsmShops(near, 70), [2]);
+  // 먼 칸은 제 대표 · 타일 경계로 같은 번호가 두 번 와도 하나
+  assert.deepEqual(keptOsmShops([...near, osm(9, 'convenience', 30, [127.04, 37.51]), osm(9, 'convenience', 30, [127.04, 37.51])], 70), [2, 9]);
+  // rank 같으면 이름 앞
+  assert.deepEqual(keptOsmShops([osm(7, 'bar', 3, [127.02761, 37.49791], '나바'), osm(8, 'bar', 3, [127.02762, 37.49791], '가바')], 70), [8]);
+  // class shop 중 네일 · 미용(beauty) 같은 서비스업은 순위 0 이 아니다 · 편의점은 순위 0
+  assert.deepEqual(keptOsmShops([osm(5, 'shop', 1, [127.02761, 37.49791], '네일', 'beauty'), osm(6, 'shop', 9, [127.02762, 37.49791], '편의점', 'convenience')], 70), [6]);
+  // 순위 0 업종이 없는 칸은 비운다(은행만)
+  assert.deepEqual(keptOsmShops([osm(3, 'bank', 1, [127.0277, 37.4979])], 70), []);
+});
+
+test('바탕 지도(OSM) 가게 층 필터: 가게만 고른 번호로 거르고 가게 아닌 곳은 그대로 · null 이면 원래대로', () => {
+  const base = ['all', ['has', 'name']];
+  const calls = [];
+  const map = { getLayer: id => id === OSM_SHOP_LAYER, setFilter: (id, filter) => calls.push([id, filter]) };
+  assert.deepEqual(osmShopFilter(base), base);
+  showOsmShops(map, [5, 3]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], OSM_SHOP_LAYER);
+  // 실제 MapLibre 필터로 재 본다: 고른 가게(5) 보임 · 안 고른 가게(7 · 미용실 8) 숨김 · 경찰 · 도서관(안 고름)은 보임
+  const shown = (filter, id, cls) => featureFilter(filter, 'layers[0].filter').filter({ zoom: 16 }, { id, type: 1, properties: { name: '이름', class: cls }, geometry: [] });
+  const filter = calls[0][1];
+  assert.equal(shown(filter, 5, 'restaurant'), true);
+  assert.equal(shown(filter, 7, 'cafe'), false);
+  assert.equal(shown(filter, 8, 'hairdresser'), false);
+  assert.equal(shown(filter, 9, 'police'), true);
+  assert.equal(shown(filter, 10, 'library'), true);
+  showOsmShops(map, [5, 3]);   // 같으면 다시 안 건다
+  assert.equal(calls.length, 1);
+  // 층을 다시 만들 때(테마 · 언어) 고른 번호가 그대로 붙는다
+  assert.deepEqual(osmShopFilter(base), filter);
+  showOsmShops(map, null);
+  assert.deepEqual(calls.at(-1), [OSM_SHOP_LAYER, base]);
+});
+
+test('거리 칸은 기울지 않은 네모: 같은 칸으로 묶인 두 가게는 70 m 칸 대각선(99 m) 안', () => {
+  // 강남역 근처 15 m 간격 격자 점 쌍 — 하나만 남으면 같은 칸이다
+  const points = [];
+  for (let row = 0; row < 12; row++) for (let col = 0; col < 12; col++) points.push([127.0276 + col * 15 / 88_300, 37.4979 + row * 15 / 111_320]);
+  const meters = ([lng1, lat1], [lng2, lat2]) => Math.hypot((lng1 - lng2) * 88_300, (lat1 - lat2) * 111_320);
+  let worst = 0;
+  for (let one = 0; one < points.length; one++) for (let two = one + 1; two < points.length; two++) {
+    const kept = keptOsmShops([osm(1, 'cafe', 1, points[one]), osm(2, 'cafe', 1, points[two])], 70);
+    if (kept.length === 1) worst = Math.max(worst, meters(points[one], points[two]));
+  }
+  assert.ok(worst > 0 && worst <= 100, `같은 칸 최대 거리 ${worst.toFixed(0)} m`);
 });
