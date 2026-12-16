@@ -74,6 +74,7 @@ import "./map/real_roads.mjs";
 import "./map/building_merge.mjs";
 import "./map/tile_jobs.mjs";
 import "./map/tilejson.mjs";
+import "./map/shop_floors.mjs";
 import { shopName } from "./map/shops.mjs";
 import "./map/sidewalks.mjs";
 import { addBasemap as addBasemap$1, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
@@ -113,6 +114,8 @@ import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
 import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
 import { EventKinds, clearEventList, drawEventList } from "./components/event_list.mjs";
 import { EventButtons } from "./components/map_controls.mjs";
+import { createBuildingShops } from "./ui/building_shops.mjs";
+import { clearBuildingShops, drawBuildingShops } from "./ui/building_shops_sheet.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "./lib/journey_map_style.mjs";
 import { busStopClearM, createBusLayer } from "./bus/layer.mjs";
 import { AvatarRenderer, avatarScale, createMyMotion, registerAvatar } from "./map/avatar.mjs";
@@ -2584,6 +2587,21 @@ map.on("load", () => {
 			if (st) appBridge.stationTap(st);
 		} else showStationPopup(st, lngLat);
 	};
+	const buildingShops = createBuildingShops({
+		map,
+		open: (view, closed) => {
+			openSheetView((body) => {
+				drawBuildingShops(body, view);
+				return () => {
+					clearBuildingShops(body);
+					closed();
+				};
+			}, "place");
+		},
+		sheet,
+		sheetPad,
+		dark: () => effectiveTheme() === "dark"
+	});
 	map.on("click", (e) => {
 		showCrowdTip(null);
 		if (rider.ride) return;
@@ -2597,7 +2615,7 @@ map.on("load", () => {
 		if (pl) openTrain(pl);
 		else if (openEvent(e.point)) {} else if (busLayer?.selectAt(e.point, { stops: !rideAlong.active })) {
 			if (busLayer.selection?.kind === "bus") followBusStart(busLayer.selection.id);
-		} else {
+		} else if (!appBridge && !rideAlong.active && !sheetBusy() && buildingShops.tap(e.point, e.lngLat)) {} else {
 			const view = crowdLayer?.tapAt(e.point);
 			if (!sheetBusy()) closeSheet();
 			if (view) showCrowdTip({

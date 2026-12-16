@@ -698,4 +698,12 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "슝 지도 열기": "Open the 슝 map",
   "언어": "Language",
   "기기 언어를 따라요": "Follows your device language",
+  "지하": "Basement",
+  "반지하": "Semi-basement",
+  "{n}층": "Floor {n}",
+  "층 모름": "Floor unknown",
+  "이 건물": "This building",
+  "가게 {n}곳": "{n} shops",
+  "가게 {n}곳 · 지상 {floors}층": "{n} shops · {floors} floors",
+  "지하상가 · 가게 {n}곳": "Underground mall · {n} shops",
 } };

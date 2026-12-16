@@ -1,0 +1,344 @@
+import { tr } from "../i18n/index.mjs";
+import { buildingHeightExpr } from "../map/building_props.mjs";
+import "../map/buildings.mjs";
+import { groupByFloor, hiddenShopKeys, insideRing, readFloor } from "../map/shop_floors.mjs";
+import { SHOP_LAYER, SHOP_SOURCE, hideShops, shopIcon, shopKey, shopName, shopRank } from "../map/shops.mjs";
+// web/ui/building_shops.mts
+var MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
+var MALL_RADIUS_M = 120;
+var GRID_DEG = 5e-4;
+var M_PER_DEG_LAT = 111320;
+var metersBetween = (one, two) => Math.hypot((one[0] - two[0]) * M_PER_DEG_LAT * Math.cos(one[1] * Math.PI / 180), (one[1] - two[1]) * M_PER_DEG_LAT);
+var ringsOf = (feature) => {
+	const geometry = feature.geometry;
+	if (geometry.type === "Polygon") return geometry.coordinates[0] ? [geometry.coordinates[0]] : [];
+	if (geometry.type === "MultiPolygon") return geometry.coordinates.flatMap((polygon) => polygon[0] ? [polygon[0]] : []);
+	return [];
+};
+var box = (ring) => {
+	let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+	for (const [lng, lat] of ring) {
+		if (lng < west) west = lng;
+		if (lng > east) east = lng;
+		if (lat < south) south = lat;
+		if (lat > north) north = lat;
+	}
+	return {
+		west,
+		east,
+		south,
+		north
+	};
+};
+var PICK_SOURCE = "bshop-pick";
+var PICK_FILL = "bshop-pick-fill";
+var PICK_LINE = "bshop-pick-line";
+var PICK_3D = "bshop-pick-3d";
+var PICK_COLOR = {
+	light: {
+		fill: "#3d5566",
+		line: "#14232c",
+		solid: "#4f6878"
+	},
+	dark: {
+		fill: "#b9cad6",
+		line: "#eef4f8",
+		solid: "#9db2c1"
+	}
+};
+var SHEET_GAP_PX = 40;
+function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
+	let malls = [], mallShops = /* @__PURE__ */ new Map();
+	let picked = false;
+	const pickLayers = () => {
+		const colors = PICK_COLOR[dark() ? "dark" : "light"];
+		if (!map.getSource(PICK_SOURCE)) map.addSource(PICK_SOURCE, {
+			type: "geojson",
+			data: {
+				type: "FeatureCollection",
+				features: []
+			}
+		});
+		if (!map.getLayer(PICK_FILL)) map.addLayer({
+			id: PICK_FILL,
+			type: "fill",
+			source: PICK_SOURCE,
+			paint: {
+				"fill-color": colors.fill,
+				"fill-opacity": .6
+			}
+		}, map.getLayer("routes") ? "routes" : void 0);
+		if (!map.getLayer(PICK_LINE)) map.addLayer({
+			id: PICK_LINE,
+			type: "line",
+			source: PICK_SOURCE,
+			paint: {
+				"line-color": colors.line,
+				"line-width": 2.5
+			}
+		}, map.getLayer("routes") ? "routes" : void 0);
+		if (!map.getLayer(PICK_3D)) {
+			const order = map.getStyle().layers.map((layer) => layer.id), after = order[order.indexOf("bm-bld3d") + 1];
+			map.addLayer({
+				id: PICK_3D,
+				type: "fill-extrusion",
+				source: PICK_SOURCE,
+				paint: {
+					"fill-extrusion-color": colors.solid,
+					"fill-extrusion-opacity": .9,
+					"fill-extrusion-height": [
+						"interpolate",
+						["linear"],
+						["zoom"],
+						15,
+						0,
+						16,
+						[
+							"+",
+							buildingHeightExpr(10),
+							.4
+						]
+					],
+					"fill-extrusion-base": [
+						"coalesce",
+						["get", "render_min_height"],
+						0
+					]
+				}
+			}, order.includes("bm-bld3d") && after ? after : void 0);
+		}
+		for (const [id, prop, value] of [
+			[
+				PICK_FILL,
+				"fill-color",
+				colors.fill
+			],
+			[
+				PICK_LINE,
+				"line-color",
+				colors.line
+			],
+			[
+				PICK_3D,
+				"fill-extrusion-color",
+				colors.solid
+			]
+		]) map.setPaintProperty(id, prop, value);
+		syncPick();
+	};
+	const syncPick = () => {
+		if (!map.getLayer(PICK_3D)) return;
+		const solid = !!map.getLayer("bm-bld3d") && map.getLayoutProperty("bm-bld3d", "visibility") !== "none";
+		const want = (id, on) => {
+			const value = on ? "visible" : "none";
+			if (map.getLayoutProperty(id, "visibility") !== value) map.setLayoutProperty(id, "visibility", value);
+		};
+		want(PICK_3D, picked && solid);
+		want(PICK_FILL, picked && !solid);
+		want(PICK_LINE, picked);
+	};
+	map.on("styledata", () => {
+		if (picked) syncPick();
+	});
+	const unpick = () => {
+		if (!picked) return;
+		picked = false;
+		map.getSource(PICK_SOURCE)?.setData({
+			type: "FeatureCollection",
+			features: []
+		});
+		syncPick();
+	};
+	const wasOpen = (record) => /(^|\s)open(\s|$)/.test(record.oldValue ?? "");
+	new MutationObserver((records) => {
+		if (picked && !sheet.classList.contains("open") && records.some(wasOpen)) unpick();
+	}).observe(sheet, {
+		attributes: true,
+		attributeFilter: ["class"],
+		attributeOldValue: true
+	});
+	const pick = (ring, props) => {
+		pickLayers();
+		picked = true;
+		const heights = Object.fromEntries([
+			"height",
+			"floors",
+			"render_height",
+			"render_min_height"
+		].filter((key) => props[key] != null).map((key) => [key, Number(props[key])]));
+		map.getSource(PICK_SOURCE)?.setData({
+			type: "Feature",
+			properties: heights,
+			geometry: {
+				type: "Polygon",
+				coordinates: [ring.map(([lng, lat]) => [lng, lat])]
+			}
+		});
+		syncPick();
+		requestAnimationFrame(() => {
+			if (!picked) return;
+			const edge = box(ring), height = map.getContainer().clientHeight, pad = sheetPad();
+			const corners = [
+				[edge.west, edge.north],
+				[edge.east, edge.north],
+				[edge.west, edge.south],
+				[edge.east, edge.south]
+			].map((at) => map.project(at).y);
+			if (Math.max(...corners) <= height - pad - SHEET_GAP_PX && Math.min(...corners) >= SHEET_GAP_PX) return;
+			map.easeTo({
+				center: [(edge.west + edge.east) / 2, (edge.south + edge.north) / 2],
+				padding: {
+					top: 0,
+					bottom: pad,
+					left: 0,
+					right: 0
+				},
+				duration: 500
+			});
+		});
+	};
+	const shops = () => {
+		const found = [], seen = /* @__PURE__ */ new Set();
+		for (const feature of map.querySourceFeatures(SHOP_SOURCE, { sourceLayer: "shop" })) {
+			const name = shopName(feature.properties);
+			if (feature.geometry.type !== "Point" || !name) continue;
+			const at = feature.geometry.coordinates, key = `${name}|${at[0].toFixed(6)},${at[1].toFixed(6)}`;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			found.push({
+				name,
+				icon: shopIcon(feature.properties),
+				floor: feature.properties.floor,
+				at,
+				rank: shopRank(feature.properties),
+				key: shopKey(feature.properties)
+			});
+		}
+		return found;
+	};
+	const ringGrid = () => {
+		const rings = [], cells = /* @__PURE__ */ new Map();
+		for (const feature of map.querySourceFeatures("bld", { sourceLayer: "building" })) for (const ring of ringsOf(feature)) {
+			const edge = box(ring), index = rings.push({
+				ring,
+				edge
+			}) - 1;
+			for (let col = Math.floor(edge.west / GRID_DEG); col <= Math.floor(edge.east / GRID_DEG); col++) for (let row = Math.floor(edge.south / GRID_DEG); row <= Math.floor(edge.north / GRID_DEG); row++) {
+				const cell = `${col}/${row}`, list = cells.get(cell);
+				if (list) list.push(index);
+				else cells.set(cell, [index]);
+			}
+		}
+		return (at) => {
+			for (const index of cells.get(`${Math.floor(at[0] / GRID_DEG)}/${Math.floor(at[1] / GRID_DEG)}`) ?? []) {
+				const { ring, edge } = rings[index];
+				if (at[0] >= edge.west && at[0] <= edge.east && at[1] >= edge.south && at[1] <= edge.north && insideRing(at, ring)) return index;
+			}
+			return -1;
+		};
+	};
+	const refresh = () => {
+		if (!map.getSource("shops") || map.getZoom() < 16) return;
+		const found = /* @__PURE__ */ new Map();
+		for (const feature of map.querySourceFeatures("ofm", { sourceLayer: "poi" })) {
+			const props = feature.properties, name = typeof props.name === "string" ? props.name : "";
+			if (feature.geometry.type !== "Point" || !MALL_NAME.test(name) || !(Number(props.layer) < 0 || Number(props.level) < 0)) continue;
+			if (!found.has(name)) found.set(name, {
+				name,
+				at: feature.geometry.coordinates
+			});
+		}
+		malls = [...found.values()];
+		const all = shops(), ringOf = ringGrid(), next = /* @__PURE__ */ new Map();
+		const where = new Map(all.map((shop) => [shop, ringOf(shop.at)]));
+		const mallFloor = (floor) => {
+			const kind = readFloor(floor).kind;
+			return kind === "under" || kind === "unknown" && !String(floor ?? "").trim();
+		};
+		for (const mall of malls) next.set(mall.name, all.filter((shop) => where.get(shop) === -1 && mallFloor(shop.floor) && metersBetween(shop.at, mall.at) <= MALL_RADIUS_M));
+		mallShops = next;
+		const inMall = new Set([...next.values()].flat());
+		hideShops(map, hiddenShopKeys(all.map((shop) => ({
+			...shop,
+			ring: where.get(shop) ?? -1,
+			mall: inMall.has(shop)
+		}))));
+	};
+	let timer = 0;
+	const soon = () => {
+		if (!timer) timer = window.setTimeout(() => {
+			timer = 0;
+			refresh();
+		}, 300);
+	};
+	map.on("moveend", soon);
+	map.on("sourcedata", (event) => {
+		if (event.isSourceLoaded && [
+			"shops",
+			"bld",
+			"ofm"
+		].includes(event.sourceId)) soon();
+	});
+	const openMall = (name) => {
+		const list = mallShops.get(name);
+		if (!list?.length) return false;
+		open({
+			title: name,
+			sub: tr("지하상가 · 가게 {n}곳", { n: list.length }),
+			groups: groupByFloor(list)
+		}, unpick);
+		unpick();
+		return true;
+	};
+	const openBuilding = (ring, props) => {
+		const edge = box(ring);
+		const list = shops().filter((shop) => shop.at[0] >= edge.west && shop.at[0] <= edge.east && shop.at[1] >= edge.south && shop.at[1] <= edge.north && insideRing(shop.at, ring));
+		if (!list.length) return false;
+		const floors = Number(props.floors);
+		open({
+			title: typeof props.name === "string" && props.name.trim() ? props.name.trim() : tr("이 건물"),
+			sub: floors > 0 ? tr("가게 {n}곳 · 지상 {floors}층", {
+				n: list.length,
+				floors
+			}) : tr("가게 {n}곳", { n: list.length }),
+			groups: groupByFloor(list)
+		}, unpick);
+		pick(ring, props);
+		return true;
+	};
+	const ringAt = (at) => {
+		const pad = 1e-6, rings = [];
+		for (const feature of map.querySourceFeatures("bld", { sourceLayer: "building" })) for (const ring of ringsOf(feature)) {
+			const edge = box(ring);
+			if (at[0] >= edge.west - pad && at[0] <= edge.east + pad && at[1] >= edge.south - pad && at[1] <= edge.north + pad && insideRing(at, ring)) rings.push({
+				ring,
+				props: feature.properties
+			});
+		}
+		return rings[0] ?? null;
+	};
+	const layersHere = (ids) => ids.filter((id) => map.getLayer(id));
+	return { tap(point, lngLat) {
+		if (!map.getSource("shops") || map.getZoom() < 16) return false;
+		const labels = map.queryRenderedFeatures(point, { layers: layersHere([
+			SHOP_LAYER,
+			"bm-label-shop",
+			"bm-label-poi"
+		]) });
+		for (const label of labels) {
+			const name = typeof label.properties.name === "string" ? label.properties.name : "";
+			if (malls.some((mall) => mall.name === name) && openMall(name)) return true;
+			if (label.geometry.type === "Point") {
+				const found = ringAt(label.geometry.coordinates);
+				if (found && openBuilding(found.ring, found.props)) return true;
+			}
+		}
+		for (const building of map.queryRenderedFeatures(point, { layers: layersHere(["bm-bld3d", "bm-bld"]) })) {
+			const found = ringsOf(building).find((ring) => insideRing([lngLat.lng, lngLat.lat], ring)) ?? ringsOf(building)[0];
+			if (found && openBuilding(found, building.properties)) return true;
+		}
+		const found = ringAt([lngLat.lng, lngLat.lat]);
+		return !!found && openBuilding(found.ring, found.props);
+	} };
+}
+export { createBuildingShops };

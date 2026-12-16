@@ -1,6 +1,7 @@
 import { serverUrl } from "../lib/server_url.mjs";
 import { romanizeKorean } from "../lib/romanize.mjs";
 import { readTileJson, tileUrl } from "./tilejson.mjs";
+import { GROUND_FLOORS } from "./shop_floors.mjs";
 // web/map/shops.mts
 var SHOP_SOURCE = "shops";
 var SHOP_LAYER = "bm-label-shop-kr";
@@ -37,6 +38,19 @@ var ICON_EXPR = [
 		"other"
 	]
 ];
+var CAT_FIRST = ["I2", "G2"];
+var CAT_NEXT = [
+	"Q1",
+	"I1",
+	"S2",
+	"P1",
+	"R1"
+];
+function shopRank(props) {
+	const floor = GROUND_FLOORS.includes(typeof props.floor === "string" ? props.floor : "") ? 0 : 3;
+	const cat = String(props.cat);
+	return floor + (CAT_FIRST.includes(cat) ? 0 : CAT_NEXT.includes(cat) ? 1 : 2);
+}
 var RANK_EXPR = [
 	"+",
 	[
@@ -46,26 +60,16 @@ var RANK_EXPR = [
 			["get", "floor"],
 			""
 		],
-		[
-			"",
-			"1",
-			"01"
-		],
+		GROUND_FLOORS,
 		0,
 		3
 	],
 	[
 		"match",
 		["get", "cat"],
-		["I2", "G2"],
+		CAT_FIRST,
 		0,
-		[
-			"Q1",
-			"I1",
-			"S2",
-			"P1",
-			"R1"
-		],
+		CAT_NEXT,
 		1,
 		2
 	]
@@ -87,6 +91,47 @@ var NAME_EXPR = [
 	],
 	["get", "name"]
 ];
+var GROUND_EXPR = [
+	"in",
+	[
+		"coalesce",
+		["get", "floor"],
+		""
+	],
+	["literal", GROUND_FLOORS]
+];
+var shopKey = (props) => `${String(props.name)}|${typeof props.branch === "string" ? props.branch : ""}`;
+var hiddenKeys = [];
+function shopFilter(foreign) {
+	const keyExpr = foreign ? ["get", "key"] : [
+		"concat",
+		["get", "name"],
+		"|",
+		[
+			"coalesce",
+			["get", "branch"],
+			""
+		]
+	];
+	return [
+		"all",
+		["has", "name"],
+		GROUND_EXPR,
+		...hiddenKeys.length ? [["!", [
+			"in",
+			keyExpr,
+			["literal", hiddenKeys]
+		]]] : []
+	];
+}
+function hideShops(map, keys) {
+	if (keys.join("\n") === hiddenKeys.join("\n") || !map.getLayer("bm-label-shop-kr")) {
+		hiddenKeys = keys;
+		return;
+	}
+	hiddenKeys = keys;
+	map.setFilter(SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== void 0));
+}
 function shopLatinFeatures(found, box, labels) {
 	const seen = /* @__PURE__ */ new Set();
 	const features = [];
@@ -114,6 +159,7 @@ function shopLatinFeatures(found, box, labels) {
 			properties: {
 				name,
 				label,
+				key: shopKey(shop.properties),
 				cat,
 				kind,
 				...floor === void 0 ? {} : { floor }
@@ -198,7 +244,7 @@ function addShopLayer(map, { font, halo, foreign }) {
 			type: "symbol",
 			...source,
 			minzoom: MINZOOM,
-			filter: ["has", "name"],
+			filter: shopFilter(foreign),
 			layout: {
 				"text-field": foreign ? ["get", "label"] : NAME_EXPR,
 				"text-font": font,
@@ -226,4 +272,4 @@ function addShopLayer(map, { font, halo, foreign }) {
 		if (foreign) followLatinShops(map);
 	});
 }
-export { SHOP_LAYER, SHOP_SOURCE, addShopLayer, readShopTiles, shopIcon, shopLatinFeatures, shopName };
+export { SHOP_LAYER, SHOP_SOURCE, addShopLayer, hideShops, readShopTiles, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank };
