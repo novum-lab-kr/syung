@@ -1,7 +1,7 @@
-// 가게 층 거르기(시안 A — 2026-12-16): 층 칸 읽기 · 층별 묶기 · 점-면 셈 · 지도 이름표 필터(1층만 · 숨긴 가게 빼기)
+// 가게 층 거르기(시안 A — 2026-12-16): 층 칸 읽기 · 시트 목록 차례 · 점-면 셈 · 지도 이름표 필터(1층만 · 숨긴 가게 빼기)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFloor, isGroundFloor, groupByFloor, insideRing, hiddenShopKeys, GROUND_FLOORS } from '../web/map/shop_floors.mts';
+import { readFloor, isGroundFloor, sortShops, insideRing, hiddenShopKeys, GROUND_FLOORS } from '../web/map/shop_floors.mts';
 import { hideShops, shopKey, shopLatinFeatures, SHOP_LAYER } from '../web/map/shops.mts';
 
 test('층 칸 읽기: 지하 · 1층 · 위층 · 빈 칸 · 이상값', () => {
@@ -22,15 +22,12 @@ test('지도 이름표의 1층: 빈 칸 · 「1」 · 「01」만', () => {
   for (const floor of ['2', 'B1', '지', '10']) assert.equal(isGroundFloor(floor), false, floor);
 });
 
-test('층별 묶기: 지하 깊은 층 → 1층 → 위층 → 층 모름, 묶음 안은 이름 차례 · 같은 가게는 하나', () => {
-  const shop = (name, floor, icon = 'food') => ({ name, floor, icon });
-  const groups = groupByFloor([shop('카페', '2', 'cafe'), shop('나 식당', '1'), shop('가 식당', '01'), shop('약국', 'B1', 'other'),
-    shop('깊은 곳', 'B2'), shop('모름', ''), shop('나 식당', '1'), shop('위', '10')]);
-  assert.deepEqual(groups.map(group => [group.label, group.kind, group.shops.map(one => one.name)]), [
-    ['B2', 'under', ['깊은 곳']], ['B1', 'under', ['약국']], ['1층', 'ground', ['가 식당', '나 식당']],
-    ['2층', 'upper', ['카페']], ['10층', 'upper', ['위']], ['층 모름', 'unknown', ['모름']]]);
-  assert.equal(groups[3].shops[0].icon, 'cafe');
-  assert.deepEqual(groupByFloor([]), []);
+test('가게 목록: 층 없이 이름 차례(상호 → 지점) · 같은 상호 · 지점은 하나', () => {
+  const shop = (name, branch = '', icon = 'food') => ({ name, branch, icon });
+  const list = sortShops([shop('카페', '', 'cafe'), shop('나 식당'), shop('가 식당', '역삼점'), shop('가 식당', '강남점'), shop('나 식당'), shop('약국', '', 'other')]);
+  assert.deepEqual(list.map(one => [one.name, one.branch]), [['가 식당', '강남점'], ['가 식당', '역삼점'], ['나 식당', ''], ['약국', ''], ['카페', '']]);
+  assert.equal(list[4].icon, 'cafe');
+  assert.deepEqual(sortShops([]), []);
 });
 
 test('뺄 가게: 건물마다 1층 대표 하나 · 지하상가 가게는 빼고 · 같은 글자 열쇠의 보여야 할 가게는 살린다', () => {

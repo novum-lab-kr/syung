@@ -1547,11 +1547,24 @@ html[data-theme=dark] .sy-btn.on-ticket,html[data-theme=dark] .sy-btn.on-ticket.
 .lang-list .lang-choice[aria-pressed=true]{background:var(--selected)}
 .lang-check{display:inline-flex;width:20px;height:20px;flex:none;color:var(--ink)}
 html[data-theme=dark] .lang-check{color:var(--syung)}
-/* 층 거르기(ui/building_shops_sheet.tsx): 건물 가게 층별 목록 — 층 머리 + 가게 줄(종류 색 점) */
-.bshop{margin-top:var(--space-3)}
-.bshop-floor h3{display:flex;align-items:baseline;gap:6px;margin:var(--space-3) 0 4px;font-size:var(--text-13);font-weight:var(--weight-regular);color:var(--secondary)}
-.bshop-floor h3 b{font-size:var(--text-15);color:var(--ink)}
-.bshop-floor.under h3 b{color:#5b6b85}
-.bshop-floor ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 12px}
-.bshop-floor li{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:var(--text-14);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.bshop-floor li i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--c)}
+/* 건물 가게 목록(ui/building_shops_sheet.tsx · 2026-12-16 사용자 시안 c) — 머리 노란 띠 · 줄 왼쪽 종류 색 막대 4 · 이름 둥근 글꼴 19 · 지점 오른쪽 · 종류 그림 오른쪽 14 */
+.sheet .bshop-head{position:relative;padding:var(--space-3) 14px;background:var(--syung);color:var(--syung-ink)}
+.sheet .bshop-sheet .bshop-head .tp-dest,.sheet .bshop-sheet .bshop-head .tp-now{color:var(--syung-ink)}   /* (다크의 .train-inspect .tp-now 옅은 글자를 이긴다) */
+.sheet .bshop-head .tp-now{opacity:.75}
+.sheet .bshop{list-style:none;margin:var(--space-2) 0 0;padding:0}
+.sheet .bshop li{position:relative;display:flex;align-items:center;gap:var(--space-3);min-width:0;min-height:54px;padding-left:var(--space-4)}
+.sheet .bshop li:before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:2px;background:var(--k)}
+.sheet .bshop li+li{border-top:1px solid var(--rule)}
+.sheet .bshop-text{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);min-width:0;flex:1}
+.sheet .bshop-name,.sheet .bshop-branch{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet .bshop-name{min-width:0;font-family:var(--round);font-weight:var(--weight-regular);font-size:var(--text-19);color:var(--ink)}
+.sheet .bshop-branch{flex:0 1 auto;min-width:0;font-size:var(--text-13);color:var(--muted)}
+.sheet .bshop-ic{flex:none;width:14px;height:14px;opacity:.9}
+/* 머리 건물 그림(2026-12-16 사용자 머리 띠 3안): 자료 층수만큼 창 줄을 그린 건물을 띠 오른쪽 아래 변에 세운다 · 띠 아래 굵은 선이 땅 · 이름 없으면 한 줄을 둥근 글꼴로 크게 */
+.sheet .bshop-sheet .bshop-head{display:flex;align-items:flex-end;gap:var(--space-3);min-height:62px;padding:12px 14px 0;box-sizing:border-box;border-bottom:3px solid var(--syung-ink)}
+.sheet .bshop-sheet .bshop-head-text{flex:1;min-width:0;padding-bottom:12px}
+.sheet .bshop-sheet .tp-dest{font-size:var(--text-24)!important;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet .bshop-sheet .tp-now{font-size:var(--text-13);margin-top:2px}
+.sheet .bshop-sheet .unnamed .tp-now{font-family:var(--round);font-size:var(--text-20);opacity:1}
+.sheet .bshop-sheet .bshop-facade{flex:none;display:block;width:44px;margin-right:6px}
+html[data-theme=dark] .sheet .bshop-sheet .bshop-head{border-bottom-color:#000}
