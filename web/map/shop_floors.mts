@@ -165,6 +165,35 @@ export function grownRing(ring:readonly (readonly number[])[], meters:number):[n
     if (sumLength < 1e-9) return [point[0] + before[0] * meters, point[1] + before[1] * meters] as [number, number];   // (되돌아가는 변)
     const cos = (sumX * before[0] + sumY * before[1]) / sumLength, reach = Math.min(meters / Math.max(cos, 1e-9), meters * MITER_MAX);
     return [point[0] + sumX / sumLength * reach, point[1] + sumY / sumLength * reach] as [number, number];
-  }).map(([x, y]) => [x / lngM, y / M_PER_DEG] as [number, number]);
-  return closed ? [...grown, grown[0]!] : grown;
+  });
+  // 넓힌 고리가 자기와 겹치면(폭 1.2 m 미만 홈 — 홈 두 벽이 뒤집혀 윗변이 되돌아 겹친다 · 2026-12-16 PR #379 리뷰) 원래 고리 그대로.
+  //  그런 건물만 끌 때 벽 깜빡임이 남는다(드문 모양 — 다각형 합치기는 새 버그 위험이라 안 한다)
+  if (selfTouches(grown)) return ring.map(([lng, lat]) => [lng!, lat!]);
+  const lngLat = grown.map(([x, y]) => [x / lngM, y / M_PER_DEG] as [number, number]);
+  return closed ? [...lngLat, lngLat[0]!] : lngLat;
+}
+
+// 닫힌 고리(끝점 반복 없음)의 이웃 아닌 두 변이 만나거나(교차 · 닿음 · 같은 줄 겹침) 하는지 — 건물 고리 수십~수백 점 · 누를 때 한 번이라 모든 쌍을 본다
+const TOUCH_M = 1e-6;
+function selfTouches(points:readonly [number, number][]):boolean {
+  const count = points.length;
+  const turn = (from:[number, number], to:[number, number], at:[number, number]) => {
+    const value = (to[0] - from[0]) * (at[1] - from[1]) - (to[1] - from[1]) * (at[0] - from[0]);
+    return Math.abs(value) < TOUCH_M ? 0 : Math.sign(value);
+  };
+  const within = (from:[number, number], to:[number, number], at:[number, number]) =>
+    Math.min(from[0], to[0]) - TOUCH_M <= at[0] && at[0] <= Math.max(from[0], to[0]) + TOUCH_M && Math.min(from[1], to[1]) - TOUCH_M <= at[1] && at[1] <= Math.max(from[1], to[1]) + TOUCH_M;
+  const meet = (start1:[number, number], end1:[number, number], start2:[number, number], end2:[number, number]) => {
+    const turn1 = turn(start1, end1, start2), turn2 = turn(start1, end1, end2), turn3 = turn(start2, end2, start1), turn4 = turn(start2, end2, end1);
+    if (turn1 * turn2 < 0 && turn3 * turn4 < 0) return true;
+    return (turn1 === 0 && within(start1, end1, start2)) || (turn2 === 0 && within(start1, end1, end2))
+      || (turn3 === 0 && within(start2, end2, start1)) || (turn4 === 0 && within(start2, end2, end1));
+  };
+  for (let first = 0; first < count; first++) {
+    for (let second = first + 2; second < count; second++) {
+      if (first === 0 && second === count - 1) continue;   // (첫 변과 끝 변은 이웃)
+      if (meet(points[first]!, points[(first + 1) % count]!, points[second]!, points[(second + 1) % count]!)) return true;
+    }
+  }
+  return false;
 }

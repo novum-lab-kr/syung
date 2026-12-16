@@ -196,4 +196,10 @@ test('grownRing: 누른 건물 고리를 바깥으로 넓힌다(바탕 3D 건물
   assert.deepEqual(doubled[0], doubled.at(-1));
   assert.ok(!insideRing(deg(20.9, 0.5), doubled) && !insideRing(deg(20.9, 10), doubled), '0.6 m 보다 멀리는 안 넓힌다');
   assert.ok(insideRing(deg(20.3, 10), doubled));
+  // 폭 1 m 홈(넓히면 홈 두 벽이 뒤집혀 윗변이 되돌아 겹친다 — PR #379 리뷰 재현): 자기 겹친 고리 대신 원래 고리 그대로
+  const notch = [deg(0, 0), deg(20, 0), deg(20, 20), deg(10.5, 20), deg(10.5, 15), deg(9.5, 15), deg(9.5, 20), deg(0, 20), deg(0, 0)];
+  assert.deepEqual(grownRing(notch, 0.6), notch);
+  // 넓어도 되는 홈(폭 3 m)은 넓힌다
+  const wide = [deg(0, 0), deg(20, 0), deg(20, 20), deg(11.5, 20), deg(11.5, 15), deg(8.5, 15), deg(8.5, 20), deg(0, 20), deg(0, 0)];
+  assert.ok(insideRing(deg(-0.3, 10), grownRing(wide, 0.6)));
 });
