@@ -227,11 +227,13 @@ test('머리 첫 줄 공통 말: 나머지 용도는 용도 말 · 공동주택�
   assert.equal(buildingWord('01000', 2, shopsOf('I2')), '주택');
   assert.equal(buildingWord('02000', 6, shopsOf('I2')), '아파트');
   assert.equal(buildingWord('02000', 5, shopsOf('I2')), '빌라');
+  assert.equal(buildingWord('02000', 0, shopsOf('I2')), null);   // 층수 모르는 공동주택 — 빌라로 짐작하지 않음
   assert.equal(buildingWord('06000', 3, shopsOf('I2', 'I2')), null);   // 종교 — 말 없음
 });
 test('머리: 공통 말도 없으면 첫 줄 가게 수 · 둘째 줄 층수(모르면 없음) · 같은 상호 · 지점은 한 번', () => {
   assert.deepEqual(headLines('', '06000', 4, shopsOf('I2')), { title: '가게 1곳', sub: '지상 4층' });
   assert.deepEqual(headLines(undefined, undefined, 0, shopsOf('I2')), { title: '가게 1곳', sub: '' });
+  assert.deepEqual(headLines('', '02000', 0, shopsOf('I2', 'I2')), { title: '가게 2곳', sub: '' });
   const twice = [{ name: '가', branch: '본점', icon: 'food', cat: 'I2' }, { name: '가', branch: '본점', icon: 'food', cat: 'I2' }, { name: '나', branch: '', icon: 'food', cat: 'I2' }];
   assert.deepEqual(headLines('', '03000', 3, twice), { title: '음식점 건물', sub: '가게 2곳 · 지상 3층' });
 });

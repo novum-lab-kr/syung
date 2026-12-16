@@ -79,10 +79,11 @@ export function buildingWord(use:unknown, floors:number, shops:readonly KindShop
   if (prefix === null || SHOP_USES.includes(prefix)) return sureKindWord(shops) ?? useWord(prefix, floors);
   return useWord(prefix, floors);
 }
+const aptWord = (floors:number):string => floors >= APT_MIN_FLOORS ? tr('아파트') : tr('빌라');
 const SHOP_USES = ['03', '04', '07'];
 // 용도 말: 주용도 코드 앞 두 자리(map/building_use.mts BY_PREFIX — 건축법 시행령 별표1 차례) · 공동주택(02)은 층수로 아파트 · 빌라(같은 파일 APT_MIN_FLOORS)
 function useWord(prefix:string | null, floors:number):string | null {
-  if (prefix === '02') return floors >= APT_MIN_FLOORS ? tr('아파트') : tr('빌라');
+  if (prefix === '02') return floors > 0 ? aptWord(floors) : null;   // 층수를 모르면 아파트인지 빌라인지 모른다 — 말 없음(첫 줄 「가게 N곳」)
   const words:Record<string, string> = { '01': tr('주택'), '03': tr('상가 건물'), '04': tr('상가 건물'), '07': tr('상가 건물'), '10': tr('교육 건물'), '14': tr('업무 건물'),
     '15': tr('숙박 건물'), '17': tr('공장 건물'), '18': tr('창고 건물'), '20': tr('자동차 시설') };
   return prefix === null ? null : words[prefix] ?? null;
