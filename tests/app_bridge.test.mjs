@@ -258,7 +258,7 @@ function sliceBetween(source, start, end) {
 const emptyTapSource = sliceBetween(runtimeSource, "map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;", 'showCrowdTip({view,lngLat:e.lngLat})}});');
 const appModeGetter = sliceBetween(runtimeSource, 'get appMode(){', '}');
 const sheetBusySource = sliceBetween(sheetSource, 'function sheetBusy()', '\n');
-function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = []}) {
+function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = [], building = false, buildingTaps = []}) {
   const closed = [];
   const context = vm.createContext({
     appBridge: app ? {} : null, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
@@ -268,6 +268,7 @@ function tapEmptyMap({app, hidden = true, following = null, followBus = null, se
     pickTrain: () => null, closeSheet: () => closed.push('closed'), rideAlong: {active: false},   // 타고 가기 중이 아님(정류장 누르기 막기와 상관없는 시험)
     signStation: () => sign, tapStation: station => tapped.push(station.name),   // sign: 누른 자리의 역 이름표(없으면 null)
     crowdLayer: {tapAt: () => crowd}, showCrowdTip: on => tips.push(on && on.view.name),   // crowd: 누른 자리의 칠한 혼잡 영역 한 줄(없으면 null) · tips: 말풍선 기록(null = 닫기)
+    buildingShops: {tap: () => { buildingTaps.push('tap'); return building }},   // building: 누른 자리 건물 · 지하상가 가게 시트를 열었나 · buildingTaps: 물어본 기록
   });
   vm.runInContext(`var live={${appModeGetter},get busLayer(){return busLayer}};${sheetBusySource}\n${emptyTapSource}`, context);
   context.tap({point: {x: 1, y: 1}, lngLat: {lng: 127, lat: 37.5}});
@@ -285,6 +286,19 @@ test('앱 지도 모드: 따라가기도 버스도 아니면 빈 곳을 누르�
   assert.equal(tapEmptyMap({app: true}), true);
   assert.equal(tapEmptyMap({app: true, selection: {kind: 'stop', id: 'stop-1'}}), true);
   assert.equal(tapEmptyMap({app: true, selection: {kind: 'route', id: 'route-1'}}), true);
+});
+
+test('건물 누르기: 가게 시트를 열면 시트를 닫지 않고, 하는 중인 시트(길찾기 · 따라가기)가 있거나 앱이면 건물을 묻지 않는다', () => {
+  const taps = [];
+  assert.equal(tapEmptyMap({app: false, building: true, buildingTaps: taps}), false);
+  assert.deepEqual(taps, ['tap']);
+  const busyTaps = [];
+  assert.equal(tapEmptyMap({app: false, hidden: false, journey: true, building: true, buildingTaps: busyTaps}), false);
+  assert.deepEqual(busyTaps, [], '길찾기 시트 위에 건물 시트를 덮지 않는다');
+  assert.equal(tapEmptyMap({app: false, building: false}), true, '건물 시트가 없으면 전처럼 빈 곳 누름');
+  const appTaps = [];
+  assert.equal(tapEmptyMap({app: true, building: true, buildingTaps: appTaps}), true, '앱은 웹 시트가 숨어 있어 건물을 묻지 않고 빈 곳 누름(앱 건물 누름 다리는 아직 없다)');
+  assert.deepEqual(appTaps, []);
 });
 
 test('일반 웹: 빈 곳 누르기는 그대로 — 시트가 숨어 있으면 닫기로 가고, 열려 있으면 하는 중인 시트만 둔다', () => {
