@@ -1,7 +1,7 @@
 // 가게 층 거르기(시안 A — 2026-12-16): 층 칸 읽기 · 시트 목록 차례 · 점-면 셈 · 지도 이름표 필터(1층만 · 숨긴 가게 빼기)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFloor, isGroundFloor, sortShops, insideRing, grownRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
+import { readFloor, isGroundFloor, sortShops, headLines, buildingWord, insideRing, grownRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
 import { hideShops, shopKey, shopLatinFeatures, SHOP_LAYER, OSM_SHOP_LAYER, osmShopFilter, showOsmShops } from '../web/map/shops.mts';
 
 test('층 칸 읽기: 지하 · 1층 · 위층 · 빈 칸 · 이상값', () => {
@@ -202,4 +202,38 @@ test('grownRing: 누른 건물 고리를 바깥으로 넓힌다(바탕 3D 건물
   // 넓어도 되는 홈(폭 3 m)은 넓힌다
   const wide = [deg(0, 0), deg(20, 0), deg(20, 20), deg(11.5, 20), deg(11.5, 15), deg(8.5, 15), deg(8.5, 20), deg(0, 20), deg(0, 0)];
   assert.ok(insideRing(deg(-0.3, 10), grownRing(wide, 0.6)));
+});
+
+// 머리 띠 두 줄(2026-12-17 사용자 확정 8차 + 9차 C 섞기)
+const shopsOf = (...kinds) => kinds.map((kind, index) => ({ name: `가게${index}`, branch: '', icon: kind === 'cafe' ? 'cafe' : 'other', cat: kind === 'cafe' ? 'I2' : kind }));
+test('머리 첫 줄: 이름이 있으면 이름 · 숫자만인 이름은 없음으로', () => {
+  assert.deepEqual(headLines('마리빌딩', '14000', 10, shopsOf('I2', 'G2')), { title: '마리빌딩', sub: '가게 2곳 · 지상 10층' });
+  assert.equal(headLines('00', '14000', 3, shopsOf('I2')).title, '업무 건물');
+  assert.equal(headLines(' 1 ', '14000', 3, shopsOf('I2')).title, '업무 건물');
+  assert.deepEqual(headLines('', '14000', 0, shopsOf('I2')), { title: '업무 건물', sub: '가게 1곳' });
+});
+test('머리 첫 줄 공통 말: 상가류 · 용도 없음은 가게 종류(2곳 이상 · 절반 이상) 아니면 용도 말', () => {
+  assert.equal(buildingWord('03000', 10, shopsOf('Q1', 'Q1', 'Q1', 'I2')), '병원 건물');
+  assert.equal(buildingWord('04000', 5, shopsOf('Q1', 'I2', 'G2')), '상가 건물');   // 가장 많은 종류가 1곳
+  assert.equal(buildingWord('07000', 5, shopsOf('Q1', 'Q1', 'I2', 'G2', 'S2')), '상가 건물');   // 절반 못 미침
+  assert.equal(buildingWord('03000', 5, shopsOf('I2', 'I2', 'cafe', 'cafe')), '카페 건물');   // 같은 수면 카페 먼저
+  assert.equal(buildingWord('03000', 5, shopsOf('ZZ', 'ZZ')), '상가 건물');   // 모르는 대분류
+  assert.equal(buildingWord(undefined, 0, shopsOf('P1', 'P1', 'I2')), '학원 건물');
+  assert.equal(buildingWord(undefined, 0, shopsOf('P1', 'I2')), null);
+});
+test('머리 첫 줄 공통 말: 나머지 용도는 용도 말 · 공동주택은 층수로', () => {
+  assert.equal(buildingWord('14000', 10, shopsOf('Q1', 'Q1')), '업무 건물');
+  assert.equal(buildingWord('17000', 4, shopsOf('P1', 'P1', 'P1')), '공장 건물');
+  assert.equal(buildingWord('01000', 2, shopsOf('I2')), '주택');
+  assert.equal(buildingWord('02000', 6, shopsOf('I2')), '아파트');
+  assert.equal(buildingWord('02000', 5, shopsOf('I2')), '빌라');
+  assert.equal(buildingWord('02000', 0, shopsOf('I2')), null);   // 층수 모르는 공동주택 — 빌라로 짐작하지 않음
+  assert.equal(buildingWord('06000', 3, shopsOf('I2', 'I2')), null);   // 종교 — 말 없음
+});
+test('머리: 공통 말도 없으면 첫 줄 가게 수 · 둘째 줄 층수(모르면 없음) · 같은 상호 · 지점은 한 번', () => {
+  assert.deepEqual(headLines('', '06000', 4, shopsOf('I2')), { title: '가게 1곳', sub: '지상 4층' });
+  assert.deepEqual(headLines(undefined, undefined, 0, shopsOf('I2')), { title: '가게 1곳', sub: '' });
+  assert.deepEqual(headLines('', '02000', 0, shopsOf('I2', 'I2')), { title: '가게 2곳', sub: '' });
+  const twice = [{ name: '가', branch: '본점', icon: 'food', cat: 'I2' }, { name: '가', branch: '본점', icon: 'food', cat: 'I2' }, { name: '나', branch: '', icon: 'food', cat: 'I2' }];
+  assert.deepEqual(headLines('', '03000', 3, twice), { title: '음식점 건물', sub: '가게 2곳 · 지상 3층' });
 });
