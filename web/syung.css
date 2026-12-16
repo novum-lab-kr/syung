@@ -1562,11 +1562,18 @@ html[data-theme=dark] .lang-check{color:var(--syung)}
 .sheet .bshop-name{min-width:0;font-family:var(--round);font-weight:var(--weight-regular);font-size:var(--text-19);color:var(--ink)}
 .sheet .bshop-branch{flex:0 1 auto;min-width:0;font-size:var(--text-13);color:var(--muted)}
 .sheet .bshop-ic{flex:none;width:14px;height:14px;opacity:.9}
-/* 머리 건물 그림(2026-12-16 사용자 머리 띠 3안): 자료 층수만큼 창 줄을 그린 건물을 띠 오른쪽 아래 변에 세운다 · 띠 아래 굵은 선이 땅 · 이름 없으면 한 줄을 둥근 글꼴로 크게 */
-.sheet .bshop-sheet .bshop-head{display:flex;align-items:flex-end;gap:var(--space-3);min-height:62px;padding:12px 14px 0;box-sizing:border-box;border-bottom:3px solid var(--syung-ink)}
-.sheet .bshop-sheet .bshop-head-text{flex:1;min-width:0;padding-bottom:12px}
-.sheet .bshop-sheet .tp-dest{font-size:var(--text-24)!important;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sheet .bshop-sheet .tp-now{font-size:var(--text-13);margin-top:2px}
-.sheet .bshop-sheet .unnamed .tp-now{font-family:var(--round);font-size:var(--text-20);opacity:1}
-.sheet .bshop-sheet .bshop-facade{flex:none;display:block;width:44px;margin-right:6px}
+/* 머리 띠(2026-12-17 사용자 확정 8차 · ui/building_shops_sheet.tsx Scene): 높이 120 · 오른쪽 그림 자리(320 · 좁으면 폭의 46 %)와 왼쪽 글 칸을 떼어 둔다(겹치지 않음).
+   뒤 도시 풍경만 글 쪽으로 갈수록 흐려져 노랑 속으로 사라진다(mask — 보이는 폭 기준) · 앞 건물 · 기둥 · 나무는 또렷 · 띠 아래 굵은 선이 땅.
+   첫 줄은 크게(두 줄까지 · 낱말 단위) · 둘째 줄은 작고 옅게. 그림 색은 타고 가기 풍경 색(tools/ride_motion/make.mjs · 낮 / 밤) */
+.sheet .bshop-sheet .bshop-head{--bs-art-w:min(320px,46%);height:120px;padding:0;box-sizing:border-box;overflow:hidden;border-bottom:3px solid var(--syung-ink);
+  --bs-walk:#f3e2a9;--bs-blue:#8fb3d9;--bs-mint:#a9dcc6;--bs-coral:#ffb38a;--bs-cream:#ffe9a8;--bs-pink:#f6a5a5;--bs-win:#fff;--bs-glass:#d8ecff;--bs-roof:#5d7fa8;
+  --bs-red:#f2695c;--bs-door:#8a5a3c;--bs-leaf:#6fc27c;--bs-leaf2:#8fd68a;--bs-trunk:#a07a4a;--bs-grey:#666b70;--bs-shade:rgba(20,20,20,.2);--bs-lit:rgba(255,255,255,.4)}
+html[data-theme=dark] .sheet .bshop-sheet .bshop-head{--bs-walk:#2c3260;--bs-blue:#3a4a8c;--bs-mint:#2f6a80;--bs-coral:#7a5a9a;--bs-cream:#56609c;--bs-pink:#8a4f84;--bs-win:#ffe08a;--bs-glass:#ffe08a;--bs-roof:#8a93c8;
+  --bs-red:#d0607a;--bs-door:#2a2f5a;--bs-leaf:#2f7a6a;--bs-leaf2:#3d8a5e;--bs-trunk:#4b5487;--bs-grey:#8f969e;--bs-shade:rgba(0,0,0,.3);--bs-lit:rgba(255,255,255,.18)}
+.sheet .bshop-sheet .bshop-head-text{position:absolute;left:16px;right:calc(var(--bs-art-w) + 8px);top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0}
+.sheet .bshop-sheet .bshop-head .tp-dest{font-size:var(--text-24)!important;line-height:1.2;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere;white-space:normal}
+.sheet .bshop-sheet .bshop-head .tp-now{font-size:var(--text-13);font-weight:var(--weight-semibold);line-height:1.2;margin:0;opacity:.68;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .bshop-sheet .bshop-art{position:absolute;top:0;right:0;bottom:0;width:var(--bs-art-w);display:block}
+.sheet .bshop-sheet .bshop-art svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.sheet .bshop-sheet .bshop-scene{-webkit-mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.25) 25%,rgba(0,0,0,.8) 55%,#000 75%);mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.25) 25%,rgba(0,0,0,.8) 55%,#000 75%)}
 html[data-theme=dark] .sheet .bshop-sheet .bshop-head{border-bottom-color:#000}

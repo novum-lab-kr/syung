@@ -1,4 +1,5 @@
 import { tr } from "../i18n/index.mjs";
+import "./building_use.mjs";
 // web/map/shop_floors.mts
 var MAX_FLOOR = 130;
 var MAX_BASEMENT = 9;
@@ -78,6 +79,88 @@ function sortShops(shops, buildingFloors = 0) {
 		...shop,
 		floors: [...levels].sort((one, two) => one[1] - two[1]).map(([label]) => label)
 	})).sort((one, two) => one.name.localeCompare(two.name, "ko") || one.branch.localeCompare(two.branch, "ko"));
+}
+function headLines(name, use, floors, shops) {
+	const unique = uniqueShops(shops), count = tr("가게 {n}곳", { n: unique.length });
+	const title = (typeof name === "string" && !/^[\d\s]*$/.test(name) ? name.trim() : "") || buildingWord(use, floors, unique);
+	if (title) return {
+		title,
+		sub: floors > 0 ? tr("가게 {n}곳 · 지상 {floors}층", {
+			n: unique.length,
+			floors
+		}) : count
+	};
+	return {
+		title: count,
+		sub: floors > 0 ? tr("지상 {floors}층", { floors }) : ""
+	};
+}
+var uniqueShops = (shops) => [...new Map(shops.map((shop) => [`${shop.name}|${shop.branch}`, shop])).values()];
+function buildingWord(use, floors, shops) {
+	const prefix = typeof use === "string" && use.length >= 2 ? use.slice(0, 2) : null;
+	if (prefix === null || SHOP_USES.includes(prefix)) return sureKindWord(shops) ?? useWord(prefix, floors);
+	return useWord(prefix, floors);
+}
+var aptWord = (floors) => floors >= 6 ? tr("아파트") : tr("빌라");
+var SHOP_USES = [
+	"03",
+	"04",
+	"07"
+];
+function useWord(prefix, floors) {
+	if (prefix === "02") return floors > 0 ? aptWord(floors) : null;
+	const words = {
+		"01": tr("주택"),
+		"03": tr("상가 건물"),
+		"04": tr("상가 건물"),
+		"07": tr("상가 건물"),
+		"10": tr("교육 건물"),
+		"14": tr("업무 건물"),
+		"15": tr("숙박 건물"),
+		"17": tr("공장 건물"),
+		"18": tr("창고 건물"),
+		"20": tr("자동차 시설")
+	};
+	return prefix === null ? null : words[prefix] ?? null;
+}
+var KIND_ORDER = [
+	"cafe",
+	"I2",
+	"G2",
+	"Q1",
+	"I1",
+	"S2",
+	"P1",
+	"R1",
+	"M1",
+	"N1",
+	"L1"
+];
+function sureKindWord(shops) {
+	const counts = /* @__PURE__ */ new Map();
+	for (const shop of shops) {
+		const kind = shop.icon === "cafe" ? "cafe" : String(shop.cat ?? "");
+		counts.set(kind, (counts.get(kind) ?? 0) + 1);
+	}
+	const rank = (kind) => {
+		const at = KIND_ORDER.indexOf(kind);
+		return at < 0 ? KIND_ORDER.length : at;
+	};
+	const [top] = [...counts].sort((one, two) => two[1] - one[1] || rank(one[0]) - rank(two[0]));
+	if (!top || top[1] < 2 || top[1] * 2 < shops.length) return null;
+	return {
+		cafe: tr("카페 건물"),
+		I2: tr("음식점 건물"),
+		G2: tr("상점 건물"),
+		Q1: tr("병원 건물"),
+		I1: tr("숙박 건물"),
+		S2: tr("생활 서비스 건물"),
+		P1: tr("학원 건물"),
+		R1: tr("운동 · 여가 건물"),
+		M1: tr("사무실 건물"),
+		N1: tr("시설관리 · 임대 건물"),
+		L1: tr("부동산 건물")
+	}[top[0]] ?? null;
 }
 var M_PER_DEG = 111320;
 var LNG_M_PER_DEG = M_PER_DEG * Math.cos(37.5 * Math.PI / 180);
@@ -237,4 +320,4 @@ function selfTouches(points) {
 	}
 	return false;
 }
-export { GROUND_FLOORS, OSM_FIRST_CLASSES, OSM_REDUCED_CLASSES, OSM_SERVICE_SUBCLASSES, grownRing, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, shopCellM, sortShops };
+export { GROUND_FLOORS, OSM_FIRST_CLASSES, OSM_REDUCED_CLASSES, OSM_SERVICE_SUBCLASSES, buildingWord, grownRing, headLines, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, shopCellM, sortShops };

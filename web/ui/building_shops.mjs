@@ -1,7 +1,7 @@
 import { tr } from "../i18n/index.mjs";
 import { buildingHeightExpr } from "../map/building_props.mjs";
 import "../map/buildings.mjs";
-import { grownRing, hiddenShopKeys, insideRing, keptOsmShops, readFloor, shopCellM, sortShops } from "../map/shop_floors.mjs";
+import { grownRing, headLines, hiddenShopKeys, insideRing, keptOsmShops, readFloor, shopCellM, sortShops } from "../map/shop_floors.mjs";
 import { SHOP_LAYER, SHOP_SOURCE, hideShops, osmShopBase, shopIcon, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
 // web/ui/building_shops.mts
 var MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
@@ -221,6 +221,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 				branch,
 				icon: shopIcon(feature.properties),
 				floor: feature.properties.floor,
+				cat: feature.properties.cat,
 				at,
 				rank: shopRank(feature.properties),
 				key: shopKey(feature.properties)
@@ -335,15 +336,11 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 		const edge = box(ring);
 		const list = shops().filter((shop) => shop.at[0] >= edge.west && shop.at[0] <= edge.east && shop.at[1] >= edge.south && shop.at[1] <= edge.north && insideRing(shop.at, ring));
 		if (!list.length) return false;
-		const floors = Number(props.floors), name = typeof props.name === "string" ? props.name.trim() : "";
-		const shopsSorted = sortShops(list, floors > 0 ? floors : 0);
+		const floors = Number(props.floors) > 0 ? Number(props.floors) : 0;
+		const shopsSorted = sortShops(list, floors);
 		open({
-			title: name,
-			sub: floors > 0 ? tr("가게 {n}곳 · 지상 {floors}층", {
-				n: shopsSorted.length,
-				floors
-			}) : tr("가게 {n}곳", { n: shopsSorted.length }),
-			floors: floors > 0 ? floors : 0,
+			...headLines(props.name, props.use, floors, list),
+			floors,
 			shops: shopsSorted
 		}, unpick);
 		pick(ring, props);

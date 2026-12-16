@@ -74,6 +74,7 @@ import "./map/real_roads.mjs";
 import "./map/building_merge.mjs";
 import "./map/tile_jobs.mjs";
 import "./map/tilejson.mjs";
+import "./map/building_use.mjs";
 import "./map/shop_floors.mjs";
 import { shopName } from "./map/shops.mjs";
 import "./map/sidewalks.mjs";
@@ -87,7 +88,6 @@ import { CITY_FAMILY, NATIONS, STARCRAFT, createModeController } from "./modes/t
 import { zoomOutSettings } from "./modes/zoom_out.mjs";
 import "./modes/basic/palette.mjs";
 import basic_default from "./modes/basic/index.mjs";
-import "./map/building_use.mjs";
 import simcity_default from "./modes/simcity/index.mjs";
 import "./modes/joseon/style.mjs";
 import joseon_default from "./modes/joseon/index.mjs";
