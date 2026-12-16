@@ -1,7 +1,7 @@
 // 가게 층 거르기(시안 A — 2026-12-16): 층 칸 읽기 · 시트 목록 차례 · 점-면 셈 · 지도 이름표 필터(1층만 · 숨긴 가게 빼기)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFloor, isGroundFloor, sortShops, headLines, buildingWord, insideRing, grownRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
+import { readFloor, isGroundFloor, sortShops, groupByFloor, headLines, buildingWord, insideRing, grownRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
 import { hideShops, shopKey, shopLatinFeatures, SHOP_LAYER, OSM_SHOP_LAYER, osmShopFilter, showOsmShops } from '../web/map/shops.mts';
 
 test('층 칸 읽기: 지하 · 1층 · 위층 · 빈 칸 · 이상값', () => {
@@ -22,7 +22,7 @@ test('지도 이름표의 1층: 빈 칸 · 「1」 · 「01」만', () => {
   for (const floor of ['2', 'B1', '지', '10']) assert.equal(isGroundFloor(floor), false, floor);
 });
 
-test('가게 목록: 층으로 나누지 않고 이름 차례(상호 → 지점) · 같은 상호 · 지점은 하나', () => {
+test('가게 목록: 이름 차례(상호 → 지점) · 같은 상호 · 지점은 하나', () => {
   const shop = (name, branch = '', icon = 'food') => ({ name, branch, icon });
   const list = sortShops([shop('카페', '', 'cafe'), shop('나 식당'), shop('가 식당', '역삼점'), shop('가 식당', '강남점'), shop('나 식당'), shop('약국', '', 'other')]);
   assert.deepEqual(list.map(one => [one.name, one.branch]), [['가 식당', '강남점'], ['가 식당', '역삼점'], ['나 식당', ''], ['약국', ''], ['카페', '']]);
@@ -40,6 +40,19 @@ test('가게 목록 줄의 층: 확인된 값만 — 지하 · 1층은 그대로
   assert.deepEqual(floorsOf(shops, 0), { 가: ['B1'], 나: ['1층'], 다: [], 라: [], 마: [], 바: ['지하'], 사: [], 아: [], 자: [] });
   // 같은 가게가 여러 층이면 한 줄에 낮은 층부터 · 같은 층은 한 번 · 모르는 층은 빼고
   assert.deepEqual(floorsOf([shop('카페', '2'), shop('카페', 'B1'), shop('카페', '2'), shop('카페', ''), shop('카페', '1')], 3), { 카페: ['B1', '1층', '2층'] });
+});
+
+test('층별 묶기: 낮은 층부터 · 층 안은 이름순 · 여러 층 가게는 가장 낮은 층에 한 번 · 모르는 층은 끝', () => {
+  const shop = (name, floor) => ({ name, branch: '', icon: 'food', floor });
+  const grouped = (shops, buildingFloors) => groupByFloor(sortShops(shops, buildingFloors)).map(group => [group.label, group.shops.map(one => one.name)]);
+  assert.deepEqual(grouped([shop('하', '10'), shop('나', '2'), shop('가', '2'), shop('라', ''), shop('마', '1'), shop('바', 'B2'), shop('사', '지'), shop('아', 'B1'), shop('자', '99'), shop('마', '3')], 12),
+    [['B2', ['바']], ['B1', ['아']], ['지하', ['사']], ['1층', ['마']], ['2층', ['가', '나']], ['10층', ['하']], ['층 정보 없음', ['라', '자']]]);
+  // 묶음의 줄 수를 더하면 목록 줄 수(머리의 「가게 N곳」)와 같다
+  const list = sortShops([shop('가', '1'), shop('가', '2'), shop('나', '')], 5);
+  assert.equal(groupByFloor(list).reduce((sum, group) => sum + group.shops.length, 0), list.length);
+  // 아는 층이 하나도 없으면 제목 없는 묶음 하나
+  assert.deepEqual(grouped([shop('나', ''), shop('가', '3')], 0), [['', ['가', '나']]]);
+  assert.deepEqual(groupByFloor([]), []);
 });
 
 test('뺄 가게: 건물마다 1층 대표 하나 · 지하상가 가게는 빼고 · 같은 글자 열쇠의 보여야 할 가게는 살린다', () => {

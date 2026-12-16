@@ -913,8 +913,8 @@ map.on('load',()=>{
   // 역 이름표(캔버스 그림)를 눌렀으면 열차보다 역 — 그 아래를 지나는 열차가 먼저 골라지던 것(2026-11-28 사용성 조사 #2). 타고 가기 중엔 지금처럼 역 정보창을 열지 않는다
   const signStation=(point:{x:number,y:number})=>{if(rideAlong.active)return null;const id=overlay.stationSignAt(point);return id==null?null:byId.get(+id)??null};
   const tapStation=(st:MapStation|undefined,lngLat:Parameters<typeof showStationPopup>[1])=>{if(appBridge){if(st)appBridge.stationTap(st)}else showStationPopup(st,lngLat)};
-  const buildingShops=createBuildingShops({map,open:(view,closed)=>{openSheetView(body=>{drawBuildingShops(body,view);return ()=>{clearBuildingShops(body);closed()}},'place')},sheet,sheetPad,dark:()=>effectiveTheme()==='dark'});   // 층 거르기: 건물마다 1층 가게 하나 · 건물 · 지하상가 누르면 이름순 가게 목록 · 누른 건물은 진하게 칠하고 시트 위로 옮김(웹만 — 앱은 시트가 숨어 있고 건물 누름 다리가 아직 없다)
-  map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;if(map.queryRenderedFeatures(e.point,{layers:['stations','stations-casing']}).length)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl)openTrain(pl);else if(openEvent(e.point)){}else if(busLayer?.selectAt(e.point,{stops:!rideAlong.active})){if(busLayer.selection?.kind==='bus')followBusStart(busLayer.selection.id)}else if(!appBridge&&!rideAlong.active&&!sheetBusy()&&buildingShops.tap(e.point,e.lngLat)){}else{const view=crowdLayer?.tapAt(e.point);if(!sheetBusy())closeSheet();if(view)showCrowdTip({view,lngLat:e.lngLat})}});   // 칠한 혼잡 영역: 역 · 표지 · 열차 · 행사 · 버스 다음(빈 곳 누름처럼 시트는 닫고 말풍선만)   // bus: 누른 버스는 따라간다 · 하는 중인 시트는 빈 곳을 눌러도 둔다   // bus: subway picking keeps priority
+  const buildingShops=createBuildingShops({map,open:(view,closed)=>{openSheetView(body=>{sheet.classList.add('shops');drawBuildingShops(body,view);return ()=>{sheet.classList.remove('shops');clearBuildingShops(body);closed()}},'place')},sheet,sheetPad,dark:()=>effectiveTheme()==='dark',onShown:shown=>appBridge?.shopsShown(shown)});   // 층 거르기: 건물마다 1층 가게 하나 · 건물 · 지하상가 누르면 층별 가게 목록 · 누른 건물은 진하게 칠하고 시트 위로 옮김 · class shops = 가게 시트(머리 노랑 · 앱 지도 모드에서도 보이는 하나뿐인 웹 시트 — syung.css)
+  map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;if(map.queryRenderedFeatures(e.point,{layers:['stations','stations-casing']}).length)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl)openTrain(pl);else if(openEvent(e.point)){}else if(busLayer?.selectAt(e.point,{stops:!rideAlong.active})){if(busLayer.selection?.kind==='bus')followBusStart(busLayer.selection.id)}else if(!centerPin&&!rideAlong.active&&!sheetBusy()&&buildingShops.tap(e.point,e.lngLat)){}else{const view=crowdLayer?.tapAt(e.point);if(!sheetBusy())closeSheet();if(view)showCrowdTip({view,lngLat:e.lngLat})}});   // 칠한 혼잡 영역: 역 · 표지 · 열차 · 행사 · 버스 다음(빈 곳 누름처럼 시트는 닫고 말풍선만)   // bus: 누른 버스는 따라간다 · 하는 중인 시트는 빈 곳을 눌러도 둔다   // bus: subway picking keeps priority
   map.on('click','stations',e=>{if(rider.ride)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl){openTrain(pl);return}if(rideAlong.active)return;   // 타고 가기 중엔 역 정보창을 열지 않는다(열차는 위에서 그대로)
   const p=e.features![0]!.properties;tapStation(byId.get(+p.id),e.lngLat)});
   map.on('mouseenter','stations',()=>map.getCanvas().style.cursor='pointer');
@@ -998,7 +998,7 @@ const hasTrain=(id:string)=>planner.plans.some(p=>p.id===id);
 function needBus(){if(!busLayer)throw Error('버스 층이 아직 없다');return busLayer}
 function appActions(){return {
   setTheme:(choice:string)=>theme.choose(choice),
-  setPadding:(bottom:number)=>{appPad=bottom;appSheetLift=bottom;liftAppNotice();if(!rider.ride&&!sheetUI.following&&!sheetUI.followBus&&!rideAlong.repad())map.easeTo({padding:{top:0,bottom,left:0,right:0},duration:300})},   // 따라가는 중이면 다음 프레임이 이 값으로 · 타고 가기로 내 위치를 따라가면 새 패딩으로 내 위치에 다시 맞춘다(패딩만 옮기면 출발 때의 내 위치 이동이 끊긴다 — ui/ride_along repad)
+  setPadding:(bottom:number)=>{appPad=bottom;appSheetLift=bottom;liftAppNotice();if(!rider.ride&&!sheetUI.following&&!sheetUI.followBus&&!sheet.classList.contains('open')&&!rideAlong.repad())map.easeTo({padding:{top:0,bottom,left:0,right:0},duration:300})},   // 따라가는 중이면 다음 프레임이 이 값으로 · 웹 가게 시트가 열려 있으면 값만 적는다(누른 건물을 옮기는 중일 수 있다 — 닫힐 때 이 값으로) · 타고 가기로 내 위치를 따라가면 새 패딩으로 내 위치에 다시 맞춘다(패딩만 옮기면 출발 때의 내 위치 이동이 끊긴다 — ui/ride_along repad)
   setInsets:(insets:SafeInsets)=>{const root=document.documentElement.style;for(const [side,px] of Object.entries(insets))root.setProperty(`--app-inset-${side}`,`${px}px`)},   // 앱이 아는 안전 영역(Android 웹뷰 env() 는 0) — syung.css --safe-* 가 env() 와 큰 쪽을 쓴다
   watchTrain:(id:string)=>{clearInterval(watchTimer);sheetUI.sheetTrain=id;watchMiss=0;watchTimer=setInterval(watchTick,1000);watchTick();map.triggerRepaint()},
   unwatchTrain:()=>{clearInterval(watchTimer);sheetUI.sheetTrain=null;sheetUI.following=null;appFollow();map.triggerRepaint()},   // 웹 시트 닫기처럼 열차 따라가기도 놓는다
@@ -1011,6 +1011,7 @@ function appActions(){return {
     else{if(modeCtl.current!=='coaster')throw Error('롤코 모드에서만 속도를 바꾼다');void setCoaster(true,value as number)}},   // 웹도 속도 단추는 롤코 모드에서만 보인다
   skyOpen:(open:boolean)=>{if(open)void theme.openSky(false);else theme.closeSky()},   // 날씨를 받아 sky 를 다시 보낸다(움직임은 앱이 그린다)
   closeBus:()=>needBus().clearSelection(),
+  closeShops:()=>{if(sheet.classList.contains('open'))closeSheet()},   // 앱 지도 모드의 웹 시트는 건물 가게 목록뿐
   followBus:(id:string)=>{followBusStart(id);appFollow()},
   busRoute:(routeId:string)=>needBus().pressRoute(routeId),
   busRefresh:()=>needBus().refreshArrivals(),

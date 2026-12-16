@@ -125,7 +125,7 @@ test('다리 v2 앱 → 지도: 새 명령의 칸 검사', () => {
   assert.deepEqual(ok({type: 'setTheme', choice: 'dark'}).command, {type: 'setTheme', choice: 'dark'});
   assert.deepEqual(ok({type: 'setPadding', bottom: 0}).command, {type: 'setPadding', bottom: 0});
   for (const type of ['watchTrain', 'followTrain', 'followBus']) assert.deepEqual(ok({type, id: '2호선:2045'}).command, {type, id: '2호선:2045'});
-  for (const type of ['unwatchTrain', 'stopFollow', 'stopRide', 'closeBus', 'busRefresh']) assert.deepEqual(ok({type}).command, {type});
+  for (const type of ['unwatchTrain', 'stopFollow', 'stopRide', 'closeBus', 'busRefresh', 'closeShops']) assert.deepEqual(ok({type}).command, {type});
   assert.deepEqual(ok({type: 'startRide', id: 'x', seat: {car: 1, row: 2, side: -1}}).command, {type: 'startRide', id: 'x', seat: {car: 1, row: 2, side: -1}});
   assert.deepEqual(ok({type: 'setPref', key: 'saver', value: true}).command, {type: 'setPref', key: 'saver', value: true});
   assert.deepEqual(ok({type: 'setPref', key: 'speed', value: 20}).command, {type: 'setPref', key: 'speed', value: 20});
@@ -258,10 +258,10 @@ function sliceBetween(source, start, end) {
 const emptyTapSource = sliceBetween(runtimeSource, "map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;", 'showCrowdTip({view,lngLat:e.lngLat})}});');
 const appModeGetter = sliceBetween(runtimeSource, 'get appMode(){', '}');
 const sheetBusySource = sliceBetween(sheetSource, 'function sheetBusy()', '\n');
-function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = [], building = false, buildingTaps = []}) {
+function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = [], building = false, buildingTaps = [], centerPin = false}) {
   const closed = [];
   const context = vm.createContext({
-    appBridge: app ? {} : null, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
+    appBridge: app ? {} : null, centerPin, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
     busLayer: {selection, followView: () => followView, selectAt: () => false},
     rider: {ride: null}, map: {on: (_name, handler) => { context.tap = handler; }, queryRenderedFeatures: () => []},
     openEvent: () => false,   // 문화행사 층(꺼짐 — 누른 행사 없음)
@@ -288,7 +288,7 @@ test('앱 지도 모드: 따라가기도 버스도 아니면 빈 곳을 누르�
   assert.equal(tapEmptyMap({app: true, selection: {kind: 'route', id: 'route-1'}}), true);
 });
 
-test('건물 누르기: 가게 시트를 열면 시트를 닫지 않고, 하는 중인 시트(길찾기 · 따라가기)가 있거나 앱이면 건물을 묻지 않는다', () => {
+test('건물 누르기: 가게 시트를 열면 시트를 닫지 않고, 하는 중인 시트(길찾기 · 따라가기)가 있거나 지도에서 고르는 중이면 건물을 묻지 않는다 · 앱도 같다', () => {
   const taps = [];
   assert.equal(tapEmptyMap({app: false, building: true, buildingTaps: taps}), false);
   assert.deepEqual(taps, ['tap']);
@@ -297,8 +297,12 @@ test('건물 누르기: 가게 시트를 열면 시트를 닫지 않고, 하는 
   assert.deepEqual(busyTaps, [], '길찾기 시트 위에 건물 시트를 덮지 않는다');
   assert.equal(tapEmptyMap({app: false, building: false}), true, '건물 시트가 없으면 전처럼 빈 곳 누름');
   const appTaps = [];
-  assert.equal(tapEmptyMap({app: true, building: true, buildingTaps: appTaps}), true, '앱은 웹 시트가 숨어 있어 건물을 묻지 않고 빈 곳 누름(앱 건물 누름 다리는 아직 없다)');
-  assert.deepEqual(appTaps, []);
+  assert.equal(tapEmptyMap({app: true, building: true, buildingTaps: appTaps}), false, '앱 지도 모드에서도 가게 시트를 연다(2026-12-17)');
+  assert.deepEqual(appTaps, ['tap']);
+  const skipped = [];
+  tapEmptyMap({app: true, following: 'train-1', building: true, buildingTaps: skipped});
+  tapEmptyMap({app: true, centerPin: true, building: true, buildingTaps: skipped});
+  assert.deepEqual(skipped, [], '앱이 열차를 따라가거나 지도에서 고르는 중이면 묻지 않는다');
 });
 
 test('일반 웹: 빈 곳 누르기는 그대로 — 시트가 숨어 있으면 닫기로 가고, 열려 있으면 하는 중인 시트만 둔다', () => {
@@ -650,6 +654,26 @@ test('칠한 혼잡 영역을 누르면 그 자리 말풍선 — 빈 곳 누름�
   assert.equal(tapEmptyMap({app: true, crowd: view, sign: {id: 104, name: '서울'}, tapped, tips: stationTips}), false);
   assert.deepEqual(stationTips, [null]);   // 역을 열고 말풍선은 닫기만
   assert.deepEqual(tapped, ['서울']);
+});
+
+// 건물 가게 목록(2026-12-17 더하기만 · version 2 그대로): 이 시트만 앱 지도 모드에서도 웹이 그린다 — 열림 · 닫힘을 알리고 앱이 닫으라고 할 수 있다
+test('다리 가게 시트: shopsOpened · shopsClosed 는 ready 뒤에만 · closeShops 는 본체로 · 옛 지도는 failed', () => {
+  const sent = []; let closed = 0;
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.shopsShown(true);
+  assert.deepEqual(sent, []);
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, closeShops: () => { closed++ }}, info());
+  sent.length = 0;
+  bridge.shopsShown(true); bridge.shopsShown(true); bridge.shopsShown(false);
+  assert.deepEqual(sent, [{type: 'shopsOpened'}, {type: 'shopsOpened'}, {type: 'shopsClosed'}]);
+  bridge.receive({type: 'closeShops'});
+  assert.equal(closed, 1);
+  const old = [], oldMap = createAppBridge({facts, post: text => old.push(JSON.parse(text))});
+  oldMap.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  old.length = 0;
+  const quiet = console.error;console.error = () => {};
+  try { oldMap.receive({type: 'closeShops'}) } finally { console.error = quiet }
+  assert.deepEqual(old.map(message => [message.code, message.request]), [['failed', 'closeShops']]);
 });
 
 // 타고 가기 도착 맞추기(2026-12-04 더하기만 · version 2 그대로 · 사용자 선택 B): 잠금 화면이 서버에서 도착으로 끝났으면 앱이 rideArrived(칸 없음)를 보낸다 —
