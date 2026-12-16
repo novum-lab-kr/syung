@@ -4,7 +4,7 @@ import { buildingHeightExpr } from "./building_props.mjs";
 import { addBuildingNames, addBuildingSource } from "./buildings.mjs";
 import { ROAD_SOURCE, addRoadSource } from "./real_roads.mjs";
 import { buildRoadTileOff, mergeBuildingTilesOff } from "./tile_jobs.mjs";
-import { addShopLayer, shopIcon } from "./shops.mjs";
+import { addShopLayer, osmShopFilter, shopIcon } from "./shops.mjs";
 import { addSidewalkLayer } from "./sidewalks.mjs";
 // web/map/layers.mts
 function placeNameKeys(code) {
@@ -956,7 +956,7 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 		type: "symbol",
 		...poiSource,
 		minzoom: 16,
-		filter: [
+		filter: osmShopFilter([
 			"all",
 			["has", "name"],
 			["!", BIG_POI],
@@ -982,7 +982,7 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 					"drinking_water"
 				]]
 			]]
-		],
+		]),
 		layout: {
 			"text-field": poiText,
 			"text-font": font,

@@ -1,7 +1,7 @@
 import { serverUrl } from "../lib/server_url.mjs";
 import { romanizeKorean } from "../lib/romanize.mjs";
 import { readTileJson, tileUrl } from "./tilejson.mjs";
-import { GROUND_FLOORS } from "./shop_floors.mjs";
+import { GROUND_FLOORS, OSM_REDUCED_CLASSES } from "./shop_floors.mjs";
 // web/map/shops.mts
 var SHOP_SOURCE = "shops";
 var SHOP_LAYER = "bm-label-shop-kr";
@@ -131,6 +131,35 @@ function hideShops(map, keys) {
 	}
 	hiddenKeys = keys;
 	map.setFilter(SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== void 0));
+}
+var OSM_SHOP_LAYER = "bm-label-shop";
+var shownOsm = null;
+var osmBase = null;
+function osmShopFilter(base) {
+	osmBase = base;
+	return shownOsm ? [
+		"all",
+		base,
+		[
+			"any",
+			["!", [
+				"in",
+				["get", "class"],
+				["literal", OSM_REDUCED_CLASSES]
+			]],
+			[
+				"in",
+				["id"],
+				["literal", shownOsm]
+			]
+		]
+	] : base;
+}
+var osmShopBase = () => osmBase;
+function showOsmShops(map, ids) {
+	if ((ids?.join("\n") ?? null) === (shownOsm?.join("\n") ?? null)) return;
+	shownOsm = ids;
+	if (osmBase && map.getLayer("bm-label-shop")) map.setFilter(OSM_SHOP_LAYER, osmShopFilter(osmBase));
 }
 function shopLatinFeatures(found, box, labels) {
 	const seen = /* @__PURE__ */ new Set();
@@ -272,4 +301,4 @@ function addShopLayer(map, { font, halo, foreign }) {
 		if (foreign) followLatinShops(map);
 	});
 }
-export { SHOP_LAYER, SHOP_SOURCE, addShopLayer, hideShops, readShopTiles, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank };
+export { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, addShopLayer, hideShops, osmShopBase, osmShopFilter, readShopTiles, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank, showOsmShops };

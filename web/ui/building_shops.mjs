@@ -1,8 +1,8 @@
 import { tr } from "../i18n/index.mjs";
 import { buildingHeightExpr } from "../map/building_props.mjs";
 import "../map/buildings.mjs";
-import { hiddenShopKeys, insideRing, readFloor, sortShops } from "../map/shop_floors.mjs";
-import { SHOP_LAYER, SHOP_SOURCE, hideShops, shopIcon, shopKey, shopName, shopRank } from "../map/shops.mjs";
+import { hiddenShopKeys, insideRing, keptOsmShops, readFloor, shopCellM, sortShops } from "../map/shop_floors.mjs";
+import { SHOP_LAYER, SHOP_SOURCE, hideShops, osmShopBase, shopIcon, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
 // web/ui/building_shops.mts
 var MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
 var MALL_RADIUS_M = 120;
@@ -202,7 +202,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 		for (const feature of map.querySourceFeatures(SHOP_SOURCE, { sourceLayer: "shop" })) {
 			const name = shopName(feature.properties);
 			if (feature.geometry.type !== "Point" || !name) continue;
-			const at = feature.geometry.coordinates, key = `${name}|${at[0].toFixed(6)},${at[1].toFixed(6)}`;
+			const at = feature.geometry.coordinates, key = `${name}|${String(feature.properties.floor ?? "")}|${at[0].toFixed(6)},${at[1].toFixed(6)}`;
 			if (seen.has(key)) continue;
 			seen.add(key);
 			const branch = typeof feature.properties.branch === "string" ? feature.properties.branch.trim() : "";
@@ -239,7 +239,33 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 			return -1;
 		};
 	};
+	const refreshOsm = () => {
+		const zoom = map.getZoom(), cellM = shopCellM(zoom), base = osmShopBase();
+		if (zoom < 16) return;
+		if (!cellM || !base || !map.getSource("ofm")) {
+			showOsmShops(map, null);
+			return;
+		}
+		const found = [];
+		for (const feature of map.querySourceFeatures("ofm", {
+			sourceLayer: "poi",
+			filter: base
+		})) {
+			const props = feature.properties, id = feature.id;
+			if (feature.geometry.type !== "Point" || id == null) continue;
+			found.push({
+				id,
+				name: String(props.name),
+				cls: String(props.class),
+				sub: String(props.subclass ?? ""),
+				rank: Number(props.rank) || 0,
+				at: feature.geometry.coordinates
+			});
+		}
+		showOsmShops(map, keptOsmShops(found, cellM));
+	};
 	const refresh = () => {
+		refreshOsm();
 		if (!map.getSource("shops") || map.getZoom() < 16) return;
 		const found = /* @__PURE__ */ new Map();
 		for (const feature of map.querySourceFeatures("ofm", { sourceLayer: "poi" })) {
@@ -265,7 +291,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 			name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name,
 			ring: where.get(shop) ?? -1,
 			mall: inMall.has(shop)
-		}))));
+		})), shopCellM(map.getZoom())));
 	};
 	let timer = 0;
 	const soon = () => {

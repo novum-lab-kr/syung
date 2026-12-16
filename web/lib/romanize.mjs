@@ -216,6 +216,7 @@ function latinPoiFeatures(found, keys, box, labels) {
 		seen.add(copyKey);
 		features.push({
 			type: "Feature",
+			...poi.id == null ? {} : { id: poi.id },
 			geometry: {
 				type: "Point",
 				coordinates: [lng, lat]

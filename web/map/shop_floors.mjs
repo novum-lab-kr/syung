@@ -66,8 +66,12 @@ function sortShops(shops) {
 	}
 	return [...found.values()].sort((one, two) => one.name.localeCompare(two.name, "ko") || one.branch.localeCompare(two.branch, "ko"));
 }
-function hiddenShopKeys(shops) {
-	const hidden = /* @__PURE__ */ new Set(), shown = /* @__PURE__ */ new Set(), best = /* @__PURE__ */ new Map();
+var M_PER_DEG = 111320;
+var LNG_M_PER_DEG = M_PER_DEG * Math.cos(37.5 * Math.PI / 180);
+var cellOf = ([lng, lat], cellM) => `${Math.floor(lng * LNG_M_PER_DEG / cellM)}/${Math.floor(lat * M_PER_DEG / cellM)}`;
+function hiddenShopKeys(shops, cellM = 0) {
+	const hidden = /* @__PURE__ */ new Set(), loose = [], best = /* @__PURE__ */ new Map();
+	const wins = (shop, kept) => !kept || shop.rank < kept.rank || shop.rank === kept.rank && shop.name < kept.name;
 	for (const shop of shops) {
 		if (shop.mall) {
 			hidden.add(shop.key);
@@ -75,17 +79,91 @@ function hiddenShopKeys(shops) {
 		}
 		if (!isGroundFloor(shop.floor)) continue;
 		if (shop.ring < 0) {
-			shown.add(shop.key);
+			loose.push(shop);
 			continue;
 		}
 		const kept = best.get(shop.ring);
-		if (!kept || shop.rank < kept.rank || shop.rank === kept.rank && shop.name < kept.name) {
+		if (wins(shop, kept)) {
 			if (kept) hidden.add(kept.key);
 			best.set(shop.ring, shop);
 		} else hidden.add(shop.key);
 	}
-	for (const shop of best.values()) shown.add(shop.key);
-	return [...hidden].filter((key) => !shown.has(key)).sort();
+	let shown = [...best.values(), ...loose];
+	const cellDropped = /* @__PURE__ */ new Set();
+	if (cellM > 0) {
+		const cells = /* @__PURE__ */ new Map();
+		for (const shop of shown) {
+			if (shop.rank > 0) {
+				cellDropped.add(shop.key);
+				continue;
+			}
+			const cell = cellOf(shop.at, cellM), kept = cells.get(cell);
+			if (wins(shop, kept)) {
+				if (kept) cellDropped.add(kept.key);
+				cells.set(cell, shop);
+			} else cellDropped.add(shop.key);
+		}
+		shown = [...cells.values()];
+	}
+	const shownKeys = new Set(shown.map((shop) => shop.key));
+	return [.../* @__PURE__ */ new Set([...[...hidden].filter((key) => !shownKeys.has(key)), ...cellDropped])].sort();
+}
+var OSM_FIRST_CLASSES = [
+	"cafe",
+	"bakery",
+	"ice_cream",
+	"restaurant",
+	"fast_food",
+	"bar",
+	"beer",
+	"shop",
+	"grocery",
+	"clothing_store",
+	"convenience",
+	"butcher",
+	"alcohol_shop",
+	"jewelry",
+	"furniture",
+	"florist",
+	"hardware",
+	"mobile_phone",
+	"music",
+	"optician",
+	"shoe",
+	"toys",
+	"books",
+	"gift",
+	"electronics",
+	"sports",
+	"cosmetics"
+];
+var OSM_SERVICE_SUBCLASSES = [
+	"beauty",
+	"massage",
+	"hairdresser",
+	"tailor",
+	"locksmith",
+	"copyshop",
+	"laundry",
+	"dry_cleaning",
+	"travel_agency",
+	"tattoo"
+];
+var OSM_REDUCED_CLASSES = [...OSM_FIRST_CLASSES, "hairdresser"];
+var osmFirst = (shop) => OSM_FIRST_CLASSES.includes(shop.cls) && !OSM_SERVICE_SUBCLASSES.includes(shop.sub);
+function keptOsmShops(shops, cellM) {
+	const cells = /* @__PURE__ */ new Map();
+	const wins = (shop, kept) => !kept || shop.rank < kept.rank || shop.rank === kept.rank && (shop.name < kept.name || shop.name === kept.name && String(shop.id) < String(kept.id));
+	for (const shop of shops) {
+		if (!osmFirst(shop)) continue;
+		const cell = cellOf(shop.at, cellM);
+		if (wins(shop, cells.get(cell))) cells.set(cell, shop);
+	}
+	return [...new Set([...cells.values()].map((shop) => shop.id))].sort((one, two) => String(one).localeCompare(String(two)));
+}
+function shopCellM(zoom) {
+	if (zoom >= 18) return 0;
+	return zoom >= 17 ? 40 : 70;
 }
 function insideRing(point, ring) {
 	let inside = false;
@@ -95,4 +173,4 @@ function insideRing(point, ring) {
 	}
 	return inside;
 }
-export { GROUND_FLOORS, hiddenShopKeys, insideRing, isGroundFloor, readFloor, sortShops };
+export { GROUND_FLOORS, OSM_FIRST_CLASSES, OSM_REDUCED_CLASSES, OSM_SERVICE_SUBCLASSES, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, shopCellM, sortShops };
