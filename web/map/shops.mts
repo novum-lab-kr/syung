@@ -10,6 +10,7 @@ import type { ExpressionSpecification, GeoJSONSource, Map as MapLibre, SymbolLay
 import { serverUrl } from '../lib/server_url.mts';
 import { romanizeKorean } from '../lib/romanize.mts';
 import { readTileJson, tileUrl, type TileJson } from './tilejson.mts';
+import { GROUND_FLOORS } from './shop_floors.mts';
 
 type Expr = ExpressionSpecification;
 export const SHOP_SOURCE = 'shops';
@@ -36,7 +37,6 @@ export function shopIcon(props:Readonly<Record<string, unknown>>):string {
 const ICON_EXPR:Expr = ['match', ['get', 'kind'], CAFE_KINDS, 'cafe', ['match', ['get', 'cat'], 'I2', 'food', 'G2', 'shop', 'other']];
 // 겹칠 때 먼저 자리를 잡는 차례(작을수록 앞): 1층(층 칸이 비었으면 1층으로 본다 — 빈 칸 46 %) → 음식 · 소매 → 병원 · 숙박 · 수리 · 교육 · 운동 → 사무(과학·기술 · 시설관리 · 부동산)
 //  길에서 보이는 가게부터(카카오맵처럼 거리에 나온 가게가 먼저 보이게)
-const GROUND_FLOORS = ['', '1', '01'];
 const CAT_FIRST = ['I2', 'G2'], CAT_NEXT = ['Q1', 'I1', 'S2', 'P1', 'R1'];
 export function shopRank(props:Readonly<Record<string, unknown>>):number {
   const floor = GROUND_FLOORS.includes(typeof props.floor === 'string' ? props.floor : '') ? 0 : 3;
@@ -52,6 +52,23 @@ export function shopName(props:Readonly<Record<string, unknown>>):string | null 
   return branch ? `${name} ${branch}` : name;
 }
 const NAME_EXPR:Expr = ['case', ['has', 'branch'], ['concat', ['get', 'name'], ' ', ['get', 'branch']], ['get', 'name']];
+
+// 층 거르기(2026-12-16 사용자 「지하 · 층마다 있는 게 겹쳐 뒤죽박죽」 → 시안 A 고름): 모든 줌에서 1층(빈 칸 포함)만 이름표,
+//  그것도 건물마다 하나(ui/building_shops.mts 가 대표 하나만 남기고 나머지를 hideShops 로 뺀다). 다른 층은 건물을 누르면 층별 목록 시트
+const FLOOR_EXPR:Expr = ['coalesce', ['get', 'floor'], ''];
+const GROUND_EXPR:Expr = ['in', FLOOR_EXPR, ['literal', GROUND_FLOORS]];
+// 숨길 가게는 상호 + 지점 글자로 고른다(타일에 가게 번호가 없다) — 외국어 화면 자료는 같은 글자를 key 칸에 담아 둔다(shopLatinFeatures)
+export const shopKey = (props:Readonly<Record<string, unknown>>):string => `${String(props.name)}|${typeof props.branch === 'string' ? props.branch : ''}`;
+let hiddenKeys:string[] = [];
+function shopFilter(foreign:boolean):Expr {
+  const keyExpr:Expr = foreign ? ['get', 'key'] : ['concat', ['get', 'name'], '|', ['coalesce', ['get', 'branch'], '']];
+  return ['all', ['has', 'name'], GROUND_EXPR, ...(hiddenKeys.length ? [['!', ['in', keyExpr, ['literal', hiddenKeys]]] as Expr] : [])];
+}
+export function hideShops(map:MapLibre, keys:string[]):void {
+  if (keys.join('\n') === hiddenKeys.join('\n') || !map.getLayer(SHOP_LAYER)) { hiddenKeys = keys; return }
+  hiddenKeys = keys;
+  map.setFilter(SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== undefined));
+}
 
 // 외국어 화면 자료: 화면 근처 가게 점 → 로마자 이름표 GeoJSON 점(타일 경계에서 겹쳐 오는 같은 가게는 하나만). labels 는 옮긴 이름 기억
 export interface TileShop { geometry:{ type:string; coordinates?:unknown }; properties:Record<string, unknown> }
@@ -70,7 +87,7 @@ export function shopLatinFeatures(found:Iterable<TileShop>, box:{ west:number; e
     if (label === undefined) { label = romanizeKorean(name); labels.set(name, label); }
     if (!label) continue;
     const { cat, kind, floor } = shop.properties;
-    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: { name, label, cat, kind, ...(floor === undefined ? {} : { floor }) } });
+    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: { name, label, key: shopKey(shop.properties), cat, kind, ...(floor === undefined ? {} : { floor }) } });
   }
   return features;
 }
@@ -113,7 +130,7 @@ export function addShopLayer(map:MapLibre, { font, halo, foreign }:{ font:string
       map.addSource(SHOP_LATIN_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({ id: SHOP_LOAD_LAYER, type: 'circle', source: SHOP_SOURCE, 'source-layer': 'shop', minzoom: MINZOOM, paint: { 'circle-opacity': 0, 'circle-stroke-opacity': 0, 'circle-radius': 0 } }, osm);
     }
-    map.addLayer({ id: SHOP_LAYER, type: 'symbol', ...source, minzoom: MINZOOM, filter: ['has', 'name'],
+    map.addLayer({ id: SHOP_LAYER, type: 'symbol', ...source, minzoom: MINZOOM, filter: shopFilter(foreign),
       layout: { 'text-field': foreign ? ['get', 'label'] : NAME_EXPR, 'text-font': font, 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, .75], 'text-max-width': 8,
         'icon-image': ['concat', 'poi-', ICON_EXPR], 'icon-size': 1, 'symbol-sort-key': RANK_EXPR, visibility: map.getLayoutProperty(osm, 'visibility') === 'none' ? 'none' : 'visible' },
       paint: { ...halo, 'text-color': textColor, ...(haloColor === undefined ? {} : { 'text-halo-color': haloColor }), ...(textOpacity === undefined ? {} : { 'text-opacity': textOpacity }), ...(iconOpacity === undefined ? {} : { 'icon-opacity': iconOpacity }) } }, osm);
