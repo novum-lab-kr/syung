@@ -1,7 +1,7 @@
 // 가게 층 거르기(시안 A — 2026-12-16): 층 칸 읽기 · 시트 목록 차례 · 점-면 셈 · 지도 이름표 필터(1층만 · 숨긴 가게 빼기)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFloor, isGroundFloor, sortShops, insideRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
+import { readFloor, isGroundFloor, sortShops, insideRing, grownRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
 import { hideShops, shopKey, shopLatinFeatures, SHOP_LAYER, OSM_SHOP_LAYER, osmShopFilter, showOsmShops } from '../web/map/shops.mts';
 
 test('층 칸 읽기: 지하 · 1층 · 위층 · 빈 칸 · 이상값', () => {
@@ -22,12 +22,24 @@ test('지도 이름표의 1층: 빈 칸 · 「1」 · 「01」만', () => {
   for (const floor of ['2', 'B1', '지', '10']) assert.equal(isGroundFloor(floor), false, floor);
 });
 
-test('가게 목록: 층 없이 이름 차례(상호 → 지점) · 같은 상호 · 지점은 하나', () => {
+test('가게 목록: 층으로 나누지 않고 이름 차례(상호 → 지점) · 같은 상호 · 지점은 하나', () => {
   const shop = (name, branch = '', icon = 'food') => ({ name, branch, icon });
   const list = sortShops([shop('카페', '', 'cafe'), shop('나 식당'), shop('가 식당', '역삼점'), shop('가 식당', '강남점'), shop('나 식당'), shop('약국', '', 'other')]);
   assert.deepEqual(list.map(one => [one.name, one.branch]), [['가 식당', '강남점'], ['가 식당', '역삼점'], ['나 식당', ''], ['약국', ''], ['카페', '']]);
   assert.equal(list[4].icon, 'cafe');
+  assert.deepEqual(list[0].floors, []);
   assert.deepEqual(sortShops([]), []);
+});
+
+test('가게 목록 줄의 층: 확인된 값만 — 지하 · 1층은 그대로, 위층은 건물 지상 층수 안일 때만', () => {
+  const shop = (name, floor, branch = '') => ({ name, branch, icon: 'food', floor });
+  const floorsOf = (shops, buildingFloors) => Object.fromEntries(sortShops(shops, buildingFloors).map(one => [one.name, one.floors]));
+  const shops = [shop('가', 'B1'), shop('나', '1'), shop('다', '5'), shop('라', '12'), shop('마', ''), shop('바', '지'), shop('사', '101'), shop('아', 'B307'), shop('자', undefined)];
+  assert.deepEqual(floorsOf(shops, 10), { 가: ['B1'], 나: ['1층'], 다: ['5층'], 라: [], 마: [], 바: ['지하'], 사: [], 아: [], 자: [] });
+  // 건물 층수를 모르면 위층은 적지 않는다(지하 · 1층만)
+  assert.deepEqual(floorsOf(shops, 0), { 가: ['B1'], 나: ['1층'], 다: [], 라: [], 마: [], 바: ['지하'], 사: [], 아: [], 자: [] });
+  // 같은 가게가 여러 층이면 한 줄에 낮은 층부터 · 같은 층은 한 번 · 모르는 층은 빼고
+  assert.deepEqual(floorsOf([shop('카페', '2'), shop('카페', 'B1'), shop('카페', '2'), shop('카페', ''), shop('카페', '1')], 3), { 카페: ['B1', '1층', '2층'] });
 });
 
 test('뺄 가게: 건물마다 1층 대표 하나 · 지하상가 가게는 빼고 · 같은 글자 열쇠의 보여야 할 가게는 살린다', () => {
@@ -160,4 +172,28 @@ test('거리 칸은 기울지 않은 네모: 같은 칸으로 묶인 두 가게�
     if (kept.length === 1) worst = Math.max(worst, meters(points[one], points[two]));
   }
   assert.ok(worst > 0 && worst <= 100, `같은 칸 최대 거리 ${worst.toFixed(0)} m`);
+});
+
+test('grownRing: 누른 건물 고리를 바깥으로 넓힌다(바탕 3D 건물 벽과 겹치지 않게) — 방향 · 닫힘 · 오목 꼭짓점', () => {
+  const lat = 37.5, lngM = 111_320 * Math.cos(lat * Math.PI / 180), deg = (east, north) => [127 + east / lngM, lat + north / 111_320];
+  const square = [deg(0, 0), deg(20, 0), deg(20, 20), deg(0, 20), deg(0, 0)];   // 반시계 20 m 네모
+  for (const ring of [square, [...square].reverse()]) {
+    const grown = grownRing(ring, 0.6);
+    assert.equal(grown.length, ring.length);
+    assert.deepEqual(grown[0], grown.at(-1));
+    for (const corner of grown.slice(0, -1)) assert.ok(!insideRing(corner, ring), '꼭짓점이 원래 고리 밖');
+    assert.ok(insideRing(deg(-0.3, 10), grown) && insideRing(deg(10, 20.3), grown), '넓힌 고리가 0.3 m 밖까지 덮는다');
+    assert.ok(!insideRing(deg(-0.9, 10), grown), '0.6 m 보다 멀리는 안 넓힌다');
+  }
+  // ㄱ 자(오목 꼭짓점 하나): 오목 꼭짓점은 안쪽 칸 쪽으로 물러나지 않고 바깥으로
+  const ell = [deg(0, 0), deg(20, 0), deg(20, 10), deg(10, 10), deg(10, 20), deg(0, 20)];
+  const grownEll = grownRing(ell, 0.6);
+  assert.equal(grownEll.length, ell.length);
+  assert.ok(!insideRing(grownEll[3], ell), '오목 꼭짓점도 원래 고리 밖');
+  assert.ok(insideRing(deg(10.3, 10.3), grownEll));
+  // 이어진 같은 꼭짓점(자료에 겹친 점): 길이 0 변 때문에 튀어나오지 않는다(리뷰 재현 — 전에는 동쪽 21.8 m 까지)
+  const doubled = grownRing([deg(0, 0), deg(20, 0), deg(20, 0), deg(20, 20), deg(0, 20), deg(0, 0)], 0.6);
+  assert.deepEqual(doubled[0], doubled.at(-1));
+  assert.ok(!insideRing(deg(20.9, 0.5), doubled) && !insideRing(deg(20.9, 10), doubled), '0.6 m 보다 멀리는 안 넓힌다');
+  assert.ok(insideRing(deg(20.3, 10), doubled));
 });
