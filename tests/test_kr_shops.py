@@ -1,4 +1,4 @@
-"""가게 타일: 자료 만들기(pipeline/build_kr_shops.py — CSV 한 줄 → 칸 · 겹침 · 시도 고르기 · 한 점에 겹친 가게 펼치기)와 /api/shops 주소(routes/http).
+"""가게 타일: 자료 만들기(pipeline/build_kr_shops.py — CSV 한 줄 → 칸 · 겹침 · 시도 고르기 · 지번 건물 붙이기)와 /api/shops 주소(routes/http).
 
 tippecanoe 는 부르지 않는다. 칸 name · branch · cat · kind · floor 는 웹 가게 층이 읽는 계약이다.
 """
@@ -23,11 +23,11 @@ import build_kr_shops as build
 from server.routes import http as http_routes
 from server.services.shops import ShopTileService
 
-HEADER = ["상가업소번호", "상호명", "지점명", "상권업종대분류코드", "상권업종대분류명", "상권업종소분류코드", "층정보", "경도", "위도", "지번코드"]
+HEADER = ["상가업소번호", "상호명", "지점명", "상권업종대분류코드", "상권업종대분류명", "상권업종소분류코드", "층정보", "경도", "위도", "지번코드", "건물관리번호"]
 
 
-def row(name="슝분식", branch="", cat="I2", kind="I21201", floor="1", lon="127.0276", lat="37.4979", lot="1168010100108250000"):
-    return dict(zip(HEADER, ["MA0001", name, branch, cat, "음식", kind, floor, lon, lat, lot]))
+def row(name="슝분식", branch="", cat="I2", kind="I21201", floor="1", lon="127.0276", lat="37.4979", lot="1168010100108250000", building_id=""):
+    return dict(zip(HEADER, ["MA0001", name, branch, cat, "음식", kind, floor, lon, lat, lot, building_id]))
 
 
 def make_zip(path, files):
@@ -76,8 +76,58 @@ class ZipTest(unittest.TestCase):
         features = [json.loads(line) for line in sink.getvalue().splitlines()]
         self.assertEqual([feature["properties"].get("branch") for feature in features], [None, "2호점"])
         self.assertEqual(features[0]["geometry"], {"type": "Point", "coordinates": [127.0276, 37.4979]})
-        self.assertEqual(features[0]["lot"], "1168010100108250000")   # 지번코드는 칸이 아니라 줄 바깥 멤버(spread 가 뺀다)
+        self.assertEqual(features[0]["lot"], "1168010100108250000")   # 지번코드는 칸이 아니라 줄 바깥 멤버(place 가 뺀다)
         self.assertNotIn("lot", features[0]["properties"])
+
+    def test_lot_clash_is_marked_instead_of_lot(self):
+        make_zip(self.zip, {"소상공인시장진흥공단_상가(상권)정보_서울_202609.csv": [
+            row(name="같음", building_id="1168010100108250000012345"),            # 두 번호 같은 땅 — 지번 그대로
+            row(name="다름", building_id="1168010100108260000012345"),            # 번지가 다름 — 붙이지 않는다
+            row(name="번호없음")]})
+        sink = io.StringIO()
+        build.feed(self.zip, "소상공인시장진흥공단_상가(상권)정보_서울_202609.csv", sink, set())
+        features = {json.loads(text)["properties"]["name"]: json.loads(text) for text in sink.getvalue().splitlines()}
+        self.assertEqual(features["같음"].get("lot"), "1168010100108250000")
+        self.assertNotIn("clash", features["같음"])
+        self.assertNotIn("lot", features["다름"])
+        self.assertTrue(features["다름"]["clash"])
+        self.assertEqual(features["번호없음"].get("lot"), "1168010100108250000")
+
+
+class LotCodesTest(unittest.TestCase):
+    """지번코드 ↔ 건물관리번호 앞 19자리 — 옛 법정동 코드는 공식 표로만 같은 곳이라 본다."""
+    CODES = {
+        "4213010100": ("강원도 춘천시 효자동", False), "5113010100": ("강원특별자치도 춘천시 효자동", True),
+        "4136025021": ("경기도 남양주시 퇴계원면 퇴계원리", False), "4136025321": ("경기도 남양주시 퇴계원읍 퇴계원리", True),
+        "4427025021": ("충청남도 당진군 당진읍 읍내리", False), "4427010100": ("충청남도 당진시 읍내동", True),
+        "1111013800": ("서울특별시 종로구 청진동", True), "1111012600": ("서울특별시 종로구 종로1가", True),
+    }
+    LAND = "100010002"   # 산 · 본번 · 부번 끝 9자리
+
+    def differ(self, old, new, land=None):
+        return build.lots_differ(new + self.LAND, old + (land or self.LAND) + "012345", self.CODES)
+
+    def test_same_letters_and_renamed_codes_are_same(self):
+        self.assertFalse(self.differ("5113010100", "5113010100"))
+        self.assertFalse(self.differ("4213010100", "5113010100"))   # 강원 42→51
+        self.assertFalse(self.differ("4136025021", "4136025321"))   # 면→읍 — 맨 끝(리) 이름 같음
+
+    def test_other_land_or_unmatched_codes_differ(self):
+        self.assertTrue(self.differ("5113010100", "5113010100", land="100010003"))   # 번지 다름
+        self.assertTrue(self.differ("1111013800", "1111012600"))   # 옛 코드가 지금도 있음 — 다른 동
+        self.assertTrue(self.differ("4427025021", "4427010100"))   # 리→동 — 이름이 달라 맞추지 못함
+        self.assertTrue(self.differ("4299999999", "5113010100"))   # 표에 없음
+        self.assertTrue(build.lots_differ("5113010100" + self.LAND, "4213010100" + self.LAND + "012345", {}))   # 표 없음
+
+    def test_missing_building_id_is_not_a_clash(self):
+        self.assertFalse(build.lots_differ("5113010100" + self.LAND, "", self.CODES))
+        self.assertFalse(build.lots_differ("", "4213010100" + self.LAND + "012345", self.CODES))
+
+    def test_load_lot_codes_reads_official_cp949_table(self):
+        path = Path(tempfile.mkdtemp()) / "법정동코드.csv"
+        self.addCleanup(shutil.rmtree, path.parent, True)
+        path.write_text("법정동코드,법정동명,폐지여부\n4213010100,강원도 춘천시 효자동,폐지\n5113010100,강원특별자치도 춘천시 효자동,존재\n", encoding="cp949")
+        self.assertEqual(build.load_lot_codes(path), {"4213010100": ("강원도 춘천시 효자동", False), "5113010100": ("강원특별자치도 춘천시 효자동", True)})
 
 
 def square(lon, lat, half_m):
@@ -206,7 +256,7 @@ class LicenseTest(unittest.TestCase):
         # A 가게 한 곳이 세 줄 · B 가게 두 곳이 한 줄씩 — 업태 셈은 겹침 검사를 지난 줄만(A 1 · B 2 → 새 가게는 B 소분류)
         head = [*HEADER, "도로명주소"]
         def shop(name: str, kind: str, number: int) -> list[str]:
-            return ["MA", name, "", "I2", "음식", kind, "1", "127.0276", "37.4979", "", f"서울특별시 서초구 서초대로 {number}"]
+            return ["MA", name, "", "I2", "음식", kind, "1", "127.0276", "37.4979", "", "", f"서울특별시 서초구 서초대로 {number}"]
         text = io.StringIO()
         writer = csv.writer(text)
         writer.writerow(head)
@@ -241,144 +291,92 @@ class LicenseTest(unittest.TestCase):
             build.since_of(Path("sbiz.zip"))
 
 
-class SpreadTest(unittest.TestCase):
+class PlaceTest(unittest.TestCase):
+    """지번 건물 붙이기 — 지번에 건물이 딱 하나일 때만, 점이 그 건물 밖이면 그 건물 대표점으로 옮긴다. 거리 · 펼치기 규칙은 없다."""
     ORIGIN = (127.07932, 37.6164622)
-
-    def test_rank_puts_ground_food_and_retail_first(self):
-        shops = [{"name": "사무소", "cat": "M1", "kind": "M11101"}, {"name": "2층식당", "cat": "I2", "kind": "I20102", "floor": "2"},
-                 {"name": "병원", "cat": "Q1", "kind": "Q10201", "floor": "1"}, {"name": "설렁탕", "cat": "I2", "kind": "I20102"},
-                 {"name": "가게", "cat": "G2", "kind": "G20405", "floor": "1"}]
-        self.assertEqual([shop["name"] for shop in sorted(shops, key=build.shop_rank)], ["가게", "설렁탕", "병원", "사무소", "2층식당"])
-
-    def test_spread_inside_building_keeps_apart_and_first_at_point(self):
-        rings = build.polygons_of(square(*self.ORIGIN, 15))[0]
-        spots, kept = build.spread_group(self.ORIGIN, 12, rings)
-        self.assertTrue(kept)
-        self.assertEqual(len({tuple(spot) for spot in spots}), 12)
-        self.assertEqual(spots[0], [self.ORIGIN[0], self.ORIGIN[1]])
-        for spot in spots:
-            self.assertTrue(build.inside(spot[0], spot[1], rings), spot)
-        local = [meters(self.ORIGIN, spot) for spot in spots[:4]]
-        closest = min(math.dist(one, two) for index, one in enumerate(local) for two in local[index + 1:])
-        self.assertGreater(closest, 10)   # 앞 넷은 30 m 건물 안에서 서로 멀리
-        self.assertEqual((spots, True), build.spread_group(self.ORIGIN, 12, rings))   # 매번 같다
-
-    def test_spread_without_building_is_small_circle(self):
-        spots, kept = build.spread_group(self.ORIGIN, 9, None)
-        self.assertFalse(kept)
-        self.assertEqual(spots[0], [self.ORIGIN[0], self.ORIGIN[1]])
-        self.assertEqual(len({tuple(spot) for spot in spots}), 9)
-        self.assertLess(max(math.hypot(*meters(self.ORIGIN, spot)) for spot in spots), build.SPIRAL_STEP_M * 3 + .1)
-
-    def test_small_building_keeps_every_shop_inside(self):
-        # 한 변 1 m 건물에 40곳 — 격자를 다 들어갈 때까지 좁혀 모두 면 안(반올림한 마지막 좌표로도) · 서로 다른 자리
-        rings = build.polygons_of(square(*self.ORIGIN, .5))[0]
-        spots, kept = build.spread_group(self.ORIGIN, 40, rings)
-        self.assertTrue(kept)
-        self.assertEqual(len(spots), 40)
-        self.assertEqual(len({tuple(spot) for spot in spots}), 40)
-        for spot in spots:
-            self.assertTrue(build.inside(spot[0], spot[1], rings), spot)
-        flat = build.polygons_of({"type": "Polygon", "coordinates": [[[127.0, 37.5], [127.001, 37.5], [127.0, 37.5], [127.0, 37.5]]]})[0]
-        self.assertFalse(build.spread_group((127.0, 37.5), 5, flat)[1])   # 넓이 없는 면만 원으로
-
-    def test_footprint_is_smallest_building_around_point(self):
-        other = (127.1, 37.5)
-        shapes = [(square(*self.ORIGIN, 200), ""), (square(*self.ORIGIN, 10), ""), (square(127.2, 37.5, 10), "")]
-        faces, snapped = build.footprints_for([self.ORIGIN, other], {}, lambda: iter(shapes))
-        self.assertEqual((list(faces), snapped), ([self.ORIGIN], {}))
-        rings = faces[self.ORIGIN]
-        self.assertAlmostEqual(meters(self.ORIGIN, rings[0][1])[0], 10, places=3)
 
     def east(self, metres):
         """ORIGIN 에서 동쪽으로 metres 미터 간 (경도, 위도)."""
         return (self.ORIGIN[0] + metres / (build.M_PER_DEG_LON * math.cos(math.radians(self.ORIGIN[1]))), self.ORIGIN[1])
 
-    def test_outside_point_snaps_to_same_lot_then_near_building(self):
-        # 점이 면 밖: 같은 지번 건물이 30 m 안이면 더 가까운 남의 건물보다 그쪽 · 없으면 지번 없이 5 m 안 가장 가까운 건물 · 그 밖은 없음
-        point = self.ORIGIN
-        mine, theirs = (square(*self.east(25), 5), "LOT-A"), (square(*self.east(8), 5), "LOT-B")   # 가장자리까지 20 m · 3 m
-        faces, snapped = build.footprints_for([point], {point: {"LOT-A", "LOT-C"}}, lambda: iter([theirs, mine]))
-        self.assertEqual(faces, {})
-        targets = snapped[point]
-        self.assertEqual({lot: how for lot, (_, how) in targets.items()}, {"LOT-A": "lot", "LOT-C": "near", "": "near"})   # 가게 지번마다 따로
-        self.assertAlmostEqual(meters(point, targets["LOT-A"][0][0][0])[0], 20, places=2)
-        self.assertAlmostEqual(meters(point, targets["LOT-C"][0][0][0])[0], 3, places=2)
-        self.assertIs(targets[""][0], targets["LOT-C"][0])   # 지번 없는 가게도 5 m 규칙 — 같은 건물
-        far_lot, far_other = (square(*self.east(40), 5), "LOT-A"), (square(*self.east(11), 5), "LOT-B")   # 35 m · 6 m — 상한 밖
-        self.assertEqual(build.footprints_for([point], {point: {"LOT-A"}}, lambda: iter([far_lot, far_other])), ({}, {}))
+    def ell(self):
+        """ㄱ자(오목) 건물 — 바깥 상자 가운데(ORIGIN)는 면 밖이다."""
+        corner = [(-20, -20), (20, -20), (20, -10), (-10, -10), (-10, 20), (-20, 20), (-20, -20)]
+        per_lon = build.M_PER_DEG_LON * math.cos(math.radians(self.ORIGIN[1]))
+        ring = [[self.ORIGIN[0] + x / per_lon, self.ORIGIN[1] + y / build.M_PER_DEG_LAT] for x, y in corner]
+        return {"type": "Polygon", "coordinates": [ring]}
 
-    def test_courtyard_point_measures_to_inner_ring(self):
-        # 안뜰(구멍) 안 점: 외곽선까지 42 m 여도 내곽선까지 2 m — 같은 지번 30 m · 지번 없이 5 m 둘 다 그 건물로
-        hole = square(*self.ORIGIN, 10)["coordinates"][0]
-        courtyard = ({"type": "Polygon", "coordinates": [square(*self.ORIGIN, 50)["coordinates"][0], hole]}, "LOT-Y")
-        point = self.east(8)
-        faces, snapped = build.footprints_for([point], {point: {"LOT-Y"}}, lambda: iter([courtyard]))
-        self.assertEqual(faces, {})
-        self.assertEqual({lot: how for lot, (_, how) in snapped[point].items()}, {"LOT-Y": "lot", "": "near"})
-        self.assertAlmostEqual(build.face_gap_m(point, snapped[point][""][0]), 2, places=2)
+    def test_label_point_is_inside_even_for_concave_building(self):
+        rings = build.polygons_of(self.ell())[0]
+        self.assertFalse(build.inside(*self.ORIGIN, rings))   # 바깥 상자 가운데는 밖
+        label = build.label_point(rings)
+        self.assertTrue(build.inside(*label, rings))
+        self.assertGreater(build.edge_gap(*meters(self.ORIGIN, label), [[meters(self.ORIGIN, point) for point in rings[0]]]), 4.5)   # 팔 폭 10 m 가운데쯤
+        square_label = build.label_point(build.polygons_of(square(*self.ORIGIN, 10))[0])
+        self.assertLess(math.hypot(*meters(self.ORIGIN, square_label)), 0.2)   # 네모는 가운데
+        self.assertEqual(label, build.label_point(rings))   # 매번 같다
 
-    def test_spread_lines_moves_only_stacked_shops(self):
-        lines = [line("혼자", 127.1, 37.5), line("사무", *self.ORIGIN, cat="M1"), line("태능설렁탕", *self.ORIGIN), line("2층", *self.ORIGIN, floor="2")]
-        counts, features = self.run_spread(lines, lambda: iter([(square(*self.ORIGIN, 15), "")]))
-        self.assertEqual((counts["stacked"], counts["in"], counts["circle"]), (1, 1, 0))
-        self.assertEqual([feature["properties"]["name"] for feature in features], ["혼자", "태능설렁탕", "사무", "2층"])
-        self.assertEqual(features[0]["geometry"]["coordinates"], [127.1, 37.5])
-        self.assertEqual(features[1]["geometry"]["coordinates"], list(self.ORIGIN))
-        self.assertEqual(len({tuple(feature["geometry"]["coordinates"]) for feature in features}), 4)
-        self.assertEqual(self.run_spread(lines, lambda: iter([(square(*self.ORIGIN, 15), "")]))[1], features)   # 같은 입력 → 같은 결과
-        counts, circle = self.run_spread(lines, None)
-        self.assertEqual((counts["stacked"], counts["in"], counts["circle"]), (1, 0, 1))
-        self.assertEqual([feature["properties"]["name"] for feature in circle], ["혼자", "태능설렁탕", "사무", "2층"])
+    def test_homes_count_buildings_by_uid(self):
+        shapes = [("U1", square(*self.ORIGIN, 10), "A"), ("U1", square(*self.ORIGIN, 10), "A"),   # 원본 중복 줄 — 한 건물
+                  ("U2", square(*self.east(50), 10), "B"), ("U3", square(*self.east(80), 10), "B"),   # 두 건물
+                  ("U4", square(*self.east(120), 10), "C")]   # 가게 지번이 아니라 기억하지 않는다
+        homes, counts = build.homes_of(iter(shapes), {"A", "B"})
+        self.assertEqual(counts, {"A": 1, "B": 2})
+        self.assertEqual(list(homes), ["A"])
+        self.assertEqual(len(homes["A"]), 1)
 
+    def test_place_moves_only_shops_outside_their_only_building(self):
+        home = ("U1", self.ell(), "A")
+        others = [("U2", square(*self.east(60), 10), "B"), ("U3", square(*self.east(90), 10), "B"),
+                  ("U4", square(*self.east(150), 10), "Z")]
+        inside_point = (self.east(-15)[0], self.ORIGIN[1] - 15 / build.M_PER_DEG_LAT)   # ㄱ자 모서리 안(서 15 · 남 15 m)
+        lines = [line("안", *inside_point, lot="A"),
+                 line("길가", *self.ORIGIN, lot="A"),                       # 제 건물 밖(오목한 데) → 대표점
+                 line("남의건물", *self.east(150), lot="A"),                 # 다른 지번(Z) 건물 안이어도 제 건물로
+                 line("여럿", *self.east(10), lot="B"),                      # 건물 둘 — 그대로
+                 line("없음", *self.east(5), lot="N"),                       # 지번 건물 없음 — 그대로
+                 line("새가게", *self.east(60)),                             # 지번 없음 — 남의 건물 안이어도 그대로
+                 line("엇갈림", *self.ORIGIN, clash=True)]                   # 두 번호 땅이 다름 — 그대로
+        homes, counts = build.homes_of(iter([home, *others]), {"A", "B", "N"})
+        tally, features = self.run_place(lines, homes, counts)
+        self.assertEqual(tally, {"home_in": 1, "home_moved": 2, "many": 1, "none": 1, "no_lot": 1, "clash": 1})
+        spots = {feature["properties"]["name"]: tuple(feature["geometry"]["coordinates"]) for feature in features}
+        rings = homes["A"][0]
+        label = tuple(round(value, 7) for value in build.label_point(rings))
+        self.assertEqual(spots["안"], inside_point)
+        self.assertEqual(spots["길가"], label)
+        self.assertEqual(spots["남의건물"], label)   # 같은 건물 가게는 한 점에 겹친 채(펼치지 않는다)
+        self.assertTrue(build.inside(*label, rings))
+        self.assertEqual(spots["여럿"], self.east(10))
+        self.assertEqual(spots["없음"], self.east(5))
+        self.assertEqual(spots["새가게"], self.east(60))
+        self.assertEqual(spots["엇갈림"], self.ORIGIN)
+        self.assertTrue(all("lot" not in feature and "clash" not in feature for feature in features))   # 줄 바깥 멤버는 뺀다
+        self.assertEqual([feature["properties"]["name"] for feature in features], ["안", "길가", "남의건물", "여럿", "없음", "새가게", "엇갈림"])   # 차례 그대로
+        self.assertEqual(self.run_place(lines, homes, counts)[1], features)   # 매번 같다
 
-    def test_spread_lines_snap_outside_points_and_drop_lot(self):
-        # 길가 점(건물 면 밖): 같은 지번 건물(20 m 떨어짐)에 그 지번 가게를 펼치고(남의 지번 가게는 붙일 곳 없어 그대로),
-        # 2 m 옆 한 점 가게는 가까운 건물로 옮긴다 · lot 은 결과에 없다
-        lot_building = (square(*self.east(25), 5), "LOT-A")
-        lone = self.east(48)                          # 옆 건물(가운데 55 m · 반 5 m) 가장자리까지 2 m
-        lines = [line("가", *self.ORIGIN, lot="LOT-A"), line("나", *self.ORIGIN, lot="LOT-A"), line("다", *self.ORIGIN, lot="LOT-B"),
-                 line("혼자", *lone, lot="LOT-Z"), line("먼곳", 127.3, 37.5, lot="LOT-A")]
-        shapes = [lot_building, (square(*self.east(55), 5), "LOT-Y")]
-        counts, features = self.run_spread(lines, lambda: iter(shapes))
-        self.assertEqual(counts, {"stacked": 1, "in": 0, "lot": 1, "near": 0, "circle": 0, "single_lot": 0, "single_near": 1})
-        rings = build.polygons_of(shapes[0][0])[0]
-        for feature in features[:2]:
-            self.assertTrue(build.inside(*feature["geometry"]["coordinates"], rings), feature)
-        self.assertEqual((features[2]["properties"]["name"], features[2]["geometry"]["coordinates"]), ("다", list(self.ORIGIN)))
-        moved = features[3]["geometry"]["coordinates"]
-        self.assertTrue(build.inside(*moved, build.polygons_of(shapes[1][0])[0]))
-        self.assertLess(math.dist(meters(lone, moved), (0, 0)), 4)   # 원래 점 가까운 가장자리 쪽
-        self.assertEqual(features[4]["geometry"]["coordinates"], [127.3, 37.5])   # 붙일 건물 없음 → 그대로
-        self.assertFalse(any("lot" in feature for feature in features))
-        self.assertEqual(self.run_spread(lines, lambda: iter(shapes))[1], features)   # 매번 같다
+    def test_place_without_buildings_keeps_every_shop(self):
+        lines = [line("가", *self.ORIGIN, lot="A"), line("나", *self.ORIGIN)]
+        tally, features = self.run_place(lines, {}, {})
+        self.assertEqual(tally, {"home_in": 0, "home_moved": 0, "many": 0, "none": 1, "no_lot": 1, "clash": 0})
+        self.assertEqual([tuple(feature["geometry"]["coordinates"]) for feature in features], [self.ORIGIN, self.ORIGIN])
 
-    def test_spread_lines_mixed_lots_follow_each_shop(self):
-        # 면 밖 한 점에 A 지번 둘 · B 지번 하나 · 지번 없는 인허가 하나: A 건물(동 20 m) · B 건물(서 20 m) 각자 · 지번 없는 가게는 5 m 안 건물이 없어 그대로
-        west = (self.ORIGIN[0] - (self.east(25)[0] - self.ORIGIN[0]), self.ORIGIN[1])
-        shapes = [(square(*self.east(25), 5), "LOT-A"), (square(*west, 5), "LOT-B")]
-        lines = [line("가", *self.ORIGIN, lot="LOT-A"), line("나", *self.ORIGIN, lot="LOT-B"), line("다", *self.ORIGIN, lot="LOT-A"), line("새가게", *self.ORIGIN)]
-        counts, features = self.run_spread(lines, lambda: iter(shapes))
-        self.assertEqual(counts, {"stacked": 1, "in": 0, "lot": 1, "near": 0, "circle": 0, "single_lot": 1, "single_near": 0})
-        where = {feature["properties"]["name"]: feature["geometry"]["coordinates"] for feature in features}
-        a_rings, b_rings = (build.polygons_of(shape)[0] for shape, _ in shapes)
-        self.assertTrue(all(build.inside(*where[name], a_rings) for name in ("가", "다")))
-        self.assertTrue(build.inside(*where["나"], b_rings))
-        self.assertEqual(where["새가게"], list(self.ORIGIN))
-        self.assertEqual(len({tuple(spot) for spot in where.values()}), 4)
-        self.assertEqual(self.run_spread(lines, lambda: iter(shapes))[1], features)   # 매번 같다
+    def test_lots_of_reads_shop_lots(self):
+        self.assertEqual(build.lots_of([line("가", *self.ORIGIN, lot="A"), line("나", *self.ORIGIN), "\n"]), {"A"})
 
     @staticmethod
-    def run_spread(lines, buildings):
+    def run_place(lines, homes, counts):
         sink = io.StringIO()
-        counts = build.spread(lines, sink, buildings)
-        return counts, [json.loads(text) for text in sink.getvalue().splitlines()]
+        tally = build.place(lines, sink, homes, counts)
+        return tally, [json.loads(text) for text in sink.getvalue().splitlines()]
 
 
-def line(name, lon, lat, lot="", **props):
+def line(name, lon, lat, lot="", clash=False, **props):
     feature = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": {"name": name, "cat": "I2", "kind": "I20102", **props}}
     if lot:
         feature["lot"] = lot
+    if clash:
+        feature["clash"] = True
     return json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
