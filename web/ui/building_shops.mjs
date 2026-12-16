@@ -1,7 +1,7 @@
 import { tr } from "../i18n/index.mjs";
 import { buildingHeightExpr } from "../map/building_props.mjs";
 import "../map/buildings.mjs";
-import { hiddenShopKeys, insideRing, keptOsmShops, readFloor, shopCellM, sortShops } from "../map/shop_floors.mjs";
+import { grownRing, hiddenShopKeys, insideRing, keptOsmShops, readFloor, shopCellM, sortShops } from "../map/shop_floors.mjs";
 import { SHOP_LAYER, SHOP_SOURCE, hideShops, osmShopBase, shopIcon, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
 // web/ui/building_shops.mts
 var MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
@@ -31,28 +31,30 @@ var box = (ring) => {
 	};
 };
 var PICK_SOURCE = "bshop-pick";
+var PICK_SOURCE_3D = "bshop-pick-solid";
 var PICK_FILL = "bshop-pick-fill";
 var PICK_LINE = "bshop-pick-line";
 var PICK_3D = "bshop-pick-3d";
 var PICK_COLOR = {
 	light: {
-		fill: "#3d5566",
-		line: "#14232c",
-		solid: "#4f6878"
+		fill: "#ffd400",
+		line: "#141414",
+		solid: "#ffd400"
 	},
 	dark: {
-		fill: "#b9cad6",
-		line: "#eef4f8",
-		solid: "#9db2c1"
+		fill: "#ffd400",
+		line: "#fff6c2",
+		solid: "#ffd400"
 	}
 };
 var SHEET_GAP_PX = 40;
+var PICK_GROW_M = .6;
 function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 	let malls = [], mallShops = /* @__PURE__ */ new Map();
 	let picked = false;
 	const pickLayers = () => {
 		const colors = PICK_COLOR[dark() ? "dark" : "light"];
-		if (!map.getSource(PICK_SOURCE)) map.addSource(PICK_SOURCE, {
+		for (const id of [PICK_SOURCE, PICK_SOURCE_3D]) if (!map.getSource(id)) map.addSource(id, {
 			type: "geojson",
 			data: {
 				type: "FeatureCollection",
@@ -82,7 +84,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 			map.addLayer({
 				id: PICK_3D,
 				type: "fill-extrusion",
-				source: PICK_SOURCE,
+				source: PICK_SOURCE_3D,
 				paint: {
 					"fill-extrusion-color": colors.solid,
 					"fill-extrusion-opacity": .9,
@@ -143,7 +145,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 	const unpick = () => {
 		if (!picked) return;
 		picked = false;
-		map.getSource(PICK_SOURCE)?.setData({
+		for (const id of [PICK_SOURCE, PICK_SOURCE_3D]) map.getSource(id)?.setData({
 			type: "FeatureCollection",
 			features: []
 		});
@@ -168,10 +170,18 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 		].filter((key) => props[key] != null).map((key) => [key, Number(props[key])]));
 		map.getSource(PICK_SOURCE)?.setData({
 			type: "Feature",
-			properties: heights,
+			properties: {},
 			geometry: {
 				type: "Polygon",
 				coordinates: [ring.map(([lng, lat]) => [lng, lat])]
+			}
+		});
+		map.getSource(PICK_SOURCE_3D)?.setData({
+			type: "Feature",
+			properties: heights,
+			geometry: {
+				type: "Polygon",
+				coordinates: [grownRing(ring, PICK_GROW_M)]
 			}
 		});
 		syncPick();
@@ -326,7 +336,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 		const list = shops().filter((shop) => shop.at[0] >= edge.west && shop.at[0] <= edge.east && shop.at[1] >= edge.south && shop.at[1] <= edge.north && insideRing(shop.at, ring));
 		if (!list.length) return false;
 		const floors = Number(props.floors), name = typeof props.name === "string" ? props.name.trim() : "";
-		const shopsSorted = sortShops(list);
+		const shopsSorted = sortShops(list, floors > 0 ? floors : 0);
 		open({
 			title: name,
 			sub: floors > 0 ? tr("가게 {n}곳 · 지상 {floors}층", {

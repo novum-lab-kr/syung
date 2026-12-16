@@ -54,17 +54,30 @@ var GROUND_FLOORS = [
 	"01"
 ];
 var isGroundFloor = (floor) => GROUND_FLOORS.includes(typeof floor === "string" ? floor.trim() : "");
-function sortShops(shops) {
+function sortShops(shops, buildingFloors = 0) {
 	const found = /* @__PURE__ */ new Map();
 	for (const shop of shops) {
 		const key = `${shop.name}|${shop.branch}`;
-		if (!found.has(key)) found.set(key, {
-			name: shop.name,
-			branch: shop.branch,
-			icon: shop.icon
-		});
+		let entry = found.get(key);
+		if (!entry) {
+			entry = {
+				shop: {
+					name: shop.name,
+					branch: shop.branch,
+					icon: shop.icon,
+					floors: []
+				},
+				levels: /* @__PURE__ */ new Map()
+			};
+			found.set(key, entry);
+		}
+		const floor = readFloor(shop.floor);
+		if (floor.kind === "under" || floor.kind === "ground" || floor.kind === "upper" && buildingFloors > 0 && floor.level <= buildingFloors) entry.levels.set(floor.label, floor.level);
 	}
-	return [...found.values()].sort((one, two) => one.name.localeCompare(two.name, "ko") || one.branch.localeCompare(two.branch, "ko"));
+	return [...found.values()].map(({ shop, levels }) => ({
+		...shop,
+		floors: [...levels].sort((one, two) => one[1] - two[1]).map(([label]) => label)
+	})).sort((one, two) => one.name.localeCompare(two.name, "ko") || one.branch.localeCompare(two.branch, "ko"));
 }
 var M_PER_DEG = 111320;
 var LNG_M_PER_DEG = M_PER_DEG * Math.cos(37.5 * Math.PI / 180);
@@ -173,4 +186,55 @@ function insideRing(point, ring) {
 	}
 	return inside;
 }
-export { GROUND_FLOORS, OSM_FIRST_CLASSES, OSM_REDUCED_CLASSES, OSM_SERVICE_SUBCLASSES, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, shopCellM, sortShops };
+var MITER_MAX = 3;
+function grownRing(ring, meters) {
+	const closed = ring.length > 1 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1];
+	const points = (closed ? ring.slice(0, -1) : ring).map(([lng, lat]) => [lng, lat]).filter((point, index, all) => {
+		const next = all[(index + 1) % all.length];
+		return all.length === 1 || point[0] !== next[0] || point[1] !== next[1];
+	});
+	const count = points.length;
+	if (count < 3) return ring.map(([lng, lat]) => [lng, lat]);
+	const lngM = M_PER_DEG * Math.cos(points[0][1] * Math.PI / 180);
+	const local = points.map(([lng, lat]) => [lng * lngM, lat * M_PER_DEG]);
+	let area = 0;
+	for (let index = 0; index < count; index++) {
+		const [ax, ay] = local[index], [bx, by] = local[(index + 1) % count];
+		area += ax * by - bx * ay;
+	}
+	const side = area > 0 ? 1 : -1;
+	const normal = (from, to) => {
+		const dx = to[0] - from[0], dy = to[1] - from[1], length = Math.hypot(dx, dy) || 1;
+		return [side * dy / length, -side * dx / length];
+	};
+	const grown = local.map((point, index) => {
+		const before = normal(local[(index - 1 + count) % count], point), after = normal(point, local[(index + 1) % count]);
+		const sumX = before[0] + after[0], sumY = before[1] + after[1], sumLength = Math.hypot(sumX, sumY);
+		if (sumLength < 1e-9) return [point[0] + before[0] * meters, point[1] + before[1] * meters];
+		const cos = (sumX * before[0] + sumY * before[1]) / sumLength, reach = Math.min(meters / Math.max(cos, 1e-9), meters * MITER_MAX);
+		return [point[0] + sumX / sumLength * reach, point[1] + sumY / sumLength * reach];
+	});
+	if (selfTouches(grown)) return ring.map(([lng, lat]) => [lng, lat]);
+	const lngLat = grown.map(([x, y]) => [x / lngM, y / M_PER_DEG]);
+	return closed ? [...lngLat, lngLat[0]] : lngLat;
+}
+var TOUCH_M = 1e-6;
+function selfTouches(points) {
+	const count = points.length;
+	const turn = (from, to, at) => {
+		const value = (to[0] - from[0]) * (at[1] - from[1]) - (to[1] - from[1]) * (at[0] - from[0]);
+		return Math.abs(value) < TOUCH_M ? 0 : Math.sign(value);
+	};
+	const within = (from, to, at) => Math.min(from[0], to[0]) - TOUCH_M <= at[0] && at[0] <= Math.max(from[0], to[0]) + TOUCH_M && Math.min(from[1], to[1]) - TOUCH_M <= at[1] && at[1] <= Math.max(from[1], to[1]) + TOUCH_M;
+	const meet = (start1, end1, start2, end2) => {
+		const turn1 = turn(start1, end1, start2), turn2 = turn(start1, end1, end2), turn3 = turn(start2, end2, start1), turn4 = turn(start2, end2, end1);
+		if (turn1 * turn2 < 0 && turn3 * turn4 < 0) return true;
+		return turn1 === 0 && within(start1, end1, start2) || turn2 === 0 && within(start1, end1, end2) || turn3 === 0 && within(start2, end2, start1) || turn4 === 0 && within(start2, end2, end1);
+	};
+	for (let first = 0; first < count; first++) for (let second = first + 2; second < count; second++) {
+		if (first === 0 && second === count - 1) continue;
+		if (meet(points[first], points[(first + 1) % count], points[second], points[(second + 1) % count])) return true;
+	}
+	return false;
+}
+export { GROUND_FLOORS, OSM_FIRST_CLASSES, OSM_REDUCED_CLASSES, OSM_SERVICE_SUBCLASSES, grownRing, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, shopCellM, sortShops };

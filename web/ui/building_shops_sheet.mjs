@@ -103,9 +103,15 @@ function BuildingShops({ view }) {
 				style: `--k:${ICON_COLOR[shop.icon] ?? ICON_COLOR.other}`,
 				children: [/* @__PURE__ */ a("span", {
 					class: "bshop-text",
-					children: [/* @__PURE__ */ a("b", {
-						class: "bshop-name",
-						children: shop.name
+					children: [/* @__PURE__ */ a("span", {
+						class: "bshop-main",
+						children: [/* @__PURE__ */ a("b", {
+							class: "bshop-name",
+							children: shop.name
+						}), shop.floors.length ? /* @__PURE__ */ a("span", {
+							class: "bshop-floor",
+							children: shop.floors.join(" · ")
+						}) : null]
 					}), shop.branch ? /* @__PURE__ */ a("span", {
 						class: "bshop-branch",
 						children: shop.branch
