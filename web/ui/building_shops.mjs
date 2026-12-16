@@ -1,7 +1,7 @@
 import { tr } from "../i18n/index.mjs";
 import { buildingHeightExpr } from "../map/building_props.mjs";
 import "../map/buildings.mjs";
-import { groupByFloor, hiddenShopKeys, insideRing, readFloor } from "../map/shop_floors.mjs";
+import { hiddenShopKeys, insideRing, readFloor, sortShops } from "../map/shop_floors.mjs";
 import { SHOP_LAYER, SHOP_SOURCE, hideShops, shopIcon, shopKey, shopName, shopRank } from "../map/shops.mjs";
 // web/ui/building_shops.mts
 var MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
@@ -205,8 +205,10 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 			const at = feature.geometry.coordinates, key = `${name}|${at[0].toFixed(6)},${at[1].toFixed(6)}`;
 			if (seen.has(key)) continue;
 			seen.add(key);
+			const branch = typeof feature.properties.branch === "string" ? feature.properties.branch.trim() : "";
 			found.push({
-				name,
+				name: String(feature.properties.name).trim(),
+				branch,
 				icon: shopIcon(feature.properties),
 				floor: feature.properties.floor,
 				at,
@@ -260,6 +262,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 		const inMall = new Set([...next.values()].flat());
 		hideShops(map, hiddenShopKeys(all.map((shop) => ({
 			...shop,
+			name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name,
 			ring: where.get(shop) ?? -1,
 			mall: inMall.has(shop)
 		}))));
@@ -282,10 +285,12 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 	const openMall = (name) => {
 		const list = mallShops.get(name);
 		if (!list?.length) return false;
+		const shopsSorted = sortShops(list);
 		open({
 			title: name,
-			sub: tr("지하상가 · 가게 {n}곳", { n: list.length }),
-			groups: groupByFloor(list)
+			sub: tr("지하상가 · 가게 {n}곳", { n: shopsSorted.length }),
+			floors: 0,
+			shops: shopsSorted
 		}, unpick);
 		unpick();
 		return true;
@@ -294,14 +299,16 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark }) {
 		const edge = box(ring);
 		const list = shops().filter((shop) => shop.at[0] >= edge.west && shop.at[0] <= edge.east && shop.at[1] >= edge.south && shop.at[1] <= edge.north && insideRing(shop.at, ring));
 		if (!list.length) return false;
-		const floors = Number(props.floors);
+		const floors = Number(props.floors), name = typeof props.name === "string" ? props.name.trim() : "";
+		const shopsSorted = sortShops(list);
 		open({
-			title: typeof props.name === "string" && props.name.trim() ? props.name.trim() : tr("이 건물"),
+			title: name,
 			sub: floors > 0 ? tr("가게 {n}곳 · 지상 {floors}층", {
-				n: list.length,
+				n: shopsSorted.length,
 				floors
-			}) : tr("가게 {n}곳", { n: list.length }),
-			groups: groupByFloor(list)
+			}) : tr("가게 {n}곳", { n: shopsSorted.length }),
+			floors: floors > 0 ? floors : 0,
+			shops: shopsSorted
 		}, unpick);
 		pick(ring, props);
 		return true;

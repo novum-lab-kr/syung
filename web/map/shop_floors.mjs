@@ -54,33 +54,17 @@ var GROUND_FLOORS = [
 	"01"
 ];
 var isGroundFloor = (floor) => GROUND_FLOORS.includes(typeof floor === "string" ? floor.trim() : "");
-function groupByFloor(shops) {
-	const groups = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set();
+function sortShops(shops) {
+	const found = /* @__PURE__ */ new Map();
 	for (const shop of shops) {
-		const floor = readFloor(shop.floor), key = floor.kind === "unknown" ? "unknown" : floor.label;
-		const seenKey = `${key}|${shop.name}`;
-		if (seen.has(seenKey)) continue;
-		seen.add(seenKey);
-		let group = groups.get(key);
-		if (!group) {
-			group = {
-				label: floor.kind === "unknown" ? tr("층 모름") : floor.label,
-				kind: floor.kind,
-				level: floor.kind === "unknown" ? Infinity : floor.level,
-				shops: []
-			};
-			groups.set(key, group);
-		}
-		group.shops.push({
+		const key = `${shop.name}|${shop.branch}`;
+		if (!found.has(key)) found.set(key, {
 			name: shop.name,
+			branch: shop.branch,
 			icon: shop.icon
 		});
 	}
-	return [...groups.values()].sort((one, two) => one.level - two.level).map(({ label, kind, shops: list }) => ({
-		label,
-		kind,
-		shops: list.sort((one, two) => one.name.localeCompare(two.name, "ko"))
-	}));
+	return [...found.values()].sort((one, two) => one.name.localeCompare(two.name, "ko") || one.branch.localeCompare(two.branch, "ko"));
 }
 function hiddenShopKeys(shops) {
 	const hidden = /* @__PURE__ */ new Set(), shown = /* @__PURE__ */ new Set(), best = /* @__PURE__ */ new Map();
@@ -111,4 +95,4 @@ function insideRing(point, ring) {
 	}
 	return inside;
 }
-export { GROUND_FLOORS, groupByFloor, hiddenShopKeys, insideRing, isGroundFloor, readFloor };
+export { GROUND_FLOORS, hiddenShopKeys, insideRing, isGroundFloor, readFloor, sortShops };
