@@ -33,13 +33,18 @@
   제과점영업 · 골프연습장업(2026-12-15 맞추기율: 상가정보 그 업종 중 영업 인허가와 맞음 — 약국 89% · 의원 88% · 노래 80% · 당구 78% ·
   안경 74% · 미용 68% · 병원 63% · 체육도장 63% · 체력단련 57% · 제과 39% · 세탁 38% · 골프 30% · 숙박 27%(펜션은 숙박업이 아니라 낮다)
   — 맞은 가게 업종이 맞는 비율은 대개 80% 넘음). 관광숙박업은 넣지 않는다(상가정보에 호스텔 업종이 없어 새 가게 업종이 32% 만 맞음).
-  상가정보는 분기 판이라 그 뒤 연 · 닫은 가게가 빠져 있다. 기준일(--since · 기본 zip 이름 날짜 다음 날) 뒤 변화만 반영한다.
+  상가정보는 분기 판이라 그 뒤 연 · 닫은 가게가 빠져 있다. 기준일(--since · 기본 zip 이름 날짜 다음 날) 뒤 변화를 반영하고,
+  기준일 전에 이미 닫았는데 상가정보에 남은 가게도 근거가 다 맞을 때 뺀다.
   같은 가게 = 도로명주소 기본부(norm_address)가 같고 이름(norm_name — 상호+지점 또는 상호)이 같거나 한쪽이 다른 쪽을 품을 때.
-  빼기: 영업 중 인허가와는 안 맞고 이름이 정확히 같은 기준일 뒤 폐업 인허가가 있을 때만(품기만 하면 빼지 않는다 — 같은 주소 폐업 식당 「부자」가
+  빼기(기준일 뒤 폐업): 영업 중 인허가와는 안 맞고 이름이 정확히 같은 기준일 뒤 폐업 인허가가 있을 때만(품기만 하면 빼지 않는다 — 같은 주소 폐업 식당 「부자」가
   「부자공인중개사사무소」를 빼지 않게). 더하기: 기준일 뒤 인허가 · 영업 중 · 맞는 상가정보가 없음 · 좌표 있음 · 고른 시도 안.
+  빼기(기준일 전 폐업 · closed_before · 2026-12-17): 폐업 인허가가 있다고 다 문 닫은 것이 아니라(편의점은 휴게음식점 신고만 닫고 영업한다 · 옆 번지로
+  옮긴 가게) 다섯 근거가 모두 맞을 때만 — ① 같은 주소 · 정확히 같은 이름 인허가가 모두 「폐업」 + 날짜 ② 그 소분류가 대개 그 인허가로 영업한다(짓는 때마다
+  잰다 · trusted_trades — 편의점 · 소매 · 골프 연습장 · 세탁소 · 숙박은 안 든다) ③ 같은 지번에도 이름 맞는 영업 인허가가 없다
+  ④ 상가정보에 폐업보다 앞 달에 올랐다 ⑤ 닫힌 자리 60 m 안에도 이름 맞는 영업 인허가가 없다. 하나라도 엇갈리거나 모르면 남긴다.
   새 가게 소분류는 그 업태(파일 이름 : 업태구분명 [/ 첫 진료과목])가 영업 중 인허가와 맞은 상가정보에서 가장 많은 소분류(짓는 때마다 센다 —
   식당 「기타」는 카페로 가는 등 거칠다), 층은 비운다.
-  인허가 새 가게는 지번코드가 없어 원래 좌표 그대로다. 2026-09 판 + 2026-12-14 인허가(위 15개 파일): 뺌 5,324 · 더함 9,611.
+  인허가 새 가게는 지번코드가 없어 원래 좌표 그대로다. 2026-09 판 + 2026-12-14 인허가(위 15개 파일): 뺌 기준일 뒤 5,436 · 전 11,418 · 더함 9,695.
 - 결과 층 하나 `shop`(Point · 가게 하나), 칸(값이 있을 때만 — 웹 가게 층이 읽는 계약 · server/services/shops.py):
     name    상호명(늘)        branch 지점명
     cat     대분류 코드(늘)   kind   소분류 코드(늘)
@@ -73,7 +78,7 @@ import sys
 import zipfile
 from pathlib import Path
 from collections.abc import Callable, Iterable, Iterator
-from typing import IO, Any
+from typing import IO, Any, NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -96,12 +101,25 @@ LOT_COLUMN = "지번코드"     # 상가정보 지번코드(19자리 — 국토�
 BUILDING_ID_COLUMN = "건물관리번호"   # 25자리 — 앞 19자리가 지번(지역 코드는 개편 전 것일 수 있다)
 LotCodes = dict[str, tuple[str, bool]]   # 법정동코드 10자리 → (법정동명, 지금 있음)
 ADDRESS_COLUMN = "도로명주소"   # 상가정보 · 인허가 둘 다 같은 이름
+LOT_ADDRESS_COLUMN = "지번주소"   # 상가정보 · 인허가 둘 다 같은 이름
+SHOP_ID_COLUMN = "상가업소번호"   # MA + 지역 4자리 + 올린 해 · 달 6자리 + 차례(숫자 또는 글자 A · B … 로 시작) — 공식 설명은 못 찾았고 자료로 쟀다:
+#   영업 중으로 맞은 가게에서 이 달이 인허가 달보다 앞인 것은 1~6%뿐. 2022-08 은 전체를 다시 매긴 달(번호의 절반). 빼지 않는 쪽으로만 쓴다
+SHOP_ID = re.compile(r"MA\d{4}(20\d{2}(?:0[1-9]|1[0-2]))[0-9A-Z]\d+")
 # 인허가(행안부 식품 일반 · 휴게음식점 · file.localdata.go.kr 시도별 CSV · cp949 · 좌표 EPSG:5174)
 LICENSE_COLUMNS = {"state": "영업상태명", "name": "사업장명", "opened": "인허가일자", "closed": "폐업일자",
                    "kind": "업태구분명", "dept": "진료과목내용명", "x": "좌표정보(X)", "y": "좌표정보(Y)"}
 LICENSE_OPEN = "영업/정상"
+LICENSE_CLOSED = "폐업"
+# 기준일 전 폐업을 믿는 업종(trusted_trades) — 상가정보 그 소분류가 영업 인허가와 맞는 비율이 이만큼은 되고(아니면 인허가 없이도 영업한다 —
+# 편의점 41% · 골프 연습장 35% · 슈퍼마켓 5%), 닫힌 인허가의 업종이 그 소분류가 실제로 받는 인허가일 때(맞은 가게 중 이 비율 넘게)
+TRUST_COVER = 0.5
+TRUST_TRADE = 0.05
+# 닫힌 자리에서 이 거리 안에 이름이 맞는 영업 인허가가 있으면 남긴다 — 바로 옆 번지로 옮겨 영업 중인 가게(2026-12-17 이 조건 없이 12,182곳을 뺐을 때 178곳)
+MOVED_M = 60.0
+UNTRUSTED_CAT = "I1"   # 숙박 — 숙박업을 닫고 관광숙박업으로 바꿔 영업 중인 호텔이 있는데 관광숙박업 파일은 싣지 않는다(2026-12-17 호텔티롤)
 LICENSE_SRS = "EPSG:5174"
 NAME_NOISE = re.compile(r"\((?:주|유)\)|주식회사|유한회사|[\s()\[\]{}·.,'\"\-_&/㈜]")
+LOT_ADDRESS = re.compile(r"(.*?(?:동|리|가|로))\s*(산?)\s*(\d+)(?![\d가])(?:-(\d+))?")   # 「을지로2가 199-39」의 2 는 번지가 아니다
 Ring = list[tuple[float, float]]
 Point = tuple[float, float]
 Building = tuple[str, dict[str, Any], str]   # (고유번호 A1, GeoJSON 도형, 지번 PNU — 모르면 "")
@@ -153,6 +171,15 @@ def norm_address(text: str) -> str:
     return " ".join(words)
 
 
+def norm_lot(text: str) -> str:
+    """지번주소 맞추기용 — 시도 두 글자 + 동 · 리 + 첫 번지(층 · 호 · 건물 이름은 뗀다 · 「213-0」 = 「213」). 번지를 못 읽으면 ""."""
+    found = LOT_ADDRESS.match(norm_address(text))
+    if not found:
+        return ""
+    minor = int(found[4] or 0)
+    return f"{found[1].replace(' ', '')} {found[2]}{int(found[3])}" + (f"-{minor}" if minor else "")
+
+
 def same_name(left: str, right: str) -> bool:
     """정규화한 두 이름이 같은 가게인가 — 같거나, 두 글자 넘는 한쪽이 다른 쪽에 들어 있으면(「코블러 연희」 · 「본가마순대국」)."""
     return left == right or (len(left) >= 2 and len(right) >= 2 and (left in right or right in left))
@@ -160,7 +187,7 @@ def same_name(left: str, right: str) -> bool:
 
 class License:
     """인허가 한 줄 — 맞추기에 쓰는 것만."""
-    __slots__ = ("name", "open", "recent_close", "new", "kind", "label", "x", "y", "matched")
+    __slots__ = ("name", "open", "recent_close", "new", "trade", "kind", "label", "x", "y", "matched")
 
     def __init__(self, row: dict[str, str], since: str, group: str = "") -> None:
         def cell(key: str) -> str:
@@ -172,23 +199,126 @@ class License:
         self.new = self.open and cell("opened") >= since
         # 업태 셈 열쇠 = 업종(파일 이름) : 업태 [/ 첫 진료과목] — 다른 업종의 같은 업태 이름(「기타」)이 섞이지 않고, 업태 칸이 없는 업종(약국)도
         # 묶이며, 의원은 진료과목으로 소분류가 갈린다(업태만이면 「의원」 → 내과 30% · 첫 진료과목까지 보면 의원 전체 맞음 63% → 80%)
+        self.trade = group
         dept = cell("dept").split(",")[0].strip()
         self.kind = f"{group}:{cell('kind')}" + (f"/{dept}" if dept else "")
         self.x, self.y = cell("x"), cell("y")
         self.matched = False
 
 
-def load_licenses(paths: list[Path], since: str) -> dict[str, list[License]]:
-    """인허가 CSV 들 → 도로명주소 기본부 → 인허가 목록. 맞추기에 쓸 것만 남긴다(영업 중 전부 · 기준일 뒤 폐업)."""
+class OldClose(NamedTuple):
+    """기준일 뒤 폐업까지 아우른 영업 중이 아닌 인허가 한 줄 — closed 는 「폐업」이고 날짜가 있을 때만, spot 은 좌표(EPSG:5174 · m)가 있을 때만."""
+    name: str
+    closed: str
+    trade: str
+    spot: Point | None
+
+
+class OldCloses:
+    """기준일 전 폐업을 가리는 자료 — 고른 시도만(옛 폐업은 영업 중보다 많아 전국을 들고 있지 않는다)."""
+
+    def __init__(self, regions: tuple[str, ...]) -> None:
+        self.regions = regions
+        self.closes: dict[str, list[OldClose]] = {}                           # 도로명주소 → 영업 중이 아닌 인허가
+        self.open_lots: dict[str, set[str]] = {}                              # 지번 → 영업 중 인허가 이름
+        self.open_spots: dict[tuple[int, int], list[tuple[Point, str]]] = {}  # MOVED_M 칸 → (좌표, 영업 중 인허가 이름)
+        self.trusted: set[tuple[str, str]] = set()                            # (상가정보 소분류, 인허가 업종) — trusted_trades 가 채운다
+
+    def add(self, row: dict[str, str], record: License, address: str) -> None:
+        lot = row.get(LOT_ADDRESS_COLUMN) or ""
+        if (address or norm_address(lot)).split(" ", 1)[0] not in self.regions:
+            return
+        try:
+            spot = (float(record.x), float(record.y))
+        except ValueError:
+            spot = None
+        if record.open:
+            key = norm_lot(lot)
+            if key:
+                self.open_lots.setdefault(key, set()).add(record.name)
+            if spot:
+                self.open_spots.setdefault((int(spot[0] // MOVED_M), int(spot[1] // MOVED_M)), []).append((spot, record.name))
+        elif address:
+            closed = (row.get(LICENSE_COLUMNS["closed"]) or "").strip()[:10]
+            done = (row.get(LICENSE_COLUMNS["state"]) or "").strip() == LICENSE_CLOSED
+            self.closes.setdefault(address, []).append(OldClose(record.name, closed if done else "", record.trade, spot))
+
+    def open_near(self, spot: Point) -> Iterator[str]:
+        """그 자리에서 MOVED_M 안 영업 중 인허가 이름."""
+        column, line = int(spot[0] // MOVED_M), int(spot[1] // MOVED_M)
+        for key in ((column + east, line + north) for east in (-1, 0, 1) for north in (-1, 0, 1)):
+            for other, name in self.open_spots.get(key, ()):
+                if math.dist(spot, other) <= MOVED_M:
+                    yield name
+
+
+def load_licenses(paths: list[Path], since: str, old: OldCloses | None = None) -> dict[str, list[License]]:
+    """인허가 CSV 들 → 도로명주소 기본부 → 인허가 목록. 맞추기에 쓸 것만 남긴다(영업 중 전부 · 기준일 뒤 폐업). 기준일 전 폐업은 old 에 담는다."""
     by_address: dict[str, list[License]] = {}
     for path in paths:
         with path.open(encoding="cp949", errors="replace", newline="") as file:
             for row in csv.DictReader(file):
                 record = License(row, since, path.stem)
                 address = norm_address(row.get(ADDRESS_COLUMN) or "")
-                if address and record.name and (record.open or record.recent_close):
+                if not record.name:
+                    continue
+                if old is not None:
+                    old.add(row, record, address)
+                if address and (record.open or record.recent_close):
                     by_address.setdefault(address, []).append(record)
     return by_address
+
+
+def names_of(row: dict[str, str]) -> list[str]:
+    """상가정보 한 줄의 맞추기용 이름 — 상호+지점 먼저, 다음 상호만(빈 것 · 같은 것은 뺀다)."""
+    base = norm_name(row.get(COLUMNS["name"]) or "")
+    full = norm_name((row.get(COLUMNS["name"]) or "") + (row.get(COLUMNS["branch"]) or ""))
+    return [name for name in dict.fromkeys((full, base)) if name]
+
+
+def trusted_trades(path: Path, members: list[str], licenses: dict[str, list[License]]) -> set[tuple[str, str]]:
+    """폐업 인허가를 문 닫음의 근거로 믿을 (상가정보 소분류, 인허가 업종) — 짓는 때마다 상가정보 전체로 잰다(TRUST_COVER · TRUST_TRADE)."""
+    shops: dict[str, int] = {}
+    opened: dict[str, int] = {}
+    trades: dict[tuple[str, str], int] = {}
+    with zipfile.ZipFile(path) as archive:
+        for member in members:
+            with archive.open(member) as raw:
+                for row in csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")):
+                    kind = (row.get(COLUMNS["kind"]) or "").strip()
+                    shops[kind] = shops.get(kind, 0) + 1
+                    found = [record for record in licenses.get(norm_address(row.get(ADDRESS_COLUMN) or ""), ()) if record.open]
+                    names = names_of(row)
+                    exact = next((record for record in found if record.name in names), None)
+                    if exact is not None:
+                        trades[kind, exact.trade] = trades.get((kind, exact.trade), 0) + 1
+                    if exact is not None or any(same_name(name, record.name) for record in found for name in names):
+                        opened[kind] = opened.get(kind, 0) + 1
+    return {(kind, trade) for (kind, trade), count in trades.items()
+            if kind[:2] != UNTRUSTED_CAT and opened[kind] >= shops[kind] * TRUST_COVER and count >= opened[kind] * TRUST_TRADE}
+
+
+def closed_before(row: dict[str, str], old: OldCloses) -> bool:
+    """기준일 전에 닫은 가게인가 — license_verdict 가 영업 중 인허가를 하나도 못 맞춘 줄에만 묻는다. 아래가 모두 맞을 때만 참(하나라도 엇갈리면 남긴다):
+      1) 같은 주소 · 정확히 같은 이름 인허가가 모두 「폐업」이고 폐업일이 있다(휴업 · 전출 · 말소가 섞이면 모른다)
+      2) 그중 믿는 업종(trusted_trades)이 있다  3) 같은 지번에 이름이 맞는(품기 포함) 영업 인허가가 없다(도로명이 다르게 적힌 것)
+      4) 상가정보에 오른 달(상가업소번호)이 마지막 폐업보다 앞 달이다 — 닫은 뒤에 오른 가게는 인허가 없이 계속하는 가게일 수 있다
+      5) 닫힌 자리 MOVED_M 안에도 이름이 맞는 영업 인허가가 없다(바로 옆 번지로 옮겨 영업 중) — 닫힌 자리 좌표를 모르면 남긴다."""
+    names = names_of(row)
+    found = [close for close in old.closes.get(norm_address(row.get(ADDRESS_COLUMN) or ""), ()) if close.name in names]
+    kind = (row.get(COLUMNS["kind"]) or "").strip()
+    if not found or not all(close.closed for close in found) or not any((kind, close.trade) in old.trusted for close in found):
+        return False
+    listed = SHOP_ID.fullmatch((row.get(SHOP_ID_COLUMN) or "").strip())
+    if listed is None or listed[1] >= max(close.closed for close in found)[:7].replace("-", ""):
+        return False
+    spots = {close.spot for close in found if close.spot}
+    if not spots:
+        return False
+    still = set(old.open_lots.get(norm_lot(row.get(LOT_ADDRESS_COLUMN) or ""), ()))
+    for spot in spots:
+        still.update(old.open_near(spot))
+    return not any(same_name(name, other) for other in still for name in names)
 
 
 def license_verdict(row: dict[str, str], licenses: dict[str, list[License]]) -> tuple[bool, str]:
@@ -198,13 +328,12 @@ def license_verdict(row: dict[str, str], licenses: dict[str, list[License]]) -> 
          (같은 주소 「미가본점」 · 새 「미가」가 있어도 「미가/본점」 줄은 「미가본점」만 먹는다)
       3) 정확히 같은 영업은 없고 정확히 같은 기준일 뒤 폐업이 있으면 뺀다 — 품기만 하는 영업 인허가(새 「미가약국」)는 새 가게로 남긴다
       4) 그 밖에 한쪽이 다른 쪽을 품는(same_name) 인허가를 맞춘다 — 영업 중이 있으면 그 업태, 빼지는 않는다
-         (같은 주소 폐업 식당 「부자」가 「부자공인중개사사무소」를 빼지 않게)."""
+         (같은 주소 폐업 식당 「부자」가 「부자공인중개사사무소」를 빼지 않게).
+    기준일 전 폐업은 여기서 보지 않는다 — 맞은 영업 인허가가 없는 줄만 closed_before 가 따로 가린다."""
     found = licenses.get(norm_address(row.get(ADDRESS_COLUMN) or ""))
     if not found:
         return False, ""
-    base = norm_name(row.get(COLUMNS["name"]) or "")
-    full = norm_name((row.get(COLUMNS["name"]) or "") + (row.get(COLUMNS["branch"]) or ""))
-    names = [name for name in dict.fromkeys((full, base)) if name]
+    names = names_of(row)
     for name in names:
         exact = [record for record in found if record.open and record.name == name]
         if exact:
@@ -267,10 +396,10 @@ def licence_shops(records: list[License], points: list[list[float] | None], kind
 
 def feed(path: Path, member: str, sink: IO[str], seen: set[tuple[object, ...]],
          licenses: dict[str, list[License]] | None = None, kinds: dict[str, dict[str, int]] | None = None,
-         codes: LotCodes | None = None) -> tuple[int, int, int, int]:
-    """zip 안 CSV 하나 → sink(GeoJSON 줄). (쓴 가게, 겹쳐 건너뜀, 좌표 · 칸이 없어 뺌, 인허가로 폐업이라 뺌).
-    licenses 가 있으면 같은 주소 · 이름 인허가가 모두 기준일 뒤 폐업인 가게를 빼고, 영업 중으로 맞은 쌍의 업태 → 소분류 수를 kinds 에 센다."""
-    written = skipped = dropped = closed = 0
+         codes: LotCodes | None = None, old: OldCloses | None = None) -> tuple[int, int, int, int, int]:
+    """zip 안 CSV 하나 → sink(GeoJSON 줄). (쓴 가게, 겹쳐 건너뜀, 좌표 · 칸이 없어 뺌, 기준일 뒤 폐업이라 뺌, 기준일 전 폐업이라 뺌).
+    licenses 가 있으면 같은 주소 · 이름 인허가가 폐업한 가게를 빼고(기준일 전 폐업은 old 가 있을 때 closed_before 로), 영업 중으로 맞은 쌍의 업태 → 소분류 수를 kinds 에 센다."""
+    written = skipped = dropped = closed = closed_old = 0
     with zipfile.ZipFile(path) as archive, archive.open(member) as raw:
         for row in csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")):
             shop = shop_of(row)
@@ -282,6 +411,9 @@ def feed(path: Path, member: str, sink: IO[str], seen: set[tuple[object, ...]],
                 gone, licence_kind = license_verdict(row, licenses)
                 if gone:
                     closed += 1
+                    continue
+                if old is not None and not licence_kind and closed_before(row, old):
+                    closed_old += 1
                     continue
             else:
                 licence_kind = ""
@@ -301,7 +433,7 @@ def feed(path: Path, member: str, sink: IO[str], seen: set[tuple[object, ...]],
                 feature["lot"] = lot   # 타일 칸이 아니다 — 지번 건물 붙이기에만 쓰고 place 가 뺀다
             sink.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
             written += 1
-    return written, skipped, dropped, closed
+    return written, skipped, dropped, closed, closed_old
 
 
 def load_lot_codes(path: Path) -> LotCodes:
@@ -544,10 +676,10 @@ def main() -> None:
     parser.add_argument("--buildings", nargs="+", type=Path, default=[],
                         help="가게를 지번 건물로 붙일 국토부 건물 시도 zip(AL_D010_<시도>_<기준일>.zip — 없으면 모든 가게가 원래 좌표 그대로)")
     parser.add_argument("--licenses", nargs="+", type=Path, default=[],
-                        help="행안부 LOCALDATA 업종별 인허가 전국 CSV(일반 · 휴게음식점 · 미용 · 약국 … file.localdata.go.kr — 기준일 뒤 폐업 빼기 · 새 가게 더하기)")
+                        help="행안부 LOCALDATA 업종별 인허가 전국 CSV(일반 · 휴게음식점 · 미용 · 약국 … file.localdata.go.kr — 폐업 빼기 · 기준일 뒤 새 가게 더하기)")
     parser.add_argument("--lot-codes", type=Path, default=None,
                         help="공식 법정동코드 표(국토교통부_법정동코드 CSV · data.go.kr 15123287) — 건물관리번호의 옛 법정동 코드를 지번코드와 맞춘다. 없으면 19자리가 글자 그대로 같아야 같은 땅")
-    parser.add_argument("--since", default="", help="상가정보 기준일 다음 날(YYYY-MM-DD) — 이 날부터의 폐업 · 인허가만 반영. 없으면 zip 이름의 8자리 날짜 다음 날")
+    parser.add_argument("--since", default="", help="상가정보 기준일 다음 날(YYYY-MM-DD) — 이 날부터의 폐업은 그대로, 그 전 폐업은 closed_before 조건이 다 맞을 때만 뺀다 · 새 가게는 이 날부터. 없으면 zip 이름의 8자리 날짜 다음 날")
     args = parser.parse_args()
     missing = [str(path) for path in [args.zip, *args.buildings, *args.licenses, *([args.lot_codes] if args.lot_codes else [])] if not path.is_file()]
     if missing:
@@ -557,11 +689,14 @@ def main() -> None:
     tippecanoe, tile_join = tool("TIPPECANOE", "tippecanoe"), tool("TILE_JOIN", "tile-join")
     buildings = building_shapes(tool("OGR2OGR", "ogr2ogr", GDAL_FALLBACK), args.buildings) if args.buildings else None
     licenses: dict[str, list[License]] | None = None
+    old: OldCloses | None = None
     gdaltransform = ""
     if args.licenses:
         since = since_arg(args.since) if args.since else since_of(args.zip)
         gdaltransform = tool("GDALTRANSFORM", "gdaltransform", str(Path(GDAL_FALLBACK).with_name("gdaltransform")))
-        licenses = load_licenses(args.licenses, since)
+        old = OldCloses(regions)
+        licenses = load_licenses(args.licenses, since, old)
+        old.trusted = trusted_trades(args.zip, members, licenses)
         print(f"인허가 {sum(len(records) for records in licenses.values()):,}건(영업 중 · {since} 뒤 폐업)", file=sys.stderr, flush=True)
     codes = load_lot_codes(args.lot_codes) if args.lot_codes else {}
     out: Path = args.out
@@ -575,9 +710,9 @@ def main() -> None:
         kinds: dict[str, dict[str, int]] = {}
         with raw.open("w", encoding="utf-8") as sink:
             for member in members:
-                count, skipped, dropped, closed = feed(args.zip, member, sink, seen, licenses, kinds, codes)
+                count, skipped, dropped, closed, closed_old = feed(args.zip, member, sink, seen, licenses, kinds, codes, old)
                 total += count
-                print(f"{Path(member).stem}: 가게 {count:,} · 겹쳐 건너뜀 {skipped:,} · 좌표 · 칸 없어 뺌 {dropped:,} · 인허가 폐업이라 뺌 {closed:,}", file=sys.stderr, flush=True)
+                print(f"{Path(member).stem}: 가게 {count:,} · 겹쳐 건너뜀 {skipped:,} · 좌표 · 칸 없어 뺌 {dropped:,} · 인허가 폐업이라 뺌: 기준일 뒤 {closed:,} · 전 {closed_old:,}", file=sys.stderr, flush=True)
             # 1-1) 기준일 뒤 새로 연 가게(인허가) — 지번코드가 없어 아래 붙이기에서 원래 좌표 그대로
             if licenses is not None:
                 fresh = new_licenses(licenses, regions)
