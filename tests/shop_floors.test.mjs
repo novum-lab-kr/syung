@@ -1,7 +1,6 @@
 // 가게 층 거르기(시안 A — 2026-12-16): 층 칸 읽기 · 시트 목록 차례 · 점-면 셈 · 지도 이름표 필터(1층만 · 숨긴 가게 빼기)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { featureFilter } from '@maplibre/maplibre-gl-style-spec';
 import { readFloor, isGroundFloor, sortShops, insideRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
 import { hideShops, shopKey, shopLatinFeatures, SHOP_LAYER, OSM_SHOP_LAYER, osmShopFilter, showOsmShops } from '../web/map/shops.mts';
 
@@ -121,8 +120,21 @@ test('바탕 지도(OSM) 가게 층 필터: 가게만 고른 번호로 거르고
   showOsmShops(map, [5, 3]);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], OSM_SHOP_LAYER);
-  // 실제 MapLibre 필터로 재 본다: 고른 가게(5) 보임 · 안 고른 가게(7 · 미용실 8) 숨김 · 경찰 · 도서관(안 고름)은 보임
-  const shown = (filter, id, cls) => featureFilter(filter, 'layers[0].filter').filter({ zoom: 16 }, { id, type: 1, properties: { name: '이름', class: cls }, geometry: [] });
+  // 필터 식을 풀어 본다(CI 는 npm 패키지 없이 시험을 돌린다 — 이 필터에 쓰는 연산만): 고른 가게(5) 보임 · 안 고른 가게(7 · 미용실 8) 숨김 · 경찰 · 도서관(안 고름)은 보임
+  const solve = (expr, feature) => {
+    if (!Array.isArray(expr)) return expr;
+    const [op, ...args] = expr;
+    if (op === 'all') return args.every(arg => solve(arg, feature));
+    if (op === 'any') return args.some(arg => solve(arg, feature));
+    if (op === '!') return !solve(args[0], feature);
+    if (op === 'has') return args[0] in feature.properties;
+    if (op === 'get') return feature.properties[args[0]];
+    if (op === 'id') return feature.id;
+    if (op === 'literal') return args[0];
+    if (op === 'in') return solve(args[1], feature).includes(solve(args[0], feature));
+    throw new Error(`시험이 모르는 연산: ${op}`);
+  };
+  const shown = (filter, id, cls) => solve(filter, { id, properties: { name: '이름', class: cls } });
   const filter = calls[0][1];
   assert.equal(shown(filter, 5, 'restaurant'), true);
   assert.equal(shown(filter, 7, 'cafe'), false);
