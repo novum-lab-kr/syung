@@ -3,6 +3,7 @@
 //  빈 칸은 지도 이름표에서 1층으로 본다(map/shops.mts — 빈 칸 46 %). 가게 목록 시트는 이름 차례 그대로 줄에 확인된 층만 적는다(sortShops).
 // 고르기 · 셈만 둔다(Node 시험이 읽는다) — 그리기는 ui/building_shops_sheet.tsx
 import { tr } from '../i18n/index.mts';
+import { APT_MIN_FLOORS } from './building_use.mts';
 
 export type FloorKind = 'under' | 'ground' | 'upper' | 'unknown';
 export interface Floor { kind:FloorKind; level:number; label:string }   // level: 차례(B2 = -2 · 1층 = 1 · 2층 = 2) · label: 화면 글(「B1」 · 「지하」 · 「2층」 — 지금 화면 언어)
@@ -54,6 +55,49 @@ export function sortShops(shops:Iterable<ShopInput>, buildingFloors:number = 0):
   }
   return [...found.values()].map(({ shop, levels }) => ({ ...shop, floors: [...levels].sort((one, two) => one[1] - two[1]).map(([label]) => label) }))
     .sort((one, two) => one.name.localeCompare(two.name, 'ko') || one.branch.localeCompare(two.branch, 'ko'));
+}
+
+// 가게 시트 머리 띠 두 줄(2026-12-17 사용자 확정 「추천으로 진행」 — 8차 화면 + 9차 C 섞기):
+//  첫 줄 = 건물 이름 → 이름이 없으면(빈 칸 · 「1」 「00」처럼 숫자만) 공통 말(buildingWord) · 둘째 줄 「가게 N곳 · 지상 N층」(층수 모르면 「가게 N곳」).
+//  공통 말도 못 채우면 첫 줄 「가게 N곳」 · 둘째 줄 「지상 N층」(층수도 모르면 둘째 줄 없음). N곳은 목록 줄 수(상호 · 지점이 같으면 한 번 — sortShops)
+export interface KindShop { name:string; branch:string; icon:string; cat?:unknown }
+export function headLines(name:unknown, use:unknown, floors:number, shops:readonly KindShop[]):{ title:string; sub:string } {
+  const unique = uniqueShops(shops), count = tr('가게 {n}곳', { n: unique.length });
+  const realName = typeof name === 'string' && !/^[\d\s]*$/.test(name) ? name.trim() : '';
+  const title = realName || buildingWord(use, floors, unique);
+  if (title) return { title, sub: floors > 0 ? tr('가게 {n}곳 · 지상 {floors}층', { n: unique.length, floors }) : count };
+  return { title: count, sub: floors > 0 ? tr('지상 {floors}층', { floors }) : '' };
+}
+const uniqueShops = (shops:readonly KindShop[]):KindShop[] => [...new Map(shops.map(shop => [`${shop.name}|${shop.branch}`, shop])).values()];
+
+// 이름 없는 건물의 공통 말(9차 C 섞기): 상가류 용도(근린생활 03 · 04 · 판매 07)나 용도 칸이 없으면 가게 종류 —
+//  2곳 이상이 같은 종류이고 그게 절반 이상이면 「병원 건물」처럼 그 종류, 아니면 용도 말(「상가 건물」 · 용도 칸도 없으면 없음).
+//  나머지 용도(업무 · 공장 · 주택 …)는 용도 말. 못 채우면 null
+// 운영 타일 2026-12-17 셈(강남 · 성수 · 광화문 z16.6 · 가게 있는 이름 없는 건물 476채): 채움 446(94%) — 못 채운 것은 대부분 용도 칸 없음
+export function buildingWord(use:unknown, floors:number, shops:readonly KindShop[]):string | null {
+  const prefix = typeof use === 'string' && use.length >= 2 ? use.slice(0, 2) : null;
+  if (prefix === null || SHOP_USES.includes(prefix)) return sureKindWord(shops) ?? useWord(prefix, floors);
+  return useWord(prefix, floors);
+}
+const SHOP_USES = ['03', '04', '07'];
+// 용도 말: 주용도 코드 앞 두 자리(map/building_use.mts BY_PREFIX — 건축법 시행령 별표1 차례) · 공동주택(02)은 층수로 아파트 · 빌라(같은 파일 APT_MIN_FLOORS)
+function useWord(prefix:string | null, floors:number):string | null {
+  if (prefix === '02') return floors >= APT_MIN_FLOORS ? tr('아파트') : tr('빌라');
+  const words:Record<string, string> = { '01': tr('주택'), '03': tr('상가 건물'), '04': tr('상가 건물'), '07': tr('상가 건물'), '10': tr('교육 건물'), '14': tr('업무 건물'),
+    '15': tr('숙박 건물'), '17': tr('공장 건물'), '18': tr('창고 건물'), '20': tr('자동차 시설') };
+  return prefix === null ? null : words[prefix] ?? null;
+}
+// 가게 종류: 카페(map/shops.mts shopIcon — 소분류) 아니면 상가정보 대분류(pipeline/build_kr_shops.py 머리 주석). 같은 수면 이 차례(카페 · 음식 · 소매 먼저)
+const KIND_ORDER = ['cafe', 'I2', 'G2', 'Q1', 'I1', 'S2', 'P1', 'R1', 'M1', 'N1', 'L1'];
+function sureKindWord(shops:readonly KindShop[]):string | null {
+  const counts = new Map<string, number>();
+  for (const shop of shops) { const kind = shop.icon === 'cafe' ? 'cafe' : String(shop.cat ?? ''); counts.set(kind, (counts.get(kind) ?? 0) + 1) }
+  const rank = (kind:string):number => { const at = KIND_ORDER.indexOf(kind); return at < 0 ? KIND_ORDER.length : at };
+  const [top] = [...counts].sort((one, two) => two[1] - one[1] || rank(one[0]) - rank(two[0]));
+  if (!top || top[1] < 2 || top[1] * 2 < shops.length) return null;
+  const words:Record<string, string> = { cafe: tr('카페 건물'), I2: tr('음식점 건물'), G2: tr('상점 건물'), Q1: tr('병원 건물'), I1: tr('숙박 건물'), S2: tr('생활 서비스 건물'),
+    P1: tr('학원 건물'), R1: tr('운동 · 여가 건물'), M1: tr('사무실 건물'), N1: tr('시설관리 · 임대 건물'), L1: tr('부동산 건물') };
+  return words[top[0]] ?? null;
 }
 
 const M_PER_DEG = 111_320;   // 위도 1도 m
