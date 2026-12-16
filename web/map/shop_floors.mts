@@ -67,18 +67,21 @@ export function hiddenShopKeys(shops:Iterable<PlacedShop>, cellM:number = 0):str
     else hidden.add(shop.key);
   }
   let shown = [...best.values(), ...loose];
+  // 칸 고르기에서 떨어진 열쇠(2026-12-16 PR #378 자동 리뷰): 열쇠가 글자라 다른 칸의 같은 열쇠 대표를 살리면 떨어진 가게도 같이 산다 —
+  //  타일에 가게 위치 번호가 없어(이슈 20261216-syung-가게-타일-위치-번호) 같은 열쇠가 칸마다 엇갈리면 그 열쇠는 다 숨긴다(빈틈 막기 · 그 칸 대표가 빠질 수 있다)
+  const cellDropped = new Set<string>();
   if (cellM > 0) {
     const cells = new Map<string, PlacedShop>();
     for (const shop of shown) {
-      if (shop.rank > 0) { hidden.add(shop.key); continue }
+      if (shop.rank > 0) { cellDropped.add(shop.key); continue }
       const cell = cellOf(shop.at, cellM), kept = cells.get(cell);
-      if (wins(shop, kept)) { if (kept) hidden.add(kept.key); cells.set(cell, shop) }
-      else hidden.add(shop.key);
+      if (wins(shop, kept)) { if (kept) cellDropped.add(kept.key); cells.set(cell, shop) }
+      else cellDropped.add(shop.key);
     }
     shown = [...cells.values()];
   }
   const shownKeys = new Set(shown.map(shop => shop.key));
-  return [...hidden].filter(key => !shownKeys.has(key)).sort();
+  return [...new Set([...[...hidden].filter(key => !shownKeys.has(key)), ...cellDropped])].sort();
 }
 // 바탕 지도(OpenFreeMap · OpenMapTiles 꼴 poi) 가게 중 「순위 0」 업종 — 상가정보 순위 0(음식 I2 · 소매 G2)에 맞는 class(map/layers.mts POI_KINDS 카페 · 음식 · 가게 묶음에서
 //  미용실(hairdresser — 상가정보는 개인서비스 S2 · 순위 1)만 뺀 것). OSM 타일은 층 칸(level)이 거의 없어(강남 z16 9993곳 중 271곳 · 2026-12-16) 층은 보지 않는다
