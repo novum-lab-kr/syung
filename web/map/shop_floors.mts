@@ -1,6 +1,6 @@
 // 공공 상가정보 가게의 층 — 층 칸(floor)은 층정보 원본 글자다(운영 타일 2026-12-16 강남 · 태릉 · 광화문 · 성수 z16 3×3 읽음):
 //  빈 칸(칸 없음) 9604 · "1" 5865 · 숫자 "2"~"37" · "B1"~"B4" 209 · "지" 145 · "반지층" 1 · 이상값("8279" · "701" · "B203" …) 몇 개.
-//  빈 칸은 지도 이름표에서 1층으로 본다(map/shops.mts — 빈 칸 46 %). 가게 목록 시트는 층을 쓰지 않는다(이름 차례 — sortShops).
+//  빈 칸은 지도 이름표에서 1층으로 본다(map/shops.mts — 빈 칸 46 %). 가게 목록 시트는 이름 차례 그대로 줄에 확인된 층만 적는다(sortShops).
 // 고르기 · 셈만 둔다(Node 시험이 읽는다) — 그리기는 ui/building_shops_sheet.tsx
 import { tr } from '../i18n/index.mts';
 
@@ -35,12 +35,25 @@ export const GROUND_FLOORS = ['', '1', '01'];
 export const isGroundFloor = (floor:unknown):boolean => GROUND_FLOORS.includes(typeof floor === 'string' ? floor.trim() : '');
 
 // 시트 목록(2026-12-16 사용자 A안 — 층 모르는 가게가 46 %라 층으로 나누지 않는다): 가게들 → 이름 차례(상호 → 지점) 한 줄 목록.
-//  같은 상호 · 지점은 하나만(타일 경계에서 겹쳐 온다 · 한 건물에 같은 이름 가게가 층마다 있어도 한 줄)
-export interface ListShop { name:string; branch:string; icon:string }
-export function sortShops(shops:Iterable<ListShop>):ListShop[] {
-  const found = new Map<string, ListShop>();
-  for (const shop of shops) { const key = `${shop.name}|${shop.branch}`; if (!found.has(key)) found.set(key, { name: shop.name, branch: shop.branch, icon: shop.icon }) }
-  return [...found.values()].sort((one, two) => one.name.localeCompare(two.name, 'ko') || one.branch.localeCompare(two.branch, 'ko'));
+//  같은 상호 · 지점은 하나만(타일 경계에서 겹쳐 온다 · 한 건물에 같은 이름 가게가 층마다 있어도 한 줄 — 층 글은 모아 낮은 층부터)
+// 줄의 층 글(2026-12-16 사용자 「층수 아는거 있으면 리스트에」 · 정확도 우선 — 모르면 안 적는다): 층 칸을 읽은 값(readFloor) 중
+//  지하 · 1층은 그대로, 2층 이상은 건물 지상 층수(buildingFloors — 국토부 건물 floors)를 알고 그 안일 때만.
+//  운영 타일 2026-12-16(강남역 · 성수역 z16.5): 건물 층수를 아는 2층 이상 값 중 층수를 넘는 것이 강남 119/4251 · 성수 285/1716
+//  (지상 1층 건물에 「9」 — 가게 점이 같은 지번 다른 건물에 붙었거나 호수를 적은 것)이라 확인 못 하는 위층 값은 적지 않는다
+export interface ListShop { name:string; branch:string; icon:string; floors:string[] }
+export interface ShopInput { name:string; branch:string; icon:string; floor?:unknown }
+export function sortShops(shops:Iterable<ShopInput>, buildingFloors:number = 0):ListShop[] {
+  const found = new Map<string, { shop:ListShop; levels:Map<string, number> }>();
+  for (const shop of shops) {
+    const key = `${shop.name}|${shop.branch}`;
+    let entry = found.get(key);
+    if (!entry) { entry = { shop: { name: shop.name, branch: shop.branch, icon: shop.icon, floors: [] }, levels: new Map() }; found.set(key, entry) }
+    const floor = readFloor(shop.floor);
+    const sure = floor.kind === 'under' || floor.kind === 'ground' || (floor.kind === 'upper' && buildingFloors > 0 && floor.level <= buildingFloors);
+    if (sure) entry.levels.set(floor.label, floor.level);
+  }
+  return [...found.values()].map(({ shop, levels }) => ({ ...shop, floors: [...levels].sort((one, two) => one[1] - two[1]).map(([label]) => label) }))
+    .sort((one, two) => one.name.localeCompare(two.name, 'ko') || one.branch.localeCompare(two.branch, 'ko'));
 }
 
 const M_PER_DEG = 111_320;   // 위도 1도 m
@@ -123,4 +136,64 @@ export function insideRing(point:readonly [number, number], ring:readonly (reado
     if ((ay > point[1]) !== (by > point[1]) && point[0] < (bx - ax) * (point[1] - ay) / (by - ay) + ax) inside = !inside;
   }
   return inside;
+}
+
+// 고리를 바깥으로 넓히기(누른 건물 칠하기 — ui/building_shops.mts): 바탕 3D 건물과 같은 벽 자리에 겹쳐 그리면 두 벽이 앞뒤를 다퉈
+//  지도를 끌 때 벽에 줄무늬가 깜빡였다(2026-12-16 강남 재현). 꼭짓점마다 두 변의 바깥 법선을 합친 쪽으로 meters 만큼(뾰족한 모서리는 MITER_MAX 배까지).
+//  경도 · 위도 고리(닫힌 고리 — 끝점 = 첫 점 · 아니어도 된다) → 같은 꼴의 고리
+const MITER_MAX = 3;
+export function grownRing(ring:readonly (readonly number[])[], meters:number):[number, number][] {
+  const closed = ring.length > 1 && ring[0]![0] === ring.at(-1)![0] && ring[0]![1] === ring.at(-1)![1];
+  // 이어진 같은 점은 하나로(자료 고리에 겹친 꼭짓점이 있으면 길이 0 변의 법선이 틀려 그 자리가 3배까지 튀어나온다)
+  const points = (closed ? ring.slice(0, -1) : ring).map(([lng, lat]) => [lng!, lat!] as [number, number])
+    .filter((point, index, all) => { const next = all[(index + 1) % all.length]!; return all.length === 1 || point[0] !== next[0] || point[1] !== next[1] });
+  const count = points.length;
+  if (count < 3) return ring.map(([lng, lat]) => [lng!, lat!]);
+  const lngM = M_PER_DEG * Math.cos(points[0]![1] * Math.PI / 180);
+  const local = points.map(([lng, lat]) => [lng * lngM, lat * M_PER_DEG] as [number, number]);
+  // 넓이 부호로 방향(반시계 > 0) — 바깥 법선은 반시계면 변 방향의 오른쪽
+  let area = 0;
+  for (let index = 0; index < count; index++) { const [ax, ay] = local[index]!, [bx, by] = local[(index + 1) % count]!; area += ax * by - bx * ay }
+  const side = area > 0 ? 1 : -1;
+  const normal = (from:[number, number], to:[number, number]):[number, number] => {
+    const dx = to[0] - from[0], dy = to[1] - from[1], length = Math.hypot(dx, dy) || 1;
+    return [side * dy / length, -side * dx / length];
+  };
+  const grown = local.map((point, index) => {
+    const before = normal(local[(index - 1 + count) % count]!, point), after = normal(point, local[(index + 1) % count]!);
+    const sumX = before[0] + after[0], sumY = before[1] + after[1], sumLength = Math.hypot(sumX, sumY);
+    if (sumLength < 1e-9) return [point[0] + before[0] * meters, point[1] + before[1] * meters] as [number, number];   // (되돌아가는 변)
+    const cos = (sumX * before[0] + sumY * before[1]) / sumLength, reach = Math.min(meters / Math.max(cos, 1e-9), meters * MITER_MAX);
+    return [point[0] + sumX / sumLength * reach, point[1] + sumY / sumLength * reach] as [number, number];
+  });
+  // 넓힌 고리가 자기와 겹치면(폭 1.2 m 미만 홈 — 홈 두 벽이 뒤집혀 윗변이 되돌아 겹친다 · 2026-12-16 PR #379 리뷰) 원래 고리 그대로.
+  //  그런 건물만 끌 때 벽 깜빡임이 남는다(드문 모양 — 다각형 합치기는 새 버그 위험이라 안 한다)
+  if (selfTouches(grown)) return ring.map(([lng, lat]) => [lng!, lat!]);
+  const lngLat = grown.map(([x, y]) => [x / lngM, y / M_PER_DEG] as [number, number]);
+  return closed ? [...lngLat, lngLat[0]!] : lngLat;
+}
+
+// 닫힌 고리(끝점 반복 없음)의 이웃 아닌 두 변이 만나거나(교차 · 닿음 · 같은 줄 겹침) 하는지 — 건물 고리 수십~수백 점 · 누를 때 한 번이라 모든 쌍을 본다
+const TOUCH_M = 1e-6;
+function selfTouches(points:readonly [number, number][]):boolean {
+  const count = points.length;
+  const turn = (from:[number, number], to:[number, number], at:[number, number]) => {
+    const value = (to[0] - from[0]) * (at[1] - from[1]) - (to[1] - from[1]) * (at[0] - from[0]);
+    return Math.abs(value) < TOUCH_M ? 0 : Math.sign(value);
+  };
+  const within = (from:[number, number], to:[number, number], at:[number, number]) =>
+    Math.min(from[0], to[0]) - TOUCH_M <= at[0] && at[0] <= Math.max(from[0], to[0]) + TOUCH_M && Math.min(from[1], to[1]) - TOUCH_M <= at[1] && at[1] <= Math.max(from[1], to[1]) + TOUCH_M;
+  const meet = (start1:[number, number], end1:[number, number], start2:[number, number], end2:[number, number]) => {
+    const turn1 = turn(start1, end1, start2), turn2 = turn(start1, end1, end2), turn3 = turn(start2, end2, start1), turn4 = turn(start2, end2, end1);
+    if (turn1 * turn2 < 0 && turn3 * turn4 < 0) return true;
+    return (turn1 === 0 && within(start1, end1, start2)) || (turn2 === 0 && within(start1, end1, end2))
+      || (turn3 === 0 && within(start2, end2, start1)) || (turn4 === 0 && within(start2, end2, end1));
+  };
+  for (let first = 0; first < count; first++) {
+    for (let second = first + 2; second < count; second++) {
+      if (first === 0 && second === count - 1) continue;   // (첫 변과 끝 변은 이웃)
+      if (meet(points[first]!, points[(first + 1) % count]!, points[second]!, points[(second + 1) % count]!)) return true;
+    }
+  }
+  return false;
 }

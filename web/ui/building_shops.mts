@@ -1,4 +1,4 @@
-// 층 거르기(시안 A — 2026-12-16 사용자 고름): 건물 · 가게 이름표를 누르면 그 건물 가게를 이름 차례 목록 시트로(ui/building_shops_sheet.tsx — 층은 안 나눈다 · 층 모르는 가게 46 %).
+// 층 거르기(시안 A — 2026-12-16 사용자 고름): 건물 · 가게 이름표를 누르면 그 건물 가게를 이름 차례 목록 시트로(ui/building_shops_sheet.tsx — 층으로 나누지 않고 줄에 확인된 층만 · 층 모르는 가게 46 %).
 // 건물과 가게 잇기: 가게 점이 든 국토부 건물 면. 가게 자료는 가게 지번에 국토부 건물이 딱 하나일 때만 그 건물로 붙인다(원래 점이 안이면 그대로 · 밖이면 면 안 대표점),
 //  건물이 여럿 · 못 맞춤 · 지번코드와 건물관리번호 지번이 다르면 원래 좌표 — pipeline/build_kr_shops.py #375. 가게 타일에 건물 번호 · 주소 칸은 없다(name · branch · cat · kind · floor 뿐).
 // 지하상가(웹 임시 셈): 타일에 지하상가 표시가 없어(지하상가 가게는 층 칸도 비어 있다) OSM 의 지하 쇼핑 점(layer < 0 · 이름에 지하상가 · 쇼핑센터) 둘레
@@ -9,7 +9,7 @@ import type { FilterSpecification, GeoJSONSource, Map as MapLibre, MapGeoJSONFea
 import { BUILDING_SOURCE } from '../map/buildings.mts';
 import { buildingHeightExpr } from '../map/building_props.mts';
 import { tr } from '../i18n/index.mts';
-import { hiddenShopKeys, insideRing, keptOsmShops, readFloor, shopCellM, sortShops, type ListShop, type OsmShop } from '../map/shop_floors.mts';
+import { grownRing, hiddenShopKeys, insideRing, keptOsmShops, readFloor, shopCellM, sortShops, type OsmShop, type ShopInput } from '../map/shop_floors.mts';
 import { hideShops, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, showOsmShops } from '../map/shops.mts';
 import type { BuildingShopsView } from './building_shops_sheet.tsx';
 
@@ -18,7 +18,7 @@ const MALL_RADIUS_M = 120;   // 강남역지하쇼핑센터 점 둘레(건물 �
 const GRID_DEG = 0.0005;     // 건물 면 칸 크기(약 45 m)
 const M_PER_DEG_LAT = 111_320;
 type Ring = [number, number][];
-interface Shop extends ListShop { floor:unknown; at:[number, number]; key:string; rank:number }
+interface Shop extends ShopInput { floor:unknown; at:[number, number]; key:string; rank:number }
 interface Mall { name:string; at:[number, number] }
 
 const metersBetween = (one:readonly [number, number], two:readonly [number, number]):number =>
@@ -38,9 +38,12 @@ const box = (ring:Ring) => {
 // 누른 건물 칠하기(2026-12-16 사용자 「누른 건물 진하게 칠하게」): 시트가 열린 동안 그 건물 면 · 테두리를 진하게.
 //  건물 타일에 feature id 가 없어(운영 'bld' 타일 2026-12-16 — id null · promoteId 없음) feature-state 대신 고른 고리만 따로 GeoJSON 층으로 덧그린다.
 //  평면(3D 건물 끔)은 바닥 면 + 테두리, 3D 는 같은 높이 식(map/building_props.mts)으로 솟은 진한 건물 + 바닥 테두리
-const PICK_SOURCE = 'bshop-pick', PICK_FILL = 'bshop-pick-fill', PICK_LINE = 'bshop-pick-line', PICK_3D = 'bshop-pick-3d';
-const PICK_COLOR = { light: { fill: '#3d5566', line: '#14232c', solid: '#4f6878' }, dark: { fill: '#b9cad6', line: '#eef4f8', solid: '#9db2c1' } };
+const PICK_SOURCE = 'bshop-pick', PICK_SOURCE_3D = 'bshop-pick-solid', PICK_FILL = 'bshop-pick-fill', PICK_LINE = 'bshop-pick-line', PICK_3D = 'bshop-pick-3d';
+// 색(2026-12-16 사용자 A안 「노란색」): 슝 노랑 칠 + 라이트는 먹 테두리 · 다크는 연노랑 테두리
+const PICK_COLOR = { light: { fill: '#ffd400', line: '#141414', solid: '#ffd400' }, dark: { fill: '#ffd400', line: '#fff6c2', solid: '#ffd400' } };
 const SHEET_GAP_PX = 40;   // 시트 윗변과 건물 사이 띄울 거리(옮길 때)
+const PICK_GROW_M = .6;    // 솟은 칠(PICK_3D)만 고리를 바깥으로 넓히는 거리 — 바탕 3D 건물 벽과 같은 자리면 끌 때 벽이 줄무늬로 깜빡인다(map/shop_floors.mts grownRing)
+                           //  평면 면 · 테두리는 원래 고리(넓히면 벽 맞댄 이웃 건물 안으로 들어간다)
 
 export interface BuildingShopsDeps {
   map:MapLibre;
@@ -57,13 +60,13 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark }:Buildin
   // 칠할 층 셋(처음 칠할 때 한 번 — 평면 · 3D 중 보이는 쪽만 켠다)
   const pickLayers = () => {
     const colors = PICK_COLOR[dark() ? 'dark' : 'light'];
-    if (!map.getSource(PICK_SOURCE)) map.addSource(PICK_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    for (const id of [PICK_SOURCE, PICK_SOURCE_3D]) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     if (!map.getLayer(PICK_FILL)) map.addLayer({ id: PICK_FILL, type: 'fill', source: PICK_SOURCE, paint: { 'fill-color': colors.fill, 'fill-opacity': .6 } }, map.getLayer('routes') ? 'routes' : undefined);
     if (!map.getLayer(PICK_LINE)) map.addLayer({ id: PICK_LINE, type: 'line', source: PICK_SOURCE, paint: { 'line-color': colors.line, 'line-width': 2.5 } }, map.getLayer('routes') ? 'routes' : undefined);
     if (!map.getLayer(PICK_3D)) {
-      // 바탕 3D 건물(bm-bld3d) 바로 위 · 같은 높이에 조금 더(지붕이 겹쳐 깜빡이지 않게)
+      // 바탕 3D 건물(bm-bld3d) 바로 위 · 같은 높이에 조금 더(지붕이 겹쳐 깜빡이지 않게 — 벽은 pick 이 고리를 넓혀 겹치지 않게)
       const order = map.getStyle().layers.map(layer => layer.id), after = order[order.indexOf('bm-bld3d') + 1];
-      map.addLayer({ id: PICK_3D, type: 'fill-extrusion', source: PICK_SOURCE,
+      map.addLayer({ id: PICK_3D, type: 'fill-extrusion', source: PICK_SOURCE_3D,
         paint: { 'fill-extrusion-color': colors.solid, 'fill-extrusion-opacity': .9,
           'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 15, 0, 16, ['+', buildingHeightExpr(10), .4]] as never,
           'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] } }, order.includes('bm-bld3d') && after ? after : undefined);
@@ -82,7 +85,7 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark }:Buildin
   const unpick = () => {
     if (!picked) return;
     picked = false;
-    map.getSource<GeoJSONSource>(PICK_SOURCE)?.setData({ type: 'FeatureCollection', features: [] });
+    for (const id of [PICK_SOURCE, PICK_SOURCE_3D]) map.getSource<GeoJSONSource>(id)?.setData({ type: 'FeatureCollection', features: [] });
     syncPick();
   };
   // 시트가 닫히면(✕ · Esc · 끌어내리기 · 빈 곳 누름 — 'open' 이 빠진다) 지운다. 다른 시트로 바뀌는 것은 open 의 closed 가
@@ -95,7 +98,8 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark }:Buildin
     picked = true;
     // 높이 칸만 새 객체로(타일 feature 의 값을 그대로 넘기면 Worker 로 보내다 「_classRegistryKey」 오류 — 2026-12-16 로컬 확인)
     const heights = Object.fromEntries(['height', 'floors', 'render_height', 'render_min_height'].filter(key => props[key] != null).map(key => [key, Number(props[key])]));
-    map.getSource<GeoJSONSource>(PICK_SOURCE)?.setData({ type: 'Feature', properties: heights, geometry: { type: 'Polygon', coordinates: [ring.map(([lng, lat]) => [lng, lat])] } });
+    map.getSource<GeoJSONSource>(PICK_SOURCE)?.setData({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring.map(([lng, lat]) => [lng, lat])] } });
+    map.getSource<GeoJSONSource>(PICK_SOURCE_3D)?.setData({ type: 'Feature', properties: heights, geometry: { type: 'Polygon', coordinates: [grownRing(ring, PICK_GROW_M)] } });
     syncPick();
     // 시트에 가리지 않게: 건물 둘레가 시트 위 보이는 칸 밖이면 그 칸 가운데로(줌은 그대로 · 시트 높이는 그린 뒤에 잰다)
     requestAnimationFrame(() => {
@@ -198,7 +202,7 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark }:Buildin
     const list = shops().filter(shop => shop.at[0] >= edge.west && shop.at[0] <= edge.east && shop.at[1] >= edge.south && shop.at[1] <= edge.north && insideRing(shop.at, ring));
     if (!list.length) return false;
     const floors = Number(props.floors), name = typeof props.name === 'string' ? props.name.trim() : '';   // 건물 이름 칸(국토부 GIS건물통합정보 — 근처 건물의 약 1/4 만 있다)이 없으면 머리 이름은 비운다(타일에 주소 칸이 없다 · 문구를 지어 넣지 않는다)
-    const shopsSorted = sortShops(list);   // (머리 「가게 N곳」 은 목록 줄 수 — 겹쳐 온 같은 가게는 한 번)
+    const shopsSorted = sortShops(list, floors > 0 ? floors : 0);   // (머리 「가게 N곳」 은 목록 줄 수 — 겹쳐 온 같은 가게는 한 번 · 위층 글은 건물 층수 안일 때만)
     const sub = floors > 0 ? tr('가게 {n}곳 · 지상 {floors}층', { n: shopsSorted.length, floors }) : tr('가게 {n}곳', { n: shopsSorted.length });
     open({ title: name, sub, floors: floors > 0 ? floors : 0, shops: shopsSorted }, unpick);
     pick(ring, props);   // (open 뒤 — 앞 시트의 closed 가 먼저 돈다)

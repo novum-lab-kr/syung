@@ -1,5 +1,5 @@
 // 건물(또는 지하상가) 가게 목록 — 아래 시트 몸통. 층으로 나누지 않고 이름 차례 한 줄씩(2026-12-16 사용자 A안).
-// 모양(2026-12-16 사용자 시안 c · 머리 띠 3안): 머리는 노란 띠 + 오른쪽 아래 층수 건물 그림 · 줄 왼쪽 종류 색 막대 · 이름 둥근 글꼴 · 지점 오른쪽 · 종류 그림(지도 이름표와 같은 그림) 오른쪽 끝.
+// 모양(2026-12-16 사용자 시안 c · 머리 띠 3안): 머리는 노란 띠 + 오른쪽 아래 층수 건물 그림 · 줄 왼쪽 종류 색 막대 · 이름 둥근 글꼴 · 이름 옆 작은 층 글(확인된 층만 — sortShops) · 지점 오른쪽 · 종류 그림(지도 이름표와 같은 그림) 오른쪽 끝.
 // 고르기 · 차례는 ui/building_shops.mts · map/shop_floors.mts sortShops, 여기는 그리기만.
 // 머리 이름은 자료의 건물 이름(없으면 비움 — 지어낸 머리말을 쓰지 않는다) · 한 줄은 자료에서 센 가게 수 · 층수. 목록은 .bshop-*(syung.css)
 import { render } from 'preact';
@@ -53,7 +53,10 @@ function BuildingShops({ view }:{ view:BuildingShopsView }) {
     <ul class="bshop">
       {view.shops.map(shop => <li style={`--k:${ICON_COLOR[shop.icon] ?? ICON_COLOR.other}`}>
         <span class="bshop-text">
-          <b class="bshop-name">{shop.name}</b>
+          <span class="bshop-main">
+            <b class="bshop-name">{shop.name}</b>
+            {shop.floors.length ? <span class="bshop-floor">{shop.floors.join(' · ')}</span> : null}
+          </span>
           {shop.branch ? <span class="bshop-branch">{shop.branch}</span> : null}
         </span>
         <ShopIcon kind={shop.icon} />

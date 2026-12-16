@@ -1557,6 +1557,8 @@ html[data-theme=dark] .lang-check{color:var(--syung)}
 .sheet .bshop li+li{border-top:1px solid var(--rule)}
 .sheet .bshop-text{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);min-width:0;flex:1}
 .sheet .bshop-name,.sheet .bshop-branch{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet .bshop-main{display:flex;align-items:baseline;gap:var(--space-2);min-width:0}
+.sheet .bshop-floor{flex:0 1 auto;min-width:0;max-width:40%;overflow:hidden;text-overflow:ellipsis;font-size:var(--text-13);color:var(--secondary);white-space:nowrap}   /* 이름 옆 확인된 층(자료 층 칸 — 모르면 없음) */
 .sheet .bshop-name{min-width:0;font-family:var(--round);font-weight:var(--weight-regular);font-size:var(--text-19);color:var(--ink)}
 .sheet .bshop-branch{flex:0 1 auto;min-width:0;font-size:var(--text-13);color:var(--muted)}
 .sheet .bshop-ic{flex:none;width:14px;height:14px;opacity:.9}
