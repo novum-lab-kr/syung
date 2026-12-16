@@ -701,8 +701,6 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "지하": "Basement",
   "반지하": "Semi-basement",
   "{n}층": "Floor {n}",
-  "층 모름": "Floor unknown",
-  "이 건물": "This building",
   "가게 {n}곳": "{n} shops",
   "가게 {n}곳 · 지상 {floors}층": "{n} shops · {floors} floors",
   "지하상가 · 가게 {n}곳": "Underground mall · {n} shops",

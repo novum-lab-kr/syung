@@ -1,6 +1,6 @@
 // 공공 상가정보 가게의 층 — 층 칸(floor)은 층정보 원본 글자다(운영 타일 2026-12-16 강남 · 태릉 · 광화문 · 성수 z16 3×3 읽음):
 //  빈 칸(칸 없음) 9604 · "1" 5865 · 숫자 "2"~"37" · "B1"~"B4" 209 · "지" 145 · "반지층" 1 · 이상값("8279" · "701" · "B203" …) 몇 개.
-//  빈 칸은 지도 이름표에서 1층으로 본다(map/shops.mts — 빈 칸 46 %). 층 목록(시트)에서는 「층 모름」으로 따로 둔다.
+//  빈 칸은 지도 이름표에서 1층으로 본다(map/shops.mts — 빈 칸 46 %). 가게 목록 시트는 층을 쓰지 않는다(이름 차례 — sortShops).
 // 고르기 · 셈만 둔다(Node 시험이 읽는다) — 그리기는 ui/building_shops_sheet.tsx
 import { tr } from '../i18n/index.mts';
 
@@ -34,22 +34,13 @@ export function readFloor(floor:unknown):Floor {
 export const GROUND_FLOORS = ['', '1', '01'];
 export const isGroundFloor = (floor:unknown):boolean => GROUND_FLOORS.includes(typeof floor === 'string' ? floor.trim() : '');
 
-// 시트 목록: 가게들 → 층마다 한 묶음(지하 깊은 층 → 1층 → 위층 → 층 모름), 묶음 안은 이름 차례. 같은 이름 · 지점 · 층은 하나만(타일 경계에서 겹쳐 온다)
-export interface FloorShop { name:string; icon:string; floor:unknown }
-export interface FloorGroup { label:string; kind:FloorKind; shops:{ name:string; icon:string }[] }
-export function groupByFloor(shops:Iterable<FloorShop>):FloorGroup[] {
-  const groups = new Map<string, FloorGroup & { level:number }>(), seen = new Set<string>();
-  for (const shop of shops) {
-    const floor = readFloor(shop.floor), key = floor.kind === 'unknown' ? 'unknown' : floor.label;   // (「지」 · 「B1」 은 따로 — 같은 층인지 모른다)
-    const seenKey = `${key}|${shop.name}`;
-    if (seen.has(seenKey)) continue;
-    seen.add(seenKey);
-    let group = groups.get(key);
-    if (!group) { group = { label: floor.kind === 'unknown' ? tr('층 모름') : floor.label, kind: floor.kind, level: floor.kind === 'unknown' ? Infinity : floor.level, shops: [] }; groups.set(key, group) }
-    group.shops.push({ name: shop.name, icon: shop.icon });
-  }
-  return [...groups.values()].sort((one, two) => one.level - two.level)
-    .map(({ label, kind, shops: list }) => ({ label, kind, shops: list.sort((one, two) => one.name.localeCompare(two.name, 'ko')) }));
+// 시트 목록(2026-12-16 사용자 A안 — 층 모르는 가게가 46 %라 층으로 나누지 않는다): 가게들 → 이름 차례(상호 → 지점) 한 줄 목록.
+//  같은 상호 · 지점은 하나만(타일 경계에서 겹쳐 온다 · 한 건물에 같은 이름 가게가 층마다 있어도 한 줄)
+export interface ListShop { name:string; branch:string; icon:string }
+export function sortShops(shops:Iterable<ListShop>):ListShop[] {
+  const found = new Map<string, ListShop>();
+  for (const shop of shops) { const key = `${shop.name}|${shop.branch}`; if (!found.has(key)) found.set(key, { name: shop.name, branch: shop.branch, icon: shop.icon }) }
+  return [...found.values()].sort((one, two) => one.name.localeCompare(two.name, 'ko') || one.branch.localeCompare(two.branch, 'ko'));
 }
 
 // 지도에서 뺄 가게 열쇠(상호|지점): 건물마다 1층 대표 하나(차례 rank → 이름)만 남기고 나머지 1층 가게 · 지하상가로 본 가게를 뺀다.
