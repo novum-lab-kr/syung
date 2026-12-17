@@ -1,7 +1,7 @@
 // 장소 검색 부품: 입력칸 · 역과 장소 한 목록 · 빈 상태 · 고른 뒤 작은 시트 · 한쪽이 정해진 칸. props 만 받아 그린다 — 상태 · 찾기는 lib/journey-ui.mts, 합치기 셈은 lib/place-search.mts.
 // 모양 근거: 발권 화면 장소 칸(.tf-route), 「어디로 갈까요?」 단추(.route-cta), 역 시트(.st-journey), 노선 칩. 스타일은 syung.css .ps-*
 import { lineName, liveText, stationName, tr } from '../i18n/index.mts';
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, InputHTMLAttributes } from 'preact';
 import { distanceText, inkOn, type PlaceHit } from '../lib/place-search.mts';
 import { startWhereMotion } from '../lib/where_motion.mts';
 import { EVENT_PIN } from './icons.tsx';
@@ -20,10 +20,10 @@ const HERE = <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" 
 export const PLACE_SEARCH_LABEL = tr('장소 검색');
 const noop = () => {};
 
-export interface PlaceSearchFieldProps { value?:string; label?:string; onInput?:(text:string)=>void; onClear?:()=>void; onEnter?:()=>void }
-export function PlaceSearchField({ value = '', label = PLACE_SEARCH_LABEL, onInput = noop, onClear = noop, onEnter = noop }:PlaceSearchFieldProps) {
-  return <div class="ps-field">{SEARCH}<input id="placeInput" type="text" autocomplete="off" aria-label={label} enterkeyhint="go" placeholder={PLACE_SEARCH_LABEL} value={value} onInput={event => onInput(event.currentTarget.value)}
-    onKeyDown={event => { if (event.key === 'Enter' && !event.isComposing) onEnter(); }} />
+export interface PlaceSearchFieldProps { value?:string; label?:string; onInput?:(text:string)=>void; onClear?:()=>void; onEnter?:()=>void; onKey?:(event:KeyboardEvent)=>boolean; combo?:InputHTMLAttributes<HTMLInputElement> }   // onKey: 펼침 목록이 먼저 받는 키(true 면 여기서 끝) · combo: 그 목록을 가리키는 aria
+export function PlaceSearchField({ value = '', label = PLACE_SEARCH_LABEL, onInput = noop, onClear = noop, onEnter = noop, onKey, combo = {} }:PlaceSearchFieldProps) {
+  return <div class="ps-field">{SEARCH}<input id="placeInput" type="text" autocomplete="off" aria-label={label} enterkeyhint="go" placeholder={PLACE_SEARCH_LABEL} {...combo} value={value} onInput={event => onInput(event.currentTarget.value)}
+    onKeyDown={event => { if (onKey?.(event)) return; if (event.key === 'Enter' && !event.isComposing) onEnter(); }} />
     {value && <button type="button" class="ps-clear" aria-label={tr('지우기')} onClick={onClear}>{CLEAR}</button>}</div>;
 }
 

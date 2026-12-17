@@ -5,10 +5,11 @@
 import { tr } from '../i18n/index.mts';
 import { render } from 'preact';
 import type { ArrivalNearView, JourneyActions, JourneyResultView, JourneyView } from '../lib/journey-ui.mts';
-import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlaceMapRow, PlacePickedSheet, PlaceSearch, PlaceSearchField } from '../components/place_search.tsx';
+import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlaceMapRow, PlacePickedSheet, PlaceSearch } from '../components/place_search.tsx';
 import { JourneySummary } from '../components/journey_summary.tsx';
 import { JourneyWhen } from '../components/journey_when.tsx';
 import { RouteCard, RouteFailed, RouteLoading, RouteNote } from '../components/route_card.tsx';
+import { SavedRouteGone, SearchCombo } from '../components/ticket_picks.tsx';
 import { Segmented } from '../components/segmented.tsx';
 import { Course } from '../components/station_sheet.tsx';
 
@@ -32,9 +33,11 @@ function Result({ result, near, actions }:{ result:JourneyResultView; near:Arriv
 const rows = (here:boolean, onMap:boolean, actions:JourneyActions) => here || onMap ? <>{here && <PlaceHereRow onPick={actions.here} />}{onMap && <PlaceMapRow onPick={actions.mapPick} />}</> : null;
 
 function Search({ view, actions }:{ view:JourneyView; actions:JourneyActions }) {
-  const { title, query, hits, pending, failed, fixed, here } = view.search;
-  return <PlaceSearch title={title} query={query} hits={hits} pending={pending} failed={failed} notice={view.notice ?? ''} onPick={actions.place} onRetry={actions.retrySeek} here={rows(here, !!view.mapPick && !query.trim(), actions)}>
-    {fixed ? <PlaceEndsCard fixedName={fixed.name} fixed={fixed.which} value={query} onInput={actions.typed} onClear={actions.clear} onEnter={actions.enter} /> : <PlaceSearchField value={query} onInput={actions.typed} onClear={actions.clear} onEnter={actions.enter} />}
+  const { title, query, hits, pending, failed, fixed, here, tickets = [], history = [] } = view.search;
+  return <PlaceSearch title={title} query={query} hits={hits} pending={pending} failed={failed} notice={view.notice ?? ''} onPick={actions.place} onRetry={actions.retrySeek}
+    here={rows(here, !!view.mapPick && !query.trim(), actions)}>
+    {fixed ? <PlaceEndsCard fixedName={fixed.name} fixed={fixed.which} value={query} onInput={actions.typed} onClear={actions.clear} onEnter={actions.enter} />
+      : <SearchCombo tickets={tickets} history={history} value={query} onInput={actions.typed} onClear={actions.clear} onEnter={actions.enter} onTicket={actions.savedTicket} onPlace={actions.place} />}
   </PlaceSearch>;
 }
 
@@ -48,6 +51,7 @@ export function JourneySheet({ view, actions }:{ view:JourneyView; actions:Journ
       <JourneyWhen text={view.whenText} isSet={view.whenAt} open={view.whenOpen} onRow={actions.whenRow} onNow={actions.whenNow} onGo={actions.whenGo} />
     </div>
     <div class={view.status.sr ? 'jf-status sr' : 'jf-status'} id="jStatus" role="status" aria-live="polite">{view.status.text}</div>
+    {view.savedGone && <SavedRouteGone />}
     <div id="jResult"><Result result={view.result} near={view.near ?? null} actions={actions} /></div>
   </div>;
 }

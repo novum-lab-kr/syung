@@ -18,10 +18,11 @@
 // 본체가 지도를 다 띄운 뒤 import() 로 부른다(첫 화면 코드에 없음).
 import { tr, withLang } from '../i18n/index.mts';
 import {routeTrack} from '../lib/journey-ui.mts';   // 아래 막대의 경로 띠(본체가 이미 받은 파일)
-import type {Plan, TicketDesk, TicketReturn, TicketStart} from '../lib/journey-ui.mts';
+import type {Plan, TicketPicks, TicketDesk, TicketReturn, TicketStart} from '../lib/journey-ui.mts';
 // 승차권 창구 + 로그인 팝업 열기(위치 공유 단추가 로그인 안 했을 때 — ui/ride_share_send askLogin)
 export interface AccountDesk extends TicketDesk { askLogin(message:string):void }
-import {ticketTime} from '../lib/place-search.mts';   // 본체가 이미 받은 파일
+import {ticketTime, type SearchableStation} from '../lib/place-search.mts';   // 본체가 이미 받은 파일
+import {createTicketStart} from './ticket_start.mts';   // 「어디로 갈까요?」에서 고른 승차권의 차례 · 다시 찾기
 import {bindSheetGrab, growSteps, SHEET_HIGH} from '../ui/sheet_grab.mts';   // 아래 시트 손잡이 공용 규칙(본체가 이미 받은 파일)
 import {createTimeWheel} from '../lib/time-wheel.mts';   // 길찾기 시각 고르기와 같은 바퀴(본체가 이미 받은 파일)
 import {accountView, avatarLook, drawProviders, nameLength, NAME_MAX} from './account_view.tsx';   // 내 정보 쪽(#menuAccount) 그리기 — Preact
@@ -143,9 +144,11 @@ async function fillChain(t:Ticket, put:(html:string)=>void) {
 const ROUTE_CHANGED_NOTE = tr('이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요');
 const TICKET_DRAFT_KEY = 'syung-ticket-draft';   // 승차권 등록 중 로그인하러 다녀오는 동안만(이 탭 sessionStorage)
 const MAP_WAIT_MS = 15000;   // 로그인 복귀: 지도를 이만큼만 기다리고 발권 화면을 연다
+// savedTickets · quietLocation · stations: 길찾기 「어디로 갈까요?」의 저장한 승차권(user/ticket_start.mts) — 목록을 밀어 넣고, 이미 허락된 위치와 역 자료로 다시 찾는다
 // signedOut: 로그인이 끝났다(로그아웃 · 탈퇴 · 만료로 401) — 본체가 길찾기 · 타고 가기를 전부 비운다(2026-12-03 사용자 「전부 초기화」)
+// memberKnown: 지금 로그인한 회원 번호를 확인했다(없으면 null) — 전에 고른 장소의 주인을 맞춘다(lib/place-history.mts)
 // devRides: 개발자 회원(/api/me developer:true)인지 본체에 알린다 — 본체의 타고 가기 기록기가 개발자만 센서 · [탔음] [안 탔음](2026-11-11 계획서 D2 · D3 · 2026-11-26 C안)
-export async function initAccount({colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation, signedOut}:{ signedOut?:()=>void; ensureLocation?:()=>Promise<boolean>; mapLoaded?:Promise<void>; colors?:Record<string, string>; routeMap?:RouteMap; myLocation?:()=>readonly number[] | null | undefined; journeyReturn?:(search:unknown)=>TicketReturn | null; devRides?:(developer:boolean)=>void } = {}):Promise<AccountDesk | undefined> {
+export async function initAccount({colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation, signedOut, memberKnown, savedTickets, quietLocation, stations = []}:{ memberKnown?:(id:number | null)=>void; savedTickets?:(picks:TicketPicks | null)=>void; quietLocation?:()=>Promise<{ lat:number; lng:number } | null>; stations?:readonly SearchableStation[]; signedOut?:()=>void; ensureLocation?:()=>Promise<boolean>; mapLoaded?:Promise<void>; colors?:Record<string, string>; routeMap?:RouteMap; myLocation?:()=>readonly number[] | null | undefined; journeyReturn?:(search:unknown)=>TicketReturn | null; devRides?:(developer:boolean)=>void } = {}):Promise<AccountDesk | undefined> {
   const item = $('accountItem'), sheet = $('loginSheet');
   if (!item || !sheet) return;
   // 로그인 방법과 지금 로그인한 사람을 한 번에 받는다(/api/me 를 따로 물으면 메뉴 칸이 한 번 더 늦게 뜨고,
@@ -153,7 +156,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   let answer:Reply<{ providers?:string[]; me?:Me | null }> | null = null;
   try { answer = await getJson<{ providers?:string[]; me?:Me | null }>('./api/auth/providers'); } catch { return; }
   const providers = answer.status === 200 ? answer.body?.providers || [] : [];
-  if (!providers.length) return;   // 설정 전: 메뉴 칸을 숨긴 채로
+  if (!providers.length) { if (answer.status === 200) memberKnown?.(null); return; }   // 설정 전: 메뉴 칸을 숨긴 채로
   ticketsView.set({colors});   // 경로 띠 색
 
   const say = (id:string, text:string) => { $(id).textContent = text || ''; };
@@ -269,6 +272,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     devRideLog(!!me?.developer);   // 개발자였으면 타고 가기 기록을 먼저 끝내고 기기에 쌓인 것을 지운다(아래 타고 가기 끝내기가 기록을 다시 쓰지 않게)
     if (signedIn && !me) { mapGone(); previewGone(); signedOut?.(); }   // 승차권 길 · 길찾기 · 타고 가기를 전부 비운다
     signedIn = !!me;
+    memberKnown?.(me?.id ?? null);
     $('loginOpen').hidden = !!me; $('accountRow').hidden = !me; $('ticketsRow').hidden = !me;
     if (!me) { closeEdit(false); accountView.set({statsShown: false}); accountSeq++; return; }
     paintAvatar($('accountAvatar'), me.avatar);   // 메뉴 내 정보 줄
@@ -388,7 +392,13 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     } finally { busy(false); }
   }
   // ---- 승차권 목록(그리기는 tickets_view.tsx) ----
+  const ticketStart = createTicketStart({stations, here: async () => await quietLocation?.() ?? null,
+    ask: async (from, to, at) => {
+      const {body} = await getJson<RouteAnswer>(routeUrl(from, to, at));
+      return body?.ok && body.plans ? {ok: true, plans: body.plans} : {ok: false, plans: [], ...(body?.error ? {error: body.error} : {})};
+    }});
   function renderTickets() {   // 받을 때마다 카드를 새로 만든다(뒤집힘 · 뒷면 첫 줄도 처음 모양으로)
+    savedTickets?.(tickets.length ? ticketStart.picks(tickets) : null);   // 「어디로 갈까요?」 펼침 목록도 같은 목록으로
     ticketsView.set({tickets, listTurn: ticketsView.state.listTurn + 1, flipped: tickets.map(() => false), chains: tickets.map(() => null)});
   }
   function flipTicket(index:number) {

@@ -1,6 +1,6 @@
 # 02 길찾기
 
-장소를 찾아 출발 · 도착을 정하면 바로 경로를 찾고, 경로 카드를 골라 단계를 보고, 「이 길로 출발」로 타고 가거나 목록에서 ‹ 로 검색까지 돌아가 끝내는 흐름. 로그인 없이 쓴다.
+저장한 승차권을 골라 바로 출발하거나, 장소를 찾아 출발 · 도착을 정하면 바로 경로를 찾고, 경로 카드를 골라 단계를 보고, 「이 길로 출발」로 타고 가거나 목록에서 ‹ 로 검색까지 돌아가 끝내는 흐름. 승차권 말고는 로그인 없이 쓴다.
 
 화면 기획(조립 화면 · 번호 설명 · 흐름 한 장)은 스토리북 **화면 기획** 에 있다 — `npm run storybook` → [`화면-기획--flow-02`](http://localhost:6006/?path=/story/화면-기획--flow-02). 설명 원본은 `docs/flows/screens/02-journey/*.json`.
 
@@ -21,7 +21,11 @@ flowchart TD
   WithEnd -- "여기로 도착" --> HereKnown{"내 위치를 알고 있나"}
   HereKnown -- "안다" --> Go
   HereKnown -- "모른다" --> FindOther
-  Form["장소 검색: 칸 하나"] --> Type["글자 치기 → 역 · 장소 한 목록"]
+  Form["장소 검색: 칸 하나 · 펼침 목록(승차권 · 지난 장소)"] -- "지난 장소" --> Picked
+  Form -- "승차권" --> TicketGo["지금 위치 · 지금 시각으로 다시 찾기"]
+  TicketGo -- "저장한 출발지 300m 안 · 같은 길 있음" --> Ride
+  TicketGo -- "멀다 · 위치 모름 · 같은 길 없음" --> Result
+  Form --> Type["글자 치기 → 역 · 장소 한 목록"]
   Type -- "결과 없음 · 실패" --> NoPlace[/"목록 자리에 안내"/]
   Type -- "목록에서 고르기" --> Picked["슝 마커 + 작은 시트"]
   Picked -- "뒤로" --> Type
@@ -48,6 +52,8 @@ flowchart TD
 
 ## 단계
 1. **열기** — 칸 하나짜리 장소 검색이 열리고 초점이 간다. 내 위치를 알면 지도가 그리로 간다. 지난 검색이 있으면 그 결과 · 고른 카드 · 시각 그대로 연다.
+   - **펼침 목록**(2026-12-17) — 빈 입력칸에 초점이 가면 칸 아래로 저장한 승차권(오늘 타는 것 · 지금과 시각이 가까운 것 먼저), 그 밑에 전에 고른 장소(최근 5곳)가 열린다. 글자를 치거나 Esc · 바깥 누르기면 닫힌다. 둘 다 없으면 열지 않는다. 지난 장소는 이 기기에만 두고(`subway-place-history`) 로그아웃 · 탈퇴하면 지운다. 고른 장소만 남고 행사 · 치다 만 글자는 안 남는다.
+   - **승차권으로 바로 출발** — 지금 위치 · 지금 시각으로 다시 찾는다. 저장한 출발지에서 300m 안이면 저장한 경로로 바로 타고 가기를 시작한다. 멀면 지금 위치 → 타는 곳 → 저장한 경로를 「저장한 경로」 · 「가장 빠른 길보다 N분 더」로 목록 맨 위에 두고 시작하지 않는다. 시트를 열면 맨 위 승차권의 첫 구간을 미리 찾아 둔다(이미 허락된 위치만 · 60초까지 씀).
 2. **장소 찾기** — 역은 치는 대로, 장소는 두 글자부터 0.3초 뒤 찾아 한 목록으로 보여 준다(늦게 온 답은 버린다). 고르면 슝 마커와 작은 시트가 뜬다. 한쪽 끝이 이미 정해져 있으면 고르는 즉시 경로를 찾는다.
 3. **끝 정하기** — 작은 시트의 「여기로 도착」은 내 위치를 알면 바로 찾고, 모르면 출발을 같은 방식으로 찾는다. 「여기서 출발」은 도착을 같은 방식으로 찾는다.
 4. **찾기** — 찾는 동안 「경로를 찾고 있어요」와 뼈대 카드. 시각은 묻지 않고 지금 출발로 찾는다.
@@ -60,6 +66,8 @@ flowchart TD
 | 갈림길 | 동작 · 문구 |
 |---|---|
 | 불러오는 중 | 장소 찾기: 목록이 늦게 채워질 뿐 따로 표시 없음 / 경로: 「경로를 찾고 있어요」 + 뼈대 카드 |
+| 저장한 경로를 못 찾음 | 「지금은 저장한 경로를 찾지 못했어요」 + 다른 경로 목록(안내를 시작하지 않는다 · 까닭은 서버 답으로 알 수 없어 말하지 않는다) |
+| 승차권을 골랐는데 위치를 모름 | 저장한 출발지 기준 경로 목록만. 위치 허락 창을 새로 띄우지 않는다 |
 | 경로 없음 | 「경로를 찾지 못했어요. {서버가 준 이유}」 — 이유가 없으면 「출발지나 도착지를 바꿔 보세요.」 · 「다시 찾기」 단추 |
 | 연결 실패 | 「경로를 찾지 못했어요. 연결이 불안정해요. 잠시 뒤 다시 찾아 주세요.」 · 「다시 찾기」 |
 | 장소 검색 실패 · 결과 없음 | 목록 자리에 안내([06](06-search-merge.md)) |
@@ -79,6 +87,8 @@ flowchart TD
 | 시작 단추 · 연결(승차권 길 지우기) | `web/index.html` `#routeButton` · `web/maplibre_runtime.mts` `initJourney` · `web/lib/journey-ui.mts` `start` |
 | 끝내기(시트 닫힘 · 타고 가기 끝) | `web/lib/journey-ui.mts` `sheetClosed` · `rideEnded` · `endJourney` |
 | 장소 찾기 · 작은 시트 · 끝 정하기 | `web/lib/journey-ui.mts` `typed` · `placePicked` · `chooseEnd` · `changeEnd` · `web/lib/place-search.mts` · `web/components/place_search.tsx` |
+| 펼침 목록 · 지난 장소 | `web/components/ticket_picks.tsx` · `web/lib/place-history.mts` |
+| 승차권으로 바로 출발 | `web/user/ticket_start.mts`(차례 · 다시 찾기 · 미리 찾기) · `web/lib/journey-ui.mts` `savedTicket` · `web/user/account.mts` `renderTickets`(목록 넘기기) |
 | 출발 시각 | `web/lib/journey-ui.mts` `whenOpen` · `wheelMoved` · `web/lib/time-wheel.mts` · `web/components/journey_when.tsx` |
 | 찾기 · 실패 문구 · `/api/route` | `web/lib/journey-ui.mts` `go` |
 | 지난 검색 열기 · 역 시트에서 열기 · 뒤로 | `web/lib/journey-ui.mts` `open` · `openWith` · `back` |

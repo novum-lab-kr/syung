@@ -1,15 +1,18 @@
 // 장소 검색 화면 조각: 웹 components/place_search.tsx + syung.css .ps-* · .jstep 와 같은 구조 · 문구 · 크기. 상태 · 찾기는 JourneySheet 가 들고 여기는 그리기만.
 import { lineName, liveText, stationName } from '../i18n/names';
 import { ONE_LINE, t } from '../i18n/t';
-import { Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
-import type { ComponentRef, Ref } from 'react';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
+import { useContext, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { distanceText, inkOn, type PlaceHit } from '../../../web/lib/place-search.mts';
 import { BackIcon, CloseIcon, SearchIcon } from '../components/Icons';
+import type { Ticket } from '../account/api';
 import { BrandLogo } from '../account/icons';
 import { LoginLogo } from '../account/LoginMotion';
+import { SheetScrollContext } from '../components/Sheet';
 import { EventKindMark } from '../components/EventKindMark';
 import { eventKind } from './eventKinds';
+import { PastMark, TicketMark } from './icons';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
@@ -31,20 +34,61 @@ export function JourneyStep({ canBack, onPress }: { canBack: boolean; onPress():
   );
 }
 
-interface FieldProps { value: string; label?: string; onChange(text: string): void; onEnter?(): void; inputRef?: Ref<ComponentRef<typeof TextInput>>; bare?: boolean }
+interface FieldProps { value: string; label?: string; onChange(text: string): void; onEnter?(): void; onFocus?(): void; onBlur?(): void; inputRef?: Ref<ComponentRef<typeof TextInput>>; bare?: boolean }
 // 웹 .ps-field(둥근 칸 · 노란 테두리 · 돋보기 · 지우기)
-export function PlaceSearchField({ value, label = PLACE_SEARCH_LABEL, onChange, onEnter, inputRef, bare = false }: FieldProps) {
+export function PlaceSearchField({ value, label = PLACE_SEARCH_LABEL, onChange, onEnter, onFocus, onBlur, inputRef, bare = false }: FieldProps) {
   const theme = useTheme();
   return (
     <View style={[styles.field, bare ? null : { borderColor: theme.color.syung, backgroundColor: theme.color.syungSoft }]}>
       <SearchIcon size={20} color={theme.color.syungInk} />
       <TextInput ref={inputRef} value={value} onChangeText={onChange} accessibilityLabel={label} placeholder={PLACE_SEARCH_LABEL} placeholderTextColor={theme.color.secondary}
-        autoComplete="off" autoCorrect={false} returnKeyType="go" onSubmitEditing={onEnter}
+        autoComplete="off" autoCorrect={false} returnKeyType="go" onSubmitEditing={onEnter} onFocus={onFocus} onBlur={onBlur}
         style={[styles.input, { color: theme.color.syungInk, fontFamily: theme.font.body }]} />
       {value ? (
         <Pressable accessibilityRole="button" accessibilityLabel={t('search.clear')} onPress={() => onChange('')} style={styles.clear}>
           <CloseIcon size={18} color={theme.color.secondary} />
         </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export interface SearchPicks { tickets: readonly Ticket[]; places: readonly PlaceHit[]; onTicket(index: number): void }
+const PICK_ROW = 44;
+const PICK_GAP = 6;        // 입력칸과 목록 사이
+const PICK_END = 10;       // 목록 끝과 시트 아래 사이
+const PICK_MIN = 92;       // 작은 화면에서도 두 줄은 보이게
+// 웹 ticket_picks.tsx SearchCombo: 빈 입력칸에 초점이 가면 저장한 승차권 · 지난 장소를 아래 내용 위에 겹쳐 펼친다. 넘치면 목록 안에서만 민다
+function SearchCombo({ open, picks, onPast, children }: { open: boolean; picks: SearchPicks; onPast(hit: PlaceHit): void; children: ReactNode }) {
+  const theme = useTheme();
+  const dark = theme.name === 'dark';
+  const scroll = useContext(SheetScrollContext);
+  const [fieldEnd, setFieldEnd] = useState(0);
+  const [fieldHeight, setFieldHeight] = useState(56);
+  const count = picks.tickets.length + picks.places.length;
+  const room = Math.max(PICK_MIN, (scroll ? scroll.stickBottom + scroll.endPad : 0) - fieldEnd - PICK_GAP - PICK_END);
+  const row = (key: string, label: string, icon: (rowColor: string) => ReactNode, name: string, pick: () => void) => (
+    <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} onPress={() => { Keyboard.dismiss(); pick(); }}
+      style={({ pressed }) => [styles.pickRow, pressed ? { backgroundColor: theme.color.control } : null]}>
+      {({ pressed }) => (
+        <>
+          <View style={styles.pickIcon}>{icon(pressed ? theme.color.control : theme.color.paper)}</View>
+          <Text numberOfLines={1} style={[styles.pickName, { color: theme.color.ink, fontFamily: theme.font.body }]}>{name}</Text>
+        </>
+      )}
+    </Pressable>
+  );
+  return (
+    <View style={styles.combo} onLayout={({ nativeEvent: { layout } }) => { setFieldEnd(layout.y + layout.height); setFieldHeight(layout.height); }}>
+      {children}
+      {open && count > 0 ? (
+        <View accessibilityLabel={t('picks.label')} style={[styles.picks, { top: fieldHeight + PICK_GAP, maxHeight: room, borderColor: theme.color.rule, backgroundColor: theme.color.paper, boxShadow: dark ? '0 6px 18px rgba(0,0,0,.45)' : '0 6px 18px rgba(20,20,20,.12)' }]}>
+          <ScrollView nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.picksBody}>
+            {picks.tickets.map((ticket, index) => row(`ticket-${ticket.id}`, `${ticket.name}, ${stationName(ticket.from.name)} → ${stationName(ticket.to.name)}`,
+              (rowColor) => <TicketMark dark={dark} gap={rowColor} />, ticket.name, () => picks.onTicket(index)))}
+            {picks.places.map((hit) => row(`place-${hit.name}|${hit.lat}|${hit.lng}`, t('picks.past', { name: hitName(hit) }), () => <PastMark dark={dark} />, hitName(hit), () => onPast(hit)))}
+          </ScrollView>
+        </View>
       ) : null}
     </View>
   );
@@ -187,19 +231,22 @@ export function PlaceEmpty({ query, failed, onRetry }: { query: string; failed: 
 }
 
 interface SearchProps {
+  picks?: SearchPicks | null;
   title: string; query: string; hits: PlaceHit[]; failed: boolean; pending: boolean; notice: string; here: boolean;
   fixed: { end: 'from' | 'to'; name: string } | null;
   inputRef: Ref<ComponentRef<typeof TextInput>>;
   onQuery(text: string): void; onPick(hit: PlaceHit): void; onHere(): void; onMap(): void; onRetry(): void;
 }
 // 웹 PlaceSearch(+ 한쪽이 정해졌으면 PlaceEndsCard)
-export function PlaceSearch({ title, query, hits, failed, pending, notice, here, fixed, inputRef, onQuery, onPick, onHere, onMap, onRetry }: SearchProps) {
+export function PlaceSearch({ title, query, hits, failed, pending, notice, here, fixed, picks = null, inputRef, onQuery, onPick, onHere, onMap, onRetry }: SearchProps) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
+  const [focused, setFocused] = useState(false);
   const wanted = query.trim();
   const listed = hits.length > 0 || here;
   const mapRow = wanted ? null : <PlaceMapRow onPick={onMap} last={hits.length === 0} />;
-  const field = <PlaceSearchField value={query} label={fixed ? (fixed.end === 'from' ? t('place.toPlace') : t('place.fromPlace')) : PLACE_SEARCH_LABEL} onChange={onQuery} inputRef={inputRef} bare={fixed !== null} />;
+  const field = <PlaceSearchField value={query} label={fixed ? (fixed.end === 'from' ? t('place.toPlace') : t('place.fromPlace')) : PLACE_SEARCH_LABEL} onChange={onQuery} inputRef={inputRef} bare={fixed !== null} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />;
+  const combo = fixed === null && picks ? <SearchCombo open={focused && !query} picks={picks} onPast={onPick}>{field}</SearchCombo> : field;
   const fixedRow = fixed ? (
     <View style={styles.endRow}>
       <View style={[styles.endDot, { backgroundColor: fixed.end === 'from' ? theme.color.syung : theme.color.syungInk, borderColor: theme.color.syungInk }]} />
@@ -216,7 +263,7 @@ export function PlaceSearch({ title, query, hits, failed, pending, notice, here,
         <View style={[styles.route, { borderColor: theme.color.syung, backgroundColor: theme.color.syungSoft }]}>
           {fixed.end === 'from' ? <>{fixedRow}<View style={styles.dashClip}><View style={[styles.dash, { borderColor: theme.color.syungDeep }]} /></View>{field}</> : <>{field}<View style={styles.dashClip}><View style={[styles.dash, { borderColor: theme.color.syungDeep }]} /></View>{fixedRow}</>}
         </View>
-      ) : field}
+      ) : combo}
       {notice ? <Text accessibilityRole="alert" style={[styles.note, body, { color: theme.color.ink }]}>{notice}</Text> : null}
       {listed ? (
         <View accessibilityLabel={t('search.results')}>
@@ -271,6 +318,12 @@ const styles = StyleSheet.create({
   stepClose: { right: 6 },
   stepBack: { left: 6 },
   ps: { gap: tokens.space[3] },
+  combo: { zIndex: 3 },
+  picks: { position: 'absolute', left: 0, right: 0, borderWidth: 1, borderRadius: tokens.radius[12] },
+  picksBody: { paddingVertical: tokens.space[1] },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: PICK_ROW, paddingHorizontal: 14 },
+  pickIcon: { marginHorizontal: -3 },
+  pickName: { flexShrink: 1, fontSize: tokens.text[16] },
   // 줄 높이 28 · 글자 22 라 글자 위에 빈칸 3 — 그만큼 당겨 ‹ 아래~제목 글자를 ‹ 위 10 과 맞춘다(2026-12-04 사용자). 웹 .ps-title 은 -4 — 앱 글꼴은 글자 위 빈칸이 4 라 -4 면 글자가 스크롤 칸 위 끝에 닿아 3 으로 둔다(잰 값 10.9)
   title: { marginTop: -3, marginHorizontal: 2, fontSize: tokens.text[22], lineHeight: 28 },
   field: { zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: tokens.space[2], minHeight: 56, paddingLeft: 14, paddingRight: 6, borderWidth: 2, borderColor: 'transparent', borderRadius: tokens.radius[16] },

@@ -3,7 +3,8 @@
 // 모듈이 없는 옛 빌드에서도 Metro 로 새 JS 를 받으니 정적 import 하면 앱이 죽는다(expo-location 은 불러오는 순간 네이티브 모듈을 찾는다). 있는지 보고 나서 불러온다.
 import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState } from 'react';
-import { ensureLocationConsent, useLocationConsent } from './locationConsent';
+import { BAD_FIX_M } from '../../../web/lib/ride-along.mts';
+import { ensureLocationConsent, hasConsent, useLocationConsent } from './locationConsent';
 import { grantLocation } from './locationSettings';
 
 export type LngLat = readonly [number, number];   // 경도, 위도
@@ -30,6 +31,12 @@ function withinTimeout<Value>(work: Promise<Value>): Promise<Value | null> {
   });
 }
 
+async function readFix(Location: NonNullable<Awaited<ReturnType<typeof loadLocation>>>, worst = Infinity): Promise<LngLat | null> {
+  const position = await Location.getLastKnownPositionAsync({ maxAge: FIX_MAX_AGE })
+    ?? await withinTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+  return position && (position.coords.accuracy ?? 0) <= worst ? [position.coords.longitude, position.coords.latitude] : null;
+}
+
 // 지금 한 번 물어본다(처음이면 권한 창이 뜬다). 거부 · 시간 초과 · 실패 · 모듈 없음은 모두 null
 // pressed = 손으로 누름: OS 권한을 이미 다시 물을 수 없게 거절했으면 설정 앱 안내를 띄운다(locationSettings)
 async function askFix(pressed = false): Promise<LngLat | null> {
@@ -38,9 +45,7 @@ async function askFix(pressed = false): Promise<LngLat | null> {
     if (!Location) return null;
     if (!await ensureLocationConsent()) return null;
     if (!await grantLocation(Location, pressed)) return null;
-    const position = await Location.getLastKnownPositionAsync({ maxAge: FIX_MAX_AGE })
-      ?? await withinTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-    return position ? [position.coords.longitude, position.coords.latitude] : null;
+    return await readFix(Location);
   } catch {
     return null;
   }
@@ -49,6 +54,19 @@ async function askFix(pressed = false): Promise<LngLat | null> {
 // 승차권 📍: 아는 위치가 있으면 그것, 없으면 지금 한 번 물어본다(웹 currentFix 와 같다 — 수도권 밖이어도 돌려준다)
 export async function currentFix(): Promise<LngLat | null> {
   return known ?? askMyLocation();
+}
+
+// 이미 허락된 위치만 조용히(길찾기의 저장한 승차권). 동의 시트도 OS 권한 창도 띄우지 않는다 — 허락 전이거나 너무 어림한 값이면 null(웹 quietLocation 과 같다)
+export async function quietFix(): Promise<LngLat | null> {
+  if (known) return known;
+  if (!hasConsent()) return null;
+  try {
+    const Location = await loadLocation();
+    if (!Location || !(await Location.getForegroundPermissionsAsync()).granted) return null;
+    return await readFix(Location, BAD_FIX_M);
+  } catch {
+    return null;
+  }
 }
 
 // 위치 기능을 손으로 눌렀을 때(길찾기 「내 위치」 · 승차권 📍 · 설정 「위치 동의하기」): 동의 시트 → OS 권한(거절 뒤면 설정 안내) → 한 번 받기.

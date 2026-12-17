@@ -6,6 +6,7 @@
 import { lineName, stationName, tr, withLang } from '../i18n/index.mts';
 import { appMapMode, serverUrl } from './server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로 · 브라우저 뒤로는 웹에서만
 import { endName, findEvents, sharedFromName, findStations, inkOn, mergeHits, sameSpot, swappedEnds, type FoundPlace, type PlaceHit, type PlaceKind, type SearchableEvent, type SearchableStation } from './place-search.mts';
+import type { PlaceHistory } from './place-history.mts';   // 전에 고른 장소(이 기기에만 · 본체가 만들어 넘긴다)
 import { createTimeWheel, type TimeWheel } from './time-wheel.mts';
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from './ride-along.mts';   // 타고 가기에서 걷는 구간만 다시 찾기(본체가 같은 단계에서 요청)
 import { courseView, type CourseResponse, type CourseView } from './course.mts';   // 도착역 근처 오늘 행사(역 시트 「오늘 뭐 하지?」와 같은 셈 · 본체가 같은 단계에서 요청)
@@ -26,11 +27,15 @@ export type TrackLeg = (Pick<WalkLeg, 'type' | 'seconds'> & { exit?:string }) | 
 export interface Plan { tag?:string; tags?:string[]; kind:string; leaveBy:string; arrives:string; minutes:number; transfers:number; walkMinutes:number; legs:Leg[] }
 // 경로의 이름표 전부(가장 빠른 길 · 환승 적은 길 · 덜 걷는 길 · 걸어가기 — 서버가 준 차례). tags 가 없는 옛 응답 · 저장된 경로는 tag 하나로
 // 서버 길 이름표(server journey_graph tags — 한국어 값)를 보일 때만 바꾼다. 비교 · 저장은 한국어 값 그대로 · 모르는 값은 그대로(앱 serverWords.ts 와 같은 넷)
-const TAG_TEXT:Readonly<Record<string, () => string>> = {'가장 빠른 길': () => tr('가장 빠른 길'), '환승 적은 길': () => tr('환승 적은 길'), '덜 걷는 길': () => tr('덜 걷는 길'), '걸어가기': () => tr('걸어가기')};
-export const tagText = (tag:string):string => TAG_TEXT[tag]?.() ?? tag;
+const TAG_TEXT:Readonly<Record<string, () => string>> = {'가장 빠른 길': () => tr('가장 빠른 길'), '환승 적은 길': () => tr('환승 적은 길'), '덜 걷는 길': () => tr('덜 걷는 길'), '걸어가기': () => tr('걸어가기'), '저장한 경로': () => tr('저장한 경로')};
+const SLOWER_TAG = /^가장 빠른 길보다 (\d+)분 더$/;   // 승차권으로 찾은 길(user/ticket_start.mts)의 이름표
+export const tagText = (tag:string):string => {
+  const slower = SLOWER_TAG.exec(tag);
+  return slower ? tr('가장 빠른 길보다 {n}분 더', { n: Number(slower[1]) }) : TAG_TEXT[tag]?.() ?? tag;
+};
 export const planTags = (plan:Pick<Plan, 'tag' | 'tags'>):string[] => Array.isArray(plan.tags) ? plan.tags.filter(name => typeof name === 'string' && name !== '') : plan.tag ? [plan.tag] : [];
 interface PlaceAnswer { ok:boolean; error?:string; places:FoundPlace[] }
-interface RouteAnswer { ok:boolean; error?:string; plans:Plan[] }
+export interface RouteAnswer { ok:boolean; error?:string; plans:Plan[] }
 type Colors = Record<string, string>;
 type Seg = { k:'wait'; s:number } | { k:'walk'; s:number; l:TrackLeg } | { k:'ride'; s:number; l:TrackTransit };
 type End = { lat:number; lng:number; name?:string; kind?:PlaceKind };
@@ -60,7 +65,7 @@ export interface KindTabView { kind:string; name:string; count:number; pressed:b
 export type JourneyResultView = { kind:'none' } | { kind:'loading' } | { kind:'failed'; message:string } | { kind:'plans'; tabs:KindTabView[] | null; cards:PlanCardView[] };
 // 장소 검색: fixed 는 이미 정해진 끝(그 반대쪽을 찾는다), here 는 맨 위 「내 위치」 줄을 보일지
 export interface FixedEnd { which:EndKind; name:string }
-export interface PlaceSearchView { title:string; query:string; hits:PlaceHit[]; pending:boolean; failed:boolean; fixed:FixedEnd | null; here:boolean; places?:FoundPlace[]; asked?:string; cut?:boolean }   // places · asked: 직전 장소 답과 그때 물은 말 · cut: 찾던 중 골라서 끊겼다
+export interface PlaceSearchView { title:string; query:string; hits:PlaceHit[]; pending:boolean; failed:boolean; fixed:FixedEnd | null; here:boolean; places?:FoundPlace[]; asked?:string; cut?:boolean; tickets?:readonly SavedTicket[]; history?:readonly PlaceHit[] }   // tickets · history: 입력칸 펼침 목록의 저장한 승차권 · 전에 고른 장소 · places · asked: 직전 장소 답과 그때 물은 말 · cut: 찾던 중 골라서 끊겼다
 export interface JourneySummaryView { from:string; to:string; when:string; aria:string }
 // 도착역 근처 오늘 행사: 역 이름 · 역 시트 「오늘 뭐 하지?」와 같은 그릴 거리
 export interface ArrivalNearView { station:string; course:CourseView }
@@ -79,6 +84,7 @@ export interface JourneyView {
   pickedCrowd?:CrowdNowView | null;   // 고른 곳이 드는 혼잡 영역의 지금 한 줄(없으면 숨김)
   notice?:string; canBack?:boolean; mapPick?:boolean;   // mapPick: 「지도에서 고르기」 줄을 보일지(본체가 pickOnMap 을 넘겼다)
     // notice: 찾지 않고 알리는 말(출발과 도착이 같을 때) · canBack: 한 단계 돌아갈 곳이 있다(없으면 닫기)
+  savedGone?:boolean;   // 승차권으로 찾았는데 저장한 경로를 못 찾았다(목록 위에 한 줄)
   pickedOnly?:EndKind | null;   // 고른 장소 시트에 이 단추 하나만(한쪽이 정해진 검색에서 「지도에서 고르기」 — 연 칸에만 넣는다)
 }
 // 화면 조각의 단추 · 입력칸이 부르는 것
@@ -86,11 +92,18 @@ export interface JourneyActions {
   typed(text:string):void; clear():void; enter():void; retrySeek():void; leave():void; place(hit:PlaceHit):void; here():void; mapPick():void; end(which:EndKind):void; arrivals():void; changeEnd(which:EndKind):void; swap():void;
   whenRow():void; whenNow():void; whenGo():void;
   tab(kind:string):void; card(index:number):void; ticket(index:number):void; retry():void; go(index:number):void;
+  savedTicket(index:number):void;   // 입력칸 펼침 목록의 저장한 승차권
 }
 // 승차권 등록(user/account.mts 가 맡는다): 값을 채워 경로 목록 위에 발권 화면(서랍)을 연다(로그인 전이면 로그인 팝업). search 는 발권 화면을 닫을 때 그대로 돌려줄 지난 검색
 export interface TicketStart { from:End & { name:string }; to:End & { name:string }; leaveBy:string; tomorrow:boolean; fromHere:boolean; plan:Plan }
 export interface TicketDesk { start(draft:TicketStart, search:unknown):void }
 export interface TicketReturn { back():void }
+// 저장한 승차권(user/account.mts 가 로그인한 사람의 목록으로 밀어 넣는다 — 차례 · 다시 찾기 셈은 user/ticket_start.mts)
+export interface SavedTicket { name:string; from:End & { name:string }; to:End & { name:string } }
+// again: 차례를 지금 시각으로 다시 세운 목록(열 때마다) · prepare: 맨 위 승차권의 첫 구간을 미리 찾는다
+// find 의 답: start 바로 안내해도 되는 길(plans[0]) · missing 저장한 경로를 못 찾았다 · fromSaved 지금 위치가 아니라 저장한 출발지에서 찾았다
+export interface TicketTrip { answer:RouteAnswer; start:boolean; missing:boolean; fromSaved:boolean; spot:{ lat:number; lng:number } | null }   // spot: 찾을 때 쓴 지금 위치(모르면 null)
+export interface TicketPicks { list:readonly SavedTicket[]; again():TicketPicks; prepare():Promise<void>; find(index:number):Promise<TicketTrip> }
 
 // 본체가 넘기는 것(이 파일이 쓰는 칸만)
 export interface JourneyDeps {
@@ -101,6 +114,7 @@ export interface JourneyDeps {
   // 「지도에서 고르기」 줄을 보일지: 누르면 지도 가운데에 길게 누름과 같은 「고른 장소」 시트(지도를 끌면 핀 고정 · 멈추면 주소 다시 — 본체 ui/map_press createPinFollow)
   pickOnMap?:boolean;
   locate?:()=>Promise<boolean>;   // 위치가 없을 때 「내 위치」 줄: 동의 시트 → 위치 받기(받으면 true — 본체 locateOnce · 2026-12-03)
+  history?:PlaceHistory;
   rideStart?:(plan:Plan, toName:string, fromName:string)=>void;   // 「이 길로 출발」: 타고 가기 카드를 연다(본체가 ui/ride_along 을 잇는다)
   // 오늘 문화행사(본체가 행사 층 map/events.mts 를 잇는다): list 받아 둔 행사(아직 없으면 null) · load 받기(층이 꺼져 있어도) · open 누른 행사의 모달
   events?:{ list():readonly SearchableEvent[] | null; load():Promise<void>; open(hit:PlaceHit):void };
@@ -203,7 +217,7 @@ export function wheelDate(time:string, now = new Date()):Date { const [hours = 0
 
 const TICKET_NO_START = tr('내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.');   // 펼친 카드는 길어 위 안내 줄이 안 보인다: 단추 바로 위에
 
-export function initJourney({openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, events, crowd}:JourneyDeps) {
+export function initJourney({openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, events, crowd, history}:JourneyDeps) {
   const picked:{ from:End | null; to:End | null } = {from: null, to: null};
   const names:Record<EndKind, string> = {from: HERE_NAME, to: ''};
   let last:LastSearch | null = null;   // the last search: {d, sel, from, to, at} — kept while its route is on the map
@@ -222,7 +236,8 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   const emptySearch = (fixed:FixedEnd | null = null):PlaceSearchView => ({title: fixed?.which === 'from' ? tr('어디로 갈까요?') : fixed ? tr('어디서 출발할까요?') : tr('어디로 갈까요?'), query: '', hits: [], pending: false, failed: false, fixed, here: fixed?.which === 'to' && (hereKnown() || !!locate)});   // 위치가 없어도 줄은 보인다 — 누르면 그때 묻는다(2026-12-03 범위 추가 ③)
   const freshView = ():JourneyView => ({stage: 'search', search: emptySearch(), picked: null, done: false, summary: null, whenText: tr('지금 출발'), whenAt: false, whenOpen: false, status: {text: '', sr: false}, result: {kind: 'none'}});
   let view = freshView();
-  const paint = () => { if (body) { view.canBack = canGoBack(); view.mapPick = !!pickOnMap; view.pickedOnly = pointShown() ? point!.only : null; view.pickedCrowd = view.picked && crowd ? crowd.nowAt(view.picked.lat, view.picked.lng) : null; drawJourney(body, view, actions); } };
+  let picks:TicketPicks | null = null, chosenTicket:{ picks:TicketPicks; index:number } | null = null;   // 저장한 승차권 · 지금 찾거나 보고 있는 것이 어느 승차권에서 왔나(다시 찾기)
+  const paint = () => { if (body) { if (!view.search.fixed) { view.search.tickets = picks?.list ?? []; view.search.history = history?.list() ?? []; } view.canBack = canGoBack(); view.mapPick = !!pickOnMap; view.pickedOnly = pointShown() ? point!.only : null; view.pickedCrowd = view.picked && crowd ? crowd.nowAt(view.picked.lat, view.picked.lng) : null; drawJourney(body, view, actions); } };
   const focusSearch = () => document.getElementById('placeInput')?.focus({preventScroll: true});
 
   // 출발 시각: 지금, 또는 오늘의 5분 단위 시각(발권 화면과 같은 바퀴 — 지금보다 앞은 고를 수 없다)
@@ -290,6 +305,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     // 오늘 문화행사: 검색 목록 · 찾던 장소는 그대로 두고 그 위에 행사 모달(닫으면 목록으로 · 「가는 길」은 모달에서). 한쪽이 정해진 검색이면 아래처럼 그 행사 자리를 끝으로
     if (hit.event && events && !view.search.fixed) { (document.activeElement as HTMLElement | null)?.blur?.(); events.open(hit); return; }
     cutSeek(); view.notice = '';
+    history?.add(hit);
     const fixed = view.search.fixed;
     if (fixed) { fillOther(fixed.which, endOf(hit)); return; }
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -424,7 +440,9 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     map.flyTo({center: [at.lng, at.lat], zoom: map.getZoom(), padding: {top: 0, bottom: PICK_PAD, left: 0, right: 0}, duration: 600});   // 작은 시트 위로(줌은 그대로)
   }
 
-  const fromOf = () => picked.from || (names.from === HERE_NAME && myLocation() ? {lat: myLocation()![1]!, lng: myLocation()![0]!} : null);
+  let quietHere:{ lat:number; lng:number } | null = null;   // 지도의 내 위치를 켜지 않고 승차권으로 찾을 때 조용히 받은 위치 — 그 결과에서 다시 찾기 · 맞바꾸기 · 승차권 등록이 이어 쓴다
+  const hereSpot = () => { const here = myLocation(); return here ? {lat: here[1]!, lng: here[0]!} : quietHere; };
+  const fromOf = () => picked.from || (names.from === HERE_NAME ? hereSpot() : null);
   function fold() {
     const label = whenLabel();
     view.done = true; view.stage = 'route';
@@ -519,7 +537,53 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     paint();
   }
 
+  // 입력칸 펼침 목록의 승차권을 고름: 지금 시각으로 다시 찾아 저장한 출발지 근처면 바로 안내, 아니면 저장한 경로를 맨 위에 둔 목록(셈은 user/ticket_start.mts)
+  async function savedTicket(from:TicketPicks | null, index:number) {
+    const ticket = from?.list[index];
+    if (!from || !ticket) return;
+    const my = ++goSeq, mine = mounted;
+    cutSeek(); whenOpen(false); whenSet({k: 'now'});
+    const chosen = chosenTicket = {picks: from, index};
+    const ends = (fromSaved:boolean) => {
+      if (fromSaved) { picked.from = ticket.from; names.from = ticket.from.name; } else useHere();
+      picked.to = ticket.to; names.to = ticket.to.name;
+    };
+    ends(!hereKnown());
+    last = null; view.notice = ''; view.savedGone = false; view.picked = null; setPlaceMarker(null);
+    view.status = {text: tr('경로를 찾고 있어요'), sr: false}; view.result = {kind: 'loading'}; fold(); paint();
+    const current = () => my === goSeq && inSheet && mine !== 0 && mounted === mine && view.stage === 'route';   // 닫았거나 다른 것을 골랐거나 출발 · 도착을 바꾸러 갔으면 안내를 시작하지 않는다
+    try {
+      const trip = await from.find(index);
+      if (!current()) return;
+      quietHere = trip.spot; ends(trip.fromSaved); fold();
+      if (!trip.answer.ok) { failed(trip.answer.error || tr('출발지나 도착지를 바꿔 보세요.')); return; }
+      view.status.text = '';
+      last = {d: trip.answer, sel: 0, from: names.from, to: names.to, at: '', when: {k: 'now'}, picked: {...picked}};
+      dispatchEvent(new CustomEvent('syung:route'));
+      if (trip.start && rideStart) {   // 목록을 그리지 않고 바로
+        try { showRoute?.(trip.answer.plans[0]!); } catch (error) { console.warn('지도에 경로를 그리지 못했어요', error); }
+        rideGo(0);
+        return;
+      }
+      render(trip.answer, 0);
+      view.savedGone = trip.missing;
+      paint();
+      chosenTicket = chosen;
+      const sheetBody = body?.closest('.sheet-body'); if (sheetBody) sheetBody.scrollTop = 0;
+    } catch { if (current()) failed(tr('연결이 불안정해요. 잠시 뒤 다시 찾아 주세요.')); }
+  }
+  // 저장한 승차권 목록이 바뀌었다(로그인 · 등록 · 지움 · 로그아웃은 null). 빈 첫 검색을 보고 있으면 맨 위 승차권의 첫 구간을 미리 찾는다
+  function savedTickets(next:TicketPicks | null) {
+    picks = next;
+    if (inSheet && view.stage === 'search') { paint(); prepareTicket(); }
+  }
+  // 전에 고른 장소: 로그인한 회원을 확인했거나(주인이 다르면 지운다) 다른 탭에서 바뀌었다
+  function placeMember(id:number | null) { history?.setMember(id); if (inSheet && view.stage === 'search') paint(); }
+  function placesChanged() { history?.reload(); if (inSheet && view.stage === 'search') paint(); }
+  const prepareTicket = () => { if (picks?.list.length && !view.search.fixed) void picks.prepare(); };
+
   async function go() {
+    chosenTicket = null; view.savedGone = false;
     const from = fromOf(), to = picked.to, my = ++goSeq, mine = mounted;
     const trip = {from: names.from, to: names.to, picked: {...picked}};
     if (!from || !to) { searchFor(from ? 'from' : 'to', from ? names.from : names.to); return; }
@@ -599,7 +663,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     whenRow() { whenOpen(!view.whenOpen); },
     whenNow() { whenSet({k: 'now'}); whenOpen(false); go(); },
     whenGo() { draft = keepPickable(draft!); whenSet({k: 'at', d: new Date(draft)}); whenOpen(false); go(); },
-    tab: filter, card: cardPressed, ticket: index => { ticket(index); }, retry: () => { go(); }, go: index => { rideGo(index); },
+    tab: filter, card: cardPressed, ticket: index => { ticket(index); }, retry: () => { if (chosenTicket) void savedTicket(chosenTicket.picks, chosenTicket.index); else void go(); }, savedTicket: index => { void savedTicket(picks, index); }, go: index => { rideGo(index); },
   };
 
   function showResults() {
@@ -623,11 +687,11 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     const kept = trail?.search ?? (view.search.fixed ? null : view.search), keep = !last && !!kept?.query.trim(), unfinished = keep && (kept!.pending || !!kept!.cut);
     view = freshView();
     if (keep) view.search = kept!;
-    trail = routeBack = originStation = null;
+    trail = routeBack = originStation = null; chosenTicket = null; picks = picks?.again() ?? null;
     mountView();
     inSheet = true;
     armHistory();
-    if (!last) { when = {k: 'now'}; useHere(); picked.to = null; names.to = ''; if (!hereKnown()) names.from = ''; }
+    if (!last) { when = {k: 'now'}; quietHere = null; useHere(); picked.to = null; names.to = ''; if (!hereKnown()) names.from = ''; }
     whenSet(when);
     if (last) showResults();   // back to the last search, as it was
     else if (unfinished) typed(kept!.query);   // 답을 받기 전에 닫았다: 다시 묻는다
@@ -635,7 +699,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   // 「어디로 갈까요?」: 지난 결과가 있으면 그대로, 아니면 장소 검색(지도는 보던 자리 그대로)
   function start() {
     open();
-    if (!last) focusSearch();
+    if (!last) { focusSearch(); prepareTicket(); }
   }
 
   // from a station sheet: this station is one end; ask for the other
@@ -682,7 +746,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   // 셋 다 없으면 빈 첫 검색 「어디로 갈까요?」(그다음 ‹ 는 검색 단계 규칙 그대로 — 2026-12-04 사용자 · 앱과 같다)
   function beforeRoute() {
     goSeq++; whenOpen(false);
-    last = null; clearRoute?.(); view.near = null; nearWant = 0;
+    last = null; clearRoute?.(); view.near = null; nearWant = 0; chosenTicket = null; quietHere = null; view.savedGone = false;
     view.stage = 'search'; view.done = false; view.status = {text: '', sr: false}; view.result = {kind: 'none'};
     const port = body?.closest('.sheet-body'); if (port) port.scrollTop = 0;   // 목록을 내려 둔 자리 말고 검색 맨 위부터
     if (toRouteBack()) return true;
@@ -696,7 +760,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     if (view.stage === 'picked') return !pressedShown();
     if (hasPlans()) return true;   // 펼친 카드 → 접은 목록 → 경로를 찾기 직전 화면
     if (view.stage === 'search') return view.search.fixed ? !!(last || trail || originStation) : !!view.search.query.trim();   // 첫 검색: 검색어가 있으면 비우기로 한 단계
-    return !!(last || routeBack || trail || originStation);
+    return !!(last || chosenTicket || routeBack || trail || originStation);
   }
   // 한 단계 뒤로(손잡이 · Esc · 뒤로 단추 · 브라우저 뒤로): 고른 곳 → 장소 검색(검색어 · 결과 · 지도 그대로), 반대쪽 찾기 → 결과 · 고른 곳 · 역 시트, 첫 검색의 검색어 → 빈 첫 화면, 펼친 카드 → 접은 목록 → 찾기 직전 화면(beforeRoute), 경로 기다림 · 실패 → 그 앞. true 면 닫지 않는다
   function back() {
@@ -724,6 +788,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
       if (last?.opened) { foldCards(); return true; }
       return beforeRoute();
     }
+    if (chosenTicket) return beforeRoute();   // 승차권으로 찾는 중 · 실패: 고르던 빈 검색으로
     goSeq++;   // 기다리던 답은 버린다
     whenOpen(false);
     if (last) { showResults(); return true; }
@@ -812,7 +877,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     riding = false; goSeq++; stopSeeking();
     endJourney();
     picked.from = picked.to = null; names.from = HERE_NAME; names.to = ''; when = {k: 'now'};
-    routeBack = originStation = null;
+    routeBack = originStation = null; chosenTicket = null; quietHere = null; picks = null; history?.clear();   // 전에 고른 장소도 개인 자료라 같이 지운다
     if (inSheet) closeSheet?.();
   }
 
@@ -835,5 +900,5 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   }
 
   button.addEventListener('click', start);
-  return {open, openWith, pickPoint, pointShown, holdPoint, movePoint, back, sheetClosed, sheetReplaced, drop, reset, ticketReturn, rideEnded, fromHere, reroute, rideSnapshot, rideFrom, rideResume};
+  return {open, openWith, pickPoint, pointShown, holdPoint, movePoint, back, sheetClosed, sheetReplaced, drop, reset, ticketReturn, rideEnded, fromHere, reroute, rideSnapshot, rideFrom, rideResume, savedTickets, placeMember, placesChanged};
 }

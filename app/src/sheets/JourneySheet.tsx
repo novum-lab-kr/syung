@@ -6,10 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } 
 import { AccessibilityInfo, Animated, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Sheet } from '../components/Sheet';
 import { endName, findStations, mergeHits, sharedFromName, ticketTime, type PlaceHit, type PlaceKind } from '../../../web/lib/place-search.mts';
-import type { TicketDraft } from '../account/tickets';
+import { keepPlace, pastPlaces } from '../account/placeHistory';
+import { useSession } from '../account/session';
+import { createTicketStart, type TicketPicks } from '../account/ticketStart';
+import { loadTickets, useTickets, type TicketDraft } from '../account/tickets';
 import { loadStations } from '../data/stations';
 import type { StationInfo } from '../map/bridge';
-import { askMyLocation } from '../map/useMyLocation';
+import { askMyLocation, quietFix } from '../map/useMyLocation';
 import { JourneyStep, PlaceMapPickBar, PlacePickedSheet, PlaceSearch } from './PlaceSearchParts';
 import { fetchAddressSoon } from '../data/reverse';
 import { SERVER_ORIGIN } from '../config';
@@ -39,8 +42,17 @@ interface ResultBack { routeBack: SearchState | null; trail: { hit: PlaceHit; se
 // selected: 지도에 그린 경로 · opened: 그 카드를 펼쳤는가(웹 LastSearch.sel · opened — 처음 나온 결과는 지도에만 그리고 카드는 접어 둔다) · back: 찾기 직전 화면(다른 시트에 갔다 와도 남게 기억에 둔다)
 export interface JourneyMemory {
   plans: Plan[]; selected: number; opened: boolean; from: string; to: string; when: When; tab: string; picked: Record<EndKind, JourneyEnd | null>; back: ResultBack | null;
+  savedGone?: boolean;   // 승차권으로 찾았는데 저장한 경로가 없다
 }
 type Result = { kind: 'none' } | { kind: 'loading' } | { kind: 'failed'; message: string } | { kind: 'plans' };
+
+const NO_TICKETS: readonly never[] = [];
+type Point = { lat: number; lng: number };
+async function askRoute(from: Point, to: Point, at?: string) {
+  const response = await fetch(`${SERVER_ORIGIN}/api/route?from=${from.lat},${from.lng}&to=${to.lat},${to.lng}${at ? `&at=${encodeURIComponent(at)}` : ''}`, { headers: LANG_HEADERS });
+  return routeAnswerOf(await response.json());
+}
+const quietSpot = async () => { const fix = await quietFix(); return fix ? { lat: fix[1], lng: fix[0] } : null; };
 
 interface Props {
   colors: LineColors;
@@ -196,6 +208,14 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   });
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const goSeq = useRef(0);
+  // 빈 첫 검색의 펼침 목록: 저장한 승차권(로그인 중일 때만) · 지난 장소
+  const session = useSession();
+  const signedIn = session.status === 'in';
+  const ticketList = useTickets();
+  const saved = signedIn && ticketList.status === 'ready' ? ticketList.tickets : NO_TICKETS;
+  useEffect(() => { if (signedIn) void loadTickets(); }, [signedIn]);
+  const chosen = useRef<{ source: TicketPicks; index: number } | null>(null);   // 지금 찾는 승차권(다시 찾기가 같은 승차권을 다시 찾는다)
+  const [byTicket, setByTicket] = useState(false);   // 승차권으로 찾기 시작했다 — 찾는 중 · 실패에서 ‹ 는 빈 첫 검색으로
   const hereSeq = useRef(0);
   const seek = useRef<{ timer: ReturnType<typeof setTimeout> | null; seq: number }>({ timer: null, seq: 0 });
 
@@ -290,6 +310,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const from = fromOf(now.from);
     const to = picked.current.to;
     goSeq.current += 1;
+    chosen.current = null;
     const mine = goSeq.current;
     if (!from) { setStatus({ text: t('journey.pickFrom'), sr: false }); return; }
     if (!to) { setStatus({ text: t('journey.pickTo'), sr: false }); return; }
@@ -306,11 +327,10 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     setResult({ kind: 'loading' });
     setDone(false);
     Keyboard.dismiss();
-    const at = whenNow.kind === 'at' ? `&at=${encodeURIComponent(localText(whenNow.date))}` : '';
+    const at = whenNow.kind === 'at' ? localText(whenNow.date) : undefined;
     const failed = (message: string) => { setStatus({ text: t('journey.failedWhy', { why: message }), sr: true }); setResult({ kind: 'failed', message }); };
     try {
-      const response = await fetch(`${SERVER_ORIGIN}/api/route?from=${from.lat},${from.lng}&to=${to.lat},${to.lng}${at}`, { headers: LANG_HEADERS });
-      const answer = routeAnswerOf(await response.json());
+      const answer = await askRoute(from, to, at);
       if (mine !== goSeq.current) return;
       if (!answer.ok) { failed(answer.error ?? t('journey.tryOtherEnds')); return; }
       const [first] = answer.plans;
@@ -325,6 +345,65 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     } catch {
       if (mine === goSeq.current) failed(t('journey.unstable'));
     }
+  }
+
+  // 펼침 목록에서 승차권을 고름(웹 journey-ui savedTicket): 지금 위치 · 지금 시각으로 저장한 경로를 다시 찾아, 저장한 출발지 근처면 바로 안내하고 아니면 목록을 보인다
+  async function startTicket(source: TicketPicks, index: number) {
+    const item = source.list[index];
+    if (!item) return;
+    resetFound();
+    goSeq.current += 1;
+    hereSeq.current += 1;
+    const mine = goSeq.current;
+    chosen.current = { source, index };
+    setByTicket(true);
+    setWhen({ kind: 'now' });
+    setWhenOpen(false);
+    setNotice('');
+    setMarker(null);
+    setTrail(null);
+    setRouteBack(null);
+    setOrigin(null);
+    setLast(null);
+    // 출발은 내 위치(모르면 저장한 출발지) — 조용히 받은 위치면 그 좌표를 실어 시각 바꾸기 · 맞바꾸기 · 승차권 등록이 이어 쓴다
+    const fill = (fromSaved: boolean, spot: Point | null) => {
+      const now = { from: fromSaved ? item.from.name : HERE, to: item.to.name };
+      const start = fromSaved ? { ...item.from } : spot && !here ? { ...spot, name: HERE } : null;
+      picked.current = { from: start, to: { ...item.to } };
+      setTexts(now);
+      return now;
+    };
+    fill(false, null);
+    setStatus({ text: t('ticketEdit.searching'), sr: false });
+    setResult({ kind: 'loading' });
+    setDone(false);
+    Keyboard.dismiss();
+    const failed = (message: string) => { setStatus({ text: t('journey.failedWhy', { why: message }), sr: true }); setResult({ kind: 'failed', message }); };
+    try {
+      const trip = await source.find(index);
+      if (mine !== goSeq.current) return;
+      const now = fill(trip.fromSaved, trip.spot);
+      if (!trip.answer.ok) { failed(trip.answer.error ?? t('journey.tryOtherEnds')); return; }
+      const plans = trip.answer.plans;
+      const [first] = plans;
+      const found: JourneyMemory = { plans, selected: 0, opened: false, ...now, when: { kind: 'now' }, tab: 'all', picked: { ...picked.current }, back: null, savedGone: trip.missing };
+      setStatus(trip.missing ? { text: t('picks.savedGone'), sr: true } : { text: '', sr: false });
+      setLast(found);
+      setResult({ kind: 'plans' });
+      setDone(true);
+      if (!first) return;
+      showRoute(first);
+      if (!trip.start) return;
+      onMemory(found);   // 안내가 시작되면 시트가 바로 닫혀 last 를 알리는 효과가 돌지 않는다
+      onRide(now.to, now.from, sharedFromName(now.from, found.picked.from));
+    } catch {
+      if (mine === goSeq.current) failed(t('journey.unstable'));
+    }
+  }
+  function retryRoute() {
+    const again = chosen.current;
+    if (again) void startTicket(again.source, again.index);
+    else void go(texts, when);
   }
 
   // 처음 한 번: 지난 경로를 지도에 다시 보이거나, 역 시트에서 왔고 출발이 내 위치면 바로 찾는다
@@ -347,9 +426,16 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 차례는 시트를 연 때 · 승차권을 받은 때 · 첫 검색으로 돌아온 때의 시각으로 세운다
+  const picks = useMemo(() => createTicketStart({ ask: askRoute, here: quietSpot, stations: () => stations }).picks(byTicket ? [] : saved), [byTicket, saved, stations]);
+  const ready = stations.length > 0 && !initial && !memory;
+  useEffect(() => { if (ready) void picks.prepare(); }, [picks, ready]);   // 맨 앞 승차권의 길은 고르기 전에 미리 찾아 둔다(위치는 이미 허락된 것만)
+
   const resetFound = () => { if (seek.current.timer) clearTimeout(seek.current.timer); seek.current.seq += 1; setFound({ query: '', places: [], state: 'ok' }); };
   // 검색 단계로(한쪽이 정해졌으면 fixed): which 는 지금 찾는 끝
   function openSearch(which: EndKind, fixed: SearchState['fixed']) {
+    goSeq.current += 1;   // 찾는 중에 출발 · 도착을 바꾸러 왔으면 기다리던 답은 버린다(늦게 안내가 시작되지 않게)
+    chosen.current = null;
     resetFound();
     setSearch({ which, query: '', fixed });
     setNotice('');
@@ -504,9 +590,9 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   const canBack = backable();
   function backable(): boolean {
     if (listed) return true;   // 펼친 카드 → 접은 목록 → 찾기 직전 화면(없으면 빈 첫 검색)
-    if (result.kind !== 'none') return Boolean(last || routeBack || trail || origin);
+    if (result.kind !== 'none') return Boolean(last || routeBack || trail || origin || byTicket);
     if (stage === 'picked' || stage === 'map') return true;
-    if (search.fixed) return Boolean(last || trail || origin);
+    if (search.fixed) return Boolean(last || trail || origin || byTicket);
     return search.query.trim() !== '';
   }
   function leave() {
@@ -544,7 +630,17 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
       setMarker(back.hit);
       return;
     }
-    if (station) { setOrigin(null); onStation(station); }
+    if (station) { setOrigin(null); onStation(station); return; }
+    if (byTicket) firstSearch();
+  }
+  // 빈 첫 검색 「어디로 갈까요?」로
+  function firstSearch() {
+    chosen.current = null;
+    setByTicket(false);
+    picked.current = { from: null, to: null };
+    setTexts({ from: here ? HERE : '', to: '' });
+    setRouteBack(null);
+    backToSearch({ which: 'to', query: '', fixed: null });
   }
   // 접은 목록에서 뒤로: 결과는 버리고(지도 경로도 지운다) 경로를 찾기 직전 화면으로 — 반대쪽 검색(검색어 · 고른 끝 그대로) → 고른 곳 시트 → 역 시트,
   // 아무것도 없으면 빈 첫 검색. 그 화면에서 다시 뒤로는 검색 단계 규칙 그대로(결과가 없으니 검색어 비우기 → 닫기)
@@ -567,10 +663,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
       return;
     }
     if (back && (back.trail || back.origin)) { toOrigin(back.trail, back.origin); return; }
-    picked.current = { from: null, to: null };
-    setTexts({ from: here ? HERE : '', to: '' });
-    setRouteBack(null);
-    backToSearch({ which: 'to', query: '', fixed: null });
+    firstSearch();
   }
   // 검색 단계로 되돌리기: 그 검색어로 장소를 다시 묻는다(웹 resumeSeek)
   function backToSearch(state: SearchState) {
@@ -724,6 +817,8 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
 
   const whenText = whenLabel(when);
   const showSummary = result.kind !== 'none';
+  const firstPicks = !showSummary && stage === 'search' && !search.fixed
+    ? { tickets: picks.list, places: pastPlaces(), onTicket: (index: number) => void startTicket(picks, index) } : null;
   const sheetSteps = stepsOf(showSummary, stage);
   const setClockColor = theme.name === 'dark' ? theme.color.syung : theme.color.syungDeep;
   const clockColor = when.kind === 'at' ? setClockColor : theme.color.secondary;
@@ -734,7 +829,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
         {!showSummary && stage === 'search' ? (
           <PlaceSearch title={t('journey.where')} query={search.query} hits={hits} failed={failed} pending={pending} notice={notice}
             here={search.which === 'from' && !search.query.trim()} fixed={search.fixed} inputRef={inputRef}
-            onQuery={typed} onPick={pickOther} onHere={() => void pickHere()} onMap={openMapPick} onRetry={retrySearch} />
+            picks={firstPicks} onQuery={typed} onPick={(hit) => { keepPlace(hit); pickOther(hit); }} onHere={() => void pickHere()} onMap={openMapPick} onRetry={retrySearch} />
         ) : null}
         {!showSummary && stage === 'map' ? <PlaceMapPickBar busy={mapBusy} notice={notice} onConfirm={() => void confirmMapPick()} /> : null}
         {!showSummary && stage === 'picked' && placeHit ? (
@@ -803,7 +898,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
           <View style={[styles.failed, { backgroundColor: theme.color.control }]}>
             <Text style={[styles.failedTitle, { color: theme.color.ink, fontFamily: theme.font.round }]}>{t('journey.failed')}</Text>
             <Text style={[styles.failedText, body, { color: theme.color.secondary }]}>{result.message}</Text>
-            <Pressable accessibilityRole="button" onPress={() => { void go(texts, when); }} style={[styles.retry, { backgroundColor: theme.color.syung }]}>
+            <Pressable accessibilityRole="button" onPress={retryRoute} style={[styles.retry, { backgroundColor: theme.color.syung }]}>
               <Text style={[styles.retryText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('search.retry')}</Text>
             </Pressable>
           </View>
@@ -811,6 +906,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
         {result.kind === 'plans' && last ? (
           // 웹처럼 한 칸으로 묶는다: 필터와 카드 사이에 .journey 의 10px 간격이 끼지 않는다
           <View>
+            {last.savedGone ? <Text style={[styles.savedGone, body, { color: theme.color.ink, backgroundColor: theme.color.syungSoft }]}>{t('picks.savedGone')}</Text> : null}
             {tabs ? <Segmented label={t('ticketEdit.routeKind')} place="kinds" items={tabs} onPick={filter} /> : null}
             <View style={styles.plans}>
               {last.plans.map((plan, index) => {
@@ -837,6 +933,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
 }
 
 const styles = StyleSheet.create({
+  savedGone: { marginVertical: tokens.space[2], paddingVertical: tokens.space[3], paddingHorizontal: 14, borderRadius: tokens.radius[14], fontSize: tokens.text[14], fontWeight: tokens.weight.bold, overflow: 'hidden' },
   journey: { gap: 10 },
     title: { paddingHorizontal: 2, fontSize: tokens.text[17], lineHeight: 21 },
   form: { borderRadius: tokens.radius[16], paddingVertical: 2, paddingRight: tokens.space[12] },

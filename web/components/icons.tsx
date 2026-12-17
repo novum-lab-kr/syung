@@ -9,3 +9,19 @@ export const ROUTE = <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" str
 export const EXTERNAL = <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>;
 // 문화행사(핀 + 별) — 설정 메뉴 「문화행사」 줄 · 「지도에 보기」 · 지도 오른쪽 위 행사 단추가 같은 모양을 쓴다(선 굵기 · 크기는 쓰는 곳의 svg 가 정한다)
 export const EVENT_PIN = <><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><path d="m12 6.6 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"/></>;
+// 승차권 — 설정 메뉴 「승차권」 줄 · 장소 검색 입력칸의 펼침 목록이 같은 모양을 쓴다
+export const TICKET = <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2z"/><path d="M15 6v12" stroke-dasharray="2 2.4"/></svg>;
+// 시계 — 길찾기 출발 시각 줄
+export const CLOCK = <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>;
+// 「어디로 갈까요?」 펼침 목록의 두 그림(2026-12-17 사용자 확정): 선 없이 면으로만, 26px. 색은 syung.css .psc-list 의 .pi-* (앱도 같은 그림을 쓴다 — 고치면 app/ 도 맞춘다)
+const STUB = 'M7 6.5H25a5 5 0 0 1 5 5v1.7a2.8 2.8 0 0 0 0 5.6v1.7a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5v-1.7a2.8 2.8 0 0 0 0-5.6v-1.7a5 5 0 0 1 5-5z';
+// 저장한 승차권: 주황 · 노랑 두 장이 겹침(pi-gap 은 두 장 사이의 틈 — 줄 배경색)
+export const TICKET_PAIR = <svg viewBox="0 0 32 32" aria-hidden="true">
+  <path class="pi-back" transform="rotate(12 16 16) translate(4.72 -.84) scale(.76)" d="M7 6.5H25a5 5 0 0 1 5 5V13L2 18v-6.5a5 5 0 0 1 5-5z"/>
+  <g transform="rotate(-8 16 16) translate(.2 6.2) scale(.84)"><path class="pi-gap" d={STUB}/><path class="pi-front" d={STUB}/><g class="pi-dots"><circle cx="21.5" cy="11.5" r="1.2"/><circle cx="21.5" cy="16" r="1.2"/><circle cx="21.5" cy="20.5" r="1.2"/></g></g>
+</svg>;
+// 지난 장소: 통통한 시계
+export const PAST_CLOCK = <svg viewBox="0 0 32 32" aria-hidden="true">
+  <circle class="pi-rim" cx="16" cy="16" r="13"/><circle class="pi-face" cx="16" cy="16" r="9"/>
+  <g class="pi-hands"><rect x="14.5" y="9.2" width="3" height="8.3" rx="1.5"/><rect x="14.5" y="14.5" width="7.5" height="3" rx="1.5"/></g>
+</svg>;
