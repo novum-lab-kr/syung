@@ -104,13 +104,13 @@ test('지금 자리(앱 다리 rideLeg · 서버 leg · step · trainNo): 걷기
   fix([126.9790, 37.5665]);
   rideAlong.start({...plan, legs: [walk, plan.legs[0]]}, '남영');
   await settle();
-  assert.deepEqual(legs.at(-1), {leg: 0, step: 'walk', trainNo: null});
+  assert.deepEqual(legs.at(-1), {leg: 0, step: 'walk', trainNo: null, alightAt: null});
   for (let second = 0; second < 7; second++) { fix(CITY_HALL); pass(1); tick(); }   // 역 100m 안에 5초 넘게 머묾(NEAR_HOLD_MS) → 기다리기
   await settle();
-  assert.deepEqual(legs.at(-1), {leg: 1, step: 'wait', trainNo: MINE}, '길찾기가 고른 0097 을 붙든다(「노선:번호」 그대로)');
+  assert.deepEqual(legs.at(-1), {leg: 1, step: 'wait', trainNo: MINE, alightAt: null}, '길찾기가 고른 0097 을 붙든다(「노선:번호」 그대로)');
   pass(100); dist.set(MINE, 1000); fix(CITY_HALL);
   dist.set(MINE, 1300); pass(1); tick();
-  assert.deepEqual(legs.at(-1), {leg: 1, step: 'ride', trainNo: MINE});
+  assert.deepEqual(legs.at(-1), {leg: 1, step: 'ride', trainNo: MINE, alightAt: null});
   rideAlong.stop();
   assert.equal(legs.at(-1), null);
 });

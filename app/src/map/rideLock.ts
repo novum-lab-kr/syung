@@ -18,6 +18,8 @@ const judges: Judges = { walkStepJudge, waitStillHere };
 const BAD_FIX_M = 100;
 // 위치가 안 와도(지하 · 서 있음) 이만큼마다 다시 본다 — 지하로 들어가 끊긴 걷기를 기다리기로 넘기려고(웹 tick 은 1초 · 잠금 중엔 배터리로 느리게)
 const LOCKED_TICK_MS = 10000;
+// 뒤에 이보다 오래 있다 오면 웹이 전에 준 내릴 역 시각은 옛 값이다(웹 ALIGHT_STALE_MS · 서버 붙들기와 같은 3분)
+const ALIGHT_STALE_MS = 180_000;
 
 let legs: readonly unknown[] = [];
 let place: RideLeg | null = null;
@@ -79,13 +81,30 @@ onRideFix((fix) => {
   judgeNow();
 });
 
+// 앞에 올 때: 뒤에 있는 동안 웹이 보낸 마지막 자리를 넘긴다. 자리(구간 · 단계 · 열차)가 그대로면 내릴 역 시각만 조용히 바꾼다 —
+//  그사이 서버가 다음 단계로 넘겼을 수 있어, 지난 자리를 다시 맡기거나 그리면 잠금 화면 · 공유가 되돌아간다(2026-12-17 리뷰).
+//  잠금 화면 · 안드로이드 · 공유가 쥔 자리는 모두 이 place 와 같은 객체라 칸을 고치면 요청 없이 같이 바뀐다
+function backToFront(awayMs: number) {
+  const kept = place;
+  webLegs.front((now) => {
+    if (!kept || !now || now.leg !== kept.leg || now.step !== kept.step || now.trainNo !== kept.trainNo) return false;
+    kept.alightAt = now.alightAt ?? null;
+    return true;
+  });
+  // 오래 있었으면 쥐고 있던 시각은 옛 값이다 — 웹이 새 값을 줄 때까지 서버가 셈한다
+  if (place && place === kept && awayMs > ALIGHT_STALE_MS) place.alightAt = null;
+}
+
 let ticking: ReturnType<typeof setInterval> | null = null;
+let leftAt: number | null = null;   // 앱이 뒤로 간 때
 AppState.addEventListener('change', (state) => {
   if (state === 'active') {
     if (ticking) { clearInterval(ticking); ticking = null; }
+    backToFront(leftAt === null ? 0 : Date.now() - leftAt);   // 공유 붙들기보다 먼저 — 붙들기가 쥔 자리를 바로 보낸다
+    leftAt = null;
     rideShare.holding(true);   // 앞에서는 웹이 자리를 정하니 공유는 다시 늘 붙든다(#304 기본 · 잠금 화면은 liveActivity 가 앞에 오면 놓는다)
-    webLegs.front();           // 뒤에 있는 동안 웹이 보낸 마지막 자리
     return;
   }
+  leftAt ??= Date.now();
   ticking ??= setInterval(judgeNow, LOCKED_TICK_MS);
 });

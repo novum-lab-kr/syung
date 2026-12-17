@@ -99,11 +99,12 @@ export function createLegGate(apply: (now: RideLeg | null) => void) {
       held = null;
       apply(now);
     },
-    front() {
+    // absorb 가 true 면 이미 처리한 것이라 넘기지 않는다(자리는 그대로고 시각만 바뀐 것)
+    front(absorb: (now: RideLeg | null) => boolean = () => false) {
       if (!held) return;
       const { now } = held;
       held = null;
-      apply(now);
+      if (!absorb(now)) apply(now);
     },
   };
 }

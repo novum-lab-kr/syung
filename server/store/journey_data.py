@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ from server.config import ROOT
 METRO = ROOT / "data/ktdb-gtfs-2025/capital-metro.json"   # 역 · 노선 순서(KTDB)
 JOURNEY = ROOT / "data/journey.json"   # 역 사이 시간 · 배차 · 환승(pipeline/build_journey_data.py)
 TIMING = ROOT / "data/live-timing.json"
+EDGE_TIMES = ROOT / "data/ktdb-gtfs-2025/edge_times.json"   # 이웃 역 사이 달리는 초(pipeline/build_edge_times.py) — 웹 지도가 받는 것과 같은 파일
 EXITS = ROOT / "data/osm-tracks/exits.json"
 EXIT_ROADS = ROOT / "data/osm-tracks/exit_roads.json"   # 출구 옆 큰길(pipeline/build_exit_roads.py); optional
 TRACK_SHAPES = ROOT / "data/osm-tracks/track_shapes.json"   # 노선별 승강장 점(stops — "노선:역" → [lng, lat], pipeline/build_track_shapes.py); optional
@@ -27,3 +29,27 @@ def read(path: Path) -> Any:   # JSON 그대로
 def read_optional(path: Path, default: Any = None) -> Any:
     """없는 파일이면 default(있는데 깨졌으면 예외 — 옛 코드와 같다)."""
     return read(path) if path.exists() else default
+
+
+_lock = threading.Lock()
+_held: dict[Path, tuple[tuple[int, int, int], Any]] = {}   # 파일 → (수정 시각 ns · 크기 · inode, 내용)
+
+
+def read_fresh(path: Path) -> Any:
+    """바뀌면 다시 읽는 JSON: 서버는 data/ 만 바뀐 배포에 다시 시작하지 않고, 학습 값은 밤마다 바뀐다.
+    파일이 없으면 None · 있는데 못 읽으면(쓰는 중 · 깨짐) 앞에 읽은 것."""
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    stamp = (info.st_mtime_ns, info.st_size, info.st_ino)
+    with _lock:
+        held = _held.get(path)
+        if held and held[0] == stamp:
+            return held[1]
+        try:
+            data = read(path)
+        except (OSError, ValueError):
+            return held[1] if held else None
+        _held[path] = (stamp, data)
+        return data

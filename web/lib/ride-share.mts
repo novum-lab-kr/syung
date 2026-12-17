@@ -1,6 +1,6 @@
 // 위치 공유 받는 쪽(링크 /share/<번호> · 옛 /s/<번호> → share.html 전용 페이지(share_page) · ui/ride_watch)의 셈: 주소에서 번호 읽기 · 서버 답 확인 · 타고 가기 카드 그릴 거리.
 // 카드 · 정보 화면(역 목록)은 타고 가기와 같은 것(components/ride_card drawRideCard)을 쓰고, 여기서는 친구 쪽 글로 RideCardView 를 짓는다(2026-12-04 사용자 「타고 가는 화면처럼」).
-// 계약 정본: server/routes/ride_share.py · server/services/ride_share.py share_view(좌표 없음 · 도착 시각은 계획 시각 — D1 · D7)
+// 계약 정본: server/routes/ride_share.py · server/services/ride_share.py share_view(좌표 없음 — D1 · 도착 시각 arrivesAt 은 타는 중이면 지금 구간 내릴 역, 아니면 목적지 계획 시각 — 2026-12-17)
 import { lineName, stationName, tr, trPieces } from '../i18n/index.mts';
 import { rideList, type RideCardView, type RideListRow, type RideListView, type RideSaid, type RideTrainLeg, type RideWhere } from './ride-along.mts';
 
@@ -308,7 +308,11 @@ export function shareCard(reply:ShareReply | null, input:ShareCardInput, failed 
   }
   // 「민지님은」 · 이름이 비었으면 「친구는」
   const subject = reply.name ? tr('{name}님은', { name: reply.name }) : tr('친구는'), at = shareClock(reply.arrivesAt), line = reply.line ?? '';
-  const arrive = at ? tr('{place} {time}쯤 도착 예정', { place: reply.to, time: at }) : tr('{place}까지 가는 중', { place: reply.to });
+  // 시각 옆 이름: 타는 중의 시각은 지금 구간 내릴 역(정류장) 것이라 그 이름으로 · 걷기 · 기다리기는 목적지(2026-12-17 사용자 「내릴 역 시각으로 맞추자」)
+  const riding = reply.status === 'ride' ? reply.legs?.find(leg => leg.status === 'now') : undefined;
+  let timed = reply.to;
+  if (riding) timed = riding.vehicle === 'bus' ? riding.to : placeName(riding.to, riding.vehicle);
+  const arrive = at ? tr('{place} {time}쯤 도착 예정', { place: timed, time: at }) : tr('{place}까지 가는 중', { place: reply.to });
   // 실시간으로 탄 열차를 못 보고 있으면 예정 기준이라고 한마디(계약 live — 지하철 타는 중에만 true)
   const planned = reply.status === 'ride' && reply.vehicle === 'subway' && !reply.live ? tr('실시간이 아니라 예정 시각으로 보여요') : null;
   const card = { ...base, say: failed ? tr('잠시 위치를 못 받았어요 · 곧 다시 받아요') : planned, info };
@@ -332,7 +336,7 @@ export function shareCard(reply:ShareReply | null, input:ShareCardInput, failed 
   const sub = parts.filter(Boolean).join(' · ') || arrive;
   const talkTitle:RideSaid[] = alight ? trPieces<RideSaid>('{who} {place}에서 내려요', { who: subject }, { place: { text: alight, mark: 'line' } }) : trPieces<RideSaid>('{who} {line} 타는 중', { who: subject }, { line: { text: lineName(line), mark: 'line' } });
   const talkSub:RideSaid[] = left !== null && left <= 1 ? [{ text: tr('다음 역에서 내려요!'), mark: 'star' }]
-    : [...left !== null ? trPieces<RideSaid>('아직 {left} 남았어요. ', {}, { left: { text: tr('{n}정거장', { n: left }), mark: 'bold' } }) : [], ...at ? trPieces<RideSaid>('{place} {time}쯤 도착 예정이에요', { place: reply.to }, { time: { text: at, mark: 'bold' } }) : [tr('{place}까지 가는 중이에요', { place: reply.to })]];
+    : [...left !== null ? trPieces<RideSaid>('아직 {left} 남았어요. ', {}, { left: { text: tr('{n}정거장', { n: left }), mark: 'bold' } }) : [], ...at ? trPieces<RideSaid>('{place} {time}쯤 도착 예정이에요', { place: timed }, { time: { text: at, mark: 'bold' } }) : [tr('{place}까지 가는 중이에요', { place: reply.to })]];
   const transfer = reply.transfer, what = transfer?.line ? vehicleName(transfer.line, transfer.vehicle) : null;
   const todo:RideSaid[] | null = what ? trPieces<RideSaid>('내리면 {line}{_ro} 갈아타요', { _ro: toward(what) }, { line: { text: what, mark: 'line' } }) : null;
   return { ...card, title, sub, info: { ...info, talk: { title: talkTitle, sub: talkSub, todo } } };

@@ -1,6 +1,6 @@
 """길찾기 Live Activity 맡기기(앱 → 서버 · services/ride_activity.py). 로그인 없이 받는다(2026-12-01 결정).
 
-PUT    /api/ride/activity        {activityId, pushToken, to, plan:{legs, arrives?}, leg?, step?, trainNo?, alerts?, alertBefore?, alertStops?, platform?, hold?, lang?} → 200 {ok, expiresAt, readKey}
+PUT    /api/ride/activity        {activityId, pushToken, to, plan:{legs, arrives?}, leg?, step?, trainNo?, alerts?, alertBefore?, alertStops?, platform?, hold?, alightAt?, lang?} → 200 {ok, expiresAt, readKey}
                                   alerts: 내리기 전 역 소리 · 진동 알림(bool · 없으면 true)
                                   alertBefore: 몇 역 전에 알릴지(1 · 2 · 3 · 없으면 1) · alertStops: "all"(갈아타는 역도 · 없으면) · "final"(도착역만)
                                   platform: "ios"(없으면) · "android" — android 는 pushToken 대신 fcmToken(FCM 등록 토큰)을 받고 APNs 대신
@@ -8,6 +8,9 @@ PUT    /api/ride/activity        {activityId, pushToken, to, plan:{legs, arrives
                                   readKey: 주인 열쇠(바로잡기 · 지우기 머리말 X-Ride-Key · 바로잡아도 같다)
                                   hold: 이 자리를 3분 붙든다 — 서버가 시각 · 실시간으로 옮기지 않는다(bool · 없으면 false ·
                                         보내는 쪽이 1분마다 같은 자리를 다시 보낸다 · services/ride_activity.py HOLD_FOR)
+                                  alightAt: 지금 탄 구간의 내릴 역 시각 — 수(유닉스 초 · 지금 앞뒤 12시간, 아니면 400)면 폰이 셈한 값을 보이고,
+                                        null 이면 서버가 탄 열차로 셈한다. 칸이 있으면 타는 중 arrivalAt 이 내릴 역 시각 · arrivalName 이 그 이름,
+                                        없으면(옛 앱) 늘 목적지 시각 · null
                                   같은 activityId 로 다시 보내면 바로잡기(앱이 앞에 왔을 때 — 앱 값이 맞다)
                                   Android 는 바로잡기에 머리말 X-Ride-Key 가 맞아야 한다(아니면 409 conflict) · 자리가 차면 429 limit
 DELETE /api/ride/activity/<id>   앱이 스스로 끝냈다 → 204(없어도 204). Android 맡기기는 머리말 X-Ride-Key 가 맞아야 지운다(틀려도 204)

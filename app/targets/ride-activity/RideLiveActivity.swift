@@ -124,7 +124,7 @@ private struct LockScreenView: View {
         HStack(spacing: 6) {
           ArrivalLine(arrival: context.state.arrival, lang: Words.resolve(context.attributes.lang))
           Text("·")
-          Text(context.attributes.destination).lineLimit(1)
+          Text(context.state.arrivalName ?? context.attributes.destination).lineLimit(1)
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
@@ -172,7 +172,7 @@ struct RideLiveActivity: Widget {
           HStack(spacing: 6) {
             ArrivalLine(arrival: context.state.arrival, lang: Words.resolve(context.attributes.lang))
             Text("·")
-            Text(context.attributes.destination).lineLimit(1)
+            Text(context.state.arrivalName ?? context.attributes.destination).lineLimit(1)
           }
           .font(.subheadline)
           .foregroundStyle(.secondary)

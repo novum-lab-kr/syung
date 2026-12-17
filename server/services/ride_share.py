@@ -1,14 +1,16 @@
 """타고 가기 위치 공유 링크(2026-12-04 계획서 plans/feature/20261204-슝-위치-공유-링크-웹 · 결정 D1~D7 A).
 
 로그인한 회원이 타고 가기 중 공유를 만들면 링크(<SYUNG_SHARE_URL>/share/<번호> — 옛 /s/<번호> 도 같은 화면으로 열린다)가 생기고, 링크를 가진 누구나 로그인 없이
-친구가 탄 열차 · 지금 역 → 다음 역 · 남은 정거장 · 갈아탈 역 · 계획 도착 시각을 본다(D1 — 좌표는 받지도 내지도 않는다).
+친구가 탄 열차 · 지금 역 → 다음 역 · 남은 정거장 · 갈아탈 역 · 도착 시각을 본다(D1 — 좌표는 받지도 내지도 않는다).
 
 - 따라가기: Live Activity 와 같은 셈(services/ride_activity.py parse_ride · advance · content_state)을 푸시 없이 돌린다 —
   APNs 가 꺼져 있어도, Android · 웹에서 보내도 서버가 탄 열차를 15초마다 따라간다(D5 · jobs/ride_share.py). 기존 Live Activity 장부와 따로다.
 - 끝: 도착(마지막 구간을 지남 · 또는 폰이 PUT arrived:true 로 실제 도착을 알림) · 보낸 사람이 끄기 · 만든 때부터 3시간 중 먼저(D3). 한 사람에 공유 하나 — 새로 만들면 앞 것은 끝난다.
 - 저장: 회원 DB ride_shares(마이그레이션 12) — 링크 번호는 해시로만. 서버를 다시 켜도 DB 에서 다시 읽어 잇는다.
   끝나면 맡긴 길을 지우고 줄은 하루 뒤 지운다. 탈퇴하면 줄이 같이 지워지고 다음 차례에 메모리에서도 빠진다.
-- 도착 예정은 계획 시각 그대로(D7 · 실시간 보정 없음). 남은 정거장은 지금 구간(지하철)의 내릴 역까지.
+- 도착 시각 arrivesAt: 타는 중이면 지금 탄 구간의 내릴 역(정류장 — legs 의 "now" 줄 to) 시각, 그 밖에는 목적지 계획 시각
+  (2026-12-17 사용자 「내릴 역 시각으로 맞추자」 — D7 「계획 시각 그대로」를 바꿈). 본문에 alightAt 칸이 있으면 탄 열차를 따라가고
+  (ride_activity.py 머리글 「도착 시각」) 칸이 없는 옛 앱 · 웹은 계획의 내릴 역 시각이다. 남은 정거장은 지금 구간(지하철)의 내릴 역까지.
   경로 전체(지나온 · 지금 · 남은)의 탈 구간 역 이름은 legs(2026-12-08 추가 — 기존 칸은 그대로).
 - 버스 구간(2026-12-13 추가 — 받는 화면에서 버스 줄이 회색 한 줄 · 정류장이 안 나오던 것): 보내는 쪽이 버스 구간에 실은
   정류장 이름(stations · 한국어 그대로)을 맡겨 두었다 stations(legs · board · 지금 구간)로 돌려주고, 노선 색(color #rrggbb)을
@@ -31,7 +33,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from server.config import RideShareConfig
-from server.services.ride_activity import HOLD_FOR, MAX_TEXT, RideActivityError, advance, content_state, keep_display, parse_ride
+from server.services.ride_activity import HOLD_FOR, MAX_TEXT, RideActivityError, advance, content_state, keep_display, parse_ride, ride_alight
 
 if TYPE_CHECKING:   # 타입만
     from collections.abc import Callable
@@ -87,6 +89,9 @@ class _NoTrains:
         from server.services import journey_graph   # 역 이름은 들고 있는 자료(바깥을 부르지 않는다) — 첫 차례 전에도 이름이 나오게
         return journey_graph.station_name(station)
 
+    def alight_at(self, line: str, row: Row, stations: list[int], now: float) -> float | None:
+        return None
+
 
 @dataclass
 class Share:
@@ -119,7 +124,7 @@ def _clean_request(row: Row) -> dict[str, Any]:
     clean_plan: dict[str, Any] = {"legs": kept}
     if isinstance(plan.get("arrives"), str):
         clean_plan["arrives"] = plan["arrives"]
-    return {key: row[key] for key in ("to", "from", "leg", "step", "trainNo", "hold") if key in row} | {"plan": clean_plan}
+    return {key: row[key] for key in ("to", "from", "leg", "step", "trainNo", "hold", "alightAt") if key in row} | {"plan": clean_plan}
 
 
 def _progress_of(activity: Activity) -> tuple[int, str, str | None]:
@@ -198,12 +203,13 @@ def share_view(share: Share, view: RailView) -> dict[str, Any]:
     activity = share.activity
     content = content_state(activity, view)
     leg = activity.legs[activity.leg]
-    subway = leg.kind == "ride"
+    subway, alight = leg.kind == "ride", ride_alight(activity)
     return {"ok": True, "status": content["step"], "name": share.name, "from": share.from_name, "to": activity.to_name,
             "vehicle": _vehicle(leg.kind), "line": content["line"], "color": leg.color,
             "train": activity.train if subway and activity.step != "walk" else None,
             "now": content["now"], "next": content["next"], "stopsLeft": _stops_left(activity), "transfer": _transfer(activity),
-            "stations": _stations(activity, view), "board": _board(activity, view), "legs": _legs(activity, view), "arrivesAt": activity.arrival_at, "live": subway and activity.step == "ride" and activity.tracked}
+            "stations": _stations(activity, view), "board": _board(activity, view), "legs": _legs(activity, view),
+            "arrivesAt": activity.arrival_at if alight is None else alight, "live": subway and activity.step == "ride" and activity.tracked}
 
 
 class RideShareService:
@@ -266,6 +272,8 @@ class RideShareService:
         activity = ride.activity(row["id_hash"], "", float(row["created_at"]), float(row["expires_at"]), self.clock())
         leg, step = int(row["leg"]), str(row["step"])
         if 0 <= leg < len(activity.legs) and (step == "walk") == (activity.legs[leg].kind == "walk"):
+            if (activity.leg, activity.step, activity.train) != (leg, step, row["train"]):
+                activity.alight_at, activity.alight_phone = None, False   # 폰이 준 내릴 역 시각은 알린 자리의 것 — 옮긴 자리에는 쓰지 않는다
             activity.leg, activity.step, activity.train = leg, step, row["train"]
         # 폰 따르기: 붙든 시간은 다시 켠 때가 아니라 마지막 알림(ref_at — 맡기기 · 바로잡기 때 적는다)부터 센다
         activity.held_until = float(row["ref_at"]) + HOLD_FOR if ride.hold else 0.0

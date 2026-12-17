@@ -28,7 +28,10 @@ const settle = () => new Promise(done => setTimeout(done, 0));
 
 test('셈 — 본문은 PUT /api/ride/activity 와 같은 모양', () => {
   assert.deepEqual(shareBody(RIDE, { leg: 1, step: 'ride', trainNo: '2호선:2234' }),
-    { to: '강남', from: null, plan: { arrives: '18:40', legs: RIDE.plan.legs }, leg: 1, step: 'ride', trainNo: '2호선:2234', hold: true });
+    { to: '강남', from: null, plan: { arrives: '18:40', legs: RIDE.plan.legs }, leg: 1, step: 'ride', trainNo: '2호선:2234', alightAt: null, hold: true });
+  // 내릴 역 시각: 폰이 붙든 동안만 수 · 붙들기를 풀거나 도착이면 null · 칸은 늘 있다(2026-12-17 계약)
+  const timed = { leg: 1, step: 'ride', trainNo: '2호선:2234', alightAt: 1_800_000_000 };
+  assert.deepEqual([shareBody(RIDE, timed), shareBody(RIDE, timed, false), shareBody(RIDE, timed, false, true)].map(body => body.alightAt), [1_800_000_000, null, null]);
   assert.equal(shareBody({ ...RIDE, fromName: '스타벅스 역삼점' }, { leg: 0, step: 'walk', trainNo: null }).from, '스타벅스 역삼점');
   assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: later() }), Date.now() / 1000)?.url, URL);
   assert.equal(readShareSaved(JSON.stringify({ url: URL, expiresAt: 10 }), Date.now() / 1000), null, '끝난 것');

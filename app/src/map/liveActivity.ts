@@ -10,6 +10,7 @@
 // 네이티브 모듈은 iOS 에만 있다(modules/live-activity) — 없으면 아무것도 안 한다.
 import { requireOptionalNativeModule } from 'expo';
 import { AppState } from 'react-native';
+import { lang, stationName, tr } from '../../../web/i18n/index.mts';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { shareBusStops } from '../../../web/lib/ride-share-send.mts';
 import { SERVER_ORIGIN } from '../config';
@@ -23,7 +24,8 @@ interface LiveActivityModule {
   isEnabled(): boolean;
   // state: ContentState JSON 글 → 새 활동 id(못 띄우면 null) · 끝낸 옛 활동 id
   start(destination: string, state: string, lang: string): Promise<{ id: string | null; ended: string[] }>;
-  update(title: string): Promise<void>;
+  // title: 지금 단계 글(null 이면 그대로) · arrivalAt: 도착 시각(유닉스 초 · null 이면 시각 · 이름 둘 다 그대로) · arrivalName: 그 옆 이름(null 이면 목적지 이름)
+  update(title: string | null, arrivalAt: number | null, arrivalName: string | null): Promise<void>;
   // state: 마지막 모양(null 이면 그대로) · dismissAfter: 잠금 화면에 남길 초(0 = 바로) → 끝낸 활동 id
   end(state: string | null, dismissAfter: number): Promise<string[]>;
   // 활동 하나의 지금 상태(id 가 null 이면 남은 아무 활동) — 없으면 null
@@ -35,7 +37,8 @@ interface LiveActivityModule {
 
 // state: ActivityKit activityState(active · ended · dismissed · stale · pending) · destination: 목적지 이름 ·
 // step · leg · alarm …: 마지막 content-state(옛 빌드엔 leg · alarm 칸이 없다)
-interface ActivityStatus extends Partial<AlarmState> { state: string; step: string; destination: string }
+// arrivalAt · arrivalName: 지금 카드에 보이는 도착 시각 · 이름
+interface ActivityStatus extends Partial<AlarmState> { state: string; step: string; destination: string; arrivalAt?: number; arrivalName?: string | null }
 
 // 위젯 ContentState · 서버 content-state 와 같은 키(모든 키를 늘 넣고 없으면 null)
 interface RideState {
@@ -46,6 +49,8 @@ interface RideState {
   now: string | null;
   next: string | null;
   arrivalAt: number;
+  // arrivalAt 옆에 그대로 보일 이름(타는 중이면 내릴 역 「교대역」 · null 이면 목적지 이름)
+  arrivalName: string | null;
   live: boolean;
   // 마지막으로 보낸 내리기 전 알림(서버가 채운다 — 앱이 만드는 상태는 늘 null)
   alarm: string | null;
@@ -109,8 +114,23 @@ export function planForServer(plan: RoutePlan): { legs: Record<string, unknown>[
   return typeof plan.arrives === 'string' ? { legs, arrives: plan.arrives } : { legs };
 }
 
+// 맡기기 본문의 alightAt(칸은 늘 싣는다 — 이 칸이 있어야 서버가 탄 뒤 내릴 역 시각을 따라간다): 앱이 앞이면 웹이 셈한 값,
+// 뒤면 웹이 멈춰 옛 값이라 null(서버가 열차 소식으로 셈한다). 서버는 타는 중이 아니면 버린다
+export function alightForServer(now: RideLeg | null, plan: RoutePlan): number | null {
+  return AppState.currentState === 'active' && now && now.leg < plan.legs.length ? now.alightAt ?? null : null;
+}
+
+// 내릴 역 이름 — 서버 services/ride_activity.py _alight_name 과 같은 글(버스는 정류장 이름 그대로 · 다른 말은 이름이 이미 역 · 駅 · 站 으로 끝나면 안 붙인다)
+function alightName(leg: Record<string, unknown>): string | null {
+  if (typeof leg.to !== 'string' || !leg.to) return null;
+  if (leg.type === 'bus') return leg.to;
+  const name = stationName(leg.to), suffix = tr('{station}역', { station: '' }).trim();
+  return lang() !== 'ko' && name.toLowerCase().endsWith(suffix.toLowerCase()) ? name : tr('{station}역', { station: name });
+}
+
 // 지금 떠 있는 Live Activity(이 앱이 켜진 동안 · 없으면 null). id 는 시작이 끝나야 생긴다
-interface Shown { id: string | null; token: string | null; title: string; state: RideState; to: string; plan: RoutePlan }
+// state.arrivalAt 은 늘 목적지 시각(걷기 · 기다리기 · 도착에 쓴다) · rode: 마지막으로 내릴 역 시각을 보인 구간 · 열차
+interface Shown { id: string | null; token: string | null; title: string; state: RideState; to: string; plan: RoutePlan; rode: RideLeg | null }
 let shown: Shown | null = null;
 
 // 잠금 화면 활동을 실제로 띄웠나(id 가 생김) — 잠금 중 위치 받기(rideBackground)가 켤지 볼 때. 바뀌면 onActivityChange 로 알린다
@@ -159,7 +179,7 @@ async function register(activity: Shown) {
   const where = place && place.leg < activity.plan.legs.length ? { leg: place.leg, step: place.step, trainNo: place.trainNo } : {};
   const hold = (AppState.currentState === 'active' || lockedHold) && 'leg' in where;
   sentHold = hold;
-  const body = { activityId: activity.id, pushToken: activity.token, to: activity.to, plan: planForServer(activity.plan), ...where, ...alertBody(), lang: LANG, ...(hold ? { hold: true } : {}) };
+  const body = { activityId: activity.id, pushToken: activity.token, to: activity.to, plan: planForServer(activity.plan), ...where, alightAt: alightForServer(place, activity.plan), ...alertBody(), lang: LANG, ...(hold ? { hold: true } : {}) };
   const response = await fetch(`${SERVER_ORIGIN}/api/ride/activity`, {
     method: 'PUT',
     headers: { ...LANG_HEADERS, 'Content-Type': 'application/json', 'X-Requested-With': 'syung' },
@@ -264,7 +284,39 @@ native?.addListener('onPushToken', (push) => {
 // 웹이 지금 자리를 알려 줄 때마다 — 맡긴 뒤면 서버에 바로잡기로 다시 보낸다(같은 activityId · 앱이 앞에 있을 때만 온다)
 export function followRideLeg(now: RideLeg | null) {
   place = now;
-  if (now && shown) quiet(register(shown));
+  if (!now || !shown) return;
+  showArrival(shown);
+  quiet(register(shown));
+}
+
+// 잠금 화면에 보일 도착 시각 · 이름(앱 카드와 같은 값 — 2026-12-17 사용자 「내릴 역 시각으로 맞추자」): 타는 중이면 내릴 역, 그 밖은 목적지(이름 null).
+//  웹이 시각을 못 주면(버스 · 셈 못 함) 카드에 이미 있는 같은 열차의 그 역 시각을 두고(keep), 없으면 계획 시각 — 서버와 같은 차례
+function arrivalNow(activity: Shown): { at: number; name: string | null; keep: boolean } {
+  const goal = { at: activity.state.arrivalAt, name: null, keep: false };
+  const leg = place?.step === 'ride' ? activity.plan.legs[place.leg] : undefined;
+  if (!place || !isRecord(leg)) return goal;
+  const name = alightName(leg);
+  if (!name) return goal;
+  if (typeof place.alightAt === 'number') return { at: place.alightAt, name, keep: false };
+  const { rode } = activity;
+  const sameTrain = !rode || (rode.leg === place.leg && rode.trainNo === place.trainNo);
+  const status = activity.id && sameTrain ? native?.status(activity.id) : null;
+  if (status?.arrivalName === name && typeof status.arrivalAt === 'number') return { at: status.arrivalAt, name, keep: true };
+  const planned = typeof leg.arrives === 'string' ? arrivalTime(leg.arrives, Date.now()) : null;
+  return planned === null ? goal : { at: Math.round(planned / 1000), name, keep: false };
+}
+
+// 잠금 화면 갱신은 한 줄로 차례대로 — 네이티브가 지금 상태를 읽어 고치므로 글과 시각이 겹치면 서로 덮는다
+let updating: Promise<void> = Promise.resolve();
+function update(title: string | null, arrivalAt: number | null, arrivalName: string | null) {
+  updating = updating.then(() => native?.update(title, arrivalAt, arrivalName)).catch((error: unknown) => console.warn('Live Activity', error));
+}
+
+function showArrival(activity: Shown) {
+  if (!activity.id) return;   // 시작하는 중 — 끝나면 begin 이 부른다
+  const { at, name, keep } = arrivalNow(activity);
+  activity.rode = name === null ? null : place;
+  if (!keep) update(null, at, name);
 }
 
 // 잠금 중 판정이 정한 자리 · 붙들기(앱이 뒤에 있을 때만 — 앞이면 웹이 정한다).
@@ -288,14 +340,20 @@ function firstStep(plan: RoutePlan): RideState['step'] {
 async function begin(title: string, plan: RoutePlan, to: string, arrival: number) {
   if (!native) return;
   const known = place && place.leg < plan.legs.length ? place : null;
-  const state: RideState = { title, step: known?.step ?? firstStep(plan), leg: known?.leg ?? 0, line: null, now: null, next: null, arrivalAt: Math.round(arrival / 1000), live: true, alarm: null, alarmTitle: null, alarmBody: null };
-  const pending: Shown = { id: null, token: null, title, state, to, plan };
+  const state: RideState = { title, step: known?.step ?? firstStep(plan), leg: known?.leg ?? 0, line: null, now: null, next: null, arrivalAt: Math.round(arrival / 1000), arrivalName: null, live: true, alarm: null, alarmTitle: null, alarmBody: null };
+  const pending: Shown = { id: null, token: null, title, state, to, plan, rode: null };
   shown = pending;
-  const started = await native.start(to, JSON.stringify(state), LANG);   // 위젯 고정 낱말도 앱과 같은 언어(설정에서 고른 값 포함)
+  const first = arrivalNow(pending);
+  const started = await native.start(to, JSON.stringify({ ...state, arrivalAt: first.at, arrivalName: first.name }), LANG);   // 위젯 고정 낱말도 앱과 같은 언어(설정에서 고른 값 포함)
   forget(started.ended);
   // 시작하는 동안 끝났거나 다른 것으로 바뀌었으면 방금 띄운 것을 치운다
   if (shown !== pending) { if (started.id) forget(await native.end(null, 0)); return; }
-  if (started.id) { pending.id = started.id; keepHolding(); changed(); } else shown = null;
+  if (!started.id) { shown = null; return; }
+  pending.id = started.id;
+  pending.rode = first.name === null ? null : known;
+  if (place !== known) showArrival(pending);   // 시작하는 동안 자리가 바뀌었다
+  keepHolding();
+  changed();
 }
 
 // 도착 카드인가 — 연기를 붙인 것(arrival)이나 done:true. 화면이 숨은 채 도착하면 웹은 연기를 다시 보일 때로 미뤄 arrival 을 빼고 보낸다
@@ -316,7 +374,7 @@ export function followRideCard(view: RideCardView | null, plan: RoutePlan | null
   if (shown) {
     if (shown.title === view.title) return;
     shown.title = view.title;
-    quiet(native.update(view.title));
+    update(view.title, null, null);
     return;
   }
   const arrival = plan ? planArrival(plan, Date.now()) : null;

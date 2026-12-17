@@ -49,7 +49,9 @@ if TYPE_CHECKING:   # 타입만
         def close(self) -> None: ...   # 아직 안 돈 것은 버리고 돌고 있는 것은 멈추게 한다
 
 
-OSRM = OsrmSource(JourneyConfig.from_env().osrm_url)
+_config = JourneyConfig.from_env()
+OSRM = OsrmSource(_config.osrm_url)
+LIVE_TIMING = _config.live_timing_file   # 밤마다 다시 배운 빠르기(내릴 역 시각만 — _web_timing)
 WALK_RADIUS_M = 1600          # stations considered at either end
 MAX_STATIONS = 6
 TRANSFER_PENALTY = 8 * 60     # "fewest transfers" plan: each change weighs as 8 extra minutes
@@ -833,9 +835,9 @@ def _platform_exits(rows: list[Row], start_ways: dict[Node, list[tuple[float, Wa
 
 # ---- live trains ---------------------------------------------------------------------------
 
-def _event_time(t: Row) -> datetime | None:
+def _event_time(t: Row, field: str = "receivedAt") -> datetime | None:
     try:
-        return datetime.strptime(str(t.get("receivedAt")), "%Y-%m-%d %H:%M:%S").replace(tzinfo=KST)
+        return datetime.strptime(str(t.get(field)), "%Y-%m-%d %H:%M:%S").replace(tzinfo=KST)
     except ValueError:
         return None
 
@@ -893,6 +895,51 @@ def next_live_train(live: Live, line: str, at: int, toward: int, after: datetime
     """타고 가기 Live Activity(services/ride_activity.py): at 역을 toward 쪽으로 after 뒤에 떠날 첫 실시간 열차(길찾기와 같은 셈)."""
     found = _next_live(live, line, at, toward, after)
     return found[1] if found else None
+
+
+def _web_timing(line: str) -> tuple[float, int]:
+    """웹 지도가 지금 쓰는 그 노선의 (pace, 역에 서 있는 초) — web/trains/plan.mts dayTiming · alightNews 와 같은 값.
+    웹은 밤마다 다시 배운 live-timing.json 을 받으므로(deploy/deploy.sh) 그 파일이 있으면 그것을, 없으면 data/ 의 것을 본다."""
+    timing = journey_data.read_fresh(LIVE_TIMING) or _timing
+    tm = {**timing["default"], **timing["lines"].get(line, {})}
+    return tm["pace"], max(15, tm["zone"] - 10)
+
+
+def _web_hop(line: str, a: int, b: int, pace: float) -> int | None:
+    """a 역을 떠나 이웃 b 역을 떠날 때까지의 초 — web/trains/plan.mts hopSeconds 와 같은 값 · 같은 반올림(.5 는 올림).
+    길찾기의 _hop(data/journey.json)은 옛 시간표로 만든 값이라 쌓이면 웹과 몇 분 어긋난다(2026-12-17 3호선 지축 → 교대 377초)."""
+    edges = cast("dict[str, dict[str, int]]", journey_data.read_fresh(journey_data.EDGE_TIMES) or {}).get("edges", {})
+    run = edges.get(f"{line}:{min(a, b)}:{max(a, b)}")
+    return math.floor(pace * (run + 30) + 0.5) if run else None
+
+
+def alight_time(line: str, row: Row, stations: list[int], now: datetime) -> datetime | None:
+    """타고 가기(services/ride_activity.py): 탄 실시간 열차 row 가 구간 stations(탄 역 → 내릴 역)의 내릴 역에 닿을 시각.
+    웹 · 앱 카드(web/lib/ride-along.mts alightMs)와 같은 규칙 · 같은 값이라 한쪽을 고치면 같이 고친다.
+    마지막 소식 + 서 있는 시간 + 남은 역 사이 시간. 종착역에서 출발을 기다리는 열차(departsAt)는 그때 떠난다.
+    「전역 출발」은 그 역이 아니라 앞 역을 떠났다는 소식이다. 다음 역 소식이 아직 없으면 다음 역 도착을 지금보다 앞으로 잡지 않는다. 급행(역 사이 시간이 완행 기준) · 구간 밖 · 모르는 역 사이 · 어디쯤인지
+    모르는 상태(「운행 중」)면 None."""
+    at, event = BY_NAME.get((line, _key(str(row.get("station", ""))))), _event_time(row)
+    status = str(row.get("status", "")).replace(" ", "")
+    pace, stand = _web_timing(line)
+    waits = {"진입": 25 + stand, "도착": stand, "출발": 0, "전역출발": 0}   # 소식부터 그 역(전역출발은 앞 역)을 떠날 때까지
+    if row.get("express") or event is None or at not in stations or status not in waits:
+        return None
+    event = min(event, now)   # 앞선 시각이 섞여 온다 — 지금으로 본다(stabilize 와 같다)
+    where = stations.index(at) - (1 if status == "전역출발" else 0)
+    if where < 0:
+        return None   # 탄 역에 아직 안 온 열차
+    if where == len(stations) - 1:
+        return max(now, event + timedelta(seconds=25)) if status == "진입" else event
+    hops = [_web_hop(line, a, b, pace) for a, b in zip(stations[where:], stations[where + 1:])]
+    known = [hop for hop in hops if hop is not None]
+    if len(known) != len(hops):
+        return None
+    leave = event + timedelta(seconds=waits[status])
+    departs = _event_time(row, "departsAt") if status == "도착" else None
+    if departs is not None:
+        leave = max(leave, departs)
+    return max(now, leave + timedelta(seconds=known[0])) + timedelta(seconds=sum(known[1:]))
 
 
 def station_id(line: str, name: str) -> int | None:

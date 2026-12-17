@@ -199,3 +199,16 @@ test('setFrame · clock: 탑승 중에는 프레임 시각, 그 밖에는 현재
   assert.equal(planner.frameClock,1140);
   assert.equal(planner.clock(),1140,'새 프레임이 오면 다시 그 프레임 시각');
 });
+
+test('타고 가기 내릴 역 시각 재료: 마지막 소식(alightNews) · 역 사이 초(hopSeconds) — 서버 journey_graph 와 같은 셈',async t=>{
+  t.mock.method(globalThis,'fetch',async url=>({ok:true,json:async()=>url==='./live-timing.json'?{default:{pace:1,zone:62},lines:{'9호선':{pace:.9,rushPace:2}}}:{edges:{'9호선:1:2':100}}}));
+  const stations=['가','나'].map((name,i)=>({id:i+1,name,lines:[{name:'9호선'}],express:[]})),{stationByLine,route}=createRouter({stations,paths:{'9호선':[[1,2]]}});
+  const planner=createTrainPlanner({stations,stationByLine,key,normStatus,route,merc:()=>({x:0,y:0}),geom:()=>({total:0}),realGeom:()=>({total:0}),trainPose:()=>({dist:0}),mercStop:()=>({x:0,y:0}),catchup,catchupAt,predictStops:()=>3,isRide:()=>false,getTrains:()=>[]});
+  await setImmediate();
+  const row=record({status:'전역 출발',receivedAt:'2026-12-17 08:10:00'});
+  assert.deepEqual(planner.alightNews({t:row}),{station:2,status:'전역출발',atMs:Date.parse('2026-12-17T08:10:00+09:00'),express:false,standS:52,departsAtMs:null});
+  assert.equal(planner.alightNews({t:{...row,departsAt:'2026-12-17 08:12:00'}}).departsAtMs,Date.parse('2026-12-17T08:12:00+09:00'));
+  assert.equal(planner.alightNews({t:{...row,station:'없는역'}}),null);
+  assert.equal(planner.hopSeconds('9호선',2,1),117);
+  assert.equal(planner.hopSeconds('9호선',1,3),null);
+});

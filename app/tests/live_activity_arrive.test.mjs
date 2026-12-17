@@ -123,6 +123,7 @@ test('서버가 아직 안 끝냈거나 시간이 다 돼 끝낸 것(step 그대
   foreground();
   assert.equal(arrivals, 0);
   live.followRideCard(card('목적지까지 걸어요'), PLAN, '태릉입구');
+  await settle();
   assert.deepEqual(fakeActivity.calls.at(-1), ['update', '목적지까지 걸어요']);
 });
 

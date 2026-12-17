@@ -10,7 +10,7 @@
 // 타고 가기 앱 카드(2026-11-30 더하기만 · ←10): 엔진(ui/ride_along)은 웹이 그대로 돌리고 카드만 앱이 그린다 — rideCard(카드 글 · 바뀔 때만 · null = 끝) ·
 //   rideSky(내릴 곳 날씨 — 웹이 받아 보낸다) / rideBegin(지금 showRoute 한 경로로 출발 · 2026-12-03 선택 칸 from = 출발 이름 — 개발자 기록 start 의 origin, 없으면 안 싣는다) · rideAct(카드 단추 — ui/ride_along RideCardActionsLike 와 1:1)
 // 타고 가기 지금 자리(2026-12-01 더하기만 · version 2 그대로 · 계획서 plans/feature/20261130-슝-앱-잠금화면-다이내믹아일랜드-길찾기.md): rideLeg — 구간 차례 · 단계 · 붙든 열차
-//   (앱이 Live Activity 를 서버 PUT /api/ride/activity 에 등록할 때 leg · step · trainNo 로 싣는다 · 바뀔 때만 · null = 끝 · 도착)
+//   (앱이 Live Activity 를 서버 PUT /api/ride/activity 에 등록할 때 leg · step · trainNo 로 싣는다 · 2026-12-17 alightAt 더함 — 지금 구간 내릴 역 시각, 유닉스 초 · 모르면 null · 바뀔 때만 · null = 끝 · 도착)
 // 개발자 타고 가기 기록(2026-12-03 더하기만 · version 2 그대로 · 계획서 plans/task/20261203-syung-fe-앱-지도-모드에서도-개발자-타고-가기-기록-POST-api-me-ride.md "공통 스펙"):
 //   웹뷰는 운영 서버에 POST 를 못 하고(CORS 는 GET 만) 앱 토큰은 다리에 싣지 않아 보내기는 앱이 한다 — rideLogDeveloper(앱 → 지도: 개발자 회원인가 · ready 전에 오면 ready 때 쓴다) ·
 //   rideLogSend(지도 → 앱: POST /api/me/rides 본문의 events 그대로 · id) · rideLogSent(앱 → 지도: 그 id 의 HTTP 상태 · 연결 실패는 0). 쌓기 · 다시 보내기는 웹 기록기(user/dev_ride_log)
@@ -547,8 +547,8 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     mapTap():void { if (actions) send({ type:'mapTap' }) },
     // 타고 가기 카드: 글이 바뀔 때만(null = 끝 · 카드를 앱이 그린다) · 내릴 곳 날씨는 받을 때마다(본체가 자리가 바뀔 때만 받는다 · at 과 함께 — 못 받으면 talk null)
     rideCard(view:RideCardView | null):void { state({ type:'rideCard', view }) },
-    // 타고 가기 지금 자리(lib/ride-along rideLegState): 구간 차례 · 단계 · 붙든 열차가 바뀔 때만(null = 끝 · 도착 — 처음부터 null 이면 보내지 않는다)
-    rideLeg(now:RideLegState | null):void { if (now || lastSent.has('rideLeg') || waiting.has('rideLeg')) state({ type:'rideLeg', now: now && { leg:now.leg, step:now.step, trainNo:now.trainNo } }) },
+    // 타고 가기 지금 자리(lib/ride-along rideLegState): 구간 차례 · 단계 · 붙든 열차 · 내릴 역 시각(alightAt — 유닉스 초 · 모르면 null)이 바뀔 때만(null = 끝 · 도착 — 처음부터 null 이면 보내지 않는다)
+    rideLeg(now:RideLegState | null):void { if (now || lastSent.has('rideLeg') || waiting.has('rideLeg')) state({ type:'rideLeg', now: now && { leg:now.leg, step:now.step, trainNo:now.trainNo, alightAt:now.alightAt ?? null } }) },
     // 타고 가기 버스 정류장 이름(같은 값이면 안 보낸다 · null = 타고 가기 끝 — 보내지 않고 잊는다: 다음 타고 가기가 같은 길이어도 다시 보낸다)
     rideBusStops(stops:readonly (readonly string[] | null)[] | null):void {
       if (!stops) { lastSent.delete('rideBusStops'); waiting.delete('rideBusStops'); return }

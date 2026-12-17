@@ -5,9 +5,11 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from email.message import Message
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
@@ -21,6 +23,12 @@ from server.sources.fcm import GONE_REASONS, FcmResult
 T0 = datetime(2026, 12, 1, 8, 0, tzinfo=KST).timestamp()
 NAMES = {1: "역삼", 2: "강남", 3: "교대"}
 TOKEN = "ab" * 32
+
+
+def repo_timing() -> Any:
+    """밤 재학습 값(/var/lib/subway-live — 운영 서버에서 도는 배포 시험에는 있다) 대신 data/ 의 값으로 센다."""
+    from server.services import journey_graph as graph
+    return mock.patch.object(graph, "LIVE_TIMING", graph.journey_data.TIMING)
 
 
 class FakeView:
@@ -40,6 +48,14 @@ class FakeView:
 
     def station_name(self, station: int) -> str | None:
         return NAMES.get(station)
+
+    def alight_at(self, line: str, row: dict[str, Any], stations: list[int], now: float) -> float | None:
+        """진짜 셈 — 시험의 역 번호 1~3 만 진짜 번호로 바꾼다."""
+        from server.services import journey_graph as graph
+        real = [graph.station_id(line, NAMES[station]) or 0 for station in stations]
+        with repo_timing():
+            when = graph.alight_time(line, row, real, datetime.fromtimestamp(now, KST))
+        return when.timestamp() if when else None
 
 
 class FakePusher:
@@ -103,7 +119,7 @@ class ProgressTest(unittest.TestCase):
         aps = box.last()
         self.assertEqual(aps["event"], "update")
         self.assertEqual(aps["content-state"], {"title": "역삼역 2번 출구까지 걸어요", "step": "walk", "leg": 0, "line": None,
-                                                "now": None, "next": None, "live": True,
+                                                "now": None, "next": None, "live": True, "arrivalName": None,
                                                 "arrivalAt": round(datetime(2026, 12, 1, 8, 17, tzinfo=KST).timestamp()),
                                                 "alarm": None, "alarmTitle": None, "alarmBody": None})
         self.assertEqual(box.service.tick(), 0)   # 바뀐 것이 없으면 안 보낸다
@@ -295,6 +311,188 @@ class ProgressTest(unittest.TestCase):
             service = rides.RideActivityService(ApnsConfig(key_id="ABCDEFGHIJ"))
         self.assertFalse(service.enabled)
         self.assertEqual(printed.call_args.args[0], "ride activity push off: missing APNS_KEY_FILE APNS_TEAM_ID")
+
+
+def clock(hour: int, minute: int, second: int = 0) -> float:
+    return datetime(2026, 12, 1, hour, minute, second, tzinfo=KST).timestamp()
+
+
+def seen(no: str, station: str, status: str, when: str, **more: Any) -> dict[str, Any]:
+    """소식 시각이 있는 열차 줄."""
+    return {**train(no, station, status), "receivedAt": f"2026-12-01 {when}", "express": False, **more}
+
+
+def shown(stamp: object) -> str:
+    return datetime.fromtimestamp(float(str(stamp)), KST).strftime("%H:%M:%S")
+
+
+class AlightTest(unittest.TestCase):
+    """타는 중 도착 시각 = 지금 탄 구간의 내릴 역(2026-12-17 — 앱 카드 08:14 · 잠금 화면 08:17 로 갈라지던 것)."""
+
+    def ride(self, minute: int, rows: list[dict[str, Any]], **more: Any) -> Harness:
+        box = Harness()
+        box.at(8, minute)
+        box.view.rows = rows
+        box.service.register(body(**{"leg": 1, "step": "ride", "trainNo": "2:2233", "alightAt": None, **more}))
+        box.service.tick()
+        return box
+
+    def state(self, box: Harness) -> tuple[str, str | None]:
+        content = box.last()["content-state"]
+        return shown(content["arrivalAt"]), content["arrivalName"]
+
+    def test_on_time_keeps_plan(self):
+        self.assertEqual(self.state(self.ride(11, [seen("2233", "역삼", "출발", "08:10:10")])), ("08:14:00", "교대역"))
+
+    def test_late_train(self):
+        box = self.ride(15, [seen("2233", "역삼", "출발", "08:14:00")])
+        self.assertEqual(self.state(box), ("08:17:26", "교대역"))
+        box.service.register(body(leg=1, step="ride", trainNo="2:2233", alightAt=None))   # 같은 자리를 다시 — 계획으로 되돌아가지 않는다
+        self.assertEqual(box.service.tick(), 0)
+        box.view.rows = []   # 열차가 안 보인다 — 마지막 값
+        box.at(8, 19)   # 계획(08:14)이 한참 지나도 셈한 시각 + 2분 전이면 타는 중 그대로
+        box.service.tick()
+        self.assertEqual((box.last()["content-state"]["step"], *self.state(box)), ("ride", "08:17:26", "교대역"))
+        box.at(8, 19, 27)
+        box.service.tick()
+        self.assertEqual(box.last()["content-state"]["step"], "walk")
+
+    def test_standing_train_slides(self):
+        box = self.ride(11, [seen("2233", "역삼", "출발", "08:10:10")])
+        box.at(8, 20)   # 다음 역 소식이 없다 — 다음 역 도착은 지금보다 앞일 수 없다
+        box.service.tick()
+        self.assertGreater(box.last()["content-state"]["arrivalAt"], box.now)
+
+    def test_other_train(self):
+        box = self.ride(19, [seen("2233", "역삼", "출발", "08:10:10"), seen("4455", "역삼", "출발", "08:18:00")], trainNo="2:4455")
+        self.assertEqual(self.state(box), ("08:21:26", "교대역"))
+        box.at(8, 15)
+        box.service.register(body(leg=1, step="ride", trainNo="2:9999", alightAt=None))   # 모르는 열차 — 앞 열차의 값을 쓰지 않는다
+        box.service.tick()
+        self.assertEqual(self.state(box)[0], "08:14:00")
+
+    def test_transfer_and_bus(self):
+        two = plan()
+        two["arrives"] = "08:50"
+        two["legs"] = [*two["legs"][:2], {"type": "walk", "seconds": 120}, {
+            "type": "bus", "route": "146", "from": "교대역", "to": "서울역", "toward": "상계동", "departs": "08:20", "arrives": "08:45"},
+            {"type": "walk", "seconds": 300}]
+        box = self.ride(15, [seen("2233", "역삼", "출발", "08:14:00")], plan=two)
+        self.assertEqual(self.state(box), ("08:17:26", "교대역"))
+        box.at(8, 17, 30)
+        box.view.rows = [seen("2233", "교대", "도착", "08:17:20")]
+        box.service.tick()
+        self.assertEqual(self.state(box), ("08:50:00", None))   # 내려서 걷는 중 — 목적지 시각
+        box.at(8, 21)
+        box.service.tick()
+        self.assertEqual(self.state(box), ("08:45:00", "서울역"))   # 버스는 계획 시각 · 앞 구간 값이 남지 않는다
+
+    def test_express_and_unknown_keep_plan(self):
+        for rows in ([seen("2233", "역삼", "출발", "08:14:00", express=True)], [], [seen("2233", "잠실", "출발", "08:14:00")],
+                     [train("2233", "역삼", "출발")]):
+            with self.subTest(rows=rows):
+                self.assertEqual(self.state(self.ride(15, rows)), ("08:14:00", "교대역"))
+
+    def test_left_previous_station(self):
+        """「전역 출발」은 앞 역을 떠난 것 — 「강남 전역 출발」 = 「역삼 출발」, 「교대 전역 출발」은 아직 안 닿았다."""
+        self.assertEqual(self.state(self.ride(15, [seen("2233", "강남", "전역 출발", "08:14:00")])), ("08:17:26", "교대역"))
+        box = self.ride(16, [seen("2233", "교대", "전역 출발", "08:15:50")])
+        self.assertGreater(box.last()["content-state"]["arrivalAt"], box.now + 60)
+        self.assertEqual(box.last()["content-state"]["step"], "ride")
+
+    def test_unclear_position_keeps_plan(self):
+        for row in (seen("2233", "역삼", "전역 출발", "08:14:00"), seen("2233", "강남", "운행 중", "08:14:50")):
+            with self.subTest(row=row):
+                self.assertEqual(self.state(self.ride(15, [row])), ("08:14:00", "교대역"))
+
+    def test_old_app_keeps_destination_time(self):
+        box = Harness()
+        box.at(8, 15)
+        box.view.rows = [seen("2233", "역삼", "출발", "08:14:00")]
+        box.service.register(body(leg=1, step="ride", trainNo="2:2233"))
+        box.service.tick()
+        self.assertEqual(self.state(box), ("08:17:00", None))
+
+    def test_phone_value(self):
+        rows = [seen("2233", "역삼", "출발", "08:14:00")]
+        box = self.ride(15, rows, alightAt=round(clock(8, 19, 5)), hold=True)
+        self.assertEqual(self.state(box)[0], "08:19:05")   # 폰이 붙든 동안은 폰 값
+        box.service.register(body(leg=1, step="ride", trainNo="2:2233", hold=True, alightAt=round(clock(8, 19, 40))))
+        self.assertEqual(box.service.tick(), 0)   # 같은 분이면 다시 보내지 않는다
+        box.service.register(body(leg=1, step="ride", trainNo="2:2233", hold=True, alightAt=None))   # 앱이 뒤로 — 서버가 셈한다
+        box.service.tick()
+        self.assertEqual(self.state(box)[0], "08:17:26")
+
+    def test_name_in_card_language(self):
+        content = self.ride(11, [], lang="en").last()["content-state"]
+        self.assertEqual(content["arrivalName"], rides.station_place("교대", "en"))
+
+    def test_bad_alight(self):
+        box = Harness()
+        for bad in ("08:14", True, [], float("nan"), float("inf"), T0 + 13 * 3600, T0 - 13 * 3600, 0):
+            with self.subTest(bad=bad), self.assertRaises(rides.RideActivityError) as raised:
+                box.service.register(body(alightAt=bad))
+            self.assertEqual(raised.exception.status, 400)
+
+    def test_stale_feed_gives_nothing(self):
+        """받기가 실패해 옛 자료를 계속 줄 때 — 「지금보다 앞으로 잡지 않기」로 근거 없이 밀리지 않게 셈하지 않는다."""
+        from server.services import journey_graph as graph
+        row, now = seen("2233", "역삼", "출발", "08:14:00"), clock(8, 15)
+        stations = [graph.station_id("2호선", name) or 0 for name in NAMES.values()]
+
+        def value(**more: Any) -> float | None:
+            live = mock.Mock()
+            live.snapshot.return_value = {"ok": True, "mode": "all", "trains": [row], **more}
+            live.all_lines_now.return_value = {}
+            with repo_timing():
+                return rides.LiveRail(lambda: live)(["2호선"]).alight_at("2호선", row, stations, now)
+
+        def fetched(ago: float) -> str:
+            return datetime.fromtimestamp(now - ago, timezone.utc).isoformat()
+        self.assertEqual(shown(value(fetchedAt=fetched(60))), "08:17:26")
+        self.assertIsNone(value(fetchedAt=fetched(rides.STALE_AFTER + 1)))
+        self.assertIsNone(value())
+        self.assertIsNone(value(mode="viewport", fetchedAt=fetched(0), warnings=["2호선: 이전 자료 표시 중"]))
+
+    def sinnae(self, **more: Any) -> str:
+        """6호선 신내(종착) → 봉화산 — 08:00 에 본 08:00:00 소식."""
+        from server.services import journey_graph as graph
+        row = {**seen("6001", "신내", "도착", "08:00:00"), "line": "6호선", **more}
+        stations = [graph.station_id("6호선", name) or 0 for name in ("신내", "봉화산")]
+        with repo_timing():
+            when = graph.alight_time("6호선", row, stations, datetime.fromtimestamp(clock(8, 0), KST))
+        return shown(when.timestamp() if when else None)
+
+    def test_waiting_at_terminus(self):
+        """종착역에서 출발을 기다리는 열차는 departsAt 에 떠난다(2026-12-17 신내 08:12 출발이 봉화산 08:05 로 나왔다)."""
+        day = datetime.fromtimestamp(clock(8, 0), KST).strftime("%Y-%m-%d")
+        usual, left = self.sinnae(), self.sinnae(status="출발")
+        run = clock(*(int(part) for part in left.split(":"))) - clock(8, 0)   # 떠나서 봉화산까지
+        self.assertEqual(self.sinnae(departsAt=f"{day} 08:12:00"), shown(clock(8, 12) + run))
+        self.assertEqual(self.sinnae(departsAt=f"{day} 07:55:00"), usual)   # 서 있는 시간보다 이르면 서 있는 시간
+        self.assertEqual(self.sinnae(departsAt="모름"), usual)
+        self.assertEqual(self.sinnae(status="출발", departsAt=f"{day} 08:12:00"), left)   # 이미 떠났다
+
+    def test_learned_timing_and_missing_edges(self):
+        """웹이 받는 밤 재학습 값이 있으면 그 값으로 · 바뀌면 다시 읽고 · 역 사이 시간 파일이 없으면 셈하지 않는다."""
+        from server.services import journey_graph as graph
+        stations = [graph.station_id("2호선", name) or 0 for name in NAMES.values()]
+        row, now = seen("2233", "역삼", "출발", "08:15:00"), datetime.fromtimestamp(clock(8, 15), KST)
+        with tempfile.TemporaryDirectory() as folder:
+            learned, edges = Path(folder) / "live-timing.json", Path(folder) / "edge_times.json"
+            edges.write_text(json.dumps({"edges": {f"2호선:{min(a, b)}:{max(a, b)}": 70 for a, b in zip(stations, stations[1:])}}), encoding="utf-8")
+
+            def seconds() -> float | None:
+                with mock.patch.object(graph, "LIVE_TIMING", learned), mock.patch.object(graph.journey_data, "EDGE_TIMES", edges):
+                    when = graph.alight_time("2호선", row, stations, now)
+                return (when - now).total_seconds() if when else None
+            for pace, want in ((1, 200), (1.25, 250), (1.125, 226)):   # 1.125 × 100 = 112.5 → 웹 Math.round 처럼 올림(파이썬 round 는 112)
+                learned.write_text(json.dumps({"default": {"pace": 9, "zone": 60}, "lines": {"2호선": {"pace": pace}}}), encoding="utf-8")
+                self.assertEqual(seconds(), want, pace)
+            learned.write_text("{", encoding="utf-8")   # 깨졌으면 앞에 읽은 것
+            self.assertEqual(seconds(), 226)
+            edges.unlink()
+            self.assertIsNone(seconds())
 
 
 class AlertTest(unittest.TestCase):

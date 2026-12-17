@@ -1,6 +1,6 @@
 // 위치 공유 보내는 쪽(웹 타고 가기 — 단추 · 공유 중 표시는 components/ride_share.tsx, 요청 · 상태는 ui/ride_share_send.mts)의 셈과 글.
 // 계약 정본: server/routes/ride_share.py · server/services/ride_share.py(계획서 plans/feature/20261204-슝-위치-공유-링크-웹.md "공유 API")
-//  POST /api/ride/share 본문 = PUT /api/ride/activity 와 같은 모양 {to, plan:{legs, arrives}, leg, step, trainNo} + 출발 이름 from(서버가 좌표 칸은 버린다)
+//  POST /api/ride/share 본문 = PUT /api/ride/activity 와 같은 모양 {to, plan:{legs, arrives}, leg, step, trainNo, alightAt} + 출발 이름 from(서버가 좌표 칸은 버린다)
 import { tr } from '../i18n/index.mts';
 import type { RideLegState } from './ride-along.mts';
 
@@ -10,11 +10,12 @@ import type { RideLegState } from './ride-along.mts';
 export interface ShareRide { plan:{ arrives:string; legs:readonly unknown[] }; toName:string; fromName?:string | null; startedMs?:number }
 // hold: 폰이 살아 있다 — 서버가 이 자리를 HOLD_FOR(3분) 동안 시각으로 옮기지 않는다(2026-12-08 사용자 「폰이 살아 있으면 폰 따르기」 · 서버 #300).
 //  보내는 쪽 본문은 기본 true(살아 있으니 보낸다) · false 는 붙들기를 푸는 한 번(앱이 잠금 중 판정으로 holding(false) — ui/ride_share_send) · 옛 서버는 이 칸을 읽지 않는다
-export interface ShareBody { to:string; from:string | null; plan:{ arrives:string; legs:readonly unknown[] }; leg:number; step:string; trainNo:string | null; hold:boolean; arrived?:true }
+export interface ShareBody { to:string; from:string | null; plan:{ arrives:string; legs:readonly unknown[] }; leg:number; step:string; trainNo:string | null; alightAt:number | null; hold:boolean; arrived?:true }
 
+// alightAt: 폰이 셈한 지금 구간 내릴 역 시각(유닉스 초). 모르거나 붙들기를 풀 때 · 도착은 null — 칸은 늘 싣는다(칸이 없으면 서버가 옛 앱으로 보고 늦음을 안 따라간다 · 2026-12-17 계약)
 // arrived: 폰이 실제로 도착했다(PUT 만 — 서버가 바로 「도착」으로 끝낸다 · 도착 시각 = 받은 때 · 2026-12-10 syung-be 25ccb5f). 아니면 칸을 싣지 않는다(옛 모양 그대로)
 export function shareBody(ride:ShareRide, state:RideLegState, hold = true, arrived = false):ShareBody {
-  return { to: ride.toName, from: ride.fromName ?? null, plan: { arrives: ride.plan.arrives, legs: ride.plan.legs }, leg: state.leg, step: state.step, trainNo: state.trainNo, hold, ...(arrived ? { arrived: true as const } : {}) };
+  return { to: ride.toName, from: ride.fromName ?? null, plan: { arrives: ride.plan.arrives, legs: ride.plan.legs }, leg: state.leg, step: state.step, trainNo: state.trainNo, alightAt: hold && !arrived ? state.alightAt ?? null : null, hold, ...(arrived ? { arrived: true as const } : {}) };
 }
 // 버스 구간에 정류장 이름(stations — 탄 정류장 → 내릴 정류장 · 양 끝 포함 · 한국어 그대로)을 싣는다(2026-12-13 syung-be 계약 — 받는 화면이 정류장을 그린다).
 //  서버가 받는 모양(2~300개 · 하나하나 빈 글 아님 · 100자 이하 — 틀리면 요청 전체가 400)에 맞을 때만 싣고, 모르거나 안 맞으면 칸 없이(옛 모양 그대로).
@@ -46,8 +47,8 @@ export function withBusStops(legs:readonly unknown[], stopsOf:(leg:unknown) => r
 // 공유 중이면 자리가 안 바뀌어도 이만큼마다 같은 자리를 다시 PUT(hold) — 서버 HOLD_FOR 180초 안에 두 번 놓쳐도 붙든다.
 //  화면이 숨어 JS 가 멈추면 이 알림도 멈추고, 3분 뒤 서버는 지금처럼 시각 · 실시간으로 넘긴다
 export const SHARE_HOLD_EVERY_MS = 60_000;
-// 같은 자리면 다시 보내지 않는다(구간 차례 · 단계 · 붙든 열차) — 길이 바뀌었는지(다시 찾기 · 다른 열차)는 legs 배열이 바뀌었는지로 따로 본다
-export const shareSpotKey = (state:RideLegState):string => `${state.leg}|${state.step}|${state.trainNo ?? ''}`;
+// 같은 자리면 다시 보내지 않는다(구간 차례 · 단계 · 붙든 열차 · 내릴 역 시각의 분) — 길이 바뀌었는지(다시 찾기 · 다른 열차)는 legs 배열이 바뀌었는지로 따로 본다
+export const shareSpotKey = (state:RideLegState):string => `${state.leg}|${state.step}|${state.trainNo ?? ''}|${state.alightAt == null ? '' : Math.floor(state.alightAt / 60)}`;
 
 // 만든 링크를 기기에 들고 있는다(서버는 번호를 다시 주지 않는다 — 계약 GET /api/ride/share). 끝난 것 · 모양이 다르면 없음
 //  startedMs: 그 공유를 만든 타고 가기(ShareRide startedMs — 모르면 null · 이 칸이 없는 옛 기록도 null)

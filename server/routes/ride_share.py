@@ -1,7 +1,7 @@
 """타고 가기 위치 공유 링크(services/ride_share.py · 2026-12-04 계획서 20261204). /api 를 뗀 /ride/share 도 받는다.
 
 보내는 사람(로그인 — 앱 Authorization: Bearer <토큰> · 웹 세션 쿠키. 바꾸는 요청은 X-Requested-With: syung):
-POST   /api/ride/share        {to, plan:{legs, arrives?}, leg?, step?, trainNo?, hold?}(PUT /api/ride/activity 와 같은 모양 · 좌표 칸은 버린다)
+POST   /api/ride/share        {to, plan:{legs, arrives?}, leg?, step?, trainNo?, hold?, alightAt?}(PUT /api/ride/activity 와 같은 모양 · 좌표 칸은 버린다)
                                → 201 {id, url, expiresAt} · 400 bad_request · 401 login · 404 not_found(꺼짐) · 429 limit
                                내 앞 공유는 끝난다(한 사람에 하나)
 PUT    /api/ride/share        같은 본문 → 200 {ok, expiresAt} — 지금 공유의 길 · 자리 바로잡기 · 404 not_found(지금 공유 없음)
@@ -10,7 +10,8 @@ DELETE /api/ride/share        → 204(지금 공유 끄기 · 없어도 204)
 GET    /api/ride/share        → 200 {enabled, share: {createdAt, expiresAt} | null}(로그인 안 했으면 share null · 401 아님)
                                + kakaoKey(카카오 JavaScript 키 · KAKAO_JS_KEY 가 있을 때만 · 로그인 상관없이)
 받는 사람(로그인 없음):
-GET    /api/ride/share/<번호>  → 200 {ok, status, …}(services/ride_share.py share_view) · 없는 · 끝난 번호는 {ok, status:"ended"} ·
+GET    /api/ride/share/<번호>  → 200 {ok, status, …}(services/ride_share.py share_view · arrivesAt 은 status 가 ride 면 지금 구간
+                               내릴 역 시각 · 아니면 목적지 시각) · 없는 · 끝난 번호는 {ok, status:"ended"} ·
                                429 limit
 """
 from __future__ import annotations

@@ -255,3 +255,17 @@ test('경로 전체 legs — 타는 중(지나온 구간 · 지금 구간 · 남
   assert.equal(read({ ...ride, legs: [leg('7호선', ['상봉', '면목'], 'done'), { line: '2호선', status: 'now' }] }).legs, null);
   assert.equal(read({ ...ride, legs: [{ ...leg('2호선', ['건대입구', '성수'], 'gone') }] }).legs, null);
 });
+
+// 2026-12-17 사용자 「내릴 역 시각으로 맞추자」: 타는 중 arrivesAt 은 지금 구간 내릴 역 시각이라 옆 이름도 그 역 · 걷기 · 기다리기는 목적지 그대로
+test('도착 시각 옆 이름: 타는 중 = 내릴 역(버스는 정류장) · 걷기 · 기다리기 = 목적지 · 시각이 없으면 목적지까지 가는 중', () => {
+  const arrivesAt = new Date(2026, 11, 17, 8, 14).getTime() / 1000;
+  const leg = (status, extra = {}) => ({ line: '2호선', vehicle: 'subway', color: null, from: '선릉', to: '교대', stations: null, status, ...extra });
+  const reply = { ...RIDE, arrivesAt, legs: [leg('now'), leg('later', { line: '3호선', from: '교대', to: '양재' })] };
+  assert.equal(plain(shareCard(read(reply), INPUT).info.talk.sub), '아직 2정거장 남았어요. 교대역 08:14쯤 도착 예정이에요');
+  assert.equal(plain(shareCard(read({ ...reply, legs: [leg('done'), leg('now', { line: '3호선', from: '교대', to: '양재' })] }), INPUT).info.talk.sub), '아직 2정거장 남았어요. 양재역 08:14쯤 도착 예정이에요', '갈아탄 뒤');
+  assert.equal(plain(shareCard(read({ ...reply, arrivesAt: null }), INPUT).info.talk.sub), '아직 2정거장 남았어요. 잠실까지 가는 중이에요');
+  const bus = { ...reply, vehicle: 'bus', line: '146', now: null, next: '강남역12번출구', stopsLeft: null, stations: null, transfer: null, legs: [leg('now', { line: '146', vehicle: 'bus', to: '강남역12번출구' })] };
+  assert.equal(shareCard(read(bus), INPUT).sub, '강남역12번출구에서 내려요 · 강남역12번출구 08:14쯤 도착 예정');
+  assert.equal(shareCard(read({ ...reply, status: 'wait', now: '선릉' }), INPUT).sub, '잠실 08:14쯤 도착 예정');
+  assert.equal(shareCard(read({ ...reply, status: 'walk', vehicle: null, line: null, stations: null, legs: [leg('later')] }), INPUT).sub, '잠실 08:14쯤 도착 예정');
+});

@@ -198,13 +198,16 @@ class JourneyConfig:
     juso_eng_key: str = field(default="", repr=False)
     osrm_url: str = "http://127.0.0.1:5000"
     workers: int = 3
+    # 밤마다 다시 배운 노선 빠르기(pipeline/retrain_live_timing.py) — 웹이 받는 live-timing.json 과 같은 내용. 없으면 data/ 의 것
+    live_timing_file: Path = Path("/var/lib/subway-live/live-timing.json")
 
     @classmethod
     def from_env(cls):
         return cls(kakao_key=_env("KAKAO_REST_KEY", "").strip(),
                    juso_eng_key=_env("JUSO_ENG_KEY", "").strip(),
                    osrm_url=_env("OSRM_URL", "http://127.0.0.1:5000").rstrip("/"),
-                   workers=max(0, int(_env("JOURNEY_WORKERS", "3"))))
+                   workers=max(0, int(_env("JOURNEY_WORKERS", "3"))),
+                   live_timing_file=Path(_env("SUBWAY_LIVE_TIMING_FILE", "/var/lib/subway-live/live-timing.json")))
 
 
 @dataclass

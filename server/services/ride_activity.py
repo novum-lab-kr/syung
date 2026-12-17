@@ -28,6 +28,11 @@
   같은 모양으로 다시 보낸다. 알림이 끊기면(앱이 뒤로 가 멈춤 · 화면 꺼짐) HOLD_FOR 뒤 지금처럼 시각 · 실시간으로 넘긴다.
   hold 가 없는 옛 앱은 그대로다. 타는 중이면 붙든 동안에도 이번 역 · 다음 역은 실시간으로 고친다(단계는 그대로).
 카드 글은 웹 카드 셈(web/lib/ride-along.mts walkTitle · waitTitle · rideTitle) 그대로다 — 고치면 같이 고친다.
+도착 시각(2026-12-17 사용자 「내릴 역 시각으로 맞추자」): 본문에 alightAt 칸이 있으면 타는 중 arrivalAt 은 지금 탄 구간의 내릴 역
+  시각 · arrivalName 은 그 이름(그대로 보일 글 「강남역」 · 카드 언어)이고, 그 밖에는 목적지 시각 · null(앱이 목적지 이름을 쓴다).
+  alightAt 이 수(유닉스 초 · 지금 앞뒤 12시간)면 폰이 셈한 값이라 hold 동안 그대로, null 이면 서버가 탄 지하철의 마지막 소식으로
+  셈한다(journey_graph.alight_time). 열차를 못 보거나 급행 · 낡은 자료 · 버스면 마지막 값(처음이면 계획 시각). 칸이 없는 옛 앱은
+  늘 목적지 시각이다. 위치 공유(ride_share.py)는 칸이 없어도 타는 중이면 계획의 내릴 역 시각을 낸다.
 언어(2026-12-09 다국어): 맡기기 본문 lang(ko · en · ja · zh-Hans · zh-Hant — 언어 태그도 받는다 · 모르면 en · 없으면 ko).
   ko 는 위 글 그대로, 그 밖은 services/i18n_messages.py LIVE 글 + 역 · 노선 이름 번역(title · now · next · 알림). line 은 한국어 그대로.
   위치 공유(ride_share.py)는 lang 을 읽지 않는다 — 받는 화면이 이름을 바꾼다.
@@ -70,6 +75,9 @@ MAX_STATIONS = 300
 MAX_TEXT = 100
 LOST_AFTER = 180            # 탄 열차를 이만큼 못 보면 live:false(Q3)
 TIME_GRACE = 120            # 실시간으로 못 넘길 때 계획 시각에서 이만큼 더 기다린 뒤 넘긴다(자료가 20초~1분 늦다)
+STALE_AFTER = 180           # 받은 지 이만큼 지난 열차 자료로는 내릴 역 시각을 셈하지 않는다(받기 실패 · 하루 한도 — 근거 없이 밀린다)
+ALIGHT_STEP = 60            # 새로 셈한 내릴 역 시각이 앞 값과 이만큼은 달라야 바꾼다(웹 · 서버 셈 차이로 흔들리지 않게)
+ALIGHT_RANGE = 12 * 3600    # 본문 alightAt 은 지금 앞뒤 이 안의 수만
 LIFE_AFTER_ARRIVAL = 3600   # 계획 도착 + 1시간이면 끝
 LIFE_MAX = 6 * 3600         # 맡긴 때부터 6시간이면 끝
 DISMISS_AFTER = 5 * 60      # 도착 뒤 잠금 화면에 남기는 시간
@@ -106,6 +114,7 @@ class RailView(Protocol):
     def guess(self, line: str, at: int, toward: int, after: float) -> str | None: ...
     def station_id(self, line: str, name: str) -> int | None: ...
     def station_name(self, station: int) -> str | None: ...
+    def alight_at(self, line: str, row: Row, stations: list[int], now: float) -> float | None: ...
 
 
 class LiveRail:
@@ -118,16 +127,29 @@ class LiveRail:
     def __call__(self, lines: list[str]) -> RailView:
         live = self._live()
         trains: dict[str, list[Row]] = {}
+        fetched: dict[str, float] = {}
         for line in lines:
             body = live.snapshot([line], watch=False)
             rows: object = body.get("trains") if body.get("ok") else None
             trains[line] = [cast("Row", row) for row in cast("list[Any]", rows) if isinstance(row, dict)] if isinstance(rows, list) else []
-        return _LiveView(trains, cast("dict[str, list[Row]]", live.all_lines_now()) if lines else {})
+            fetched[line] = _fetched_at(body)
+        return _LiveView(trains, fetched, cast("dict[str, list[Row]]", live.all_lines_now()) if lines else {})
+
+
+def _fetched_at(body: Row) -> float:
+    """snapshot 을 바깥에서 받은 때(유닉스 초) — 모르면 0(낡은 것으로 본다). 노선별 받기(viewport)는 옛 자료를 줘도 fetchedAt 이
+    지금이라 warnings 로 가른다."""
+    if body.get("mode") == "viewport" and body.get("warnings"):
+        return 0.0
+    try:
+        return datetime.fromisoformat(str(body.get("fetchedAt"))).timestamp()
+    except ValueError:
+        return 0.0
 
 
 class _LiveView:
-    def __init__(self, trains: dict[str, list[Row]], all_lines: dict[str, list[Row]]):
-        self._trains, self._all = trains, all_lines
+    def __init__(self, trains: dict[str, list[Row]], fetched: dict[str, float], all_lines: dict[str, list[Row]]):
+        self._trains, self._fetched, self._all = trains, fetched, all_lines
 
     def trains(self, line: str) -> list[Row]:
         return [row for row in self._trains.get(line, []) if row.get("line") == line]
@@ -145,6 +167,13 @@ class _LiveView:
     def station_name(self, station: int) -> str | None:
         from server.services import journey_graph
         return journey_graph.station_name(station)
+
+    def alight_at(self, line: str, row: Row, stations: list[int], now: float) -> float | None:
+        if now - self._fetched.get(line, 0.0) > STALE_AFTER:
+            return None
+        from server.services import journey_graph
+        when = journey_graph.alight_time(line, row, stations, datetime.fromtimestamp(now, KST))
+        return when.timestamp() if when else None
 
 
 class Pusher(Protocol):
@@ -193,6 +222,9 @@ class Activity:
     live: bool = True
     tracked: bool = False       # 이번 차례에 탄 열차를 실시간으로 봤다(_follow)
     held_until: float = 0.0     # 이때까지는 폰이 알린 구간 · 단계를 서버가 옮기지 않는다(hold:true 알림 + HOLD_FOR)
+    follow: bool = False        # 본문에 alightAt 칸이 있었다 — 내릴 역 시각이 탄 열차를 따라간다(없으면 옛 앱 · 계획 시각)
+    alight_at: float | None = None   # 지금 탄 구간의 내릴 역 시각(마지막 값) — 없으면 계획 시각
+    alight_phone: bool = False  # alight_at 을 폰이 셈해 줬다 — 붙든 동안 서버가 덮지 않는다
     alerts: bool = True         # 내리기 전 역 알림(앱 설정 · 없으면 켜짐)
     alert_before: int = 1       # 남은 역이 이 수 이하가 되면 알림(ALERT_BEFORE)
     alert_stops: str = "all"    # all: 구간마다 · final: 뒤에 탈 것이 없는 구간만
@@ -308,13 +340,16 @@ class RideRequest:
     step: str
     train: str | None
     hold: bool = False          # 폰이 살아 있다 — 이 자리를 HOLD_FOR 동안 붙든다
+    follow: bool = False        # 본문에 alightAt 칸이 있다(null 이어도)
+    alight: float | None = None   # 폰이 셈한 내릴 역 시각(타는 중일 때만)
 
     def activity(self, activity_id: str, token: str, created: float, expires: float, now: float) -> Activity:
         """이 길로 따라가기 장부 한 줄을 만든다(앱이 붙든 열차가 있으면 서버가 다시 짐작하지 않는다)."""
         leg = self.legs[self.leg]
         return Activity(activity_id, token, self.to_name, self.legs, round(self.arrival), created, expires, leg=self.leg, step=self.step,
                         train=self.train or (leg.train if leg.kind == "ride" else None), pinned=bool(self.train), seen_at=now,
-                        held_until=now + HOLD_FOR if self.hold else 0.0)
+                        held_until=now + HOLD_FOR if self.hold else 0.0, follow=self.follow, alight_at=self.alight,
+                        alight_phone=self.alight is not None)
 
 
 def parse_ride(row: Row, now: float) -> RideRequest:
@@ -336,7 +371,10 @@ def parse_ride(row: Row, now: float) -> RideRequest:
     hold = row.get("hold", False)
     if not isinstance(hold, bool):
         raise RideActivityError(400, "bad_request", "hold 가 맞지 않아요")
-    return RideRequest(to_name, legs, arrival, leg_index, cast("str", step), _train_number(row.get("trainNo")), hold)
+    raw_alight = row.get("alightAt")
+    alight = None if raw_alight is None else _number(raw_alight, "alightAt", now - ALIGHT_RANGE, now + ALIGHT_RANGE)
+    return RideRequest(to_name, legs, arrival, leg_index, cast("str", step), _train_number(row.get("trainNo")), hold,
+                       follow="alightAt" in row, alight=alight if step == "ride" else None)
 
 
 def keep_display(activity: Activity, old: Activity) -> bool:
@@ -349,6 +387,9 @@ def keep_display(activity: Activity, old: Activity) -> bool:
     if (new_leg.kind, new_leg.line, new_leg.origin, new_leg.to, new_leg.stations) == (old_leg.kind, old_leg.line, old_leg.origin, old_leg.to, old_leg.stations):
         activity.now_at, activity.next_at, activity.live, activity.tracked = old.now_at, old.next_at, old.live, old.tracked
         activity.seen_at = old.seen_at
+        if activity.follow and old.follow and old.alight_at is not None and (
+                activity.alight_at is None or activity.alight_at // 60 == old.alight_at // 60):
+            activity.alight_at = old.alight_at   # 폰이 안 줬으면 마지막 값 · 같은 분이면 앞 값 그대로(초만 달라 푸시가 늘지 않게)
         return True
     return False
 
@@ -370,6 +411,13 @@ def _place(leg: Leg, lang: str = "ko") -> str:
     if lang != "ko":
         return live("bus_stop", lang, leg.origin) if leg.kind == "bus" else station_place(leg.origin, lang)
     return f"{leg.origin} 정류장" if leg.kind == "bus" else f"{leg.origin}역"
+
+
+def _alight_name(leg: Leg, lang: str) -> str:
+    """도착 시각 옆에 그대로 보일 내릴 역(정류장) 이름 — 「강남역」."""
+    if leg.kind == "bus":
+        return leg.to
+    return station_place(leg.to, lang) if lang != "ko" else f"{leg.to}역"
 
 
 def walk_title(legs: list[Leg], index: int, to_name: str, lang: str = "ko") -> str:
@@ -739,7 +787,8 @@ def _next_leg(activity: Activity, now: float) -> None:
     activity.step = "walk" if following is None or following.kind == "walk" else "wait"
     activity.train = following.train if following and following.kind == "ride" else None
     activity.pinned, activity.seen_at, activity.live, activity.tracked = False, now, True, False
-    activity.now_at = activity.next_at = None
+    activity.now_at = activity.next_at = activity.alight_at = None
+    activity.alight_phone = False
 
 
 def _find(view: RailView, line: str, number: str | None) -> Row | None:
@@ -773,6 +822,22 @@ def _board(activity: Activity, leg: Leg, now: float, view: RailView) -> bool:
     return row is None and now >= leg.departs + TIME_GRACE
 
 
+def _update_alight(activity: Activity, leg: Leg, row: Row, now: float, view: RailView) -> None:
+    """탄 열차로 내릴 역 시각을 다시 셈한다 — 낼 수 없거나 앞 값(처음이면 계획)과 ALIGHT_STEP 미만 차이면 그대로."""
+    if not activity.follow or (activity.alight_phone and now < activity.held_until):
+        return
+    fresh = view.alight_at(leg.line, row, leg.stations, now)
+    if fresh is not None and abs(fresh - (leg.end if activity.alight_at is None else activity.alight_at)) >= ALIGHT_STEP:
+        activity.alight_at = fresh
+
+
+def ride_alight(activity: Activity) -> int | None:
+    """타는 중이면 지금 구간의 내릴 역(정류장) 시각(유닉스 초) — 마지막 값, 없으면 계획 시각. 타는 중이 아니면 None."""
+    if activity.step != "ride" or activity.leg >= len(activity.legs):
+        return None
+    return round(activity.legs[activity.leg].end if activity.alight_at is None else activity.alight_at)
+
+
 def _follow(activity: Activity, leg: Leg, now: float, view: RailView) -> bool:
     """타는 중(지하철): 탄 열차로 이번 역 · 다음 역을 고친다. 내릴 역에 닿았으면(또는 지났으면) True."""
     row = _find(view, leg.line, activity.train)
@@ -781,8 +846,9 @@ def _follow(activity: Activity, leg: Leg, now: float, view: RailView) -> bool:
     if row is None:
         if now - activity.seen_at > LOST_AFTER:
             activity.live = False   # 마지막 표시는 그대로(Q3)
-        return now >= leg.end + TIME_GRACE
+        return now >= max(leg.end, activity.alight_at or 0.0) + TIME_GRACE   # 늦은 열차가 잠깐 안 보인다고 계획 시각으로 내리지 않는다
     activity.seen_at, activity.live = now, True
+    _update_alight(activity, leg, row, now, view)
     where = _index(view, leg, row)
     if where is None:   # 이 구간 밖 — 이미 내릴 역 바로 앞까지 왔었다면 지난 것이다
         passed = activity.now_at is not None and activity.now_at in leg.stations and leg.stations.index(activity.now_at) >= last - 1
@@ -828,7 +894,7 @@ def content_state(activity: Activity, view: RailView) -> dict[str, Any]:
     """APNs content-state — 앱 ActivityAttributes.ContentState 와 같은 키(늘 모든 키 · 없으면 null)."""
     lang = activity.lang
     content: dict[str, Any] = {"title": DONE_TITLE if lang == "ko" else live("done", lang), "step": "done", "leg": activity.leg, "line": None, "now": None,
-                               "next": None, "arrivalAt": activity.arrival_at, "live": True}
+                               "next": None, "arrivalAt": activity.arrival_at, "arrivalName": None, "live": True}
     if activity.leg >= len(activity.legs):
         return content
     leg = activity.legs[activity.leg]
@@ -841,6 +907,9 @@ def content_state(activity: Activity, view: RailView) -> dict[str, Any]:
         content.update(title=wait_title(leg, lang), now=station_name(leg.origin, lang) if leg.kind == "ride" else leg.origin)
         return content
     content["title"] = ride_title(leg, lang)
+    if activity.follow:   # 옛 앱(15 · 16번)은 시각 옆 이름이 목적지로 박혀 있어 목적지 시각 그대로 둔다
+        content["arrivalAt"] = ride_alight(activity)
+        content["arrivalName"] = _alight_name(leg, lang)
     if leg.kind == "bus":
         content["next"] = leg.to
         return content

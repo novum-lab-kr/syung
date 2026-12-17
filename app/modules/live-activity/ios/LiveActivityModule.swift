@@ -9,6 +9,9 @@ import Foundation
 public class LiveActivityModule: Module {
   // 마지막으로 시작한 활동 — 잠금 화면에서 치워져(dismissed) activities 에서 빠진 뒤에도 마지막 상태를 읽는다(status)
   private var last: Activity<RideActivityAttributes>?
+  // 앱이 방금 고친 상태 — activity.update 가 끝나도 content 에는 조금 늦게 반영된다(잇달아 고치면 옛 상태를 읽어 앞에 고친 칸을 되돌렸다 · 2026-12-17 시뮬레이터)
+  private var written: (id: String, before: RideActivityAttributes.ContentState, after: RideActivityAttributes.ContentState)?
+  private let lock = NSLock()
 
   public func definition() -> ModuleDefinition {
     Name("LiveActivity")
@@ -50,26 +53,35 @@ public class LiveActivityModule: Module {
       return ["id": activity.id, "ended": ended]
     }
 
-    // 지금 단계 글만 바꾼다(앱이 앞에 있을 때 · 나머지 칸은 서버가 보낸 값 그대로)
-    AsyncFunction("update") { (title: String) async in
+    // 지금 단계 글 · 도착 시각만 바꾼다(앱이 앞에 있을 때 · 나머지 칸은 서버가 보낸 값 그대로)
+    // title 이 nil 이면 글은 그대로 · arrivalAt 이 nil 이면 시각 · 이름 둘 다 그대로(arrivalName 만 nil 이면 목적지 이름으로)
+    AsyncFunction("update") { (title: String?, arrivalAt: Double?, arrivalName: String?) async in
       // 끝난 것(서버가 「슝 도착!」으로 끝냈을 수 있다)은 건드리지 않는다
       for activity in Activity<RideActivityAttributes>.activities where activity.activityState == .active {
-        var state = activity.content.state
-        if state.title == title { continue }
-        state.title = title
+        let before = self.current(activity)
+        var state = before
+        if let title { state.title = title }
+        if let arrivalAt {
+          state.arrivalAt = arrivalAt
+          state.arrivalName = arrivalName
+        }
+        if state == before { continue }
+        self.remember(activity, state)
         await activity.update(ActivityContent(state: state, staleDate: nil))
       }
     }
 
     // 활동 하나의 지금 상태(id 가 null 이면 남아 있는 아무 활동 — 한 번에 하나만 둔다). 없으면 null.
     // 돌려줌: state(active · ended · dismissed · stale · pending) · step(마지막 content-state — 서버가 도착으로 끝냈으면 done) · destination ·
-    //  leg · alarm · alarmTitle · alarmBody(마지막 content-state — 잠금 중 깨어날 때 내리기 전 알람을 보려고)
+    //  arrivalAt · arrivalName · leg · alarm · alarmTitle · alarmBody(마지막 content-state — 잠금 중 깨어날 때 내리기 전 알람을 보려고)
     Function("status") { (id: String?) -> [String: Any]? in
       let listed = Activity<RideActivityAttributes>.activities
       let found = id.map { wanted in listed.first { $0.id == wanted } ?? (self.last?.id == wanted ? self.last : nil) } ?? listed.first
       guard let activity = found else { return nil }
-      let fields: [String: Any] = ["state": Self.stateName(activity.activityState), "destination": activity.attributes.destination]
-      return fields.merging(Self.alarmFields(activity.content.state)) { first, _ in first }
+      let state = self.current(activity)
+      let fields: [String: Any] = ["state": Self.stateName(activity.activityState), "destination": activity.attributes.destination,
+                                   "arrivalAt": state.arrivalAt, "arrivalName": state.arrivalName ?? NSNull()]
+      return fields.merging(Self.alarmFields(state)) { first, _ in first }
     }
 
     // state: 마지막 모양(도착 — null 이면 그대로) · dismissAfter: 잠금 화면에 남길 초(0 이면 바로 치움)
@@ -78,6 +90,24 @@ public class LiveActivityModule: Module {
       let final = try state.map { try Self.decode($0) }
       return await self.endAll(final, dismissAfter: dismissAfter)
     }
+  }
+
+  // 지금 상태 — 방금 고친 것이 아직 content 에 안 보이면(고치기 전 그대로면) 고친 것을 쓴다. 바뀐 것이 보이면(반영됨 · 서버 푸시) content 를 믿는다
+  private func current(_ activity: Activity<RideActivityAttributes>) -> RideActivityAttributes.ContentState {
+    lock.lock()
+    defer { lock.unlock() }
+    let seen = activity.content.state
+    guard let written, written.id == activity.id else { return seen }
+    if seen == written.before { return written.after }
+    self.written = nil
+    return seen
+  }
+
+  // before 는 content 에 실제로 보이는 것 — 반영 전에 또 고쳐도 처음 보이던 상태와 견준다
+  private func remember(_ activity: Activity<RideActivityAttributes>, _ after: RideActivityAttributes.ContentState) {
+    lock.lock()
+    defer { lock.unlock() }
+    written = (activity.id, activity.content.state, after)
   }
 
   // 내리기 전 알람을 가를 칸(없으면 NSNull — JS 에는 null)

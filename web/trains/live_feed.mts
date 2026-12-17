@@ -111,7 +111,7 @@ export interface LiveFeedDeps {
   onState?:()=>void;   // 실시간 글 · 상태가 바뀐 뒤(앱 지도 모드 다리 status)
 }
 export function createLiveFeed({map,stations,liveState,getSelected,getSheetTrain,hasPlans,age,destinationLeg,updateLiveNotice,onTrains,onClear,journeyLines=()=>null,onState}:LiveFeedDeps){
-  let trains:LiveTrain[]=[],request=0,on=false,failures=0,key='',at=0,fetchedAt:string|null=null;
+  let trains:LiveTrain[]=[],request=0,on=false,failures=0,key='',at=0,fetchedAt:string|null=null,freshAt=0;
   const rings=createRingRenames();
   const arrivals=createArrivalMemory(age);
   function liveLines():string[]{
@@ -145,7 +145,7 @@ export function createLiveFeed({map,stations,liveState,getSelected,getSheetTrain
     const mine=++request;key=k;at=Date.now();
     if(!hasPlans())liveState.parentElement!.dataset.state='loading';liveState.textContent=tr('{lines} 열차 위치 확인 중',{lines:lines.join(' · ')});onState?.();
     try{
-      const r=await fetch(serverUrl(`./api/live?lines=${encodeURIComponent(lines.join(','))}${focus?`&focus=${encodeURIComponent(focus)}`:''}`),withLang({cache:'no-store'})),d:{ok?:boolean,error?:string,trains?:LiveTrain[],fetchedAt:string,quotaExhausted?:boolean,warnings?:string[],lines?:string[]}=await r.json();
+      const r=await fetch(serverUrl(`./api/live?lines=${encodeURIComponent(lines.join(','))}${focus?`&focus=${encodeURIComponent(focus)}`:''}`),withLang({cache:'no-store'})),d:{ok?:boolean,mode?:string,error?:string,trains?:LiveTrain[],fetchedAt:string,quotaExhausted?:boolean,warnings?:string[],lines?:string[]}=await r.json();
       if(mine!==request)return; // a newer view or selection superseded this response
       if(!r.ok||!d.ok)throw Error((d.error||r.status) as string);   // 수(HTTP 상태)도 Error 가 글자로 바꾼다
       // A record not refreshed for 10 minutes is a train the feed lost track of (or one that left
@@ -157,6 +157,8 @@ export function createLiveFeed({map,stations,liveState,getSelected,getSheetTrain
       trains=rings.apply(trains);
       const stale=all.length-trains.length;
       // Fresh data: each train carries on from where it is drawn (replacePlans), never jumping back.
+      // freshAt: 열차 자료를 실제로 받은 때(ms). 화면 모드 답의 fetchedAt 은 늘 지금이라, 옛 자료라는 경고가 붙었으면 앞 값 그대로 둔다
+      if(d.mode==='all'||!d.warnings?.length)freshAt=Date.parse(d.fetchedAt)||0;
       fetchedAt=d.fetchedAt;failures=0;updateLiveNotice(d.quotaExhausted?tr('오늘 실시간 조회 한도를 다 썼어요. 내일 첫차 무렵부터 다시 보여요.'):d.warnings&&d.warnings.length?tr('실시간 정보 일부가 지연되고 있어요. 이전 자료로 표시 중이에요.'):null);
       const placed=onTrains(trains),unplaced=trains.length-placed,shown=d.lines||lines;
       liveState.parentElement!.dataset.state='ok';liveState.textContent=`${tr('추정 위치 {n}대',{n:placed})}${unplaced?` ${tr('(역 미확인 {n})',{n:unplaced})}`:''}${stale?` ${tr('(오래된 기록 {n} 제외)',{n:stale})}`:''} · ${shown.join(' · ')} · ${new Date(d.fetchedAt).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})}`;onState?.();
@@ -175,5 +177,5 @@ export function createLiveFeed({map,stations,liveState,getSelected,getSheetTrain
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)});
     let moveTimer:ReturnType<typeof setTimeout>|number=0;map.on('moveend',()=>{clearTimeout(moveTimer);moveTimer=setTimeout(()=>refresh(),600)});
   }
-  return {refresh,reset,start,get trains(){return trains},renamed:rings.renamed,get on(){return on},get fetchedAt(){return fetchedAt}};
+  return {refresh,reset,start,get trains(){return trains},renamed:rings.renamed,get on(){return on},get fetchedAt(){return fetchedAt},get freshAt(){return freshAt}};
 }

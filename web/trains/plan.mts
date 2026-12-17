@@ -2,6 +2,7 @@
 // 다른 화면 파일을 import 하지 않는다: 선로 · 역 · 자세 함수와 지금 모드는 본체가 넘긴다.
 import { serverUrl } from '../lib/server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로
 import type { Catchup } from '../lib/train_catchup.mts';
+import type { AlightNews } from '../lib/ride-along.mts';
 import type { FeedTrain, TrainRoute } from '../lib/routing.mts';
 import type { DestinationLeg } from './live_feed.mts';
 import type { LiveTrain, MapStation, Merc, Phase, TrackGeom, TrainPlan } from './types.mts';
@@ -153,7 +154,18 @@ export function createTrainPlanner({stations,stationByLine,key,normStatus,route,
     if(route(t,s).ahead[1]?.id!==dest.id)return {atDestination:false,lastLegSeconds:null};
     return {atDestination:false,lastLegSeconds:edgeTimes[`${t.line}:${Math.min(s.id,dest.id)}:${Math.max(s.id,dest.id)}`]??null};
   }
-  return {planTrain,replacePlans,age,clock,destinationLeg,timingFor,get plans(){return plans},get frameClock(){return frameClock},
+  // 타고 가기의 내릴 역 시각 셈 재료(lib/ride-along alightMs — 서버 journey_graph _stand · _hop 과 같은 값: 노선 pace 는 하루치, 출퇴근 값을 쓰지 않는다)
+  const dayTiming=(line:string):LineTiming=>({...liveTiming.default,...liveTiming.lines[line]});
+  function alightNews({t}:TrainPlan):AlightNews|null{
+    const s=stationByLine.get(`${t.line}:${key(t.station)}`);
+    return s?{station:s.id,status:normStatus(t.status),atMs:kstMs(t.receivedAt),express:!!t.express,standS:Math.max(15,dayTiming(t.line).zone-10),departsAtMs:t.departsAt?kstMs(t.departsAt):null}:null;
+  }
+  // a 를 떠나 다음 역 b 를 떠날 때까지 초 · 시간표에 없는 칸(아직 못 받음 포함)은 null
+  function hopSeconds(line:string,a:number,b:number):number|null{
+    const run=edgeTimes[`${line}:${Math.min(a,b)}:${Math.max(a,b)}`];
+    return run?Math.round(dayTiming(line).pace*(run+30)):null;
+  }
+  return {planTrain,replacePlans,age,clock,destinationLeg,timingFor,alightNews,hopSeconds,get plans(){return plans},get frameClock(){return frameClock},
     rebuild(){plans=getTrains().map(planTrain).filter(Boolean) as TrainPlan[]},   // 모드 · 선로가 바뀌면 처음부터 다시(이어 그리지 않는다)
     clear(){plans=[]},
     setFrame(ts:number){frameClock=ts;frameEpoch=Date.now()-(performance.now()-ts)}};   // 1인칭: 이 화면 프레임의 시각

@@ -36,7 +36,7 @@ const STUBS = {
   'expo-secure-store': 'export const getItem = () => null; export const setItem = () => undefined; export const setItemAsync = async () => undefined;',
   '../config': "export const SERVER_ORIGIN = 'https://test.invalid';",
   // 맡기는 길 모양 · 도착 판정은 liveActivity 시험 몫 — 여기서는 그대로 넘긴다
-  './liveActivity': 'export const planForServer = (plan) => plan; export const rideCardArrived = (view) => !!view.arrived;',
+  './liveActivity': 'export const planForServer = (plan) => plan; export const alightForServer = (now) => now?.alightAt ?? null; export const rideCardArrived = (view) => !!view.arrived;',
 };
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -89,6 +89,7 @@ test('타는 중이면 platform android · fcmToken 으로 맡기고 묻지 않�
   assert.equal(put.body.platform, 'android');
   assert.equal(put.body.fcmToken, 'fcm-token-1');
   assert.equal(put.body.pushToken, undefined);
+  assert.equal(put.body.alightAt, null, '자리를 몰라도 칸은 싣는다');
   assert.equal(put.body.activityId.length >= 32, true);
   assert.deepEqual([put.body.alerts, put.body.alertBefore, put.body.alertStops], [true, 1, 'all']);
   const count = calls.length;
@@ -101,9 +102,10 @@ test('타는 중이면 platform android · fcmToken 으로 맡기고 묻지 않�
 
 test('자리가 바뀌어 다시 맡길 때는 받은 열쇠를 머리말로 붙인다', async () => {
   const key = `read-key-${calls.length}`;
-  ride.followAndroidLeg({ leg: 1, step: 'ride', trainNo: '2234' });
+  ride.followAndroidLeg({ leg: 1, step: 'ride', trainNo: '2234', alightAt: 1_797_500_000 });
   await settle();
   const put = calls.at(-1);
+  assert.equal(put.body.alightAt, 1_797_500_000);
   assert.equal(put.method, 'PUT');
   assert.equal(put.headers['X-Ride-Key'], key);
   assert.deepEqual([put.body.leg, put.body.step, put.body.trainNo], [1, 'ride', '2234']);

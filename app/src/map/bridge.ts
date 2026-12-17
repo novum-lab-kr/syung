@@ -13,7 +13,8 @@ export interface TrainInfo {
   express: boolean; last: boolean; receivedAt: string | null;
 }
 // leg: plan.legs 차례(0부터) · step: 단계 · trainNo: 붙든 열차 「노선:번호」(지하철 기다리기 · 타기만 — 아니면 null) — 웹 lib/ride-along.mts RideLegState
-export interface RideLeg { leg: number; step: 'walk' | 'wait' | 'ride'; trainNo: string | null }
+// alightAt: 지금 구간의 내릴 역 시각(유닉스 초 · 앱 카드에 보이는 그 시각 — 지하철 타는 중이고 웹이 셈했을 때만 · 그 밖 · 옛 웹은 null)
+export interface RideLeg { leg: number; step: 'walk' | 'wait' | 'ride'; trainNo: string | null; alightAt?: number | null }
 const RIDE_STEPS: readonly RideLeg['step'][] = ['walk', 'wait', 'ride'];
 export type BridgeErrorCode = 'bad_message' | 'unknown_type' | 'bad_field' | 'not_ready' | 'failed';
 
@@ -267,7 +268,7 @@ export function parseMapMessage(text: string): MapMessage | null {
       const now = data.now;
       if (!isRecord(now) || !isNumber(now.leg) || !Number.isInteger(now.leg) || now.leg < 0 || (now.trainNo !== null && !isString(now.trainNo))) return null;
       const step = RIDE_STEPS.find((item) => item === now.step);
-      return step ? { type: 'rideLeg', now: { leg: now.leg, step, trainNo: now.trainNo } } : null;
+      return step ? { type: 'rideLeg', now: { leg: now.leg, step, trainNo: now.trainNo, alightAt: isNumber(now.alightAt) ? now.alightAt : null } } : null;
     }
     case 'rideBusStops': {
       const { stops } = data;

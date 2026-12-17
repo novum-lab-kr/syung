@@ -539,16 +539,18 @@ test('다리 타고 가기 지금 자리: rideLeg 는 바뀔 때만 · 처음부
   bridge.rideLeg(null);
   bridge.rideLeg({leg: 0, step: 'walk', trainNo: null});
   bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
-  assert.deepEqual(sent.slice(1), [{type: 'rideLeg', now: {leg: 0, step: 'walk', trainNo: null}}], 'ready 전에 기다리던 값을 ready 바로 뒤에');
+  assert.deepEqual(sent.slice(1), [{type: 'rideLeg', now: {leg: 0, step: 'walk', trainNo: null, alightAt: null}}], 'ready 전에 기다리던 값을 ready 바로 뒤에');
   sent.length = 0;
-  const wait = {leg: 1, step: 'wait', trainNo: '2호선:2034'};
+  const wait = {leg: 1, step: 'wait', trainNo: '2호선:2034', alightAt: null};
   bridge.rideLeg(wait); bridge.rideLeg({...wait});
   bridge.rideLeg({...wait, trainNo: '2호선:2036'});
   bridge.rideLeg({leg: 1, step: 'ride', trainNo: '2호선:2036', extra: 1});
+  bridge.rideLeg({leg: 1, step: 'ride', trainNo: '2호선:2036', alightAt: 1800000000}); bridge.rideLeg({leg: 1, step: 'ride', trainNo: '2호선:2036', alightAt: 1800000000});
   bridge.rideLeg(null); bridge.rideLeg(null);
   assert.deepEqual(sent, [
     {type: 'rideLeg', now: wait}, {type: 'rideLeg', now: {...wait, trainNo: '2호선:2036'}},
-    {type: 'rideLeg', now: {leg: 1, step: 'ride', trainNo: '2호선:2036'}}, {type: 'rideLeg', now: null},
+    {type: 'rideLeg', now: {leg: 1, step: 'ride', trainNo: '2호선:2036', alightAt: null}},
+    {type: 'rideLeg', now: {leg: 1, step: 'ride', trainNo: '2호선:2036', alightAt: 1800000000}}, {type: 'rideLeg', now: null},
   ]);
   const fresh = [], other = createAppBridge({facts, post: text => fresh.push(JSON.parse(text))});
   other.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());

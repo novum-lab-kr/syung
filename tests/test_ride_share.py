@@ -19,7 +19,7 @@ from server.services import ride_share as shares
 from server.errors import MemberDbError
 
 import pg_helper
-from test_ride_activity import FakeView, plan, train
+from test_ride_activity import FakeView, plan, seen, train
 
 T0 = datetime(2026, 12, 1, 8, 0, tzinfo=KST).timestamp()
 
@@ -309,6 +309,33 @@ class ShareTest(unittest.TestCase):
         self.assertEqual((riding["now"], riding["next"], riding["stopsLeft"], riding["live"]), ("강남", "교대", 1, True), "다음 차례 전에도 탄 역으로 돌아가지 않는다")
         with self.assertRaises(shares.RideShareError) as bad:
             box.service.update(box.user, body(hold="yes"))
+        self.assertEqual(bad.exception.code, "bad_request")
+
+    def test_arrival_is_alighting_station_while_riding(self):
+        """타는 중 도착 시각은 내릴 역(2026-12-17). 칸이 없는 옛 앱은 계획 시각, alightAt 칸이 있으면 탄 열차를 따라간다."""
+        box = self.box
+        riding: dict[str, Any] = {"leg": 1, "step": "ride", "trainNo": "2:2233"}
+        box.now, box.view.rows = at(8, 15), [seen("2233", "역삼", "출발", "08:14:00")]
+        made = box.service.create(box.user, "민지", body(**riding))
+        box.service.tick()
+        old_app = box.service.view(made["id"])
+        self.assertEqual((old_app["arrivesAt"], [leg["to"] for leg in old_app["legs"] if leg["status"] == "now"]), (round(at(8, 14)), ["교대"]))
+        box.service.update(box.user, body(**riding, alightAt=None))
+        box.service.tick()
+        self.assertEqual(box.service.view(made["id"])["arrivesAt"], round(at(8, 17, 26)))
+        box.service.update(box.user, body(**riding, alightAt=None))
+        self.assertEqual(box.service.view(made["id"])["arrivesAt"], round(at(8, 17, 26)), "다시 알려도 다음 차례 전에 계획으로 안 돌아간다")
+        again = box.fresh()   # 서버를 다시 켜도 칸이 있던 것을 안다
+        again.tick()
+        self.assertEqual(again.view(made["id"])["arrivesAt"], round(at(8, 17, 26)))
+        box.service.update(box.user, body(**riding, hold=True, alightAt=round(at(8, 19))))
+        box.service.tick()
+        self.assertEqual(box.service.view(made["id"])["arrivesAt"], round(at(8, 19)), "폰이 셈한 값은 그대로")
+        self.assertEqual(box.fresh().view(made["id"])["arrivesAt"], round(at(8, 19)))
+        box.service.update(box.user, body(leg=2, step="walk", alightAt=None))
+        self.assertEqual(box.service.view(made["id"])["arrivesAt"], round(at(8, 17)), "내려서 걷는 중 — 목적지 시각")
+        with self.assertRaises(shares.RideShareError) as bad:
+            box.service.update(box.user, body(**riding, alightAt="08:14"))
         self.assertEqual(bad.exception.code, "bad_request")
 
     def test_restart_reloads_from_db(self):

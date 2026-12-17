@@ -55,7 +55,7 @@ test('첫 걷기 중에 도착을 알리면 바로 「슝 도착!」 — 연기 
   rideAlong.start(plan(), '남영역');
   assert.match(views.at(-1)?.title ?? '', /./);
   assert.notEqual(views.at(-1)?.title, '슝 도착!', '출발은 걷기');
-  assert.deepEqual(legs.at(-1), {leg: 0, step: 'walk', trainNo: null});
+  assert.deepEqual(legs.at(-1), {leg: 0, step: 'walk', trainNo: null, alightAt: null});
   busCalls.length = 0;
   assert.equal(rideAlong.arrive(), true);
   assert.equal(views.at(-1)?.title, '슝 도착!');

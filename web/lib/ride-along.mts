@@ -265,14 +265,15 @@ export function rideSteps(legs:readonly RideLeg[]):RideStep[] {
   return steps;
 }
 
-// 앱에 넘기는 지금 자리(앱 Live Activity 를 서버 푸시로 갱신할 때 서버에 같이 보낸다 — 2026-12-01 syung-be 계약 PUT /api/ride/activity 의 leg · step · trainNo):
+// 앱에 넘기는 지금 자리(앱 Live Activity 를 서버 푸시로 갱신할 때 서버에 같이 보낸다 — 2026-12-01 syung-be 계약 PUT /api/ride/activity 의 leg · step · trainNo · alightAt):
 //  leg 구간 차례(plan.legs 의 0부터) · step 단계 · trainNo 붙든 열차 id(「노선:번호」 — 지하철 구간의 기다리기 · 타기만, 걷기 · 버스 · 아직 못 붙들었으면 null)
-export interface RideLegState { leg:number; step:'walk' | 'wait' | 'ride'; trainNo:string | null }
+//  alightAt 탄 열차로 셈한 지금 구간의 내릴 역 시각(유닉스 초 — 카드에 보이는 그 시각 · 2026-12-17 계약). null = 모름(타는 중 아님 · 셈 못 함 · 화면이 숨음) — 서버가 셈한다
+export interface RideLegState { leg:number; step:'walk' | 'wait' | 'ride'; trainNo:string | null; alightAt?:number | null }
 // 도착(done) · 타고 가는 중이 아니면 null
-export function rideLegState(step:RideStep | null, legs:readonly { type:string }[], train:string | null):RideLegState | null {
+export function rideLegState(step:RideStep | null, legs:readonly { type:string }[], train:string | null, alightAt:number | null = null):RideLegState | null {
   if (!step || step.kind === 'done') return null;
   const subway = step.kind !== 'walk' && legs[step.leg]?.type === 'ride';
-  return {leg: step.leg, step: step.kind, trainNo: subway ? train : null};
+  return {leg: step.leg, step: step.kind, trainNo: subway ? train : null, alightAt: subway && step.kind === 'ride' ? alightAt : null};
 }
 
 // ---- 카드 글(components/ride_card.tsx 가 그린다)
@@ -419,10 +420,11 @@ function toward(word:string):string {
   return final === 0 || final === 8 ? '로' : '으로';
 }
 // 정보 화면의 말풍선 글: 큰 글 「(오산)에서 내려요」(지금 탄 노선 색 밑줄) · 작은 글 「아직 (21정거장) 남았어요. (09:25)쯤 도착해요」(숫자는 살짝 크게만 · 2026-11-26 사용자 안 「나」) → 한 정거장 남으면 「다음 역에서 내려요!★」 · 내려서 할 일(rideNextText)
-export function rideTalk(legs:readonly RideLeg[], index:number, stopsLeft:number):RideTalk {
+// arrives: 내릴 역 시각 글 — 탄 열차로 셈한 시각(엔진이 넘긴다) · 없으면 계획 시각
+export function rideTalk(legs:readonly RideLeg[], index:number, stopsLeft:number, arrives:string | null = null):RideTalk {
   const leg = legs[index] as RideTrainLeg | RideBusLeg;
   const sub:RideSaid[] = stopsLeft <= 1 ? [{text: leg.type === 'bus' ? tr('다음 정류장에서 내려요!') : tr('다음 역에서 내려요!'), mark: 'star'}]
-    : trPieces<RideSaid>('아직 {left} 남았어요. {time}쯤 도착해요', {}, { left: {text: tr('{n}정거장', { n: stopsLeft }), mark: 'bold'}, time: {text: leg.arrives, mark: 'bold'} });
+    : trPieces<RideSaid>('아직 {left} 남았어요. {time}쯤 도착해요', {}, { left: {text: tr('{n}정거장', { n: stopsLeft }), mark: 'bold'}, time: {text: arrives ?? leg.arrives, mark: 'bold'} });
   return {title: trPieces<RideSaid>('{place}에서 내려요', {}, { place: {text: leg.to, mark: 'line'} }), sub, todo: rideNextText(legs, index)};
 }
 
@@ -624,11 +626,11 @@ function edgeOf(spot:number, last:number):'first' | 'last' | null {
 }
 
 // where: 지금 역(정류장) · 다음 역 이름(rideStops · 버스 층 journeyStopAt) — 모르면 null(그때는 예전 글 그대로)
-export function rideSub(legs:readonly RideLeg[], index:number, stopsLeft:number, where:RideWhere | null = null):string {
+export function rideSub(legs:readonly RideLeg[], index:number, stopsLeft:number, where:RideWhere | null = null, arrives:string | null = null):string {
   const leg = legs[index] as RideTrainLeg | RideBusLeg, parts = where ? [tr('지금 {place}', { place: where.now })] : [];
   if (stopsLeft <= 1) return [...parts, leg.type === 'bus' ? tr('다음 정류장에서 내려요') : tr('다음 역에서 내려요')].join(' · ');
   if (where?.next) parts.push(tr('다음 {place}', { place: where.next }));
-  return [...parts, tr('{n}정거장', { n: stopsLeft }), leg.arrives].join(' · ');
+  return [...parts, tr('{n}정거장', { n: stopsLeft }), arrives ?? leg.arrives].join(' · ');
 }
 // ahead: 이번 역을 떠나 다음 역으로 가는 중(rideAhead — 지하철만 · 역에 서 있거나 모르면 false)
 // share: 이번 역 → 다음 역 사이 간 몫(0 ~ 1 · 지도와 같은 예측 자리 — rideShare). 모르면 없음(목록의 탄 열차 그림이 역 줄에 붙어 선다)
@@ -955,6 +957,36 @@ export function clockMs(time:string, nowMs:number):number {
   const gap = at - nowMs, half = 720 * 60000;
   if (gap > half) return at - 1440 * 60000;
   return gap < -half ? at + 1440 * 60000 : at;
+}
+// 탄 지하철의 마지막 소식(trains/plan alightNews): station 소식의 역 번호 · status 공백 없는 상태 글 · atMs 소식 때 · standS 그 노선이 역에 서 있는 초 · departsAtMs 종착역에서 출발을 기다리면 떠날 때(아니면 null)
+export interface AlightNews { station:number; status:string; atMs:number; express:boolean; standS:number; departsAtMs:number | null }
+// 탄 열차가 내릴 역에 닿을 때(ms) — 서버 journey_graph.alight_time 과 같은 규칙(앱이 뒤로 가면 서버가 이어 셈하니 같이 고친다).
+//  역 사이(hopS)는 「떠나서 다음 역을 떠날 때까지」라 내릴 역에 서 있는 시간까지 든다(계획 시각과 같은 정의).
+//  낼 수 없으면 null: 급행 · 소식 때를 모름 · 구간 밖 역 · 「운행 중」 같은 모르는 상태 · 역 사이 시간을 모름
+export function alightMs(news:AlightNews, stations:readonly number[], hopS:(from:number, to:number) => number | null, nowMs:number):number | null {
+  const waits:Readonly<Record<string, number>> = {'진입': 25 + news.standS, '도착': news.standS, '출발': 0, '전역출발': 0}, wait = waits[news.status], at = stations.indexOf(news.station);
+  if (news.express || !Number.isFinite(news.atMs) || wait === undefined || at < 0) return null;
+  const event = Math.min(news.atMs, nowMs), first = at - (news.status === '전역출발' ? 1 : 0);   // 전역 출발 = 앞 역을 떠난 것
+  if (first < 0) return null;
+  if (first === stations.length - 1) return news.status === '진입' ? Math.max(nowMs, event + 25_000) : event;
+  let leaveMs = event + wait * 1000, restS = 0;
+  if (news.status === '도착' && news.departsAtMs !== null) leaveMs = Math.max(leaveMs, news.departsAtMs);   // 종착역에서 출발을 기다리는 열차
+  for (let index = first; index < stations.length - 1; index++) {
+    const hop = hopS(stations[index]!, stations[index + 1]!);
+    if (hop === null) return null;
+    if (index === first) leaveMs += hop * 1000; else restS += hop;
+  }
+  return Math.max(nowMs, leaveMs) + restS * 1000;
+}
+// 앞 값(처음이면 계획 시각)과 1분도 안 다르면 그대로 — 분 글이 왔다 갔다 하지 않게(서버와 같다)
+export const ALIGHT_SAME_MS = 60_000;
+export const nextAlightMs = (keptMs:number, freshMs:number):number => Math.abs(freshMs - keptMs) < ALIGHT_SAME_MS ? keptMs : freshMs;
+// 실시간 자료를 받은 지 이보다 오래됐으면 셈하지 않는다(서버 LiveRail 과 같은 180초)
+export const ALIGHT_STALE_MS = 180_000;
+// 시각(ms) → 「08:14」(clockMs 의 반대)
+export function clockText(atMs:number):string {
+  const at = new Date(atMs), pad = (value:number) => String(value).padStart(2, '0');
+  return `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 // 앞 역을 떠나는 계획 시각: 탄 때부터 타는 시간의 (정거장 − 1) ÷ 정거장 뒤
 export function alightPlanMs(leg:RideTrainLeg | RideBusLeg, boardMs:number):number {
