@@ -16,7 +16,7 @@ import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { followAndroidRide } from '../map/androidRide';
-import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
+import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
 import { endRideActivity, followRideCard, forgetServerArrival, onServerArrival, resumeRideActivity, rideCardArrived, serverArrivalRefused, setRideBusStops } from '../map/liveActivity';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
 import { setRideBackground } from '../map/rideBackground';
@@ -30,9 +30,10 @@ import { MapPointSheet, type MapPoint } from '../sheets/MapPointSheet';
 import { RideBar } from '../sheets/RideBar';
 import { RideCard, type SkyReport } from '../sheets/RideCard';
 import type { Plan } from '../sheets/routeView';
+import { afterClose, coverByShops, type Selected } from '../sheets/shopsCover';
 import { StationSheet } from '../sheets/StationSheet';
 import { TrainSheet } from '../sheets/TrainSheet';
-import type { BusSheetView, LineColors, SendCommand, TrainUpdate } from '../sheets/types';
+import type { LineColors, SendCommand, TrainUpdate } from '../sheets/types';
 import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { eventKindCounts, eventModalView, eventRows, fetchEvents, type DayEvent } from '../data/events';
@@ -44,24 +45,6 @@ import { useDevMode } from '../map/devMode';
 import { noteMapMode, rideLogDeveloperOf, sendRideLog } from '../map/rideLog';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
-
-type Selected =
-  | { kind: 'station'; station: StationInfo }
-  | { kind: 'train'; train: TrainInfo }
-  | { kind: 'bus'; view: BusSheetView; selection: BusSelection }
-  | { kind: 'eventList' }
-  | { kind: 'journey'; initial?: JourneyStart }
-  // 지도 빈 자리 길게 누름(다리 mapLongPress) — 출발 · 도착을 묻는 작은 시트
-  | { kind: 'mapPoint'; at: MapPoint }
-  // 건물 가게 목록(다리 shopsOpened) — 시트는 웹 지도가 그리고 앱은 제 시트 · 길찾기 단추만 치운다. half: 가린 길찾기의 한쪽만 정한 검색(닫히면 되돌린다)
-  | { kind: 'shops'; half: JourneyStart | null }
-  | null;
-
-// 시트를 닫은 뒤 보일 것: 길찾기 중이면 길찾기 목록 · 가게 목록이 한쪽만 정한 검색을 가렸으면 그 검색 · 아니면 없음(길찾기 단추)
-function afterClose(current: Selected, journeyOn: boolean): Selected {
-  if (journeyOn) return { kind: 'journey' };
-  return current?.kind === 'shops' && current.half ? { kind: 'journey', initial: current.half } : null;
-}
 
 // 지도(web setPadding)가 패딩을 옮기는 시간 300ms + 여유
 const PADDING_EASE_MS = 350;
@@ -261,7 +244,7 @@ export default function MapScreen() {
       // 건물 가게 목록(웹 지도가 그린다): 앱 시트 · 길찾기 단추를 치운다. 다른 건물로 바뀔 때도 또 온다(이미 가게면 그대로 — 되돌릴 검색을 잃지 않게)
       case 'shopsOpened':
         mapClosedShops.current = false;
-        setSelected((current) => (current?.kind === 'shops' ? current : { kind: 'shops', half: current?.kind === 'journey' ? journeyHalf.current : null }));
+        setSelected((current) => coverByShops(current, journeyHalf.current));
         break;
       // 앱이 다른 시트를 고른 뒤에 늦게 올 수 있다 — 지금 고른 것이 가게일 때만 되돌린다
       case 'shopsClosed':
