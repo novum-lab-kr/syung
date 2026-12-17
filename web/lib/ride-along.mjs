@@ -1,4 +1,5 @@
 import { lineName, stationName, tr, trPieces } from "../i18n/index.mjs";
+import { placeLabel } from "./place-name.mjs";
 var NEAR_HOLD_MS = 5e3;
 var REROUTE_GAP_MS = 1e4;
 var HURRY_SHARE = .8;
@@ -128,7 +129,7 @@ function freshWalk(answer) {
 	if (!answer || typeof answer !== "object" || answer.ok !== true) return null;
 	const leg = answer.leg;
 	if (!leg || typeof leg !== "object") return null;
-	const { type, seconds, metres, path, exit, label, to } = leg;
+	const { type, seconds, metres, path, exit, label, to, turns } = leg;
 	if (type !== "walk" || typeof seconds !== "number" || !(seconds >= 0 && seconds <= 7200) || typeof metres !== "number" || !Number.isFinite(metres)) return null;
 	if (!Array.isArray(path) || path.length < 2 || !path.every(isSpot)) return null;
 	return {
@@ -137,11 +138,12 @@ function freshWalk(answer) {
 		path: path.map(([lng, lat]) => [lng, lat]),
 		exit: typeof exit === "string" ? exit : "",
 		label: typeof label === "string" ? label : "",
-		to: typeof to === "string" ? to : null
+		to: typeof to === "string" ? to : null,
+		...turns === void 0 ? {} : { turns }
 	};
 }
 function spliceWalk(plan, index, fresh, end, now) {
-	const legs = [...plan.legs], old = legs[index], previous = legs[index - 1];
+	const legs = [...plan.legs], { turns: _oldTurns, ...old } = legs[index], previous = legs[index - 1];
 	const station = "station" in end, transfer = !!previous && previous.type !== "walk";
 	legs[index] = {
 		...old,
@@ -149,6 +151,7 @@ function spliceWalk(plan, index, fresh, end, now) {
 		seconds: fresh.seconds,
 		metres: fresh.metres,
 		path: fresh.path,
+		...fresh.turns === void 0 ? {} : { turns: fresh.turns },
 		...station ? {
 			exit: fresh.exit,
 			...fresh.to ? { to: fresh.to } : {}
@@ -369,7 +372,7 @@ var roundM = (value) => Math.max(10, Math.round(value / 10) * 10);
 var placeOf = (leg, name) => leg.type === "bus" ? tr("{station} 정류장", { station: name }) : tr("{station}역", { station: stationName(name) });
 function walkTitle(legs, index, toName) {
 	const leg = legs[index], next = legs[index + 1];
-	if (!next) return tr("{place}까지 걸어요", { place: toName });
+	if (!next) return tr("{place}까지 걸어요", { place: placeLabel(toName) });
 	if (next.type === "walk") return leg?.type === "walk" && leg.label ? tr("{label} 걸어요", { label: leg.label }) : tr("다음 곳까지 걸어요");
 	if (index === 0 && leg?.type === "walk" && leg.label) return tr("{label} 걸어요", { label: leg.label });
 	return tr("{place}까지 걸어요", { place: placeOf(next, next.from) });
@@ -721,7 +724,7 @@ function rideSub(legs, index, stopsLeft, where = null, arrives = null) {
 function doneParts(toName, now, startedMs) {
 	const pad = (value) => String(value).padStart(2, "0");
 	return {
-		to: toName,
+		to: placeLabel(toName),
 		time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
 		took: minutes((+now - startedMs) / 1e3)
 	};

@@ -517,6 +517,19 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		const markAt = live.centerPin ? map.getCenter().toArray() : live.placeMarker;
 		{
 			const me = live.me.at(), zoom = map.getZoom();
+			if (me?.beam && me.yaw !== null && !rider.ride && !live.meHidden && !markAt) {
+				const q = maplibregl.MercatorCoordinate.fromLngLat(me.lngLat), O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+				if (!avatar) avatar = new AvatarRenderer();
+				avatar.renderBeam(gl, pd.mainMatrix, {
+					world: [q.x, q.y],
+					origin: [O.x, O.y],
+					yaw: me.yaw,
+					zoom,
+					faint: me.beam.faint,
+					dark: effectiveTheme() === "dark"
+				});
+				if (zoom < AVATAR_MINZOOM && me.animating) trainFrameSoon(1e3 / TRAIN_FPS);
+			}
 			if (me && zoom >= AVATAR_MINZOOM && !rider.ride && !live.meHidden && !markAt) {
 				const q = maplibregl.MercatorCoordinate.fromLngLat(me.lngLat), O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()), b = map.getBearing() * Math.PI / 180;
 				if (!avatar) avatar = new AvatarRenderer();

@@ -1,4 +1,5 @@
-import { lineName, liveText, stationName, tr } from "../i18n/index.mjs";
+import { lineName, liveText, tr } from "../i18n/index.mjs";
+import { placeWords } from "../lib/place-name.mjs";
 import { distanceText, inkOn } from "../lib/place-search.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { startWhereMotion } from "../lib/where_motion.mjs";
@@ -145,7 +146,26 @@ function marks(text, query) {
 		text.slice(at + wanted.length)
 	] });
 }
-var Marked = ({ name, query }) => /* @__PURE__ */ a("b", { children: marks(name, query) });
+var wordsOf = (hit) => hit.event ? {
+	main: hit.name,
+	ko: ""
+} : placeWords(hit.name, !!hit.lines);
+var KoName = ({ ko }) => ko ? /* @__PURE__ */ a(M, { children: [" ", /* @__PURE__ */ a("small", {
+	class: "ko-name",
+	lang: "ko",
+	children: ko
+})] }) : null;
+var Marked = ({ hit, query }) => {
+	const { main, ko } = wordsOf(hit);
+	return /* @__PURE__ */ a("span", {
+		class: "ps-name",
+		children: [/* @__PURE__ */ a("b", { children: marks(main, query) }), ko && /* @__PURE__ */ a(M, { children: [" ", /* @__PURE__ */ a("small", {
+			class: "ko-name",
+			lang: "ko",
+			children: marks(ko, query)
+		})] })]
+	});
+};
 var tileOf = (hit) => {
 	if (hit.lines) return /* @__PURE__ */ a("span", {
 		class: "ps-tile station",
@@ -194,7 +214,7 @@ var PlaceRow = ({ hit, query, onPick = noop }) => /* @__PURE__ */ a("button", {
 	children: [tileOf(hit), /* @__PURE__ */ a("span", {
 		class: "ps-text",
 		children: [/* @__PURE__ */ a(Marked, {
-			name: hit.lines ? stationName(hit.name) : hit.name,
+			hit,
 			query
 		}), /* @__PURE__ */ a(SubLine, {
 			hit,
@@ -325,7 +345,7 @@ var PlaceSearch = ({ title = tr("어디로 갈까요?"), query = "", hits = [], 
 var PlacePickedSheet = ({ hit, notice = "", crowd = null, only = null, onEnd = noop, onArrivals = noop }) => /* @__PURE__ */ a("div", {
 	class: "ps-picked",
 	children: [
-		/* @__PURE__ */ a("h3", { children: hit.name }),
+		/* @__PURE__ */ a("h3", { children: [wordsOf(hit).main, /* @__PURE__ */ a(KoName, { ko: wordsOf(hit).ko })] }),
 		hit.lines ? /* @__PURE__ */ a(Chips, { hit }) : hit.address && /* @__PURE__ */ a("p", { children: hit.address }),
 		crowd && /* @__PURE__ */ a(CrowdNowLine, { view: crowd }),
 		notice && /* @__PURE__ */ a("p", {
@@ -357,12 +377,17 @@ var PlacePickedSheet = ({ hit, notice = "", crowd = null, only = null, onEnd = n
 	]
 });
 var PlaceEndsCard = ({ fixedName, fixed, value = "", onInput = noop, onClear = noop, onEnter = noop }) => {
+	const fixedWords = placeWords(fixedName);
 	const row = /* @__PURE__ */ a("div", {
 		class: "ps-end",
 		children: [/* @__PURE__ */ a("i", {
 			class: `jdot ${fixed}`,
 			"aria-hidden": "true"
-		}), /* @__PURE__ */ a("span", { children: [/* @__PURE__ */ a("small", { children: fixed === "from" ? tr("출발") : tr("도착") }), /* @__PURE__ */ a("b", { children: fixedName })] })]
+		}), /* @__PURE__ */ a("span", { children: [
+			/* @__PURE__ */ a("small", { children: fixed === "from" ? tr("출발") : tr("도착") }),
+			/* @__PURE__ */ a("b", { children: fixedWords.main }),
+			/* @__PURE__ */ a(KoName, { ko: fixedWords.ko })
+		] })]
 	});
 	const field = /* @__PURE__ */ a(PlaceSearchField, {
 		value,
@@ -395,4 +420,4 @@ var JourneyStep = ({ canBack, onPress = noop }) => /* @__PURE__ */ a("button", {
 	onClick: onPress,
 	children: canBack ? BACK : CLEAR
 });
-export { JourneyStep, PLACE_SEARCH_LABEL, PlaceEmpty, PlaceEndsCard, PlaceHereRow, PlaceList, PlaceMapRow, PlacePickedSheet, PlaceRow, PlaceSearch, PlaceSearchField };
+export { JourneyStep, KoName, PLACE_SEARCH_LABEL, PlaceEmpty, PlaceEndsCard, PlaceHereRow, PlaceList, PlaceMapRow, PlacePickedSheet, PlaceRow, PlaceSearch, PlaceSearchField };

@@ -2,9 +2,12 @@ import { lang, localizeDom, publicWordsReady, stationName, tr, withLang } from "
 import { NEW_NAMES, createRouter, key, normStatus } from "./lib/routing.mjs";
 import { seoulSun, sunPosition as sunPosition$1 } from "./lib/sun.mjs";
 import { appMapMode, serverUrl } from "./lib/server_url.mjs";
+import "./lib/romanize.mjs";
+import "./lib/place-name.mjs";
 import "./lib/course.mjs";
 import "./lib/place-search.mjs";
 import "./lib/time-wheel.mjs";
+import "./lib/walk_turns.mjs";
 import "./lib/ride-along.mjs";
 import { createCrowdLayer } from "./map/crowd.mjs";
 import { createMapPress, createPinFollow } from "./ui/map_press.mjs";
@@ -21,6 +24,7 @@ import "./components/journey_summary.mjs";
 import "./components/time_field.mjs";
 import "./components/journey_when.mjs";
 import "./components/chip.mjs";
+import "./components/turn_line.mjs";
 import "./components/step_list.mjs";
 import "./components/route_card.mjs";
 import "./npm/preact/hooks/dist/hooks.mjs";
@@ -53,6 +57,9 @@ import { browserLocationConsent, markLocationPress } from "./user/location_conse
 import { settingsMenu } from "./ui/settings_menu.mjs";
 import { createLiveFeed } from "./trains/live_feed.mjs";
 import { createJourneyMap } from "./ui/journey.mjs";
+import { headingYaw, isFaint } from "./lib/heading.mjs";
+import { createCompass } from "./ui/compass.mjs";
+import { createHeadingUp } from "./ui/heading_up.mjs";
 import { createRideAlong } from "./ui/ride_along.mjs";
 import { forgetRideHere, loadRide, saveRide } from "./lib/ride_resume.mjs";
 import { rideAlertSink } from "./ui/ride_alerts.mjs";
@@ -68,7 +75,6 @@ import { appNoticeLift, createAppBridge } from "./ui/app_bridge.mjs";
 import { createTrainOverlay } from "./map/overlay.mjs";
 import { StaticLayer } from "./map/static_layer.mjs";
 import { monumentBuildingFilter } from "./city/monuments_data.mjs";
-import "./lib/romanize.mjs";
 import { buildingHeightM, nearBox as nearBox$1 } from "./map/building_props.mjs";
 import { BUILDING_NAME_LAYER, setBuildingKind } from "./map/buildings.mjs";
 import "./city/road_width.mjs";
@@ -768,24 +774,31 @@ var gpsWatch = ownGpsWatch(geolocate, () => navigator.geolocation, GPS, {
 var locationConsent = browserLocationConsent(appMapMode(), () => document.getElementById("locConsentSheet"));
 var locationRefusedListeners = /* @__PURE__ */ new Set();
 var locationRefused = () => locationRefusedListeners.forEach((listener) => listener());
+var ridingOn = false;
 {
 	const trigger = geolocate.trigger.bind(geolocate);
 	geolocate.trigger = () => {
 		if (!autoLocating) locateZoom(LOCATE_ZOOM);
-		if (locationConsent.agreed()) return trigger();
-		locationConsent.ensure().then((ok) => {
-			if (ok) trigger();
-			else locationRefused();
+		if (locationConsent.agreed()) {
+			compass?.ask();
+			return trigger();
+		}
+		(ridingOn ? locationConsent.ensureQuietly() : locationConsent.ensure()).then((ok) => {
+			if (ok) {
+				compass?.ask();
+				trigger();
+			} else locationRefused();
 		});
 		return false;
 	};
 }
 var labelFade = map._fadeDuration;
 var rideQuiet = false;
+var headingQuiet = false;
 var followQuiet = () => false;
 Object.defineProperty(map, "_fadeDuration", {
 	configurable: true,
-	get: () => rideQuiet || followQuiet() ? 0 : labelFade
+	get: () => rideQuiet || headingQuiet || followQuiet() ? 0 : labelFade
 });
 function quietLabels(on) {
 	rideQuiet = on;
@@ -793,6 +806,7 @@ function quietLabels(on) {
 function rideInfoScreen(on) {
 	if (on === rideInfoOn) return;
 	rideInfoOn = on;
+	syncHeading();
 	if (on) {
 		map.triggerRepaint = () => map;
 		return;
@@ -807,6 +821,7 @@ function gpsLowPower(on) {
 var geolocateButton = map.getContainer().querySelector(".maplibregl-ctrl-geolocate");
 geolocateButton?.addEventListener("click", (ev) => {
 	markLocationPress();
+	if (locationConsent.agreed()) compass?.ask();
 	const cls = geolocateButton.classList;
 	if (!cls.contains("maplibregl-ctrl-geolocate-active") || cls.contains("maplibregl-ctrl-geolocate-active-error")) return;
 	ev.stopImmediatePropagation();
@@ -825,6 +840,60 @@ function unlockLocation() {
 	geolocateButton?.classList.remove("maplibregl-ctrl-geolocate-active");
 }
 var viewRestored = false;
+var locating = () => !!lastFix && geolocate._watchState !== "OFF";
+var wantsHeading = () => locating() && !document.hidden && !rideInfoOn && !meHidden && !rider.ride && !rideAlong.riding;
+var headingUp = createHeadingUp({
+	map,
+	here: () => lastFix ? [lastFix.longitude, lastFix.latitude] : null,
+	paused: () => !wantsHeading() || followQuiet(),
+	changed: (on) => {
+		headingQuiet = on;
+		appBridge?.headingUp(on);
+		drawHeadingButton();
+	}
+});
+var headingKnown = false;
+function phoneHeading(reading) {
+	const now = reading && wantsHeading() ? reading : null;
+	headingKnown = !!now;
+	me.face(now && headingYaw(now.heading), !!now && isFaint(now.accuracy));
+	if (!now && !locating()) headingUp.set(false, { north: true });
+	headingUp.push(now && now.heading);
+	drawHeadingButton();
+	trainFrameSoon(0);
+}
+var compass = appMapMode() ? null : createCompass({
+	wanted: wantsHeading,
+	on: phoneHeading
+});
+var appHeading = null;
+function syncHeading() {
+	if (compass) compass.sync();
+	else phoneHeading(appHeading);
+}
+document.addEventListener("visibilitychange", syncHeading);
+var headingButton = appMapMode() ? null : document.createElement("button");
+if (headingButton) {
+	const group = document.createElement("div");
+	group.className = "maplibregl-ctrl maplibregl-ctrl-group heading-ctrl";
+	group.hidden = true;
+	headingButton.type = "button";
+	headingButton.className = "heading-up";
+	headingButton.title = tr("폰 방향으로 지도 돌리기");
+	headingButton.setAttribute("aria-label", headingButton.title);
+	headingButton.innerHTML = "<svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" aria-hidden=\"true\"><path d=\"M12 3 18.5 20 12 16.5 5.5 20z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/></svg>";
+	headingButton.addEventListener("click", () => headingUp.set(!headingUp.on, { north: true }));
+	group.append(headingButton);
+	map.addControl({
+		onAdd: () => group,
+		onRemove: () => group.remove()
+	}, "top-right");
+}
+function drawHeadingButton() {
+	if (!headingButton) return;
+	headingButton.parentElement.hidden = !headingKnown && !headingUp.on;
+	headingButton.setAttribute("aria-pressed", String(headingUp.on));
+}
 function locateDotOnly() {
 	const control = geolocate;
 	if (control._watchState === "WAITING_ACTIVE") control._watchState = "ACTIVE_LOCK";
@@ -899,7 +968,7 @@ var METRO_AREA = [
 ];
 map.once("load", () => {
 	if (!navigator.geolocation) return;
-	locationConsent.ensure().then((ok) => {
+	locationConsent.ensureQuietly().then((ok) => {
 		if (!ok) return;
 		navigator.geolocation.getCurrentPosition((pos) => {
 			const { longitude: x, latitude: y } = pos.coords, [w, s, e, n] = METRO_AREA;
@@ -920,6 +989,7 @@ geolocate.on("geolocate", (e) => {
 	autoLocating = false;
 	lastFix = e.coords;
 	me.fix(e);
+	syncHeading();
 });
 var selected = "all";
 var trainsEnabled = true;
@@ -1783,7 +1853,10 @@ var journeyMap = createJourneyMap({
 	journeyCasingPaint,
 	journeyRidePaint,
 	journeyStopPaint,
-	unlockLocation,
+	unlockLocation: () => {
+		headingUp.set(false);
+		unlockLocation();
+	},
 	live: {
 		get busLayer() {
 			return busLayer;
@@ -2911,11 +2984,14 @@ map.on("load", () => {
 		}
 	});
 	if (resumed) try {
+		ridingOn = true;
 		rideAlong.resume(resumed);
 	} catch (error) {
 		console.warn("타고 가기를 이어 가지 못했어요", error);
 		rideAlong.stop();
 		saveRide(rideStore, null);
+	} finally {
+		ridingOn = false;
 	}
 	if (appBridge) {
 		const bridge = appBridge;
@@ -3117,6 +3193,14 @@ function appActions() {
 		placeMarker: (at) => {
 			placeMarker = at;
 			trainFrameSoon(0);
+		},
+		heading: (reading) => {
+			appHeading = reading;
+			phoneHeading(reading);
+		},
+		headingUp: (on) => {
+			headingUp.set(on, { north: true });
+			if (headingUp.on !== on) appBridge?.headingUp(headingUp.on);
 		},
 		centerPin: (on) => {
 			centerPin = on;
@@ -3829,6 +3913,8 @@ if (!appMapMode()) {
 		}
 		myLocation = null;
 		lastFix = null;
+		compass?.sync();
+		phoneHeading(null);
 		journey.forgetHere();
 		forgetRideHere(rideStore);
 		forgetDraftHere();

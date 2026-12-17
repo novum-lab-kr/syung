@@ -2,6 +2,7 @@ import { tr } from "../i18n/index.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 // web/user/location_consent.mts
 var LOCATION_CONSENT_KEY = "syung.location-consent";
+var LOCATION_DECLINED_KEY = "syung.location-declined";
 var LOCATION_CONSENT_TERMS = "./location-terms.html";
 var LOCATION_TERMS_VERSION = "2026-12-01";
 var LOCATION_CONSENT_EVENT = "syung:location-consent";
@@ -25,11 +26,46 @@ function createLocationConsent(deps) {
 			return false;
 		}
 	};
-	let agreed = deps.appMode || read(), pending = null;
+	const declined = () => {
+		try {
+			return Boolean(deps.storage?.getItem(LOCATION_DECLINED_KEY));
+		} catch {
+			return false;
+		}
+	};
+	let agreed = deps.appMode || read(), refused = declined(), pending = null;
 	const listeners = /* @__PURE__ */ new Set();
 	const change = (on) => {
 		agreed = on;
 		listeners.forEach((listener) => listener(on));
+	};
+	const remember = (key, at) => {
+		try {
+			if (at) deps.storage?.setItem(key, at);
+			else deps.storage?.removeItem?.(key);
+		} catch {}
+	};
+	const ensure = () => {
+		if (agreed) return Promise.resolve(true);
+		pending ??= deps.ask().catch(() => null).then((ok) => {
+			pending = null;
+			if (ok === null) return false;
+			const at = new Date(deps.now()).toISOString();
+			refused = !ok;
+			remember(LOCATION_DECLINED_KEY, ok ? null : at);
+			if (ok) {
+				change(true);
+				remember(LOCATION_CONSENT_KEY, at);
+				deps.record?.({
+					action: "agree",
+					at,
+					termsVersion: LOCATION_TERMS_VERSION,
+					source: "web"
+				});
+			}
+			return ok;
+		});
+		return pending;
 	};
 	return {
 		agreed: () => agreed,
@@ -51,27 +87,8 @@ function createLocationConsent(deps) {
 				source: "web"
 			});
 		},
-		ensure() {
-			if (agreed) return Promise.resolve(true);
-			pending ??= deps.ask().catch(() => false).then((ok) => {
-				pending = null;
-				if (ok) {
-					const at = new Date(deps.now()).toISOString();
-					change(true);
-					try {
-						deps.storage?.setItem(LOCATION_CONSENT_KEY, at);
-					} catch {}
-					deps.record?.({
-						action: "agree",
-						at,
-						termsVersion: LOCATION_TERMS_VERSION,
-						source: "web"
-					});
-				}
-				return ok;
-			});
-			return pending;
-		}
+		ensure,
+		ensureQuietly: () => !agreed && !pending && refused ? Promise.resolve(false) : ensure()
 	};
 }
 function deviceConsentRecord(storage) {
@@ -113,4 +130,4 @@ function markLocationPress() {
 	globalThis.__syungGeo?.press?.();
 }
 var browserDeviceConsentRecord = () => deviceConsentRecord(browserStorage());
-export { LOCATION_CONSENT_EVENT, LOCATION_CONSENT_KEY, LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT, LOCATION_TERMS_VERSION, LOCATION_WITHDRAW_TEXT, browserDeviceConsentRecord, browserLocationConsent, createLocationConsent, deviceConsentRecord, markLocationPress };
+export { LOCATION_CONSENT_EVENT, LOCATION_CONSENT_KEY, LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT, LOCATION_DECLINED_KEY, LOCATION_TERMS_VERSION, LOCATION_WITHDRAW_TEXT, browserDeviceConsentRecord, browserLocationConsent, createLocationConsent, deviceConsentRecord, markLocationPress };

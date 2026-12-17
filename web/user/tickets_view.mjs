@@ -1,9 +1,10 @@
 import { tr } from "../i18n/index.mjs";
+import { placeLabel } from "../lib/place-name.mjs";
 import { routeSteps, routeTrack } from "../lib/journey-ui.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { TimeField } from "../components/time_field.mjs";
-import { DAYS, esc, shortName } from "./ticket_routes.mjs";
+import { DAYS, chainName, esc, shortName } from "./ticket_routes.mjs";
 import { TicketCard, TicketList } from "../components/ticket_card.mjs";
 import { PlaceField } from "../components/place_field.mjs";
 import { DayPicker } from "../components/day_picker.mjs";
@@ -105,7 +106,7 @@ function Place({ which }) {
 		name,
 		placeholder: view.opened ? empty : "",
 		to: which === "to",
-		value: active ? view.placeQuery : spot?.name ?? "",
+		value: active ? view.placeQuery : placeLabel(spot?.name ?? ""),
 		listHidden: !active || view.placeHidden,
 		rows: view.placeRows,
 		onFocus: () => call("placeFocus")(which),
@@ -175,8 +176,8 @@ function RoutePage() {
 	});
 	return /* @__PURE__ */ a(RoutePicker, {
 		when: view.routeWhen,
-		from: view.from?.name,
-		to: view.to?.name,
+		from: view.from ? placeLabel(view.from.name) : void 0,
+		to: view.to ? placeLabel(view.to.name) : void 0,
 		filter,
 		rows,
 		colors: view.colors,
@@ -211,4 +212,4 @@ var ticketsView = {
 };
 for (const [root] of roots) if (root) root.textContent = "";
 set({});
-export { DAYS, esc, shortName, ticketsView, timeParts };
+export { DAYS, chainName, esc, shortName, ticketsView, timeParts };

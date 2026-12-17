@@ -239,9 +239,10 @@ var metres = (a, b) => {
 	return Math.hypot((b[0] - a[0]) * M_PER_DEG * k, (b[1] - a[1]) * M_PER_DEG);
 };
 function createMyMotion({ now = () => performance.now() } = {}) {
-	let fixes = [], shown = null, target = null, yaw = null, walking = false, lastMove = -Infinity, walk = 0, phase = 0, at = null, gap = 1e3;
+	let fixes = [], shown = null, target = null, yaw = null, walking = false, lastMove = -Infinity, walk = 0, phase = 0, at = null, gap = 1e3, riding = false, face = null;
 	const WINDOW = 1e4, RECENT = 6e3, MIN_SPAN = 3e3;
 	const hold = () => Math.min(6e3, Math.max(2e3, gap * 1.5));
+	const facing = () => riding ? null : face;
 	return {
 		fix(pos, t = now()) {
 			const c = pos.coords, p = [c.longitude, c.latitude], acc = Number.isFinite(c.accuracy) ? c.accuracy : 30;
@@ -260,17 +261,24 @@ function createMyMotion({ now = () => performance.now() } = {}) {
 			const recent = fixes.filter((f) => t - f.t <= RECENT), a = recent[0], d = metres(a.p, p), span = t - a.t, speed = span > 0 ? d / (span / 1e3) : 0;
 			const meanAcc = recent.reduce((s, f) => s + f.acc, 0) / recent.length;
 			const moved = span >= MIN_SPAN && d > Math.max(5, meanAcc * .5) && speed >= .5;
+			if (span >= MIN_SPAN || fixes.length === 1) riding = moved && speed > 3;
 			if (moved && speed <= 3) {
 				walking = true;
 				lastMove = t;
 			} else if (moved) walking = false;
 			else if (t - lastMove > hold()) walking = false;
-			if (moved || walking) for (let i = fixes.length - 2; i >= 0; i--) {
+			if ((moved || walking) && !facing()) for (let i = fixes.length - 2; i >= 0; i--) {
 				const q = fixes[i].p;
 				if (metres(q, p) <= 3) continue;
 				yaw = Math.atan2(-(p[1] - q[1]), (p[0] - q[0]) * Math.cos(p[1] * RAD));
 				break;
 			}
+		},
+		face(next, faint = false) {
+			face = next === null ? null : {
+				yaw: next,
+				faint
+			};
 		},
 		has: () => !!shown,
 		shown: () => shown && shown.slice(),
@@ -284,13 +292,20 @@ function createMyMotion({ now = () => performance.now() } = {}) {
 			shown[1] += (target[1] - shown[1]) * k;
 			walk += ((walking ? 1 : 0) - walk) * (1 - Math.exp(-dt / .15));
 			phase = (phase + dt * 1.7 * Math.max(walk, .001)) % 1;
-			const gliding = metres(shown, target) > .05;
+			const gliding = metres(shown, target) > .05, seen = facing();
+			let turning = false;
+			if (seen) {
+				const left = yaw === null ? 0 : Math.atan2(Math.sin(seen.yaw - yaw), Math.cos(seen.yaw - yaw));
+				turning = Math.abs(left) > .01;
+				yaw = turning ? yaw + left * (1 - Math.exp(-dt / .1)) : seen.yaw;
+			}
 			return {
 				lngLat: shown.slice(),
 				yaw,
 				walk,
 				phase,
-				animating: gliding || walk > .01
+				animating: gliding || turning || walk > .01,
+				beam: seen && { faint: seen.faint }
 			};
 		},
 		get walking() {
@@ -319,6 +334,13 @@ void main(){vec3 col=v_color;float alpha=1.;
   if(v_part>4.5&&v_part<5.5){float d=length(v_disc);alpha=mix(.24,.4,u_dark)*(1.-smoothstep(.3,1.,d));col=vec3(.05,.06,.06);}
   else col*=.74+.26*max(dot(normalize(v_normal),normalize(vec3(-.5,.65,1.))),0.);   // 버스와 같은 빛
   alpha*=u_fade;if(alpha<.005)discard;o=vec4(col*alpha,alpha);}`;
+var BEAM_VS = `#version 300 es
+uniform mat4 u_matrix; uniform vec4 u_pose; out vec2 v_at;
+void main(){v_at=vec2(gl_VertexID%2,gl_VertexID/2)*2.-1.;float c=cos(u_pose.z),s=sin(u_pose.z);vec2 w=v_at*u_pose.w;gl_Position=u_matrix*vec4(c*w.x-s*w.y+u_pose.x,s*w.x+c*w.y+u_pose.y,0.,1.);}`;
+var BEAM_FS = `#version 300 es
+precision highp float;in vec2 v_at;uniform vec4 u_tint;out vec4 o;
+void main(){float far=length(v_at),side=abs(atan(v_at.y,v_at.x));float alpha=u_tint.a*(1.-smoothstep(.25,1.,far))*smoothstep(.12,.2,far)*(1.-smoothstep(.5,.62,side));if(alpha<.005)discard;o=vec4(u_tint.rgb*alpha,alpha);}`;
+var BEAM_PX = 62;
 var AvatarRenderer = class {
 	constructor() {
 		this.matrix = /* @__PURE__ */ new Float32Array(16);
@@ -326,18 +348,9 @@ var AvatarRenderer = class {
 	init(gl) {
 		if (this.gl === gl && this.p) return;
 		this.gl = gl;
-		this.p = gl.createProgram();
+		this.p = buildProgram(gl, VS, FS);
 		this.meshes = /* @__PURE__ */ new Map();
-		for (const [kind, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
-			const s = gl.createShader(kind);
-			gl.shaderSource(s, src);
-			gl.compileShader(s);
-			if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
-			gl.attachShader(this.p, s);
-			gl.deleteShader(s);
-		}
-		gl.linkProgram(this.p);
-		if (!gl.getProgramParameter(this.p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(this.p));
+		this.beam = null;
 		this.u = Object.fromEntries([
 			"matrix",
 			"pose",
@@ -440,6 +453,44 @@ var AvatarRenderer = class {
 		gl.depthMask(false);
 		gl.depthFunc(gl.LEQUAL);
 	}
+	renderBeam(gl, matrix, { world, origin, yaw, zoom, faint, dark = false }) {
+		this.init(gl);
+		if (!this.beam) {
+			const p = buildProgram(gl, BEAM_VS, BEAM_FS);
+			this.beam = {
+				p,
+				vao: gl.createVertexArray(),
+				u: Object.fromEntries([
+					"matrix",
+					"pose",
+					"tint"
+				].map((name) => [name, gl.getUniformLocation(p, "u_" + name)]))
+			};
+		}
+		this.matrix.set(matrix);
+		for (let i = 0; i < 4; i++) this.matrix[12 + i] = matrix[i] * origin[0] + matrix[4 + i] * origin[1] + matrix[12 + i];
+		gl.useProgram(this.beam.p);
+		gl.uniformMatrix4fv(this.beam.u.matrix, false, this.matrix);
+		gl.uniform4f(this.beam.u.pose, world[0] - origin[0], world[1] - origin[1], yaw, BEAM_PX * avatarScale(zoom) / avatarScale(15) / (512 * 2 ** zoom));
+		const [red, green, blue] = dark ? [
+			1,
+			.83,
+			0
+		] : [
+			.93,
+			.55,
+			0
+		];
+		gl.uniform4f(this.beam.u.tint, red, green, blue, faint ? .3 : .75);
+		gl.disable(gl.DEPTH_TEST);
+		gl.disable(gl.CULL_FACE);
+		gl.enable(gl.BLEND);
+		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+		gl.bindVertexArray(this.beam.vao);
+		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		gl.bindVertexArray(null);
+		gl.enable(gl.DEPTH_TEST);
+	}
 	renderMarker(gl, matrix, { world, origin, zoom, bearing, pitch, dark = false }) {
 		gl.depthMask(true);
 		gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -485,11 +536,30 @@ var AvatarRenderer = class {
 			gl.deleteBuffer(b.buf);
 			gl.deleteVertexArray(b.vao);
 		}
+		if (this.beam) {
+			gl.deleteProgram(this.beam.p);
+			gl.deleteVertexArray(this.beam.vao);
+			this.beam = null;
+		}
 		gl.deleteProgram(this.p);
 		this.p = null;
 		this.gl = null;
 	}
 };
+function buildProgram(gl, vertex, fragment) {
+	const program = gl.createProgram();
+	for (const [kind, src] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+		const shader = gl.createShader(kind);
+		gl.shaderSource(shader, src);
+		gl.compileShader(shader);
+		if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+		gl.attachShader(program, shader);
+		gl.deleteShader(shader);
+	}
+	gl.linkProgram(program);
+	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+	return program;
+}
 function convexHull(points) {
 	const sorted = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 	if (sorted.length < 3) return sorted;

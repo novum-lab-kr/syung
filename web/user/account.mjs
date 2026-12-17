@@ -6,7 +6,7 @@ import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import "../components/time_field.mjs";
 import { SHEET_HIGH, bindSheetGrab, growSteps } from "../ui/sheet_grab.mjs";
 import { LOCATION_CONSENT_EVENT, browserDeviceConsentRecord, markLocationPress } from "./location_consent.mjs";
-import { DAYS, chosenAfter, esc, nextRideDay, quickestRoute, rideSig, routeAt, routeFilterView, routeForTicket, routeUrl, shortName, usefulRoutes } from "./ticket_routes.mjs";
+import { DAYS, chainName, chosenAfter, esc, nextRideDay, quickestRoute, rideSig, routeAt, routeFilterView, routeForTicket, routeUrl, usefulRoutes } from "./ticket_routes.mjs";
 import { createTicketStart } from "./ticket_start.mjs";
 import "../components/account_page.mjs";
 import { accountView, avatarLook, drawProviders, nameLength } from "./account_view.mjs";
@@ -110,9 +110,9 @@ function chainHTML(t, legs) {
 		stationOnly(t.from.name),
 		...rides.slice(0, -1).map((l) => l.to),
 		stationOnly(t.to.name)
-	];
+	], middle = (at) => at > 0 && at < names.length - 1 && rides[at - 1]?.type !== "bus";
 	const tag = rides.length > 1 ? tr("환승 {n}", { n: rides.length - 1 }) : rides.length ? tr("바로") : tr("걸어서");
-	return names.map((n) => `<span title="${esc(n)}">${esc(shortName(n))}</span>`).join("<em>→</em>") + `<small>${tag}</small>`;
+	return names.map((n, at) => `<span title="${esc(n)}">${esc(chainName(n, middle(at)))}</span>`).join("<em>→</em>") + `<small>${tag}</small>`;
 }
 var chains = /* @__PURE__ */ new Map();
 async function fillChain(t, put) {
@@ -134,7 +134,7 @@ async function fillChain(t, put) {
 		html = chainHTML(t, plan.legs);
 		chains.set(key, html);
 	} catch {
-		html = `<span>${esc(shortName(t.from.name))}</span><em>→</em><span>${esc(shortName(t.to.name))}</span><small>${tr("길을 찾지 못했어요")}</small>`;
+		html = `<span>${esc(chainName(t.from.name))}</span><em>→</em><span>${esc(chainName(t.to.name))}</span><small>${tr("길을 찾지 못했어요")}</small>`;
 	}
 	put(html);
 }

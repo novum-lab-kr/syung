@@ -3,6 +3,7 @@ import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideOffText, ridePassedPx, r
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
+import { TurnLine } from "./turn_line.mjs";
 import { useCallback as b, useEffect as A, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";
 import { MapArrival } from "./ride_arrival.mjs";
 import { LayerSheet } from "./layer_sheet.mjs";
@@ -293,6 +294,10 @@ function RideTalk({ view, actions, close, closeLabel }) {
 		"aria-live": "polite",
 		children: [
 			/* @__PURE__ */ a("b", { children: talk ? said(talk.title) : view.title }),
+			view.turn && /* @__PURE__ */ a("p", {
+				class: "rg-turn",
+				children: /* @__PURE__ */ a(TurnLine, { turn: view.turn })
+			}),
 			view.say && /* @__PURE__ */ a("p", {
 				class: "rg-said",
 				children: /* @__PURE__ */ a("span", {

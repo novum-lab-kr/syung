@@ -4,6 +4,7 @@ import { Component as x, Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { BUS, WALK } from "./icons.mjs";
 import { Chip } from "./chip.mjs";
+import { TurnLine } from "./turn_line.mjs";
 // web/components/step_list.tsx
 var BusChips = class extends x {
 	state = {
@@ -88,14 +89,17 @@ function Step({ step, timed }) {
 			/* @__PURE__ */ a("span", { class: "js-rail" }),
 			/* @__PURE__ */ a("div", {
 				class: "js-b",
-				children: /* @__PURE__ */ a("small", { children: [
+				children: [/* @__PURE__ */ a("small", { children: [
 					WALK,
 					step.text,
 					/* @__PURE__ */ a("span", {
 						class: "js-d",
 						children: step.detail
 					})
-				] })
+				] }), step.turns && /* @__PURE__ */ a("ol", {
+					class: "js-turns",
+					children: step.turns.map((turn) => /* @__PURE__ */ a("li", { children: /* @__PURE__ */ a(TurnLine, { turn }) }))
+				})]
 			})
 		]
 	});

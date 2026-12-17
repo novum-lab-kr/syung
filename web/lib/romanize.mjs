@@ -144,17 +144,139 @@ var WORD_BREAK = /[\s(·\-/]/;
 function capitalize(text) {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
+var JOINT = "";
+var LATIN_OR_DIGIT = /[A-Za-z0-9\u00c0-\u024f]/;
+var UNITS = /* @__PURE__ */ new Set([
+	"동",
+	"가",
+	"로",
+	"길",
+	"가길",
+	"번길",
+	"호",
+	"호점",
+	"호선",
+	"층",
+	"관",
+	"번",
+	"번지",
+	"차",
+	"단지",
+	"시",
+	"시간",
+	"구역"
+]);
+var SHOP_NOUNS = [
+	"음식점",
+	"한식점",
+	"중식점",
+	"일식점",
+	"양식점",
+	"분식점",
+	"백화점",
+	"편의점",
+	"전문점",
+	"할인점",
+	"면세점",
+	"대리점",
+	"판매점",
+	"제과점",
+	"양과점",
+	"문구점",
+	"완구점",
+	"가구점",
+	"안경점",
+	"정육점",
+	"철물점",
+	"양복점",
+	"도매점",
+	"소매점",
+	"가맹점",
+	"영업점",
+	"서점",
+	"반점",
+	"주점",
+	"상점",
+	"매점",
+	"본점",
+	"지점",
+	"분점",
+	"노점",
+	"종점",
+	"교차점"
+];
+var BRANCH_PLACES = [
+	"파주",
+	"광주",
+	"양주",
+	"여주",
+	"제주",
+	"전주",
+	"원주",
+	"청주",
+	"충주",
+	"진주",
+	"경주",
+	"상주",
+	"공주",
+	"나주",
+	"성주",
+	"영주",
+	"완주",
+	"무주",
+	"울주",
+	"강서",
+	"달서",
+	"화서",
+	"대문구",
+	"단지",
+	"양지",
+	"세종",
+	"영종"
+];
+var STREET_NOUNS = [
+	"사거리",
+	"삼거리",
+	"오거리",
+	"육거리",
+	"칠거리",
+	"네거리",
+	"세거리",
+	"길거리",
+	"먹거리",
+	"볼거리",
+	"놀거리"
+];
+var endsWithAny = (text, endings) => endings.some((ending) => text.endsWith(ending));
+function jointWord(word) {
+	if (word.length >= 3 && word.endsWith("점")) {
+		const place = word.slice(0, -1);
+		return endsWithAny(word, SHOP_NOUNS) && !endsWithAny(place, BRANCH_PLACES) ? word : `${place}${JOINT}점`;
+	}
+	if (word.length >= 4 && word.endsWith("거리") && !endsWithAny(word, STREET_NOUNS)) return `${word.slice(0, -2)}${JOINT}거리`;
+	return word;
+}
+function spaceOut(text) {
+	let spaced = "";
+	for (const run of text.match(/[가-힣]+|[^가-힣]+/g) ?? []) {
+		const touching = LATIN_OR_DIGIT.test(spaced.slice(-1));
+		if (!hasHangul(run)) spaced += /[가-힣]$/.test(spaced) && LATIN_OR_DIGIT.test(run.charAt(0)) ? ` ${run}` : run;
+		else if (touching && UNITS.has(run)) spaced += JOINT + run;
+		else spaced += (touching ? " " : "") + jointWord(run);
+	}
+	return spaced;
+}
 function romanizeKorean(text) {
 	if (!hasHangul(text)) return text;
 	const pieces = [];
 	let pendingFinal = 0;
 	let wordStart = true;
-	for (const char of text) {
+	for (const char of spaceOut(text)) {
 		const offset = (char.codePointAt(0) ?? 0) - SYLLABLE_FIRST;
 		if (offset < 0 || offset >= SYLLABLE_COUNT) {
 			if (pendingFinal) pieces.push(FINAL[pendingFinal] ?? "");
 			pendingFinal = 0;
-			pieces.push(char);
+			pieces.push(char === JOINT ? "-" : char);
 			wordStart = WORD_BREAK.test(char);
 			continue;
 		}
@@ -168,6 +290,9 @@ function romanizeKorean(text) {
 	}
 	if (pendingFinal) pieces.push(FINAL[pendingFinal] ?? "");
 	return pieces.join("");
+}
+function romanizeRoad(name) {
+	return romanizeKorean(name.replace(/(\d)([가-힣])길/g, (_, digit, branch) => `${digit}${romanizeKorean(branch).toLowerCase()}-gil`).replace(/([가-힣])(대로|로|길)(?![가-힣])/g, (found, before, kind) => before === "도" && kind === "로" ? found : `${before}${JOINT}${kind}`));
 }
 function latinPlaceLabel(properties, keys) {
 	for (const key of [
@@ -226,4 +351,4 @@ function latinPoiFeatures(found, keys, box, labels) {
 	}
 	return features;
 }
-export { hasHangul, latinPlaceLabel, latinPoiFeatures, romanizeKorean };
+export { hasHangul, latinPlaceLabel, latinPoiFeatures, romanizeKorean, romanizeRoad };

@@ -3,7 +3,7 @@ import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { DOWN } from "./icons.mjs";
 import { StepList } from "./step_list.mjs";
-import { DAYS, esc, shortName } from "../user/ticket_routes.mjs";
+import { DAYS, chainName, esc } from "../user/ticket_routes.mjs";
 import { Button } from "./button.mjs";
 var LOGOS = { __html: "<svg viewBox=\"0 0 100 60\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.1\" stroke-dasharray=\".3 2.3\" stroke-linecap=\"round\"><rect x=\"36\" y=\"11\" width=\"56\" height=\"38\" rx=\"19\"/><rect x=\"40.5\" y=\"15.5\" width=\"47\" height=\"29\" rx=\"14.5\"/><circle cx=\"74\" cy=\"30\" r=\"7.5\"/><circle cx=\"74\" cy=\"30\" r=\"3.5\"/><rect x=\"15\" y=\"16\" width=\"17\" height=\"7\" rx=\"3.5\"/><rect x=\"8\" y=\"26.5\" width=\"24\" height=\"7\" rx=\"3.5\"/><rect x=\"15\" y=\"37\" width=\"17\" height=\"7\" rx=\"3.5\"/></g></svg>".repeat(5) };
 var STRIP = [
@@ -58,7 +58,7 @@ function TicketFront({ ticket, today }) {
 	});
 }
 function TicketCard({ ticket, today, flipped, chain, mapping, steps, onFlip, onEdit, onMap, onSteps }) {
-	const waiting = `<span>${esc(shortName(ticket.from.name))}</span><em>→</em><span>${esc(shortName(ticket.to.name))}</span>`;
+	const waiting = `<span>${esc(chainName(ticket.from.name))}</span><em>→</em><span>${esc(chainName(ticket.to.name))}</span>`;
 	return /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("div", {
 		class: flipped ? "ticket flipped" : "ticket",
 		onClick: (event) => {

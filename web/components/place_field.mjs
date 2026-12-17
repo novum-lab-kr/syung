@@ -1,5 +1,7 @@
 import { tr } from "../i18n/index.mjs";
+import { placeWords } from "../lib/place-name.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
+import { KoName } from "./place_search.mjs";
 // web/components/place_field.tsx
 var PIN = "<svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"3.2\"/><circle cx=\"12\" cy=\"12\" r=\"7.5\"/><path d=\"M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3\"/></svg>";
 function PlaceResults({ id, label, hidden, rows, onPick }) {
@@ -11,15 +13,18 @@ function PlaceResults({ id, label, hidden, rows, onPick }) {
 		children: typeof rows === "string" ? /* @__PURE__ */ a("li", {
 			class: "empty",
 			children: rows
-		}) : rows.map((found) => /* @__PURE__ */ a("li", { children: /* @__PURE__ */ a("button", {
-			type: "button",
-			onMouseDown: (event) => event.preventDefault(),
-			onClick: (event) => {
-				event.stopPropagation();
-				onPick(found);
-			},
-			children: [/* @__PURE__ */ a("b", { children: found.name }), /* @__PURE__ */ a("small", { children: found.address })]
-		}) }))
+		}) : rows.map((found) => {
+			const { main, ko } = placeWords(found.name);
+			return /* @__PURE__ */ a("li", { children: /* @__PURE__ */ a("button", {
+				type: "button",
+				onMouseDown: (event) => event.preventDefault(),
+				onClick: (event) => {
+					event.stopPropagation();
+					onPick(found);
+				},
+				children: [/* @__PURE__ */ a("b", { children: [main, /* @__PURE__ */ a(KoName, { ko })] }), /* @__PURE__ */ a("small", { children: found.address })]
+			}) });
+		})
 	});
 }
 function PlaceField({ id, head, name, placeholder, to = false, value, listHidden, rows, onFocus, onInput, onPick, onLeave, onHere, onCloseList }) {

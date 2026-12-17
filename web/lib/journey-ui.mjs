@@ -1,8 +1,10 @@
 import { lineName, stationName, tr, withLang } from "../i18n/index.mjs";
 import { appMapMode, serverUrl } from "./server_url.mjs";
+import { placeLabel } from "./place-name.mjs";
 import { courseView } from "./course.mjs";
 import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, sharedFromName, swappedEnds } from "./place-search.mjs";
 import { createTimeWheel } from "./time-wheel.mjs";
+import { turnList } from "./walk_turns.mjs";
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from "./ride-along.mjs";
 import { arrivalMs } from "../map/crowd.mjs";
 import { reversePlace } from "../ui/map_press.mjs";
@@ -89,16 +91,17 @@ function routeSteps(legs, ends, colors, times = null) {
 	const rows = [{
 		kind: "place",
 		at: "start",
-		name: ends.from,
+		name: placeLabel(ends.from),
 		time: times?.start ?? null
 	}];
 	legs.forEach((leg, at) => {
 		if (leg.type === "walk") {
-			const minutes = min(leg.seconds ?? 0);
+			const minutes = min(leg.seconds ?? 0), turns = times ? turnList(leg) : [];
 			rows.push({
 				kind: "walk",
 				text: walkText(legs[at - 1], legs[at + 1], leg.exit ?? "", leg.label),
-				detail: `${tr("{n}분", { n: minutes })}${leg.metres ? ` · ${Math.round(leg.metres / 10) * 10}m` : ""}`
+				detail: `${tr("{n}분", { n: minutes })}${leg.metres ? ` · ${Math.round(leg.metres / 10) * 10}m` : ""}`,
+				...turns.length ? { turns } : {}
 			});
 			return;
 		}
@@ -156,7 +159,7 @@ function routeSteps(legs, ends, colors, times = null) {
 	rows.push({
 		kind: "place",
 		at: "end",
-		name: ends.to,
+		name: placeLabel(ends.to),
 		time: times?.end ?? null
 	});
 	return rows;
@@ -668,8 +671,8 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			to: names.to,
 			when: label,
 			aria: tr("{from}에서 {to}까지, {when}", {
-				from: names.from,
-				to: names.to,
+				from: placeLabel(names.from),
+				to: placeLabel(names.to),
 				when: label
 			})
 		};

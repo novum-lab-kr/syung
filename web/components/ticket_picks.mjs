@@ -1,7 +1,8 @@
-import { stationName, tr } from "../i18n/index.mjs";
+import { tr } from "../i18n/index.mjs";
+import { placeLabel, placeWords } from "../lib/place-name.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { PAST_CLOCK, TICKET_PAIR } from "./icons.mjs";
-import { PlaceSearchField } from "./place_search.mjs";
+import { KoName, PlaceSearchField } from "./place_search.mjs";
 import { useEffect as A, useLayoutEffect as F, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";
 // web/components/ticket_picks.tsx
 var LIST_ID = "placeSaved";
@@ -108,13 +109,13 @@ function SearchCombo({ tickets, history, value, onInput, onClear, onEnter, onTic
 			"aria-label": tr("승차권과 지난 장소"),
 			onMouseDown: (event) => event.preventDefault(),
 			children: [tickets.map((ticket, index) => /* @__PURE__ */ a("li", {
-				...row(index, `${ticket.name}, ${ticket.from.name} → ${ticket.to.name}`),
+				...row(index, `${ticket.name}, ${placeLabel(ticket.from.name)} → ${placeLabel(ticket.to.name)}`),
 				children: [TICKET_PAIR, /* @__PURE__ */ a("span", { children: ticket.name })]
 			})), history.map((hit, at) => {
-				const name = hit.lines ? stationName(hit.name) : hit.name;
+				const { main, ko } = placeWords(hit.name, !!hit.lines);
 				return /* @__PURE__ */ a("li", {
-					...row(tickets.length + at, `${tr("지난 장소")}, ${name}`),
-					children: [PAST_CLOCK, /* @__PURE__ */ a("span", { children: name })]
+					...row(tickets.length + at, `${tr("지난 장소")}, ${main}`),
+					children: [PAST_CLOCK, /* @__PURE__ */ a("span", { children: [main, /* @__PURE__ */ a(KoName, { ko })] })]
 				});
 			})]
 		})]

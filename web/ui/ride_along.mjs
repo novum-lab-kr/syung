@@ -1,5 +1,6 @@
 import { lineName, stationName, tr, withLang } from "../i18n/index.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
+import { nextTurn } from "../lib/walk_turns.mjs";
 import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, alightMs, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, boardingAway, catchFromS, catchable, characterOf, clockMs, clockText, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, mapArrived, measuredPace, metres, nearBoarding, nearestM, nextAlightMs, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitNote, waitStillHere, waitText, waitTitle, walkGoalMs, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkStepJudge, walkSub, walkTitle } from "../lib/ride-along.mjs";
 import { markLocationPress } from "../user/location_consent.mjs";
 // web/ui/ride_along.mts
@@ -899,8 +900,10 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 		const leg = legAt(current.leg);
 		if (current.kind === "walk") {
 			const leftS = walkLeftS(ride.legs, current.leg, ride.leftM, walkPaceRatio(ride.legs, current.leg, measuredPace(ride.track)));
+			const turn = ride.detour || noLocation ? null : nextTurn(leg, walkLengthM(leg) - ride.leftM);
 			return {
 				...base,
+				...turn ? { turn } : {},
 				detour: ride.detour,
 				title: walkTitle(ride.legs, current.leg, ride.toName),
 				sub: walkSub(walkLeftM(ride.legs, current.leg, ride.leftM), leftS)
@@ -1623,6 +1626,9 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 		},
 		get infoScreen() {
 			return infoOn;
+		},
+		get riding() {
+			return step()?.kind === "ride";
 		},
 		get stationIds() {
 			return stationIds();

@@ -1,3 +1,5 @@
+import { lang, stationName } from "../i18n/index.mjs";
+import { hasHangul, romanizeKorean } from "./romanize.mjs";
 import { eventWords } from "./course.mjs";
 // web/lib/place-search.mts
 var STATION_LIMIT = 8;
@@ -7,14 +9,47 @@ var METRES_PER_DEGREE = 111320;
 var RAD = Math.PI / 180;
 var squeezed = (text) => text.replace(/\s+/g, "");
 var stationQuery = (query) => query.trim().replace(/역$/, "");
-function findStations(stations, query, colors) {
+var foreignWords = (text) => text.normalize("NFKC").toLowerCase().replace(/\band\b/g, " ").match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+var withoutStation = (words) => {
+	const cut = (words.at(-1) ?? "").replace(/(?:station|[駅站])$/u, "");
+	return [...words.slice(0, -1), ...cut ? [cut] : []];
+};
+var withoutParens = (name) => name.normalize("NFKC").replace(/\([^)]*\)/g, "");
+var FOREIGN_MIN_LETTERS = 2;
+var INSIDE_MIN_LETTERS = 3;
+function foreignRank(name, wanted, latin) {
+	const words = withoutStation(foreignWords(name)), whole = words.join("");
+	if (whole === wanted) return 0;
+	if (whole.startsWith(wanted)) return 1;
+	return (latin ? wanted.length >= INSIDE_MIN_LETTERS && words.some((_, index) => words.slice(index).join("").startsWith(wanted)) : whole.includes(wanted)) ? 2 : -1;
+}
+function foreignStations(stations, query) {
+	const wanted = withoutStation(foreignWords(query)).join(""), latin = /^[\p{Script=Latin}\p{N}]+$/u.test(wanted);
+	if (!wanted || latin && wanted.length < FOREIGN_MIN_LETTERS) return [];
+	return stations.map((station) => {
+		const shown = stationName(station.name), ranks = [
+			shown,
+			withoutParens(shown),
+			romanizeKorean(station.name)
+		].map((name) => foreignRank(name, wanted, latin)).filter((rank) => rank >= 0);
+		return {
+			station,
+			shown,
+			rank: ranks.length ? Math.min(...ranks) : -1
+		};
+	}).filter(({ rank }) => rank >= 0).sort((one, other) => one.rank - other.rank || one.shown.length - other.shown.length).map(({ station }) => station);
+}
+function koreanStations(stations, query) {
 	const wanted = stationQuery(query);
 	if (!wanted) return [];
 	const rank = (station) => {
 		if (station.name === wanted) return 0;
 		return station.name.startsWith(wanted) ? 1 : 2;
 	};
-	return stations.filter((station) => station.name.includes(wanted)).sort((one, other) => rank(one) - rank(other) || one.name.length - other.name.length).slice(0, STATION_LIMIT).map((station) => ({
+	return stations.filter((station) => station.name.includes(wanted)).sort((one, other) => rank(one) - rank(other) || one.name.length - other.name.length);
+}
+function findStations(stations, query, colors) {
+	return (lang() === "ko" || hasHangul(query) ? koreanStations(stations, query) : foreignStations(stations, query)).slice(0, STATION_LIMIT).map((station) => ({
 		name: station.name,
 		lat: station.lat,
 		lng: station.lon,

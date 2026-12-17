@@ -363,6 +363,20 @@ function parseAppMessage(raw, facts) {
 					at: [data.lng, data.lat]
 				}
 			};
+		case "heading": {
+			const { heading, accuracy = null } = data;
+			if (heading !== null && (!isNumber(heading) || heading < 0 || heading > 360)) return bad("heading 은 진북에서 시계 방향 0~360도(모르면 null)");
+			if (accuracy !== null && (!isNumber(accuracy) || accuracy < 0)) return bad("accuracy 는 ± 도(모르면 null)");
+			return {
+				ok: true,
+				command: {
+					type,
+					heading,
+					accuracy
+				}
+			};
+		}
+		case "headingUp":
 		case "centerPin":
 			if (typeof data.on !== "boolean") return bad("on 은 true · false");
 			return {
@@ -539,6 +553,15 @@ function run(actions, command, reply) {
 			return;
 		case "placeMarker":
 			need(actions.placeMarker, command.type).call(actions, command.at);
+			return;
+		case "heading":
+			need(actions.heading, command.type).call(actions, command.heading === null ? null : {
+				heading: command.heading,
+				accuracy: command.accuracy
+			});
+			return;
+		case "headingUp":
+			need(actions.headingUp, command.type).call(actions, command.on);
 			return;
 		case "centerPin":
 			need(actions.centerPin, command.type).call(actions, command.on);
@@ -791,6 +814,12 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 			if (actions) send({
 				type: "trainGone",
 				id
+			});
+		},
+		headingUp(on) {
+			if (actions) send({
+				type: "headingUp",
+				on
 			});
 		},
 		followChanged(id) {
