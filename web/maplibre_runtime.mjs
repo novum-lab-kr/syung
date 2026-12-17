@@ -807,6 +807,12 @@ function unlockLocation() {
 	geolocateButton?.classList.add("maplibregl-ctrl-geolocate-background");
 	geolocateButton?.classList.remove("maplibregl-ctrl-geolocate-active");
 }
+var viewRestored = false;
+function locateDotOnly() {
+	const control = geolocate;
+	if (control._watchState === "WAITING_ACTIVE") control._watchState = "ACTIVE_LOCK";
+	unlockLocation();
+}
 function locateOnce() {
 	if (myLocation) return Promise.resolve(true);
 	return locationConsent.ensure().then((ok) => !ok ? false : new Promise((done) => {
@@ -885,6 +891,7 @@ map.once("load", () => {
 			autoLocating = true;
 			locateZoom(AUTO_LOCATE_ZOOM);
 			geolocate.trigger();
+			if (viewRestored) locateDotOnly();
 		}, () => {}, {
 			enableHighAccuracy: false,
 			timeout: 8e3,
@@ -2871,7 +2878,7 @@ map.on("load", () => {
 			});
 		},
 		setMode: (id) => {
-			modeCtl.request(NATIONS.includes(id) ? "basic" : id);
+			appMode(id);
 		},
 		...appActions()
 	}, {
@@ -2893,6 +2900,8 @@ map.on("load", () => {
 		saveRide(rideStore, null);
 	}
 	if (appBridge) {
+		const bridge = appBridge;
+		map.on("moveend", () => bridge.viewMoved(appCamera));
 		animFrame.push(appFollow);
 		map.on("dragstart", appFollow);
 		setInterval(() => {
@@ -2954,8 +2963,47 @@ function needBus() {
 	if (!busLayer) throw Error("버스 층이 아직 없다");
 	return busLayer;
 }
+var appMode = (id) => modeCtl.request(NATIONS.includes(id) ? "basic" : id);
+var appCamera = () => {
+	if (rider.ride) return null;
+	const center = map.getCenter();
+	return {
+		lat: center.lat,
+		lng: center.lng,
+		zoom: map.getZoom(),
+		pitch: map.getPitch(),
+		bearing: map.getBearing()
+	};
+};
+function restoreView(view, mode) {
+	viewRestored = true;
+	const held = () => !!rider.ride || !!sheetUI.following || !!sheetUI.followBus || rideAlong.active || !!journeyMap.displayedRoute;
+	const put = () => map.jumpTo({
+		center: [view.lng, view.lat],
+		zoom: view.zoom,
+		pitch: view.pitch,
+		bearing: view.bearing,
+		padding: {
+			top: 0,
+			bottom: appPad,
+			left: 0,
+			right: 0
+		}
+	});
+	const placed = !held();
+	if (placed) {
+		locateDotOnly();
+		put();
+	}
+	const spot = map.getCenter(), zoom = map.getZoom(), pitch = map.getPitch(), bearing = map.getBearing();
+	Promise.resolve(appMode(mode)).then((done) => {
+		const now = map.getCenter();
+		if (done && placed && !held() && now.lng === spot.lng && now.lat === spot.lat && map.getZoom() === zoom && map.getPitch() === pitch && map.getBearing() === bearing) put();
+	});
+}
 function appActions() {
 	return {
+		restoreView,
 		setTheme: (choice) => theme.choose(choice),
 		setPadding: (bottom) => {
 			appPad = bottom;

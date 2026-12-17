@@ -327,6 +327,26 @@ function parseAppMessage(raw, facts) {
 			ok: true,
 			command: { type }
 		};
+		case "restoreView": {
+			const { lat, lng, zoom, pitch, bearing, mode } = data;
+			if (!isNumber(lat) || lat < -90 || lat > 90 || !isNumber(lng) || lng < -180 || lng > 180) return bad("lat 은 -90~90 · lng 는 -180~180 의 수");
+			if (!isNumber(zoom) || !isNumber(pitch) || !isNumber(bearing)) return bad("zoom · pitch · bearing 은 수");
+			if (typeof mode !== "string" || !facts.hasMode(mode)) return bad("mode 는 ready 의 modes 중 하나");
+			return {
+				ok: true,
+				command: {
+					type,
+					view: {
+						lat,
+						lng,
+						zoom,
+						pitch,
+						bearing
+					},
+					mode
+				}
+			};
+		}
 		case "placeMarker":
 			if (data.lat === void 0 && data.lng === void 0) return {
 				ok: true,
@@ -533,6 +553,9 @@ function run(actions, command, reply) {
 			});
 			return;
 		}
+		case "restoreView":
+			need(actions.restoreView, command.type).call(actions, command.view, command.mode);
+			return;
 		case "rideBegin":
 			need(actions.rideBegin, command.type).call(actions, command.to, command.from);
 			return;
@@ -577,6 +600,7 @@ function runRideAct(card, command) {
 		case "pick": card.pick(command.value);
 	}
 }
+var VIEW_GAP_MS = 2e3;
 function createAppBridge({ facts, post = defaultPost, targets }) {
 	let actions = null, busOpen = false;
 	let developerSoon = null;
@@ -612,6 +636,18 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 			...statusNext
 		});
 		statusNext = null;
+	}
+	let viewRead = null, viewAt = 0, viewTimer = null;
+	function flushView() {
+		viewTimer = null;
+		const view = viewRead?.();
+		viewRead = null;
+		if (!view) return;
+		viewAt = Date.now();
+		state({
+			type: "viewChanged",
+			...view
+		});
 	}
 	function receive(raw) {
 		const parsed = parseAppMessage(raw, facts);
@@ -737,6 +773,14 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 			if (wait <= 0) flushStatus();
 			else statusTimer = setTimeout(flushStatus, wait);
 		},
+		viewMoved(read) {
+			if (!actions) return;
+			viewRead = read;
+			if (viewTimer) return;
+			const wait = VIEW_GAP_MS - (Date.now() - viewAt);
+			if (wait <= 0) flushView();
+			else viewTimer = setTimeout(flushView, wait);
+		},
 		trainUpdate(update) {
 			if (actions) send({
 				type: "trainUpdate",
@@ -861,4 +905,4 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 		}
 	};
 }
-export { COASTER_SPEEDS, EVENT_KIND_IDS, RIDE_ANSWERS, RIDE_FIX_ACTS, RIDE_PLAIN_ACTS, SHOP_KIND_IDS, appNoticeLift, createAppBridge, parseAppMessage, runRideAct, stationInfo, trainInfo };
+export { COASTER_SPEEDS, EVENT_KIND_IDS, RIDE_ANSWERS, RIDE_FIX_ACTS, RIDE_PLAIN_ACTS, SHOP_KIND_IDS, VIEW_GAP_MS, appNoticeLift, createAppBridge, parseAppMessage, runRideAct, stationInfo, trainInfo };
