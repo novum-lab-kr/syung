@@ -56,7 +56,7 @@ import {createTrainPlanner} from './trains/plan.mts';   // 열차 예측
 import {createLiveFeed} from './trains/live_feed.mts';   // 실시간 열차 받기 · 기록
 import {trainLayerClass,buildingDepthClass} from './trains/draw.mts';   // 열차 그리기 · 건물 깊이
 import {createCrowdLayer,type CrowdNowView} from './map/crowd.mts';import {drawCrowdTip} from './components/crowd_line.tsx';   // 서울 실시간 혼잡도 층(약간 붐빔 · 붐빔만 칠함)과 글 한 줄 조각 — 같은 단계에서 요청
-import {createEventLayer,eventModalView,eventTapInfo,wordsOf,eventRows,eventRowView,type DayEvent,type EventKind} from './map/events.mts';import {drawEventModal,clearEventModal} from './components/event_modal.tsx';import 'preact/hooks';import './lib/course.mts';import {drawEventList,type EventListState} from './components/event_list.tsx';import {createEventSheet,storedPlace} from './ui/event_sheet.mts';import {KindBar} from './components/kind_bar.tsx';import './components/shop_glyph.tsx';import type {ShopKind} from './map/shop_kinds.mts';import './map/shop_kinds.mts';import {h as viewNode,render as renderView} from 'preact';   // 문화행사 층(설정 「지도에 보기」 · 지도 위 단추 · 기본 꺼짐)과 행사 자세히 보기 모달 · 오늘 행사 목록 — 그것들이 부르는 셈 · 부품도 같은 단계에서 요청
+import {createEventLayer,eventModalView,eventTapInfo,wordsOf,eventRows,eventRowView,type DayEvent,type EventKind} from './map/events.mts';import {drawEventModal,clearEventModal} from './components/event_modal.tsx';import 'preact/hooks';import './lib/course.mts';import {drawEventList,type EventListState} from './components/event_list.tsx';import {createEventSheet} from './ui/event_sheet.mts';import {KindBar} from './components/kind_bar.tsx';import './components/shop_glyph.tsx';import type {ShopKind} from './map/shop_kinds.mts';import './map/shop_kinds.mts';import {h as viewNode,render as renderView} from 'preact';   // 문화행사 층(설정 「지도에 보기」 · 지도 위 단추 · 기본 꺼짐)과 행사 자세히 보기 모달 · 오늘 행사 목록 — 그것들이 부르는 셈 · 부품도 같은 단계에서 요청
 import {createBuildingShops} from './ui/building_shops.mts';import {drawBuildingShops,clearBuildingShops} from './ui/building_shops_sheet.tsx';import './map/shop_floors.mts';   // 건물 누르면 이름순 가게 시트 — 같은 단계에서 요청
 import {createMapPress,createPinFollow} from './ui/map_press.mts';   // 지도 길게 누름 · 오른쪽 클릭 · 「지도에서 고르기」(고르기 · 주소 · 핀 따라가기)
 import {createBusLayer,busStopClearM} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
@@ -958,7 +958,7 @@ map.on('load',()=>{
   window.__subwayWebGL.busLayer=busLayer;
   registerExitLayers({map,exitsReady,exitFeatures,EXIT_MINZOOM});   // 출구 번호판
   applyTheme();
-  map.getContainer().append(liveNotice);map.getContainer().parentElement!.append(sheet,rideBar);if(eventSheet){sheet.before(eventPanel);if(eventsOn)eventSheet.show()}   // 행사가 켜진 채 열었으면 행사 시트는 마지막 자리로(없으면 머리만)
+  map.getContainer().append(liveNotice);map.getContainer().parentElement!.append(sheet,rideBar);if(eventSheet){sheet.before(eventPanel);if(eventsOn)eventSheet.show()}   // 지도가 뜨기 전에 설정에서 행사를 켰으면 시트를 이제 붙은 칸에 맞춘다
     // train number and destination live in the train popup, not on the map
   if(pendingLine)filterLine(pendingLine);else{rebuildLabels();refreshLive(true)}
   // 타고 가기 이어 가기: 지도가 처음부터 다시 떴는데(앱 웹뷰가 백그라운드에서 죽어 다시 읽음 · 새로고침) 적어 둔 타고 가기가 있으면 경로를 맞추지 않고 그린 뒤
@@ -1227,11 +1227,11 @@ const setJoseon=(on:boolean)=>setSimcity(on,true);
 function setPrebuild(on:boolean){prebuildOn=on;prefs.set('prebuild',on?'on':'off');menu.press('togglePrebuild',on);if(on)prebuildCity();appBridge?.prefsChanged(prefsState())}
 // 절전 버튼: 바꾸면 이 기기에 저장, 바로 다음 프레임부터
 function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.press('toggleSaver',on);trainFrameSoon(0);appBridge?.prefsChanged(prefsState())}
-// 문화행사 층 스위치: 바꾸면 이 기기에 저장 · 켜면 그때 받는다 — 앱의 setPref events 도 같은 길(prefsState.events)
-let eventsOn=prefs.get('events')==='on';let crowdOn=prefs.get('crowd')!=='off';   // 혼잡도 층은 기본 켬(끔으로 고른 때만 끔)
+// 문화행사 층 스위치: 기기에 기억하지 않는다 — 지도를 새로 열면 늘 꺼진 채(2026-12-17 사용자 「행사 클릭하면 열리게」) · 켜면 그때 받는다 — 앱의 setPref events 도 같은 길(prefsState.events)
+let eventsOn=false;let crowdOn=prefs.get('crowd')!=='off';   // 혼잡도 층은 기본 켬(끔으로 고른 때만 끔)
 // 켜면 지도 핀 + 행사 시트(낮은 높이로 · 열려 있던 다른 시트는 치운다 — 길찾기는 정한 길을 잃지 않게 둔다), 끄면 둘 다 치운다. 상단 줄 · 메뉴 · 앱 setPref 모두 이 길
 // 한 번에 하나만: 행사를 켜면 고른 가게 종류를 푼다(끌 때는 안 건드린다 — setShopKind 가 행사를 끌 때 서로 부르지 않게)
-function setEvents(on:boolean){eventsOn=on;eventsFailed=false;prefs.set('events',on?'on':'off');menu.press('toggleEvents',on);if(on)pickShopKind(null);else eventLayer?.setKind('all');eventLayer?.setEnabled(on);
+function setEvents(on:boolean){eventsOn=on;eventsFailed=false;menu.press('toggleEvents',on);if(on)pickShopKind(null);else eventLayer?.setKind('all');eventLayer?.setEnabled(on);
   if(eventSheet){if(on){if(!sheetBody.querySelector('.journey'))closeSheet();eventSheet.show(0)}else eventSheet.hide()}
   drawKindBar();drawEvents();appBridge?.prefsChanged(prefsState())}
 // 상단 줄의 가게 종류(기기에 기억하지 않는다 — 지도를 다시 열면 전체): 고른 종류만 지도 · 건물 목록에, 같은 칸을 다시 누르면 전체
@@ -1255,7 +1255,7 @@ function drawEvents(){if(appMapMode())return;const layer=eventLayer,body=layer?.
   drawEventList(eventPanel,{state,kind,onKind:setEventKind,onPick:openListedEvent});eventSheet?.fit();
   if(!body&&eventsOn&&layer&&!eventsFailed)layer.load().then(()=>{if(!layer.body){eventsFailed=true;drawEvents()}})}   // 받으면 onLoad 가 다시 그린다
 drawEvents();   // 속(손잡이 · 머리 · 목록 칸)을 먼저 그려 둔다 — 높이 셈이 그 칸을 찾는다
-eventSheet=appMapMode()?null:createEventSheet({panel:eventPanel,place:storedPlace(prefs.eventPlace()),save:place=>prefs.setEventPlace(String(place))});
+eventSheet=appMapMode()?null:createEventSheet(eventPanel);
 // 종류 걸러보기: 고른 칸은 지도 핀 · 목록이 같이 따른다. 기기에 기억하지 않는다 — 행사를 끄면 전체로 돌아간다. 못 받았던 목록이면 다시 받아 본다
 function setEventKind(kind:EventKind){eventLayer?.setKind(kind);eventsFailed=false;drawEvents();eventPanel.querySelector('.event-rows')?.scrollTo(0,0)}
 // 「가는 길」: 그 행사 자리(좌표)를 길찾기 도착으로 — 역 시트 「여기로 도착」과 같은 흐름(journey.openWith · 출발은 그 흐름의 기본값)

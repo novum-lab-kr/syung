@@ -7,12 +7,6 @@ import type { FoldSteps } from './sheet_grab.mts';
 
 // 머무는 자리: 머리만('head') 또는 낮은 높이(0) ~ 높은 높이(1) 사이 몫 — 화면 크기가 달라져도 맞게 px 로 적지 않는다
 export type EventPlace = 'head' | number;
-// 기기에 적힌 글 → 자리(없음 · 깨진 값은 머리만 — 행사가 켜진 채 지도를 열었는데 적힌 자리가 없을 때)
-export function storedPlace(text:string | null):EventPlace {
-  if (text === null || text.trim() === '') return 'head';
-  const part = Number(text);
-  return Number.isFinite(part) && part >= 0 && part <= 1 ? part : 'head';
-}
 export const heightOf = (place:EventPlace, { head, low, high }:FoldSteps):number => place === 'head' ? head : low + place * (high - low);
 // 놓은 높이 → 자리. 늘릴 것이 없으면(high = low) 낮은 높이
 export function placeOf(height:number, { head, low, high }:FoldSteps):EventPlace {
@@ -20,13 +14,9 @@ export function placeOf(height:number, { head, low, high }:FoldSteps):EventPlace
   return high > low ? Math.min(1, Math.max(0, (height - low) / (high - low))) : 0;
 }
 
-export interface EventSheetOptions {
-  panel:HTMLElement;   // 시트 칸 — 안에 .sheet-grab · .event-head · .event-rows 가 그려져 있다
-  place:EventPlace;   // 처음 자리(기기에 적힌 것)
-  save:(place:EventPlace) => void;
-}
-export function createEventSheet({ panel, place:first, save }:EventSheetOptions) {
-  let place = first, open = false;
+// panel: 시트 칸 — 안에 .sheet-grab · .event-head · .event-rows 가 그려져 있다. 자리는 열려 있는 동안만 기억한다(켤 때마다 낮은 높이에서)
+export function createEventSheet(panel:HTMLElement) {
+  let place:EventPlace = 0, open = false;
   const part = (name:string) => panel.querySelector<HTMLElement>(name)!;
   // 머리 높이 = 시트 위 여백 + 손잡이 + 제목 · 종류 줄 + 홈바 자리(그린 것을 잰다 — 글자 크기 · 홈바 있는 폰에서도 맞게)
   function steps():FoldSteps {
@@ -44,7 +34,7 @@ export function createEventSheet({ panel, place:first, save }:EventSheetOptions)
     part('.event-rows').inert = place === 'head';   // 가려진 목록에 글쇠 초점이 가지 않게
     panel.parentElement?.style.setProperty('--event-head', `${now.head}px`);
   }
-  function rest(next:EventPlace):void { place = next; save(place); fit(true) }
+  function rest(next:EventPlace):void { place = next; fit(true) }
 
   const grab = part('.sheet-grab');
   let drag:{ id:number; startY:number; from:number; at:number; moved:boolean; steps:FoldSteps; lastY:number; lastT:number; speed:number } | null = null;
@@ -92,7 +82,7 @@ export function createEventSheet({ panel, place:first, save }:EventSheetOptions)
     get place() { return place },
     // 띄우기: at 을 주면 그 자리로(행사를 막 켰을 때 낮은 높이 0), 없으면 마지막 자리
     show(at?:EventPlace):void {
-      if (at !== undefined) { place = at; save(place) }
+      if (at !== undefined) place = at;
       if (!open) { open = true; panel.hidden = false }
       fit();
       requestAnimationFrame(() => { if (open) panel.classList.add('open') });

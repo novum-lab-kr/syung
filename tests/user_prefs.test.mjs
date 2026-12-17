@@ -5,7 +5,7 @@ import {createUserPrefs,PREF_KEYS} from '../web/user/prefs.mts';
 const mem=(init={})=>{const m=new Map(Object.entries(init));return {m,getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v))}};
 
 test('내 설정: 저장 이름 그대로, 허용 값만 읽고 쓴다', () => {
-  assert.deepEqual(PREF_KEYS,{themeChoice:'subway-theme',mapColor:'subway-map-color',prebuild:'subway-prebuild',saver:'subway-saver',events:'subway-events',crowd:'subway-crowd',shadows:'subway-shadows',lang:'subway-lang'},'첫 그리기 전 스크립트(index.html 등)와 같은 이름');
+  assert.deepEqual(PREF_KEYS,{themeChoice:'subway-theme',mapColor:'subway-map-color',prebuild:'subway-prebuild',saver:'subway-saver',crowd:'subway-crowd',shadows:'subway-shadows',lang:'subway-lang'},'첫 그리기 전 스크립트(index.html 등)와 같은 이름');
   const s=mem({'subway-theme':'dark','subway-map-color':'neon'}),P=createUserPrefs({storage:s});
   assert.equal(P.get('themeChoice'),'dark');assert.equal(P.get('mapColor'),null,'허용 안 된 값은 버린다 → 모드 기본값');
   assert.equal(P.set('mapColor','color'),'color');assert.equal(s.m.get('subway-map-color'),'color');
@@ -35,4 +35,12 @@ test('내 설정: 해 그림자는 기본 꺼짐 — 켬으로 고른 기기만 
   const runtime=fs.readFileSync(new URL('../web/maplibre_runtime.mts',import.meta.url),'utf8');
   assert.match(runtime,/let shadowsOn=prefs\.get\('shadows'\)==='on';/,'저장 값이 없으면 그림자 끔');
   assert.match(runtime,/let crowdOn=prefs\.get\('crowd'\)!=='off';/,'혼잡도는 끔으로 고른 때만 끔');
+});
+
+test('내 설정: 문화행사는 기억하지 않는다 — 전에 켜 둔 기기도 지도를 새로 열면 꺼진 채(2026-12-17 사용자)', async () => {
+  const P=createUserPrefs({storage:mem({'subway-events':'on'})});
+  assert.deepEqual(P.all(),{},'옛 저장값은 읽지 않는다');assert.throws(()=>P.set('events','on'),/허용되지 않는/);
+  const fs=await import('node:fs');
+  const runtime=fs.readFileSync(new URL('../web/maplibre_runtime.mts',import.meta.url),'utf8');
+  assert.match(runtime,/let eventsOn=false;/,'꺼진 채 시작');assert.doesNotMatch(runtime,/prefs\.(get|set)\('events'/);
 });
