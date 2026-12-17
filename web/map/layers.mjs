@@ -351,7 +351,14 @@ var POI_KINDS = {
 		"electronics",
 		"sports",
 		"cosmetics"
-	]
+	],
+	hospital: [
+		"hospital",
+		"doctors",
+		"dentist"
+	],
+	pharmacy: ["pharmacy"],
+	lodging: ["lodging"]
 };
 var POI_KIND = [
 	"match",
@@ -400,6 +407,44 @@ function addPoiIcons(map) {
 			pen.beginPath();
 			pen.arc(C, C - 1.5 * R, 2.2 * R, Math.PI, 0);
 			pen.stroke();
+		}],
+		hospital: ["#e0485c", (pen) => {
+			pen.fillRect(C - 1.5 * R, C - 4.5 * R, 6, 18);
+			pen.fillRect(C - 4.5 * R, C - 1.5 * R, 18, 6);
+		}],
+		pharmacy: ["#2f9e6e", (pen) => {
+			pen.translate(C, C);
+			pen.rotate(-Math.PI / 4);
+			pen.beginPath();
+			box(pen, -4.8 * R, -2.2 * R, 9.6 * R, 4.4 * R, 2.2 * R);
+			pen.stroke();
+			pen.beginPath();
+			box(pen, -4.8 * R, -2.2 * R, 4.8 * R, 4.4 * R, [
+				2.2 * R,
+				0,
+				0,
+				2.2 * R
+			]);
+			pen.fill();
+		}],
+		lodging: ["#8a68c8", (pen) => {
+			pen.beginPath();
+			pen.moveTo(C - 4.5 * R, C - 3.5 * R);
+			pen.lineTo(C - 4.5 * R, 23);
+			pen.moveTo(25, 19);
+			pen.lineTo(25, 23);
+			pen.stroke();
+			pen.beginPath();
+			box(pen, C - 4.5 * R, C - .5 * R, 18, 2.5 * R, [
+				0,
+				1.5 * R,
+				0,
+				0
+			]);
+			pen.fill();
+			pen.beginPath();
+			pen.arc(C - 2.3 * R, C - 2.2 * R, 1.2 * R, 0, Math.PI * 2);
+			pen.fill();
 		}],
 		other: ["#8b95a1", (pen) => {
 			pen.fillRect(C - 3.5 * R, C - 4.5 * R, 14, 18);
@@ -1014,7 +1059,21 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 			"text-font": font,
 			"text-size": 11,
 			"text-anchor": "top",
-			"text-offset": [0, .3]
+			"text-offset": [
+				"match",
+				["get", "class"],
+				"hospital",
+				["literal", [0, .75]],
+				["literal", [0, .3]]
+			],
+			"icon-image": [
+				"match",
+				["get", "class"],
+				"hospital",
+				"poi-hospital",
+				""
+			],
+			"icon-size": 1
 		},
 		paint: {
 			...halo,

@@ -34,8 +34,23 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 		}, source);
 	}
 	function closeSheet() {
-		live.busLayer?.clearSelection();
+		if (!live.appMode || !sheet.classList.contains("open")) live.busLayer?.clearSelection();
 		if (sheet.hidden) return;
+		if (live.appMode) {
+			sheet.classList.remove("open");
+			sheetToken++;
+			if (live.appPad != null && !following && !followBus && !map.isMoving()) map.easeTo({
+				padding: {
+					top: 0,
+					bottom: live.appPad,
+					left: 0,
+					right: 0
+				},
+				duration: 300
+			});
+			hideAfterSlide();
+			return;
+		}
 		if (sheet.contains(document.activeElement)) document.activeElement.blur();
 		sheet.classList.remove("open");
 		sheetToken++;
@@ -54,6 +69,9 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 			},
 			duration: 300
 		});
+		hideAfterSlide();
+	}
+	function hideAfterSlide() {
 		setTimeout(() => {
 			if (!sheet.classList.contains("open")) {
 				sheet.hidden = true;
@@ -214,7 +232,7 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 		}
 	});
 	const sheetPad = () => {
-		if (live.appPad != null) return live.appPad;
+		if (live.appPad != null && !sheet.classList.contains("open")) return live.appPad;
 		if (sheet.classList.contains("tucked")) {
 			const p = map.getContainer().querySelector(".bfu-panel");
 			return p ? p.offsetHeight + 24 : 0;

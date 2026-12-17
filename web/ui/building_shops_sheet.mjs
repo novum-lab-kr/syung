@@ -5,6 +5,9 @@ var ICON_COLOR = {
 	cafe: "#a0704a",
 	food: "#ee7a35",
 	shop: "#4f86d9",
+	hospital: "#e0485c",
+	pharmacy: "#2f9e6e",
+	lodging: "#8a68c8",
 	other: "#8b95a1"
 };
 function ShopIcon({ kind }) {
@@ -34,6 +37,39 @@ function ShopIcon({ kind }) {
 					fill: ink,
 					stroke: "none"
 				}), /* @__PURE__ */ a("path", { d: "M5.8 6.5a2.2 2.2 0 0 1 4.4 0" })] });
+				if (kind === "hospital") return /* @__PURE__ */ a("path", {
+					d: "M6.5 3.5h3v3h3v3h-3v3h-3v-3h-3v-3h3z",
+					fill: ink,
+					stroke: "none"
+				});
+				if (kind === "pharmacy") return /* @__PURE__ */ a("g", {
+					transform: "rotate(-45 8 8)",
+					children: [/* @__PURE__ */ a("rect", {
+						x: "3.2",
+						y: "5.8",
+						width: "9.6",
+						height: "4.4",
+						rx: "2.2"
+					}), /* @__PURE__ */ a("path", {
+						d: "M8 5.8H5.4a2.2 2.2 0 0 0 0 4.4H8z",
+						fill: ink
+					})]
+				});
+				if (kind === "lodging") return /* @__PURE__ */ a(M, { children: [
+					/* @__PURE__ */ a("path", { d: "M3.7 4.5v7M12.3 9.5v2" }),
+					/* @__PURE__ */ a("path", {
+						d: "M3.7 7.5h7.1a1.5 1.5 0 0 1 1.5 1.5v1H3.7z",
+						fill: ink,
+						stroke: "none"
+					}),
+					/* @__PURE__ */ a("circle", {
+						cx: "5.9",
+						cy: "5.8",
+						r: "1.2",
+						fill: ink,
+						stroke: "none"
+					})
+				] });
 				return /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("rect", {
 					x: "4.5",
 					y: "3.5",
@@ -382,28 +418,34 @@ function Header({ view }) {
 function BuildingShops({ view }) {
 	return /* @__PURE__ */ a("div", {
 		class: "train-inspect bshop-sheet",
-		children: [/* @__PURE__ */ a(Header, { view }), /* @__PURE__ */ a("ul", {
-			class: "bshop",
-			children: view.shops.map((shop) => /* @__PURE__ */ a("li", {
-				style: `--k:${ICON_COLOR[shop.icon] ?? ICON_COLOR.other}`,
-				children: [/* @__PURE__ */ a("span", {
-					class: "bshop-text",
+		children: [/* @__PURE__ */ a(Header, { view }), view.groups.map((group) => /* @__PURE__ */ a("section", {
+			class: "bshop-group",
+			children: [group.label ? /* @__PURE__ */ a("h3", {
+				class: "bshop-level",
+				children: group.label
+			}) : null, /* @__PURE__ */ a("ul", {
+				class: "bshop",
+				children: group.shops.map((shop) => /* @__PURE__ */ a("li", {
+					style: `--k:${ICON_COLOR[shop.icon] ?? ICON_COLOR.other}`,
 					children: [/* @__PURE__ */ a("span", {
-						class: "bshop-main",
-						children: [/* @__PURE__ */ a("b", {
-							class: "bshop-name",
-							children: shop.name
-						}), shop.floors.length ? /* @__PURE__ */ a("span", {
-							class: "bshop-floor",
-							children: shop.floors.join(" · ")
+						class: "bshop-text",
+						children: [/* @__PURE__ */ a("span", {
+							class: "bshop-main",
+							children: [/* @__PURE__ */ a("b", {
+								class: "bshop-name",
+								children: shop.name
+							}), shop.floors.length > 1 ? /* @__PURE__ */ a("span", {
+								class: "bshop-floor",
+								children: shop.floors.join(" · ")
+							}) : null]
+						}), shop.branch ? /* @__PURE__ */ a("span", {
+							class: "bshop-branch",
+							children: shop.branch
 						}) : null]
-					}), shop.branch ? /* @__PURE__ */ a("span", {
-						class: "bshop-branch",
-						children: shop.branch
-					}) : null]
-				}), /* @__PURE__ */ a(ShopIcon, { kind: shop.icon })]
-			}))
-		})]
+					}), /* @__PURE__ */ a(ShopIcon, { kind: shop.icon })]
+				}))
+			})]
+		}))]
 	});
 }
 var drawBuildingShops = (body, view) => K(/* @__PURE__ */ a(BuildingShops, { view }), body);

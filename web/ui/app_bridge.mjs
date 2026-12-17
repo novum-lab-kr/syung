@@ -206,7 +206,8 @@ function parseAppMessage(raw, facts) {
 		case "stopFollow":
 		case "stopRide":
 		case "closeBus":
-		case "busRefresh": return {
+		case "busRefresh":
+		case "closeShops": return {
 			ok: true,
 			command: { type }
 		};
@@ -459,6 +460,9 @@ function run(actions, command, reply) {
 			return;
 		case "closeBus":
 			need(actions.closeBus, command.type).call(actions);
+			return;
+		case "closeShops":
+			need(actions.closeShops, command.type).call(actions);
 			return;
 		case "busRefresh":
 			need(actions.busRefresh, command.type).call(actions);
@@ -816,6 +820,9 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 			busOpen = false;
 			lastSent.delete("busUpdate");
 			send({ type: "busClosed" });
+		},
+		shopsShown(shown) {
+			if (actions) send({ type: shown ? "shopsOpened" : "shopsClosed" });
 		}
 	};
 }

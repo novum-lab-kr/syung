@@ -2591,8 +2591,10 @@ map.on("load", () => {
 		map,
 		open: (view, closed) => {
 			openSheetView((body) => {
+				sheet.classList.add("shops");
 				drawBuildingShops(body, view);
 				return () => {
+					sheet.classList.remove("shops");
 					clearBuildingShops(body);
 					closed();
 				};
@@ -2600,7 +2602,8 @@ map.on("load", () => {
 		},
 		sheet,
 		sheetPad,
-		dark: () => effectiveTheme() === "dark"
+		dark: () => effectiveTheme() === "dark",
+		onShown: (shown) => appBridge?.shopsShown(shown)
 	});
 	map.on("click", (e) => {
 		showCrowdTip(null);
@@ -2615,7 +2618,7 @@ map.on("load", () => {
 		if (pl) openTrain(pl);
 		else if (openEvent(e.point)) {} else if (busLayer?.selectAt(e.point, { stops: !rideAlong.active })) {
 			if (busLayer.selection?.kind === "bus") followBusStart(busLayer.selection.id);
-		} else if (!appBridge && !rideAlong.active && !sheetBusy() && buildingShops.tap(e.point, e.lngLat)) {} else {
+		} else if (!centerPin && !rideAlong.active && !sheetBusy() && buildingShops.tap(e.point, e.lngLat)) {} else {
 			const view = crowdLayer?.tapAt(e.point);
 			if (!sheetBusy()) closeSheet();
 			if (view) showCrowdTip({
@@ -2927,7 +2930,7 @@ function appActions() {
 			appPad = bottom;
 			appSheetLift = bottom;
 			liftAppNotice();
-			if (!rider.ride && !sheetUI.following && !sheetUI.followBus && !rideAlong.repad()) map.easeTo({
+			if (!rider.ride && !sheetUI.following && !sheetUI.followBus && !sheet.classList.contains("open") && !rideAlong.repad()) map.easeTo({
 				padding: {
 					top: 0,
 					bottom,
@@ -2993,6 +2996,9 @@ function appActions() {
 			else theme.closeSky();
 		},
 		closeBus: () => needBus().clearSelection(),
+		closeShops: () => {
+			if (sheet.classList.contains("open")) closeSheet();
+		},
 		followBus: (id) => {
 			followBusStart(id);
 			appFollow();

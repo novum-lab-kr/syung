@@ -17,8 +17,13 @@ var CAFE_KINDS = [
 	"I21001",
 	"I21008"
 ];
+var PHARMACY_KIND = "G21501";
+var HOSPITAL_KINDS = ["Q101", "Q102"];
 function shopIcon(props) {
 	if (CAFE_KINDS.includes(String(props.kind))) return "cafe";
+	if (props.kind === PHARMACY_KIND) return "pharmacy";
+	if (HOSPITAL_KINDS.includes(String(props.kind).slice(0, 4))) return "hospital";
+	if (props.cat === "I1") return "lodging";
 	if (props.cat === "I2") return "food";
 	if (props.cat === "G2") return "shop";
 	return "other";
@@ -28,14 +33,33 @@ var ICON_EXPR = [
 	["get", "kind"],
 	CAFE_KINDS,
 	"cafe",
+	PHARMACY_KIND,
+	"pharmacy",
 	[
 		"match",
-		["get", "cat"],
-		"I2",
-		"food",
-		"G2",
-		"shop",
-		"other"
+		[
+			"slice",
+			[
+				"coalesce",
+				["get", "kind"],
+				""
+			],
+			0,
+			4
+		],
+		HOSPITAL_KINDS,
+		"hospital",
+		[
+			"match",
+			["get", "cat"],
+			"I1",
+			"lodging",
+			"I2",
+			"food",
+			"G2",
+			"shop",
+			"other"
+		]
 	]
 ];
 var CAT_FIRST = ["I2", "G2"];

@@ -704,6 +704,7 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "가게 {n}곳": "{n} shops",
   "가게 {n}곳 · 지상 {floors}층": "{n} shops · {floors} floors",
   "지하상가 · 가게 {n}곳": "Underground mall · {n} shops",
+  "층 정보 없음": "No floor info",
   "지상 {floors}층": "{floors} floors",
   "주택": "House",
   "상가 건물": "Shopping building",

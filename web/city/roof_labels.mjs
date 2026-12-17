@@ -363,7 +363,7 @@ var RoofLabels = class {
 					y,
 					text,
 					rank: Number(props.rank) || 0,
-					icon: kind === "shop" ? this.deps.poiKind(props) : null,
+					icon: kind === "shop" || kind === "poi" && props.class === "hospital" ? this.deps.poiKind(props) : null,
 					school: kind !== "bld" && SCHOOL.has(String(props.class))
 				});
 			}

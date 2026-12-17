@@ -66,7 +66,8 @@ function sortShops(shops, buildingFloors = 0) {
 					name: shop.name,
 					branch: shop.branch,
 					icon: shop.icon,
-					floors: []
+					floors: [],
+					level: null
 				},
 				levels: /* @__PURE__ */ new Map()
 			};
@@ -75,10 +76,38 @@ function sortShops(shops, buildingFloors = 0) {
 		const floor = readFloor(shop.floor);
 		if (floor.kind === "under" || floor.kind === "ground" || floor.kind === "upper" && buildingFloors > 0 && floor.level <= buildingFloors) entry.levels.set(floor.label, floor.level);
 	}
-	return [...found.values()].map(({ shop, levels }) => ({
-		...shop,
-		floors: [...levels].sort((one, two) => one[1] - two[1]).map(([label]) => label)
-	})).sort((one, two) => one.name.localeCompare(two.name, "ko") || one.branch.localeCompare(two.branch, "ko"));
+	return [...found.values()].map(({ shop, levels }) => {
+		const sorted = [...levels].sort((one, two) => one[1] - two[1]);
+		return {
+			...shop,
+			floors: sorted.map(([label]) => label),
+			level: sorted[0]?.[1] ?? null
+		};
+	}).sort((one, two) => one.name.localeCompare(two.name, "ko") || one.branch.localeCompare(two.branch, "ko"));
+}
+function groupByFloor(shops) {
+	const groups = /* @__PURE__ */ new Map(), unknown = [];
+	for (const shop of shops) {
+		const label = shop.floors[0];
+		if (label === void 0 || shop.level === null) {
+			unknown.push(shop);
+			continue;
+		}
+		const group = groups.get(label);
+		if (group) group.shops.push(shop);
+		else groups.set(label, {
+			level: shop.level,
+			shops: [shop]
+		});
+	}
+	const known = [...groups].sort(([one, first], [two, second]) => first.level - second.level || (one < two ? -1 : 1)).map(([label, group]) => ({
+		label,
+		shops: group.shops
+	}));
+	return unknown.length ? [...known, {
+		label: known.length ? tr("층 정보 없음") : "",
+		shops: unknown
+	}] : known;
 }
 function headLines(name, use, floors, shops) {
 	const unique = uniqueShops(shops), count = tr("가게 {n}곳", { n: unique.length });
@@ -320,4 +349,4 @@ function selfTouches(points) {
 	}
 	return false;
 }
-export { GROUND_FLOORS, OSM_FIRST_CLASSES, OSM_REDUCED_CLASSES, OSM_SERVICE_SUBCLASSES, buildingWord, grownRing, headLines, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, shopCellM, sortShops };
+export { GROUND_FLOORS, OSM_FIRST_CLASSES, OSM_REDUCED_CLASSES, OSM_SERVICE_SUBCLASSES, buildingWord, groupByFloor, grownRing, headLines, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, shopCellM, sortShops };
