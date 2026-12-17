@@ -248,6 +248,25 @@ function createTrainPlanner({ stations, stationByLine, key, normStatus, route, m
 			lastLegSeconds: edgeTimes[`${t.line}:${Math.min(s.id, dest.id)}:${Math.max(s.id, dest.id)}`] ?? null
 		};
 	}
+	const dayTiming = (line) => ({
+		...liveTiming.default,
+		...liveTiming.lines[line]
+	});
+	function alightNews({ t }) {
+		const s = stationByLine.get(`${t.line}:${key(t.station)}`);
+		return s ? {
+			station: s.id,
+			status: normStatus(t.status),
+			atMs: kstMs(t.receivedAt),
+			express: !!t.express,
+			standS: Math.max(15, dayTiming(t.line).zone - 10),
+			departsAtMs: t.departsAt ? kstMs(t.departsAt) : null
+		} : null;
+	}
+	function hopSeconds(line, a, b) {
+		const run = edgeTimes[`${line}:${Math.min(a, b)}:${Math.max(a, b)}`];
+		return run ? Math.round(dayTiming(line).pace * (run + 30)) : null;
+	}
 	return {
 		planTrain,
 		replacePlans,
@@ -255,6 +274,8 @@ function createTrainPlanner({ stations, stationByLine, key, normStatus, route, m
 		clock,
 		destinationLeg,
 		timingFor,
+		alightNews,
+		hopSeconds,
 		get plans() {
 			return plans;
 		},

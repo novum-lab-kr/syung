@@ -267,13 +267,14 @@ function rideSteps(legs) {
 	steps.push({ kind: "done" });
 	return steps;
 }
-function rideLegState(step, legs, train) {
+function rideLegState(step, legs, train, alightAt = null) {
 	if (!step || step.kind === "done") return null;
 	const subway = step.kind !== "walk" && legs[step.leg]?.type === "ride";
 	return {
 		leg: step.leg,
 		step: step.kind,
-		trainNo: subway ? train : null
+		trainNo: subway ? train : null,
+		alightAt: subway && step.kind === "ride" ? alightAt : null
 	};
 }
 function ridePickable(view, id) {
@@ -450,7 +451,7 @@ function toward(word) {
 	const final = code % 28;
 	return final === 0 || final === 8 ? "로" : "으로";
 }
-function rideTalk(legs, index, stopsLeft) {
+function rideTalk(legs, index, stopsLeft, arrives = null) {
 	const leg = legs[index];
 	const sub = stopsLeft <= 1 ? [{
 		text: leg.type === "bus" ? tr("다음 정류장에서 내려요!") : tr("다음 역에서 내려요!"),
@@ -461,7 +462,7 @@ function rideTalk(legs, index, stopsLeft) {
 			mark: "bold"
 		},
 		time: {
-			text: leg.arrives,
+			text: arrives ?? leg.arrives,
 			mark: "bold"
 		}
 	});
@@ -694,14 +695,14 @@ function edgeOf(spot, last) {
 	if (spot === 0) return "first";
 	return spot === last ? "last" : null;
 }
-function rideSub(legs, index, stopsLeft, where = null) {
+function rideSub(legs, index, stopsLeft, where = null, arrives = null) {
 	const leg = legs[index], parts = where ? [tr("지금 {place}", { place: where.now })] : [];
 	if (stopsLeft <= 1) return [...parts, leg.type === "bus" ? tr("다음 정류장에서 내려요") : tr("다음 역에서 내려요")].join(" · ");
 	if (where?.next) parts.push(tr("다음 {place}", { place: where.next }));
 	return [
 		...parts,
 		tr("{n}정거장", { n: stopsLeft }),
-		leg.arrives
+		arrives ?? leg.arrives
 	].join(" · ");
 }
 function doneParts(toName, now, startedMs) {
@@ -950,6 +951,34 @@ function clockMs(time, nowMs) {
 	if (gap > 432e5) return at - 864e5;
 	return gap < -432e5 ? at + 864e5 : at;
 }
+function alightMs(news, stations, hopS, nowMs) {
+	const wait = {
+		"진입": 25 + news.standS,
+		"도착": news.standS,
+		"출발": 0,
+		"전역출발": 0
+	}[news.status], at = stations.indexOf(news.station);
+	if (news.express || !Number.isFinite(news.atMs) || wait === void 0 || at < 0) return null;
+	const event = Math.min(news.atMs, nowMs), first = at - (news.status === "전역출발" ? 1 : 0);
+	if (first < 0) return null;
+	if (first === stations.length - 1) return news.status === "진입" ? Math.max(nowMs, event + 25e3) : event;
+	let leaveMs = event + wait * 1e3, restS = 0;
+	if (news.status === "도착" && news.departsAtMs !== null) leaveMs = Math.max(leaveMs, news.departsAtMs);
+	for (let index = first; index < stations.length - 1; index++) {
+		const hop = hopS(stations[index], stations[index + 1]);
+		if (hop === null) return null;
+		if (index === first) leaveMs += hop * 1e3;
+		else restS += hop;
+	}
+	return Math.max(nowMs, leaveMs) + restS * 1e3;
+}
+var ALIGHT_SAME_MS = 6e4;
+var nextAlightMs = (keptMs, freshMs) => Math.abs(freshMs - keptMs) < 6e4 ? keptMs : freshMs;
+var ALIGHT_STALE_MS = 18e4;
+function clockText(atMs) {
+	const at = new Date(atMs), pad = (value) => String(value).padStart(2, "0");
+	return `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
 function alightPlanMs(leg, boardMs) {
 	const spanMs = (hm(leg.arrives) - hm(leg.departs) + 1440) % 1440 * 6e4, stops = Math.max(1, leg.stops);
 	return boardMs + spanMs * (stops - 1) / stops;
@@ -1016,4 +1045,4 @@ function alertsChanged(next, sent) {
 		return !was || was.text !== `${alert.title}\n${alert.body}` || Math.abs(was.at - alert.at) >= 1e4;
 	});
 }
-export { ALERT_MOVE_MS, BOARD_FALLBACK_MS, BOARD_GIVE_UP_MS, HURRY_SHARE, LOST_FIX_MS, NEAR_HOLD_MS, REROUTE_GAP_MS, RIDE_END_ICON, RIDE_END_LABEL, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, WALK_AGAIN_MAX_S, alertsChanged, alightAlertText, alightPlanMs, arrivalFits, arriveOutcome, arrivedEarly, boardAlertText, boardNow, boardWalkS, boardedPick, boardingAway, catchFromS, catchable, characterOf, clockMs, doneParts, doneSub, dueAlerts, farFromBoarding, freshWalk, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pathLength, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndAsk, rideEndSpot, rideFixView, rideLegState, rideList, rideNextText, rideOffText, rideOver, ridePassedPx, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideSwapAsk, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, spliceWalk, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, talkKind, talkLine, transferList, transferS, waitNote, waitStillHere, waitText, waitTitle, walkAccessS, walkEnd, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkQuery, walkShare, walkStepJudge, walkSub, walkTitle, walkedToBoarding };
+export { ALERT_MOVE_MS, ALIGHT_SAME_MS, ALIGHT_STALE_MS, BOARD_FALLBACK_MS, BOARD_GIVE_UP_MS, HURRY_SHARE, LOST_FIX_MS, NEAR_HOLD_MS, REROUTE_GAP_MS, RIDE_END_ICON, RIDE_END_LABEL, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, WALK_AGAIN_MAX_S, alertsChanged, alightAlertText, alightMs, alightPlanMs, arrivalFits, arriveOutcome, arrivedEarly, boardAlertText, boardNow, boardWalkS, boardedPick, boardingAway, catchFromS, catchable, characterOf, clockMs, clockText, doneParts, doneSub, dueAlerts, farFromBoarding, freshWalk, gotOff, leftBehind, leftStation, legOverByTime, lostUnderground, mapArrived, measuredPace, metres, nearBoarding, nearestM, nextAlightMs, offFixes, offTrainFixes, onPath, onPathFrom, pathLength, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndAsk, rideEndSpot, rideFixView, rideLegState, rideList, rideNextText, rideOffText, rideOver, ridePassedPx, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideSwapAsk, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, spliceWalk, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, talkKind, talkLine, transferList, transferS, waitNote, waitStillHere, waitText, waitTitle, walkAccessS, walkEnd, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkQuery, walkShare, walkStepJudge, walkSub, walkTitle, walkedToBoarding };

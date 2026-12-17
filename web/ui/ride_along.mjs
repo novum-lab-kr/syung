@@ -1,6 +1,6 @@
 import { lineName, stationName, tr, withLang } from "../i18n/index.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
-import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, boardingAway, catchFromS, catchable, characterOf, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, mapArrived, measuredPace, metres, nearBoarding, nearestM, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitNote, waitStillHere, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkStepJudge, walkSub, walkTitle } from "../lib/ride-along.mjs";
+import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, alightMs, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, boardingAway, catchFromS, catchable, characterOf, clockMs, clockText, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, mapArrived, measuredPace, metres, nearBoarding, nearestM, nextAlightMs, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitNote, waitStillHere, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkStepJudge, walkSub, walkTitle } from "../lib/ride-along.mjs";
 import { markLocationPress } from "../user/location_consent.mjs";
 // web/ui/ride_along.mts
 var BUS_ARRIVALS_MS = 3e4;
@@ -16,7 +16,7 @@ var FOLLOW_ZOOM = 16;
 var RIDE_ZOOM = 15;
 var FOLLOW_EASE = .25;
 var EDGE_SHARE = .2;
-function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => void 0, cardPad = () => null, remember = () => {}, legState = () => {}, locationRefused = () => {} }) {
+function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map, geolocate, planner, trainPose, trainLngLat, arrivalRank, byId, animFrame, drawRideCard, look, walked, ended, detour, reroute, otherFollow, exitsOf, busStopAt, bus, devLog = () => null, alerts = null, trainLeaves, gpsLowPower = () => {}, quietLabels = () => {}, infoScreen = () => {}, busStops = () => null, lineColor = () => void 0, cardPad = () => null, remember = () => {}, legState = () => {}, locationRefused = () => {} }) {
 	const host = document.createElement("div");
 	host.className = "rg-host";
 	document.body.append(host);
@@ -44,7 +44,8 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		offFixes: 0,
 		fewest: Infinity,
 		ringSeen: null,
-		ringDone: false
+		ringDone: false,
+		arriveMs: null
 	};
 	let walkAt = {
 		key: "",
@@ -66,10 +67,26 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			offFixes: 0,
 			fewest: Infinity,
 			ringSeen: null,
-			ringDone: false
+			ringDone: false,
+			arriveMs: null
 		};
 		return alight;
 	};
+	function alightClock() {
+		const current = step(), leg = current?.kind === "ride" ? legAt(current.leg) : null;
+		if (!ride || leg?.type !== "ride") return {
+			ms: null,
+			live: false
+		};
+		const state = alightOf(), nowMs = Date.now(), live = !document.hidden && nowMs - feedFreshAt() <= 18e4;
+		const plan = live ? planOf(ride.train) : null, news = plan && planner.alightNews?.(plan);
+		const fresh = news ? alightMs(news, leg.stations, (from, to) => planner.hopSeconds?.(leg.line, from, to) ?? null, nowMs) : null;
+		if (fresh !== null) state.arriveMs = nextAlightMs(state.arriveMs ?? clockMs(leg.arrives, nowMs), fresh);
+		return {
+			ms: state.arriveMs,
+			live
+		};
+	}
 	const endSpot = () => ride ? rideEndSpot(ride.legs, (id) => {
 		const station = byId.get(id);
 		return station ? [station.lon, station.lat] : null;
@@ -780,8 +797,10 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 					ride.train = next;
 					plan = planOf(next);
 					track = plan ? trackOf(plan) : null;
+					const keptMs = state.arriveMs;
 					state = alightOf();
 					state.ringDone = true;
+					state.arriveMs = keptMs;
 				}
 			}
 			const late = new Date(nowMs - BOARD_GIVE_UP_MS);
@@ -897,7 +916,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 				}
 			};
 		}
-		const { left, where } = rideProgress(transit);
+		const { left, where } = rideProgress(transit), alightAtMs = alightClock().ms, arrives = alightAtMs === null ? null : clockText(alightAtMs);
 		const trains = transit.type === "ride" ? {
 			mine: ride.train,
 			bus: false,
@@ -920,7 +939,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		const card = {
 			...base,
 			title: asked?.title ?? rideTitle(transit),
-			sub: rideSub(ride.legs, current.leg, left, where),
+			sub: rideSub(ride.legs, current.leg, left, where, arrives),
 			...asked ? { fix: asked.fix } : {}
 		};
 		if (!list) return card;
@@ -928,7 +947,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		return {
 			...card,
 			info: {
-				talk: rideTalk(ride.legs, current.leg, left),
+				talk: rideTalk(ride.legs, current.leg, left, arrives),
 				list,
 				...skyAt ? { sky: {
 					name: transit.to,
@@ -1224,7 +1243,8 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		const kind = step()?.kind;
 		if (next && log?.recording && log.developer && (kind === "wait" || kind === "ride")) next.dev = { answered: log.answered };
 		keep();
-		legState(rideLegState(step(), ride?.legs ?? [], ride?.train ?? null));
+		const clock = alightClock();
+		legState(rideLegState(step(), ride?.legs ?? [], ride?.train ?? null, clock.live && clock.ms !== null ? Math.floor(clock.ms / 1e3) : null));
 		const key = JSON.stringify(next);
 		if (key === painted) return;
 		painted = key;

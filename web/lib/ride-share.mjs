@@ -424,8 +424,11 @@ function shareCard(reply, input, failed = false) {
 		};
 	}
 	const subject = reply.name ? tr("{name}님은", { name: reply.name }) : tr("친구는"), at = shareClock(reply.arrivesAt), line = reply.line ?? "";
+	const riding = reply.status === "ride" ? reply.legs?.find((leg) => leg.status === "now") : void 0;
+	let timed = reply.to;
+	if (riding) timed = riding.vehicle === "bus" ? riding.to : placeName(riding.to, riding.vehicle);
 	const arrive = at ? tr("{place} {time}쯤 도착 예정", {
-		place: reply.to,
+		place: timed,
 		time: at
 	}) : tr("{place}까지 가는 중", { place: reply.to });
 	const planned = reply.status === "ride" && reply.vehicle === "subway" && !reply.live ? tr("실시간이 아니라 예정 시각으로 보여요") : null;
@@ -504,7 +507,7 @@ function shareCard(reply, input, failed = false) {
 	}] : [...left !== null ? trPieces("아직 {left} 남았어요. ", {}, { left: {
 		text: tr("{n}정거장", { n: left }),
 		mark: "bold"
-	} }) : [], ...at ? trPieces("{place} {time}쯤 도착 예정이에요", { place: reply.to }, { time: {
+	} }) : [], ...at ? trPieces("{place} {time}쯤 도착 예정이에요", { place: timed }, { time: {
 		text: at,
 		mark: "bold"
 	} }) : [tr("{place}까지 가는 중이에요", { place: reply.to })]];

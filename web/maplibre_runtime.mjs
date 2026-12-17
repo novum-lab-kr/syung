@@ -2064,6 +2064,7 @@ var rideShare = appBridge ? null : createRideShareSend({
 addEventListener("syung:login", () => rideShare?.back());
 var rideAlong = createRideAlong({
 	trainRenamed: (id) => feed.renamed(id),
+	feedFreshAt: () => feed.freshAt,
 	map,
 	geolocate,
 	planner,

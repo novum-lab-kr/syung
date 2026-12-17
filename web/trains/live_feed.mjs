@@ -113,7 +113,7 @@ function createRingRenames() {
 	};
 }
 function createLiveFeed({ map, stations, liveState, getSelected, getSheetTrain, hasPlans, age, destinationLeg, updateLiveNotice, onTrains, onClear, journeyLines = () => null, onState }) {
-	let trains = [], request = 0, on = false, failures = 0, key = "", at = 0, fetchedAt = null;
+	let trains = [], request = 0, on = false, failures = 0, key = "", at = 0, fetchedAt = null, freshAt = 0;
 	const rings = createRingRenames();
 	const arrivals = createArrivalMemory(age);
 	function liveLines() {
@@ -168,6 +168,7 @@ function createLiveFeed({ map, stations, liveState, getSelected, getSheetTrain, 
 			});
 			trains = rings.apply(trains);
 			const stale = all.length - trains.length;
+			if (d.mode === "all" || !d.warnings?.length) freshAt = Date.parse(d.fetchedAt) || 0;
 			fetchedAt = d.fetchedAt;
 			failures = 0;
 			updateLiveNotice(d.quotaExhausted ? tr("오늘 실시간 조회 한도를 다 썼어요. 내일 첫차 무렵부터 다시 보여요.") : d.warnings && d.warnings.length ? tr("실시간 정보 일부가 지연되고 있어요. 이전 자료로 표시 중이에요.") : null);
@@ -223,6 +224,9 @@ function createLiveFeed({ map, stations, liveState, getSelected, getSheetTrain, 
 		},
 		get fetchedAt() {
 			return fetchedAt;
+		},
+		get freshAt() {
+			return freshAt;
 		}
 	};
 }

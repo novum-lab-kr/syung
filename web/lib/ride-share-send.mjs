@@ -11,6 +11,7 @@ function shareBody(ride, state, hold = true, arrived = false) {
 		leg: state.leg,
 		step: state.step,
 		trainNo: state.trainNo,
+		alightAt: hold && !arrived ? state.alightAt ?? null : null,
 		hold,
 		...arrived ? { arrived: true } : {}
 	};
@@ -44,7 +45,7 @@ function withBusStops(legs, stopsOf) {
 	return changed ? next : legs;
 }
 var SHARE_HOLD_EVERY_MS = 6e4;
-var shareSpotKey = (state) => `${state.leg}|${state.step}|${state.trainNo ?? ""}`;
+var shareSpotKey = (state) => `${state.leg}|${state.step}|${state.trainNo ?? ""}|${state.alightAt == null ? "" : Math.floor(state.alightAt / 60)}`;
 var SHARE_SAVE_KEY = "subway-ride-share";
 var SHARE_LOGIN_KEY = "subway-ride-share-login";
 function readShareSaved(raw, nowS) {
