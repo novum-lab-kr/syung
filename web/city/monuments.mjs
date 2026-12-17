@@ -143,6 +143,7 @@ void main(){
   }
   o = vec4(clamp(col, 0., 1.), 1.);
 }`;
+var RING_PAD_M = .01;
 var Monuments = class {
 	trees = new PalaceTrees();
 	torches = new PalaceTorches();
@@ -278,7 +279,19 @@ var Monuments = class {
 			beRing(),
 			bcRing(),
 			...tombRings()
-		].map((ring) => ring.map(([lng, lat]) => toM(lng, lat)))).some((ring) => {
+		].map((lngLats) => {
+			const ring = lngLats.map(([lng, lat]) => toM(lng, lat)), xs = ring.map(([px]) => px), ys = ring.map(([, py]) => py);
+			return {
+				ring,
+				box: [
+					Math.min(...xs) - RING_PAD_M,
+					Math.max(...xs) + RING_PAD_M,
+					Math.min(...ys) - RING_PAD_M,
+					Math.max(...ys) + RING_PAD_M
+				]
+			};
+		})).some(({ ring, box }) => {
+			if (x < box[0] || x > box[1] || y < box[2] || y > box[3]) return false;
 			let inside = false;
 			for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
 				const [xi, yi] = ring[i], [xj, yj] = ring[j];

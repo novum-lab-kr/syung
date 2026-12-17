@@ -226,11 +226,12 @@ var stopPos = (line, s) => {
 };
 var stopMerc = /* @__PURE__ */ new Map();
 var mercStop = (line, s) => {
-	const k = `${line}:${s.id}`;
-	let m = stopMerc.get(k);
+	let known = stopMerc.get(line);
+	if (!known) stopMerc.set(line, known = /* @__PURE__ */ new Map());
+	let m = known.get(s.id);
 	if (!m) {
 		m = maplibregl.MercatorCoordinate.fromLngLat(stopPos(line, s));
-		stopMerc.set(k, m);
+		known.set(s.id, m);
 	}
 	return m;
 };
@@ -332,6 +333,20 @@ function geom(line, a, b) {
 }
 var cityCoords = (line, lo, hi) => cityViaduct.snapped(line, lo, hi) || edgeCoords(line, lo, hi);
 function cityGeom(line, a, b) {
+	const pair = Math.min(a, b) * STATION_IDS + Math.max(a, b);
+	let known = cityGeoms.get(line);
+	if (!known) cityGeoms.set(line, known = /* @__PURE__ */ new Map());
+	let g = known.get(pair);
+	if (g) return g;
+	if (known.size >= CITY_GEOMS_MAX) known.clear();
+	g = snappedGeom(line, a, b);
+	known.set(pair, g);
+	return g;
+}
+var STATION_IDS = 1e6;
+var CITY_GEOMS_MAX = 1e3;
+var cityGeoms = /* @__PURE__ */ new Map();
+function snappedGeom(line, a, b) {
 	const lo = Math.min(a, b), hi = Math.max(a, b), sn = cityViaduct.snapped(line, lo, hi);
 	if (!sn) return realGeom(line, a, b);
 	const id = `s:${line}:${lo}:${hi}`;
@@ -609,6 +624,7 @@ var shapesReady = fetch(serverUrl("./track_shapes.json"), { cache: "no-cache" })
 	stationRects.clear();
 	rectsV++;
 	edgeGeom.clear();
+	cityGeoms.clear();
 	coasterMotion.clear();
 	coasterGeo.reset();
 	stopMerc.clear();
@@ -1119,7 +1135,7 @@ function xrayPlatforms(X, inV, m, unit) {
 	const out = [];
 	for (const [k, r] of stationRects) {
 		const c = r.coords, i = k.lastIndexOf(":"), line = k.slice(0, i), id = +k.slice(i + 1);
-		const P = maplibregl.MercatorCoordinate.fromLngLat(c[0]), Q = maplibregl.MercatorCoordinate.fromLngLat(c[c.length - 1]), cx = (P.x + Q.x) / 2, cy = (P.y + Q.y) / 2;
+		const [P, Q] = r.ends ??= [maplibregl.MercatorCoordinate.fromLngLat(c[0]), maplibregl.MercatorCoordinate.fromLngLat(c[c.length - 1])], cx = (P.x + Q.x) / 2, cy = (P.y + Q.y) / 2;
 		if (!inV(cx, cy)) continue;
 		const h = cityViaduct.stationH(line, id) * m, box = {
 			z0: h - X.platformBelowM * m,

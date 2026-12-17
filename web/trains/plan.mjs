@@ -10,7 +10,17 @@ function stopTiming(tm) {
 	};
 }
 function createTrainPlanner({ stations, stationByLine, key, normStatus, route, merc, realGeom, geom, trainPose, mercStop, catchup, catchupAt, predictStops, isRide, getTrains }) {
+	const KST_MAX = 2e3, kstSeen = /* @__PURE__ */ new Map();
 	function kstMs(v) {
+		if (typeof v !== "string") return parseKst(v);
+		let ms = kstSeen.get(v);
+		if (ms !== void 0) return ms;
+		if (kstSeen.size >= KST_MAX) kstSeen.clear();
+		ms = parseKst(v);
+		kstSeen.set(v, ms);
+		return ms;
+	}
+	function parseKst(v) {
 		const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);
 		return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 9, +m[5], +m[6]) : NaN;
 	}

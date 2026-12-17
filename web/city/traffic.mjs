@@ -501,7 +501,7 @@ var TrafficSim = class {
 			want += V.len / 100 * d;
 		}
 		const target = Math.min(cap, Math.round(want * fade));
-		for (const e of G.edges) e.q.length = 0;
+		const busy = [];
 		const nowPos = (c) => {
 			const p = G.poseAt(c.e, c.s, 0, 1);
 			c.x = p.x;
@@ -527,9 +527,10 @@ var TrafficSim = class {
 				}
 				c.tv = tv;
 			}
+			if (!e.q.length) busy.push(e);
 			e.q.push(c);
 		}
-		for (const e of G.edges) {
+		for (const e of busy) {
 			const q = e.q;
 			if (q.length < 2) continue;
 			q.sort((a, b) => a.dir - b.dir || a.lane - b.lane || (a.dir > 0 ? a.s : e.len - a.s) - (b.dir > 0 ? b.s : e.len - b.s));
@@ -637,6 +638,7 @@ var TrafficSim = class {
 				}
 			}
 		}
+		for (const e of busy) e.q.length = 0;
 		const P = this.poses;
 		let n = 0;
 		const V = this.pack.props.vehicles;
