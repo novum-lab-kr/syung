@@ -30,6 +30,8 @@ export type MapMessage =
   | { type: 'busTap'; view: BusSheetView; selection: BusSelection }
   | { type: 'busUpdate'; view: BusSheetView; selection: BusSelection }
   | { type: 'busClosed' }
+  // 건물 가게 목록(2026-12-17 더하기만 · version 2 그대로 · 칸 없음): 이 시트만 웹 지도가 그린다 — 열렸다(다른 건물로 바뀔 때도 또 온다) · 닫혔다
+  | { type: 'shopsOpened' | 'shopsClosed' }
   | { type: 'eventTap'; event: EventInfo }
   // 타고 가기 카드(웹 엔진이 만든 글 · 바뀔 때만 · null = 끝) · 내릴 곳 날씨(at 은 [경도, 위도] · 못 받으면 talk null)
   | { type: 'rideCard'; view: RideCardView | null }
@@ -100,6 +102,8 @@ export type AppCommand =
   | { type: 'centerPin'; on: boolean }
   // 길찾기 고른 곳 새싹이(2026-12-04 더하기만 · version 2 그대로): 좌표가 있으면 그 자리에 · 없으면 지움(웹 길찾기 setPlaceMarker 와 같은 그림 — 지도 방향을 따라 돈다)
   | { type: 'placeMarker'; lat?: number; lng?: number }
+  // 건물 가게 목록 닫기(2026-12-17 더하기만 · version 2 그대로 · 칸 없음): 앱이 다른 시트를 열거나 안드로이드 뒤로 — 안 열려 있으면 웹이 조용히 무시한다
+  | { type: 'closeShops' }
   // 타고 가기: 지금 showRoute 한 경로로 출발(to = 목적지 이름 · from = 출발 이름, 2026-12-03 더하기만 · 선택 칸 — 개발자 타고 가기 기록의 start 에 싣는다) · 카드 단추
   | { type: 'rideBegin'; to: string; from?: string }
   | ({ type: 'rideAct' } & RideAct)
@@ -233,6 +237,8 @@ export function parseMapMessage(text: string): MapMessage | null {
       return busOf(data.type, data);
     case 'busClosed':
       return { type: 'busClosed' };
+    case 'shopsOpened': case 'shopsClosed':
+      return { type: data.type };
     case 'eventTap': {
       const event = eventOf(data.event);
       return event ? { type: 'eventTap', event } : null;

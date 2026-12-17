@@ -26,6 +26,8 @@ import { sheetColors } from './webColors';
 
 export type EndKind = 'from' | 'to';
 // kind: 검색 결과의 종류(카카오 키워드 장소 place · 주소 address — 역 · 행사 · 내 위치 · 지도에서 고른 곳은 없음). 위치 공유 출발 이름은 place 로 고른 출발만
+// 한쪽만 정해진 검색의 시작값 — 역 시트 · 길게 누름에서 열 때, 건물 가게 목록이 잠깐 가렸다 되돌릴 때
+export interface JourneyStart { end: EndKind; place: JourneyEnd & { name: string }; station?: StationInfo }
 export interface JourneyEnd { lat: number; lng: number; name?: string; kind?: PlaceKind }
 export type When = { kind: 'now' } | { kind: 'at'; date: Date };
 interface SearchState { which: EndKind; query: string; fixed: { end: EndKind; name: string } | null }
@@ -64,6 +66,7 @@ interface Props {
   backKeyRef: { current: (() => void) | null };
   // 지도 길게 누름을 시트가 먼저 받는다(한쪽이 정해진 검색이면 true — 부모는 시트를 바꾸지 않는다 · journeyPress). 닫히면 null
   pressRef: { current: ((at: { lat: number; lng: number }) => boolean) | null };
+  halfRef: { current: JourneyStart | null };   // 경로를 찾기 전 한쪽만 정해진 검색(아니면 null) — 부모가 시트를 잠깐 치웠다 그대로 다시 열 때 쓴다
 }
 const TICKET_NO_START = t('journey.noStart');   // 웹 journey-ui 와 같은 글(펼친 카드는 길어 단추 바로 위에)
 
@@ -140,7 +143,7 @@ function EndDot({ theme, which, focused, small }: { theme: Theme; which: EndKind
   return <View style={[styles.dot, small ? styles.dotSmall : null, focused ? styles.dotFocused : null, { backgroundColor: from ? theme.color.syung : theme.color.syungInk, boxShadow: `0 0 0 2px ${from ? ring : theme.color.syung}` }]} />;
 }
 
-export function JourneySheet({ colors, center, myLocation, initial, memory, onMemory, events, needEvents, onStation, onPlace, onMarker, onCenterPin, askCenter, showRoute, clearRoute, onClose, onRide, onTicket, backKeyRef, pressRef }: Props) {
+export function JourneySheet({ colors, center, myLocation, initial, memory, onMemory, events, needEvents, onStation, onPlace, onMarker, onCenterPin, askCenter, showRoute, clearRoute, onClose, onRide, onTicket, backKeyRef, pressRef, halfRef }: Props) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const here = myLocation !== null;
@@ -579,6 +582,12 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   useEffect(() => () => { backKeyRef.current = null; }, [backKeyRef]);
   useEffect(() => { pressRef.current = pressPoint; });
   useEffect(() => () => { pressRef.current = null; }, [pressRef]);
+  useEffect(() => {
+    const { fixed } = search;
+    const place = fixed && pressedOther(fixed.end, last !== null || result.kind !== 'none') ? picked.current[fixed.end] : null;
+    halfRef.current = fixed && place ? { end: fixed.end, place: { ...place, name: fixed.name }, ...(origin ? { station: origin } : {}) } : null;
+  });
+  useEffect(() => () => { halfRef.current = null; }, [halfRef]);
   // 경로 결과 요약에서 출발 · 도착을 누름: 그 끝을 다시 찾는다(다른 끝은 그대로)
   function changeEnd(which: EndKind) {
     const other = which === 'from' ? 'to' : 'from';
