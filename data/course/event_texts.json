@@ -1,4 +1,70 @@
 {
-  "about": "행사 글(제목 · 장소 · 요금) 외국어를 사람이 고친 값. 자동 번역 · 공식 자료보다 늘 먼저 쓰고, 서버는 이 파일을 쓰지 않는다. texts: {한국어 원문 그대로: {en · ja · zh-Hans · zh-Hant: 고친 글}} — 고칠 언어만 적는다.",
-  "texts": {}
+  "about": "행사 글(제목 · 장소 · 요금) 외국어를 사람이 고친 값. 자동 번역 · 공식 자료보다 늘 먼저 쓰고, 서버는 이 파일을 쓰지 않는다. texts: {한국어 원문 그대로: {en · ja · zh-Hans · zh-Hant: 고친 글}} — 고칠 언어만 적는다. names: {기관 이름: {언어: 공식 이름}} — 새로 옮기는 글 속 이름에 서울시 표기 사전보다 먼저 쓴다(기관 공식 사이트에서 확인한 이름만, 네 글자 ~ 스무 글자).",
+  "names": {
+    "서울상상나라": {
+      "en": "Seoul Children's Museum"
+    },
+    "서울식물원": {
+      "en": "Seoul Botanic Park"
+    },
+    "서울시립 북서울미술관": {
+      "en": "Buk-Seoul Museum of Art"
+    },
+    "서울시립북서울미술관": {
+      "en": "Buk-Seoul Museum of Art"
+    },
+    "북서울미술관": {
+      "en": "Buk-Seoul Museum of Art"
+    },
+    "서울시어울림플라자": {
+      "en": "Seoul Eoullim Plaza"
+    },
+    "서울시 어울림플라자": {
+      "en": "Seoul Eoullim Plaza"
+    },
+    "어울림플라자": {
+      "en": "Seoul Eoullim Plaza"
+    }
+  },
+  "texts": {
+    "[서울상상나라] 그림책 작업실: 사소하고 특별한": {
+      "en": "[Seoul Children's Museum] Picture Book Studio: Small and Special"
+    },
+    "서울상상나라 B1 기획전시실": {
+      "en": "Seoul Children's Museum B1 Special Exhibition Room"
+    },
+    "[서울식물원] 정원지원실 기획전 「초록, 속」 12월 [베란다 캠핑]": {
+      "en": "[Seoul Botanic Park] Garden Support Office Special Exhibition 「Green, Within」 December [Veranda Camping]"
+    },
+    "서울식물원 식물문화센터 1층 정원지원실 (온실 출구 맞은편)": {
+      "en": "Seoul Botanic Park Botanic Center 1st Floor Garden Support Room (across from the greenhouse exit)"
+    },
+    "[서울식물원] 2026 서울식물원 겨울전시 [겨울과 식물사이 : 오늘, 난·겨울의 축복, 포인세티아]": {
+      "en": "[Seoul Botanic Park] 2026 Seoul Botanic Park Winter Exhibition [Between Winter and Plants : Today, Orchids·Winter's Blessing, Poinsettias]"
+    },
+    "서울식물원 전시온실(지중해관, 열대관)": {
+      "en": "Seoul Botanic Park Exhibition Greenhouse (Mediterranean Zone, Tropical Zone)"
+    },
+    "[서울식물원] 2026 서울식물원 기획전시 《다정한 균형: 서로를 비추는》 연계 어린이(가족) 대상 자율감상 프로그램 [마주 봄, 서로 봄: 식물원을 비추는 작품들]": {
+      "en": "[Seoul Botanic Park] Self-Guided Viewing Program for Children (Families) Linked to the 2026 Seoul Botanic Park Special Exhibition 《Tender Balance: Reflecting Each Other》 [Facing, Seeing Each Other: Artworks Reflecting the Botanic Garden]"
+    },
+    "서울식물원 식물문화센터 프로젝트홀2, 주제원, 온실, 마곡문화관": {
+      "en": "Seoul Botanic Park Botanic Center Project Hall 2, Thematic Garden, Greenhouse, Magok Exhibition Center"
+    },
+    "[서울식물원] 2026 서울식물원 기획전시 《다정한 균형: 서로를 비추는》 연계 상설 프로그램 [사이를 잇는]": {
+      "en": "[Seoul Botanic Park] Permanent Program Linked to the 2026 Seoul Botanic Park Special Exhibition 《Tender Balance: Reflecting Each Other》 [Connecting the In-Between]"
+    },
+    "[서울식물원] 2026 서울식물원 기획전시 《다정한 균형: 서로를 비추는》": {
+      "en": "[Seoul Botanic Park] 2026 Seoul Botanic Park Special Exhibition 《Tender Balance: Reflecting Each Other》"
+    },
+    "[서울시립 북서울미술관] Buk SeMA 어린이 방학 프로그램 [배낭 탐험가!]": {
+      "en": "[Buk-Seoul Museum of Art] Buk SeMA Children's Vacation Program [Backpack Explorer!]"
+    },
+    "서울시립 북서울미술관 B1 전시실 5, 6": {
+      "en": "Buk-Seoul Museum of Art B1 Exhibition Rooms 5, 6"
+    },
+    "[서울시어울림플라자] 문화예술관 10~12월 문화예술 프로그램": {
+      "en": "[Seoul Eoullim Plaza] Culture and Arts Hall October~December Culture and Arts Programs"
+    }
+  }
 }
