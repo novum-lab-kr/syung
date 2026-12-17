@@ -1,7 +1,8 @@
 // 장소 검색의 순수 셈(web/lib/place-search.mts): 역 찾기 · 오늘 행사 찾기 · 한 목록 합치기 · 가까운 5분
 import test from 'node:test';
+import fs from 'node:fs';
+import { setLang, setPublicWords } from '../web/i18n/index.mts';
 import assert from 'node:assert/strict';
-import { setLang } from '../web/i18n/index.mts';
 import { distanceText, endName, findEvents, findStations, inkOn, mergeHits, nearestFive, sameSpot, stationQuery, swappedEnds, ticketTime } from '../web/lib/place-search.mts';
 
 const STATIONS = [
@@ -136,3 +137,42 @@ test('행사 찾기: 화면 언어 번역으로도 · 한국어 원문으로도 
   try { for (const query of ['picture', '그림책']) assert.deepEqual(findEvents(events, query).map(hit => [hit.name, hit.event.venue]), [['Picture Book Studio', '서울상상나라']], query) } finally { setLang('ko') }
   assert.deepEqual(findEvents(events, 'picture'), []);
 });
+
+// 외국어 화면의 역 찾기(2026-12-18): 실제 역 자료 · 역 이름표로 센다
+const ALL_STATIONS = JSON.parse(/<script id="stationData" type="application\/json">([\s\S]*?)<\/script>/.exec(fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8'))[1]);
+const namesOf = code => JSON.parse(fs.readFileSync(new URL(`../web/i18n/names/${code}.json`, import.meta.url), 'utf8'));
+const within = (code, run) => { setLang(code, {}); setPublicWords(namesOf(code), null); try { run(); } finally { setLang('ko'); setPublicWords(null, null); } };
+const found = query => findStations(ALL_STATIONS, query, {}).map(hit => hit.name);
+const tight = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+test('외국어 화면: 이름표에 있는 역은 보이는 이름 그대로도 · 붙임표와 빈칸 없이 붙여 써도 모두 찾는다', () => {
+  for (const code of ['en', 'ja', 'zh-Hans', 'zh-Hant']) within(code, () => {
+    const table = namesOf(code).stations, named = ALL_STATIONS.filter(station => table[station.name]);
+    assert.ok(named.length > 600);
+    const missed = named.filter(station => [table[station.name], tight(table[station.name])].some(query => !found(query).includes(station.name)));
+    assert.deepEqual(missed.map(station => station.name), [], code);
+  });
+});
+
+test('외국어 화면: 명동역은 붙임표 · 빈칸 · 대소문자 · Station 을 가리지 않고 맨 앞 · 장소보다 먼저', () => {
+  within('en', () => {
+    for (const query of ['Myeongdong', 'myeong-dong', 'MYEONG DONG', 'Myeongdong Station', 'myeongdongstation', '명동', '명동역']) assert.equal(found(query)[0], '명동', query);
+    assert.equal(found('Seoul Station')[0], '서울');
+    assert.deepEqual(found('Jongno 3-ga'), ['종로3가']);
+    assert.deepEqual(found('hongdae'), ['홍대입구'], '우리 이름의 로마자로도');
+    const merged = mergeHits(findStations(ALL_STATIONS, 'Myeongdong', {}), [{ name: '남산케이블카', lat: 37.5563, lng: 126.984 }], { query: 'Myeongdong' });
+    assert.deepEqual(merged.map(hit => hit.name), ['명동', '남산케이블카']);
+  });
+  for (const [code, own] of [['ja', 'ミョンドン'], ['zh-Hans', '明洞'], ['zh-Hant', '明洞站']]) within(code, () => { for (const query of ['Myeongdong', own]) assert.equal(found(query)[0], '명동', `${code} ${query}`); });
+});
+
+test('외국어 화면: 가게를 찾는 말에 엉뚱한 역이 앞에 서지 않는다', () => within('en', () => {
+  for (const query of ['CU', 'GS25', 'cafe', 'bar', 'hotel', 'm', '2', 'station', '-']) assert.deepEqual(found(query), [], query);
+}));
+
+test('한국어로 찾은 결과와 차례는 화면 언어와 상관없이 같고, 한국어 화면은 로마자로 역을 찾지 않는다', () => {
+  const queries = ['서울', '강남', '명동역', '대', '역', '공원', '없는곳'], korean = queries.map(found);
+  assert.deepEqual(found('Myeongdong'), []);
+  within('en', () => assert.deepEqual(queries.map(found), korean));
+});
+

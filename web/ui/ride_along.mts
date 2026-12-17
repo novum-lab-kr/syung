@@ -6,6 +6,7 @@
 // 탄 뒤에는 내 위치와 남은 정거장으로 · 탄 차는 슝 실시간 위치 대신 내 위치에 그린다(버스 안 GPS 가 더 정확 — 2026-11-07 사용자 결정)
 import { lineName, stationName, tr, withLang } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';
+import { nextTurn } from '../lib/walk_turns.mts';   // 걷는 동안의 다음 회전(본체가 같은 단계에서 요청)
 import type { RideAlertSink } from './ride_alerts.mts';
 import {
   BAD_FIX_M, BOARD_GIVE_UP_MS, NEAR_HOLD_MS, NEAR_M, OFF_M, WALK_OFF_M, RUN_S, STATION_ACCESS_S, catchFromS, ringSwapAhead,
@@ -705,7 +706,9 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
     const leg = legAt(current.leg)!;
     if (current.kind === 'walk') {
       const leftS = walkLeftS(ride.legs, current.leg, ride.leftM, walkPaceRatio(ride.legs, current.leg, measuredPace(ride.track)));
-      return {...base, detour: ride.detour, title: walkTitle(ride.legs, current.leg, ride.toName), sub: walkSub(walkLeftM(ride.legs, current.leg, ride.leftM), leftS)};
+      // 길을 벗어난 동안은 길 위 자리를 믿을 수 없어 회전 안내를 뺀다
+      const turn = ride.detour || noLocation ? null : nextTurn(leg as {turns?:unknown; path?:readonly LngLat[]}, walkLengthM(leg) - ride.leftM);
+      return {...base, ...(turn ? {turn} : {}), detour: ride.detour, title: walkTitle(ride.legs, current.leg, ride.toName), sub: walkSub(walkLeftM(ride.legs, current.leg, ride.leftM), leftS)};
     }
     const transit = leg as RideTrainLeg | RideBusLeg;
     if (current.kind === 'wait') {
@@ -1107,5 +1110,5 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
   };
   // 개발 도구(가짜 GPS · web/dev/fake_gps)가 경로를 따라 재생할 거리: 구간 · 지금 단계 · 붙든(없으면 짐작 · 탄) 열차 · 붙들었나(열차가 들어와 탈 수 있다)
   const devPlay = () => { const current = step(); return ride && current ? {legs: ride.legs, step: current, train: ride.train} : null; };
-  return {start, startChecked, resume, stop, arrive, repad, tapTrain, rideTrain, devPlay, get active() { return !!ride; }, get followingTrain() { return followingTrain(); }, get infoScreen() { return infoOn; }, get stationIds() { return stationIds(); }};
+  return {start, startChecked, resume, stop, arrive, repad, tapTrain, rideTrain, devPlay, get active() { return !!ride; }, get followingTrain() { return followingTrain(); }, get infoScreen() { return infoOn; }, get riding() { return step()?.kind === 'ride'; }, get stationIds() { return stationIds(); }};
 }

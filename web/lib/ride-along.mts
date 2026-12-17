@@ -4,6 +4,8 @@
 //  땅 위↔승강장 90초(STATION_ACCESS)는 지하철 바로 앞뒤 걷기(출발 · 도착 역 걷기 · 역 ↔ 정류장 갈아타기 · 경유지 앞뒤 역 걷기)에 들어 있고 정류장끼리 · 걷기만 · 다시 찾은 걷기(walk=1)에는 없다(walkAccessS).
 //  같은 역 갈아타기는 구간 사이 시각 차(GTFS 최소 환승)
 import { lineName, stationName, tr, trPieces } from '../i18n/index.mts';
+import { placeLabel } from './place-name.mts';
+import type { TurnView } from './walk_turns.mts';
 export type LngLat = readonly [number, number];
 
 export const NEAR_M = 100;             // 역 · 정류장 이만큼 안이면 기다리기(2026-11-04 확정)
@@ -21,7 +23,7 @@ const SPEED_RANGE:readonly [number, number] = [0.5, 2.5];   // 잰 걸음 빠르
 
 // ---- 서버 구간(server/services/journey_graph.py — 이 파일이 읽는 칸만)
 // direct: 좌표까지 걷기(서버 walk_path) · again: 타고 가는 중 다시 찾은 걷기(spliceWalk — 서버 walk=1 은 승강장 시간을 넣지 않는다)
-export interface RideWalkLeg { type:'walk'; seconds:number; metres:number; exit?:string; label?:string; path?:LngLat[]; direct?:boolean; again?:true }
+export interface RideWalkLeg { type:'walk'; seconds:number; metres:number; exit?:string; label?:string; path?:LngLat[]; direct?:boolean; again?:true; turns?:unknown }
 export interface RideTrainLeg { type:'ride'; line:string; from:string; to:string; departs:string; arrives:string; direction:string | null; stops:number; wait:number; stations:number[]; trainNo?:string | null; transfer?:number }
 export interface RideBusLeg { type:'bus'; route:string; color?:string; from:string; to:string; departs:string; arrives:string; toward:string; stops:number; wait:number; path:LngLat[] }
 export type RideLeg = RideWalkLeg | RideTrainLeg | RideBusLeg;
@@ -132,25 +134,25 @@ export function walkQuery(spot:LngLat, end:WalkEnd, goal:{ lat:number; lng:numbe
   return `${from}&to=${lat},${lng}`;
 }
 // 서버 답 → 새 걷기(못 찾음 · 모양이 다름 · 터무니없이 긺이면 null)
-export interface FreshWalk { seconds:number; metres:number; path:LngLat[]; exit:string; label:string; to:string | null }
+export interface FreshWalk { seconds:number; metres:number; path:LngLat[]; exit:string; label:string; to:string | null; turns?:unknown }
 const isSpot = (value:unknown):value is LngLat => Array.isArray(value) && value.length >= 2 && Number.isFinite(value[0]) && Number.isFinite(value[1]);
 export function freshWalk(answer:unknown):FreshWalk | null {
   if (!answer || typeof answer !== 'object' || (answer as { ok?:unknown }).ok !== true) return null;
   const leg = (answer as { leg?:unknown }).leg;
   if (!leg || typeof leg !== 'object') return null;
-  const {type, seconds, metres, path, exit, label, to} = leg as Record<string, unknown>;
+  const {type, seconds, metres, path, exit, label, to, turns} = leg as Record<string, unknown>;
   if (type !== 'walk' || typeof seconds !== 'number' || !(seconds >= 0 && seconds <= WALK_AGAIN_MAX_S) || typeof metres !== 'number' || !Number.isFinite(metres)) return null;
   if (!Array.isArray(path) || path.length < 2 || !path.every(isSpot)) return null;
-  return {seconds, metres, path: path.map(([lng, lat]) => [lng, lat] as const), exit: typeof exit === 'string' ? exit : '', label: typeof label === 'string' ? label : '', to: typeof to === 'string' ? to : null};
+  return {seconds, metres, path: path.map(([lng, lat]) => [lng, lat] as const), exit: typeof exit === 'string' ? exit : '', label: typeof label === 'string' ? label : '', to: typeof to === 'string' ? to : null, ...(turns === undefined ? {} : {turns})};
 }
 // 경로에서 index 의 걷기만 새 걷기로 바꾼 경로(나머지 구간 · 탈 것은 그대로 — 같은 객체).
 // 역까지 걷기는 출구 · 역 이름도 서버 값으로, 글(label)은 첫 걷기일 때만 서버 값(갈아타기 · 버스 · 목적지 걷기는 원래 글 — 좌표 끝의 서버 글은 늘 「목적지까지 걸어서」).
 // 시간: 걷는 시간 · 거리 · 걷는 분은 새 값. 마지막 걷기면 도착 시각 = 지금 + 새 걷는 시간(분은 그만큼 더하고 뺀다), 아니면 탈 것의 시각이 그대로라 도착도 그대로
 export interface WalkPlanLike { arrives:string; minutes:number; walkMinutes:number; legs:readonly unknown[] }
 export function spliceWalk<P extends WalkPlanLike>(plan:P, index:number, fresh:FreshWalk, end:WalkEnd, now:Date):P {
-  const legs = [...plan.legs] as RideLeg[], old = legs[index] as RideWalkLeg, previous = legs[index - 1];
+  const legs = [...plan.legs] as RideLeg[], {turns: _oldTurns, ...old} = legs[index] as RideWalkLeg, previous = legs[index - 1];   // 옛 길의 회전은 버린다(새 길과 번호가 안 맞아 틀린 안내가 된다)
   const station = 'station' in end, transfer = !!previous && previous.type !== 'walk';
-  legs[index] = {...old, again: true, seconds: fresh.seconds, metres: fresh.metres, path: fresh.path,
+  legs[index] = {...old, again: true, seconds: fresh.seconds, metres: fresh.metres, path: fresh.path, ...(fresh.turns === undefined ? {} : {turns: fresh.turns}),
     ...(station ? {exit: fresh.exit, ...(fresh.to ? {to: fresh.to} : {})} : {}), ...(station && !transfer && fresh.label ? {label: fresh.label} : {})};
   const walkMinutes = Math.round(legs.reduce((sum, leg) => sum + (leg.type === 'walk' ? leg.seconds : 0), 0) / 60);
   if (index < legs.length - 1) return {...plan, legs, walkMinutes};
@@ -294,7 +296,8 @@ export function rideLegState(step:RideStep | null, legs:readonly { type:string }
 // look: 카드 캐릭터 그림 이름 · detour: 작은 글 자리에 「다른 길 찾기 ›」 · flip: 오른쪽을 보는 그림이라 말풍선 쪽(왼쪽)으로 뒤집는다
 // arrival: 도착 카드에만 — 도착 연기(components/ride_arrival.tsx)가 글을 나눠 쓴다(목적지 · 도착 시각 · 걸린 분)
 // watch: 보기 전용 — 위치 공유 받는 화면(ui/ride_watch · lib/ride-share shareCard). 끝내기 단추 없음 · 열차 바꾸기 없음(actions.pick 을 넘기지 않는다)
-export interface RideCardView { title:string; say:string | null; sub:string; detour:boolean; image:string; flip:boolean; following:boolean; arrival?:RideArrivalParts; dev?:RideDevView; info?:RideInfoView; fix?:RideFixView; watch?:boolean; done?:true }
+export interface RideCardView { title:string; say:string | null; sub:string; detour:boolean; image:string; flip:boolean; following:boolean; arrival?:RideArrivalParts; dev?:RideDevView; info?:RideInfoView; fix?:RideFixView; watch?:boolean; done?:true; turn?:TurnView }
+// turn: 걷는 동안의 다음 회전(회전을 모르거나 · 다 꺾었거나 · 길을 벗어났으면 칸 없음 · 2026-12-18)
 // done: 도착 카드(「슝 도착!」 — 화면이 숨어 연기 arrival 을 미룬 것도). 앱은 arrival 이나 done 으로 도착을 안다(다리 rideCard 더하기만 · 2026-12-10 syung-app app/src/map/liveActivity.ts rideCardArrived)
 // info: 지하철 · 버스를 탄 동안 지도 대신 보여 주는 정보 화면(여정 전체 역 목록 · 말풍선 글 — 2026-11-25 사용자 결정)
 // sky: 내릴 곳 날씨를 물을 자리와 그 이름(자리를 모르면 칸 없음 — 다른 곳 날씨를 보여 주지 않는다)
@@ -365,7 +368,7 @@ const placeOf = (leg:RideTrainLeg | RideBusLeg, name:string) => leg.type === 'bu
 // 걷기 카드: 「서울역 15번 출구까지 걸어요」 · 「70m · 1분」. 첫 걷기는 서버 글(출구까지), 갈아타기 걷기는 다음 타는 곳, 마지막은 목적지
 export function walkTitle(legs:readonly RideLeg[], index:number, toName:string):string {
   const leg = legs[index], next = legs[index + 1];
-  if (!next) return tr('{place}까지 걸어요', { place: toName });
+  if (!next) return tr('{place}까지 걸어요', { place: placeLabel(toName) });
   if (next.type === 'walk') return leg?.type === 'walk' && leg.label ? tr('{label} 걸어요', { label: leg.label }) : tr('다음 곳까지 걸어요');
   if (index === 0 && leg?.type === 'walk' && leg.label) return tr('{label} 걸어요', { label: leg.label });
   return tr('{place}까지 걸어요', { place: placeOf(next, next.from) });
@@ -652,7 +655,7 @@ export interface RideWhere { now:string; next:string | null; ahead?:boolean; sha
 // 도착 카드: 「슝 도착!」 · 「강남역 · 08:40 · 32분 걸렸어요」
 export function doneParts(toName:string, now:Date, startedMs:number):RideArrivalParts {
   const pad = (value:number) => String(value).padStart(2, '0');
-  return {to: toName, time: `${pad(now.getHours())}:${pad(now.getMinutes())}`, took: minutes((+now - startedMs) / 1000)};
+  return {to: placeLabel(toName), time: `${pad(now.getHours())}:${pad(now.getMinutes())}`, took: minutes((+now - startedMs) / 1000)};
 }
 // 길의 끝(도착 표시 · 도착 때 카메라): 끝에서부터 — 걷기 · 버스는 길 끝점, 지하철은 내린 역(stationSpot). 모르면 null
 export function rideEndSpot(legs:readonly RideLeg[], stationSpot:(id:number) => LngLat | null):LngLat | null {

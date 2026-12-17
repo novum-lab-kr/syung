@@ -1,11 +1,12 @@
 // 장소 검색(「어디로 갈까요?」) 입력칸의 펼침 목록(콤보박스): 저장한 승차권 이름, 그 아래 전에 고른 장소(이력). 검색 결과 목록은 원래 자리에 따로 있다.
 // 글자가 없고 입력칸에 포커스가 있을 때만 열린다. 차례(오늘 · 가까운 시각 먼저)는 부르는 쪽이 정하고, 화면에는 아이콘과 이름만 둔다
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { stationName, tr } from '../i18n/index.mts';
+import { tr } from '../i18n/index.mts';
 import type { SavedTicket } from '../lib/journey-ui.mts';
+import { placeLabel, placeWords } from '../lib/place-name.mts';
 import type { PlaceHit } from '../lib/place-search.mts';
 import { PAST_CLOCK, TICKET_PAIR } from './icons.tsx';
-import { PlaceSearchField } from './place_search.tsx';
+import { KoName, PlaceSearchField } from './place_search.tsx';
 
 const LIST_ID = 'placeSaved', EDGE = 10, LEAST = 92;   // 시트 아래 끝과의 틈 · 자리가 아무리 좁아도 두 줄
 
@@ -71,8 +72,8 @@ export function SearchCombo({ tickets, history, value, onInput, onClear, onEnter
       combo={count ? { role: 'combobox', 'aria-expanded': open, 'aria-controls': LIST_ID, 'aria-autocomplete': 'none', ...(active >= 0 ? {'aria-activedescendant': `${LIST_ID}${active}`} : {}) } : {}} />
     {/* 줄을 누르는 순간 입력칸 포커스가 먼저 빠져 목록이 사라지지 않게 mousedown 을 막는다 */}
     {open && <ul class="psc-list" id={LIST_ID} ref={list} role="listbox" aria-label={tr('승차권과 지난 장소')} onMouseDown={event => event.preventDefault()}>
-      {tickets.map((ticket, index) => <li {...row(index, `${ticket.name}, ${ticket.from.name} → ${ticket.to.name}`)}>{TICKET_PAIR}<span>{ticket.name}</span></li>)}
-      {history.map((hit, at) => { const name = hit.lines ? stationName(hit.name) : hit.name; return <li {...row(tickets.length + at, `${tr('지난 장소')}, ${name}`)}>{PAST_CLOCK}<span>{name}</span></li>; })}
+      {tickets.map((ticket, index) => <li {...row(index, `${ticket.name}, ${placeLabel(ticket.from.name)} → ${placeLabel(ticket.to.name)}`)}>{TICKET_PAIR}<span>{ticket.name}</span></li>)}
+      {history.map((hit, at) => { const { main, ko } = placeWords(hit.name, !!hit.lines); return <li {...row(tickets.length + at, `${tr('지난 장소')}, ${main}`)}>{PAST_CLOCK}<span>{main}<KoName ko={ko} /></span></li>; })}
     </ul>}
   </div>;
 }

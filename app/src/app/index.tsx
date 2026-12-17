@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Appearance, BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Header } from '../components/Header';
+import { HeadingButton } from '../components/HeadingButton';
 import { Intro } from '../components/Intro';
 import { Menu } from '../components/menu/Menu';
 import { RouteButton } from '../components/RouteButton';
@@ -48,6 +49,7 @@ import { useDevMode } from '../map/devMode';
 import { noteMapMode, rideLogDeveloperOf, sendRideLog } from '../map/rideLog';
 import { forgetHere, sendWaitingForget } from '../map/forgetHere';
 import { whenWithdrawn } from '../map/locationConsent';
+import { usePhoneHeading } from '../map/usePhoneHeading';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
 
@@ -64,6 +66,9 @@ const SEARCH_CENTER = { lat: 37.5645695, lng: 126.976262 };
 // 상단 줄(행사 + 가게 종류) 자리: 내 위치 단추(top 14 · right 10 · 44) 왼쪽 같은 높이 · 안내 줄은 그 아래 66
 const TOP_BAR_TOP = 14;
 const TOP_BAR_RIGHT = 10 + 44 + 8;
+// 폰 방향 단추: 내 위치 단추(top 14 · 44) 아래 · 타고 가는 동안은 끝내기 · 위치 공유 단추(44 + 8 씩) 아래
+const HEADING_TOP = 14 + 44 + 10;
+const HEADING_TOP_RIDE = 14 + 2 * (44 + 8);
 // 행사 시트 높이: 다른 시트를 닫은 뒤 · 앱을 다시 켰을 때 그 높이로(저장이 막혀도 이번 실행 동안은 상태에 있다)
 function readEventPlace(): EventSheetPlace { try { return storedPlace(SecureStore.getItem(EVENT_PLACE_KEY)); } catch { return 'head'; } }
 function writeEventPlace(place: EventSheetPlace): void { try { SecureStore.setItem(EVENT_PLACE_KEY, String(place)); } catch { /* 못 적으면 다음 실행은 머리 높이 */ } }
@@ -118,6 +123,10 @@ export default function MapScreen() {
   const [rideHeight, setRideHeight] = useState(0);
   // 타고 가기를 끝낼지 묻는 중(오른쪽 위 「안내 종료」 단추 · 안드로이드 뒤로가기) — 카드가 사라지면 함께 푼다
   const [rideEnding, setRideEnding] = useState(false);
+  // 폰 방향: 지도가 위치를 따라가는 동안만 센서를 켠다 · 지도 돌리기가 켜졌는지는 지도가 알려 준다(손으로 끌면 지도가 끈다)
+  const [following, setFollowing] = useState(false);
+  const [headingUp, setHeadingUp] = useState(false);
+  const [aboard, setAboard] = useState(false);   // 타고 가기에서 지금 탈것을 탄 단계(rideLeg step) — 카드에 탈것 정보(info)가 없을 때도 안다
   const selectedNow = useRef<Selected>(null);
   const eventSheetNow = useRef(false);
   const mapClosedBus = useRef(false);
@@ -234,8 +243,9 @@ export default function MapScreen() {
         setRideCard(message.view);
         if (message.view) setSelected(null); else { setRideSky(null); setRideHeight(0); setRideEnding(false); }
         break;
+      case 'headingUp': setHeadingUp(message.on); break;
       case 'rideSky': setRideSky({ at: message.at, talk: message.talk }); break;
-      case 'rideLeg': followWebLeg(message.now); break;
+      case 'rideLeg': followWebLeg(message.now); setAboard(message.now?.step === 'ride'); break;
       // 버스 정류장 이름(공유 · 잠금 화면 맡김의 버스 구간 stations): 적어 두고, 타는 중이면 공유에 바로 한 번 다시 넘긴다(잠금 화면은 다음 맡기기 때 실린다)
       case 'rideBusStops':
         setRideBusStops(message.stops);
@@ -293,6 +303,7 @@ export default function MapScreen() {
         if (message.request === 'setMode') setWantedMode((current) => (current === mode ? current : mode));
         if (message.request === 'setShopKind') keepShopKind(null);   // 이 칸을 모르는 옛 지도 — 골랐다고 보이지 않게
         if (message.request === 'rideArrived') serverArrivalRefused(message.code);   // 옛 지도면 웹이 스스로 도착할 때까지 평소대로
+        if (message.request === 'headingUp') setHeadingUp(false);
         if (message.request === 'rideBegin') setNotice(t('ride.beginFailed'));
         if (message.request === 'showRoute') { shownPlan.current = null; previewed.current = null; }
         break;
@@ -302,7 +313,7 @@ export default function MapScreen() {
   // 지도가 처음부터 다시 뜬다 — ready 전에는 명령을 보내지 않는다(그린 경로는 ready 때 다시 그린다)
   // 개발자 모드(개발자 회원 + 켬)면 지도를 가짜 GPS 주소로 연다 — 바꾸면 지도가 다시 뜬다
   const devMode = useDevMode();
-  const onReloading = useCallback(() => { setRideBackground(null); setLockRide(null); setReady(false); setSelected(null); setMenuOpen(false); setRide(null); setRideCard(null); lastRideCard.current = null; setRideSky(null); setRideHeight(0); setFollow({ id: null, letGo: null }); }, []);
+  const onReloading = useCallback(() => { setRideBackground(null); setLockRide(null); setReady(false); setHeadingUp(false); setAboard(false); setSelected(null); setMenuOpen(false); setRide(null); setRideCard(null); lastRideCard.current = null; setRideSky(null); setRideHeight(0); setFollow({ id: null, letGo: null }); }, []);
 
   const clearRoute = useCallback(() => { shownPlan.current = null; send({ type: 'clearRoute' }); }, [send]);
   const showRoute = useCallback((plan: Plan) => {
@@ -343,6 +354,10 @@ export default function MapScreen() {
     setJourney(forgetLiveMemory);
     setSelected((current) => (current?.kind === 'shops' && current.half?.place.live ? { kind: 'shops', half: null } : current));
     forgetHere(readyNow.current ? (command) => map.current?.send(command) : null);
+    if (readyNow.current) {
+      map.current?.send({ type: 'heading', heading: null, accuracy: null });
+      map.current?.send({ type: 'headingUp', on: false });
+    }
   }), []);
   // 지도가 뜨기 전에 철회한 것은 준비된 뒤 보낸다 — 아래 rideLogDeveloper 를 받으면 웹이 쌓인 기록을 바로 보내니 그보다 먼저
   useEffect(() => { if (ready) sendWaitingForget(send); }, [ready, send]);
@@ -430,6 +445,9 @@ export default function MapScreen() {
   // 회원 화면(모달)이 위에 떠 있는가 — 뒤로 키 차례 · 메뉴 돌아오기 · 토스트 자리
   const [covered, setCovered] = useState(false);
   useFocusEffect(useCallback(() => { setCovered(false); return () => setCovered(true); }, []));
+
+  // 폰 방향을 지도에 넘긴다. 탈것을 탄 동안(타고 가기 · 롤코)은 이동 방향을 보니 쉬고, 지도가 안 보이는 동안도 쉰다(발열)
+  const headingKnown = usePhoneHeading(ready && following && !covered && !ride && !aboard && !rideCard?.info, send);
 
   // 메뉴를 열고 닫을 때 지도에 알린다(다리 v2 — 그래야 기온 · 날씨 글이 온다)
   const openMenu = useCallback((open: boolean) => { setMenuOpen(open); send({ type: 'skyOpen', open }); }, [send]);
@@ -544,7 +562,7 @@ export default function MapScreen() {
       {/* collapsable={false}: 이 칸을 쌓기 맥락으로 묶는다. 없으면 Fabric 이 이 레이아웃 전용 View 를 납작하게 펴서 안의 타고 가기 줄(zIndex 21) ·
           끝 단추(22)가 메뉴 서랍(20)과 같은 층에서 겨뤄 메뉴 위로 올라왔다(2026-12-09 사용자 「햄버거 메뉴 클릭하면 지도에 떠있는 단추버튼이랑 겹친다」) */}
       <View style={styles.mapArea} collapsable={false}>
-        <MapWebView ref={map} onMessage={onMessage} onReloading={onReloading} onLoadFailed={setLoadError} fakeGps={devMode.on} />
+        <MapWebView ref={map} onMessage={onMessage} onReloading={onReloading} onLoadFailed={setLoadError} fakeGps={devMode.on} onFollowing={setFollowing} />
 
         {!ready && !loadError && introDone ? (
           <View style={[styles.cover, { backgroundColor: theme.color.board }]} pointerEvents="none">
@@ -564,6 +582,11 @@ export default function MapScreen() {
           <TopBar top={TOP_BAR_TOP} right={TOP_BAR_RIGHT} events={prefs?.events === undefined ? null : eventsOn} shopKind={shopKind} onEvents={toggleEvents} onShopKind={pickShopKind} />
         ) : null}
         {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: TOP_BAR_TOP + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
+
+        {/* 폰 방향으로 지도 돌리기: 내 위치 단추 아래, 타고 가는 동안은 끝내기 · 위치 공유 단추 아래(웹 .heading-ctrl 과 같은 자리). 방향을 받은 뒤에만 보인다 */}
+        {ready && !ride && !aboard && !rideCard?.info && !rideCard?.arrival && !rideEnding && (headingKnown || headingUp) ? (
+          <HeadingButton on={headingUp} top={riding ? HEADING_TOP_RIDE : HEADING_TOP} onPress={() => send({ type: 'headingUp', on: !headingUp })} />
+        ) : null}
 
         {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} /> : null}
         {/* 행사가 켜져 있는 동안은 시트를 머리만 남게 내려도 숨긴다(2026-12-17 사용자) */}

@@ -58,6 +58,8 @@ export type MapMessage =
   | { type: 'error'; code: string; message: string; request?: string }
   | { type: 'followChanged'; id: string | null }
   | { type: 'rideChanged'; riding: boolean; id: string | null; text: string }
+  // 폰 방향으로 지도 돌리기가 켜짐 · 꺼짐(손으로 지도를 움직여 꺼짐 · 켜지 못함 포함)
+  | { type: 'headingUp'; on: boolean }
   // 아는 메시지지만 화면이 아직 쓰지 않는다(줌 · 실시간 글) — 경고 없이 넘긴다
   | { type: 'unused' };
 // 지도 문화행사 층에서 누른 행사 하나(글자는 텍스트로만 그린다 · link · image 는 http(s) 만 남긴다)
@@ -129,6 +131,10 @@ export type AppCommand =
   | { type: 'rideLogSent'; id: string; status: number }
   // 위치 동의 철회(2026-12-17 더하기만 · version 2 그대로 · 칸 없음): 웹이 아직 보내지 않은 개발자 기록의 좌표를 비운다. 모르는 옛 지도는 error unknown_type 으로 답하고 앱은 콘솔에만 적는다
   | { type: 'forgetHere' }
+  // 폰이 향한 쪽(진북 0 · 화면 위쪽 · 시계 방향 도, null = 모름)과 정확도(± 도) — 앱이 묶어 바뀔 때만 보낸다(usePhoneHeading)
+  | { type: 'heading'; heading: number | null; accuracy: number | null }
+  // 폰 방향으로 지도 돌리기 켜기 · 끄기. 방향이나 위치를 모르면 안 켜지고 지도가 on:false 로 답한다
+  | { type: 'headingUp'; on: boolean }
   | SheetCommand;
 
 // rideBegin 하나 — 출발 이름은 화면에 보인 그대로 싣고, 비었으면 칸을 빼 옛 모양과 같게 둔다
@@ -326,6 +332,8 @@ export function parseMapMessage(text: string): MapMessage | null {
       return isNullableString(data.id) ? { type: 'followChanged', id: data.id } : null;
     case 'rideChanged':
       return typeof data.riding === 'boolean' && isNullableString(data.id) && isString(data.text) ? { type: 'rideChanged', riding: data.riding, id: data.id, text: data.text } : null;
+    case 'headingUp':
+      return typeof data.on === 'boolean' ? { type: 'headingUp', on: data.on } : null;
     case 'status':
       return { type: 'unused' };
     default:

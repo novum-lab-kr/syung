@@ -105,7 +105,7 @@ class BusStopWalksRuleTest(unittest.TestCase):
                  "leave": 1100.0, "arrive": 2000.0}]
 
     def measure(self, seconds, rows):
-        with patch.object(graph, "walk_path", lambda a, b: ([[a[1], a[0]], [b[1], b[0]]], seconds, 77, [0, 0])):
+        with patch.object(graph, "walk_path", lambda a, b: ([[a[1], a[0]], [b[1], b[0]]], seconds, 77, [0, 0], None)):
             return graph._bus_stop_walks(rows, EVENT, NORTH, self.T0)
 
     def test_shorter_first_walk_waits_longer_and_leaves_later(self):

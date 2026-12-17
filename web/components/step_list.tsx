@@ -6,6 +6,7 @@ import { ALT_SHOWN } from '../lib/journey-ui.mts';
 import type { AlightChipView, BusChipView, StepView } from '../lib/journey-ui.mts';
 import { Chip } from './chip.tsx';
 import { BUS, WALK } from './icons.tsx';
+import { TurnLine } from './turn_line.tsx';
 
 // 탈 수 있는 버스 칩들: 고른 버스 + 같은 구간 다른 버스. 앞의 몇 대만 보이고 '외 N대' 를 누르면 다 펼친다.
 // 옆 정류장에서 타는 칩('옆 3분')을 누르면 그 정류장 이름 · 번호를 아래에 보인다. 누름이 카드로 새지 않게 막는다(카드를 누르면 시트가 닫힌다)
@@ -31,7 +32,7 @@ function AlightChips({ chips }:{ chips:AlightChipView[] }) {
 
 function Step({ step, timed }:{ step:StepView; timed:boolean }) {
   if (step.kind === 'place') return <li class={`js node ${step.at}`} style={`--c:${step.at === 'start' ? 'var(--syung)' : 'var(--ink)'}`}>{timed && <span class="js-t">{step.time}</span>}<span class="js-dot"></span><div class="js-b"><b>{step.name}</b></div></li>;
-  if (step.kind === 'walk') return <li class="js walk">{timed && <span class="js-t"></span>}<span class="js-rail"></span><div class="js-b"><small>{WALK}{step.text}<span class="js-d">{step.detail}</span></small></div></li>;
+  if (step.kind === 'walk') return <li class="js walk">{timed && <span class="js-t"></span>}<span class="js-rail"></span><div class="js-b"><small>{WALK}{step.text}<span class="js-d">{step.detail}</span></small>{step.turns && <ol class="js-turns">{step.turns.map(turn => <li><TurnLine turn={turn} /></li>)}</ol>}</div></li>;
   if (step.kind === 'board') return <li class="js node board" style={`--c:${step.color}`}>{timed && <span class="js-t">{step.time}</span>}<span class="js-dot"></span><div class="js-b"><b>{step.name}</b></div></li>;
   if (step.kind === 'alight') return <li class="js node alight" style={`--c:${step.color}`}>{timed && <span class="js-t">{step.time}</span>}<span class="js-dot"></span><div class="js-b"><b>{step.name}</b>{step.chips.length > 0 && <AlightChips chips={step.chips} />}</div></li>;
   return <li class="js ride" style={`--c:${step.color};--t:${step.ink}`}>{timed && <span class="js-t"></span>}<span class="js-rail"></span><div class="js-b">

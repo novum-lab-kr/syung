@@ -12,7 +12,7 @@ export interface AvatarTools { box:AvatarBox; quad:AvatarQuad }
 export interface AvatarLook { build(tools:AvatarTools):void; rig:{ hip:number; shoulder:number }; name?:string; darkColors?:Record<string, string> }   // darkColors: 다크 테마에서 바꿔 칠할 색(모양에 적은 것만)
 // 위치(GeolocationPosition 모양)와 이 프레임의 모습
 interface PositionLike { coords:{ longitude:number; latitude:number; accuracy?:number | null }; timestamp?:number }
-export interface MyPose { lngLat:number[]; yaw:number | null; walk:number; phase:number; animating:boolean }
+export interface MyPose { lngLat:number[]; yaw:number | null; walk:number; phase:number; animating:boolean; beam:{ faint:boolean } | null }   // beam: 폰이 향한 쪽(yaw)을 알 때만 — 부채꼴
 type Uniforms<K extends string> = Record<K, WebGLUniformLocation | null>;
 type AvatarUniform = 'matrix' | 'pose' | 'unit' | 'walk' | 'phase' | 'fade' | 'dark' | 'nod' | 'shade';
 interface MeshPart { vao:WebGLVertexArrayObject; buf:WebGLBuffer; count:number }
@@ -84,10 +84,11 @@ export function buildAvatarMesh({ build, rig, darkColors }:AvatarLook, { dark = 
 const M_PER_DEG = 111320;
 const metres = (a:readonly number[], b:readonly number[]) => { const k = Math.cos(((a[1]! + b[1]!) / 2) * RAD); return Math.hypot((b[0]! - a[0]!) * M_PER_DEG * k, (b[1]! - a[1]!) * M_PER_DEG) };
 export function createMyMotion({ now = () => performance.now() }:{ now?:()=>number } = {}) {
-  let fixes:{ p:number[]; t:number; acc:number }[] = [], shown:number[] | null = null, target:number[] | null = null, yaw:number | null = null, walking = false, lastMove = -Infinity, walk = 0, phase = 0, at:number | null = null, gap = 1000;
+  let fixes:{ p:number[]; t:number; acc:number }[] = [], shown:number[] | null = null, target:number[] | null = null, yaw:number | null = null, walking = false, lastMove = -Infinity, walk = 0, phase = 0, at:number | null = null, gap = 1000, riding = false, face:{ yaw:number; faint:boolean } | null = null;
   const WINDOW = 10000, RECENT = 6000, MIN_SPAN = 3000;
   // 멈춘 뒤 서기까지: 2초, 위치가 띄엄띄엄 오면(2~3초 간격) 그 간격의 1.5배 — 다음 위치를 기다리는 동안 섰다 걸었다 깜빡이지 않게(많아야 6초)
   const hold = () => Math.min(6000, Math.max(2000, gap * 1.5));
+  const facing = () => riding ? null : face;
   return {
     // pos: GeolocationPosition 모양({coords:{longitude, latitude, accuracy}, timestamp}). t 는 받은 때(now 시계)
     fix(pos:PositionLike, t = now()) {
@@ -98,15 +99,19 @@ export function createMyMotion({ now = () => performance.now() }:{ now?:()=>numb
       const recent = fixes.filter(f => t - f.t <= RECENT), a = recent[0]!, d = metres(a.p, p), span = t - a.t, speed = span > 0 ? d / (span / 1000) : 0;
       const meanAcc = recent.reduce((s, f) => s + f.acc, 0) / recent.length;
       const moved = span >= MIN_SPAN && d > Math.max(5, meanAcc * .5) && speed >= .5;
+      if (span >= MIN_SPAN || fixes.length === 1) riding = moved && speed > 3;
       if (moved && speed <= 3) { walking = true; lastMove = t }
       else if (moved) walking = false;   // 탄 것: 서 있는다(방향은 바꾼다)
       else if (t - lastMove > hold()) walking = false;
       // 방향: 움직이는 동안, 지금 자리에서 3 m 넘게 떨어진 가장 가까운 지난 위치 → 지금(메르카토르 x 동 · y 남 — 버스 yaw 와 같다)
-      if (moved || walking) for (let i = fixes.length - 2; i >= 0; i--) {
+      if ((moved || walking) && !facing()) for (let i = fixes.length - 2; i >= 0; i--) {
         const q = fixes[i]!.p; if (metres(q, p) <= 3) continue;
         yaw = Math.atan2(-(p[1]! - q[1]!), (p[0]! - q[0]!) * Math.cos(p[1]! * RAD)); break;
       }
     },
+    // 폰이 향한 쪽(캐릭터 각 — lib/heading headingYaw · null = 모름). 걷거나 서 있는 동안 이쪽을 본다 · 탈것으로 빨리 옮기는 동안은 이동 방향 그대로.
+    // 모르게 되면 보던 쪽에 남고, 걸으면 다시 걸어간 쪽
+    face(next:number | null, faint = false) { face = next === null ? null : { yaw: next, faint }; },
     has: () => !!shown,
     shown: () => shown && shown.slice(),   // 지금 그린 자리(파장 · 열차 캔버스가 같이 쓴다), 아직 없으면 null
     // 이 프레임의 모습. 움직이는 중이면 animating true(부르는 쪽이 다음 프레임을 부탁한다)
@@ -118,8 +123,14 @@ export function createMyMotion({ now = () => performance.now() }:{ now?:()=>numb
       shown[0]! += (target![0]! - shown[0]!) * k; shown[1]! += (target![1]! - shown[1]!) * k;
       walk += ((walking ? 1 : 0) - walk) * (1 - Math.exp(-dt / .15));
       phase = (phase + dt * 1.7 * Math.max(walk, .001)) % 1;   // 걸음 1.7 번/초, 멈추면 그 자리에서 다리를 모은다(진폭 walk)
-      const gliding = metres(shown, target!) > .05;
-      return { lngLat: shown.slice(), yaw, walk, phase, animating: gliding || walk > .01 };
+      const gliding = metres(shown, target!) > .05, seen = facing();
+      let turning = false;
+      if (seen) {   // 가까운 쪽으로 0.2초 남짓에 돈다
+        const left = yaw === null ? 0 : Math.atan2(Math.sin(seen.yaw - yaw), Math.cos(seen.yaw - yaw));
+        turning = Math.abs(left) > .01;
+        yaw = turning ? yaw! + left * (1 - Math.exp(-dt / .1)) : seen.yaw;
+      }
+      return { lngLat: shown.slice(), yaw, walk, phase, animating: gliding || turning || walk > .01, beam: seen && { faint: seen.faint } };
     },
     get walking() { return walking },
   };
@@ -147,19 +158,22 @@ void main(){vec3 col=v_color;float alpha=1.;
   else col*=.74+.26*max(dot(normalize(v_normal),normalize(vec3(-.5,.65,1.))),0.);   // 버스와 같은 빛
   alpha*=u_fade;if(alpha<.005)discard;o=vec4(col*alpha,alpha);}`;
 
+// 폰이 향한 쪽 부채꼴: 바닥에 눕힌 네모 하나 · 앞(+x)으로 벌어지고 멀수록 옅다. 흐림(u_tint.a) = 나침반 정확도가 낮을 때
+const BEAM_VS = `#version 300 es
+uniform mat4 u_matrix; uniform vec4 u_pose; out vec2 v_at;
+void main(){v_at=vec2(gl_VertexID%2,gl_VertexID/2)*2.-1.;float c=cos(u_pose.z),s=sin(u_pose.z);vec2 w=v_at*u_pose.w;gl_Position=u_matrix*vec4(c*w.x-s*w.y+u_pose.x,s*w.x+c*w.y+u_pose.y,0.,1.);}`;
+const BEAM_FS = `#version 300 es
+precision highp float;in vec2 v_at;uniform vec4 u_tint;out vec4 o;
+void main(){float far=length(v_at),side=abs(atan(v_at.y,v_at.x));float alpha=u_tint.a*(1.-smoothstep(.25,1.,far))*smoothstep(.12,.2,far)*(1.-smoothstep(.5,.62,side));if(alpha<.005)discard;o=vec4(u_tint.rgb*alpha,alpha);}`;
+const BEAM_PX = 62;   // 줌 15 이하에서 부채꼴 길이(px) — 캐릭터가 커지면 같은 비율로
+
 export class AvatarRenderer {
   // 필드는 선언만(declare — 실행 코드 없음)
-  declare matrix:Float32Array; declare gl:WebGL2RenderingContext | null; declare p:WebGLProgram | null; declare meshes:Map<string, AvatarMesh>; declare u:Uniforms<AvatarUniform>;
+  declare matrix:Float32Array; declare gl:WebGL2RenderingContext | null; declare p:WebGLProgram | null; declare meshes:Map<string, AvatarMesh>; declare u:Uniforms<AvatarUniform>; declare beam:{ p:WebGLProgram; vao:WebGLVertexArrayObject; u:Uniforms<'matrix' | 'pose' | 'tint'> } | null;
   constructor() { this.matrix = new Float32Array(16) }
   init(gl:WebGL2RenderingContext) {
     if (this.gl === gl && this.p) return;
-    this.gl = gl; this.p = gl.createProgram(); this.meshes = new Map();
-    for (const [kind, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]] as [number, string][]) {
-      const s = gl.createShader(kind)!; gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s)!);
-      gl.attachShader(this.p!, s); gl.deleteShader(s);
-    }
-    gl.linkProgram(this.p!); if (!gl.getProgramParameter(this.p!, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(this.p!)!);
+    this.gl = gl; this.p = buildProgram(gl, VS, FS); this.meshes = new Map(); this.beam = null;
     this.u = Object.fromEntries((['matrix', 'pose', 'unit', 'walk', 'phase', 'fade', 'dark', 'nod', 'shade'] as const).map(k => [k, gl.getUniformLocation(this.p!, 'u_' + k)])) as Uniforms<AvatarUniform>;
   }
   // 모양마다 한 번 짓는다(몸 · 그림자 두 묶음). 다크 색이 따로 있는 모양은 다크 한 벌을 더(테마가 바뀌어도 두 벌을 재사용)
@@ -193,6 +207,18 @@ export class AvatarRenderer {
     draw(m.body, 1, gl.LEQUAL, true);
     gl.bindVertexArray(null); gl.depthMask(false); gl.depthFunc(gl.LEQUAL);
   }
+  // 폰이 향한 쪽 부채꼴(캐릭터 · 노란 점보다 먼저 부른다 — 발밑에 깔린다)
+  renderBeam(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, { world, origin, yaw, zoom, faint, dark = false }:{ world:readonly number[]; origin:readonly number[]; yaw:number; zoom:number; faint:boolean; dark?:boolean }) {
+    this.init(gl);
+    if (!this.beam) { const p = buildProgram(gl, BEAM_VS, BEAM_FS); this.beam = { p, vao: gl.createVertexArray(), u: Object.fromEntries((['matrix', 'pose', 'tint'] as const).map(name => [name, gl.getUniformLocation(p, 'u_' + name)])) as Uniforms<'matrix' | 'pose' | 'tint'> }; }
+    this.matrix.set(matrix); for (let i = 0; i < 4; i++) this.matrix[12 + i] = matrix[i]! * origin[0]! + matrix[4 + i]! * origin[1]! + matrix[12 + i]!;
+    gl.useProgram(this.beam.p); gl.uniformMatrix4fv(this.beam.u.matrix, false, this.matrix);
+    gl.uniform4f(this.beam.u.pose, world[0]! - origin[0]!, world[1]! - origin[1]!, yaw, BEAM_PX * avatarScale(zoom) / avatarScale(AVATAR_MINZOOM) / (512 * 2 ** zoom));
+    const [red, green, blue] = dark ? [1, .83, 0] : [.93, .55, 0];   // 밝은 지도에서는 노랑이 묻혀 짙은 호박색
+    gl.uniform4f(this.beam.u.tint, red!, green!, blue!, faint ? .3 : .75);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(this.beam.vao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST);
+  }
   // 고른 곳의 슝 마커: 늘 카메라를 보고 고개만 기울기를 따른다. 앞서 그린 깊이를 비워 건물 · 열차에 가리지 않는다(캔버스 맨 마지막에 부른다)
   renderMarker(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, { world, origin, zoom, bearing, pitch, dark = false }:MarkerRenderOptions) {
     gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -218,8 +244,19 @@ export class AvatarRenderer {
   dispose() {
     if (!this.gl) return; const gl = this.gl;
     for (const m of this.meshes.values()) for (const b of Object.values(m)) { gl.deleteBuffer(b.buf); gl.deleteVertexArray(b.vao) }
+    if (this.beam) { gl.deleteProgram(this.beam.p); gl.deleteVertexArray(this.beam.vao); this.beam = null; }
     gl.deleteProgram(this.p); this.p = null; this.gl = null;
   }
+}
+function buildProgram(gl:WebGL2RenderingContext, vertex:string, fragment:string):WebGLProgram {
+  const program = gl.createProgram();
+  for (const [kind, src] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as [number, string][]) {
+    const shader = gl.createShader(kind)!; gl.shaderSource(shader, src); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader)!);
+    gl.attachShader(program, shader); gl.deleteShader(shader);
+  }
+  gl.linkProgram(program); if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program)!);
+  return program;
 }
 // 볼록 껍질(monotone chain): 점들을 감싸는 다각형 꼭짓점(차례대로)
 function convexHull(points:[number, number][]) {

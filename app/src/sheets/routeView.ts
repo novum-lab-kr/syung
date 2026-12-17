@@ -1,14 +1,16 @@
 // 길찾기 그릴 거리 셈: web/lib/journey-ui.mts 의 routeSteps · trackParts · inkOn · walkText 를 그대로 옮겼다(웹 파일은 DOM 을 함께 다뤄 import 하지 않는다). 칸 이름은 서버 응답(/api/route) 그대로.
 import { lineName, liveText, stationName } from '../i18n/names';
+import { endLabel } from '../i18n/placeName';
 import { routeTagText } from '../i18n/serverWords';
 import { LANG, t } from '../i18n/t';
 import { foundPlaceOf, isRecord, planOf, type Plan as AccountPlan, type PlanLeg } from '../account/api';
 import type { LineColors } from './types';
 import { sheetColors } from './webColors';
+import { turnList, type TurnView } from '../../../web/lib/walk_turns.mts';
 
 export interface SideStop { name: string; metres: number; walkMinutes?: number; exit?: string; id?: string; ars?: string }
 export interface BusAlternative { route: string; color: string; departs: string; arrives: string; boardAt?: SideStop; alightAt?: SideStop }
-export interface WalkLeg { type: 'walk'; seconds: number; metres: number; exit: string; label?: string; path?: [number, number][] }
+export interface WalkLeg { type: 'walk'; seconds: number; metres: number; exit: string; label?: string; path?: [number, number][]; turns?: unknown }   // turns: 회전 안내(2026-12-18 · 옛 서버에는 없다 — 모양 확인은 walk_turns)
 export interface TrainLeg {
   type: 'ride'; line: string; from: string; to: string; departs: string; arrives: string; direction: string; destination: string | null;
   stops: number; wait: number; realtime: boolean; trainNow: string | null; stations: number[]; trainNo?: string | null;
@@ -29,7 +31,7 @@ export interface BusChipView { route: string; color: string; ink: string; side: 
 export interface AlightChipView { route: string; color: string; ink: string; where: string }
 export type StepView =
   | { kind: 'place'; at: 'start' | 'end'; name: string; time: string }
-  | { kind: 'walk'; text: string; detail: string }
+  | { kind: 'walk'; text: string; detail: string; turns: TurnView[] }
   | { kind: 'board'; name: string; color: string; time: string }
   | { kind: 'ride'; color: string; ink: string; bus: boolean; chip: string; toward: string | null; chips: BusChipView[]; info: string; live: string | null }
   | { kind: 'alight'; name: string; color: string; time: string; chips: AlightChipView[] };
@@ -84,11 +86,11 @@ function busChip(other: BusAlternative): BusChipView {
 }
 
 export function routeSteps(legs: readonly Leg[], ends: { from: string; to: string }, colors: LineColors, times: { start: string; end: string }): StepView[] {
-  // 끝 이름(고른 역이면 역 이름 표로 · 장소 이름은 그대로)
-  const rows: StepView[] = [{ kind: 'place', at: 'start', name: stationName(ends.from), time: times.start }];
+  // 끝 이름(역은 역 이름 표 · 장소는 로마자 — 한국어 화면은 그대로)
+  const rows: StepView[] = [{ kind: 'place', at: 'start', name: endLabel(ends.from), time: times.start }];
   legs.forEach((leg, at) => {
     if (leg.type === 'walk') {
-      rows.push({ kind: 'walk', text: walkText(legs[at - 1], legs[at + 1], leg.exit, leg.label), detail: `${t('unit.min', { n: toMinutes(leg.seconds) })}${leg.metres ? ` · ${Math.round(leg.metres / 10) * 10}m` : ''}` });
+      rows.push({ kind: 'walk', text: walkText(legs[at - 1], legs[at + 1], leg.exit, leg.label), detail: `${t('unit.min', { n: toMinutes(leg.seconds) })}${leg.metres ? ` · ${Math.round(leg.metres / 10) * 10}m` : ''}`, turns: turnList(leg) });
       return;
     }
     const bus = leg.type === 'bus';
@@ -113,7 +115,7 @@ export function routeSteps(legs: readonly Leg[], ends: { from: string; to: strin
       },
     );
   });
-  rows.push({ kind: 'place', at: 'end', name: stationName(ends.to), time: times.end });
+  rows.push({ kind: 'place', at: 'end', name: endLabel(ends.to), time: times.end });
   return rows;
 }
 

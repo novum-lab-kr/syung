@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Runner } from '../sheets/RouteParts';
 import { lineName, liveText, stationName } from '../i18n/names';
+import { endLabel } from '../i18n/placeName';
 import { LANG, t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -134,7 +135,7 @@ type Step =
 
 // 승차권용 단계(시각 없이 — 웹 routeSteps 의 times 없는 경우)
 function stepsOf(legs: readonly Leg[], ends: { from: string; to: string }, colors: Colors, fallback: string): Step[] {
-  const rows: Step[] = [{ kind: 'place', at: 'start', name: stationName(ends.from) }];
+  const rows: Step[] = [{ kind: 'place', at: 'start', name: endLabel(ends.from) }];
   legs.forEach((leg, at) => {
     if (leg.type === 'walk') {
       const metres = 'metres' in leg ? leg.metres : undefined;
@@ -160,7 +161,7 @@ function stepsOf(legs: readonly Leg[], ends: { from: string; to: string }, color
       { kind: 'ride', color, ink, bus, chip: bus ? leg.route ?? '' : lineName(leg.line ?? ''), toward: bus ? towardBus : towardTrain, chips, info },
       { kind: 'alight', name: t('step.alight', { place: place(leg.to) }), color });
   });
-  rows.push({ kind: 'place', at: 'end', name: stationName(ends.to) });
+  rows.push({ kind: 'place', at: 'end', name: endLabel(ends.to) });
   return rows;
 }
 

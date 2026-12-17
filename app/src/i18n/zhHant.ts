@@ -250,6 +250,7 @@ export const zhHant: Record<TextKey, string> = {
   'ride.beginFailed': '無法以此路線開始搭乘',
   'map.opening': '正在開啟地圖',
   'map.reopen': '重新開啟',
+  'map.headingUp': '地圖隨手機方向轉動',
   'theme.auto': '自動',
   'theme.light': '淺色',
   'theme.dark': '深色',

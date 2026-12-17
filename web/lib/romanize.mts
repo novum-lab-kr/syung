@@ -51,24 +51,58 @@ function join(finalIndex: number, initialIndex: number, medialIndex: number): [s
   return [tail, head];
 }
 
-// 한글 낱말이 시작하는 자리(글 처음 · 빈칸 · 괄호 · 가운뎃점 · 줄표 · 빗금 뒤) — 거기서 옮긴 첫 글자만 대문자로. 원래 로마자(e편한세상 · iPhone)는 그대로
+// 한글 낱말이 시작하는 자리(글 처음 · 빈칸 · 괄호 · 가운뎃점 · 줄표 · 빗금 뒤) — 거기서 옮긴 첫 글자만 대문자로. 원래 로마자(iPhone)는 그대로
 const WORD_BREAK = /[\s(·\-/]/;
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-// 글자 사이의 한글 음절만 로마자로 바꾸고 다른 글자(숫자 · 로마자 · 기호)는 그대로 둔다: '스타벅스 강남역점' → 'Seutabeokseu Gangnamyeokjeom'
+// ---- 띄우기 · 붙임표(2026-12-18 사용자 「지도 위 가게 이름 로마자 표기가 붙어 써져서 읽기 어려운 것」): 낱말 나누기(홍대 / 솔래길)는 사전이 없어 하지 않는다 ----
+const JOINT = '\u0001';   // 붙임표 자리(옮길 때 '-' 로 — 이름에 원래 있던 '-' 와 달리 뒤 글자를 대문자로 만들지 않는다)
+const LATIN_OR_DIGIT = /[A-Za-z0-9\u00c0-\u024f]/;
+// 숫자 · 로마자 뒤에 이 말만 붙어 있으면 떼지 않고 붙임표로: 논현1동 → Nonhyeon 1-dong, 홍대2호점 → Hongdae 2-hojeom
+const UNITS = new Set(['동', '가', '로', '길', '가길', '번길', '호', '호점', '호선', '층', '관', '번', '번지', '차', '단지', '시', '시간', '구역']);
+// 「점」이 지점 뜻이 아닌 말
+const SHOP_NOUNS = ['음식점', '한식점', '중식점', '일식점', '양식점', '분식점', '백화점', '편의점', '전문점', '할인점', '면세점', '대리점', '판매점', '제과점', '양과점', '문구점', '완구점', '가구점', '안경점', '정육점', '철물점', '양복점', '도매점', '소매점', '가맹점', '영업점', '서점', '반점', '주점', '상점', '매점', '본점', '지점', '분점', '노점', '종점', '교차점'];
+// 위 말로 끝나 보이지만 땅 이름 + 점(파주점은 「주점」이, 강서점은 「서점」이 아니다)
+const BRANCH_PLACES = ['파주', '광주', '양주', '여주', '제주', '전주', '원주', '청주', '충주', '진주', '경주', '상주', '공주', '나주', '성주', '영주', '완주', '무주', '울주', '강서', '달서', '화서', '대문구', '단지', '양지', '세종', '영종'];
+// 「거리」가 따로 떨어지지 않는 말
+const STREET_NOUNS = ['사거리', '삼거리', '오거리', '육거리', '칠거리', '네거리', '세거리', '길거리', '먹거리', '볼거리', '놀거리'];
+const endsWithAny = (text: string, endings: readonly string[]) => endings.some(ending => text.endsWith(ending));
+
+// 한글 덩어리 끝의 「점」 · 「거리」 앞에 붙임표 자리를 넣는다(앞이 두 음절 이상일 때만): 강남역점 → 강남역-점, 명동거리 → 명동-거리
+function jointWord(word: string): string {
+  if (word.length >= 3 && word.endsWith('점')) {
+    const place = word.slice(0, -1);
+    return endsWithAny(word, SHOP_NOUNS) && !endsWithAny(place, BRANCH_PLACES) ? word : `${place}${JOINT}점`;
+  }
+  if (word.length >= 4 && word.endsWith('거리') && !endsWithAny(word, STREET_NOUNS)) return `${word.slice(0, -2)}${JOINT}거리`;
+  return word;
+}
+// 로마자 · 숫자와 한글이 붙은 자리를 띄운다: GS25홍대솔래길점 → GS25 홍대솔래길-점
+function spaceOut(text: string): string {
+  let spaced = '';
+  for (const run of text.match(/[가-힣]+|[^가-힣]+/g) ?? []) {
+    const touching = LATIN_OR_DIGIT.test(spaced.slice(-1));
+    if (!hasHangul(run)) spaced += /[가-힣]$/.test(spaced) && LATIN_OR_DIGIT.test(run.charAt(0)) ? ` ${run}` : run;
+    else if (touching && UNITS.has(run)) spaced += JOINT + run;
+    else spaced += (touching ? ' ' : '') + jointWord(run);
+  }
+  return spaced;
+}
+
+// 글자 사이의 한글 음절만 로마자로 바꾸고 다른 글자(숫자 · 로마자 · 기호)는 그대로 둔다: '스타벅스 강남역점' → 'Seutabeokseu Gangnamyeok-jeom'
 export function romanizeKorean(text: string): string {
   if (!hasHangul(text)) return text;
   const pieces: string[] = [];
   let pendingFinal = 0;   // 앞 음절 받침(다음 글자를 봐야 소리가 정해진다)
   let wordStart = true;   // 다음 한글 음절이 낱말 처음인가
-  for (const char of text) {
+  for (const char of spaceOut(text)) {
     const offset = (char.codePointAt(0) ?? 0) - SYLLABLE_FIRST;
     if (offset < 0 || offset >= SYLLABLE_COUNT) {
       if (pendingFinal) pieces.push(FINAL[pendingFinal] ?? '');
       pendingFinal = 0;
-      pieces.push(char);
+      pieces.push(char === JOINT ? '-' : char);
       wordStart = WORD_BREAK.test(char);
       continue;
     }
@@ -82,6 +116,13 @@ export function romanizeKorean(text: string): string {
   }
   if (pendingFinal) pieces.push(FINAL[pendingFinal] ?? '');
   return pieces.join('');
+}
+
+// 길 이름은 도로 표지판과 같게(로마자 표기법: 로 · 길 앞은 붙임표, 붙임표 앞뒤 소리는 안 바뀐다): 테헤란로13길 → Teheran-ro 13-gil · 명동8나길 → Myeongdong 8na-gil · 925번길 → 925beon-gil
+export function romanizeRoad(name: string): string {
+  const numbered = name.replace(/(\d)([가-힣])길/g, (_, digit: string, branch: string) => `${digit}${romanizeKorean(branch).toLowerCase()}-gil`);
+  // 「도로」의 로는 그대로 — 정규식 뒤보기는 옛 사파리(16.4 앞)가 파일째 못 읽어 함수로 가른다
+  return romanizeKorean(numbered.replace(/([가-힣])(대로|로|길)(?![가-힣])/g, (found, before: string, kind: string) => before === '도' && kind === '로' ? found : `${before}${JOINT}${kind}`));
 }
 
 // 외국어 화면의 바탕 지도 이름표 글: 화면 언어 이름 칸들(keys — map/layers.mts placeNameKeys 차례) → OSM 로마자 이름(name:ko-Latn) → 원래 이름(한글이면 로마자로 옮겨서)

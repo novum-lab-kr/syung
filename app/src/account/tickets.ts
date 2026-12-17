@@ -1,7 +1,7 @@
 // 내 승차권 목록(모듈 저장소 — 목록 화면과 발권 화면이 같이 본다). 서버 /api/me/tickets(웹과 같은 주소 · 모양).
 import { useSyncExternalStore } from 'react';
 import { call, errorMessage, planOf, ticketOf, type Place, type Plan, type PlanLeg, type SlimLeg, type SlimRoute, type Ticket, type TicketBody } from './api';
-import { stationName } from '../i18n/names';
+import { endLabel } from '../i18n/placeName';
 import { LANG, t } from '../i18n/t';
 import { readToken } from './token';
 import { quickestRoute, routeAt, routePath, nextRideDay, shortName, type Shaped } from './ticketRoutes';
@@ -117,8 +117,8 @@ export async function findPlans(from: { lat: number; lng: number }, to: { lat: n
 // 뒷면 첫 줄(웹 chainHTML 과 같은 셈): 출발지 → (마지막 빼고) 탄 구간마다 내린 곳 → 도착지 · 환승 N(없으면 바로 · 타지 않으면 걸어서)
 const stationOnly = (name: string) => name.replace(/^(.+역)\s+\S*선$/, '$1');
 export interface Chain { names: string[]; tag: string }
-// 뒷면 이름: 한국어는 전처럼 줄여 쓰고(shortName — 한글 길이 기준), 외국어는 역 이름 표로 바꿔 줄이지 않는다(줄이면 「Gas‥ex」 처럼 못 읽는다)
-const chainName = (name: string) => (LANG === 'ko' ? shortName(name) : stationName(name));
+// 뒷면 이름: 한국어는 전처럼 줄여 쓰고(shortName — 한글 길이 기준), 외국어는 읽을 이름(역 이름 표 · 로마자)으로 바꿔 줄이지 않는다(줄이면 「Gas‥ex」 처럼 못 읽는다)
+export const chainName = (name: string) => (LANG === 'ko' ? shortName(name) : endLabel(name));
 export function chainOf(ticket: Pick<Ticket, 'from' | 'to'>, legs: readonly { type: string; to?: string }[]): Chain {
   const rides = legs.filter(leg => leg.type !== 'walk');
   const names = [stationOnly(ticket.from.name), ...rides.slice(0, -1).map(leg => leg.to ?? ''), stationOnly(ticket.to.name)].map(chainName);
@@ -137,7 +137,7 @@ export async function fillChain(ticket: Ticket): Promise<Chain> {
   if (cached) return cached;
   const found = await findPlans(ticket.from, ticket.to, at);
   const plan = found.ok ? quickestRoute(found.plans) : null;
-  if (!plan) return { names: [shortName(ticket.from.name), shortName(ticket.to.name)], tag: t('tickets.noRoute') };
+  if (!plan) return { names: [chainName(ticket.from.name), chainName(ticket.to.name)], tag: t('tickets.noRoute') };
   const chain = chainOf(ticket, plan.legs);
   chainCache.set(key, chain);
   return chain;

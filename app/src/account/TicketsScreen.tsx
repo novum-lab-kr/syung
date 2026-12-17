@@ -12,8 +12,7 @@ import { LINE_COLORS, StepList } from './journey';
 import { size, ticket as look } from './literals';
 import { countUse } from './session';
 import { body, makeStyles, round } from './style';
-import { shortName } from './ticketRoutes';
-import { DAYS, daysText, fillChain, loadTickets, ticketListTurn, todayDay, useTickets, type Chain } from './tickets';
+import { DAYS, chainName, daysText, fillChain, loadTickets, ticketListTurn, todayDay, useTickets, type Chain } from './tickets';
 import { Message, Screen } from './ui';
 
 const LOGOS = [0, 1, 2, 3, 4];
@@ -130,7 +129,7 @@ function Card({ ticket }: { ticket: Ticket }) {
     void fillChain(ticket).then(setChain);
     countUse('ticket');
   };
-  const names = chain?.names ?? [shortName(ticket.from.name), shortName(ticket.to.name)];
+  const names = chain?.names ?? [chainName(ticket.from.name), chainName(ticket.to.name)];
   return (
     <>
       <Pressable onPress={flip} accessibilityRole="button" accessibilityLabel={[ticket.name, t('tickets.title'), ticket.depart].filter(Boolean).join(' ')} accessibilityHint={flipped ? t('tickets.showFront') : t('tickets.showBack')} style={styles.ticket}>

@@ -294,7 +294,7 @@ function withdrawInBody(journey, rideStore, devRideLog = null) {
   const head = 'withdrawLocation:()=>{', from = main.indexOf(head) + head.length, code = main.slice(from, main.indexOf('}})}', from));
   const forget = main.slice(main.indexOf('function forgetRideLog('), main.indexOf('\n', main.indexOf('function forgetRideLog(')));
   assert.ok(from > head.length && code.length < 1500 && forget);
-  const deps = {devRideLog, locationConsent: {withdraw() {}}, geolocate: {_watchState: 'OFF'}, journey, rideStore, map: {getSource: () => undefined},
+  const deps = {compass: null, phoneHeading() {}, devRideLog, locationConsent: {withdraw() {}}, geolocate: {_watchState: 'OFF'}, journey, rideStore, map: {getSource: () => undefined},
     forgetRideHere: rideResume.forgetRideHere, forgetDraftHere: journeyUi.forgetDraftHere};
   new Function(...Object.keys(deps), `let myLocation, lastFix; ${forget}\n${code}`)(...Object.values(deps));
 }

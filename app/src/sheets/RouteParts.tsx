@@ -11,6 +11,7 @@ import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
 import { BusFilledIcon, WalkIcon } from './icons';
 import { ALT_SHOWN, type BusChipView, type PlanView, type StepView, type TrackSegView } from './routeView';
+import { TurnLine } from './TurnLine';
 import { sheetColors } from './webColors';
 
 // 점선 세로줄(CSS border-left dotted): iOS 는 한 변만 점선을 못 그려 SVG 로 그린다. 웹 캡처의 3px 점이 네모라 둥글리지 않는다
@@ -126,6 +127,11 @@ function Step({ step, next }: { step: StepView; next: StepView | undefined }) {
             <Text style={small}>{step.text}</Text>
             <Text style={[small, styles.tabular]}>{` ${step.detail}`}</Text>
           </View>
+          {step.turns.length > 0 ? (
+            <View style={styles.turns}>
+              {step.turns.map((turn, index) => <TurnLine key={index} turn={turn} icon={16} fontSize={tokens.text['12.5']} lineHeight={18} />)}
+            </View>
+          ) : null}
         </View>
       </View>
     );
@@ -472,6 +478,7 @@ const styles = StyleSheet.create({
   stepBodyNode: { flex: 1, minWidth: 0, paddingBottom: 10 },
   stepBodyLine: { flex: 1, minWidth: 0, paddingTop: 1, paddingBottom: tokens.space[3] },
   nodeName: { fontSize: tokens.text['14.5'], lineHeight: 20, fontWeight: tokens.weight.bold },
+  turns: { marginTop: 4, marginBottom: 6, gap: 3 },
   smallRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 },
   small: { fontSize: tokens.text[12], lineHeight: 17 },
   tabular: { fontVariant: ['tabular-nums'] },

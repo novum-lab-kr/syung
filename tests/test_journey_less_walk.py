@@ -119,7 +119,7 @@ class LessWalkByMetresTest(unittest.TestCase):
     (2026-12-03 운영 북촌 → 시청: 682 m 길이 502 m 길을 누르고 「덜 걷는 길」)."""
 
     def setUp(self):
-        active = patch.object(graph, "walk_path", lambda a, b: ([], 0, 0, []))
+        active = patch.object(graph, "walk_path", lambda a, b: ([], 0, 0, [], None))
         active.start()
         self.addCleanup(active.stop)
 

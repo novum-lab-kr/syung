@@ -9,10 +9,11 @@ import {createCoasterMotion} from './modes/coaster/motion.mts';   // 롤코 주�
 import {createCoasterRide} from './modes/coaster/ride.mts';   // 롤코 1인칭 타기
 import {createBottomSheet} from './ui/sheet.mts';import './ui/sheet_grab.mts';   // 아래 시트 · 따라가기 · 손잡이 공용 규칙(같은 단계에서 요청)
 import {createPopups} from './ui/popups.mts';   // 열차 · 역 정보창
-import './ui/station_sheet.tsx';import './bus/sheet_view.tsx';import './ui/journey_sheet.tsx';import './ui/train_sheet.tsx';import 'preact';import 'preact/jsx-runtime';import './components/route_card.tsx';import './components/step_list.tsx';import './components/segmented.tsx';import './components/place_search.tsx';import './components/ticket_picks.tsx';import './components/time_field.tsx';import './lib/place-search.mts';import {BAD_FIX_M} from './lib/ride-along.mts';import {createPlaceHistory,PLACE_HISTORY_KEY} from './lib/place-history.mts';import './lib/where_motion.mts';import './lib/time-wheel.mts';import './components/journey_when.tsx';import './components/journey_summary.tsx';import './components/chip.tsx';import './components/icons.tsx';import './components/sheet_frame.tsx';import './components/drawer.tsx';import './components/login_button.tsx';import './components/station_sheet.tsx';import './components/train_sheet.tsx';import './components/live_notice.tsx';   // (역 도착 · 버스 · 길찾기 · 열차 시트 화면 조각 · Preact · 길찾기 시트 · 아래 시트 · 검색 · 서랍이 쓰는 기초 컴포넌트: 같은 단계에서 요청)
+import './ui/station_sheet.tsx';import './bus/sheet_view.tsx';import './ui/journey_sheet.tsx';import './ui/train_sheet.tsx';import 'preact';import 'preact/jsx-runtime';import './components/route_card.tsx';import './components/step_list.tsx';import './components/turn_line.tsx';import './lib/walk_turns.mts';import './components/segmented.tsx';import './components/place_search.tsx';import './components/ticket_picks.tsx';import './components/time_field.tsx';import './lib/place-search.mts';import {BAD_FIX_M} from './lib/ride-along.mts';import {createPlaceHistory,PLACE_HISTORY_KEY} from './lib/place-history.mts';import './lib/where_motion.mts';import './lib/time-wheel.mts';import './components/journey_when.tsx';import './components/journey_summary.tsx';import './components/chip.tsx';import './components/icons.tsx';import './components/sheet_frame.tsx';import './components/drawer.tsx';import './components/login_button.tsx';import './components/station_sheet.tsx';import './components/train_sheet.tsx';import './components/live_notice.tsx';   // (역 도착 · 버스 · 길찾기 · 열차 시트 화면 조각 · Preact · 길찾기 시트 · 아래 시트 · 검색 · 서랍이 쓰는 기초 컴포넌트: 같은 단계에서 요청)
 import './components/settings.tsx';   // (메뉴 · 설정 부품: 서랍 몸통과 같은 단계에서 요청)
 import {settingsMenu as menu} from './ui/settings_menu.tsx';   // 설정 서랍의 몸통 칸(테마 · 도시 모드 · 성능) — 눌림 · 숨김은 이 창구로
 import {createJourneyMap} from './ui/journey.mts';   // 여정 지도 표시
+import {createCompass} from './ui/compass.mts';import {createHeadingUp} from './ui/heading_up.mts';import {headingYaw,isFaint,type Heading} from './lib/heading.mts';   // 폰 방향(나침반)
 import {createRideAlong} from './ui/ride_along.mts';import {forgetRideHere,loadRide,saveRide} from './lib/ride_resume.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import {warmArrival} from './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';import {LINE_COLORS} from './lib/line_colors.mts';import {createRideShareSend} from './ui/ride_share_send.mts';import './lib/ride-share-send.mts';import './components/ride_share.tsx';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업 · 노선 색표 line_colors — 위치 공유 받는 화면은 지도와 떼어 낸 share.html · share_page)
 import {browserLocationConsent,markLocationPress} from './user/location_consent.mts';   // 위치를 처음 쓰기 전 동의(2026-12-01)
 import {serverUrl,appMapMode} from './lib/server_url.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
@@ -24,7 +25,7 @@ import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유
 import {registerTransitLayers,registerLocationLayers,registerExitLayers,addBasemap as addBasemapLayers,BASEMAP_LAYERS,placeNameKeys,poiKind} from './map/layers.mts';   // 정적 층 등록 · 바탕 지도
 import {setBuildingKind,BUILDING_NAME_LAYER,BUILDING_SOURCE,type BuildingKind} from './map/buildings.mts';import {buildingHeightM,nearBox as nearBuildings} from './map/building_props.mts';   // 지도 건물 source 'bld'(수도권 국토부 · 그 밖 OpenFreeMap) · 건물 높이 규칙 — layers.mts · draw.mts 가 부르니 같은 단계에서 요청
 import './map/real_roads.mts';import './map/tile_stamp.mts';import './city/road_width.mts';import './map/tile_jobs.mts';import './map/building_merge.mts';import {shopName} from './map/shops.mts';import './map/sidewalks.mts';import './map/tilejson.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 · 타일 셈 Worker 창구 · 건물 타일 합치기 · 공공 상가정보 가게 층 — layers · 도시 생활 · 버스 · tile_jobs 가 부른다: 같은 단계에서 요청)
-import './lib/romanize.mts';   // (외국어 화면 가게 이름 로마자 — layers 가 부른다: 같은 단계에서 요청)
+import './lib/place-name.mts';import './lib/romanize.mts';   // (외국어 화면 가게 이름 로마자 — layers 가 부른다: 같은 단계에서 요청)
 import {ownGpsWatch,type GpsWatchControl} from './map/gps_watch.mts';   // 내 위치 단추의 GPS 옵션(켤 때마다 · 타고 가기 낮춤)
 import {createMapTheme} from './map/theme.mts';   // 테마 · 지도 색 · 해 위치 아이콘
 import {createUserPrefs} from './user/prefs.mts';   // 내 설정 창구(테마 · 지도 색 — 지금은 이 기기)
@@ -423,26 +424,27 @@ const locationConsent=browserLocationConsent(appMapMode(),()=>document.getElemen
 // 위치를 못 쓰게 됨(동의 취소 · 위치 권한 거부 code 1)을 듣는 곳: 타고 가기의 「위치 없이 시간표로 따라가요」(ui/ride_along locationRefused · 2026-12-03)
 const locationRefusedListeners=new Set<()=>void>();
 const locationRefused=()=>locationRefusedListeners.forEach(listener=>listener());
-{const trigger=geolocate.trigger.bind(geolocate);geolocate.trigger=()=>{if(!autoLocating)locateZoom(LOCATE_ZOOM);if(locationConsent.agreed())return trigger();void locationConsent.ensure().then(ok=>{if(ok)trigger();else locationRefused()});return false}}
+let ridingOn=false;   // 다시 열린 화면이 타고 가기를 이어 가는 중 — 사람이 누른 것이 아니라 [취소]했으면 다시 묻지 않는다
+{const trigger=geolocate.trigger.bind(geolocate);geolocate.trigger=()=>{if(!autoLocating)locateZoom(LOCATE_ZOOM);if(locationConsent.agreed()){compass?.ask();return trigger()}void (ridingOn?locationConsent.ensureQuietly():locationConsent.ensure()).then(ok=>{if(ok){compass?.ask();trigger()}else locationRefused()});return false}}
 // 타고 가기로 탄 열차를 따라가는 동안은 이름표 fade 를 끈다(ui/ride_along labelMode — 카메라가 1초에 2번 움직일 때마다 fade 0.3초 동안 지도를 프레임마다 다시 그렸다 · 2026-11-25).
 // MapLibre 는 fadeDuration 을 만들 때만 받아서 안쪽 값(_fadeDuration)을 바꾼다
 // 시트에서 열차 · 버스를 따라가는 동안도 끈다 — 따라가기 카메라가 움직일 때마다 fade 가 다시 시작돼 지도를 1초 50~57번 다시 그렸다(2026-11-27 잼 · 모바일 점검 표 A #1).
 // 두 주인(타고 가기 · 시트 따라가기)이 따로 켜고 끄니 MapLibre 가 읽는 그 칸을 getter 로 둔다(시트는 뒤에 생겨 followQuiet 를 그때 바꿔 낀다)
-const labelFade=(map as unknown as {_fadeDuration:number})._fadeDuration;let rideQuiet=false,followQuiet=()=>false;
-Object.defineProperty(map,'_fadeDuration',{configurable:true,get:()=>rideQuiet||followQuiet()?0:labelFade});
+const labelFade=(map as unknown as {_fadeDuration:number})._fadeDuration;let rideQuiet=false,headingQuiet=false,followQuiet=()=>false;   // headingQuiet: 폰 방향으로 지도를 돌리는 동안(아래 headingUp)
+Object.defineProperty(map,'_fadeDuration',{configurable:true,get:()=>rideQuiet||headingQuiet||followQuiet()?0:labelFade});
 function quietLabels(on:boolean){rideQuiet=on}
 // 타고 가기 정보 화면(탄 동안 이번 · 다음 역 — ui/ride_along infoScreen)이 지도를 덮는 동안은 지도를 다시 그리지 않는다(배터리 2단계 · 2026-11-25).
 // 열차 층 · 버스 층 · 타일 · 실시간 받기가 모두 map.triggerRepaint 로 그리기를 부르니 그 문 하나를 막는다(그리지 않으면 층들의 다음 프레임 예약도 저절로 끊긴다).
 // 열차 캔버스는 그 문과 따로 제 타이머(trainFrameSoon → drawTrains)로도 돈다 — 화면 안에 움직이는 열차가 있으면 정보 화면 뒤에서 1초 20번 계속 그렸다(2026-11-25 잼) → trainFrameSoon 도 rideInfoOn 이면 예약하지 않는다
 // 걷히면 문을 되돌리고 한 번 그려 이어 간다. 위치 · 실시간 받기 · 단계 판정은 그리기와 따로 돌아 그대로
 function rideInfoScreen(on:boolean){if(on===rideInfoOn)return;rideInfoOn=on;
-  if(on){map.triggerRepaint=()=>map;return}
+  syncHeading();if(on){map.triggerRepaint=()=>map;return}
   Reflect.deleteProperty(map,'triggerRepaint');map.triggerRepaint();trainFrameSoon(0)}
 function gpsLowPower(on:boolean){gpsWatch.lowPower(on)}
 // 위치가 켜진 채(저절로 켜진 경우 포함) 버튼을 누르면 MapLibre 는 끈다 — 끄지 않고 내 위치로 지도를 옮긴다.
 // 켜지는 중이면 그대로 기다린다. 오류 상태 · 지도를 움직여 둔 상태(background)는 라이브러리 그대로.
 const geolocateButton=map.getContainer().querySelector<HTMLButtonElement>('.maplibregl-ctrl-geolocate');
-geolocateButton?.addEventListener('click',ev=>{markLocationPress();const cls=geolocateButton.classList;   // 손으로 누름(앱 위치 대역 — 영구 거절이면 설정 안내)
+geolocateButton?.addEventListener('click',ev=>{markLocationPress();if(locationConsent.agreed())compass?.ask();const cls=geolocateButton.classList;   // 손으로 누름(앱 위치 대역 — 영구 거절이면 설정 안내)
   if(!cls.contains('maplibregl-ctrl-geolocate-active')||cls.contains('maplibregl-ctrl-geolocate-active-error'))return;
   ev.stopImmediatePropagation();locateZoom(LOCATE_ZOOM);if(cls.contains('maplibregl-ctrl-geolocate-waiting')||!lastFix)return;
   map.fitBounds(maplibregl.LngLatBounds.fromLngLat(new maplibregl.LngLat(lastFix.longitude,lastFix.latitude),lastFix.accuracy),{maxZoom:LOCATE_ZOOM,bearing:map.getBearing()},{geolocateSource:true});   // 라이브러리가 위치를 받을 때 옮기는 것과 같게
@@ -453,6 +455,28 @@ function unlockLocation(){const control=geolocate as unknown as {_watchState:str
   control._watchState='BACKGROUND';geolocateButton?.classList.add('maplibregl-ctrl-geolocate-background');geolocateButton?.classList.remove('maplibregl-ctrl-geolocate-active')}   // trackuserlocationend 같은 알림은 듣는 곳이 없어 내지 않는다
 // 앱이 되살린 자리(restoreView)를 내 위치가 덮지 않게: 켜지는 중이던 것도 점만 켜지게 바꾼다(라이브러리는 BACKGROUND 면 위치를 받아도 지도를 안 옮긴다)
 let viewRestored=false;
+// 폰이 향한 쪽(2026-12-18 D2): 웹은 센서(ui/compass), 앱은 다리 heading. 내 위치의 슝과 부채꼴이 그쪽을 본다 · 지도 돌리기(ui/heading_up)를 켜면 지도도.
+// 위치가 꺼졌거나 · 화면이 안 보이거나 · 탈것을 타는 동안은 쓰지 않는다(방향을 못 받은 기기는 단추도 없이 지금 화면 그대로)
+const locating=()=>!!lastFix&&(geolocate as unknown as {_watchState:string})._watchState!=='OFF';
+const wantsHeading=()=>locating()&&!document.hidden&&!rideInfoOn&&!meHidden&&!rider.ride&&!rideAlong.riding;
+const headingUp=createHeadingUp({map:map as unknown as Parameters<typeof createHeadingUp>[0]['map'],here:()=>lastFix?[lastFix.longitude,lastFix.latitude]:null,paused:()=>!wantsHeading()||followQuiet(),
+  changed:on=>{headingQuiet=on;appBridge?.headingUp(on);drawHeadingButton()}});
+let headingKnown=false;
+function phoneHeading(reading:Heading|null){const now=reading&&wantsHeading()?reading:null;headingKnown=!!now;
+  me.face(now&&headingYaw(now.heading),!!now&&isFaint(now.accuracy));if(!now&&!locating())headingUp.set(false,{north:true});headingUp.push(now&&now.heading);drawHeadingButton();trainFrameSoon(0)}
+const compass=appMapMode()?null:createCompass({wanted:wantsHeading,on:phoneHeading});
+// 방향을 쓸 수 있는지가 바뀌었을 때(위치 · 정보 화면 · 화면 숨김): 웹은 센서를 켜고 끄고, 앱은 바뀔 때만 보내니 마지막으로 받은 값을 다시 넣는다
+let appHeading:Heading|null=null;
+function syncHeading(){if(compass)compass.sync();else phoneHeading(appHeading)}
+document.addEventListener('visibilitychange',syncHeading);
+// 지도 돌리기 단추: 방향을 받은 뒤에만 보인다. 앱 지도 모드는 앱이 그린다
+const headingButton=appMapMode()?null:document.createElement('button');
+if(headingButton){const group=document.createElement('div');group.className='maplibregl-ctrl maplibregl-ctrl-group heading-ctrl';group.hidden=true;
+  headingButton.type='button';headingButton.className='heading-up';headingButton.title=tr('폰 방향으로 지도 돌리기');headingButton.setAttribute('aria-label',headingButton.title);
+  headingButton.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 18.5 20 12 16.5 5.5 20z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  headingButton.addEventListener('click',()=>headingUp.set(!headingUp.on,{north:true}));
+  group.append(headingButton);map.addControl({onAdd:()=>group,onRemove:()=>group.remove()},'top-right')}
+function drawHeadingButton(){if(!headingButton)return;headingButton.parentElement!.hidden=!headingKnown&&!headingUp.on;headingButton.setAttribute('aria-pressed',String(headingUp.on))}
 function locateDotOnly(){const control=geolocate as unknown as {_watchState:string};if(control._watchState==='WAITING_ACTIVE')control._watchState='ACTIVE_LOCK';unlockLocation()}
 // 권한 거부(code 1) 뒤 MapLibre 는 단추를 disabled 로 굳힌다(「Location not available」) — 다시 누를 수 있게 풀어 누를 때마다 동의 · 권한을 다시 묻는다(2026-12-03 범위 추가 ②).
 //  라이브러리는 이미 watch 를 끄고 OFF 로 돌려 두니 단추만 되살린다
@@ -483,8 +507,8 @@ geolocate.on('error',e=>{if(e.code===1){unfreezeLocate();locationRefused()}
 const METRO_AREA:[number,number,number,number]=[126.3,36.8,127.9,38.3];
 map.once('load',()=>{
   if(!navigator.geolocation)return;   // 앱 지도 모드도 같다(2026-12-02 「동의하면 gps 바로 켜서 내 위치」 · 웹과 같게): navigator.geolocation 은 앱 대역(app/src/map/webGeolocation.ts)이라 앱 동의 시트 → OS 권한으로 이어지고 웹뷰 권한 창은 뜨지 않는다
-  // 이 기기에서 처음이면 브라우저 권한 앞에 동의 시트부터(앱과 같게) — 동의한 기기만 자동으로 옮긴다(취소면 묻지 않고 그대로 · 다음 방문에 다시 묻는다)
-  void locationConsent.ensure().then(ok=>{if(!ok)return;navigator.geolocation.getCurrentPosition(pos=>{
+  // 이 기기에서 처음이면 브라우저 권한 앞에 동의 시트부터(앱과 같게) — 동의한 기기만 자동으로 옮긴다(취소면 그대로 · 취소한 기기에는 저절로 다시 묻지 않는다 — 내 위치 · 타고 가기를 누를 때만)
+  void locationConsent.ensureQuietly().then(ok=>{if(!ok)return;navigator.geolocation.getCurrentPosition(pos=>{
     const {longitude:x,latitude:y}=pos.coords,[w,s,e,n]=METRO_AREA;
     if(x<w||x>e||y<s||y>n)return;
     if((geolocate as unknown as {_watchState:string})._watchState!=='OFF')return;   // 그새 켰다(이어 간 타고 가기 · 손으로 누름): 또 누르면 꺼진다
@@ -493,7 +517,7 @@ map.once('load',()=>{
   },()=>{},{enableHighAccuracy:false,timeout:8000,maximumAge:300000})});
 });
 geolocate.on('geolocate',e=>{
-  autoLocating=false;lastFix=e.coords;me.fix(e);
+  autoLocating=false;lastFix=e.coords;me.fix(e);syncHeading();
 });
 let selected='all',trainsEnabled=true,ready=false,pendingLine:string|null=null;
 const $=(id:string)=>document.getElementById(id)!;
@@ -792,7 +816,7 @@ const sheetUI=createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,lan
   live:{get frameMs(){return frameMs()},get journey(){return journey},get routeBounds(){return journeyMap.routeBounds},get busLayer(){return busLayer},get rider(){return rider},get rideFollow(){return rideAlong.followingTrain},get stopRide(){return stopRide},get appMode(){return !!appBridge},get appPad(){return appBridge?appPad:null}}});   // 아래 시트 · 따라가기
 const {sheet,sheetBody,followBtn,openSheetView,closeSheet,sheetBusy,sheetPad,trainLngLat,follow,followBusStart,followSoon}=sheetUI;
 followQuiet=()=>!!(sheetUI.following||sheetUI.followBus);   // 시트 따라가기 동안 이름표 fade 끄기(위 labelFade)
-const journeyMap=createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,stationTrack,cityViaduct,sheetPad,journeyCasingPaint,journeyRidePaint,journeyStopPaint,unlockLocation,
+const journeyMap=createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,stationTrack,cityViaduct,sheetPad,journeyCasingPaint,journeyRidePaint,journeyStopPaint,unlockLocation:()=>{headingUp.set(false);unlockLocation()},   // 경로 전체를 보일 때: 지도 돌리기가 켜져 있으면 다음 방향에 지도가 다시 돌아 경로가 화면 밖으로 나갔다
   live:{get busLayer(){return busLayer},get eventLayer(){return eventLayer},get crowdLayer(){return crowdLayer},get settings(){return modeCtl.settings()},get stationAlpha(){return stationAlpha},set stationAlpha(v){stationAlpha=v}}});   // 여정 지도 표시
 const {rideCoords,showRoute,fitRoute,clearRoute,setSubwayOff,setRouteOpacity,focusRoute}=journeyMap;
 // 승차권 경로 지도에서 보기(user/account — 늦게 받는다)와 길찾기 · 버스 노선은 지도의 여정 자리를 같이 쓴다: 한쪽이 그리면 다른 쪽 막대 · 길을 치운다(ticketRouteGone)
@@ -997,7 +1021,7 @@ map.on('load',()=>{
     focusStation:(id,zoom)=>{const st=byId.get(id)!;map.flyTo({center:[st.lon,st.lat],zoom:zoom??Math.max(map.getZoom(),15)})},
     setMode:id=>{void appMode(id)},...appActions()},
     {mode:modeCtl.current,modes:modes.list().map(mode=>mode.id),colors,theme:theme.themeState(),prefs:prefsState(),ride:resumed&&{to:resumed.toName,plan:resumed.plan as JourneyPlan}});
-  if(resumed)try{rideAlong.resume(resumed)}catch(error){console.warn('타고 가기를 이어 가지 못했어요',error);rideAlong.stop();saveRide(rideStore,null)}   // 던지면 지운다(뜰 때마다 같은 오류로 되풀이하지 않게)
+  if(resumed)try{ridingOn=true;rideAlong.resume(resumed)}catch(error){console.warn('타고 가기를 이어 가지 못했어요',error);rideAlong.stop();saveRide(rideStore,null)}finally{ridingOn=false}   // 던지면 지운다(뜰 때마다 같은 오류로 되풀이하지 않게)
   if(appBridge){const bridge=appBridge;map.on('moveend',()=>bridge.viewMoved(appCamera));animFrame.push(appFollow);map.on('dragstart',appFollow);setInterval(()=>{if(busLayer?.selection)busLayer.refreshDetail()},1000)}   // 끌어서 · 버스가 사라져 풀린 따라가기 · 곧 오는 버스 자리(hero.ratio)
 });
 // ---- 다리 v2 앱 → 지도 일(앱 지도 모드 — ui/app_bridge.mts) --------------------------------------------
@@ -1058,6 +1082,8 @@ function appActions(){return {
   setShopKind:(kind:ShopKind|null)=>setShopKind(kind),   // 앱 상단 줄 가게 종류(null = 전체) — 고르면 행사를 끈다(prefsChanged 로 알린다)
   focusPoint:(lat:number,lng:number,zoom:number)=>{map.flyTo({center:[lng,lat],zoom})},   // 시트 위 가운데는 setPadding 이 잡아 둔 padding 그대로
   placeMarker:(at:[number,number]|null)=>{placeMarker=at;trainFrameSoon(0)},   // 앱 길찾기의 고른 곳 새싹이(웹 길찾기 setPlaceMarker 와 같은 그림)
+  heading:(reading:Heading|null)=>{appHeading=reading;phoneHeading(reading)},
+  headingUp:(on:boolean)=>{headingUp.set(on,{north:true});if(headingUp.on!==on)appBridge?.headingUp(headingUp.on)},   // 방향 · 위치를 모르면 안 켜진다
   centerPin:(on:boolean)=>{centerPin=on;trainFrameSoon(0)},   // 앱 「지도에서 고르기」의 가운데 마커(웹 고른 장소 핀과 같은 그림 · 좌표는 askView)
   rideBegin:(to:string,from:string|null)=>{const shown=journeyMap.displayedRoute;if(!shown||shown.busSelection)throw Error('보여 준 경로가 없다(showRoute 먼저)');rideAlong.startChecked(shown.plan as JourneyPlan&{arrives:string},to,from)},   // 칸이 빠진 경로는 엔진이 시작 전에 거절(타던 길 그대로 · failed)
   rideActions:()=>appRideActs,
@@ -1322,7 +1348,7 @@ if(!appMapMode()){menu.location(locationConsent.agreed());locationConsent.subscr
   locationConsent.withdraw();
   const control=geolocate as unknown as {_watchState:string;_clearWatch():void};
   if(control._watchState!=='OFF'){control._clearWatch();control._watchState='OFF'}
-  myLocation=null;lastFix=null;journey.forgetHere();forgetRideHere(rideStore);forgetDraftHere();
+  myLocation=null;lastFix=null;compass?.sync();phoneHeading(null);journey.forgetHere();forgetRideHere(rideStore);forgetDraftHere();
   forgetRideLog();
   (map.getSource('me') as maplibregl.GeoJSONSource|undefined)?.setData({type:'FeatureCollection',features:[]});
 }})}
@@ -1338,6 +1364,7 @@ menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:(
 // 언어(2026-12-09 사용자 「설정에 언어 변경」): 고른 값은 이 기기에(prefs lang · auto 가 기본 = 기기 · 브라우저 언어). 언어는 첫 스크립트가 사전을 끼워 넣을 때 정해지니 바꾸면 지도를 다시 연다
 // 주소의 ?lang 은 고른 값보다 먼저라 다시 열 때 뺀다. 앱 지도 모드는 메뉴 줄이 숨어 부르지 않는다(앱이 ?lang 로 정함)
 menu.language(prefs.get('lang')??'auto');
+// 고른 언어를 적고 화면을 다시 연다(설정의 언어 쪽 · 위치 동의 시트가 같이 쓴다)
 menu.on({language:choice=>{if(choice===(prefs.get('lang')??'auto'))return;prefs.set('lang',choice);const url=new URL(location.href);url.searchParams.delete('lang');location.assign(url.href)}});
 // ---- settings (header hamburger → right drawer): on/off switches ----
 {

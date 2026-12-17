@@ -41,6 +41,9 @@
 //   viewChanged(지도 → 앱 · lat · lng · zoom · pitch · bearing): 지도가 멈춘 자리. 계속 움직이면(따라가기는 장면마다 멈춤 알림이 온다) VIEW_GAP_MS 에 한 번 · 마지막 자리는 늦게라도. ready 전 · 롤코 1인칭으로 타는 중은 안 보낸다 ·
 //   restoreView(앱 → 지도 · 같은 다섯 칸 + mode): 다시 뜬 뒤 ready 를 받으면 한 번. 움직임 없이 옮기고 모드를 켠다. 경로 · 따라가기 · 타고 가기가 이미 화면을 잡고 있으면 모드만. 칸 하나라도 틀리면 통째로 무시하고 error bad_field
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
+// 폰 방향(2026-12-18 더하기만 · version 2 그대로 · 계획서 plans/feature/20261218-슝-도보-회전-안내-나침반.md 「계약 정본」): heading(앱 → 지도 · heading:진북 0 · 시계 방향 도 · 화면 위쪽 기준 | null = 모름 · accuracy:± 도 | null) —
+//   앱이 lib/heading createHeadingFeed 로 묶어 바뀔 때만 보낸다(지도는 다시 묶지 않는다). 앱이 뒤로 가거나 탈것을 타면 null · headingUp(앱 → 지도 · on) 폰 방향으로 지도 돌리기 ·
+//   headingUp(지도 → 앱 · on) 바뀔 때 — 손으로 지도를 움직이면 지도가 스스로 끈다. 방향을 모르면 켜 달라고 해도 안 켜진다(그때는 on:false 로 답한다)
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
 import type { MapStation, TrainPlan } from '../trains/types.mts';
@@ -109,6 +112,7 @@ export type MapMessage =
   | ({ type:'trainUpdate' } & TrainUpdate)
   | { type:'trainGone'; id:string }
   | { type:'followChanged'; id:string|null }
+  | { type:'headingUp'; on:boolean }
   | ({ type:'rideChanged' } & RideState)
   | { type:'rideAlerts'; alerts:RideAlertInfo[] }
   | { type:'prefsChanged'; prefs:PrefsState }
@@ -158,6 +162,8 @@ export type AppCommand =
   | { type:'restoreView'; view:MapCamera; mode:string }
   | { type:'placeMarker'; at:Position|null }
   | { type:'centerPin'; on:boolean }
+  | { type:'heading'; heading:number|null; accuracy:number|null }
+  | { type:'headingUp'; on:boolean }
   | { type:'rideBegin'; to:string; from:string|null }
   | ({ type:'rideAct' } & RideAct)
   | { type:'rideLogDeveloper'; on:boolean }
@@ -318,7 +324,13 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (data.lat === undefined && data.lng === undefined) return { ok:true, command:{ type, at:null } };
       if (!isNumber(data.lat) || data.lat < -90 || data.lat > 90 || !isNumber(data.lng) || data.lng < -180 || data.lng > 180) return bad('lat 은 -90~90 · lng 는 -180~180 의 수(둘 다 없으면 지우기)');
       return { ok:true, command:{ type, at:[data.lng, data.lat] } };
-    case 'centerPin':
+    case 'heading': {
+      const { heading, accuracy = null } = data;
+      if (heading !== null && (!isNumber(heading) || heading < 0 || heading > 360)) return bad('heading 은 진북에서 시계 방향 0~360도(모르면 null)');
+      if (accuracy !== null && (!isNumber(accuracy) || accuracy < 0)) return bad('accuracy 는 ± 도(모르면 null)');
+      return { ok:true, command:{ type, heading, accuracy } };
+    }
+    case 'headingUp': case 'centerPin':
       if (typeof data.on !== 'boolean') return bad('on 은 true · false');
       return { ok:true, command:{ type, on:data.on } };
     case 'rideBegin':
@@ -373,6 +385,8 @@ export interface BridgeActions {
   setShopKind?(kind:ShopKind | null):void;   // null = 전체
   focusPoint?(lat:number, lng:number, zoom:number):void;
   placeMarker?(at:Position|null):void;   // at: [경도, 위도] · null 은 지우기
+  heading?(reading:{ heading:number; accuracy:number|null }|null):void;   // 폰이 향한 쪽(null = 모름)
+  headingUp?(on:boolean):void;   // 폰 방향으로 지도 돌리기
   centerPin?(on:boolean):void;   // 「지도에서 고르기」 가운데 슝 마커 켜기 · 끄기
   view?():MapView;
   restoreView?(view:MapCamera, mode:string):void;
@@ -425,6 +439,8 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     case 'setShopKind': need(actions.setShopKind, command.type).call(actions, command.kind); return;
     case 'focusPoint': need(actions.focusPoint, command.type).call(actions, command.lat, command.lng, command.zoom); return;
     case 'placeMarker': need(actions.placeMarker, command.type).call(actions, command.at); return;
+    case 'heading': need(actions.heading, command.type).call(actions, command.heading === null ? null : { heading:command.heading, accuracy:command.accuracy }); return;
+    case 'headingUp': need(actions.headingUp, command.type).call(actions, command.on); return;
     case 'centerPin': need(actions.centerPin, command.type).call(actions, command.on); return;
     case 'askView': { const view = need(actions.view, command.type).call(actions); reply({ type:'view', lat:view.lat, lng:view.lng, zoom:view.zoom }); return }
     case 'restoreView': need(actions.restoreView, command.type).call(actions, command.view, command.mode); return;
@@ -528,6 +544,7 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     // 열차 시트(watch 중): 1초마다 · 예측이 없어지면 gone
     trainUpdate(update:TrainUpdate):void { if (actions) send({ type:'trainUpdate', ...update }) },
     trainGone(id:string):void { if (actions) send({ type:'trainGone', id }) },
+    headingUp(on:boolean):void { if (actions) send({ type:'headingUp', on }) },
     followChanged(id:string|null):void { state({ type:'followChanged', id }) },
     rideChanged(ride:RideState):void { state({ type:'rideChanged', ...ride }) },
     // 타고 가기 알림 예약 전체(전체 교체 — 목록에 없는 예약은 앱이 지운다 · 빈 목록 = 모두 지움. 이미 뜬 알림은 그대로)

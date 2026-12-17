@@ -28,7 +28,7 @@ import {createTimeWheel} from '../lib/time-wheel.mts';   // 길찾기 시각 고
 import {accountView, avatarLook, drawProviders, nameLength, NAME_MAX} from './account_view.tsx';   // 내 정보 쪽(#menuAccount) 그리기 — Preact
 import type {Me, Avatar, Stats} from './account_view.tsx';
 import '../components/ticket_card.tsx';import '../components/place_field.tsx';import '../components/time_field.tsx';import '../components/day_picker.tsx';import '../components/route_head.tsx';import '../components/save_button.tsx';import '../components/button.tsx';import '../components/ticket_form.tsx';import '../components/route_picker.tsx';import '../components/account_page.tsx';   // (승차권 · 내 정보 부품: tickets_view 와 같은 단계에서 요청)
-import {ticketsView, DAYS, esc, shortName, timeParts} from './tickets_view.tsx';   // 승차권 · 발권 · 장소 · 경로 쪽 그리기 — Preact
+import {ticketsView, DAYS, chainName, esc, timeParts} from './tickets_view.tsx';   // 승차권 · 발권 · 장소 · 경로 쪽 그리기 — Preact
 import type {Place, FoundPlace, PlaceKey, SlimLeg, SlimRoute, Ticket} from './tickets_view.tsx';
 import type {RouteKind} from './ticket_routes.mts';
 import {usefulRoutes, quickestRoute, rideSig, routeForTicket, nextRideDay, routeAt, routeFilterView, chosenAfter, routeUrl} from './ticket_routes.mts';   // 승차권 경로 고르기(길 모양 · 거르기 · 다음 탈 날)
@@ -116,9 +116,9 @@ async function send<B = Changed>(method:string, url:string, body?:unknown):Promi
 // 발권할 때 고른 경로가 있으면 그 경로로(사용자 결정 2026-10-27), 없으면(옛 승차권) 다음 탈 날 그 시각으로 길을 찾아 거른 뒤 가장 빠른 길로(2026-10-29).
 function chainHTML(t:Ticket, legs:readonly SlimLeg[]) {
   const rides = legs.filter(l => l.type !== 'walk');
-  const names = [stationOnly(t.from.name), ...rides.slice(0, -1).map(l => l.to), stationOnly(t.to.name)];
+  const names = [stationOnly(t.from.name), ...rides.slice(0, -1).map(l => l.to), stationOnly(t.to.name)], middle = (at:number) => at > 0 && at < names.length - 1 && rides[at - 1]?.type !== 'bus';   // middle: 갈아타는 지하철역
   const tag = rides.length > 1 ? tr('환승 {n}', { n: rides.length - 1 }) : rides.length ? tr('바로') : tr('걸어서');
-  return names.map(n => `<span title="${esc(n)}">${esc(shortName(n!))}</span>`).join('<em>→</em>') + `<small>${tag}</small>`;
+  return names.map((n, at) => `<span title="${esc(n)}">${esc(chainName(n!, middle(at)))}</span>`).join('<em>→</em>') + `<small>${tag}</small>`;
 }
 const chains = new Map<string, string>();   // 승차권 번호 + 출발 · 도착 · 물은 시각(다음 탈 날) → 그린 HTML(한 화면에서 다시 안 부름)
 // put: 뒷면 첫 줄에 넣을 HTML(고른 경로 · 이미 찾은 길이면 바로, 아니면 길을 찾은 뒤)
@@ -135,7 +135,7 @@ async function fillChain(t:Ticket, put:(html:string)=>void) {
     html = chainHTML(t, plan.legs);
     chains.set(key, html);
   } catch {
-    html = `<span>${esc(shortName(t.from.name))}</span><em>→</em><span>${esc(shortName(t.to.name))}</span><small>${tr('길을 찾지 못했어요')}</small>`;
+    html = `<span>${esc(chainName(t.from.name))}</span><em>→</em><span>${esc(chainName(t.to.name))}</span><small>${tr('길을 찾지 못했어요')}</small>`;
   }
   put(html);
 }

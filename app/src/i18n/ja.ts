@@ -250,6 +250,7 @@ export const ja: Record<TextKey, string> = {
   'ride.beginFailed': 'この経路では乗車を開始できませんでした',
   'map.opening': '地図を開いています',
   'map.reopen': 'もう一度開く',
+  'map.headingUp': 'スマホの向きに地図を回す',
   'theme.auto': '自動',
   'theme.light': 'ライト',
   'theme.dark': 'ダーク',

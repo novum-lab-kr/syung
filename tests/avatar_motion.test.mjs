@@ -118,3 +118,21 @@ test('다크 색: 새싹 후드만 다크에서 바뀌고 라이트 · 다른 �
   const builder = await import('../web/map/avatars/builder.mts');
   assert.ok(hasColor(buildAvatarMesh(builder, { dark: true }), '#FFD400'), '다크 색을 안 적은 모양은 그대로');
 });
+
+test('폰 방향: 서 있으면 그쪽으로 가까운 쪽으로 돌고 · 걸어도 폰 방향 · 모르게 되면 보던 쪽에 남는다', () => {
+  let t = 0; const m = createMyMotion({ now: () => t });
+  m.fix(at(0, 0), t); m.at(t); m.face(3); m.at(t += 16);
+  m.face(-3);   // 3 → -3 은 π 를 넘어 0.28 만 돈다
+  const part = m.at(t += 50); assert.equal(part.animating, true); assert.ok(Math.abs(part.yaw) > 3, String(part.yaw)); assert.deepEqual(part.beam, { faint: false });
+  for (let i = 0; i < 60; i++) m.at(t += 50);
+  assert.equal(m.at(t).yaw, -3); assert.equal(m.at(t).animating, false);
+  m.face(null); assert.equal(m.at(t).yaw, -3); assert.equal(m.at(t).beam, null);
+});
+test('폰 방향: 빨리 옮기는 동안(탈것)은 이동 방향 · 부채꼴 없음 · 걸어서 내리면 다시 폰 방향', () => {
+  let t = 0; const m = createMyMotion({ now: () => t }); m.face(2, true);
+  for (let i = 0; i < 8; i++) { t = i * 1000; m.fix(at(i * 15, 0), t); m.at(t); }
+  assert.ok(Math.abs(m.at(t).yaw) < .1); assert.equal(m.at(t).beam, null);
+  for (let i = 0; i < 12; i++) { t += 1000; m.fix(at(105 + i, 0), t); m.at(t); }
+  for (let i = 0; i < 60; i++) m.at(t += 50);
+  assert.equal(m.at(t).yaw, 2); assert.deepEqual(m.at(t).beam, { faint: true });
+});

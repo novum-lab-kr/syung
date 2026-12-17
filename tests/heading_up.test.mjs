@@ -1,0 +1,95 @@
+// 지도 돌리기(web/ui/heading_up.mts) — 끄면 북쪽이 위로, 위치가 새로 와 카메라 이동이 끊겨도 끝까지 돌아간다
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { createHeadingUp } from '../web/ui/heading_up.mts';
+
+// 시계로만 움직이는 지도: easeTo 는 duration 뒤에 닿고, cut() 은 그 사이 다른 이동(내 위치 따라가기)이 끊은 것
+function fakeMap(timers) {
+  let bearing = 0, ease = null;
+  const listeners = {};
+  const at = () => ease ? ease.from + (ease.to - ease.from) * Math.min(1, (timers.now() - ease.start) / ease.ms) : bearing;
+  const settle = () => { if (ease && timers.now() - ease.start >= ease.ms) { bearing = ease.to; ease = null; } };
+  return {
+    getBearing: () => { settle(); return at(); }, getZoom: () => 17, isMoving: () => { settle(); return !!ease; },
+    project: () => ({x: 100, y: 100}), getContainer: () => ({clientWidth: 390, clientHeight: 844}),
+    easeTo(options) { const from = at(); ease = {from, to: options.bearing, start: timers.now(), ms: options.duration}; },
+    on(type, listener) { listeners[type] = listener; },
+    cut() { bearing = at(); ease = null; }, drag() { listeners.dragstart({originalEvent: {}}); },
+  };
+}
+function setup(t) {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date']});
+  const map = fakeMap({now: () => Date.now()}), seen = [], pass = ms => { for (let spent = 0; spent < ms; spent += 10) t.mock.timers.tick(10); };
+  const up = createHeadingUp({map, here: () => [127, 37.5], paused: () => false, changed: on => seen.push(on)});
+  up.push(90); up.set(true); pass(1000);
+  assert.equal(map.getBearing(), 90);
+  return {map, up, seen, pass};
+}
+
+test('끄면 북쪽이 위로 — 돌아가는 사이 위치가 새로 와 끊겨도 다시 돌아간다', t => {
+  const {map, up, seen, pass} = setup(t);
+  up.set(false, {north: true}); pass(100); map.cut(); pass(2000);
+  assert.equal(map.getBearing(), 0);
+  assert.deepEqual(seen, [true, false]);
+});
+
+test('돌아가는 사이 손으로 끌면 그 자리에 둔다 · 다시 켜면 켜진 쪽이 이긴다', t => {
+  const {map, up, pass} = setup(t);
+  up.set(false, {north: true}); pass(100); map.cut(); map.drag(); const left = map.getBearing(); pass(2000);
+  assert.ok(left > 1);
+  assert.equal(map.getBearing(), left);
+  up.set(true); pass(50); up.set(false, {north: true}); pass(50); up.set(true); pass(2000);
+  assert.equal(map.getBearing(), 90);
+});
+
+// 본체의 폰 방향 구간만 잘라 앱 지도 모드로 돌린다(위치 · 정보 화면 · 다리 명령이 이어지는 자리)
+function body(t) {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date']});
+  const main = stripTypeScriptTypes(fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8'));
+  const cut = (head, tail) => { const from = main.indexOf(head), to = main.indexOf(tail, from); assert.ok(from >= 0 && to > from, head); return main.slice(from, to); };
+  const faces = [], seen = [], listeners = {}, map = Object.assign(Object.create({triggerRepaint() {}}), fakeMap({now: () => Date.now()}));   // 본체는 막은 triggerRepaint 를 지워 원형의 것으로 되돌린다
+  const geolocate = {_watchState: 'ACTIVE_LOCK', on: (type, listener) => { listeners[type] = listener; }};
+  const page = {hidden: false, addEventListener: (type, listener) => { listeners[type] = listener; }};
+  const deps = {createHeadingUp, createCompass: () => assert.fail('앱은 센서를 안 듣는다'), headingYaw: heading => heading, isFaint: () => false, map, geolocate, document: page,
+    me: {face: yaw => faces.push(yaw), fix() {}}, appMapMode: () => true, appBridge: {headingUp: on => seen.push(on)}, drawHeadingButton() {}, trainFrameSoon() {}, followQuiet: () => false,
+    rider: {ride: null}, rideAlong: {riding: false}, unlocked: () => seen.push('unlock')};
+  const made = new Function(...Object.keys(deps), `let lastFix=null,autoLocating=false,meHidden=false,rideInfoOn=false,headingQuiet=false;const unlockLocation=unlocked;
+    ${cut('const locating=', '// 지도 돌리기 단추:')}
+    ${cut('function rideInfoScreen(', 'function gpsLowPower(')}
+    ${cut("geolocate.on('geolocate',e=>{", "let selected=")}
+    return {headingUp,rideInfoScreen,actions:{${cut('heading:(reading', 'centerPin:')}},journey:{${main.match(/createJourneyMap\(\{map,[^\n]*?(unlockLocation[^\n]*)/)[1]}
+    }}`)(...Object.values(deps));
+  return {...made, map, page, geolocate, listeners, faces, seen, locate: () => listeners.geolocate({coords: {longitude: 127, latitude: 37.5}})};
+}
+
+test('앱이 방향을 첫 위치보다 먼저 보내도 위치가 오면 쓴다 · 정보 화면 · 숨긴 화면에서 돌아와도 다시 쓴다', t => {
+  const run = body(t), last = () => run.faces.at(-1);
+  run.actions.heading({heading: 90, accuracy: 5});
+  assert.equal(last(), null);   // 아직 위치를 모른다
+  run.locate(); assert.equal(last(), 90);
+  run.rideInfoScreen(true); run.actions.heading({heading: 120, accuracy: 5}); assert.equal(last(), null);
+  run.rideInfoScreen(false); assert.equal(last(), 120);
+  run.page.hidden = true; run.listeners.visibilitychange(); run.actions.heading({heading: 200, accuracy: 5}); assert.equal(last(), null);
+  run.page.hidden = false; run.listeners.visibilitychange(); assert.equal(last(), 200);
+  run.actions.heading(null); run.locate(); assert.equal(last(), null);   // 앱이 모른다고 하면 옛 값을 되살리지 않는다
+});
+
+test('경로 전체를 보일 때는 지도 돌리기를 끄고 내 위치 따라가기를 푼다 · 따라가기가 이미 풀렸어도 끈다', t => {
+  const run = body(t);
+  run.locate(); run.actions.heading({heading: 90, accuracy: 5}); run.actions.headingUp(true);
+  assert.equal(run.headingUp.on, true);
+  run.geolocate._watchState = 'BACKGROUND'; run.journey.unlockLocation();
+  assert.equal(run.headingUp.on, false);
+  assert.deepEqual(run.seen, [true, false, 'unlock']);
+});
+
+test('위치가 꺼져 돌리기가 꺼지면 지도를 북쪽이 위로 되돌린다(단추도 사라져 사람이 못 되돌린다)', t => {
+  const run = body(t), pass = ms => { for (let spent = 0; spent < ms; spent += 10) t.mock.timers.tick(10); };
+  run.locate(); run.actions.heading({heading: 90, accuracy: 5}); run.actions.headingUp(true); pass(1000);
+  assert.equal(run.map.getBearing(), 90);
+  run.geolocate._watchState = 'OFF'; run.actions.heading(null); pass(1000);
+  assert.equal(run.headingUp.on, false);
+  assert.equal(run.map.getBearing(), 0);
+});

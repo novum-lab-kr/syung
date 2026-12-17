@@ -3,7 +3,7 @@
 import { tr } from '../i18n/index.mts';
 import type { ComponentChildren } from 'preact';
 import type { StepView } from '../lib/journey-ui.mts';
-import { DAYS, esc, shortName } from '../user/ticket_routes.mts';
+import { DAYS, chainName, esc } from '../user/ticket_routes.mts';
 import { Button } from './button.tsx';
 import { DOWN } from './icons.tsx';
 import { StepList } from './step_list.tsx';
@@ -39,7 +39,7 @@ export interface TicketCardProps {
 }
 // 누르면 뒤집기. '고치기 ›' · '지도에서 보기' · '경로 자세히' 는 카드를 뒤집지 않는다 — 누름은 카드의 onClick 이 class 로 나눈다
 export function TicketCard({ ticket, today, flipped, chain, mapping, steps, onFlip, onEdit, onMap, onSteps }:TicketCardProps) {
-  const waiting = `<span>${esc(shortName(ticket.from.name))}</span><em>→</em><span>${esc(shortName(ticket.to.name))}</span>`;
+  const waiting = `<span>${esc(chainName(ticket.from.name))}</span><em>→</em><span>${esc(chainName(ticket.to.name))}</span>`;
   return <><div class={flipped ? 'ticket flipped' : 'ticket'} onClick={event => {
     if ((event.target as Element).closest('.tk-steps-btn')) { event.stopPropagation(); onSteps(); return }
     if ((event.target as Element).closest('.tk-edit')) { event.stopPropagation(); onEdit(); return }

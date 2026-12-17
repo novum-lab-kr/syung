@@ -29,7 +29,7 @@ globalThis.fakeLocation = location;
 
 const STUBS = {
   './useMyLocation': 'export const loadLocation = async () => globalThis.fakeLocation;',
-  './locationConsent': 'export const ensureLocationConsent = async () => true; export const hasConsent = () => true; export const subscribeConsent = () => () => {};',
+  './locationConsent': 'export const ensureLocationConsent = async () => true; export const ensureLocationConsentQuietly = async () => globalThis.fakeGeo.quiet ?? true; export const hasConsent = () => true; export const subscribeConsent = () => () => {};',
   './locationSettings': 'export const grantLocation = async () => globalThis.fakeGeo.granted;',
 };
 registerHooks({
@@ -64,7 +64,7 @@ function webView() {
 const settle = async () => { for (let round = 0; round < 10; round++) await Promise.resolve(); };
 const position = { coords: { latitude: 37.6, longitude: 127.07, accuracy: 5, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: 1 };
 const ask = (id = 1) => ({ type: 'geoAsk', page: 'p1', id, watch: true, high: true, pressed: false });
-const reset = () => { fake.granted = true; fake.watchThrows = 0; fake.watches = []; };
+const reset = () => { fake.quiet = true; fake.granted = true; fake.watchThrows = 0; fake.watches = []; };
 
 test('스트림이 오류로 끝나면 웹에 못 구함(2)을 알리고 다시 걸어 새 위치를 준다', async () => {
   reset();
@@ -160,5 +160,55 @@ test('걸기가 끝나기 전에 온 오류도 끝난 스트림을 치우고 하
   fake.watches[1].callback(position);
   assert.deepEqual(web.calls.at(-1), ['fix', 1]);
   location.watchPositionAsync = watchPositionAsync;
+  answer.close();
+});
+
+// 폰 방향 센서는 지도가 위치를 따라가는 동안만 켠다(plans/feature/20261218-슝-도보-회전-안내-나침반.md)
+test('따라가기가 걸리면 켜짐, 다 없어지면 잠시 뒤 꺼짐을 한 번씩 알린다 — 끊고 바로 다시 거는 사이와 끊김은 켜진 채', async () => {
+  reset();
+  const seen = [], web = webView(), answer = createGeoAnswer(web.inject, on => seen.push(on));
+  answer.handle({ ...ask(), watch: false });
+  await settle();
+  assert.deepEqual(seen, [], '한 번 받기는 따라가기가 아니다');
+  answer.handle(ask(2));
+  await settle();
+  assert.deepEqual(seen, [true]);
+  // 웹이 정확도를 바꿀 때: 끊고 곧 다시 건다
+  answer.handle({ type: 'geoStop', page: 'p1', id: 2 });
+  answer.handle(ask(3));
+  await settle();
+  mock.timers.tick(3000);
+  assert.deepEqual(seen, [true]);
+  fake.watches.at(-1).errorHandler('LocationUnavailable');
+  mock.timers.tick(3000);
+  assert.deepEqual(seen, [true], '끊겨 다시 거는 중');
+  answer.handle({ type: 'geoStop', page: 'p1', id: 3 });
+  mock.timers.tick(3000);
+  assert.deepEqual(seen, [true, false]);
+  answer.close();
+});
+
+test('권한을 거절한 따라가기는 켜짐을 알리지 않는다', async () => {
+  reset();
+  fake.granted = false;
+  const seen = [], answer = createGeoAnswer(webView().inject, on => seen.push(on));
+  answer.handle(ask());
+  await settle();
+  mock.timers.tick(3000);
+  assert.deepEqual(seen, []);
+  answer.close();
+});
+
+test('동의를 취소한 기기: 지도가 저절로 부르면 묻지 않고 거부(1), 손으로 누르면 동의를 묻는 길로 간다', async () => {
+  reset();
+  fake.quiet = false;
+  const web = webView(), answer = createGeoAnswer(web.inject);
+  answer.handle(ask());
+  await settle();
+  assert.deepEqual(web.calls, [['fail', 1, 1]]);
+  assert.equal(fake.watches.length, 0);
+  answer.handle({ ...ask(2), pressed: true });
+  await settle();
+  assert.equal(fake.watches.length, 1);
   answer.close();
 });

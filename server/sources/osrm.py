@@ -23,5 +23,5 @@ class OsrmSource:
         return self._get(f"{self.base_url}/nearest/v1/foot/{p[1]:.6f},{p[0]:.6f}?number={number}")
 
     def route(self, a: tuple[float, float], b: tuple[float, float]) -> dict[str, Any]:
-        """a→b 걷는 길(a · b 는 (lat, lng)): 첫 경로 하나."""
-        return self._get(f"{self.base_url}/route/v1/foot/{a[1]:.6f},{a[0]:.6f};{b[1]:.6f},{b[0]:.6f}?overview=full&geometries=geojson")["routes"][0]
+        """a→b 걷는 길(a · b 는 (lat, lng)): 첫 경로 하나. steps: 회전 자리 · 길 이름(services/walk_turns.py)."""
+        return self._get(f"{self.base_url}/route/v1/foot/{a[1]:.6f},{a[0]:.6f};{b[1]:.6f},{b[0]:.6f}?overview=full&geometries=geojson&steps=true")["routes"][0]

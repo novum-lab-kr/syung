@@ -5,9 +5,11 @@
 // 서버 응답(server/services/journey_graph.py · sources/kakao.py) 중 이 파일이 읽는 칸(path · stations · trainNo 는 여정 지도 표시 ui/journey 가 읽는다)
 import { lineName, stationName, tr, withLang } from '../i18n/index.mts';
 import { appMapMode, serverUrl } from './server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로 · 브라우저 뒤로는 웹에서만
+import { placeLabel } from './place-name.mts';
 import { endName, findEvents, sharedFromName, findStations, inkOn, mergeHits, sameSpot, swappedEnds, type FoundPlace, type PlaceHit, type PlaceKind, type SearchableEvent, type SearchableStation } from './place-search.mts';
 import type { PlaceHistory } from './place-history.mts';   // 전에 고른 장소(이 기기에만 · 본체가 만들어 넘긴다)
 import { createTimeWheel, type TimeWheel } from './time-wheel.mts';
+import { turnList, type TurnView } from './walk_turns.mts';   // 걷는 구간의 회전 안내(본체가 같은 단계에서 요청)
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from './ride-along.mts';   // 타고 가기에서 걷는 구간만 다시 찾기(본체가 같은 단계에서 요청)
 import { courseView, type CourseResponse, type CourseView } from './course.mts';   // 도착역 근처 오늘 행사(역 시트 「오늘 뭐 하지?」와 같은 셈 · 본체가 같은 단계에서 요청)
 import { arrivalMs, type CrowdArriveView, type CrowdNowView } from '../map/crowd.mts';   // 혼잡도 글 한 줄(본체가 같은 단계에서 요청)
@@ -55,7 +57,7 @@ export interface BusChipView { route:string; color:string; ink:string; side:stri
 export interface AlightChipView { route:string; color:string; ink:string; where:string }
 export type StepView =
   | { kind:'place'; at:'start' | 'end'; name:string; time:string | null }
-  | { kind:'walk'; text:string; detail:string }
+  | { kind:'walk'; text:string; detail:string; turns?:TurnView[] }   // turns: 꺾는 곳 차례(길찾기만 · 회전을 모르거나 꺾는 곳이 없으면 칸 없음)
   | { kind:'board'; name:string; color:string; time:string | null }
   | { kind:'ride'; color:string; ink:string; bus:boolean; chip:string; toward:string | null; chips:BusChipView[]; info:string; live:string | null }
   | { kind:'alight'; name:string; color:string; time:string | null; chips:AlightChipView[] };
@@ -160,7 +162,7 @@ const textW = (t:string) => [...String(t)].reduce((w, ch) => w + (/[가-힣]/.te
 // 단계 목록을 만들 때 읽는 구간 칸. 길찾기 구간과 승차권에 저장한 구간이 같이 쓰는 모양이라 모두 있을 수도 없을 수도 있다
 // (저장한 구간에는 걷는 거리 · 정거장 수 · 방면이 없다 — 있는 칸만 그리고 없으면 그 줄 없이)
 export interface StepLeg { type:string; label?:string; seconds?:number; metres?:number; exit?:string; line?:string; route?:string; color?:string; from?:string; to?:string; departs?:string; arrives?:string;
-  direction?:string | null; destination?:string | null; toward?:string; stops?:number; wait?:number; realtime?:boolean; trainNow?:string | null; alternatives?:readonly BusAlternative[] }
+  direction?:string | null; destination?:string | null; toward?:string; stops?:number; wait?:number; realtime?:boolean; trainNow?:string | null; alternatives?:readonly BusAlternative[]; turns?:unknown }
 // 한 구간 안의 분(탄 시각 차이 · 한 분 이상). 시각이 없으면 null
 const rideMinutes = (leg:StepLeg) => leg.departs && leg.arrives ? Math.max(1, (hm(leg.arrives) - hm(leg.departs) + 1440) % 1440) : null;
 // 걷기 한 줄의 글자: 어디까지 걸어서 가는지(지하철에서 나올 때는 출구부터)
@@ -177,11 +179,11 @@ export const ALT_SHOWN = 3;
 const sideStop = (stop:SideStop) => stop.walkMinutes ? tr('{n}분', { n: stop.walkMinutes }) : `${stop.metres}m`;
 // 경로의 단계 목록: 출발 → (걷기 / 승차 → 타기 → 하차)… → 도착. times 가 있으면(길찾기) 시각 · 기다림 · 실시간 줄을 더한다
 export function routeSteps(legs:readonly StepLeg[], ends:{ from:string; to:string }, colors:Colors, times:{ start:string; end:string } | null = null):StepView[] {
-  const rows:StepView[] = [{kind: 'place', at: 'start', name: ends.from, time: times?.start ?? null}];
+  const rows:StepView[] = [{kind: 'place', at: 'start', name: placeLabel(ends.from), time: times?.start ?? null}];
   legs.forEach((leg, at) => {
     if (leg.type === 'walk') {
-      const minutes = min(leg.seconds ?? 0);
-      rows.push({kind: 'walk', text: walkText(legs[at - 1], legs[at + 1], leg.exit ?? '', leg.label), detail: `${tr('{n}분', { n: minutes })}${leg.metres ? ` · ${Math.round(leg.metres / 10) * 10}m` : ''}`});
+      const minutes = min(leg.seconds ?? 0), turns = times ? turnList(leg) : [];
+      rows.push({kind: 'walk', text: walkText(legs[at - 1], legs[at + 1], leg.exit ?? '', leg.label), detail: `${tr('{n}분', { n: minutes })}${leg.metres ? ` · ${Math.round(leg.metres / 10) * 10}m` : ''}`, ...(turns.length ? {turns} : {})});
       return;
     }
     const bus = leg.type === 'bus', place = (name:string | undefined) => bus ? name ?? '' : tr('{station}역', { station: stationName(name ?? '') });
@@ -197,7 +199,7 @@ export function routeSteps(legs:readonly StepLeg[], ends:{ from:string; to:strin
       {kind: 'alight', name: tr('{place} 하차', { place: place(leg.to) }), color, time: times ? leg.arrives ?? null : null,
         chips: others.flatMap(other => other.alightAt ? [{route: other.route, color: other.color, ink: inkOn(other.color), where: other.alightAt.name}] : [])});
   });
-  rows.push({kind: 'place', at: 'end', name: ends.to, time: times?.end ?? null});
+  rows.push({kind: 'place', at: 'end', name: placeLabel(ends.to), time: times?.end ?? null});
   return rows;
 }
 // 띠의 칸들(셈) — HTML 글자(routeTrack · 승차권 · 아래 막대)와 화면 조각(결과 카드)이 같이 그린다
@@ -470,7 +472,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   function fold() {
     const label = whenLabel();
     view.done = true; view.stage = 'route';
-    view.summary = {from: names.from, to: names.to, when: label, aria: tr('{from}에서 {to}까지, {when}', { from: names.from, to: names.to, when: label })};
+    view.summary = {from: names.from, to: names.to, when: label, aria: tr('{from}에서 {to}까지, {when}', { from: placeLabel(names.from), to: placeLabel(names.to), when: label })};
   }
 
   // ---- results: one row per route; a bar shows each part of the trip at its real share of the time

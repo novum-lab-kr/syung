@@ -1,15 +1,18 @@
 // 장소 검색 화면 조각: 웹 components/place_search.tsx + syung.css .ps-* · .jstep 와 같은 구조 · 문구 · 크기. 상태 · 찾기는 JourneySheet 가 들고 여기는 그리기만.
-import { lineName, liveText, stationName } from '../i18n/names';
+import { lineName, liveText } from '../i18n/names';
+import { endLabel, endWords } from '../i18n/placeName';
 import { ONE_LINE, t } from '../i18n/t';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
 import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { placeWords } from '../../../web/lib/place-name.mts';
 import { distanceText, inkOn, type PlaceHit } from '../../../web/lib/place-search.mts';
 import { BackIcon, CloseIcon, SearchIcon } from '../components/Icons';
 import type { Ticket } from '../account/api';
 import { BrandLogo } from '../account/icons';
 import { LoginLogo } from '../account/LoginMotion';
+import { KoName } from '../components/KoName';
 import { SheetScrollContext } from '../components/Sheet';
 import { EventKindMark } from '../components/EventKindMark';
 import { eventKind } from './eventKinds';
@@ -20,8 +23,8 @@ import { useTheme } from '../theme/useTheme';
 
 export const PLACE_SEARCH_LABEL = t('search.label');
 const MIN_ASK = 2;
-// 역 줄(노선이 있는 줄)만 역 이름 표로 바꿔 보인다 — 고른 값 · 찾기 맞춤은 한국어 원문(hit.name) 그대로
-const hitName = (hit: PlaceHit) => (hit.lines ? stationName(hit.name) : hit.name);
+// 외국어 화면은 읽을 이름 + 흐린 한국어 원문(웹 place_search wordsOf 와 같다 · 행사 제목은 장소 이름이 아니라 그대로) — 고른 값 · 찾기 맞춤은 한국어 원문(hit.name) 그대로
+const wordsOf = (hit: PlaceHit) => (hit.event ? { main: hit.name, ko: '' } : placeWords(hit.name, Boolean(hit.lines)));
 
 // 웹 .jstep: 시트 맨 위 모서리 44 단추(손잡이 줄에 얹는다 — Sheet corner 로 넘겨 시트 기준 top 0 · 옆 6) — 돌아갈 곳이 있으면 왼쪽 「뒤로」, 없으면 오른쪽 「닫기」
 export function JourneyStep({ canBack, onPress }: { canBack: boolean; onPress(): void }) {
@@ -80,7 +83,7 @@ function SearchCombo({ open, picks, onPast, children }: { open: boolean; picks: 
   const end = Platform.OS === 'android' ? Math.max(PICK_END, scroll?.endPad ?? 0) : PICK_END;
   const viewport = scroll?.viewport;   // 보이는 몸통 높이(시트를 끄는 동안에도 따라간다)
   const room = useAnimatedStyle(() => ({ maxHeight: Math.max(PICK_MIN, (viewport?.get() ?? 0) - comboTop - fieldHeight - PICK_GAP - end) }));
-  const row = (key: string, label: string, icon: (rowColor: string) => ReactNode, name: string, pick: () => void) => (
+  const row = (key: string, label: string, icon: (rowColor: string) => ReactNode, name: ReactNode, pick: () => void) => (
     <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} onPress={() => { Keyboard.dismiss(); pick(); }}
       style={({ pressed }) => [styles.pickRow, pressed ? { backgroundColor: theme.color.control } : null]}>
       {({ pressed }) => (
@@ -99,9 +102,12 @@ function SearchCombo({ open, picks, onPast, children }: { open: boolean; picks: 
         <Animated.View onLayout={({ nativeEvent: { layout } }) => setListHeight(layout.height)} accessibilityLabel={t('picks.label')} style={[styles.picks, room, { top: fieldHeight + PICK_GAP, borderColor: theme.color.rule, backgroundColor: theme.color.paper, boxShadow: dark ? '0 6px 18px rgba(0,0,0,.45)' : '0 6px 18px rgba(20,20,20,.12)' }]}>
           <Animated.ScrollView ref={scroll?.innerList} onLayout={({ nativeEvent: { layout } }) => fit({ view: layout.height })} onContentSizeChange={(_width, content) => fit({ content })}
             nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.picksBody}>
-            {picks.tickets.map((ticket, index) => row(`ticket-${ticket.id}`, `${ticket.name}, ${stationName(ticket.from.name)} → ${stationName(ticket.to.name)}`,
+            {picks.tickets.map((ticket, index) => row(`ticket-${ticket.id}`, `${ticket.name}, ${endLabel(ticket.from.name)} → ${endLabel(ticket.to.name)}`,
               (rowColor) => <TicketMark dark={dark} gap={rowColor} />, ticket.name, () => picks.onTicket(index)))}
-            {picks.places.map((hit) => row(`place-${hit.name}|${hit.lat}|${hit.lng}`, t('picks.past', { name: hitName(hit) }), () => <PastMark dark={dark} />, hitName(hit), () => onPast(hit)))}
+            {picks.places.map((hit) => {
+              const { main, ko } = wordsOf(hit);
+              return row(`place-${hit.name}|${hit.lat}|${hit.lng}`, t('picks.past', { name: main }), () => <PastMark dark={dark} />, <>{main}<KoName ko={ko} size={styles.pickName.fontSize} /></>, () => onPast(hit));
+            })}
           </Animated.ScrollView>
         </Animated.View>
       ) : null}
@@ -122,14 +128,14 @@ const HereTile = ({ color }: { color: string }) => (
 );
 
 // 찾은 글자에 형광펜(「강남역」으로 찾아도 「강남」에)
-function Marked({ text, query, style, color }: { text: string; query: string; style: StyleProp<TextStyle>; color: string }) {
+function Marked({ text, query, style, color, children }: { text: string; query: string; style: StyleProp<TextStyle>; color: string; children?: ReactNode }) {
   const theme = useTheme();
   const wanted = text.includes(query) ? query : query.replace(/역$/, '');
   const at = wanted ? text.indexOf(wanted) : -1;
-  if (at < 0) return <Text style={[style, { color }]}>{text}</Text>;
+  if (at < 0) return <Text style={[style, { color }]}>{text}{children}</Text>;
   return (
     <Text style={[style, { color }]}>
-      {text.slice(0, at)}<Text style={{ backgroundColor: theme.color.syungSoft, color: theme.color.syungInk }}>{wanted}</Text>{text.slice(at + wanted.length)}
+      {text.slice(0, at)}<Text style={{ backgroundColor: theme.color.syungSoft, color: theme.color.syungInk }}>{wanted}</Text>{text.slice(at + wanted.length)}{children}
     </Text>
   );
 }
@@ -163,11 +169,14 @@ function Tile({ hit, here }: { hit: PlaceHit; here?: boolean }) {
 
 export function PlaceRow({ hit, query, onPick, last }: { hit: PlaceHit; query: string; onPick(hit: PlaceHit): void; last: boolean }) {
   const theme = useTheme();
+  const { main, ko } = wordsOf(hit);
   return (
     <Pressable accessibilityRole="button" onPress={() => onPick(hit)} style={({ pressed }) => [styles.row, { borderBottomColor: last ? 'transparent' : theme.color.rule }, pressed ? { backgroundColor: theme.color.control } : null]}>
       <Tile hit={hit} />
       <View style={styles.text}>
-        <Marked text={hitName(hit)} query={query} style={styles.name} color={theme.color.ink} />
+        <Marked text={main} query={query} style={styles.name} color={theme.color.ink}>
+          {ko ? <Marked text={` ${ko}`} query={query} style={styles.koName} color={theme.color.secondary} /> : null}
+        </Marked>
         <SubLine hit={hit} query={query} />
       </View>
     </Pressable>
@@ -267,7 +276,7 @@ export function PlaceSearch({ title, query, hits, failed, pending, notice, here,
       <View style={[styles.endDot, { backgroundColor: fixed.end === 'from' ? theme.color.syung : theme.color.syungInk, borderColor: theme.color.syungInk }]} />
       <View>
         <Text style={[styles.endSmall, body, { color: theme.color.secondary }]}>{fixed.end === 'from' ? t('place.from') : t('place.to')}</Text>
-        <Text style={[styles.endName, body, { color: theme.color.syungInk }]} numberOfLines={1}>{stationName(fixed.name)}</Text>
+        <Text style={[styles.endName, body, { color: theme.color.syungInk }]} numberOfLines={1}>{endLabel(fixed.name)}<KoName ko={endWords(fixed.name).ko} size={styles.endName.fontSize} /></Text>
       </View>
     </View>
   ) : null;
@@ -305,9 +314,10 @@ export function PlacePickedSheet({ hit, notice, only = null, onEnd, onArrivals }
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const round = { fontFamily: theme.font.round };
+  const { main, ko } = wordsOf(hit);
   return (
     <View style={styles.picked}>
-      <Text accessibilityRole="header" style={[styles.pickedName, round, { color: theme.color.ink }]}>{hitName(hit)}</Text>
+      <Text accessibilityRole="header" style={[styles.pickedName, round, { color: theme.color.ink }]}>{main}<KoName ko={ko} size={styles.pickedName.fontSize} /></Text>
       {hit.lines ? <Chips hit={hit} /> : hit.address ? <Text style={[styles.pickedAddress, body, { color: theme.color.secondary }]}>{hit.address}</Text> : null}
       {notice ? <Text accessibilityRole="alert" style={[styles.note, body, { color: theme.color.ink }]}>{notice}</Text> : null}
       {hit.lines && hit.stationId !== undefined ? (
@@ -359,6 +369,7 @@ const styles = StyleSheet.create({
   tile: { width: 40, height: 40, borderRadius: tokens.radius[12], alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, minWidth: 0, gap: 3 },
   name: { fontSize: tokens.text[16], fontWeight: tokens.weight.bold },
+  koName: { fontSize: tokens.text[16] * 0.8, fontWeight: tokens.weight.regular },
   sub: { fontSize: tokens.text[13] },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[1] },
   chip: { paddingVertical: 2, paddingHorizontal: tokens.space[2], borderRadius: tokens.radius.pill },

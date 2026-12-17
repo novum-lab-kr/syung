@@ -1,5 +1,7 @@
 // 장소 검색의 순수 셈: 역 찾기 · 오늘 문화행사 찾기 · 역 · 행사 · 카카오 장소를 한 목록으로 합치기 · 시각을 가까운 5분으로 맞추기. 화면 · 요청은 lib/journey-ui.mts.
 import { eventWords, type EventI18n } from './course.mts';
+import { lang, stationName } from '../i18n/index.mts';
+import { hasHangul, romanizeKorean } from './romanize.mts';
 export interface PlaceLine { name:string; color:string }
 // 목록 한 줄. lines 가 있으면 역(노란 칸 · 노선 칩), event 가 있으면 오늘 문화행사(분류 색 핀+별 칸 · 분류 · 장소), 둘 다 없으면 장소(핀 칸 · 주소)
 // event.i 는 행사 층이 받아 둔 응답 events 의 자리(누르면 그 행사 모달 — 본체가 이름으로 한 번 더 맞춰 본다)
@@ -23,13 +25,42 @@ const squeezed = (text:string) => text.replace(/\s+/g, '');
 // 찾는 말: 끝의 '역'은 뗀다(강남역 → 강남)
 export const stationQuery = (query:string) => query.trim().replace(/역$/, '');
 
+// 외국어 화면에서 한글 없이 친 말은 역 이름 번역(Myeong-dong · 明洞)과 우리 이름의 로마자(Hongdaeipgu)로 찾는다(2026-12-18 사용자 「명동역 검색 안되는것도 같이 고쳐줘」).
+// 붙임표 · 빈칸 · 점 · 대소문자 · 괄호(Jongno 3(sam)-ga) · & 와 and · 끝의 Station(駅 · 站)은 보지 않는다
+const foreignWords = (text:string) => (text.normalize('NFKC').toLowerCase().replace(/\band\b/g, ' ').match(/[\p{L}\p{N}\p{M}]+/gu) ?? []);
+const withoutStation = (words:string[]) => { const cut = (words.at(-1) ?? '').replace(/(?:station|[駅站])$/u, ''); return [...words.slice(0, -1), ...(cut ? [cut] : [])]; };
+const withoutParens = (name:string) => name.normalize('NFKC').replace(/\([^)]*\)/g, '');
+const FOREIGN_MIN_LETTERS = 2;   // 로마자 한 글자는 거의 모든 역에 맞아 찾지 않는다(한자 · 가나는 한 글자부터)
+const INSIDE_MIN_LETTERS = 3;   // 이름 가운데 낱말은 로마자 세 글자부터(「CU」 에 World Cup Stadium 이 편의점 앞에 서지 않게)
+// 같은 이름 0 · 그 말로 시작 1 · 낱말이 그 말로 시작(로마자) 또는 포함(한자 · 가나) 2 · 아니면 -1. 낱말 가운데는 보지 않는다(「bar」 같은 말에 엉뚱한 역이 장소 앞에 서지 않게)
+function foreignRank(name:string, wanted:string, latin:boolean) {
+  const words = withoutStation(foreignWords(name)), whole = words.join('');
+  if (whole === wanted) return 0;
+  if (whole.startsWith(wanted)) return 1;
+  const inside = latin ? wanted.length >= INSIDE_MIN_LETTERS && words.some((_, index) => words.slice(index).join('').startsWith(wanted)) : whole.includes(wanted);
+  return inside ? 2 : -1;
+}
+function foreignStations(stations:readonly SearchableStation[], query:string):SearchableStation[] {
+  const wanted = withoutStation(foreignWords(query)).join(''), latin = /^[\p{Script=Latin}\p{N}]+$/u.test(wanted);
+  if (!wanted || (latin && wanted.length < FOREIGN_MIN_LETTERS)) return [];
+  return stations.map(station => {
+    const shown = stationName(station.name), ranks = [shown, withoutParens(shown), romanizeKorean(station.name)].map(name => foreignRank(name, wanted, latin)).filter(rank => rank >= 0);
+    return {station, shown, rank: ranks.length ? Math.min(...ranks) : -1};
+  }).filter(({rank}) => rank >= 0)
+    .sort((one, other) => one.rank - other.rank || one.shown.length - other.shown.length).map(({station}) => station);
+}
+
 // 옛 역 검색과 같은 차례: 이름이 같은 역 → 그 말로 시작 → 그 말을 포함, 그 안에서는 이름이 짧은 순(서울 → 서울역 먼저, 서울대입구 나중)
-export function findStations(stations:readonly SearchableStation[], query:string, colors:Record<string, string>):PlaceHit[] {
+function koreanStations(stations:readonly SearchableStation[], query:string):SearchableStation[] {
   const wanted = stationQuery(query);
   if (!wanted) return [];
   const rank = (station:SearchableStation) => { if (station.name === wanted) return 0; return station.name.startsWith(wanted) ? 1 : 2; };
   return stations.filter(station => station.name.includes(wanted))
-    .sort((one, other) => rank(one) - rank(other) || one.name.length - other.name.length).slice(0, STATION_LIMIT)
+    .sort((one, other) => rank(one) - rank(other) || one.name.length - other.name.length);
+}
+export function findStations(stations:readonly SearchableStation[], query:string, colors:Record<string, string>):PlaceHit[] {
+  const found = lang() === 'ko' || hasHangul(query) ? koreanStations(stations, query) : foreignStations(stations, query);
+  return found.slice(0, STATION_LIMIT)
     .map(station => ({name: station.name, lat: station.lat, lng: station.lon, lines: station.lines.map(line => ({name: line.name, color: colors[line.name] || FALLBACK_LINE_COLOR})), ...(station.id === undefined ? {} : {stationId: station.id})}));
 }
 

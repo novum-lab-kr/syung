@@ -4,7 +4,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState } from 'react';
 import { BAD_FIX_M } from '../../../web/lib/ride-along.mts';
-import { ensureLocationConsent, hasConsent, useLocationConsent } from './locationConsent';
+import { ensureLocationConsent, ensureLocationConsentQuietly, hasConsent, useLocationConsent } from './locationConsent';
 import { grantLocation } from './locationSettings';
 
 export type LngLat = readonly [number, number];   // 경도, 위도
@@ -38,12 +38,12 @@ async function readFix(Location: NonNullable<Awaited<ReturnType<typeof loadLocat
 }
 
 // 지금 한 번 물어본다(처음이면 권한 창이 뜬다). 거부 · 시간 초과 · 실패 · 모듈 없음은 모두 null
-// pressed = 손으로 누름: OS 권한을 이미 다시 물을 수 없게 거절했으면 설정 앱 안내를 띄운다(locationSettings)
+// pressed = 손으로 누름: OS 권한을 이미 다시 물을 수 없게 거절했으면 설정 앱 안내를 띄운다(locationSettings). 저절로 부른 것은 동의를 한 번 취소한 기기에서 다시 묻지 않는다
 async function askFix(pressed = false): Promise<LngLat | null> {
   try {
     const Location = await loadLocation();
     if (!Location) return null;
-    if (!await ensureLocationConsent()) return null;
+    if (!await (pressed ? ensureLocationConsent() : ensureLocationConsentQuietly())) return null;
     if (!await grantLocation(Location, pressed)) return null;
     return await readFix(Location);
   } catch {

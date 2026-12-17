@@ -261,6 +261,7 @@ export const ko = {
   'ride.beginFailed': '이 경로로는 타고 가기를 시작하지 못했어요',
   'map.opening': '지도를 여는 중',
   'map.reopen': '다시 열기',
+  'map.headingUp': '폰 방향으로 지도 돌리기',
   'theme.auto': '자동',
   'theme.light': '라이트',
   'theme.dark': '다크',

@@ -1,14 +1,13 @@
-// 위치기반서비스 이용 동의(web/user/location_consent.mts) — 처음이면 묻고 · 동의는 날짜와 함께 기기에 · 취소는 적지 않고 다음에 다시 · 동시에 불러도 시트 하나 · 앱 지도 모드는 앱이 먼저 받았다
+// 위치기반서비스 이용 동의(web/user/location_consent.mts) — 처음이면 묻고 · 동의는 날짜와 함께 기기에 · 취소는 동의로 치지 않고(때만 따로 적어) 손으로 쓸 때만 다시 · 동시에 불러도 시트 하나 · 앱 지도 모드는 앱이 먼저 받았다
 import test from 'node:test';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {createLocationConsent, deviceConsentRecord, LOCATION_CONSENT_KEY, LOCATION_CONSENT_TEXT, LOCATION_TERMS_VERSION} from '../web/user/location_consent.mts';
+import {createLocationConsent, deviceConsentRecord, LOCATION_CONSENT_KEY, LOCATION_CONSENT_TEXT, LOCATION_DECLINED_KEY, LOCATION_TERMS_VERSION} from '../web/user/location_consent.mts';
 
-function rig({stored = null, answers = [], appMode = false} = {}) {
-  const store = new Map(stored ? [[LOCATION_CONSENT_KEY, stored]] : []);
+function rig({stored = null, answers = [], appMode = false, store = new Map(stored ? [[LOCATION_CONSENT_KEY, stored]] : [])} = {}) {
   const records = [];
   let asked = 0;
-  const consent = createLocationConsent({appMode, now: () => Date.UTC(2026, 11, 1, 12), storage: {getItem: key => store.get(key) ?? null, setItem: (key, value) => { store.set(key, value); }, removeItem: key => { store.delete(key); }}, ask: async () => { asked++; return answers.shift() ?? false; }, record: appMode ? undefined : entry => { records.push(entry); }});
+  const consent = createLocationConsent({appMode, now: () => Date.UTC(2026, 11, 1, 12), storage: {getItem: key => store.get(key) ?? null, setItem: (key, value) => { store.set(key, value); }, removeItem: key => { store.delete(key); }}, ask: async () => { asked++; const answer = answers.shift() ?? false; if (answer instanceof Error) throw answer; return answer; }, record: appMode ? undefined : entry => { records.push(entry); }});
   return {consent, store, records, asked: () => asked};
 }
 
@@ -30,6 +29,38 @@ test('취소하면 적지 않고 다음에 위치를 쓰려 할 때 다시 묻�
   assert.equal(box.store.has(LOCATION_CONSENT_KEY), false);
   assert.equal(await box.consent.ensure(), true);
   assert.equal(box.asked(), 2);
+});
+
+test('취소한 기기에는 저절로 다시 묻지 않고(다시 열어도) 손으로 위치를 쓸 때만 묻는다 · 동의하면 취소 기억을 지운다', async () => {
+  const first = rig({answers: [false]});
+  assert.equal(await first.consent.ensureQuietly(), false);
+  assert.equal(first.asked(), 1, '첫 방문에는 한 번 묻는다');
+  assert.equal(await first.consent.ensureQuietly(), false);
+  assert.equal(first.asked(), 1);
+  assert.equal(first.store.get(LOCATION_DECLINED_KEY), '2026-12-01T12:00:00.000Z');
+  assert.equal(first.store.has(LOCATION_CONSENT_KEY), false, '취소는 동의로 치지 않는다');
+  assert.deepEqual(first.records, [], '취소는 서버에 알리지 않는다');
+  const again = rig({store: first.store, answers: [true]});   // 새로고침 · 언어 바꾸기
+  assert.equal(again.consent.agreed(), false);
+  assert.equal(await again.consent.ensureQuietly(), false);
+  assert.equal(again.asked(), 0);
+  assert.equal(await again.consent.ensure(), true, '내 위치 · 타고 가기');
+  assert.equal(again.asked(), 1);
+  assert.equal(again.store.has(LOCATION_DECLINED_KEY), false);
+  assert.equal(await again.consent.ensureQuietly(), true);
+});
+
+test('저절로 묻기: 떠 있는 시트가 있으면 그 답을 같이 받고 · 시트를 못 받은 것 · 철회는 취소로 치지 않는다', async () => {
+  const shared = rig({store: new Map([[LOCATION_DECLINED_KEY, '2026-11-30T00:00:00.000Z']]), answers: [true]});
+  assert.deepEqual(await Promise.all([shared.consent.ensure(), shared.consent.ensureQuietly()]), [true, true]);
+  assert.equal(shared.asked(), 1);
+  const broken = rig({answers: [new Error('chunk'), true]});
+  assert.equal(await broken.consent.ensureQuietly(), false);
+  assert.equal(broken.store.has(LOCATION_DECLINED_KEY), false);
+  assert.equal(await broken.consent.ensureQuietly(), true, '다음에 다시 묻는다');
+  const withdrawn = rig({stored: '2026-12-01T12:00:00.000Z'});
+  withdrawn.consent.withdraw();
+  assert.equal(withdrawn.store.has(LOCATION_DECLINED_KEY), false);
 });
 
 test('앱 지도 모드는 앱이 먼저 받았으니 묻지 않고 · 막힌 저장소는 이번 화면 동안만 동의로 둔다', async () => {
@@ -108,4 +139,20 @@ test('서버 기록: 앱과 같은 약관 판 · 웹은 로그인 중일 때만 
   const account = fs.readFileSync(new URL('../web/user/account.mts', import.meta.url), 'utf8');
   assert.match(account, /function sendConsent\(entry:LocationConsentRecord \| null\) \{\n\s*if \(!me \|\| !entry\) return;\n\s*send\('POST', '\.\/api\/me\/location-consent', entry\)\.catch/, '로그인 중일 때만 · 실패는 조용히');
   assert.match(account, /if \(me\) \{ countUse\('open'\); sendConsent\(browserDeviceConsentRecord\(\)\);/, '로그인 상태를 안 뒤 기기 동의를 한 번');
+});
+
+test('본체의 위치 켜기: 손으로 누르면 취소한 기기에도 묻고, 다시 열려 타고 가기를 이어 갈 때는 묻지 않고 위치 없이 이어 간다', async () => {
+  const source = fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8');
+  const wrapper = source.split('\n').find(line => line.startsWith('{const trigger=geolocate.trigger.bind(geolocate);'));
+  assert.match(source, /try\{ridingOn=true;rideAlong\.resume\(resumed\)\}catch.*finally\{ridingOn=false\}/);
+  const press = async (ridingOn, answer) => {
+    const box = rig({store: new Map([[LOCATION_DECLINED_KEY, '2026-12-01T12:00:00.000Z']]), answers: [answer]});
+    const seen = {asked: 0, on: 0, refused: 0}, geolocate = {trigger: () => { seen.on++; return true; }};
+    new Function('geolocate', 'locationConsent', 'ridingOn', 'locationRefused', 'autoLocating', 'locateZoom', 'LOCATE_ZOOM', 'compass', wrapper)(geolocate, box.consent, ridingOn, () => { seen.refused++; }, false, () => {}, 16, null);
+    geolocate.trigger();
+    await new Promise(setImmediate);
+    return {...seen, asked: box.asked()};
+  };
+  assert.deepEqual(await press(false, true), {asked: 1, on: 1, refused: 0});
+  assert.deepEqual(await press(true, true), {asked: 0, on: 0, refused: 1});
 });

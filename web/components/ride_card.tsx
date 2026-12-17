@@ -9,6 +9,7 @@ import type { WeatherTalk } from '../map/sky_weather.mts';
 import type { ComponentChild } from 'preact';
 import { MapArrival, type ArrivalMap } from './ride_arrival.tsx';
 import { LayerSheet } from './layer_sheet.tsx';
+import { TurnLine } from './turn_line.tsx';
 import { RideShare, RideShareSheet } from './ride_share.tsx';
 import type { RideShareSend } from '../ui/ride_share_send.mts';
 import { RIDE_END_ICON, RIDE_END_LABEL, RIDE_FOCUS_PX, RIDE_ROW_PX, rideEndAsk, rideOffText, ridePassedPx, rideSwapAsk } from '../lib/ride-along.mts';
@@ -128,6 +129,7 @@ function RideTalk({ view, actions, close, closeLabel }:{ view:RideCardView; acti
   const info = view.info, talk = info?.talk;
   return <div class="rg-talk" role="status" aria-live="polite">
     <b>{talk ? said(talk.title) : view.title}</b>
+    {view.turn && <p class="rg-turn"><TurnLine turn={view.turn} /></p>}
     {view.say && <p class="rg-said"><span class="rg-pen">{view.say}</span></p>}
     <small>{view.detour ? <a href="#" class="rg-detour" onClick={event => { event.preventDefault(); actions.detour(); }}>{tr('다른 길 찾기 ›')}</a> : talk ? said(talk.sub) : view.sub}</small>
     {talk?.todo && <p class="rg-more">{said(talk.todo)}</p>}

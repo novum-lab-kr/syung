@@ -1,7 +1,7 @@
 // 타고 가기 카드: 웹 components/ride_card.tsx + syung.css .rg-*. 엔진은 지도(웹)가 돌리고 글(RideCardView)만 받아 그린다 — 단추는 rideAct 로 돌려보낸다.
 // 말풍선(큰 글 · 한마디 · 작은 글 · 바로잡기 · ✕ 접기) + 캐릭터 + 오른쪽 위 「안내 종료」 아이콘 단추(누르면 말풍선이 「끝낼까요?」로 묻는다). 지하철 · 버스를 탄 동안엔 지도 대신 여정 전체 역 목록(정보 화면)이 깔린다.
 // 색연필 질감 · 풍경 · 승강장 · 목록 그림은 Crayon.tsx · RideArt.tsx · RideList.tsx · RideScenery.tsx 가 웹 그대로 그린다.
-import { stationName } from '../i18n/names';
+import { endLabel } from '../i18n/placeName';
 import { ONE_LINE, t } from '../i18n/t';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useFocusEffect } from 'expo-router';
@@ -19,6 +19,7 @@ import { tokens } from '../theme/tokens';
 import { PenLine, PlatformArt, SkyArt, StarArt, PLATFORM_H, PLATFORM_W } from './RideArt';
 import { RideList } from './RideList';
 import { RideScenery, sceneryHeight } from './RideScenery';
+import { TurnLine } from './TurnLine';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
 
 const CHARACTERS: Record<string, ImageSourcePropType> = {
@@ -136,6 +137,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
           ) : (
           <View accessibilityRole="summary" accessibilityLiveRegion="polite" style={[styles.talk, { backgroundColor: theme.color.paper, boxShadow: `${theme.shadow.DEFAULT}` }]}>
             <Text style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>{talk ? said(talk.title, false, 22) : view.title}</Text>
+            {view.turn ? <View style={styles.turn}><TurnLine turn={view.turn} icon={22} fontSize={tokens.text[16]} lineHeight={22.4} style={styles.turnText} /></View> : null}
             {view.say ? (
               <View style={styles.sayBox}>
                 <View pointerEvents="none" style={styles.sayPen}><PenLine width="100%" height={16} /></View>
@@ -326,7 +328,7 @@ function ShareTicket() {
   const slideUp = { transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 600] }) }] };
   const sharing = state.stage === 'on';
   const shared = state.route;   // 웹 shareRoute — 검색한 출발 이름 → 첫 지하철 · 버스 탄 곳 → 「출발」 · 역이면 보일 때만 역 이름 표로
-  const route = shared ? { from: stationName(shared.from), to: stationName(shared.to) } : { from: t('place.from'), to: t('place.to') };
+  const route = shared ? { from: endLabel(shared.from), to: endLabel(shared.to) } : { from: t('place.from'), to: t('place.to') };
   const ink = { color: theme.color.ink, fontFamily: theme.font.round };
   const quiet = { color: theme.color.secondary, fontFamily: theme.font.body };
   const paper = { backgroundColor: theme.color.paper };
@@ -427,6 +429,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, lineHeight: 27.5 },
   sayBox: { alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 4 },
   sayPen: { position: 'absolute', left: 0, right: 0, top: 6, height: 16, opacity: 0.62 },
+  turn: { marginTop: 8 },
+  turnText: { fontWeight: tokens.weight.bold },
   say: { fontSize: 15, lineHeight: 25.5 },
   sub: { marginTop: 6, fontSize: tokens.text[14], fontWeight: tokens.weight.bold, lineHeight: 21 },
   link: { textDecorationLine: 'underline' },

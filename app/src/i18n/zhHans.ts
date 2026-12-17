@@ -250,6 +250,7 @@ export const zhHans: Record<TextKey, string> = {
   'ride.beginFailed': '无法用此路线开始乘车',
   'map.opening': '正在打开地图',
   'map.reopen': '重新打开',
+  'map.headingUp': '地图随手机方向转动',
   'theme.auto': '自动',
   'theme.light': '浅色',
   'theme.dark': '深色',

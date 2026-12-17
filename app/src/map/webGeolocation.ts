@@ -6,7 +6,7 @@
 //   앱 → 웹뷰: window.__syungGeo.fix(id, 위치) · window.__syungGeo.fail(id, 코드)   (코드 1 거부 · 2 못 구함 · 3 시간 초과 — 표준 GeolocationPositionError)
 import type { LocationObject, LocationSubscription } from 'expo-location';
 import { createWithdrawEdge } from './consentEdge';
-import { ensureLocationConsent, hasConsent, subscribeConsent } from './locationConsent';
+import { ensureLocationConsent, ensureLocationConsentQuietly, hasConsent, subscribeConsent } from './locationConsent';
 import { grantLocation } from './locationSettings';
 import { loadLocation } from './useMyLocation';
 
@@ -87,15 +87,37 @@ const fixOf = (position: LocationObject) => ({
   timestamp: position.timestamp,
 });
 
+const OFF_WAIT = 1500;        // 따라가기가 없어졌다고 알리기 전에 기다린다 — 웹이 정확도를 바꿀 때 끊고 바로 다시 걸어(본체 gpsLowPower) 그사이 꺼졌다 켜졌다 하지 않게
+
 type Inject = (script: string) => void;
 
 // 웹뷰 하나에 붙는 답하기. 페이지가 다시 뜨면(page 가 바뀌면 · 번호가 1부터 다시) · close()(웹뷰가 사라질 때) 켜 둔 따라가기를 다 끊는다
-export function createGeoAnswer(inject: Inject) {
+// onFollowing: 웹이 위치를 따라가기 시작함(true) · 그만둠(false) — 폰 방향 센서를 그동안만 켠다(usePhoneHeading). 끊겨 다시 거는 중은 따라가는 것으로 친다
+export function createGeoAnswer(inject: Inject, onFollowing: (on: boolean) => void = () => undefined) {
   const watches = new Map<number, LocationSubscription | null>();
   const retries = new Map<number, ReturnType<typeof setTimeout>>();   // 다시 걸기를 기다리는 따라가기
   let page = 0;          // 페이지가 다시 뜨면 올린다 — 앞 페이지에 늦게 온 답은 버린다
   let pageName = '';
   let closed = false;
+  let following = false;
+  let offTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function noteFollowing() {
+    if (closed) return;
+    if ([...watches.values()].some(subscription => subscription !== null)) {
+      clearTimeout(offTimer);
+      offTimer = undefined;
+      if (!following) { following = true; onFollowing(true); }
+      return;
+    }
+    if (!following || watches.size > 0 || offTimer !== undefined) return;
+    offTimer = setTimeout(() => {
+      offTimer = undefined;
+      if (closed || watches.size > 0) return;
+      following = false;
+      onFollowing(false);
+    }, OFF_WAIT);
+  }
 
   const fix = (id: number, position: LocationObject) => inject(`window.__syungGeo&&window.__syungGeo.fix(${id},${JSON.stringify(fixOf(position))});true;`);
   const fail = (id: number, code: 1 | 2 | 3) => inject(`window.__syungGeo&&window.__syungGeo.fail(${id},${code});true;`);
@@ -106,6 +128,7 @@ export function createGeoAnswer(inject: Inject) {
     watches.clear();
     for (const timer of retries.values()) clearTimeout(timer);
     retries.clear();
+    noteFollowing();
   }
 
   function stop(id: number) {
@@ -113,6 +136,7 @@ export function createGeoAnswer(inject: Inject) {
     watches.delete(id);
     clearTimeout(retries.get(id));
     retries.delete(id);
+    noteFollowing();
   }
 
   // 따라가기가 끊기면(iOS 위치 스트림이 오류로 끝남 · 걸기 실패) 웹에 「못 구함」(2)을 알리고 잠시 뒤 같은 번호로 다시 건다.
@@ -140,14 +164,14 @@ export function createGeoAnswer(inject: Inject) {
       const Location = await loadLocation();
       if (!Location) { fail(id, 2); return; }
       // 이 기기에서 처음이면 OS 권한 앞에 위치 동의 시트가 먼저 뜬다 — 취소는 거부(코드 1)와 같게 알린다
-      if (!await ensureLocationConsent()) { if (!stale()) { watches.delete(id); fail(id, 1); } return; }
+      if (!await (pressed ? ensureLocationConsent() : ensureLocationConsentQuietly())) { if (!stale()) { watches.delete(id); noteFollowing(); fail(id, 1); } return; }
       if (stale()) return;
       // 처음 한 번만 창이 뜬다 — 허락하면 앱이 기억해 다음부터는 바로 granted.
       // 웹이 손으로 누른 요청이라 표시했을 때(pressed)만, 이미 다시 물을 수 없게 거절했으면 설정 앱 안내를 띄운다.
       // 저절로 부른 것(앱 열 때 지도 · 앱 재실행 뒤 타고 가기 이어 가기)은 조용히 거부(1)만 알린다(2026-12-03 사용자 (나))
       const granted = await grantLocation(Location, pressed);
       if (stale()) return;
-      if (!granted) { watches.delete(id); fail(id, 1); return; }
+      if (!granted) { watches.delete(id); noteFollowing(); fail(id, 1); return; }
       const accuracy = high ? Location.Accuracy.High : Location.Accuracy.Balanced;
       if (!watch) {
         const position = await Promise.race([
@@ -168,6 +192,7 @@ export function createGeoAnswer(inject: Inject) {
       );
       if (ended || stale() || !watches.has(id)) { subscription.remove(); return; }
       watches.set(id, subscription);
+      noteFollowing();
     } catch {
       if (stale()) return;
       if (watch) { broken(message); return; }
@@ -194,6 +219,7 @@ export function createGeoAnswer(inject: Inject) {
     },
     close() {
       closed = true;
+      clearTimeout(offTimer);
       stopOnWithdraw();
       reset();
     },

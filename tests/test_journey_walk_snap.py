@@ -83,7 +83,7 @@ class WalkPathSnapTest(unittest.TestCase):
         # 고치기 전: OSRM.route(START, DEST) → 산길 끝에 붙어 1324 초 · 1853 m. 이제 영화사로 점으로 간다
         osrm = _Osrm()
         with patch.object(graph, "OSRM", osrm):
-            path, seconds, metres, _ = graph.walk_path(START, DEST)
+            path, seconds, metres, _, _ = graph.walk_path(START, DEST)
         self.assertEqual(key(*osrm.routes[0][1]), key(*ROAD))
         self.assertEqual(seconds, 628)
         self.assertEqual(path[-1], [DEST[1], DEST[0]])   # 끝은 여전히 목적지(영화사로 점 → 목적지 직선 이음)

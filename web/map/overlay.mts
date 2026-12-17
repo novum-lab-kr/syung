@@ -224,6 +224,10 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     // 고른 곳 새싹(아래 markAt)이 떠 있는 동안도 숨긴다 — 새싹 둘이 같이 보였다(2026-12-13 사용자 「우클릭했을 때 내 위치 새싹이는 지워줘 · 종료하면 다시」). 고르기를 어떻게 끝내든 새싹이 지워지면 다시 보인다
     const markAt=live.centerPin?map.getCenter().toArray():live.placeMarker;
     {const me=live.me.at(),zoom=map.getZoom();
+      if(me?.beam&&me.yaw!==null&&!rider.ride&&!live.meHidden&&!markAt){const q=maplibregl.MercatorCoordinate.fromLngLat(me.lngLat as XY),O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());   // 폰이 향한 쪽(노란 점일 때도)
+        if(!avatar)avatar=new AvatarRenderer();
+        avatar.renderBeam(gl,pd.mainMatrix,{world:[q.x,q.y],origin:[O.x,O.y],yaw:me.yaw,zoom,faint:me.beam.faint,dark:effectiveTheme()==='dark'});
+        if(zoom<AVATAR_MINZOOM&&me.animating)trainFrameSoon(1000/TRAIN_FPS)}
       if(me&&zoom>=AVATAR_MINZOOM&&!rider.ride&&!live.meHidden&&!markAt){const q=maplibregl.MercatorCoordinate.fromLngLat(me.lngLat as XY),O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),b=map.getBearing()*Math.PI/180;
         if(!avatar)avatar=new AvatarRenderer();
         const pose={look:S.me.look,world:[q.x,q.y],origin:[O.x,O.y],yaw:me.yaw??Math.atan2(Math.cos(b),-Math.sin(b)),scale:avatarScale(zoom),unit:1/(512*2**zoom),dark:effectiveTheme()==='dark'};

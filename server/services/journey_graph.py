@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, cast
 from server.clock import KST
 from server.config import JourneyConfig
 from server.services.journey_limits import MAX_ALTERNATIVES
+from server.services.walk_turns import Turn, step_marks, turns
 from server.sources.osrm import OsrmSource
 from server.store import journey_data
 
@@ -996,10 +997,32 @@ def _unhook_kept(pts: list[list[float]], min_leg: float = 12.0) -> list[int]:
     return idx
 
 
-def walk_path(a: tuple[float, float], b: tuple[float, float]) -> tuple[list[list[float]], int, int, list[int]]:
-    """OSRM foot route a→b: ([[lng, lat], ...], seconds, metres, road); a straight line when unavailable.
+# walk_path 의 답: (그릴 길, 초, 미터, 길 위 구간, 회전 목록 | 모름)
+WalkPath = tuple[list[list[float]], int, int, list[int], "list[Turn] | None"]
+
+
+def _path_turns(route: Row, path: list[list[float]], kept: list[int], road: list[int]) -> list[Turn] | None:
+    """OSRM 의 회전 자리를 그릴 길(path)의 번호로 옮겨 회전 목록으로. 그릴 때 뺀 점(끝에서 감긴 곳 · 갔다 되돌아온 곳)의 회전은 같이 빠진다.
+    회전을 못 읽어도 길은 그대로 쓴다 — 그때는 None."""
+    try:
+        where = {k: p for p, k in enumerate(kept)}
+        return turns(path, road, [(where[k + 1], came, name) for k, came, name in step_marks(route) if k + 1 in where])   # 길의 0번은 OSRM 길 앞의 시작 점
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+def _with_turns(leg: Row, found: list[Turn] | None) -> Row:
+    """걷기 구간에 회전 목록 칸(turns)을 붙인다 — 모르면 칸을 만들지 않는다(옛 화면 · 앱은 이 칸을 모른다)."""
+    if found is not None:
+        leg["turns"] = found
+    return leg
+
+
+def walk_path(a: tuple[float, float], b: tuple[float, float]) -> WalkPath:
+    """OSRM foot route a→b: ([[lng, lat], ...], seconds, metres, road, turns); a straight line when unavailable.
     road = [i, j]: path[i] … path[j] 가 OSRM 길을 따라가는 부분, path[0]→path[i] · path[j]→path[-1] 은 길 밖 직선 이음
-    (내 위치 → 가장 가까운 길 · 길 → 끝 점 — 웹이 흐리게 그린다, 2026-11-07). 길 위 마디가 하나도 없으면(직선 하나 · 두 점으로 접힘) [0, 0]."""
+    (내 위치 → 가장 가까운 길 · 길 → 끝 점 — 웹이 흐리게 그린다, 2026-11-07). 길 위 마디가 하나도 없으면(직선 하나 · 두 점으로 접힘) [0, 0].
+    turns: 좌 · 우회전 목록(_path_turns — 2026-12-18). 모르면 None(응답에 칸이 없다), 꺾는 곳이 없으면 []."""
     try:
         route = OSRM.route(*_snap_pair(a, b))   # 막다른 길 끝에 붙어 돌아가지 않게 두 끝을 붙일 길을 고른다(_snaps)
         # from the very point to the very point (OSRM starts and ends where it snapped them onto a
@@ -1012,10 +1035,11 @@ def walk_path(a: tuple[float, float], b: tuple[float, float]) -> tuple[list[list
         lo, hi = (0 if n and pts[0] == pts[1] else 1), (n + 1 if n and pts[n + 1] == pts[n] else n)
         on_road = [p for p, k in enumerate(kept) if lo <= k <= hi]
         road = [on_road[0], on_road[-1]] if on_road and on_road[0] < on_road[-1] else [0, 0]
-        return [pts[k] for k in kept], round(route["duration"]), round(route["distance"]), road
+        path = [pts[k] for k in kept]
+        return path, round(route["duration"]), round(route["distance"]), road, _path_turns(route, path, kept, road)
     except (OSError, ValueError, KeyError, IndexError):
         m = _meters(a, b) * 1.3
-        return [[a[1], a[0]], [b[1], b[0]]], round(m / 1.2), round(m), [0, 0]
+        return [[a[1], a[0]], [b[1], b[0]]], round(m / 1.2), round(m), [0, 0], None
 
 
 def _fmt(ts: float) -> str:
@@ -1464,8 +1488,8 @@ def _bus_stop_walks(rows: list[Row], origin: tuple[float, float], dest: tuple[fl
             a, b, moved = _walk_ends(legs, i, origin, dest)
             if not moved:
                 continue
-            path, seconds, metres, road = walk_path(a, b)
-            leg["_walk"] = (path, road)
+            path, seconds, metres, road, found = walk_path(a, b)
+            leg["_walk"] = (path, road, found)
             grow = seconds - leg["seconds"]
             nxt = legs[i + 1] if i + 1 < len(legs) else None
             if nxt is None:
@@ -1503,10 +1527,11 @@ def _shaped(found: list[Row], origin: tuple[float, float], dest: tuple[float, fl
             if l["type"] == "walk":   # walking geometry — 버스와 이어지면 그 버스 선 끝에서(_walk_ends)
                 measured = l.pop("_walk", None)   # _bus_stop_walks 가 이미 잰 길
                 if measured is not None:
-                    l["path"], l["road"] = measured
+                    l["path"], l["road"], found_turns = measured
                 else:
                     a, b, _ = _walk_ends(legs, i, origin, dest)
-                    l["path"], _, _, l["road"] = walk_path(a, b)
+                    l["path"], _, _, l["road"], found_turns = walk_path(a, b)
+                _with_turns(l, found_turns)
                 l.pop("a", None)
                 l.pop("b", None)
                 l.pop("point", None)
@@ -1673,13 +1698,13 @@ def plan(origin: tuple[float, float], dest: tuple[float, float], when: datetime,
     found = _distinct(_platform_exits(found, start_ways, goal_ways, origin, dest, when.timestamp()))
     plans = _shaped(_bus_stop_walks(found, origin, dest, when.timestamp()), origin, dest, when, goal)
     if walk:   # close enough to just walk
-        path, sec, metres, road = walk
+        path, sec, metres, road, found_turns = walk
         if _shows_walk([p["_arrive"] for p in plans], sec, when.timestamp()):
             arrive = when.timestamp() + sec
             plans.append({"tag": "걸어가기", "tags": ["걸어가기"], "kind": "walk", "leaveBy": when.strftime("%H:%M"), "arrives": _fmt(arrive),
                           "minutes": round(sec / 60), "transfers": 0, "walkMinutes": round(sec / 60), "_arrive": arrive,
-                          "legs": [{"type": "walk", "seconds": sec, "metres": metres, "exit": "", "direct": True,
-                                    "label": "목적지까지 걸어서", "path": path, "road": road}]})
+                          "legs": [_with_turns({"type": "walk", "seconds": sec, "metres": metres, "exit": "", "direct": True,
+                                                "label": "목적지까지 걸어서", "path": path, "road": road}, found_turns)]})
     on_foot = next((p for p in plans if p["tag"] == "걸어가기"), None)
     if on_foot is not None:   # riding that gets there later than walking is no use
         # — 단 덜 걷는 탈것 길 하나는 걸어가기보다 늦어도 남긴다(2026-12-03 사용자 결정 「시간은 좀 걸려도 대중교통을 많이 타는 길」):
@@ -1705,13 +1730,14 @@ def walk_leg(origin: tuple[float, float], dest: tuple[float, float] | None = Non
             return None
         sec, metres, ex, lat, lng = walk
         name = STATIONS[station]["name"]
-        path, _, _, road = walk_path(origin, (lat, lng))
-        return {"type": "walk", "seconds": sec, "metres": metres, "exit": ex, "to": name,
-                "label": f"{name}역{f' {ex}번 출구' if ex else ''}까지", "path": path, "road": road}
+        path, _, _, road, found = walk_path(origin, (lat, lng))
+        return _with_turns({"type": "walk", "seconds": sec, "metres": metres, "exit": ex, "to": name,
+                "label": f"{name}역{f' {ex}번 출구' if ex else ''}까지", "path": path, "road": road}, found)
     if dest is None:
         return None
-    path, sec, metres, road = walk_path(origin, dest)
-    return {"type": "walk", "seconds": sec, "metres": metres, "exit": "", "direct": True, "label": "목적지까지 걸어서", "path": path, "road": road}
+    path, sec, metres, road, found = walk_path(origin, dest)
+    return _with_turns({"type": "walk", "seconds": sec, "metres": metres, "exit": "", "direct": True, "label": "목적지까지 걸어서",
+                        "path": path, "road": road}, found)
 
 
 # ---- 경유지(via): 출발 → 경유지 길 몇 개 × 그 길이 닿은 시각부터 경유지 → 도착 가장 빠른 길(2026-10-29 사용자 결정 A) ----
@@ -1746,9 +1772,9 @@ def _via_ready(r: Row) -> float:
     return r["arrive"]
 
 
-def _walk_row(walk: tuple[list[list[float]], int, int, list[int]], a: tuple[float, float], b: tuple[float, float], t0: float, label: str) -> Row:
+def _walk_row(walk: WalkPath, a: tuple[float, float], b: tuple[float, float], t0: float, label: str) -> Row:
     """걸어서만 가는 구간 하나(탐색 결과와 같은 모양 — 걷기 모양은 _shaped 가 a · b 로 다시 잰다)."""
-    _path, sec, metres, _road = walk
+    _path, sec, metres, _road, _turns = walk
     return {"legs": [{"type": "walk", "seconds": sec, "metres": metres, "exit": "", "direct": True, "label": label, "a": a, "b": b}],
             "leave": t0, "arrive": t0 + sec}
 

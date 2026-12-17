@@ -1,8 +1,9 @@
 // 장소 검색 부품: 입력칸 · 역과 장소 한 목록 · 빈 상태 · 고른 뒤 작은 시트 · 한쪽이 정해진 칸. props 만 받아 그린다 — 상태 · 찾기는 lib/journey-ui.mts, 합치기 셈은 lib/place-search.mts.
 // 모양 근거: 발권 화면 장소 칸(.tf-route), 「어디로 갈까요?」 단추(.route-cta), 역 시트(.st-journey), 노선 칩. 스타일은 syung.css .ps-*
-import { lineName, liveText, stationName, tr } from '../i18n/index.mts';
+import { lineName, liveText, tr } from '../i18n/index.mts';
 import type { ComponentChildren, InputHTMLAttributes } from 'preact';
 import { distanceText, inkOn, type PlaceHit } from '../lib/place-search.mts';
+import { placeWords } from '../lib/place-name.mts';
 import { startWhereMotion } from '../lib/where_motion.mts';
 import { EVENT_PIN } from './icons.tsx';
 import { eventKindColor } from '../map/events.mts';
@@ -32,7 +33,10 @@ function marks(text:string, query:string) {
   const wanted = text.includes(query) ? query : query.replace(/역$/, ''), at = wanted ? text.indexOf(wanted) : -1;
   return at < 0 ? text : <>{text.slice(0, at)}<mark>{wanted}</mark>{text.slice(at + wanted.length)}</>;
 }
-const Marked = ({ name, query }:{ name:string; query:string }) => <b>{marks(name, query)}</b>;
+// 외국어 화면은 읽을 이름 옆에 흐린 한국어 원문(간판과 맞춰 보게) — 행사 제목은 장소 이름이 아니라 그대로
+const wordsOf = (hit:PlaceHit) => hit.event ? {main: hit.name, ko: ''} : placeWords(hit.name, !!hit.lines);
+export const KoName = ({ ko }:{ ko:string }) => ko ? <> <small class="ko-name" lang="ko">{ko}</small></> : null;
+const Marked = ({ hit, query }:{ hit:PlaceHit; query:string }) => { const { main, ko } = wordsOf(hit); return <span class="ps-name"><b>{marks(main, query)}</b>{ko && <> <small class="ko-name" lang="ko">{marks(ko, query)}</small></>}</span>; };
 const tileOf = (hit:PlaceHit) => { if (hit.lines) return <span class="ps-tile station">{TRAIN}</span>; return hit.event ? <span class="ps-tile event" style={`--ev:${eventKindColor(hit.event.kind)}`}>{EVENT}</span> : <span class="ps-tile">{PIN}</span>; };   // 행사 칸 색 = 그 분류 색(--ev · 지도 핀과 같은 색)
 const metresText = (hit:PlaceHit) => hit.metres === undefined ? '' : distanceText(hit.metres);
 // 이름 아래 줄: 역은 노선 칩, 행사는 분류 · 장소(장소로 찾았으면 거기에 형광펜) · 거리, 장소는 주소 · 거리
@@ -45,7 +49,7 @@ function SubLine({ hit, query }:{ hit:PlaceHit; query:string }) {
 const Chips = ({ hit }:{ hit:PlaceHit }) => <span class="ps-chips">{hit.lines!.map(line => <i style={`--c:${line.color};--t:${inkOn(line.color)}`}>{lineName(line.name)}</i>)}</span>;
 export const PlaceRow = ({ hit, query, onPick = noop }:{ hit:PlaceHit; query:string; onPick?:(hit:PlaceHit)=>void }) =>
   <button type="button" class="ps-row" onClick={() => onPick(hit)}>{tileOf(hit)}
-    <span class="ps-text"><Marked name={hit.lines ? stationName(hit.name) : hit.name} query={query} /><SubLine hit={hit} query={query} /></span></button>;
+    <span class="ps-text"><Marked hit={hit} query={query} /><SubLine hit={hit} query={query} /></span></button>;
 export const PlaceList = ({ hits, query, onPick, here }:{ hits:PlaceHit[]; query:string; onPick?:(hit:PlaceHit)=>void; here?:ComponentChildren }) =>
   <ul class="ps-list" aria-label={tr('찾은 곳')}>{here && <li>{here}</li>}{hits.map(hit => <li><PlaceRow hit={hit} query={query} {...(onPick ? {onPick} : {})} /></li>)}</ul>;
 // 출발을 다시 찾을 때 맨 위 한 줄: 내 위치로 되돌리기
@@ -91,7 +95,7 @@ export const PlaceSearch = ({ title = tr('어디로 갈까요?'), query = '', hi
 export interface PlacePickedSheetProps { hit:PlaceHit; notice?:string; crowd?:CrowdNowView | null; only?:'from' | 'to' | null; onEnd?:(which:'from' | 'to')=>void; onArrivals?:()=>void }
 // 고른 뒤 작은 시트: 역이든 장소든 같은 모양. 역은 주소 없이 노선 칩과 「곧 오는 열차」. only: 그 단추 하나만(한쪽이 정해진 검색의 「지도에서 고르기」)
 export const PlacePickedSheet = ({ hit, notice = '', crowd = null, only = null, onEnd = noop, onArrivals = noop }:PlacePickedSheetProps) => <div class="ps-picked">
-  <h3>{hit.name}</h3>
+  <h3>{wordsOf(hit).main}<KoName ko={wordsOf(hit).ko} /></h3>
   {hit.lines ? <Chips hit={hit} /> : hit.address && <p>{hit.address}</p>}
   {crowd && <CrowdNowLine view={crowd} />}
   {notice && <p class="ps-notice" role="alert">{notice}</p>}
@@ -102,7 +106,8 @@ export const PlacePickedSheet = ({ hit, notice = '', crowd = null, only = null, 
 export interface PlaceEndsCardProps { fixedName:string; fixed:'from' | 'to'; value?:string; onInput?:(text:string)=>void; onClear?:()=>void; onEnter?:()=>void }
 // 한쪽이 정해지고 다른 쪽을 찾는 칸(발권 화면 장소 칸처럼 점선으로 나눈다)
 export const PlaceEndsCard = ({ fixedName, fixed, value = '', onInput = noop, onClear = noop, onEnter = noop }:PlaceEndsCardProps) => {
-  const row = <div class="ps-end"><i class={`jdot ${fixed}`} aria-hidden="true"></i><span><small>{fixed === 'from' ? tr('출발') : tr('도착')}</small><b>{fixedName}</b></span></div>;
+  const fixedWords = placeWords(fixedName);
+  const row = <div class="ps-end"><i class={`jdot ${fixed}`} aria-hidden="true"></i><span><small>{fixed === 'from' ? tr('출발') : tr('도착')}</small><b>{fixedWords.main}</b><KoName ko={fixedWords.ko} /></span></div>;
   const field = <PlaceSearchField value={value} label={fixed === 'from' ? tr('도착지') : tr('출발지')} onInput={onInput} onClear={onClear} onEnter={onEnter} />;
   return <div class="ps-route">{fixed === 'from' ? <>{row}{field}</> : <>{field}{row}</>}</div>;
 };

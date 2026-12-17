@@ -75,6 +75,8 @@ const start = (agreed = true) => {
 };
 const DEVELOPER = { type: 'rideLogDeveloper', on: true };
 const FORGET = { type: 'forgetHere' };
+// 폰 방향 · 지도 돌리기도 같이 끈다(2026-12-18 나침반)
+const NO_HEADING = [{ type: 'heading', heading: null, accuracy: null }, { type: 'headingUp', on: false }];
 
 test('지도가 떠 있을 때 철회하면 바로 한 번 보낸다 · 타고 가기를 끊는 글은 보내지 않는다', async () => {
   start();
@@ -82,7 +84,7 @@ test('지도가 떠 있을 때 철회하면 바로 한 번 보낸다 · 타고 �
   app.render(false); app.render(true);
   assert.deepEqual(app.sent, [DEVELOPER], '철회하지 않으면 보내지 않는다');
   app.consent.withdrawConsent();
-  assert.deepEqual(app.sent, [DEVELOPER, FORGET]);
+  assert.deepEqual(app.sent, [DEVELOPER, FORGET, ...NO_HEADING]);
   app.render(false); app.render(true);
   assert.deepEqual(app.sent.filter(({ type }) => type === 'forgetHere').length, 1, '지도가 다시 떠도 또 보내지 않는다');
 });

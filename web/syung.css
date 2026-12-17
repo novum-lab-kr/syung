@@ -615,6 +615,11 @@ html[data-theme=dark] .jp-live{color:#3ddc84}
 .js-b b{display:block;font-size:var(--text-14-5);font-weight:var(--weight-bold);line-height:1.35}
 .js-b small{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:var(--text-12);color:var(--secondary);line-height:1.45}
 .js-b small svg{width:13px;height:13px;flex:none}
+/* 회전 안내(components/turn_line — 2026-12-18): 걷기 줄 아래 목록 · 타고 가기 말풍선 */
+.turn-line{display:flex;align-items:flex-start;gap:6px;word-break:keep-all}
+.turn-line svg{width:16px;height:16px;margin-top:.1em;flex:none;color:var(--ink)}
+.js-turns{margin:4px 0 6px;padding:0;list-style:none;font-size:var(--text-12-5);line-height:1.45;color:var(--ink)}
+.js-turns li+li{margin-top:3px}
 .js-b p{margin:0 0 2px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:var(--text-13-5);font-weight:var(--weight-semibold)}
 .js-dot{justify-self:center;width:14px;height:14px;margin-top:2px;border-radius:var(--radius-circle);background:var(--paper);box-shadow:inset 0 0 0 3.5px var(--c)}
 .jp.on .js-dot,.rt-steps .js-dot,.tk-steps .js-dot{background:var(--control)}
@@ -701,6 +706,8 @@ html[data-theme=dark] .js.node.start .js-dot{box-shadow:inset 0 0 0 2px #000}
 .rg-talk{position:relative;align-self:stretch;padding:16px 52px 18px 16px;border-radius:22px;background:var(--paper);color:var(--ink);box-shadow:var(--shadow-edge),0 16px 40px rgba(0,0,0,.26)}
 .rg-talk::after{content:"";position:absolute;right:40px;bottom:-11px;width:24px;height:24px;border-radius:0 0 6px 0;background:var(--paper);box-shadow:3px 3px 0 rgba(0,0,0,.1);transform:rotate(45deg)}
 .rg-talk b{display:block;font:400 22px/1.25 var(--round);word-break:keep-all}
+.rg-turn{margin:8px 0 0;font-size:var(--text-16);font-weight:var(--weight-bold);line-height:1.4}
+.rg-turn svg{width:22px;height:22px;margin-top:0}
 .rg-said{margin:8px 0 0;font:400 15px/1.7 var(--round);color:var(--ink);word-break:keep-all}
 .rg-pen{padding:0 .3em 0 .2em;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 24' preserveAspectRatio='none'%3E%3Cfilter id='g' x='-5%25' y='-5%25' width='110%25' height='110%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.09 .55' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.2 2.45'/%3E%3CfeComposite in='SourceGraphic' operator='in'/%3E%3C/filter%3E%3Cg filter='url%28%23g%29' fill='none' stroke='%23ffd400' stroke-width='6.5' stroke-linecap='round' stroke-opacity='.62'%3E%3Cpath d='M5 8C50 5 96 9 140 7S205 5 233 8'/%3E%3Cpath d='M10 13C60 10 110 14 160 12S215 11 238 14'/%3E%3Cpath d='M2 18C48 16 100 20 150 17S208 16 229 19'/%3E%3Cpath stroke-width='3' d='M28 11C90 13 150 9 224 11'/%3E%3C/g%3E%3C/svg%3E") no-repeat 0 60%/100% .95em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 /* 다크: 밝은 글 뒤 진한 노랑은 취소선처럼 보여 아래로 내려 얇게(글 아래쪽 반만 칠한다) */
@@ -803,7 +810,8 @@ html[data-theme=dark] .se-b-marker{opacity:.45}
 @media(min-width:720px){.se-b{padding-left:max(24px,calc(50vw - 260px));padding-right:max(24px,calc(50vw - 260px))}.se-b-hello{max-width:440px}}
 /* 타고 가기 중(카드가 있는 동안)엔 오른쪽 위 지도 단추(내 위치 · 문화행사)를 숨기고 그 자리에 끝내기만(2026-12-03 사용자 「지도에서는 위치켜지랑 행사정보 버튼 노출할필요읍짜네」) — 끝내면 다시 보인다.
    내 위치는 숨겨도 타고 가기가 trigger 로 켜고 끈다. 표시는 ui/ride_along 의 body.riding-along — 앱 지도 모드는 웹 카드(.rg-stack)를 안 그려도 붙는다(앱이 그 자리에 끝내기를 둔다) */
-body.riding-along .maplibregl-ctrl-top-right{display:none}
+body.riding-along .maplibregl-ctrl-top-right>:not(.heading-ctrl){display:none}
+body.riding-along .maplibregl-ctrl-top-right .heading-ctrl{margin-top:calc(10px + 2*(44px + var(--space-2)))}   /* 걷는 동안: 끝내기 · 위치 공유 단추 아래 */
 /* 접힌 말풍선(「…」 — 새싹이 머리 위 가운데(새싹이 오른쪽 -6 · 폭 92 → 가운데가 오른쪽 40) · 누르면 펼침). 크기 · 자리 · 꼬리는 앱 RideCard 의 mini · miniTail 과 같다 */
 .rg-mini{position:relative;align-self:flex-end;margin-right:12px;width:56px;height:36px;padding:0;border:0;border-radius:18px;background:var(--paper);color:var(--ink);font:400 22px/1 var(--round);box-shadow:var(--shadow-edge),0 8px 20px rgba(0,0,0,.22);cursor:pointer}
 .rg-mini::after{content:"";position:absolute;left:22px;bottom:-5px;width:12px;height:12px;border-radius:0 0 3px 0;background:var(--paper);box-shadow:2px 2px 0 rgba(0,0,0,.1);transform:rotate(45deg)}
@@ -986,7 +994,11 @@ html[data-theme=dark] .rac .lm-train-body path{fill:var(--syung)}html[data-theme
 
 /* my location: under +/−, in the 슝 palette (the control's own icon is a blue sprite) */
 .maplibregl-ctrl-top-right .maplibregl-ctrl-group+.maplibregl-ctrl-group{margin-top:var(--space-2)}
-.maplibregl-ctrl-geolocate{color:var(--ink)}
+.maplibregl-ctrl-geolocate,.heading-up{color:var(--ink)}
+.heading-ctrl[hidden]{display:none}
+.maplibregl-ctrl-group button.heading-up{display:grid;place-items:center}
+html .maplibregl-ctrl-group button.heading-up[aria-pressed=true]{background:var(--syung)!important;color:var(--syung-ink)}
+@media(pointer:coarse){.maplibregl-ctrl-group button.heading-up{width:44px!important;height:44px!important}}
 .maplibregl-ctrl-geolocate .maplibregl-ctrl-icon{background-image:none!important;background-color:currentColor;
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='black' stroke='none'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3'/%3E%3C/svg%3E") center/20px 20px no-repeat;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='black' stroke='none'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3'/%3E%3C/svg%3E") center/20px 20px no-repeat}
@@ -1217,6 +1229,7 @@ h4.pf-l{line-height:1.3}
 .tk-back{transform:rotateY(180deg);background:#ffe88a}
 .tk-chain{position:absolute;left:17px;right:17px;top:12px;margin:0;font-family:var(--round);font-size:var(--text-13);line-height:1.4;color:#3a3413;word-break:keep-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tk-chain span{white-space:nowrap}
+html:not([lang=ko]) .tk-chain span{white-space:normal}   /* 외국어 이름은 길고 줄여 쓰지 않아 빈칸에서 다음 줄로 */
 .tk-chain em{font-style:normal;color:#9a8b33;margin:0 var(--space-1)}
 .tk-chain small{margin-left:6px;font:700 10px/14px "Noto Sans KR",sans-serif;color:#9a8b33;white-space:nowrap}
 .tk-chain.wait{color:#9a8b33}
@@ -1430,6 +1443,8 @@ html[data-app=map] .mode-busy{top:calc(12px + var(--safe-top))}
 .ps-text b{font-size:var(--text-16);font-weight:var(--weight-bold)}
 .ps-text mark{background:var(--syung-soft);color:inherit;border-radius:4px;box-shadow:inset 0 -2px 0 var(--syung)}
 .ps-text small{font-size:var(--text-13);color:var(--secondary)}
+/* 외국어 화면: 읽을 이름 옆 흐린 한국어 원문(간판과 맞춰 보게) */
+.ko-name{font-size:.8em;font-weight:var(--weight-regular);color:var(--secondary)}
 .ps-chips{display:flex;flex-wrap:wrap;gap:var(--space-1)}
 .ps-chips i{font-style:normal;font-size:var(--text-11);font-weight:var(--weight-bold);padding:2px var(--space-2);border-radius:var(--radius-pill);background:var(--c);color:var(--t,var(--paper));white-space:nowrap}
 /* 장소 검색 입력칸의 펼침 목록(ticket_picks.tsx SearchCombo): 저장한 승차권 · 지난 장소. 아래 내용을 밀지 않고 겹쳐 뜬다. 높이는 시트 아래 끝까지(스크립트가 잰다), 넘치면 목록 안에서만 민다 */

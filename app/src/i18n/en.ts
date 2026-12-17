@@ -250,6 +250,7 @@ export const en: Record<TextKey, string> = {
   'ride.beginFailed': 'Couldn\'t start riding with this route',
   'map.opening': 'Opening the map',
   'map.reopen': 'Reopen',
+  'map.headingUp': 'Rotate map with phone',
   'theme.auto': 'Auto',
   'theme.light': 'Light',
   'theme.dark': 'Dark',

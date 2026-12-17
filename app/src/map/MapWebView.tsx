@@ -24,6 +24,8 @@ interface Props {
   onLoadFailed(message: string): void;
   // 개발자 모드(가짜 GPS) — 바뀌면 그 주소로 페이지를 처음부터 다시 연다
   fakeGps: boolean;
+  // 지도가 위치를 따라가기 시작함 · 그만둠(내 위치 단추 · 타고 가기)
+  onFollowing(on: boolean): void;
 }
 
 // 지도 불러오기가 실패하면 앱 속 지도 서버를 되살려 이만큼 저절로 다시 연다 — 그래도 안 되면 [다시 열기] 덮개
@@ -46,7 +48,7 @@ function openOutside(url: string): void {
   WebBrowser.openBrowserAsync(url).catch(() => { Linking.openURL(url).catch(() => undefined); });
 }
 
-export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps }: Props) {
+export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps, onFollowing }: Props) {
   // 패키지 타입의 기본 P=undefined 는 props 를 never 로 만든다(WebViewProps & undefined) — 빈 객체로 연다
   const webView = useRef<WebView<object>>(null);
   // 앱 안 지도 서버가 뜬 뒤에만 웹뷰를 연다
@@ -56,10 +58,10 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps 
   // 그리는 중에는 ref 를 읽지 않게 effect 에서 만든다(react-hooks/refs)
   const geo = useRef<ReturnType<typeof createGeoAnswer> | null>(null);
   useEffect(() => {
-    const answer = createGeoAnswer(script => webView.current?.injectJavaScript(script));
+    const answer = createGeoAnswer(script => webView.current?.injectJavaScript(script), onFollowing);
     geo.current = answer;
     return () => { answer.close(); geo.current = null; };
-  }, []);
+  }, [onFollowing]);
 
   // 보던 자리 · 모드 — 웹뷰가 죽어 다시 떴을 때만 되살린다. 위치 동의를 철회하면 지운다
   const [spot] = useState(() => createMapSpot());

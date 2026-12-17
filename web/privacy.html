@@ -141,7 +141,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
   <tr><td>syung_login(쿠키)</td><td>로그인하는 동안 요청이 슝에서 시작됐는지 확인(위조 방지)</td><td>10분</td></tr>
   <tr><td>_ga · _ga_&lt;ID&gt;(Google 애널리틱스 쿠키 · 지도 웹)</td><td>방문자와 방문을 구분해 통계를 냄(3절)</td><td>Google 기본값 2년</td></tr>
   <tr><td>이 탭 임시 저장(sessionStorage)</td><td>승차권 등록 중 로그인하러 다녀올 때 고른 출발 · 도착 · 경로를 이어 가기 위함</td><td>돌아오면 · 로그인을 그만두면 · 탭을 닫으면 지움, 서버로 보내지 않음</td></tr>
-  <tr><td>이 기기 저장(localStorage)</td><td>테마 · 지도 색 · 건물 미리 짓기 · 절전 · 문화행사 · 혼잡도 켬 선택, 위치 이용 동의한 날짜(syung.location-consent), 「어디로 갈까요?」에서 최근에 고른 장소 최대 5곳의 이름 · 주소 · 좌표(subway-place-history), 개발자 회원이 타고 가기를 쓸 때만 보내기 전의 기록(syung-dev-ride-log)</td><td>기기에만 저장(기록은 서버에 보내면 지움). 최근에 고른 장소는 서버로 보내지 않으며 로그아웃 · 탈퇴하면 지움. 위치 동의와 최근에 고른 장소는 브라우저의 사이트 데이터를 지우면 함께 지워짐</td></tr>
+  <tr><td>이 기기 저장(localStorage)</td><td>테마 · 지도 색 · 건물 미리 짓기 · 절전 · 문화행사 · 혼잡도 켬 선택, 위치 이용 동의한 날짜(syung.location-consent), 위치 동의 창에서 취소한 때(syung.location-declined — 다시 저절로 묻지 않는 데만 쓰고 동의하면 지움), 「어디로 갈까요?」에서 최근에 고른 장소 최대 5곳의 이름 · 주소 · 좌표(subway-place-history), 개발자 회원이 타고 가기를 쓸 때만 보내기 전의 기록(syung-dev-ride-log)</td><td>기기에만 저장(기록은 서버에 보내면 지움). 최근에 고른 장소는 서버로 보내지 않으며 로그아웃 · 탈퇴하면 지움. 위치 동의와 최근에 고른 장소는 브라우저의 사이트 데이터를 지우면 함께 지워짐</td></tr>
 </table>
 <p>syung_session · syung_login 쿠키는 로그인에 꼭 필요합니다. 브라우저에서 쿠키를 막으면 로그인을 쓸 수 없고, 지도 · 길찾기는 그대로 쓸 수 있습니다.</p>
 <p>Google 애널리틱스 쿠키는 통계용이고, 슝은 광고 기능(Google 신호 · 광고 개인 최적화)을 꺼 두었습니다. 브라우저 설정에서 쿠키를 지우거나 막으면 거부할 수 있고 <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google 애널리틱스 차단 브라우저 부가 기능</a>으로도 막을 수 있습니다. 막아도 지도 · 길찾기는 그대로 쓸 수 있습니다.</p>
@@ -266,7 +266,7 @@ Records of administrator actions (Section 8 — time · action · member number 
   <tr><td>syung_login (cookie)</td><td>Checking during login that the request started from 슝 (forgery prevention)</td><td>10 minutes</td></tr>
   <tr><td>_ga · _ga_&lt;ID&gt; (Google Analytics cookies · map web)</td><td>Distinguishing visitors and visits for statistics (Section 3)</td><td>Google default 2 years</td></tr>
   <tr><td>Temporary storage for this tab (sessionStorage)</td><td>To continue the chosen start · destination · route when going to log in during ticket registration</td><td>Deleted on return · when login is abandoned · when the tab is closed, not sent to the server</td></tr>
-  <tr><td>Storage on this device (localStorage)</td><td>Choices of theme · map color · pre-build buildings · power saving · cultural events · crowds on, the date of consent to location use (syung.location-consent), the name · address · coordinates of up to 5 places recently chosen in "Where to?" (subway-place-history), and records before sending only when developer members use ride-along (syung-dev-ride-log)</td><td>Stored only on the device (records are deleted once sent to the server). Recently chosen places are not sent to the server and are deleted when you log out or delete your account. Location consent and recently chosen places are deleted together when the browser's site data is cleared</td></tr>
+  <tr><td>Storage on this device (localStorage)</td><td>Choices of theme · map color · pre-build buildings · power saving · cultural events · crowds on, the date of consent to location use (syung.location-consent), the time you canceled the location consent prompt (syung.location-declined — used only to avoid asking again automatically, deleted when you agree), the name · address · coordinates of up to 5 places recently chosen in "Where to?" (subway-place-history), and records before sending only when developer members use ride-along (syung-dev-ride-log)</td><td>Stored only on the device (records are deleted once sent to the server). Recently chosen places are not sent to the server and are deleted when you log out or delete your account. Location consent and recently chosen places are deleted together when the browser's site data is cleared</td></tr>
 </table>
 <p>The syung_session · syung_login cookies are essential for login. If you block cookies in your browser, you cannot use login, but you can still use the map · directions.</p>
 <p>Google Analytics cookies are for statistics, and 슝 has turned off advertising features (Google signals · ads personalization). You can refuse by clearing or blocking cookies in your browser settings, and can also block them with the <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google Analytics opt-out browser add-on</a>. Even if blocked, you can still use the map · directions.</p>
@@ -391,7 +391,7 @@ Records of administrator actions (Section 8 — time · action · member number 
   <tr><td>syung_login（Cookie）</td><td>ログイン中、リクエストが 슝 から始まったかを確認（偽造防止）</td><td>10分</td></tr>
   <tr><td>_ga · _ga_&lt;ID&gt;（Google アナリティクスの Cookie・地図ウェブ）</td><td>訪問者と訪問を区別して統計を出す（第3節）</td><td>Google の既定値 2年</td></tr>
   <tr><td>このタブの一時保存（sessionStorage）</td><td>乗車券の登録中にログインしに行って戻るとき、選んだ出発・到着・経路を引き継ぐため</td><td>戻ったとき・ログインをやめたとき・タブを閉じたときに削除、サーバーには送らない</td></tr>
-  <tr><td>この端末の保存（localStorage）</td><td>テーマ・地図の色・建物を先に建てる・省電力・文化イベント・混雑度のオンの選択、位置情報の利用に同意した日付（syung.location-consent）、行き先の検索で最近選んだ場所（最大5件）の名前・住所・座標（subway-place-history）、開発者会員が乗車案内を使うときだけ送信前の記録（syung-dev-ride-log）</td><td>端末にのみ保存（記録はサーバーに送ると削除）。最近選んだ場所はサーバーに送らず、ログアウト・退会すると削除。位置情報の同意と最近選んだ場所はブラウザのサイトデータを消すと一緒に削除される</td></tr>
+  <tr><td>この端末の保存（localStorage）</td><td>テーマ・地図の色・建物を先に建てる・省電力・文化イベント・混雑度のオンの選択、位置情報の利用に同意した日付（syung.location-consent）、位置情報の同意画面でキャンセルした日時（syung.location-declined — 自動で再び尋ねないためだけに使い、同意すると削除）、行き先の検索で最近選んだ場所（最大5件）の名前・住所・座標（subway-place-history）、開発者会員が乗車案内を使うときだけ送信前の記録（syung-dev-ride-log）</td><td>端末にのみ保存（記録はサーバーに送ると削除）。最近選んだ場所はサーバーに送らず、ログアウト・退会すると削除。位置情報の同意と最近選んだ場所はブラウザのサイトデータを消すと一緒に削除される</td></tr>
 </table>
 <p>syung_session・syung_login の Cookie はログインに必須です。ブラウザで Cookie をブロックするとログインは使えませんが、地図・経路検索はそのまま使えます。</p>
 <p>Google アナリティクスの Cookie は統計用で、슝 は広告機能（Google シグナル・広告のパーソナライズ）をオフにしています。ブラウザの設定で Cookie を削除またはブロックすると拒否でき、<a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google アナリティクス オプトアウト アドオン</a>でもブロックできます。ブロックしても地図・経路検索はそのまま使えます。</p>
@@ -516,7 +516,7 @@ Records of administrator actions (Section 8 — time · action · member number 
   <tr><td>syung_login（Cookie）</td><td>登录过程中确认请求是否从 슝 发起（防止伪造）</td><td>10分钟</td></tr>
   <tr><td>_ga · _ga_&lt;ID&gt;（Google Analytics Cookie · 地图网页）</td><td>区分访问者和访问以进行统计（第3节）</td><td>Google 默认值2年</td></tr>
   <tr><td>本标签页临时存储（sessionStorage）</td><td>在登记乘车券过程中去登录再回来时，接续所选的起点 · 终点 · 路线</td><td>返回时 · 放弃登录时 · 关闭标签页时删除，不发送到服务器</td></tr>
-  <tr><td>本设备存储（localStorage）</td><td>主题 · 地图颜色 · 预先建造建筑 · 省电 · 文化活动 · 拥挤度开启的选择、位置使用同意日期（syung.location-consent）、在目的地搜索中最近选择的地点（最多5个）的名称 · 地址 · 坐标（subway-place-history）、仅在开发者会员使用乘车导航时发送前的记录（syung-dev-ride-log）</td><td>仅保存在设备上（记录发送到服务器后删除）。最近选择的地点不会发送到服务器，退出登录或注销时删除。清除浏览器的网站数据时，位置同意和最近选择的地点也会一并删除</td></tr>
+  <tr><td>本设备存储（localStorage）</td><td>主题 · 地图颜色 · 预先建造建筑 · 省电 · 文化活动 · 拥挤度开启的选择、位置使用同意日期（syung.location-consent）、在位置同意窗口中取消的时间（syung.location-declined — 仅用于不再自动询问，同意后删除）、在目的地搜索中最近选择的地点（最多5个）的名称 · 地址 · 坐标（subway-place-history）、仅在开发者会员使用乘车导航时发送前的记录（syung-dev-ride-log）</td><td>仅保存在设备上（记录发送到服务器后删除）。最近选择的地点不会发送到服务器，退出登录或注销时删除。清除浏览器的网站数据时，位置同意和最近选择的地点也会一并删除</td></tr>
 </table>
 <p>syung_session · syung_login Cookie 是登录所必需的。在浏览器中阻止 Cookie 后无法使用登录，但地图 · 路线查询仍可照常使用。</p>
 <p>Google Analytics Cookie 用于统计，슝 已关闭广告功能（Google 信号 · 广告个性化）。可在浏览器设置中清除或阻止 Cookie 来拒绝，也可通过 <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google Analytics 停用浏览器插件</a>阻止。即使阻止，地图 · 路线查询仍可照常使用。</p>
@@ -641,7 +641,7 @@ Records of administrator actions (Section 8 — time · action · member number 
   <tr><td>syung_login（Cookie）</td><td>登入過程中確認請求是否從 슝 發起（防止偽造）</td><td>10分鐘</td></tr>
   <tr><td>_ga · _ga_&lt;ID&gt;（Google Analytics Cookie · 地圖網頁）</td><td>區分造訪者和造訪以進行統計（第3節）</td><td>Google 預設值2年</td></tr>
   <tr><td>此分頁暫存（sessionStorage）</td><td>在登記乘車券過程中去登入再回來時，接續所選的起點 · 終點 · 路線</td><td>返回時 · 放棄登入時 · 關閉分頁時刪除，不傳送到伺服器</td></tr>
-  <tr><td>此裝置儲存（localStorage）</td><td>主題 · 地圖顏色 · 預先建造建築 · 省電 · 文化活動 · 擁擠度開啟的選擇、位置使用同意日期（syung.location-consent）、在目的地搜尋中最近選擇的地點（最多5個）的名稱 · 地址 · 座標（subway-place-history）、僅在開發者會員使用乘車導航時傳送前的紀錄（syung-dev-ride-log）</td><td>僅儲存在裝置上（紀錄傳送到伺服器後刪除）。最近選擇的地點不會傳送到伺服器，登出或刪除帳號時刪除。清除瀏覽器的網站資料時，位置同意和最近選擇的地點也會一併刪除</td></tr>
+  <tr><td>此裝置儲存（localStorage）</td><td>主題 · 地圖顏色 · 預先建造建築 · 省電 · 文化活動 · 擁擠度開啟的選擇、位置使用同意日期（syung.location-consent）、在位置同意視窗中取消的時間（syung.location-declined — 僅用於不再自動詢問，同意後刪除）、在目的地搜尋中最近選擇的地點（最多5個）的名稱 · 地址 · 座標（subway-place-history）、僅在開發者會員使用乘車導航時傳送前的紀錄（syung-dev-ride-log）</td><td>僅儲存在裝置上（紀錄傳送到伺服器後刪除）。最近選擇的地點不會傳送到伺服器，登出或刪除帳號時刪除。清除瀏覽器的網站資料時，位置同意和最近選擇的地點也會一併刪除</td></tr>
 </table>
 <p>syung_session · syung_login Cookie 是登入所必需的。在瀏覽器中封鎖 Cookie 後無法使用登入，但地圖 · 路線查詢仍可照常使用。</p>
 <p>Google Analytics Cookie 用於統計，슝 已關閉廣告功能（Google 信號 · 廣告個人化）。可在瀏覽器設定中清除或封鎖 Cookie 來拒絕，也可透過 <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google Analytics 停用瀏覽器外掛程式</a>封鎖。即使封鎖，地圖 · 路線查詢仍可照常使用。</p>
