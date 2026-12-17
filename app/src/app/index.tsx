@@ -327,7 +327,10 @@ export default function MapScreen() {
     shownPlan.current = null;
     previewed.current = null;
     send({ type: 'clearRoute' });
-    setSelected((current) => (current?.kind === 'journey' ? null : current));
+    setSelected((current) => {
+      if (current?.kind === 'shops') return { kind: 'shops', half: null };   // 가게 목록은 두되, 그 밑에 가린 검색도 비운다(닫을 때 되살아나지 않게)
+      return current?.kind === 'journey' ? null : current;
+    });
   }), [ready, send]);
 
   // 개발자 타고 가기 기록(2026-12-03): 지도가 뜰 때 · 회원이 바뀔 때 개발자 회원인지 알린다(알 때만 — rideLog.ts).
