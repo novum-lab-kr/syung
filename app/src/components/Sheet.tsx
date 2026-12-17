@@ -7,7 +7,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { AccessibilityInfo, Keyboard, PanResponder, Platform, type PanResponderGestureState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { growSteps, MOVE_PX, restHeight, SHEET_HIGH, shouldClose, speedAlong } from '../../../web/ui/sheet_grab.mts';
@@ -64,7 +64,7 @@ export const SheetHeightContext = createContext<(height: number) => void>(() => 
 // scrollY = 스크롤 위치 · viewport = 지금 보이는 몸통 높이(끄는 동안 장면마다 바뀐다. 붙을 자리는 여기서 맨 끝 안쪽 여백을 뺀 곳 · 웹 .sheet .jp.on .jp-go bottom:var(--sheet-end)) ·
 // endPad = 그 맨 끝 안쪽 여백(붙은 칸이 자기 아래 띠를 덮을 때 쓴다) ·
 // content = 몸통 안쪽 묶음(measureLayout 기준) · version = 안쪽 크기가 바뀔 때마다 올라감(자리를 다시 잰다)
-export interface SheetScroll { scrollY: SharedValue<number>; viewport: SharedValue<number>; endPad: number; content: ComponentRef<typeof View> | null; version: number }
+export interface SheetScroll { scrollY: SharedValue<number>; viewport: SharedValue<number>; endPad: number; content: ComponentRef<typeof View> | null; version: number; innerList: AnimatedRef<Animated.ScrollView>; innerFull: SharedValue<boolean> }
 export const SheetScrollContext = createContext<SheetScroll | null>(null);
 
 // corner: 시트 자체에 얹는 칸(웹 .jstep 처럼 손잡이 줄 모서리 — 몸통 스크롤에 잘리지 않게 시트 기준으로 놓는다)
@@ -182,7 +182,7 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
   });
 
   // 본문 끌기: 같은 두 높이 · 같은 놓기 규칙. 키보드가 떠 있으면 목록 스크롤만(웹 .kb)
-  const { gesture, list, onScroll, scrollY } = useBodyDrag({
+  const { gesture, list, onScroll, scrollY, innerList, innerFull } = useBodyDrag({
     enabled: measured && lift === 0, low: lowPx, high: highPx, pulled: offset,
     height: () => { 'worklet'; return lowPx + step.get() * (highPx - lowPx); },
     resize: (px) => { 'worklet'; if (highPx > lowPx) step.set((px - lowPx) / (highPx - lowPx)); },
@@ -199,7 +199,7 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
   const endPad = lift > 0 ? 18 : navEnd;
   // 함수로 넘기면 안에 숨은 step 이 바뀌어도 쓰는 쪽(붙는 단추 줄)이 다시 셈하지 않는다 — 파생 값으로 넘긴다
   const viewport = useDerivedValue(() => lowPx + step.get() * (highPx - lowPx) - above);
-  const scroll = useMemo<SheetScroll>(() => ({ scrollY, viewport, endPad, content, version }), [content, endPad, scrollY, version, viewport]);
+  const scroll = useMemo<SheetScroll>(() => ({ scrollY, viewport, endPad, content, version, innerList, innerFull }), [content, endPad, innerFull, innerList, scrollY, version, viewport]);
   // 잰 뒤에는 두 높이 사이(손잡이 · 머무는 자리), 재기 전에는 최대 높이 — 올라갔을 때 시트 위쪽이 화면 밖으로 나가지 않게 남은 높이로 줄인다
   // 바깥(자리 · 미끄러짐 · 최대 높이) · 안쪽(모양 · 높이)으로 나눈다
   let heightLimit = null;

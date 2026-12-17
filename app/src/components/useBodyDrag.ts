@@ -2,8 +2,8 @@
 // 아래로 당기면 목록이 맨 위까지 온 뒤 이어서 시트가 작아진다. 놓았을 때 판정은 부르는 시트가 손잡이와 같은 규칙(web/ui/sheet_grab.mts)으로 한다.
 // 끌기(Pan)와 네이티브 스크롤을 같이 인식시키고, 시트 차례일 때는 목록을 제자리에 붙잡는다 — 둘 다 UI 스레드에서 해야 손가락을 놓치지 않는다.
 import { useEffect } from 'react';
-import { useNativeGesture, usePanGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
-import { scrollTo, useAnimatedRef, useAnimatedScrollHandler, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import { GestureStateManager, useNativeGesture, usePanGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
+import { measure, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import type Animated from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { bodyMove, holdsList } from './bodyMove';
@@ -33,6 +33,8 @@ export function useBodyDrag({ enabled, low, high, height, resize, pulled, onDrop
   const from = useSharedValue(0);
   const lastY = useSharedValue(0);
   const canPull = useSharedValue(false);
+  const innerList = useAnimatedRef<Animated.ScrollView>();   // 본문 안에서 따로 미는 목록(장소 고르기)
+  const innerFull = useSharedValue(false);                   // 그 목록이 넘친다
 
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -49,6 +51,15 @@ export function useBodyDrag({ enabled, low, high, height, resize, pulled, onDrop
     enabled,
     activeOffsetY: [-TURN_PX, TURN_PX],
     failOffsetX: [-TURN_PX, TURN_PX],
+    // 넘치는 안쪽 목록 위에서 시작한 손가락은 그 목록 것(웹 sheet_grab.mts ownsTouch). 끌기가 정해진 뒤에 무시하면 목록 스크롤이 이미 끊겨 있어 닿을 때 실패시킨다
+    onTouchesDown: (event) => {
+      if (dragging.get() || !innerFull.get()) return;
+      const box = measure(innerList), finger = event.changedTouches[0];
+      if (!box || !finger) return;
+      const inX = finger.absoluteX >= box.pageX && finger.absoluteX <= box.pageX + box.width;
+      const inY = finger.absoluteY >= box.pageY && finger.absoluteY <= box.pageY + box.height;
+      if (inX && inY) GestureStateManager.fail(event.handlerTag);
+    },
     onBegin: () => { touching.set(true); keeping.set(false); coasting.set(false); },
     onActivate: (event) => {
       const at = height();
@@ -74,5 +85,5 @@ export function useBodyDrag({ enabled, low, high, height, resize, pulled, onDrop
     onFinalize: () => { touching.set(false); },
   });
   const gesture = useSimultaneousGestures(pan, useNativeGesture());
-  return { gesture, list, onScroll, scrollY };
+  return { gesture, list, onScroll, scrollY, innerList, innerFull };
 }

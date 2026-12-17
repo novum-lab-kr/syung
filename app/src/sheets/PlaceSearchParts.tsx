@@ -1,8 +1,8 @@
 // 장소 검색 화면 조각: 웹 components/place_search.tsx + syung.css .ps-* · .jstep 와 같은 구조 · 문구 · 크기. 상태 · 찾기는 JourneySheet 가 들고 여기는 그리기만.
 import { lineName, liveText, stationName } from '../i18n/names';
 import { ONE_LINE, t } from '../i18n/t';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
-import { useContext, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
+import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { distanceText, inkOn, type PlaceHit } from '../../../web/lib/place-search.mts';
@@ -64,11 +64,22 @@ function SearchCombo({ open, picks, onPast, children }: { open: boolean; picks: 
   const theme = useTheme();
   const dark = theme.name === 'dark';
   const scroll = useContext(SheetScrollContext);
-  const [fieldEnd, setFieldEnd] = useState(0);
+  const [comboTop, setComboTop] = useState(0);
   const [fieldHeight, setFieldHeight] = useState(56);
   const count = picks.tickets.length + picks.places.length;
+  const [listHeight, setListHeight] = useState(0);
+  const shown = open && count > 0;
+  const sizes = useRef({ view: 0, content: 0 });
+  const innerFull = scroll?.innerFull;
+  const fit = (next: Partial<{ view: number; content: number }>) => {
+    sizes.current = { ...sizes.current, ...next };
+    innerFull?.set(sizes.current.content > sizes.current.view + 1);
+  };
+  useEffect(() => () => { innerFull?.set(false); }, [innerFull, shown]);
+  // 안드로이드: 시스템 버튼 막대가 마지막 줄을 가리고, 본문보다 길어진 끝에는 터치가 안 닿는다 — 본문 끝 여백 위에서 끝낸다
+  const end = Platform.OS === 'android' ? Math.max(PICK_END, scroll?.endPad ?? 0) : PICK_END;
   const viewport = scroll?.viewport;   // 보이는 몸통 높이(시트를 끄는 동안에도 따라간다)
-  const room = useAnimatedStyle(() => ({ maxHeight: Math.max(PICK_MIN, (viewport?.get() ?? 0) - fieldEnd - PICK_GAP - PICK_END) }));
+  const room = useAnimatedStyle(() => ({ maxHeight: Math.max(PICK_MIN, (viewport?.get() ?? 0) - comboTop - fieldHeight - PICK_GAP - end) }));
   const row = (key: string, label: string, icon: (rowColor: string) => ReactNode, name: string, pick: () => void) => (
     <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} onPress={() => { Keyboard.dismiss(); pick(); }}
       style={({ pressed }) => [styles.pickRow, pressed ? { backgroundColor: theme.color.control } : null]}>
@@ -81,15 +92,17 @@ function SearchCombo({ open, picks, onPast, children }: { open: boolean; picks: 
     </Pressable>
   );
   return (
-    <View style={styles.combo} onLayout={({ nativeEvent: { layout } }) => { setFieldEnd(layout.y + layout.height); setFieldHeight(layout.height); }}>
-      {children}
-      {open && count > 0 ? (
-        <Animated.View accessibilityLabel={t('picks.label')} style={[styles.picks, room, { top: fieldHeight + PICK_GAP, borderColor: theme.color.rule, backgroundColor: theme.color.paper, boxShadow: dark ? '0 6px 18px rgba(0,0,0,.45)' : '0 6px 18px rgba(20,20,20,.12)' }]}>
-          <ScrollView nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.picksBody}>
+    // 안드로이드는 부모 칸 밖으로 나온 목록에 네이티브 스크롤 터치를 안 준다 — 칸을 목록 끝까지 늘리고 그만큼 음수 여백으로 아래 내용은 제자리에 둔다
+    <View pointerEvents="box-none" onLayout={({ nativeEvent: { layout } }) => setComboTop(layout.y)} style={[styles.combo, shown ? { paddingBottom: PICK_GAP + listHeight, marginBottom: -(PICK_GAP + listHeight) } : null]}>
+      <View onLayout={({ nativeEvent: { layout } }) => { setFieldHeight(layout.height); }}>{children}</View>
+      {shown ? (
+        <Animated.View onLayout={({ nativeEvent: { layout } }) => setListHeight(layout.height)} accessibilityLabel={t('picks.label')} style={[styles.picks, room, { top: fieldHeight + PICK_GAP, borderColor: theme.color.rule, backgroundColor: theme.color.paper, boxShadow: dark ? '0 6px 18px rgba(0,0,0,.45)' : '0 6px 18px rgba(20,20,20,.12)' }]}>
+          <Animated.ScrollView ref={scroll?.innerList} onLayout={({ nativeEvent: { layout } }) => fit({ view: layout.height })} onContentSizeChange={(_width, content) => fit({ content })}
+            nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.picksBody}>
             {picks.tickets.map((ticket, index) => row(`ticket-${ticket.id}`, `${ticket.name}, ${stationName(ticket.from.name)} → ${stationName(ticket.to.name)}`,
               (rowColor) => <TicketMark dark={dark} gap={rowColor} />, ticket.name, () => picks.onTicket(index)))}
             {picks.places.map((hit) => row(`place-${hit.name}|${hit.lat}|${hit.lng}`, t('picks.past', { name: hitName(hit) }), () => <PastMark dark={dark} />, hitName(hit), () => onPast(hit)))}
-          </ScrollView>
+          </Animated.ScrollView>
         </Animated.View>
       ) : null}
     </View>
