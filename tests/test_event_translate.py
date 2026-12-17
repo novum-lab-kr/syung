@@ -295,6 +295,10 @@ class CheckTest(unittest.TestCase):
         body = json.loads((ROOT / "data/course/event_texts.json").read_text(encoding="utf-8"))
         kept = read_fixes(body)
         self.assertEqual({key: sorted(langs) for key, langs in kept.items()}, {key: sorted(langs) for key, langs in body["texts"].items()})
+        for source, langs in kept.items():   # 손으로 적다 틀리기 쉬운 것: 숫자 · 한글 섞임 · 사전 오타의 겹따옴표
+            for lang, entry in langs.items():
+                self.assertEqual(usable(source, entry["text"]), entry["text"], (source, lang))
+                self.assertNotIn("''", entry["text"], (source, lang))
 
 
 class CliTest(unittest.TestCase):
