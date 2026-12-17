@@ -24,6 +24,22 @@ var EVENT_KIND_IDS = [
 	"festival"
 ];
 var isEventKind = (value) => typeof value === "string" && EVENT_KIND_IDS.includes(value);
+var SHOP_KIND_IDS = [
+	"food",
+	"cafe",
+	"bar",
+	"conv",
+	"clothes",
+	"shop",
+	"beauty",
+	"hospital",
+	"pharmacy",
+	"gym",
+	"edu",
+	"bank",
+	"estate",
+	"lodging"
+];
 var RIDE_PLAIN_ACTS = [
 	"close",
 	"detour",
@@ -286,6 +302,15 @@ function parseAppMessage(raw, facts) {
 					kind: data.kind
 				}
 			};
+		case "setShopKind":
+			if (data.kind !== null && !isOneOf(SHOP_KIND_IDS, data.kind)) return bad(`kind 는 ${SHOP_KIND_IDS.join(" · ")} · null`);
+			return {
+				ok: true,
+				command: {
+					type,
+					kind: data.kind
+				}
+			};
 		case "focusPoint":
 			if (!isNumber(data.lat) || data.lat < -90 || data.lat > 90 || !isNumber(data.lng) || data.lng < -180 || data.lng > 180) return bad("lat 은 -90~90 · lng 는 -180~180 의 수");
 			if (data.zoom !== void 0 && (!isNumber(data.zoom) || data.zoom < 7 || data.zoom > 20)) return bad("zoom 은 7~20");
@@ -484,6 +509,9 @@ function run(actions, command, reply) {
 			return;
 		case "setEventKind":
 			need(actions.setEventKind, command.type).call(actions, command.kind);
+			return;
+		case "setShopKind":
+			need(actions.setShopKind, command.type).call(actions, command.kind);
 			return;
 		case "focusPoint":
 			need(actions.focusPoint, command.type).call(actions, command.lat, command.lng, command.zoom);
@@ -774,6 +802,9 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 				lng
 			});
 		},
+		mapTap() {
+			if (actions) send({ type: "mapTap" });
+		},
 		rideCard(view) {
 			state({
 				type: "rideCard",
@@ -826,4 +857,4 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 		}
 	};
 }
-export { COASTER_SPEEDS, EVENT_KIND_IDS, RIDE_ANSWERS, RIDE_FIX_ACTS, RIDE_PLAIN_ACTS, appNoticeLift, createAppBridge, parseAppMessage, runRideAct, stationInfo, trainInfo };
+export { COASTER_SPEEDS, EVENT_KIND_IDS, RIDE_ANSWERS, RIDE_FIX_ACTS, RIDE_PLAIN_ACTS, SHOP_KIND_IDS, appNoticeLift, createAppBridge, parseAppMessage, runRideAct, stationInfo, trainInfo };

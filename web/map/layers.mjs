@@ -4,7 +4,8 @@ import { buildingHeightExpr } from "./building_props.mjs";
 import { addBuildingNames, addBuildingSource } from "./buildings.mjs";
 import { ROAD_SOURCE, addRoadSource } from "./real_roads.mjs";
 import { buildRoadTileOff, mergeBuildingTilesOff } from "./tile_jobs.mjs";
-import { addShopLayer, osmShopFilter, shopIcon } from "./shops.mjs";
+import { OSM_ICON_EXPR, SHOP_COLOR, SHOP_GLYPH, osmKind, shopIcon } from "./shop_kinds.mjs";
+import { addShopLayer, bigPoiFilter, osmShopFilter } from "./shops.mjs";
 import { addSidewalkLayer } from "./sidewalks.mjs";
 // web/map/layers.mts
 function placeNameKeys(code) {
@@ -317,165 +318,37 @@ function registerExitLayers({ map, exitsReady, exitFeatures, EXIT_MINZOOM }) {
 		features: exitFeatures()
 	}));
 }
-var POI_KINDS = {
-	cafe: [
-		"cafe",
-		"bakery",
-		"ice_cream"
-	],
-	food: [
-		"restaurant",
-		"fast_food",
-		"bar",
-		"beer"
-	],
-	shop: [
-		"shop",
-		"grocery",
-		"clothing_store",
-		"convenience",
-		"butcher",
-		"alcohol_shop",
-		"hairdresser",
-		"jewelry",
-		"furniture",
-		"florist",
-		"hardware",
-		"mobile_phone",
-		"music",
-		"optician",
-		"shoe",
-		"toys",
-		"books",
-		"gift",
-		"electronics",
-		"sports",
-		"cosmetics"
-	],
-	hospital: [
-		"hospital",
-		"doctors",
-		"dentist"
-	],
-	pharmacy: ["pharmacy"],
-	lodging: ["lodging"]
-};
-var POI_KIND = [
-	"match",
-	["get", "class"],
-	...Object.entries(POI_KINDS).flatMap(([kind, classes]) => [[...classes], kind]),
-	"other"
-];
-var poiKind = (props) => typeof props.kind === "string" ? shopIcon(props) : Object.keys(POI_KINDS).find((kind) => POI_KINDS[kind].includes(String(props.class))) ?? "other";
-function box(pen, x, y, width, height, radii) {
-	if (typeof pen.roundRect === "function") pen.roundRect(x, y, width, height, radii);
-	else pen.rect(x, y, width, height);
-}
+var poiKind = (props) => typeof props.kind === "string" ? shopIcon(props) : osmKind(props.class, props.subclass);
 function addPoiIcons(map) {
 	const R = 2, S = 32, C = S / 2;
-	const draw = {
-		cafe: ["#a0704a", (pen) => {
-			pen.beginPath();
-			box(pen, C - 4.5 * R, C - 3.5 * R, 14, 14, [
-				0,
-				0,
-				4,
-				4
-			]);
-			pen.fill();
-			pen.beginPath();
-			pen.arc(21.2, C - .5 * R, 1.9 * R, -Math.PI / 2, Math.PI / 2);
-			pen.stroke();
-		}],
-		food: ["#ee7a35", (pen) => {
-			pen.beginPath();
-			pen.moveTo(C - 2.5 * R, C - 4.5 * R);
-			pen.lineTo(C - 2.5 * R, 25);
-			pen.moveTo(8, C - 4.5 * R);
-			pen.lineTo(8, C - 1.5 * R);
-			pen.lineTo(14, C - 1.5 * R);
-			pen.lineTo(14, C - 4.5 * R);
-			pen.moveTo(21, 25);
-			pen.lineTo(21, C - 4.5 * R);
-			pen.quadraticCurveTo(25, C - 2.5 * R, 21, 17);
-			pen.stroke();
-		}],
-		shop: ["#4f86d9", (pen) => {
-			pen.beginPath();
-			box(pen, 8, C - 1.5 * R, 16, 12, 2);
-			pen.fill();
-			pen.beginPath();
-			pen.arc(C, C - 1.5 * R, 2.2 * R, Math.PI, 0);
-			pen.stroke();
-		}],
-		hospital: ["#e0485c", (pen) => {
-			pen.fillRect(C - 1.5 * R, C - 4.5 * R, 6, 18);
-			pen.fillRect(C - 4.5 * R, C - 1.5 * R, 18, 6);
-		}],
-		pharmacy: ["#2f9e6e", (pen) => {
-			pen.translate(C, C);
-			pen.rotate(-Math.PI / 4);
-			pen.beginPath();
-			box(pen, -4.8 * R, -2.2 * R, 9.6 * R, 4.4 * R, 2.2 * R);
-			pen.stroke();
-			pen.beginPath();
-			box(pen, -4.8 * R, -2.2 * R, 4.8 * R, 4.4 * R, [
-				2.2 * R,
-				0,
-				0,
-				2.2 * R
-			]);
-			pen.fill();
-		}],
-		lodging: ["#8a68c8", (pen) => {
-			pen.beginPath();
-			pen.moveTo(C - 4.5 * R, C - 3.5 * R);
-			pen.lineTo(C - 4.5 * R, 23);
-			pen.moveTo(25, 19);
-			pen.lineTo(25, 23);
-			pen.stroke();
-			pen.beginPath();
-			box(pen, C - 4.5 * R, C - .5 * R, 18, 2.5 * R, [
-				0,
-				1.5 * R,
-				0,
-				0
-			]);
-			pen.fill();
-			pen.beginPath();
-			pen.arc(C - 2.3 * R, C - 2.2 * R, 1.2 * R, 0, Math.PI * 2);
-			pen.fill();
-		}],
-		other: ["#8b95a1", (pen) => {
-			pen.fillRect(C - 3.5 * R, C - 4.5 * R, 14, 18);
-			pen.clearRect(12, 10, 1.5 * R, 1.5 * R);
-			pen.clearRect(17, 10, 1.5 * R, 1.5 * R);
-			pen.clearRect(12, C - .5 * R, 1.5 * R, 1.5 * R);
-			pen.clearRect(17, C - .5 * R, 1.5 * R, 1.5 * R);
-		}]
-	};
-	for (const [kind, [fill, picture]] of Object.entries(draw)) {
+	for (const [kind, parts] of Object.entries(SHOP_GLYPH)) {
 		const canvas = document.createElement("canvas");
 		canvas.width = S;
 		canvas.height = S;
 		const pen = canvas.getContext("2d");
-		const glyph = document.createElement("canvas");
-		glyph.width = S;
-		glyph.height = S;
-		const ink = glyph.getContext("2d");
-		ink.fillStyle = ink.strokeStyle = "#ffffff";
-		ink.lineWidth = 1.3 * R;
-		ink.lineCap = "round";
-		ink.lineJoin = "round";
-		picture(ink);
 		pen.beginPath();
 		pen.arc(C, C, C - .5 * R, 0, Math.PI * 2);
-		pen.fillStyle = fill;
+		pen.fillStyle = SHOP_COLOR[kind];
 		pen.fill();
 		pen.lineWidth = R;
 		pen.strokeStyle = "rgba(255,255,255,.9)";
 		pen.stroke();
-		pen.drawImage(glyph, 0, 0);
+		pen.translate(C, C);
+		pen.scale(R, R);
+		pen.fillStyle = pen.strokeStyle = "#ffffff";
+		pen.lineWidth = 1.3;
+		pen.lineCap = "round";
+		pen.lineJoin = "round";
+		for (const part of parts) if (part.text) {
+			pen.font = `800 ${part.size}px system-ui,sans-serif`;
+			pen.textAlign = "center";
+			pen.textBaseline = "middle";
+			pen.fillText(part.text, 0, .4);
+		} else {
+			const shape = new Path2D(part.d);
+			if (part.fill) pen.fill(shape, "evenodd");
+			else pen.stroke(shape);
+		}
 		map.addImage(`poi-${kind}`, pen.getImageData(0, 0, S, S), { pixelRatio: R });
 	}
 }
@@ -1038,7 +911,7 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 			"icon-image": [
 				"concat",
 				"poi-",
-				POI_KIND
+				OSM_ICON_EXPR
 			],
 			"icon-size": 1,
 			"symbol-sort-key": ["get", "rank"]
@@ -1052,7 +925,7 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 		id: "bm-label-poi",
 		type: "symbol",
 		...poiSource,
-		filter: BIG_POI,
+		filter: bigPoiFilter(BIG_POI),
 		minzoom: 15,
 		layout: {
 			"text-field": poiText,

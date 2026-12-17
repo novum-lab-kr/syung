@@ -1,91 +1,18 @@
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
+import { SHOP_COLOR } from "../map/shop_kinds.mjs";
+import { ShopGlyph } from "../components/shop_glyph.mjs";
 // web/ui/building_shops_sheet.tsx
-var ICON_COLOR = {
-	cafe: "#a0704a",
-	food: "#ee7a35",
-	shop: "#4f86d9",
-	hospital: "#e0485c",
-	pharmacy: "#2f9e6e",
-	lodging: "#8a68c8",
-	other: "#8b95a1"
-};
-function ShopIcon({ kind }) {
-	const ink = ICON_COLOR[kind] ?? ICON_COLOR.other;
-	return /* @__PURE__ */ a("svg", {
-		class: "bshop-ic",
-		viewBox: "3 3 10 10",
-		"aria-hidden": "true",
-		children: /* @__PURE__ */ a("g", {
-			fill: "none",
-			stroke: ink,
-			"stroke-width": "1.3",
-			"stroke-linecap": "round",
-			"stroke-linejoin": "round",
-			children: (() => {
-				if (kind === "cafe") return /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("path", {
-					d: "M3.5 4.5h7v5a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z",
-					fill: ink
-				}), /* @__PURE__ */ a("path", { d: "M10.6 5.6a1.9 1.9 0 0 1 0 3.8" })] });
-				if (kind === "food") return /* @__PURE__ */ a("path", { d: "M5.5 3.5v9M4 3.5v3h3v-3M10.5 12.5v-9q2 2 0 5" });
-				if (kind === "shop") return /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("rect", {
-					x: "4",
-					y: "6.5",
-					width: "8",
-					height: "6",
-					rx: "1",
-					fill: ink,
-					stroke: "none"
-				}), /* @__PURE__ */ a("path", { d: "M5.8 6.5a2.2 2.2 0 0 1 4.4 0" })] });
-				if (kind === "hospital") return /* @__PURE__ */ a("path", {
-					d: "M6.5 3.5h3v3h3v3h-3v3h-3v-3h-3v-3h3z",
-					fill: ink,
-					stroke: "none"
-				});
-				if (kind === "pharmacy") return /* @__PURE__ */ a("g", {
-					transform: "rotate(-45 8 8)",
-					children: [/* @__PURE__ */ a("rect", {
-						x: "3.2",
-						y: "5.8",
-						width: "9.6",
-						height: "4.4",
-						rx: "2.2"
-					}), /* @__PURE__ */ a("path", {
-						d: "M8 5.8H5.4a2.2 2.2 0 0 0 0 4.4H8z",
-						fill: ink
-					})]
-				});
-				if (kind === "lodging") return /* @__PURE__ */ a(M, { children: [
-					/* @__PURE__ */ a("path", { d: "M3.7 4.5v7M12.3 9.5v2" }),
-					/* @__PURE__ */ a("path", {
-						d: "M3.7 7.5h7.1a1.5 1.5 0 0 1 1.5 1.5v1H3.7z",
-						fill: ink,
-						stroke: "none"
-					}),
-					/* @__PURE__ */ a("circle", {
-						cx: "5.9",
-						cy: "5.8",
-						r: "1.2",
-						fill: ink,
-						stroke: "none"
-					})
-				] });
-				return /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("rect", {
-					x: "4.5",
-					y: "3.5",
-					width: "7",
-					height: "9",
-					fill: ink,
-					stroke: "none"
-				}), /* @__PURE__ */ a("path", {
-					d: "M6 5h1.5v1.5H6zM8.5 5H10v1.5H8.5zM6 7.5h1.5V9H6zM8.5 7.5H10V9H8.5z",
-					fill: "var(--paper)",
-					stroke: "none"
-				})] });
-			})()
-		})
-	});
-}
+var colorOf = (kind) => SHOP_COLOR[kind] ?? SHOP_COLOR.other;
+var ShopIcon = ({ kind }) => /* @__PURE__ */ a("svg", {
+	class: "bshop-ic",
+	viewBox: "-5 -5 10 10",
+	"aria-hidden": "true",
+	children: /* @__PURE__ */ a(ShopGlyph, {
+		kind,
+		ink: colorOf(kind)
+	})
+});
 var SCENE_W = 320;
 var SCENE_H = 120;
 var GROUND = 117;
@@ -426,7 +353,7 @@ function BuildingShops({ view }) {
 			}) : null, /* @__PURE__ */ a("ul", {
 				class: "bshop",
 				children: group.shops.map((shop) => /* @__PURE__ */ a("li", {
-					style: `--k:${ICON_COLOR[shop.icon] ?? ICON_COLOR.other}`,
+					style: `--k:${colorOf(shop.icon)}`,
 					children: [/* @__PURE__ */ a("span", {
 						class: "bshop-text",
 						children: [/* @__PURE__ */ a("span", {

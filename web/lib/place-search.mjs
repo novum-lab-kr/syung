@@ -1,3 +1,4 @@
+import { eventWords } from "./course.mjs";
 // web/lib/place-search.mts
 var STATION_LIMIT = 8;
 var FALLBACK_LINE_COLOR = "#52646a";
@@ -30,26 +31,35 @@ function findEvents(events, query) {
 	const wanted = squeezed(query).toLowerCase();
 	if (Array.from(wanted).length < EVENT_MIN_QUERY) return [];
 	const has = (text) => squeezed(text).toLowerCase().includes(wanted);
+	const wordsOf = (event) => eventWords({
+		name: event.name,
+		venue: event.venue,
+		fee: ""
+	}, event.i18n);
 	const rank = (event) => {
-		if (squeezed(event.name).toLowerCase().startsWith(wanted)) return 0;
-		if (has(event.name)) return 1;
-		if (has(event.venue)) return 2;
+		const words = wordsOf(event);
+		if ([event.name, words.name].some((name) => squeezed(name).toLowerCase().startsWith(wanted))) return 0;
+		if (has(event.name) || has(words.name)) return 1;
+		if (has(event.venue) || has(words.venue)) return 2;
 		return has(event.category) ? 3 : -1;
 	};
 	return events.map((event, i) => ({
 		event,
 		i,
 		rank: rank(event)
-	})).filter(({ event, rank: order }) => order >= 0 && Number.isFinite(event.lat) && Number.isFinite(event.lng) && !!event.name.trim()).sort((one, other) => one.rank - other.rank || one.i - other.i).slice(0, EVENT_LIMIT).map(({ event, i }) => ({
-		name: event.name.trim(),
-		lat: event.lat,
-		lng: event.lng,
-		event: {
-			i,
-			kind: event.category.trim(),
-			venue: event.venue.trim()
-		}
-	}));
+	})).filter(({ event, rank: order }) => order >= 0 && Number.isFinite(event.lat) && Number.isFinite(event.lng) && !!event.name.trim()).sort((one, other) => one.rank - other.rank || one.i - other.i).slice(0, EVENT_LIMIT).map(({ event, i }) => {
+		const words = wordsOf(event);
+		return {
+			name: words.name,
+			lat: event.lat,
+			lng: event.lng,
+			event: {
+				i,
+				kind: event.category.trim(),
+				venue: words.venue
+			}
+		};
+	});
 }
 function metresBetween(one, other) {
 	const shrink = Math.cos((one.lat + other.lat) / 2 * RAD);

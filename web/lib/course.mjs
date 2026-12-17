@@ -1,4 +1,4 @@
-import { tr } from "../i18n/index.mjs";
+import { lang, tr } from "../i18n/index.mjs";
 // web/lib/course.mts
 var KIND_LABEL = {
 	event: tr("행사"),
@@ -16,6 +16,18 @@ function kindText(place) {
 	if (place.kind === "event" && place.category) return place.category;
 	return KIND_LABEL[place.kind] ?? "";
 }
+function eventWords(original, i18n, code = lang()) {
+	const said = i18n && Object.hasOwn(i18n, code) ? i18n[code] : void 0;
+	const pick = (key) => {
+		const text = said?.[key];
+		return typeof text === "string" && text.trim() ? text.trim() : original[key].trim();
+	};
+	return {
+		name: pick("name"),
+		venue: pick("venue"),
+		fee: pick("fee")
+	};
+}
 function feeText(event) {
 	if (event.free) return tr("무료");
 	return event.fee;
@@ -30,15 +42,26 @@ function eventText(event) {
 }
 function courseView(body) {
 	if (!body?.ok) return null;
-	const places = body.places.filter((place) => place.kind === "event" && place.name.trim()).slice(0, MAX_PLACES).map((place) => ({
-		name: place.name.trim(),
-		kind: kindText(place),
-		walk: place.walkMin ? tr("걸어서 {n}분", { n: place.walkMin }) : "",
-		event: eventText(place.event),
-		link: safeLink(place.link),
-		image: safeLink(place.event?.image ?? "")
-	}));
+	const places = body.places.filter((place) => place.kind === "event" && place.name.trim()).slice(0, MAX_PLACES).map((place) => {
+		const words = eventWords({
+			name: place.name,
+			venue: place.event?.venue ?? "",
+			fee: place.event?.fee ?? ""
+		}, place.i18n);
+		return {
+			name: words.name,
+			kind: kindText(place),
+			walk: place.walkMin ? tr("걸어서 {n}분", { n: place.walkMin }) : "",
+			event: eventText(place.event && {
+				...place.event,
+				venue: words.venue,
+				fee: words.fee
+			}),
+			link: safeLink(place.link),
+			image: safeLink(place.event?.image ?? "")
+		};
+	});
 	if (!places.length) return null;
 	return { places };
 }
-export { courseView, eventText, safeLink };
+export { courseView, eventText, eventWords, safeLink };

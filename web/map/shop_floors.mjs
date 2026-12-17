@@ -55,6 +55,22 @@ var GROUND_FLOORS = [
 	"01"
 ];
 var isGroundFloor = (floor) => GROUND_FLOORS.includes(typeof floor === "string" ? floor.trim() : "");
+var LICENSED = ["hospital", "pharmacy"];
+function sameShopKind(shops) {
+	const licensed = /* @__PURE__ */ new Map();
+	for (const shop of shops) {
+		const key = `${shop.name}|${shop.branch}`;
+		if (LICENSED.includes(shop.icon) && !licensed.has(key)) licensed.set(key, shop);
+	}
+	return shops.map((shop) => {
+		const sure = licensed.get(`${shop.name}|${shop.branch}`);
+		return sure ? {
+			...shop,
+			icon: sure.icon,
+			cat: sure.cat
+		} : shop;
+	});
+}
 function sortShops(shops, buildingFloors = 0) {
 	const found = /* @__PURE__ */ new Map();
 	for (const shop of shops) {
@@ -276,11 +292,11 @@ var OSM_SERVICE_SUBCLASSES = [
 ];
 var OSM_REDUCED_CLASSES = [...OSM_FIRST_CLASSES, "hairdresser"];
 var osmFirst = (shop) => OSM_FIRST_CLASSES.includes(shop.cls) && !OSM_SERVICE_SUBCLASSES.includes(shop.sub);
-function keptOsmShops(shops, cellM) {
+function keptOsmShops(shops, cellM, firstOnly = true) {
 	const cells = /* @__PURE__ */ new Map();
 	const wins = (shop, kept) => !kept || shop.rank < kept.rank || shop.rank === kept.rank && (shop.name < kept.name || shop.name === kept.name && String(shop.id) < String(kept.id));
 	for (const shop of shops) {
-		if (!osmFirst(shop)) continue;
+		if (firstOnly && !osmFirst(shop)) continue;
 		const cell = cellOf(shop.at, cellM);
 		if (wins(shop, cells.get(cell))) cells.set(cell, shop);
 	}
@@ -349,4 +365,4 @@ function selfTouches(points) {
 	}
 	return false;
 }
-export { GROUND_FLOORS, OSM_FIRST_CLASSES, OSM_REDUCED_CLASSES, OSM_SERVICE_SUBCLASSES, buildingWord, groupByFloor, grownRing, headLines, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, shopCellM, sortShops };
+export { GROUND_FLOORS, OSM_FIRST_CLASSES, OSM_REDUCED_CLASSES, OSM_SERVICE_SUBCLASSES, buildingWord, groupByFloor, grownRing, headLines, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops };

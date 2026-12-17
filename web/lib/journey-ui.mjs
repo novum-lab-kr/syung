@@ -1,9 +1,9 @@
 import { lineName, stationName, tr, withLang } from "../i18n/index.mjs";
 import { appMapMode, serverUrl } from "./server_url.mjs";
+import { courseView } from "./course.mjs";
 import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, sharedFromName, swappedEnds } from "./place-search.mjs";
 import { createTimeWheel } from "./time-wheel.mjs";
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from "./ride-along.mjs";
-import { courseView } from "./course.mjs";
 import { arrivalMs } from "../map/crowd.mjs";
 import { reversePlace } from "../ui/map_press.mjs";
 // web/lib/journey-ui.mts

@@ -450,8 +450,8 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .sheet .station-sheet .course-link:hover{background:var(--selected)}
 .sheet .station-sheet .course-where{margin:-8px 0 4px;text-align:center;color:var(--secondary);font-size:var(--text-12-5)}
 .sheet .station-sheet .course:has(.course-where):before{top:107px}   /* 이름판 아래 한 줄만큼 노선을 내린다(첫 동그라미부터) */
-/* 행사 분류 칸 줄(components/event_list.tsx EventKinds): 지도 위쪽 · 내 위치 단추 묶음 왼쪽에 떠 있다 — 길찾기 경로 종류 탭(.jkinds)과 같은 부품
-   자리: 위는 오른쪽 위 단추 묶음과 같은 높이(index.html .maplibregl-ctrl-top-right top 4 + 단추 바깥 10) · 왼쪽은 단추 오른쪽 여백과 같은 10px · 오른쪽 단추 묶음과는 var(--space-2)
+/* 상단 한 줄(components/kind_bar.tsx — 「행사」 + 가게 종류): 지도 위쪽 · 내 위치 단추 왼쪽에 떠 있다 — 길찾기 경로 종류 탭(.jkinds)과 같은 부품
+   자리: 위는 오른쪽 위 단추와 같은 높이(index.html .maplibregl-ctrl-top-right top 4 + 단추 바깥 10) · 왼쪽은 단추 오른쪽 여백과 같은 10px · 오른쪽 단추와는 var(--space-2)
    줄 높이는 단추 한 칸(34 · 손가락 44)과 같아 위아래 끝이 단추와 맞는다 */
 .event-kind-float{--event-ctrl:34px;position:absolute;z-index:3;top:14px;left:10px;right:calc(10px + var(--event-ctrl) + var(--space-2));display:flex;pointer-events:none}
 @media(pointer:coarse){.event-kind-float{--event-ctrl:44px}}
@@ -461,13 +461,38 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .jkinds.event-kinds button{flex:none;display:inline-flex;align-items:center;gap:var(--space-1);min-height:0;padding:0 var(--space-2);font-size:var(--text-12);line-height:1}
 .jkinds.event-kinds button b{margin-left:0}
 .event-kind-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:16px;height:16px;border-radius:50%}   /* 분류 표: 핀 머리와 같은 색 동그라미 + 흰 그림(칸 줄 바탕은 종이색이라 핀의 흰 테두리는 뺀다 — 다크에서 튄다) */
+.event-kind-mark{color:#fff}
 .event-kind-mark svg{display:block;width:10px;height:10px}
+.shop-kind-mark svg{width:16px;height:16px}   /* 가게 그림은 지도 아이콘과 같은 16칸 */
 /* 칸 줄이 넘치면 가로로 민다: 칸은 줄지 않고 넘친 쪽 끝을 흐리게(밀 수 있다는 표시) */
 .event-kinds-wrap{display:flex;min-width:0;max-width:100%}
 .event-kinds-wrap .event-kinds{max-width:100%;overscroll-behavior-x:contain}
 .event-kinds-wrap[data-more=right] .event-kinds{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .event-kinds-wrap[data-more=left] .event-kinds{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
 .event-kinds-wrap[data-more=both] .event-kinds{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent)}
+/* 행사 시트(ui/event_sheet.mts · components/event_list.tsx): 손잡이 · 제목 · 종류 줄은 제자리, 목록만 스크롤. 높이는 JS 가 적는다(머리만 · 44% ~ 80%) */
+.sheet.event-sheet{max-height:none}
+.sheet.event-sheet[hidden]{display:none}
+.event-head{flex:none;padding-bottom:var(--space-2)}
+.sheet .event-head .course-h{margin:4px 0 8px}
+.event-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:0 8px}
+.event-tabs button{display:flex;flex-direction:column;align-items:center;justify-content:space-between;height:66px;min-width:0;padding:0;border:0;background:none;color:var(--muted);font-family:var(--round);font-size:var(--text-14);font-weight:var(--weight-regular);line-height:17px;white-space:nowrap;cursor:pointer}
+.event-tabs i{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;border:2px solid var(--rule);border-radius:50%;background:var(--paper);color:var(--k,var(--ink))}
+.event-tabs svg{display:block;width:22px;height:22px}
+.event-tabs button[aria-pressed=true]{color:var(--ink)}
+.event-tabs button[aria-pressed=true] i{width:48px;height:48px;margin:-2px;border:4px solid var(--syung);background:var(--k,var(--syung-ink));color:#fff}
+.event-tabs button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--radius-8)}
+.event-rows{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain}
+.event-rows-in{padding-bottom:var(--sheet-end)}
+.event-sheet.folded .event-rows{visibility:hidden}
+.event-safe{position:absolute;bottom:0;width:0;height:max(10px,var(--safe-bottom));visibility:hidden}   /* 머리만 남았을 때 종류 줄 아래 자리(높이만 잰다) */
+.sheet.event-sheet .course{margin-top:0;padding-top:0}
+.sheet.event-sheet .course:before{top:32px}   /* 제목이 목록 밖에 있다: 첫 동그라미 안쪽에서 시작 */
+/* 다른 아래 시트 · 고른 경로 막대 · 타고 가기 카드가 떠 있으면 물러났다가 닫히면 그 높이로 돌아온다 */
+.map-area:has(.sheet.open:not(.event-sheet)) .event-sheet,body:has(.jbar:not([hidden])) .event-sheet,body:has(.rg-host:not(:empty)) .event-sheet,body:has(.ride-bar:not([hidden])) .event-sheet{transform:translateY(105%);visibility:hidden;transition:transform .32s var(--ease-sheet),visibility 0s .32s}
+/* 머리만 남은 동안은 「어디로 갈까요?」 가 시트 위에 보인다 */
+.map-area:has(.event-sheet.open.folded) .route-cta{bottom:calc(var(--event-head,160px) + 22px)}
+.map-area:has(.event-sheet.open.folded) .maplibregl-ctrl.maplibregl-ctrl-attrib{margin-bottom:calc(var(--event-head,160px) + 3px)!important}   /* 내려 둔 시트는 오래 떠 있으니 지도 출처도 그 위로 */
 /* 오늘 문화행사 목록(components/event_list.tsx): 줄 하나 = 「오늘 뭐 하지?」 카드 모양의 단추 */
 .sheet .station-sheet .event-row{display:flex}   /* 오늘 문화행사 목록 줄: 썸네일 · 글자 칸 전체가 단추(누르면 자세히 보기 모달) */
 .sheet .station-sheet .event-open{display:flex;align-items:flex-start;gap:var(--space-3);flex:1;min-width:0;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -485,7 +510,7 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .route-cta svg{position:static!important;width:22px;height:22px;flex:none}
 .route-cta:active{transform:translateX(-50%) scale(.97)}
 .route-cta:hover{filter:brightness(.97)}
-.map-area:has(.sheet.open) .route-cta,body:has(.jbar:not([hidden])) .route-cta{display:none}
+.map-area:has(.sheet.open:not(.folded)) .route-cta,body:has(.jbar:not([hidden])) .route-cta{display:none}
 html[data-theme=dark] .route-cta{box-shadow:0 3px 0 rgba(0,0,0,.4),0 10px 24px rgba(0,0,0,.45)}
 /* station sheet: start or end a trip here */
 .st-journey{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2);margin:14px 0 var(--space-1)}
@@ -962,15 +987,6 @@ html[data-theme=dark] .rac .lm-train-body path{fill:var(--syung)}html[data-theme
 
 /* my location: under +/−, in the 슝 palette (the control's own icon is a blue sprite) */
 .maplibregl-ctrl-top-right .maplibregl-ctrl-group+.maplibregl-ctrl-group{margin-top:var(--space-2)}
-.maplibregl-ctrl-group .event-toggle[aria-pressed=true],html[data-theme=dark] .maplibregl-ctrl-group .event-toggle[aria-pressed=true]{background:var(--syung)!important;color:var(--syung-ink)!important}   /* 지도 위 문화행사 단추(켜면 내 위치 켬과 같은 노랑) · 다크의 「켜진 지도 단추 글자 노랑」(위 map-toggle 규칙)이 노랑 바탕 위 별을 지우지 않게 다크도 적는다 */
-/* 문화행사 단추는 내 위치 묶음의 아래칸(GeolocateControl 이 단추를 늦게 붙여도 별이 늘 아래 — order) */
-.maplibregl-ctrl-group:has(>.event-ctrl){display:flex;flex-direction:column}
-.event-ctrl{display:contents}
-.maplibregl-ctrl-group .event-ctrl>.map-toggle{order:1;border-top:1px solid var(--rule)!important}
-@media(pointer:coarse){.maplibregl-ctrl-group .event-ctrl .map-toggle{width:44px!important;height:44px!important}}   /* 누르는 곳 44px(내 위치 단추와 같게) */
-html[data-app=map] .event-ctrl{display:none}   /* 앱은 제 행사 단추 · 설정 스위치를 쓴다(setPref events) */
-/* 앱은 행사 단추를 웹뷰 밖(네이티브 EventButton)에서 내 위치 단추 바로 밑에 붙여 웹처럼 한 카드로 보인다(2026-11-29 사용자 「단추는 오케이!」 — 별 · 내 위치 한 덩어리): 그래서 앱 지도 모드의 내 위치 카드는 윗칸 모양 — 아래 모서리 0 · 아래로 지는 그림자는 카드 밑변에서 자른다(옆 · 위 그림자는 그대로 · 아랫칸 그림자는 앱 단추가 진다) */
-html[data-app=map] .maplibregl-ctrl-group:has(.maplibregl-ctrl-geolocate){border-radius:var(--radius-16) var(--radius-16) 0 0!important;clip-path:inset(-24px -24px 0 -24px)}
 .maplibregl-ctrl-geolocate{color:var(--ink)}
 .maplibregl-ctrl-geolocate .maplibregl-ctrl-icon{background-image:none!important;background-color:currentColor;
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='black' stroke='none'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3'/%3E%3C/svg%3E") center/20px 20px no-repeat;
@@ -1361,7 +1377,7 @@ html[data-theme=dark] .acct-toast{color:var(--ink);box-shadow:0 10px 24px rgba(0
    앱이 제 화면으로 그린다 — 웹 쪽은 숨기고 지도(+ − · 내 위치 단추 · 지도 출처 · 실시간 알림 줄 · 모드 바꾸는 중 게이지)만. 일반 웹에는 이 표시가 없다 */
 html[data-app=map] .app{grid-template-rows:minmax(0,1fr)!important}
 html[data-app=map] :is(.mast,.route-cta,.map-status,.legend,.settings-panel,.menu-scrim,.login-sheet,.acct-live,.sheet:not(.shops),.ride-bar,.jbar,.bus-follow-ui){display:none!important}
-html[data-app=map] .event-kind-float{display:none}   /* 행사 분류 칸 줄은 앱 네이티브(setEventKind) — 본체도 앱 지도 모드면 안 그린다 */
+html[data-app=map] .event-kind-float{display:none}   /* 상단 줄(행사 · 가게 종류)은 앱 네이티브(setPref events · setShopKind) — 본체도 앱 지도 모드면 안 그린다 */
 html[data-app=map] .rg-host:empty{display:none}   /* 타고 가기 카드는 앱 네이티브(rideCard · rideAct) — 본체도 앱 지도 모드면 웹 카드를 그리지 않는다 · 카메라 · 위치는 웹 그대로. 도착 연기(MapArrival · 못 틀면 「슝 도착!」 말풍선)만 웹이 그린다(2026-12-01 ㉯) */
 html[data-app=map] .bus-notice{bottom:max(124px,var(--app-notice-lift,0px))}   /* 124 = 앱 길찾기 단추(아래 16 + 높이 52) + 안전 영역(가장 큰 48 — 웹뷰 env() 는 앱 값과 같다고 믿을 수 없다) + 8. 시트 · 경로 막대는 본체 liftAppNotice */
 /* 위쪽 자리는 웹과 같다(2026-11-30 앱 검색칸 뺌 — 옛 덮어쓰기 top 54 · 62 뺌): 오른쪽 위 단추 14(index.html top 4 + 바깥 10) · 실시간 안내 줄 66(앱 행사 칩 줄 top 14 + 높이 44(칩 36 + 안쪽 4×2) + 8 — 웹 칩 줄과 같은 자리) */

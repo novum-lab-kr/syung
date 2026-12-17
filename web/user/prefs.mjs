@@ -25,6 +25,7 @@ var DEVICE_PREFERENCES = Object.freeze({
 		"zh-Hant"
 	])
 });
+var EVENT_PLACE_KEY = "subway-event-sheet";
 function createUserPrefs(opts = {}) {
 	const allowed = opts.allowed || {
 		...USER_PREFERENCES,
@@ -55,7 +56,19 @@ function createUserPrefs(opts = {}) {
 			} catch {}
 			return v;
 		},
+		eventPlace() {
+			try {
+				return storage?.getItem("subway-event-sheet") ?? null;
+			} catch {
+				return null;
+			}
+		},
+		setEventPlace(place) {
+			try {
+				storage?.setItem(EVENT_PLACE_KEY, place);
+			} catch {}
+		},
 		all: () => Object.fromEntries(Object.entries(values).filter(([, v]) => v != null))
 	};
 }
-export { DEVICE_PREFERENCES, PREF_KEYS, createUserPrefs };
+export { DEVICE_PREFERENCES, EVENT_PLACE_KEY, PREF_KEYS, createUserPrefs };

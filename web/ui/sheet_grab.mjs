@@ -106,4 +106,24 @@ function bindSheetGrab({ grab, panel, steps, sizeTo, drop, changed }) {
 		sizeTo(null);
 	} };
 }
-export { CLOSE_PART, QUICK_SPEED, SHEET_HIGH, bindSheetGrab, growSteps, restHeight, shouldClose };
+var EVENT_LOW = .44;
+function foldRest(from, at, steps, dy, speed) {
+	const stops = [
+		steps.head,
+		steps.low,
+		steps.high
+	];
+	if (speed > .6 && Math.abs(dy) > 24) {
+		if (dy < 0) return stops.find((stop) => stop > from + 1) ?? steps.high;
+		return stops.reverse().find((stop) => stop < from - 1) ?? steps.head;
+	}
+	if (at < steps.low) return at - steps.head < steps.low - at ? steps.head : steps.low;
+	if (steps.high - at <= 1) return steps.high;
+	return at - steps.low <= 1 ? steps.low : at;
+}
+function foldTap(at, steps) {
+	if (at < steps.low - 1) return steps.low;
+	if (at > steps.low + 1) return steps.low;
+	return steps.high > steps.low + 1 ? steps.high : steps.head;
+}
+export { CLOSE_PART, EVENT_LOW, QUICK_SPEED, SHEET_HIGH, bindSheetGrab, foldRest, foldTap, growSteps, restHeight, shouldClose };

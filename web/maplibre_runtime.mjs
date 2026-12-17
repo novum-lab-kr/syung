@@ -2,10 +2,10 @@ import { lang, localizeDom, publicWordsReady, stationName, tr, withLang } from "
 import { NEW_NAMES, createRouter, key, normStatus } from "./lib/routing.mjs";
 import { seoulSun, sunPosition as sunPosition$1 } from "./lib/sun.mjs";
 import { appMapMode, serverUrl } from "./lib/server_url.mjs";
+import "./lib/course.mjs";
 import "./lib/place-search.mjs";
 import "./lib/time-wheel.mjs";
 import "./lib/ride-along.mjs";
-import "./lib/course.mjs";
 import { createCrowdLayer } from "./map/crowd.mjs";
 import { createMapPress, createPinFollow } from "./ui/map_press.mjs";
 import { initJourney } from "./lib/journey-ui.mjs";
@@ -14,7 +14,7 @@ import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
 import "./lib/where_motion.mjs";
 import "./npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import "./components/icons.mjs";
-import { EVENT_KINDS, createEventLayer, eventKindCounts, eventModalView, eventRowView, eventRows, eventTapInfo } from "./map/events.mjs";
+import { createEventLayer, eventModalView, eventRowView, eventRows, eventTapInfo, wordsOf } from "./map/events.mjs";
 import { drawCrowdTip } from "./components/crowd_line.mjs";
 import "./components/place_search.mjs";
 import "./components/journey_summary.mjs";
@@ -76,6 +76,7 @@ import "./map/tile_jobs.mjs";
 import "./map/tilejson.mjs";
 import "./map/building_use.mjs";
 import "./map/shop_floors.mjs";
+import "./map/shop_kinds.mjs";
 import { shopName } from "./map/shops.mjs";
 import "./map/sidewalks.mjs";
 import { addBasemap as addBasemap$1, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
@@ -112,8 +113,10 @@ import { ExitPillars, StationNameLayer } from "./map/platform.mjs";
 import { createTrainPlanner } from "./trains/plan.mjs";
 import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
 import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
-import { EventKinds, clearEventList, drawEventList } from "./components/event_list.mjs";
-import { EventButtons } from "./components/map_controls.mjs";
+import { drawEventList } from "./components/event_list.mjs";
+import { createEventSheet, storedPlace } from "./ui/event_sheet.mjs";
+import "./components/shop_glyph.mjs";
+import { KindBar } from "./components/kind_bar.mjs";
 import { createBuildingShops } from "./ui/building_shops.mjs";
 import { clearBuildingShops, drawBuildingShops } from "./ui/building_shops_sheet.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "./lib/journey_map_style.mjs";
@@ -2585,7 +2588,7 @@ map.on("load", () => {
 			if (st) appBridge.stationTap(st);
 		} else showStationPopup(st, lngLat);
 	};
-	const buildingShops = createBuildingShops({
+	const buildingShops = shopList = createBuildingShops({
 		map,
 		open: (view, closed) => {
 			openSheetView((body) => {
@@ -2617,8 +2620,12 @@ map.on("load", () => {
 		else if (openEvent(e.point)) {} else if (busLayer?.selectAt(e.point, { stops: !rideAlong.active })) {
 			if (busLayer.selection?.kind === "bus") followBusStart(busLayer.selection.id);
 		} else if (!centerPin && !rideAlong.active && !sheetBusy() && buildingShops.tap(e.point, e.lngLat)) {} else {
-			const view = crowdLayer?.tapAt(e.point);
+			const view = crowdLayer?.tapAt(e.point), sheetUp = sheet.classList.contains("open");
 			if (!sheetBusy()) closeSheet();
+			if (!sheetUp) {
+				if (appBridge) appBridge.mapTap();
+				else eventSheet?.fold();
+			}
 			if (view) showCrowdTip({
 				view,
 				lngLat: e.lngLat
@@ -2719,23 +2726,10 @@ map.on("load", () => {
 		map,
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, withLang(init)),
 		theme: effectiveTheme(),
-		onLoad: () => drawEventKinds()
+		onLoad: () => drawEvents()
 	});
 	eventLayer.setEnabled(eventsOn);
-	{
-		const geoGroup = map.getContainer().querySelector(".maplibregl-ctrl-top-right>.maplibregl-ctrl-group");
-		if (geoGroup) geoGroup.append(eventCtrl);
-		else map.addControl({
-			onAdd: () => {
-				const group = document.createElement("div");
-				group.className = "maplibregl-ctrl maplibregl-ctrl-group";
-				group.append(eventCtrl);
-				return group;
-			},
-			onRemove: () => eventCtrl.remove()
-		}, "top-right");
-		drawEventButtons();
-	}
+	drawKindBar();
 	busLayer = createBusLayer({
 		map,
 		phone: PHONE,
@@ -2809,6 +2803,10 @@ map.on("load", () => {
 	applyTheme();
 	map.getContainer().append(liveNotice);
 	map.getContainer().parentElement.append(sheet, rideBar);
+	if (eventSheet) {
+		sheet.before(eventPanel);
+		if (eventsOn) eventSheet.show();
+	}
 	if (pendingLine) filterLine(pendingLine);
 	else {
 		rebuildLabels();
@@ -3008,6 +3006,7 @@ function appActions() {
 			if (!eventLayer) throw Error("행사 층이 아직 없다");
 			eventLayer.setKind(kind);
 		},
+		setShopKind: (kind) => setShopKind(kind),
 		focusPoint: (lat, lng, zoom) => {
 			map.flyTo({
 				center: [lng, lat],
@@ -3553,20 +3552,47 @@ function setSaver(on) {
 var eventsOn = prefs.get("events") === "on";
 var crowdOn = prefs.get("crowd") !== "off";
 function setEvents(on) {
-	if (!on && eventListShown()) closeSheet();
 	eventsOn = on;
+	eventsFailed = false;
 	prefs.set("events", on ? "on" : "off");
 	settingsMenu.press("toggleEvents", on);
-	if (!on) eventLayer?.setKind("all");
+	if (on) pickShopKind(null);
+	else eventLayer?.setKind("all");
 	eventLayer?.setEnabled(on);
-	drawEventButtons();
-	drawEventKinds();
+	if (eventSheet) {
+		if (on) {
+			if (!sheetBody.querySelector(".journey")) closeSheet();
+			eventSheet.show(0);
+		} else eventSheet.hide();
+	}
+	drawKindBar();
+	drawEvents();
 	appBridge?.prefsChanged(prefsState());
 }
-var eventCtrl = document.createElement("span");
-eventCtrl.className = "event-ctrl";
-function pressEvents() {
-	setEvents(!eventsOn);
+var shopKind = null;
+var shopList = null;
+function pickShopKind(kind) {
+	if (kind === shopKind) return;
+	shopKind = kind;
+	shopList?.setKind(kind);
+	if (sheet.classList.contains("shops")) closeSheet();
+}
+function setShopKind(kind) {
+	pickShopKind(kind);
+	if (kind && eventsOn) setEvents(false);
+	else drawKindBar();
+}
+var kindBarBox = document.createElement("div");
+kindBarBox.className = "event-kind-float";
+function drawKindBar() {
+	if (appBridge) return;
+	if (!kindBarBox.isConnected) document.getElementById("map")?.append(kindBarBox);
+	K(k(KindBar, {
+		events: eventsOn,
+		kind: shopKind,
+		onEvents: () => setEvents(!eventsOn),
+		onKind: (kind) => setShopKind(kind === shopKind ? null : kind)
+	}), kindBarBox);
 }
 function setCrowd(on) {
 	crowdOn = on;
@@ -3583,88 +3609,53 @@ function setShadows(on) {
 	updateSun();
 	appBridge?.prefsChanged(prefsState());
 }
-function drawEventButtons() {
-	K(k(EventButtons, {
-		on: eventsOn,
-		onPress: pressEvents
-	}), eventCtrl);
-}
-function openEventList() {
-	const layer = eventLayer;
-	if (!layer || appBridge) return;
-	sheetUI.following = null;
-	sheetUI.followBus = null;
-	sheetUI.sheetTrain = null;
-	followBtn.hidden = true;
-	const here = myLocation, from = here ? {
-		lng: here[0],
-		lat: here[1]
-	} : map.getCenter();
-	let failed = false;
-	const state = () => {
-		const body = layer.body;
-		if (!body) return failed ? { kind: "failed" } : { kind: "loading" };
-		return {
-			kind: "rows",
-			rows: eventRows(body, from, layer.kind).map((row) => ({
-				i: row.i,
-				place: eventRowView(row)
-			})),
-			filtered: layer.kind !== "all"
-		};
+var eventsFailed = false;
+var eventSheet = null;
+var eventPanel = document.createElement("section");
+eventPanel.className = "sheet event-sheet";
+eventPanel.hidden = true;
+eventPanel.setAttribute("aria-label", tr("오늘 문화행사"));
+function drawEvents() {
+	if (appMapMode()) return;
+	const layer = eventLayer, body = layer?.body ?? null, kind = layer?.kind ?? "all", at = map.getCenter();
+	const from = myLocation ? {
+		lng: myLocation[0],
+		lat: myLocation[1]
+	} : at;
+	let state = { kind: eventsFailed ? "failed" : "loading" };
+	if (body) state = {
+		kind: "rows",
+		rows: eventRows(body, from, kind).map((row) => ({
+			i: row.i,
+			place: eventRowView(row)
+		})),
+		filtered: kind !== "all"
 	};
-	const draw = () => drawEventList(sheetBody, {
-		state: state(),
+	drawEventList(eventPanel, {
+		state,
+		kind,
+		onKind: setEventKind,
 		onPick: openListedEvent
 	});
-	const token = openSheetView((body) => {
-		eventListRedraw = () => {
-			if (token === sheetUI.sheetToken) draw();
-		};
-		drawEventList(body, {
-			state: state(),
-			onPick: openListedEvent
-		});
-		return () => {
-			eventListRedraw = null;
-			clearEventList(body);
-		};
-	});
-	eventListToken = token;
-	if (!layer.body) layer.load().then(() => {
-		failed = !layer.body;
-		if (token === sheetUI.sheetToken) draw();
-		drawEventKinds();
+	eventSheet?.fit();
+	if (!body && eventsOn && layer && !eventsFailed) layer.load().then(() => {
+		if (!layer.body) {
+			eventsFailed = true;
+			drawEvents();
+		}
 	});
 }
-var eventListRedraw = null;
-var eventListToken = -1;
-var eventListShown = () => !!eventListRedraw && eventListToken === sheetUI.sheetToken;
-function eventKindTabs() {
-	const counts = eventKindCounts(eventLayer?.body ?? null), now = eventLayer?.kind ?? "all";
-	return EVENT_KINDS.map((kind) => ({
-		id: kind.id,
-		name: kind.name,
-		count: counts[kind.id],
-		pressed: kind.id === now
-	}));
-}
+drawEvents();
+eventSheet = appMapMode() ? null : createEventSheet({
+	panel: eventPanel,
+	place: storedPlace(prefs.eventPlace()),
+	save: (place) => prefs.setEventPlace(String(place))
+});
 function setEventKind(kind) {
 	eventLayer?.setKind(kind);
-	drawEventKinds();
-	if (eventListShown()) eventListRedraw?.();
-	else openEventList();
-}
-var eventKindBox = document.createElement("div");
-eventKindBox.className = "event-kind-float";
-function drawEventKinds() {
-	if (!eventKindBox.isConnected) document.getElementById("map")?.append(eventKindBox);
-	const show = !appBridge && eventsOn && !!eventLayer?.body;
-	eventKindBox.hidden = !show;
-	K(show ? k(EventKinds, {
-		tabs: eventKindTabs(),
-		onKind: setEventKind
-	}) : null, eventKindBox);
+	eventsFailed = false;
+	drawEvents();
+	eventPanel.querySelector(".event-rows")?.scrollTo(0, 0);
 }
 function routeToEvent(event) {
 	journey.openWith("to", {
@@ -3679,7 +3670,7 @@ function openListedEvent(i) {
 }
 function openSearchedEvent(hit) {
 	const event = hit.event && eventLayer?.body?.events[hit.event.i];
-	if (event && event.name.trim() === hit.name) showEventModal(event);
+	if (event && wordsOf(event).name === hit.name) showEventModal(event);
 }
 function openEvent(point) {
 	const event = eventLayer?.pickAt(point);

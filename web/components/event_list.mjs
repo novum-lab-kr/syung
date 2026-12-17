@@ -1,68 +1,44 @@
-import { liveText, tr } from "../i18n/index.mjs";
+import { lang, liveText, tr } from "../i18n/index.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
-import { EVENT_LOOK, eventKindColor, eventLookId } from "../map/events.mjs";
-import { Segmented } from "./segmented.mjs";
-import { useLayoutEffect as F, useRef as T } from "../npm/preact/hooks/dist/hooks.mjs";
+import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventLookId } from "../map/events.mjs";
 // web/components/event_list.tsx
-var EventKindMark = ({ kind }) => {
-	const look = EVENT_LOOK[eventLookId(kind)];
-	return /* @__PURE__ */ a("i", {
-		class: "event-kind-mark",
-		style: { background: look.color },
-		"aria-hidden": "true",
-		children: /* @__PURE__ */ a("svg", {
-			viewBox: "0 0 24 24",
-			fill: "#fff",
-			stroke: "#fff",
-			"stroke-width": "2.6",
-			"stroke-linecap": "round",
-			"stroke-linejoin": "round",
-			children: look.icon.map((part) => /* @__PURE__ */ a("path", {
-				d: part.d,
-				fill: part.fill ? "#fff" : "none"
-			}))
-		})
-	});
+var CALENDAR = [{ d: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" }];
+var EventPicture = ({ kind }) => /* @__PURE__ */ a("svg", {
+	viewBox: "0 0 24 24",
+	fill: "currentColor",
+	stroke: "currentColor",
+	"stroke-width": "2.6",
+	"stroke-linecap": "round",
+	"stroke-linejoin": "round",
+	"aria-hidden": "true",
+	children: (kind === "all" ? CALENDAR : EVENT_LOOK[eventLookId(kind)].icon).map((part) => /* @__PURE__ */ a("path", {
+		d: part.d,
+		fill: part.fill ? "currentColor" : "none"
+	}))
+});
+var SHORT_EN = {
+	all: "All",
+	exhibit: "Exhibits",
+	program: "Activity",
+	stage: "Shows",
+	film: "Film",
+	festival: "Festival"
 };
-function EventKinds({ tabs, onKind }) {
-	const box = T(null);
-	const pressed = tabs.find((tab) => tab.pressed)?.id;
-	F(() => {
-		const row = box.current?.querySelector(".event-kinds");
-		if (!row || !box.current) return;
-		const wrap = box.current;
-		const edges = () => {
-			const sides = [row.scrollLeft > 2 && "left", row.scrollLeft + row.clientWidth < row.scrollWidth - 2 && "right"].filter(Boolean);
-			wrap.dataset["more"] = sides.length === 2 ? "both" : String(sides[0] || "");
-		};
-		const chip = row.querySelector("button[aria-pressed=true]");
-		if (chip) {
-			const start = chip.offsetLeft - 32, end = chip.offsetLeft + chip.offsetWidth + 32;
-			if (start < row.scrollLeft) row.scrollLeft = start;
-			else if (end > row.scrollLeft + row.clientWidth) row.scrollLeft = end - row.clientWidth;
-		}
-		edges();
-		row.addEventListener("scroll", edges, { passive: true });
-		return () => row.removeEventListener("scroll", edges);
-	}, [pressed, tabs.length]);
-	return /* @__PURE__ */ a("div", {
-		class: "event-kinds-wrap",
-		ref: box,
-		children: /* @__PURE__ */ a(Segmented, {
-			label: tr("행사 분류"),
-			class: "jkinds event-kinds",
-			attr: "kind",
-			items: tabs.map((tab) => ({
-				id: tab.id,
-				name: tab.id === "all" ? tab.name : /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(EventKindMark, { kind: tab.id }), tab.name] }),
-				count: tab.count,
-				pressed: tab.pressed
-			})),
-			onPick: onKind
-		})
-	});
-}
+var KindRow = ({ kind, onKind }) => /* @__PURE__ */ a("div", {
+	class: "event-tabs",
+	role: "group",
+	"aria-label": tr("행사 분류"),
+	children: EVENT_KINDS.map(({ id, name }) => /* @__PURE__ */ a("button", {
+		type: "button",
+		"data-kind": id,
+		"aria-pressed": id === kind,
+		"aria-label": name,
+		style: id === "all" ? void 0 : `--k:${EVENT_LOOK[eventLookId(id)].color}`,
+		onClick: () => onKind(id),
+		children: [/* @__PURE__ */ a("i", { children: /* @__PURE__ */ a(EventPicture, { kind: id }) }), /* @__PURE__ */ a("span", { children: lang() === "en" ? SHORT_EN[id] : name })]
+	}))
+});
 var hideBroken = (event) => {
 	event.currentTarget.hidden = true;
 };
@@ -113,21 +89,44 @@ function Body({ state, onPick }) {
 		class: "muted empty",
 		children: state.filtered ? tr("이 분류의 오늘 행사가 없어요.") : tr("오늘 하는 행사가 없어요.")
 	});
-	return /* @__PURE__ */ a(M, { children: state.rows.map((row) => /* @__PURE__ */ a(EventPick, {
-		place: row.place,
-		onPick: () => onPick(row.i)
-	})) });
-}
-var EventList = (props) => /* @__PURE__ */ a("div", {
-	class: "train-inspect station-sheet event-list",
-	children: /* @__PURE__ */ a("div", {
+	return /* @__PURE__ */ a("div", {
 		class: "course",
+		children: state.rows.map((row) => /* @__PURE__ */ a(EventPick, {
+			place: row.place,
+			onPick: () => onPick(row.i)
+		}, row.i))
+	});
+}
+var EventList = ({ state, kind, onKind, onPick }) => /* @__PURE__ */ a(M, { children: [
+	/* @__PURE__ */ a("button", {
+		class: "sheet-grab",
+		type: "button",
+		"aria-label": tr("시트 높이 바꾸기")
+	}),
+	/* @__PURE__ */ a("div", {
+		class: "event-head station-sheet",
 		children: [/* @__PURE__ */ a("div", {
 			class: "course-h",
 			children: /* @__PURE__ */ a("span", { children: tr("오늘 문화행사") })
-		}), /* @__PURE__ */ a(Body, { ...props })]
+		}), /* @__PURE__ */ a(KindRow, {
+			kind,
+			onKind
+		})]
+	}),
+	/* @__PURE__ */ a("div", {
+		class: "event-rows",
+		children: /* @__PURE__ */ a("div", {
+			class: "event-rows-in train-inspect station-sheet event-list",
+			children: /* @__PURE__ */ a(Body, {
+				state,
+				onPick
+			})
+		})
+	}),
+	/* @__PURE__ */ a("i", {
+		class: "event-safe",
+		"aria-hidden": "true"
 	})
-});
-var drawEventList = (body, props) => K(/* @__PURE__ */ a(EventList, { ...props }), body);
-var clearEventList = (body) => K(null, body);
-export { EventKindMark, EventKinds, EventList, clearEventList, drawEventList };
+] });
+var drawEventList = (panel, props) => K(/* @__PURE__ */ a(EventList, { ...props }), panel);
+export { EventList, EventPicture, drawEventList };

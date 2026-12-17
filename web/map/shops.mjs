@@ -2,6 +2,7 @@ import { serverUrl } from "../lib/server_url.mjs";
 import { romanizeKorean } from "../lib/romanize.mjs";
 import { readTileJson, tileUrl } from "./tilejson.mjs";
 import { GROUND_FLOORS, OSM_REDUCED_CLASSES } from "./shop_floors.mjs";
+import { OSM_ICON_EXPR, SHOP_ICON_EXPR, shopIcon } from "./shop_kinds.mjs";
 // web/map/shops.mts
 var SHOP_SOURCE = "shops";
 var SHOP_LAYER = "bm-label-shop-kr";
@@ -12,56 +13,6 @@ function readShopTiles(json) {
 	const tiles = readTileJson(json);
 	return tiles && tiles.maxzoom >= MINZOOM ? tiles : null;
 }
-var CAFE_KINDS = [
-	"I21201",
-	"I21001",
-	"I21008"
-];
-var PHARMACY_KIND = "G21501";
-var HOSPITAL_KINDS = ["Q101", "Q102"];
-function shopIcon(props) {
-	if (CAFE_KINDS.includes(String(props.kind))) return "cafe";
-	if (props.kind === PHARMACY_KIND) return "pharmacy";
-	if (HOSPITAL_KINDS.includes(String(props.kind).slice(0, 4))) return "hospital";
-	if (props.cat === "I1") return "lodging";
-	if (props.cat === "I2") return "food";
-	if (props.cat === "G2") return "shop";
-	return "other";
-}
-var ICON_EXPR = [
-	"match",
-	["get", "kind"],
-	CAFE_KINDS,
-	"cafe",
-	PHARMACY_KIND,
-	"pharmacy",
-	[
-		"match",
-		[
-			"slice",
-			[
-				"coalesce",
-				["get", "kind"],
-				""
-			],
-			0,
-			4
-		],
-		HOSPITAL_KINDS,
-		"hospital",
-		[
-			"match",
-			["get", "cat"],
-			"I1",
-			"lodging",
-			"I2",
-			"food",
-			"G2",
-			"shop",
-			"other"
-		]
-	]
-];
 var CAT_FIRST = ["I2", "G2"];
 var CAT_NEXT = [
 	"Q1",
@@ -126,6 +77,12 @@ var GROUND_EXPR = [
 ];
 var shopKey = (props) => `${String(props.name)}|${typeof props.branch === "string" ? props.branch : ""}`;
 var hiddenKeys = [];
+var shownKind = null;
+var kindOnly = (icon) => shownKind ? [[
+	"==",
+	icon,
+	shownKind
+]] : [];
 function shopFilter(foreign) {
 	const keyExpr = foreign ? ["get", "key"] : [
 		"concat",
@@ -145,7 +102,8 @@ function shopFilter(foreign) {
 			"in",
 			keyExpr,
 			["literal", hiddenKeys]
-		]]] : []
+		]]] : [],
+		...kindOnly(SHOP_ICON_EXPR)
 	];
 }
 function hideShops(map, keys) {
@@ -157,27 +115,46 @@ function hideShops(map, keys) {
 	map.setFilter(SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== void 0));
 }
 var OSM_SHOP_LAYER = "bm-label-shop";
+var BIG_POI_LAYER = "bm-label-poi";
 var shownOsm = null;
 var osmBase = null;
+var bigBase = null;
 function osmShopFilter(base) {
 	osmBase = base;
-	return shownOsm ? [
+	const kept = shownOsm ? [[
+		"any",
+		["!", [
+			"in",
+			["get", "class"],
+			["literal", OSM_REDUCED_CLASSES]
+		]],
+		[
+			"in",
+			["id"],
+			["literal", shownOsm]
+		]
+	]] : [], kind = kindOnly(OSM_ICON_EXPR);
+	return kept.length || kind.length ? [
 		"all",
 		base,
-		[
-			"any",
-			["!", [
-				"in",
-				["get", "class"],
-				["literal", OSM_REDUCED_CLASSES]
-			]],
-			[
-				"in",
-				["id"],
-				["literal", shownOsm]
-			]
-		]
+		...kept,
+		...kind
 	] : base;
+}
+function bigPoiFilter(base) {
+	bigBase = base;
+	return shownKind ? [
+		"all",
+		base,
+		...kindOnly(OSM_ICON_EXPR)
+	] : base;
+}
+function setShopKind(map, kind) {
+	if (kind === shownKind) return;
+	shownKind = kind;
+	if (map.getLayer("bm-label-shop-kr")) map.setFilter(SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== void 0));
+	if (osmBase && map.getLayer("bm-label-shop")) map.setFilter(OSM_SHOP_LAYER, osmShopFilter(osmBase));
+	if (bigBase && map.getLayer(BIG_POI_LAYER)) map.setFilter(BIG_POI_LAYER, bigPoiFilter(bigBase));
 }
 var osmShopBase = () => osmBase;
 function showOsmShops(map, ids) {
@@ -308,7 +285,7 @@ function addShopLayer(map, { font, halo, foreign }) {
 				"icon-image": [
 					"concat",
 					"poi-",
-					ICON_EXPR
+					SHOP_ICON_EXPR
 				],
 				"icon-size": 1,
 				"symbol-sort-key": RANK_EXPR,
@@ -325,4 +302,4 @@ function addShopLayer(map, { font, halo, foreign }) {
 		if (foreign) followLatinShops(map);
 	});
 }
-export { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, addShopLayer, hideShops, osmShopBase, osmShopFilter, readShopTiles, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank, showOsmShops };
+export { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, addShopLayer, bigPoiFilter, hideShops, osmShopBase, osmShopFilter, readShopTiles, setShopKind, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank, showOsmShops };

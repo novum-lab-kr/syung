@@ -1,6 +1,7 @@
 import { tr } from "../i18n/index.mjs";
-import { eventText, safeLink } from "../lib/course.mjs";
+import { eventText, eventWords, safeLink } from "../lib/course.mjs";
 // web/map/events.mts
+var wordsOf = (event) => eventWords(event, event.i18n);
 var EVENTS_URL = "/api/course/events";
 var SOURCE = "day-events";
 var EVENT_LAYERS = [
@@ -158,22 +159,6 @@ var EVENT_LOOK = {
 };
 var eventLookId = (kind) => kind === "" || kind === "all" ? "etc" : kind;
 var eventKindColor = (category) => EVENT_LOOK[eventLookId(eventKind(category))].color;
-function eventKindCounts(body) {
-	const counts = {
-		all: 0,
-		exhibit: 0,
-		program: 0,
-		stage: 0,
-		film: 0,
-		festival: 0
-	};
-	for (const feature of eventPoints(body).features) {
-		counts.all += 1;
-		const kind = feature.properties.kind;
-		if (kind) counts[kind] += 1;
-	}
-	return counts;
-}
 function eventPoints(body) {
 	const features = [];
 	(body?.ok ? body.events : []).forEach((event, i) => {
@@ -186,7 +171,7 @@ function eventPoints(body) {
 			},
 			properties: {
 				i,
-				name: eventLabel(event.name),
+				name: eventLabel(wordsOf(event).name),
 				kind: eventKind(event.category)
 			}
 		});
@@ -197,22 +182,28 @@ function eventPoints(body) {
 	};
 }
 function eventCardView(event) {
+	const words = wordsOf(event);
 	return {
-		name: event.name.trim(),
+		name: words.name,
 		kind: event.category.trim(),
 		walk: "",
-		event: eventText(event),
+		event: eventText({
+			...event,
+			venue: words.venue,
+			fee: words.fee
+		}),
 		link: safeLink(event.link),
 		image: safeLink(event.image)
 	};
 }
 function eventModalView(event) {
+	const words = wordsOf(event);
 	return {
-		name: event.name.trim(),
+		name: words.name,
 		kind: event.category.trim(),
-		venue: event.venue.trim(),
+		venue: words.venue,
 		date: event.date.trim(),
-		fee: event.free ? tr("무료") : event.fee.trim(),
+		fee: event.free ? tr("무료") : words.fee,
 		link: safeLink(event.link),
 		image: safeLink(event.image)
 	};
@@ -438,4 +429,4 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 		}
 	};
 }
-export { EVENTS_URL, EVENT_KINDS, EVENT_LAYERS, EVENT_LOOK, createEventLayer, distanceText, eventCardView, eventKind, eventKindColor, eventKindCounts, eventLabel, eventLookId, eventModalView, eventPoints, eventRowView, eventRows, eventTapInfo };
+export { EVENTS_URL, EVENT_KINDS, EVENT_LAYERS, EVENT_LOOK, createEventLayer, distanceText, eventCardView, eventKind, eventKindColor, eventLabel, eventLookId, eventModalView, eventPoints, eventRowView, eventRows, eventTapInfo, wordsOf };
