@@ -1,13 +1,15 @@
 // 오늘 문화행사: 서버 GET /api/course/events 받기 + 분류 · 정렬 · 글자 셈. 셈은 웹 web/map/events.mts · web/lib/course.mts 와 같은 값(웹 파일은 지도(DOM)를 끌고 와서 앱이 못 가져온다 — 순수한 course.mts · place-search.mts 만 그대로 쓴다).
-import { LANG_HEADERS, t } from '../i18n/t';
+import { LANG, LANG_HEADERS, t } from '../i18n/t';
 import { SERVER_ORIGIN } from '../config';
 import { eventKind, type EventKind } from '../sheets/eventKinds';
-import { courseView, eventText, safeLink, type CoursePlaceView, type CourseResponse, type CourseView } from '../../../web/lib/course.mts';
+import { courseView, eventText, eventWords, safeLink, type CoursePlaceView, type CourseResponse, type CourseView, type EventI18n, type EventWords } from '../../../web/lib/course.mts';
+import { findEvents, type PlaceHit } from '../../../web/lib/place-search.mts';
 
 export { courseView, eventText, safeLink };
 export type { CoursePlaceView, CourseView };
 
-export interface DayEvent { name: string; category: string; venue: string; date: string; free: boolean; fee: string; lat: number; lng: number; link: string; image: string }
+// name · venue · fee 는 화면 언어 글(번역이 없으면 한국어) · original 은 한국어 원문 — 지도 핀(eventTap)과 짝을 맞출 때 · 원문으로 찾을 때 쓴다
+export interface DayEvent { original: EventWords; i18n?: EventI18n; name: string; category: string; venue: string; date: string; free: boolean; fee: string; lat: number; lng: number; link: string; image: string }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -16,10 +18,12 @@ function eventOf(value: unknown): DayEvent | null {
   if (!isRecord(value)) return null;
   const { lat, lng } = value;
   if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  const name = text(value.name).trim();
-  if (!name) return null;
+  const original = { name: text(value.name).trim(), venue: text(value.venue).trim(), fee: text(value.fee).trim() };
+  if (!original.name) return null;
+  const i18n = isRecord(value.i18n) ? (value.i18n as EventI18n) : undefined;
   return {
-    name, category: text(value.category).trim(), venue: text(value.venue).trim(), date: text(value.date).trim(), free: value.free === true, fee: text(value.fee).trim(),
+    original, i18n, ...eventWords(original, i18n, LANG),
+    category: text(value.category).trim(), date: text(value.date).trim(), free: value.free === true,
     lat, lng, link: safeLink(text(value.link)), image: safeLink(text(value.image)),
   };
 }
@@ -48,16 +52,6 @@ export function arrivalStation(plan: { legs: readonly { type: string; to?: strin
   return ride && typeof id === 'number' && Number.isInteger(id) ? { id, name: ride.to ?? '' } : null;
 }
 
-export function eventKindCounts(events: readonly DayEvent[]): Record<EventKind, number> {
-  const counts: Record<EventKind, number> = { all: 0, exhibit: 0, program: 0, stage: 0, film: 0, festival: 0 };
-  for (const event of events) {
-    counts.all += 1;
-    const kind = eventKind(event.category);
-    if (kind) counts[kind] += 1;
-  }
-  return counts;
-}
-
 // ---- 목록(웹 eventRows · distanceText)
 function metresBetween(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const rad = Math.PI / 180, dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
@@ -76,12 +70,16 @@ export function eventRows(events: readonly DayEvent[], from: { lat: number; lng:
     .sort((left, right) => left.metres - right.metres);
 }
 
+// 길찾기 검색: 화면 언어 글과 한국어 원문 둘 다로 찾는다(event.i 는 events 의 자리 그대로)
+export const searchEvents = (events: readonly DayEvent[], query: string): PlaceHit[] =>
+  findEvents(events.map((event) => ({ ...event, ...event.original })), query);
+
 // 행사 → 목록 줄 · 역 시트 카드 글자(웹 eventCardView · eventRowView)
 export function eventCardView(event: DayEvent, walk = ''): CoursePlaceView {
   return { name: event.name, kind: event.category, walk, event: eventText({ venue: event.venue, date: event.date, free: event.free, fee: event.fee }), link: event.link, image: event.image };
 }
 // 자세히 보기 칸(웹 eventModalView): 요금은 무료면 「무료」 · 아니면 요금 글자
 export interface EventModalView { name: string; kind: string; venue: string; date: string; fee: string; link: string; image: string }
-export const eventModalView = (event: DayEvent): EventModalView => ({
+export const eventModalView = (event: Omit<DayEvent, 'original' | 'i18n'>): EventModalView => ({
   name: event.name, kind: event.category, venue: event.venue, date: event.date, fee: event.free ? t('events.free') : event.fee, link: event.link, image: event.image,
 });

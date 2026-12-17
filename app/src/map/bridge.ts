@@ -2,6 +2,7 @@
 // 메시지 이름 · 칸을 바꾸려면 웹과 같이 바꾼다(아테나 승인 · version 을 올린다). 지도에서 온 글자는 바깥 입력이라 여기서 모양을 검사한다.
 import type { RideCardView, RideFixAct } from '../../../web/lib/ride-along.mts';
 import type { EventKind } from '../sheets/eventKinds';
+import type { ShopKind } from '../sheets/shopKinds';
 import type { BusSheetView, LineColors, SheetCommand, TrainUpdate } from '../sheets/types';
 
 export const BRIDGE_VERSION = 2;
@@ -47,6 +48,8 @@ export type MapMessage =
   | { type: 'view'; lat: number; lng: number; zoom: number }
   // 지도 빈 자리를 길게 누름(2026-12-10 더하기만 · version 2 그대로 · 계획서 20261210 지도 길게 눌러 출발 · 도착) — 앱이 「여기서 출발 · 여기로 도착」을 묻는다
   | { type: 'mapLongPress'; lat: number; lng: number }
+  // 지도 빈 곳을 눌렀다(2026-12-17 더하기만 · version 2 그대로 · 칸 없음): 행사 시트가 떠 있으면 「제목 + 종류 줄」 높이로 내린다(다른 시트는 그대로)
+  | { type: 'mapTap' }
   | { type: 'error'; code: string; message: string; request?: string }
   | { type: 'followChanged'; id: string | null }
   | { type: 'rideChanged'; riding: boolean; id: string | null; text: string }
@@ -96,6 +99,8 @@ export type AppCommand =
   | { type: 'setPref'; key: 'speed'; value: number }
   // 행사 핀 분류 거르기(전체 = 'all') · 지도를 한 점으로 옮기기(zoom 기본 15) · 지금 지도 위치 묻기(답 'view')
   | { type: 'setEventKind'; kind: EventKind }
+  // 가게 종류 거르기(2026-12-17 더하기만 · version 2 그대로): 그 종류만 이름표 · 건물 가게 목록에 · null = 전체. 종류를 주면 지도가 행사를 끈다(prefsChanged 로 온다). 지도는 켤 때마다 null 이라 ready 뒤 다시 보낸다
+  | { type: 'setShopKind'; kind: ShopKind | null }
   | { type: 'focusPoint'; lat: number; lng: number; zoom?: number }
   | { type: 'askView' }
   // 「지도에서 고르기」 가운데 핀(2026-12-10 더하기만 · version 2 그대로): on 이면 웹이 지도 보이는 가운데(setPadding 반영)에 길찾기 장소 핀을 고정해 그리고, off 면 지운다 — 고른 자리는 askView 로 묻는다
@@ -237,7 +242,7 @@ export function parseMapMessage(text: string): MapMessage | null {
       return busOf(data.type, data);
     case 'busClosed':
       return { type: 'busClosed' };
-    case 'shopsOpened': case 'shopsClosed':
+    case 'shopsOpened': case 'shopsClosed': case 'mapTap':
       return { type: data.type };
     case 'eventTap': {
       const event = eventOf(data.event);

@@ -8,7 +8,7 @@ import { distanceText, inkOn, type PlaceHit } from '../../../web/lib/place-searc
 import { BackIcon, CloseIcon, SearchIcon } from '../components/Icons';
 import { BrandLogo } from '../account/icons';
 import { LoginLogo } from '../account/LoginMotion';
-import { EventKindMark } from '../components/EventKinds';
+import { EventKindMark } from '../components/EventKindMark';
 import { eventKind } from './eventKinds';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
