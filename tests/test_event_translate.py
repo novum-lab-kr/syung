@@ -151,6 +151,21 @@ class FillTest(Case):
         self.assertIn("name", events[-1]["i18n"]["en"])
         self.assertNotIn("name", events[0].get("i18n", {}).get("en", {}))
 
+    def test_one_broken_item_does_not_drop_the_rest(self):
+        """번역기가 한 글의 값 뒤에 코드를 붙여도(2026-12-17 운영 · 같은 묶음 25개가 매번 버려짐) 나머지는 저장한다."""
+        self.rows = [event_row(title=f"행사 {index}", code=str(index), place="", fee="") for index in range(3)]
+
+        def coded(system, text):
+            out = json.loads(translate(system, text))
+            return "{" + ",".join(f'"{key}": ' + (json.dumps(langs) if key != "1" else '{"en": "x 1", "ja": "x 1".replace("x","y")}')
+                                  for key, langs in out.items()) + "}"
+        self.answer = coded
+        service = self.service()
+        self.assertEqual(["i18n" in event for event in service.events_today()["events"]], [True, False, True])
+        self.answer = translate
+        self.assertTrue(all("i18n" in event for event in self.collect(service)))
+        self.assertEqual(self.asked[-1], ["행사 1"])
+
     def test_wrong_number_is_dropped_for_that_language_only(self):
         def wrong(_system, text):
             body = json.loads(translate("", text))
@@ -211,13 +226,55 @@ class SourceOrderTest(Case):
         self.rows = [event_row(), event_row(title="2026 서울빛초롱축제 특별전", code="12", place="다른 곳")]   # 제목이 비슷해도 번호가 다르면 안 잇는다
         service = self.service()
         body = service.events_today()
-        self.assertEqual(body["events"][0]["i18n"]["en"]["name"], "2026 Seoul Lantern Festival")
-        self.assertEqual(body["events"][1]["i18n"]["en"]["name"], "en name 2026")
+        self.assertEqual([event["i18n"]["en"]["name"] for event in body["events"]], ["en name 2026"] * 2)   # 제목은 늘 번역
+        self.assertEqual([event["i18n"]["en"]["venue"] for event in body["events"]], ["Sejong Grand Theater", "en venue"])
         self.assertEqual(len(body["attribution"]), 2)
         self.assertEqual(len(service.course(CITY_HALL)["attribution"]), 2)
-        saved = json.loads((self.tmp / "cache/event-texts.json").read_text(encoding="utf-8"))["texts"]["2026 서울빛초롱축제"]
-        self.assertEqual((saved["en"]["source"], saved["ja"]["source"]), ("official", "translated"))
-        self.assertTrue(saved["en"]["at"])
+        saved = json.loads((self.tmp / "cache/event-texts.json").read_text(encoding="utf-8"))["texts"]
+        self.assertEqual([saved[text]["en"]["source"] for text in ("2026 서울빛초롱축제", "세종대극장")], ["translated", "official"])
+        self.assertEqual(saved["세종대극장"]["ja"]["source"], "translated")
+        self.assertTrue(saved["세종대극장"]["en"]["at"])
+
+    def ledger(self, **texts):
+        """앞 배포가 남긴 장부와 행사 목록(다시 켠 서버)."""
+        (self.tmp / "cache").mkdir(exist_ok=True)
+        held = {text.replace("_", " "): {lang: {"text": value, "source": source, "at": "x"} for lang, (value, source) in langs.items()}
+                for text, langs in texts.items()}
+        (self.tmp / "cache/event-texts.json").write_text(json.dumps({"texts": held}), encoding="utf-8")
+
+    def test_official_title_in_ledger_is_hidden_then_translated_once(self):
+        old = {"en": ('2026 \\"Lantern\\" -. of K', "official"), **{lang: (f"{lang} 2026", "translated") for lang in LANGS[1:]}}
+        self.ledger(**{"2026_서울빛초롱축제": old})
+
+        def broken(_system, _text):
+            raise ClaudeCliError("시간 초과")
+        self.answer = broken
+        service = self.service()
+        body = service.events_today()
+        self.assertNotIn("en", body["events"][0]["i18n"])   # 새 번역 전에는 깨진 영어 대신 한국어
+        self.assertEqual(body["events"][0]["i18n"]["ja"]["name"], "ja 2026")
+        self.assertEqual(len(body["attribution"]), 1)
+        place = service.course(CITY_HALL)
+        self.assertNotIn("en", place["places"][0]["i18n"])
+        self.assertEqual(len(place["attribution"]), 1)
+        self.answer = translate
+        event = self.collect(service)[0]
+        self.assertEqual((event["i18n"]["en"]["name"], event["i18n"]["ja"]["name"]), ("en name 2026", "ja 2026"))
+        self.asked.clear()
+        self.collect(self.service())   # 다시 켜도 새 번역이 남아 있다
+        self.assertEqual(self.asked, [])
+
+    def test_fixed_title_stays_over_official_in_ledger(self):
+        (self.tmp / "fixes.json").write_text(json.dumps({"texts": {"2026 서울빛초롱축제": {"en": "Fixed 2026"}}}), encoding="utf-8")
+        self.ledger(**{"2026_서울빛초롱축제": {"en": ("Official 2026", "official")}})
+        self.assertEqual(self.service().events_today()["events"][0]["i18n"]["en"]["name"], "Fixed 2026")
+
+    def test_text_used_as_title_and_venue_is_translated(self):
+        self.names = [{"EVENT_NM": "x", "EVENT_PLACE": "Official Hall", "URL": LINK.format(1)}]
+        self.rows = [event_row(), event_row(title="세종대극장", code="2", place="")]
+        body = self.service().events_today()
+        self.assertEqual((body["events"][0]["i18n"]["en"]["venue"], body["events"][1]["i18n"]["en"]["name"]), ("en name", "en name"))
+        self.assertEqual(len(body["attribution"]), 1)
 
     def test_official_arriving_later_replaces_translation_but_wrong_numbers_do_not(self):
         service = self.service()
@@ -251,7 +308,7 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(names_in("증산도서관", terms), {})   # 못 쓰는 표기는 뺀다
 
     def test_numbers(self):
-        for source, text in (("전석 3만 5천원", "All seats 35,000 KRW"), ("12월 25일", "December 25"), ("5월 3일", "May 3"),
+        for source, text in (("전석 3만 5천원", "All seats 35,000 KRW"), ("12월 25일", "December 25"), ("5월 3일", "May 3"), ("[해설]_1월", "[Tour]_January"),
                              ("1인 25,000원 / 1계정 2매", "25,000 KRW for 1 person / 2 tickets per 1 account"), ("3만원", "3万韩元"),
                              ("１２층", "12F"), ("R석 80,000원 S석 60,000원", "R席80,000ウォン S席60,000ウォン"), ("네 번째", "fourth"),
                              ("성인 500원 · 어린이 300원", "Adults 500 KRW · Children 300 KRW"), ("2매 50원", "50 KRW for 2 tickets")):

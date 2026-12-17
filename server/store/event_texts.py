@@ -59,13 +59,13 @@ class EventTexts:
             return {**self._held.get(source_text, {}), **self._fixes.get(source_text, {})}
 
     def put(self, rows: Iterable[tuple[str, str, str, str]]) -> int:
-        """(원문, 언어, 글, 출처) 를 더해 저장한다. 공식 · 사전 글은 번역으로 바꾸지 않는다. 더한 수를 돌려준다(파일 쓰기 실패는 OSError — 메모리에는 남는다)."""
+        """(원문, 언어, 글, 출처) 를 더해 저장한다(있던 글은 바꾼다 — 무엇을 바꿀지는 부르는 쪽이 고른다). 더한 수를 돌려준다(파일 쓰기 실패는 OSError — 메모리에는 남는다)."""
         at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         added = 0
         with self._lock:
             for source_text, lang, text, source in rows:
                 kept = self._held.setdefault(source_text, {})
-                if lang not in LANGS or (source == TRANSLATED and kept.get(lang, {}).get("source") in (OFFICIAL, DICTIONARY)):
+                if lang not in LANGS:
                     continue
                 kept[lang] = {"text": text, "source": source, "at": at}
                 added += 1
