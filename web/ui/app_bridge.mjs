@@ -866,7 +866,8 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 					leg: now.leg,
 					step: now.step,
 					trainNo: now.trainNo,
-					alightAt: now.alightAt ?? null
+					alightAt: now.alightAt ?? null,
+					...now.walk ? { walk: now.walk } : {}
 				}
 			});
 		},

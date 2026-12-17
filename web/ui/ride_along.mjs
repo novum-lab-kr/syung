@@ -1,6 +1,6 @@
 import { lineName, stationName, tr, withLang } from "../i18n/index.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
-import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, alightMs, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, boardingAway, catchFromS, catchable, characterOf, clockMs, clockText, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, mapArrived, measuredPace, metres, nearBoarding, nearestM, nextAlightMs, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitNote, waitStillHere, waitText, waitTitle, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkStepJudge, walkSub, walkTitle } from "../lib/ride-along.mjs";
+import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, alightMs, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, boardingAway, catchFromS, catchable, characterOf, clockMs, clockText, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, mapArrived, measuredPace, metres, nearBoarding, nearestM, nextAlightMs, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitNote, waitStillHere, waitText, waitTitle, walkGoalMs, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkStepJudge, walkSub, walkTitle } from "../lib/ride-along.mjs";
 import { markLocationPress } from "../user/location_consent.mjs";
 // web/ui/ride_along.mts
 var BUS_ARRIVALS_MS = 3e4;
@@ -72,8 +72,30 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 		};
 		return alight;
 	};
+	let goal = {
+		key: "",
+		legs: null,
+		ms: null
+	};
+	function walkGoal(index) {
+		if (!ride) return null;
+		const key = `${ride.startedMs}:${ride.at}`;
+		if (goal.key !== key || goal.legs !== ride.legs) goal = {
+			key,
+			legs: ride.legs,
+			ms: null
+		};
+		if (goal.ms !== null && !freshFix() && !standingStill()) return goal.ms;
+		const fresh = walkGoalMs(ride.legs, index, ride.leftM, measuredPace(ride.track), Date.now());
+		if (fresh !== null) goal.ms = goal.ms === null ? fresh : nextAlightMs(goal.ms, fresh);
+		return goal.ms;
+	}
 	function alightClock() {
 		const current = step(), leg = current?.kind === "ride" ? legAt(current.leg) : null;
+		if (current?.kind === "walk") return {
+			ms: walkGoal(current.leg),
+			live: true
+		};
 		if (!ride || leg?.type !== "ride") return {
 			ms: null,
 			live: false
