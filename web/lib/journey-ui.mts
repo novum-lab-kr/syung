@@ -38,7 +38,7 @@ interface PlaceAnswer { ok:boolean; error?:string; places:FoundPlace[] }
 export interface RouteAnswer { ok:boolean; error?:string; plans:Plan[] }
 type Colors = Record<string, string>;
 type Seg = { k:'wait'; s:number } | { k:'walk'; s:number; l:TrackLeg } | { k:'ride'; s:number; l:TrackTransit };
-type End = { lat:number; lng:number; name?:string; kind?:PlaceKind };
+type End = { lat:number; lng:number; name?:string; kind?:PlaceKind; live?:true };   // live: 기기에서 받은 내 위치(동의를 철회하면 비운다 — 저장한 곳의 이름도 「내 위치」일 수 있어 이름으로 가리지 않는다 · 앱과 같다)
 type When = { k:'now'; d?:undefined } | { k:'at'; d:Date };
 export type EndKind = 'from' | 'to';
 interface LastSearch { d:RouteAnswer; sel:number; opened?:boolean; from:string; to:string; at:string; when:When; picked:{ from:End | null; to:End | null }; tab?:string }   // sel: 지도에 그린 경로 · opened: 그 카드를 펼쳤는가
@@ -343,8 +343,9 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   }
   // 요약 줄의 맞바꾸기: 내 위치는 그 순간의 좌표로 도착이 되고, 내 위치가 출발로 돌아오면 다시 지금 위치를 쓴다
   function swap() {
-    const swapped = swappedEnds(names, picked, fromOf(), HERE_NAME);
+    const live = !picked.from, swapped = swappedEnds(names, picked, fromOf(), HERE_NAME);
     Object.assign(names, swapped.names); Object.assign(picked, swapped.picked);
+    if (live && picked.to) picked.to.live = true;
     whenOpen(false); stopSeeking(); go();
   }
   function hereRow() {
@@ -443,6 +444,14 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   let quietHere:{ lat:number; lng:number } | null = null;   // 지도의 내 위치를 켜지 않고 승차권으로 찾을 때 조용히 받은 위치 — 그 결과에서 다시 찾기 · 맞바꾸기 · 승차권 등록이 이어 쓴다
   const hereSpot = () => { const here = myLocation(); return here ? {lat: here[1]!, lng: here[0]!} : quietHere; };
   const fromOf = () => picked.from || (names.from === HERE_NAME ? hereSpot() : null);
+  // 위치 동의 철회(본체): 받아 둔 내 위치를 비운다 — 조용히 받은 것 · 맞바꾸기로 도착 칸에 들어간 것. 다시 찾으면 빈 쪽을 묻는다(보고 있는 목록은 그대로)
+  let hereTurn = 0;   // 찾는 중에 철회했으면 늦게 온 답의 좌표도 남기지 않는다
+  const dropHere = (ends:Record<EndKind, End | null>) => { if (ends.to?.live) ends.to = null; };
+  function forgetHere() {
+    hereTurn++; quietHere = null; dropHere(picked);
+    if (last) dropHere(last.picked);
+    if (routeBack?.end?.live) routeBack.end = null;
+  }
   function fold() {
     const label = whenLabel();
     view.done = true; view.stage = 'route';
@@ -541,7 +550,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   async function savedTicket(from:TicketPicks | null, index:number) {
     const ticket = from?.list[index];
     if (!from || !ticket) return;
-    const my = ++goSeq, mine = mounted;
+    const my = ++goSeq, mine = mounted, turn = hereTurn;
     cutSeek(); whenOpen(false); whenSet({k: 'now'});
     const chosen = chosenTicket = {picks: from, index};
     const ends = (fromSaved:boolean) => {
@@ -555,7 +564,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     try {
       const trip = await from.find(index);
       if (!current()) return;
-      quietHere = trip.spot; ends(trip.fromSaved); fold();
+      quietHere = turn === hereTurn ? trip.spot : null; ends(trip.fromSaved); fold();
       if (!trip.answer.ok) { failed(trip.answer.error || tr('출발지나 도착지를 바꿔 보세요.')); return; }
       view.status.text = '';
       last = {d: trip.answer, sel: 0, from: names.from, to: names.to, at: '', when: {k: 'now'}, picked: {...picked}};
@@ -584,7 +593,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
 
   async function go() {
     chosenTicket = null; view.savedGone = false;
-    const from = fromOf(), to = picked.to, my = ++goSeq, mine = mounted;
+    const from = fromOf(), to = picked.to, my = ++goSeq, mine = mounted, turn = hereTurn;
     const trip = {from: names.from, to: names.to, picked: {...picked}};
     if (!from || !to) { searchFor(from ? 'from' : 'to', from ? names.from : names.to); return; }
     if (sameSpot(from, to)) {   // 찾지 않고 알린다: 고르던 단계면 그 자리에, 결과 단계면 결과 칸에
@@ -606,6 +615,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
       if (!current()) return;
       if (!answer.ok) { failed(answer.error || tr('출발지나 도착지를 바꿔 보세요.')); return; }
       view.status.text = '';
+      if (turn !== hereTurn) dropHere(trip.picked);
       last = {d: answer, sel: 0, from: trip.from, to: trip.to, at, when: {...when}, picked: trip.picked};
       // trail · routeBack · originStation 은 버리지 않는다 — 접은 목록의 ‹ 가 경로를 찾기 직전 화면으로 돌아간다(2026-12-04 사용자 · 앱과 같다).
       // 바꾸기 · 시각만 바꿔 다시 찾았으면 그대로 남아 앞서 찾은 결과의 「직전 화면」을 이어 쓴다
@@ -900,5 +910,5 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   }
 
   button.addEventListener('click', start);
-  return {open, openWith, pickPoint, pointShown, holdPoint, movePoint, back, sheetClosed, sheetReplaced, drop, reset, ticketReturn, rideEnded, fromHere, reroute, rideSnapshot, rideFrom, rideResume, savedTickets, placeMember, placesChanged};
+  return {open, openWith, pickPoint, pointShown, holdPoint, movePoint, back, sheetClosed, sheetReplaced, drop, reset, ticketReturn, rideEnded, fromHere, reroute, rideSnapshot, rideFrom, rideResume, savedTickets, forgetHere, placeMember, placesChanged};
 }

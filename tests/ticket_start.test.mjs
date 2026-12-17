@@ -1,6 +1,8 @@
 // 저장한 승차권으로 바로 출발(web/user/ticket_start.mts · web/lib/journey-ui.mts savedTicket): 차례 · 300m · 저장한 경로 맞추기 · 잇기 · 미리 찾기 · 안내 시작 여부
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 globalThis.dispatchEvent ??= () => true;
 globalThis.document ??= {getElementById: () => null, querySelector: () => null, activeElement: null};
 import { createTicketStart, joinPlans, nearStart, savedFirst, ticketOrder } from '../web/user/ticket_start.mts';
@@ -130,7 +132,7 @@ test('잇기: 자정을 넘는 도착도 지금부터 잰 분 · 다른 길이 �
 });
 
 // ---- 길찾기 시트와 잇기: 찾는 동안 · 안내 시작 · 목록 · 닫은 뒤
-function sheet(trip, myLocation = () => [HOME.lng, HOME.lat]) {
+function sheet(trip, myLocation = () => [HOME.lng, HOME.lat], more = {}) {
   const views = [], rides = [], closed = [];
   let answer; const wait = new Promise(done => { answer = () => done(trip); });
   const journey = initJourney({
@@ -138,7 +140,7 @@ function sheet(trip, myLocation = () => [HOME.lng, HOME.lat]) {
     colors: {}, myLocation, button: {addEventListener() {}}, showRoute() {}, clearRoute() {}, drawJourney: (_body, view, actions) => { views.push({view: {...view}, actions}); }, clearJourney() {},
     stations: [], showStation() {}, setPlaceMarker() {}, rideStart: (...args) => { rides.push(args); },
   });
-  const picks = {list: [ticket()], again: () => picks, prepare: async () => {}, find: () => wait};
+  const picks = {list: [ticket(more)], again: () => picks, prepare: async () => {}, find: () => wait};
   journey.savedTickets(picks); journey.open();
   const press = async () => { views.at(-1).actions.savedTicket(0); await 0; };
   const reply = async () => { answer(); await wait; await new Promise(done => setImmediate(done)); };
@@ -191,4 +193,90 @@ test('저장한 경로를 못 찾으면 목록 + 알림 한 줄, 시작하지 �
   assert.deepEqual([run.rides.length, run.now().savedGone, run.now().result.kind], [0, true, 'plans']);
   run.journey.reset(); run.journey.open();
   assert.deepEqual(run.now().search.tickets, []);
+});
+
+// ---- 위치 동의 철회 · 로그아웃 뒤 늦은 답(2026-12-17 이슈 「승차권 빠른 시작 남은 수정 3건」)
+const settle = () => new Promise(done => setImmediate(done));
+function routeAsks() {
+  const asked = [];
+  globalThis.fetch = async url => { asked.push(decodeURIComponent(String(url))); return {ok: true, json: async () => good(OTHER)}; };
+  return asked;
+}
+const carriesHome = asked => asked.some(url => url.includes(`${HOME.lat},${HOME.lng}`));
+
+test('위치 동의를 철회하면 승차권으로 찾은 결과에서 다시 찾아도 앞서 받은 좌표를 보내지 않고 출발을 묻는다', async () => {
+  const run = sheet({...TRIP, start: false}, () => null), asked = routeAsks();
+  await run.press(); await run.reply();
+  run.journey.forgetHere?.();
+  run.views.at(-1).actions.whenNow(); await settle();
+  assert.equal(carriesHome(asked), false, asked.join(' '));
+  assert.equal(run.now().stage, 'search');
+});
+
+test('맞바꿔 도착이 된 내 위치도 동의를 철회하면 비운다 · 닫았다 다시 연 결과도 같다', async () => {
+  for (const reopen of [false, true]) {
+    const run = sheet({...TRIP, start: false}, () => null), asked = routeAsks();
+    await run.press(); await run.reply();
+    run.views.at(-1).actions.swap(); await settle();
+    assert.equal(carriesHome(asked), true);   // 철회 전에는 그 좌표로 찾는다
+    run.journey.forgetHere?.(); asked.length = 0;
+    if (reopen) run.journey.open();
+    run.views.at(-1).actions.whenNow(); await settle();
+    assert.equal(carriesHome(asked), false, `reopen ${reopen}: ${asked.join(' ')}`);
+  }
+});
+
+test('승차권 길을 찾는 중에 철회하면 늦게 온 답의 좌표도 남기지 않는다', async () => {
+  const run = sheet({...TRIP, start: false}, () => null), asked = routeAsks();
+  await run.press(); run.journey.forgetHere?.(); await run.reply();
+  run.views.at(-1).actions.whenNow(); await settle();
+  assert.equal(carriesHome(asked), false, asked.join(' '));
+});
+
+test('철회해도 손으로 고른 출발 · 도착은 그대로 다시 찾는다', async () => {
+  const run = sheet({...TRIP, start: false, fromSaved: true}, () => null), asked = routeAsks();
+  await run.press(); await run.reply();
+  run.journey.forgetHere?.();
+  run.views.at(-1).actions.whenNow(); await settle();
+  assert.equal(carriesHome(asked), true);   // 저장한 출발지(집)는 내 위치가 아니라 승차권에 적힌 곳
+});
+
+test('본체: 동의를 철회하면 길찾기가 쥔 내 위치도 비우고, 받는 중이던 조용한 위치는 버린다', () => {
+  const main = fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8');
+  const withdraw = main.slice(main.indexOf('withdrawLocation:()=>{'), main.indexOf('// 개발자 모드(앱 map/devMode.ts'));
+  assert.match(withdraw, /journey\.forgetHere\(\)/);
+  const quiet = main.slice(main.indexOf('async function quietLocation'), main.indexOf('// 전에 고른 장소를 적는 이 기기 저장소'));
+  assert.match(quiet, /pos=>done\(!locationConsent\.agreed\(\)\|\|/);
+});
+
+// user/account.mts 의 loadTickets 만 잘라 돌린다(파일 전체는 불러오면 화면을 찾는다)
+function ticketLoader(me) {
+  const source = stripTypeScriptTypes(fs.readFileSync(new URL('../web/user/account.mts', import.meta.url), 'utf8'));
+  const from = source.indexOf('async function loadTickets()'), code = source.slice(from, source.indexOf('let ticketFrom', from));
+  assert.ok(from > 0 && code.length < 1000);
+  let answer; const wait = new Promise(done => { answer = list => done({status: 200, body: {tickets: list}}); });
+  return {answer, ...new Function('me', 'getJson', `let tickets = [], drawn = 0; const renderTickets = () => { drawn++; };
+    ${code}
+    return {load: loadTickets, member(next) { me = next; tickets = []; }, state: () => ({tickets, drawn})};`)(me, () => wait)};
+}
+test('승차권 목록 답: 로그인한 그대로면 그리고, 그새 로그아웃했거나 다른 회원이면 버린다', async () => {
+  const same = ticketLoader({id: 1}), first = same.load();
+  same.answer([ticket()]); await first;
+  assert.deepEqual([same.state().tickets.length, same.state().drawn], [1, 1]);
+  for (const next of [null, {id: 2}]) {
+    const run = ticketLoader({id: 1}), loading = run.load();
+    run.member(next); run.answer([ticket()]); await loading;
+    assert.deepEqual(run.state(), {tickets: [], drawn: 0}, JSON.stringify(next));
+  }
+});
+
+test('승차권에 「내 위치」라는 이름으로 저장한 도착지는 철회해도 비우지 않는다', async () => {
+  const run = sheet({...TRIP, start: false}, () => null, {to: {...WORK, name: '내 위치'}}), asked = routeAsks();
+  await run.press(); await run.reply();
+  run.journey.forgetHere();
+  run.views.at(-1).actions.whenNow(); await settle();
+  assert.deepEqual(asked, []);   // 출발을 모르니 먼저 묻는다
+  run.views.at(-1).actions.place({name: '집', lat: HOME.lat, lng: HOME.lng}); await settle();
+  assert.equal(asked.length, 1);   // 도착은 남아 있어 출발만 고르면 바로 찾는다
+  assert.ok(asked[0].includes(`from=${HOME.lat},${HOME.lng}&to=${WORK.lat},${WORK.lng}`), asked[0]);
 });

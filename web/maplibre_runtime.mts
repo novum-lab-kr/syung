@@ -456,7 +456,7 @@ async function quietLocation():Promise<{lat:number;lng:number}|null>{
   if(!navigator.geolocation||!locationConsent.agreed())return null;
   const allowed=await navigator.permissions?.query({name:'geolocation'}).then(status=>status.state==='granted',()=>false);
   if(!allowed)return null;
-  return new Promise(done=>navigator.geolocation.getCurrentPosition(pos=>done(pos.coords.accuracy>BAD_FIX_M?null:{lat:pos.coords.latitude,lng:pos.coords.longitude}),()=>done(null),{enableHighAccuracy:false,timeout:5000,maximumAge:60000}))}
+  return new Promise(done=>navigator.geolocation.getCurrentPosition(pos=>done(!locationConsent.agreed()||pos.coords.accuracy>BAD_FIX_M?null:{lat:pos.coords.latitude,lng:pos.coords.longitude}),()=>done(null),{enableHighAccuracy:false,timeout:5000,maximumAge:60000}))}
 // 전에 고른 장소를 적는 이 기기 저장소(막힌 브라우저면 없이)
 function placeHistoryStore(){try{return localStorage}catch{return null}}
 function unfreezeLocate(){if(!geolocateButton)return;const label=(map as unknown as {_getUIString(key:string):string})._getUIString('GeolocateControl.FindMyLocation');
@@ -1289,7 +1289,7 @@ if(!appMapMode()){menu.location(locationConsent.agreed());locationConsent.subscr
   locationConsent.withdraw();
   const control=geolocate as unknown as {_watchState:string;_clearWatch():void};
   if(control._watchState!=='OFF'){control._clearWatch();control._watchState='OFF'}
-  myLocation=null;lastFix=null;(map.getSource('me') as maplibregl.GeoJSONSource|undefined)?.setData({type:'FeatureCollection',features:[]});
+  myLocation=null;lastFix=null;journey.forgetHere();(map.getSource('me') as maplibregl.GeoJSONSource|undefined)?.setData({type:'FeatureCollection',features:[]});
 }})}
 // 개발자 모드(앱 map/devMode.ts 와 같다): 개발자 회원(/api/me developer)에게만 메뉴 칸이 보이고, 켠 값은 기기에 적는다(같은 이름 syung.dev-mode · on/off).
 // 켜짐 = 지금 주소의 ?fakegps=1 — 누르면 적고 붙이거나 빼서 지도를 다시 연다(# 는 그대로). 켜 둔 개발자 회원이면 회원을 받자마자 ?fakegps=1 로 다시 연다(앱처럼 지도는 그 전에 한 번 뜬다).

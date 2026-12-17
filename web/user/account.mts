@@ -414,7 +414,8 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     countUse('ticket');
   }
   async function loadTickets() {
-    try { const r = await getJson<{ tickets:Ticket[] }>('./api/me/tickets'); if (r.status === 200) { tickets = r.body!.tickets; renderTickets(); } } catch { /* 다음에 열 때 다시 */ }
+    const asked = me?.id;
+    try { const r = await getJson<{ tickets:Ticket[] }>('./api/me/tickets'); if (r.status === 200 && me && me.id === asked) { tickets = r.body!.tickets; renderTickets(); } } catch { /* 다음에 열 때 다시 */ }   // 그새 로그아웃했거나 다른 회원이면 늦은 답은 버린다
   }
   let ticketFrom:TicketReturn | null = null;   // 길찾기 「승차권 등록」으로 들어와 아직 발권 화면에 있다: 닫으면 경로 목록을 돌려준다
   // 서랍을 닫고 경로 목록으로(‹ · Esc · 저장 뒤. 닫기 · 바깥 누름은 routeWatch 가 본다)

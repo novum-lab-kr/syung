@@ -12,6 +12,7 @@ import { createTicketStart, type TicketPicks } from '../account/ticketStart';
 import { loadTickets, useTickets, type TicketDraft } from '../account/tickets';
 import { loadStations } from '../data/stations';
 import type { StationInfo } from '../map/bridge';
+import { hasConsent, whenWithdrawn } from '../map/locationConsent';
 import { askMyLocation, quietFix } from '../map/useMyLocation';
 import { JourneyStep, PlaceMapPickBar, PlacePickedSheet, PlaceSearch } from './PlaceSearchParts';
 import { fetchAddressSoon } from '../data/reverse';
@@ -21,6 +22,7 @@ import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme, type Theme } from '../theme/useTheme';
 import { ChevronIcon, ClockIcon, DownIcon, SwapIcon, UpIcon } from './icons';
 import { CourseSection, nearWhere } from './CourseCard';
+import { forgetLive, forgetLiveMemory, missingEnd } from './journeyEnds';
 import { pressedOther } from './journeyPress';
 import { heldSearch, searchOf, startsRoute } from './shopsCover';
 import { DottedRail, FadeIn, RouteCard, RouteLoading, Segmented, type SegmentItem } from './RouteParts';
@@ -33,7 +35,8 @@ export type EndKind = 'from' | 'to';
 // 한쪽만 정해진 검색의 시작값 — 역 시트 · 길게 누름에서 열 때, 건물 가게 목록이 잠깐 가렸다 되돌릴 때
 // station: 뒤로 가면 그 역 시트로(웹 originStation) · query: 되돌릴 때만 — 반대쪽에 입력하던 검색어(빈 글자도)
 export interface JourneyStart { end: EndKind; place: JourneyEnd & { name: string }; station?: StationInfo; query?: string }
-export interface JourneyEnd { lat: number; lng: number; name?: string; kind?: PlaceKind }
+// live: 이 기기에서 받은 내 위치 — 위치 동의를 철회하면 비운다(journeyEnds)
+export interface JourneyEnd { lat: number; lng: number; name?: string; kind?: PlaceKind; live?: true }
 export type When = { kind: 'now' } | { kind: 'at'; date: Date };
 export interface SearchState { which: EndKind; query: string; fixed: { end: EndKind; name: string } | null }
 // 경로를 찾기 직전 화면(웹 journey-ui 의 routeBack · trail · originStation 과 같은 차례): 반대쪽 검색 → 고른 곳 시트 → 시작한 역 시트. 접은 목록의 ‹ 가 여기로 간다
@@ -299,12 +302,26 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   // 출발지: 고른 곳, 또는 칸이 HERE 이고 위치를 알 때
   const fromOf = (fromText: string): JourneyEnd | null => {
     if (picked.current.from) return picked.current.from;
-    return fromText.trim() === HERE && myLocation ? { lat: myLocation[1], lng: myLocation[0] } : null;
+    return fromText.trim() === HERE && myLocation ? { lat: myLocation[1], lng: myLocation[0], live: true } : null;
   };
 
   function next(now: Record<EndKind, string>, whenNow: When) {
-    if (fromOf(now.from) && picked.current.to) void go(now, whenNow);
+    const missing = missingEnd(fromOf(now.from), picked.current.to);
+    if (!missing) { void go(now, whenNow); return; }
+    // 빠진 끝이 있으면(내 위치를 모른다) 그 끝을 찾는 검색으로 — 기다리던 답도 거기서 버린다(앞서 찾던 승차권으로 안내가 시작되지 않게)
+    const other = missing === 'from' ? 'to' : 'from';
+    const held = picked.current[other];
+    picked.current[missing] = null;
+    setTexts({ ...now, [missing]: '' });
+    openSearch(missing, held ? { end: other, name: now[other] } : null);
   }
+  // 위치 동의를 철회하면 기기에서 받은 좌표를 비운다(다시 찾기 · 맞바꾸기 · 승차권 등록에 실리지 않게). 고른 곳과 나온 경로는 그대로
+  useEffect(() => whenWithdrawn(() => {
+    picked.current = forgetLive(picked.current);
+    if (halfRef.current?.place.live) halfRef.current = null;
+    setLast(forgetLiveMemory);
+  }), [halfRef]);
+  const allowed = (memo: JourneyMemory) => (hasConsent() ? memo : forgetLiveMemory(memo));   // 찾는 동안 철회했으면 늦게 온 답에서도 비운다
 
   async function go(now: Record<EndKind, string>, whenNow: When) {
     const from = fromOf(now.from);
@@ -338,7 +355,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
       setTrail(null);
       setRouteBack(null);
       setOrigin(null);
-      setLast({ plans: answer.plans, selected: 0, opened: false, from: now.from, to: now.to, when: whenNow, tab: 'all', picked: tripPicked, back });
+      setLast(allowed({ plans: answer.plans, selected: 0, opened: false, from: now.from, to: now.to, when: whenNow, tab: 'all', picked: tripPicked, back }));
       setResult({ kind: 'plans' });
       setDone(true);
       if (first) showRoute(first);
@@ -368,7 +385,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     // 출발은 내 위치(모르면 저장한 출발지) — 조용히 받은 위치면 그 좌표를 실어 시각 바꾸기 · 맞바꾸기 · 승차권 등록이 이어 쓴다
     const fill = (fromSaved: boolean, spot: Point | null) => {
       const now = { from: fromSaved ? item.from.name : HERE, to: item.to.name };
-      const start = fromSaved ? { ...item.from } : spot && !here ? { ...spot, name: HERE } : null;
+      const start = fromSaved ? { ...item.from } : spot && !here && hasConsent() ? { ...spot, name: HERE, live: true as const } : null;
       picked.current = { from: start, to: { ...item.to } };
       setTexts(now);
       return now;
@@ -403,7 +420,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   function retryRoute() {
     const again = chosen.current;
     if (again) void startTicket(again.source, again.index);
-    else void go(texts, when);
+    else next(texts, when);
   }
 
   // 처음 한 번: 지난 경로를 지도에 다시 보이거나, 역 시트에서 왔고 출발이 내 위치면 바로 찾는다
@@ -472,7 +489,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     picked.current[search.which] = { lat: hit.lat, lng: hit.lng, name, ...(hit.kind ? { kind: hit.kind } : {}) };
     const now = { ...texts, [search.which]: name };
     setTexts(now);
-    void go(now, when);
+    next(now, when);
   }
   // 「지도에서 고르기」: 검색 시트 → 가운데 핀 시트. 「이 자리로」면 지도 가운데 → 주소(못 받으면 「지도에서 고른 곳」) → 검색 결과 하나를 고른 것처럼(pickOther)
   function openMapPick() {
@@ -562,8 +579,8 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     if (!here) {
       const mine = hereSeq.current;
       const fix = await askMyLocation();
-      if (!fix || mine !== hereSeq.current) return;
-      picked.current.from = { lat: fix[1], lng: fix[0], name: HERE };
+      if (!fix || mine !== hereSeq.current || !hasConsent()) return;
+      picked.current.from = { lat: fix[1], lng: fix[0], name: HERE, live: true };
     } else {
       picked.current.from = null;
     }

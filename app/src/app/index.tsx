@@ -30,6 +30,7 @@ import { MapPointSheet, type MapPoint } from '../sheets/MapPointSheet';
 import { RideBar } from '../sheets/RideBar';
 import { RideCard, type SkyReport } from '../sheets/RideCard';
 import type { Plan } from '../sheets/routeView';
+import { forgetLiveMemory } from '../sheets/journeyEnds';
 import { afterClose, coverByShops, type Selected } from '../sheets/shopsCover';
 import { StationSheet } from '../sheets/StationSheet';
 import { TrainSheet } from '../sheets/TrainSheet';
@@ -45,6 +46,7 @@ import { setTicketDraft, type TicketDraft } from '../account/tickets';
 import { bootSession, useSession, whenSignedOut } from '../account/session';
 import { useDevMode } from '../map/devMode';
 import { noteMapMode, rideLogDeveloperOf, sendRideLog } from '../map/rideLog';
+import { whenWithdrawn } from '../map/locationConsent';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
 
@@ -334,6 +336,12 @@ export default function MapScreen() {
       return current?.kind === 'journey' ? null : current;
     });
   }), [ready, send]);
+
+  // 위치 동의를 철회하면 길찾기 시트가 닫혀 있는 동안(역 시트 · 가게 목록이 가림 · 타고 가는 중) 들고 있던 것에서도 기기에서 받은 좌표를 비운다(열린 시트는 스스로 비운다)
+  useEffect(() => whenWithdrawn(() => {
+    setJourney(forgetLiveMemory);
+    setSelected((current) => (current?.kind === 'shops' && current.half?.place.live ? { kind: 'shops', half: null } : current));
+  }), []);
 
   // 개발자 타고 가기 기록(2026-12-03): 지도가 뜰 때 · 회원이 바뀔 때 개발자 회원인지 알린다(알 때만 — rideLog.ts).
   // 웹 기록기는 출발 때 이미 개발자인 줄 알아야 기록을 시작하니, 메뉴를 열지 않았어도 지도가 뜨면 회원 정보를 받아 둔다(토큰이 없으면 받지 않고 바로 비회원)

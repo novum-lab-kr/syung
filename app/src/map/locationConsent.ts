@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { recordLocationConsent, whenSignedIn } from '../account/session';
+import { createWithdrawEdge } from './consentEdge';
 
 const KEY = 'syung.location-consent';
 // 동의받는 위치기반서비스 이용약관 판(웹 web/user/location_consent.mts 와 같은 이름 · 같은 값) — 약관을 고치면 올린다
@@ -33,6 +34,11 @@ whenSignedIn(() => {
 // 시트가 떠 있는지(LocationConsentHost 가 본다)
 export const isConsentOpen = () => pending !== null;
 export function subscribeConsent(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
+// 동의를 철회한 때만(시트가 열리는 알림은 거른다)
+export function whenWithdrawn(listener: () => void) {
+  const withdrawn = createWithdrawEdge(agreed);
+  return subscribeConsent(() => { if (withdrawn(agreed)) listener(); });
+}
 const notify = () => listeners.forEach((listener) => listener());
 
 // 위치를 처음 묻는 자리마다 OS 권한 요청 앞에서 부른다. 동의했으면 true, 취소면 false(그 동작만 멈춘다). 동시에 여러 곳이 불러도 시트는 하나.

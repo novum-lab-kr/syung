@@ -63,7 +63,8 @@ export async function quietFix(): Promise<LngLat | null> {
   try {
     const Location = await loadLocation();
     if (!Location || !(await Location.getForegroundPermissionsAsync()).granted) return null;
-    return await readFix(Location, BAD_FIX_M);
+    const fix = await readFix(Location, BAD_FIX_M);
+    return hasConsent() ? fix : null;   // 받는 동안 동의를 철회했으면 버린다
   } catch {
     return null;
   }
