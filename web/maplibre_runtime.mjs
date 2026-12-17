@@ -82,6 +82,7 @@ import "./map/shop_kinds.mjs";
 import { shopName } from "./map/shops.mjs";
 import "./map/sidewalks.mjs";
 import { addBasemap as addBasemap$1, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
+import "./map/tile_stamp.mjs";
 import { ownGpsWatch } from "./map/gps_watch.mjs";
 import { createMapTheme } from "./map/theme.mjs";
 import "./modes/merge.mjs";

@@ -4,6 +4,7 @@ import "../map/buildings.mjs";
 import { groupByFloor, grownRing, headLines, heightOnSight, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops } from "../map/shop_floors.mjs";
 import { osmKind, shopIcon } from "../map/shop_kinds.mjs";
 import { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, hideShops, osmShopBase, setShopKind, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
+import { createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
 // web/ui/building_shops.mts
 var MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
 var MALL_RADIUS_M = 120;
@@ -271,13 +272,18 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 			return -1;
 		};
 	};
+	const stampOf = createTileStamp(map);
+	let osmDone = null, osmDoneBase = null, shopsDone = null;
 	const refreshOsm = () => {
 		const zoom = map.getZoom(), cellM = shopCellM(zoom), base = osmShopBase();
 		if (zoom < 16) return;
 		if (!cellM || !base || !map.getSource("ofm")) {
+			osmDone = null;
 			showOsmShops(map, null);
 			return;
 		}
+		const stamp = joinStamps(stampOf("ofm"), kind ?? "", cellM);
+		if (stamp !== null && stamp === osmDone && base === osmDoneBase) return;
 		const found = [];
 		for (const feature of map.querySourceFeatures("ofm", {
 			sourceLayer: "poi",
@@ -296,10 +302,14 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 			});
 		}
 		showOsmShops(map, keptOsmShops(found, cellM, !kind));
+		osmDone = stamp;
+		osmDoneBase = base;
 	};
 	const refresh = () => {
 		refreshOsm();
 		if (!map.getSource("shops") || map.getZoom() < 16) return;
+		const cellM = shopCellM(map.getZoom()), stamp = joinStamps(stampOf("ofm"), stampOf(SHOP_SOURCE), stampOf("bld"), kind ?? "", cellM);
+		if (stamp !== null && stamp === shopsDone) return;
 		const found = /* @__PURE__ */ new Map();
 		for (const feature of map.querySourceFeatures("ofm", { sourceLayer: "poi" })) {
 			const props = feature.properties, name = typeof props.name === "string" ? props.name : "";
@@ -325,7 +335,8 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 			name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name,
 			ring: where.get(shop) ?? -1,
 			mall: inMall.has(shop)
-		})), shopCellM(map.getZoom())));
+		})), cellM));
+		shopsDone = stamp;
 	};
 	let timer = 0;
 	const soon = () => {

@@ -1,5 +1,7 @@
+import { lang } from "../i18n/index.mjs";
 import { buildingHeightM } from "../map/building_props.mjs";
 import { schoolSignName } from "../map/building_use.mjs";
+import { createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
 import { cityFarFade, cityGrow, smoothstep } from "./zoom_gate.mjs";
 // web/city/roof_labels.mts
 var EARTH_M = 40075016.686;
@@ -182,6 +184,16 @@ var FADE_MS = 200;
 var PLACE_MS = 120;
 var FONT = "\"Noto Sans KR\",\"Apple SD Gothic Neo\",\"Malgun Gothic\",sans-serif";
 var COLLECT_WAIT_MS = 400;
+function nearby(lists, { west, east, north, south, mpu }) {
+	const candidates = [], seen = /* @__PURE__ */ new Set();
+	for (const points of lists) for (const point of points) {
+		if (point.x < west || point.x > east || point.y < north || point.y > south || seen.has(point.id)) continue;
+		seen.add(point.id);
+		candidates.push({ ...point });
+	}
+	const drop = snapSchools(candidates, SCHOOL_NEAR_M * mpu);
+	return drop.size ? candidates.filter((_, index) => !drop.has(index)) : candidates;
+}
 var RoofLabels = class {
 	constructor(deps) {
 		this.deps = deps;
@@ -201,6 +213,10 @@ var RoofLabels = class {
 		this.icons = /* @__PURE__ */ new Map();
 		this.shown = false;
 		this.lookKey = "";
+		this.stampOf = createTileStamp(deps.map);
+		this.gridDone = null;
+		this.pointsDone = null;
+		this.read = /* @__PURE__ */ new Map();
 		this.stat = {
 			on: false,
 			candidates: 0,
@@ -266,6 +282,9 @@ var RoofLabels = class {
 			this.leaving.clear();
 			this.lastM = null;
 			this.grid = new BuildingGrid(1);
+			this.gridDone = null;
+			this.pointsDone = null;
+			this.read.clear();
 			this.show(false);
 		}
 		this.deps.map.triggerRepaint();
@@ -303,12 +322,35 @@ var RoofLabels = class {
 	collect() {
 		if (!this.on) return;
 		this.hideLayers();
-		const t0 = performance.now(), map = this.deps.map, zoom = map.getZoom(), bounds = map.getBounds();
+		const t0 = performance.now(), map = this.deps.map, bounds = map.getBounds();
 		const padLng = (bounds.getEast() - bounds.getWest()) / 2, padLat = (bounds.getNorth() - bounds.getSouth()) / 2;
-		const west = mercX(bounds.getWest() - padLng), east = mercX(bounds.getEast() + padLng), north = mercY(bounds.getNorth() + padLat), south = mercY(bounds.getSouth() - padLat);
-		const mpu = mercPerMeter(map.getCenter().lat), { minH, missingH } = this.deps.heights(), low = this.deps.lowRise();
+		const area = {
+			west: mercX(bounds.getWest() - padLng),
+			east: mercX(bounds.getEast() + padLng),
+			north: mercY(bounds.getNorth() + padLat),
+			south: mercY(bounds.getSouth() - padLat),
+			mpu: mercPerMeter(map.getCenter().lat)
+		}, areaKey = Object.values(area).join();
+		const { minH, missingH } = this.deps.heights(), lowMax = this.deps.lowRise()?.maxHeightM ?? null;
+		const gridKey = joinStamps(this.stampOf("bld"), areaKey, minH, missingH, lowMax ?? "none");
+		if (gridKey === null || gridKey !== this.gridDone) {
+			this.grid = this.readGrid(area, minH, missingH, lowMax);
+			this.gridDone = gridKey;
+		}
+		const layers = this.readPoints(), pointsKey = joinStamps(areaKey, ...layers.map((layer) => layer.key));
+		if (pointsKey === null || pointsKey !== this.pointsDone) {
+			this.candidates = nearby(layers.map((layer) => layer.points), area);
+			this.pointsDone = pointsKey;
+		}
+		this.dirty = true;
+		this.stat.candidates = this.candidates.length;
+		this.stat.buildings = this.grid.count;
+		this.stat.collectMs = Math.round((performance.now() - t0) * 10) / 10;
+		map.triggerRepaint();
+	}
+	readGrid({ west, east, north, south, mpu }, minH, missingH, lowMax) {
 		const grid = new BuildingGrid(24 * mpu);
-		for (const feature of map.querySourceFeatures("bld", { sourceLayer: "building" })) {
+		for (const feature of this.deps.map.querySourceFeatures("bld", { sourceLayer: "building" })) {
 			const geometry = feature.geometry;
 			const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
 			const raw = buildingHeightM(feature.properties), h = Math.max(minH, Number.isFinite(raw) ? raw : missingH);
@@ -334,48 +376,58 @@ var RoofLabels = class {
 					x1,
 					y1,
 					h,
-					low: !!low && h < low.maxHeightM
+					low: lowMax !== null && h < lowMax
 				});
 			}
 		}
-		const candidates = [], seen = /* @__PURE__ */ new Set();
+		return grid;
+	}
+	readPoints() {
+		const map = this.deps.map, zoom = map.getZoom(), found = [];
 		for (const [kind, layerId] of SOURCES) {
 			const layer = map.getLayer(layerId);
-			if (!layer || zoom < layer.minzoom) continue;
-			const filter = map.getFilter(layerId);
-			const sourceLayer = layer.sourceLayer;
+			if (!layer || zoom < layer.minzoom) {
+				this.read.delete(layerId);
+				continue;
+			}
+			const filter = map.getFilter(layerId), sourceLayer = layer.sourceLayer;
+			const key = joinStamps(layerId, layer.source, sourceLayer ?? "", this.stampOf(layer.source), lang(), JSON.stringify(filter ?? null)), before = this.read.get(layerId);
+			if (key !== null && before?.key === key) {
+				found.push(before);
+				continue;
+			}
+			const points = [];
 			for (const feature of map.querySourceFeatures(layer.source, {
 				...sourceLayer ? { sourceLayer } : {},
 				...filter ? { filter } : {}
 			})) {
 				if (feature.geometry.type !== "Point") continue;
-				const [lng, lat] = feature.geometry.coordinates, x = mercX(lng), y = mercY(lat);
-				if (x < west || x > east || y < north || y > south) continue;
+				const [lng, lat] = feature.geometry.coordinates;
 				const props = feature.properties, text = kind === "bld" ? typeof props.label === "string" ? props.label : null : this.deps.poiText(props);
 				if (!text) continue;
 				const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;
-				if (seen.has(id)) continue;
-				seen.add(id);
-				candidates.push({
+				points.push({
 					kind,
 					id,
-					x,
-					y,
+					x: mercX(lng),
+					y: mercY(lat),
 					text,
 					rank: Number(props.rank) || 0,
 					icon: kind === "shop" || kind === "poi" && props.class === "hospital" ? this.deps.poiKind(props) : null,
 					school: kind !== "bld" && SCHOOL.has(String(props.class))
 				});
 			}
+			if (key === null) this.read.delete(layerId);
+			else this.read.set(layerId, {
+				key,
+				points
+			});
+			found.push({
+				key,
+				points
+			});
 		}
-		const drop = snapSchools(candidates, SCHOOL_NEAR_M * mpu);
-		this.grid = grid;
-		this.candidates = drop.size ? candidates.filter((_, index) => !drop.has(index)) : candidates;
-		this.dirty = true;
-		this.stat.candidates = this.candidates.length;
-		this.stat.buildings = grid.count;
-		this.stat.collectMs = Math.round((performance.now() - t0) * 10) / 10;
-		map.triggerRepaint();
+		return found;
 	}
 	scaleNow(zoom) {
 		const map = this.deps.map, grow = cityGrow(this.deps.phone, zoom), low = this.deps.lowRise(), lowK = low ? smoothstep(low.zoom[0], low.zoom[1], zoom) : 1;
@@ -558,4 +610,4 @@ var RoofLabels = class {
 		};
 	}
 };
-export { BuildingGrid, KIND_ORDER, RoofLabels, entryT, labelOrder, mercPerMeter, mercX, mercY, placeBoxes, pointInRing, snapSchools, wrapText };
+export { BuildingGrid, KIND_ORDER, RoofLabels, entryT, labelOrder, mercPerMeter, mercX, mercY, nearby, placeBoxes, pointInRing, snapSchools, wrapText };
