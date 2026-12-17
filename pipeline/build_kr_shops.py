@@ -40,11 +40,11 @@
   「부자공인중개사사무소」를 빼지 않게). 더하기: 기준일 뒤 인허가 · 영업 중 · 맞는 상가정보가 없음 · 좌표 있음 · 고른 시도 안.
   빼기(기준일 전 폐업 · closed_before · 2026-12-17): 폐업 인허가가 있다고 다 문 닫은 것이 아니라(편의점은 휴게음식점 신고만 닫고 영업한다 · 옆 번지로
   옮긴 가게) 다섯 근거가 모두 맞을 때만 — ① 같은 주소 · 정확히 같은 이름 인허가가 모두 「폐업」 + 날짜 ② 그 소분류가 대개 그 인허가로 영업한다(짓는 때마다
-  잰다 · trusted_trades — 편의점 · 소매(약국 · 안경점 빼고) · 골프 연습장 · 세탁소 · 숙박은 비율과 상관없이 안 든다) ③ 같은 지번에도 이름 맞는 영업 인허가가 없다
+  잰다 · trusted_trades — 편의점 · 소매(약국 빼고 · 안경점도 남긴다) · 골프 연습장 · 세탁소 · 숙박은 비율과 상관없이 안 든다) ③ 같은 지번에도 이름 맞는 영업 인허가가 없다
   ④ 상가정보에 폐업보다 앞 달에 올랐다 ⑤ 닫힌 자리 60 m 안에도 이름 맞는 영업 인허가가 없다. 하나라도 엇갈리거나 모르면 남긴다.
   새 가게 소분류는 그 업태(파일 이름 : 업태구분명 [/ 첫 진료과목])가 영업 중 인허가와 맞은 상가정보에서 가장 많은 소분류(짓는 때마다 센다 —
   식당 「기타」는 카페로 가는 등 거칠다), 층은 비운다.
-  인허가 새 가게는 지번코드가 없어 원래 좌표 그대로다. 2026-09 판 + 2026-12-14 인허가(위 15개 파일): 뺌 기준일 뒤 5,436 · 전 11,412 · 더함 9,695.
+  인허가 새 가게는 지번코드가 없어 원래 좌표 그대로다. 2026-09 판 + 2026-12-14 인허가(위 15개 파일): 뺌 기준일 뒤 5,436 · 전 11,399 · 더함 9,695.
 - 결과 층 하나 `shop`(Point · 가게 하나), 칸(값이 있을 때만 — 웹 가게 층이 읽는 계약 · server/services/shops.py):
     name    상호명(늘)        branch 지점명
     cat     대분류 코드(늘)   kind   소분류 코드(늘)
@@ -117,9 +117,9 @@ TRUST_TRADE = 0.05
 # 닫힌 자리에서 이 거리 안에 이름이 맞는 영업 인허가가 있으면 남긴다 — 바로 옆 번지로 옮겨 영업 중인 가게(2026-12-17 이 조건 없이 12,182곳을 뺐을 때 178곳)
 MOVED_M = 60.0
 # 맞는 비율이 얼마든 믿지 않는 소분류(앞글자) — 숙박 I1(숙박업을 닫고 관광숙박업으로 바꿔 영업 중인 호텔이 있는데 관광숙박업 파일은 싣지 않는다 ·
-# 2026-12-17 호텔티롤) · 소매 G2(편의점 G20405 · 슈퍼마켓 G20404 …) · 골프 연습장 · 세탁소 · 셀프 빨래방. 소매 중 자기 업종 인허가로만 여는 약국 · 안경점은 잰 비율로 본다
+# 2026-12-17 호텔티롤) · 소매 G2(편의점 G20405 · 슈퍼마켓 G20404 …) · 골프 연습장 · 세탁소 · 셀프 빨래방. 소매 중 약국만 잰 비율로 본다
 UNTRUSTED_KINDS = ("I1", "G2", "R10311", "S20901", "S20902")
-LICENSED_RETAIL = ("G21501", "G21602")
+PHARMACY = "G21501"
 LICENSE_SRS = "EPSG:5174"
 NAME_NOISE = re.compile(r"\((?:주|유)\)|주식회사|유한회사|[\s()\[\]{}·.,'\"\-_&/㈜]")
 LOT_ADDRESS = re.compile(r"(.*?(?:동|리|가|로))\s*(산?)\s*(\d+)(?![\d가])(?:-(\d+))?")   # 「을지로2가 199-39」의 2 는 번지가 아니다
@@ -304,7 +304,7 @@ def trusted_trades(path: Path, members: list[str], licenses: dict[str, list[Lice
                     if exact or any(same_name(name, record.name) for record in found for name in names):
                         opened[kind] = opened.get(kind, 0) + 1
     return {(kind, trade) for (kind, trade), count in trades.items()
-            if (kind in LICENSED_RETAIL or not kind.startswith(UNTRUSTED_KINDS)) and opened[kind] >= shops[kind] * TRUST_COVER and count >= opened[kind] * TRUST_TRADE}
+            if (kind == PHARMACY or not kind.startswith(UNTRUSTED_KINDS)) and opened[kind] >= shops[kind] * TRUST_COVER and count >= opened[kind] * TRUST_TRADE}
 
 
 def closed_before(row: dict[str, str], old: OldCloses) -> bool:

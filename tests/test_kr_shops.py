@@ -274,9 +274,9 @@ class LicenseTest(unittest.TestCase):
         return build.trusted_trades(folder / "sbiz.zip", ["서울.csv"], build.load_licenses([self.write(trade, self.HEAD, rows) for trade in trades], "2026-10-01"))
 
     def test_untrusted_kinds_stay_out_even_at_full_cover(self) -> None:
-        # 편의점 · 슈퍼마켓 · 꽃집 · 골프 연습장 · 세탁소 · 셀프 빨래방 · 숙박은 다 맞아도 안 믿는다 — 소매 중 약국 · 안경점은 믿는다
-        never = ("G20405", "G20404", "G21901", "R10311", "S20901", "S20902", "I10102")
-        self.assertEqual(self.trusted((*never, "G21501", "G21602"), ("업종",)), {("G21501", "업종"), ("G21602", "업종")})
+        # 골프 연습장 · 세탁소 · 셀프 빨래방 · 숙박은 다 맞아도 안 믿는다. 소매는 코드 전체(G20101 ~ G22299 — 편의점 · 슈퍼마켓 · 안경점 …)에서 약국만 믿는다
+        retail = tuple(f"G2{group:02}{item:02}" for group in range(1, 23) for item in range(1, 100))
+        self.assertEqual(self.trusted((*retail, "R10311", "S20901", "S20902", "I10102"), ("업종",)), {("G21501", "업종")})
 
     def test_trusted_trades_do_not_depend_on_file_order(self) -> None:
         both = {("I21001", "일반"), ("I21001", "제과")}
