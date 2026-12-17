@@ -1,7 +1,7 @@
 import { tr, withLang } from "../i18n/index.mjs";
 import { ticketTime } from "../lib/place-search.mjs";
 import { createTimeWheel } from "../lib/time-wheel.mjs";
-import { routeTrack } from "../lib/journey-ui.mjs";
+import { TICKET_DRAFT_KEY, routeTrack } from "../lib/journey-ui.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import "../components/time_field.mjs";
 import { SHEET_HIGH, bindSheetGrab, growSteps } from "../ui/sheet_grab.mjs";
@@ -139,7 +139,6 @@ async function fillChain(t, put) {
 	put(html);
 }
 var ROUTE_CHANGED_NOTE = tr("이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요");
-var TICKET_DRAFT_KEY = "syung-ticket-draft";
 var MAP_WAIT_MS = 15e3;
 async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation, signedOut, memberKnown, savedTickets, quietLocation, stations = [] } = {}) {
 	const item = $("accountItem"), sheet = $("loginSheet");
@@ -1092,12 +1091,12 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		const { from, to } = draft, time = ticketTime(draft.leaveBy, /* @__PURE__ */ new Date(), draft.tomorrow);
 		ticketFrom = journeyReturn?.(search) ?? null;
 		ticketsView.set({
-			from: {
+			from: from && {
 				name: from.name,
 				lat: from.lat,
 				lng: from.lng
 			},
-			to: {
+			to: to && {
 				name: to.name,
 				lat: to.lat,
 				lng: to.lng
@@ -1105,6 +1104,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			time,
 			fromHere: draft.fromHere
 		});
+		if (!from || !to) return;
 		const my = ++prefillSeq, still = () => my === prefillSeq && !form().route && form().time === time && sameSpot(form().from, from) && sameSpot(form().to, to);
 		try {
 			const { status, body } = await getJson(routeUrl(from, to, routeAt(nextRide())));
@@ -1311,36 +1311,39 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		if (succeeded && me) dispatchEvent(new CustomEvent("syung:login", { detail: me.provider }));
 		if (!me) openSheet(LOGIN_ERRORS[back[1]] || tr("로그인하지 못했어요. 잠시 뒤 다시 해 주세요."), back[1] !== "denied");
 		else if (!succeeded) $("settingsButton")?.click();
-		let saved = null;
-		try {
-			saved = sessionStorage.getItem(TICKET_DRAFT_KEY);
-		} catch {}
+		const readDraft = () => {
+			try {
+				return sessionStorage.getItem(TICKET_DRAFT_KEY);
+			} catch {
+				return null;
+			}
+		};
 		const dropDraft = () => {
 			try {
 				sessionStorage.removeItem(TICKET_DRAFT_KEY);
 			} catch {}
 		};
-		if (saved && succeeded && me) {
-			const stored = saved;
-			Promise.race([mapLoaded, new Promise((done) => {
-				setTimeout(done, MAP_WAIT_MS);
-			})]).then(() => {
-				setTimeout(() => {
+		if (readDraft() && succeeded && me) Promise.race([mapLoaded, new Promise((done) => {
+			setTimeout(done, MAP_WAIT_MS);
+		})]).then(() => {
+			setTimeout(() => {
+				const stored = readDraft();
+				if (!stored) return;
+				try {
+					const { draft, search } = JSON.parse(stored);
 					try {
-						const { draft, search } = JSON.parse(stored);
-						try {
-							journeyReturn?.(search)?.back();
-						} catch (error) {
-							console.warn("경로 목록을 되돌리지 못했어요", error);
-						}
-						openFromJourney(draft, search);
+						journeyReturn?.(search)?.back();
 					} catch (error) {
-						console.warn("승차권 초안을 읽지 못했어요", error);
+						console.warn("경로 목록을 되돌리지 못했어요", error);
 					}
-					dropDraft();
-				});
+					openFromJourney(draft, search);
+				} catch (error) {
+					console.warn("승차권 초안을 읽지 못했어요", error);
+				}
+				dropDraft();
 			});
-		} else dropDraft();
+		});
+		else dropDraft();
 	}
 	return {
 		askLogin(message) {

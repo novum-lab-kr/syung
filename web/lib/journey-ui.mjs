@@ -28,6 +28,23 @@ function arrivalStation(plan) {
 		name: ride.to ?? ""
 	} : null;
 }
+var TICKET_DRAFT_KEY = "syung-ticket-draft";
+function forgetDraftHere() {
+	try {
+		const saved = JSON.parse(sessionStorage.getItem("syung-ticket-draft") ?? "null");
+		if (!saved?.draft) return;
+		const picked = saved.search?.picked;
+		if (saved.draft.fromHere) {
+			saved.draft.from = null;
+			saved.draft.fromHere = false;
+		}
+		if (picked?.to?.live) {
+			picked.to = null;
+			saved.draft.to = null;
+		}
+		sessionStorage.setItem(TICKET_DRAFT_KEY, JSON.stringify(saved));
+	} catch {}
+}
 var HERE_NAME = tr("내 위치");
 var HERE_WAIT = tr("내 위치를 찾고 있어요");
 var HERE_FAIL = tr("내 위치를 받지 못했어요. 출발할 곳을 검색해 주세요.");
@@ -196,6 +213,7 @@ function wheelDate(time, now = /* @__PURE__ */ new Date()) {
 	return at;
 }
 var TICKET_NO_START = tr("내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.");
+var TICKET_NO_END = tr("내 위치를 찾지 못했어요. 위에서 도착을 다시 골라 주세요.");
 function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, events, crowd, history }) {
 	const picked = {
 		from: null,
@@ -1001,7 +1019,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		if (!start || !end) {
 			const card = cardsOf()[index];
 			if (card) {
-				card.note = TICKET_NO_START;
+				card.note = start ? TICKET_NO_END : TICKET_NO_START;
 				paint();
 			}
 			return;
@@ -1484,4 +1502,4 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		placesChanged
 	};
 }
-export { arrivalStation, initJourney, keepPickable, planTags, routeSteps, routeTrack, soonestWhen, tagText, trackParts, wheelDate };
+export { TICKET_DRAFT_KEY, arrivalStation, forgetDraftHere, initJourney, keepPickable, planTags, routeSteps, routeTrack, soonestWhen, tagText, trackParts, wheelDate };

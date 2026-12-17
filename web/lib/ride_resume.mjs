@@ -14,6 +14,15 @@ function saveRide(store, saved) {
 		else store.removeItem(RIDE_SAVE_KEY);
 	} catch {}
 }
+function forgetRideHere(store) {
+	try {
+		const saved = JSON.parse(store?.getItem("subway-ride") ?? "null");
+		const picked = saved?.journey?.picked;
+		if (!picked?.to?.live) return;
+		picked.to = null;
+		store?.setItem(RIDE_SAVE_KEY, JSON.stringify(saved));
+	} catch {}
+}
 function plannedArrivalMs(arrives, startedMs) {
 	const match = /^(\d{1,2}):(\d{2})$/.exec(arrives);
 	if (!match) return null;
@@ -71,4 +80,4 @@ function checkSaved(raw, nowMs) {
 		journey: value.journey ?? null
 	};
 }
-export { RIDE_SAVE_KEY, RIDE_SAVE_LATE_MS, RIDE_SAVE_MAX_MS, loadRide, plannedArrivalMs, saveRide };
+export { RIDE_SAVE_KEY, RIDE_SAVE_LATE_MS, RIDE_SAVE_MAX_MS, forgetRideHere, loadRide, plannedArrivalMs, saveRide };

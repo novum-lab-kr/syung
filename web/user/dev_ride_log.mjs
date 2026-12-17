@@ -55,6 +55,21 @@ function infoFields(info) {
 	}
 	return fields;
 }
+function withoutSpots(events) {
+	const rest = events.filter((event) => event.kind !== "gps");
+	for (const event of rest) {
+		delete event.lat;
+		delete event.lng;
+		delete event.acc;
+	}
+	return rest;
+}
+function forgetRideLogHere(storage) {
+	try {
+		const list = JSON.parse(storage?.getItem("syung-dev-ride-log") ?? "null");
+		if (Array.isArray(list)) storage?.setItem(RIDE_LOG_KEY, JSON.stringify(withoutSpots(list)));
+	} catch {}
+}
 function createRideLog(deps) {
 	const load = () => {
 		try {
@@ -126,7 +141,8 @@ function createRideLog(deps) {
 				return;
 			}
 			if (dropAfter(reply.status)) {
-				queue = queue.slice(batch.length);
+				const sent = new Set(batch);
+				queue = queue.filter((event) => !sent.has(event));
 				save();
 			}
 		} catch {} finally {
@@ -290,6 +306,15 @@ function createRideLog(deps) {
 				deps.storage?.removeItem?.(LEGACY_DEVICE_KEY);
 			} catch {}
 		},
+		forgetHere() {
+			lastFix = null;
+			if (!queue.length) return;
+			queue = withoutSpots(queue);
+			try {
+				deps.storage?.removeItem?.(RIDE_LOG_KEY);
+			} catch {}
+			save();
+		},
 		get developer() {
 			return developer;
 		},
@@ -367,4 +392,4 @@ function browserRideLog(forbidden, send = (url, init) => fetch(url, init), fakeG
 	});
 	return log;
 }
-export { APP_REPLY_MS, FLUSH_MS, GPS_GAP_MS, GPS_KEEP_MS, LEGACY_DEVICE_KEY, MAX_QUEUE, MOTION_MS, RIDE_LOG_KEY, batchSize, bridgeSender, browserRideLog, closeCell, createRideLog, dropAfter, motionChunks, motionValues };
+export { APP_REPLY_MS, FLUSH_MS, GPS_GAP_MS, GPS_KEEP_MS, LEGACY_DEVICE_KEY, MAX_QUEUE, MOTION_MS, RIDE_LOG_KEY, batchSize, bridgeSender, browserRideLog, closeCell, createRideLog, dropAfter, forgetRideLogHere, motionChunks, motionValues };

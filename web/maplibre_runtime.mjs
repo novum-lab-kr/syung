@@ -8,7 +8,7 @@ import "./lib/time-wheel.mjs";
 import "./lib/ride-along.mjs";
 import { createCrowdLayer } from "./map/crowd.mjs";
 import { createMapPress, createPinFollow } from "./ui/map_press.mjs";
-import { initJourney } from "./lib/journey-ui.mjs";
+import { forgetDraftHere, initJourney } from "./lib/journey-ui.mjs";
 import { createElement as k, render as K } from "./npm/preact/dist/preact.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
 import "./lib/where_motion.mjs";
@@ -54,7 +54,7 @@ import { settingsMenu } from "./ui/settings_menu.mjs";
 import { createLiveFeed } from "./trains/live_feed.mjs";
 import { createJourneyMap } from "./ui/journey.mjs";
 import { createRideAlong } from "./ui/ride_along.mjs";
-import { loadRide, saveRide } from "./lib/ride_resume.mjs";
+import { forgetRideHere, loadRide, saveRide } from "./lib/ride_resume.mjs";
 import { rideAlertSink } from "./ui/ride_alerts.mjs";
 import { warmArrival } from "./components/ride_arrival.mjs";
 import "./components/layer_sheet.mjs";
@@ -3758,6 +3758,10 @@ if (!appMapMode()) {
 		myLocation = null;
 		lastFix = null;
 		journey.forgetHere();
+		forgetRideHere(rideStore);
+		forgetDraftHere();
+		if (devRideLog) devRideLog.forgetHere();
+		else __vitePreload(() => import("./user/dev_ride_log.mjs").then((m) => devRideLog ? devRideLog.forgetHere() : m.forgetRideLogHere(rideStore)), [], import.meta.url).catch(() => {});
 		map.getSource("me")?.setData({
 			type: "FeatureCollection",
 			features: []
