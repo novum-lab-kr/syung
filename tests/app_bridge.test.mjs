@@ -676,6 +676,42 @@ test('다리 가게 시트: shopsOpened · shopsClosed 는 ready 뒤에만 · cl
   assert.deepEqual(old.map(message => [message.code, message.request]), [['failed', 'closeShops']]);
 });
 
+// 가게 시트를 연 채 지도에서 버스 · 정류장을 누르면 앱이 버스 시트로 바꾸며 closeShops 를 보낸다 — 시트만 닫고 방금 고른 버스는 남아야 한다
+// (2026-12-17 리뷰: closeSheet 가 선택까지 지워 busClosed 가 나가고 앱 버스 시트가 바로 닫혔다). sheet.mts 는 .tsx 를 import 해 closeSheet 만 잘라 돌린다
+test('다리 가게 시트: busTap 뒤 closeShops 는 시트만 닫고 버스 선택은 둔다 · 웹은 그대로 지운다', () => {
+  const source = fs.readFileSync(new URL('../web/ui/sheet.mts', import.meta.url), 'utf8');
+  const from = source.indexOf('function closeSheet():void{'), to = source.indexOf('\n  }\n', from);
+  assert.ok(from > 0 && to > from, 'sheet.mts 에 closeSheet 가 있다');
+  const closeSheetSource = stripTypeScriptTypes(source.slice(from, to + 4));
+  function open(appPad) {
+    const sent = [], classes = new Set(['open']);
+    const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+    const busLayer = {selection: null, clearSelection() { if (!this.selection) return; this.selection = null; bridge.busClosed(); }};
+    const sheet = {hidden: false, classList: {contains: name => classes.has(name), remove: name => classes.delete(name)}};
+    const closeSheet = vm.runInNewContext(`(${closeSheetSource})`, {
+      live: {appPad, busLayer, routeBounds: null, journey: {sheetClosed: () => false}}, sheet: {...sheet, contains: () => false}, document: {activeElement: null},
+      map: {isMoving: () => false, easeTo() {}}, followBtn: {hidden: false}, sheetToken: 0, sheetTrain: null, following: null, followBus: null,
+      hideAfterSlide: () => bridge.shopsShown(false)
+    });
+    bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, closeShops: () => closeSheet()}, info());
+    sent.length = 0;
+    return {bridge, busLayer, classes, closeSheet, types: () => sent.map(message => message.type)};
+  }
+  const app = open(0);
+  app.busLayer.selection = {kind: 'stop', id: '121900129'};
+  app.bridge.receive({type: 'closeShops'});
+  assert.equal(app.classes.has('open'), false);
+  assert.deepEqual(app.busLayer.selection, {kind: 'stop', id: '121900129'});
+  assert.deepEqual(app.types(), ['shopsClosed']);
+  // 앱에서도 가게 시트가 닫혀 있을 때 부르면 옛날처럼 지운다 · 웹은 열려 있어도 지운다(시트가 곧 버스 시트다)
+  app.closeSheet();
+  assert.equal(app.busLayer.selection, null);
+  const web = open(null);
+  web.busLayer.selection = {kind: 'bus', id: 'a'};
+  web.closeSheet();
+  assert.equal(web.busLayer.selection, null);
+});
+
 // 타고 가기 도착 맞추기(2026-12-04 더하기만 · version 2 그대로 · 사용자 선택 B): 잠금 화면이 서버에서 도착으로 끝났으면 앱이 rideArrived(칸 없음)를 보낸다 —
 //  다리는 본체에 넘기고 대답하지 않는다(엔진이 없거나 이미 도착이면 조용히 — 실제 동작 시험 tests/ride_along_app_arrived.test.mjs). 옛 지도(일을 안 넘김)는 failed · 더 옛 지도는 unknown_type
 test('다리 도착 맞추기: rideArrived 는 다른 칸이 있어도 그대로 넘기고 대답하지 않는다 · 옛 지도는 failed', () => {

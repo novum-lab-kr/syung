@@ -45,7 +45,9 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
   // mount: 빈 몸통에 그리고 치우는 함수를 돌려준다
   function openSheetView(mount:(body:HTMLElement)=>()=>void,source='subway'):number{return fillBody(()=>{sheetBody.textContent='';unmountBody=mount(sheetBody)},source)}
   function closeSheet():void{
-    live.busLayer?.clearSelection();   // bus: release the highlighted bus route with the shared sheet
+    // bus: release the highlighted bus route with the shared sheet — 앱 지도 모드에서 열려 있는 시트는 가게 목록이라 버스와 남남이다.
+    // 그 사이 고른 버스 · 정류장은 앱이 버스 시트로 여는 중이니(busTap → closeShops) 지우지 않는다
+    if(live.appPad==null||!sheet.classList.contains('open'))live.busLayer?.clearSelection();
     if(sheet.hidden)return;
     // 앱 지도 모드: 웹 시트는 가게 목록뿐이고 열차 · 버스 · 길찾기 시트는 앱 것이다 — 따라가기 · 고른 열차 · 경로는 건드리지 않고 시트만 내린다.
     // 카메라는 앱 시트 높이(appPad)로 되돌리되, 다른 일로 움직이는 중이면 끊지 않는다
