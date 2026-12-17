@@ -62,11 +62,14 @@ PPLTN = "citydata_ppltn"
 _CODE_SHAPE = re.compile(r"[A-Z]{1,8}-\d{1,4}")
 
 
-def _fetch_city(key: str, service: str, code: str) -> dict[str, Any] | None:
-    """도시데이터 한 장소의 답 전체(자료 없음 INFO-200 은 None). 오류는 json 을 달라 해도 XML 로 와서 JSON 이 아니면 SeoulOpenError("NOT_JSON")."""
+def fetch_ppltn(key: str, code: str) -> dict[str, Any] | None:
+    """서울시 실시간 인구데이터(OA-21778) 한 장소 — 장소 코드(POI…) 하나에 한 번 부른다(한 번에 한 장소만 된다).
+    답 모양은 다른 서비스와 다르다: {"SeoulRtd.citydata_ppltn": [줄], "RESULT": {"RESULT.CODE", "RESULT.MESSAGE"}}
+    (2026-12-01 sample 키로 확인). 오류는 json 을 달라 해도 XML 로 와서 JSON 이 아니면 SeoulOpenError("NOT_JSON").
+    자료 없음(INFO-200)은 None. 부른 코드와 받은 AREA_CD 가 같은지는 부르는 쪽이 본다(sample 키는 늘 POI009 만 준다)."""
     if not key:
         raise SeoulOpenError("NO_KEY")
-    parts = [urllib.parse.quote(part, safe="") for part in (key, "json", service, "1", "5", code)]
+    parts = [urllib.parse.quote(part, safe="") for part in (key, "json", PPLTN, "1", "5", code)]
     with urllib.request.urlopen(f"{BASE}/{'/'.join(parts)}/", timeout=10) as response:
         raw = response.read()
     try:
@@ -83,25 +86,7 @@ def _fetch_city(key: str, service: str, code: str) -> dict[str, Any] | None:
     if code_text != OK:
         # 평문 http 라 중간에서 바뀐 글자가 로그로 가지 않게 코드 모양(INFO-100 · ERROR-500 …)만 그대로 둔다
         raise SeoulOpenError(code_text if _CODE_SHAPE.fullmatch(code_text) else "UNKNOWN")
-    return body
-
-
-def fetch_ppltn(key: str, code: str) -> dict[str, Any] | None:
-    """서울시 실시간 인구데이터(OA-21778) 한 장소 — 장소 코드(POI…) 하나에 한 번 부른다(한 번에 한 장소만 된다).
-    답 모양은 다른 서비스와 다르다: {"SeoulRtd.citydata_ppltn": [줄], "RESULT": {"RESULT.CODE", "RESULT.MESSAGE"}}
-    (2026-12-01 sample 키로 확인). 자료 없음(INFO-200)은 None.
-    부른 코드와 받은 AREA_CD 가 같은지는 부르는 쪽이 본다(sample 키는 늘 POI009 만 준다)."""
-    body = _fetch_city(key, PPLTN, code)
-    rows = body.get(f"SeoulRtd.{PPLTN}") if body else None
+    rows = body.get(f"SeoulRtd.{PPLTN}")
     if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
         return None
     return cast("dict[str, Any]", rows[0])
-
-
-def fetch_city_events_eng(key: str, code: str) -> list[dict[str, Any]]:
-    """서울시 실시간 도시데이터 영문(OA-22714 · 다시 쓸 때 출처 표시) 한 장소의 문화행사 줄: EVENT_NM · EVENT_PLACE · URL(문화포털 cultcode 가 든다) …
-    {"CITYDATA": {"EVENT_STTS": [줄]}, "RESULT": {…}} (2026-12-17 sample 키로 확인). 자료가 없으면 빈 목록."""
-    body = _fetch_city(key, "citydata_eng", code)
-    city = body.get("CITYDATA") if body else None
-    rows = cast("dict[str, Any]", city).get("EVENT_STTS") if isinstance(city, dict) else None
-    return [cast("dict[str, Any]", row) for row in cast("list[Any]", rows) if isinstance(row, dict)] if isinstance(rows, list) else []

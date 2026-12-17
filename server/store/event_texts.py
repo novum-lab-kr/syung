@@ -1,7 +1,7 @@
 """행사 글(제목 · 장소 · 요금)의 외국어 장부: 한국어 원문 → 언어 → {"text", "source", "at"}.
 
-cache_dir/event-texts.json 에 두어 재시작 · 배포 뒤에도 남는다. source 는 official(서울시 영문 도시데이터) ·
-dictionary(서울시 외국어 표기 사전) · translated(번역).
+cache_dir/event-texts.json 에 두어 재시작 · 배포 뒤에도 남는다. source 는 dictionary(서울시 외국어 표기 사전) · translated(번역).
+앞 판이 저장한 official(서울시 영문 도시데이터 — 오역이 많아 2026-12-17 부터 안 쓴다)은 읽을 때 버린다 — 다음 수집이 다시 번역한다.
 사람이 고친 값은 git 의 data/course/event_texts.json({"texts": {원문: {언어: 글}}})에 따로 두고 늘 먼저 쓴다 — 받기 · 번역은 그 파일을 쓰지 않는다.
 원문이 열쇠라 글이 바뀌면 새 글로 본다."""
 from __future__ import annotations
@@ -18,7 +18,8 @@ if TYPE_CHECKING:   # 타입만
     from server.store.course_cache import CourseCache
 
 LANGS = ("en", "ja", "zh-Hans", "zh-Hant")
-OFFICIAL, DICTIONARY, TRANSLATED, FIXED = "official", "dictionary", "translated", "fixed"
+DICTIONARY, TRANSLATED, FIXED = "dictionary", "translated", "fixed"
+DROPPED = "official"
 NAME = "event-texts"
 
 Texts = dict[str, dict[str, dict[str, str]]]
@@ -59,13 +60,13 @@ class EventTexts:
             return {**self._held.get(source_text, {}), **self._fixes.get(source_text, {})}
 
     def put(self, rows: Iterable[tuple[str, str, str, str]]) -> int:
-        """(원문, 언어, 글, 출처) 를 더해 저장한다(있던 글은 바꾼다 — 무엇을 바꿀지는 부르는 쪽이 고른다). 더한 수를 돌려준다(파일 쓰기 실패는 OSError — 메모리에는 남는다)."""
+        """(원문, 언어, 글, 출처) 를 더해 저장한다. 사전 글은 번역으로 바꾸지 않는다. 더한 수를 돌려준다(파일 쓰기 실패는 OSError — 메모리에는 남는다)."""
         at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         added = 0
         with self._lock:
             for source_text, lang, text, source in rows:
                 kept = self._held.setdefault(source_text, {})
-                if lang not in LANGS:
+                if lang not in LANGS or (source == TRANSLATED and kept.get(lang, {}).get("source") == DICTIONARY):
                     continue
                 kept[lang] = {"text": text, "source": source, "at": at}
                 added += 1
@@ -81,7 +82,7 @@ def _clean(raw: Any) -> Texts:
     for source_text, langs in (cast("dict[str, Any]", raw) if isinstance(raw, dict) else {}).items():
         kept = {lang: {"text": str(entry["text"]), "source": str(entry.get("source") or TRANSLATED), "at": str(entry.get("at") or "")}
                 for lang, entry in (cast("dict[str, dict[str, Any]]", langs) if isinstance(langs, dict) else {}).items()
-                if lang in LANGS and isinstance(entry, dict) and entry.get("text")}   # pyright: ignore[reportUnnecessaryIsInstance] — 파일에서 온 값
+                if lang in LANGS and isinstance(entry, dict) and entry.get("text") and entry.get("source") != DROPPED}   # pyright: ignore[reportUnnecessaryIsInstance] — 파일에서 온 값
         if kept:
             out[source_text] = kept
     return out

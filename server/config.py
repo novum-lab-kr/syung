@@ -345,7 +345,6 @@ class CourseConfig:
     cache_dir: Path = Path("/var/lib/subway-live/course")
     curated_file: Path = ROOT / "data" / "course" / "curated.json"
     event_texts_file: Path = ROOT / "data" / "course" / "event_texts.json"   # 사람이 고친 행사 글
-    areas_file: Path = ROOT / "data" / "crowd" / "areas.json"   # 영문 도시데이터를 부를 장소 코드
     claude_bin: str = ""
     claude_model: str = "sonnet"
     claude_env: dict[str, str] = field(default_factory=cast("Env", dict), repr=False)
