@@ -1,7 +1,7 @@
 import { tr } from "../i18n/index.mjs";
-import { buildingHeightExpr } from "../map/building_props.mjs";
+import { buildingBaseM, buildingHeightExpr, buildingHeightM } from "../map/building_props.mjs";
 import "../map/buildings.mjs";
-import { groupByFloor, grownRing, headLines, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops } from "../map/shop_floors.mjs";
+import { groupByFloor, grownRing, headLines, heightOnSight, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops } from "../map/shop_floors.mjs";
 import { osmKind, shopIcon } from "../map/shop_kinds.mjs";
 import { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, hideShops, osmShopBase, setShopKind, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
 // web/ui/building_shops.mts
@@ -51,7 +51,7 @@ var PICK_COLOR = {
 };
 var SHEET_GAP_PX = 40;
 var PICK_GROW_M = .6;
-function createBuildingShops({ map, open, sheet, sheetPad, dark, off, onShown }) {
+function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onShown }) {
 	let malls = [], mallShops = /* @__PURE__ */ new Map();
 	let kind = null;
 	const ofKind = (list) => kind ? list.filter((shop) => shop.icon === kind) : list;
@@ -134,13 +134,13 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark, off, onShown })
 	};
 	const syncPick = () => {
 		if (!map.getLayer(PICK_3D)) return;
-		const solid = !!map.getLayer("bm-bld3d") && map.getLayoutProperty("bm-bld3d", "visibility") !== "none";
+		const raised = !!map.getLayer("bm-bld3d") && solid();
 		const want = (id, on) => {
 			const value = on ? "visible" : "none";
 			if (map.getLayoutProperty(id, "visibility") !== value) map.setLayoutProperty(id, "visibility", value);
 		};
-		want(PICK_3D, picked && solid);
-		want(PICK_FILL, picked && !solid);
+		want(PICK_3D, picked && raised);
+		want(PICK_FILL, picked && !raised);
 		want(PICK_LINE, picked);
 	};
 	map.on("styledata", () => {
@@ -383,6 +383,25 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark, off, onShown })
 		}
 		return rings[0] ?? null;
 	};
+	const solidsAt = (at) => {
+		const view = map.painter.transform, eye = view.getCameraLngLat(), eyeM = view.getCameraAltitude(), hits = [];
+		const sight = box([at, [eye.lng, eye.lat]]);
+		const drawn = map.getFilter("bm-bld3d");
+		for (const feature of map.querySourceFeatures("bld", {
+			sourceLayer: "building",
+			...drawn && { filter: drawn }
+		})) for (const ring of ringsOf(feature)) {
+			const edge = box(ring);
+			if (edge.west > sight.east || edge.east < sight.west || edge.south > sight.north || edge.north < sight.south) continue;
+			const height = buildingHeightM(feature.properties), seen = heightOnSight([eye.lng, eye.lat], eyeM, at, ring, buildingBaseM(feature.properties), Number.isFinite(height) ? height : 10);
+			if (seen != null) hits.push({
+				ring,
+				props: feature.properties,
+				seen
+			});
+		}
+		return hits.sort((one, two) => two.seen - one.seen);
+	};
 	const isShopLabel = (label) => label.layer.id === "bm-label-shop-kr" || osmKind(label.properties.class, label.properties.subclass) !== "other";
 	const layersHere = (ids) => ids.filter((id) => map.getLayer(id));
 	return {
@@ -412,6 +431,10 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark, off, onShown })
 					if (result !== "none") return result === "opened";
 				}
 				if (!isMall && isShopLabel(label)) return false;
+			}
+			if (solid() && map.getLayer("bm-bld3d") && map.getLayoutProperty("bm-bld3d", "visibility") === "none") for (const { ring, props } of solidsAt([lngLat.lng, lngLat.lat])) {
+				const result = openBuilding(ring, props);
+				if (result !== "none") return result === "opened";
 			}
 			for (const building of map.queryRenderedFeatures(point, { layers: layersHere(["bm-bld3d", "bm-bld"]) })) {
 				const found = ringsOf(building).find((ring) => insideRing([lngLat.lng, lngLat.lat], ring)) ?? ringsOf(building)[0];

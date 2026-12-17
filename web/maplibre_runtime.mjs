@@ -2636,6 +2636,7 @@ map.on("load", () => {
 		},
 		sheet,
 		sheetPad,
+		solid: () => modeCtl.settings().map.buildings3d,
 		dark: () => effectiveTheme() === "dark",
 		off: () => eventsOn,
 		onShown: (shown) => appBridge?.shopsShown(shown)
@@ -3163,7 +3164,7 @@ function syncPixels() {
 		map.setPixelRatio(size ? d / Math.max(1, Math.round(size * d)) : BASE_PR);
 		map.getContainer().classList.toggle("pixel-art", !!size);
 	}
-	const solid = M.buildings3d ? "visible" : "none";
+	const solid = M.buildings3d && !cityOn() ? "visible" : "none";
 	if (map.getLayer("bm-bld3d") && map.getLayoutProperty("bm-bld3d", "visibility") !== solid) map.setLayoutProperty("bm-bld3d", "visibility", solid);
 	const fov = M.fov ?? null;
 	if (fov !== fovNow) {
@@ -3230,7 +3231,7 @@ function updateSun() {
 	}
 	const sh = up ? Math.min(7, 1.6 / Math.tan(el * Math.PI / 180)) : 1.2, away = (az + 180) * Math.PI / 180;
 	sunTrainShadow = up ? [Math.sin(away) * sh, -Math.cos(away) * sh] : [.8, 1.1];
-	if (!shadowsOn || !up || map.getZoom() < (PHONE && !cityOn() ? 16 : 15.5) || !map.getLayer("bm-bld3d") || map.getLayoutProperty("bm-bld3d", "visibility") === "none") {
+	if (!shadowsOn || !up || map.getZoom() < (PHONE && !cityOn() ? 16 : 15.5) || !map.getLayer("bm-bld3d") || !modeCtl.settings().map.buildings3d) {
 		sunShadows.set(null, 0);
 		map.triggerRepaint();
 		return;

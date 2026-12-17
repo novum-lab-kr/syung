@@ -888,6 +888,7 @@ function applyCityStyle(map, { on = false, theme = "light", tone = "simcity", ma
 		for (const id of NIGHT_GROUND_IDS) if (!has.has(id) && map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
 	}
 	for (const id of BASE_LINE_IDS) if (map.getLayer(id)) map.setPaintProperty(id, "line-opacity", show ? 0 : 1);
+	if (map.getLayer("bm-bld-line")) map.setLayoutProperty("bm-bld-line", "visibility", show ? "none" : "visible");
 	if (map.getLayer("bm-sidewalk")) map.setPaintProperty("bm-sidewalk", "fill-opacity", show ? 0 : 1);
 	for (const [id, op] of [["bm-landcover", .7], ["bm-park", .8]]) if (map.getLayer(id)) map.setPaintProperty(id, "fill-opacity", show ? 1 : op);
 	return show;

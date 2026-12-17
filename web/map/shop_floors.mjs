@@ -314,6 +314,21 @@ function insideRing(point, ring) {
 	}
 	return inside;
 }
+function heightOnSight(eye, eyeM, ground, ring, base, top) {
+	if (!(eyeM > 0) || top < base) return null;
+	const at = (meters) => [ground[0] + (eye[0] - ground[0]) * meters / eyeM, ground[1] + (eye[1] - ground[1]) * meters / eyeM];
+	const high = Math.min(top, eyeM), from = at(high), to = at(base);
+	if (insideRing(from, ring)) return high;
+	const runX = to[0] - from[0], runY = to[1] - from[1];
+	let first = Infinity;
+	for (let index = 0; index < ring.length; index++) {
+		const one = ring[index], two = ring[(index + 1) % ring.length], sideX = two[0] - one[0], sideY = two[1] - one[1], cross = runX * sideY - runY * sideX;
+		if (!cross) continue;
+		const gapX = one[0] - from[0], gapY = one[1] - from[1], along = (gapX * sideY - gapY * sideX) / cross, side = (gapX * runY - gapY * runX) / cross;
+		if (along >= 0 && along <= 1 && side >= 0 && side <= 1 && along < first) first = along;
+	}
+	return first === Infinity ? null : high - (high - base) * first;
+}
 var MITER_MAX = 3;
 function grownRing(ring, meters) {
 	const closed = ring.length > 1 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1];
@@ -365,4 +380,4 @@ function selfTouches(points) {
 	}
 	return false;
 }
-export { GROUND_FLOORS, OSM_FIRST_CLASSES, OSM_REDUCED_CLASSES, OSM_SERVICE_SUBCLASSES, buildingWord, groupByFloor, grownRing, headLines, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops };
+export { GROUND_FLOORS, OSM_FIRST_CLASSES, OSM_REDUCED_CLASSES, OSM_SERVICE_SUBCLASSES, buildingWord, groupByFloor, grownRing, headLines, heightOnSight, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops };
