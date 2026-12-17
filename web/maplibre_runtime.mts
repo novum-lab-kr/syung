@@ -820,6 +820,8 @@ let devRideLog:RideLog|null=null,rideDeveloper=false,rideDeveloperKnown=false;
 let appRideLogAnswered:((id:string,status:number)=>void)|null=null,appRideLogAsked=false;
 function appRideLogDeveloper(on:boolean){rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on);const bridge=appBridge;if(!on||appRideLogAsked||!bridge)return;appRideLogAsked=true;
   import('./user/dev_ride_log.mts').then(m=>{const sender=m.bridgeSender((id,events)=>bridge.rideLogSend(id,events));const log=m.browserRideLog(()=>{if(devRideLog===log){devRideLog=null;appRideLogAnswered=null;appRideLogAsked=false}},sender.send,fakeGpsSending);log.setDeveloper(rideDeveloper);appRideLogAnswered=sender.answered;devRideLog=log}).catch(()=>{appRideLogAsked=false})}
+// 위치 동의 철회(웹 설정 줄 · 앱 다리 forgetHere): 아직 보내지 않은 개발자 타고 가기 기록의 좌표를 비운다. 기록기가 없으면(아직 안 만듦 · 떼어 냄) 기기에 쌓인 글만
+function forgetRideLog(){if(devRideLog)devRideLog.forgetHere();else void import('./user/dev_ride_log.mts').then(m=>devRideLog?devRideLog.forgetHere():m.forgetRideLogHere(rideStore)).catch(()=>{})}
 // 타는 동안(도착 전 카드마다) 도착 연기 자료를 미리 받아 둔다(components/ride_arrival warmArrival — 받아 뒀으면 그대로) — 도착 순간에 처음 받다 못 받으면 「슝 도착!」 말풍선으로 떨어졌다(2026-12-04 앱 · 폰 잠금 뒤 앱 속 지도 서버)
 // 앱 지도 모드의 타고 가기 카드(←10): 웹 카드는 그리지 않고 글을 앱에 보낸다 — 단 도착(view.arrival)은 웹과 똑같이 지도 속 도착 연기(components/ride_arrival MapArrival · 내 위치 캐릭터 숨김 · 지도 누르면 끝 · 연기 끝 5초 뒤 닫힘)를 웹이 그린다(2026-12-01 사용자 ㉯ — 앱은 rideCard 의 view.arrival 을 보고 제 카드를 숨긴다) · 단추 묶음은 rideAct 가 쓴다 · 내릴 곳 날씨는 웹이 받아(watchSky) 보낸다(늦게 온 옛 자리 답은 버린다)
 // 앱 날씨 줄: 내릴 곳이 바뀌면 새로 걸고(lib/ride_info_motion watchSky — 바로 한 번 + 날씨 캐시가 풀리는 때마다) 카드가 그대로여도 다시 받아 보낸다 · 내릴 곳이 없어지면 멈춘다(#170 — 오래 타면 처음 날씨가 「지금」으로 남았다).
@@ -1030,6 +1032,7 @@ function appActions(){return {
   rideBegin:(to:string,from:string|null)=>{const shown=journeyMap.displayedRoute;if(!shown||shown.busSelection)throw Error('보여 준 경로가 없다(showRoute 먼저)');rideAlong.startChecked(shown.plan as JourneyPlan&{arrives:string},to,from)},   // 칸이 빠진 경로는 엔진이 시작 전에 거절(타던 길 그대로 · failed)
   rideActions:()=>appRideActs,
   rideArrived:()=>{rideAlong.arrive()},   // 잠금 화면이 서버에서 도착으로 끝났다 — 타고 가는 중이면 바로 도착(없거나 이미 도착이면 조용히 · ui/ride_along arrive)
+  forgetHere:()=>forgetRideLog(),   // 앱 메뉴에서 위치 동의를 철회했다
   rideLogDeveloper:(on:boolean)=>appRideLogDeveloper(on),
   rideLogSent:(id:string,status:number)=>{appRideLogAnswered?.(id,status)},   // 기록기를 뗀 뒤 온 답은 버린다
   view:()=>{const center=map.getCenter();return {lat:center.lat,lng:center.lng,zoom:map.getZoom()}},   // askView 의 대답 — 앱 행사 목록의 기준점
@@ -1290,8 +1293,7 @@ if(!appMapMode()){menu.location(locationConsent.agreed());locationConsent.subscr
   const control=geolocate as unknown as {_watchState:string;_clearWatch():void};
   if(control._watchState!=='OFF'){control._clearWatch();control._watchState='OFF'}
   myLocation=null;lastFix=null;journey.forgetHere();forgetRideHere(rideStore);forgetDraftHere();
-  // 개발자 타고 가기 기록: 기록기가 없으면(아직 안 만듦 · 떼어 냄) 기기에 쌓인 글만
-  if(devRideLog)devRideLog.forgetHere();else void import('./user/dev_ride_log.mts').then(m=>devRideLog?devRideLog.forgetHere():m.forgetRideLogHere(rideStore)).catch(()=>{});
+  forgetRideLog();
   (map.getSource('me') as maplibregl.GeoJSONSource|undefined)?.setData({type:'FeatureCollection',features:[]});
 }})}
 // 개발자 모드(앱 map/devMode.ts 와 같다): 개발자 회원(/api/me developer)에게만 메뉴 칸이 보이고, 켠 값은 기기에 적는다(같은 이름 syung.dev-mode · on/off).

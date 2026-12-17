@@ -292,10 +292,11 @@ function memoryStore() {
 function withdrawInBody(journey, rideStore, devRideLog = null) {
   const main = stripTypeScriptTypes(fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8'));
   const head = 'withdrawLocation:()=>{', from = main.indexOf(head) + head.length, code = main.slice(from, main.indexOf('}})}', from));
-  assert.ok(from > head.length && code.length < 1500);
+  const forget = main.slice(main.indexOf('function forgetRideLog('), main.indexOf('\n', main.indexOf('function forgetRideLog(')));
+  assert.ok(from > head.length && code.length < 1500 && forget);
   const deps = {devRideLog, locationConsent: {withdraw() {}}, geolocate: {_watchState: 'OFF'}, journey, rideStore, map: {getSource: () => undefined},
     forgetRideHere: rideResume.forgetRideHere, forgetDraftHere: journeyUi.forgetDraftHere};
-  new Function(...Object.keys(deps), `let myLocation, lastFix; ${code}`)(...Object.values(deps));
+  new Function(...Object.keys(deps), `let myLocation, lastFix; ${forget}\n${code}`)(...Object.values(deps));
 }
 const savedRide = journey => ({plan: {arrives: '08:44', legs: [{...MAIN, stations: [1, 2]}]}, toName: '회사', at: 1, startedMs: +NOW, train: '2호선:2101', boardedMs: +NOW + 60_000, missed: [], waitFrom: {s: 40, at: +NOW}, journey});
 const search = (from, to) => ({d: good(OTHER), sel: 0, from: from?.name ?? '내 위치', to: to.name, at: '', when: {k: 'now'}, picked: {from, to}});

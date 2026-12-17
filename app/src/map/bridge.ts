@@ -118,6 +118,8 @@ export type AppCommand =
   // 개발자 타고 가기 기록(2026-12-03 더하기만): 개발자 회원인가(알 때만 · ready 때 · 바뀔 때) · rideLogSend 를 보낸 HTTP 상태(연결 실패는 0)
   | { type: 'rideLogDeveloper'; on: boolean }
   | { type: 'rideLogSent'; id: string; status: number }
+  // 위치 동의 철회(2026-12-17 더하기만 · version 2 그대로 · 칸 없음): 웹이 아직 보내지 않은 개발자 기록의 좌표를 비운다. 모르는 옛 지도는 error unknown_type 으로 답하고 앱은 콘솔에만 적는다
+  | { type: 'forgetHere' }
   | SheetCommand;
 
 // rideBegin 하나 — 출발 이름은 화면에 보인 그대로 싣고, 비었으면 칸을 빼 옛 모양과 같게 둔다

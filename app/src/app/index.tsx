@@ -46,6 +46,7 @@ import { setTicketDraft, type TicketDraft } from '../account/tickets';
 import { bootSession, useSession, whenSignedOut } from '../account/session';
 import { useDevMode } from '../map/devMode';
 import { noteMapMode, rideLogDeveloperOf, sendRideLog } from '../map/rideLog';
+import { forgetHere, sendWaitingForget } from '../map/forgetHere';
 import { whenWithdrawn } from '../map/locationConsent';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
@@ -341,7 +342,10 @@ export default function MapScreen() {
   useEffect(() => whenWithdrawn(() => {
     setJourney(forgetLiveMemory);
     setSelected((current) => (current?.kind === 'shops' && current.half?.place.live ? { kind: 'shops', half: null } : current));
+    forgetHere(readyNow.current ? (command) => map.current?.send(command) : null);
   }), []);
+  // 지도가 뜨기 전에 철회한 것은 준비된 뒤 보낸다 — 아래 rideLogDeveloper 를 받으면 웹이 쌓인 기록을 바로 보내니 그보다 먼저
+  useEffect(() => { if (ready) sendWaitingForget(send); }, [ready, send]);
 
   // 개발자 타고 가기 기록(2026-12-03): 지도가 뜰 때 · 회원이 바뀔 때 개발자 회원인지 알린다(알 때만 — rideLog.ts).
   // 웹 기록기는 출발 때 이미 개발자인 줄 알아야 기록을 시작하니, 메뉴를 열지 않았어도 지도가 뜨면 회원 정보를 받아 둔다(토큰이 없으면 받지 않고 바로 비회원)

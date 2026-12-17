@@ -6,6 +6,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import vm from 'node:vm';
 import {APP_SERVER_ORIGIN, serverUrl} from '../web/lib/server_url.mts';
 import {createAppBridge, parseAppMessage, appNoticeLift, APP_BRIDGE_VERSION, STATUS_GAP_MS, EVENT_KIND_IDS, SHOP_KIND_IDS, FOCUS_POINT_ZOOM} from '../web/ui/app_bridge.mts';
+import * as rideLogModule from '../web/user/dev_ride_log.mts';
 import {EVENT_KINDS} from '../web/map/events.mts';
 import {SHOP_KINDS} from '../web/map/shop_kinds.mts';
 
@@ -607,6 +608,41 @@ test('다리 개발자 타고 가기 기록: ready 전 rideLogDeveloper 는 마�
   const quiet = console.error;console.error = () => {};
   try { oldMap.receive({type: 'rideLogSent', id: 'x', status: 200}) } finally { console.error = quiet }
   assert.deepEqual(old.map(message => [message.code, message.request]), [['failed', 'rideLogSent']]);
+});
+
+// 위치 동의 철회(2026-12-17 더하기만 · version 2 그대로): 앱 메뉴에서 철회하면 앱이 forgetHere(칸 없음)를 보낸다 — 본체의 비우기를 잘라 진짜 기록기 · 가짜 저장소로 돌린다
+const SPOT_EVENTS = [
+  {kind: 'start', mode: 'subway', ride: 'map-1', t: 1}, {kind: 'gps', mode: 'subway', ride: 'map-1', t: 2, lat: 37.5, lng: 127, acc: 5},
+  {kind: 'judge', mode: 'subway', ride: 'map-1', t: 3, state: 'wait@0', lat: 37.5, lng: 127, acc: 5},
+];
+const NO_SPOT_EVENTS = [SPOT_EVENTS[0], {kind: 'judge', mode: 'subway', ride: 'map-1', t: 3, state: 'wait@0'}];
+function forgetInBody(rideStore, devRideLog) {
+  const head = 'function forgetRideLog(', from = runtimeSource.indexOf(head);
+  if (from < 0 || !/forgetHere:\(\)=>forgetRideLog\(\)/.test(runtimeSource)) return {};   // 본체가 이 일을 안 넘긴다(옛 지도)
+  const code = runtimeSource.slice(from, runtimeSource.indexOf('\n', from)).replace("import('./user/dev_ride_log.mts')", 'load()');
+  return {forgetHere: new Function('devRideLog', 'rideStore', 'load', `${code}\nreturn () => forgetRideLog()`)(devRideLog, rideStore, async () => rideLogModule)};
+}
+for (const made of [true, false]) test(`앱에서 위치 동의 철회(forgetHere): 기록기가 ${made ? '있으면' : '없어도'} 보내지 않은 기록의 좌표가 남지 않고 좌표 없는 기록은 남는다`, async () => {
+  const items = new Map([[rideLogModule.RIDE_LOG_KEY, JSON.stringify(SPOT_EVENTS)]]), sent = [];
+  const store = {getItem: key => items.get(key) ?? null, setItem: (key, value) => { items.set(key, value); }, removeItem: key => { items.delete(key); }};
+  const log = made ? rideLogModule.createRideLog({storage: store, send: async () => ({status: 503}), now: () => 4, every: () => () => {}, online: () => true, askMotion: null, listenMotion: null}) : null;
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, ...forgetInBody(store, log)}, info());
+  sent.length = 0;
+  bridge.receive('{"type":"forgetHere"}');
+  await new Promise(done => setTimeout(done));
+  assert.deepEqual(JSON.parse(items.get(rideLogModule.RIDE_LOG_KEY)), NO_SPOT_EVENTS);
+  assert.deepEqual(sent, [], '오류도 대답도 없다');
+});
+
+test('다리 위치 동의 철회: forgetHere 는 칸이 없다 · 일을 안 넘긴 지도는 failed 로만 답한다(던지지 않는다)', () => {
+  assert.deepEqual(parseAppMessage({type: 'forgetHere', extra: 1}, facts), {ok: true, command: {type: 'forgetHere'}});
+  const old = [], oldMap = createAppBridge({facts, post: text => old.push(JSON.parse(text))});
+  oldMap.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  old.length = 0;
+  const quiet = console.error;console.error = () => {};
+  try { oldMap.receive({type: 'forgetHere'}) } finally { console.error = quiet }
+  assert.deepEqual(old.map(message => [message.code, message.request]), [['failed', 'forgetHere']]);
 });
 
 test('본체: 앱 지도 모드의 타고 가기 기록기 — 앱이 개발자라고 알리면 만들고 보내기는 다리로(가짜 GPS 페이지도 만들고 패널이 켜진 동안만 fakeGps 표시)', () => {

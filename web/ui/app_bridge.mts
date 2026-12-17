@@ -3,7 +3,7 @@
 //   v2(더하기만): themeChanged · trainUpdate · trainGone · followChanged · rideChanged · prefsChanged · status · sky · busTap · busUpdate · busClosed · rideAlerts · eventTap · view · rideCard · rideSky · rideLeg
 // 앱 → 지도: 웹뷰의 postMessage(JSON 글자 — iOS 는 window, Android 는 document 의 message 이벤트) — showRoute · clearRoute · focusStation · setMode
 //   v2(더하기만): setTheme · setPadding · setInsets · watchTrain · unwatchTrain · followTrain · stopFollow · startRide · stopRide · setPref · skyOpen
-//   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct · placeMarker · rideArrived · centerPin
+//   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct · placeMarker · rideArrived · centerPin · forgetHere
 // 문화행사 앱 네이티브(2026-11-30 더하기만 · version 2 그대로 · 계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←8): 웹 행사 단추 · 칸 줄 · 목록 · 모달은 앱 지도 모드에서 안 쓰고
 //   지도 핀만 웹이 그린다 — 분류 거르기(setEventKind) · 그 자리로 옮기기(focusPoint) · 지도 가운데 묻기(askView → view)는 앱이 부른다
 // 타고 가기 이어 가기(2026-11-30 더하기만): ready.ride — 다시 뜬 지도가 이어 가는 타고 가기(없으면 null · ReadyRide)
@@ -18,6 +18,8 @@
 //   lat · lng 가 있으면 그 자리에 고른 곳 마커(웹 길찾기의 작은 시트와 같은 것), 둘 다 없으면 지운다. 하나만 있거나 범위 밖 수면 bad_field
 // 타고 가기 도착 맞추기(2026-12-04 더하기만 · version 2 그대로 · 계획서 plans/task/20261204-syung-app-타고-가기-도착-맞추기-잠금-화면이-도착으로-끝났으면-앱으로-돌아올-때-.md "공통 스펙"): rideArrived(앱 → 지도 · 다른 칸 없음) —
 //   잠금 화면 Live Activity 가 서버에서 「슝 도착!」으로 끝났다. 타고 가는 중이면 단계 · 위치 · 시각과 상관없이 평소 도착과 같은 길로 넘기고, 타고 가기가 없거나 이미 도착이면 조용히 무시한다(같은 도착에 두 번 올 수 있다)
+// 위치 동의 철회(2026-12-17 더하기만 · version 2 그대로 · 계획서 plans/task/20261217-syung-app-앱에서-위치-동의를-철회하면-개발자-기록-좌표도-비우기.md "공통 스펙"): forgetHere(앱 → 지도 · 다른 칸 없음) —
+//   앱 메뉴에서 철회했다. 웹 설정의 철회 줄처럼 아직 보내지 않은 개발자 타고 가기 기록의 좌표를 비운다(좌표 없는 기록 · 타고 가는 중인 안내는 그대로)
 // 화면 가장자리 여백(2026-12-09 더하기만 · version 2 그대로 · 계획서 plans/task/20261209-syung-app-Android-하단-백버튼-줄과-겹치는-화면-전체-점검-햄버거-메뉴와-지.md): setInsets(앱 → 지도) —
 //   top · bottom · left · right(화면 px · 0 이상). Android 웹뷰(Chrome 133 실측)는 env(safe-area-inset-*) 가 늘 0 이라 지도 출처 등이 내비 줄 밑에 깔린다 —
 //   앱이 아는 안전 영역을 받아 html 의 --app-inset-* 에 넣고, syung.css 의 --safe-* 가 env() 와 이 값 중 큰 쪽을 쓴다(안 보내면 env() 그대로)
@@ -152,7 +154,8 @@ export type AppCommand =
   | ({ type:'rideAct' } & RideAct)
   | { type:'rideLogDeveloper'; on:boolean }
   | { type:'rideLogSent'; id:string; status:number }
-  | { type:'rideArrived' };
+  | { type:'rideArrived' }
+  | { type:'forgetHere' };
 export type ErrorCode = 'bad_message' | 'unknown_type' | 'bad_field' | 'not_ready' | 'failed';
 export type Parsed = { ok:true; command:AppCommand } | { ok:false; code:ErrorCode; message:string; request?:string } | null;
 
@@ -322,7 +325,7 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (!isId(data.id)) return bad('id 는 rideLogSend 의 id');
       if (!isNumber(data.status) || !Number.isInteger(data.status) || data.status < 0 || data.status > 599) return bad('status 는 HTTP 상태(연결 실패는 0)');
       return { ok:true, command:{ type, id:data.id, status:data.status } };
-    case 'rideArrived': return { ok:true, command:{ type } };
+    case 'rideArrived': case 'forgetHere': return { ok:true, command:{ type } };
     default: return { ok:false, code:'unknown_type', message:`모르는 type: ${type}`, request:type };
   }
 }
@@ -365,6 +368,8 @@ export interface BridgeActions {
   rideLogSent?(id:string, status:number):void;
   // 서버가 끝낸 도착(rideArrived): 타고 가는 중이 아니거나 이미 도착이면 아무것도 안 한다
   rideArrived?():void;
+  // 위치 동의 철회(forgetHere): 아직 보내지 않은 개발자 타고 가기 기록의 좌표를 비운다
+  forgetHere?():void;
 }
 // 받는 곳: iOS 는 window, Android 는 document 에 message 이벤트(react-native-webview). 한 메시지가 두 번 오지 않게 각자 제 대상에서 생긴 것만
 interface MessageTargets { window:EventTarget; document:EventTarget }
@@ -415,7 +420,8 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     }
     case 'rideLogDeveloper': need(actions.rideLogDeveloper, command.type).call(actions, command.on); return;
     case 'rideLogSent': need(actions.rideLogSent, command.type).call(actions, command.id, command.status); return;
-    case 'rideArrived': need(actions.rideArrived, command.type).call(actions);
+    case 'rideArrived': need(actions.rideArrived, command.type).call(actions); return;
+    case 'forgetHere': need(actions.forgetHere, command.type).call(actions);
   }
 }
 // 카드 단추 하나 → 그 카드의 일(웹 카드 단추와 같은 함수)
