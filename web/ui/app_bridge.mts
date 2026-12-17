@@ -36,6 +36,9 @@
 // 가게 종류 칸 · 행사 시트(2026-12-17 더하기만 · version 2 그대로 · 계획서 plans/task/20261217-syung-fe-슝-지도-상단-가게-종류-칸-줄-행사-고르기-창-가게-그림-8종.md 「다리 계약」): setShopKind(앱 → 지도 · kind: SHOP_KIND_IDS 하나 또는 null = 전체) — 그 종류 가게만 지도 · 건물 목록에.
 //   한 번에 하나만은 지도가 지킨다: 종류를 주면 지도가 행사를 끄고 prefsChanged 로 알린다 · setPref events true 면 지도가 종류를 푼다(따로 알리지 않는다 — 앱은 prefs.events 가 켜지면 제 고른 종류를 푼다) ·
 //   mapTap(지도 → 앱 · 칸 없음): 지도 빈 곳(역 · 열차 · 행사 · 버스 · 가게 건물이 아닌 곳)을 눌렀다 — 앱은 행사 시트가 떠 있으면 머리만 남게 내린다
+// 지도 자리 되살리기(2026-12-17 더하기만 · version 2 그대로 · 계획서 plans/task/20261217-syung-fe-슝-앱-심시티-지도를-오래-밀면-발열-지도가-처음으로-돌아가는-것-원인-.md): 웹뷰가 죽어 지도가 처음부터 다시 떴을 때 보던 자리로 —
+//   viewChanged(지도 → 앱 · lat · lng · zoom · pitch · bearing): 지도가 멈춘 자리. 계속 움직이면(따라가기는 장면마다 멈춤 알림이 온다) VIEW_GAP_MS 에 한 번 · 마지막 자리는 늦게라도. ready 전 · 롤코 1인칭으로 타는 중은 안 보낸다 ·
+//   restoreView(앱 → 지도 · 같은 다섯 칸 + mode): 다시 뜬 뒤 ready 를 받으면 한 번. 움직임 없이 옮기고 모드를 켠다. 경로 · 따라가기 · 타고 가기가 이미 화면을 잡고 있으면 모드만. 칸 하나라도 틀리면 통째로 무시하고 error bad_field
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
@@ -85,6 +88,8 @@ export interface RideAlertInfo { id:string; at:number; title:string; body:string
 export interface EventTapInfo { name:string; category:string; venue:string; date:string; free:boolean; fee:string; link:string; image:string; walk:number|null; lat:number; lng:number }
 // 지도 가운데 · 줌(askView 의 대답 — 앱 행사 목록의 가까운 차례 기준점. 웹 목록은 내 위치가 없을 때 이 점)
 export interface MapView { lat:number; lng:number; zoom:number }
+// 지도 카메라(viewChanged · restoreView)
+export interface MapCamera extends MapView { pitch:number; bearing:number }
 // 타고 가기 카드 단추 하나(앱 → 지도 rideAct): answer · fix · pick 만 value 가 있다
 export type RideAct =
   | { act:'close' | 'detour' | 'follow' | 'played' }
@@ -113,6 +118,7 @@ export type MapMessage =
   | { type:'shopsOpened' | 'shopsClosed' }
   | { type:'eventTap'; event:EventTapInfo }
   | ({ type:'view' } & MapView)
+  | ({ type:'viewChanged' } & MapCamera)
   | { type:'rideCard'; view:RideCardView | null }
   | { type:'rideSky'; at:[number, number]; talk:WeatherTalk | null }
   | { type:'rideLeg'; now:RideLegState | null }
@@ -148,6 +154,7 @@ export type AppCommand =
   | { type:'setShopKind'; kind:ShopKind | null }
   | { type:'focusPoint'; lat:number; lng:number; zoom:number }
   | { type:'askView' }
+  | { type:'restoreView'; view:MapCamera; mode:string }
   | { type:'placeMarker'; at:Position|null }
   | { type:'centerPin'; on:boolean }
   | { type:'rideBegin'; to:string; from:string|null }
@@ -299,6 +306,13 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (data.zoom !== undefined && (!isNumber(data.zoom) || data.zoom < 7 || data.zoom > 20)) return bad('zoom 은 7~20');
       return { ok:true, command:{ type, lat:data.lat, lng:data.lng, zoom:isNumber(data.zoom) ? data.zoom : FOCUS_POINT_ZOOM } };
     case 'askView': return { ok:true, command:{ type } };
+    case 'restoreView': {
+      const { lat, lng, zoom, pitch, bearing, mode } = data;
+      if (!isNumber(lat) || lat < -90 || lat > 90 || !isNumber(lng) || lng < -180 || lng > 180) return bad('lat 은 -90~90 · lng 는 -180~180 의 수');
+      if (!isNumber(zoom) || !isNumber(pitch) || !isNumber(bearing)) return bad('zoom · pitch · bearing 은 수');
+      if (typeof mode !== 'string' || !facts.hasMode(mode)) return bad('mode 는 ready 의 modes 중 하나');
+      return { ok:true, command:{ type, view:{ lat, lng, zoom, pitch, bearing }, mode } };
+    }
     case 'placeMarker':
       if (data.lat === undefined && data.lng === undefined) return { ok:true, command:{ type, at:null } };
       if (!isNumber(data.lat) || data.lat < -90 || data.lat > 90 || !isNumber(data.lng) || data.lng < -180 || data.lng > 180) return bad('lat 은 -90~90 · lng 는 -180~180 의 수(둘 다 없으면 지우기)');
@@ -360,6 +374,7 @@ export interface BridgeActions {
   placeMarker?(at:Position|null):void;   // at: [경도, 위도] · null 은 지우기
   centerPin?(on:boolean):void;   // 「지도에서 고르기」 가운데 슝 마커 켜기 · 끄기
   view?():MapView;
+  restoreView?(view:MapCamera, mode:string):void;
   rideBegin?(to:string, from:string|null):void;
   // 지금 카드의 단추 묶음(타고 가는 중이 아니면 null — rideAct 는 failed)
   rideActions?():RideCardActionsLike | null;
@@ -411,6 +426,7 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     case 'placeMarker': need(actions.placeMarker, command.type).call(actions, command.at); return;
     case 'centerPin': need(actions.centerPin, command.type).call(actions, command.on); return;
     case 'askView': { const view = need(actions.view, command.type).call(actions); reply({ type:'view', lat:view.lat, lng:view.lng, zoom:view.zoom }); return }
+    case 'restoreView': need(actions.restoreView, command.type).call(actions, command.view, command.mode); return;
     case 'rideBegin': need(actions.rideBegin, command.type).call(actions, command.to, command.from); return;
     case 'rideAct': {
       const card = need(actions.rideActions, command.type).call(actions);
@@ -438,6 +454,7 @@ export function runRideAct(card:RideCardActionsLike, command:RideAct):void {
 }
 
 export const STATUS_GAP_MS = 250;   // status 는 초당 4번까지(마지막 값은 늦게라도 보낸다)
+export const VIEW_GAP_MS = 2000;   // viewChanged 는 2초에 한 번까지(마지막 자리는 늦게라도 보낸다)
 
 export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:BridgeFacts; post?:Post; targets?:MessageTargets }) {
   let actions:BridgeActions|null = null, busOpen = false;
@@ -454,6 +471,8 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
   }
   let statusNext:MapStatus|null = null, statusAt = 0, statusTimer:ReturnType<typeof setTimeout>|null = null;
   function flushStatus():void { statusTimer = null; if (!statusNext) return; statusAt = Date.now(); state({ type:'status', ...statusNext }); statusNext = null }
+  let viewRead:(() => MapCamera | null) | null = null, viewAt = 0, viewTimer:ReturnType<typeof setTimeout>|null = null;
+  function flushView():void { viewTimer = null; const view = viewRead?.(); viewRead = null; if (!view) return; viewAt = Date.now(); state({ type:'viewChanged', ...view }) }
   function receive(raw:unknown):void {
     const parsed = parseAppMessage(raw, facts);
     if (!parsed) return;
@@ -496,6 +515,14 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
       if (statusTimer) return;
       const wait = STATUS_GAP_MS - (Date.now() - statusAt);
       if (wait <= 0) flushStatus(); else statusTimer = setTimeout(flushStatus, wait);
+    },
+    // 지도가 멈췄다(따라가는 동안은 장면마다 불린다): 값은 보낼 때만 읽는다 · read 가 null 이면 보내지 않는다
+    viewMoved(read:() => MapCamera | null):void {
+      if (!actions) return;
+      viewRead = read;
+      if (viewTimer) return;
+      const wait = VIEW_GAP_MS - (Date.now() - viewAt);
+      if (wait <= 0) flushView(); else viewTimer = setTimeout(flushView, wait);
     },
     // 열차 시트(watch 중): 1초마다 · 예측이 없어지면 gone
     trainUpdate(update:TrainUpdate):void { if (actions) send({ type:'trainUpdate', ...update }) },

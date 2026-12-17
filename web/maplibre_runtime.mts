@@ -85,7 +85,7 @@ import type {Map as MapLibre,CustomLayerInterface,GeoJSONSource,Point} from 'map
 import type {LinePaths,FeedTrain} from './lib/routing.mts';
 import type {Settings,ModeDefinition} from './modes/merge.mts';
 import type {MapStation,TrainPlan,LiveTrain,Merc} from './trains/types.mts';
-import type {SafeInsets} from './ui/app_bridge.mts';
+import type {MapCamera,SafeInsets} from './ui/app_bridge.mts';
 import type {TicketDesk} from './lib/journey-ui.mts';import type {AccountDesk} from './user/account.mts';
 import type {RideLog} from './user/dev_ride_log.mts';   // 타입만(파일은 지도를 다 그린 뒤 받는다 — 아래 회원 받기와 같은 때)
 import type {TrainLive} from './trains/draw.mts';
@@ -441,6 +441,9 @@ geolocateButton?.addEventListener('click',ev=>{markLocationPress();const cls=geo
 //  경로를 보일 때(ui/journey fitRoute) — fitBounds 는 줌이 바뀌어 라이브러리가 안 풀어 다음 위치에 내 위치로 돌아갔다(2026-12-02)
 function unlockLocation(){const control=geolocate as unknown as {_watchState:string};if(control._watchState!=='ACTIVE_LOCK')return;
   control._watchState='BACKGROUND';geolocateButton?.classList.add('maplibregl-ctrl-geolocate-background');geolocateButton?.classList.remove('maplibregl-ctrl-geolocate-active')}   // trackuserlocationend 같은 알림은 듣는 곳이 없어 내지 않는다
+// 앱이 되살린 자리(restoreView)를 내 위치가 덮지 않게: 켜지는 중이던 것도 점만 켜지게 바꾼다(라이브러리는 BACKGROUND 면 위치를 받아도 지도를 안 옮긴다)
+let viewRestored=false;
+function locateDotOnly(){const control=geolocate as unknown as {_watchState:string};if(control._watchState==='WAITING_ACTIVE')control._watchState='ACTIVE_LOCK';unlockLocation()}
 // 권한 거부(code 1) 뒤 MapLibre 는 단추를 disabled 로 굳힌다(「Location not available」) — 다시 누를 수 있게 풀어 누를 때마다 동의 · 권한을 다시 묻는다(2026-12-03 범위 추가 ②).
 //  라이브러리는 이미 watch 를 끄고 OFF 로 돌려 두니 단추만 되살린다
 // 길찾기 출발 칸의 「내 위치」 줄(위치가 아직 없을 때 · 2026-12-03 범위 추가 ③): 동의 시트 → 내 위치 단추처럼 켜고 첫 위치를 기다린다(받으면 true · 취소 · 거부 · 15초 넘김 false)
@@ -476,6 +479,7 @@ map.once('load',()=>{
     if(x<w||x>e||y<s||y>n)return;
     if((geolocate as unknown as {_watchState:string})._watchState!=='OFF')return;   // 그새 켰다(이어 간 타고 가기 · 손으로 누름): 또 누르면 꺼진다
     autoLocating=true;locateZoom(AUTO_LOCATE_ZOOM);geolocate.trigger();   // 단추를 누른 것과 같게(파란 점) — 줌만 15
+    if(viewRestored)locateDotOnly();
   },()=>{},{enableHighAccuracy:false,timeout:8000,maximumAge:300000})});
 });
 geolocate.on('geolocate',e=>{
@@ -980,11 +984,10 @@ map.on('load',()=>{
   appBridge?.ready({showRoute:(plan,pad)=>{ticketRoute.show(plan,{bottom:pad.bottom??110,right:pad.right??40});appRouteLift=pad.bottom??110;liftAppNotice()},
     clearRoute:()=>{clearRoute();refreshLive();appRouteLift=0;liftAppNotice()},
     focusStation:(id,zoom)=>{const st=byId.get(id)!;map.flyTo({center:[st.lon,st.lat],zoom:zoom??Math.max(map.getZoom(),15)})},
-    // 세계 여행 임시 숨김: 앱이 나라 모드를 보내도 메뉴로 끌 수 없으니 기본 지도로
-    setMode:id=>{void modeCtl.request(NATIONS.includes(id)?'basic':id)},...appActions()},
+    setMode:id=>{void appMode(id)},...appActions()},
     {mode:modeCtl.current,modes:modes.list().map(mode=>mode.id),colors,theme:theme.themeState(),prefs:prefsState(),ride:resumed&&{to:resumed.toName,plan:resumed.plan as JourneyPlan}});
   if(resumed)try{rideAlong.resume(resumed)}catch(error){console.warn('타고 가기를 이어 가지 못했어요',error);rideAlong.stop();saveRide(rideStore,null)}   // 던지면 지운다(뜰 때마다 같은 오류로 되풀이하지 않게)
-  if(appBridge){animFrame.push(appFollow);map.on('dragstart',appFollow);setInterval(()=>{if(busLayer?.selection)busLayer.refreshDetail()},1000)}   // 끌어서 · 버스가 사라져 풀린 따라가기 · 곧 오는 버스 자리(hero.ratio)
+  if(appBridge){const bridge=appBridge;map.on('moveend',()=>bridge.viewMoved(appCamera));animFrame.push(appFollow);map.on('dragstart',appFollow);setInterval(()=>{if(busLayer?.selection)busLayer.refreshDetail()},1000)}   // 끌어서 · 버스가 사라져 풀린 따라가기 · 곧 오는 버스 자리(hero.ratio)
 });
 // ---- 다리 v2 앱 → 지도 일(앱 지도 모드 — ui/app_bridge.mts) --------------------------------------------
 // 버스 시트 자료: 고른 것(selection)과 함께. 자료가 없으면(고른 것을 놓음) 닫힘
@@ -1003,7 +1006,23 @@ function watchTick(){
 }
 const hasTrain=(id:string)=>planner.plans.some(p=>p.id===id);
 function needBus(){if(!busLayer)throw Error('버스 층이 아직 없다');return busLayer}
+// 세계 여행 임시 숨김: 앱이 나라 모드를 보내도 메뉴로 끌 수 없으니 기본 지도로
+const appMode=(id:string)=>modeCtl.request(NATIONS.includes(id)?'basic':id);
+// 앱이 적어 둘 자리(viewChanged): 롤코 1인칭 카메라는 되살릴 자리가 아니다(내리면 원래 자리로 멈춰 다시 불린다)
+const appCamera=():MapCamera|null=>{if(rider.ride)return null;const center=map.getCenter();return {lat:center.lat,lng:center.lng,zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()}};
+// 다시 뜬 지도를 앱이 적어 둔 자리 · 모드로(restoreView). 경로 · 따라가기 · 타고 가기가 화면을 잡고 있으면 자리는 그대로 두고 모드만
+function restoreView(view:MapCamera,mode:string){
+  viewRestored=true;
+  const held=()=>!!rider.ride||!!sheetUI.following||!!sheetUI.followBus||rideAlong.active||!!journeyMap.displayedRoute;
+  const put=()=>map.jumpTo({center:[view.lng,view.lat],zoom:view.zoom,pitch:view.pitch,bearing:view.bearing,padding:{top:0,bottom:appPad,left:0,right:0}});
+  const placed=!held();if(placed){locateDotOnly();put()}
+  const spot=map.getCenter(),zoom=map.getZoom(),pitch=map.getPitch(),bearing=map.getBearing();
+  // 롤코 · 레트로는 켜지며 지도를 기울이고 돌린다: 그 사이 아무도 지도를 옮기지 않았으면 적어 둔 기울기 · 방향으로 되돌린다
+  void Promise.resolve(appMode(mode)).then(done=>{const now=map.getCenter();
+    if(done&&placed&&!held()&&now.lng===spot.lng&&now.lat===spot.lat&&map.getZoom()===zoom&&map.getPitch()===pitch&&map.getBearing()===bearing)put()});
+}
 function appActions(){return {
+  restoreView,
   setTheme:(choice:string)=>theme.choose(choice),
   setPadding:(bottom:number)=>{appPad=bottom;appSheetLift=bottom;liftAppNotice();if(!rider.ride&&!sheetUI.following&&!sheetUI.followBus&&!sheet.classList.contains('open')&&!rideAlong.repad())map.easeTo({padding:{top:0,bottom,left:0,right:0},duration:300})},   // 따라가는 중이면 다음 프레임이 이 값으로 · 웹 가게 시트가 열려 있으면 값만 적는다(누른 건물을 옮기는 중일 수 있다 — 닫힐 때 이 값으로) · 타고 가기로 내 위치를 따라가면 새 패딩으로 내 위치에 다시 맞춘다(패딩만 옮기면 출발 때의 내 위치 이동이 끊긴다 — ui/ride_along repad)
   setInsets:(insets:SafeInsets)=>{const root=document.documentElement.style;for(const [side,px] of Object.entries(insets))root.setProperty(`--app-inset-${side}`,`${px}px`)},   // 앱이 아는 안전 영역(Android 웹뷰 env() 는 0) — syung.css --safe-* 가 env() 와 큰 쪽을 쓴다

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import vm from 'node:vm';
 import {APP_SERVER_ORIGIN, serverUrl} from '../web/lib/server_url.mts';
-import {createAppBridge, parseAppMessage, appNoticeLift, APP_BRIDGE_VERSION, STATUS_GAP_MS, EVENT_KIND_IDS, SHOP_KIND_IDS, FOCUS_POINT_ZOOM} from '../web/ui/app_bridge.mts';
+import {createAppBridge, parseAppMessage, appNoticeLift, APP_BRIDGE_VERSION, STATUS_GAP_MS, VIEW_GAP_MS, EVENT_KIND_IDS, SHOP_KIND_IDS, FOCUS_POINT_ZOOM} from '../web/ui/app_bridge.mts';
 import * as rideLogModule from '../web/user/dev_ride_log.mts';
 import {EVENT_KINDS} from '../web/map/events.mts';
 import {SHOP_KINDS} from '../web/map/shop_kinds.mts';
@@ -840,4 +840,48 @@ test('다리 가게 종류: setShopKind 값 검사(목록 하나 또는 null) ·
   for (const kind of [...SHOP_KIND_IDS, null]) assert.deepEqual(parseAppMessage({type: 'setShopKind', kind}, facts), {ok: true, command: {type: 'setShopKind', kind}});
   for (const bad of [{}, {kind: 'all'}, {kind: 'other'}, {kind: 'toString'}, {kind: ''}]) assert.equal(parseAppMessage({type: 'setShopKind', ...bad}, facts).code, 'bad_field', JSON.stringify(bad));
   assert.match(runtimeSource, /setShopKind:\(kind\s*\)=>setShopKind\(kind\)/);
+});
+
+// 지도 자리 되살리기(2026-12-17 더하기만 · version 2 그대로): viewChanged · restoreView
+const camera = {lat: 37.56, lng: 126.97, zoom: 16.2, pitch: 50, bearing: -20};
+test('다리 restoreView: 자리 · 모드가 다 맞을 때만 한 번 넘긴다 · 하나라도 틀리면 통째로 무시', () => {
+  const sent = [], done = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.receive({type: 'restoreView', ...camera, mode: 'simcity'});
+  assert.equal(sent.at(-1).code, 'not_ready');
+  bridge.ready({restoreView: (view, mode) => done.push([view, mode])}, info());
+  bridge.receive(JSON.stringify({type: 'restoreView', ...camera, mode: 'simcity'}));
+  assert.deepEqual(done, [[camera, 'simcity']]);
+  const wrong = [{mode: 'nope'}, {mode: undefined}, {mode: 3}, {lat: '37.5'}, {lat: 91}, {lng: null}, {lng: -181}, {zoom: NaN}, {zoom: undefined}, {pitch: '50'}, {bearing: Infinity}];
+  for (const part of wrong) {
+    sent.length = 0;
+    bridge.receive({type: 'restoreView', ...camera, mode: 'simcity', ...part});
+    assert.deepEqual(sent.map(message => [message.type, message.code, message.request]), [['error', 'bad_field', 'restoreView']], JSON.stringify(part));
+  }
+  assert.equal(done.length, 1);
+});
+
+test('다리 viewChanged: ready 뒤에만 · 계속 움직여도 간격에 한 번 · 멈춘 마지막 자리는 꼭 · 값은 보낼 때만 읽는다', t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: 1e6});
+  const sent = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  let zoom = 10, reads = 0;
+  const read = () => { reads++; return {...camera, zoom} };
+  bridge.viewMoved(read);
+  bridge.ready({}, info()); sent.length = 0;
+  t.mock.timers.tick(VIEW_GAP_MS * 2);
+  assert.deepEqual([sent.length, reads], [0, 0]);   // ready 전 움직임은 버린다
+  bridge.viewMoved(read);
+  assert.deepEqual(sent, [{type: 'viewChanged', ...camera, zoom: 10}]);   // 처음은 바로
+  for (let frame = 0; frame < 600; frame++) { zoom += .01; bridge.viewMoved(read); t.mock.timers.tick(16) }   // 9.6초 따라가기
+  const during = sent.length;
+  assert.ok(during >= 4 && during <= 1 + Math.ceil(9600 / VIEW_GAP_MS), `보낸 수 ${during}`);
+  assert.equal(reads, during);
+  t.mock.timers.tick(VIEW_GAP_MS);
+  assert.equal(sent.at(-1).zoom, zoom);   // 멈춘 자리
+  const total = sent.length;
+  t.mock.timers.tick(VIEW_GAP_MS * 5); bridge.viewMoved(read); t.mock.timers.tick(VIEW_GAP_MS);
+  assert.equal(sent.length, total);   // 그대로면 다시 안 보낸다
+  bridge.viewMoved(() => null); t.mock.timers.tick(VIEW_GAP_MS);
+  assert.equal(sent.length, total);   // 1인칭으로 타는 중
 });
