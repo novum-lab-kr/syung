@@ -15,7 +15,7 @@ from server.services.event_translate import EventTranslator, build_terms, names_
 from server.sources import claude_cli
 from server.sources.claude_cli import ClaudeCliError
 from server.store.course_cache import CourseCache
-from server.store.event_texts import LANGS, read_fixes
+from server.store.event_texts import LANGS, read_fixes, read_names
 
 NOW = datetime(2026, 12, 17, 15, 0, tzinfo=KST)
 CITY_HALL = {"id": 1, "name": "시청", "lat": 37.5646, "lng": 126.9763, "lines": ["1호선"]}
@@ -217,6 +217,39 @@ class SourceOrderTest(Case):
         fixes.write_text("{", encoding="utf-8")   # 깨진 파일이면 앞에 읽은 값
         self.assertEqual(service.events_today()["events"][0]["i18n"]["en"]["venue"], "Fixed Hall Two")
 
+    def given_names(self):
+        """번역기에 같이 준 이름 {원문: {이름: {언어: 표기}}}."""
+        given = {}
+
+        def keep(system, text):
+            given.update({item["text"]: item.get("names", {}) for item in json.loads(text)})
+            return translate(system, text)
+        self.answer = keep
+        return given
+
+    def test_our_names_come_before_dictionary(self):
+        self.terms = [{"KOREAN": "서울상상나라", "ENGLISH": "Seoul Chidren''s Museum", "JAPAN": "ソウル想像の国"},
+                      {"KOREAN": "세종대극장", "ENGLISH": "Sejong Grand Theater"}]
+        self.rows = [event_row("[서울상상나라] 그림책", place="서울상상나라"), event_row("[새기관이름] 공연", "2")]
+        (self.tmp / "fixes.json").write_text(json.dumps({"names": {"서울상상나라": {"en": "Seoul Children's Museum"}, "새기관이름": {"en": "New Hall"}}}),
+                                             encoding="utf-8")
+        given = self.given_names()
+        events = {event["name"]: event for event in self.collect(self.service())}
+        self.assertEqual(given["[서울상상나라] 그림책"], {"서울상상나라": {"en": "Seoul Children's Museum", "ja": "ソウル想像の国"}})   # 적은 언어만 덮는다
+        self.assertEqual(given["[새기관이름] 공연"], {"새기관이름": {"en": "New Hall"}})   # 사전에 없는 이름
+        self.assertEqual(events["[서울상상나라] 그림책"]["i18n"]["en"]["venue"], "Seoul Children's Museum")   # 장소 이름 전체가 같을 때
+        self.assertEqual(events["[새기관이름] 공연"]["i18n"]["en"]["venue"], "Sejong Grand Theater")   # 나머지는 사전 그대로
+
+    def test_bad_names_do_not_stop_translation(self):
+        bad = ("{", "[]", "null", '{"names": []}', '{"names": "x"}', '{"names": {"세종대극장": "x"}}', '{"names": {"세종대극장": {"en": 3, "fr": "x", "ja": " "}}}')
+        for index, raw in enumerate(bad):
+            with self.subTest(raw):
+                (self.tmp / "fixes.json").write_text(raw, encoding="utf-8")
+                self.rows = [event_row(f"공연 {index}", place=f"세종대극장 {index}")]
+                (self.tmp / "cache/events.json").unlink(missing_ok=True)
+                event = self.collect(self.service())[0]
+                self.assertEqual((event["i18n"]["en"]["name"], event["i18n"]["en"]["venue"]), (f"en name {index}", f"en venue {index}"))
+
     def ledger(self, **texts):
         """앞 배포가 남긴 장부와 행사 목록(다시 켠 서버)."""
         (self.tmp / "cache").mkdir(exist_ok=True)
@@ -299,6 +332,10 @@ class CheckTest(unittest.TestCase):
             for lang, entry in langs.items():
                 self.assertEqual(usable(source, entry["text"]), entry["text"], (source, lang))
                 self.assertNotIn("''", entry["text"], (source, lang))
+        names = read_names(body)
+        self.assertEqual(names, body["names"])
+        for korean, langs in names.items():
+            self.assertEqual(names_in(f"[{korean}] 12월 전시", names), {korean: langs})   # 너무 짧거나 길어 못 찾는 이름이 없다
 
 
 class CliTest(unittest.TestCase):

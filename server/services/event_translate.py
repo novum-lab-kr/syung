@@ -1,6 +1,6 @@
 """행사 글(제목 · 장소 · 요금)의 외국어 채우기 — 행사를 받을 때마다 배경에서 빈 글만(2026-12-17 사용자 결정).
 
-차례: 사람이 고친 값(store/event_texts.py) → 서울시 외국어 표기 사전(OA-2475 — 장소 이름 전체가 같고 사전 안 표기가 하나뿐일 때) → 번역(Claude CLI).
+차례: 사람이 고친 값(store/event_texts.py) → 사람이 정한 기관 이름(같은 파일 names — 언어마다 사전을 덮는다) · 서울시 외국어 표기 사전(OA-2475 — 장소 이름 전체가 같고 사전 안 표기가 하나뿐일 때) → 번역(Claude CLI).
 서울시 영문 도시데이터(OA-22714)는 쓰지 않는다(2026-12-17) — 오역 · 깨진 글이 많다(윤슬 → "Yoon Seul: Sleep of Time" · 팔거리 → "Things to Do").
 행사 글은 바깥 입력이라 답의 모양 · 길이 · 숫자를 본 뒤에만 저장하고, 못 쓰는 답은 버린다 — 그 글은 한국어로 나가고 다음 받기 때 다시 한다."""
 from __future__ import annotations
@@ -208,6 +208,7 @@ class EventTranslator:
                     if HANGUL.search(source) and len(source) <= MAX_SOURCE:
                         kinds.setdefault(source, field)
             terms = self._terms()
+            terms = {**terms, **{korean: {**terms.get(korean, {}), **langs} for korean, langs in self.texts.names().items()}}
             self._fill_terms(kinds, terms)
             return self._fill_translated(kinds, terms)
         finally:
