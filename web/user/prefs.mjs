@@ -5,7 +5,6 @@ var PREF_KEYS = Object.freeze({
 	mapColor: "subway-map-color",
 	prebuild: "subway-prebuild",
 	saver: "subway-saver",
-	events: "subway-events",
 	crowd: "subway-crowd",
 	shadows: "subway-shadows",
 	lang: "subway-lang"
@@ -13,7 +12,6 @@ var PREF_KEYS = Object.freeze({
 var DEVICE_PREFERENCES = Object.freeze({
 	prebuild: Object.freeze(["on", "off"]),
 	saver: Object.freeze(["on", "off"]),
-	events: Object.freeze(["on", "off"]),
 	crowd: Object.freeze(["on", "off"]),
 	shadows: Object.freeze(["on", "off"]),
 	lang: Object.freeze([
@@ -25,7 +23,6 @@ var DEVICE_PREFERENCES = Object.freeze({
 		"zh-Hant"
 	])
 });
-var EVENT_PLACE_KEY = "subway-event-sheet";
 function createUserPrefs(opts = {}) {
 	const allowed = opts.allowed || {
 		...USER_PREFERENCES,
@@ -56,19 +53,7 @@ function createUserPrefs(opts = {}) {
 			} catch {}
 			return v;
 		},
-		eventPlace() {
-			try {
-				return storage?.getItem("subway-event-sheet") ?? null;
-			} catch {
-				return null;
-			}
-		},
-		setEventPlace(place) {
-			try {
-				storage?.setItem(EVENT_PLACE_KEY, place);
-			} catch {}
-		},
 		all: () => Object.fromEntries(Object.entries(values).filter(([, v]) => v != null))
 	};
 }
-export { DEVICE_PREFERENCES, EVENT_PLACE_KEY, PREF_KEYS, createUserPrefs };
+export { DEVICE_PREFERENCES, PREF_KEYS, createUserPrefs };

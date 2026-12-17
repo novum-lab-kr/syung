@@ -114,7 +114,7 @@ import { createTrainPlanner } from "./trains/plan.mjs";
 import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
 import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
 import { drawEventList } from "./components/event_list.mjs";
-import { createEventSheet, storedPlace } from "./ui/event_sheet.mjs";
+import { createEventSheet } from "./ui/event_sheet.mjs";
 import "./components/shop_glyph.mjs";
 import { KindBar } from "./components/kind_bar.mjs";
 import { createBuildingShops } from "./ui/building_shops.mjs";
@@ -3549,12 +3549,11 @@ function setSaver(on) {
 	trainFrameSoon(0);
 	appBridge?.prefsChanged(prefsState());
 }
-var eventsOn = prefs.get("events") === "on";
+var eventsOn = false;
 var crowdOn = prefs.get("crowd") !== "off";
 function setEvents(on) {
 	eventsOn = on;
 	eventsFailed = false;
-	prefs.set("events", on ? "on" : "off");
 	settingsMenu.press("toggleEvents", on);
 	if (on) pickShopKind(null);
 	else eventLayer?.setKind("all");
@@ -3646,11 +3645,7 @@ function drawEvents() {
 	});
 }
 drawEvents();
-eventSheet = appMapMode() ? null : createEventSheet({
-	panel: eventPanel,
-	place: storedPlace(prefs.eventPlace()),
-	save: (place) => prefs.setEventPlace(String(place))
-});
+eventSheet = appMapMode() ? null : createEventSheet(eventPanel);
 function setEventKind(kind) {
 	eventLayer?.setKind(kind);
 	eventsFailed = false;

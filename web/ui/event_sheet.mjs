@@ -1,17 +1,12 @@
 import { EVENT_LOW, SHEET_HIGH, foldRest, foldTap } from "./sheet_grab.mjs";
 // web/ui/event_sheet.mts
-function storedPlace(text) {
-	if (text === null || text.trim() === "") return "head";
-	const part = Number(text);
-	return Number.isFinite(part) && part >= 0 && part <= 1 ? part : "head";
-}
 var heightOf = (place, { head, low, high }) => place === "head" ? head : low + place * (high - low);
 function placeOf(height, { head, low, high }) {
 	if (height < low - 1) return height <= (head + low) / 2 ? "head" : 0;
 	return high > low ? Math.min(1, Math.max(0, (height - low) / (high - low))) : 0;
 }
-function createEventSheet({ panel, place: first, save }) {
-	let place = first, open = false;
+function createEventSheet(panel) {
+	let place = 0, open = false;
 	const part = (name) => panel.querySelector(name);
 	function steps() {
 		const area = panel.parentElement?.clientHeight ?? 0, rows = part(".event-rows"), list = part(".event-rows-in");
@@ -33,7 +28,6 @@ function createEventSheet({ panel, place: first, save }) {
 	}
 	function rest(next) {
 		place = next;
-		save(place);
 		fit(true);
 	}
 	const grab = part(".sheet-grab");
@@ -102,10 +96,7 @@ function createEventSheet({ panel, place: first, save }) {
 			return place;
 		},
 		show(at) {
-			if (at !== void 0) {
-				place = at;
-				save(place);
-			}
+			if (at !== void 0) place = at;
 			if (!open) {
 				open = true;
 				panel.hidden = false;
@@ -130,4 +121,4 @@ function createEventSheet({ panel, place: first, save }) {
 		}
 	};
 }
-export { createEventSheet, heightOf, placeOf, storedPlace };
+export { createEventSheet, heightOf, placeOf };
