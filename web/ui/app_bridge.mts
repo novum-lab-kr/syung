@@ -61,7 +61,7 @@ export interface TrainInfo {
 // v2 상태 칸(값은 본체가 만든다 — 문장은 웹과 같은 글자)
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 export interface ThemeState { choice:string; theme:'light' | 'dark'; note:string }
-// events: 문화행사 층 켬(2026-11-29 더하기만 — 웹 메뉴 「문화행사」와 같은 값 · 기기 저장 subway-events · 없으면 꺼짐)
+// events: 문화행사 층 켬(2026-11-29 더하기만 — 웹 메뉴 「문화행사」와 같은 값 · 기기에 저장하지 않는다 — 지도를 새로 열면 늘 꺼짐 2026-12-17)
 // crowd: 혼잡도 층 켬(2026-12-01 더하기만 — 웹 메뉴 「혼잡도」와 같은 값 · 기기 저장 subway-crowd · 없으면 켜짐)
 // shadows: 해 그림자 켬(2026-12-13 더하기만 — 웹 메뉴 「그림자」와 같은 값 · 기기 저장 subway-shadows · 없으면 꺼짐 — 2026-12-13 기본 꺼짐으로)
 export interface PrefsState { prebuild:boolean; saver:boolean; speed:number; speedNote:string; events:boolean; crowd:boolean; shadows:boolean }
