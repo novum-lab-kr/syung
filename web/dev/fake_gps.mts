@@ -183,8 +183,8 @@ html[data-theme=dark] .dev-fake-gps input[type=checkbox]:not(:checked){backgroun
       if (!on) { setOn(true); if (!spot) { const center = deps.map.getCenter(); spot = [center.lng, center.lat]; } }
       deps.locate();
     };
-    // 웹 지도의 행사 칩 줄(.event-kind-float — 지도 안 top 14 · 머리줄 높이에 따라 화면 66~116)이 떠 있으면 그 아래 8px 로 내린다(겹쳐 보였다 · 2026-12-02 사용자)
-    //  칩 줄이 없거나 숨었으면(행사 끔 · 앱 지도 — 칩 줄은 앱 네이티브) 위 CSS 자리 그대로
+    // 웹 지도의 상단 줄(행사 · 가게 종류 .event-kind-float — 지도 안 top 14 · 머리줄 높이에 따라 화면 66~116)이 떠 있으면 그 아래 8px 로 내린다(겹쳐 보였다 · 2026-12-02 사용자)
+    //  상단 줄이 없으면(앱 지도 — 앱 네이티브) 위 CSS 자리 그대로
     const CHIP_GAP = 8;
     const place = () => {
       const chips = document.querySelector('.event-kind-float'), rect = chips && !(chips as HTMLElement).hidden ? chips.getBoundingClientRect() : null;

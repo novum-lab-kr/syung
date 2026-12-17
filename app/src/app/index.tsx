@@ -1,19 +1,19 @@
-// 지도 화면: 머리줄 + 지도(웹뷰) 위 분류 칩 · 행사 · 길찾기 단추 · 시트 + 메뉴 서랍을 붙인다. 각 조각의 모양은 그 파일에, 여기는 상태와 다리만.
+// 지도 화면: 머리줄 + 지도(웹뷰) 위 상단 줄(행사 · 가게 종류) · 길찾기 단추 · 시트 + 메뉴 서랍을 붙인다. 각 조각의 모양은 그 파일에, 여기는 상태와 다리만.
 import { router, useFocusEffect } from 'expo-router';
 import { linkMenu, linkRouteMap } from '../account/menuLink';
 import { Toast } from '../account/toast';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as SecureStore from 'expo-secure-store';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Appearance, BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EventButton } from '../components/EventButton';
-import { EventKinds } from '../components/EventKinds';
 import { Header } from '../components/Header';
 import { Intro } from '../components/Intro';
 import { Menu } from '../components/menu/Menu';
 import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
+import { TopBar } from '../components/TopBar';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { followAndroidRide } from '../map/androidRide';
 import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
@@ -36,8 +36,10 @@ import { TrainSheet } from '../sheets/TrainSheet';
 import type { LineColors, SendCommand, TrainUpdate } from '../sheets/types';
 import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
-import { eventKindCounts, eventModalView, eventRows, fetchEvents, type DayEvent } from '../data/events';
+import { eventModalView, eventRows, fetchEvents, type DayEvent } from '../data/events';
 import type { EventKind } from '../sheets/eventKinds';
+import { EVENT_PLACE_KEY, storedPlace, type EventPlace as EventSheetPlace } from '../sheets/eventSheetPlace';
+import { nextShopKind, type ShopKind } from '../sheets/shopKinds';
 import { setLineColors } from '../account/journey';
 import { setTicketDraft, type TicketDraft } from '../account/tickets';
 import { bootSession, useSession, whenSignedOut } from '../account/session';
@@ -56,9 +58,13 @@ const FOCUS_WAIT_MS = 1500;   // 장소를 고른 뒤 이 안에 시트 높이�
 const CENTER_WAIT_MS = 2000;   // 「지도에서 고르기」 확인 때 지도 가운데(view) 답을 이만큼 기다린다 — 넘으면 다시 누르라고 한다
 const SEARCH_CENTER = { lat: 37.5645695, lng: 126.976262 };
 
-// 행사 단추 · 분류 칩 줄 자리: 웹 앱 모드와 같은 값 — 내 위치 단추(top 14) 바로 아래 58 · 칩 줄 top 14(웹 .event-kind-float) · 안내 줄은 칩 줄 아래 66
-const EVENT_BUTTON_TOP = 58;   // 내 위치 카드(top 14 · 44) 밑변에 붙임 — 웹 한 카드
-const EVENT_KINDS_TOP = 14;   // 웹 .event-kind-float top 14
+// 상단 줄(행사 + 가게 종류) 자리: 내 위치 단추(top 14 · right 10 · 44) 왼쪽 같은 높이 · 안내 줄은 그 아래 66
+const TOP_BAR_TOP = 14;
+const TOP_BAR_RIGHT = 10 + 44 + 8;
+const ROUTE_GAP = 14;   // 행사 시트가 머리만 남았을 때 「어디로 갈까요?」와 시트 윗변 사이
+// 행사 시트 높이: 다른 시트를 닫은 뒤 · 앱을 다시 켰을 때 그 높이로(저장이 막혀도 이번 실행 동안은 상태에 있다)
+function readEventPlace(): EventSheetPlace { try { return storedPlace(SecureStore.getItem(EVENT_PLACE_KEY)); } catch { return 'head'; } }
+function writeEventPlace(place: EventSheetPlace): void { try { SecureStore.setItem(EVENT_PLACE_KEY, String(place)); } catch { /* 못 적으면 다음 실행은 머리 높이 */ } }
 // 행사 창에 넘기는 행사 한 건: 지도 핀(eventTap)이든 목록 줄이든 같은 모양
 type EventPlace = ReturnType<typeof eventModalView> & { lat: number; lng: number };
 const placeOfEvent = (event: DayEvent): EventPlace => ({ ...eventModalView(event), lat: event.lat, lng: event.lng });
@@ -88,12 +94,18 @@ export default function MapScreen() {
   const journeyPress = useRef<((at: MapPoint) => boolean) | null>(null);   // 길찾기 시트가 지도 길게 누름을 먼저 받기(한쪽이 정해진 검색 — sheets/journeyPress) — 시트가 걸어 둔다
   const journeyHalf = useRef<JourneyStart | null>(null);   // 길찾기 시트의 한쪽만 정한 검색 — 시트가 걸어 둔다
   const [sheetHeight, setSheetHeight] = useState(0);
-  // 오늘 문화행사: 지도 핀은 웹 지도가 그리고, 단추 · 분류 칩 · 목록 · 행사 창은 앱이 그린다(자료는 서버에서 따로 받는다)
+  // 오늘 문화행사: 지도 핀은 웹 지도가 그리고, 상단 줄 · 목록 시트 · 행사 창은 앱이 그린다(자료는 서버에서 따로 받는다)
   const [eventsLoad, setEventsLoad] = useState<EventsLoad>({ kind: 'idle' });
   const [eventKind, setEventKind] = useState<EventKind>('all');
   const [eventModal, setEventModal] = useState<EventPlace | null>(null);
   const [mapView, setMapView] = useState<{ lat: number; lng: number } | null>(null);
   const eventsOn = prefs?.events === true;
+  const [eventPlace, setEventPlace] = useState<EventSheetPlace>(readEventPlace);
+  const placeEvents = useCallback((place: EventSheetPlace) => { setEventPlace(place); writeEventPlace(place); }, []);
+  // 지도에 보일 가게 종류(null = 전체) — 지도는 기억하지 않아 ready 때 다시 알려 준다
+  const [shopKind, setShopKindState] = useState<ShopKind | null>(null);
+  const shopKindNow = useRef<ShopKind | null>(null);
+  const keepShopKind = useCallback((kind: ShopKind | null) => { shopKindNow.current = kind; setShopKindState(kind); }, []);
   // 지금 따라가는 것 · 방금 놓은 것(끌어서 풀렸을 때만 '다시 따라가기' 단추를 보인다 — 시작하는 동안 깜빡이지 않게)
   const [follow, setFollow] = useState<{ id: string | null; letGo: string | null }>({ id: null, letGo: null });
   // 롤코 탑승 중: 지도 글자와, 내릴 때 다시 열 열차
@@ -105,6 +117,7 @@ export default function MapScreen() {
   // 타고 가기를 끝낼지 묻는 중(오른쪽 위 「안내 종료」 단추 · 안드로이드 뒤로가기) — 카드가 사라지면 함께 푼다
   const [rideEnding, setRideEnding] = useState(false);
   const selectedNow = useRef<Selected>(null);
+  const eventSheetNow = useRef(false);
   const mapClosedBus = useRef(false);
   const mapClosedShops = useRef(false);
   const journeyOn = useRef(false);   // 길찾기 중(지난 검색이 있다) — 다리 메시지를 받을 때 본다
@@ -151,17 +164,18 @@ export default function MapScreen() {
     setEventsLoad({ kind: 'loading' });
     fetchEvents().then((list) => setEventsLoad({ kind: 'ready', events: list }), () => setEventsLoad({ kind: 'failed' }));
   }, []);
-  // 행사 층이 켜졌다 꺼졌다 하는 순간(prefs.events 가 바뀔 때): 켜지면 자료를 받고, 꺼지면 목록 · 창을 닫고 분류를 전체로 되돌린다
+  // 행사 층이 켜졌다 꺼졌다 하는 순간(prefs.events 가 바뀔 때): 켜지면 자료를 받고(가게 종류는 지도가 풀었다), 꺼지면 창을 닫고 분류를 전체로 되돌린다.
+  // 사용자가 켠 것이면 시트를 낮은 높이로 올린다 — 지도가 뜰 때 이미 켜져 있던 것(opened)이면 적어 둔 높이 그대로
   const eventsWasOn = useRef(false);
-  const followEvents = useCallback((next: PrefsState | null) => {
+  const followEvents = useCallback((next: PrefsState | null, opened = false) => {
     const on = next?.events === true;
     if (on === eventsWasOn.current) return;
     eventsWasOn.current = on;
-    if (on) { loadEvents(); return; }
+    if (on) { keepShopKind(null); if (!opened) placeEvents(0); loadEvents(); return; }
     setEventKind('all');
     setEventModal(null);
-    setSelected((current) => (current?.kind === 'eventList' ? null : current));
-  }, [loadEvents]);
+  }, [keepShopKind, loadEvents, placeEvents]);
+  const eventsNow = useRef<readonly DayEvent[]>([]);   // 핀을 눌렀을 때 번역된 글을 찾을 목록
 
   const onMessage = useCallback((message: MapMessage) => {
     switch (message.type) {
@@ -170,7 +184,8 @@ export default function MapScreen() {
         setReady(true); setColors(message.colors); setLineColors(message.colors); setMode(message.mode); setWantedMode(message.mode); noteMapMode(message.mode); setLoadError(null);
         if (message.theme) { setThemeState(message.theme); setMapTheme(message.theme.theme); }
         if (message.prefs) setPrefs(message.prefs);
-        followEvents(message.prefs);
+        followEvents(message.prefs, true);
+        if (shopKindNow.current) map.current?.send({ type: 'setShopKind', kind: shopKindNow.current });
         // 웹이 타고 가기를 이어 가면 경로는 웹이 이미 그렸다 — showRoute · clearRoute(타고 가기를 끈다) · rideBegin(처음 단계부터 다시)을 보내지 않고
         // 그 경로를 그린 경로로 삼는다. 카드는 뒤이어 rideCard 로 온다
         // 잠금 화면을 서버가 이미 도착으로 끝냈으면 rideArrived 로 알린다(onServerArrival)
@@ -191,9 +206,13 @@ export default function MapScreen() {
       case 'trainUpdate': setTrainUpdate(message.update); break;
       // 지도에서 사라진 열차: 그 열차 시트만 닫는다(그 사이 다른 시트를 열었으면 둔다)
       case 'trainGone': setSelected((current) => (current?.kind === 'train' && current.train.id === message.id ? null : current)); break;
+      // 지도 빈 곳을 누름: 행사 시트가 떠 있을 때만 머리 높이로 내린다(다른 시트는 그대로)
+      case 'mapTap': if (eventSheetNow.current) placeEvents('head'); break;
       case 'busTap': setSelected({ kind: 'bus', view: message.view, selection: message.selection }); break;
       case 'eventTap': {
         const { event } = message;
+        const known = eventsNow.current.find((item) => item.lat === event.lat && item.lng === event.lng && item.original.name === event.name.trim());
+        if (known) { setEventModal(placeOfEvent(known)); break; }
         setEventModal({ ...eventModalView({ ...event, free: event.free === true, fee: event.fee ?? '', link: event.link ?? '', image: event.image ?? '' }), lat: event.lat, lng: event.lng });
         break;
       }
@@ -270,12 +289,13 @@ export default function MapScreen() {
       case 'error':
         console.warn('지도 다리 오류', message.code, message.request ?? '', message.message);
         if (message.request === 'setMode') setWantedMode((current) => (current === mode ? current : mode));
+        if (message.request === 'setShopKind') keepShopKind(null);   // 이 칸을 모르는 옛 지도 — 골랐다고 보이지 않게
         if (message.request === 'rideArrived') serverArrivalRefused(message.code);   // 옛 지도면 웹이 스스로 도착할 때까지 평소대로
         if (message.request === 'rideBegin') setNotice(t('ride.beginFailed'));
         if (message.request === 'showRoute') { shownPlan.current = null; previewed.current = null; }
         break;
     }
-  }, [followEvents, mode, routeBottom]);
+  }, [followEvents, keepShopKind, mode, placeEvents, routeBottom]);
 
   // 지도가 처음부터 다시 뜬다 — ready 전에는 명령을 보내지 않는다(그린 경로는 ready 때 다시 그린다)
   // 개발자 모드(개발자 회원 + 켬)면 지도를 가짜 GPS 주소로 연다 — 바꾸면 지도가 다시 뜬다
@@ -463,7 +483,7 @@ export default function MapScreen() {
   const needEvents = useCallback(() => { if (eventsLoad.kind === 'idle' || eventsLoad.kind === 'failed') loadEvents(); }, [eventsLoad.kind, loadEvents]);
   useEffect(() => { if (ready && eventsOn) send({ type: 'setEventKind', kind: eventKind }); }, [ready, eventsOn, eventKind, send]);
   const events = eventsLoad.kind === 'ready' ? eventsLoad.events : null;
-  const eventCounts = useMemo(() => eventKindCounts(events ?? []), [events]);
+  useEffect(() => { eventsNow.current = events ?? []; }, [events]);
   // 목록 기준점: 내 위치 → 지도 가운데(askView) → 검색 기준
   const listFrom = myLocation ? { lat: myLocation[1], lng: myLocation[0] } : (mapView ?? SEARCH_CENTER);
   const eventList: EventListState = eventsLoad.kind === 'ready'
@@ -473,8 +493,23 @@ export default function MapScreen() {
     setEventKind(kind);
     if (!myLocation) send({ type: 'askView' });
     if (eventsLoad.kind === 'failed') loadEvents();
-    setSelected({ kind: 'eventList' });
   };
+  // 상단 「행사」 칸: 켜면 열려 있던 시트를 치우고 행사 시트를 보인다(길찾기 중이면 그 시트를 둔다 — 정한 길을 잃지 않게)
+  const toggleEvents = () => {
+    if (!eventsOn) {
+      if (journey === null) setSelected(null);
+      if (!myLocation) send({ type: 'askView' });
+    }
+    send({ type: 'setPref', key: 'events', value: !eventsOn });
+  };
+  const pickShopKind = (pressed: ShopKind) => {
+    const kind = nextShopKind(shopKind, pressed);
+    keepShopKind(kind);
+    send({ type: 'setShopKind', kind });
+  };
+  // 행사 시트는 고른 것이 아니라 바탕이다: 행사가 켜져 있고 다른 시트 · 탑승 · 길찾기가 없으면 늘 보인다(다른 시트를 닫으면 저절로 돌아온다)
+  const eventSheetShown = ready && eventsOn && !selected && !ride && !riding && journey === null;
+  useEffect(() => { eventSheetNow.current = eventSheetShown; }, [eventSheetShown]);
   const mapPointPick = (end: EndKind, place: JourneyEnd & { name: string }) => {
     searchCenter.current = { lat: place.lat, lng: place.lng };
     setSelected({ kind: 'journey', initial: { end, place } });
@@ -486,7 +521,6 @@ export default function MapScreen() {
   };
   // 타고 가기: 카드의 「다른 길 찾기」는 웹 시트가 앱 모드에서 숨어 있어 카드를 닫고 앱 길찾기를 연다
   const rideDetour = useCallback(() => { send({ type: 'rideAct', act: 'close' }); setSelected({ kind: 'journey' }); }, [send]);
-  const chipsShown = ready && !ride && !riding && eventsOn;   // 행사 분류 칩 줄이 보이면 안내 줄은 그 아래로
   const body = { color: theme.color.secondary, fontFamily: theme.font.body };
 
   return (
@@ -514,17 +548,15 @@ export default function MapScreen() {
           </View>
         ) : null}
 
-        {chipsShown ? <EventKinds kind={eventKind} counts={eventCounts} top={EVENT_KINDS_TOP} right={10 + 44 + 8} onKind={pickKind} /> : null}
-        {/* 웹 지도의 내 위치 카드는 앱에서 윗칸 모양(아래 모서리 0 — web/syung.css data-app=map)이라 이 단추가 아랫칸으로 늘 붙어 있어야 한 카드다.
-            열차 타기 동안에는 둔다(숨기면 내 위치 단추가 아래가 잘린 모양으로 남는다 — 2026-11-30 사용자 캡처). 타고 가기(riding) 동안은 웹이 내 위치 단추를 숨기고
-            그 자리에 끝내기 단추가 서서 같이 숨긴다(2026-12-03 사용자 「지도에서는 위치켜지랑 행사정보 버튼 노출할필요읍짜네」) */}
-        {ready && prefs?.events !== undefined && !riding ? (
-          <EventButton on={eventsOn} top={EVENT_BUTTON_TOP} onPress={() => send({ type: 'setPref', key: 'events', value: !eventsOn })} />
+        {/* 행사를 꺼도 칸은 안 고른 모양으로 남는다. 열차 타기 · 타고 가기 동안은 줄째 숨긴다 */}
+        {ready && !ride && !riding ? (
+          <TopBar top={TOP_BAR_TOP} right={TOP_BAR_RIGHT} events={prefs?.events === undefined ? null : eventsOn} shopKind={shopKind} onEvents={toggleEvents} onShopKind={pickShopKind} />
         ) : null}
-        {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: EVENT_KINDS_TOP + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
+        {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: TOP_BAR_TOP + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
 
         {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} /> : null}
-        {ready && !selected && !ride && !riding ? <RouteButton onPress={() => setSelected({ kind: 'journey' })} /> : null}
+        {ready && !selected && !ride && !riding && (!eventSheetShown || (eventPlace === 'head' && sheetHeight > 0))
+          ? <RouteButton {...(eventSheetShown ? { above: sheetHeight + ROUTE_GAP } : {})} onPress={() => setSelected({ kind: 'journey' })} /> : null}
 
         {/* 도착(view.arrival)은 웹이 지도 속 도착 연기(MapArrival)를 그린다 — 앱 말풍선은 숨긴다(2026-12-01 사용자 ㉯ · 끝은 그대로 rideCard null) */}
         {rideCard && !rideCard.arrival ? <RideCard view={rideCard} sky={rideSky} onAct={(act) => send({ type: 'rideAct', ...act })} onDetour={rideDetour} onHeight={setRideHeight} ending={rideEnding} onEnding={setRideEnding} /> : null}
@@ -537,8 +569,8 @@ export default function MapScreen() {
           <TrainSheet key={selected.train.id} train={selected.train} update={trainUpdate?.id === selected.train.id ? trainUpdate : null} colors={colors} letGo={follow.letGo === selected.train.id} send={sendSheet} onClose={closeSheet} />
         ) : null}
         {selected?.kind === 'bus' ? <BusSheet key={selected.selection.id} view={selected.view} followAgainId={selected.selection.kind === 'bus' && follow.letGo === selected.selection.id ? selected.selection.id : null} send={sendSheet} onClose={closeSheet} /> : null}
-        {selected?.kind === 'eventList' ? (
-          <EventListSheet state={eventList} onClose={closeSheet} onPick={(index) => {
+        {eventSheetShown ? (
+          <EventListSheet state={eventList} kind={eventKind} onKind={pickKind} place={eventPlace} onPlace={placeEvents} onPick={(index) => {
             const row = eventsLoad.kind === 'ready' ? eventRows(eventsLoad.events, listFrom, eventKind)[index] : undefined;
             if (!row) return;
             send({ type: 'focusPoint', lat: row.event.lat, lng: row.event.lng });

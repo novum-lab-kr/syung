@@ -6,7 +6,7 @@ import { useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CloseIcon, ExternalIcon, RouteIcon, ZoomIcon } from '../components/Icons';
-import { EventKindMark } from '../components/EventKinds';
+import { EventKindMark } from '../components/EventKindMark';
 import { eventKind, eventKindColor } from './eventKinds';
 import type { EventModalView } from '../data/events';
 import { tokens } from '../theme/tokens';
@@ -106,8 +106,8 @@ const styles = StyleSheet.create({
   factLabel: { width: 36, fontSize: tokens.text[13], lineHeight: 19 },
   factValue: { flex: 1, fontSize: tokens.text[14], lineHeight: 19 },
   buttons: { flexDirection: 'row', gap: tokens.space[2], marginTop: tokens.space[3] },
-  button: { flex: 1, minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
-  buttonText: { fontSize: tokens.text[15], fontWeight: tokens.weight.bold },
+  button: { flex: 1, minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: tokens.radius.pill },
+  buttonText: { flexShrink: 1, fontSize: tokens.text[15], fontWeight: tokens.weight.bold },
   x: { position: 'absolute', top: 6, right: 6, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   xShadow: { position: 'absolute', top: 7, left: 6, opacity: 0.35 },   // 웹 drop-shadow(0 1px 2px) 대신 — RN 은 아이콘 그림자가 없어 까만 사본을 1px 아래에
   zoomButton: { position: 'absolute', right: 8, bottom: 8, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', opacity: 0.92 },

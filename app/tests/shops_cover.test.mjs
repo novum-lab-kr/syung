@@ -38,5 +38,5 @@ test('역 시트 · 고른 곳에서 처음 열 때는 예전처럼: 도착이�
 test('정한 끝이 없거나 경로를 이미 찾았으면 되돌릴 검색이 없다 · 다른 시트를 가렸으면 길찾기를 열지 않는다', () => {
   assert.equal(heldSearch({ which: 'to', query: '강남', fixed: null }, null, false, null), null);
   assert.equal(heldSearch(typing('from', '강남'), PLACE, true, null), null);
-  assert.equal(afterClose(coverByShops({ kind: 'eventList' }, null), false), null);
+  assert.equal(afterClose(coverByShops({ kind: 'mapPoint', at: { lat: 37.5, lng: 127 } }, null), false), null);
 });

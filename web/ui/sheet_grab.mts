@@ -101,3 +101,25 @@ export function bindSheetGrab({grab, panel, steps, sizeTo, drop, changed}:SheetG
     reset() { clearTimeout(settleTimer); panel.classList.remove('resizing'); held = null; if (isTall()) mark(false, false); sizeTo(null); },
   };
 }
+
+// ---- 행사 시트(웹 ui/event_sheet · 앱 eventList): 머리(손잡이 + 제목 + 종류 줄)만 남는 높이까지 내려간다 — 다른 시트는 위 규칙 그대로(2026-12-17 사용자 「ㅇㅇ」).
+// 닫기는 없다(끄기는 「행사」 칸). head: 머리만 남는 높이 · low: 화면의 44% · high: 내용이 다 보이는 높이(최대 SHEET_HIGH)
+export const EVENT_LOW = .44;
+export interface FoldSteps { head:number; low:number; high:number }
+// 놓았을 때 머물 높이. from: 끌기 시작한 높이 · at: 놓은 높이 · dy: 끈 거리(+ 아래) · speed: px/ms
+export function foldRest(from:number, at:number, steps:FoldSteps, dy:number, speed:number):number {
+  const stops = [steps.head, steps.low, steps.high];
+  if (speed > QUICK_SPEED && Math.abs(dy) > QUICK_PX) {
+    if (dy < 0) return stops.find(stop => stop > from + SNAP_PX) ?? steps.high;
+    return stops.reverse().find(stop => stop < from - SNAP_PX) ?? steps.head;
+  }
+  if (at < steps.low) return at - steps.head < steps.low - at ? steps.head : steps.low;
+  if (steps.high - at <= SNAP_PX) return steps.high;
+  return at - steps.low <= SNAP_PX ? steps.low : at;
+}
+// 손잡이를 눌렀을 때: 머리 → 낮음 → 높음 → 낮음. 늘릴 것이 없으면(목록이 짧으면) 낮음 → 머리
+export function foldTap(at:number, steps:FoldSteps):number {
+  if (at < steps.low - SNAP_PX) return steps.low;
+  if (at > steps.low + SNAP_PX) return steps.low;
+  return steps.high > steps.low + SNAP_PX ? steps.high : steps.head;
+}

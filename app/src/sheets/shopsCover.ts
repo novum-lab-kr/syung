@@ -8,7 +8,6 @@ export type Selected =
   | { kind: 'station'; station: StationInfo }
   | { kind: 'train'; train: TrainInfo }
   | { kind: 'bus'; view: BusSheetView; selection: BusSelection }
-  | { kind: 'eventList' }
   | { kind: 'journey'; initial?: JourneyStart }
   // 지도 빈 자리 길게 누름(다리 mapLongPress) — 출발 · 도착을 묻는 작은 시트
   | { kind: 'mapPoint'; at: MapPoint }

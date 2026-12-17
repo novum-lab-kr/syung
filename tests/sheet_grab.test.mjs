@@ -1,7 +1,7 @@
 // 아래 시트 손잡이 공용 규칙(web/ui/sheet_grab.mts — 웹 · 앱 같은 값): 늘릴 수 있나 · 놓을 때 머물 높이 · 닫나
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {growSteps, restHeight, shouldClose, SHEET_HIGH} from '../web/ui/sheet_grab.mts';
+import {growSteps, restHeight, shouldClose, foldRest, foldTap, SHEET_HIGH} from '../web/ui/sheet_grab.mts';
 
 test('높은 높이 한도는 화면의 80%', () => assert.equal(SHEET_HIGH, .8));
 
@@ -47,4 +47,24 @@ test('낮은 높이에서 내려 끌면 min(120px, 시트 높이 30%) 넘게 · 
   assert.equal(shouldClose(61, 200, 0), true);   // 작은 시트: 30% = 60
   assert.equal(shouldClose(30, 600, .7), true);
   assert.equal(shouldClose(20, 600, .7), false);
+});
+
+// 행사 시트(머리만 · 낮음 · 높음 — 닫기 없음): 웹 ui/event_sheet.mts · 앱 sheets/eventSheetPlace.ts 같은 셈
+const FOLD = {head: 130, low: 330, high: 600};
+test('행사 시트 놓기: 낮은 높이 아래면 가까운 쪽(머리 · 낮음) · 위면 놓은 높이', () => {
+  assert.equal(foldRest(330, 200, FOLD, 130, .1), 130);
+  assert.equal(foldRest(330, 260, FOLD, 70, .1), 330);
+  assert.equal(foldRest(330, 480, FOLD, -150, .1), 480);
+});
+test('행사 시트 튕기기: 한 칸씩', () => {
+  assert.equal(foldRest(330, 290, FOLD, 40, .9), 130);
+  assert.equal(foldRest(600, 560, FOLD, 40, .9), 330);
+  assert.equal(foldRest(130, 170, FOLD, -40, .9), 330);
+  assert.equal(foldRest(330, 370, FOLD, -40, .9), 600);
+});
+test('행사 시트 손잡이 누르기: 머리 → 낮음 → 높음 → 낮음 · 늘릴 것이 없으면 머리', () => {
+  assert.equal(foldTap(130, FOLD), 330);
+  assert.equal(foldTap(330, FOLD), 600);
+  assert.equal(foldTap(600, FOLD), 330);
+  assert.equal(foldTap(330, {...FOLD, high: 330}), 130);
 });

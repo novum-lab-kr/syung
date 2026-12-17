@@ -11,6 +11,7 @@ import { serverUrl } from '../lib/server_url.mts';
 import { romanizeKorean } from '../lib/romanize.mts';
 import { readTileJson, tileUrl, type TileJson } from './tilejson.mts';
 import { GROUND_FLOORS, OSM_REDUCED_CLASSES } from './shop_floors.mts';
+import { OSM_ICON_EXPR, SHOP_ICON_EXPR, type ShopKind } from './shop_kinds.mts';
 
 type Expr = ExpressionSpecification;
 export const SHOP_SOURCE = 'shops';
@@ -26,19 +27,8 @@ export function readShopTiles(json:unknown):ShopTiles | null {
   return tiles && tiles.maxzoom >= MINZOOM ? tiles : null;
 }
 
-// 종류 아이콘(map/layers.mts poi-<종류>): 카페(카페 · 빵 · 아이스크림 — OSM cafe 와 같은 묶음) · 병의원(소분류 Q101 병원 · Q102 의원 — Q104 심리상담 · 안마는 그 밖) · 약국(G21501 — 대분류는 소매라 먼저 본다) · 숙박(I1) · 음식(대분류 I2) · 가게(G2) · 그 밖
-const CAFE_KINDS = ['I21201', 'I21001', 'I21008'], PHARMACY_KIND = 'G21501', HOSPITAL_KINDS = ['Q101', 'Q102'];
-export function shopIcon(props:Readonly<Record<string, unknown>>):string {
-  if (CAFE_KINDS.includes(String(props.kind))) return 'cafe';
-  if (props.kind === PHARMACY_KIND) return 'pharmacy';
-  if (HOSPITAL_KINDS.includes(String(props.kind).slice(0, 4))) return 'hospital';
-  if (props.cat === 'I1') return 'lodging';
-  if (props.cat === 'I2') return 'food';
-  if (props.cat === 'G2') return 'shop';
-  return 'other';
-}
-const ICON_EXPR:Expr = ['match', ['get', 'kind'], CAFE_KINDS, 'cafe', PHARMACY_KIND, 'pharmacy',
-  ['match', ['slice', ['coalesce', ['get', 'kind'], ''], 0, 4], HOSPITAL_KINDS, 'hospital', ['match', ['get', 'cat'], 'I1', 'lodging', 'I2', 'food', 'G2', 'shop', 'other']]];
+// 종류 아이콘(map/layers.mts poi-<종류>) · 종류 칸 거르기는 map/shop_kinds.mts 표
+export { shopIcon } from './shop_kinds.mts';
 // 겹칠 때 먼저 자리를 잡는 차례(작을수록 앞): 1층(층 칸이 비었으면 1층으로 본다 — 빈 칸 46 %) → 음식 · 소매 → 병원 · 숙박 · 수리 · 교육 · 운동 → 사무(과학·기술 · 시설관리 · 부동산)
 //  길에서 보이는 가게부터(카카오맵처럼 거리에 나온 가게가 먼저 보이게)
 const CAT_FIRST = ['I2', 'G2'], CAT_NEXT = ['Q1', 'I1', 'S2', 'P1', 'R1'];
@@ -65,9 +55,12 @@ const GROUND_EXPR:Expr = ['in', FLOOR_EXPR, ['literal', GROUND_FLOORS]];
 // 숨길 가게는 상호 + 지점 글자로 고른다(타일에 가게 번호가 없다) — 외국어 화면 자료는 같은 글자를 key 칸에 담아 둔다(shopLatinFeatures)
 export const shopKey = (props:Readonly<Record<string, unknown>>):string => `${String(props.name)}|${typeof props.branch === 'string' ? props.branch : ''}`;
 let hiddenKeys:string[] = [];
+// 상단 줄에서 고른 가게 종류(2026-12-17 사용자 「선택 안하면 전체」 — null = 전체): 가게 층 셋이 그 종류만 그린다. 층을 다시 만들어도(테마 · 언어) 그대로 붙는다
+let shownKind:ShopKind | null = null;
+const kindOnly = (icon:Expr):Expr[] => shownKind ? [['==', icon, shownKind]] : [];
 function shopFilter(foreign:boolean):Expr {
   const keyExpr:Expr = foreign ? ['get', 'key'] : ['concat', ['get', 'name'], '|', ['coalesce', ['get', 'branch'], '']];
-  return ['all', ['has', 'name'], GROUND_EXPR, ...(hiddenKeys.length ? [['!', ['in', keyExpr, ['literal', hiddenKeys]]] as Expr] : [])];
+  return ['all', ['has', 'name'], GROUND_EXPR, ...(hiddenKeys.length ? [['!', ['in', keyExpr, ['literal', hiddenKeys]]] as Expr] : []), ...kindOnly(SHOP_ICON_EXPR)];
 }
 export function hideShops(map:MapLibre, keys:string[]):void {
   if (keys.join('\n') === hiddenKeys.join('\n') || !map.getLayer(SHOP_LAYER)) { hiddenKeys = keys; return }
@@ -79,11 +72,24 @@ export function hideShops(map:MapLibre, keys:string[]):void {
 //  가게 class 만 타일 feature 번호(id)로 거른다(경찰 · 도서관 같은 가게 아닌 곳은 그대로) — 외국어 화면 GeoJSON(lib/romanize.mts latinPoiFeatures)도 같은 번호를 feature id 로 싣는다. null = 거르지 않음(줌 18+ · 처음)
 //  base: map/layers.mts 가 층을 만들 때 넘긴 원래 필터(테마 · 언어로 층을 다시 만들면 그때 고른 번호를 그대로 붙인다)
 export const OSM_SHOP_LAYER = 'bm-label-shop';
-let shownOsm:(number | string)[] | null = null, osmBase:Expr | null = null;
+const BIG_POI_LAYER = 'bm-label-poi';   // 큰 곳(rank 앞자리) — 줄이지는 않고 고른 종류로만 거른다
+let shownOsm:(number | string)[] | null = null, osmBase:Expr | null = null, bigBase:Expr | null = null;
 export function osmShopFilter(base:Expr):Expr {
   osmBase = base;
   // 가게(OSM_REDUCED_CLASSES)만 고른 번호로 거르고 가게가 아닌 곳은 그대로 통과
-  return shownOsm ? ['all', base, ['any', ['!', ['in', ['get', 'class'], ['literal', OSM_REDUCED_CLASSES]]], ['in', ['id'], ['literal', shownOsm]]]] : base;
+  const kept:Expr[] = shownOsm ? [['any', ['!', ['in', ['get', 'class'], ['literal', OSM_REDUCED_CLASSES]]], ['in', ['id'], ['literal', shownOsm]]]] : [], kind = kindOnly(OSM_ICON_EXPR);
+  return kept.length || kind.length ? ['all', base, ...kept, ...kind] as Expr : base;
+}
+export function bigPoiFilter(base:Expr):Expr {
+  bigBase = base;
+  return shownKind ? ['all', base, ...kindOnly(OSM_ICON_EXPR)] as Expr : base;
+}
+export function setShopKind(map:MapLibre, kind:ShopKind | null):void {
+  if (kind === shownKind) return;
+  shownKind = kind;
+  if (map.getLayer(SHOP_LAYER)) map.setFilter(SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== undefined));
+  if (osmBase && map.getLayer(OSM_SHOP_LAYER)) map.setFilter(OSM_SHOP_LAYER, osmShopFilter(osmBase));
+  if (bigBase && map.getLayer(BIG_POI_LAYER)) map.setFilter(BIG_POI_LAYER, bigPoiFilter(bigBase));
 }
 export const osmShopBase = ():Expr | null => osmBase;
 export function showOsmShops(map:MapLibre, ids:(number | string)[] | null):void {
@@ -154,7 +160,7 @@ export function addShopLayer(map:MapLibre, { font, halo, foreign }:{ font:string
     }
     map.addLayer({ id: SHOP_LAYER, type: 'symbol', ...source, minzoom: MINZOOM, filter: shopFilter(foreign),
       layout: { 'text-field': foreign ? ['get', 'label'] : NAME_EXPR, 'text-font': font, 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, .75], 'text-max-width': 8,
-        'icon-image': ['concat', 'poi-', ICON_EXPR], 'icon-size': 1, 'symbol-sort-key': RANK_EXPR, visibility: map.getLayoutProperty(osm, 'visibility') === 'none' ? 'none' : 'visible' },
+        'icon-image': ['concat', 'poi-', SHOP_ICON_EXPR], 'icon-size': 1, 'symbol-sort-key': RANK_EXPR, visibility: map.getLayoutProperty(osm, 'visibility') === 'none' ? 'none' : 'visible' },
       paint: { ...halo, 'text-color': textColor, ...(haloColor === undefined ? {} : { 'text-halo-color': haloColor }), ...(textOpacity === undefined ? {} : { 'text-opacity': textOpacity }), ...(iconOpacity === undefined ? {} : { 'icon-opacity': iconOpacity }) } }, osm);
     if (foreign) followLatinShops(map);
   });

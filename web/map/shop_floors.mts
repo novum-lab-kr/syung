@@ -35,6 +35,16 @@ export function readFloor(floor:unknown):Floor {
 export const GROUND_FLOORS = ['', '1', '01'];
 export const isGroundFloor = (floor:unknown):boolean => GROUND_FLOORS.includes(typeof floor === 'string' ? floor.trim() : '');
 
+// 한 건물에서 같은 상호 · 지점으로 합쳐질 기록들의 종류 맞추기(2026-12-17 글로리서울안과의원 — 소매(2층) · 의원(층 없음) 두 기록이라 먼저 온 소매 그림으로 나왔다):
+//  그중 병원 · 약국(인허가를 받아야 여는 업종)이 있으면 모두 그 종류로. 층은 기록마다 그대로 — sortShops 가 아는 층을 모은다.
+//  종류 거르기 앞에서 부른다(뒤에 부르면 층을 아는 기록이 먼저 빠진다). 한 건물 가게만 넘긴다 — 다른 건물의 같은 이름은 다른 가게다
+const LICENSED = ['hospital', 'pharmacy'];
+export function sameShopKind<T extends { name:string; branch:string; icon:string; cat?:unknown }>(shops:readonly T[]):T[] {
+  const licensed = new Map<string, T>();
+  for (const shop of shops) { const key = `${shop.name}|${shop.branch}`; if (LICENSED.includes(shop.icon) && !licensed.has(key)) licensed.set(key, shop) }
+  return shops.map(shop => { const sure = licensed.get(`${shop.name}|${shop.branch}`); return sure ? { ...shop, icon: sure.icon, cat: sure.cat } : shop });
+}
+
 // 시트 목록: 가게들 → 이름 차례(상호 → 지점) 한 줄 목록 — 층 묶기는 아래 groupByFloor.
 //  같은 상호 · 지점은 하나만(타일 경계에서 겹쳐 온다 · 한 건물에 같은 이름 가게가 층마다 있어도 한 줄 — 층 글은 모아 낮은 층부터)
 // 확인된 층(2026-12-16 사용자 「층수 아는거 있으면 리스트에」 · 정확도 우선 — 모르면 안 적는다): 층 칸을 읽은 값(readFloor) 중
@@ -170,12 +180,13 @@ const osmFirst = (shop:OsmShop):boolean => OSM_FIRST_CLASSES.includes(shop.cls) 
 // 지도에 남길 바탕 지도 가게 번호(2026-12-16 사용자 「OSM 이름표도 같이 줄여」 — 상가정보와 같은 기준): 순위 0 업종(osmFirst)만, cellM 칸마다 하나.
 //  칸 안 차례: 타일 rank(OpenMapTiles — 타일 안 중요도, 작을수록 앞 · 지금 층의 symbol-sort-key) → 이름 → 번호. 같은 번호가 타일 경계로 여러 번 와도 하나
 export interface OsmShop { id:number | string; name:string; cls:string; sub:string; rank:number; at:readonly [number, number] }
-export function keptOsmShops(shops:Iterable<OsmShop>, cellM:number):(number | string)[] {
+//  firstOnly false: 상단 줄에서 가게 종류를 골랐다(부르는 쪽이 그 종류로 이미 걸렀다 — 미용실처럼 순위 0 이 아닌 업종도 남긴다)
+export function keptOsmShops(shops:Iterable<OsmShop>, cellM:number, firstOnly:boolean = true):(number | string)[] {
   const cells = new Map<string, OsmShop>();
   const wins = (shop:OsmShop, kept:OsmShop | undefined):boolean => !kept || shop.rank < kept.rank
     || (shop.rank === kept.rank && (shop.name < kept.name || (shop.name === kept.name && String(shop.id) < String(kept.id))));
   for (const shop of shops) {
-    if (!osmFirst(shop)) continue;
+    if (firstOnly && !osmFirst(shop)) continue;
     const cell = cellOf(shop.at, cellM), kept = cells.get(cell);
     if (wins(shop, kept)) cells.set(cell, shop);
   }
