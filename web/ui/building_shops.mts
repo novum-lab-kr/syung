@@ -13,6 +13,7 @@ import { tr } from '../i18n/index.mts';
 import { grownRing, groupByFloor, headLines, heightOnSight, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops, type OsmShop, type ShopInput } from '../map/shop_floors.mts';
 import { hideShops, OSM_SHOP_LAYER, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, setShopKind, showOsmShops } from '../map/shops.mts';
 import { osmKind, type ShopKind } from '../map/shop_kinds.mts';
+import { createTileStamp, joinStamps } from '../map/tile_stamp.mts';
 import type { BuildingShopsView } from './building_shops_sheet.tsx';
 
 const MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
@@ -168,10 +169,16 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
   //  — 줌 18 아래는 그중 순위 0 만 거리 칸마다 하나(shopCellM — 나머지는 건물을 누르면 시트에) ② 지하상가 셈(상가 점 → 둘레의 건물 면 밖 가게)
   // 바탕 지도(OSM) 가게 층: 같은 칸 크기로 순위 0 업종만 칸마다 하나(map/shop_floors.mts keptOsmShops). 상가정보 자료가 없어도 한다
   //  (지금 층 필터를 통과하는 것만 후보 — 정류장 · 큰 곳처럼 원래 안 그리는 점이 칸을 차지하지 않게)
+  // 되풀이 건너뛰기: 결과를 정하는 것(타일 자료 · 고른 종류 · 칸 크기 · 바탕 층 필터)이 지난번과 모두 같으면 다시 세지 않는다 — 지난 결과가 층 필터 · malls 에 그대로 있다.
+  //  화면 범위는 안 본다(타일 전체로 센다). 줌 16 아래 · source 없음으로 일찍 끝날 때는 지난 결과도 그대로라 열쇠를 안 건드린다
+  const stampOf = createTileStamp(map);
+  let osmDone:string | null = null, osmDoneBase:unknown = null, shopsDone:string | null = null;
   const refreshOsm = () => {
     const zoom = map.getZoom(), cellM = shopCellM(zoom), base = osmShopBase();
     if (zoom < 16) return;   // (가게 층 minzoom — 다시 들어올 때 고른다)
-    if (!cellM || !base || !map.getSource('ofm')) { showOsmShops(map, null); return }
+    if (!cellM || !base || !map.getSource('ofm')) { osmDone = null; showOsmShops(map, null); return }
+    const stamp = joinStamps(stampOf('ofm'), kind ?? '', cellM);
+    if (stamp !== null && stamp === osmDone && base === osmDoneBase) return;
     const found:OsmShop[] = [];
     for (const feature of map.querySourceFeatures('ofm', { sourceLayer: 'poi', filter: base as FilterSpecification })) {
       const props = feature.properties, id = feature.id;
@@ -180,11 +187,14 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
       found.push({ id, name: String(props.name), cls: String(props.class), sub: String(props.subclass ?? ''), rank: Number(props.rank) || 0, at: feature.geometry.coordinates as [number, number] });
     }
     showOsmShops(map, keptOsmShops(found, cellM, !kind));
+    osmDone = stamp; osmDoneBase = base;
   };
 
   const refresh = () => {
     refreshOsm();
     if (!map.getSource(SHOP_SOURCE) || map.getZoom() < 16) return;   // (가게 타일이 없는 곳 · 줌)
+    const cellM = shopCellM(map.getZoom()), stamp = joinStamps(stampOf('ofm'), stampOf(SHOP_SOURCE), stampOf(BUILDING_SOURCE), kind ?? '', cellM);
+    if (stamp !== null && stamp === shopsDone) return;
     const found = new Map<string, Mall>();
     for (const feature of map.querySourceFeatures('ofm', { sourceLayer: 'poi' })) {
       const props = feature.properties, name = typeof props.name === 'string' ? props.name : '';
@@ -200,7 +210,8 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
     mallShops = next;
     const inMall = new Set<Shop>([...next.values()].flat());
     // (종류를 골랐으면 그 종류만 놓고 건물 · 칸마다 하나를 고른다 — 모두 같은 종류라 순위는 0 으로 맞춘다. 다른 종류는 층 필터가 뺀다)
-    hideShops(map, hiddenShopKeys(ofKind(all).map(shop => ({ ...shop, rank: kind ? 0 : shop.rank, name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name, ring: where.get(shop) ?? -1, mall: inMall.has(shop) })), shopCellM(map.getZoom())));
+    hideShops(map, hiddenShopKeys(ofKind(all).map(shop => ({ ...shop, rank: kind ? 0 : shop.rank, name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name, ring: where.get(shop) ?? -1, mall: inMall.has(shop) })), cellM));
+    shopsDone = stamp;
   };
   let timer = 0;
   const soon = () => { if (!timer) timer = window.setTimeout(() => { timer = 0; refresh() }, 300) };

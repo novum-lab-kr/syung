@@ -11,6 +11,8 @@
 import type { Map as MapLibre, FilterSpecification } from 'maplibre-gl';
 import { buildingHeightM, type BuildingProps } from '../map/building_props.mts';
 import { schoolSignName, SCHOOL_SIGN_ZOOM } from '../map/building_use.mts';   // 학교 건물 이름(옥상 글자 간판과 같은 판정)
+import { lang } from '../i18n/index.mts';
+import { createTileStamp, joinStamps, type TileStamp } from '../map/tile_stamp.mts';
 import { cityGrow, cityFarFade, smoothstep } from './zoom_gate.mts';
 
 const EARTH_M = 40075016.686;   // 적도 둘레(MapLibre MercatorCoordinate 와 같은 값)
@@ -188,15 +190,31 @@ export interface RoofLabelsDeps {
 // 멈추거나 타일이 온 뒤 이름 후보를 다시 모으기까지 기다리는 시간 — 모으기(건물 모양 풀기)가 휴대폰 이동 중 가장 큰 몫이라(2026-12-14 잼 약 15%) 잇단 이동 · 타일 도착을 한 번으로 묶는다(150 → 400 ms · 사용자 선택 M1)
 const COLLECT_WAIT_MS = 400;
 export interface RoofLabelStats { on:boolean; candidates:number; buildings:number; onScreen:number; hidden:number; placed:number; collectMs:number; placeMs:number }
+// 계산 범위: 화면 + 사방 절반 여백(메르카토르) · 그 위도의 1 m
+export interface Area { west:number; east:number; north:number; south:number; mpu:number }
+// 읽은 점 → 범위 안 후보(타일 경계에서 겹쳐 오는 같은 점은 하나만 · 학교 이름은 같은 이름 건물 지붕으로).
+// 새 객체로 낸다 — snapSchools 가 자리를 고치므로, 다시 쓸 읽은 점은 그대로 남게
+export function nearby(lists:Iterable<Iterable<Candidate>>, { west, east, north, south, mpu }:Area):Candidate[] {
+  const candidates:Candidate[] = [], seen = new Set<string>();
+  for (const points of lists) for (const point of points) {
+    if (point.x < west || point.x > east || point.y < north || point.y > south || seen.has(point.id)) continue;
+    seen.add(point.id); candidates.push({ ...point });
+  }
+  const drop = snapSchools(candidates, SCHOOL_NEAR_M * mpu);
+  return drop.size ? candidates.filter((_, index) => !drop.has(index)) : candidates;
+}
+
 export class RoofLabels {
   declare deps:RoofLabelsDeps; declare canvas:HTMLCanvasElement; declare pen:CanvasRenderingContext2D;
   declare on:boolean; declare grid:BuildingGrid; declare candidates:Candidate[]; declare dirty:boolean; declare timer:ReturnType<typeof setTimeout> | 0;
   declare lastM:number[] | null; declare placedAt:number; declare placed:Shown[]; declare alpha:Map<string, number>; declare fading:boolean; declare frameAt:number;
   declare leaving:Map<string, Shown>; declare measures:Map<string, { lines:string[]; width:number }>; declare icons:Map<string, HTMLCanvasElement | null>; declare shown:boolean; declare stat:RoofLabelStats; declare lookKey:string;
+  declare stampOf:TileStamp; declare gridDone:string | null; declare pointsDone:string | null; declare read:Map<string, { key:string; points:Candidate[] }>;
   constructor(deps:RoofLabelsDeps) {
     this.deps = deps; this.on = false; this.grid = new BuildingGrid(1); this.candidates = []; this.dirty = false; this.timer = 0;
     this.lastM = null; this.placedAt = 0; this.placed = []; this.alpha = new Map(); this.fading = false; this.frameAt = 0;
     this.leaving = new Map(); this.measures = new Map(); this.icons = new Map(); this.shown = false; this.lookKey = '';
+    this.stampOf = createTileStamp(deps.map); this.gridDone = null; this.pointsDone = null; this.read = new Map();
     this.stat = { on: false, candidates: 0, buildings: 0, onScreen: 0, hidden: 0, placed: 0, collectMs: 0, placeMs: 0 };
     this.canvas = document.createElement('canvas'); this.canvas.className = 'roof-labels';
     this.canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;visibility:hidden';
@@ -211,7 +229,7 @@ export class RoofLabels {
     if (on === this.on) { if (on) { this.hideLayers(); this.dirty = true; this.deps.map.triggerRepaint() } return }   // (테마가 바뀌었을 수 있다 — 색을 다시 읽어 그린다)
     this.on = on;
     for (const [, id] of SOURCES) if (this.deps.map.getLayer(id)) this.deps.map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
-    if (on) this.collect(); else { this.dropKeep(); this.candidates = []; this.placed = []; this.alpha.clear(); this.leaving.clear(); this.lastM = null; this.grid = new BuildingGrid(1); this.show(false) }
+    if (on) this.collect(); else { this.dropKeep(); this.candidates = []; this.placed = []; this.alpha.clear(); this.leaving.clear(); this.lastM = null; this.grid = new BuildingGrid(1); this.gridDone = null; this.pointsDone = null; this.read.clear(); this.show(false) }
     this.deps.map.triggerRepaint();
   }
   hideLayers():void {   // 바탕 지도를 다시 그리면(테마 · 언어) 층이 새로 생긴다
@@ -227,16 +245,27 @@ export class RoofLabels {
   }
   dropKeep():void { for (const [, id] of SOURCES) if (this.deps.map.getLayer(KEEP + id)) this.deps.map.removeLayer(KEEP + id) }
   show(on:boolean):void { if (on !== this.shown) { this.shown = on; this.canvas.style.visibility = on ? '' : 'hidden' } }
-  // 화면 근처 건물 → 격자, 세 층 자료 → 후보(지도가 멈추거나 타일이 오면)
+  // 화면 근처 건물 → 격자, 세 층 자료 → 후보(지도가 멈추거나 타일이 오면).
+  // 되풀이 건너뛰기(map/tile_stamp.mts): 격자는 건물 타일 · 범위 · 높이 규칙이, 후보는 층마다 읽은 점 · 범위가 지난번과 같으면 그대로 둔다
   collect():void {
     if (!this.on) return;
     this.hideLayers();
-    const t0 = performance.now(), map = this.deps.map, zoom = map.getZoom(), bounds = map.getBounds();
+    const t0 = performance.now(), map = this.deps.map, bounds = map.getBounds();
     const padLng = (bounds.getEast() - bounds.getWest()) / 2, padLat = (bounds.getNorth() - bounds.getSouth()) / 2;
     const west = mercX(bounds.getWest() - padLng), east = mercX(bounds.getEast() + padLng), north = mercY(bounds.getNorth() + padLat), south = mercY(bounds.getSouth() - padLat);
-    const mpu = mercPerMeter(map.getCenter().lat), { minH, missingH } = this.deps.heights(), low = this.deps.lowRise();
+    const area:Area = { west, east, north, south, mpu: mercPerMeter(map.getCenter().lat) }, areaKey = Object.values(area).join();
+    const { minH, missingH } = this.deps.heights(), lowMax = this.deps.lowRise()?.maxHeightM ?? null;
+    const gridKey = joinStamps(this.stampOf('bld'), areaKey, minH, missingH, lowMax ?? 'none');
+    if (gridKey === null || gridKey !== this.gridDone) { this.grid = this.readGrid(area, minH, missingH, lowMax); this.gridDone = gridKey }
+    const layers = this.readPoints(), pointsKey = joinStamps(areaKey, ...layers.map(layer => layer.key));
+    if (pointsKey === null || pointsKey !== this.pointsDone) { this.candidates = nearby(layers.map(layer => layer.points), area); this.pointsDone = pointsKey }
+    this.dirty = true;
+    this.stat.candidates = this.candidates.length; this.stat.buildings = this.grid.count; this.stat.collectMs = Math.round((performance.now() - t0) * 10) / 10;
+    map.triggerRepaint();
+  }
+  readGrid({ west, east, north, south, mpu }:Area, minH:number, missingH:number, lowMax:number | null):BuildingGrid {
     const grid = new BuildingGrid(24 * mpu);
-    for (const feature of map.querySourceFeatures('bld', { sourceLayer: 'building' })) {
+    for (const feature of this.deps.map.querySourceFeatures('bld', { sourceLayer: 'building' })) {
       const geometry = feature.geometry;
       const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
       const raw = buildingHeightM(feature.properties), h = Math.max(minH, Number.isFinite(raw) ? raw : missingH);
@@ -250,30 +279,33 @@ export class RoofLabels {
           if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
         });
         if (x1 < west || x0 > east || y1 < north || y0 > south) continue;
-        grid.add({ ring, x0, y0, x1, y1, h, low: !!low && h < low.maxHeightM });
+        grid.add({ ring, x0, y0, x1, y1, h, low: lowMax !== null && h < lowMax });
       }
     }
-    const candidates:Candidate[] = [], seen = new Set<string>();
+    return grid;
+  }
+  // 층마다 그 층이 그릴 점 전부(범위 거르기 전). 타일 · 필터 · 언어가 그대로면 지난번에 읽은 점을 쓴다 — 지금 그리는 타일의 것만 쥔다(바뀌면 갈아 끼운다)
+  readPoints():{ key:string | null; points:Candidate[] }[] {
+    const map = this.deps.map, zoom = map.getZoom(), found:{ key:string | null; points:Candidate[] }[] = [];
     for (const [kind, layerId] of SOURCES) {
       const layer = map.getLayer(layerId);
-      if (!layer || zoom < layer.minzoom) continue;
-      const filter = map.getFilter(layerId) as FilterSpecification | undefined;
-      const sourceLayer = (layer as { sourceLayer?:string }).sourceLayer;
+      if (!layer || zoom < layer.minzoom) { this.read.delete(layerId); continue }
+      const filter = map.getFilter(layerId) as FilterSpecification | undefined, sourceLayer = (layer as { sourceLayer?:string }).sourceLayer;
+      const key = joinStamps(layerId, layer.source, sourceLayer ?? '', this.stampOf(layer.source), lang(), JSON.stringify(filter ?? null)), before = this.read.get(layerId);
+      if (key !== null && before?.key === key) { found.push(before); continue }
+      const points:Candidate[] = [];
       for (const feature of map.querySourceFeatures(layer.source, { ...(sourceLayer ? { sourceLayer } : {}), ...(filter ? { filter } : {}) })) {
         if (feature.geometry.type !== 'Point') continue;
-        const [lng, lat] = feature.geometry.coordinates as [number, number], x = mercX(lng), y = mercY(lat);
-        if (x < west || x > east || y < north || y > south) continue;
+        const [lng, lat] = feature.geometry.coordinates as [number, number];
         const props = feature.properties, text = kind === 'bld' ? (typeof props.label === 'string' ? props.label : null) : this.deps.poiText(props);
         if (!text) continue;
-        const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;   // 타일 경계에서 겹쳐 오는 같은 점은 하나만
-        if (seen.has(id)) continue; seen.add(id);
-        candidates.push({ kind, id, x, y, text, rank: Number(props.rank) || 0, icon: kind === 'shop' || (kind === 'poi' && props.class === 'hospital') ? this.deps.poiKind(props) : null, school: kind !== 'bld' && SCHOOL.has(String(props.class)) });
+        const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;
+        points.push({ kind, id, x: mercX(lng), y: mercY(lat), text, rank: Number(props.rank) || 0, icon: kind === 'shop' || (kind === 'poi' && props.class === 'hospital') ? this.deps.poiKind(props) : null, school: kind !== 'bld' && SCHOOL.has(String(props.class)) });
       }
+      if (key === null) this.read.delete(layerId); else this.read.set(layerId, { key, points });
+      found.push({ key, points });
     }
-    const drop = snapSchools(candidates, SCHOOL_NEAR_M * mpu);   // 학교 이름은 같은 이름 건물 지붕으로
-    this.grid = grid; this.candidates = drop.size ? candidates.filter((_, index) => !drop.has(index)) : candidates; this.dirty = true;
-    this.stat.candidates = this.candidates.length; this.stat.buildings = grid.count; this.stat.collectMs = Math.round((performance.now() - t0) * 10) / 10;
-    map.triggerRepaint();
+    return found;
   }
   // 지금 높이 배율: 자라기 × (폰) 먼 곳 가라앉기 × (저층) 늦게 보이기 — 도시 건물 그리기와 같은 셈(city/buildings.mts draw · zoom_gate)
   scaleNow(zoom:number):HeightScale {
