@@ -11,11 +11,12 @@
 import { requireOptionalNativeModule } from 'expo';
 import { AppState } from 'react-native';
 import { lang, stationName, tr } from '../../../web/i18n/index.mts';
-import type { RideCardView } from '../../../web/lib/ride-along.mts';
+import { walksHome, type RideCardView } from '../../../web/lib/ride-along.mts';
 import { shareBusStops } from '../../../web/lib/ride-share-send.mts';
 import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS } from '../i18n/t';
 import type { RideLeg, RoutePlan } from './bridge';
+import { planLegs } from './rideLockJudge';
 import { heardAlarm, type AlarmState } from './stopAlarm';
 import { alertBody, subscribeStopAlert } from './stopAlert';
 
@@ -116,8 +117,16 @@ export function planForServer(plan: RoutePlan): { legs: Record<string, unknown>[
 
 // 맡기기 본문의 alightAt(칸은 늘 싣는다 — 이 칸이 있어야 서버가 탄 뒤 내릴 역 시각을 따라간다): 앱이 앞이면 웹이 셈한 값,
 // 뒤면 웹이 멈춰 옛 값이라 null(서버가 열차 소식으로 셈한다). 서버는 타는 중이 아니면 버린다
+//  마지막 걷기는 뒤에서도 앱이 셈한 목적지 시각(rideLockJudge createWalkGoal)을 싣는다
 export function alightForServer(now: RideLeg | null, plan: RoutePlan): number | null {
-  return AppState.currentState === 'active' && now && now.leg < plan.legs.length ? now.alightAt ?? null : null;
+  if (!now || now.leg >= plan.legs.length) return null;
+  return AppState.currentState === 'active' || walkingHome(now, plan) ? now.alightAt ?? null : null;
+}
+
+// 마지막 걷기인가(뒤에 탈 것이 없다 — 웹 lib walksHome 과 같은 규칙)
+function walkingHome(now: { leg: number; step: string }, plan: RoutePlan): boolean {
+  const legs = planLegs(plan.legs);
+  return now.step === 'walk' && legs !== null && walksHome(legs, now.leg);
 }
 
 // 내릴 역 이름 — 서버 services/ride_activity.py _alight_name 과 같은 글(버스는 정류장 이름 그대로 · 다른 말은 이름이 이미 역 · 駅 · 站 으로 끝나면 안 붙인다)
@@ -289,10 +298,29 @@ export function followRideLeg(now: RideLeg | null) {
   quiet(register(shown));
 }
 
+// 서버가 잠금 화면을 마지막 걷기로 넘기며 보인 목적지 시각(아니면 null)
+function servedHome(activity: Shown): number | null {
+  const status = activity.id ? native?.status(activity.id) : null;
+  if (!status || typeof status.leg !== 'number' || typeof status.arrivalAt !== 'number') return null;
+  return walkingHome({ leg: status.leg, step: status.step }, activity.plan) ? status.arrivalAt : null;
+}
+
+// 잠금 화면이 지금 보이는 구간 · 단계(서버 푸시로 바뀐 것 — 잠금 중 판정이 내림을 알려고 본다). 떠 있지 않으면 null
+export function rideCardSpot(): { leg: number; step: string } | null {
+  const status = shown?.id ? native?.status(shown.id) : null;
+  return status && status.state === 'active' && typeof status.leg === 'number' ? { leg: status.leg, step: status.step } : null;
+}
+
 // 잠금 화면에 보일 도착 시각 · 이름(앱 카드와 같은 값 — 2026-12-17 사용자 「내릴 역 시각으로 맞추자」): 타는 중이면 내릴 역, 그 밖은 목적지(이름 null).
 //  웹이 시각을 못 주면(버스 · 셈 못 함) 카드에 이미 있는 같은 열차의 그 역 시각을 두고(keep), 없으면 계획 시각 — 서버와 같은 차례
 function arrivalNow(activity: Shown): { at: number; name: string | null; keep: boolean } {
   const goal = { at: activity.state.arrivalAt, name: null, keep: false };
+  if (place && walkingHome(place, activity.plan)) {
+    // 마지막 걷기: 웹 · 앱이 셈한 목적지 시각 — 아직 없으면 서버가 이미 보인 걷기 시각을 둔다
+    if (typeof place.alightAt === 'number') return { at: place.alightAt, name: null, keep: false };
+    const served = servedHome(activity);
+    return served === null ? goal : { at: served, name: null, keep: true };
+  }
   const leg = place?.step === 'ride' ? activity.plan.legs[place.leg] : undefined;
   if (!place || !isRecord(leg)) return goal;
   const name = alightName(leg);
@@ -316,6 +344,7 @@ function showArrival(activity: Shown) {
   if (!activity.id) return;   // 시작하는 중 — 끝나면 begin 이 부른다
   const { at, name, keep } = arrivalNow(activity);
   activity.rode = name === null ? null : place;
+  if (place && walkingHome(place, activity.plan)) activity.state.arrivalAt = at;   // 도착 카드가 계획 시각으로 돌아가지 않게
   if (!keep) update(null, at, name);
 }
 
@@ -326,9 +355,11 @@ export function followLockedPlace(now: RideLeg, hold: boolean) {
   if (AppState.currentState === 'active') return;
   const moved = !place || place.leg !== now.leg || place.step !== now.step || place.trainNo !== now.trainNo;
   const released = sentHold && !hold;
+  const retimed = (moved || place?.alightAt !== now.alightAt) && shown !== null && walkingHome(now, shown.plan);   // 마지막 걷기의 시각이 바뀌었다(1분 넘게 다를 때만 바뀐다)
   place = now;
   lockedHold = hold;
-  if (shown && (moved || released)) quiet(register(shown));
+  if (shown && retimed) showArrival(shown);
+  if (shown && (moved || released || retimed)) quiet(register(shown));
 }
 
 // 웹이 아직 지금 자리를 안 알려 줬을 때 첫 구간의 단계 — 서버가 leg · step 없이 맡았을 때 고르는 것과 같다(걷기면 walk, 탈 것이면 wait)
@@ -385,7 +416,7 @@ export function followRideCard(view: RideCardView | null, plan: RoutePlan | null
 // 도착 — 「슝 도착!」(step done)으로 바꿔 끝내고 잠금 화면에 잠시 남긴다(서버의 end + done 과 같은 모양)
 function arriveRideActivity(title: string) {
   if (!native || !shown) return;
-  const final: RideState = { ...shown.state, title, step: 'done', line: null, now: null, next: null };
+  const final: RideState = { ...shown.state, arrivalAt: servedHome(shown) ?? shown.state.arrivalAt, title, step: 'done', line: null, now: null, next: null };
   shown = null;
   lockedHold = false;
   sentHold = false;

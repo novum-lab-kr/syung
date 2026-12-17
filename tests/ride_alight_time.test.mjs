@@ -123,8 +123,76 @@ test('다른 열차로 바꾸면 앞 열차의 시각을 버리고 새 열차로
   assert.equal(ride.legs.at(-1).alightAt, (ride.planMs + 7 * MIN) / 1000);
 });
 
-test('rideLegState: 걷기 · 기다리기 · 버스는 시각을 싣지 않는다(null) — 갈아타면 앞 구간 시각이 남지 않는다', () => {
-  const legs = [{type: 'ride'}, {type: 'ride'}, {type: 'bus'}, {type: 'walk'}];
+test('rideLegState: 갈아타는 걷기 · 기다리기 · 버스는 시각을 싣지 않는다(null) — 갈아타면 앞 구간 시각이 남지 않는다 · 마지막 걷기는 목적지 시각', () => {
+  const legs = [{type: 'ride'}, {type: 'ride'}, {type: 'bus'}, {type: 'walk'}, {type: 'ride'}, {type: 'walk'}];
   assert.equal(lib.rideLegState({kind: 'ride', leg: 0}, legs, MINE, 100).alightAt, 100);
   for (const step of [{kind: 'wait', leg: 1}, {kind: 'ride', leg: 2}, {kind: 'walk', leg: 3}]) assert.equal(lib.rideLegState(step, legs, MINE, 100).alightAt, null, JSON.stringify(step));
+  assert.equal(lib.rideLegState({kind: 'walk', leg: 5}, legs, null, 100).alightAt, 100);
+});
+
+// ---- 마지막 걷기(2026-12-17 실탑승 2차 — 내린 뒤 앱 카드는 남은 걷기로 다시 세는데 잠금 화면 · 공유는 계획 시각이었다)
+// 가짜 길: 북쪽으로 똑바로 0.006도(약 667m) · 600초
+const FROM = [127, 37.5], AT = share => [127, 37.5 + 0.006 * share], PATH = [FROM, AT(1)];
+// 도착 예정 = 지금(시험 시계)부터 30분 뒤 — 글로 박아 두면 그 시각을 지난 때(시간대)에 돌릴 때 안내가 시각으로 끝난다(walkOverByTime)
+const arrivesLater = () => { const at = new Date(Date.now() + 30 * MIN); return [at.getHours(), at.getMinutes()].map(part => String(part).padStart(2, '0')).join(':'); };
+const walkLeg = (path = PATH, seconds = 600) => ({type: 'walk', seconds, metres: 667, label: null, path});
+async function walking(context, {legs = [walkLeg()], reroute = async () => null} = {}) {
+  let onFix = null, clock = Math.floor(Date.now() / MIN) * MIN;
+  context.mock.timers.enable({apis: ['setInterval']});
+  const realNow = Date.now, states = [], views = [], watch = {_watchState: 'ACTIVE', trigger() {}, on: (_type, listener) => { onFix = listener; }};
+  Date.now = () => clock;
+  const rideAlong = createRideAlong({
+    map: {getZoom: () => 16, isMoving: () => false, project: () => ({x: 0, y: 0}), getContainer: () => ({clientWidth: 390, clientHeight: 844}), easeTo() {}, jumpTo() {}, on() {}},
+    geolocate: watch, planner: {plans: []}, trainPose: () => null, trainLngLat: () => null, arrivalRank: row => row.eta, byId: new Map(),
+    animFrame: [], drawRideCard: (_host, view) => views.push(view), look: () => 'sprout', walked() {}, ended() {}, detour() {},
+    otherFollow: {active: () => false, stop() {}}, reroute, exitsOf: () => [], busStopAt: () => null,
+    bus: {board: () => null, arrivals: async () => null, approach: () => null, atStop: () => null, ride() {}, watch() {}}, legState: now => states.push(now),
+  });
+  context.after(() => { rideAlong.stop(); Date.now = realNow; document.hidden = false; });
+  const begin = clock, fix = ([longitude, latitude]) => onFix({coords: {longitude, latitude, accuracy: 10}});
+  fix(FROM);
+  rideAlong.start({arrives: arrivesLater(), legs}, '회사');
+  await settle();
+  return {
+    begin, states, watch, fix, views,
+    // seconds 초 뒤 spot 에 있다(null = 새 위치 없음)
+    async go(seconds, spot) { clock += seconds * 1000; if (spot) fix(spot); context.mock.timers.tick(1000); await settle(); },
+    // 출발 뒤 몇 초에 닿는다고 알리나
+    goal: () => states.at(-1).alightAt === null ? null : states.at(-1).alightAt - begin / 1000,
+  };
+}
+const near = (actual, wanted, why) => assert.ok(actual !== null && Math.abs(actual - wanted) <= 60, `${why}: ${actual} (기대 ${wanted} ± 60)`);
+
+test('마지막 걷기: 지금 + 카드의 남은 걷기 — 처음 · 계획대로 · 빨리 · 천천히', async context => {
+  const ride = await walking(context);
+  assert.equal(ride.goal(), 600, '걷기 시작 = 지금 + 걷는 시간');
+  await ride.go(60, AT(0.1)); assert.equal(ride.goal(), 600, '계획대로면 그대로(1분 안쪽 흔들림은 안 바꾼다)');
+  await ride.go(60, AT(0.3)); near(ride.goal(), 120 + 600 * 0.7 * 0.5, '두 배 빠르게');
+  await ride.go(120, AT(0.35)); assert.ok(ride.goal() > 700, `천천히 걸으면 늦어진다: ${ride.goal()}`);
+});
+
+test('마지막 걷기: 서 있으면 카드 분은 그대로라 도착 시각이 밀리고, 화면이 숨어 위치가 끊기면 마지막 값', async context => {
+  const ride = await walking(context);
+  await ride.go(60, AT(0.1));
+  await ride.go(180, null); assert.ok(ride.goal() >= 720, `서 있음: ${ride.goal()}`);
+  const kept = ride.goal();
+  document.hidden = true; globalThis.document.hidden = true;
+  ride.watch._watchState = 'OFF';
+  await ride.go(120, null); assert.equal(ride.goal(), kept);
+});
+
+test('마지막 걷기: 길을 다시 찾으면 새 길의 걷는 시간으로 · 탈 것이 남은 걷기는 null', async context => {
+  const found = {arrives: arrivesLater(), legs: [walkLeg([[127.002, 37.501], AT(1)], 900)]};
+  const ride = await walking(context, {reroute: async () => ({plan: found, use() {}})});
+  for (let count = 0; count < 12 && ride.goal() < 900; count++) await ride.go(5, [127.002, 37.501 + count * 1e-6]);
+  assert.ok(ride.goal() >= 900, `새 길: ${ride.goal()}`);
+  assert.equal(lib.walkGoalMs([walkLeg(), {type: 'ride'}], 0, 100, null, NOW), null);
+  assert.equal(lib.walkGoalMs([walkLeg(), walkLeg(PATH, 30)], 0, 1e9, null, NOW), NOW + 630_000, '이어지는 걷기는 더한다');
+});
+
+test('rideLegState: 마지막 걷기의 길을 다시 찾았으면(again) 그 길을 같이 싣는다 — 앱이 잠긴 동안 새 길로 셈하게 · 그 밖에는 칸이 없다', () => {
+  const walk = {type: 'walk', seconds: 60, metres: 70, path: [[0, 0], [0, 0.001]]}, again = {...walk, again: true}, ride = {type: 'ride'};
+  assert.deepEqual(lib.rideLegState({kind: 'walk', leg: 1}, [ride, again], null, 100), {leg: 1, step: 'walk', trainNo: null, alightAt: 100, walk: {seconds: 60, metres: 70, path: walk.path}});
+  assert.equal('walk' in lib.rideLegState({kind: 'walk', leg: 1}, [ride, walk], null, 100), false);
+  assert.equal('walk' in lib.rideLegState({kind: 'walk', leg: 0}, [again, ride], null, 100), false, '탈 것이 남은 걷기');
 });

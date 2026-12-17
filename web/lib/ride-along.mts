@@ -238,6 +238,15 @@ export function walkLeftS(legs:readonly RideLeg[], index:number, leftM:number, r
   const access = walkAccessS(legs, index);
   return Math.max(0, leg.seconds - access) * walkShare(leg, leftM) * ratio + access;
 }
+// 마지막 걷기인가 — 이 구간부터 끝까지 탈 것이 없다(서버 ride_activity.walks_home 과 같다)
+export const walksHome = (legs:readonly { type:string }[], index:number):boolean => index < legs.length && legs.slice(index).every(leg => leg.type === 'walk');
+// 마지막 걷기의 목적지 도착 시각(ms) = 지금 + 걷기 카드의 남은 걷기(walkLeftS) + 이어지는 걷기. 마지막 걷기가 아니면 null.
+//  앱 카드 · 잠금 화면 · 공유 화면이 모두 이 셈을 쓴다(2026-12-17 사용자 「내리고 다시 걷는 길에 시간을 다시 계산하는 그 기준에 맞춰야」) — 폰이 잠긴 동안은 앱 rideLockJudge 가 부른다
+export function walkGoalMs(legs:readonly RideLeg[], index:number, leftM:number, pace:number | null, nowMs:number):number | null {
+  if (!walksHome(legs, index)) return null;
+  const afterS = legs.slice(index + 1).reduce((sum, leg) => sum + (leg.type === 'walk' ? leg.seconds : 0), 0);
+  return nowMs + (walkLeftS(legs, index, leftM, walkPaceRatio(legs, index, pace)) + afterS) * 1000;
+}
 // 남은 걷기 거리(m) — 걷기 카드: 서버 metres × 남은 몫(처음엔 길찾기 카드의 거리 그대로)
 export const walkLeftM = (legs:readonly RideLeg[], index:number, leftM:number):number => {
   const leg = legs[index];
@@ -267,13 +276,18 @@ export function rideSteps(legs:readonly RideLeg[]):RideStep[] {
 
 // 앱에 넘기는 지금 자리(앱 Live Activity 를 서버 푸시로 갱신할 때 서버에 같이 보낸다 — 2026-12-01 syung-be 계약 PUT /api/ride/activity 의 leg · step · trainNo · alightAt):
 //  leg 구간 차례(plan.legs 의 0부터) · step 단계 · trainNo 붙든 열차 id(「노선:번호」 — 지하철 구간의 기다리기 · 타기만, 걷기 · 버스 · 아직 못 붙들었으면 null)
-//  alightAt 탄 열차로 셈한 지금 구간의 내릴 역 시각(유닉스 초 — 카드에 보이는 그 시각 · 2026-12-17 계약). null = 모름(타는 중 아님 · 셈 못 함 · 화면이 숨음) — 서버가 셈한다
-export interface RideLegState { leg:number; step:'walk' | 'wait' | 'ride'; trainNo:string | null; alightAt?:number | null }
+//  alightAt 탄 열차로 셈한 지금 구간의 내릴 역 시각(유닉스 초 — 카드에 보이는 그 시각 · 2026-12-17 계약) · 마지막 걷기면 목적지 도착 시각(walkGoalMs). null = 모름(기다리기 · 갈아타는 걷기 · 셈 못 함 · 화면이 숨음) — 서버가 셈한다
+//  walk 마지막 걷기의 길을 다시 찾았을 때만(again) 그 새 길 — 앱이 폰이 잠긴 동안 새 길로 셈한다(앱 다리까지만 · 서버 · 공유로는 안 보낸다)
+export interface RideLegState { leg:number; step:'walk' | 'wait' | 'ride'; trainNo:string | null; alightAt?:number | null; walk?:RideWalkAgain }
+export interface RideWalkAgain { seconds:number; metres:number; path:LngLat[] }
 // 도착(done) · 타고 가는 중이 아니면 null
 export function rideLegState(step:RideStep | null, legs:readonly { type:string }[], train:string | null, alightAt:number | null = null):RideLegState | null {
   if (!step || step.kind === 'done') return null;
   const subway = step.kind !== 'walk' && legs[step.leg]?.type === 'ride';
-  return {leg: step.leg, step: step.kind, trainNo: subway ? train : null, alightAt: subway && step.kind === 'ride' ? alightAt : null};
+  const home = step.kind === 'walk' && walksHome(legs, step.leg), timed = home || (subway && step.kind === 'ride');
+  const walk = home ? legs[step.leg] as RideWalkLeg : null;
+  return {leg: step.leg, step: step.kind, trainNo: subway ? train : null, alightAt: timed ? alightAt : null,
+    ...(walk?.again && walk.path ? {walk: {seconds: walk.seconds, metres: walk.metres, path: walk.path}} : {})};
 }
 
 // ---- 카드 글(components/ride_card.tsx 가 그린다)

@@ -1,6 +1,6 @@
 // 앱 ↔ 지도 다리 v2(앱 쪽). 계약 정본: 계획서 plans/feature/20261030-슝-앱-만들기.md 6절 표 · 웹 web/ui/app_bridge.mts.
 // 메시지 이름 · 칸을 바꾸려면 웹과 같이 바꾼다(아테나 승인 · version 을 올린다). 지도에서 온 글자는 바깥 입력이라 여기서 모양을 검사한다.
-import type { RideCardView, RideFixAct } from '../../../web/lib/ride-along.mts';
+import type { RideCardView, RideFixAct, RideLegState } from '../../../web/lib/ride-along.mts';
 import type { EventKind } from '../sheets/eventKinds';
 import type { ShopKind } from '../sheets/shopKinds';
 import type { BusSheetView, LineColors, SheetCommand, TrainUpdate } from '../sheets/types';
@@ -13,8 +13,10 @@ export interface TrainInfo {
   express: boolean; last: boolean; receivedAt: string | null;
 }
 // leg: plan.legs 차례(0부터) · step: 단계 · trainNo: 붙든 열차 「노선:번호」(지하철 기다리기 · 타기만 — 아니면 null) — 웹 lib/ride-along.mts RideLegState
-// alightAt: 지금 구간의 내릴 역 시각(유닉스 초 · 앱 카드에 보이는 그 시각 — 지하철 타는 중이고 웹이 셈했을 때만 · 그 밖 · 옛 웹은 null)
-export interface RideLeg { leg: number; step: 'walk' | 'wait' | 'ride'; trainNo: string | null; alightAt?: number | null }
+// alightAt: 지금 구간의 내릴 역 시각(유닉스 초 · 앱 카드에 보이는 그 시각 — 지하철 타는 중이고 웹이 셈했을 때) · 마지막 걷기면 목적지 도착 시각(그 밖 · 옛 웹은 null)
+// walk: 마지막 걷기의 길을 웹이 다시 찾았을 때만 그 새 길 — 잠긴 동안 이 길로 셈한다(rideLock · 서버로는 안 보낸다)
+export type RideWalkAgain = NonNullable<RideLegState['walk']>;
+export interface RideLeg { leg: number; step: 'walk' | 'wait' | 'ride'; trainNo: string | null; alightAt?: number | null; walk?: RideWalkAgain }
 const RIDE_STEPS: readonly RideLeg['step'][] = ['walk', 'wait', 'ride'];
 export type BridgeErrorCode = 'bad_message' | 'unknown_type' | 'bad_field' | 'not_ready' | 'failed';
 
@@ -218,6 +220,13 @@ function resumedOf(value: unknown): ResumedRide | null {
   return { to: value.to, plan: value.plan as RoutePlan };
 }
 
+// 다시 찾은 걷는 길 — 모양이 틀리면 없는 것으로(옛 길로 셈한다)
+function readWalkAgain(value: unknown): RideWalkAgain | null {
+  if (!isRecord(value) || !isNumber(value.seconds) || !isNumber(value.metres) || !Array.isArray(value.path) || value.path.length < 2) return null;
+  const path = value.path.filter((spot: unknown): spot is [number, number] => Array.isArray(spot) && spot.length === 2 && isNumber(spot[0]) && isNumber(spot[1]));
+  return path.length === value.path.length ? { seconds: value.seconds, metres: value.metres, path } : null;
+}
+
 // 웹뷰 onMessage 의 글자 하나 → 지도 메시지. 모양이 틀리면 null(버린다 — 지도 쪽 버그는 개발 중 콘솔로 본다)
 export function parseMapMessage(text: string): MapMessage | null {
   let data: unknown;
@@ -268,7 +277,8 @@ export function parseMapMessage(text: string): MapMessage | null {
       const now = data.now;
       if (!isRecord(now) || !isNumber(now.leg) || !Number.isInteger(now.leg) || now.leg < 0 || (now.trainNo !== null && !isString(now.trainNo))) return null;
       const step = RIDE_STEPS.find((item) => item === now.step);
-      return step ? { type: 'rideLeg', now: { leg: now.leg, step, trainNo: now.trainNo, alightAt: isNumber(now.alightAt) ? now.alightAt : null } } : null;
+      const walk = readWalkAgain(now.walk);
+      return step ? { type: 'rideLeg', now: { leg: now.leg, step, trainNo: now.trainNo, alightAt: isNumber(now.alightAt) ? now.alightAt : null, ...(walk ? { walk } : {}) } } : null;
     }
     case 'rideBusStops': {
       const { stops } = data;

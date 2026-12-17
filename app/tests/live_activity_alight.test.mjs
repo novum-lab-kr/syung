@@ -66,7 +66,7 @@ globalThis.fetch = async (url, init) => {
 };
 
 const seoul = (clock) => Date.parse(`2026-12-17T${clock}:00+09:00`) / 1000;
-mock.timers.enable({ apis: ['setInterval', 'Date'], now: seoul('08:00') * 1000 });
+mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: seoul('08:00') * 1000 });
 const { setLang, setPublicWords } = await import('../../web/i18n/index.mts');
 setLang('ko');
 const live = await import('../src/map/liveActivity.ts');
@@ -200,6 +200,7 @@ test('뒤에 3분 넘게 있다 오면 전에 받은 시각을 버리고 서버�
   go('active');
   await settle();
   assert.deepEqual(shown(), [seoul('08:21'), '교대역']);
+  mock.timers.tick(5000);   // 웹이 따라잡기를 기다린 뒤 공유를 다시 붙든다
   assert.deepEqual(globalThis.shareHolds.at(-1), { on: true, alightAt: null }, '위치 공유도 붙들기 전에 옛 값을 버린다');
   mock.timers.tick(60_000);
   await settle();
@@ -222,9 +223,10 @@ for (const [name, away, held] of [['3분 넘게', 200_000, false], ['짧게 · �
     assert.deepEqual([fakeActivity.card.title, ...shown()], ['3호선으로 갈아타요', seoul('08:40'), null]);
     assert.equal(puts.length, count, '맡기기를 다시 보내지 않는다');
     assert.equal(globalThis.shareLegs, legs, '공유에 자리를 새로 알리지 않는다');
-    assert.deepEqual(globalThis.shareHolds.at(-1), { on: true, alightAt: null });
+    assert.equal(globalThis.shareHolds.at(-1).on, false, '공유는 웹이 새 자리를 알릴 때까지 지난 구간을 다시 붙들지 않는다');
     await leg({ leg: 2, step: 'walk', trainNo: null, alightAt: null });   // 웹이 새 자리를 알리면 바로 맡긴다
     assert.deepEqual([puts.length, puts.at(-1).leg], [count + 1, 2]);
+    assert.equal(globalThis.shareHolds.at(-1).on, true);
   });
 }
 

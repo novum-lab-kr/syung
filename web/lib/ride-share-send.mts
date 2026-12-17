@@ -12,7 +12,7 @@ export interface ShareRide { plan:{ arrives:string; legs:readonly unknown[] }; t
 //  보내는 쪽 본문은 기본 true(살아 있으니 보낸다) · false 는 붙들기를 푸는 한 번(앱이 잠금 중 판정으로 holding(false) — ui/ride_share_send) · 옛 서버는 이 칸을 읽지 않는다
 export interface ShareBody { to:string; from:string | null; plan:{ arrives:string; legs:readonly unknown[] }; leg:number; step:string; trainNo:string | null; alightAt:number | null; hold:boolean; arrived?:true }
 
-// alightAt: 폰이 셈한 지금 구간 내릴 역 시각(유닉스 초). 모르거나 붙들기를 풀 때 · 도착은 null — 칸은 늘 싣는다(칸이 없으면 서버가 옛 앱으로 보고 늦음을 안 따라간다 · 2026-12-17 계약)
+// alightAt: 폰이 셈한 지금 구간 내릴 역 시각 · 마지막 걷기면 목적지 도착 시각(유닉스 초). 모르거나 붙들기를 풀 때 · 도착은 null — 칸은 늘 싣는다(칸이 없으면 서버가 옛 앱으로 보고 늦음을 안 따라간다 · 2026-12-17 계약)
 // arrived: 폰이 실제로 도착했다(PUT 만 — 서버가 바로 「도착」으로 끝낸다 · 도착 시각 = 받은 때 · 2026-12-10 syung-be 25ccb5f). 아니면 칸을 싣지 않는다(옛 모양 그대로)
 export function shareBody(ride:ShareRide, state:RideLegState, hold = true, arrived = false):ShareBody {
   return { to: ride.toName, from: ride.fromName ?? null, plan: { arrives: ride.plan.arrives, legs: ride.plan.legs }, leg: state.leg, step: state.step, trainNo: state.trainNo, alightAt: hold && !arrived ? state.alightAt ?? null : null, hold, ...(arrived ? { arrived: true as const } : {}) };

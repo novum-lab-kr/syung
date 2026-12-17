@@ -110,6 +110,74 @@ class Harness:
         return self.pusher.sent[-1][1]["aps"]
 
 
+class WalkHomeTest(unittest.TestCase):
+    """마지막 걷기(뒤에 탈 것 없음)의 도착 시각(2026-12-17 실탑승 2차 — 내린 뒤 앱은 남은 걷기로 다시 세는데 잠금 화면 · 공유는 계획 시각).
+    계획: 08:14 교대 → 걷기 120초 → 08:16(계획 도착 08:17)."""
+    WALK: dict[str, Any] = {"leg": 2, "step": "walk"}
+
+    def at(self, hour: int, minute: int, second: int = 0) -> int:
+        return round(datetime(2026, 12, 1, hour, minute, second, tzinfo=KST).timestamp())
+
+    def state(self, box: Harness) -> dict[str, Any]:
+        box.service.tick()
+        return box.last()["content-state"]
+
+    def test_server_alight_counts_from_real_alighting(self):
+        """늦게 내렸다: 폰 소식 없이 서버가 내림을 넘겨도 내린 때 + 걷는 시간 · 도착 뒤에도 그 시각."""
+        for extra in ({}, {"alightAt": None}):   # 옛 앱(칸 없음) · 17번(null)
+            box = Harness()
+            box.at(8, 10, 20)
+            box.view.rows = [train("2233", "강남", "출발")]
+            box.service.register(body(leg=1, step="ride", trainNo="2:2233", **extra))
+            box.service.tick()
+            box.at(8, 20)
+            box.view.rows = [train("2233", "교대", "도착")]
+            state = self.state(box)
+            self.assertEqual((state["step"], state["arrivalAt"], state["arrivalName"]), ("walk", self.at(8, 22), None))
+            box.at(8, 22)
+            state = self.state(box)
+            self.assertEqual((state["step"], state["arrivalAt"]), ("done", self.at(8, 22)), "도착에서 계획 시각으로 튀지 않는다")
+
+    def test_phone_walk_time(self):
+        """폰이 셈한 시각: 빨리 · 천천히 걷기를 따라가고, 같은 분이면 푸시가 늘지 않고, null 이면 마지막 값."""
+        box = Harness()
+        box.at(8, 20)
+        box.service.register(body(**self.WALK, hold=True, alightAt=self.at(8, 24)))
+        state = self.state(box)
+        self.assertEqual((state["arrivalAt"], state["arrivalName"]), (self.at(8, 24), None))
+        box.at(8, 21)
+        box.service.register(body(**self.WALK, hold=True, alightAt=self.at(8, 24, 30)))
+        self.assertEqual(box.service.tick(), 0)
+        box.service.register(body(**self.WALK, hold=True, alightAt=self.at(8, 22, 10)))
+        self.assertEqual(self.state(box)["arrivalAt"], self.at(8, 22, 10))
+        box.service.register(body(**self.WALK, hold=True, alightAt=None))
+        self.assertEqual(box.service.tick(), 0)
+        box.at(8, 25)   # 붙들기가 끝나면 그 시각에 도착
+        self.assertEqual(self.state(box)["step"], "done")
+        self.assertEqual(box.last()["content-state"]["arrivalAt"], self.at(8, 22, 10))
+
+    def test_old_phone_repeats_walk(self):
+        """17번 앱(null) · 옛 앱(칸 없음)이 걷는 동안 1분마다 같은 자리를 알려도 처음 걷기 시작한 때부터 센 값 그대로 · 길이 바뀌면 새로."""
+        for extra in ({}, {"alightAt": None}):
+            box = Harness()
+            box.at(8, 20)
+            box.service.register(body(**self.WALK, hold=True, **extra))
+            self.assertEqual(self.state(box)["arrivalAt"], self.at(8, 22))
+            box.at(8, 21)
+            box.service.register(body(**self.WALK, hold=True, **extra))
+            self.assertEqual(box.service.tick(), 0)
+            longer = plan()
+            longer["legs"][2]["seconds"] = 300
+            box.service.register(body(**self.WALK, hold=True, **{**extra, "plan": longer}))
+            self.assertEqual(self.state(box)["arrivalAt"], self.at(8, 26), "다시 찾은 길")
+
+    def test_transfer_walk_keeps_plan(self):
+        """탈 것이 남은 걷기는 폰이 수를 줘도 목적지 계획 시각 그대로(이번 범위 밖)."""
+        box = Harness()
+        box.service.register(body(leg=0, step="walk", hold=True, alightAt=self.at(8, 5)))
+        self.assertEqual(self.state(box)["arrivalAt"], self.at(8, 17))
+
+
 class ProgressTest(unittest.TestCase):
     def test_walk_wait_ride_walk_done(self):
         box = Harness()

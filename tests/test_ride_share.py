@@ -338,6 +338,44 @@ class ShareTest(unittest.TestCase):
             box.service.update(box.user, body(**riding, alightAt="08:14"))
         self.assertEqual(bad.exception.code, "bad_request")
 
+    def test_arrival_follows_last_walk(self):
+        """내려서 걷는 중 도착 시각은 폰이 셈한 값 · 없으면 걷기 시작한 때 + 걷는 시간(2분) — 서버를 다시 켜도 그대로."""
+        box, walk = self.box, {"leg": 2, "step": "walk", "hold": True}
+        made = box.service.create(box.user, "민지", body(leg=1, step="ride", trainNo="2:2233"))
+        shown = lambda service: service.view(made["id"])["arrivesAt"]
+        for extra in ({}, {"alightAt": None}):
+            box.service.update(box.user, body(leg=1, step="ride", trainNo="2:2233"))
+            box.now = at(8, 20)
+            box.service.update(box.user, body(**walk, **extra))
+            self.assertEqual(shown(box.service), round(at(8, 22)))
+            box.now = at(8, 21)
+            box.service.update(box.user, body(**walk, **extra))
+            self.assertEqual((shown(box.service), shown(box.fresh())), (round(at(8, 22)), round(at(8, 22))))
+        box.service.update(box.user, body(**walk, alightAt=round(at(8, 25))))
+        self.assertEqual((shown(box.service), shown(box.fresh())), (round(at(8, 25)), round(at(8, 25))))
+
+    def test_created_while_walking_home_survives_restart(self):
+        """마지막 걷기 중에 만든 공유: 첫 바로잡기(PUT) 전에 서버를 다시 켜도 도착 시각이 만든 때부터 센 그대로다."""
+        box = self.box
+        for extra in ({}, {"alightAt": None}):
+            box.now = at(8, 20)
+            made = box.service.create(box.user, "민지", body(leg=2, step="walk", **extra))
+            box.now = at(8, 21, 30)
+            self.assertEqual([service.view(made["id"])["arrivesAt"] for service in (box.service, box.fresh())], [round(at(8, 22))] * 2)
+
+    def test_far_arrival_does_not_end_share_on_restart(self):
+        """저장한 도착 시각이 받는 범위(앞뒤 12시간) 밖이면 다시 켤 때 본문이 틀린 것이 되어 공유가 끝났다."""
+        box, far = self.box, plan()
+        far["legs"] = [*far["legs"][:2], *({"type": "walk", "seconds": 6 * 3600} for _ in range(3))]   # 걷기 셋 — 18시간
+        walk = {"plan": far, "leg": 2, "step": "walk"}
+        box.now = T0 + 0.9   # DB 의 ref_at 은 초 아래를 버린다 — 범위 끝의 값은 그만큼 밖이 된다
+        edge = T0 + 0.9 + 12 * 3600
+        for extra in (walk, {"leg": 1, "step": "ride", "alightAt": edge}, {"leg": 2, "step": "walk", "alightAt": edge}):
+            made = box.service.create(box.user, "민지", body(**extra))
+            self.assertEqual(box.fresh().view(made["id"])["status"], extra["step"])
+            box.service.update(box.user, body(**extra))
+            self.assertEqual(box.fresh().view(made["id"])["status"], extra["step"])
+
     def test_restart_reloads_from_db(self):
         box = self.box
         made = box.service.create(box.user, "민지", body())

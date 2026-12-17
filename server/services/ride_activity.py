@@ -32,7 +32,8 @@
   시각 · arrivalName 은 그 이름(그대로 보일 글 「강남역」 · 카드 언어)이고, 그 밖에는 목적지 시각 · null(앱이 목적지 이름을 쓴다).
   alightAt 이 수(유닉스 초 · 지금 앞뒤 12시간)면 폰이 셈한 값이라 hold 동안 그대로, null 이면 서버가 탄 지하철의 마지막 소식으로
   셈한다(journey_graph.alight_time). 열차를 못 보거나 급행 · 낡은 자료 · 버스면 마지막 값(처음이면 계획 시각). 칸이 없는 옛 앱은
-  늘 목적지 시각이다. 위치 공유(ride_share.py)는 칸이 없어도 타는 중이면 계획의 내릴 역 시각을 낸다.
+  늘 목적지 시각이다. 목적지 시각은 계획 시각이지만 마지막 걷기(뒤에 탈 것 없음 · 2026-12-17 2차)부터는 폰이 준 alightAt(앱 카드의
+  남은 걷기로 셈한 목적지 시각), 없으면 앞 값, 처음이면 내린 때 + 걷는 시간이다(칸이 없는 옛 앱도 · walk_home). 위치 공유(ride_share.py)는 칸이 없어도 타는 중이면 계획의 내릴 역 시각을 낸다.
 언어(2026-12-09 다국어): 맡기기 본문 lang(ko · en · ja · zh-Hans · zh-Hant — 언어 태그도 받는다 · 모르면 en · 없으면 ko).
   ko 는 위 글 그대로, 그 밖은 services/i18n_messages.py LIVE 글 + 역 · 노선 이름 번역(title · now · next · 알림). line 은 한국어 그대로.
   위치 공유(ride_share.py)는 lang 을 읽지 않는다 — 받는 화면이 이름을 바꾼다.
@@ -200,6 +201,7 @@ class Leg:
     stations: list[int] = field(default_factory=lambda: cast("list[int]", []))
     train: str | None = None    # 길찾기 때 짐작한 열차 번호
     stops: list[str] = field(default_factory=lambda: cast("list[str]", []))   # 버스 정류장 이름(탄 → 내릴 · 양 끝 포함) — 모르면 빈 목록
+    seconds: float = 0.0        # 걷는 시간(길찾기 답 seconds)
     color: str | None = None    # 버스 노선 색(#rrggbb · 길찾기 답 color) — 지하철은 받는 쪽이 노선 이름으로 안다
 
 
@@ -288,15 +290,13 @@ def parse_legs(raw: object, ref: float) -> list[Leg]:
     if not isinstance(raw, list) or not raw or len(cast("list[Any]", raw)) > MAX_LEGS:
         raise RideActivityError(400, "bad_request", "plan.legs 가 맞지 않아요")
     legs: list[Leg] = []
-    walk_seconds: list[float] = []
     for item in cast("list[Any]", raw):
         if not isinstance(item, dict):
             raise RideActivityError(400, "bad_request", "plan.legs 가 맞지 않아요")
         row = cast("Row", item)
         kind = row.get("type")
         if kind == "walk":
-            walk_seconds.append(_number(row.get("seconds", 0), "seconds", 0, LIFE_MAX))
-            legs.append(Leg("walk", label=_text(row.get("label"), "label", required=False)))
+            legs.append(Leg("walk", seconds=_number(row.get("seconds", 0), "seconds", 0, LIFE_MAX), label=_text(row.get("label"), "label", required=False)))
             continue
         if kind not in ("ride", "bus"):
             raise RideActivityError(400, "bad_request", "plan.legs 가 맞지 않아요")
@@ -316,7 +316,6 @@ def parse_legs(raw: object, ref: float) -> list[Leg]:
             leg.line, leg.toward = _text(row.get("route"), "route"), _text(row.get("toward"), "toward")
             leg.stops, leg.color = _bus_stops(row.get("stations")), _bus_color(row.get("color"))
         legs.append(leg)
-        walk_seconds.append(0.0)
     # 걷기 시각: 앞 구간이 끝난 때부터 — 다음이 탈 것이면 그 기다리기 시작까지, 아니면 걷는 시간만큼(Q5 계획 시각)
     moment = ref
     for index, leg in enumerate(legs):
@@ -325,7 +324,7 @@ def parse_legs(raw: object, ref: float) -> list[Leg]:
             continue
         following = legs[index + 1] if index + 1 < len(legs) else None
         leg.start = moment
-        leg.end = max(moment, following.start) if following and following.kind != "walk" else moment + walk_seconds[index]
+        leg.end = max(moment, following.start) if following and following.kind != "walk" else moment + leg.seconds
         moment = leg.end
     return legs
 
@@ -341,15 +340,32 @@ class RideRequest:
     train: str | None
     hold: bool = False          # 폰이 살아 있다 — 이 자리를 HOLD_FOR 동안 붙든다
     follow: bool = False        # 본문에 alightAt 칸이 있다(null 이어도)
-    alight: float | None = None   # 폰이 셈한 내릴 역 시각(타는 중일 때만)
+    alight: float | None = None   # 폰이 셈한 시각 — 타는 중이면 내릴 역, 마지막 걷기면 목적지(그 밖의 자리면 버린다)
 
     def activity(self, activity_id: str, token: str, created: float, expires: float, now: float) -> Activity:
         """이 길로 따라가기 장부 한 줄을 만든다(앱이 붙든 열차가 있으면 서버가 다시 짐작하지 않는다)."""
-        leg = self.legs[self.leg]
-        return Activity(activity_id, token, self.to_name, self.legs, round(self.arrival), created, expires, leg=self.leg, step=self.step,
-                        train=self.train or (leg.train if leg.kind == "ride" else None), pinned=bool(self.train), seen_at=now,
-                        held_until=now + HOLD_FOR if self.hold else 0.0, follow=self.follow, alight_at=self.alight,
-                        alight_phone=self.alight is not None)
+        leg, riding = self.legs[self.leg], self.alight if self.step == "ride" else None
+        activity = Activity(activity_id, token, self.to_name, self.legs, round(self.arrival), created, expires, leg=self.leg, step=self.step,
+                            train=self.train or (leg.train if leg.kind == "ride" else None), pinned=bool(self.train), seen_at=now,
+                            held_until=now + HOLD_FOR if self.hold else 0.0, follow=self.follow, alight_at=riding,
+                            alight_phone=riding is not None)
+        if walks_home(self.legs, self.leg):
+            walk_home(activity, now, self.alight)
+        return activity
+
+
+def walks_home(legs: list[Leg], index: int) -> bool:
+    """마지막 걷기인가 — 이 구간부터 끝까지 탈 것이 없다."""
+    return index < len(legs) and all(leg.kind == "walk" for leg in legs[index:])
+
+
+def walk_home(activity: Activity, now: float, goal: float | None = None) -> None:
+    """마지막 걷기의 목적지 도착 시각을 새로 정한다: goal(폰이 셈한 값), 없으면 지금(내린 때)부터 걷는 시간만큼.
+    arrival_at 하나를 고쳐 잠금 화면 · 공유 · 도착 글이 같은 시각을 쓰고, 이 걷기도 그때 끝난다."""
+    leg, after = activity.legs[activity.leg], sum(later.seconds for later in activity.legs[activity.leg + 1:])
+    leg.start = now
+    leg.end = now + leg.seconds if goal is None else goal - after
+    activity.arrival_at = round(leg.end + after)
 
 
 def parse_ride(row: Row, now: float) -> RideRequest:
@@ -374,12 +390,12 @@ def parse_ride(row: Row, now: float) -> RideRequest:
     raw_alight = row.get("alightAt")
     alight = None if raw_alight is None else _number(raw_alight, "alightAt", now - ALIGHT_RANGE, now + ALIGHT_RANGE)
     return RideRequest(to_name, legs, arrival, leg_index, cast("str", step), _train_number(row.get("trainNo")), hold,
-                       follow="alightAt" in row, alight=alight if step == "ride" else None)
+                       follow="alightAt" in row, alight=alight if step == "ride" or walks_home(legs, leg_index) else None)
 
 
-def keep_display(activity: Activity, old: Activity) -> bool:
+def keep_display(activity: Activity, old: Activity, alight: float | None = None) -> bool:
     """같은 길 · 같은 자리를 다시 알렸으면(폰 따르기 · 1분마다) 실시간으로 고친 이번 역 · 다음 역을 이어 받는다 —
-    다음 차례까지 탄 역으로 되돌아가 보이지 않게. 이어 받았으면 True."""
+    다음 차례까지 탄 역으로 되돌아가 보이지 않게. 이어 받았으면 True. alight: 이번 본문이 준 시각(RideRequest.alight)."""
     if (activity.leg, activity.step, activity.train) != (old.leg, old.step, old.train) or activity.leg >= len(old.legs):
         return False
     # 구간 시각은 맡긴 때마다 달라진다(첫 걷기는 맡긴 때부터) — 같은 구간인지는 탈 것 · 역으로만 본다
@@ -390,6 +406,10 @@ def keep_display(activity: Activity, old: Activity) -> bool:
         if activity.follow and old.follow and old.alight_at is not None and (
                 activity.alight_at is None or activity.alight_at // 60 == old.alight_at // 60):
             activity.alight_at = old.alight_at   # 폰이 안 줬으면 마지막 값 · 같은 분이면 앞 값 그대로(초만 달라 푸시가 늘지 않게)
+        if walks_home(activity.legs, activity.leg) and [leg.seconds for leg in activity.legs[activity.leg:]] == [leg.seconds for leg in old.legs[old.leg:]] and (
+                alight is None or activity.arrival_at // 60 == old.arrival_at // 60):
+            # 마지막 걷기도 같다 — 다시 알릴 때마다 지금부터 새로 세지 않는다(걷는 시간이 달라졌으면 다시 찾은 길이라 새로)
+            new_leg.start, new_leg.end, activity.arrival_at = old_leg.start, old_leg.end, old.arrival_at
         return True
     return False
 
@@ -628,7 +648,7 @@ class RideActivityService:
                 activity.alerted = old.alerted   # 바로잡아도 같은 역을 두 번 깨우지 않는다
             if old and owner:
                 activity.alarm = old.alarm
-                keep_display(activity, old)
+                keep_display(activity, old, ride.alight)
             activity.read_key = old.read_key if old and owner else secrets.token_urlsafe(24)
             activity.client = old.client if old else client
             self._activities[activity_id] = activity
@@ -778,12 +798,15 @@ def push_summary(sent: int, failed: list[PushResult | FcmResult]) -> str:
 
 
 def _next_leg(activity: Activity, now: float) -> None:
+    if activity.follow and activity.leg == len(activity.legs) - 1:
+        activity.arrival_at = ride_alight(activity) or activity.arrival_at   # 내린 역이 목적지 — 도착 글도 보이던 시각 그대로
     activity.leg += 1
     following = activity.legs[activity.leg] if activity.leg < len(activity.legs) else None
     after = activity.legs[activity.leg + 1] if activity.leg + 1 < len(activity.legs) else None
-    if following and following.kind == "walk" and (after is None or after.kind == "walk"):
-        # 탈 것으로 이어지지 않는 걷기(마지막 걷기 등)는 실제로 내린 때부터 걷는 시간만큼(일찍 내렸으면 일찍 끝난다)
-        following.start, following.end = now, now + (following.end - following.start)
+    if walks_home(activity.legs, activity.leg):
+        walk_home(activity, now)   # 실제로 내린 때부터 걷는 시간만큼(일찍 내렸으면 일찍 끝난다)
+    elif following and following.kind == "walk" and after and after.kind == "walk":
+        following.start, following.end = now, now + following.seconds
     activity.step = "walk" if following is None or following.kind == "walk" else "wait"
     activity.train = following.train if following and following.kind == "ride" else None
     activity.pinned, activity.seen_at, activity.live, activity.tracked = False, now, True, False

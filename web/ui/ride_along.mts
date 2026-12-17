@@ -14,7 +14,7 @@ import {
   type LngLat, type RideFixAct, type RideBusLeg, type RideCardView, type RideWhere, type RideLeg, type RideStep, type RideTrainLeg,
 } from '../lib/ride-along.mts';
 import { gotOff, offTrainFixes } from '../lib/ride-along.mts';   // 내림 판정(위치로 · 2026-11-26 중화)
-import { ALIGHT_STALE_MS, alightMs, clockMs, clockText, nextAlightMs, rideLegState, type AlightNews, type RideLegState } from '../lib/ride-along.mts';   // 앱에 넘기는 지금 자리(2026-12-01)
+import { ALIGHT_STALE_MS, alightMs, clockMs, clockText, nextAlightMs, rideLegState, walkGoalMs, type AlightNews, type RideLegState } from '../lib/ride-along.mts';   // 앱에 넘기는 지금 자리(2026-12-01)
 import { RIDE_NO_LOCATION_SAY } from '../lib/ride-along.mts';   // 위치 없이 따라갈 때 한 줄(2026-12-03)
 import { waitNote, type WaitNoteInput } from '../lib/ride-along.mts';   // 개발자 기록의 기다리기 판정 근거 한 줄(2026-12-03)
 import { boardingAway, walkStepJudge, waitStillHere, type BoardingSpot } from '../lib/ride-along.mts';   // 걷기 · 기다리기 판정(앱 잠금 중 판정과 같이 씀 · 2026-12-08)
@@ -186,10 +186,23 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
     if (alight.key !== key) alight = {key, sawLeg: false, offFixes: 0, fewest: Infinity, ringSeen: null, ringDone: false, arriveMs: null};
     return alight;
   };
-  // 타는 중(지하철)이면 내릴 역 시각을 새로 셈한다 — 낼 수 없으면 앞 값 그대로. 셈한 적 있으면 그 시각(ms), 아니면 null
+  // 마지막 걷기의 목적지 도착 시각(ms · 앱 다리 · 공유로 — 카드의 남은 걷기와 같은 셈). 서 있으면 카드의 분이 그대로라 시각이 밀리고, 위치가 끊기면 마지막 값.
+  //  legs: 이 값을 셈한 길 — 길을 다시 찾으면(rerouteFrom) 새 배열이라 새로 셈한다
+  let goal = {key: '', legs: null as RideLeg[] | null, ms: null as number | null};
+  function walkGoal(index:number):number | null {
+    if (!ride) return null;
+    const key = `${ride.startedMs}:${ride.at}`;
+    if (goal.key !== key || goal.legs !== ride.legs) goal = {key, legs: ride.legs, ms: null};
+    if (goal.ms !== null && !freshFix() && !standingStill()) return goal.ms;
+    const fresh = walkGoalMs(ride.legs, index, ride.leftM, measuredPace(ride.track), Date.now());
+    if (fresh !== null) goal.ms = goal.ms === null ? fresh : nextAlightMs(goal.ms, fresh);
+    return goal.ms;
+  }
+  // 마지막 걷기면 목적지 시각(walkGoal) · 타는 중(지하철)이면 내릴 역 시각을 새로 셈한다 — 낼 수 없으면 앞 값 그대로. 셈한 적 있으면 그 시각(ms), 아니면 null
   //  live: 지금 앱에 · 서버에 넘겨도 되는 값인가(화면이 보이고 자료가 새것) — 아니면 서버가 셈하게 null 을 보낸다
   function alightClock():{ ms:number | null; live:boolean } {
     const current = step(), leg = current?.kind === 'ride' ? legAt(current.leg) : null;
+    if (current?.kind === 'walk') return {ms: walkGoal(current.leg), live: true};
     if (!ride || leg?.type !== 'ride') return {ms: null, live: false};
     const state = alightOf(), nowMs = Date.now(), live = !document.hidden && nowMs - feedFreshAt() <= ALIGHT_STALE_MS;
     const plan = live ? planOf(ride.train) : null, news = plan && planner.alightNews?.(plan as never);

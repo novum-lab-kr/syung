@@ -8,7 +8,8 @@
 - 끝: 도착(마지막 구간을 지남 · 또는 폰이 PUT arrived:true 로 실제 도착을 알림) · 보낸 사람이 끄기 · 만든 때부터 3시간 중 먼저(D3). 한 사람에 공유 하나 — 새로 만들면 앞 것은 끝난다.
 - 저장: 회원 DB ride_shares(마이그레이션 12) — 링크 번호는 해시로만. 서버를 다시 켜도 DB 에서 다시 읽어 잇는다.
   끝나면 맡긴 길을 지우고 줄은 하루 뒤 지운다. 탈퇴하면 줄이 같이 지워지고 다음 차례에 메모리에서도 빠진다.
-- 도착 시각 arrivesAt: 타는 중이면 지금 탄 구간의 내릴 역(정류장 — legs 의 "now" 줄 to) 시각, 그 밖에는 목적지 계획 시각
+- 도착 시각 arrivesAt: 타는 중이면 지금 탄 구간의 내릴 역(정류장 — legs 의 "now" 줄 to) 시각, 그 밖에는 목적지 계획 시각 —
+  마지막 걷기부터는 남은 걷기로 셈한 목적지 시각(ride_activity.walk_home)
   (2026-12-17 사용자 「내릴 역 시각으로 맞추자」 — D7 「계획 시각 그대로」를 바꿈). 본문에 alightAt 칸이 있으면 탄 열차를 따라가고
   (ride_activity.py 머리글 「도착 시각」) 칸이 없는 옛 앱 · 웹은 계획의 내릴 역 시각이다. 남은 정거장은 지금 구간(지하철)의 내릴 역까지.
   경로 전체(지나온 · 지금 · 남은)의 탈 구간 역 이름은 legs(2026-12-08 추가 — 기존 칸은 그대로).
@@ -33,7 +34,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from server.config import RideShareConfig
-from server.services.ride_activity import HOLD_FOR, MAX_TEXT, RideActivityError, advance, content_state, keep_display, parse_ride, ride_alight
+from server.services.ride_activity import ALIGHT_RANGE, HOLD_FOR, MAX_TEXT, RideActivityError, advance, content_state, keep_display, parse_ride, ride_alight, walks_home
 
 if TYPE_CHECKING:   # 타입만
     from collections.abc import Callable
@@ -125,6 +126,15 @@ def _clean_request(row: Row) -> dict[str, Any]:
     if isinstance(plan.get("arrives"), str):
         clean_plan["arrives"] = plan["arrives"]
     return {key: row[key] for key in ("to", "from", "leg", "step", "trainNo", "hold", "alightAt") if key in row} | {"plan": clean_plan}
+
+
+def _saved_request(request: Row, activity: Activity, ref_at: int) -> str:
+    """DB 에 적을 맡기기 본문. 마지막 걷기면 지금 목적지 도착 시각을 alightAt 에 실어 서버를 다시 켜도 걷기 시작한 때부터 센 그대로 잇는다.
+    ref_at(같이 적는 때)에서 ALIGHT_RANGE 밖의 수는 null 로 — 그대로 두면 다시 켤 때 틀린 본문이 되어 공유가 끝난다(_from_row)."""
+    at = activity.arrival_at if walks_home(activity.legs, activity.leg) else request.get("alightAt")
+    if at is not None:
+        request = {**request, "alightAt": at if abs(at - ref_at) <= ALIGHT_RANGE else None}
+    return json.dumps(request, ensure_ascii=False, separators=(",", ":"))
 
 
 def _progress_of(activity: Activity) -> tuple[int, str, str | None]:
@@ -321,7 +331,7 @@ class RideShareService:
             expires = now + LIFE
             activity = ride.activity(id_hash, "", now, expires, now)
             progress = _progress_of(activity)
-            if not self.store.add_ride_share(id_hash, user_id, json.dumps(request, ensure_ascii=False, separators=(",", ":")), int(now),
+            if not self.store.add_ride_share(id_hash, user_id, _saved_request(request, activity, int(now)), int(now),
                                              progress, int(now), int(expires)):
                 raise RideShareError(401, "login", "로그인이 필요해요")   # 그사이 탈퇴했다
             with self._lock:
@@ -359,7 +369,8 @@ class RideShareService:
             if share is None:
                 raise RideShareError(404, "not_found", "지금 공유가 없어요")
             activity = ride.activity(share.id_hash, "", share.created_at, share.expires_at, now)
-            keep_display(activity, share.activity)
+            keep_display(activity, share.activity, ride.alight)
+            saved = _saved_request(request, activity, int(now))
             if arrived:   # 차례(tick)의 도착과 같이 끝낸다 — 경로는 모두 지나옴. 메모리는 DB 에 끝을 적은 뒤에 바꾼다
                 activity.leg = len(activity.legs)
                 done = _legs(activity, self._view)
@@ -369,7 +380,7 @@ class RideShareService:
         if arrived:
             self._end(share.id_hash, int(now), "arrived", done)
             return {"ok": True, "expiresAt": round(share.expires_at)}
-        self.store.update_ride_share(share.id_hash, json.dumps(request, ensure_ascii=False, separators=(",", ":")), int(now), share.saved)
+        self.store.update_ride_share(share.id_hash, saved, int(now), share.saved)
         self.wake.set()
         return {"ok": True, "expiresAt": round(share.expires_at)}
 

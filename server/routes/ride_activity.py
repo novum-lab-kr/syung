@@ -11,6 +11,7 @@ PUT    /api/ride/activity        {activityId, pushToken, to, plan:{legs, arrives
                                   alightAt: 지금 탄 구간의 내릴 역 시각 — 수(유닉스 초 · 지금 앞뒤 12시간, 아니면 400)면 폰이 셈한 값을 보이고,
                                         null 이면 서버가 탄 열차로 셈한다. 칸이 있으면 타는 중 arrivalAt 이 내릴 역 시각 · arrivalName 이 그 이름,
                                         없으면(옛 앱) 늘 목적지 시각 · null
+                                        마지막 걷기(뒤에 탈 것 없음)면 폰이 셈한 목적지 도착 시각 — null · 없으면 앞 값(처음이면 내린 때 + 걷는 시간)
                                   같은 activityId 로 다시 보내면 바로잡기(앱이 앞에 왔을 때 — 앱 값이 맞다)
                                   Android 는 바로잡기에 머리말 X-Ride-Key 가 맞아야 한다(아니면 409 conflict) · 자리가 차면 429 limit
 DELETE /api/ride/activity/<id>   앱이 스스로 끝냈다 → 204(없어도 204). Android 맡기기는 머리말 X-Ride-Key 가 맞아야 지운다(틀려도 204)
