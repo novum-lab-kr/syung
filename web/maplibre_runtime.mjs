@@ -1993,6 +1993,10 @@ function appRideLogDeveloper(on) {
 		appRideLogAsked = false;
 	});
 }
+function forgetRideLog() {
+	if (devRideLog) devRideLog.forgetHere();
+	else __vitePreload(() => import("./user/dev_ride_log.mjs").then((m) => devRideLog ? devRideLog.forgetHere() : m.forgetRideLogHere(rideStore)), [], import.meta.url).catch(() => {});
+}
 var appRideActs = null;
 var appSkyKey = "";
 var appSkyTurn = 0;
@@ -3060,6 +3064,7 @@ function appActions() {
 		rideArrived: () => {
 			rideAlong.arrive();
 		},
+		forgetHere: () => forgetRideLog(),
 		rideLogDeveloper: (on) => appRideLogDeveloper(on),
 		rideLogSent: (id, status) => {
 			appRideLogAnswered?.(id, status);
@@ -3760,8 +3765,7 @@ if (!appMapMode()) {
 		journey.forgetHere();
 		forgetRideHere(rideStore);
 		forgetDraftHere();
-		if (devRideLog) devRideLog.forgetHere();
-		else __vitePreload(() => import("./user/dev_ride_log.mjs").then((m) => devRideLog ? devRideLog.forgetHere() : m.forgetRideLogHere(rideStore)), [], import.meta.url).catch(() => {});
+		forgetRideLog();
 		map.getSource("me")?.setData({
 			type: "FeatureCollection",
 			features: []

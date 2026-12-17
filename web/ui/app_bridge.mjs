@@ -423,7 +423,8 @@ function parseAppMessage(raw, facts) {
 					status: data.status
 				}
 			};
-		case "rideArrived": return {
+		case "rideArrived":
+		case "forgetHere": return {
 			ok: true,
 			command: { type }
 		};
@@ -547,7 +548,10 @@ function run(actions, command, reply) {
 		case "rideLogSent":
 			need(actions.rideLogSent, command.type).call(actions, command.id, command.status);
 			return;
-		case "rideArrived": need(actions.rideArrived, command.type).call(actions);
+		case "rideArrived":
+			need(actions.rideArrived, command.type).call(actions);
+			return;
+		case "forgetHere": need(actions.forgetHere, command.type).call(actions);
 	}
 }
 function runRideAct(card, command) {
