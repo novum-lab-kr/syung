@@ -301,7 +301,7 @@ def trusted_trades(path: Path, members: list[str], licenses: dict[str, list[Lice
 def closed_before(row: dict[str, str], old: OldCloses) -> bool:
     """기준일 전에 닫은 가게인가 — license_verdict 가 영업 중 인허가를 하나도 못 맞춘 줄에만 묻는다. 아래가 모두 맞을 때만 참(하나라도 엇갈리면 남긴다):
       1) 같은 주소 · 정확히 같은 이름 인허가가 모두 「폐업」이고 폐업일이 있다(휴업 · 전출 · 말소가 섞이면 모른다)
-      2) 그중 믿는 업종(trusted_trades)이 있다  3) 같은 지번에 이름이 맞는(품기 포함) 영업 인허가가 없다(도로명이 다르게 적힌 것)
+      2) 그중 믿는 업종(trusted_trades)이 있다  3) 같은 지번에 이름이 맞는(품기 포함) 영업 인허가가 없다(도로명이 다르게 적힌 것) — 지번을 못 읽으면 남긴다
       4) 상가정보에 오른 달(상가업소번호)이 마지막 폐업보다 앞 달이다 — 닫은 뒤에 오른 가게는 인허가 없이 계속하는 가게일 수 있다
       5) 닫힌 자리 MOVED_M 안에도 이름이 맞는 영업 인허가가 없다(바로 옆 번지로 옮겨 영업 중) — 닫힌 자리 좌표를 모르면 남긴다."""
     names = names_of(row)
@@ -313,9 +313,10 @@ def closed_before(row: dict[str, str], old: OldCloses) -> bool:
     if listed is None or listed[1] >= max(close.closed for close in found)[:7].replace("-", ""):
         return False
     spots = {close.spot for close in found if close.spot}
-    if not spots:
+    lot = norm_lot(row.get(LOT_ADDRESS_COLUMN) or "")
+    if not spots or not lot:
         return False
-    still = set(old.open_lots.get(norm_lot(row.get(LOT_ADDRESS_COLUMN) or ""), ()))
+    still = set(old.open_lots.get(lot, ()))
     for spot in spots:
         still.update(old.open_near(spot))
     return not any(same_name(name, other) for other in still for name in names)

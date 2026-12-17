@@ -214,6 +214,7 @@ class LicenseTest(unittest.TestCase):
         self.assertTrue(self.gone([closed, self.licence("영업/정상", "옛집", road="서울특별시 서초구 다른로 1", lot="서울특별시 서초구 서초동 10-3", east="200061")]))
         self.assertFalse(self.gone([closed, self.licence("영업/정상", "옛집", road="서울특별시 서초구 다른로 1", lot="서울특별시 서초구 서초동 10-3", east="200059")]))   # 옆 번지로 옮겨 영업 중
         self.assertFalse(self.gone([self.licence("폐업", "옛집", "2026-08-01", east="")]))   # 닫힌 자리를 몰라 옮겼는지 못 본다
+        self.assertFalse(self.gone([closed], 지번주소="서울특별시 서초구 서초동"))   # 번지를 몰라 같은 지번에서 영업 중인지 못 본다
         self.assertFalse(self.gone([closed, self.licence("휴업", "옛집")]))
         self.assertFalse(self.gone([self.licence("폐업", "옛집")]))   # 폐업일을 모른다
         self.assertFalse(self.gone([self.licence("취소/말소/만료/정지/중지", "옛집", "2026-08-01")]))
