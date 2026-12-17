@@ -25,7 +25,15 @@ export function stopTiming(tm:{ zone:number; stand?:number }):{ dwell:number; st
   return {dwell,stand,brake:dwell-stand,pullOut:tm.zone-dwell};
 }
 export function createTrainPlanner({stations,stationByLine,key,normStatus,route,merc,realGeom,geom,trainPose,mercStop,catchup,catchupAt,predictStops,isRide,getTrains}:TrainPlannerDeps){
-  function kstMs(v:unknown):number{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);return m?Date.UTC(+m[1]!,+m[2]!-1,+m[3]!,+m[4]!-9,+m[5]!,+m[6]!):NaN}
+  // 시각 글자 → ms. 열차마다 프레임에 몇 번씩 같은 글자를 묻는다: 글자만으로 정해지는 값이라 기억해 두고, 새 시각이 계속 오니 KST_MAX 개에서 비운다
+  const KST_MAX=2000,kstSeen=new Map<string,number>();
+  function kstMs(v:unknown):number{
+    if(typeof v!=='string')return parseKst(v);
+    let ms=kstSeen.get(v);if(ms!==undefined)return ms;
+    if(kstSeen.size>=KST_MAX)kstSeen.clear();
+    ms=parseKst(v);kstSeen.set(v,ms);return ms;
+  }
+  function parseKst(v:unknown):number{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);return m?Date.UTC(+m[1]!,+m[2]!-1,+m[3]!,+m[4]!-9,+m[5]!,+m[6]!):NaN}
   function age(v:unknown):number{const t=kstMs(v);return t===t?Math.max(0,((clock()===frameClock?frameEpoch:Date.now())-t)/1000):0}
   // 열차 위치를 정하는 시계. 1인칭으로 탈 때는 그 화면 프레임의 시각(rAF): 부르는 순간의 시각을 쓰면 프레임마다 몇 ms 씩 들쭉날쭉하고,
   // 120 Hz 화면에서는 10 ms 묶음(trainPose) 때문에 두 프레임에 한 번만 움직였다(탈 때 끊겨 보인다 — 2026-10-06 덕배). 프레임이 멈추면(250 ms — 역에 서 있을 때 등) 지금 시각.

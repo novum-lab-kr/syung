@@ -251,7 +251,7 @@ export class TrafficSim {
     for (const e of G.edges) { if (e.level < 0 || e.box[2] < x0 || e.box[0] > x1 || e.box[3] < y0 || e.box[1] > y1) continue; const d = this.per100[e.cls] || 0; if (!d || e.len < 2 * this.clearance + 6) continue; const V = visibleRanges(e, box); if (!V.len) continue; vis.push([e, V]); want += V.len / 100 * d }   // only the part of each street that is in view counts (and gets the cars)
     const target = Math.min(cap, Math.round(want * fade));
     // move
-    for (const e of G.edges) e.q.length = 0;
+    const busy:Edge[] = [];   // 차가 있는 길만(화면 둘레 길은 수천인데 차는 많아야 몇백) — e.q 는 이 step 안에서만 쓰고 끝에서 비운다
     const nowPos = (c:Car) => { const p = G.poseAt(c.e, c.s, 0, 1); c.x = p.x; c.y = p.y; return p };
     for (let i = cars.length - 1; i >= 0; i--) {
       const c = cars[i]!, e = c.e;
@@ -264,10 +264,11 @@ export class TrafficSim {
           if (L !== 'green' && dStop > -.5 && !(L === 'yellow' && dStop < c.v * c.v / 7)) { tv = Math.min(tv, Math.sqrt(2 * 3.5 * Math.max(0, dStop))); if (dStop < .5) tv = 0 } }
         c.tv = tv;
       }
+      if (!e.q.length) busy.push(e);
       e.q.push(c);
     }
     // following, lane by lane and direction by direction
-    for (const e of G.edges) { const q = e.q; if (q.length < 2) continue;
+    for (const e of busy) { const q = e.q; if (q.length < 2) continue;
       q.sort((a, b) => (a.dir - b.dir) || (a.lane - b.lane) || ((a.dir > 0 ? a.s : e.len - a.s) - (b.dir > 0 ? b.s : e.len - b.s)));
       for (let i = 0; i + 1 < q.length; i++) { const a = q[i]!, b = q[i + 1]!; if (a.dir !== b.dir || a.lane !== b.lane) continue;
         const pa = a.dir > 0 ? a.s : e.len - a.s, pb = b.dir > 0 ? b.s : e.len - b.s, gap = pb - pa - (a.len + b.len) / 2 - 1.2, want = 1 + a.v * .9;
@@ -305,6 +306,7 @@ export class TrafficSim {
         const c = this.spawn(e, s, dir); nowPos(c); visible++;
       }
     } else if (visible > target * 1.3) { let n = Math.min(3, visible - target); for (const c of cars) { if (n <= 0) break; if (!c.dying && c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1) { c.dying = true; n-- } } }
+    for (const e of busy) e.q.length = 0;
     // poses: x, y, yaw, kind, r, g, b, scale, brake, lane
     const P = this.poses; let n = 0;
     // 차는 제 차로 폭에 맞춰 줄이고(fitScale) 가장자리가 차도 밖으로 나가지 않게 선에서 덜 비킨다(keepOnRoad) — 잰 폭(실폭도로)이 좁은 골목 · 키운 낮은 줌

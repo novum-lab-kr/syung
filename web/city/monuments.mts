@@ -152,6 +152,7 @@ void main(){
   o = vec4(clamp(col, 0., 1.), 1.);
 }`;
 
+const RING_PAD_M = .01;   // inPalace 의 네모를 이만큼 넓힌다 — 테두리 바로 위의 점은 늘 본 셈(테두리 돌기)이 정한다
 interface GLChunk { va:WebGLVertexArrayObject; b:WebGLBuffer; n:number; rect:Rect4; top:number }   // rect: 지역 미터에서 이 조각이 덮는 사각 [x0, x1, y0, y1] — 폰의 거리 줄이기에 쓴다
 interface GLMesh { chunks:GLChunk[] }   // 모델 하나를 공간 칸(약 150 m)으로 나눈 조각들 — 칸마다 먼 곳 줄이기를 받는다
 interface Placed { M:(typeof MONUMENTS)[number]; x:number; y:number; rot:[number, number]; mesh:GLMesh | null }
@@ -196,13 +197,17 @@ export class Monuments {
     return (item.mesh = { chunks });
   }
   // 궁(경복궁 · 창덕궁) 안 · 도성문 둘레인지(지역 미터) — 도시 나무가 이 안을 비켜 전용 나무에 자리를 내주고 문 육축 위에 서지 않는다
-  palaceM:[number, number][][] | null = null;
+  palaceM:{ ring:[number, number][]; box:Rect4 }[] | null = null;   // box: 테두리를 감싼 네모(x0 · x1 · y0 · y1)
   gateM:[number, number, number][] | null = null;   // 도성문 둘레 원(지역 미터 x · y · 반경)
   inPalace = (x:number, y:number):boolean => {
     const gates = (this.gateM ??= GATE_YARDS.map(({ lngLat: [lng, lat], radiusM }) => { const [gx, gy] = toM(lng, lat); return [gx, gy, radiusM] as [number, number, number] }));
     if (gates.some(([gx, gy, radius]) => Math.hypot(x - gx, y - gy) < radius)) return true;
-    const rings = (this.palaceM ??= [palaceRing(), cdgRing(), dsgRing(), jmjRing(), cggRing(), ghgRing(), hhmRing(), jmRing(), sjRing(), hgRing(), wgRing(), mdRing(), s2Ring(), sdRing(), jgRing(), beRing(), bcRing(), ...tombRings()].map(ring => ring.map(([lng, lat]) => toM(lng, lat))));
-    return rings.some(ring => {
+    const rings = (this.palaceM ??= [palaceRing(), cdgRing(), dsgRing(), jmjRing(), cggRing(), ghgRing(), hhmRing(), jmRing(), sjRing(), hgRing(), wgRing(), mdRing(), s2Ring(), sdRing(), jgRing(), beRing(), bcRing(), ...tombRings()].map(lngLats => {
+      const ring = lngLats.map(([lng, lat]) => toM(lng, lat)), xs = ring.map(([px]) => px), ys = ring.map(([, py]) => py);
+      return { ring, box: [Math.min(...xs) - RING_PAD_M, Math.max(...xs) + RING_PAD_M, Math.min(...ys) - RING_PAD_M, Math.max(...ys) + RING_PAD_M] as Rect4 };
+    }));
+    return rings.some(({ ring, box }) => {
+      if (x < box[0] || x > box[1] || y < box[2] || y > box[3]) return false;   // 나무 자리 대부분은 어느 궁 · 능에서도 멀다 — 네모 밖이면 테두리를 돌지 않는다
       let inside = false;
       for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i]!, [xj, yj] = ring[j]!; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside }
       return inside;

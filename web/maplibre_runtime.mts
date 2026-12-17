@@ -143,7 +143,7 @@ type CityStyleMap=import('./city/style.mts').CityStyleMap;
 type RuntimePlan=Omit<TrainPlan,'hold'|'creep'|'glide'>&{hold?:number|null;creep?:TrainPlan['creep']|null;glide?:TrainPlan['glide']|null;m?:number;blend?:{at:number;x:number;y:number}|null};
 interface Pose{dist:number;moving:boolean;stand?:{t:number;dur:number;st:MapStation}|null}
 // 승강장 자리(buildStationFeatures): 선 · 노선 칸 · 폭(m) · 승강장 몫 — 리본은 가운데 · 반 길이 · 출구 쪽 통로 끝도
-interface Rect{coords:LngLat[];offset:number;widthM:number;plat:number;center?:LngLat;half?:number;reach?:LngLat|null}
+interface Rect{coords:LngLat[];offset:number;widthM:number;plat:number;center?:LngLat;half?:number;reach?:LngLat|null;ends?:[Merc,Merc]}
 // track_shapes.json(pipeline/build_track_shapes.py) — 옛 판은 edges 없이 이 묶음 자체가 edges
 interface TrackShapes{edges?:Record<string,LngLat[]>;stops?:Record<string,LngLat>;stopDirs?:Record<string,LngLat>;stopHalf?:Record<string,number>;platformHalf?:Record<string,number>;stopWidth?:Record<string,number>;stopReach?:Record<string,LngLat>}
 // 점검 창구(window.__subwayWebGL — 점검 스크립트가 쓴다) · 해 시각 미리 보기(__sunTime)
@@ -185,7 +185,8 @@ const edgeOffset=(line:string,a:number,b:number)=>{const shared=[...(edgeLines.g
 let shapes:Record<string,LngLat[]>={},stops:Record<string,LngLat>={},stopDirs:Record<string,LngLat>={},stopHalf:Record<string,number>={},platformHalf:Record<string,number>={},stopWidth:Record<string,number>={},stopReach:Record<string,LngLat>={};   // stopDirs: platform direction (east, north) per line:stop, along its street   // stopReach: 출구가 한쪽 끝 밖에 몰린 역의 통로 끝 [lon, lat]
 // 기본·심시티는 도로 맞춤 경로 끝과 같은 옮긴 역 점을, 롤코는 원래 역 점(stops)을 써요. 원본 stops는 바꾸지 않아요.
 const stopPos=(line:string,s:MapStation):LngLat=>{const k=`${line}:${s.id}`,m=(snapStops as Record<string,number[]|undefined>)[k];return m?[m[0]!,m[1]!]:stops[k]||[s.lon,s.lat]};   // 롤코도 같은 역 점: 롤코가 심시티 고가(cityGeom) 위를 달리게 된 뒤(4899978)에도 원본 역 점을 써서 승강장이 어긋났다(2026-10-10 화랑대)
-const stopMerc=new Map<string,Merc>(),mercStop=(line:string,s:MapStation)=>{const k=`${line}:${s.id}`;let m=stopMerc.get(k);if(!m){m=maplibregl.MercatorCoordinate.fromLngLat(stopPos(line,s));stopMerc.set(k,m)}return m};
+// 열차마다 프레임에 몇 번씩 묻는다: 글자 열쇠를 만들지 않게 노선 → 역 번호 두 단으로 기억한다(칸 수 = 노선의 역 수)
+const stopMerc=new Map<string,Map<number,Merc>>(),mercStop=(line:string,s:MapStation)=>{let known=stopMerc.get(line);if(!known)stopMerc.set(line,known=new Map());let m=known.get(s.id);if(!m){m=maplibregl.MercatorCoordinate.fromLngLat(stopPos(line,s));known.set(s.id,m)}return m};
 // OSM track polylines are simplified to a few metres, which reads as kinks when zoomed in;
 // round them with Chaikin corner-cutting (endpoints stay put so edges still meet at the stop).
 function chaikin(pts:LngLat[],rounds=3){
@@ -245,7 +246,16 @@ function geom(line:string,a:number,b:number):Geom{return modeCtl.settings().trac
 // 기본·심시티에서 스냅이 있으면 노선·열차·승강장·여정이 같은 도로 맞춤 경로를 따라가요.
 // 스냅이 없으면 기존 선로 경로를 써요(롤코도 같은 경로 — 고가 위를 달려요).
 const cityCoords=(line:string,lo:number,hi:number):LngLat[]=>cityViaduct.snapped(line,lo,hi)||edgeCoords(line,lo,hi);
-function cityGeom(line:string,a:number,b:number):Geom{const lo=Math.min(a,b),hi=Math.max(a,b),sn=cityViaduct.snapped(line,lo,hi);if(!sn)return realGeom(line,a,b);const id=`s:${line}:${lo}:${hi}`;let g=edgeGeom.get(id) as Geom|undefined;if(g)return g;g=withCum(sn.map(c=>maplibregl.MercatorCoordinate.fromLngLat(c)));edgeGeom.set(id,g);return g}
+function cityGeom(line:string,a:number,b:number):Geom{
+  const pair=Math.min(a,b)*STATION_IDS+Math.max(a,b);let known=cityGeoms.get(line);if(!known)cityGeoms.set(line,known=new Map());
+  let g=known.get(pair);if(g)return g;
+  if(known.size>=CITY_GEOMS_MAX)known.clear();
+  g=snappedGeom(line,a,b);known.set(pair,g);return g;
+}
+// cityGeom 의 빠른 길: 고가가 프레임마다 구간 수백 개를 묻는데 그때마다 글자 열쇠를 만들지 않게, 노선 → 두 역 번호를 합친 숫자로 찾는다.
+// 도형의 주인은 edgeGeom 이라 edgeGeom 을 비우는 곳에서 같이 비운다. 역 번호는 STATION_IDS 보다 작은 정수라 서로 다른 구간이 같은 숫자가 되지 않는다(tests/train_canvas_memo)
+const STATION_IDS=1e6,CITY_GEOMS_MAX=1000,cityGeoms=new Map<string,Map<number,Geom>>();   // CITY_GEOMS_MAX: 노선마다 기억하는 구간 수(노선의 구간은 많아야 백여 개)
+function snappedGeom(line:string,a:number,b:number):Geom{const lo=Math.min(a,b),hi=Math.max(a,b),sn=cityViaduct.snapped(line,lo,hi);if(!sn)return realGeom(line,a,b);const id=`s:${line}:${lo}:${hi}`;let g=edgeGeom.get(id) as Geom|undefined;if(g)return g;g=withCum(sn.map(c=>maplibregl.MercatorCoordinate.fromLngLat(c)));edgeGeom.set(id,g);return g}
 function basicDrawGeom(line:string,a:number,b:number):Geom{
   const lo=Math.min(a,b),hi=Math.max(a,b),track=basicTrack(line,lo,hi);if(!track.shifted)return cityGeom(line,a,b);
   const key=`b:${line}:${lo}:${hi}`;
@@ -348,7 +358,7 @@ function buildStationFeatures(){
   }));
 }
 
-const shapesReady=fetch(serverUrl('./track_shapes.json'),{cache:'no-cache'}).then(r=>r.ok?r.json():{}).then((d:TrackShapes|null)=>{d=d||{};shapes=d.edges||(d.stops?{}:d as unknown as Record<string,LngLat[]>);stops=d.stops||{};stopDirs=d.stopDirs||{};stopHalf=d.stopHalf||{};platformHalf=d.platformHalf||{};stopWidth=d.stopWidth||{};stopReach=d.stopReach||{};smoothCache.clear();basicRouteCache.clear();stationRects.clear();rectsV++;edgeGeom.clear();coasterMotion.clear();coasterGeo.reset();stopMerc.clear();if(Object.keys(shapes).length)document.querySelector('.provenance')?.insertAdjacentHTML('beforeend',' '+tr('선로 형태는 © OpenStreetMap contributors 자료를 사용했습니다.'));planner.rebuild()}).catch(()=>{});
+const shapesReady=fetch(serverUrl('./track_shapes.json'),{cache:'no-cache'}).then(r=>r.ok?r.json():{}).then((d:TrackShapes|null)=>{d=d||{};shapes=d.edges||(d.stops?{}:d as unknown as Record<string,LngLat[]>);stops=d.stops||{};stopDirs=d.stopDirs||{};stopHalf=d.stopHalf||{};platformHalf=d.platformHalf||{};stopWidth=d.stopWidth||{};stopReach=d.stopReach||{};smoothCache.clear();basicRouteCache.clear();stationRects.clear();rectsV++;edgeGeom.clear();cityGeoms.clear();coasterMotion.clear();coasterGeo.reset();stopMerc.clear();if(Object.keys(shapes).length)document.querySelector('.provenance')?.insertAdjacentHTML('beforeend',' '+tr('선로 형태는 © OpenStreetMap contributors 자료를 사용했습니다.'));planner.rebuild()}).catch(()=>{});
 // Phones (touch devices): render at most 2× device pixels and raise 3D buildings from zoom 16 (map/layers.mts).
 const PHONE=matchMedia('(max-width:720px),(pointer:coarse)').matches;
 // 롤코 1인칭 발열(덕배 2026-10-17): 휴대폰은 탈 때만 그리는 배율 1.5(점 수 약 44 % 줄임). 비교: 주소에 #ridepx=2(배율 그대로).
@@ -557,10 +567,11 @@ function cityXrayTargets(){
   const out=[...xrayPlat.out];
   if(X.trains&&trainsEnabled)xrayTrains(X,out,inV,m,unit,zoom);
   return out}
+// 지도를 미는 동안 프레임마다 화면 밖 승강장까지 훑는다: 두 끝 좌표는 승강장 자료(r)에 적어 두고 쓴다 — 승강장을 다시 지으면 r 이 새것이라 같이 버려진다
 function xrayPlatforms(X:XrayPack,inV:(x:number,y:number)=>boolean,m:number,unit:number){
   const out:XrayBox[]=[];
   for(const [k,r] of stationRects){const c=r.coords,i=k.lastIndexOf(':'),line=k.slice(0,i),id=+k.slice(i+1);
-    const P=maplibregl.MercatorCoordinate.fromLngLat(c[0]!),Q=maplibregl.MercatorCoordinate.fromLngLat(c[c.length-1]!),cx=(P.x+Q.x)/2,cy=(P.y+Q.y)/2;if(!inV(cx,cy))continue;
+    const [P,Q]=r.ends??=[maplibregl.MercatorCoordinate.fromLngLat(c[0]!),maplibregl.MercatorCoordinate.fromLngLat(c[c.length-1]!)],cx=(P.x+Q.x)/2,cy=(P.y+Q.y)/2;if(!inV(cx,cy))continue;
     const h=cityViaduct.stationH(line,id)*m,box={z0:h-X.platformBelowM*m,z1:h+X.platformAboveM*m,w:(Math.max(r.widthM||0,10)/2+X.platformMarginM)*m+Math.abs(r.offset||0)*unit,m};
     if(r.center&&c.length>2){   // 리본(선로 따라 휜 승강장): 호를 고르게 pieceM 이하 조각으로 — 건물 층이 조각을 다시 자르지 않게(곧은 막대와 같은 조각 수)
       const M=c.map(q=>maplibregl.MercatorCoordinate.fromLngLat(q)),cum=[0];for(let j=1;j<M.length;j++)cum.push(cum[j-1]!+Math.hypot(M[j]!.x-M[j-1]!.x,M[j]!.y-M[j-1]!.y));
