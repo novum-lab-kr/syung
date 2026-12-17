@@ -6,9 +6,10 @@ import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import "../components/time_field.mjs";
 import { SHEET_HIGH, bindSheetGrab, growSteps } from "../ui/sheet_grab.mjs";
 import { LOCATION_CONSENT_EVENT, browserDeviceConsentRecord, markLocationPress } from "./location_consent.mjs";
+import { DAYS, chosenAfter, esc, nextRideDay, quickestRoute, rideSig, routeAt, routeFilterView, routeForTicket, routeUrl, shortName, usefulRoutes } from "./ticket_routes.mjs";
+import { createTicketStart } from "./ticket_start.mjs";
 import "../components/account_page.mjs";
 import { accountView, avatarLook, drawProviders, nameLength } from "./account_view.mjs";
-import { DAYS, chosenAfter, esc, nextRideDay, quickestRoute, rideSig, routeAt, routeFilterView, routeForTicket, routeUrl, shortName, usefulRoutes } from "./ticket_routes.mjs";
 import "../components/button.mjs";
 import "../components/ticket_card.mjs";
 import "../components/place_field.mjs";
@@ -140,7 +141,7 @@ async function fillChain(t, put) {
 var ROUTE_CHANGED_NOTE = tr("이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요");
 var TICKET_DRAFT_KEY = "syung-ticket-draft";
 var MAP_WAIT_MS = 15e3;
-async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation, signedOut } = {}) {
+async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, mapLoaded, devRides, ensureLocation, signedOut, memberKnown, savedTickets, quietLocation, stations = [] } = {}) {
 	const item = $("accountItem"), sheet = $("loginSheet");
 	if (!item || !sheet) return;
 	let answer = null;
@@ -150,7 +151,10 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		return;
 	}
 	const providers = answer.status === 200 ? answer.body?.providers || [] : [];
-	if (!providers.length) return;
+	if (!providers.length) {
+		if (answer.status === 200) memberKnown?.(null);
+		return;
+	}
 	ticketsView.set({ colors });
 	let toastTimer = 0;
 	const toastBox = $("accountToast");
@@ -293,6 +297,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			signedOut?.();
 		}
 		signedIn = !!me;
+		memberKnown?.(me?.id ?? null);
 		$("loginOpen").hidden = !!me;
 		$("accountRow").hidden = !me;
 		$("ticketsRow").hidden = !me;
@@ -506,7 +511,23 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			busy(false);
 		}
 	}
+	const ticketStart = createTicketStart({
+		stations,
+		here: async () => await quietLocation?.() ?? null,
+		ask: async (from, to, at) => {
+			const { body } = await getJson(routeUrl(from, to, at));
+			return body?.ok && body.plans ? {
+				ok: true,
+				plans: body.plans
+			} : {
+				ok: false,
+				plans: [],
+				...body?.error ? { error: body.error } : {}
+			};
+		}
+	});
 	function renderTickets() {
+		savedTickets?.(tickets.length ? ticketStart.picks(tickets) : null);
 		ticketsView.set({
 			tickets,
 			listTurn: ticketsView.state.listTurn + 1,

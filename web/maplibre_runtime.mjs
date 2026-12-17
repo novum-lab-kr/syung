@@ -23,6 +23,8 @@ import "./components/journey_when.mjs";
 import "./components/chip.mjs";
 import "./components/step_list.mjs";
 import "./components/route_card.mjs";
+import "./npm/preact/hooks/dist/hooks.mjs";
+import "./components/ticket_picks.mjs";
 import "./components/segmented.mjs";
 import "./components/station_sheet.mjs";
 import { clearJourney, drawJourney } from "./ui/journey_sheet.mjs";
@@ -43,6 +45,7 @@ import "./ui/train_sheet.mjs";
 import "./components/live_notice.mjs";
 import { createPopups } from "./ui/popups.mjs";
 import { clearBusSheet, drawBusSheet } from "./bus/sheet_view.mjs";
+import { createPlaceHistory } from "./lib/place-history.mjs";
 import "./components/drawer.mjs";
 import "./components/login_button.mjs";
 import "./components/settings.mjs";
@@ -53,7 +56,6 @@ import { createJourneyMap } from "./ui/journey.mjs";
 import { createRideAlong } from "./ui/ride_along.mjs";
 import { loadRide, saveRide } from "./lib/ride_resume.mjs";
 import { rideAlertSink } from "./ui/ride_alerts.mjs";
-import "./npm/preact/hooks/dist/hooks.mjs";
 import { warmArrival } from "./components/ride_arrival.mjs";
 import "./components/layer_sheet.mjs";
 import "./lib/ride-share-send.mjs";
@@ -822,6 +824,29 @@ function locateOnce() {
 		markLocationPress();
 		if (geolocate._watchState === "OFF") geolocate.trigger();
 	}));
+}
+async function quietLocation() {
+	if (myLocation) return {
+		lat: myLocation[1],
+		lng: myLocation[0]
+	};
+	if (!navigator.geolocation || !locationConsent.agreed()) return null;
+	if (!await navigator.permissions?.query({ name: "geolocation" }).then((status) => status.state === "granted", () => false)) return null;
+	return new Promise((done) => navigator.geolocation.getCurrentPosition((pos) => done(pos.coords.accuracy > 100 ? null : {
+		lat: pos.coords.latitude,
+		lng: pos.coords.longitude
+	}), () => done(null), {
+		enableHighAccuracy: false,
+		timeout: 5e3,
+		maximumAge: 6e4
+	}));
+}
+function placeHistoryStore() {
+	try {
+		return localStorage;
+	} catch {
+		return null;
+	}
 }
 function unfreezeLocate() {
 	if (!geolocateButton) return;
@@ -1791,6 +1816,7 @@ var journey = initJourney({
 		refreshLive();
 	},
 	rideStart: (plan, toName, fromName) => rideAlong.start(plan, toName, fromName),
+	history: createPlaceHistory(placeHistoryStore()),
 	events: {
 		list: () => eventLayer?.body?.events ?? null,
 		load: () => eventLayer?.load() ?? Promise.resolve(),
@@ -1800,6 +1826,9 @@ var journey = initJourney({
 		nowAt: (lat, lng) => crowdLayer?.nowAt(lat, lng) ?? null,
 		arriveAt: (lat, lng, at) => crowdLayer?.arriveAt(lat, lng, at) ?? null
 	}
+});
+addEventListener("storage", (event) => {
+	if (event.key === null || event.key === "subway-place-history") journey.placesChanged();
 });
 document.getElementById("routeButton").addEventListener("click", () => ticketRouteGone?.());
 var ticketRoute = {
@@ -3913,6 +3942,10 @@ if (!appBridge) {
 		journeyReturn: (search) => journey.ticketReturn(search),
 		mapLoaded,
 		ensureLocation: () => locationConsent.ensure(),
+		memberKnown: (id) => journey.placeMember(id),
+		savedTickets: (picks) => journey.savedTickets(picks),
+		quietLocation,
+		stations,
 		signedOut: () => {
 			rideShare?.ended(false);
 			rideAlong.stop();

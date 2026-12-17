@@ -736,4 +736,9 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "사무실 건물": "Office building",
   "시설관리 · 임대 건물": "Facility & rental building",
   "부동산 건물": "Real estate building",
+  "저장한 경로": "Saved route",
+  "가장 빠른 길보다 {n}분 더": "{n} min longer than the fastest",
+  "지금은 저장한 경로를 찾지 못했어요": "We couldn't find your saved route right now",
+  "승차권과 지난 장소": "Tickets and recent places",
+  "지난 장소": "Recent place",
 } };

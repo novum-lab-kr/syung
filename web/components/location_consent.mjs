@@ -1,8 +1,8 @@
 import { legalHref } from "../i18n/index.mjs";
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
-import { LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT } from "../user/location_consent.mjs";
 import { useEffect as A, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";
+import { LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT } from "../user/location_consent.mjs";
 import { LayerSheet } from "./layer_sheet.mjs";
 // web/components/location_consent.tsx
 function LocationConsent({ answer }) {

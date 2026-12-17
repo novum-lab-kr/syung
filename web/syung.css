@@ -1434,6 +1434,22 @@ html[data-app=map] .mode-busy{top:calc(12px + var(--safe-top))}
 .ps-text small{font-size:var(--text-13);color:var(--secondary)}
 .ps-chips{display:flex;flex-wrap:wrap;gap:var(--space-1)}
 .ps-chips i{font-style:normal;font-size:var(--text-11);font-weight:var(--weight-bold);padding:2px var(--space-2);border-radius:var(--radius-pill);background:var(--c);color:var(--t,var(--paper));white-space:nowrap}
+/* 장소 검색 입력칸의 펼침 목록(ticket_picks.tsx SearchCombo): 저장한 승차권 · 지난 장소. 아래 내용을 밀지 않고 겹쳐 뜬다. 높이는 시트 아래 끝까지(스크립트가 잰다), 넘치면 목록 안에서만 민다 */
+.psc{position:relative}
+.sheet-body:has(.psc-list){flex:1}   /* 겹친 목록이 짧은 몸통에서 잘리지 않게 시트 끝까지 */
+.psc-list{position:absolute;z-index:3;left:0;right:0;top:calc(100% + 6px);box-sizing:border-box;margin:0;padding:var(--space-1) 0;list-style:none;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;border:1px solid var(--rule);border-radius:var(--radius-12);background:var(--paper);box-shadow:0 6px 18px rgba(20,20,20,.12)}
+.psc-list li{--psc-row:var(--paper);display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;color:var(--ink);background:var(--psc-row);font-size:var(--text-16);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.psc-list li[aria-selected=true],.psc-list li:active{--psc-row:var(--control)}
+@media(hover:hover){.psc-list li:hover{--psc-row:var(--control)}}
+.psc-list span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 두 그림(components/icons.tsx TICKET_PAIR · PAST_CLOCK): 승차권은 노랑 · 주황, 지난 장소는 차분한 색이라 승차권이 먼저 보인다 */
+.psc-list{--pi-front:#ffcf24;--pi-back:#ff9a5c;--pi-dots:#fff3bd;--pi-rim:#d3c9b0;--pi-face:#f6f0e0;--pi-hands:#8b7f63}
+html[data-theme=dark] .psc-list{--pi-front:#edc94c;--pi-back:#dd8250;--pi-dots:#fff0b5;--pi-rim:#716c60;--pi-face:#3b3933;--pi-hands:#cdc5b0}
+.psc-list svg{flex:none;display:block;width:26px;height:26px;margin:0 -3px}
+.pi-front{fill:var(--pi-front)}.pi-back{fill:var(--pi-back)}.pi-dots{fill:var(--pi-dots)}.pi-rim{fill:var(--pi-rim)}.pi-face{fill:var(--pi-face)}.pi-hands{fill:var(--pi-hands)}
+.pi-gap{fill:var(--psc-row);stroke:var(--psc-row);stroke-width:3.4}
+html[data-theme=dark] .psc-list{box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.tkp-gone{margin:var(--space-2) 0;padding:var(--space-3) 14px;border-radius:var(--radius-14);background:var(--syung-soft);color:var(--ink);font-size:var(--text-14);font-weight:var(--weight-bold)}
 .ps-empty{display:flex;flex-direction:column;align-items:center;gap:var(--space-2);padding:var(--space-6) var(--space-4);text-align:center}
 .ps-empty img{width:47px;height:47px}
 /* 처음 안내 로고 움직임(로그인과 같은 Lottie · lib/where_motion.mts): 800×170 캔버스의 로고 칸 (400,135)을 로고 가운데에 맞춘다.

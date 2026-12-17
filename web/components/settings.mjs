@@ -1,7 +1,7 @@
 import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
-import { EVENT_PIN } from "./icons.mjs";
+import { EVENT_PIN, TICKET } from "./icons.mjs";
 import { MenuItem, SettingSwitch } from "./drawer.mjs";
 import { LoginButton } from "./login_button.mjs";
 // web/components/settings.tsx
@@ -175,21 +175,7 @@ var ICON = {
 			rx: "2"
 		}), /* @__PURE__ */ a("path", { d: "M21 11v2M7 10v4M10 10v4" })]
 	}),
-	tickets: /* @__PURE__ */ a("svg", {
-		viewBox: "0 0 24 24",
-		width: "20",
-		height: "20",
-		fill: "none",
-		stroke: "currentColor",
-		"stroke-width": "1.9",
-		"stroke-linecap": "round",
-		"stroke-linejoin": "round",
-		"aria-hidden": "true",
-		children: [/* @__PURE__ */ a("path", { d: "M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2z" }), /* @__PURE__ */ a("path", {
-			d: "M15 6v12",
-			"stroke-dasharray": "2 2.4"
-		})]
-	}),
+	tickets: TICKET,
 	locationOff: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",
 		width: "20",

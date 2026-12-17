@@ -56,7 +56,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <table>
   <tr><th>서비스</th><th>언제 위치를 받나</th><th>서버로 가나</th></tr>
   <tr><td>지도의 내 위치 · 첫 방문 때 내 위치로 이동(동의한 뒤)</td><td>이 기기에서 처음 위치를 쓰려 할 때(첫 방문 · 「내 위치」 단추 · 길찾기 출발점 · 타고 가기 · 승차권의 「내 위치」) 동의 화면에서 동의한 뒤, 브라우저 · 앱의 위치 권한을 허락했을 때. 위치를 켜 두는 동안은 위치를 계속 새로 받습니다(앱은 일정 거리를 움직일 때마다). 앱은 앱이 직접 구해 지도에 넘기며 위치 권한은 「앱을 쓰는 동안」만 요청합니다</td><td>가지 않음(기기 안에서만 파란 점을 그림)</td></tr>
-  <tr><td>내 위치에서 출발하는 길찾기</td><td>출발이나 도착을 「내 위치」로 고를 때</td><td>길을 찾는 요청(/route)에 그 순간 좌표가 실려 감. 서버는 저장하지 않음</td></tr>
+  <tr><td>내 위치에서 출발하는 길찾기</td><td>출발이나 도착을 「내 위치」로 고를 때. 저장한 승차권이 있고 위치 동의 · 권한이 이미 있으면 「어디로 갈까요?」를 열 때(길을 미리 찾음)와 거기서 승차권을 고를 때</td><td>길을 찾는 요청(/route)에 그 순간 좌표가 실려 감. 서버는 저장하지 않음</td></tr>
   <tr><td>걷기 구간 · 다른 길 찾기</td><td>지금 내 위치에서 목적지까지 다시 찾을 때</td><td>위와 같음(좌표 · 저장하지 않음)</td></tr>
   <tr><td>장소 검색</td><td>검색어를 넣을 때</td><td>검색어와 함께 <b>지도 화면 가운데 좌표</b>(내 위치가 아닐 수 있음)를 보내 가까운 곳을 먼저 찾고, 같은 값을 카카오 로컬 검색에 넘김. 서버는 검색어 · 좌표를 열쇠로 결과를 메모리에 두고 같은 검색에 10분 동안 다시 씀(10분은 다시 쓰는 시간 · 그 뒤 항목은 5천 건을 넘어 비우거나 서버를 다시 띄울 때까지 남을 수 있음)</td></tr>
   <tr><td>승차권(로그인한 회원이 직접 만들 때)</td><td>출발이나 도착을 「내 위치」로 고를 때</td><td>그 순간의 좌표를 승차권(이름 '내 위치' + 좌표)으로 서버에 회원과 이어 <b>저장</b>(탈퇴하거나 승차권을 지울 때까지). 이용자가 언제든 고치거나 지울 수 있음</td></tr>
@@ -105,7 +105,7 @@ They state only the facts of how 슝 currently uses location in its code. Items 
 <table>
   <tr><th>Service</th><th>When location is received</th><th>Sent to the server?</th></tr>
   <tr><td>My location on the map · moving to my location on first visit (after consent)</td><td>When you first try to use location on this device (first visit · the "My location" button · directions start point · ride-along · "My location" in tickets), after you agree on the consent screen and allow the browser · app location permission. While location is on, new locations keep being received (in the app, every time you move a certain distance). The app gets the location itself and passes it to the map, and only requests location permission "while using the app"</td><td>Not sent (the blue dot is drawn only on the device)</td></tr>
-  <tr><td>Directions starting from my location</td><td>When you choose "My location" as the start or destination</td><td>The coordinates at that moment are included in the directions request (/route). The server does not store them</td></tr>
+  <tr><td>Directions starting from my location</td><td>When you choose "My location" as the start or destination. If you have a saved ticket and have already agreed to and allowed location use, also when you open "Where to?" (to look up the route in advance) and when you choose a ticket there</td><td>The coordinates at that moment are included in the directions request (/route). The server does not store them</td></tr>
   <tr><td>Walking segments · finding another route</td><td>When searching again from my current location to the destination</td><td>Same as above (coordinates · not stored)</td></tr>
   <tr><td>Place search</td><td>When you enter a search term</td><td>Sends the <b>coordinates of the center of the map screen</b> (may not be your location) along with the search term to find nearby places first, and passes the same values to Kakao Local search. The server keeps results in memory keyed by search term · coordinates and reuses them for the same search for 10 minutes (10 minutes is the reuse time · entries after that may remain until they are cleared when exceeding 5,000 or the server restarts)</td></tr>
   <tr><td>Tickets (when a logged-in member makes one)</td><td>When you choose "My location" as the start or destination</td><td>The coordinates at that moment are <b>stored</b> on the server as a ticket (name 'My location' + coordinates) linked to the member (until account deletion or the ticket is deleted). Users can edit or delete it at any time</td></tr>
@@ -154,7 +154,7 @@ Location · station names · start points · destinations are not sent to the ma
 <table>
   <tr><th>サービス</th><th>いつ位置を受け取るか</th><th>サーバーに送られるか</th></tr>
   <tr><td>地図の現在地・初回訪問時に現在地へ移動（同意後）</td><td>この端末で初めて位置を使おうとしたとき（初回訪問・「現在地」ボタン・経路検索の出発地・乗車案内・乗車券の「現在地」）、同意画面で同意したうえで、ブラウザ・アプリの位置情報の許可を許可したとき。位置をオンにしている間は位置を受け取り続けます（アプリは一定の距離を移動するたびに）。アプリはアプリ自身が位置を取得して地図に渡し、位置情報の許可は「アプリの使用中」のみ求めます</td><td>送られない（端末内でのみ青い点を描く）</td></tr>
-  <tr><td>現在地から出発する経路検索</td><td>出発地または到着地を「現在地」に選んだとき</td><td>経路を探すリクエスト（/route）にその瞬間の座標が含まれる。サーバーは保存しない</td></tr>
+  <tr><td>現在地から出発する経路検索</td><td>出発地または到着地を「現在地」に選んだとき。保存した乗車券があり、位置情報の同意と許可が済んでいる場合は、行き先の検索を開いたとき（経路を先に探す）と、そこで乗車券を選んだとき</td><td>経路を探すリクエスト（/route）にその瞬間の座標が含まれる。サーバーは保存しない</td></tr>
   <tr><td>徒歩区間・別の経路の検索</td><td>今の現在地から目的地まで探し直すとき</td><td>上と同じ（座標・保存しない）</td></tr>
   <tr><td>場所検索</td><td>検索語を入力したとき</td><td>検索語とともに<b>地図画面の中心座標</b>（現在地ではない場合がある）を送って近い場所を先に探し、同じ値をカカオのローカル検索に渡す。サーバーは検索語・座標をキーに結果をメモリに置き、同じ検索に10分間再利用する（10分は再利用の時間・その後の項目は5千件を超えて消去されるか、サーバーを再起動するまで残ることがある）</td></tr>
   <tr><td>乗車券（ログインした会員が自分で作るとき）</td><td>出発地または到着地を「現在地」に選んだとき</td><td>その瞬間の座標を乗車券（名前「現在地」+ 座標）として会員と結びつけてサーバーに<b>保存</b>（退会するか乗車券を削除するまで）。利用者がいつでも修正・削除できる</td></tr>
@@ -203,7 +203,7 @@ Location · station names · start points · destinations are not sent to the ma
 <table>
   <tr><th>服务</th><th>何时获取位置</th><th>是否发送到服务器</th></tr>
   <tr><td>地图上的我的位置 · 首次访问时移动到我的位置（同意后）</td><td>在本设备上首次尝试使用位置时（首次访问 · “我的位置”按钮 · 路线起点 · 乘车导航 · 乘车券中的“我的位置”），在同意界面同意后，并允许浏览器 · 应用的位置权限时。开启位置期间会持续获取新位置（应用为每移动一定距离时）。应用由应用自身获取位置并传给地图，位置权限只请求“使用应用期间”</td><td>不发送（仅在设备内绘制蓝点）</td></tr>
-  <tr><td>从我的位置出发的路线查询</td><td>将起点或终点选为“我的位置”时</td><td>该时刻的坐标包含在路线查询请求（/route）中。服务器不保存</td></tr>
+  <tr><td>从我的位置出发的路线查询</td><td>将起点或终点选为“我的位置”时。如有已保存的乘车券且已同意并允许使用位置，打开目的地搜索时（预先查询路线）以及在其中选择乘车券时</td><td>该时刻的坐标包含在路线查询请求（/route）中。服务器不保存</td></tr>
   <tr><td>步行路段 · 查找其他路线</td><td>从当前我的位置重新查找到目的地的路线时</td><td>同上（坐标 · 不保存）</td></tr>
   <tr><td>地点搜索</td><td>输入搜索词时</td><td>与搜索词一起发送<b>地图画面中心坐标</b>（可能不是我的位置），优先查找附近地点，并将相同的值传给 Kakao 本地搜索。服务器以搜索词 · 坐标为键将结果保存在内存中，并在10分钟内对相同搜索重复使用（10分钟为重复使用时间 · 之后的条目可能保留到超过5千条被清空或服务器重启为止）</td></tr>
   <tr><td>乘车券（已登录会员自己制作时）</td><td>将起点或终点选为“我的位置”时</td><td>将该时刻的坐标作为乘车券（名称“我的位置”+ 坐标）与会员关联<b>保存</b>在服务器上（直到注销或删除乘车券为止）。用户可随时修改或删除</td></tr>
@@ -252,7 +252,7 @@ Location · station names · start points · destinations are not sent to the ma
 <table>
   <tr><th>服務</th><th>何時取得位置</th><th>是否傳送到伺服器</th></tr>
   <tr><td>地圖上的我的位置 · 首次造訪時移動到我的位置（同意後）</td><td>在此裝置上首次嘗試使用位置時（首次造訪 · 「我的位置」按鈕 · 路線起點 · 乘車導航 · 乘車券中的「我的位置」），在同意畫面同意後，並允許瀏覽器 · App 的位置權限時。開啟位置期間會持續取得新位置（App 為每移動一定距離時）。App 由 App 自身取得位置並傳給地圖，位置權限只要求「使用 App 期間」</td><td>不傳送（僅在裝置內繪製藍點）</td></tr>
-  <tr><td>從我的位置出發的路線查詢</td><td>將起點或終點選為「我的位置」時</td><td>該時刻的座標包含在路線查詢請求（/route）中。伺服器不儲存</td></tr>
+  <tr><td>從我的位置出發的路線查詢</td><td>將起點或終點選為「我的位置」時。如有已儲存的乘車券且已同意並允許使用位置，開啟目的地搜尋時（預先查詢路線）以及在其中選擇乘車券時</td><td>該時刻的座標包含在路線查詢請求（/route）中。伺服器不儲存</td></tr>
   <tr><td>步行路段 · 尋找其他路線</td><td>從目前我的位置重新尋找到目的地的路線時</td><td>同上（座標 · 不儲存）</td></tr>
   <tr><td>地點搜尋</td><td>輸入搜尋字詞時</td><td>與搜尋字詞一起傳送<b>地圖畫面中心座標</b>（可能不是我的位置），優先尋找附近地點，並將相同的值傳給 Kakao 在地搜尋。伺服器以搜尋字詞 · 座標為鍵將結果保存在記憶體中，並在10分鐘內對相同搜尋重複使用（10分鐘為重複使用時間 · 之後的項目可能保留到超過5千筆被清空或伺服器重新啟動為止）</td></tr>
   <tr><td>乘車券（已登入會員自己製作時）</td><td>將起點或終點選為「我的位置」時</td><td>將該時刻的座標作為乘車券（名稱「我的位置」+ 座標）與會員關聯<b>儲存</b>在伺服器上（直到刪除帳號或刪除乘車券為止）。使用者可隨時修改或刪除</td></tr>

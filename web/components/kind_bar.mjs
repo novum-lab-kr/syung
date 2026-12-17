@@ -1,8 +1,8 @@
 import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
-import { Segmented } from "./segmented.mjs";
 import { useLayoutEffect as F, useRef as T } from "../npm/preact/hooks/dist/hooks.mjs";
+import { Segmented } from "./segmented.mjs";
 import { SHOP_COLOR, SHOP_KINDS } from "../map/shop_kinds.mjs";
 import { EventPicture } from "./event_list.mjs";
 import { ShopGlyph } from "./shop_glyph.mjs";

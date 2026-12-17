@@ -11,9 +11,14 @@ var TAG_TEXT = {
 	"가장 빠른 길": () => tr("가장 빠른 길"),
 	"환승 적은 길": () => tr("환승 적은 길"),
 	"덜 걷는 길": () => tr("덜 걷는 길"),
-	"걸어가기": () => tr("걸어가기")
+	"걸어가기": () => tr("걸어가기"),
+	"저장한 경로": () => tr("저장한 경로")
 };
-var tagText = (tag) => TAG_TEXT[tag]?.() ?? tag;
+var SLOWER_TAG = /^가장 빠른 길보다 (\d+)분 더$/;
+var tagText = (tag) => {
+	const slower = SLOWER_TAG.exec(tag);
+	return slower ? tr("가장 빠른 길보다 {n}분 더", { n: Number(slower[1]) }) : TAG_TEXT[tag]?.() ?? tag;
+};
 var planTags = (plan) => Array.isArray(plan.tags) ? plan.tags.filter((name) => typeof name === "string" && name !== "") : plan.tag ? [plan.tag] : [];
 function arrivalStation(plan) {
 	const ride = plan.legs.filter((leg) => leg.type === "ride" || leg.type === "bus").at(-1);
@@ -191,7 +196,7 @@ function wheelDate(time, now = /* @__PURE__ */ new Date()) {
 	return at;
 }
 var TICKET_NO_START = tr("내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.");
-function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, events, crowd }) {
+function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, events, crowd, history }) {
 	const picked = {
 		from: null,
 		to: null
@@ -238,8 +243,13 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		result: { kind: "none" }
 	});
 	let view = freshView();
+	let picks = null, chosenTicket = null;
 	const paint = () => {
 		if (body) {
+			if (!view.search.fixed) {
+				view.search.tickets = picks?.list ?? [];
+				view.search.history = history?.list() ?? [];
+			}
 			view.canBack = canGoBack();
 			view.mapPick = !!pickOnMap;
 			view.pickedOnly = pointShown() ? point.only : null;
@@ -374,6 +384,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		}
 		cutSeek();
 		view.notice = "";
+		history?.add(hit);
 		const fixed = view.search.fixed;
 		if (fixed) {
 			fillOther(fixed.which, endOf(hit));
@@ -609,10 +620,15 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			duration: 600
 		});
 	}
-	const fromOf = () => picked.from || (names.from === HERE_NAME && myLocation() ? {
-		lat: myLocation()[1],
-		lng: myLocation()[0]
-	} : null);
+	let quietHere = null;
+	const hereSpot = () => {
+		const here = myLocation();
+		return here ? {
+			lat: here[1],
+			lng: here[0]
+		} : quietHere;
+	};
+	const fromOf = () => picked.from || (names.from === HERE_NAME ? hereSpot() : null);
 	function fold() {
 		const label = whenLabel();
 		view.done = true;
@@ -792,7 +808,100 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		};
 		paint();
 	}
+	async function savedTicket(from, index) {
+		const ticket = from?.list[index];
+		if (!from || !ticket) return;
+		const my = ++goSeq, mine = mounted;
+		cutSeek();
+		whenOpen(false);
+		whenSet({ k: "now" });
+		const chosen = chosenTicket = {
+			picks: from,
+			index
+		};
+		const ends = (fromSaved) => {
+			if (fromSaved) {
+				picked.from = ticket.from;
+				names.from = ticket.from.name;
+			} else useHere();
+			picked.to = ticket.to;
+			names.to = ticket.to.name;
+		};
+		ends(!hereKnown());
+		last = null;
+		view.notice = "";
+		view.savedGone = false;
+		view.picked = null;
+		setPlaceMarker(null);
+		view.status = {
+			text: tr("경로를 찾고 있어요"),
+			sr: false
+		};
+		view.result = { kind: "loading" };
+		fold();
+		paint();
+		const current = () => my === goSeq && inSheet && mine !== 0 && mounted === mine && view.stage === "route";
+		try {
+			const trip = await from.find(index);
+			if (!current()) return;
+			quietHere = trip.spot;
+			ends(trip.fromSaved);
+			fold();
+			if (!trip.answer.ok) {
+				failed(trip.answer.error || tr("출발지나 도착지를 바꿔 보세요."));
+				return;
+			}
+			view.status.text = "";
+			last = {
+				d: trip.answer,
+				sel: 0,
+				from: names.from,
+				to: names.to,
+				at: "",
+				when: { k: "now" },
+				picked: { ...picked }
+			};
+			dispatchEvent(new CustomEvent("syung:route"));
+			if (trip.start && rideStart) {
+				try {
+					showRoute?.(trip.answer.plans[0]);
+				} catch (error) {
+					console.warn("지도에 경로를 그리지 못했어요", error);
+				}
+				rideGo(0);
+				return;
+			}
+			render(trip.answer, 0);
+			view.savedGone = trip.missing;
+			paint();
+			chosenTicket = chosen;
+			const sheetBody = body?.closest(".sheet-body");
+			if (sheetBody) sheetBody.scrollTop = 0;
+		} catch {
+			if (current()) failed(tr("연결이 불안정해요. 잠시 뒤 다시 찾아 주세요."));
+		}
+	}
+	function savedTickets(next) {
+		picks = next;
+		if (inSheet && view.stage === "search") {
+			paint();
+			prepareTicket();
+		}
+	}
+	function placeMember(id) {
+		history?.setMember(id);
+		if (inSheet && view.stage === "search") paint();
+	}
+	function placesChanged() {
+		history?.reload();
+		if (inSheet && view.stage === "search") paint();
+	}
+	const prepareTicket = () => {
+		if (picks?.list.length && !view.search.fixed) picks.prepare();
+	};
 	async function go() {
+		chosenTicket = null;
+		view.savedGone = false;
 		const from = fromOf(), to = picked.to, my = ++goSeq, mine = mounted;
 		const trip = {
 			from: names.from,
@@ -969,7 +1078,11 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			ticket(index);
 		},
 		retry: () => {
-			go();
+			if (chosenTicket) savedTicket(chosenTicket.picks, chosenTicket.index);
+			else go();
+		},
+		savedTicket: (index) => {
+			savedTicket(picks, index);
 		},
 		go: (index) => {
 			rideGo(index);
@@ -1010,11 +1123,14 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		view = freshView();
 		if (keep) view.search = kept;
 		trail = routeBack = originStation = null;
+		chosenTicket = null;
+		picks = picks?.again() ?? null;
 		mountView();
 		inSheet = true;
 		armHistory();
 		if (!last) {
 			when = { k: "now" };
+			quietHere = null;
 			useHere();
 			picked.to = null;
 			names.to = "";
@@ -1026,7 +1142,10 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	}
 	function start() {
 		open();
-		if (!last) focusSearch();
+		if (!last) {
+			focusSearch();
+			prepareTicket();
+		}
 	}
 	function openWith(end, place) {
 		last = null;
@@ -1104,6 +1223,9 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		clearRoute?.();
 		view.near = null;
 		nearWant = 0;
+		chosenTicket = null;
+		quietHere = null;
+		view.savedGone = false;
 		view.stage = "search";
 		view.done = false;
 		view.status = {
@@ -1128,7 +1250,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		if (view.stage === "picked") return !pressedShown();
 		if (hasPlans()) return true;
 		if (view.stage === "search") return view.search.fixed ? !!(last || trail || originStation) : !!view.search.query.trim();
-		return !!(last || routeBack || trail || originStation);
+		return !!(last || chosenTicket || routeBack || trail || originStation);
 	}
 	function back() {
 		if (!inSheet) return false;
@@ -1168,6 +1290,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			}
 			return beforeRoute();
 		}
+		if (chosenTicket) return beforeRoute();
 		goSeq++;
 		whenOpen(false);
 		if (last) {
@@ -1290,6 +1413,10 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		names.to = "";
 		when = { k: "now" };
 		routeBack = originStation = null;
+		chosenTicket = null;
+		quietHere = null;
+		picks = null;
+		history?.clear();
 		if (inSheet) closeSheet?.();
 	}
 	function rideSnapshot() {
@@ -1337,7 +1464,10 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		reroute,
 		rideSnapshot,
 		rideFrom,
-		rideResume
+		rideResume,
+		savedTickets,
+		placeMember,
+		placesChanged
 	};
 }
 export { arrivalStation, initJourney, keepPickable, planTags, routeSteps, routeTrack, soonestWhen, tagText, trackParts, wheelDate };

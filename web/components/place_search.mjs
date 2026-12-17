@@ -107,7 +107,7 @@ var HERE = /* @__PURE__ */ a("svg", {
 });
 var PLACE_SEARCH_LABEL = tr("장소 검색");
 var noop = () => {};
-function PlaceSearchField({ value = "", label = PLACE_SEARCH_LABEL, onInput = noop, onClear = noop, onEnter = noop }) {
+function PlaceSearchField({ value = "", label = PLACE_SEARCH_LABEL, onInput = noop, onClear = noop, onEnter = noop, onKey, combo = {} }) {
 	return /* @__PURE__ */ a("div", {
 		class: "ps-field",
 		children: [
@@ -119,9 +119,11 @@ function PlaceSearchField({ value = "", label = PLACE_SEARCH_LABEL, onInput = no
 				"aria-label": label,
 				enterkeyhint: "go",
 				placeholder: PLACE_SEARCH_LABEL,
+				...combo,
 				value,
 				onInput: (event) => onInput(event.currentTarget.value),
 				onKeyDown: (event) => {
+					if (onKey?.(event)) return;
 					if (event.key === "Enter" && !event.isComposing) onEnter();
 				}
 			}),

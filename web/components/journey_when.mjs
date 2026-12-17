@@ -1,5 +1,6 @@
 import { tr } from "../i18n/index.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
+import { CLOCK } from "./icons.mjs";
 import { TimeWheels } from "./time_field.mjs";
 // web/components/journey_when.tsx
 var CHEV = /* @__PURE__ */ a("svg", {
@@ -12,19 +13,6 @@ var CHEV = /* @__PURE__ */ a("svg", {
 	"stroke-linecap": "round",
 	"stroke-linejoin": "round",
 	children: /* @__PURE__ */ a("path", { d: "m9 6 6 6-6 6" })
-});
-var CLOCK = /* @__PURE__ */ a("svg", {
-	viewBox: "0 0 24 24",
-	"aria-hidden": "true",
-	fill: "none",
-	stroke: "currentColor",
-	"stroke-width": "2",
-	"stroke-linecap": "round",
-	children: [/* @__PURE__ */ a("circle", {
-		cx: "12",
-		cy: "12",
-		r: "8.5"
-	}), /* @__PURE__ */ a("path", { d: "M12 7.5V12l3 2" })]
 });
 function JourneyWhen({ text, isSet, open, onRow, onNow, onGo }) {
 	return /* @__PURE__ */ a("div", {
