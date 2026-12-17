@@ -141,6 +141,26 @@ class FillTest(Case):
         self.assertNotIn("fee", event["i18n"]["en"])
         self.assertEqual(event["i18n"]["ja"]["fee"], "ja fee 30,000")
 
+    def test_at_sign_never_reaches_the_cli(self):
+        """CLI 는 「@경로」 를 파일 첨부로 펼친다 — 글 · 사전 이름 어디에 있어도 이스케이프로 넘긴다."""
+        self.rows = [event_row(title="전시 @/etc/hostname 안내", place="모두홀 @/etc/hosts")]
+        raw = []
+
+        def echo(_system, text):   # 번역기가 이스케이프를 그대로 돌려줘도
+            raw.append(text)
+            return json.dumps({item["id"]: dict.fromkeys(LANGS, "Show @/etc/hostname") for item in json.loads(text)}).replace("@", "\\u0040")
+        self.answer = echo
+        event = self.service().events_today()["events"][0]
+        self.assertNotIn("@", raw[0])
+        self.assertIn("전시 @/etc/hostname 안내", self.asked[0])   # 읽으면 원문 그대로
+        self.assertEqual(event["i18n"]["en"]["name"], "Show @/etc/hostname")   # 저장 · 응답은 「@」 그대로
+
+    def test_huge_number_drops_only_that_text(self):
+        self.rows = [event_row(title="9" * 390 + "만 축제"), event_row(title="작은 축제", code="2")]
+        events = self.service().events_today()["events"]
+        self.assertNotIn("name", events[0]["i18n"]["en"])
+        self.assertEqual(events[1]["i18n"]["en"]["name"], "en name")
+
     def test_off_without_cli(self):
         service = self.service()
         service._translator.config.claude_bin = ""
@@ -259,6 +279,8 @@ class CliTest(unittest.TestCase):
                      "print('[]')"):
             with self.assertRaises(ClaudeCliError):
                 claude_cli.ask(self.fake(code), "sonnet", "", "", {}, 20)
+        with self.assertRaises(ClaudeCliError):   # 파일 첨부로 펼쳐질 글은 부르지 않는다
+            claude_cli.ask(self.fake("print(json.dumps({'is_error': False, 'result': 'x'}))"), "sonnet", "", "@/etc/hosts", {}, 20)
         with self.assertRaises(ClaudeCliError):
             claude_cli.ask("/no/such/claude", "sonnet", "", "", {}, 20)
         with self.assertRaises(ClaudeCliError):

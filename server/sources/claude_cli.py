@@ -22,7 +22,10 @@ class ClaudeCliError(Exception):
 
 
 def ask(binary: str, model: str, system: str, text: str, env: Mapping[str, str], timeout: float) -> str:
-    """system 지시와 text 를 주고 답 글을 돌려준다. 실패(없음 · 시간 초과 · 오류 답)는 모두 ClaudeCliError."""
+    """system 지시와 text 를 주고 답 글을 돌려준다. 실패(없음 · 시간 초과 · 오류 답)는 모두 ClaudeCliError.
+    CLI 는 글 속 「@경로」 를 그 파일 내용으로 펼친다(--tools "" 로 안 막힘 · 2.1.351 에서 확인) — 「@」 가 든 글은 부르지 않는다."""
+    if "@" in text:
+        raise ClaudeCliError("글에 @ 가 있음")
     command = [binary, "-p", "--output-format", "json", "--model", model, "--tools", "", "--setting-sources", "",
                "--strict-mcp-config", "--no-session-persistence", "--system-prompt", system]
     with tempfile.TemporaryDirectory(prefix="syung-claude-", ignore_cleanup_errors=True) as work:

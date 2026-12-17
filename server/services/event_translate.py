@@ -98,7 +98,10 @@ def usable(source: str, raw: Any) -> str:
         return ""
     if any(mark in text and mark not in source for mark in ("<", ">", "://")):
         return ""
-    return text if same_numbers(source, text) else ""
+    try:
+        return text if same_numbers(source, text) else ""
+    except OverflowError:   # 몇백 자리 수 + 「만」 — 이 글만 버린다
+        return ""
 
 
 def cultcode(link: str) -> str:
@@ -287,7 +290,8 @@ class EventTranslator:
             try:
                 question = [{"id": str(index), "kind": kinds[source], "text": source, **({"names": names} if (names := names_in(source, terms)) else {})}
                             for index, source in enumerate(batch)]
-                answer = parse_answer(self._ask(SYSTEM, json.dumps(question, ensure_ascii=False)))
+                # CLI 는 글 속 「@경로」 를 파일 첨부로 펼친다(도구를 꺼도) — 행사 글로 서버 파일이 딸려 가지 않게 JSON 이스케이프로 바꾼다
+                answer = parse_answer(self._ask(SYSTEM, json.dumps(question, ensure_ascii=False).replace("@", "\\u0040")))
             except ValueError:   # 이 묶음만의 일 — 뒤 묶음은 계속한다(차례가 늘 같아 멈추면 뒤가 영영 안 된다)
                 self._log("행사 글 번역 실패 답을 못 읽음")
                 fails = 0
