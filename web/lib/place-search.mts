@@ -1,4 +1,5 @@
 // 장소 검색의 순수 셈: 역 찾기 · 오늘 문화행사 찾기 · 역 · 행사 · 카카오 장소를 한 목록으로 합치기 · 시각을 가까운 5분으로 맞추기. 화면 · 요청은 lib/journey-ui.mts.
+import { eventWords, type EventI18n } from './course.mts';
 export interface PlaceLine { name:string; color:string }
 // 목록 한 줄. lines 가 있으면 역(노란 칸 · 노선 칩), event 가 있으면 오늘 문화행사(분류 색 핀+별 칸 · 분류 · 장소), 둘 다 없으면 장소(핀 칸 · 주소)
 // event.i 는 행사 층이 받아 둔 응답 events 의 자리(누르면 그 행사 모달 — 본체가 이름으로 한 번 더 맞춰 본다)
@@ -9,7 +10,7 @@ export interface PlaceHit { name:string; address?:string; lat:number; lng:number
 export interface SearchableStation { id?:number; name:string; lat:number; lon:number; lines:readonly { name:string }[] }
 export interface FoundPlace { name:string; address?:string; lat:number; lng:number; kind?:unknown }
 // 찾을 수 있는 행사: 행사 층 응답(map/events.mts DayEvent) 중 이 셈이 읽는 칸만
-export interface SearchableEvent { name:string; category:string; venue:string; lat:number; lng:number }
+export interface SearchableEvent { name:string; category:string; venue:string; lat:number; lng:number; i18n?:EventI18n }
 
 const STATION_LIMIT = 8;
 const FALLBACK_LINE_COLOR = '#52646a';
@@ -40,16 +41,19 @@ export function findEvents(events:readonly SearchableEvent[], query:string):Plac
   const wanted = squeezed(query).toLowerCase();
   if (Array.from(wanted).length < EVENT_MIN_QUERY) return [];
   const has = (text:string) => squeezed(text).toLowerCase().includes(wanted);
+  // 화면 언어의 번역이 있으면 그 글로도 찾는다(한국어 원문으로도 그대로 찾힌다)
+  const wordsOf = (event:SearchableEvent) => eventWords({ name: event.name, venue: event.venue, fee: '' }, event.i18n);
   const rank = (event:SearchableEvent) => {
-    if (squeezed(event.name).toLowerCase().startsWith(wanted)) return 0;
-    if (has(event.name)) return 1;
-    if (has(event.venue)) return 2;
+    const words = wordsOf(event);
+    if ([event.name, words.name].some(name => squeezed(name).toLowerCase().startsWith(wanted))) return 0;
+    if (has(event.name) || has(words.name)) return 1;
+    if (has(event.venue) || has(words.venue)) return 2;
     return has(event.category) ? 3 : -1;
   };
   return events.map((event, i) => ({ event, i, rank: rank(event) }))
     .filter(({ event, rank: order }) => order >= 0 && Number.isFinite(event.lat) && Number.isFinite(event.lng) && !!event.name.trim())
     .sort((one, other) => one.rank - other.rank || one.i - other.i).slice(0, EVENT_LIMIT)
-    .map(({ event, i }) => ({ name: event.name.trim(), lat: event.lat, lng: event.lng, event: { i, kind: event.category.trim(), venue: event.venue.trim() } }));
+    .map(({ event, i }) => { const words = wordsOf(event); return { name: words.name, lat: event.lat, lng: event.lng, event: { i, kind: event.category.trim(), venue: words.venue } }; });
 }
 
 export function metresBetween(one:{ lat:number; lng:number }, other:{ lat:number; lng:number }) {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { stripTypeScriptTypes } from 'node:module';
-import { readFloor, isGroundFloor, sortShops, groupByFloor, headLines, buildingWord, insideRing, grownRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
+import { readFloor, isGroundFloor, sameShopKind, sortShops, groupByFloor, headLines, buildingWord, insideRing, grownRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
 import { hideShops, shopKey, shopLatinFeatures, SHOP_LAYER, OSM_SHOP_LAYER, osmShopFilter, showOsmShops } from '../web/map/shops.mts';
 
 test('층 칸 읽기: 지하 · 1층 · 위층 · 빈 칸 · 이상값', () => {
@@ -58,6 +58,15 @@ test('층별 묶기: 낮은 층부터 · 층 안은 이름순 · 여러 층 가�
   assert.deepEqual(groupByFloor([]), []);
 });
 
+test('한 건물의 같은 이름 기록: 병원 · 약국이 섞여 있으면 그 종류로 · 아는 층은 그대로(「병원」만 볼 때도)', () => {
+  const record = (name, icon, cat, floor) => ({ name, branch: '', icon, cat, floor });
+  const list = sameShopKind([record('글로리서울안과의원', 'shop', 'G2', '2'), record('글로리서울안과의원', 'hospital', 'Q1', ''), record('안경점', 'shop', 'G2', '1')]);
+  const rows = kind => sortShops(list.filter(shop => !kind || shop.icon === kind), 5).map(shop => [shop.name, shop.icon, shop.floors]);
+  assert.deepEqual(rows(null), [['글로리서울안과의원', 'hospital', ['2층']], ['안경점', 'shop', ['1층']]]);
+  assert.deepEqual(rows('hospital'), [['글로리서울안과의원', 'hospital', ['2층']]]);
+  assert.deepEqual(rows('shop'), [['안경점', 'shop', ['1층']]]);
+});
+
 // 지하상가도 같은 규칙으로 묶는다(2026-12-17 리뷰: 이름순 한 묶음이라 층 모르는 가게가 먼저 나왔다). building_shops.mts 는 .tsx 를 import 해 openMall 만 잘라 돌린다
 test('지하상가 시트: 확인된 층부터 묶고 층 모르는 가게는 끝 · 아는 층이 없으면 제목 없이', () => {
   const source = stripTypeScriptTypes(fs.readFileSync(new URL('../web/ui/building_shops.mts', import.meta.url), 'utf8'));
@@ -66,7 +75,7 @@ test('지하상가 시트: 확인된 층부터 묶고 층 모르는 가게는 �
   const shop = (name, floor) => ({ name, branch: '', icon: 'food', floor });
   const opened = list => {
     const shown = [];
-    vm.runInNewContext(`${source.slice(from, to + 5)}\nopenMall('상가')`, { mallShops: new Map([['상가', list]]), MIN_SHOPS: 2, sortShops, groupByFloor, tr: text => text, show: view => shown.push(view) });
+    vm.runInNewContext(`${source.slice(from, to + 5)}\nopenMall('상가')`, { mallShops: new Map([['상가', list]]), MIN_SHOPS: 2, ofKind: shops => shops, sameShopKind, sortShops, groupByFloor, tr: text => text, show: view => shown.push(view) });
     return shown.flatMap(view => Array.from(view.groups, group => [group.label, Array.from(group.shops, one => one.name)]));
   };
   assert.deepEqual(opened([shop('가상점', ''), shop('나상점', 'B1'), shop('다상점', 'B2')]), [['B2', ['다상점']], ['B1', ['나상점']], ['층 정보 없음', ['가상점']]]);

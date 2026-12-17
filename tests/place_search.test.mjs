@@ -1,6 +1,7 @@
 // 장소 검색의 순수 셈(web/lib/place-search.mts): 역 찾기 · 오늘 행사 찾기 · 한 목록 합치기 · 가까운 5분
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { setLang } from '../web/i18n/index.mts';
 import { distanceText, endName, findEvents, findStations, inkOn, mergeHits, nearestFive, sameSpot, stationQuery, swappedEnds, ticketTime } from '../web/lib/place-search.mts';
 
 const STATIONS = [
@@ -127,4 +128,11 @@ test('한 목록: 역 → 행사 → 장소, 행사에도 거리를 단다', () 
   assert.deepEqual(merged.map(hit => hit.name), ['강남', '덕수궁 야간 산책', '정동 음악회', '덕수궁']);
   assert.equal(merged[1].metres, 0);
   assert.ok(merged[2].metres > 0);
+});
+
+test('행사 찾기: 화면 언어 번역으로도 · 한국어 원문으로도 찾고 화면 언어 글을 보인다', () => {
+  const events = [{ name: '그림책 작업실', category: '전시/미술', venue: '서울상상나라', lat: 37.55, lng: 127.07, i18n: { en: { name: 'Picture Book Studio' } } }];
+  setLang('en');
+  try { for (const query of ['picture', '그림책']) assert.deepEqual(findEvents(events, query).map(hit => [hit.name, hit.event.venue]), [['Picture Book Studio', '서울상상나라']], query) } finally { setLang('ko') }
+  assert.deepEqual(findEvents(events, 'picture'), []);
 });

@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import vm from 'node:vm';
 import {APP_SERVER_ORIGIN, serverUrl} from '../web/lib/server_url.mts';
-import {createAppBridge, parseAppMessage, appNoticeLift, APP_BRIDGE_VERSION, STATUS_GAP_MS, EVENT_KIND_IDS, FOCUS_POINT_ZOOM} from '../web/ui/app_bridge.mts';
+import {createAppBridge, parseAppMessage, appNoticeLift, APP_BRIDGE_VERSION, STATUS_GAP_MS, EVENT_KIND_IDS, SHOP_KIND_IDS, FOCUS_POINT_ZOOM} from '../web/ui/app_bridge.mts';
 import {EVENT_KINDS} from '../web/map/events.mts';
+import {SHOP_KINDS} from '../web/map/shop_kinds.mts';
 
 const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
 // index.html 의 앱 지도 모드 표시 스크립트를 주소 #… 하나로 돌려 html[data-app] 을 본다
@@ -258,10 +259,11 @@ function sliceBetween(source, start, end) {
 const emptyTapSource = sliceBetween(runtimeSource, "map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;", 'showCrowdTip({view,lngLat:e.lngLat})}});');
 const appModeGetter = sliceBetween(runtimeSource, 'get appMode(){', '}');
 const sheetBusySource = sliceBetween(sheetSource, 'function sheetBusy()', '\n');
-function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = [], building = false, buildingTaps = [], centerPin = false}) {
+function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = [], building = false, buildingTaps = [], centerPin = false, sheetOpen = !hidden, eventTaps = []}) {
   const closed = [];
   const context = vm.createContext({
-    appBridge: app ? {} : null, centerPin, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
+    appBridge: app ? {mapTap: () => eventTaps.push('앱')} : null, eventSheet: {fold: () => eventTaps.push('웹')}, centerPin, sheet: {hidden, classList: {contains: () => sheetOpen}},   // eventTaps: 행사 시트를 머리만 남기게 했나
+    following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
     busLayer: {selection, followView: () => followView, selectAt: () => false},
     rider: {ride: null}, map: {on: (_name, handler) => { context.tap = handler; }, queryRenderedFeatures: () => []},
     openEvent: () => false,   // 문화행사 층(꺼짐 — 누른 행사 없음)
@@ -481,14 +483,13 @@ test('다리 새싹이: placeMarker 칸 검사 · 넘기기 · 옛 지도는 fai
 });
 
 test('본체: 앱 지도 모드면 웹 행사 칸 줄 · 목록 · 창을 안 띄우고 행사 일 셋을 넘긴다', () => {
-  assert.match(runtimeSource, /function openEventList\(\)\{const layer=eventLayer;if\(!layer\|\|appBridge\)return;/);
-  assert.match(runtimeSource, /const show=!appBridge&&eventsOn&&/);
+  assert.match(runtimeSource, /function drawEvents\(\)\{if\(appMapMode\(\)\)return;/);
+  assert.match(runtimeSource, /function drawKindBar\(\)\{if\(appBridge\)return;/);
   assert.match(runtimeSource, /function showEventModal\(event\s*\)\{if\(appBridge\)return;/);
   assert.match(runtimeSource, /setEventKind:\(kind\s*\)=>\{if\(!eventLayer\)throw Error\([^)]*\);eventLayer\.setKind\(kind\)\}/);
   assert.match(runtimeSource, /focusPoint:\(lat\s*,lng\s*,zoom\s*\)=>\{map\.flyTo\(\{center:\[lng,lat\],zoom\}\)\}/);
   assert.match(runtimeSource, /view:\(\)=>\{const center=map\.getCenter\(\);return \{lat:center\.lat,lng:center\.lng,zoom:map\.getZoom\(\)\}\}/);
   assert.match(css, /^html\[data-app=map\] \.event-kind-float\{display:none\}/m);
-  assert.match(css, /^html\[data-app=map\] \.event-ctrl\{display:none\}/m);
 });
 
 test('다리 타고 가기: rideBegin · rideAct 칸 검사(act 는 허용 목록 · value 는 answer · fix · pick 만)', () => {
@@ -789,4 +790,18 @@ test('다리 지도에서 고르기: centerPin 칸 검사 · 넘기기 · 옛 �
   assert.deepEqual(sent.map(message => [message.code, message.request]), [['failed', 'centerPin']]);
   // 본체: 웹 「지도에서 고르기」와 같은 centerPin 값(overlay 가 가운데에 그린다)
   assert.match(runtimeSource, /centerPin:\(on[^)]*\)=>\{centerPin=on;trainFrameSoon\(0\)\}/);
+});
+
+test('빈 곳을 누르면 행사 시트는 머리만 — 웹은 제 시트, 앱에는 mapTap · 다른 시트가 열려 있었으면 그 시트만 닫는다', () => {
+  const taps = opts => { const eventTaps = []; tapEmptyMap({...opts, eventTaps}); return eventTaps };
+  assert.deepEqual(taps({app: false}), ['웹']);
+  assert.deepEqual(taps({app: true}), ['앱']);
+  assert.deepEqual(taps({app: false, hidden: false}), []);
+  assert.deepEqual(taps({app: false, building: true}), []);   // 가게 건물을 눌렀다
+});
+test('다리 가게 종류: setShopKind 값 검사(목록 하나 또는 null) · 이름 차례는 상단 줄과 같다 · mapTap 은 칸이 없다', () => {
+  assert.deepEqual([...SHOP_KIND_IDS], SHOP_KINDS.map(kind => kind.id));
+  for (const kind of [...SHOP_KIND_IDS, null]) assert.deepEqual(parseAppMessage({type: 'setShopKind', kind}, facts), {ok: true, command: {type: 'setShopKind', kind}});
+  for (const bad of [{}, {kind: 'all'}, {kind: 'other'}, {kind: 'toString'}, {kind: ''}]) assert.equal(parseAppMessage({type: 'setShopKind', ...bad}, facts).code, 'bad_field', JSON.stringify(bad));
+  assert.match(runtimeSource, /setShopKind:\(kind\s*\)=>setShopKind\(kind\)/);
 });

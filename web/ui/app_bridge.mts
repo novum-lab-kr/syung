@@ -31,6 +31,9 @@
 // 건물 가게 목록(2026-12-17 더하기만 · version 2 그대로 · 계획서 plans/task/20261216-syung-fe-슝-선택한-건물이-지도-움직일-때-깜빡이는-것-고치기-건물-가게-목록에-.md): 이 시트만 앱 지도 모드에서도 웹이 그린다 —
 //   shopsOpened(지도 → 앱 · 칸 없음): 건물 · 지하상가를 눌러 시트가 열렸다(다른 건물로 바뀔 때도 또 온다) — 앱은 제 시트 · 길찾기 단추를 치운다 ·
 //   shopsClosed(지도 → 앱 · 칸 없음): 닫혔다(끌어내림 · 빈 곳 누름 · closeShops) · closeShops(앱 → 지도 · 칸 없음): 앱이 다른 시트를 열거나 Android 뒤로 가기 — 안 열려 있으면 조용히
+// 가게 종류 칸 · 행사 시트(2026-12-17 더하기만 · version 2 그대로 · 계획서 plans/task/20261217-syung-fe-슝-지도-상단-가게-종류-칸-줄-행사-고르기-창-가게-그림-8종.md 「다리 계약」): setShopKind(앱 → 지도 · kind: SHOP_KIND_IDS 하나 또는 null = 전체) — 그 종류 가게만 지도 · 건물 목록에.
+//   한 번에 하나만은 지도가 지킨다: 종류를 주면 지도가 행사를 끄고 prefsChanged 로 알린다 · setPref events true 면 지도가 종류를 푼다(따로 알리지 않는다 — 앱은 prefs.events 가 켜지면 제 고른 종류를 푼다) ·
+//   mapTap(지도 → 앱 · 칸 없음): 지도 빈 곳(역 · 열차 · 행사 · 버스 · 가게 건물이 아닌 곳)을 눌렀다 — 앱은 행사 시트가 떠 있으면 머리만 남게 내린다
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
@@ -38,6 +41,7 @@ import type { MapStation, TrainPlan } from '../trains/types.mts';
 import type { JourneyLeg, JourneyPlan } from './journey.mts';
 import type { BusSheetView } from '../bus/layer.mts';
 import type { EventKind } from '../map/events.mts';
+import type { ShopKind } from '../map/shop_kinds.mts';
 import type { RideCardView, RideFixAct, RideLegState } from '../lib/ride-along.mts';
 import type { WeatherTalk } from '../map/sky_weather.mts';
 import type { RideCardActionsLike } from './ride_along.mts';
@@ -116,6 +120,7 @@ export type MapMessage =
   | { type:'modeChanged'; mode:string }
   | { type:'rideLogSend'; id:string; events:unknown[] }
   | { type:'mapLongPress'; lat:number; lng:number }
+  | { type:'mapTap' }
   | { type:'error'; code:ErrorCode; message:string; request?:string };
 // 앱 → 지도(검사를 거친 것)
 export interface RoutePadding { bottom?:number; right?:number }
@@ -138,6 +143,7 @@ export type AppCommand =
   | { type:'busRoute'; routeId:string }
   | { type:'busStopView'; what:'follow' | 'route' | 'stop' }
   | { type:'setEventKind'; kind:EventKind }
+  | { type:'setShopKind'; kind:ShopKind | null }
   | { type:'focusPoint'; lat:number; lng:number; zoom:number }
   | { type:'askView' }
   | { type:'placeMarker'; at:Position|null }
@@ -162,6 +168,8 @@ export const COASTER_SPEEDS:readonly number[] = [1, 5, 20];   // 메뉴 속도 �
 // 행사 분류 칸(map/events.mts EVENT_KINDS 의 id 와 같은 차례 — 시험이 맞춰 본다 · 값을 가져오면 다리가 행사 층 파일을 부르게 돼 글로 둔다)
 export const EVENT_KIND_IDS:readonly EventKind[] = ['all', 'exhibit', 'program', 'stage', 'film', 'festival'];
 const isEventKind = (value:unknown):value is EventKind => typeof value === 'string' && (EVENT_KIND_IDS as readonly string[]).includes(value);
+// 가게 종류 칸(map/shop_kinds.mts SHOP_KINDS 와 같은 차례 — 위와 같은 까닭으로 글로 둔다 · 시험이 맞춰 본다)
+export const SHOP_KIND_IDS:readonly ShopKind[] = ['food', 'cafe', 'bar', 'conv', 'clothes', 'shop', 'beauty', 'hospital', 'pharmacy', 'gym', 'edu', 'bank', 'estate', 'lodging'];
 export const FOCUS_POINT_ZOOM = 15;   // focusPoint 에 zoom 이 없을 때
 // rideAct 허용 목록(ui/ride_along RideCardActionsLike 의 칸 · 바로잡기 lib/ride-along RideFixAct · 개발자 답 user/dev_ride_log RideAnswer)
 export const RIDE_PLAIN_ACTS = ['close', 'detour', 'follow', 'played'] as const;
@@ -280,6 +288,9 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
     case 'setEventKind':
       if (!isEventKind(data.kind)) return bad(`kind 는 ${EVENT_KIND_IDS.join(' · ')}`);
       return { ok:true, command:{ type, kind:data.kind } };
+    case 'setShopKind':
+      if (data.kind !== null && !isOneOf(SHOP_KIND_IDS, data.kind)) return bad(`kind 는 ${SHOP_KIND_IDS.join(' · ')} · null`);
+      return { ok:true, command:{ type, kind:data.kind } };
     case 'focusPoint':
       if (!isNumber(data.lat) || data.lat < -90 || data.lat > 90 || !isNumber(data.lng) || data.lng < -180 || data.lng > 180) return bad('lat 은 -90~90 · lng 는 -180~180 의 수');
       if (data.zoom !== undefined && (!isNumber(data.zoom) || data.zoom < 7 || data.zoom > 20)) return bad('zoom 은 7~20');
@@ -341,6 +352,7 @@ export interface BridgeActions {
   busRefresh?():void;
   busStopView?(what:'follow' | 'route' | 'stop'):void;
   setEventKind?(kind:EventKind):void;
+  setShopKind?(kind:ShopKind | null):void;   // null = 전체
   focusPoint?(lat:number, lng:number, zoom:number):void;
   placeMarker?(at:Position|null):void;   // at: [경도, 위도] · null 은 지우기
   centerPin?(on:boolean):void;   // 「지도에서 고르기」 가운데 슝 마커 켜기 · 끄기
@@ -389,6 +401,7 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     case 'busRoute': need(actions.busRoute, command.type).call(actions, command.routeId); return;
     case 'busStopView': need(actions.busStopView, command.type).call(actions, command.what); return;
     case 'setEventKind': need(actions.setEventKind, command.type).call(actions, command.kind); return;
+    case 'setShopKind': need(actions.setShopKind, command.type).call(actions, command.kind); return;
     case 'focusPoint': need(actions.focusPoint, command.type).call(actions, command.lat, command.lng, command.zoom); return;
     case 'placeMarker': need(actions.placeMarker, command.type).call(actions, command.at); return;
     case 'centerPin': need(actions.centerPin, command.type).call(actions, command.on); return;
@@ -497,6 +510,8 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     // 문화행사: 누름은 늘 보낸다(같은 행사여도 새로 연다 · 닫힘 알림은 없다 — 앱 시트가 제가 닫는다)
     eventTap(event:EventTapInfo):void { if (actions) send({ type:'eventTap', event }) },
     mapLongPress(lat:number, lng:number):void { if (actions) send({ type:'mapLongPress', lat, lng }) },
+    // 지도 빈 곳 누름(누를 때마다)
+    mapTap():void { if (actions) send({ type:'mapTap' }) },
     // 타고 가기 카드: 글이 바뀔 때만(null = 끝 · 카드를 앱이 그린다) · 내릴 곳 날씨는 받을 때마다(본체가 자리가 바뀔 때만 받는다 · at 과 함께 — 못 받으면 talk null)
     rideCard(view:RideCardView | null):void { state({ type:'rideCard', view }) },
     // 타고 가기 지금 자리(lib/ride-along rideLegState): 구간 차례 · 단계 · 붙든 열차가 바뀔 때만(null = 끝 · 도착 — 처음부터 null 이면 보내지 않는다)

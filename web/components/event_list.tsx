@@ -1,56 +1,29 @@
-// 오늘 문화행사 목록(아래 시트 몸통 · 지도 위 분류 칸을 누르면 연다): 내 위치(없으면 지도 가운데)에서 가까운 차례로 줄을 놓는다.
-// 줄을 누르면 목록은 그대로 두고 그 위에 자세히 보기 모달(event_modal.tsx — 「가는 길」 · 행사 페이지는 거기서) — 목록 줄에는 단추가 없다(2026-11-29 사용자 결정).
+// 오늘 문화행사 시트의 속(아래 시트 · 상단 줄 「행사」 칸을 켜면 뜬다): 손잡이 → 제목 → 종류 줄(동그라미 그림 여섯) → 목록. 제목 · 종류 줄은 제자리고 목록만 스크롤한다(2026-12-17 사용자 결정).
+// 목록은 내 위치(없으면 지도 가운데)에서 가까운 차례. 줄을 누르면 목록은 그대로 두고 그 위에 자세히 보기 모달(event_modal.tsx — 「가는 길」 · 행사 페이지는 거기서) — 목록 줄에는 단추가 없다(2026-11-29 사용자 결정).
 // 줄 모양은 역 시트 「오늘 뭐 하지?」 카드 그대로(course-place · 썸네일 · 이름 · 분류 · 거리 · 행사 줄) — 썸네일만 그림이 없을 때 새싹 얼굴.
-// 글자 만들기 · 정렬은 map/events.mts(eventRows · eventRowView) — 이 파일은 그리기만. 글자 · 주소는 텍스트 · 속성으로만(innerHTML 안 씀)
-import { liveText, tr } from '../i18n/index.mts';
+// 글자 만들기 · 정렬은 map/events.mts(eventRows · eventRowView), 높이 · 손잡이는 ui/event_sheet.mts — 이 파일은 그리기만. 글자 · 주소는 텍스트 · 속성으로만(innerHTML 안 씀)
+import { lang, liveText, tr } from '../i18n/index.mts';
 import { render } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { CoursePlaceView } from '../lib/course.mts';
-import { EVENT_LOOK, eventKindColor, eventLookId } from '../map/events.mts';
-import type { EventKind } from '../map/events.mts';
-import { Segmented } from './segmented.tsx';
+import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventLookId } from '../map/events.mts';
+import type { EventIconPart, EventKind } from '../map/events.mts';
 
-// 분류 칸(걸러보기): 이름 · 개수 · 고름 — 길찾기 경로 종류 탭(.jkinds)과 같은 부품 · 모양
-export interface EventKindTab { id:EventKind; name:string; count:number; pressed:boolean }
-// filtered: 지도 위 칸 줄에서 전체가 아닌 칸을 골랐나(목록이 비었을 때 문구만 바뀐다)
+// filtered: 종류 줄에서 전체가 아닌 칸을 골랐나(목록이 비었을 때 문구만 바뀐다)
 export type EventListState = { kind:'loading' } | { kind:'failed' } | { kind:'rows'; rows:{ i:number; place:CoursePlaceView }[]; filtered:boolean };
-export interface EventListProps { state:EventListState; onPick:(i:number)=>void }
+export interface EventListProps { state:EventListState; kind:EventKind; onKind:(kind:EventKind)=>void; onPick:(i:number)=>void }
 
-// 분류 칸 줄: 지도 위 떠 있는 줄(행사 층이 켜진 동안 · 2026-11-30 사용자 결정 — 넘치면 가로로 밀기). 고른 칸은 지도 점 · 목록이 같이 따른다
-// 분류 표(지도 핀 머리와 같은 색 동그라미 + 흰 그림 · map/events.mts EVENT_LOOK) — 전체 칸은 표 없음
-export const EventKindMark = ({ kind }:{ kind:EventKind | '' }) => {
-  const look = EVENT_LOOK[eventLookId(kind)];
-  return <i class="event-kind-mark" style={{ background: look.color }} aria-hidden="true"><svg viewBox="0 0 24 24" fill="#fff" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-    {look.icon.map(part => <path d={part.d} fill={part.fill ? '#fff' : 'none'} />)}</svg></i>;
-};
-// 칸 줄이 폭보다 길면 가로로 민다: 칸은 줄지 않고(글자 줄바꿈 없음) 넘친 쪽 끝을 흐리게(data-more — 밀 수 있다는 표시) · 고른 칸이 보이게 스크롤
-export function EventKinds({ tabs, onKind }:{ tabs:EventKindTab[]; onKind:(kind:EventKind)=>void }) {
-  const box = useRef<HTMLDivElement>(null);
-  const pressed = tabs.find(tab => tab.pressed)?.id;
-  useLayoutEffect(() => {
-    const row = box.current?.querySelector<HTMLElement>('.event-kinds');
-    if (!row || !box.current) return;
-    const wrap = box.current;
-    const edges = () => {
-      const sides = [row.scrollLeft > 2 && 'left', row.scrollLeft + row.clientWidth < row.scrollWidth - 2 && 'right'].filter(Boolean);
-      wrap.dataset['more'] = sides.length === 2 ? 'both' : String(sides[0] || '');
-    };
-    // 고른 칸을 보이게(문서 · 지도는 안 움직이게 줄 안에서만)
-    const chip = row.querySelector<HTMLElement>('button[aria-pressed=true]');
-    if (chip) {
-      const start = chip.offsetLeft - 32, end = chip.offsetLeft + chip.offsetWidth + 32;   // 끝 흐림(28px) 밖으로
-      if (start < row.scrollLeft) row.scrollLeft = start;
-      else if (end > row.scrollLeft + row.clientWidth) row.scrollLeft = end - row.clientWidth;
-    }
-    edges();
-    row.addEventListener('scroll', edges, { passive: true });
-    return () => row.removeEventListener('scroll', edges);
-  }, [pressed, tabs.length]);
-  return <div class="event-kinds-wrap" ref={box}>
-    <Segmented label={tr('행사 분류')} class="jkinds event-kinds" attr="kind" items={tabs.map(tab => ({ id: tab.id, name: tab.id === 'all' ? tab.name : <><EventKindMark kind={tab.id} />{tab.name}</>, count: tab.count, pressed: tab.pressed }))} onPick={onKind} />
-  </div>;
-}
+// 종류 그림(24칸 · 색은 currentColor): 지도 핀 머리와 같은 그림(map/events.mts EVENT_LOOK) · 전체 = 달력(상단 줄 「행사」 칸도 이것)
+const CALENDAR:EventIconPart[] = [{ d: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' }];
+export const EventPicture = ({ kind }:{ kind:EventKind }) =>
+  <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {(kind === 'all' ? CALENDAR : EVENT_LOOK[eventLookId(kind)].icon).map(part => <path d={part.d} fill={part.fill ? 'currentColor' : 'none'} />)}</svg>;
 
+// 이 줄에서만 쓰는 짧은 영어(2026-12-17 사용자 결정 — Exhibition · Experience · Performance 가 좁은 화면에서 겹쳤다). 다른 언어는 원래 이름 그대로
+const SHORT_EN:Record<EventKind, string> = { all: 'All', exhibit: 'Exhibits', program: 'Activity', stage: 'Shows', film: 'Film', festival: 'Festival' };
+// 종류 줄: 동그라미 그림 여섯을 폭에 고르게 — 고르면 종류 색 바탕 + 흰 그림 + 노란 고리
+const KindRow = ({ kind, onKind }:{ kind:EventKind; onKind:(kind:EventKind)=>void }) =>
+  <div class="event-tabs" role="group" aria-label={tr('행사 분류')}>{EVENT_KINDS.map(({ id, name }) =>
+    <button type="button" data-kind={id} aria-pressed={id === kind} aria-label={name} style={id === 'all' ? undefined : `--k:${EVENT_LOOK[eventLookId(id)].color}`} onClick={() => onKind(id)}><i><EventPicture kind={id} /></i><span>{lang() === 'en' ? SHORT_EN[id] : name}</span></button>)}</div>;
 
 const hideBroken = (event:Event) => { (event.currentTarget as HTMLElement).hidden = true; };
 
@@ -69,15 +42,19 @@ const EventRowInner = ({ place }:{ place:CoursePlaceView }) => <>
 const EventPick = ({ place, onPick }:{ place:CoursePlaceView; onPick:()=>void }) =>
   <div class="course-place event-row"><button type="button" class="event-open" onClick={onPick}><EventRowInner place={place} /></button></div>;
 
-function Body({ state, onPick }:EventListProps) {
+function Body({ state, onPick }:Pick<EventListProps, 'state' | 'onPick'>) {
   if (state.kind === 'loading') return <p class="muted empty">{tr('오늘 행사 불러오는 중…')}</p>;
   if (state.kind === 'failed') return <p class="muted empty">{tr('행사를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.')}</p>;
   if (!state.rows.length) return <p class="muted empty">{state.filtered ? tr('이 분류의 오늘 행사가 없어요.') : tr('오늘 하는 행사가 없어요.')}</p>;
-  return <>{state.rows.map(row => <EventPick place={row.place} onPick={() => onPick(row.i)} />)}</>;
+  return <div class="course">{state.rows.map(row => <EventPick key={row.i} place={row.place} onPick={() => onPick(row.i)} />)}</div>;
 }
 
-export const EventList = (props:EventListProps) =>
-  <div class="train-inspect station-sheet event-list"><div class="course"><div class="course-h"><span>{tr('오늘 문화행사')}</span></div><Body {...props} /></div></div>;
+// 시트 칸(section.sheet.event-sheet)의 속. event-safe: 머리만 남았을 때 종류 줄 아래 둘 자리(홈바 · 최소 10px) — ui/event_sheet.mts 가 높이를 잰다
+export const EventList = ({ state, kind, onKind, onPick }:EventListProps) => <>
+  <button class="sheet-grab" type="button" aria-label={tr('시트 높이 바꾸기')}></button>
+  <div class="event-head station-sheet"><div class="course-h"><span>{tr('오늘 문화행사')}</span></div><KindRow kind={kind} onKind={onKind} /></div>
+  <div class="event-rows"><div class="event-rows-in train-inspect station-sheet event-list"><Body state={state} onPick={onPick} /></div></div>
+  <i class="event-safe" aria-hidden="true"></i>
+</>;
 
-export const drawEventList = (body:HTMLElement, props:EventListProps):void => render(<EventList {...props} />, body);
-export const clearEventList = (body:HTMLElement):void => render(null, body);
+export const drawEventList = (panel:HTMLElement, props:EventListProps):void => render(<EventList {...props} />, panel);

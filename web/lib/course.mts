@@ -2,13 +2,16 @@
 // 응답 모양은 서버 server/services/course.py `_build` 그대로(계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←2 계약).
 // 셈만 둔다 — 그리기는 components/station_sheet.tsx `Course`(Node 시험이 .tsx 를 못 읽어서 나눔).
 
-import { tr } from '../i18n/index.mts';
+import { lang, tr } from '../i18n/index.mts';
 export type CourseKind = 'event' | 'sight' | 'culture' | 'cafe' | 'food';
 // image: 행사 썸네일 주소(culturalEventInfo MAIN_IMG · 없으면 "") — 서버가 추가하는 칸이라 아직 없을 수 있다
 export interface CourseEvent { venue:string; date:string; free:boolean; fee:string; image?:string }
+// 행사 이름 · 장소 · 요금의 번역(서버가 배경에서 만들어 싣는다 — en · ja · zh-Hans · zh-Hant). 있는 것만 온다: 언어 · 칸이 없으면 열쇠가 없다
+export interface EventWords { name:string; venue:string; fee:string }
+export type EventI18n = Partial<Record<string, Partial<EventWords>>>;
 export interface CoursePlace {
   name:string; kind:CourseKind; category:string; lat:number; lng:number; link:string;
-  source:string; walkMin?:number; event?:CourseEvent;
+  source:string; walkMin?:number; event?:CourseEvent; i18n?:EventI18n;
 }
 export interface CourseArea { name:string; kind:string; quarter:string; top:string[]; source:string }
 export interface CourseResponse {
@@ -36,6 +39,13 @@ function kindText(place:CoursePlace):string {
   return KIND_LABEL[place.kind] ?? '';
 }
 
+// 화면 언어의 이름 · 장소 · 요금(칸마다 따로 — 번역이 없는 칸은 한국어 원문). 바깥 입력이라 글자인 것만 쓴다
+export function eventWords(original:EventWords, i18n:EventI18n | undefined, code:string = lang()):EventWords {
+  const said = i18n && Object.hasOwn(i18n, code) ? i18n[code] : undefined;
+  const pick = (key:keyof EventWords):string => { const text:unknown = said?.[key]; return typeof text === 'string' && text.trim() ? text.trim() : original[key].trim(); };
+  return { name: pick('name'), venue: pick('venue'), fee: pick('fee') };
+}
+
 function feeText(event:CourseEvent):string {
   if (event.free) return tr('무료');
   return event.fee;
@@ -50,14 +60,17 @@ export function eventText(event:CourseEvent | undefined):string {
 // 응답 → 그릴 거리. 목록은 문화행사만(2026-11-29 사용자 결정 ←6) — 행사가 없으면 null
 export function courseView(body:CourseResponse | null):CourseView | null {
   if (!body?.ok) return null;
-  const places = body.places.filter(place => place.kind === 'event' && place.name.trim()).slice(0, MAX_PLACES).map(place => ({
-    name: place.name.trim(),
-    kind: kindText(place),
-    walk: place.walkMin ? tr('걸어서 {n}분', { n: place.walkMin }) : '',
-    event: eventText(place.event),
-    link: safeLink(place.link),
-    image: safeLink(place.event?.image ?? ''),
-  }));
+  const places = body.places.filter(place => place.kind === 'event' && place.name.trim()).slice(0, MAX_PLACES).map(place => {
+    const words = eventWords({ name: place.name, venue: place.event?.venue ?? '', fee: place.event?.fee ?? '' }, place.i18n);
+    return {
+      name: words.name,
+      kind: kindText(place),
+      walk: place.walkMin ? tr('걸어서 {n}분', { n: place.walkMin }) : '',
+      event: eventText(place.event && { ...place.event, venue: words.venue, fee: words.fee }),
+      link: safeLink(place.link),
+      image: safeLink(place.event?.image ?? ''),
+    };
+  });
   if (!places.length) return null;
   return { places };
 }

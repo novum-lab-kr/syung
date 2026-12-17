@@ -15,18 +15,20 @@ test('tiles.json: 서버 모양이면 판 주소 · 줌 · 범위 · 출처를, 
   assert.equal(readShopTiles({ ...TILEJSON, maxzoom: 15 }), null);   // 가게 줌 16 을 못 그리면 안 붙인다
 });
 
-test('종류 아이콘: 카페 · 빵 · 아이스크림 → cafe, 음식 → food, 소매 → shop, 병의원 · 약국 · 숙박은 따로, 그 밖 → other', () => {
+test('종류 아이콘: 카페 · 빵 · 아이스크림 → cafe, 음식 → food, 소매 → shop, 편의점 · 부동산 · 병의원 · 약국 · 숙박은 따로, 그 밖 → other', () => {
   assert.equal(shopIcon({ cat: 'I2', kind: 'I21201' }), 'cafe');
   assert.equal(shopIcon({ cat: 'I2', kind: 'I21001' }), 'cafe');
   assert.equal(shopIcon({ cat: 'I2', kind: 'I20101' }), 'food');
-  assert.equal(shopIcon({ cat: 'G2', kind: 'G20405' }), 'shop');
+  assert.equal(shopIcon({ cat: 'G2', kind: 'G20405' }), 'conv');
   assert.equal(shopIcon({ cat: 'Q1', kind: 'Q10104' }), 'hospital');
   assert.equal(shopIcon({ cat: 'Q1', kind: 'Q10210' }), 'hospital');
   assert.equal(shopIcon({ cat: 'Q1', kind: 'Q10401' }), 'other');   // 심리상담 · 안마
   assert.equal(shopIcon({ cat: 'G2', kind: 'G21501' }), 'pharmacy');   // 대분류는 소매
   assert.equal(shopIcon({ cat: 'I1', kind: 'I10101' }), 'lodging');
   assert.equal(shopIcon({ cat: 'M1', kind: 'M11101' }), 'other');   // 동물병원
-  assert.equal(shopIcon({ cat: 'L1', kind: 'L10201' }), 'other');
+  assert.equal(shopIcon({ cat: 'L1', kind: 'L10201' }), 'estate');
+  assert.equal(shopIcon({ cat: 'G2', kind: 'G20901' }), 'clothes');
+  assert.equal(shopIcon({ cat: 'G2', kind: 'G20101' }), 'shop');
 });
 
 test('겹침 차례: 1층(층 빈 칸 포함) 먼저, 같은 층이면 음식 · 소매 → 병원 등 → 사무', () => {

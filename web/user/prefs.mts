@@ -19,7 +19,9 @@ type Allowed = Partial<Record<string, readonly string[]>>;
 // 기기 저장소(localStorage 와 같은 꼴 · 시험은 가짜를 넘긴다)
 interface PrefStorage { getItem(key: string): string | null; setItem(key: string, value: string): void }
 export interface UserPrefsOptions { allowed?: Allowed; storage?: PrefStorage | null }
-export interface UserPrefs { get(k: PrefKey): string | null; set(k: PrefKey, v: string): string; all(): Partial<Record<PrefKey, string>> }
+// 행사 시트가 머물던 자리(ui/event_sheet.mts — 'head' 또는 0~1 몫). 값이 정해진 목록이 아니라 위 항목과 따로 읽고 쓴다(검사는 storedPlace)
+export const EVENT_PLACE_KEY = 'subway-event-sheet';
+export interface UserPrefs { eventPlace(): string | null; setEventPlace(place: string): void; get(k: PrefKey): string | null; set(k: PrefKey, v: string): string; all(): Partial<Record<PrefKey, string>> }
 
 export function createUserPrefs(opts: UserPrefsOptions = {}): UserPrefs {
   const allowed: Allowed = opts.allowed || { ...USER_PREFERENCES, ...DEVICE_PREFERENCES };
@@ -36,6 +38,8 @@ export function createUserPrefs(opts: UserPrefsOptions = {}): UserPrefs {
       values[k] = v; try { storage?.setItem(PREF_KEYS[k], v) } catch { }
       return v;
     },
+    eventPlace() { try { return storage?.getItem(EVENT_PLACE_KEY) ?? null } catch { return null } },
+    setEventPlace(place: string) { try { storage?.setItem(EVENT_PLACE_KEY, place) } catch { /* 막힌 저장소: 이번 화면에서만 */ } },
     all: () => Object.fromEntries(Object.entries(values).filter(([, v]) => v != null)) as Partial<Record<PrefKey, string>>,
   };
 }

@@ -4,11 +4,13 @@
 // 출처(attribution)는 화면에 안 쓴다 — 메뉴 「데이터 출처」에 모음. 이름 · 장소 · 링크 · 그림 주소는 글자 · 속성으로만 넘긴다(innerHTML 안 씀).
 import { tr } from '../i18n/index.mts';
 import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, PointLike } from 'maplibre-gl';
-import { eventText, safeLink } from '../lib/course.mts';
-import type { CoursePlaceView } from '../lib/course.mts';
+import { eventText, eventWords, safeLink } from '../lib/course.mts';
+import type { CoursePlaceView, EventI18n, EventWords } from '../lib/course.mts';
 
-export interface DayEvent { name:string; category:string; venue:string; date:string; free:boolean; fee:string; lat:number; lng:number; link:string; image:string }
+export interface DayEvent { name:string; category:string; venue:string; date:string; free:boolean; fee:string; lat:number; lng:number; link:string; image:string; i18n?:EventI18n }
 export interface EventsResponse { ok:boolean; date:string; events:DayEvent[]; attribution:string[]; updatedAt:string }
+// 화면 언어의 이름 · 장소 · 요금(번역이 없는 칸은 원문)
+export const wordsOf = (event:DayEvent):EventWords => eventWords(event, event.i18n);
 interface EventPoint { type:'Feature'; geometry:{ type:'Point'; coordinates:[number, number] }; properties:{ i:number; name:string; kind:string } }
 export interface EventPoints { type:'FeatureCollection'; features:EventPoint[] }
 
@@ -96,20 +98,22 @@ export function eventPoints(body:EventsResponse | null):EventPoints {
   const features:EventPoint[] = [];
   (body?.ok ? body.events : []).forEach((event, i) => {
     if (!Number.isFinite(event.lat) || !Number.isFinite(event.lng) || !event.name.trim()) return;
-    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [event.lng, event.lat] }, properties: { i, name: eventLabel(event.name), kind: eventKind(event.category) } });
+    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [event.lng, event.lat] }, properties: { i, name: eventLabel(wordsOf(event).name), kind: eventKind(event.category) } });
   });
   return { type: 'FeatureCollection', features };
 }
 
 // 행사 하나 → 목록 줄 글자(역 정보창 「오늘 뭐 하지?」 카드와 같은 칸 — 걷는 분은 목록이 거리로 채운다)
 export function eventCardView(event:DayEvent):CoursePlaceView {
-  return { name: event.name.trim(), kind: event.category.trim(), walk: '', event: eventText(event), link: safeLink(event.link), image: safeLink(event.image) };
+  const words = wordsOf(event);
+  return { name: words.name, kind: event.category.trim(), walk: '', event: eventText({ ...event, venue: words.venue, fee: words.fee }), link: safeLink(event.link), image: safeLink(event.image) };
 }
 
 // 행사 하나 → 자세히 보기 모달 칸(그림 · 이름 · 분류 · 장소 · 날짜 · 요금 따로). 요금은 역 시트 카드와 같은 규칙(무료면 「무료」 · 아니면 요금 글자) · 링크 · 그림은 http(s) 만
 export interface EventModalView { name:string; kind:string; venue:string; date:string; fee:string; link:string; image:string }
 export function eventModalView(event:DayEvent):EventModalView {
-  return { name: event.name.trim(), kind: event.category.trim(), venue: event.venue.trim(), date: event.date.trim(), fee: event.free ? tr('무료') : event.fee.trim(),
+  const words = wordsOf(event);
+  return { name: words.name, kind: event.category.trim(), venue: words.venue, date: event.date.trim(), fee: event.free ? tr('무료') : words.fee,
     link: safeLink(event.link), image: safeLink(event.image) };
 }
 
@@ -145,7 +149,7 @@ export function eventRowView(row:EventRow):CoursePlaceView {
 }
 
 // 앱 지도 모드에서 누른 행사 → 앱에 보낼 칸(ui/app_bridge.mts EventTapInfo — 앱이 제 시트로 그린다). 글자는 다듬기만 · 링크 · 그림은 http(s) 만 · walk 는 아직 없음(null) ·
-// lat · lng 는 행사 자리 그대로(지도에 놓인 행사만 누를 수 있어 늘 유한수)
+// 이름 · 장소 · 요금은 한국어 원문 그대로(번역은 앱이 제 목록의 i18n 으로 고른다) · lat · lng 는 행사 자리 그대로(지도에 놓인 행사만 누를 수 있어 늘 유한수)
 export function eventTapInfo(event:DayEvent) {
   return { name: event.name.trim(), category: event.category.trim(), venue: event.venue.trim(), date: event.date.trim(), free: event.free === true, fee: event.fee.trim(),
     link: safeLink(event.link), image: safeLink(event.image), walk: null, lat: event.lat, lng: event.lng };

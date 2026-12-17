@@ -10,8 +10,9 @@ import type { FilterSpecification, GeoJSONSource, Map as MapLibre, MapGeoJSONFea
 import { BUILDING_SOURCE } from '../map/buildings.mts';
 import { buildingHeightExpr } from '../map/building_props.mts';
 import { tr } from '../i18n/index.mts';
-import { grownRing, groupByFloor, headLines, hiddenShopKeys, insideRing, keptOsmShops, readFloor, shopCellM, sortShops, type OsmShop, type ShopInput } from '../map/shop_floors.mts';
-import { hideShops, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, showOsmShops } from '../map/shops.mts';
+import { grownRing, groupByFloor, headLines, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops, type OsmShop, type ShopInput } from '../map/shop_floors.mts';
+import { hideShops, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, setShopKind, showOsmShops } from '../map/shops.mts';
+import { osmKind, type ShopKind } from '../map/shop_kinds.mts';
 import type { BuildingShopsView } from './building_shops_sheet.tsx';
 
 const MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
@@ -58,6 +59,8 @@ export interface BuildingShopsDeps {
 }
 export function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown }:BuildingShopsDeps) {
   let malls:Mall[] = [], mallShops = new Map<string, Shop[]>();
+  let kind:ShopKind | null = null;   // 상단 줄에서 고른 가게 종류(null = 전체)
+  const ofKind = <T extends { icon:string }>(list:T[]):T[] => kind ? list.filter(shop => shop.icon === kind) : list;
   let picked = false, shown = false, swapping = false;   // shown: 가게 시트가 열려 있다 · swapping: 가게 시트를 새 내용으로 바꾸는 중
 
   // 칠할 층 셋(처음 칠할 때 한 번 — 평면 · 3D 중 보이는 쪽만 켠다)
@@ -170,9 +173,10 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown 
     for (const feature of map.querySourceFeatures('ofm', { sourceLayer: 'poi', filter: base as FilterSpecification })) {
       const props = feature.properties, id = feature.id;
       if (feature.geometry.type !== 'Point' || id == null) continue;
+      if (kind && osmKind(props.class, props.subclass) !== kind) continue;
       found.push({ id, name: String(props.name), cls: String(props.class), sub: String(props.subclass ?? ''), rank: Number(props.rank) || 0, at: feature.geometry.coordinates as [number, number] });
     }
-    showOsmShops(map, keptOsmShops(found, cellM));
+    showOsmShops(map, keptOsmShops(found, cellM, !kind));
   };
 
   const refresh = () => {
@@ -188,11 +192,12 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown 
     const all = shops(), ringOf = ringGrid(), next = new Map<string, Shop[]>();
     const where = new Map<Shop, number>(all.map(shop => [shop, ringOf(shop.at)]));
     // (층 칸이 비었거나 지하인 것만 — 강남역 지하상가 가게 26곳 중 25곳이 빈 칸 · 「1」 「2」 층이 적힌 것은 면이 잘린 길가 건물 가게다)
-    const mallFloor = (floor:unknown):boolean => { const kind = readFloor(floor).kind; return kind === 'under' || (kind === 'unknown' && !String(floor ?? '').trim()) };
+    const mallFloor = (floor:unknown):boolean => { const level = readFloor(floor).kind; return level === 'under' || (level === 'unknown' && !String(floor ?? '').trim()) };
     for (const mall of malls) next.set(mall.name, all.filter(shop => where.get(shop) === -1 && mallFloor(shop.floor) && metersBetween(shop.at, mall.at) <= MALL_RADIUS_M));
     mallShops = next;
     const inMall = new Set<Shop>([...next.values()].flat());
-    hideShops(map, hiddenShopKeys(all.map(shop => ({ ...shop, name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name, ring: where.get(shop) ?? -1, mall: inMall.has(shop) })), shopCellM(map.getZoom())));
+    // (종류를 골랐으면 그 종류만 놓고 건물 · 칸마다 하나를 고른다 — 모두 같은 종류라 순위는 0 으로 맞춘다. 다른 종류는 층 필터가 뺀다)
+    hideShops(map, hiddenShopKeys(ofKind(all).map(shop => ({ ...shop, rank: kind ? 0 : shop.rank, name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name, ring: where.get(shop) ?? -1, mall: inMall.has(shop) })), shopCellM(map.getZoom())));
   };
   let timer = 0;
   const soon = () => { if (!timer) timer = window.setTimeout(() => { timer = 0; refresh() }, 300) };
@@ -200,10 +205,11 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown 
   map.on('sourcedata', event => { if (event.isSourceLoaded && [SHOP_SOURCE, BUILDING_SOURCE, 'ofm'].includes(event.sourceId)) soon() });
 
   const openMall = (name:string):boolean => {
-    const list = mallShops.get(name);
-    if (!list?.length) return false;
-    const shopsSorted = sortShops(list);
-    if (shopsSorted.length < MIN_SHOPS) return false;
+    const list = sameShopKind(mallShops.get(name) ?? []);
+    if (!list.length) return false;
+    if (sortShops(list).length < MIN_SHOPS) return false;   // (전체 수로 본다 — 종류를 골라도 열리는 곳은 같다)
+    const shopsSorted = sortShops(ofKind(list));
+    if (!shopsSorted.length) return false;   // 고른 종류가 없는 곳
     // 층 묶기는 건물과 같다(층 칸이 거의 비어 있어 — 강남역 26곳 중 25곳 — 아는 층이 없으면 제목 없는 한 묶음) · 칠할 건물 없음
     show({ title: name, sub: tr('지하상가 · 가게 {n}곳', { n: shopsSorted.length }), floors: 0, groups: groupByFloor(shopsSorted) });
     return true;
@@ -211,13 +217,14 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown 
   // 열었으면 'opened' · 가게가 1곳뿐이라 안 열었으면 'few'(그 건물을 누른 것이니 뒤 · 옆 건물로 넘어가지 않는다) · 가게가 없으면 'none'
   const openBuilding = (ring:Ring, props:Record<string, unknown>):'opened' | 'few' | 'none' => {
     const edge = box(ring);
-    const list = shops().filter(shop => shop.at[0] >= edge.west && shop.at[0] <= edge.east && shop.at[1] >= edge.south && shop.at[1] <= edge.north && insideRing(shop.at, ring));
+    const list = sameShopKind(shops().filter(shop => shop.at[0] >= edge.west && shop.at[0] <= edge.east && shop.at[1] >= edge.south && shop.at[1] <= edge.north && insideRing(shop.at, ring)));
     if (!list.length) return 'none';
     // 머리 두 줄: 건물 이름 칸(국토부 GIS건물통합정보 — 근처 건물의 약 1/4 만 있다) → 없으면 용도 · 가게 종류 공통 말(map/shop_floors.mts headLines — 타일에 주소 칸이 없다)
     const floors = Number(props.floors) > 0 ? Number(props.floors) : 0;
-    const shopsSorted = sortShops(list, floors);   // (위층 글은 건물 층수 안일 때만)
-    if (shopsSorted.length < MIN_SHOPS) return 'few';
-    show({ ...headLines(props.name, props.use, floors, list), floors, groups: groupByFloor(shopsSorted) });
+    if (sortShops(list, floors).length < MIN_SHOPS) return 'few';   // (전체 수로 본다 — 종류를 골라도 열리는 건물은 같다)
+    const ofThat = ofKind(list), shopsSorted = sortShops(ofThat, floors);   // (위층 글은 건물 층수 안일 때만)
+    if (!shopsSorted.length) return 'few';   // 고른 종류가 없는 건물
+    show({ ...headLines(props.name, props.use, floors, ofThat), floors, groups: groupByFloor(shopsSorted) });
     pick(ring, props);   // (show 뒤 — 앞 시트의 closed 가 먼저 돈다)
     return 'opened';
   };
@@ -232,6 +239,9 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown 
   const layersHere = (ids:string[]):string[] => ids.filter(id => map.getLayer(id));
 
   return {
+    // 상단 줄에서 가게 종류를 골랐다(null = 전체): 지도 이름표를 바로 거르고 칸마다 하나를 다시 고른다(열려 있던 목록은 그대로 — 부르는 쪽이 정한다)
+    setKind(next:ShopKind | null):void { if (next === kind) return; kind = next; setShopKind(map, next); refresh() },
+    get kind():ShopKind | null { return kind },
     // 지도 누름(본체 click — 역 · 열차 · 행사 · 버스 다음): 가게 이름표 → 그 가게가 든 건물, 지하상가 이름표 → 상가 목록, 건물 → 그 건물. 열었으면 true
     tap(point:PointLike, lngLat:{ lng:number; lat:number }):boolean {
       if (!map.getSource(SHOP_SOURCE) || map.getZoom() < 16) return false;

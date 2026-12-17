@@ -8,7 +8,8 @@ import { addBuildingSource, addBuildingNames, BUILDING_NAME_LAYER, BUILDING_SOUR
 import { buildingHeightExpr } from './building_props.mts';
 import { addRoadSource, ROAD_SOURCE } from './real_roads.mts';
 import { buildRoadTileOff, mergeBuildingTilesOff } from './tile_jobs.mts';
-import { addShopLayer, osmShopFilter, shopIcon } from './shops.mts';
+import { addShopLayer, bigPoiFilter, osmShopFilter } from './shops.mts';
+import { OSM_ICON_EXPR, osmKind, SHOP_COLOR, SHOP_GLYPH, shopIcon } from './shop_kinds.mts';
 import { addSidewalkLayer, SIDEWALK_LAYER } from './sidewalks.mts';
 import type { AddLayerObject, CircleLayerSpecification, CustomLayerInterface, ExpressionSpecification, FilterSpecification, GeoJSONSource, GeolocateControl, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 // 스타일 식은 maplibre 타입이 정해진 길이의 튜플이라 펼친(...) 단계 목록은 식으로 알려 준다(실행 때 아무것도 안 한다)
@@ -81,40 +82,20 @@ export function registerExitLayers({map,exitsReady,exitFeatures,EXIT_MINZOOM}:{m
   exitsReady.then(()=>map.getSource<GeoJSONSource>('exits')!.setData({type:'FeatureCollection',features:exitFeatures()}));
 }
 
-// 가게 · 건물 이름표의 종류(바탕 지도 poi 층 class — OpenMapTiles 꼴): 카페 · 음식 · 가게 · 병의원 · 약국 · 숙박 · 그 밖(은행 · 회사 …)
-const POI_KINDS:Record<string,readonly string[]>={
-  cafe:['cafe','bakery','ice_cream'],
-  food:['restaurant','fast_food','bar','beer'],
-  shop:['shop','grocery','clothing_store','convenience','butcher','alcohol_shop','hairdresser','jewelry','furniture','florist','hardware','mobile_phone','music','optician','shoe','toys','books','gift','electronics','sports','cosmetics'],
-  hospital:['hospital','doctors','dentist'],
-  pharmacy:['pharmacy'],
-  lodging:['lodging'],
-};
-const POI_KIND=['match',['get','class'],...Object.entries(POI_KINDS).flatMap(([kind,classes]):[string[],string]=>[[...classes],kind]),'other'] as unknown as Expr;   // (펼친 목록은 match 의 짝 꼴을 타입이 못 따라간다)
+// 가게 · 건물 이름표의 종류는 map/shop_kinds.mts 표(바탕 지도 poi 층 class · subclass → OSM_ICON_EXPR)
 // 같은 표의 JS 판(지붕 이름표 city/roof_labels.mts 가 아이콘 poi-<종류> 를 고른다 — 칸 kind 가 있으면 공공 상가정보 가게(map/shops.mts), 없으면 OSM class)
-export const poiKind=(props:Readonly<Record<string,unknown>>):string=>typeof props.kind==='string'?shopIcon(props):Object.keys(POI_KINDS).find(kind=>POI_KINDS[kind]!.includes(String(props.class)))??'other';
+export const poiKind=(props:Readonly<Record<string,unknown>>):string=>typeof props.kind==='string'?shopIcon(props):osmKind(props.class,props.subclass);
 // 종류 아이콘: 지름 16px 색 원판 + 흰 그림(테마와 상관없이 같은 그림 — 다크에서도 원판 색이 보인다). 캔버스로 그려 등록(출구 번호판과 같은 방법)
-// 둥근 네모: roundRect 가 없는 WebView(iOS 15 등 — 없으면 TypeError)는 그냥 네모로
-function box(pen:CanvasRenderingContext2D,x:number,y:number,width:number,height:number,radii:number|number[]){
-  if(typeof pen.roundRect==='function')pen.roundRect(x,y,width,height,radii);else pen.rect(x,y,width,height);
-}
 function addPoiIcons(map:MapLibre){
   const R=2,S=16*R,C=S/2;
-  const draw:Record<string,[string,(pen:CanvasRenderingContext2D)=>void]>={
-    cafe:['#a0704a',pen=>{pen.beginPath();box(pen,C-4.5*R,C-3.5*R,7*R,7*R,[0,0,2*R,2*R]);pen.fill();pen.beginPath();pen.arc(C+2.6*R,C-.5*R,1.9*R,-Math.PI/2,Math.PI/2);pen.stroke()}],   // 잔
-    food:['#ee7a35',pen=>{pen.beginPath();pen.moveTo(C-2.5*R,C-4.5*R);pen.lineTo(C-2.5*R,C+4.5*R);pen.moveTo(C-4*R,C-4.5*R);pen.lineTo(C-4*R,C-1.5*R);pen.lineTo(C-1*R,C-1.5*R);pen.lineTo(C-1*R,C-4.5*R);pen.moveTo(C+2.5*R,C+4.5*R);pen.lineTo(C+2.5*R,C-4.5*R);pen.quadraticCurveTo(C+4.5*R,C-2.5*R,C+2.5*R,C+.5*R);pen.stroke()}],   // 포크 · 칼
-    shop:['#4f86d9',pen=>{pen.beginPath();box(pen,C-4*R,C-1.5*R,8*R,6*R,1*R);pen.fill();pen.beginPath();pen.arc(C,C-1.5*R,2.2*R,Math.PI,0);pen.stroke()}],   // 쇼핑백
-    hospital:['#e0485c',pen=>{pen.fillRect(C-1.5*R,C-4.5*R,3*R,9*R);pen.fillRect(C-4.5*R,C-1.5*R,9*R,3*R)}],   // 십자
-    pharmacy:['#2f9e6e',pen=>{pen.translate(C,C);pen.rotate(-Math.PI/4);pen.beginPath();box(pen,-4.8*R,-2.2*R,9.6*R,4.4*R,2.2*R);pen.stroke();pen.beginPath();box(pen,-4.8*R,-2.2*R,4.8*R,4.4*R,[2.2*R,0,0,2.2*R]);pen.fill()}],   // 알약(반쪽 채움)
-    lodging:['#8a68c8',pen=>{pen.beginPath();pen.moveTo(C-4.5*R,C-3.5*R);pen.lineTo(C-4.5*R,C+3.5*R);pen.moveTo(C+4.5*R,C+1.5*R);pen.lineTo(C+4.5*R,C+3.5*R);pen.stroke();pen.beginPath();box(pen,C-4.5*R,C-.5*R,9*R,2.5*R,[0,1.5*R,0,0]);pen.fill();pen.beginPath();pen.arc(C-2.3*R,C-2.2*R,1.2*R,0,Math.PI*2);pen.fill()}],   // 침대
-    other:['#8b95a1',pen=>{pen.fillRect(C-3.5*R,C-4.5*R,7*R,9*R);pen.clearRect(C-2*R,C-3*R,1.5*R,1.5*R);pen.clearRect(C+.5*R,C-3*R,1.5*R,1.5*R);pen.clearRect(C-2*R,C-.5*R,1.5*R,1.5*R);pen.clearRect(C+.5*R,C-.5*R,1.5*R,1.5*R)}],   // 건물(창 넷)
-  };
-  for(const [kind,[fill,picture]] of Object.entries(draw)){
+  for(const [kind,parts] of Object.entries(SHOP_GLYPH)){
     const canvas=document.createElement('canvas');canvas.width=S;canvas.height=S;const pen=canvas.getContext('2d')!;
-    const glyph=document.createElement('canvas');glyph.width=S;glyph.height=S;const ink=glyph.getContext('2d')!;
-    ink.fillStyle=ink.strokeStyle='#ffffff';ink.lineWidth=1.3*R;ink.lineCap='round';ink.lineJoin='round';picture(ink);   // 그림은 따로 그려 창(clearRect)이 원판 색으로 보이게
-    pen.beginPath();pen.arc(C,C,C-.5*R,0,Math.PI*2);pen.fillStyle=fill;pen.fill();pen.lineWidth=R;pen.strokeStyle='rgba(255,255,255,.9)';pen.stroke();   // 얇은 흰 테 — 어두운 바탕 · 건물 위에서도 떨어져 보이게
-    pen.drawImage(glyph,0,0);
+    pen.beginPath();pen.arc(C,C,C-.5*R,0,Math.PI*2);pen.fillStyle=SHOP_COLOR[kind as keyof typeof SHOP_COLOR];pen.fill();pen.lineWidth=R;pen.strokeStyle='rgba(255,255,255,.9)';pen.stroke();   // 얇은 흰 테 — 어두운 바탕 · 건물 위에서도 떨어져 보이게
+    pen.translate(C,C);pen.scale(R,R);pen.fillStyle=pen.strokeStyle='#ffffff';pen.lineWidth=1.3;pen.lineCap='round';pen.lineJoin='round';
+    for(const part of parts){
+      if(part.text){pen.font=`800 ${part.size}px system-ui,sans-serif`;pen.textAlign='center';pen.textBaseline='middle';pen.fillText(part.text,0,.4)}
+      else{const shape=new Path2D(part.d);if(part.fill)pen.fill(shape,'evenodd');else pen.stroke(shape)}
+    }
     map.addImage(`poi-${kind}`,pen.getImageData(0,0,S,S),{pixelRatio:R});
   }
 }
@@ -219,9 +200,9 @@ export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYL
   map.addLayer({id:'bm-label-shop',type:'symbol',...poiSource,minzoom:16,
     // (줌 18 아래는 순위 높은 가게만 거리 칸마다 하나 — 고른 번호를 osmShopFilter 가 붙인다 · map/shops.mts)
     filter:osmShopFilter(['all',['has','name'],['!',BIG_POI],['!',['in',['get','class'],['literal',['bus','parking','entrance','bicycle_rental','railway','recycling','garden','playground','gate','toilets','pitch','shelter','waste_basket','bollard','bench','drinking_water']]]]] as Expr) as FilterSpecification,
-    layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.75],'text-max-width':8,'icon-image':['concat','poi-',POI_KIND],'icon-size':1,'symbol-sort-key':['get','rank']},
+    layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.75],'text-max-width':8,'icon-image':['concat','poi-',OSM_ICON_EXPR],'icon-size':1,'symbol-sort-key':['get','rank']},
     paint:{...halo,'text-color':'#8a7f6d'}});
-  map.addLayer({id:'bm-label-poi',type:'symbol',...poiSource,filter:BIG_POI,minzoom:15,layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top',
+  map.addLayer({id:'bm-label-poi',type:'symbol',...poiSource,filter:bigPoiFilter(BIG_POI) as FilterSpecification,minzoom:15,layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top',
     'text-offset':['match',['get','class'],'hospital',['literal',[0,.75]],['literal',[0,.3]]],'icon-image':['match',['get','class'],'hospital','poi-hospital',''],'icon-size':1},paint:{...halo,'text-color':'#8a7f6d'}});
   // 건물 이름(줌 17 부터 · 아이콘 없는 작은 회색 글자): 가게 이름표 밑 — 가게 · 큰 곳이 먼저 자리를 잡는다
   addBuildingNames(map,{before:'bm-label-shop',font,halo,foreign});

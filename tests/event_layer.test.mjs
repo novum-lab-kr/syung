@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {setLang} from '../web/i18n/index.mts';
 import {eventLabel,eventPoints,eventCardView,eventTapInfo,createEventLayer,EVENTS_URL,distanceText,eventRows,eventRowView,eventModalView,eventKind,eventKindCounts,eventLookId,eventKindColor,EVENT_KINDS,EVENT_LOOK} from '../web/map/events.mts';
 
 const show={name:' 겨울 사진전 ',category:'전시/미술',venue:'구민회관',date:'2026-11-20~2026-12-31',free:true,fee:'',lat:37.5,lng:127.03,link:'https://culture.seoul.go.kr/x',image:'https://culture.seoul.go.kr/img?id=1'};
@@ -144,4 +145,14 @@ test('경로 보기 흐림: 점 · 핀 · 이름표 투명도를 같이 · 켜�
   assert.deepEqual(faded,new Map([['day-events-dot circle-opacity',.35],['day-events-dot circle-stroke-opacity',.35],['day-events-pin icon-opacity',.35],['day-events-name text-opacity',.35]]));
   map.set.length=0;layer.setFade(1);
   assert.equal(map.set.length,4);for(const [,,value] of map.set)assert.equal(value,1);
+});
+
+test('행사 번역: 화면 언어 글이 있으면 그것 · 없는 칸 · 없는 언어는 한국어 원문 · 앱에 넘기는 것은 늘 원문',()=>{
+  const told={...show,free:false,fee:'4,000원',i18n:{en:{name:"Picture Book Studio: Small and Special",venue:"Special Exhibition Room B1, Seoul Children's Museum",fee:'Free (admission fee 4,000 KRW separate)'},ja:{name:'絵本スタジオ'}}};
+  const seen=code=>{setLang(code);try{const view=eventModalView(told);return [view.name,view.venue,view.fee,eventPoints(body([told])).features[0].properties.name]}finally{setLang('ko')}};
+  assert.deepEqual(seen('en').slice(0,3),['Picture Book Studio: Small and Special',"Special Exhibition Room B1, Seoul Children's Museum",'Free (admission fee 4,000 KRW separate)']);
+  assert.match(seen('en')[3],/^Picture/);
+  assert.deepEqual(seen('ja'),['絵本スタジオ','구민회관','4,000원','絵本スタジオ']);
+  assert.deepEqual(seen('zh-Hant'),['겨울 사진전','구민회관','4,000원','겨울 사진전']);
+  setLang('en');try{assert.equal(eventTapInfo(told,0).name.trim(),'겨울 사진전')}finally{setLang('ko')}
 });

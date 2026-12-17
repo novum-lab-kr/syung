@@ -3,30 +3,15 @@
 // 고르기 · 차례는 ui/building_shops.mts · map/shop_floors.mts sortShops · groupByFloor, 여기는 그리기만.
 // 머리 두 줄은 자료의 건물 이름 · 없으면 용도 · 가게 종류 공통 말 + 자료에서 센 가게 수 · 층수(map/shop_floors.mts headLines). 목록은 .bshop-*(syung.css)
 import { render } from 'preact';
+import { ShopGlyph } from '../components/shop_glyph.tsx';
+import { SHOP_COLOR, type ShopIconId } from '../map/shop_kinds.mts';
 import type { FloorGroup } from '../map/shop_floors.mts';
 
 // title: 첫 줄(늘 있다) · sub: 둘째 줄(없으면 '') · floors: 건물 지상 층수(자료 · 모르면 0 — 지하상가도 0 · 0 이면 앞 건물 그림 없음) · groups: 층 묶음(label '' 이면 제목 없음)
 export interface BuildingShopsView { title:string; sub:string; floors:number; groups:FloorGroup[] }
-// 종류 색(map/layers.mts addPoiIcons 와 같은 색)
-const ICON_COLOR:Record<string, string> = { cafe: '#a0704a', food: '#ee7a35', shop: '#4f86d9', hospital: '#e0485c', pharmacy: '#2f9e6e', lodging: '#8a68c8', other: '#8b95a1' };
-
-// 종류 그림 — map/layers.mts addPoiIcons 의 캔버스 그림을 SVG 로 옮긴 것(잔 · 포크와 칼 · 쇼핑백 · 십자 · 알약 · 침대 · 창 넷 건물), 바탕 없이 종류 색으로
-function ShopIcon({ kind }:{ kind:string }) {
-  const ink = ICON_COLOR[kind] ?? ICON_COLOR.other;
-  const glyph = (() => {
-    if (kind === 'cafe') return <><path d="M3.5 4.5h7v5a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z" fill={ink} /><path d="M10.6 5.6a1.9 1.9 0 0 1 0 3.8" /></>;
-    if (kind === 'food') return <path d="M5.5 3.5v9M4 3.5v3h3v-3M10.5 12.5v-9q2 2 0 5" />;
-    if (kind === 'shop') return <><rect x="4" y="6.5" width="8" height="6" rx="1" fill={ink} stroke="none" /><path d="M5.8 6.5a2.2 2.2 0 0 1 4.4 0" /></>;
-    if (kind === 'hospital') return <path d="M6.5 3.5h3v3h3v3h-3v3h-3v-3h-3v-3h3z" fill={ink} stroke="none" />;
-    if (kind === 'pharmacy') return <g transform="rotate(-45 8 8)"><rect x="3.2" y="5.8" width="9.6" height="4.4" rx="2.2" /><path d="M8 5.8H5.4a2.2 2.2 0 0 0 0 4.4H8z" fill={ink} /></g>;
-    if (kind === 'lodging') return <><path d="M3.7 4.5v7M12.3 9.5v2" /><path d="M3.7 7.5h7.1a1.5 1.5 0 0 1 1.5 1.5v1H3.7z" fill={ink} stroke="none" /><circle cx="5.9" cy="5.8" r="1.2" fill={ink} stroke="none" /></>;
-    return <><rect x="4.5" y="3.5" width="7" height="9" fill={ink} stroke="none" />
-      <path d="M6 5h1.5v1.5H6zM8.5 5H10v1.5H8.5zM6 7.5h1.5V9H6zM8.5 7.5H10V9H8.5z" fill="var(--paper)" stroke="none" /></>;
-  })();
-  return <svg class="bshop-ic" viewBox="3 3 10 10" aria-hidden="true">
-    <g fill="none" stroke={ink} stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">{glyph}</g>
-  </svg>;
-}
+// 종류 그림 — 지도 이름표와 같은 그림(map/shop_kinds.mts), 바탕 없이 종류 색으로
+const colorOf = (kind:string):string => SHOP_COLOR[kind as ShopIconId] ?? SHOP_COLOR.other;
+const ShopIcon = ({ kind }:{ kind:string }) => <svg class="bshop-ic" viewBox="-5 -5 10 10" aria-hidden="true"><ShopGlyph kind={kind as ShopIconId} ink={colorOf(kind)} /></svg>;
 
 // 머리 띠 그림(2026-12-17 사용자 확정 — 8차 「나 도시」): 오른쪽 그림 자리(SCENE_W × SCENE_H · 좁으면 왼쪽부터 잘림)에
 //  뒤 도시 풍경(뒤 건물 줄 그늘 한 겹 + 앞 낮은 건물 줄 + 보도 — 글 쪽으로 갈수록 노랑 속으로 흐려진다 · syung.css mask) + 앞 민트 건물(자료 층수만큼 창 줄 · FACADE_MAX 까지) · 「슝」 출구 기둥 · 나무.
@@ -137,7 +122,7 @@ function BuildingShops({ view }:{ view:BuildingShopsView }) {
     <Header view={view} />
     {view.groups.map(group => <section class="bshop-group">
       {group.label ? <h3 class="bshop-level">{group.label}</h3> : null}
-      <ul class="bshop">{group.shops.map(shop => <li style={`--k:${ICON_COLOR[shop.icon] ?? ICON_COLOR.other}`}>
+      <ul class="bshop">{group.shops.map(shop => <li style={`--k:${colorOf(shop.icon)}`}>
         <span class="bshop-text">
           <span class="bshop-main">
             <b class="bshop-name">{shop.name}</b>
