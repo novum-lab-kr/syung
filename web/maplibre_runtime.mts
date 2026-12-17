@@ -722,7 +722,7 @@ const farBodyPx=(z:number)=>15+13*smooth(Math.max(0,Math.min(1,(z-13)/4)));
 const bodyWidthPx=(z:number)=>{const far=farBodyPx(z),k=smooth(Math.max(0,Math.min(1,(z-TRAIN_CLOSE_ZOOM[0]!)/(TRAIN_CLOSE_ZOOM[1]!-TRAIN_CLOSE_ZOOM[0]!))));
   return k<=0?far:far*(TRAIN_CLOSE_M*pxPerMetre(z)/far)**k},TRAIN_MIN_PX=36;   // min on-screen length when zoomed out; 줄어드는 구간은 비율로 이어서 매끄럽게
 const TRAIN_ICON_RATIO=2.7;   // 땅 선로 통근 열차: 칸 나눔 없는 캡슐 한 덩어리의 길이 ÷ 몸 폭(운영 낮은 줌 막대 아이콘 — 줌 13 2.4 · 줌 14 3.1 사이) — 그리기 · 고르기 · 건물 비침이 같이 쓴다
-const trainIcon=()=>{const S=modeCtl.settings();return S.track.kind==='ground'&&(S.trains.look==='commuter'||S.trains.look==='dot')};   // (평면 점도 같은 길이 몫 — 고르기 · 건물 비침)
+const trainIcon=()=>{const S=modeCtl.settings();return S.track.kind==='ground'&&S.trains.look==='commuter'};
 const laneOffsetPx=(z:number,body=bodyWidthPx(z))=>(1.5+2.5*Math.max(0,Math.min(1,(z-8)/7)))/2+3.5+body/2;
 // on the coaster (always car by car) zoomed out: a slimmer body, so a 20 m car stays longer than wide (≥ 7 px across)
 const coasterBodyPx=(z:number)=>Math.min(bodyWidthPx(z),Math.max(7,20*pxPerMetre(z)/1.6));
@@ -731,10 +731,7 @@ const coasterBodyPx=(z:number)=>Math.min(bodyWidthPx(z),Math.max(7,20*pxPerMetre
 // — 실제 크기를 따르지 않는 아이콘이라 가까이서는 실제 열차(10량 200 m)보다 짧다
 const commuterBodyPx=(z:number)=>15*2**((z-13)/4);
 // 지금 모드의 열차 굵기(trains.body: wide · slim) — 그리기 · 클릭 · 고가 상판 · x-ray 가 같은 값을 쓴다
-// 평면 모드 점(trains.look dot): 지름 줌 13 에서 14 px, 줌 하나 오를 때마다 2^(1/8)배(줌 15 약 17 · 17 약 20 px) — 노선 선 옆 차선에 앉는다
-const dotBodyPx=(z:number)=>14*2**((z-13)/8);
-const trainBodyPx=(z:number)=>{const s=modeCtl.settings();if(s.trains.body==='slim')return coasterBodyPx(z);if(s.track.kind!=='ground')return bodyWidthPx(z);
-  return s.trains.look==='dot'?dotBodyPx(z):s.trains.look==='commuter'?commuterBodyPx(z):bodyWidthPx(z)};
+const trainBodyPx=(z:number)=>{const s=modeCtl.settings();if(s.trains.body==='slim')return coasterBodyPx(z);return s.trains.look==='commuter'&&s.track.kind==='ground'?commuterBodyPx(z):bodyWidthPx(z)};
 // 1인칭으로 탈 수 있는지: 공원이 켜져 있고 롤코 길 위(자리 고르기 버튼 · 타기 · 내린 뒤 정보창이 같은 조건)
 const canRide=()=>{const S=modeCtl.settings();return S.park.enabled&&S.track.kind==='coaster'};
 // 롤코 칸 하나의 틀(fr: 뒤 끝 바닥 가운데, F 앞, R 오른쪽, U 위)과 길이 L(px) — drawTrains 와 1인칭 카메라가 같은 식을 써요.
