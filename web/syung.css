@@ -781,8 +781,9 @@ html[data-theme=dark] .se-b-marker{opacity:.45}
 /* 타고 가기 중(카드가 있는 동안)엔 오른쪽 위 지도 단추(내 위치 · 문화행사)를 숨기고 그 자리에 끝내기만(2026-12-03 사용자 「지도에서는 위치켜지랑 행사정보 버튼 노출할필요읍짜네」) — 끝내면 다시 보인다.
    내 위치는 숨겨도 타고 가기가 trigger 로 켜고 끈다. 표시는 ui/ride_along 의 body.riding-along — 앱 지도 모드는 웹 카드(.rg-stack)를 안 그려도 붙는다(앱이 그 자리에 끝내기를 둔다) */
 body.riding-along .maplibregl-ctrl-top-right{display:none}
-/* 접힌 말풍선(「…」 — 새싹이 머리 위 · 누르면 펼침) */
-.rg-mini{position:absolute;right:58px;bottom:-62px;padding:4px 16px 8px;border:0;border-radius:16px;background:var(--paper);color:var(--ink);font:400 22px/1 var(--round);box-shadow:var(--shadow-edge),0 8px 20px rgba(0,0,0,.22);cursor:pointer}
+/* 접힌 말풍선(「…」 — 새싹이 머리 위 가운데(새싹이 오른쪽 -6 · 폭 92 → 가운데가 오른쪽 40) · 누르면 펼침). 크기 · 자리 · 꼬리는 앱 RideCard 의 mini · miniTail 과 같다 */
+.rg-mini{position:relative;align-self:flex-end;margin-right:12px;width:56px;height:36px;padding:0;border:0;border-radius:18px;background:var(--paper);color:var(--ink);font:400 22px/1 var(--round);box-shadow:var(--shadow-edge),0 8px 20px rgba(0,0,0,.22);cursor:pointer}
+.rg-mini::after{content:"";position:absolute;left:22px;bottom:-5px;width:12px;height:12px;border-radius:0 0 3px 0;background:var(--paper);box-shadow:2px 2px 0 rgba(0,0,0,.1);transform:rotate(45deg)}
 /* 끝내기 물음 말풍선: ✕ 가 없어 오른쪽 여백을 줄인다 */
 .rg-talk-ask{padding-right:16px}
 .rg-sprout.flip{transform:scaleX(-1)}

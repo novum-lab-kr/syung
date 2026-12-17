@@ -19,12 +19,14 @@ const frame = (callbacks, ms = 16) => { clockMs += ms; for (const callback of ca
 const {createRideAlong} = await import('../web/ui/ride_along.mts');
 
 const CITY_HALL = {lng: 126.9770, lat: 37.5658}, SEOUL = {lng: 126.9723, lat: 37.5563};
-function setup() {
+function setup(cardPad) {
   const calls = {easeTo: [], jumpTo: [], otherStop: 0}, listeners = {};
+  let padding = {bottom: 0};   // 지도의 지금 여백(MapLibre 처럼 easeTo · jumpTo 가 바꾼다)
   let spot = {...CITY_HALL}, moving = false, otherOn = false, actions = null;
   const map = {
     getZoom: () => 15, isMoving: () => moving,
-    easeTo: options => calls.easeTo.push(options), jumpTo: options => calls.jumpTo.push({by: 'ride', ...options}),   // by: 누가 옮겼나(버스 콜백은 'bus' 를 붙인다)
+    getPadding: () => padding,
+    easeTo: options => { padding = options.padding ?? padding; calls.easeTo.push(options); }, jumpTo: options => { padding = options.padding ?? padding; calls.jumpTo.push({by: 'ride', ...options}); },   // by: 누가 옮겼나(버스 콜백은 'bus' 를 붙인다)
     on: (type, listener) => { listeners[type] = listener; },
   };
   const geolocate = {_watchState: 'ACTIVE', trigger() {}, on() {}};
@@ -35,7 +37,7 @@ function setup() {
   const BUS = {lng: 126.9780, lat: 37.5700};
   animFrame.push(() => { if (otherOn) map.jumpTo({center: {...BUS}, by: 'bus'}); });
   const rideAlong = createRideAlong({
-    map, geolocate, planner, trainPose: () => ({dist: 0}), trainLngLat: () => ({...spot}), arrivalRank: () => 0,
+    ...(cardPad && {cardPad}), map, geolocate, planner, trainPose: () => ({dist: 0}), trainLngLat: () => ({...spot}), arrivalRank: () => 0,
     byId: new Map([[1, {lat: 37.5658, lon: 126.9770, name: '시청'}], [2, {lat: 37.5563, lon: 126.9723, name: '서울'}], [3, {lat: 37.5547, lon: 126.9707, name: '남영'}]]),
     animFrame, drawRideCard: (_host, _view, next) => { actions = next; }, look: () => 'sprout', walked() {}, ended() {}, detour() {},
     // 버스 층 없음(버스 기다리기는 내 위치 · 출발 시각으로만)
@@ -82,6 +84,25 @@ test('타는 동안 프레임마다 탄 열차 자리로 카메라 — 같은 �
   assert.equal(rideAlong.followingTrain, false);
   frame(animFrame);
   assert.equal(calls.jumpTo.length, 3, '멈춘 뒤에는 카메라를 옮기지 않는다');
+});
+
+test('타는 동안 말풍선을 접고 펴 아래 여백이 바뀌면 한 번에 튀지 않고 300ms 로 옮긴다(2026-12-17 — 한 프레임 69px)', context => {
+  let bottom = 226;
+  const {rideAlong, plan, calls, animFrame} = setup(() => bottom);
+  context.after(() => rideAlong.stop());
+  rideAlong.start(plan, '여의도공원');
+  rideAlong.tapTrain({id: '1호선:0097'});
+  frame(animFrame);
+  assert.equal(calls.jumpTo.at(-1).padding.bottom, 226, '따라가기를 새로 잡을 때는 바로');
+  for (const next of [88, 226]) {   // 접기 → 펼치기
+    const jumps = calls.jumpTo.length, eases = calls.easeTo.length;
+    bottom = next;
+    frame(animFrame);
+    frame(animFrame);
+    assert.equal(calls.jumpTo.length, jumps, '여백을 jumpTo 로 한 번에 바꾸지 않는다');
+    assert.equal(calls.easeTo.length, eases + 1, '한 번만 옮긴다');
+    assert.deepEqual(calls.easeTo.at(-1), {center: [CITY_HALL.lng, CITY_HALL.lat], padding: {top: 0, bottom: next, left: 0, right: 0}, duration: 300});
+  }
 });
 
 test('기다리는 동안 지도를 끌어 따라가기가 꺼졌어도 타면 다시 켜져 탄 열차로 간다(운영 2026-11-26 — 타는 내내 「다시 따라가기」)', context => {

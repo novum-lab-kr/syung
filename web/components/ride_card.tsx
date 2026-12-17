@@ -109,7 +109,8 @@ export function RideCard({ view, actions, ending = false, setEnding = () => {} }
   // 새싹이: 묻는 중이면 물음을 닫고(계속 가기) · 아니면 접기 ↔ 펼치기
   const tapSprout = () => { if (ending) setEnding(false); else setFolded(!folded); };
   return <div class="rg-stack">
-    {!view.following && <button type="button" class="sheet-follow rg-follow" onClick={actions.follow}>{tr('다시 따라가기')}</button>}
+    {/* 접어 둔 동안은 「다시 따라가기」도 숨긴다(펼치면 다시 · 끝내기 물음 때는 보인다 — 2026-12-17 사용자) */}
+    {!view.following && (ending || !folded) && <button type="button" class="sheet-follow rg-follow" onClick={actions.follow}>{tr('다시 따라가기')}</button>}
     {ending ? <div class="rg-talk rg-talk-ask" role="alertdialog" aria-label={ask.title}>
       <b>{ask.title}</b>
       <div class="rg-ask">
