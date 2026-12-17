@@ -9,6 +9,9 @@ export function missingEnd(from: JourneyEnd | null, to: JourneyEnd | null): EndK
   return from ? null : 'from';
 }
 
+// 승차권 등록에 빠진 끝의 안내 글: 출발이 비었으면 출발부터. 도착만 비는 것은 맞바꾼 내 위치를 동의 철회로 비웠을 때다
+export const ticketGap = (from: JourneyEnd | null) => (from ? 'journey.noEnd' : 'journey.noStart');
+
 // 기기에서 받은 끝만 비운다(고른 곳 · 승차권에 저장한 출발지는 그대로 — 이름이 「내 위치」여도 live 표시가 없으면 남긴다)
 const unlessLive = (end: JourneyEnd | null) => (end?.live ? null : end);
 export const forgetLive = (ends: Ends): Ends => ({ from: unlessLive(ends.from), to: unlessLive(ends.to) });

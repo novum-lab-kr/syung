@@ -96,6 +96,20 @@ export interface JourneyActions {
 }
 // 승차권 등록(user/account.mts 가 맡는다): 값을 채워 경로 목록 위에 발권 화면(서랍)을 연다(로그인 전이면 로그인 팝업). search 는 발권 화면을 닫을 때 그대로 돌려줄 지난 검색
 export interface TicketStart { from:End & { name:string }; to:End & { name:string }; leaveBy:string; tomorrow:boolean; fromHere:boolean; plan:Plan }
+// 로그인하러 다녀오는 동안 이 탭(sessionStorage)에 적는 승차권 초안(user/account.mts) — 그사이 위치 동의를 철회했으면 빈 끝은 null
+export const TICKET_DRAFT_KEY = 'syung-ticket-draft';
+export interface TicketDraft { draft:Omit<TicketStart, 'from' | 'to'> & { from:TicketStart['from'] | null; to:TicketStart['to'] | null }; search:unknown }
+// 위치 동의 철회: 초안에서 기기 좌표가 든 끝만 비운다(내 위치 출발 fromHere · 맞바꿔 도착이 된 live)
+export function forgetDraftHere():void {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(TICKET_DRAFT_KEY) ?? 'null') as TicketDraft | null;
+    if (!saved?.draft) return;
+    const picked = (saved.search as Partial<LastSearch> | null)?.picked;
+    if (saved.draft.fromHere) { saved.draft.from = null; saved.draft.fromHere = false; }
+    if (picked?.to?.live) { picked.to = null; saved.draft.to = null; }
+    sessionStorage.setItem(TICKET_DRAFT_KEY, JSON.stringify(saved));
+  } catch { /* 깨진 글 · 막힌 저장소: 초안을 읽을 때 버린다 */ }
+}
 export interface TicketDesk { start(draft:TicketStart, search:unknown):void }
 export interface TicketReturn { back():void }
 // 저장한 승차권(user/account.mts 가 로그인한 사람의 목록으로 밀어 넣는다 — 차례 · 다시 찾기 셈은 user/ticket_start.mts)
@@ -216,6 +230,7 @@ export function keepPickable(at:Date, now = new Date()):Date { const latest = ne
 export function wheelDate(time:string, now = new Date()):Date { const [hours = 0, minutes = 0] = time.split(':').map(Number), at = new Date(now); at.setHours(hours, minutes, 0, 0); return at; }
 
 const TICKET_NO_START = tr('내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.');   // 펼친 카드는 길어 위 안내 줄이 안 보인다: 단추 바로 위에
+const TICKET_NO_END = tr('내 위치를 찾지 못했어요. 위에서 도착을 다시 골라 주세요.');   // 도착이 된 내 위치를 동의 철회로 비웠다
 
 export function initJourney({openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, events, crowd, history}:JourneyDeps) {
   const picked:{ from:End | null; to:End | null } = {from: null, to: null};
@@ -636,7 +651,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
     if (last !== search) return;
     if (!desk) { view.status = {text: tr('지금은 승차권을 등록할 수 없어요.'), sr: false}; paint(); return; }
     const here = search.picked.from ? null : fromOf(), start = search.picked.from ?? here, end = search.picked.to;
-    if (!start || !end) { const card = cardsOf()[index]; if (card) { card.note = TICKET_NO_START; paint(); } return; }
+    if (!start || !end) { const card = cardsOf()[index]; if (card) { card.note = start ? TICKET_NO_END : TICKET_NO_START; paint(); } return; }
     desk.start({from: {name: search.from, lat: start.lat, lng: start.lng}, to: {name: search.to, lat: end.lat, lng: end.lng}, leaveBy: plan.leaveBy, tomorrow: search.when.k === 'at' && isTomorrow(search.when.d), fromHere: !!here, plan}, search);
   }
   // 발권 화면을 닫을 때(뒤로 · 닫기 · 저장): 경로 목록이 펼친 카드까지 그대로. 목록이 아직 열려 있으면 할 일이 없고,

@@ -477,6 +477,7 @@ export const zhHant: Record<TextKey, string> = {
   'step.liveNow': '即時 · 現在 {now}',
   'journey.planAria': '{tags} {min}分鐘,{arrive}到達,在地圖上查看',
   'journey.noStart': '找不到你的位置。請在上方重新選擇出發地。',
+  'journey.noEnd': '找不到你的位置。請在上方重新選擇目的地。',
   'journey.kindAll': '全部',
   'journey.kindSubway': '捷運',
   'journey.kindBus': '公車',

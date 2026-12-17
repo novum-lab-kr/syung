@@ -389,6 +389,7 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "실시간 · 지금 {place}": "Live · now at {place}",
   "{place} 하차": "Get off at {place}",
   "내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.": "Couldn't find your location. Please choose the start again above.",
+  "내 위치를 찾지 못했어요. 위에서 도착을 다시 골라 주세요.": "Couldn't find your location. Please choose the destination again above.",
   "어디서 출발할까요?": "Where are you starting from?",
   "지금 출발": "Leave now",
   "내일 {time} 출발": "Leave tomorrow {time}",

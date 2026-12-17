@@ -477,6 +477,7 @@ export const ja: Record<TextKey, string> = {
   'step.liveNow': 'リアルタイム · いま {now}',
   'journey.planAria': '{tags} {min}分、{arrive}到着、地図で見る',
   'journey.noStart': '現在地が見つかりませんでした。上で出発地を選び直してください。',
+  'journey.noEnd': '現在地が見つかりませんでした。上で到着地を選び直してください。',
   'journey.kindAll': 'すべて',
   'journey.kindSubway': '電車',
   'journey.kindBus': 'バス',

@@ -2,7 +2,7 @@ import * as maplibregl from './vendor/maplibre-gl.mjs';
 import {tr,localizeDom,lang,withLang,publicWordsReady,stationName,lineName,liveText} from './i18n/index.mts';   // 화면 글 다국어(한국어 원문이 열쇠 · 사전은 index.html 첫 스크립트가 먼저 끼운 i18n/<언어>.js 전역)
 import {key,normStatus,createRouter,NEW_NAMES} from './lib/routing.mts';
 import {seoulSun,sunPosition as sunAt} from './lib/sun.mts';
-import {initJourney} from './lib/journey-ui.mts';import {drawJourney,clearJourney} from './ui/journey_sheet.tsx';   // 길찾기 시트 몸통은 화면 조각(Preact)이 그린다
+import {initJourney,forgetDraftHere} from './lib/journey-ui.mts';import {drawJourney,clearJourney} from './ui/journey_sheet.tsx';   // 길찾기 시트 몸통은 화면 조각(Preact)이 그린다
 import {createCoasterTrack} from './modes/coaster/track.mts';   // 롤코 선로 층
 import {createCoasterGeometry} from './modes/coaster/geometry.mts';   // 롤코 길 · 언덕 계산
 import {createCoasterMotion} from './modes/coaster/motion.mts';   // 롤코 주행 속도 · 탄 거리
@@ -13,7 +13,7 @@ import './ui/station_sheet.tsx';import './bus/sheet_view.tsx';import './ui/journ
 import './components/settings.tsx';   // (메뉴 · 설정 부품: 서랍 몸통과 같은 단계에서 요청)
 import {settingsMenu as menu} from './ui/settings_menu.tsx';   // 설정 서랍의 몸통 칸(테마 · 도시 모드 · 성능) — 눌림 · 숨김은 이 창구로
 import {createJourneyMap} from './ui/journey.mts';   // 여정 지도 표시
-import {createRideAlong} from './ui/ride_along.mts';import {loadRide,saveRide} from './lib/ride_resume.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import {warmArrival} from './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';import {LINE_COLORS} from './lib/line_colors.mts';import {createRideShareSend} from './ui/ride_share_send.mts';import './lib/ride-share-send.mts';import './components/ride_share.tsx';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업 · 노선 색표 line_colors — 위치 공유 받는 화면은 지도와 떼어 낸 share.html · share_page)
+import {createRideAlong} from './ui/ride_along.mts';import {forgetRideHere,loadRide,saveRide} from './lib/ride_resume.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import {warmArrival} from './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';import {LINE_COLORS} from './lib/line_colors.mts';import {createRideShareSend} from './ui/ride_share_send.mts';import './lib/ride-share-send.mts';import './components/ride_share.tsx';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업 · 노선 색표 line_colors — 위치 공유 받는 화면은 지도와 떼어 낸 share.html · share_page)
 import {browserLocationConsent,markLocationPress} from './user/location_consent.mts';   // 위치를 처음 쓰기 전 동의(2026-12-01)
 import {serverUrl,appMapMode} from './lib/server_url.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
 import {startAnalytics} from './lib/analytics.mts';   // GA4(운영 지도 주소의 웹에서만 · 앱 지도 #app 은 부르지 않는다)
@@ -1289,7 +1289,10 @@ if(!appMapMode()){menu.location(locationConsent.agreed());locationConsent.subscr
   locationConsent.withdraw();
   const control=geolocate as unknown as {_watchState:string;_clearWatch():void};
   if(control._watchState!=='OFF'){control._clearWatch();control._watchState='OFF'}
-  myLocation=null;lastFix=null;journey.forgetHere();(map.getSource('me') as maplibregl.GeoJSONSource|undefined)?.setData({type:'FeatureCollection',features:[]});
+  myLocation=null;lastFix=null;journey.forgetHere();forgetRideHere(rideStore);forgetDraftHere();
+  // 개발자 타고 가기 기록: 기록기가 없으면(아직 안 만듦 · 떼어 냄) 기기에 쌓인 글만
+  if(devRideLog)devRideLog.forgetHere();else void import('./user/dev_ride_log.mts').then(m=>devRideLog?devRideLog.forgetHere():m.forgetRideLogHere(rideStore)).catch(()=>{});
+  (map.getSource('me') as maplibregl.GeoJSONSource|undefined)?.setData({type:'FeatureCollection',features:[]});
 }})}
 // 개발자 모드(앱 map/devMode.ts 와 같다): 개발자 회원(/api/me developer)에게만 메뉴 칸이 보이고, 켠 값은 기기에 적는다(같은 이름 syung.dev-mode · on/off).
 // 켜짐 = 지금 주소의 ?fakegps=1 — 누르면 적고 붙이거나 빼서 지도를 다시 연다(# 는 그대로). 켜 둔 개발자 회원이면 회원을 받자마자 ?fakegps=1 로 다시 연다(앱처럼 지도는 그 전에 한 번 뜬다).

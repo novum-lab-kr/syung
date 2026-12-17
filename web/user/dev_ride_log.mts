@@ -28,6 +28,7 @@ export interface RideLog {
   judge(state:string, info:RideLogInfo, extra?:RideJudgeExtra):void;
   answer(value:RideAnswer, info:RideLogInfo):void;
   end(note:string, info:RideLogInfo):void;   // 도착 · 그만둠 — 센서를 끄고 남은 것을 바로 보낸다
+  forgetHere():void;   // 위치 동의 철회: 아직 보내지 않은 기록의 좌표를 메모리 · 기기에서 비운다(좌표 없는 칸은 남는다)
   flush():Promise<void>;   // 쌓인 것을 지금 보낸다(다시 연결 · 화면을 숨길 때)
   close():void;   // 센서 · 보내기를 멈춘다(쌓인 것은 기기에 둔다 — 개발자 회원으로 다시 만들면 보낸다)
   readonly recording:boolean;
@@ -75,6 +76,20 @@ function infoFields(info:RideLogInfo):Record<string, string> {
   return fields;
 }
 
+// 위치 동의 철회: 위치 사건(gps)은 빼고 나머지 사건에서는 붙여 둔 좌표만 지운다 — 사건은 그 자리에서 고친다(보내는 중인 묶음과 같은 것으로 알아보게)
+function withoutSpots(events:RideLogEvent[]):RideLogEvent[] {
+  const rest = events.filter(event => event.kind !== 'gps');
+  for (const event of rest) { delete event.lat; delete event.lng; delete event.acc; }
+  return rest;
+}
+// 기록기가 없을 때(아직 안 만듦 · 401 로 떼어 냄) 기기에 쌓인 글만 비운다
+export function forgetRideLogHere(storage:RideLogDeps['storage']):void {
+  try {
+    const list:unknown = JSON.parse(storage?.getItem(RIDE_LOG_KEY) ?? 'null');
+    if (Array.isArray(list)) storage?.setItem(RIDE_LOG_KEY, JSON.stringify(withoutSpots(list as RideLogEvent[])));
+  } catch { /* 깨진 글 · 막힌 저장소 */ }
+}
+
 export interface RideLogDeps {
   storage:{ getItem(key:string):string | null; setItem(key:string, value:string):void; removeItem?(key:string):void } | null;
   send(url:string, init:{ method:'POST'; credentials:'same-origin'; headers:Record<string, string>; body:string }):Promise<{ status:number }>;
@@ -117,7 +132,7 @@ export function createRideLog(deps:RideLogDeps):RideLog {
       // 401 · 403: 서버는 개발자 회원만 받는다
       if (reply.status === 401) { quit(); deps.forbidden?.(); return; }   // 로그인이 끝났다 — 더 보내지 않는다(쌓인 것은 다음 로그인 때)
       if (reply.status === 403) { quit(); queue = []; save(); deps.forbidden?.(); return; }   // 개발자가 아니다 — 받아 줄 곳이 없으니 기기 기록도 지운다
-      if (dropAfter(reply.status)) { queue = queue.slice(batch.length); save(); }
+      if (dropAfter(reply.status)) { const sent = new Set(batch); queue = queue.filter(event => !sent.has(event)); save(); }   // 차례로 세지 않는다 — 보내는 사이 철회로 위치 사건이 빠졌을 수 있다
     } catch { /* 끊김: 다음 차례에 다시 */ } finally { sending = false; }
     if (!ride && !queue.length) { flushOff?.(); flushOff = null; }   // 다 보냈고 타고 가기도 끝났다 — 다음 출발까지 쉰다
   }
@@ -216,6 +231,13 @@ export function createRideLog(deps:RideLogDeps):RideLog {
       flushOff?.(); flushOff = null;
       ride = null; lastFix = null; queue = []; generation++;
       try { deps.storage?.removeItem?.(RIDE_LOG_KEY); deps.storage?.removeItem?.(LEGACY_DEVICE_KEY); } catch { /* 막힌 저장소 */ }
+    },
+    forgetHere() {
+      lastFix = null;
+      if (!queue.length) return;
+      queue = withoutSpots(queue);
+      try { deps.storage?.removeItem?.(RIDE_LOG_KEY); } catch { /* 막힌 저장소 */ }   // 새로 적지 못해도 옛 좌표는 남지 않게
+      save();
     },
     get developer() { return developer; },
     flush,

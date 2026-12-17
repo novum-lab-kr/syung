@@ -477,6 +477,7 @@ export const zhHans: Record<TextKey, string> = {
   'step.liveNow': '实时 · 现在 {now}',
   'journey.planAria': '{tags} {min}分钟,{arrive}到达,在地图上查看',
   'journey.noStart': '无法找到你的位置。请在上方重新选择出发地。',
+  'journey.noEnd': '无法找到你的位置。请在上方重新选择目的地。',
   'journey.kindAll': '全部',
   'journey.kindSubway': '地铁',
   'journey.kindBus': '公交',

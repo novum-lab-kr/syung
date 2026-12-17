@@ -17,8 +17,8 @@
 // 로그인 방법이 하나도 설정되지 않았으면(/api/auth/providers 빈 목록 · 실패) 아무것도 보이지 않는다 — 로그인 안 한 화면은 지금과 같다.
 // 본체가 지도를 다 띄운 뒤 import() 로 부른다(첫 화면 코드에 없음).
 import { tr, withLang } from '../i18n/index.mts';
-import {routeTrack} from '../lib/journey-ui.mts';   // 아래 막대의 경로 띠(본체가 이미 받은 파일)
-import type {Plan, TicketPicks, TicketDesk, TicketReturn, TicketStart} from '../lib/journey-ui.mts';
+import {routeTrack, TICKET_DRAFT_KEY} from '../lib/journey-ui.mts';   // 아래 막대의 경로 띠(본체가 이미 받은 파일)
+import type {Plan, TicketDraft, TicketPicks, TicketDesk, TicketReturn} from '../lib/journey-ui.mts';
 // 승차권 창구 + 로그인 팝업 열기(위치 공유 단추가 로그인 안 했을 때 — ui/ride_share_send askLogin)
 export interface AccountDesk extends TicketDesk { askLogin(message:string):void }
 import {ticketTime, type SearchableStation} from '../lib/place-search.mts';   // 본체가 이미 받은 파일
@@ -142,7 +142,6 @@ async function fillChain(t:Ticket, put:(html:string)=>void) {
 
 // colors: 노선 이름 → 색(본체) · routeMap: 여정 지도 표시(본체) · myLocation: 본체가 알고 있는 내 위치 [경도, 위도](없으면 null)
 const ROUTE_CHANGED_NOTE = tr('이 시각에는 고른 길이 없어 가장 빠른 길로 채웠어요');
-const TICKET_DRAFT_KEY = 'syung-ticket-draft';   // 승차권 등록 중 로그인하러 다녀오는 동안만(이 탭 sessionStorage)
 const MAP_WAIT_MS = 15000;   // 로그인 복귀: 지도를 이만큼만 기다리고 발권 화면을 연다
 // savedTickets · quietLocation · stations: 길찾기 「어디로 갈까요?」의 저장한 승차권(user/ticket_start.mts) — 목록을 밀어 넣고, 이미 허락된 위치와 역 자료로 다시 찾는다
 // signedOut: 로그인이 끝났다(로그아웃 · 탈퇴 · 만료로 401) — 본체가 길찾기 · 타고 가기를 전부 비운다(2026-12-03 사용자 「전부 초기화」)
@@ -755,12 +754,13 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     $('ticketOpen').click();
   }
   // 길찾기 「승차권 등록」: 발권 화면에 출발 · 도착 · 시각(가까운 5분)을 채우고, 그 시각으로 다시 찾아 같은 길(없으면 가장 빠른 길)을 고른다
-  async function openFromJourney(draft:TicketStart, search:unknown) {
+  async function openFromJourney(draft:TicketDraft['draft'], search:unknown) {
     if (!$('settingsPanel').classList.contains('open')) $('settingsButton').click();   // 로그인 복귀를 기다리는 동안 이미 열었으면 그대로
     openTicket(null);
     const {from, to} = draft, time = ticketTime(draft.leaveBy, new Date(), draft.tomorrow);
     ticketFrom = journeyReturn?.(search) ?? null;
-    ticketsView.set({from: {name: from.name, lat: from.lat, lng: from.lng}, to: {name: to.name, lat: to.lat, lng: to.lng}, time, fromHere: draft.fromHere});
+    ticketsView.set({from: from && {name: from.name, lat: from.lat, lng: from.lng}, to: to && {name: to.name, lat: to.lat, lng: to.lng}, time, fromHere: draft.fromHere});
+    if (!from || !to) return;   // 로그인하러 다녀오는 사이 위치 동의를 철회해 빈 칸: 사용자가 고른다
     // routeSeq 는 쓰지 않는다: 서랍을 연 변화를 routeWatch 가 받아 routeSeq 를 올려 이 답이 늘 버려진다
     const my = ++prefillSeq, still = () => my === prefillSeq && !form().route && form().time === time && sameSpot(form().from, from) && sameSpot(form().to, to);
     try {
@@ -879,15 +879,16 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     if (!me) openSheet(LOGIN_ERRORS[back[1]!] || tr('로그인하지 못했어요. 잠시 뒤 다시 해 주세요.'), back[1] !== 'denied');
     else if (!succeeded) $('settingsButton')?.click();
     // 승차권 등록하러 로그인을 다녀왔다: 하던 발권 화면으로(뒤로 가면 저장해 둔 경로 목록). 실패면 초안을 버린다
-    let saved:string | null = null;
-    try { saved = sessionStorage.getItem(TICKET_DRAFT_KEY); } catch { /* 초안 없이 지도 첫 화면 */ }
+    const readDraft = ():string | null => { try { return sessionStorage.getItem(TICKET_DRAFT_KEY); } catch { return null; } };   // 못 읽으면 초안 없이 지도 첫 화면
     const dropDraft = () => { try { sessionStorage.removeItem(TICKET_DRAFT_KEY); } catch { /* 탭을 닫으면 사라진다 */ } };
-    if (saved && succeeded && me) {
-      const stored = saved;
+    if (readDraft() && succeeded && me) {
       // 경로 목록은 지도에 길을 그리므로 지도가 뜬 뒤에 되돌린다(아주 늦거나 못 떠도 발권 화면은 연다). 초안은 발권 화면을 연 뒤에 지운다
+      // 초안은 기다린 뒤에 읽는다 — 그사이 위치 동의를 철회하면 내 위치를 비운 초안(forgetDraftHere)을 쓴다
       void Promise.race([mapLoaded, new Promise(done => { setTimeout(done, MAP_WAIT_MS); })]).then(() => { setTimeout(() => {
+        const stored = readDraft();
+        if (!stored) return;
         try {
-          const {draft, search} = JSON.parse(stored) as { draft:TicketStart; search:unknown };
+          const {draft, search} = JSON.parse(stored) as TicketDraft;
           try { journeyReturn?.(search)?.back(); } catch (error) { console.warn('경로 목록을 되돌리지 못했어요', error); }
           void openFromJourney(draft, search);
         } catch (error) { console.warn('승차권 초안을 읽지 못했어요', error); }

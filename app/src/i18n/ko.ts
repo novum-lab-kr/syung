@@ -488,6 +488,7 @@ export const ko = {
   'step.liveNow': '실시간 · 지금 {now}',
   'journey.planAria': '{tags} {min}분, {arrive} 도착, 지도에서 보기',
   'journey.noStart': '내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.',
+  'journey.noEnd': '내 위치를 찾지 못했어요. 위에서 도착을 다시 골라 주세요.',
   'journey.kindAll': '전체',
   'journey.kindSubway': '지하철',
   'journey.kindBus': '버스',

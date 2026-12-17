@@ -477,6 +477,7 @@ export const en: Record<TextKey, string> = {
   'step.liveNow': 'Live · Now {now}',
   'journey.planAria': '{tags} {min} min, arrive {arrive}, show on map',
   'journey.noStart': 'Couldn\'t find your location. Choose the start again above.',
+  'journey.noEnd': 'Couldn\'t find your location. Choose the destination again above.',
   'journey.kindAll': 'All',
   'journey.kindSubway': 'Subway',
   'journey.kindBus': 'Bus',

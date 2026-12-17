@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { forgetLive, forgetLiveMemory, missingEnd } = await import('../src/sheets/journeyEnds.ts');
+const { forgetLive, forgetLiveMemory, missingEnd, ticketGap } = await import('../src/sheets/journeyEnds.ts');
 const { heldSearch } = await import('../src/sheets/shopsCover.ts');
 
 const LIVE = { lat: 37.5586, lng: 126.9216, name: '내 위치', live: true }, WORK = { lat: 37.4995, lng: 127.029, name: '회사' };
@@ -29,6 +29,13 @@ test('철회: 지난 검색의 기억에서는 좌표만 비우고 나온 경로
   assert.deepEqual([after.plans, after.from, after.to, after.back.kept.text], [before.plans, '내 위치', '회사', '내 위치']);
   assert.equal(before.picked.from, LIVE);   // 받은 것은 고치지 않는다
   assert.equal(forgetLiveMemory(null), null);
+});
+
+test('승차권 등록: 맞바꾼 내 위치가 철회로 비면 도착을, 출발이 비면 지금처럼 출발을 다시 고르라고 한다', () => {
+  const after = forgetLive({ from: WORK, to: LIVE });
+  assert.deepEqual(after, { from: WORK, to: null });
+  assert.equal(ticketGap(after.from), 'journey.noEnd');
+  assert.equal(ticketGap(null), 'journey.noStart');
 });
 
 test('가게 목록이 가린 검색에도 표시가 남아 철회 때 알아본다', () => {

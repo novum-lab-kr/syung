@@ -6,7 +6,9 @@ import { stripTypeScriptTypes } from 'node:module';
 globalThis.dispatchEvent ??= () => true;
 globalThis.document ??= {getElementById: () => null, querySelector: () => null, activeElement: null};
 import { createTicketStart, joinPlans, nearStart, savedFirst, ticketOrder } from '../web/user/ticket_start.mts';
-import { initJourney, tagText } from '../web/lib/journey-ui.mts';
+import * as journeyUi from '../web/lib/journey-ui.mts';
+import * as rideResume from '../web/lib/ride_resume.mts';
+const { initJourney, tagText } = journeyUi;
 
 const HOME = {name: '집', lat: 37.5585, lng: 126.9215}, WORK = {name: '회사', lat: 37.4995, lng: 127.029};
 const STATIONS = [{name: '홍대입구', lat: 37.5571, lon: 126.9253, lines: [{name: '2호선'}]}, {name: '홍대입구', lat: 1, lon: 1, lines: [{name: '가짜선'}]}];
@@ -132,13 +134,13 @@ test('잇기: 자정을 넘는 도착도 지금부터 잰 분 · 다른 길이 �
 });
 
 // ---- 길찾기 시트와 잇기: 찾는 동안 · 안내 시작 · 목록 · 닫은 뒤
-function sheet(trip, myLocation = () => [HOME.lng, HOME.lat], more = {}) {
+function sheet(trip, myLocation = () => [HOME.lng, HOME.lat], more = {}, ticketDesk = undefined) {
   const views = [], rides = [], closed = [];
   let answer; const wait = new Promise(done => { answer = () => done(trip); });
   const journey = initJourney({
     openSheetView: draw => { draw({closest: () => null, querySelector: () => null}); }, closeSheet() { closed.push(1); journey.sheetClosed(); }, map: {getCenter: () => HOME, getZoom: () => 15, flyTo() {}, on() {}},
     colors: {}, myLocation, button: {addEventListener() {}}, showRoute() {}, clearRoute() {}, drawJourney: (_body, view, actions) => { views.push({view: {...view}, actions}); }, clearJourney() {},
-    stations: [], showStation() {}, setPlaceMarker() {}, rideStart: (...args) => { rides.push(args); },
+    stations: [], showStation() {}, setPlaceMarker() {}, rideStart: (...args) => { rides.push(args); }, ticketDesk,
   });
   const picks = {list: [ticket(more)], again: () => picks, prepare: async () => {}, find: () => wait};
   journey.savedTickets(picks); journey.open();
@@ -279,4 +281,121 @@ test('승차권에 「내 위치」라는 이름으로 저장한 도착지는 �
   run.views.at(-1).actions.place({name: '집', lat: HOME.lat, lng: HOME.lng}); await settle();
   assert.equal(asked.length, 1);   // 도착은 남아 있어 출발만 고르면 바로 찾는다
   assert.ok(asked[0].includes(`from=${HOME.lat},${HOME.lng}&to=${WORK.lat},${WORK.lng}`), asked[0]);
+});
+
+// ---- 철회 뒤 기기에 적어 둔 것 · 승차권 등록 안내(2026-12-17 이슈 「위치 동의 철회 뒤 남은 2건」)
+function memoryStore() {
+  const items = new Map();
+  return {getItem: key => items.get(key) ?? null, setItem: (key, value) => { items.set(key, String(value)); }, removeItem: key => { items.delete(key); }};
+}
+// 본체의 철회 처리만 잘라 진짜 길찾기 · 가짜 저장소로 돌린다
+function withdrawInBody(journey, rideStore, devRideLog = null) {
+  const main = stripTypeScriptTypes(fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8'));
+  const head = 'withdrawLocation:()=>{', from = main.indexOf(head) + head.length, code = main.slice(from, main.indexOf('}})}', from));
+  assert.ok(from > head.length && code.length < 1500);
+  const deps = {devRideLog, locationConsent: {withdraw() {}}, geolocate: {_watchState: 'OFF'}, journey, rideStore, map: {getSource: () => undefined},
+    forgetRideHere: rideResume.forgetRideHere, forgetDraftHere: journeyUi.forgetDraftHere};
+  new Function(...Object.keys(deps), `let myLocation, lastFix; ${code}`)(...Object.values(deps));
+}
+const savedRide = journey => ({plan: {arrives: '08:44', legs: [{...MAIN, stations: [1, 2]}]}, toName: '회사', at: 1, startedMs: +NOW, train: '2호선:2101', boardedMs: +NOW + 60_000, missed: [], waitFrom: {s: 40, at: +NOW}, journey});
+const search = (from, to) => ({d: good(OTHER), sel: 0, from: from?.name ?? '내 위치', to: to.name, at: '', when: {k: 'now'}, picked: {from, to}});
+const LIVE = {...HOME, name: '내 위치', live: true}, NAMED = {...HOME, name: '내 위치'};
+
+test('철회하면 타고 가기 저장본의 내 위치(도착)도 비운다 · 타고 가기는 그 단계 그대로 이어진다', () => {
+  const store = memoryStore(), {journey} = sheet(TRIP), before = savedRide(search(WORK, LIVE));
+  globalThis.sessionStorage = memoryStore();
+  rideResume.saveRide(store, before);
+  withdrawInBody(journey, store);
+  const after = rideResume.loadRide(store, +NOW + 120_000);
+  assert.deepEqual(after, {...before, journey: {...before.journey, picked: {from: WORK, to: null}}});
+});
+
+test('철회해도 「내 위치」라는 이름으로 저장한 곳은 타고 가기 저장본에 그대로 · 저장본이 없거나 깨져도 던지지 않는다', () => {
+  const store = memoryStore(), {journey} = sheet(TRIP), before = savedRide(search(WORK, NAMED));
+  globalThis.sessionStorage = memoryStore();
+  rideResume.saveRide(store, before);
+  withdrawInBody(journey, store);
+  assert.deepEqual(rideResume.loadRide(store, +NOW + 120_000), before);
+  for (const raw of [null, 'not json', 'null', '{"journey":{"picked":null}}']) {
+    const odd = memoryStore();
+    if (raw !== null) { odd.setItem('subway-ride', raw); globalThis.sessionStorage.setItem('syung-ticket-draft', raw); }
+    assert.doesNotThrow(() => withdrawInBody(journey, odd), String(raw));
+  }
+  assert.doesNotThrow(() => withdrawInBody(journey, null));
+});
+
+test('철회하면 승차권 초안의 내 위치(출발 · 맞바꾼 도착)도 비우고, 고른 곳은 남긴다', () => {
+  const {journey} = sheet(TRIP), spot = ({name, lat, lng}) => ({name, lat, lng}), more = {leaveBy: '08:00', tomorrow: false, plan: OTHER};
+  const after = (draft, found) => {
+    globalThis.sessionStorage = memoryStore();
+    sessionStorage.setItem('syung-ticket-draft', JSON.stringify({draft: {...draft, ...more}, search: found}));
+    withdrawInBody(journey, memoryStore());
+    return JSON.parse(sessionStorage.getItem('syung-ticket-draft'));
+  };
+  const start = after({from: spot(LIVE), to: WORK, fromHere: true}, search(null, WORK));
+  assert.deepEqual([start.draft.from, start.draft.to, start.draft.fromHere], [null, WORK, false]);
+  const end = after({from: WORK, to: spot(LIVE), fromHere: false}, search(WORK, LIVE));
+  assert.deepEqual([end.draft.from, end.draft.to, end.search.picked.to], [WORK, null, null]);
+  const named = after({from: WORK, to: spot(NAMED), fromHere: false}, search(WORK, NAMED));
+  assert.deepEqual([named.draft.to, named.search.picked.to], [spot(NAMED), NAMED]);
+});
+
+test('승차권 등록: 철회로 도착만 비었으면 도착을, 출발이 비었으면 출발을 다시 고르라고 한다', async () => {
+  for (const [swap, word] of [[true, '도착을'], [false, '출발을']]) {
+    const started = [], run = sheet({...TRIP, start: false}, () => null, {}, async () => ({start: (...args) => started.push(args)}));
+    routeAsks();
+    await run.press(); await run.reply();
+    if (swap) { run.views.at(-1).actions.swap(); await settle(); }
+    run.journey.forgetHere();
+    run.views.at(-1).actions.ticket(0); await settle();
+    assert.equal(run.now().result.cards[0].note, `내 위치를 찾지 못했어요. 위에서 ${word} 다시 골라 주세요.`);
+    assert.equal(started.length, 0);
+  }
+});
+
+// user/account.mts 의 로그인에서 돌아온 뒤 초안 되돌리기만 잘라 돌린다 — 지도는 시험이 띄운다
+function draftReturn() {
+  const source = stripTypeScriptTypes(fs.readFileSync(new URL('../web/user/account.mts', import.meta.url), 'utf8'));
+  const from = source.indexOf('// 승차권 등록하러 로그인을 다녀왔다'), tail = '} else dropDraft();', code = source.slice(from, source.indexOf(tail, from) + tail.length);
+  assert.ok(from > 0 && code.length > tail.length && code.length < 2000);
+  const opened = [], back = [], warned = [];
+  let showMap; const mapLoaded = new Promise(done => { showMap = done; });
+  const deps = {succeeded: true, me: {id: 1}, TICKET_DRAFT_KEY: journeyUi.TICKET_DRAFT_KEY, MAP_WAIT_MS: 1, mapLoaded, console: {warn: (...words) => warned.push(words)},
+    // 15초 상한은 시험에서 오지 않는다(지도가 뜨는 것만 본다)
+    setTimeout: (run, ms) => { if (!ms) setTimeout(run, 0); },
+    journeyReturn: search => ({back: () => back.push(search)}), openFromJourney: async (draft, search) => { opened.push({draft, search}); }};
+  new Function(...Object.keys(deps), code)(...Object.values(deps));
+  return {opened, back, warned, async mapUp() { showMap(); await new Promise(done => setTimeout(done, 5)); }};
+}
+const draftText = (from, to, fromHere = false) => JSON.stringify({draft: {from, to, fromHere}, search: search(from, to)});
+
+test('로그인하고 돌아와 지도를 기다리는 동안 철회하면 비운 초안으로 발권 화면을 연다', async () => {
+  globalThis.sessionStorage = memoryStore();
+  sessionStorage.setItem(journeyUi.TICKET_DRAFT_KEY, draftText(WORK, LIVE));
+  const run = draftReturn();
+  withdrawInBody(sheet(TRIP).journey, memoryStore());
+  await run.mapUp();
+  assert.equal(run.opened.length, 1);
+  assert.deepEqual([run.opened[0].draft.from.name, run.opened[0].draft.to, run.opened[0].search.picked.to, run.back[0].picked.to], ['회사', null, null, null]);
+  assert.equal(sessionStorage.getItem(journeyUi.TICKET_DRAFT_KEY), null);   // 연 뒤에는 지운다
+});
+
+test('지도를 기다리는 동안 초안이 사라졌으면 오류 없이 지도 첫 화면 · 그대로면 전처럼 연다', async () => {
+  globalThis.sessionStorage = memoryStore();
+  sessionStorage.setItem(journeyUi.TICKET_DRAFT_KEY, draftText(WORK, LIVE));
+  const gone = draftReturn();
+  sessionStorage.removeItem(journeyUi.TICKET_DRAFT_KEY);
+  await gone.mapUp();
+  assert.deepEqual([gone.opened, gone.back, gone.warned], [[], [], []]);
+  sessionStorage.setItem(journeyUi.TICKET_DRAFT_KEY, draftText(WORK, NAMED));
+  const kept = draftReturn();
+  await kept.mapUp();
+  assert.deepEqual([kept.opened[0].draft.to, kept.back.length], [NAMED, 1]);
+});
+
+test('본체: 철회하면 개발자 타고 가기 기록의 좌표도 비운다', () => {
+  let forgot = 0;
+  globalThis.sessionStorage = memoryStore();
+  withdrawInBody(sheet(TRIP).journey, memoryStore(), {forgetHere: () => { forgot++; }});
+  assert.equal(forgot, 1);
 });

@@ -30,6 +30,17 @@ export function saveRide(store:RideStore | null, saved:RideSaved | null):void {
   } catch { /* 가득 참 · 막힌 저장소: 이어 가기만 못 한다 */ }
 }
 
+// 위치 동의 철회: 적어 둔 지난 검색에서 기기 좌표(live)가 든 끝만 비운다 — 타고 가기(경로 · 단계)는 그대로 이어지고, 고른 곳은 이름이 「내 위치」여도 남는다
+export function forgetRideHere(store:RideStore | null):void {
+  try {
+    const saved = JSON.parse(store?.getItem(RIDE_SAVE_KEY) ?? 'null') as { journey?:{ picked?:{ to?:{ live?:unknown } | null } | null } | null } | null;
+    const picked = saved?.journey?.picked;
+    if (!picked?.to?.live) return;
+    picked.to = null;
+    store?.setItem(RIDE_SAVE_KEY, JSON.stringify(saved));
+  } catch { /* 깨진 글 · 막힌 저장소: 읽을 때(loadRide) 버린다 */ }
+}
+
 // 계획 도착 시각(HH:MM)의 실제 때(ms): 출발한 날 그 시각 — 출발 시각보다 앞이면 다음 날(자정을 넘는 길)
 export function plannedArrivalMs(arrives:string, startedMs:number):number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(arrives);

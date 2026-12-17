@@ -22,7 +22,7 @@ import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme, type Theme } from '../theme/useTheme';
 import { ChevronIcon, ClockIcon, DownIcon, SwapIcon, UpIcon } from './icons';
 import { CourseSection, nearWhere } from './CourseCard';
-import { forgetLive, forgetLiveMemory, missingEnd } from './journeyEnds';
+import { forgetLive, forgetLiveMemory, missingEnd, ticketGap } from './journeyEnds';
 import { pressedOther } from './journeyPress';
 import { heldSearch, searchOf, startsRoute } from './shopsCover';
 import { DottedRail, FadeIn, RouteCard, RouteLoading, Segmented, type SegmentItem } from './RouteParts';
@@ -85,7 +85,6 @@ interface Props {
   pressRef: { current: ((at: { lat: number; lng: number }) => boolean) | null };
   halfRef: { current: JourneyStart | null };   // 경로를 찾기 전 한쪽만 정해진 검색(아니면 null) — 부모가 시트를 잠깐 치웠다 그대로 다시 열 때 쓴다
 }
-const TICKET_NO_START = t('journey.noStart');   // 웹 journey-ui 와 같은 글(펼친 카드는 길어 단추 바로 위에)
 
 const HERE = t('location.mine');   // 출발 칸의 「내 위치」 — 이 시트 안 표지(웹 rideBegin from 은 개발자 기록에만 쓴다)
 const KINDS = [['all', t('journey.kindAll')], ['subway', t('journey.kindSubway')], ['bus', t('journey.kindBus')], ['mixed', t('journey.kindMixed')]] as const;
@@ -776,7 +775,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     const hereFix = last.picked.from ? null : fromOf(last.from);
     const start = last.picked.from ?? hereFix;
     const end = last.picked.to;
-    if (!start || !end) { setCardNote({ index, text: TICKET_NO_START }); return; }
+    if (!start || !end) { setCardNote({ index, text: t(ticketGap(start)) }); return; }   // 웹 journey-ui 와 같은 글(펼친 카드는 길어 단추 바로 위에)
     setCardNote(null);
     const tomorrow = last.when.kind === 'at' && isTomorrow(last.when.date);
     onTicket({

@@ -2,6 +2,7 @@
 // 보낸 결과에 따라 빼기 / 다시 / 멈추기(2026-11-11 계획서 — 서버 계약 server/routes/members.py · services/debug.py clean_event · DEVICE)
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as rideLog from '../web/user/dev_ride_log.mts';
 import {createRideLog, batchSize, dropAfter, motionChunks, closeCell, bridgeSender, LEGACY_DEVICE_KEY, RIDE_LOG_KEY, FLUSH_MS, MOTION_MS, APP_REPLY_MS} from '../web/user/dev_ride_log.mts';
 
 const KINDS = new Set(['start', 'gps', 'arrive', 'depart', 'end', 'mark', 'motion', 'judge', 'answer']);   // 서버 MAP_KINDS
@@ -371,4 +372,50 @@ test('가짜 GPS 페이지여도 패널이 꺼져 진짜 위치를 넘기는 동
   const events = box.sent.flatMap(batch => batch.events);
   assert.deepEqual(events.map(event => [event.kind, event.fakeGps ?? null]),
     [['start', null], ['gps', null], ['judge', null], ['judge', true], ['end', null]]);
+});
+
+// ---- 위치 동의 철회(2026-12-17): 아직 보내지 않은 기록의 좌표를 메모리 · 기기에서 비운다
+const SPOT = {latitude: 37.5585, longitude: 126.9215, accuracy: 8};
+const hasSpot = events => events.some(event => event.kind === 'gps' || 'lat' in event || 'lng' in event || 'acc' in event);
+
+test('철회하면 못 보낸 기록의 좌표를 메모리 · 기기에서 비우고, 좌표 없는 나머지는 남겨 보낸다', async () => {
+  const box = rig(), log = createRideLog(box.deps);
+  log.setDeveloper(true); log.begin(SUBWAY);
+  log.gps(SPOT); log.judge('wait@0', SUBWAY);
+  assert.equal(hasSpot(box.saved()), true);
+  log.forgetHere?.();
+  assert.equal(hasSpot(box.saved()), false);
+  assert.deepEqual(box.saved().map(event => [event.kind, event.state]), [['start', undefined], ['judge', 'wait@0']]);
+  log.judge('ride@1', SUBWAY);   // 마지막 위치도 잊어 새 판정에 다시 붙지 않는다
+  assert.equal(log.recording, true);
+  await log.flush();
+  assert.deepEqual(box.sent[0].events.map(event => event.kind), ['start', 'judge', 'judge']);
+  assert.equal(hasSpot(box.sent[0].events), false);
+  box.sent[0].events.forEach(serverShape);
+});
+
+for (const status of [200, 503]) test(`보내는 중에 철회: ${status} 답이 와도 아직 안 보낸 기록을 잃지 않고 좌표는 남지 않는다`, async () => {
+  const box = rig(), log = createRideLog(box.deps);
+  let reply; box.deps.send = () => new Promise(done => { reply = done; });
+  log.setDeveloper(true); log.begin(SUBWAY);
+  log.gps(SPOT); log.judge('wait@0', SUBWAY);
+  const sending = log.flush();
+  log.judge('ride@1', SUBWAY);   // 보내는 사이 쌓인 것
+  log.forgetHere?.();
+  reply({status}); await sending;
+  assert.deepEqual(box.saved().map(event => event.state ?? event.kind), status === 200 ? ['ride@1'] : ['start', 'wait@0', 'ride@1']);
+  assert.equal(hasSpot(box.saved()), false);
+});
+
+test('기록기를 아직 · 더는 쓰지 않을 때도 기기에 쌓인 글의 좌표를 비운다 · 없거나 깨졌거나 막힌 저장소여도 던지지 않는다', () => {
+  const event = {kind: 'judge', mode: 'subway', ride: 'map-1', t: 1.7e12, state: 'wait@0'};
+  const box = rig({stored: JSON.stringify([{...event, kind: 'gps', lat: 1, lng: 2, acc: 3}, {...event, lat: 1, lng: 2, acc: 3}])});
+  rideLog.forgetRideLogHere?.(box.deps.storage);
+  assert.deepEqual(box.saved(), [event]);
+  for (const stored of [null, 'not json', '{}']) {
+    const odd = rig({stored});
+    rideLog.forgetRideLogHere?.(odd.deps.storage);
+    assert.deepEqual(odd.store.get(RIDE_LOG_KEY) ?? null, stored);
+  }
+  rideLog.forgetRideLogHere?.(null);
 });
