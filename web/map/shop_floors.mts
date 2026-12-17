@@ -1,6 +1,6 @@
 // 공공 상가정보 가게의 층 — 층 칸(floor)은 층정보 원본 글자다(운영 타일 2026-12-16 강남 · 태릉 · 광화문 · 성수 z16 3×3 읽음):
 //  빈 칸(칸 없음) 9604 · "1" 5865 · 숫자 "2"~"37" · "B1"~"B4" 209 · "지" 145 · "반지층" 1 · 이상값("8279" · "701" · "B203" …) 몇 개.
-//  빈 칸은 지도 이름표에서 1층으로 본다(map/shops.mts — 빈 칸 46 %). 가게 목록 시트는 이름 차례 그대로 줄에 확인된 층만 적는다(sortShops).
+//  빈 칸은 지도 이름표에서 1층으로 본다(map/shops.mts — 빈 칸 46 %). 가게 목록 시트는 확인된 층만 쓴다(sortShops) — 그 층으로 묶고 모르는 가게는 끝에(groupByFloor).
 // 고르기 · 셈만 둔다(Node 시험이 읽는다) — 그리기는 ui/building_shops_sheet.tsx
 import { tr } from '../i18n/index.mts';
 import { APT_MIN_FLOORS } from './building_use.mts';
@@ -35,26 +35,42 @@ export function readFloor(floor:unknown):Floor {
 export const GROUND_FLOORS = ['', '1', '01'];
 export const isGroundFloor = (floor:unknown):boolean => GROUND_FLOORS.includes(typeof floor === 'string' ? floor.trim() : '');
 
-// 시트 목록(2026-12-16 사용자 A안 — 층 모르는 가게가 46 %라 층으로 나누지 않는다): 가게들 → 이름 차례(상호 → 지점) 한 줄 목록.
+// 시트 목록: 가게들 → 이름 차례(상호 → 지점) 한 줄 목록 — 층 묶기는 아래 groupByFloor.
 //  같은 상호 · 지점은 하나만(타일 경계에서 겹쳐 온다 · 한 건물에 같은 이름 가게가 층마다 있어도 한 줄 — 층 글은 모아 낮은 층부터)
-// 줄의 층 글(2026-12-16 사용자 「층수 아는거 있으면 리스트에」 · 정확도 우선 — 모르면 안 적는다): 층 칸을 읽은 값(readFloor) 중
+// 확인된 층(2026-12-16 사용자 「층수 아는거 있으면 리스트에」 · 정확도 우선 — 모르면 안 적는다): 층 칸을 읽은 값(readFloor) 중
 //  지하 · 1층은 그대로, 2층 이상은 건물 지상 층수(buildingFloors — 국토부 건물 floors)를 알고 그 안일 때만.
 //  운영 타일 2026-12-16(강남역 · 성수역 z16.5): 건물 층수를 아는 2층 이상 값 중 층수를 넘는 것이 강남 119/4251 · 성수 285/1716
 //  (지상 1층 건물에 「9」 — 가게 점이 같은 지번 다른 건물에 붙었거나 호수를 적은 것)이라 확인 못 하는 위층 값은 적지 않는다
-export interface ListShop { name:string; branch:string; icon:string; floors:string[] }
+export interface ListShop { name:string; branch:string; icon:string; floors:string[]; level:number | null }   // floors: 층 글(낮은 층부터) · level: 그중 가장 낮은 층의 차례(readFloor — 모르면 null)
 export interface ShopInput { name:string; branch:string; icon:string; floor?:unknown }
 export function sortShops(shops:Iterable<ShopInput>, buildingFloors:number = 0):ListShop[] {
   const found = new Map<string, { shop:ListShop; levels:Map<string, number> }>();
   for (const shop of shops) {
     const key = `${shop.name}|${shop.branch}`;
     let entry = found.get(key);
-    if (!entry) { entry = { shop: { name: shop.name, branch: shop.branch, icon: shop.icon, floors: [] }, levels: new Map() }; found.set(key, entry) }
+    if (!entry) { entry = { shop: { name: shop.name, branch: shop.branch, icon: shop.icon, floors: [], level: null }, levels: new Map() }; found.set(key, entry) }
     const floor = readFloor(shop.floor);
     const sure = floor.kind === 'under' || floor.kind === 'ground' || (floor.kind === 'upper' && buildingFloors > 0 && floor.level <= buildingFloors);
     if (sure) entry.levels.set(floor.label, floor.level);
   }
-  return [...found.values()].map(({ shop, levels }) => ({ ...shop, floors: [...levels].sort((one, two) => one[1] - two[1]).map(([label]) => label) }))
+  return [...found.values()].map(({ shop, levels }) => { const sorted = [...levels].sort((one, two) => one[1] - two[1]); return { ...shop, floors: sorted.map(([label]) => label), level: sorted[0]?.[1] ?? null } })
     .sort((one, two) => one.name.localeCompare(two.name, 'ko') || one.branch.localeCompare(two.branch, 'ko'));
+}
+
+// 목록을 층으로 묶기(2026-12-17 사용자 「층별로 정리해줘」): 낮은 층부터(지하 → 1층 → 2층 …), 층 안은 받은 차례(sortShops — 이름순) 그대로.
+//  여러 층을 쓰는 가게는 가장 낮은 층에 한 번(줄 수가 머리의 「가게 N곳」과 같게) · 층을 모르는 가게는 맨 끝 「층 정보 없음」.
+//  아는 층이 하나도 없으면 제목 없는 묶음 하나(label '') — 「층 정보 없음」만 덩그러니 적지 않는다. 글이 다르면(「B1」 · 「지하」) 따로 묶는다(「지하」가 몇 층인지 모른다)
+export interface FloorGroup { label:string; shops:ListShop[] }
+export function groupByFloor(shops:readonly ListShop[]):FloorGroup[] {
+  const groups = new Map<string, { level:number; shops:ListShop[] }>(), unknown:ListShop[] = [];
+  for (const shop of shops) {
+    const label = shop.floors[0];
+    if (label === undefined || shop.level === null) { unknown.push(shop); continue }
+    const group = groups.get(label);
+    if (group) group.shops.push(shop); else groups.set(label, { level: shop.level, shops: [shop] });
+  }
+  const known = [...groups].sort(([one, first], [two, second]) => first.level - second.level || (one < two ? -1 : 1)).map(([label, group]) => ({ label, shops: group.shops }));
+  return unknown.length ? [...known, { label: known.length ? tr('층 정보 없음') : '', shops: unknown }] : known;
 }
 
 // 가게 시트 머리 띠 두 줄(2026-12-17 사용자 확정 「추천으로 진행」 — 8차 화면 + 9차 C 섞기):

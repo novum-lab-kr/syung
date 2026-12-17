@@ -81,11 +81,14 @@ export function registerExitLayers({map,exitsReady,exitFeatures,EXIT_MINZOOM}:{m
   exitsReady.then(()=>map.getSource<GeoJSONSource>('exits')!.setData({type:'FeatureCollection',features:exitFeatures()}));
 }
 
-// 가게 · 건물 이름표의 종류(바탕 지도 poi 층 class — OpenMapTiles 꼴): 카페 · 음식 · 가게 · 그 밖(은행 · 회사 · 숙소 · 병원 …)
+// 가게 · 건물 이름표의 종류(바탕 지도 poi 층 class — OpenMapTiles 꼴): 카페 · 음식 · 가게 · 병의원 · 약국 · 숙박 · 그 밖(은행 · 회사 …)
 const POI_KINDS:Record<string,readonly string[]>={
   cafe:['cafe','bakery','ice_cream'],
   food:['restaurant','fast_food','bar','beer'],
   shop:['shop','grocery','clothing_store','convenience','butcher','alcohol_shop','hairdresser','jewelry','furniture','florist','hardware','mobile_phone','music','optician','shoe','toys','books','gift','electronics','sports','cosmetics'],
+  hospital:['hospital','doctors','dentist'],
+  pharmacy:['pharmacy'],
+  lodging:['lodging'],
 };
 const POI_KIND=['match',['get','class'],...Object.entries(POI_KINDS).flatMap(([kind,classes]):[string[],string]=>[[...classes],kind]),'other'] as unknown as Expr;   // (펼친 목록은 match 의 짝 꼴을 타입이 못 따라간다)
 // 같은 표의 JS 판(지붕 이름표 city/roof_labels.mts 가 아이콘 poi-<종류> 를 고른다 — 칸 kind 가 있으면 공공 상가정보 가게(map/shops.mts), 없으면 OSM class)
@@ -101,6 +104,9 @@ function addPoiIcons(map:MapLibre){
     cafe:['#a0704a',pen=>{pen.beginPath();box(pen,C-4.5*R,C-3.5*R,7*R,7*R,[0,0,2*R,2*R]);pen.fill();pen.beginPath();pen.arc(C+2.6*R,C-.5*R,1.9*R,-Math.PI/2,Math.PI/2);pen.stroke()}],   // 잔
     food:['#ee7a35',pen=>{pen.beginPath();pen.moveTo(C-2.5*R,C-4.5*R);pen.lineTo(C-2.5*R,C+4.5*R);pen.moveTo(C-4*R,C-4.5*R);pen.lineTo(C-4*R,C-1.5*R);pen.lineTo(C-1*R,C-1.5*R);pen.lineTo(C-1*R,C-4.5*R);pen.moveTo(C+2.5*R,C+4.5*R);pen.lineTo(C+2.5*R,C-4.5*R);pen.quadraticCurveTo(C+4.5*R,C-2.5*R,C+2.5*R,C+.5*R);pen.stroke()}],   // 포크 · 칼
     shop:['#4f86d9',pen=>{pen.beginPath();box(pen,C-4*R,C-1.5*R,8*R,6*R,1*R);pen.fill();pen.beginPath();pen.arc(C,C-1.5*R,2.2*R,Math.PI,0);pen.stroke()}],   // 쇼핑백
+    hospital:['#e0485c',pen=>{pen.fillRect(C-1.5*R,C-4.5*R,3*R,9*R);pen.fillRect(C-4.5*R,C-1.5*R,9*R,3*R)}],   // 십자
+    pharmacy:['#2f9e6e',pen=>{pen.translate(C,C);pen.rotate(-Math.PI/4);pen.beginPath();box(pen,-4.8*R,-2.2*R,9.6*R,4.4*R,2.2*R);pen.stroke();pen.beginPath();box(pen,-4.8*R,-2.2*R,4.8*R,4.4*R,[2.2*R,0,0,2.2*R]);pen.fill()}],   // 알약(반쪽 채움)
+    lodging:['#8a68c8',pen=>{pen.beginPath();pen.moveTo(C-4.5*R,C-3.5*R);pen.lineTo(C-4.5*R,C+3.5*R);pen.moveTo(C+4.5*R,C+1.5*R);pen.lineTo(C+4.5*R,C+3.5*R);pen.stroke();pen.beginPath();box(pen,C-4.5*R,C-.5*R,9*R,2.5*R,[0,1.5*R,0,0]);pen.fill();pen.beginPath();pen.arc(C-2.3*R,C-2.2*R,1.2*R,0,Math.PI*2);pen.fill()}],   // 침대
     other:['#8b95a1',pen=>{pen.fillRect(C-3.5*R,C-4.5*R,7*R,9*R);pen.clearRect(C-2*R,C-3*R,1.5*R,1.5*R);pen.clearRect(C+.5*R,C-3*R,1.5*R,1.5*R);pen.clearRect(C-2*R,C-.5*R,1.5*R,1.5*R);pen.clearRect(C+.5*R,C-.5*R,1.5*R,1.5*R)}],   // 건물(창 넷)
   };
   for(const [kind,[fill,picture]] of Object.entries(draw)){
@@ -197,7 +203,7 @@ export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYL
   sym('bm-label-water','water_name',null,11,{'text-size':12,'text-letter-spacing':.1},{'text-color':'#5d8aa3'});
   sym('bm-label-park','park',null,14,{'text-size':11,'symbol-placement':'point'},{'text-color':'#5f8a5a'});
   sym('bm-label-road','transportation_name',['in',['get','class'],['literal',['motorway','trunk','primary','secondary','tertiary']]],13,{'text-size':['interpolate',['linear'],['zoom'],13,10,17,13],'symbol-placement':'line','text-max-angle':30},{'text-color':'#7a8589'});
-  // 큰 곳(학교 · 병원 · 공원 · 경기장 · 박물관 …): 줌 15 부터 이름만
+  // 큰 곳(학교 · 병원 · 공원 · 경기장 · 박물관 …): 줌 15 부터 이름만 — 병원만 십자 그림도(2026-12-17 — 순위가 높은 동네 의원도 이 층에 와서 옆 병원과 달리 그림이 없었다)
   const BIG_POI:FilterSpecification=['all',['<=',['get','rank'],8],['in',['get','class'],['literal',['college','school','hospital','park','stadium','castle','monument','museum','townhall','attraction']]]];
   // 가게 · 건물 이름(2026-12-10 사용자 「건물만 띡있으니깐 지도에서 찾기가 힘드네」 · 카카오맵처럼): 줌 16 부터 작은 종류 아이콘 + 이름. 겹치면 rank(타일 안 중요한 차례 — 작을수록 앞)가 먼저 자리를 잡는다.
   //  이름 없는 것 · 위의 큰 곳(이미 그린다) · 이름표로 쓸모없는 것(정류장 · 주차장 · 지하철 출입구(역 · 출구는 우리가 그린다) · 자전거 대여 · 놀이터 · 화장실 …)은 뺀다(OpenFreeMap 강남 z14 타일에서 본 class 값)
@@ -215,7 +221,8 @@ export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYL
     filter:osmShopFilter(['all',['has','name'],['!',BIG_POI],['!',['in',['get','class'],['literal',['bus','parking','entrance','bicycle_rental','railway','recycling','garden','playground','gate','toilets','pitch','shelter','waste_basket','bollard','bench','drinking_water']]]]] as Expr) as FilterSpecification,
     layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.75],'text-max-width':8,'icon-image':['concat','poi-',POI_KIND],'icon-size':1,'symbol-sort-key':['get','rank']},
     paint:{...halo,'text-color':'#8a7f6d'}});
-  map.addLayer({id:'bm-label-poi',type:'symbol',...poiSource,filter:BIG_POI,minzoom:15,layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.3]},paint:{...halo,'text-color':'#8a7f6d'}});
+  map.addLayer({id:'bm-label-poi',type:'symbol',...poiSource,filter:BIG_POI,minzoom:15,layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top',
+    'text-offset':['match',['get','class'],'hospital',['literal',[0,.75]],['literal',[0,.3]]],'icon-image':['match',['get','class'],'hospital','poi-hospital',''],'icon-size':1},paint:{...halo,'text-color':'#8a7f6d'}});
   // 건물 이름(줌 17 부터 · 아이콘 없는 작은 회색 글자): 가게 이름표 밑 — 가게 · 큰 곳이 먼저 자리를 잡는다
   addBuildingNames(map,{before:'bm-label-shop',font,halo,foreign});
   // 공공 상가정보 가게(2026-12-15 바탕 지도 정밀화 4단계): 서버 자료가 있으면 bm-label-shop 바로 밑에 bm-label-shop-kr 을 붙인다 — OSM 가게가 먼저 자리를 잡고 상가정보는 빈자리만 채운다(map/shops.mts)

@@ -28,6 +28,9 @@
 // 타고 가기 버스 정류장 이름(2026-12-13 더하기만 · version 2 그대로 · 계획서 plans/task/20261213-syung-fe-슝-위치-공유-화면-버스-안-타고-출발지에-있는데-먹골역-가는-중-버스-.md · syung-app 과 맞춤): rideBusStops(지도 → 앱) —
 //   stops 는 지금 타고 가는 길(rideBegin 한 showRoute 길 · ready.ride 이어 가기 길)의 legs 와 같은 길이 · 같은 차례. 버스 구간은 bus/layer journeyStops 그대로(모르면 null) · 버스 아닌 구간은 null.
 //   타고 가기 시작 · 이어 가기 뒤 한 번, 그 뒤 버스 자료가 늦게 와 값이 바뀔 때만. 앱은 위치 공유 본문 버스 구간 stations 로 싣는다(모양 검사는 앱이 lib/ride-share-send shareBusStops 로 다시)
+// 건물 가게 목록(2026-12-17 더하기만 · version 2 그대로 · 계획서 plans/task/20261216-syung-fe-슝-선택한-건물이-지도-움직일-때-깜빡이는-것-고치기-건물-가게-목록에-.md): 이 시트만 앱 지도 모드에서도 웹이 그린다 —
+//   shopsOpened(지도 → 앱 · 칸 없음): 건물 · 지하상가를 눌러 시트가 열렸다(다른 건물로 바뀔 때도 또 온다) — 앱은 제 시트 · 길찾기 단추를 치운다 ·
+//   shopsClosed(지도 → 앱 · 칸 없음): 닫혔다(끌어내림 · 빈 곳 누름 · closeShops) · closeShops(앱 → 지도 · 칸 없음): 앱이 다른 시트를 열거나 Android 뒤로 가기 — 안 열려 있으면 조용히
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
@@ -101,6 +104,7 @@ export type MapMessage =
   | ({ type:'sky' } & SkyState)
   | { type:'busTap' | 'busUpdate'; view:BusSheetView; selection:BusSelection }
   | { type:'busClosed' }
+  | { type:'shopsOpened' | 'shopsClosed' }
   | { type:'eventTap'; event:EventTapInfo }
   | ({ type:'view' } & MapView)
   | { type:'rideCard'; view:RideCardView | null }
@@ -126,7 +130,7 @@ export type AppCommand =
   | { type:'setPadding'; bottom:number }
   | { type:'setInsets'; insets:SafeInsets }
   | { type:'watchTrain' | 'followTrain' | 'followBus'; id:string }
-  | { type:'unwatchTrain' | 'stopFollow' | 'stopRide' | 'closeBus' | 'busRefresh' }
+  | { type:'unwatchTrain' | 'stopFollow' | 'stopRide' | 'closeBus' | 'busRefresh' | 'closeShops' }
   | { type:'startRide'; id:string; seat:Seat }
   | { type:'setPref'; key:'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows'; value:boolean }
   | { type:'setPref'; key:'speed'; value:number }
@@ -249,7 +253,7 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
     case 'followBus':
       if (!isId(data.id)) return bad('id 는 busTap 의 selection.id(kind bus)');
       return { ok:true, command:{ type, id:data.id } };
-    case 'unwatchTrain': case 'stopFollow': case 'stopRide': case 'closeBus': case 'busRefresh': return { ok:true, command:{ type } };
+    case 'unwatchTrain': case 'stopFollow': case 'stopRide': case 'closeBus': case 'busRefresh': case 'closeShops': return { ok:true, command:{ type } };
     case 'startRide':
       if (!isId(data.id)) return bad('id 는 trainTap 의 train.id');
       if (!isSeat(data.seat)) return bad('seat 는 { car, row (1 이상 정수), side (-1 · 1) }');
@@ -331,6 +335,7 @@ export interface BridgeActions {
   setPref?(key:'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows' | 'speed', value:boolean | number):void;
   skyOpen?(open:boolean):void;
   closeBus?():void;
+  closeShops?():void;   // 건물 가게 목록 시트 닫기(안 열려 있으면 아무것도 안 한다)
   followBus?(id:string):void;
   busRoute?(routeId:string):void;
   busRefresh?():void;
@@ -376,6 +381,7 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     case 'stopFollow': need(actions.stopFollow, command.type).call(actions); return;
     case 'stopRide': need(actions.stopRide, command.type).call(actions); return;
     case 'closeBus': need(actions.closeBus, command.type).call(actions); return;
+    case 'closeShops': need(actions.closeShops, command.type).call(actions); return;
     case 'busRefresh': need(actions.busRefresh, command.type).call(actions); return;
     case 'startRide': need(actions.startRide, command.type).call(actions, command.id, command.seat); return;
     case 'setPref': need(actions.setPref, command.type).call(actions, command.key, command.value); return;
@@ -504,6 +510,8 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     // 개발자 타고 가기 기록 묶음 하나(앱이 POST 하고 rideLogSent 로 답한다)
     rideLogSend(id:string, events:readonly unknown[]):void { send({ type:'rideLogSend', id, events:[...events] }) },
     busClosed():void { if (!busOpen) return; busOpen = false; lastSent.delete('busUpdate'); send({ type:'busClosed' }) },
+    // 건물 가게 목록 시트(웹이 그린다): 열 때마다 · 닫힐 때
+    shopsShown(shown:boolean):void { if (actions) send({ type:shown ? 'shopsOpened' : 'shopsClosed' }) },
   };
 }
 export type AppBridge = ReturnType<typeof createAppBridge>;

@@ -25,8 +25,8 @@ interface SheetLive {
   journey:{ back():boolean; sheetClosed():boolean; openWith(end:string, place:{ name:string; lat:number; lng:number }):void };
   rider:{ ride:unknown }; stopRide(instant:boolean):void;
   rideFollow:boolean;   // 타고 가기(ui/ride_along.mts)가 탄 열차를 따라가는 중 — 그 카메라 콜백도 animFrame 에 있어 이 루프가 돌려 준다
-  appMode:boolean;   // 앱 지도 모드인가(웹 시트를 쓰지 않는다)
-  appPad?:number|null;   // 앱 지도 모드: 앱 시트 높이(다리 setPadding) — 있으면 웹 시트 대신 이 값
+  appMode:boolean;   // 앱 지도 모드인가(웹 시트는 건물 가게 목록만)
+  appPad?:number|null;   // 앱 지도 모드: 앱 시트 높이(다리 setPadding) — 있으면 웹 시트(가게 목록)가 닫혀 있을 때 이 값
 }
 export interface BottomSheetDeps {
   map:MapLibre; maplibregl:typeof import('../vendor/maplibre-gl.mjs'); planner:PlannerLike;
@@ -45,8 +45,13 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
   // mount: 빈 몸통에 그리고 치우는 함수를 돌려준다
   function openSheetView(mount:(body:HTMLElement)=>()=>void,source='subway'):number{return fillBody(()=>{sheetBody.textContent='';unmountBody=mount(sheetBody)},source)}
   function closeSheet():void{
-    live.busLayer?.clearSelection();   // bus: release the highlighted bus route with the shared sheet
+    // bus: release the highlighted bus route with the shared sheet — 앱 지도 모드에서 열려 있는 시트는 가게 목록이라 버스와 남남이다.
+    // 그 사이 고른 버스 · 정류장은 앱이 버스 시트로 여는 중이니(busTap → closeShops) 지우지 않는다
+    if(!live.appMode||!sheet.classList.contains('open'))live.busLayer?.clearSelection();
     if(sheet.hidden)return;
+    // 앱 지도 모드: 웹 시트는 가게 목록뿐이고 열차 · 버스 · 길찾기 시트는 앱 것이다 — 따라가기 · 고른 열차 · 경로는 건드리지 않고 시트만 내린다.
+    // 카메라는 앱 시트 높이(appPad — 아직 모르면 그대로)로 되돌리되, 다른 일로 움직이는 중이면 끊지 않는다
+    if(live.appMode){sheet.classList.remove('open');sheetToken++;if(live.appPad!=null&&!following&&!followBus&&!map.isMoving())map.easeTo({padding:{top:0,bottom:live.appPad,left:0,right:0},duration:300});hideAfterSlide();return}
     // a field still focused keeps the keyboard up: let both go down together
     if(sheet.contains(document.activeElement))(document.activeElement as HTMLElement).blur();
     sheet.classList.remove('open');sheetToken++;sheetTrain=null;following=null;followBus=null;followBtn.hidden=true;
@@ -54,8 +59,9 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
     const routeStays=live.journey.sheetClosed();   // 먼저 부른다: 지도에 길이 없어도 고른 곳 마커를 치우고 시트에서 나왔다고 알린다
     if(live.routeBounds&&routeStays)fitRoute(110);
     else map.easeTo({padding:{top:0,bottom:0,left:0,right:0},duration:300});
-    setTimeout(()=>{if(!sheet.classList.contains('open')){sheet.hidden=true;sheet.style.setProperty('--kb','0px');sheet.classList.remove('kb');grabCtl.reset()}},340);   // after the .32s slide
+    hideAfterSlide();
   }
+  function hideAfterSlide():void{setTimeout(()=>{if(!sheet.classList.contains('open')){sheet.hidden=true;sheet.style.setProperty('--kb','0px');sheet.classList.remove('kb');grabCtl.reset()}},340)}   // after the .32s slide
   // 사람이 닫을 때(손잡이 · Esc)만: 길찾기 시트 안의 뒤로(고른 곳의 작은 시트 → 장소 검색)면 닫지 않는다. 코드가 닫을 때(승차권 경로 보기 등)는 closeSheet 로 바로 닫는다
   function closeByHand():void{
     if(!sheet.hidden&&live.journey.back()){
@@ -64,7 +70,7 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
     closeSheet();
   }
   // 하는 중인 시트(열차 · 버스 따라가기, 버스 노선 전체, 길찾기)는 지도 빈 곳을 눌러도 닫지 않는다 — ✕ · 끌어내리기 · Esc 로만(덕배 2026-10-20)
-  // 앱 지도 모드: 시트는 앱(RN)에 있어 웹 시트는 늘 숨어 있다 — 숨김과 상관없이 따라가기 · 버스 선택으로만 본다
+  // 앱 지도 모드: 시트는 앱(RN)에 있다(웹 시트는 건물 가게 목록만) — 숨김과 상관없이 따라가기 · 버스 선택으로만 본다
   function sheetBusy():boolean{const b=live.busLayer,working=!!(following||followBus||b?.selection?.kind==='bus'||b?.followView?.());return live.appMode?working:!sheet.hidden&&(working||!!sheetBody.querySelector('.journey'))}
   sheet.querySelector<HTMLButtonElement>('.sheet-close')!.onclick=closeByHand;
   // 손잡이(ui/sheet_grab.mts 공용 규칙 — 웹 · 앱 같다): 내용이 시트보다 길면 누르면 내용 다 보이는 높이(최대 80% · .tall)까지, 다시 누르면 처음 높이로. 끌면 처음 높이 ~ 그 높이 사이에서 놓은 높이에 머문다(.mid).
@@ -119,7 +125,7 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
   addEventListener('keydown',e=>{if(e.key==='Escape'){if(live.rider.ride)live.stopRide(true);else closeByHand()}});
   // Following: the camera keeps the chosen train in the middle of the map above the sheet.
   // Dragging the map stops it; the button in the sheet starts it again.
-  const sheetPad=()=>{if(live.appPad!=null)return live.appPad;if(sheet.classList.contains('tucked')){const p=map.getContainer().querySelector<HTMLElement>('.bfu-panel');return p?p.offsetHeight+24:0}return sheet.hidden?0:Math.min(sheet.offsetHeight,map.getContainer().clientHeight*.75)};   // 내려 둔 동안은 아래 따라가기 칸만큼
+  const sheetPad=()=>{if(live.appPad!=null&&!sheet.classList.contains('open'))return live.appPad;if(sheet.classList.contains('tucked')){const p=map.getContainer().querySelector<HTMLElement>('.bfu-panel');return p?p.offsetHeight+24:0}return sheet.hidden?0:Math.min(sheet.offsetHeight,map.getContainer().clientHeight*.75)};   // 내려 둔 동안은 아래 따라가기 칸만큼
   // 지도 우선 버스 따라가기(2026-10-20 덕배): 시트를 닫지 않고(정류장 선택은 그대로) 아래로 내려 둔다 — 카메라는 지도 전체 가운데에 버스를 둔다
   function tuck(on:unknown):void{sheet.classList.toggle('tucked',!!on);sheet.inert=!!on}   // the 길찾기 sheet grows to 72%
   function trainLngLat(plan:TrainPlanLike):LngLat{

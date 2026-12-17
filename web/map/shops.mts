@@ -26,15 +26,19 @@ export function readShopTiles(json:unknown):ShopTiles | null {
   return tiles && tiles.maxzoom >= MINZOOM ? tiles : null;
 }
 
-// 종류 아이콘(map/layers.mts poi-<종류>): 카페(카페 · 빵 · 아이스크림 — OSM cafe 와 같은 묶음) · 음식(대분류 I2) · 가게(G2) · 그 밖
-const CAFE_KINDS = ['I21201', 'I21001', 'I21008'];
+// 종류 아이콘(map/layers.mts poi-<종류>): 카페(카페 · 빵 · 아이스크림 — OSM cafe 와 같은 묶음) · 병의원(소분류 Q101 병원 · Q102 의원 — Q104 심리상담 · 안마는 그 밖) · 약국(G21501 — 대분류는 소매라 먼저 본다) · 숙박(I1) · 음식(대분류 I2) · 가게(G2) · 그 밖
+const CAFE_KINDS = ['I21201', 'I21001', 'I21008'], PHARMACY_KIND = 'G21501', HOSPITAL_KINDS = ['Q101', 'Q102'];
 export function shopIcon(props:Readonly<Record<string, unknown>>):string {
   if (CAFE_KINDS.includes(String(props.kind))) return 'cafe';
+  if (props.kind === PHARMACY_KIND) return 'pharmacy';
+  if (HOSPITAL_KINDS.includes(String(props.kind).slice(0, 4))) return 'hospital';
+  if (props.cat === 'I1') return 'lodging';
   if (props.cat === 'I2') return 'food';
   if (props.cat === 'G2') return 'shop';
   return 'other';
 }
-const ICON_EXPR:Expr = ['match', ['get', 'kind'], CAFE_KINDS, 'cafe', ['match', ['get', 'cat'], 'I2', 'food', 'G2', 'shop', 'other']];
+const ICON_EXPR:Expr = ['match', ['get', 'kind'], CAFE_KINDS, 'cafe', PHARMACY_KIND, 'pharmacy',
+  ['match', ['slice', ['coalesce', ['get', 'kind'], ''], 0, 4], HOSPITAL_KINDS, 'hospital', ['match', ['get', 'cat'], 'I1', 'lodging', 'I2', 'food', 'G2', 'shop', 'other']]];
 // 겹칠 때 먼저 자리를 잡는 차례(작을수록 앞): 1층(층 칸이 비었으면 1층으로 본다 — 빈 칸 46 %) → 음식 · 소매 → 병원 · 숙박 · 수리 · 교육 · 운동 → 사무(과학·기술 · 시설관리 · 부동산)
 //  길에서 보이는 가게부터(카카오맵처럼 거리에 나온 가게가 먼저 보이게)
 const CAT_FIRST = ['I2', 'G2'], CAT_NEXT = ['Q1', 'I1', 'S2', 'P1', 'R1'];
