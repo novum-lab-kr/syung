@@ -1,4 +1,4 @@
-import { EVENT_LOW, SHEET_HIGH, foldRest, foldTap } from "./sheet_grab.mjs";
+import { EVENT_LOW, SHEET_HIGH, bindBodyDrag, foldRest, foldTap, speedAlong } from "./sheet_grab.mjs";
 // web/ui/event_sheet.mts
 var heightOf = (place, { head, low, high }) => place === "head" ? head : low + place * (high - low);
 function placeOf(height, { head, low, high }) {
@@ -85,8 +85,37 @@ function createEventSheet(panel) {
 		const now = steps();
 		rest(placeOf(foldTap(heightOf(place, now), now), now));
 	});
+	let body = null;
+	bindBodyDrag({
+		panel,
+		scroller: () => part(".event-rows"),
+		begin() {
+			if (drag || !open) return null;
+			const now = steps(), from = heightOf(place, now);
+			body = {
+				from,
+				steps: now
+			};
+			panel.classList.remove("resizing");
+			return {
+				low: now.head,
+				high: now.high,
+				height: from,
+				canPull: false
+			};
+		},
+		apply(at) {
+			panel.classList.remove("folded");
+			panel.style.height = `${at.height}px`;
+		},
+		end(at, velocity) {
+			const done = body, dy = done.from - at.height;
+			body = null;
+			if (dy) rest(placeOf(foldRest(done.from, at.height, done.steps, dy, speedAlong(dy, velocity)), done.steps));
+		}
+	});
 	addEventListener("resize", () => {
-		if (!drag) fit();
+		if (!drag && !body) fit();
 	});
 	return {
 		get open() {
@@ -117,7 +146,7 @@ function createEventSheet(panel) {
 			if (open && place !== "head") rest("head");
 		},
 		fit: () => {
-			if (!drag) fit();
+			if (!drag && !body) fit();
 		}
 	};
 }

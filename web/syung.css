@@ -490,8 +490,6 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .sheet.event-sheet .course:before{top:32px}   /* 제목이 목록 밖에 있다: 첫 동그라미 안쪽에서 시작 */
 /* 다른 아래 시트 · 고른 경로 막대 · 타고 가기 카드가 떠 있으면 물러났다가 닫히면 그 높이로 돌아온다 */
 .map-area:has(.sheet.open:not(.event-sheet)) .event-sheet,body:has(.jbar:not([hidden])) .event-sheet,body:has(.rg-host:not(:empty)) .event-sheet,body:has(.ride-bar:not([hidden])) .event-sheet{transform:translateY(105%);visibility:hidden;transition:transform .32s var(--ease-sheet),visibility 0s .32s}
-/* 머리만 남은 동안은 「어디로 갈까요?」 가 시트 위에 보인다 */
-.map-area:has(.event-sheet.open.folded) .route-cta{bottom:calc(var(--event-head,160px) + 22px)}
 .map-area:has(.event-sheet.open.folded) .maplibregl-ctrl.maplibregl-ctrl-attrib{margin-bottom:calc(var(--event-head,160px) + 3px)!important}   /* 내려 둔 시트는 오래 떠 있으니 지도 출처도 그 위로 */
 /* 오늘 문화행사 목록(components/event_list.tsx): 줄 하나 = 「오늘 뭐 하지?」 카드 모양의 단추 */
 .sheet .station-sheet .event-row{display:flex}   /* 오늘 문화행사 목록 줄: 썸네일 · 글자 칸 전체가 단추(누르면 자세히 보기 모달) */
@@ -510,7 +508,7 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .route-cta svg{position:static!important;width:22px;height:22px;flex:none}
 .route-cta:active{transform:translateX(-50%) scale(.97)}
 .route-cta:hover{filter:brightness(.97)}
-.map-area:has(.sheet.open:not(.folded)) .route-cta,body:has(.jbar:not([hidden])) .route-cta{display:none}
+.map-area:has(.sheet.open) .route-cta,body:has(.jbar:not([hidden])) .route-cta{display:none}   /* 행사 시트도 같다 — 행사가 켜진 동안은 머리만 남게 내려도 숨긴다(2026-12-17 사용자) */
 html[data-theme=dark] .route-cta{box-shadow:0 3px 0 rgba(0,0,0,.4),0 10px 24px rgba(0,0,0,.45)}
 /* station sheet: start or end a trip here */
 .st-journey{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2);margin:14px 0 var(--space-1)}
@@ -1597,6 +1595,13 @@ html[data-theme=dark] .lang-check{color:var(--syung)}
 .sheet.shops .sheet-grab::before{background:var(--syung-ink);opacity:.45}
 .sheet.shops .sheet-grab:is(:hover,:active,:focus-visible)::before{background:var(--syung-ink);opacity:.8}
 .sheet.shops .bshop-group{padding:0 var(--shops-side)}
+/* 머리는 제자리 · 층별 목록만 스크롤(2026-12-17 사용자) — 몸통은 스크롤하지 않는다(목록을 당겨도 손잡이와 머리 사이에 흰 틈이 안 생긴다). 끝 여백은 목록 끝으로 옮긴다 */
+.sheet.shops .sheet-body:has(.bshop-list){display:flex;flex-direction:column;overflow:hidden}
+.sheet.shops .sheet-body:has(.bshop-list)::after{display:none}
+.sheet.shops .bshop-sheet{flex:0 1 auto;display:flex;flex-direction:column;min-height:0}
+.sheet.shops .bshop-head{flex:none}
+.sheet.shops .bshop-list{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+.sheet.shops .bshop-list::after{content:"";display:block;height:var(--sheet-end)}
 .sheet .bshop-text{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);min-width:0;flex:1}
 .sheet .bshop-name,.sheet .bshop-branch{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sheet .bshop-main{display:flex;align-items:baseline;gap:var(--space-2);min-width:0}
@@ -1604,16 +1609,18 @@ html[data-theme=dark] .lang-check{color:var(--syung)}
 .sheet .bshop-name{min-width:0;font-family:var(--round);font-weight:var(--weight-regular);font-size:var(--text-19);color:var(--ink)}
 .sheet .bshop-branch{flex:0 1 auto;min-width:0;font-size:var(--text-13);color:var(--muted)}
 .sheet .bshop-ic{flex:none;width:14px;height:14px;opacity:.9}
-/* 머리 띠(2026-12-17 사용자 확정 8차 · ui/building_shops_sheet.tsx Scene): 높이 120 · 오른쪽 그림 자리(320 · 좁으면 폭의 46 %)와 왼쪽 글 칸을 떼어 둔다(겹치지 않음).
+/* 머리 띠(2026-12-17 사용자 확정 8차 · ui/building_shops_sheet.tsx Scene): 높이 60(2026-12-17 사용자 「높이좀 줄여줘」 · 「좀만 더 줄여주고」 — 120 → 72 → 60) · 오른쪽 그림 자리(196 — 이보다 넓으면 이 높이에서 건물 위가 잘린다 · 좁으면 폭의 46 %)와 왼쪽 글 칸을 떼어 둔다(겹치지 않음).
    뒤 도시 풍경만 글 쪽으로 갈수록 흐려져 노랑 속으로 사라진다(mask — 보이는 폭 기준) · 앞 건물 · 기둥 · 나무는 또렷 · 띠 아래 굵은 선이 땅.
-   첫 줄은 크게(두 줄까지 · 낱말 단위) · 둘째 줄은 작고 옅게. 그림 색은 타고 가기 풍경 색(tools/ride_motion/make.mjs · 낮 / 밤) */
-.sheet .bshop-sheet .bshop-head{--bs-art-w:min(320px,46%);height:120px;padding:0;box-sizing:border-box;overflow:hidden;border-bottom:3px solid var(--syung-ink);
+   글 왼쪽은 아래 목록의 층 제목 · 색 막대와 같은 세로선. 첫 줄은 크게(두 줄까지 · 낱말 단위 · 두 줄이면 .two 로 작게) · 둘째 줄은 작고 옅게. 그림 색은 타고 가기 풍경 색(tools/ride_motion/make.mjs · 낮 / 밤) */
+.sheet .bshop-sheet .bshop-head{--bs-art-w:min(196px,46%);height:60px;padding:0;box-sizing:border-box;overflow:hidden;border-bottom:3px solid var(--syung-ink);
   --bs-walk:#f3e2a9;--bs-blue:#8fb3d9;--bs-mint:#a9dcc6;--bs-coral:#ffb38a;--bs-cream:#ffe9a8;--bs-pink:#f6a5a5;--bs-win:#fff;--bs-glass:#d8ecff;--bs-roof:#5d7fa8;
   --bs-red:#f2695c;--bs-door:#8a5a3c;--bs-leaf:#6fc27c;--bs-leaf2:#8fd68a;--bs-trunk:#a07a4a;--bs-grey:#666b70;--bs-shade:rgba(20,20,20,.2);--bs-lit:rgba(255,255,255,.4)}
 html[data-theme=dark] .sheet .bshop-sheet .bshop-head{--bs-walk:#2c3260;--bs-blue:#3a4a8c;--bs-mint:#2f6a80;--bs-coral:#7a5a9a;--bs-cream:#56609c;--bs-pink:#8a4f84;--bs-win:#ffe08a;--bs-glass:#ffe08a;--bs-roof:#8a93c8;
   --bs-red:#d0607a;--bs-door:#2a2f5a;--bs-leaf:#2f7a6a;--bs-leaf2:#3d8a5e;--bs-trunk:#4b5487;--bs-grey:#8f969e;--bs-shade:rgba(0,0,0,.3);--bs-lit:rgba(255,255,255,.18)}
-.sheet .bshop-sheet .bshop-head-text{position:absolute;left:calc(var(--shops-side) + 16px);right:calc(var(--bs-art-w) + 8px);top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0}
-.sheet .bshop-sheet .bshop-head .tp-dest{font-size:var(--text-24)!important;line-height:1.2;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere;white-space:normal}
+.sheet .bshop-sheet .bshop-head-text{position:absolute;left:var(--shops-side);right:calc(var(--bs-art-w) + 8px);top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0}
+.sheet .bshop-sheet .bshop-head .tp-dest{font-size:var(--text-20)!important;line-height:1.2;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere;white-space:normal}
+.sheet .bshop-sheet .bshop-head-text.two{gap:2px}
+.sheet .bshop-sheet .bshop-head-text.two .tp-dest{margin:0;font-size:var(--text-16)!important;line-height:1.15}
 .sheet .bshop-sheet .bshop-head .tp-now{font-size:var(--text-13);font-weight:var(--weight-semibold);line-height:1.2;margin:0;opacity:.68;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sheet .bshop-sheet .bshop-art{position:absolute;top:0;right:0;bottom:0;width:var(--bs-art-w);display:block}
 .sheet .bshop-sheet .bshop-art svg{position:absolute;inset:0;width:100%;height:100%;display:block}

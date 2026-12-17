@@ -3,7 +3,7 @@ import { buildingHeightExpr } from "../map/building_props.mjs";
 import "../map/buildings.mjs";
 import { groupByFloor, grownRing, headLines, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops } from "../map/shop_floors.mjs";
 import { osmKind, shopIcon } from "../map/shop_kinds.mjs";
-import { SHOP_LAYER, SHOP_SOURCE, hideShops, osmShopBase, setShopKind, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
+import { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, hideShops, osmShopBase, setShopKind, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
 // web/ui/building_shops.mts
 var MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
 var MALL_RADIUS_M = 120;
@@ -51,7 +51,7 @@ var PICK_COLOR = {
 };
 var SHEET_GAP_PX = 40;
 var PICK_GROW_M = .6;
-function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown }) {
+function createBuildingShops({ map, open, sheet, sheetPad, dark, off, onShown }) {
 	let malls = [], mallShops = /* @__PURE__ */ new Map();
 	let kind = null;
 	const ofKind = (list) => kind ? list.filter((shop) => shop.icon === kind) : list;
@@ -383,6 +383,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown }) {
 		}
 		return rings[0] ?? null;
 	};
+	const isShopLabel = (label) => label.layer.id === "bm-label-shop-kr" || osmKind(label.properties.class, label.properties.subclass) !== "other";
 	const layersHere = (ids) => ids.filter((id) => map.getLayer(id));
 	return {
 		setKind(next) {
@@ -395,20 +396,22 @@ function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown }) {
 			return kind;
 		},
 		tap(point, lngLat) {
-			if (!map.getSource("shops") || map.getZoom() < 16) return false;
+			if (off() || !map.getSource("shops") || map.getZoom() < 16) return false;
 			const labels = map.queryRenderedFeatures(point, { layers: layersHere([
 				SHOP_LAYER,
-				"bm-label-shop",
+				OSM_SHOP_LAYER,
 				"bm-label-poi"
 			]) });
 			for (const label of labels) {
 				const name = typeof label.properties.name === "string" ? label.properties.name : "";
-				if (malls.some((mall) => mall.name === name) && mallShops.get(name)?.length) return openMall(name);
+				const isMall = malls.some((mall) => mall.name === name);
+				if (isMall && mallShops.get(name)?.length) return openMall(name);
 				if (label.geometry.type === "Point") {
 					const found = ringAt(label.geometry.coordinates);
 					const result = found ? openBuilding(found.ring, found.props) : "none";
 					if (result !== "none") return result === "opened";
 				}
+				if (!isMall && isShopLabel(label)) return false;
 			}
 			for (const building of map.queryRenderedFeatures(point, { layers: layersHere(["bm-bld3d", "bm-bld"]) })) {
 				const found = ringsOf(building).find((ring) => insideRing([lngLat.lng, lngLat.lat], ring)) ?? ringsOf(building)[0];

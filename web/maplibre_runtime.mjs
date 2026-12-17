@@ -2633,6 +2633,7 @@ map.on("load", () => {
 		sheet,
 		sheetPad,
 		dark: () => effectiveTheme() === "dark",
+		off: () => eventsOn,
 		onShown: (shown) => appBridge?.shopsShown(shown)
 	});
 	map.on("click", (e) => {
@@ -3584,8 +3585,10 @@ function setEvents(on) {
 	eventsOn = on;
 	eventsFailed = false;
 	settingsMenu.press("toggleEvents", on);
-	if (on) pickShopKind(null);
-	else eventLayer?.setKind("all");
+	if (on) {
+		pickShopKind(null);
+		closeShops();
+	} else eventLayer?.setKind("all");
 	eventLayer?.setEnabled(on);
 	if (eventSheet) {
 		if (on) {
@@ -3603,6 +3606,9 @@ function pickShopKind(kind) {
 	if (kind === shopKind) return;
 	shopKind = kind;
 	shopList?.setKind(kind);
+	closeShops();
+}
+function closeShops() {
 	if (sheet.classList.contains("shops")) closeSheet();
 }
 function setShopKind(kind) {

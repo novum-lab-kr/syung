@@ -921,6 +921,10 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			if (px == null && routePanel.classList.contains("tall")) return;
 			routePanel.style.top = px == null ? "" : `${innerHeight - px}px`;
 		},
+		body: {
+			scroller: () => routePanel.querySelector(".menu-body"),
+			enabled: () => narrow.matches && routePanel.classList.contains("with-map") && !(document.activeElement instanceof HTMLInputElement && routePanel.contains(document.activeElement))
+		},
 		changed: () => previewPlan()
 	});
 	const routeWatch = new MutationObserver(() => {

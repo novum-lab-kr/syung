@@ -327,11 +327,22 @@ function Scene({ floors }) {
 		})]
 	});
 }
+function fitTitle(text) {
+	if (!text) return;
+	const title = text.querySelector(".tp-dest");
+	const watch = new ResizeObserver(() => {
+		text.classList.remove("two");
+		text.classList.toggle("two", title.scrollHeight > parseFloat(getComputedStyle(title).lineHeight) * 1.5);
+	});
+	watch.observe(text);
+	return () => watch.disconnect();
+}
 function Header({ view }) {
 	return /* @__PURE__ */ a("div", {
 		class: "bshop-head",
 		children: [/* @__PURE__ */ a("div", {
 			class: "bshop-head-text",
+			ref: fitTitle,
 			children: [/* @__PURE__ */ a("div", {
 				class: "tp-dest",
 				children: view.title
@@ -339,40 +350,43 @@ function Header({ view }) {
 				class: "tp-now",
 				children: view.sub
 			}) : null]
-		}), /* @__PURE__ */ a(Scene, { floors: view.floors })]
+		}, view.title), /* @__PURE__ */ a(Scene, { floors: view.floors })]
 	});
 }
 function BuildingShops({ view }) {
 	return /* @__PURE__ */ a("div", {
 		class: "train-inspect bshop-sheet",
-		children: [/* @__PURE__ */ a(Header, { view }), view.groups.map((group) => /* @__PURE__ */ a("section", {
-			class: "bshop-group",
-			children: [group.label ? /* @__PURE__ */ a("h3", {
-				class: "bshop-level",
-				children: group.label
-			}) : null, /* @__PURE__ */ a("ul", {
-				class: "bshop",
-				children: group.shops.map((shop) => /* @__PURE__ */ a("li", {
-					style: `--k:${colorOf(shop.icon)}`,
-					children: [/* @__PURE__ */ a("span", {
-						class: "bshop-text",
+		children: [/* @__PURE__ */ a(Header, { view }), /* @__PURE__ */ a("div", {
+			class: "bshop-list",
+			children: view.groups.map((group) => /* @__PURE__ */ a("section", {
+				class: "bshop-group",
+				children: [group.label ? /* @__PURE__ */ a("h3", {
+					class: "bshop-level",
+					children: group.label
+				}) : null, /* @__PURE__ */ a("ul", {
+					class: "bshop",
+					children: group.shops.map((shop) => /* @__PURE__ */ a("li", {
+						style: `--k:${colorOf(shop.icon)}`,
 						children: [/* @__PURE__ */ a("span", {
-							class: "bshop-main",
-							children: [/* @__PURE__ */ a("b", {
-								class: "bshop-name",
-								children: shop.name
-							}), shop.floors.length > 1 ? /* @__PURE__ */ a("span", {
-								class: "bshop-floor",
-								children: shop.floors.join(" · ")
+							class: "bshop-text",
+							children: [/* @__PURE__ */ a("span", {
+								class: "bshop-main",
+								children: [/* @__PURE__ */ a("b", {
+									class: "bshop-name",
+									children: shop.name
+								}), shop.floors.length > 1 ? /* @__PURE__ */ a("span", {
+									class: "bshop-floor",
+									children: shop.floors.join(" · ")
+								}) : null]
+							}), shop.branch ? /* @__PURE__ */ a("span", {
+								class: "bshop-branch",
+								children: shop.branch
 							}) : null]
-						}), shop.branch ? /* @__PURE__ */ a("span", {
-							class: "bshop-branch",
-							children: shop.branch
-						}) : null]
-					}), /* @__PURE__ */ a(ShopIcon, { kind: shop.icon })]
-				}))
-			})]
-		}))]
+						}), /* @__PURE__ */ a(ShopIcon, { kind: shop.icon })]
+					}))
+				})]
+			}))
+		})]
 	});
 }
 var drawBuildingShops = (body, view) => K(/* @__PURE__ */ a(BuildingShops, { view }), body);

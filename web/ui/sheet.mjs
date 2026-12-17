@@ -95,13 +95,14 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 		return live.appMode ? working : !sheet.hidden && (working || !!sheetBody.querySelector(".journey"));
 	}
 	sheet.querySelector(".sheet-close").onclick = closeByHand;
+	const scroller = () => sheetBody.querySelector(".bshop-list") ?? sheetBody;
 	const grabCtl = bindSheetGrab({
 		grab: sheet.querySelector(".sheet-grab"),
 		panel: sheet,
 		steps: () => {
 			if (sheet.classList.contains("kb")) return null;
-			const area = sheet.offsetParent?.clientHeight ?? 0;
-			return growSteps(sheet.offsetHeight, area * SHEET_HIGH, sheetBody.scrollHeight - sheetBody.clientHeight);
+			const list = scroller(), area = sheet.offsetParent?.clientHeight ?? 0;
+			return growSteps(sheet.offsetHeight, area * SHEET_HIGH, list.scrollHeight - list.clientHeight);
 		},
 		sizeTo: (px) => {
 			if (px == null) {
@@ -111,6 +112,10 @@ function createBottomSheet({ map, maplibregl, planner, trackPoint, trainPose, la
 			const v = px == null ? "" : `${px}px`;
 			sheet.style.height = v;
 			sheet.style.maxHeight = v;
+		},
+		body: {
+			scroller,
+			enabled: () => !sheet.classList.contains("kb")
 		},
 		drop: {
 			move: (dy) => {
