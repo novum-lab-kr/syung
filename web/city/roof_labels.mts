@@ -267,7 +267,7 @@ export class RoofLabels {
         if (!text) continue;
         const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;   // 타일 경계에서 겹쳐 오는 같은 점은 하나만
         if (seen.has(id)) continue; seen.add(id);
-        candidates.push({ kind, id, x, y, text, rank: Number(props.rank) || 0, icon: kind === 'shop' ? this.deps.poiKind(props) : null, school: kind !== 'bld' && SCHOOL.has(String(props.class)) });
+        candidates.push({ kind, id, x, y, text, rank: Number(props.rank) || 0, icon: kind === 'shop' || (kind === 'poi' && props.class === 'hospital') ? this.deps.poiKind(props) : null, school: kind !== 'bld' && SCHOOL.has(String(props.class)) });
       }
     }
     const drop = snapSchools(candidates, SCHOOL_NEAR_M * mpu);   // 학교 이름은 같은 이름 건물 지붕으로
