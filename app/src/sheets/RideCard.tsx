@@ -121,7 +121,8 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
       {!ending ? <ShareButton top={info ? SHARE_TOP_SCENERY : endTop + 44 + SHARE_BELOW_END} right={endRight} /> : null}
       <View pointerEvents="box-none" style={[styles.stack, { bottom }]} onLayout={onStack}>
         <View pointerEvents="box-none" style={{ width: cardWidth, alignSelf: 'center' }}>
-          {!view.following ? (
+          {/* 접어 둔 동안은 「다시 따라가기」도 숨긴다(펼치면 다시 · 끝내기 물음 때는 보인다 — 2026-12-17 사용자 · 웹 ride_card.tsx 와 같다) */}
+          {!view.following && (ending || !folded) ? (
             <Pressable accessibilityRole="button" onPress={() => onAct({ act: 'follow' })} style={[styles.follow, { backgroundColor: theme.color.syung, boxShadow: theme.shadow.DEFAULT }]}>
               <Text style={[styles.followText, { color: theme.color.syungInk, fontFamily: theme.font.round }]}>{t('ride.followAgain')}</Text>
             </Pressable>

@@ -30,6 +30,7 @@ interface CameraMap {
   getZoom():number; isMoving():boolean; project(spot:[number, number]):{ x:number; y:number }; getContainer():{ clientWidth:number; clientHeight:number };
   easeTo(options:{ center:[number, number]; zoom?:number; padding:{ top:number; bottom:number; left:number; right:number }; duration:number }):unknown;
   jumpTo(options:{ center:{ lng:number; lat:number }; padding:{ top:number; bottom:number; left:number; right:number } }):unknown;
+  getPadding():{ bottom?:number };
   on(type:'movestart', listener:(event:{ originalEvent?:unknown }) => void):unknown;
 }
 export interface RideCardActionsLike { close():void; detour():void; follow():void; played():void; answer(value:RideAnswer):void; fix(act:RideFixAct):void; pick(id:string):void }
@@ -243,14 +244,18 @@ export function createRideAlong({trainRenamed = () => null, map, geolocate, plan
     if (!ride || !following || yieldToOther()) return;
     if (!followingTrain() || map.isMoving()) return;
     const spot = trainLngLat(planOf(ride.train) as never), now = performance.now();
+    const fresh = !cam;   // 따라가기를 새로 잡았다 — 여백도 바로 맞춘다
     if (!cam || now - camAt > 1000) cam = {lng: spot.lng, lat: spot.lat};
     else { const share = 1 - Math.exp(-(now - camAt) / 1000 / FOLLOW_EASE); cam = {lng: cam.lng + (spot.lng - cam.lng) * share, lat: cam.lat + (spot.lat - cam.lat) * share}; }
     camAt = now;
-    const key = `${cam.lng.toFixed(7)},${cam.lat.toFixed(7)}`;
+    const padding = pad(), key = `${cam.lng.toFixed(7)},${cam.lat.toFixed(7)}`;
+    // 말풍선 높이가 바뀌었다(접기 · 펼치기): 여백을 한 번에 바꾸면 지도가 한 프레임에 70px 쯤 튄다(2026-12-17) — 앱 카드 높이(본체 setPadding)와 같은 300ms 로 옮긴다.
+    //  옮기는 동안은 map.isMoving 이라 이 콜백이 쉬고, 끝나면 새 여백으로 이어 따라간다
+    if (!fresh && Math.abs(padding.bottom - (map.getPadding().bottom ?? 0)) > 0.5) { camKey = key; labelMode(); map.easeTo({center: [cam.lng, cam.lat], padding, duration: 300}); return; }
     if (key === camKey) return;
     camKey = key;
     labelMode();
-    map.jumpTo({center: cam, padding: pad()});
+    map.jumpTo({center: cam, padding});
   });
 
   // ---- 기다리는 역의 곧 올 열차(같은 노선 · 같은 방향)
