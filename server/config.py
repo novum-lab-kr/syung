@@ -15,6 +15,7 @@ if TYPE_CHECKING:   # 타입만
     from collections.abc import Callable
 
     Strings = Callable[[], list[str]]   # 빈 글자 목록을 만드는 기본값(list)
+    Env = Callable[[], dict[str, str]]   # 빈 환경을 만드는 기본값(dict)
 
 ROOT = Path(__file__).resolve().parent.parent   # 저장소 루트(data/ 가 여기 아래)
 # 역 도착 줄의 유령 행을 위치 피드 열차 번호로 거르는 노선 기본값(SUBWAY_LIVE_GHOST_LINES · 사용자 결정 2026-12-02)
@@ -335,12 +336,19 @@ class CourseConfig:
     """역에서 내려 갈 곳(/api/course, 2026-11-29): 서울 열린데이터광장 문화행사(culturalEventInfo) · 상권 추정매출(VwsmTrdarSelngQq) ·
     상권영역(TbgisTrdarRelm) + 카카오 카테고리 검색 + 손으로 다듬은 역(data/course/curated.json).
     SEOUL_OPENAPI_KEY 는 열린데이터광장 「일반 인증키」(openapi.seoul.go.kr:8088) — 없으면 문화행사 · 상권은 빼고 답한다.
-    카카오는 장소 검색과 같은 KAKAO_REST_KEY, 걷는 시간은 길찾기와 같은 OSRM_URL."""
+    카카오는 장소 검색과 같은 KAKAO_REST_KEY, 걷는 시간은 길찾기와 같은 OSRM_URL.
+    행사 글 외국어(2026-12-17): 서버에 로그인된 Claude CLI(SYUNG_CLAUDE_BIN — 비우면 끈다 · API 키는 쓰지 않는다)로 빈 글만 옮긴다.
+    자식에게는 claude_env 만 준다(비밀값이 든 서버 환경은 넘기지 않는다)."""
     seoul_key: str = field(default="", repr=False)
     kakao_key: str = field(default="", repr=False)
     osrm_url: str = "http://127.0.0.1:5000"
     cache_dir: Path = Path("/var/lib/subway-live/course")
     curated_file: Path = ROOT / "data" / "course" / "curated.json"
+    event_texts_file: Path = ROOT / "data" / "course" / "event_texts.json"   # 사람이 고친 행사 글
+    areas_file: Path = ROOT / "data" / "crowd" / "areas.json"   # 영문 도시데이터를 부를 장소 코드
+    claude_bin: str = ""
+    claude_model: str = "sonnet"
+    claude_env: dict[str, str] = field(default_factory=cast("Env", dict), repr=False)
 
     @classmethod
     def from_env(cls) -> CourseConfig:
@@ -348,7 +356,10 @@ class CourseConfig:
                    kakao_key=_env("KAKAO_REST_KEY", "").strip(),
                    osrm_url=_env("OSRM_URL", "http://127.0.0.1:5000").rstrip("/"),
                    cache_dir=Path(_env("SYUNG_COURSE_CACHE_DIR", "/var/lib/subway-live/course")),
-                   curated_file=Path(_env("SYUNG_COURSE_CURATED", str(ROOT / "data/course/curated.json"))))
+                   curated_file=Path(_env("SYUNG_COURSE_CURATED", str(ROOT / "data/course/curated.json"))),
+                   claude_bin=_env("SYUNG_CLAUDE_BIN", "/root/.local/bin/claude").strip(),
+                   claude_model=_env("SYUNG_CLAUDE_MODEL", "sonnet").strip() or "sonnet",
+                   claude_env={"HOME": str(Path.home()), "PATH": _env("PATH", "/usr/local/bin:/usr/bin:/bin"), "LANG": "C.UTF-8"})
 
 
 @dataclass
