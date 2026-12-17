@@ -47,11 +47,11 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
   function closeSheet():void{
     // bus: release the highlighted bus route with the shared sheet — 앱 지도 모드에서 열려 있는 시트는 가게 목록이라 버스와 남남이다.
     // 그 사이 고른 버스 · 정류장은 앱이 버스 시트로 여는 중이니(busTap → closeShops) 지우지 않는다
-    if(live.appPad==null||!sheet.classList.contains('open'))live.busLayer?.clearSelection();
+    if(!live.appMode||!sheet.classList.contains('open'))live.busLayer?.clearSelection();
     if(sheet.hidden)return;
     // 앱 지도 모드: 웹 시트는 가게 목록뿐이고 열차 · 버스 · 길찾기 시트는 앱 것이다 — 따라가기 · 고른 열차 · 경로는 건드리지 않고 시트만 내린다.
-    // 카메라는 앱 시트 높이(appPad)로 되돌리되, 다른 일로 움직이는 중이면 끊지 않는다
-    if(live.appPad!=null){sheet.classList.remove('open');sheetToken++;if(!following&&!followBus&&!map.isMoving())map.easeTo({padding:{top:0,bottom:live.appPad,left:0,right:0},duration:300});hideAfterSlide();return}
+    // 카메라는 앱 시트 높이(appPad — 아직 모르면 그대로)로 되돌리되, 다른 일로 움직이는 중이면 끊지 않는다
+    if(live.appMode){sheet.classList.remove('open');sheetToken++;if(live.appPad!=null&&!following&&!followBus&&!map.isMoving())map.easeTo({padding:{top:0,bottom:live.appPad,left:0,right:0},duration:300});hideAfterSlide();return}
     // a field still focused keeps the keyboard up: let both go down together
     if(sheet.contains(document.activeElement))(document.activeElement as HTMLElement).blur();
     sheet.classList.remove('open');sheetToken++;sheetTrain=null;following=null;followBus=null;followBtn.hidden=true;

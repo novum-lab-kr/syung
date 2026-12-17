@@ -679,34 +679,41 @@ test('다리 가게 시트: shopsOpened · shopsClosed 는 ready 뒤에만 · cl
 // 가게 시트를 연 채 지도에서 버스 · 정류장을 누르면 앱이 버스 시트로 바꾸며 closeShops 를 보낸다 — 시트만 닫고 방금 고른 버스는 남아야 한다
 // (2026-12-17 리뷰: closeSheet 가 선택까지 지워 busClosed 가 나가고 앱 버스 시트가 바로 닫혔다). sheet.mts 는 .tsx 를 import 해 closeSheet 만 잘라 돌린다
 test('다리 가게 시트: busTap 뒤 closeShops 는 시트만 닫고 버스 선택은 둔다 · 웹은 그대로 지운다', () => {
-  const source = fs.readFileSync(new URL('../web/ui/sheet.mts', import.meta.url), 'utf8');
-  const from = source.indexOf('function closeSheet():void{'), to = source.indexOf('\n  }\n', from);
+  const source = stripTypeScriptTypes(fs.readFileSync(new URL('../web/ui/sheet.mts', import.meta.url), 'utf8'));   // 타입을 먼저 걷어 내 표기가 바뀌어도 찾는다
+  const from = source.search(/function\s+closeSheet\s*\(/), to = source.indexOf('\n  }\n', from);
   assert.ok(from > 0 && to > from, 'sheet.mts 에 closeSheet 가 있다');
-  const closeSheetSource = stripTypeScriptTypes(source.slice(from, to + 4));
-  function open(appPad) {
-    const sent = [], classes = new Set(['open']);
+  const closeSheetSource = source.slice(from, to + 4);
+  function open(appMode, appPad) {
+    const sent = [], eased = [], classes = new Set(['open']);
     const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
     const busLayer = {selection: null, clearSelection() { if (!this.selection) return; this.selection = null; bridge.busClosed(); }};
     const sheet = {hidden: false, classList: {contains: name => classes.has(name), remove: name => classes.delete(name)}};
     const closeSheet = vm.runInNewContext(`(${closeSheetSource})`, {
-      live: {appPad, busLayer, routeBounds: null, journey: {sheetClosed: () => false}}, sheet: {...sheet, contains: () => false}, document: {activeElement: null},
-      map: {isMoving: () => false, easeTo() {}}, followBtn: {hidden: false}, sheetToken: 0, sheetTrain: null, following: null, followBus: null,
+      live: {appMode, appPad, busLayer, routeBounds: null, journey: {sheetClosed: () => false}}, sheet: {...sheet, contains: () => false}, document: {activeElement: null},
+      map: {isMoving: () => false, easeTo: move => eased.push(move.padding.bottom)}, followBtn: {hidden: false}, sheetToken: 0, sheetTrain: null, following: null, followBus: null,
       hideAfterSlide: () => bridge.shopsShown(false)
     });
     bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, closeShops: () => closeSheet()}, info());
     sent.length = 0;
-    return {bridge, busLayer, classes, closeSheet, types: () => sent.map(message => message.type)};
+    return {bridge, busLayer, classes, closeSheet, eased, types: () => sent.map(message => message.type)};
   }
-  const app = open(0);
-  app.busLayer.selection = {kind: 'stop', id: '121900129'};
-  app.bridge.receive({type: 'closeShops'});
-  assert.equal(app.classes.has('open'), false);
-  assert.deepEqual(app.busLayer.selection, {kind: 'stop', id: '121900129'});
-  assert.deepEqual(app.types(), ['shopsClosed']);
+  // 앱 시트 높이를 아직 모르면(null) 카메라 여백만 안 건드리고 나머지는 같다
+  for (const [appPad, eased] of [[null, []], [0, [0]], [320, [320]]]) {
+    const early = open(true, appPad);
+    early.busLayer.selection = {kind: 'stop', id: '121900129'};
+    early.bridge.receive({type: 'closeShops'});
+    assert.equal(early.classes.has('open'), false);
+    assert.deepEqual(early.busLayer.selection, {kind: 'stop', id: '121900129'}, `appPad ${appPad}`);
+    assert.deepEqual(early.types(), ['shopsClosed']);
+    assert.deepEqual(early.eased, eased);
+  }
   // 앱에서도 가게 시트가 닫혀 있을 때 부르면 옛날처럼 지운다 · 웹은 열려 있어도 지운다(시트가 곧 버스 시트다)
+  const app = open(true, 0);
+  app.classes.delete('open');
+  app.busLayer.selection = {kind: 'stop', id: '121900129'};
   app.closeSheet();
   assert.equal(app.busLayer.selection, null);
-  const web = open(null);
+  const web = open(false, null);
   web.busLayer.selection = {kind: 'bus', id: 'a'};
   web.closeSheet();
   assert.equal(web.busLayer.selection, null);

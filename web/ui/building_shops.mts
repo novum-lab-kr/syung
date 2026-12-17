@@ -204,8 +204,8 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown 
     if (!list?.length) return false;
     const shopsSorted = sortShops(list);
     if (shopsSorted.length < MIN_SHOPS) return false;
-    // (층으로 묶지 않는다 — 모두 지하이고 층 칸이 거의 비어 있다: 강남역 26곳 중 25곳) 칠할 건물 없음
-    show({ title: name, sub: tr('지하상가 · 가게 {n}곳', { n: shopsSorted.length }), floors: 0, groups: [{ label: '', shops: shopsSorted }] });
+    // 층 묶기는 건물과 같다(층 칸이 거의 비어 있어 — 강남역 26곳 중 25곳 — 아는 층이 없으면 제목 없는 한 묶음) · 칠할 건물 없음
+    show({ title: name, sub: tr('지하상가 · 가게 {n}곳', { n: shopsSorted.length }), floors: 0, groups: groupByFloor(shopsSorted) });
     return true;
   };
   // 열었으면 'opened' · 가게가 1곳뿐이라 안 열었으면 'few'(그 건물을 누른 것이니 뒤 · 옆 건물로 넘어가지 않는다) · 가게가 없으면 'none'

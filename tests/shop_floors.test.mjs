@@ -1,6 +1,9 @@
 // 가게 층 거르기(시안 A — 2026-12-16): 층 칸 읽기 · 시트 목록 차례 · 점-면 셈 · 지도 이름표 필터(1층만 · 숨긴 가게 빼기)
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { stripTypeScriptTypes } from 'node:module';
 import { readFloor, isGroundFloor, sortShops, groupByFloor, headLines, buildingWord, insideRing, grownRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
 import { hideShops, shopKey, shopLatinFeatures, SHOP_LAYER, OSM_SHOP_LAYER, osmShopFilter, showOsmShops } from '../web/map/shops.mts';
 
@@ -53,6 +56,21 @@ test('층별 묶기: 낮은 층부터 · 층 안은 이름순 · 여러 층 가�
   // 아는 층이 하나도 없으면 제목 없는 묶음 하나
   assert.deepEqual(grouped([shop('나', ''), shop('가', '3')], 0), [['', ['가', '나']]]);
   assert.deepEqual(groupByFloor([]), []);
+});
+
+// 지하상가도 같은 규칙으로 묶는다(2026-12-17 리뷰: 이름순 한 묶음이라 층 모르는 가게가 먼저 나왔다). building_shops.mts 는 .tsx 를 import 해 openMall 만 잘라 돌린다
+test('지하상가 시트: 확인된 층부터 묶고 층 모르는 가게는 끝 · 아는 층이 없으면 제목 없이', () => {
+  const source = stripTypeScriptTypes(fs.readFileSync(new URL('../web/ui/building_shops.mts', import.meta.url), 'utf8'));
+  const from = source.search(/const\s+openMall\s*=/), to = source.indexOf('\n  };\n', from);
+  assert.ok(from > 0 && to > from, 'building_shops.mts 에 openMall 이 있다');
+  const shop = (name, floor) => ({ name, branch: '', icon: 'food', floor });
+  const opened = list => {
+    const shown = [];
+    vm.runInNewContext(`${source.slice(from, to + 5)}\nopenMall('상가')`, { mallShops: new Map([['상가', list]]), MIN_SHOPS: 2, sortShops, groupByFloor, tr: text => text, show: view => shown.push(view) });
+    return shown.flatMap(view => Array.from(view.groups, group => [group.label, Array.from(group.shops, one => one.name)]));
+  };
+  assert.deepEqual(opened([shop('가상점', ''), shop('나상점', 'B1'), shop('다상점', 'B2')]), [['B2', ['다상점']], ['B1', ['나상점']], ['층 정보 없음', ['가상점']]]);
+  assert.deepEqual(opened([shop('나상점', ''), shop('가상점', '')]), [['', ['가상점', '나상점']]]);
 });
 
 test('뺄 가게: 건물마다 1층 대표 하나 · 지하상가 가게는 빼고 · 같은 글자 열쇠의 보여야 할 가게는 살린다', () => {
