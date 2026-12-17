@@ -6,6 +6,7 @@
 
 자료 받기: 문화행사는 EVENT_SECONDS 마다, 상권(추정매출 최신 분기 + 상권영역)은 AREA_SECONDS 마다 배경 스레드 하나가 다시 받아
 cache_dir 에 둔다(재시작해도 파일에서 읽는다). 받는 동안 · 실패해도 요청은 지금 가진 자료로 곧바로 답한다.
+행사 글(제목 · 장소 · 요금)의 외국어는 행사를 받을 때마다 따로 배경에서 채운다(services/event_translate.py) — 있는 것만 i18n 칸에 싣는다.
 카카오는 역마다 KAKAO_SECONDS 동안 메모리에만 담는다. 키 값 · 바깥 주소는 로그에 찍지 않는다(결과 코드만).
 """
 from __future__ import annotations
@@ -19,6 +20,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from server.clock import KST
 from server.config import CourseConfig
+from server.services.event_translate import EventTranslator
 from server.sources import kakao, seoul_open
 from server.sources.osrm import OsrmSource
 from server.sources.seoul_open import SeoulOpenError
@@ -48,6 +50,7 @@ KINDS = ("event", "sight", "culture", "cafe", "food")
 KAKAO_KIND = {"AT4": "sight", "CT1": "culture", "CE7": "cafe", "FD6": "food"}
 SOURCES = {   # 출처 표시(응답 attribution · 장소마다 source 의 뜻) — 웹 · 앱은 이 글자를 그대로 보인다
     "seoul_event": "서울 열린데이터광장 문화행사 정보(OA-15486)",
+    "seoul_event_eng": "서울시 실시간 도시데이터(영문)(OA-22714)",   # 공식 외국어 글을 실었을 때(이용조건: 출처 표시)
     "seoul_area": "서울 열린데이터광장 상권분석 추정매출(OA-15572) · 상권영역",
     "kakao": "카카오맵",
 }
@@ -153,7 +156,8 @@ class CourseService:
     def __init__(self, config: CourseConfig | None = None, *, fetch_all: FetchAll | None = None, fetch: Fetch | None = None,
                  category: Category | None = None, table: Table | None = None, cache: CourseCache | None = None,
                  stations: list[dict[str, Any]] | None = None, clock: Callable[[], datetime] | None = None,
-                 monotonic: Callable[[], float] | None = None, spawn: Spawn | None = None, use_kakao: bool = USE_KAKAO):
+                 monotonic: Callable[[], float] | None = None, spawn: Spawn | None = None, use_kakao: bool = USE_KAKAO,
+                 translator: EventTranslator | None = None):
         self.config = config or CourseConfig.from_env()
         self._use_kakao = use_kakao
         self._fetch_all = fetch_all or seoul_open.fetch_all
@@ -161,6 +165,7 @@ class CourseService:
         self._category = category or kakao.category_places
         self._table = table or OsrmSource(self.config.osrm_url).table
         self._cache = cache or CourseCache(self.config.cache_dir)
+        self._translator = translator or EventTranslator(self.config, self._cache, self._log)
         self._stations = stations
         self._clock = clock or (lambda: datetime.now(KST))
         self._monotonic = monotonic or time.monotonic
@@ -174,7 +179,8 @@ class CourseService:
         self._loaded = False
         self._kakao: dict[tuple[int, str], tuple[float, list[dict[str, Any]]]] = {}
         self._answers: dict[int, tuple[float, dict[str, Any]]] = {}
-        self._today_events: tuple[str, int, dict[str, Any]] | None = None   # (날짜, 행사 목록 id, 답) — 지도 행사 층
+        self._today_events: tuple[str, int, int, dict[str, Any]] | None = None   # (날짜, 행사 목록 id, 외국어 장부 번호, 답) — 지도 행사 층
+        self._texts_stamp = -1   # _answers 를 만든 외국어 장부 번호
         self._logged: dict[str, float] = {}
 
     # ── 역 ──
@@ -216,9 +222,14 @@ class CourseService:
     def _ensure_fresh(self) -> None:
         """오래됐으면 배경에서 다시 받는다(한 번에 하나). 키가 없으면 받지 않는다."""
         with self._lock:
-            if not self._loaded:
+            first = not self._loaded
+            if first:
                 self._loaded = True
                 self._load_files()
+            fill = first and bool(self._events) and self._monotonic() < self._next_events
+        if fill:   # 다시 켠 뒤 다음 받기(최대 6시간)를 기다리지 않고 빈 글부터
+            self._spawn(self._fill_texts)
+        with self._lock:
             if not self.config.seoul_key or self._busy:
                 return
             now = self._monotonic()
@@ -268,6 +279,13 @@ class CourseService:
         with self._lock:
             self._events, self._next_events = events, self._monotonic() + EVENT_SECONDS
             self._answers.clear()   # 막 켠 뒤 공공 자료 없이 만든 답을 버린다
+        self._spawn(self._fill_texts)   # 번역은 몇 분 걸린다 — 받기(_busy)를 붙잡지 않게 따로
+
+    def _fill_texts(self) -> None:
+        try:
+            self._translator.fill(self._events, self._clock().date().isoformat())
+        except Exception as exc:   # 번역이 잘못돼도 행사 목록은 그대로 나간다
+            self._log(f"행사 글 번역 처리 오류 {type(exc).__name__}")
 
     def _refresh_areas(self) -> None:
         key = self.config.seoul_key
@@ -340,10 +358,16 @@ class CourseService:
             if event["name"] in names:
                 continue
             names.add(event["name"])
-            out.append({"name": event["name"], "kind": "event", "category": event["category"], "lat": event["lat"],
+            place: dict[str, Any] = {"name": event["name"], "kind": "event", "category": event["category"], "lat": event["lat"],
                         "lng": event["lng"], "link": event["link"], "source": "seoul_event",
                         "event": {"venue": event["venue"], "date": event["date"], "free": event["free"], "fee": event["fee"],
-                                  "image": str(event.get("image") or "")}})   # 옛 파일 캐시 줄에는 image 가 없다
+                                  "image": str(event.get("image") or "")}}   # 옛 파일 캐시 줄에는 image 가 없다
+            texts, official = self._translator.i18n(event)
+            if texts:
+                place["i18n"] = texts
+            if official:
+                place["officialText"] = True   # 출처 표시용 — _build 가 뺀다
+            out.append(place)
         return out
 
     def _curated(self, station: dict[str, Any]) -> list[dict[str, Any]]:
@@ -390,7 +414,11 @@ class CourseService:
         (빈 답은 캐시하지 않고, 공공 자료를 새로 받으면 캐시를 비운다)."""
         self._ensure_fresh()
         now = self._monotonic()
+        stamp = self._translator.texts.stamp()
         with self._lock:
+            if stamp != self._texts_stamp:   # 행사 글 외국어가 새로 생겼다
+                self._answers.clear()
+                self._texts_stamp = stamp
             hit = self._answers.get(int(station["id"]))
         if hit and now < hit[0]:
             return hit[1]
@@ -405,21 +433,30 @@ class CourseService:
 
     def events_today(self) -> dict[str, Any]:
         """오늘 하는 문화행사 전체(지도 행사 층) — 받아 둔 캐시에서만 고른다(바깥을 기다리지 않는다).
-        좌표 없는 · 수도권 밖 행사는 slim_event 가 이미 뺐다. 날짜 · 받은 목록이 같으면 같은 답."""
+        좌표 없는 · 수도권 밖 행사는 slim_event 가 이미 뺐다. 날짜 · 받은 목록 · 외국어 장부가 같으면 같은 답."""
         self._ensure_fresh()
         today = self._clock().date().isoformat()
+        stamp = self._translator.texts.stamp()
         with self._lock:
             events, kept = self._events, self._today_events
-        if kept and kept[0] == today and kept[1] == id(events):
-            return kept[2]
-        rows = [{"name": event["name"], "category": event["category"], "venue": event["venue"], "date": event["date"],
+        if kept and kept[:3] == (today, id(events), stamp):
+            return kept[3]
+        picked = [event for event in events if event["start"] <= today <= event["end"] and event["name"]]
+        rows: list[dict[str, Any]] = [{"name": event["name"], "category": event["category"], "venue": event["venue"], "date": event["date"],
                  "free": event["free"], "fee": event["fee"], "lat": event["lat"], "lng": event["lng"],
                  "link": event["link"], "image": str(event.get("image") or "")}   # 옛 파일 캐시 줄에는 image 가 없다
-                for event in events if event["start"] <= today <= event["end"] and event["name"]]
-        body = {"ok": True, "date": today, "events": rows, "attribution": [SOURCES["seoul_event"]] if rows else [],
+                for event in picked]
+        attribution = [SOURCES["seoul_event"]] if rows else []
+        for row in rows:
+            texts, official = self._translator.i18n(row)
+            if texts:
+                row["i18n"] = texts
+            if official and SOURCES["seoul_event_eng"] not in attribution:
+                attribution.append(SOURCES["seoul_event_eng"])
+        body = {"ok": True, "date": today, "events": rows, "attribution": attribution,
                 "updatedAt": self._clock().isoformat(timespec="seconds")}
         with self._lock:
-            self._today_events = (today, id(events), body)
+            self._today_events = (today, id(events), stamp, body)
         return body
 
     def _build(self, station: dict[str, Any]) -> dict[str, Any]:
@@ -455,6 +492,8 @@ class CourseService:
             place["walkMin"] = minutes
         area = self._area(station)
         used: set[str] = {str(place["source"]) for place in places}
+        if any([place.pop("officialText", False) for place in places]):
+            used.add("seoul_event_eng")
         if area:
             used.add("seoul_area")
         attribution = [SOURCES[name] for name in SOURCES if name in used]
