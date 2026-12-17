@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { stripTypeScriptTypes } from 'node:module';
-import { readFloor, isGroundFloor, sameShopKind, sortShops, groupByFloor, headLines, buildingWord, insideRing, grownRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
+import { readFloor, isGroundFloor, sameShopKind, sortShops, groupByFloor, heightOnSight, headLines, buildingWord, insideRing, grownRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
 import { hideShops, shopKey, shopLatinFeatures, SHOP_LAYER, OSM_SHOP_LAYER, osmShopFilter, showOsmShops } from '../web/map/shops.mts';
 
 test('층 칸 읽기: 지하 · 1층 · 위층 · 빈 칸 · 이상값', () => {
@@ -276,4 +276,13 @@ test('머리: 공통 말도 없으면 첫 줄 가게 수 · 둘째 줄 층수(�
   assert.deepEqual(headLines('', '02000', 0, shopsOf('I2', 'I2')), { title: '가게 2곳', sub: '' });
   const twice = [{ name: '가', branch: '본점', icon: 'food', cat: 'I2' }, { name: '가', branch: '본점', icon: 'food', cat: 'I2' }, { name: '나', branch: '', icon: 'food', cat: 'I2' }];
   assert.deepEqual(headLines('', '03000', 3, twice), { title: '음식점 건물', sub: '가게 2곳 · 지상 3층' });
+});
+
+test('눈에서 땅까지 줄이 건물 기둥에 닿는 높이(heightOnSight): 지붕 · 벽 · 빗나감', () => {
+  const ring = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]], eye = [5, -90];   // 눈 높이 100 — 땅 쪽으로 1 m 내려올 때마다 1 씩 북으로
+  assert.equal(heightOnSight([5, 5], 100, [5, 5], ring, 0, 20), 20);   // 바로 위: 지붕
+  assert.equal(Math.round(heightOnSight(eye, 100, [5, 10], ring, 0, 20)), 10);   // 남쪽 벽(y=0)에서 높이 10
+  assert.equal(heightOnSight(eye, 100, [5, 40], ring, 0, 20), null);   // 지붕 위로 지나간다
+  assert.equal(heightOnSight(eye, 100, [5, -5], ring, 0, 20), null);   // 건물 앞 땅
+  assert.equal(heightOnSight(eye, 100, [5, 10], ring, 15, 20), null);   // 떠 있는 부분(바닥 15 m) 밑으로 지나간다
 });

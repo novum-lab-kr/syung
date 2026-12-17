@@ -8,9 +8,9 @@
 
 import type { FilterSpecification, GeoJSONSource, Map as MapLibre, MapGeoJSONFeature, PointLike } from 'maplibre-gl';
 import { BUILDING_SOURCE } from '../map/buildings.mts';
-import { buildingHeightExpr } from '../map/building_props.mts';
+import { buildingBaseM, buildingHeightExpr, buildingHeightM } from '../map/building_props.mts';
 import { tr } from '../i18n/index.mts';
-import { grownRing, groupByFloor, headLines, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops, type OsmShop, type ShopInput } from '../map/shop_floors.mts';
+import { grownRing, groupByFloor, headLines, heightOnSight, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops, type OsmShop, type ShopInput } from '../map/shop_floors.mts';
 import { hideShops, OSM_SHOP_LAYER, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, setShopKind, showOsmShops } from '../map/shops.mts';
 import { osmKind, type ShopKind } from '../map/shop_kinds.mts';
 import type { BuildingShopsView } from './building_shops_sheet.tsx';
@@ -22,6 +22,7 @@ const GRID_DEG = 0.0005;     // 건물 면 칸 크기(약 45 m)
 const M_PER_DEG_LAT = 111_320;
 type Ring = [number, number][];
 interface Shop extends ShopInput { floor:unknown; cat:unknown; at:[number, number]; key:string; rank:number }
+interface SightView { getCameraLngLat():{ lng:number; lat:number }; getCameraAltitude():number }   // 지금 그린 카메라(map.painter.transform — city/roof_labels.mts 와 같은 길)
 interface Mall { name:string; at:[number, number] }
 
 const metersBetween = (one:readonly [number, number], two:readonly [number, number]):number =>
@@ -54,11 +55,12 @@ export interface BuildingShopsDeps {
   open(view:BuildingShopsView, closed:()=>void):void;
   sheet:HTMLElement;   // 아래 시트 — 닫힘('open' 클래스가 빠짐)을 보고 칠한 것을 지운다
   sheetPad():number;   // 시트가 가리는 아래 높이(px)
+  solid():boolean;     // 지금 건물이 솟아 보이는가(모드 설정 map.buildings3d — 도시 모드는 바탕 3D 층 bm-bld3d 를 끄고 도시 건물이 대신 솟는다)
   dark():boolean;      // 지금 화면이 어두운 테마인가
   off():boolean;       // 지금 가게 목록을 열지 않는가(행사가 켜져 있다 — 아래에 행사 시트가 떠 있어 겹친다 · 2026-12-17 사용자)
   onShown?(shown:boolean):void;   // 가게 시트가 열렸다(열 때마다) · 닫혔다(손으로 닫음 · 다른 시트로 바뀜 — 다른 건물로 바뀌는 사이에는 부르지 않는다). 앱 다리가 쓴다
 }
-export function createBuildingShops({ map, open, sheet, sheetPad, dark, off, onShown }:BuildingShopsDeps) {
+export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onShown }:BuildingShopsDeps) {
   let malls:Mall[] = [], mallShops = new Map<string, Shop[]>();
   let kind:ShopKind | null = null;   // 상단 줄에서 고른 가게 종류(null = 전체)
   const ofKind = <T extends { icon:string }>(list:T[]):T[] => kind ? list.filter(shop => shop.icon === kind) : list;
@@ -81,12 +83,12 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark, off, onS
     for (const [id, prop, value] of [[PICK_FILL, 'fill-color', colors.fill], [PICK_LINE, 'line-color', colors.line], [PICK_3D, 'fill-extrusion-color', colors.solid]] as const) map.setPaintProperty(id, prop, value);
     syncPick();
   };
-  // 3D 건물이 보이면 솟은 건물, 아니면 바닥 면(평면 모드 · 3D 끔 — 본체가 bm-bld3d visibility 를 바꾼다)
+  // 건물이 솟아 보이면 솟은 건물, 아니면 바닥 면(평면 모드 · 3D 끔)
   const syncPick = () => {
     if (!map.getLayer(PICK_3D)) return;
-    const solid = !!map.getLayer('bm-bld3d') && map.getLayoutProperty('bm-bld3d', 'visibility') !== 'none';
+    const raised = !!map.getLayer('bm-bld3d') && solid();
     const want = (id:string, on:boolean) => { const value = on ? 'visible' : 'none'; if (map.getLayoutProperty(id, 'visibility') !== value) map.setLayoutProperty(id, 'visibility', value) };
-    want(PICK_3D, picked && solid); want(PICK_FILL, picked && !solid); want(PICK_LINE, picked);
+    want(PICK_3D, picked && raised); want(PICK_FILL, picked && !raised); want(PICK_LINE, picked);
   };
   map.on('styledata', () => { if (picked) syncPick() });
   const unpick = () => {
@@ -237,6 +239,20 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark, off, onS
     }
     return rings[0] ?? null;
   };
+  // 손가락이 닿은 솟은 건물들(눈에 가까운 차례) — 도시 모드에서 바탕 3D 층 대신. 그 층은 투명도 0 이어도 타일마다 벽을 지어 GL 에 올려서
+  //  (서울 한 바퀴에 약 160 MB — 2026-12-17 잼) 끄고, 같은 높이로 건물 타일을 직접 찾는다
+  const solidsAt = (at:[number, number]):{ ring:Ring; props:Record<string, unknown> }[] => {
+    const view = (map as MapLibre & { painter:{ transform:SightView } }).painter.transform, eye = view.getCameraLngLat(), eyeM = view.getCameraAltitude(), hits:{ ring:Ring; props:Record<string, unknown>; seen:number }[] = [];
+    const sight = box([at, [eye.lng, eye.lat]]);
+    const drawn = map.getFilter('bm-bld3d');   // 층에 걸린 필터 그대로 — 층에 물을 때와 같은 건물만 찾게
+    for (const feature of map.querySourceFeatures(BUILDING_SOURCE, { sourceLayer: 'building', ...drawn && { filter: drawn as FilterSpecification } })) for (const ring of ringsOf(feature)) {
+      const edge = box(ring);
+      if (edge.west > sight.east || edge.east < sight.west || edge.south > sight.north || edge.north < sight.south) continue;
+      const height = buildingHeightM(feature.properties), seen = heightOnSight([eye.lng, eye.lat], eyeM, at, ring, buildingBaseM(feature.properties), Number.isFinite(height) ? height : 10);   // (높이를 모르면 10 m — map/layers.mts bm-bld3d 와 같다)
+      if (seen != null) hits.push({ ring, props: feature.properties, seen });
+    }
+    return hits.sort((one, two) => two.seen - one.seen);
+  };
   // 가게 이름표인가: 상가정보 층은 모두 · 바탕 지도(OSM) 두 층은 가게 종류 표에 드는 것만(공원 · 학교 · 도서관 · 경찰 같은 곳은 아니다)
   const isShopLabel = (label:MapGeoJSONFeature):boolean => label.layer.id === SHOP_LAYER || osmKind(label.properties.class, label.properties.subclass) !== 'other';
   const layersHere = (ids:string[]):string[] => ids.filter(id => map.getLayer(id));
@@ -259,6 +275,10 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark, off, onS
           if (result !== 'none') return result === 'opened';
         }
         if (!isMall && isShopLabel(label)) return false;   // 건물을 못 찾은 가게 — 손가락 밑 건물(3D 벽 등)은 이 가게의 건물이 아니다
+      }
+      if (solid() && map.getLayer('bm-bld3d') && map.getLayoutProperty('bm-bld3d', 'visibility') === 'none') for (const { ring, props } of solidsAt([lngLat.lng, lngLat.lat])) {
+        const result = openBuilding(ring, props);
+        if (result !== 'none') return result === 'opened';
       }
       for (const building of map.queryRenderedFeatures(point, { layers: layersHere(['bm-bld3d', 'bm-bld']) })) {
         const found = ringsOf(building).find(ring => insideRing([lngLat.lng, lngLat.lat], ring)) ?? ringsOf(building)[0];

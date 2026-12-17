@@ -210,6 +210,23 @@ export function insideRing(point:readonly [number, number], ring:readonly (reado
   return inside;
 }
 
+// 눈에서 손가락 밑 땅까지 곧은 줄이 처음 닿는 높이(m) — 고리를 base~top 으로 세운 기둥에. 안 닿으면 null.
+//  클수록 눈에 가깝다(건물 여럿이 겹치면 높은 차례가 앞). eye 는 눈 바로 밑 땅 자리, eyeM 은 눈 높이
+export function heightOnSight(eye:readonly [number, number], eyeM:number, ground:readonly [number, number], ring:readonly (readonly number[])[], base:number, top:number):number | null {
+  if (!(eyeM > 0) || top < base) return null;
+  const at = (meters:number):[number, number] => [ground[0] + (eye[0] - ground[0]) * meters / eyeM, ground[1] + (eye[1] - ground[1]) * meters / eyeM];
+  const high = Math.min(top, eyeM), from = at(high), to = at(base);
+  if (insideRing(from, ring)) return high;   // 지붕
+  const runX = to[0] - from[0], runY = to[1] - from[1];
+  let first = Infinity;   // 벽: 위(0)에서 아래(1)로 내려오며 처음 만나는 변
+  for (let index = 0; index < ring.length; index++) {
+    const one = ring[index]!, two = ring[(index + 1) % ring.length]!, sideX = two[0]! - one[0]!, sideY = two[1]! - one[1]!, cross = runX * sideY - runY * sideX;
+    if (!cross) continue;
+    const gapX = one[0]! - from[0], gapY = one[1]! - from[1], along = (gapX * sideY - gapY * sideX) / cross, side = (gapX * runY - gapY * runX) / cross;
+    if (along >= 0 && along <= 1 && side >= 0 && side <= 1 && along < first) first = along;
+  }
+  return first === Infinity ? null : high - (high - base) * first;
+}
 // 고리를 바깥으로 넓히기(누른 건물 칠하기 — ui/building_shops.mts): 바탕 3D 건물과 같은 벽 자리에 겹쳐 그리면 두 벽이 앞뒤를 다퉈
 //  지도를 끌 때 벽에 줄무늬가 깜빡였다(2026-12-16 강남 재현). 꼭짓점마다 두 변의 바깥 법선을 합친 쪽으로 meters 만큼(뾰족한 모서리는 MITER_MAX 배까지).
 //  경도 · 위도 고리(닫힌 고리 — 끝점 = 첫 점 · 아니어도 된다) → 같은 꼴의 고리

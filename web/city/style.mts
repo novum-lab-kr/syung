@@ -269,6 +269,7 @@ export function applyCityStyle(map:CityStyleMap, { on = false, theme = 'light' a
   }
   { const has = new Set(nightGround(pack).map(x => x.layer.id)); for (const id of NIGHT_GROUND_IDS) if (!has.has(id) && map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none') }   // 이 팩에 없는 밤 바닥 빛
   for (const id of BASE_LINE_IDS) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', show ? 0 : 1);   // 바탕 도로 · 건물 테두리(map/layers.mts)는 도시 땅이 대신한다
+  if (map.getLayer('bm-bld-line')) map.setLayoutProperty('bm-bld-line', 'visibility', show ? 'none' : 'visible');   // 건물 테두리는 아예 끈다: 투명도 0 이어도 타일마다 도형을 지어 GL 에 올린다(한 장 약 1.3 MB)
   if (map.getLayer('bm-sidewalk')) map.setPaintProperty('bm-sidewalk', 'fill-opacity', show ? 0 : 1);   // 인도 면(map/sidewalks.mts — 서버 자료가 있을 때만 생긴다)도 도시 땅이 대신한다
   for (const [id, op] of [['bm-landcover', .7], ['bm-park', .8]] as const) if (map.getLayer(id)) map.setPaintProperty(id, 'fill-opacity', show ? 1 : op);
   return show;

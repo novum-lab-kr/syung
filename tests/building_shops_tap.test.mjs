@@ -18,18 +18,20 @@ const IN_BIG = [127.0001, 37.5001], IN_ONE = [127.0011, 37.5001], IN_EMPTY = [12
 const TAP = { lng: IN_BIG[0], lat: IN_BIG[1] };
 const SHOPS = [shop('가집', IN_BIG), shop('나집', [127.00012, 37.50012]), shop('홀로집', IN_ONE), shop('길가집', OUTSIDE)];
 
-function tapOn(labels, pois = [], off = false) {
+// city: 도시 모드 — 바탕 3D 층이 꺼져 있고 눈(eye)에서 손가락까지 곧은 줄로 건물을 찾는다
+function tapOn(labels, pois = [], off = false, city = null) {
   const opened = [], layers = new Set(['bm-label-shop-kr', 'bm-label-shop', 'bm-label-poi', 'bm-bld3d', 'bm-bld']);
   const handlers = {};
   const map = {
-    on: (type, handler) => { handlers[type] = handler }, getZoom: () => 17.6, getSource: () => ({ setData() {} }), getLayer: id => layers.has(id) ? {} : undefined,
-    addLayer: layer => layers.add(layer.id), addSource() {}, getStyle: () => ({ layers: [] }), setPaintProperty() {}, setFilter() {}, getLayoutProperty: () => 'visible', setLayoutProperty() {},
-    querySourceFeatures: (source, { sourceLayer }) => ({ building: [BIG, ONE, EMPTY], shop: SHOPS, poi: pois })[sourceLayer],
-    queryRenderedFeatures: (_, options) => options.layers.includes('bm-bld') ? [BIG] : labels.map(([layer, at, properties]) => ({ ...point(at, properties), layer: { id: layer } })),
+    on: (type, handler) => { handlers[type] = handler }, getZoom: () => 17.6, getSource: () => ({ setData() {} }), getLayer: id => layers.has(id) ? {} : undefined, getFilter: id => id === 'bm-bld3d' ? city?.filter : undefined,
+    addLayer: layer => layers.add(layer.id), addSource() {}, getStyle: () => ({ layers: [] }), setPaintProperty() {}, setFilter() {}, getLayoutProperty: id => city && id === 'bm-bld3d' ? 'none' : 'visible', setLayoutProperty() {},
+    painter: { transform: { getCameraLngLat: () => ({ lng: city?.eye[0], lat: city?.eye[1] }), getCameraAltitude: () => 100 } },
+    querySourceFeatures: (source, { sourceLayer, filter }) => ({ building: [BIG, ONE, EMPTY, ...city?.more ?? []].filter(item => filter !== city?.filter || item !== city?.hidden), shop: SHOPS, poi: pois })[sourceLayer],
+    queryRenderedFeatures: (_, options) => options.layers.includes('bm-bld') ? (city ? [] : [BIG]) : labels.map(([layer, at, properties]) => ({ ...point(at, properties), layer: { id: layer } })),
   };
-  const shops = createBuildingShops({ map, open: view => opened.push(view.title), sheet: { classList: { contains: () => false } }, sheetPad: () => 0, dark: () => false, off: () => off });
+  const shops = createBuildingShops({ map, open: view => opened.push(view.title), sheet: { classList: { contains: () => false } }, sheetPad: () => 0, solid: () => true, dark: () => false, off: () => off });
   shops.setKind('food'); shops.setKind(null);   // 지하상가 셈(refresh)을 한 번 돌린다
-  return { result: shops.tap([0, 0], TAP), opened };
+  return { result: shops.tap([0, 0], city ? { lng: city.at[0], lat: city.at[1] } : TAP), opened };
 }
 const NOTHING = { result: false, opened: [] }, BIG_LIST = { result: true, opened: ['큰집'] };
 
@@ -62,4 +64,22 @@ test('지하상가 이름표: 그 상가 목록 · 상가 가게를 못 찾았�
   SHOPS.push(...under);
   try { assert.deepEqual(tapOn(label('역지하상가', OUTSIDE), [mall('역지하상가', OUTSIDE)]), { result: true, opened: ['역지하상가'] }) } finally { SHOPS.splice(-under.length) }
   assert.deepEqual(tapOn(label('먼지하상가', [127.01, 37.51]), [mall('먼지하상가', [127.01, 37.51])]), BIG_LIST);
+});
+
+test('도시 모드(바탕 3D 층 끔): 손가락이 닿은 벽 · 지붕의 건물을 연다', () => {
+  const behind = [127.0001, 37.50022], south = [127.0001, 37.498];   // 큰집(3층 9.6 m) 바로 북쪽 땅 · 남쪽 하늘의 눈(높이 100 m)
+  assert.deepEqual(tapOn([], [], false, { at: behind, eye: south }), BIG_LIST);   // 땅은 건물 밖이지만 벽 · 지붕에 가린다
+  assert.deepEqual(tapOn([], [], false, { at: IN_BIG, eye: IN_BIG }), BIG_LIST);   // 똑바로 위에서
+  assert.deepEqual(tapOn([], [], false, { at: [127.0001, 37.5009], eye: south }), NOTHING);   // 줄이 지붕보다 높이 지나간다
+});
+
+test('도시 모드: 3D 층 필터가 빼는 건물은 앞에 있어도 건너뛰고 뒤의 건물을 연다', () => {
+  const hidden = building(square(127, 37.4995), '숨은앞집');   // 눈과 큰집 사이 — 가게 2곳
+  const inside = [shop('숨은가집', [127.0001, 37.4996]), shop('숨은나집', [127.00012, 37.49962])];
+  const view = { at: [127.0001, 37.50022], eye: [127.0001, 37.498], more: [{ ...hidden, properties: { name: '숨은앞집', floors: 30 } }] };
+  SHOPS.push(...inside);
+  try {
+    assert.deepEqual(tapOn([], [], false, view), { result: true, opened: ['숨은앞집'] });   // 필터가 없으면 앞 건물
+    assert.deepEqual(tapOn([], [], false, { ...view, filter: ['시험 필터'], hidden: view.more[0] }), BIG_LIST);
+  } finally { SHOPS.splice(-inside.length) }
 });
