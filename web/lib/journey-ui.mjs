@@ -465,9 +465,10 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		searchFor(other, names[other]);
 	}
 	function swap() {
-		const swapped = swappedEnds(names, picked, fromOf(), HERE_NAME);
+		const live = !picked.from, swapped = swappedEnds(names, picked, fromOf(), HERE_NAME);
 		Object.assign(names, swapped.names);
 		Object.assign(picked, swapped.picked);
+		if (live && picked.to) picked.to.live = true;
 		whenOpen(false);
 		stopSeeking();
 		go();
@@ -629,6 +630,17 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		} : quietHere;
 	};
 	const fromOf = () => picked.from || (names.from === HERE_NAME ? hereSpot() : null);
+	let hereTurn = 0;
+	const dropHere = (ends) => {
+		if (ends.to?.live) ends.to = null;
+	};
+	function forgetHere() {
+		hereTurn++;
+		quietHere = null;
+		dropHere(picked);
+		if (last) dropHere(last.picked);
+		if (routeBack?.end?.live) routeBack.end = null;
+	}
 	function fold() {
 		const label = whenLabel();
 		view.done = true;
@@ -811,7 +823,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	async function savedTicket(from, index) {
 		const ticket = from?.list[index];
 		if (!from || !ticket) return;
-		const my = ++goSeq, mine = mounted;
+		const my = ++goSeq, mine = mounted, turn = hereTurn;
 		cutSeek();
 		whenOpen(false);
 		whenSet({ k: "now" });
@@ -844,7 +856,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		try {
 			const trip = await from.find(index);
 			if (!current()) return;
-			quietHere = trip.spot;
+			quietHere = turn === hereTurn ? trip.spot : null;
 			ends(trip.fromSaved);
 			fold();
 			if (!trip.answer.ok) {
@@ -902,7 +914,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	async function go() {
 		chosenTicket = null;
 		view.savedGone = false;
-		const from = fromOf(), to = picked.to, my = ++goSeq, mine = mounted;
+		const from = fromOf(), to = picked.to, my = ++goSeq, mine = mounted, turn = hereTurn;
 		const trip = {
 			from: names.from,
 			to: names.to,
@@ -948,6 +960,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 				return;
 			}
 			view.status.text = "";
+			if (turn !== hereTurn) dropHere(trip.picked);
 			last = {
 				d: answer,
 				sel: 0,
@@ -1466,6 +1479,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		rideFrom,
 		rideResume,
 		savedTickets,
+		forgetHere,
 		placeMember,
 		placesChanged
 	};

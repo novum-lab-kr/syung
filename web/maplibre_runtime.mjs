@@ -832,7 +832,7 @@ async function quietLocation() {
 	};
 	if (!navigator.geolocation || !locationConsent.agreed()) return null;
 	if (!await navigator.permissions?.query({ name: "geolocation" }).then((status) => status.state === "granted", () => false)) return null;
-	return new Promise((done) => navigator.geolocation.getCurrentPosition((pos) => done(pos.coords.accuracy > 100 ? null : {
+	return new Promise((done) => navigator.geolocation.getCurrentPosition((pos) => done(!locationConsent.agreed() || pos.coords.accuracy > 100 ? null : {
 		lat: pos.coords.latitude,
 		lng: pos.coords.longitude
 	}), () => done(null), {
@@ -3757,6 +3757,7 @@ if (!appMapMode()) {
 		}
 		myLocation = null;
 		lastFix = null;
+		journey.forgetHere();
 		map.getSource("me")?.setData({
 			type: "FeatureCollection",
 			features: []

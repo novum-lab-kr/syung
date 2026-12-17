@@ -550,9 +550,10 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		countUse("ticket");
 	}
 	async function loadTickets() {
+		const asked = me?.id;
 		try {
 			const r = await getJson("./api/me/tickets");
-			if (r.status === 200) {
+			if (r.status === 200 && me && me.id === asked) {
 				tickets = r.body.tickets;
 				renderTickets();
 			}
