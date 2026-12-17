@@ -6,6 +6,8 @@ import { WebView } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { t } from '../i18n/t';
 import { parseMapMessage, type AppCommand, type MapMessage } from './bridge';
+import { whenWithdrawn } from './locationConsent';
+import { createMapSpot } from './mapSpot';
 import { MAP_ORIGIN, mapUrl, startMapServer } from './source';
 import { createGeoAnswer, GEOLOCATION_SHIM, parseGeoMessage } from './webGeolocation';
 
@@ -59,13 +61,18 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps 
     return () => { answer.close(); geo.current = null; };
   }, []);
 
+  // 보던 자리 · 모드 — 웹뷰가 죽어 다시 떴을 때만 되살린다. 위치 동의를 철회하면 지운다
+  const [spot] = useState(() => createMapSpot());
+  useEffect(() => whenWithdrawn(() => spot.forget()), [spot]);
+
   // 가짜 GPS 를 켜고 끄면 주소가 바뀌어 페이지가 다시 뜬다 — 앱 쪽 상태도 ready 를 다시 기다린다(처음 값은 그대로)
   const shownFakeGps = useRef(fakeGps);
   useEffect(() => {
     if (shownFakeGps.current === fakeGps) return;
     shownFakeGps.current = fakeGps;
+    spot.reopened();
     onReloading();
-  }, [fakeGps, onReloading]);
+  }, [fakeGps, onReloading, spot]);
 
   const alive = useRef(true);
   // 지도 서버를 띄운다 — 떠 있어도 정말 받는지 네이티브가 확인하고 죽었으면 새로 띄운다(앱이 오래 쉬면 iOS 가 소켓을 거둬 간다).
@@ -104,17 +111,18 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps 
   useImperativeHandle(ref, () => ({
     send(command) { webView.current?.postMessage(JSON.stringify(command)); },
     // [다시 열기] — 저절로 다시 열기 횟수도 새로 센다
-    reload() { clearRetry(); retries.current = 0; onReloading(); serve(true); },
-  }), [onReloading, serve]);
+    reload() { clearRetry(); retries.current = 0; spot.reopened(); onReloading(); serve(true); },
+  }), [onReloading, serve, spot]);
 
   // 백그라운드에서 웹뷰 프로세스가 죽으면(메모리 부족) 화면이 하얗게 남는다 — 서버부터 되살리고 다시 띄운다
-  const restart = () => { onReloading(); serve(true); };
+  const restart = () => { spot.died(); onReloading(); serve(true); };
 
   // 불러오기 실패(연결 거부 · HTTP 오류) — 몇 번은 서버를 되살려 저절로 다시 열고, 그래도 안 되면 덮개
   const loadFailed = () => {
     clearRetry();
     if (retries.current >= AUTO_RETRIES) { onLoadFailed(LOAD_FAILED); return; }
     retries.current += 1;
+    spot.reopened();
     onReloading();
     retryTimer.current = setTimeout(() => { retryTimer.current = null; serve(true); }, RETRY_DELAY_MS * retries.current);
   };
@@ -146,9 +154,17 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps 
         const geoMessage = parseGeoMessage(event.nativeEvent.data);
         if (geoMessage) { geo.current?.handle(geoMessage); return; }
         const message = parseMapMessage(event.nativeEvent.data);
-        if (message?.type === 'ready') retries.current = 0;
+        if (message?.type === 'viewChanged') { spot.moved(message); return; }
+        if (message?.type === 'modeChanged') spot.modeChanged(message.mode);
+        if (message?.type === 'ready') {
+          retries.current = 0;
+          // 화면이 ready 를 받아 보내는 것(setPadding · showRoute 등)보다 먼저 — 나중이면 새 지도의 첫 자리가 남는다
+          const back = spot.ready(message.mode);
+          if (back) webView.current?.postMessage(JSON.stringify(back));
+        }
         if (message) onMessage(message);
-        else if (__DEV__) console.warn('지도 메시지 모양이 계약과 다르다', event.nativeEvent.data);
+        // 보던 자리(viewChanged)는 모양이 틀려도 좌표를 로그에 남기지 않는다
+        else if (__DEV__) console.warn('지도 메시지 모양이 계약과 다르다', event.nativeEvent.data.includes('"viewChanged"') ? 'viewChanged' : event.nativeEvent.data);
       }}
       onError={loadFailed}
       onHttpError={(event) => { if (isMapPage(event.nativeEvent.url)) loadFailed(); }}

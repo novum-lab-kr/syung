@@ -50,6 +50,8 @@ export type MapMessage =
   | { type: 'mapLongPress'; lat: number; lng: number }
   // 지도 빈 곳을 눌렀다(2026-12-17 더하기만 · version 2 그대로 · 칸 없음): 행사 시트가 떠 있으면 「제목 + 종류 줄」 높이로 내린다(다른 시트는 그대로)
   | { type: 'mapTap' }
+  // 지도가 멈춘 자리(2026-12-17 더하기만 · version 2 그대로): 웹뷰가 죽어 다시 뜰 때 되살릴 자리 — 메모리에만 둔다(mapSpot.ts)
+  | ({ type: 'viewChanged' } & MapCamera)
   | { type: 'error'; code: string; message: string; request?: string }
   | { type: 'followChanged'; id: string | null }
   | { type: 'rideChanged'; riding: boolean; id: string | null; text: string }
@@ -66,6 +68,8 @@ export type RideAct =
   | { act: 'answer'; value: 'rode' | 'not_rode' }
   | { act: 'fix'; value: RideFixAct }
   | { act: 'pick'; value: string };
+// 지도 카메라(viewChanged · restoreView) — 웹 app_bridge MapCamera 와 같다
+export interface MapCamera { lat: number; lng: number; zoom: number; pitch: number; bearing: number }
 export interface BusSelection { kind: string; id: string }
 // 칸은 web/ui/app_bridge.mts ThemeState · PrefsState · SkyState 와 같다
 export type ThemeChoice = 'auto' | 'light' | 'dark';
@@ -103,6 +107,8 @@ export type AppCommand =
   | { type: 'setShopKind'; kind: ShopKind | null }
   | { type: 'focusPoint'; lat: number; lng: number; zoom?: number }
   | { type: 'askView' }
+  // 죽었다 다시 뜬 지도를 보던 자리 · 모드로(2026-12-17 더하기만 · version 2 그대로): ready 뒤 맨 먼저 한 번(mapSpot.ts)
+  | ({ type: 'restoreView'; mode: string } & MapCamera)
   // 「지도에서 고르기」 가운데 핀(2026-12-10 더하기만 · version 2 그대로): on 이면 웹이 지도 보이는 가운데(setPadding 반영)에 길찾기 장소 핀을 고정해 그리고, off 면 지운다 — 고른 자리는 askView 로 묻는다
   | { type: 'centerPin'; on: boolean }
   // 길찾기 고른 곳 새싹이(2026-12-04 더하기만 · version 2 그대로): 좌표가 있으면 그 자리에 · 없으면 지움(웹 길찾기 setPlaceMarker 와 같은 그림 — 지도 방향을 따라 돈다)
@@ -282,6 +288,11 @@ export function parseMapMessage(text: string): MapMessage | null {
     }
     case 'view':
       return isNumber(data.lat) && isNumber(data.lng) && isNumber(data.zoom) ? { type: 'view', lat: data.lat, lng: data.lng, zoom: data.zoom } : null;
+    case 'viewChanged': {
+      const { lat, lng, zoom, pitch, bearing } = data;
+      if (!isNumber(lat) || !isNumber(lng) || !isNumber(zoom) || !isNumber(pitch) || !isNumber(bearing)) return null;
+      return { type: 'viewChanged', lat, lng, zoom, pitch, bearing };
+    }
     case 'mapLongPress': {
       const { lat, lng } = data;
       if (!isNumber(lat) || !isNumber(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
