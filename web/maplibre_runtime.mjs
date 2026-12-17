@@ -1576,17 +1576,15 @@ var TRAIN_MIN_PX = 36;
 var TRAIN_ICON_RATIO = 2.7;
 var trainIcon = () => {
 	const S = modeCtl.settings();
-	return S.track.kind === "ground" && (S.trains.look === "commuter" || S.trains.look === "dot");
+	return S.track.kind === "ground" && S.trains.look === "commuter";
 };
 var laneOffsetPx = (z, body = bodyWidthPx(z)) => (1.5 + 2.5 * Math.max(0, Math.min(1, (z - 8) / 7))) / 2 + 3.5 + body / 2;
 var coasterBodyPx = (z) => Math.min(bodyWidthPx(z), Math.max(7, 20 * pxPerMetre(z) / 1.6));
 var commuterBodyPx = (z) => 15 * 2 ** ((z - 13) / 4);
-var dotBodyPx = (z) => 14 * 2 ** ((z - 13) / 8);
 var trainBodyPx = (z) => {
 	const s = modeCtl.settings();
 	if (s.trains.body === "slim") return coasterBodyPx(z);
-	if (s.track.kind !== "ground") return bodyWidthPx(z);
-	return s.trains.look === "dot" ? dotBodyPx(z) : s.trains.look === "commuter" ? commuterBodyPx(z) : bodyWidthPx(z);
+	return s.trains.look === "commuter" && s.track.kind === "ground" ? commuterBodyPx(z) : bodyWidthPx(z);
 };
 var canRide = () => {
 	const S = modeCtl.settings();

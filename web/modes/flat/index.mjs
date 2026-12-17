@@ -8,7 +8,6 @@ var flat_default = {
 			view: "flat",
 			buildings3d: false
 		},
-		trains: { look: "dot" },
 		buses: { look: "dot" }
 	}
 };

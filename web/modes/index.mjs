@@ -122,8 +122,7 @@ function createModeRegistry(definitions, { root = "basic", maxDepth = 2, prefere
 			"commuter",
 			"fleet",
 			"coaster88",
-			"units",
-			"dot"
+			"units"
 		], `${id}.trains.look`);
 		oneOf(S.city?.landmarks, ["tower", "wood-tower"], `${id}.city.landmarks`);
 		oneOf(S.buses?.look, [

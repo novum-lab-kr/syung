@@ -29,17 +29,6 @@ void shade(){
   vec2 cab=vec2(radius-endX,abs(p.y)-(halfW-radius));
   float rounded=length(max(cab,0.))+min(max(cab.x,cab.y),0.)-radius;
   float edge=max(max(-p.x,p.x-L),max(abs(p.y)-halfW,rounded));
-  if(v_face>7.5){
-    // 평면 모드 점(trains.look dot): 노선 색 원(가운데가 조금 밝다) + 흰 테 + 옅은 먹 테 + 가는 쪽(+x) 흰 화살표 — 땅 그림자 패스에는 없다
-    if(u_shadow>.5)discard;
-    float R=W*.5,d=length(p),rim=max(1.5,R*.17);
-    vec2 q=p/R;float tri=max(-.38-q.x,abs(q.y)-.46*(.56-q.x)/.94)*R;   // 화살표: 끝 (.56, 0) · 밑변 x=-.38, 반높이 .46
-    float a=ink(d-R-1.);
-    vec3 col=mix(vec3(.10,.13,.16),vec3(1.),ink(d-R));
-    col=mix(col,mix(v_color*1.08,v_color*.82,d/R),ink(d-(R-rim)));
-    col=mix(col,vec3(1.),ink(tri));
-    outColor=vec4(min(col,vec3(1.))*a,a);return;
-  }
   if(v_face>6.5){
     // selected train: one calm line-colour pulse, like the my-location pulse, under every train body
     if(u_shadow<.5)discard;
@@ -362,7 +351,7 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 			}
 			const drawTrainsToo = live.trainsEnabled && !live.subwayOff;
 			const S = live.settings, K = S.track.kind, look = S.trains.look, c88 = look === "coaster88";
-			const icon = K === "ground" && (look === "commuter" || look === "dot");
+			const icon = K === "ground" && look === "commuter";
 			const zoom = map.getZoom(), unit = 1 / (512 * 2 ** zoom), bodyPx = trainBodyPx(zoom), MIN_PX = TRAIN_MIN_PX, MARGIN = 3;
 			const lanePx = K !== "ground" ? cityViaduct.train(zoom, bodyPx).lanePx : laneOffsetPx(zoom, bodyPx);
 			const view = map.getBounds(), lo = maplibregl.MercatorCoordinate.fromLngLat(view.getSouthWest()), hi = maplibregl.MercatorCoordinate.fromLngLat(view.getNorthEast()), pad = (hi.x - lo.x) * .1;
@@ -456,25 +445,6 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 					};
 					one(head, Math.min(total, lead), U.lead, 0);
 					for (let j = 0; j < r; j++) one(tail + j * span, span, U.rest, j + 1);
-					continue;
-				}
-				if (look === "dot") {
-					const q = P(tail + total / 2), A = P(tail), B = P(tail + total), dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy);
-					if (len < unit * .01) continue;
-					const o = (q.off + lanePx) * unit, R = bodyPx / 2 + 2;
-					this.cx = q.x + q.r[0] * o;
-					this.cy = q.y + q.r[1] * o;
-					this.tx = dx / len;
-					this.ty = dy / len;
-					this.length = 0;
-					this.kind = 0;
-					this.carPx = 0;
-					this.corner(-R, -R, .4, -R, -R, 8);
-					this.corner(R, -R, .4, R, -R, 8);
-					this.corner(R, R, .4, R, R, 8);
-					this.corner(-R, -R, .4, -R, -R, 8);
-					this.corner(R, R, .4, R, R, 8);
-					this.corner(-R, R, .4, -R, R, 8);
 					continue;
 				}
 				const ratio = car / unit / bodyPx, separate = !icon && (c88 || ratio >= 1.5);
