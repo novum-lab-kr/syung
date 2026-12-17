@@ -125,7 +125,7 @@ test('다리 v2 앱 → 지도: 새 명령의 칸 검사', () => {
   assert.deepEqual(ok({type: 'setTheme', choice: 'dark'}).command, {type: 'setTheme', choice: 'dark'});
   assert.deepEqual(ok({type: 'setPadding', bottom: 0}).command, {type: 'setPadding', bottom: 0});
   for (const type of ['watchTrain', 'followTrain', 'followBus']) assert.deepEqual(ok({type, id: '2호선:2045'}).command, {type, id: '2호선:2045'});
-  for (const type of ['unwatchTrain', 'stopFollow', 'stopRide', 'closeBus', 'busRefresh']) assert.deepEqual(ok({type}).command, {type});
+  for (const type of ['unwatchTrain', 'stopFollow', 'stopRide', 'closeBus', 'busRefresh', 'closeShops']) assert.deepEqual(ok({type}).command, {type});
   assert.deepEqual(ok({type: 'startRide', id: 'x', seat: {car: 1, row: 2, side: -1}}).command, {type: 'startRide', id: 'x', seat: {car: 1, row: 2, side: -1}});
   assert.deepEqual(ok({type: 'setPref', key: 'saver', value: true}).command, {type: 'setPref', key: 'saver', value: true});
   assert.deepEqual(ok({type: 'setPref', key: 'speed', value: 20}).command, {type: 'setPref', key: 'speed', value: 20});
@@ -258,16 +258,17 @@ function sliceBetween(source, start, end) {
 const emptyTapSource = sliceBetween(runtimeSource, "map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;", 'showCrowdTip({view,lngLat:e.lngLat})}});');
 const appModeGetter = sliceBetween(runtimeSource, 'get appMode(){', '}');
 const sheetBusySource = sliceBetween(sheetSource, 'function sheetBusy()', '\n');
-function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = []}) {
+function tapEmptyMap({app, hidden = true, following = null, followBus = null, selection = null, followView = false, journey = false, sign = null, tapped = [], crowd = null, tips = [], building = false, buildingTaps = [], centerPin = false}) {
   const closed = [];
   const context = vm.createContext({
-    appBridge: app ? {} : null, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
+    appBridge: app ? {} : null, centerPin, sheet: {hidden}, following, followBus, sheetBody: {querySelector: () => (journey ? {} : null)},
     busLayer: {selection, followView: () => followView, selectAt: () => false},
     rider: {ride: null}, map: {on: (_name, handler) => { context.tap = handler; }, queryRenderedFeatures: () => []},
     openEvent: () => false,   // 문화행사 층(꺼짐 — 누른 행사 없음)
     pickTrain: () => null, closeSheet: () => closed.push('closed'), rideAlong: {active: false},   // 타고 가기 중이 아님(정류장 누르기 막기와 상관없는 시험)
     signStation: () => sign, tapStation: station => tapped.push(station.name),   // sign: 누른 자리의 역 이름표(없으면 null)
     crowdLayer: {tapAt: () => crowd}, showCrowdTip: on => tips.push(on && on.view.name),   // crowd: 누른 자리의 칠한 혼잡 영역 한 줄(없으면 null) · tips: 말풍선 기록(null = 닫기)
+    buildingShops: {tap: () => { buildingTaps.push('tap'); return building }},   // building: 누른 자리 건물 · 지하상가 가게 시트를 열었나 · buildingTaps: 물어본 기록
   });
   vm.runInContext(`var live={${appModeGetter},get busLayer(){return busLayer}};${sheetBusySource}\n${emptyTapSource}`, context);
   context.tap({point: {x: 1, y: 1}, lngLat: {lng: 127, lat: 37.5}});
@@ -285,6 +286,23 @@ test('앱 지도 모드: 따라가기도 버스도 아니면 빈 곳을 누르�
   assert.equal(tapEmptyMap({app: true}), true);
   assert.equal(tapEmptyMap({app: true, selection: {kind: 'stop', id: 'stop-1'}}), true);
   assert.equal(tapEmptyMap({app: true, selection: {kind: 'route', id: 'route-1'}}), true);
+});
+
+test('건물 누르기: 가게 시트를 열면 시트를 닫지 않고, 하는 중인 시트(길찾기 · 따라가기)가 있거나 지도에서 고르는 중이면 건물을 묻지 않는다 · 앱도 같다', () => {
+  const taps = [];
+  assert.equal(tapEmptyMap({app: false, building: true, buildingTaps: taps}), false);
+  assert.deepEqual(taps, ['tap']);
+  const busyTaps = [];
+  assert.equal(tapEmptyMap({app: false, hidden: false, journey: true, building: true, buildingTaps: busyTaps}), false);
+  assert.deepEqual(busyTaps, [], '길찾기 시트 위에 건물 시트를 덮지 않는다');
+  assert.equal(tapEmptyMap({app: false, building: false}), true, '건물 시트가 없으면 전처럼 빈 곳 누름');
+  const appTaps = [];
+  assert.equal(tapEmptyMap({app: true, building: true, buildingTaps: appTaps}), false, '앱 지도 모드에서도 가게 시트를 연다(2026-12-17)');
+  assert.deepEqual(appTaps, ['tap']);
+  const skipped = [];
+  tapEmptyMap({app: true, following: 'train-1', building: true, buildingTaps: skipped});
+  tapEmptyMap({app: true, centerPin: true, building: true, buildingTaps: skipped});
+  assert.deepEqual(skipped, [], '앱이 열차를 따라가거나 지도에서 고르는 중이면 묻지 않는다');
 });
 
 test('일반 웹: 빈 곳 누르기는 그대로 — 시트가 숨어 있으면 닫기로 가고, 열려 있으면 하는 중인 시트만 둔다', () => {
@@ -636,6 +654,69 @@ test('칠한 혼잡 영역을 누르면 그 자리 말풍선 — 빈 곳 누름�
   assert.equal(tapEmptyMap({app: true, crowd: view, sign: {id: 104, name: '서울'}, tapped, tips: stationTips}), false);
   assert.deepEqual(stationTips, [null]);   // 역을 열고 말풍선은 닫기만
   assert.deepEqual(tapped, ['서울']);
+});
+
+// 건물 가게 목록(2026-12-17 더하기만 · version 2 그대로): 이 시트만 앱 지도 모드에서도 웹이 그린다 — 열림 · 닫힘을 알리고 앱이 닫으라고 할 수 있다
+test('다리 가게 시트: shopsOpened · shopsClosed 는 ready 뒤에만 · closeShops 는 본체로 · 옛 지도는 failed', () => {
+  const sent = []; let closed = 0;
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.shopsShown(true);
+  assert.deepEqual(sent, []);
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, closeShops: () => { closed++ }}, info());
+  sent.length = 0;
+  bridge.shopsShown(true); bridge.shopsShown(true); bridge.shopsShown(false);
+  assert.deepEqual(sent, [{type: 'shopsOpened'}, {type: 'shopsOpened'}, {type: 'shopsClosed'}]);
+  bridge.receive({type: 'closeShops'});
+  assert.equal(closed, 1);
+  const old = [], oldMap = createAppBridge({facts, post: text => old.push(JSON.parse(text))});
+  oldMap.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  old.length = 0;
+  const quiet = console.error;console.error = () => {};
+  try { oldMap.receive({type: 'closeShops'}) } finally { console.error = quiet }
+  assert.deepEqual(old.map(message => [message.code, message.request]), [['failed', 'closeShops']]);
+});
+
+// 가게 시트를 연 채 지도에서 버스 · 정류장을 누르면 앱이 버스 시트로 바꾸며 closeShops 를 보낸다 — 시트만 닫고 방금 고른 버스는 남아야 한다
+// (2026-12-17 리뷰: closeSheet 가 선택까지 지워 busClosed 가 나가고 앱 버스 시트가 바로 닫혔다). sheet.mts 는 .tsx 를 import 해 closeSheet 만 잘라 돌린다
+test('다리 가게 시트: busTap 뒤 closeShops 는 시트만 닫고 버스 선택은 둔다 · 웹은 그대로 지운다', () => {
+  const source = stripTypeScriptTypes(fs.readFileSync(new URL('../web/ui/sheet.mts', import.meta.url), 'utf8'));   // 타입을 먼저 걷어 내 표기가 바뀌어도 찾는다
+  const from = source.search(/function\s+closeSheet\s*\(/), to = source.indexOf('\n  }\n', from);
+  assert.ok(from > 0 && to > from, 'sheet.mts 에 closeSheet 가 있다');
+  const closeSheetSource = source.slice(from, to + 4);
+  function open(appMode, appPad) {
+    const sent = [], eased = [], classes = new Set(['open']);
+    const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+    const busLayer = {selection: null, clearSelection() { if (!this.selection) return; this.selection = null; bridge.busClosed(); }};
+    const sheet = {hidden: false, classList: {contains: name => classes.has(name), remove: name => classes.delete(name)}};
+    const closeSheet = vm.runInNewContext(`(${closeSheetSource})`, {
+      live: {appMode, appPad, busLayer, routeBounds: null, journey: {sheetClosed: () => false}}, sheet: {...sheet, contains: () => false}, document: {activeElement: null},
+      map: {isMoving: () => false, easeTo: move => eased.push(move.padding.bottom)}, followBtn: {hidden: false}, sheetToken: 0, sheetTrain: null, following: null, followBus: null,
+      hideAfterSlide: () => bridge.shopsShown(false)
+    });
+    bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, closeShops: () => closeSheet()}, info());
+    sent.length = 0;
+    return {bridge, busLayer, classes, closeSheet, eased, types: () => sent.map(message => message.type)};
+  }
+  // 앱 시트 높이를 아직 모르면(null) 카메라 여백만 안 건드리고 나머지는 같다
+  for (const [appPad, eased] of [[null, []], [0, [0]], [320, [320]]]) {
+    const early = open(true, appPad);
+    early.busLayer.selection = {kind: 'stop', id: '121900129'};
+    early.bridge.receive({type: 'closeShops'});
+    assert.equal(early.classes.has('open'), false);
+    assert.deepEqual(early.busLayer.selection, {kind: 'stop', id: '121900129'}, `appPad ${appPad}`);
+    assert.deepEqual(early.types(), ['shopsClosed']);
+    assert.deepEqual(early.eased, eased);
+  }
+  // 앱에서도 가게 시트가 닫혀 있을 때 부르면 옛날처럼 지운다 · 웹은 열려 있어도 지운다(시트가 곧 버스 시트다)
+  const app = open(true, 0);
+  app.classes.delete('open');
+  app.busLayer.selection = {kind: 'stop', id: '121900129'};
+  app.closeSheet();
+  assert.equal(app.busLayer.selection, null);
+  const web = open(false, null);
+  web.busLayer.selection = {kind: 'bus', id: 'a'};
+  web.closeSheet();
+  assert.equal(web.busLayer.selection, null);
 });
 
 // 타고 가기 도착 맞추기(2026-12-04 더하기만 · version 2 그대로 · 사용자 선택 B): 잠금 화면이 서버에서 도착으로 끝났으면 앱이 rideArrived(칸 없음)를 보낸다 —

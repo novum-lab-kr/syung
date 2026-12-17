@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 from server.routes import http as http_routes
 from server.services.buildings import BuildingTileService
+from server.services.vector_tiles import _bounds
 from server.store.mbtiles import MBTilesFile
 
 PBF = b"\x1a\x08building"   # 내용은 보지 않는다 — 바이트가 그대로 가는지만
@@ -51,6 +52,31 @@ class TileFileTest(unittest.TestCase):
         os.replace(fresh, self.path)
         self.assertEqual(store.tile(14, 1, 1), b"new-version")
 
+    def test_describe_gives_a_version_that_changes_with_the_file_and_metadata(self):
+        self.assertIsNone(MBTilesFile(self.path).describe())
+        make_mbtiles(self.path, {(14, 1, 1): b"old"})
+        store = MBTilesFile(self.path)
+        version, metadata = store.describe()
+        self.assertRegex(version, r"^[0-9a-f]{12}$")
+        self.assertEqual(metadata, {})   # metadata 표가 없어도 판은 있다
+        self.assertEqual(store.describe()[0], version)   # 같은 파일이면 같은 판
+        fresh = self.dir / "kr-buildings.mbtiles.new"
+        make_mbtiles(fresh, {(14, 1, 1): b"new-version"})
+        connection = sqlite3.connect(fresh)
+        with connection:
+            connection.execute("CREATE TABLE metadata (name text, value text)")
+            connection.executemany("INSERT INTO metadata VALUES (?, ?)", [("name", "kr-buildings"), ("bounds", "126,37,127,38")])
+        connection.close()
+        os.replace(fresh, self.path)
+        new_version, metadata = store.describe()
+        self.assertNotEqual(new_version, version)
+        self.assertEqual(metadata, {"name": "kr-buildings", "bounds": "126,37,127,38"})
+
+    def test_bounds_are_read_only_when_they_make_sense(self):
+        self.assertEqual(_bounds("126.5,37.2,127.3,37.8"), [126.5, 37.2, 127.3, 37.8])
+        for text in (None, "", "1,2,3", "a,b,c,d", "127,37,126,38", "126,38,127,37", "-181,0,0,1", "0,-91,1,0"):
+            self.assertIsNone(_bounds(text), text)
+
     def test_not_a_tile_file_is_none(self):
         self.path.write_bytes(b"not sqlite")
         self.assertIsNone(MBTilesFile(self.path).tile(14, 1, 1))
@@ -62,6 +88,9 @@ class FakeTiles:
 
     def tile(self, zoom, x, y):
         return self.data
+
+    def describe(self):
+        return None if self.data is None else ("0123456789ab", {})
 
 
 class ServiceTest(unittest.TestCase):

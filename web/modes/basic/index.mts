@@ -17,7 +17,7 @@ export default {
     map: { themes: MAP_THEMES, colors: MAP_COLORS, park: PARK_COLORS, paletteKind: 'base', verticalGradient: true, exitLook: 'pillar',
       // pixel: 도트(레트로) — 지도 · 열차 캔버스를 size CSS px 한 칸의 도트로, palette 색표(none · endesga32), outline 앞 물체 가장자리 먹선. 역 이름표는 선명하게
       pixel: { enabled: false, size: 1.5, palette: 'endesga32', outline: true },   // (size 3 · 2 는 휴대폰에서 거칠었다 — 행님 2026-10-22)
-      buildings: 'kr',   // buildings: 지도 건물 자료 — kr(수도권은 국토교통부 GIS건물통합정보, 그 밖은 OpenFreeMap) · osm(OpenFreeMap 그대로 — 조선 · 레트로 · 나라 · 스타 · 롤코). map/buildings.mts
+      buildings: 'kr',   // buildings: 지도 건물 자료 — kr(수도권은 국토교통부 GIS건물통합정보, 그 밖은 OpenFreeMap) · osm(OpenFreeMap 그대로 — 지금 쓰는 모드 없음. 조선 · 롤코 · 스타 · 레트로 · 나라는 2026-12-15 결정 D2 로 kr). kr 은 국토부 타일에 겹치지 않는 OSM 건물을 더한다(map/building_merge.mts)
       fov: null,
       // view: 시점 — tilt(기울여 보는 3D · 손가락으로 기울이기) · flat(위에서 똑바로 내려다보는 2D — 기울기 0 고정, 평면 모드). buildings3d: 지도 3D 건물(끄면 바닥 윤곽만 — 해 그림자 · 열차 건물 깊이도 같이 꺼진다)
       view: 'tilt', buildings3d: true },   // fov: 카메라 세로 시야각(도) — null 이면 MapLibre 기본, 작을수록 원근이 없어 아이소메트릭에 가깝다(레트로)   // exitLook: 출구 표지 — pillar(노선색 기둥) · jangseung(장승 + 양쪽 횃불, 조선)
@@ -26,8 +26,7 @@ export default {
     // tone: 팩의 modes 항목 이름(땅 · 건물 · 사람의 채도 · 밝기 · 그림자), lampPool: 가로등 빛 웅덩이 배수(null 이면 그 tone 의 lampPool)
     // life: 도시 생활(차 · 횡단보도, units: 사람 · 차 대신 세울 유닛 {people: [모양…], cars: [모양…]} — 스타크래프트, null 이면 사람 · 차), landmarks: 랜드마크 탑 모양(tower · wood-tower)
     // zoomOutBasic: 고가 상판이 나오기 전 줌(고가 팩 lod.deck[0])보다 멀면 노선 · 역 · 열차 굵기를 기본 모드 모습으로(web/modes/zoom_out.mts — track 밖에 둔다: 가족 모드끼리 track 참조가 같아야 전환 때 선로를 다시 짓지 않는다)
-    // realRoads: 길 모양은 지도 선 그대로, 굵기(차도 · 인도 띠 · 차선)만 실폭도로 면에서 잰 폭으로 — 차 · 사람 · 버스도 같은 폭을 쓴다(web/map/real_roads.mts · web/city/road_width.mts — 심시티만, 끄면 등급별 굵기)
-    city: { enabled: false, heritage: false, zoomOutBasic: false, groundTexture: false, realRoads: false, xray: false, tone: 'simcity', lampPool: 1.4, life: { cars: true, crossings: true, units: null }, landmarks: 'tower', pack: CITY_PACK,
+    city: { enabled: false, heritage: false, zoomOutBasic: false, groundTexture: false, xray: false, tone: 'simcity', lampPool: 1.4, life: { cars: true, crossings: true, units: null }, landmarks: 'tower', pack: CITY_PACK,
       // lowRise: 국토부 건물(map.buildings 'kr')일 때 높이 maxHeightM 미만 저층은 확대해야 보인다 — 줌 zoom[0] → zoom[1] 동안 건물마다 차례로(0 = 끔)
       lowRise: { maxHeightM: 0, zoom: [17, 17.5] } },
     // 공원(롤코): 꺼 둔 기본 — 선로 · 역 · 놀이기구 · 밤 · 1인칭 자료. 놀이기구는 towerM 이상 탑마다 하나, 그 둘레 공원 안 빈 자리에(건물은 그대로)

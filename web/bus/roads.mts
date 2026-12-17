@@ -59,7 +59,7 @@ export function busRoadLane(road:{ width:number; lanes:number; oneway:number; sh
 export class BusRoadNetwork {
   declare graph:RoadGraph; declare tiles:Map<string, string>; declare grid:Map<string, GridSeg[]>; declare cells:Set<number>; declare version:number;
   constructor(){this.graph=new RoadGraph();this.tiles=new Map();this.grid=new Map();this.cells=new Set();this.version=0;}
-  // areas: 실폭도로 면(설정 city.realRoads 일 때만 — 도시 생활과 같은 폭 셈 city/road_width.mts). 없으면 등급 폭 그대로
+  // areas: 실폭도로 면(바탕 지도 source 'roads' — 도시 생활과 같은 폭 셈 city/road_width.mts). 없으면 등급 폭 그대로
   update(features:Iterable<RoadFeature>,areas:Iterable<RoadAreaFeature> | null=null){
     const areaBy=new Map<string, { rings:XY[][]; w:number }[]>();
     for(const f of areas||[]){

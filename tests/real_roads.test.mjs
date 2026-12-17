@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { kerbBand, roadAreaIndex, measureLines } from '../web/city/road_width.mts';
 import { readRoadTile, readLines, encodeLayer, buildRoadTile, passagePoints, lineRuns, loadRoadTile } from '../web/map/real_roads.mts';
+import { buildRoadTileOff } from '../web/map/tile_jobs.mts';
 import { cityLayers, MPP } from '../web/city/style.mts';
 
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
@@ -243,3 +244,21 @@ test('타일 받기: OFM 주소가 생길 때까지 기다렸다 만든다(먼�
   ac.abort(); await assert.rejects(waiting, { name: 'AbortError' });
 });
 
+
+test('타일 셈 Worker 창구(map/tile_jobs.mts): Worker 가 없는 곳은 그 자리에서 같은 타일을 · 끊긴 일은 AbortError', async () => {
+  assert.equal(typeof Worker, 'undefined', '(이 시험은 Worker 없는 길을 본다)');
+  const road = encodeLayer('road', [{ type: 3, parts: [rect(0, 1000, 2000, 1040)], props: { w: 20 } }]);
+  const ofm = encodeLayer('transportation', [{ type: 2, parts: [[[0, 1020], [2000, 1020]]], props: { class: 'primary', oneway: 1 } }]);
+  const want = buildRoadTile(road, ofm, { z: 14, y: 6344 });
+  assert.deepEqual(await buildRoadTileOff(road.slice(), ofm.slice(), { z: 14, y: 6344 }, new AbortController().signal), want);
+  assert.deepEqual(await buildRoadTileOff(road.slice(), null, { z: 14, y: 6344 }, new AbortController().signal), road, 'OFM 이 없으면 받은 면 그대로');
+  const ac = new AbortController(); ac.abort();
+  await assert.rejects(buildRoadTileOff(road.slice(), ofm.slice(), { z: 14, y: 6344 }, ac.signal), { name: 'AbortError' });
+});
+
+test('타일 받기: 넘긴 셈(build)으로 만든다 — 지도는 Worker 창구를 넘긴다', async () => {
+  let got = null;
+  const out = await loadRoadTile('syung-road://13/0/0', new AbortController().signal, () => null, null, async (roads, ofm, at) => { got = { roads, ofm, at }; return new Uint8Array([7]) });
+  assert.deepEqual(got, { roads: null, ofm: null, at: { z: 13, y: 0 } });
+  assert.deepEqual([...new Uint8Array(out.data)], [7]);
+});

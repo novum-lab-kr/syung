@@ -19,6 +19,7 @@ import { useReducedMotion, useTheme, type Theme } from '../theme/useTheme';
 import { ChevronIcon, ClockIcon, DownIcon, SwapIcon, UpIcon } from './icons';
 import { CourseSection, nearWhere } from './CourseCard';
 import { pressedOther } from './journeyPress';
+import { heldSearch, searchOf, startsRoute } from './shopsCover';
 import { DottedRail, FadeIn, RouteCard, RouteLoading, Segmented, type SegmentItem } from './RouteParts';
 import { placeAnswerOf, planView, routeAnswerOf, type Place, type Plan } from './routeView';
 import type { LineColors } from './types';
@@ -26,9 +27,12 @@ import { sheetColors } from './webColors';
 
 export type EndKind = 'from' | 'to';
 // kind: 검색 결과의 종류(카카오 키워드 장소 place · 주소 address — 역 · 행사 · 내 위치 · 지도에서 고른 곳은 없음). 위치 공유 출발 이름은 place 로 고른 출발만
+// 한쪽만 정해진 검색의 시작값 — 역 시트 · 길게 누름에서 열 때, 건물 가게 목록이 잠깐 가렸다 되돌릴 때
+// station: 뒤로 가면 그 역 시트로(웹 originStation) · query: 되돌릴 때만 — 반대쪽에 입력하던 검색어(빈 글자도)
+export interface JourneyStart { end: EndKind; place: JourneyEnd & { name: string }; station?: StationInfo; query?: string }
 export interface JourneyEnd { lat: number; lng: number; name?: string; kind?: PlaceKind }
 export type When = { kind: 'now' } | { kind: 'at'; date: Date };
-interface SearchState { which: EndKind; query: string; fixed: { end: EndKind; name: string } | null }
+export interface SearchState { which: EndKind; query: string; fixed: { end: EndKind; name: string } | null }
 // 경로를 찾기 직전 화면(웹 journey-ui 의 routeBack · trail · originStation 과 같은 차례): 반대쪽 검색 → 고른 곳 시트 → 시작한 역 시트. 접은 목록의 ‹ 가 여기로 간다
 // kept: 반대쪽 검색의 고정 끝(좌표 · 글자) — 결과에서 출발 · 도착을 바꿔도 돌아갈 때는 찾기 직전 그대로 되살린다
 interface ResultBack { routeBack: SearchState | null; trail: { hit: PlaceHit; search: SearchState } | null; origin: StationInfo | null; kept: { place: JourneyEnd | null; text: string } | null }
@@ -42,7 +46,7 @@ interface Props {
   colors: LineColors;
   center(): { lat: number; lng: number };
   myLocation: readonly [number, number] | null;   // [경도, 위도]
-  initial?: { end: EndKind; place: JourneyEnd & { name: string }; station?: StationInfo };   // 역 시트에서 왔을 때 그 역이 한쪽 끝(station: 뒤로 가면 그 역 시트로 — 웹 originStation)
+  initial?: JourneyStart;   // 역 시트에서 왔을 때 그 역이 한쪽 끝 · 가게 목록이 가렸던 검색
   memory: JourneyMemory | null;
   onMemory(memory: JourneyMemory | null): void;
   // 오늘 문화행사(검색 결과에 섞는다): 받아 둔 목록(아직 없으면 null) · 받아 오라고 하기 · 고른 역의 「곧 오는 열차」(역 시트)
@@ -64,6 +68,7 @@ interface Props {
   backKeyRef: { current: (() => void) | null };
   // 지도 길게 누름을 시트가 먼저 받는다(한쪽이 정해진 검색이면 true — 부모는 시트를 바꾸지 않는다 · journeyPress). 닫히면 null
   pressRef: { current: ((at: { lat: number; lng: number }) => boolean) | null };
+  halfRef: { current: JourneyStart | null };   // 경로를 찾기 전 한쪽만 정해진 검색(아니면 null) — 부모가 시트를 잠깐 치웠다 그대로 다시 열 때 쓴다
 }
 const TICKET_NO_START = t('journey.noStart');   // 웹 journey-ui 와 같은 글(펼친 카드는 길어 단추 바로 위에)
 
@@ -140,7 +145,7 @@ function EndDot({ theme, which, focused, small }: { theme: Theme; which: EndKind
   return <View style={[styles.dot, small ? styles.dotSmall : null, focused ? styles.dotFocused : null, { backgroundColor: from ? theme.color.syung : theme.color.syungInk, boxShadow: `0 0 0 2px ${from ? ring : theme.color.syung}` }]} />;
 }
 
-export function JourneySheet({ colors, center, myLocation, initial, memory, onMemory, events, needEvents, onStation, onPlace, onMarker, onCenterPin, askCenter, showRoute, clearRoute, onClose, onRide, onTicket, backKeyRef, pressRef }: Props) {
+export function JourneySheet({ colors, center, myLocation, initial, memory, onMemory, events, needEvents, onStation, onPlace, onMarker, onCenterPin, askCenter, showRoute, clearRoute, onClose, onRide, onTicket, backKeyRef, pressRef, halfRef }: Props) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const here = myLocation !== null;
@@ -169,7 +174,7 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   const addressWait = useRef<Promise<string | null> | null>(null);
   const endPending = useRef(false);
   const [search, setSearch] = useState<SearchState>(() => {
-    if (initial) return { which: initial.end === 'from' ? 'to' : 'from', query: '', fixed: { end: initial.end, name: initial.place.name } };
+    if (initial) return searchOf(initial);
     return { which: 'to', query: '', fixed: null };
   });
   const [placeHit, setPlaceHit] = useState<PlaceHit | null>(null);
@@ -185,7 +190,10 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   const [notice, setNotice] = useState('');
   const [cardNote, setCardNote] = useState<{ index: number; text: string } | null>(null);
   const [stations, setStations] = useState<StationInfo[]>([]);
-  const [found, setFound] = useState<{ query: string; places: Place[]; state: 'pending' | 'failed' | 'ok' }>({ query: '', places: [], state: 'ok' });
+  const [found, setFound] = useState<{ query: string; places: Place[]; state: 'pending' | 'failed' | 'ok' }>(() => {
+    const query = (initial?.query ?? '').trim();   // 되돌린 검색어면 처음 한 번 효과가 장소를 묻는다
+    return query.length >= 2 ? { query, places: [], state: 'pending' } : { query: '', places: [], state: 'ok' };
+  });
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const goSeq = useRef(0);
   const hereSeq = useRef(0);
@@ -326,7 +334,11 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     opened.current = true;
     if (initial) {
       clearRoute();
-      if (initial.end === 'to' && texts.from === HERE) void go(texts, when);
+      if (startsRoute(initial, texts.from === HERE)) void go(texts, when);
+      else if (found.state === 'pending') {
+        if (!events) needEvents();
+        void ask(found.query, seek.current.seq);
+      }
       return;
     }
     const again = memory?.plans[memory.selected];
@@ -579,6 +591,10 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   useEffect(() => () => { backKeyRef.current = null; }, [backKeyRef]);
   useEffect(() => { pressRef.current = pressPoint; });
   useEffect(() => () => { pressRef.current = null; }, [pressRef]);
+  useEffect(() => {
+    halfRef.current = heldSearch(search, search.fixed ? picked.current[search.fixed.end] : null, last !== null || result.kind !== 'none', origin);
+  });
+  useEffect(() => () => { halfRef.current = null; }, [halfRef]);
   // 경로 결과 요약에서 출발 · 도착을 누름: 그 끝을 다시 찾는다(다른 끝은 그대로)
   function changeEnd(which: EndKind) {
     const other = which === 'from' ? 'to' : 'from';

@@ -459,7 +459,7 @@ class BusLayer {
   declare lineZoom:number; declare roadLines:boolean; declare box:Box | undefined; declare checkDetail:boolean | null | undefined; declare loading:boolean; declare staticController:AbortController | null | undefined;
   declare exitCoordinates:LngLatPt[] | undefined; declare requestKey:string | null | undefined; declare liveController:AbortController | null | undefined; declare routeStates:Record<string, RouteState> | undefined;
   declare stopPlace:{ key:unknown[]; result:ReturnType<typeof placeStopPosts> } | undefined;   // 정류장 기둥 자리 기억(render)
-  declare stopFeatures:StopFeature[] | undefined; declare ends:{ legs:BusLeg[]; data:BusData; map:Map<string, [number, number][]> } | undefined; declare look:string; size:BusSize='screen'; realRoads=false; declare restoreFocus:HTMLElement | null | undefined;
+  declare stopFeatures:StopFeature[] | undefined; declare ends:{ legs:BusLeg[]; data:BusData; map:Map<string, [number, number][]> } | undefined; declare look:string; size:BusSize='screen'; declare restoreFocus:HTMLElement | null | undefined;
   declare arrivals:Arrivals | null | undefined; declare arrivalTick:ReturnType<typeof setInterval> | 0 | undefined; declare arrivalTimer:Timer | undefined; declare arrivalController:AbortController | null | undefined;
   constructor({map, phone = false, beforeId = 'routes', onSelect = () => {}, onClear = () => {}, onRelease = () => {}, fetcher = fetch,
     requestRender = () => map.triggerRepaint?.(), getExitCoordinates = () => [], standAt = null, standKey = () => 0, standFree = null, onRouteSelect = () => {}, onFollow = () => {}, followedBus = () => null, sheetPad = () => 0, onFollowView = () => {}, frameMs = () => 0, vehiclesOff = () => false}:BusLayerOptions) {   // frameMs: 절전일 때 움직임 간격(ms, 본체)   // onFollowView(켬): 지도 우선 따라가기 화면 — 아래 시트를 내리고 올린다   // followedBus: 카메라가 지금 따라가는 버스 id(시트 쪽 주인)
@@ -605,7 +605,7 @@ class BusLayer {
     // 버스 켜기(enabled)는 늘 꺼져 있어, 노선을 고르기 전엔 도로가 비어 기둥이 차도 위에 섰다(강남역 줌 17.6 · 2026-12-13)
     const zoom=this.map.getZoom();
     if(zoom>=Math.min(BUS_ZOOM.buses,BUS_ROAD_LINE.from)&&(this.enabled||this.check||this.chosenIds().length||zoom>=BUS_ZOOM.stops)){
-      try{this.roads.update(this.map.querySourceFeatures?.('ofm',{sourceLayer:'transportation'})||[],this.realRoads?this.map.querySourceFeatures?.('roads',{sourceLayer:'road'})||[]:null);}catch{/* Tiles may still be loading. */}   // realRoads: 실폭도로 면으로 폭(도시 생활과 같은 셈)
+      try{this.roads.update(this.map.querySourceFeatures?.('ofm',{sourceLayer:'transportation'})||[],this.map.querySourceFeatures?.('roads',{sourceLayer:'road'})||[]);}catch{/* Tiles may still be loading. */}   // 실폭도로 면으로 폭(도시 생활과 같은 셈 — 모든 모드)
     }
     this.exitCoordinates=this.getExitCoordinates().filter(p=>contains(this.box!,p));
     const canvas=this.map.getCanvas(),screen=this.map.project?{project:(p:LngLatPt)=>this.map.project!(p),width:canvas.clientWidth,height:canvas.clientHeight}:null;

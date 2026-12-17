@@ -1,0 +1,73 @@
+// 지도 건물 타일 합치기(2026-12-15 바탕 지도 정밀화 3단계): 국토부 건물 타일(서버 /api/buildings — 층 building · 칸 name · floors · height)에
+// 같은 자리 OpenFreeMap(OSM) 건물 중 국토부 윤곽과 겹치지 않는 것만 더해 층 building 하나로 다시 쓴다.
+//  국토부 자료에 아직 없는 새 건물(송도 새 아파트 등)이 OSM 으로 채워진다. 두 자료가 같은 건물을 그리면 국토부 것만(계획서 위험 「국토부 우선」).
+//  겹침 판정: 국토부 면을 격자에 칠해 두고, OSM 건물 하나가 덮는 칸 중 국토부가 칠한 칸의 비율이 OVERLAP_SHARE 이상이면 버린다
+//  (격자 칸 한 변 = 타일 한 변 / GRID — z14 에서 약 3.8 m. 칸 가운데가 하나도 안 드는 작은 건물은 고리 꼭짓점 평균 자리 칸 하나로 본다).
+// Worker(map/tile_worker.mts)와 화면 쪽(Worker 가 없을 때 · map/tile_jobs.mts)이 같이 부른다 — DOM 을 쓰지 않는다.
+// 본체가 직접 import 하는 모듈(real_roads.mts)만 부른다(본체에 같은 단계 import 줄 — 첫 화면 요청 한 단계).
+import { encodeLayer, readLayer, ringsOf, type TileWriteFeature } from './real_roads.mts';
+
+const GRID = 512;
+const OVERLAP_SHARE = 0.3;
+
+type Ring = [number, number][];
+// 고리들(짝홀 규칙 — 중정은 비운다)이 덮는 격자 칸마다 visit(칸 번호). 칸 가운데가 면 안이면 덮은 칸
+function eachCell(rings:readonly Ring[], cell:number, visit:(index:number) => void) {
+  let top = Infinity, bottom = -Infinity;
+  for (const ring of rings) for (const [, y] of ring) { if (y < top) top = y; if (y > bottom) bottom = y }
+  const rowFrom = Math.max(0, Math.ceil(top / cell - .5)), rowTo = Math.min(GRID - 1, Math.floor(bottom / cell - .5));
+  const cross:number[] = [];
+  for (let row = rowFrom; row <= rowTo; row++) {
+    const y = (row + .5) * cell;
+    cross.length = 0;
+    for (const ring of rings) {
+      for (let i = 1; i < ring.length; i++) {
+        const [ax, ay] = ring[i - 1]!, [bx, by] = ring[i]!;
+        if ((ay <= y) !== (by <= y)) cross.push(ax + (y - ay) / (by - ay) * (bx - ax));
+      }
+    }
+    cross.sort((left, right) => left - right);
+    for (let k = 0; k + 1 < cross.length; k += 2) {
+      const colFrom = Math.max(0, Math.ceil(cross[k]! / cell - .5)), colTo = Math.min(GRID - 1, Math.floor(cross[k + 1]! / cell - .5));
+      for (let col = colFrom; col <= colTo; col++) visit(row * GRID + col);
+    }
+  }
+}
+// 고리 첫째(바깥)의 꼭짓점 평균이 든 칸(격자 밖이면 -1)
+function centerCell(rings:readonly Ring[], cell:number):number {
+  const outer = rings[0];
+  if (!outer?.length) return -1;
+  let sumX = 0, sumY = 0;
+  for (const [x, y] of outer) { sumX += x; sumY += y }
+  const col = Math.floor(sumX / outer.length / cell), row = Math.floor(sumY / outer.length / cell);
+  return col >= 0 && col < GRID && row >= 0 && row < GRID ? row * GRID + col : -1;
+}
+const cleanProps = (props:Record<string, string | number | null>):Record<string, string | number> =>
+  Object.fromEntries(Object.entries(props).filter((entry):entry is [string, string | number] => entry[1] !== null));
+
+// kr: 국토부 건물 타일(층 building 이 든 것 — 부른 쪽이 isBuildingTile 로 확인) · ofm: 같은 z/x/y 의 OpenFreeMap 타일(층 여럿 — building 만 본다).
+//  결과는 층 building 하나(국토부 extent). 더할 OSM 건물이 없으면 국토부 타일 그대로
+export function mergeBuildingTiles(kr:Uint8Array, ofm:Uint8Array):Uint8Array {
+  const own = readLayer(kr, 'building'), extra = readLayer(ofm, 'building');
+  if (!extra.feats.length) return kr;
+  const extent = own.extent, cell = extent / GRID, scale = extent / extra.extent;
+  const taken = new Uint8Array(GRID * GRID), ownFeats:TileWriteFeature[] = [];
+  for (const feat of own.feats) {
+    if (feat.type !== 3) continue;
+    const rings = ringsOf(feat.geom);
+    eachCell(rings, cell, index => { taken[index] = 1 });
+    ownFeats.push({ type: 3, parts: rings, props: cleanProps(feat.props) });
+  }
+  const added:TileWriteFeature[] = [];
+  for (const feat of extra.feats) {
+    if (feat.type !== 3) continue;
+    const rings = ringsOf(feat.geom).map(ring => ring.map(([x, y]):[number, number] => [Math.round(x * scale), Math.round(y * scale)]));
+    let cells = 0, covered = 0;
+    eachCell(rings, cell, index => { cells++; covered += taken[index]! });
+    if (!cells) { const index = centerCell(rings, cell); cells = 1; covered = index >= 0 ? taken[index]! : 0 }
+    if (covered / cells >= OVERLAP_SHARE) continue;
+    added.push({ ...(feat.id === undefined ? {} : { id: feat.id }), type: 3, parts: rings, props: cleanProps(feat.props) });
+  }
+  if (!added.length) return kr;
+  return encodeLayer('building', [...ownFeats, ...added], extent);
+}

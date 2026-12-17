@@ -1357,10 +1357,10 @@ html[data-theme=dark] .acct-toast{color:var(--ink);box-shadow:0 10px 24px rgba(0
 .profile-body{padding-top:30px}
 @media(min-width:721px){.profile-sheet .login-card{width:min(400px,100%)}}
 
-/* 앱 지도 모드(주소 #app — 슝 앱의 웹뷰, index.html 첫 스크립트가 html[data-app=map]): 머리줄 · 검색 · 길찾기 · 메뉴 서랍 · 로그인 · 아래 시트(역 · 열차 · 버스 · 길찾기 정보창) · 롤코 탑승 막대는
+/* 앱 지도 모드(주소 #app — 슝 앱의 웹뷰, index.html 첫 스크립트가 html[data-app=map]): 머리줄 · 검색 · 길찾기 · 메뉴 서랍 · 로그인 · 아래 시트(역 · 열차 · 버스 · 길찾기 정보창 — 건물 가게 목록 .shops 만 웹이 그린다) · 롤코 탑승 막대는
    앱이 제 화면으로 그린다 — 웹 쪽은 숨기고 지도(+ − · 내 위치 단추 · 지도 출처 · 실시간 알림 줄 · 모드 바꾸는 중 게이지)만. 일반 웹에는 이 표시가 없다 */
 html[data-app=map] .app{grid-template-rows:minmax(0,1fr)!important}
-html[data-app=map] :is(.mast,.route-cta,.map-status,.legend,.settings-panel,.menu-scrim,.login-sheet,.acct-live,.sheet,.ride-bar,.jbar,.bus-follow-ui){display:none!important}
+html[data-app=map] :is(.mast,.route-cta,.map-status,.legend,.settings-panel,.menu-scrim,.login-sheet,.acct-live,.sheet:not(.shops),.ride-bar,.jbar,.bus-follow-ui){display:none!important}
 html[data-app=map] .event-kind-float{display:none}   /* 행사 분류 칸 줄은 앱 네이티브(setEventKind) — 본체도 앱 지도 모드면 안 그린다 */
 html[data-app=map] .rg-host:empty{display:none}   /* 타고 가기 카드는 앱 네이티브(rideCard · rideAct) — 본체도 앱 지도 모드면 웹 카드를 그리지 않는다 · 카메라 · 위치는 웹 그대로. 도착 연기(MapArrival · 못 틀면 「슝 도착!」 말풍선)만 웹이 그린다(2026-12-01 ㉯) */
 html[data-app=map] .bus-notice{bottom:max(124px,var(--app-notice-lift,0px))}   /* 124 = 앱 길찾기 단추(아래 16 + 높이 52) + 안전 영역(가장 큰 48 — 웹뷰 env() 는 앱 값과 같다고 믿을 수 없다) + 8. 시트 · 경로 막대는 본체 liftAppNotice */
@@ -1547,3 +1547,42 @@ html[data-theme=dark] .sy-btn.on-ticket,html[data-theme=dark] .sy-btn.on-ticket.
 .lang-list .lang-choice[aria-pressed=true]{background:var(--selected)}
 .lang-check{display:inline-flex;width:20px;height:20px;flex:none;color:var(--ink)}
 html[data-theme=dark] .lang-check{color:var(--syung)}
+/* 건물 가게 목록(ui/building_shops_sheet.tsx · 2026-12-16 사용자 시안 c) — 머리 노란 띠 · 줄 왼쪽 종류 색 막대 4 · 이름 둥근 글꼴 19 · 지점 오른쪽 · 종류 그림 오른쪽 14 */
+.sheet .bshop-head{position:relative;padding:var(--space-3) 14px;background:var(--syung);color:var(--syung-ink)}
+.sheet .bshop-sheet .bshop-head .tp-dest,.sheet .bshop-sheet .bshop-head .tp-now{color:var(--syung-ink)}   /* (다크의 .train-inspect .tp-now 옅은 글자를 이긴다) */
+.sheet .bshop-head .tp-now{opacity:.75}
+.sheet .bshop{list-style:none;margin:var(--space-2) 0 0;padding:0}
+.sheet .bshop li{position:relative;display:flex;align-items:center;gap:var(--space-3);min-width:0;min-height:54px;padding-left:var(--space-4)}
+.sheet .bshop li:before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:2px;background:var(--k)}
+.sheet .bshop li+li{border-top:1px solid var(--rule)}
+/* 층 제목(2026-12-17 사용자 「층별로 정리해줘」): 목록 왼쪽 줄에 맞춘 작은 굵은 글 · 묶음 사이는 넓게 */
+.sheet .bshop-level{margin:var(--space-5) 0 0;font-size:var(--text-15);font-weight:var(--weight-bold);line-height:1.3;color:var(--ink)}
+.sheet .bshop-level+.bshop{margin-top:0}
+/* 머리 노랑을 시트 위 끝(손잡이 자리) · 좌우 끝까지(2026-12-17 사용자): 시트의 좌우 여백을 없애고 목록 · 머리 글이 같은 여백을 따로 갖는다 — 글 자리는 그대로 */
+.sheet.shops{--shops-side:max(var(--space-5),calc((100% - 760px)/2));padding-left:0;padding-right:0}
+.sheet.shops .sheet-grab{width:100%;margin:-10px 0 0;border-radius:var(--radius-22) var(--radius-22) 0 0;background:var(--syung)}
+.sheet.shops .sheet-grab::before{background:var(--syung-ink);opacity:.45}
+.sheet.shops .sheet-grab:is(:hover,:active,:focus-visible)::before{background:var(--syung-ink);opacity:.8}
+.sheet.shops .bshop-group{padding:0 var(--shops-side)}
+.sheet .bshop-text{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);min-width:0;flex:1}
+.sheet .bshop-name,.sheet .bshop-branch{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet .bshop-main{display:flex;align-items:baseline;gap:var(--space-2);min-width:0}
+.sheet .bshop-floor{flex:0 1 auto;min-width:0;max-width:40%;overflow:hidden;text-overflow:ellipsis;font-size:var(--text-13);color:var(--secondary);white-space:nowrap}   /* 이름 옆 확인된 층(자료 층 칸 — 모르면 없음) */
+.sheet .bshop-name{min-width:0;font-family:var(--round);font-weight:var(--weight-regular);font-size:var(--text-19);color:var(--ink)}
+.sheet .bshop-branch{flex:0 1 auto;min-width:0;font-size:var(--text-13);color:var(--muted)}
+.sheet .bshop-ic{flex:none;width:14px;height:14px;opacity:.9}
+/* 머리 띠(2026-12-17 사용자 확정 8차 · ui/building_shops_sheet.tsx Scene): 높이 120 · 오른쪽 그림 자리(320 · 좁으면 폭의 46 %)와 왼쪽 글 칸을 떼어 둔다(겹치지 않음).
+   뒤 도시 풍경만 글 쪽으로 갈수록 흐려져 노랑 속으로 사라진다(mask — 보이는 폭 기준) · 앞 건물 · 기둥 · 나무는 또렷 · 띠 아래 굵은 선이 땅.
+   첫 줄은 크게(두 줄까지 · 낱말 단위) · 둘째 줄은 작고 옅게. 그림 색은 타고 가기 풍경 색(tools/ride_motion/make.mjs · 낮 / 밤) */
+.sheet .bshop-sheet .bshop-head{--bs-art-w:min(320px,46%);height:120px;padding:0;box-sizing:border-box;overflow:hidden;border-bottom:3px solid var(--syung-ink);
+  --bs-walk:#f3e2a9;--bs-blue:#8fb3d9;--bs-mint:#a9dcc6;--bs-coral:#ffb38a;--bs-cream:#ffe9a8;--bs-pink:#f6a5a5;--bs-win:#fff;--bs-glass:#d8ecff;--bs-roof:#5d7fa8;
+  --bs-red:#f2695c;--bs-door:#8a5a3c;--bs-leaf:#6fc27c;--bs-leaf2:#8fd68a;--bs-trunk:#a07a4a;--bs-grey:#666b70;--bs-shade:rgba(20,20,20,.2);--bs-lit:rgba(255,255,255,.4)}
+html[data-theme=dark] .sheet .bshop-sheet .bshop-head{--bs-walk:#2c3260;--bs-blue:#3a4a8c;--bs-mint:#2f6a80;--bs-coral:#7a5a9a;--bs-cream:#56609c;--bs-pink:#8a4f84;--bs-win:#ffe08a;--bs-glass:#ffe08a;--bs-roof:#8a93c8;
+  --bs-red:#d0607a;--bs-door:#2a2f5a;--bs-leaf:#2f7a6a;--bs-leaf2:#3d8a5e;--bs-trunk:#4b5487;--bs-grey:#8f969e;--bs-shade:rgba(0,0,0,.3);--bs-lit:rgba(255,255,255,.18)}
+.sheet .bshop-sheet .bshop-head-text{position:absolute;left:calc(var(--shops-side) + 16px);right:calc(var(--bs-art-w) + 8px);top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0}
+.sheet .bshop-sheet .bshop-head .tp-dest{font-size:var(--text-24)!important;line-height:1.2;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere;white-space:normal}
+.sheet .bshop-sheet .bshop-head .tp-now{font-size:var(--text-13);font-weight:var(--weight-semibold);line-height:1.2;margin:0;opacity:.68;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .bshop-sheet .bshop-art{position:absolute;top:0;right:0;bottom:0;width:var(--bs-art-w);display:block}
+.sheet .bshop-sheet .bshop-art svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.sheet .bshop-sheet .bshop-scene{-webkit-mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.25) 25%,rgba(0,0,0,.8) 55%,#000 75%);mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.25) 25%,rgba(0,0,0,.8) 55%,#000 75%)}
+html[data-theme=dark] .sheet .bshop-sheet .bshop-head{border-bottom-color:#000}

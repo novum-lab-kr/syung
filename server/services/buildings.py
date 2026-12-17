@@ -11,8 +11,9 @@ from server.services.vector_tiles import TileSource, VectorTileService
 from server.store.mbtiles import MBTilesFile
 
 MIN_ZOOM, MAX_ZOOM = 13, 14   # pipeline/build_kr_buildings.py 와 같게
+LAYER = "building"
 
 
 class BuildingTileService(VectorTileService):
     def __init__(self, tiles: TileSource | None = None):
-        super().__init__(tiles or MBTilesFile(BuildingsConfig.from_env().tiles_file), MIN_ZOOM, MAX_ZOOM)
+        super().__init__(tiles or MBTilesFile(BuildingsConfig.from_env().tiles_file), MIN_ZOOM, MAX_ZOOM, LAYER)

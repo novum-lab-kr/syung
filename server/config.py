@@ -464,3 +464,27 @@ class RoadsConfig:
     @classmethod
     def from_env(cls) -> RoadsConfig:
         return cls(tiles_file=Path(_env("SYUNG_ROADS_MBTILES", "/var/lib/subway-live/kr-roads.mbtiles")))
+
+
+@dataclass
+class ShopsConfig:
+    """가게 벡터 타일(/api/shops/{z}/{x}/{y}.pbf, 2026-12-15): 소상공인 상가(상권)정보를
+    pipeline/build_kr_shops.py 가 만든 MBTiles 한 파일. 건물 · 도로 타일과 같이 git · 릴리스에 싣지 않고 서버에 따로 올려
+    옆 이름 → 이름 바꿔 끼우기로 바꾼다(분기마다). 파일이 없으면 타일 주소가 503."""
+    tiles_file: Path = Path("/var/lib/subway-live/kr-shops.mbtiles")
+
+    @classmethod
+    def from_env(cls) -> ShopsConfig:
+        return cls(tiles_file=Path(_env("SYUNG_SHOPS_MBTILES", "/var/lib/subway-live/kr-shops.mbtiles")))
+
+
+@dataclass
+class SidewalksConfig:
+    """인도 면 벡터 타일(/api/sidewalks/{z}/{x}/{y}.pbf, 2026-12-15): 국토지리정보원 국가기본도 보도경계면을
+    pipeline/build_kr_sidewalks.py 가 만든 MBTiles 한 파일. 건물 · 도로 타일과 같이 git · 릴리스에 싣지 않고 서버에 따로 올려
+    옆 이름 → 이름 바꿔 끼우기로 바꾼다(해마다). 파일이 없으면 타일 주소가 503."""
+    tiles_file: Path = Path("/var/lib/subway-live/kr-sidewalks.mbtiles")
+
+    @classmethod
+    def from_env(cls) -> SidewalksConfig:
+        return cls(tiles_file=Path(_env("SYUNG_SIDEWALKS_MBTILES", "/var/lib/subway-live/kr-sidewalks.mbtiles")))

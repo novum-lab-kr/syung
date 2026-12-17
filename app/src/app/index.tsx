@@ -16,7 +16,7 @@ import { RouteButton } from '../components/RouteButton';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { followAndroidRide } from '../map/androidRide';
-import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type BusSelection, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
+import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type MapMessage, type PrefsState, type RoutePlan, type SkyState, type StationInfo, type ThemeState, type TrainInfo } from '../map/bridge';
 import { endRideActivity, followRideCard, forgetServerArrival, onServerArrival, resumeRideActivity, rideCardArrived, serverArrivalRefused, setRideBusStops } from '../map/liveActivity';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
 import { setRideBackground } from '../map/rideBackground';
@@ -25,14 +25,15 @@ import { rideShareBegin, rideShareCard, rideShareEnded, rideShareFollow } from '
 import { BusSheet } from '../sheets/BusSheet';
 import { EventListSheet, type EventListState } from '../sheets/EventListSheet';
 import { EventModal } from '../sheets/EventModal';
-import { JourneySheet, type EndKind, type JourneyEnd, type JourneyMemory } from '../sheets/JourneySheet';
+import { JourneySheet, type EndKind, type JourneyEnd, type JourneyMemory, type JourneyStart } from '../sheets/JourneySheet';
 import { MapPointSheet, type MapPoint } from '../sheets/MapPointSheet';
 import { RideBar } from '../sheets/RideBar';
 import { RideCard, type SkyReport } from '../sheets/RideCard';
 import type { Plan } from '../sheets/routeView';
+import { afterClose, coverByShops, type Selected } from '../sheets/shopsCover';
 import { StationSheet } from '../sheets/StationSheet';
 import { TrainSheet } from '../sheets/TrainSheet';
-import type { BusSheetView, LineColors, SendCommand, TrainUpdate } from '../sheets/types';
+import type { LineColors, SendCommand, TrainUpdate } from '../sheets/types';
 import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { eventKindCounts, eventModalView, eventRows, fetchEvents, type DayEvent } from '../data/events';
@@ -44,16 +45,6 @@ import { useDevMode } from '../map/devMode';
 import { noteMapMode, rideLogDeveloperOf, sendRideLog } from '../map/rideLog';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
-
-type Selected =
-  | { kind: 'station'; station: StationInfo }
-  | { kind: 'train'; train: TrainInfo }
-  | { kind: 'bus'; view: BusSheetView; selection: BusSelection }
-  | { kind: 'eventList' }
-  | { kind: 'journey'; initial?: { end: EndKind; place: JourneyEnd & { name: string }; station?: StationInfo } }
-  // 지도 빈 자리 길게 누름(다리 mapLongPress) — 출발 · 도착을 묻는 작은 시트
-  | { kind: 'mapPoint'; at: MapPoint }
-  | null;
 
 // 지도(web setPadding)가 패딩을 옮기는 시간 300ms + 여유
 const PADDING_EASE_MS = 350;
@@ -95,6 +86,7 @@ export default function MapScreen() {
   const [journey, setJourney] = useState<JourneyMemory | null>(null);
   const journeyBack = useRef<(() => void) | null>(null);   // 길찾기 시트의 한 단계 뒤로(모서리 ‹ · ✕ 와 같다) — 시트가 걸어 둔다
   const journeyPress = useRef<((at: MapPoint) => boolean) | null>(null);   // 길찾기 시트가 지도 길게 누름을 먼저 받기(한쪽이 정해진 검색 — sheets/journeyPress) — 시트가 걸어 둔다
+  const journeyHalf = useRef<JourneyStart | null>(null);   // 길찾기 시트의 한쪽만 정한 검색 — 시트가 걸어 둔다
   const [sheetHeight, setSheetHeight] = useState(0);
   // 오늘 문화행사: 지도 핀은 웹 지도가 그리고, 단추 · 분류 칩 · 목록 · 행사 창은 앱이 그린다(자료는 서버에서 따로 받는다)
   const [eventsLoad, setEventsLoad] = useState<EventsLoad>({ kind: 'idle' });
@@ -114,6 +106,8 @@ export default function MapScreen() {
   const [rideEnding, setRideEnding] = useState(false);
   const selectedNow = useRef<Selected>(null);
   const mapClosedBus = useRef(false);
+  const mapClosedShops = useRef(false);
+  const journeyOn = useRef(false);   // 길찾기 중(지난 검색이 있다) — 다리 메시지를 받을 때 본다
 
   // 지금 지도에 그린 경로(/api/route plans[] 한 개) — 지도가 다시 뜨면 ready 때 다시 그린다
   const shownPlan = useRef<RoutePlan | null>(null);
@@ -247,6 +241,16 @@ export default function MapScreen() {
         if (selectedNow.current?.kind === 'bus') mapClosedBus.current = true;
         setSelected((current) => (current?.kind === 'bus' ? null : current));
         break;
+      // 건물 가게 목록(웹 지도가 그린다): 앱 시트 · 길찾기 단추를 치운다. 다른 건물로 바뀔 때도 또 온다(이미 가게면 그대로 — 되돌릴 검색을 잃지 않게)
+      case 'shopsOpened':
+        mapClosedShops.current = false;
+        setSelected((current) => coverByShops(current, journeyHalf.current));
+        break;
+      // 앱이 다른 시트를 고른 뒤에 늦게 올 수 있다 — 지금 고른 것이 가게일 때만 되돌린다
+      case 'shopsClosed':
+        if (selectedNow.current?.kind === 'shops') mapClosedShops.current = true;
+        setSelected((current) => (current?.kind === 'shops' ? afterClose(current, journeyOn.current && !lastRideCard.current) : current));
+        break;
       case 'followChanged': {
         // 시트가 보고 있는 것을 놓쳤을 때만 단추를 보인다 — 시트를 닫거나 바꾸며 놓은 것(unwatchTrain · closeBus)은 아니다
         const shown = selectedNow.current;
@@ -285,7 +289,7 @@ export default function MapScreen() {
   }, [routeBottom, send]);
   const dropJourney = useCallback(() => { setJourney(null); clearRoute(); }, [clearRoute]);
   // 시트 닫기: 길찾기 중(지난 검색이 있고 타고 가는 중이 아님)이면 역 · 열차 시트가 길찾기 시트를 잠깐 가린 것이라 길찾기 목록으로 돌아간다(아래 막대를 없애 돌아올 곳이 여기뿐 — 웹 journey-ui 와 같게)
-  const closeSheet = useCallback(() => setSelected(journey && !lastRideCard.current ? { kind: 'journey' } : null), [journey]);
+  const closeSheet = useCallback(() => setSelected((current) => afterClose(current, journey !== null && !lastRideCard.current)), [journey]);
   // 길찾기 시트를 닫으면(✕ · 손잡이 내려 끌기 · 안드로이드 뒤로) 길찾기 끝 — 고른 길과 지도 경로를 지운다(2026-12-04 사용자 · 아래 막대 없앰).
   // 「이 길로 출발」은 시트만 닫아(setSelected(null)) 타고 가는 동안 경로를 둔다(타고 가기가 끝나면 rideCard 가 지운다)
   const closeJourney = useCallback(() => { dropJourney(); setSelected(null); }, [dropJourney]);
@@ -306,7 +310,10 @@ export default function MapScreen() {
     shownPlan.current = null;
     previewed.current = null;
     send({ type: 'clearRoute' });
-    setSelected((current) => (current?.kind === 'journey' ? null : current));
+    setSelected((current) => {
+      if (current?.kind === 'shops') return { kind: 'shops', half: null };   // 가게 목록은 두되, 그 밑에 가린 검색도 비운다(닫을 때 되살아나지 않게)
+      return current?.kind === 'journey' ? null : current;
+    });
   }), [ready, send]);
 
   // 개발자 타고 가기 기록(2026-12-03): 지도가 뜰 때 · 회원이 바뀔 때 개발자 회원인지 알린다(알 때만 — rideLog.ts).
@@ -323,6 +330,7 @@ export default function MapScreen() {
   }, [ready, insets.bottom, insets.left, insets.right, send]);
 
   useEffect(() => { selectedNow.current = selected; }, [selected]);
+  useEffect(() => { journeyOn.current = journey !== null; }, [journey]);
   // 앱 테마(메뉴 자동/라이트/다크)와 시스템 모양을 맞춘다 — 안 맞추면 폰이 라이트일 때 다크 앱의 상태바 시각 글자가 검정으로 남는다
   useEffect(() => { Appearance.setColorScheme(theme.name); }, [theme.name]);
 
@@ -334,6 +342,14 @@ export default function MapScreen() {
     if (busOpen.current && !open && !mapClosedBus.current) send({ type: 'closeBus' });
     busOpen.current = open;
     mapClosedBus.current = false;
+  }, [selectedKind, send]);
+  // 건물 가게 목록도 같게: 다른 시트를 열거나 안드로이드 뒤로 가기로 앱이 먼저 치웠을 때만 웹 시트를 닫는다
+  const shopsOpen = useRef(false);
+  useEffect(() => {
+    const open = selectedKind === 'shops';
+    if (shopsOpen.current && !open && !mapClosedShops.current) send({ type: 'closeShops' });
+    shopsOpen.current = open;
+    mapClosedShops.current = false;
   }, [selectedKind, send]);
 
   // 시트 높이를 지도에 알린다(따라가기 · 맞추기가 시트 위로 잡게). 지도가 패딩을 움직이는 동안 경로를 맞추면 그 움직임이 끊겨 패딩이 옛 값에 남으니,
@@ -536,7 +552,7 @@ export default function MapScreen() {
           <JourneySheet colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})}
             memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }}
             onPlace={(hit) => focusPlace(hit.lat, hit.lng)} onMarker={placeMarker} onCenterPin={centerPin} askCenter={askCenter} showRoute={showRoute} clearRoute={clearRoute} onClose={closeJourney}
-            onRide={(to, from, sharedFrom) => { setSelected(null); beginRide(to, from, sharedFrom); }} onTicket={openTicketFrom} backKeyRef={journeyBack} pressRef={journeyPress} />
+            onRide={(to, from, sharedFrom) => { setSelected(null); beginRide(to, from, sharedFrom); }} onTicket={openTicketFrom} backKeyRef={journeyBack} pressRef={journeyPress} halfRef={journeyHalf} />
         ) : null}
         </SheetHeightContext.Provider>
         {eventModal ? <EventModal view={eventModal} onRoute={() => eventRoute(eventModal)} onClose={() => setEventModal(null)} /> : null}
