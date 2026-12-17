@@ -214,6 +214,11 @@ class LicenseTest(unittest.TestCase):
         self.assertTrue(self.gone([closed, self.licence("영업/정상", "옛집", road="서울특별시 서초구 다른로 1", lot="서울특별시 서초구 서초동 10-3", east="200061")]))
         self.assertFalse(self.gone([closed, self.licence("영업/정상", "옛집", road="서울특별시 서초구 다른로 1", lot="서울특별시 서초구 서초동 10-3", east="200059")]))   # 옆 번지로 옮겨 영업 중
         self.assertFalse(self.gone([self.licence("폐업", "옛집", "2026-08-01", east="")]))   # 닫힌 자리를 몰라 옮겼는지 못 본다
+        self.assertFalse(self.gone([closed, self.licence("폐업", "옛집", "2020-01-01", east="")]))   # 닫힌 기록 둘 중 한 자리라도 모르면 남긴다
+        self.assertFalse(self.gone([closed, self.licence("폐업", "옛집", "2020-01-01", east="NaN")]))
+        self.assertFalse(self.gone([self.licence("폐업", "옛집", "2026-08-01", east="inf")]))
+        self.assertTrue(self.gone([closed, self.licence("영업/정상", "옛집", road="서울특별시 서초구 다른로 1", lot="서울특별시 서초구 서초동 10-3", east="NaN")]))   # 영업 인허가 좌표가 NaN 이어도 짓기가 멈추지 않는다
+        self.assertFalse(self.gone([closed, self.licence("영업/정상", "옛집", road="경기도 과천시 다른로 1", lot="경기도 과천시 과천동 1", east="200030")]))   # 서울만 지어도 시도 경계 너머로 옮긴 가게를 본다
         self.assertFalse(self.gone([closed], 지번주소="서울특별시 서초구 서초동"))   # 번지를 몰라 같은 지번에서 영업 중인지 못 본다
         self.assertFalse(self.gone([closed, self.licence("휴업", "옛집")]))
         self.assertFalse(self.gone([self.licence("폐업", "옛집")]))   # 폐업일을 모른다
@@ -253,6 +258,30 @@ class LicenseTest(unittest.TestCase):
             ["영업/정상", name, "2001-01-01", "", "한식", f"서울특별시 서초구 서초대로 {number}", "1", "1"] for name, number in opened.items()])], "2026-10-01")
         self.assertEqual(build.trusted_trades(folder / "sbiz.zip", ["서울.csv"], licenses), {("I20101", "식당")})
         self.assertFalse(any(record.matched for records in licenses.values() for record in records))   # 재기만 하고 맞춤 표시는 남기지 않는다
+
+    def trusted(self, kinds: tuple[str, ...], trades: tuple[str, ...]) -> set[tuple[str, str]]:
+        """소분류마다 한 가게 — 업종 trades 모두에 같은 주소 · 같은 이름 영업 인허가가 있을 때(맞는 비율 100%) 믿는 쌍."""
+        text = io.StringIO()
+        writer = csv.writer(text)
+        writer.writerow([*HEADER, "도로명주소"])
+        writer.writerows([["MA", f"가게{kind}", "", kind[:2], "", kind, "1", "127.0276", "37.4979", "", "", f"서울특별시 서초구 서초대로 {number}"]
+                          for number, kind in enumerate(kinds, 1)])
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        with zipfile.ZipFile(folder / "sbiz.zip", "w") as archive:
+            archive.writestr("서울.csv", "\ufeff" + text.getvalue())
+        rows = [["영업/정상", f"가게{kind}", "2001-01-01", "", "", f"서울특별시 서초구 서초대로 {number}", "1", "1"] for number, kind in enumerate(kinds, 1)]
+        return build.trusted_trades(folder / "sbiz.zip", ["서울.csv"], build.load_licenses([self.write(trade, self.HEAD, rows) for trade in trades], "2026-10-01"))
+
+    def test_untrusted_kinds_stay_out_even_at_full_cover(self) -> None:
+        # 편의점 · 슈퍼마켓 · 꽃집 · 골프 연습장 · 세탁소 · 셀프 빨래방 · 숙박은 다 맞아도 안 믿는다 — 소매 중 약국 · 안경점은 믿는다
+        never = ("G20405", "G20404", "G21901", "R10311", "S20901", "S20902", "I10102")
+        self.assertEqual(self.trusted((*never, "G21501", "G21602"), ("업종",)), {("G21501", "업종"), ("G21602", "업종")})
+
+    def test_trusted_trades_do_not_depend_on_file_order(self) -> None:
+        both = {("I21001", "일반"), ("I21001", "제과")}
+        self.assertEqual(self.trusted(("I21001",), ("일반", "제과")), both)
+        self.assertEqual(self.trusted(("I21001",), ("제과", "일반")), both)
 
     def test_new_shop_after_since_unmatched_with_measured_kind(self) -> None:
         licenses = self.licenses([

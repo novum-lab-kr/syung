@@ -40,11 +40,11 @@
   「부자공인중개사사무소」를 빼지 않게). 더하기: 기준일 뒤 인허가 · 영업 중 · 맞는 상가정보가 없음 · 좌표 있음 · 고른 시도 안.
   빼기(기준일 전 폐업 · closed_before · 2026-12-17): 폐업 인허가가 있다고 다 문 닫은 것이 아니라(편의점은 휴게음식점 신고만 닫고 영업한다 · 옆 번지로
   옮긴 가게) 다섯 근거가 모두 맞을 때만 — ① 같은 주소 · 정확히 같은 이름 인허가가 모두 「폐업」 + 날짜 ② 그 소분류가 대개 그 인허가로 영업한다(짓는 때마다
-  잰다 · trusted_trades — 편의점 · 소매 · 골프 연습장 · 세탁소 · 숙박은 안 든다) ③ 같은 지번에도 이름 맞는 영업 인허가가 없다
+  잰다 · trusted_trades — 편의점 · 소매(약국 · 안경점 빼고) · 골프 연습장 · 세탁소 · 숙박은 비율과 상관없이 안 든다) ③ 같은 지번에도 이름 맞는 영업 인허가가 없다
   ④ 상가정보에 폐업보다 앞 달에 올랐다 ⑤ 닫힌 자리 60 m 안에도 이름 맞는 영업 인허가가 없다. 하나라도 엇갈리거나 모르면 남긴다.
   새 가게 소분류는 그 업태(파일 이름 : 업태구분명 [/ 첫 진료과목])가 영업 중 인허가와 맞은 상가정보에서 가장 많은 소분류(짓는 때마다 센다 —
   식당 「기타」는 카페로 가는 등 거칠다), 층은 비운다.
-  인허가 새 가게는 지번코드가 없어 원래 좌표 그대로다. 2026-09 판 + 2026-12-14 인허가(위 15개 파일): 뺌 기준일 뒤 5,436 · 전 11,418 · 더함 9,695.
+  인허가 새 가게는 지번코드가 없어 원래 좌표 그대로다. 2026-09 판 + 2026-12-14 인허가(위 15개 파일): 뺌 기준일 뒤 5,436 · 전 11,412 · 더함 9,695.
 - 결과 층 하나 `shop`(Point · 가게 하나), 칸(값이 있을 때만 — 웹 가게 층이 읽는 계약 · server/services/shops.py):
     name    상호명(늘)        branch 지점명
     cat     대분류 코드(늘)   kind   소분류 코드(늘)
@@ -116,7 +116,10 @@ TRUST_COVER = 0.5
 TRUST_TRADE = 0.05
 # 닫힌 자리에서 이 거리 안에 이름이 맞는 영업 인허가가 있으면 남긴다 — 바로 옆 번지로 옮겨 영업 중인 가게(2026-12-17 이 조건 없이 12,182곳을 뺐을 때 178곳)
 MOVED_M = 60.0
-UNTRUSTED_CAT = "I1"   # 숙박 — 숙박업을 닫고 관광숙박업으로 바꿔 영업 중인 호텔이 있는데 관광숙박업 파일은 싣지 않는다(2026-12-17 호텔티롤)
+# 맞는 비율이 얼마든 믿지 않는 소분류(앞글자) — 숙박 I1(숙박업을 닫고 관광숙박업으로 바꿔 영업 중인 호텔이 있는데 관광숙박업 파일은 싣지 않는다 ·
+# 2026-12-17 호텔티롤) · 소매 G2(편의점 G20405 · 슈퍼마켓 G20404 …) · 골프 연습장 · 세탁소 · 셀프 빨래방. 소매 중 자기 업종 인허가로만 여는 약국 · 안경점은 잰 비율로 본다
+UNTRUSTED_KINDS = ("I1", "G2", "R10311", "S20901", "S20902")
+LICENSED_RETAIL = ("G21501", "G21602")
 LICENSE_SRS = "EPSG:5174"
 NAME_NOISE = re.compile(r"\((?:주|유)\)|주식회사|유한회사|[\s()\[\]{}·.,'\"\-_&/㈜]")
 LOT_ADDRESS = re.compile(r"(.*?(?:동|리|가|로))\s*(산?)\s*(\d+)(?![\d가])(?:-(\d+))?")   # 「을지로2가 199-39」의 2 는 번지가 아니다
@@ -206,8 +209,17 @@ class License:
         self.matched = False
 
 
+def spot_of(record: License) -> Point | None:
+    """인허가 좌표 — 비었거나 숫자가 아니거나 NaN · 무한대면 None."""
+    try:
+        east, north = float(record.x), float(record.y)
+    except ValueError:
+        return None
+    return (east, north) if math.isfinite(east) and math.isfinite(north) else None
+
+
 class OldClose(NamedTuple):
-    """기준일 뒤 폐업까지 아우른 영업 중이 아닌 인허가 한 줄 — closed 는 「폐업」이고 날짜가 있을 때만, spot 은 좌표(EPSG:5174 · m)가 있을 때만."""
+    """기준일 뒤 폐업까지 아우른 영업 중이 아닌 인허가 한 줄 — closed 는 「폐업」이고 날짜가 있을 때만, spot 은 좌표(EPSG:5174 · m)를 읽을 수 있을 때만."""
     name: str
     closed: str
     trade: str
@@ -215,7 +227,7 @@ class OldClose(NamedTuple):
 
 
 class OldCloses:
-    """기준일 전 폐업을 가리는 자료 — 고른 시도만(옛 폐업은 영업 중보다 많아 전국을 들고 있지 않는다)."""
+    """기준일 전 폐업을 가리는 자료 — 폐업 · 지번은 고른 시도만(옛 폐업은 영업 중보다 많아 전국을 들고 있지 않는다), 영업 중 자리는 전국(시도 경계 너머로 옮긴 가게)."""
 
     def __init__(self, regions: tuple[str, ...]) -> None:
         self.regions = regions
@@ -225,19 +237,16 @@ class OldCloses:
         self.trusted: set[tuple[str, str]] = set()                            # (상가정보 소분류, 인허가 업종) — trusted_trades 가 채운다
 
     def add(self, row: dict[str, str], record: License, address: str) -> None:
+        spot = spot_of(record)
+        if record.open and spot:
+            self.open_spots.setdefault((int(spot[0] // MOVED_M), int(spot[1] // MOVED_M)), []).append((spot, record.name))
         lot = row.get(LOT_ADDRESS_COLUMN) or ""
         if (address or norm_address(lot)).split(" ", 1)[0] not in self.regions:
             return
-        try:
-            spot = (float(record.x), float(record.y))
-        except ValueError:
-            spot = None
         if record.open:
             key = norm_lot(lot)
             if key:
                 self.open_lots.setdefault(key, set()).add(record.name)
-            if spot:
-                self.open_spots.setdefault((int(spot[0] // MOVED_M), int(spot[1] // MOVED_M)), []).append((spot, record.name))
         elif address:
             closed = (row.get(LICENSE_COLUMNS["closed"]) or "").strip()[:10]
             done = (row.get(LICENSE_COLUMNS["state"]) or "").strip() == LICENSE_CLOSED
@@ -289,13 +298,13 @@ def trusted_trades(path: Path, members: list[str], licenses: dict[str, list[Lice
                     shops[kind] = shops.get(kind, 0) + 1
                     found = [record for record in licenses.get(norm_address(row.get(ADDRESS_COLUMN) or ""), ()) if record.open]
                     names = names_of(row)
-                    exact = next((record for record in found if record.name in names), None)
-                    if exact is not None:
-                        trades[kind, exact.trade] = trades.get((kind, exact.trade), 0) + 1
-                    if exact is not None or any(same_name(name, record.name) for record in found for name in names):
+                    exact = {record.trade for record in found if record.name in names}   # 업종마다 한 표 — 인허가 파일 차례에 기대지 않는다
+                    for trade in exact:
+                        trades[kind, trade] = trades.get((kind, trade), 0) + 1
+                    if exact or any(same_name(name, record.name) for record in found for name in names):
                         opened[kind] = opened.get(kind, 0) + 1
     return {(kind, trade) for (kind, trade), count in trades.items()
-            if kind[:2] != UNTRUSTED_CAT and opened[kind] >= shops[kind] * TRUST_COVER and count >= opened[kind] * TRUST_TRADE}
+            if (kind in LICENSED_RETAIL or not kind.startswith(UNTRUSTED_KINDS)) and opened[kind] >= shops[kind] * TRUST_COVER and count >= opened[kind] * TRUST_TRADE}
 
 
 def closed_before(row: dict[str, str], old: OldCloses) -> bool:
@@ -303,7 +312,7 @@ def closed_before(row: dict[str, str], old: OldCloses) -> bool:
       1) 같은 주소 · 정확히 같은 이름 인허가가 모두 「폐업」이고 폐업일이 있다(휴업 · 전출 · 말소가 섞이면 모른다)
       2) 그중 믿는 업종(trusted_trades)이 있다  3) 같은 지번에 이름이 맞는(품기 포함) 영업 인허가가 없다(도로명이 다르게 적힌 것) — 지번을 못 읽으면 남긴다
       4) 상가정보에 오른 달(상가업소번호)이 마지막 폐업보다 앞 달이다 — 닫은 뒤에 오른 가게는 인허가 없이 계속하는 가게일 수 있다
-      5) 닫힌 자리 MOVED_M 안에도 이름이 맞는 영업 인허가가 없다(바로 옆 번지로 옮겨 영업 중) — 닫힌 자리 좌표를 모르면 남긴다."""
+      5) 닫힌 자리 MOVED_M 안에도 이름이 맞는 영업 인허가가 없다(바로 옆 번지로 옮겨 영업 중) — 닫힌 자리 좌표를 하나라도 모르면 남긴다."""
     names = names_of(row)
     found = [close for close in old.closes.get(norm_address(row.get(ADDRESS_COLUMN) or ""), ()) if close.name in names]
     kind = (row.get(COLUMNS["kind"]) or "").strip()
@@ -312,12 +321,13 @@ def closed_before(row: dict[str, str], old: OldCloses) -> bool:
     listed = SHOP_ID.fullmatch((row.get(SHOP_ID_COLUMN) or "").strip())
     if listed is None or listed[1] >= max(close.closed for close in found)[:7].replace("-", ""):
         return False
-    spots = {close.spot for close in found if close.spot}
     lot = norm_lot(row.get(LOT_ADDRESS_COLUMN) or "")
-    if not spots or not lot:
+    if not lot:
         return False
     still = set(old.open_lots.get(lot, ()))
-    for spot in spots:
+    for spot in {close.spot for close in found}:
+        if spot is None:
+            return False
         still.update(old.open_near(spot))
     return not any(same_name(name, other) for other in still for name in names)
 
