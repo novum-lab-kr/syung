@@ -166,6 +166,7 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 		if (!ride || !following || yieldToOther()) return;
 		if (!followingTrain() || map.isMoving()) return;
 		const spot = trainLngLat(planOf(ride.train)), now = performance.now();
+		const fresh = !cam;
 		if (!cam || now - camAt > 1e3) cam = {
 			lng: spot.lng,
 			lat: spot.lat
@@ -178,13 +179,23 @@ function createRideAlong({ trainRenamed = () => null, map, geolocate, planner, t
 			};
 		}
 		camAt = now;
-		const key = `${cam.lng.toFixed(7)},${cam.lat.toFixed(7)}`;
+		const padding = pad(), key = `${cam.lng.toFixed(7)},${cam.lat.toFixed(7)}`;
+		if (!fresh && Math.abs(padding.bottom - (map.getPadding().bottom ?? 0)) > .5) {
+			camKey = key;
+			labelMode();
+			map.easeTo({
+				center: [cam.lng, cam.lat],
+				padding,
+				duration: 300
+			});
+			return;
+		}
 		if (key === camKey) return;
 		camKey = key;
 		labelMode();
 		map.jumpTo({
 			center: cam,
-			padding: pad()
+			padding
 		});
 	});
 	async function loadArrivals(index) {

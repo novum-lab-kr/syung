@@ -236,7 +236,7 @@ function RideCard({ view, actions, ending = false, setEnding = () => {} }) {
 	return /* @__PURE__ */ a("div", {
 		class: "rg-stack",
 		children: [
-			!view.following && /* @__PURE__ */ a("button", {
+			!view.following && (ending || !folded) && /* @__PURE__ */ a("button", {
 				type: "button",
 				class: "sheet-follow rg-follow",
 				onClick: actions.follow,
