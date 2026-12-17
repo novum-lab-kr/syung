@@ -1,4 +1,4 @@
-"""행사 글 외국어 채우기: 빈 글만 · 사람이 고친 값 먼저 · 공식 자료는 번호로만 · 숫자 검사 · 실패해도 한국어 목록(가짜 바깥 자료 — 바깥 호출 없음)."""
+"""행사 글 외국어 채우기: 빈 글만 · 사람이 고친 값 먼저 · 표기 사전은 이름 전체가 같을 때만 · 숫자 검사 · 실패해도 한국어 목록(가짜 바깥 자료 — 바깥 호출 없음)."""
 
 import json
 import sys
@@ -11,8 +11,8 @@ from unittest import mock
 from server.clock import KST
 from server.config import ROOT, CourseConfig
 from server.services.course import CourseService
-from server.services.event_translate import EventTranslator, build_terms, cultcode, names_in, same_numbers, usable
-from server.sources import claude_cli, seoul_open
+from server.services.event_translate import EventTranslator, build_terms, names_in, same_numbers, usable
+from server.sources import claude_cli
 from server.sources.claude_cli import ClaudeCliError
 from server.store.course_cache import CourseCache
 from server.store.event_texts import LANGS, read_fixes
@@ -45,10 +45,8 @@ class Case(unittest.TestCase):
         self.rows = [event_row()]
         self.asked = []
         self.answer = translate
-        self.names = []
         self.terms = []
         self.now = 1000.0
-        (self.tmp / "areas.json").write_text(json.dumps({"features": [{"properties": {"code": "POI009"}, "geometry": {}}]}), encoding="utf-8")
 
     def ask(self, system, text):
         self.asked.append([item["text"] for item in json.loads(text)])
@@ -56,10 +54,9 @@ class Case(unittest.TestCase):
 
     def service(self, **extra):
         config = CourseConfig(seoul_key="seoul", cache_dir=self.tmp / "cache", curated_file=self.tmp / "none.json", claude_bin="claude",
-                              event_texts_file=self.tmp / "fixes.json", areas_file=self.tmp / "areas.json", **extra)
+                              event_texts_file=self.tmp / "fixes.json", **extra)
         cache = CourseCache(config.cache_dir)
-        translator = EventTranslator(config, cache, lambda reason: None, ask=self.ask, fetch_all=lambda *a, **k: self.terms,
-                                     fetch_names=lambda key, code: self.names)
+        translator = EventTranslator(config, cache, lambda reason: None, ask=self.ask, fetch_all=lambda *a, **k: self.terms)
         fetch_all = lambda key, service, *f: self.rows if service == "culturalEventInfo" else []   # noqa: E731
         return CourseService(config, fetch_all=fetch_all, fetch=lambda *a: (0, []), category=lambda *a: [],
                              table=lambda *a: {"durations": [[300.0]]}, stations=[CITY_HALL], clock=lambda: NOW,
@@ -80,7 +77,6 @@ class FillTest(Case):
         self.assertEqual(event["i18n"]["ja"], {"name": "ja name 2026", "venue": "ja venue", "fee": "ja fee 30,000"})
         place = service.course(CITY_HALL)["places"][0]
         self.assertEqual(place["i18n"], event["i18n"])
-        self.assertNotIn("officialText", place)
 
     def test_second_collection_and_restart_ask_nothing_then_only_new_text(self):
         service = self.service()
@@ -151,6 +147,22 @@ class FillTest(Case):
         self.assertIn("name", events[-1]["i18n"]["en"])
         self.assertNotIn("name", events[0].get("i18n", {}).get("en", {}))
 
+    def test_one_broken_item_does_not_drop_the_rest(self):
+        """번역기가 한 값 뒤에 코드를 붙여도(2026-12-17 운영 · 같은 묶음 25개가 매번 버려짐) 그 값만 빼고 저장한다."""
+        self.rows = [event_row(title=f"행사 {index}", code=str(index), place="", fee="") for index in range(3)]
+
+        def coded(system, text):
+            out = json.loads(translate(system, text))
+            return "{" + ",".join(f'"{key}": ' + (json.dumps(langs) if key != "1" else '{"en": "x \\"1\\"", "ja": "x 1".replace("x","y"), "zh-Hant": "z 1"}')
+                                  for key, langs in out.items()) + "}"
+        self.answer = coded
+        service = self.service()
+        self.assertEqual([list(event["i18n"]) for event in service.events_today()["events"]], [list(LANGS), ["en", "zh-Hant"], list(LANGS)])
+        self.answer = translate
+        event = self.collect(service)[1]
+        self.assertEqual((list(event["i18n"]), event["i18n"]["en"]["name"]), (list(LANGS), 'x "1"'))
+        self.assertEqual(self.asked[-1], ["행사 1"])
+
     def test_wrong_number_is_dropped_for_that_language_only(self):
         def wrong(_system, text):
             body = json.loads(translate("", text))
@@ -193,7 +205,6 @@ class SourceOrderTest(Case):
     def test_fixed_text_first_and_never_overwritten(self):
         fixes = self.tmp / "fixes.json"
         fixes.write_text(json.dumps({"texts": {"세종대극장": {"en": "Fixed Hall"}}}), encoding="utf-8")
-        self.names = [{"EVENT_NM": "Lantern 2026", "EVENT_PLACE": "Official Hall", "URL": LINK.format(1)}]
         service = self.service()
         before = fixes.read_text(encoding="utf-8")
         for _ in range(2):
@@ -206,26 +217,40 @@ class SourceOrderTest(Case):
         fixes.write_text("{", encoding="utf-8")   # 깨진 파일이면 앞에 읽은 값
         self.assertEqual(service.events_today()["events"][0]["i18n"]["en"]["venue"], "Fixed Hall Two")
 
-    def test_official_by_event_number_and_attribution(self):
-        self.names = [{"EVENT_NM": "2026 Seoul Lantern Festival", "EVENT_PLACE": "Sejong Grand Theater", "URL": LINK.format(1)}]
-        self.rows = [event_row(), event_row(title="2026 서울빛초롱축제 특별전", code="12", place="다른 곳")]   # 제목이 비슷해도 번호가 다르면 안 잇는다
-        service = self.service()
-        body = service.events_today()
-        self.assertEqual(body["events"][0]["i18n"]["en"]["name"], "2026 Seoul Lantern Festival")
-        self.assertEqual(body["events"][1]["i18n"]["en"]["name"], "en name 2026")
-        self.assertEqual(len(body["attribution"]), 2)
-        self.assertEqual(len(service.course(CITY_HALL)["attribution"]), 2)
-        saved = json.loads((self.tmp / "cache/event-texts.json").read_text(encoding="utf-8"))["texts"]["2026 서울빛초롱축제"]
-        self.assertEqual((saved["en"]["source"], saved["ja"]["source"]), ("official", "translated"))
-        self.assertTrue(saved["en"]["at"])
+    def ledger(self, **texts):
+        """앞 배포가 남긴 장부와 행사 목록(다시 켠 서버)."""
+        (self.tmp / "cache").mkdir(exist_ok=True)
+        held = {text.replace("_", " "): {lang: {"text": value, "source": source, "at": "x"} for lang, (value, source) in langs.items()}
+                for text, langs in texts.items()}
+        (self.tmp / "cache/event-texts.json").write_text(json.dumps({"texts": held}), encoding="utf-8")
 
-    def test_official_arriving_later_replaces_translation_but_wrong_numbers_do_not(self):
+    def test_old_official_text_is_hidden_then_translated_once(self):
+        """앞 판이 저장한 서울시 영문(제목 · 장소)은 새 번역 전에도 싣지 않는다."""
+        kept = {lang: (f"{lang} old", "translated") for lang in LANGS[1:]}
+        self.ledger(**{"2026_서울빛초롱축제": {"en": ('2026 \\"Lantern\\" -. of K', "official"), **kept},
+                       "세종대극장": {"en": ("Things to Do", "official"), **kept}})
+
+        def broken(_system, _text):
+            raise ClaudeCliError("시간 초과")
+        self.answer = broken
         service = self.service()
-        self.assertEqual(service.events_today()["events"][0]["i18n"]["en"]["name"], "en name 2026")
-        (self.tmp / "cache/event-names-eng.json").unlink(missing_ok=True)
-        self.names = [{"EVENT_NM": "2025 Lantern", "EVENT_PLACE": "Sejong Grand Theater", "URL": LINK.format(1)}]
+        for row in (service.events_today()["events"][0], service.course(CITY_HALL)["places"][0]):
+            self.assertNotIn("en", row["i18n"])
+            self.assertEqual(row["i18n"]["ja"], {"name": "ja old", "venue": "ja old"})
+        self.answer = translate
         event = self.collect(service)[0]
-        self.assertEqual((event["i18n"]["en"]["name"], event["i18n"]["en"]["venue"]), ("en name 2026", "Sejong Grand Theater"))
+        self.assertEqual((event["i18n"]["en"]["name"], event["i18n"]["en"]["venue"]), ("en name 2026", "en venue"))
+        self.assertEqual((event["i18n"]["ja"]["name"], event["i18n"]["ja"]["venue"]), ("ja old", "ja old"))
+        self.assertNotIn('"official"', (self.tmp / "cache/event-texts.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(service.events_today()["attribution"]), 1)
+        self.asked.clear()
+        self.collect(self.service())   # 다시 켜도 새 번역이 남아 있다
+        self.assertEqual(self.asked, [])
+
+    def test_fixed_title_stays_over_official_in_ledger(self):
+        (self.tmp / "fixes.json").write_text(json.dumps({"texts": {"2026 서울빛초롱축제": {"en": "Fixed 2026"}}}), encoding="utf-8")
+        self.ledger(**{"2026_서울빛초롱축제": {"en": ("Official 2026", "official")}})
+        self.assertEqual(self.service().events_today()["events"][0]["i18n"]["en"]["name"], "Fixed 2026")
 
     def test_dictionary_only_for_whole_name_with_one_spelling(self):
         self.terms = [{"KOREAN": "세종대극장", "ENGLISH": "Sejong Grand Theater", "JAPAN": "世宗大劇場", "CHINESE": "世宗大剧场"},
@@ -233,7 +258,7 @@ class SourceOrderTest(Case):
         self.assertEqual(build_terms(self.terms), {"세종대극장": {"en": "Sejong Grand Theater", "zh-Hans": "世宗大剧场"}})
         service = self.service()
         body = service.events_today()
-        self.assertEqual(len(body["attribution"]), 1)   # 사전 글만으로 영문 도시데이터 출처를 붙이지 않는다
+        self.assertEqual(len(body["attribution"]), 1)
         self.assertEqual(len(service.course(CITY_HALL)["attribution"]), 1)
         saved = json.loads((self.tmp / "cache/event-texts.json").read_text(encoding="utf-8"))["texts"]["세종대극장"]
         self.assertEqual((saved["en"]["source"], saved["ja"]["source"]), ("dictionary", "translated"))
@@ -251,7 +276,7 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(names_in("증산도서관", terms), {})   # 못 쓰는 표기는 뺀다
 
     def test_numbers(self):
-        for source, text in (("전석 3만 5천원", "All seats 35,000 KRW"), ("12월 25일", "December 25"), ("5월 3일", "May 3"),
+        for source, text in (("전석 3만 5천원", "All seats 35,000 KRW"), ("12월 25일", "December 25"), ("5월 3일", "May 3"), ("[해설]_1월", "[Tour]_January"),
                              ("1인 25,000원 / 1계정 2매", "25,000 KRW for 1 person / 2 tickets per 1 account"), ("3만원", "3万韩元"),
                              ("１２층", "12F"), ("R석 80,000원 S석 60,000원", "R席80,000ウォン S席60,000ウォン"), ("네 번째", "fourth"),
                              ("성인 500원 · 어린이 300원", "Adults 500 KRW · Children 300 KRW"), ("2매 50원", "50 KRW for 2 tickets")):
@@ -265,11 +290,6 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(usable("덕수궁", " Deoksugung "), "Deoksugung")
         for raw in ("", None, 3, "덕수궁 Palace", "a\nb", "<b>x</b>", "https://x.y", "x" * 500, "a\u200bb"):
             self.assertEqual(usable("덕수궁", raw), "", raw)
-
-    def test_cultcode_only_from_culture_portal(self):
-        self.assertEqual(cultcode(LINK.format(160274)), "160274")
-        self.assertEqual(cultcode("https://example.org/?cultcode=1"), "")
-        self.assertEqual(cultcode(""), "")
 
     def test_fixes_file_in_repo(self):
         body = json.loads((ROOT / "data/course/event_texts.json").read_text(encoding="utf-8"))
@@ -306,22 +326,6 @@ class CliTest(unittest.TestCase):
             claude_cli.ask("/no/such/claude", "sonnet", "", "", {}, 20)
         with self.assertRaises(ClaudeCliError):
             claude_cli.ask(self.fake("time.sleep(30)"), "sonnet", "", "", {}, 0.5)
-
-
-class CityEventsTest(unittest.TestCase):
-    def test_rows(self):
-        def answer(body):
-            response = mock.MagicMock()
-            response.__enter__.return_value.read.return_value = json.dumps(body).encode()
-            return mock.patch("urllib.request.urlopen", return_value=response)
-        ok = {"RESULT.CODE": "INFO-000"}
-        with answer({"RESULT": ok, "CITYDATA": {"EVENT_STTS": [{"EVENT_NM": "a"}, "x"]}}) as opened:
-            self.assertEqual(seoul_open.fetch_city_events_eng("k", "POI009"), [{"EVENT_NM": "a"}])
-            self.assertTrue(opened.call_args.args[0].endswith("/k/json/citydata_eng/1/5/POI009/"))
-        with answer({"RESULT": ok, "CITYDATA": {"EVENT_STTS": ""}}):
-            self.assertEqual(seoul_open.fetch_city_events_eng("k", "POI009"), [])
-        with answer({"RESULT": {"RESULT.CODE": "ERROR-500"}}), self.assertRaises(seoul_open.SeoulOpenError):
-            seoul_open.fetch_city_events_eng("k", "POI009")
 
 
 if __name__ == "__main__":

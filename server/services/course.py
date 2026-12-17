@@ -50,7 +50,6 @@ KINDS = ("event", "sight", "culture", "cafe", "food")
 KAKAO_KIND = {"AT4": "sight", "CT1": "culture", "CE7": "cafe", "FD6": "food"}
 SOURCES = {   # 출처 표시(응답 attribution · 장소마다 source 의 뜻) — 웹 · 앱은 이 글자를 그대로 보인다
     "seoul_event": "서울 열린데이터광장 문화행사 정보(OA-15486)",
-    "seoul_event_eng": "서울시 실시간 도시데이터(영문)(OA-22714)",   # 공식 외국어 글을 실었을 때(이용조건: 출처 표시)
     "seoul_area": "서울 열린데이터광장 상권분석 추정매출(OA-15572) · 상권영역",
     "kakao": "카카오맵",
 }
@@ -362,11 +361,8 @@ class CourseService:
                         "lng": event["lng"], "link": event["link"], "source": "seoul_event",
                         "event": {"venue": event["venue"], "date": event["date"], "free": event["free"], "fee": event["fee"],
                                   "image": str(event.get("image") or "")}}   # 옛 파일 캐시 줄에는 image 가 없다
-            texts, official = self._translator.i18n(event)
-            if texts:
+            if texts := self._translator.i18n(event):
                 place["i18n"] = texts
-            if official:
-                place["officialText"] = True   # 출처 표시용 — _build 가 뺀다
             out.append(place)
         return out
 
@@ -448,11 +444,8 @@ class CourseService:
                 for event in picked]
         attribution = [SOURCES["seoul_event"]] if rows else []
         for row in rows:
-            texts, official = self._translator.i18n(row)
-            if texts:
+            if texts := self._translator.i18n(row):
                 row["i18n"] = texts
-            if official and SOURCES["seoul_event_eng"] not in attribution:
-                attribution.append(SOURCES["seoul_event_eng"])
         body = {"ok": True, "date": today, "events": rows, "attribution": attribution,
                 "updatedAt": self._clock().isoformat(timespec="seconds")}
         with self._lock:
@@ -492,8 +485,6 @@ class CourseService:
             place["walkMin"] = minutes
         area = self._area(station)
         used: set[str] = {str(place["source"]) for place in places}
-        if any([place.pop("officialText", False) for place in places]):
-            used.add("seoul_event_eng")
         if area:
             used.add("seoul_area")
         attribution = [SOURCES[name] for name in SOURCES if name in used]
