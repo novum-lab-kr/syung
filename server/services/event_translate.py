@@ -160,6 +160,7 @@ class EventTranslator:
         self._fetch_names = fetch_names or seoul_open.fetch_city_events_eng
         self._areas = CrowdAreas(config.areas_file)
         self._running = threading.Lock()
+        self._failed: dict[str, int] = {}   # 부르기에 실패한 묶음의 글 → 실패한 차례(다음 수집 때 먼저 실패한 것부터 맨 뒤로)
 
     @property
     def enabled(self) -> bool:
@@ -283,6 +284,9 @@ class EventTranslator:
 
     def _fill_translated(self, kinds: dict[str, str], terms: dict[str, dict[str, str]]) -> int:
         todo = [source for source in kinds if any(lang not in self.texts.get(source) for lang in LANGS)]
+        self._failed = {source: self._failed[source] for source in todo if source in self._failed}
+        turn = max(self._failed.values(), default=0)
+        todo.sort(key=lambda source: self._failed.get(source, 0))   # 늘 실패하는 묶음이 앞을 막지 않게(나머지 차례는 그대로)
         calls = saved = fails = 0
         for start in range(0, len(todo), BATCH):
             batch = todo[start:start + BATCH]
@@ -299,6 +303,7 @@ class EventTranslator:
             except ClaudeCliError as exc:
                 self._log(f"행사 글 번역 실패 {exc}")
                 fails += 1
+                self._failed.update(dict.fromkeys(batch, turn + calls))
                 if fails >= MAX_FAILS:
                     break
                 continue

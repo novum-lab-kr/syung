@@ -122,6 +122,27 @@ class FillTest(Case):
         self.service().events_today()
         self.assertEqual(len(self.asked), 2)
 
+    def test_failed_batches_go_last_next_time(self):
+        """맨 앞 묶음들이 매번 실패해도 뒤 묶음이 차례로 번역된다(한 번에 두 번 실패하면 멈추는 것은 그대로)."""
+        self.rows = [event_row(title=f"행사 {index}", code=str(index), place="", fee="") for index in range(150)]
+        bad = {f"행사 {index}" for index in range(100)}   # 앞 네 묶음은 늘 실패
+
+        def broken(system, text):
+            if any(item["text"] in bad for item in json.loads(text)):
+                raise ClaudeCliError("오류 답")
+            return translate(system, text)
+        self.answer = broken
+        service = self.service()
+        self.collect(service)
+        self.assertEqual([batch[0] for batch in self.asked], ["행사 0", "행사 25"])
+        self.asked.clear()
+        self.collect(service)   # 실패한 두 묶음은 뒤로 — 다음 두 묶음 차례
+        self.assertEqual([batch[0] for batch in self.asked], ["행사 50", "행사 75"])
+        self.asked.clear()
+        events = self.collect(service)
+        self.assertEqual([batch[0] for batch in self.asked], ["행사 100", "행사 125", "행사 0", "행사 25"])
+        self.assertEqual(sum("i18n" in event for event in events), 50)
+
     def test_unreadable_batches_do_not_block_later_ones(self):
         self.rows = [event_row(title=f"행사 {index}", fee="") for index in range(120)]
         self.answer = lambda system, text: "글" if len(self.asked) <= 2 else translate(system, text)
