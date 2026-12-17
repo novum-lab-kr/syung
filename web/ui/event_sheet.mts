@@ -2,7 +2,7 @@
 // 다른 시트가 열리면 그 뒤로 물러났다가(CSS · 본체 sync) 닫히면 마지막 높이로 돌아온다. 닫기는 없다(끄기는 상단 줄 「행사」 칸 · 설정 스위치).
 // 높이 셋(ui/sheet_grab.mts foldRest): 머리(손잡이 + 제목 + 종류 줄)만 · 낮은 높이(44%) · 내용이 다 보이는 높이(최대 80%). 앱 sheets/eventSheetPlace.ts 와 같은 셈 · 같은 값
 // 목록 그리기는 본체가 넘긴다(components/event_list.tsx) — 이 파일은 Node 시험이 읽는다
-import { EVENT_LOW, MOVE_PX, SHEET_HIGH, foldRest, foldTap } from './sheet_grab.mts';
+import { EVENT_LOW, MOVE_PX, SHEET_HIGH, bindBodyDrag, foldRest, foldTap, speedAlong } from './sheet_grab.mts';
 import type { FoldSteps } from './sheet_grab.mts';
 
 // 머무는 자리: 머리만('head') 또는 낮은 높이(0) ~ 높은 높이(1) 사이 몫 — 화면 크기가 달라져도 맞게 px 로 적지 않는다
@@ -24,7 +24,7 @@ export function createEventSheet(panel:HTMLElement) {
     const top = rows.offsetTop, head = top + part('.event-safe').offsetHeight, low = Math.max(head, Math.round(area * EVENT_LOW));
     return { head, low, high: Math.max(low, Math.min(Math.round(area * SHEET_HIGH), top + list.offsetHeight)) };
   }
-  // 지금 자리대로 높이를 맞춘다. 「어디로 갈까요?」 가 머리 위에 설 자리(--event-head)도 같이 적는다
+  // 지금 자리대로 높이를 맞춘다. 머리만 남았을 때 지도 출처가 그 위에 설 자리(--event-head)도 같이 적는다
   function fit(moving = false):void {
     if (!open) return;
     const now = steps();
@@ -74,8 +74,26 @@ export function createEventSheet(panel:HTMLElement) {
     const now = steps();
     rest(placeOf(foldTap(heightOf(place, now), now), now));
   });
+  // 본문(머리 · 목록)을 밀어도 손잡이처럼: 머리만 ~ 높은 높이 사이, 놓는 자리도 같은 규칙. 닫기는 없다
+  let body:{ from:number; steps:FoldSteps } | null = null;
+  bindBodyDrag({
+    panel, scroller: () => part('.event-rows'),
+    begin() {
+      if (drag || !open) return null;
+      const now = steps(), from = heightOf(place, now);
+      body = { from, steps: now };
+      panel.classList.remove('resizing');
+      return { low: now.head, high: now.high, height: from, canPull: false };
+    },
+    apply(at) { panel.classList.remove('folded'); panel.style.height = `${at.height}px` },
+    end(at, velocity) {
+      const done = body!, dy = done.from - at.height;
+      body = null;
+      if (dy) rest(placeOf(foldRest(done.from, at.height, done.steps, dy, speedAlong(dy, velocity)), done.steps));
+    },
+  });
   // 화면 크기가 바뀌면 같은 자리로 다시 맞춘다
-  addEventListener('resize', () => { if (!drag) fit() });
+  addEventListener('resize', () => { if (!drag && !body) fit() });
 
   return {
     get open() { return open },
@@ -91,7 +109,7 @@ export function createEventSheet(panel:HTMLElement) {
     // 지도 빈 곳을 눌렀다: 머리만 남긴다
     fold():void { if (open && place !== 'head') rest('head') },
     // 목록을 다시 그렸다(줄 수가 달라지면 높은 높이가 바뀐다)
-    fit: () => { if (!drag) fit() },
+    fit: () => { if (!drag && !body) fit() },
   };
 }
 export type EventSheet = ReturnType<typeof createEventSheet>;

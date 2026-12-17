@@ -76,12 +76,16 @@ export function createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,l
   // 손잡이(ui/sheet_grab.mts 공용 규칙 — 웹 · 앱 같다): 내용이 시트보다 길면 누르면 내용 다 보이는 높이(최대 80% · .tall)까지, 다시 누르면 처음 높이로. 끌면 처음 높이 ~ 그 높이 사이에서 놓은 높이에 머문다(.mid).
   // 처음 높이에서 내려 끌면 닫는다. 누름은 닫지 않는다(늘릴 것이 없으면 아무것도 안 한다 — 닫기는 ✕ · Esc · 내려 끌기).
   // 처음 높이는 시트마다 CSS 그대로(내용 높이 최대 62% · 길찾기 입력 72% · 휴대폰 경로 결과 50% · 장소 검색 45%). 키보드가 떠 있으면 늘리지 않는다
+  // 스크롤하는 칸: 몸통 — 건물 가게 목록은 머리가 제자리고 목록만(.bshop-list)
+  const scroller=()=>sheetBody.querySelector<HTMLElement>('.bshop-list')??sheetBody;
   const grabCtl=bindSheetGrab({grab:sheet.querySelector<HTMLButtonElement>('.sheet-grab')!,panel:sheet,
-    steps:()=>{if(sheet.classList.contains('kb'))return null;const area=(sheet.offsetParent as HTMLElement|null)?.clientHeight??0;
+    steps:()=>{if(sheet.classList.contains('kb'))return null;const list=scroller(),area=(sheet.offsetParent as HTMLElement|null)?.clientHeight??0;
       // 내용이 다 보이는 높이까지만(빈칸이 생기지 않게 · 낮은 높이에 다 들어가면 늘리지 않는다)
-      return growSteps(sheet.offsetHeight,area*SHEET_HIGH,sheetBody.scrollHeight-sheetBody.clientHeight)},
+      return growSteps(sheet.offsetHeight,area*SHEET_HIGH,list.scrollHeight-list.clientHeight)},
     // 늘린 높이를 --tall-h 로 남긴다 — 장소 검색(글자와 상관없이 높이 그대로)과 끌어 중간에 놓은 시트(.mid)가 쓴다(CSS .tall · 키보드가 뜨면 안 쓴다 · 나머지 높은 높이는 height:auto · max-height 80% 가 내용을 따른다)
     sizeTo:px=>{if(px==null){if(sheet.classList.contains('tall'))sheet.style.setProperty('--tall-h',`${sheet.offsetHeight}px`);else sheet.style.removeProperty('--tall-h')}const v=px==null?'':`${px}px`;sheet.style.height=v;sheet.style.maxHeight=v},
+    // 본문을 밀어도 같다. 키보드가 떠 있으면 시트 높이가 키보드에 맞춰져 있으니 브라우저 스크롤 그대로
+    body:{scroller,enabled:()=>!sheet.classList.contains('kb')},
     drop:{move:dy=>{sheet.style.transform=dy?`translateY(${dy}px)`:''},close:()=>{sheet.style.transform='translateY(calc(105% + var(--kb,0px)))';closeByHand()}},
     changed:()=>{if(live.routeBounds&&sheetBody.querySelector('.journey.done'))fitRoute(sheet.offsetHeight+30)}});
   // 같은 시트 안에서 길찾기 단계가 바뀌면(장소 검색 → 고른 곳 → 경로 결과) 새 내용이니 처음 높이로

@@ -61,7 +61,6 @@ const SEARCH_CENTER = { lat: 37.5645695, lng: 126.976262 };
 // 상단 줄(행사 + 가게 종류) 자리: 내 위치 단추(top 14 · right 10 · 44) 왼쪽 같은 높이 · 안내 줄은 그 아래 66
 const TOP_BAR_TOP = 14;
 const TOP_BAR_RIGHT = 10 + 44 + 8;
-const ROUTE_GAP = 14;   // 행사 시트가 머리만 남았을 때 「어디로 갈까요?」와 시트 윗변 사이
 // 행사 시트 높이: 다른 시트를 닫은 뒤 · 앱을 다시 켰을 때 그 높이로(저장이 막혀도 이번 실행 동안은 상태에 있다)
 function readEventPlace(): EventSheetPlace { try { return storedPlace(SecureStore.getItem(EVENT_PLACE_KEY)); } catch { return 'head'; } }
 function writeEventPlace(place: EventSheetPlace): void { try { SecureStore.setItem(EVENT_PLACE_KEY, String(place)); } catch { /* 못 적으면 다음 실행은 머리 높이 */ } }
@@ -555,8 +554,8 @@ export default function MapScreen() {
         {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: TOP_BAR_TOP + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
 
         {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} /> : null}
-        {ready && !selected && !ride && !riding && (!eventSheetShown || (eventPlace === 'head' && sheetHeight > 0))
-          ? <RouteButton {...(eventSheetShown ? { above: sheetHeight + ROUTE_GAP } : {})} onPress={() => setSelected({ kind: 'journey' })} /> : null}
+        {/* 행사가 켜져 있는 동안은 시트를 머리만 남게 내려도 숨긴다(2026-12-17 사용자) */}
+        {ready && !selected && !ride && !riding && !eventsOn ? <RouteButton onPress={() => setSelected({ kind: 'journey' })} /> : null}
 
         {/* 도착(view.arrival)은 웹이 지도 속 도착 연기(MapArrival)를 그린다 — 앱 말풍선은 숨긴다(2026-12-01 사용자 ㉯ · 끝은 그대로 rideCard null) */}
         {rideCard && !rideCard.arrival ? <RideCard view={rideCard} sky={rideSky} onAct={(act) => send({ type: 'rideAct', ...act })} onDetour={rideDetour} onHeight={setRideHeight} ending={rideEnding} onEnding={setRideEnding} /> : null}

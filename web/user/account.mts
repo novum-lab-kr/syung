@@ -638,6 +638,11 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     },
     // 서랍은 위 끝(top)으로 높이가 정해진다 · 늘린 높이는 내용마다 달라 그대로 붙잡아 둔다(낮은 단계 · 나갈 때만 CSS 로)
     sizeTo: px => { if (px == null && routePanel.classList.contains('tall')) return; routePanel.style.top = px == null ? '' : `${innerHeight - px}px`; },
+    // 목록을 밀어도 같다 — 지도와 함께인 휴대폰 경로 쪽만(서랍의 다른 쪽 · 데스크톱 · 경유지를 적는 동안은 브라우저 스크롤 그대로)
+    body: {
+      scroller: () => routePanel.querySelector<HTMLElement>('.menu-body'),
+      enabled: () => narrow.matches && routePanel.classList.contains('with-map') && !(document.activeElement instanceof HTMLInputElement && routePanel.contains(document.activeElement)),
+    },
     changed: () => previewPlan(),   // 높이가 다 바뀐 뒤 지도의 길을 다시 맞춘다
   });
   // 경로 쪽에 들어오고 나가는 것은 서랍 · 그 쪽의 보임으로 본다(이 경로로 · ‹ · Esc · 닫기 · 바깥 누름 · 메뉴 이동이 모두 이 칸을 바꾼다)

@@ -3,6 +3,7 @@ import { lineName, liveText, stationName } from '../i18n/names';
 import { ONE_LINE, t } from '../i18n/t';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
 import { useContext, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { distanceText, inkOn, type PlaceHit } from '../../../web/lib/place-search.mts';
 import { BackIcon, CloseIcon, SearchIcon } from '../components/Icons';
@@ -66,7 +67,8 @@ function SearchCombo({ open, picks, onPast, children }: { open: boolean; picks: 
   const [fieldEnd, setFieldEnd] = useState(0);
   const [fieldHeight, setFieldHeight] = useState(56);
   const count = picks.tickets.length + picks.places.length;
-  const room = Math.max(PICK_MIN, (scroll ? scroll.stickBottom + scroll.endPad : 0) - fieldEnd - PICK_GAP - PICK_END);
+  const viewport = scroll?.viewport;   // 보이는 몸통 높이(시트를 끄는 동안에도 따라간다)
+  const room = useAnimatedStyle(() => ({ maxHeight: Math.max(PICK_MIN, (viewport?.get() ?? 0) - fieldEnd - PICK_GAP - PICK_END) }));
   const row = (key: string, label: string, icon: (rowColor: string) => ReactNode, name: string, pick: () => void) => (
     <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} onPress={() => { Keyboard.dismiss(); pick(); }}
       style={({ pressed }) => [styles.pickRow, pressed ? { backgroundColor: theme.color.control } : null]}>
@@ -82,13 +84,13 @@ function SearchCombo({ open, picks, onPast, children }: { open: boolean; picks: 
     <View style={styles.combo} onLayout={({ nativeEvent: { layout } }) => { setFieldEnd(layout.y + layout.height); setFieldHeight(layout.height); }}>
       {children}
       {open && count > 0 ? (
-        <View accessibilityLabel={t('picks.label')} style={[styles.picks, { top: fieldHeight + PICK_GAP, maxHeight: room, borderColor: theme.color.rule, backgroundColor: theme.color.paper, boxShadow: dark ? '0 6px 18px rgba(0,0,0,.45)' : '0 6px 18px rgba(20,20,20,.12)' }]}>
+        <Animated.View accessibilityLabel={t('picks.label')} style={[styles.picks, room, { top: fieldHeight + PICK_GAP, borderColor: theme.color.rule, backgroundColor: theme.color.paper, boxShadow: dark ? '0 6px 18px rgba(0,0,0,.45)' : '0 6px 18px rgba(20,20,20,.12)' }]}>
           <ScrollView nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.picksBody}>
             {picks.tickets.map((ticket, index) => row(`ticket-${ticket.id}`, `${ticket.name}, ${stationName(ticket.from.name)} → ${stationName(ticket.to.name)}`,
               (rowColor) => <TicketMark dark={dark} gap={rowColor} />, ticket.name, () => picks.onTicket(index)))}
             {picks.places.map((hit) => row(`place-${hit.name}|${hit.lat}|${hit.lng}`, t('picks.past', { name: hitName(hit) }), () => <PastMark dark={dark} />, hitName(hit), () => onPast(hit)))}
           </ScrollView>
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );

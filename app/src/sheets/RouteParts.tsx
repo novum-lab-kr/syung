@@ -4,6 +4,7 @@ import { useContext, useEffect, useRef, useState, type ComponentRef, type Compon
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewProps, type ViewStyle } from 'react-native';
 import MaskedViewClass from '@react-native-masked-view/masked-view';
 import { BlurView } from 'expo-blur';
+import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { SheetScrollContext } from '../components/Sheet';
 import { tokens } from '../theme/tokens';
@@ -222,10 +223,13 @@ function useStickBottom(card: { current: ComponentRef<typeof View> | null }, ena
   // (2026-12-02 사용자 「밑에 짤려보이는 부분 너무 비는데?」 → 「밑에까지 꽉 채워줄순없나?」 — 전에는 단추 아래로 반투명 12 + 덮개 34 의 빈 띠)
   const endPad = scroll?.endPad ?? 0;
   const gap = Math.max(BAR_PAD, endPad - HOME_BAR_TOP);
-  const stickAt = scroll ? scroll.stickBottom + endPad - gap + BAR_PAD : 0;   // 단추 줄(아래 여백 포함) 아래 끝이 붙을 자리
-  const shift = scroll && frame && maxUp > 0
-    ? scroll.scrollY.interpolate({ inputRange: [frame.bottom - stickAt - maxUp, frame.bottom - stickAt], outputRange: [-maxUp, 0], extrapolate: 'clamp' })
-    : 0;
+  // 단추 줄(아래 여백 포함) 아래 끝이 붙을 자리 = 보이는 몸통 높이 − gap + BAR_PAD. 시트 높이를 끄는 동안에도 장면마다 따라간다
+  const scrollY = scroll?.scrollY, viewport = scroll?.viewport;   // 화면 요소(content)가 UI 스레드로 딸려 가지 않게 쓰는 값만 꺼낸다
+  const shift = useAnimatedStyle(() => {
+    if (!scrollY || !viewport || !frame || maxUp <= 0) return { transform: [{ translateY: 0 }] };
+    const over = frame.bottom - scrollY.get() - (viewport.get() - gap + BAR_PAD);
+    return { transform: [{ translateY: -Math.min(maxUp, Math.max(0, over)) }] };
+  });
   // 붙은 단추 줄 아래 끝 ~ 몸통 아래 끝(lift = gap − BAR_PAD) 띠에도 단추 줄 뒤 흐림(흐림 + 바탕 50%)을 한 장으로 이어 깐다 —
   // 그 아래로 카드 글이 흐리게 비쳐 보이게(2026-12-02 사용자 「흐리게 보여지는 부분을 아래 꽉 채워달라」 · 전에는 카드 바탕색 덮개).
   // 흐림을 두 장으로 나누면 이음매에 줄이 보여 단추 줄 뒤 흐림 칸(StickFade)을 lift 만큼 아래로 늘리고, 카드 끝이 보일 때 카드 밖으로
@@ -302,7 +306,7 @@ export function RouteCard({ plan, on, onPick, note, onGo, onTicket }: RouteCardP
       {on ? <StepList steps={plan.steps} /> : null}
       {on && note ? <Text accessibilityLiveRegion="polite" style={[styles.cardNote, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{note}</Text> : null}
       {on && (onGo || onTicket) ? (
-        <Animated.View onLayout={stick.measureBar} style={[styles.cardActs, styles.cardActsStuck, { transform: [{ translateY: stick.shift }] }]}>
+        <Reanimated.View onLayout={stick.measureBar} style={[styles.cardActs, styles.cardActsStuck, stick.shift]}>
           <StickFade color={theme.color.control} height={stick.barHeight} below={stick.lift} />
           {onGo ? (
             <Pressable accessibilityRole="button" onPress={onGo} style={({ pressed }) => [styles.cardAct, styles.cardGo, { backgroundColor: theme.color.syung }, pressed && styles.cardActPressed]}>
@@ -315,7 +319,7 @@ export function RouteCard({ plan, on, onPick, note, onGo, onTicket }: RouteCardP
               <Text {...ONE_LINE} style={[styles.cardActText, { color: onGo ? theme.color.ink : theme.color.syungInk, fontFamily: theme.font.round }]}>{t('journey.saveTicket')}</Text>
             </Pressable>
           ) : null}
-        </Animated.View>
+        </Reanimated.View>
       ) : null}
     </Pressable>
   );

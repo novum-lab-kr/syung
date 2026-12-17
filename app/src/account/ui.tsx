@@ -2,6 +2,8 @@
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMapSheet } from '../components/Sheet';
 import { SERVER_ORIGIN } from '../config';
@@ -62,7 +64,7 @@ const useStyles = makeStyles(theme => ({
   title: { ...round(theme, tokens.text[20]), flex: 1 },
   body: { paddingHorizontal: tokens.space[2] + 10, paddingTop: tokens.space[1] },
   // 웹 .settings-panel.with-map: 위 58% 는 지도, 아래 42% 시트(좌우 꽉 참). 칸 여백은 .menu-body 8 뿐이다
-  mapPanel: { top: '58%', left: 0, borderTopLeftRadius: tokens.radius[18], borderTopRightRadius: tokens.radius[18], borderBottomLeftRadius: 0 },
+  mapPanel: { left: 0, borderTopLeftRadius: tokens.radius[18], borderTopRightRadius: tokens.radius[18], borderBottomLeftRadius: 0 },
   mapBody: { paddingHorizontal: tokens.space[2] },
   mapHead: { minHeight: 48, paddingTop: 0, paddingBottom: tokens.space[1] },
   // 손잡이(앱 아래 시트 components/Sheet.tsx 와 같은 막대 40×5 · rule 색)
@@ -122,8 +124,10 @@ export function Screen({ title, children, onBack, foot, withMap, once, onPanelHe
   }, [withMap, slideIn]);
   // 닫기는 메뉴까지 전부(웹 settingsClose · 가림막) — 패널 둘이 같은 움직임으로 함께 나가 하나로 보인다
   const close = withMap ? () => { closeMenu(); closeAll(); } : () => { closeMenu(); run(0, closeAll); };
-  const slide = withMap ? null : { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [panelWidth, 0] }) }] };
-  const mapSheet = useMapSheet(onPanelHeight);
+  const slide = { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [panelWidth, 0] }) }] };
+  const { gesture, list, onScroll, ...mapSheet } = useMapSheet(onPanelHeight);
+  const page = [styles.fill, { opacity: pageSlide, transform: [{ translateX: pageSlide.interpolate({ inputRange: [0, 1], outputRange: [PAGE_FROM, 0] }) }] }];
+  const endPad = foot ? tokens.space[4] : tokens.space[4] + insets.bottom;
   const head = (
     <View style={[styles.head, withMap && styles.mapHead]}>
       <Pressable onPress={onBack ?? goBack} hitSlop={4} accessibilityRole="button" accessibilityLabel={t('common.backToMenu')} style={styles.back}><BackIcon color={theme.color.ink} /></Pressable>
@@ -134,22 +138,32 @@ export function Screen({ title, children, onBack, foot, withMap, once, onPanelHe
   return (
     <View style={styles.fill} onLayout={withMap ? (event => mapSheet.setArea(event.nativeEvent.layout.height)) : undefined}>
       {!withMap && <Animated.View style={[styles.scrim, under ? styles.scrimClear : null, { opacity: progress }]}><Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t('common.close')} /></Animated.View>}
-      <Animated.View style={[styles.panel, withMap ? [styles.mapPanel, mapSheet.top && { top: mapSheet.top }] : { width: panelWidth, paddingTop: insets.top }, slide]}
-        onLayout={withMap ? (event => mapSheet.setPanel(event.nativeEvent.layout.height)) : undefined}>
-        {withMap ? (
+      {withMap ? (
+        <Reanimated.View style={[styles.panel, styles.mapPanel, mapSheet.place]} onLayout={(event) => mapSheet.setPanel(event.nativeEvent.layout.height)}>
           <View {...mapSheet.pan.panHandlers}>
             <Pressable onPress={mapSheet.toggle} style={styles.mapGrab} accessible={mapSheet.canGrow} accessibilityRole="button" accessibilityState={{ expanded: mapSheet.grown }} accessibilityLabel={mapSheet.tall ? t('sheet.shrink') : t('sheet.grow')}>
               <View style={styles.mapGrabBar} />
             </Pressable>
             {head}
           </View>
-        ) : head}
-        <Animated.View style={[styles.fill, { opacity: pageSlide, transform: [{ translateX: pageSlide.interpolate({ inputRange: [0, 1], outputRange: [PAGE_FROM, 0] }) }] }]}>
-        <ScrollView style={styles.fill} contentContainerStyle={[styles.body, withMap && styles.mapBody, { paddingBottom: foot ? tokens.space[4] : tokens.space[4] + insets.bottom }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
-          onLayout={withMap ? (event => mapSheet.setView(event.nativeEvent.layout.height)) : undefined} onContentSizeChange={withMap ? ((_width, contentH) => mapSheet.setContent(contentH)) : undefined}>{children}</ScrollView>
-        {foot}
+          <Animated.View style={page}>
+            <GestureDetector gesture={gesture}>
+              <Reanimated.ScrollView ref={list} style={styles.fill} contentContainerStyle={[styles.body, styles.mapBody, { paddingBottom: endPad }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+                bounces={false} scrollEventThrottle={1} onScroll={onScroll}
+                onLayout={(event) => mapSheet.setView(event.nativeEvent.layout.height)} onContentSizeChange={(_width, contentH) => mapSheet.setContent(contentH)}>{children}</Reanimated.ScrollView>
+            </GestureDetector>
+            {foot}
+          </Animated.View>
+        </Reanimated.View>
+      ) : (
+        <Animated.View style={[styles.panel, { width: panelWidth, paddingTop: insets.top }, slide]}>
+          {head}
+          <Animated.View style={page}>
+            <ScrollView style={styles.fill} contentContainerStyle={[styles.body, { paddingBottom: endPad }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>{children}</ScrollView>
+            {foot}
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      )}
     </View>
   );
 }

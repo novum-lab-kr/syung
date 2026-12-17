@@ -1,5 +1,6 @@
 // 건물(또는 지하상가) 가게 목록 — 아래 시트 몸통. 층별로 묶고(2026-12-17 사용자 「층별로 정리해줘」) 층 안은 이름 차례 한 줄씩.
 // 모양(2026-12-16 사용자 시안 c · 머리 띠는 2026-12-17 8차): 머리는 노란 띠 + 오른쪽 도시 풍경 그림 · 줄 왼쪽 종류 색 막대 · 이름 둥근 글꼴 · 층 제목(모르면 끝의 「층 정보 없음」) · 이름 옆 작은 층 글은 여러 층을 쓰는 가게만 · 지점 오른쪽 · 종류 그림(지도 이름표와 같은 그림) 오른쪽 끝.
+// 머리는 제자리고 층별 목록(.bshop-list)만 스크롤한다(2026-12-17 사용자 「상단 타이틀은 고정하고 하단 리스트만 스크롤되게」).
 // 고르기 · 차례는 ui/building_shops.mts · map/shop_floors.mts sortShops · groupByFloor, 여기는 그리기만.
 // 머리 두 줄은 자료의 건물 이름 · 없으면 용도 · 가게 종류 공통 말 + 자료에서 센 가게 수 · 층수(map/shop_floors.mts headLines). 목록은 .bshop-*(syung.css)
 import { render } from 'preact';
@@ -106,10 +107,22 @@ function Scene({ floors }:{ floors:number }) {
   </span>;
 }
 
+// 건물 이름이 두 줄이면 낮은 머리(60) 안에 다 들어가게 글자를 줄인다(.two · syung.css) — 큰 글자로 재서 정하고, 화면 폭이 바뀌면 다시 잰다
+function fitTitle(text:HTMLDivElement | null):(() => void) | void {
+  if (!text) return;
+  const title = text.querySelector<HTMLElement>('.tp-dest')!;
+  const watch = new ResizeObserver(() => {
+    text.classList.remove('two');
+    text.classList.toggle('two', title.scrollHeight > parseFloat(getComputedStyle(title).lineHeight) * 1.5);
+  });
+  watch.observe(text);
+  return () => watch.disconnect();
+}
+
 // 머리 띠(8차): 왼쪽 글 칸(첫 줄 크고 굵게 · 둘째 줄 작고 옅게)과 오른쪽 그림 자리를 떼어 둔다 — 글은 map/shop_floors.mts headLines
 function Header({ view }:{ view:BuildingShopsView }) {
   return <div class="bshop-head">
-    <div class="bshop-head-text">
+    <div class="bshop-head-text" key={view.title} ref={fitTitle}>
       <div class="tp-dest">{view.title}</div>
       {view.sub ? <div class="tp-now">{view.sub}</div> : null}
     </div>
@@ -120,7 +133,7 @@ function Header({ view }:{ view:BuildingShopsView }) {
 function BuildingShops({ view }:{ view:BuildingShopsView }) {
   return <div class="train-inspect bshop-sheet">
     <Header view={view} />
-    {view.groups.map(group => <section class="bshop-group">
+    <div class="bshop-list">{view.groups.map(group => <section class="bshop-group">
       {group.label ? <h3 class="bshop-level">{group.label}</h3> : null}
       <ul class="bshop">{group.shops.map(shop => <li style={`--k:${colorOf(shop.icon)}`}>
         <span class="bshop-text">
@@ -132,7 +145,7 @@ function BuildingShops({ view }:{ view:BuildingShopsView }) {
         </span>
         <ShopIcon kind={shop.icon} />
       </li>)}</ul>
-    </section>)}
+    </section>)}</div>
   </div>;
 }
 

@@ -6,8 +6,7 @@ import { t } from '../i18n/t';
 import { useTheme } from '../theme/useTheme';
 import { RouteIcon } from './Icons';
 
-// above: 행사 시트가 머리만 남았을 때 그 윗변 위에 띄울 자리(지도 칸 바닥에서 px) · 없으면 늘 있던 자리
-export function RouteButton({ onPress, above }: { onPress(): void; above?: number }) {
+export function RouteButton({ onPress }: { onPress(): void }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -15,7 +14,7 @@ export function RouteButton({ onPress, above }: { onPress(): void; above?: numbe
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
       style={({ pressed }) => [styles.button, {
-        bottom: above ?? 30 + insets.bottom, width: buttonWidth, left: (width - buttonWidth) / 2, backgroundColor: theme.color.syung,
+        bottom: 30 + insets.bottom, width: buttonWidth, left: (width - buttonWidth) / 2, backgroundColor: theme.color.syung,
         boxShadow: theme.name === 'dark' ? '0 3px 0 rgba(0,0,0,.4),0 10px 24px rgba(0,0,0,.45)' : '0 3px 0 rgba(20,20,20,.18),0 10px 24px rgba(60,50,0,.22)',
         transform: [{ scale: pressed ? 0.97 : 1 }],
       }]}>

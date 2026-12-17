@@ -1,14 +1,19 @@
 // 행사 시트 껍데기: 머리(제목 + 종류 줄)는 늘 고정 · 목록만 스크롤 · 높이 셋(머리만 ↔ 낮음 44% ↔ 높음 최대 80%). 닫기가 없다(끄기는 상단 「행사」 칸).
 // 다른 시트(Sheet.tsx)와 손잡이 규칙이 달라 따로 둔다 — 놓을 · 누를 때 높이 셈은 웹과 같이 쓰는 sheet_grab.mts 의 foldRest · foldTap.
-import { useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Easing, PanResponder, Platform, ScrollView, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
+// 목록을 밀어도 높이가 따라온다(useBodyDrag — 2026-12-17): 닫지 않으니 머리만 남는 높이까지만 줄어든다.
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated, { cancelAnimation, Easing, interpolate, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EVENT_LOW, foldRest, foldTap, growSteps, MOVE_PX, SHEET_HIGH } from '../../../web/ui/sheet_grab.mts';
+import { EVENT_LOW, foldRest, foldTap, growSteps, MOVE_PX, SHEET_HIGH, speedAlong } from '../../../web/ui/sheet_grab.mts';
 import { t } from '../i18n/t';
 import { heightOf, placeOf, type EventPlace } from '../sheets/eventSheetPlace';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
 import { SheetHeightContext } from './Sheet';
+import { useBodyDrag, type BodyDrop } from './useBodyDrag';
 
 const [x1, y1, x2, y2] = tokens.ease.sheet;
 const SLIDE = Easing.bezier(x1, y1, x2, y2);
@@ -28,10 +33,8 @@ export function FoldSheet({ head, children, place, onPlace, listKey }: Props) {
   const [headHeight, setHeadHeight] = useState(0);
   const [content, setContent] = useState(0);
   const [scrolled, setScrolled] = useState(false);
-  const [tall] = useState(() => new Animated.Value(0));   // 지금 보이는 높이(px)
+  const tall = useSharedValue(0);   // 지금 보이는 높이(px)
   const shown = useRef(false);
-  const list = useRef<ComponentRef<typeof ScrollView>>(null);
-  useEffect(() => { list.current?.scrollTo({ y: 0, animated: false }); }, [listKey]);
 
   const endPad = Platform.OS === 'android' ? insets.bottom + 18 : Math.max(insets.bottom, 18);   // Sheet.tsx navEnd 와 같다
   const measured = area > 0 && headHeight > 0;
@@ -47,7 +50,7 @@ export function FoldSheet({ head, children, place, onPlace, listKey }: Props) {
   const move = useCallback((to: number) => {
     const duration = shown.current ? STEP_MS : SLIDE_MS;
     shown.current = true;
-    Animated.timing(tall, { toValue: to, duration: reduced ? 0 : duration, easing: SLIDE, useNativeDriver: false }).start();
+    tall.set(withTiming(to, { duration: reduced ? 0 : duration, easing: SLIDE }));
   }, [reduced, tall]);
   useEffect(() => { if (height) move(height); }, [height, move]);
 
@@ -60,8 +63,8 @@ export function FoldSheet({ head, children, place, onPlace, listKey }: Props) {
     let grip = live.current;
     const settle = (to: number) => { grip.onPlace(placeOf(to, grip.steps)); grip.move(to); };   // 자리가 그대로면 다시 그려지지 않으니 여기서도 되돌린다
     const shared = {
-      onPanResponderGrant: () => { grip = live.current; tall.stopAnimation(); },
-      onPanResponderMove: (_event: GestureResponderEvent, { dy }: PanResponderGestureState) => tall.setValue(Math.min(grip.steps.high, Math.max(grip.steps.head, grip.height - dy))),
+      onPanResponderGrant: () => { grip = live.current; cancelAnimation(tall); },
+      onPanResponderMove: (_event: GestureResponderEvent, { dy }: PanResponderGestureState) => tall.set(Math.min(grip.steps.high, Math.max(grip.steps.head, grip.height - dy))),
       onPanResponderRelease: (_event: GestureResponderEvent, { dy, vy }: PanResponderGestureState) => {
         if (Math.abs(dy) <= MOVE_PX) { settle(foldTap(grip.height, grip.steps)); return; }
         const at = Math.min(grip.steps.high, Math.max(grip.steps.head, grip.height - dy));
@@ -76,21 +79,36 @@ export function FoldSheet({ head, children, place, onPlace, listKey }: Props) {
     };
   });
   const tap = () => onPlace(placeOf(foldTap(height, now.steps), now.steps));
-  const bodyOpacity = tall.interpolate({ inputRange: [headPx, headPx + BODY_FADE], outputRange: [0, 1], extrapolate: 'clamp' });
+  const { gesture, list, onScroll, scrollY } = useBodyDrag({
+    enabled: measured, low: headPx, high,
+    height: () => { 'worklet'; return tall.get(); },
+    resize: (px) => { 'worklet'; tall.set(px); },
+    onDrop: ({ from, height: at, velocity, moved }: BodyDrop) => {
+      if (!moved) return;
+      const dy = from - at, to = foldRest(from, at, now.steps, dy, speedAlong(dy, velocity));
+      onPlace(placeOf(to, now.steps)); move(to);
+    },
+  });
+  useEffect(() => { list.current?.scrollTo({ y: 0, animated: false }); }, [list, listKey]);
+  useAnimatedReaction(() => scrollY.get() > 1, (next, before) => { if (next !== before) scheduleOnRN(setScrolled, next); });
+  const size = useAnimatedStyle(() => ({ height: tall.get() }));
+  const fade = useAnimatedStyle(() => ({ opacity: interpolate(tall.get(), [headPx, headPx + BODY_FADE], [0, 1], 'clamp') }));
   return (
     <>
       <View style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={(event) => setArea(event.nativeEvent.layout.height)} />
-      <Animated.View accessibilityLabel={t('sheet.detail')} style={[styles.sheet, {
-        height: tall, backgroundColor: theme.color.paper, boxShadow: theme.name === 'dark' ? '0 -10px 30px rgba(0,0,0,.5)' : '0 -10px 30px rgba(40,35,0,.18)',
+      <Animated.View accessibilityLabel={t('sheet.detail')} style={[styles.sheet, size, {
+        backgroundColor: theme.color.paper, boxShadow: theme.name === 'dark' ? '0 -10px 30px rgba(0,0,0,.5)' : '0 -10px 30px rgba(40,35,0,.18)',
       }]}>
         <View {...pans.grab.panHandlers} style={styles.grab} accessible accessibilityRole="button" accessibilityLabel={place === 1 ? t('sheet.shrink') : t('sheet.grow')}
           accessibilityState={{ expanded: !folded }} onAccessibilityTap={tap}>
           <View style={[styles.bar, { backgroundColor: theme.color.rule }]} />
         </View>
         <View {...pans.head.panHandlers} style={[styles.head, { borderColor: scrolled && !folded ? theme.color.rule : 'transparent' }]} onLayout={(event) => setHeadHeight(event.nativeEvent.layout.height)}>{head}</View>
-        <Animated.View style={[styles.body, { opacity: bodyOpacity }]} pointerEvents={folded ? 'none' : 'auto'} accessibilityElementsHidden={folded} importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
-          <ScrollView ref={list} bounces={false} scrollEventThrottle={32} onScroll={(event) => setScrolled(event.nativeEvent.contentOffset.y > 1)}
-            contentContainerStyle={[styles.list, { paddingBottom: endPad }]} onContentSizeChange={(_width, contentH) => setContent(contentH)}>{children}</ScrollView>
+        <Animated.View style={[styles.body, fade]} pointerEvents={folded ? 'none' : 'auto'} accessibilityElementsHidden={folded} importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
+          <GestureDetector gesture={gesture}>
+            <Animated.ScrollView ref={list} bounces={false} scrollEventThrottle={1} onScroll={onScroll}
+              contentContainerStyle={[styles.list, { paddingBottom: endPad }]} onContentSizeChange={(_width, contentH) => setContent(contentH)}>{children}</Animated.ScrollView>
+          </GestureDetector>
         </Animated.View>
       </Animated.View>
     </>

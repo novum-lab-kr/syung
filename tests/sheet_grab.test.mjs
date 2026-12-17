@@ -1,7 +1,7 @@
 // 아래 시트 손잡이 공용 규칙(web/ui/sheet_grab.mts — 웹 · 앱 같은 값): 늘릴 수 있나 · 놓을 때 머물 높이 · 닫나
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {growSteps, restHeight, shouldClose, foldRest, foldTap, SHEET_HIGH} from '../web/ui/sheet_grab.mts';
+import {growSteps, restHeight, shouldClose, foldRest, foldTap, SHEET_HIGH, bodyStep, flickSpeed, speedAlong} from '../web/ui/sheet_grab.mts';
 
 test('높은 높이 한도는 화면의 80%', () => assert.equal(SHEET_HIGH, .8));
 
@@ -67,4 +67,42 @@ test('행사 시트 손잡이 누르기: 머리 → 낮음 → 높음 → 낮음
   assert.equal(foldTap(330, FOLD), 600);
   assert.equal(foldTap(600, FOLD), 330);
   assert.equal(foldTap(330, {...FOLD, high: 330}), 130);
+});
+
+// ---- 본문 끌기(목록 · 내용을 밀어도 높이가 따라온다) ----
+const range = {low: 400, high: 600, scrollMax: 300, canPull: true};
+
+test('위로 밀면 시트가 먼저 커지고, 다 커지면 남은 만큼 이어서 목록이 스크롤된다', () => {
+  assert.deepEqual(bodyStep({pull: 0, height: 400, scroll: 0}, -150, range), {pull: 0, height: 550, scroll: 0});
+  assert.deepEqual(bodyStep({pull: 0, height: 550, scroll: 0}, -150, range), {pull: 0, height: 600, scroll: 100});
+  assert.deepEqual(bodyStep({pull: 0, height: 600, scroll: 250}, -150, range), {pull: 0, height: 600, scroll: 300});   // 목록 끝
+});
+
+test('아래로 당기면 목록이 맨 위까지 온 뒤 이어서 시트가 작아진다', () => {
+  assert.deepEqual(bodyStep({pull: 0, height: 600, scroll: 100}, 60, range), {pull: 0, height: 600, scroll: 40});
+  assert.deepEqual(bodyStep({pull: 0, height: 600, scroll: 40}, 90, range), {pull: 0, height: 550, scroll: 0});
+});
+
+test('닫기로 밀리는 것은 낮은 높이에서 시작한 끌기만 — 높은 데서 내려온 끌기는 낮은 높이에서 멈춘다', () => {
+  assert.deepEqual(bodyStep({pull: 0, height: 400, scroll: 0}, 80, range), {pull: 80, height: 400, scroll: 0});
+  assert.deepEqual(bodyStep({pull: 0, height: 500, scroll: 0}, 300, {...range, canPull: false}), {pull: 0, height: 400, scroll: 0});
+  assert.deepEqual(bodyStep({pull: 80, height: 400, scroll: 0}, -100, range), {pull: 0, height: 420, scroll: 0});   // 밀던 것을 되돌린 뒤 커진다
+});
+
+test('늘릴 것도 스크롤할 것도 없으면 위로 밀어도 그대로', () => {
+  assert.deepEqual(bodyStep({pull: 0, height: 300, scroll: 0}, -200, {low: 300, high: 300, scrollMax: 0, canPull: true}), {pull: 0, height: 300, scroll: 0});
+});
+
+test('놓을 때 빠르기는 마지막 0.1초로 — 멈췄다 놓으면 튕긴 것이 아니다', () => {
+  const spots = [{y: 500, t: 0}, {y: 480, t: 900}, {y: 400, t: 1000}];
+  assert.equal(flickSpeed(spots, 1010), -.8);
+  assert.equal(flickSpeed(spots, 1200), 0);
+  assert.equal(flickSpeed([{y: 5, t: 1}], 2), 0);
+  assert.equal(flickSpeed([], 2), 0);
+});
+
+test('끈 쪽과 놓는 순간의 쪽이 다르면 튕긴 것이 아니다', () => {
+  assert.equal(speedAlong(-100, -.8), .8);
+  assert.equal(speedAlong(-100, .8), 0);
+  assert.equal(speedAlong(0, .8), 0);
 });

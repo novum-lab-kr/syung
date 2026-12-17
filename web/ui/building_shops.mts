@@ -11,7 +11,7 @@ import { BUILDING_SOURCE } from '../map/buildings.mts';
 import { buildingHeightExpr } from '../map/building_props.mts';
 import { tr } from '../i18n/index.mts';
 import { grownRing, groupByFloor, headLines, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops, type OsmShop, type ShopInput } from '../map/shop_floors.mts';
-import { hideShops, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, setShopKind, showOsmShops } from '../map/shops.mts';
+import { hideShops, OSM_SHOP_LAYER, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, setShopKind, showOsmShops } from '../map/shops.mts';
 import { osmKind, type ShopKind } from '../map/shop_kinds.mts';
 import type { BuildingShopsView } from './building_shops_sheet.tsx';
 
@@ -55,9 +55,10 @@ export interface BuildingShopsDeps {
   sheet:HTMLElement;   // 아래 시트 — 닫힘('open' 클래스가 빠짐)을 보고 칠한 것을 지운다
   sheetPad():number;   // 시트가 가리는 아래 높이(px)
   dark():boolean;      // 지금 화면이 어두운 테마인가
+  off():boolean;       // 지금 가게 목록을 열지 않는가(행사가 켜져 있다 — 아래에 행사 시트가 떠 있어 겹친다 · 2026-12-17 사용자)
   onShown?(shown:boolean):void;   // 가게 시트가 열렸다(열 때마다) · 닫혔다(손으로 닫음 · 다른 시트로 바뀜 — 다른 건물로 바뀌는 사이에는 부르지 않는다). 앱 다리가 쓴다
 }
-export function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown }:BuildingShopsDeps) {
+export function createBuildingShops({ map, open, sheet, sheetPad, dark, off, onShown }:BuildingShopsDeps) {
   let malls:Mall[] = [], mallShops = new Map<string, Shop[]>();
   let kind:ShopKind | null = null;   // 상단 줄에서 고른 가게 종류(null = 전체)
   const ofKind = <T extends { icon:string }>(list:T[]):T[] => kind ? list.filter(shop => shop.icon === kind) : list;
@@ -236,24 +237,28 @@ export function createBuildingShops({ map, open, sheet, sheetPad, dark, onShown 
     }
     return rings[0] ?? null;
   };
+  // 가게 이름표인가: 상가정보 층은 모두 · 바탕 지도(OSM) 두 층은 가게 종류 표에 드는 것만(공원 · 학교 · 도서관 · 경찰 같은 곳은 아니다)
+  const isShopLabel = (label:MapGeoJSONFeature):boolean => label.layer.id === SHOP_LAYER || osmKind(label.properties.class, label.properties.subclass) !== 'other';
   const layersHere = (ids:string[]):string[] => ids.filter(id => map.getLayer(id));
 
   return {
     // 상단 줄에서 가게 종류를 골랐다(null = 전체): 지도 이름표를 바로 거르고 칸마다 하나를 다시 고른다(열려 있던 목록은 그대로 — 부르는 쪽이 정한다)
     setKind(next:ShopKind | null):void { if (next === kind) return; kind = next; setShopKind(map, next); refresh() },
     get kind():ShopKind | null { return kind },
-    // 지도 누름(본체 click — 역 · 열차 · 행사 · 버스 다음): 가게 이름표 → 그 가게가 든 건물, 지하상가 이름표 → 상가 목록, 건물 → 그 건물. 열었으면 true
+    // 지도 누름(본체 click — 역 · 열차 · 행사 · 버스 다음): 가게 이름표 → 그 가게가 든 건물(모르면 열지 않는다 — 2026-12-17 사용자 「건물 모르는 가게 누르는 것도 고쳐줘」), 지하상가 이름표 → 상가 목록, 건물 → 그 건물. 열었으면 true
     tap(point:PointLike, lngLat:{ lng:number; lat:number }):boolean {
-      if (!map.getSource(SHOP_SOURCE) || map.getZoom() < 16) return false;
-      const labels:MapGeoJSONFeature[] = map.queryRenderedFeatures(point, { layers: layersHere([SHOP_LAYER, 'bm-label-shop', 'bm-label-poi']) });
+      if (off() || !map.getSource(SHOP_SOURCE) || map.getZoom() < 16) return false;
+      const labels:MapGeoJSONFeature[] = map.queryRenderedFeatures(point, { layers: layersHere([SHOP_LAYER, OSM_SHOP_LAYER, 'bm-label-poi']) });
       for (const label of labels) {
         const name = typeof label.properties.name === 'string' ? label.properties.name : '';
-        if (malls.some(mall => mall.name === name) && mallShops.get(name)?.length) return openMall(name);
+        const isMall = malls.some(mall => mall.name === name);
+        if (isMall && mallShops.get(name)?.length) return openMall(name);
         if (label.geometry.type === 'Point') {
           const found = ringAt(label.geometry.coordinates as [number, number]);
           const result = found ? openBuilding(found.ring, found.props) : 'none';
           if (result !== 'none') return result === 'opened';
         }
+        if (!isMall && isShopLabel(label)) return false;   // 건물을 못 찾은 가게 — 손가락 밑 건물(3D 벽 등)은 이 가게의 건물이 아니다
       }
       for (const building of map.queryRenderedFeatures(point, { layers: layersHere(['bm-bld3d', 'bm-bld']) })) {
         const found = ringsOf(building).find(ring => insideRing([lngLat.lng, lngLat.lat], ring)) ?? ringsOf(building)[0];

@@ -920,7 +920,7 @@ map.on('load',()=>{
   // 역 이름표(캔버스 그림)를 눌렀으면 열차보다 역 — 그 아래를 지나는 열차가 먼저 골라지던 것(2026-11-28 사용성 조사 #2). 타고 가기 중엔 지금처럼 역 정보창을 열지 않는다
   const signStation=(point:{x:number,y:number})=>{if(rideAlong.active)return null;const id=overlay.stationSignAt(point);return id==null?null:byId.get(+id)??null};
   const tapStation=(st:MapStation|undefined,lngLat:Parameters<typeof showStationPopup>[1])=>{if(appBridge){if(st)appBridge.stationTap(st)}else showStationPopup(st,lngLat)};
-  const buildingShops=shopList=createBuildingShops({map,open:(view,closed)=>{openSheetView(body=>{sheet.classList.add('shops');drawBuildingShops(body,view);return ()=>{sheet.classList.remove('shops');clearBuildingShops(body);closed()}},'place')},sheet,sheetPad,dark:()=>effectiveTheme()==='dark',onShown:shown=>appBridge?.shopsShown(shown)});   // 층 거르기: 건물마다 1층 가게 하나 · 건물 · 지하상가 누르면 층별 가게 목록 · 누른 건물은 진하게 칠하고 시트 위로 옮김 · class shops = 가게 시트(머리 노랑 · 앱 지도 모드에서도 보이는 하나뿐인 웹 시트 — syung.css)
+  const buildingShops=shopList=createBuildingShops({map,open:(view,closed)=>{openSheetView(body=>{sheet.classList.add('shops');drawBuildingShops(body,view);return ()=>{sheet.classList.remove('shops');clearBuildingShops(body);closed()}},'place')},sheet,sheetPad,dark:()=>effectiveTheme()==='dark',off:()=>eventsOn,onShown:shown=>appBridge?.shopsShown(shown)});   // 층 거르기: 건물마다 1층 가게 하나 · 건물 · 지하상가 누르면 층별 가게 목록 · 누른 건물은 진하게 칠하고 시트 위로 옮김 · class shops = 가게 시트(머리 노랑 · 앱 지도 모드에서도 보이는 하나뿐인 웹 시트 — syung.css)
   map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;if(map.queryRenderedFeatures(e.point,{layers:['stations','stations-casing']}).length)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl)openTrain(pl);else if(openEvent(e.point)){}else if(busLayer?.selectAt(e.point,{stops:!rideAlong.active})){if(busLayer.selection?.kind==='bus')followBusStart(busLayer.selection.id)}else if(!centerPin&&!rideAlong.active&&!sheetBusy()&&buildingShops.tap(e.point,e.lngLat)){}else{const view=crowdLayer?.tapAt(e.point),sheetUp=sheet.classList.contains('open');if(!sheetBusy())closeSheet();if(!sheetUp){if(appBridge)appBridge.mapTap();else eventSheet?.fold()}if(view)showCrowdTip({view,lngLat:e.lngLat})}});   // 칠한 혼잡 영역: 역 · 표지 · 열차 · 행사 · 버스 다음(빈 곳 누름처럼 시트는 닫고 말풍선만)   // bus: 누른 버스는 따라간다 · 하는 중인 시트는 빈 곳을 눌러도 둔다   // bus: subway picking keeps priority
   map.on('click','stations',e=>{if(rider.ride)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl){openTrain(pl);return}if(rideAlong.active)return;   // 타고 가기 중엔 역 정보창을 열지 않는다(열차는 위에서 그대로)
   const p=e.features![0]!.properties;tapStation(byId.get(+p.id),e.lngLat)});
@@ -1241,12 +1241,13 @@ function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.p
 let eventsOn=false;let crowdOn=prefs.get('crowd')!=='off';   // 혼잡도 층은 기본 켬(끔으로 고른 때만 끔)
 // 켜면 지도 핀 + 행사 시트(낮은 높이로 · 열려 있던 다른 시트는 치운다 — 길찾기는 정한 길을 잃지 않게 둔다), 끄면 둘 다 치운다. 상단 줄 · 메뉴 · 앱 setPref 모두 이 길
 // 한 번에 하나만: 행사를 켜면 고른 가게 종류를 푼다(끌 때는 안 건드린다 — setShopKind 가 행사를 끌 때 서로 부르지 않게)
-function setEvents(on:boolean){eventsOn=on;eventsFailed=false;menu.press('toggleEvents',on);if(on)pickShopKind(null);else eventLayer?.setKind('all');eventLayer?.setEnabled(on);
+function setEvents(on:boolean){eventsOn=on;eventsFailed=false;menu.press('toggleEvents',on);if(on){pickShopKind(null);closeShops()}else eventLayer?.setKind('all');eventLayer?.setEnabled(on);
   if(eventSheet){if(on){if(!sheetBody.querySelector('.journey'))closeSheet();eventSheet.show(0)}else eventSheet.hide()}
   drawKindBar();drawEvents();appBridge?.prefsChanged(prefsState())}
 // 상단 줄의 가게 종류(기기에 기억하지 않는다 — 지도를 다시 열면 전체): 고른 종류만 지도 · 건물 목록에, 같은 칸을 다시 누르면 전체
 let shopKind:ShopKind|null=null;let shopList:ReturnType<typeof createBuildingShops>|null=null;
-function pickShopKind(kind:ShopKind|null){if(kind===shopKind)return;shopKind=kind;shopList?.setKind(kind);if(sheet.classList.contains('shops'))closeSheet()}   // 열려 있던 가게 목록은 앞 종류의 것이라 닫는다
+function pickShopKind(kind:ShopKind|null){if(kind===shopKind)return;shopKind=kind;shopList?.setKind(kind);closeShops()}   // 열려 있던 가게 목록은 앞 종류의 것이라 닫는다
+function closeShops(){if(sheet.classList.contains('shops'))closeSheet()}   // 행사를 켤 때도: 행사가 켜진 동안은 가게 목록이 없다(앱은 행사 시트가 네이티브라 여기서만 닫힌다)
 function setShopKind(kind:ShopKind|null){pickShopKind(kind);if(kind&&eventsOn)setEvents(false);else drawKindBar()}
 const kindBarBox=document.createElement('div');kindBarBox.className='event-kind-float';
 function drawKindBar(){if(appBridge)return;if(!kindBarBox.isConnected)document.getElementById('map')?.append(kindBarBox);   // 앱 지도 모드: 상단 줄은 앱이(setPref events · setShopKind)
