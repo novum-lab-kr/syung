@@ -57,7 +57,7 @@ import { browserLocationConsent, markLocationPress } from "./user/location_conse
 import { settingsMenu } from "./ui/settings_menu.mjs";
 import { createLiveFeed } from "./trains/live_feed.mjs";
 import { createJourneyMap } from "./ui/journey.mjs";
-import { COMPASS_POINTS, compassPoint, headingYaw, isFaint } from "./lib/heading.mjs";
+import { COMPASS_POINTS, headingYaw, isFaint, steadyCompassPoint, turnDeg } from "./lib/heading.mjs";
 import { createCompass } from "./ui/compass.mjs";
 import { createHeadingUp } from "./ui/heading_up.mjs";
 import { createRideAlong } from "./ui/ride_along.mjs";
@@ -859,9 +859,9 @@ var headingUp = createHeadingUp({
 	here: () => lastFix ? [lastFix.longitude, lastFix.latitude] : null,
 	paused: () => !wantsHeading() || followQuiet(),
 	follow: followSpot,
-	frame: (run) => {
+	frame: (run, fast) => {
 		cameraFrame.push(run);
-		trainFrameSoon(frameMs());
+		trainFrameSoon(fast ? 0 : frameMs() - 1e3 / 120);
 	},
 	changed: (on) => {
 		headingQuiet = on;
@@ -887,13 +887,18 @@ var headingUp = createHeadingUp({
 }
 var headingKnown = false;
 var lastHeading = null;
+var lastFaint = false;
+var FACE_DEG = 3;
 function phoneHeading(reading) {
 	const now = reading && wantsHeading() ? reading : null;
 	headingKnown = !!now;
-	lastHeading = now && now.heading;
-	me.face(now && headingYaw(now.heading), !!now && isFaint(now.accuracy));
 	if (!now && !locating()) headingUp.set(false, { north: true });
 	headingUp.push(now && now.heading);
+	const faint = !!now && isFaint(now.accuracy);
+	if (now && lastHeading !== null && !headingUp.turning && faint === lastFaint && Math.abs(turnDeg(lastHeading, now.heading)) < FACE_DEG) return;
+	lastHeading = now && now.heading;
+	lastFaint = faint;
+	me.face(now && headingYaw(now.heading), faint);
 	drawHeadingButton();
 	trainFrameSoon(0);
 }
@@ -907,7 +912,7 @@ function syncHeading() {
 	else phoneHeading(appHeading);
 }
 document.addEventListener("visibilitychange", syncHeading);
-var compassLabel = (heading) => [
+var compassLabel = (point) => [
 	tr("북"),
 	tr("북동"),
 	tr("동"),
@@ -916,7 +921,8 @@ var compassLabel = (heading) => [
 	tr("남서"),
 	tr("서"),
 	tr("북서")
-][COMPASS_POINTS.indexOf(compassPoint(heading))];
+][COMPASS_POINTS.indexOf(point)];
+var shownPoint = null;
 var headingButton = appMapMode() ? null : document.createElement("button");
 if (headingButton) {
 	const group = document.createElement("div");
@@ -938,7 +944,9 @@ function drawHeadingButton() {
 	if (!headingButton) return;
 	headingButton.parentElement.hidden = !headingKnown && !headingUp.on;
 	headingButton.setAttribute("aria-pressed", String(headingUp.on));
-	headingButton.querySelector(".heading-point").textContent = lastHeading === null ? "" : compassLabel(lastHeading);
+	shownPoint = lastHeading === null ? null : steadyCompassPoint(lastHeading, shownPoint);
+	const text = shownPoint ? compassLabel(shownPoint) : "", label = headingButton.querySelector(".heading-point");
+	if (label.textContent !== text) label.textContent = text;
 }
 function locateDotOnly() {
 	const control = geolocate;

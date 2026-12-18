@@ -1,6 +1,6 @@
 import { turnDeg, wrapDeg } from "../lib/heading.mjs";
 // web/ui/heading_up.mts
-var TURN_TAU = .15;
+var TURN_TAU = .08;
 var FOLLOW_TAU = .25;
 var SETTLE_DEG = .3;
 var EASE_MS = 300;
@@ -12,6 +12,7 @@ var nextFrame = (run) => typeof requestAnimationFrame === "function" ? requestAn
 var metres = (from, to) => Math.hypot((to[0] - from[0]) * M_PER_DEG * Math.cos((from[1] + to[1]) / 2 * Math.PI / 180), (to[1] - from[1]) * M_PER_DEG);
 function createHeadingUp({ map, here, paused, changed, follow = () => null, frame = nextFrame }) {
 	let on = false, heading = null, timer = null, running = false, last = 0, chasing = false;
+	let goal = null, aim = null;
 	const ours = { geolocateSource: true };
 	const stop = () => {
 		if (timer !== null) clearTimeout(timer);
@@ -25,7 +26,7 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 		if (running) return;
 		running = true;
 		last = 0;
-		frame(step);
+		frame(step, false);
 	}
 	function step(time) {
 		running = false;
@@ -33,23 +34,28 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 		last = time;
 		if (map.isMoving()) {
 			running = true;
-			frame(step);
+			frame(step, false);
 			return;
 		}
 		const move = {};
-		if (on && heading !== null && !paused()) {
+		if (on && goal !== null && !paused()) {
 			const at = here();
 			if (!at || !onScreen(at)) {
 				set(false);
 				return;
 			}
-			const bearing = map.getBearing(), left = turnDeg(bearing, heading);
-			if (Math.abs(left) > .3) {
-				const most = 180 * seconds, turn = Math.max(-most, Math.min(most, left * (1 - Math.exp(-seconds / TURN_TAU))));
-				move.bearing = wrapDeg(Math.abs(left - turn) <= .3 ? heading : bearing + turn);
+			const bearing = map.getBearing(), part = 1 - Math.exp(-seconds / TURN_TAU);
+			if (aim === null && Math.abs(turnDeg(bearing, goal)) > .3) aim = bearing;
+			if (aim !== null) {
+				aim = wrapDeg(aim + turnDeg(aim, goal) * part);
+				const left = turnDeg(bearing, aim), most = 180 * seconds, turn = Math.max(-most, Math.min(most, left * part));
+				if (Math.abs(turnDeg(bearing + turn, goal)) <= .3 && Math.abs(turnDeg(aim, goal)) <= .3) {
+					move.bearing = goal;
+					aim = null;
+				} else move.bearing = wrapDeg(bearing + turn);
 				move.around = at;
 			}
-		}
+		} else aim = null;
 		const spot = follow(), center = spot && map.getCenter?.();
 		if (spot && center) {
 			const off = metres([center.lng, center.lat], spot.at);
@@ -66,7 +72,7 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 			duration: 0
 		}, ours);
 		running = true;
-		frame(step);
+		frame(step, aim !== null);
 	}
 	function toNorth(tries = NORTH_TRIES) {
 		const at = here();
@@ -86,6 +92,8 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 		if (next === on || next && (heading === null || !at)) return;
 		on = next;
 		stop();
+		aim = null;
+		goal = heading;
 		if (next) {
 			map.easeTo({
 				bearing: wrapDeg(heading),
@@ -108,11 +116,19 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 		set,
 		push(next) {
 			heading = next;
+			if (next === null || goal === null) goal = next;
+			else {
+				const off = turnDeg(goal, next);
+				if (Math.abs(off) > 2) goal = wrapDeg(goal + off - Math.sign(off) * 2);
+			}
 			if (on) wake();
 		},
 		wake,
 		get on() {
 			return on;
+		},
+		get turning() {
+			return aim !== null;
 		}
 	};
 }

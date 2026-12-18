@@ -14,6 +14,7 @@ var COMPASS_POINTS = [
 	"북서"
 ];
 var compassPoint = (heading) => COMPASS_POINTS[Math.round(wrapDeg(heading) / 45) % 8];
+var steadyCompassPoint = (heading, shown) => shown && Math.abs(turnDeg(COMPASS_POINTS.indexOf(shown) * 45, heading)) <= 27.5 ? shown : compassPoint(heading);
 var headingYaw = (heading) => {
 	const angle = heading * Math.PI / 180;
 	return Math.atan2(-Math.cos(angle), Math.sin(angle));
@@ -45,7 +46,7 @@ function createHeadingGate({ now = () => performance.now() } = {}) {
 		push(reading) {
 			if (!reading || !usable(reading)) return null;
 			const time = now();
-			if (last && (time - at < 200 || Math.abs(turnDeg(last.heading, reading.heading)) < 5 && faint(last) === faint(reading))) return null;
+			if (last && (time - at < 33 || Math.abs(turnDeg(last.heading, reading.heading)) < 1 && faint(last) === faint(reading))) return null;
 			last = reading;
 			at = time;
 			return reading;
@@ -85,4 +86,4 @@ function createHeadingFeed(on, { now = () => performance.now() } = {}) {
 }
 var usable = (reading) => Number.isFinite(reading.heading) && (reading.accuracy === null || reading.accuracy >= 0 && reading.accuracy <= 50);
 var isFaint = (accuracy) => accuracy !== null && accuracy > 30;
-export { COMPASS_POINTS, DECLINATION, LOST_MS, compassPoint, createHeadingFeed, createHeadingGate, headingYaw, isFaint, readOrientation, trueHeading, turnDeg, usable, wrapDeg };
+export { COMPASS_POINTS, DECLINATION, LOST_MS, compassPoint, createHeadingFeed, createHeadingGate, headingYaw, isFaint, readOrientation, steadyCompassPoint, trueHeading, turnDeg, usable, wrapDeg };
