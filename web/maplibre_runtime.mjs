@@ -57,7 +57,7 @@ import { browserLocationConsent, markLocationPress } from "./user/location_conse
 import { settingsMenu } from "./ui/settings_menu.mjs";
 import { createLiveFeed } from "./trains/live_feed.mjs";
 import { createJourneyMap } from "./ui/journey.mjs";
-import { headingYaw, isFaint } from "./lib/heading.mjs";
+import { COMPASS_POINTS, compassPoint, headingYaw, isFaint } from "./lib/heading.mjs";
 import { createCompass } from "./ui/compass.mjs";
 import { createHeadingUp } from "./ui/heading_up.mjs";
 import { createRideAlong } from "./ui/ride_along.mjs";
@@ -651,6 +651,7 @@ var myLocation = null;
 var meHidden = false;
 var rideInfoOn = false;
 var drawerCover = () => null;
+var cameraFrame = [];
 var saverOn = false;
 var frameMs = () => 1e3 / (saverOn ? SAVER_FPS : TRAIN_FPS);
 var frameStats = {
@@ -690,7 +691,8 @@ function trainFrameSoon(ms) {
 	trainAt = at;
 	trainTimer = setTimeout(() => {
 		trainTimer = 0;
-		requestAnimationFrame(() => {
+		requestAnimationFrame((time) => {
+			for (const run of cameraFrame.splice(0)) run(time);
 			if (!map.isMoving()) drawTrains();
 		});
 	}, ms);
@@ -835,6 +837,7 @@ geolocateButton?.addEventListener("click", (ev) => {
 function unlockLocation() {
 	const control = geolocate;
 	if (control._watchState !== "ACTIVE_LOCK") return;
+	followFresh = true;
 	control._watchState = "BACKGROUND";
 	geolocateButton?.classList.add("maplibregl-ctrl-geolocate-background");
 	geolocateButton?.classList.remove("maplibregl-ctrl-geolocate-active");
@@ -842,20 +845,52 @@ function unlockLocation() {
 var viewRestored = false;
 var locating = () => !!lastFix && geolocate._watchState !== "OFF";
 var wantsHeading = () => locating() && !document.hidden && !rideInfoOn && !meHidden && !rider.ride && !rideAlong.riding;
+var followFresh = true;
+var followSpot = () => {
+	if (followFresh || document.hidden || rideInfoOn || geolocate._watchState !== "ACTIVE_LOCK") return null;
+	const at = me.shown();
+	return at ? {
+		at: [at[0], at[1]],
+		walking: me.walking
+	} : null;
+};
 var headingUp = createHeadingUp({
 	map,
 	here: () => lastFix ? [lastFix.longitude, lastFix.latitude] : null,
 	paused: () => !wantsHeading() || followQuiet(),
+	follow: followSpot,
+	frame: (run) => {
+		cameraFrame.push(run);
+		trainFrameSoon(frameMs());
+	},
 	changed: (on) => {
 		headingQuiet = on;
 		appBridge?.headingUp(on);
 		drawHeadingButton();
+		trainFrameSoon(0);
 	}
 });
+{
+	const control = geolocate, fit = control._updateCamera;
+	control._updateCamera = (position) => {
+		if (followFresh || !me.has()) {
+			followFresh = false;
+			fit(position);
+		} else headingUp.wake();
+	};
+	geolocate.on("trackuserlocationstart", () => {
+		followFresh = true;
+	});
+	map.on("movestart", (event) => {
+		if (!event.geolocateSource && !map.isZooming()) followFresh = true;
+	});
+}
 var headingKnown = false;
+var lastHeading = null;
 function phoneHeading(reading) {
 	const now = reading && wantsHeading() ? reading : null;
 	headingKnown = !!now;
+	lastHeading = now && now.heading;
 	me.face(now && headingYaw(now.heading), !!now && isFaint(now.accuracy));
 	if (!now && !locating()) headingUp.set(false, { north: true });
 	headingUp.push(now && now.heading);
@@ -872,6 +907,16 @@ function syncHeading() {
 	else phoneHeading(appHeading);
 }
 document.addEventListener("visibilitychange", syncHeading);
+var compassLabel = (heading) => [
+	tr("북"),
+	tr("북동"),
+	tr("동"),
+	tr("남동"),
+	tr("남"),
+	tr("남서"),
+	tr("서"),
+	tr("북서")
+][COMPASS_POINTS.indexOf(compassPoint(heading))];
 var headingButton = appMapMode() ? null : document.createElement("button");
 if (headingButton) {
 	const group = document.createElement("div");
@@ -881,7 +926,7 @@ if (headingButton) {
 	headingButton.className = "heading-up";
 	headingButton.title = tr("폰 방향으로 지도 돌리기");
 	headingButton.setAttribute("aria-label", headingButton.title);
-	headingButton.innerHTML = "<svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" aria-hidden=\"true\"><path d=\"M12 3 18.5 20 12 16.5 5.5 20z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/></svg>";
+	headingButton.innerHTML = "<svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" aria-hidden=\"true\"><path d=\"M12 3 18.5 20 12 16.5 5.5 20z\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/></svg><span class=\"heading-point\"></span>";
 	headingButton.addEventListener("click", () => headingUp.set(!headingUp.on, { north: true }));
 	group.append(headingButton);
 	map.addControl({
@@ -893,6 +938,7 @@ function drawHeadingButton() {
 	if (!headingButton) return;
 	headingButton.parentElement.hidden = !headingKnown && !headingUp.on;
 	headingButton.setAttribute("aria-pressed", String(headingUp.on));
+	headingButton.querySelector(".heading-point").textContent = lastHeading === null ? "" : compassLabel(lastHeading);
 }
 function locateDotOnly() {
 	const control = geolocate;
@@ -990,6 +1036,7 @@ geolocate.on("geolocate", (e) => {
 	lastFix = e.coords;
 	me.fix(e);
 	syncHeading();
+	headingUp.wake();
 });
 var selected = "all";
 var trainsEnabled = true;
@@ -2616,6 +2663,9 @@ map.on("load", () => {
 			},
 			get meHidden() {
 				return meHidden;
+			},
+			get headingUp() {
+				return headingUp.on;
 			},
 			get frameStats() {
 				return frameStats;

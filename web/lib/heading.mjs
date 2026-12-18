@@ -3,6 +3,17 @@ var DECLINATION = -8.6;
 var wrapDeg = (degrees) => (degrees % 360 + 360) % 360;
 var turnDeg = (from, to) => wrapDeg(to - from + 180) - 180;
 var trueHeading = (magnetic) => wrapDeg(magnetic + DECLINATION);
+var COMPASS_POINTS = [
+	"북",
+	"북동",
+	"동",
+	"남동",
+	"남",
+	"남서",
+	"서",
+	"북서"
+];
+var compassPoint = (heading) => COMPASS_POINTS[Math.round(wrapDeg(heading) / 45) % 8];
 var headingYaw = (heading) => {
 	const angle = heading * Math.PI / 180;
 	return Math.atan2(-Math.cos(angle), Math.sin(angle));
@@ -74,4 +85,4 @@ function createHeadingFeed(on, { now = () => performance.now() } = {}) {
 }
 var usable = (reading) => Number.isFinite(reading.heading) && (reading.accuracy === null || reading.accuracy >= 0 && reading.accuracy <= 50);
 var isFaint = (accuracy) => accuracy !== null && accuracy > 30;
-export { DECLINATION, LOST_MS, createHeadingFeed, createHeadingGate, headingYaw, isFaint, readOrientation, trueHeading, turnDeg, usable, wrapDeg };
+export { COMPASS_POINTS, DECLINATION, LOST_MS, compassPoint, createHeadingFeed, createHeadingGate, headingYaw, isFaint, readOrientation, trueHeading, turnDeg, usable, wrapDeg };

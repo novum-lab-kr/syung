@@ -996,7 +996,10 @@ html[data-theme=dark] .rac .lm-train-body path{fill:var(--syung)}html[data-theme
 .maplibregl-ctrl-top-right .maplibregl-ctrl-group+.maplibregl-ctrl-group{margin-top:var(--space-2)}
 .maplibregl-ctrl-geolocate,.heading-up{color:var(--ink)}
 .heading-ctrl[hidden]{display:none}
-.maplibregl-ctrl-group button.heading-up{display:grid;place-items:center}
+.maplibregl-ctrl-group button.heading-up{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.heading-up .heading-point{font-family:var(--round);font-size:10px;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:0}   /* 폰이 향한 8방위(2026-12-18 5단계) */
+.heading-up .heading-point:empty{display:none}
+.heading-up:has(.heading-point:not(:empty)) svg{width:16px;height:16px}
 html .maplibregl-ctrl-group button.heading-up[aria-pressed=true]{background:var(--syung)!important;color:var(--syung-ink)}
 @media(pointer:coarse){.maplibregl-ctrl-group button.heading-up{width:44px!important;height:44px!important}}
 .maplibregl-ctrl-geolocate .maplibregl-ctrl-icon{background-image:none!important;background-color:currentColor;
