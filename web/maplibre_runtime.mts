@@ -13,7 +13,7 @@ import './ui/station_sheet.tsx';import './bus/sheet_view.tsx';import './ui/journ
 import './components/settings.tsx';   // (메뉴 · 설정 부품: 서랍 몸통과 같은 단계에서 요청)
 import {settingsMenu as menu} from './ui/settings_menu.tsx';   // 설정 서랍의 몸통 칸(테마 · 도시 모드 · 성능) — 눌림 · 숨김은 이 창구로
 import {createJourneyMap} from './ui/journey.mts';   // 여정 지도 표시
-import {createCompass} from './ui/compass.mts';import {createHeadingUp} from './ui/heading_up.mts';import {COMPASS_POINTS,compassPoint,headingYaw,isFaint,type Heading} from './lib/heading.mts';   // 폰 방향(나침반)
+import {createCompass} from './ui/compass.mts';import {createHeadingUp} from './ui/heading_up.mts';import {COMPASS_POINTS,headingYaw,isFaint,steadyCompassPoint,turnDeg,type CompassPoint,type Heading} from './lib/heading.mts';   // 폰 방향(나침반)
 import {createRideAlong} from './ui/ride_along.mts';import {forgetRideHere,loadRide,saveRide} from './lib/ride_resume.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import {warmArrival} from './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';import {LINE_COLORS} from './lib/line_colors.mts';import {createRideShareSend} from './ui/ride_share_send.mts';import './lib/ride-share-send.mts';import './components/ride_share.tsx';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업 · 노선 색표 line_colors — 위치 공유 받는 화면은 지도와 떼어 낸 share.html · share_page)
 import {browserLocationConsent,markLocationPress} from './user/location_consent.mts';   // 위치를 처음 쓰기 전 동의(2026-12-01)
 import {serverUrl,appMapMode} from './lib/server_url.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
@@ -466,16 +466,24 @@ let followFresh=true;
 const followSpot=()=>{if(followFresh||document.hidden||rideInfoOn||(geolocate as unknown as {_watchState:string})._watchState!=='ACTIVE_LOCK')return null;
   const at=me.shown();return at?{at:[at[0]!,at[1]!] as [number,number],walking:me.walking}:null};
 const headingUp=createHeadingUp({map:map as unknown as Parameters<typeof createHeadingUp>[0]['map'],here:()=>lastFix?[lastFix.longitude,lastFix.latitude]:null,paused:()=>!wantsHeading()||followQuiet(),follow:followSpot,
-  frame:run=>{cameraFrame.push(run);trainFrameSoon(frameMs())},   // 지도 카메라는 슝 · 열차 그리기와 같은 박자 · 같은 프레임(렌더 한 번 — 발열, 슝이 화면에서 떨리지 않게). 한 프레임 당기면 슝의 부탁과 엇갈려 렌더가 두 배였다(재현 초당 60번)
+  // 지도 카메라는 슝 · 열차 그리기와 같은 프레임(렌더 한 번 — 발열, 슝이 화면에서 떨리지 않게). 지도가 도는 동안(fast)만 매 프레임 — 화면 전체가 돌아 30 fps 도 계단으로 보인다.
+  //  그 밖(따라가기)은 30 fps: 타이머를 반 프레임 당겨야 33 ms 프레임에 닿는다 — 33.3 ms 타이머 뒤 rAF 는 늘 다음 vsync(50 ms · 실제 20 fps)였다(2026-12-18 6단계 흉내)
+  frame:(run,fast)=>{cameraFrame.push(run);trainFrameSoon(fast?0:frameMs()-1000/120)},
   changed:on=>{headingQuiet=on;appBridge?.headingUp(on);drawHeadingButton();trainFrameSoon(0)}});
 {const control=geolocate as unknown as {_updateCamera:(position:GeolocationPosition)=>void},fit=control._updateCamera;
   control._updateCamera=position=>{if(followFresh||!me.has()){followFresh=false;fit(position)}else headingUp.wake()};
   geolocate.on('trackuserlocationstart',()=>{followFresh=true});
   map.on('movestart',event=>{if(!(event as {geolocateSource?:boolean}).geolocateSource&&!map.isZooming())followFresh=true})}   // 라이브러리가 따라가기를 푸는 것(_onMoveStart)과 같은 조건 — 두 손가락 확대는 따라가기를 안 푼다
 let headingKnown=false;
-let lastHeading:number|null=null;
-function phoneHeading(reading:Heading|null){const now=reading&&wantsHeading()?reading:null;headingKnown=!!now;lastHeading=now&&now.heading;
-  me.face(now&&headingYaw(now.heading),!!now&&isFaint(now.accuracy));if(!now&&!locating())headingUp.set(false,{north:true});headingUp.push(now&&now.heading);drawHeadingButton();trainFrameSoon(0)}
+let lastHeading:number|null=null,lastFaint=false;
+// 방향 값은 초당 30번까지 온다(lib/heading 문턱 1° · 33 ms). 지도는 값마다 쫓고(headingUp), 지도가 돌고 있지 않으면 캐릭터 · 단추는 FACE_DEG 넘게 돌 때만 바꾼다(손 떨림에 다시 그리기 · 발열)
+const FACE_DEG=3;
+function phoneHeading(reading:Heading|null){const now=reading&&wantsHeading()?reading:null;headingKnown=!!now;
+  if(!now&&!locating())headingUp.set(false,{north:true});headingUp.push(now&&now.heading);
+  const faint=!!now&&isFaint(now.accuracy);
+  if(now&&lastHeading!==null&&!headingUp.turning&&faint===lastFaint&&Math.abs(turnDeg(lastHeading,now.heading))<FACE_DEG)return;
+  lastHeading=now&&now.heading;lastFaint=faint;
+  me.face(now&&headingYaw(now.heading),faint);drawHeadingButton();trainFrameSoon(0)}
 const compass=appMapMode()?null:createCompass({wanted:wantsHeading,on:phoneHeading});
 // 방향을 쓸 수 있는지가 바뀌었을 때(위치 · 정보 화면 · 화면 숨김): 웹은 센서를 켜고 끄고, 앱은 바뀔 때만 보내니 마지막으로 받은 값을 다시 넣는다
 let appHeading:Heading|null=null;
@@ -483,7 +491,8 @@ function syncHeading(){if(compass)compass.sync();else phoneHeading(appHeading)}
 document.addEventListener('visibilitychange',syncHeading);
 // 지도 돌리기 단추: 방향을 받은 뒤에만 보인다. 앱 지도 모드는 앱이 그린다
 // 번역 열쇠를 글자 그대로 부른다(번역 빠짐 시험 tests/i18n.test.mjs 는 글자로 적은 열쇠만 찾는다) — 차례는 COMPASS_POINTS 와 같다
-const compassLabel=(heading:number)=>[tr('북'),tr('북동'),tr('동'),tr('남동'),tr('남'),tr('남서'),tr('서'),tr('북서')][COMPASS_POINTS.indexOf(compassPoint(heading))]!;
+const compassLabel=(point:CompassPoint)=>[tr('북'),tr('북동'),tr('동'),tr('남동'),tr('남'),tr('남서'),tr('서'),tr('북서')][COMPASS_POINTS.indexOf(point)]!;
+let shownPoint:CompassPoint|null=null;
 const headingButton=appMapMode()?null:document.createElement('button');
 if(headingButton){const group=document.createElement('div');group.className='maplibregl-ctrl maplibregl-ctrl-group heading-ctrl';group.hidden=true;
   headingButton.type='button';headingButton.className='heading-up';headingButton.title=tr('폰 방향으로 지도 돌리기');headingButton.setAttribute('aria-label',headingButton.title);
@@ -491,7 +500,8 @@ if(headingButton){const group=document.createElement('div');group.className='map
   headingButton.addEventListener('click',()=>headingUp.set(!headingUp.on,{north:true}));
   group.append(headingButton);map.addControl({onAdd:()=>group,onRemove:()=>group.remove()},'top-right')}
 function drawHeadingButton(){if(!headingButton)return;headingButton.parentElement!.hidden=!headingKnown&&!headingUp.on;headingButton.setAttribute('aria-pressed',String(headingUp.on));
-  headingButton.querySelector('.heading-point')!.textContent=lastHeading===null?'':compassLabel(lastHeading)}   // 폰이 향한 8방위(모르면 화살표만)
+  shownPoint=lastHeading===null?null:steadyCompassPoint(lastHeading,shownPoint);const text=shownPoint?compassLabel(shownPoint):'',label=headingButton.querySelector('.heading-point')!;
+  if(label.textContent!==text)label.textContent=text}   // 폰이 향한 8방위(모르면 화살표만) — 경계에서 깜빡이지 않게 · 같으면 안 건드린다
 function locateDotOnly(){const control=geolocate as unknown as {_watchState:string};if(control._watchState==='WAITING_ACTIVE')control._watchState='ACTIVE_LOCK';unlockLocation()}
 // 권한 거부(code 1) 뒤 MapLibre 는 단추를 disabled 로 굳힌다(「Location not available」) — 다시 누를 수 있게 풀어 누를 때마다 동의 · 권한을 다시 묻는다(2026-12-03 범위 추가 ②).
 //  라이브러리는 이미 watch 를 끄고 OFF 로 돌려 두니 단추만 되살린다

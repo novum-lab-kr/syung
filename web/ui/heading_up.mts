@@ -7,8 +7,11 @@
 import { turnDeg, wrapDeg } from '../lib/heading.mts';
 
 // TURN_TAU · FOLLOW_TAU: 방향 · 가운데를 쫓는 빠르기(초 — 이만큼에 남은 만큼의 63%, 가운데는 슝이 미끄러지는 빠르기와 같다) · SETTLE_DEG: 이만큼 안이면 닿은 것 · STILL_M: 슝이 서 있으면 가운데에서 이만큼 안 흔들림(GPS)은 무시
+// 방향은 두 번 거른다(TURN_TAU 둘 — 다듬은 목표가 갈 곳을 쫓고, 지도가 다듬은 목표를 쫓는다): 띄엄띄엄 · 떨리며 오는 값(안드로이드 초당 5번)도 각속도가 끊기지 않는다(2026-12-18 6단계)
 // MAX_TURN: 한 초에 이만큼보다 빨리 돌리지 않는다(폰을 휙 돌려도 지도가 한 번에 튀지 않게)
-export const TURN_TAU = 0.15, FOLLOW_TAU = 0.25, SETTLE_DEG = 0.3, STILL_M = 3, MAX_TURN = 180;
+// HOLD_DEG: 지도가 갈 곳(goal)은 센서 값이 이만큼 넘게 벗어날 때만 그만큼 끌려간다 — 손에 든 폰의 떨림(이 안)에는 지도가 쉬고(발열), 돌 때는 이만큼 뒤에서 같은 빠르기로 따라간다.
+//  옛 「쉬다가 2° 넘으면 센서 값으로 출발」은 ±2° 떨림마다 출발해 6초 내내 돌았다(브라우저 재현 렌더 6 → 299번 · 2026-12-18)
+export const TURN_TAU = 0.08, FOLLOW_TAU = 0.25, SETTLE_DEG = 0.3, STILL_M = 3, MAX_TURN = 180, HOLD_DEG = 2;
 const EASE_MS = 300, START_ZOOM = 16, NORTH_TRIES = 6, M_PER_DEG = 111320, SETTLE_M = 0.05;
 type LngLat = [number, number];
 interface CameraMap {
@@ -21,7 +24,7 @@ interface CameraMap {
 }
 // 따라갈 자리: 슝이 그려진 곳 · 걷는 중인가(서 있으면 STILL_M 안 흔들림은 무시)
 export interface FollowSpot { at:LngLat; walking:boolean }
-type Frame = (run:(time:number) => void) => unknown;
+type Frame = (run:(time:number) => void, fast:boolean) => unknown;   // fast: 지도가 도는 중(매 프레임이 좋다)
 const nextFrame:Frame = run => typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : setTimeout(() => run(Date.now()), 16);
 const metres = (from:LngLat, to:LngLat) => Math.hypot((to[0] - from[0]) * M_PER_DEG * Math.cos(((from[1] + to[1]) / 2) * Math.PI / 180), (to[1] - from[1]) * M_PER_DEG);
 // here: 내 위치(모르면 null) · paused: 지금은 돌리지 않는다(탈것 · 덮인 화면) · changed: 돌리기 켜짐이 바뀜
@@ -30,27 +33,31 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
   map:CameraMap; here:() => LngLat | null; paused:() => boolean; changed:(on:boolean) => void; follow?:() => FollowSpot | null; frame?:Frame;
 }) {
   let on = false, heading:number | null = null, timer:ReturnType<typeof setTimeout> | null = null, running = false, last = 0, chasing = false;
+  let goal:number | null = null, aim:number | null = null;   // 지도가 갈 방위(HOLD_DEG 만큼 늦게 끌려감) · 다듬은 목표 방위(돌고 있을 때만 — 쉬면 null)
   const ours = { geolocateSource: true };   // 이 표시가 없으면 내 위치 단추가 따라가기를 푼다(MapLibre GeolocateControl)
   const stop = () => { if (timer !== null) clearTimeout(timer); timer = null; };
   const onScreen = (at:LngLat) => { const point = map.project(at), box = map.getContainer(); return point.x >= 0 && point.y >= 0 && point.x <= box.clientWidth && point.y <= box.clientHeight; };
   // 쫓을 것이 생겼다(새 방향 · 새 위치 · 켜짐) — 프레임이 돌고 있지 않으면 다시 돌린다
-  function wake() { if (running) return; running = true; last = 0; frame(step); }
+  function wake() { if (running) return; running = true; last = 0; frame(step, false); }
   function step(time:number) {
     running = false;
     const seconds = last ? Math.min(0.1, Math.max(1 / 120, (time - last) / 1000)) : 1 / 60;
     last = time;
-    if (map.isMoving()) { running = true; frame(step); return; }   // 다른 이동을 끊지 않고 다음 프레임에
+    if (map.isMoving()) { running = true; frame(step, false); return; }   // 다른 이동을 끊지 않고 다음 프레임에
     const move:{ bearing?:number; center?:LngLat; around?:LngLat } = {};
-    if (on && heading !== null && !paused()) {
+    if (on && goal !== null && !paused()) {
       const at = here();
       if (!at || !onScreen(at)) { set(false); return; }   // 다른 곳을 보러 갔다
-      const bearing = map.getBearing(), left = turnDeg(bearing, heading);
-      if (Math.abs(left) > SETTLE_DEG) {
-        const most = MAX_TURN * seconds, turn = Math.max(-most, Math.min(most, left * (1 - Math.exp(-seconds / TURN_TAU))));
-        move.bearing = wrapDeg(Math.abs(left - turn) <= SETTLE_DEG ? heading : bearing + turn);
+      const bearing = map.getBearing(), part = 1 - Math.exp(-seconds / TURN_TAU);
+      if (aim === null && Math.abs(turnDeg(bearing, goal)) > SETTLE_DEG) aim = bearing;   // 쉬던 지도가 다시 돈다
+      if (aim !== null) {
+        aim = wrapDeg(aim + turnDeg(aim, goal) * part);
+        const left = turnDeg(bearing, aim), most = MAX_TURN * seconds, turn = Math.max(-most, Math.min(most, left * part));
+        if (Math.abs(turnDeg(bearing + turn, goal)) <= SETTLE_DEG && Math.abs(turnDeg(aim, goal)) <= SETTLE_DEG) { move.bearing = goal; aim = null; }   // 닿았다 — 쉰다
+        else move.bearing = wrapDeg(bearing + turn);
         move.around = at;
       }
-    }
+    } else aim = null;
     const spot = follow(), center = spot && map.getCenter?.();
     if (spot && center) {
       const off = metres([center.lng, center.lat], spot.at);
@@ -62,7 +69,7 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
     } else chasing = false;
     if (move.bearing === undefined && !move.center) return;   // 다 닿았다 — 다음 새 값까지 쉰다
     map.easeTo({ ...move, duration: 0 }, ours);
-    running = true; frame(step);
+    running = true; frame(step, aim !== null);
   }
   // 북쪽이 위로. 돌아가는 사이 다른 이동이 끊으면 비스듬히 멈춘다 — 닿을 때까지 몇 번 다시
   function toNorth(tries = NORTH_TRIES) {
@@ -74,7 +81,7 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
   function set(next:boolean, { north = false } = {}) {
     const at = here();
     if (next === on || (next && (heading === null || !at))) return;
-    on = next; stop();
+    on = next; stop(); aim = null; goal = heading;
     if (next) { map.easeTo({ bearing: wrapDeg(heading!), center: at!, zoom: Math.max(map.getZoom(), START_ZOOM), duration: EASE_MS }, ours); wake(); }
     else if (north) toNorth();
     changed(on);
@@ -83,8 +90,14 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
   map.on('dragstart', byHand); map.on('rotatestart', byHand);
   return {
     set,
-    push(next:number | null) { heading = next; if (on) wake(); },
+    push(next:number | null) {
+      heading = next;
+      if (next === null || goal === null) goal = next;
+      else { const off = turnDeg(goal, next); if (Math.abs(off) > HOLD_DEG) goal = wrapDeg(goal + off - Math.sign(off) * HOLD_DEG); }
+      if (on) wake();
+    },
     wake,
     get on() { return on; },
+    get turning() { return aim !== null; },   // 지도가 도는 중(본체가 캐릭터를 매 값마다 맞춘다)
   };
 }

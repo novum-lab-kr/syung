@@ -9,6 +9,9 @@ import { parseMapMessage } from '../src/map/bridge.ts';
 
 const fake = { callback: null, fail: null, started: 0, removed: 0, missing: false };
 globalThis.fakeHeading = fake;
+// 안드로이드 전용 모듈(modules/device-heading) 가짜 — os 가 'android' 이고 module 이 있으면 phoneHeading 이 그것을 쓴다
+const android = { os: 'ios', module: null, listener: null, removed: 0 };
+globalThis.fakeAndroidHeading = android;
 globalThis.fakeHeadingLocation = {
   watchHeadingAsync: async (callback, onError) => {
     if (fake.missing) throw new Error('센서 없음');
@@ -21,14 +24,18 @@ globalThis.fakeHeadingLocation = {
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === './useMyLocation') return { url: 'stub:location', shortCircuit: true };
+    if (specifier === 'expo') return { url: 'stub:expo', shortCircuit: true };
+    if (specifier === 'react-native') return { url: 'stub:react-native', shortCircuit: true };
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
     if (url === 'stub:location') return { format: 'module', source: 'export const loadLocation = async () => globalThis.fakeHeadingLocation;', shortCircuit: true };
+    if (url === 'stub:expo') return { format: 'module', source: "export const requireOptionalNativeModule = (name) => name === 'DeviceHeading' ? globalThis.fakeAndroidHeading.module : null;", shortCircuit: true };
+    if (url === 'stub:react-native') return { format: 'module', source: 'export const Platform = { get OS() { return globalThis.fakeAndroidHeading.os; } };', shortCircuit: true };
     return nextLoad(url, context);
   },
 });
-const { followPhoneHeading, readHeading } = await import('../src/map/phoneHeading.ts');
+const { followPhoneHeading, readHeading, readAndroidHeading } = await import('../src/map/phoneHeading.ts');
 const settle = async () => { for (let round = 0; round < 10; round++) await Promise.resolve(); };
 
 test('정확도 등급을 ± 도로 바꾸고, 진북을 모르면 자북에서 센다 · 못 믿는 값은 버린다', () => {
@@ -87,6 +94,38 @@ test('센서가 없으면 아무것도 알리지 않는다', async () => {
   await settle();
   stop();
   assert.deepEqual(seen, []);
+});
+
+test('안드로이드 모듈 값: 자북에 편각을 더하고 오차 추정(도)이 있으면 그것, 없으면 등급 · 못 믿는 등급은 버린다', () => {
+  assert.deepEqual(readAndroidHeading({ magHeading: 98.6, level: 3, estimate: 12 }), { heading: 90, accuracy: 12 });
+  assert.deepEqual(readAndroidHeading({ magHeading: 98.6, level: 2, estimate: null }), { heading: 90, accuracy: 35 });
+  assert.equal(readAndroidHeading({ magHeading: 98.6, level: 0, estimate: null }), null);
+  assert.equal(readAndroidHeading({ magHeading: Number.NaN, level: 3, estimate: null }), null);
+});
+
+test('안드로이드에 모듈이 있으면 그것을 듣고(expo-location 은 걸지 않는다) · 그만 들으면 구독을 푼다 · 모듈이 센서가 없다고 하면 expo-location', async () => {
+  android.os = 'android';
+  android.module = {
+    available: true,
+    isAvailable() { return this.available; },
+    addListener(name, listener) { assert.equal(name, 'onHeading'); android.listener = listener; return { remove() { android.removed++; } }; },
+  };
+  fake.missing = false;
+  const started = fake.started, seen = [], stop = followPhoneHeading(reading => seen.push(reading));
+  await settle();
+  android.listener({ magHeading: 98.6, level: 3, estimate: null });
+  stop();
+  assert.deepEqual(seen, [{ heading: 90, accuracy: 20 }, null]);
+  assert.equal(android.removed, 1);
+  assert.equal(fake.started, started);
+
+  android.module.available = false;
+  const stopFallback = followPhoneHeading(() => {});
+  await settle();
+  stopFallback();
+  assert.equal(fake.started, started + 1);
+  android.os = 'ios';
+  android.module = null;
 });
 
 test('다리: 앱이 보내는 heading · headingUp 을 웹이 받고, 지도의 headingUp 을 앱이 읽는다', () => {

@@ -6,8 +6,9 @@ export interface Heading { heading:number; accuracy:number | null }
 export const DECLINATION = -8.6;
 // 정확도가 이보다 나쁘면 흐리게 · 더 나쁘면 방향을 안 쓴다(지하 · 차 안 · 철제 구조물 근처)
 export const FAINT_DEG = 30, USELESS_DEG = 50;
-// 다시 그리기를 묶는다(발열): 이만큼 돌아야 · 지난번에서 이만큼 지나야 새 방향으로 친다
-export const STEP_DEG = 5, STEP_MS = 200;
+// 너무 잦은 값을 묶는다: 이만큼 돌아야 · 지난번에서 이만큼 지나야 새 방향으로 친다(초당 많아야 30번 — 앱 다리 postMessage 도 이만큼).
+// 2026-12-18 6단계: 옛 5° · 0.2초는 지도 돌리기를 계단으로 만들었다(흉내 iOS 10°/초 화면 프레임 각속도 흔들림 97%). 떨림 · 발열은 받는 쪽이 거른다(ui/heading_up 쉬는 문턱 · 본체 캐릭터 문턱)
+export const STEP_DEG = 1, STEP_MS = 33;
 
 export const wrapDeg = (degrees:number) => ((degrees % 360) + 360) % 360;
 // 첫 방향에서 둘째 방향으로 도는 가까운 쪽(-180 ~ 180)
@@ -16,6 +17,11 @@ export const trueHeading = (magnetic:number) => wrapDeg(magnetic + DECLINATION);
 // 8방위(지도 돌리기 단추의 글자 · 2026-12-18 5단계): 한국어 이름이 번역 열쇠다(웹 i18n · 앱은 제 사전)
 export const COMPASS_POINTS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'] as const;
 export const compassPoint = (heading:number) => COMPASS_POINTS[Math.round(wrapDeg(heading) / 45) % 8]!;
+export type CompassPoint = typeof COMPASS_POINTS[number];
+// 보이던 방위는 그 가운데에서 22.5° 에 POINT_HOLD 를 더한 만큼 넘어야 바꾼다 — 경계에서 손 떨림으로 글자가 깜빡이지 않게(2026-12-18 6단계)
+export const POINT_HOLD = 5;
+export const steadyCompassPoint = (heading:number, shown:CompassPoint | null):CompassPoint =>
+  shown && Math.abs(turnDeg(COMPASS_POINTS.indexOf(shown) * 45, heading)) <= 22.5 + POINT_HOLD ? shown : compassPoint(heading);
 // 캐릭터가 쓰는 각(map/avatar yaw — 메르카토르 x 동 · y 남): 방위 → yaw
 export const headingYaw = (heading:number) => { const angle = heading * Math.PI / 180; return Math.atan2(-Math.cos(angle), Math.sin(angle)); };
 

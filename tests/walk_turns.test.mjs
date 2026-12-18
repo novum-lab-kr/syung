@@ -5,7 +5,7 @@ import { nextTurn, turnList, walkTurns } from '../web/lib/walk_turns.mts';
 import { freshWalk, spliceWalk } from '../web/lib/ride-along.mts';
 import { routeSteps } from '../web/lib/journey-ui.mts';
 import { createHeadingUp } from '../web/ui/heading_up.mts';
-import { compassPoint, createHeadingFeed, createHeadingGate, headingYaw, readOrientation, turnDeg, DECLINATION } from '../web/lib/heading.mts';
+import { compassPoint, createHeadingFeed, createHeadingGate, headingYaw, readOrientation, steadyCompassPoint, turnDeg, DECLINATION } from '../web/lib/heading.mts';
 
 // 북쪽으로 100m → 오른쪽(동쪽)으로 50m → 왼쪽(북쪽)으로 30m
 const M = 1 / 111320, E = M / Math.cos(37.56 * Math.PI / 180), at = (east, north) => [126.98 + east * E, 37.56 + north * M];
@@ -43,12 +43,19 @@ test('묶기: 조금 돈 것 · 너무 잦은 것 · 못 믿는 값은 새 방�
   let time = 1000;
   const gate = createHeadingGate({ now: () => time }), push = (heading, accuracy = 10) => gate.push({ heading, accuracy })?.heading ?? null;
   assert.equal(push(358), 358);
-  time += 500; assert.equal(push(1), null);
-  time += 500; assert.equal(push(4), 4);
-  time += 100; assert.equal(push(90), null);
-  time += 100; assert.equal(push(90), 90);
+  time += 500; assert.equal(push(358.5), null);   // 1° 안
+  time += 500; assert.equal(push(1), 1);   // 360° 넘어 3°
+  time += 20; assert.equal(push(90), null);   // 33 ms 안
+  time += 20; assert.equal(push(90), 90);
   time += 500; assert.equal(push(200, 80), null);
   time += 500; assert.equal(push(90, 40), 90);   // 흐려졌다
+});
+test('방위 글자: 경계 근처 떨림에는 보이던 글자를 지킨다', () => {
+  assert.equal(steadyCompassPoint(23, null), '북동');
+  assert.equal(steadyCompassPoint(21, '북동'), '북동');   // 북 쪽으로 넘었지만 머뭇 안
+  assert.equal(steadyCompassPoint(17, '북동'), '북');   // 머뭇(5°)을 넘었다
+  assert.equal(steadyCompassPoint(340, '북'), '북');
+  assert.equal(steadyCompassPoint(330, '북'), '북서');   // 360° 넘김
 });
 test('방위 → 캐릭터 각: 북 · 동', () => {
   assert.ok(Math.abs(headingYaw(0) + Math.PI / 2) < 1e-9);
@@ -89,11 +96,12 @@ test('지도 돌리기: 프레임마다 조금씩 쫓고 닿으면 쉰다 · 내
   bearing = 340; clock.frames(1); assert.ok(bearing > 340 && bearing < 350, String(bearing));   // 한 번에 툭이 아니라 조금씩
   assert.deepEqual([moves.at(-1)[0].around, moves.at(-1)[0].duration, moves.at(-1)[1]], [spot, 0, { geolocateSource: true }]);
   assert.equal(clock.frames(100), 0); assert.equal(bearing, 350);   // 닿으면 프레임을 멈춘다
+  up.push(351.5); up.push(348.5); up.push(351.9); assert.equal(clock.frames(100), 0); assert.equal(bearing, 350);   // 손 떨림(HOLD_DEG 안)에는 쉰다
   up.push(20); clock.frames(1); assert.ok(bearing > 350 || bearing < 20, String(bearing));   // 북쪽을 지나 짧은 쪽으로
-  clock.frames(100); assert.equal(bearing, 20);
-  moving = true; up.push(100); const count = moves.length; clock.frames(10); assert.deepEqual([bearing, moves.length], [20, count]);   // 다른 이동을 끊지 않는다
-  moving = false; clock.frames(100); assert.equal(bearing, 100);
-  up.set(false); up.push(200); assert.equal(clock.frames(100), 0); assert.equal(bearing, 100);   // 끄면 안 돈다
+  clock.frames(100); assert.equal(bearing, 18);   // 센서보다 HOLD_DEG 덜 가서 쉰다
+  moving = true; up.push(100); const count = moves.length; clock.frames(10); assert.deepEqual([bearing, moves.length], [18, count]);   // 다른 이동을 끊지 않는다
+  moving = false; clock.frames(100); assert.equal(bearing, 98);
+  up.set(false); up.push(200); assert.equal(clock.frames(100), 0); assert.equal(bearing, 98);   // 끄면 안 돈다
   up.set(true); hands.dragstart({}); assert.equal(up.on, true); hands.dragstart({ originalEvent: {} }); assert.equal(up.on, false);
   up.set(true); clock.frames(100); point = { x: 500, y: 50 }; up.push(150); clock.frames(1); assert.equal(up.on, false);
   point = { x: 50, y: 50 }; up.set(true); up.set(false, { north: true }); assert.equal(bearing, 0);

@@ -2,13 +2,13 @@
 // 돌려주는 값 = 지금 향한 8방위(지도 돌리기 단추 글자 · null = 방향 모름 → 단추를 숨긴다). 방위가 바뀔 때만 다시 그린다(방향은 초에 몇 번씩 온다)
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
-import { compassPoint } from '../../../web/lib/heading.mts';
+import { steadyCompassPoint, type CompassPoint } from '../../../web/lib/heading.mts';
 import type { AppCommand } from './bridge';
 import { useLocationConsent } from './locationConsent';
 import { followPhoneHeading } from './phoneHeading';
 
 // 8방위 이름(한국어 키 — 북 · 북동 …)
-export type CompassPoint = ReturnType<typeof compassPoint>;
+export type { CompassPoint };
 
 export function usePhoneHeading(wanted: boolean, send: (command: AppCommand) => void): CompassPoint | null {
   const consented = useLocationConsent();
@@ -23,7 +23,7 @@ export function usePhoneHeading(wanted: boolean, send: (command: AppCommand) => 
   useEffect(() => {
     if (!listening) return;
     return followPhoneHeading((reading) => {
-      setPoint(reading ? compassPoint(reading.heading) : null);
+      setPoint((shown) => (reading ? steadyCompassPoint(reading.heading, shown) : null));   // 경계에서 손 떨림으로 글자가 깜빡이지 않게(웹과 같은 문턱)
       send({ type: 'heading', heading: reading?.heading ?? null, accuracy: reading?.accuracy ?? null });
     });
   }, [listening, send]);

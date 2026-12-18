@@ -1,5 +1,7 @@
-// 폰이 향한 쪽(나침반)을 expo-location 에서 받아 지도에 보낼 만큼만 추린다(묶기 · 못 믿는 값 거르기는 웹과 같은 web/lib/heading).
+// 폰이 향한 쪽(나침반)을 expo-location(안드로이드는 앱 모듈 device-heading)에서 받아 지도에 보낼 만큼만 추린다(묶기 · 못 믿는 값 거르기는 웹과 같은 web/lib/heading).
+import { requireOptionalNativeModule } from 'expo';
 import type { LocationHeadingObject } from 'expo-location';
+import { Platform } from 'react-native';
 import { createHeadingFeed, trueHeading, type Heading } from '../../../web/lib/heading.mts';
 import { loadLocation } from './useMyLocation';
 
@@ -13,11 +15,37 @@ export function readHeading({ trueHeading: north, magHeading, accuracy }: Locati
   return magHeading >= 0 ? { heading: trueHeading(magHeading), accuracy: degrees } : null;
 }
 
+// 안드로이드 전용 모듈(modules/device-heading): 회전 벡터를 약 20ms 로 읽어 0.5° 넘게 돌았을 때 약 40ms 마다 보낸다(2026-12-18 6단계 · 에뮬레이터 잰 값).
+// expo-location 은 안드로이드에서 가속도 + 자기장 날값을 200ms 로 셈해 초당 5번뿐이고 걸을 때 흔들림에 방향이 틀어진다. 모듈이 없는 옛 빌드 · 센서가 없는 폰은 expo-location 그대로
+interface AndroidHeadingEvent { magHeading: number; level: number; estimate: number | null }
+interface DeviceHeadingModule {
+  isAvailable(): boolean;
+  addListener(name: 'onHeading', listener: (event: AndroidHeadingEvent) => void): { remove(): void };   // 듣기 시작 = 센서 켜기(OnStartObserving)
+}
+
+// 안드로이드 모듈 값 → 방향. 회전 벡터는 자북 기준이라 편각을 더한다. 오차 추정(도)이 오면 그것, 아니면 등급(expo-location 과 같은 표)
+export function readAndroidHeading({ magHeading, level, estimate }: AndroidHeadingEvent): Heading | null {
+  const degrees = estimate ?? ACCURACY_DEG[level];
+  if (degrees === undefined || !Number.isFinite(magHeading)) return null;
+  return { heading: trueHeading(magHeading), accuracy: degrees };
+}
+
+function androidHeading(): DeviceHeadingModule | null {
+  if (Platform.OS !== 'android') return null;
+  const module = requireOptionalNativeModule<DeviceHeadingModule>('DeviceHeading');
+  return module?.isAvailable() ? module : null;
+}
+
 const WATCH_RETRY = 5000;   // 센서가 오류로 끊기면 이만큼 뒤 다시 건다(webGeolocation 과 같은 값). iOS 는 오류 한 번이면 스트림을 끝낸다
 
 // 듣기 시작. 돌려주는 함수를 부르면 그만 듣고, 알던 방향이 있으면 null 을 한 번 알린다
 export function followPhoneHeading(on: (reading: Heading | null) => void): () => void {
   const feed = createHeadingFeed(on);
+  const android = androidHeading();
+  if (android) {
+    const subscription = android.addListener('onHeading', (event) => feed.push(readAndroidHeading(event)));
+    return () => { subscription.remove(); feed.clear(); };
+  }
   let closed = false;
   let remove: (() => void) | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
