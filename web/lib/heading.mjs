@@ -25,7 +25,8 @@ function readOrientation(event, screenAngle = 0) {
 		if (!(event.webkitCompassHeading >= 0) || accuracy !== null && accuracy < 0) return null;
 		return {
 			heading: trueHeading(event.webkitCompassHeading + screenAngle),
-			accuracy
+			accuracy,
+			pitch: phonePitch(event, screenAngle)
 		};
 	}
 	if (!event.absolute || event.alpha === null) return null;
@@ -36,9 +37,17 @@ function readOrientation(event, screenAngle = 0) {
 	if (Math.hypot(east, north) < .1) return null;
 	return {
 		heading: trueHeading(Math.atan2(east, north) / rad + screenAngle),
-		accuracy: null
+		accuracy: null,
+		pitch: phonePitch(event, screenAngle)
 	};
 }
+function phonePitch({ beta, gamma }, screenAngle) {
+	if (typeof beta !== "number" || !Number.isFinite(beta)) return null;
+	const rad = Math.PI / 180, b = beta * rad, g = (gamma ?? 0) * rad, turn = screenAngle * rad;
+	const up = Math.sin(turn) * -Math.cos(b) * Math.sin(g) + Math.cos(turn) * Math.sin(b);
+	return Math.max(0, Math.atan2(up, Math.cos(b) * Math.cos(g)) / rad);
+}
+var pitchMoved = (from, to) => (from.pitch ?? null) === null || (to.pitch ?? null) === null ? (from.pitch ?? null) !== (to.pitch ?? null) : Math.abs(to.pitch - from.pitch) >= 1;
 function createHeadingGate({ now = () => performance.now() } = {}) {
 	let last = null, at = 0;
 	const faint = (reading) => isFaint(reading.accuracy);
@@ -46,7 +55,7 @@ function createHeadingGate({ now = () => performance.now() } = {}) {
 		push(reading) {
 			if (!reading || !usable(reading)) return null;
 			const time = now();
-			if (last && (time - at < 33 || Math.abs(turnDeg(last.heading, reading.heading)) < 1 && faint(last) === faint(reading))) return null;
+			if (last && (time - at < 33 || Math.abs(turnDeg(last.heading, reading.heading)) < 1 && faint(last) === faint(reading) && !pitchMoved(last, reading))) return null;
 			last = reading;
 			at = time;
 			return reading;

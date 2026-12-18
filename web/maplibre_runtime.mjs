@@ -893,7 +893,7 @@ function phoneHeading(reading) {
 	const now = reading && wantsHeading() ? reading : null;
 	headingKnown = !!now;
 	if (!now && !locating()) headingUp.set(false, { north: true });
-	headingUp.push(now && now.heading);
+	headingUp.push(now && now.heading, now?.pitch ?? null);
 	const faint = !!now && isFaint(now.accuracy);
 	if (now && lastHeading !== null && !headingUp.turning && faint === lastFaint && Math.abs(turnDeg(lastHeading, now.heading)) < FACE_DEG) return;
 	lastHeading = now && now.heading;

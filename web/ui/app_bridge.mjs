@@ -364,15 +364,17 @@ function parseAppMessage(raw, facts) {
 				}
 			};
 		case "heading": {
-			const { heading, accuracy = null } = data;
+			const { heading, accuracy = null, pitch = null } = data;
 			if (heading !== null && (!isNumber(heading) || heading < 0 || heading > 360)) return bad("heading 은 진북에서 시계 방향 0~360도(모르면 null)");
 			if (accuracy !== null && (!isNumber(accuracy) || accuracy < 0)) return bad("accuracy 는 ± 도(모르면 null)");
+			if (pitch !== null && (!isNumber(pitch) || pitch < 0 || pitch > 180)) return bad("pitch 는 폰 앞뒤 기울기 0~180도(모르면 null)");
 			return {
 				ok: true,
 				command: {
 					type,
 					heading,
-					accuracy
+					accuracy,
+					pitch
 				}
 			};
 		}
@@ -557,7 +559,8 @@ function run(actions, command, reply) {
 		case "heading":
 			need(actions.heading, command.type).call(actions, command.heading === null ? null : {
 				heading: command.heading,
-				accuracy: command.accuracy
+				accuracy: command.accuracy,
+				pitch: command.pitch
 			});
 			return;
 		case "headingUp":
