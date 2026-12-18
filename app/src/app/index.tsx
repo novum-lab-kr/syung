@@ -447,7 +447,7 @@ export default function MapScreen() {
   useFocusEffect(useCallback(() => { setCovered(false); return () => setCovered(true); }, []));
 
   // 폰 방향을 지도에 넘긴다. 탈것을 탄 동안(타고 가기 · 롤코)은 이동 방향을 보니 쉬고, 지도가 안 보이는 동안도 쉰다(발열)
-  const headingKnown = usePhoneHeading(ready && following && !covered && !ride && !aboard && !rideCard?.info, send);
+  const headingPoint = usePhoneHeading(ready && following && !covered && !ride && !aboard && !rideCard?.info, send);
 
   // 메뉴를 열고 닫을 때 지도에 알린다(다리 v2 — 그래야 기온 · 날씨 글이 온다)
   const openMenu = useCallback((open: boolean) => { setMenuOpen(open); send({ type: 'skyOpen', open }); }, [send]);
@@ -584,8 +584,8 @@ export default function MapScreen() {
         {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: TOP_BAR_TOP + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
 
         {/* 폰 방향으로 지도 돌리기: 내 위치 단추 아래, 타고 가는 동안은 끝내기 · 위치 공유 단추 아래(웹 .heading-ctrl 과 같은 자리). 방향을 받은 뒤에만 보인다 */}
-        {ready && !ride && !aboard && !rideCard?.info && !rideCard?.arrival && !rideEnding && (headingKnown || headingUp) ? (
-          <HeadingButton on={headingUp} top={riding ? HEADING_TOP_RIDE : HEADING_TOP} onPress={() => send({ type: 'headingUp', on: !headingUp })} />
+        {ready && !ride && !aboard && !rideCard?.info && !rideCard?.arrival && !rideEnding && (headingPoint || headingUp) ? (
+          <HeadingButton on={headingUp} point={headingPoint} top={riding ? HEADING_TOP_RIDE : HEADING_TOP} onPress={() => send({ type: 'headingUp', on: !headingUp })} />
         ) : null}
 
         {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} /> : null}

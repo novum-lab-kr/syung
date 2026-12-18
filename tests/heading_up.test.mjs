@@ -14,7 +14,7 @@ function fakeMap(timers) {
   return {
     getBearing: () => { settle(); return at(); }, getZoom: () => 17, isMoving: () => { settle(); return !!ease; },
     project: () => ({x: 100, y: 100}), getContainer: () => ({clientWidth: 390, clientHeight: 844}),
-    easeTo(options) { const from = at(); ease = {from, to: options.bearing, start: timers.now(), ms: options.duration}; },
+    easeTo(options) { if (options.bearing === undefined) return; const from = at(); if (!options.duration) { bearing = options.bearing; ease = null; return; } ease = {from, to: options.bearing, start: timers.now(), ms: options.duration}; },
     on(type, listener) { listeners[type] = listener; },
     cut() { bearing = at(); ease = null; }, drag() { listeners.dragstart({originalEvent: {}}); },
   };
@@ -50,11 +50,12 @@ function body(t) {
   const main = stripTypeScriptTypes(fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8'));
   const cut = (head, tail) => { const from = main.indexOf(head), to = main.indexOf(tail, from); assert.ok(from >= 0 && to > from, head); return main.slice(from, to); };
   const faces = [], seen = [], listeners = {}, map = Object.assign(Object.create({triggerRepaint() {}}), fakeMap({now: () => Date.now()}));   // 본체는 막은 triggerRepaint 를 지워 원형의 것으로 되돌린다
-  const geolocate = {_watchState: 'ACTIVE_LOCK', on: (type, listener) => { listeners[type] = listener; }};
+  const geolocate = {_watchState: 'ACTIVE_LOCK', _updateCamera() { seen.push('fit'); }, on: (type, listener) => { listeners[type] = listener; }};
+  map.isZooming = () => false; map.on = (type, listener) => { listeners[type] = listener; };
   const page = {hidden: false, addEventListener: (type, listener) => { listeners[type] = listener; }};
   const deps = {createHeadingUp, createCompass: () => assert.fail('앱은 센서를 안 듣는다'), headingYaw: heading => heading, isFaint: () => false, map, geolocate, document: page,
-    me: {face: yaw => faces.push(yaw), fix() {}}, appMapMode: () => true, appBridge: {headingUp: on => seen.push(on)}, drawHeadingButton() {}, trainFrameSoon() {}, followQuiet: () => false,
-    rider: {ride: null}, rideAlong: {riding: false}, unlocked: () => seen.push('unlock')};
+    me: {face: yaw => faces.push(yaw), fix() {}, has: () => true, shown: () => null, walking: false}, appMapMode: () => true, appBridge: {headingUp: on => seen.push(on)}, drawHeadingButton() {}, trainFrameSoon() {}, followQuiet: () => false,
+    rider: {ride: null}, rideAlong: {riding: false}, unlocked: () => seen.push('unlock'), cameraFrame: [], frameMs: () => 33};
   const made = new Function(...Object.keys(deps), `let lastFix=null,autoLocating=false,meHidden=false,rideInfoOn=false,headingQuiet=false;const unlockLocation=unlocked;
     ${cut('const locating=', '// 지도 돌리기 단추:')}
     ${cut('function rideInfoScreen(', 'function gpsLowPower(')}
@@ -92,4 +93,12 @@ test('위치가 꺼져 돌리기가 꺼지면 지도를 북쪽이 위로 되돌�
   run.geolocate._watchState = 'OFF'; run.actions.heading(null); pass(1000);
   assert.equal(run.headingUp.on, false);
   assert.equal(run.map.getBearing(), 0);
+});
+
+test('내 위치 따라가기: 라이브러리가 지도를 맞추는 것은 따라가기를 시작할 때만 — 그 뒤 위치는 슝과 같이 미끄러진다', t => {
+  const run = body(t), fits = () => run.seen.filter(item => item === 'fit').length;
+  run.geolocate._updateCamera({}); run.geolocate._updateCamera({}); assert.equal(fits(), 1);
+  run.listeners.movestart({}); run.geolocate._updateCamera({}); assert.equal(fits(), 2);   // 손으로 옮겨 풀렸다 다시 잡힘
+  run.listeners.movestart({geolocateSource: true}); run.geolocate._updateCamera({}); assert.equal(fits(), 2);   // 우리가 옮긴 것은 풀지 않는다
+  run.listeners.trackuserlocationstart(); run.geolocate._updateCamera({}); assert.equal(fits(), 3);   // 단추로 다시 켬
 });

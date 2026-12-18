@@ -45,7 +45,7 @@ interface NightNow { bloom:boolean; ground?:boolean; N:{ bloom:BloomTune & { ove
 type Life = LifeOptions['night'];
 // 늦게 생기는 값 · 바뀌는 값(본체가 getter 로 넘긴다). drawTrains · wallsNow 는 이 파일이 채운다(setter)
 interface OverlayLive {
-  placeMarker:readonly number[] | null; centerPin:boolean; me:ReturnType<typeof createMyMotion>; meHidden:boolean; frameStats:FrameStats; frameMs:number; saver:boolean; trainFrameDue:number; coveredFrom:number | null; LifeUnits:typeof LifeUnits | undefined; night:NightNow & Life;
+  placeMarker:readonly number[] | null; centerPin:boolean; me:ReturnType<typeof createMyMotion>; meHidden:boolean; headingUp:boolean; frameStats:FrameStats; frameMs:number; saver:boolean; trainFrameDue:number; coveredFrom:number | null; LifeUnits:typeof LifeUnits | undefined; night:NightNow & Life;
   bloomTune:BloomTune | null | undefined; NightBloom:typeof NightBloom | undefined; PixelPalette:typeof PixelPalette | undefined;
   CoasterRidePlacement:typeof CoasterRidePlacement; FestoonLayer:typeof FestoonLayer; RideLayer:typeof RideLayer; busLayer:ReturnType<typeof createBusLayer> | null;
   cityBuildings:CityBuildings | null; cityLandmarks:CityLandmarks | null; settings:OverlaySettings; kitReady:boolean; sampleRideTracks:typeof sampleRideTracks;
@@ -224,7 +224,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     // 고른 곳 새싹(아래 markAt)이 떠 있는 동안도 숨긴다 — 새싹 둘이 같이 보였다(2026-12-13 사용자 「우클릭했을 때 내 위치 새싹이는 지워줘 · 종료하면 다시」). 고르기를 어떻게 끝내든 새싹이 지워지면 다시 보인다
     const markAt=live.centerPin?map.getCenter().toArray():live.placeMarker;
     {const me=live.me.at(),zoom=map.getZoom();
-      if(me?.beam&&me.yaw!==null&&!rider.ride&&!live.meHidden&&!markAt){const q=maplibregl.MercatorCoordinate.fromLngLat(me.lngLat as XY),O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());   // 폰이 향한 쪽(노란 점일 때도)
+      if(me?.beam&&me.yaw!==null&&live.headingUp&&!rider.ride&&!live.meHidden&&!markAt){const q=maplibregl.MercatorCoordinate.fromLngLat(me.lngLat as XY),O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());   // 폰이 향한 쪽(노란 점일 때도) — 지도 돌리기를 켰을 때만(2026-12-18 사용자 결정 「돌리기 켰을 때만」)
         if(!avatar)avatar=new AvatarRenderer();
         avatar.renderBeam(gl,pd.mainMatrix,{world:[q.x,q.y],origin:[O.x,O.y],yaw:me.yaw,zoom,faint:me.beam.faint,dark:effectiveTheme()==='dark'});
         if(zoom<AVATAR_MINZOOM&&me.animating)trainFrameSoon(1000/TRAIN_FPS)}

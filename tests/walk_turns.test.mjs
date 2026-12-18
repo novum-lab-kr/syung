@@ -5,7 +5,7 @@ import { nextTurn, turnList, walkTurns } from '../web/lib/walk_turns.mts';
 import { freshWalk, spliceWalk } from '../web/lib/ride-along.mts';
 import { routeSteps } from '../web/lib/journey-ui.mts';
 import { createHeadingUp } from '../web/ui/heading_up.mts';
-import { createHeadingFeed, createHeadingGate, headingYaw, readOrientation, turnDeg, DECLINATION } from '../web/lib/heading.mts';
+import { compassPoint, createHeadingFeed, createHeadingGate, headingYaw, readOrientation, turnDeg, DECLINATION } from '../web/lib/heading.mts';
 
 // 북쪽으로 100m → 오른쪽(동쪽)으로 50m → 왼쪽(북쪽)으로 30m
 const M = 1 / 111320, E = M / Math.cos(37.56 * Math.PI / 180), at = (east, north) => [126.98 + east * E, 37.56 + north * M];
@@ -75,19 +75,43 @@ test('방향 받기: 못 믿는 값은 1초 이어져야 지운다 · 다시 믿
   time += 600; feed.push(null); feed.push(null); assert.deepEqual(seen, [10, null]);
   time += 10; feed.push({ heading: 12, accuracy: null }); assert.deepEqual(seen, [10, null, 12]);
 });
-test('지도 돌리기: 조금 돈 것은 무시 · 내 위치 둘레로 · 손으로 움직이거나 내 위치가 화면 밖이면 꺼진다', context => {
-  context.mock.timers.enable({ apis: ['setTimeout'] });
-  const moves = [], hands = {}, states = []; let bearing = 0, point = { x: 50, y: 50 }, moving = false, spot = [127, 37.5];
-  const map = { getBearing: () => bearing, getZoom: () => 14, isMoving: () => moving, project: () => point, getContainer: () => ({ clientWidth: 100, clientHeight: 100 }), easeTo: (options, data) => { bearing = options.bearing; moves.push([options, data]); }, on: (type, listener) => { hands[type] = listener; } };
-  const up = createHeadingUp({ map, here: () => spot, paused: () => false, changed: on => states.push(on) });
+// 프레임을 손으로 넘긴다: frames(n) 은 n 프레임(16ms 씩) 돌리고 남은 부탁 수를 돌려준다(0 = 다 닿아 쉰다 — 발열)
+function frameClock() {
+  let queue = [], time = 0;
+  return { frame: run => { queue.push(run); }, frames(count = 1) { for (let index = 0; index < count && queue.length; index++) { const runs = queue; queue = []; time += 16; for (const run of runs) run(time); } return queue.length; } };
+}
+test('지도 돌리기: 프레임마다 조금씩 쫓고 닿으면 쉰다 · 내 위치 둘레로 · 다른 이동은 기다린다 · 손으로 움직이거나 내 위치가 화면 밖이면 꺼진다', () => {
+  const moves = [], hands = {}, states = [], clock = frameClock(); let bearing = 0, point = { x: 50, y: 50 }, moving = false, spot = [127, 37.5];
+  const map = { getBearing: () => bearing, getZoom: () => 14, isMoving: () => moving, project: () => point, getContainer: () => ({ clientWidth: 100, clientHeight: 100 }), easeTo: (options, data) => { if (options.bearing !== undefined) bearing = options.bearing; moves.push([options, data]); }, on: (type, listener) => { hands[type] = listener; } };
+  const up = createHeadingUp({ map, here: () => spot, paused: () => false, changed: on => states.push(on), frame: clock.frame });
   up.set(true); assert.equal(up.on, false);   // 방향을 모르면 안 켜진다
   up.push(350); up.set(true); assert.deepEqual([up.on, moves[0][0].zoom, moves[0][1]], [true, 16, { geolocateSource: true }]);
-  up.push(355); context.mock.timers.tick(500); assert.equal(moves.length, 1);
-  up.push(20); assert.deepEqual([moves.length, moves[1][0].around], [2, spot]);
-  up.push(60); assert.equal(moves.length, 2); context.mock.timers.tick(500); assert.equal(bearing, 60);   // 0.5초에 한 번 · 마지막 방향은 놓치지 않는다
-  context.mock.timers.tick(500); moving = true; up.push(100); assert.equal(bearing, 60); moving = false; context.mock.timers.tick(500); assert.equal(bearing, 100);   // 다른 이동을 끊지 않는다
-  hands.dragstart({}); assert.equal(up.on, true); hands.dragstart({ originalEvent: {} }); assert.equal(up.on, false);
-  up.set(true); point = { x: 500, y: 50 }; context.mock.timers.tick(500); up.push(200); assert.equal(up.on, false);
+  bearing = 340; clock.frames(1); assert.ok(bearing > 340 && bearing < 350, String(bearing));   // 한 번에 툭이 아니라 조금씩
+  assert.deepEqual([moves.at(-1)[0].around, moves.at(-1)[0].duration, moves.at(-1)[1]], [spot, 0, { geolocateSource: true }]);
+  assert.equal(clock.frames(100), 0); assert.equal(bearing, 350);   // 닿으면 프레임을 멈춘다
+  up.push(20); clock.frames(1); assert.ok(bearing > 350 || bearing < 20, String(bearing));   // 북쪽을 지나 짧은 쪽으로
+  clock.frames(100); assert.equal(bearing, 20);
+  moving = true; up.push(100); const count = moves.length; clock.frames(10); assert.deepEqual([bearing, moves.length], [20, count]);   // 다른 이동을 끊지 않는다
+  moving = false; clock.frames(100); assert.equal(bearing, 100);
+  up.set(false); up.push(200); assert.equal(clock.frames(100), 0); assert.equal(bearing, 100);   // 끄면 안 돈다
+  up.set(true); hands.dragstart({}); assert.equal(up.on, true); hands.dragstart({ originalEvent: {} }); assert.equal(up.on, false);
+  up.set(true); clock.frames(100); point = { x: 500, y: 50 }; up.push(150); clock.frames(1); assert.equal(up.on, false);
   point = { x: 50, y: 50 }; up.set(true); up.set(false, { north: true }); assert.equal(bearing, 0);
-  assert.deepEqual(states, [true, false, true, false, true, false]);
+  assert.deepEqual(states, [true, false, true, false, true, false, true, false]);
+});
+test('내 위치 따라가기: 지도 가운데를 슝이 그려진 자리에 붙인다 · 서 있을 때 GPS 흔들림은 무시 · 따라가지 않으면 안 옮긴다', () => {
+  const moves = [], clock = frameClock(); let center = { lng: 127, lat: 37.5 }, spot = null;
+  const map = { getBearing: () => 0, getZoom: () => 16, isMoving: () => false, getCenter: () => center, project: () => ({ x: 50, y: 50 }), getContainer: () => ({ clientWidth: 100, clientHeight: 100 }), easeTo: (options, data) => { if (options.center) center = { lng: options.center[0], lat: options.center[1] }; moves.push([options, data]); }, on() {} };
+  const up = createHeadingUp({ map, here: () => [127, 37.5], paused: () => false, changed() {}, follow: () => spot, frame: clock.frame });
+  up.wake(); assert.equal(clock.frames(5), 0); assert.equal(moves.length, 0);   // 따라가지 않는다
+  spot = { at: [127.00001, 37.5], walking: false }; up.wake(); clock.frames(5); assert.equal(moves.length, 0);   // 약 0.9 m — 서 있으면 흔들림
+  spot = { at: [127.0001, 37.5], walking: false }; up.wake(); clock.frames(1);   // 약 9 m — 따라간다 · 한 번에 옮기지 않고 미끄러진다
+  assert.ok(center.lng > 127 && center.lng < 127.00005, String(center.lng)); assert.deepEqual([moves[0][0].duration, moves[0][1]], [0, { geolocateSource: true }]);
+  assert.equal(clock.frames(200), 0); assert.equal(center.lng, 127.0001);   // 닿으면 쉰다
+  spot = { at: [127.00011, 37.5], walking: true }; up.wake(); clock.frames(1); assert.ok(center.lng > 127.0001, String(center.lng));   // 걷는 동안은 1 m 도 따라간다
+  spot = { at: [127.00011, 37.50001], walking: false }; clock.frames(200); assert.deepEqual([center.lng, center.lat], [127.00011, 37.50001]);   // 따라가기 시작한 것은 끝까지(멈춘 뒤 흔들림만 무시)
+  assert.equal(clock.frames(5), 0);
+});
+test('8방위(지도 돌리기 단추 글자): 45° 씩 · 경계는 가까운 쪽 · 360° 넘김', () => {
+  assert.deepEqual([0, 22, 23, 90, 180, 225, 315, 338, 359, -10, 370].map(compassPoint), ['북', '북', '북동', '동', '남', '남서', '북서', '북', '북', '북', '북']);
 });

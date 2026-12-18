@@ -75,7 +75,9 @@ export function parseGeoMessage(text: string): GeoMessage | null {
 }
 
 const FIX_TIMEOUT = 10000;   // 웹 내 위치 단추가 기다리는 만큼(maplibre 기본 timeout 은 없고 승차권 📍 는 8초) — 넘으면 3(시간 초과)
-const WATCH_DISTANCE = 5;     // 내 위치 파란 점 · 타고 가기용이라 작게(웹 watchPosition 은 거리 제한이 없다)
+// 거리 제한 없음 = 브라우저 watchPosition 과 같다(약 1초마다). 5 m 였을 때 걸으면 4초에 한 번 와 지도 따라가기가 툭툭 끊겼다(2026-12-18 시뮬레이터 초속 1.4 m · 평균 4.01초).
+// 서 있을 때 GPS 흔들림은 지도가 거른다(웹 따라가기 · 슝 걷기 판정)
+const WATCH_DISTANCE = 0;
 const WATCH_INTERVAL = 1000;
 const WATCH_RETRY = 5000;     // 따라가기가 오류로 끝나거나 걸기에 실패하면 이만큼 뒤 같은 번호로 다시 건다(서 있는 동안 위치를 더 받으려는 것이 아니다 — 끊긴 것만 잇는다)
 

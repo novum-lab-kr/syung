@@ -13,6 +13,9 @@ export const wrapDeg = (degrees:number) => ((degrees % 360) + 360) % 360;
 // 첫 방향에서 둘째 방향으로 도는 가까운 쪽(-180 ~ 180)
 export const turnDeg = (from:number, to:number) => wrapDeg(to - from + 180) - 180;
 export const trueHeading = (magnetic:number) => wrapDeg(magnetic + DECLINATION);
+// 8방위(지도 돌리기 단추의 글자 · 2026-12-18 5단계): 한국어 이름이 번역 열쇠다(웹 i18n · 앱은 제 사전)
+export const COMPASS_POINTS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'] as const;
+export const compassPoint = (heading:number) => COMPASS_POINTS[Math.round(wrapDeg(heading) / 45) % 8]!;
 // 캐릭터가 쓰는 각(map/avatar yaw — 메르카토르 x 동 · y 남): 방위 → yaw
 export const headingYaw = (heading:number) => { const angle = heading * Math.PI / 180; return Math.atan2(-Math.cos(angle), Math.sin(angle)); };
 

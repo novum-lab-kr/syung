@@ -13,7 +13,7 @@ import './ui/station_sheet.tsx';import './bus/sheet_view.tsx';import './ui/journ
 import './components/settings.tsx';   // (메뉴 · 설정 부품: 서랍 몸통과 같은 단계에서 요청)
 import {settingsMenu as menu} from './ui/settings_menu.tsx';   // 설정 서랍의 몸통 칸(테마 · 도시 모드 · 성능) — 눌림 · 숨김은 이 창구로
 import {createJourneyMap} from './ui/journey.mts';   // 여정 지도 표시
-import {createCompass} from './ui/compass.mts';import {createHeadingUp} from './ui/heading_up.mts';import {headingYaw,isFaint,type Heading} from './lib/heading.mts';   // 폰 방향(나침반)
+import {createCompass} from './ui/compass.mts';import {createHeadingUp} from './ui/heading_up.mts';import {COMPASS_POINTS,compassPoint,headingYaw,isFaint,type Heading} from './lib/heading.mts';   // 폰 방향(나침반)
 import {createRideAlong} from './ui/ride_along.mts';import {forgetRideHere,loadRide,saveRide} from './lib/ride_resume.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import {warmArrival} from './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';import {LINE_COLORS} from './lib/line_colors.mts';import {createRideShareSend} from './ui/ride_share_send.mts';import './lib/ride-share-send.mts';import './components/ride_share.tsx';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업 · 노선 색표 line_colors — 위치 공유 받는 화면은 지도와 떼어 낸 share.html · share_page)
 import {browserLocationConsent,markLocationPress} from './user/location_consent.mts';   // 위치를 처음 쓰기 전 동의(2026-12-01)
 import {serverUrl,appMapMode} from './lib/server_url.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
@@ -377,6 +377,7 @@ const TRAIN_FPS=30,FOLLOW_FPS=30,SAVER_FPS=15,animFrame:(()=>void)[]=[];let trai
 // (타이머 뒤 requestAnimationFrame 이 화면 한 번을 더 기다려 60 Hz 화면의 '30'은 실제 약 20번이다 — 맥 측정 2026-10-26: 20 으로 두니 18번, 거의 그대로. 15 → 실제 약 13~15번)
 // 메뉴 서랍이 덮은 곳의 왼쪽 끝(지도 화면 x px — 열려 있지 않으면 null) · 서랍 코드가 채운다. 열차 층이 가려진 열차의 다음 프레임을 부르지 않는다(사용성 조사 #8)
 let drawerCover=():number|null=>null;
+const cameraFrame:((time:number)=>void)[]=[];   // 이 열차 프레임에 먼저 옮길 지도 카메라(지도 돌리기 · 내 위치 따라가기 — headingUp)
 let saverOn=false;const frameMs=()=>1000/(saverOn?SAVER_FPS:TRAIN_FPS);
 // 다시 그린 횟수(쌓임): 열차 층 프레임 · 이름표 · 이름표 조회 · 지도 프레임 — 발열 · 배터리 점검(2026-10-23 덕배)이 1초에 몇 번인지 잰다(__subwayWebGL.frames)
 const frameStats={trains:0,signs:0,signQueries:0,mapRenders:0};
@@ -389,7 +390,7 @@ function hideMe(on:boolean){if(on===meHidden)return;meHidden=on;
 let arrivalEnds:ReturnType<MapLibre['getFilter']>|null=null;   // 숨기기 전 journey-ends 필터(되돌릴 때 이 값 그대로 — 층이 정한 필터를 여기서 다시 적지 않는다 · null = 아직 안 숨김)
 function arrivalHideMe(on:boolean){hideMe(on);if(!map.getLayer('journey-ends'))return;if(on){arrivalEnds??=map.getFilter('journey-ends');map.setFilter('journey-ends',['==',['get','kind'],'start'])}else if(arrivalEnds!==null){map.setFilter('journey-ends',arrivalEnds||null);arrivalEnds=null}}
 function trainFrameSoon(ms:number){if(document.hidden||rideInfoOn)return;if(saverOn&&ms>0&&ms<1000/SAVER_FPS)ms=1000/SAVER_FPS;const at=performance.now()+ms;   // 탭이 숨겨지면 예약하지 않는다(다시 보이면 visibilitychange 가 깨운다)
-  if(trainTimer&&trainAt<=at)return;clearTimeout(trainTimer);trainAt=at;trainTimer=setTimeout(()=>{trainTimer=0;requestAnimationFrame(()=>{if(!map.isMoving())drawTrains()})},ms)}   // while the map moves it draws them with each of its frames: a timer frame there used a newer camera than the map under it (tall rides slid and snapped back)
+  if(trainTimer&&trainAt<=at)return;clearTimeout(trainTimer);trainAt=at;trainTimer=setTimeout(()=>{trainTimer=0;requestAnimationFrame(time=>{for(const run of cameraFrame.splice(0))run(time);if(!map.isMoving())drawTrains()})},ms)}   // while the map moves it draws them with each of its frames: a timer frame there used a newer camera than the map under it (tall rides slid and snapped back)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)trainFrameSoon(0)});   // 다시 보이면 한 번 깨운다(숨긴 동안 멈춘 움직임이 이어 간다)
 let repaintTimer=0,repaintAt=0;   // coaster: keep map repaint scheduling outside the train timer's comment
 function repaintSoon(ms:number){const at=performance.now()+ms;if(repaintTimer&&repaintAt<=at)return;clearTimeout(repaintTimer);repaintAt=at;repaintTimer=setTimeout(()=>{repaintTimer=0;for(const f of animFrame)f();map.triggerRepaint()},ms)}
@@ -451,7 +452,7 @@ geolocateButton?.addEventListener('click',ev=>{markLocationPress();if(locationCo
 },true);
 // 내 위치 따라가기만 푼다(위치 받기 · 점은 그대로 · 단추는 「지도를 움직여 둔」 모양 — 누르면 다시 따라간다): 라이브러리가 손으로 움직였을 때(_onMoveStart) 하는 것과 같게.
 //  경로를 보일 때(ui/journey fitRoute) — fitBounds 는 줌이 바뀌어 라이브러리가 안 풀어 다음 위치에 내 위치로 돌아갔다(2026-12-02)
-function unlockLocation(){const control=geolocate as unknown as {_watchState:string};if(control._watchState!=='ACTIVE_LOCK')return;
+function unlockLocation(){const control=geolocate as unknown as {_watchState:string};if(control._watchState!=='ACTIVE_LOCK')return;followFresh=true;
   control._watchState='BACKGROUND';geolocateButton?.classList.add('maplibregl-ctrl-geolocate-background');geolocateButton?.classList.remove('maplibregl-ctrl-geolocate-active')}   // trackuserlocationend 같은 알림은 듣는 곳이 없어 내지 않는다
 // 앱이 되살린 자리(restoreView)를 내 위치가 덮지 않게: 켜지는 중이던 것도 점만 켜지게 바꾼다(라이브러리는 BACKGROUND 면 위치를 받아도 지도를 안 옮긴다)
 let viewRestored=false;
@@ -459,10 +460,21 @@ let viewRestored=false;
 // 위치가 꺼졌거나 · 화면이 안 보이거나 · 탈것을 타는 동안은 쓰지 않는다(방향을 못 받은 기기는 단추도 없이 지금 화면 그대로)
 const locating=()=>!!lastFix&&(geolocate as unknown as {_watchState:string})._watchState!=='OFF';
 const wantsHeading=()=>locating()&&!document.hidden&&!rideInfoOn&&!meHidden&&!rider.ride&&!rideAlong.riding;
-const headingUp=createHeadingUp({map:map as unknown as Parameters<typeof createHeadingUp>[0]['map'],here:()=>lastFix?[lastFix.longitude,lastFix.latitude]:null,paused:()=>!wantsHeading()||followQuiet(),
-  changed:on=>{headingQuiet=on;appBridge?.headingUp(on);drawHeadingButton()}});
+// 내 위치 따라가기(2026-12-18 5단계 — 사용자 「그대로 두고 부드럽게」): 라이브러리는 따라가는 동안 위치마다 fitBounds(flyTo)로 지도를 한 번에 옮겨 뚝뚝 끊겼다.
+//  따라가기를 시작할 때(첫 위치 · 단추로 다시 켬 · 다른 이동으로 풀린 뒤)만 라이브러리대로 맞추고(줌 포함), 그 뒤로는 지도 가운데를 슝이 그려진 자리에 붙여 같이 미끄러진다(headingUp 의 follow)
+let followFresh=true;
+const followSpot=()=>{if(followFresh||document.hidden||rideInfoOn||(geolocate as unknown as {_watchState:string})._watchState!=='ACTIVE_LOCK')return null;
+  const at=me.shown();return at?{at:[at[0]!,at[1]!] as [number,number],walking:me.walking}:null};
+const headingUp=createHeadingUp({map:map as unknown as Parameters<typeof createHeadingUp>[0]['map'],here:()=>lastFix?[lastFix.longitude,lastFix.latitude]:null,paused:()=>!wantsHeading()||followQuiet(),follow:followSpot,
+  frame:run=>{cameraFrame.push(run);trainFrameSoon(frameMs())},   // 지도 카메라는 슝 · 열차 그리기와 같은 박자 · 같은 프레임(렌더 한 번 — 발열, 슝이 화면에서 떨리지 않게). 한 프레임 당기면 슝의 부탁과 엇갈려 렌더가 두 배였다(재현 초당 60번)
+  changed:on=>{headingQuiet=on;appBridge?.headingUp(on);drawHeadingButton();trainFrameSoon(0)}});
+{const control=geolocate as unknown as {_updateCamera:(position:GeolocationPosition)=>void},fit=control._updateCamera;
+  control._updateCamera=position=>{if(followFresh||!me.has()){followFresh=false;fit(position)}else headingUp.wake()};
+  geolocate.on('trackuserlocationstart',()=>{followFresh=true});
+  map.on('movestart',event=>{if(!(event as {geolocateSource?:boolean}).geolocateSource&&!map.isZooming())followFresh=true})}   // 라이브러리가 따라가기를 푸는 것(_onMoveStart)과 같은 조건 — 두 손가락 확대는 따라가기를 안 푼다
 let headingKnown=false;
-function phoneHeading(reading:Heading|null){const now=reading&&wantsHeading()?reading:null;headingKnown=!!now;
+let lastHeading:number|null=null;
+function phoneHeading(reading:Heading|null){const now=reading&&wantsHeading()?reading:null;headingKnown=!!now;lastHeading=now&&now.heading;
   me.face(now&&headingYaw(now.heading),!!now&&isFaint(now.accuracy));if(!now&&!locating())headingUp.set(false,{north:true});headingUp.push(now&&now.heading);drawHeadingButton();trainFrameSoon(0)}
 const compass=appMapMode()?null:createCompass({wanted:wantsHeading,on:phoneHeading});
 // 방향을 쓸 수 있는지가 바뀌었을 때(위치 · 정보 화면 · 화면 숨김): 웹은 센서를 켜고 끄고, 앱은 바뀔 때만 보내니 마지막으로 받은 값을 다시 넣는다
@@ -470,13 +482,16 @@ let appHeading:Heading|null=null;
 function syncHeading(){if(compass)compass.sync();else phoneHeading(appHeading)}
 document.addEventListener('visibilitychange',syncHeading);
 // 지도 돌리기 단추: 방향을 받은 뒤에만 보인다. 앱 지도 모드는 앱이 그린다
+// 번역 열쇠를 글자 그대로 부른다(번역 빠짐 시험 tests/i18n.test.mjs 는 글자로 적은 열쇠만 찾는다) — 차례는 COMPASS_POINTS 와 같다
+const compassLabel=(heading:number)=>[tr('북'),tr('북동'),tr('동'),tr('남동'),tr('남'),tr('남서'),tr('서'),tr('북서')][COMPASS_POINTS.indexOf(compassPoint(heading))]!;
 const headingButton=appMapMode()?null:document.createElement('button');
 if(headingButton){const group=document.createElement('div');group.className='maplibregl-ctrl maplibregl-ctrl-group heading-ctrl';group.hidden=true;
   headingButton.type='button';headingButton.className='heading-up';headingButton.title=tr('폰 방향으로 지도 돌리기');headingButton.setAttribute('aria-label',headingButton.title);
-  headingButton.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 18.5 20 12 16.5 5.5 20z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  headingButton.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 18.5 20 12 16.5 5.5 20z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span class="heading-point"></span>';   // 방위 글자(2026-12-18 5단계 — 사용자 「동서남북 해서 현재 어디를 보고있는지」)
   headingButton.addEventListener('click',()=>headingUp.set(!headingUp.on,{north:true}));
   group.append(headingButton);map.addControl({onAdd:()=>group,onRemove:()=>group.remove()},'top-right')}
-function drawHeadingButton(){if(!headingButton)return;headingButton.parentElement!.hidden=!headingKnown&&!headingUp.on;headingButton.setAttribute('aria-pressed',String(headingUp.on))}
+function drawHeadingButton(){if(!headingButton)return;headingButton.parentElement!.hidden=!headingKnown&&!headingUp.on;headingButton.setAttribute('aria-pressed',String(headingUp.on));
+  headingButton.querySelector('.heading-point')!.textContent=lastHeading===null?'':compassLabel(lastHeading)}   // 폰이 향한 8방위(모르면 화살표만)
 function locateDotOnly(){const control=geolocate as unknown as {_watchState:string};if(control._watchState==='WAITING_ACTIVE')control._watchState='ACTIVE_LOCK';unlockLocation()}
 // 권한 거부(code 1) 뒤 MapLibre 는 단추를 disabled 로 굳힌다(「Location not available」) — 다시 누를 수 있게 풀어 누를 때마다 동의 · 권한을 다시 묻는다(2026-12-03 범위 추가 ②).
 //  라이브러리는 이미 watch 를 끄고 OFF 로 돌려 두니 단추만 되살린다
@@ -517,7 +532,7 @@ map.once('load',()=>{
   },()=>{},{enableHighAccuracy:false,timeout:8000,maximumAge:300000})});
 });
 geolocate.on('geolocate',e=>{
-  autoLocating=false;lastFix=e.coords;me.fix(e);syncHeading();
+  autoLocating=false;lastFix=e.coords;me.fix(e);syncHeading();headingUp.wake();   // 따라가는 중이면 지도도 슝과 같이 옮긴다
 });
 let selected='all',trainsEnabled=true,ready=false,pendingLine:string|null=null;
 const $=(id:string)=>document.getElementById(id)!;
@@ -955,7 +970,7 @@ map.on('load',()=>{
   registerTransitLayers({map,shapesReady,buildLineFeatures,buildStationFeatures,basicRouteCache,rebuildLabels,stationNames,STATION_WIDTH_STOPS,PHONE,signCollisionLayout:signCollisionLayout as TransitDeps['signCollisionLayout'],live:{get track(){return modeCtl.settings().track}}});   // 노선 · 승강장 · 역 이름표 자리(web/map/layers.mjs)
   // trains: their own canvas over the map (see TRAIN_FPS) — web/map/overlay.mjs
   const overlay=createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiveRatio,signRows,drawStationSigns,signBounds,dodgeSign,effectiveTheme,REDUCED,TRAIN_FPS,TrainLayer,BuildingDepth,cityOn,cityXrayTargets,mapPalette:mapPalette as unknown as TrainOverlayDeps['mapPalette'],coasterGeo,coasterTrack,geom,edgeOffset,coasterBodyPx,trainBodyPx,cityViaduct,StaticLayer,CORK_HEART,PHONE,trainFrameSoon,CityLife,CITY_STYLE:CITY_STYLE as unknown as CityPack,cityPack,$,sunPosition,NightLayer,journeyMap,exitPillars,RIDE_ZOOM,nearMatrix,COCKPIT_NEAR_M,AvatarRenderer,avatarScale,AVATAR_MINZOOM,busStopClearM,
-    live:{get roofLabels(){return roofLabels},get coveredFrom(){return drawerCover()},get placeMarker(){return placeMarker},get centerPin(){return centerPin},get me(){return me},get meHidden(){return meHidden},get frameStats(){return frameStats},get frameMs(){return frameMs()},get saver(){return saverOn},get trainFrameDue(){return trainTimer?trainAt:Infinity},get LifeUnits(){return LifeUnits},get night(){return nightNow() as TrainOverlayDeps['live']['night']},get bloomTune(){return nightLook.bloomTune},get NightBloom(){return NightBloom},get PixelPalette(){return PixelPalette},get CoasterRidePlacement(){return CoasterRidePlacement},get FestoonLayer(){return FestoonLayer},get RideLayer(){return RideLayer},get busLayer(){return busLayer},get cityBuildings(){return cityBuildings},get cityLandmarks(){return cityLandmarks},get settings(){return modeCtl.settings()},get kitReady(){return kitReady},get sampleRideTracks(){return sampleRideTracks},get selected(){return selected},get stationAlpha(){return stationAlpha},get brightStations(){return rideAlong.stationIds},get drawTrains(){return drawTrains},set drawTrains(v){drawTrains=v},get wallsNow(){return wallsNow},set wallsNow(v){wallsNow=v}}});
+    live:{get roofLabels(){return roofLabels},get coveredFrom(){return drawerCover()},get placeMarker(){return placeMarker},get centerPin(){return centerPin},get me(){return me},get meHidden(){return meHidden},get headingUp(){return headingUp.on},get frameStats(){return frameStats},get frameMs(){return frameMs()},get saver(){return saverOn},get trainFrameDue(){return trainTimer?trainAt:Infinity},get LifeUnits(){return LifeUnits},get night(){return nightNow() as TrainOverlayDeps['live']['night']},get bloomTune(){return nightLook.bloomTune},get NightBloom(){return NightBloom},get PixelPalette(){return PixelPalette},get CoasterRidePlacement(){return CoasterRidePlacement},get FestoonLayer(){return FestoonLayer},get RideLayer(){return RideLayer},get busLayer(){return busLayer},get cityBuildings(){return cityBuildings},get cityLandmarks(){return cityLandmarks},get settings(){return modeCtl.settings()},get kitReady(){return kitReady},get sampleRideTracks(){return sampleRideTracks},get selected(){return selected},get stationAlpha(){return stationAlpha},get brightStations(){return rideAlong.stationIds},get drawTrains(){return drawTrains},set drawTrains(v){drawTrains=v},get wallsNow(){return wallsNow},set wallsNow(v){wallsNow=v}}});
   trainCanvas=overlay.trainCanvas;syncRoofLabels();   // 지붕 이름표 캔버스 자리(모드 코드가 먼저 와 있으면 여기서 켠다)
   registerLocationLayers({map,geolocate,dotMaxzoom:AVATAR_MINZOOM,live:{get myLocation(){return myLocation},set myLocation(v){myLocation=v}}});   // 내 위치 점
   // 역 이름표(캔버스 그림)를 눌렀으면 열차보다 역 — 그 아래를 지나는 열차가 먼저 골라지던 것(2026-11-28 사용성 조사 #2). 타고 가기 중엔 지금처럼 역 정보창을 열지 않는다
