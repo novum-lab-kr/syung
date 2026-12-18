@@ -1,13 +1,13 @@
 // 잠금 중 판정 잇기(계획서 plans/feature/20261208-슝-잠금-중에도-아직-이-자리-알리기.md): 잠금 중 받은 위치(rideBackground) → 판정(rideLockJudge)
 //  → 잠금 화면 맡기기(liveActivity followLockedPlace). 앱이 앞에 있으면 아무것도 하지 않는다(웹 타고 가기가 정한다).
 // 위치 공유도 같은 결과로 붙들고 푼다(웹 #304 holding(on) — 계약 정본 「공유 붙들기 창구」). 앞에 오면 다시 붙든다(웹이 자리를 정함).
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import type { RideLeg, RideWalkAgain, RoutePlan } from './bridge';
 import { followAndroidLeg, followAndroidLockedPlace } from './androidRide';
 import { followLockedPlace, followRideLeg, rideCardSpot } from './liveActivity';
 import { onRideFix, rideBackgroundArrived } from './rideBackground';
 import { boardingStationOf, createLegGate, createWalkGoal, judgeLocked, sendLocked, servedHomeWalk, servedWalk, walkPath, type BoardingSpot, type Judges, type LockFix, type LockSink } from './rideLockJudge';
-import { rideShare, rideShareLeg } from './rideShare';
+import { rideShare, rideShareLeg, sharedHomeWalk } from './rideShare';
 import { waitStillHere, walkStepJudge } from '../../../web/lib/ride-along.mts';
 import { loadExitSpots } from '../data/exits';
 import { loadStations } from '../data/stations';
@@ -95,13 +95,27 @@ function catchUp(left: RideLeg) {
   stopCatching();
   const served = place && servedHomeWalk(legs, place, rideCardSpot());
   if (served) applyWebLeg(served);   // 기다리는 동안 1분 알림 · 공유 붙들기가 지난 타기를 보내지 않게
-  const timer = setTimeout(() => {
+  const mine = { left, late: null, timer: waitForWeb(left) };
+  catching = mine;
+  if (Platform.OS !== 'android' || place?.step !== 'ride') return;
+  // Android 는 잠금 화면 카드가 없으니 공유를 조회해 본다 — 기다리는 동안(5초) 걷기라는 답이 오면 iOS 와 같이 걷기로 잇고 더 기다린다
+  void sharedHomeWalk().then((walking) => {
+    if (!walking || catching !== mine || !place) return;
+    const riding = place;
+    const walk = legs.map((_, leg) => servedHomeWalk(legs, riding, { leg, step: 'walk' })).find((spot) => spot !== null);
+    if (!walk) return;
+    applyWebLeg(walk);
+    clearTimeout(mine.timer);
+    mine.timer = waitForWeb(left);
+  });
+}
+function waitForWeb(left: RideLeg) {
+  return setTimeout(() => {
     const late = catching?.late ?? (place?.step === 'walk' ? left : null);
     catching = null;
     if (late) applyWebLeg(late);
     rideShare.holding(true);
   }, place?.step === 'walk' ? CATCH_UP_SERVED_MS : CATCH_UP_MS);
-  catching = { left, late: null, timer };
 }
 export function followWebLeg(now: RideLeg | null) {
   webLegs.take(now, AppState.currentState === 'active');

@@ -132,6 +132,19 @@ export function rideShareCard(view: RideCardView | null, last: RideCardView | nu
   } else if (last) rideShareEnded(rideCardArrived(last));
 }
 
+// 서버가 이 공유를 이미 마지막 걷기로 넘겼나(받는 화면과 같은 조회 — 걷는 중이고 더 탈 곳이 없다). 공유 중이 아니거나 답을 못 받으면 false.
+// Android 에는 서버가 넘긴 자리를 읽을 잠금 화면 카드가 없어(liveActivity rideCardSpot 은 iOS 만) 앱을 다시 열 때 이것으로 안다(rideLock catchUp)
+export async function sharedHomeWalk(): Promise<boolean> {
+  const id = sender.state.stage === 'on' ? sender.state.url?.split('/').at(-1) : null;
+  if (!id) return false;
+  try {
+    const response = await fetch(`${SERVER_ORIGIN}/api/ride/share/${encodeURIComponent(id)}`, { headers: LANG_HEADERS, cache: 'no-store' });
+    if (!response.ok) return false;
+    const answer = await response.json() as { status?: unknown; board?: unknown } | null;
+    return answer?.status === 'walk' && answer.board === null;
+  } catch { return false; }
+}
+
 export const rideShare = sender;
 const subscribe = (listener: () => void) => sender.subscribe(listener);
 const snapshot = () => sender.state;

@@ -37,7 +37,7 @@ const STUBS = {
   '../config': "export const SERVER_ORIGIN = 'https://test.invalid';",
   // 공유 · 안드로이드 · 뒤 위치는 이 시험의 대상이 아니다
   './androidRide': 'export const followAndroidLeg = () => {}; export const followAndroidLockedPlace = () => {};',
-  './rideShare': 'export const rideShare = { holding(on) { globalThis.shareHolds.push({ on, alightAt: globalThis.sharedLeg?.alightAt ?? null }); } }; export const rideShareLeg = (now) => { globalThis.sharedLeg = now; globalThis.shareLegs++; };',
+  './rideShare': 'export const rideShare = { holding(on) { globalThis.shareHolds.push({ on, alightAt: globalThis.sharedLeg?.alightAt ?? null }); } }; export const rideShareLeg = (now) => { globalThis.sharedLeg = now; globalThis.shareLegs++; }; export const sharedHomeWalk = async () => false;',
   './rideBackground': 'export const onRideFix = () => {}; export const rideBackgroundArrived = () => {};',
   '../data/exits': 'export const loadExitSpots = async () => [];',
   '../data/stations': 'export const loadStations = async () => [];',
