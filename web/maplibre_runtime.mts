@@ -479,7 +479,7 @@ let lastHeading:number|null=null,lastFaint=false;
 // 방향 값은 초당 30번까지 온다(lib/heading 문턱 1° · 33 ms). 지도는 값마다 쫓고(headingUp), 지도가 돌고 있지 않으면 캐릭터 · 단추는 FACE_DEG 넘게 돌 때만 바꾼다(손 떨림에 다시 그리기 · 발열)
 const FACE_DEG=3;
 function phoneHeading(reading:Heading|null){const now=reading&&wantsHeading()?reading:null;headingKnown=!!now;
-  if(!now&&!locating())headingUp.set(false,{north:true});headingUp.push(now&&now.heading);
+  if(!now&&!locating())headingUp.set(false,{north:true});headingUp.push(now&&now.heading,now?.pitch??null);   // 기울기(7단계): 돌리기가 켜진 동안 지도 기울기가 따라간다
   const faint=!!now&&isFaint(now.accuracy);
   if(now&&lastHeading!==null&&!headingUp.turning&&faint===lastFaint&&Math.abs(turnDeg(lastHeading,now.heading))<FACE_DEG)return;
   lastHeading=now&&now.heading;lastFaint=faint;

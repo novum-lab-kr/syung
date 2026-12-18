@@ -52,7 +52,7 @@ test('그만 들으면 센서를 놓고, 알던 방향이 있을 때만 모름(n
   fake.callback({ trueHeading: 90, magHeading: 98, accuracy: 3 });
   stop();
   fake.callback({ trueHeading: 180, magHeading: 188, accuracy: 3 });
-  assert.deepEqual(seen, [{ heading: 90, accuracy: 20 }, null]);
+  assert.deepEqual(seen, [{ heading: 90, accuracy: 20, pitch: null }, null]);
   assert.equal(fake.removed, 1);
 
   const quiet = [], stopEarly = followPhoneHeading(reading => quiet.push(reading));
@@ -69,7 +69,7 @@ test('센서가 오류로 끊기면 모름을 알리고 5초 뒤 다시 건다 �
   await settle();
   fake.callback({ trueHeading: 90, magHeading: 98, accuracy: 3 });
   fake.fail('나침반 오류');
-  assert.deepEqual(seen, [{ heading: 90, accuracy: 20 }, null]);
+  assert.deepEqual(seen, [{ heading: 90, accuracy: 20, pitch: null }, null]);
   assert.equal(fake.removed, removed + 1);
   context.mock.timers.tick(4999);
   await settle();
@@ -78,7 +78,7 @@ test('센서가 오류로 끊기면 모름을 알리고 5초 뒤 다시 건다 �
   await settle();
   assert.equal(fake.started, started + 2);
   fake.callback({ trueHeading: 180, magHeading: 188, accuracy: 3 });
-  assert.deepEqual(seen.at(-1), { heading: 180, accuracy: 20 });
+  assert.deepEqual(seen.at(-1), { heading: 180, accuracy: 20, pitch: null });
 
   fake.fail('나침반 오류');
   stop();
@@ -97,10 +97,47 @@ test('센서가 없으면 아무것도 알리지 않는다', async () => {
 });
 
 test('안드로이드 모듈 값: 자북에 편각을 더하고 오차 추정(도)이 있으면 그것, 없으면 등급 · 못 믿는 등급은 버린다', () => {
-  assert.deepEqual(readAndroidHeading({ magHeading: 98.6, level: 3, estimate: 12 }), { heading: 90, accuracy: 12 });
-  assert.deepEqual(readAndroidHeading({ magHeading: 98.6, level: 2, estimate: null }), { heading: 90, accuracy: 35 });
+  assert.deepEqual(readAndroidHeading({ magHeading: 98.6, level: 3, estimate: 12 }), { heading: 90, accuracy: 12, pitch: null });
+  assert.deepEqual(readAndroidHeading({ magHeading: 98.6, level: 2, estimate: null }), { heading: 90, accuracy: 35, pitch: null });
   assert.equal(readAndroidHeading({ magHeading: 98.6, level: 0, estimate: null }), null);
   assert.equal(readAndroidHeading({ magHeading: Number.NaN, level: 3, estimate: null }), null);
+});
+
+// 2026-12-18 7단계: 폰 앞뒤 기울기 — 0 평평 · 90 세움 · 0~180 밖은 끝으로 · 수가 아니면 모름
+test('안드로이드 모듈 값: 기울기를 0~180 으로 싣고, 없으면(옛 빌드) 모름', () => {
+  assert.deepEqual(readAndroidHeading({ magHeading: 98.6, pitch: 62.5, level: 3, estimate: null }), { heading: 90, accuracy: 20, pitch: 62.5 });
+  assert.equal(readAndroidHeading({ magHeading: 98.6, pitch: 190, level: 3, estimate: null }).pitch, 180);
+  assert.equal(readAndroidHeading({ magHeading: 98.6, pitch: Number.NaN, level: 3, estimate: null }).pitch, null);
+});
+
+test('iOS: 방향은 expo-location · 기울기는 모듈 — 기울기는 방향이 온 뒤에 켜고, 마지막 방향에 붙여 기울기만 바뀌어도 보낸다 · 그만 들으면 둘 다 푼다', async () => {
+  let tilt = null, tiltAdded = 0, tiltRemoved = 0;
+  android.module = {
+    isAvailable() { return false; },
+    canTilt() { return true; },
+    addListener(name, listener) { assert.equal(name, 'onTilt'); tilt = listener; tiltAdded++; return { remove() { tiltRemoved++; } }; },
+  };
+  fake.missing = false;
+  const removed = fake.removed, seen = [], stop = followPhoneHeading(reading => seen.push(reading));
+  await settle();
+  assert.equal(tiltAdded, 0);   // 방향을 아직 모른다 — 기울기 센서를 켜지 않는다
+  fake.callback({ trueHeading: 90, magHeading: 98, accuracy: 3 });
+  assert.equal(tiltAdded, 1);
+  await new Promise(resolve => setTimeout(resolve, 40));   // 묶기 문턱(lib/heading STEP_MS 33ms) 지나기
+  tilt({ pitch: 70 });
+  fake.callback({ trueHeading: 90, magHeading: 98, accuracy: 3 });   // 같은 방향이 다시 와도 한 번만 켠다
+  assert.deepEqual(seen, [{ heading: 90, accuracy: 20, pitch: null }, { heading: 90, accuracy: 20, pitch: 70 }]);
+  assert.equal(tiltAdded, 1);
+  fake.fail('나침반 오류');   // 방향 걸기가 끊기면 기울기 센서도 끈다
+  assert.equal(tiltRemoved, 1);
+  assert.equal(seen.length, 3);   // 끊기면 모름(null)
+  assert.equal(seen.at(-1), null);
+  stop();
+  tilt({ pitch: 10 });
+  assert.equal(seen.length, 3);
+  assert.equal(tiltRemoved, 1);
+  assert.equal(fake.removed, removed + 1);
+  android.module = null;
 });
 
 test('안드로이드에 모듈이 있으면 그것을 듣고(expo-location 은 걸지 않는다) · 그만 들으면 구독을 푼다 · 모듈이 센서가 없다고 하면 expo-location', async () => {
@@ -115,7 +152,7 @@ test('안드로이드에 모듈이 있으면 그것을 듣고(expo-location 은 
   await settle();
   android.listener({ magHeading: 98.6, level: 3, estimate: null });
   stop();
-  assert.deepEqual(seen, [{ heading: 90, accuracy: 20 }, null]);
+  assert.deepEqual(seen, [{ heading: 90, accuracy: 20, pitch: null }, null]);
   assert.equal(android.removed, 1);
   assert.equal(fake.started, started);
 
@@ -130,9 +167,11 @@ test('안드로이드에 모듈이 있으면 그것을 듣고(expo-location 은 
 
 test('다리: 앱이 보내는 heading · headingUp 을 웹이 받고, 지도의 headingUp 을 앱이 읽는다', () => {
   const known = { hasStation: () => false, hasLine: () => false, hasMode: () => false };
-  for (const command of [{ type: 'heading', heading: 90, accuracy: 20 }, { type: 'heading', heading: null, accuracy: null }, { type: 'headingUp', on: true }]) {
+  for (const command of [{ type: 'heading', heading: 90, accuracy: 20, pitch: 55 }, { type: 'heading', heading: null, accuracy: null, pitch: null }, { type: 'headingUp', on: true }]) {
     assert.deepEqual(parseAppMessage(command, known), { ok: true, command });
   }
+  // 기울기 칸이 없는 옛 앱 · 방향 모름(앱은 칸을 뺀다) → 지도는 모름(null)으로 읽는다
+  assert.deepEqual(parseAppMessage({ type: 'heading', heading: 90, accuracy: 20 }, known), { ok: true, command: { type: 'heading', heading: 90, accuracy: 20, pitch: null } });
   assert.deepEqual(parseMapMessage('{"type":"headingUp","on":false}'), { type: 'headingUp', on: false });
   assert.equal(parseMapMessage('{"type":"headingUp"}'), null);
 });

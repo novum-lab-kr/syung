@@ -1,6 +1,7 @@
 // 폰이 향한 쪽(나침반) 셈 — 웹 센서(ui/compass)와 앱이 같이 쓴다(앱 → 지도 다리 heading). 앱(app/)도 import 한다 — top-level await 금지
 // 방향은 진북 0 · 시계 방향 도(화면 위쪽이 향한 곳) · 정확도는 ± 도(모르면 null)
-export interface Heading { heading:number; accuracy:number | null }
+// pitch: 폰 앞뒤 기울기 도(2026-12-18 7단계) — 0 = 화면이 하늘을 봄(바닥에 평평) · 90 = 똑바로 세움 · 90 넘음 = 뒤로 젖힘(0~180). 없거나 null = 모름(옛 앱)
+export interface Heading { heading:number; accuracy:number | null; pitch?:number | null }
 
 // 나침반 바늘은 자북을 가리키고 지도는 진북이다 — 수도권 편각은 서쪽 약 8.6도(서울 8~9도)
 export const DECLINATION = -8.6;
@@ -31,7 +32,7 @@ export function readOrientation(event:OrientationReading, screenAngle = 0):Headi
   if (typeof event.webkitCompassHeading === 'number') {   // iPhone 사파리
     const accuracy = event.webkitCompassAccuracy ?? null;
     if (!(event.webkitCompassHeading >= 0) || (accuracy !== null && accuracy < 0)) return null;   // 음수 = 못 믿는 값
-    return {heading: trueHeading(event.webkitCompassHeading + screenAngle), accuracy};
+    return {heading: trueHeading(event.webkitCompassHeading + screenAngle), accuracy, pitch: phonePitch(event, screenAngle)};
   }
   if (!event.absolute || event.alpha === null) return null;
   const rad = Math.PI / 180, alpha = event.alpha * rad, beta = (event.beta ?? 0) * rad, gamma = (event.gamma ?? 0) * rad;
@@ -40,10 +41,20 @@ export function readOrientation(event:OrientationReading, screenAngle = 0):Headi
   const backEast = -(Math.cos(gamma) * Math.sin(alpha) * Math.sin(beta) + Math.cos(alpha) * Math.sin(gamma)), backNorth = -(Math.sin(alpha) * Math.sin(gamma) - Math.cos(alpha) * Math.cos(gamma) * Math.sin(beta));
   const east = -Math.cos(beta) * Math.sin(alpha) + upright * backEast, north = Math.cos(beta) * Math.cos(alpha) + upright * backNorth;
   if (Math.hypot(east, north) < 0.1) return null;
-  return {heading: trueHeading(Math.atan2(east, north) / rad + screenAngle), accuracy: null};
+  return {heading: trueHeading(Math.atan2(east, north) / rad + screenAngle), accuracy: null, pitch: phonePitch(event, screenAngle)};
 }
+// 브라우저 beta · gamma → 다리와 같은 0~180(화면 위쪽이 하늘로 든 만큼 — 화면이 하늘을 보면 0 · 세우면 90). 앞으로 숙인 것은 평평한 것으로 친다
+//  화면 위쪽 축은 화면 돌림(screenAngle)을 따른다 — 가로로 든 폰은 beta 가 아니라 gamma 쪽이 기울기다. 기기 축의 하늘 성분: x −cosβ·sinγ · y sinβ · 화면 수직 cosβ·cosγ
+function phonePitch({ beta, gamma }:OrientationReading, screenAngle:number) {
+  if (typeof beta !== 'number' || !Number.isFinite(beta)) return null;
+  const rad = Math.PI / 180, b = beta * rad, g = (gamma ?? 0) * rad, turn = screenAngle * rad;
+  const up = Math.sin(turn) * -Math.cos(b) * Math.sin(g) + Math.cos(turn) * Math.sin(b);
+  return Math.max(0, Math.atan2(up, Math.cos(b) * Math.cos(g)) / rad);
+}
+// 기울기가 새로 그릴 만큼 바뀌었나(한쪽만 알거나 STEP_DEG 넘게)
+const pitchMoved = (from:Heading, to:Heading) => (from.pitch ?? null) === null || (to.pitch ?? null) === null ? (from.pitch ?? null) !== (to.pitch ?? null) : Math.abs(to.pitch! - from.pitch!) >= STEP_DEG;
 
-// 들어오는 방향을 묶는다: 새로 그릴 만큼 돌았으면 그 방향, 아니면 null. 정확도 단계(또렷 · 흐림)가 바뀌어도 새 방향으로 친다
+// 들어오는 방향을 묶는다: 새로 그릴 만큼 돌았으면 그 방향, 아니면 null. 정확도 단계(또렷 · 흐림)가 바뀌거나 기울기만 STEP_DEG 넘게 바뀌어도 새 방향으로 친다
 export function createHeadingGate({now = () => performance.now()}:{ now?:() => number } = {}) {
   let last:Heading | null = null, at = 0;
   const faint = (reading:Heading) => isFaint(reading.accuracy);
@@ -51,7 +62,7 @@ export function createHeadingGate({now = () => performance.now()}:{ now?:() => n
     push(reading:Heading | null):Heading | null {
       if (!reading || !usable(reading)) return null;
       const time = now();
-      if (last && (time - at < STEP_MS || (Math.abs(turnDeg(last.heading, reading.heading)) < STEP_DEG && faint(last) === faint(reading)))) return null;
+      if (last && (time - at < STEP_MS || (Math.abs(turnDeg(last.heading, reading.heading)) < STEP_DEG && faint(last) === faint(reading) && !pitchMoved(last, reading)))) return null;
       last = reading; at = time;
       return reading;
     },

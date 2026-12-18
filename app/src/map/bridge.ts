@@ -132,7 +132,8 @@ export type AppCommand =
   // 위치 동의 철회(2026-12-17 더하기만 · version 2 그대로 · 칸 없음): 웹이 아직 보내지 않은 개발자 기록의 좌표를 비운다. 모르는 옛 지도는 error unknown_type 으로 답하고 앱은 콘솔에만 적는다
   | { type: 'forgetHere' }
   // 폰이 향한 쪽(진북 0 · 화면 위쪽 · 시계 방향 도, null = 모름)과 정확도(± 도) — 앱이 묶어 바뀔 때만 보낸다(usePhoneHeading)
-  | { type: 'heading'; heading: number | null; accuracy: number | null }
+  // pitch(2026-12-18 7단계 더하기만): 폰 앞뒤 기울기 0~180도(0 평평 · 90 세움 · null = 모름) — heading 이 null 이면 칸을 뺀다. 지도 돌리기가 켜진 동안 지도 기울기가 따라간다
+  | { type: 'heading'; heading: number | null; accuracy: number | null; pitch?: number | null }
   // 폰 방향으로 지도 돌리기 켜기 · 끄기. 방향이나 위치를 모르면 안 켜지고 지도가 on:false 로 답한다
   | { type: 'headingUp'; on: boolean }
   | SheetCommand;

@@ -891,16 +891,17 @@ test('다리 viewChanged: ready 뒤에만 · 계속 움직여도 간격에 한 �
 });
 test('다리 폰 방향: heading · headingUp 칸 검사 · 넘기기 · 켜짐 알림 · 옛 지도는 failed', () => {
   const ok = message => parseAppMessage(message, facts);
-  assert.deepEqual(ok({type: 'heading', heading: 12.5, accuracy: 10}).command, {type: 'heading', heading: 12.5, accuracy: 10});
-  assert.deepEqual(ok({type: 'heading', heading: null}).command, {type: 'heading', heading: null, accuracy: null});
-  for (const bad of [{type: 'heading'}, {type: 'heading', heading: -1}, {type: 'heading', heading: 361}, {type: 'heading', heading: '10'}, {type: 'heading', heading: 10, accuracy: -1}, {type: 'headingUp'}, {type: 'headingUp', on: 1}]) assert.equal(ok(bad).code, 'bad_field', JSON.stringify(bad));
+  assert.deepEqual(ok({type: 'heading', heading: 12.5, accuracy: 10}).command, {type: 'heading', heading: 12.5, accuracy: 10, pitch: null});   // 옛 앱(기울기 없음)
+  assert.deepEqual(ok({type: 'heading', heading: 12.5, accuracy: 10, pitch: 45}).command, {type: 'heading', heading: 12.5, accuracy: 10, pitch: 45});
+  assert.deepEqual(ok({type: 'heading', heading: null}).command, {type: 'heading', heading: null, accuracy: null, pitch: null});
+  for (const bad of [{type: 'heading'}, {type: 'heading', heading: -1}, {type: 'heading', heading: 361}, {type: 'heading', heading: '10'}, {type: 'heading', heading: 10, accuracy: -1}, {type: 'heading', heading: 10, pitch: -1}, {type: 'heading', heading: 10, pitch: 181}, {type: 'heading', heading: 10, pitch: '45'}, {type: 'headingUp'}, {type: 'headingUp', on: 1}]) assert.equal(ok(bad).code, 'bad_field', JSON.stringify(bad));
   const sent = [], done = [], bare = {showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}};
   const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
   bridge.headingUp(false);   // ready 전에는 안 보낸다
   assert.deepEqual(sent, []);
   bridge.ready({...bare, heading: reading => done.push(reading), headingUp: on => done.push(on)}, info());
-  bridge.receive({type: 'heading', heading: 12, accuracy: 5}); bridge.receive({type: 'heading', heading: null}); bridge.receive({type: 'headingUp', on: true});
-  assert.deepEqual(done, [{heading: 12, accuracy: 5}, null, true]);
+  bridge.receive({type: 'heading', heading: 12, accuracy: 5, pitch: 40}); bridge.receive({type: 'heading', heading: null}); bridge.receive({type: 'headingUp', on: true});
+  assert.deepEqual(done, [{heading: 12, accuracy: 5, pitch: 40}, null, true]);
   sent.length = 0; bridge.headingUp(false); bridge.headingUp(false);   // 못 켠 답은 같은 값이어도 보낸다
   assert.deepEqual(sent, [{type: 'headingUp', on: false}, {type: 'headingUp', on: false}]);
   const old = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});

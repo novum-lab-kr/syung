@@ -24,7 +24,7 @@ export function usePhoneHeading(wanted: boolean, send: (command: AppCommand) => 
     if (!listening) return;
     return followPhoneHeading((reading) => {
       setPoint((shown) => (reading ? steadyCompassPoint(reading.heading, shown) : null));   // 경계에서 손 떨림으로 글자가 깜빡이지 않게(웹과 같은 문턱)
-      send({ type: 'heading', heading: reading?.heading ?? null, accuracy: reading?.accuracy ?? null });
+      send(reading ? { type: 'heading', heading: reading.heading, accuracy: reading.accuracy, pitch: reading.pitch ?? null } : { type: 'heading', heading: null, accuracy: null });
     });
   }, [listening, send]);
   return point;

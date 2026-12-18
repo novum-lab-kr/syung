@@ -50,6 +50,23 @@ test('묶기: 조금 돈 것 · 너무 잦은 것 · 못 믿는 값은 새 방�
   time += 500; assert.equal(push(200, 80), null);
   time += 500; assert.equal(push(90, 40), 90);   // 흐려졌다
 });
+test('기울기(7단계): 방향 이벤트 beta 가 pitch(앞으로 숙임은 0) · 기울기만 1° 넘게 바뀌어도 새 값', () => {
+  const close = (value, want) => assert.ok(Math.abs(value - want) < 0.01, `${value} ≠ ${want}`);
+  close(readOrientation({ webkitCompassHeading: 90, webkitCompassAccuracy: 10, beta: 60 }).pitch, 60);
+  assert.equal(readOrientation({ absolute: true, alpha: 270, beta: -20, gamma: 0 }).pitch, 0);
+  assert.equal(readOrientation({ webkitCompassHeading: 90, webkitCompassAccuracy: 10 }).pitch, null);
+  close(readOrientation({ absolute: true, alpha: 0, beta: 120, gamma: 0 }).pitch, 120);   // 뒤로 젖힘
+  close(readOrientation({ absolute: true, alpha: 0, beta: 0, gamma: -60 }, 90).pitch, 60);   // 가로(왼쪽으로 돌림) — gamma 쪽이 기울기
+  close(readOrientation({ absolute: true, alpha: 0, beta: 0, gamma: 60 }, 270).pitch, 60);
+  close(readOrientation({ absolute: true, alpha: 0, beta: 50, gamma: 0 }, 90).pitch, 0);   // 가로로 든 폰의 beta 는 기울기가 아니다
+  let time = 1000;
+  const gate = createHeadingGate({ now: () => time }), push = pitch => { const next = gate.push({ heading: 90, accuracy: 10, pitch }); return next ? next.pitch : 'none'; };
+  assert.equal(push(30), 30);
+  time += 500; assert.equal(push(30.5), 'none');   // 1° 안
+  time += 500; assert.equal(push(32), 32);
+  time += 20; assert.equal(push(50), 'none');   // 33 ms 안
+  time += 500; assert.equal(push(null), null);   // 기울기를 모르게 됐다
+});
 test('방위 글자: 경계 근처 떨림에는 보이던 글자를 지킨다', () => {
   assert.equal(steadyCompassPoint(23, null), '북동');
   assert.equal(steadyCompassPoint(21, '북동'), '북동');   // 북 쪽으로 넘었지만 머뭇 안

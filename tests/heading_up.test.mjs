@@ -7,16 +7,17 @@ import { createHeadingUp } from '../web/ui/heading_up.mts';
 
 // 시계로만 움직이는 지도: easeTo 는 duration 뒤에 닿고, cut() 은 그 사이 다른 이동(내 위치 따라가기)이 끊은 것
 function fakeMap(timers) {
-  let bearing = 0, ease = null;
+  let bearing = 0, ease = null, pitch = 45, maxPitch = 60;
   const listeners = {};
   const at = () => ease ? ease.from + (ease.to - ease.from) * Math.min(1, (timers.now() - ease.start) / ease.ms) : bearing;
   const settle = () => { if (ease && timers.now() - ease.start >= ease.ms) { bearing = ease.to; ease = null; } };
   return {
     getBearing: () => { settle(); return at(); }, getZoom: () => 17, isMoving: () => { settle(); return !!ease; },
+    getPitch: () => pitch, getMaxPitch: () => maxPitch, setMaxPitch(value) { maxPitch = value; },
     project: () => ({x: 100, y: 100}), getContainer: () => ({clientWidth: 390, clientHeight: 844}),
-    easeTo(options) { if (options.bearing === undefined) return; const from = at(); if (!options.duration) { bearing = options.bearing; ease = null; return; } ease = {from, to: options.bearing, start: timers.now(), ms: options.duration}; },
+    easeTo(options) { this.last = options; if (options.pitch !== undefined) pitch = Math.max(0, Math.min(maxPitch, options.pitch)); if (options.bearing === undefined) return; const from = at(); if (!options.duration) { bearing = options.bearing; ease = null; return; } ease = {from, to: options.bearing, start: timers.now(), ms: options.duration}; },
     on(type, listener) { listeners[type] = listener; },
-    cut() { bearing = at(); ease = null; }, drag() { listeners.dragstart({originalEvent: {}}); },
+    cut() { bearing = at(); ease = null; }, drag() { listeners.dragstart({originalEvent: {}}); }, tiltByHand() { listeners.pitchstart({originalEvent: {}}); },
   };
 }
 function setup(t) {
@@ -42,6 +43,34 @@ test('돌아가는 사이 손으로 끌면 그 자리에 둔다 · 다시 켜면
   assert.equal(map.getBearing(), left);
   up.set(true); pass(50); up.set(false, {north: true}); pass(50); up.set(true); pass(2000);
   assert.equal(map.getBearing(), 90);
+});
+
+test('기울기: 켜진 동안 지도 기울기가 폰 기울기를 따라간다 · 상한에서 멈춘다 · 떨림엔 쉰다 · 손으로 기울이면 꺼진다', t => {
+  const {map, up, seen, pass} = setup(t);
+  assert.equal(map.getPitch(), 45);   // 기울기를 모르면(옛 앱) 그대로
+  up.push(90, 10); pass(30);
+  assert.ok(map.last.pitch !== undefined && map.last.bearing === undefined); assert.deepEqual(map.last.around, [127, 37.5]);   // 기울기만 바뀌어도 내 위치를 기준으로
+  pass(2000);
+  assert.equal(map.getPitch(), 10);   // 평평에 가깝게 — 위에서 내려다봄
+  up.push(90, 85); pass(2000);
+  assert.equal(map.getPitch(), 60);   // 세우면 지도 상한까지
+  up.push(90, 30); pass(2000); const rest = map.getPitch();
+  let eases = 0; const ease = map.easeTo; map.easeTo = options => { eases++; ease(options); };
+  for (const shake of [31, 30.5, 33.5, 30]) { up.push(90, shake); pass(100); }
+  assert.equal(map.getPitch(), rest); assert.equal(eases, 0);   // ±2° 안 떨림엔 다시 그리지 않는다
+  map.easeTo = ease;
+  map.setMaxPitch(0); up.push(90, 60); pass(2000); assert.equal(map.getPitch(), 0);   // 평면 보기
+  map.setMaxPitch(60); map.tiltByHand();
+  assert.deepEqual(seen, [true, false]);
+  up.push(90, 10); pass(2000); assert.equal(map.getPitch(), 0);   // 꺼지면 따라가지 않는다
+});
+
+test('기울기: 꺼진 동안엔 따라가지 않고 · 켤 때 폰 기울기로 맞춘다', t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date']});
+  const map = fakeMap({now: () => Date.now()}), pass = ms => { for (let spent = 0; spent < ms; spent += 10) t.mock.timers.tick(10); };
+  const up = createHeadingUp({map, here: () => [127, 37.5], paused: () => false, changed() {}});
+  up.push(90, 0); pass(1000); assert.equal(map.getPitch(), 45);
+  up.set(true); pass(1000); assert.equal(map.getPitch(), 0);
 });
 
 // 본체의 폰 방향 구간만 잘라 앱 지도 모드로 돌린다(위치 · 정보 화면 · 다리 명령이 이어지는 자리)

@@ -3,6 +3,8 @@
 // 따라가기(follow): 내 위치 단추가 따라가는 동안 지도 가운데를 슝(map/avatar 가 그린 자리)에 붙인다 — 위치마다 한 번에 옮기지 않고 슝과 같이 미끄러진다.
 // 둘 다 프레임마다 목표 쪽으로 조금씩 다가가고 닿으면 프레임을 멈춘다(발열 — 서 있고 폰을 안 돌리면 다시 그리지 않는다).
 // 다른 카메라 이동(손 · 길찾기 · 타고 가기 · 켤 때의 이동) 중에는 끊지 않고 끝나기를 기다린다.
+// 기울기(2026-12-18 7단계 — 사용자 「폰 위아래로 감지해서 화면 y축도」): 돌리기가 켜진 동안 지도 기울기(pitch)가 폰 앞뒤 기울기를 따라간다 — 카메라 앱처럼 폰 기울기 그대로
+//  (바닥과 평평 0 = 위에서 내려다봄 · 세울수록 지평선 쪽으로 눕는다 · 지도 상한 getMaxPitch — 기본 60 · 평면 보기 0 — 에서 멈춘다). 방향과 같은 두 번 거르기 · HOLD_DEG 떨림 쉬기. 손으로 기울이면 손으로 돌릴 때처럼 돌리기가 꺼진다. 끄면 기울기는 그 자리에 둔다
 // 2026-12-18 5단계: 옛 방식(0.5초마다 8° 넘을 때만 0.3초 돌기 · 위치마다 flyTo)은 실제 폰에서 뚝뚝 끊겼다 — 재현 6초에 멈춤-출발 12번 · 한 프레임 최대 21°
 import { turnDeg, wrapDeg } from '../lib/heading.mts';
 
@@ -11,16 +13,17 @@ import { turnDeg, wrapDeg } from '../lib/heading.mts';
 // MAX_TURN: 한 초에 이만큼보다 빨리 돌리지 않는다(폰을 휙 돌려도 지도가 한 번에 튀지 않게)
 // HOLD_DEG: 지도가 갈 곳(goal)은 센서 값이 이만큼 넘게 벗어날 때만 그만큼 끌려간다 — 손에 든 폰의 떨림(이 안)에는 지도가 쉬고(발열), 돌 때는 이만큼 뒤에서 같은 빠르기로 따라간다.
 //  옛 「쉬다가 2° 넘으면 센서 값으로 출발」은 ±2° 떨림마다 출발해 6초 내내 돌았다(브라우저 재현 렌더 6 → 299번 · 2026-12-18)
-export const TURN_TAU = 0.08, FOLLOW_TAU = 0.25, SETTLE_DEG = 0.3, STILL_M = 3, MAX_TURN = 180, HOLD_DEG = 2;
+// MAX_TILT: 기울기는 한 초에 이만큼까지(돌리기의 반 — 범위가 0~60 이라 휙 숙여도 한 번에 튀지 않게)
+export const TURN_TAU = 0.08, FOLLOW_TAU = 0.25, SETTLE_DEG = 0.3, STILL_M = 3, MAX_TURN = 180, HOLD_DEG = 2, MAX_TILT = 90;
 const EASE_MS = 300, START_ZOOM = 16, NORTH_TRIES = 6, M_PER_DEG = 111320, SETTLE_M = 0.05;
 type LngLat = [number, number];
 interface CameraMap {
-  getBearing():number; getZoom():number; isMoving():boolean;
+  getBearing():number; getZoom():number; isMoving():boolean; getPitch():number; getMaxPitch():number;
   getCenter?():{ lng:number; lat:number };
   project(at:LngLat):{ x:number; y:number };
   getContainer():{ clientWidth:number; clientHeight:number };
-  easeTo(options:{ bearing?:number; center?:LngLat; around?:LngLat; zoom?:number; duration:number }, data?:object):unknown;
-  on(type:'dragstart' | 'rotatestart', listener:(event:{ originalEvent?:unknown }) => void):unknown;
+  easeTo(options:{ bearing?:number; pitch?:number; center?:LngLat; around?:LngLat; zoom?:number; duration:number }, data?:object):unknown;
+  on(type:'dragstart' | 'rotatestart' | 'pitchstart', listener:(event:{ originalEvent?:unknown }) => void):unknown;
 }
 // 따라갈 자리: 슝이 그려진 곳 · 걷는 중인가(서 있으면 STILL_M 안 흔들림은 무시)
 export interface FollowSpot { at:LngLat; walking:boolean }
@@ -34,6 +37,8 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
 }) {
   let on = false, heading:number | null = null, timer:ReturnType<typeof setTimeout> | null = null, running = false, last = 0, chasing = false;
   let goal:number | null = null, aim:number | null = null;   // 지도가 갈 방위(HOLD_DEG 만큼 늦게 끌려감) · 다듬은 목표 방위(돌고 있을 때만 — 쉬면 null)
+  let tilt:number | null = null, tiltGoal:number | null = null, tiltAim:number | null = null;   // 폰 기울기 · 지도가 갈 기울기 · 다듬은 목표 기울기 — 방향과 같은 짜임(모르면 null — 기울기는 그대로)
+  const tiltTarget = () => Math.max(0, Math.min(map.getMaxPitch(), tiltGoal!));
   const ours = { geolocateSource: true };   // 이 표시가 없으면 내 위치 단추가 따라가기를 푼다(MapLibre GeolocateControl)
   const stop = () => { if (timer !== null) clearTimeout(timer); timer = null; };
   const onScreen = (at:LngLat) => { const point = map.project(at), box = map.getContainer(); return point.x >= 0 && point.y >= 0 && point.x <= box.clientWidth && point.y <= box.clientHeight; };
@@ -44,11 +49,21 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
     const seconds = last ? Math.min(0.1, Math.max(1 / 120, (time - last) / 1000)) : 1 / 60;
     last = time;
     if (map.isMoving()) { running = true; frame(step, false); return; }   // 다른 이동을 끊지 않고 다음 프레임에
-    const move:{ bearing?:number; center?:LngLat; around?:LngLat } = {};
+    const move:{ bearing?:number; pitch?:number; center?:LngLat; around?:LngLat } = {};
     if (on && goal !== null && !paused()) {
       const at = here();
       if (!at || !onScreen(at)) { set(false); return; }   // 다른 곳을 보러 갔다
       const bearing = map.getBearing(), part = 1 - Math.exp(-seconds / TURN_TAU);
+      if (tiltGoal !== null) {   // 기울기도 같은 식으로 쫓는다(지도 상한이 바뀌면 그 안에서)
+        const pitch = map.getPitch(), target = tiltTarget();
+        if (tiltAim === null && Math.abs(target - pitch) > SETTLE_DEG) tiltAim = pitch;
+        if (tiltAim !== null) {
+          tiltAim += (target - tiltAim) * part;
+          const most = MAX_TILT * seconds, lean = Math.max(-most, Math.min(most, (tiltAim - pitch) * part));
+          if (Math.abs(pitch + lean - target) <= SETTLE_DEG && Math.abs(tiltAim - target) <= SETTLE_DEG) { move.pitch = target; tiltAim = null; }
+          else move.pitch = pitch + lean;
+        }
+      } else tiltAim = null;
       if (aim === null && Math.abs(turnDeg(bearing, goal)) > SETTLE_DEG) aim = bearing;   // 쉬던 지도가 다시 돈다
       if (aim !== null) {
         aim = wrapDeg(aim + turnDeg(aim, goal) * part);
@@ -57,7 +72,8 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
         else move.bearing = wrapDeg(bearing + turn);
         move.around = at;
       }
-    } else aim = null;
+      if (move.pitch !== undefined) move.around = at;   // 기울기도 내 위치를 제자리에 두고(화면 가운데가 아닐 때 밀려 화면 밖으로 나가지 않게)
+    } else aim = tiltAim = null;
     const spot = follow(), center = spot && map.getCenter?.();
     if (spot && center) {
       const off = metres([center.lng, center.lat], spot.at);
@@ -67,9 +83,9 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
         move.center = [center.lng + (spot.at[0] - center.lng) * part, center.lat + (spot.at[1] - center.lat) * part]; delete move.around;
       }
     } else chasing = false;
-    if (move.bearing === undefined && !move.center) return;   // 다 닿았다 — 다음 새 값까지 쉰다
+    if (move.bearing === undefined && move.pitch === undefined && !move.center) return;   // 다 닿았다 — 다음 새 값까지 쉰다
     map.easeTo({ ...move, duration: 0 }, ours);
-    running = true; frame(step, aim !== null);
+    running = true; frame(step, aim !== null || tiltAim !== null);
   }
   // 북쪽이 위로. 돌아가는 사이 다른 이동이 끊으면 비스듬히 멈춘다 — 닿을 때까지 몇 번 다시
   function toNorth(tries = NORTH_TRIES) {
@@ -81,19 +97,22 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
   function set(next:boolean, { north = false } = {}) {
     const at = here();
     if (next === on || (next && (heading === null || !at))) return;
-    on = next; stop(); aim = null; goal = heading;
-    if (next) { map.easeTo({ bearing: wrapDeg(heading!), center: at!, zoom: Math.max(map.getZoom(), START_ZOOM), duration: EASE_MS }, ours); wake(); }
+    on = next; stop(); aim = tiltAim = null; goal = heading; tiltGoal = tilt;
+    if (next) { map.easeTo({ bearing: wrapDeg(heading!), ...(tiltGoal === null ? {} : { pitch: tiltTarget() }), center: at!, zoom: Math.max(map.getZoom(), START_ZOOM), duration: EASE_MS }, ours); wake(); }
     else if (north) toNorth();
     changed(on);
   }
   const byHand = (event:{ originalEvent?:unknown }) => { if (!event.originalEvent) return; stop(); set(false); };
-  map.on('dragstart', byHand); map.on('rotatestart', byHand);
+  map.on('dragstart', byHand); map.on('rotatestart', byHand); map.on('pitchstart', byHand);   // 손으로 기울여도 손으로 돌릴 때처럼 끈다(폰 기울기와 다투지 않게)
   return {
     set,
-    push(next:number | null) {
-      heading = next;
+    // next: 방위(모르면 null) · pitch: 폰 앞뒤 기울기 0~180(모르면 null — 지도 기울기는 그대로)
+    push(next:number | null, pitch:number | null = null) {
+      heading = next; tilt = next === null ? null : pitch;
       if (next === null || goal === null) goal = next;
       else { const off = turnDeg(goal, next); if (Math.abs(off) > HOLD_DEG) goal = wrapDeg(goal + off - Math.sign(off) * HOLD_DEG); }
+      if (tilt === null || tiltGoal === null) tiltGoal = tilt;
+      else { const off = tilt - tiltGoal; if (Math.abs(off) > HOLD_DEG) tiltGoal += off - Math.sign(off) * HOLD_DEG; }
       if (on) wake();
     },
     wake,

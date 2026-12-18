@@ -15,25 +15,44 @@ export function readHeading({ trueHeading: north, magHeading, accuracy }: Locati
   return magHeading >= 0 ? { heading: trueHeading(magHeading), accuracy: degrees } : null;
 }
 
-// 안드로이드 전용 모듈(modules/device-heading): 회전 벡터를 약 20ms 로 읽어 0.5° 넘게 돌았을 때 약 40ms 마다 보낸다(2026-12-18 6단계 · 에뮬레이터 잰 값).
-// expo-location 은 안드로이드에서 가속도 + 자기장 날값을 200ms 로 셈해 초당 5번뿐이고 걸을 때 흔들림에 방향이 틀어진다. 모듈이 없는 옛 빌드 · 센서가 없는 폰은 expo-location 그대로
-interface AndroidHeadingEvent { magHeading: number; level: number; estimate: number | null }
+// 앱 모듈(modules/device-heading) — 안드로이드: 방향 + 앞뒤 기울기(게임 회전 벡터로 움직임 · 회전 벡터로 북쪽 · 약 40ms 마다 · 2026-12-18 6 · 7단계).
+//   expo-location 은 안드로이드에서 가속도 + 자기장 날값을 200ms 로 셈해 초당 5번뿐이고 걸을 때 흔들림에 방향이 틀어진다.
+// iOS: 기울기만(onTilt · CoreMotion 중력) — 방향은 expo-location. 모듈이 없는 옛 빌드 · 센서가 없는 폰은 expo-location 그대로 · 기울기는 모름(null)
+// pitch 는 옛 안드로이드 빌드(6단계 모듈)엔 없다
+interface AndroidHeadingEvent { magHeading: number; pitch?: number; level: number; estimate: number | null }
+interface TiltEvent { pitch: number }
 interface DeviceHeadingModule {
-  isAvailable(): boolean;
+  isAvailable(): boolean;   // 안드로이드에서 방향을 줄 수 있나(iOS 는 늘 false)
+  canTilt?(): boolean;      // iOS 에서 기울기를 줄 수 있나(7단계부터)
   addListener(name: 'onHeading', listener: (event: AndroidHeadingEvent) => void): { remove(): void };   // 듣기 시작 = 센서 켜기(OnStartObserving)
+  addListener(name: 'onTilt', listener: (event: TiltEvent) => void): { remove(): void };
 }
 
+// 폰 앞뒤 기울기(도) — 다리 약속 0~180(0 평평 · 90 세움). 수가 아니면 모름
+const readPitch = (pitch: unknown): number | null => (typeof pitch === 'number' && Number.isFinite(pitch) ? Math.min(180, Math.max(0, pitch)) : null);
+
 // 안드로이드 모듈 값 → 방향. 회전 벡터는 자북 기준이라 편각을 더한다. 오차 추정(도)이 오면 그것, 아니면 등급(expo-location 과 같은 표)
-export function readAndroidHeading({ magHeading, level, estimate }: AndroidHeadingEvent): Heading | null {
+export function readAndroidHeading({ magHeading, pitch, level, estimate }: AndroidHeadingEvent): Heading | null {
   const degrees = estimate ?? ACCURACY_DEG[level];
   if (degrees === undefined || !Number.isFinite(magHeading)) return null;
-  return { heading: trueHeading(magHeading), accuracy: degrees };
+  return { heading: trueHeading(magHeading), accuracy: degrees, pitch: readPitch(pitch) };
+}
+
+function deviceHeading(): DeviceHeadingModule | null {
+  return requireOptionalNativeModule<DeviceHeadingModule>('DeviceHeading');
 }
 
 function androidHeading(): DeviceHeadingModule | null {
   if (Platform.OS !== 'android') return null;
-  const module = requireOptionalNativeModule<DeviceHeadingModule>('DeviceHeading');
+  const module = deviceHeading();
   return module?.isAvailable() ? module : null;
+}
+
+// iOS 기울기 모듈(없거나 못 재면 null)
+function iosTilt(): DeviceHeadingModule | null {
+  if (Platform.OS !== 'ios') return null;
+  const module = deviceHeading();
+  return module?.canTilt?.() ? module : null;
 }
 
 const WATCH_RETRY = 5000;   // 센서가 오류로 끊기면 이만큼 뒤 다시 건다(webGeolocation 과 같은 값). iOS 는 오류 한 번이면 스트림을 끝낸다
@@ -49,6 +68,27 @@ export function followPhoneHeading(on: (reading: Heading | null) => void): () =>
   let closed = false;
   let remove: (() => void) | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  // iOS: 방향(expo-location)과 기울기(모듈)가 따로 온다 — 마지막 방향에 마지막 기울기를 붙여 보낸다(기울기만 바뀌어도 나간다)
+  // 기울기 센서(CoreMotion 50Hz)는 방향이 처음 온 뒤에 켜고, 방향 걸기가 끊기면 끈다 — 방향을 모르는 동안 돌지 않게
+  const tiltModule = iosTilt();
+  let tilt: { remove(): void } | null = null;
+  let pitch: number | null = null;
+  let last: Heading | null = null;
+  const stopTilt = () => {
+    tilt?.remove();
+    tilt = null;
+    pitch = null;
+  };
+  const push = (reading: Heading | null) => {
+    last = reading;
+    feed.push(reading && { ...reading, pitch });
+    if (reading && !tilt && tiltModule) {
+      tilt = tiltModule.addListener('onTilt', (event) => {
+        pitch = readPitch(event.pitch);
+        if (!closed && last) feed.push({ ...last, pitch });
+      });
+    }
+  };
 
   async function listen() {
     let broken = false;   // 이 걸기가 오류로 끝남 — 걸기가 끝나기 전에 올 수도 있다
@@ -57,18 +97,20 @@ export function followPhoneHeading(on: (reading: Heading | null) => void): () =>
       broken = true;
       remove?.();
       remove = null;
+      last = null;
+      stopTilt();
       feed.clear();
       retry = setTimeout(() => { void listen(); }, WATCH_RETRY);
     };
     try {
       const Location = await loadLocation();
       if (!Location || closed) return;
-      const subscription = await Location.watchHeadingAsync((reading) => { if (!closed && !broken) feed.push(readHeading(reading)); }, broke);
+      const subscription = await Location.watchHeadingAsync((reading) => { if (!closed && !broken) push(readHeading(reading)); }, broke);
       if (closed || broken) subscription.remove(); else remove = () => subscription.remove();
     } catch {
       // 방향 센서가 없거나 못 켰다 — 지금처럼 걸어간 쪽을 본다
     }
   }
   void listen();
-  return () => { closed = true; clearTimeout(retry); remove?.(); feed.clear(); };
+  return () => { closed = true; clearTimeout(retry); remove?.(); stopTilt(); feed.clear(); };
 }
