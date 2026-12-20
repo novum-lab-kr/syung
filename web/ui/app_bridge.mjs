@@ -364,17 +364,55 @@ function parseAppMessage(raw, facts) {
 				}
 			};
 		case "heading": {
-			const { heading, accuracy = null, pitch = null } = data;
+			const { heading, accuracy = null, pitch = null, at = null } = data;
 			if (heading !== null && (!isNumber(heading) || heading < 0 || heading > 360)) return bad("heading 은 진북에서 시계 방향 0~360도(모르면 null)");
 			if (accuracy !== null && (!isNumber(accuracy) || accuracy < 0)) return bad("accuracy 는 ± 도(모르면 null)");
 			if (pitch !== null && (!isNumber(pitch) || pitch < 0 || pitch > 180)) return bad("pitch 는 폰 앞뒤 기울기 0~180도(모르면 null)");
+			if (at !== null && (!isNumber(at) || at <= 0)) return bad("at 은 센서가 잰 시각(유닉스 ms · 모르면 null)");
 			return {
 				ok: true,
 				command: {
 					type,
 					heading,
 					accuracy,
-					pitch
+					pitch,
+					at
+				}
+			};
+		}
+		case "measure": {
+			const { on, sensor = null, hz = null } = data;
+			if (typeof on !== "boolean") return bad("on 은 true · false");
+			if (hz !== null && (!isNumber(hz) || hz <= 0)) return bad("hz 는 화면 주사율(모르면 null)");
+			if (sensor === null) return {
+				ok: true,
+				command: {
+					type,
+					on,
+					sensor: null,
+					hz
+				}
+			};
+			if (!isRecord(sensor) || ![
+				sensor.avg,
+				sensor.p90,
+				sensor.max,
+				sensor.n
+			].every((value) => isNumber(value) && value >= 0) || sensor.from !== "sensor" && sensor.from !== "js") return bad("sensor 는 {avg, p90, max, n, from:sensor|js}(모르면 null)");
+			const gaps = sensor;
+			return {
+				ok: true,
+				command: {
+					type,
+					on,
+					sensor: {
+						avg: gaps.avg,
+						p90: gaps.p90,
+						max: gaps.max,
+						n: gaps.n,
+						from: gaps.from
+					},
+					hz
 				}
 			};
 		}
@@ -561,6 +599,12 @@ function run(actions, command, reply) {
 				heading: command.heading,
 				accuracy: command.accuracy,
 				pitch: command.pitch
+			}, command.at);
+			return;
+		case "measure":
+			need(actions.measure, command.type).call(actions, command.on, {
+				sensor: command.sensor,
+				hz: command.hz
 			});
 			return;
 		case "headingUp":
