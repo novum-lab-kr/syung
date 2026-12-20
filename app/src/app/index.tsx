@@ -49,6 +49,7 @@ import { useDevMode } from '../map/devMode';
 import { noteMapMode, rideLogDeveloperOf, sendRideLog } from '../map/rideLog';
 import { forgetHere, sendWaitingForget } from '../map/forgetHere';
 import { whenWithdrawn } from '../map/locationConsent';
+import { useHeadingMeasure } from '../map/useHeadingMeasure';
 import { usePhoneHeading } from '../map/usePhoneHeading';
 import { useMyLocation } from '../map/useMyLocation';
 import { setMapTheme, useTheme } from '../theme/useTheme';
@@ -448,6 +449,8 @@ export default function MapScreen() {
 
   // 폰 방향을 지도에 넘긴다. 탈것을 탄 동안(타고 가기 · 롤코)은 이동 방향을 보니 쉬고, 지도가 안 보이는 동안도 쉰다(발열)
   const headingPoint = usePhoneHeading(ready && following && !covered && !ride && !aboard && !rideCard?.info, send);
+  // 측정 상자(10단계 · 개발자 회원이 메뉴에서 켰을 때만): 화면 fps · 방향 값 간격 · 센서 간격 · 지연을 지도 구석에 보인다
+  useHeadingMeasure(ready, send);
 
   // 메뉴를 열고 닫을 때 지도에 알린다(다리 v2 — 그래야 기온 · 날씨 글이 온다)
   const openMenu = useCallback((open: boolean) => { setMenuOpen(open); send({ type: 'skyOpen', open }); }, [send]);

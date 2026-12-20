@@ -15,9 +15,12 @@
 //   그래서 센서는 전용 스레드에서 받고 간격은 센서 시각으로 재며, JS 가 aim 으로 지도 출처를 알려 주면 지도 웹뷰에 바로(메인 스레드 · 가장 새 값 하나만) 넣는다.
 //   메시지 모양은 다리 그대로({type:'heading', heading 진북, accuracy, pitch} 를 document 의 message 로 — react-native-webview postMessage 와 같다).
 //   JS 는 단추 글자와 「방향 모름(null)」을 계속 맡고, 웹뷰를 못 찾으면 이벤트의 direct=false 를 보고 예전처럼 postMessage 로 보낸다.
+// 10단계(「아직도 iOS 랑 안드 차이가 많이 나」 — 실기기 숫자 상자): measure(true) 인 동안 방향을 내는 센서 이벤트 간격(센서 시각 ms)을 모으고(sensorGaps 가 가져가며 비운다),
+//   지도에 넣는 · JS 로 보내는 값에 센서가 잰 시각 at(유닉스 ms — 웹 Date.now 와 같은 시계)을 싣는다. 끄면 둘 다 안 한다(계획서 「계약 정본」 측정 상자).
 package com.novumlab.syung.deviceheading
 
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -26,6 +29,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -102,6 +106,10 @@ class DeviceHeadingModule : Module(), SensorEventListener {
   private var turnRate = 0.0             // 게임 회전 벡터 방향이 도는 빠르기(도/초 · 고르게)
   private var turnedAt = 0L              // 마지막으로 「도는 중」이던 때(elapsedRealtime ms · 0 = 아직 안 돎 — 부팅 뒤 시각이라 늘 SETTLE_MS 보다 크다)
   private val matrix = FloatArray(9)
+  // 10단계 측정: 켜진 동안만 센서 간격을 모은다(센서 스레드가 넣고 JS 스레드가 가져간다 — gaps 로 잠근다)
+  @Volatile private var measuring = false
+  private val gaps = ArrayList<Double>()
+  private var gapAt = 0L                 // 앞 센서 이벤트 시각(ns · 0 = 아직 없음) — gaps 로 잠근다
 
   override fun definition() = ModuleDefinition {
     Name("DeviceHeading")
@@ -116,6 +124,24 @@ class DeviceHeadingModule : Module(), SensorEventListener {
       aimOrigin = origin
       if (origin == null) dropTarget()
       true
+    }
+
+    // 10단계 측정 켜기 · 끄기 — 모아 둔 간격은 버린다
+    Function("measure") { on: Boolean ->
+      synchronized(gaps) { gaps.clear(); gapAt = 0L }
+      measuring = on
+      true
+    }
+
+    // 지난번 뒤 센서 이벤트 간격(ms)들 — 가져가며 비운다
+    Function("sensorGaps") {
+      synchronized(gaps) { gaps.toList().also { gaps.clear() } }
+    }
+
+    // 지금 화면 주사율(Hz · 모르면 0) — 바뀌는 화면(60 · 120)이 있어 잴 때마다 묻는다
+    Function("refreshRate") {
+      val displays = appContext.reactContext?.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+      (displays?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f).toDouble()
     }
 
     OnStartObserving(EVENT) { start() }
@@ -156,6 +182,7 @@ class DeviceHeadingModule : Module(), SensorEventListener {
     motionAt = 0L
     turnRate = 0.0
     turnedAt = 0L
+    synchronized(gaps) { gaps.clear(); gapAt = 0L }   // 쉬던 사이가 간격으로 잡히지 않게
     val worker = HandlerThread("DeviceHeading").also { it.start() }
     thread = worker
     val handler = Handler(worker.looper)
@@ -184,12 +211,25 @@ class DeviceHeadingModule : Module(), SensorEventListener {
 
   override fun onSensorChanged(event: SensorEvent?) {
     event ?: return
+    // 측정: 방향을 내는 센서(게임 회전 벡터 · 없으면 회전 벡터)의 간격만 센다
+    if (measuring && event.sensor.type == (motion ?: absolute)?.type) noteGap(event.timestamp)
     // 종류로 가른다(Sensor 객체가 같은 것으로 오는지는 문서에 없다)
     when (event.sensor.type) {
       absolute?.type -> onAbsolute(event)
       motion?.type -> onMotion(event)
     }
   }
+
+  private fun noteGap(time: Long) {
+    synchronized(gaps) {
+      if (gapAt in 1 until time) gaps.add((time - gapAt) / 1e6)
+      gapAt = time
+      if (gaps.size > 1000) gaps.removeAt(0)   // 아무도 안 가져가도 끝없이 늘지 않게
+    }
+  }
+
+  // 센서 시각(elapsedRealtimeNanos 기준 ns) → 유닉스 ms
+  private fun wallMs(time: Long) = System.currentTimeMillis() - (SystemClock.elapsedRealtimeNanos() - time) / 1e6
 
   // 회전 벡터: 정확도를 기억하고, 게임 회전 벡터가 있으면 북쪽 맞추기만 · 없으면 그대로 보낸다
   private fun onAbsolute(event: SensorEvent) {
@@ -243,7 +283,7 @@ class DeviceHeadingModule : Module(), SensorEventListener {
     sentHeading = heading
     sentPitch = pitch
     sentLevel = level
-    sendEvent(EVENT, bundleOf("magHeading" to heading, "pitch" to pitch, "level" to level, "estimate" to estimate, "direct" to direct))
+    sendEvent(EVENT, bundleOf("magHeading" to heading, "pitch" to pitch, "level" to level, "estimate" to estimate, "direct" to direct, "at" to (if (measuring) wallMs(time) else null)))
   }
 
   // 지도 웹뷰에 바로 넣는다. 돌려주는 값 = 지금 바로 넣는 중인가(아니면 JS 가 다리로 보낸다)
@@ -269,6 +309,7 @@ class DeviceHeadingModule : Module(), SensorEventListener {
       .put("heading", wrap(heading + declination))
       .put("accuracy", accuracy)
       .put("pitch", if (pitch.isNaN()) JSONObject.NULL else pitch.coerceIn(0.0, 180.0))
+    if (measuring) command.put("at", wallMs(time))
     // react-native-webview postMessage 와 같은 모양(document 의 message · data 는 JSON 글자)
     val script = "(function(){document.dispatchEvent(new MessageEvent('message',{data:" + JSONObject.quote(command.toString()) + "}));})();"
     if (pending.getAndSet(script) == null) main.post { deliver() }

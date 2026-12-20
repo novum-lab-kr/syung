@@ -27,6 +27,7 @@ registerHooks({
     if (specifier === 'expo') return { url: 'stub:expo', shortCircuit: true };
     if (specifier === 'react-native') return { url: 'stub:react-native', shortCircuit: true };
     if (specifier === '../config') return { url: 'stub:config', shortCircuit: true };
+    if (specifier === './headingMeasure') return nextResolve('./headingMeasure.ts', context);   // 측정 상자(진짜 · 확장자만 붙인다)
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
@@ -38,6 +39,7 @@ registerHooks({
   },
 });
 const { followPhoneHeading, readHeading, readAndroidHeading } = await import('../src/map/phoneHeading.ts');
+const { setMeasuring } = await import('../src/map/headingMeasure.ts');
 const settle = async () => { for (let round = 0; round < 10; round++) await Promise.resolve(); };
 
 test('정확도 등급을 ± 도로 바꾸고, 진북을 모르면 자북에서 센다 · 못 믿는 값은 버린다', () => {
@@ -110,6 +112,36 @@ test('안드로이드 모듈 값: 기울기를 0~180 으로 싣고, 없으면(�
   assert.deepEqual(readAndroidHeading({ magHeading: 98.6, pitch: 62.5, level: 3, estimate: null }), { heading: 90, accuracy: 20, pitch: 62.5 });
   assert.equal(readAndroidHeading({ magHeading: 98.6, pitch: 190, level: 3, estimate: null }).pitch, 180);
   assert.equal(readAndroidHeading({ magHeading: 98.6, pitch: Number.NaN, level: 3, estimate: null }).pitch, null);
+});
+
+// 2026-12-20 10단계 측정 상자: 켠 동안만 센서 시각 at(유닉스 ms)이 실린다
+test('안드로이드 모듈 값: at 이 수일 때만 싣는다(측정 상자를 끄면 모듈이 null)', () => {
+  assert.deepEqual(readAndroidHeading({ magHeading: 98.6, pitch: 30, level: 3, estimate: null, at: 1766200000123.5 }), { heading: 90, accuracy: 20, pitch: 30, at: 1766200000123.5 });
+  assert.deepEqual(readAndroidHeading({ magHeading: 98.6, pitch: 30, level: 3, estimate: null, at: null }), { heading: 90, accuracy: 20, pitch: 30 });
+});
+
+test('iOS 측정 상자: 켠 동안 방향 값에 JS 가 받은 시각 at · 기울기만 바뀐 값에는 안 싣는다 · 끄면 안 싣는다', async context => {
+  let tilt = null;
+  android.module = {
+    isAvailable() { return false; },
+    canTilt() { return true; },
+    addListener(name, listener) { tilt = listener; return { remove() {} }; },
+  };
+  fake.missing = false;
+  context.mock.method(Date, 'now', () => 1766200000000);
+  setMeasuring(true);
+  const seen = [], stop = followPhoneHeading(reading => seen.push(reading));
+  await settle();
+  fake.callback({ trueHeading: 90, magHeading: 98, accuracy: 3 });
+  await new Promise(resolve => setTimeout(resolve, 40));   // 묶기 문턱 지나기
+  tilt({ pitch: 70 });
+  assert.deepEqual(seen, [{ heading: 90, accuracy: 20, pitch: null, at: 1766200000000 }, { heading: 90, accuracy: 20, pitch: 70 }]);
+  setMeasuring(false);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  fake.callback({ trueHeading: 120, magHeading: 128, accuracy: 3 });
+  assert.deepEqual(seen.at(-1), { heading: 120, accuracy: 20, pitch: 70 });
+  stop();
+  android.module = null;
 });
 
 test('iOS: 방향은 expo-location · 기울기는 모듈 — 기울기는 방향이 온 뒤에 켜고, 마지막 방향에 붙여 기울기만 바뀌어도 보낸다 · 그만 들으면 둘 다 푼다', async () => {
@@ -190,11 +222,11 @@ test('안드로이드 바로 넣기: 모듈에 지도 출처를 알리고 · 모
 
 test('다리: 앱이 보내는 heading · headingUp 을 웹이 받고, 지도의 headingUp 을 앱이 읽는다', () => {
   const known = { hasStation: () => false, hasLine: () => false, hasMode: () => false };
-  for (const command of [{ type: 'heading', heading: 90, accuracy: 20, pitch: 55 }, { type: 'heading', heading: null, accuracy: null, pitch: null }, { type: 'headingUp', on: true }]) {
+  for (const command of [{ type: 'heading', heading: 90, accuracy: 20, pitch: 55, at: null }, { type: 'heading', heading: null, accuracy: null, pitch: null, at: null }, { type: 'headingUp', on: true }]) {
     assert.deepEqual(parseAppMessage(command, known), { ok: true, command });
   }
-  // 기울기 칸이 없는 옛 앱 · 방향 모름(앱은 칸을 뺀다) → 지도는 모름(null)으로 읽는다
-  assert.deepEqual(parseAppMessage({ type: 'heading', heading: 90, accuracy: 20 }, known), { ok: true, command: { type: 'heading', heading: 90, accuracy: 20, pitch: null } });
+  // 기울기 · 시각 칸이 없는 옛 앱 · 방향 모름(앱은 칸을 뺀다) → 지도는 모름(null)으로 읽는다
+  assert.deepEqual(parseAppMessage({ type: 'heading', heading: 90, accuracy: 20 }, known), { ok: true, command: { type: 'heading', heading: 90, accuracy: 20, pitch: null, at: null } });
   assert.deepEqual(parseMapMessage('{"type":"headingUp","on":false}'), { type: 'headingUp', on: false });
   assert.equal(parseMapMessage('{"type":"headingUp"}'), null);
 });

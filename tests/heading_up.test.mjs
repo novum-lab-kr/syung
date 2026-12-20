@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { createHeadingUp } from '../web/ui/heading_up.mts';
+import { createHeadingClock } from '../web/lib/measure.mts';
 
 // 시계로만 움직이는 지도: easeTo 는 duration 뒤에 닿고, cut() 은 그 사이 다른 이동(내 위치 따라가기)이 끊은 것
 function fakeMap(timers) {
@@ -82,7 +83,8 @@ function body(t) {
   const geolocate = {_watchState: 'ACTIVE_LOCK', _updateCamera() { seen.push('fit'); }, on: (type, listener) => { listeners[type] = listener; }};
   map.isZooming = () => false; map.on = (type, listener) => { listeners[type] = listener; };
   const page = {hidden: false, addEventListener: (type, listener) => { listeners[type] = listener; }};
-  const deps = {createHeadingUp, createCompass: () => assert.fail('앱은 센서를 안 듣는다'), headingYaw: heading => heading, isFaint: () => false, map, geolocate, document: page,
+  const deps = {createHeadingUp, createHeadingClock,   // 측정 상자(10단계)의 방향 도착 시계 — 이 구간에서 만든다
+    createCompass: () => assert.fail('앱은 센서를 안 듣는다'), headingYaw: heading => heading, isFaint: () => false, map, geolocate, document: page,
     me: {face: yaw => faces.push(yaw), fix() {}, has: () => true, shown: () => null, walking: false}, appMapMode: () => true, appBridge: {headingUp: on => seen.push(on)}, drawHeadingButton() {}, trainFrameSoon() {}, trainFrameNow() {}, followQuiet: () => false,
     rider: {ride: null}, rideAlong: {riding: false}, unlocked: () => seen.push('unlock'), cameraFrame: [], frameMs: () => 33};
   const made = new Function(...Object.keys(deps), `let lastFix=null,autoLocating=false,meHidden=false,rideInfoOn=false,headingQuiet=false;const unlockLocation=unlocked;

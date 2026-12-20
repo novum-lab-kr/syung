@@ -5,6 +5,7 @@
 import CoreMotion
 import ExpoModulesCore
 import Foundation
+import UIKit
 
 private let tiltEvent = "onTilt"
 private let minGap: TimeInterval = 0.033   // JS 로 보내는 것은 초당 30번까지
@@ -24,6 +25,10 @@ public class DeviceHeadingModule: Module {
     Function("isAvailable") { false }
     // 기울기를 잴 수 있는지(시뮬레이터 · 센서 없는 기기는 false)
     Function("canTilt") { self.motion.isDeviceMotionAvailable }
+    // 10단계 측정 상자: 화면 최대 주사율(Hz — 프로모션 화면이면 120). UIScreen 은 메인 스레드에서만 읽는다
+    AsyncFunction("refreshRate") { () -> Int in
+      UIScreen.main.maximumFramesPerSecond
+    }.runOnQueue(.main)
 
     OnStartObserving(tiltEvent) { self.start() }
     OnStopObserving(tiltEvent) { self.stop() }

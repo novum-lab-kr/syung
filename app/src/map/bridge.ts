@@ -134,10 +134,16 @@ export type AppCommand =
   // 폰이 향한 쪽(진북 0 · 화면 위쪽 · 시계 방향 도, null = 모름)과 정확도(± 도) — 앱이 묶어 바뀔 때만 보낸다(usePhoneHeading)
   // 안드로이드는 방향 모듈(DeviceHeadingModule.kt)이 같은 모양을 지도 웹뷰에 직접 넣는다(0.1° 넘게 바뀔 때 · 16ms 간격 — RN 을 거치지 않음 · 못 넣을 때만 이 다리로)
   // pitch(2026-12-18 7단계 더하기만): 폰 앞뒤 기울기 0~180도(0 평평 · 90 세움 · null = 모름) — heading 이 null 이면 칸을 뺀다. 지도 돌리기가 켜진 동안 지도 기울기가 따라간다
-  | { type: 'heading'; heading: number | null; accuracy: number | null; pitch?: number | null }
+  // at(2026-12-20 10단계 더하기만): 센서가 그 값을 잰 시각(유닉스 ms) — 측정 상자를 켠 동안만 싣는다(iOS 는 앱 JS 가 받은 때)
+  | { type: 'heading'; heading: number | null; accuracy: number | null; pitch?: number | null; at?: number | null }
   // 폰 방향으로 지도 돌리기 켜기 · 끄기. 방향이나 위치를 모르면 안 켜지고 지도가 on:false 로 답한다
   | { type: 'headingUp'; on: boolean }
+  // 측정 상자(2026-12-20 10단계 더하기만 · version 2 그대로): on 이면 지도 왼쪽 아래 숫자 상자 · 켠 동안 1초마다 다시 보낸다 —
+  // sensor = 지난 1초 방향 센서 간격 ms(n = 받은 수 · from 'sensor' 안드로이드 센서 시각 · 'js' 앱 JS 가 받은 때) · hz = 화면 주사율. 옛 지도는 unknown_type
+  | { type: 'measure'; on: boolean; sensor?: MeasureSensor | null; hz?: number | null }
   | SheetCommand;
+
+export interface MeasureSensor { avg: number; p90: number; max: number; n: number; from: 'sensor' | 'js' }
 
 // rideBegin 하나 — 출발 이름은 화면에 보인 그대로 싣고, 비었으면 칸을 빼 옛 모양과 같게 둔다
 export function rideBeginCommand(to: string, from: string): AppCommand {

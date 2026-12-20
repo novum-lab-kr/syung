@@ -227,6 +227,8 @@ export const zhHant: Record<TextKey, string> = {
   'menu.stopAlertFinal': '僅終點站',
   'menu.devMode': '開發者模式',
   'menu.devModeNote': '用虛擬GPS測試搭乘 · 地圖會重新載入',
+  'menu.measure': '測量顯示',
+  'menu.measureNote': '在地圖角落顯示畫面和方向數據',
   'menu.events': '文化活動',
   'menu.eventsNote': '在地圖上顯示今日首爾演出 · 展覽 · 節慶',
   'menu.crowd': '擁擠度',
