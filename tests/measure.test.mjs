@@ -23,6 +23,8 @@ test('측정 셈: 방향 도착 간격 · 센서에서 도착까지 · 비우기
   assert.deepEqual(clock.take(), {gaps: null, delays: null});
   now += 100; clock.arrived(null);
   assert.equal(clock.take().gaps.avg, 100);   // 비운 뒤에도 앞 도착에서 잰다
+  now += 5000; clock.reset(); clock.arrived(null); now += 30; clock.arrived(null);
+  const after = clock.take().gaps; assert.deepEqual([after.n, after.max], [1, 30]);   // 다시 켠 뒤 첫 간격에 꺼진 5초가 안 섞인다
 });
 test('측정 셈: 상자 글자 · 플랫폼', () => {
   assert.equal(gapText(null), '-');
