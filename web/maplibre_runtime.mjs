@@ -2060,6 +2060,7 @@ animFrame.push(rideFrame);
 var fpsBox = null;
 var fpsTimer = 0;
 var fpsWrapped = false;
+var fpsLast = 0;
 var iv = [];
 var js = [];
 var cam = [];
@@ -2080,17 +2081,17 @@ function showFps(on) {
 	}
 	fpsBox.hidden = false;
 	fpsBox.textContent = "재는 중…";
-	headingClock.take();
+	headingClock.reset();
 	iv.length = js.length = cam.length = raf.length = 0;
+	fpsLast = 0;
 	if (!fpsWrapped) {
 		fpsWrapped = true;
 		const r = map._render.bind(map);
-		let last = 0;
 		map._render = (...a) => {
 			if (!fpsTimer) return r(...a);
 			const t = performance.now();
-			if (last && t - last < 1e3) iv.push(t - last);
-			last = t;
+			if (fpsLast) iv.push(t - fpsLast);
+			fpsLast = t;
 			const x = r(...a);
 			js.push(performance.now() - t);
 			return x;

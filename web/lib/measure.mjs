@@ -25,6 +25,10 @@ function createHeadingClock(now = () => performance.now(), wall = () => Date.now
 			last = time;
 			if (at !== null) delays.push(wall() - at);
 		},
+		reset() {
+			last = 0;
+			gaps.length = delays.length = 0;
+		},
 		take() {
 			const taken = {
 				gaps: summarize(gaps),
