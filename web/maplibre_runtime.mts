@@ -390,7 +390,11 @@ function hideMe(on:boolean){if(on===meHidden)return;meHidden=on;
 let arrivalEnds:ReturnType<MapLibre['getFilter']>|null=null;   // 숨기기 전 journey-ends 필터(되돌릴 때 이 값 그대로 — 층이 정한 필터를 여기서 다시 적지 않는다 · null = 아직 안 숨김)
 function arrivalHideMe(on:boolean){hideMe(on);if(!map.getLayer('journey-ends'))return;if(on){arrivalEnds??=map.getFilter('journey-ends');map.setFilter('journey-ends',['==',['get','kind'],'start'])}else if(arrivalEnds!==null){map.setFilter('journey-ends',arrivalEnds||null);arrivalEnds=null}}
 function trainFrameSoon(ms:number){if(document.hidden||rideInfoOn)return;if(saverOn&&ms>0&&ms<1000/SAVER_FPS)ms=1000/SAVER_FPS;const at=performance.now()+ms;   // 탭이 숨겨지면 예약하지 않는다(다시 보이면 visibilitychange 가 깨운다)
-  if(trainTimer&&trainAt<=at)return;clearTimeout(trainTimer);trainAt=at;trainTimer=setTimeout(()=>{trainTimer=0;requestAnimationFrame(time=>{for(const run of cameraFrame.splice(0))run(time);if(!map.isMoving())drawTrains()})},ms)}   // while the map moves it draws them with each of its frames: a timer frame there used a newer camera than the map under it (tall rides slid and snapped back)
+  if(trainTimer&&trainAt<=at)return;clearTimeout(trainTimer);trainAt=at;trainTimer=setTimeout(()=>{trainTimer=0;trainFrameRaf()},ms)}
+let trainRaf=0;   // 부탁해 둔 열차 프레임(rAF) — 한 화면 프레임에 한 번만(타이머와 trainFrameNow 가 같이 불러도)
+function trainFrameRaf(){if(!trainRaf)trainRaf=requestAnimationFrame(time=>{trainRaf=0;for(const run of cameraFrame.splice(0))run(time);if(!map.isMoving())drawTrains()})}   // while the map moves it draws them with each of its frames: a timer frame there used a newer camera than the map under it (tall rides slid and snapped back)
+// 바로 다음 화면 프레임에(타이머를 거치지 않는다) — 지도 돌리기가 도는 동안. 타이머 0ms 뒤 rAF 는 바쁜 안드로이드에서 vsync 를 놓쳐 16 · 33ms 가 섞였다(2026-12-20 9단계)
+function trainFrameNow(){if(document.hidden||rideInfoOn)return;trainFrameRaf()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)trainFrameSoon(0)});   // 다시 보이면 한 번 깨운다(숨긴 동안 멈춘 움직임이 이어 간다)
 let repaintTimer=0,repaintAt=0;   // coaster: keep map repaint scheduling outside the train timer's comment
 function repaintSoon(ms:number){const at=performance.now()+ms;if(repaintTimer&&repaintAt<=at)return;clearTimeout(repaintTimer);repaintAt=at;repaintTimer=setTimeout(()=>{repaintTimer=0;for(const f of animFrame)f();map.triggerRepaint()},ms)}
@@ -466,9 +470,10 @@ let followFresh=true;
 const followSpot=()=>{if(followFresh||document.hidden||rideInfoOn||(geolocate as unknown as {_watchState:string})._watchState!=='ACTIVE_LOCK')return null;
   const at=me.shown();return at?{at:[at[0]!,at[1]!] as [number,number],walking:me.walking}:null};
 const headingUp=createHeadingUp({map:map as unknown as Parameters<typeof createHeadingUp>[0]['map'],here:()=>lastFix?[lastFix.longitude,lastFix.latitude]:null,paused:()=>!wantsHeading()||followQuiet(),follow:followSpot,
+  pace:/Android/.test(navigator.userAgent),   // 값 간격에 맞춘 거르기는 안드로이드(앱 · Chrome)만 — 아이폰은 9단계 전 그대로
   // 지도 카메라는 슝 · 열차 그리기와 같은 프레임(렌더 한 번 — 발열, 슝이 화면에서 떨리지 않게). 지도가 도는 동안(fast)만 매 프레임 — 화면 전체가 돌아 30 fps 도 계단으로 보인다.
   //  그 밖(따라가기)은 30 fps: 타이머를 반 프레임 당겨야 33 ms 프레임에 닿는다 — 33.3 ms 타이머 뒤 rAF 는 늘 다음 vsync(50 ms · 실제 20 fps)였다(2026-12-18 6단계 흉내)
-  frame:(run,fast)=>{cameraFrame.push(run);trainFrameSoon(fast?0:frameMs()-1000/120)},
+  frame:(run,fast)=>{cameraFrame.push(run);if(fast)trainFrameNow();else trainFrameSoon(frameMs()-1000/120)},
   changed:on=>{headingQuiet=on;appBridge?.headingUp(on);drawHeadingButton();trainFrameSoon(0)}});
 {const control=geolocate as unknown as {_updateCamera:(position:GeolocationPosition)=>void},fit=control._updateCamera;
   control._updateCamera=position=>{if(followFresh||!me.has()){followFresh=false;fit(position)}else headingUp.wake()};

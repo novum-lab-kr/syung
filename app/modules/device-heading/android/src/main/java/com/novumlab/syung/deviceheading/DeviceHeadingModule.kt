@@ -9,6 +9,12 @@
 //   그래서 폰이 도는 동안과 멈춘 뒤 SETTLE_MS 동안은 북쪽을 맞추지 않는다 — 흉내(회전 벡터 늦음 τ 100 · 300ms): 멈춘 뒤 0.5초 지나 더 돈 각 3.0 · 8.2°(휙 29.7°) → 1.5 · 2.0°(휙 2.1°).
 // 방향 = 폰 위쪽이 향한 곳(자북 · 도). 세워 들수록 폰 뒤쪽을 섞는다(웹 lib/heading readOrientation 과 같은 식 — 세웠을 때 튀지 않게). 앱은 세로 고정이라 화면 회전은 보지 않는다.
 // 기울기(pitch) = 폰 앞뒤로 세운 정도(도) — 0 바닥에 평평(화면이 하늘) · 90 똑바로 세움 · 90 넘음 나 쪽으로 젖힘 · 앞으로 숙인 것은 0(계획서 「계약 정본」 heading.pitch).
+// 9단계(「여전히 회전할 때 끊긴다 · 아이폰처럼 부드럽지 않다」 · 같은 폰 Chrome 보다 앱이 더 끊김): 값이 지도에 닿는 길이 고르지 않았다.
+//   ① 센서를 UI 스레드에서 받아(Handler 없이 등록) 웹뷰 · 화면 그리기로 바쁘면 몰려 왔고, 간격을 받은 시각으로 재서 몰린 것 중 오래된 값을 보냈다
+//   ② JS → 웹뷰 postMessage 는 Fabric 화면 명령이라 다음 UI 프레임까지 기다렸다 넣는다(에뮬레이터 5~18ms 들쭉날쭉) + RN JS 스레드를 거친다
+//   그래서 센서는 전용 스레드에서 받고 간격은 센서 시각으로 재며, JS 가 aim 으로 지도 출처를 알려 주면 지도 웹뷰에 바로(메인 스레드 · 가장 새 값 하나만) 넣는다.
+//   메시지 모양은 다리 그대로({type:'heading', heading 진북, accuracy, pitch} 를 document 의 message 로 — react-native-webview postMessage 와 같다).
+//   JS 는 단추 글자와 「방향 모름(null)」을 계속 맡고, 웹뷰를 못 찾으면 이벤트의 direct=false 를 보고 예전처럼 postMessage 로 보낸다.
 package com.novumlab.syung.deviceheading
 
 import android.content.Context
@@ -16,17 +22,30 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.core.os.bundleOf
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
+import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
+import org.json.JSONObject
 
 private const val EVENT = "onHeading"
-private const val MIN_GAP_MS = 33L      // JS 로 보내는 것은 초당 30번까지(센서는 더 자주 온다 · 다리 부하)
+private const val MIN_GAP_NS = 33_000_000L     // JS 로 보내는 것은 초당 30번까지(단추 글자 · 웹뷰를 못 찾았을 때 다리 — 센서는 더 자주 온다)
+private const val DIRECT_GAP_NS = 16_000_000L  // 웹뷰에 바로 넣는 것은 초당 60번까지(게임 회전 벡터는 약 50번 — 오는 값을 거의 다 넣는다 · Chrome 도 방향 이벤트를 이만큼 준다)
+// 정확도 등급 → ± 도(JS phoneHeading ACCURACY_DEG 와 같은 표) · 이보다 나쁘면 지도에 안 넣는다(web/lib/heading USELESS_DEG)
+private val ACCURACY_DEG = mapOf(3 to 20.0, 2 to 35.0, 1 to 50.0)
+private const val USELESS_DEG = 50.0
 private const val MIN_TURN_DEG = 0.5    // 방향 · 기울기가 이만큼도 안 바뀌었으면 보내지 않는다(서 있을 때 잔떨림)
 private const val QUIET_MS = 1000L      // 안 바뀌어도 이만큼 지나면 한 번 보낸다(정확도 추정이 바뀐 것 · 앱의 「방향 모름」 시계가 알게)
 private const val OFFSET_TAU_MS = 2000.0 // 북쪽 맞추기 시간 상수 — 자기장 출렁임(초당 몇 번)은 걸러지고, 자이로가 조금씩 밀리는 것(분 단위)은 따라잡는다
@@ -55,7 +74,20 @@ class DeviceHeadingModule : Module(), SensorEventListener {
   private var manager: SensorManager? = null
   private var absolute: Sensor? = null   // 북쪽을 아는 센서(회전 벡터 · 없으면 자기장 회전 벡터)
   private var motion: Sensor? = null     // 움직임만 아는 센서(게임 회전 벡터 · 없으면 null — 회전 벡터만 쓴다)
-  private var sentAt = 0L
+  private var sentAt = 0L               // 마지막으로 JS 에 보낸 센서 시각(ns)
+  private var directAt = 0L             // 마지막으로 웹뷰에 넣은 센서 시각(ns)
+  private var directHeading = Double.NaN
+  private var directPitch = Double.NaN
+  private var directAccuracy = Double.NaN
+  // 센서를 받는 전용 스레드(UI 스레드가 바빠도 몰리지 않게)
+  private var thread: HandlerThread? = null
+  // 지도 웹뷰에 바로 넣기: JS 가 aim 으로 출처 · 편각을 준다(null = 안 넣음). 웹뷰 찾기 · 넣기는 메인 스레드에서만
+  @Volatile private var aimOrigin: String? = null
+  @Volatile private var declination = 0.0
+  @Volatile private var target: WeakReference<WebView>? = null
+  private var finding = false           // 메인 스레드에 웹뷰 찾기를 걸어 둠(메인에서만 읽고 씀)
+  private val main = Handler(Looper.getMainLooper())
+  private val pending = AtomicReference<String?>(null)   // 아직 못 넣은 가장 새 메시지 — 메인이 바쁘면 쌓지 않고 바꿔 끼운다
   private var sentHeading = Double.NaN
   private var sentPitch = Double.NaN
   private var sentLevel = -1
@@ -77,6 +109,14 @@ class DeviceHeadingModule : Module(), SensorEventListener {
 
     // 쓸 센서가 있는지(없으면 JS 가 expo-location 을 쓴다)
     Function("isAvailable") { pickAbsolute() != null }
+
+    // 지도 웹뷰에 바로 넣기 — origin = 지도 출처(이 주소로 시작하는 웹뷰) · declination = 편각(도, 자북 → 진북). origin 이 null 이면 그만 넣는다
+    Function("aim") { origin: String?, degrees: Double ->
+      declination = degrees
+      aimOrigin = origin
+      if (origin == null) dropTarget()
+      true
+    }
 
     OnStartObserving(EVENT) { start() }
     OnStopObserving(EVENT) { stop() }
@@ -101,6 +141,10 @@ class DeviceHeadingModule : Module(), SensorEventListener {
     // 자기장 회전 벡터(자이로 없는 폰)일 때 게임 회전 벡터도 자이로가 없어 쓸모없다 — 회전 벡터일 때만 같이 쓴다
     motion = if (north.type == Sensor.TYPE_ROTATION_VECTOR) sensors.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) else null
     sentAt = 0L
+    directAt = 0L
+    directHeading = Double.NaN
+    directPitch = Double.NaN
+    directAccuracy = Double.NaN
     sentHeading = Double.NaN
     sentPitch = Double.NaN
     sentLevel = -1
@@ -112,15 +156,27 @@ class DeviceHeadingModule : Module(), SensorEventListener {
     motionAt = 0L
     turnRate = 0.0
     turnedAt = 0L
-    sensors.registerListener(this, north, SensorManager.SENSOR_DELAY_GAME)
-    motion?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+    val worker = HandlerThread("DeviceHeading").also { it.start() }
+    thread = worker
+    val handler = Handler(worker.looper)
+    sensors.registerListener(this, north, SensorManager.SENSOR_DELAY_GAME, handler)
+    motion?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
   }
 
   private fun stop() {
     if (absolute == null) return
     sensorManager()?.unregisterListener(this)
+    thread?.quitSafely()
+    thread = null
     absolute = null
     motion = null
+    dropTarget()
+  }
+
+  // 웹뷰에 넣던 것을 멈춘다 — 아직 안 넣은 값도 버린다(JS 가 뒤이어 보내는 「모름」보다 늦게 닿지 않게)
+  private fun dropTarget() {
+    pending.set(null)
+    main.post { target = null; finding = false }
   }
 
   // 정확도는 이벤트마다 오는 event.accuracy 를 쓴다(expo-location 은 가속도 · 자기장 중 나중에 바뀐 쪽 등급 하나라 자기장이 덜 맞춰져도 「높음」으로 보일 수 있다)
@@ -142,7 +198,7 @@ class DeviceHeadingModule : Module(), SensorEventListener {
     estimate = if (event.values.size > 4 && event.values[4] > 0f) Math.toDegrees(event.values[4].toDouble()) else null
     SensorManager.getRotationMatrixFromVector(matrix, event.values)
     val now = pose(matrix)
-    if (motion == null) { offer(now.heading, now.pitch); return }
+    if (motion == null) { offer(now.heading, now.pitch, event.timestamp); return }
     if (now.heading.isNaN() || motionHeading.isNaN()) return
     val time = SystemClock.elapsedRealtime()
     val miss = turn(motionHeading + offset, now.heading)
@@ -172,20 +228,78 @@ class DeviceHeadingModule : Module(), SensorEventListener {
     motionHeading = now.heading
     motionAt = event.timestamp
     if (offset.isNaN()) return   // 아직 북쪽을 모른다 — 회전 벡터가 한 번 오면 시작
-    offer(if (now.heading.isNaN()) Double.NaN else wrap(now.heading + offset), now.pitch)
+    offer(if (now.heading.isNaN()) Double.NaN else wrap(now.heading + offset), now.pitch, event.timestamp)
   }
 
-  private fun offer(heading: Double, pitch: Double) {
+  // time = 센서 시각(ns) — 간격을 받은 때가 아니라 잰 때로 재야 고르다
+  private fun offer(heading: Double, pitch: Double, time: Long) {
     if (heading.isNaN()) return   // 거의 똑바로 세워 위나 아래를 본다 — 방향을 모른다
-    val time = SystemClock.elapsedRealtime()
-    if (time - sentAt < MIN_GAP_MS) return
+    val direct = offerDirect(heading, pitch, time)
+    if (time - sentAt < MIN_GAP_NS) return
     // 정확도 등급이 바뀌었거나 오래 조용했으면 덜 바뀌었어도 보낸다(가만히 들고 있을 때 흐림 · 숨김 · 복귀가 반영되게)
     val still = !sentHeading.isNaN() && abs(turn(sentHeading, heading)) < MIN_TURN_DEG && abs(pitch - sentPitch) < MIN_TURN_DEG
-    if (still && level == sentLevel && time - sentAt < QUIET_MS) return
+    if (still && level == sentLevel && time - sentAt < QUIET_MS * 1_000_000L) return
     sentAt = time
     sentHeading = heading
     sentPitch = pitch
     sentLevel = level
-    sendEvent(EVENT, bundleOf("magHeading" to heading, "pitch" to pitch, "level" to level, "estimate" to estimate))
+    sendEvent(EVENT, bundleOf("magHeading" to heading, "pitch" to pitch, "level" to level, "estimate" to estimate, "direct" to direct))
+  }
+
+  // 지도 웹뷰에 바로 넣는다. 돌려주는 값 = 지금 바로 넣는 중인가(아니면 JS 가 다리로 보낸다)
+  private fun offerDirect(heading: Double, pitch: Double, time: Long): Boolean {
+    val origin = aimOrigin ?: return false
+    if (target?.get() == null) { findTarget(origin); return false }
+    val accuracy = (estimate ?: ACCURACY_DEG[level])?.takeIf { it <= USELESS_DEG }
+    if (accuracy == null) {
+      // 못 믿는 값 — 넣지 않는다(「모름」은 JS 가 1초 뒤 알린다). 지난 값을 잊어 되살아난 첫 값은 잔떨림 거르기에 걸리지 않고 꼭 들어가게
+      directHeading = Double.NaN
+      return true
+    }
+    if (time - directAt < DIRECT_GAP_NS) return true
+    // 서 있을 때 잔떨림은 넣지 않는다(지도는 2° 안 떨림에 쉬지만 넣는 일 자체를 줄인다) — 정확도가 바뀌면 넣는다(흐림 · 또렷)
+    val still = !directHeading.isNaN() && abs(turn(directHeading, heading)) < MIN_TURN_DEG / 5 && abs(pitch - directPitch) < MIN_TURN_DEG / 5
+    if (still && accuracy == directAccuracy) return true
+    directAt = time
+    directAccuracy = accuracy
+    directHeading = heading
+    directPitch = pitch
+    val command = JSONObject()
+      .put("type", "heading")
+      .put("heading", wrap(heading + declination))
+      .put("accuracy", accuracy)
+      .put("pitch", if (pitch.isNaN()) JSONObject.NULL else pitch.coerceIn(0.0, 180.0))
+    // react-native-webview postMessage 와 같은 모양(document 의 message · data 는 JSON 글자)
+    val script = "(function(){document.dispatchEvent(new MessageEvent('message',{data:" + JSONObject.quote(command.toString()) + "}));})();"
+    if (pending.getAndSet(script) == null) main.post { deliver() }
+    return true
+  }
+
+  // 메인 스레드: 가장 새 값 하나를 넣는다. 웹뷰가 사라졌거나 다른 주소면 놓는다(다음 값부터 JS 다리로)
+  private fun deliver() {
+    val script = pending.getAndSet(null) ?: return
+    val webView = target?.get()
+    val origin = aimOrigin
+    if (webView == null || origin == null || webView.url?.startsWith(origin) != true) { target = null; return }
+    webView.evaluateJavascript(script, null)
+  }
+
+  // 메인 스레드에서 지도 웹뷰를 찾는다(한 번에 하나만 걸어 둔다)
+  private fun findTarget(origin: String) {
+    main.post {
+      if (finding || target?.get() != null || aimOrigin != origin) return@post
+      finding = true
+      val root = appContext.currentActivity?.window?.decorView
+      target = root?.let { findWebView(it, origin) }?.let { WeakReference(it) }
+      // 못 찾았으면 잠시 뒤 다시(지도가 막 뜨는 중일 수 있다)
+      if (target == null) main.postDelayed({ finding = false }, 1000L) else finding = false
+    }
+  }
+
+  private fun findWebView(view: View, origin: String): WebView? {
+    if (view is WebView) return if (view.url?.startsWith(origin) == true) view else null
+    if (view !is ViewGroup) return null
+    for (index in 0 until view.childCount) findWebView(view.getChildAt(index), origin)?.let { return it }
+    return null
   }
 }

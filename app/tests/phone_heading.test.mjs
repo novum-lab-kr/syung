@@ -26,11 +26,13 @@ registerHooks({
     if (specifier === './useMyLocation') return { url: 'stub:location', shortCircuit: true };
     if (specifier === 'expo') return { url: 'stub:expo', shortCircuit: true };
     if (specifier === 'react-native') return { url: 'stub:react-native', shortCircuit: true };
+    if (specifier === '../config') return { url: 'stub:config', shortCircuit: true };
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
     if (url === 'stub:location') return { format: 'module', source: 'export const loadLocation = async () => globalThis.fakeHeadingLocation;', shortCircuit: true };
     if (url === 'stub:expo') return { format: 'module', source: "export const requireOptionalNativeModule = (name) => name === 'DeviceHeading' ? globalThis.fakeAndroidHeading.module : null;", shortCircuit: true };
+    if (url === 'stub:config') return { format: 'module', source: 'export const MAP_PORT = 38127;', shortCircuit: true };
     if (url === 'stub:react-native') return { format: 'module', source: 'export const Platform = { get OS() { return globalThis.fakeAndroidHeading.os; } };', shortCircuit: true };
     return nextLoad(url, context);
   },
@@ -161,6 +163,27 @@ test('안드로이드에 모듈이 있으면 그것을 듣고(expo-location 은 
   await settle();
   stopFallback();
   assert.equal(fake.started, started + 1);
+  android.os = 'ios';
+  android.module = null;
+});
+
+test('안드로이드 바로 넣기: 모듈에 지도 출처를 알리고 · 모듈이 넣은 값(direct)은 넣었다고 알리고 · 그만 들을 땐 구독보다 먼저 멈춘다', async () => {
+  android.os = 'android';
+  const calls = [];
+  android.module = {
+    isAvailable() { return true; },
+    aim(origin, declination) { calls.push(['aim', origin, declination]); return true; },
+    addListener(name, listener) { android.listener = listener; return { remove() { calls.push(['remove']); } }; },
+  };
+  const seen = [], stop = followPhoneHeading((reading, delivered) => seen.push([reading, delivered]));
+  assert.deepEqual(calls, [['aim', 'http://127.0.0.1:38127', -8.6]]);
+  android.listener({ magHeading: 98.6, level: 3, estimate: null, direct: false });   // 웹뷰를 아직 못 찾음 → 다리로
+  android.listener({ magHeading: 128.6, level: 3, estimate: null, direct: true });
+  await new Promise(resolve => setTimeout(resolve, 40));   // 묶기 간격(33ms) 지나기
+  android.listener({ magHeading: 158.6, level: 3, estimate: null, direct: true });
+  stop();
+  assert.deepEqual(seen.map(([reading, delivered]) => [reading && Math.round(reading.heading), delivered]), [[90, false], [150, true], [null, false]]);
+  assert.deepEqual(calls.slice(1), [['aim', null, -8.6], ['remove']]);
   android.os = 'ios';
   android.module = null;
 });

@@ -2,7 +2,8 @@
 import { requireOptionalNativeModule } from 'expo';
 import type { LocationHeadingObject } from 'expo-location';
 import { Platform } from 'react-native';
-import { createHeadingFeed, trueHeading, type Heading } from '../../../web/lib/heading.mts';
+import { createHeadingFeed, DECLINATION, trueHeading, type Heading } from '../../../web/lib/heading.mts';
+import { MAP_PORT } from '../config';
 import { loadLocation } from './useMyLocation';
 
 // expo-location 의 정확도는 도가 아니라 등급이다(3 은 20도 · 2 는 35도 · 1 은 50도 안쪽) → ± 도. 0 은 못 믿는 값
@@ -19,10 +20,12 @@ export function readHeading({ trueHeading: north, magHeading, accuracy }: Locati
 //   expo-location 은 안드로이드에서 가속도 + 자기장 날값을 200ms 로 셈해 초당 5번뿐이고 걸을 때 흔들림에 방향이 틀어진다.
 // iOS: 기울기만(onTilt · CoreMotion 중력) — 방향은 expo-location. 모듈이 없는 옛 빌드 · 센서가 없는 폰은 expo-location 그대로 · 기울기는 모름(null)
 // pitch 는 옛 안드로이드 빌드(6단계 모듈)엔 없다
-interface AndroidHeadingEvent { magHeading: number; pitch?: number; level: number; estimate: number | null }
+// direct: 모듈이 지도 웹뷰에 바로 넣는 중(9단계 — RN JS 스레드 · Fabric 화면 명령을 건너뛴다). 그동안 JS 는 방향 값을 다리로 보내지 않는다
+interface AndroidHeadingEvent { magHeading: number; pitch?: number; level: number; estimate: number | null; direct?: boolean }
 interface TiltEvent { pitch: number }
 interface DeviceHeadingModule {
   isAvailable(): boolean;   // 안드로이드에서 방향을 줄 수 있나(iOS 는 늘 false)
+  aim?(origin: string | null, declination: number): boolean;   // 안드로이드: 이 출처의 지도 웹뷰에 바로 넣기(null = 그만 · 9단계부터)
   canTilt?(): boolean;      // iOS 에서 기울기를 줄 수 있나(7단계부터)
   addListener(name: 'onHeading', listener: (event: AndroidHeadingEvent) => void): { remove(): void };   // 듣기 시작 = 센서 켜기(OnStartObserving)
   addListener(name: 'onTilt', listener: (event: TiltEvent) => void): { remove(): void };
@@ -55,15 +58,28 @@ function iosTilt(): DeviceHeadingModule | null {
   return module?.canTilt?.() ? module : null;
 }
 
+// 앱 안 지도 출처(source.ts MAP_ORIGIN 과 같은 값 — 그 파일은 네이티브 서버 모듈을 불러 여기서 쓰지 않는다)
+const MAP_ORIGIN = `http://127.0.0.1:${MAP_PORT}`;
+
 const WATCH_RETRY = 5000;   // 센서가 오류로 끊기면 이만큼 뒤 다시 건다(webGeolocation 과 같은 값). iOS 는 오류 한 번이면 스트림을 끝낸다
 
 // 듣기 시작. 돌려주는 함수를 부르면 그만 듣고, 알던 방향이 있으면 null 을 한 번 알린다
-export function followPhoneHeading(on: (reading: Heading | null) => void): () => void {
-  const feed = createHeadingFeed(on);
+// delivered = 이 값은 모듈이 이미 지도에 넣었다(안드로이드 바로 넣기) — 받는 쪽은 단추 글자만 바꾸고 다리로 보내지 않는다
+export function followPhoneHeading(on: (reading: Heading | null, delivered: boolean) => void): () => void {
+  let direct = false;
+  const feed = createHeadingFeed((reading) => on(reading, reading !== null && direct));
   const android = androidHeading();
   if (android) {
-    const subscription = android.addListener('onHeading', (event) => feed.push(readAndroidHeading(event)));
-    return () => { subscription.remove(); feed.clear(); };
+    const subscription = android.addListener('onHeading', (event) => {
+      direct = event.direct === true;
+      feed.push(readAndroidHeading(event));
+    });
+    android.aim?.(MAP_ORIGIN, DECLINATION);
+    return () => {
+      android.aim?.(null, DECLINATION);   // 먼저 바로 넣기를 멈춘다 — 뒤이어 보내는 「모름」보다 늦은 값이 지도에 닿지 않게
+      subscription.remove();
+      feed.clear();
+    };
   }
   let closed = false;
   let remove: (() => void) | null = null;

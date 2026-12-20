@@ -14,7 +14,11 @@ import { turnDeg, wrapDeg } from '../lib/heading.mts';
 // HOLD_DEG: 지도가 갈 곳(goal)은 센서 값이 이만큼 넘게 벗어날 때만 그만큼 끌려간다 — 손에 든 폰의 떨림(이 안)에는 지도가 쉬고(발열), 돌 때는 이만큼 뒤에서 같은 빠르기로 따라간다.
 //  옛 「쉬다가 2° 넘으면 센서 값으로 출발」은 ±2° 떨림마다 출발해 6초 내내 돌았다(브라우저 재현 렌더 6 → 299번 · 2026-12-18)
 // MAX_TILT: 기울기는 한 초에 이만큼까지(돌리기의 반 — 범위가 0~60 이라 휙 숙여도 한 번에 튀지 않게)
-export const TURN_TAU = 0.08, FOLLOW_TAU = 0.25, SETTLE_DEG = 0.3, STILL_M = 3, MAX_TURN = 180, HOLD_DEG = 2, MAX_TILT = 90;
+// GAP_K · GAP_MAX · GAP_FADE(2026-12-20 9단계 — 안드로이드 「회전할 때 끊김」): 첫 거르기(다듬은 목표)의 빠르기를 방향 값이 오는 간격에 맞춘다 — TURN_TAU 와 간격 × GAP_K 중 큰 것.
+//  안드로이드 앱은 값이 다리에서 몰려 와(100~200ms 마다 몇 개씩) 0.08초 거르기로는 몰음마다 빨라졌다 느려졌다 했다(흉내: 프레임당 회전 흔들림 14~21% · 고르게 33ms 면 2%).
+//  간격은 값 사이 빈 시간 중 큰 것을 잡고 GAP_FADE 초에 걸쳐 줄인다(몰려 온 값 사이 0ms 는 무시되게) · GAP_MAX 넘게 비면 쉬다 다시 돈 것이라 잰 간격을 버린다(멈췄다 돌 때 옛 간격으로 더 늦지 않게).
+//  안드로이드에서만 켠다(pace) — 아이폰 · 다리는 1° 넘게 바뀔 때만 보내 천천히 돌면 간격이 벌어지는데, 그때 늦추면 아이폰이 이전보다 뒤처진다(리뷰 지적 · 아이폰은 9단계 전 그대로 TURN_TAU)
+export const TURN_TAU = 0.08, FOLLOW_TAU = 0.25, SETTLE_DEG = 0.3, STILL_M = 3, MAX_TURN = 180, HOLD_DEG = 2, MAX_TILT = 90, GAP_K = 0.75, GAP_MAX = 0.4, GAP_FADE = 1;
 const EASE_MS = 300, START_ZOOM = 16, NORTH_TRIES = 6, M_PER_DEG = 111320, SETTLE_M = 0.05;
 type LngLat = [number, number];
 interface CameraMap {
@@ -29,13 +33,16 @@ interface CameraMap {
 export interface FollowSpot { at:LngLat; walking:boolean }
 type Frame = (run:(time:number) => void, fast:boolean) => unknown;   // fast: 지도가 도는 중(매 프레임이 좋다)
 const nextFrame:Frame = run => typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : setTimeout(() => run(Date.now()), 16);
+const clock = () => typeof performance === 'object' ? performance.now() : Date.now();
 const metres = (from:LngLat, to:LngLat) => Math.hypot((to[0] - from[0]) * M_PER_DEG * Math.cos(((from[1] + to[1]) / 2) * Math.PI / 180), (to[1] - from[1]) * M_PER_DEG);
 // here: 내 위치(모르면 null) · paused: 지금은 돌리지 않는다(탈것 · 덮인 화면) · changed: 돌리기 켜짐이 바뀜
 // follow: 따라갈 자리(따라가지 않으면 null) — 프레임마다 묻는다 · frame: 다음 프레임 부탁(본체는 열차 그리기 프레임에 싣는다 — 30 fps · 절전 15, 시험이 바꿔 낀다)
-export function createHeadingUp({ map, here, paused, changed, follow = () => null, frame = nextFrame }:{
-  map:CameraMap; here:() => LngLat | null; paused:() => boolean; changed:(on:boolean) => void; follow?:() => FollowSpot | null; frame?:Frame;
+// now: 방향 값이 온 때(ms — 값 사이 간격을 잰다 · 시험이 바꿔 낀다) · pace: 첫 거르기를 값 간격에 맞춘다(안드로이드만 — GAP_K 설명)
+export function createHeadingUp({ map, here, paused, changed, follow = () => null, frame = nextFrame, now = clock, pace = false }:{
+  map:CameraMap; here:() => LngLat | null; paused:() => boolean; changed:(on:boolean) => void; follow?:() => FollowSpot | null; frame?:Frame; now?:() => number; pace?:boolean;
 }) {
   let on = false, heading:number | null = null, timer:ReturnType<typeof setTimeout> | null = null, running = false, last = 0, chasing = false;
+  let gap = 0, pushedAt = 0;   // 방향 값이 오는 간격(초 — GAP_K 설명) · 마지막 값이 온 때(ms · 0 = 아직)
   let goal:number | null = null, aim:number | null = null;   // 지도가 갈 방위(HOLD_DEG 만큼 늦게 끌려감) · 다듬은 목표 방위(돌고 있을 때만 — 쉬면 null)
   let tilt:number | null = null, tiltGoal:number | null = null, tiltAim:number | null = null;   // 폰 기울기 · 지도가 갈 기울기 · 다듬은 목표 기울기 — 방향과 같은 짜임(모르면 null — 기울기는 그대로)
   const tiltTarget = () => Math.max(0, Math.min(map.getMaxPitch(), tiltGoal!));
@@ -53,12 +60,12 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
     if (on && goal !== null && !paused()) {
       const at = here();
       if (!at || !onScreen(at)) { set(false); return; }   // 다른 곳을 보러 갔다
-      const bearing = map.getBearing(), part = 1 - Math.exp(-seconds / TURN_TAU);
+      const bearing = map.getBearing(), part = 1 - Math.exp(-seconds / TURN_TAU), aimPart = 1 - Math.exp(-seconds / Math.max(TURN_TAU, gap * GAP_K));   // aimPart: 다듬은 목표만 값이 오는 간격에 맞춰 늦춘다(지도는 그 목표를 TURN_TAU 로)
       if (tiltGoal !== null) {   // 기울기도 같은 식으로 쫓는다(지도 상한이 바뀌면 그 안에서)
         const pitch = map.getPitch(), target = tiltTarget();
         if (tiltAim === null && Math.abs(target - pitch) > SETTLE_DEG) tiltAim = pitch;
         if (tiltAim !== null) {
-          tiltAim += (target - tiltAim) * part;
+          tiltAim += (target - tiltAim) * aimPart;
           const most = MAX_TILT * seconds, lean = Math.max(-most, Math.min(most, (tiltAim - pitch) * part));
           if (Math.abs(pitch + lean - target) <= SETTLE_DEG && Math.abs(tiltAim - target) <= SETTLE_DEG) { move.pitch = target; tiltAim = null; }
           else move.pitch = pitch + lean;
@@ -66,7 +73,7 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
       } else tiltAim = null;
       if (aim === null && Math.abs(turnDeg(bearing, goal)) > SETTLE_DEG) aim = bearing;   // 쉬던 지도가 다시 돈다
       if (aim !== null) {
-        aim = wrapDeg(aim + turnDeg(aim, goal) * part);
+        aim = wrapDeg(aim + turnDeg(aim, goal) * aimPart);
         const left = turnDeg(bearing, aim), most = MAX_TURN * seconds, turn = Math.max(-most, Math.min(most, left * part));
         if (Math.abs(turnDeg(bearing + turn, goal)) <= SETTLE_DEG && Math.abs(turnDeg(aim, goal)) <= SETTLE_DEG) { move.bearing = goal; aim = null; }   // 닿았다 — 쉰다
         else move.bearing = wrapDeg(bearing + turn);
@@ -84,6 +91,8 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
       }
     } else chasing = false;
     if (move.bearing === undefined && move.pitch === undefined && !move.center) return;   // 다 닿았다 — 다음 새 값까지 쉰다
+    // 카메라를 옮긴 뒤에 다음 프레임을 부탁한다 — easeTo 가 지도 그리기(rAF)를 먼저 부탁해 다음 화면 프레임에 지도가 먼저 그리고 이 걸음이 뒤에 돈다.
+    //  거꾸로(먼저 부탁)는 이 걸음이 지도보다 먼저 돌아, 그린 뒤 빈 지도의 부탁이 rAF 도는 중에 나가 한 프레임 밀렸다 — 지도 그림 54 → 34 fps(CPU 4배 느림 흉내 · 2026-12-20 9단계 잼)
     map.easeTo({ ...move, duration: 0 }, ours);
     running = true; frame(step, aim !== null || tiltAim !== null);
   }
@@ -109,6 +118,12 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
     // next: 방위(모르면 null) · pitch: 폰 앞뒤 기울기 0~180(모르면 null — 지도 기울기는 그대로)
     push(next:number | null, pitch:number | null = null) {
       heading = next; tilt = next === null ? null : pitch;
+      if (next === null) { pushedAt = 0; gap = 0; }
+      else if (pace) {
+        const at = now(), since = pushedAt ? (at - pushedAt) / 1000 : 0; pushedAt = at;
+        if (since >= GAP_MAX) gap = 0;   // 쉬다 다시 돈다 — 옛 간격은 버린다
+        else if (since > 0) gap = Math.max(since, gap * Math.exp(-since / GAP_FADE));
+      }
       if (next === null || goal === null) goal = next;
       else { const off = turnDeg(goal, next); if (Math.abs(off) > HOLD_DEG) goal = wrapDeg(goal + off - Math.sign(off) * HOLD_DEG); }
       if (tilt === null || tiltGoal === null) tiltGoal = tilt;

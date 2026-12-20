@@ -83,7 +83,7 @@ function body(t) {
   map.isZooming = () => false; map.on = (type, listener) => { listeners[type] = listener; };
   const page = {hidden: false, addEventListener: (type, listener) => { listeners[type] = listener; }};
   const deps = {createHeadingUp, createCompass: () => assert.fail('앱은 센서를 안 듣는다'), headingYaw: heading => heading, isFaint: () => false, map, geolocate, document: page,
-    me: {face: yaw => faces.push(yaw), fix() {}, has: () => true, shown: () => null, walking: false}, appMapMode: () => true, appBridge: {headingUp: on => seen.push(on)}, drawHeadingButton() {}, trainFrameSoon() {}, followQuiet: () => false,
+    me: {face: yaw => faces.push(yaw), fix() {}, has: () => true, shown: () => null, walking: false}, appMapMode: () => true, appBridge: {headingUp: on => seen.push(on)}, drawHeadingButton() {}, trainFrameSoon() {}, trainFrameNow() {}, followQuiet: () => false,
     rider: {ride: null}, rideAlong: {riding: false}, unlocked: () => seen.push('unlock'), cameraFrame: [], frameMs: () => 33};
   const made = new Function(...Object.keys(deps), `let lastFix=null,autoLocating=false,meHidden=false,rideInfoOn=false,headingQuiet=false;const unlockLocation=unlocked;
     ${cut('const locating=', '// 지도 돌리기 단추:')}
@@ -130,4 +130,44 @@ test('내 위치 따라가기: 라이브러리가 지도를 맞추는 것은 따
   run.listeners.movestart({}); run.geolocate._updateCamera({}); assert.equal(fits(), 2);   // 손으로 옮겨 풀렸다 다시 잡힘
   run.listeners.movestart({geolocateSource: true}); run.geolocate._updateCamera({}); assert.equal(fits(), 2);   // 우리가 옮긴 것은 풀지 않는다
   run.listeners.trackuserlocationstart(); run.geolocate._updateCamera({}); assert.equal(fits(), 3);   // 단추로 다시 켬
+});
+
+// 2026-12-20 9단계(안드로이드 「회전할 때 끊김」): 프레임 부탁은 카메라를 옮긴 뒤에 · 첫 거르기는 값이 오는 간격에 맞춘다
+function frameRig(pushes, pace = true) {
+  let bearing = 0, clock = 0; const order = [], queue = [];
+  const map = {getBearing: () => bearing, getPitch: () => 0, getMaxPitch: () => 60, getZoom: () => 17, isMoving: () => false,
+    project: () => ({x: 100, y: 100}), getContainer: () => ({clientWidth: 390, clientHeight: 844}),
+    easeTo(options) { order.push('ease'); if (options.bearing !== undefined) bearing = options.bearing; }, on() {}};
+  const up = createHeadingUp({map, here: () => [127, 37.5], paused: () => false, changed() {}, now: () => clock, pace,
+    frame: run => { order.push('frame'); queue.push(run); }});
+  up.push(0); up.set(true);
+  for (const [at, value] of pushes) { clock = at; up.push(value); }
+  order.length = 0; bearing = 0;
+  queue.splice(0).forEach(run => run(clock)); queue.splice(0).forEach(run => run(clock + 1000 / 60));
+  return {order, bearing};
+}
+
+test('돌 때 다음 프레임은 easeTo 뒤에 부탁한다(지도 그리기 부탁이 먼저 — 거꾸로면 지도가 한 프레임씩 건너뛰었다)', () => {
+  const {order} = frameRig([[33, 30]]);
+  assert.deepEqual(order.slice(0, 2), ['ease', 'frame']);
+});
+
+test('안드로이드(pace): 방향 값이 띄엄띄엄(150ms) 오면 첫 프레임을 덜 돈다 · 고르게(33ms) 오면 그대로', () => {
+  const even = frameRig([[33, 1], [66, 2], [99, 3], [132, 30]]).bearing;
+  const sparse = frameRig([[150, 1], [300, 2], [450, 3], [600, 30]]).bearing;
+  const first = frameRig([[33, 30]]).bearing;   // 간격을 모를 때(값 하나)
+  assert.ok(Math.abs(even - first) < 1e-9, `고르게 ${even} · 처음 ${first}`);
+  assert.ok(sparse > 0 && sparse < even, `띄엄띄엄 ${sparse} < 고르게 ${even}`);
+});
+
+test('아이폰(pace 없음): 값 간격과 무관하게 9단계 전 거르기 그대로(1° 넘을 때만 와 띄엄띄엄이어도 늦추지 않는다)', () => {
+  const first = frameRig([[33, 30]], false).bearing;
+  const sparse = frameRig([[150, 1], [300, 2], [450, 3], [600, 30]], false).bearing;
+  assert.ok(Math.abs(sparse - first) < 1e-9, `띄엄띄엄 ${sparse} · 처음 ${first}`);
+});
+
+test('안드로이드(pace): 잠깐 멈췄다(GAP_MAX 넘게 빔) 다시 돌면 옛 간격을 버린다 — 멈추기 전 띄엄띄엄이었어도 더 늦지 않게', () => {
+  const first = frameRig([[33, 30]]).bearing;
+  const resumed = frameRig([[150, 1], [300, 2], [450, 3], [1450, 30]]).bearing;   // 1초 쉼 뒤 돌기 시작
+  assert.ok(Math.abs(resumed - first) < 1e-9, `다시 돎 ${resumed} · 처음 ${first}`);
 });
