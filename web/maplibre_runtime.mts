@@ -869,14 +869,14 @@ const {riding,rideRows,startRide,stopRide,rideFrame,rideBar}=rider;
 animFrame.push(rideFrame);
 // #fps: 실제 기기에서 지도 프레임 — 초당 프레임, 늦은 프레임(20 · 33 ms 넘게) 수, 가장 긴 간격, 지도 한 프레임 · 1인칭 카메라 JS 시간(ms). 서버 캡처로는 잴 수 없어서(2026-10-06 덕배)
 // 측정 상자(2026-12-20 10단계): 같은 상자에 방향 값 도착 간격 · 센서 간격(앱이 잼) · 센서→웹 늦음 · 주사율 · 플랫폼 — 안드 · iOS 캡처를 견준다. 앱은 다리 measure 로 켜고 끈다(웹은 #fps)
-let fpsBox:HTMLPreElement|null=null,fpsTimer=0,fpsWrapped=false;const iv:number[]=[],js:number[]=[],cam:number[]=[],raf:number[]=[];
+let fpsBox:HTMLPreElement|null=null,fpsTimer=0,fpsWrapped=false,fpsLast=0;const iv:number[]=[],js:number[]=[],cam:number[]=[],raf:number[]=[];
 function showFps(on:boolean){measuring=on;
   if(!on){if(fpsBox)fpsBox.hidden=true;clearInterval(fpsTimer);fpsTimer=0;return}
   if(fpsTimer)return;
   if(!fpsBox){const o=fpsBox=document.createElement('pre');o.style.cssText='position:fixed;z-index:99;left:4px;bottom:4px;margin:0;padding:6px 8px;font:11px/1.35 ui-monospace,monospace;background:rgba(0,0,0,.78);color:#fff;border-radius:8px;pointer-events:none;white-space:pre';document.body.append(o)}
-  fpsBox.hidden=false;fpsBox.textContent='재는 중…';headingClock.take();iv.length=js.length=cam.length=raf.length=0;
-  if(!fpsWrapped){fpsWrapped=true;const r=(map as FpsMap)._render.bind(map);let last=0;   // 감싸기는 한 번만(껐다 켜도 같은 묶음 — 끈 동안은 쌓지 않는다)
-    (map as FpsMap)._render=(...a)=>{if(!fpsTimer)return r(...a);const t=performance.now();if(last&&t-last<1000)iv.push(t-last);last=t;const x=r(...a);js.push(performance.now()-t);return x};
+  fpsBox.hidden=false;fpsBox.textContent='재는 중…';headingClock.reset();iv.length=js.length=cam.length=raf.length=0;fpsLast=0;
+  if(!fpsWrapped){fpsWrapped=true;const r=(map as FpsMap)._render.bind(map);   // 감싸기는 한 번만(껐다 켜도 같은 묶음 — 끈 동안은 쌓지 않고, 켤 때 앞 프레임을 잊는다)
+    (map as FpsMap)._render=(...a)=>{if(!fpsTimer)return r(...a);const t=performance.now();if(fpsLast)iv.push(t-fpsLast);fpsLast=t;const x=r(...a);js.push(performance.now()-t);return x};
     animFrame[animFrame.indexOf(rideFrame)]=()=>{const t=performance.now();rideFrame();if(fpsTimer&&rider.ride)cam.push(performance.now()-t)}}
   const o=fpsBox;let shown=performance.now(),rafLast=0;
   const tick=(t:number)=>{if(fpsTimer!==run)return;if(rafLast)raf.push(t-rafLast);rafLast=t;requestAnimationFrame(tick)};   // 주사율: 상자가 켜진 동안만 빈 rAF(그리기 없음)

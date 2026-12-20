@@ -27,6 +27,8 @@ export function createHeadingClock(now:() => number = () => performance.now(), w
       last = time;
       if (at !== null) delays.push(wall() - at);
     },
+    // 상자를 켤 때: 꺼진 동안의 틈이 첫 간격에 섞이지 않게 앞 도착도 잊는다
+    reset() { last = 0; gaps.length = delays.length = 0 },
     // 지난 묶음을 내주고 비운다(상자가 1초마다 부른다)
     take() {
       const taken = { gaps:summarize(gaps), delays:summarize(delays) };
