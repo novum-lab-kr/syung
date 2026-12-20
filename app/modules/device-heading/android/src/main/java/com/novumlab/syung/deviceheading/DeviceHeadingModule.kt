@@ -17,6 +17,9 @@
 //   JS 는 단추 글자와 「방향 모름(null)」을 계속 맡고, 웹뷰를 못 찾으면 이벤트의 direct=false 를 보고 예전처럼 postMessage 로 보낸다.
 // 10단계(「아직도 iOS 랑 안드 차이가 많이 나」 — 실기기 숫자 상자): measure(true) 인 동안 방향을 내는 센서 이벤트 간격(센서 시각 ms)을 모으고(sensorGaps 가 가져가며 비운다),
 //   지도에 넣는 · JS 로 보내는 값에 센서가 잰 시각 at(유닉스 ms — 웹 Date.now 와 같은 시계)을 싣는다. 끄면 둘 다 안 한다(계획서 「계약 정본」 측정 상자).
+// 11단계(실기기 측정 — 센서는 20ms 로 고른데 웹 도착은 최장 235ms · 센서→웹 p90 96ms): evaluateJavascript 는 넣자마자 돌아오고 웹이 바쁘면
+//   웹뷰 안에서 줄을 선다(바쁜 동안 들어간 값이 한꺼번에 · 늦게 돈다). 그래서 앞 값이 웹에서 다 돌았다는 답(콜백)이 오기 전에는 다음 값을 넣지 않고
+//   pending 을 가장 새 값으로 덮어 둔다 — 답이 오면 그때 가장 새 값 하나를 넣는다. 답이 끝내 안 오면(페이지 바뀜 등) STUCK_MS 뒤 다시 넣는다.
 package com.novumlab.syung.deviceheading
 
 import android.content.Context
@@ -56,6 +59,7 @@ private const val OFFSET_TAU_MS = 2000.0 // 북쪽 맞추기 시간 상수 — �
 private const val SNAP_DEG = 30.0       // 회전 벡터와 이만큼 넘게 어긋나면 천천히 말고 바로 맞춘다(처음 켰을 때 · 자기장 다시 맞춤 뒤)
 private const val TURNING_DEG_S = 20.0  // 게임 회전 벡터가 한 초에 이만큼 넘게 돌면 「도는 중」 — 북쪽 맞추기를 쉰다(걸으며 천천히 꺾는 것은 맞춘다)
 private const val SETTLE_MS = 1000L     // 멈춘 뒤 이만큼은 더 쉰다(늦는 회전 벡터가 따라올 때까지)
+private const val STUCK_MS = 300L       // 웹에 넣은 값의 답(콜백)을 이만큼 못 받으면 잃은 것으로 치고 다음 값을 넣는다(실기기 최장 도착 간격 235ms 보다 길게)
 
 // 각도 차이 -180~180
 private fun turn(from: Double, to: Double) = ((to - from + 540.0) % 360.0) - 180.0
@@ -91,7 +95,9 @@ class DeviceHeadingModule : Module(), SensorEventListener {
   @Volatile private var target: WeakReference<WebView>? = null
   private var finding = false           // 메인 스레드에 웹뷰 찾기를 걸어 둠(메인에서만 읽고 씀)
   private val main = Handler(Looper.getMainLooper())
-  private val pending = AtomicReference<String?>(null)   // 아직 못 넣은 가장 새 메시지 — 메인이 바쁘면 쌓지 않고 바꿔 끼운다
+  private val pending = AtomicReference<String?>(null)   // 아직 못 넣은 가장 새 메시지 — 메인이 바쁘거나 앞 값이 웹에서 안 돌았으면 쌓지 않고 바꿔 끼운다
+  private var flight = 0L               // 웹에서 아직 안 돈 값의 번호(0 = 없음 · 메인에서만 읽고 씀)
+  private var flightSeq = 0L
   private var sentHeading = Double.NaN
   private var sentPitch = Double.NaN
   private var sentLevel = -1
@@ -203,7 +209,7 @@ class DeviceHeadingModule : Module(), SensorEventListener {
   // 웹뷰에 넣던 것을 멈춘다 — 아직 안 넣은 값도 버린다(JS 가 뒤이어 보내는 「모름」보다 늦게 닿지 않게)
   private fun dropTarget() {
     pending.set(null)
-    main.post { target = null; finding = false }
+    main.post { target = null; finding = false; flight = 0L }
   }
 
   // 정확도는 이벤트마다 오는 event.accuracy 를 쓴다(expo-location 은 가속도 · 자기장 중 나중에 바뀐 쪽 등급 하나라 자기장이 덜 맞춰져도 「높음」으로 보일 수 있다)
@@ -317,12 +323,24 @@ class DeviceHeadingModule : Module(), SensorEventListener {
   }
 
   // 메인 스레드: 가장 새 값 하나를 넣는다. 웹뷰가 사라졌거나 다른 주소면 놓는다(다음 값부터 JS 다리로)
+  // 앞 값이 아직 웹에서 안 돌았으면 넣지 않는다 — pending 은 그대로 두어 뒤에 오는 값이 덮고, 답(land)이 오면 가장 새 것을 넣는다
   private fun deliver() {
+    if (flight != 0L) return
     val script = pending.getAndSet(null) ?: return
     val webView = target?.get()
     val origin = aimOrigin
     if (webView == null || origin == null || webView.url?.startsWith(origin) != true) { target = null; return }
-    webView.evaluateJavascript(script, null)
+    val id = ++flightSeq
+    flight = id
+    webView.evaluateJavascript(script) { land(id) }
+    main.postDelayed({ land(id) }, STUCK_MS)
+  }
+
+  // 메인 스레드: 넣은 값이 웹에서 다 돌았다(또는 답을 기다리다 지쳤다) — 그동안 온 가장 새 값을 넣는다. 이미 지난 번호면 아무것도 안 한다
+  private fun land(id: Long) {
+    if (flight != id) return
+    flight = 0L
+    deliver()
   }
 
   // 메인 스레드에서 지도 웹뷰를 찾는다(한 번에 하나만 걸어 둔다)

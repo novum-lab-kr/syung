@@ -86,7 +86,7 @@ function body(t) {
   const deps = {createHeadingUp, createHeadingClock,   // 측정 상자(10단계)의 방향 도착 시계 — 이 구간에서 만든다
     createCompass: () => assert.fail('앱은 센서를 안 듣는다'), headingYaw: heading => heading, isFaint: () => false, map, geolocate, document: page,
     me: {face: yaw => faces.push(yaw), fix() {}, has: () => true, shown: () => null, walking: false}, appMapMode: () => true, appBridge: {headingUp: on => seen.push(on)}, drawHeadingButton() {}, trainFrameSoon() {}, trainFrameNow() {}, followQuiet: () => false,
-    rider: {ride: null}, rideAlong: {riding: false}, unlocked: () => seen.push('unlock'), cameraFrame: [], frameMs: () => 33};
+    rider: {ride: null}, rideAlong: {riding: false}, ANDROID: false, COAST: false, TURN_PX: 0, unlocked: () => seen.push('unlock'), cameraFrame: [], frameMs: () => 33};
   const made = new Function(...Object.keys(deps), `let lastFix=null,autoLocating=false,meHidden=false,rideInfoOn=false,headingQuiet=false;const unlockLocation=unlocked;
     ${cut('const locating=', '// 지도 돌리기 단추:')}
     ${cut('function rideInfoScreen(', 'function gpsLowPower(')}
@@ -172,4 +172,47 @@ test('안드로이드(pace): 잠깐 멈췄다(GAP_MAX 넘게 빔) 다시 돌면 
   const first = frameRig([[33, 30]]).bearing;
   const resumed = frameRig([[150, 1], [300, 2], [450, 3], [1450, 30]]).bearing;   // 1초 쉼 뒤 돌기 시작
   assert.ok(Math.abs(resumed - first) < 1e-9, `다시 돎 ${resumed} · 처음 ${first}`);
+});
+
+// 걸으며 도는 흉내: 0.5초 동안 90°/s 로 값이 고르게(33ms) 오다가 lullMs 동안 끊긴다 — 지도를 60 fps 로 돌리며 프레임마다 방위를 적는다
+function turnRun({coast, pace = true, lullMs = 300}) {
+  let bearing = 0, clock = 0; const queue = [], seen = [];
+  const map = {getBearing: () => bearing, getPitch: () => 0, getMaxPitch: () => 60, getZoom: () => 17, isMoving: () => false,
+    project: () => ({x: 100, y: 100}), getContainer: () => ({clientWidth: 390, clientHeight: 844}),
+    easeTo(options) { if (options.bearing !== undefined) bearing = options.bearing; }, on() {}};
+  const up = createHeadingUp({map, here: () => [127, 37.5], paused: () => false, changed() {}, now: () => clock, pace, coast,
+    frame: run => queue.push(run)});
+  up.push(0); up.set(true);
+  const last = 500, end = last + lullMs;
+  let sent = 0;
+  for (let time = 0; time <= end; time += 1000 / 60) {
+    clock = time;
+    while (sent + 33 <= Math.min(time, last)) { sent += 33; up.push(sent * 0.09); }
+    queue.splice(0).forEach(run => run(time));
+    seen.push([time, bearing]);
+  }
+  return {seen, top: sent * 0.09, at: when => seen.findLast(([time]) => time <= when)[1]};
+}
+
+test('안드로이드(coast): 값이 끊겨도 돌던 빠르기로 조금 더 돈다 — 끊긴 직후 지도가 coast 없을 때보다 덜 늦는다', () => {
+  const on = turnRun({coast: true}), off = turnRun({coast: false});
+  const lagOn = on.top - on.at(600), lagOff = off.top - off.at(600);   // 마지막 값 뒤 100ms
+  assert.ok(lagOn < lagOff - 1, `coast ${lagOn.toFixed(2)}° · 없음 ${lagOff.toFixed(2)}°`);
+});
+
+test('안드로이드(coast): 마지막 값(갈 방위)을 넘지 않고 · 되돌아오지 않는다', () => {
+  for (const lullMs of [100, 300, 800]) {
+    const {seen, top} = turnRun({coast: true, lullMs});
+    seen.forEach(([time, bearing], index) => {
+      assert.ok(bearing <= top + 1e-9, `${lullMs}ms 쉼 · ${time.toFixed(0)}ms 에 ${bearing} > 마지막 값 ${top}`);
+      if (index) assert.ok(bearing >= seen[index - 1][1] - 1e-9, `${lullMs}ms 쉼 · ${time.toFixed(0)}ms 에 되돌아옴`);
+    });
+  }
+});
+
+test('아이폰(coast · pace 없음): 9단계 전 그대로 — 같은 값에 같은 방위', () => {
+  const plain = turnRun({coast: false, pace: false}).seen, again = turnRun({coast: false, pace: false}).seen;
+  assert.deepEqual(plain, again);
+  const coasted = turnRun({coast: true, pace: false}).seen;
+  assert.notDeepEqual(plain, coasted);   // coast 는 켤 때만 다르다(시험이 실제로 차이를 보는지)
 });

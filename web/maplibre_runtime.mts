@@ -365,6 +365,8 @@ const PHONE=matchMedia('(max-width:720px),(pointer:coarse)').matches;
 // 롤코 1인칭 발열(덕배 2026-10-17): 휴대폰은 탈 때만 그리는 배율 1.5(점 수 약 44 % 줄임). 비교: 주소에 #ridepx=2(배율 그대로).
 // (탄 열차가 역에 서 있을 때는 이미 거의 안 그린다 — 맥 측정 0 fps — 그래서 따로 묶지 않는다)
 const RIDE_PX=(m=>m?+m[1]!:PHONE?1.5:0)(location.hash.match(/ridepx=([\d.]+)/));
+// 안드로이드만(11단계 — 아이폰은 그대로): 폰 방향 이어 돌기 · 지도가 도는 동안 그리는 배율(turnPixels). #nocoast · #turnpx=0: 끄고 비교
+const ANDROID=/Android/.test(navigator.userAgent),COAST=ANDROID&&!location.hash.includes('nocoast'),TURN_PX=(m=>m?+m[1]!:1.5)(location.hash.match(/turnpx=([\d.]+)/));
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)');
 // Animation redraws (trains, my-location pulse) are capped: each one redraws the whole 3D map,
 // and at the display's 60–120 Hz that kept phones hot. Panning and zooming still render at full rate.
@@ -470,11 +472,25 @@ let followFresh=true;
 const followSpot=()=>{if(followFresh||document.hidden||rideInfoOn||(geolocate as unknown as {_watchState:string})._watchState!=='ACTIVE_LOCK')return null;
   const at=me.shown();return at?{at:[at[0]!,at[1]!] as [number,number],walking:me.walking}:null};
 const headingUp=createHeadingUp({map:map as unknown as Parameters<typeof createHeadingUp>[0]['map'],here:()=>lastFix?[lastFix.longitude,lastFix.latitude]:null,paused:()=>!wantsHeading()||followQuiet(),follow:followSpot,
-  pace:/Android/.test(navigator.userAgent),   // 값 간격에 맞춘 거르기는 안드로이드(앱 · Chrome)만 — 아이폰은 9단계 전 그대로
+  pace:ANDROID,coast:COAST,   // 값 간격에 맞춘 거르기 · 이어 돌기(값이 늦거나 몰려 와도 돌던 빠르기로 — 11단계)는 안드로이드(앱 · Chrome)만 — 아이폰은 9단계 전 그대로
   // 지도 카메라는 슝 · 열차 그리기와 같은 프레임(렌더 한 번 — 발열, 슝이 화면에서 떨리지 않게). 지도가 도는 동안(fast)만 매 프레임 — 화면 전체가 돌아 30 fps 도 계단으로 보인다.
   //  그 밖(따라가기)은 30 fps: 타이머를 반 프레임 당겨야 33 ms 프레임에 닿는다 — 33.3 ms 타이머 뒤 rAF 는 늘 다음 vsync(50 ms · 실제 20 fps)였다(2026-12-18 6단계 흉내)
-  frame:(run,fast)=>{cameraFrame.push(run);if(fast)trainFrameNow();else trainFrameSoon(frameMs()-1000/120)},
-  changed:on=>{headingQuiet=on;appBridge?.headingUp(on);drawHeadingButton();trainFrameSoon(0)}});
+  frame:(run,fast)=>{cameraFrame.push(time=>{run(time);turnPixels()});if(fast)trainFrameNow();else trainFrameSoon(frameMs()-1000/120)},
+  changed:on=>{headingQuiet=on;appBridge?.headingUp(on);drawHeadingButton();trainFrameSoon(0);turnPixels()}});
+// 폰 방향으로 지도가 도는 동안 그리는 배율을 TURN_PX 로 낮춘다(안드로이드만 — 화면 전체를 매 프레임 다시 그려 무겁다, 11단계 41 fps). 멈추고 TURN_PX_REST 뒤 되돌린다.
+//  setPixelRatio 는 쓰지 않는다: resize 가 movestart 를 내 내 위치 따라가기가 풀린다 — 배율 칸만 바꾸고 캔버스만 다시 맞춘 뒤 바로 그린다(지운 캔버스가 한 프레임 비지 않게).
+//  레트로(pixelSize) · 롤코 탑승은 저마다 배율을 정하니 건드리지 않는다 — 그쪽이 바꿨으면(지금 배율 ≠ TURN_PX) 되돌리지 않고 잊는다
+const TURN_PX_REST=600;
+let turnFrom=0,turnRest:ReturnType<typeof setTimeout>|0=0;   // 낮추기 전 배율(0 = 안 낮춤) · 되돌리기 타이머
+function drawPixels(px:number){const inner=map as unknown as {_overridePixelRatio:number;_resizeInternal():void};inner._overridePixelRatio=px;inner._resizeInternal();map.redraw()}
+function turnPixels(){
+  if(ANDROID&&TURN_PX&&headingUp.turning&&!pixelSize&&!rider.ride){
+    if(turnRest){clearTimeout(turnRest);turnRest=0}
+    if(!turnFrom&&map.getPixelRatio()>TURN_PX){turnFrom=map.getPixelRatio();drawPixels(TURN_PX)}
+  }else if(turnFrom&&!turnRest)turnRest=setTimeout(function rest(){
+    if(rider.ride){turnRest=setTimeout(rest,TURN_PX_REST);return}   // 타는 동안은 탑승 배율 — 내린 뒤에
+    turnRest=0;const from=turnFrom;turnFrom=0;if(map.getPixelRatio()===TURN_PX&&!pixelSize)drawPixels(from)},TURN_PX_REST);
+}
 {const control=geolocate as unknown as {_updateCamera:(position:GeolocationPosition)=>void},fit=control._updateCamera;
   control._updateCamera=position=>{if(followFresh||!me.has()){followFresh=false;fit(position)}else headingUp.wake()};
   geolocate.on('trackuserlocationstart',()=>{followFresh=true});
