@@ -4,6 +4,9 @@
 //   자기장이 흔들리면(폰 속 부품 · 건물 철골) 방향이 출렁이고, 자이로 없는 폰은 OS 가 무겁게 걸러 늦다.
 // 7단계: 움직임은 게임 회전 벡터(자이로 + 가속도 · 자기장 안 섞음 — 바로 · 매끄럽게)로 따라가고, 북쪽은 회전 벡터와의 차이를 천천히(OFFSET_TAU_MS) 맞춘다.
 //   처음이거나 크게(SNAP_DEG) 어긋나면 바로 맞춘다. 게임 회전 벡터가 없는 폰은 회전 벡터 하나(6단계 그대로), 그것도 없으면 JS 가 expo-location 으로 돌아간다.
+// 8단계(「안드는 아직 돌릴 때 살짝 늦게 따라온다 · 기울기는 괜찮다」): 기울기는 게임 회전 벡터 그대로라 괜찮고, 방향만 북쪽 맞추기를 거친다.
+//   회전 벡터가 돌 때 늦게 따라오는 폰이면 돌던 사이에 맞추기가 늦은 값 쪽으로 끌려가 멈춘 뒤 몇 초 동안 지도가 더 돌았다(휙 돌리면 SNAP 으로 뒤로 튐).
+//   그래서 폰이 도는 동안과 멈춘 뒤 SETTLE_MS 동안은 북쪽을 맞추지 않는다 — 흉내(회전 벡터 늦음 τ 100 · 300ms): 멈춘 뒤 0.5초 지나 더 돈 각 3.0 · 8.2°(휙 29.7°) → 1.5 · 2.0°(휙 2.1°).
 // 방향 = 폰 위쪽이 향한 곳(자북 · 도). 세워 들수록 폰 뒤쪽을 섞는다(웹 lib/heading readOrientation 과 같은 식 — 세웠을 때 튀지 않게). 앱은 세로 고정이라 화면 회전은 보지 않는다.
 // 기울기(pitch) = 폰 앞뒤로 세운 정도(도) — 0 바닥에 평평(화면이 하늘) · 90 똑바로 세움 · 90 넘음 나 쪽으로 젖힘 · 앞으로 숙인 것은 0(계획서 「계약 정본」 heading.pitch).
 package com.novumlab.syung.deviceheading
@@ -28,6 +31,8 @@ private const val MIN_TURN_DEG = 0.5    // 방향 · 기울기가 이만큼도 �
 private const val QUIET_MS = 1000L      // 안 바뀌어도 이만큼 지나면 한 번 보낸다(정확도 추정이 바뀐 것 · 앱의 「방향 모름」 시계가 알게)
 private const val OFFSET_TAU_MS = 2000.0 // 북쪽 맞추기 시간 상수 — 자기장 출렁임(초당 몇 번)은 걸러지고, 자이로가 조금씩 밀리는 것(분 단위)은 따라잡는다
 private const val SNAP_DEG = 30.0       // 회전 벡터와 이만큼 넘게 어긋나면 천천히 말고 바로 맞춘다(처음 켰을 때 · 자기장 다시 맞춤 뒤)
+private const val TURNING_DEG_S = 20.0  // 게임 회전 벡터가 한 초에 이만큼 넘게 돌면 「도는 중」 — 북쪽 맞추기를 쉰다(걸으며 천천히 꺾는 것은 맞춘다)
+private const val SETTLE_MS = 1000L     // 멈춘 뒤 이만큼은 더 쉰다(늦는 회전 벡터가 따라올 때까지)
 
 // 각도 차이 -180~180
 private fun turn(from: Double, to: Double) = ((to - from + 540.0) % 360.0) - 180.0
@@ -61,6 +66,9 @@ class DeviceHeadingModule : Module(), SensorEventListener {
   private var offset = Double.NaN
   private var offsetAt = 0L
   private var motionHeading = Double.NaN
+  private var motionAt = 0L              // 마지막 게임 회전 벡터 시각(센서 시각 ns)
+  private var turnRate = 0.0             // 게임 회전 벡터 방향이 도는 빠르기(도/초 · 고르게)
+  private var turnedAt = 0L              // 마지막으로 「도는 중」이던 때(elapsedRealtime ms · 0 = 아직 안 돎 — 부팅 뒤 시각이라 늘 SETTLE_MS 보다 크다)
   private val matrix = FloatArray(9)
 
   override fun definition() = ModuleDefinition {
@@ -101,6 +109,9 @@ class DeviceHeadingModule : Module(), SensorEventListener {
     offset = Double.NaN
     offsetAt = 0L
     motionHeading = Double.NaN
+    motionAt = 0L
+    turnRate = 0.0
+    turnedAt = 0L
     sensors.registerListener(this, north, SensorManager.SENSOR_DELAY_GAME)
     motion?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
   }
@@ -137,6 +148,8 @@ class DeviceHeadingModule : Module(), SensorEventListener {
     val miss = turn(motionHeading + offset, now.heading)
     if (offset.isNaN()) {
       offset = turn(motionHeading, now.heading)
+    } else if (time - turnedAt < SETTLE_MS) {
+      // 돌고 있거나 막 멈췄다 — 회전 벡터가 늦게 따라오는 중일 수 있어 맞추지 않는다(쉰 동안은 맞춤 몫에 안 넣는다)
     } else if (abs(miss) > SNAP_DEG) {
       offset += miss
     } else {
@@ -151,7 +164,13 @@ class DeviceHeadingModule : Module(), SensorEventListener {
   private fun onMotion(event: SensorEvent) {
     SensorManager.getRotationMatrixFromVector(matrix, event.values)
     val now = pose(matrix)
+    if (!now.heading.isNaN() && !motionHeading.isNaN() && event.timestamp > motionAt) {
+      val rate = abs(turn(motionHeading, now.heading)) * 1e9 / (event.timestamp - motionAt)
+      turnRate = turnRate * 0.5 + rate * 0.5
+      if (turnRate > TURNING_DEG_S) turnedAt = SystemClock.elapsedRealtime()
+    }
     motionHeading = now.heading
+    motionAt = event.timestamp
     if (offset.isNaN()) return   // 아직 북쪽을 모른다 — 회전 벡터가 한 번 오면 시작
     offer(if (now.heading.isNaN()) Double.NaN else wrap(now.heading + offset), now.pitch)
   }
