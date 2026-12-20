@@ -891,9 +891,9 @@ test('다리 viewChanged: ready 뒤에만 · 계속 움직여도 간격에 한 �
 });
 test('다리 폰 방향: heading · headingUp 칸 검사 · 넘기기 · 켜짐 알림 · 옛 지도는 failed', () => {
   const ok = message => parseAppMessage(message, facts);
-  assert.deepEqual(ok({type: 'heading', heading: 12.5, accuracy: 10}).command, {type: 'heading', heading: 12.5, accuracy: 10, pitch: null});   // 옛 앱(기울기 없음)
-  assert.deepEqual(ok({type: 'heading', heading: 12.5, accuracy: 10, pitch: 45}).command, {type: 'heading', heading: 12.5, accuracy: 10, pitch: 45});
-  assert.deepEqual(ok({type: 'heading', heading: null}).command, {type: 'heading', heading: null, accuracy: null, pitch: null});
+  assert.deepEqual(ok({type: 'heading', heading: 12.5, accuracy: 10}).command, {type: 'heading', heading: 12.5, accuracy: 10, pitch: null, at: null});   // 옛 앱(기울기 없음)
+  assert.deepEqual(ok({type: 'heading', heading: 12.5, accuracy: 10, pitch: 45}).command, {type: 'heading', heading: 12.5, accuracy: 10, pitch: 45, at: null});
+  assert.deepEqual(ok({type: 'heading', heading: null}).command, {type: 'heading', heading: null, accuracy: null, pitch: null, at: null});
   for (const bad of [{type: 'heading'}, {type: 'heading', heading: -1}, {type: 'heading', heading: 361}, {type: 'heading', heading: '10'}, {type: 'heading', heading: 10, accuracy: -1}, {type: 'heading', heading: 10, pitch: -1}, {type: 'heading', heading: 10, pitch: 181}, {type: 'heading', heading: 10, pitch: '45'}, {type: 'headingUp'}, {type: 'headingUp', on: 1}]) assert.equal(ok(bad).code, 'bad_field', JSON.stringify(bad));
   const sent = [], done = [], bare = {showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}};
   const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
@@ -909,4 +909,23 @@ test('다리 폰 방향: heading · headingUp 칸 검사 · 넘기기 · 켜짐 
   const quiet = console.error;console.error = () => {};
   try { old.receive({type: 'heading', heading: 1}) } finally { console.error = quiet }
   assert.deepEqual(sent.map(message => [message.code, message.request]), [['failed', 'heading']]);
+});
+test('다리 측정 상자(10단계): heading at · measure 칸 검사 · 넘기기 · 옛 지도는 failed', () => {
+  const ok = message => parseAppMessage(message, facts);
+  assert.equal(ok({type: 'heading', heading: 12, accuracy: 5, at: 1766200000000}).command.at, 1766200000000);
+  const sensor = {avg: 16.7, p90: 20, max: 40, n: 60, from: 'sensor'};
+  assert.deepEqual(ok({type: 'measure', on: true, sensor, hz: 120}).command, {type: 'measure', on: true, sensor, hz: 120});
+  assert.deepEqual(ok({type: 'measure', on: false}).command, {type: 'measure', on: false, sensor: null, hz: null});
+  for (const bad of [{type: 'heading', heading: 10, at: 0}, {type: 'heading', heading: 10, at: '1'}, {type: 'measure'}, {type: 'measure', on: 1}, {type: 'measure', on: true, hz: 0},
+    {type: 'measure', on: true, sensor: {...sensor, from: 'gps'}}, {type: 'measure', on: true, sensor: {...sensor, from: undefined}}, {type: 'measure', on: true, sensor: {...sensor, n: -1}}, {type: 'measure', on: true, sensor: []}]) assert.equal(ok(bad).code, 'bad_field', JSON.stringify(bad));
+  const sent = [], done = [], bare = {showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}};
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.ready({...bare, heading: (reading, at) => done.push([reading, at]), measure: (on, native) => done.push([on, native])}, info());
+  bridge.receive({type: 'heading', heading: 12, accuracy: 5, pitch: 40, at: 5}); bridge.receive({type: 'heading', heading: 12}); bridge.receive({type: 'measure', on: true, sensor, hz: 60});
+  assert.deepEqual(done, [[{heading: 12, accuracy: 5, pitch: 40}, 5], [{heading: 12, accuracy: null, pitch: null}, null], [true, {sensor, hz: 60}]]);
+  const old = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  old.ready(bare, info()); sent.length = 0;
+  const quiet = console.error;console.error = () => {};
+  try { old.receive({type: 'measure', on: true}) } finally { console.error = quiet }
+  assert.deepEqual(sent.map(message => [message.code, message.request]), [['failed', 'measure']]);
 });

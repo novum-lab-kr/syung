@@ -18,7 +18,7 @@ import {createRideAlong} from './ui/ride_along.mts';import {forgetRideHere,loadR
 import {browserLocationConsent,markLocationPress} from './user/location_consent.mts';   // 위치를 처음 쓰기 전 동의(2026-12-01)
 import {serverUrl,appMapMode} from './lib/server_url.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
 import {startAnalytics} from './lib/analytics.mts';   // GA4(운영 지도 주소의 웹에서만 · 앱 지도 #app 은 부르지 않는다)
-import {createAppBridge,appNoticeLift} from './ui/app_bridge.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
+import {createAppBridge,appNoticeLift,type NativeMeasure} from './ui/app_bridge.mts';import {createHeadingClock,delayText,gapText,platformName,refreshHz} from './lib/measure.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
 import {createTrainOverlay} from './map/overlay.mts';   // 열차 캔버스 · 역 이름표 캔버스 그리기 차례
 import {StaticLayer} from './map/static_layer.mts';   // 열차 캔버스의 정적 층 캐시(멈춘 화면에서 나무 · 고가 · 랜드마크를 담아 두고 되살림)
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
@@ -489,7 +489,8 @@ function phoneHeading(reading:Heading|null){const now=reading&&wantsHeading()?re
   if(now&&lastHeading!==null&&!headingUp.turning&&faint===lastFaint&&Math.abs(turnDeg(lastHeading,now.heading))<FACE_DEG)return;
   lastHeading=now&&now.heading;lastFaint=faint;
   me.face(now&&headingYaw(now.heading),faint);drawHeadingButton();trainFrameSoon(0)}
-const compass=appMapMode()?null:createCompass({wanted:wantsHeading,on:phoneHeading});
+const headingClock=createHeadingClock();let measuring=false,nativeMeasure:NativeMeasure={sensor:null,hz:null};   // 측정 상자(아래 #fps) — 방향이 첫 값부터 올 수 있어 여기서 만든다
+const compass=appMapMode()?null:createCompass({wanted:wantsHeading,on:reading=>{if(measuring)headingClock.arrived(null);phoneHeading(reading)}});
 // 방향을 쓸 수 있는지가 바뀌었을 때(위치 · 정보 화면 · 화면 숨김): 웹은 센서를 켜고 끄고, 앱은 바뀔 때만 보내니 마지막으로 받은 값을 다시 넣는다
 let appHeading:Heading|null=null;
 function syncHeading(){if(compass)compass.sync();else phoneHeading(appHeading)}
@@ -866,16 +867,30 @@ const rider=createCoasterRide({map,maplibregl,RIDE_PX,planner,colors,cityViaduct
   stopFollowing:()=>{sheetUI.easing=false;sheetUI.following=null},isCoaster:canRide,getSheetTrain:()=>sheetUI.sheetTrain,getSleeperM:()=>SLEEPER_M,onRide:state=>appBridge?.rideChanged(state)});
 const {riding,rideRows,startRide,stopRide,rideFrame,rideBar}=rider;
 animFrame.push(rideFrame);
-// #fps: 실제 기기에서 지도 프레임 — 초당 프레임, 늦은 프레임(20 · 34 ms 넘게) 수, 가장 긴 간격, 지도 한 프레임 · 1인칭 카메라 JS 시간(ms). 서버 캡처로는 잴 수 없어서(2026-10-06 덕배)
-if(location.hash.includes('fps')){const o=document.createElement('pre');o.style.cssText='position:fixed;z-index:99;left:4px;bottom:4px;margin:0;padding:6px 8px;font:11px/1.35 ui-monospace,monospace;background:rgba(0,0,0,.78);color:#fff;border-radius:8px;pointer-events:none;white-space:pre';document.body.append(o);
-  const iv:number[]=[],js:number[]=[],cam:number[]=[],r=(map as FpsMap)._render.bind(map);let last=0,shown=0;
-  (map as FpsMap)._render=(...a)=>{const t=performance.now();if(last)iv.push(t-last);last=t;const x=r(...a);js.push(performance.now()-t);return x};
-  animFrame[animFrame.indexOf(rideFrame)]=()=>{const t=performance.now();rideFrame();if(rider.ride)cam.push(performance.now()-t)};
+// #fps: 실제 기기에서 지도 프레임 — 초당 프레임, 늦은 프레임(20 · 33 ms 넘게) 수, 가장 긴 간격, 지도 한 프레임 · 1인칭 카메라 JS 시간(ms). 서버 캡처로는 잴 수 없어서(2026-10-06 덕배)
+// 측정 상자(2026-12-20 10단계): 같은 상자에 방향 값 도착 간격 · 센서 간격(앱이 잼) · 센서→웹 늦음 · 주사율 · 플랫폼 — 안드 · iOS 캡처를 견준다. 앱은 다리 measure 로 켜고 끈다(웹은 #fps)
+let fpsBox:HTMLPreElement|null=null,fpsTimer=0,fpsWrapped=false;const iv:number[]=[],js:number[]=[],cam:number[]=[],raf:number[]=[];
+function showFps(on:boolean){measuring=on;
+  if(!on){if(fpsBox)fpsBox.hidden=true;clearInterval(fpsTimer);fpsTimer=0;return}
+  if(fpsTimer)return;
+  if(!fpsBox){const o=fpsBox=document.createElement('pre');o.style.cssText='position:fixed;z-index:99;left:4px;bottom:4px;margin:0;padding:6px 8px;font:11px/1.35 ui-monospace,monospace;background:rgba(0,0,0,.78);color:#fff;border-radius:8px;pointer-events:none;white-space:pre';document.body.append(o)}
+  fpsBox.hidden=false;fpsBox.textContent='재는 중…';headingClock.take();iv.length=js.length=cam.length=raf.length=0;
+  if(!fpsWrapped){fpsWrapped=true;const r=(map as FpsMap)._render.bind(map);let last=0;   // 감싸기는 한 번만(껐다 켜도 같은 묶음 — 끈 동안은 쌓지 않는다)
+    (map as FpsMap)._render=(...a)=>{if(!fpsTimer)return r(...a);const t=performance.now();if(last&&t-last<1000)iv.push(t-last);last=t;const x=r(...a);js.push(performance.now()-t);return x};
+    animFrame[animFrame.indexOf(rideFrame)]=()=>{const t=performance.now();rideFrame();if(fpsTimer&&rider.ride)cam.push(performance.now()-t)}}
+  const o=fpsBox;let shown=performance.now(),rafLast=0;
+  const tick=(t:number)=>{if(fpsTimer!==run)return;if(rafLast)raf.push(t-rafLast);rafLast=t;requestAnimationFrame(tick)};   // 주사율: 상자가 켜진 동안만 빈 rAF(그리기 없음)
   const ms=(a:number[])=>a.length?Math.max(...a).toFixed(0):'-',avg=(a:number[])=>a.length?(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1):'-';
   let f0={...frameStats};   // 열차 층 · 이름표 · 이름표 조회 1초당(2026-10-23 덕배: 폰에서 발열 · 배터리 점검)
-  setInterval(()=>{const now=performance.now(),s=now-shown;shown=now;const f1={...frameStats},per=(k:keyof typeof frameStats)=>((f1[k]-f0[k])*1000/s).toFixed(0);f0=f1;
-    o.textContent=`${rider.ride?'탑승 중':'지도'} ${(iv.length*1000/s).toFixed(0)} fps · 늦은 프레임 ${iv.filter(x=>x>20).length} / ${iv.filter(x=>x>34).length} · 가장 긴 간격 ${ms(iv)} ms\n지도 JS 평균 ${avg(js)} · 최장 ${ms(js)} ms · 카메라 ${avg(cam)} / ${ms(cam)} ms · ${devicePixelRatio}x(그림 ${map.getPixelRatio()}x) ${innerWidth}×${innerHeight}${cityBuildings?(i=>`\n건물 지음 ${i.built}개 · 짓기 ${(i.buildMs/1000).toFixed(1)} s · 들고 있는 것 ${i.ready}타일 ${(i.bytes/1e6).toFixed(0)} MB · 미리 짓기 ${prebuildWant()?'켬':'끔'}`)(cityBuildings.info()):''}\n열차 층 ${per('trains')} · 이름표 ${per('signs')} · 이름표 조회 ${per('signQueries')} 번/초 · 절전 ${saverOn?'켬':'끔'}`;   // (짓기: Worker 에 맡긴 때부터 받을 때까지의 합 — 발열 비교용, 덕배 2026-10-12)
-    iv.length=js.length=cam.length=0},1000)}
+  fpsTimer=window.setInterval(()=>{const now=performance.now(),s=now-shown;shown=now;const f1={...frameStats},per=(k:keyof typeof frameStats)=>((f1[k]-f0[k])*1000/s).toFixed(0);f0=f1;
+    const {gaps,delays}=headingClock.take(),{sensor,hz}=nativeMeasure,fromJs=sensor?.from==='js'?'(JS부터)':'',webHz=refreshHz(raf);
+    o.textContent=`${rider.ride?'탑승 중':'지도'} ${(iv.length*1000/s).toFixed(0)} fps · 늦은 프레임 ${iv.filter(x=>x>20).length} / ${iv.filter(x=>x>33).length} · 가장 긴 간격 ${ms(iv)} ms\n지도 JS 평균 ${avg(js)} · 최장 ${ms(js)} ms · 카메라 ${avg(cam)} / ${ms(cam)} ms\n${devicePixelRatio}x(그림 ${map.getPixelRatio()}x) ${innerWidth}×${innerHeight}`
+      +`\n방향 도착 간격 ${gapText(gaps)} · 평균/p90/최대\n센서 간격${fromJs} ${gapText(sensor&&sensor.n?sensor:null)}\n센서→웹${fromJs} p50/p90 ${delayText(delays)}\n주사율 기기 ${hz?hz.toFixed(0):'-'} · 웹 rAF ${webHz?webHz.toFixed(0):'-'} Hz · ${platformName(navigator.userAgent)}`
+      +`${cityBuildings?(i=>`\n건물 지음 ${i.built}개 · 짓기 ${(i.buildMs/1000).toFixed(1)} s · 들고 있는 것 ${i.ready}타일 ${(i.bytes/1e6).toFixed(0)} MB · 미리 짓기 ${prebuildWant()?'켬':'끔'}`)(cityBuildings.info()):''}\n열차 층 ${per('trains')} · 이름표 ${per('signs')} · 이름표 조회 ${per('signQueries')} 번/초 · 절전 ${saverOn?'켬':'끔'}`;   // (짓기: Worker 에 맡긴 때부터 받을 때까지의 합 — 발열 비교용, 덕배 2026-10-12)
+    o.style.bottom=`${4+(map.getPadding().bottom||0)}px`;   // 앱은 아래 시트 자리를 지도 여백(setPadding)으로 알린다 — 그 위에
+    iv.length=js.length=cam.length=raf.length=0},1000);
+  const run=fpsTimer;requestAnimationFrame(tick)}
+if(location.hash.includes('fps'))showFps(true);
 map.on('movestart',e=>{if(rider.ride&&e.originalEvent)stopRide(false)});   // 끌기 · 확대 · 돌리기: 사람이 카메라를 잡으면 내려요
 
 const popups=createPopups({map,maplibregl,planner,colors,age,destLabel,trainPose,trackPoint,mercStop,TRAIN_MIN_PX,TRAIN_ICON_RATIO,trainIcon,trainBodyPx,canRide,laneOffsetPx,cityViaduct,seatPickerHTML,seatLabel,rideRows,rider,openSheetView,follow,sheetUI,sheetBody,followBtn,
@@ -1112,7 +1127,8 @@ function appActions(){return {
   setShopKind:(kind:ShopKind|null)=>setShopKind(kind),   // 앱 상단 줄 가게 종류(null = 전체) — 고르면 행사를 끈다(prefsChanged 로 알린다)
   focusPoint:(lat:number,lng:number,zoom:number)=>{map.flyTo({center:[lng,lat],zoom})},   // 시트 위 가운데는 setPadding 이 잡아 둔 padding 그대로
   placeMarker:(at:[number,number]|null)=>{placeMarker=at;trainFrameSoon(0)},   // 앱 길찾기의 고른 곳 새싹이(웹 길찾기 setPlaceMarker 와 같은 그림)
-  heading:(reading:Heading|null)=>{appHeading=reading;phoneHeading(reading)},
+  heading:(reading:Heading|null,at:number|null)=>{if(measuring)headingClock.arrived(at);appHeading=reading;phoneHeading(reading)},
+  measure:(on:boolean,native:NativeMeasure)=>{nativeMeasure=native;showFps(on)},   // 측정 상자(10단계 — 앱이 켜고 1초마다 센서 간격 · 주사율을 보낸다)
   headingUp:(on:boolean)=>{headingUp.set(on,{north:true});if(headingUp.on!==on)appBridge?.headingUp(headingUp.on)},   // 방향 · 위치를 모르면 안 켜진다
   centerPin:(on:boolean)=>{centerPin=on;trainFrameSoon(0)},   // 앱 「지도에서 고르기」의 가운데 마커(웹 고른 장소 핀과 같은 그림 · 좌표는 askView)
   rideBegin:(to:string,from:string|null)=>{const shown=journeyMap.displayedRoute;if(!shown||shown.busSelection)throw Error('보여 준 경로가 없다(showRoute 먼저)');rideAlong.startChecked(shown.plan as JourneyPlan&{arrives:string},to,from)},   // 칸이 빠진 경로는 엔진이 시작 전에 거절(타던 길 그대로 · failed)

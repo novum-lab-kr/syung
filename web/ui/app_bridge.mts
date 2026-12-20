@@ -45,6 +45,8 @@
 //   앱이 lib/heading createHeadingFeed 로 묶어 바뀔 때만 보낸다(지도는 다시 묶지 않는다). 앱이 뒤로 가거나 탈것을 타면 null · headingUp(앱 → 지도 · on) 폰 방향으로 지도 돌리기 ·
 //   headingUp(지도 → 앱 · on) 바뀔 때 — 손으로 지도를 움직이면 지도가 스스로 끈다. 방향을 모르면 켜 달라고 해도 안 켜진다(그때는 on:false 로 답한다)
 //   2026-12-18 7단계 더하기만: heading 에 pitch(폰 앞뒤 기울기 0~180도 · 0 평평 · 90 세움 | null · 없음 = 모름) — 지도 돌리기가 켜진 동안 지도 기울기가 따라간다
+// 측정 상자(2026-12-20 10단계 더하기만 · version 2 그대로 · 같은 계획서 「계약 정본」 측정 상자): heading 에 at(센서가 잰 시각 · 유닉스 ms | null · 없음 = 모름 — 앱은 상자를 켠 동안만 싣는다) ·
+//   measure(앱 → 지도 · on · sensor:{avg,p90,max,n,from:'sensor'|'js'} | null · hz | null) — 지도 왼쪽 아래 숫자 상자를 켜고 끈다. 켠 동안 앱이 1초마다 네이티브 센서 간격 · 화면 주사율을 다시 보낸다
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
 import type { MapStation, TrainPlan } from '../trains/types.mts';
@@ -163,7 +165,8 @@ export type AppCommand =
   | { type:'restoreView'; view:MapCamera; mode:string }
   | { type:'placeMarker'; at:Position|null }
   | { type:'centerPin'; on:boolean }
-  | { type:'heading'; heading:number|null; accuracy:number|null; pitch:number|null }
+  | { type:'heading'; heading:number|null; accuracy:number|null; pitch:number|null; at:number|null }
+  | ({ type:'measure'; on:boolean } & NativeMeasure)
   | { type:'headingUp'; on:boolean }
   | { type:'rideBegin'; to:string; from:string|null }
   | ({ type:'rideAct' } & RideAct)
@@ -171,6 +174,9 @@ export type AppCommand =
   | { type:'rideLogSent'; id:string; status:number }
   | { type:'rideArrived' }
   | { type:'forgetHere' };
+// 앱이 잰 것(측정 상자): sensor = 지난 1초 센서 간격 ms(from: 'sensor' 네이티브 센서 시각 · 'js' 앱 JS 가 받은 때) · hz = 기기 화면 주사율
+export interface SensorGaps { avg:number; p90:number; max:number; n:number; from:'sensor' | 'js' }
+export interface NativeMeasure { sensor:SensorGaps | null; hz:number | null }
 export type ErrorCode = 'bad_message' | 'unknown_type' | 'bad_field' | 'not_ready' | 'failed';
 export type Parsed = { ok:true; command:AppCommand } | { ok:false; code:ErrorCode; message:string; request?:string } | null;
 
@@ -326,11 +332,21 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (!isNumber(data.lat) || data.lat < -90 || data.lat > 90 || !isNumber(data.lng) || data.lng < -180 || data.lng > 180) return bad('lat 은 -90~90 · lng 는 -180~180 의 수(둘 다 없으면 지우기)');
       return { ok:true, command:{ type, at:[data.lng, data.lat] } };
     case 'heading': {
-      const { heading, accuracy = null, pitch = null } = data;
+      const { heading, accuracy = null, pitch = null, at = null } = data;
       if (heading !== null && (!isNumber(heading) || heading < 0 || heading > 360)) return bad('heading 은 진북에서 시계 방향 0~360도(모르면 null)');
       if (accuracy !== null && (!isNumber(accuracy) || accuracy < 0)) return bad('accuracy 는 ± 도(모르면 null)');
       if (pitch !== null && (!isNumber(pitch) || pitch < 0 || pitch > 180)) return bad('pitch 는 폰 앞뒤 기울기 0~180도(모르면 null)');
-      return { ok:true, command:{ type, heading, accuracy, pitch } };
+      if (at !== null && (!isNumber(at) || at <= 0)) return bad('at 은 센서가 잰 시각(유닉스 ms · 모르면 null)');
+      return { ok:true, command:{ type, heading, accuracy, pitch, at } };
+    }
+    case 'measure': {
+      const { on, sensor = null, hz = null } = data;
+      if (typeof on !== 'boolean') return bad('on 은 true · false');
+      if (hz !== null && (!isNumber(hz) || hz <= 0)) return bad('hz 는 화면 주사율(모르면 null)');
+      if (sensor === null) return { ok:true, command:{ type, on, sensor:null, hz } };
+      if (!isRecord(sensor) || ![sensor.avg, sensor.p90, sensor.max, sensor.n].every(value => isNumber(value) && value >= 0) || (sensor.from !== 'sensor' && sensor.from !== 'js')) return bad('sensor 는 {avg, p90, max, n, from:sensor|js}(모르면 null)');
+      const gaps = sensor as unknown as SensorGaps;
+      return { ok:true, command:{ type, on, sensor:{ avg:gaps.avg, p90:gaps.p90, max:gaps.max, n:gaps.n, from:gaps.from }, hz } };
     }
     case 'headingUp': case 'centerPin':
       if (typeof data.on !== 'boolean') return bad('on 은 true · false');
@@ -387,7 +403,8 @@ export interface BridgeActions {
   setShopKind?(kind:ShopKind | null):void;   // null = 전체
   focusPoint?(lat:number, lng:number, zoom:number):void;
   placeMarker?(at:Position|null):void;   // at: [경도, 위도] · null 은 지우기
-  heading?(reading:{ heading:number; accuracy:number|null; pitch:number|null }|null):void;   // 폰이 향한 쪽 · 기울기(null = 모름)
+  heading?(reading:{ heading:number; accuracy:number|null; pitch:number|null }|null, at:number|null):void;   // 폰이 향한 쪽 · 기울기(null = 모름) · at: 센서가 잰 시각(측정 상자)
+  measure?(on:boolean, native:NativeMeasure):void;   // 측정 상자 켜기 · 끄기 · 앱이 잰 값
   headingUp?(on:boolean):void;   // 폰 방향으로 지도 돌리기
   centerPin?(on:boolean):void;   // 「지도에서 고르기」 가운데 슝 마커 켜기 · 끄기
   view?():MapView;
@@ -441,7 +458,8 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     case 'setShopKind': need(actions.setShopKind, command.type).call(actions, command.kind); return;
     case 'focusPoint': need(actions.focusPoint, command.type).call(actions, command.lat, command.lng, command.zoom); return;
     case 'placeMarker': need(actions.placeMarker, command.type).call(actions, command.at); return;
-    case 'heading': need(actions.heading, command.type).call(actions, command.heading === null ? null : { heading:command.heading, accuracy:command.accuracy, pitch:command.pitch }); return;
+    case 'heading': need(actions.heading, command.type).call(actions, command.heading === null ? null : { heading:command.heading, accuracy:command.accuracy, pitch:command.pitch }, command.at); return;
+    case 'measure': need(actions.measure, command.type).call(actions, command.on, { sensor:command.sensor, hz:command.hz }); return;
     case 'headingUp': need(actions.headingUp, command.type).call(actions, command.on); return;
     case 'centerPin': need(actions.centerPin, command.type).call(actions, command.on); return;
     case 'askView': { const view = need(actions.view, command.type).call(actions); reply({ type:'view', lat:view.lat, lng:view.lng, zoom:view.zoom }); return }
