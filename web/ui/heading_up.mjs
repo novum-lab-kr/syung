@@ -5,6 +5,11 @@ var FOLLOW_TAU = .25;
 var SETTLE_DEG = .3;
 var GAP_K = .75;
 var GAP_MAX = .4;
+var COAST_S = .15;
+var COAST_FADE = .1;
+var COAST_EASE = .1;
+var RATE_S = .3;
+var RATE_MIN_S = .1;
 var EASE_MS = 300;
 var START_ZOOM = 16;
 var NORTH_TRIES = 6;
@@ -13,9 +18,11 @@ var SETTLE_M = .05;
 var nextFrame = (run) => typeof requestAnimationFrame === "function" ? requestAnimationFrame(run) : setTimeout(() => run(Date.now()), 16);
 var clock = () => typeof performance === "object" ? performance.now() : Date.now();
 var metres = (from, to) => Math.hypot((to[0] - from[0]) * M_PER_DEG * Math.cos((from[1] + to[1]) / 2 * Math.PI / 180), (to[1] - from[1]) * M_PER_DEG);
-function createHeadingUp({ map, here, paused, changed, follow = () => null, frame = nextFrame, now = clock, pace = false }) {
+function createHeadingUp({ map, here, paused, changed, follow = () => null, frame = nextFrame, now = clock, pace = false, coast = false }) {
 	let on = false, heading = null, timer = null, running = false, last = 0, chasing = false;
 	let gap = 0, pushedAt = 0;
+	let rate = 0, movedAt = 0, unwound = 0, speed = 0;
+	const moves = [];
 	let goal = null, aim = null;
 	let tilt = null, tiltGoal = null, tiltAim = null;
 	const tiltTarget = () => Math.max(0, Math.min(map.getMaxPitch(), tiltGoal));
@@ -66,15 +73,32 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 			if (aim === null && Math.abs(turnDeg(bearing, goal)) > .3) aim = bearing;
 			if (aim !== null) {
 				aim = wrapDeg(aim + turnDeg(aim, goal) * aimPart);
-				const left = turnDeg(bearing, aim), most = 180 * seconds, turn = Math.max(-most, Math.min(most, left * part));
+				const left = turnDeg(bearing, aim), most = 180 * seconds;
+				let turn = Math.max(-most, Math.min(most, left * part));
+				if (coast && rate !== 0 && Math.sign(rate) === Math.sign(turnDeg(bearing, goal))) {
+					const dir = Math.sign(rate), room = turnDeg(bearing, goal) * dir, ramp = (speed * dir + 600 * seconds) * seconds;
+					if (room > 0) {
+						const lull = Math.max(0, (now() - movedAt) / 1e3 - COAST_S);
+						const keep = Math.min(Math.abs(rate) * Math.exp(-lull / COAST_FADE) * seconds, room * (1 - Math.exp(-seconds / COAST_EASE)), most, Math.max(0, ramp));
+						if (turn * dir < keep) {
+							turn = keep * dir;
+							if (turnDeg(aim, bearing + turn) * dir > 0) aim = wrapDeg(bearing + turn);
+						}
+					}
+				}
+				speed = turn / seconds;
 				if (Math.abs(turnDeg(bearing + turn, goal)) <= .3 && Math.abs(turnDeg(aim, goal)) <= .3) {
 					move.bearing = goal;
 					aim = null;
+					speed = 0;
 				} else move.bearing = wrapDeg(bearing + turn);
 				move.around = at;
 			}
 			if (move.pitch !== void 0) move.around = at;
-		} else aim = tiltAim = null;
+		} else {
+			aim = tiltAim = null;
+			speed = 0;
+		}
 		const spot = follow(), center = spot && map.getCenter?.();
 		if (spot && center) {
 			const off = metres([center.lng, center.lat], spot.at);
@@ -112,6 +136,7 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 		on = next;
 		stop();
 		aim = tiltAim = null;
+		speed = 0;
 		goal = heading;
 		tiltGoal = tilt;
 		if (next) {
@@ -148,11 +173,31 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 				if (since >= .4) gap = 0;
 				else if (since > 0) gap = Math.max(since, gap * Math.exp(-since / 1));
 			}
+			const was = goal;
 			if (next === null || goal === null) goal = next;
 			else {
 				const off = turnDeg(goal, next);
 				if (Math.abs(off) > 2) goal = wrapDeg(goal + off - Math.sign(off) * 2);
 			}
+			if (coast) {
+				if (goal === null || was === null) {
+					moves.length = 0;
+					rate = 0;
+					unwound = goal ?? 0;
+				} else if (goal !== was) {
+					const at = now();
+					if (moves.length && at - moves[moves.length - 1][0] > 400) {
+						moves.length = 0;
+						rate = 0;
+					}
+					unwound += turnDeg(was, goal);
+					moves.push([at, unwound]);
+					while (moves.length > 2 && at - moves[1][0] >= 300) moves.shift();
+					const span = (at - moves[0][0]) / 1e3;
+					if (span >= .1) rate = Math.max(-180, Math.min(180, (unwound - moves[0][1]) / span));
+				}
+			}
+			if (goal !== was) movedAt = now();
 			if (tilt === null || tiltGoal === null) tiltGoal = tilt;
 			else {
 				const off = tilt - tiltGoal;
@@ -169,4 +214,4 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 		}
 	};
 }
-export { FOLLOW_TAU, GAP_K, GAP_MAX, SETTLE_DEG, TURN_TAU, createHeadingUp };
+export { COAST_EASE, COAST_FADE, COAST_S, FOLLOW_TAU, GAP_K, GAP_MAX, RATE_MIN_S, RATE_S, SETTLE_DEG, TURN_TAU, createHeadingUp };

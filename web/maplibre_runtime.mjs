@@ -640,6 +640,9 @@ var shapesReady = fetch(serverUrl("./track_shapes.json"), { cache: "no-cache" })
 }).catch(() => {});
 var PHONE = matchMedia("(max-width:720px),(pointer:coarse)").matches;
 var RIDE_PX = ((m) => m ? +m[1] : PHONE ? 1.5 : 0)(location.hash.match(/ridepx=([\d.]+)/));
+var ANDROID = /Android/.test(navigator.userAgent);
+var COAST = ANDROID && !location.hash.includes("nocoast");
+var TURN_PX = ((m) => m ? +m[1] : 1.5)(location.hash.match(/turnpx=([\d.]+)/));
 var REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
 var TRAIN_FPS = 30;
 var FOLLOW_FPS = 30;
@@ -869,9 +872,13 @@ var headingUp = createHeadingUp({
 	here: () => lastFix ? [lastFix.longitude, lastFix.latitude] : null,
 	paused: () => !wantsHeading() || followQuiet(),
 	follow: followSpot,
-	pace: /Android/.test(navigator.userAgent),
+	pace: ANDROID,
+	coast: COAST,
 	frame: (run, fast) => {
-		cameraFrame.push(run);
+		cameraFrame.push((time) => {
+			run(time);
+			turnPixels();
+		});
 		if (fast) trainFrameNow();
 		else trainFrameSoon(frameMs() - 1e3 / 120);
 	},
@@ -880,8 +887,39 @@ var headingUp = createHeadingUp({
 		appBridge?.headingUp(on);
 		drawHeadingButton();
 		trainFrameSoon(0);
+		turnPixels();
 	}
 });
+var TURN_PX_REST = 600;
+var turnFrom = 0;
+var turnRest = 0;
+function drawPixels(px) {
+	const inner = map;
+	inner._overridePixelRatio = px;
+	inner._resizeInternal();
+	map.redraw();
+}
+function turnPixels() {
+	if (ANDROID && TURN_PX && headingUp.turning && !pixelSize && !rider.ride) {
+		if (turnRest) {
+			clearTimeout(turnRest);
+			turnRest = 0;
+		}
+		if (!turnFrom && map.getPixelRatio() > TURN_PX) {
+			turnFrom = map.getPixelRatio();
+			drawPixels(TURN_PX);
+		}
+	} else if (turnFrom && !turnRest) turnRest = setTimeout(function rest() {
+		if (rider.ride) {
+			turnRest = setTimeout(rest, TURN_PX_REST);
+			return;
+		}
+		turnRest = 0;
+		const from = turnFrom;
+		turnFrom = 0;
+		if (map.getPixelRatio() === TURN_PX && !pixelSize) drawPixels(from);
+	}, TURN_PX_REST);
+}
 {
 	const control = geolocate, fit = control._updateCamera;
 	control._updateCamera = (position) => {
