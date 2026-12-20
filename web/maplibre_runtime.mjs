@@ -2074,9 +2074,11 @@ function showFps(on) {
 		return;
 	}
 	if (fpsTimer) return;
+	const appMap = document.documentElement.dataset.app === "map";
 	if (!fpsBox) {
 		const o = fpsBox = document.createElement("pre");
 		o.style.cssText = "position:fixed;z-index:99;left:4px;bottom:4px;margin:0;padding:6px 8px;font:11px/1.35 ui-monospace,monospace;background:rgba(0,0,0,.78);color:#fff;border-radius:8px;pointer-events:none;white-space:pre";
+		if (appMap) o.style.cssText += ";bottom:auto;top:68px;left:calc(4px + var(--safe-left));max-width:calc(100% - 66px - var(--safe-left) - var(--safe-right));box-sizing:border-box;white-space:pre-wrap";
 		document.body.append(o);
 	}
 	fpsBox.hidden = false;
@@ -2119,7 +2121,7 @@ function showFps(on) {
 		f0 = f1;
 		const { gaps, delays } = headingClock.take(), { sensor, hz } = nativeMeasure, fromJs = sensor?.from === "js" ? "(JS부터)" : "", webHz = refreshHz(raf);
 		o.textContent = `${rider.ride ? "탑승 중" : "지도"} ${(iv.length * 1e3 / s).toFixed(0)} fps · 늦은 프레임 ${iv.filter((x) => x > 20).length} / ${iv.filter((x) => x > 33).length} · 가장 긴 간격 ${ms(iv)} ms\n지도 JS 평균 ${avg(js)} · 최장 ${ms(js)} ms · 카메라 ${avg(cam)} / ${ms(cam)} ms\n${devicePixelRatio}x(그림 ${map.getPixelRatio()}x) ${innerWidth}×${innerHeight}\n방향 도착 간격 ${gapText(gaps)} · 평균/p90/최대\n센서 간격${fromJs} ${gapText(sensor && sensor.n ? sensor : null)}\n센서→웹${fromJs} p50/p90 ${delayText(delays)}\n주사율 기기 ${hz ? hz.toFixed(0) : "-"} · 웹 rAF ${webHz ? webHz.toFixed(0) : "-"} Hz · ${platformName(navigator.userAgent)}${cityBuildings ? ((i) => `\n건물 지음 ${i.built}개 · 짓기 ${(i.buildMs / 1e3).toFixed(1)} s · 들고 있는 것 ${i.ready}타일 ${(i.bytes / 1e6).toFixed(0)} MB · 미리 짓기 ${prebuildWant() ? "켬" : "끔"}`)(cityBuildings.info()) : ""}\n열차 층 ${per("trains")} · 이름표 ${per("signs")} · 이름표 조회 ${per("signQueries")} 번/초 · 절전 ${saverOn ? "켬" : "끔"}`;
-		o.style.bottom = `${4 + (map.getPadding().bottom || 0)}px`;
+		if (!appMap) o.style.bottom = `${4 + (map.getPadding().bottom || 0)}px`;
 		iv.length = js.length = cam.length = raf.length = 0;
 	}, 1e3);
 	const run = fpsTimer;
