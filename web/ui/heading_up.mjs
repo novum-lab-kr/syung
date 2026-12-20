@@ -3,15 +3,19 @@ import { turnDeg, wrapDeg } from "../lib/heading.mjs";
 var TURN_TAU = .08;
 var FOLLOW_TAU = .25;
 var SETTLE_DEG = .3;
+var GAP_K = .75;
+var GAP_MAX = .4;
 var EASE_MS = 300;
 var START_ZOOM = 16;
 var NORTH_TRIES = 6;
 var M_PER_DEG = 111320;
 var SETTLE_M = .05;
 var nextFrame = (run) => typeof requestAnimationFrame === "function" ? requestAnimationFrame(run) : setTimeout(() => run(Date.now()), 16);
+var clock = () => typeof performance === "object" ? performance.now() : Date.now();
 var metres = (from, to) => Math.hypot((to[0] - from[0]) * M_PER_DEG * Math.cos((from[1] + to[1]) / 2 * Math.PI / 180), (to[1] - from[1]) * M_PER_DEG);
-function createHeadingUp({ map, here, paused, changed, follow = () => null, frame = nextFrame }) {
+function createHeadingUp({ map, here, paused, changed, follow = () => null, frame = nextFrame, now = clock, pace = false }) {
 	let on = false, heading = null, timer = null, running = false, last = 0, chasing = false;
+	let gap = 0, pushedAt = 0;
 	let goal = null, aim = null;
 	let tilt = null, tiltGoal = null, tiltAim = null;
 	const tiltTarget = () => Math.max(0, Math.min(map.getMaxPitch(), tiltGoal));
@@ -46,12 +50,12 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 				set(false);
 				return;
 			}
-			const bearing = map.getBearing(), part = 1 - Math.exp(-seconds / TURN_TAU);
+			const bearing = map.getBearing(), part = 1 - Math.exp(-seconds / TURN_TAU), aimPart = 1 - Math.exp(-seconds / Math.max(TURN_TAU, gap * GAP_K));
 			if (tiltGoal !== null) {
 				const pitch = map.getPitch(), target = tiltTarget();
 				if (tiltAim === null && Math.abs(target - pitch) > .3) tiltAim = pitch;
 				if (tiltAim !== null) {
-					tiltAim += (target - tiltAim) * part;
+					tiltAim += (target - tiltAim) * aimPart;
 					const most = 90 * seconds, lean = Math.max(-most, Math.min(most, (tiltAim - pitch) * part));
 					if (Math.abs(pitch + lean - target) <= .3 && Math.abs(tiltAim - target) <= .3) {
 						move.pitch = target;
@@ -61,7 +65,7 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 			} else tiltAim = null;
 			if (aim === null && Math.abs(turnDeg(bearing, goal)) > .3) aim = bearing;
 			if (aim !== null) {
-				aim = wrapDeg(aim + turnDeg(aim, goal) * part);
+				aim = wrapDeg(aim + turnDeg(aim, goal) * aimPart);
 				const left = turnDeg(bearing, aim), most = 180 * seconds, turn = Math.max(-most, Math.min(most, left * part));
 				if (Math.abs(turnDeg(bearing + turn, goal)) <= .3 && Math.abs(turnDeg(aim, goal)) <= .3) {
 					move.bearing = goal;
@@ -135,6 +139,15 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 		push(next, pitch = null) {
 			heading = next;
 			tilt = next === null ? null : pitch;
+			if (next === null) {
+				pushedAt = 0;
+				gap = 0;
+			} else if (pace) {
+				const at = now(), since = pushedAt ? (at - pushedAt) / 1e3 : 0;
+				pushedAt = at;
+				if (since >= .4) gap = 0;
+				else if (since > 0) gap = Math.max(since, gap * Math.exp(-since / 1));
+			}
 			if (next === null || goal === null) goal = next;
 			else {
 				const off = turnDeg(goal, next);
@@ -156,4 +169,4 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 		}
 	};
 }
-export { FOLLOW_TAU, SETTLE_DEG, TURN_TAU, createHeadingUp };
+export { FOLLOW_TAU, GAP_K, GAP_MAX, SETTLE_DEG, TURN_TAU, createHeadingUp };

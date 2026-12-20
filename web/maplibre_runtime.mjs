@@ -691,11 +691,20 @@ function trainFrameSoon(ms) {
 	trainAt = at;
 	trainTimer = setTimeout(() => {
 		trainTimer = 0;
-		requestAnimationFrame((time) => {
-			for (const run of cameraFrame.splice(0)) run(time);
-			if (!map.isMoving()) drawTrains();
-		});
+		trainFrameRaf();
 	}, ms);
+}
+var trainRaf = 0;
+function trainFrameRaf() {
+	if (!trainRaf) trainRaf = requestAnimationFrame((time) => {
+		trainRaf = 0;
+		for (const run of cameraFrame.splice(0)) run(time);
+		if (!map.isMoving()) drawTrains();
+	});
+}
+function trainFrameNow() {
+	if (document.hidden || rideInfoOn) return;
+	trainFrameRaf();
 }
 document.addEventListener("visibilitychange", () => {
 	if (!document.hidden) trainFrameSoon(0);
@@ -859,9 +868,11 @@ var headingUp = createHeadingUp({
 	here: () => lastFix ? [lastFix.longitude, lastFix.latitude] : null,
 	paused: () => !wantsHeading() || followQuiet(),
 	follow: followSpot,
+	pace: /Android/.test(navigator.userAgent),
 	frame: (run, fast) => {
 		cameraFrame.push(run);
-		trainFrameSoon(fast ? 0 : frameMs() - 1e3 / 120);
+		if (fast) trainFrameNow();
+		else trainFrameSoon(frameMs() - 1e3 / 120);
 	},
 	changed: (on) => {
 		headingQuiet = on;
