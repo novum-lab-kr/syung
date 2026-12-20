@@ -4,6 +4,7 @@ import type { LocationHeadingObject } from 'expo-location';
 import { Platform } from 'react-native';
 import { createHeadingFeed, DECLINATION, trueHeading, type Heading } from '../../../web/lib/heading.mts';
 import { MAP_PORT } from '../config';
+import { noteJsSample } from './headingMeasure';
 import { loadLocation } from './useMyLocation';
 
 // expo-location 의 정확도는 도가 아니라 등급이다(3 은 20도 · 2 는 35도 · 1 은 50도 안쪽) → ± 도. 0 은 못 믿는 값
@@ -21,7 +22,10 @@ export function readHeading({ trueHeading: north, magHeading, accuracy }: Locati
 // iOS: 기울기만(onTilt · CoreMotion 중력) — 방향은 expo-location. 모듈이 없는 옛 빌드 · 센서가 없는 폰은 expo-location 그대로 · 기울기는 모름(null)
 // pitch 는 옛 안드로이드 빌드(6단계 모듈)엔 없다
 // direct: 모듈이 지도 웹뷰에 바로 넣는 중(9단계 — RN JS 스레드 · Fabric 화면 명령을 건너뛴다). 그동안 JS 는 방향 값을 다리로 보내지 않는다
-interface AndroidHeadingEvent { magHeading: number; pitch?: number; level: number; estimate: number | null; direct?: boolean }
+// at: 측정 상자를 켠 동안 센서가 잰 시각(유닉스 ms · 10단계부터 · 끄면 null)
+interface AndroidHeadingEvent { magHeading: number; pitch?: number; level: number; estimate: number | null; direct?: boolean; at?: number | null }
+// 측정 상자를 켠 동안 방향 값에 붙는 센서 시각(유닉스 ms · 계획서 「계약 정본」 측정 상자) — 묶기(createHeadingFeed)는 받은 값을 그대로 내보내 칸이 남는다
+export type MeasuredHeading = Heading & { at?: number }
 interface TiltEvent { pitch: number }
 interface DeviceHeadingModule {
   isAvailable(): boolean;   // 안드로이드에서 방향을 줄 수 있나(iOS 는 늘 false)
@@ -35,10 +39,11 @@ interface DeviceHeadingModule {
 const readPitch = (pitch: unknown): number | null => (typeof pitch === 'number' && Number.isFinite(pitch) ? Math.min(180, Math.max(0, pitch)) : null);
 
 // 안드로이드 모듈 값 → 방향. 회전 벡터는 자북 기준이라 편각을 더한다. 오차 추정(도)이 오면 그것, 아니면 등급(expo-location 과 같은 표)
-export function readAndroidHeading({ magHeading, pitch, level, estimate }: AndroidHeadingEvent): Heading | null {
+export function readAndroidHeading({ magHeading, pitch, level, estimate, at }: AndroidHeadingEvent): MeasuredHeading | null {
   const degrees = estimate ?? ACCURACY_DEG[level];
   if (degrees === undefined || !Number.isFinite(magHeading)) return null;
-  return { heading: trueHeading(magHeading), accuracy: degrees, pitch: readPitch(pitch) };
+  const reading = { heading: trueHeading(magHeading), accuracy: degrees, pitch: readPitch(pitch) };
+  return typeof at === 'number' && Number.isFinite(at) ? { ...reading, at } : reading;
 }
 
 function deviceHeading(): DeviceHeadingModule | null {
@@ -65,9 +70,9 @@ const WATCH_RETRY = 5000;   // 센서가 오류로 끊기면 이만큼 뒤 다�
 
 // 듣기 시작. 돌려주는 함수를 부르면 그만 듣고, 알던 방향이 있으면 null 을 한 번 알린다
 // delivered = 이 값은 모듈이 이미 지도에 넣었다(안드로이드 바로 넣기) — 받는 쪽은 단추 글자만 바꾸고 다리로 보내지 않는다
-export function followPhoneHeading(on: (reading: Heading | null, delivered: boolean) => void): () => void {
+export function followPhoneHeading(on: (reading: MeasuredHeading | null, delivered: boolean) => void): () => void {
   let direct = false;
-  const feed = createHeadingFeed((reading) => on(reading, reading !== null && direct));
+  const feed = createHeadingFeed((reading: MeasuredHeading | null) => on(reading, reading !== null && direct));
   const android = androidHeading();
   if (android) {
     const subscription = android.addListener('onHeading', (event) => {
@@ -95,9 +100,12 @@ export function followPhoneHeading(on: (reading: Heading | null, delivered: bool
     tilt = null;
     pitch = null;
   };
-  const push = (reading: Heading | null) => {
+  // at = 측정 상자를 켠 동안 JS 가 받은 시각(iOS 는 센서 시각을 모른다) · 기울기만 바뀐 값에는 싣지 않는다(옛 시각이 지연으로 잡히지 않게)
+  const push = (reading: Heading | null, at: number | null) => {
     last = reading;
-    feed.push(reading && { ...reading, pitch });
+    const next: MeasuredHeading | null = reading && { ...reading, pitch };
+    if (next && at !== null) next.at = at;
+    feed.push(next);
     if (reading && !tilt && tiltModule) {
       tilt = tiltModule.addListener('onTilt', (event) => {
         pitch = readPitch(event.pitch);
@@ -121,7 +129,7 @@ export function followPhoneHeading(on: (reading: Heading | null, delivered: bool
     try {
       const Location = await loadLocation();
       if (!Location || closed) return;
-      const subscription = await Location.watchHeadingAsync((reading) => { if (!closed && !broken) push(readHeading(reading)); }, broke);
+      const subscription = await Location.watchHeadingAsync((reading) => { if (!closed && !broken) push(readHeading(reading), noteJsSample()); }, broke);
       if (closed || broken) subscription.remove(); else remove = () => subscription.remove();
     } catch {
       // 방향 센서가 없거나 못 켰다 — 지금처럼 걸어간 쪽을 본다

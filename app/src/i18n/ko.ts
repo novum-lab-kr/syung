@@ -238,6 +238,8 @@ export const ko = {
   'menu.stopAlertFinal': '도착역만',
   'menu.devMode': '개발자 모드',
   'menu.devModeNote': '가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요',
+  'menu.measure': '측정 표시',
+  'menu.measureNote': '지도 구석에 화면 · 방향 숫자를 보여요',
   'menu.events': '문화행사',
   'menu.eventsNote': '오늘 하는 서울 공연 · 전시 · 축제를 지도에',
   'menu.crowd': '혼잡도',

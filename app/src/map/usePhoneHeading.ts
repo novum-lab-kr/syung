@@ -25,7 +25,8 @@ export function usePhoneHeading(wanted: boolean, send: (command: AppCommand) => 
     return followPhoneHeading((reading, delivered) => {
       setPoint((shown) => (reading ? steadyCompassPoint(reading.heading, shown) : null));   // 경계에서 손 떨림으로 글자가 깜빡이지 않게(웹과 같은 문턱)
       if (delivered) return;   // 안드로이드 모듈이 지도 웹뷰에 바로 넣었다
-      send(reading ? { type: 'heading', heading: reading.heading, accuracy: reading.accuracy, pitch: reading.pitch ?? null } : { type: 'heading', heading: null, accuracy: null });
+      // at: 측정 상자를 켠 동안만 실린다(headingMeasure)
+      send(reading ? { type: 'heading', heading: reading.heading, accuracy: reading.accuracy, pitch: reading.pitch ?? null, ...(reading.at === undefined ? {} : { at: reading.at }) } : { type: 'heading', heading: null, accuracy: null });
     });
   }, [listening, send]);
   return point;

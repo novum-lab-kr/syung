@@ -227,6 +227,8 @@ export const ja: Record<TextKey, string> = {
   'menu.stopAlertFinal': '到着駅だけ',
   'menu.devMode': '開発者モード',
   'menu.devModeNote': '偽のGPSで乗車を試します · 地図が再読み込みされます',
+  'menu.measure': '計測表示',
+  'menu.measureNote': '地図の隅に画面と方位の数値を表示します',
   'menu.events': '文化イベント',
   'menu.eventsNote': '今日のソウルの公演 · 展示 · 祭りを地図に',
   'menu.crowd': '混雑度',

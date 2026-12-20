@@ -227,6 +227,8 @@ export const en: Record<TextKey, string> = {
   'menu.stopAlertFinal': 'Final stop only',
   'menu.devMode': 'Developer mode',
   'menu.devModeNote': 'Test riding with fake GPS · The map reloads',
+  'menu.measure': 'Measurements',
+  'menu.measureNote': 'Shows frame and heading numbers in the map corner',
   'menu.events': 'Cultural events',
   'menu.eventsNote': 'Today\'s Seoul shows, exhibitions and festivals on the map',
   'menu.crowd': 'Crowds',
