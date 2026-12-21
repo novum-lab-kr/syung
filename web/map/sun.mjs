@@ -68,10 +68,17 @@ precision mediump float;in vec2 uv;uniform sampler2D t;uniform vec4 c;out vec4 o
 		this.fbo = gl.createFramebuffer();
 		this.w = 0;
 		this.h = 0;
+		this.loc = {
+			m: gl.getUniformLocation(this.pMask, "m"),
+			t: gl.getUniformLocation(this.pComp, "t"),
+			c: gl.getUniformLocation(this.pComp, "c"),
+			aMask: gl.getAttribLocation(this.pMask, "a"),
+			aComp: gl.getAttribLocation(this.pComp, "a")
+		};
 	}
 	render(gl, options) {
 		if (!this.geo || !this.geo.data.length || this.alpha <= 0) return;
-		const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, prevFbo = gl.getParameter(gl.FRAMEBUFFER_BINDING), prevVp = gl.getParameter(gl.VIEWPORT);
+		const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, L = this.loc;
 		if (W !== this.w || H !== this.h) {
 			gl.bindTexture(gl.TEXTURE_2D, this.tex);
 			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -98,34 +105,32 @@ precision mediump float;in vec2 uv;uniform sampler2D t;uniform vec4 c;out vec4 o
 		const M = options.defaultProjectionData.mainMatrix, MT = Array.from(M), { ox, oy } = this.geo;
 		for (let r = 0; r < 4; r++) MT[12 + r] = M[r] * ox + M[4 + r] * oy + M[12 + r];
 		gl.useProgram(this.pMask);
-		gl.uniformMatrix4fv(gl.getUniformLocation(this.pMask, "m"), false, new Float32Array(MT));
+		gl.uniformMatrix4fv(L.m, false, new Float32Array(MT));
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
 		if (this.dirty) {
 			gl.bufferData(gl.ARRAY_BUFFER, this.geo.data, gl.DYNAMIC_DRAW);
 			this.dirty = false;
 		}
-		let loc = gl.getAttribLocation(this.pMask, "a");
-		gl.enableVertexAttribArray(loc);
-		gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+		gl.enableVertexAttribArray(L.aMask);
+		gl.vertexAttribPointer(L.aMask, 2, gl.FLOAT, false, 0, 0);
 		gl.drawArrays(gl.TRIANGLES, 0, this.geo.data.length / 2);
-		gl.bindFramebuffer(gl.FRAMEBUFFER, prevFbo);
-		gl.viewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		gl.viewport(0, 0, W, H);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		gl.useProgram(this.pComp);
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindTexture(gl.TEXTURE_2D, this.tex);
-		gl.uniform1i(gl.getUniformLocation(this.pComp, "t"), 0);
+		gl.uniform1i(L.t, 0);
 		const a = this.alpha, C = this.color || [
 			.11,
 			.17,
 			.2
 		];
-		gl.uniform4f(gl.getUniformLocation(this.pComp, "c"), C[0] * a, C[1] * a, C[2] * a, a);
+		gl.uniform4f(L.c, C[0] * a, C[1] * a, C[2] * a, a);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-		loc = gl.getAttribLocation(this.pComp, "a");
-		gl.enableVertexAttribArray(loc);
-		gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+		gl.enableVertexAttribArray(L.aComp);
+		gl.vertexAttribPointer(L.aComp, 2, gl.FLOAT, false, 0, 0);
 		gl.drawArrays(gl.TRIANGLES, 0, 6);
 	}
 };

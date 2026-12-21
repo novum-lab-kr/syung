@@ -739,7 +739,7 @@ var map = new maplibregl.Map({
 		}]
 	},
 	attributionControl: false,
-	canvasContextAttributes: { antialias: !location.hash.includes("noaa") },
+	canvasContextAttributes: { antialias: !ANDROID && !location.hash.includes("noaa") },
 	locale: {
 		"GeolocateControl.FindMyLocation": tr("내 위치 찾기"),
 		"GeolocateControl.LocationNotAvailable": tr("내 위치를 쓸 수 없어요")
@@ -936,10 +936,11 @@ var HIDE_ZOOM = 24;
 var labelsAway = false;
 var labelRest = 0;
 var labelUndo = [];
+var lineLabelLayers = () => map.getLayersOrder().filter((id) => map.getLayer(id)?.type === "symbol" && map.getLayoutProperty(id, "symbol-placement") === "line");
 function hideTurnLabels(on) {
 	if (on === labelsAway) return;
 	labelsAway = on;
-	if (on) for (const id of TURN_LABEL_LAYERS) {
+	if (on) for (const id of /* @__PURE__ */ new Set([...TURN_LABEL_LAYERS, ...lineLabelLayers()])) {
 		const layer = map.getLayer(id);
 		if (!layer) continue;
 		const serialize = Object.getPrototypeOf(layer).serialize;

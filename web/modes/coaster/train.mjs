@@ -1044,9 +1044,7 @@ var CoasterTrain = class CoasterTrain {
 		gl.uniform1f(U.u_riderLight, o.dark ? .85 : .78);
 		gl.uniform3fv(U.u_pal, this.pal);
 		gl.uniform3fv(U.u_light, SUN);
-		const oldActive = gl.getParameter(gl.ACTIVE_TEXTURE);
 		gl.activeTexture(gl.TEXTURE0);
-		const oldTex = gl.getParameter(gl.TEXTURE_BINDING_2D);
 		gl.bindTexture(gl.TEXTURE_2D, this.badges);
 		gl.uniform1i(U.u_badges, 0);
 		gl.uniform1f(U.u_badgeText, o.zoom >= 16.5 ? 1 : 0);
@@ -1073,8 +1071,7 @@ var CoasterTrain = class CoasterTrain {
 		}
 		if (o.part === "foot") {
 			gl.bindVertexArray(null);
-			gl.bindTexture(gl.TEXTURE_2D, oldTex);
-			gl.activeTexture(oldActive);
+			gl.bindTexture(gl.TEXTURE_2D, null);
 			return;
 		}
 		gl.bindVertexArray(m.va);
@@ -1083,8 +1080,7 @@ var CoasterTrain = class CoasterTrain {
 		pass(m, 0, 1);
 		gl.depthMask(false);
 		gl.bindVertexArray(null);
-		gl.bindTexture(gl.TEXTURE_2D, oldTex);
-		gl.activeTexture(oldActive);
+		gl.bindTexture(gl.TEXTURE_2D, null);
 		if (o.dark && (W >= LOD_MID || lod)) {
 			const b = this.meshes.get("bulbs"), s = bulbSize(z, o.pixelRatio || 1, .5), UB = this.uniB;
 			gl.useProgram(this.pb);

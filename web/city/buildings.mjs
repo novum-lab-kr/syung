@@ -1297,10 +1297,6 @@ var CityBuildings = class {
 			this.signTex.set(gl, T = t);
 		}
 		if (T) {
-			const act = gl.getParameter(gl.ACTIVE_TEXTURE);
-			gl.activeTexture(gl.TEXTURE0 + unit);
-			gl.bindTexture(gl.TEXTURE_2D, T);
-			gl.activeTexture(act);
 			gl.uniform1fv(u.u_signHW, A.hWidth);
 			gl.uniform1fv(u.u_signVL, A.vLen);
 		}
@@ -1347,8 +1343,16 @@ var CityBuildings = class {
 			buf[k * 2] = s + 1 + publicKind(name) * 64;
 			buf[k * 2 + 1] = s >= 0 ? N.width[s] : .5;
 		});
-		const A = NAME_ATLAS, unit = 15, act = gl.getParameter(gl.ACTIVE_TEXTURE);
+		const A = NAME_ATLAS, unit = 15;
 		let T = (this.nameTex ||= /* @__PURE__ */ new WeakMap()).get(gl);
+		let stale = !T;
+		for (let i = 0; !stale && i < A.slots; i++) stale = T.ver[i] !== N.ver[i];
+		if (!stale) {
+			gl.uniform1i(u.u_nameText, unit);
+			gl.uniform4fv(u.u_name, buf);
+			return;
+		}
+		const act = gl.getParameter(gl.ACTIVE_TEXTURE);
 		gl.activeTexture(gl.TEXTURE0 + unit);
 		if (!T) {
 			const t = gl.createTexture();
