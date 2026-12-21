@@ -82,6 +82,10 @@ function body(t) {
   const faces = [], seen = [], listeners = {}, map = Object.assign(Object.create({triggerRepaint() {}}), fakeMap({now: () => Date.now()}));   // 본체는 막은 triggerRepaint 를 지워 원형의 것으로 되돌린다
   const geolocate = {_watchState: 'ACTIVE_LOCK', _updateCamera() { seen.push('fit'); }, on: (type, listener) => { listeners[type] = listener; }};
   map.isZooming = () => false; map.on = (type, listener) => { listeners[type] = listener; };
+  // 가게 이름표 층(17단계 — 돌리기가 켜진 동안 숨긴다): 라이브러리 층처럼 minzoom 은 값 · serialize 는 원형에 둔다
+  const layers = {}, Layer = {serialize() { return {minzoom: this.minzoom}; }};
+  for (const [id, minzoom] of [['bm-label-shop-kr', 16], ['bm-label-shop', 16], ['bm-label-poi', 15], ['bm-label-bld', 17]]) layers[id] = Object.assign(Object.create(Layer), {minzoom});
+  map.getLayer = id => layers[id];
   const page = {hidden: false, addEventListener: (type, listener) => { listeners[type] = listener; }};
   const deps = {createHeadingUp, createHeadingClock,   // 측정 상자(10단계)의 방향 도착 시계 — 이 구간에서 만든다
     createCompass: () => assert.fail('앱은 센서를 안 듣는다'), headingYaw: heading => heading, isFaint: () => false, map, geolocate, document: page,
@@ -93,7 +97,7 @@ function body(t) {
     ${cut("geolocate.on('geolocate',e=>{", "let selected=")}
     return {headingUp,rideInfoScreen,actions:{${cut('heading:(reading', 'centerPin:')}},journey:{${main.match(/createJourneyMap\(\{map,[^\n]*?(unlockLocation[^\n]*)/)[1]}
     }}`)(...Object.values(deps));
-  return {...made, map, page, geolocate, listeners, faces, seen, locate: () => listeners.geolocate({coords: {longitude: 127, latitude: 37.5}})};
+  return {...made, map, layers, page, geolocate, listeners, faces, seen, locate: () => listeners.geolocate({coords: {longitude: 127, latitude: 37.5}})};
 }
 
 test('앱이 방향을 첫 위치보다 먼저 보내도 위치가 오면 쓴다 · 정보 화면 · 숨긴 화면에서 돌아와도 다시 쓴다', t => {
@@ -215,4 +219,15 @@ test('아이폰(coast · pace 없음): 9단계 전 그대로 — 같은 값에 �
   assert.deepEqual(plain, again);
   const coasted = turnRun({coast: true, pace: false}).seen;
   assert.notDeepEqual(plain, coasted);   // coast 는 켤 때만 다르다(시험이 실제로 차이를 보는지)
+});
+
+test('돌리기가 켜진 동안 가게 · 큰 곳 이름표를 숨기고(아이폰 · 안드로이드) 끄면 되돌린다 · 건물 이름은 그대로', t => {
+  const run = body(t), minzooms = () => Object.fromEntries(Object.entries(run.layers).map(([id, layer]) => [id, layer.minzoom]));
+  run.locate(); run.actions.heading({heading: 90, accuracy: 5});
+  run.headingUp.set(true);
+  assert.deepEqual(minzooms(), {'bm-label-shop-kr': 24, 'bm-label-shop': 24, 'bm-label-poi': 24, 'bm-label-bld': 17});
+  assert.equal(run.layers['bm-label-shop'].serialize().minzoom, 16);   // 스타일 저장 · 비교엔 진짜 값
+  run.headingUp.set(false);
+  assert.deepEqual(minzooms(), {'bm-label-shop-kr': 16, 'bm-label-shop': 16, 'bm-label-poi': 15, 'bm-label-bld': 17});
+  assert.ok(!Object.hasOwn(run.layers['bm-label-shop'], 'serialize'));
 });

@@ -190,7 +190,7 @@ export interface RoofLabelsDeps {
   heights:() => { minH:number; missingH:number };   // 도시 팩 높이 기본값(missingHeightM · minimumHeightM)
   lowRise:() => { maxHeightM:number; zoom:readonly [number, number] } | null;
   turning:() => boolean;   // 폰 방향으로 지도가 도는 중(안드로이드만 참 — 아이폰은 늘 거짓이라 그대로)
-  away:() => boolean;   // 지도가 도는 동안 가게 · 건물 이름표를 숨긴다(안드로이드만 · 멈추고 0.3초 뒤 거짓 — 본체 hideTurnLabels · 13단계)
+  away:() => boolean;   // 폰 방향으로 지도 돌리기가 켜진 동안 가게 이름표와 같이 숨긴다(아이폰 · 안드로이드 · 끄면 거짓 — 본체 placesAway · 17단계)
 }
 // 멈추거나 타일이 온 뒤 이름 후보를 다시 모으기까지 기다리는 시간 — 모으기(건물 모양 풀기)가 휴대폰 이동 중 가장 큰 몫이라(2026-12-14 잼 약 15%) 잇단 이동 · 타일 도착을 한 번으로 묶는다(150 → 400 ms · 사용자 선택 M1)
 const COLLECT_WAIT_MS = 400;
