@@ -11,6 +11,7 @@ import { buildRoadTileOff, mergeBuildingTilesOff } from './tile_jobs.mts';
 import { addShopLayer, bigPoiFilter, osmShopFilter } from './shops.mts';
 import { OSM_ICON_EXPR, osmKind, SHOP_COLOR, SHOP_GLYPH, shopIcon } from './shop_kinds.mts';
 import { addSidewalkLayer, SIDEWALK_LAYER } from './sidewalks.mts';
+import { afterTurn } from '../ui/heading_up.mts';
 import type { AddLayerObject, CircleLayerSpecification, CustomLayerInterface, ExpressionSpecification, FilterSpecification, GeoJSONSource, GeolocateControl, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 // 스타일 식은 maplibre 타입이 정해진 길이의 튜플이라 펼친(...) 단계 목록은 식으로 알려 준다(실행 때 아무것도 안 한다)
 type Expr = ExpressionSpecification;
@@ -120,8 +121,9 @@ function followLatinPoi(map:MapLibre,keys:readonly string[]){
     source.setData({type:'FeatureCollection',features});
   };
   const soon=()=>{if(!timer)timer=window.setTimeout(rebuild,120)};
-  map.on('moveend',soon);
-  map.on('sourcedata',event=>{if(event.sourceId==='ofm'&&event.isSourceLoaded)soon()});
+  const later=afterTurn(soon);   // 지도 돌리기 · 따라가기의 프레임 이동 · 그동안 온 타일은 멈춘 뒤 한 번(ui/heading_up afterTurn)
+  map.on('moveend',later);
+  map.on('sourcedata',event=>{if(event.sourceId==='ofm'&&event.isSourceLoaded)later()});
   soon();
 }
 

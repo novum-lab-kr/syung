@@ -12,6 +12,7 @@ import { romanizeKorean } from '../lib/romanize.mts';
 import { readTileJson, tileUrl, type TileJson } from './tilejson.mts';
 import { GROUND_FLOORS, OSM_REDUCED_CLASSES } from './shop_floors.mts';
 import { OSM_ICON_EXPR, SHOP_ICON_EXPR, type ShopKind } from './shop_kinds.mts';
+import { afterTurn } from '../ui/heading_up.mts';
 
 type Expr = ExpressionSpecification;
 export const SHOP_SOURCE = 'shops';
@@ -137,8 +138,9 @@ function followLatinShops(map:MapLibre) {
     source.setData({ type: 'FeatureCollection', features });
   };
   const soon = () => { if (!timer) timer = window.setTimeout(rebuild, 150) };
-  map.on('moveend', soon);
-  map.on('sourcedata', event => { if (event.sourceId === SHOP_SOURCE && event.isSourceLoaded) soon() });
+  const later = afterTurn(soon);   // 지도 돌리기 · 따라가기의 프레임 이동 · 그동안 온 타일은 멈춘 뒤 한 번(ui/heading_up afterTurn)
+  map.on('moveend', later);
+  map.on('sourcedata', event => { if (event.sourceId === SHOP_SOURCE && event.isSourceLoaded) later() });
   soon();
 }
 

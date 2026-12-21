@@ -15,6 +15,7 @@ import { hideShops, OSM_SHOP_LAYER, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIc
 import { osmKind, type ShopKind } from '../map/shop_kinds.mts';
 import { createTileStamp, joinStamps } from '../map/tile_stamp.mts';
 import type { BuildingShopsView } from './building_shops_sheet.tsx';
+import { afterTurn } from './heading_up.mts';
 
 const MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
 const MALL_RADIUS_M = 120;   // 강남역지하쇼핑센터 점 둘레(건물 면 밖 가게만 — 넓히면 길가 가게까지 든다: 220 m 에 270~425곳)
@@ -190,7 +191,11 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
     osmDone = stamp; osmDoneBase = base;
   };
 
+  // 붙잡기(지도 돌리기를 켠 동안 — 본체가 가게 이름표 층 둘을 숨긴다 · 18단계): 숨은 층의 필터를 다시 거는 것도 바탕 타일을 통째로 다시 지어
+  //  안드로이드 흉내(CPU 4배 · z16)에서 그리기가 17~20 → 30장/초로 갈렸다. 붙잡은 동안은 세지 않고, 놓을 때 한 번 센다
+  let held = false, missed = false;
   const refresh = () => {
+    if (held) { missed = true; return }
     refreshOsm();
     if (!map.getSource(SHOP_SOURCE) || map.getZoom() < 16) return;   // (가게 타일이 없는 곳 · 줌)
     const cellM = shopCellM(map.getZoom()), stamp = joinStamps(stampOf('ofm'), stampOf(SHOP_SOURCE), stampOf(BUILDING_SOURCE), kind ?? '', cellM);
@@ -215,8 +220,9 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
   };
   let timer = 0;
   const soon = () => { if (!timer) timer = window.setTimeout(() => { timer = 0; refresh() }, 300) };
-  map.on('moveend', soon);
-  map.on('sourcedata', event => { if (event.isSourceLoaded && [SHOP_SOURCE, BUILDING_SOURCE, 'ofm'].includes(event.sourceId)) soon() });
+  const later = afterTurn(soon);   // 지도 돌리기 · 따라가기의 프레임 이동 · 그동안 온 타일은 멈춘 뒤 한 번(ui/heading_up afterTurn)
+  map.on('moveend', later);
+  map.on('sourcedata', event => { if (event.isSourceLoaded && [SHOP_SOURCE, BUILDING_SOURCE, 'ofm'].includes(event.sourceId)) later() });
 
   const openMall = (name:string):boolean => {
     const list = sameShopKind(mallShops.get(name) ?? []);
@@ -270,6 +276,7 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
 
   return {
     // 상단 줄에서 가게 종류를 골랐다(null = 전체): 지도 이름표를 바로 거르고 칸마다 하나를 다시 고른다(열려 있던 목록은 그대로 — 부르는 쪽이 정한다)
+    hold(on:boolean):void { held = on; if (!on && missed) { missed = false; refresh() } },
     setKind(next:ShopKind | null):void { if (next === kind) return; kind = next; setShopKind(map, next); refresh() },
     get kind():ShopKind | null { return kind },
     // 지도 누름(본체 click — 역 · 열차 · 행사 · 버스 다음): 가게 이름표 → 그 가게가 든 건물(모르면 열지 않는다 — 2026-12-17 사용자 「건물 모르는 가게 누르는 것도 고쳐줘」), 지하상가 이름표 → 상가 목록, 건물 → 그 건물. 열었으면 true

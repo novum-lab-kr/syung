@@ -6,6 +6,7 @@ import {buildBusPath, busPointAt, busPathSlice, busPathPasses, snapBusToPath, ne
 import {BusRenderer, busMercator, projectBusPoint, busModelScale, busPostScale, busStopGrowFrom} from './mesh.mts';
 import {BusRoadNetwork,busLinePointAt,busMetresPerPixel} from './roads.mts';
 import {journeyCasingPaint,journeyRidePaint,journeyStopPaint} from '../lib/journey_map_style.mts';
+import {afterTurn} from '../ui/heading_up.mts';
 import type {ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, MapSourceDataEvent} from 'maplibre-gl';
 import type {FeatureCollection} from 'geojson';
 import type {Box, BusMotion, BusPath, BusPoint, LngLatPt} from './motion.mts';
@@ -454,7 +455,7 @@ class BusLayer {
   declare selectedRoute:string | null; declare selection:Selection | null; declare updateDetail:((view:BusSheetView | null)=>void) | null; declare mode:string; declare status:string;
   declare pollMs:number; declare rtt:number; declare frame:number; declare frameTimer:Timer; declare pollTimer:Timer; declare viewTimer:Timer; declare moveSince:number | null; declare freshnessTimer:ReturnType<typeof setInterval> | 0; declare detailAt:number;
   declare paces:Map<string, Pace | null | Promise<void>>; declare paceIndex:Promise<Set<unknown>> | null; declare reduced:MediaQueryList; declare nearby:HTMLButtonElement | null; declare notice:HTMLParagraphElement; declare check:boolean;
-  declare move:()=>void; declare visibility:()=>void; declare motionChanged:()=>void; declare zoom:()=>void; declare inspect:()=>void; declare routeClick:(event:MouseEvent)=>void; declare remove:()=>void;
+  declare move:ReturnType<typeof afterTurn>; declare visibility:()=>void; declare motionChanged:()=>void; declare zoom:()=>void; declare inspect:()=>void; declare routeClick:(event:MouseEvent)=>void; declare remove:()=>void;
   declare stopNote:string; declare followNote:(text:string)=>void; declare stopNoteTimer:Timer | undefined; declare roadSoon:(ms:number)=>void; declare roadTimer:Timer | undefined; declare roadData:(e:MapSourceDataEvent)=>void;
   declare lineZoom:number; declare roadLines:boolean; declare box:Box | undefined; declare checkDetail:boolean | null | undefined; declare loading:boolean; declare staticController:AbortController | null | undefined;
   declare exitCoordinates:LngLatPt[] | undefined; declare requestKey:string | null | undefined; declare liveController:AbortController | null | undefined; declare routeStates:Record<string, RouteState> | undefined;
@@ -482,11 +483,12 @@ class BusLayer {
     // 멈춘 뒤 200 ms 에 화면 상자 · 도로 · 정류장을 새로 잡는다. 따라가기는 매 프레임 jumpTo → moveend 라 이 기다림이 끝나지 않아
     // 상자가 시작 자리에 얼고 상자 밖으로 나간 버스를 render 가 뺐다(2026-10-11 행님: 따라가는데 버스가 안 보임) — 계속 움직여도 VIEW_MAX_WAIT_MS 마다는 새로.
     // (버스 거르기는 render 가 지금 화면으로 한다. 이건 정류장 기둥 · 도로 차로 · 노선 선이 따라오게)
-    this.move = () => {
+    // 지도 돌리기 · 따라가기의 프레임 이동(ui/heading_up afterTurn)은 멈춘 뒤 한 번 — 도는 내내 VIEW_MAX_WAIT_MS 마다 도로 · 노선 선을 다시 넣지 않게
+    this.move = afterTurn(() => {
       clearTimeout(this.viewTimer); const now = performance.now(); this.moveSince ??= now;
       if (now - this.moveSince >= VIEW_MAX_WAIT_MS) { this.moveSince = null; this.refreshView(); return; }
       this.viewTimer = setTimeout(() => { this.moveSince = null; this.refreshView(); }, 200);
-    };
+    });
     this.visibility = () => {
       this.stopLive();
       if (!document.hidden) this.refreshView(); else this.clearScene();
@@ -510,7 +512,8 @@ class BusLayer {
     this.remove = () => this.destroy();
     // 도로 타일이 들어오면 새로 붙인다 — 움직이는 중에는 아직 도로에 붙인 선이 하나도 없을 때만(핀치로 막 줌 14 를 넘었을 때)
     this.roadSoon=(ms:number)=>{clearTimeout(this.roadTimer);this.roadTimer=setTimeout(()=>{if(!map.isMoving?.()||this.roadLinesPending())this.refreshView();},ms);};
-    this.roadData=(e:MapSourceDataEvent)=>{if(e.sourceId==='ofm'&&e.isSourceLoaded)this.roadSoon(250);};
+    // (지도 돌리기 · 따라가기 중 온 타일은 멈춘 뒤의 한 번에 합친다 — 도는 내내 도로 · 노선 선을 다시 넣었다 · 18단계)
+    this.roadData=(e:MapSourceDataEvent)=>{if(e.sourceId!=='ofm'||!e.isSourceLoaded)return;if(this.move.waiting())this.move();else this.roadSoon(250);};
     map.on('moveend', this.move); map.on('zoom', this.zoom); map.on('remove', this.remove);
     map.on('sourcedata',this.roadData);
     document.addEventListener('visibilitychange', this.visibility); this.reduced.addEventListener('change', this.motionChanged);

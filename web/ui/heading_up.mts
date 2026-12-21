@@ -25,6 +25,26 @@ export const TURN_TAU = 0.08, FOLLOW_TAU = 0.25, SETTLE_DEG = 0.3, STILL_M = 3, 
 export const COAST_S = 0.15, COAST_FADE = 0.1, COAST_EASE = 0.1, COAST_RAMP = 600, RATE_S = 0.3, RATE_MIN_S = 0.1;
 const EASE_MS = 300, START_ZOOM = 16, NORTH_TRIES = 6, M_PER_DEG = 111320, SETTLE_M = 0.05;
 type LngLat = [number, number];
+// 돌리기 · 따라가기는 프레임마다 easeTo(duration 0)라 moveend 도 프레임마다 온다(2026-12-21 18단계).
+//  moveend 에 「멈췄다 — 화면 자료를 다시 훑자」를 건 곳(건물 이름 · 가게 거르기 · 버스 …)이 도는 내내 querySourceFeatures(2~3만 개) · setData · setFilter 를 되풀이해
+//  안드로이드 흉내(CPU 4배)에서 그리기가 z17 24 → 50장/초 · z16 12.5 → 37장/초로 갈렸다(조회만 막은 값 · Fable 17단계 잼).
+//  그 이동에는 HEADING_FRAME 표지를 싣고, afterTurn 으로 감싼 걸이는 표지가 붙은 moveend 면 TURN_QUIET_MS 동안 새 프레임이 없을 때 한 번만 돈다 —
+//  계속 돌거나 걸어도(따라가기) TURN_MAX_WAIT_MS 마다는 한 번(새로 들어온 곳의 건물 이름 · 버스 정류장이 너무 늦지 않게). 손 · 다른 이동의 moveend 는 바로 넘긴다.
+//  표지 없는 부름(sourcedata — 도는 중 새로 온 타일)도 기다리는 중이면 그 기다림에 합친다: 가게 거르기 setFilter → 바탕 타일 다시 짓기 → sourcedata → 다시 훑기가 도는 내내 이어졌다(18단계 잼)
+export const HEADING_FRAME = 'headingFrame', TURN_QUIET_MS = 300, TURN_MAX_WAIT_MS = 2000;
+// now: 시각(ms — 시험이 바꿔 낀다)
+export function afterTurn(run:() => void, now:() => number = () => clock()) {
+  let timer:ReturnType<typeof setTimeout> | null = null, since:number | null = null;
+  const fire = () => { if (timer !== null) clearTimeout(timer); timer = null; since = null; run(); };
+  const listen = (event?:object) => {
+    if (!(event as Record<string, unknown> | undefined)?.[HEADING_FRAME] && timer === null) { fire(); return; }
+    const at = now(); since ??= at;
+    if (at - since >= TURN_MAX_WAIT_MS) { fire(); return; }
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(fire, TURN_QUIET_MS);
+  };
+  return Object.assign(listen, { waiting: () => timer !== null });   // waiting: 도는 것이 멈추기를 기다리는 중(다른 걸이가 이 기다림에 합칠지 본다 — bus/layer roadData)
+}
 interface CameraMap {
   getBearing():number; getZoom():number; isMoving():boolean; getPitch():number; getMaxPitch():number;
   getCenter?():{ lng:number; lat:number };
@@ -53,6 +73,7 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
   let tilt:number | null = null, tiltGoal:number | null = null, tiltAim:number | null = null;   // 폰 기울기 · 지도가 갈 기울기 · 다듬은 목표 기울기 — 방향과 같은 짜임(모르면 null — 기울기는 그대로)
   const tiltTarget = () => Math.max(0, Math.min(map.getMaxPitch(), tiltGoal!));
   const ours = { geolocateSource: true };   // 이 표시가 없으면 내 위치 단추가 따라가기를 푼다(MapLibre GeolocateControl)
+  const frameMove = { ...ours, [HEADING_FRAME]: true };   // 프레임마다 옮기는 이동 — moveend 를 듣는 무거운 곳이 멈춘 뒤로 미룬다(afterTurn)
   const stop = () => { if (timer !== null) clearTimeout(timer); timer = null; };
   const onScreen = (at:LngLat) => { const point = map.project(at), box = map.getContainer(); return point.x >= 0 && point.y >= 0 && point.x <= box.clientWidth && point.y <= box.clientHeight; };
   // 쫓을 것이 생겼다(새 방향 · 새 위치 · 켜짐) — 프레임이 돌고 있지 않으면 다시 돌린다
@@ -109,7 +130,7 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
     if (move.bearing === undefined && move.pitch === undefined && !move.center) return;   // 다 닿았다 — 다음 새 값까지 쉰다
     // 카메라를 옮긴 뒤에 다음 프레임을 부탁한다 — easeTo 가 지도 그리기(rAF)를 먼저 부탁해 다음 화면 프레임에 지도가 먼저 그리고 이 걸음이 뒤에 돈다.
     //  거꾸로(먼저 부탁)는 이 걸음이 지도보다 먼저 돌아, 그린 뒤 빈 지도의 부탁이 rAF 도는 중에 나가 한 프레임 밀렸다 — 지도 그림 54 → 34 fps(CPU 4배 느림 흉내 · 2026-12-20 9단계 잼)
-    map.easeTo({ ...move, duration: 0 }, ours);
+    map.easeTo({ ...move, duration: 0 }, frameMove);
     running = true; frame(step, aim !== null || tiltAim !== null);
   }
   // 북쪽이 위로. 돌아가는 사이 다른 이동이 끊으면 비스듬히 멈춘다 — 닿을 때까지 몇 번 다시

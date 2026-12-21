@@ -111,7 +111,7 @@ test('지도 돌리기: 프레임마다 조금씩 쫓고 닿으면 쉰다 · 내
   up.set(true); assert.equal(up.on, false);   // 방향을 모르면 안 켜진다
   up.push(350); up.set(true); assert.deepEqual([up.on, moves[0][0].zoom, moves[0][1]], [true, 16, { geolocateSource: true }]);
   bearing = 340; clock.frames(1); assert.ok(bearing > 340 && bearing < 350, String(bearing));   // 한 번에 툭이 아니라 조금씩
-  assert.deepEqual([moves.at(-1)[0].around, moves.at(-1)[0].duration, moves.at(-1)[1]], [spot, 0, { geolocateSource: true }]);
+  assert.deepEqual([moves.at(-1)[0].around, moves.at(-1)[0].duration, moves.at(-1)[1]], [spot, 0, { geolocateSource: true, headingFrame: true }]);
   assert.equal(clock.frames(100), 0); assert.equal(bearing, 350);   // 닿으면 프레임을 멈춘다
   up.push(351.5); up.push(348.5); up.push(351.9); assert.equal(clock.frames(100), 0); assert.equal(bearing, 350);   // 손 떨림(HOLD_DEG 안)에는 쉰다
   up.push(20); clock.frames(1); assert.ok(bearing > 350 || bearing < 20, String(bearing));   // 북쪽을 지나 짧은 쪽으로
@@ -131,7 +131,7 @@ test('내 위치 따라가기: 지도 가운데를 슝이 그려진 자리에 �
   up.wake(); assert.equal(clock.frames(5), 0); assert.equal(moves.length, 0);   // 따라가지 않는다
   spot = { at: [127.00001, 37.5], walking: false }; up.wake(); clock.frames(5); assert.equal(moves.length, 0);   // 약 0.9 m — 서 있으면 흔들림
   spot = { at: [127.0001, 37.5], walking: false }; up.wake(); clock.frames(1);   // 약 9 m — 따라간다 · 한 번에 옮기지 않고 미끄러진다
-  assert.ok(center.lng > 127 && center.lng < 127.00005, String(center.lng)); assert.deepEqual([moves[0][0].duration, moves[0][1]], [0, { geolocateSource: true }]);
+  assert.ok(center.lng > 127 && center.lng < 127.00005, String(center.lng)); assert.deepEqual([moves[0][0].duration, moves[0][1]], [0, { geolocateSource: true, headingFrame: true }]);
   assert.equal(clock.frames(200), 0); assert.equal(center.lng, 127.0001);   // 닿으면 쉰다
   spot = { at: [127.00011, 37.5], walking: true }; up.wake(); clock.frames(1); assert.ok(center.lng > 127.0001, String(center.lng));   // 걷는 동안은 1 m 도 따라간다
   spot = { at: [127.00011, 37.50001], walking: false }; clock.frames(200); assert.deepEqual([center.lng, center.lat], [127.00011, 37.50001]);   // 따라가기 시작한 것은 끝까지(멈춘 뒤 흔들림만 무시)

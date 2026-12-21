@@ -529,7 +529,7 @@ function syncPlaceLabels(){   // 켜진 동안 층이 늦게 붙거나 바뀌어
 }
 map.on('styledata',()=>{if(placesAway)syncPlaceLabels()});
 function turnLabels(){
-  if(headingUp.on!==placesAway){placesAway=headingUp.on;syncPlaceLabels()}
+  if(headingUp.on!==placesAway){placesAway=headingUp.on;syncPlaceLabels();shopList?.hold(placesAway)}   // 숨긴 가게 층은 다시 세지 않는다(놓을 때 한 번 — ui/building_shops hold)
   if(ANDROID&&headingUp.turning){if(labelRest){clearTimeout(labelRest);labelRest=0}hideLineLabels(true)}
   else if(linesAway&&!labelRest)labelRest=setTimeout(()=>{labelRest=0;if(!headingUp.turning)hideLineLabels(false)},TURN_LABEL_REST);
 }

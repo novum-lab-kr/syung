@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
-import { createHeadingUp } from '../web/ui/heading_up.mts';
+import { afterTurn, createHeadingUp, HEADING_FRAME, TURN_MAX_WAIT_MS, TURN_QUIET_MS } from '../web/ui/heading_up.mts';
 import { createHeadingClock } from '../web/lib/measure.mts';
 
 // 시계로만 움직이는 지도: easeTo 는 duration 뒤에 닿고, cut() 은 그 사이 다른 이동(내 위치 따라가기)이 끊은 것
@@ -79,7 +79,7 @@ function body(t) {
   t.mock.timers.enable({apis: ['setTimeout', 'Date']});
   const main = stripTypeScriptTypes(fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8'));
   const cut = (head, tail) => { const from = main.indexOf(head), to = main.indexOf(tail, from); assert.ok(from >= 0 && to > from, head); return main.slice(from, to); };
-  const faces = [], seen = [], listeners = {}, map = Object.assign(Object.create({triggerRepaint() {}}), fakeMap({now: () => Date.now()}));   // 본체는 막은 triggerRepaint 를 지워 원형의 것으로 되돌린다
+  const faces = [], seen = [], holds = [], listeners = {}, map = Object.assign(Object.create({triggerRepaint() {}}), fakeMap({now: () => Date.now()}));   // 본체는 막은 triggerRepaint 를 지워 원형의 것으로 되돌린다
   const geolocate = {_watchState: 'ACTIVE_LOCK', _updateCamera() { seen.push('fit'); }, on: (type, listener) => { listeners[type] = listener; }};
   map.isZooming = () => false; map.on = (type, listener) => { listeners[type] = listener; };
   // 가게 이름표 층(17단계 — 돌리기가 켜진 동안 숨긴다): 라이브러리 층처럼 minzoom 은 값 · serialize 는 원형에 둔다
@@ -90,14 +90,15 @@ function body(t) {
   const deps = {createHeadingUp, createHeadingClock,   // 측정 상자(10단계)의 방향 도착 시계 — 이 구간에서 만든다
     createCompass: () => assert.fail('앱은 센서를 안 듣는다'), headingYaw: heading => heading, isFaint: () => false, map, geolocate, document: page,
     me: {face: yaw => faces.push(yaw), fix() {}, has: () => true, shown: () => null, walking: false}, appMapMode: () => true, appBridge: {headingUp: on => seen.push(on)}, drawHeadingButton() {}, trainFrameSoon() {}, trainFrameNow() {}, followQuiet: () => false,
-    rider: {ride: null}, rideAlong: {riding: false}, ANDROID: false, COAST: false, TURN_PX: 0, BUILDING_NAME_LAYER: 'bm-label-bld', unlocked: () => seen.push('unlock'), cameraFrame: [], frameMs: () => 33};
+    rider: {ride: null}, rideAlong: {riding: false}, ANDROID: false, COAST: false, TURN_PX: 0, BUILDING_NAME_LAYER: 'bm-label-bld', unlocked: () => seen.push('unlock'), cameraFrame: [], frameMs: () => 33,
+    shopList: {hold: on => holds.push(on)}};   // 가게 거르기 붙잡기(18단계 — 숨긴 동안 다시 세지 않는다)
   const made = new Function(...Object.keys(deps), `let lastFix=null,autoLocating=false,meHidden=false,rideInfoOn=false,headingQuiet=false;const unlockLocation=unlocked;
     ${cut('const locating=', '// 지도 돌리기 단추:')}
     ${cut('function rideInfoScreen(', 'function gpsLowPower(')}
     ${cut("geolocate.on('geolocate',e=>{", "let selected=")}
     return {headingUp,rideInfoScreen,actions:{${cut('heading:(reading', 'centerPin:')}},journey:{${main.match(/createJourneyMap\(\{map,[^\n]*?(unlockLocation[^\n]*)/)[1]}
     }}`)(...Object.values(deps));
-  return {...made, map, layers, page, geolocate, listeners, faces, seen, locate: () => listeners.geolocate({coords: {longitude: 127, latitude: 37.5}})};
+  return {...made, map, layers, page, geolocate, listeners, faces, seen, holds, locate: () => listeners.geolocate({coords: {longitude: 127, latitude: 37.5}})};
 }
 
 test('앱이 방향을 첫 위치보다 먼저 보내도 위치가 오면 쓴다 · 정보 화면 · 숨긴 화면에서 돌아와도 다시 쓴다', t => {
@@ -229,5 +230,39 @@ test('돌리기가 켜진 동안 가게 · 큰 곳 이름표를 숨기고(아이
   assert.equal(run.layers['bm-label-shop'].serialize().minzoom, 16);   // 스타일 저장 · 비교엔 진짜 값
   run.headingUp.set(false);
   assert.deepEqual(minzooms(), {'bm-label-shop-kr': 16, 'bm-label-shop': 16, 'bm-label-poi': 15, 'bm-label-bld': 17});
+  assert.deepEqual(run.holds, [true, false]);   // 숨긴 동안 가게 거르기를 붙잡고 되돌릴 때 놓는다(한 번씩)
   assert.ok(!Object.hasOwn(run.layers['bm-label-shop'], 'serialize'));
+});
+
+// 18단계: 돌리기 · 따라가기의 프레임 이동은 moveend 를 프레임마다 낸다 — 그 걸이(건물 이름 · 가게 거르기 · 버스)는 멈춘 뒤 한 번만
+test('돌리기 프레임 이동에는 HEADING_FRAME 표지를 싣고 · 켤 때 · 북쪽으로 돌릴 때는 안 싣는다', () => {
+  const runs = [], data = [];
+  let bearing = 0;
+  const map = {getBearing: () => bearing, getZoom: () => 17, isMoving: () => false, getPitch: () => 0, getMaxPitch: () => 60,
+    project: () => ({x: 100, y: 100}), getContainer: () => ({clientWidth: 390, clientHeight: 844}),
+    easeTo(options, extra) { data.push(extra); if (options.bearing !== undefined && !options.duration) bearing = options.bearing; }, on() {}};
+  const turn = createHeadingUp({map, here: () => [127, 37.5], paused: () => false, changed() {}, frame: run => runs.push(run)});
+  turn.push(90); turn.set(true);
+  assert.equal(data.at(-1)[HEADING_FRAME], undefined); assert.equal(data.at(-1).geolocateSource, true);   // 켤 때의 0.3초 이동은 보통 이동
+  runs.shift()(16);
+  assert.equal(data.at(-1)[HEADING_FRAME], true); assert.equal(data.at(-1).geolocateSource, true);   // 내 위치 따라가기는 그대로 안 풀린다
+});
+
+test('afterTurn: 표지 없는 moveend 는 바로 · 표지 붙은 moveend 는 조용해진 뒤 한 번 · 계속 와도 TURN_MAX_WAIT_MS 마다 한 번 · 기다리는 중 부름은 합친다', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  let clock = 0, runs = 0;
+  const listen = afterTurn(() => runs++, () => clock);
+  const frame = {[HEADING_FRAME]: true};
+  listen({}); assert.equal(runs, 1);   // 손 · 다른 이동
+  for (let ms = 0; ms < 1000; ms += 16) { clock += 16; t.mock.timers.tick(16); listen(frame); }
+  assert.equal(runs, 1);   // 도는 1초 동안 한 번도 안 돈다
+  clock += TURN_QUIET_MS; t.mock.timers.tick(TURN_QUIET_MS); assert.equal(runs, 2);   // 멈추면 한 번
+  t.mock.timers.tick(5000); assert.equal(runs, 2);
+  const start = clock;
+  while (clock - start < TURN_MAX_WAIT_MS * 2 + 50) { clock += 16; t.mock.timers.tick(16); listen(frame); }
+  assert.equal(runs, 4);   // 4초 넘게 쉬지 않고 돌아도 2초마다 한 번
+  assert.equal(listen.waiting(), true);
+  listen({}); assert.equal(runs, 4);   // 기다리는 중 온 표지 없는 부름(도는 중 새로 온 타일)은 그 기다림에 합친다
+  clock += TURN_QUIET_MS; t.mock.timers.tick(TURN_QUIET_MS); assert.equal(runs, 5); assert.equal(listen.waiting(), false);
+  listen({}); assert.equal(runs, 6); t.mock.timers.tick(TURN_QUIET_MS); assert.equal(runs, 6);   // 쉬는 동안의 부름은 바로 한 번
 });
