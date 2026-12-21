@@ -1,4 +1,5 @@
 import { liveText, locale, tr, trPieces } from "../i18n/index.mjs";
+import { afterTurn } from "../ui/heading_up.mjs";
 import { BusRenderer, busMercator, busModelScale, busPostScale, busStopGrowFrom, projectBusPoint } from "./mesh.mjs";
 import { buildBusPath, busKstHour, busLeadDistance, busMotionDistance, busPaceLead, busPathPasses, busPathSlice, busPointAt, contains, intersects, nextBusMotion, retimeBusMotion, snapBusToPath, validCoordinate } from "./motion.mjs";
 import { BusRoadNetwork, busLinePointAt, busMetresPerPixel } from "./roads.mjs";
@@ -635,7 +636,7 @@ var BusLayer = class {
 		map.getContainer().append(this.notice);
 		this.check = /buslines/.test(globalThis.location?.hash || "");
 		this.installLayers();
-		this.move = () => {
+		this.move = afterTurn(() => {
 			clearTimeout(this.viewTimer);
 			const now = performance.now();
 			this.moveSince ??= now;
@@ -648,7 +649,7 @@ var BusLayer = class {
 				this.moveSince = null;
 				this.refreshView();
 			}, 200);
-		};
+		});
 		this.visibility = () => {
 			this.stopLive();
 			if (!document.hidden) this.refreshView();
@@ -696,7 +697,9 @@ var BusLayer = class {
 			}, ms);
 		};
 		this.roadData = (e) => {
-			if (e.sourceId === "ofm" && e.isSourceLoaded) this.roadSoon(250);
+			if (e.sourceId !== "ofm" || !e.isSourceLoaded) return;
+			if (this.move.waiting()) this.move();
+			else this.roadSoon(250);
 		};
 		map.on("moveend", this.move);
 		map.on("zoom", this.zoom);

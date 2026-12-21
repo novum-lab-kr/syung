@@ -1,5 +1,6 @@
 import { serverUrl } from "../lib/server_url.mjs";
 import { romanizeKorean } from "../lib/romanize.mjs";
+import { afterTurn } from "../ui/heading_up.mjs";
 import { readTileJson, tileUrl } from "./tilejson.mjs";
 import { GROUND_FLOORS, OSM_REDUCED_CLASSES } from "./shop_floors.mjs";
 import { OSM_ICON_EXPR, SHOP_ICON_EXPR, shopIcon } from "./shop_kinds.mjs";
@@ -224,9 +225,10 @@ function followLatinShops(map) {
 	const soon = () => {
 		if (!timer) timer = window.setTimeout(rebuild, 150);
 	};
-	map.on("moveend", soon);
+	const later = afterTurn(soon);
+	map.on("moveend", later);
 	map.on("sourcedata", (event) => {
-		if (event.sourceId === "shops" && event.isSourceLoaded) soon();
+		if (event.sourceId === "shops" && event.isSourceLoaded) later();
 	});
 	soon();
 }

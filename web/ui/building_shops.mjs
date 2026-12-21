@@ -1,4 +1,5 @@
 import { tr } from "../i18n/index.mjs";
+import { afterTurn } from "./heading_up.mjs";
 import { buildingBaseM, buildingHeightExpr, buildingHeightM } from "../map/building_props.mjs";
 import "../map/buildings.mjs";
 import { groupByFloor, grownRing, headLines, heightOnSight, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops } from "../map/shop_floors.mjs";
@@ -305,7 +306,12 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 		osmDone = stamp;
 		osmDoneBase = base;
 	};
+	let held = false, missed = false;
 	const refresh = () => {
+		if (held) {
+			missed = true;
+			return;
+		}
 		refreshOsm();
 		if (!map.getSource("shops") || map.getZoom() < 16) return;
 		const cellM = shopCellM(map.getZoom()), stamp = joinStamps(stampOf("ofm"), stampOf(SHOP_SOURCE), stampOf("bld"), kind ?? "", cellM);
@@ -345,13 +351,14 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 			refresh();
 		}, 300);
 	};
-	map.on("moveend", soon);
+	const later = afterTurn(soon);
+	map.on("moveend", later);
 	map.on("sourcedata", (event) => {
 		if (event.isSourceLoaded && [
 			"shops",
 			"bld",
 			"ofm"
-		].includes(event.sourceId)) soon();
+		].includes(event.sourceId)) later();
 	});
 	const openMall = (name) => {
 		const list = sameShopKind(mallShops.get(name) ?? []);
@@ -416,6 +423,13 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 	const isShopLabel = (label) => label.layer.id === "bm-label-shop-kr" || osmKind(label.properties.class, label.properties.subclass) !== "other";
 	const layersHere = (ids) => ids.filter((id) => map.getLayer(id));
 	return {
+		hold(on) {
+			held = on;
+			if (!on && missed) {
+				missed = false;
+				refresh();
+			}
+		},
 		setKind(next) {
 			if (next === kind) return;
 			kind = next;

@@ -1007,6 +1007,7 @@ function turnLabels() {
 	if (headingUp.on !== placesAway) {
 		placesAway = headingUp.on;
 		syncPlaceLabels();
+		shopList?.hold(placesAway);
 	}
 	if (ANDROID && headingUp.turning) {
 		if (labelRest) {

@@ -15,6 +15,32 @@ var START_ZOOM = 16;
 var NORTH_TRIES = 6;
 var M_PER_DEG = 111320;
 var SETTLE_M = .05;
+var HEADING_FRAME = "headingFrame";
+var TURN_MAX_WAIT_MS = 2e3;
+function afterTurn(run, now = () => clock()) {
+	let timer = null, since = null;
+	const fire = () => {
+		if (timer !== null) clearTimeout(timer);
+		timer = null;
+		since = null;
+		run();
+	};
+	const listen = (event) => {
+		if (!event?.["headingFrame"] && timer === null) {
+			fire();
+			return;
+		}
+		const at = now();
+		since ??= at;
+		if (at - since >= 2e3) {
+			fire();
+			return;
+		}
+		if (timer !== null) clearTimeout(timer);
+		timer = setTimeout(fire, 300);
+	};
+	return Object.assign(listen, { waiting: () => timer !== null });
+}
 var nextFrame = (run) => typeof requestAnimationFrame === "function" ? requestAnimationFrame(run) : setTimeout(() => run(Date.now()), 16);
 var clock = () => typeof performance === "object" ? performance.now() : Date.now();
 var metres = (from, to) => Math.hypot((to[0] - from[0]) * M_PER_DEG * Math.cos((from[1] + to[1]) / 2 * Math.PI / 180), (to[1] - from[1]) * M_PER_DEG);
@@ -27,6 +53,10 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 	let tilt = null, tiltGoal = null, tiltAim = null;
 	const tiltTarget = () => Math.max(0, Math.min(map.getMaxPitch(), tiltGoal));
 	const ours = { geolocateSource: true };
+	const frameMove = {
+		...ours,
+		[HEADING_FRAME]: true
+	};
 	const stop = () => {
 		if (timer !== null) clearTimeout(timer);
 		timer = null;
@@ -113,7 +143,7 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 		map.easeTo({
 			...move,
 			duration: 0
-		}, ours);
+		}, frameMove);
 		running = true;
 		frame(step, aim !== null || tiltAim !== null);
 	}
@@ -214,4 +244,4 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 		}
 	};
 }
-export { COAST_EASE, COAST_FADE, COAST_S, FOLLOW_TAU, GAP_K, GAP_MAX, RATE_MIN_S, RATE_S, SETTLE_DEG, TURN_TAU, createHeadingUp };
+export { COAST_EASE, COAST_FADE, COAST_S, FOLLOW_TAU, GAP_K, GAP_MAX, HEADING_FRAME, RATE_MIN_S, RATE_S, SETTLE_DEG, TURN_MAX_WAIT_MS, TURN_TAU, afterTurn, createHeadingUp };

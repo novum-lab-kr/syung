@@ -1,5 +1,6 @@
 import { serverUrl } from "../lib/server_url.mjs";
 import { romanizeKorean } from "../lib/romanize.mjs";
+import { afterTurn } from "../ui/heading_up.mjs";
 import { buildingNamePoints, isBuildingTile } from "./building_props.mjs";
 var BUILDING_NAME_LAYER = "bm-label-bld";
 var BUILDING_NAME_SOURCE = "bm-bld-name";
@@ -168,9 +169,10 @@ function addBuildingNames(map, { before, font, halo, foreign }) {
 	const soon = () => {
 		if (!timer) timer = window.setTimeout(rebuild, 150);
 	};
-	map.on("moveend", soon);
+	const later = afterTurn(soon);
+	map.on("moveend", later);
 	map.on("sourcedata", (event) => {
-		if (event.sourceId === "bld" && event.isSourceLoaded) soon();
+		if (event.sourceId === "bld" && event.isSourceLoaded) later();
 	});
 	soon();
 }

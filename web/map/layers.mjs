@@ -1,5 +1,6 @@
 import { lang } from "../i18n/index.mjs";
 import { latinPoiFeatures } from "../lib/romanize.mjs";
+import { afterTurn } from "../ui/heading_up.mjs";
 import { buildingHeightExpr } from "./building_props.mjs";
 import { addBuildingNames, addBuildingSource } from "./buildings.mjs";
 import { ROAD_SOURCE, addRoadSource } from "./real_roads.mjs";
@@ -383,9 +384,10 @@ function followLatinPoi(map, keys) {
 	const soon = () => {
 		if (!timer) timer = window.setTimeout(rebuild, 120);
 	};
-	map.on("moveend", soon);
+	const later = afterTurn(soon);
+	map.on("moveend", later);
 	map.on("sourcedata", (event) => {
-		if (event.sourceId === "ofm" && event.isSourceLoaded) soon();
+		if (event.sourceId === "ofm" && event.isSourceLoaded) later();
 	});
 	soon();
 }
