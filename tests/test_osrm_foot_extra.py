@@ -1,5 +1,7 @@
-"""걷기 OSRM 보충 길(server/osrm-foot-extra.osm) — osmium merge 가 받는 모양인지, 빌드가 extract 앞에서 합치는지 본다."""
+"""걷기 OSRM 보충 길(server/osrm-foot-extra.osm) — osmium merge 가 받는 모양인지, 빌드가 extract 앞에서 합치는지,
+빌드가 우리 걷기 프로필(server/osrm-foot.lua)을 쓰는지 본다."""
 
+import re
 import shutil
 import subprocess
 import tempfile
@@ -10,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EXTRA = ROOT / "server" / "osrm-foot-extra.osm"
 BUILD = ROOT / "server" / "osrm-build.sh"
+PROFILE = ROOT / "server" / "osrm-foot.lua"
 NEW_ID = 9_000_000_000_000          # 이보다 큰 id 만 새로 만든다(실제 OSM id 와 안 겹치게)
 WALKABLE = {"footway", "steps", "path", "pedestrian"}
 
@@ -72,6 +75,48 @@ class FootBuildMergesTest(unittest.TestCase):
         self.assertIn("osrm-foot-extra.osm", script)
         self.assertLess(script.index("osmium merge"), script.index("osrm-extract"))
 
+    def test_extract_uses_our_foot_profile(self):
+        # 기본 /opt/foot.lua 는 찻길 가운데 선과 공원 길을 같게 봐서 거의 같은 길이면 찻길로 안내했다(2026-12-21 중랑천로)
+        script = BUILD.read_text(encoding="utf-8")
+        self.assertIn('PROFILE="$(cd "$(dirname "$0")" && pwd)/osrm-foot.lua"', script)
+        self.assertIn('-v "$PROFILE":/opt/syung-foot.lua:ro', script)
+        self.assertIn("osrm-extract -p /opt/syung-foot.lua", script)
+        self.assertNotIn("-p /opt/foot.lua", script)
+
+
+class FootProfileTest(unittest.TestCase):
+    """server/osrm-foot.lua — 큰 찻길은 고르기 비용(weight)만 비싸게, 걷는 시간(duration)은 기본 그대로."""
+
+    def setUp(self):
+        self.lua = PROFILE.read_text(encoding="utf-8")
+
+    def test_weight_is_rate_based_not_duration(self):
+        self.assertIn("weight_name                   = 'routability'", self.lua)
+        self.assertNotIn("weight_name                   = 'duration'", self.lua)
+        self.assertIn("turn.weight = turn.duration", self.lua, "회전 weight 를 직접 적어야 duration 과 같은 값")
+
+    def test_only_big_roads_cost_more(self):
+        big = re.search(r"local BIG_ROAD = Set \{([^}]*)\}", self.lua)
+        assert big is not None
+        self.assertEqual(re.findall(r"'(\w+)'", big.group(1)), ["primary", "primary_link", "secondary", "secondary_link"])
+        cost = re.search(r"local BIG_ROAD_COST = ([0-9.]+)", self.lua)
+        assert cost is not None
+        self.assertTrue(1 < float(cost.group(1)) < 1.5, "공원 길로 옮길 만큼 · 다른 걷기 길이 크게 늘지 않을 만큼")
+
+    def test_walking_speeds_stay_the_osrm_default(self):
+        # 걷는 시간(duration)은 기본 프로필 그대로 — 모든 길 5 km/h
+        self.assertIn("local walking_speed = 5", self.lua)
+        speeds = self.lua[self.lua.index("highway = {"):self.lua.index("railway = {")]
+        self.assertEqual(set(re.findall(r"=\s*(\w+),", speeds)), {"walking_speed"})
+
+    def test_every_way_gets_a_rate(self):
+        self.assertIn("syung_rates(way, result, data)", self.lua[self.lua.index("WayHandlers.run(profile, way, result, data, handlers)"):])
+        self.assertIn("result.forward_rate = result.forward_speed / 3.6 / cost", self.lua)
+        self.assertIn("result.backward_rate = result.backward_speed / 3.6 / cost", self.lua)
+        # duration 이 정해진 길(페리)은 rate 대신 weight = 그 시간
+        rates = self.lua[self.lua.index("function syung_rates"):]
+        self.assertLess(rates.index("result.weight = result.duration"), rates.index("result.forward_rate"))
+
 
 # 가짜 도구 — 실제로 받거나 빌드하지 않고 빌드 스크립트의 바꿔 끼우기 차례만 본다
 FAKE_CURL = """#!/bin/bash
@@ -86,7 +131,7 @@ FAKE_DOCKER = """#!/bin/bash
 [ "$1" = pull ] && exit 0
 mount=""; step=""
 while [ $# -gt 0 ]; do
-  case "$1" in -v) mount="${2%%:/data}"; shift;; osrm-*) step="$1";; esac
+  case "$1" in -v) case "$2" in *:/data) mount="${2%%:/data}";; esac; shift;; osrm-*) step="$1";; esac
   shift
 done
 echo "$step" >> "$CALLS"
