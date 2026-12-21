@@ -402,7 +402,7 @@ let repaintTimer=0,repaintAt=0;   // coaster: keep map repaint scheduling outsid
 function repaintSoon(ms:number){const at=performance.now()+ms;if(repaintTimer&&repaintAt<=at)return;clearTimeout(repaintTimer);repaintAt=at;repaintTimer=setTimeout(()=>{repaintTimer=0;for(const f of animFrame)f();map.triggerRepaint()},ms)}
 // 한자 · 가나를 기기 글꼴로 그릴 때 그 언어 글꼴을 앞에(한국어 글꼴로 그리면 일본 · 중국 글자 모양이 어긋난다) — 한글은 뒤의 한국어 글꼴로
 const IDEOGRAPH_FONTS:Record<ReturnType<typeof lang>,string>={ko:'',en:'',ja:'"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",','zh-Hans':'"PingFang SC","Noto Sans SC","Microsoft YaHei",','zh-Hant':'"PingFang TC","Noto Sans TC","Microsoft JhengHei",'};
-const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:IDEOGRAPH_FONTS[lang()]+'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:45,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':tr('내 위치 찾기'),'GeolocateControl.LocationNotAvailable':tr('내 위치를 쓸 수 없어요')}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
+const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:IDEOGRAPH_FONTS[lang()]+'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:45,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!ANDROID&&!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':tr('내 위치 찾기'),'GeolocateControl.LocationNotAvailable':tr('내 위치를 쓸 수 없어요')}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
 const BASE_PR=map.getPixelRatio(),BASE_FOV=map.getVerticalFieldOfView(),BASE_MAX_PITCH=map.getMaxPitch();   // 지도 캔버스 픽셀 비율 · 시야각(레트로일 때만 바꾼다 — syncPixels)
 let crowdLayer:ReturnType<typeof createCrowdLayer>|null=null;   // 서울 실시간 혼잡도 층(지도가 뜬 뒤 만든다)
 const crowdTip=document.createElement('div');crowdTip.className='crowd-tip';crowdTip.hidden=true;let crowdTipOn:{view:CrowdNowView;lngLat:{lng:number;lat:number}}|null=null;   // 칠한 영역을 누르면 그 자리 위 말풍선(지도 칸 안 · 웹 · 앱 지도 모드 같은 것) · 누른 땅 자리를 따라간다
@@ -494,15 +494,17 @@ function turnPixels(){
     if(rider.ride){turnRest=setTimeout(rest,TURN_PX_REST);return}   // 타는 동안은 탑승 배율 — 내린 뒤에
     turnRest=0;const from=turnFrom;turnFrom=0;if(map.getPixelRatio()===TURN_PX&&!pixelSize)drawPixels(from)},TURN_PX_REST);
 }
-// 폰 방향으로 지도가 도는 동안 가게 · 건물 이름표(심시티 지붕 이름표 포함)를 숨긴다(안드로이드만 · 13단계 사용자 승인). 역 이름 · 출구 · 길 이름 · 경로 · 내 위치는 그대로. 멈추고 TURN_LABEL_REST 뒤 다시 보인다.
+// 폰 방향으로 지도가 도는 동안 가게 · 건물 이름표(심시티 지붕 이름표 포함)를 숨긴다(안드로이드만 · 13단계 사용자 승인) — 선을 따라 쓰는 이름표(symbol-placement line: 도로명 · 노선명)도 같이(15단계). 역 이름 · 출구 · 경로 · 내 위치는 그대로. 멈추고 TURN_LABEL_REST 뒤 다시 보인다.
 //  visibility 는 쓰지 않는다: setLayoutProperty 가 소스 타일을 다시 짓게 해(_updateLayer → 'reload') 돌 때마다 끊긴다 · 그 층 visibility 는 지붕 이름표 · 건물 가게 시트도 바꾼다.
 //  이름표 배치(continuePlacement)와 그리기(isHidden)는 층의 minzoom 을 보니, 숨긴 동안 그 층 객체의 minzoom 만 HIDE_ZOOM 으로 보이게 한다 — 배치 · 그리기를 같이 건너뛴다(12단계 잼: 기본 z16 회전 렌더 23 ms 중 이름표 배치 14 ms).
 //  worker 로 보내는 serialize 에는 진짜 minzoom 을 싣는다(아니면 그 층 bucket 을 안 지어 멈춘 뒤에도 안 보인다)
 const TURN_LABEL_LAYERS=[BUILDING_NAME_LAYER,'bm-label-shop-kr','bm-label-shop','bm-label-poi'],TURN_LABEL_REST=300,HIDE_ZOOM=24;
 let labelsAway=false,labelRest:ReturnType<typeof setTimeout>|0=0;const labelUndo:(()=>void)[]=[];
+// 선을 따라 쓰는 이름표 층(도로명 · 노선명): 선 위로 글자를 다시 놓는 배치가 돌 때 가장 무겁다. 모드 · 테마마다 층이 바뀌니 숨길 때마다 찾는다
+const lineLabelLayers=()=>map.getLayersOrder().filter(id=>map.getLayer(id)?.type==='symbol'&&map.getLayoutProperty(id,'symbol-placement')==='line');
 function hideTurnLabels(on:boolean){
   if(on===labelsAway)return;labelsAway=on;
-  if(on)for(const id of TURN_LABEL_LAYERS){
+  if(on)for(const id of new Set([...TURN_LABEL_LAYERS,...lineLabelLayers()])){   // (한 층을 두 번 덮으면 되돌릴 때 숨긴 값이 남는다)
     const layer=map.getLayer(id) as unknown as {minzoom?:number;serialize():unknown}|undefined;if(!layer)continue;
     const serialize=Object.getPrototypeOf(layer).serialize as ()=>unknown;let real=layer.minzoom,saving=false;
     Object.defineProperty(layer,'minzoom',{configurable:true,enumerable:true,get:()=>saving?real:HIDE_ZOOM,set:value=>{real=value}});

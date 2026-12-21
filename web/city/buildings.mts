@@ -998,7 +998,9 @@ export class CityBuildings {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, fy); gl.pixelStorei(gl.UNPACK_ALIGNMENT, al); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pm); gl.activeTexture(act);
       this.signTex.set(gl, T = t);
     }
-    if (T) { const act = gl.getParameter(gl.ACTIVE_TEXTURE); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, T); gl.activeTexture(act); gl.uniform1fv(u.u_signHW, A!.hWidth); gl.uniform1fv(u.u_signVL, A!.vLen) }
+    // 칸 14 · 15 는 간판 글자 텍스처만 쓴다(MapLibre · 다른 층은 낮은 칸) — 만들 때 묶은 채로 두고 프레임마다 다시 묶지 않는다.
+    //  매 프레임 getParameter(ACTIVE_TEXTURE) 는 안드 크롬에서 GPU 프로세스까지 기다리는 동기 호출이다(2026-12-21 15단계)
+    if (T) { gl.uniform1fv(u.u_signHW, A!.hWidth); gl.uniform1fv(u.u_signVL, A!.vLen) }
     gl.uniform1i(u.u_signText, unit); gl.uniform1f(u.u_signOn, T ? 1 : 0);
   }
   // 공공 시설 이름 간판 글자(mesh.mts nameSign): 이름마다 글자 그림 칸 하나(NAME_ATLAS 50칸 · 나눠 주기는 sign_text.mts NameSlots). 캔버스가 없으면 null
@@ -1021,7 +1023,10 @@ export class CityBuildings {
     const N = this.nameAtlasOf(); if (!N) { names.forEach((name, k) => { if (k < 32) buf[k * 2] = publicKind(name) * 64 }); gl.uniform4fv(u.u_name, buf); return }   // 글자 없이도 색은
     N.slots.next();   // 타일마다 차례 하나: 이 타일 이름 칸은 이 타일을 그릴 때까지 비우지 않는다
     names.forEach((name, k) => { if (k >= 32) return; const s = this.nameSlot(N, name); buf[k * 2] = s + 1 + publicKind(name) * 64; buf[k * 2 + 1] = s >= 0 ? N.width[s]! : .5 });
-    const A = NAME_ATLAS, unit = 15, act = gl.getParameter(gl.ACTIVE_TEXTURE); let T = (this.nameTex ||= new WeakMap()).get(gl);
+    const A = NAME_ATLAS, unit = 15; let T = (this.nameTex ||= new WeakMap()).get(gl);
+    let stale = !T; for (let i = 0; !stale && i < A.slots; i++) stale = T!.ver[i] !== N.ver[i];
+    if (!stale) { gl.uniform1i(u.u_nameText, unit); gl.uniform4fv(u.u_name, buf); return }   // 새로 올릴 칸이 없으면 칸 15 에 묶인 그대로(signText 와 같은 까닭)
+    const act = gl.getParameter(gl.ACTIVE_TEXTURE);
     gl.activeTexture(gl.TEXTURE0 + unit);
     if (!T) {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, Math.log2(A.size) + 1, gl.R8, A.size, A.size);

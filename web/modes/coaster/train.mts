@@ -353,8 +353,9 @@ export class CoasterTrain {
     gl.uniform1f(U.u_lineMix, lineMix * lineMix * (3 - 2 * lineMix)); gl.uniform1f(U.u_headrest, livery === 'A' ? 0 : 1);
     gl.uniform1f(U.u_amb, o.dark ? Math.max(this.minLight, .62) : .64); gl.uniform1f(U.u_dif, o.dark ? .26 : .36); gl.uniform1f(U.u_riderLight, o.dark ? .85 : .78);
     gl.uniform3fv(U.u_pal, this.pal); gl.uniform3fv(U.u_light, SUN);
-    const oldActive = gl.getParameter(gl.ACTIVE_TEXTURE); gl.activeTexture(gl.TEXTURE0);
-    const oldTex = gl.getParameter(gl.TEXTURE_BINDING_2D); gl.bindTexture(gl.TEXTURE_2D, this.badges);
+    // 칸 0 에 배지를 묶고 끝나면 칸 0 · 빈 묶음으로 둔다 — 다른 층은 쓰기 전에 스스로 묶는다. 지금 값을 읽는 getParameter 는
+    //  프레임마다 GPU 를 기다리는 동기 호출이라 읽지 않는다(2026-12-21 15단계)
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.badges);
     gl.uniform1i(U.u_badges, 0); gl.uniform1f(U.u_badgeText, o.zoom >= 16.5 ? 1 : 0);
     gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST);
     const pass = (mesh:CarMesh, p:number, alpha:number) => { gl.uniform1f(U.u_pass, p); gl.uniform1f(U.u_alpha, alpha); gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.n, this.n) };
@@ -363,11 +364,11 @@ export class CoasterTrain {
     if (o.walls && o.occlude && o.part !== 'body') { gl.depthFunc(gl.GREATER); pass(m, 0, o.occlude) }
     gl.depthFunc(gl.LEQUAL);
     const foot = this.meshes.get('foot')!; if (o.part !== 'body') { gl.bindVertexArray(foot.va); this.instancePointers(gl, this.attr); pass(foot, 1, 1) }   // the ground shadow
-    if (o.part === 'foot') { gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, oldTex); gl.activeTexture(oldActive); return }   // part: 'foot' 땅 그림자만 · 'body' 그림자 없이 칸만(1인칭으로 탄 열차 — 깊이를 비운 맨 위에서 그린다)
+    if (o.part === 'foot') { gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null); return }   // part: 'foot' 땅 그림자만 · 'body' 그림자 없이 칸만(1인칭으로 탄 열차 — 깊이를 비운 맨 위에서 그린다)
     gl.bindVertexArray(m.va); this.instancePointers(gl, this.attr);
     gl.depthMask(true); pass(m, 0, 1); gl.depthMask(false);   // the cars, writing their depth: the seats sit inside the tub, the bulbs on its sides
     gl.bindVertexArray(null);
-    gl.bindTexture(gl.TEXTURE_2D, oldTex); gl.activeTexture(oldActive);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     if (o.dark && (W >= LOD_MID || lod)) {   // the night: bulbs along the belt, warm; the tail lamps red
       const b = this.meshes.get('bulbs')!, s = bulbSize(z, o.pixelRatio || 1, .5), UB = this.uniB;
       gl.useProgram(this.pb); gl.bindVertexArray(b.va); this.instancePointers(gl, this.attrB); lightsOn(gl);

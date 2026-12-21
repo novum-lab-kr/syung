@@ -15,6 +15,7 @@ export class SunShadowLayer{
   // 필드는 선언만(declare — 실행 코드 없음, 값은 지금처럼 constructor · onAdd 가 넣는다)
   declare id:string; declare type:'custom'; declare renderingMode:'2d'; declare geo:ShadowGeo|null; declare alpha:number; declare dirty:boolean; declare color?:[number,number,number] | null;
   declare map:MapLibre; declare pMask:WebGLProgram; declare pComp:WebGLProgram; declare buf:WebGLBuffer; declare quad:WebGLBuffer; declare tex:WebGLTexture; declare fbo:WebGLFramebuffer; declare w:number; declare h:number;
+  declare loc:{m:WebGLUniformLocation|null;t:WebGLUniformLocation|null;c:WebGLUniformLocation|null;aMask:number;aComp:number};
   constructor(){this.id='sun-shadows';this.type='custom';this.renderingMode='2d';this.geo=null;this.alpha=0}
   set(geo:ShadowGeo|null,alpha:number){this.geo=geo;this.alpha=alpha;this.dirty=true}
   onAdd(map:MapLibre,gl:WebGL2RenderingContext){
@@ -29,10 +30,14 @@ in vec2 a;out vec2 uv;void main(){uv=a*.5+.5;gl_Position=vec4(a,0.,1.);}`,`#vers
 precision mediump float;in vec2 uv;uniform sampler2D t;uniform vec4 c;out vec4 o;void main(){o=c*texture(t,uv).a;}`);
     this.buf=gl.createBuffer();this.quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,1,1,-1,-1,1,1,-1,1]),gl.STATIC_DRAW);
     this.tex=gl.createTexture();this.fbo=gl.createFramebuffer();this.w=0;this.h=0;
+    // 자리 이름은 한 번만 찾는다(프레임마다 찾지 않게)
+    this.loc={m:gl.getUniformLocation(this.pMask,'m'),t:gl.getUniformLocation(this.pComp,'t'),c:gl.getUniformLocation(this.pComp,'c'),aMask:gl.getAttribLocation(this.pMask,'a'),aComp:gl.getAttribLocation(this.pComp,'a')};
   }
   render(gl:WebGL2RenderingContext,options:CustomRenderMethodInput){
     if(!this.geo||!this.geo.data.length||this.alpha<=0)return;
-    const W=gl.drawingBufferWidth,H=gl.drawingBufferHeight,prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT);
+    // MapLibre custom 층 render(본체 하나뿐) 안은 기본 버퍼 · 화면 전체에서 시작한다(setBaseState) — 읽지 않고 그리로 돌아간다.
+    //  getParameter 는 프레임마다 GPU 를 기다리는 동기 호출이다(2026-12-21 15단계)
+    const W=gl.drawingBufferWidth,H=gl.drawingBufferHeight,L=this.loc;
     if(W!==this.w||H!==this.h){gl.bindTexture(gl.TEXTURE_2D,this.tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,W,H,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -42,16 +47,16 @@ precision mediump float;in vec2 uv;uniform sampler2D t;uniform vec4 c;out vec4 o
     gl.disable(gl.DEPTH_TEST);gl.disable(gl.STENCIL_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.disable(gl.SCISSOR_TEST);
     gl.colorMask(true,true,true,true);gl.bindVertexArray(null);   // MapLibre may leave masks / a VAO bound
     const M=options.defaultProjectionData.mainMatrix,MT=Array.from(M),{ox,oy}=this.geo;for(let r=0;r<4;r++)MT[12+r]=M[r]!*ox+M[4+r]!*oy+M[12+r]!;
-    gl.useProgram(this.pMask);gl.uniformMatrix4fv(gl.getUniformLocation(this.pMask,'m'),false,new Float32Array(MT));
+    gl.useProgram(this.pMask);gl.uniformMatrix4fv(L.m,false,new Float32Array(MT));
     gl.bindBuffer(gl.ARRAY_BUFFER,this.buf);if(this.dirty){gl.bufferData(gl.ARRAY_BUFFER,this.geo.data,gl.DYNAMIC_DRAW);this.dirty=false}
-    let loc=gl.getAttribLocation(this.pMask,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+    gl.enableVertexAttribArray(L.aMask);gl.vertexAttribPointer(L.aMask,2,gl.FLOAT,false,0,0);
     gl.drawArrays(gl.TRIANGLES,0,this.geo.data.length/2);
     // 2) composite
-    gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(prevVp[0],prevVp[1],prevVp[2],prevVp[3]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(this.pComp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.tex);gl.uniform1i(gl.getUniformLocation(this.pComp,'t'),0);
-    const a=this.alpha,C=this.color||[.11,.17,.2];gl.uniform4f(gl.getUniformLocation(this.pComp,'c'),C[0]!*a,C[1]!*a,C[2]!*a,a);   // city-build: colour settable
-    gl.bindBuffer(gl.ARRAY_BUFFER,this.quad);loc=gl.getAttribLocation(this.pComp,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+    gl.useProgram(this.pComp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.tex);gl.uniform1i(L.t,0);
+    const a=this.alpha,C=this.color||[.11,.17,.2];gl.uniform4f(L.c,C[0]!*a,C[1]!*a,C[2]!*a,a);   // city-build: colour settable
+    gl.bindBuffer(gl.ARRAY_BUFFER,this.quad);gl.enableVertexAttribArray(L.aComp);gl.vertexAttribPointer(L.aComp,2,gl.FLOAT,false,0,0);
     gl.drawArrays(gl.TRIANGLES,0,6);
   }
 }
