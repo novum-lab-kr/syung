@@ -15,7 +15,7 @@ const AS_IS: Matrix = [1, 0, 0, 1, 0, 0];
 const MIRROR: Matrix = [-1, 0, 0, 1, 24, 0];
 const mirrored = (dir: TurnDir) => dir === 'right' || dir === 'slight_right';
 // 「명동10길」이 숫자와 한글 사이에서 줄이 바뀌지 않게 글자 사이를 보이지 않는 이음 글자로 묶는다(hangul-word 는 한글끼리만 묶는다). 띄어쓴 곳에서는 바뀐다
-const unbroken = (name: string) => name.replace(/(\S)(?=\S)/g, '$1\u2060');
+export const unbroken = (name: string) => name.replace(/(\S)(?=\S)/g, '$1\u2060');   // 타고 가기 말풍선 제목(RideCard keepWords)도 쓴다
 
 // size: 글자 크기 · 줄 높이 · 굵기는 쓰는 곳이 준다(웹 .js-turns 12.5 · .rg-turn 16 굵게). 한국어 원문은 0.8 배 흐리게(.ko-name)
 export function TurnLine({ turn, icon, fontSize, lineHeight, style }: { turn: TurnView; icon: number; fontSize: number; lineHeight: number; style?: StyleProp<TextStyle> }) {

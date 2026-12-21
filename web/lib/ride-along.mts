@@ -496,6 +496,34 @@ export function rideOffText(rows:readonly RideListRow[], order:number):string | 
 }
 // 목록 줄 높이(웹 syung.css .rg-list li · 앱 RideList.tsx): 보통 줄 40px · 큰 줄(이번 역 — 역 사이를 달리면 다음 역) 72px
 export const RIDE_ROW_PX = 40, RIDE_FOCUS_PX = 72;
+// 역 이름 글자 크기(가장 큰 값 · 가장 작은 값): 보통 줄 20 → 16px · 큰 줄 34 → 20px. 긴 이름(「서울과학기술대입구교차로」)이 줄 너비를 넘으면 줄여 다 보인다(2026-12-21 사용자 「텍스트 짤려」)
+export const RIDE_NAME_PX = [20, 16] as const, RIDE_FOCUS_NAME_PX = [34, 20] as const;
+// 글자 폭(em) 어림 — 둥근 글꼴 Jua 를 Chrome 에서 잰 값보다 조금 넉넉히(한글 0.80~0.83 · 숫자 · 영문 0.41~0.70 · 점 0.2 · 빈칸 0.3). 그 밖(한자 · 가나 등)은 1
+const nameCharEm = (char:string):number => {
+  if (/[\uac00-\ud7a3\u3131-\u318e]/.test(char)) return 0.86;
+  if (/[0-9A-Za-z]/.test(char)) return 0.64;
+  if (/[\s.,·:;'"()[\]\-/]/.test(char)) return 0.34;
+  return 1;
+};
+// 이름 한 줄의 폭(em — 글자 크기를 곱하면 px)
+export function rideNameEm(name:string):number {
+  return [...name].reduce((sum, char) => sum + nameCharEm(char), 0);
+}
+// 이름 옆 작은 표(「여기서 내려요」 — 12px 굵게 · 좌우 8px 안쪽 여백 · 이름과 8px 사이)가 차지하는 폭(px). 표가 없으면 0
+export function rideTagPx(tag:string | null | undefined):number {
+  return tag ? Math.ceil(rideNameEm(tag) * 12 * 1.1) + 16 + 8 : 0;
+}
+// 이름이 room(px — 이름과 표가 놓이는 줄 너비)에 들어가는 글자 크기: base 에서 least 까지 줄인다. least 로도 넘치면 text 를 「…」로 자른다
+//  웹은 글자 크기를 CSS 로 같은 셈(syung.css .rg-list li.now b — --rg-em · --rg-tag) · 앱 RideList 는 이 함수로(SVG 글씨라 넘치면 잘리기만 한다)
+export function rideNameFit(name:string, room:number, base:number, least:number, tag?:string | null):{ size:number; text:string } {
+  const width = Math.max(0, room - rideTagPx(tag));
+  const size = Math.max(least, Math.min(base, Math.floor(width / Math.max(rideNameEm(name), 0.01))));
+  if (rideNameEm(name) * size <= width || !width) return { size, text: name };
+  const chars = [...name];
+  let used = rideNameEm(name) + 1;   // 「…」 몫 1em
+  while (chars.length > 1 && used * size > width) used -= nameCharEm(chars.pop() ?? '');
+  return { size, text: `${chars.join('').trimEnd()}…` };
+}
 // 지나온 노선 선의 끝(2026-12-05 사용자 「내가 탄 지하철 이동만큼 옆 라인도 색 변경」): 목록 첫 줄 맨 위에서 탄 열차 그림 자리까지 px.
 //  그림 자리 = 큰 줄 역 점 + slide × 옆 줄 역 점까지 거리(ride_card TrainMark · 앱 RideTrain 과 같은 셈). 탄 것 그림이 없으면 이번 역(at) 점.
 //  첫 역 점 위(아직 안 떠남)면 0 — 그리는 쪽은 이 자리 위쪽 선만 흐리게(.72) 하고, 0 보다 크면 첫 줄 위 선(위 끝 빗금 포함)도 흐리게 한다. 웹 · 앱이 같이 쓴다

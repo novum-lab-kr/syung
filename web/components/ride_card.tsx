@@ -12,7 +12,7 @@ import { LayerSheet } from './layer_sheet.tsx';
 import { TurnLine } from './turn_line.tsx';
 import { RideShare, RideShareSheet } from './ride_share.tsx';
 import type { RideShareSend } from '../ui/ride_share_send.mts';
-import { RIDE_END_ICON, RIDE_END_LABEL, RIDE_FOCUS_PX, RIDE_ROW_PX, rideEndAsk, rideOffText, ridePassedPx, rideSwapAsk } from '../lib/ride-along.mts';
+import { RIDE_END_ICON, RIDE_END_LABEL, RIDE_FOCUS_PX, RIDE_ROW_PX, rideEndAsk, rideNameEm, rideOffText, ridePassedPx, rideSwapAsk, rideTagPx } from '../lib/ride-along.mts';
 
 const CLOSE = <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
 
@@ -303,7 +303,8 @@ function RideList({ list, pick }:{ list:RideListView; pick?:(mark:RideMark) => v
           {marks.map(mark => <TrainMark key={mark.id ?? 'mine'} mark={mark} color={row.color} pick={pick} order={others.indexOf(mark)} count={others.length} step={slideStep(order, mark.slide)} />)}
           {now && list.me && !list.walking && <i class={list.me.flip ? 'rg-list-me flip' : 'rg-list-me'} aria-hidden="true" style={`background-image:url("./brand/characters/${list.me.image}")`} />}
           {now && !list.walking && <small>{note}</small>}
-          <span><b>{row.name}</b>{tag && <em>{tag}</em>}</span>
+          {/* 긴 이름은 줄 너비에 맞춰 글자를 줄인다(--rg-em 이름 폭 · --rg-tag 옆 표 폭 — syung.css .rg-list li.stop b · 2026-12-21 사용자 「텍스트 짤려」) */}
+          <span style={`--rg-em:${rideNameEm(row.name).toFixed(2)};--rg-tag:${rideTagPx(tag)}px`}><b>{row.name}</b>{tag && <em>{tag}</em>}</span>
         </li>;
       })}
     </ol>

@@ -19,7 +19,7 @@ import { tokens } from '../theme/tokens';
 import { PenLine, PlatformArt, SkyArt, StarArt, PLATFORM_H, PLATFORM_W } from './RideArt';
 import { RideList } from './RideList';
 import { RideScenery, sceneryHeight } from './RideScenery';
-import { TurnLine } from './TurnLine';
+import { TurnLine, unbroken } from './TurnLine';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
 
 const CHARACTERS: Record<string, ImageSourcePropType> = {
@@ -136,7 +136,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
             </Pressable>
           ) : (
           <View accessibilityRole="summary" accessibilityLiveRegion="polite" style={[styles.talk, { backgroundColor: theme.color.paper, boxShadow: `${theme.shadow.DEFAULT}` }]}>
-            <Text style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>{talk ? said(talk.title, false, 22) : view.title}</Text>
+            <Text style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>{talk ? said(keepWords(talk.title), false, 22) : unbroken(view.title)}</Text>
             {view.turn ? <View style={styles.turn}><TurnLine turn={view.turn} icon={22} fontSize={tokens.text[16]} lineHeight={22.4} style={styles.turnText} /></View> : null}
             {view.say ? (
               <View style={styles.sayBox}>
@@ -177,6 +177,17 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
 // 노란 색연필 밑줄 낱말: 글 줄 속 View 는 아래 끝이 기준선에 붙어 그 안 글자가 (아래 여백 + descent) 만큼 떠 보였다(2026-11-30 사용자 「밑줄 때문에 글자가 살짝 위로」).
 // 글 배치에서 잰 descent 로 그만큼 내려 같은 줄 글자와 기준선을 맞춘다(transform 이라 줄 높이는 그대로)
 const LINE_GAP = 3;
+// 말풍선 제목이 낱말 가운데(「내 / 려요」)서 줄이 바뀌지 않게 — 웹 .rg-talk b 의 word-break:keep-all 과 같게(2026-12-21 사용자 캡처).
+//  RN 에는 keep-all 이 없어 글 조각의 글자 사이와, 밑줄 낱말(LinedWord — 글 속 그림 칸)과 붙은 끝(「…6단지」+「에서」)에 보이지 않는 이음 글자를 넣는다. 띄어쓴 곳에서만 바뀐다
+function keepWords(parts: readonly RideSaid[]): RideSaid[] {
+  return parts.map((part, order) => {
+    if (typeof part !== 'string') return part;
+    const head = order > 0 && /^\S/.test(part) ? '\u2060' : '';
+    const tail = order < parts.length - 1 && /\S$/.test(part) ? '\u2060' : '';
+    return `${head}${unbroken(part)}${tail}`;
+  });
+}
+
 function LinedWord({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
   const [drop, setDrop] = useState(0);
   const onLayout = (event: TextLayoutEvent) => {

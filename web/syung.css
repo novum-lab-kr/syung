@@ -886,7 +886,10 @@ html[data-theme=dark] .rg-list li.now::before{background:var(--syung)}
 .rg-list small{flex:none;font-size:var(--text-14);font-weight:var(--weight-bold);color:var(--secondary)}
 .rg-list span{display:flex;align-items:center;gap:8px;min-width:0}
 .rg-list b{min-width:0;font:400 20px/1.2 var(--round);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:font-size .6s ease}
-.rg-list li.now b{font-size:34px}
+/* 긴 역 · 정류장 이름은 줄 너비(span)에 맞춰 줄인다 — 보통 줄 20 → 16px · 이번 역 34 → 20px, 그래도 넘치면 말줄임. 셈은 lib/ride-along rideNameFit 과 같다(2026-12-21 사용자 「텍스트 짤려」) */
+.rg-list li.stop span{container-type:inline-size}
+.rg-list li.stop b{font-size:clamp(16px,calc((100cqw - var(--rg-tag,0px)) / var(--rg-em,1)),20px)}
+.rg-list li.now b{font-size:clamp(20px,calc((100cqw - var(--rg-tag,0px)) / var(--rg-em,1)),34px)}
 .rg-list em{flex:none;padding:2px 8px;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font-style:normal;font-size:12px;font-weight:var(--weight-bold)}
 .rg-list li.gap span{position:relative;top:-8px}   /* 「환승구간 걷는 중」(갈아타기 점선 줄 · ride_card walkGap) — 점선은 위 큰 줄(72px) 가운데부터 아래 줄(40px) 가운데까지라 줄 가운데보다 8px 위가 점선 가운데(2026-12-03 사용자 「라인 기준 가운데」) */
 @media (prefers-reduced-motion:reduce){.rg-list li,.rg-list li>:not(.rg-train),.rg-list li::before,.rg-list b{transition:none}}

@@ -7,7 +7,7 @@ import { t } from '../i18n/t';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
-import { ridePassedPx, rideOffText, RIDE_FOCUS_PX, RIDE_ROW_PX, type RideListRow, type RideListView, type RideMark } from '../../../web/lib/ride-along.mts';
+import { rideNameFit, ridePassedPx, rideOffText, RIDE_FOCUS_NAME_PX, RIDE_FOCUS_PX, RIDE_NAME_PX, RIDE_ROW_PX, type RideListRow, type RideListView, type RideMark } from '../../../web/lib/ride-along.mts';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme, type Theme } from '../theme/useTheme';
 import { CrayonSvg, wobblyLine, wobblyRing } from './Crayon';
@@ -16,6 +16,7 @@ import { rideListFits } from './rideListFit';
 
 const ROW_PX = RIDE_ROW_PX, NOW_PX = RIDE_FOCUS_PX;   // 줄 높이 · 이번 역 줄 높이(웹 .rg-list li · ridePassedPx 와 같은 값)
 const LEFT = 40, RAIL_X = 50, NAME_X = LEFT + 34;   // 줄 시작(웹 .rg-list padding-left) · 노선 선 가운데 · 이름 자리
+const NAME_RIGHT = 12;   // 이름 오른쪽 끝 여유(글자 폭은 어림이라 조금 남긴다)
 const EDGE_BOTTOM_PX = 76;   // 아래 끝 그림 높이
 const SLIDE_MINE = 56, STACK_PX = 13;      // 탄 열차 미끄러짐 거리 · 한 줄에 다른 열차가 쌓이는 간격
 const IDLE_BACK_MS = 10000;                // 손으로 스크롤한 뒤 이만큼 손대지 않으면 이번 역으로 돌아온다
@@ -29,6 +30,7 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
   const scroll = useRef<ScrollViewInstance>(null);
   const opened = useRef(false);
   const [box, setBox] = useState(0);
+  const [boxWidth, setBoxWidth] = useState(0);   // 이름 글자를 줄 너비에 맞추는 데 쓴다(rideNameFit)
   const [scrollY, setScrollY] = useState(0);
   const focus = list.ahead ? list.at + 1 : list.at;
   const last = list.rows.length - 1;
@@ -92,7 +94,7 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
   const past = cut > 0;
 
   return (
-    <View style={styles.box} onLayout={(event) => setBox(Math.round(event.nativeEvent.layout.height))}>
+    <View style={styles.box} onLayout={(event) => { setBox(Math.round(event.nativeEvent.layout.height)); setBoxWidth(Math.round(event.nativeEvent.layout.width)); }}>
       {/* 목록은 칸(화면) 맨 아래까지 — 웹 .rg-list 처럼. 예전엔 36px 위에서 잘라 마지막에 보이는 역이 반쯤 잘린 줄로 보였다(2026-11-30 사용자 「하단 경로도 짤려 보여」) */}
       <ScrollView ref={scroll} showsVerticalScrollIndicator={false}
         scrollEventThrottle={32} onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => setScrollY(Math.round(event.nativeEvent.contentOffset.y))}
@@ -116,7 +118,7 @@ export function RideList({ list, bottomSpace, onPick }: { list: RideListView; bo
         {list.rows.map((row, order) => (
           <ListRow key={order} row={row} order={order} height={rowPx(order, focus)} top={pad + (tops[order] ?? 0)} now={order === focus} past={order < focus}
             ahead={list.ahead} tail={order === last} cut={cut - (tops[order] ?? 0)} after={list.rows[order - 1]?.kind === 'gap'} before={list.rows[order + 1]?.kind === 'gap'}
-            walking={walking} walkLift={order === walkGap ? (rowPx(order - 1, focus) - rowPx(order + 1, focus)) / 4 : null} focus={focus} theme={theme} offText={rideOffText(list.rows, order)} onPick={onPick} />
+            walking={walking} walkLift={order === walkGap ? (rowPx(order - 1, focus) - rowPx(order + 1, focus)) / 4 : null} focus={focus} theme={theme} offText={rideOffText(list.rows, order)} room={boxWidth ? boxWidth - NAME_X - NAME_RIGHT : 0} onPick={onPick} />
         ))}
         {/* 아래 여백 칸 — 마지막 줄 선은 이 칸 끝까지(연필 심에 닿는다). 예전엔 이 칸에 contentContainer paddingBottom 을 또 붙여 맨 아래로 내리면
             선이 여백 하나만큼 일찍 끊기고 빈칸이 보였다(2026-11-30 사용자 「내리다보면 색연필 라인이 끊김」) */}
@@ -153,9 +155,10 @@ interface RowProps {
   // 위 줄(이번 역 72)이 아래 줄(40)보다 크면 점선 가운데가 이 줄 가운데보다 위다 — 그 가운데에 맞춘다(2026-12-03 사용자 「살짝 위로 · 라인 기준 가운데」)
   walkLift: number | null;
   offText: string | null;   // 내릴 역 표 글(rideOffText — 내릴 역이 아니면 null)
+  room: number;   // 이름 · 표가 놓이는 줄 너비(px — 목록 너비를 아직 모르면 0)
   onPick(mark: RideMark): void;
 }
-const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahead, tail, after, before, focus, theme, cut, walking, walkLift, offText, onPick }: RowProps) {
+const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahead, tail, after, before, focus, theme, cut, walking, walkLift, offText, room, onPick }: RowProps) {
   const mid = height / 2;
   const ink = theme.color.ink, secondary = theme.color.secondary;
   const dotsFrom = (from: number, to: number, bottomUp: boolean) => {
@@ -179,7 +182,7 @@ const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahea
   }
   const color = row.color;
   const isLeg = row.kind === 'leg';
-  const text = isLeg ? row.text : stationName(row.name);   // 역 줄 이름은 보일 때만 역 이름 표로(버스 정류장은 표에 없어 그대로)
+  const name = isLeg ? row.text : stationName(row.name);   // 역 줄 이름은 보일 때만 역 이름 표로(버스 정류장은 표에 없어 그대로)
   const edgeKind = row.kind === 'stop' ? row.edge : null;
   const marks = row.kind === 'stop' ? row.marks ?? [] : [];
   const others = marks.filter((mark) => !mark.mine);
@@ -193,7 +196,10 @@ const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahea
   if (before) { to = mid; railDots.push(...dotsFrom(mid, height, true)); }
   // 노선 선은 cut 위(지나온 몫)만 흐리게 — 줄째 opacity 대신 선 두 토막
   const dimTo = Math.min(to, Math.max(from, cut));
-  const fontSize = now ? 34 : 20, lineHeight = now ? 41 : 24;
+  // 긴 이름은 줄 너비에 맞춰 줄인다(보통 20 → 16 · 이번 역 34 → 20 · 그래도 넘치면 「…」) — SVG 글씨는 넘치면 말없이 잘렸다(2026-12-21 사용자 「텍스트 짤려」 · 웹 syung.css .rg-list li.stop b 와 같은 셈)
+  const [base, least] = now ? RIDE_FOCUS_NAME_PX : RIDE_NAME_PX;
+  const fit = room > 0 ? rideNameFit(name, room, base, least, offText) : { size: base, text: name };
+  const text = fit.text, fontSize = fit.size, lineHeight = now ? 41 : 24;
   // 같은 역 갈아타기로 걷는 중이면 위 작은 글(「지금 여기예요」)을 그리지 않는다 — 작은 글이 없으면 웹처럼 이름이 줄 가운데로 온다
   const noted = now && !walking;
   const nameCenter = noted ? mid + 10.5 : mid;
