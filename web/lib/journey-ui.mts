@@ -132,6 +132,8 @@ export interface JourneyDeps {
   locate?:()=>Promise<boolean>;   // 위치가 없을 때 「내 위치」 줄: 동의 시트 → 위치 받기(받으면 true — 본체 locateOnce · 2026-12-03)
   history?:PlaceHistory;
   rideStart?:(plan:Plan, toName:string, fromName:string)=>void;   // 「이 길로 출발」: 타고 가기 카드를 연다(본체가 ui/ride_along 을 잇는다)
+  // 지금 지도에 그린 경로(본체 journeyMap displayedRoute — 버스 노선 고르기면 null). 지난 검색 없이 타고 가는 길(앱 showRoute · 이어 가기)의 걷기 다시 찾기가 쓴다
+  shownPlan?:()=>Plan | null;
   // 오늘 문화행사(본체가 행사 층 map/events.mts 를 잇는다): list 받아 둔 행사(아직 없으면 null) · load 받기(층이 꺼져 있어도) · open 누른 행사의 모달
   events?:{ list():readonly SearchableEvent[] | null; load():Promise<void>; open(hit:PlaceHit):void };
   // 서울 실시간 혼잡도(본체가 혼잡 층 map/crowd.mts 를 잇는다): 점이 드는 가장 작은 영역의 지금 한 줄 · 도착 시각 한 줄(자료 없으면 null)
@@ -234,7 +236,7 @@ export function wheelDate(time:string, now = new Date()):Date { const [hours = 0
 const TICKET_NO_START = tr('내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.');   // 펼친 카드는 길어 위 안내 줄이 안 보인다: 단추 바로 위에
 const TICKET_NO_END = tr('내 위치를 찾지 못했어요. 위에서 도착을 다시 골라 주세요.');   // 도착이 된 내 위치를 동의 철회로 비웠다
 
-export function initJourney({openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, events, crowd, history}:JourneyDeps) {
+export function initJourney({openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, shownPlan, events, crowd, history}:JourneyDeps) {
   const picked:{ from:End | null; to:End | null } = {from: null, to: null};
   const names:Record<EndKind, string> = {from: HERE_NAME, to: ''};
   let last:LastSearch | null = null;   // the last search: {d, sel, from, to, at} — kept while its route is on the map
@@ -876,6 +878,7 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
   // use(): 바꾼 경로를 지난 검색에 — 지도 경로 · 다시 연 시트가 새 걷기(그 사이 다른 길이 지도를 차지했으면 하지 않는다)
   async function reroute(spot:readonly [number, number], riding:{ legs:readonly unknown[] }, index:number):Promise<{ plan:Plan; use():void } | null> {
     const search = last, to = search?.picked.to, at = search ? search.d.plans.findIndex(plan => plan.legs === riding.legs) : -1, plan = search?.d.plans[at];
+    if (at < 0) return rerouteShown(spot, riding, index);
     const end = plan ? walkEnd(plan.legs, index) : null;
     if (!search || !to || !plan || !end) return null;
     try {
@@ -888,6 +891,25 @@ export function initJourney({openSheetView, closeSheet, map, colors, myLocation,
         last = {...search, d: {...search.d, plans: search.d.plans.map((each, which) => which === at ? next : each)}};
         if (at === search.sel) try { showRoute?.(next, false, false); } catch (error) { console.warn('지도에 경로를 그리지 못했어요', error); }
         if (inSheet && mounted && hasPlans()) showResults();   // 결과 시트를 열어 둔 채 걷던 중이면 그 목록도 새 걷기로
+      }};
+    } catch { return null; }
+  }
+  // 지난 검색 없이 지도에 그린 경로로 타고 감(앱은 앱 시트에서 찾은 길을 showRoute 로 넘겨 웹에 지난 검색이 없다 · 이어 가기도 검색이 안 맞으면 그 경로만 — 2026-12-21 사용자
+  // 「안내한길로 안가면 걷는길 다시 바꿔줘야하는데 안바뀌네」): 그 경로 자체로 다시 찾는다. 목적지까지 걷기의 끝 = 그 걷기 길의 끝(목적지 좌표를 모른다).
+  // use(): 지도가 아직 그 경로일 때만 바꾼 경로를 그린다(그 사이 다른 길 · 비움이면 하지 않는다)
+  async function rerouteShown(spot:readonly [number, number], riding:{ legs:readonly unknown[] }, index:number):Promise<{ plan:Plan; use():void } | null> {
+    const plan = shownPlan?.();
+    if (!plan || plan.legs !== riding.legs) return null;
+    const leg = plan.legs[index], end = walkEnd(plan.legs, index), tail = leg?.type === 'walk' ? leg.path?.at(-1) : undefined;
+    if (!end || !tail) return null;
+    try {
+      const response = await fetch(serverUrl(`./api/route?${walkQuery(spot, end, {lng: tail[0], lat: tail[1]})}`), withLang());
+      const fresh = freshWalk(await response.json());
+      if (!fresh || shownPlan?.() !== plan) return null;
+      const next = spliceWalk(plan, index, fresh, end, new Date());
+      return {plan: next, use() {
+        if (shownPlan?.() !== plan) return;
+        try { showRoute?.(next, false, false); } catch (error) { console.warn('지도에 경로를 그리지 못했어요', error); }
       }};
     } catch { return null; }
   }
