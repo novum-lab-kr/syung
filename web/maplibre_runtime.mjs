@@ -881,6 +881,7 @@ var headingUp = createHeadingUp({
 		cameraFrame.push((time) => {
 			run(time);
 			turnPixels();
+			turnLabels();
 		});
 		if (fast) trainFrameNow();
 		else trainFrameSoon(frameMs() - 1e3 / 120);
@@ -891,6 +892,7 @@ var headingUp = createHeadingUp({
 		drawHeadingButton();
 		trainFrameSoon(0);
 		turnPixels();
+		turnLabels();
 	}
 });
 var TURN_PX_REST = 600;
@@ -922,6 +924,63 @@ function turnPixels() {
 		turnFrom = 0;
 		if (map.getPixelRatio() === TURN_PX && !pixelSize) drawPixels(from);
 	}, TURN_PX_REST);
+}
+var TURN_LABEL_LAYERS = [
+	BUILDING_NAME_LAYER,
+	"bm-label-shop-kr",
+	"bm-label-shop",
+	"bm-label-poi"
+];
+var TURN_LABEL_REST = 300;
+var HIDE_ZOOM = 24;
+var labelsAway = false;
+var labelRest = 0;
+var labelUndo = [];
+function hideTurnLabels(on) {
+	if (on === labelsAway) return;
+	labelsAway = on;
+	if (on) for (const id of TURN_LABEL_LAYERS) {
+		const layer = map.getLayer(id);
+		if (!layer) continue;
+		const serialize = Object.getPrototypeOf(layer).serialize;
+		let real = layer.minzoom, saving = false;
+		Object.defineProperty(layer, "minzoom", {
+			configurable: true,
+			enumerable: true,
+			get: () => saving ? real : HIDE_ZOOM,
+			set: (value) => {
+				real = value;
+			}
+		});
+		layer.serialize = () => {
+			saving = true;
+			try {
+				return serialize.call(layer);
+			} finally {
+				saving = false;
+			}
+		};
+		labelUndo.push(() => {
+			delete layer.minzoom;
+			layer.minzoom = real;
+			delete layer.serialize;
+		});
+	}
+	else for (const undo of labelUndo.splice(0)) undo();
+	map.triggerRepaint();
+	trainFrameSoon(0);
+}
+function turnLabels() {
+	if (ANDROID && headingUp.turning) {
+		if (labelRest) {
+			clearTimeout(labelRest);
+			labelRest = 0;
+		}
+		hideTurnLabels(true);
+	} else if (labelsAway && !labelRest) labelRest = setTimeout(() => {
+		labelRest = 0;
+		if (!headingUp.turning) hideTurnLabels(false);
+	}, TURN_LABEL_REST);
 }
 {
 	const control = geolocate, fit = control._updateCamera;
@@ -1487,7 +1546,8 @@ function syncRoofLabels() {
 			};
 		},
 		lowRise: () => modeCtl.settings().city.lowRise,
-		turning: turningNow
+		turning: turningNow,
+		away: () => labelsAway
 	});
 	roofLabels?.set(want);
 }

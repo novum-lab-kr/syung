@@ -324,6 +324,13 @@ var RoofLabels = class {
 	}
 	collect() {
 		if (!this.on) return;
+		if (this.deps.away()) {
+			if (!this.timer) this.timer = setTimeout(() => {
+				this.timer = 0;
+				this.collect();
+			}, COLLECT_WAIT_MS);
+			return;
+		}
 		this.hideLayers();
 		const t0 = performance.now(), map = this.deps.map, bounds = map.getBounds();
 		const padLng = (bounds.getEast() - bounds.getWest()) / 2, padLat = (bounds.getNorth() - bounds.getSouth()) / 2;
@@ -481,6 +488,11 @@ var RoofLabels = class {
 	}
 	draw(M, avoid) {
 		if (!this.on) return;
+		if (this.deps.away()) {
+			this.show(false);
+			this.lastM = null;
+			return;
+		}
 		const map = this.deps.map, view = map.getCanvas(), W = view.clientWidth, H = view.clientHeight, now = performance.now();
 		const moved = !this.lastM || this.lastM.some((value, index) => value !== M[index]);
 		const looks = new Map(Object.keys(LAYERS).map((kind) => [kind, this.look(kind)])), lookKey = JSON.stringify([...looks.values()]);
