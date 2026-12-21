@@ -190,6 +190,7 @@ export interface RoofLabelsDeps {
   heights:() => { minH:number; missingH:number };   // 도시 팩 높이 기본값(missingHeightM · minimumHeightM)
   lowRise:() => { maxHeightM:number; zoom:readonly [number, number] } | null;
   turning:() => boolean;   // 폰 방향으로 지도가 도는 중(안드로이드만 참 — 아이폰은 늘 거짓이라 그대로)
+  away:() => boolean;   // 지도가 도는 동안 가게 · 건물 이름표를 숨긴다(안드로이드만 · 멈추고 0.3초 뒤 거짓 — 본체 hideTurnLabels · 13단계)
 }
 // 멈추거나 타일이 온 뒤 이름 후보를 다시 모으기까지 기다리는 시간 — 모으기(건물 모양 풀기)가 휴대폰 이동 중 가장 큰 몫이라(2026-12-14 잼 약 15%) 잇단 이동 · 타일 도착을 한 번으로 묶는다(150 → 400 ms · 사용자 선택 M1)
 const COLLECT_WAIT_MS = 400;
@@ -253,6 +254,8 @@ export class RoofLabels {
   // 되풀이 건너뛰기(map/tile_stamp.mts): 격자는 건물 타일 · 범위 · 높이 규칙이, 후보는 층마다 읽은 점 · 범위가 지난번과 같으면 그대로 둔다
   collect():void {
     if (!this.on) return;
+    // 숨긴 동안(deps.away)은 미룬다: 본체가 그 층 minzoom 을 높여 두어 후보를 0개로 모았고, 멈춘 뒤엔 카메라가 안 움직여 다시 모으지 않았다(13단계 잼) — 도는 동안 무거운 모으기도 쉰다
+    if (this.deps.away()) { if (!this.timer) this.timer = setTimeout(() => { this.timer = 0; this.collect() }, COLLECT_WAIT_MS); return }
     this.hideLayers();
     const t0 = performance.now(), map = this.deps.map, bounds = map.getBounds();
     const padLng = (bounds.getEast() - bounds.getWest()) / 2, padLat = (bounds.getNorth() - bounds.getSouth()) / 2;
@@ -350,6 +353,7 @@ export class RoofLabels {
   // 매 프레임(열차 캔버스 그리기 끝 — 역 팻말 그리기 바로 앞). avoid: 역 팻말 상자(CSS px)
   draw(M:ArrayLike<number>, avoid:() => Box[]):void {
     if (!this.on) return;
+    if (this.deps.away()) { this.show(false); this.lastM = null; return }   // 숨긴 동안은 가림 검사 · 그리기를 다 건너뛴다 — 다시 보일 때 움직인 것으로 쳐 다시 셈한다
     const map = this.deps.map, view = map.getCanvas(), W = view.clientWidth, H = view.clientHeight, now = performance.now();
     const moved = !this.lastM || this.lastM.some((value, index) => value !== M[index]);
     const looks = new Map((Object.keys(LAYERS) as LabelKind[]).map(kind => [kind, this.look(kind)])), lookKey = JSON.stringify([...looks.values()]);

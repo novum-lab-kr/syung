@@ -478,8 +478,8 @@ const headingUp=createHeadingUp({map:map as unknown as Parameters<typeof createH
   pace:ANDROID,coast:COAST,   // 값 간격에 맞춘 거르기 · 이어 돌기(값이 늦거나 몰려 와도 돌던 빠르기로 — 11단계)는 안드로이드(앱 · Chrome)만 — 아이폰은 9단계 전 그대로
   // 지도 카메라는 슝 · 열차 그리기와 같은 프레임(렌더 한 번 — 발열, 슝이 화면에서 떨리지 않게). 지도가 도는 동안(fast)만 매 프레임 — 화면 전체가 돌아 30 fps 도 계단으로 보인다.
   //  그 밖(따라가기)은 30 fps: 타이머를 반 프레임 당겨야 33 ms 프레임에 닿는다 — 33.3 ms 타이머 뒤 rAF 는 늘 다음 vsync(50 ms · 실제 20 fps)였다(2026-12-18 6단계 흉내)
-  frame:(run,fast)=>{cameraFrame.push(time=>{run(time);turnPixels()});if(fast)trainFrameNow();else trainFrameSoon(frameMs()-1000/120)},
-  changed:on=>{headingQuiet=on;appBridge?.headingUp(on);drawHeadingButton();trainFrameSoon(0);turnPixels()}});
+  frame:(run,fast)=>{cameraFrame.push(time=>{run(time);turnPixels();turnLabels()});if(fast)trainFrameNow();else trainFrameSoon(frameMs()-1000/120)},
+  changed:on=>{headingQuiet=on;appBridge?.headingUp(on);drawHeadingButton();trainFrameSoon(0);turnPixels();turnLabels()}});
 // 폰 방향으로 지도가 도는 동안 그리는 배율을 TURN_PX 로 낮춘다(안드로이드만 — 화면 전체를 매 프레임 다시 그려 무겁다, 11단계 41 fps). 멈추고 TURN_PX_REST 뒤 되돌린다.
 //  setPixelRatio 는 쓰지 않는다: resize 가 movestart 를 내 내 위치 따라가기가 풀린다 — 배율 칸만 바꾸고 캔버스만 다시 맞춘 뒤 바로 그린다(지운 캔버스가 한 프레임 비지 않게).
 //  레트로(pixelSize) · 롤코 탑승은 저마다 배율을 정하니 건드리지 않는다 — 그쪽이 바꿨으면(지금 배율 ≠ TURN_PX) 되돌리지 않고 잊는다
@@ -493,6 +493,27 @@ function turnPixels(){
   }else if(turnFrom&&!turnRest)turnRest=setTimeout(function rest(){
     if(rider.ride){turnRest=setTimeout(rest,TURN_PX_REST);return}   // 타는 동안은 탑승 배율 — 내린 뒤에
     turnRest=0;const from=turnFrom;turnFrom=0;if(map.getPixelRatio()===TURN_PX&&!pixelSize)drawPixels(from)},TURN_PX_REST);
+}
+// 폰 방향으로 지도가 도는 동안 가게 · 건물 이름표(심시티 지붕 이름표 포함)를 숨긴다(안드로이드만 · 13단계 사용자 승인). 역 이름 · 출구 · 길 이름 · 경로 · 내 위치는 그대로. 멈추고 TURN_LABEL_REST 뒤 다시 보인다.
+//  visibility 는 쓰지 않는다: setLayoutProperty 가 소스 타일을 다시 짓게 해(_updateLayer → 'reload') 돌 때마다 끊긴다 · 그 층 visibility 는 지붕 이름표 · 건물 가게 시트도 바꾼다.
+//  이름표 배치(continuePlacement)와 그리기(isHidden)는 층의 minzoom 을 보니, 숨긴 동안 그 층 객체의 minzoom 만 HIDE_ZOOM 으로 보이게 한다 — 배치 · 그리기를 같이 건너뛴다(12단계 잼: 기본 z16 회전 렌더 23 ms 중 이름표 배치 14 ms).
+//  worker 로 보내는 serialize 에는 진짜 minzoom 을 싣는다(아니면 그 층 bucket 을 안 지어 멈춘 뒤에도 안 보인다)
+const TURN_LABEL_LAYERS=[BUILDING_NAME_LAYER,'bm-label-shop-kr','bm-label-shop','bm-label-poi'],TURN_LABEL_REST=300,HIDE_ZOOM=24;
+let labelsAway=false,labelRest:ReturnType<typeof setTimeout>|0=0;const labelUndo:(()=>void)[]=[];
+function hideTurnLabels(on:boolean){
+  if(on===labelsAway)return;labelsAway=on;
+  if(on)for(const id of TURN_LABEL_LAYERS){
+    const layer=map.getLayer(id) as unknown as {minzoom?:number;serialize():unknown}|undefined;if(!layer)continue;
+    const serialize=Object.getPrototypeOf(layer).serialize as ()=>unknown;let real=layer.minzoom,saving=false;
+    Object.defineProperty(layer,'minzoom',{configurable:true,enumerable:true,get:()=>saving?real:HIDE_ZOOM,set:value=>{real=value}});
+    layer.serialize=()=>{saving=true;try{return serialize.call(layer)}finally{saving=false}};
+    labelUndo.push(()=>{delete (layer as {minzoom?:number}).minzoom;layer.minzoom=real;delete (layer as {serialize?:unknown}).serialize});
+  }else for(const undo of labelUndo.splice(0))undo();
+  map.triggerRepaint();trainFrameSoon(0);   // 지붕 이름표는 열차 캔버스 차례에 그린다(deps.away 를 묻는다)
+}
+function turnLabels(){   // (turningNow 와 같은 뜻 — 시험이 이 구간만 잘라 돌린다)
+  if(ANDROID&&headingUp.turning){if(labelRest){clearTimeout(labelRest);labelRest=0}hideTurnLabels(true)}
+  else if(labelsAway&&!labelRest)labelRest=setTimeout(()=>{labelRest=0;if(!headingUp.turning)hideTurnLabels(false)},TURN_LABEL_REST);
 }
 {const control=geolocate as unknown as {_updateCamera:(position:GeolocationPosition)=>void},fit=control._updateCamera;
   control._updateCamera=position=>{if(followFresh||!me.has()){followFresh=false;fit(position)}else headingUp.wake()};
@@ -705,7 +726,7 @@ function syncRoofLabels(){
   const want=cityOn()&&modeCtl.settings().map.buildings==='kr'&&map.getLayersOrder().includes('city-buildings');
   if(want&&!roofLabels&&RoofLabels&&trainCanvas)roofLabels=new RoofLabels({map,phone:PHONE,before:trainCanvas,poiText:roofPoiText,poiKind,
     heights:()=>{const C=(cityPack() as {classification?:{minimumHeightM?:number;missingHeightM?:number}}|null)?.classification;return {minH:C?.minimumHeightM??3,missingH:C?.missingHeightM??9}},   // 도시 메시와 같은 기본값(city/mesh.mts)
-    lowRise:()=>modeCtl.settings().city.lowRise,turning:turningNow});
+    lowRise:()=>modeCtl.settings().city.lowRise,turning:turningNow,away:()=>labelsAway});
   roofLabels?.set(want);
 }
 // 도시 모드 밤 빛(팩 night — web/modes/basic/city.mts): ① 불빛 다시 맞추기(lights) ② 빛 번짐(bloom, 휴대폰은 팩 night.bloom.phone 일 때만) ③ 바닥 빛(ground).

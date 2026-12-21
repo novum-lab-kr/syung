@@ -86,7 +86,7 @@ function body(t) {
   const deps = {createHeadingUp, createHeadingClock,   // 측정 상자(10단계)의 방향 도착 시계 — 이 구간에서 만든다
     createCompass: () => assert.fail('앱은 센서를 안 듣는다'), headingYaw: heading => heading, isFaint: () => false, map, geolocate, document: page,
     me: {face: yaw => faces.push(yaw), fix() {}, has: () => true, shown: () => null, walking: false}, appMapMode: () => true, appBridge: {headingUp: on => seen.push(on)}, drawHeadingButton() {}, trainFrameSoon() {}, trainFrameNow() {}, followQuiet: () => false,
-    rider: {ride: null}, rideAlong: {riding: false}, ANDROID: false, COAST: false, TURN_PX: 0, unlocked: () => seen.push('unlock'), cameraFrame: [], frameMs: () => 33};
+    rider: {ride: null}, rideAlong: {riding: false}, ANDROID: false, COAST: false, TURN_PX: 0, BUILDING_NAME_LAYER: 'bm-label-bld', unlocked: () => seen.push('unlock'), cameraFrame: [], frameMs: () => 33};
   const made = new Function(...Object.keys(deps), `let lastFix=null,autoLocating=false,meHidden=false,rideInfoOn=false,headingQuiet=false;const unlockLocation=unlocked;
     ${cut('const locating=', '// 지도 돌리기 단추:')}
     ${cut('function rideInfoScreen(', 'function gpsLowPower(')}

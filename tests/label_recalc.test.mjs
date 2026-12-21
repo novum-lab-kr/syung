@@ -111,8 +111,8 @@ test('가게 계산: 자료가 같으면 건너뛰고 타일 · 종류 · 칸 �
 
 // 지붕 이름표
 const NAMES = ['bm-label-poi', 'bm-label-shop', 'bm-label-shop-kr', 'bm-label-bld'];
-function roofOn(map, rules) {
-  const roof = new RoofLabels({ map, phone: true, before: { before() {} }, poiText: props => props.name ?? null, poiKind: () => 'food', heights: () => rules.heights, lowRise: () => rules.low, turning: () => false });
+function roofOn(map, rules, away = () => false) {
+  const roof = new RoofLabels({ map, phone: true, before: { before() {} }, poiText: props => props.name ?? null, poiKind: () => 'food', heights: () => rules.heights, lowRise: () => rules.low, turning: () => false, away });
   roof.set(true);
   return roof;
 }
@@ -170,4 +170,24 @@ test('지붕 이름표: 끄면 읽어 둔 것을 비우고 다시 켜면 새로 
   delete map.style.tileManagers.ofm.getTileByID; delete map.style.tileManagers.bld.getTileByID;
   assert.equal(counted(map, () => roof.collect()), 2); assert.equal(counted(map, () => roof.collect()), 2);
   assert.equal(resultOf(roof), first); assert.equal(roof.read.size, 0);
+});
+
+test('지붕 이름표: 숨긴 동안(지도 도는 중 · 안드로이드)은 모으기를 미루고, 숨김이 풀리면 다시 모은다', () => {
+  const map = fakeMap(), rules = { heights: { minH: 3, missingH: 9 }, low: null };
+  for (const id of NAMES) map.layers.set(id, { id, source: 'ofm', sourceLayer: 'poi', minzoom: 15 });
+  map.load('ofm', 'a', { poi: [point([127.001, 37.501], { name: '가학교', class: 'school' })] });
+  map.load('bld', 'a', { building: [square(127.001, 37.501, { height: 30 })] });
+  let away = false;
+  const roof = roofOn(map, rules, () => away), before = resultOf(roof);
+  assert.ok(roof.candidates.length > 0);
+  // 숨긴 동안 본체가 층 minzoom 을 높여 둔다 — 그때 모으면 후보가 0개였다
+  away = true; for (const id of NAMES) map.layers.get(id).minzoom = 24;
+  map.load('ofm', 'b', { poi: [point([127.0005, 37.5005], { name: '늦은곳', class: 'park' })] });
+  assert.equal(counted(map, () => roof.collect()), 0, '숨긴 동안은 안 모은다'); assert.equal(resultOf(roof), before, '모아 둔 것 그대로');
+  assert.ok(roof.timer, '다시 볼 차례를 잡아 둔다');
+  clearTimeout(roof.timer); roof.timer = 0;
+  away = false; for (const id of NAMES) map.layers.get(id).minzoom = 15;
+  roof.collect();
+  assert.equal(resultOf(roof), resultOf(roofOn(map, rules)), '풀린 뒤엔 새로 센 것과 같다');
+  roof.set(false);
 });
