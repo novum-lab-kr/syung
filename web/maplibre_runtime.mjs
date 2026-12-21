@@ -925,62 +925,98 @@ function turnPixels() {
 		if (map.getPixelRatio() === TURN_PX && !pixelSize) drawPixels(from);
 	}, TURN_PX_REST);
 }
-var TURN_LABEL_LAYERS = [
-	BUILDING_NAME_LAYER,
+var PLACE_LABEL_LAYERS = [
 	"bm-label-shop-kr",
 	"bm-label-shop",
 	"bm-label-poi"
 ];
 var TURN_LABEL_REST = 300;
 var HIDE_ZOOM = 24;
-var labelsAway = false;
+var placeHidden = /* @__PURE__ */ new Map();
+var lineUndo = [];
+var placesAway = false;
+var linesAway = false;
 var labelRest = 0;
-var labelUndo = [];
-var lineLabelLayers = () => map.getLayersOrder().filter((id) => map.getLayer(id)?.type === "symbol" && map.getLayoutProperty(id, "symbol-placement") === "line");
-function hideTurnLabels(on) {
-	if (on === labelsAway) return;
-	labelsAway = on;
-	if (on) for (const id of /* @__PURE__ */ new Set([...TURN_LABEL_LAYERS, ...lineLabelLayers()])) {
-		const layer = map.getLayer(id);
-		if (!layer) continue;
-		const serialize = Object.getPrototypeOf(layer).serialize;
-		let real = layer.minzoom, saving = false;
-		Object.defineProperty(layer, "minzoom", {
-			configurable: true,
-			enumerable: true,
-			get: () => saving ? real : HIDE_ZOOM,
-			set: (value) => {
-				real = value;
-			}
-		});
-		layer.serialize = () => {
-			saving = true;
-			try {
-				return serialize.call(layer);
-			} finally {
-				saving = false;
-			}
-		};
-		labelUndo.push(() => {
-			delete layer.minzoom;
-			layer.minzoom = real;
-			delete layer.serialize;
-		});
-	}
-	else for (const undo of labelUndo.splice(0)) undo();
-	map.triggerRepaint();
-	trainFrameSoon(0);
+function lowerLabel(id) {
+	const layer = map.getLayer(id);
+	if (!layer) return null;
+	const serialize = Object.getPrototypeOf(layer).serialize;
+	let real = layer.minzoom, saving = false;
+	Object.defineProperty(layer, "minzoom", {
+		configurable: true,
+		enumerable: true,
+		get: () => saving ? real : HIDE_ZOOM,
+		set: (value) => {
+			real = value;
+		}
+	});
+	layer.serialize = () => {
+		saving = true;
+		try {
+			return serialize.call(layer);
+		} finally {
+			saving = false;
+		}
+	};
+	return () => {
+		delete layer.minzoom;
+		layer.minzoom = real;
+		delete layer.serialize;
+	};
 }
+var lineLabelLayers = () => map.getLayersOrder().filter((id) => !PLACE_LABEL_LAYERS.includes(id) && map.getLayer(id)?.type === "symbol" && map.getLayoutProperty(id, "symbol-placement") === "line");
+function hideLineLabels(on) {
+	if (on === linesAway) return;
+	linesAway = on;
+	if (on) for (const id of lineLabelLayers()) {
+		const undo = lowerLabel(id);
+		if (undo) lineUndo.push(undo);
+	}
+	else for (const undo of lineUndo.splice(0)) undo();
+	map.triggerRepaint();
+}
+function syncPlaceLabels() {
+	let changed = false;
+	for (const id of PLACE_LABEL_LAYERS) {
+		const layer = map.getLayer(id), held = placeHidden.get(id);
+		if (held && (!placesAway || held.layer !== layer)) {
+			if (held.layer === layer) held.undo();
+			placeHidden.delete(id);
+			changed = true;
+		}
+		if (placesAway && layer && !placeHidden.has(id)) {
+			const undo = lowerLabel(id);
+			if (undo) {
+				placeHidden.set(id, {
+					layer,
+					undo
+				});
+				changed = true;
+			}
+		}
+	}
+	if (changed) {
+		map.triggerRepaint();
+		trainFrameSoon(0);
+	}
+}
+map.on("styledata", () => {
+	if (placesAway) syncPlaceLabels();
+});
 function turnLabels() {
+	if (headingUp.on !== placesAway) {
+		placesAway = headingUp.on;
+		syncPlaceLabels();
+	}
 	if (ANDROID && headingUp.turning) {
 		if (labelRest) {
 			clearTimeout(labelRest);
 			labelRest = 0;
 		}
-		hideTurnLabels(true);
-	} else if (labelsAway && !labelRest) labelRest = setTimeout(() => {
+		hideLineLabels(true);
+	} else if (linesAway && !labelRest) labelRest = setTimeout(() => {
 		labelRest = 0;
-		if (!headingUp.turning) hideTurnLabels(false);
+		if (!headingUp.turning) hideLineLabels(false);
 	}, TURN_LABEL_REST);
 }
 {
@@ -1548,7 +1584,7 @@ function syncRoofLabels() {
 		},
 		lowRise: () => modeCtl.settings().city.lowRise,
 		turning: turningNow,
-		away: () => labelsAway
+		away: () => placesAway
 	});
 	roofLabels?.set(want);
 }
