@@ -331,7 +331,8 @@ void main(){vec3 p=a_pos,n=a_normal;float ph=6.2832*u_phase,a=0.;
 var FS = `#version 300 es
 precision highp float;in vec3 v_normal;in vec3 v_color;in vec2 v_disc;flat in float v_part;uniform float u_fade,u_dark;out vec4 o;
 void main(){vec3 col=v_color;float alpha=1.;
-  if(v_part>4.5&&v_part<5.5){float d=length(v_disc);alpha=mix(.24,.4,u_dark)*(1.-smoothstep(.3,1.,d));col=vec3(.05,.06,.06);}
+  if(v_part>4.5&&v_part<5.5){float d=length(v_disc),core=mix(.4,.52,u_dark)*(1.-smoothstep(.25,.7,d)),ring=mix(.5,.6,u_dark)*smoothstep(.72,.8,d)*(1.-smoothstep(.88,.96,d));
+    alpha=max(core,ring);col=ring>core?mix(vec3(.05,.06,.06),vec3(.82,.88,.86),u_dark):vec3(.05,.06,.06);}   // 발밑 자국: 진한 그림자 + 작은 고리(다크는 밝은 고리) — 땅이 돌 때 땅에 붙어 보이게(2026-12-21 19단계 사용자 A)
   else col*=.74+.26*max(dot(normalize(v_normal),normalize(vec3(-.5,.65,1.))),0.);   // 버스와 같은 빛
   alpha*=u_fade;if(alpha<.005)discard;o=vec4(col*alpha,alpha);}`;
 var BEAM_VS = `#version 300 es

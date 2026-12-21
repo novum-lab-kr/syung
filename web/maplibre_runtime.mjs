@@ -870,9 +870,14 @@ var followSpot = () => {
 		walking: me.walking
 	} : null;
 };
+var meSpot = () => {
+	if (!lastFix) return null;
+	const at = me.shown();
+	return at ? [at[0], at[1]] : [lastFix.longitude, lastFix.latitude];
+};
 var headingUp = createHeadingUp({
 	map,
-	here: () => lastFix ? [lastFix.longitude, lastFix.latitude] : null,
+	here: meSpot,
 	paused: () => !wantsHeading() || followQuiet(),
 	follow: followSpot,
 	pace: ANDROID,
