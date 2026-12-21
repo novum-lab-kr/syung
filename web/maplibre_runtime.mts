@@ -474,7 +474,9 @@ const wantsHeading=()=>locating()&&!document.hidden&&!rideInfoOn&&!meHidden&&!ri
 let followFresh=true;
 const followSpot=()=>{if(followFresh||document.hidden||rideInfoOn||(geolocate as unknown as {_watchState:string})._watchState!=='ACTIVE_LOCK')return null;
   const at=me.shown();return at?{at:[at[0]!,at[1]!] as [number,number],walking:me.walking}:null};
-const headingUp=createHeadingUp({map:map as unknown as Parameters<typeof createHeadingUp>[0]['map'],here:()=>lastFix?[lastFix.longitude,lastFix.latitude]:null,paused:()=>!wantsHeading()||followQuiet(),follow:followSpot,
+// 돌리기 · 기울이기의 중심: 슝이 그려진 자리(me.shown — GPS 값 쪽으로 미끄러지는 중) — 날 GPS 값(lastFix)을 중심으로 돌리면 둘 사이만큼 도는 동안 슝이 화면에서 흔들렸다(GPS ±3 m · z18 에 3 px · 2026-12-21 19단계). 위치를 모르면(lastFix 없음) null
+const meSpot=():[number,number]|null=>{if(!lastFix)return null;const at=me.shown();return at?[at[0]!,at[1]!]:[lastFix.longitude,lastFix.latitude]};
+const headingUp=createHeadingUp({map:map as unknown as Parameters<typeof createHeadingUp>[0]['map'],here:meSpot,paused:()=>!wantsHeading()||followQuiet(),follow:followSpot,
   pace:ANDROID,coast:COAST,   // 값 간격에 맞춘 거르기 · 이어 돌기(값이 늦거나 몰려 와도 돌던 빠르기로 — 11단계)는 안드로이드(앱 · Chrome)만 — 아이폰은 9단계 전 그대로
   // 지도 카메라는 슝 · 열차 그리기와 같은 프레임(렌더 한 번 — 발열, 슝이 화면에서 떨리지 않게). 지도가 도는 동안(fast)만 매 프레임 — 화면 전체가 돌아 30 fps 도 계단으로 보인다.
   //  그 밖(따라가기)은 30 fps: 타이머를 반 프레임 당겨야 33 ms 프레임에 닿는다 — 33.3 ms 타이머 뒤 rAF 는 늘 다음 vsync(50 ms · 실제 20 fps)였다(2026-12-18 6단계 흉내)
