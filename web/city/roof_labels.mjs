@@ -182,6 +182,7 @@ var SCHOOL_NEAR_M = 300;
 var LIFT_M = .5;
 var FADE_MS = 200;
 var PLACE_MS = 120;
+var TURN_PLACE_MS = 400;
 var FONT = "\"Noto Sans KR\",\"Apple SD Gothic Neo\",\"Malgun Gothic\",sans-serif";
 var COLLECT_WAIT_MS = 400;
 function nearby(lists, { west, east, north, south, mpu }) {
@@ -240,8 +241,10 @@ var RoofLabels = class {
 		};
 		deps.map.on("moveend", () => {
 			if (!this.on) return;
-			this.dirty = true;
-			deps.map.triggerRepaint();
+			if (!deps.turning()) {
+				this.dirty = true;
+				deps.map.triggerRepaint();
+			}
 			soon();
 		});
 		deps.map.on("sourcedata", (event) => {
@@ -502,7 +505,7 @@ var RoofLabels = class {
 				zM
 			};
 		};
-		if (this.dirty || moved && now - this.placedAt > PLACE_MS) {
+		if (this.dirty || moved && now - this.placedAt > (this.deps.turning() ? TURN_PLACE_MS : PLACE_MS)) {
 			const t0 = performance.now(), eye = map.painter.transform, camera = eye.getCameraLngLat(), camX = mercX(camera.lng), camY = mercY(camera.lat), camZ = eye.getCameraAltitude();
 			const shownBefore = new Set(this.placed.map((item) => item.c.id)), order = [...this.candidates].sort(labelOrder(shownBefore)), items = [];
 			let onScreen = 0, hidden = 0;

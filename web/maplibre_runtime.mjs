@@ -813,8 +813,11 @@ var headingQuiet = false;
 var followQuiet = () => false;
 Object.defineProperty(map, "_fadeDuration", {
 	configurable: true,
-	get: () => rideQuiet || headingQuiet || followQuiet() ? 0 : labelFade
+	get: () => rideQuiet || headingQuiet && !turningNow() || followQuiet() ? 0 : labelFade
 });
+function turningNow() {
+	return ANDROID && headingUp.turning;
+}
 function quietLabels(on) {
 	rideQuiet = on;
 }
@@ -1483,7 +1486,8 @@ function syncRoofLabels() {
 				missingH: C?.missingHeightM ?? 9
 			};
 		},
-		lowRise: () => modeCtl.settings().city.lowRise
+		lowRise: () => modeCtl.settings().city.lowRise,
+		turning: turningNow
 	});
 	roofLabels?.set(want);
 }
