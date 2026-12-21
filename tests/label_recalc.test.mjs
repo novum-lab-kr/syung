@@ -112,7 +112,7 @@ test('가게 계산: 자료가 같으면 건너뛰고 타일 · 종류 · 칸 �
 // 지붕 이름표
 const NAMES = ['bm-label-poi', 'bm-label-shop', 'bm-label-shop-kr', 'bm-label-bld'];
 function roofOn(map, rules) {
-  const roof = new RoofLabels({ map, phone: true, before: { before() {} }, poiText: props => props.name ?? null, poiKind: () => 'food', heights: () => rules.heights, lowRise: () => rules.low });
+  const roof = new RoofLabels({ map, phone: true, before: { before() {} }, poiText: props => props.name ?? null, poiKind: () => 'food', heights: () => rules.heights, lowRise: () => rules.low, turning: () => false });
   roof.set(true);
   return roof;
 }

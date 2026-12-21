@@ -175,6 +175,9 @@ const SCHOOL_NEAR_M = 300;   // 학교 점에서 같은 이름 건물을 찾는 
 const LIFT_M = .5;   // 지붕 바로 위
 const FADE_MS = 200;
 const PLACE_MS = 120;   // 움직이는 동안 가림 · 겹침을 다시 셈하는 간격(위치는 매 프레임)
+// 폰 방향으로 지도가 도는 동안(안드로이드만 — 본체 turning): 지도 돌리기가 프레임마다 easeTo 라 moveend 도 프레임마다 와 가림 검사가 매 프레임 돌았다(심시티 z16 회전 렌더 초당 10번 · 2026-12-21 12단계 잼).
+//  도는 동안은 moveend 로 바로 다시 셈하지 않고 이 간격으로만 — 멈추면 모으기(COLLECT_WAIT_MS)가 다시 셈한다
+const TURN_PLACE_MS = 400;
 const FONT = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 interface Candidate extends Ranked { x:number; y:number; text:string; icon:string | null; school?:boolean; signed?:boolean }
 interface Shown { c:Candidate; sx:number; sy:number; size:number; lines:string[]; width:number; box:Box }
@@ -186,6 +189,7 @@ export interface RoofLabelsDeps {
   poiKind:(props:Readonly<Record<string, unknown>>) => string;   // 종류 아이콘(OSM class · 상가정보 kind — map/layers.mts poiKind)
   heights:() => { minH:number; missingH:number };   // 도시 팩 높이 기본값(missingHeightM · minimumHeightM)
   lowRise:() => { maxHeightM:number; zoom:readonly [number, number] } | null;
+  turning:() => boolean;   // 폰 방향으로 지도가 도는 중(안드로이드만 참 — 아이폰은 늘 거짓이라 그대로)
 }
 // 멈추거나 타일이 온 뒤 이름 후보를 다시 모으기까지 기다리는 시간 — 모으기(건물 모양 풀기)가 휴대폰 이동 중 가장 큰 몫이라(2026-12-14 잼 약 15%) 잇단 이동 · 타일 도착을 한 번으로 묶는다(150 → 400 ms · 사용자 선택 M1)
 const COLLECT_WAIT_MS = 400;
@@ -220,7 +224,7 @@ export class RoofLabels {
     this.canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;visibility:hidden';
     deps.before.before(this.canvas); this.pen = this.canvas.getContext('2d')!;
     const soon = () => { if (this.on && !this.timer) this.timer = setTimeout(() => { this.timer = 0; this.collect() }, COLLECT_WAIT_MS) };
-    deps.map.on('moveend', () => { if (!this.on) return; this.dirty = true; deps.map.triggerRepaint(); soon() });   // 멈춘 자리에서 가림 · 겹침을 바로 다시
+    deps.map.on('moveend', () => { if (!this.on) return; if (!deps.turning()) { this.dirty = true; deps.map.triggerRepaint() } soon() });   // 멈춘 자리에서 가림 · 겹침을 바로 다시
     deps.map.on('sourcedata', event => { if (event.isSourceLoaded && ['bld', 'ofm', 'bm-bld-name', 'bm-poi-latin', 'shops', 'bm-shop-latin'].includes(event.sourceId)) soon() });
   }
   stats():RoofLabelStats { return { ...this.stat, on: this.on, placed: this.placed.length } }
@@ -362,7 +366,7 @@ export class RoofLabels {
       return { sx: (cx / cw * .5 + .5) * W, sy: (.5 - cy / cw * .5) * H, zM };
     };
     // 가림 · 겹침: 자료가 새로 왔거나, 움직이는 동안 PLACE_MS 마다 · 멈추면 바로
-    if (this.dirty || (moved && now - this.placedAt > PLACE_MS)) {
+    if (this.dirty || (moved && now - this.placedAt > (this.deps.turning() ? TURN_PLACE_MS : PLACE_MS))) {
       const t0 = performance.now(), eye = map.painter.transform, camera = eye.getCameraLngLat(), camX = mercX(camera.lng), camY = mercY(camera.lat), camZ = eye.getCameraAltitude();   // 지금 그린 카메라(열차 층 투영과 같은 것)
       const shownBefore = new Set(this.placed.map(item => item.c.id)), order = [...this.candidates].sort(labelOrder(shownBefore)), items:Shown[] = [];
       let onScreen = 0, hidden = 0;

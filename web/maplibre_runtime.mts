@@ -438,7 +438,10 @@ let ridingOn=false;   // 다시 열린 화면이 타고 가기를 이어 가는 
 // 시트에서 열차 · 버스를 따라가는 동안도 끈다 — 따라가기 카메라가 움직일 때마다 fade 가 다시 시작돼 지도를 1초 50~57번 다시 그렸다(2026-11-27 잼 · 모바일 점검 표 A #1).
 // 두 주인(타고 가기 · 시트 따라가기)이 따로 켜고 끄니 MapLibre 가 읽는 그 칸을 getter 로 둔다(시트는 뒤에 생겨 followQuiet 를 그때 바꿔 낀다)
 const labelFade=(map as unknown as {_fadeDuration:number})._fadeDuration;let rideQuiet=false,headingQuiet=false,followQuiet=()=>false;   // headingQuiet: 폰 방향으로 지도를 돌리는 동안(아래 headingUp)
-Object.defineProperty(map,'_fadeDuration',{configurable:true,get:()=>rideQuiet||headingQuiet||followQuiet()?0:labelFade});
+// 안드로이드는 지도가 도는 동안(turning)만 fade 를 둔다(12단계): fade 0 이면 MapLibre 가 매 프레임 이름표 배치를 처음부터 다시 해(stillRecent 거짓) 기본 모드 z16 회전 렌더 23 ms 중 14 ms 였다 —
+//  어차피 도는 동안은 매 프레임 그리니 fade 가 늘리는 그리기는 없고 배치만 300 ms 마다로 준다(렌더 9 ms · 초당 29 → 46). 멈춰 있을 땐 그대로 0(아이폰은 늘 그대로)
+Object.defineProperty(map,'_fadeDuration',{configurable:true,get:()=>rideQuiet||(headingQuiet&&!turningNow())||followQuiet()?0:labelFade});
+function turningNow(){return ANDROID&&headingUp.turning}   // 폰 방향으로 지도가 도는 중(안드로이드만) — 이름표 fade · 지붕 이름표가 묻는다
 function quietLabels(on:boolean){rideQuiet=on}
 // 타고 가기 정보 화면(탄 동안 이번 · 다음 역 — ui/ride_along infoScreen)이 지도를 덮는 동안은 지도를 다시 그리지 않는다(배터리 2단계 · 2026-11-25).
 // 열차 층 · 버스 층 · 타일 · 실시간 받기가 모두 map.triggerRepaint 로 그리기를 부르니 그 문 하나를 막는다(그리지 않으면 층들의 다음 프레임 예약도 저절로 끊긴다).
@@ -702,7 +705,7 @@ function syncRoofLabels(){
   const want=cityOn()&&modeCtl.settings().map.buildings==='kr'&&map.getLayersOrder().includes('city-buildings');
   if(want&&!roofLabels&&RoofLabels&&trainCanvas)roofLabels=new RoofLabels({map,phone:PHONE,before:trainCanvas,poiText:roofPoiText,poiKind,
     heights:()=>{const C=(cityPack() as {classification?:{minimumHeightM?:number;missingHeightM?:number}}|null)?.classification;return {minH:C?.minimumHeightM??3,missingH:C?.missingHeightM??9}},   // 도시 메시와 같은 기본값(city/mesh.mts)
-    lowRise:()=>modeCtl.settings().city.lowRise});
+    lowRise:()=>modeCtl.settings().city.lowRise,turning:turningNow});
   roofLabels?.set(want);
 }
 // 도시 모드 밤 빛(팩 night — web/modes/basic/city.mts): ① 불빛 다시 맞추기(lights) ② 빛 번짐(bloom, 휴대폰은 팩 night.bloom.phone 일 때만) ③ 바닥 빛(ground).
