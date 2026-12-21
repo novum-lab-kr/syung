@@ -1,5 +1,5 @@
 import { tr, trPieces } from "../i18n/index.mjs";
-import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideOffText, ridePassedPx, rideSwapAsk } from "../lib/ride-along.mjs";
+import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideNameEm, rideOffText, ridePassedPx, rideSwapAsk, rideTagPx } from "../lib/ride-along.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
@@ -871,7 +871,10 @@ function RideList({ list, pick }) {
 								style: `background-image:url("./brand/characters/${list.me.image}")`
 							}),
 							now && !list.walking && /* @__PURE__ */ a("small", { children: note }),
-							/* @__PURE__ */ a("span", { children: [/* @__PURE__ */ a("b", { children: row.name }), tag && /* @__PURE__ */ a("em", { children: tag })] })
+							/* @__PURE__ */ a("span", {
+								style: `--rg-em:${rideNameEm(row.name).toFixed(2)};--rg-tag:${rideTagPx(tag)}px`,
+								children: [/* @__PURE__ */ a("b", { children: row.name }), tag && /* @__PURE__ */ a("em", { children: tag })]
+							})
 						]
 					});
 				})
