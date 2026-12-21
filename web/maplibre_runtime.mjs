@@ -2134,6 +2134,10 @@ var journey = initJourney({
 		refreshLive();
 	},
 	rideStart: (plan, toName, fromName) => rideAlong.start(plan, toName, fromName),
+	shownPlan: () => {
+		const shown = journeyMap.displayedRoute;
+		return shown && !shown.busSelection ? shown.plan : null;
+	},
 	history: createPlaceHistory(placeHistoryStore()),
 	events: {
 		list: () => eventLayer?.body?.events ?? null,

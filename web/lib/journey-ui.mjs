@@ -217,7 +217,7 @@ function wheelDate(time, now = /* @__PURE__ */ new Date()) {
 }
 var TICKET_NO_START = tr("내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.");
 var TICKET_NO_END = tr("내 위치를 찾지 못했어요. 위에서 도착을 다시 골라 주세요.");
-function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, events, crowd, history }) {
+function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, shownPlan, events, crowd, history }) {
 	const picked = {
 		from: null,
 		to: null
@@ -1398,6 +1398,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	}
 	async function reroute(spot, riding, index) {
 		const search = last, to = search?.picked.to, at = search ? search.d.plans.findIndex((plan) => plan.legs === riding.legs) : -1, plan = search?.d.plans[at];
+		if (at < 0) return rerouteShown(spot, riding, index);
 		const end = plan ? walkEnd(plan.legs, index) : null;
 		if (!search || !to || !plan || !end) return null;
 		try {
@@ -1422,6 +1423,34 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 						console.warn("지도에 경로를 그리지 못했어요", error);
 					}
 					if (inSheet && mounted && hasPlans()) showResults();
+				}
+			};
+		} catch {
+			return null;
+		}
+	}
+	async function rerouteShown(spot, riding, index) {
+		const plan = shownPlan?.();
+		if (!plan || plan.legs !== riding.legs) return null;
+		const leg = plan.legs[index], end = walkEnd(plan.legs, index), tail = leg?.type === "walk" ? leg.path?.at(-1) : void 0;
+		if (!end || !tail) return null;
+		try {
+			const response = await fetch(serverUrl(`./api/route?${walkQuery(spot, end, {
+				lng: tail[0],
+				lat: tail[1]
+			})}`), withLang());
+			const fresh = freshWalk(await response.json());
+			if (!fresh || shownPlan?.() !== plan) return null;
+			const next = spliceWalk(plan, index, fresh, end, /* @__PURE__ */ new Date());
+			return {
+				plan: next,
+				use() {
+					if (shownPlan?.() !== plan) return;
+					try {
+						showRoute?.(next, false, false);
+					} catch (error) {
+						console.warn("지도에 경로를 그리지 못했어요", error);
+					}
 				}
 			};
 		} catch {
