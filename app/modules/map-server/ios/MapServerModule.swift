@@ -11,6 +11,11 @@ public class MapServerModule: Module {
   public func definition() -> ModuleDefinition {
     Name("MapServer")
 
+    // 웹뷰가 만들어지기 전이어야 한다 — WebKit 은 delegate 를 붙일 때 어떤 답을 할 수 있는지 한 번만 본다
+    OnCreate {
+      MapMotionPermission.install()
+    }
+
     // 이미 떠 있으면 그대로 · 앱이 쉬는 동안 시스템이 닫았으면 다시 띄운다
     AsyncFunction("start") { (port: Int, promise: Promise) in
       guard let root = Bundle.main.resourceURL?.appendingPathComponent("map", isDirectory: true),
@@ -22,6 +27,7 @@ public class MapServerModule: Module {
         promise.reject("ERR_MAP_PORT", "포트 값이 잘못됐다")
         return
       }
+      MapMotionPermission.mapPort = port
       let server = self.server ?? MapFileServer(root: root.standardizedFileURL, port: endpointPort)
       self.server = server
       server.start { error in
