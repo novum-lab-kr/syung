@@ -59,17 +59,17 @@
   </div>
 </main>
 <!-- 메뉴 서랍: 헤더의 햄버거 버튼이 오른쪽에서 밀어 낸다(본체 setOpen). 두 단계 — 첫 화면(#menuRoot)은 테마(하늘 그림 띠 + 넓은 세그먼트 + 지금 상태 한 줄) + 목록(.menu-item data-menu-page), 목록을 누르면 그 쪽(.menu-page)으로.
-     새 메뉴는 목록(ui/settings_menu.tsx)에 MenuItem 하나 + 여기 .menu-page 하나를 더한다. 서랍 머리줄 · 목록 · 데이터 출처 · 로그인 · 프로필 팝업의 속은 숨겨진 칸이라 JS 가 그린다(components/). 열차 · 배경 지도는 늘 보이고 지도 색은 모드 기본값이다(스위치 없음). -->
+     새 메뉴는 목록(ui/settings_menu.tsx)에 MenuItem 하나 + 여기 .menu-page 하나를 더한다. 서랍 머리줄 · 목록 · 정보 출처 · 로그인 · 프로필 팝업의 속은 숨겨진 칸이라 JS 가 그린다(components/). 열차 · 배경 지도는 늘 보이고 지도 색은 모드 기본값이다(스위치 없음). -->
 <div id="settingsPanel" class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
 <div class="menu-head"></div>
 <div class="menu-body">
 <div id="menuRoot" class="menu-list"><div class="theme-pick"></div><div id="accountItem" class="menu-account" hidden></div><nav class="menu-nav" aria-label="메뉴"></nav><div id="menuDevMode" class="menu-dev" hidden></div></div>
-<!-- 테마 고르기 · 도시 모드 · 성능 칸의 속은 ui/settings_menu.tsx(Preact)가 그린다 — 켜고 끄기 · 눌림은 본체 · map/theme.mts 가 그 창구로 -->
+<!-- 테마 고르기 · 지도 모드 · 성능 칸의 속은 ui/settings_menu.tsx(Preact)가 그린다 — 켜고 끄기 · 눌림은 본체 · map/theme.mts 가 그 창구로 -->
 <section id="menuModes" class="menu-page setting-modes" role="group" hidden aria-labelledby="cityModeTitle" aria-describedby="cityModeHelp"></section>
-<section id="menuMapShow" class="menu-page" aria-label="지도에 보기" hidden></section>
-<section id="menuDevice" class="menu-page" aria-label="성능 · 배터리" hidden></section>
+<section id="menuMapShow" class="menu-page" aria-label="지도 위 정보" hidden></section>
+<section id="menuDevice" class="menu-page" aria-label="배터리 · 성능" hidden></section>
 <section id="menuLanguage" class="menu-page" aria-label="언어" hidden></section>
-<section id="menuSources" class="menu-page" aria-label="데이터 출처" hidden></section>
+<section id="menuSources" class="menu-page" aria-label="정보 출처" hidden></section>
 <section id="menuAccount" class="menu-page account-page" aria-label="내 정보" hidden></section>
 <section id="menuTickets" class="menu-page tickets-page" aria-label="승차권" hidden></section>
 <section id="menuTicket" class="menu-page ticket-page" aria-label="승차권 발권" hidden></section>

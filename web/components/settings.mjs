@@ -375,7 +375,7 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 		/* @__PURE__ */ a("h3", {
 			id: "cityModeTitle",
 			class: "sr",
-			children: tr("도시 모드")
+			children: tr("지도 모드")
 		}),
 		/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleFlat",
@@ -726,32 +726,51 @@ var DevModeSwitch = ({ on, onClick }) => /* @__PURE__ */ a(SettingSwitch, {
 	pressed: on,
 	onClick
 });
+var MenuGroup = ({ id, name, children }) => /* @__PURE__ */ a("div", {
+	class: "menu-group",
+	role: "group",
+	"aria-labelledby": id,
+	children: [/* @__PURE__ */ a("h3", {
+		id,
+		children: name
+	}), children]
+});
 var MenuNav = ({ language = true }) => /* @__PURE__ */ a(M, { children: [
-	/* @__PURE__ */ a(MenuItem, {
-		page: "menuModes",
-		name: tr("도시 모드"),
-		icon: /* @__PURE__ */ a(Icon, { children: ICON.simcity })
+	/* @__PURE__ */ a(MenuGroup, {
+		id: "menuGroupMap",
+		name: tr("지도"),
+		children: [/* @__PURE__ */ a(MenuItem, {
+			page: "menuModes",
+			name: tr("지도 모드"),
+			icon: /* @__PURE__ */ a(Icon, { children: ICON.simcity })
+		}), /* @__PURE__ */ a(MenuItem, {
+			page: "menuMapShow",
+			name: tr("지도 위 정보"),
+			icon: /* @__PURE__ */ a(Icon, { children: ICON.events })
+		})]
 	}),
-	/* @__PURE__ */ a(MenuItem, {
-		page: "menuMapShow",
-		name: tr("지도에 보기"),
-		icon: /* @__PURE__ */ a(Icon, { children: ICON.events })
+	/* @__PURE__ */ a(MenuGroup, {
+		id: "menuGroupSettings",
+		name: tr("설정"),
+		children: [/* @__PURE__ */ a(MenuItem, {
+			page: "menuDevice",
+			name: tr("배터리 · 성능"),
+			icon: /* @__PURE__ */ a(Icon, { children: ICON.device })
+		}), /* @__PURE__ */ a(MenuItem, {
+			page: "menuLanguage",
+			name: tr("언어"),
+			icon: /* @__PURE__ */ a(Icon, { children: ICON.nation }),
+			hidden: !language
+		})]
 	}),
-	/* @__PURE__ */ a(MenuItem, {
-		page: "menuDevice",
-		name: tr("성능 · 배터리"),
-		icon: /* @__PURE__ */ a(Icon, { children: ICON.device })
-	}),
-	/* @__PURE__ */ a(MenuItem, {
-		page: "menuLanguage",
-		name: tr("언어"),
-		icon: /* @__PURE__ */ a(Icon, { children: ICON.nation }),
-		hidden: !language
-	}),
-	/* @__PURE__ */ a(MenuItem, {
-		page: "menuSources",
-		name: tr("데이터 출처"),
-		icon: /* @__PURE__ */ a(Icon, { children: ICON.sources })
+	/* @__PURE__ */ a(MenuGroup, {
+		id: "menuGroupHelp",
+		name: tr("도움말"),
+		children: /* @__PURE__ */ a(MenuItem, {
+			page: "menuSources",
+			name: tr("정보 출처"),
+			icon: /* @__PURE__ */ a(Icon, { children: ICON.sources })
+		})
 	})
 ] });
 var LANGUAGE_NAMES = [
