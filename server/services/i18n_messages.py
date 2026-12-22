@@ -67,6 +67,8 @@ MESSAGES: dict[str, dict[str, str]] = {   # 오류 글
     '건물 자료를 준비하지 못했어요': {"en": 'Building data is not ready', "ja": '建物データを準備できませんでした', "zh-Hans": '建筑数据尚未准备好', "zh-Hant": '建築資料尚未準備好'},
     '가게 자료를 준비하지 못했어요': {"en": 'Shop data is not ready', "ja": '店舗データを準備できませんでした', "zh-Hans": '店铺数据尚未准备好', "zh-Hant": '店鋪資料尚未準備好'},
     '도로 자료를 준비하지 못했어요': {"en": 'Road data is not ready', "ja": '道路データを準備できませんでした', "zh-Hans": '道路数据尚未准备好', "zh-Hant": '道路資料尚未準備好'},
+    '모르는 장소예요': {"en": 'Unknown place', "ja": '不明な場所です', "zh-Hans": '未知地点', "zh-Hant": '未知地點'},
+    'id=장소 id 가 필요해요': {"en": 'A place id (id=) is required', "ja": '場所ID（id=）が必要です', "zh-Hans": '需要地点ID（id=）', "zh-Hant": '需要地點ID（id=）'},
     '모르는 역이에요': {"en": 'Unknown station', "ja": '不明な駅です', "zh-Hans": '未知车站', "zh-Hant": '未知車站'},
     '본문은 JSON 객체예요': {"en": 'The body must be a JSON object', "ja": '本文は JSON オブジェクトです', "zh-Hans": '请求正文须为 JSON 对象', "zh-Hant": '請求正文須為 JSON 物件'},
     '본문은 JSON 이에요': {"en": 'The body must be JSON', "ja": '本文は JSON です', "zh-Hans": '请求正文须为 JSON', "zh-Hant": '請求正文須為 JSON'},

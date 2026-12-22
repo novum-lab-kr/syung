@@ -58,6 +58,7 @@ import {createLiveFeed} from './trains/live_feed.mts';   // 실시간 열차 받
 import {trainLayerClass,buildingDepthClass} from './trains/draw.mts';   // 열차 그리기 · 건물 깊이
 import {createCrowdLayer,type CrowdNowView} from './map/crowd.mts';import {drawCrowdTip} from './components/crowd_line.tsx';   // 서울 실시간 혼잡도 층(약간 붐빔 · 붐빔만 칠함)과 글 한 줄 조각 — 같은 단계에서 요청
 import {createEventLayer,eventModalView,eventTapInfo,wordsOf,eventRows,eventRowView,type DayEvent,type EventKind} from './map/events.mts';import {drawEventModal,clearEventModal} from './components/event_modal.tsx';import 'preact/hooks';import './lib/course.mts';import {drawEventList,type EventListState} from './components/event_list.tsx';import {createEventSheet} from './ui/event_sheet.mts';import {KindBar} from './components/kind_bar.tsx';import './components/shop_glyph.tsx';import type {ShopKind} from './map/shop_kinds.mts';import './map/shop_kinds.mts';import {h as viewNode,render as renderView} from 'preact';   // 문화행사 층(설정 「지도에 보기」 · 지도 위 단추 · 기본 꺼짐)과 행사 자세히 보기 모달 · 오늘 행사 목록 — 그것들이 부르는 셈 · 부품도 같은 단계에서 요청
+import {createFunPlaceLayer,funPlaceTapInfo,funPlaceView,FUN_PLACE_ZOOM,type FunPlace,type FunPlaceDetail} from './map/fun_places.mts';import {drawFunPlaceModal,clearFunPlaceModal} from './components/fun_place_modal.tsx';   // 즐길 곳 층(상단 줄 · 설정 · 기본 꺼짐)과 자세히 보기 창
 import {createBuildingShops} from './ui/building_shops.mts';import {drawBuildingShops,clearBuildingShops} from './ui/building_shops_sheet.tsx';import './map/shop_floors.mts';   // 건물 누르면 이름순 가게 시트 — 같은 단계에서 요청
 import {createMapPress,createPinFollow} from './ui/map_press.mts';   // 지도 길게 누름 · 오른쪽 클릭 · 「지도에서 고르기」(고르기 · 주소 · 핀 따라가기)
 import {createBusLayer,busStopClearM} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
@@ -409,6 +410,7 @@ const crowdTip=document.createElement('div');crowdTip.className='crowd-tip';crow
 let mapPress:ReturnType<typeof createMapPress>|null=null;   // 지도 길게 누름 → 길찾기 「고른 장소」 시트(지도가 뜬 뒤 만든다)
 const showCrowdTip=(on:typeof crowdTipOn)=>{crowdTipOn=on;drawCrowdTip(crowdTip,on?.view??null,on?map.project(on.lngLat):undefined)};
 let eventLayer:ReturnType<typeof createEventLayer>|null=null;   // 문화행사 층(지도가 뜬 뒤 만든다)
+let funLayer:ReturnType<typeof createFunPlaceLayer>|null=null;   // 즐길 곳 층(지도가 뜬 뒤 만든다)
 let busLayer:ReturnType<typeof createBusLayer>|null=null;   // bus: owns its loading, viewport culling and animation lifecycle
 // 확대/축소(+ −) 단추는 두지 않는다(2026-11-29 사용자 결정) — 휠 · 두 손가락 · 두 번 탭 확대는 그대로
 // My location (no station popup opens by itself; tap a station for its trains).
@@ -910,7 +912,7 @@ const sheetUI=createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,lan
 const {sheet,sheetBody,followBtn,openSheetView,closeSheet,sheetBusy,sheetPad,trainLngLat,follow,followBusStart,followSoon}=sheetUI;
 followQuiet=()=>!!(sheetUI.following||sheetUI.followBus);   // 시트 따라가기 동안 이름표 fade 끄기(위 labelFade)
 const journeyMap=createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,stationTrack,cityViaduct,sheetPad,journeyCasingPaint,journeyRidePaint,journeyStopPaint,unlockLocation:()=>{headingUp.set(false);unlockLocation()},   // 경로 전체를 보일 때: 지도 돌리기가 켜져 있으면 다음 방향에 지도가 다시 돌아 경로가 화면 밖으로 나갔다
-  live:{get busLayer(){return busLayer},get eventLayer(){return eventLayer},get crowdLayer(){return crowdLayer},get settings(){return modeCtl.settings()},get stationAlpha(){return stationAlpha},set stationAlpha(v){stationAlpha=v}}});   // 여정 지도 표시
+  live:{get busLayer(){return busLayer},get eventLayer(){return eventLayer},get funLayer(){return funLayer},get crowdLayer(){return crowdLayer},get settings(){return modeCtl.settings()},get stationAlpha(){return stationAlpha},set stationAlpha(v){stationAlpha=v}}});   // 여정 지도 표시
 const {rideCoords,showRoute,fitRoute,clearRoute,setSubwayOff,setRouteOpacity,focusRoute}=journeyMap;
 // 승차권 경로 지도에서 보기(user/account — 늦게 받는다)와 길찾기 · 버스 노선은 지도의 여정 자리를 같이 쓴다: 한쪽이 그리면 다른 쪽 막대 · 길을 치운다(ticketRouteGone)
 let ticketRouteGone:(()=>void)|null=null;
@@ -1071,7 +1073,7 @@ map.on('load',()=>{
   // 역 이름표(캔버스 그림)를 눌렀으면 열차보다 역 — 그 아래를 지나는 열차가 먼저 골라지던 것(2026-11-28 사용성 조사 #2). 타고 가기 중엔 지금처럼 역 정보창을 열지 않는다
   const signStation=(point:{x:number,y:number})=>{if(rideAlong.active)return null;const id=overlay.stationSignAt(point);return id==null?null:byId.get(+id)??null};
   const tapStation=(st:MapStation|undefined,lngLat:Parameters<typeof showStationPopup>[1])=>{if(appBridge){if(st)appBridge.stationTap(st)}else showStationPopup(st,lngLat)};
-  const buildingShops=shopList=createBuildingShops({map,open:(view,closed)=>{openSheetView(body=>{sheet.classList.add('shops');drawBuildingShops(body,view);return ()=>{sheet.classList.remove('shops');clearBuildingShops(body);closed()}},'place')},sheet,sheetPad,solid:()=>modeCtl.settings().map.buildings3d,dark:()=>effectiveTheme()==='dark',off:()=>eventsOn,onShown:shown=>appBridge?.shopsShown(shown)});   // 층 거르기: 건물마다 1층 가게 하나 · 건물 · 지하상가 누르면 층별 가게 목록 · 누른 건물은 진하게 칠하고 시트 위로 옮김 · class shops = 가게 시트(머리 노랑 · 앱 지도 모드에서도 보이는 하나뿐인 웹 시트 — syung.css)
+  const buildingShops=shopList=createBuildingShops({map,open:(view,closed)=>{openSheetView(body=>{sheet.classList.add('shops');drawBuildingShops(body,view);return ()=>{sheet.classList.remove('shops');clearBuildingShops(body);closed()}},'place')},sheet,sheetPad,solid:()=>modeCtl.settings().map.buildings3d,dark:()=>effectiveTheme()==='dark',off:()=>eventsOn||funOn,onShown:shown=>appBridge?.shopsShown(shown)});   // 층 거르기: 건물마다 1층 가게 하나 · 건물 · 지하상가 누르면 층별 가게 목록 · 누른 건물은 진하게 칠하고 시트 위로 옮김 · class shops = 가게 시트(머리 노랑 · 앱 지도 모드에서도 보이는 하나뿐인 웹 시트 — syung.css)
   map.on('click',e=>{showCrowdTip(null);if(rider.ride)return;if(map.queryRenderedFeatures(e.point,{layers:['stations','stations-casing']}).length)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl)openTrain(pl);else if(openEvent(e.point)){}else if(busLayer?.selectAt(e.point,{stops:!rideAlong.active})){if(busLayer.selection?.kind==='bus')followBusStart(busLayer.selection.id)}else if(!centerPin&&!rideAlong.active&&!sheetBusy()&&buildingShops.tap(e.point,e.lngLat)){}else{const view=crowdLayer?.tapAt(e.point),sheetUp=sheet.classList.contains('open');if(!sheetBusy())closeSheet();if(!sheetUp){if(appBridge)appBridge.mapTap();else eventSheet?.fold()}if(view)showCrowdTip({view,lngLat:e.lngLat})}});   // 칠한 혼잡 영역: 역 · 표지 · 열차 · 행사 · 버스 다음(빈 곳 누름처럼 시트는 닫고 말풍선만)   // bus: 누른 버스는 따라간다 · 하는 중인 시트는 빈 곳을 눌러도 둔다   // bus: subway picking keeps priority
   map.on('click','stations',e=>{if(rider.ride)return;const sign=signStation(e.point);if(sign){tapStation(sign,e.lngLat);return}const pl=pickTrain(e.point);if(pl){openTrain(pl);return}if(rideAlong.active)return;   // 타고 가기 중엔 역 정보창을 열지 않는다(열차는 위에서 그대로)
   const p=e.features![0]!.properties;tapStation(byId.get(+p.id),e.lngLat)});
@@ -1094,7 +1096,7 @@ map.on('load',()=>{
   map.getContainer().append(crowdTip);map.on('move',()=>{if(crowdTipOn)showCrowdTip(crowdTipOn)});map.on('dragstart',()=>showCrowdTip(null));
   // 빈 자리 길게 누름(한 손가락 0.5초 — MapLibre 가 움직임 · 두 손가락이면 취소) · 오른쪽 클릭 → 그 자리 「여기서 출발 · 여기로 도착」 → 길찾기 칸에 주소(ui/map_press.mts)
   // 역 · 역 이름표 · 열차 · 행사 · 버스 · 정류장 위와 타는 중 · 타고 가기 중엔 안 뜬다. 앱 지도 모드는 창 없이 앱에 mapLongPress
-  mapPress=createMapPress({blockers:{busy:()=>!!rider.ride||rideAlong.active||centerPin,hitAt:(point:Point)=>map.queryRenderedFeatures(point,{layers:['stations','stations-casing']}).length>0||!!signStation(point)||!!pickTrain(point)||!!eventLayer?.pickAt(point)||!!busLayer?.hasAt(point)},app:appBridge,choose:at=>journey.pickPoint(at.lat,at.lng)});
+  mapPress=createMapPress({blockers:{busy:()=>!!rider.ride||rideAlong.active||centerPin,hitAt:(point:Point)=>map.queryRenderedFeatures(point,{layers:['stations','stations-casing']}).length>0||!!signStation(point)||!!pickTrain(point)||!!eventLayer?.pickAt(point)||!!funLayer?.pickAt(point)||!!busLayer?.hasAt(point)},app:appBridge,choose:at=>journey.pickPoint(at.lat,at.lng)});
   map.on('contextmenu',e=>{showCrowdTip(null);mapPress?.press(e.point,e.lngLat)});
   // 「고른 장소」 시트가 지도에서 고른 자리를 보이는 동안 손으로 지도를 움직이면 핀은 화면 그 자리에 고정 · 멈출 때마다 핀 아래 주소를 다시(ui/map_press.mts createPinFollow).
   // 손 움직임만: originalEvent(끌기 · 두 손가락 · 관성 이동까지 붙는다) — 휠 확대는 MapLibre 가 안 붙여 방금 지도에 휠을 굴렸는지로 본다(2026-12-10 실제 화면 확인) · 마커는 move 에서 옮겨 같은 프레임의 render 가 그린다
@@ -1103,6 +1105,8 @@ map.on('load',()=>{
     map.on('movestart',e=>pinFollow.start(!!e.originalEvent||performance.now()-wheelAt<250));map.on('move',()=>pinFollow.move());map.on('moveend',()=>pinFollow.end())}
   // 문화행사 층: 역 이름표 밑 · 켜져 있을 때만 받는다(설정에서 켠 이 기기 값 그대로)
   eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),theme:effectiveTheme(),onLoad:()=>drawEvents()});eventLayer.setEnabled(eventsOn);
+  // 즐길 곳 층: 행사 층 바로 위 · 켜져 있을 때만 받는다. 줌 15 를 넘나들면 상단 줄의 「확대해서 보기」를 맞춘다
+  funLayer=createFunPlaceLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),theme:effectiveTheme(),onLoad:()=>{if(funOn)drawKindBar()}});funLayer.setEnabled(funOn);map.on('zoomend',()=>{if(funOn)drawKindBar()});
   drawKindBar();   // 상단 줄(행사 · 가게 종류)
   // bus: below subway lines, using the existing detail sheet and settings controls.
   busLayer=createBusLayer({map,phone:PHONE,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),frameMs,requestRender:()=>trainFrameSoon(0),vehiclesOff:routeBrowsing,getExitCoordinates:()=>Object.values(exits).flat() as unknown as ReturnType<BusDeps['getExitCoordinates']&{}>,standAt:overlay.standAt,standKey:overlay.standKey,standFree:overlay.standFree,onSelect:view=>{   // bus: redraw only the train canvas; reserve exit pillars
@@ -1179,7 +1183,7 @@ function appActions(){return {
   startRide:(id:string,seat:{car:number;row:number;side:number})=>{if(!canRide())throw Error('롤코 모드에서만 탈 수 있다');if(rider.ride)throw Error('이미 타는 중');if(!hasTrain(id))throw Error('지금 지도에 없는 열차');
     rider.seat=seat;startRide(id)},
   stopRide:()=>stopRide(false),   // 내려도 웹 열차 시트는 열지 않는다(앱이 연다)
-  setPref:(key:string,value:boolean|number)=>{if(key==='prebuild')setPrebuild(!!value);else if(key==='saver')setSaver(!!value);else if(key==='events')setEvents(!!value);else if(key==='crowd')setCrowd(!!value);else if(key==='shadows')setShadows(!!value);
+  setPref:(key:string,value:boolean|number)=>{if(key==='prebuild')setPrebuild(!!value);else if(key==='saver')setSaver(!!value);else if(key==='events')setEvents(!!value);else if(key==='funPlaces')setFunPlaces(!!value);else if(key==='crowd')setCrowd(!!value);else if(key==='shadows')setShadows(!!value);
     else{if(modeCtl.current!=='coaster')throw Error('롤코 모드에서만 속도를 바꾼다');void setCoaster(true,value as number)}},   // 웹도 속도 단추는 롤코 모드에서만 보인다
   skyOpen:(open:boolean)=>{if(open)void theme.openSky(false);else theme.closeSky()},   // 날씨를 받아 sky 를 다시 보낸다(움직임은 앱이 그린다)
   closeBus:()=>needBus().clearSelection(),
@@ -1235,7 +1239,7 @@ const prefs=createUserPrefs();   // 내 설정: 이 기기에 고른 테마 · �
 // 해 그림자(설정 「지도에 보기 · 그림자」 · 기본 꺼짐(2026-12-13 사용자 결정 — 켬으로 고른 때만 켬) — 끄면 updateSun 이 건물 그림자를 셈하지 않는다). updateSun 보다 먼저 정한다
 let shadowsOn=prefs.get('shadows')==='on';
 saverOn=prefs.get('saver')==='on'||location.hash.includes('saver');   // 절전: 이 기기에 고른 값(주소 #saver 로도 — 폰 비교용)
-const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as ThemeDeps['cityPalette'],applyCityStyle:(m,o)=>applyCityStyle(m as unknown as CityStyleMap,{...o,groundLight:nightNow().ground}),applyGroundTexture:applyGroundTexture as unknown as ThemeDeps['applyGroundTexture'],syncCity,updateSun,focusRoute,journeyMap,rider,prefs,onTheme:state=>appBridge?.themeChanged(state),onSky:sky=>appBridge?.sky(sky),live:{get settings(){return modeCtl.settings()},get busLayer(){return busLayer},get eventLayer(){return eventLayer},get crowdLayer(){return crowdLayer},get ready(){return ready},get myLocation(){return myLocation}}});
+const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as ThemeDeps['cityPalette'],applyCityStyle:(m,o)=>applyCityStyle(m as unknown as CityStyleMap,{...o,groundLight:nightNow().ground}),applyGroundTexture:applyGroundTexture as unknown as ThemeDeps['applyGroundTexture'],syncCity,updateSun,focusRoute,journeyMap,rider,prefs,onTheme:state=>appBridge?.themeChanged(state),onSky:sky=>appBridge?.sky(sky),live:{get settings(){return modeCtl.settings()},get busLayer(){return busLayer},get eventLayer(){return eventLayer},get funLayer(){return funLayer},get crowdLayer(){return crowdLayer},get ready(){return ready},get myLocation(){return myLocation}}});
 // 앞에서 만든 층 · 1인칭이 값으로 받아 간 이름이라 끌어올려지는 함수로 남긴다(부르는 건 테마를 만든 뒤)
 function effectiveTheme(){return theme.effectiveTheme()}
 function mapPalette(t?:Theme){return t===undefined?theme.mapPalette():theme.mapPalette(t)}
@@ -1412,17 +1416,22 @@ function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.p
 let eventsOn=false;let crowdOn=prefs.get('crowd')!=='off';   // 혼잡도 층은 기본 켬(끔으로 고른 때만 끔)
 // 켜면 지도 핀 + 행사 시트(낮은 높이로 · 열려 있던 다른 시트는 치운다 — 길찾기는 정한 길을 잃지 않게 둔다), 끄면 둘 다 치운다. 상단 줄 · 메뉴 · 앱 setPref 모두 이 길
 // 한 번에 하나만: 행사를 켜면 고른 가게 종류를 푼다(끌 때는 안 건드린다 — setShopKind 가 행사를 끌 때 서로 부르지 않게)
-function setEvents(on:boolean){eventsOn=on;eventsFailed=false;menu.press('toggleEvents',on);if(on){pickShopKind(null);closeShops()}else eventLayer?.setKind('all');eventLayer?.setEnabled(on);
+function setEvents(on:boolean){eventsOn=on;eventsFailed=false;menu.press('toggleEvents',on);if(on){pickShopKind(null);closeShops();dropFunPlaces()}else eventLayer?.setKind('all');eventLayer?.setEnabled(on);
   if(eventSheet){if(on){if(!sheetBody.querySelector('.journey'))closeSheet();eventSheet.show(0)}else eventSheet.hide()}
   drawKindBar();drawEvents();appBridge?.prefsChanged(prefsState())}
+// 즐길 곳 층 스위치: 행사처럼 기기에 기억하지 않고, 행사 · 가게 종류와 한 번에 하나만. 상단 줄 · 메뉴 · 앱 setPref funPlaces 모두 이 길
+let funOn=false;
+function dropFunPlaces(){if(!funOn)return;funOn=false;menu.press('toggleFunPlaces',false);funLayer?.setEnabled(false);closeFunPlace()}   // 다른 것을 켤 때 조용히 끈다(다시 그리기 · 앱 알림은 부른 쪽이)
+function setFunPlaces(on:boolean){if(!on)dropFunPlaces();else{pickShopKind(null);closeShops();if(eventsOn)setEvents(false);funOn=true;menu.press('toggleFunPlaces',true);funLayer?.setEnabled(true)}
+  drawKindBar();appBridge?.prefsChanged(prefsState())}
 // 상단 줄의 가게 종류(기기에 기억하지 않는다 — 지도를 다시 열면 전체): 고른 종류만 지도 · 건물 목록에, 같은 칸을 다시 누르면 전체
 let shopKind:ShopKind|null=null;let shopList:ReturnType<typeof createBuildingShops>|null=null;
 function pickShopKind(kind:ShopKind|null){if(kind===shopKind)return;shopKind=kind;shopList?.setKind(kind);closeShops()}   // 열려 있던 가게 목록은 앞 종류의 것이라 닫는다
 function closeShops(){if(sheet.classList.contains('shops'))closeSheet()}   // 행사를 켤 때도: 행사가 켜진 동안은 가게 목록이 없다(앱은 행사 시트가 네이티브라 여기서만 닫힌다)
-function setShopKind(kind:ShopKind|null){pickShopKind(kind);if(kind&&eventsOn)setEvents(false);else drawKindBar()}
+function setShopKind(kind:ShopKind|null){pickShopKind(kind);if(kind&&eventsOn)setEvents(false);else if(kind&&funOn)setFunPlaces(false);else drawKindBar()}
 const kindBarBox=document.createElement('div');kindBarBox.className='event-kind-float';
 function drawKindBar(){if(appBridge)return;if(!kindBarBox.isConnected)document.getElementById('map')?.append(kindBarBox);   // 앱 지도 모드: 상단 줄은 앱이(setPref events · setShopKind)
-  renderView(viewNode(KindBar,{events:eventsOn,kind:shopKind,onEvents:()=>setEvents(!eventsOn),onKind:(kind:ShopKind)=>setShopKind(kind===shopKind?null:kind)}),kindBarBox)}
+  renderView(viewNode(KindBar,{events:eventsOn,funPlaces:funOn,far:funOn&&map.getZoom()<FUN_PLACE_ZOOM,failed:funOn&&!!funLayer?.failed,onRetry:()=>{void funLayer?.load();drawKindBar()},onFunPlaces:()=>setFunPlaces(!funOn),onNear:()=>map.easeTo({zoom:FUN_PLACE_ZOOM+.3}),kind:shopKind,onEvents:()=>setEvents(!eventsOn),onKind:(kind:ShopKind)=>setShopKind(kind===shopKind?null:kind)}),kindBarBox)}
 // 혼잡도 층(설정 「지도에 보기 · 혼잡도」 · 기본 켬 — 끄면 지도 색 · 이름표 · 누르면 안내만 숨김, 역 시트 · 길찾기 글 한 줄은 그대로)
 function setCrowd(on:boolean){crowdOn=on;prefs.set('crowd',on?'on':'off');menu.press('toggleCrowd',on);if(!on)showCrowdTip(null);crowdLayer?.setEnabled(on);appBridge?.prefsChanged(prefsState())}
 // 해 그림자 켬 · 끔(설정 「지도에 보기 · 그림자」 · 앱 setPref shadows 도 이 길): 끄면 그림자를 지우고 다시 셈하지 않는다
@@ -1446,14 +1455,21 @@ function openListedEvent(i:number){const event=eventLayer?.body?.events[i];if(ev
 // 지도 검색(길찾기 장소 검색)에서 고른 행사 → 같은 모달. 찾은 뒤 목록을 다시 받았으면 자리가 바뀔 수 있어 이름으로 한 번 더 맞춰 본다
 function openSearchedEvent(hit:{name:string;event?:{i:number}}){const event=hit.event&&eventLayer?.body?.events[hit.event.i];if(event&&wordsOf(event).name===hit.name)showEventModal(event)}
 // 누른 자리의 행사 → 자세히 보기 모달(목록에서 고른 것과 같은 모양 · 아래 시트는 그대로). 행사가 없으면 false(버스 고르기 · 시트 닫기로 넘어간다)
-function openEvent(point:{x:number;y:number}){const event=eventLayer?.pickAt(point);if(!event)return false;if(appBridge){appBridge.eventTap(eventTapInfo(event));return true}   // 앱 지도 모드: 웹 정보창(.sheet 는 숨김) 대신 앱에(eventTap)
+function openEvent(point:{x:number;y:number}){const event=eventLayer?.pickAt(point);if(!event)return openFunPlace(point);if(appBridge){appBridge.eventTap(eventTapInfo(event));return true}   // 앱 지도 모드: 웹 정보창(.sheet 는 숨김) 대신 앱에(eventTap)
   showEventModal(event);return true}
 // 행사 모달: 화면 전체 위 칸 하나(body 끝 · 한 번에 하나) · 「가는 길」은 닫고 길찾기
 const eventModalBox=document.createElement('div');document.body.append(eventModalBox);
 function closeEventModal(){clearEventModal(eventModalBox)}
 function showEventModal(event:DayEvent){if(appBridge)return;clearEventModal(eventModalBox);   // 앱 지도 모드: 행사 창은 앱이(누름은 eventTap)
   drawEventModal(eventModalBox,{view:eventModalView(event),onRoute:()=>{closeEventModal();routeToEvent(event)},onClose:closeEventModal})}
-function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn,crowd:crowdOn,shadows:shadowsOn}}
+// 누른 자리의 즐길 곳 → 자세히 보기 창(행사와 한 번에 하나만 켜져 openEvent 가 이어 부른다). 목록에 있던 것으로 바로 열고 주소 · 소개는 받아서 채운다. 앱 지도 모드는 앱에(funPlaceTap)
+let funShown:FunPlace|null=null;
+function openFunPlace(point:{x:number;y:number}){const [place,...others]=funLayer?.pickAt(point)??[];if(!place)return false;if(appBridge)appBridge.funPlaceTap(funPlaceTapInfo(place),others.map(funPlaceTapInfo));else showFunPlace(place,others);return true}
+function closeFunPlace(){funShown=null;clearFunPlaceModal(eventModalBox)}
+function showFunPlace(place:FunPlace,others:FunPlace[]){clearFunPlaceModal(eventModalBox);funShown=place;
+  const draw=(detail:FunPlaceDetail|null|'failed')=>drawFunPlaceModal(eventModalBox,{view:funPlaceView(place,detail,funLayer?.attribution??[]),others:others.map(other=>({id:other.id,kind:other.kind,name:funPlaceView(other,null,[]).name})),onOther:id=>{const next=others.find(other=>other.id===id);if(next)showFunPlace(next,[place,...others.filter(other=>other!==next)])},onRoute:()=>{const {name}=funPlaceView(place,null,[]);closeFunPlace();routeToEvent({name,lat:place.lat,lng:place.lng})},onClose:closeFunPlace});
+  draw(null);void funLayer?.detail(place.id).then(detail=>{if(funShown===place)draw(detail)})}
+function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn,funPlaces:funOn,crowd:crowdOn,shadows:shadowsOn}}
 menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleEvents',eventsOn);menu.press('toggleCrowd',crowdOn);menu.press('toggleShadows',shadowsOn);
 // 설정의 「위치 동의 철회」 줄(앱 지도 모드는 앱 메뉴에 있다): 동의 기록을 지우고 위치 받기를 멈춘다(내 위치 점 · 단추 끔) — 다음에 위치를 쓰면 다시 동의 시트
 if(!appMapMode()){menu.location(locationConsent.agreed());locationConsent.subscribe(on=>menu.location(on));menu.on({withdrawLocation:()=>{
@@ -1472,7 +1488,7 @@ const devModeStored=()=>{try{return localStorage.getItem(DEV_MODE_STORE)==='on'}
 const reopenFakeGps=(on:boolean)=>{const url=new URL(location.href);if(on)url.searchParams.set('fakegps','1');else url.searchParams.delete('fakegps');location.assign(url.href)};
 const devModeAllowed=(developer:boolean)=>{document.getElementById('menuDevMode')!.hidden=!developer;if(developer&&devModeStored()&&!fakeGpsPage)reopenFakeGps(true)};
 menu.press('toggleDevMode',fakeGpsPage);menu.on({switches:{toggleDevMode:()=>{try{localStorage.setItem(DEV_MODE_STORE,fakeGpsPage?'off':'on')}catch{/* 못 적으면 다음에 꺼진 채로 시작할 뿐 */}reopenFakeGps(!fakeGpsPage)}}});
-menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn),toggleCrowd:()=>setCrowd(!crowdOn),toggleShadows:()=>setShadows(!shadowsOn)}});
+menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn),toggleFunPlaces:()=>setFunPlaces(!funOn),toggleCrowd:()=>setCrowd(!crowdOn),toggleShadows:()=>setShadows(!shadowsOn)}});
 // 언어(2026-12-09 사용자 「설정에 언어 변경」): 고른 값은 이 기기에(prefs lang · auto 가 기본 = 기기 · 브라우저 언어). 언어는 첫 스크립트가 사전을 끼워 넣을 때 정해지니 바꾸면 지도를 다시 연다
 // 주소의 ?lang 은 고른 값보다 먼저라 다시 열 때 뺀다. 앱 지도 모드는 메뉴 줄이 숨어 부르지 않는다(앱이 ?lang 로 정함)
 menu.language(prefs.get('lang')??'auto');

@@ -1,0 +1,57 @@
+// 지도 「즐길 곳」의 앱 몫(2026-12-22 · 계획서 20261222 즐길 곳 함께 쓰기): 다리 칸 · 종류 표 · 응답 읽기 · 창 글자 셈. 실행: app/ 에서 npm test
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { funPlaceView, readFunPlaceDetail, readFunPlaces } from '../src/data/funPlaceRead.ts';
+import { ko } from '../src/i18n/ko.ts';
+import { BRIDGE_VERSION, parseMapMessage } from '../src/map/bridge.ts';
+import { FUN_PLACE_LOOK, funPlaceLookId } from '../src/sheets/funPlaceKinds.ts';
+import { FUN_PLACE_LOOK as WEB_LOOK } from '../../web/map/fun_places.mts';
+import { APP_BRIDGE_VERSION, parseAppMessage } from '../../web/ui/app_bridge.mts';
+
+const read = (message) => parseMapMessage(JSON.stringify(message));
+const tower = { id: 'kto-1', kind: 'landmark', name: '남산서울타워', thumbnail: 'https://example.com/a.jpg', lat: 37.5512, lng: 126.9882 };
+const park = { ...tower, id: 'kto-2', kind: 'park', name: '남산공원', thumbnail: '' };
+
+test('지도 → 앱: funPlaceTap 은 겹친 곳까지 읽고, 모양이 다르면 버린다', () => {
+  assert.deepEqual(read({ type: 'funPlaceTap', place: tower, others: [park] }), { type: 'funPlaceTap', place: tower, others: [park] });
+  assert.deepEqual(read({ type: 'funPlaceTap', place: { ...tower, thumbnail: 'javascript:alert(1)' }, others: [{ id: 3 }] }), { type: 'funPlaceTap', place: { ...tower, thumbnail: '' }, others: [] });
+  assert.equal(read({ type: 'funPlaceTap', place: { ...tower, lat: '37' }, others: [] }), null);
+  assert.equal(read({ type: 'funPlaceTap', place: tower }), null);
+});
+
+test('지도 → 앱: status 는 줌만 읽고, prefs.funPlaces 는 없어도 된다(옛 지도)', () => {
+  assert.deepEqual(read({ type: 'status', zoom: 14.2, live: { state: 'ok', text: '' } }), { type: 'status', zoom: 14.2 });
+  assert.equal(read({ type: 'status' }), null);
+  const prefs = { prebuild: false, saver: false, speed: 1, speedNote: '' };
+  assert.deepEqual(read({ type: 'prefsChanged', prefs })?.prefs, prefs);
+  assert.equal(read({ type: 'prefsChanged', prefs: { ...prefs, funPlaces: true } })?.prefs.funPlaces, true);
+  assert.equal(read({ type: 'prefsChanged', prefs: { ...prefs, funPlaces: 1 } }), null);
+});
+
+test('앱 → 지도: setPref funPlaces 를 웹 다리가 받는다 · 버전은 그대로 같다', () => {
+  const command = { type: 'setPref', key: 'funPlaces', value: true };
+  assert.deepEqual(parseAppMessage(command, { hasStation: () => false, hasLine: () => false, hasMode: () => false }), { ok: true, command });
+  assert.equal(BRIDGE_VERSION, APP_BRIDGE_VERSION);
+});
+
+test('종류 표: 색 · 그림 · 이름이 웹과 같다 · 모르는 종류는 etc', () => {
+  assert.deepEqual(Object.keys(FUN_PLACE_LOOK), Object.keys(WEB_LOOK));
+  for (const [id, look] of Object.entries(WEB_LOOK)) assert.deepEqual({ name: ko[`funPlaceKind.${id}`], ...FUN_PLACE_LOOK[id] }, look);
+  assert.equal(funPlaceLookId('toString'), 'etc');
+});
+
+test('목록 읽기: 자리 · 이름 없는 곳은 빼고, 모양이 다르면 null', () => {
+  const list = readFunPlaces({ ok: true, places: [tower, { ...park, lat: null }, { ...park, name: ' ' }], attribution: ['한국관광공사'], updatedAt: null });
+  assert.deepEqual(list, { places: [tower], attribution: ['한국관광공사'] });
+  assert.equal(readFunPlaces({ error: { code: 'x' } }), null);
+});
+
+test('창: 목록 글로 바로 열고 상세가 오면 화면 언어로 채운다(빠진 칸은 한국어)', () => {
+  const place = { ...tower, i18n: { en: { name: 'N Seoul Tower' } } };
+  assert.deepEqual(funPlaceView(place, null, ['한국관광공사'], 'en'), { kind: 'landmark', name: 'N Seoul Tower', address: '', overview: '', image: tower.thumbnail, source: '한국관광공사', state: 'loading' });
+  assert.equal(funPlaceView(place, 'failed', [], 'ko').state, 'failed');
+  const detail = readFunPlaceDetail({ ok: true, place: { ...tower, image: '', address: '서울 용산구', overview: '전망 탑', i18n: { en: { name: 'N Seoul Tower', overview: 'A tower' } } }, attribution: ['한국관광공사'] });
+  const view = funPlaceView(place, detail, [], 'en');
+  assert.deepEqual([view.name, view.address, view.overview, view.image, view.source, view.state], ['N Seoul Tower', '서울 용산구', 'A tower', tower.thumbnail, '한국관광공사', 'ready']);
+  assert.equal(readFunPlaceDetail({ error: { code: 'unknown_place' } }), null);
+});

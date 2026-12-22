@@ -376,6 +376,18 @@ class CourseConfig:
 
 
 @dataclass
+class FunPlacesConfig:
+    """서울 즐길 곳(/api/fun-places, 2026-12-22): 나루 서버의 공개 장소 API(키 없음). NARU_API_URL 을 비우면 받지 않고 마지막 파일로만 답한다."""
+    api_url: str = "https://api.naru.novum-lab.com"
+    cache_dir: Path = Path("/var/lib/subway-live/course")   # 문화행사와 같은 폴더(파일 이름만 다르다)
+
+    @classmethod
+    def from_env(cls) -> FunPlacesConfig:
+        return cls(api_url=_env("NARU_API_URL", "https://api.naru.novum-lab.com").strip().rstrip("/"),
+                   cache_dir=Path(_env("SYUNG_COURSE_CACHE_DIR", "/var/lib/subway-live/course")))
+
+
+@dataclass
 class RideShareConfig:
     """타고 가기 위치 공유 링크(2026-12-04 계획서 20261204). SYUNG_RIDE_SHARE=0 이면 끈다(되돌리기 한 줄 — 새로 못 만들고
     모든 링크가 「끝났어요」로 보인다). SYUNG_SHARE_URL: 받는 화면 주소의 앞부분(링크 = <앞부분>/share/<번호> · 2026-12-08 전에 보낸 옛 /s/<번호> 도 Caddy 가 같은 화면으로 연다).

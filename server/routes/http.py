@@ -28,6 +28,7 @@ from server.routes import bus as bus_routes
 from server.routes import course as course_routes
 from server.routes import crowd as crowd_routes
 from server.routes import debug as debug_routes
+from server.routes import fun_places as fun_place_routes
 from server.routes import journey as journey_routes
 from server.routes import live as live_routes
 from server.routes import members as member_routes
@@ -90,12 +91,14 @@ GET_JSON: dict[str, Callable[[Services, Query], tuple[dict[str, Any], int]]] = {
     "/api/weather": weather_routes.weather,   # 메뉴 하늘 그림 날씨(기상청 단기예보)
     "/api/course": course_routes.course,   # 역에서 내려 갈 곳(문화행사 · 상권 · 카카오)
     "/api/course/events": course_routes.events,   # 오늘 하는 문화행사 전체(지도 행사 층)
+    "/api/fun-places": fun_place_routes.places,   # 서울 즐길 곳 전체(지도 층 · 나루 자료)
+    "/api/fun-places/detail": fun_place_routes.detail,   # 즐길 곳 하나(주소 · 소개)
     "/api/crowd": crowd_routes.crowd,   # 서울 실시간 혼잡도 121곳(영역 모양 · 단계 · 예보)
 }
 
 # 로그인 없이 읽는 주소 중 앱 지도 웹뷰(다른 출처)가 부르는 것 — Caddy 가 /api/live · /api/route · /api/place 를 /live · /route · /place 로 바꿔 넘긴다.
 # 사전 요청(OPTIONS)에 204 만 답한다(do_OPTIONS). 허용 출처 · CORS 머리는 Caddy 한 곳(server/Caddyfile.example @app_cors)
-PUBLIC_GET = ("/live", "/route", "/place", "/api/weather", "/api/course", "/api/course/events", "/api/crowd", "/bus/live", "/api/bus/live")
+PUBLIC_GET = ("/live", "/route", "/place", "/api/weather", "/api/course", "/api/course/events", "/api/fun-places", "/api/fun-places/detail", "/api/crowd", "/bus/live", "/api/bus/live")
 # 앞부분이 같은 공개 GET(끝에 번호가 붙는 주소 — Caddy 는 "/api/buildings/*" · "/api/roads/*" · "/api/shops/*" · "/api/sidewalks/*" 로 넘긴다)
 PUBLIC_GET_PREFIX = (building_routes.PREFIX, road_routes.PREFIX, shop_routes.PREFIX, sidewalk_routes.PREFIX)
 

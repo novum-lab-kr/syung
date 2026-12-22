@@ -37,6 +37,10 @@ export type MapMessage =
   // 건물 가게 목록(2026-12-17 더하기만 · version 2 그대로 · 칸 없음): 이 시트만 웹 지도가 그린다 — 열렸다(다른 건물로 바뀔 때도 또 온다) · 닫혔다
   | { type: 'shopsOpened' | 'shopsClosed' }
   | { type: 'eventTap'; event: EventInfo }
+  // 즐길 곳 핀을 누름(2026-12-22 더하기만 · version 2 그대로 · 웹 FunPlaceTapInfo): others 는 같은 자리에 겹친 다른 곳들(없으면 [])
+  | { type: 'funPlaceTap'; place: FunPlaceInfo; others: FunPlaceInfo[] }
+  // 지도 줌(바뀔 때 · 초당 4번까지) — 실시간 글(live)은 화면이 쓰지 않아 읽지 않는다
+  | { type: 'status'; zoom: number }
   // 타고 가기 카드(웹 엔진이 만든 글 · 바뀔 때만 · null = 끝) · 내릴 곳 날씨(at 은 [경도, 위도] · 못 받으면 talk null)
   | { type: 'rideCard'; view: RideCardView | null }
   | { type: 'rideSky'; at: [number, number]; talk: WeatherTalk | null }
@@ -63,10 +67,10 @@ export type MapMessage =
   // 버그 신고 진단(2026-12-22 더하기만 · version 2 그대로 · 계획서 20261222 버그 신고 · syung-fe 와 맞춤 — 웹 web/lib/app_diag.mts):
   //  diagBeat 지도 심장박동(ready 뒤 1초마다 · 숨겨진 동안은 안 옴) · diagEvent 지도 오류 · 슝 API 실패 — 앱이 7일 기록(src/diag)에 쌓는다
   | { type: 'diagBeat'; at: number }
-  | { type: 'diagEvent'; event: MapDiagEvent }
-  // 아는 메시지지만 화면이 아직 쓰지 않는다(줌 · 실시간 글) — 경고 없이 넘긴다
-  | { type: 'unused' };
+  | { type: 'diagEvent'; event: MapDiagEvent };
 export type MapDiagEvent = { k: 'error'; msg: string; stack?: string } | { k: 'net'; path: string; status: number; ms: number };
+// 지도 즐길 곳 층에서 누른 곳 하나
+export interface FunPlaceInfo { id: string; kind: string; name: string; thumbnail: string; lat: number; lng: number }
 // 지도 문화행사 층에서 누른 행사 하나(글자는 텍스트로만 그린다 · link · image 는 http(s) 만 남긴다)
 export interface EventInfo { name: string; category: string; venue: string; date: string; free: boolean | null; fee: string | null; link: string | null; image: string | null; lat: number; lng: number }
 // 날씨 한 줄(웹 map/sky_weather.mts WeatherTalk 와 같은 칸 — 그 파일은 서버 주소 모듈을 끌고 와 글로 둔다)
@@ -84,8 +88,8 @@ export interface BusSelection { kind: string; id: string }
 // 칸은 web/ui/app_bridge.mts ThemeState · PrefsState · SkyState 와 같다
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 export interface ThemeState { choice: ThemeChoice; theme: 'light' | 'dark'; note: string }
-// events 는 행사 층을 아는 지도만 준다(옛 지도에는 없다 — 스위치를 숨긴다) · crowd 는 혼잡도 층을 아는 지도만(2026-12-01 더하기만 · 같은 규칙) · shadows 는 해 그림자 켜고 끄기를 아는 지도만(2026-12-13 더하기만 · 같은 규칙)
-export interface PrefsState { prebuild: boolean; saver: boolean; speed: number; speedNote: string; events?: boolean; crowd?: boolean; shadows?: boolean }
+// events 는 행사 층을 아는 지도만 준다(옛 지도에는 없다 — 스위치를 숨긴다) · funPlaces 는 즐길 곳 층을 아는 지도만(2026-12-22 더하기만 · 같은 규칙) · crowd 는 혼잡도 층을 아는 지도만(2026-12-01 더하기만 · 같은 규칙) · shadows 는 해 그림자 켜고 끄기를 아는 지도만(2026-12-13 더하기만 · 같은 규칙)
+export interface PrefsState { prebuild: boolean; saver: boolean; speed: number; speedNote: string; events?: boolean; funPlaces?: boolean; crowd?: boolean; shadows?: boolean }
 export interface SkyMotion { clouds: string | null; fall: string | null; trainSpeed: number }
 export interface SkyState { layers: { back: string; sun: string; front: string }; temp: string | null; sunset: string; sunrise: string; night: boolean; label: string | null; motion: SkyMotion }
 
@@ -109,7 +113,7 @@ export type AppCommand =
   | { type: 'setPadding'; bottom: number }
   // 화면 가장자리 안전 영역(화면 px · 2026-12-09 더하기만 · version 2 그대로): Android 웹뷰는 env(safe-area-inset-*) 가 0 이라 앱이 넘긴다 — 웹 syung.css --safe-*
   | { type: 'setInsets'; top: number; bottom: number; left: number; right: number }
-  | { type: 'setPref'; key: 'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows'; value: boolean }
+  | { type: 'setPref'; key: 'prebuild' | 'saver' | 'events' | 'funPlaces' | 'crowd' | 'shadows'; value: boolean }
   | { type: 'setPref'; key: 'speed'; value: number }
   // 행사 핀 분류 거르기(전체 = 'all') · 지도를 한 점으로 옮기기(zoom 기본 15) · 지금 지도 위치 묻기(답 'view')
   | { type: 'setEventKind'; kind: EventKind }
@@ -205,6 +209,13 @@ function eventOf(value: unknown): EventInfo | null {
   if ((free !== null && free !== undefined && typeof free !== 'boolean') || (fee !== null && fee !== undefined && !isString(fee))) return null;
   return { name, category, venue, date, free: free ?? null, fee: fee ?? null, link: webUrl(link), image: webUrl(image), lat, lng };
 }
+// 이름은 한국어 원문(번역은 앱이 id 로 찾는다) · 사진이 없으면 빈 글
+function funPlaceOf(value: unknown): FunPlaceInfo | null {
+  if (!isRecord(value)) return null;
+  const { id, kind, name, thumbnail, lat, lng } = value;
+  if (!isString(id) || !isString(kind) || !isString(name) || !isNumber(lat) || !isNumber(lng)) return null;
+  return { id, kind, name, thumbnail: webUrl(thumbnail) ?? '', lat, lng };
+}
 
 const isNullableString = (value: unknown): value is string | null => value === null || isString(value);
 function themeOf(value: unknown): ThemeState | null {
@@ -215,12 +226,13 @@ function themeOf(value: unknown): ThemeState | null {
 }
 function prefsOf(value: unknown): PrefsState | null {
   if (!isRecord(value)) return null;
-  const { prebuild, saver, speed, speedNote, events, crowd, shadows } = value;
+  const { prebuild, saver, speed, speedNote, events, funPlaces, crowd, shadows } = value;
   if (typeof prebuild !== 'boolean' || typeof saver !== 'boolean' || !isNumber(speed) || !isString(speedNote)) return null;
   if (events !== undefined && typeof events !== 'boolean') return null;
+  if (funPlaces !== undefined && typeof funPlaces !== 'boolean') return null;
   if (crowd !== undefined && typeof crowd !== 'boolean') return null;
   if (shadows !== undefined && typeof shadows !== 'boolean') return null;
-  return { prebuild, saver, speed, speedNote, ...(events === undefined ? {} : { events }), ...(crowd === undefined ? {} : { crowd }), ...(shadows === undefined ? {} : { shadows }) };
+  return { prebuild, saver, speed, speedNote, ...(events === undefined ? {} : { events }), ...(funPlaces === undefined ? {} : { funPlaces }), ...(crowd === undefined ? {} : { crowd }), ...(shadows === undefined ? {} : { shadows }) };
 }
 function skyOf(value: Record<string, unknown>): SkyState | null {
   const { layers, temp, sunset, sunrise, night, label, motion } = value;
@@ -293,6 +305,10 @@ export function parseMapMessage(text: string): MapMessage | null {
       const event = eventOf(data.event);
       return event ? { type: 'eventTap', event } : null;
     }
+    case 'funPlaceTap': {
+      const place = funPlaceOf(data.place);
+      return place && Array.isArray(data.others) ? { type: 'funPlaceTap', place, others: data.others.flatMap((other: unknown) => funPlaceOf(other) ?? []) } : null;
+    }
     case 'rideCard': {
       if (data.view === null) return { type: 'rideCard', view: null };
       const view = data.view;
@@ -362,7 +378,7 @@ export function parseMapMessage(text: string): MapMessage | null {
       return event ? { type: 'diagEvent', event } : null;
     }
     case 'status':
-      return { type: 'unused' };
+      return isNumber(data.zoom) ? { type: 'status', zoom: data.zoom } : null;
     default:
       return null;
   }

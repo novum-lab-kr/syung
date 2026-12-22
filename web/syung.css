@@ -458,6 +458,8 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .event-kind-float{--event-ctrl:34px;position:absolute;z-index:3;top:14px;left:10px;right:calc(10px + var(--event-ctrl) + var(--space-2));display:flex;pointer-events:none}
 @media(pointer:coarse){.event-kind-float{--event-ctrl:44px}}
 .event-kind-float[hidden]{display:none}
+.fun-near{position:absolute;top:calc(100% + var(--space-2));left:0;min-height:var(--event-ctrl);padding:0 var(--space-4);border:0;border-radius:var(--radius-pill);background:var(--syung);color:var(--syung-ink);box-shadow:var(--shadow);font:var(--weight-bold) var(--text-14) var(--round);pointer-events:auto;cursor:pointer}
+.fun-failed{max-width:100%;padding-block:var(--space-2);background:var(--paper);color:var(--ink);text-align:left}
 .event-kind-float .event-kinds{box-sizing:border-box;height:var(--event-ctrl);align-items:stretch;background:var(--paper);box-shadow:var(--shadow);pointer-events:auto}
 /* 칸 하나: 표 · 이름 · 개수를 가운데 줄에 나란히(사이 var(--space-1)) · 칸 안 좌우 var(--space-2) — 칸 사이도 그 두 배로 고르다 */
 .jkinds.event-kinds button{flex:none;display:inline-flex;align-items:center;gap:var(--space-1);min-height:0;padding:0 var(--space-2);font-size:var(--text-12);line-height:1}
@@ -1144,6 +1146,25 @@ html[data-theme=dark] .social.apple{box-shadow:inset 0 0 0 1px #5a5a5a}
 .event-modal .em-zoom-x{top:12px;right:12px}
 .event-modal .login-card:focus,.em-zoom:focus{outline:none}   /* 열 때 초점을 받는 틀(tabindex -1) — 테두리는 Tab 으로 간 단추에만 */
 @media(prefers-reduced-motion:reduce){.event-modal .login-card,.account-ask .login-card{transition:none}}
+/* 즐길 곳 창(components/fun_place_modal.tsx): 행사 창과 같은 틀 · 사진은 가로가 많아 3:2 칸에 전체(자르기 · 흐린 바탕 없음 — 공공누리 3유형) · 긴 소개는 글 칸에서 스크롤 */
+.fun-modal .login-card{max-height:min(640px,calc(100% - 32px));box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain}
+.fun-modal .em-media{flex:none}
+.fun-modal .em-media.has-img{aspect-ratio:3/2;background:var(--control)}
+.fun-modal .em-media.has-img .em-img{cursor:auto}
+.fun-kind{display:inline-flex;align-items:center;gap:4px}
+.fun-kind svg{width:13px;height:13px}
+.fun-words p{margin:var(--space-3) 0 0;font-size:var(--text-14);line-height:1.6;overflow-wrap:anywhere}
+.fun-words .fun-address{color:var(--muted)}
+.fun-overview{white-space:pre-line}
+.fun-modal .fun-words.has-overview{min-height:96px}
+.fun-modal .fun-words{flex:0 1 auto;overflow-y:auto;overscroll-behavior:contain}   /* 긴 소개는 글만 스크롤 — 「가는 길」 은 늘 보이게 */
+.fun-modal .em-do,.fun-modal .em-name,.fun-others{flex:none}
+.fun-others{display:flex;flex-wrap:wrap;gap:var(--space-2);max-height:112px;overflow-y:auto;margin-top:var(--space-3)}
+.fun-others p{flex:1 0 100%;margin:0;color:var(--muted);font-size:var(--text-12)}
+.fun-others button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px 0 8px;border:0;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font-family:inherit;font-weight:var(--weight-bold);font-size:var(--text-12);cursor:pointer}
+.fun-others i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%}
+.fun-others svg{width:12px;height:12px}
+.login-card p.fun-source{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-11-5)}
 /* 내 정보 */
 .account-page,.ticket-page{padding:var(--space-1) 10px}
 .account-prof{display:flex;align-items:center;gap:14px;margin:var(--space-1) 0 14px}

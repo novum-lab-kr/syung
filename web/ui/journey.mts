@@ -25,7 +25,7 @@ type StationLike = import('../trains/types.mts').MapStation;
 // 버스 층에서 이 파일이 부르는 것
 interface BusLayerLike { setJourney(legs:JourneyLeg[]):void; raiseRoute():void; clearSelection(options?:{ journey?:boolean }):void }
 // 늦게 생기는 값 · 바뀌는 값(본체가 getter 로 넘긴다)
-interface JourneyLive { busLayer?:BusLayerLike|null; eventLayer?:{ setFade(alpha:number):void }|null; crowdLayer?:{ setFade(alpha:number):void }|null; settings:Settings & { track:{ kind:string } }; stationAlpha:number }
+interface JourneyLive { busLayer?:BusLayerLike|null; eventLayer?:{ setFade(alpha:number):void }|null; funLayer?:{ setFade(alpha:number):void }|null; crowdLayer?:{ setFade(alpha:number):void }|null; settings:Settings & { track:{ kind:string } }; stationAlpha:number }
 export interface JourneyMapDeps {
   map:MapLibre; maplibregl:typeof import('../vendor/maplibre-gl.mjs'); colors:Record<string,string>; byId:Map<number, StationLike>;
   cityCoords:(line:string, a:number, b:number)=>Position[]; stopPos:(line:string, station:StationLike)=>Position;
@@ -186,6 +186,7 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
     if(map.getLayer('journey-veil')){map.setLayoutProperty('journey-veil','visibility',on?'visible':'none');map.setPaintProperty('journey-veil','fill-color',veilColor());map.setPaintProperty('journey-ends','circle-color',endFill());map.setPaintProperty('journey-ends','circle-stroke-color',endRim());map.setPaintProperty('journey-walk','line-color',walkColor());if(map.getLayer('journey-walked'))map.setPaintProperty('journey-walked','line-color',walkColor());if(map.getLayer('journey-inside'))map.setPaintProperty('journey-inside','line-color',walkColor())}
     routeFocus=on;setRouteOpacity();
     live.stationAlpha=subwayOff?0:on?ROUTE_FADE:1;map.triggerRepaint();
+    live.funLayer?.setFade(on?ROUTE_FADE:1);
     live.eventLayer?.setFade(on?ROUTE_FADE:1);   // 문화행사 점 · 핀 · 이름표도 역과 같은 만큼(버스 노선을 골라도 감추지 않고 흐리게만)
     live.crowdLayer?.setFade(on?ROUTE_FADE:1);   // 혼잡 이름표도 같은 만큼(칠하기 · 테두리는 가림막 아래라 같이 물러난다)
     for(const id of ['bm-label-shop-kr','bm-label-shop','bm-label-poi','bm-label-bld'])if(map.getLayer(id)){map.setPaintProperty(id,'text-opacity',on?ROUTE_FADE:1);map.setPaintProperty(id,'icon-opacity',on?ROUTE_FADE:1)}   // 가게 · 큰 곳 · 건물 이름표(map/buildings.mts BUILDING_NAME_LAYER)는 3D 건물 위(가림막 위)라 가림막에 안 흐려진다 — 길찾기 동안만 같은 만큼 흐리게

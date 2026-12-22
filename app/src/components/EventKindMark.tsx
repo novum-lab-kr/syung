@@ -13,7 +13,7 @@ export function EventPicture({ icon, color, size }: { icon: EventIconPart[]; col
   );
 }
 
-function Mark({ color, icon, size }: { color: string; icon: EventIconPart[]; size: number }) {
+export function Mark({ color, icon, size }: { color: string; icon: EventIconPart[]; size: number }) {
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
       <EventPicture icon={icon} color="#ffffff" size={size * 0.625} />

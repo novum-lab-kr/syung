@@ -25,6 +25,7 @@ export const ICON = {
   crowd: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.3a5.2 5.2 0 0 1 3 5.2"/></svg>,
   // 해 그림자: 해 · 건물 · 땅에 비스듬히 누운 그림자
   shadow: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18.5" cy="5.5" r="2.2"/><path d="M5 20V9h5v11"/><path d="M10 20h9.5l-4-5H10"/></svg>,
+  funPlaces: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v6M7 8h10l-1.5 4h-7zM10 12l-2 9.5M14 12l2 9.5M6 21.5h12" /></svg>,
   events: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{EVENT_PIN}</svg>,
   sources: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg>,
 };
@@ -105,9 +106,10 @@ export const DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location 
 </>;
 
 // ---- 지도 위 정보 쪽(켜고 끄는 지도 층 · 문화행사 기본 꺼짐 · 혼잡도 기본 켬 · 그림자 기본 꺼짐) ----
-export interface MapLayerSettingsProps { events:boolean; crowd:boolean; shadows:boolean; onEvents?:() => void; onCrowd?:() => void; onShadows?:() => void }
-export const MapLayerSettings = ({ events, crowd, shadows, onEvents, onCrowd, onShadows }:MapLayerSettingsProps) => <>
+export interface MapLayerSettingsProps { events:boolean; funPlaces:boolean; onFunPlaces?:() => void; crowd:boolean; shadows:boolean; onEvents?:() => void; onCrowd?:() => void; onShadows?:() => void }
+export const MapLayerSettings = ({ events, funPlaces, crowd, shadows, onEvents, onFunPlaces, onCrowd, onShadows }:MapLayerSettingsProps) => <>
   <SettingSwitch id="toggleEvents" name={tr('문화행사')} note={tr('오늘 하는 서울 공연 · 전시 · 축제를 지도에')} icon={<Icon>{ICON.events}</Icon>} pressed={events} onClick={onEvents} />
+  <SettingSwitch id="toggleFunPlaces" name={tr('즐길 곳')} note={tr('서울 랜드마크 · 공원 · 유적 · 박물관을 지도에')} icon={<Icon>{ICON.funPlaces}</Icon>} pressed={funPlaces} onClick={onFunPlaces} />
   <SettingSwitch id="toggleCrowd" name={tr('혼잡도')} note={tr('붐비는 서울 장소를 지도에 색으로')} icon={<Icon>{ICON.crowd}</Icon>} pressed={crowd} onClick={onCrowd} />
   <SettingSwitch id="toggleShadows" name={tr('그림자')} note={tr('건물의 해 그림자를 지도에')} icon={<Icon>{ICON.shadow}</Icon>} pressed={shadows} onClick={onShadows} />
 </>;
@@ -121,6 +123,7 @@ export const SourceList = () => <ul class="source-list">
   <li><b>{tr('버스 노선 · 정류장')}</b><span>{tr('서울특별시 열린데이터광장 버스 노선 · 정류소 정보 · 공공누리 제1유형(출처표시)')}</span><SourceLink href="https://data.seoul.go.kr/">data.seoul.go.kr</SourceLink></li>
   <li><b>{tr('실시간 버스 위치 · 도착')}</b><span>{tr('서울특별시 버스 정보 API(ws.bus.go.kr)')}</span></li>
   <li><b>{tr('날씨')}</b><span>{tr('기상청 단기예보 조회서비스(공공데이터포털) 초단기실황 · 초단기예보 · 공공누리 제1유형(출처표시)')}</span><SourceLink href="https://www.data.go.kr/data/15084084/openapi.do">data.go.kr</SourceLink></li>
+  <li><b>{tr('즐길 곳')}</b><span>{tr('한국관광공사 TourAPI 관광 정보(공공데이터포털) · 사진은 사진마다 공공누리 제1유형 · 제3유형')}</span><SourceLink href="https://www.data.go.kr/data/15101578/openapi.do">data.go.kr</SourceLink></li>
   <li><b>{tr('문화행사')}</b><span>{tr('서울특별시 열린데이터광장 문화행사 정보(OA-15486) · 공공누리 제1유형(출처표시)')}</span><SourceLink href="https://data.seoul.go.kr/">data.seoul.go.kr</SourceLink></li>
   <li><b>{tr('건물(수도권 · 강원 · 충남)')}</b><span>{tr('국토교통부 GIS건물통합정보(V-World) · CC BY')}</span><SourceLink href="https://www.vworld.kr/">vworld.kr</SourceLink></li>
   <li><b>{tr('도로 폭(수도권 · 강원 · 충남)')}</b><span>{tr('행정안전부 도로명주소 실폭도로(V-World)')}</span><SourceLink href="https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?dsId=30057">vworld.kr</SourceLink></li>

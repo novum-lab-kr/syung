@@ -40,6 +40,7 @@ def main() -> None:
     config = SubwayConfig.from_env()
     services = default_services()
     services.live.load_quota()
+    services.fun_places.ensure_fresh()   # 즐길 곳: 파일을 읽고 오래됐으면 배경에서 받는다(첫 사람이 빈 지도를 보지 않게)
     threading.Thread(target=warm_journey, args=(services,), daemon=True).start()   # 길찾기 미리 준비(배경)
     if config.burst_every > 0:
         threading.Thread(target=burst_loop, args=(services.live,), daemon=True).start()

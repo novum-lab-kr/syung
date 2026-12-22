@@ -53,12 +53,14 @@ import { useHeadingMeasure } from '../map/useHeadingMeasure';
 import { usePhoneHeading } from '../map/usePhoneHeading';
 import { useMyLocation } from '../map/useMyLocation';
 import { noteRide } from '../diag/ride';
+import { useFunPlaces } from '../data/useFunPlaces';
+import { FunPlaceModal } from '../sheets/FunPlaceModal';
 import { useDiagScreen } from '../diag/screen';
 import { diag } from '../diag/store';
 import { setMapTheme, useTheme } from '../theme/useTheme';
 
 // 진단 기록 tap 으로 남길 지도 누르기(다리 메시지 이름 → id map.<이름>)
-const MAP_TAPS: ReadonlySet<MapMessage['type']> = new Set(['stationTap', 'trainTap', 'busTap', 'eventTap', 'mapTap', 'mapLongPress']);
+const MAP_TAPS: ReadonlySet<MapMessage['type']> = new Set(['stationTap', 'trainTap', 'busTap', 'eventTap', 'funPlaceTap', 'mapTap', 'mapLongPress']);
 // 지도(web setPadding)가 패딩을 옮기는 시간 300ms + 여유
 const PADDING_EASE_MS = 350;
 // 경로 막대 높이만큼 지도가 경로를 위로 맞추게(다리 showRoute padding.bottom — 화면 px)
@@ -69,6 +71,7 @@ const FOCUS_WAIT_MS = 1500;   // 장소를 고른 뒤 이 안에 시트 높이�
 const CENTER_WAIT_MS = 2000;   // 「지도에서 고르기」 확인 때 지도 가운데(view) 답을 이만큼 기다린다 — 넘으면 다시 누르라고 한다
 const SEARCH_CENTER = { lat: 37.5645695, lng: 126.976262 };
 
+const FUN_PLACE_ZOOM = 15;   // 즐길 곳 핀이 보이기 시작하는 줌(웹 map/fun_places.mts FUN_PLACE_ZOOM)
 // 상단 줄(행사 + 가게 종류) 자리: 내 위치 단추(top 14 · right 10 · 44) 왼쪽 같은 높이 · 안내 줄은 그 아래 66
 const TOP_BAR_TOP = 14;
 const TOP_BAR_RIGHT = 10 + 44 + 8;
@@ -103,6 +106,7 @@ export default function MapScreen() {
   const [colors, setColors] = useState<LineColors>({});
   const [trainUpdate, setTrainUpdate] = useState<TrainUpdate | null>(null);
   const [journey, setJourney] = useState<JourneyMemory | null>(null);
+  const [routeTurn, setRouteTurn] = useState(0);   // 행사 · 즐길 곳 창에서 「가는 길」 을 누른 횟수(길찾기 시트의 key)
   const journeyBack = useRef<(() => void) | null>(null);   // 길찾기 시트의 한 단계 뒤로(모서리 ‹ · ✕ 와 같다) — 시트가 걸어 둔다
   const journeyPress = useRef<((at: MapPoint) => boolean) | null>(null);   // 길찾기 시트가 지도 길게 누름을 먼저 받기(한쪽이 정해진 검색 — sheets/journeyPress) — 시트가 걸어 둔다
   const journeyHalf = useRef<JourneyStart | null>(null);   // 길찾기 시트의 한쪽만 정한 검색 — 시트가 걸어 둔다
@@ -113,6 +117,9 @@ export default function MapScreen() {
   const [eventModal, setEventModal] = useState<EventPlace | null>(null);
   const [mapView, setMapView] = useState<{ lat: number; lng: number } | null>(null);
   const eventsOn = prefs?.events === true;
+  const funPlacesOn = prefs?.funPlaces === true;
+  const [funPlacesFar, setFunPlacesFar] = useState(false);   // 핀이 아직 안 보이는 줌
+  const { failed: funPlacesFailed, shown: funPlace, load: loadFunPlaces, follow: followFunPlaces, tap: tapFunPlace, openOther: openOtherFunPlace, close: closeFunPlace } = useFunPlaces();
   const [eventPlace, setEventPlace] = useState<EventSheetPlace>(readEventPlace);
   const placeEvents = useCallback((place: EventSheetPlace) => { setEventPlace(place); writeEventPlace(place); }, []);
   // 지도에 보일 가게 종류(null = 전체) — 지도는 기억하지 않아 ready 때 다시 알려 준다
@@ -192,6 +199,11 @@ export default function MapScreen() {
     setEventKind('all');
     setEventModal(null);
   }, [keepShopKind, loadEvents, placeEvents]);
+  // 지도 위 층 설정이 온 때: 행사 · 즐길 곳은 한 번에 하나만(지도가 지킨다)
+  const followLayers = useCallback((next: PrefsState | null, opened = false) => {
+    followEvents(next, opened);
+    if (followFunPlaces(next?.funPlaces === true)) keepShopKind(null);
+  }, [followEvents, followFunPlaces, keepShopKind]);
   const eventsNow = useRef<readonly DayEvent[]>([]);   // 핀을 눌렀을 때 번역된 글을 찾을 목록
 
   const onMessage = useCallback((message: MapMessage) => {
@@ -202,7 +214,7 @@ export default function MapScreen() {
         setReady(true); setColors(message.colors); setLineColors(message.colors); setMode(message.mode); setWantedMode(message.mode); noteMapMode(message.mode); diag({ k: 'mode', name: message.mode }); setLoadError(null);
         if (message.theme) { setThemeState(message.theme); setMapTheme(message.theme.theme); }
         if (message.prefs) setPrefs(message.prefs);
-        followEvents(message.prefs, true);
+        followLayers(message.prefs, true);
         if (shopKindNow.current) map.current?.send({ type: 'setShopKind', kind: shopKindNow.current });
         // 웹이 타고 가기를 이어 가면 경로는 웹이 이미 그렸다 — showRoute · clearRoute(타고 가기를 끈다) · rideBegin(처음 단계부터 다시)을 보내지 않고
         // 그 경로를 그린 경로로 삼는다. 카드는 뒤이어 rideCard 로 온다
@@ -217,7 +229,9 @@ export default function MapScreen() {
         else if (shownPlan.current) map.current?.send({ type: 'showRoute', plan: shownPlan.current, padding: { bottom: routeBottom } });
         break;
       case 'themeChanged': setThemeState(message.theme); setMapTheme(message.theme.theme); break;
-      case 'prefsChanged': setPrefs(message.prefs); followEvents(message.prefs); break;
+      case 'prefsChanged': setPrefs(message.prefs); followLayers(message.prefs); break;
+      case 'status': setFunPlacesFar(message.zoom < FUN_PLACE_ZOOM); break;
+      case 'funPlaceTap': tapFunPlace(message.place, message.others); break;
       case 'sky': setSky(message.sky); break;
       case 'stationTap': setSelected({ kind: 'station', station: message.station }); break;
       case 'trainTap': setTrainUpdate(null); setSelected({ kind: 'train', train: message.train }); break;
@@ -321,7 +335,7 @@ export default function MapScreen() {
         if (message.request === 'showRoute') { shownPlan.current = null; previewed.current = null; }
         break;
     }
-  }, [followEvents, keepShopKind, mode, placeEvents, routeBottom]);
+  }, [followLayers, keepShopKind, mode, placeEvents, routeBottom, tapFunPlace]);
 
   // 지도가 처음부터 다시 뜬다 — ready 전에는 명령을 보내지 않는다(그린 경로는 ready 때 다시 그린다)
   // 개발자 모드(개발자 회원 + 켬)면 지도를 가짜 GPS 주소로 연다 — 바꾸면 지도가 다시 뜬다
@@ -469,6 +483,7 @@ export default function MapScreen() {
   useDiagScreen(selected ? `sheet.${selected.kind}` : null);
   useDiagScreen(menuOpen ? 'menu' : null);
   useDiagScreen(eventModal ? 'event' : null);
+  useDiagScreen(funPlace ? 'funPlace' : null);
   useDiagScreen(rideEnding ? 'rideEnd' : null);
   // 메뉴를 열고 닫을 때 지도에 알린다(다리 v2 — 그래야 기온 · 날씨 글이 온다)
   const openMenu = useCallback((open: boolean) => { setMenuOpen(open); send({ type: 'skyOpen', open }); }, [send]);
@@ -559,6 +574,14 @@ export default function MapScreen() {
     }
     send({ type: 'setPref', key: 'events', value: !eventsOn });
   };
+  const setFunPlaces = (value: boolean) => send({ type: 'setPref', key: 'funPlaces', value });
+  // 상단 줄 아래: 못 받았으면 다시 받기(지도 층도 켜기를 다시 받으면 다시 받는다), 핀이 안 보이는 줌이면 지금 가운데로 확대
+  const underTopBar = () => {
+    if (!funPlacesOn) return null;
+    if (funPlacesFailed) return { text: t('funPlaces.listFailed'), failed: true, onPress: () => { loadFunPlaces(); setFunPlaces(true); } };
+    if (!funPlacesFar) return null;
+    return { text: t('funPlaces.near'), failed: false, onPress: () => { void askCenter().then((at) => { if (at) send({ type: 'focusPoint', lat: at.lat, lng: at.lng, zoom: FUN_PLACE_ZOOM + 0.3 }); }); } };
+  };
   const pickShopKind = (pressed: ShopKind) => {
     const kind = nextShopKind(shopKind, pressed);
     keepShopKind(kind);
@@ -571,8 +594,11 @@ export default function MapScreen() {
     searchCenter.current = { lat: place.lat, lng: place.lng };
     setSelected({ kind: 'journey', initial: { end, place } });
   };
-  const eventRoute = (place: EventPlace) => {
+  // 창의 「가는 길」: 길찾기 시트가 이미 떠 있어도 새 도착으로 다시 뜨게 번호를 올린다(시트는 initial 을 처음 뜰 때만 읽는다)
+  const placeRoute = (place: { name: string; lat: number; lng: number }) => {
     setEventModal(null);
+    closeFunPlace();
+    setRouteTurn((turn) => turn + 1);
     searchCenter.current = { lat: place.lat, lng: place.lng };
     setSelected({ kind: 'journey', initial: { end: 'to', place: { lat: place.lat, lng: place.lng, name: place.name } } });
   };
@@ -607,7 +633,7 @@ export default function MapScreen() {
 
         {/* 행사를 꺼도 칸은 안 고른 모양으로 남는다. 열차 타기 · 타고 가기 동안은 줄째 숨긴다 */}
         {ready && !ride && !riding ? (
-          <TopBar top={TOP_BAR_TOP} right={TOP_BAR_RIGHT} events={prefs?.events === undefined ? null : eventsOn} shopKind={shopKind} onEvents={toggleEvents} onShopKind={pickShopKind} />
+          <TopBar top={TOP_BAR_TOP} right={TOP_BAR_RIGHT} events={prefs?.events === undefined ? null : eventsOn} funPlaces={prefs?.funPlaces === undefined ? null : funPlacesOn} under={underTopBar()} shopKind={shopKind} onEvents={toggleEvents} onFunPlaces={() => setFunPlaces(!funPlacesOn)} onShopKind={pickShopKind} />
         ) : null}
         {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: TOP_BAR_TOP + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
 
@@ -643,13 +669,14 @@ export default function MapScreen() {
           <MapPointSheet key={`${selected.at.lat},${selected.at.lng}`} at={selected.at} onClose={closeSheet} onMarker={placeMarker} onPick={mapPointPick} />
         ) : null}
         {selected?.kind === 'journey' ? (
-          <JourneySheet colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})}
+          <JourneySheet key={routeTurn} colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})}
             memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }}
             onPlace={(hit) => focusPlace(hit.lat, hit.lng)} onMarker={placeMarker} onCenterPin={centerPin} askCenter={askCenter} showRoute={showRoute} clearRoute={clearRoute} onClose={closeJourney}
             onRide={(to, from, sharedFrom) => { setSelected(null); beginRide(to, from, sharedFrom); }} onTicket={openTicketFrom} backKeyRef={journeyBack} pressRef={journeyPress} halfRef={journeyHalf} />
         ) : null}
         </SheetHeightContext.Provider>
-        {eventModal ? <EventModal view={eventModal} onRoute={() => eventRoute(eventModal)} onClose={() => setEventModal(null)} /> : null}
+        {eventModal ? <EventModal view={eventModal} onRoute={() => placeRoute(eventModal)} onClose={() => setEventModal(null)} /> : null}
+        {funPlace ? <FunPlaceModal id={funPlace.id} view={funPlace.view} others={funPlace.others} onOther={openOtherFunPlace} onRoute={() => placeRoute({ name: funPlace.view.name, lat: funPlace.lat, lng: funPlace.lng })} onClose={closeFunPlace} /> : null}
       </View>
       <Menu open={menuOpen} covered={covered} aside={menuOpen && menuAside} onClose={() => openMenu(false)} wantedMode={wantedMode} onAccount={openAccount} onTickets={openTickets} onReport={openReport}
         themeState={themeState} sky={sky} prefs={prefs} onTheme={(choice) => send({ type: 'setTheme', choice })}

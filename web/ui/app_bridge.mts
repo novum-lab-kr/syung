@@ -50,6 +50,8 @@
 //   2026-12-18 7단계 더하기만: heading 에 pitch(폰 앞뒤 기울기 0~180도 · 0 평평 · 90 세움 | null · 없음 = 모름) — 지도 돌리기가 켜진 동안 지도 기울기가 따라간다
 // 측정 상자(2026-12-20 10단계 더하기만 · version 2 그대로 · 같은 계획서 「계약 정본」 측정 상자): heading 에 at(센서가 잰 시각 · 유닉스 ms | null · 없음 = 모름 — 앱은 상자를 켠 동안만 싣는다) ·
 //   measure(앱 → 지도 · on · sensor:{avg,p90,max,n,from:'sensor'|'js'} | null · hz | null) — 지도 왼쪽 아래 숫자 상자를 켜고 끈다. 켠 동안 앱이 1초마다 네이티브 센서 간격 · 화면 주사율을 다시 보낸다
+// 즐길 곳(2026-12-22 더하기만 · version 2 그대로 · 계획서 plans/feature/20261222-슝-나루-즐길-곳-함께-쓰기.md 「계약 정본」): setPref key funPlaces · prefs.funPlaces · funPlaceTap(지도 → 앱 · place · others = 같은 자리에 겹친 다른 곳들, 없으면 []). 핀은 줌 15 부터(앱은 status.zoom 으로 안내).
+//   행사 · 가게 종류와 한 번에 하나만은 지도가 지킨다: funPlaces 를 켜면 지도가 행사 · 종류를 풀고, 행사 · 종류를 켜면 funPlaces 를 끈다 — 둘 다 prefsChanged 로 온다(종류가 풀린 것은 따로 알리지 않는다)
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
 import type { MapStation, TrainPlan } from '../trains/types.mts';
@@ -80,7 +82,8 @@ export interface ThemeState { choice:string; theme:'light' | 'dark'; note:string
 // events: 문화행사 층 켬(2026-11-29 더하기만 — 웹 메뉴 「문화행사」와 같은 값 · 기기에 저장하지 않는다 — 지도를 새로 열면 늘 꺼짐 2026-12-17)
 // crowd: 혼잡도 층 켬(2026-12-01 더하기만 — 웹 메뉴 「혼잡도」와 같은 값 · 기기 저장 subway-crowd · 없으면 켜짐)
 // shadows: 해 그림자 켬(2026-12-13 더하기만 — 웹 메뉴 「그림자」와 같은 값 · 기기 저장 subway-shadows · 없으면 꺼짐 — 2026-12-13 기본 꺼짐으로)
-export interface PrefsState { prebuild:boolean; saver:boolean; speed:number; speedNote:string; events:boolean; crowd:boolean; shadows:boolean }
+// funPlaces: 즐길 곳 층 켬(2026-12-22 더하기만 — 웹 상단 줄 · 메뉴 「즐길 곳」과 같은 값 · 기기에 저장하지 않는다)
+export interface PrefsState { prebuild:boolean; saver:boolean; speed:number; speedNote:string; events:boolean; funPlaces:boolean; crowd:boolean; shadows:boolean }
 export interface LiveStatus { state:string; text:string }   // state: idle · loading · ok · error(trains/live_feed.mts)
 export interface MapStatus { zoom:number; live:LiveStatus }
 export interface SkyMotion { clouds:string|null; fall:string|null; trainSpeed:number }   // 이름 = brand/sky-<이름>.json · 지하철(sky-train)은 늘
@@ -97,6 +100,8 @@ export interface RideAlertInfo { id:string; at:number; title:string; body:string
 // 지도 문화행사 층에서 누른 행사 하나(2026-11-29 더하기만 · map/events.mts eventTapInfo — 글자는 텍스트로만 · link · image 는 http(s) 거나 '' · walk 는 아직 늘 null ·
 //  lat · lng 는 행사 자리(2026-11-30 더하기만 — 앱의 「가는 길」 · focusPoint 에 쓴다)
 export interface EventTapInfo { name:string; category:string; venue:string; date:string; free:boolean; fee:string; link:string; image:string; walk:number|null; lat:number; lng:number }
+// 지도 즐길 곳 층에서 누른 곳(2026-12-22 더하기만 · map/fun_places.mts funPlaceTapInfo): 이름은 한국어 원문 · thumbnail 은 http(s) 거나 '' — 번역 · 상세는 앱이 id 로 /api/fun-places · /detail 에서
+export interface FunPlaceTapInfo { id:string; kind:string; name:string; thumbnail:string; lat:number; lng:number }
 // 지도 가운데 · 줌(askView 의 대답 — 앱 행사 목록의 가까운 차례 기준점. 웹 목록은 내 위치가 없을 때 이 점)
 export interface MapView { lat:number; lng:number; zoom:number }
 // 지도 카메라(viewChanged · restoreView)
@@ -129,6 +134,7 @@ export type MapMessage =
   | { type:'busClosed' }
   | { type:'shopsOpened' | 'shopsClosed' }
   | { type:'eventTap'; event:EventTapInfo }
+  | { type:'funPlaceTap'; place:FunPlaceTapInfo; others:FunPlaceTapInfo[] }
   | ({ type:'view' } & MapView)
   | ({ type:'viewChanged' } & MapCamera)
   | { type:'rideCard'; view:RideCardView | null }
@@ -159,7 +165,7 @@ export type AppCommand =
   | { type:'watchTrain' | 'followTrain' | 'followBus'; id:string }
   | { type:'unwatchTrain' | 'stopFollow' | 'stopRide' | 'closeBus' | 'busRefresh' | 'closeShops' }
   | { type:'startRide'; id:string; seat:Seat }
-  | { type:'setPref'; key:'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows'; value:boolean }
+  | { type:'setPref'; key:'prebuild' | 'saver' | 'events' | 'funPlaces' | 'crowd' | 'shadows'; value:boolean }
   | { type:'setPref'; key:'speed'; value:number }
   | { type:'skyOpen'; open:boolean }
   | { type:'busRoute'; routeId:string }
@@ -297,7 +303,7 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (!isSeat(data.seat)) return bad('seat 는 { car, row (1 이상 정수), side (-1 · 1) }');
       return { ok:true, command:{ type, id:data.id, seat:{ car:data.seat.car, row:data.seat.row, side:data.seat.side } } };
     case 'setPref':
-      if (data.key === 'prebuild' || data.key === 'saver' || data.key === 'events' || data.key === 'crowd' || data.key === 'shadows') {
+      if (data.key === 'prebuild' || data.key === 'saver' || data.key === 'events' || data.key === 'funPlaces' || data.key === 'crowd' || data.key === 'shadows') {
         if (typeof data.value !== 'boolean') return bad(`${data.key} 의 value 는 참 · 거짓`);
         return { ok:true, command:{ type, key:data.key, value:data.value } };
       }
@@ -305,7 +311,7 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
         if (!isNumber(data.value) || !COASTER_SPEEDS.includes(data.value)) return bad('speed 의 value 는 1 · 5 · 20');
         return { ok:true, command:{ type, key:data.key, value:data.value } };
       }
-      return bad('key 는 prebuild · saver · events · crowd · shadows · speed');
+      return bad('key 는 prebuild · saver · events · funPlaces · crowd · shadows · speed');
     case 'skyOpen':
       if (typeof data.open !== 'boolean') return bad('open 은 참 · 거짓');
       return { ok:true, command:{ type, open:data.open } };
@@ -397,7 +403,7 @@ export interface BridgeActions {
   stopFollow?():void;
   startRide?(id:string, seat:Seat):void;
   stopRide?():void;
-  setPref?(key:'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows' | 'speed', value:boolean | number):void;
+  setPref?(key:'prebuild' | 'saver' | 'events' | 'funPlaces' | 'crowd' | 'shadows' | 'speed', value:boolean | number):void;
   skyOpen?(open:boolean):void;
   closeBus?():void;
   closeShops?():void;   // 건물 가게 목록 시트 닫기(안 열려 있으면 아무것도 안 한다)
@@ -585,6 +591,7 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     },
     busUpdate(view:BusSheetView, selection:BusSelection):void { if (busOpen) state({ type:'busUpdate', view, selection }) },
     // 문화행사: 누름은 늘 보낸다(같은 행사여도 새로 연다 · 닫힘 알림은 없다 — 앱 시트가 제가 닫는다)
+    funPlaceTap(place:FunPlaceTapInfo, others:FunPlaceTapInfo[]):void { if (actions) send({ type:'funPlaceTap', place, others }) },
     eventTap(event:EventTapInfo):void { if (actions) send({ type:'eventTap', event }) },
     mapLongPress(lat:number, lng:number):void { if (actions) send({ type:'mapLongPress', lat, lng }) },
     // 지도 빈 곳 누름(누를 때마다)

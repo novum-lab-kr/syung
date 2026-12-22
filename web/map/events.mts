@@ -23,10 +23,11 @@ const DOT = '#e8467c';
 // 지도 핀(2026-11-29 사용자 결정 — 줌 12 이하는 지금 점 · 줌 13 부터 핀): 행사 단추 · 설정 메뉴와 같은 핀 모양을 분류 색으로 채우고 머리에 분류 그림(EVENT_LOOK)을 넣어 분류마다 그림 하나로 만들어 쓴다 — 핀 끝이 행사 자리
 const PIN_IMAGE = 'day-event-pin-';   // 뒤에 분류(EventLookId) — 분류마다 그림 하나
 const PIN_SHAPE = 'M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z';
-const PIN_SCALE = 1.6, PIN_RATIO = 3, PIN_ZOOM = 13, ICON_IN_PIN = 7.6;
+export const PIN_RATIO = 3;
+const PIN_SCALE = 1.6, PIN_ZOOM = 13, ICON_IN_PIN = 7.6;
+// 즐길 곳 층(fun_places.mts)도 같은 핀을 쓴다
 // 핀 그림(캔버스 · 화면 밀도 3배): 바탕 분류 색 + 흰 테두리 + 흰 분류 그림(핀 머리 가운데) · 옅은 그림자. 캔버스 아래 끝 = 핀 끝
-function pinImage(look:EventLookId):ImageData | null {
-  const { color, icon } = EVENT_LOOK[look];
+export function pinImage({ color, icon }:{ color:string; icon:EventIconPart[] }):ImageData | null {
   const width = 15 * PIN_SCALE, height = 19 * PIN_SCALE;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width * PIN_RATIO); canvas.height = Math.round(height * PIN_RATIO);
@@ -177,7 +178,7 @@ export function createEventLayer({ map, fetcher, beforeId, theme, onLoad }:Event
     added = true;
     map.addSource(SOURCE, { type: 'geojson', data: eventPoints(body) });
     const before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
-    for (const id of Object.keys(EVENT_LOOK) as EventLookId[]) if (!map.hasImage(PIN_IMAGE + id)) { const image = pinImage(id); if (image) map.addImage(PIN_IMAGE + id, image, { pixelRatio: PIN_RATIO }) }
+    for (const id of Object.keys(EVENT_LOOK) as EventLookId[]) if (!map.hasImage(PIN_IMAGE + id)) { const image = pinImage(EVENT_LOOK[id]); if (image) map.addImage(PIN_IMAGE + id, image, { pixelRatio: PIN_RATIO }) }
     // 멀리 볼 땐(줌 13 아래) 작은 점 — 도심에 몰려도 덜 가린다
     map.addLayer({ id: EVENT_LAYERS[0], type: 'circle', source: SOURCE, maxzoom: PIN_ZOOM, layout: { visibility: visibility() },
       paint: { 'circle-color': LOOK_COLOR, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 7, 17, 9], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } }, before);

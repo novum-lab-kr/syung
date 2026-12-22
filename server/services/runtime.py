@@ -16,6 +16,7 @@ from server.services.bus import BusArrivalService, BusLiveService
 from server.services.course import CourseService
 from server.services.crowd import CrowdService
 from server.services.debug import DebugService
+from server.services.fun_places import FunPlacesService
 from server.services.health import HealthService
 from server.services.journey import JourneyPlanner
 from server.services.live import SubwayLiveService
@@ -42,7 +43,8 @@ class Services:
                  ride_activity: RideActivityService | None = None, crowd: CrowdService | None = None,
                  ride_share: RideShareService | None = None, buildings: BuildingTileService | None = None,
                  roads: RoadTileService | None = None, shops: ShopTileService | None = None,
-                 sidewalks: SidewalkTileService | None = None, bug_reports: BugReportService | None = None):
+                 sidewalks: SidewalkTileService | None = None, bug_reports: BugReportService | None = None,
+                 fun_places: FunPlacesService | None = None):
         self._lock = threading.RLock()   # journey 를 만들 때 live 를 같이 꺼낸다
         self._bus, self._arrivals, self._live = bus, arrivals, live
         self._journey, self._places, self._auth, self._health, self._debug = journey, places, auth, health, debug
@@ -51,6 +53,7 @@ class Services:
         self._ride_activity, self._ride_share = ride_activity, ride_share
         self._buildings, self._roads, self._shops, self._sidewalks = buildings, roads, shops, sidewalks
         self._bug_reports = bug_reports
+        self._fun_places = fun_places
         self.started_at = time.time()   # 관리 화면 '서버 시작 시각'
 
     @property
@@ -113,6 +116,14 @@ class Services:
             if self._course is None:
                 self._course = CourseService()
             return self._course
+
+    @property
+    def fun_places(self) -> FunPlacesService:
+        """서울 즐길 곳(/api/fun-places — 나루 서버의 장소를 받아 둔 것)."""
+        with self._lock:
+            if self._fun_places is None:
+                self._fun_places = FunPlacesService()
+            return self._fun_places
 
     @property
     def crowd(self) -> CrowdService:

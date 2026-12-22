@@ -38,6 +38,8 @@ export const SpeedIcon = (props: IconProps) => <Line {...props} width={1.9}><Pat
 export const PrebuildIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M4 21V9l5-3v15M9 21V4h8v17M3 21h18M13 2l-2 4h4l-2 4" /></Line>;
 export const SaverIcon = (props: IconProps) => <Line {...props} width={1.9}><Rect x={3} y={7} width={16} height={10} rx={2} /><Path d="M21 11v2M7 10v4M10 10v4" /></Line>;
 export const EventsIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><Path d="m12 6.6 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z" /></Line>;
+// 즐길 곳(웹 components/settings.tsx 의 전망 탑)
+export const FunPlacesIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M12 2v6M7 8h10l-1.5 4h-7zM10 12l-2 9.5M14 12l2 9.5M6 21.5h12" /></Line>;
 // 혼잡도(웹 components/settings.tsx ICON.crowd)
 export const CrowdIcon = (props: IconProps) => <Line {...props} width={1.9}><Circle cx={9} cy={8} r={3.2} /><Path d="M3.5 19.5a5.5 5.5 0 0 1 11 0" /><Path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.3a5.2 5.2 0 0 1 3 5.2" /></Line>;
 // 해 그림자(웹 components/settings.tsx ICON.shadow)
