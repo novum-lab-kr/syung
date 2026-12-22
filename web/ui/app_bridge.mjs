@@ -980,6 +980,18 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 		},
 		shopsShown(shown) {
 			if (actions) send({ type: shown ? "shopsOpened" : "shopsClosed" });
+		},
+		diagBeat(at) {
+			if (actions) send({
+				type: "diagBeat",
+				at
+			});
+		},
+		diagEvent(event) {
+			send({
+				type: "diagEvent",
+				event
+			});
 		}
 	};
 }

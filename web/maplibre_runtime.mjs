@@ -1,7 +1,7 @@
 import { lang, localizeDom, publicWordsReady, stationName, tr, withLang } from "./i18n/index.mjs";
 import { NEW_NAMES, createRouter, key, normStatus } from "./lib/routing.mjs";
 import { seoulSun, sunPosition as sunPosition$1 } from "./lib/sun.mjs";
-import { appMapMode, serverUrl } from "./lib/server_url.mjs";
+import { APP_SERVER_ORIGIN, appMapMode, serverUrl } from "./lib/server_url.mjs";
 import "./lib/romanize.mjs";
 import "./lib/place-name.mjs";
 import "./lib/course.mjs";
@@ -70,6 +70,7 @@ import "./components/ride_share.mjs";
 import { drawRideCard } from "./components/ride_card.mjs";
 import { LINE_COLORS } from "./lib/line_colors.mjs";
 import { createRideShareSend } from "./ui/ride_share_send.mjs";
+import { installAppDiag } from "./lib/app_diag.mjs";
 import { startAnalytics } from "./lib/analytics.mjs";
 import { appNoticeLift, createAppBridge } from "./ui/app_bridge.mjs";
 import { createHeadingClock, delayText, gapText, platformName, refreshHz } from "./lib/measure.mjs";
@@ -1268,6 +1269,11 @@ var appBridge = appMapMode() ? createAppBridge({
 		window,
 		document
 	}
+}) : null;
+var appDiag = appBridge ? installAppDiag({
+	origin: APP_SERVER_ORIGIN,
+	beat: (at) => appBridge.diagBeat(at),
+	event: (found) => appBridge.diagEvent(found)
 }) : null;
 var appPad = 0;
 var appSheetLift = 0;
@@ -3262,6 +3268,7 @@ map.on("load", () => {
 	} finally {
 		ridingOn = false;
 	}
+	appDiag?.startBeat();
 	if (appBridge) {
 		const bridge = appBridge;
 		map.on("moveend", () => bridge.viewMoved(appCamera));

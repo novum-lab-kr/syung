@@ -4,7 +4,7 @@ import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 var LOCATION_CONSENT_KEY = "syung.location-consent";
 var LOCATION_DECLINED_KEY = "syung.location-declined";
 var LOCATION_CONSENT_TERMS = "./location-terms.html";
-var LOCATION_TERMS_VERSION = "2026-12-01";
+var LOCATION_TERMS_VERSION = "2026-12-22";
 var LOCATION_CONSENT_EVENT = "syung:location-consent";
 var LOCATION_CONSENT_TEXT = Object.freeze({
 	title: tr("내 위치를 써도 될까요?"),
