@@ -25,16 +25,16 @@ export const 시트_포커스:StoryObj = { name: '아래 시트 · 손잡이 포
 const Panel = ({ title = '메뉴', back = false, children }:{ title?:string; back?:boolean; children?:ComponentChildren }) =>
   <div class="sb-stage"><div class="settings-panel open sb-drawer" role="dialog" aria-label="메뉴"><div class="menu-head"><DrawerHead title={title} back={back} /></div><div class="menu-body">{children}</div></div></div>;
 
-export const 서랍_머리줄:StoryObj = { name: '서랍 · 첫 단계', render: () => <Panel><div class="menu-list"><nav class="menu-nav"><MenuItem page="p1" icon={ICON} name="도시 모드" /><MenuItem page="p2" icon={ICON} name="성능 · 배터리" /><MenuItem page="p3" icon={ICON} name="데이터 출처" /></nav></div></Panel> };
-export const 서랍_쪽:StoryObj = { name: '서랍 · 안쪽(뒤로 단추)', render: () => <Panel title="성능 · 배터리" back><SettingSwitch id="s1" name="건물 미리 짓기" note="모드 전환이 빨라져요 · 발열 주의" icon={ICON} pressed={false} /><SettingSwitch id="s2" name="절전" note="움직임을 조금 덜 부드럽게 · 배터리 아낌" icon={ICON} pressed /></Panel> };
+export const 서랍_머리줄:StoryObj = { name: '서랍 · 첫 단계', render: () => <Panel><div class="menu-list"><nav class="menu-nav"><MenuItem page="p1" icon={ICON} name="지도 모드" /><MenuItem page="p2" icon={ICON} name="배터리 · 성능" /><MenuItem page="p3" icon={ICON} name="정보 출처" /></nav></div></Panel> };
+export const 서랍_쪽:StoryObj = { name: '서랍 · 안쪽(뒤로 단추)', render: () => <Panel title="배터리 · 성능" back><SettingSwitch id="s1" name="건물 미리 짓기" note="모드 전환이 빨라져요 · 발열 주의" icon={ICON} pressed={false} /><SettingSwitch id="s2" name="절전" note="움직임을 조금 덜 부드럽게 · 배터리 아낌" icon={ICON} pressed /></Panel> };
 export const 서랍_긴이름:StoryObj = { name: '서랍 · 긴 이름', render: () => <Panel title={LONG} back><MenuItem page="p1" icon={ICON} name={LONG} /><SettingSwitch id="s1" name={LONG} note={LONG} icon={ICON} pressed={false} /></Panel> };
 
 export const 목록줄_상태:StoryObj = {
   name: '목록 줄 · 상태',
   render: () => <div class="sb-paper">
-    <p class="sb-note">기본</p><MenuItem page="p1" icon={ICON} name="도시 모드" />
-    <p class="sb-note">누름</p><div class="sb-pressed"><MenuItem page="p1" icon={ICON} name="도시 모드" /></div>
-    <p class="sb-note">포커스</p><div ref={focusFirst}><MenuItem page="p1" icon={ICON} name="도시 모드" /></div>
+    <p class="sb-note">기본</p><MenuItem page="p1" icon={ICON} name="지도 모드" />
+    <p class="sb-note">누름</p><div class="sb-pressed"><MenuItem page="p1" icon={ICON} name="지도 모드" /></div>
+    <p class="sb-note">포커스</p><div ref={focusFirst}><MenuItem page="p1" icon={ICON} name="지도 모드" /></div>
   </div>,
 };
 export const 스위치_상태:StoryObj = {

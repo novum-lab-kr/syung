@@ -1,4 +1,4 @@
-// 지도에 보기 쪽: web/components/settings.tsx MapLayerSettings(문구 그대로). 눌림은 지도가 알려 준 값(다리 prefs.events · prefs.crowd · prefs.shadows)을 따른다.
+// 지도 위 정보 쪽: web/components/settings.tsx MapLayerSettings(문구 그대로). 눌림은 지도가 알려 준 값(다리 prefs.events · prefs.crowd · prefs.shadows)을 따른다.
 // 칸을 모르는 옛 지도면(undefined) 그 스위치를 숨긴다.
 import { t } from '../../i18n/t';
 import type { PrefsState } from '../../map/bridge';

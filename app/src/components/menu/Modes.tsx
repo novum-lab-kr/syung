@@ -1,4 +1,4 @@
-// 도시 모드 쪽: web/ui/settings_menu.tsx Modes(줄 차례 · 문구 그대로) + 본체 모드 고르기 규칙(한 번에 하나 · 끄면 기본 · 마지막 종족/나라 기억).
+// 지도 모드 쪽: web/ui/settings_menu.tsx Modes(줄 차례 · 문구 그대로) + 본체 모드 고르기 규칙(한 번에 하나 · 끄면 기본 · 마지막 종족/나라 기억).
 // 받는 중에 다시 누르면 웹은 취소, 앱은 지금 다리에 취소가 없어 setMode basic 을 보낸다.
 import { t } from '../../i18n/t';
 import { useEffect, useRef, type ReactNode } from 'react';

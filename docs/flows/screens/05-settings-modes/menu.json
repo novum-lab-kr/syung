@@ -20,19 +20,19 @@
     {
       "n": 3,
       "at": "[data-menu-page=menuModes]",
-      "what": "도시 모드",
+      "what": "지도 모드",
       "tap": "모드 쪽"
     },
     {
       "n": 4,
       "at": "[data-menu-page=menuDevice]",
-      "what": "성능 · 배터리",
+      "what": "배터리 · 성능",
       "tap": "기기 설정 쪽"
     },
     {
       "n": 5,
       "at": "[data-menu-page=menuSources]",
-      "what": "데이터 출처",
+      "what": "정보 출처",
       "tap": "출처 목록(글만 있는 쪽)"
     }
   ]

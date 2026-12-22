@@ -252,8 +252,8 @@ const SETTINGS:Record<string, AssembledScreen> = {
     <div id="accountItem" class="menu-account"><AccountRows /></div>
     <nav class="menu-nav" aria-label="메뉴"><MenuNav /></nav>
   </div></Drawer>, prepare: fillAccountRows },
-  modes: { draw: () => <Drawer title="도시 모드"><section id="menuModes" class="menu-page setting-modes" role="group" aria-labelledby="cityModeTitle" aria-describedby="cityModeHelp"><CityModes pressed={MODES_OFF} hidden={ROWS_HIDDEN} speedNote="실시간" icons={MODE_ICONS} /></section></Drawer> },
-  device: { draw: () => <Drawer title="성능 · 배터리"><section id="menuDevice" class="menu-page" aria-label="성능 · 배터리"><DeviceSettings prebuild={false} saver={false} /></section></Drawer> },
+  modes: { draw: () => <Drawer title="지도 모드"><section id="menuModes" class="menu-page setting-modes" role="group" aria-labelledby="cityModeTitle" aria-describedby="cityModeHelp"><CityModes pressed={MODES_OFF} hidden={ROWS_HIDDEN} speedNote="실시간" icons={MODE_ICONS} /></section></Drawer> },
+  device: { draw: () => <Drawer title="배터리 · 성능"><section id="menuDevice" class="menu-page" aria-label="배터리 · 성능"><DeviceSettings prebuild={false} saver={false} /></section></Drawer> },
 };
 
 // ---- 01 지도 · 역 검색 ----

@@ -1,4 +1,4 @@
-// 메뉴 · 설정 부품: 테마 고르기 · 도시 모드 쪽 · 성능 · 배터리 쪽 · 데이터 출처 쪽 · 메뉴 첫 쪽의 목록 · 개발자 모드. props 만 받아 그린다(전역 상태 없음).
+// 메뉴 · 설정 부품: 테마 고르기 · 지도 모드 쪽 · 배터리 · 성능 쪽 · 정보 출처 쪽 · 메뉴 첫 쪽의 목록 · 개발자 모드. props 만 받아 그린다(전역 상태 없음).
 // 상태와 누름 전달은 화면(ui/settings_menu.tsx). DOM · class · id · 문구 · aria 는 옛 index.html 그대로 — 스타일은 syung.css.
 // 첫 화면 코드라 한 파일에 모았다(파일이 늘면 요청이 는다) — 본체가 preact 와 같은 단계에서 요청한다.
 import { tr } from '../i18n/index.mts';
@@ -49,7 +49,7 @@ export const ThemePicker = ({ theme, sky, onPick }:ThemePickerProps) => <>
     <button type="button" data-theme-choice={choice} aria-pressed={pressedBy(theme, choice)} onClick={() => onPick?.(choice)}>{icon}<span>{label}</span></button>)}</div>
 </>;
 
-// ---- 도시 모드 쪽 ----
+// ---- 지도 모드 쪽 ----
 export type ModeSwitchId = 'toggleFlat' | 'toggleSimcity' | 'toggleJoseon' | 'toggleStarcraft' | 'toggleRetro' | 'toggleNation' | 'toggleCoaster';
 export type ModeRowId = 'starcraftRace' | 'nationRow' | 'coasterSpeed';
 export interface CityModesProps {
@@ -64,7 +64,7 @@ const SHOW_NATION = false;
 const NATIONS = [['greece', tr('그리스')], ['netherlands', tr('네덜란드')], ['paris', tr('파리')], ['egypt', tr('이집트')]] as const;
 const SPEEDS = [1, 5, 20];
 
-// 스위치 줄: 도시 모드 설명은 도움말(#cityModeHelp)까지 같이 읽어 준다
+// 스위치 줄: 지도 모드 설명은 도움말(#cityModeHelp)까지 같이 읽어 준다
 function ModeSwitch({ id, name, desc, icon, controls, pressed, onSwitch }:{ id:ModeSwitchId; name:string; desc:string; icon:ComponentChildren; controls?:string; pressed:boolean; onSwitch:((id:ModeSwitchId) => void) | undefined }) {
   const key = id.slice(6).toLowerCase();   // toggleSimcity → simcity
   return <SettingSwitch id={id} name={name} note={desc} icon={icon} pressed={pressed} nameId={`${key}Name`} noteId={`${key}Description`} describedBy={`${key}Description cityModeHelp`} controls={controls} onClick={() => onSwitch?.(id)} />;
@@ -72,7 +72,7 @@ function ModeSwitch({ id, name, desc, icon, controls, pressed, onSwitch }:{ id:M
 
 export function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onSwitch, onRace, onNation, onSpeed }:CityModesProps) {
   return <>
-    <h3 id="cityModeTitle" class="sr">{tr('도시 모드')}</h3>
+    <h3 id="cityModeTitle" class="sr">{tr('지도 모드')}</h3>
     <ModeSwitch id="toggleFlat" name={tr('평면')} desc={tr('위에서 내려다보는 가벼운 2D 지도예요')} icon={<Icon>{ICON.flat}</Icon>} pressed={pressed.toggleFlat} onSwitch={onSwitch} />
     <ModeSwitch id="toggleSimcity" name={tr('심시티')} desc={tr('작은 서울을 거닐어요')} icon={<Icon>{ICON.simcity}</Icon>} pressed={pressed.toggleSimcity} onSwitch={onSwitch} />
     <ModeSwitch id="toggleJoseon" name={tr('조선')} desc={tr('한양 기와집 사이를 거닐어요')} icon={<Icon>{ICON.joseon}</Icon>} pressed={pressed.toggleJoseon} onSwitch={onSwitch} />
@@ -92,7 +92,7 @@ export function CityModes({ pressed, hidden, race, nation, speed, speedNote, ico
   </>;
 }
 
-// ---- 성능 · 배터리 쪽 ----
+// ---- 배터리 · 성능 쪽 ----
 // location: 위치 동의 철회 줄(앱 지도 모드에서는 없음 — 앱이 같은 줄을 자기 메뉴에 둔다). agreed 가 아니면 흐리게(누를 수 없다)
 export interface DeviceSettingsProps { prebuild:boolean; saver:boolean; onPrebuild?:() => void; onSaver?:() => void; location?:{ agreed:boolean; name:string; note:string; noteOff:string; onWithdraw?:() => void } | undefined }
 export const DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location }:DeviceSettingsProps) => <>
@@ -104,7 +104,7 @@ export const DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location 
   </button>}
 </>;
 
-// ---- 지도에 보기 쪽(켜고 끄는 지도 층 · 문화행사 기본 꺼짐 · 혼잡도 기본 켬 · 그림자 기본 꺼짐) ----
+// ---- 지도 위 정보 쪽(켜고 끄는 지도 층 · 문화행사 기본 꺼짐 · 혼잡도 기본 켬 · 그림자 기본 꺼짐) ----
 export interface MapLayerSettingsProps { events:boolean; crowd:boolean; shadows:boolean; onEvents?:() => void; onCrowd?:() => void; onShadows?:() => void }
 export const MapLayerSettings = ({ events, crowd, shadows, onEvents, onCrowd, onShadows }:MapLayerSettingsProps) => <>
   <SettingSwitch id="toggleEvents" name={tr('문화행사')} note={tr('오늘 하는 서울 공연 · 전시 · 축제를 지도에')} icon={<Icon>{ICON.events}</Icon>} pressed={events} onClick={onEvents} />
@@ -112,7 +112,7 @@ export const MapLayerSettings = ({ events, crowd, shadows, onEvents, onCrowd, on
   <SettingSwitch id="toggleShadows" name={tr('그림자')} note={tr('건물의 해 그림자를 지도에')} icon={<Icon>{ICON.shadow}</Icon>} pressed={shadows} onClick={onShadows} />
 </>;
 
-// ---- 데이터 출처 쪽 ----
+// ---- 정보 출처 쪽 ----
 const Out = ({ href, children }:{ href:string; children:ComponentChildren }) => <a href={href} target="_blank" rel="noopener">{children}</a>;
 const SourceLink = ({ href, children }:{ href:string; children:ComponentChildren }) => <span class="source-link"><Out href={href}>{children}</Out></span>;
 export const SourceList = () => <ul class="source-list">
@@ -142,13 +142,22 @@ export const AccountRows = () => <>
 // 켜면 지도가 ?fakegps=1 로 다시 뜬다(본체)
 export const DevModeSwitch = ({ on, onClick }:{ on:boolean; onClick?:() => void }) =>
   <SettingSwitch id="toggleDevMode" name={tr('개발자 모드')} note={tr('가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요')} icon={<Icon>{ICON.device}</Icon>} pressed={on} onClick={onClick} />;
+// 세 묶음(지도 · 설정 · 도움말): 작은 회색 머리 글씨 + 묶음 사이 가는 선. 앱 메뉴(app/src/components/menu/Menu.tsx)와 같은 이름 · 순서(하차 알림 · 버그 신고 줄은 앱에만)
+const MenuGroup = ({ id, name, children }:{ id:string; name:string; children:ComponentChildren }) =>
+  <div class="menu-group" role="group" aria-labelledby={id}><h3 id={id}>{name}</h3>{children}</div>;
 // language: 언어 줄을 보일지(앱 지도 모드는 앱이 언어를 정해 ?lang 로 넘기니 숨김)
 export const MenuNav = ({ language = true }:{ language?:boolean }) => <>
-  <MenuItem page="menuModes" name={tr('도시 모드')} icon={<Icon>{ICON.simcity}</Icon>} />
-  <MenuItem page="menuMapShow" name={tr('지도에 보기')} icon={<Icon>{ICON.events}</Icon>} />
-  <MenuItem page="menuDevice" name={tr('성능 · 배터리')} icon={<Icon>{ICON.device}</Icon>} />
-  <MenuItem page="menuLanguage" name={tr('언어')} icon={<Icon>{ICON.nation}</Icon>} hidden={!language} />
-  <MenuItem page="menuSources" name={tr('데이터 출처')} icon={<Icon>{ICON.sources}</Icon>} />
+  <MenuGroup id="menuGroupMap" name={tr('지도')}>
+    <MenuItem page="menuModes" name={tr('지도 모드')} icon={<Icon>{ICON.simcity}</Icon>} />
+    <MenuItem page="menuMapShow" name={tr('지도 위 정보')} icon={<Icon>{ICON.events}</Icon>} />
+  </MenuGroup>
+  <MenuGroup id="menuGroupSettings" name={tr('설정')}>
+    <MenuItem page="menuDevice" name={tr('배터리 · 성능')} icon={<Icon>{ICON.device}</Icon>} />
+    <MenuItem page="menuLanguage" name={tr('언어')} icon={<Icon>{ICON.nation}</Icon>} hidden={!language} />
+  </MenuGroup>
+  <MenuGroup id="menuGroupHelp" name={tr('도움말')}>
+    <MenuItem page="menuSources" name={tr('정보 출처')} icon={<Icon>{ICON.sources}</Icon>} />
+  </MenuGroup>
 </>;
 
 // ---- 언어 쪽(2026-12-09 사용자 「설정에 언어 변경」): 자동(기기 · 브라우저 언어 — 기본) 또는 다섯 언어. 이름은 그 언어 글자로(어느 화면에서도 자기 언어를 찾게) ----

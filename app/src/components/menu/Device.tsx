@@ -1,4 +1,4 @@
-// 성능 · 배터리 쪽: web/ui/settings_menu.tsx Device(문구 그대로). 눌림은 지도가 알려 준 값(다리 prefs)을 따른다.
+// 배터리 · 성능 쪽: web/ui/settings_menu.tsx Device(문구 그대로). 눌림은 지도가 알려 준 값(다리 prefs)을 따른다.
 import { t } from '../../i18n/t';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocationConsent, withdrawConsent } from '../../map/locationConsent';

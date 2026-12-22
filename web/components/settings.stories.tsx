@@ -1,4 +1,4 @@
-// 메뉴 · 설정 스토리: 메뉴 첫 쪽(테마 · 목록) · 테마 고르기 · 도시 모드 · 성능 · 배터리 · 데이터 출처. 눌러서 바꿔 볼 수 있다. 라이트 · 다크는 위 막대 '테마'
+// 메뉴 · 설정 스토리: 메뉴 첫 쪽(테마 · 목록) · 테마 고르기 · 지도 모드 · 배터리 · 성능 · 정보 출처. 눌러서 바꿔 볼 수 있다. 라이트 · 다크는 위 막대 '테마'
 import type { Meta, StoryObj } from '@storybook/preact-vite';
 import { useState } from 'preact/hooks';
 import { AccountRows, CityModes, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from './settings.tsx';
@@ -38,33 +38,33 @@ function Modes({ first, speedNote = '실시간' }:{ first?:ModeSwitchId; speedNo
   const [on, setOn] = useState(first), [race, setRace] = useState('terran'), [nation, setNation] = useState('greece'), [speed, setSpeed] = useState(1);
   const hidden = { ...HIDDEN }, row = on && ROW_OF[on];
   if (row) hidden[row] = false;
-  return <DrawerStage title="도시 모드" back><section class="menu-page setting-modes"><CityModes pressed={on ? { ...OFF, [on]: true } : OFF} hidden={hidden} race={race} nation={nation} speed={speed} speedNote={speedNote} icons={ICONS}
+  return <DrawerStage title="지도 모드" back><section class="menu-page setting-modes"><CityModes pressed={on ? { ...OFF, [on]: true } : OFF} hidden={hidden} race={race} nation={nation} speed={speed} speedNote={speedNote} icons={ICONS}
     onSwitch={id => setOn(on === id ? undefined : id)} onRace={setRace} onNation={setNation} onSpeed={setSpeed} /></section></DrawerStage>;
 }
-export const 모드_모두끔:StoryObj = { name: '도시 모드 · 모두 끔', render: () => <Modes /> };
-export const 모드_심시티:StoryObj = { name: '도시 모드 · 심시티', render: () => <Modes first="toggleSimcity" /> };
-export const 모드_종족:StoryObj = { name: '도시 모드 · 스타크래프트(종족)', render: () => <Modes first="toggleStarcraft" /> };
-export const 모드_속도:StoryObj = { name: '도시 모드 · 롤러코스터(속도)', render: () => <Modes first="toggleCoaster" speedNote="5배속" /> };
-export const 모드_누름:StoryObj = { name: '도시 모드 · 고르기 누름', render: () => <Modes first="toggleStarcraft" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-pressed') };
-export const 모드_포커스:StoryObj = { name: '도시 모드 · 고르기 포커스', render: () => <Modes first="toggleStarcraft" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-focus') };
+export const 모드_모두끔:StoryObj = { name: '지도 모드 · 모두 끔', render: () => <Modes /> };
+export const 모드_심시티:StoryObj = { name: '지도 모드 · 심시티', render: () => <Modes first="toggleSimcity" /> };
+export const 모드_종족:StoryObj = { name: '지도 모드 · 스타크래프트(종족)', render: () => <Modes first="toggleStarcraft" /> };
+export const 모드_속도:StoryObj = { name: '지도 모드 · 롤러코스터(속도)', render: () => <Modes first="toggleCoaster" speedNote="5배속" /> };
+export const 모드_누름:StoryObj = { name: '지도 모드 · 고르기 누름', render: () => <Modes first="toggleStarcraft" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-pressed') };
+export const 모드_포커스:StoryObj = { name: '지도 모드 · 고르기 포커스', render: () => <Modes first="toggleStarcraft" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-focus') };
 
 function Device({ prebuild: first = false, saver: second = false }) {
   const [prebuild, setPrebuild] = useState(first), [saver, setSaver] = useState(second);
-  return <DrawerStage title="성능 · 배터리" back><section class="menu-page"><DeviceSettings prebuild={prebuild} saver={saver} onPrebuild={() => setPrebuild(!prebuild)} onSaver={() => setSaver(!saver)} /></section></DrawerStage>;
+  return <DrawerStage title="배터리 · 성능" back><section class="menu-page"><DeviceSettings prebuild={prebuild} saver={saver} onPrebuild={() => setPrebuild(!prebuild)} onSaver={() => setSaver(!saver)} /></section></DrawerStage>;
 }
-// 지도에 보기: 문화행사 층(기본 꺼짐) · 혼잡도 층 · 해 그림자(기본 꺼짐) 켜고 끄기
+// 지도 위 정보: 문화행사 층(기본 꺼짐) · 혼잡도 층 · 해 그림자(기본 꺼짐) 켜고 끄기
 function MapShow({ events: first = false, crowd: firstCrowd = true, shadows: firstShadows = false }) {
   const [events, setEvents] = useState(first), [crowd, setCrowd] = useState(firstCrowd), [shadows, setShadows] = useState(firstShadows);
-  return <DrawerStage title="지도에 보기" back><section class="menu-page"><MapLayerSettings events={events} crowd={crowd} shadows={shadows} onEvents={() => setEvents(!events)} onCrowd={() => setCrowd(!crowd)} onShadows={() => setShadows(!shadows)} /></section></DrawerStage>;
+  return <DrawerStage title="지도 위 정보" back><section class="menu-page"><MapLayerSettings events={events} crowd={crowd} shadows={shadows} onEvents={() => setEvents(!events)} onCrowd={() => setCrowd(!crowd)} onShadows={() => setShadows(!shadows)} /></section></DrawerStage>;
 }
-export const 지도에보기_끔:StoryObj = { name: '지도에 보기 · 문화행사 끔 · 혼잡도 켬 · 그림자 끔(기본)', render: () => <MapShow /> };
-export const 지도에보기_켬:StoryObj = { name: '지도에 보기 · 문화행사 켬', render: () => <MapShow events /> };
-export const 지도에보기_혼잡도끔:StoryObj = { name: '지도에 보기 · 혼잡도 끔', render: () => <MapShow crowd={false} /> };
-export const 지도에보기_그림자켬:StoryObj = { name: '지도에 보기 · 그림자 켬', render: () => <MapShow shadows /> };
-export const 성능_끔:StoryObj = { name: '성능 · 배터리 · 끔', render: () => <Device /> };
-export const 성능_켬:StoryObj = { name: '성능 · 배터리 · 켬', render: () => <Device prebuild saver /> };
+export const 지도에보기_끔:StoryObj = { name: '지도 위 정보 · 문화행사 끔 · 혼잡도 켬 · 그림자 끔(기본)', render: () => <MapShow /> };
+export const 지도에보기_켬:StoryObj = { name: '지도 위 정보 · 문화행사 켬', render: () => <MapShow events /> };
+export const 지도에보기_혼잡도끔:StoryObj = { name: '지도 위 정보 · 혼잡도 끔', render: () => <MapShow crowd={false} /> };
+export const 지도에보기_그림자켬:StoryObj = { name: '지도 위 정보 · 그림자 켬', render: () => <MapShow shadows /> };
+export const 성능_끔:StoryObj = { name: '배터리 · 성능 · 끔', render: () => <Device /> };
+export const 성능_켬:StoryObj = { name: '배터리 · 성능 · 켬', render: () => <Device prebuild saver /> };
 
-export const 출처:StoryObj = { name: '데이터 출처', render: () => <DrawerStage title="데이터 출처" back><section class="menu-page"><SourceList /></section></DrawerStage> };
+export const 출처:StoryObj = { name: '정보 출처', render: () => <DrawerStage title="정보 출처" back><section class="menu-page"><SourceList /></section></DrawerStage> };
 
 // 메뉴 첫 쪽: 내 정보 · 승차권 줄은 화면이 로그인 뒤 hidden 을 풀어 보여 준다
 const RootPage = ({ loggedIn = false }) => <DrawerStage><div class="menu-list"><div class="theme-pick"><ThemePicker theme="auto" sky={{ html: SKY, night: false }} /></div>

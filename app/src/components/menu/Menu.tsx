@@ -1,5 +1,5 @@
 // 메뉴 서랍: web/index.html #settingsPanel + 본체 setOpen · showPage + syung.css .settings-panel(오른쪽 폭 min(340, 86%) · 0.26초).
-// 첫 단계 차례: 테마 칸 → 선 → 로그인(또는 내 정보 · 승차권) → 선 → 도시 모드 · 성능 · 배터리 · 알림(앱만 · iOS) · 데이터 출처(web/ui/settings_menu.tsx) → (개발자 회원만) 개발자 모드. 로그인 칸은 웹처럼 답이 오기 전 · 연결이 끊겼을 때는 숨긴다.
+// 첫 단계 차례: 테마 칸 → 선 → 로그인(또는 내 정보 · 승차권) → 세 묶음(선 + 머리 글씨): 지도(지도 모드 · 지도 위 정보) · 설정(하차 알림(앱만) · 배터리 · 성능 · 언어) · 도움말(버그 신고 · 정보 출처) → (개발자 회원만) 개발자 모드. 로그인 칸은 웹처럼 답이 오기 전 · 연결이 끊겼을 때는 숨긴다.
 import { t } from '../../i18n/t';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, BackHandler, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -111,6 +111,9 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
       <ChevronIcon size={20} color={theme.color.muted} />
     </Pressable>
   );
+  const groupName = (name: string) => (
+    <Text accessibilityRole="header" style={[styles.groupName, { color: theme.color.muted, fontFamily: theme.font.body }]}>{name}</Text>
+  );
   const icon = (drawing: ReactNode) => <View style={styles.itemIcon}>{drawing}</View>;
   const iconColor = theme.color.secondary;
   const rule = { borderTopColor: theme.color.rule };
@@ -163,14 +166,21 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                   </View>
                 ) : null}
                 <View style={[styles.section, rule]}>
+                  {groupName(t('menu.groupMap'))}
                   {row(TITLES.modes, icon(<SimcityIcon size={18} color={iconColor} />), () => go('modes'))}
                   {prefs?.events === undefined && prefs?.crowd === undefined && prefs?.shadows === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
-                  {row(TITLES.device, icon(<DeviceIcon size={18} color={iconColor} />), () => go('device'))}
+                </View>
+                <View style={[styles.section, rule]}>
+                  {groupName(t('menu.groupSettings'))}
                   {stopAlertHere() ? row(TITLES.alerts, icon(<BellIcon size={18} color={iconColor} />), () => go('alerts')) : null}
+                  {row(TITLES.device, icon(<DeviceIcon size={18} color={iconColor} />), () => go('device'))}
                   {row(TITLES.language, icon(<LanguageIcon size={18} color={iconColor} />), () => go('language'))}
-                  {row(TITLES.sources, icon(<SourcesIcon size={18} color={iconColor} />), () => go('sources'))}
+                </View>
+                <View style={[styles.section, rule]}>
+                  {groupName(t('menu.groupHelp'))}
                   {/* 버그 신고(모든 사용자 · 로그인 없이도) — 회원 화면 묶음의 /account/report */}
                   {row(t('report.title'), icon(<ReportIcon size={18} color={iconColor} />), onReport)}
+                  {row(TITLES.sources, icon(<SourcesIcon size={18} color={iconColor} />), () => go('sources'))}
                 </View>
                 <DevMode sectionStyle={[styles.section, rule]} />
               </View>
@@ -194,6 +204,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, paddingHorizontal: tokens.space[2] },
   content: { paddingVertical: tokens.space[1] },
   section: { marginTop: tokens.space[2], paddingTop: tokens.space[2], borderTopWidth: 1 },
+  groupName: { paddingHorizontal: 10, paddingTop: tokens.space[1], fontSize: tokens.text[12], fontWeight: tokens.weight.semibold },
   login: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: tokens.space[1], minHeight: 52, paddingVertical: tokens.space[1], paddingLeft: tokens.space[2], paddingRight: tokens.space[1], borderRadius: tokens.radius.pill },
   loginName: { flex: 1, fontSize: tokens.text[16], fontWeight: tokens.weight.bold },
   loginGo: { width: 64, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },

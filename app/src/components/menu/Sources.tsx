@@ -1,4 +1,4 @@
-// 데이터 출처 쪽: web/index.html #menuSources 글 그대로 + syung.css .source-list.
+// 정보 출처 쪽: web/index.html #menuSources 글 그대로 + syung.css .source-list.
 import { t } from '../../i18n/t';
 import { Fragment, type ReactNode } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';

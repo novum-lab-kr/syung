@@ -100,7 +100,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
   <tr><th>시기 · 방법</th><td>길을 맡길 때와 표시가 바뀔 때마다, 도착하거나 만료되어 끝낼 때(마침 전송이 실패하면 다음 차례에 다시) 암호화된 인터넷 연결(HTTP/2)로 전송</td></tr>
   <tr><th>목적</th><td>앱이 꺼져 있어도 잠금 화면 · 다이내믹 아일랜드 길찾기를 고치고 내리기 전에 알리기</td></tr>
   <tr><th>보유 기간</th><td><a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 개인정보처리방침</a>에 따름(슝 서버가 두는 기간은 2절)</td></tr>
-  <tr><th>거부 방법</th><td>「이 길로 출발」을 누르지 않거나 iOS 설정에서 실시간 현황(Live Activity)을 끄면 서버에 맡기지 않음(앱 안의 타고 가기 화면은 그대로 쓰고 잠금 화면 · 다이내믹 아일랜드와 내리기 전 알림만 못 씀). 내리기 전 알림은 앱 메뉴 → 알림에서 끌 수 있음(그래도 잠금 화면 표시는 고쳐짐). 거부하면 쓸 수 없는 기능: 잠금 화면 · 다이내믹 아일랜드 길찾기와 내리기 전 알림(지도 · 길찾기 화면은 그대로 씀). 길을 끝내면 앱이 서버에 끝내기를 요청하며, 요청이 닿으면 더 보내지 않음(그 순간 이미 보내던 한 건은 나갈 수 있음)</td></tr>
+  <tr><th>거부 방법</th><td>「이 길로 출발」을 누르지 않거나 iOS 설정에서 실시간 현황(Live Activity)을 끄면 서버에 맡기지 않음(앱 안의 타고 가기 화면은 그대로 쓰고 잠금 화면 · 다이내믹 아일랜드와 내리기 전 알림만 못 씀). 내리기 전 알림은 앱 메뉴 → 하차 알림에서 끌 수 있음(그래도 잠금 화면 표시는 고쳐짐). 거부하면 쓸 수 없는 기능: 잠금 화면 · 다이내믹 아일랜드 길찾기와 내리기 전 알림(지도 · 길찾기 화면은 그대로 씀). 길을 끝내면 앱이 서버에 끝내기를 요청하며, 요청이 닿으면 더 보내지 않음(그 순간 이미 보내던 한 건은 나갈 수 있음)</td></tr>
 </table>
 <p><b>방문 통계(Google 애널리틱스)</b>: 지도 웹(map.syung.novum-lab.com)을 쓰면 방문 통계를 위해 아래 내용이 인터넷을 통해 Google 로 바로 전송되어 국외에서 처리될 수 있습니다. 슝 앱 안의 지도와 개발용 주소에서는 쓰지 않습니다.</p>
 <table>
@@ -131,7 +131,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
   <li>열람: 메뉴 → 내 정보에서 저장된 닉네임 · 프로필 · 내 통계를, 메뉴 → 승차권에서 승차권을 볼 수 있습니다.
     그 밖에 저장된 정보의 열람은 7절 연락처로 요청할 수 있습니다.</li>
   <li>정정 · 삭제: 메뉴 → 내 정보에서 닉네임 · 프로필 사진을, 메뉴 → 승차권에서 승차권을 고치거나 지울 수 있습니다.</li>
-  <li>처리정지 · 동의 철회: 내 정보 → 탈퇴를 누르면 회원으로 처리하는 정보(2절의 가입 · 로그인, 로그인 유지, 내 통계, 승차권, 프로필 사진과 회원번호가 붙은 버그 신고)의 처리를 멈추고 모두 지웁니다. 위치 이용 동의(위치기반서비스 이용약관 4절)는 기기에만 저장되어 탈퇴로 지워지지 않으며, 메뉴 「성능 · 배터리」의 「위치 동의 철회」로 지웁니다(웹 · 앱 같음). 로그인 없이 맡긴 잠금 화면 길찾기는 회원과 이어 두지 않아 탈퇴로 지워지지 않으며, 2절 기간 안에 끝납니다.</li>
+  <li>처리정지 · 동의 철회: 내 정보 → 탈퇴를 누르면 회원으로 처리하는 정보(2절의 가입 · 로그인, 로그인 유지, 내 통계, 승차권, 프로필 사진과 회원번호가 붙은 버그 신고)의 처리를 멈추고 모두 지웁니다. 위치 이용 동의(위치기반서비스 이용약관 4절)는 기기에만 저장되어 탈퇴로 지워지지 않으며, 메뉴 「배터리 · 성능」의 「위치 동의 철회」로 지웁니다(웹 · 앱 같음). 로그인 없이 맡긴 잠금 화면 길찾기는 회원과 이어 두지 않아 탈퇴로 지워지지 않으며, 2절 기간 안에 끝납니다.</li>
   <li>그 밖의 요청은 7절 연락처로 하실 수 있고, 법정대리인을 통해서도 할 수 있습니다.</li>
 </ul>
 <p>로그인 서비스 쪽 연결(예: 카카오 계정의 '연결된 서비스')은 그 서비스의 설정에서 끊을 수 있습니다.</p>
@@ -229,7 +229,7 @@ Place search terms are sent to Kakao Local search to find results, and keyword s
   <tr><th>Timing · method</th><td>Sent over an encrypted internet connection (HTTP/2) when the route is entrusted, whenever the display changes, and when ending upon arrival or expiry (if sending the end fails, again next time)</td></tr>
   <tr><th>Purpose</th><td>Updating lock screen · Dynamic Island directions even when the app is closed, and alerting before getting off</td></tr>
   <tr><th>Retention period</th><td>As per the <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple Privacy Policy</a> (the period the 슝 server keeps it is in Section 2)</td></tr>
-  <tr><th>How to refuse</th><td>If you do not tap "Go this way" or turn off Live Activities in iOS settings, nothing is entrusted to the server (the in-app ride-along screen still works; only the lock screen · Dynamic Island and the alert before getting off are unavailable). The alert before getting off can be turned off in app menu → Notifications (the lock screen display is still updated). Features unavailable if you refuse: lock screen · Dynamic Island directions and the alert before getting off (the map · directions screens still work). When you end the route, the app requests the server to end it, and once the request arrives nothing more is sent (one already being sent at that moment may go out)</td></tr>
+  <tr><th>How to refuse</th><td>If you do not tap "Go this way" or turn off Live Activities in iOS settings, nothing is entrusted to the server (the in-app ride-along screen still works; only the lock screen · Dynamic Island and the alert before getting off are unavailable). The alert before getting off can be turned off in app menu → Stop alerts (the lock screen display is still updated). Features unavailable if you refuse: lock screen · Dynamic Island directions and the alert before getting off (the map · directions screens still work). When you end the route, the app requests the server to end it, and once the request arrives nothing more is sent (one already being sent at that moment may go out)</td></tr>
 </table>
 <p><b>Visit statistics (Google Analytics)</b>: When you use the map web (map.syung.novum-lab.com), the content below is sent directly to Google via the internet for visit statistics and may be processed overseas. It is not used in the map inside the 슝 app or on development addresses.</p>
 <table>
@@ -260,7 +260,7 @@ Records of administrator actions (Section 8 — time · action · member number 
   <li>Access: You can view the stored nickname · profile · My stats in Menu → My info, and tickets in Menu → Tickets.
     Access to other stored information can be requested from the contact in Section 7.</li>
   <li>Correction · deletion: You can edit or delete your nickname · profile photo in Menu → My info, and tickets in Menu → Tickets.</li>
-  <li>Suspension of processing · withdrawal of consent: Tapping My info → Delete account stops processing of information handled as a member (sign-up · login, keeping logged in, My stats, tickets, profile photo in Section 2, and bug reports with a member number) and deletes it all. Consent to location use (Location-Based Service Terms Section 4) is stored only on the device and is not deleted by account deletion; delete it with "Withdraw location consent" in "Performance · battery" in the menu (same on web · app). Lock screen directions entrusted without login are not linked to members and are not deleted by account deletion; they end within the period in Section 2.</li>
+  <li>Suspension of processing · withdrawal of consent: Tapping My info → Delete account stops processing of information handled as a member (sign-up · login, keeping logged in, My stats, tickets, profile photo in Section 2, and bug reports with a member number) and deletes it all. Consent to location use (Location-Based Service Terms Section 4) is stored only on the device and is not deleted by account deletion; delete it with "Withdraw location consent" in "Battery · Performance" in the menu (same on web · app). Lock screen directions entrusted without login are not linked to members and are not deleted by account deletion; they end within the period in Section 2.</li>
   <li>Other requests can be made to the contact in Section 7, and can also be made through a legal representative.</li>
 </ul>
 <p>The connection on the login service side (e.g. 'Connected services' of a Kakao account) can be cut in that service's settings.</p>
@@ -358,7 +358,7 @@ Records of administrator actions (Section 8 — time · action · member number 
   <tr><th>時期・方法</th><td>経路を預けるときと表示が変わるたび、到着または期限切れで終了するとき（終了の送信が失敗した場合は次の順番で再送）に暗号化されたインターネット接続（HTTP/2）で送信</td></tr>
   <tr><th>目的</th><td>アプリが閉じていてもロック画面・ダイナミックアイランドの経路案内を更新し、降りる前にお知らせすること</td></tr>
   <tr><th>保有期間</th><td><a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple プライバシーポリシー</a>に従う（슝 のサーバーが置く期間は第2節）</td></tr>
-  <tr><th>拒否する方法</th><td>「このルートで出発」を押さないか、iOS の設定でライブアクティビティをオフにすると、サーバーに預けない（アプリ内の乗車案内画面はそのまま使え、ロック画面・ダイナミックアイランドと降りる前のお知らせだけが使えない）。降りる前のお知らせはアプリのメニュー → 通知でオフにできる（それでもロック画面の表示は更新される）。拒否すると使えない機能：ロック画面・ダイナミックアイランドの経路案内と降りる前のお知らせ（地図・経路検索の画面はそのまま使える）。経路を終えるとアプリがサーバーに終了をリクエストし、リクエストが届くとそれ以上送らない（その瞬間すでに送信中の1件は送られることがある）</td></tr>
+  <tr><th>拒否する方法</th><td>「このルートで出発」を押さないか、iOS の設定でライブアクティビティをオフにすると、サーバーに預けない（アプリ内の乗車案内画面はそのまま使え、ロック画面・ダイナミックアイランドと降りる前のお知らせだけが使えない）。降りる前のお知らせはアプリのメニュー → 降車のお知らせでオフにできる（それでもロック画面の表示は更新される）。拒否すると使えない機能：ロック画面・ダイナミックアイランドの経路案内と降りる前のお知らせ（地図・経路検索の画面はそのまま使える）。経路を終えるとアプリがサーバーに終了をリクエストし、リクエストが届くとそれ以上送らない（その瞬間すでに送信中の1件は送られることがある）</td></tr>
 </table>
 <p><b>訪問統計（Google アナリティクス）</b>：地図ウェブ（map.syung.novum-lab.com）を使うと、訪問統計のために以下の内容がインターネットを通じて Google に直接送信され、国外で処理されることがあります。슝 アプリ内の地図と開発用アドレスでは使いません。</p>
 <table>
@@ -389,7 +389,7 @@ Records of administrator actions (Section 8 — time · action · member number 
   <li>閲覧：メニュー → マイ情報で保存されたニックネーム・プロフィール・マイ統計を、メニュー → 乗車券で乗車券を見ることができます。
     その他に保存された情報の閲覧は第7節の連絡先に請求できます。</li>
   <li>訂正・削除：メニュー → マイ情報でニックネーム・プロフィール写真を、メニュー → 乗車券で乗車券を修正・削除できます。</li>
-  <li>処理停止・同意の撤回：マイ情報 → 退会を押すと、会員として処理する情報（第2節の登録・ログイン、ログインの維持、マイ統計、乗車券、プロフィール写真と、会員番号が付いたバグ報告）の処理を停止し、すべて削除します。位置情報の利用への同意（位置情報サービス利用規約第4節）は端末にのみ保存されているため退会では削除されず、メニューの「性能 · バッテリー」の「位置情報の同意を撤回」で削除します（ウェブ・アプリ共通）。ログインなしで預けたロック画面の経路案内は会員と結びつけていないため退会では削除されず、第2節の期間内に終了します。</li>
+  <li>処理停止・同意の撤回：マイ情報 → 退会を押すと、会員として処理する情報（第2節の登録・ログイン、ログインの維持、マイ統計、乗車券、プロフィール写真と、会員番号が付いたバグ報告）の処理を停止し、すべて削除します。位置情報の利用への同意（位置情報サービス利用規約第4節）は端末にのみ保存されているため退会では削除されず、メニューの「バッテリー · 性能」の「位置情報の同意を撤回」で削除します（ウェブ・アプリ共通）。ログインなしで預けたロック画面の経路案内は会員と結びつけていないため退会では削除されず、第2節の期間内に終了します。</li>
   <li>その他の要請は第7節の連絡先に行うことができ、法定代理人を通じて行うこともできます。</li>
 </ul>
 <p>ログインサービス側の連携（例：カカオアカウントの「連携サービス」）は、そのサービスの設定で解除できます。</p>
@@ -487,7 +487,7 @@ Records of administrator actions (Section 8 — time · action · member number 
   <tr><th>时间 · 方式</th><td>在托付路线时、每次显示变化时、因到达或到期而结束时（结束发送失败时在下一轮重新发送），通过加密的互联网连接（HTTP/2）发送</td></tr>
   <tr><th>目的</th><td>即使应用已关闭也更新锁屏 · 灵动岛路线导航，并在下车前提醒</td></tr>
   <tr><th>保存期限</th><td>依照 <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 隐私政策</a>（슝 服务器保存的期限见第2节）</td></tr>
-  <tr><th>拒绝方式</th><td>不点击“走这条路线”，或在 iOS 设置中关闭实时活动，则不会托付给服务器（应用内的乘车导航界面仍可照常使用，只是无法使用锁屏 · 灵动岛和下车前提醒）。下车前提醒可在应用菜单 → 通知中关闭（锁屏显示仍会更新）。拒绝后无法使用的功能：锁屏 · 灵动岛路线导航和下车前提醒（地图 · 路线查询界面仍可照常使用）。结束路线时应用会向服务器请求结束，请求到达后不再发送（此时正在发送的一条可能会发出）</td></tr>
+  <tr><th>拒绝方式</th><td>不点击“走这条路线”，或在 iOS 设置中关闭实时活动，则不会托付给服务器（应用内的乘车导航界面仍可照常使用，只是无法使用锁屏 · 灵动岛和下车前提醒）。下车前提醒可在应用菜单 → 下车提醒中关闭（锁屏显示仍会更新）。拒绝后无法使用的功能：锁屏 · 灵动岛路线导航和下车前提醒（地图 · 路线查询界面仍可照常使用）。结束路线时应用会向服务器请求结束，请求到达后不再发送（此时正在发送的一条可能会发出）</td></tr>
 </table>
 <p><b>访问统计（Google Analytics）</b>：使用地图网页（map.syung.novum-lab.com）时，为进行访问统计，以下内容会通过互联网直接发送给 Google，并可能在境外处理。슝 应用内的地图和开发用地址不使用。</p>
 <table>
@@ -518,7 +518,7 @@ Records of administrator actions (Section 8 — time · action · member number 
   <li>查阅：可在菜单 → 我的信息中查看已保存的昵称 · 个人资料 · 我的统计，在菜单 → 乘车券中查看乘车券。
     查阅其他已保存的信息，可通过第7节的联系方式提出请求。</li>
   <li>更正 · 删除：可在菜单 → 我的信息中修改或删除昵称 · 头像，在菜单 → 乘车券中修改或删除乘车券。</li>
-  <li>停止处理 · 撤回同意：点击我的信息 → 注销账号，将停止处理作为会员处理的信息（第2节的注册 · 登录、保持登录、我的统计、乘车券、头像，以及附有会员编号的问题报告）并全部删除。位置使用同意（位置服务条款第4节）仅保存在设备上，不会因注销而删除，可通过菜单“性能 · 电量”中的“撤回位置授权”删除（网页 · 应用相同）。未登录时托付的锁屏导航不与会员关联，不会因注销而删除，会在第2节的期限内结束。</li>
+  <li>停止处理 · 撤回同意：点击我的信息 → 注销账号，将停止处理作为会员处理的信息（第2节的注册 · 登录、保持登录、我的统计、乘车券、头像，以及附有会员编号的问题报告）并全部删除。位置使用同意（位置服务条款第4节）仅保存在设备上，不会因注销而删除，可通过菜单“电池 · 性能”中的“撤回位置授权”删除（网页 · 应用相同）。未登录时托付的锁屏导航不与会员关联，不会因注销而删除，会在第2节的期限内结束。</li>
   <li>其他请求可通过第7节的联系方式提出，也可通过法定代理人提出。</li>
 </ul>
 <p>登录服务一方的关联（例如 Kakao 账号的“已关联服务”）可在该服务的设置中解除。</p>
@@ -616,7 +616,7 @@ Records of administrator actions (Section 8 — time · action · member number 
   <tr><th>時間 · 方式</th><td>在託付路線時、每次顯示變化時、因到達或到期而結束時（結束傳送失敗時在下一輪重新傳送），透過加密的網際網路連線（HTTP/2）傳送</td></tr>
   <tr><th>目的</th><td>即使 App 已關閉也更新鎖定畫面 · 動態島路線導航，並在下車前提醒</td></tr>
   <tr><th>保存期間</th><td>依照 <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 隱私權政策</a>（슝 伺服器保存的期間見第2節）</td></tr>
-  <tr><th>拒絕方式</th><td>不點選「走這條路線」，或在 iOS 設定中關閉即時動態，則不會託付給伺服器（App 內的乘車導航畫面仍可照常使用，只是無法使用鎖定畫面 · 動態島和下車前提醒）。下車前提醒可在 App 選單 → 通知中關閉（鎖定畫面顯示仍會更新）。拒絕後無法使用的功能：鎖定畫面 · 動態島路線導航和下車前提醒（地圖 · 路線查詢畫面仍可照常使用）。結束路線時 App 會向伺服器請求結束，請求到達後不再傳送（此時正在傳送的一則可能會送出）</td></tr>
+  <tr><th>拒絕方式</th><td>不點選「走這條路線」，或在 iOS 設定中關閉即時動態，則不會託付給伺服器（App 內的乘車導航畫面仍可照常使用，只是無法使用鎖定畫面 · 動態島和下車前提醒）。下車前提醒可在 App 選單 → 下車提醒中關閉（鎖定畫面顯示仍會更新）。拒絕後無法使用的功能：鎖定畫面 · 動態島路線導航和下車前提醒（地圖 · 路線查詢畫面仍可照常使用）。結束路線時 App 會向伺服器請求結束，請求到達後不再傳送（此時正在傳送的一則可能會送出）</td></tr>
 </table>
 <p><b>造訪統計（Google Analytics）</b>：使用地圖網頁（map.syung.novum-lab.com）時，為進行造訪統計，以下內容會透過網際網路直接傳送給 Google，並可能在境外處理。슝 App 內的地圖和開發用位址不使用。</p>
 <table>
@@ -647,7 +647,7 @@ Records of administrator actions (Section 8 — time · action · member number 
   <li>查閱：可在選單 → 我的資訊中查看已儲存的暱稱 · 個人檔案 · 我的統計，在選單 → 乘車券中查看乘車券。
     查閱其他已儲存的資料，可透過第7節的聯絡方式提出請求。</li>
   <li>更正 · 刪除：可在選單 → 我的資訊中修改或刪除暱稱 · 大頭貼，在選單 → 乘車券中修改或刪除乘車券。</li>
-  <li>停止處理 · 撤回同意：點選我的資訊 → 刪除帳號，將停止處理作為會員處理的資料（第2節的註冊 · 登入、保持登入、我的統計、乘車券、大頭貼，以及附有會員編號的問題回報）並全部刪除。位置使用同意（定位服務條款第4節）僅儲存在裝置上，不會因刪除帳號而刪除，可透過選單「效能 · 電量」中的「撤回位置授權」刪除（網頁 · App 相同）。未登入時託付的鎖定畫面導航不與會員關聯，不會因刪除帳號而刪除，會在第2節的期間內結束。</li>
+  <li>停止處理 · 撤回同意：點選我的資訊 → 刪除帳號，將停止處理作為會員處理的資料（第2節的註冊 · 登入、保持登入、我的統計、乘車券、大頭貼，以及附有會員編號的問題回報）並全部刪除。位置使用同意（定位服務條款第4節）僅儲存在裝置上，不會因刪除帳號而刪除，可透過選單「電池 · 效能」中的「撤回位置授權」刪除（網頁 · App 相同）。未登入時託付的鎖定畫面導航不與會員關聯，不會因刪除帳號而刪除，會在第2節的期間內結束。</li>
   <li>其他請求可透過第7節的聯絡方式提出，也可透過法定代理人提出。</li>
 </ul>
 <p>登入服務一方的連結（例如 Kakao 帳號的「已連結的服務」）可在該服務的設定中解除。</p>
