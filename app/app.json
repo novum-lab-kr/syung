@@ -70,7 +70,7 @@
           "isIosBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true,
           "isAndroidBackgroundLocationEnabled": false,
-          "motionUsagePermission": false,
+          "motionUsagePermission": "내 정보에서 오늘과 지난 7일의 걸음 수를 보여 드리려고 걸음 기록을 읽어요. 서버로 보내지 않아요.",
           "locationFullAccuracyPermission": false
         }
       ],

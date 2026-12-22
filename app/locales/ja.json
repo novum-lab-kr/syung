@@ -1,6 +1,7 @@
 {
   "ios": {
     "NSLocationWhenInUseUsageDescription": "地図に現在地を表示し、近くへ地図を移動するために位置情報を使います。乗車中は画面をロックしても、ロック画面 · 位置共有が現在地を追えるように位置情報を使います(乗車が終わると止まります)。",
-    "NSAlarmKitUsageDescription": "乗車中、乗換駅や降りる駅の前にアラームでお知らせするために使います。"
+    "NSAlarmKitUsageDescription": "乗車中、乗換駅や降りる駅の前にアラームでお知らせするために使います。",
+    "NSMotionUsageDescription": "マイページに今日と直近7日の歩数を表示するために歩数の記録を読み取ります。サーバーには送りません。"
   }
 }

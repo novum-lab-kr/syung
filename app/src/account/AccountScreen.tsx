@@ -2,7 +2,7 @@
 // 로그인이 안 됐으면 웹 #loginSheet 모양의 시트(열 때 서랍은 닫고, 로그인하면 웹처럼 지도 첫 화면으로 돌아간다). 승차권은 웹처럼 메뉴 첫 단계에만 있다.
 import { router } from 'expo-router';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { legalUrl } from '../i18n/legal';
 import { t, type TextKey } from '../i18n/t';
@@ -15,9 +15,11 @@ import { form } from './literals';
 import { LoginPanel } from './LoginPanel';
 import { closeMenu } from './menuLink';
 import { dropSession, refreshMe, signOut, useSession } from './session';
+import { StepsPart } from './StepsPart';
 import { body, makeStyles, round } from './style';
 import { resetTickets } from './tickets';
 import { showToast } from './toast';
+import { useSteps } from './useSteps';
 import { AvatarFace, BottomSheet, closeAll, goBack, Message, PROVIDER_NAMES, Screen, Section } from './ui';
 
 const FARE_REASONS: Record<string, TextKey> = { route: 'account.fareWhy.route', distance: 'account.fareWhy.distance', outside: 'account.fareWhy.outside',
@@ -219,6 +221,7 @@ const Cell = ({ value, label }: { value: string; label: string }) => {
 
 function StatsBody({ stats }: { stats: Stats }) {
   const styles = useStyles();
+  const { steps, ask } = useSteps();
   const most = Math.max(1, ...stats.daily.map(day => day.open + day.route + day.ticket));
   const fare = stats.fare;
   const month = fare ? Number(fare.month.split('-')[1]) : 0;
@@ -226,6 +229,7 @@ function StatsBody({ stats }: { stats: Stats }) {
   const { days } = stats.recent;
   return (
     <>
+      <StepsPart state={steps} onAsk={ask} onSettings={() => { Linking.openSettings().catch(() => undefined); }} />
       <View style={styles.grid}>
         <Cell value={t('unit.days', { n: stats.daysTogether })} label={t('account.daysTogether')} />
         <Cell value={t('unit.tickets', { n: stats.tickets })} label={t('account.tickets')} />

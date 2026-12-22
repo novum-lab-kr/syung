@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.novumlab.syung'
+version = '1.0.0'
+
+android {
+  namespace "com.novumlab.syung.stepcounter"
+}
+
+dependencies {
+  // 폰 안 걸음 기록(Recording API · 구글 계정 없이) — 판은 Google Maven 최신 릴리스(2026-12-22 확인)
+  implementation 'com.google.android.gms:play-services-fitness:21.3.0'
+}
