@@ -8,6 +8,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { readAppInfo } from '../diag/appInfo';
 import { forSending, hasPlace } from '../diag/rules';
 import { diag, readDiag } from '../diag/store';
+import { syncDiagOwner } from '../diag/watch';
 import { legalUrl } from '../i18n/legal';
 import { t } from '../i18n/t';
 import { LOCATION_TERMS_VERSION } from '../map/locationConsent';
@@ -57,7 +58,7 @@ export function ReportScreen() {
   const [withPlace, setWithPlace] = useState(false);   // 7일 기록에 좌표가 있을 때만 위치 칸을 보인다
   const [location, setLocation] = useState(false);   // 기본 꺼짐
   const [sent, setSent] = useState<Sent>({ state: 'idle' });
-  useEffect(() => { readDiag().then(events => setWithPlace(hasPlace(events))).catch(() => setWithPlace(false)); }, []);   // 화면 열고 닫힘은 뿌리 레이아웃이 경로로 남긴다
+  useEffect(() => { syncDiagOwner(); readDiag().then(events => setWithPlace(hasPlace(events))).catch(() => setWithPlace(false)); }, []);   // 화면 열고 닫힘은 뿌리 레이아웃이 경로로 남긴다
   const sending = sent.state === 'sending';
   const canSend = text.trim().length > 0 && !sending && sent.state !== 'done';
 

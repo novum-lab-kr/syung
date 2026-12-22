@@ -17,6 +17,8 @@ let today = '';          // 지금 쓰는 날
 let todayBytes = 0;      // 그 날 파일 크기(쓴 만큼 더한다)
 let otherBytes = 0;      // 오늘 아닌 날 파일 크기 합(지운 뒤)
 let pending: DiagEvent[] = [];   // 아직 파일에 안 쓴 것(파일이 없으면 이것이 기록 전부)
+const OWNER_FILE = 'owner';      // 기록 주인(회원 번호 · 비회원 null) — 날짜 파일이 아니라 지우기 · 읽기에 안 섞인다
+let owner: number | null | 'unknown' | undefined;   // undefined = 아직 안 읽음 · unknown = 적힌 주인이 없음(이 규칙 전 기록)
 
 async function loadFileSystem(): Promise<FileSystem | null> {
   if (fileSystem !== undefined) return fileSystem;
@@ -119,6 +121,37 @@ export async function readDiag(now: number = Date.now()): Promise<DiagEvent[]> {
   }
   events.push(...pending);
   return events.slice(-SEND_MAX);
+}
+
+function readOwner(): number | null | 'unknown' {
+  if (!folder || !fileSystem) return null;   // 메모리만 — 이번에 켠 뒤 것뿐이다
+  try {
+    const file = new fileSystem.File(folder, OWNER_FILE);
+    if (!file.exists) return 'unknown';
+    const value: unknown = JSON.parse(file.textSync());
+    return typeof value === 'number' ? value : null;
+  } catch {
+    return 'unknown';
+  }
+}
+
+// 기록 주인 맞추기(지난 장소 placeHistory.ts 와 같은 규칙): 회원 기록이 다른 회원 · 비회원에게 넘어가면 비운다(비회원 기록은 로그인한 회원이 이어 갖는다).
+// 로그아웃 알림만으로는 모자라다 — 저장된 토큰이 이미 만료된 채 켜면 loading → out 이라 whenSignedOut 이 불리지 않는다. 비웠으면 true
+export function setDiagOwner(member: number | null, now: number = Date.now()): boolean {
+  if (fileSystem === undefined) return false;   // 아직 저장소를 안 열었다 — 연 뒤 다시 부른다
+  owner ??= readOwner();
+  if (owner === member) return false;
+  const cleared = owner !== null;   // 다른 회원 · 주인 모르는 기록
+  if (cleared) clearDiag(now);
+  owner = member;
+  if (folder && fileSystem) {
+    try {
+      const file = new fileSystem.File(folder, OWNER_FILE);
+      if (!file.exists) file.create();
+      file.writeSync(JSON.stringify(member));
+    } catch { /* 못 적으면 다음에 켤 때 한 번 더 비운다 */ }
+  }
+  return cleared;
 }
 
 // 위치 동의를 거둠 — 쌓인 기록에서 좌표 칸과 gps 줄을 지운다(파일은 고쳐 다시 쓴다)

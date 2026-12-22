@@ -150,6 +150,10 @@ test('경로 속 위치 공유 번호 · 기록 번호 · 긴 식별자는 뗀�
   assert.deepEqual(paths, ['/api/ride/share/:id', '/api/ride/activity/:id', '/api/me/rides/:id/end']);
   store.diag({ k: 'net', path: '/api/me/location-consent', status: 500, ms: 20 }, at + 6000);   // 소문자 · 줄표뿐인 주소 이름은 그대로
   assert.equal((await store.readDiag(at + 10_000)).at(-1).path, '/api/me/location-consent');
+  store.diag({ k: 'net', path: '/api/buildings/20261215/15/27934/12701.pbf', status: 503, ms: 30 }, at + 7000);   // 타일 z/x/y — 보던 자리
+  store.diag({ k: 'net', path: '/api/roads/16/55869/25403.pbf?v=1', status: 0, ms: 30 }, at + 8000);
+  const tiles = (await store.readDiag(at + 10_000)).slice(-2).map(event => event.path);
+  assert.deepEqual(tiles, ['/api/buildings/20261215/:z/:x/:y.pbf', '/api/roads/:z/:x/:y.pbf']);
 });
 
 test('위치 동의를 거두면 쌓인 기록의 좌표와 gps 를 지우고, 로그아웃하면 기록을 비운다', async () => {
@@ -188,4 +192,21 @@ test('타는 중 로그아웃하면 비운 뒤 뒤이은 end 줄에 앞 사람 �
   const all = await store.readDiag(at + 10_000);
   assert.equal(rules.hasPlace(all), false);
   assert.equal(all.some(event => event.k === 'ride'), false);
+});
+
+test('기록 주인이 바뀌면 비운다 — 만료된 토큰으로 켜 바로 비회원이 돼도(로그아웃 알림 없음)', async () => {
+  const at = now + 6 * DAY;
+  store.diag({ k: 'app', state: 'start' }, at);
+  assert.equal(store.setDiagOwner(7, at + 1000), true, '주인이 적히지 않은 옛 기록은 비운다');
+  assert.equal(disk.get('owner'), '7');
+  store.diag({ k: 'ride', phase: 'start', line: '2호선', lat: 37.5, lng: 127.0 }, at + 2000);
+  store.diagFlush(at + 5000, true);
+  assert.equal(store.setDiagOwner(7, at + 6000), false, '같은 회원이면 그대로');
+  assert.equal((await store.readDiag(at + 7000)).some(event => event.k === 'ride'), true);
+  assert.equal(store.setDiagOwner(null, at + 8000), true, '회원 기록이 비회원에게 — 비운다');
+  assert.deepEqual(await store.readDiag(at + 9000), []);
+  store.diag({ k: 'tap', id: 'menu.open' }, at + 10_000);
+  assert.equal(store.setDiagOwner(9, at + 11_000), false, '비회원 기록은 로그인한 회원이 이어 갖는다');
+  assert.equal(disk.get('owner'), '9');
+  assert.equal((await store.readDiag(at + 12_000)).some(event => event.k === 'tap'), true);
 });

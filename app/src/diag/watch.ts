@@ -2,12 +2,12 @@
 // 그리고 지도 웹뷰가 다리로 보내는 심장박동(diagBeat → stall where:web) · 사건(diagEvent → error src:web · net). 쌓기는 store.ts.
 // 시작은 앱 맨 처음(_layout.tsx) 한 번 — 기록은 기기에만 남고 사용자가 버그 신고로 보낼 때만 나간다.
 import { AppState, type AppStateStatus } from 'react-native';
-import { whenSignedOut } from '../account/session';
+import { sessionNow, whenSignedOut } from '../account/session';
 import { SERVER_ORIGIN } from '../config';
 import type { MapDiagEvent } from '../map/bridge';
 import { whenWithdrawn } from '../map/locationConsent';
 import { forgetPlace, resetRide } from './ride';
-import { clearDiag, diag, diagFlush, forgetDiagPlaces, openDiagStore } from './store';
+import { clearDiag, diag, diagFlush, forgetDiagPlaces, openDiagStore, setDiagOwner } from './store';
 
 const FLUSH_MS = 5000;   // 파일에 모아 쓰는 간격
 const TICK_MS = 500;     // 멈춤을 재는 짧은 타이머
@@ -86,15 +86,22 @@ export function startDiag(): void {
   if (started) return;
   started = true;
   diag({ k: 'app', state: 'start' });
-  void openDiagStore().then(() => diagFlush());
+  void openDiagStore().then(() => { syncDiagOwner(); diagFlush(); });
   AppState.addEventListener('change', onAppState);
   AppState.addEventListener('memoryWarning', () => diag({ k: 'mem' }));
   watchFetch();
   whenWithdrawn(() => { forgetPlace(); forgetDiagPlaces(); });   // 위치 동의를 거둠 — 쌓인 좌표 · gps 를 지운다
-  whenSignedOut(() => { resetRide(); clearDiag(); });   // 로그아웃 · 탈퇴 · 만료 — 다음 사람 신고에 앞 사람 기록이 실리지 않게 비운다(타던 상태도 — 뒤이은 end 줄이 좌표를 다시 적지 않게)
-  setInterval(() => diagFlush(), FLUSH_MS);
+  whenSignedOut(() => { resetRide(); clearDiag(); setDiagOwner(null); });   // 로그아웃 · 탈퇴 · 만료 — 다음 사람 신고에 앞 사람 기록이 실리지 않게 비운다(타던 상태도 — 뒤이은 end 줄이 좌표를 다시 적지 않게)
+  setInterval(() => { syncDiagOwner(); diagFlush(); }, FLUSH_MS);
   watchStall();
   watchErrors();
+}
+
+// 기록 주인을 지금 세션에 맞춘다(만료된 토큰으로 켜 바로 out 이 된 경우 — 로그아웃 알림이 없다). 세션을 아직 모르면(loading · offline) 그대로. 보내기 화면도 읽기 전에 부른다
+export function syncDiagOwner(): void {
+  const session = sessionNow();
+  if (session.status !== 'in' && session.status !== 'out') return;
+  if (setDiagOwner(session.status === 'in' ? session.me.id : null)) resetRide();
 }
 
 // 지도 심장박동(다리 diagBeat). 앱이 앞에 있는 동안 앞 박동과 간격이 2초 넘으면 지도 멈춤으로 적는다

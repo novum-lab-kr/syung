@@ -27,6 +27,8 @@ const QUERY = /(?<=\S)[?#][^\s'"<>()]+/g;   // 서버 QUERY 와 같은 꼴 — �
 // 경로 속 식별자: 위치 공유 번호(/api/ride/share/<번호> — 번호만 있으면 남의 타고 가기를 볼 수 있다) · 잠금 화면 기록 번호 · 그 밖의 긴 무작위 조각(16자 이상 · 숫자나 대문자가 든 것 — location-consent 같은 주소 이름은 그대로)
 const ID_PATH = /(\/ride\/(?:share|activity)\/)[^/]+/g;
 const LONG_ID = /\/(?=[\w-]*[0-9A-Z])[\w-]{16,}(?=\/|$)/g;
+// 지도 타일 주소의 z/x/y(/api/buildings · roads · shops · sidewalks/<판>/{z}/{x}/{y}.pbf) — 위치를 안 보내도 보던 자리가 드러난다
+const TILE_PATH = /\/\d+\/\d+\/\d+(?=(?:\.\w+)?$)/;   // 끝의 숫자 셋만 — 앞에 판 번호가 붙어도
 
 export const KEEP_DAYS = 7;                   // 오늘이 1일째
 export const DAY_BYTES = 512 * 1024;          // 하루 파일 상한
@@ -44,7 +46,7 @@ export const stripQuery = (path: string) => path.split(/[?#]/, 1)[0] ?? '';
 
 function shortText(field: string, value: string, most: number): string {
   let text = value;
-  if (field === 'path') text = stripQuery(text).replace(ID_PATH, '$1:id').replace(LONG_ID, '/:id');
+  if (field === 'path') text = stripQuery(text).replace(ID_PATH, '$1:id').replace(TILE_PATH, '/:z/:x/:y').replace(LONG_ID, '/:id');
   else if (field === 'msg' || field === 'stack') text = text.replace(QUERY, '');
   if (field === 'stack') text = text.split('\n').slice(0, STACK_LINES).join('\n');
   return text.slice(0, most);
