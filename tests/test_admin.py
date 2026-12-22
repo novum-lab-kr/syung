@@ -211,7 +211,7 @@ class AdminHttpTest(unittest.TestCase):
         self.assertEqual(len(self.rows("SELECT * FROM users WHERE id=%s", (self.kim,))), 1, "확인이 틀리면 지우지 않는다")
 
         status, body = self.json("DELETE", f"/admin/members/{self.kim}", {"reason": "본인 요청(메일)", "confirm": self.kim})
-        self.assertEqual((status, body), (200, {"ok": True, "removed": {"identities": 1, "sessions": 2, "tickets": 2, "photo": 0}}))
+        self.assertEqual((status, body), (200, {"ok": True, "removed": {"identities": 1, "sessions": 2, "tickets": 2, "photo": 0, "bugReports": 0}}))
         for table in ("users", "identities", "sessions", "tickets"):
             column = "id" if table == "users" else "user_id"
             self.assertEqual(self.rows(f"SELECT * FROM {table} WHERE {column}=%s", (self.kim,)), [], table)

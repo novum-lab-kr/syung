@@ -165,8 +165,10 @@ class AppTest(unittest.TestCase):
             events.append("thread")
             if target is app.prune_loop:
                 # 디버깅 기록 지우기는 서비스를 늦게 꺼내는 lambda 를 받는다 — 불러서 같은 서비스인지 본다.
-                (debug,) = args
+                # 셋째 칸은 버그 신고 지우기(같이 늦게 꺼낸다 — 이 가짜 서비스에는 없어 부르지 않는다)
+                debug, _sleep, reports = args
                 self.assertIs(debug(), services.debug)
+                self.assertTrue(callable(reports))
                 args = ("debug",)
             threads.append((target, args, daemon))
             return SimpleNamespace(start=lambda: events.append("start"))

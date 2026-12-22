@@ -22,7 +22,7 @@ from test_ride_activity import Harness, body, train
 ROOT = Path(__file__).resolve().parent.parent
 FOREIGN = ("en", "ja", "zh-Hans", "zh-Hant")
 HANGUL = re.compile("[가-힣]")
-ERROR_CALLS = {"api_error", "_error", "RideActivityError", "RideShareError", "ValueError", "PhotoError", "invalid"}
+ERROR_CALLS = {"api_error", "_error", "RideActivityError", "RideShareError", "ValueError", "PhotoError", "invalid", "BugReportError", "_bad"}
 # 관리 화면 · 디버깅(한국어 관리 화면만 쓴다) · 예시 버스 도착 글(웹이 글꼴을 읽는다)은 번역하지 않는다
 SKIP = {"server/routes/admin.py", "server/services/admin.py", "server/routes/debug.py", "server/services/debug.py",
         "server/services/bus.py"}

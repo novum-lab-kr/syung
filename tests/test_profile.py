@@ -313,7 +313,7 @@ class ProfileHttpTest(unittest.TestCase):
         session = self.login()
         self.upload(session, webp())
         gone = self.owner("DELETE", "/admin/members/1", {"reason": "본인 요청(메일)", "confirm": "1"})
-        self.assertEqual(gone.json, {"ok": True, "removed": {"identities": 1, "sessions": 1, "tickets": 0, "photo": 1}})
+        self.assertEqual(gone.json, {"ok": True, "removed": {"identities": 1, "sessions": 1, "tickets": 0, "photo": 1, "bugReports": 0}})
         self.assertEqual(self.files(), [])
 
     # ---- 관리자(D5) ----

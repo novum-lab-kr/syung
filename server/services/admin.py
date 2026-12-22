@@ -17,6 +17,7 @@ from server.config import avatar_dir
 from server.errors import BusError
 from server.services.location_consent import consent_log_view, consent_state
 from server.services.login_providers import DEFAULT_NAMES
+from server.services.members import forget_reports
 from server.services.profile import photo_name
 from server.store.avatars import AvatarFiles
 from server.store.members import MemberStore
@@ -90,8 +91,10 @@ class AdminService:
                  live: Callable[[], SubwayLiveService] | None = None,
                  health: Callable[[], HealthService] | None = None, bus: Callable[[], BusLiveService] | None = None,
                  arrivals: Callable[[], BusArrivalService] | None = None,
-                 started_at: float | None = None, clock: Callable[[], float] = time.time):
+                 started_at: float | None = None, clock: Callable[[], float] = time.time,
+                 forget_reports: Callable[[int], int] | None = None):
         self.store, self.clock, self.developer_ids = store, clock, developer_ids
+        self.forget_reports = forget_reports   # 탈퇴 처리 때 그 회원의 버그 신고 지우기(runtime 이 잇는다)
         self.avatars = AvatarFiles(avatar_dir(store.path))   # 회원 서비스와 같은 사진 폴더(회원 DB 옆)
         self._live, self._health, self._bus, self._arrivals = live, health, bus, arrivals
         self.started_at = started_at if started_at is not None else clock()
@@ -161,6 +164,7 @@ class AdminService:
             return None
         counts, avatar = done
         counts["photo"] = int(self._forget_file(photo_name(avatar)))
+        counts["bugReports"] = forget_reports(self.forget_reports, user_id)
         return counts
 
     def _forget_file(self, name: str | None) -> bool:

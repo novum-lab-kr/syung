@@ -4,7 +4,7 @@
   회원을 찾거나 만들고 세션을 연다. 세션 쿠키 값은 DB 에 해시(SHA-256)로만 남는다.
 - 한도: 주소마다 10분에 로그인 마무리(콜백) 20번까지(제공자 토큰 주소를 대신 두드리지 못하게 · 주인 로그인과 같은 틀).
 - 탈퇴: 회원 행 하나를 지우면 연결 · 세션 · 승차권 · 위치 동의 기록이 같이 지워진다. 올린 프로필 사진 파일은 DB 를 지운 바로 뒤에 지운다
-  (본인 탈퇴 · 카카오 연결 해제 · 관리자 탈퇴 처리 모두 — 관리자는 services/admin.py).
+  (본인 탈퇴 · 카카오 연결 해제 · 관리자 탈퇴 처리 모두 — 관리자는 services/admin.py). 그 회원이 보낸 버그 신고 파일도 같이 지운다(forget_reports).
 - 내 정보(2026-10-27): 닉네임 고치기 · 프로필 사진 올리기 · 캐릭터 고르기(검사는 services/profile.py, 사진 파일은 store/avatars.py).
   사진은 로그인한 본인만 /api/me/avatar/<무작위 이름> 으로 본다.
 - 카카오 연결 해제 웹훅: 사용자가 카카오 쪽(계정 관리 · 계정 탈퇴 · 고객센터)에서 슝 연결을 끊으면 카카오가 알려 온다.
@@ -302,11 +302,25 @@ class TicketLimit(Exception):
     """승차권이 이미 TICKET_LIMIT 장."""
 
 
+def forget_reports(forget: Callable[[int], int] | None, user_id: int) -> int:
+    """탈퇴한 회원의 버그 신고를 지운다 → 지운 수. 파일을 못 지워도 탈퇴는 끝난 것으로(회원 DB 는 이미 지웠다 — 남은 신고는 90일 지우기가 지운다).
+    실패는 종류만 찍는다(회원번호는 찍지 않는다)."""
+    if forget is None:
+        return 0
+    try:
+        return forget(user_id)
+    except OSError as error:
+        print(f"bug report forget failed: {type(error).__name__}", flush=True)
+        return 0
+
+
 class MemberService:
     def __init__(self, config: MemberConfig | None = None, *, store: MemberStore | None = None,
                  providers: dict[str, LoginProvider] | None = None, clock: Callable[[], float] = time.time,
-                 apple_native: AppleTokenVerifier | None = None):
+                 apple_native: AppleTokenVerifier | None = None, forget_reports: Callable[[int], int] | None = None):
+        """forget_reports(회원번호) → 지운 수: 탈퇴한 회원의 버그 신고 지우기(services/bug_reports.py — runtime 이 잇는다)."""
         self.config = config or MemberConfig.from_env()
+        self.forget_reports = forget_reports
         self.providers = providers_from_config(self.config) if providers is None else providers
         # 앱 기본 Apple 로그인 — 번들 id 설정이 있을 때만(시험은 가짜 열쇠로 만든 것을 넣는다)
         if apple_native is None and self.config.apple_app_ids:
@@ -582,6 +596,7 @@ class MemberService:
         removed = self.store.delete_user(user_id, int(self._clock()))
         if removed:
             self._forget_file(photo_name(removed["avatar"]))
+            forget_reports(self.forget_reports, user_id)
 
     # ---- 내 통계 · 사용 횟수 ----
     def count_usage(self, user_id: int, body: object) -> None:
@@ -641,6 +656,7 @@ class MemberService:
         if removed is None:
             return False
         self._forget_file(photo_name(removed["avatar"]))
+        forget_reports(self.forget_reports, int(removed["id"]))
         return True
 
     # ---- 승차권 ----

@@ -8,8 +8,9 @@ from __future__ import annotations
 import threading
 import time
 
-from server.config import DebugConfig
+from server.config import BugReportConfig, DebugConfig
 from server.services.admin import AdminService
+from server.services.bug_reports import BugReportService
 from server.services.buildings import BuildingTileService
 from server.services.bus import BusArrivalService, BusLiveService
 from server.services.course import CourseService
@@ -27,6 +28,7 @@ from server.services.roads import RoadTileService
 from server.services.shops import ShopTileService
 from server.services.sidewalks import SidewalkTileService
 from server.services.weather import WeatherService
+from server.store.bug_reports import BugReportStore
 from server.store.debug_log import DebugStore
 from server.store.live_samples import LiveSamples
 
@@ -40,7 +42,7 @@ class Services:
                  ride_activity: RideActivityService | None = None, crowd: CrowdService | None = None,
                  ride_share: RideShareService | None = None, buildings: BuildingTileService | None = None,
                  roads: RoadTileService | None = None, shops: ShopTileService | None = None,
-                 sidewalks: SidewalkTileService | None = None):
+                 sidewalks: SidewalkTileService | None = None, bug_reports: BugReportService | None = None):
         self._lock = threading.RLock()   # journey 를 만들 때 live 를 같이 꺼낸다
         self._bus, self._arrivals, self._live = bus, arrivals, live
         self._journey, self._places, self._auth, self._health, self._debug = journey, places, auth, health, debug
@@ -48,6 +50,7 @@ class Services:
         self._course, self._crowd = course, crowd
         self._ride_activity, self._ride_share = ride_activity, ride_share
         self._buildings, self._roads, self._shops, self._sidewalks = buildings, roads, shops, sidewalks
+        self._bug_reports = bug_reports
         self.started_at = time.time()   # 관리 화면 '서버 시작 시각'
 
     @property
@@ -170,7 +173,7 @@ class Services:
         """회원 로그인 · 출퇴근(제공자 설정이 없으면 꺼짐 — DB 파일도 열지 않는다)."""
         with self._lock:
             if self._members is None:
-                self._members = MemberService()
+                self._members = MemberService(forget_reports=self._forget_reports)
             return self._members
 
     @property
@@ -196,8 +199,23 @@ class Services:
         with self._lock:
             if self._admin is None:
                 self._admin = AdminService(self.members.store, developer_ids=self.members.config.developer_ids, live=lambda: self.live, health=lambda: self.health,
-                                           bus=lambda: self.bus, arrivals=lambda: self.arrivals, started_at=self.started_at)
+                                           bus=lambda: self.bus, arrivals=lambda: self.arrivals, started_at=self.started_at,
+                                           forget_reports=self._forget_reports)
             return self._admin
+
+    def _forget_reports(self, user_id: int) -> int:
+        """탈퇴한 회원의 버그 신고 지우기(회원 · 관리 서비스가 탈퇴 때 부른다)."""
+        return self.bug_reports.forget_member(user_id)
+
+    @property
+    def bug_reports(self) -> BugReportService:
+        """버그 신고(누구나 보냄 · 관리 화면에서 봄). 신고를 열 · 지울 때 관리 기록은 회원 DB(admin_log)에 — 부를 때 members 를 꺼낸다."""
+        with self._lock:
+            if self._bug_reports is None:
+                def log_view(action: str, member_id: int | None, report_id: str) -> None:
+                    self.members.store.admin_note(action, member_id or 0, int(time.time()), report_id)   # 회원 아닌 신고는 0
+                self._bug_reports = BugReportService(BugReportStore(BugReportConfig.from_env().bug_report_dir), log_view=log_view)
+            return self._bug_reports
 
 
 _default: Services | None = None

@@ -243,6 +243,17 @@ class DebugConfig:
         return cls(debug_dir=Path(_env("SYUNG_DEBUG_DIR", "/var/lib/subway-live/debug")))
 
 
+@dataclass
+class BugReportConfig:
+    """버그 신고(누구나 · 2026-12-22 계획서 20261222-syung-be-슝-앱-버그-신고): 받은 신고 글 · 앱 사용 기록을 두는 곳.
+    회원 DB 백업(jobs/member_backup.py)에는 들어가지 않는다 — 90일 뒤 지우는 짧은 기록이다."""
+    bug_report_dir: Path = Path("/var/lib/subway-live/bug-reports")
+
+    @classmethod
+    def from_env(cls):
+        return cls(bug_report_dir=Path(_env("SYUNG_BUG_REPORT_DIR", "/var/lib/subway-live/bug-reports")))
+
+
 BAD_DATABASE_URL = "SYUNG_MEMBER_DATABASE_URL is not a postgresql:// URL with a database"   # 값은 글에 싣지 않는다(비밀번호)
 # libpq 접속 키 → 같은 뜻의 환경 변수(PostgreSQL 문서 「Environment Variables」). 여기 없는 키가 든 주소는 pg_env 가 거절한다.
 PG_ENV_NAMES = {"host": "PGHOST", "hostaddr": "PGHOSTADDR", "port": "PGPORT", "dbname": "PGDATABASE", "user": "PGUSER",

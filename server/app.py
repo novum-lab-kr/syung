@@ -7,6 +7,7 @@ python3 server/bus_live_proxy.py    → main_bus()   (버스만, 127.0.0.1:3114)
 from __future__ import annotations
 
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from typing import TYPE_CHECKING
 
@@ -44,7 +45,8 @@ def main() -> None:
         threading.Thread(target=burst_loop, args=(services.live,), daemon=True).start()
     threading.Thread(target=_bus_samples, args=(services,), daemon=True).start()
     threading.Thread(target=baseline_loop, args=(services.health,), daemon=True).start()   # 이상 감지: 평소 기준
-    threading.Thread(target=prune_loop, args=(lambda: services.debug,), daemon=True).start()   # 90일 지난 디버깅 기록 지우기
+    threading.Thread(target=prune_loop, args=(lambda: services.debug, time.sleep, lambda: services.bug_reports),
+                     daemon=True).start()   # 90일 지난 디버깅 기록 · 버그 신고 지우기
     threading.Thread(target=crowd_loop, args=(services.crowd,), daemon=True).start()   # 서울 실시간 혼잡도 121곳(보는 사람이 있을 때만)
     if config.probe_every > 0:
         threading.Thread(target=probe_loop, args=(services.live, config.probe_every), daemon=True).start()   # 이상 감지: 위치 피드 확인

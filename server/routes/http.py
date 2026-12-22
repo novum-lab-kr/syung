@@ -5,6 +5,7 @@ POST /login · /logout · /admin/debug/ride · /admin/debug/shot
 OPTIONS PUBLIC_GET(앱 지도 웹뷰의 CORS 사전 요청 — 204, CORS 머리는 Caddy)
 관리(routes/admin.py): GET /admin/status · /admin/members[/stats|/<번호>|/<번호>/avatar(사진)],
 POST /admin/members/<번호>/places|logout|avatar|name|developer, DELETE /admin/members/<번호>
+버그 신고(routes/bug_reports.py): POST /api/bug-reports(누구나) · GET /admin/bug-reports[/<번호>] · DELETE /admin/bug-reports/<번호>
 회원(/auth/… · /me… — /api 가 붙어도 받는다, routes/members.py): GET · POST · PUT · DELETE
 길찾기 Live Activity(앱 · routes/ride_activity.py): PUT /api/ride/activity · DELETE /api/ride/activity/<id>
 타고 가기 위치 공유(routes/ride_share.py): GET · POST · PUT · DELETE /api/ride/share · GET /api/ride/share/<번호>(공개)
@@ -21,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, Any, cast
 
 from server.routes import admin as admin_routes
+from server.routes import bug_reports as bug_routes
 from server.routes import buildings as building_routes
 from server.routes import bus as bus_routes
 from server.routes import course as course_routes
@@ -242,6 +244,9 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
                 self.close_connection = True
                 return self._send_json(*debug_routes.LOGIN)
             path = path[len(ADMIN):]
+            if bug_routes.is_admin_path(path):
+                self.close_connection = True   # 본문은 읽지 않는다
+                return self._write(bug_routes.admin(services.bug_reports, "DELETE", path, {}, self.headers))
             if not admin_routes.is_admin_path(path):
                 self.close_connection = True
                 return self.send_error(404)
@@ -251,6 +256,9 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             if self._member("POST") or self._share("POST"):
                 return
             path = self.path.split("?", 1)[0]
+            if bug_routes.report_path(path):   # 버그 신고(누구나 — 머리말 · 한도부터 보고 본문을 읽는다)
+                return self._write(bug_routes.submit(lambda: services.bug_reports, lambda: services.members, "POST", self.headers,
+                                                     self._read_limited, client_address(self.headers, self.client_address[0])))
             if path == "/logout":
                 return self._write(owner_routes.logout())
             if path.startswith(ADMIN + "/"):
@@ -304,6 +312,8 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
                     return self._write(cast("Response", admin_routes.photo(services.admin, path)))
                 if admin_routes.is_admin_path(path):
                     return self._send_json(*admin_routes.handle(services.admin, "GET", path, query, self.headers, None))
+                if bug_routes.is_admin_path(path):
+                    return self._write(bug_routes.admin(services.bug_reports, "GET", path, query, self.headers))
                 if path not in ADMIN_GET:
                     return self.send_error(404)
                 return self._send_json(*ADMIN_GET[path](services, cookie, query))
@@ -349,7 +359,7 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Vary", "Accept-Language")
-            self.send_header("Cache-Control", "no-store" if self.path.startswith(("/live", "/auth", "/bus/", "/api/bus/", ADMIN + "/", "/me", "/api/me", "/api/auth/", "/ride/", "/api/ride/")) else "public, max-age=30")
+            self.send_header("Cache-Control", "no-store" if self.path.startswith(("/live", "/auth", "/bus/", "/api/bus/", ADMIN + "/", "/me", "/api/me", "/api/auth/", "/ride/", "/api/ride/", "/api/bug-reports", "/bug-reports")) else "public, max-age=30")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()

@@ -416,7 +416,7 @@ class MemberStore:
 
     def delete_identity_user(self, provider: str, subject: str, now: int) -> dict[str, Any] | None:
         """제공자 회원번호의 회원을 지운다(delete_user 와 같은 DELETE — 연결 · 세션 · 승차권 · 사용 횟수 · 위치 동의 기록는 ON DELETE CASCADE)
-        → {'avatar': …} · 없던 회원이면 None. 지웠으면 오늘 카카오 연결 해제 탈퇴 수를 1 올린다(제공자는 카카오만 부른다)."""
+        → {'avatar': …, 'id': 지운 회원번호} · 없던 회원이면 None. 지웠으면 오늘 카카오 연결 해제 탈퇴 수를 1 올린다(제공자는 카카오만 부른다)."""
         def work(conn: Conn) -> dict[str, Any] | None:
             row = conn.execute("SELECT u.id, u.avatar FROM users u JOIN identities i ON i.user_id=u.id "
                                "WHERE i.provider=%s AND i.subject=%s", (provider, subject)).fetchone()
@@ -424,7 +424,7 @@ class MemberStore:
                 return None
             conn.execute("DELETE FROM users WHERE id=%s", (row["id"],))
             _count_withdraw(conn, now, f"{provider}_unlink")
-            return {"avatar": row["avatar"]}
+            return {"avatar": row["avatar"], "id": row["id"]}
         return self._write(work)
 
     # ---- 세션 ----
@@ -685,6 +685,10 @@ class MemberStore:
             _count_withdraw(conn, at, "admin")
             return counts, row["avatar"]
         return self._write(work)
+
+    def admin_note(self, action: str, user_id: int, at: int, reason: str) -> None:
+        """회원 DB 밖의 자료를 관리 화면에서 볼 때 관리 기록 한 줄만(버그 신고 열람 · 지우기 — 회원이 아닌 신고는 user_id 0)."""
+        self._write(lambda conn: _log(conn, at, action, user_id, reason))
 
     def admin_clear_avatar(self, user_id: int, at: int, reason: str) -> tuple[bool, str | None] | None:
         """사진 내리기: 올린 사진을 기본 캐릭터로 되돌리고 기록 → (내렸나, 내린 avatar 값). 올린 사진이 아니면 (False, 그 값) · 기록 안 남김.
