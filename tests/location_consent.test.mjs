@@ -114,11 +114,11 @@ test('서버 기록: 동의는 agree(시각 · 약관 판) · 철회는 withdraw
   assert.deepEqual(box.records, [], '취소');
   await Promise.all([box.consent.ensure(), box.consent.ensure()]);
   await box.consent.ensure();
-  assert.deepEqual(box.records, [{action: 'agree', at: '2026-12-01T12:00:00.000Z', termsVersion: '2026-12-01', source: 'web'}], '동시에 불러도 · 이미 동의해도 한 번');
+  assert.deepEqual(box.records, [{action: 'agree', at: '2026-12-01T12:00:00.000Z', termsVersion: '2026-12-22', source: 'web'}], '동시에 불러도 · 이미 동의해도 한 번');
   box.consent.withdraw();
   assert.deepEqual(box.records.at(-1), {action: 'withdraw', at: '2026-12-01T12:00:00.000Z', source: 'web'});
   assert.equal(box.records.length, 2);
-  assert.equal(LOCATION_TERMS_VERSION, '2026-12-01');
+  assert.equal(LOCATION_TERMS_VERSION, '2026-12-22');
   assert.match(LOCATION_TERMS_VERSION, /^[0-9A-Za-z._-]{1,32}$/, '서버가 받는 글자');
 });
 
@@ -133,7 +133,7 @@ test('서버 기록: 로그인 직후 올릴 기기 동의는 적힌 날짜 그�
 
 test('서버 기록: 앱과 같은 약관 판 · 웹은 로그인 중일 때만 보내고 앱 지도 모드는 보내지 않는다', () => {
   const app = fs.readFileSync(new URL('../app/src/map/locationConsent.ts', import.meta.url), 'utf8');
-  assert.match(app, /LOCATION_TERMS_VERSION\s*=\s*'2026-12-01'/, '앱과 같은 값');
+  assert.match(app, /LOCATION_TERMS_VERSION\s*=\s*'2026-12-22'/, '앱과 같은 값');
   const web = fs.readFileSync(new URL('../web/user/location_consent.mts', import.meta.url), 'utf8');
   assert.match(web, /const record = appMode \? undefined :/, '앱 지도 모드는 앱이 보낸다');
   const account = fs.readFileSync(new URL('../web/user/account.mts', import.meta.url), 'utf8');

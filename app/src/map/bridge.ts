@@ -60,8 +60,13 @@ export type MapMessage =
   | { type: 'rideChanged'; riding: boolean; id: string | null; text: string }
   // 폰 방향으로 지도 돌리기가 켜짐 · 꺼짐(손으로 지도를 움직여 꺼짐 · 켜지 못함 포함)
   | { type: 'headingUp'; on: boolean }
+  // 버그 신고 진단(2026-12-22 더하기만 · version 2 그대로 · 계획서 20261222 버그 신고 · syung-fe 와 맞춤 — 웹 web/lib/app_diag.mts):
+  //  diagBeat 지도 심장박동(ready 뒤 1초마다 · 숨겨진 동안은 안 옴) · diagEvent 지도 오류 · 슝 API 실패 — 앱이 7일 기록(src/diag)에 쌓는다
+  | { type: 'diagBeat'; at: number }
+  | { type: 'diagEvent'; event: MapDiagEvent }
   // 아는 메시지지만 화면이 아직 쓰지 않는다(줌 · 실시간 글) — 경고 없이 넘긴다
   | { type: 'unused' };
+export type MapDiagEvent = { k: 'error'; msg: string; stack?: string } | { k: 'net'; path: string; status: number; ms: number };
 // 지도 문화행사 층에서 누른 행사 하나(글자는 텍스트로만 그린다 · link · image 는 http(s) 만 남긴다)
 export interface EventInfo { name: string; category: string; venue: string; date: string; free: boolean | null; fee: string | null; link: string | null; image: string | null; lat: number; lng: number }
 // 날씨 한 줄(웹 map/sky_weather.mts WeatherTalk 와 같은 칸 — 그 파일은 서버 주소 모듈을 끌고 와 글로 둔다)
@@ -241,6 +246,14 @@ function readWalkAgain(value: unknown): RideWalkAgain | null {
   return path.length === value.path.length ? { seconds: value.seconds, metres: value.metres, path } : null;
 }
 
+// 지도 진단 사건 — 오류 · 슝 API 실패만(그 밖 k 는 버린다). 글자 수 · 쿼리 떼기는 기록기(src/diag/rules.ts)가 다시 한다
+function diagEventOf(value: unknown): MapDiagEvent | null {
+  if (!isRecord(value)) return null;
+  if (value.k === 'error' && isString(value.msg)) return { k: 'error', msg: value.msg, ...(isString(value.stack) ? { stack: value.stack } : {}) };
+  if (value.k === 'net' && isString(value.path) && isNumber(value.status) && isNumber(value.ms)) return { k: 'net', path: value.path, status: value.status, ms: value.ms };
+  return null;
+}
+
 // 웹뷰 onMessage 의 글자 하나 → 지도 메시지. 모양이 틀리면 null(버린다 — 지도 쪽 버그는 개발 중 콘솔로 본다)
 export function parseMapMessage(text: string): MapMessage | null {
   let data: unknown;
@@ -342,6 +355,12 @@ export function parseMapMessage(text: string): MapMessage | null {
       return typeof data.riding === 'boolean' && isNullableString(data.id) && isString(data.text) ? { type: 'rideChanged', riding: data.riding, id: data.id, text: data.text } : null;
     case 'headingUp':
       return typeof data.on === 'boolean' ? { type: 'headingUp', on: data.on } : null;
+    case 'diagBeat':
+      return isNumber(data.at) ? { type: 'diagBeat', at: data.at } : null;
+    case 'diagEvent': {
+      const event = diagEventOf(data.event);
+      return event ? { type: 'diagEvent', event } : null;
+    }
     case 'status':
       return { type: 'unused' };
     default:

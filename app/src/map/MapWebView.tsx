@@ -5,6 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { t } from '../i18n/t';
+import { noteMapBeat, noteMapEvent, noteMapGone, resetMapBeat } from '../diag/watch';
 import { parseMapMessage, type AppCommand, type MapMessage } from './bridge';
 import { whenWithdrawn } from './locationConsent';
 import { createMapSpot } from './mapSpot';
@@ -157,9 +158,13 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps,
         if (geoMessage) { geo.current?.handle(geoMessage); return; }
         const message = parseMapMessage(event.nativeEvent.data);
         if (message?.type === 'viewChanged') { spot.moved(message); return; }
+        // 버그 신고 진단(src/diag) — 화면은 쓰지 않는다
+        if (message?.type === 'diagBeat') { noteMapBeat(message.at); return; }
+        if (message?.type === 'diagEvent') { noteMapEvent(message.event); return; }
         if (message?.type === 'modeChanged') spot.modeChanged(message.mode);
         if (message?.type === 'ready') {
           retries.current = 0;
+          resetMapBeat();   // 다시 뜬 지도 — 그 사이 간격은 멈춤이 아니다
           // 화면이 ready 를 받아 보내는 것(setPadding · showRoute 등)보다 먼저 — 나중이면 새 지도의 첫 자리가 남는다
           const back = spot.ready(message.mode);
           if (back) webView.current?.postMessage(JSON.stringify(back));
@@ -170,8 +175,8 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps,
       }}
       onError={loadFailed}
       onHttpError={(event) => { if (isMapPage(event.nativeEvent.url)) loadFailed(); }}
-      onContentProcessDidTerminate={restart}
-      onRenderProcessGone={restart}
+      onContentProcessDidTerminate={() => { noteMapGone('terminated'); restart(); }}
+      onRenderProcessGone={(event) => { noteMapGone(event.nativeEvent.didCrash ? 'crashed' : 'killed'); restart(); }}
     />
   );
 }

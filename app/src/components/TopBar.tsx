@@ -9,6 +9,7 @@ import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { EventsMark } from './EventKindMark';
 import { ShopKindMark } from './ShopKindMark';
+import { diag } from '../diag/store';
 
 const FADE = 28;
 
@@ -25,7 +26,7 @@ export function TopBar({ top, right, events, shopKind, onEvents, onShopKind }: P
   const [content, setContent] = useState(0);
   const [atEnd, setAtEnd] = useState(false);
   const chip = (id: string, name: string, on: boolean, mark: ReactNode, onPress: () => void) => (
-    <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} hitSlop={{ top: 4, bottom: 4 }}
+    <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { diag({ k: 'tap', id: `chip.${id}` }); onPress(); }} hitSlop={{ top: 4, bottom: 4 }}
       style={[styles.chip, on ? { backgroundColor: theme.color.syung } : null]}>
       {mark}
       <Text style={[styles.name, { color: on ? theme.color.syungInk : theme.color.secondary, fontFamily: theme.font.body }]}>{name}</Text>

@@ -28,6 +28,8 @@ export const JoseonIcon = (props: IconProps) => <Line {...props} width={1.9}><Pa
 export const StarcraftIcon = (props: IconProps) => <Line {...props} width={1.9}><Circle cx={12} cy={12} r={7} /><Circle cx={12} cy={12} r={2} /><Path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></Line>;
 export const NationIcon = (props: IconProps) => <Line {...props} width={1.9}><Circle cx={12} cy={12} r={9} /><Path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z" /></Line>;
 export const CoasterIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M2 18c3 0 4-11 7.5-11S12 14 15 14s3.5-6 7-6" /><Path d="M5 21v-5M9.5 21V9M15 21v-5M20 21v-10" /></Line>;
+// 버그 신고(말풍선 + 느낌표)
+export const ReportIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" /><Path d="M12 7.5v4M12 14v.01" /></Line>;
 export const SourcesIcon = (props: IconProps) => <Line {...props} width={1.9}><Ellipse cx={12} cy={5.5} rx={7.5} ry={2.8} /><Path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8" /></Line>;
 export function RetroIcon({ size, color }: IconProps) {
   return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="square" strokeLinejoin="miter"><Path d="M4 4h4v4H4zM10 4h4v4h-4zM16 10h4v4h-4zM10 10h4v4h-4zM4 16h4v4H4zM16 16h4v4h-4z" /></Svg>;

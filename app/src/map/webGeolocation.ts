@@ -4,6 +4,7 @@
 //   웹뷰 → 앱: {type:'geoAsk', page, id, watch, high, pressed}  ·  {type:'geoStop', page, id}
 //   웹 → 대역: window.__syungGeo.press() — 손으로 누른 처리기가 위치 API 직전에 부른다(웹 user/location_consent.mts markLocationPress — 내 위치 단추 · 「내 위치」 줄 · 「이 길로 출발」 · 승차권 📍). 그 뒤 PRESS_MS 안의 geoAsk 는 pressed:true   (page = 페이지가 뜰 때마다 새로 뽑는 글자 — 바뀌면 앞 페이지의 따라가기를 끊는다)
 //   앱 → 웹뷰: window.__syungGeo.fix(id, 위치) · window.__syungGeo.fail(id, 코드)   (코드 1 거부 · 2 못 구함 · 3 시간 초과 — 표준 GeolocationPositionError)
+import { notePlace } from '../diag/ride';
 import type { LocationObject, LocationSubscription } from 'expo-location';
 import { createWithdrawEdge } from './consentEdge';
 import { ensureLocationConsent, ensureLocationConsentQuietly, hasConsent, subscribeConsent } from './locationConsent';
@@ -81,7 +82,12 @@ const WATCH_DISTANCE = 0;
 const WATCH_INTERVAL = 1000;
 const WATCH_RETRY = 5000;     // 따라가기가 오류로 끝나거나 걸기에 실패하면 이만큼 뒤 같은 번호로 다시 건다(서 있는 동안 위치를 더 받으려는 것이 아니다 — 끊긴 것만 잇는다)
 
-const fixOf = (position: LocationObject) => ({
+// 버그 신고 기록: 타는 동안만 위치를 적는다(src/diag/ride.ts — 10초에 한 번까지)
+const fixOf = (position: LocationObject) => {
+  notePlace({ lat: position.coords.latitude, lng: position.coords.longitude, acc: position.coords.accuracy ?? 0 });
+  return webFix(position);
+};
+const webFix = (position: LocationObject) => ({
   latitude: position.coords.latitude, longitude: position.coords.longitude,
   accuracy: position.coords.accuracy ?? 0, altitude: position.coords.altitude, altitudeAccuracy: position.coords.altitudeAccuracy ?? null,
   heading: position.coords.heading !== null && position.coords.heading >= 0 ? position.coords.heading : null,

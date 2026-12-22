@@ -24,7 +24,8 @@ export default function AccountLayout() {
   useEffect(() => {
     if (!signedOut) return;
     resetTickets();
-    if (pathname.startsWith('/account/')) router.dismissTo('/account');   // 안쪽에서 끝났을 때만 — 지도로 나가는 중(/)에 다시 열지 않는다
+    // 안쪽에서 끝났을 때만 — 지도로 나가는 중(/)에 다시 열지 않는다. 버그 신고는 로그인 없이 쓰는 화면이라 그대로 둔다
+    if (pathname.startsWith('/account/') && pathname !== '/account/report') router.dismissTo('/account');
   }, [signedOut, pathname]);
   return (
     <View style={SHELL}>

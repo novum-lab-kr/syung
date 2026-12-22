@@ -59,7 +59,7 @@ const { LOCATION_TERMS_VERSION, answerConsent, ensureLocationConsent, hasConsent
 const { applyLogin, signOut } = await import('../src/account/session.ts');
 
 test('약관 판 상수는 공통 스펙 값(웹과 같은 이름 · 같은 값)', () => {
-  assert.equal(LOCATION_TERMS_VERSION, '2026-12-01');
+  assert.equal(LOCATION_TERMS_VERSION, '2026-12-22');
 });
 
 test('익명: 철회 · 동의를 해도 서버에 보내지 않는다(기기에만)', async () => {

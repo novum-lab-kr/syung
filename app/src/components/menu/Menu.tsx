@@ -6,11 +6,13 @@ import { Animated, BackHandler, Easing, Platform, Pressable, ScrollView, StyleSh
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AvatarFace } from '../../account/ui';
 import { bootSession, useSession } from '../../account/session';
+import { useDiagScreen } from '../../diag/screen';
+import { diag } from '../../diag/store';
 import { stopAlertHere } from '../../map/stopAlarm';
 import type { PrefsState, SkyState, ThemeChoice, ThemeState } from '../../map/bridge';
 import { tokens } from '../../theme/tokens';
 import { useReducedMotion, useTheme } from '../../theme/useTheme';
-import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LanguageIcon, LoginGoIcon, SimcityIcon, SourcesIcon, TicketsIcon } from '../Icons';
+import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LanguageIcon, LoginGoIcon, SimcityIcon, ReportIcon, SourcesIcon, TicketsIcon } from '../Icons';
 import { Alerts } from './Alerts';
 import { Device } from './Device';
 import { Language } from './Language';
@@ -26,11 +28,11 @@ const [x1, y1, x2, y2] = tokens.ease.standard;
 const STANDARD = Easing.bezier(x1, y1, x2, y2);
 
 interface Props {
-  open: boolean; covered: boolean; aside: boolean; onClose(): void; wantedMode: string; onPickMode(mode: string): void; onAccount(): void; onTickets(): void;
+  open: boolean; covered: boolean; aside: boolean; onClose(): void; wantedMode: string; onPickMode(mode: string): void; onAccount(): void; onTickets(): void; onReport(): void;
   themeState: ThemeState | null; sky: SkyState | null; prefs: PrefsState | null; onTheme(choice: ThemeChoice): void; onPref(key: 'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows' | 'speed', value: boolean | number): void;
 }
 
-export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, onAccount, onTickets, themeState, sky, prefs, onTheme, onPref }: Props) {
+export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, onAccount, onTickets, onReport, themeState, sky, prefs, onTheme, onPref }: Props) {
   const theme = useTheme();
   const session = useSession();
   const insets = useSafeAreaInsets();
@@ -50,6 +52,8 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
     setLastOpen(open);
     if (open) { setMounted(true); setPage(null); }
   }
+
+  useDiagScreen(open && page ? `menu.${page}` : null);   // 진단 기록 — 메뉴 안 쪽(서랍 자체는 지도 화면이 남긴다)
 
   // 로그인 칸에 쓸 상태: 메뉴를 처음 열 때 받는다(내 정보 화면을 열기 전에는 아무도 안 받는다)
   const sessionLoading = session.status === 'loading';
@@ -71,6 +75,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
   useEffect(() => {
     if (!open || covered) return undefined;   // 회원 화면이 위에 있으면 뒤로 키는 그 화면 차례
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      diag({ k: 'nav', op: 'back' });
       if (page) go(null); else onClose();
       return true;
     });
@@ -164,6 +169,8 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                   {stopAlertHere() ? row(TITLES.alerts, icon(<BellIcon size={18} color={iconColor} />), () => go('alerts')) : null}
                   {row(TITLES.language, icon(<LanguageIcon size={18} color={iconColor} />), () => go('language'))}
                   {row(TITLES.sources, icon(<SourcesIcon size={18} color={iconColor} />), () => go('sources'))}
+                  {/* 버그 신고(모든 사용자 · 로그인 없이도) — 회원 화면 묶음의 /account/report */}
+                  {row(t('report.title'), icon(<ReportIcon size={18} color={iconColor} />), onReport)}
                 </View>
                 <DevMode sectionStyle={[styles.section, rule]} />
               </View>

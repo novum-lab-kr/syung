@@ -11,7 +11,7 @@ import { createWithdrawEdge } from './consentEdge';
 const KEY = 'syung.location-consent';
 const DECLINED_KEY = 'syung.location-declined';   // 취소한 때(ISO) — 웹과 같은 이름
 // 동의받는 위치기반서비스 이용약관 판(웹 web/user/location_consent.mts 와 같은 이름 · 같은 값) — 약관을 고치면 올린다
-export const LOCATION_TERMS_VERSION = '2026-12-01';
+export const LOCATION_TERMS_VERSION = '2026-12-22';
 
 let agreed = readStored();
 let refused = stored(DECLINED_KEY) !== null;

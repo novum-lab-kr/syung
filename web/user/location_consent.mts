@@ -10,7 +10,7 @@ import { tr } from '../i18n/index.mts';
 export const LOCATION_CONSENT_KEY = 'syung.location-consent';   // 앱(AsyncStorage 아닌 SecureStore)과 같은 이름
 export const LOCATION_DECLINED_KEY = 'syung.location-declined';   // 취소한 때(ISO) — 저절로 묻기만 막는다(앱과 같은 이름)
 export const LOCATION_CONSENT_TERMS = './location-terms.html';
-export const LOCATION_TERMS_VERSION = '2026-12-01';   // 위치기반서비스 이용약관 판(앱과 같은 이름 · 같은 값 — 약관을 고치면 올린다)
+export const LOCATION_TERMS_VERSION = '2026-12-22';   // 위치기반서비스 이용약관 판(앱과 같은 이름 · 같은 값 — 약관을 고치면 올린다)
 export const LOCATION_CONSENT_EVENT = 'syung:location-consent';   // 동의 · 철회를 알리는 이벤트(detail: LocationConsentRecord)
 
 // 서버에 보내는 본문(server/services/location_consent.py clean_location_consent 와 같은 모양)

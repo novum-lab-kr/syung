@@ -16,7 +16,7 @@ import {createJourneyMap} from './ui/journey.mts';   // 여정 지도 표시
 import {createCompass} from './ui/compass.mts';import {createHeadingUp} from './ui/heading_up.mts';import {COMPASS_POINTS,headingYaw,isFaint,steadyCompassPoint,turnDeg,type CompassPoint,type Heading} from './lib/heading.mts';   // 폰 방향(나침반)
 import {createRideAlong} from './ui/ride_along.mts';import {forgetRideHere,loadRide,saveRide} from './lib/ride_resume.mts';import type {RideCardActionsLike} from './ui/ride_along.mts';import type {RideCardView} from './lib/ride-along.mts';import {rideAlertSink} from './ui/ride_alerts.mts';import {drawRideCard} from './components/ride_card.tsx';import {warmArrival} from './components/ride_arrival.tsx';import './components/layer_sheet.tsx';import './lib/ride-along.mts';import {LINE_COLORS} from './lib/line_colors.mts';import {createRideShareSend} from './ui/ride_share_send.mts';import './lib/ride-share-send.mts';import './components/ride_share.tsx';   // 타고 가기(「이 길로 출발」 뒤 카드 한 장 — 셈 · 글은 lib/ride-along, 같은 단계에서 요청 · layer_sheet 는 목록 열차 바꾸기 확인 팝업 · 노선 색표 line_colors — 위치 공유 받는 화면은 지도와 떼어 낸 share.html · share_page)
 import {browserLocationConsent,markLocationPress} from './user/location_consent.mts';   // 위치를 처음 쓰기 전 동의(2026-12-01)
-import {serverUrl,appMapMode} from './lib/server_url.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
+import {serverUrl,appMapMode,APP_SERVER_ORIGIN} from './lib/server_url.mts';import {installAppDiag} from './lib/app_diag.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
 import {startAnalytics} from './lib/analytics.mts';   // GA4(운영 지도 주소의 웹에서만 · 앱 지도 #app 은 부르지 않는다)
 import {createAppBridge,appNoticeLift,type NativeMeasure} from './ui/app_bridge.mts';import {createHeadingClock,delayText,gapText,platformName,refreshHz} from './lib/measure.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
 import {createTrainOverlay} from './map/overlay.mts';   // 열차 캔버스 · 역 이름표 캔버스 그리기 차례
@@ -637,6 +637,8 @@ const smooth=(x:number)=>x*x*(3-2*x);
 // 일반 웹(#app 없음)에서는 다리를 만들지 않는다 — 메시지를 받지도 보내지도 않는다
 startAnalytics();
 const appBridge=appMapMode()?createAppBridge({facts:{hasStation:id=>byId.has(id),hasLine:line=>line in paths,hasMode:id=>modes.has(id)},targets:{window,document}}):null;
+// 버그 신고 진단(lib/app_diag): 오류 · 슝 API 실패는 지금부터 앱에 · 심장박동은 ready 뒤(아래 appDiag?.startBeat)
+const appDiag=appBridge?installAppDiag({origin:APP_SERVER_ORIGIN,beat:at=>appBridge.diagBeat(at),event:found=>appBridge.diagEvent(found)}):null;
 // 다리 v2(앱 지도 모드): 앱 시트 높이(setPadding — 시트 따라가기 · 맞추기가 웹 시트 대신 이 값) · 줌 · 실시간 글(status) · 따라가는 것(followChanged)
 let appPad=0,appSheetLift=0,appRouteLift=0;
 function liftAppNotice(){document.documentElement.style.setProperty('--app-notice-lift',`${appNoticeLift(appSheetLift,appRouteLift)}px`)}   // 버스 안내 글을 앱 시트 · 경로 막대 위로(syung.css html[data-app=map] .bus-notice)
@@ -1130,6 +1132,7 @@ map.on('load',()=>{
     setMode:id=>{void appMode(id)},...appActions()},
     {mode:modeCtl.current,modes:modes.list().map(mode=>mode.id),colors,theme:theme.themeState(),prefs:prefsState(),ride:resumed&&{to:resumed.toName,plan:resumed.plan as JourneyPlan}});
   if(resumed)try{ridingOn=true;rideAlong.resume(resumed)}catch(error){console.warn('타고 가기를 이어 가지 못했어요',error);rideAlong.stop();saveRide(rideStore,null)}finally{ridingOn=false}   // 던지면 지운다(뜰 때마다 같은 오류로 되풀이하지 않게)
+  appDiag?.startBeat();   // 버그 신고 진단 심장박동(앱이 끊긴 길이로 지도 멈춤을 잰다)
   if(appBridge){const bridge=appBridge;map.on('moveend',()=>bridge.viewMoved(appCamera));animFrame.push(appFollow);map.on('dragstart',appFollow);setInterval(()=>{if(busLayer?.selection)busLayer.refreshDetail()},1000)}   // 끌어서 · 버스가 사라져 풀린 따라가기 · 곧 오는 버스 자리(hero.ratio)
 });
 // ---- 다리 v2 앱 → 지도 일(앱 지도 모드 — ui/app_bridge.mts) --------------------------------------------

@@ -40,6 +40,9 @@
 // 지도 자리 되살리기(2026-12-17 더하기만 · version 2 그대로 · 계획서 plans/task/20261217-syung-fe-슝-앱-심시티-지도를-오래-밀면-발열-지도가-처음으로-돌아가는-것-원인-.md): 웹뷰가 죽어 지도가 처음부터 다시 떴을 때 보던 자리로 —
 //   viewChanged(지도 → 앱 · lat · lng · zoom · pitch · bearing): 지도가 멈춘 자리. 계속 움직이면(따라가기는 장면마다 멈춤 알림이 온다) VIEW_GAP_MS 에 한 번 · 마지막 자리는 늦게라도. ready 전 · 롤코 1인칭으로 타는 중은 안 보낸다 ·
 //   restoreView(앱 → 지도 · 같은 다섯 칸 + mode): 다시 뜬 뒤 ready 를 받으면 한 번. 움직임 없이 옮기고 모드를 켠다. 경로 · 따라가기 · 타고 가기가 이미 화면을 잡고 있으면 모드만. 칸 하나라도 틀리면 통째로 무시하고 error bad_field
+// 버그 신고 진단(2026-12-22 더하기만 · version 2 그대로 · 계획서 plans/task/20261222-syung-be-슝-앱-버그-신고-폰에-7일-진단-기록-메뉴-버그-신고-버튼-모든-사용자.md · syung-app 과 맞춤):
+//   diagBeat(지도 → 앱 · at: 보낸 시각 유닉스 ms): ready 뒤 1초마다 · 탭이 숨겨진 동안은 안 보낸다 — 앱이 간격 2초 넘으면 stall{where:'web'} ·
+//   diagEvent(지도 → 앱 · event): {k:'error', msg, stack?} 잡히지 않은 오류 · {k:'net', path, status, ms} 슝 API 실패 — ready 전에도 보낸다(뜨다 죽은 오류가 가장 쓸모 있다). 고르기는 lib/app_diag
 // 메시지 이름 · 칸은 계획서(plans/feature/20261030-슝-앱-만들기.md) 6절 "다리 v2" 표 — 바꾸면 앱도 같이 바꾼다(version 을 올린다).
 // 폰 방향(2026-12-18 더하기만 · version 2 그대로 · 계획서 plans/feature/20261218-슝-도보-회전-안내-나침반.md 「계약 정본」): heading(앱 → 지도 · heading:진북 0 · 시계 방향 도 · 화면 위쪽 기준 | null = 모름 · accuracy:± 도 | null) —
 //   앱이 lib/heading createHeadingFeed 로 묶어 바뀔 때만 보낸다(지도는 다시 묶지 않는다). 앱이 뒤로 가거나 탈것을 타면 null · headingUp(앱 → 지도 · on) 폰 방향으로 지도 돌리기 ·
@@ -58,6 +61,7 @@ import type { RideCardView, RideFixAct, RideLegState } from '../lib/ride-along.m
 import type { WeatherTalk } from '../map/sky_weather.mts';
 import type { RideCardActionsLike } from './ride_along.mts';
 import type { RideAnswer } from '../user/dev_ride_log.mts';
+import type { DiagEvent } from '../lib/app_diag.mts';
 
 export const APP_BRIDGE_VERSION = 2;
 // 앱 지도 모드 버스 안내 글의 아래 자리(px): 시트 위로 8px · 경로 막대는 앱이 showRoute padding 으로 잡아 둔 자리, 큰 쪽(둘 다 없으면 0 — 바닥값은 syung.css)
@@ -137,6 +141,8 @@ export type MapMessage =
   | { type:'rideLogSend'; id:string; events:unknown[] }
   | { type:'mapLongPress'; lat:number; lng:number }
   | { type:'mapTap' }
+  | { type:'diagBeat'; at:number }
+  | { type:'diagEvent'; event:DiagEvent }
   | { type:'error'; code:ErrorCode; message:string; request?:string };
 // 앱 → 지도(검사를 거친 것)
 export interface RoutePadding { bottom?:number; right?:number }
@@ -598,6 +604,9 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
     busClosed():void { if (!busOpen) return; busOpen = false; lastSent.delete('busUpdate'); send({ type:'busClosed' }) },
     // 건물 가게 목록 시트(웹이 그린다): 열 때마다 · 닫힐 때
     shopsShown(shown:boolean):void { if (actions) send({ type:shown ? 'shopsOpened' : 'shopsClosed' }) },
+    // 버그 신고 진단: 심장박동은 ready 뒤만 · 사건(오류 · API 실패)은 늘
+    diagBeat(at:number):void { if (actions) send({ type:'diagBeat', at }) },
+    diagEvent(event:DiagEvent):void { send({ type:'diagEvent', event }) },
   };
 }
 export type AppBridge = ReturnType<typeof createAppBridge>;

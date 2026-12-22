@@ -108,6 +108,7 @@ async function mount() {
     useEffect: (run) => run(), whenWithdrawn: (listener) => { withdraw = listener; }, useImperativeHandle: (_ref, make) => Object.assign(handle, make()), ref: null,
     clearRetry: () => undefined, retryTimer: { current: null }, setTimeout: (run) => run(), LOAD_FAILED: '', __DEV__: true,
     onReloading: () => undefined, serve: () => undefined, onLoadFailed: () => undefined, onMessage: (message) => log.push(['화면으로', message.type]),
+    resetMapBeat: () => undefined, noteMapBeat: () => undefined, noteMapEvent: () => undefined,   // 버그 신고 기록(diag/watch) — 이 시험과 무관
   };
   const made = new Function(...Object.keys(names), body)(...Object.values(names));
   const say = (message) => made.receive({ nativeEvent: { data: JSON.stringify(message) } });

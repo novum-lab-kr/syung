@@ -52,8 +52,13 @@ import { whenWithdrawn } from '../map/locationConsent';
 import { useHeadingMeasure } from '../map/useHeadingMeasure';
 import { usePhoneHeading } from '../map/usePhoneHeading';
 import { useMyLocation } from '../map/useMyLocation';
+import { noteRide } from '../diag/ride';
+import { useDiagScreen } from '../diag/screen';
+import { diag } from '../diag/store';
 import { setMapTheme, useTheme } from '../theme/useTheme';
 
+// 진단 기록 tap 으로 남길 지도 누르기(다리 메시지 이름 → id map.<이름>)
+const MAP_TAPS: ReadonlySet<MapMessage['type']> = new Set(['stationTap', 'trainTap', 'busTap', 'eventTap', 'mapTap', 'mapLongPress']);
 // 지도(web setPadding)가 패딩을 옮기는 시간 300ms + 여유
 const PADDING_EASE_MS = 350;
 // 경로 막대 높이만큼 지도가 경로를 위로 맞추게(다리 showRoute padding.bottom — 화면 px)
@@ -190,10 +195,11 @@ export default function MapScreen() {
   const eventsNow = useRef<readonly DayEvent[]>([]);   // 핀을 눌렀을 때 번역된 글을 찾을 목록
 
   const onMessage = useCallback((message: MapMessage) => {
+    if (MAP_TAPS.has(message.type)) diag({ k: 'tap', id: `map.${message.type}` });   // 지도에서 누르기를 받음
     switch (message.type) {
       case 'ready':
         if (message.version !== BRIDGE_VERSION) setNotice(t('map.bridgeMismatch', { map: message.version, app: BRIDGE_VERSION }));
-        setReady(true); setColors(message.colors); setLineColors(message.colors); setMode(message.mode); setWantedMode(message.mode); noteMapMode(message.mode); setLoadError(null);
+        setReady(true); setColors(message.colors); setLineColors(message.colors); setMode(message.mode); setWantedMode(message.mode); noteMapMode(message.mode); diag({ k: 'mode', name: message.mode }); setLoadError(null);
         if (message.theme) { setThemeState(message.theme); setMapTheme(message.theme.theme); }
         if (message.prefs) setPrefs(message.prefs);
         followEvents(message.prefs, true);
@@ -234,6 +240,9 @@ export default function MapScreen() {
         if (!message.view && lastRideCard.current && selectedNow.current?.kind !== 'journey') { setJourney(null); shownPlan.current = null; map.current?.send({ type: 'clearRoute' }); }
         // 위치 공유(app/src/map/rideShare — 웹과 같은 동작): 타는 동안 길 · 목적지를 넘기고, 끝나면 끈다(도착 카드 뒤의 끝이면 끄지 않는다 — 받는 쪽 「도착했어요」)
         rideShareCard(message.view, lastRideCard.current, shownPlan.current, rideTo.current);
+        // 버그 신고 기록(src/diag/ride.ts): 타고 가기 시작 · 끝
+        if (message.view && !lastRideCard.current) noteRide('start', shownPlan.current?.legs[0]);
+        else if (!message.view && lastRideCard.current) noteRide('end');
         if (!message.view) setRideBusStops(null);   // 끝 — 다음 길에 옛 정류장 이름을 싣지 않게
         lastRideCard.current = message.view;
         followRideCard(message.view, shownPlan.current, rideTo.current);
@@ -246,7 +255,10 @@ export default function MapScreen() {
         break;
       case 'headingUp': setHeadingUp(message.on); break;
       case 'rideSky': setRideSky({ at: message.at, talk: message.talk }); break;
-      case 'rideLeg': followWebLeg(message.now); setAboard(message.now?.step === 'ride'); break;
+      case 'rideLeg':
+        followWebLeg(message.now); setAboard(message.now?.step === 'ride');
+        if (message.now) noteRide(message.now.step, shownPlan.current?.legs[message.now.leg]);   // 버그 신고 기록: 걷기 · 기다리기 · 타기 단계
+        break;
       // 버스 정류장 이름(공유 · 잠금 화면 맡김의 버스 구간 stations): 적어 두고, 타는 중이면 공유에 바로 한 번 다시 넘긴다(잠금 화면은 다음 맡기기 때 실린다)
       case 'rideBusStops':
         setRideBusStops(message.stops);
@@ -298,7 +310,7 @@ export default function MapScreen() {
         setSelected(null);
         break;
       }
-      case 'modeChanged': setMode(message.mode); setWantedMode(message.mode); noteMapMode(message.mode); break;   // 타고 가기 기록 사건의 mapMode(rideLog.ts)
+      case 'modeChanged': setMode(message.mode); setWantedMode(message.mode); noteMapMode(message.mode); diag({ k: 'mode', name: message.mode }); break;   // 타고 가기 기록 사건의 mapMode(rideLog.ts)
       case 'error':
         console.warn('지도 다리 오류', message.code, message.request ?? '', message.message);
         if (message.request === 'setMode') setWantedMode((current) => (current === mode ? current : mode));
@@ -314,7 +326,8 @@ export default function MapScreen() {
   // 지도가 처음부터 다시 뜬다 — ready 전에는 명령을 보내지 않는다(그린 경로는 ready 때 다시 그린다)
   // 개발자 모드(개발자 회원 + 켬)면 지도를 가짜 GPS 주소로 연다 — 바꾸면 지도가 다시 뜬다
   const devMode = useDevMode();
-  const onReloading = useCallback(() => { setRideBackground(null); setLockRide(null); setReady(false); setHeadingUp(false); setAboard(false); setSelected(null); setMenuOpen(false); setRide(null); setRideCard(null); lastRideCard.current = null; setRideSky(null); setRideHeight(0); setFollow({ id: null, letGo: null }); }, []);
+  // 다시 뜬 지도는 타고 가기를 이어 가지 않는다 — 진단 기록도 끝으로 적어 그 뒤 위치가 타는 중으로 쌓이지 않게
+  const onReloading = useCallback(() => { noteRide('end'); setRideBackground(null); setLockRide(null); setReady(false); setHeadingUp(false); setAboard(false); setSelected(null); setMenuOpen(false); setRide(null); setRideCard(null); lastRideCard.current = null; setRideSky(null); setRideHeight(0); setFollow({ id: null, letGo: null }); }, []);
 
   const clearRoute = useCallback(() => { shownPlan.current = null; send({ type: 'clearRoute' }); }, [send]);
   const showRoute = useCallback((plan: Plan) => {
@@ -452,13 +465,18 @@ export default function MapScreen() {
   // 측정 상자(10단계 · 개발자 회원이 메뉴에서 켰을 때만): 화면 fps · 방향 값 간격 · 센서 간격 · 지연을 지도 구석에 보인다
   useHeadingMeasure(ready, send);
 
+  // 진단 기록 screen — 지도 위 시트 · 메뉴 서랍 · 행사 창(경로 화면은 뿌리 레이아웃)
+  useDiagScreen(selected ? `sheet.${selected.kind}` : null);
+  useDiagScreen(menuOpen ? 'menu' : null);
+  useDiagScreen(eventModal ? 'event' : null);
+  useDiagScreen(rideEnding ? 'rideEnd' : null);
   // 메뉴를 열고 닫을 때 지도에 알린다(다리 v2 — 그래야 기온 · 날씨 글이 온다)
   const openMenu = useCallback((open: boolean) => { setMenuOpen(open); send({ type: 'skyOpen', open }); }, [send]);
 
   // 안드로이드 뒤로가기: 탑승 → 시트 → 경로 차례로 닫고, 다 닫혔으면 시스템 기본(메뉴는 Menu 가 먼저 받는다)
   useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (covered) return false;   // 회원 화면이 위에 있으면 그 화면 차례
+    // 차례대로 하나 닫기 — 닫은 것이 있으면 true
+    const backStep = (): boolean => {
       // 타고 가기 중 뒤로가기도 끝내기라 같은 확인을 탄다 — 묻는 중이면 물음만 닫는다(= 계속 가기 · 2026-12-03 아테나 결정).
       // 도착 카드(말풍선을 숨기고 웹이 도착 연기를 그림)는 물을 자리가 없어 그대로 끝낸다
       if (rideCard) {
@@ -471,6 +489,12 @@ export default function MapScreen() {
       if (selected) { closeSheet(); return true; }
       if (journey) { dropJourney(); return true; }
       return false;
+    };
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (covered) return false;   // 회원 화면이 위에 있으면 그 화면 차례
+      const handled = backStep();
+      if (handled) diag({ k: 'nav', op: 'back' });
+      return handled;
     });
     return () => subscription.remove();
   }, [covered, ride, rideCard, rideEnding, send, leaveRide, selected, journey, dropJourney, closeSheet]);
@@ -483,6 +507,7 @@ export default function MapScreen() {
   // 로그인은 웹처럼 서랍을 닫고 시트만(account/AccountScreen).
   const openAccount = () => { router.push('/account'); };
   const openTickets = () => { router.push('/account/tickets'); };
+  const openReport = () => { router.push('/account/report'); };
   // 길찾기 「승차권 등록」: 경로 목록은 그대로 두고 그 위에 값이 채워진 발권 화면(로그인 전이면 계정 묶음이 로그인 시트로 돌린다)
   const openTicketFrom = (draft: TicketDraft) => { setTicketDraft(draft); router.push('/account/ticket'); };
   const [menuAside, setMenuAsideState] = useState(false);
@@ -561,7 +586,7 @@ export default function MapScreen() {
       {/* Android 아래 내비 줄 단추 색도 앱 테마에 맞춘다(iOS 는 아무것도 안 한다). RN edge-to-edge 는 시작할 때 시스템 테마로 정하고 다시 안 정해서
           폰이 라이트 · 앱이 다크면 어두운 화면 위에 흰 막 + 검은 단추가 깔렸다(2026-12-09). 막은 app.json 플러그인 enforceContrast:false 로 없앤다 */}
       <NavigationBar style={theme.name === 'light' ? 'dark' : 'light'} />
-      <Header menuOpen={menuOpen} onMenu={() => openMenu(true)} />
+      <Header menuOpen={menuOpen} onMenu={() => { diag({ k: 'tap', id: 'menu.open' }); openMenu(true); }} />
       {/* collapsable={false}: 이 칸을 쌓기 맥락으로 묶는다. 없으면 Fabric 이 이 레이아웃 전용 View 를 납작하게 펴서 안의 타고 가기 줄(zIndex 21) ·
           끝 단추(22)가 메뉴 서랍(20)과 같은 층에서 겨뤄 메뉴 위로 올라왔다(2026-12-09 사용자 「햄버거 메뉴 클릭하면 지도에 떠있는 단추버튼이랑 겹친다」) */}
       <View style={styles.mapArea} collapsable={false}>
@@ -588,12 +613,12 @@ export default function MapScreen() {
 
         {/* 폰 방향으로 지도 돌리기: 내 위치 단추 아래, 타고 가는 동안은 끝내기 · 위치 공유 단추 아래(웹 .heading-ctrl 과 같은 자리). 방향을 받은 뒤에만 보인다 */}
         {ready && !ride && !aboard && !rideCard?.info && !rideCard?.arrival && !rideEnding && (headingPoint || headingUp) ? (
-          <HeadingButton on={headingUp} point={headingPoint} top={riding ? HEADING_TOP_RIDE : HEADING_TOP} onPress={() => send({ type: 'headingUp', on: !headingUp })} />
+          <HeadingButton on={headingUp} point={headingPoint} top={riding ? HEADING_TOP_RIDE : HEADING_TOP} onPress={() => { diag({ k: 'tap', id: 'headingUp' }); send({ type: 'headingUp', on: !headingUp }); }} />
         ) : null}
 
         {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} /> : null}
         {/* 행사가 켜져 있는 동안은 시트를 머리만 남게 내려도 숨긴다(2026-12-17 사용자) */}
-        {ready && !selected && !ride && !riding && !eventsOn ? <RouteButton onPress={() => setSelected({ kind: 'journey' })} /> : null}
+        {ready && !selected && !ride && !riding && !eventsOn ? <RouteButton onPress={() => { diag({ k: 'tap', id: 'route' }); setSelected({ kind: 'journey' }); }} /> : null}
 
         {/* 도착(view.arrival)은 웹이 지도 속 도착 연기(MapArrival)를 그린다 — 앱 말풍선은 숨긴다(2026-12-01 사용자 ㉯ · 끝은 그대로 rideCard null) */}
         {rideCard && !rideCard.arrival ? <RideCard view={rideCard} sky={rideSky} onAct={(act) => send({ type: 'rideAct', ...act })} onDetour={rideDetour} onHeight={setRideHeight} ending={rideEnding} onEnding={setRideEnding} /> : null}
@@ -626,7 +651,7 @@ export default function MapScreen() {
         </SheetHeightContext.Provider>
         {eventModal ? <EventModal view={eventModal} onRoute={() => eventRoute(eventModal)} onClose={() => setEventModal(null)} /> : null}
       </View>
-      <Menu open={menuOpen} covered={covered} aside={menuOpen && menuAside} onClose={() => openMenu(false)} wantedMode={wantedMode} onAccount={openAccount} onTickets={openTickets}
+      <Menu open={menuOpen} covered={covered} aside={menuOpen && menuAside} onClose={() => openMenu(false)} wantedMode={wantedMode} onAccount={openAccount} onTickets={openTickets} onReport={openReport}
         themeState={themeState} sky={sky} prefs={prefs} onTheme={(choice) => send({ type: 'setTheme', choice })}
         onPref={(key, value) => { if (key === 'speed') send({ type: 'setPref', key, value: Number(value) }); else send({ type: 'setPref', key, value: value === true }); }}
         onPickMode={(next) => { setWantedMode(next); send({ type: 'setMode', mode: next }); }} />

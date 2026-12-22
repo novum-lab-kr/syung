@@ -28,6 +28,8 @@ const location = {
 globalThis.fakeLocation = location;
 
 const STUBS = {
+  // 버그 신고 기록(diag/ride → store)이 부른다 — 파일 저장 모듈 없는 빌드로 두어 메모리에만 쌓는다
+  expo: 'export const requireOptionalNativeModule = () => null;',
   './useMyLocation': 'export const loadLocation = async () => globalThis.fakeLocation;',
   './locationConsent': 'export const ensureLocationConsent = async () => true; export const ensureLocationConsentQuietly = async () => globalThis.fakeGeo.quiet ?? true; export const hasConsent = () => true; export const subscribeConsent = () => () => {};',
   './locationSettings': 'export const grantLocation = async () => globalThis.fakeGeo.granted;',

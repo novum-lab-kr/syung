@@ -8,6 +8,7 @@
 <!-- 초안(2026-12-01 syung-fe): 운영자 검토 전. [확인 필요] 칸을 채우고 맨 위 '초안' 띠를 지운 뒤 게시한다.
      근거 코드: maplibre_runtime.mts(첫 방문 위치) · user/account.mts(승차권 내 위치 좌표 저장) · lib/journey-ui.mts(/route · /api/place near=지도 가운데) · server/sources/kakao.py(near → 카카오) · app/app.json(위치 WhenInUse).
      위치 공유 링크는 2026-12-05 추가(server/services/ride_share.py — 위치를 받지 않고 역 · 열차 이름만 보임).
+     버그 신고는 2026-12-22 추가(server/services/bug_reports.py · app/src/diag/rules.ts · 계획서 「legal 답」 — 위치는 고를 때만 · 90일 · 탈퇴하면 지움).
      privacy.html 과 같은 모양. 법 조문 번호는 확인한 것만 적는다(이 문서는 조문을 인용하지 않았다). -->
 <style>
   :root{color-scheme:light dark;--ink:#1d1f21;--muted:#5d5a4e;--rule:#ece6cf;--paper:#fffdf6;--warn:#fff1a8}
@@ -64,15 +65,16 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
   <tr><td>타고 가기 시험 기록(운영진이 정한 개발자 회원만 · 웹)</td><td>개발자 회원이 지도에서 타고 가기를 쓰는 동안 5초에 한 점</td><td>위도 · 경도 · 정확도 · 속도 · 방향을 노선 · 열차 · 판정 · 센서 값과 함께 서버 파일에 <b>저장</b>(회원번호는 싣지 않음 · 날짜별 90일 뒤 지움). 일반 이용자는 쌓지도 보내지도 않음 · 이전에 로그인 없이 받았던 웹 기록은 지금은 받지 않고 같은 90일 뒤에 지움(개인정보처리방침 2절)</td></tr>
   <tr><td>잠금 화면 길찾기</td><td>「이 길로 출발」을 눌렀을 때</td><td>내 위치는 받지 않음. 이용자가 고른 길(역 · 시각)만 개인정보처리방침 2절 · 3절대로 다룸</td></tr>
   <tr><td>위치 공유 링크(로그인한 회원)</td><td>위치를 받지 않음 — 타고 가기가 이미 판정한 지금 구간 · 단계 · 탄 열차 번호만 보냄</td><td>맡긴 길과 지금 구간을 서버에 두고 서버가 탄 열차를 따라가 링크를 가진 사람에게 역 · 열차 · 도착 예정만 보여 줌(좌표 없음 · 보유 기간은 개인정보처리방침 2절)</td></tr>
+  <tr><td>버그 신고(슝 앱 · 「위치 기록도 같이 보내기」를 골랐을 때)</td><td>위치 동의 · 권한이 있는 상태로 타고 가기 · 길 안내를 쓰는 동안 앱이 이미 받은 위치를 10초에 한 번까지(와 타고 가기 단계가 바뀔 때) 이 기기에 7일 동안 적어 둠. 평소 지도를 보는 동안의 위치는 적지 않음</td><td>이용자가 슝 앱 메뉴 「버그 신고」에서 「위치 기록도 같이 보내기」를 고르고 보낼 때만 그 기록(위도 · 경도 · 정확도)을 서버 파일에 <b>저장</b>(로그인했으면 회원번호와 이어 · 받은 날부터 90일 뒤 지움 · 탈퇴하면 지움). 고르지 않으면 좌표를 빼고 보내며 서버도 좌표를 버림(개인정보처리방침 2절)</td></tr>
 </table>
-<p>슝 앱 서버는 요청 기록(로그)을 남기지 않습니다(그 앞의 웹 서버는 <span class="todo">[확인 필요: Caddy 접속 기록 여부 · 보관 기간]</span>). 위 표 말고는 내 위치를 모으지 않습니다. 회원과 이어 보관하는 위치는 승차권 좌표뿐이고, 이동 경로는 개발자 회원의 시험 기록만 회원번호 없이 남습니다.
+<p>슝 앱 서버는 요청 기록(로그)을 남기지 않습니다(그 앞의 웹 서버는 <span class="todo">[확인 필요: Caddy 접속 기록 여부 · 보관 기간]</span>). 위 표 말고는 내 위치를 모으지 않습니다. 회원과 이어 보관하는 위치는 승차권 좌표와 이용자가 위치를 같이 보내기로 고른 버그 신고의 위치 기록뿐이고, 이동 경로는 개발자 회원의 시험 기록만 회원번호 없이 남습니다.
 지도 웹의 방문 통계(Google 애널리틱스)에는 위치 · 역 이름 · 출발지 · 도착지를 보내지 않습니다(개인정보처리방침 3절).</p>
 
 <h2>3. 위치 정보의 이용 · 제공</h2>
 <ul>
   <li>위치 좌표는 위 표의 서비스를 하는 데만 쓰고 다른 목적에 쓰지 않습니다.</li>
   <li>제3자 제공: 장소 검색의 지도 중심 좌표를 카카오(로컬 검색)로 넘깁니다. 그 밖에 내 위치를 제3자에게 제공하지 않습니다. 단 이용자가 켠 위치 공유는 좌표 대신 역 · 열차 이름으로 링크를 가진 사람에게 보입니다(개인정보처리방침 3절). 카카오 쪽의 보유 기간 · 처리: <span class="todo">[확인 필요: 카카오 로컬 API 약관 확인 후 기재]</span></li>
-  <li>보유 기간: 길찾기 좌표는 저장하지 않고, 장소 검색 · 날씨는 위 표대로 메모리에만 잠시 둡니다. 승차권 좌표는 승차권을 지우거나 탈퇴할 때까지, 개발자 회원 시험 기록은 날짜별 90일입니다.</li>
+  <li>보유 기간: 길찾기 좌표는 저장하지 않고, 장소 검색 · 날씨는 위 표대로 메모리에만 잠시 둡니다. 승차권 좌표는 승차권을 지우거나 탈퇴할 때까지, 개발자 회원 시험 기록은 날짜별 90일입니다. 버그 신고용 위치 기록은 이 기기에 7일, 버그 신고로 보낸 것은 받은 날부터 90일(탈퇴하면 바로 지움)입니다.</li>
   <li>이용 · 제공 사실 확인자료의 보관: <span class="todo">[확인 필요: 위치정보법상 이용 · 제공 사실 확인자료 자동 기록 · 보관 의무에 해당하는지(법무 확인) — 지금 슝 앱 서버는 로그를 남기지 않음 · 웹 서버 쪽은 확인 못 함]</span></li>
 </ul>
 
@@ -80,7 +82,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <ul>
   <li>동의: 이 기기에서 위치를 처음 쓰려 할 때 위치 권한을 묻기 전에 동의 화면이 뜨고, 「동의하고 계속」을 눌러야 위치를 받습니다. 「취소」하면 그 기능만 멈추고 다음에 위치를 쓰려 할 때 다시 묻습니다. 동의한 날짜는 이 기기에만 저장하고(웹 localStorage · 앱 보안 저장소, 이름 syung.location-consent) 서버로 보내지 않습니다. 동의 철회: 메뉴의 「성능 · 배터리」(앱은 같은 이름의 쪽) 안 「위치 동의 철회」를 누르면 이 기기의 동의 기록을 지우고 위치 받기를 멈추며, 다음에 위치를 쓰려 하면 동의 화면이 다시 뜹니다(웹 · 앱 같음). 브라우저의 위치 권한(웹) 또는 휴대폰 설정의 위치 권한(앱)을 끄면 기기가 위치를 건네는 것 자체를 막을 수 있습니다.</li>
   <li>위치 권한은 브라우저 · 휴대폰 설정에서 언제든 끌 수 있습니다. 끄면 「내 위치」 기능만 못 쓰고 지도 · 길찾기(장소로 출발지 고르기)는 그대로 씁니다.</li>
-  <li>저장된 위치(승차권 좌표)는 메뉴 → 승차권에서 고치거나 지울 수 있고, 내 정보 → 탈퇴로 모두 지워집니다.</li>
+  <li>저장된 위치(승차권 좌표)는 메뉴 → 승차권에서 고치거나 지울 수 있고, 내 정보 → 탈퇴로 모두 지워집니다. 로그인하고 보낸 버그 신고의 위치도 탈퇴로 지워집니다(로그인 없이 보낸 것은 개인정보처리방침 2절).</li>
   <li>위치 정보 열람 · 정정 · 삭제 · 동의 철회의 그 밖의 요청: 개인정보처리방침 7절 연락처 또는 <span class="todo">[확인 필요: 위치정보 관리책임자 · 연락처]</span></li>
   <li>미성년자 · 법정대리인 동의 관련: <span class="todo">[확인 필요: 해당 여부(법무 확인)]</span></li>
 </ul>
@@ -89,7 +91,8 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <p>위치가 틀리거나 늦을 수 있고(기기 GPS 오차 · 실내 · 지하), 길찾기는 참고용입니다(이용약관 7절). 위치정보와 관련한 분쟁 처리 · 손해배상: <span class="todo">[확인 필요: 분쟁 조정 · 배상 기준(법무 확인)]</span></p>
 
 <h2>6. 바뀔 때</h2>
-<p>이 약관이 바뀌면 이 페이지로 알립니다. 미리 알리는 기간 · 시행일: <span class="todo">[확인 필요: 기간 · 시행일]</span></p>
+<p>이 약관이 바뀌면 이 페이지로 알립니다. 미리 알리는 기간: <span class="todo">[확인 필요: 기간]</span></p>
+<p>시행일: 2026년 12월 22일</p>
 </main>
 <main lang="en" data-title="슝 Location-Based Service Terms (draft)">
 <p class="draft"><b>Draft</b> — Not yet reviewed by the operator. It will be published after the yellow fields (to be confirmed) are filled in.</p>
@@ -113,15 +116,16 @@ They state only the facts of how 슝 currently uses location in its code. Items 
   <tr><td>Ride-along test records (only developer members designated by the operators · web)</td><td>One point every 5 seconds while a developer member uses ride-along on the map</td><td>Latitude · longitude · accuracy · speed · heading are <b>stored</b> in server files together with line · train · judgments · sensor values (member number not included · deleted after 90 days by date). For regular users nothing is collected or sent · web records previously received without login are no longer received and are deleted after the same 90 days (Privacy Policy Section 2)</td></tr>
   <tr><td>Lock screen directions</td><td>When you tap "Go this way"</td><td>My location is not received. Only the route chosen by the user (stations · times) is handled as described in Sections 2 · 3 of the Privacy Policy</td></tr>
   <tr><td>Location sharing link (logged-in members)</td><td>Location is not received — only the current segment · step · boarded train number already determined by ride-along are sent</td><td>The entrusted route and current segment are kept on the server, the server follows the boarded train, and people with the link are shown only stations · trains · estimated arrival (no coordinates · retention period in Privacy Policy Section 2)</td></tr>
+  <tr><td>Bug reports (슝 app · when "Send location records too" is chosen)</td><td>While ride-along · navigation is used with location consent · permission, the locations the app has already received are written on this device for 7 days, at most once every 10 seconds (and when the ride-along step changes). Locations while just viewing the map are not written</td><td>Only when the user chooses "Send location records too" in "Report a bug" in the 슝 app menu and sends the report, those records (latitude · longitude · accuracy) are <b>stored</b> in a server file (linked to the member number if logged in · deleted 90 days after the day received · deleted on account deletion). If not chosen, the report is sent without coordinates and the server also discards coordinates (Privacy Policy Section 2)</td></tr>
 </table>
-<p>The 슝 app server does not keep request records (logs) (for the web server in front of it: <span class="todo">[To be confirmed: whether Caddy keeps access records · retention period]</span>). Apart from the table above, we do not collect your location. The only location kept linked to a member is ticket coordinates, and movement paths remain only in developer members' test records, without member numbers.
+<p>The 슝 app server does not keep request records (logs) (for the web server in front of it: <span class="todo">[To be confirmed: whether Caddy keeps access records · retention period]</span>). Apart from the table above, we do not collect your location. The only locations kept linked to a member are ticket coordinates and the location records of bug reports the user chose to send with location, and movement paths remain only in developer members' test records, without member numbers.
 Location · station names · start points · destinations are not sent to the map web's visit statistics (Google Analytics) (Privacy Policy Section 3).</p>
 
 <h2>3. Use · provision of location information</h2>
 <ul>
   <li>Location coordinates are used only to provide the services in the table above and not for any other purpose.</li>
   <li>Provision to third parties: The map center coordinates for place search are passed to Kakao (Local search). Otherwise your location is not provided to third parties. However, location sharing turned on by the user is shown to people with the link as station · train names instead of coordinates (Privacy Policy Section 3). Retention period · handling on Kakao's side: <span class="todo">[To be confirmed: to be stated after checking the Kakao Local API terms]</span></li>
-  <li>Retention period: Directions coordinates are not stored, and place search · weather are kept only briefly in memory as in the table above. Ticket coordinates are kept until the ticket is deleted or the account is deleted, and developer member test records for 90 days by date.</li>
+  <li>Retention period: Directions coordinates are not stored, and place search · weather are kept only briefly in memory as in the table above. Ticket coordinates are kept until the ticket is deleted or the account is deleted, and developer member test records for 90 days by date. Location records for bug reports are kept on this device for 7 days, and those sent with a bug report for 90 days from the day received (deleted immediately on account deletion).</li>
   <li>Keeping records confirming use · provision: <span class="todo">[To be confirmed: whether the duty to automatically record · keep records confirming use · provision under the Location Information Act applies (legal review) — the 슝 app server currently keeps no logs · the web server side could not be confirmed]</span></li>
 </ul>
 
@@ -129,7 +133,7 @@ Location · station names · start points · destinations are not sent to the ma
 <ul>
   <li>Consent: When you first try to use location on this device, a consent screen appears before location permission is requested, and location is received only after you tap "Agree and continue". If you "Cancel", only that feature stops and you are asked again the next time you try to use location. The date of consent is stored only on this device (web localStorage · app secure storage, name syung.location-consent) and not sent to the server. Withdrawing consent: Tapping "Withdraw location consent" in "Performance · battery" in the menu (the page with the same name in the app) deletes this device's consent record and stops receiving location, and the consent screen appears again the next time you try to use location (same on web · app). Turning off the browser's location permission (web) or the phone settings' location permission (app) can block the device from handing over location at all.</li>
   <li>Location permission can be turned off at any time in browser · phone settings. If you turn it off, only the "My location" features cannot be used, and the map · directions (choosing a start point by place) still work.</li>
-  <li>Stored locations (ticket coordinates) can be edited or deleted in Menu → Tickets, and are all deleted by My info → Delete account.</li>
+  <li>Stored locations (ticket coordinates) can be edited or deleted in Menu → Tickets, and are all deleted by My info → Delete account. Locations in bug reports sent while logged in are also deleted by account deletion (for those sent without logging in, see Privacy Policy Section 2).</li>
   <li>Other requests to view · correct · delete location information · withdraw consent: the contact in Privacy Policy Section 7 or <span class="todo">[To be confirmed: location information manager · contact]</span></li>
   <li>Regarding minors · legal guardian consent: <span class="todo">[To be confirmed: whether applicable (legal review)]</span></li>
 </ul>
@@ -138,7 +142,8 @@ Location · station names · start points · destinations are not sent to the ma
 <p>Location may be wrong or late (device GPS error · indoors · underground), and directions are for reference only (Terms of Service Section 7). Dispute handling · compensation related to location information: <span class="todo">[To be confirmed: dispute mediation · compensation criteria (legal review)]</span></p>
 
 <h2>6. When these terms change</h2>
-<p>If these terms change, we will announce it on this page. Advance notice period · effective date: <span class="todo">[To be confirmed: period · effective date]</span></p>
+<p>If these terms change, we will announce it on this page. Advance notice period: <span class="todo">[To be confirmed: period]</span></p>
+<p>Effective date: December 22, 2026</p>
 </main>
 <main lang="ja" data-title="슝 位置情報サービス利用規約（草案）">
 <p class="draft"><b>草案</b> — 運営者の確認前です。黄色の欄（要確認）を埋めてから掲載します。</p>
@@ -162,15 +167,16 @@ Location · station names · start points · destinations are not sent to the ma
   <tr><td>乗車案内のテスト記録（運営陣が指定した開発者会員のみ・ウェブ）</td><td>開発者会員が地図で乗車案内を使っている間、5秒に1点</td><td>緯度・経度・精度・速度・方向を、路線・列車・判定・センサー値とともにサーバーのファイルに<b>保存</b>（会員番号は含めない・日付ごとに90日後に削除）。一般利用者は記録も送信もしない・以前ログインなしで受け取っていたウェブの記録は現在は受け取らず、同じく90日後に削除（プライバシーポリシー第2節）</td></tr>
   <tr><td>ロック画面の経路案内</td><td>「このルートで出発」を押したとき</td><td>現在地は受け取らない。利用者が選んだ経路（駅・時刻）だけをプライバシーポリシー第2節・第3節のとおりに扱う</td></tr>
   <tr><td>位置共有リンク（ログインした会員）</td><td>位置を受け取らない — 乗車案内がすでに判定した現在の区間・段階・乗った列車番号だけを送る</td><td>預けた経路と現在の区間をサーバーに置き、サーバーが乗った列車を追って、リンクを持つ人に駅・列車・到着予定だけを見せる（座標なし・保有期間はプライバシーポリシー第2節）</td></tr>
+  <tr><td>バグ報告（슝 アプリ・「位置の記録も送る」を選んだとき）</td><td>位置の同意・権限がある状態で乗車案内・経路案内を使う間、アプリがすでに受け取った位置を10秒に1回まで（と乗車案内の段階が変わったとき）この端末に7日間書き留める。ふだん地図を見ている間の位置は書き留めない</td><td>利用者が 슝 アプリのメニュー「バグを報告」で「位置の記録も送る」を選んで送ったときだけ、その記録（緯度・経度・精度）をサーバーのファイルに<b>保存</b>（ログインしていれば会員番号と結びつけて・受け取った日から90日後に削除・退会すると削除）。選ばなければ座標を除いて送り、サーバーも座標を捨てる（プライバシーポリシー第2節）</td></tr>
 </table>
-<p>슝 アプリのサーバーはリクエストの記録（ログ）を残しません（その前のウェブサーバーは<span class="todo">[要確認：Caddy のアクセス記録の有無・保管期間]</span>）。上の表以外では現在地を集めません。会員と結びつけて保管する位置は乗車券の座標だけで、移動経路は開発者会員のテスト記録だけが会員番号なしで残ります。
+<p>슝 アプリのサーバーはリクエストの記録（ログ）を残しません（その前のウェブサーバーは<span class="todo">[要確認：Caddy のアクセス記録の有無・保管期間]</span>）。上の表以外では現在地を集めません。会員と結びつけて保管する位置は乗車券の座標と、利用者が位置も送ると選んだバグ報告の位置の記録だけで、移動経路は開発者会員のテスト記録だけが会員番号なしで残ります。
 地図ウェブの訪問統計（Google アナリティクス）には位置・駅名・出発地・到着地を送りません（プライバシーポリシー第3節）。</p>
 
 <h2>3. 位置情報の利用・提供</h2>
 <ul>
   <li>位置座標は上の表のサービスを行うためだけに使い、他の目的には使いません。</li>
   <li>第三者提供：場所検索の地図中心座標をカカオ（ローカル検索）に渡します。それ以外に現在地を第三者に提供しません。ただし利用者がオンにした位置共有は、座標の代わりに駅・列車名でリンクを持つ人に表示されます（プライバシーポリシー第3節）。カカオ側の保有期間・処理：<span class="todo">[要確認：カカオ ローカル API の規約を確認後に記載]</span></li>
-  <li>保有期間：経路検索の座標は保存せず、場所検索・天気は上の表のとおりメモリにしばらく置くだけです。乗車券の座標は乗車券を削除するか退会するまで、開発者会員のテスト記録は日付ごとに90日です。</li>
+  <li>保有期間：経路検索の座標は保存せず、場所検索・天気は上の表のとおりメモリにしばらく置くだけです。乗車券の座標は乗車券を削除するか退会するまで、開発者会員のテスト記録は日付ごとに90日です。バグ報告用の位置の記録はこの端末に7日、バグ報告で送ったものは受け取った日から90日（退会するとすぐに削除）です。</li>
   <li>利用・提供事実確認資料の保管：<span class="todo">[要確認：位置情報法上の利用・提供事実確認資料の自動記録・保管義務に該当するかどうか（法務確認）— 現在 슝 アプリのサーバーはログを残さない・ウェブサーバー側は確認できていない]</span></li>
 </ul>
 
@@ -178,7 +184,7 @@ Location · station names · start points · destinations are not sent to the ma
 <ul>
   <li>同意：この端末で初めて位置を使おうとしたとき、位置情報の許可を求める前に同意画面が表示され、「同意して続ける」を押してはじめて位置を受け取ります。「キャンセル」するとその機能だけが止まり、次に位置を使おうとしたときに再び尋ねます。同意した日付はこの端末にのみ保存し（ウェブ localStorage・アプリのセキュアストレージ、名前 syung.location-consent）、サーバーには送りません。同意の撤回：メニューの「性能 · バッテリー」（アプリは同じ名前のページ）内の「位置情報の同意を撤回」を押すと、この端末の同意記録を削除して位置の受け取りを止め、次に位置を使おうとすると同意画面が再び表示されます（ウェブ・アプリ共通）。ブラウザの位置情報の許可（ウェブ）または携帯電話の設定の位置情報の許可（アプリ）をオフにすると、端末が位置を渡すこと自体を止めることができます。</li>
   <li>位置情報の許可はブラウザ・携帯電話の設定でいつでもオフにできます。オフにすると「現在地」の機能だけが使えなくなり、地図・経路検索（場所で出発地を選ぶ）はそのまま使えます。</li>
-  <li>保存された位置（乗車券の座標）はメニュー → 乗車券で修正・削除でき、マイ情報 → 退会ですべて削除されます。</li>
+  <li>保存された位置（乗車券の座標）はメニュー → 乗車券で修正・削除でき、マイ情報 → 退会ですべて削除されます。ログインして送ったバグ報告の位置も退会で削除されます（ログインせずに送ったものはプライバシーポリシー第2節）。</li>
   <li>位置情報の閲覧・訂正・削除・同意撤回に関するその他の要請：プライバシーポリシー第7節の連絡先または<span class="todo">[要確認：位置情報管理責任者・連絡先]</span></li>
   <li>未成年者・法定代理人の同意について：<span class="todo">[要確認：該当するかどうか（法務確認）]</span></li>
 </ul>
@@ -187,7 +193,8 @@ Location · station names · start points · destinations are not sent to the ma
 <p>位置は誤っていたり遅れたりすることがあり（端末の GPS 誤差・屋内・地下）、経路検索は参考用です（利用規約第7節）。位置情報に関する紛争処理・損害賠償：<span class="todo">[要確認：紛争調停・賠償基準（法務確認）]</span></p>
 
 <h2>6. 変わるとき</h2>
-<p>この規約が変わる場合はこのページでお知らせします。事前に知らせる期間・施行日：<span class="todo">[要確認：期間・施行日]</span></p>
+<p>この規約が変わる場合はこのページでお知らせします。事前に知らせる期間：<span class="todo">[要確認：期間]</span></p>
+<p>施行日：2026年12月22日</p>
 </main>
 <main lang="zh-Hans" data-title="슝 位置服务条款（草案）">
 <p class="draft"><b>草案</b> — 尚未经运营者审核。黄色栏（待确认）填写完成后再发布。</p>
@@ -211,15 +218,16 @@ Location · station names · start points · destinations are not sent to the ma
   <tr><td>乘车导航测试记录（仅限运营团队指定的开发者会员 · 网页）</td><td>开发者会员在地图上使用乘车导航期间，每5秒一个点</td><td>将纬度 · 经度 · 精度 · 速度 · 方向与线路 · 列车 · 判定 · 传感器数值一起<b>保存</b>在服务器文件中（不含会员编号 · 按日期90天后删除）。普通用户既不记录也不发送 · 以前未登录时接收的网页记录现在不再接收，并同样在90天后删除（隐私政策第2节）</td></tr>
   <tr><td>锁屏导航</td><td>点击“走这条路线”时</td><td>不获取我的位置。仅按隐私政策第2节 · 第3节处理用户选择的路线（车站 · 时间）</td></tr>
   <tr><td>位置分享链接（已登录会员）</td><td>不获取位置 — 仅发送乘车导航已判定的当前路段 · 阶段 · 所乘列车编号</td><td>将托付的路线和当前路段保存在服务器上，由服务器跟踪所乘列车，仅向持有链接的人显示车站 · 列车 · 预计到达（无坐标 · 保存期限见隐私政策第2节）</td></tr>
+  <tr><td>问题报告（슝 应用 · 选择“一并发送位置记录”时）</td><td>在有位置同意 · 权限的状态下使用乘车导航 · 路线导航期间，将应用已获取的位置每10秒最多一次（以及乘车导航阶段变化时）在本设备上记录7天。平时查看地图时的位置不记录</td><td>仅当用户在 슝 应用菜单“报告问题”中选择“一并发送位置记录”并发送时，才将该记录（纬度 · 经度 · 精度）<b>保存</b>在服务器文件中（如已登录则与会员编号关联 · 自收到之日起90天后删除 · 注销账号时删除）。未选择时去掉坐标发送，服务器也会丢弃坐标（隐私政策第2节）</td></tr>
 </table>
-<p>슝 应用服务器不保留请求记录（日志）（其前面的网页服务器<span class="todo">[待确认：Caddy 是否保留访问记录 · 保存期限]</span>）。除上表外，不收集我的位置。与会员关联保存的位置只有乘车券坐标，移动轨迹仅在开发者会员的测试记录中以不含会员编号的方式保留。
+<p>슝 应用服务器不保留请求记录（日志）（其前面的网页服务器<span class="todo">[待确认：Caddy 是否保留访问记录 · 保存期限]</span>）。除上表外，不收集我的位置。与会员关联保存的位置只有乘车券坐标和用户选择一并发送位置的问题报告中的位置记录，移动轨迹仅在开发者会员的测试记录中以不含会员编号的方式保留。
 地图网页的访问统计（Google Analytics）不发送位置 · 站名 · 起点 · 终点（隐私政策第3节）。</p>
 
 <h2>3. 位置信息的使用 · 提供</h2>
 <ul>
   <li>位置坐标仅用于提供上表中的服务，不用于其他目的。</li>
   <li>向第三方提供：将地点搜索的地图中心坐标传给 Kakao（本地搜索）。除此之外不向第三方提供我的位置。但用户开启的位置分享会以车站 · 列车名称代替坐标向持有链接的人显示（隐私政策第3节）。Kakao 一方的保存期限 · 处理：<span class="todo">[待确认：确认 Kakao 本地 API 条款后记载]</span></li>
-  <li>保存期限：路线查询坐标不保存，地点搜索 · 天气按上表仅在内存中短暂保存。乘车券坐标保存到删除乘车券或注销为止，开发者会员测试记录按日期保存90天。</li>
+  <li>保存期限：路线查询坐标不保存，地点搜索 · 天气按上表仅在内存中短暂保存。乘车券坐标保存到删除乘车券或注销为止，开发者会员测试记录按日期保存90天。问题报告用的位置记录在本设备上保存7天，随问题报告发送的自收到之日起保存90天（注销账号时立即删除）。</li>
   <li>使用 · 提供事实确认资料的保存：<span class="todo">[待确认：是否属于位置信息法规定的使用 · 提供事实确认资料自动记录 · 保存义务（法务确认）— 目前 슝 应用服务器不保留日志 · 网页服务器一方未能确认]</span></li>
 </ul>
 
@@ -227,7 +235,7 @@ Location · station names · start points · destinations are not sent to the ma
 <ul>
   <li>同意：在本设备上首次尝试使用位置时，会在请求位置权限之前显示同意界面，点击“同意并继续”后才获取位置。点击“取消”则只停止该功能，下次尝试使用位置时会再次询问。同意日期仅保存在本设备上（网页 localStorage · 应用安全存储，名称 syung.location-consent），不发送到服务器。撤回同意：在菜单的“性能 · 电量”（应用中为同名页面）中点击“撤回位置授权”，会删除本设备的同意记录并停止获取位置，下次尝试使用位置时会再次显示同意界面（网页 · 应用相同）。关闭浏览器的位置权限（网页）或手机设置中的位置权限（应用），可以阻止设备提供位置本身。</li>
   <li>位置权限可以随时在浏览器 · 手机设置中关闭。关闭后只是无法使用“我的位置”功能，地图 · 路线查询（按地点选择起点）仍可照常使用。</li>
-  <li>保存的位置（乘车券坐标）可以在菜单 → 乘车券中修改或删除，通过我的信息 → 注销账号全部删除。</li>
+  <li>保存的位置（乘车券坐标）可以在菜单 → 乘车券中修改或删除，通过我的信息 → 注销账号全部删除。登录后发送的问题报告中的位置也会在注销账号时删除（未登录发送的见隐私政策第2节）。</li>
   <li>查阅 · 更正 · 删除位置信息 · 撤回同意的其他请求：隐私政策第7节的联系方式或<span class="todo">[待确认：位置信息管理负责人 · 联系方式]</span></li>
   <li>关于未成年人 · 法定代理人同意：<span class="todo">[待确认：是否适用（法务确认）]</span></li>
 </ul>
@@ -236,7 +244,8 @@ Location · station names · start points · destinations are not sent to the ma
 <p>位置可能有误或延迟（设备 GPS 误差 · 室内 · 地下），路线查询仅供参考（服务条款第7节）。与位置信息相关的争议处理 · 损害赔偿：<span class="todo">[待确认：争议调解 · 赔偿标准（法务确认）]</span></p>
 
 <h2>6. 变更时</h2>
-<p>本条款变更时将在本页面通知。事先通知的期限 · 生效日期：<span class="todo">[待确认：期限 · 生效日期]</span></p>
+<p>本条款变更时将在本页面通知。事先通知的期限：<span class="todo">[待确认：期限]</span></p>
+<p>生效日期：2026年12月22日</p>
 </main>
 <main lang="zh-Hant" data-title="슝 定位服務條款（草案）">
 <p class="draft"><b>草案</b> — 尚未經營運者審閱。黃色欄位（待確認）填寫完成後再發布。</p>
@@ -260,15 +269,16 @@ Location · station names · start points · destinations are not sent to the ma
   <tr><td>乘車導航測試紀錄（僅限營運團隊指定的開發者會員 · 網頁）</td><td>開發者會員在地圖上使用乘車導航期間，每5秒一個點</td><td>將緯度 · 經度 · 精確度 · 速度 · 方向與路線 · 列車 · 判定 · 感測器數值一起<b>儲存</b>在伺服器檔案中（不含會員編號 · 按日期90天後刪除）。一般使用者既不記錄也不傳送 · 以前未登入時接收的網頁紀錄現在不再接收，並同樣在90天後刪除（隱私權政策第2節）</td></tr>
   <tr><td>鎖定畫面導航</td><td>點選「走這條路線」時</td><td>不取得我的位置。僅按隱私權政策第2節 · 第3節處理使用者選擇的路線（車站 · 時間）</td></tr>
   <tr><td>位置分享連結（已登入會員）</td><td>不取得位置 — 僅傳送乘車導航已判定的目前路段 · 階段 · 所乘列車編號</td><td>將託付的路線和目前路段保存在伺服器上，由伺服器追蹤所乘列車，僅向持有連結的人顯示車站 · 列車 · 預計到達（無座標 · 保存期間見隱私權政策第2節）</td></tr>
+  <tr><td>問題回報（슝 App · 選擇「一併傳送位置紀錄」時）</td><td>在有位置同意 · 權限的狀態下使用乘車導航 · 路線導航期間，將 App 已取得的位置每10秒最多一次（以及乘車導航階段變化時）在本裝置上記錄7天。平時查看地圖時的位置不記錄</td><td>僅在使用者於 슝 App 選單「回報問題」中選擇「一併傳送位置紀錄」並傳送時，才將該紀錄（緯度 · 經度 · 精度）<b>儲存</b>在伺服器檔案中（如已登入則與會員編號關聯 · 自收到之日起90天後刪除 · 刪除帳號時刪除）。未選擇時去掉座標傳送，伺服器也會丟棄座標（隱私權政策第2節）</td></tr>
 </table>
-<p>슝 App 伺服器不保留請求紀錄（日誌）（其前方的網頁伺服器<span class="todo">[待確認：Caddy 是否保留存取紀錄 · 保存期間]</span>）。除上表外，不收集我的位置。與會員關聯保存的位置只有乘車券座標，移動軌跡僅在開發者會員的測試紀錄中以不含會員編號的方式保留。
+<p>슝 App 伺服器不保留請求紀錄（日誌）（其前方的網頁伺服器<span class="todo">[待確認：Caddy 是否保留存取紀錄 · 保存期間]</span>）。除上表外，不收集我的位置。與會員關聯保存的位置只有乘車券座標和使用者選擇一併傳送位置的問題回報中的位置紀錄，移動軌跡僅在開發者會員的測試紀錄中以不含會員編號的方式保留。
 地圖網頁的造訪統計（Google Analytics）不傳送位置 · 站名 · 起點 · 終點（隱私權政策第3節）。</p>
 
 <h2>3. 位置資訊的使用 · 提供</h2>
 <ul>
   <li>位置座標僅用於提供上表中的服務，不用於其他目的。</li>
   <li>向第三方提供：將地點搜尋的地圖中心座標傳給 Kakao（在地搜尋）。除此之外不向第三方提供我的位置。但使用者開啟的位置分享會以車站 · 列車名稱代替座標向持有連結的人顯示（隱私權政策第3節）。Kakao 一方的保存期間 · 處理：<span class="todo">[待確認：確認 Kakao 在地 API 條款後記載]</span></li>
-  <li>保存期間：路線查詢座標不儲存，地點搜尋 · 天氣按上表僅在記憶體中短暫保存。乘車券座標保存到刪除乘車券或刪除帳號為止，開發者會員測試紀錄按日期保存90天。</li>
+  <li>保存期間：路線查詢座標不儲存，地點搜尋 · 天氣按上表僅在記憶體中短暫保存。乘車券座標保存到刪除乘車券或刪除帳號為止，開發者會員測試紀錄按日期保存90天。問題回報用的位置紀錄在本裝置上保存7天，隨問題回報傳送的自收到之日起保存90天（刪除帳號時立即刪除）。</li>
   <li>使用 · 提供事實確認資料的保存：<span class="todo">[待確認：是否屬於位置資訊法規定的使用 · 提供事實確認資料自動記錄 · 保存義務（法務確認）— 目前 슝 App 伺服器不保留日誌 · 網頁伺服器一方未能確認]</span></li>
 </ul>
 
@@ -276,7 +286,7 @@ Location · station names · start points · destinations are not sent to the ma
 <ul>
   <li>同意：在此裝置上首次嘗試使用位置時，會在要求位置權限之前顯示同意畫面，點選「同意並繼續」後才取得位置。點選「取消」則只停止該功能，下次嘗試使用位置時會再次詢問。同意日期僅儲存在此裝置上（網頁 localStorage · App 安全儲存空間，名稱 syung.location-consent），不傳送到伺服器。撤回同意：在選單的「效能 · 電量」（App 中為同名頁面）中點選「撤回位置授權」，會刪除此裝置的同意紀錄並停止取得位置，下次嘗試使用位置時會再次顯示同意畫面（網頁 · App 相同）。關閉瀏覽器的位置權限（網頁）或手機設定中的位置權限（App），可以阻止裝置提供位置本身。</li>
   <li>位置權限可以隨時在瀏覽器 · 手機設定中關閉。關閉後只是無法使用「我的位置」功能，地圖 · 路線查詢（按地點選擇起點）仍可照常使用。</li>
-  <li>儲存的位置（乘車券座標）可以在選單 → 乘車券中修改或刪除，透過我的資訊 → 刪除帳號全部刪除。</li>
+  <li>儲存的位置（乘車券座標）可以在選單 → 乘車券中修改或刪除，透過我的資訊 → 刪除帳號全部刪除。登入後傳送的問題回報中的位置也會在刪除帳號時刪除（未登入傳送的見隱私權政策第2節）。</li>
   <li>查閱 · 更正 · 刪除位置資訊 · 撤回同意的其他請求：隱私權政策第7節的聯絡方式或<span class="todo">[待確認：位置資訊管理負責人 · 聯絡方式]</span></li>
   <li>關於未成年人 · 法定代理人同意：<span class="todo">[待確認：是否適用（法務確認）]</span></li>
 </ul>
@@ -285,7 +295,8 @@ Location · station names · start points · destinations are not sent to the ma
 <p>位置可能有誤或延遲（裝置 GPS 誤差 · 室內 · 地下），路線查詢僅供參考（服務條款第7節）。與位置資訊相關的爭議處理 · 損害賠償：<span class="todo">[待確認：爭議調解 · 賠償標準（法務確認）]</span></p>
 
 <h2>6. 變更時</h2>
-<p>本條款變更時將在本頁面通知。事先通知的期間 · 生效日期：<span class="todo">[待確認：期間 · 生效日期]</span></p>
+<p>本條款變更時將在本頁面通知。事先通知的期間：<span class="todo">[待確認：期間]</span></p>
+<p>生效日期：2026年12月22日</p>
 </main>
 </body>
 </html>
