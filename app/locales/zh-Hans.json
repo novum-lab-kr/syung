@@ -2,6 +2,6 @@
   "ios": {
     "NSLocationWhenInUseUsageDescription": "我们使用你的位置在地图上显示你所在的位置,并将地图移到附近。乘车期间即使锁屏也会继续使用位置,让锁屏 · 位置共享跟随你当前的位置(乘车结束后停止)。",
     "NSAlarmKitUsageDescription": "乘车时，在换乘站或下车站前用闹钟提醒你。",
-    "NSMotionUsageDescription": "我们读取步数记录,以便在「我的信息」中显示今天和最近7天的步数。不会发送到服务器。"
+    "NSMotionUsageDescription": "我们读取步数记录，以便在「我的信息」中显示今天和最近7天的步数。不会发送到服务器。"
   }
 }

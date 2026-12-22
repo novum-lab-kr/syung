@@ -34,7 +34,7 @@ class StepCounterModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("StepCounter")
 
-    // 'unavailable'(걸음 센서 · Play 서비스 없음) · 'ask' · 'denied'(설정에서만 켤 수 있음) · 'granted'
+    // 'unavailable'(Android 9 이하 · 걸음 센서 · Play 서비스 없음) · 'ask' · 'denied'(설정에서만 켤 수 있음) · 'granted'
     AsyncFunction("access") { promise: Promise ->
       settled(promise) { permissions.getPermissions(it, PERMISSION) }
     }
@@ -50,9 +50,8 @@ class StepCounterModule : Module() {
   }
 
   private fun settled(promise: Promise, look: (PermissionsResponseListener) -> Unit) {
-    if (!canCount()) { promise.resolve("unavailable"); return }
-    // Android 9 까지는 실행 중에 묻는 권한이 아니다
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { promise.resolve("granted"); return }
+    // Android 9 까지는 실행 중에 묻는 권한이 없어 누르기 전에도 읽게 된다 — 걸음 칸을 숨긴다(처리방침: 「걸음 수 보기」를 눌러 허용할 때만 읽음)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !canCount()) { promise.resolve("unavailable"); return }
     look(PermissionsResponseListener { answers -> promise.resolve(accessOf(answers[PERMISSION])) })
   }
 
