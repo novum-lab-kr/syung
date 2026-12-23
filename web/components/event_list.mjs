@@ -2,6 +2,7 @@ import { lang, liveText, tr } from "../i18n/index.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventLookId } from "../map/events.mjs";
+import { Segmented } from "./segmented.mjs";
 // web/components/event_list.tsx
 var CALENDAR = [{ d: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" }];
 var EventPicture = ({ kind }) => /* @__PURE__ */ a("svg", {
@@ -39,10 +40,38 @@ var KindRow = ({ kind, onKind }) => /* @__PURE__ */ a("div", {
 		children: [/* @__PURE__ */ a("i", { children: /* @__PURE__ */ a(EventPicture, { kind: id }) }), /* @__PURE__ */ a("span", { children: lang() === "en" ? SHORT_EN[id] : name })]
 	}))
 });
+var TAB_NAMES = {
+	events: {
+		ko: "행사",
+		en: "Events",
+		ja: "行事",
+		"zh-Hans": "活动",
+		"zh-Hant": "活動"
+	},
+	sights: {
+		ko: "명소",
+		en: "Sights",
+		ja: "名所",
+		"zh-Hans": "名胜",
+		"zh-Hant": "名勝"
+	}
+};
+var TABS = ["events", "sights"];
+var TabRow = ({ tab, onTab }) => /* @__PURE__ */ a(Segmented, {
+	label: tr("문화 · 명소"),
+	class: "event-switch",
+	attr: "tab",
+	items: TABS.map((id) => ({
+		id,
+		name: TAB_NAMES[id][lang()],
+		pressed: id === tab
+	})),
+	onPick: onTab
+});
 var hideBroken = (event) => {
 	event.currentTarget.hidden = true;
 };
-var EventRowInner = ({ place }) => /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("span", {
+var EventRowInner = ({ place, color }) => /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("span", {
 	class: "course-thumb event-face",
 	children: place.image && /* @__PURE__ */ a("img", {
 		src: place.image,
@@ -58,8 +87,8 @@ var EventRowInner = ({ place }) => /* @__PURE__ */ a(M, { children: [/* @__PURE_
 		/* @__PURE__ */ a("b", { children: place.name }),
 		/* @__PURE__ */ a("span", {
 			class: "muted",
-			style: place.kind ? { background: eventKindColor(place.kind) } : void 0,
-			children: [liveText(place.kind), place.walk].filter(Boolean).join(" · ")
+			style: place.kind ? { background: color ?? eventKindColor(place.kind) } : void 0,
+			children: [color ? place.kind : liveText(place.kind), place.walk].filter(Boolean).join(" · ")
 		}),
 		place.event && /* @__PURE__ */ a("span", {
 			class: "course-event",
@@ -67,23 +96,27 @@ var EventRowInner = ({ place }) => /* @__PURE__ */ a(M, { children: [/* @__PURE_
 		})
 	]
 })] });
-var EventPick = ({ place, onPick }) => /* @__PURE__ */ a("div", {
+var EventPick = ({ place, color, onPick }) => /* @__PURE__ */ a("div", {
 	class: "course-place event-row",
 	children: /* @__PURE__ */ a("button", {
 		type: "button",
 		class: "event-open",
 		onClick: onPick,
-		children: /* @__PURE__ */ a(EventRowInner, { place })
+		children: /* @__PURE__ */ a(EventRowInner, {
+			place,
+			color
+		})
 	})
 });
-function Body({ state, onPick }) {
+function Body({ tab, state, onPick }) {
+	const sights = tab === "sights";
 	if (state.kind === "loading") return /* @__PURE__ */ a("p", {
 		class: "muted empty",
-		children: tr("오늘 행사 불러오는 중…")
+		children: sights ? tr("명소 불러오는 중…") : tr("오늘 행사 불러오는 중…")
 	});
 	if (state.kind === "failed") return /* @__PURE__ */ a("p", {
 		class: "muted empty",
-		children: tr("행사를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.")
+		children: sights ? tr("명소를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.") : tr("행사를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.")
 	});
 	if (!state.rows.length) return /* @__PURE__ */ a("p", {
 		class: "muted empty",
@@ -93,11 +126,12 @@ function Body({ state, onPick }) {
 		class: "course",
 		children: state.rows.map((row) => /* @__PURE__ */ a(EventPick, {
 			place: row.place,
+			color: row.color,
 			onPick: () => onPick(row.i)
-		}, row.i))
+		}, `${tab}${row.i}`))
 	});
 }
-var EventList = ({ state, kind, onKind, onPick }) => /* @__PURE__ */ a(M, { children: [
+var EventList = ({ tab, onTab, state, kind, onKind, onPick }) => /* @__PURE__ */ a(M, { children: [
 	/* @__PURE__ */ a("button", {
 		class: "sheet-grab",
 		type: "button",
@@ -105,19 +139,27 @@ var EventList = ({ state, kind, onKind, onPick }) => /* @__PURE__ */ a(M, { chil
 	}),
 	/* @__PURE__ */ a("div", {
 		class: "event-head station-sheet",
-		children: [/* @__PURE__ */ a("div", {
-			class: "course-h",
-			children: /* @__PURE__ */ a("span", { children: tr("문화 · 명소") })
-		}), /* @__PURE__ */ a(KindRow, {
-			kind,
-			onKind
-		})]
+		children: [
+			/* @__PURE__ */ a("div", {
+				class: "course-h",
+				children: /* @__PURE__ */ a("span", { children: tr("문화 · 명소") })
+			}),
+			/* @__PURE__ */ a(TabRow, {
+				tab,
+				onTab
+			}),
+			tab === "events" && /* @__PURE__ */ a(KindRow, {
+				kind,
+				onKind
+			})
+		]
 	}),
 	/* @__PURE__ */ a("div", {
 		class: "event-rows",
 		children: /* @__PURE__ */ a("div", {
 			class: "event-rows-in train-inspect station-sheet event-list",
 			children: /* @__PURE__ */ a(Body, {
+				tab,
 				state,
 				onPick
 			})

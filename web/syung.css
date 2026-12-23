@@ -480,6 +480,8 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .sheet.event-sheet[hidden]{display:none}
 .event-head{flex:none;padding-bottom:var(--space-2)}
 .sheet .event-head .course-h{margin:4px 0 8px}
+.sheet .event-switch{margin:0 0 10px}
+.event-switch button{flex:1;min-height:38px;padding:5px 9px;font-size:var(--text-14)}
 .event-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:0 8px}
 .event-tabs button{display:flex;flex-direction:column;align-items:center;justify-content:space-between;height:66px;min-width:0;padding:0;border:0;background:none;color:var(--muted);font-family:var(--round);font-size:var(--text-14);font-weight:var(--weight-regular);line-height:17px;white-space:nowrap;cursor:pointer}
 .event-tabs i{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;border:2px solid var(--rule);border-radius:50%;background:var(--paper);color:var(--k,var(--ink))}

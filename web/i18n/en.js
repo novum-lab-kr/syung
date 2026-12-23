@@ -269,6 +269,7 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "소개를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.": "Couldn't load details. Please tap again in a moment.",
   "자료: {name}": "Source: {name}",
   "확대해서 명소 보기": "Zoom in to see sights",
+  "명소 불러오는 중…": "Loading sights…",
   "명소를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.": "Couldn't load sights. Please tap again in a moment.",
   "한국관광공사 TourAPI 관광 정보(공공데이터포털) · 사진은 사진마다 공공누리 제1유형 · 제3유형": "Korea Tourism Organization TourAPI (Public Data Portal) · each photo is KOGL Type 1 or Type 3",
   "혼잡도": "Crowds",

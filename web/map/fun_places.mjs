@@ -1,6 +1,7 @@
 import { lang, tr } from "../i18n/index.mjs";
 import { safeLink } from "../lib/course.mjs";
-import { eventLabel } from "./events.mjs";
+import { metresBetween } from "../lib/place-search.mjs";
+import { distanceText, eventLabel } from "./events.mjs";
 // web/map/fun_places.mts
 var FUN_PLACES_URL = "/api/fun-places";
 var SOURCE = "fun-places";
@@ -146,6 +147,27 @@ function funPlacePoints(body) {
 		})
 	};
 }
+function funPlaceRows(body, from) {
+	return (body?.ok ? body.places : []).flatMap((place, i) => Number.isFinite(place.lat) && Number.isFinite(place.lng) && wordOf(place, "name") ? [{
+		i,
+		place,
+		metres: metresBetween(from, place)
+	}] : []).sort((left, right) => left.metres - right.metres);
+}
+function funPlaceRowView({ place, metres }) {
+	const { name, color } = funPlaceLook(place.kind);
+	return {
+		place: {
+			name: wordOf(place, "name"),
+			kind: name,
+			walk: distanceText(metres),
+			event: "",
+			link: "",
+			image: safeLink(place.thumbnail)
+		},
+		color
+	};
+}
 function funPlaceView(place, detail, attribution) {
 	const base = {
 		kind: place.kind,
@@ -258,6 +280,9 @@ function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }) {
 		get failed() {
 			return failed;
 		},
+		get body() {
+			return body;
+		},
 		get attribution() {
 			return body?.attribution ?? [];
 		},
@@ -297,4 +322,4 @@ function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }) {
 		}
 	};
 }
-export { FUN_PLACES_URL, FUN_PLACE_LAYERS, FUN_PLACE_LOOK, createFunPlaceLayer, funPlaceLabel, funPlaceLook, funPlacePoints, funPlaceTapInfo, funPlaceView };
+export { FUN_PLACES_URL, FUN_PLACE_LAYERS, FUN_PLACE_LOOK, createFunPlaceLayer, funPlaceLabel, funPlaceLook, funPlacePoints, funPlaceRowView, funPlaceRows, funPlaceTapInfo, funPlaceView };

@@ -128,7 +128,7 @@ import { drawEventList } from "./components/event_list.mjs";
 import { createEventSheet } from "./ui/event_sheet.mjs";
 import "./components/shop_glyph.mjs";
 import { KindBar } from "./components/kind_bar.mjs";
-import { createFunPlaceLayer, funPlaceTapInfo, funPlaceView } from "./map/fun_places.mjs";
+import { createFunPlaceLayer, funPlaceRowView, funPlaceRows, funPlaceTapInfo, funPlaceView } from "./map/fun_places.mjs";
 import { clearFunPlaceModal, drawFunPlaceModal } from "./components/fun_place_modal.mjs";
 import { createBuildingShops } from "./ui/building_shops.mjs";
 import { clearBuildingShops, drawBuildingShops } from "./ui/building_shops_sheet.mjs";
@@ -3163,7 +3163,10 @@ map.on("load", () => {
 		theme: effectiveTheme(),
 		beforeId: "station-labels",
 		onLoad: () => {
-			if (funOn) drawKindBar();
+			if (funOn) {
+				drawKindBar();
+				if (listTab === "sights") drawEvents();
+			}
 		}
 	});
 	funLayer.setEnabled(funOn);
@@ -4062,13 +4065,13 @@ function setEvents(on) {
 	if (on) {
 		pickShopKind(null);
 		closeShops();
-		if (appMapMode()) dropFunPlaces();
-	} else eventLayer?.setKind("all");
-	if (!appMapMode()) {
-		funOn = on;
-		funLayer?.setEnabled(on);
-		if (!on) closeFunPlace();
+	} else {
+		eventLayer?.setKind("all");
+		listTab = "events";
 	}
+	funOn = on;
+	funLayer?.setEnabled(on);
+	if (!on) closeFunPlace();
 	eventLayer?.setEnabled(on);
 	if (eventSheet) {
 		if (on) {
@@ -4150,6 +4153,7 @@ function setShadows(on) {
 	updateSun();
 	appBridge?.prefsChanged(prefsState());
 }
+var listTab = "events";
 var eventsFailed = false;
 var eventSheet = null;
 var eventPanel = document.createElement("section");
@@ -4164,7 +4168,17 @@ function drawEvents() {
 		lat: myLocation[1]
 	} : at;
 	let state = { kind: eventsFailed ? "failed" : "loading" };
-	if (body) state = {
+	if (listTab === "sights") {
+		const places = funLayer?.body;
+		state = places?.places.length ? {
+			kind: "rows",
+			rows: funPlaceRows(places, from).map((row) => ({
+				i: row.i,
+				...funPlaceRowView(row)
+			})),
+			filtered: false
+		} : { kind: funLayer?.failed ? "failed" : "loading" };
+	} else if (body) state = {
 		kind: "rows",
 		rows: eventRows(body, from, kind).map((row) => ({
 			i: row.i,
@@ -4173,10 +4187,12 @@ function drawEvents() {
 		filtered: kind !== "all"
 	};
 	drawEventList(eventPanel, {
+		tab: listTab,
+		onTab: setListTab,
 		state,
 		kind,
 		onKind: setEventKind,
-		onPick: openListedEvent
+		onPick: listTab === "sights" ? openListedPlace : openListedEvent
 	});
 	eventSheet?.fit();
 	if (!body && eventsOn && layer && !eventsFailed) layer.load().then(() => {
@@ -4194,6 +4210,14 @@ function setEventKind(kind) {
 	drawEvents();
 	eventPanel.querySelector(".event-rows")?.scrollTo(0, 0);
 }
+function setListTab(tab) {
+	listTab = tab;
+	eventsFailed = false;
+	if (tab === "sights" && funLayer?.failed) funLayer.load();
+	drawEvents();
+	eventPanel.querySelector(".event-rows")?.scrollTo(0, 0);
+	if (eventSheet?.place === "head") eventSheet.show(0);
+}
 function routeToEvent(event) {
 	journey.openWith("to", {
 		name: event.name.trim(),
@@ -4204,14 +4228,20 @@ function routeToEvent(event) {
 function openListedEvent(i) {
 	const event = eventLayer?.body?.events[i];
 	if (!event) return;
-	flyToSign(event);
+	eventLayer?.choose(event);
+	flyToListed(event);
 	showEventModal(event);
 }
-function flyToSign(event) {
-	eventLayer?.choose(event);
+function openListedPlace(i) {
+	const place = funLayer?.body?.places[i];
+	if (!place) return;
+	flyToListed(place);
+	showFunPlace(place, []);
+}
+function flyToListed(spot) {
 	const pad = map.getPadding(), tall = map.getContainer().clientHeight, middle = (tall + (pad.top ?? 0) - (pad.bottom ?? 0)) / 2;
 	map.flyTo({
-		center: [event.lng, event.lat],
+		center: [spot.lng, spot.lat],
 		zoom: Math.max(map.getZoom(), 15.3),
 		offset: [0, tall * .27 - middle]
 	});
