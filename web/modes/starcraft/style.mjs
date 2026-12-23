@@ -880,6 +880,7 @@ var TERRAN_DELTA = {
 	},
 	"race": {
 		"kind": "terran",
+		"skin": "steel",
 		"pad": {
 			"look": "accent",
 			"slot": 0
@@ -1674,6 +1675,7 @@ var ZERG_DELTA = {
 	},
 	"race": {
 		"kind": "zerg",
+		"skin": "flesh",
 		"pad": {
 			"look": "accent",
 			"slot": 2,
@@ -2469,6 +2471,7 @@ var PROTOSS_DELTA = {
 	},
 	"race": {
 		"kind": "protoss",
+		"skin": "gold",
 		"pad": {
 			"look": "accent",
 			"slot": 1,
