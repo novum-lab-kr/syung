@@ -1,4 +1,4 @@
-// 행사 분류 표: 지도 핀 머리와 같은 색 동그라미 + 흰 그림. 달력(CALENDAR)은 「행사」 칸 · 시트의 「전체」 동그라미가 같이 쓴다.
+// 행사 분류 표: 지도 핀 머리와 같은 색 동그라미 + 흰 그림. 달력(CALENDAR)은 시트의 「전체」 동그라미가 쓴다.
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { EVENT_LOOK, eventLookId, type EventIconPart, type EventKind } from '../sheets/eventKinds';
@@ -25,5 +25,10 @@ export function EventKindMark({ kind, size = 16 }: { kind: EventKind | ''; size?
   const look = EVENT_LOOK[eventLookId(kind)];
   return <Mark color={look.color} icon={look.icon} size={size} />;
 }
-// 상단 「행사」 칸
-export const EventsMark = ({ size = 16 }: { size?: number }) => <Mark color={EVENT_LOOK.stage.color} icon={CALENDAR} size={size} />;
+// 상단 「문화 · 명소」 칸: 별이 든 포스터(웹 components/kind_bar.tsx POSTER)
+export const PosterMark = ({ color, size = 15 }: { color: string; size?: number }) => (
+  <Svg viewBox="0 0 24 24" width={size} height={size}>
+    <Path d="M4 2.5h16v19H4z" fill="none" stroke={color} strokeWidth={2.4} strokeLinejoin="round" />
+    <Path d="M12 7l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill={color} />
+  </Svg>
+);

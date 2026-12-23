@@ -494,6 +494,28 @@ test('본체: 앱 지도 모드면 웹 행사 칸 줄 · 목록 · 창을 안 �
   assert.match(css, /^html\[data-app=map\] \.event-kind-float\{display:none\}/m);
 });
 
+test('본체: 「문화 · 명소」 — setPref events 하나로 행사 · 즐길 곳이 같이 켜지고, 끄거나 가게 종류를 고르면 같이 꺼진다(웹 · 앱 지도 모드 같음)', () => {
+  const from = runtimeSource.indexOf('function setEvents('), to = runtimeSource.indexOf('const kindBarBox=', from);
+  assert.ok(from > 0 && to > from);
+  for (const app of [false, true]) {
+    const sent = [], layers = {events: false, fun: false};
+    let closed = 0;
+    const run = vm.runInNewContext(`(() => {let eventsOn=false,eventsFailed=false;${runtimeSource.slice(from, to)};return {setEvents,setFunPlaces,setShopKind};})()`, {
+      appMapMode: () => app, menu: {press() {}}, sheet: {classList: {contains: () => false}}, closeSheet() {}, eventSheet: null, sheetBody: null,
+      eventLayer: {setKind() {}, setEnabled: on => { layers.events = on; }}, funLayer: {setEnabled: on => { layers.fun = on; }}, closeFunPlace: () => { closed++; },
+      drawKindBar() {}, drawEvents() {}, prefsState: () => ({...layers}), appBridge: {prefsChanged: state => sent.push(state)},
+    });
+    run.setEvents(true);
+    assert.deepEqual([layers, sent.at(-1)], [{events: true, fun: true}, {events: true, fun: true}], `app=${app}`);
+    run.setEvents(false);
+    assert.deepEqual([layers, closed], [{events: false, fun: false}, 1], '끄면 장소 창도 닫는다');
+    run.setEvents(true);run.setShopKind('cafe');
+    assert.deepEqual(sent.at(-1), {events: false, fun: false}, '가게 종류를 고르면 둘 다');
+    run.setEvents(true);run.setFunPlaces(true);
+    assert.deepEqual(layers, {events: false, fun: true}, 'setPref funPlaces 는 즐길 곳만');
+  }
+});
+
 test('다리 타고 가기: rideBegin · rideAct 칸 검사(act 는 허용 목록 · value 는 answer · fix · pick 만)', () => {
   assert.deepEqual(parseAppMessage({type: 'rideBegin', to: ' 잠실 '}, facts), {ok: true, command: {type: 'rideBegin', to: '잠실', from: null}});
   assert.deepEqual(parseAppMessage({type: 'rideBegin', to: '잠실', from: ' 성수역 '}, facts).command, {type: 'rideBegin', to: '잠실', from: '성수역'}, 'from(출발 이름)은 선택 칸');

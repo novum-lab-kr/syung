@@ -8,7 +8,8 @@ import { eventModalView, eventRows, eventRowView } from '../map/events.mts';
 import type { EventKind } from '../map/events.mts';
 import { EventModal } from './event_modal.tsx';
 import { EventList } from './event_list.tsx';
-import type { EventListState } from './event_list.tsx';
+import type { EventListState, ListTab } from './event_list.tsx';
+import { funPlaceRowView } from '../map/fun_places.mts';
 import { Course } from './station_sheet.tsx';
 import { SAMPLE_COURSE, SAMPLE_COURSE_PAID, SAMPLE_EVENTS } from './sample_course.mts';
 import { SheetFrame } from './sheet_frame.tsx';
@@ -51,13 +52,21 @@ export const 행사_모달:StoryObj = { name: '문화행사 모달 · 그림', r
 export const 행사_모달_그림없음:StoryObj = { name: '문화행사 모달 · 그림 없음 · 링크 없음 · 긴 이름', render: () => <ModalStory index={3} /> };
 // 오늘 문화행사 목록(상단 줄 「문화 · 명소」 칸을 켜면 · 제목 · 종류 줄은 고정): 시청 근처에서 가까운 차례
 const listRows = ():EventListState => { const rows = eventRows(SAMPLE_EVENTS, { lat: 37.5657, lng: 126.9769 }); return { kind: 'rows', rows: rows.map(row => ({ i: row.i, place: eventRowView(row) })), filtered: false }; };
-const ListStory = ({ state, kind = 'all' }:{ state:EventListState; kind?:EventKind }) =>
-  <div class="sb-stage"><section class="sheet event-sheet open" style="height:44%" aria-label="문화 · 명소"><EventList state={state} kind={kind} onKind={() => {}} onPick={() => {}} /></section></div>;
+const ListStory = ({ state, kind = 'all', tab = 'events' }:{ state:EventListState; kind?:EventKind; tab?:ListTab }) =>
+  <div class="sb-stage"><section class="sheet event-sheet open" style="height:44%" aria-label="문화 · 명소"><EventList tab={tab} onTab={() => {}} state={state} kind={kind} onKind={() => {}} onPick={() => {}} /></section></div>;
 export const 행사_목록:StoryObj = { name: '문화 · 명소 목록 · 가까운 차례', render: () => <ListStory state={listRows()} /> };
 export const 행사_목록_받는중:StoryObj = { name: '문화 · 명소 목록 · 받는 중', render: () => <ListStory state={{ kind: 'loading' }} /> };
 export const 행사_목록_못받음:StoryObj = { name: '문화 · 명소 목록 · 못 받음', render: () => <ListStory state={{ kind: 'failed' }} /> };
 export const 행사_목록_없음:StoryObj = { name: '문화 · 명소 목록 · 오늘 0곳', render: () => <ListStory state={{ kind: 'rows', rows: [], filtered: false }} /> };
 export const 행사_목록_분류없음:StoryObj = { name: '문화 · 명소 목록 · 고른 분류 0곳', render: () => <ListStory state={{ kind: 'rows', rows: [], filtered: true }} kind="film" /> };
+// 명소 탭: 종류 줄이 없고 줄 모양은 행사와 같다
+const SIGHTS:EventListState = { kind: 'rows', filtered: false, rows: [
+  { id: 'hp-1', kind: 'heritage_site', name: '덕수궁', lat: 37.5658, lng: 126.9752, thumbnail: '' },
+  { id: 'hp-2', kind: 'market', name: '남대문시장', lat: 37.5592, lng: 126.9777, thumbnail: '' },
+].map((place, i) => ({ i, ...funPlaceRowView({ i, place, metres: 150 + i * 600 }) })) };
+export const 명소_목록:StoryObj = { name: '문화 · 명소 목록 · 명소 탭', render: () => <ListStory tab="sights" state={SIGHTS} /> };
+export const 명소_목록_받는중:StoryObj = { name: '문화 · 명소 목록 · 명소 받는 중', render: () => <ListStory tab="sights" state={{ kind: 'loading' }} /> };
+export const 명소_목록_못받음:StoryObj = { name: '문화 · 명소 목록 · 명소 못 받음', render: () => <ListStory tab="sights" state={{ kind: 'failed' }} /> };
 // 길찾기 결과의 도착역 근처(ui/journey_sheet.tsx Near 와 같은 모양)
 const nearCourse = courseView(SAMPLE_COURSE);
 export const 길찾기_도착역_근처:StoryObj = { name: '길찾기 결과 · 도착역 근처 오늘 뭐 하지?', render: () => <Sheet><div class="journey done"><div class="station-sheet jnear">{nearCourse && <Course course={nearCourse} where="시청역 근처" />}</div></div></Sheet> };

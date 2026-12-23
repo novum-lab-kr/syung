@@ -5,7 +5,9 @@
 import { lang, tr } from '../i18n/index.mts';
 import type { GeoJSONSource, Map as MapLibre, PointLike } from 'maplibre-gl';
 import { safeLink } from '../lib/course.mts';
-import { eventLabel } from './events.mts';
+import type { CoursePlaceView } from '../lib/course.mts';
+import { metresBetween } from '../lib/place-search.mts';
+import { distanceText, eventLabel } from './events.mts';
 import type { EventIconPart } from './events.mts';
 
 export type FunPlaceKind = 'landmark' | 'park' | 'nature' | 'heritage_site' | 'modern_heritage' | 'temple' | 'temple_stay' | 'traditional_experience' | 'heritage_center' | 'museum' | 'art_museum' | 'market';
@@ -66,6 +68,19 @@ export function funPlacePoints(body:FunPlacesResponse | null) {
   return { type: 'FeatureCollection' as const, features };
 }
 
+// 「문화 · 명소」 시트의 명소 탭 줄: 기준점(내 위치 · 없으면 지도 가운데)에서 가까운 차례. 지도 점과 같은 곳만(자리 · 이름 없는 곳은 뺀다) · i 는 응답 places 의 자리
+export interface FunPlaceRow { i:number; place:FunPlace; metres:number }
+export function funPlaceRows(body:FunPlacesResponse | null, from:{ lat:number; lng:number }):FunPlaceRow[] {
+  return (body?.ok ? body.places : [])
+    .flatMap((place, i) => Number.isFinite(place.lat) && Number.isFinite(place.lng) && wordOf(place, 'name') ? [{ i, place, metres: metresBetween(from, place) }] : [])
+    .sort((left, right) => left.metres - right.metres);
+}
+// 줄 하나 → 행사 줄과 같은 칸(이름 · 종류 · 거리 · 사진). 종류 이름은 이미 화면 언어 · 딱지 색은 지도 핀 묶음 색
+export function funPlaceRowView({ place, metres }:FunPlaceRow):{ place:CoursePlaceView; color:string } {
+  const { name, color } = funPlaceLook(place.kind);
+  return { place: { name: wordOf(place, 'name'), kind: name, walk: distanceText(metres), event: '', link: '', image: safeLink(place.thumbnail) }, color };
+}
+
 // 창에 그릴 것: 누르자마자는 목록에 있던 것(이름 · 작은 사진)으로 열고 상세가 오면 채운다. state 는 소개 · 주소를 받는 중 · 받음 · 못 받음
 export interface FunPlaceView { name:string; kind:string; address:string; overview:string; image:string; source:string; state:'loading' | 'ready' | 'failed' }
 export function funPlaceView(place:FunPlace, detail:FunPlaceDetail | null | 'failed', attribution:string[]):FunPlaceView {
@@ -109,6 +124,7 @@ export function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }:Fu
   return {
     get enabled() { return enabled },
     get failed() { return failed },   // 다 받았는데 보일 곳이 없다(못 받음 · 서버가 아직 빈 목록)
+    get body() { return body },   // 목록 탭용: 받아 둔 응답(아직 없으면 null)
     get attribution() { return body?.attribution ?? [] },
     load: refresh,
     setEnabled(on:boolean) {

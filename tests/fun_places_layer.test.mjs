@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setLang} from '../web/i18n/index.mts';
-import {createFunPlaceLayer,funPlacePoints,funPlaceTapInfo,funPlaceView,funPlaceLook,funPlaceLabel,FUN_PLACES_URL,FUN_PLACE_LAYERS,FUN_PLACE_ZOOM} from '../web/map/fun_places.mts';
+import {funPlaceRows,funPlaceRowView,createFunPlaceLayer,funPlacePoints,funPlaceTapInfo,funPlaceView,funPlaceLook,funPlaceLabel,FUN_PLACES_URL,FUN_PLACE_LAYERS,FUN_PLACE_ZOOM} from '../web/map/fun_places.mts';
 
 const tower={id:'hp-1',kind:'landmark',lat:37.551,lng:126.988,thumbnail:'https://example.com/small.jpg',name:'남산서울타워',i18n:{en:{name:'N Seoul Tower'}}};
 const body=places=>({ok:true,places,attribution:['한국관광공사 TourAPI'],updatedAt:null});
@@ -80,4 +80,13 @@ test('핀 이름: 한글은 행사와 같은 길이 · 라틴은 길게',()=>{
   assert.equal(funPlaceLabel('National Palace Museum'),'National Palace Museum');
   assert.match(funPlaceLabel('National Museum of Korean Contemporary History'),/^National Museum of Korean.*…$/);
   assert.ok(funPlaceLabel('가락농수산물종합도매시장').endsWith('…'));
+});
+
+test('명소 탭 줄: 가까운 차례 · i 는 응답의 자리 · 자리나 이름 없는 곳은 뺀다 · 행사 줄과 같은 칸',()=>{
+  const near={...tower,id:'near',kind:'market',lat:37.5,lng:127,thumbnail:'javascript:alert(1)'},far={...tower,id:'far',lat:37.6,lng:127};
+  const rows=funPlaceRows(body([far,{...near,name:' ',i18n:undefined},{...near,lat:NaN},near]),{lat:37.5,lng:127.001});
+  assert.deepEqual(rows.map(row=>[row.i,row.place.id]),[[3,'near'],[0,'far']]);
+  const {place,color}=funPlaceRowView(rows[0]);
+  assert.equal(place.kind,'시장');assert.equal(place.walk,'90m');assert.equal(place.image,'');assert.equal(place.event,'');assert.equal(color,funPlaceLook('market').color);
+  assert.deepEqual(funPlaceRows(null,{lat:37.5,lng:127}),[]);
 });

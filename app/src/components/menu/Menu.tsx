@@ -29,7 +29,7 @@ const STANDARD = Easing.bezier(x1, y1, x2, y2);
 
 interface Props {
   open: boolean; covered: boolean; aside: boolean; onClose(): void; wantedMode: string; onPickMode(mode: string): void; onAccount(): void; onTickets(): void; onReport(): void;
-  themeState: ThemeState | null; sky: SkyState | null; prefs: PrefsState | null; onTheme(choice: ThemeChoice): void; onPref(key: 'prebuild' | 'saver' | 'events' | 'funPlaces' | 'crowd' | 'shadows' | 'speed', value: boolean | number): void;
+  themeState: ThemeState | null; sky: SkyState | null; prefs: PrefsState | null; onTheme(choice: ThemeChoice): void; onPref(key: 'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows' | 'speed', value: boolean | number): void;
 }
 
 export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, onAccount, onTickets, onReport, themeState, sky, prefs, onTheme, onPref }: Props) {
@@ -168,7 +168,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                 <View style={[styles.section, rule]}>
                   {groupName(t('menu.groupMap'))}
                   {row(TITLES.modes, icon(<SimcityIcon size={18} color={iconColor} />), () => go('modes'))}
-                  {prefs?.events === undefined && prefs?.funPlaces === undefined && prefs?.crowd === undefined && prefs?.shadows === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
+                  {prefs?.events === undefined && prefs?.crowd === undefined && prefs?.shadows === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
                 </View>
                 <View style={[styles.section, rule]}>
                   {groupName(t('menu.groupSettings'))}

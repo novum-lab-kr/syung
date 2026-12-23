@@ -1,5 +1,5 @@
-// 지도 맨 위 한 줄: 맨 앞 「행사」 · 「즐길 곳」(켜기 · 끄기) + 가게 종류 14칸(그림 + 이름만 · 개수 없음). 한 종이색 알약 안에서 옆으로 민다.
-// 한 번에 하나만 켜진다 — 규칙은 지도가 지킨다(다리 setShopKind · setPref events · funPlaces), 여기는 받은 값을 그리기만. 더 있는 쪽 끝은 흐려진다.
+// 지도 맨 위 한 줄: 맨 앞 「문화 · 명소」(행사 + 즐길 곳을 같이 켜고 끈다 · 2026-12-23) + 가게 종류 14칸(그림 + 이름만 · 개수 없음). 한 종이색 알약 안에서 옆으로 민다.
+// 한 번에 하나만 켜진다 — 규칙은 지도가 지킨다(다리 setShopKind · setPref events), 여기는 받은 값을 그리기만. 더 있는 쪽 끝은 흐려진다.
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -7,8 +7,7 @@ import { t } from '../i18n/t';
 import { SHOP_KINDS, type ShopKind } from '../sheets/shopKinds';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
-import { EventsMark } from './EventKindMark';
-import { FunPlaceMark } from './FunPlaceMark';
+import { PosterMark } from './EventKindMark';
 import { ShopKindMark } from './ShopKindMark';
 import { diag } from '../diag/store';
 
@@ -17,13 +16,12 @@ const FADE = 28;
 interface Props {
   top: number; right: number;
   events: boolean | null;   // null = 행사 층을 모르는 지도(칸을 숨긴다)
-  funPlaces: boolean | null;   // null = 즐길 곳 층을 모르는 지도(칸을 숨긴다)
   under: { text: string; failed: boolean; onPress(): void } | null;   // 즐길 곳이 켜져 있을 때 줄 아래: 확대 단추 · 못 받음
   shopKind: ShopKind | null;
-  onEvents(): void; onFunPlaces(): void; onShopKind(kind: ShopKind): void;
+  onEvents(): void; onShopKind(kind: ShopKind): void;
 }
 
-export function TopBar({ top, right, events, funPlaces, under, shopKind, onEvents, onFunPlaces, onShopKind }: Props) {
+export function TopBar({ top, right, events, under, shopKind, onEvents, onShopKind }: Props) {
   const theme = useTheme();
   const [view, setView] = useState(0);
   const [content, setContent] = useState(0);
@@ -41,8 +39,7 @@ export function TopBar({ top, right, events, funPlaces, under, shopKind, onEvent
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.row}
           accessibilityLabel={t('topBar.shopKinds')} scrollEventThrottle={32} onLayout={(event) => setView(event.nativeEvent.layout.width)} onContentSizeChange={setContent}
           onScroll={({ nativeEvent: { contentOffset, layoutMeasurement, contentSize } }) => setAtEnd(contentOffset.x + layoutMeasurement.width >= contentSize.width - 2)}>
-          {events === null ? null : chip('events', t('topBar.events'), events, <EventsMark />, onEvents)}
-          {funPlaces === null ? null : chip('funPlaces', t('funPlaces.name'), funPlaces, <FunPlaceMark kind="landmark" />, onFunPlaces)}
+          {events === null ? null : chip('events', t('culture.name'), events, <PosterMark color={events ? theme.color.syungInk : theme.color.secondary} />, onEvents)}
           {SHOP_KINDS.map((kind) => chip(kind, t(`shopKind.${kind}`), kind === shopKind, <ShopKindMark kind={kind} />, () => onShopKind(kind)))}
         </ScrollView>
         {content > view + 2 && !atEnd ? (

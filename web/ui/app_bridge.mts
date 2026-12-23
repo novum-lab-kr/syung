@@ -51,7 +51,8 @@
 // 측정 상자(2026-12-20 10단계 더하기만 · version 2 그대로 · 같은 계획서 「계약 정본」 측정 상자): heading 에 at(센서가 잰 시각 · 유닉스 ms | null · 없음 = 모름 — 앱은 상자를 켠 동안만 싣는다) ·
 //   measure(앱 → 지도 · on · sensor:{avg,p90,max,n,from:'sensor'|'js'} | null · hz | null) — 지도 왼쪽 아래 숫자 상자를 켜고 끈다. 켠 동안 앱이 1초마다 네이티브 센서 간격 · 화면 주사율을 다시 보낸다
 // 즐길 곳(2026-12-22 더하기만 · version 2 그대로 · 계획서 plans/feature/20261222-슝-나루-즐길-곳-함께-쓰기.md 「계약 정본」): setPref key funPlaces · prefs.funPlaces · funPlaceTap(지도 → 앱 · place · others = 같은 자리에 겹친 다른 곳들, 없으면 []). 핀은 줌 15 부터(앱은 status.zoom 으로 안내).
-//   행사 · 가게 종류와 한 번에 하나만은 지도가 지킨다: funPlaces 를 켜면 지도가 행사 · 종류를 풀고, 행사 · 종류를 켜면 funPlaces 를 끈다 — 둘 다 prefsChanged 로 온다(종류가 풀린 것은 따로 알리지 않는다)
+//   「문화 · 명소」 하나로(2026-12-23 · 메시지 모양 그대로): setPref events 가 행사 · 즐길 곳을 같이 켜고 끈다(prefs.events · prefs.funPlaces 가 같이 온다). 가게 종류를 고르면 지도가 둘 다 끈다.
+//   setPref funPlaces 는 그대로 받는다: 켜면 행사 · 종류를 풀고 즐길 곳만(지금 앱은 보내지 않는다) — 모두 prefsChanged 로 온다(종류가 풀린 것은 따로 알리지 않는다)
 // 상태 알림(themeChanged · status · sky · prefsChanged · followChanged · rideChanged · rideAlerts · busUpdate · rideLeg)은 같은 값이면 다시 보내지 않고, ready 전에는 보내지 않는다.
 // 이 파일은 고르기 · 검사만 한다(화면 · 지도는 본체가 넘긴 함수로) — 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청).
 import type { MapStation, TrainPlan } from '../trains/types.mts';
@@ -82,7 +83,7 @@ export interface ThemeState { choice:string; theme:'light' | 'dark'; note:string
 // events: 문화행사 층 켬(2026-11-29 더하기만 — 웹 메뉴 「문화 · 명소」와 같은 값 · 기기에 저장하지 않는다 — 지도를 새로 열면 늘 꺼짐 2026-12-17)
 // crowd: 혼잡도 층 켬(2026-12-01 더하기만 — 웹 메뉴 「혼잡도」와 같은 값 · 기기 저장 subway-crowd · 없으면 켜짐)
 // shadows: 해 그림자 켬(2026-12-13 더하기만 — 웹 메뉴 「그림자」와 같은 값 · 기기 저장 subway-shadows · 없으면 꺼짐 — 2026-12-13 기본 꺼짐으로)
-// funPlaces: 즐길 곳 층 켬(2026-12-22 더하기만 — 웹은 「문화 · 명소」 하나로 events 와 같이 켠다 · 앱 지도 모드만 events 와 한 번에 하나 · 기기에 저장하지 않는다)
+// funPlaces: 즐길 곳 층 켬(2026-12-22 더하기만 — 「문화 · 명소」 하나로 events 와 같이 켜진다 · 기기에 저장하지 않는다)
 export interface PrefsState { prebuild:boolean; saver:boolean; speed:number; speedNote:string; events:boolean; funPlaces:boolean; crowd:boolean; shadows:boolean }
 export interface LiveStatus { state:string; text:string }   // state: idle · loading · ok · error(trains/live_feed.mts)
 export interface MapStatus { zoom:number; live:LiveStatus }

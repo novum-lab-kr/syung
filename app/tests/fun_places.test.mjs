@@ -1,7 +1,7 @@
 // 지도 「즐길 곳」의 앱 몫(2026-12-22 · 계획서 20261222 즐길 곳 함께 쓰기): 다리 칸 · 종류 표 · 응답 읽기 · 창 글자 셈. 실행: app/ 에서 npm test
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { funPlaceView, readFunPlaceDetail, readFunPlaces } from '../src/data/funPlaceRead.ts';
+import { funPlaceRows, funPlaceView, readFunPlaceDetail, readFunPlaces } from '../src/data/funPlaceRead.ts';
 import { ko } from '../src/i18n/ko.ts';
 import { BRIDGE_VERSION, parseMapMessage } from '../src/map/bridge.ts';
 import { FUN_PLACE_LOOK, funPlaceLookId } from '../src/sheets/funPlaceKinds.ts';
@@ -54,4 +54,12 @@ test('창: 목록 글로 바로 열고 상세가 오면 화면 언어로 채운�
   const view = funPlaceView(place, detail, [], 'en');
   assert.deepEqual([view.name, view.address, view.overview, view.image, view.source, view.state], ['N Seoul Tower', '서울 용산구', 'A tower', tower.thumbnail, '한국관광공사', 'ready']);
   assert.equal(readFunPlaceDetail({ error: { code: 'unknown_place' } }), null);
+});
+
+test('명소 탭 줄: 기준점에서 가까운 차례 · 받은 목록은 그대로', () => {
+  const places = [{ ...tower, id: 'far', lat: 37.6 }, { ...tower, id: 'near', lat: 37.552 }];
+  const rows = funPlaceRows(places, { lat: 37.5512, lng: 126.9882 });
+  assert.deepEqual(rows.map((row) => row.place.id), ['near', 'far']);
+  assert.equal(Math.round(rows[0].metres), 89);
+  assert.equal(places[0].id, 'far');
 });

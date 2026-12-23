@@ -1,6 +1,7 @@
 // 즐길 곳 응답 읽기 · 창에 그릴 글자 셈(화면 · 네트워크 없음 — node 시험이 그대로 읽는다). 셈은 웹 web/map/fun_places.mts funPlaceView 와 같은 값.
 // 응답 모양은 서버 server/services/fun_places.py(계획서 20261222 「계약 정본」): 목록 GET /api/fun-places · 상세 GET /api/fun-places/detail?id=
 import { safeLink } from '../../../web/lib/course.mts';
+import { metresBetween } from '../../../web/lib/place-search.mts';
 
 export interface FunPlaceWords { name?: string; address?: string; overview?: string }
 type FunPlaceI18n = Record<string, FunPlaceWords>;
@@ -42,6 +43,11 @@ export function readFunPlaceDetail(answer: unknown): FunPlaceDetail | null {
 }
 
 export const wordOf = (place: FunPlaceWords & { i18n?: FunPlaceI18n }, key: keyof FunPlaceWords, lang: string): string => place.i18n?.[lang]?.[key] || (place[key] ?? '');
+
+// 「문화 · 명소」 시트의 명소 탭 줄: 기준점에서 가까운 차례(웹 funPlaceRows 와 같은 차례)
+export interface FunPlaceRow { place: FunPlace; metres: number }
+export const funPlaceRows = (places: readonly FunPlace[], from: { lat: number; lng: number }): FunPlaceRow[] =>
+  places.map((place) => ({ place, metres: metresBetween(from, place) })).sort((left, right) => left.metres - right.metres);
 
 // 누르자마자는 목록에 있던 것(이름 · 작은 사진)으로 열고 상세가 오면 채운다
 export function funPlaceView(place: FunPlace, detail: FunPlaceDetail | null | 'failed', attribution: string[], lang: string): FunPlaceView {

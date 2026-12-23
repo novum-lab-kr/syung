@@ -69,5 +69,5 @@ export function useFunPlaces() {
     others: opened.others.map((other) => ({ id: other.id, kind: other.kind, name: funPlaceView(other, null, [], LANG).name })),
     lat: opened.place.lat, lng: opened.place.lng,
   } : null;
-  return { failed, shown, load, follow, tap, openOther, close: useCallback(() => setOpened(null), []) };
+  return { places: list.places, failed, shown, load, follow, tap, open, openOther, close: useCallback(() => setOpened(null), []) };
 }

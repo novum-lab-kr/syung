@@ -1,13 +1,16 @@
 // 오늘 문화행사 목록(아래 시트): 웹 components/event_list.tsx. 제목 · 종류 동그라미 줄은 위에 고정(FoldSheet 머리) · 목록만 스크롤한다.
 // 내 위치(없으면 지도 가운데)에서 가까운 차례. 줄을 누르면 자세히 보기 창(목록은 그대로). 고른 종류는 지도 핀도 같이 따른다.
+// 제목 아래 탭 둘(행사 · 명소 — 2026-12-23 사용자 결정 · 웹과 같다). 명소 탭은 종류 줄 없이 즐길 곳을 가까운 차례로 — 수백 곳이라 아래로 밀 때마다 PAGE 줄씩 더 그린다.
 // 줄 모양 = 역 시트 「오늘 뭐 하지?」 카드(썸네일 · 이름 · 분류 · 거리 · 행사 줄) — 썸네일은 그림이 없거나 못 받으면 새싹 얼굴.
 import { liveText } from '../i18n/names';
-import { t } from '../i18n/t';
-import { useState } from 'react';
+import { LANG, t } from '../i18n/t';
+import { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CALENDAR, EventPicture } from '../components/EventKindMark';
 import { FoldSheet } from '../components/FoldSheet';
 import { distanceText, eventText, type EventRow } from '../data/events';
+import { wordOf, type FunPlaceRow } from '../data/funPlaceRead';
+import { FUN_PLACE_LOOK, funPlaceLookId } from './funPlaceKinds';
 import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventLookId, type EventKind } from './eventKinds';
 import type { EventPlace } from './eventSheetPlace';
 import { tokens } from '../theme/tokens';
@@ -15,6 +18,8 @@ import { useTheme } from '../theme/useTheme';
 
 const FACE = require('../../assets/sprout-84.png') as number;
 
+export type ListTab = 'events' | 'sights';
+export type SightListState = { kind: 'loading' } | { kind: 'failed' } | { kind: 'rows'; rows: FunPlaceRow[] };
 export type EventListState = { kind: 'loading' } | { kind: 'failed' } | { kind: 'rows'; rows: EventRow[]; filtered: boolean };
 
 // 웹 .course-thumb: 70 동그라미 · 종이색 5 테두리 위에 노란 고리 3(outline-offset -1) · 안쪽은 새싹 얼굴 바탕 + 그림
@@ -32,19 +37,29 @@ function Thumb({ uri }: { uri: string }) {
   );
 }
 
-function Row({ row, onPick, first }: { row: EventRow; onPick(): void; first: boolean }) {
+// 줄 하나의 글자: 행사 · 명소가 같은 모양을 쓴다(명소는 행사 줄 line 이 없다)
+interface RowView { name: string; image: string; tag: string; color: string; line: string }
+const eventView = ({ event, metres }: EventRow): RowView => ({
+  name: event.name, image: event.image, color: eventKindColor(event.category),
+  tag: [liveText(event.category), distanceText(metres)].filter(Boolean).join(' · '),
+  line: eventText({ venue: event.venue, date: event.date, free: event.free, fee: event.fee }),
+});
+const sightView = ({ place, metres }: FunPlaceRow): RowView => {
+  const look = funPlaceLookId(place.kind);
+  return { name: wordOf(place, 'name', LANG), image: place.thumbnail, color: FUN_PLACE_LOOK[look].color, tag: `${t(`funPlaceKind.${look}`)} · ${distanceText(metres)}`, line: '' };
+};
+
+function Row({ view, onPick, first }: { view: RowView; onPick(): void; first: boolean }) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
-  const { event } = row;
-  const line = eventText({ venue: event.venue, date: event.date, free: event.free, fee: event.fee });
-  const tag = [liveText(event.category), distanceText(row.metres)].filter(Boolean).join(' · ');
+  const { name, image, tag, color, line } = view;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={event.name} onPress={onPick} style={styles.row}>
+    <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPick} style={styles.row}>
       {first ? null : <View pointerEvents="none" style={[styles.divider, { borderColor: theme.color.rule }]} />}
-      <Thumb uri={event.image} />
+      <Thumb uri={image} />
       <View style={styles.text}>
-        <Text style={[styles.name, { color: theme.color.ink, fontFamily: theme.font.round }]}>{event.name}</Text>
-        <View style={[styles.tag, { backgroundColor: eventKindColor(event.category) }]}><Text style={[styles.tagText, body]}>{tag}</Text></View>
+        <Text style={[styles.name, { color: theme.color.ink, fontFamily: theme.font.round }]}>{name}</Text>
+        <View style={[styles.tag, { backgroundColor: color }]}><Text style={[styles.tagText, body]}>{tag}</Text></View>
         {line ? <Text style={[styles.line, body, { color: theme.color.secondary }]}>{line}</Text> : null}
       </View>
     </Pressable>
@@ -74,35 +89,68 @@ function KindRow({ kind, onKind }: { kind: EventKind; onKind(kind: EventKind): v
   );
 }
 
-interface Props { state: EventListState; kind: EventKind; onKind(kind: EventKind): void; place: EventPlace; onPlace(place: EventPlace): void; onPick(index: number): void }
+// 행사 · 명소 탭(웹 .segmented.event-switch)
+const TABS: ListTab[] = ['events', 'sights'];
+function TabRow({ tab, onTab }: { tab: ListTab; onTab(tab: ListTab): void }) {
+  const theme = useTheme();
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel={t('culture.name')} style={[styles.tabs, { backgroundColor: theme.color.control }]}>
+      {TABS.map((id) => {
+        const on = id === tab;
+        return (
+          <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onTab(id)} style={[styles.tab, on ? { backgroundColor: theme.color.syung } : null]}>
+            <Text style={[styles.tabText, { color: on ? theme.color.syungInk : theme.color.secondary, fontFamily: theme.font.body }]}>{t(`listTab.${id}`)}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
-export function EventListSheet({ state, kind, onKind, place, onPlace, onPick }: Props) {
+const PAGE = 40;   // 명소를 한 번에 더 그리는 줄 수
+interface Props { tab: ListTab; onTab(tab: ListTab): void; sights: SightListState; onSight(row: FunPlaceRow): void; state: EventListState; kind: EventKind; onKind(kind: EventKind): void; place: EventPlace; onPlace(place: EventPlace): void; onPick(index: number): void }
+
+export function EventListSheet({ tab, onTab, sights, onSight, state, kind, onKind, place, onPlace, onPick }: Props) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
-  let content;
-  if (state.kind === 'loading') content = <Text style={[styles.empty, body, { color: theme.color.muted }]}>{t('events.loading')}</Text>;
-  else if (state.kind === 'failed') content = <Text style={[styles.empty, body, { color: theme.color.muted }]}>{t('events.failed')}</Text>;
-  else if (!state.rows.length) content = <Text style={[styles.empty, body, { color: theme.color.muted }]}>{state.filtered ? t('events.noneKind') : t('events.none')}</Text>;
-  else content = state.rows.map((row, index) => <Row key={`${row.event.original.name}|${row.event.date}|${row.event.lat}`} row={row} first={index === 0} onPick={() => onPick(index)} />);
+  const onSights = tab === 'sights';
+  const [shownSights, setShownSights] = useState(PAGE);
+  const more = useCallback(() => setShownSights((count) => count + PAGE), []);
+  const pickTab = (next: ListTab) => { setShownSights(PAGE); onTab(next); };
+  const note = (text: string) => <Text style={[styles.empty, body, { color: theme.color.muted }]}>{text}</Text>;
+  const eventContent = () => {
+    if (state.kind === 'loading') return note(t('events.loading'));
+    if (state.kind === 'failed') return note(t('events.failed'));
+    if (!state.rows.length) return note(state.filtered ? t('events.noneKind') : t('events.none'));
+    return state.rows.map((row, index) => <Row key={`${row.event.original.name}|${row.event.date}|${row.event.lat}`} view={eventView(row)} first={index === 0} onPick={() => onPick(index)} />);
+  };
+  const sightContent = () => {
+    if (sights.kind === 'loading') return note(t('funPlaces.listLoading'));
+    if (sights.kind === 'failed') return note(t('funPlaces.listFailed'));
+    return sights.rows.slice(0, shownSights).map((row, index) => <Row key={row.place.id} view={sightView(row)} first={index === 0} onPick={() => onSight(row)} />);
+  };
   const head = (
     <>
       <View style={styles.band}>
         <View style={[styles.bar, styles.barLeft, { backgroundColor: theme.color.syung }]} />
         <View style={[styles.heading, { borderColor: theme.color.syung, backgroundColor: theme.color.paper, boxShadow: theme.shadow.edgeChip }]}>
-          <Text accessibilityRole="header" style={[styles.headingText, { color: theme.color.ink, fontFamily: theme.font.round }]}>{t('events.today')}</Text>
+          <Text accessibilityRole="header" style={[styles.headingText, { color: theme.color.ink, fontFamily: theme.font.round }]}>{t('culture.name')}</Text>
         </View>
         <View style={[styles.bar, styles.barRight, { backgroundColor: theme.color.syung }]} />
       </View>
-      <KindRow kind={kind} onKind={onKind} />
+      <TabRow tab={tab} onTab={pickTab} />
+      {onSights ? null : <KindRow kind={kind} onKind={onKind} />}
     </>
   );
-  const listed = state.kind === 'rows' && state.rows.length > 0;
+  const list = onSights ? sights : state;
+  const listed = list.kind === 'rows' && list.rows.length > 0;
+  const moreLeft = onSights && sights.kind === 'rows' && shownSights < sights.rows.length;
   return (
-    <FoldSheet head={head} place={place} onPlace={onPlace} listKey={kind}>
+    <FoldSheet head={head} place={place} onPlace={onPlace} listKey={onSights ? tab : kind} onNearEnd={moreLeft ? more : undefined}>
       <View>
         {listed ? <View style={[styles.rail, { backgroundColor: theme.color.syung }]} /> : null}
         {listed ? <View style={styles.dots} pointerEvents="none">{[0, 1, 2, 3].map((order) => <View key={order} style={[styles.dot, { backgroundColor: theme.color.secondary }]} />)}</View> : null}
-        {content}
+        {onSights ? sightContent() : eventContent()}
       </View>
     </FoldSheet>
   );
@@ -110,6 +158,9 @@ export function EventListSheet({ state, kind, onKind, place, onPlace, onPick }: 
 
 const styles = StyleSheet.create({
   // 제목 띠 .course-h(고정 머리) · 종류 줄 · 세로 노선 left 31(첫 줄 사진 가운데쯤에서 시작) bottom 30 · 아래 점 left 33 bottom 4
+  tabs: { flexDirection: 'row', padding: 3, borderRadius: tokens.radius.pill, marginBottom: 10 },
+  tab: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill },
+  tabText: { fontSize: tokens.text[14], fontWeight: tokens.weight.bold },
   kinds: { flexDirection: 'row' },
   kind: { flex: 1, minWidth: 0, height: 66, alignItems: 'center', justifyContent: 'space-between' },
   circle: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

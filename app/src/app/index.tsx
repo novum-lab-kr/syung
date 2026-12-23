@@ -24,7 +24,8 @@ import { setRideBackground } from '../map/rideBackground';
 import { followWebLeg, setLockRide } from '../map/rideLock';
 import { rideShareBegin, rideShareCard, rideShareEnded, rideShareFollow } from '../map/rideShare';
 import { BusSheet } from '../sheets/BusSheet';
-import { EventListSheet, type EventListState } from '../sheets/EventListSheet';
+import { EventListSheet, type EventListState, type ListTab, type SightListState } from '../sheets/EventListSheet';
+import { funPlaceRows } from '../data/funPlaceRead';
 import { EventModal } from '../sheets/EventModal';
 import { JourneySheet, type EndKind, type JourneyEnd, type JourneyMemory, type JourneyStart } from '../sheets/JourneySheet';
 import { MapPointSheet, type MapPoint } from '../sheets/MapPointSheet';
@@ -114,12 +115,13 @@ export default function MapScreen() {
   // 오늘 문화행사: 지도 핀은 웹 지도가 그리고, 상단 줄 · 목록 시트 · 행사 창은 앱이 그린다(자료는 서버에서 따로 받는다)
   const [eventsLoad, setEventsLoad] = useState<EventsLoad>({ kind: 'idle' });
   const [eventKind, setEventKind] = useState<EventKind>('all');
+  const [listTab, setListTab] = useState<ListTab>('events');   // 시트의 탭 — 켤 때마다 행사부터
   const [eventModal, setEventModal] = useState<EventPlace | null>(null);
   const [mapView, setMapView] = useState<{ lat: number; lng: number } | null>(null);
   const eventsOn = prefs?.events === true;
   const funPlacesOn = prefs?.funPlaces === true;
   const [funPlacesFar, setFunPlacesFar] = useState(false);   // 핀이 아직 안 보이는 줌
-  const { failed: funPlacesFailed, shown: funPlace, load: loadFunPlaces, follow: followFunPlaces, tap: tapFunPlace, openOther: openOtherFunPlace, close: closeFunPlace } = useFunPlaces();
+  const { places: funPlaces, open: openFunPlace, failed: funPlacesFailed, shown: funPlace, load: loadFunPlaces, follow: followFunPlaces, tap: tapFunPlace, openOther: openOtherFunPlace, close: closeFunPlace } = useFunPlaces();
   const [eventPlace, setEventPlace] = useState<EventSheetPlace>(readEventPlace);
   const placeEvents = useCallback((place: EventSheetPlace) => { setEventPlace(place); writeEventPlace(place); }, []);
   // 지도에 보일 가게 종류(null = 전체) — 지도는 기억하지 않아 ready 때 다시 알려 준다
@@ -189,17 +191,18 @@ export default function MapScreen() {
     fetchEvents().then((list) => setEventsLoad({ kind: 'ready', events: list }), () => setEventsLoad({ kind: 'failed' }));
   }, []);
   // 행사 층이 켜졌다 꺼졌다 하는 순간(prefs.events 가 바뀔 때): 켜지면 자료를 받고(가게 종류는 지도가 풀었다), 꺼지면 창을 닫고 분류를 전체로 되돌린다.
-  // 사용자가 켠 것이면 시트를 낮은 높이로 올린다 — 지도가 뜰 때 이미 켜져 있던 것(opened)이면 적어 둔 높이 그대로
+  // 사용자가 켠 것이면 시트를 머리만 보이게 접어 둔다(2026-12-23 · 웹과 같이) — 지도가 뜰 때 이미 켜져 있던 것(opened)이면 적어 둔 높이 그대로
   const eventsWasOn = useRef(false);
   const followEvents = useCallback((next: PrefsState | null, opened = false) => {
     const on = next?.events === true;
     if (on === eventsWasOn.current) return;
     eventsWasOn.current = on;
-    if (on) { keepShopKind(null); if (!opened) placeEvents(0); loadEvents(); return; }
+    if (on) { keepShopKind(null); if (!opened) placeEvents('head'); loadEvents(); return; }
     setEventKind('all');
+    setListTab('events');
     setEventModal(null);
   }, [keepShopKind, loadEvents, placeEvents]);
-  // 지도 위 층 설정이 온 때: 행사 · 즐길 곳은 한 번에 하나만(지도가 지킨다)
+  // 지도 위 층 설정이 온 때: 행사 · 즐길 곳은 「문화 · 명소」 하나로 같이 켜지고 꺼진다(지도가 지킨다)
   const followLayers = useCallback((next: PrefsState | null, opened = false) => {
     followEvents(next, opened);
     if (followFunPlaces(next?.funPlaces === true)) keepShopKind(null);
@@ -561,12 +564,23 @@ export default function MapScreen() {
   const eventList: EventListState = eventsLoad.kind === 'ready'
     ? { kind: 'rows', rows: eventRows(eventsLoad.events, listFrom, eventKind), filtered: eventKind !== 'all' }
     : { kind: eventsLoad.kind === 'failed' ? 'failed' : 'loading' };
+  const sightList: SightListState = funPlaces.length
+    ? { kind: 'rows', rows: listTab === 'sights' ? funPlaceRows(funPlaces, listFrom) : [] }
+    : { kind: funPlacesFailed ? 'failed' : 'loading' };
+  // 탭 바꾸기: 접혀 있으면 목록이 보이게 낮은 높이로 편다. 못 받은 목록이면 다시 받아 본다
+  const pickTab = (tab: ListTab) => {
+    setListTab(tab);
+    if (eventPlace === 'head') placeEvents(0);
+    if (!myLocation) send({ type: 'askView' });
+    if (tab === 'sights' && funPlacesFailed) loadFunPlaces();
+    if (tab === 'events' && eventsLoad.kind === 'failed') loadEvents();
+  };
   const pickKind = (kind: EventKind) => {
     setEventKind(kind);
     if (!myLocation) send({ type: 'askView' });
     if (eventsLoad.kind === 'failed') loadEvents();
   };
-  // 상단 「행사」 칸: 켜면 열려 있던 시트를 치우고 행사 시트를 보인다(길찾기 중이면 그 시트를 둔다 — 정한 길을 잃지 않게)
+  // 상단 「문화 · 명소」 칸(지도가 행사 · 즐길 곳을 같이 켠다): 켜면 열려 있던 시트를 치우고 행사 시트를 보인다(길찾기 중이면 그 시트를 둔다 — 정한 길을 잃지 않게)
   const toggleEvents = () => {
     if (!eventsOn) {
       if (journey === null) setSelected(null);
@@ -574,11 +588,10 @@ export default function MapScreen() {
     }
     send({ type: 'setPref', key: 'events', value: !eventsOn });
   };
-  const setFunPlaces = (value: boolean) => send({ type: 'setPref', key: 'funPlaces', value });
   // 상단 줄 아래: 못 받았으면 다시 받기(지도 층도 켜기를 다시 받으면 다시 받는다), 핀이 안 보이는 줌이면 지금 가운데로 확대
   const underTopBar = () => {
     if (!funPlacesOn) return null;
-    if (funPlacesFailed) return { text: t('funPlaces.listFailed'), failed: true, onPress: () => { loadFunPlaces(); setFunPlaces(true); } };
+    if (funPlacesFailed) return { text: t('funPlaces.listFailed'), failed: true, onPress: () => { loadFunPlaces(); send({ type: 'setPref', key: 'events', value: true }); } };
     if (!funPlacesFar) return null;
     return { text: t('funPlaces.near'), failed: false, onPress: () => { void askCenter().then((at) => { if (at) send({ type: 'focusPoint', lat: at.lat, lng: at.lng, zoom: FUN_PLACE_ZOOM + 0.3 }); }); } };
   };
@@ -633,7 +646,7 @@ export default function MapScreen() {
 
         {/* 행사를 꺼도 칸은 안 고른 모양으로 남는다. 열차 타기 · 타고 가기 동안은 줄째 숨긴다 */}
         {ready && !ride && !riding ? (
-          <TopBar top={TOP_BAR_TOP} right={TOP_BAR_RIGHT} events={prefs?.events === undefined ? null : eventsOn} funPlaces={prefs?.funPlaces === undefined ? null : funPlacesOn} under={underTopBar()} shopKind={shopKind} onEvents={toggleEvents} onFunPlaces={() => setFunPlaces(!funPlacesOn)} onShopKind={pickShopKind} />
+          <TopBar top={TOP_BAR_TOP} right={TOP_BAR_RIGHT} events={prefs?.events === undefined ? null : eventsOn} under={underTopBar()} shopKind={shopKind} onEvents={toggleEvents} onShopKind={pickShopKind} />
         ) : null}
         {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: TOP_BAR_TOP + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
 
@@ -658,7 +671,10 @@ export default function MapScreen() {
         ) : null}
         {selected?.kind === 'bus' ? <BusSheet key={selected.selection.id} view={selected.view} followAgainId={selected.selection.kind === 'bus' && follow.letGo === selected.selection.id ? selected.selection.id : null} send={sendSheet} onClose={closeSheet} /> : null}
         {eventSheetShown ? (
-          <EventListSheet state={eventList} kind={eventKind} onKind={pickKind} place={eventPlace} onPlace={placeEvents} onPick={(index) => {
+          <EventListSheet tab={listTab} onTab={pickTab} sights={sightList} onSight={({ place }) => {
+            send({ type: 'focusPoint', lat: place.lat, lng: place.lng, zoom: FUN_PLACE_ZOOM + 0.3 });
+            openFunPlace(place, []);
+          }} state={eventList} kind={eventKind} onKind={pickKind} place={eventPlace} onPlace={placeEvents} onPick={(index) => {
             const row = eventsLoad.kind === 'ready' ? eventRows(eventsLoad.events, listFrom, eventKind)[index] : undefined;
             if (!row) return;
             send({ type: 'focusPoint', lat: row.event.lat, lng: row.event.lng });
