@@ -54,11 +54,11 @@ function Device({ prebuild: first = false, saver: second = false }) {
 }
 // 지도 위 정보: 문화행사 층(기본 꺼짐) · 혼잡도 층 · 해 그림자(기본 꺼짐) 켜고 끄기
 function MapShow({ events: first = false, crowd: firstCrowd = true, shadows: firstShadows = false }) {
-  const [events, setEvents] = useState(first), [funPlaces, setFunPlaces] = useState(false), [crowd, setCrowd] = useState(firstCrowd), [shadows, setShadows] = useState(firstShadows);
-  return <DrawerStage title="지도 위 정보" back><section class="menu-page"><MapLayerSettings events={events} funPlaces={funPlaces} onFunPlaces={() => setFunPlaces(!funPlaces)} crowd={crowd} shadows={shadows} onEvents={() => setEvents(!events)} onCrowd={() => setCrowd(!crowd)} onShadows={() => setShadows(!shadows)} /></section></DrawerStage>;
+  const [events, setEvents] = useState(first), [crowd, setCrowd] = useState(firstCrowd), [shadows, setShadows] = useState(firstShadows);
+  return <DrawerStage title="지도 위 정보" back><section class="menu-page"><MapLayerSettings events={events} crowd={crowd} shadows={shadows} onEvents={() => setEvents(!events)} onCrowd={() => setCrowd(!crowd)} onShadows={() => setShadows(!shadows)} /></section></DrawerStage>;
 }
-export const 지도에보기_끔:StoryObj = { name: '지도 위 정보 · 문화행사 끔 · 혼잡도 켬 · 그림자 끔(기본)', render: () => <MapShow /> };
-export const 지도에보기_켬:StoryObj = { name: '지도 위 정보 · 문화행사 켬', render: () => <MapShow events /> };
+export const 지도에보기_끔:StoryObj = { name: '지도 위 정보 · 문화 · 명소 끔 · 혼잡도 켬 · 그림자 끔(기본)', render: () => <MapShow /> };
+export const 지도에보기_켬:StoryObj = { name: '지도 위 정보 · 문화 · 명소 켬', render: () => <MapShow events /> };
 export const 지도에보기_혼잡도끔:StoryObj = { name: '지도 위 정보 · 혼잡도 끔', render: () => <MapShow crowd={false} /> };
 export const 지도에보기_그림자켬:StoryObj = { name: '지도 위 정보 · 그림자 켬', render: () => <MapShow shadows /> };
 export const 성능_끔:StoryObj = { name: '배터리 · 성능 · 끔', render: () => <Device /> };

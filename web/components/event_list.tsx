@@ -1,4 +1,4 @@
-// 오늘 문화행사 시트의 속(아래 시트 · 상단 줄 「행사」 칸을 켜면 뜬다): 손잡이 → 제목 → 종류 줄(동그라미 그림 여섯) → 목록. 제목 · 종류 줄은 제자리고 목록만 스크롤한다(2026-12-17 사용자 결정).
+// 오늘 문화행사 시트의 속(아래 시트 · 상단 줄 「문화 · 명소」 칸을 켜면 뜬다): 손잡이 → 제목 → 종류 줄(동그라미 그림 여섯) → 목록. 제목 · 종류 줄은 제자리고 목록만 스크롤한다(2026-12-17 사용자 결정).
 // 목록은 내 위치(없으면 지도 가운데)에서 가까운 차례. 줄을 누르면 목록은 그대로 두고 그 위에 자세히 보기 모달(event_modal.tsx — 「가는 길」 · 행사 페이지는 거기서) — 목록 줄에는 단추가 없다(2026-11-29 사용자 결정).
 // 줄 모양은 역 시트 「오늘 뭐 하지?」 카드 그대로(course-place · 썸네일 · 이름 · 분류 · 거리 · 행사 줄) — 썸네일만 그림이 없을 때 새싹 얼굴.
 // 글자 만들기 · 정렬은 map/events.mts(eventRows · eventRowView), 높이 · 손잡이는 ui/event_sheet.mts — 이 파일은 그리기만. 글자 · 주소는 텍스트 · 속성으로만(innerHTML 안 씀)
@@ -12,7 +12,7 @@ import type { EventIconPart, EventKind } from '../map/events.mts';
 export type EventListState = { kind:'loading' } | { kind:'failed' } | { kind:'rows'; rows:{ i:number; place:CoursePlaceView }[]; filtered:boolean };
 export interface EventListProps { state:EventListState; kind:EventKind; onKind:(kind:EventKind)=>void; onPick:(i:number)=>void }
 
-// 종류 그림(24칸 · 색은 currentColor): 지도 핀 머리와 같은 그림(map/events.mts EVENT_LOOK) · 전체 = 달력(상단 줄 「행사」 칸도 이것)
+// 종류 그림(24칸 · 색은 currentColor): map/events.mts EVENT_LOOK · 전체 = 달력
 const CALENDAR:EventIconPart[] = [{ d: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' }];
 export const EventPicture = ({ kind }:{ kind:EventKind }) =>
   <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -52,7 +52,7 @@ function Body({ state, onPick }:Pick<EventListProps, 'state' | 'onPick'>) {
 // 시트 칸(section.sheet.event-sheet)의 속. event-safe: 머리만 남았을 때 종류 줄 아래 둘 자리(홈바 · 최소 10px) — ui/event_sheet.mts 가 높이를 잰다
 export const EventList = ({ state, kind, onKind, onPick }:EventListProps) => <>
   <button class="sheet-grab" type="button" aria-label={tr('시트 높이 바꾸기')}></button>
-  <div class="event-head station-sheet"><div class="course-h"><span>{tr('오늘 문화행사')}</span></div><KindRow kind={kind} onKind={onKind} /></div>
+  <div class="event-head station-sheet"><div class="course-h"><span>{tr('문화 · 명소')}</span></div><KindRow kind={kind} onKind={onKind} /></div>
   <div class="event-rows"><div class="event-rows-in train-inspect station-sheet event-list"><Body state={state} onPick={onPick} /></div></div>
   <i class="event-safe" aria-hidden="true"></i>
 </>;

@@ -1,5 +1,5 @@
 // 행사 시트(오늘 문화행사 목록)의 높이와 손잡이: 다른 아래 시트(ui/sheet.mts)와 칸을 나눠 쓴다 — 행사가 켜져 있는 동안 늘 떠 있고,
-// 다른 시트가 열리면 그 뒤로 물러났다가(CSS · 본체 sync) 닫히면 마지막 높이로 돌아온다. 닫기는 없다(끄기는 상단 줄 「행사」 칸 · 설정 스위치).
+// 다른 시트가 열리면 그 뒤로 물러났다가(CSS · 본체 sync) 닫히면 마지막 높이로 돌아온다. 닫기는 없다(끄기는 상단 줄 「문화 · 명소」 칸 · 설정 스위치).
 // 높이 셋(ui/sheet_grab.mts foldRest): 머리(손잡이 + 제목 + 종류 줄)만 · 낮은 높이(44%) · 내용이 다 보이는 높이(최대 80%). 앱 sheets/eventSheetPlace.ts 와 같은 셈 · 같은 값
 // 목록 그리기는 본체가 넘긴다(components/event_list.tsx) — 이 파일은 Node 시험이 읽는다
 import { EVENT_LOW, MOVE_PX, SHEET_HIGH, bindBodyDrag, foldRest, foldTap, speedAlong } from './sheet_grab.mts';

@@ -240,7 +240,7 @@ export function bindSheetGrab({grab, panel, steps, sizeTo, drop, body, changed}:
 }
 
 // ---- 행사 시트(웹 ui/event_sheet · 앱 eventList): 머리(손잡이 + 제목 + 종류 줄)만 남는 높이까지 내려간다 — 다른 시트는 위 규칙 그대로(2026-12-17 사용자 「ㅇㅇ」).
-// 닫기는 없다(끄기는 「행사」 칸). head: 머리만 남는 높이 · low: 화면의 44% · high: 내용이 다 보이는 높이(최대 SHEET_HIGH)
+// 닫기는 없다(끄기는 웹 「문화 · 명소」 · 앱 「행사」 칸). head: 머리만 남는 높이 · low: 화면의 44% · high: 내용이 다 보이는 높이(최대 SHEET_HIGH)
 export const EVENT_LOW = .44;
 export interface FoldSteps { head:number; low:number; high:number }
 // 놓았을 때 머물 높이. from: 끌기 시작한 높이 · at: 놓은 높이 · dy: 끈 거리(+ 아래) · speed: px/ms

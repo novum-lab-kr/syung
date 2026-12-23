@@ -79,10 +79,10 @@ export interface TrainInfo {
 // v2 상태 칸(값은 본체가 만든다 — 문장은 웹과 같은 글자)
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 export interface ThemeState { choice:string; theme:'light' | 'dark'; note:string }
-// events: 문화행사 층 켬(2026-11-29 더하기만 — 웹 메뉴 「문화행사」와 같은 값 · 기기에 저장하지 않는다 — 지도를 새로 열면 늘 꺼짐 2026-12-17)
+// events: 문화행사 층 켬(2026-11-29 더하기만 — 웹 메뉴 「문화 · 명소」와 같은 값 · 기기에 저장하지 않는다 — 지도를 새로 열면 늘 꺼짐 2026-12-17)
 // crowd: 혼잡도 층 켬(2026-12-01 더하기만 — 웹 메뉴 「혼잡도」와 같은 값 · 기기 저장 subway-crowd · 없으면 켜짐)
 // shadows: 해 그림자 켬(2026-12-13 더하기만 — 웹 메뉴 「그림자」와 같은 값 · 기기 저장 subway-shadows · 없으면 꺼짐 — 2026-12-13 기본 꺼짐으로)
-// funPlaces: 즐길 곳 층 켬(2026-12-22 더하기만 — 웹 상단 줄 · 메뉴 「즐길 곳」과 같은 값 · 기기에 저장하지 않는다)
+// funPlaces: 즐길 곳 층 켬(2026-12-22 더하기만 — 웹은 「문화 · 명소」 하나로 events 와 같이 켠다 · 앱 지도 모드만 events 와 한 번에 하나 · 기기에 저장하지 않는다)
 export interface PrefsState { prebuild:boolean; saver:boolean; speed:number; speedNote:string; events:boolean; funPlaces:boolean; crowd:boolean; shadows:boolean }
 export interface LiveStatus { state:string; text:string }   // state: idle · loading · ok · error(trains/live_feed.mts)
 export interface MapStatus { zoom:number; live:LiveStatus }

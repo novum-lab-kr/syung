@@ -11,7 +11,7 @@ import { AccountRows, CityModes, DevModeSwitch, DeviceSettings, LanguagePicker, 
 import type { ModeRowId, ModeSwitchId } from '../components/settings.tsx';
 import { LOCATION_WITHDRAW_TEXT } from '../user/location_consent.mts';
 
-type SwitchId = ModeSwitchId | 'togglePrebuild' | 'toggleSaver' | 'toggleEvents' | 'toggleFunPlaces' | 'toggleCrowd' | 'toggleShadows' | 'toggleDevMode';
+type SwitchId = ModeSwitchId | 'togglePrebuild' | 'toggleSaver' | 'toggleEvents' | 'toggleCrowd' | 'toggleShadows' | 'toggleDevMode';
 type RowId = ModeRowId;
 interface Handlers {
   switches:Partial<Record<SwitchId, () => void>>;
@@ -26,7 +26,7 @@ interface MenuState {
   language:string;   // 언어 쪽에서 고른 값(auto · 언어 코드)
 }
 
-const SWITCHES:SwitchId[] = ['toggleFlat', 'toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleEvents', 'toggleFunPlaces', 'toggleCrowd', 'toggleShadows', 'toggleDevMode'];
+const SWITCHES:SwitchId[] = ['toggleFlat', 'toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleEvents', 'toggleCrowd', 'toggleShadows', 'toggleDevMode'];
 let state:MenuState = {
   pressed: Object.fromEntries(SWITCHES.map(id => [id, false])) as Record<SwitchId, boolean>,
   hidden: { starcraftRace: true, nationRow: true, coasterSpeed: true },
@@ -38,7 +38,7 @@ const Modes = () => <CityModes pressed={state.pressed} hidden={state.hidden} rac
   onSwitch={id => handlers.switches[id]?.()} onRace={race => handlers.race?.(race)} onNation={nation => handlers.nation?.(nation)} onSpeed={speed => handlers.speed?.(speed)} />;
 const Device = () => <DeviceSettings prebuild={state.pressed.togglePrebuild} saver={state.pressed.toggleSaver} onPrebuild={() => handlers.switches.togglePrebuild?.()} onSaver={() => handlers.switches.toggleSaver?.()}
   location={state.location === null ? undefined : { agreed: state.location, ...LOCATION_WITHDRAW_TEXT, onWithdraw: () => handlers.withdrawLocation?.() }} />;
-const MapLayers = () => <MapLayerSettings events={state.pressed.toggleEvents} funPlaces={state.pressed.toggleFunPlaces} onFunPlaces={() => handlers.switches.toggleFunPlaces?.()} crowd={state.pressed.toggleCrowd} shadows={state.pressed.toggleShadows} onEvents={() => handlers.switches.toggleEvents?.()} onCrowd={() => handlers.switches.toggleCrowd?.()} onShadows={() => handlers.switches.toggleShadows?.()} />;
+const MapLayers = () => <MapLayerSettings events={state.pressed.toggleEvents} crowd={state.pressed.toggleCrowd} shadows={state.pressed.toggleShadows} onEvents={() => handlers.switches.toggleEvents?.()} onCrowd={() => handlers.switches.toggleCrowd?.()} onShadows={() => handlers.switches.toggleShadows?.()} />;
 const DevMode = () => <DevModeSwitch on={state.pressed.toggleDevMode} onClick={() => handlers.switches.toggleDevMode?.()} />;
 const Theme = () => <ThemePicker theme={state.theme} sky={state.sky} onPick={choice => handlers.theme?.(choice)} />;
 const Language = () => <LanguagePicker choice={state.language} onPick={choice => handlers.language?.(choice)} />;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setLang} from '../web/i18n/index.mts';
-import {eventLabel,eventPoints,eventCardView,eventTapInfo,createEventLayer,EVENTS_URL,distanceText,eventRows,eventRowView,eventModalView,eventKind,eventKindCounts,eventLookId,eventKindColor,EVENT_KINDS,EVENT_LOOK} from '../web/map/events.mts';
+import {eventLabel,eventEnd,EVENT_LAYERS,eventPoints,eventCardView,eventTapInfo,createEventLayer,EVENTS_URL,distanceText,eventRows,eventRowView,eventModalView,eventKind,eventKindCounts,eventLookId,eventKindColor,EVENT_KINDS,EVENT_LOOK} from '../web/map/events.mts';
 
 const show={name:' 겨울 사진전 ',category:'전시/미술',venue:'구민회관',date:'2026-11-20~2026-12-31',free:true,fee:'',lat:37.5,lng:127.03,link:'https://culture.seoul.go.kr/x',image:'https://culture.seoul.go.kr/img?id=1'};
 const body=events=>({ok:true,date:'2026-11-29',events,attribution:['서울 열린데이터광장 문화행사 정보(OA-15486)'],updatedAt:'2026-11-29T18:00:00+09:00'});
@@ -34,8 +34,8 @@ test('앱에 보낼 칸(eventTap): 글자 다듬기 · 링크 · 그림은 http(
 
 // 가짜 지도: 층 · 소스 · 보이기만 기억한다
 function fakeMap(hits=[]){
-  const layers=new Map(),sources=new Map(),set=[];
-  return {layers,sources,set,
+  const layers=new Map(),sources=new Map(),set=[],filters=new Map(),moved=[];
+  return {layers,sources,set,filters,moved,setFilter:(id,filter)=>filters.set(id,filter),moveLayer:(id,before)=>moved.push([id,before]),
     addSource:(id,spec)=>sources.set(id,{data:spec.data,setData(d){this.data=d}}),getSource:id=>sources.get(id),
     addLayer:(spec)=>layers.set(spec.id,{...spec}),getLayer:id=>layers.get(id),hasImage:()=>true,
     setLayoutProperty:(id,k,v)=>{layers.get(id).layout[k]=v},setPaintProperty:(id,k,v)=>set.push([id,k,v]),
@@ -53,7 +53,7 @@ test('기본 꺼짐: 켜기 전엔 받지도 그리지도 않고, 켜면 받아 
   assert.equal(map.layers.get('day-events-dot').layout.visibility,'visible');
   layer.setEnabled(false);
   assert.equal(map.layers.get('day-events-dot').layout.visibility,'none');
-  assert.equal(map.layers.get('day-events-name').layout.visibility,'none');
+  for(const id of EVENT_LAYERS)assert.equal(map.layers.get(id).layout.visibility,'none');
   layer.setEnabled(true);await new Promise(r=>setTimeout(r,0));
   assert.equal(calls.length,1,'30분 안엔 다시 받지 않는다');
 });
@@ -125,26 +125,27 @@ test('분류 개수 · 목록 거르기: 지도에 놓이는 행사만 세고 �
   assert.deepEqual(eventPoints(answer).features.map(f=>f.properties.kind),['exhibit','stage','stage','']);
 });
 
-test('분류 고르기: 지도 점 · 핀 · 이름 층에 같은 거르기 · 전체면 거르지 않음 · 켜기 전에 고른 것도 켤 때 건다',async()=>{
-  const map=fakeMap(),filters=new Map();map.setFilter=(id,filter)=>filters.set(id,filter);
+test('분류 고르기: 점 · 안내판 층에 같은 거르기 · 전체면 거르지 않음 · 켜기 전에 고른 것도 켤 때 건다',async()=>{
+  const map=fakeMap(),{filters}=map,hasStage=filter=>JSON.stringify(filter).includes('"stage"');
   const layer=createEventLayer({map,fetcher:fetchOnce(body([show])).fetcher,theme:'light'});
   layer.setKind('stage');
   assert.equal(layer.kind,'stage');assert.equal(filters.size,0,'층이 없으면 건너뛴다');
   layer.setEnabled(true);await new Promise(r=>setTimeout(r,0));
-  assert.deepEqual([...filters.keys()].sort(),['day-events-dot','day-events-name','day-events-pin']);
-  for(const filter of filters.values())assert.deepEqual(filter,['==',['get','kind'],'stage']);
+  for(const id of EVENT_LAYERS)assert.ok(hasStage(map.layers.get(id).filter),id);
   layer.setKind('all');
-  for(const filter of filters.values())assert.equal(filter,null);
+  assert.deepEqual([...filters.keys()].sort(),[...EVENT_LAYERS].sort());
+  for(const filter of filters.values())assert.ok(!hasStage(filter));
+  layer.setKind('film');for(const filter of filters.values())assert.ok(JSON.stringify(filter).includes('"film"'));
 });
-test('경로 보기 흐림: 점 · 핀 · 이름표 투명도를 같이 · 켜기 전에 흐려 둔 것도 켤 때 따른다 · 1 이면 되돌림',async()=>{
+test('경로 보기 흐림: 점 · 안내판 투명도를 같이 · 켜기 전에 흐려 둔 것도 켤 때 따른다 · 1 이면 되돌림',async()=>{
   const map=fakeMap(),layer=createEventLayer({map,fetcher:fetchOnce(body([show])).fetcher,theme:'light'});
   layer.setFade(.35);
   assert.equal(map.set.length,0,'층이 없으면 건너뛴다');
   layer.setEnabled(true);await new Promise(r=>setTimeout(r,0));
   const faded=new Map(map.set.map(([id,key,value])=>[`${id} ${key}`,value]));
-  assert.deepEqual(faded,new Map([['day-events-dot circle-opacity',.35],['day-events-dot circle-stroke-opacity',.35],['day-events-pin icon-opacity',.35],['day-events-name text-opacity',.35]]));
+  assert.deepEqual(faded,new Map([['day-events-dot circle-opacity',.35],['day-events-dot circle-stroke-opacity',.35],...EVENT_LAYERS.slice(1).flatMap(id=>[[`${id} icon-opacity`,.35],[`${id} text-opacity`,.35]])]));
   map.set.length=0;layer.setFade(1);
-  assert.equal(map.set.length,4);for(const [,,value] of map.set)assert.equal(value,1);
+  assert.equal(map.set.length,8);for(const [,,value] of map.set)assert.equal(value,1);
 });
 
 test('행사 번역: 화면 언어 글이 있으면 그것 · 없는 칸 · 없는 언어는 한국어 원문 · 앱에 넘기는 것은 늘 원문',()=>{
@@ -155,4 +156,29 @@ test('행사 번역: 화면 언어 글이 있으면 그것 · 없는 칸 · 없�
   assert.deepEqual(seen('ja'),['絵本スタジオ','구민회관','4,000원','絵本スタジオ']);
   assert.deepEqual(seen('zh-Hant'),['겨울 사진전','구민회관','4,000원','겨울 사진전']);
   setLang('en');try{assert.equal(eventTapInfo(told,0).name.trim(),'겨울 사진전')}finally{setLang('ko')}
+});
+
+test('언제 끝나나: 오늘 · 이번 주 일요일까지 · 그 뒤 · 못 읽는 날짜(2026-12-23 은 수요일)',()=>{
+  const end=date=>{const {rank,when}=eventEnd({...show,date},'2026-12-23');return [rank,when]};
+  assert.deepEqual(end('2026-11-11~2026-12-23'),[0,'오늘까지']);
+  assert.deepEqual(end('2026-12-02~2026-12-24'),[1,'목요일까지']);
+  assert.deepEqual(end('2026-12-02~2026-12-27'),[1,'일요일까지']);
+  assert.deepEqual(end('2026-12-02~2026-12-28'),[2,'']);
+  assert.deepEqual(end('상시'),[2,'']);assert.deepEqual(end(''),[2,'']);
+  const sunday=date=>eventEnd({...show,date},'2026-12-27').rank;
+  assert.deepEqual([sunday('~2026-12-27'),sunday('~2026-12-28')],[0,2]);
+});
+test('안내판 차례: 먼저 끝나는 것부터 · i 는 응답 자리 · 이름 앞 [주최] 는 뺀다',()=>{
+  const points=eventPoints(body([show,{...show,name:'[서울관] 마지막 날',date:'2026-11-29~2026-11-29'},{...show,name:'[이름뿐]'}]));
+  assert.deepEqual(points.features.map(f=>[f.properties.i,f.properties.order,f.properties.rank,f.properties.name]),[[1,0,0,'마지막 날'],[0,1,2,'겨울 사진전'],[2,2,2,'[이름뿐]']]);
+});
+test('고른 안내판: 역 이름표 바로 아래에 하나 · 찾기(pickAt)는 고른 것을 안 바꾼다 · null · 칸 바꾸기 · 끄기로 풀린다',async()=>{
+  const hits=[{properties:{i:1}}],map=fakeMap(hits),other={...show,name:'둘째'},layer=createEventLayer({map,fetcher:fetchOnce(body([show,other])).fetcher,theme:'light',beforeId:'station-labels'});map.layers.set('station-labels',{layout:{}});
+  const picked=()=>map.filters.get('day-events-picked').at(-1)[2];
+  layer.setEnabled(true);await new Promise(r=>setTimeout(r,0));
+  layer.choose(show);assert.equal(picked(),0);assert.deepEqual(map.moved.at(-1),['day-events-picked','station-labels']);
+  assert.equal(layer.pickAt({x:1,y:1}),other);assert.equal(picked(),0);
+  layer.choose(null);assert.equal(picked(),-1);
+  layer.choose(other);layer.setKind('exhibit');assert.equal(picked(),-1);
+  layer.choose(other);layer.setEnabled(false);assert.equal(picked(),-1);
 });

@@ -1,11 +1,11 @@
-// 즐길 곳 층: 서울의 랜드마크 · 공원 · 유적 · 박물관 들(GET /api/fun-places — 슝 서버가 나루에서 받아 둔 한국관광공사 자료)을 종류 그림 핀 + 이름으로 그린다.
+// 즐길 곳 층: 서울의 랜드마크 · 공원 · 유적 · 박물관 들(GET /api/fun-places — 슝 서버가 나루에서 받아 둔 한국관광공사 자료)을 작은 점 + 이름으로 그린다(행사 안내판과 같이 켜져 뒤로 물러난 모양).
 // 상단 줄 「즐길 곳」 · 설정 스위치로 켜고 끈다(기본 꺼짐 · 기기에 기억하지 않는다) · 줌 15 부터 보인다(역 · 열차를 가리지 않게 — 계획서 D2).
 // 응답 모양은 서버 server/services/fun_places.py 그대로(계획서 plans/feature/20261222-슝-나루-즐길-곳-함께-쓰기.md 「계약 정본」).
 // 셈은 위쪽 함수들(Node 시험이 부른다), 지도에 붙이기는 createFunPlaceLayer. 누른 곳의 자세히 보기는 화면 가운데 창(components/fun_place_modal.tsx).
 import { lang, tr } from '../i18n/index.mts';
-import type { ExpressionSpecification, GeoJSONSource, Map as MapLibre, PointLike } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MapLibre, PointLike } from 'maplibre-gl';
 import { safeLink } from '../lib/course.mts';
-import { PIN_RATIO, eventLabel, pinImage } from './events.mts';
+import { eventLabel } from './events.mts';
 import type { EventIconPart } from './events.mts';
 
 export type FunPlaceKind = 'landmark' | 'park' | 'nature' | 'heritage_site' | 'modern_heritage' | 'temple' | 'temple_stay' | 'traditional_experience' | 'heritage_center' | 'museum' | 'art_museum' | 'market';
@@ -77,12 +77,11 @@ export function funPlaceView(place:FunPlace, detail:FunPlaceDetail | null | 'fai
 // 앱 지도 모드에서 누른 곳 → 앱에 보낼 칸(ui/app_bridge.mts FunPlaceTapInfo). 이름은 한국어 원문 — 번역 · 상세는 앱이 id 로 제 목록 · 상세 API 에서
 export const funPlaceTapInfo = (place:FunPlace) => ({ id: place.id, kind: place.kind, name: place.name.trim(), thumbnail: safeLink(place.thumbnail), lat: place.lat, lng: place.lng });
 
-const LABEL = { light: { color: '#141414', halo: '#ffffff' }, dark: { color: '#f4f1e8', halo: '#141414' } } as const;   // 행사 이름표와 같은 값
+const LABEL = { light: { color: '#6b675c', halo: '#ffffff' }, dark: { color: '#c9c4b6', halo: '#141414' } } as const;
 type Theme = keyof typeof LABEL;
-const PIN_IMAGE = 'fun-place-pin-';
-export interface FunPlaceLayerOptions { map:MapLibre; fetcher:typeof fetch; theme:Theme; onLoad?:() => void }   // onLoad: 받기가 끝날 때마다(못 받아도) — 상단 줄의 「불러오지 못했어요」 를 맞추게
+export interface FunPlaceLayerOptions { map:MapLibre; fetcher:typeof fetch; theme:Theme; beforeId?:string; onLoad?:() => void }   // beforeId: 이 층 바로 아래에 넣는다(역 이름표) · onLoad: 받기가 끝날 때마다(못 받아도) — 상단 줄의 「불러오지 못했어요」 를 맞추게
 
-export function createFunPlaceLayer({ map, fetcher, theme, onLoad }:FunPlaceLayerOptions) {
+export function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }:FunPlaceLayerOptions) {
   let body:FunPlacesResponse | null = null, fetchedAt = 0, loading:Promise<void> | null = null, enabled = false, added = false, failed = false, look = theme, alpha = 1;
   const [PIN, NAME] = FUN_PLACE_LAYERS;
   const visibility = () => enabled ? 'visible' : 'none';
@@ -90,14 +89,12 @@ export function createFunPlaceLayer({ map, fetcher, theme, onLoad }:FunPlaceLaye
     if (added) return;
     added = true;
     map.addSource(SOURCE, { type: 'geojson', data: funPlacePoints(body) });
-    for (const [id, style] of Object.entries(FUN_PLACE_LOOK)) if (!map.hasImage(PIN_IMAGE + id)) { const image = pinImage(style); if (image) map.addImage(PIN_IMAGE + id, image, { pixelRatio: PIN_RATIO }) }
-    const icon:ExpressionSpecification = ['concat', PIN_IMAGE, ['get', 'kind']];
-    map.addLayer({ id: PIN, type: 'symbol', source: SOURCE, minzoom: FUN_PLACE_ZOOM,
-      layout: { visibility: visibility(), 'icon-image': icon, 'icon-anchor': 'bottom', 'icon-size': ['interpolate', ['linear'], ['zoom'], FUN_PLACE_ZOOM, 0.95, 17, 1.15], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
-      paint: { 'icon-opacity': alpha } });
+    const before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
+    map.addLayer({ id: PIN, type: 'circle', source: SOURCE, minzoom: FUN_PLACE_ZOOM, layout: { visibility: visibility() },
+      paint: { 'circle-radius': 3, 'circle-color': '#8a8676', 'circle-stroke-width': 1.5, 'circle-stroke-color': '#ffffff', 'circle-opacity': alpha, 'circle-stroke-opacity': alpha } }, before);
     map.addLayer({ id: NAME, type: 'symbol', source: SOURCE, minzoom: FUN_PLACE_ZOOM,
-      layout: { visibility: visibility(), 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.25], 'text-max-width': 9, 'symbol-sort-key': ['get', 'lat'] },   // 겹치면 앞(남쪽) 핀의 이름이 남게
-      paint: { 'text-color': LABEL[look].color, 'text-halo-color': LABEL[look].halo, 'text-halo-width': 1.6, 'text-opacity': alpha } });
+      layout: { visibility: visibility(), 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, 0.4], 'text-max-width': 9, 'symbol-sort-key': ['get', 'lat'] },
+      paint: { 'text-color': LABEL[look].color, 'text-halo-color': LABEL[look].halo, 'text-halo-width': 1.4, 'text-opacity': alpha } }, before);
   }
   // 오래됐거나 아직 비었으면 다시 받는다(서버가 나루에서 아직 못 받았으면 빈 목록이 온다). 실패하면 있던 목록 그대로
   function refresh():Promise<void> {
@@ -122,7 +119,7 @@ export function createFunPlaceLayer({ map, fetcher, theme, onLoad }:FunPlaceLaye
     // 길찾기 경로를 보는 동안 물러난다(행사 층과 같게)
     setFade(next:number) {
       alpha = next;
-      if (map.getLayer(PIN)) { map.setPaintProperty(PIN, 'icon-opacity', alpha); map.setPaintProperty(NAME, 'text-opacity', alpha) }
+      if (map.getLayer(PIN)) { map.setPaintProperty(PIN, 'circle-opacity', alpha); map.setPaintProperty(PIN, 'circle-stroke-opacity', alpha); map.setPaintProperty(NAME, 'text-opacity', alpha) }
     },
     setTheme(next:Theme) {
       look = next;

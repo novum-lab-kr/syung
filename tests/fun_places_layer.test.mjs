@@ -72,8 +72,8 @@ test('받기가 끝날 때마다 알리고 보일 곳이 없으면 failed · 다
 test('상세 받기: id 는 주소에 맞게 바꿔 싣는다 · 경로 보기 흐림은 켜기 전 값도 따른다',async()=>{
   const asked=[],map=fakeMap(),layer=createFunPlaceLayer({map,fetcher:answering({ok:true,place:detail},asked),theme:'light'});
   assert.equal((await layer.detail('a&b')).id,'hp-1');assert.equal(asked[0],`${FUN_PLACES_URL}/detail?id=a%26b`);
-  layer.setFade(.3);layer.setEnabled(true);assert.equal(map.layers.get(FUN_PLACE_LAYERS[0]).paint['icon-opacity'],.3);
-  layer.setFade(1);assert.deepEqual(map.paint,[[FUN_PLACE_LAYERS[0],'icon-opacity',1],[FUN_PLACE_LAYERS[1],'text-opacity',1]]);
+  layer.setFade(.3);layer.setEnabled(true);assert.equal(map.layers.get(FUN_PLACE_LAYERS[0]).paint['circle-opacity'],.3);
+  layer.setFade(1);assert.deepEqual(map.paint,[[FUN_PLACE_LAYERS[0],'circle-opacity',1],[FUN_PLACE_LAYERS[0],'circle-stroke-opacity',1],[FUN_PLACE_LAYERS[1],'text-opacity',1]]);
 });
 
 test('핀 이름: 한글은 행사와 같은 길이 · 라틴은 길게',()=>{

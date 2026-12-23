@@ -1,9 +1,9 @@
-// 문화행사 층: 오늘 하는 서울 문화행사(GET /api/course/events)를 지도에 점 + 이름으로 그린다. 설정 「문화행사」 스위치로 켜고 끈다(기본 꺼짐 · 기기 저장).
+// 문화행사 층: 오늘 하는 서울 문화행사(GET /api/course/events)를 역 안내판 모양으로 그린다. 상단 줄 · 설정의 「문화 · 명소」 로 켜고 끈다(기본 꺼짐).
 // 응답 모양은 서버 server/services/course.py `events_today` 그대로(계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←7 계약).
 // 셈(응답 → 점 · 카드 글자)은 위쪽 함수들(Node 시험이 부른다), 지도에 붙이기는 createEventLayer. 누른 행사의 자세히 보기는 화면 가운데 모달(components/event_modal.tsx).
 // 출처(attribution)는 화면에 안 쓴다 — 메뉴 「데이터 출처」에 모음. 이름 · 장소 · 링크 · 그림 주소는 글자 · 속성으로만 넘긴다(innerHTML 안 씀).
 import { tr } from '../i18n/index.mts';
-import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, PointLike } from 'maplibre-gl';
+import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, PointLike, SymbolLayerSpecification } from 'maplibre-gl';
 import { eventText, eventWords, safeLink } from '../lib/course.mts';
 import type { CoursePlaceView, EventI18n, EventWords } from '../lib/course.mts';
 
@@ -11,42 +11,43 @@ export interface DayEvent { name:string; category:string; venue:string; date:str
 export interface EventsResponse { ok:boolean; date:string; events:DayEvent[]; attribution:string[]; updatedAt:string }
 // 화면 언어의 이름 · 장소 · 요금(번역이 없는 칸은 원문)
 export const wordsOf = (event:DayEvent):EventWords => eventWords(event, event.i18n);
-interface EventPoint { type:'Feature'; geometry:{ type:'Point'; coordinates:[number, number] }; properties:{ i:number; name:string; kind:string } }
+interface EventPoint { type:'Feature'; geometry:{ type:'Point'; coordinates:[number, number] }; properties:{ i:number; name:string; kind:string; order:number; rank:EndRank; when:string } }
 export interface EventPoints { type:'FeatureCollection'; features:EventPoint[] }
 
 export const EVENTS_URL = '/api/course/events';
 const SOURCE = 'day-events';
-export const EVENT_LAYERS = ['day-events-dot', 'day-events-name', 'day-events-pin'] as const;
+export const EVENT_LAYERS = ['day-events-dot', 'day-events-long', 'day-events-soon', 'day-events-picked'] as const;   // 점 · 흰 안내판 · 검은 안내판 · 고른 행사
 const REFRESH_MS = 30 * 60 * 1000;   // 서버가 받아 둔 목록을 다시 받는 간격(날짜가 바뀌면 그때도)
-// 점 색: 내 위치(노랑) · 노선 색과 겹치지 않는 분홍. 이름표 글자색 · 테두리는 테마마다
+// 목록의 공연 칸 색(노선 색과 겹치지 않는 분홍)
 const DOT = '#e8467c';
-// 지도 핀(2026-11-29 사용자 결정 — 줌 12 이하는 지금 점 · 줌 13 부터 핀): 행사 단추 · 설정 메뉴와 같은 핀 모양을 분류 색으로 채우고 머리에 분류 그림(EVENT_LOOK)을 넣어 분류마다 그림 하나로 만들어 쓴다 — 핀 끝이 행사 자리
-const PIN_IMAGE = 'day-event-pin-';   // 뒤에 분류(EventLookId) — 분류마다 그림 하나
-const PIN_SHAPE = 'M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z';
-export const PIN_RATIO = 3;
-const PIN_SCALE = 1.6, PIN_ZOOM = 13, ICON_IN_PIN = 7.6;
-// 즐길 곳 층(fun_places.mts)도 같은 핀을 쓴다
-// 핀 그림(캔버스 · 화면 밀도 3배): 바탕 분류 색 + 흰 테두리 + 흰 분류 그림(핀 머리 가운데) · 옅은 그림자. 캔버스 아래 끝 = 핀 끝
-export function pinImage({ color, icon }:{ color:string; icon:EventIconPart[] }):ImageData | null {
-  const width = 15 * PIN_SCALE, height = 19 * PIN_SCALE;
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * PIN_RATIO); canvas.height = Math.round(height * PIN_RATIO);
-  const pen = canvas.getContext('2d');
+// 안내판 색(2026-12-23 사용자 결정): 이번 주 안에 끝나면 검은 판에 노란 날짜, 더 길게 하면 흰 판. 어두운 지도에서는 검은 판이 묻히지 않게 테두리 · 기둥만 밝게
+const INK = '#141414', PAPER = '#ffffff', YELLOW = '#ffd400';
+const EDGE = { light: INK, dark: '#f4f1e8' } as const;
+type Theme = keyof typeof EDGE;
+const PLATE_IMAGE = 'day-event-plate-', PLATE_RATIO = 3, LONG_ZOOM = 15, SOON_ZOOM = 12.5;
+// 안내판 그림(캔버스 · 화면 밀도 3배): 판 + 아래 기둥. 글자 길이에 맞춰 기둥 양옆만 늘어난다(stretchX)
+function plateImage(fill:string, edge:string):ImageData | null {
+  const canvas = document.createElement('canvas'), pen = canvas.getContext('2d');
   if (!pen) return null;
-  pen.scale(PIN_RATIO * PIN_SCALE, PIN_RATIO * PIN_SCALE);
-  pen.translate(-4.5, -2.6);
-  pen.shadowColor = 'rgba(0,0,0,.28)'; pen.shadowBlur = 1.2 * PIN_RATIO; pen.shadowOffsetY = 0.4;
-  pen.fillStyle = color; pen.fill(new Path2D(PIN_SHAPE));
-  pen.shadowColor = 'transparent';
-  pen.lineWidth = 1.3; pen.lineJoin = 'round'; pen.strokeStyle = '#ffffff'; pen.stroke(new Path2D(PIN_SHAPE));
-  // 분류 그림: 24칸 그림을 핀 머리(가운데 12,10 · 반지름 6.5) 안 7.6 칸으로 줄여 그린다
-  pen.translate(12, 10); pen.scale(ICON_IN_PIN / 24, ICON_IN_PIN / 24); pen.translate(-12, -12);
-  pen.strokeStyle = pen.fillStyle = '#ffffff'; pen.lineWidth = 2.6; pen.lineCap = 'round';
-  for (const part of icon) { const path = new Path2D(part.d); if (part.fill) { pen.fill(path); pen.stroke(path) } else pen.stroke(path) }
+  canvas.width = 40 * PLATE_RATIO; canvas.height = 28 * PLATE_RATIO; pen.scale(PLATE_RATIO, PLATE_RATIO);
+  pen.fillStyle = edge; pen.fillRect(19, 20, 2, 8);
+  pen.beginPath(); pen.roundRect(1, 1, 38, 20, 2.5); pen.fillStyle = fill; pen.fill(); pen.strokeStyle = edge; pen.lineWidth = 1.4; pen.stroke();
   return pen.getImageData(0, 0, canvas.width, canvas.height);
 }
-const LABEL = { light: { color: '#141414', halo: '#ffffff' }, dark: { color: '#f4f1e8', halo: '#141414' } } as const;
-type Theme = keyof typeof LABEL;
+const PLATE_FIT = { pixelRatio: PLATE_RATIO, stretchX: [[15, 51], [69, 105]] as [number, number][], stretchY: [[15, 48]] as [number, number][], content: [12, 9, 108, 57] as [number, number, number, number] };
+
+// 언제 끝나나: date(「시작~끝」)의 끝 날과 오늘(응답 date · 한국 날짜). 0 오늘까지 · 1 이번 주 일요일까지 · 2 더 길게(날짜를 못 읽어도)
+export type EndRank = 0 | 1 | 2;
+const UNTIL = [tr('일요일까지'), '', tr('화요일까지'), tr('수요일까지'), tr('목요일까지'), tr('금요일까지'), tr('토요일까지')];   // 월요일은 「이번 주 안」에 올 수 없다
+const dayOf = (text:string) => new Date(`${text}T00:00:00+09:00`).getTime() / 864e5;
+export function eventEnd(event:DayEvent, today:string):{ rank:EndRank; when:string; end:string } {
+  const end = event.date.split('~').at(-1)?.trim() ?? '';
+  const weekday = new Date(`${today}T12:00:00+09:00`).getUTCDay();   // 한국 낮 12시 = UTC 3시라 같은 날
+  const left = Math.round(dayOf(end) - dayOf(today));
+  if (left === 0) return { rank: 0, when: tr('오늘까지'), end };
+  if (left > 0 && left <= (7 - weekday) % 7) return { rank: 1, when: UNTIL[(weekday + left) % 7] ?? '', end };
+  return { rank: 2, when: '', end };
+}
 
 // 지도 이름표 글자: 길면 앞 8글자 + 「…」 한 줄(글자 단위로 셈 · 자른 끝 공백은 지움). 정보창은 전체 이름 그대로
 const LABEL_CHARS = 8;
@@ -94,14 +95,15 @@ export function eventKindCounts(body:EventsResponse | null):Record<EventKind, nu
   return counts;
 }
 
-// 응답 → 지도 점(좌표가 숫자가 아니거나 이름이 빈 행사는 뺀다). i 는 응답 events 의 자리 — 누르면 그 행사를 찾는다
+// 안내판 이름: 앞의 [주최] 머리말은 뺀다(그것뿐이면 그대로)
+const signName = (name:string) => eventLabel(name.replace(/^\s*\[[^\]]*\]\s*/, '') || name);
+// 응답 → 지도 점(좌표가 숫자가 아니거나 이름이 빈 행사는 뺀다). i 는 응답 events 의 자리 — 누르면 그 행사를 찾는다 · order 는 자리 잡는 차례(먼저 끝나는 것부터)
 export function eventPoints(body:EventsResponse | null):EventPoints {
-  const features:EventPoint[] = [];
-  (body?.ok ? body.events : []).forEach((event, i) => {
-    if (!Number.isFinite(event.lat) || !Number.isFinite(event.lng) || !event.name.trim()) return;
-    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [event.lng, event.lat] }, properties: { i, name: eventLabel(wordsOf(event).name), kind: eventKind(event.category) } });
-  });
-  return { type: 'FeatureCollection', features };
+  const rows = (body?.ok ? body.events : []).flatMap((event, i) =>
+    !Number.isFinite(event.lat) || !Number.isFinite(event.lng) || !event.name.trim() ? [] : [{ i, event, ...eventEnd(event, body?.date ?? '') }])
+    .sort((left, right) => left.rank - right.rank || left.end.localeCompare(right.end));
+  return { type: 'FeatureCollection', features: rows.map(({ i, event, rank, when }, order) => ({
+    type: 'Feature', geometry: { type: 'Point', coordinates: [event.lng, event.lat] }, properties: { i, name: signName(wordsOf(event).name), kind: eventKind(event.category), order, rank, when } })) };
 }
 
 // 행사 하나 → 목록 줄 글자(역 정보창 「오늘 뭐 하지?」 카드와 같은 칸 — 걷는 분은 목록이 거리로 채운다)
@@ -159,37 +161,53 @@ export function eventTapInfo(event:DayEvent) {
 // 본체가 넘기는 것(이 파일이 쓰는 칸만)
 export interface EventLayerOptions { map:MapLibre; fetcher:typeof fetch; beforeId?:string; theme:Theme; onLoad?:()=>void }
 
-// 점 속성 kind('' = 기타) → 분류 모양: 점 색 · 핀 그림 이름
-const LOOK_OF:ExpressionSpecification = ['case', ['==', ['get', 'kind'], ''], 'etc', ['get', 'kind']];
-const LOOK_COLOR:ExpressionSpecification = ['match', LOOK_OF, ...(Object.entries(EVENT_LOOK).flatMap(([id, look]) => [id, look.color])), DOT] as unknown as ExpressionSpecification;
-const LOOK_IMAGE:ExpressionSpecification = ['concat', PIN_IMAGE, LOOK_OF];
+const SOON:ExpressionSpecification = ['<', ['get', 'rank'], 2];
+const SIGN_TEXT:ExpressionSpecification = ['case', SOON, ['format', ['get', 'when'], { 'text-color': YELLOW }, '  ', {}, ['get', 'name'], { 'text-color': PAPER }], ['get', 'name']];
 
 export function createEventLayer({ map, fetcher, beforeId, theme, onLoad }:EventLayerOptions) {
-  let body:EventsResponse | null = null, fetchedAt = 0, loading:Promise<void> | null = null, enabled = false, added = false, look = theme, kind:EventKind = 'all', alpha = 1;
+  let body:EventsResponse | null = null, fetchedAt = 0, loading:Promise<void> | null = null, enabled = false, added = false, look = theme, kind:EventKind = 'all', alpha = 1, picked = -1;
+  const [DOTS, LONG, SOON_SIGN, PICKED] = EVENT_LAYERS;
   const visibility = () => enabled ? 'visible' : 'none';
-  // 고른 칸만 지도에 남긴다(전체면 거르지 않음)
-  const filter = ():FilterSpecification | null => kind === 'all' ? null : ['==', ['get', 'kind'], kind];
-  const applyFilter = () => { for (const id of EVENT_LAYERS) if (map.getLayer(id)) map.setFilter(id, filter()) };
-  // 흐림(길찾기 경로 보기 때 역 · 노선처럼 물러난다 — ui/journey.mts focusRoute): 점 · 핀 · 이름표의 투명도
-  const FADE_PAINT = [[EVENT_LAYERS[0], 'circle-opacity'], [EVENT_LAYERS[0], 'circle-stroke-opacity'], [EVENT_LAYERS[2], 'icon-opacity'], [EVENT_LAYERS[1], 'text-opacity']] as const;
+  // 층마다 그릴 행사: 고른 칸만 · 고른 행사(PICKED)는 하나
+  const filterOf = (id:typeof EVENT_LAYERS[number]):FilterSpecification => {
+    const parts:ExpressionSpecification[] = kind === 'all' ? [] : [['==', ['get', 'kind'], kind]];
+    if (id === LONG) parts.push(['!', SOON]);
+    if (id === SOON_SIGN) parts.push(SOON);
+    if (id === PICKED) parts.push(['==', ['get', 'i'], picked]);
+    return ['all', ...parts];
+  };
+  const applyFilter = () => { for (const id of EVENT_LAYERS) if (map.getLayer(id)) map.setFilter(id, filterOf(id)) };
+  // 넣을 자리: beforeId(역 이름표) 아래 — MapLibre 는 위 층부터 자리를 잡으니 역 이름이 먼저다
+  const under = () => beforeId && map.getLayer(beforeId) ? beforeId : undefined;
+  // 고른 행사는 그 자리의 맨 위에서 겹쳐도 그린다 — 지도가 움직여도 다른 글자에 밀려 점이 되지 않고, 장소 이름이 비켜선다
+  const pick = (index:number) => { picked = index; if (!map.getLayer(PICKED)) return; map.setFilter(PICKED, filterOf(PICKED)); if (index >= 0) map.moveLayer(PICKED, under()) };
+  // 흐림(길찾기 경로 보기 때 역 · 노선처럼 물러난다 — ui/journey.mts focusRoute)
+  const FADE_PAINT = [[DOTS, 'circle-opacity'], [DOTS, 'circle-stroke-opacity'], ...[LONG, SOON_SIGN, PICKED].flatMap(id => [[id, 'icon-opacity'], [id, 'text-opacity']] as const)] as const;
   const applyFade = () => { for (const [id, key] of FADE_PAINT) if (map.getLayer(id)) map.setPaintProperty(id, key, alpha) };
+  const plate = (name:'soon' | 'long') => `${PLATE_IMAGE}${name}-${look}`;
+  const plateOf:Record<typeof LONG | typeof SOON_SIGN | typeof PICKED, () => string | ExpressionSpecification> = { [LONG]: () => plate('long'), [SOON_SIGN]: () => plate('soon'), [PICKED]: () => ['case', SOON, plate('soon'), plate('long')] };
+  function addPlates() {
+    for (const [name, fill] of [['soon', INK], ['long', PAPER]] as const) {
+      if (map.hasImage(plate(name))) continue;
+      const image = plateImage(fill, name === 'soon' ? EDGE[look] : INK);
+      if (image) map.addImage(plate(name), image, PLATE_FIT);
+    }
+  }
   function addLayers() {
     if (added) return;
     added = true;
     map.addSource(SOURCE, { type: 'geojson', data: eventPoints(body) });
-    const before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
-    for (const id of Object.keys(EVENT_LOOK) as EventLookId[]) if (!map.hasImage(PIN_IMAGE + id)) { const image = pinImage(EVENT_LOOK[id]); if (image) map.addImage(PIN_IMAGE + id, image, { pixelRatio: PIN_RATIO }) }
-    // 멀리 볼 땐(줌 13 아래) 작은 점 — 도심에 몰려도 덜 가린다
-    map.addLayer({ id: EVENT_LAYERS[0], type: 'circle', source: SOURCE, maxzoom: PIN_ZOOM, layout: { visibility: visibility() },
-      paint: { 'circle-color': LOOK_COLOR, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 14, 7, 17, 9], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } }, before);
-    // 가까이(줌 13 부터) 핀: 겹쳐도 다 보인다(남쪽이 앞) · 역 이름 같은 다른 글자 자리를 막지 않는다(점일 때와 같게)
-    map.addLayer({ id: EVENT_LAYERS[2], type: 'symbol', source: SOURCE, minzoom: PIN_ZOOM,
-      layout: { visibility: visibility(), 'icon-image': LOOK_IMAGE, 'icon-anchor': 'bottom', 'icon-size': ['interpolate', ['linear'], ['zoom'], PIN_ZOOM, 0.8, 17, 1.1],
-        'icon-allow-overlap': true, 'icon-ignore-placement': true } }, before);
-    map.addLayer({ id: EVENT_LAYERS[1], type: 'symbol', source: SOURCE, minzoom: 14,
-      layout: { visibility: visibility(), 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.25], 'text-max-width': 9, 'text-optional': true },
-      paint: { 'text-color': LABEL[look].color, 'text-halo-color': LABEL[look].halo, 'text-halo-width': 1.6 } }, before);
-    if (kind !== 'all') applyFilter();   // 켜기 전에 칸을 골라 뒀으면
+    const before = under();
+    addPlates();
+    // 안내판이 자리를 못 잡은 행사는 점으로 남는다
+    map.addLayer({ id: DOTS, type: 'circle', source: SOURCE, filter: filterOf(DOTS), layout: { visibility: visibility(), 'circle-sort-key': ['-', 0, ['get', 'order']] },   // 같은 자리에 겹치면 먼저 끝나는 점이 위
+      paint: { 'circle-radius': ['case', SOON, 5, 3.6], 'circle-color': ['case', SOON, YELLOW, INK], 'circle-stroke-width': ['case', SOON, 2, 1.5], 'circle-stroke-color': ['case', SOON, INK, PAPER] } }, before);
+    const sign = (id:typeof LONG | typeof SOON_SIGN | typeof PICKED) => ({ visibility: visibility(), 'icon-image': plateOf[id](), 'icon-text-fit': 'both', 'icon-text-fit-padding': [2, 4, 2, 4],
+      'text-field': SIGN_TEXT, 'text-font': ['Noto Sans Bold'], 'text-size': ['case', SOON, 13, 11], 'text-anchor': 'bottom', 'text-offset': [0, -1.2], 'text-max-width': 40, 'symbol-sort-key': ['get', 'order'] } satisfies SymbolLayerSpecification['layout']);
+    const paint:SymbolLayerSpecification['paint'] = { 'text-color': ['case', SOON, PAPER, INK] };
+    map.addLayer({ id: LONG, type: 'symbol', source: SOURCE, minzoom: LONG_ZOOM, filter: filterOf(LONG), layout: sign(LONG), paint }, before);
+    map.addLayer({ id: SOON_SIGN, type: 'symbol', source: SOURCE, minzoom: SOON_ZOOM, filter: filterOf(SOON_SIGN), layout: sign(SOON_SIGN), paint }, before);
+    map.addLayer({ id: PICKED, type: 'symbol', source: SOURCE, filter: filterOf(PICKED), layout: { ...sign(PICKED), 'icon-allow-overlap': true, 'text-allow-overlap': true }, paint }, before);
     if (alpha !== 1) applyFade();   // 켜기 전에 경로를 보여 줬으면
   }
   // 날짜가 바뀌었거나 오래됐으면 다시 받는다(받는 중이면 그것을 기다린다). 실패하면 있던 목록 그대로
@@ -197,7 +215,7 @@ export function createEventLayer({ map, fetcher, beforeId, theme, onLoad }:Event
     const stale = !body || Date.now() - fetchedAt > REFRESH_MS;
     if (!stale) return Promise.resolve();
     loading ??= fetcher(EVENTS_URL).then(res => res.ok ? res.json() as Promise<EventsResponse> : null).then(next => {
-      if (next?.ok && Array.isArray(next.events)) { body = next; fetchedAt = Date.now(); map.getSource<GeoJSONSource>(SOURCE)?.setData(eventPoints(body)); onLoad?.() }
+      if (next?.ok && Array.isArray(next.events)) { body = next; fetchedAt = Date.now(); pick(-1); map.getSource<GeoJSONSource>(SOURCE)?.setData(eventPoints(body)); onLoad?.() }
     }).catch(() => {}).finally(() => { loading = null });
     return loading;
   }
@@ -208,21 +226,23 @@ export function createEventLayer({ map, fetcher, beforeId, theme, onLoad }:Event
     load:refresh,
     // 분류 걸러보기: 고른 칸(전체 · 전시 …) — 지도 점과 목록이 같이 따른다
     get kind() { return kind },
-    setKind(next:EventKind) { kind = next; applyFilter() },
+    setKind(next:EventKind) { kind = next; picked = -1; applyFilter() },
     setEnabled(on:boolean) {
       enabled = on;
-      if (on) { addLayers(); refresh() }
+      if (on) { addLayers(); refresh() } else pick(-1);
       for (const id of EVENT_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility());
     },
     // 흐림 정도(1 = 그대로) — 층을 켜기 전에 불러도 켤 때 따른다
     setFade(next:number) { alpha = next; applyFade() },
     setTheme(next:Theme) {
       look = next;
-      if (!map.getLayer(EVENT_LAYERS[1])) return;
-      map.setPaintProperty(EVENT_LAYERS[1], 'text-color', LABEL[look].color);
-      map.setPaintProperty(EVENT_LAYERS[1], 'text-halo-color', LABEL[look].halo);
+      if (!added) return;
+      addPlates();
+      for (const id of [LONG, SOON_SIGN, PICKED] as const) map.setLayoutProperty(id, 'icon-image', plateOf[id]());
     },
-    // 누른 자리의 행사(켜져 있을 때만 · 손가락 크기만큼 넓게) — 없으면 null
+    // 고른 행사(지도에서 누른 것 · 목록에서 고른 것)의 안내판을 남긴다 · null 이면 푼다
+    choose(event:DayEvent | null):void { pick(event && body ? body.events.indexOf(event) : -1) },
+    // 누른 자리의 행사(켜져 있을 때만 · 손가락 크기만큼 넓게) — 없으면 null. 찾기만 한다(길게 누름 확인도 부른다)
     pickAt(point:{ x:number; y:number }):DayEvent | null {
       if (!enabled || !body || !map.getLayer(EVENT_LAYERS[0])) return null;
       const box:[PointLike, PointLike] = [[point.x - 10, point.y - 10], [point.x + 10, point.y + 10]];
