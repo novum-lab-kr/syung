@@ -506,6 +506,7 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 		setRouteOpacity();
 		live.stationAlpha = subwayOff ? 0 : on ? ROUTE_FADE : 1;
 		map.triggerRepaint();
+		live.funLayer?.setFade(on ? ROUTE_FADE : 1);
 		live.eventLayer?.setFade(on ? ROUTE_FADE : 1);
 		live.crowdLayer?.setFade(on ? ROUTE_FADE : 1);
 		for (const id of [

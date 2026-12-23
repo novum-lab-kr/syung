@@ -16,6 +16,7 @@ var state = {
 		"togglePrebuild",
 		"toggleSaver",
 		"toggleEvents",
+		"toggleFunPlaces",
 		"toggleCrowd",
 		"toggleShadows",
 		"toggleDevMode"
@@ -64,6 +65,8 @@ var Device = () => /* @__PURE__ */ a(DeviceSettings, {
 });
 var MapLayers = () => /* @__PURE__ */ a(MapLayerSettings, {
 	events: state.pressed.toggleEvents,
+	funPlaces: state.pressed.toggleFunPlaces,
+	onFunPlaces: () => handlers.switches.toggleFunPlaces?.(),
 	crowd: state.pressed.toggleCrowd,
 	shadows: state.pressed.toggleShadows,
 	onEvents: () => handlers.switches.toggleEvents?.(),

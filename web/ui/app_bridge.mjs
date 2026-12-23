@@ -243,7 +243,7 @@ function parseAppMessage(raw, facts) {
 				}
 			};
 		case "setPref":
-			if (data.key === "prebuild" || data.key === "saver" || data.key === "events" || data.key === "crowd" || data.key === "shadows") {
+			if (data.key === "prebuild" || data.key === "saver" || data.key === "events" || data.key === "funPlaces" || data.key === "crowd" || data.key === "shadows") {
 				if (typeof data.value !== "boolean") return bad(`${data.key} 의 value 는 참 · 거짓`);
 				return {
 					ok: true,
@@ -265,7 +265,7 @@ function parseAppMessage(raw, facts) {
 					}
 				};
 			}
-			return bad("key 는 prebuild · saver · events · crowd · shadows · speed");
+			return bad("key 는 prebuild · saver · events · funPlaces · crowd · shadows · speed");
 		case "skyOpen":
 			if (typeof data.open !== "boolean") return bad("open 은 참 · 거짓");
 			return {
@@ -911,6 +911,13 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 				type: "busUpdate",
 				view,
 				selection
+			});
+		},
+		funPlaceTap(place, others) {
+			if (actions) send({
+				type: "funPlaceTap",
+				place,
+				others
 			});
 		},
 		eventTap(event) {

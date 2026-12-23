@@ -100,6 +100,7 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 		});
 		const t = effectiveTheme(), P = mapPalette(), S = live.settings;
 		live.busLayer?.setTheme(t);
+		live.funLayer?.setTheme(t);
 		live.eventLayer?.setTheme(t);
 		live.crowdLayer?.setTheme(t);
 		document.documentElement.dataset.theme = t;

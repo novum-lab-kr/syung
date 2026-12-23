@@ -14,21 +14,19 @@ var DOT = "#e8467c";
 var PIN_IMAGE = "day-event-pin-";
 var PIN_SHAPE = "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z";
 var PIN_SCALE = 1.6;
-var PIN_RATIO = 3;
 var PIN_ZOOM = 13;
 var ICON_IN_PIN = 7.6;
-function pinImage(look) {
-	const { color, icon } = EVENT_LOOK[look];
+function pinImage({ color, icon }) {
 	const width = 15 * PIN_SCALE, height = 19 * PIN_SCALE;
 	const canvas = document.createElement("canvas");
-	canvas.width = Math.round(width * PIN_RATIO);
-	canvas.height = Math.round(height * PIN_RATIO);
+	canvas.width = Math.round(width * 3);
+	canvas.height = Math.round(height * 3);
 	const pen = canvas.getContext("2d");
 	if (!pen) return null;
-	pen.scale(PIN_RATIO * PIN_SCALE, PIN_RATIO * PIN_SCALE);
+	pen.scale(3 * PIN_SCALE, 3 * PIN_SCALE);
 	pen.translate(-4.5, -2.6);
 	pen.shadowColor = "rgba(0,0,0,.28)";
-	pen.shadowBlur = 1.2 * PIN_RATIO;
+	pen.shadowBlur = 1.2 * 3;
 	pen.shadowOffsetY = .4;
 	pen.fillStyle = color;
 	pen.fill(new Path2D(PIN_SHAPE));
@@ -301,8 +299,8 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 		});
 		const before = beforeId && map.getLayer(beforeId) ? beforeId : void 0;
 		for (const id of Object.keys(EVENT_LOOK)) if (!map.hasImage(PIN_IMAGE + id)) {
-			const image = pinImage(id);
-			if (image) map.addImage(PIN_IMAGE + id, image, { pixelRatio: PIN_RATIO });
+			const image = pinImage(EVENT_LOOK[id]);
+			if (image) map.addImage(PIN_IMAGE + id, image, { pixelRatio: 3 });
 		}
 		map.addLayer({
 			id: EVENT_LAYERS[0],
@@ -429,4 +427,4 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 		}
 	};
 }
-export { EVENTS_URL, EVENT_KINDS, EVENT_LAYERS, EVENT_LOOK, createEventLayer, distanceText, eventCardView, eventKind, eventKindColor, eventLabel, eventLookId, eventModalView, eventPoints, eventRowView, eventRows, eventTapInfo, wordsOf };
+export { EVENTS_URL, EVENT_KINDS, EVENT_LAYERS, EVENT_LOOK, createEventLayer, distanceText, eventCardView, eventKind, eventKindColor, eventLabel, eventLookId, eventModalView, eventPoints, eventRowView, eventRows, eventTapInfo, pinImage, wordsOf };

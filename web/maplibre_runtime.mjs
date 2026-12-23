@@ -126,6 +126,8 @@ import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
 import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
 import { drawEventList } from "./components/event_list.mjs";
 import { createEventSheet } from "./ui/event_sheet.mjs";
+import { createFunPlaceLayer, funPlaceTapInfo, funPlaceView } from "./map/fun_places.mjs";
+import { clearFunPlaceModal, drawFunPlaceModal } from "./components/fun_place_modal.mjs";
 import "./components/shop_glyph.mjs";
 import { KindBar } from "./components/kind_bar.mjs";
 import { createBuildingShops } from "./ui/building_shops.mjs";
@@ -760,6 +762,7 @@ var showCrowdTip = (on) => {
 	drawCrowdTip(crowdTip, on?.view ?? null, on ? map.project(on.lngLat) : void 0);
 };
 var eventLayer = null;
+var funLayer = null;
 var busLayer = null;
 var me = createMyMotion();
 var GPS = {
@@ -2091,6 +2094,9 @@ var journeyMap = createJourneyMap({
 		get eventLayer() {
 			return eventLayer;
 		},
+		get funLayer() {
+			return funLayer;
+		},
 		get crowdLayer() {
 			return crowdLayer;
 		},
@@ -3011,7 +3017,7 @@ map.on("load", () => {
 		sheetPad,
 		solid: () => modeCtl.settings().map.buildings3d,
 		dark: () => effectiveTheme() === "dark",
-		off: () => eventsOn,
+		off: () => eventsOn || funOn,
 		onShown: (shown) => appBridge?.shopsShown(shown)
 	});
 	map.on("click", (e) => {
@@ -3093,7 +3099,7 @@ map.on("load", () => {
 	mapPress = createMapPress({
 		blockers: {
 			busy: () => !!rider.ride || rideAlong.active || centerPin,
-			hitAt: (point) => map.queryRenderedFeatures(point, { layers: ["stations", "stations-casing"] }).length > 0 || !!signStation(point) || !!pickTrain(point) || !!eventLayer?.pickAt(point) || !!busLayer?.hasAt(point)
+			hitAt: (point) => map.queryRenderedFeatures(point, { layers: ["stations", "stations-casing"] }).length > 0 || !!signStation(point) || !!pickTrain(point) || !!eventLayer?.pickAt(point) || !!funLayer?.pickAt(point) || !!busLayer?.hasAt(point)
 		},
 		app: appBridge,
 		choose: (at) => journey.pickPoint(at.lat, at.lng)
@@ -3137,6 +3143,18 @@ map.on("load", () => {
 		onLoad: () => drawEvents()
 	});
 	eventLayer.setEnabled(eventsOn);
+	funLayer = createFunPlaceLayer({
+		map,
+		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, withLang(init)),
+		theme: effectiveTheme(),
+		onLoad: () => {
+			if (funOn) drawKindBar();
+		}
+	});
+	funLayer.setEnabled(funOn);
+	map.on("zoomend", () => {
+		if (funOn) drawKindBar();
+	});
 	drawKindBar();
 	busLayer = createBusLayer({
 		map,
@@ -3433,6 +3451,7 @@ function appActions() {
 			if (key === "prebuild") setPrebuild(!!value);
 			else if (key === "saver") setSaver(!!value);
 			else if (key === "events") setEvents(!!value);
+			else if (key === "funPlaces") setFunPlaces(!!value);
 			else if (key === "crowd") setCrowd(!!value);
 			else if (key === "shadows") setShadows(!!value);
 			else {
@@ -3563,6 +3582,9 @@ var theme = createMapTheme({
 		},
 		get eventLayer() {
 			return eventLayer;
+		},
+		get funLayer() {
+			return funLayer;
 		},
 		get crowdLayer() {
 			return crowdLayer;
@@ -4025,6 +4047,7 @@ function setEvents(on) {
 	if (on) {
 		pickShopKind(null);
 		closeShops();
+		dropFunPlaces();
 	} else eventLayer?.setKind("all");
 	eventLayer?.setEnabled(on);
 	if (eventSheet) {
@@ -4035,6 +4058,27 @@ function setEvents(on) {
 	}
 	drawKindBar();
 	drawEvents();
+	appBridge?.prefsChanged(prefsState());
+}
+var funOn = false;
+function dropFunPlaces() {
+	if (!funOn) return;
+	funOn = false;
+	settingsMenu.press("toggleFunPlaces", false);
+	funLayer?.setEnabled(false);
+	closeFunPlace();
+}
+function setFunPlaces(on) {
+	if (!on) dropFunPlaces();
+	else {
+		pickShopKind(null);
+		closeShops();
+		if (eventsOn) setEvents(false);
+		funOn = true;
+		settingsMenu.press("toggleFunPlaces", true);
+		funLayer?.setEnabled(true);
+	}
+	drawKindBar();
 	appBridge?.prefsChanged(prefsState());
 }
 var shopKind = null;
@@ -4051,6 +4095,7 @@ function closeShops() {
 function setShopKind(kind) {
 	pickShopKind(kind);
 	if (kind && eventsOn) setEvents(false);
+	else if (kind && funOn) setFunPlaces(false);
 	else drawKindBar();
 }
 var kindBarBox = document.createElement("div");
@@ -4060,6 +4105,15 @@ function drawKindBar() {
 	if (!kindBarBox.isConnected) document.getElementById("map")?.append(kindBarBox);
 	K(k(KindBar, {
 		events: eventsOn,
+		funPlaces: funOn,
+		far: funOn && map.getZoom() < 15,
+		failed: funOn && !!funLayer?.failed,
+		onRetry: () => {
+			funLayer?.load();
+			drawKindBar();
+		},
+		onFunPlaces: () => setFunPlaces(!funOn),
+		onNear: () => map.easeTo({ zoom: 15.3 }),
 		kind: shopKind,
 		onEvents: () => setEvents(!eventsOn),
 		onKind: (kind) => setShopKind(kind === shopKind ? null : kind)
@@ -4141,7 +4195,7 @@ function openSearchedEvent(hit) {
 }
 function openEvent(point) {
 	const event = eventLayer?.pickAt(point);
-	if (!event) return false;
+	if (!event) return openFunPlace(point);
 	if (appBridge) {
 		appBridge.eventTap(eventTapInfo(event));
 		return true;
@@ -4166,6 +4220,48 @@ function showEventModal(event) {
 		onClose: closeEventModal
 	});
 }
+var funShown = null;
+function openFunPlace(point) {
+	const [place, ...others] = funLayer?.pickAt(point) ?? [];
+	if (!place) return false;
+	if (appBridge) appBridge.funPlaceTap(funPlaceTapInfo(place), others.map(funPlaceTapInfo));
+	else showFunPlace(place, others);
+	return true;
+}
+function closeFunPlace() {
+	funShown = null;
+	clearFunPlaceModal(eventModalBox);
+}
+function showFunPlace(place, others) {
+	clearFunPlaceModal(eventModalBox);
+	funShown = place;
+	const draw = (detail) => drawFunPlaceModal(eventModalBox, {
+		view: funPlaceView(place, detail, funLayer?.attribution ?? []),
+		others: others.map((other) => ({
+			id: other.id,
+			kind: other.kind,
+			name: funPlaceView(other, null, []).name
+		})),
+		onOther: (id) => {
+			const next = others.find((other) => other.id === id);
+			if (next) showFunPlace(next, [place, ...others.filter((other) => other !== next)]);
+		},
+		onRoute: () => {
+			const { name } = funPlaceView(place, null, []);
+			closeFunPlace();
+			routeToEvent({
+				name,
+				lat: place.lat,
+				lng: place.lng
+			});
+		},
+		onClose: closeFunPlace
+	});
+	draw(null);
+	funLayer?.detail(place.id).then((detail) => {
+		if (funShown === place) draw(detail);
+	});
+}
 function prefsState() {
 	return {
 		prebuild: prebuildWant(),
@@ -4173,6 +4269,7 @@ function prefsState() {
 		speed: modeCtl.speed,
 		speedNote: speedNote(),
 		events: eventsOn,
+		funPlaces: funOn,
 		crowd: crowdOn,
 		shadows: shadowsOn
 	};
@@ -4235,6 +4332,7 @@ settingsMenu.on({ switches: {
 	togglePrebuild: () => setPrebuild(!prebuildWant()),
 	toggleSaver: () => setSaver(!saverOn),
 	toggleEvents: () => setEvents(!eventsOn),
+	toggleFunPlaces: () => setFunPlaces(!funOn),
 	toggleCrowd: () => setCrowd(!crowdOn),
 	toggleShadows: () => setShadows(!shadowsOn)
 } });
