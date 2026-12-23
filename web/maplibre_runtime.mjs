@@ -2660,12 +2660,25 @@ var TrainLayer = trainLayerClass({
 	TRAIN_FPS,
 	live: trainLive
 });
+var roofCut = null;
+var roofCutAsked = false;
+var triangulate = () => {
+	if (!roofCutAsked) {
+		roofCutAsked = true;
+		__vitePreload(() => import("./city/geom.mjs").then((mod) => {
+			roofCut = mod.triangulate;
+			trainFrameSoon(0);
+		}), [], import.meta.url).catch(() => {});
+	}
+	return roofCut;
+};
 var BuildingDepth = buildingDepthClass({
 	cityOn,
 	map,
 	PHONE,
 	maplibregl,
-	live: trainLive
+	live: trainLive,
+	triangulate
 });
 var exitPillars = new ExitPillars({
 	map,

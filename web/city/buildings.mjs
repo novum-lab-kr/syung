@@ -1732,13 +1732,13 @@ var CityBuildings = class {
 		this.collect();
 		this.draw(gl, options.defaultProjectionData.mainMatrix, false);
 	}
-	drawDepth(gl, M, erase = false) {
+	drawDepth(gl, M, erase = false, box = null) {
 		if (!this.shown() || !this.visible.length) {
 			this.xr = null;
 			return false;
 		}
-		this.xrayFrame(gl, M);
-		return this.draw(gl, M, true, false, erase);
+		if (!box) this.xrayFrame(gl, M);
+		return this.draw(gl, M, true, false, erase, box);
 	}
 	setXray(targets) {
 		this.xrayIn = targets && targets.length ? targets : null;
@@ -1920,7 +1920,7 @@ var CityBuildings = class {
 		}
 		this.xrayUniforms(gl, u, glass);
 	}
-	draw(gl, M, depthOnly, glass = false, erase = false) {
+	draw(gl, M, depthOnly, glass = false, erase = false, box = null) {
 		const t0 = performance.now(), map = this.map, C = this.context(gl), prog = depthOnly ? C.depth : C.color, u = prog.u, zoom = map.getZoom(), now = this.now || performance.now();
 		gl.useProgram(prog.p);
 		gl.enable(gl.DEPTH_TEST);
@@ -1934,7 +1934,7 @@ var CityBuildings = class {
 		}
 		gl.disable(gl.BLEND);
 		gl.disable(gl.STENCIL_TEST);
-		gl.disable(gl.SCISSOR_TEST);
+		if (!box) gl.disable(gl.SCISSOR_TEST);
 		if (depthOnly) gl.colorMask(erase, erase, erase, erase);
 		else gl.colorMask(true, true, true, true);
 		this.uniforms(gl, u, depthOnly, glass, zoom);
@@ -1998,6 +1998,7 @@ var CityBuildings = class {
 			} : null;
 			for (const c of m.chunks) {
 				if (!this.noCull && !this.inView(M64, c, m.mpu * grow)) continue;
+				if (box && !this.hitsBox(M64, c, m.mpu * grow, box)) continue;
 				if (glass && !this.hitsBox(M64, c, m.mpu * grow, this.xr.U)) continue;
 				const a = hi ? c.iLo : c.i0, b = hi ? c.i1 : c.iW, nk = sk ? Object.values(c.k).some(([k0, kF, k1]) => (hi ? k1 : kF) > k0) : false;
 				if (b <= a && !nk) continue;
@@ -2036,6 +2037,7 @@ var CityBuildings = class {
 			this.stats.glassDraws = draws;
 			return drawn;
 		}
+		if (box) return drawn;
 		this.growing = growing;
 		if (growing && !depthOnly) map.triggerRepaint();
 		const st = this.stats;

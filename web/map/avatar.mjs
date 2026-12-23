@@ -316,7 +316,7 @@ function createMyMotion({ now = () => performance.now() } = {}) {
 var VS = `#version 300 es
 layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_normal; layout(location=2) in vec3 a_color;
 layout(location=3) in float a_part; layout(location=4) in vec2 a_pivot;
-uniform mat4 u_matrix; uniform vec4 u_pose; uniform float u_unit,u_walk,u_phase,u_nod,u_shade;
+uniform mat4 u_matrix; uniform vec4 u_pose; uniform float u_unit,u_walk,u_phase,u_nod,u_shade; uniform vec3 u_stand;
 out vec3 v_normal; out vec3 v_color; out vec2 v_disc; flat out float v_part;
 void main(){vec3 p=a_pos,n=a_normal;float ph=6.2832*u_phase,a=0.;
   // 다리: 엉덩이 축, 왼발 · 오른발 반대 박자. 팔: 어깨 축, 같은 쪽 다리와 반대
@@ -327,7 +327,7 @@ void main(){vec3 p=a_pos,n=a_normal;float ph=6.2832*u_phase,a=0.;
     n=vec3(ca*n.x-sa*n.z,n.y,sa*n.x+ca*n.z);}
   if(a_part<4.5||a_part>5.5)p.z+=u_walk*.03*abs(sin(ph));   // 걸음마다 살짝 들썩(그림자는 바닥에)
   float c=cos(u_pose.z),s=sin(u_pose.z);vec3 w=p*u_pose.w*u_unit;w.xy=vec2(c*w.x-s*w.y,s*w.x+c*w.y)+u_pose.xy;
-  float cs=cos(u_shade),ss=sin(u_shade);gl_Position=u_matrix*vec4(w,1.);v_normal=vec3(cs*n.x-ss*n.y,ss*n.x+cs*n.y,n.z);v_color=a_color;v_part=a_part;v_disc=a_pivot;}`;
+  float cs=cos(u_shade),ss=sin(u_shade);gl_Position=u_matrix*vec4(w,1.);if(u_stand.z>.5)gl_Position.z=u_stand.x*gl_Position.y+u_stand.y*gl_Position.w;v_normal=vec3(cs*n.x-ss*n.y,ss*n.x+cs*n.y,n.z);v_color=a_color;v_part=a_part;v_disc=a_pivot;}`;
 var FS = `#version 300 es
 precision highp float;in vec3 v_normal;in vec3 v_color;in vec2 v_disc;flat in float v_part;uniform float u_fade,u_dark;out vec4 o;
 void main(){vec3 col=v_color;float alpha=1.;
@@ -361,7 +361,8 @@ var AvatarRenderer = class {
 			"fade",
 			"dark",
 			"nod",
-			"shade"
+			"shade",
+			"stand"
 		].map((k) => [k, gl.getUniformLocation(this.p, "u_" + k)]));
 	}
 	mesh(id, dark = false) {
@@ -422,7 +423,7 @@ var AvatarRenderer = class {
 		this.meshes.set(key, m);
 		return m;
 	}
-	render(gl, matrix, { look = null, world, origin, yaw, scale, unit, walk = 0, phase = 0, dark = false, nod = 0, lightYaw = yaw }) {
+	render(gl, matrix, { look = null, world, origin, yaw, scale, unit, walk = 0, phase = 0, dark = false, nod = 0, lightYaw = yaw, behind = 0 }) {
 		this.init(gl);
 		const m = this.mesh(look, dark) || this.mesh(LOOKS.keys().next().value, dark);
 		if (!m) return;
@@ -449,10 +450,42 @@ var AvatarRenderer = class {
 			gl.drawArrays(gl.TRIANGLES, 0, b.count);
 		};
 		draw(m.shadow, 1, gl.LEQUAL, false);
-		draw(m.body, 1, gl.LEQUAL, true);
+		if (behind > 0) {
+			draw(m.shadow, behind, gl.GREATER, false);
+			gl.uniform3fv(this.u.stand, this.standPlane(world[0] - origin[0], world[1] - origin[1], scale * unit));
+			gl.colorMask(false, false, false, true);
+			gl.blendFunc(gl.ONE, gl.ZERO);
+			draw(m.body, behind, gl.GREATER, false);
+			draw(m.body, 1, gl.LEQUAL, false);
+			gl.uniform3f(this.u.stand, 0, 0, 0);
+			gl.colorMask(true, true, true, true);
+			gl.depthMask(true);
+			gl.clear(gl.DEPTH_BUFFER_BIT);
+			gl.blendFuncSeparate(gl.DST_ALPHA, gl.ZERO, gl.ZERO, gl.ONE);
+			draw(m.body, 1, gl.LEQUAL, true);
+			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+		} else draw(m.body, 1, gl.LEQUAL, true);
 		gl.bindVertexArray(null);
 		gl.depthMask(false);
 		gl.depthFunc(gl.LEQUAL);
+	}
+	standPlane(x, y, height) {
+		const M = this.matrix, at = (z) => {
+			const w = M[3] * x + M[7] * y + M[11] * z + M[15];
+			return [(M[1] * x + M[5] * y + M[9] * z + M[13]) / w, (M[2] * x + M[6] * y + M[10] * z + M[14]) / w];
+		};
+		const [footY, footZ] = at(0), [headY, headZ] = at(height), rise = headY - footY;
+		if (!(rise > .002)) return [
+			0,
+			footZ,
+			1
+		];
+		const slope = (headZ - footZ) / rise;
+		return [
+			slope,
+			footZ - slope * footY,
+			1
+		];
 	}
 	renderBeam(gl, matrix, { world, origin, yaw, zoom, faint, dark = false }) {
 		this.init(gl);

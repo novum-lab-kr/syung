@@ -1,4 +1,5 @@
 // web/map/overlay.mts
+var ME_BEHIND = .5;
 var shapeBox = (shape) => {
 	const xs = shape.map(([x]) => x), ys = shape.map(([, y]) => y);
 	return {
@@ -542,14 +543,35 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 					unit: 1 / (512 * 2 ** zoom),
 					dark: effectiveTheme() === "dark"
 				};
+				avatar.init(gl);
+				const shape = avatar.outline(pd.mainMatrix, pose, m.clientWidth, m.clientHeight), body = shape && shape.length > 2 ? shapeBox(shape) : null;
+				const pad = body ? (body.right - body.left) / 2 : 0, W = m.clientWidth, H = m.clientHeight, box = body ? [
+					(body.left - pad) / W * 2 - 1,
+					1 - (body.bottom + pad) / H * 2,
+					(body.right + pad) / W * 2 - 1,
+					1 - (body.top - pad) / H * 2
+				] : null;
+				const seen = box && box[0] < 1 && box[1] < 1 && box[2] > -1 && box[3] > -1 ? box : null;
+				let hidden = false;
 				gl.depthMask(true);
 				gl.clear(gl.DEPTH_BUFFER_BIT);
+				if (seen) {
+					gl.enable(gl.SCISSOR_TEST);
+					gl.scissor(Math.floor((seen[0] + 1) / 2 * c.width), Math.floor((seen[1] + 1) / 2 * c.height), Math.ceil((seen[2] - seen[0]) / 2 * c.width) + 1, Math.ceil((seen[3] - seen[1]) / 2 * c.height) + 1);
+					hidden = cityOn() && live.cityBuildings ? live.cityBuildings.drawDepth(gl, pd.mainMatrix, false, seen) : walls.draw(pd.mainMatrix, [
+						q.x,
+						q.y,
+						pose.scale * pose.unit
+					]);
+					gl.disable(gl.SCISSOR_TEST);
+				}
 				avatar.render(gl, pd.mainMatrix, {
 					...pose,
+					behind: hidden ? ME_BEHIND : 0,
 					walk: REDUCED.matches ? 0 : me.walk,
 					phase: me.phase
 				});
-				meShape = avatar.outline(pd.mainMatrix, pose, m.clientWidth, m.clientHeight);
+				meShape = shape;
 				if (me.animating) trainFrameSoon(1e3 / TRAIN_FPS);
 			}
 		}

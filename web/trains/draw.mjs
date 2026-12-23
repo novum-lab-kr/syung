@@ -715,7 +715,7 @@ in vec3 a_pos;uniform mat4 u_matrix;uniform float u_h;
 void main(){gl_Position=u_matrix*vec4(a_pos.xy,a_pos.z*u_h,1.);}`;
 var BLD_FS = `#version 300 es
 precision mediump float;out vec4 o;void main(){o=vec4(0.);}`;
-function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live }) {
+function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live, triangulate }) {
 	class BuildingDepth {
 		constructor(gl) {
 			const sh = (t, src) => {
@@ -736,6 +736,9 @@ function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live }) {
 			this.n = 0;
 			this.gl = gl;
 			this.M = /* @__PURE__ */ new Float32Array(16);
+			this.walls = /* @__PURE__ */ new Float32Array(0);
+			this.roofs = [];
+			this.rb = null;
 		}
 		shown() {
 			if (cityOn()) return false;
@@ -743,6 +746,7 @@ function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live }) {
 		}
 		rebuild() {
 			this.n = 0;
+			this.roofs = [];
 			if (!this.shown()) return;
 			const O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()), mpu = O.meterInMercatorCoordinateUnits(), out = [];
 			this.ox = O.x;
@@ -757,20 +761,41 @@ function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live }) {
 			for (const f of map.querySourceFeatures("bld", { sourceLayer: "building" })) {
 				const g = f.geometry, top = (buildingHeightM(f.properties) || 10) * mpu, base = buildingBaseM(f.properties) * mpu;
 				if (top <= base) continue;
-				for (const poly of g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []) for (const ring of poly) {
-					if (!ring.length || !near(ring)) continue;
-					for (let i = 0; i + 1 < ring.length; i++) {
-						const x0 = X(ring[i][0]), y0 = Y(ring[i][1]), x1 = X(ring[i + 1][0]), y1 = Y(ring[i + 1][1]);
-						out.push(x0, y0, base, x1, y1, base, x1, y1, top, x0, y0, base, x1, y1, top, x0, y0, top);
+				for (const poly of g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []) {
+					const rings = [];
+					let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+					for (const ring of poly) {
+						if (!ring.length || !near(ring)) continue;
+						rings.push(out.length);
+						for (let i = 0; i + 1 < ring.length; i++) {
+							const x0 = X(ring[i][0]), y0 = Y(ring[i][1]), x1 = X(ring[i + 1][0]), y1 = Y(ring[i + 1][1]);
+							bx0 = Math.min(bx0, x0);
+							by0 = Math.min(by0, y0);
+							bx1 = Math.max(bx1, x0);
+							by1 = Math.max(by1, y0);
+							out.push(x0, y0, base, x1, y1, base, x1, y1, top, x0, y0, base, x1, y1, top, x0, y0, top);
+						}
 					}
+					if (rings.length) this.roofs.push({
+						top,
+						rings,
+						to: out.length,
+						box: [
+							bx0,
+							by0,
+							bx1,
+							by1
+						]
+					});
 				}
 			}
 			const gl = this.gl;
 			gl.bindBuffer(gl.ARRAY_BUFFER, this.b);
-			gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.STATIC_DRAW);
+			this.walls = new Float32Array(out);
+			gl.bufferData(gl.ARRAY_BUFFER, this.walls, gl.STATIC_DRAW);
 			this.n = out.length / 3;
 		}
-		draw(M) {
+		draw(M, around = null) {
 			if (!this.n || !this.shown()) return false;
 			const gl = this.gl, MT = this.M;
 			MT.set(M);
@@ -787,9 +812,37 @@ function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live }) {
 			gl.colorMask(false, false, false, false);
 			gl.disable(gl.CULL_FACE);
 			gl.drawArrays(gl.TRIANGLES, 0, this.n);
+			if (around) this.drawRoofs(around[0] - this.ox, around[1] - this.oy, around[2]);
 			gl.colorMask(true, true, true, true);
 			gl.disableVertexAttribArray(this.a);
 			return true;
+		}
+		drawRoofs(x, y, r) {
+			const cut = triangulate();
+			if (!cut) return;
+			const w = this.walls, out = [];
+			for (const roof of this.roofs) {
+				const [x0, y0, x1, y1] = roof.box;
+				if (x + r < x0 || x - r > x1 || y + r < y0 || y - r > y1) continue;
+				if (!roof.tris) {
+					const rings = roof.rings.map((from, k) => {
+						const ring = [];
+						for (let i = from; i < (roof.rings[k + 1] ?? roof.to); i += 18) ring.push(w[i], w[i + 1]);
+						return ring;
+					});
+					const flat = rings.flat(), tris = [];
+					for (const at of cut(rings[0], rings.slice(1))) tris.push(flat[at * 2], flat[at * 2 + 1], roof.top);
+					roof.tris = tris;
+				}
+				for (const v of roof.tris) out.push(v);
+			}
+			if (!out.length) return;
+			const gl = this.gl;
+			this.rb ??= gl.createBuffer();
+			gl.bindBuffer(gl.ARRAY_BUFFER, this.rb);
+			gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW);
+			gl.vertexAttribPointer(this.a, 3, gl.FLOAT, false, 12, 0);
+			gl.drawArrays(gl.TRIANGLES, 0, out.length / 3);
 		}
 	}
 	return BuildingDepth;
