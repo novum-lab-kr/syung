@@ -1152,27 +1152,41 @@ html[data-theme=dark] .social.apple{box-shadow:inset 0 0 0 1px #5a5a5a}
 @media(prefers-reduced-motion:reduce){.event-modal .login-card,.account-ask .login-card{transition:none}}
 /* 즐길 곳 창(components/fun_place_modal.tsx): 행사 창과 같은 틀 · 사진은 가로가 많아 3:2 칸에 전체(자르기 · 흐린 바탕 없음 — 공공누리 3유형) · 긴 소개는 글 칸에서 스크롤 */
 .fun-modal .login-card{max-height:min(640px,calc(100% - 32px));box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain}
-.fun-modal .em-media{flex:0 1 auto;min-height:72px}   /* 낮은 화면(320×568)에서는 사진 칸이 먼저 줄어 단추 · 자료 줄이 카드 안에 남는다(사진은 자르지 않고 작게) */
+.fun-modal .em-media{flex:0 1 auto;min-height:56px}   /* 낮은 화면(320×568)에서는 사진 칸이 먼저 줄어 단추 · 자료 줄이 카드 안에 남는다(사진은 자르지 않고 작게) */
+.fun-modal .em-media:not(.has-img){aspect-ratio:16/9}
+.fun-modal .em-face{position:absolute;inset:0;height:100%;aspect-ratio:auto}   /* 새싹 얼굴도 칸과 같이 준다 — 이름을 덮지 않게 */
 .fun-modal .em-media.has-img{aspect-ratio:3/2;background:var(--control)}
 .fun-modal .em-media.has-img .em-img{cursor:auto}
 .fun-kind{display:inline-flex;align-items:center;gap:4px}
 .fun-kind svg{width:13px;height:13px}
 .fun-words p{margin:var(--space-3) 0 0;font-size:var(--text-14);line-height:1.6;overflow-wrap:anywhere}
+.fun-words{margin-top:var(--space-3)}.fun-words p:first-child{margin-top:0}   /* 위 간격은 스크롤 칸 밖 — 내려도 글이 종류 딱지에 붙지 않게 */
 .fun-words .fun-address{color:var(--muted)}
-.fun-overview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line}   /* 세 줄 — 넘치면 「더 보기」 */
+.fun-overview{white-space:pre-line}
 .fun-modal .fun-words{flex:none}
-.fun-modal .fun-words.full{flex:0 1000 auto;min-height:96px;overflow-y:auto;overscroll-behavior:contain}   /* 편 긴 소개는 글만 스크롤 — 단추 줄은 늘 보이게 · 사진보다 글이 먼저 준다(1000) */
-.fun-words.full .fun-overview{display:block}
-.fun-more{flex:none;align-self:flex-start;min-height:44px;margin-bottom:-12px;padding:0;border:0;background:none;color:var(--ink);font-family:inherit;font-size:var(--text-14);font-weight:var(--weight-bold);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.fun-more:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--radius-8)}
+.fun-modal .fun-words.has-overview{flex:0 1000 auto;min-height:60px;overflow-y:auto;overscroll-behavior:contain}   /* 긴 소개는 글만 스크롤 — 단추 · 자료 줄은 카드 바닥에 늘 보이게 · 사진보다 글이 먼저 준다(1000) */
+@media(min-height:421px) and (max-height:600px){.fun-modal .fun-words.has-overview{min-height:84px}}   /* 작은 폰: 짧은 소개(주소 + 두 줄)는 스크롤 없이 — 모자라면 사진이 준다 */
+.fun-modal .fun-words.has-overview:has(+ .fun-others){min-height:60px}   /* 「이 자리의 다른 곳」 까지 있으면 자리가 더 좁다 */
+.fun-words:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--radius-8)}
 .em-do .fun-link{--btn-rest:var(--control)}
-.fun-modal .em-do,.fun-modal .em-name,.fun-others{flex:none}
-@media(max-height:520px){.fun-modal{padding-block:var(--space-3)}.fun-modal .em-media{min-height:56px}.fun-modal .em-do .sy-btn{flex-basis:100px;padding-inline:var(--space-2)}}   /* 아주 낮은 화면(320×480 · 주소창이 뜬 작은 폰): 단추 둘을 나란히 */
-.fun-others{display:flex;flex-wrap:wrap;gap:var(--space-2);max-height:112px;overflow-y:auto;margin-top:var(--space-3)}
+.fun-modal .em-name,.fun-modal .em-kind{flex:none}
+.fun-modal .login-card{padding-bottom:0}
+.fun-foot{flex:none;position:sticky;bottom:0;padding-bottom:var(--space-5);background:var(--paper)}   /* 단추 · 자료 줄은 늘 카드 바닥에 — 아주 낮은 화면에서 카드가 스크롤돼도 */
+@media(max-height:520px){.fun-modal{padding-block:var(--space-3)}.fun-modal .em-do .sy-btn{flex-basis:100px;padding-inline:var(--space-2)}}   /* 아주 낮은 화면(320×480 · 주소창이 뜬 작은 폰): 단추 둘을 나란히 */
+.fun-others{flex:0 1 auto;min-height:60px;display:flex;flex-wrap:wrap;gap:var(--space-2);max-height:112px;overflow-y:auto;margin-top:var(--space-3)}
 .fun-others p{flex:1 0 100%;margin:0;color:var(--muted);font-size:var(--text-12)}
 .fun-others button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px 0 8px;border:0;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font-family:inherit;font-weight:var(--weight-bold);font-size:var(--text-12);cursor:pointer}
 .fun-others i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%}
 .fun-others svg{width:12px;height:12px}
+.fun-body{display:contents}
+/* 눕힌 폰: 글과 「이 자리의 다른 곳」 을 한 칸으로 묶어 같이 스크롤 — 목록이 아래 단추에 가리지 않고 단추 위에서 끝난다. 사진은 낮게 두고 남는 자리를 이 칸에 */
+@media(max-height:420px){
+  .fun-modal .em-media{min-height:44px}
+  .fun-modal .fun-body{display:block;flex:0 1 auto;margin-top:var(--space-3);min-height:36px;overflow-y:auto;overscroll-behavior:contain}
+  .fun-modal .fun-body .fun-words{margin-top:0;min-height:0;overflow:visible}
+  .fun-modal .fun-others{max-height:none;overflow:visible}
+  .fun-modal .login-card:has(.has-overview,.fun-others) .em-media{flex:none;height:48px;min-height:0;aspect-ratio:auto}
+}
 .login-card p.fun-source{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-11-5)}
 /* 내 정보 */
 .account-page,.ticket-page{padding:var(--space-1) 10px}
