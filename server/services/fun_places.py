@@ -1,8 +1,9 @@
 """서울 즐길 곳(/api/fun-places · /api/fun-places/detail?id=): 나루 서버의 장소를 받아 들고 있다가 지도 층 · 정보 창에 준다.
 
 자료 받기: REFRESH_SECONDS 마다 배경 스레드 하나가 서울 상자를 통째로 다시 받아 cache_dir/fun_places.json 에 둔다(문화행사와 같은 틀 —
-재시작해도 파일에서 읽는다). 요청은 지금 가진 자료로 곧바로 답하고 나루를 기다리지 않는다. 나루가 안 되거나 빈 목록을 주면
-마지막 자료를 그대로 쓰고 FAIL_SECONDS 뒤에 다시 받는다.
+재시작해도 파일에서 읽는다). 요청은 지금 가진 자료로 곧바로 답하고 나루를 기다리지 않는다. 나루가 안 되거나 빈 목록 · 크게 줄어든
+목록(KEEP_RATIO)을 주면 마지막 자료와 파일을 그대로 두고 FAIL_SECONDS 뒤에 다시 받는다.
+정말로 크게 줄어든 것이면(로그 SHRUNK 받은 수/가진 수) 서버에서 그 파일을 지우고 subway-live 를 재시작한다 — 견줄 자료가 없으면 그대로 받는다.
 외국어: 나루에 있는 공식 글만. 그 언어 글이 없으면 영어, 영어도 없으면 한국어(i18n 칸에서 뺀다) — 중국어는 나루에 없어 늘 이 차례다.
 """
 from __future__ import annotations
@@ -26,6 +27,9 @@ if TYPE_CHECKING:   # 타입만
 
 REFRESH_SECONDS = 6 * 3600   # 계획서 D3(나루 수집은 하루 한 번)
 FAIL_SECONDS = 600
+# 가진 곳 수의 이 비율보다 적게 오면 버린다. 나루는 관광공사 목록이 0건일 때만 저장분을 지키고(naru-server collect/source.ts) 일부만 와도 그대로 바꿔
+# 내보내서 여기서 한 번 더 본다. 가장 큰 종류(공원 179 / 서울 856곳 = 21% · 2026-12-23) 하나만 빠져도 걸리는 값이다
+KEEP_RATIO = 0.8
 CACHE_NAME = "fun_places"
 SEOUL_BOX = (37.41, 37.72, 126.73, 127.28)   # 남 · 북 · 서 · 동 — 서울을 덮는 상자. 안에 든 경기 · 인천은 region 으로 뺀다
 SEOUL = "서울"
@@ -157,6 +161,8 @@ class FunPlacesService:
                 raise naru.NaruError("EMPTY")
             saved_at = self._wall()
             with self._lock:
+                if len(places) < len(self._places) * KEEP_RATIO:
+                    raise naru.NaruError(f"SHRUNK {len(places)}/{len(self._places)}")
                 self._use(places, saved_at)
             wait = REFRESH_SECONDS
             self._cache.write(CACHE_NAME, {"savedAt": saved_at, "places": places})   # 못 써도 메모리 자료는 쓴다

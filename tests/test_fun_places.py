@@ -153,6 +153,30 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(restarted.places(), before)
         self.assertEqual(restarted.detail("hp-1")["place"]["name"], "하늘공원")
 
+    def test_much_smaller_answer_does_not_replace_the_kept_places(self):
+        self.items = [naru_place(f"hp-{number}") for number in range(100)]
+        service = self.service()
+        before = service.places()
+        saved = (self.folder / "fun_places.json").read_bytes()
+        self.items = self.items[:79]
+        self.pass_time(REFRESH_SECONDS)
+        self.assertEqual(service.places(), before)
+        self.printed.assert_called_with("fun places: 받기 실패 SHRUNK 79/100", flush=True)
+        self.assertEqual((self.folder / "fun_places.json").read_bytes(), saved)
+        restarted = self.service()   # 다시 켜도 파일의 곳 수와 견준다
+        self.assertEqual(restarted.places(), before)
+        self.assertEqual((self.folder / "fun_places.json").read_bytes(), saved)
+
+    def test_slightly_smaller_answer_is_a_normal_change(self):
+        self.items = [naru_place(f"hp-{number}") for number in range(100)]
+        service = self.service()
+        service.places()
+        self.items = self.items[:80]
+        self.pass_time(REFRESH_SECONDS)
+        service.places()
+        self.assertEqual(len(service.places()["places"]), 80)
+        self.assertEqual(len(self.service().places()["places"]), 80)
+
     def test_restart_waits_out_the_saved_age(self):
         self.service().places()
         self.pass_time(REFRESH_SECONDS - 10)
