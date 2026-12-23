@@ -493,25 +493,103 @@ var INST_STRIDES = {
 	roof: 64,
 	box: 40
 };
-function packModels(recs) {
+var MODEL_REACH = 1.5;
+function packModels(recs, side, mpu, top) {
 	if (!recs || !recs.length) return null;
-	recs.sort((a, b) => a[0] - b[0]);
-	const buf = /* @__PURE__ */ new ArrayBuffer(recs.length * 40), f = new Float32Array(buf), u8 = new Uint8Array(buf), groups = [];
+	const slot = (v) => Math.max(0, Math.min(15, Math.floor(v / side * 16))), cellAt = new Map(recs.map((r) => [r, slot(r[1]) + 16 * slot(r[2])]));
+	recs.sort((a, b) => a[0] - b[0] || cellAt.get(a) - cellAt.get(b));
+	const buf = /* @__PURE__ */ new ArrayBuffer(recs.length * 40), f = new Float32Array(buf), u8 = new Uint8Array(buf), groups = [], cells = [], ids = /* @__PURE__ */ new Map(), parts = [];
 	recs.forEach((r, i) => {
 		const o = i * 40;
 		for (let k = 0; k < 8; k++) f[o / 4 + k] = r[1 + k];
 		for (let k = 0; k < 8; k++) u8[o + 32 + k] = r[9 + k];
-		if (!groups.length || groups[groups.length - 1][0] !== r[0]) groups.push([
-			r[0],
-			i,
-			0
-		]);
+		if (!groups.length || groups[groups.length - 1][0] !== r[0]) {
+			groups.push([
+				r[0],
+				i,
+				0
+			]);
+			parts.push([]);
+		}
 		groups[groups.length - 1][2]++;
+		const key = cellAt.get(r);
+		let id = ids.get(key);
+		if (id === void 0) {
+			ids.set(key, id = cells.length);
+			cells.push({
+				a: 0,
+				b: 0,
+				x0: Infinity,
+				y0: Infinity,
+				x1: -Infinity,
+				y1: -Infinity,
+				zmax: 0
+			});
+		}
+		const reach = (Math.hypot(r[6], r[7]) * MODEL_REACH + CELL_PAD_M) * mpu;
+		growCell(cells[id], r[1] - reach, r[2] - reach, r[1] + reach, r[2] + reach, r[3] + top(r[0]) * r[8] + CELL_PAD_M);
+		const part = parts[parts.length - 1];
+		if (part.length && part[part.length - 3] === id) part[part.length - 1]++;
+		else part.push(id, i, 1);
 	});
 	return {
 		data: u8,
-		groups
+		groups,
+		cells,
+		parts
 	};
+}
+var CELL_MIN = 300;
+var CELL_PAD_M = 2;
+function cellOrder(n, min, base, step, box, xy) {
+	const side = n < min ? 1 : 4, kx = side / (box[2] - box[0] || 1), ky = side / (box[3] - box[1] || 1), top = side - 1;
+	const slots = new Uint8Array(n), counts = new Uint32Array(side * side);
+	if (side > 1) for (let i = 0; i < n; i++) {
+		const x = Math.floor((xy[i * 2] - box[0]) * kx), y = Math.floor((xy[i * 2 + 1] - box[1]) * ky);
+		counts[slots[i] = (x < 0 ? 0 : x > top ? top : x) + side * (y < 0 ? 0 : y > top ? top : y)]++;
+	}
+	else counts[0] = n;
+	const starts = new Uint32Array(side * side), cells = [], bySlot = [];
+	let q = 0;
+	for (let k = 0; k < counts.length; k++) {
+		const count = counts[k];
+		starts[k] = q;
+		if (!count) continue;
+		const c = {
+			a: base + q * step,
+			b: base + (q += count) * step,
+			x0: Infinity,
+			y0: Infinity,
+			x1: -Infinity,
+			y1: -Infinity,
+			zmax: 0
+		};
+		cells.push(c);
+		bySlot[k] = c;
+	}
+	return {
+		slots,
+		starts,
+		cells,
+		bySlot
+	};
+}
+function padCells(cells, pad) {
+	for (const c of cells) {
+		c.x0 -= pad;
+		c.y0 -= pad;
+		c.x1 += pad;
+		c.y1 += pad;
+		c.zmax += CELL_PAD_M;
+	}
+	return cells;
+}
+function growCell(c, x0, y0, x1, y1, z) {
+	if (x0 < c.x0) c.x0 = x0;
+	if (x1 > c.x1) c.x1 = x1;
+	if (y0 < c.y0) c.y0 = y0;
+	if (y1 > c.y1) c.y1 = y1;
+	if (z > c.zmax) c.zmax = z;
 }
 var Writer = class {
 	constructor() {
@@ -628,6 +706,16 @@ var TileBuilder = class {
 				roof: [],
 				box: []
 			},
+			reach: {
+				skirt: [],
+				roof: [],
+				box: []
+			},
+			reachFar: {
+				skirt: [],
+				roof: [],
+				box: []
+			},
 			x0: Infinity,
 			y0: Infinity,
 			x1: -Infinity,
@@ -652,6 +740,7 @@ var TileBuilder = class {
 		this.blockers = [];
 		this.ei = 0;
 		this.grid = null;
+		this.modelTops = null;
 		this.models = null;
 		this.marks = [...LANDMARKS, ...(P.pack?.landmarkHide || []).map((h) => ({
 			lngLat: h.lngLat,
@@ -1388,6 +1477,11 @@ var TileBuilder = class {
 		W.b[3] = flags;
 		ctx.cuts = null;
 	}
+	addInst(ch, kind, rec, far, x0, y0, x1, y1, z) {
+		(far ? ch.instFar : ch.inst)[kind].push(rec);
+		(far ? ch.reachFar : ch.reach)[kind].push(x0, y0, x1, y1, z);
+		this.extend(ch, x0, y0, x1, y1, z);
+	}
 	extend(ch, x0, y0, x1, y1, z) {
 		if (x0 < ch.x0) ch.x0 = x0;
 		if (x0 > ch.x1) ch.x1 = x0;
@@ -2015,7 +2109,7 @@ var TileBuilder = class {
 		}
 	}
 	result() {
-		const chunks = [], idx = [], inst = {}, at = {};
+		const chunks = [], idx = new Uint32Array(this.chunks.reduce((n, c) => n + (c.n ? c.lo.length + c.walls.length + c.hi.length : 0), 0)), inst = {}, at = {};
 		let off = 0;
 		for (const [kind, stride] of Object.entries(INST_STRIDES)) {
 			let n = 0;
@@ -2026,19 +2120,59 @@ var TileBuilder = class {
 		for (const c of this.chunks) {
 			if (!c.n) continue;
 			const i0 = off;
-			for (const v of c.lo) idx.push(v);
-			const iLo = idx.length;
-			for (const v of c.walls) idx.push(v);
-			const iW = idx.length;
-			for (const v of c.hi) idx.push(v);
-			off = idx.length;
-			const k = {};
+			const cells = [], pad = CELL_PAD_M * this.mpu, box = [
+				c.x0,
+				c.y0,
+				c.x1,
+				c.y1
+			], F = this.W.f;
+			const order = (list) => {
+				const n = list.length / 3, xy = new Float64Array(n * 2);
+				for (let i = 0; i < n; i++) {
+					const f = list[i * 3] * 8;
+					xy[i * 2] = F[f];
+					xy[i * 2 + 1] = F[f + 1];
+				}
+				const { slots, starts, cells: found, bySlot } = cellOrder(n, CELL_MIN, off, 3, box, xy);
+				for (let i = 0; i < n; i++) {
+					const slot = slots[i], cell = bySlot[slot];
+					let o = off + starts[slot]++ * 3;
+					for (let e = 0; e < 3; e++) {
+						const v = list[i * 3 + e], f = v * 8, x = F[f], y = F[f + 1];
+						idx[o++] = v;
+						growCell(cell, x, y, x, y, F[f + 2]);
+					}
+				}
+				off += list.length;
+				cells.push(...padCells(found, pad));
+			};
+			order(c.lo);
+			const iLo = off;
+			order(c.walls);
+			const iW = off;
+			order(c.hi);
+			const k = {}, kc = {};
 			for (const [kind, stride] of Object.entries(INST_STRIDES)) {
 				const buf = inst[kind], k0 = at[kind];
 				let q = k0;
-				for (const r of c.instFar[kind]) buf.set(new Uint8Array(r.buffer, r.byteOffset, stride), q++ * stride);
+				const pack = (list, reach) => {
+					const n = list.length, xy = new Float64Array(n * 2);
+					for (let i = 0; i < n; i++) {
+						xy[i * 2] = (reach[i * 5] + reach[i * 5 + 2]) / 2;
+						xy[i * 2 + 1] = (reach[i * 5 + 1] + reach[i * 5 + 3]) / 2;
+					}
+					const { slots, starts, cells: found, bySlot } = cellOrder(n, CELL_MIN / 10, q, 1, box, xy);
+					for (let i = 0; i < n; i++) {
+						const r = list[i], slot = slots[i], o = i * 5;
+						growCell(bySlot[slot], reach[o], reach[o + 1], reach[o + 2], reach[o + 3], reach[o + 4]);
+						buf.set(new Uint8Array(r.buffer, r.byteOffset, stride), (q + starts[slot]++) * stride);
+					}
+					q += n;
+					(kc[kind] ||= []).push(...padCells(found, pad));
+				};
+				pack(c.instFar[kind], c.reachFar[kind]);
 				const kF = q;
-				for (const r of c.inst[kind]) buf.set(new Uint8Array(r.buffer, r.byteOffset, stride), q++ * stride);
+				pack(c.inst[kind], c.reach[kind]);
 				at[kind] = q;
 				k[kind] = [
 					k0,
@@ -2052,6 +2186,8 @@ var TileBuilder = class {
 				iW,
 				i1: off,
 				k,
+				cells,
+				kc,
 				x0: c.x0,
 				y0: c.y0,
 				x1: c.x1,
@@ -2061,10 +2197,10 @@ var TileBuilder = class {
 		}
 		return {
 			verts: this.W.bytes().slice(),
-			idx: new Uint32Array(idx),
+			idx,
 			inst,
 			chunks,
-			models: packModels(this.models),
+			models: packModels(this.models, this.E * this.unit, this.mpu, (t) => this.modelTops?.[t] ?? 1),
 			names: this.names,
 			count: this.count,
 			zmax: this.zmax,

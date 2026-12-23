@@ -973,6 +973,7 @@ var CityLife = class {
 		this.deck = deck;
 		this.cells = /* @__PURE__ */ new Map();
 		this.spotMemo = /* @__PURE__ */ new Map();
+		this.spotAtMemo = /* @__PURE__ */ new Map();
 		this.spotGen = 0;
 		this.keepOut = null;
 		this.graph = new RoadGraph();
@@ -2524,11 +2525,16 @@ var CityLife = class {
 	}
 	spotsChanged() {
 		this.spotMemo.clear();
+		this.spotAtMemo.clear();
 		this.spotGen++;
 	}
 	spotAt(lon, lat, wallM, deck = false, avoid = null) {
-		const mk = lon + "," + lat + "," + wallM + (deck ? ",d" : "") + (avoid ? ",r" + avoid.key : "");
-		if (this.spotMemo.has(mk)) return this.spotMemo.get(mk);
+		let byLat = this.spotAtMemo.get(lon);
+		if (!byLat) this.spotAtMemo.set(lon, byLat = /* @__PURE__ */ new Map());
+		let known = byLat.get(lat);
+		if (!known) byLat.set(lat, known = []);
+		const key = avoid ? avoid.key : null, old = known.find((k) => k.wallM === wallM && k.deck === deck && k.key === null === (key === null));
+		if (old && old.key === key) return old.spot;
 		const [x, y] = toM(lon, lat);
 		let r = null;
 		for (const c of this.cells.values()) {
@@ -2558,7 +2564,15 @@ var CityLife = class {
 			};
 			break;
 		}
-		this.spotMemo.set(mk, r);
+		if (old) {
+			old.key = key;
+			old.spot = r;
+		} else known.push({
+			wallM,
+			deck,
+			key,
+			spot: r
+		});
 		return r;
 	}
 	buildingNear(x, y, m) {

@@ -113,31 +113,54 @@ var TINY = {
 		}
 	}]
 };
+var RIM = [
+	[-1, -1],
+	[1, -1],
+	[1, 1],
+	[-1, 1],
+	[0, -1],
+	[0, 1],
+	[-1, 0],
+	[1, 0],
+	[-.5, -1],
+	[.5, -1],
+	[-.5, 1],
+	[.5, 1],
+	[-1, -.5],
+	[-1, .5],
+	[1, -.5],
+	[1, .5]
+];
 function fitRect(outer, holes) {
 	const obb = orientedBox(outer);
 	if (!obb) return null;
 	const { ux, uy } = obb, vx = -uy, vy = ux;
+	let lastOut = 0;
 	const inside = (cx, cy, hx, hy) => {
-		for (let i = 0; i <= 4; i++) for (const [a, b] of [
-			[-1 + i / 2, -1],
-			[-1 + i / 2, 1],
-			[-1, -1 + i / 2],
-			[1, -1 + i / 2]
-		]) if (!pointInPolygon(cx + ux * hx * a + vx * hy * b, cy + uy * hx * a + vy * hy * b, outer, holes)) return false;
+		for (let n = 0; n < RIM.length; n++) {
+			const at = (lastOut + n) % RIM.length, [a, b] = RIM[at];
+			if (!pointInPolygon(cx + ux * hx * a + vx * hy * b, cy + uy * hx * a + vy * hy * b, outer, holes)) {
+				lastOut = at;
+				return false;
+			}
+		}
 		return true;
 	};
+	let best = null;
+	const loses = (fx, fy, k) => !!best && obb.hw * fx * k * (obb.hh * fy * k) <= best.a;
 	const grow = (cx, cy, fx, fy) => {
-		let lo = 0, hi = .98;
-		if (!inside(cx, cy, obb.hw * fx * .05, obb.hh * fy * .05)) return 0;
-		lo = .05;
+		let lo = .05, hi = .98;
+		if (loses(fx, fy, hi) || !inside(cx, cy, obb.hw * fx * .05, obb.hh * fy * .05)) return 0;
 		for (let i = 0; i < 7; i++) {
 			const k = (lo + hi) / 2;
 			if (inside(cx, cy, obb.hw * fx * k, obb.hh * fy * k)) lo = k;
-			else hi = k;
+			else {
+				hi = k;
+				if (loses(fx, fy, hi)) return 0;
+			}
 		}
 		return lo;
 	};
-	let best = null;
 	const take = (cx, cy, fx, fy) => {
 		const k = grow(cx, cy, fx, fy);
 		if (k <= 0) return;
@@ -363,6 +386,7 @@ function building(tb, ctx, unit) {
 	const rect = fitRect(ctx.outer, ctx.holes);
 	if (!rect || rect.hy * tb.mPerUnit < RACE_LIMITS.minHalfM) return false;
 	const mpu = tb.mPerUnit, u = tb.unit, T = raceTemplates(R), recs = tb.models || (tb.models = []);
+	tb.modelTops = T.tops;
 	const cellM = tb.opts?.phone ? RACE_LIMITS.cellMPhone : RACE_LIMITS.cellM;
 	const HX = rect.hx * mpu, HY = rect.hy * mpu, thin = tb.opts?.phone && HY < RACE_LIMITS.tinyHalfM && TINY[R.kind]?.length;
 	const nx = thin ? Math.max(1, Math.min(6, Math.round(HX / (HY * 1.6)))) : Math.max(1, Math.min(4, Math.round(HX / cellM))), ny = thin ? 1 : Math.max(1, Math.min(3, Math.round(HY / cellM)));

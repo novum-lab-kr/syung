@@ -544,11 +544,16 @@ function frame(tb, c, ux, uy) {
 			return Math.atan2(d[0] * uy + d[1] * vy, d[0] * ux + d[1] * vx);
 		},
 		inst(kind, rec, far, pts) {
-			(far ? ch.instFar : ch.inst)[kind].push(rec);
+			let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z = 0;
 			for (const p of pts) {
-				const q = F.at(p);
-				tb.extend(ch, q[0], q[1], q[0], q[1], p[2]);
+				const x = (c[0] + (p[0] * ux + p[1] * vx) / mpu) * u, y = (c[1] + (p[0] * uy + p[1] * vy) / mpu) * u;
+				if (x < x0) x0 = x;
+				if (y < y0) y0 = y;
+				if (x > x1) x1 = x;
+				if (y > y1) y1 = y;
+				if (p[2] > z) z = p[2];
 			}
+			tb.addInst(ch, kind, rec, far, x0, y0, x1, y1, z);
 		}
 	};
 	return F;

@@ -376,6 +376,7 @@ function modelBuilding(tb, ctx, unit) {
 	const rect = fitRect(ctx.outer, ctx.holes), mpu = tb.mPerUnit;
 	if (!rect || rect.hy * mpu < NATION_LIMITS.minHalfM) return false;
 	const u = tb.unit, T = raceTemplates(R), recs = tb.models || (tb.models = []), b = tb.W.b, Hq = Math.min(65535, Math.round(ctx.H * 10));
+	tb.modelTops = T.tops;
 	const cs = tb.opts?.phone ? 1.7 : 1;
 	const nx = Math.max(1, Math.min(8, Math.round(rect.hx * mpu / (C.halfM * cs)))), ny = Math.max(1, Math.min(3, Math.round(rect.hy * mpu / (C.depthM * cs)))), vx = -rect.uy, vy = rect.ux, gap = C.gap ?? .9;
 	let built = 0;

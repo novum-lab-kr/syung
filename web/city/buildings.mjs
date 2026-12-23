@@ -9,6 +9,18 @@ import { cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./zoom_gate.mjs
 import { NAME_ATLAS, NameSlots, PUBLIC_LOOK, SIGN_ATLAS, buildSignAtlas, drawNameCell } from "./sign_text.mjs";
 import through_buildings_default from "./through_buildings.mjs";
 // web/city/buildings.mts
+var CELL_JOIN = 2e3;
+var INST_JOIN = 12e3;
+function seenRuns(part, seen, join) {
+	const out = [];
+	for (let k = 0; k < part.length; k += 3) {
+		if (!seen[part[k]]) continue;
+		const a = part[k + 1], b = a + part[k + 2], last = out[out.length - 1];
+		if (last && a - last[1] <= join) last[1] = b;
+		else out.push([a, b]);
+	}
+	return out;
+}
 function farFirstDrops(inView, maxBytes) {
 	let bytes = 0;
 	for (const e of inView) bytes += e.bytes || 0;
@@ -759,6 +771,14 @@ var INST = {
 		]
 	}
 };
+function xrayFeather(px, w, h, cssW) {
+	const f = px * (w / Math.max(1, cssW || w));
+	return [
+		f * 2 / Math.max(1, w),
+		f * 2 / Math.max(1, h),
+		f
+	];
+}
 var CityBuildings = class {
 	constructor(opts = {}) {
 		this.id = "city-buildings";
@@ -798,6 +818,7 @@ var CityBuildings = class {
 		this.cull = "cw";
 		this.noCull = false;
 		this.skipDraw = false;
+		this.runs = [];
 		this.M64 = /* @__PURE__ */ new Float64Array(16);
 		this.M32 = /* @__PURE__ */ new Float32Array(16);
 		this.through = throughIndex(opts.through || through_buildings_default);
@@ -1031,7 +1052,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-By402iBZ.js", import.meta.url).href,
+					new URL("../assets/worker-Bdx-Ud9E.js", import.meta.url).href,
 					"" + import.meta.url
 				), { type: "module" });
 				w.busy = null;
@@ -1820,11 +1841,11 @@ var CityBuildings = class {
 			U[2] = Math.max(U[2], t.r[2]);
 			U[3] = Math.max(U[3], t.r[3]);
 		}
-		const fe = X.featherPx * 2 / Math.max(1, Math.min(gl.drawingBufferWidth, gl.drawingBufferHeight));
-		U[0] -= fe;
-		U[1] -= fe;
-		U[2] += fe;
-		U[3] += fe;
+		const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, [fx, fy] = xrayFeather(X.featherPx, w, h, gl.canvas.clientWidth);
+		U[0] -= fx;
+		U[1] -= fy;
+		U[2] += fx;
+		U[3] += fy;
 		this.xr = {
 			R,
 			D,
@@ -1843,7 +1864,7 @@ var CityBuildings = class {
 		gl.uniform4fv(u.u_xr, xr.R);
 		gl.uniform2fv(u.u_xd, xr.D);
 		gl.uniform1i(u.u_xn, xr.n);
-		gl.uniform4f(u.u_xv, gl.drawingBufferWidth, gl.drawingBufferHeight, X.featherPx * (gl.drawingBufferWidth / Math.max(1, gl.canvas.clientWidth || gl.drawingBufferWidth)), glass ? 1 : 0);
+		gl.uniform4f(u.u_xv, gl.drawingBufferWidth, gl.drawingBufferHeight, xrayFeather(X.featherPx, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.canvas.clientWidth)[2], glass ? 1 : 0);
 		if (glass) gl.uniform4f(u.u_xa, X.alpha, X.edgeAlpha, X.edgePx * (gl.drawingBufferWidth / Math.max(1, gl.canvas.clientWidth || gl.drawingBufferWidth)), 0);
 	}
 	drawGlass(gl, M) {
@@ -1972,7 +1993,7 @@ var CityBuildings = class {
 					e.mesh.idx = null;
 					e.mesh.inst = null;
 					e.mesh.models = e.mesh.models && {
-						groups: e.mesh.models.groups,
+						...e.mesh.models,
 						data: { byteLength: e.mesh.models.data.byteLength }
 					};
 				}
@@ -2011,9 +2032,13 @@ var CityBuildings = class {
 				}
 				if (nk) sk.chunks.push(c, grow * f);
 				if (b > a) {
-					if (!this.skipDraw) gl.drawElements(gl.TRIANGLES, b - a, gl.UNSIGNED_INT, a * 4);
 					drawn = true;
-					draws++;
+					const runs = this.cellRuns(M64, c.cells, a, b, m.mpu * grow, CELL_JOIN * 3, box, glass);
+					for (let k = 0; k < runs.length; k += 2) {
+						const from = runs[k], to = runs[k + 1];
+						if (!this.skipDraw) gl.drawElements(gl.TRIANGLES, to - from, gl.UNSIGNED_INT, from * 4);
+						draws++;
+					}
 				}
 			}
 			if (sk && sk.chunks.length) skirts.push(sk);
@@ -2024,8 +2049,8 @@ var CityBuildings = class {
 				grow
 			});
 		}
-		if (skirts.length) draws += this.drawInst(gl, C, depthOnly, glass, zoom, hi, skirts), drawn = true;
-		if (models.length) draws += this.drawModels(gl, C, depthOnly, glass, zoom, models), drawn = true;
+		if (skirts.length) draws += this.drawInst(gl, C, depthOnly, glass, zoom, hi, skirts, box), drawn = true;
+		if (models.length) draws += this.drawModels(gl, C, depthOnly, glass, zoom, models, box), drawn = true;
 		gl.bindVertexArray(null);
 		gl.colorMask(true, true, true, true);
 		gl.disable(gl.CULL_FACE);
@@ -2139,10 +2164,12 @@ var CityBuildings = class {
 			vao,
 			vbo,
 			tpl,
-			groups: mm.groups
+			groups: mm.groups,
+			cells: mm.cells,
+			parts: mm.parts
 		};
 	}
-	drawModels(gl, C, depthOnly, glass, zoom, list) {
+	drawModels(gl, C, depthOnly, glass, zoom, list, box) {
 		const prog = depthOnly ? C.modelDepth ||= compile(gl, VS_MODEL, FS_DEPTH) : C.modelColor ||= compile(gl, VS_MODEL, FS), u = prog.u;
 		const cull = gl.isEnabled(gl.CULL_FACE);
 		gl.disable(gl.CULL_FACE);
@@ -2159,22 +2186,21 @@ var CityBuildings = class {
 			gl.uniform1f(u.u_grow, grow);
 			gl.bindVertexArray(g.vao);
 			gl.bindBuffer(gl.ARRAY_BUFFER, g.vbo);
-			for (const [t, first, count] of g.groups) {
-				const r = g.tpl.ranges[t];
+			const seen = g.cells.map((c) => (this.noCull || this.inView(M, c, m.mpu * grow)) && (!box || this.hitsBox(M, c, m.mpu * grow, box)));
+			for (let i = 0; i < g.groups.length; i++) {
+				const t = g.groups[i][0], r = g.tpl.ranges[t];
 				if (!r || !r[1]) continue;
-				const o = first * 40;
-				gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 40, o);
-				gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 40, o + 16);
-				gl.vertexAttribPointer(6, 4, gl.UNSIGNED_BYTE, false, 40, o + 32);
-				gl.vertexAttribPointer(7, 4, gl.UNSIGNED_BYTE, false, 40, o + 36);
-				if (boxDepth) {
-					gl.uniform1f(u.u_ztop, Math.max(.01, g.tpl.tops[t] || 1));
-					if (!this.skipDraw) gl.drawElementsInstanced(gl.TRIANGLES, g.tpl.box[1], gl.UNSIGNED_INT, g.tpl.box[0] * 4, count);
+				const [from, size] = boxDepth ? g.tpl.box : r, join = Math.floor(CELL_JOIN / (size / 3));
+				if (boxDepth) gl.uniform1f(u.u_ztop, Math.max(.01, g.tpl.tops[t] || 1));
+				for (const [a, b] of seenRuns(g.parts[i], seen, join)) {
+					const o = a * 40;
+					gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 40, o);
+					gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 40, o + 16);
+					gl.vertexAttribPointer(6, 4, gl.UNSIGNED_BYTE, false, 40, o + 32);
+					gl.vertexAttribPointer(7, 4, gl.UNSIGNED_BYTE, false, 40, o + 36);
+					if (!this.skipDraw) gl.drawElementsInstanced(gl.TRIANGLES, size, gl.UNSIGNED_INT, from * 4, b - a);
 					draws++;
-					continue;
 				}
-				if (!this.skipDraw) gl.drawElementsInstanced(gl.TRIANGLES, r[1], gl.UNSIGNED_INT, r[0] * 4, count);
-				draws++;
 			}
 		}
 		gl.uniform1f(u.u_ztop, 0);
@@ -2186,7 +2212,7 @@ var CityBuildings = class {
 		this.stats.modelDraws = draws;
 		return draws;
 	}
-	drawInst(gl, C, depthOnly, glass, zoom, hi, list) {
+	drawInst(gl, C, depthOnly, glass, zoom, hi, list, box) {
 		const H = this.P.hanok || {}, T = H.tall || {}, G = T.skirtGroup || {}, R = H.ridge || {};
 		const cull = gl.isEnabled(gl.CULL_FACE);
 		gl.disable(gl.CULL_FACE);
@@ -2226,19 +2252,23 @@ var CityBuildings = class {
 					if (!this.skipDraw) gl.drawElementsInstanced(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, i0 * 2, run.b - run.a);
 					draws++;
 				};
+				const join = Math.floor(INST_JOIN / (n / 3));
 				for (let k = 0; k < chunks.length; k += 2) {
-					const [k0, kF, k1] = chunks[k].k[kind], a = k0, b = hi ? k1 : kF, grow = chunks[k + 1];
-					if (b <= a) continue;
-					if (run && run.b === a && run.grow === grow) {
-						run.b = b;
-						continue;
+					const c = chunks[k], [k0, kF, k1] = c.k[kind], grow = chunks[k + 1];
+					const runs = this.cellRuns(M, c.kc[kind], k0, hi ? k1 : kF, m.mpu * grow, join, box, glass);
+					for (let q = 0; q < runs.length; q += 2) {
+						const a = runs[q], b = runs[q + 1];
+						if (run && run.b === a && run.grow === grow) {
+							run.b = b;
+							continue;
+						}
+						flush();
+						run = {
+							a,
+							b,
+							grow
+						};
 					}
-					flush();
-					run = {
-						a,
-						b,
-						grow
-					};
 				}
 				flush();
 			}
@@ -2249,6 +2279,22 @@ var CityBuildings = class {
 		const P = depthOnly ? C.depth : C.color;
 		gl.useProgram(P.p);
 		return draws;
+	}
+	cellRuns(M, cells, a, b, zs, join, box, glass) {
+		const out = this.runs;
+		out.length = 0;
+		if (b <= a) return out;
+		if (this.noCull || !cells || cells.length < 2) {
+			out.push(a, b);
+			return out;
+		}
+		for (const c of cells) {
+			if (c.a < a || c.b > b || !this.inView(M, c, zs) || box && !this.hitsBox(M, c, zs, box) || glass && !this.hitsBox(M, c, zs, this.xr.U)) continue;
+			const last = out.length - 1;
+			if (last > 0 && c.a - out[last] <= join) out[last] = c.b;
+			else out.push(c.a, c.b);
+		}
+		return out;
 	}
 	hitsBox(M, c, zs, U) {
 		let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -2297,4 +2343,4 @@ var CityBuildings = class {
 		};
 	}
 };
-export { CityBuildings, MAT_SLOTS, ROOF_SLOTS, TileBuilder, classifyBuilding, farFirstDrops, readmitHeld };
+export { CityBuildings, MAT_SLOTS, ROOF_SLOTS, TileBuilder, classifyBuilding, farFirstDrops, readmitHeld, xrayFeather };

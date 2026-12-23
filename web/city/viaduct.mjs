@@ -1497,11 +1497,16 @@ var CityViaduct = class {
 		};
 	}
 	hasStair(id, lon, lat) {
-		const mk = id + "," + lon + "," + lat;
-		if (this.stairMemo.has(mk)) return this.stairMemo.get(mk);
-		const r = this.findStair(id, lon, lat);
-		this.stairMemo.set(mk, r);
-		return r;
+		const key = String(id);
+		let byLon = this.stairMemo.get(key);
+		if (!byLon) this.stairMemo.set(key, byLon = /* @__PURE__ */ new Map());
+		let byLat = byLon.get(lon);
+		if (!byLat) byLon.set(lon, byLat = /* @__PURE__ */ new Map());
+		const known = byLat.get(lat);
+		if (known !== void 0 || byLat.has(lat)) return known;
+		const found = this.findStair(id, lon, lat);
+		byLat.set(lat, found);
+		return found;
 	}
 	findStair(id, lon, lat) {
 		let seen = false;
