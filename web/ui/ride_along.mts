@@ -737,7 +737,7 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
     if (!list) return card;
     const skyAt = alightSpot(transit);
     return {...card, info: {talk: rideTalk(ride.legs, current.leg, left, arrives), list,
-      ...(skyAt ? {sky: {name: transit.to, at: skyAt}} : {})}};
+      ...(skyAt ? {sky: {name: transit.type === 'bus' ? transit.to : stationName(transit.to), at: skyAt}} : {})}};
   }
   // 목록의 다른 열차 이름(누르면 뜨는 확인 팝업 — 「7호선 장암행」 · 행선지를 모르면 노선만)
   const trainName = (leg:RideTrainLeg, id:string):string => { const dest = planOf(id)?.t?.destination; return dest ? tr('{line} {station}행', {line: lineName(leg.line), station: stationName(dest)}) : lineName(leg.line); };

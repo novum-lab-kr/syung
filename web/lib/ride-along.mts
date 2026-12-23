@@ -362,6 +362,8 @@ export const characterOf = (look:string | null | undefined):{ file:string; flip:
 
 const minutes = (seconds:number) => Math.max(1, Math.round(seconds / 60));
 const roundM = (value:number) => Math.max(10, Math.round(value / 10) * 10);
+// 화면에 보일 역 이름(지하철만 화면 언어로 — 버스 정류장은 이름표가 없어 원래 이름). 역 찾기 · 견주기는 한국어 이름으로 하고 글을 만들 때만 부른다
+const shownStop = (leg:RideTrainLeg | RideBusLeg, name:string):string => leg.type === 'bus' ? name : stationName(name);
 const placeOf = (leg:RideTrainLeg | RideBusLeg, name:string) => leg.type === 'bus' ? tr('{station} 정류장', { station: name }) : tr('{station}역', { station: stationName(name) });
 
 // 카드 아래 글에 「2/5 · 」 같은 단계 번호는 붙이지 않는다(2026-11-26 사용자 「이걸 길찾기 단계 번호라고 사용자가 어캐 아냐」 → 숫자 빼기)
@@ -399,7 +401,7 @@ function firstTrainText(firstS:number, missed:boolean, arrived:boolean, noun:str
 }
 
 // 타기 카드: 「사당에서 내려요」 · 「5정거장 · 08:21」 → 한 정거장 남으면 「다음 역에서 내려요」
-export const rideTitle = (leg:RideTrainLeg | RideBusLeg):string => tr('{place}에서 내려요', { place: leg.to });
+export const rideTitle = (leg:RideTrainLeg | RideBusLeg):string => tr('{place}에서 내려요', { place: shownStop(leg, leg.to) });
 
 
 // 정보 화면의 「내려서 할 일」 한 줄(2026-11-25 사용자 — 말하듯이 · 중요한 말에 밑줄): 다음이 탈 것이면 「내리면 (5번 출구)로 나가 (2분) 걷고, (472번) 타요. (08:21)쯤 와요」
@@ -419,7 +421,7 @@ export function rideNextText(legs:readonly RideLeg[], index:number):RideSaid[] |
     const isBus = board.type === 'bus', name = isBus ? tr('{line}번', { line: board.route }) : board.line;
     const time = {text: board.departs, mark: 'bold'} as const;
     const leaves:RideSaid[] = [' ', ...(isBus ? trPieces('{time}쯤 와요', {}, { time }) : trPieces('{time}에 출발해요', {}, { time }))];
-    const line = {text: name, mark: 'line'} as const;
+    const line = {text: isBus ? name : lineName(name), mark: 'line'} as const;
     if (!exit && !walked) return [...trPieces('내리면 {line}{_ro} 갈아타요.', { _ro: toward(name) }, { line }), ...leaves];
     if (exit && walked) return [...trPieces('내리면 {exit}로 나가 {walk} 걷고, {line} 타요.', {}, { exit, walk: walked, line }), ...leaves];
     if (walked) return [...trPieces('내리면 {walk} 걷고, {line} 타요.', {}, { walk: walked, line }), ...leaves];
@@ -442,7 +444,7 @@ export function rideTalk(legs:readonly RideLeg[], index:number, stopsLeft:number
   const leg = legs[index] as RideTrainLeg | RideBusLeg;
   const sub:RideSaid[] = stopsLeft <= 1 ? [{text: leg.type === 'bus' ? tr('다음 정류장에서 내려요!') : tr('다음 역에서 내려요!'), mark: 'star'}]
     : trPieces<RideSaid>('아직 {left} 남았어요. {time}쯤 도착해요', {}, { left: {text: tr('{n}정거장', { n: stopsLeft }), mark: 'bold'}, time: {text: arrives ?? leg.arrives, mark: 'bold'} });
-  return {title: trPieces<RideSaid>('{place}에서 내려요', {}, { place: {text: leg.to, mark: 'line'} }), sub, todo: rideNextText(legs, index)};
+  return {title: trPieces<RideSaid>('{place}에서 내려요', {}, { place: {text: shownStop(leg, leg.to), mark: 'line'} }), sub, todo: rideNextText(legs, index)};
 }
 
 // ---- 정보 화면의 여정 전체 역 목록(components/ride_card.tsx RideList 가 그린다 · 2026-11-25 사용자 시안 15)
@@ -465,10 +467,10 @@ export function rideList(legs:readonly RideLeg[], index:number, where:RideWhere,
       if (here < 0) { names = [where.now, where.next, leg.to].filter((name, spot, all):name is string => !!name && all.indexOf(name) === spot); here = 0; }
       else if (names) othersFrom = rows.length;
     }
-    if (!names) { rows.push({kind: 'leg', text: `${leg.type === 'bus' ? tr('{line}번', { line: leg.route }) : leg.line} ${leg.from} → ${leg.to}`, color}); return; }
+    if (!names) { rows.push({kind: 'leg', text: `${leg.type === 'bus' ? tr('{line}번', { line: leg.route }) : lineName(leg.line)} ${shownStop(leg, leg.from)} → ${shownStop(leg, leg.to)}`, color}); return; }
     if (here >= 0) at = rows.length + here;
     const last = names.length - 1;
-    names.forEach((name, spot) => rows.push({kind: 'stop', name, color, edge: edgeOf(spot, last), off: spot === last}));
+    names.forEach((name, spot) => rows.push({kind: 'stop', name: shownStop(leg, name), color, edge: edgeOf(spot, last), off: spot === last}));
   });
   if (at < 0) return null;
   // 지나온 구간의 내린 역 줄(이번 줄 앞)은 「여기서 내려요」 표를 뺀다 — 이미 내렸다(2026-12-03 사용자 「석계역 1호선으로 갈아탔는데 6호선 석계역에서도…」)
@@ -672,9 +674,9 @@ function edgeOf(spot:number, last:number):'first' | 'last' | null {
 
 // where: 지금 역(정류장) · 다음 역 이름(rideStops · 버스 층 journeyStopAt) — 모르면 null(그때는 예전 글 그대로)
 export function rideSub(legs:readonly RideLeg[], index:number, stopsLeft:number, where:RideWhere | null = null, arrives:string | null = null):string {
-  const leg = legs[index] as RideTrainLeg | RideBusLeg, parts = where ? [tr('지금 {place}', { place: where.now })] : [];
+  const leg = legs[index] as RideTrainLeg | RideBusLeg, parts = where ? [tr('지금 {place}', { place: shownStop(leg, where.now) })] : [];
   if (stopsLeft <= 1) return [...parts, leg.type === 'bus' ? tr('다음 정류장에서 내려요') : tr('다음 역에서 내려요')].join(' · ');
-  if (where?.next) parts.push(tr('다음 {place}', { place: where.next }));
+  if (where?.next) parts.push(tr('다음 {place}', { place: shownStop(leg, where.next) }));
   return [...parts, tr('{n}정거장', { n: stopsLeft }), arrives ?? leg.arrives].join(' · ');
 }
 // ahead: 이번 역을 떠나 다음 역으로 가는 중(rideAhead — 지하철만 · 역에 서 있거나 모르면 false)
