@@ -48,7 +48,7 @@ export interface ModelFit { minArea?:number; maxArea?:number; maxAspect?:number;
 export interface BuildingModel { id:string; name?:string; floors?:number; fit?:ModelFit; build(M:ModelBuilder):void }   // floors: 나라 모형의 층수(nations/parts 가 실제 높이에 가까운 것을 고른다)
 // 팩의 race 칸(web/modes/starcraft/style.mts) — lod 'low' 는 휴대폰 템플릿(city/buildings.mts)
 interface RacePad { look?:Look; slot?:number; shape?:string | null }
-export interface RaceSpec { kind:string; pad?:RacePad | null; keep?:[number, number, number][]; lod?:string }
+export interface RaceSpec { kind:string; skin?:string; pad?:RacePad | null; keep?:[number, number, number][]; lod?:string }
 export interface RaceTemplates { verts:Float32Array; idx:Uint32Array; ranges:Pair[]; tops:number[]; key:string }
 type RaceTile = TileBuilder & { _raceKeep?:[number, number, number][]; _raceKeepOf?:unknown };
 
@@ -59,14 +59,28 @@ const LOOK = { wall: KIND.WALL, roof: KIND.ROOF, accent: KIND.PITCHED, glow: KIN
 // tinyHalfM: 휴대폰에서 이보다 좁은 칸은 작은 모형(TINY — 화면에서 몇 픽셀이라 원작 모형 대신 조각 두셋)
 export const RACE_LIMITS = { minAreaM2: 30, minHalfM: 2.5, baseM: .08, cellM: 16, cellMPhone: 26, smallHalfM: 7, bigHalfM: 11, emptyCell: .12, tinyHalfM: 6 };
 
-// 휴대폰 작은 칸의 모형(종족마다 둘): 조각 두셋으로 실루엣만 — 삼각형 30 안팎. 템플릿 번호는 그 종족 모형 목록 뒤에 이어 붙는다(Worker · 메인 같게)
+// 휴대폰 작은 칸의 모형(종족마다 둘): 화면에서 가장 많이 보인다 — 몸통 · 뚜껑 · 딸린 조각 몇 개로 삼각형 100 안쪽(tests/starcraft_race_buildings). 템플릿 번호는 그 종족 모형 목록 뒤에 이어 붙는다(Worker · 메인 같게)
+const T0 = (slot:number):PaintOpts => ({ look: 'accent', slot }), TG = (slot:number):PaintOpts => ({ look: 'glow', slot });
 export const TINY:Record<string, BuildingModel[]> = {
-  terran: [{ id: 'tinyDepot', build(M) { M.box(0, 0, .9, .85, 0, .55, { look: 'accent', slot: 0 }); M.box(.15, 0, .55, .5, .55, .8, { look: 'accent', slot: 1 }) } },
-    { id: 'tinyBunker', build(M) { M.frustum(0, 0, .95, .6, 0, .6, { n: 6, sx: M.aspect, look: 'accent', slot: 0 }); M.box(0, 0, .25, .25, .6, .85, { look: 'accent', slot: 2 }) } }],
-  zerg: [{ id: 'tinyMound', build(M) { M.frustum(0, 0, .95, .45, 0, .7, { n: 6, sx: M.aspect, look: 'accent', slot: 0 }); M.frustum(0, 0, .45, 0, .7, 1.1, { n: 4, look: 'accent', slot: 1 }) } },
-    { id: 'tinyColony', build(M) { M.frustum(0, 0, .9, .7, 0, .35, { n: 6, sx: M.aspect, look: 'accent', slot: 2 }); M.frustum(0, 0, .55, 0, .35, .9, { n: 5, look: 'accent', slot: 0 }) } }],
-  protoss: [{ id: 'tinyPylon', build(M) { M.box(0, 0, .8, .7, 0, .3, { look: 'accent', slot: 0 }); M.frustum(0, 0, .35, 0, .3, 1.3, { n: 4, rot: Math.PI / 4, look: 'glow', slot: 0 }) } },
-    { id: 'tinyShrine', build(M) { M.frustum(0, 0, .9, .6, 0, .45, { n: 6, sx: M.aspect, look: 'accent', slot: 0 }); M.frustum(0, 0, .3, 0, .45, 1, { n: 4, look: 'glow', slot: 1 }) } }],
+  terran: [{ id: 'tinyDepot', build(M) {   // 주황 받침 위 저장고, 옆 탱크 둘, 지붕 환기통
+      M.box(0, 0, .92, .87, 0, .12, T0(2)); M.box(-.17, 0, .62, .7, .12, .55, T0(0)); M.box(-.17, 0, .5, .55, .55, .74, T0(1)); M.box(-.35, .15, .16, .22, .74, .94, T0(2));
+      for (const y of [-.4, .4]) M.frustum(.68, y, .24, .2, .12, .6, { n: 6, ...T0(1) });
+      M.box(-.17, -.72, .4, .03, .3, .4, TG(0)) } },
+    { id: 'tinyBunker', build(M) {   // 여섯모 벙커, 총안 불빛, 포탑과 안테나
+      M.frustum(0, 0, .95, .72, 0, .42, { n: 6, sx: M.aspect, ...T0(0) }); M.frustum(0, 0, .74, .5, .42, .66, { n: 6, sx: M.aspect, ...T0(1) }); M.box(0, 0, .24, .26, .66, .9, T0(2));
+      M.box(0, -.7, .3, .04, .2, .32, TG(0)); M.box(0, .7, .3, .04, .2, .32, TG(0)); M.box(.12, .1, .03, .04, .9, 1.35, T0(1)) } }],
+  zerg: [{ id: 'tinyMound', build(M) {   // 두 겹 살더미, 숨구멍, 둘레 뿔 셋
+      M.frustum(0, 0, .95, .68, 0, .34, { n: 6, sx: M.aspect, ...T0(2) }); M.frustum(0, 0, .7, .34, .34, .78, { n: 6, sx: M.aspect, ...T0(0) }); M.frustum(0, 0, .26, .12, .78, .92, { n: 5, ...TG(0) });
+      for (const [x, y] of [[-.62, -.5], [.66, -.36], [.1, .68]] as Pair[]) M.frustum(x, y, .15, 0, .1, .98, { n: 4, ...T0(1) }) } },
+    { id: 'tinyColony', build(M) {   // 납작한 밑동에 굵은 줄기, 알 둘, 뼈 갈고리
+      M.frustum(0, 0, .92, .66, 0, .26, { n: 6, sx: M.aspect, ...T0(2) }); M.frustum(-.12, 0, .46, .24, .26, .84, { n: 6, ...T0(0) }); M.frustum(-.12, 0, .3, 0, .84, 1.22, { n: 5, ...T0(1) });
+      M.frustum(.5, .3, .24, .1, .2, .56, { n: 5, ...TG(0) }); M.frustum(.48, -.36, .2, .08, .2, .48, { n: 5, ...T0(0) }); M.frustum(-.62, .4, .13, 0, .14, .8, { n: 4, ...T0(1) }) } }],
+  protoss: [{ id: 'tinyPylon', build(M) {   // 두 단 받침 위에 뜬 수정, 모서리 기둥 넷
+      M.box(0, 0, .84, .8, 0, .16, T0(2)); M.box(0, 0, .6, .56, .16, .34, T0(0)); M.frustum(0, 0, .06, .34, .4, .78, { n: 4, rot: Math.PI / 4, ...TG(0) }); M.frustum(0, 0, .34, 0, .78, 1.42, { n: 4, rot: Math.PI / 4, ...TG(0) });
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as Pair[]) M.frustum(x * .72, y * .66, .12, .03, .16, .74, { n: 4, ...T0(1) }) } },
+    { id: 'tinyShrine', build(M) {   // 여섯모 사당, 흰 테두리, 작은 둥근 지붕과 수정, 양옆 날개벽
+      M.frustum(0, 0, .92, .74, 0, .28, { n: 6, sx: M.aspect, ...T0(0) }); M.frustum(0, 0, .76, .7, .28, .36, { n: 6, sx: M.aspect, ...T0(1) }); M.frustum(0, 0, .5, .26, .36, .68, { n: 6, ...T0(0) }); M.frustum(0, 0, .22, 0, .68, 1.16, { n: 4, ...TG(1) });
+      for (const x of [-.72, .72]) M.box(x, 0, .07, .3, .28, .72, T0(1)) } }],
 };
 
 // 직사각형 네 변에서 볼 점 열여섯(모서리 넷 · 변마다 사이 셋), 가운데에서 ±1

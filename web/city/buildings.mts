@@ -56,7 +56,7 @@ interface RacePart { templates(R:unknown):RaceShape }
 interface GlTemplate { key:string; vbo:WebGLBuffer; ibo:WebGLBuffer; far:Range2; near:Range2; nearPhone:Range2; detail:Range2 }
 interface ModelTemplate { key:string; vbo:WebGLBuffer; ibo:WebGLBuffer; ranges:(Range2 | undefined)[]; tops:number[]; box:Range2; bytes:number }
 interface InstProgs { color?:Prog; depth?:Prog }
-interface GlCtx { color:Prog; depth:Prog; inst:Partial<Record<InstKind, InstProgs>>; tpl:Partial<Record<InstKind, GlTemplate>>; model?:ModelTemplate; modelColor?:Prog; modelDepth?:Prog }
+interface GlCtx { color:Prog; depth:Prog; inst:Partial<Record<InstKind, InstProgs>>; tpl:Partial<Record<InstKind, GlTemplate>>; model?:ModelTemplate; modelColor?:Partial<Record<string, Prog>>; modelDepth?:Prog }   // modelColor: 면 무늬(팩 race.skin)마다 하나
 // 지은 타일(TileBuilder.result · Worker 가 돌려준 것) — 휴대폰은 두 캔버스에 다 올린 뒤 바이트를 놓는다(null · models 는 크기만)
 type Built = ReturnType<TileBuilder['result']>;
 type BuiltChunk = Built['chunks'][number];
@@ -347,6 +347,9 @@ layout(location=0) in vec3 a_t;layout(location=1) in vec3 a_tn;layout(location=2
 layout(location=4) in vec4 i_a;layout(location=5) in vec4 i_b;layout(location=6) in vec4 i_c;layout(location=7) in vec4 i_d;
 uniform mat4 u_matrix;uniform float u_mpu;uniform vec2 u_wo;uniform float u_S;uniform float u_grow;uniform vec2 u_detail;uniform float u_ztop;   // u_ztop > 0: 가림 상자(깊이 패스) — 상자 높이를 그 템플릿 꼭대기로
 out vec3 v_n;out float v_z;out float v_u;out vec2 v_wm;flat out vec4 v_wall;flat out vec4 v_bld;flat out vec4 v_misc;flat out float v_kind;
+#ifdef SKIN
+out vec3 v_mp;flat out vec3 v_mn;   // 면 무늬 자리: 모형 좌표(m) · 그 면의 방향
+#endif
 void main(){
   vec2 U=vec2(i_a.w,i_b.x),V=vec2(-U.y,U.x);float HX=i_b.y,HY=i_b.z,s=i_b.w;
   vec3 at=a_t;if(u_ztop>0.0)at.z*=u_ztop;
@@ -359,7 +362,13 @@ void main(){
   vec3 n=normalize(vec3(a_tn.x/HX,a_tn.y/HY,a_tn.z/s));
   v_n=vec3(U*n.x+V*n.y,n.z);v_z=z;v_u=kind==1.0?0.0:zb;v_wm=u_wo+xy*u_S;v_wall=vec4(0.0);v_bld=i_d;
   v_misc=vec4(kind==0.0?i_c.x:kind==1.0?i_c.y:slot,kind==7.0?zb/0.2:0.0,i_c.z,i_c.w);v_kind=kind;
+#ifdef SKIN
+  v_mp=vec3(at.x*HX,at.y*HY,at.z*s);v_mn=n;
+#endif
 }`;
+// 모형 면 무늬(팩 race.skin): 이름 → 셰이더 갈래 번호. 없으면 0 — 지금 그대로(나라 모형)
+export const MODEL_SKINS:Record<string, number> = { steel: 1, flesh: 2, gold: 3 };
+const skinned = (src:string, skin:number) => skin ? src.replace('\n', `\n#define SKIN ${skin}\n`) : src;
 const FS_DEPTH = `#version 300 es
 precision highp float;in float v_z;flat in vec4 v_bld;flat in vec4 v_wall;flat in float v_kind;uniform vec4 u_through;uniform vec4 u_thBand;out vec4 o;
 ${XR_GLSL}
@@ -398,6 +407,41 @@ float lum(vec3 c){return dot(c,vec3(0.2126,0.7152,0.0722));}
 float lstar(float Y){return Y>0.008856?116.0*pow(Y,1.0/3.0)-16.0:903.3*Y;}
 float yOfL(float L){return L>8.0?pow((L+16.0)/116.0,3.0):L/903.3;}
 float dlMul(float Y,float dL){Y=max(Y,1e-3);return clamp(yOfL(max(0.0,lstar(Y)+dL))/Y,0.25,4.0);}
+#ifdef SKIN
+// 스타크래프트 모형의 면 무늬(팩 race.skin — 1 강철 판 · 2 살 · 3 금판): 꼭짓점을 늘리지 않고 가까이서만 보인다. 선은 픽셀 폭으로 걸러 멀면 저절로 옅어진다
+in vec3 v_mp;flat in vec3 v_mn;
+float soft(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(vec3(i,3.0)),hash(vec3(i+vec2(1.0,0.0),3.0)),f.x),mix(hash(vec3(i+vec2(0.0,1.0),3.0)),hash(vec3(i+1.0,3.0)),f.x),f.y);}
+vec3 skin(vec3 col,vec3 glow,float seed){
+  bool up=abs(v_mn.z)>0.6;vec2 p=v_mp.xy,w=max(fwidth(v_mp.xy).xx+fwidth(v_mp.xy).yy,vec2(1e-4));float side=0.0,wz=max(fwidth(v_mp.z),1e-4);
+  if(!up){p=vec2(dot(v_mp.xy,normalize(vec2(-v_mn.y,v_mn.x))),v_mp.z);w.y=wz;side=floor(atan(v_mn.y,v_mn.x)*2.0+0.5);}   // (위를 보는 면은 atan(0,0) — 셈하지 않는다)
+#if SKIN == 1
+  vec2 c=vec2(2.3,1.5);p.x+=0.5*c.x*mod(floor(p.y/c.y),2.0);vec2 q=p/c,g=w/c,id=floor(q),f=fract(q);
+  float h=hash(vec3(id,seed+side)),h2=hash(vec3(id,seed+side+9.0)),near=1.0-smoothstep(0.35,0.9,max(g.x,g.y));
+  float seam=max(pulse(q.x,0.0,0.06,g.x),pulse(q.y,0.0,0.09,g.y)),lip=max(pulse(q.x,0.06,0.11,g.x),pulse(q.y,0.09,0.17,g.y))*(1.0-seam);
+  col*=1.0+near*(0.26*(h-0.5));
+  float slat=h2>0.76?pulse(q.x,0.2,0.84,g.x)*pulse(q.y,0.26,0.84,g.y):0.0;
+  if(up)col*=1.0-near*slat*(0.18+0.4*pulse(p.y/0.3,0.0,0.5,w.y/0.3));   // 윗면: 환기 살
+  else{float win=slat*step(0.7,v_mp.z);col=mix(col,h<0.55?glow:col*0.3,near*win*0.9);}   // 옆면: 불 켜진 창 · 어두운 창
+  col*=1.0-0.5*seam*near+0.16*lip*near;
+  if(!up)col*=mix(0.76,1.0,smoothstep(0.0,1.3,v_mp.z));   // 발치 때
+#elif SKIN == 2
+  float near=1.0-smoothstep(0.25,0.8,max(w.x,w.y));vec2 q=p+0.55*vec2(soft(p*0.7+seed),soft(p*0.7+seed+7.0));
+  float fold=abs(sin(q.x*2.1+1.3*sin(q.y*0.9+seed))),vein=1.0-smoothstep(0.0,0.3+1.5*w.x,fold),m=soft(q*1.5+side);
+  col*=1.0+near*(0.5*(m-0.5)-0.4*vein+0.14*smoothstep(0.75,1.0,fold));
+  vec2 s=q/1.9,id=floor(s),o=fract(s)-0.5-0.3*(vec2(hash(vec3(id,1.0)),hash(vec3(id,2.0)))-0.5);float d=length(o)*1.9,r=0.2+0.22*hash(vec3(id,4.0));
+  if(hash(vec3(id,seed+side))>0.72){float e=w.x+0.05;col*=1.0-0.45*near*(1.0-smoothstep(r,r+0.14+e,d));col=mix(col,glow,0.8*near*(1.0-smoothstep(r-0.1-e,r-0.05+e,d)));}   // 빛나는 물집
+  if(!up)col*=mix(0.66,1.06,smoothstep(0.0,2.2,v_mp.z));
+#else
+  vec2 c=vec2(2.8,2.0),q=p/c,g=w/c,id=floor(q),f=fract(q)-0.5;float near=1.0-smoothstep(0.35,0.9,max(g.x,g.y)),h=hash(vec3(id,seed+side));
+  float line=max(pulse(q.x,0.0,0.05,g.x),pulse(q.y,0.0,0.07,g.y)),trim=max(pulse(q.x,0.05,0.13,g.x),pulse(q.y,0.07,0.18,g.y))*(1.0-line);
+  col*=1.0+near*(0.16*(h-0.5)-0.46*line+0.3*trim);
+  if(h>0.52){float d=abs(f.x-0.06)*1.25+abs(f.y-0.08),e=max(g.x,g.y);   // 마름모 새김 · 가운데 푸른 빛
+    col*=1.0-0.36*near*(smoothstep(0.30-e,0.30,d)-smoothstep(0.36,0.36+e,d));col=mix(col,glow,0.9*near*(1.0-smoothstep(0.13-e*0.5,0.13+e*0.5,d)));}
+  if(!up)col*=mix(0.8,1.05,smoothstep(0.0,1.8,v_mp.z));
+#endif
+  return col;
+}
+#endif
 void shade(){
   int kind=int(v_kind+0.5),tv=int(v_bld.z+0.5),type=tv&7,crown=(tv>>3)&3,flags=int(v_bld.w+0.5),slot=int(v_misc.x+0.5);bool famFac=(tv&32)!=0;
   float seed=v_bld.x+v_bld.y*256.0,H=(v_misc.z+mod(v_misc.w,v_misc.w>=128.0?64.0:128.0)*256.0)*0.1,storeys=v_misc.w>=128.0?v_misc.y:0.0;   // storeys: 국토부 층수(a_misc.w 맨 윗 비트가 켜졌을 때 a_misc.y — mesh.mts storeyRows)
@@ -703,6 +747,9 @@ void shade(){
     if(u_debug>1.5)col=vec3(max(0.0,-n.z),abs(n.x)*0.5+abs(n.y)*0.5,max(0.0,n.z));   // 2: the normal (blue up, green sideways, red down)
     if(u_debug>2.5)col=vec3(fract(v_z/10.0),v_z/max(H,1.0),H>0.0?1.0:0.0);   // 3: height
     if(u_debug>3.5)col=vec3(hash(vec3(float(slot),1.0,2.0)),hash(vec3(float(slot),3.0,4.0)),hash(vec3(float(slot),5.0,6.0)))*(0.6+0.4*k);}   // 4: the material / roof slot
+#ifdef SKIN
+  if(kind==4||kind==0||kind==1)col=mix(col,skin(col,u_sign[0]*(night?0.95:0.62),mod(seed,97.0)),kind==4&&slot==1?0.55:1.0);   // 밝은 조각(색 칸 1 — 흰 장갑 · 상아 · 뼈)은 옅게
+#endif
   o=vec4(toSrgb(col),1.0);
 }
 void main(){
@@ -1301,7 +1348,8 @@ export class CityBuildings {
   }
   // 스타크래프트 모형: 타일마다 템플릿 하나에 그 기록들을 한 번에(같은 FS · 깊이 FS). 유리(x-ray) 칸에는 안 그린다
   drawModels(gl:WebGL2RenderingContext, C:GlCtx, depthOnly:boolean, glass:boolean, zoom:number, list:ModelDraw[], box:number[] | null) {
-    const prog = depthOnly ? (C.modelDepth ||= compile(gl, VS_MODEL, FS_DEPTH)) : (C.modelColor ||= compile(gl, VS_MODEL, FS)), u = prog.u;
+    const skin = MODEL_SKINS[(this.P.race as { skin?:string } | null)?.skin ?? ''] ?? 0;
+    const prog = depthOnly ? (C.modelDepth ||= compile(gl, VS_MODEL, FS_DEPTH)) : ((C.modelColor ||= {})[skin] ||= compile(gl, skinned(VS_MODEL, skin), skinned(FS, skin))), u = prog.u;
     const cull = gl.isEnabled(gl.CULL_FACE); gl.disable(gl.CULL_FACE);
     gl.useProgram(prog.p); this.uniforms(gl, u, depthOnly, glass, zoom); gl.uniform1f(u.u_S, S); gl.uniform1f(u.u_ztop, 0);
     // 깊이 패스(열차 층의 가림)는 자세한 모양 대신 칸을 감싸는 상자로(2026-10-23 덕배: 발열 · 배터리 — 휴대폰 스타는 1초 30번 약 70만 삼각형이던 것). 색 그리기는 그대로

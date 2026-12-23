@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitRect, modelBuilder, pickModel, building, raceTemplates } from '../web/modes/starcraft/race_buildings.mts';
+import { fitRect, modelBuilder, pickModel, building, raceTemplates, TINY } from '../web/modes/starcraft/race_buildings.mts';
 import { BUILDING_MODELS } from '../web/modes/starcraft/building_models.mts';
 import { pointInPolygon } from '../web/city/geom.mts';
+import { MODEL_SKINS } from '../web/city/buildings.mts';
+import { TERRAN, ZERG, PROTOSS } from '../web/modes/starcraft/index.mts';
 
 // 가짜 타일 짓기(web/city/mesh.mjs TileBuilder 의 쓰는 부분만): 꼭짓점 자리를 모아 윤곽 밖으로 나가는지 본다
 function fakeTile(outer, H = 20, kind = 'terran') {
@@ -51,4 +53,20 @@ test('종족 건물: 서울을 대표하는 건물 자리(race.keep)는 스타 �
   assert.equal(building(tb, ctx, unit), false);
   const far = fakeTile(ring, 60); far.ctx.A = 300; Object.assign(far.tb, { E: 4096, ox: 0.5, oy: 0.5, unit: 1e-7 }); far.tb.P.race = { kind: 'terran', keep: [[lng + 1, lat, 10]] };
   assert.equal(building(far.tb, far.ctx, unit), true);
+});
+
+test('종족 건물: 휴대폰 작은 모형은 삼각형 100 안쪽(화면에서 가장 많이 보인다)', () => {
+  for (const [kind, tiny] of Object.entries(TINY)) {
+    const { ranges } = raceTemplates({ kind, pad: null, lod: 'low' }), first = BUILDING_MODELS[kind].length * (ranges.length / (BUILDING_MODELS[kind].length + tiny.length));
+    assert.ok(tiny.length >= 2, kind);
+    for (const [, count] of ranges.slice(first)) assert.ok(count > 0 && count / 3 <= 100, `${kind} 작은 모형 삼각형 ${count / 3}`);
+  }
+});
+
+test('종족 건물: 면 무늬(race.skin) 이름은 셰이더에 있는 것만', () => {
+  for (const [name, mode] of Object.entries({ TERRAN, ZERG, PROTOSS })) {
+    const found = []; JSON.stringify(mode, (key, value) => { if (key === 'skin') found.push(value); return value });
+    assert.ok(found.length >= 1, `${name} 무늬 없음`);
+    for (const skin of found) assert.ok(MODEL_SKINS[skin], `${name} 모르는 무늬 ${skin}`);
+  }
 });

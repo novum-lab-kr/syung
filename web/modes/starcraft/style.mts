@@ -845,6 +845,7 @@ export const TERRAN_DELTA = {
   },
   "race": {
     "kind": "terran",
+    "skin": "steel",
     "pad": { "look": "accent", "slot": 0 },
     "keep": SEOUL_KEEP
   },
@@ -1681,6 +1682,7 @@ export const ZERG_DELTA = {
   },
   "race": {
     "kind": "zerg",
+    "skin": "flesh",
     "pad": { "look": "accent", "slot": 2, "shape": "blob" },
     "keep": SEOUL_KEEP
   },
@@ -2517,6 +2519,7 @@ export const PROTOSS_DELTA = {
   },
   "race": {
     "kind": "protoss",
+    "skin": "gold",
     "pad": { "look": "accent", "slot": 1, "shape": "octagon" },
     "keep": SEOUL_KEEP
   },
