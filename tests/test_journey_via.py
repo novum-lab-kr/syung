@@ -36,9 +36,30 @@ class Batches:
         return out
 
 
+class FakeOsrm:
+    """OSRM 흉내. 시험하는 기계에 OSRM 이 떠 있는지(운영 서버에는 있고 CI · 맥에는 없다)에 결과가 달라지지 않게 늘 이것으로 바꿔 끼운다.
+    works 가 아니면 못 부르는 것처럼 — 걷기만 하는 길이 안 붙어 탈것 길만 본다. works 면 직선 × 1.3 을 1.2 m/s 로."""
+    def __init__(self, works=False):
+        self.works = works
+
+    def nearest(self, p, number):
+        raise OSError("가짜 OSRM: nearest 없음")
+
+    def table(self, coords, query):
+        raise OSError("가짜 OSRM: table 없음")
+
+    def route(self, a, b):
+        if not self.works:
+            raise OSError("가짜 OSRM: route 없음")
+        metres = graph._meters(a, b) * 1.3
+        middle = [(a[1] + b[1]) / 2 + 0.001, (a[0] + b[0]) / 2]
+        return {"geometry": {"coordinates": [[a[1], a[0]], middle, [b[1], b[0]]]}, "duration": metres / 1.2, "distance": metres}
+
+
 class ViaPlanTest(unittest.TestCase):
     def setUp(self):
         patches = [patch.object(graph, "BUS", False),
+                   patch.object(graph, "OSRM", FakeOsrm()),
                    patch.object(graph, "_near_nodes", lambda point: []),
                    patch.object(graph, "_walk_ways", lambda point, nodes, reverse=False: {}),
                    patch.object(graph, "_data", {"transfer": {"7": 150}, "defaultTransfer": 120})]
@@ -104,6 +125,26 @@ class ViaPlanTest(unittest.TestCase):
         result = graph.plan_via(ORIGIN, VIA, DEST, WHEN, {}, Batches(lambda n: None, lambda when, modes: None), 3)
         self.assertEqual((result["ok"], result["plans"]), (False, []))
         self.assertIn("error", result)
+
+    def test_no_first_part_still_walks_when_the_road_is_known(self):
+        # 두 구간이 저마다 20 km 안(약 7 km 씩)이면 탈것이 없어도 걸어가기 하나는 준다(2026-12-23 사용자 결정)
+        with patch.object(graph, "OSRM", FakeOsrm(works=True)):
+            result = graph.plan_via(ORIGIN, VIA, DEST, WHEN, {}, Batches(lambda n: None, lambda when, modes: None), 3)
+        self.assertTrue(result["ok"])
+        self.assertNotIn("error", result)
+        self.assertEqual([(p["kind"], p["tags"]) for p in result["plans"]], [("walk", ["걸어가기"])])
+
+    def test_far_walk_is_added_without_touching_the_rides(self):
+        # 걸어가기는 더해질 뿐: 탈것 길은 그대로, 환승 많은 길은 여전히 맨 뒤
+        firsts = {1: ride("A", T0 + 1800, legs=4), 2: ride("C", T0 + 2000)}
+
+        def plans(works):
+            batches = Batches(lambda n: firsts.get(n), lambda when, modes: ride(f"B{int(when.timestamp())}", when.timestamp() + 600))
+            with patch.object(graph, "OSRM", FakeOsrm(works)):
+                return graph.plan_via(ORIGIN, VIA, DEST, WHEN, {}, batches, 3)["plans"]
+        with_walk = plans(True)
+        self.assertEqual([(p["kind"], p["transfers"]) for p in with_walk], [("subway", 1), ("walk", 0), ("subway", 4)])
+        self.assertEqual([p for p in with_walk if p["kind"] != "walk"], plans(False))
 
     def test_slow_walk_lookup_does_not_eat_the_search_budget(self):
         # 출발 → 경유지가 2.5 km 안이라 걷기를 OSRM 에 묻는데 그 조회가 예산(4초)보다 오래 걸려도 뒤 구간은 찾는다(Codex 리뷰 2026-10-29)
@@ -172,6 +213,7 @@ class StationViaTest(unittest.TestCase):
     def setUp(self):
         stops = [["청담역.경기고교", 37.5197, 127.0550], ["진흥아파트.청담역", 37.5199, 127.0560]]
         patches = [patch.object(graph, "BUS", True), patch.object(graph, "BSTOPS", stops),
+                   patch.object(graph, "OSRM", FakeOsrm()),
                    patch.object(graph, "STATION_BUS", {CHEONGDAM: [(STOP, 80.0, (37.5195, 127.0545))]}),
                    patch.object(graph, "BUS_STATION", {STOP: [(CHEONGDAM, 80.0, (37.5195, 127.0545))]}),
                    patch.object(graph, "BUS_WALK", [[(OTHER, 90.0)], []]),
