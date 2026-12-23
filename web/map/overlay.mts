@@ -74,6 +74,8 @@ type RideSites = Parameters<RideLayer['setSites']>[0];
 type XY = [number, number];
 // 점검 스크립트가 읽는 자리(본체가 만든다)
 declare global { interface Window { __subwayWebGL:Record<string, unknown> } }
+// 내 위치 캐릭터가 건물에 가린 부분의 진하기
+const ME_BEHIND=.5;
 // 화면 윤곽 → 상자(지붕 이름표가 비켜 갈 자리)
 const shapeBox=(shape:readonly (readonly [number, number])[])=>{const xs=shape.map(([x])=>x),ys=shape.map(([,y])=>y);return{left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)}};
 const LIFE_PHONE_FPS=15;   // 휴대폰에서 도시 생활(차 · 사람)만 움직일 때 열차 캔버스를 다시 그리는 횟수(1초) — 절전 SAVER_FPS 와 같은 값
@@ -217,7 +219,8 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     {const X=S.map.pixel;if(X.enabled&&X.palette!=='none'&&live.PixelPalette){if(!pixels){pixels=new live.PixelPalette();pixels.init(gl)}pixels.render(gl,{palette:X.palette,outline:X.outline,alpha:true})}else if(pixels){pixels.dispose(gl);pixels=null}}   // 레트로: 열차 캔버스도 색표 · 윤곽(투명 바탕은 그대로, 나가면 치운다)
     if(S.city.heritage&&live.cityLandmarks){if(!monStatic)monumentsDraw(pd.mainMatrix)}   // 우리나라 문화유산 모델(레트로 도트 색표 뒤에 그려 색표가 실물 색을 바꾸지 못한다): 모드 · 선로 종류와 상관없이 늘 같은 모델(landmarks.mts renderMonuments) — 정적 캐시 장은 위에서 담아 두었다
     else if(live.cityLandmarks?.mon||live.cityLandmarks?.monp)live.cityLandmarks.releaseMonuments();   // 문화유산 모드를 나가면 모델 · 나무 GL 을 치운다(받던 코드도 무효)
-    // 내 위치 캐릭터: 줌 15 부터 점 대신. 지도 위에 떠 있게 — 앞서 그린 깊이를 비워 건물 · 열차 · 고가 · 문화유산 모델에 가리지 않고(슝 마커처럼 3D 를 다 그린 뒤),
+    // 내 위치 캐릭터: 줌 15 부터 점 대신. 앞서 그린 깊이를 비우고 건물 깊이만 다시 써, 건물 뒤인 부분은 반투명으로 비친다(2026-12-22 사용자).
+    // 열차 · 고가 · 문화유산 모델에는 가리지 않고(슝 마커처럼 3D 를 다 그린 뒤),
     // 역 이름표 캔버스에는 캐릭터 윤곽만큼 구멍을 낸다(meShape — drawSigns). 방향을 아직 모르면 화면 쪽을 본다
     meShape=null;
     // meHidden: 버스를 타는 동안 탄 차를 내 위치에 그리면 캐릭터는 숨긴다(본체 hideMe)
@@ -231,9 +234,18 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
       if(me&&zoom>=AVATAR_MINZOOM&&!rider.ride&&!live.meHidden&&!markAt){const q=maplibregl.MercatorCoordinate.fromLngLat(me.lngLat as XY),O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),b=map.getBearing()*Math.PI/180;
         if(!avatar)avatar=new AvatarRenderer();
         const pose={look:S.me.look,world:[q.x,q.y],origin:[O.x,O.y],yaw:me.yaw??Math.atan2(Math.cos(b),-Math.sin(b)),scale:avatarScale(zoom),unit:1/(512*2**zoom),dark:effectiveTheme()==='dark'};
+        avatar.init(gl);   // 맨 처음 장도 윤곽을 셈할 수 있게
+        const shape=avatar.outline(pd.mainMatrix,pose,m.clientWidth,m.clientHeight),body=shape&&shape.length>2?shapeBox(shape):null;
+        // 건물 깊이는 캐릭터 둘레(발밑 고리 · 걸음 들썩임까지 몸 폭의 절반 넉넉히)만 — 화면 전체로 한 번 더 쓰면 심시티에서 한 장이 두 배 가까이 걸렸다
+        const pad=body?(body.right-body.left)/2:0,W=m.clientWidth,H=m.clientHeight,box=body?[(body.left-pad)/W*2-1,1-(body.bottom+pad)/H*2,(body.right+pad)/W*2-1,1-(body.top-pad)/H*2]:null;
+        // 카메라 뒤(윤곽 없음)거나 화면 밖이면 건너뛴다 — 보이지도 않는데 화면 전체 건물 깊이를 한 번 더 쓰지 않게
+        const seen=box&&box[0]!<1&&box[1]!<1&&box[2]!>-1&&box[3]!>-1?box:null;let hidden=false;
         gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
-        avatar.render(gl,pd.mainMatrix,{...pose,walk:REDUCED.matches?0:me.walk,phase:me.phase});
-        meShape=avatar.outline(pd.mainMatrix,pose,m.clientWidth,m.clientHeight);
+        if(seen){gl.enable(gl.SCISSOR_TEST);gl.scissor(Math.floor((seen[0]!+1)/2*c.width),Math.floor((seen[1]!+1)/2*c.height),Math.ceil((seen[2]!-seen[0]!)/2*c.width)+1,Math.ceil((seen[3]!-seen[1]!)/2*c.height)+1);
+          hidden=cityOn()&&live.cityBuildings?live.cityBuildings.drawDepth(gl,pd.mainMatrix,false,seen):walls.draw(pd.mainMatrix,[q.x,q.y,pose.scale*pose.unit]);
+          gl.disable(gl.SCISSOR_TEST)}
+        avatar.render(gl,pd.mainMatrix,{...pose,behind:hidden?ME_BEHIND:0,walk:REDUCED.matches?0:me.walk,phase:me.phase});
+        meShape=shape;
         if(me.animating)trainFrameSoon(1000/TRAIN_FPS)}}
     // 장소 검색에서 고른 곳의 슝 마커: 어떤 3D 보다 위에(건물 · 열차에 가리지 않게). 지도가 다시 그릴 때만 그리고 다음 프레임을 부탁하지 않는다
     // 「지도에서 고르기」 중이면 지도 가운데에(움직이면 이 그리기가 다시 불려 따라간다 — 본체 centerPin · 앱 다리 centerPin)

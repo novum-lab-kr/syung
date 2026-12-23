@@ -510,42 +510,61 @@ void main(){gl_Position=u_matrix*vec4(a_pos.xy,a_pos.z*u_h,1.);}`;
 const BLD_FS=`#version 300 es
 precision mediump float;out vec4 o;void main(){o=vec4(0.);}`;
 // 건물 깊이(BuildingDepth): 본체가 넘기는 것
-export interface BuildingDepthDeps { cityOn:()=>boolean; map:MapLibre; PHONE:boolean; maplibregl:{ MercatorCoordinate:typeof MercatorCoordinate }; live:TrainLive }
-export function buildingDepthClass({cityOn,map,PHONE,maplibregl,live}:BuildingDepthDeps){
+export interface BuildingDepthDeps { cityOn:()=>boolean; map:MapLibre; PHONE:boolean; maplibregl:{ MercatorCoordinate:typeof MercatorCoordinate }; live:TrainLive; triangulate:()=>((outer:readonly number[], holes?:readonly (readonly number[])[] | null)=>number[]) | null }   // triangulate: 늦게 받는 코드라 아직이면 null
+// 건물 하나의 지붕: 높이 · 벽 배열에서 고리마다 시작 자리(처음이 바깥 고리) · 끝 자리 · 외곽선 상자 · 나눠 둔 삼각형
+interface Roof { top:number; rings:number[]; to:number; box:readonly [number,number,number,number]; tris?:number[] }
+export function buildingDepthClass({cityOn,map,PHONE,maplibregl,live,triangulate}:BuildingDepthDeps){
   class BuildingDepth{
     // 필드는 선언만(declare — 실행 코드 없음)
     declare p:WebGLProgram; declare a:number; declare um:WebGLUniformLocation | null; declare uh:WebGLUniformLocation | null; declare b:WebGLBuffer; declare n:number;
     declare gl:WebGL2RenderingContext; declare M:Float32Array; declare ox:number; declare oy:number;
+    declare walls:Float32Array; declare roofs:Roof[]; declare rb:WebGLBuffer | null;   // 벽 꼭짓점(벽 하나 = 18칸) · 건물마다 지붕
     constructor(gl:WebGL2RenderingContext){
       const sh=(t:number,src:string)=>{const x=gl.createShader(t)!;gl.shaderSource(x,src);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x)!);return x};
       this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,BLD_VS));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,BLD_FS));gl.linkProgram(this.p);
       this.a=gl.getAttribLocation(this.p,'a_pos');this.um=gl.getUniformLocation(this.p,'u_matrix');this.uh=gl.getUniformLocation(this.p,'u_h');
-      this.b=gl.createBuffer();this.n=0;this.gl=gl;this.M=new Float32Array(16);
+      this.b=gl.createBuffer();this.n=0;this.gl=gl;this.M=new Float32Array(16);this.walls=new Float32Array(0);this.roofs=[];this.rb=null;
     }
     shown(){if(cityOn())return false;const z=map.getZoom();return z>=(PHONE?16:15)&&map.getLayer('bm-bld3d')&&map.getLayoutProperty('bm-bld3d','visibility')!=='none'}
     rebuild(){
-      this.n=0;if(!this.shown())return;
+      this.n=0;this.roofs=[];if(!this.shown())return;
       const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),mpu=O.meterInMercatorCoordinateUnits(),out:number[]=[];this.ox=O.x;this.oy=O.y;
       const X=(l:number)=>(l+180)/360-O.x,Y=(a:number)=>(180-180/Math.PI*Math.log(Math.tan(Math.PI/4+a*Math.PI/360)))/360-O.y;
       const bb=map.getBounds(),near=nearBox({west:bb.getWest(),east:bb.getEast(),south:bb.getSouth(),north:bb.getNorth()},400);   // 화면 둘레 400 m 밖 건물 벽은 싣지 않는다(building_props nearBox — 외곽선 상자로 · 벽은 지도가 멈출 때만 다시 만드니 옮기는 동안 가장자리가 비지 않게 넉넉히)
       for(const f of map.querySourceFeatures('bld',{sourceLayer:'building'})){   // 지도 건물 source(map/buildings.mts BUILDING_SOURCE)
         const g=f.geometry,top=(buildingHeightM(f.properties)||10)*mpu,base=buildingBaseM(f.properties)*mpu;if(top<=base)continue;
-        for(const poly of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[])for(const ring of poly){if(!ring.length||!near(ring))continue;   // 외곽선 상자가 둘레와 겹치는 것만(긴 건물의 한쪽 끝만 보여도 벽 전부)
+        for(const poly of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[]){const rings:number[]=[];let bx0=Infinity,by0=Infinity,bx1=-Infinity,by1=-Infinity;for(const ring of poly){if(!ring.length||!near(ring))continue;rings.push(out.length);   // 외곽선 상자가 둘레와 겹치는 것만(긴 건물의 한쪽 끝만 보여도 벽 전부)
 
-          for(let i=0;i+1<ring.length;i++){const x0=X(ring[i]![0]!),y0=Y(ring[i]![1]!),x1=X(ring[i+1]![0]!),y1=Y(ring[i+1]![1]!);
+          for(let i=0;i+1<ring.length;i++){const x0=X(ring[i]![0]!),y0=Y(ring[i]![1]!),x1=X(ring[i+1]![0]!),y1=Y(ring[i+1]![1]!);bx0=Math.min(bx0,x0);by0=Math.min(by0,y0);bx1=Math.max(bx1,x0);by1=Math.max(by1,y0);
             out.push(x0,y0,base,x1,y1,base,x1,y1,top,x0,y0,base,x1,y1,top,x0,y0,top)}}
+          if(rings.length)this.roofs.push({top,rings,to:out.length,box:[bx0,by0,bx1,by1]})}
       }
-      const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.STATIC_DRAW);this.n=out.length/3;
+      const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,this.b);this.walls=new Float32Array(out);gl.bufferData(gl.ARRAY_BUFFER,this.walls,gl.STATIC_DRAW);this.n=out.length/3;
     }
     // depth of the walls into the buffer; returns whether anything was drawn
-    draw(M:ArrayLike<number>){
+    // around: 이 자리(메르카토르 x · y · 반지름)에 걸친 건물은 지붕 깊이도 쓴다 — 벽만으로는 건물에 걸친 것이 지붕 너머로 안 가린 것처럼 보인다. 건물 밖의 것은 벽만으로 맞다(시선이 그 건물 벽을 꼭 지난다)
+    draw(M:ArrayLike<number>,around:readonly [number,number,number] | null=null){
       if(!this.n||!this.shown())return false;
       const gl=this.gl,MT=this.M;MT.set(M);for(let r=0;r<4;r++)MT[12+r]=M[r]!*this.ox+M[4+r]!*this.oy+M[12+r]!;
       gl.useProgram(this.p);gl.uniformMatrix4fv(this.um,false,MT);gl.uniform1f(this.uh,Math.max(0,Math.min(1,map.getZoom()-15)));   // the map grows buildings in over z15–16
       gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.enableVertexAttribArray(this.a);gl.vertexAttribPointer(this.a,3,gl.FLOAT,false,12,0);
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthMask(true);gl.colorMask(false,false,false,false);gl.disable(gl.CULL_FACE);
-      gl.drawArrays(gl.TRIANGLES,0,this.n);gl.colorMask(true,true,true,true);gl.disableVertexAttribArray(this.a);
+      gl.drawArrays(gl.TRIANGLES,0,this.n);if(around)this.drawRoofs(around[0]-this.ox,around[1]-this.oy,around[2]);gl.colorMask(true,true,true,true);gl.disableVertexAttribArray(this.a);
       return true;
+    }
+    // 그 자리 둘레(반지름 r)에 걸친 건물의 지붕: 외곽선을 처음 쓸 때 한 번 삼각형으로 나눠 둔다. 나누기 코드(city/geom)를 아직 못 받았으면 벽만
+    drawRoofs(x:number,y:number,r:number){
+      const cut=triangulate();if(!cut)return;
+      const w=this.walls,out:number[]=[];
+      for(const roof of this.roofs){const [x0,y0,x1,y1]=roof.box;if(x+r<x0||x-r>x1||y+r<y0||y-r>y1)continue;
+        if(!roof.tris){
+          const rings=roof.rings.map((from,k)=>{const ring:number[]=[];for(let i=from;i<(roof.rings[k+1]??roof.to);i+=18)ring.push(w[i]!,w[i+1]!);return ring});
+          const flat=rings.flat(),tris:number[]=[];for(const at of cut(rings[0]!,rings.slice(1)))tris.push(flat[at*2]!,flat[at*2+1]!,roof.top);
+          roof.tris=tris}
+        for(const v of roof.tris)out.push(v)}
+      if(!out.length)return;
+      const gl=this.gl;this.rb??=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.rb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.DYNAMIC_DRAW);
+      gl.vertexAttribPointer(this.a,3,gl.FLOAT,false,12,0);gl.drawArrays(gl.TRIANGLES,0,out.length/3);
     }
   }
   return BuildingDepth;

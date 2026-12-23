@@ -14,10 +14,10 @@ export interface AvatarLook { build(tools:AvatarTools):void; rig:{ hip:number; s
 interface PositionLike { coords:{ longitude:number; latitude:number; accuracy?:number | null }; timestamp?:number }
 export interface MyPose { lngLat:number[]; yaw:number | null; walk:number; phase:number; animating:boolean; beam:{ faint:boolean } | null }   // beam: 폰이 향한 쪽(yaw)을 알 때만 — 부채꼴
 type Uniforms<K extends string> = Record<K, WebGLUniformLocation | null>;
-type AvatarUniform = 'matrix' | 'pose' | 'unit' | 'walk' | 'phase' | 'fade' | 'dark' | 'nod' | 'shade';
+type AvatarUniform = 'matrix' | 'pose' | 'unit' | 'walk' | 'phase' | 'fade' | 'dark' | 'nod' | 'shade' | 'stand';
 interface MeshPart { vao:WebGLVertexArrayObject; buf:WebGLBuffer; count:number }
 interface AvatarMesh { body:MeshPart; shadow:MeshPart; points:Float32Array }   // points: 몸 꼭짓점 자리(x y z) — 화면 윤곽(outline)용
-export interface AvatarRenderOptions { look?:string | null; world:readonly number[]; origin:readonly number[]; yaw:number; scale:number; unit:number; walk?:number; phase?:number; dark?:boolean; nod?:number; lightYaw?:number }
+export interface AvatarRenderOptions { look?:string | null; world:readonly number[]; origin:readonly number[]; yaw:number; scale:number; unit:number; walk?:number; phase?:number; dark?:boolean; nod?:number; lightYaw?:number; behind?:number }
 export type AvatarOutlineOptions = Pick<AvatarRenderOptions, 'look' | 'world' | 'yaw' | 'scale' | 'unit' | 'dark'>
 export interface MarkerRenderOptions { world:readonly number[]; origin:readonly number[]; zoom:number; bearing:number; pitch:number; dark?:boolean }
 export const AVATAR_MINZOOM = 15;   // 이 줌부터 캐릭터, 아래는 지금처럼 노란 점(map/layers.mjs 의 me 층 maxzoom)
@@ -139,7 +139,7 @@ export function createMyMotion({ now = () => performance.now() }:{ now?:()=>numb
 const VS = `#version 300 es
 layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_normal; layout(location=2) in vec3 a_color;
 layout(location=3) in float a_part; layout(location=4) in vec2 a_pivot;
-uniform mat4 u_matrix; uniform vec4 u_pose; uniform float u_unit,u_walk,u_phase,u_nod,u_shade;
+uniform mat4 u_matrix; uniform vec4 u_pose; uniform float u_unit,u_walk,u_phase,u_nod,u_shade; uniform vec3 u_stand;
 out vec3 v_normal; out vec3 v_color; out vec2 v_disc; flat out float v_part;
 void main(){vec3 p=a_pos,n=a_normal;float ph=6.2832*u_phase,a=0.;
   // 다리: 엉덩이 축, 왼발 · 오른발 반대 박자. 팔: 어깨 축, 같은 쪽 다리와 반대
@@ -150,7 +150,7 @@ void main(){vec3 p=a_pos,n=a_normal;float ph=6.2832*u_phase,a=0.;
     n=vec3(ca*n.x-sa*n.z,n.y,sa*n.x+ca*n.z);}
   if(a_part<4.5||a_part>5.5)p.z+=u_walk*.03*abs(sin(ph));   // 걸음마다 살짝 들썩(그림자는 바닥에)
   float c=cos(u_pose.z),s=sin(u_pose.z);vec3 w=p*u_pose.w*u_unit;w.xy=vec2(c*w.x-s*w.y,s*w.x+c*w.y)+u_pose.xy;
-  float cs=cos(u_shade),ss=sin(u_shade);gl_Position=u_matrix*vec4(w,1.);v_normal=vec3(cs*n.x-ss*n.y,ss*n.x+cs*n.y,n.z);v_color=a_color;v_part=a_part;v_disc=a_pivot;}`;
+  float cs=cos(u_shade),ss=sin(u_shade);gl_Position=u_matrix*vec4(w,1.);if(u_stand.z>.5)gl_Position.z=u_stand.x*gl_Position.y+u_stand.y*gl_Position.w;v_normal=vec3(cs*n.x-ss*n.y,ss*n.x+cs*n.y,n.z);v_color=a_color;v_part=a_part;v_disc=a_pivot;}`;
 const FS = `#version 300 es
 precision highp float;in vec3 v_normal;in vec3 v_color;in vec2 v_disc;flat in float v_part;uniform float u_fade,u_dark;out vec4 o;
 void main(){vec3 col=v_color;float alpha=1.;
@@ -175,7 +175,7 @@ export class AvatarRenderer {
   init(gl:WebGL2RenderingContext) {
     if (this.gl === gl && this.p) return;
     this.gl = gl; this.p = buildProgram(gl, VS, FS); this.meshes = new Map(); this.beam = null;
-    this.u = Object.fromEntries((['matrix', 'pose', 'unit', 'walk', 'phase', 'fade', 'dark', 'nod', 'shade'] as const).map(k => [k, gl.getUniformLocation(this.p!, 'u_' + k)])) as Uniforms<AvatarUniform>;
+    this.u = Object.fromEntries((['matrix', 'pose', 'unit', 'walk', 'phase', 'fade', 'dark', 'nod', 'shade', 'stand'] as const).map(k => [k, gl.getUniformLocation(this.p!, 'u_' + k)])) as Uniforms<AvatarUniform>;
   }
   // 모양마다 한 번 짓는다(몸 · 그림자 두 묶음). 다크 색이 따로 있는 모양은 다크 한 벌을 더(테마가 바뀌어도 두 벌을 재사용)
   mesh(id:string | null | undefined, dark = false) {
@@ -196,7 +196,8 @@ export class AvatarRenderer {
   }
   // world: 메르카토르 [x, y], yaw: 앞 방향(라디안, 버스와 같음), scale: 키 px, unit: 1/(512·2^줌),
   // nod: 고개 든 각, lightYaw: 빛을 셈할 때의 방향(없으면 yaw)
-  render(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, { look = null, world, origin, yaw, scale, unit, walk = 0, phase = 0, dark = false, nod = 0, lightYaw = yaw }:AvatarRenderOptions) {
+  // behind: 부르기 전에 써 둔 깊이(건물)에 가린 부분을 이만큼만 비치게(0 이면 가린 부분은 안 그린다). 0 보다 크면 그 깊이는 지워지고 몸 깊이만 남는다
+  render(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, { look = null, world, origin, yaw, scale, unit, walk = 0, phase = 0, dark = false, nod = 0, lightYaw = yaw, behind = 0 }:AvatarRenderOptions) {
     this.init(gl); const m = this.mesh(look, dark) || this.mesh(LOOKS.keys().next().value, dark); if (!m) return;
     this.matrix.set(matrix); for (let i = 0; i < 4; i++) this.matrix[12 + i] = matrix[i]! * origin[0]! + matrix[4 + i]! * origin[1]! + matrix[12 + i]!;
     gl.useProgram(this.p); gl.uniformMatrix4fv(this.u.matrix, false, this.matrix);
@@ -205,8 +206,26 @@ export class AvatarRenderer {
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const draw = (b:MeshPart, fade:number, func:number, write:boolean) => { gl.uniform1f(this.u.fade, fade); gl.depthFunc(func); gl.depthMask(write); gl.bindVertexArray(b.vao); gl.drawArrays(gl.TRIANGLES, 0, b.count) };
     draw(m.shadow, 1, gl.LEQUAL, false);
-    draw(m.body, 1, gl.LEQUAL, true);
+    if (behind > 0) {
+      draw(m.shadow, behind, gl.GREATER, false);
+      // 몸 자리에 진하기(알파)만 먼저 찍고 — 가린 곳 behind · 안 가린 곳 1 — 맨 앞 면의 색에 그 알파를 곱한다: 겹친 팔 · 다리나 발밑 고리가 비친 몸에 겹쳐 보이지 않는다
+      gl.uniform3fv(this.u.stand, this.standPlane(world[0]! - origin[0]!, world[1]! - origin[1]!, scale * unit));
+      gl.colorMask(false, false, false, true); gl.blendFunc(gl.ONE, gl.ZERO);
+      draw(m.body, behind, gl.GREATER, false); draw(m.body, 1, gl.LEQUAL, false);
+      gl.uniform3f(this.u.stand, 0, 0, 0); gl.colorMask(true, true, true, true);
+      gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.blendFuncSeparate(gl.DST_ALPHA, gl.ZERO, gl.ZERO, gl.ONE); draw(m.body, 1, gl.LEQUAL, true);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    } else draw(m.body, 1, gl.LEQUAL, true);
     gl.bindVertexArray(null); gl.depthMask(false); gl.depthFunc(gl.LEQUAL);
+  }
+  // 가림을 따질 판: 서 있는 자리에 화면을 보고 똑바로 세운 판의 깊이(z = [0]·y + [1]·w, [2] = 켬). 몸은 화면 크기가 늘 같아 실제로는 몇 m 폭이라,
+  // 몸의 깊이로 따지면 바로 옆 · 뒤 건물을 파고들어 얼굴이 사선으로 잘린다. 곧장 내려다보면 판이 서지 않아 발밑 깊이 하나로 본다
+  standPlane(x:number, y:number, height:number):[number, number, number] {
+    const M = this.matrix, at = (z:number) => { const w = M[3]! * x + M[7]! * y + M[11]! * z + M[15]!; return [(M[1]! * x + M[5]! * y + M[9]! * z + M[13]!) / w, (M[2]! * x + M[6]! * y + M[10]! * z + M[14]!) / w] as const };
+    const [footY, footZ] = at(0), [headY, headZ] = at(height), rise = headY - footY;
+    if (!(rise > .002)) return [0, footZ, 1];
+    const slope = (headZ - footZ) / rise; return [slope, footZ - slope * footY, 1];
   }
   // 폰이 향한 쪽 부채꼴(캐릭터 · 노란 점보다 먼저 부른다 — 발밑에 깔린다)
   renderBeam(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, { world, origin, yaw, zoom, faint, dark = false }:{ world:readonly number[]; origin:readonly number[]; yaw:number; zoom:number; faint:boolean; dark?:boolean }) {
