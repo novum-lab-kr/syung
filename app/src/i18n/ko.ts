@@ -509,7 +509,6 @@ export const ko = {
   'funPlaces.source': '자료: {name}',
   'funPlaces.groups': '명소 종류',
   'funPlaces.noneGroup': '이 종류의 명소가 없어요.',
-  'funPlaces.more': '더 보기',
   'funPlaces.homepage': '자세히 보기',
   'funPlaces.tourApi': '한국관광공사 TourAPI',
   'sightGroup.all': '전체',

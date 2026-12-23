@@ -498,7 +498,6 @@ export const zhHans: Record<TextKey, string> = {
   'funPlaces.source': '资料来源：{name}',
   'funPlaces.groups': '名胜类型',
   'funPlaces.noneGroup': '没有这类名胜。',
-  'funPlaces.more': '展开全文',
   'funPlaces.homepage': '官方网站',
   'funPlaces.tourApi': '韩国观光公社 TourAPI',
   'sightGroup.all': '全部',

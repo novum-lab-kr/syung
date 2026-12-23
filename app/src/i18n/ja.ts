@@ -498,7 +498,6 @@ export const ja: Record<TextKey, string> = {
   'funPlaces.source': '出典: {name}',
   'funPlaces.groups': '名所の種類',
   'funPlaces.noneGroup': 'この種類の名所はありません。',
-  'funPlaces.more': 'もっと見る',
   'funPlaces.homepage': '公式サイト',
   'funPlaces.tourApi': '韓国観光公社 TourAPI',
   'sightGroup.all': 'すべて',

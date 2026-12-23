@@ -498,7 +498,6 @@ export const en: Record<TextKey, string> = {
   'funPlaces.source': 'Source: {name}',
   'funPlaces.groups': 'Sight types',
   'funPlaces.noneGroup': 'No sights of this type.',
-  'funPlaces.more': 'Read more',
   'funPlaces.homepage': 'Official site',
   'funPlaces.tourApi': 'Korea Tourism Organization TourAPI',
   'sightGroup.all': 'All',

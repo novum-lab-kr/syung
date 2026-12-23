@@ -498,7 +498,6 @@ export const zhHant: Record<TextKey, string> = {
   'funPlaces.source': '資料來源：{name}',
   'funPlaces.groups': '名勝類型',
   'funPlaces.noneGroup': '沒有這類名勝。',
-  'funPlaces.more': '展開全文',
   'funPlaces.homepage': '官方網站',
   'funPlaces.tourApi': '韓國觀光公社 TourAPI',
   'sightGroup.all': '全部',
