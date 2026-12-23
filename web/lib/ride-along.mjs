@@ -369,6 +369,7 @@ var CHARACTER = {
 var characterOf = (look) => CHARACTER[look ?? ""] ?? CHARACTER.sprout;
 var minutes = (seconds) => Math.max(1, Math.round(seconds / 60));
 var roundM = (value) => Math.max(10, Math.round(value / 10) * 10);
+var shownStop = (leg, name) => leg.type === "bus" ? name : stationName(name);
 var placeOf = (leg, name) => leg.type === "bus" ? tr("{station} 정류장", { station: name }) : tr("{station}역", { station: stationName(name) });
 function walkTitle(legs, index, toName) {
 	const leg = legs[index], next = legs[index + 1];
@@ -414,7 +415,7 @@ function firstTrainText(firstS, missed, arrived, noun) {
 		n: minutes(firstS)
 	});
 }
-var rideTitle = (leg) => tr("{place}에서 내려요", { place: leg.to });
+var rideTitle = (leg) => tr("{place}에서 내려요", { place: shownStop(leg, leg.to) });
 function rideNextText(legs, index) {
 	const leg = legs[index], next = legs[index + 1];
 	if (!leg || leg.type === "walk") return null;
@@ -436,7 +437,7 @@ function rideNextText(legs, index) {
 		};
 		const leaves = [" ", ...isBus ? trPieces("{time}쯤 와요", {}, { time }) : trPieces("{time}에 출발해요", {}, { time })];
 		const line = {
-			text: name,
+			text: isBus ? name : lineName(name),
 			mark: "line"
 		};
 		if (!exit && !walked) return [...trPieces("내리면 {line}{_ro} 갈아타요.", { _ro: toward(name) }, { line }), ...leaves];
@@ -484,7 +485,7 @@ function rideTalk(legs, index, stopsLeft, arrives = null) {
 	});
 	return {
 		title: trPieces("{place}에서 내려요", {}, { place: {
-			text: leg.to,
+			text: shownStop(leg, leg.to),
 			mark: "line"
 		} }),
 		sub,
@@ -515,7 +516,7 @@ function rideList(legs, index, where, namesOf, colorOf, trains = null) {
 		if (!names) {
 			rows.push({
 				kind: "leg",
-				text: `${leg.type === "bus" ? tr("{line}번", { line: leg.route }) : leg.line} ${leg.from} → ${leg.to}`,
+				text: `${leg.type === "bus" ? tr("{line}번", { line: leg.route }) : lineName(leg.line)} ${shownStop(leg, leg.from)} → ${shownStop(leg, leg.to)}`,
 				color
 			});
 			return;
@@ -524,7 +525,7 @@ function rideList(legs, index, where, namesOf, colorOf, trains = null) {
 		const last = names.length - 1;
 		names.forEach((name, spot) => rows.push({
 			kind: "stop",
-			name,
+			name: shownStop(leg, name),
 			color,
 			edge: edgeOf(spot, last),
 			off: spot === last
@@ -724,9 +725,9 @@ function edgeOf(spot, last) {
 	return spot === last ? "last" : null;
 }
 function rideSub(legs, index, stopsLeft, where = null, arrives = null) {
-	const leg = legs[index], parts = where ? [tr("지금 {place}", { place: where.now })] : [];
+	const leg = legs[index], parts = where ? [tr("지금 {place}", { place: shownStop(leg, where.now) })] : [];
 	if (stopsLeft <= 1) return [...parts, leg.type === "bus" ? tr("다음 정류장에서 내려요") : tr("다음 역에서 내려요")].join(" · ");
-	if (where?.next) parts.push(tr("다음 {place}", { place: where.next }));
+	if (where?.next) parts.push(tr("다음 {place}", { place: shownStop(leg, where.next) }));
 	return [
 		...parts,
 		tr("{n}정거장", { n: stopsLeft }),

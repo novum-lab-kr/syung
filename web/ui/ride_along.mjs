@@ -975,7 +975,7 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 				talk: rideTalk(ride.legs, current.leg, left, arrives),
 				list,
 				...skyAt ? { sky: {
-					name: transit.to,
+					name: transit.type === "bus" ? transit.to : stationName(transit.to),
 					at: skyAt
 				} } : {}
 			}
