@@ -2,7 +2,7 @@
 // 켜짐 · 꺼짐은 지도가 알려 준 값(다리 prefs.funPlaces)만 따른다 — 기기에 기억하지 않는다(웹과 같음).
 import { useCallback, useRef, useState } from 'react';
 import { SERVER_ORIGIN } from '../config';
-import { LANG, LANG_HEADERS } from '../i18n/t';
+import { LANG, LANG_HEADERS, t } from '../i18n/t';
 import type { FunPlaceInfo } from '../map/bridge';
 import { funPlaceView, readFunPlaceDetail, readFunPlaces, type FunPlace, type FunPlaceDetail, type FunPlaceList } from './funPlaceRead';
 
@@ -13,6 +13,9 @@ async function getJson(path: string): Promise<unknown> {
   const response = await fetch(`${SERVER_ORIGIN}${path}`, { cache: 'no-store', headers: LANG_HEADERS });
   return response.ok ? response.json() : null;
 }
+
+// 출처: 서버는 한국어 이름으로 준다 — 아는 이름만 화면 언어로, 나머지는 그대로(웹 sourceName)
+const sourceNames = (names: string[]): string[] => names.map((name) => (name === '한국관광공사 TourAPI' ? t('funPlaces.tourApi') : name));
 
 interface Opened { place: FunPlace; others: FunPlace[]; detail: FunPlaceDetail | null | 'failed' }
 
@@ -31,7 +34,7 @@ export function useFunPlaces() {
     setFailed(false);
     getJson('/api/fun-places').then(readFunPlaces).catch(() => null).then((next) => {
       loading.current = false;
-      if (next?.places.length) { listNow.current = next; fetchedAt.current = Date.now(); setList(next); }
+      if (next?.places.length) { listNow.current = { ...next, attribution: sourceNames(next.attribution) }; fetchedAt.current = Date.now(); setList(listNow.current); }
       setFailed(!listNow.current.places.length);   // 새로 받기에 실패해도 있던 목록은 그대로 쓴다
     });
   }, []);
@@ -49,7 +52,7 @@ export function useFunPlaces() {
     setOpened(next);
     // 받는 사이 창을 닫았거나 다른 곳을 열었으면 버린다
     getJson(`/api/fun-places/detail?id=${encodeURIComponent(place.id)}`).then(readFunPlaceDetail).catch(() => null)
-      .then((detail) => setOpened((current) => (current === next ? { ...next, detail: detail ?? 'failed' } : current)));
+      .then((detail) => setOpened((current) => (current === next ? { ...next, detail: detail ? { ...detail, attribution: sourceNames(detail.attribution) } : 'failed' } : current)));
   }, []);
 
   // 지도 핀을 누름: 번역은 앱 목록에서 id 로 찾고, 목록이 아직이면 지도가 준 값(한국어) 그대로

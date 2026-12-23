@@ -58,7 +58,7 @@ import {createLiveFeed} from './trains/live_feed.mts';   // 실시간 열차 받
 import {trainLayerClass,buildingDepthClass} from './trains/draw.mts';   // 열차 그리기 · 건물 깊이
 import {createCrowdLayer,type CrowdNowView} from './map/crowd.mts';import {drawCrowdTip} from './components/crowd_line.tsx';   // 서울 실시간 혼잡도 층(약간 붐빔 · 붐빔만 칠함)과 글 한 줄 조각 — 같은 단계에서 요청
 import {createEventLayer,eventModalView,eventTapInfo,wordsOf,eventRows,eventRowView,type DayEvent,type EventKind} from './map/events.mts';import {drawEventModal,clearEventModal} from './components/event_modal.tsx';import 'preact/hooks';import './lib/course.mts';import {drawEventList,type EventListState,type ListTab} from './components/event_list.tsx';import {createEventSheet} from './ui/event_sheet.mts';import {KindBar} from './components/kind_bar.tsx';import './components/shop_glyph.tsx';import type {ShopKind} from './map/shop_kinds.mts';import './map/shop_kinds.mts';import {h as viewNode,render as renderView} from 'preact';   // 문화행사 층(설정 「지도에 보기」 · 지도 위 단추 · 기본 꺼짐)과 행사 자세히 보기 모달 · 오늘 행사 목록 — 그것들이 부르는 셈 · 부품도 같은 단계에서 요청
-import {createFunPlaceLayer,funPlaceTapInfo,funPlaceView,funPlaceRows,funPlaceRowView,FUN_PLACE_ZOOM,type FunPlace,type FunPlaceDetail} from './map/fun_places.mts';import {drawFunPlaceModal,clearFunPlaceModal} from './components/fun_place_modal.tsx';   // 즐길 곳 층(상단 줄 · 설정 · 기본 꺼짐)과 자세히 보기 창
+import {createFunPlaceLayer,funPlaceTapInfo,funPlaceView,funPlaceRows,funPlaceRowView,FUN_PLACE_ZOOM,type FunPlace,type FunPlaceDetail,type SightGroup} from './map/fun_places.mts';import {drawFunPlaceModal,clearFunPlaceModal} from './components/fun_place_modal.tsx';   // 즐길 곳 층(상단 줄 · 설정 · 기본 꺼짐)과 자세히 보기 창
 import {createBuildingShops} from './ui/building_shops.mts';import {drawBuildingShops,clearBuildingShops} from './ui/building_shops_sheet.tsx';import './map/shop_floors.mts';   // 건물 누르면 이름순 가게 시트 — 같은 단계에서 요청
 import {createMapPress,createPinFollow} from './ui/map_press.mts';   // 지도 길게 누름 · 오른쪽 클릭 · 「지도에서 고르기」(고르기 · 주소 · 핀 따라가기)
 import {createBusLayer,busStopClearM} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
@@ -1197,6 +1197,7 @@ function appActions(){return {
   busStopView:(what:string)=>needBus().stopViewAction(what),
   // 문화행사(앱 네이티브 칸 줄 · 목록 · 창 — 지도 핀만 웹): 분류 거르기는 핀만(목록 · 칸 줄은 앱이) · 층을 끄면 웹처럼 전체로 돌아간다(setEvents)
   setEventKind:(kind:EventKind)=>{if(!eventLayer)throw Error('행사 층이 아직 없다');eventLayer.setKind(kind)},
+  setSightGroup:(group:SightGroup)=>{if(!funLayer)throw Error('명소 층이 아직 없다');funLayer.setGroup(group)},
   setShopKind:(kind:ShopKind|null)=>setShopKind(kind),   // 앱 상단 줄 가게 종류(null = 전체) — 고르면 행사를 끈다(prefsChanged 로 알린다)
   focusPoint:(lat:number,lng:number,zoom:number)=>{map.flyTo({center:[lng,lat],zoom})},   // 시트 위 가운데는 setPadding 이 잡아 둔 padding 그대로
   placeMarker:(at:[number,number]|null)=>{placeMarker=at;trainFrameSoon(0)},   // 앱 길찾기의 고른 곳 새싹이(웹 길찾기 setPlaceMarker 와 같은 그림)
@@ -1419,7 +1420,7 @@ function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.p
 let eventsOn=false;let crowdOn=prefs.get('crowd')!=='off';   // 혼잡도 층은 기본 켬(끔으로 고른 때만 끔)
 // 켜면 안내판 · 명소 점 + 행사 시트(머리만 · 열려 있던 다른 시트는 치운다 — 길찾기는 정한 길을 잃지 않게 둔다), 끄면 둘 다 치운다. 상단 줄 · 메뉴 · 앱 setPref 모두 이 길
 // 한 번에 하나만: 행사를 켜면 고른 가게 종류를 푼다(끌 때는 안 건드린다 — setShopKind 가 행사를 끌 때 서로 부르지 않게)
-function setEvents(on:boolean){eventsOn=on;eventsFailed=false;menu.press('toggleEvents',on);if(on){pickShopKind(null);closeShops()}else{eventLayer?.setKind('all');listTab='events'}
+function setEvents(on:boolean){eventsOn=on;eventsFailed=false;menu.press('toggleEvents',on);if(on){pickShopKind(null);closeShops()}else{eventLayer?.setKind('all');funLayer?.setGroup('all');listTab='events'}
   funOn=on;funLayer?.setEnabled(on);if(!on)closeFunPlace();   // 웹 · 앱 모두 단추 하나로 행사 · 즐길 곳을 같이(2026-12-23 사용자 「문화 · 명소」 · ui/app_bridge.mts 계약)
   eventLayer?.setEnabled(on);
   if(eventSheet){if(on){if(!sheetBody.querySelector('.journey'))closeSheet();eventSheet.show('head')}else eventSheet.hide()}
@@ -1448,14 +1449,17 @@ let eventsFailed=false,eventSheet:ReturnType<typeof createEventSheet>|null=null;
 const eventPanel=document.createElement('section');eventPanel.className='sheet event-sheet';eventPanel.hidden=true;eventPanel.setAttribute('aria-label',tr('문화 · 명소'));
 function drawEvents(){if(appMapMode())return;const layer=eventLayer,body=layer?.body??null,kind=layer?.kind??'all',at=map.getCenter();
   const from=myLocation?{lng:myLocation[0],lat:myLocation[1]}:at;let state:EventListState={kind:eventsFailed?'failed':'loading'};
-  if(listTab==='sights'){const places=funLayer?.body;state=places?.places.length?{kind:'rows',rows:funPlaceRows(places,from).map(row=>({i:row.i,...funPlaceRowView(row)})),filtered:false}:{kind:funLayer?.failed?'failed':'loading'}}
+  const group=funLayer?.group??'all';
+  if(listTab==='sights'){const places=funLayer?.body;state=places?.places.length?{kind:'rows',rows:funPlaceRows(places,from,group).map(row=>({i:row.i,...funPlaceRowView(row)})),filtered:group!=='all'}:{kind:funLayer?.failed?'failed':'loading'}}
   else if(body){const rows=eventRows(body,from,kind);state={kind:'rows',rows:rows.map(row=>({i:row.i,place:eventRowView(row)})),filtered:kind!=='all'}}
-  drawEventList(eventPanel,{tab:listTab,onTab:setListTab,state,kind,onKind:setEventKind,onPick:listTab==='sights'?openListedPlace:openListedEvent});eventSheet?.fit();
+  drawEventList(eventPanel,{tab:listTab,onTab:setListTab,state,kind,onKind:setEventKind,group,onGroup:setSightGroup,onPick:listTab==='sights'?openListedPlace:openListedEvent});eventSheet?.fit();
   if(!body&&eventsOn&&layer&&!eventsFailed)layer.load().then(()=>{if(!layer.body){eventsFailed=true;drawEvents()}})}   // 받으면 onLoad 가 다시 그린다
 drawEvents();   // 속(손잡이 · 머리 · 목록 칸)을 먼저 그려 둔다 — 높이 셈이 그 칸을 찾는다
 eventSheet=appMapMode()?null:createEventSheet(eventPanel);
 // 종류 걸러보기: 고른 칸은 지도 핀 · 목록이 같이 따른다. 기기에 기억하지 않는다 — 행사를 끄면 전체로 돌아간다. 못 받았던 목록이면 다시 받아 본다
 function setEventKind(kind:EventKind){eventLayer?.setKind(kind);eventsFailed=false;drawEvents();eventPanel.querySelector('.event-rows')?.scrollTo(0,0)}
+// 명소 종류 줄: 행사와 같게 지도 점 · 목록이 같이 따르고, 끄면 전체로
+function setSightGroup(group:SightGroup){funLayer?.setGroup(group);drawEvents();eventPanel.querySelector('.event-rows')?.scrollTo(0,0)}
 // 탭 바꾸기: 접혀 있으면 목록이 보이게 낮은 높이로 편다. 못 받은 목록이면 다시 받아 본다(받으면 onLoad 가 다시 그린다)
 function setListTab(tab:ListTab){listTab=tab;eventsFailed=false;if(tab==='sights'&&funLayer?.failed)void funLayer.load();drawEvents();eventPanel.querySelector('.event-rows')?.scrollTo(0,0);if(eventSheet?.place==='head')eventSheet.show(0)}
 // 「가는 길」: 그 행사 자리(좌표)를 길찾기 도착으로 — 역 시트 「여기로 도착」과 같은 흐름(journey.openWith · 출발은 그 흐름의 기본값)

@@ -5,9 +5,10 @@ import fs from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import vm from 'node:vm';
 import {APP_SERVER_ORIGIN, serverUrl} from '../web/lib/server_url.mts';
-import {createAppBridge, parseAppMessage, appNoticeLift, APP_BRIDGE_VERSION, STATUS_GAP_MS, VIEW_GAP_MS, EVENT_KIND_IDS, SHOP_KIND_IDS, FOCUS_POINT_ZOOM} from '../web/ui/app_bridge.mts';
+import {createAppBridge, parseAppMessage, appNoticeLift, APP_BRIDGE_VERSION, STATUS_GAP_MS, VIEW_GAP_MS, EVENT_KIND_IDS, SIGHT_GROUP_IDS, SHOP_KIND_IDS, FOCUS_POINT_ZOOM} from '../web/ui/app_bridge.mts';
 import * as rideLogModule from '../web/user/dev_ride_log.mts';
 import {EVENT_KINDS} from '../web/map/events.mts';
+import {SIGHT_GROUPS} from '../web/map/fun_places.mts';
 import {SHOP_KINDS} from '../web/map/shop_kinds.mts';
 
 const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
@@ -455,6 +456,29 @@ test('다리 행사: 받은 명령을 넘기고 askView 는 물을 때마다 vie
   assert.deepEqual(sent.map(message => [message.code, message.request]), [['failed', 'setEventKind'], ['failed', 'askView']]);
 });
 
+// 명소 묶음(2026-12-23 더하기만 · version 2 그대로): 앱이 고른 묶음대로 지도 점을 거른다
+test('다리 명소: setSightGroup 칸 검사 · 넘기기 · 옛 지도는 failed', () => {
+  assert.deepEqual([...SIGHT_GROUP_IDS], SIGHT_GROUPS.map(group => group.id));   // 명소 층의 묶음과 같은 차례
+  const sent = [], done = [];
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  bridge.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}, setSightGroup: group => done.push(group)}, info());
+  sent.length = 0;
+  for (const group of SIGHT_GROUP_IDS) bridge.receive(JSON.stringify({type: 'setSightGroup', group}));
+  assert.deepEqual(done, [...SIGHT_GROUP_IDS]);
+  assert.deepEqual(sent, []);
+  for (const bad of [{}, {group: null}, {group: 'museum'}, {group: '역사'}, {group: 'toString'}, {kind: 'park'}]) {
+    const result = parseAppMessage({type: 'setSightGroup', ...bad}, facts);
+    assert.deepEqual([result.code, result.request], ['bad_field', 'setSightGroup'], JSON.stringify(bad));
+  }
+  const old = createAppBridge({facts, post: text => sent.push(JSON.parse(text))});
+  old.ready({showRoute() {}, clearRoute() {}, focusStation() {}, setMode() {}}, info());
+  sent.length = 0;
+  const quiet = console.error;console.error = () => {};
+  try { old.receive({type: 'setSightGroup', group: 'all'}) } finally { console.error = quiet }
+  assert.deepEqual(sent.map(message => [message.code, message.request]), [['failed', 'setSightGroup']]);
+  assert.match(runtimeSource, /setSightGroup:\(group\s*\)=>\{if\(!funLayer\)throw Error\([^)]*\);funLayer\.setGroup\(group\)\}/);
+});
+
 // 길찾기 고른 곳 새싹이(2026-12-04 더하기만 · version 2 그대로 — 올리면 옛 앱이 「판이 달라요」를 띄운다): 앱이 고른 곳에 찍고(lat · lng) 좌표 없이 보내면 지운다 — 웹 길찾기 setPlaceMarker 와 같은 그림
 test('다리 새싹이: placeMarker 칸 검사 · 넘기기 · 옛 지도는 failed', () => {
   const ok = message => parseAppMessage(message, facts);
@@ -502,7 +526,7 @@ test('본체: 「문화 · 명소」 — setPref events 하나로 행사 · 즐�
     let closed = 0;
     const run = vm.runInNewContext(`(() => {let eventsOn=false,eventsFailed=false;${runtimeSource.slice(from, to)};return {setEvents,setFunPlaces,setShopKind};})()`, {
       appMapMode: () => app, menu: {press() {}}, sheet: {classList: {contains: () => false}}, closeSheet() {}, eventSheet: null, sheetBody: null,
-      eventLayer: {setKind() {}, setEnabled: on => { layers.events = on; }}, funLayer: {setEnabled: on => { layers.fun = on; }}, closeFunPlace: () => { closed++; },
+      eventLayer: {setKind() {}, setEnabled: on => { layers.events = on; }}, funLayer: {setGroup() {}, setEnabled: on => { layers.fun = on; }}, closeFunPlace: () => { closed++; },
       drawKindBar() {}, drawEvents() {}, prefsState: () => ({...layers}), appBridge: {prefsChanged: state => sent.push(state)},
     });
     run.setEvents(true);

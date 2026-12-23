@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import math
+import re
 import threading
 import time
 from datetime import datetime
@@ -38,6 +39,7 @@ KINDS = frozenset({"heritage_site", "temple", "temple_stay", "traditional_experi
                    "landmark", "park", "art_museum", "modern_heritage", "nature"})
 LANGS = ("en", "ja", "zh-Hans", "zh-Hant")
 ATTRIBUTION = "한국관광공사 TourAPI"
+PAGE_URL = re.compile(r"https?://[^\s/]\S*", re.IGNORECASE)
 
 
 def _dict(raw: Any) -> dict[str, Any]:
@@ -54,6 +56,12 @@ def _link(raw: Any) -> str:
     return text if text.startswith("https://") else ""
 
 
+def _page_link(raw: Any) -> str:
+    """새 창으로 여는 홈페이지 주소는 http 도 된다(나루 값 146개 중 114개가 http — 2026-12-23). javascript: 같은 것은 빈 글자."""
+    text = _text(raw)
+    return text if PAGE_URL.fullmatch(text) else ""
+
+
 def _coordinate(raw: Any) -> float | None:
     return float(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) and math.isfinite(raw) else None
 
@@ -66,7 +74,8 @@ def slim_place(item: dict[str, Any]) -> dict[str, Any] | None:
         return None
     image = _dict(item.get("image"))
     full = _link(image.get("url"))
-    texts = {"name": names, "address": _dict(item.get("address")), "overview": _dict(item.get("overview"))}
+    texts = {"name": names, "address": _dict(item.get("address")), "overview": _dict(item.get("overview")),
+             "homepage": {lang: _page_link(link) for lang, link in _dict(item.get("homepage")).items()}}
     return {"id": place_id, "kind": kind, "lat": lat, "lng": lng, "image": full, "thumbnail": _link(image.get("thumbnailUrl")) or full,
             "imageLicense": _text(image.get("license")) if full else "",
             "texts": {field: {lang: text for lang in ("ko", "en", "ja") if (text := _text(said.get(lang)))} for field, said in texts.items()}}
@@ -74,7 +83,8 @@ def slim_place(item: dict[str, Any]) -> dict[str, Any] | None:
 
 def _words(place: dict[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:
     """한국어 칸 + i18n({언어: {칸: 글}}). 언어마다 그 언어 → 영어 차례로 있는 글만 싣는다(없으면 화면이 한국어를 쓴다)."""
-    texts = cast("dict[str, dict[str, str]]", place["texts"])
+    kept = cast("dict[str, dict[str, str]]", place["texts"])
+    texts = {field: kept.get(field, {}) for field in fields}   # 옛 보관 파일에는 homepage 칸이 없다
     out: dict[str, Any] = {field: texts[field].get("ko", "") for field in fields}
     i18n = {lang: words for lang in LANGS
             if (words := {field: text for field in fields if (text := texts[field].get(lang) or texts[field].get("en"))})}
@@ -109,7 +119,7 @@ class FunPlacesService:
             return self._body
 
     def detail(self, place_id: str) -> dict[str, Any] | None:
-        """장소 하나(주소 · 소개까지). 모르는 id 면 None."""
+        """장소 하나(주소 · 소개 · 홈페이지까지). 모르는 id 면 None."""
         self.ensure_fresh()
         with self._lock:
             place = self._places.get(place_id)
@@ -117,7 +127,7 @@ class FunPlacesService:
             return None
         return {"ok": True, "place": {"id": place["id"], "kind": place["kind"], "lat": place["lat"], "lng": place["lng"],
                                       "image": place["image"], "imageLicense": place["imageLicense"],
-                                      **_words(place, ("name", "address", "overview"))}, "attribution": [ATTRIBUTION]}
+                                      **_words(place, ("name", "address", "overview", "homepage"))}, "attribution": [ATTRIBUTION]}
 
     def ensure_fresh(self) -> None:
         """처음이면 파일을 읽고, 오래됐으면 배경에서 다시 받는다(한 번에 하나). 나루 주소가 비면 받지 않는다."""

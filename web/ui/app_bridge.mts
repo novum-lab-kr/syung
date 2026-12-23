@@ -5,7 +5,7 @@
 //   v2(더하기만): setTheme · setPadding · setInsets · watchTrain · unwatchTrain · followTrain · stopFollow · startRide · stopRide · setPref · skyOpen
 //   · closeBus · followBus · busRoute · busRefresh · busStopView · setEventKind · focusPoint · askView · rideBegin · rideAct · placeMarker · rideArrived · centerPin · forgetHere
 // 문화행사 앱 네이티브(2026-11-30 더하기만 · version 2 그대로 · 계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←8): 웹 행사 단추 · 칸 줄 · 목록 · 모달은 앱 지도 모드에서 안 쓰고
-//   지도 핀만 웹이 그린다 — 분류 거르기(setEventKind) · 그 자리로 옮기기(focusPoint) · 지도 가운데 묻기(askView → view)는 앱이 부른다
+//   지도 핀만 웹이 그린다 — 분류 거르기(setEventKind · 명소 묶음은 2026-12-23 더하기만 setSightGroup) · 그 자리로 옮기기(focusPoint) · 지도 가운데 묻기(askView → view)는 앱이 부른다
 // 타고 가기 이어 가기(2026-11-30 더하기만): ready.ride — 다시 뜬 지도가 이어 가는 타고 가기(없으면 null · ReadyRide)
 // 타고 가기 앱 카드(2026-11-30 더하기만 · ←10): 엔진(ui/ride_along)은 웹이 그대로 돌리고 카드만 앱이 그린다 — rideCard(카드 글 · 바뀔 때만 · null = 끝) ·
 //   rideSky(내릴 곳 날씨 — 웹이 받아 보낸다) / rideBegin(지금 showRoute 한 경로로 출발 · 2026-12-03 선택 칸 from = 출발 이름 — 개발자 기록 start 의 origin, 없으면 안 싣는다) · rideAct(카드 단추 — ui/ride_along RideCardActionsLike 와 1:1)
@@ -59,6 +59,7 @@ import type { MapStation, TrainPlan } from '../trains/types.mts';
 import type { JourneyLeg, JourneyPlan } from './journey.mts';
 import type { BusSheetView } from '../bus/layer.mts';
 import type { EventKind } from '../map/events.mts';
+import type { SightGroup } from '../map/fun_places.mts';
 import type { ShopKind } from '../map/shop_kinds.mts';
 import type { RideCardView, RideFixAct, RideLegState } from '../lib/ride-along.mts';
 import type { WeatherTalk } from '../map/sky_weather.mts';
@@ -172,6 +173,7 @@ export type AppCommand =
   | { type:'busRoute'; routeId:string }
   | { type:'busStopView'; what:'follow' | 'route' | 'stop' }
   | { type:'setEventKind'; kind:EventKind }
+  | { type:'setSightGroup'; group:SightGroup }
   | { type:'setShopKind'; kind:ShopKind | null }
   | { type:'focusPoint'; lat:number; lng:number; zoom:number }
   | { type:'askView' }
@@ -205,6 +207,9 @@ export const COASTER_SPEEDS:readonly number[] = [1, 5, 20];   // 메뉴 속도 �
 // 행사 분류 칸(map/events.mts EVENT_KINDS 의 id 와 같은 차례 — 시험이 맞춰 본다 · 값을 가져오면 다리가 행사 층 파일을 부르게 돼 글로 둔다)
 export const EVENT_KIND_IDS:readonly EventKind[] = ['all', 'exhibit', 'program', 'stage', 'film', 'festival'];
 const isEventKind = (value:unknown):value is EventKind => typeof value === 'string' && (EVENT_KIND_IDS as readonly string[]).includes(value);
+// 명소 묶음 칸(map/fun_places.mts SIGHT_GROUPS 의 id 와 같은 차례 — 위와 같은 까닭으로 글로 둔다 · 시험이 맞춰 본다)
+export const SIGHT_GROUP_IDS:readonly SightGroup[] = ['all', 'landmark', 'park', 'history', 'art', 'market'];
+const isSightGroup = (value:unknown):value is SightGroup => typeof value === 'string' && (SIGHT_GROUP_IDS as readonly string[]).includes(value);
 // 가게 종류 칸(map/shop_kinds.mts SHOP_KINDS 와 같은 차례 — 위와 같은 까닭으로 글로 둔다 · 시험이 맞춰 본다)
 export const SHOP_KIND_IDS:readonly ShopKind[] = ['food', 'cafe', 'bar', 'conv', 'clothes', 'shop', 'beauty', 'hospital', 'pharmacy', 'gym', 'edu', 'bank', 'estate', 'lodging'];
 export const FOCUS_POINT_ZOOM = 15;   // focusPoint 에 zoom 이 없을 때
@@ -325,6 +330,9 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
     case 'setEventKind':
       if (!isEventKind(data.kind)) return bad(`kind 는 ${EVENT_KIND_IDS.join(' · ')}`);
       return { ok:true, command:{ type, kind:data.kind } };
+    case 'setSightGroup':
+      if (!isSightGroup(data.group)) return bad(`group 은 ${SIGHT_GROUP_IDS.join(' · ')}`);
+      return { ok:true, command:{ type, group:data.group } };
     case 'setShopKind':
       if (data.kind !== null && !isOneOf(SHOP_KIND_IDS, data.kind)) return bad(`kind 는 ${SHOP_KIND_IDS.join(' · ')} · null`);
       return { ok:true, command:{ type, kind:data.kind } };
@@ -413,6 +421,7 @@ export interface BridgeActions {
   busRefresh?():void;
   busStopView?(what:'follow' | 'route' | 'stop'):void;
   setEventKind?(kind:EventKind):void;
+  setSightGroup?(group:SightGroup):void;
   setShopKind?(kind:ShopKind | null):void;   // null = 전체
   focusPoint?(lat:number, lng:number, zoom:number):void;
   placeMarker?(at:Position|null):void;   // at: [경도, 위도] · null 은 지우기
@@ -468,6 +477,7 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     case 'busRoute': need(actions.busRoute, command.type).call(actions, command.routeId); return;
     case 'busStopView': need(actions.busStopView, command.type).call(actions, command.what); return;
     case 'setEventKind': need(actions.setEventKind, command.type).call(actions, command.kind); return;
+    case 'setSightGroup': need(actions.setSightGroup, command.type).call(actions, command.group); return;
     case 'setShopKind': need(actions.setShopKind, command.type).call(actions, command.kind); return;
     case 'focusPoint': need(actions.focusPoint, command.type).call(actions, command.lat, command.lng, command.zoom); return;
     case 'placeMarker': need(actions.placeMarker, command.type).call(actions, command.at); return;

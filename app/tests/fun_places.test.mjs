@@ -4,8 +4,8 @@ import test from 'node:test';
 import { funPlaceRows, funPlaceView, readFunPlaceDetail, readFunPlaces } from '../src/data/funPlaceRead.ts';
 import { ko } from '../src/i18n/ko.ts';
 import { BRIDGE_VERSION, parseMapMessage } from '../src/map/bridge.ts';
-import { FUN_PLACE_LOOK, funPlaceLookId } from '../src/sheets/funPlaceKinds.ts';
-import { FUN_PLACE_LOOK as WEB_LOOK } from '../../web/map/fun_places.mts';
+import { FUN_PLACE_LOOK, funPlaceLookId, SIGHT_GROUPS } from '../src/sheets/funPlaceKinds.ts';
+import { FUN_PLACE_LOOK as WEB_LOOK, SIGHT_GROUPS as WEB_GROUPS } from '../../web/map/fun_places.mts';
 import { APP_BRIDGE_VERSION, parseAppMessage } from '../../web/ui/app_bridge.mts';
 
 const read = (message) => parseMapMessage(JSON.stringify(message));
@@ -48,7 +48,7 @@ test('목록 읽기: 자리 · 이름 없는 곳은 빼고, 모양이 다르면 
 
 test('창: 목록 글로 바로 열고 상세가 오면 화면 언어로 채운다(빠진 칸은 한국어)', () => {
   const place = { ...tower, i18n: { en: { name: 'N Seoul Tower' } } };
-  assert.deepEqual(funPlaceView(place, null, ['한국관광공사'], 'en'), { kind: 'landmark', name: 'N Seoul Tower', address: '', overview: '', image: tower.thumbnail, source: '한국관광공사', state: 'loading' });
+  assert.deepEqual(funPlaceView(place, null, ['한국관광공사'], 'en'), { kind: 'landmark', name: 'N Seoul Tower', address: '', overview: '', homepage: '', image: tower.thumbnail, source: '한국관광공사', state: 'loading' });
   assert.equal(funPlaceView(place, 'failed', [], 'ko').state, 'failed');
   const detail = readFunPlaceDetail({ ok: true, place: { ...tower, image: '', address: '서울 용산구', overview: '전망 탑', i18n: { en: { name: 'N Seoul Tower', overview: 'A tower' } } }, attribution: ['한국관광공사'] });
   const view = funPlaceView(place, detail, [], 'en');
@@ -62,4 +62,18 @@ test('명소 탭 줄: 기준점에서 가까운 차례 · 받은 목록은 그�
   assert.deepEqual(rows.map((row) => row.place.id), ['near', 'far']);
   assert.equal(Math.round(rows[0].metres), 89);
   assert.equal(places[0].id, 'far');
+});
+
+test('명소 묶음: 웹과 같은 표 · 고른 묶음만 남고 모르는 종류는 전체에만', () => {
+  assert.deepEqual(SIGHT_GROUPS, WEB_GROUPS);
+  const places = ['landmark', 'park', 'temple', 'museum', 'market', 'new_kind'].map((kind) => ({ ...tower, id: kind, kind }));
+  const ids = (group) => funPlaceRows(places, tower, group).map((row) => row.place.id);
+  assert.equal(ids('all').length, 6);
+  assert.deepEqual(SIGHT_GROUPS.slice(1).map(({ id }) => ids(id)), [['landmark'], ['park'], ['temple'], ['museum'], ['market']]);
+});
+
+test('홈페이지: 그 언어 → 한국어 차례 · http(s) 가 아니거나 없으면 빈 글자', () => {
+  const homepage = (place, lang) => funPlaceView(tower, readFunPlaceDetail({ ok: true, place: { ...tower, ...place }, attribution: [] }), [], lang).homepage;
+  const both = { homepage: 'http://tower.example/ko', i18n: { en: { homepage: 'https://tower.example/en' } } };
+  assert.deepEqual([homepage(both, 'en'), homepage(both, 'ja'), homepage({}, 'ko'), homepage({ homepage: 'javascript:alert(1)' }, 'ko')], ['https://tower.example/en', 'http://tower.example/ko', '', '']);
 });

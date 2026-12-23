@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setLang} from '../web/i18n/index.mts';
-import {funPlaceRows,funPlaceRowView,createFunPlaceLayer,funPlacePoints,funPlaceTapInfo,funPlaceView,funPlaceLook,funPlaceLabel,FUN_PLACES_URL,FUN_PLACE_LAYERS,FUN_PLACE_ZOOM} from '../web/map/fun_places.mts';
+import {funPlaceRows,funPlaceRowView,createFunPlaceLayer,funPlacePoints,funPlaceTapInfo,funPlaceView,funPlaceLook,funPlaceLabel,FUN_PLACES_URL,FUN_PLACE_LAYERS,FUN_PLACE_LOOK,FUN_PLACE_ZOOM,SIGHT_GROUPS} from '../web/map/fun_places.mts';
 
 const tower={id:'hp-1',kind:'landmark',lat:37.551,lng:126.988,thumbnail:'https://example.com/small.jpg',name:'남산서울타워',i18n:{en:{name:'N Seoul Tower'}}};
 const body=places=>({ok:true,places,attribution:['한국관광공사 TourAPI'],updatedAt:null});
@@ -11,6 +11,7 @@ function fakeMap(hits=[]){
   const layers=new Map(),paint=[],data=[];
   return {layers,paint,data,addSource:(_id,source)=>data.push(source.data),getSource:()=>({setData:next=>data.push(next)}),hasImage:()=>true,
     addLayer:layer=>layers.set(layer.id,layer),getLayer:id=>layers.get(id),setLayoutProperty:(id,key,value)=>{layers.get(id).layout[key]=value},
+    setFilter:(id,filter)=>{layers.get(id).filter=filter},
     setPaintProperty:(...args)=>paint.push(args),queryRenderedFeatures:()=>hits};
 }
 const answering=(answer,asked=[])=>url=>{asked.push(url);return Promise.resolve({ok:true,json:()=>Promise.resolve(answer)})};
@@ -23,7 +24,7 @@ test('응답 → 지도 점: 자리 · 이름 있는 곳만 · i 는 응답 자�
 });
 
 test('창: 누르자마자 목록 값 · 상세가 오면 채움 · 못 받으면 failed · 그림은 http(s) 만',()=>{
-  assert.deepEqual(funPlaceView(tower,null,['출처']),{name:'남산서울타워',kind:'landmark',address:'',overview:'',image:'https://example.com/small.jpg',source:'출처',state:'loading'});
+  assert.deepEqual(funPlaceView(tower,null,['출처']),{name:'남산서울타워',kind:'landmark',address:'',overview:'',homepage:'',image:'https://example.com/small.jpg',source:'출처',state:'loading'});
   const full=funPlaceView(tower,detail,[]);
   assert.deepEqual([full.address,full.overview,full.image,full.state],['서울 용산구','전망대','https://example.com/big.jpg','ready']);
   assert.equal(funPlaceView(tower,{...detail,image:''},[]).image,'https://example.com/small.jpg');
@@ -89,4 +90,32 @@ test('명소 탭 줄: 가까운 차례 · i 는 응답의 자리 · 자리나 �
   const {place,color}=funPlaceRowView(rows[0]);
   assert.equal(place.kind,'시장');assert.equal(place.walk,'90m');assert.equal(place.image,'');assert.equal(place.event,'');assert.equal(color,funPlaceLook('market').color);
   assert.deepEqual(funPlaceRows(null,{lat:37.5,lng:127}),[]);
+});
+
+test('명소 묶음: 열두 종류가 다섯 묶음에 한 번씩 · 묶음 안은 핀 색이 같다 · 고른 묶음만 가까운 차례로 · 모르는 종류는 전체에만',()=>{
+  const kinds=SIGHT_GROUPS.flatMap(group=>group.kinds);
+  assert.deepEqual([...kinds].sort(),Object.keys(FUN_PLACE_LOOK).filter(kind=>kind!=='etc').sort());
+  for(const group of SIGHT_GROUPS)for(const kind of group.kinds)assert.equal(funPlaceLook(kind).color,funPlaceLook(group.look).color);
+  const places=body([{...tower,id:'절',kind:'temple',lat:37.6},{...tower,id:'새것',kind:'aquarium'},{...tower,id:'궁',kind:'heritage_site'},tower]),from={lat:37.55,lng:126.988};
+  const ids=group=>funPlaceRows(places,from,group).map(row=>row.place.id);
+  assert.deepEqual(ids('history'),['궁','절']);assert.deepEqual(ids('landmark'),['hp-1']);assert.deepEqual(ids('market'),[]);
+  assert.equal(ids('all').length,4);assert.ok(ids('all').includes('새것'));
+});
+
+test('지도 점도 고른 묶음만: 켜기 전에 골라도 따른다 · 전체면 풀린다',()=>{
+  const map=fakeMap(),layer=createFunPlaceLayer({map,fetcher:answering(body([tower])),theme:'light'});
+  layer.setGroup('park');layer.setEnabled(true);assert.equal(layer.group,'park');
+  for(const id of FUN_PLACE_LAYERS)assert.deepEqual(map.layers.get(id).filter,['in',['get','kind'],['literal',['park','nature']]]);
+  layer.setGroup('all');for(const id of FUN_PLACE_LAYERS)assert.equal(map.layers.get(id).filter,null);
+});
+
+test('자세히 보기 주소: 그 언어 → 한국어 쪽 · http(s) 만 · 옛 서버(칸 없음)는 빈 글자',()=>{
+  const linked={...detail,homepage:'http://ko.example.com',i18n:{en:{homepage:'https://example.com/eng'}}};
+  assert.equal(funPlaceView(tower,linked,[]).homepage,'http://ko.example.com');
+  setLang('en');
+  try{assert.equal(funPlaceView(tower,linked,[]).homepage,'https://example.com/eng')}finally{setLang('ko')}
+  setLang('ja');
+  try{assert.equal(funPlaceView(tower,linked,[]).homepage,'http://ko.example.com')}finally{setLang('ko')}
+  assert.equal(funPlaceView(tower,{...detail,homepage:'javascript:alert(1)'},[]).homepage,'');
+  assert.equal(funPlaceView(tower,detail,[]).homepage,'');
 });

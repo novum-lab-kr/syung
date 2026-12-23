@@ -2,6 +2,7 @@
 // 메시지 이름 · 칸을 바꾸려면 웹과 같이 바꾼다(아테나 승인 · version 을 올린다). 지도에서 온 글자는 바깥 입력이라 여기서 모양을 검사한다.
 import type { RideCardView, RideFixAct, RideLegState } from '../../../web/lib/ride-along.mts';
 import type { EventKind } from '../sheets/eventKinds';
+import type { SightGroup } from '../sheets/funPlaceKinds';
 import type { ShopKind } from '../sheets/shopKinds';
 import type { BusSheetView, LineColors, SheetCommand, TrainUpdate } from '../sheets/types';
 
@@ -117,6 +118,8 @@ export type AppCommand =
   | { type: 'setPref'; key: 'speed'; value: number }
   // 행사 핀 분류 거르기(전체 = 'all') · 지도를 한 점으로 옮기기(zoom 기본 15) · 지금 지도 위치 묻기(답 'view')
   | { type: 'setEventKind'; kind: EventKind }
+  // 명소 점 묶음 거르기(2026-12-23 더하기만 · version 2 그대로): 명소 탭에서 고른 묶음만 지도에. 끄면 지도가 스스로 'all' 로 돌아간다
+  | { type: 'setSightGroup'; group: SightGroup }
   // 가게 종류 거르기(2026-12-17 더하기만 · version 2 그대로): 그 종류만 이름표 · 건물 가게 목록에 · null = 전체. 종류를 주면 지도가 행사를 끈다(prefsChanged 로 온다). 지도는 켤 때마다 null 이라 ready 뒤 다시 보낸다
   | { type: 'setShopKind'; kind: ShopKind | null }
   | { type: 'focusPoint'; lat: number; lng: number; zoom?: number }

@@ -21,3 +21,16 @@ export const FUN_PLACE_LOOK = {
 } satisfies Record<string, { color: string; icon: EventIconPart[] }>;
 export type FunPlaceLookId = keyof typeof FUN_PLACE_LOOK;
 export const funPlaceLookId = (kind: string): FunPlaceLookId => (Object.hasOwn(FUN_PLACE_LOOK, kind) ? (kind as FunPlaceLookId) : 'etc');
+
+// 명소 탭의 종류 줄(전체 + 핀 색과 같은 다섯 묶음 — 2026-12-23 사용자 결정 시안 A · 웹 SIGHT_GROUPS 와 같은지 시험이 본다). 묶음에 없는 새 종류(etc)는 전체에만. look: 칸의 그림 · 색을 빌려 올 종류
+export type SightGroup = 'all' | 'landmark' | 'park' | 'history' | 'art' | 'market';
+export const SIGHT_GROUPS: { id: SightGroup; look: FunPlaceLookId; kinds: FunPlaceLookId[] }[] = [
+  { id: 'all', look: 'etc', kinds: [] },
+  { id: 'landmark', look: 'landmark', kinds: ['landmark', 'modern_heritage'] },
+  { id: 'park', look: 'park', kinds: ['park', 'nature'] },
+  { id: 'history', look: 'heritage_site', kinds: ['heritage_site', 'temple', 'temple_stay', 'traditional_experience', 'heritage_center'] },
+  { id: 'art', look: 'museum', kinds: ['museum', 'art_museum'] },
+  { id: 'market', look: 'market', kinds: ['market'] },
+];
+export const inSightGroup = (kind: string, group: SightGroup): boolean =>
+  group === 'all' || SIGHT_GROUPS.some(({ id, kinds }) => id === group && kinds.some((one) => one === kind));

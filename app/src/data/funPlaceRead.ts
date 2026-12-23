@@ -2,15 +2,17 @@
 // 응답 모양은 서버 server/services/fun_places.py(계획서 20261222 「계약 정본」): 목록 GET /api/fun-places · 상세 GET /api/fun-places/detail?id=
 import { safeLink } from '../../../web/lib/course.mts';
 import { metresBetween } from '../../../web/lib/place-search.mts';
+import { inSightGroup, type SightGroup } from '../sheets/funPlaceKinds.ts';
 
-export interface FunPlaceWords { name?: string; address?: string; overview?: string }
+export interface FunPlaceWords { name?: string; address?: string; overview?: string; homepage?: string }
 type FunPlaceI18n = Record<string, FunPlaceWords>;
 // name 은 한국어 원문 · 화면 글은 wordOf 로(서버가 그 언어 → 영어 차례로 채워 둔다)
 export interface FunPlace { id: string; kind: string; name: string; thumbnail: string; lat: number; lng: number; i18n?: FunPlaceI18n }
 export interface FunPlaceList { places: FunPlace[]; attribution: string[] }
-export interface FunPlaceDetail { name: string; address: string; overview: string; image: string; i18n?: FunPlaceI18n; attribution: string[] }
+// homepage: 공식 홈페이지(http · https) — 없으면 ''(옛 서버는 칸이 없다)
+export interface FunPlaceDetail { name: string; address: string; overview: string; homepage: string; image: string; i18n?: FunPlaceI18n; attribution: string[] }
 // state 는 소개 · 주소를 받는 중 · 받음 · 못 받음
-export interface FunPlaceView { name: string; kind: string; address: string; overview: string; image: string; source: string; state: 'loading' | 'ready' | 'failed' }
+export interface FunPlaceView { name: string; kind: string; address: string; overview: string; homepage: string; image: string; source: string; state: 'loading' | 'ready' | 'failed' }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
@@ -19,7 +21,7 @@ const isNumber = (value: unknown): value is number => typeof value === 'number' 
 
 function i18nOf(value: unknown): { i18n?: FunPlaceI18n } {
   if (!isRecord(value)) return {};
-  const words = Object.entries(value).flatMap(([lang, said]) => (isRecord(said) ? [[lang, { name: text(said.name), address: text(said.address), overview: text(said.overview) }] as const] : []));
+  const words = Object.entries(value).flatMap(([lang, said]) => (isRecord(said) ? [[lang, { name: text(said.name), address: text(said.address), overview: text(said.overview), homepage: safeLink(text(said.homepage)) }] as const] : []));
   return { i18n: Object.fromEntries(words) };
 }
 
@@ -39,24 +41,24 @@ export function readFunPlaces(answer: unknown): FunPlaceList | null {
 export function readFunPlaceDetail(answer: unknown): FunPlaceDetail | null {
   if (!isRecord(answer) || answer.ok !== true || !isRecord(answer.place)) return null;
   const { place } = answer;
-  return { name: text(place.name), address: text(place.address), overview: text(place.overview), image: safeLink(text(place.image)), ...i18nOf(place.i18n), attribution: textList(answer.attribution) };
+  return { name: text(place.name), address: text(place.address), overview: text(place.overview), homepage: safeLink(text(place.homepage)), image: safeLink(text(place.image)), ...i18nOf(place.i18n), attribution: textList(answer.attribution) };
 }
 
 export const wordOf = (place: FunPlaceWords & { i18n?: FunPlaceI18n }, key: keyof FunPlaceWords, lang: string): string => place.i18n?.[lang]?.[key] || (place[key] ?? '');
 
-// 「문화 · 명소」 시트의 명소 탭 줄: 기준점에서 가까운 차례(웹 funPlaceRows 와 같은 차례)
+// 「문화 · 명소」 시트의 명소 탭 줄: 기준점에서 가까운 차례 · 고른 묶음만(웹 funPlaceRows 와 같은 차례)
 export interface FunPlaceRow { place: FunPlace; metres: number }
-export const funPlaceRows = (places: readonly FunPlace[], from: { lat: number; lng: number }): FunPlaceRow[] =>
-  places.map((place) => ({ place, metres: metresBetween(from, place) })).sort((left, right) => left.metres - right.metres);
+export const funPlaceRows = (places: readonly FunPlace[], from: { lat: number; lng: number }, group: SightGroup = 'all'): FunPlaceRow[] =>
+  places.filter((place) => inSightGroup(place.kind, group)).map((place) => ({ place, metres: metresBetween(from, place) })).sort((left, right) => left.metres - right.metres);
 
 // 누르자마자는 목록에 있던 것(이름 · 작은 사진)으로 열고 상세가 오면 채운다
 export function funPlaceView(place: FunPlace, detail: FunPlaceDetail | null | 'failed', attribution: string[], lang: string): FunPlaceView {
   const name = wordOf(place, 'name', lang);
   if (detail === null || detail === 'failed') {
-    return { kind: place.kind, name, address: '', overview: '', image: place.thumbnail, source: attribution.join(' · '), state: detail === null ? 'loading' : 'failed' };
+    return { kind: place.kind, name, address: '', overview: '', homepage: '', image: place.thumbnail, source: attribution.join(' · '), state: detail === null ? 'loading' : 'failed' };
   }
   return {
-    kind: place.kind, name: wordOf(detail, 'name', lang) || name, address: wordOf(detail, 'address', lang), overview: wordOf(detail, 'overview', lang),
+    kind: place.kind, name: wordOf(detail, 'name', lang) || name, address: wordOf(detail, 'address', lang), overview: wordOf(detail, 'overview', lang), homepage: wordOf(detail, 'homepage', lang),
     image: detail.image || place.thumbnail, source: (detail.attribution.length ? detail.attribution : attribution).join(' · '), state: 'ready',
   };
 }

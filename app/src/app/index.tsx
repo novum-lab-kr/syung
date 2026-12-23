@@ -43,6 +43,7 @@ import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { eventModalView, eventRows, fetchEvents, type DayEvent } from '../data/events';
 import type { EventKind } from '../sheets/eventKinds';
+import type { SightGroup } from '../sheets/funPlaceKinds';
 import { EVENT_PLACE_KEY, storedPlace, type EventPlace as EventSheetPlace } from '../sheets/eventSheetPlace';
 import { nextShopKind, type ShopKind } from '../sheets/shopKinds';
 import { setLineColors } from '../account/journey';
@@ -119,6 +120,7 @@ export default function MapScreen() {
   // 오늘 문화행사: 지도 핀은 웹 지도가 그리고, 상단 줄 · 목록 시트 · 행사 창은 앱이 그린다(자료는 서버에서 따로 받는다)
   const [eventsLoad, setEventsLoad] = useState<EventsLoad>({ kind: 'idle' });
   const [eventKind, setEventKind] = useState<EventKind>('all');
+  const [sightGroup, setSightGroup] = useState<SightGroup>('all');
   const [listTab, setListTab] = useState<ListTab>('events');   // 시트의 탭 — 켤 때마다 행사부터
   const [eventModal, setEventModal] = useState<EventPlace | null>(null);
   const [mapView, setMapView] = useState<{ lat: number; lng: number } | null>(null);
@@ -204,6 +206,7 @@ export default function MapScreen() {
     eventsWasOn.current = on;
     if (on) { keepShopKind(null); if (!opened) placeEvents('head'); loadEvents(); return; }
     setEventKind('all');
+    setSightGroup('all');
     setListTab('events');
     setEventModal(null);
   }, [keepShopKind, loadEvents, placeEvents]);
@@ -563,6 +566,7 @@ export default function MapScreen() {
 
   const needEvents = useCallback(() => { if (eventsLoad.kind === 'idle' || eventsLoad.kind === 'failed') loadEvents(); }, [eventsLoad.kind, loadEvents]);
   useEffect(() => { if (ready && eventsOn) send({ type: 'setEventKind', kind: eventKind }); }, [ready, eventsOn, eventKind, send]);
+  useEffect(() => { if (ready && eventsOn) send({ type: 'setSightGroup', group: sightGroup }); }, [ready, eventsOn, sightGroup, send]);
   const events = eventsLoad.kind === 'ready' ? eventsLoad.events : null;
   useEffect(() => { eventsNow.current = events ?? []; }, [events]);
   // 목록 기준점: 내 위치 → 지도 가운데(askView) → 검색 기준
@@ -571,7 +575,7 @@ export default function MapScreen() {
     ? { kind: 'rows', rows: eventRows(eventsLoad.events, listFrom, eventKind), filtered: eventKind !== 'all' }
     : { kind: eventsLoad.kind === 'failed' ? 'failed' : 'loading' };
   const sightList: SightListState = funPlaces.length
-    ? { kind: 'rows', rows: listTab === 'sights' ? funPlaceRows(funPlaces, listFrom) : [] }
+    ? { kind: 'rows', rows: listTab === 'sights' ? funPlaceRows(funPlaces, listFrom, sightGroup) : [] }
     : { kind: funPlacesFailed ? 'failed' : 'loading' };
   // 탭 바꾸기: 접혀 있으면 목록이 보이게 낮은 높이로 편다. 못 받은 목록이면 다시 받아 본다
   const pickTab = (tab: ListTab) => {
@@ -580,6 +584,10 @@ export default function MapScreen() {
     if (!myLocation) send({ type: 'askView' });
     if (tab === 'sights' && funPlacesFailed) loadFunPlaces();
     if (tab === 'events' && eventsLoad.kind === 'failed') loadEvents();
+  };
+  const pickGroup = (group: SightGroup) => {
+    setSightGroup(group);
+    if (!myLocation) send({ type: 'askView' });
   };
   const pickKind = (kind: EventKind) => {
     setEventKind(kind);
@@ -698,7 +706,7 @@ export default function MapScreen() {
         ) : null}
         {selected?.kind === 'bus' ? <BusSheet key={selected.selection.id} view={selected.view} followAgainId={selected.selection.kind === 'bus' && follow.letGo === selected.selection.id ? selected.selection.id : null} send={sendSheet} onClose={closeSheet} /> : null}
         {eventSheetShown ? (
-          <EventListSheet tab={listTab} onTab={pickTab} sights={sightList} onSight={({ place }) => {
+          <EventListSheet tab={listTab} onTab={pickTab} sights={sightList} group={sightGroup} onGroup={pickGroup} onSight={({ place }) => {
             send({ type: 'focusPoint', lat: place.lat, lng: place.lng, zoom: FUN_PLACE_ZOOM + 0.3 });
             openFunPlace(place, []);
           }} state={eventList} kind={eventKind} onKind={pickKind} place={eventPlace} onPlace={placeEvents} onPick={(index) => {

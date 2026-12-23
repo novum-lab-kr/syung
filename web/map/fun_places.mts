@@ -3,7 +3,7 @@
 // 응답 모양은 서버 server/services/fun_places.py 그대로(계획서 plans/feature/20261222-슝-나루-즐길-곳-함께-쓰기.md 「계약 정본」).
 // 셈은 위쪽 함수들(Node 시험이 부른다), 지도에 붙이기는 createFunPlaceLayer. 누른 곳의 자세히 보기는 화면 가운데 창(components/fun_place_modal.tsx).
 import { lang, tr } from '../i18n/index.mts';
-import type { GeoJSONSource, Map as MapLibre, PointLike } from 'maplibre-gl';
+import type { FilterSpecification, GeoJSONSource, Map as MapLibre, PointLike } from 'maplibre-gl';
 import { safeLink } from '../lib/course.mts';
 import type { CoursePlaceView } from '../lib/course.mts';
 import { metresBetween } from '../lib/place-search.mts';
@@ -11,11 +11,11 @@ import { distanceText, eventLabel } from './events.mts';
 import type { EventIconPart } from './events.mts';
 
 export type FunPlaceKind = 'landmark' | 'park' | 'nature' | 'heritage_site' | 'modern_heritage' | 'temple' | 'temple_stay' | 'traditional_experience' | 'heritage_center' | 'museum' | 'art_museum' | 'market';
-interface PlaceWords { name?:string; address?:string; overview?:string }
+interface PlaceWords { name?:string; address?:string; overview?:string; homepage?:string }
 type PlaceI18n = Record<string, PlaceWords>;
 export interface FunPlace { id:string; kind:string; lat:number; lng:number; thumbnail:string; name:string; i18n?:PlaceI18n }
 export interface FunPlacesResponse { ok:boolean; places:FunPlace[]; attribution:string[]; updatedAt:string | null }
-export interface FunPlaceDetail { id:string; kind:string; lat:number; lng:number; image:string; imageLicense:string; name:string; address:string; overview:string; i18n?:PlaceI18n }
+export interface FunPlaceDetail { id:string; kind:string; lat:number; lng:number; image:string; imageLicense:string; name:string; address:string; overview:string; homepage?:string; i18n?:PlaceI18n }   // homepage: 공식 홈페이지(http · https) — 없으면 '' · 옛 서버는 칸이 없다
 
 export const FUN_PLACES_URL = '/api/fun-places';
 export const FUN_PLACE_ZOOM = 15;
@@ -45,6 +45,19 @@ export const FUN_PLACE_LOOK:Record<FunPlaceKind | 'etc', { name:string; color:st
 export const funPlaceLook = (kind:string) => FUN_PLACE_LOOK[lookId(kind)];
 const lookId = (kind:string):FunPlaceKind | 'etc' => Object.hasOwn(FUN_PLACE_LOOK, kind) ? kind as FunPlaceKind : 'etc';
 
+// 명소 탭의 종류 줄(전체 + 핀 색과 같은 다섯 묶음 — 2026-12-23 사용자 결정 시안 A). 묶음에 없는 새 종류(etc)는 전체에만. look: 칸의 그림 · 색을 빌려 올 종류
+export type SightGroup = 'all' | 'landmark' | 'park' | 'history' | 'art' | 'market';
+export const SIGHT_GROUPS:{ id:SightGroup; look:FunPlaceKind | 'etc'; kinds:FunPlaceKind[] }[] = [
+  { id: 'all', look: 'etc', kinds: [] },
+  { id: 'landmark', look: 'landmark', kinds: ['landmark', 'modern_heritage'] },
+  { id: 'park', look: 'park', kinds: ['park', 'nature'] },
+  { id: 'history', look: 'heritage_site', kinds: ['heritage_site', 'temple', 'temple_stay', 'traditional_experience', 'heritage_center'] },
+  { id: 'art', look: 'museum', kinds: ['museum', 'art_museum'] },
+  { id: 'market', look: 'market', kinds: ['market'] },
+];
+const kindsOf = (group:SightGroup):string[] => SIGHT_GROUPS.find(({ id }) => id === group)?.kinds ?? [];
+const inGroup = (kind:string, group:SightGroup):boolean => group === 'all' || kindsOf(group).includes(kind);
+
 // 화면 언어의 글(서버가 그 언어 → 영어 차례로 채워 둔다 · 없으면 한국어 원문)
 const wordOf = (place:PlaceWords & { i18n?:PlaceI18n }, key:keyof PlaceWords):string => {
   const said = place.i18n?.[lang()]?.[key];
@@ -68,11 +81,11 @@ export function funPlacePoints(body:FunPlacesResponse | null) {
   return { type: 'FeatureCollection' as const, features };
 }
 
-// 「문화 · 명소」 시트의 명소 탭 줄: 기준점(내 위치 · 없으면 지도 가운데)에서 가까운 차례. 지도 점과 같은 곳만(자리 · 이름 없는 곳은 뺀다) · i 는 응답 places 의 자리
+// 「문화 · 명소」 시트의 명소 탭 줄: 기준점(내 위치 · 없으면 지도 가운데)에서 가까운 차례 · 고른 묶음만. 지도 점과 같은 곳만(자리 · 이름 없는 곳은 뺀다) · i 는 응답 places 의 자리
 export interface FunPlaceRow { i:number; place:FunPlace; metres:number }
-export function funPlaceRows(body:FunPlacesResponse | null, from:{ lat:number; lng:number }):FunPlaceRow[] {
+export function funPlaceRows(body:FunPlacesResponse | null, from:{ lat:number; lng:number }, group:SightGroup = 'all'):FunPlaceRow[] {
   return (body?.ok ? body.places : [])
-    .flatMap((place, i) => Number.isFinite(place.lat) && Number.isFinite(place.lng) && wordOf(place, 'name') ? [{ i, place, metres: metresBetween(from, place) }] : [])
+    .flatMap((place, i) => inGroup(place.kind, group) && Number.isFinite(place.lat) && Number.isFinite(place.lng) && wordOf(place, 'name') ? [{ i, place, metres: metresBetween(from, place) }] : [])
     .sort((left, right) => left.metres - right.metres);
 }
 // 줄 하나 → 행사 줄과 같은 칸(이름 · 종류 · 거리 · 사진). 종류 이름은 이미 화면 언어 · 딱지 색은 지도 핀 묶음 색
@@ -82,11 +95,13 @@ export function funPlaceRowView({ place, metres }:FunPlaceRow):{ place:CoursePla
 }
 
 // 창에 그릴 것: 누르자마자는 목록에 있던 것(이름 · 작은 사진)으로 열고 상세가 오면 채운다. state 는 소개 · 주소를 받는 중 · 받음 · 못 받음
-export interface FunPlaceView { name:string; kind:string; address:string; overview:string; image:string; source:string; state:'loading' | 'ready' | 'failed' }
+export interface FunPlaceView { name:string; kind:string; address:string; overview:string; homepage:string; image:string; source:string; state:'loading' | 'ready' | 'failed' }
+// 출처: 서버는 한국어 이름으로 준다 — 아는 이름만 화면 언어로, 나머지는 그대로
+const sourceName = (name:string):string => name === '한국관광공사 TourAPI' ? tr('한국관광공사 TourAPI') : name;
 export function funPlaceView(place:FunPlace, detail:FunPlaceDetail | null | 'failed', attribution:string[]):FunPlaceView {
-  const base = { kind: place.kind, source: attribution.join(' · ') };
-  if (!detail || detail === 'failed') return { ...base, name: wordOf(place, 'name'), address: '', overview: '', image: safeLink(place.thumbnail), state: detail ? 'failed' : 'loading' };
-  return { ...base, name: wordOf(detail, 'name'), address: wordOf(detail, 'address'), overview: wordOf(detail, 'overview'), image: safeLink(detail.image) || safeLink(place.thumbnail), state: 'ready' };
+  const base = { kind: place.kind, source: attribution.map(sourceName).join(' · ') };
+  if (!detail || detail === 'failed') return { ...base, name: wordOf(place, 'name'), address: '', overview: '', homepage: '', image: safeLink(place.thumbnail), state: detail ? 'failed' : 'loading' };
+  return { ...base, name: wordOf(detail, 'name'), address: wordOf(detail, 'address'), overview: wordOf(detail, 'overview'), homepage: safeLink(wordOf(detail, 'homepage')), image: safeLink(detail.image) || safeLink(place.thumbnail), state: 'ready' };
 }
 
 // 앱 지도 모드에서 누른 곳 → 앱에 보낼 칸(ui/app_bridge.mts FunPlaceTapInfo). 이름은 한국어 원문 — 번역 · 상세는 앱이 id 로 제 목록 · 상세 API 에서
@@ -97,9 +112,10 @@ type Theme = keyof typeof LABEL;
 export interface FunPlaceLayerOptions { map:MapLibre; fetcher:typeof fetch; theme:Theme; beforeId?:string; onLoad?:() => void }   // beforeId: 이 층 바로 아래에 넣는다(역 이름표) · onLoad: 받기가 끝날 때마다(못 받아도) — 상단 줄의 「불러오지 못했어요」 를 맞추게
 
 export function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }:FunPlaceLayerOptions) {
-  let body:FunPlacesResponse | null = null, fetchedAt = 0, loading:Promise<void> | null = null, enabled = false, added = false, failed = false, look = theme, alpha = 1;
+  let body:FunPlacesResponse | null = null, fetchedAt = 0, loading:Promise<void> | null = null, enabled = false, added = false, failed = false, look = theme, alpha = 1, group:SightGroup = 'all';
   const [PIN, NAME] = FUN_PLACE_LAYERS;
   const visibility = () => enabled ? 'visible' : 'none';
+  const filterOf = ():FilterSpecification | null => group === 'all' ? null : ['in', ['get', 'kind'], ['literal', kindsOf(group)]];
   function addLayers() {
     if (added) return;
     added = true;
@@ -110,7 +126,9 @@ export function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }:Fu
     map.addLayer({ id: NAME, type: 'symbol', source: SOURCE, minzoom: FUN_PLACE_ZOOM,
       layout: { visibility: visibility(), 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, 0.4], 'text-max-width': 9, 'symbol-sort-key': ['get', 'lat'] },
       paint: { 'text-color': LABEL[look].color, 'text-halo-color': LABEL[look].halo, 'text-halo-width': 1.4, 'text-opacity': alpha } }, before);
+    if (group !== 'all') applyFilter();
   }
+  const applyFilter = () => { for (const id of FUN_PLACE_LAYERS) if (map.getLayer(id)) map.setFilter(id, filterOf()) };
   // 오래됐거나 아직 비었으면 다시 받는다(서버가 나루에서 아직 못 받았으면 빈 목록이 온다). 실패하면 있던 목록 그대로
   function refresh():Promise<void> {
     if (body?.places.length && Date.now() - fetchedAt <= REFRESH_MS) return Promise.resolve();
@@ -127,6 +145,8 @@ export function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }:Fu
     get body() { return body },   // 목록 탭용: 받아 둔 응답(아직 없으면 null)
     get attribution() { return body?.attribution ?? [] },
     load: refresh,
+    get group() { return group },
+    setGroup(next:SightGroup) { if (next === group) return; group = next; applyFilter() },   // 고른 묶음만 지도에도
     setEnabled(on:boolean) {
       enabled = on;
       if (on) { addLayers(); void refresh() }

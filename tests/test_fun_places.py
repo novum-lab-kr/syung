@@ -78,6 +78,13 @@ class SlimTest(unittest.TestCase):
             place = slim_place(naru_place(image=image))
             self.assertEqual((place["image"], place["thumbnail"], place["imageLicense"]), ("", "", ""))
 
+    def test_homepage_http_or_https_only(self):
+        for link, kept in (("http://x.kr", True), ("https://x.kr/a?b=1", True), ("javascript:alert(1)", False), ("www.x.kr", False),
+                           ("https://", False), ("http://x.kr y", False), ("ftp://x.kr", False), (7, False)):
+            with self.subTest(link=link):
+                place = slim_place(naru_place(homepage={"ko": link, "en": None, "ja": None}))
+                self.assertEqual(place["texts"]["homepage"], {"ko": link} if kept else {})
+
 
 class ServiceTest(unittest.TestCase):
     def setUp(self):
@@ -126,6 +133,37 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual((place["address"], place["overview"], place["imageLicense"]), ("서울특별시 용산구 남산공원길 105", "서울을 내려다보는 전망대", "Type3"))
         self.assertEqual(place["i18n"]["zh-Hant"], {"name": "N Seoul Tower", "overview": "An observatory"})   # 영문 주소가 없으면 뺀다 → 한국어
         self.assertIsNone(self.service().detail("hp-2"))   # 서울 밖
+
+    def test_detail_homepage(self):
+        self.items = [naru_place(homepage={"ko": "http://www.nseoultower.co.kr", "en": "https://www.nseoultower.co.kr/eng", "ja": None})]
+        place = self.service().detail("hp-126535")["place"]
+        self.assertEqual(place["homepage"], "http://www.nseoultower.co.kr")
+        self.assertEqual({lang: words["homepage"] for lang, words in place["i18n"].items()},
+                         dict.fromkeys(("en", "ja", "zh-Hans", "zh-Hant"), "https://www.nseoultower.co.kr/eng"))
+        self.assertNotIn("homepage", self.service().places()["places"][0])   # 목록 응답은 그대로
+
+    def test_detail_without_homepage_is_blank(self):
+        for extra in ({}, {"homepage": None}, {"homepage": {"ko": None, "en": None, "ja": None}}):   # 첫째: 나루가 아직 칸을 안 줄 때
+            with self.subTest(extra=extra):
+                place = slim_place(naru_place(**extra))
+                self.assertEqual(place["texts"]["homepage"], {})
+        place = self.service().detail("hp-126535")["place"]
+        self.assertEqual(place["homepage"], "")
+        self.assertNotIn("homepage", place["i18n"]["en"])
+
+    def test_homepage_is_kept_in_the_file(self):
+        self.items = [naru_place(homepage={"ko": "http://www.nseoultower.co.kr", "en": None, "ja": None})]
+        self.service().places()
+        self.error = urllib.error.URLError("down")
+        self.pass_time(REFRESH_SECONDS)
+        self.assertEqual(self.service().detail("hp-126535")["place"]["homepage"], "http://www.nseoultower.co.kr")
+
+    def test_old_file_without_homepage_still_answers(self):
+        old = slim_place(naru_place())
+        del old["texts"]["homepage"]
+        CourseCache(self.folder).write("fun_places", {"savedAt": self.wall, "places": [old]})
+        place = self.service().detail("hp-126535")["place"]
+        self.assertEqual((self.calls, place["name"], place["homepage"]), (0, "남산서울타워", ""))
 
     def test_refreshes_every_six_hours(self):
         service = self.service()

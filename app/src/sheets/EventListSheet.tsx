@@ -1,6 +1,6 @@
 // 오늘 문화행사 목록(아래 시트): 웹 components/event_list.tsx. 제목 · 종류 동그라미 줄은 위에 고정(FoldSheet 머리) · 목록만 스크롤한다.
 // 내 위치(없으면 지도 가운데)에서 가까운 차례. 줄을 누르면 자세히 보기 창(목록은 그대로). 고른 종류는 지도 핀도 같이 따른다.
-// 제목 아래 탭 둘(행사 · 명소 — 2026-12-23 사용자 결정 · 웹과 같다). 명소 탭은 종류 줄 없이 즐길 곳을 가까운 차례로 — 수백 곳이라 아래로 밀 때마다 PAGE 줄씩 더 그린다.
+// 제목 아래 탭 둘(행사 · 명소 — 2026-12-23 사용자 결정 · 웹과 같다). 명소 탭도 같은 모양의 종류 줄(전체 + 핀 색 다섯 묶음 — 2026-12-23 사용자 결정 시안 A)과 즐길 곳을 가까운 차례로 — 수백 곳이라 아래로 밀 때마다 PAGE 줄씩 더 그린다.
 // 줄 모양 = 역 시트 「오늘 뭐 하지?」 카드(썸네일 · 이름 · 분류 · 거리 · 행사 줄) — 썸네일은 그림이 없거나 못 받으면 새싹 얼굴.
 import { liveText } from '../i18n/names';
 import { LANG, t } from '../i18n/t';
@@ -10,8 +10,8 @@ import { CALENDAR, EventPicture } from '../components/EventKindMark';
 import { FoldSheet } from '../components/FoldSheet';
 import { distanceText, eventText, type EventRow } from '../data/events';
 import { wordOf, type FunPlaceRow } from '../data/funPlaceRead';
-import { FUN_PLACE_LOOK, funPlaceLookId } from './funPlaceKinds';
-import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventLookId, type EventKind } from './eventKinds';
+import { FUN_PLACE_LOOK, funPlaceLookId, SIGHT_GROUPS, type SightGroup } from './funPlaceKinds';
+import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventLookId, type EventIconPart, type EventKind } from './eventKinds';
 import type { EventPlace } from './eventSheetPlace';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -67,27 +67,37 @@ function Row({ view, onPick, first }: { view: RowView; onPick(): void; first: bo
 }
 
 const ALL_COLOR = '#141414';   // 「전체」를 골랐을 때(웹 --syung-ink)
-// 종류 동그라미 여섯: 안 고르면 종이색 바탕 + 종류 색 그림, 고르면 종류 색 바탕 + 흰 그림 + 노란 고리. 이름은 이 줄만 짧은 말(eventTab.*)
-function KindRow({ kind, onKind }: { kind: EventKind; onKind(kind: EventKind): void }) {
+// 종류 동그라미 하나: 안 고르면 종이색 바탕 + 종류 색 그림, 고르면 종류 색 바탕 + 흰 그림 + 노란 고리. color null = 「전체」
+interface KindDotProps { name: string; label?: string; icon: EventIconPart[]; color: string | null; on: boolean; onPress(): void }
+function KindDot({ name, label = name, icon, color, on, onPress }: KindDotProps) {
   const theme = useTheme();
+  const paint = color ?? (on ? ALL_COLOR : theme.color.ink);
   return (
-    <View style={styles.kinds} accessibilityLabel={t('events.kinds')}>
-      {EVENT_KINDS.map(({ id, name }) => {
-        const on = id === kind;
-        const look = EVENT_LOOK[eventLookId(id)];
-        const color = id === 'all' ? (on ? ALL_COLOR : theme.color.ink) : look.color;
-        return (
-          <Pressable key={id} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: on }} onPress={() => onKind(id)} style={styles.kind}>
-            <View style={[styles.circle, on ? [styles.circleOn, { backgroundColor: color, borderColor: theme.color.syung }] : { backgroundColor: theme.color.paper, borderColor: theme.color.rule }]}>
-              <EventPicture icon={id === 'all' ? CALENDAR : look.icon} color={on ? '#ffffff' : color} size={22} />
-            </View>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.kindName, { color: on ? theme.color.ink : theme.color.muted, fontFamily: theme.font.round }]}>{t(`eventTab.${id}`)}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={onPress} style={styles.kind}>
+      <View style={[styles.circle, on ? [styles.circleOn, { backgroundColor: paint, borderColor: theme.color.syung }] : { backgroundColor: theme.color.paper, borderColor: theme.color.rule }]}>
+        <EventPicture icon={icon} color={on ? '#ffffff' : paint} size={22} />
+      </View>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.kindName, { color: on ? theme.color.ink : theme.color.muted, fontFamily: theme.font.round }]}>{name}</Text>
+    </Pressable>
   );
 }
+// 행사 분류 줄. 이름은 이 줄만 짧은 말(eventTab.*)
+const KindRow = ({ kind, onKind }: { kind: EventKind; onKind(kind: EventKind): void }) => (
+  <View style={styles.kinds} accessibilityLabel={t('events.kinds')}>
+    {EVENT_KINDS.map(({ id, name }) => {
+      const look = EVENT_LOOK[eventLookId(id)];
+      return <KindDot key={id} name={t(`eventTab.${id}`)} label={name} icon={id === 'all' ? CALENDAR : look.icon} color={id === 'all' ? null : look.color} on={id === kind} onPress={() => onKind(id)} />;
+    })}
+  </View>
+);
+// 명소 묶음 줄(웹 GroupRow)
+const GroupRow = ({ group, onGroup }: { group: SightGroup; onGroup(group: SightGroup): void }) => (
+  <View style={styles.kinds} accessibilityLabel={t('funPlaces.groups')}>
+    {SIGHT_GROUPS.map(({ id, look }) => (
+      <KindDot key={id} name={t(`sightGroup.${id}`)} icon={FUN_PLACE_LOOK[look].icon} color={id === 'all' ? null : FUN_PLACE_LOOK[look].color} on={id === group} onPress={() => onGroup(id)} />
+    ))}
+  </View>
+);
 
 // 행사 · 명소 탭(웹 .segmented.event-switch)
 const TABS: ListTab[] = ['events', 'sights'];
@@ -108,15 +118,16 @@ function TabRow({ tab, onTab }: { tab: ListTab; onTab(tab: ListTab): void }) {
 }
 
 const PAGE = 40;   // 명소를 한 번에 더 그리는 줄 수
-interface Props { tab: ListTab; onTab(tab: ListTab): void; sights: SightListState; onSight(row: FunPlaceRow): void; state: EventListState; kind: EventKind; onKind(kind: EventKind): void; place: EventPlace; onPlace(place: EventPlace): void; onPick(index: number): void }
+interface Props { tab: ListTab; onTab(tab: ListTab): void; sights: SightListState; group: SightGroup; onGroup(group: SightGroup): void; onSight(row: FunPlaceRow): void; state: EventListState; kind: EventKind; onKind(kind: EventKind): void; place: EventPlace; onPlace(place: EventPlace): void; onPick(index: number): void }
 
-export function EventListSheet({ tab, onTab, sights, onSight, state, kind, onKind, place, onPlace, onPick }: Props) {
+export function EventListSheet({ tab, onTab, sights, group, onGroup, onSight, state, kind, onKind, place, onPlace, onPick }: Props) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const onSights = tab === 'sights';
   const [shownSights, setShownSights] = useState(PAGE);
   const more = useCallback(() => setShownSights((count) => count + PAGE), []);
   const pickTab = (next: ListTab) => { setShownSights(PAGE); onTab(next); };
+  const pickGroup = (next: SightGroup) => { setShownSights(PAGE); onGroup(next); };
   const note = (text: string) => <Text style={[styles.empty, body, { color: theme.color.muted }]}>{text}</Text>;
   const eventContent = () => {
     if (state.kind === 'loading') return note(t('events.loading'));
@@ -127,6 +138,7 @@ export function EventListSheet({ tab, onTab, sights, onSight, state, kind, onKin
   const sightContent = () => {
     if (sights.kind === 'loading') return note(t('funPlaces.listLoading'));
     if (sights.kind === 'failed') return note(t('funPlaces.listFailed'));
+    if (!sights.rows.length) return note(t('funPlaces.noneGroup'));
     return sights.rows.slice(0, shownSights).map((row, index) => <Row key={row.place.id} view={sightView(row)} first={index === 0} onPick={() => onSight(row)} />);
   };
   const head = (
@@ -139,14 +151,14 @@ export function EventListSheet({ tab, onTab, sights, onSight, state, kind, onKin
         <View style={[styles.bar, styles.barRight, { backgroundColor: theme.color.syung }]} />
       </View>
       <TabRow tab={tab} onTab={pickTab} />
-      {onSights ? null : <KindRow kind={kind} onKind={onKind} />}
+      {onSights ? <GroupRow group={group} onGroup={pickGroup} /> : <KindRow kind={kind} onKind={onKind} />}
     </>
   );
   const list = onSights ? sights : state;
   const listed = list.kind === 'rows' && list.rows.length > 0;
   const moreLeft = onSights && sights.kind === 'rows' && shownSights < sights.rows.length;
   return (
-    <FoldSheet head={head} place={place} onPlace={onPlace} listKey={onSights ? tab : kind} onNearEnd={moreLeft ? more : undefined}>
+    <FoldSheet head={head} place={place} onPlace={onPlace} listKey={onSights ? `${tab}-${group}` : kind} onNearEnd={moreLeft ? more : undefined}>
       <View>
         {listed ? <View style={[styles.rail, { backgroundColor: theme.color.syung }]} /> : null}
         {listed ? <View style={styles.dots} pointerEvents="none">{[0, 1, 2, 3].map((order) => <View key={order} style={[styles.dot, { backgroundColor: theme.color.secondary }]} />)}</View> : null}
