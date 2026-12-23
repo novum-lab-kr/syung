@@ -39,6 +39,9 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, cast
 
 from server.config import MemberConfig, avatar_dir
+from server.services.i18n import body_lang
+from server.sources.apns import DEVICE_TOKEN
+from server.sources.fcm import REGISTRATION_TOKEN
 from server.services.apple_token import CLOCK_SKEW, AppleTokenVerifier, TokenRejected, nonce_hash
 from server.services.account import USAGE_KINDS, USAGE_MOST, stats_view, today_kst
 from server.services.fare import month_view
@@ -62,6 +65,7 @@ if TYPE_CHECKING:   # 타입만
 SESSION_AGE = 30 * 24 * 3600
 STATE_AGE = 600   # 제공자 화면에서 돌아올 때까지
 TRIES, TRY_WINDOW = 20, 600
+ALERT_BEFORE = (5, 10, 15, 30)   # 매일 출근길 알림: 출발 몇 분 전(2026-12-23 사용자 결정 D1)
 TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")   # ASCII 숫자만 · fullmatch 로 전체를 본다(끝 개행 · 유니코드 숫자 거부)
 # 한국 안 좌표만(장소는 카카오 장소 검색에서 고른다)
 LAT_RANGE, LNG_RANGE = (32.0, 39.5), (124.0, 132.0)
@@ -256,9 +260,34 @@ def _route(value: object) -> str | None:
     return json.dumps(route, ensure_ascii=False, separators=(",", ":"))
 
 
+def _alert(value: object) -> int | None:
+    """알림 칸 {"before": 5 · 10 · 15 · 30} → 출발 몇 분 전. null 이면 꺼짐(None)."""
+    if value is None:
+        return None
+    before: object = cast("dict[str, Any]", value).get("before") if isinstance(value, dict) else None
+    if isinstance(before, bool) or not isinstance(before, int) or before not in ALERT_BEFORE:
+        raise ValueError("알림은 출발 5 · 10 · 15 · 30분 전 가운데 하나예요")
+    return before
+
+
+def clean_push_device(body: object) -> tuple[str, str, str]:
+    """기기 등록 본문 {platform: ios|android, token, lang?} → (platform, token, lang). 틀리면 ValueError(토큰 값은 글에 싣지 않는다)."""
+    row = cast("dict[str, Any]", body) if isinstance(body, dict) else {}
+    platform, token, lang = row.get("platform"), row.get("token"), body_lang(row.get("lang"))
+    shapes = {"ios": DEVICE_TOKEN, "android": REGISTRATION_TOKEN}
+    if not isinstance(platform, str) or platform not in shapes:
+        raise ValueError("platform 은 ios · android 예요")
+    if not isinstance(token, str) or not shapes[platform].fullmatch(token):
+        raise ValueError("기기 토큰이 틀려요")
+    if lang is None:
+        raise ValueError("언어가 틀려요")
+    return platform, token, lang
+
+
 def clean_ticket(body: object) -> dict[str, Any]:
-    """발권 · 고치기 본문 {name, from:{name,lat,lng}, to:{…}, depart:"HH:MM", days:[1..7], route?:{…}, via?:{name,lat,lng}} → 저장할 값.
-    via 가 없거나 null 이면 경유지 없음. 틀리면 ValueError."""
+    """발권 · 고치기 본문 {name, from:{name,lat,lng}, to:{…}, depart:"HH:MM", days:[1..7], route?:{…}, via?:{name,lat,lng},
+    alert?:{before}|null} → 저장할 값. via 가 없거나 null 이면 경유지 없음. alert 칸이 아예 없으면 값에 alert_before 를 싣지 않는다
+    (알림을 모르는 옛 앱 · 웹이 고칠 때 켜 둔 알림이 꺼지지 않게 — store 가 그대로 둔다). 틀리면 ValueError."""
     if not isinstance(body, dict):
         raise ValueError("본문은 JSON 객체예요")
     body = cast("dict[str, Any]", body)   # JSON 객체 — 키는 늘 글자
@@ -275,7 +304,8 @@ def clean_ticket(body: object) -> dict[str, Any]:
         raise ValueError("타는 날은 1(월)~7(일) 목록이에요")
     days = cast("list[int]", days)   # 위에서 1~7 수 목록인지 봤다
     via = None if body.get("via") is None else _place(body.get("via"), "경유")
-    return {"name": name.strip(), "from_name": origin["name"], "from_lat": origin["lat"], "from_lng": origin["lng"],
+    alert: dict[str, Any] = {"alert_before": _alert(body["alert"])} if "alert" in body else {}
+    return {**alert, "name": name.strip(), "from_name": origin["name"], "from_lat": origin["lat"], "from_lng": origin["lng"],
             "to_name": dest["name"], "to_lat": dest["lat"], "to_lng": dest["lng"], "depart_at": depart,
             "days": ",".join(str(day) for day in sorted(set(days))), "route": _route(body.get("route")),
             "via_name": via["name"] if via else None, "via_lat": via["lat"] if via else None, "via_lng": via["lng"] if via else None}
@@ -288,7 +318,8 @@ def ticket_view(row: dict[str, Any]) -> dict[str, Any]:
             "to": {"name": row["to_name"], "lat": row["to_lat"], "lng": row["to_lng"]},
             "depart": row["depart_at"], "days": [int(day) for day in (row["days"] or "").split(",") if day],
             "route": json.loads(row["route"]) if row.get("route") else None,
-            "via": {"name": row["via_name"], "lat": row["via_lat"], "lng": row["via_lng"]} if row.get("via_name") else None}
+            "via": {"name": row["via_name"], "lat": row["via_lat"], "lng": row["via_lng"]} if row.get("via_name") else None,
+            "alert": {"before": row["alert_before"]} if row.get("alert_before") else None}
 
 
 class WebhookError(Exception):
@@ -679,3 +710,15 @@ class MemberService:
 
     def delete_ticket(self, user_id: int, ticket_id: int) -> bool:
         return self.store.delete_ticket(user_id, ticket_id)
+
+    # ---- 매일 출근길 알림을 받을 기기(보내기는 services/commute_alert.py) ----
+    def set_push_device(self, token: str | None, body: object) -> bool:
+        """이 로그인(token)의 기기를 적는다. 그사이 로그아웃했으면 False. 틀리면 ValueError."""
+        platform, device_token, lang = clean_push_device(body)
+        if not token:
+            return False
+        return self.store.set_push_device(token_hash(token), platform, device_token, lang, int(self._clock()))
+
+    def drop_push_device(self, token: str | None) -> None:
+        if token:
+            self.store.drop_push_device(token_hash(token))

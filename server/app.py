@@ -17,6 +17,7 @@ from server.jobs.crowd import crowd_loop
 from server.jobs.debug_prune import prune_loop
 from server.jobs.bus_samples import background_loop
 from server.jobs.station_probe import station_probe_loop
+from server.jobs.commute_alert import commute_alert_loop
 from server.jobs.health import baseline_loop, probe_loop
 from server.jobs.ride_activity import ride_activity_loop
 from server.jobs.ride_share import ride_share_loop
@@ -57,6 +58,8 @@ def main() -> None:
         threading.Thread(target=ride_activity_loop, args=(services.ride_activity,), daemon=True).start()   # 길찾기 Live Activity 푸시
     if services.ride_share.enabled:
         threading.Thread(target=ride_share_loop, args=(services.ride_share,), daemon=True).start()   # 타고 가기 위치 공유 따라가기
+    if services.commute_alert.ready:
+        threading.Thread(target=commute_alert_loop, args=(services.commute_alert,), daemon=True).start()   # 매일 출근길 알림
     Server((config.host, config.port), make_handler(services, config.response_seconds)).serve_forever()
 
 

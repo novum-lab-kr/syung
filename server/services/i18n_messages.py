@@ -112,6 +112,10 @@ MESSAGES: dict[str, dict[str, str]] = {   # 오류 글
     '출발지와 도착지 좌표가 필요해요 (from=위도,경도&to=위도,경도)': {"en": 'Start and destination coordinates are required (from=latitude,longitude&to=latitude,longitude)', "ja": '出発地と到着地の座標が必要です（from=緯度,経度&to=緯度,経度）', "zh-Hans": '需要出发地和目的地坐标（from=纬度,经度&to=纬度,经度）', "zh-Hant": '需要出發地和目的地座標（from=緯度,經度&to=緯度,經度）'},
     '카카오가 보낸 요청이 아니에요': {"en": "This request isn't from Kakao", "ja": 'カカオからのリクエストではありません', "zh-Hans": '该请求并非来自Kakao', "zh-Hant": '該請求並非來自Kakao'},
     '타일 번호가 그 줌의 범위 밖이에요': {"en": 'The tile number is out of range for that zoom', "ja": 'タイル番号がそのズームの範囲外です', "zh-Hans": '瓦片编号超出该缩放级别的范围', "zh-Hant": '圖磚編號超出該縮放層級的範圍'},
+    '알림은 출발 5 · 10 · 15 · 30분 전 가운데 하나예요': {"en": 'The alert must be 5, 10, 15 or 30 minutes before departure', "ja": '通知は出発の5・10・15・30分前のいずれかです', "zh-Hans": '提醒须为出发前5、10、15或30分钟', "zh-Hant": '提醒須為出發前5、10、15或30分鐘'},
+    'platform 은 ios · android 예요': {"en": 'platform must be ios or android', "ja": 'platform は ios・android のいずれかです', "zh-Hans": 'platform 须为 ios 或 android', "zh-Hant": 'platform 須為 ios 或 android'},
+    '기기 토큰이 틀려요': {"en": 'The device token is invalid', "ja": 'デバイストークンが正しくありません', "zh-Hans": '设备令牌不正确', "zh-Hant": '裝置權杖不正確'},
+    '언어가 틀려요': {"en": 'The language is invalid', "ja": '言語が正しくありません', "zh-Hans": '语言不正确', "zh-Hant": '語言不正確'},
     '타는 날은 1(월)~7(일) 목록이에요': {"en": 'Riding days must be a list of 1 (Mon) to 7 (Sun)', "ja": '乗る曜日は1（月）〜7（日）のリストです', "zh-Hans": '乘车日须为1（周一）~7（周日）的列表', "zh-Hant": '乘車日須為1（週一）~7（週日）的列表'},
     '회원 기능을 잠시 쓸 수 없어요': {"en": 'Account features are temporarily unavailable', "ja": '会員機能は一時的に利用できません', "zh-Hans": '会员功能暂时无法使用', "zh-Hant": '會員功能暫時無法使用'},
     '회원 기능이 꺼져 있어요': {"en": 'Account features are turned off', "ja": '会員機能はオフです', "zh-Hans": '会员功能已关闭', "zh-Hant": '會員功能已關閉'},
@@ -152,6 +156,14 @@ LIVE: dict[str, dict[str, str]] = {   # Live Activity 카드 · 알림(ko 는 ri
     'alert_left': {"en": '{1} stops to {0}', "ja": '{0}まであと{1}駅', "zh-Hans": '距{0}还有{1}站', "zh-Hant": '距{0}還有{1}站'},
     'alert_arrive': {"en": "You're almost at {0}", "ja": 'もうすぐ{0}に着きます', "zh-Hans": '快到{0}了', "zh-Hant": '快到{0}了'},
     'alert_transfer': {"en": 'Transfer to {0} after you get off', "ja": '降りたら{0}に乗り換えます', "zh-Hans": '下车后换乘{0}', "zh-Hant": '下車後換乘{0}'},
+    # 매일 출근길 알림(ko 는 commute_alert.py 원래 글)
+    'commute_here': {"en": 'Your train is now at {0}', "ja": '乗る電車は今{0}にいます', "zh-Hans": '您要坐的列车现在在{0}', "zh-Hant": '您要搭的列車現在在{0}'},
+    'commute_away': {"en": '{1} stops to {0} · {2}', "ja": '{0}まであと{1}駅 · {2}', "zh-Hans": '距{0}还有{1}站 · {2}', "zh-Hant": '距{0}還有{1}站 · {2}'},
+    'commute_away_one': {"en": '1 stop to {0} · {2}', "ja": '{0}まであと1駅 · {2}', "zh-Hans": '距{0}还有1站 · {2}', "zh-Hant": '距{0}還有1站 · {2}'},
+    'commute_named': {"en": '{0} · leave at {1}', "ja": '{0} {1}出発', "zh-Hans": '{0} {1}出发', "zh-Hant": '{0} {1}出發'},
+    'commute_soon': {"en": '{0}: leave in {1} min', "ja": '{0}、{1}分後に出発です', "zh-Hans": '{0}，{1}分钟后出发', "zh-Hant": '{0}，{1}分鐘後出發'},
+    'commute_leave': {"en": 'Leave at {0}', "ja": '{0}出発', "zh-Hans": '{0}出发', "zh-Hant": '{0}出發'},
+    'commute_board': {"en": 'Leave at {0} · {2} from {1}', "ja": '{0}出発 · {1}から{2}', "zh-Hans": '{0}出发 · 在{1}乘{2}', "zh-Hant": '{0}出發 · 在{1}搭{2}'},
     'done': {"en": 'Arrived!', "ja": '到着！', "zh-Hans": '到达！', "zh-Hant": '到達！'},
 }
 

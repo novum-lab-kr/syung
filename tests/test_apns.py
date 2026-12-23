@@ -249,6 +249,19 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(json.loads(data[0][3]), self.payload())
         self.assertEqual(data[0][1], END_STREAM)
 
+    def test_alert_push_uses_the_app_topic_and_expires(self):
+        """일반 알림(매일 출근길): topic 은 번들 그대로 · 종류 alert · 출발 시각에 버린다."""
+        self.replies = [SERVER_SETTINGS + _ok(1)]
+        payload = {"aps": {"alert": {"title": "출근", "body": "08:10 출발"}}, "type": "commute", "ticketId": 1}
+        self.assertTrue(self.client().send_alert(DEVICE, payload, 1_800_000_000, "commute-1-2026-12-01").ok)
+        frames = self.wires[0].frames()
+        block = next(item[3] for item in frames if item[0] == 1)
+        self.assertIn(b"\x0eapns-push-type\x05alert", block)
+        self.assertIn(b"\x0fapns-expiration\x0a1800000000", block)
+        self.assertIn(b"\x10apns-collapse-id\x14commute-1-2026-12-01", block)
+        self.assertNotIn(b"push-type.liveactivity", block)
+        self.assertEqual(json.loads(next(item[3] for item in frames if item[0] == 0)), payload)
+
     def test_sandbox_host(self):
         self.replies = [SERVER_SETTINGS + _ok(1)]
         self.client(sandbox=True).send_live_activity(DEVICE, self.payload())

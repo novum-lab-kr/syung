@@ -150,7 +150,7 @@ class BackgroundTest(unittest.TestCase):
 
 
 class AppTest(unittest.TestCase):
-    def run_main(self, every, push=False, share=False):
+    def run_main(self, every, push=False, share=False, commute=False):
         events = []
         config = SubwayConfig(host="127.0.0.1", port=38199, burst_every=every, response_seconds=1.75)
         services = SimpleNamespace(
@@ -159,6 +159,7 @@ class AppTest(unittest.TestCase):
             fun_places=SimpleNamespace(ensure_fresh=Mock()),   # 즐길 곳 미리 받기
             ride_activity=SimpleNamespace(ready=push),   # 길찾기 Live Activity 차례(APNs · FCM 가운데 하나라도 있으면)
             ride_share=SimpleNamespace(enabled=share),   # 타고 가기 위치 공유 따라가기(회원 · SYUNG_RIDE_SHARE 가 켜졌을 때)
+            commute_alert=SimpleNamespace(ready=commute),   # 매일 출근길 알림(회원 · 푸시 · SYUNG_COMMUTE_ALERT 가 켜졌을 때)
         )
         threads = []
 
@@ -225,6 +226,11 @@ class AppTest(unittest.TestCase):
         self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
         self.assertEqual(threads[-1], (app.ride_share_loop, (services.ride_share,), True))
 
+    def test_main_starts_commute_alert_loop_only_when_it_is_ready(self):
+        events, threads, services = self.run_main(0, commute=True)
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
+        self.assertEqual(threads[-1], (app.commute_alert_loop, (services.commute_alert,), True))
+
     def test_main_continues_after_journey_creation_fails_in_warm_thread(self):
         events = []
 
@@ -234,6 +240,7 @@ class AppTest(unittest.TestCase):
             health = object()
             ride_activity = SimpleNamespace(ready=False)
             ride_share = SimpleNamespace(enabled=False)
+            commute_alert = SimpleNamespace(ready=False)
             crowd = object()
 
             @property

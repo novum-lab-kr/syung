@@ -326,7 +326,7 @@ class MemberHttpTest(unittest.TestCase):
         issued = self.request("POST", "/api/me/tickets", cookie=session, body=TICKET)
         self.assertEqual(issued.status, 201)
         self.assertEqual(issued.json, {"id": 1, "name": "출근", "from": TICKET["from"], "to": TICKET["to"], "depart": "08:10", "days": [1, 2, 4, 5],
-                                       "route": None, "via": None})
+                                       "route": None, "via": None, "alert": None})
         back = self.request("POST", "/api/me/tickets", cookie=session, body=dict(TICKET, name="퇴근", **{"from": TICKET["to"], "to": TICKET["from"]}, depart="18:30"))
         self.assertEqual(back.status, 201, "같은 요일에 여러 장")
         listed = self.request("GET", "/api/me/tickets", cookie=session).json["tickets"]
@@ -568,9 +568,11 @@ class MemberStoreTest(unittest.TestCase):
             store.add_session("hash-a", user_id, 1_800_000_000, 1_800_086_400)
             with pg_helper.connect(store.url) as conn:   # 12번까지만 돈 운영 DB 흉내 — 옛 기기 종류가 적힌 채
                 conn.execute("UPDATE sessions SET device='iphone/safari'")
+                conn.execute("DROP TABLE push_devices")   # 14번이 더한 것은 되물린다
+                conn.execute("ALTER TABLE tickets DROP COLUMN alert_before, DROP COLUMN alert_sent")
                 conn.execute("UPDATE schema_version SET version=12")
             again = MemberStore(store.url, store.path)
-            self.assertEqual(again.schema_version(), 13)
+            self.assertEqual(again.schema_version(), MIGRATIONS[-1][0])
             with pg_helper.connect(store.url) as conn:
                 self.assertEqual(conn.execute("SELECT token_hash, user_id, device FROM sessions").fetchall(), [("hash-a", user_id, "")])
             self.assertEqual(again.session_user("hash-a", 1_800_000_001), (user_id, 1_800_000_000), "로그인은 그대로")

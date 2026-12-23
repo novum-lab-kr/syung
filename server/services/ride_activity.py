@@ -133,11 +133,11 @@ class LiveRail:
             body = live.snapshot([line], watch=False)
             rows: object = body.get("trains") if body.get("ok") else None
             trains[line] = [cast("Row", row) for row in cast("list[Any]", rows) if isinstance(row, dict)] if isinstance(rows, list) else []
-            fetched[line] = _fetched_at(body)
+            fetched[line] = fetched_at(body)
         return _LiveView(trains, fetched, cast("dict[str, list[Row]]", live.all_lines_now()) if lines else {})
 
 
-def _fetched_at(body: Row) -> float:
+def fetched_at(body: Row) -> float:
     """snapshot 을 바깥에서 받은 때(유닉스 초) — 모르면 0(낡은 것으로 본다). 노선별 받기(viewport)는 옛 자료를 줘도 fetchedAt 이
     지금이라 warnings 로 가른다."""
     if body.get("mode") == "viewport" and body.get("warnings"):
@@ -179,6 +179,7 @@ class _LiveView:
 
 class Pusher(Protocol):
     def send_live_activity(self, device_token: str, payload: dict[str, Any], priority: int = 10) -> PushResult: ...
+    def send_alert(self, device_token: str, payload: dict[str, Any], expires_at: int, collapse_id: str) -> PushResult: ...   # 매일 출근길 알림이 같이 쓴다
 
 
 class AndroidPusher(Protocol):

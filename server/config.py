@@ -405,6 +405,17 @@ class RideShareConfig:
 
 
 @dataclass
+class CommuteAlertConfig:
+    """매일 출근길 알림(2026-12-23 계획서 20261223). SYUNG_COMMUTE_ALERT=0 이면 아무에게도 보내지 않는다(설정 · 기기 저장은 그대로 받는다).
+    푸시 열쇠는 타고 가기 알림과 같은 APNS_* · FCM_SERVICE_ACCOUNT_FILE."""
+    enabled: bool = True
+
+    @classmethod
+    def from_env(cls) -> CommuteAlertConfig:
+        return cls(enabled=_env("SYUNG_COMMUTE_ALERT", "1").strip() != "0")
+
+
+@dataclass
 class ApnsConfig:
     """Apple 푸시(APNs) — 길찾기 Live Activity 갱신(2026-12-01). 열쇠가 없으면 꺼진다.
 

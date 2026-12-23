@@ -31,11 +31,18 @@ PUT    /api/me/avatar                 사진: Content-Type image/webp · image/j
                                          400(형식 · 크기 · 메타데이터) · 413 / 캐릭터: Content-Type application/json {character} → 200 내 정보
 DELETE /api/me/avatar                 → 200 내 정보(기본 캐릭터로 · 올린 사진 파일 지움)
 GET    /api/me/avatar/<이름>           → 200 사진(지금 내 사진일 때만 — 남의 · 지난 사진은 404). 이름이 바뀌면 주소가 바뀌어 오래 캐시한다
-GET    /api/me/tickets                → {"tickets":[{id,name,from:{name,lat,lng},to:{…},depart:"HH:MM",days:[1..7],route:{…}|null,via:{name,lat,lng}|null}]} · 401
+GET    /api/me/tickets                → {"tickets":[{id,name,from:{name,lat,lng},to:{…},depart:"HH:MM",days:[1..7],route:{…}|null,via:{name,lat,lng}|null,
+                                         alert:{before:5|10|15|30}|null}]} · 401
                                          (via: 경유지 — 발권 본문에 via 를 넣으면 저장, 없거나 null 이면 경유지 없음)
 POST   /api/me/tickets                → 201 승차권 한 장(발권) · 400(검사 실패) · 409(20장 넘음)
 PUT    /api/me/tickets/<번호>          → 200 고친 한 장 · 404(남의 것 · 없음)
+                                         alert(2026-12-23 매일 출근길 알림 — 출발 몇 분 전): 발권 · 고치기 본문에 같이 싣는다. null 이면 끔.
+                                         칸이 없으면 발권은 꺼짐 · 고치기는 지금 설정 그대로(옛 앱 · 웹)
 DELETE /api/me/tickets/<번호>          → 204 · 404
+PUT    /api/me/push-device            {platform: ios|android, token(APNs 기기 토큰 hex · FCM 등록 토큰), lang?} → 204 · 400 · 401.
+                                         매일 출근길 알림을 받을 이 기기(로그인 하나에 하나 — 다시 부르면 바꾼다). 알림을 켠 승차권이 하나도
+                                         안 남거나 로그아웃 · 탈퇴하면 서버가 지운다(다시 켤 때 다시 부른다)
+DELETE /api/me/push-device            → 204(이 로그인의 기기 지움 — 없어도 204)
 GET    /api/me/stats                  → 내 통계 {joinedAt,daysTogether,tickets,weeklyRides,recent:{days,openDays,route,ticket},
                                          year:{openDays,route,ticket},daily:[{day,open,route,ticket}]}
 POST   /api/me/usage                  {kind: open|route|ticket} → 204(오늘 그 종류 +1) · 400
@@ -194,7 +201,7 @@ def _route(members: MemberService, method: str, bare: str, query: dict[str, list
     ticket = TICKET_PATH.fullmatch(bare)
     photo = PHOTO_PATH.fullmatch(bare)
     rides = bare == RIDES_PATH and record_ride is not None
-    if bare not in ("/me", "/me/tickets", "/me/profile", "/me/avatar") + ACCOUNT_PATHS and not ticket and not photo and not rides:
+    if bare not in ("/me", "/me/tickets", "/me/profile", "/me/avatar", PUSH_DEVICE_PATH) + ACCOUNT_PATHS and not ticket and not photo and not rides:
         return _error(404, "not_found", "없는 주소예요")
     token = session_token(headers)
     user_id = members.user_id(token)
@@ -204,6 +211,8 @@ def _route(members: MemberService, method: str, bare: str, query: dict[str, list
     user_id = cast("int", user_id)   # me 가 있으면 user_id 도 있다
     if rides:
         return _rides(members, method, user_id, read_body, cast("RecordRide", record_ride))   # 위에서 있는 것을 봤다
+    if bare == PUSH_DEVICE_PATH:
+        return _push_device(members, method, token, read_body)
     if bare in ACCOUNT_PATHS:
         return _account(members, method, bare, user_id, read_body)
     if bare == "/me":
@@ -250,7 +259,20 @@ def _route(members: MemberService, method: str, bare: str, query: dict[str, list
 
 # 계정 칸(/me/sessions · /me/export)은 2026-12-14 사용자 결정으로 뺐다 — 옛 앱이 불러도 로그인 확인 전에 404(401 이 아니라 로그아웃되지 않는다)
 ACCOUNT_PATHS = ("/me/stats", "/me/usage", "/me/location-consent")
+PUSH_DEVICE_PATH = "/me/push-device"
 RIDES_PATH = "/me/rides"
+
+
+def _push_device(members: MemberService, method: str, token: str | None, read_body: ReadBody) -> Response:
+    """매일 출근길 알림을 받을 기기 — 이 로그인에 하나. 토큰은 응답 · 로그에 싣지 않는다."""
+    if method == "PUT":
+        def save(body: object) -> Response:
+            return Response(204, "empty") if members.set_push_device(token, body) else _error(401, *LOGIN_NEEDED)
+        return _with_body(read_body, save)
+    if method == "DELETE":
+        members.drop_push_device(token)
+        return Response(204, "empty")
+    return _error(405, "method_not_allowed", "이 주소에서 할 수 없는 요청이에요")
 
 
 def _rides(members: MemberService, method: str, user_id: int, read_body: ReadBody, record_ride: RecordRide) -> Response:

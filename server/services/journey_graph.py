@@ -23,7 +23,8 @@ import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any, cast
+from functools import lru_cache
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from server.clock import KST
 from server.config import JourneyConfig
@@ -61,6 +62,7 @@ TIE_PENALTY = 3 * 60          # fastest plan: a change must save 3 minutes to be
 # 먼 역까지 걸어가는 길과 가까운 역에서 한 정거장 타고 가는 길이 같은 열차를 타면 도착이 같아 환승 벌점만큼 걷는 길이 이기고,
 # 노선을 빼고 다시 찾기로는 못 나온다(2026-11-29 용두 → 개봉: 신설동까지 1010m 걷기만 나오고 2호선 용두 → 신설동 길이 없었다)
 LESS_WALK_WEIGHT = 2.0
+WAY_GAP = 120                  # 타는 시간으로 방향을 가를 때 두 방향이 이만큼은 달라야 한다(초 — _ride_way)
 REALTIME_HORIZON = 45 * 60    # use the live feed for boardings up to this far ahead
 BUS_RADIUS_M = 600            # bus stops considered at either end
 MAX_BUS_STOPS = 24
@@ -896,6 +898,96 @@ def next_live_train(live: Live, line: str, at: int, toward: int, after: datetime
     """타고 가기 Live Activity(services/ride_activity.py): at 역을 toward 쪽으로 after 뒤에 떠날 첫 실시간 열차(길찾기와 같은 셈)."""
     found = _next_live(live, line, at, toward, after)
     return found[1] if found else None
+
+
+class _Way(NamedTuple):
+    """열차 한 대로 a → b 를 가는 길 하나."""
+    label: str           # 방향 이름(위치 피드의 상행 · 하행 · 내선 · 외선)
+    path: tuple[int, ...]   # a 부터 b 까지 서는 역
+    seconds: int
+    local: bool          # 방향 이름이 다 있다 — 역을 건너뛰는 급행 차례 · 지선 이음이 끼지 않아 정거장 수를 셀 수 있다
+
+
+@lru_cache(maxsize=4096)
+def _ways(line: str, a: int, b: int) -> tuple[_Way, ...]:
+    """운행 계통에서 a 를 떠나 b 에 닿는 길들(같은 길은 하나로). 2호선 본선처럼 도는 노선은 두 방향이 다 나온다."""
+    found: dict[tuple[int, ...], _Way] = {}
+    for order, where in RUNS.get(line, ()):
+        for start in where.get(a, ()):
+            path = [a]
+            for stop in order[start + 1:]:
+                if stop == a:
+                    break   # 한 바퀴 돌아왔다
+                path.append(stop)
+                if stop == b:
+                    break
+            if path[-1] != b or len(path) < 2 or tuple(path) in found:
+                continue
+            pairs = list(zip(path, path[1:]))
+            hops = [hop for hop in (_hop(line, x, y) for x, y in pairs) if hop is not None]
+            labels = [_label(line, x, y) for x, y in pairs]
+            label = labels[0]
+            if label is None or len(hops) != len(pairs) or any(name not in (label, None) for name in labels):
+                continue
+            found[tuple(path)] = _Way(label, tuple(path), sum(hops), None not in labels)
+    return tuple(found.values())
+
+
+def _ride_way(line: str, board: int, alight: int, seconds: float) -> _Way | None:
+    """board 에서 타 alight 에서 내리는 길. 저장된 승차권에는 두 역과 타는 시간만 있어, 방향이 둘이면 타는 시간이 가까운 쪽으로 고른다
+    (두 쪽 차이가 WAY_GAP 안이면 모른다 — None). 한 방향에서는 역마다 서는 차례(가장 긴 길)를 쓴다."""
+    best: dict[str, _Way] = {}
+    for way in _ways(line, board, alight):
+        old = best.get(way.label)
+        if old is None or (not way.local, -len(way.path)) < (not old.local, -len(old.path)):
+            best[way.label] = way
+    ranked = sorted(best.values(), key=lambda way: abs(way.seconds - seconds))
+    if not ranked or (len(ranked) > 1 and abs(ranked[1].seconds - seconds) - abs(ranked[0].seconds - seconds) < WAY_GAP):
+        return None
+    return ranked[0]
+
+
+def _reaches(line: str, way: _Way, end: int | None) -> bool:
+    """행선지 end 인 열차가 way 의 내릴 역까지 가나(모르는 행선지는 거르지 않는다 — 고른 뒤 boarding_train 이 모름으로 본다)."""
+    if end is None or end == way.path[-1]:
+        return True
+    return end not in way.path and _runs_in_order(line, (way.path[0], way.path[-1], end))
+
+
+def boarding_train(live: Live, line: str, board: int, alight: int, seconds: float, after: datetime) -> tuple[int, int] | None:
+    """매일 출근길 알림(services/commute_alert.py): board 역에서 after 뒤에 처음 탈 열차가 (지금 있는 역, board 까지 남은 정거장).
+    seconds 는 board → alight 타는 시간. 확실하지 않으면 None — 급행 · 행선지를 모르는 열차 · 이미 그 역에 있는 열차 · 갈래마다 정거장 수가
+    다른 자리 · 2호선에서 열차와 타는 역 사이에 성수가 끼는 자리(번호가 바뀌어 같은 열차인지 모른다)."""
+    way = _ride_way(line, board, alight, seconds)
+    if way is None:
+        return None
+    trains = [row for row in live.get(line) or [] if _reaches(line, way, _ride_end(line, str(row.get("destination", ""))))]
+    found = _next_live({line: trains}, line, board, way.path[1], after)
+    if found is None:
+        return None
+    train = found[1]
+    at, status = station_id(line, str(train.get("station", ""))), str(train.get("status", "")).replace(" ", "")
+    if at is None or train.get("express") or station_id(line, str(train.get("destination", ""))) is None or status not in ("진입", "도착", "출발", "전역출발"):
+        return None
+    ahead = 0
+    if status == "전역출발":   # 그 역이 아니라 앞 역을 떠났다는 소식 — 앞 역에 있는 것으로 센다
+        before = [stop for stop in ADJ[line] if _label(line, stop, at) == way.label]
+        if len(before) != 1:
+            return None
+        if at == board:
+            return before[0], 1
+        ahead, last = 1, before[0]
+    else:
+        last = at
+    if at == board:
+        return None
+    paths = [up.path for up in _ways(line, at, board) if up.local and up.label == way.label]
+    longest = max(paths, key=len, default=())   # 역마다 서는 차례 — 나머지는 그 역 몇을 건너뛰는 급행 차례여야 한다(아니면 갈래)
+    if not longest or any(not set(path) <= set(longest) for path in paths):
+        return None
+    if line == "2호선" and station_id(line, RING_SWAP_STATION) in longest[0 if ahead else 1:]:
+        return None
+    return last, len(longest) - 1 + ahead
 
 
 def _web_timing(line: str) -> tuple[float, int]:

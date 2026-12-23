@@ -459,12 +459,13 @@ class PushResult:
 
 
 class ApnsClient:
-    """APNs 로 Live Activity 를 고친다. 연결은 하나 두고 요청은 잠가서 하나씩 보낸다."""
+    """APNs 로 Live Activity 를 고치고(send_live_activity) 보통 알림을 보낸다(send_alert). 연결은 하나 두고 요청은 잠가서 하나씩 보낸다."""
 
     def __init__(self, token: ProviderToken, bundle_id: str, sandbox: bool = False,
                  connect: Callable[[str, int, float], Wire] = tls_connect, timeout: float = 10.0):
         self.token = token
         self.topic = f"{bundle_id}.push-type.liveactivity"
+        self.alert_topic = bundle_id
         self.host = SANDBOX_HOST if sandbox else PRODUCTION_HOST
         self._connect, self._timeout = connect, timeout
         self._connection: Http2Connection | None = None
@@ -482,16 +483,27 @@ class ApnsClient:
             raise ApnsError("device token shape")
         if priority not in (5, 10):
             raise ApnsError("priority")
+        return self._send(device_token, payload, [("apns-push-type", "liveactivity"), ("apns-topic", self.topic),
+                                                  ("apns-priority", str(priority))])
+
+    def send_alert(self, device_token: str, payload: dict[str, Any], expires_at: int, collapse_id: str) -> PushResult:
+        """보통 알림 하나(매일 출근길 알림). payload = {"aps": {"alert": {"title", "body"}, …}, …}. expires_at(유닉스 초)까지 못 전하면
+        Apple 이 버린다(폰이 꺼져 있다가 출발한 뒤에 울리지 않게). collapse_id(64바이트까지)가 같으면 폰에 하나만 남는다 — 답을 못 받아
+        다시 보낸 것이 이미 닿은 것과 겹치지 않게. 토큰 · 몸통이 틀리면 ApnsError."""
+        if not DEVICE_TOKEN.fullmatch(device_token):
+            raise ApnsError("device token shape")
+        return self._send(device_token, payload, [("apns-push-type", "alert"), ("apns-topic", self.alert_topic),
+                                                  ("apns-priority", "10"), ("apns-expiration", str(expires_at)),
+                                                  ("apns-collapse-id", collapse_id)])
+
+    def _send(self, device_token: str, payload: dict[str, Any], kind: list[tuple[str, str]]) -> PushResult:
+        path = f"/3/device/{device_token}"
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         if len(body) > PAYLOAD_MAX:
             raise ApnsError("payload too large")
-        return self._send(f"/3/device/{device_token}", body, priority)
-
-    def _send(self, path: str, body: bytes, priority: int) -> PushResult:
         renewed = False
         for attempt in range(3):
-            fields = [("authorization", f"bearer {self.token.bearer()}"), ("apns-push-type", "liveactivity"),
-                      ("apns-topic", self.topic), ("apns-priority", str(priority))]
+            fields = [("authorization", f"bearer {self.token.bearer()}"), *kind]
             try:
                 status, data = self._request(encode_request_headers(path, self.host, fields), body)
             except _Retry:

@@ -127,6 +127,20 @@ MIGRATIONS: list[tuple[int, str]] = [
     # 13(2026-12-14): 내 정보 「계정」 칸(로그인 기기 목록)을 뺐다 — 이미 적힌 기기 종류를 비운다. 칸은 남긴다(기본값 '' ·
     # 옛 SQLite 옮기기 · 대조가 같은 칸을 쓴다). 칸을 지우려면 그 둘을 정리한 뒤 새 번호로.
     (13, CLEAR_DEVICES),
+    # 14(2026-12-23 매일 출근길 알림): 승차권마다 알림(alert_before 출발 몇 분 전 · NULL 이면 꺼짐 · alert_sent 마지막으로 알린 출발 날짜) +
+    # 알림 받을 기기. 기기는 로그인 하나에 하나 — 세션이 지워지면(로그아웃 · 관리자 로그아웃 · 탈퇴) 토큰도 같이 지워진다.
+    # 새 칸 · 새 표는 TABLES 에 넣지 않는다(TABLES 는 옛 SQLite 12번 모양과 주고받을 때만 쓴다).
+    (14, """
+        ALTER TABLE tickets ADD COLUMN alert_before INTEGER;
+        ALTER TABLE tickets ADD COLUMN alert_sent TEXT;
+        CREATE TABLE push_devices (
+            session_hash TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
+            platform TEXT NOT NULL,
+            token TEXT NOT NULL UNIQUE,
+            lang TEXT NOT NULL,
+            updated_at BIGINT NOT NULL
+        )
+    """),
 ]
 # 옮기기 · 되돌리기 · 대조가 다루는 표(외래 키 차례) — (이름, 칸 차례, 줄을 가리는 열쇠 칸 수: 앞에서부터)
 TABLES: list[tuple[str, tuple[str, ...], int]] = [
@@ -163,6 +177,12 @@ USAGE_DAYS = 365   # 날짜별 사용 횟수는 1년(오늘 포함 365일) 보�
 
 TICKET_COLUMNS = ("name", "from_name", "from_lat", "from_lng", "to_name", "to_lat", "to_lng", "depart_at", "days", "route",
                   "via_name", "via_lat", "via_lng")
+
+
+def _forget_unused_devices(conn: Conn, user_id: int) -> None:
+    """알림이 켜진 승차권이 하나도 안 남은 회원의 기기 토큰을 지운다."""
+    conn.execute("DELETE FROM push_devices WHERE session_hash IN (SELECT token_hash FROM sessions WHERE user_id=%s) "
+                 "AND NOT EXISTS (SELECT 1 FROM tickets WHERE user_id=%s AND alert_before IS NOT NULL)", (user_id, user_id))
 
 
 def _day(seconds: int) -> str:
@@ -552,35 +572,103 @@ class MemberStore:
 
     # ---- 승차권(출발지 → 도착지 · 출발 시각 · 타는 날 · 고른 경로) ----
     def tickets(self, user_id: int) -> list[dict[str, Any]]:
-        return self._all(f"SELECT id, {', '.join(TICKET_COLUMNS)} FROM tickets WHERE user_id=%s ORDER BY created_at, id", (user_id,))
+        return self._all(f"SELECT id, {', '.join(TICKET_COLUMNS)}, alert_before FROM tickets WHERE user_id=%s ORDER BY created_at, id", (user_id,))
 
     def ticket(self, user_id: int, ticket_id: int) -> dict[str, Any] | None:
-        row = self._read(f"SELECT id, {', '.join(TICKET_COLUMNS)} FROM tickets WHERE id=%s AND user_id=%s", (ticket_id, user_id))
+        row = self._read(f"SELECT id, {', '.join(TICKET_COLUMNS)}, alert_before FROM tickets WHERE id=%s AND user_id=%s", (ticket_id, user_id))
         return row
 
     def add_ticket(self, user_id: int, values: dict[str, Any], now: int, limit: int) -> int | None:
-        """새 승차권 번호. 이미 limit 장이면 None(만들지 않는다)."""
+        """새 승차권 번호. 이미 limit 장이면 None(만들지 않는다). values 에 alert_before 가 없으면 알림은 꺼진 채."""
         def work(conn: Conn) -> int | None:
             count = cast("dict[str, int]", conn.execute("SELECT count(*) AS n FROM tickets WHERE user_id=%s", (user_id,)).fetchone())["n"]
             if count >= limit:
                 return None
-            names = ", ".join(TICKET_COLUMNS)
-            marks = ", ".join("%s" for _ in TICKET_COLUMNS)
+            names = ", ".join((*TICKET_COLUMNS, "alert_before"))
+            marks = ", ".join("%s" for _ in (*TICKET_COLUMNS, "alert_before"))
             made = conn.execute(cast("Any", f"INSERT INTO tickets (user_id, {names}, created_at, updated_at) VALUES (%s, {marks}, %s, %s) "
-                                             "RETURNING id"), (user_id, *(values[name] for name in TICKET_COLUMNS), now, now)).fetchone()
+                                             "RETURNING id"), (user_id, *(values[name] for name in TICKET_COLUMNS), values.get("alert_before"),
+                                                              now, now)).fetchone()
             return cast("dict[str, int]", made)["id"]
         return self._write(work)
 
     def update_ticket(self, user_id: int, ticket_id: int, values: dict[str, Any], now: int) -> bool:
-        """그 사람의 승차권이 없으면 False."""
-        sets = ", ".join(f"{name}=%s" for name in TICKET_COLUMNS)
-        return self._write(lambda conn: conn.execute(
-            f"UPDATE tickets SET {sets}, updated_at=%s WHERE id=%s AND user_id=%s",
-            (*(values[name] for name in TICKET_COLUMNS), now, ticket_id, user_id)).rowcount > 0)
+        """그 사람의 승차권이 없으면 False. values 에 alert_before 가 없으면(알림을 모르는 옛 앱 · 웹) 알림 설정은 그대로 둔다.
+        켜진 알림을 끄면 — 남은 알림이 하나도 없을 때 그 회원의 기기 토큰도 지운다."""
+        columns = (*TICKET_COLUMNS, "alert_before") if "alert_before" in values else TICKET_COLUMNS
+        sets = ", ".join(f"{name}=%s" for name in columns)
+
+        def work(conn: Conn) -> bool:
+            before = conn.execute("SELECT alert_before FROM tickets WHERE id=%s AND user_id=%s", (ticket_id, user_id)).fetchone()
+            if before is None:
+                return False
+            conn.execute(cast("Any", f"UPDATE tickets SET {sets}, updated_at=%s WHERE id=%s AND user_id=%s"),
+                         (*(values[name] for name in columns), now, ticket_id, user_id))
+            if before["alert_before"] is not None:
+                _forget_unused_devices(conn, user_id)
+            return True
+        return self._write(work)
 
     def delete_ticket(self, user_id: int, ticket_id: int) -> bool:
-        return self._write(lambda conn: conn.execute("DELETE FROM tickets WHERE id=%s AND user_id=%s",
-                                                     (ticket_id, user_id)).rowcount > 0)
+        """지웠나. 마지막 알림이 켜진 승차권이었으면 그 회원의 기기 토큰도 지운다."""
+        def work(conn: Conn) -> bool:
+            gone = conn.execute("DELETE FROM tickets WHERE id=%s AND user_id=%s RETURNING alert_before", (ticket_id, user_id)).fetchone()
+            if gone is not None and gone["alert_before"] is not None:
+                _forget_unused_devices(conn, user_id)
+            return gone is not None
+        return self._write(work)
+
+    # ---- 매일 출근길 알림(services/commute_alert.py) ----
+    def set_push_device(self, session_hash: str, platform: str, token: str, lang: str, now: int) -> bool:
+        """이 로그인의 기기 하나를 적는다(다시 부르면 바꾼다). 같은 토큰이 다른 로그인에 있으면 옮겨 온다(한 폰에서 계정을 바꾼 때).
+        그사이 로그아웃했으면 적지 않고 False."""
+        def work(conn: Conn) -> bool:
+            if conn.execute("SELECT 1 FROM sessions WHERE token_hash=%s AND expires_at>%s FOR UPDATE", (session_hash, now)).fetchone() is None:
+                return False
+            conn.execute("DELETE FROM push_devices WHERE token=%s AND session_hash<>%s", (token, session_hash))
+            conn.execute("INSERT INTO push_devices (session_hash, platform, token, lang, updated_at) VALUES (%s, %s, %s, %s, %s) "
+                         "ON CONFLICT (session_hash) DO UPDATE SET platform=excluded.platform, token=excluded.token, "
+                         "lang=excluded.lang, updated_at=excluded.updated_at", (session_hash, platform, token, lang, now))
+            return True
+        return self._write(work)
+
+    def drop_push_device(self, session_hash: str) -> None:
+        self._write(lambda conn: conn.execute("DELETE FROM push_devices WHERE session_hash=%s", (session_hash,)))
+
+    def drop_push_token(self, token: str) -> None:
+        """푸시 서버가 못 쓰는 토큰이라고 답했다."""
+        self._write(lambda conn: conn.execute("DELETE FROM push_devices WHERE token=%s", (token,)))
+
+    def alert_tickets(self, departs: list[str], platforms: list[str], now: int) -> list[dict[str, Any]]:
+        """출발 시각이 departs('HH:MM' 들) 가운데 하나고 알림이 켜졌고, 살아 있는 로그인의 기기(platforms)가 있는 승차권."""
+        return self._all("SELECT id, name, depart_at, days, route, alert_before, alert_sent, updated_at FROM tickets t "
+                         "WHERE alert_before IS NOT NULL AND depart_at=ANY(%s) AND EXISTS (SELECT 1 FROM push_devices d "
+                         "JOIN sessions s ON s.token_hash=d.session_hash WHERE s.user_id=t.user_id AND s.expires_at>%s "
+                         "AND d.platform=ANY(%s)) ORDER BY id", (departs, now, platforms))
+
+    def claim_alert(self, seen: dict[str, Any], day: str, platforms: list[str], now: int) -> list[dict[str, Any]]:
+        """그 승차권의 day('YYYY-MM-DD' 출발 날짜) 몫을 차지하고 보낼 기기(platform · token · lang)를 준다. 이미 보냈거나 seen(alert_tickets 의 줄)을
+        읽은 뒤 고쳤거나 · 끄거나 · 지웠거나 · 기기가 없어졌으면 빈 목록. 보내기 전에 적으므로 서버가 다시 켜져도 두 번 보내지 않는다."""
+        def work(conn: Conn) -> list[dict[str, Any]]:
+            devices = conn.execute(
+                "SELECT d.platform, d.token, d.lang FROM push_devices d JOIN sessions s ON s.token_hash=d.session_hash "
+                "JOIN tickets t ON t.user_id=s.user_id WHERE t.id=%s AND s.expires_at>%s AND d.platform=ANY(%s) ORDER BY d.updated_at",
+                (seen["id"], now, platforms)).fetchall()
+            if not devices:
+                return []
+            claimed = conn.execute(
+                "UPDATE tickets SET alert_sent=%s WHERE id=%s AND (alert_sent IS NULL OR alert_sent<%s) AND alert_before=%s "
+                "AND depart_at=%s AND days=%s AND updated_at=%s",
+                (day, seen["id"], day, seen["alert_before"], seen["depart_at"], seen["days"], seen["updated_at"])).rowcount
+            return devices if claimed else []
+        return self._write(work)
+
+    def prune_push_devices(self, now: int, unused_for: int) -> int:
+        """끝난 로그인의 기기와, 알림이 켜진 승차권 없이 unused_for 초가 지난 기기를 지운다 → 지운 수."""
+        return self._write(lambda conn: conn.execute(
+            "DELETE FROM push_devices d USING sessions s WHERE s.token_hash=d.session_hash AND (s.expires_at<=%s OR (d.updated_at<=%s "
+            "AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.user_id=s.user_id AND t.alert_before IS NOT NULL)))",
+            (now, now - unused_for)).rowcount)
 
     # ---- 관리(주인만 — routes/admin.py) ----
     def admin_stats(self, since: tuple[int, int, int], first_day: int) -> dict[str, Any]:

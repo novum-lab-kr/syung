@@ -13,6 +13,7 @@ from server.services.admin import AdminService
 from server.services.bug_reports import BugReportService
 from server.services.buildings import BuildingTileService
 from server.services.bus import BusArrivalService, BusLiveService
+from server.services.commute_alert import CommuteAlertService, live_trains
 from server.services.course import CourseService
 from server.services.crowd import CrowdService
 from server.services.debug import DebugService
@@ -51,6 +52,7 @@ class Services:
         self._members, self._admin, self._weather = members, None, weather
         self._course, self._crowd = course, crowd
         self._ride_activity, self._ride_share = ride_activity, ride_share
+        self._commute_alert: CommuteAlertService | None = None
         self._buildings, self._roads, self._shops, self._sidewalks = buildings, roads, shops, sidewalks
         self._bug_reports = bug_reports
         self._fun_places = fun_places
@@ -203,6 +205,16 @@ class Services:
                 members = self.members
                 self._ride_share = RideShareService(members.store, members_on=lambda: members.enabled, rail=LiveRail(lambda: self.live))
             return self._ride_share
+
+    @property
+    def commute_alert(self) -> CommuteAlertService:
+        """매일 출근길 알림: 승차권 · 기기는 회원 DB, 푸시 연결은 타고 가기 알림 것을 같이 쓴다."""
+        with self._lock:
+            if self._commute_alert is None:
+                members, rides = self.members, self.ride_activity
+                self._commute_alert = CommuteAlertService(members.store, members_on=lambda: members.enabled, trains=live_trains(lambda: self.live),
+                                                          apple=rides.pusher, android=rides.android_pusher)
+            return self._commute_alert
 
     @property
     def admin(self) -> AdminService:
