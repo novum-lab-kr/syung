@@ -107,7 +107,7 @@ var EventList = ({ state, kind, onKind, onPick }) => /* @__PURE__ */ a(M, { chil
 		class: "event-head station-sheet",
 		children: [/* @__PURE__ */ a("div", {
 			class: "course-h",
-			children: /* @__PURE__ */ a("span", { children: tr("오늘 문화행사") })
+			children: /* @__PURE__ */ a("span", { children: tr("문화 · 명소") })
 		}), /* @__PURE__ */ a(KindRow, {
 			kind,
 			onKind

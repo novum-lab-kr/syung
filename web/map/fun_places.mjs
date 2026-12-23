@@ -1,6 +1,6 @@
 import { lang, tr } from "../i18n/index.mjs";
 import { safeLink } from "../lib/course.mjs";
-import { eventLabel, pinImage } from "./events.mjs";
+import { eventLabel } from "./events.mjs";
 // web/map/fun_places.mts
 var FUN_PLACES_URL = "/api/fun-places";
 var SOURCE = "fun-places";
@@ -178,16 +178,15 @@ var funPlaceTapInfo = (place) => ({
 });
 var LABEL = {
 	light: {
-		color: "#141414",
+		color: "#6b675c",
 		halo: "#ffffff"
 	},
 	dark: {
-		color: "#f4f1e8",
+		color: "#c9c4b6",
 		halo: "#141414"
 	}
 };
-var PIN_IMAGE = "fun-place-pin-";
-function createFunPlaceLayer({ map, fetcher, theme, onLoad }) {
+function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }) {
 	let body = null, fetchedAt = 0, loading = null, enabled = false, added = false, failed = false, look = theme, alpha = 1;
 	const [PIN, NAME] = FUN_PLACE_LAYERS;
 	const visibility = () => enabled ? "visible" : "none";
@@ -198,38 +197,22 @@ function createFunPlaceLayer({ map, fetcher, theme, onLoad }) {
 			type: "geojson",
 			data: funPlacePoints(body)
 		});
-		for (const [id, style] of Object.entries(FUN_PLACE_LOOK)) if (!map.hasImage(PIN_IMAGE + id)) {
-			const image = pinImage(style);
-			if (image) map.addImage(PIN_IMAGE + id, image, { pixelRatio: 3 });
-		}
-		const icon = [
-			"concat",
-			PIN_IMAGE,
-			["get", "kind"]
-		];
+		const before = beforeId && map.getLayer(beforeId) ? beforeId : void 0;
 		map.addLayer({
 			id: PIN,
-			type: "symbol",
+			type: "circle",
 			source: SOURCE,
 			minzoom: 15,
-			layout: {
-				visibility: visibility(),
-				"icon-image": icon,
-				"icon-anchor": "bottom",
-				"icon-size": [
-					"interpolate",
-					["linear"],
-					["zoom"],
-					15,
-					.95,
-					17,
-					1.15
-				],
-				"icon-allow-overlap": true,
-				"icon-ignore-placement": true
-			},
-			paint: { "icon-opacity": alpha }
-		});
+			layout: { visibility: visibility() },
+			paint: {
+				"circle-radius": 3,
+				"circle-color": "#8a8676",
+				"circle-stroke-width": 1.5,
+				"circle-stroke-color": "#ffffff",
+				"circle-opacity": alpha,
+				"circle-stroke-opacity": alpha
+			}
+		}, before);
 		map.addLayer({
 			id: NAME,
 			type: "symbol",
@@ -238,20 +221,20 @@ function createFunPlaceLayer({ map, fetcher, theme, onLoad }) {
 			layout: {
 				visibility: visibility(),
 				"text-field": ["get", "name"],
-				"text-font": ["Noto Sans Bold"],
-				"text-size": 12,
+				"text-font": ["Noto Sans Regular"],
+				"text-size": 11,
 				"text-anchor": "top",
-				"text-offset": [0, .25],
+				"text-offset": [0, .4],
 				"text-max-width": 9,
 				"symbol-sort-key": ["get", "lat"]
 			},
 			paint: {
 				"text-color": LABEL[look].color,
 				"text-halo-color": LABEL[look].halo,
-				"text-halo-width": 1.6,
+				"text-halo-width": 1.4,
 				"text-opacity": alpha
 			}
-		});
+		}, before);
 	}
 	function refresh() {
 		if (body?.places.length && Date.now() - fetchedAt <= REFRESH_MS) return Promise.resolve();
@@ -290,7 +273,8 @@ function createFunPlaceLayer({ map, fetcher, theme, onLoad }) {
 		setFade(next) {
 			alpha = next;
 			if (map.getLayer(PIN)) {
-				map.setPaintProperty(PIN, "icon-opacity", alpha);
+				map.setPaintProperty(PIN, "circle-opacity", alpha);
+				map.setPaintProperty(PIN, "circle-stroke-opacity", alpha);
 				map.setPaintProperty(NAME, "text-opacity", alpha);
 			}
 		},

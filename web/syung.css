@@ -458,6 +458,7 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .event-kind-float{--event-ctrl:34px;position:absolute;z-index:3;top:14px;left:10px;right:calc(10px + var(--event-ctrl) + var(--space-2));display:flex;pointer-events:none}
 @media(pointer:coarse){.event-kind-float{--event-ctrl:44px}}
 .event-kind-float[hidden]{display:none}
+.event-kind-poster{width:15px;height:15px}
 .fun-near{position:absolute;top:calc(100% + var(--space-2));left:0;min-height:var(--event-ctrl);padding:0 var(--space-4);border:0;border-radius:var(--radius-pill);background:var(--syung);color:var(--syung-ink);box-shadow:var(--shadow);font:var(--weight-bold) var(--text-14) var(--round);pointer-events:auto;cursor:pointer}
 .fun-failed{max-width:100%;padding-block:var(--space-2);background:var(--paper);color:var(--ink);text-align:left}
 .event-kind-float .event-kinds{box-sizing:border-box;height:var(--event-ctrl);align-items:stretch;background:var(--paper);box-shadow:var(--shadow);pointer-events:auto}

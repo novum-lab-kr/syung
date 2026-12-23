@@ -6,60 +6,81 @@ var EVENTS_URL = "/api/course/events";
 var SOURCE = "day-events";
 var EVENT_LAYERS = [
 	"day-events-dot",
-	"day-events-name",
-	"day-events-pin"
+	"day-events-long",
+	"day-events-soon",
+	"day-events-picked"
 ];
 var REFRESH_MS = 18e5;
 var DOT = "#e8467c";
-var PIN_IMAGE = "day-event-pin-";
-var PIN_SHAPE = "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z";
-var PIN_SCALE = 1.6;
-var PIN_ZOOM = 13;
-var ICON_IN_PIN = 7.6;
-function pinImage({ color, icon }) {
-	const width = 15 * PIN_SCALE, height = 19 * PIN_SCALE;
-	const canvas = document.createElement("canvas");
-	canvas.width = Math.round(width * 3);
-	canvas.height = Math.round(height * 3);
-	const pen = canvas.getContext("2d");
+var INK = "#141414";
+var PAPER = "#ffffff";
+var YELLOW = "#ffd400";
+var EDGE = {
+	light: INK,
+	dark: "#f4f1e8"
+};
+var PLATE_IMAGE = "day-event-plate-";
+var PLATE_RATIO = 3;
+var LONG_ZOOM = 15;
+var SOON_ZOOM = 12.5;
+function plateImage(fill, edge) {
+	const canvas = document.createElement("canvas"), pen = canvas.getContext("2d");
 	if (!pen) return null;
-	pen.scale(3 * PIN_SCALE, 3 * PIN_SCALE);
-	pen.translate(-4.5, -2.6);
-	pen.shadowColor = "rgba(0,0,0,.28)";
-	pen.shadowBlur = 1.2 * 3;
-	pen.shadowOffsetY = .4;
-	pen.fillStyle = color;
-	pen.fill(new Path2D(PIN_SHAPE));
-	pen.shadowColor = "transparent";
-	pen.lineWidth = 1.3;
-	pen.lineJoin = "round";
-	pen.strokeStyle = "#ffffff";
-	pen.stroke(new Path2D(PIN_SHAPE));
-	pen.translate(12, 10);
-	pen.scale(ICON_IN_PIN / 24, ICON_IN_PIN / 24);
-	pen.translate(-12, -12);
-	pen.strokeStyle = pen.fillStyle = "#ffffff";
-	pen.lineWidth = 2.6;
-	pen.lineCap = "round";
-	for (const part of icon) {
-		const path = new Path2D(part.d);
-		if (part.fill) {
-			pen.fill(path);
-			pen.stroke(path);
-		} else pen.stroke(path);
-	}
+	canvas.width = 40 * PLATE_RATIO;
+	canvas.height = 28 * PLATE_RATIO;
+	pen.scale(PLATE_RATIO, PLATE_RATIO);
+	pen.fillStyle = edge;
+	pen.fillRect(19, 20, 2, 8);
+	pen.beginPath();
+	pen.roundRect(1, 1, 38, 20, 2.5);
+	pen.fillStyle = fill;
+	pen.fill();
+	pen.strokeStyle = edge;
+	pen.lineWidth = 1.4;
+	pen.stroke();
 	return pen.getImageData(0, 0, canvas.width, canvas.height);
 }
-var LABEL = {
-	light: {
-		color: "#141414",
-		halo: "#ffffff"
-	},
-	dark: {
-		color: "#f4f1e8",
-		halo: "#141414"
-	}
+var PLATE_FIT = {
+	pixelRatio: PLATE_RATIO,
+	stretchX: [[15, 51], [69, 105]],
+	stretchY: [[15, 48]],
+	content: [
+		12,
+		9,
+		108,
+		57
+	]
 };
+var UNTIL = [
+	tr("일요일까지"),
+	"",
+	tr("화요일까지"),
+	tr("수요일까지"),
+	tr("목요일까지"),
+	tr("금요일까지"),
+	tr("토요일까지")
+];
+var dayOf = (text) => (/* @__PURE__ */ new Date(`${text}T00:00:00+09:00`)).getTime() / 864e5;
+function eventEnd(event, today) {
+	const end = event.date.split("~").at(-1)?.trim() ?? "";
+	const weekday = (/* @__PURE__ */ new Date(`${today}T12:00:00+09:00`)).getUTCDay();
+	const left = Math.round(dayOf(end) - dayOf(today));
+	if (left === 0) return {
+		rank: 0,
+		when: tr("오늘까지"),
+		end
+	};
+	if (left > 0 && left <= (7 - weekday) % 7) return {
+		rank: 1,
+		when: UNTIL[(weekday + left) % 7] ?? "",
+		end
+	};
+	return {
+		rank: 2,
+		when: "",
+		end
+	};
+}
 var LABEL_CHARS = 8;
 function eventLabel(name) {
 	const chars = Array.from(name.trim());
@@ -157,11 +178,15 @@ var EVENT_LOOK = {
 };
 var eventLookId = (kind) => kind === "" || kind === "all" ? "etc" : kind;
 var eventKindColor = (category) => EVENT_LOOK[eventLookId(eventKind(category))].color;
+var signName = (name) => eventLabel(name.replace(/^\s*\[[^\]]*\]\s*/, "") || name);
 function eventPoints(body) {
-	const features = [];
-	(body?.ok ? body.events : []).forEach((event, i) => {
-		if (!Number.isFinite(event.lat) || !Number.isFinite(event.lng) || !event.name.trim()) return;
-		features.push({
+	return {
+		type: "FeatureCollection",
+		features: (body?.ok ? body.events : []).flatMap((event, i) => !Number.isFinite(event.lat) || !Number.isFinite(event.lng) || !event.name.trim() ? [] : [{
+			i,
+			event,
+			...eventEnd(event, body?.date ?? "")
+		}]).sort((left, right) => left.rank - right.rank || left.end.localeCompare(right.end)).map(({ i, event, rank, when }, order) => ({
 			type: "Feature",
 			geometry: {
 				type: "Point",
@@ -169,14 +194,13 @@ function eventPoints(body) {
 			},
 			properties: {
 				i,
-				name: eventLabel(wordsOf(event).name),
-				kind: eventKind(event.category)
+				name: signName(wordsOf(event).name),
+				kind: eventKind(event.category),
+				order,
+				rank,
+				when
 			}
-		});
-	});
-	return {
-		type: "FeatureCollection",
-		features
+		}))
 	};
 }
 function eventCardView(event) {
@@ -249,47 +273,84 @@ function eventTapInfo(event) {
 		lng: event.lng
 	};
 }
-var LOOK_OF = [
+var SOON = [
+	"<",
+	["get", "rank"],
+	2
+];
+var SIGN_TEXT = [
 	"case",
+	SOON,
 	[
-		"==",
-		["get", "kind"],
-		""
+		"format",
+		["get", "when"],
+		{ "text-color": YELLOW },
+		"  ",
+		{},
+		["get", "name"],
+		{ "text-color": PAPER }
 	],
-	"etc",
-	["get", "kind"]
-];
-var LOOK_COLOR = [
-	"match",
-	LOOK_OF,
-	...Object.entries(EVENT_LOOK).flatMap(([id, look]) => [id, look.color]),
-	DOT
-];
-var LOOK_IMAGE = [
-	"concat",
-	PIN_IMAGE,
-	LOOK_OF
+	["get", "name"]
 ];
 function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
-	let body = null, fetchedAt = 0, loading = null, enabled = false, added = false, look = theme, kind = "all", alpha = 1;
+	let body = null, fetchedAt = 0, loading = null, enabled = false, added = false, look = theme, kind = "all", alpha = 1, picked = -1;
+	const [DOTS, LONG, SOON_SIGN, PICKED] = EVENT_LAYERS;
 	const visibility = () => enabled ? "visible" : "none";
-	const filter = () => kind === "all" ? null : [
-		"==",
-		["get", "kind"],
-		kind
-	];
+	const filterOf = (id) => {
+		const parts = kind === "all" ? [] : [[
+			"==",
+			["get", "kind"],
+			kind
+		]];
+		if (id === LONG) parts.push(["!", SOON]);
+		if (id === SOON_SIGN) parts.push(SOON);
+		if (id === PICKED) parts.push([
+			"==",
+			["get", "i"],
+			picked
+		]);
+		return ["all", ...parts];
+	};
 	const applyFilter = () => {
-		for (const id of EVENT_LAYERS) if (map.getLayer(id)) map.setFilter(id, filter());
+		for (const id of EVENT_LAYERS) if (map.getLayer(id)) map.setFilter(id, filterOf(id));
+	};
+	const under = () => beforeId && map.getLayer(beforeId) ? beforeId : void 0;
+	const pick = (index) => {
+		picked = index;
+		if (!map.getLayer(PICKED)) return;
+		map.setFilter(PICKED, filterOf(PICKED));
+		if (index >= 0) map.moveLayer(PICKED, under());
 	};
 	const FADE_PAINT = [
-		[EVENT_LAYERS[0], "circle-opacity"],
-		[EVENT_LAYERS[0], "circle-stroke-opacity"],
-		[EVENT_LAYERS[2], "icon-opacity"],
-		[EVENT_LAYERS[1], "text-opacity"]
+		[DOTS, "circle-opacity"],
+		[DOTS, "circle-stroke-opacity"],
+		...[
+			LONG,
+			SOON_SIGN,
+			PICKED
+		].flatMap((id) => [[id, "icon-opacity"], [id, "text-opacity"]])
 	];
 	const applyFade = () => {
 		for (const [id, key] of FADE_PAINT) if (map.getLayer(id)) map.setPaintProperty(id, key, alpha);
 	};
+	const plate = (name) => `${PLATE_IMAGE}${name}-${look}`;
+	const plateOf = {
+		[LONG]: () => plate("long"),
+		[SOON_SIGN]: () => plate("soon"),
+		[PICKED]: () => [
+			"case",
+			SOON,
+			plate("soon"),
+			plate("long")
+		]
+	};
+	function addPlates() {
+		for (const [name, fill] of [["soon", INK], ["long", PAPER]]) {
+			if (map.hasImage(plate(name))) continue;
+			const image = plateImage(fill, name === "soon" ? EDGE[look] : INK);
+			if (image) map.addImage(plate(name), image, PLATE_FIT);
+		}
+	}
 	function addLayers() {
 		if (added) return;
 		added = true;
@@ -297,78 +358,107 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 			type: "geojson",
 			data: eventPoints(body)
 		});
-		const before = beforeId && map.getLayer(beforeId) ? beforeId : void 0;
-		for (const id of Object.keys(EVENT_LOOK)) if (!map.hasImage(PIN_IMAGE + id)) {
-			const image = pinImage(EVENT_LOOK[id]);
-			if (image) map.addImage(PIN_IMAGE + id, image, { pixelRatio: 3 });
-		}
+		const before = under();
+		addPlates();
 		map.addLayer({
-			id: EVENT_LAYERS[0],
+			id: DOTS,
 			type: "circle",
 			source: SOURCE,
-			maxzoom: PIN_ZOOM,
-			layout: { visibility: visibility() },
-			paint: {
-				"circle-color": LOOK_COLOR,
-				"circle-radius": [
-					"interpolate",
-					["linear"],
-					["zoom"],
-					10,
-					4,
-					14,
-					7,
-					17,
-					9
-				],
-				"circle-stroke-color": "#ffffff",
-				"circle-stroke-width": 2
-			}
-		}, before);
-		map.addLayer({
-			id: EVENT_LAYERS[2],
-			type: "symbol",
-			source: SOURCE,
-			minzoom: PIN_ZOOM,
+			filter: filterOf(DOTS),
 			layout: {
 				visibility: visibility(),
-				"icon-image": LOOK_IMAGE,
-				"icon-anchor": "bottom",
-				"icon-size": [
-					"interpolate",
-					["linear"],
-					["zoom"],
-					PIN_ZOOM,
-					.8,
-					17,
-					1.1
-				],
-				"icon-allow-overlap": true,
-				"icon-ignore-placement": true
-			}
-		}, before);
-		map.addLayer({
-			id: EVENT_LAYERS[1],
-			type: "symbol",
-			source: SOURCE,
-			minzoom: 14,
-			layout: {
-				visibility: visibility(),
-				"text-field": ["get", "name"],
-				"text-font": ["Noto Sans Bold"],
-				"text-size": 12,
-				"text-anchor": "top",
-				"text-offset": [0, .25],
-				"text-max-width": 9,
-				"text-optional": true
+				"circle-sort-key": [
+					"-",
+					0,
+					["get", "order"]
+				]
 			},
 			paint: {
-				"text-color": LABEL[look].color,
-				"text-halo-color": LABEL[look].halo,
-				"text-halo-width": 1.6
+				"circle-radius": [
+					"case",
+					SOON,
+					5,
+					3.6
+				],
+				"circle-color": [
+					"case",
+					SOON,
+					YELLOW,
+					INK
+				],
+				"circle-stroke-width": [
+					"case",
+					SOON,
+					2,
+					1.5
+				],
+				"circle-stroke-color": [
+					"case",
+					SOON,
+					INK,
+					PAPER
+				]
 			}
 		}, before);
-		if (kind !== "all") applyFilter();
+		const sign = (id) => ({
+			visibility: visibility(),
+			"icon-image": plateOf[id](),
+			"icon-text-fit": "both",
+			"icon-text-fit-padding": [
+				2,
+				4,
+				2,
+				4
+			],
+			"text-field": SIGN_TEXT,
+			"text-font": ["Noto Sans Bold"],
+			"text-size": [
+				"case",
+				SOON,
+				13,
+				11
+			],
+			"text-anchor": "bottom",
+			"text-offset": [0, -1.2],
+			"text-max-width": 40,
+			"symbol-sort-key": ["get", "order"]
+		});
+		const paint = { "text-color": [
+			"case",
+			SOON,
+			PAPER,
+			INK
+		] };
+		map.addLayer({
+			id: LONG,
+			type: "symbol",
+			source: SOURCE,
+			minzoom: LONG_ZOOM,
+			filter: filterOf(LONG),
+			layout: sign(LONG),
+			paint
+		}, before);
+		map.addLayer({
+			id: SOON_SIGN,
+			type: "symbol",
+			source: SOURCE,
+			minzoom: SOON_ZOOM,
+			filter: filterOf(SOON_SIGN),
+			layout: sign(SOON_SIGN),
+			paint
+		}, before);
+		map.addLayer({
+			id: PICKED,
+			type: "symbol",
+			source: SOURCE,
+			filter: filterOf(PICKED),
+			layout: {
+				...sign(PICKED),
+				"icon-allow-overlap": true,
+				"text-allow-overlap": true
+			},
+			paint
+		}, before);
 		if (alpha !== 1) applyFade();
 	}
 	function refresh() {
@@ -377,6 +467,7 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 			if (next?.ok && Array.isArray(next.events)) {
 				body = next;
 				fetchedAt = Date.now();
+				pick(-1);
 				map.getSource(SOURCE)?.setData(eventPoints(body));
 				onLoad?.();
 			}
@@ -398,6 +489,7 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 		},
 		setKind(next) {
 			kind = next;
+			picked = -1;
 			applyFilter();
 		},
 		setEnabled(on) {
@@ -405,7 +497,7 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 			if (on) {
 				addLayers();
 				refresh();
-			}
+			} else pick(-1);
 			for (const id of EVENT_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visibility());
 		},
 		setFade(next) {
@@ -414,9 +506,16 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 		},
 		setTheme(next) {
 			look = next;
-			if (!map.getLayer(EVENT_LAYERS[1])) return;
-			map.setPaintProperty(EVENT_LAYERS[1], "text-color", LABEL[look].color);
-			map.setPaintProperty(EVENT_LAYERS[1], "text-halo-color", LABEL[look].halo);
+			if (!added) return;
+			addPlates();
+			for (const id of [
+				LONG,
+				SOON_SIGN,
+				PICKED
+			]) map.setLayoutProperty(id, "icon-image", plateOf[id]());
+		},
+		choose(event) {
+			pick(event && body ? body.events.indexOf(event) : -1);
 		},
 		pickAt(point) {
 			if (!enabled || !body || !map.getLayer(EVENT_LAYERS[0])) return null;
@@ -427,4 +526,4 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 		}
 	};
 }
-export { EVENTS_URL, EVENT_KINDS, EVENT_LAYERS, EVENT_LOOK, createEventLayer, distanceText, eventCardView, eventKind, eventKindColor, eventLabel, eventLookId, eventModalView, eventPoints, eventRowView, eventRows, eventTapInfo, pinImage, wordsOf };
+export { EVENTS_URL, EVENT_KINDS, EVENT_LAYERS, EVENT_LOOK, createEventLayer, distanceText, eventCardView, eventEnd, eventKind, eventKindColor, eventLabel, eventLookId, eventModalView, eventPoints, eventRowView, eventRows, eventTapInfo, wordsOf };

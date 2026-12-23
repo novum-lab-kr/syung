@@ -4,13 +4,23 @@ import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { useLayoutEffect as F, useRef as T } from "../npm/preact/hooks/dist/hooks.mjs";
 import { Segmented } from "./segmented.mjs";
 import { SHOP_COLOR, SHOP_KINDS } from "../map/shop_kinds.mjs";
-import { EventPicture } from "./event_list.mjs";
-import { funPlaceLook } from "../map/fun_places.mjs";
-import { FunPlaceGlyph } from "./fun_place_modal.mjs";
 import { ShopGlyph } from "./shop_glyph.mjs";
 // web/components/kind_bar.tsx
-var EVENT_COLOR = "#e8467c";
-function KindBar({ events, funPlaces, far, failed, onRetry, kind, onEvents, onFunPlaces, onNear, onKind }) {
+var POSTER = /* @__PURE__ */ a("svg", {
+	class: "event-kind-poster",
+	viewBox: "0 0 24 24",
+	fill: "none",
+	stroke: "currentColor",
+	"stroke-width": "2.4",
+	"stroke-linejoin": "round",
+	"aria-hidden": "true",
+	children: [/* @__PURE__ */ a("path", { d: "M4 2.5h16v19H4z" }), /* @__PURE__ */ a("path", {
+		d: "M12 7l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z",
+		fill: "currentColor",
+		stroke: "none"
+	})]
+});
+function KindBar({ events, far, failed, onRetry, kind, onEvents, onNear, onKind }) {
 	const box = T(null);
 	F(() => {
 		const row = box.current?.querySelector(".event-kinds");
@@ -33,45 +43,27 @@ function KindBar({ events, funPlaces, far, failed, onRetry, kind, onEvents, onFu
 			row.removeEventListener("scroll", edges);
 			removeEventListener("resize", edges);
 		};
-	}, [events ? "events" : funPlaces ? "funPlaces" : kind]);
-	const items = [
-		{
-			id: "events",
-			name: /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("i", {
-				class: "event-kind-mark",
-				style: { background: EVENT_COLOR },
-				"aria-hidden": "true",
-				children: /* @__PURE__ */ a(EventPicture, { kind: "all" })
-			}), tr("행사")] }),
-			pressed: events
-		},
-		{
-			id: "funPlaces",
-			name: /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("i", {
-				class: "event-kind-mark",
-				style: { background: funPlaceLook("landmark").color },
-				"aria-hidden": "true",
-				children: /* @__PURE__ */ a(FunPlaceGlyph, { kind: "landmark" })
-			}), tr("즐길 곳")] }),
-			pressed: funPlaces
-		},
-		...SHOP_KINDS.map(({ id, name }) => ({
-			id,
-			name: /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("i", {
-				class: "event-kind-mark shop-kind-mark",
-				style: { background: SHOP_COLOR[id] },
-				"aria-hidden": "true",
-				children: /* @__PURE__ */ a("svg", {
-					viewBox: "-8 -8 16 16",
-					children: /* @__PURE__ */ a(ShopGlyph, {
-						kind: id,
-						ink: "#fff"
-					})
+	}, [events ? "events" : kind]);
+	const items = [{
+		id: "events",
+		name: /* @__PURE__ */ a(M, { children: [POSTER, tr("문화 · 명소")] }),
+		pressed: events
+	}, ...SHOP_KINDS.map(({ id, name }) => ({
+		id,
+		name: /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("i", {
+			class: "event-kind-mark shop-kind-mark",
+			style: { background: SHOP_COLOR[id] },
+			"aria-hidden": "true",
+			children: /* @__PURE__ */ a("svg", {
+				viewBox: "-8 -8 16 16",
+				children: /* @__PURE__ */ a(ShopGlyph, {
+					kind: id,
+					ink: "#fff"
 				})
-			}), name] }),
-			pressed: !events && !funPlaces && id === kind
-		}))
-	];
+			})
+		}), name] }),
+		pressed: !events && id === kind
+	}))];
 	return /* @__PURE__ */ a(M, { children: [
 		/* @__PURE__ */ a("div", {
 			class: "event-kinds-wrap",
@@ -83,7 +75,6 @@ function KindBar({ events, funPlaces, far, failed, onRetry, kind, onEvents, onFu
 				items,
 				onPick: (id) => {
 					if (id === "events") onEvents();
-					else if (id === "funPlaces") onFunPlaces();
 					else onKind(id);
 				}
 			})
@@ -94,14 +85,14 @@ function KindBar({ events, funPlaces, far, failed, onRetry, kind, onEvents, onFu
 				type: "button",
 				class: "fun-near fun-failed",
 				onClick: onRetry,
-				children: tr("즐길 곳을 불러오지 못했어요. 잠시 후 다시 눌러 주세요.")
+				children: tr("명소를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.")
 			})
 		}),
 		far && !failed && /* @__PURE__ */ a("button", {
 			type: "button",
 			class: "fun-near",
 			onClick: onNear,
-			children: tr("확대해서 즐길 곳 보기")
+			children: tr("확대해서 명소 보기")
 		})
 	] });
 }

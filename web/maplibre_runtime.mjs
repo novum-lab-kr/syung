@@ -126,10 +126,10 @@ import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
 import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
 import { drawEventList } from "./components/event_list.mjs";
 import { createEventSheet } from "./ui/event_sheet.mjs";
-import { createFunPlaceLayer, funPlaceTapInfo, funPlaceView } from "./map/fun_places.mjs";
-import { clearFunPlaceModal, drawFunPlaceModal } from "./components/fun_place_modal.mjs";
 import "./components/shop_glyph.mjs";
 import { KindBar } from "./components/kind_bar.mjs";
+import { createFunPlaceLayer, funPlaceTapInfo, funPlaceView } from "./map/fun_places.mjs";
+import { clearFunPlaceModal, drawFunPlaceModal } from "./components/fun_place_modal.mjs";
 import { createBuildingShops } from "./ui/building_shops.mjs";
 import { clearBuildingShops, drawBuildingShops } from "./ui/building_shops_sheet.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "./lib/journey_map_style.mjs";
@@ -3153,6 +3153,7 @@ map.on("load", () => {
 		map,
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, withLang(init)),
 		theme: effectiveTheme(),
+		beforeId: "station-labels",
 		onLoad: () => drawEvents()
 	});
 	eventLayer.setEnabled(eventsOn);
@@ -3160,6 +3161,7 @@ map.on("load", () => {
 		map,
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, withLang(init)),
 		theme: effectiveTheme(),
+		beforeId: "station-labels",
 		onLoad: () => {
 			if (funOn) drawKindBar();
 		}
@@ -3244,7 +3246,7 @@ map.on("load", () => {
 	map.getContainer().parentElement.append(sheet, rideBar);
 	if (eventSheet) {
 		sheet.before(eventPanel);
-		if (eventsOn) eventSheet.show();
+		if (eventsOn) eventSheet.show("head");
 	}
 	if (pendingLine) filterLine(pendingLine);
 	else {
@@ -4060,13 +4062,18 @@ function setEvents(on) {
 	if (on) {
 		pickShopKind(null);
 		closeShops();
-		dropFunPlaces();
+		if (appMapMode()) dropFunPlaces();
 	} else eventLayer?.setKind("all");
+	if (!appMapMode()) {
+		funOn = on;
+		funLayer?.setEnabled(on);
+		if (!on) closeFunPlace();
+	}
 	eventLayer?.setEnabled(on);
 	if (eventSheet) {
 		if (on) {
 			if (!sheetBody.querySelector(".journey")) closeSheet();
-			eventSheet.show(0);
+			eventSheet.show("head");
 		} else eventSheet.hide();
 	}
 	drawKindBar();
@@ -4077,7 +4084,6 @@ var funOn = false;
 function dropFunPlaces() {
 	if (!funOn) return;
 	funOn = false;
-	settingsMenu.press("toggleFunPlaces", false);
 	funLayer?.setEnabled(false);
 	closeFunPlace();
 }
@@ -4088,7 +4094,6 @@ function setFunPlaces(on) {
 		closeShops();
 		if (eventsOn) setEvents(false);
 		funOn = true;
-		settingsMenu.press("toggleFunPlaces", true);
 		funLayer?.setEnabled(true);
 	}
 	drawKindBar();
@@ -4118,14 +4123,12 @@ function drawKindBar() {
 	if (!kindBarBox.isConnected) document.getElementById("map")?.append(kindBarBox);
 	K(k(KindBar, {
 		events: eventsOn,
-		funPlaces: funOn,
 		far: funOn && map.getZoom() < 15,
 		failed: funOn && !!funLayer?.failed,
 		onRetry: () => {
 			funLayer?.load();
 			drawKindBar();
 		},
-		onFunPlaces: () => setFunPlaces(!funOn),
 		onNear: () => map.easeTo({ zoom: 15.3 }),
 		kind: shopKind,
 		onEvents: () => setEvents(!eventsOn),
@@ -4152,7 +4155,7 @@ var eventSheet = null;
 var eventPanel = document.createElement("section");
 eventPanel.className = "sheet event-sheet";
 eventPanel.hidden = true;
-eventPanel.setAttribute("aria-label", tr("오늘 문화행사"));
+eventPanel.setAttribute("aria-label", tr("문화 · 명소"));
 function drawEvents() {
 	if (appMapMode()) return;
 	const layer = eventLayer, body = layer?.body ?? null, kind = layer?.kind ?? "all", at = map.getCenter();
@@ -4200,14 +4203,26 @@ function routeToEvent(event) {
 }
 function openListedEvent(i) {
 	const event = eventLayer?.body?.events[i];
-	if (event) showEventModal(event);
+	if (!event) return;
+	flyToSign(event);
+	showEventModal(event);
+}
+function flyToSign(event) {
+	eventLayer?.choose(event);
+	const pad = map.getPadding(), tall = map.getContainer().clientHeight, middle = (tall + (pad.top ?? 0) - (pad.bottom ?? 0)) / 2;
+	map.flyTo({
+		center: [event.lng, event.lat],
+		zoom: Math.max(map.getZoom(), 15.3),
+		offset: [0, tall * .27 - middle]
+	});
 }
 function openSearchedEvent(hit) {
 	const event = hit.event && eventLayer?.body?.events[hit.event.i];
 	if (event && wordsOf(event).name === hit.name) showEventModal(event);
 }
 function openEvent(point) {
-	const event = eventLayer?.pickAt(point);
+	const event = eventLayer?.pickAt(point) ?? null;
+	eventLayer?.choose(event);
 	if (!event) return openFunPlace(point);
 	if (appBridge) {
 		appBridge.eventTap(eventTapInfo(event));
@@ -4345,7 +4360,6 @@ settingsMenu.on({ switches: {
 	togglePrebuild: () => setPrebuild(!prebuildWant()),
 	toggleSaver: () => setSaver(!saverOn),
 	toggleEvents: () => setEvents(!eventsOn),
-	toggleFunPlaces: () => setFunPlaces(!funOn),
 	toggleCrowd: () => setCrowd(!crowdOn),
 	toggleShadows: () => setShadows(!shadowsOn)
 } });

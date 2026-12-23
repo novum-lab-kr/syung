@@ -254,18 +254,6 @@ var ICON = {
 			/* @__PURE__ */ a("path", { d: "M10 20h9.5l-4-5H10" })
 		]
 	}),
-	funPlaces: /* @__PURE__ */ a("svg", {
-		viewBox: "0 0 24 24",
-		width: "20",
-		height: "20",
-		fill: "none",
-		stroke: "currentColor",
-		"stroke-width": "1.9",
-		"stroke-linecap": "round",
-		"stroke-linejoin": "round",
-		"aria-hidden": "true",
-		children: /* @__PURE__ */ a("path", { d: "M12 2v6M7 8h10l-1.5 4h-7zM10 12l-2 9.5M14 12l2 9.5M6 21.5h12" })
-	}),
 	events: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",
 		width: "20",
@@ -563,22 +551,14 @@ var DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location }) => /* 
 		})]
 	})
 ] });
-var MapLayerSettings = ({ events, funPlaces, crowd, shadows, onEvents, onFunPlaces, onCrowd, onShadows }) => /* @__PURE__ */ a(M, { children: [
+var MapLayerSettings = ({ events, crowd, shadows, onEvents, onCrowd, onShadows }) => /* @__PURE__ */ a(M, { children: [
 	/* @__PURE__ */ a(SettingSwitch, {
 		id: "toggleEvents",
-		name: tr("문화행사"),
-		note: tr("오늘 하는 서울 공연 · 전시 · 축제를 지도에"),
+		name: tr("지도에 문화 · 명소 보기"),
+		note: tr("오늘 하는 공연 · 전시와 가 볼 만한 곳을 지도에"),
 		icon: /* @__PURE__ */ a(Icon, { children: ICON.events }),
 		pressed: events,
 		onClick: onEvents
-	}),
-	/* @__PURE__ */ a(SettingSwitch, {
-		id: "toggleFunPlaces",
-		name: tr("즐길 곳"),
-		note: tr("서울 랜드마크 · 공원 · 유적 · 박물관을 지도에"),
-		icon: /* @__PURE__ */ a(Icon, { children: ICON.funPlaces }),
-		pressed: funPlaces,
-		onClick: onFunPlaces
 	}),
 	/* @__PURE__ */ a(SettingSwitch, {
 		id: "toggleCrowd",
@@ -647,7 +627,7 @@ var SourceList = () => /* @__PURE__ */ a("ul", {
 			})
 		] }),
 		/* @__PURE__ */ a("li", { children: [
-			/* @__PURE__ */ a("b", { children: tr("즐길 곳") }),
+			/* @__PURE__ */ a("b", { children: tr("명소") }),
 			/* @__PURE__ */ a("span", { children: tr("한국관광공사 TourAPI 관광 정보(공공데이터포털) · 사진은 사진마다 공공누리 제1유형 · 제3유형") }),
 			/* @__PURE__ */ a(SourceLink, {
 				href: "https://www.data.go.kr/data/15101578/openapi.do",
