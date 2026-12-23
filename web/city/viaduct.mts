@@ -365,7 +365,7 @@ export class CityViaduct {
   declare gl:WebGL2RenderingContext | null; declare broken:boolean; declare rgb:Map<string, number[]>;
   declare levels:Map<string, number> | null; declare levelsVersion:number; declare exitLayouts:Map<string, PlacedLayout>;
   declare probeChecked:ViaductEdge[] | null;   // deckProbe: 이 간선 목록의 rowsOf(선로 모양이 바뀌었나)를 지금 동기 실행 안에서 이미 확인했다 — microtask 에서 null
-  declare stairMemo:Map<string, boolean | undefined>;   // hasStair 결과(출구 기둥이 프레임마다 출구마다 묻는다) — 계단 조각('ex:')이 생기거나 지워질 때 비운다
+  declare stairMemo:Map<string, Map<number, Map<number, boolean | undefined>>>;   // 역 id → 경도 → 위도(소수를 글자로 바꾼 열쇠는 매 장 출구마다 만드느라 밀 때 JS 의 4% — 2026-12-23). hasStair 결과(출구 기둥이 프레임마다 출구마다 묻는다) — 계단 조각('ex:')이 생기거나 지워질 때 비운다
   declare gapFn:((line:string, lo:number, hi:number) => Range[] | null) | null; declare gapV:number | undefined;
   declare lineSteps:Map<string, number> | undefined; declare focus:Focus | null | undefined; declare nbr:Map<string, number> | undefined;
   declare staleKeys:[string, number][] | undefined; declare humps:Map<string, Hump[]> | undefined; declare resolving:boolean | undefined;
@@ -712,8 +712,10 @@ export class CityViaduct {
   }
   // does this exit (of station id, at lon/lat) have a stair standing? true / false (none placed, or blocked) / undefined (not laid out yet)
   hasStair(id:number | string, lon:number, lat:number):boolean | undefined {
-    const mk = id + ',' + lon + ',' + lat; if (this.stairMemo.has(mk)) return this.stairMemo.get(mk);
-    const r = this.findStair(id, lon, lat); this.stairMemo.set(mk, r); return r;
+    const key = String(id); let byLon = this.stairMemo.get(key); if (!byLon) this.stairMemo.set(key, byLon = new Map());
+    let byLat = byLon.get(lon); if (!byLat) byLon.set(lon, byLat = new Map());
+    const known = byLat.get(lat); if (known !== undefined || byLat.has(lat)) return known;
+    const found = this.findStair(id, lon, lat); byLat.set(lat, found); return found;
   }
   findStair(id:number | string, lon:number, lat:number):boolean | undefined {
     let seen = false;

@@ -69,20 +69,31 @@ export const TINY:Record<string, BuildingModel[]> = {
     { id: 'tinyShrine', build(M) { M.frustum(0, 0, .9, .6, 0, .45, { n: 6, sx: M.aspect, look: 'accent', slot: 0 }); M.frustum(0, 0, .3, 0, .45, 1, { n: 4, look: 'glow', slot: 1 }) } }],
 };
 
+// 직사각형 네 변에서 볼 점 열여섯(모서리 넷 · 변마다 사이 셋), 가운데에서 ±1
+const RIM:readonly Pair[] = [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0], [-.5, -1], [.5, -1], [-.5, 1], [.5, 1], [-1, -.5], [-1, .5], [1, -.5], [1, .5]];
 // 윤곽 안에 드는 직사각형(긴 축 = 감싸는 상자의 긴 축): 보통 건물(거의 네모)은 상자 가운데에서 조금만 줄이면 끝나고,
 // 오목하거나 비뚠 땅은 가운데 몇 자리(상자 3×3 · 가장 깊은 점) × 가로세로 비 몇 가지에서 네 변의 점이 다 윤곽 안인 가장 큰 것
 export function fitRect(outer:Ring, holes:Ring[]):FitRect | null {
   const obb = orientedBox(outer); if (!obb) return null;
   const { ux, uy } = obb, vx = -uy, vy = ux;
+  // 네 변의 점이 다 윤곽 안인가. 건물 짓기의 절반이 넘던 셈이라(2026-12-23) 앞서 밖이던 점부터 본다 — 답은 보는 차례와 상관없다
+  let lastOut = 0;
   const inside = (cx:number, cy:number, hx:number, hy:number) => {
-    for (let i = 0; i <= 4; i++) for (const [a, b] of [[-1 + i / 2, -1], [-1 + i / 2, 1], [-1, -1 + i / 2], [1, -1 + i / 2]] as Pair[]) {
-      if (!pointInPolygon(cx + ux * hx * a + vx * hy * b, cy + uy * hx * a + vy * hy * b, outer, holes)) return false;
+    for (let n = 0; n < RIM.length; n++) {
+      const at = (lastOut + n) % RIM.length, [a, b] = RIM[at]!;
+      if (!pointInPolygon(cx + ux * hx * a + vx * hy * b, cy + uy * hx * a + vy * hy * b, outer, holes)) { lastOut = at; return false }
     }
     return true;
   };
-  // 가운데 (cx, cy), 상자 비율에서 x · y 를 fx · fy 배: 들어가는 가장 큰 배율(이분법)
-  const grow = (cx:number, cy:number, fx:number, fy:number) => { let lo = 0, hi = .98; if (!inside(cx, cy, obb.hw * fx * .05, obb.hh * fy * .05)) return 0; lo = .05; for (let i = 0; i < 7; i++) { const k = (lo + hi) / 2; if (inside(cx, cy, obb.hw * fx * k, obb.hh * fy * k)) lo = k; else hi = k } return lo };
   let best = null as { cx:number; cy:number; hx:number; hy:number; a:number } | null;   // (take 이 안에서 바꾼다 — 좁히지 않게)
+  // 가운데 (cx, cy), 상자 비율에서 x · y 를 fx · fy 배: 들어가는 가장 큰 배율(이분법). 배율은 늘 hi 보다 작으니 hi 넓이가 이미 찾은 것을 못 넘으면 그만둔다(어차피 안 고른다)
+  const loses = (fx:number, fy:number, k:number) => !!best && (obb.hw * fx * k) * (obb.hh * fy * k) <= best.a;
+  const grow = (cx:number, cy:number, fx:number, fy:number) => {
+    let lo = .05, hi = .98;
+    if (loses(fx, fy, hi) || !inside(cx, cy, obb.hw * fx * .05, obb.hh * fy * .05)) return 0;
+    for (let i = 0; i < 7; i++) { const k = (lo + hi) / 2; if (inside(cx, cy, obb.hw * fx * k, obb.hh * fy * k)) lo = k; else { hi = k; if (loses(fx, fy, hi)) return 0 } }
+    return lo;
+  };
   const take = (cx:number, cy:number, fx:number, fy:number) => { const k = grow(cx, cy, fx, fy); if (k <= 0) return; const hx = obb.hw * fx * k, hy = obb.hh * fy * k, a = hx * hy; if (!best || a > best.a) best = { cx, cy, hx, hy, a } };
   take(obb.cx, obb.cy, 1, 1);
   if (!best || best.hx < obb.hw * .8) {   // 네모가 아닌 땅
@@ -197,6 +208,7 @@ export function building(tb:TileBuilder, ctx:RaceCtx, unit:(h:number, k:number) 
   // 넓은 땅은 칸으로 나눠 건물 여러 채(행님 2026-10-22: 땅마다 건물 여러 채) — 칸 반 변이 약 cellM 이 되게, 많아야 4 × 3.
   // 휴대폰 메모리(행님 2026-10-22): 모형은 건물마다 꼭짓점을 쓰지 않고 기록 하나(40 바이트)만 남긴다 — 모양은 종족 템플릿(raceTemplates)을 같이 쓴다
   const mpu = tb.mPerUnit, u = tb.unit, T = raceTemplates(R!), recs = tb.models || (tb.models = []);
+  tb.modelTops = T.tops;
   const cellM = tb.opts?.phone ? RACE_LIMITS.cellMPhone : RACE_LIMITS.cellM;
   const HX = rect.hx * mpu, HY = rect.hy * mpu, thin = tb.opts?.phone && HY < RACE_LIMITS.tinyHalfM && TINY[R!.kind]?.length;
   // 휴대폰의 좁은 땅(작은 모형): 길게 늘이지 않고 땅을 따라 나란히(칸 가로세로 비 약 1.6, 많아야 6) — 하나를 늘이면 긴 막대 · 마름모가 됐다

@@ -108,7 +108,7 @@ interface ThroughMaps { byId?:ThroughById; byRing?:Map<string, ThroughEntry | Th
 export interface TileSource { z:number; x:number; y:number; extent?:number; buildings:Layer | null; landuse:Layer | null; passages?:Float32Array | null }   // passages: 건물 통로 점(x, y 건물 타일 좌표 — web/map/real_roads.mts passagePoints)
 export interface BuilderOptions { phone?:boolean; through?:ThroughMaps | ThroughById | null; classify?:((info:BuildingInfo, est:Estimate) => string | null | undefined) | null }
 type InstLists = Record<string, ArrayBufferView[]>;   // 종류(skirt · roof · box)마다 인스턴스 바이트(조선 — hanok.mjs 가 넣는다)
-interface Chunk { lo:number[]; walls:number[]; hi:number[]; inst:InstLists; instFar:InstLists; x0:number; y0:number; x1:number; y1:number; zmax:number; n:number }
+interface Chunk { lo:number[]; walls:number[]; hi:number[]; inst:InstLists; instFar:InstLists; reach:Record<string, number[]>; reachFar:Record<string, number[]>; x0:number; y0:number; x1:number; y1:number; zmax:number; n:number }
 // 1단계에서 읽은 외곽 하나
 interface Item {
   item:number; outer:Ring; holes:Ring[]; clipped:boolean; A:number; H:number; minH:number; landuse:string; seed:number; ix:number; iy:number;
@@ -299,14 +299,47 @@ export const INST_STRIDES = { skirt: 32, roof: 64, box: 40 };
 // 모형 기록(스타크래프트 종족 건물): 템플릿 번호 차례로 모아 한 판 — f32 x · y(타일 메르카토르) · 바닥 z(m) · 긴 축 ux, uy · 반 길이 · 반 폭 · 높이 단위(m),
 // u8 재질 · 지붕 색 · 높이(10 cm) 둘 · 건물 바이트 넷. groups: [템플릿, 첫 기록, 수]
 export const MODEL_STRIDE = 40;
-function packModels(recs:number[][] | null):{ data:Uint8Array; groups:[number, number, number][] } | null {
+// cells: 타일을 MODEL_CELLS² 로 나눈 칸의 상자(빈 칸 없이), parts: 묶음마다 [칸, 첫 기록, 수] … — 묶음 안 기록은 칸 차례
+export interface ModelPack { data:Uint8Array; groups:[number, number, number][]; cells:Cell[]; parts:number[][] }
+const MODEL_REACH = 1.5;   // 모형이 제 칸(±1) 밖으로 나가는 몫까지 넉넉히(tests/city_cells.test.mjs 가 템플릿마다 확인한다)
+function packModels(recs:number[][] | null, side:number, mpu:number, top:(t:number) => number):ModelPack | null {
   if (!recs || !recs.length) return null;
-  recs.sort((a, b) => a[0]! - b[0]!);
-  const buf = new ArrayBuffer(recs.length * MODEL_STRIDE), f = new Float32Array(buf), u8 = new Uint8Array(buf), groups:[number, number, number][] = [];
+  const slot = (v:number) => Math.max(0, Math.min(MODEL_CELLS - 1, Math.floor(v / side * MODEL_CELLS))), cellAt = new Map(recs.map(r => [r, slot(r[1]!) + MODEL_CELLS * slot(r[2]!)]));
+  recs.sort((a, b) => a[0]! - b[0]! || cellAt.get(a)! - cellAt.get(b)!);
+  const buf = new ArrayBuffer(recs.length * MODEL_STRIDE), f = new Float32Array(buf), u8 = new Uint8Array(buf), groups:[number, number, number][] = [], cells:Cell[] = [], ids = new Map<number, number>(), parts:number[][] = [];
   recs.forEach((r, i) => { const o = i * MODEL_STRIDE; for (let k = 0; k < 8; k++) f[o / 4 + k] = r[1 + k]!; for (let k = 0; k < 8; k++) u8[o + 32 + k] = r[9 + k]!;
-    if (!groups.length || groups[groups.length - 1]![0] !== r[0]) groups.push([r[0]!, i, 0]); groups[groups.length - 1]![2]++ });
-  return { data: u8, groups };
+    if (!groups.length || groups[groups.length - 1]![0] !== r[0]) { groups.push([r[0]!, i, 0]); parts.push([]) } groups[groups.length - 1]![2]++;
+    const key = cellAt.get(r)!; let id = ids.get(key); if (id === undefined) { ids.set(key, id = cells.length); cells.push({ a: 0, b: 0, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, zmax: 0 }) }
+    const reach = (Math.hypot(r[6]!, r[7]!) * MODEL_REACH + CELL_PAD_M) * mpu; growCell(cells[id]!, r[1]! - reach, r[2]! - reach, r[1]! + reach, r[2]! + reach, r[3]! + top(r[0]!) * r[8]! + CELL_PAD_M);
+    const part = parts[parts.length - 1]!; if (part.length && part[part.length - 3] === id) part[part.length - 1]!++; else part.push(id, i, 1) });
+  return { data: u8, groups, cells, parts };
 }   // 인스턴스 하나의 바이트(조선): city_hanok.mjs skirtInst · roofInst · boxInst 가 채운다
+// 작은 칸: 칸(타일 4 × 4, 약 480 m) 안의 삼각형 · 기록을 자리 차례로 모아 화면 밖을 건너뛰게 한다(buildings.mts cellRuns — 그림은 그대로).
+// [a, b) = 색인 · 기록 구간, 상자는 타일 메르카토르 · 높이 m. 칸 자체를 잘게 하지 않는 까닭: 먼 칸이 땅으로 가라앉는 단위라 화면이 달라진다
+export interface Cell { a:number; b:number; x0:number; y0:number; x1:number; y1:number; zmax:number }
+export const CELLS = 4, MODEL_CELLS = 16;   // 칸 한 변 · (모형은) 타일 한 변을 몇으로
+const CELL_MIN = 300, CELL_PAD_M = 2;   // 이보다 적은 삼각형 · 기록은 나누지 않는다 · 상자 둘레 여유
+type Range4 = [number, number, number, number];
+// n 개를 가운데 자리(xy: x · y 짝)의 작은 칸 차례로 늘어놓을 자리를 정한다(칸 안에서는 원래 차례). 돌려주는 것: 하나마다 칸 번호 slots · 칸마다 첫 자리 starts · 빈 칸 없는 cells(상자는 부르는 쪽이 키운다)
+// 폰에서 타일마다 도는 셈이라 하나마다 배열 · 함수를 만들지 않는다
+function cellOrder(n:number, min:number, base:number, step:number, box:Range4, xy:Float64Array) {
+  const side = n < min ? 1 : CELLS, kx = side / ((box[2] - box[0]) || 1), ky = side / ((box[3] - box[1]) || 1), top = side - 1;
+  const slots = new Uint8Array(n), counts = new Uint32Array(side * side);
+  if (side > 1) for (let i = 0; i < n; i++) {
+    const x = Math.floor((xy[i * 2]! - box[0]) * kx), y = Math.floor((xy[i * 2 + 1]! - box[1]) * ky);
+    counts[slots[i] = (x < 0 ? 0 : x > top ? top : x) + side * (y < 0 ? 0 : y > top ? top : y)]!++;
+  } else counts[0] = n;
+  const starts = new Uint32Array(side * side), cells:Cell[] = [], bySlot:Cell[] = []; let q = 0;
+  for (let k = 0; k < counts.length; k++) {
+    const count = counts[k]!; starts[k] = q; if (!count) continue;
+    const c:Cell = { a: base + q * step, b: base + (q += count) * step, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, zmax: 0 }; cells.push(c); bySlot[k] = c;
+  }
+  return { slots, starts, cells, bySlot };
+}
+function padCells(cells:Cell[], pad:number) { for (const c of cells) { c.x0 -= pad; c.y0 -= pad; c.x1 += pad; c.y1 += pad; c.zmax += CELL_PAD_M } return cells }
+function growCell(c:Cell, x0:number, y0:number, x1:number, y1:number, z:number) {
+  if (x0 < c.x0) c.x0 = x0; if (x1 > c.x1) c.x1 = x1; if (y0 < c.y0) c.y0 = y0; if (y1 > c.y1) c.y1 = y1; if (z > c.zmax) c.zmax = z;
+}
 class Writer {
   declare cap:number; declare buf:ArrayBuffer; declare f:Float32Array; declare u8:Uint8Array; declare i8:Int8Array; declare n:number; declare kind:number;
   declare nx:number; declare ny:number; declare nz:number; declare w:Quad; declare b:Quad; declare m:Quad;
@@ -345,6 +378,7 @@ export class TileBuilder {
   declare W:Writer; declare chunks:Chunk[]; declare zmax:number; declare count:number; declare fi:number; declare polys:RingPolygon[] | null; declare pi:number;
   declare landuse:LanduseArea[] | null; declare done:boolean; declare seen:Set<string>; declare items:Item[]; declare blockers:{ ring:Ring; item:number }[] | null;
   declare ei:number; declare grid:Map<number, number[]> | null; declare cell:number; declare goff:number; declare models:number[][] | null;
+  declare modelTops:readonly number[] | null;   // 모형 템플릿의 꼭대기(높이 단위)
   declare marks:{ x:number; y:number; r:number; minH:number; area?:number[] }[]; declare throughHere:{ x:number; y:number; entry:ThroughEntry }[] | undefined; declare cur:{ idLo:number; idHi:number; H:number; minH:number; use:UseGroup | null; floors:number; name:string | null; nbhd:boolean }; declare warned:boolean | undefined;
   declare names:string[];   // 공공 시설 이름 간판의 이름들(이 타일 차례 — 간판 꼭짓점은 번호만, 글자는 메인 스레드가 그린다 · buildings.mts nameText)
   declare schools:Map<string, { area:number; key:number[] }>;   // 학교 이름 → 옥상 글자 간판을 달 건물(자르기 전 윤곽이 가장 넓은 것 — 같은 학교 건물은 모두 같은 이름이라 하나만 · roofSign)
@@ -359,9 +393,9 @@ export class TileBuilder {
     this.mPerUnit = this.unit / this.mpu;              // metres a tile unit (latitude corrected)
     this.ox = src.x / n; this.oy = src.y / n;          // the tile's origin in mercator
     this.wox = (this.ox - G[0]) * S; this.woy = (this.oy - G[1]) * S;   // and in city metres
-    this.W = new Writer(); this.chunks = []; for (let i = 0; i < CHUNKS * CHUNKS; i++) this.chunks.push({ lo: [], walls: [], hi: [], inst: { skirt: [], roof: [], box: [] }, instFar: { skirt: [], roof: [], box: [] }, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, zmax: 0, n: 0 });
+    this.W = new Writer(); this.chunks = []; for (let i = 0; i < CHUNKS * CHUNKS; i++) this.chunks.push({ lo: [], walls: [], hi: [], inst: { skirt: [], roof: [], box: [] }, instFar: { skirt: [], roof: [], box: [] }, reach: { skirt: [], roof: [], box: [] }, reachFar: { skirt: [], roof: [], box: [] }, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, zmax: 0, n: 0 });
     this.zmax = 0; this.count = 0; this.fi = 0; this.polys = null; this.pi = 0; this.landuse = null; this.done = false; this.seen = new Set(); this.hasUse = false; this.names = []; this.schools = new Map(); this.schoolRings = new Map(); this.fronts = new Map();
-    this.items = []; this.blockers = []; this.ei = 0; this.grid = null; this.models = null;   // models: 모형 기록(부품 'race' — 스타크래프트 종족 건물, 꼭짓점 대신 템플릿 번호 · 자리)
+    this.items = []; this.blockers = []; this.ei = 0; this.grid = null; this.modelTops = null; this.models = null;   // models: 모형 기록(부품 'race' — 스타크래프트 종족 건물, 꼭짓점 대신 템플릿 번호 · 자리)
     // 랜드마크 자리(타일 단위): 그 안에 중심이 있는 높은 조각 건물은 빼고 전용 모델(city_landmarks.mjs)이 그린다
     // (팩 landmarkHide: 그 팩에서만 빼는 자리 — 조선: 남산타워 자리에 석탑, 2026-10-11)
     this.marks = [...LANDMARKS, ...(P.pack?.landmarkHide || []).map(h => ({ lngLat: h.lngLat, hide: h }))].map(L => { const [mx, my] = landmarkMerc(L); return { x: (mx - this.ox) / this.unit, y: (my - this.oy) / this.unit, r: L.hide.radiusM / this.mPerUnit, minH: L.hide.minH, area: L.hide.area?.flatMap(([lng, lat]) => { const [ax, ay] = landmarkMerc({ lngLat: [lng, lat] }); return [(ax - this.ox) / this.unit, (ay - this.oy) / this.unit] }) } })
@@ -747,6 +781,10 @@ export class TileBuilder {
     }
     W.b[3] = flags; ctx.cuts = null;
   }
+  // 인스턴스 기록 하나를 넣는다: 닿는 상자(타일 메르카토르 · 높이 m)는 작은 칸을 가를 때 쓴다
+  addInst(ch:Chunk, kind:string, rec:ArrayBufferView, far:boolean, x0:number, y0:number, x1:number, y1:number, z:number) {
+    (far ? ch.instFar : ch.inst)[kind]!.push(rec); (far ? ch.reachFar : ch.reach)[kind]!.push(x0, y0, x1, y1, z); this.extend(ch, x0, y0, x1, y1, z);
+  }
   extend(ch:Chunk, x0:number, y0:number, x1:number, y1:number, z:number) {
     if (x0 < ch.x0) ch.x0 = x0; if (x0 > ch.x1) ch.x1 = x0; if (x1 < ch.x0) ch.x0 = x1; if (x1 > ch.x1) ch.x1 = x1;
     if (y0 < ch.y0) ch.y0 = y0; if (y0 > ch.y1) ch.y1 = y0; if (y1 < ch.y0) ch.y0 = y1; if (y1 > ch.y1) ch.y1 = y1;
@@ -1116,24 +1154,39 @@ export class TileBuilder {
   // skirtInst · roofInst · boxInst) one buffer a kind in chunk order, each chunk's far ones first: c.k[kind] = [k0, kF, k1],
   // [k0, kF) drawn from afar too, [kF, k1) near only
   result() {
-    const chunks:{ i0:number; iLo:number; iW:number; i1:number; k:Record<string, [number, number, number]>; x0:number; y0:number; x1:number; y1:number; zmax:number }[] = [], idx:number[] = [], inst:Record<string, Uint8Array> = {}, at:Record<string, number> = {}; let off = 0;
+    const chunks:{ i0:number; iLo:number; iW:number; i1:number; k:Record<string, [number, number, number]>; cells:Cell[]; kc:Record<string, Cell[]>; x0:number; y0:number; x1:number; y1:number; zmax:number }[] = [], idx = new Uint32Array(this.chunks.reduce((n, c) => n + (c.n ? c.lo.length + c.walls.length + c.hi.length : 0), 0)), inst:Record<string, Uint8Array> = {}, at:Record<string, number> = {}; let off = 0;
     for (const [kind, stride] of Object.entries(INST_STRIDES)) {
       let n = 0; for (const c of this.chunks) n += c.instFar[kind]!.length + c.inst[kind]!.length;
       inst[kind] = new Uint8Array(n * stride); at[kind] = 0;
     }
     for (const c of this.chunks) {
       if (!c.n) continue;
-      const i0 = off; for (const v of c.lo) idx.push(v); const iLo = idx.length; for (const v of c.walls) idx.push(v); const iW = idx.length; for (const v of c.hi) idx.push(v); off = idx.length;
-      const k:Record<string, [number, number, number]> = {};
+      const i0 = off; const cells:Cell[] = [], pad = CELL_PAD_M * this.mpu, box:Range4 = [c.x0, c.y0, c.x1, c.y1], F = this.W.f;
+      const order = (list:number[]) => {
+        const n = list.length / 3, xy = new Float64Array(n * 2); for (let i = 0; i < n; i++) { const f = list[i * 3]! * 8; xy[i * 2] = F[f]!; xy[i * 2 + 1] = F[f + 1]! }
+        const { slots, starts, cells: found, bySlot } = cellOrder(n, CELL_MIN, off, 3, box, xy);
+        for (let i = 0; i < n; i++) {
+          const slot = slots[i]!, cell = bySlot[slot]!; let o = off + starts[slot]!++ * 3;
+          for (let e = 0; e < 3; e++) { const v = list[i * 3 + e]!, f = v * 8, x = F[f]!, y = F[f + 1]!; idx[o++] = v; growCell(cell, x, y, x, y, F[f + 2]!) }
+        }
+        off += list.length; cells.push(...padCells(found, pad));
+      };
+      order(c.lo); const iLo = off; order(c.walls); const iW = off; order(c.hi);
+      const k:Record<string, [number, number, number]> = {}, kc:Record<string, Cell[]> = {};
       for (const [kind, stride] of Object.entries(INST_STRIDES)) {
         const buf = inst[kind]!, k0 = at[kind]!; let q = k0;
-        for (const r of c.instFar[kind]!) buf.set(new Uint8Array(r.buffer, r.byteOffset, stride), (q++) * stride);
-        const kF = q; for (const r of c.inst[kind]!) buf.set(new Uint8Array(r.buffer, r.byteOffset, stride), (q++) * stride);
+        const pack = (list:ArrayBufferView[], reach:number[]) => {
+          const n = list.length, xy = new Float64Array(n * 2); for (let i = 0; i < n; i++) { xy[i * 2] = (reach[i * 5]! + reach[i * 5 + 2]!) / 2; xy[i * 2 + 1] = (reach[i * 5 + 1]! + reach[i * 5 + 3]!) / 2 }
+          const { slots, starts, cells: found, bySlot } = cellOrder(n, CELL_MIN / 10, q, 1, box, xy);
+          for (let i = 0; i < n; i++) { const r = list[i]!, slot = slots[i]!, o = i * 5; growCell(bySlot[slot]!, reach[o]!, reach[o + 1]!, reach[o + 2]!, reach[o + 3]!, reach[o + 4]!); buf.set(new Uint8Array(r.buffer, r.byteOffset, stride), (q + starts[slot]!++) * stride) }
+          q += n; (kc[kind] ||= []).push(...padCells(found, pad));
+        };
+        pack(c.instFar[kind]!, c.reachFar[kind]!); const kF = q; pack(c.inst[kind]!, c.reach[kind]!);
         at[kind] = q; k[kind] = [k0, kF, q];
       }
-      chunks.push({ i0, iLo, iW, i1: off, k, x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1, zmax: c.zmax });
+      chunks.push({ i0, iLo, iW, i1: off, k, cells, kc, x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1, zmax: c.zmax });
     }
-    return { verts: this.W.bytes().slice(), idx: new Uint32Array(idx), inst, chunks, models: packModels(this.models), names: this.names, count: this.count, zmax: this.zmax, ox: this.ox, oy: this.oy, mpu: this.mpu, wox: this.wox, woy: this.woy, z: this.src.z, x: this.src.x, y: this.src.y };
+    return { verts: this.W.bytes().slice(), idx, inst, chunks, models: packModels(this.models, this.E * this.unit, this.mpu, t => this.modelTops?.[t] ?? 1), names: this.names, count: this.count, zmax: this.zmax, ox: this.ox, oy: this.oy, mpu: this.mpu, wox: this.wox, woy: this.woy, z: this.src.z, x: this.src.x, y: this.src.y };
   }
 }
 

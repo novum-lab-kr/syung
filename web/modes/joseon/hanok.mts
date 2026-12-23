@@ -319,7 +319,11 @@ function frame(tb:TileBuilder, c:Pair, ux:number, uy:number):Frame {
     angle(d) { return Math.atan2(d[0]! * uy + d[1]! * vy, d[0]! * ux + d[1]! * vx) },   // a local direction's angle on the tile
     // an instance record ('skirt' · 'roof' · 'box') into this chunk (far: drawn from afar too — the skirt's far tiers; roofs and
     // walls are always drawn); pts: local points it reaches, for the chunk's bounds
-    inst(kind, rec, far, pts) { (far ? ch.instFar : ch.inst)[kind]!.push(rec); for (const p of pts) { const q = F.at(p); tb.extend(ch, q[0], q[1], q[0], q[1], p[2]) } },
+    inst(kind, rec, far, pts) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z = 0;
+      for (const p of pts) { const x = (c[0] + (p[0]! * ux + p[1]! * vx) / mpu) * u, y = (c[1] + (p[0]! * uy + p[1]! * vy) / mpu) * u; if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; if (p[2] > z) z = p[2] }
+      tb.addInst(ch, kind, rec, far, x0, y0, x1, y1, z);
+    },
   };
   return F;
 }
