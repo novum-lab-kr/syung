@@ -24,6 +24,15 @@ var EVENT_KIND_IDS = [
 	"festival"
 ];
 var isEventKind = (value) => typeof value === "string" && EVENT_KIND_IDS.includes(value);
+var SIGHT_GROUP_IDS = [
+	"all",
+	"landmark",
+	"park",
+	"history",
+	"art",
+	"market"
+];
+var isSightGroup = (value) => typeof value === "string" && SIGHT_GROUP_IDS.includes(value);
 var SHOP_KIND_IDS = [
 	"food",
 	"cafe",
@@ -300,6 +309,15 @@ function parseAppMessage(raw, facts) {
 				command: {
 					type,
 					kind: data.kind
+				}
+			};
+		case "setSightGroup":
+			if (!isSightGroup(data.group)) return bad(`group 은 ${SIGHT_GROUP_IDS.join(" · ")}`);
+			return {
+				ok: true,
+				command: {
+					type,
+					group: data.group
 				}
 			};
 		case "setShopKind":
@@ -584,6 +602,9 @@ function run(actions, command, reply) {
 			return;
 		case "setEventKind":
 			need(actions.setEventKind, command.type).call(actions, command.kind);
+			return;
+		case "setSightGroup":
+			need(actions.setSightGroup, command.type).call(actions, command.group);
 			return;
 		case "setShopKind":
 			need(actions.setShopKind, command.type).call(actions, command.kind);
@@ -1002,4 +1023,4 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 		}
 	};
 }
-export { COASTER_SPEEDS, EVENT_KIND_IDS, RIDE_ANSWERS, RIDE_FIX_ACTS, RIDE_PLAIN_ACTS, SHOP_KIND_IDS, VIEW_GAP_MS, appNoticeLift, createAppBridge, parseAppMessage, runRideAct, stationInfo, trainInfo };
+export { COASTER_SPEEDS, EVENT_KIND_IDS, RIDE_ANSWERS, RIDE_FIX_ACTS, RIDE_PLAIN_ACTS, SHOP_KIND_IDS, SIGHT_GROUP_IDS, VIEW_GAP_MS, appNoticeLift, createAppBridge, parseAppMessage, runRideAct, stationInfo, trainInfo };

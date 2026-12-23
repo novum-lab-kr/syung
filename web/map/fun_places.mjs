@@ -116,6 +116,46 @@ var FUN_PLACE_LOOK = {
 };
 var funPlaceLook = (kind) => FUN_PLACE_LOOK[lookId(kind)];
 var lookId = (kind) => Object.hasOwn(FUN_PLACE_LOOK, kind) ? kind : "etc";
+var SIGHT_GROUPS = [
+	{
+		id: "all",
+		look: "etc",
+		kinds: []
+	},
+	{
+		id: "landmark",
+		look: "landmark",
+		kinds: ["landmark", "modern_heritage"]
+	},
+	{
+		id: "park",
+		look: "park",
+		kinds: ["park", "nature"]
+	},
+	{
+		id: "history",
+		look: "heritage_site",
+		kinds: [
+			"heritage_site",
+			"temple",
+			"temple_stay",
+			"traditional_experience",
+			"heritage_center"
+		]
+	},
+	{
+		id: "art",
+		look: "museum",
+		kinds: ["museum", "art_museum"]
+	},
+	{
+		id: "market",
+		look: "market",
+		kinds: ["market"]
+	}
+];
+var kindsOf = (group) => SIGHT_GROUPS.find(({ id }) => id === group)?.kinds ?? [];
+var inGroup = (kind, group) => group === "all" || kindsOf(group).includes(kind);
 var wordOf = (place, key) => {
 	const said = place.i18n?.[lang()]?.[key];
 	return typeof said === "string" && said.trim() ? said.trim() : (place[key] ?? "").trim();
@@ -147,8 +187,8 @@ function funPlacePoints(body) {
 		})
 	};
 }
-function funPlaceRows(body, from) {
-	return (body?.ok ? body.places : []).flatMap((place, i) => Number.isFinite(place.lat) && Number.isFinite(place.lng) && wordOf(place, "name") ? [{
+function funPlaceRows(body, from, group = "all") {
+	return (body?.ok ? body.places : []).flatMap((place, i) => inGroup(place.kind, group) && Number.isFinite(place.lat) && Number.isFinite(place.lng) && wordOf(place, "name") ? [{
 		i,
 		place,
 		metres: metresBetween(from, place)
@@ -168,16 +208,18 @@ function funPlaceRowView({ place, metres }) {
 		color
 	};
 }
+var sourceName = (name) => name === "한국관광공사 TourAPI" ? tr("한국관광공사 TourAPI") : name;
 function funPlaceView(place, detail, attribution) {
 	const base = {
 		kind: place.kind,
-		source: attribution.join(" · ")
+		source: attribution.map(sourceName).join(" · ")
 	};
 	if (!detail || detail === "failed") return {
 		...base,
 		name: wordOf(place, "name"),
 		address: "",
 		overview: "",
+		homepage: "",
 		image: safeLink(place.thumbnail),
 		state: detail ? "failed" : "loading"
 	};
@@ -186,6 +228,7 @@ function funPlaceView(place, detail, attribution) {
 		name: wordOf(detail, "name"),
 		address: wordOf(detail, "address"),
 		overview: wordOf(detail, "overview"),
+		homepage: safeLink(wordOf(detail, "homepage")),
 		image: safeLink(detail.image) || safeLink(place.thumbnail),
 		state: "ready"
 	};
@@ -209,9 +252,14 @@ var LABEL = {
 	}
 };
 function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }) {
-	let body = null, fetchedAt = 0, loading = null, enabled = false, added = false, failed = false, look = theme, alpha = 1;
+	let body = null, fetchedAt = 0, loading = null, enabled = false, added = false, failed = false, look = theme, alpha = 1, group = "all";
 	const [PIN, NAME] = FUN_PLACE_LAYERS;
 	const visibility = () => enabled ? "visible" : "none";
+	const filterOf = () => group === "all" ? null : [
+		"in",
+		["get", "kind"],
+		["literal", kindsOf(group)]
+	];
 	function addLayers() {
 		if (added) return;
 		added = true;
@@ -257,7 +305,11 @@ function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }) {
 				"text-opacity": alpha
 			}
 		}, before);
+		if (group !== "all") applyFilter();
 	}
+	const applyFilter = () => {
+		for (const id of FUN_PLACE_LAYERS) if (map.getLayer(id)) map.setFilter(id, filterOf());
+	};
 	function refresh() {
 		if (body?.places.length && Date.now() - fetchedAt <= REFRESH_MS) return Promise.resolve();
 		failed = false;
@@ -287,6 +339,14 @@ function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }) {
 			return body?.attribution ?? [];
 		},
 		load: refresh,
+		get group() {
+			return group;
+		},
+		setGroup(next) {
+			if (next === group) return;
+			group = next;
+			applyFilter();
+		},
 		setEnabled(on) {
 			enabled = on;
 			if (on) {
@@ -322,4 +382,4 @@ function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }) {
 		}
 	};
 }
-export { FUN_PLACES_URL, FUN_PLACE_LAYERS, FUN_PLACE_LOOK, createFunPlaceLayer, funPlaceLabel, funPlaceLook, funPlacePoints, funPlaceRowView, funPlaceRows, funPlaceTapInfo, funPlaceView };
+export { FUN_PLACES_URL, FUN_PLACE_LAYERS, FUN_PLACE_LOOK, SIGHT_GROUPS, createFunPlaceLayer, funPlaceLabel, funPlaceLook, funPlacePoints, funPlaceRowView, funPlaceRows, funPlaceTapInfo, funPlaceView };

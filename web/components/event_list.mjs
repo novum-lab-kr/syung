@@ -3,6 +3,7 @@ import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventLookId } from "../map/events.mjs";
 import { Segmented } from "./segmented.mjs";
+import { FUN_PLACE_LOOK, SIGHT_GROUPS } from "../map/fun_places.mjs";
 // web/components/event_list.tsx
 var CALENDAR = [{ d: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" }];
 var EventPicture = ({ kind }) => /* @__PURE__ */ a("svg", {
@@ -38,6 +39,75 @@ var KindRow = ({ kind, onKind }) => /* @__PURE__ */ a("div", {
 		style: id === "all" ? void 0 : `--k:${EVENT_LOOK[eventLookId(id)].color}`,
 		onClick: () => onKind(id),
 		children: [/* @__PURE__ */ a("i", { children: /* @__PURE__ */ a(EventPicture, { kind: id }) }), /* @__PURE__ */ a("span", { children: lang() === "en" ? SHORT_EN[id] : name })]
+	}))
+});
+var GROUP_NAMES = {
+	all: {
+		ko: "전체",
+		en: "All",
+		ja: "すべて",
+		"zh-Hans": "全部",
+		"zh-Hant": "全部"
+	},
+	landmark: {
+		ko: "랜드마크",
+		en: "Landmarks",
+		ja: "定番",
+		"zh-Hans": "地标",
+		"zh-Hant": "地標"
+	},
+	park: {
+		ko: "공원",
+		en: "Parks",
+		ja: "公園",
+		"zh-Hans": "公园",
+		"zh-Hant": "公園"
+	},
+	history: {
+		ko: "역사",
+		en: "History",
+		ja: "歴史",
+		"zh-Hans": "历史",
+		"zh-Hant": "歷史"
+	},
+	art: {
+		ko: "전시",
+		en: "Museums",
+		ja: "展示",
+		"zh-Hans": "展馆",
+		"zh-Hant": "展館"
+	},
+	market: {
+		ko: "시장",
+		en: "Markets",
+		ja: "市場",
+		"zh-Hans": "市场",
+		"zh-Hant": "市場"
+	}
+};
+var GroupRow = ({ group, onGroup }) => /* @__PURE__ */ a("div", {
+	class: "event-tabs sight-tabs",
+	role: "group",
+	"aria-label": tr("명소 종류"),
+	children: SIGHT_GROUPS.map(({ id, look }) => /* @__PURE__ */ a("button", {
+		type: "button",
+		"data-group": id,
+		"aria-pressed": id === group,
+		style: id === "all" ? void 0 : `--k:${FUN_PLACE_LOOK[look].color}`,
+		onClick: () => onGroup(id),
+		children: [/* @__PURE__ */ a("i", { children: /* @__PURE__ */ a("svg", {
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "2.2",
+			"stroke-linecap": "round",
+			"stroke-linejoin": "round",
+			"aria-hidden": "true",
+			children: FUN_PLACE_LOOK[look].icon.map((part) => /* @__PURE__ */ a("path", {
+				d: part.d,
+				fill: part.fill ? "currentColor" : "none"
+			}))
+		}) }), /* @__PURE__ */ a("span", { children: GROUP_NAMES[id][lang()] })]
 	}))
 });
 var TAB_NAMES = {
@@ -118,6 +188,10 @@ function Body({ tab, state, onPick }) {
 		class: "muted empty",
 		children: sights ? tr("명소를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.") : tr("행사를 불러오지 못했어요. 잠시 후 다시 눌러 주세요.")
 	});
+	if (!state.rows.length && sights) return /* @__PURE__ */ a("p", {
+		class: "muted empty",
+		children: tr("이 종류의 명소가 없어요.")
+	});
 	if (!state.rows.length) return /* @__PURE__ */ a("p", {
 		class: "muted empty",
 		children: state.filtered ? tr("이 분류의 오늘 행사가 없어요.") : tr("오늘 하는 행사가 없어요.")
@@ -131,7 +205,7 @@ function Body({ tab, state, onPick }) {
 		}, `${tab}${row.i}`))
 	});
 }
-var EventList = ({ tab, onTab, state, kind, onKind, onPick }) => /* @__PURE__ */ a(M, { children: [
+var EventList = ({ tab, onTab, state, kind, onKind, group, onGroup, onPick }) => /* @__PURE__ */ a(M, { children: [
 	/* @__PURE__ */ a("button", {
 		class: "sheet-grab",
 		type: "button",
@@ -148,10 +222,13 @@ var EventList = ({ tab, onTab, state, kind, onKind, onPick }) => /* @__PURE__ */
 				tab,
 				onTab
 			}),
-			tab === "events" && /* @__PURE__ */ a(KindRow, {
+			tab === "events" ? /* @__PURE__ */ a(KindRow, {
 				kind,
 				onKind
-			})
+			}, "events") : /* @__PURE__ */ a(GroupRow, {
+				group,
+				onGroup
+			}, "sights")
 		]
 	}),
 	/* @__PURE__ */ a("div", {

@@ -124,11 +124,11 @@ import { ExitPillars, StationNameLayer } from "./map/platform.mjs";
 import { createTrainPlanner } from "./trains/plan.mjs";
 import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
 import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
+import { createFunPlaceLayer, funPlaceRowView, funPlaceRows, funPlaceTapInfo, funPlaceView } from "./map/fun_places.mjs";
 import { drawEventList } from "./components/event_list.mjs";
 import { createEventSheet } from "./ui/event_sheet.mjs";
 import "./components/shop_glyph.mjs";
 import { KindBar } from "./components/kind_bar.mjs";
-import { createFunPlaceLayer, funPlaceRowView, funPlaceRows, funPlaceTapInfo, funPlaceView } from "./map/fun_places.mjs";
 import { clearFunPlaceModal, drawFunPlaceModal } from "./components/fun_place_modal.mjs";
 import { createBuildingShops } from "./ui/building_shops.mjs";
 import { clearBuildingShops, drawBuildingShops } from "./ui/building_shops_sheet.mjs";
@@ -3496,6 +3496,10 @@ function appActions() {
 			if (!eventLayer) throw Error("행사 층이 아직 없다");
 			eventLayer.setKind(kind);
 		},
+		setSightGroup: (group) => {
+			if (!funLayer) throw Error("명소 층이 아직 없다");
+			funLayer.setGroup(group);
+		},
 		setShopKind: (kind) => setShopKind(kind),
 		focusPoint: (lat, lng, zoom) => {
 			map.flyTo({
@@ -4067,6 +4071,7 @@ function setEvents(on) {
 		closeShops();
 	} else {
 		eventLayer?.setKind("all");
+		funLayer?.setGroup("all");
 		listTab = "events";
 	}
 	funOn = on;
@@ -4168,15 +4173,16 @@ function drawEvents() {
 		lat: myLocation[1]
 	} : at;
 	let state = { kind: eventsFailed ? "failed" : "loading" };
+	const group = funLayer?.group ?? "all";
 	if (listTab === "sights") {
 		const places = funLayer?.body;
 		state = places?.places.length ? {
 			kind: "rows",
-			rows: funPlaceRows(places, from).map((row) => ({
+			rows: funPlaceRows(places, from, group).map((row) => ({
 				i: row.i,
 				...funPlaceRowView(row)
 			})),
-			filtered: false
+			filtered: group !== "all"
 		} : { kind: funLayer?.failed ? "failed" : "loading" };
 	} else if (body) state = {
 		kind: "rows",
@@ -4192,6 +4198,8 @@ function drawEvents() {
 		state,
 		kind,
 		onKind: setEventKind,
+		group,
+		onGroup: setSightGroup,
 		onPick: listTab === "sights" ? openListedPlace : openListedEvent
 	});
 	eventSheet?.fit();
@@ -4207,6 +4215,11 @@ eventSheet = appMapMode() ? null : createEventSheet(eventPanel);
 function setEventKind(kind) {
 	eventLayer?.setKind(kind);
 	eventsFailed = false;
+	drawEvents();
+	eventPanel.querySelector(".event-rows")?.scrollTo(0, 0);
+}
+function setSightGroup(group) {
+	funLayer?.setGroup(group);
 	drawEvents();
 	eventPanel.querySelector(".event-rows")?.scrollTo(0, 0);
 }
