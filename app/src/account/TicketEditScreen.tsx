@@ -20,8 +20,11 @@ import { clearRoutePreview, previewRoute } from './menuLink';
 import { form, route as routeLook, size, ticket as look } from './literals';
 import { body, makeStyles, round } from './style';
 import { showToast } from './toast';
+import { alertDraft, clearAlertDraft, setAlertDraft, useAlertDraft } from './alert/draft';
+import { SummaryAlert } from './alert/parts';
+import { finishAlert } from './commuteAlert';
 import { chosenAfter, nextRideDay, rideSig, routeAt, routeFilterView, routeForTicket, usefulRoutes, type RouteKind } from './ticketRoutes';
-import { clearTicketDraft, DAYS, deleteTicket, findPlans, QUICK, saveTicket, slimRoute, ticketById, ticketDraft, timeParts } from './tickets';
+import { clearTicketDraft, DAYS, deleteTicket, findPlans, QUICK, saveTicket, slimRoute, ticketById, ticketDraft, timeParts, useTickets } from './tickets';
 import { TicketPreview } from './TicketsScreen';
 import { Message, Screen } from './ui';
 
@@ -161,6 +164,13 @@ export function TicketEditScreen() {
   const [time, setTime] = useState(editing?.depart ?? start?.time ?? '08:00');
   const [days, setDays] = useState<number[]>(editing?.days ?? []);
   const [route, setRoute] = useState<SlimRoute | null>(editing?.route ?? null);
+  // 새 승차권의 알림은 발권 때 함께 저장한다(발권하지 않고 나가면 버린다). 있는 승차권은 시트가 바로 저장하니 여기서 보내지 않는다
+  const newAlert = useAlertDraft().alert;
+  // 시트에서 바꾼 알림이 이 화면의 줄에도 바로 보이게 목록에서 읽는다(editing 은 화면을 연 때의 값이다)
+  const list = useTickets();
+  const savedAlert = (list.status === 'ready' && list.tickets.find(ticket => ticket.id === editing?.id)?.alert) || null;
+  useEffect(() => { clearAlertDraft(); return clearAlertDraft; }, []);
+  useEffect(() => { setAlertDraft({ name: name.trim(), depart: time, route }); }, [name, time, route]);
   const [wheelOpen, setWheelOpen] = useState(false);
   const [pick, setPick] = useState<RoutePick | null>(null);   // 경로 고르기 쪽이 열려 있으면 그 상태
   const [sending, setSending] = useState(false);
@@ -242,9 +252,11 @@ export function TicketEditScreen() {
     if (!trimmed) { showToast(t('ticketEdit.nameNeeded'), true); return; }
     setSending(true);
     try {
-      const result = await saveTicket({ name: trimmed, from, to, depart: time, days, route }, editing?.id);
+      const result = await saveTicket({ name: trimmed, from, to, depart: time, days, route, ...(editing ? {} : { alert: alertDraft().alert }) }, editing?.id);
       if (!result.ok) { if (result.message) showToast(result.message, true); return; }
-      showToast(editing ? t('ticketEdit.edited') : t('ticketEdit.issued'));
+      const alerted = !editing && result.ticket.alert ? await finishAlert(result.ticket, null) : null;
+      if (alerted && !alerted.ok) { if (alerted.message) showToast(t('alert.issuedWithout'), true); }
+      else showToast(editing ? t('ticketEdit.edited') : t('ticketEdit.issued'));
       router.back();
     } finally {
       setSending(false);
@@ -336,6 +348,7 @@ export function TicketEditScreen() {
           })}
         </View>
 
+        {editing ? <SummaryAlert id={editing.id} alert={savedAlert} /> : <SummaryAlert alert={newAlert} />}
         <Text style={styles.label}>{t('ticketEdit.name')}</Text>
         <View style={styles.nameBox}>
           <TextInput value={name} onChangeText={setName} maxLength={NAME_MAX} placeholder={t('ticketEdit.namePlaceholder')} placeholderTextColor={form.placeholder} returnKeyType="done" accessibilityLabel={t('ticketEdit.name')} style={styles.nameInput} />

@@ -20,7 +20,7 @@ import { useSession } from './session';
 import { body, makeStyles } from './style';
 import { Message, Screen } from './ui';
 
-export const PRIVACY_VERSION = '2026-12-22';   // web/privacy.html 시행일(syung-fe 와 맞춤)
+export const PRIVACY_VERSION = '2026-12-23';   // web/privacy.html 시행일(syung-fe 와 맞춤)
 const TEXT_MAX = 2000;
 
 const useStyles = makeStyles(theme => {

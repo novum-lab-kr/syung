@@ -2,7 +2,7 @@
 // 마지막 검색(JourneyMemory)은 다른 시트(역 · 발권)가 잠깐 자리를 차지하거나 타고 가는 동안에도 경로와 함께 남아야 하니 부모가 들고, 시트는 열릴 때 받아 되돌리고 바뀌면 onMemory 로 알린다. 시트를 닫으면(onClose) 부모가 길찾기를 끝낸다.
 import { endLabel, endWords } from '../i18n/placeName';
 import { LANG_HEADERS, t } from '../i18n/t';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Animated, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KoName } from '../components/KoName';
 import { Sheet } from '../components/Sheet';
@@ -63,6 +63,7 @@ interface Props {
   center(): { lat: number; lng: number };
   myLocation: readonly [number, number] | null;   // [경도, 위도]
   initial?: JourneyStart;   // 역 시트에서 왔을 때 그 역이 한쪽 끝 · 가게 목록이 가렸던 검색
+  ticketId?: number;   // 출발 전 알림을 눌러 왔을 때 — 목록이 오면 이 승차권을 고른 것처럼 바로 시작한다
   memory: JourneyMemory | null;
   onMemory(memory: JourneyMemory | null): void;
   // 오늘 문화행사(검색 결과에 섞는다): 받아 둔 목록(아직 없으면 null) · 받아 오라고 하기 · 고른 역의 「곧 오는 열차」(역 시트)
@@ -160,7 +161,7 @@ function EndDot({ theme, which, focused, small }: { theme: Theme; which: EndKind
   return <View style={[styles.dot, small ? styles.dotSmall : null, focused ? styles.dotFocused : null, { backgroundColor: from ? theme.color.syung : theme.color.syungInk, boxShadow: `0 0 0 2px ${from ? ring : theme.color.syung}` }]} />;
 }
 
-export function JourneySheet({ colors, center, myLocation, initial, memory, onMemory, events, needEvents, onStation, onPlace, onMarker, onCenterPin, askCenter, showRoute, clearRoute, onClose, onRide, onTicket, backKeyRef, pressRef, halfRef }: Props) {
+export function JourneySheet({ colors, center, myLocation, initial, ticketId, memory, onMemory, events, needEvents, onStation, onPlace, onMarker, onCenterPin, askCenter, showRoute, clearRoute, onClose, onRide, onTicket, backKeyRef, pressRef, halfRef }: Props) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const here = myLocation !== null;
@@ -364,6 +365,8 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
     }
   }
 
+  const resetFound = () => { if (seek.current.timer) clearTimeout(seek.current.timer); seek.current.seq += 1; setFound({ query: '', places: [], state: 'ok' }); };
+
   // 펼침 목록에서 승차권을 고름(웹 journey-ui savedTicket): 지금 위치 · 지금 시각으로 저장한 경로를 다시 찾아, 저장한 출발지 근처면 바로 안내하고 아니면 목록을 보인다
   async function startTicket(source: TicketPicks, index: number) {
     const item = source.list[index];
@@ -448,7 +451,16 @@ export function JourneySheet({ colors, center, myLocation, initial, memory, onMe
   const ready = stations.length > 0 && !initial && !memory;
   useEffect(() => { if (ready) void picks.prepare(); }, [picks, ready]);   // 맨 앞 승차권의 길은 고르기 전에 미리 찾아 둔다(위치는 이미 허락된 것만)
 
-  const resetFound = () => { if (seek.current.timer) clearTimeout(seek.current.timer); seek.current.seq += 1; setFound({ query: '', places: [], state: 'ok' }); };
+  // 알림을 눌러 온 승차권: 역 목록 · 승차권 목록이 다 온 뒤 한 번만(로그아웃했거나 지운 승차권이면 빈 첫 검색 그대로)
+  const alertStarted = useRef(false);
+  const startAlertTicket = useEffectEvent((id: number) => {
+    const index = picks.list.findIndex(ticket => ticket.id === id);
+    if (alertStarted.current || index < 0) return;
+    alertStarted.current = true;
+    void startTicket(picks, index);
+  });
+  useEffect(() => { if (ready && ticketId !== undefined) startAlertTicket(ticketId); }, [picks, ready, ticketId]);
+
   // 검색 단계로(한쪽이 정해졌으면 fixed): which 는 지금 찾는 끝
   function openSearch(which: EndKind, fixed: SearchState['fixed']) {
     goSeq.current += 1;   // 찾는 중에 출발 · 도착을 바꾸러 왔으면 기다리던 답은 버린다(늦게 안내가 시작되지 않게)

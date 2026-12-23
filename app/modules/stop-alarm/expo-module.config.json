@@ -1,9 +1,10 @@
 {
   "platforms": ["apple", "android"],
   "apple": {
-    "modules": ["StopAlarmModule"]
+    "modules": ["StopAlarmModule", "CommuteAlertModule"],
+    "appDelegateSubscribers": ["CommuteAlertAppDelegate"]
   },
   "android": {
-    "modules": ["com.novumlab.syung.stopalarm.StopAlarmModule"]
+    "modules": ["com.novumlab.syung.stopalarm.StopAlarmModule", "com.novumlab.syung.stopalarm.CommuteAlertModule"]
   }
 }

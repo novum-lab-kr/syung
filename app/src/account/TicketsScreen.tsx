@@ -1,8 +1,8 @@
 // 승차권 목록(웹 web/user/tickets_view.tsx Front · Card · TicketsPage 와 같은 칸 · 값): 카드 앞면 → 누르면 뒤집혀 뒷면(출발 → 갈아타는 역 → 도착 · 경로 자세히 · 출발 시각 · 타는 날 · 고치기).
 // 뒤집을 때 사용 횟수 ticket 을 센다(웹과 같다). '지도에서 보기' 는 지도 다리가 붙은 뒤에 넣는다 — 동작 없는 단추를 두지 않는다(계획서 9-1).
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Pressable, Text, View } from 'react-native';
+import { useCallback, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, Easing, Pressable, Text, View, type AccessibilityActionEvent } from 'react-native';
 import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
@@ -14,6 +14,8 @@ import { countUse } from './session';
 import { body, makeStyles, round } from './style';
 import { DAYS, chainName, daysText, fillChain, loadTickets, ticketListTurn, todayDay, useTickets, type Chain } from './tickets';
 import { Message, Screen } from './ui';
+import { TimeBell, bellLabel, openAlertSheet } from './alert/parts';
+import { commuteAlertHere } from './commuteAlert';
 
 const LOGOS = [0, 1, 2, 3, 4];
 const STRIP = [0, 1, 2, 3, 4, 5, 6];
@@ -39,6 +41,7 @@ const useStyles = makeStyles(theme => ({
   top: { position: 'absolute', top: 14, left: 18, right: 18, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   name: { ...round(theme, tokens.text[24], look.name), lineHeight: 30, opacity: 0.8, flexShrink: 1 },
   time: { ...round(theme, size.ticketTime, look.name), lineHeight: 30, letterSpacing: -0.5, marginLeft: 10, opacity: 0.8 },
+  timeBeside: { marginLeft: 'auto', paddingLeft: 10 },   // 오른쪽에 알림 도장이 붙을 때
   strip: { position: 'absolute', top: 94, left: 7, right: 7, height: 27, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, overflow: 'hidden', backgroundColor: look.stripBack, borderTopWidth: 1, borderBottomWidth: 1, borderColor: look.stripEdge },
   stripItem: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },
   stripLogo: { width: 13, height: 13, borderRadius: 4, overflow: 'hidden' },
@@ -90,7 +93,7 @@ export function TicketsScreen() {
 }
 
 // 앞면(목록 카드 · 발권 화면 미리보기). id 가 없으면 미리보기라 오늘 · 뒤집기 표시를 뺀다
-export function TicketFront({ ticket }: { ticket: Pick<Ticket, 'name' | 'depart' | 'days'> & { id?: number } }) {
+export function TicketFront({ ticket, bell }: { ticket: Pick<Ticket, 'name' | 'depart' | 'days'> & { id?: number }; bell?: ReactNode }) {   // bell = 알림 도장(목록에서만)
   const styles = useStyles();
   const name = ticket.name || t('tickets.title');
   const label = ticket.name ? t('tickets.named', { name }) : name;   // 이름이 없으면 '승차권'(승차권권 아님)
@@ -101,7 +104,7 @@ export function TicketFront({ ticket }: { ticket: Pick<Ticket, 'name' | 'depart'
     <>
       <View style={styles.logos}><View style={styles.logoRow}>{LOGOS.map(key => <View key={key} style={styles.logo}><TicketLogo color={look.logo} /></View>)}</View></View>
       <View style={styles.perforation} />
-      <View style={styles.top}><Text style={styles.name} numberOfLines={1}>{name}</Text><Text style={styles.time}>{ticket.depart || '--:--'}</Text></View>
+      <View style={styles.top}><Text style={styles.name} numberOfLines={1}>{name}</Text><Text style={[styles.time, bell ? styles.timeBeside : null]}>{ticket.depart || '--:--'}</Text>{bell}</View>
       <View style={styles.strip}>{STRIP.map(key => <View key={key} style={styles.stripItem}><View style={styles.stripLogo}><BrandLogo size={13} /></View><Text style={styles.stripText}>{label}</Text></View>)}</View>
       <Text style={styles.serial}>{serial}</Text>
       {ticket.id && ticket.days.includes(todayDay()) ? <Text style={styles.today}>{t('tickets.today')}</Text> : null}
@@ -130,11 +133,16 @@ function Card({ ticket }: { ticket: Ticket }) {
     countUse('ticket');
   };
   const names = chain?.names ?? [chainName(ticket.from.name), chainName(ticket.to.name)];
+  // 화면 읽기는 카드를 단추 하나로 읽어 안쪽 도장을 짚지 못한다 — 카드의 동작으로도 같은 시트를 연다
+  const alertAction = commuteAlertHere ? {
+    accessibilityActions: [{ name: 'alert', label: bellLabel(ticket) }],
+    onAccessibilityAction: ({ nativeEvent }: AccessibilityActionEvent) => { if (nativeEvent.actionName === 'alert') openAlertSheet(ticket.id); },
+  } : {};
   return (
     <>
-      <Pressable onPress={flip} accessibilityRole="button" accessibilityLabel={[ticket.name, t('tickets.title'), ticket.depart].filter(Boolean).join(' ')} accessibilityHint={flipped ? t('tickets.showFront') : t('tickets.showBack')} style={styles.ticket}>
+      <Pressable onPress={flip} accessibilityRole="button" accessibilityLabel={[ticket.name, t('tickets.title'), ticket.depart].filter(Boolean).join(' ')} accessibilityHint={flipped ? t('tickets.showFront') : t('tickets.showBack')} {...alertAction} style={styles.ticket}>
         <Animated.View pointerEvents={flipped ? 'none' : 'auto'} style={[styles.face, { transform: [{ perspective: 900 }, { rotateY: turn.interpolate(HALF_TURN) }] }]}>
-          <TicketFront ticket={ticket} />
+          <TicketFront ticket={ticket} bell={commuteAlertHere ? <TimeBell ticket={ticket} /> : undefined} />
         </Animated.View>
         <Animated.View pointerEvents={flipped ? 'auto' : 'none'} style={[styles.face, styles.back, { transform: [{ perspective: 900 }, { rotateY: turn.interpolate(BACK_TURN) }] }]}>
           <View style={styles.perforation} />

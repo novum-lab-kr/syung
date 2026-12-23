@@ -14,6 +14,8 @@ private const val LATE_AFTER_S = 180L
 class StopAlarmMessagingService : FirebaseMessagingService() {
   override fun onMessageReceived(message: RemoteMessage) {
     val data = message.data
+    // 출근길 알림도 이 서비스로 온다(FCM 받기는 앱에 하나)
+    if (data["type"] == "commute") return CommuteAlertNotifier.show(applicationContext, data)
     if (data["type"] != "stop-alarm") return
     val activityId = data["activityId"] ?: return
     val alarm = data["alarm"] ?: return

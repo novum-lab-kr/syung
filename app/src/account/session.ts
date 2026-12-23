@@ -18,6 +18,12 @@ export function whenSignedOut(listener: () => void): () => void {
   signedOutListeners.add(listener);
   return () => { signedOutListeners.delete(listener); };
 }
+// 로그아웃을 서버에 알리지 못했을 때(연결 없음 · 서버 오류) 부를 곳 — 서버에 세션과 기기 등록이 남아 있다(출발 전 알림이 기기 쪽에서 끊는다)
+const logoutUnsentListeners = new Set<() => void>();
+export function whenLogoutUnsent(listener: () => void): () => void {
+  logoutUnsentListeners.add(listener);
+  return () => { logoutUnsentListeners.delete(listener); };
+}
 function set(next: SessionState) {
   if (next.status === 'in') dropReturnNotice();
   // 로그인이 끝났다(로그아웃 · 만료 401 · 탈퇴 — 토큰이 있던 in · offline 에서 out 으로). 처음 켤 때 loading → out(비회원)은 아니다
@@ -120,7 +126,10 @@ export async function signOut(): Promise<void> {
   await clearToken();
   showToast(t('login.loggedOut'));
   if (token) {
-    try { await call('POST', '/api/auth/logout', undefined, { token }); } catch { /* 연결이 안 돼도 이 기기에선 이미 지웠다 */ }
+    // 출발 전 알림을 받던 기기도 여기서 해제된다 — 서버가 세션과 함께 지운다(store/members.py push_devices)
+    const reply = await call('POST', '/api/auth/logout', undefined, { token }).catch(() => null);
+    // 연결이 안 돼도 이 기기에선 이미 지웠다. 401 은 서버에 그 세션이 없다는 뜻
+    if (!reply?.ok && reply?.status !== 401) logoutUnsentListeners.forEach(listener => listener());
   }
 }
 

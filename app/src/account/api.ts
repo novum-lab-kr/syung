@@ -3,6 +3,7 @@
 // 401(login) = 세션 끝남 → 저장한 토큰을 지우고 로그인 화면으로(session.ts 가 듣는다). 토큰은 어디에도 찍지 않는다.
 import { SERVER_ORIGIN } from '../config';
 import { LANG_HEADERS } from '../i18n/t';
+import { alertOf, type TicketAlert } from './alert/time';
 import { readToken } from './token';
 
 export type Avatar = { type: 'character'; id: string } | { type: 'photo'; url: string };
@@ -20,8 +21,10 @@ export type SlimLeg =
   | { type: 'bus'; route: string; color: string; from: string; to: string; departs: string; arrives: string; wait: number; alternatives?: BusAlternative[] };
 export interface BusAlternative { route: string; color: string; departs: string; arrives: string; boardAt?: Record<string, unknown>; alightAt?: Record<string, unknown> }
 export interface SlimRoute { tag: string; minutes: number; leaveBy: string; arrives: string; transfers: number; walkMinutes: number; legs: SlimLeg[] }
-export interface Ticket { id: number; name: string; from: Place; to: Place; depart: string; days: number[]; route: SlimRoute | null }
-export type TicketBody = Omit<Ticket, 'id'>;
+// alert: 출발 전 알림(null = 꺼짐) · via: 웹에서 넣은 경유지(앱은 보이지 않지만, 빼고 PUT 하면 서버가 지우니 알림만 바꿀 때 되돌려 보낸다)
+export interface Ticket { id: number; name: string; from: Place; to: Place; depart: string; days: number[]; route: SlimRoute | null; alert: TicketAlert | null; via?: Place }
+// alert 칸을 빼고 보내면 새 승차권은 꺼짐, 고치기는 서버에 있는 설정 그대로
+export type TicketBody = Omit<Ticket, 'id' | 'alert' | 'via'> & Partial<Pick<Ticket, 'alert'>>;
 
 // /api/route plans[] 한 개(웹 web/lib/journey-ui.mts Plan 중 승차권이 쓰는 칸) — legs 의 다른 칸은 slimLeg 가 버린다
 export interface PlanLeg {
@@ -116,10 +119,10 @@ function routeOf(value: unknown): SlimRoute | null {
 }
 export function ticketOf(value: unknown): Ticket | null {
   if (!isRecord(value)) return null;
-  const from = placeOf(value.from), to = placeOf(value.to);
+  const from = placeOf(value.from), to = placeOf(value.to), via = placeOf(value.via);
   const { id, name, depart, days } = value;
   if (!isNumber(id) || !isString(name) || !from || !to || !isString(depart) || !Array.isArray(days)) return null;
-  return { id, name, from, to, depart, days: days.filter(isNumber), route: routeOf(value.route) };
+  return { id, name, from, to, depart, days: days.filter(isNumber), route: routeOf(value.route), alert: alertOf(value.alert), ...(via ? { via } : {}) };
 }
 export function planOf(value: unknown): Plan | null {
   if (!isRecord(value) || !Array.isArray(value.legs)) return null;

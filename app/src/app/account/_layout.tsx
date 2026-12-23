@@ -31,6 +31,7 @@ export default function AccountLayout() {
     <View style={SHELL}>
       <Stack screenOptions={{ headerShown: false, contentStyle: CLEAR, animation: 'none' }}>
         <Stack.Screen name="profile" options={{ presentation: 'transparentModal' }} />
+        <Stack.Screen name="ticket-alert" options={{ presentation: 'transparentModal' }} />
       </Stack>
       <Toast inPanel={!signedOut} />
     </View>

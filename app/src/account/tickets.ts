@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { call, errorMessage, planOf, ticketOf, type Place, type Plan, type PlanLeg, type SlimLeg, type SlimRoute, type Ticket, type TicketBody } from './api';
 import { endLabel } from '../i18n/placeName';
 import { LANG, t } from '../i18n/t';
+import type { TicketAlert } from './alert/time';
 import { readToken } from './token';
 import { quickestRoute, routeAt, routePath, nextRideDay, shortName, type Shaped } from './ticketRoutes';
 
@@ -12,6 +13,7 @@ const listeners = new Set<() => void>();
 function set(next: ListState) { state = next; listeners.forEach(listener => listener()); }
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 export const useTickets = () => useSyncExternalStore(subscribe, () => state);
+export const ticketsNow = (): readonly Ticket[] => (state.status === 'ready' ? state.tickets : []);
 export const resetTickets = () => set({ status: 'loading' });
 // 길찾기 「승차권 등록」이 발권 화면에 넘길 값(웹 TicketStart): 출발 · 도착 · 시각(가까운 5분) · 출발이 내 위치였는지 · 고른 길(같은 모양을 다시 고른다).
 // 화면 주소에 싣기엔 길이 커서 여기 한 칸에 두고, 발권 화면이 열릴 때 읽고(ticketDraft) 열린 뒤 비운다(clearTicketDraft — 다음 「+ 예매하기」는 빈 화면)
@@ -67,6 +69,29 @@ export async function saveTicket(body: TicketBody, id?: number): Promise<SaveRes
   } catch {
     return { ok: false, message: t('tickets.saveOffline') };
   }
+}
+
+// 출발 전 알림만 바꾸기 — listTurn 은 올리지 않는다(카드가 새로 만들어지면 뒤집힘 · 도장 움직임이 처음으로 돌아간다)
+export async function saveTicketAlert(id: number, alert: TicketAlert | null): Promise<SaveResult> {
+  const current = ticketById(id);
+  if (!current) return { ok: false, message: t('tickets.saveFailed') };
+  const { id: _id, ...body } = current;
+  const token = await readToken();
+  try {
+    const reply = await call('PUT', `/api/me/tickets/${id}`, { ...body, alert }, withToken(token));
+    if (await sessionChanged(token) || reply.status === 401) return { ok: false, message: null };
+    const ticket = reply.ok ? ticketOf(reply.body) : null;
+    // 켜 달라고 했는데 답에 없으면(알림을 모르는 서버) 저장되지 않은 것이다
+    if (!ticket || (alert && !ticket.alert)) return { ok: false, message: errorMessage(reply.body) ?? t('tickets.saveFailed') };
+    showTicket(ticket);
+    return { ok: true, ticket };
+  } catch {
+    return { ok: false, message: t('tickets.saveOffline') };
+  }
+}
+// 목록의 한 장만 바꿔 보인다
+export function showTicket(ticket: Ticket) {
+  if (state.status === 'ready') set({ status: 'ready', tickets: state.tickets.map(each => (each.id === ticket.id ? ticket : each)) });
 }
 
 export async function deleteTicket(id: number): Promise<{ ok: boolean; message: string | null }> {

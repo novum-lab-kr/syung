@@ -8,7 +8,7 @@ export type Selected =
   | { kind: 'station'; station: StationInfo }
   | { kind: 'train'; train: TrainInfo }
   | { kind: 'bus'; view: BusSheetView; selection: BusSelection }
-  | { kind: 'journey'; initial?: JourneyStart }
+  | { kind: 'journey'; initial?: JourneyStart; ticketId?: number }   // ticketId: 출발 전 알림을 눌러 온 승차권
   // 지도 빈 자리 길게 누름(다리 mapLongPress) — 출발 · 도착을 묻는 작은 시트
   | { kind: 'mapPoint'; at: MapPoint }
   // 건물 가게 목록(다리 shopsOpened) — 시트는 웹 지도가 그리고 앱은 제 시트 · 길찾기 단추만 치운다. half: 가린 길찾기의 한쪽만 정한 검색(닫히면 되돌린다)
