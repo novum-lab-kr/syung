@@ -62,6 +62,8 @@ TIE_PENALTY = 3 * 60          # fastest plan: a change must save 3 minutes to be
 # 먼 역까지 걸어가는 길과 가까운 역에서 한 정거장 타고 가는 길이 같은 열차를 타면 도착이 같아 환승 벌점만큼 걷는 길이 이기고,
 # 노선을 빼고 다시 찾기로는 못 나온다(2026-11-29 용두 → 개봉: 신설동까지 1010m 걷기만 나오고 2호선 용두 → 신설동 길이 없었다)
 LESS_WALK_WEIGHT = 2.0
+WALK_PLAN_M = 20000           # 두 곳이 직선으로 이보다 가까우면 결과에 걸어가기를 늘 하나 넣는다(경유지면 구간마다 — 2026-12-23 사용자 결정)
+WALK_RIVAL_M = 2500           # 걷기가 탈것을 대신할 만한 직선 거리: 이 안에서만 걷기보다 늦은 탈것 길을 빼고, 경유지 앞뒤 구간을 걷기로 바꾼다
 WAY_GAP = 120                  # 타는 시간으로 방향을 가를 때 두 방향이 이만큼은 달라야 한다(초 — _ride_way)
 REALTIME_HORIZON = 45 * 60    # use the live feed for boardings up to this far ahead
 BUS_RADIUS_M = 600            # bus stops considered at either end
@@ -1134,6 +1136,11 @@ def walk_path(a: tuple[float, float], b: tuple[float, float]) -> WalkPath:
         return [[a[1], a[0]], [b[1], b[0]]], round(m / 1.2), round(m), [0, 0], None
 
 
+def _measured(walk: WalkPath) -> bool:
+    """walk_path 가 OSRM 의 실제 길인지(못 불러 직선으로 대신한 답은 길 위 구간도 회전도 없다)."""
+    return walk[3] != [0, 0] or walk[4] is not None
+
+
 def _fmt(ts: float) -> str:
     return datetime.fromtimestamp(ts, KST).strftime("%H:%M")
 
@@ -1422,12 +1429,15 @@ def _pick_shown(plans: list[Row]) -> list[Row]:
 
 def _easy_first(plans: list[Row]) -> list[Row]:
     """환승이 MAX_EASY_TRANSFERS 넘는 길을 맨 뒤로 — 그 안끼리 · 나머지끼리 차례(도착 순)와 태그는 그대로.
-    고르기(_pick_shown) 뒤에 보여 주는 차례만 바꾼다."""
+    고르기(_pick_shown) 뒤에 보여 주는 차례만 바꾼다. 환승이 적은 탈것 길이 하나도 없으면 도착 순 그대로 — 몇 시간짜리 걸어가기가 탈것 앞에 오지 않게."""
+    if not any(p.get("kind") != "walk" and p["transfers"] <= MAX_EASY_TRANSFERS for p in plans):
+        return plans
     return sorted(plans, key=lambda p: p["transfers"] > MAX_EASY_TRANSFERS)   # sorted 는 안정 정렬
 
 
-def _shows_walk(arrives: list[float], walk_sec: int, t0: float) -> bool:
-    """가까울 때 걸어가기를 보여 줄지: 탈것 길이 없거나, 걷기가 가장 빨리 닿는 탈것보다 10분 넘게 늦지 않으면."""
+def _walk_competes(arrives: list[float], walk_sec: int, t0: float) -> bool:
+    """걷기가 탈것과 겨룰 만한지: 탈것 길이 없거나, 걷기가 가장 빨리 닿는 탈것보다 10분 넘게 늦지 않으면.
+    (걸어가기를 보여 줄지가 아니라, 걷기보다 늦은 탈것 길을 뺄지 · 경유지 앞뒤 구간을 걷기로 대신할지를 가른다)"""
     return not arrives or walk_sec <= min(arrives) - t0 + 10 * 60
 
 
@@ -1784,28 +1794,28 @@ def plan(origin: tuple[float, float], dest: tuple[float, float], when: datetime,
     straight = _meters(origin, dest)
     t_begin = time.monotonic()
     # close enough to just walk
-    walk = walk_path(origin, dest) if straight < 2500 else None
+    walk = walk_path(origin, dest) if straight < WALK_PLAN_M else None
     stream = open_stream() if open_stream else _BatchStream(run_batch)
     found, searches = _gather(when, start, goal, dest, live, stream, workers, SEARCH_SECONDS, EMPTY_GRACE)
     found = _distinct(_platform_exits(found, start_ways, goal_ways, origin, dest, when.timestamp()))
     plans = _shaped(_bus_stop_walks(found, origin, dest, when.timestamp()), origin, dest, when, goal)
-    if walk:   # close enough to just walk
+    if walk and _measured(walk):   # 늘 하나(2026-12-23 사용자 요청) — 실제 길을 못 받았으면(OSRM 실패) 넣지 않는다
         path, sec, metres, road, found_turns = walk
-        if _shows_walk([p["_arrive"] for p in plans], sec, when.timestamp()):
-            arrive = when.timestamp() + sec
-            plans.append({"tag": "걸어가기", "tags": ["걸어가기"], "kind": "walk", "leaveBy": when.strftime("%H:%M"), "arrives": _fmt(arrive),
-                          "minutes": round(sec / 60), "transfers": 0, "walkMinutes": round(sec / 60), "_arrive": arrive,
-                          "legs": [_with_turns({"type": "walk", "seconds": sec, "metres": metres, "exit": "", "direct": True,
-                                                "label": "목적지까지 걸어서", "path": path, "road": road}, found_turns)]})
-    on_foot = next((p for p in plans if p["tag"] == "걸어가기"), None)
-    if on_foot is not None:   # riding that gets there later than walking is no use
-        # — 단 덜 걷는 탈것 길 하나는 걸어가기보다 늦어도 남긴다(2026-12-03 사용자 결정 「시간은 좀 걸려도 대중교통을 많이 타는 길」):
-        # 걸어가기보다 걷는 거리가 짧을 때만, 이름표는 「덜 걷는 길」 하나로(걸어가기보다 늦은 길에 「가장 빠른 길」이 붙지 않게)
-        spare = next((p for p in plans if "덜 걷는 길" in p["tags"] and p["_arrive"] >= on_foot["_arrive"]
-                      and _walk_metres(p) < _walk_metres(on_foot)), None)
-        if spare is not None:
-            spare["tag"], spare["tags"] = "덜 걷는 길", ["덜 걷는 길"]
-        plans = [p for p in plans if p is on_foot or p is spare or p["_arrive"] < on_foot["_arrive"]]
+        arrive = when.timestamp() + sec
+        on_foot: Row = {"tag": "걸어가기", "tags": ["걸어가기"], "kind": "walk", "leaveBy": when.strftime("%H:%M"), "arrives": _fmt(arrive),
+                        "minutes": round(sec / 60), "transfers": 0, "walkMinutes": round(sec / 60), "_arrive": arrive,
+                        "legs": [_with_turns({"type": "walk", "seconds": sec, "metres": metres, "exit": "", "direct": True,
+                                              "label": "목적지까지 걸어서", "path": path, "road": road}, found_turns)]}
+        good_walk = straight < WALK_RIVAL_M and _walk_competes([p["_arrive"] for p in plans], sec, when.timestamp())
+        plans.append(on_foot)
+        if good_walk:   # riding that gets there later than walking is no use(걷기가 많이 늦거나 먼 길이면 탈것 길은 모두 그대로)
+            # — 단 덜 걷는 탈것 길 하나는 걸어가기보다 늦어도 남긴다(2026-12-03 사용자 결정 「시간은 좀 걸려도 대중교통을 많이 타는 길」):
+            # 걸어가기보다 걷는 거리가 짧을 때만, 이름표는 「덜 걷는 길」 하나로(걸어가기보다 늦은 길에 「가장 빠른 길」이 붙지 않게)
+            spare = next((p for p in plans if "덜 걷는 길" in p["tags"] and p["_arrive"] >= on_foot["_arrive"]
+                          and _walk_metres(p) < _walk_metres(on_foot)), None)
+            if spare is not None:
+                spare["tag"], spare["tags"] = "덜 걷는 길", ["덜 걷는 길"]
+            plans = [p for p in plans if p is on_foot or p is spare or p["_arrive"] < on_foot["_arrive"]]
     return _finish(plans, when, straight, searches, t_begin, goal)
 
 
@@ -1975,7 +1985,7 @@ def _merged(a: Row, b: Row) -> Row:
 def _via_walk_on(node: Node, goal: dict[Node, Walk], dest: tuple[float, float], ready: float) -> Row | None:
     """경유지 역 · 정류장에 내린 자리에서 목적지까지 걸어가기(뒤 구간을 걷기로 대신할 때): 그 역 출구 · 정류장이 목적지 걷기 표(goal)에 있으면
     탐색의 '내려서 목적지까지 걷기'와 같은 구간, 없으면 그 정류장 · 목적지에 가장 가까운 역 출구에서 목적지까지 다시 잰다
-    (걸어갈 만한 거리 — plan 의 걸어가기와 같은 2.5 km 안. 역이면 오르내리기를 더한다)."""
+    (걸어갈 만한 거리 — WALK_RIVAL_M 안. 역이면 오르내리기를 더한다)."""
     if node in goal:
         sec, m, ex, lat, lng = goal[node]
         name = _node_name(node)
@@ -1983,7 +1993,7 @@ def _via_walk_on(node: Node, goal: dict[Node, Walk], dest: tuple[float, float], 
         return {"legs": [{"type": "walk", "seconds": sec, "metres": m, "exit": ex, "from": name, "point": (lat, lng), "label": label}],
                 "leave": ready, "arrive": ready + sec}
     point = min((p[:2] for p in _points(node[1])), key=lambda q: _meters(q, dest)) if node[0] == "at" else _node_point(node)
-    if _meters(point, dest) >= 2500:
+    if _meters(point, dest) >= WALK_RIVAL_M:
         return None
     row = _walk_row(walk_path(point, dest), point, dest, ready, "목적지까지 걸어서")
     access = STATION_ACCESS if node[0] == "at" else 0
@@ -2042,16 +2052,22 @@ def plan_via(origin: tuple[float, float], via: tuple[float, float], dest: tuple[
     goal = _with_access(_picked(dest, goal_ways))
     t_begin = time.monotonic()
     t0 = when.timestamp()
-    # 구간이 걸어갈 만큼 가까우면 걷기도 그 구간 길 하나(plan 의 걸어가기와 같은 기준). 걷기 조회(OSRM)는 탐색 전에 다 하고
+    # far_a · far_b: 걷기만 하는 길에 쓸 두 구간(WALK_PLAN_M 안). walk_a · walk_b: 그 가운데 걸어갈 만큼 가까워(WALK_RIVAL_M) 탈것 구간과 섞는 것. 걷기 조회(OSRM)는 탐색 전에 다 하고
     # 탐색 예산(SEARCH_SECONDS)은 그 뒤부터 잰다 — 조회가 느려도 뒤 구간 탐색 몫을 먹지 않게(Codex 리뷰 2026-10-29)
-    walk_a = walk_path(origin, via) if _meters(origin, via) < 2500 else None
-    walk_b = walk_path(via, dest) if _meters(via, dest) < 2500 else None
+    metres_a, metres_b = _meters(origin, via), _meters(via, dest)
+    all_walk = max(metres_a, metres_b) < WALK_PLAN_M
+    far_a = walk_path(origin, via) if all_walk or metres_a < WALK_RIVAL_M else None
+    far_b = walk_path(via, dest) if all_walk or metres_b < WALK_RIVAL_M else None
+    walk_a = far_a if metres_a < WALK_RIVAL_M else None
+    walk_b = far_b if metres_b < WALK_RIVAL_M else None
+    # 한 구간이라도 실제 길을 못 받았으면(OSRM 실패) 걷기끼리 잇지 않고, 그 걷기 때문에 탈것 길을 빼지도 않는다 — 걷기만 하는 길만 빠지게
+    real_walks = all(walk is None or _measured(walk) for walk in (walk_a, walk_b))
     t_search = time.monotonic()
     stream = open_stream() if open_stream else _BatchStream(run_batch)
     found, searches = _gather(when, start, to_via, via, live, stream, workers, SEARCH_SECONDS * VIA_FIRST_SHARE)
     firsts = _via_firsts(_distinct(found))
-    if walk_a and _shows_walk([r["arrive"] for r in firsts], walk_a[1], t0):
-        firsts = [r for r in firsts if r["arrive"] < t0 + walk_a[1]] + [_walk_row(walk_a, origin, via, t0, "경유지까지 걸어서")]
+    if walk_a and _walk_competes([r["arrive"] for r in firsts], walk_a[1], t0):
+        firsts = [r for r in firsts if r["arrive"] < t0 + walk_a[1] or not real_walks] + [_walk_row(walk_a, origin, via, t0, "경유지까지 걸어서")]
     # 앞 구간마다 뒤 구간을 시작할 자리와 시각: 역 · 정류장 경유지에 내렸으면 그 자리에서(갈아타기 시간은 시작 걷기에 들었다), 아니면 경유지 좌표에서
     arrivals = [_via_arrival(r) if stops else None for r in firsts]
     starts = [_via_start(n, r) if n is not None else None for n, r in zip(arrivals, firsts)]
@@ -2080,14 +2096,39 @@ def plan_via(origin: tuple[float, float], via: tuple[float, float], dest: tuple[
         node = arrivals[i]
         walk_on = _via_walk_on(node, goal, dest, ready) if node is not None else \
             _walk_row(walk_b, via, dest, ready, "목적지까지 걸어서") if walk_b else None
+        if not real_walks and all(l["type"] == "walk" for l in first["legs"]):
+            walk_on = None
         seconds_ = backs[i]
-        if walk_on and (not seconds_ or _shows_walk([r["arrive"] for r in seconds_], round(walk_on["arrive"] - ready), ready)):
+        if walk_on and (not seconds_ or _walk_competes([r["arrive"] for r in seconds_], round(walk_on["arrive"] - ready), ready)):
             seconds_ = [r for r in seconds_ if r["arrive"] < walk_on["arrive"]] or [walk_on]
         joined += [_via_join(first, second, via, starts[i]) for second in seconds_]
     best = min((r["arrive"] for r in joined), default=math.inf)
     joined = [r for r in joined if r["arrive"] <= best + ROUTE_SLACK]
     joined = _platform_exits(joined, start_ways, goal_ways, origin, dest, t0)
-    return _finish(_shaped(_bus_stop_walks(_distinct(joined), origin, dest, t0), origin, dest, when, goal), when, _meters(origin, dest), searches, t_begin, goal)
+    plans = _shaped(_bus_stop_walks(_distinct(joined), origin, dest, t0), origin, dest, when, goal)
+    if all_walk and far_a and far_b:   # 두 구간이 저마다 WALK_PLAN_M 안이면 걸어가기도 늘 하나(plan 과 같다)
+        _add_via_walk(plans, far_a, far_b, origin, via, dest, when)
+    return _finish(plans, when, _meters(origin, dest), searches, t_begin, goal)
+
+
+def _add_via_walk(plans: list[Row], walk_a: WalkPath, walk_b: WalkPath, origin: tuple[float, float], via: tuple[float, float],
+                  dest: tuple[float, float], when: datetime) -> None:
+    """경유지를 거쳐 걷기만 하는 길을 plans 에 하나 둔다. 이미 있으면 더하지 않고, 이름표가 없을 때만 붙인다(보여 줄 개수에서 안 잘리게).
+    실제 길을 못 받은 구간이 있으면 넣지 않는다."""
+    on_foot = next((p for p in plans if p["kind"] == "walk"), None)
+    if on_foot is None:
+        if not (_measured(walk_a) and _measured(walk_b)):
+            return
+        t0 = when.timestamp()
+        first = _walk_row(walk_a, origin, via, t0, "경유지까지 걸어서")
+        second = _walk_row(walk_b, via, dest, first["arrive"], "목적지까지 걸어서")
+        for row, walk in ((first, walk_a), (second, walk_b)):
+            row["legs"][0]["_walk"] = (walk[0], walk[3], walk[4])   # 이미 잰 길 — _shaped 가 다시 재지 않는다
+        on_foot = _shaped([_via_join(first, second, via)], origin, dest, when)[0]
+        on_foot["tag"], on_foot["tags"] = "", []   # 혼자 매긴 이름표는 버린다
+        plans.append(on_foot)
+    if not on_foot["tags"]:
+        on_foot["tag"], on_foot["tags"] = "걸어가기", ["걸어가기"]
 
 
 def _start_walks(start: dict[Node, tuple[Walk, Row | None]] | None) -> dict[Node, Walk]:

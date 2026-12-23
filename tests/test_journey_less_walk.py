@@ -191,7 +191,7 @@ class BusLessWalkTest(unittest.TestCase):
         hop = [("20", "가", "나"), ("10", "나", "다")]
         with patch.object(graph, "LESS_WALK_WEIGHT", 1.0):   # 덜 걷는 탐색이 없을 때: 걷는 길 하나뿐
             before = graph.plan(origin, dest, NOW, {}, _run, 2)["plans"]
-        self.assertEqual([self.buses(p) for p in before], [[("10", "나", "다")]])
+        self.assertEqual([self.buses(p) for p in before if p["kind"] != "walk"], [[("10", "나", "다")]])
         plans = graph.plan(origin, dest, NOW, {}, _run, 2)["plans"]
         self.assertIn(hop, [self.buses(p) for p in plans])
         self.assertEqual(next(p for p in plans if self.buses(p) == hop)["tags"], ["덜 걷는 길"])
