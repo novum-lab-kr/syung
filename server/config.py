@@ -406,7 +406,7 @@ class RideShareConfig:
 
 @dataclass
 class CommuteAlertConfig:
-    """매일 출근길 알림(2026-12-23 계획서 20261223). SYUNG_COMMUTE_ALERT=0 이면 아무에게도 보내지 않는다(설정 · 기기 저장은 그대로 받는다).
+    """매일 출근길 알림(2026-12-23 계획서 20261223). SYUNG_COMMUTE_ALERT=0 이면 아무에게도 보내지 않는다(설정 · 기기 저장은 그대로 받고, 안 쓰는 기기 정리도 그대로 돈다).
     푸시 열쇠는 타고 가기 알림과 같은 APNS_* · FCM_SERVICE_ACCOUNT_FILE."""
     enabled: bool = True
 

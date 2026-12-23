@@ -250,6 +250,29 @@ class CommuteAlertTest(unittest.TestCase):
         self.assertEqual(self.store.prune_push_devices(self.made + 100, 24 * 3600), 0, "막 등록한 기기는 둔다")
         self.assertEqual(self.store.prune_push_devices(self.made + 24 * 3600, 24 * 3600), 1)
 
+    def test_unused_phones_are_pruned_even_when_alerts_cannot_be_sent(self) -> None:
+        """SYUNG_COMMUTE_ALERT=0 이거나 푸시 열쇠가 없어도 저장된 기기 정보는 처리방침대로 지운다."""
+        no_keys = CommuteAlertService(self.store, CommuteAlertConfig(True), trains=self.feed, clock=lambda: self.now)
+        for name, service in (("꺼짐", self.fresh(enabled=False)), ("열쇠 없음", no_keys)):
+            with self.subTest(name):
+                self.assertTrue(self.store.set_push_device("s1", "ios", IOS, "ko", self.made))
+                self.now = at(8, 0)
+                self.assertEqual(service.tick(), 0)
+                self.assertEqual(self.count(), 1, "막 등록한 기기는 둔다")
+                self.now = at(8, 0, day=2)
+                self.assertEqual(service.tick(), 0)
+                self.assertEqual(self.count(), 0)
+                self.assertTrue(service.running, "반복 작업은 돈다")
+                self.assertFalse(service.ready)
+
+    def test_nothing_runs_without_members(self) -> None:
+        service = CommuteAlertService(self.store, CommuteAlertConfig(True), members_on=lambda: False, trains=self.feed, apple=self.phones,
+                                      clock=lambda: self.now)
+        self.now = at(8, 0, day=2)
+        self.assertEqual(service.tick(), 0)
+        self.assertEqual(self.count(), 1)
+        self.assertFalse(service.running)
+
 
 class NoticeTest(unittest.TestCase):
     def test_first_ride_counts_the_walk_and_gives_up_after_a_bus(self) -> None:

@@ -159,7 +159,7 @@ class AppTest(unittest.TestCase):
             fun_places=SimpleNamespace(ensure_fresh=Mock()),   # 즐길 곳 미리 받기
             ride_activity=SimpleNamespace(ready=push),   # 길찾기 Live Activity 차례(APNs · FCM 가운데 하나라도 있으면)
             ride_share=SimpleNamespace(enabled=share),   # 타고 가기 위치 공유 따라가기(회원 · SYUNG_RIDE_SHARE 가 켜졌을 때)
-            commute_alert=SimpleNamespace(ready=commute),   # 매일 출근길 알림(회원 · 푸시 · SYUNG_COMMUTE_ALERT 가 켜졌을 때)
+            commute_alert=SimpleNamespace(running=commute, ready=False),   # 매일 출근길 알림(회원이 켜졌을 때 — 보내기가 꺼져도 기기 정리는 돈다)
         )
         threads = []
 
@@ -226,7 +226,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
         self.assertEqual(threads[-1], (app.ride_share_loop, (services.ride_share,), True))
 
-    def test_main_starts_commute_alert_loop_only_when_it_is_ready(self):
+    def test_main_starts_commute_alert_loop_even_when_sending_is_off(self):
         events, threads, services = self.run_main(0, commute=True)
         self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
         self.assertEqual(threads[-1], (app.commute_alert_loop, (services.commute_alert,), True))
@@ -240,7 +240,7 @@ class AppTest(unittest.TestCase):
             health = object()
             ride_activity = SimpleNamespace(ready=False)
             ride_share = SimpleNamespace(enabled=False)
-            commute_alert = SimpleNamespace(ready=False)
+            commute_alert = SimpleNamespace(running=False, ready=False)
             crowd = object()
 
             @property

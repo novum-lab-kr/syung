@@ -58,8 +58,8 @@ def main() -> None:
         threading.Thread(target=ride_activity_loop, args=(services.ride_activity,), daemon=True).start()   # 길찾기 Live Activity 푸시
     if services.ride_share.enabled:
         threading.Thread(target=ride_share_loop, args=(services.ride_share,), daemon=True).start()   # 타고 가기 위치 공유 따라가기
-    if services.commute_alert.ready:
-        threading.Thread(target=commute_alert_loop, args=(services.commute_alert,), daemon=True).start()   # 매일 출근길 알림
+    if services.commute_alert.running:
+        threading.Thread(target=commute_alert_loop, args=(services.commute_alert,), daemon=True).start()   # 매일 출근길 알림 · 안 쓰는 기기 정리
     Server((config.host, config.port), make_handler(services, config.response_seconds)).serve_forever()
 
 

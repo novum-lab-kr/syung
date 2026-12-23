@@ -117,17 +117,25 @@ class CommuteAlertService:
         return [name for name, pusher in (("ios", self._apple), ("android", self._android)) if pusher is not None]
 
     @property
+    def running(self) -> bool:
+        """차례를 돌릴까 — 회원이 켜져 있으면 늘. 보내기가 꺼져도 저장된 기기 정보는 처리방침대로 지워야 한다."""
+        return self._members_on()
+
+    @property
     def ready(self) -> bool:
-        return self.config.enabled and self._members_on() and bool(self.platforms)
+        """알림을 보낼 수 있나."""
+        return self.config.enabled and self.running and bool(self.platforms)
 
     def tick(self) -> int:
-        """한 차례: 알릴 때가 된 승차권마다 그날 몫을 차지하고 보낸다. 닿은 수."""
-        if not self.ready:
+        """한 차례: 안 쓰는 기기를 정리하고(보내기가 꺼져도), 알릴 때가 된 승차권마다 그날 몫을 차지하고 보낸다. 닿은 수."""
+        if not self.running:
             return 0
         now = self._clock()
         if now - self._pruned_at >= PRUNE_EVERY:
             self._pruned_at = now
             self.store.prune_push_devices(int(now), UNUSED_FOR)
+        if not self.ready:
+            return 0
         minute = datetime.fromtimestamp(now, KST).replace(second=0, microsecond=0)
         departs = {when.strftime("%H:%M"): when for when in (minute + timedelta(minutes=ahead) for ahead in range(LONGEST + 1))}
         due = [(ticket, departs[ticket["depart_at"]]) for ticket in self.store.alert_tickets(list(departs), self.platforms, int(now))
