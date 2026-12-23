@@ -48,6 +48,7 @@ import { EVENT_PLACE_KEY, storedPlace, type EventPlace as EventSheetPlace } from
 import { nextShopKind, type ShopKind } from '../sheets/shopKinds';
 import { setLineColors } from '../account/journey';
 import { setTicketDraft, type TicketDraft } from '../account/tickets';
+import { openWhenKnown } from '../account/alert/openTicket';
 import { bootSession, useSession, whenSignedOut } from '../account/session';
 import { useDevMode } from '../map/devMode';
 import { noteMapMode, rideLogDeveloperOf, sendRideLog } from '../map/rideLog';
@@ -89,8 +90,6 @@ function writeEventPlace(place: EventSheetPlace): void { try { SecureStore.setIt
 type EventPlace = ReturnType<typeof eventModalView> & { lat: number; lng: number };
 const placeOfEvent = (event: DayEvent): EventPlace => ({ ...eventModalView(event), lat: event.lat, lng: event.lng });
 type EventsLoad = { kind: 'idle' } | { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; events: DayEvent[] };
-
-const RESUME_WAIT_MS = 5000;
 
 export default function MapScreen() {
   const theme = useTheme();
@@ -646,9 +645,7 @@ export default function MapScreen() {
   });
   useEffect(() => {
     if (!ready || alertTicket === null) return;
-    // 이어 가는 타고 가기의 첫 카드가 와야 타는 중인지 안다. 이어 가기가 카드 없이 실패해도 누름을 잃지 않게 끝없이 기다리지는 않는다
-    const timer = setTimeout(() => openAlertTicket(alertTicket), resuming ? RESUME_WAIT_MS : 0);
-    return () => clearTimeout(timer);
+    return openWhenKnown({ resuming, stopWaiting: () => setResuming(false), open: () => openAlertTicket(alertTicket) });
   }, [ready, resuming, alertTicket]);
   // 타고 가기: 카드의 「다른 길 찾기」는 웹 시트가 앱 모드에서 숨어 있어 카드를 닫고 앱 길찾기를 연다
   const rideDetour = useCallback(() => { send({ type: 'rideAct', act: 'close' }); setSelected({ kind: 'journey' }); }, [send]);

@@ -46,8 +46,10 @@ const useStyles = makeStyles(theme => ({
   stripItem: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },
   stripLogo: { width: 13, height: 13, borderRadius: 4, overflow: 'hidden' },
   stripText: round(theme, tokens.text[12], look.stripInk),
-  serial: { position: 'absolute', left: 18, bottom: 14, fontFamily: 'Menlo', fontSize: size.serial, fontWeight: tokens.weight.regular, lineHeight: 16, letterSpacing: 1, color: look.serial },
-  today: { ...round(theme, tokens.text[12], look.todayInk), position: 'absolute', right: 48, bottom: 12, paddingVertical: 2, paddingHorizontal: 9, lineHeight: 18, borderRadius: tokens.radius.pill, overflow: 'hidden', backgroundColor: look.todayBack, boxShadow: look.todayShadow, transform: [{ rotate: '-7deg' }] },
+  // 요일 글이 긴 언어(영어 · 중국어)는 「오늘」 앞에서 두 줄로 넘긴다. 한 줄이면 웹 .tk-serial 과 같은 자리
+  bottom: { position: 'absolute', left: 18, right: 48, bottom: 11, height: 24, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  serial: { flex: 1, top: 1, fontFamily: 'Menlo', fontSize: size.serial, fontWeight: tokens.weight.regular, lineHeight: 12, letterSpacing: 1, color: look.serial },
+  today: { ...round(theme, tokens.text[12], look.todayInk), paddingVertical: 2, paddingHorizontal: 9, lineHeight: 18, borderRadius: tokens.radius.pill, overflow: 'hidden', backgroundColor: look.todayBack, boxShadow: look.todayShadow, transform: [{ rotate: '-7deg' }] },
   flip: { position: 'absolute', right: 17, bottom: 12, width: 23, height: 23, alignItems: 'center', justifyContent: 'center', borderRadius: 11.5, backgroundColor: look.flipBack },
   // 웹은 900 14px 이지만 ↻ 글자가 iOS 시스템 글꼴에서 더 크고 굵게 나와, 캡처에 맞춰 크기 · 굵기를 줄였다
   flipText: { fontSize: 11, fontWeight: tokens.weight.bold, lineHeight: 23, color: look.faceInk },
@@ -106,8 +108,10 @@ export function TicketFront({ ticket, bell }: { ticket: Pick<Ticket, 'name' | 'd
       <View style={styles.perforation} />
       <View style={styles.top}><Text style={styles.name} numberOfLines={1}>{name}</Text><Text style={[styles.time, bell ? styles.timeBeside : null]}>{ticket.depart || '--:--'}</Text>{bell}</View>
       <View style={styles.strip}>{STRIP.map(key => <View key={key} style={styles.stripItem}><View style={styles.stripLogo}><BrandLogo size={13} /></View><Text style={styles.stripText}>{label}</Text></View>)}</View>
-      <Text style={styles.serial}>{serial}</Text>
-      {ticket.id && ticket.days.includes(todayDay()) ? <Text style={styles.today}>{t('tickets.today')}</Text> : null}
+      <View style={styles.bottom}>
+        <Text style={styles.serial} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{serial}</Text>
+        {ticket.id && ticket.days.includes(todayDay()) ? <Text style={styles.today}>{t('tickets.today')}</Text> : null}
+      </View>
       {ticket.id ? <View style={styles.flip}><Text style={styles.flipText}>↻</Text></View> : null}
     </>
   );

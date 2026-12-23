@@ -9,6 +9,7 @@ import { alertPermitted, askAlertPermission, pushToken as androidPushToken } fro
 import type { Ticket } from './api';
 import { call } from './api';
 import type { TicketAlert } from './alert/time';
+import { clearLogouts, unsentLogouts } from './logoutUnsent';
 import { sessionNow, whenLogoutUnsent, whenSignedIn, whenSignedOut } from './session';
 import { loadTickets, saveTicketAlert, showTicket, ticketsNow } from './tickets';
 import { readToken } from './token';
@@ -55,11 +56,13 @@ export async function registerDevice(): Promise<boolean> {
   const session = await readToken();
   if (!session) return false;
   try {
+    const unsent = await unsentLogouts();   // 지금까지의 것만 — 등록하는 사이 새로 생긴 로그아웃 표시는 남긴다
     const token = Platform.OS === 'ios' ? await native?.pushToken?.() : await androidPushToken();
     // 토큰을 기다리는 사이 로그아웃 · 다른 계정 로그인 — 옛 로그인으로 등록하지 않는다
     if (!token || (await readToken()) !== session) return false;
     const reply = await call('PUT', '/api/me/push-device', { platform: Platform.OS, token, lang: LANG }, { token: session });
     if (!reply.ok || (await readToken()) !== session || sessionNow().status === 'out') return false;
+    await clearLogouts(unsent);   // 서버가 이 기기의 옛 등록을 지웠다 — 다음에 켤 때 끊으면 새 로그인의 알림이 끊긴다
     await native?.accept?.();
     return true;
   } catch { return false; }
@@ -94,11 +97,9 @@ if (native) {
   whenSignedIn(() => { void registerIfOn(); });
   whenSignedOut(() => { native.signedOut().catch(() => undefined); });
   // 서버에 등록이 남았다 — iOS 는 기기에서 끊는다. 서버까지 닿은 로그아웃에서는 끊지 않는다(타고 가기 잠금 화면 푸시에 영향이 있는지 확인 못 함)
-  whenLogoutUnsent(() => {
-    void (async () => {
-      await native.unregister?.().catch(() => undefined);
-      if (await readToken()) await registerIfOn();   // 답을 기다리는 사이 다시 로그인했으면 새 로그인으로 등록
-    })();
+  whenLogoutUnsent(async () => {
+    await native.unregister?.();
+    if (sessionNow().status === 'in') void registerIfOn();   // 그사이 다시 로그인했으면 새 로그인으로 등록
   });
 }
 

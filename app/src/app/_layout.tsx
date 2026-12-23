@@ -5,6 +5,8 @@ import { LocationConsentHost } from '../sheets/LocationConsentSheet';
 import { useAppFonts } from '../theme/fonts';
 // 잠금 중 위치 받기 작업은 앱이 뒤에서 깨어날 때도 정의돼 있어야 한다 — 맨 처음 불리는 이 파일에서 불러 둔다
 import '../map/rideBackground';
+// 켤 때 남은 로그아웃을 정리하기(session.ts bootSession) 전에 푸시를 끊을 곳이 걸려 있어야 한다 — /account 링크로 바로 켜면 지도 화면이 안 불린다
+import '../account/commuteAlert';
 import { useDiagScreen } from '../diag/screen';
 import { startDiag } from '../diag/watch';
 

@@ -5,6 +5,7 @@ import { call, meOf, whenExpired, type Me } from './api';
 import { dropReturnNotice, startLogin, type LoginResult, type LoginWay } from './login';
 import { t } from '../i18n/t';
 import { showToast } from './toast';
+import { clearLogouts, markLogout, unsentLogouts } from './logoutUnsent';
 import { clearToken, readToken, saveToken } from './token';
 
 // offline: 토큰은 있는데 서버에 닿지 못해 내 정보를 못 받음(토큰은 지우지 않는다 — 다시 시도)
@@ -18,11 +19,20 @@ export function whenSignedOut(listener: () => void): () => void {
   signedOutListeners.add(listener);
   return () => { signedOutListeners.delete(listener); };
 }
-// 로그아웃을 서버에 알리지 못했을 때(연결 없음 · 서버 오류) 부를 곳 — 서버에 세션과 기기 등록이 남아 있다(출발 전 알림이 기기 쪽에서 끊는다)
-const logoutUnsentListeners = new Set<() => void>();
-export function whenLogoutUnsent(listener: () => void): () => void {
+// 로그아웃을 서버에 알리지 못했을 때(연결 없음 · 서버 오류 · 답이 오기 전에 앱이 꺼짐) 부를 곳 — 서버에 세션과 기기 등록이 남아 있다(출발 전 알림이 기기 쪽에서 끊는다)
+const logoutUnsentListeners = new Set<() => Promise<void>>();
+export function whenLogoutUnsent(listener: () => Promise<void>): () => void {
   logoutUnsentListeners.add(listener);
   return () => { logoutUnsentListeners.delete(listener); };
+}
+// 다 끊은 뒤에만 표시를 지운다(실패하면 다음에 켤 때 다시)
+async function settleUnsentLogouts(): Promise<void> {
+  const marks = await unsentLogouts();
+  if (!marks.length) return;
+  try {
+    await Promise.all([...logoutUnsentListeners].map(listener => listener()));
+    await clearLogouts(marks);
+  } catch { /* 표시가 남는다 */ }
 }
 function set(next: SessionState) {
   if (next.status === 'in') dropReturnNotice();
@@ -48,6 +58,7 @@ whenExpired(() => {
 let booting: Promise<void> | null = null;
 export function bootSession(): Promise<void> {
   booting ??= (async () => {
+    await settleUnsentLogouts();   // 내 정보를 받으면 기기를 다시 등록하니 끊기가 먼저다
     if (!(await readToken())) { set({ status: 'out' }); return; }
     await refreshMe();
   })().finally(() => { booting = null; });
@@ -123,13 +134,16 @@ export async function signIn(way: LoginWay) {
 export async function signOut(): Promise<void> {
   const token = await readToken();
   set({ status: 'out' });
+  const marking = token ? markLogout() : null;   // 요청보다 먼저 적는다 — 답이 오기 전에 앱이 꺼질 수 있다
   await clearToken();
   showToast(t('login.loggedOut'));
-  if (token) {
+  if (token && marking) {
+    const mark = await marking;
     // 출발 전 알림을 받던 기기도 여기서 해제된다 — 서버가 세션과 함께 지운다(store/members.py push_devices)
     const reply = await call('POST', '/api/auth/logout', undefined, { token }).catch(() => null);
     // 연결이 안 돼도 이 기기에선 이미 지웠다. 401 은 서버에 그 세션이 없다는 뜻
-    if (!reply?.ok && reply?.status !== 401) logoutUnsentListeners.forEach(listener => listener());
+    if (reply?.ok || reply?.status === 401) await clearLogouts([mark]);
+    else if ((await unsentLogouts()).includes(mark)) await settleUnsentLogouts();   // 표시가 없으면 그사이 새 로그인이 이 기기를 등록해 서버의 옛 등록이 지워졌다
   }
 }
 
