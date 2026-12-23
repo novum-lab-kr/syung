@@ -14,7 +14,7 @@ WHEN = datetime(2026, 12, 23, 9, 0, tzinfo=KST)
 T0 = WHEN.timestamp()
 ORIGIN, VIA, DEST = (37.5547, 126.9707), (37.5600, 126.9740), (37.5657, 126.9769)
 FAR = (37.4979, 127.0276)          # 직선 약 8km
-TOO_FAR = (37.4563, 126.7052)      # 직선 약 26km
+TOO_FAR = (37.2660, 127.0001)      # 직선 약 32km
 
 
 class _Osrm:
@@ -87,10 +87,10 @@ class WalkAlwaysTest(unittest.TestCase):
         self.assertEqual([p["minutes"] for p in result["plans"] if p["kind"] != "walk"], [155, 165])
         self.assertLess(self.on_foot(result)[0]["minutes"], 155)
 
-    def test_limit_is_20km(self):
-        self.assertLess(graph._meters(ORIGIN, (37.3757, 126.9707)), 20000)
-        self.assertEqual(len(self.on_foot(self.plan([30], dest=(37.3757, 126.9707)))), 1)   # 약 19.9km
-        self.assertEqual(self.on_foot(self.plan([30], dest=(37.3737, 126.9707))), [])        # 약 20.1km
+    def test_limit_is_30km(self):
+        self.assertLess(graph._meters(ORIGIN, (37.2859, 126.9707)), 30000)
+        self.assertEqual(len(self.on_foot(self.plan([30], dest=(37.2859, 126.9707)))), 1)   # 약 29.9km
+        self.assertEqual(self.on_foot(self.plan([30], dest=(37.2839, 126.9707))), [])        # 약 30.1km
         self.assertEqual(self.on_foot(self.plan([30], dest=TOO_FAR)), [])
 
     def test_far_walk_does_not_lead_rides_with_many_changes(self):

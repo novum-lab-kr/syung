@@ -127,7 +127,7 @@ class ViaPlanTest(unittest.TestCase):
         self.assertIn("error", result)
 
     def test_no_first_part_still_walks_when_the_road_is_known(self):
-        # 두 구간이 저마다 20 km 안(약 7 km 씩)이면 탈것이 없어도 걸어가기 하나는 준다(2026-12-23 사용자 결정)
+        # 두 구간이 저마다 30 km 안(약 7 km 씩)이면 탈것이 없어도 걸어가기 하나는 준다(2026-12-23 사용자 결정)
         with patch.object(graph, "OSRM", FakeOsrm(works=True)):
             result = graph.plan_via(ORIGIN, VIA, DEST, WHEN, {}, Batches(lambda n: None, lambda when, modes: None), 3)
         self.assertTrue(result["ok"])
