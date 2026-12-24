@@ -134,7 +134,6 @@ var PixelPalette = class {
 		gl.disable(gl.SCISSOR_TEST);
 		gl.disable(gl.STENCIL_TEST);
 		gl.disable(gl.BLEND);
-		gl.depthMask(false);
 		gl.colorMask(true, true, true, true);
 		gl.useProgram(this.p);
 		gl.bindVertexArray(this.vao);
@@ -166,8 +165,6 @@ var PixelPalette = class {
 			prog: g(gl.CURRENT_PROGRAM),
 			vao: g(gl.VERTEX_ARRAY_BINDING),
 			unit: g(gl.ACTIVE_TEXTURE),
-			cm: g(gl.COLOR_WRITEMASK),
-			dm: g(gl.DEPTH_WRITEMASK),
 			blend: on(gl.BLEND),
 			depth: on(gl.DEPTH_TEST),
 			cull: on(gl.CULL_FACE),
@@ -185,8 +182,6 @@ var PixelPalette = class {
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindTexture(gl.TEXTURE_2D, s.tex0);
 		gl.activeTexture(s.unit);
-		gl.colorMask(...s.cm);
-		gl.depthMask(s.dm);
 		set(gl.BLEND, s.blend);
 		set(gl.DEPTH_TEST, s.depth);
 		set(gl.CULL_FACE, s.cull);

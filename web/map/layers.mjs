@@ -6,7 +6,7 @@ import { addBuildingNames, addBuildingSource } from "./buildings.mjs";
 import { ROAD_SOURCE, addRoadSource } from "./real_roads.mjs";
 import { buildRoadTileOff, mergeBuildingTilesOff } from "./tile_jobs.mjs";
 import { OSM_ICON_EXPR, SHOP_COLOR, SHOP_GLYPH, osmKind, shopIcon } from "./shop_kinds.mjs";
-import { addShopLayer, bigPoiFilter, osmShopFilter } from "./shops.mjs";
+import { addShopLayer, bigPoiFilter, buildingNameFilter, osmShopFilter } from "./shops.mjs";
 import { addSidewalkLayer } from "./sidewalks.mjs";
 // web/map/layers.mts
 function placeNameKeys(code) {
@@ -959,7 +959,8 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 		before: "bm-label-shop",
 		font,
 		halo,
-		foreign
+		foreign,
+		filter: buildingNameFilter()
 	});
 	addShopLayer(map, {
 		font,

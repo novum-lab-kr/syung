@@ -1,13 +1,44 @@
 import { lang } from "../i18n/index.mjs";
 import { buildingHeightM } from "../map/building_props.mjs";
 import { schoolSignName } from "../map/building_use.mjs";
-import { createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
+import { createTileReader, createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
 import { cityFarFade, cityGrow, smoothstep } from "./zoom_gate.mjs";
 // web/city/roof_labels.mts
 var EARTH_M = 40075016.686;
 var mercX = (lng) => (180 + lng) / 360;
 var mercY = (lat) => (180 - 180 / Math.PI * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360;
 var mercPerMeter = (lat) => 1 / (EARTH_M * Math.cos(lat * Math.PI / 180));
+var packFootprints = (features) => {
+	const found = [];
+	for (const { geometry, properties } of features) {
+		const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
+		const raw = buildingHeightM(properties);
+		for (const polygon of polygons) {
+			const outer = polygon[0];
+			if (!outer || outer.length < 3) continue;
+			const ring = new Float64Array(outer.length * 2);
+			let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+			outer.forEach((point, index) => {
+				const x = mercX(point[0]), y = mercY(point[1]);
+				ring[index * 2] = x;
+				ring[index * 2 + 1] = y;
+				if (x < x0) x0 = x;
+				if (x > x1) x1 = x;
+				if (y < y0) y0 = y;
+				if (y > y1) y1 = y;
+			});
+			found.push({
+				ring,
+				x0,
+				y0,
+				x1,
+				y1,
+				raw
+			});
+		}
+	}
+	return found;
+};
 function pointInRing(ring, x, y) {
 	let inside = false;
 	for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) {
@@ -215,6 +246,7 @@ var RoofLabels = class {
 		this.shown = false;
 		this.lookKey = "";
 		this.stampOf = createTileStamp(deps.map);
+		this.readTiles = createTileReader(deps.map);
 		this.gridDone = null;
 		this.pointsDone = null;
 		this.read = /* @__PURE__ */ new Map();
@@ -288,6 +320,7 @@ var RoofLabels = class {
 			this.gridDone = null;
 			this.pointsDone = null;
 			this.read.clear();
+			this.readTiles = createTileReader(this.deps.map);
 			this.show(false);
 		}
 		this.deps.map.triggerRepaint();
@@ -360,35 +393,18 @@ var RoofLabels = class {
 	}
 	readGrid({ west, east, north, south, mpu }, minH, missingH, lowMax) {
 		const grid = new BuildingGrid(24 * mpu);
-		for (const feature of this.deps.map.querySourceFeatures("bld", { sourceLayer: "building" })) {
-			const geometry = feature.geometry;
-			const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
-			const raw = buildingHeightM(feature.properties), h = Math.max(minH, Number.isFinite(raw) ? raw : missingH);
-			for (const polygon of polygons) {
-				const outer = polygon[0];
-				if (!outer || outer.length < 3) continue;
-				const ring = new Float64Array(outer.length * 2);
-				let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-				outer.forEach((point, index) => {
-					const x = mercX(point[0]), y = mercY(point[1]);
-					ring[index * 2] = x;
-					ring[index * 2 + 1] = y;
-					if (x < x0) x0 = x;
-					if (x > x1) x1 = x;
-					if (y < y0) y0 = y;
-					if (y > y1) y1 = y;
-				});
-				if (x1 < west || x0 > east || y1 < north || y0 > south) continue;
-				grid.add({
-					ring,
-					x0,
-					y0,
-					x1,
-					y1,
-					h,
-					low: lowMax !== null && h < lowMax
-				});
-			}
+		for (const part of this.readTiles("grid", "bld", { sourceLayer: "building" }, "", packFootprints)) for (const { ring, x0, y0, x1, y1, raw } of part) {
+			if (x1 < west || x0 > east || y1 < north || y0 > south) continue;
+			const h = Math.max(minH, Number.isFinite(raw) ? raw : missingH);
+			grid.add({
+				ring,
+				x0,
+				y0,
+				x1,
+				y1,
+				h,
+				low: lowMax !== null && h < lowMax
+			});
 		}
 		return grid;
 	}
@@ -406,27 +422,30 @@ var RoofLabels = class {
 				found.push(before);
 				continue;
 			}
-			const points = [];
-			for (const feature of map.querySourceFeatures(layer.source, {
+			const points = this.readTiles(layerId, layer.source, {
 				...sourceLayer ? { sourceLayer } : {},
 				...filter ? { filter } : {}
-			})) {
-				if (feature.geometry.type !== "Point") continue;
-				const [lng, lat] = feature.geometry.coordinates;
-				const props = feature.properties, text = kind === "bld" ? typeof props.label === "string" ? props.label : null : this.deps.poiText(props);
-				if (!text) continue;
-				const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;
-				points.push({
-					kind,
-					id,
-					x: mercX(lng),
-					y: mercY(lat),
-					text,
-					rank: Number(props.rank) || 0,
-					icon: kind === "shop" || kind === "poi" && props.class === "hospital" ? this.deps.poiKind(props) : null,
-					school: kind !== "bld" && SCHOOL.has(String(props.class))
-				});
-			}
+			}, lang(), (features) => {
+				const list = [];
+				for (const feature of features) {
+					if (feature.geometry.type !== "Point") continue;
+					const [lng, lat] = feature.geometry.coordinates;
+					const props = feature.properties, text = kind === "bld" ? typeof props.label === "string" ? props.label : null : this.deps.poiText(props);
+					if (!text) continue;
+					const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;
+					list.push({
+						kind,
+						id,
+						x: mercX(lng),
+						y: mercY(lat),
+						text,
+						rank: Number(props.rank) || 0,
+						icon: kind === "shop" || kind === "poi" && props.class === "hospital" ? this.deps.poiKind(props) : null,
+						school: kind !== "bld" && SCHOOL.has(String(props.class))
+					});
+				}
+				return list;
+			}).flat();
 			if (key === null) this.read.delete(layerId);
 			else this.read.set(layerId, {
 				key,

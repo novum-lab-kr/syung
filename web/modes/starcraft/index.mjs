@@ -6,6 +6,7 @@ var TERRAN = {
 	from: "simcity",
 	label: tr("테란"),
 	settings: {
+		map: { shops: false },
 		city: {
 			zoomOutBasic: false,
 			pack: TERRAN_DELTA,
@@ -46,6 +47,7 @@ var ZERG = {
 	from: "simcity",
 	label: tr("저그"),
 	settings: {
+		map: { shops: false },
 		city: {
 			zoomOutBasic: false,
 			pack: ZERG_DELTA,
@@ -85,6 +87,7 @@ var PROTOSS = {
 	from: "simcity",
 	label: tr("프로토스"),
 	settings: {
+		map: { shops: false },
 		city: {
 			zoomOutBasic: false,
 			pack: PROTOSS_DELTA,

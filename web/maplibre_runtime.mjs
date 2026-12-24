@@ -3649,8 +3649,10 @@ function effectiveTheme() {
 function mapPalette(t) {
 	return t === void 0 ? theme.mapPalette() : theme.mapPalette(t);
 }
+var shopList = null;
 function applyTheme() {
 	syncPixels();
+	syncShops();
 	return theme.applyTheme();
 }
 var pixelSize = null;
@@ -4132,12 +4134,16 @@ function setFunPlaces(on) {
 	appBridge?.prefsChanged(prefsState());
 }
 var shopKind = null;
-var shopList = null;
 function pickShopKind(kind) {
 	if (kind === shopKind) return;
 	shopKind = kind;
 	shopList?.setKind(kind);
 	closeShops();
+}
+function syncShops() {
+	const quiet = !modeCtl.settings().map.shops;
+	if (quiet) closeShops();
+	shopList?.setQuiet(quiet);
 }
 function closeShops() {
 	if (sheet.classList.contains("shops")) closeSheet();

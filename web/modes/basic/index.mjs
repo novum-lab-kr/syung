@@ -25,7 +25,8 @@ var basic_default = {
 			buildings: "kr",
 			fov: null,
 			view: "tilt",
-			buildings3d: true
+			buildings3d: true,
+			shops: true
 		},
 		city: {
 			enabled: false,

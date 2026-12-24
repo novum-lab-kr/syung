@@ -4,8 +4,8 @@ import { buildingBaseM, buildingHeightExpr, buildingHeightM } from "../map/build
 import "../map/buildings.mjs";
 import { groupByFloor, grownRing, headLines, heightOnSight, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops } from "../map/shop_floors.mjs";
 import { osmKind, shopIcon } from "../map/shop_kinds.mjs";
-import { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, hideShops, osmShopBase, setShopKind, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
-import { createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
+import { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, hideShops, osmShopBase, setShopKind, setShopsQuiet, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
+import { createTileReader, createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
 // web/ui/building_shops.mts
 var MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
 var MALL_RADIUS_M = 120;
@@ -34,6 +34,50 @@ var box = (ring) => {
 		north
 	};
 };
+var ringCell = (col, row) => col * 1048576 + row;
+var packRings = (features) => {
+	const rings = features.flatMap(ringsOf), starts = new Uint32Array(rings.length + 1), edges = new Float64Array(rings.length * 4), cells = /* @__PURE__ */ new Map();
+	rings.forEach((ring, index) => {
+		starts[index + 1] = starts[index] + ring.length;
+	});
+	const points = new Float64Array(starts[rings.length] * 2);
+	rings.forEach((ring, index) => {
+		let to = starts[index] * 2;
+		for (const [lng, lat] of ring) {
+			points[to++] = lng;
+			points[to++] = lat;
+		}
+		const edge = box(ring);
+		edges.set([
+			edge.west,
+			edge.east,
+			edge.south,
+			edge.north
+		], index * 4);
+		for (let col = Math.floor(edge.west / GRID_DEG); col <= Math.floor(edge.east / GRID_DEG); col++) for (let row = Math.floor(edge.south / GRID_DEG); row <= Math.floor(edge.north / GRID_DEG); row++) {
+			const cell = ringCell(col, row), list = cells.get(cell);
+			if (list) list.push(index);
+			else cells.set(cell, [index]);
+		}
+	});
+	return {
+		points,
+		starts,
+		edges,
+		cells
+	};
+};
+var insidePacked = ({ points, starts, edges }, index, at) => {
+	const edge = index * 4;
+	if (at[0] < edges[edge] || at[0] > edges[edge + 1] || at[1] < edges[edge + 2] || at[1] > edges[edge + 3]) return false;
+	const from = starts[index], to = starts[index + 1];
+	let inside = false;
+	for (let corner = from, prev = to - 1; corner < to; prev = corner++) {
+		const ax = points[corner * 2], ay = points[corner * 2 + 1], bx = points[prev * 2], by = points[prev * 2 + 1];
+		if (ay > at[1] !== by > at[1] && at[0] < (bx - ax) * (at[1] - ay) / (by - ay) + ax) inside = !inside;
+	}
+	return inside;
+};
 var PICK_SOURCE = "bshop-pick";
 var PICK_SOURCE_3D = "bshop-pick-solid";
 var PICK_FILL = "bshop-pick-fill";
@@ -57,6 +101,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 	let malls = [], mallShops = /* @__PURE__ */ new Map();
 	let kind = null;
 	const ofKind = (list) => kind ? list.filter((shop) => shop.icon === kind) : list;
+	let quiet = false;
 	let picked = false, shown = false, swapping = false;
 	const pickLayers = () => {
 		const colors = PICK_COLOR[dark() ? "dark" : "light"];
@@ -230,45 +275,46 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 			});
 		});
 	};
+	const readTiles = createTileReader(map);
 	const shops = () => {
+		const parts = readTiles("shops", SHOP_SOURCE, { sourceLayer: "shop" }, "", (features) => {
+			const list = [];
+			for (const feature of features) {
+				const name = shopName(feature.properties);
+				if (feature.geometry.type !== "Point" || !name) continue;
+				const at = feature.geometry.coordinates, twin = `${name}|${String(feature.properties.floor ?? "")}|${at[0].toFixed(6)},${at[1].toFixed(6)}`;
+				const branch = typeof feature.properties.branch === "string" ? feature.properties.branch.trim() : "";
+				list.push({
+					twin,
+					shop: {
+						name: String(feature.properties.name).trim(),
+						branch,
+						icon: shopIcon(feature.properties),
+						floor: feature.properties.floor,
+						cat: feature.properties.cat,
+						at,
+						rank: shopRank(feature.properties),
+						key: shopKey(feature.properties)
+					}
+				});
+			}
+			return list;
+		});
 		const found = [], seen = /* @__PURE__ */ new Set();
-		for (const feature of map.querySourceFeatures(SHOP_SOURCE, { sourceLayer: "shop" })) {
-			const name = shopName(feature.properties);
-			if (feature.geometry.type !== "Point" || !name) continue;
-			const at = feature.geometry.coordinates, key = `${name}|${String(feature.properties.floor ?? "")}|${at[0].toFixed(6)},${at[1].toFixed(6)}`;
-			if (seen.has(key)) continue;
-			seen.add(key);
-			const branch = typeof feature.properties.branch === "string" ? feature.properties.branch.trim() : "";
-			found.push({
-				name: String(feature.properties.name).trim(),
-				branch,
-				icon: shopIcon(feature.properties),
-				floor: feature.properties.floor,
-				cat: feature.properties.cat,
-				at,
-				rank: shopRank(feature.properties),
-				key: shopKey(feature.properties)
-			});
+		for (const list of parts) for (const { shop, twin } of list) if (!seen.has(twin)) {
+			seen.add(twin);
+			found.push(shop);
 		}
 		return found;
 	};
 	const ringGrid = () => {
-		const rings = [], cells = /* @__PURE__ */ new Map();
-		for (const feature of map.querySourceFeatures("bld", { sourceLayer: "building" })) for (const ring of ringsOf(feature)) {
-			const edge = box(ring), index = rings.push({
-				ring,
-				edge
-			}) - 1;
-			for (let col = Math.floor(edge.west / GRID_DEG); col <= Math.floor(edge.east / GRID_DEG); col++) for (let row = Math.floor(edge.south / GRID_DEG); row <= Math.floor(edge.north / GRID_DEG); row++) {
-				const cell = `${col}/${row}`, list = cells.get(cell);
-				if (list) list.push(index);
-				else cells.set(cell, [index]);
-			}
-		}
+		const parts = readTiles("rings", "bld", { sourceLayer: "building" }, "", packRings);
 		return (at) => {
-			for (const index of cells.get(`${Math.floor(at[0] / GRID_DEG)}/${Math.floor(at[1] / GRID_DEG)}`) ?? []) {
-				const { ring, edge } = rings[index];
-				if (at[0] >= edge.west && at[0] <= edge.east && at[1] >= edge.south && at[1] <= edge.north && insideRing(at, ring)) return index;
+			const cell = ringCell(Math.floor(at[0] / GRID_DEG), Math.floor(at[1] / GRID_DEG));
+			let first = 0;
+			for (const part of parts) {
+				for (const index of part.cells.get(cell) ?? []) if (insidePacked(part, index, at)) return first + index;
+				first += part.starts.length - 1;
 			}
 			return -1;
 		};
@@ -285,29 +331,33 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 		}
 		const stamp = joinStamps(stampOf("ofm"), kind ?? "", cellM);
 		if (stamp !== null && stamp === osmDone && base === osmDoneBase) return;
-		const found = [];
-		for (const feature of map.querySourceFeatures("ofm", {
+		const found = readTiles("osm", "ofm", {
 			sourceLayer: "poi",
 			filter: base
-		})) {
-			const props = feature.properties, id = feature.id;
-			if (feature.geometry.type !== "Point" || id == null) continue;
-			if (kind && osmKind(props.class, props.subclass) !== kind) continue;
-			found.push({
-				id,
-				name: String(props.name),
-				cls: String(props.class),
-				sub: String(props.subclass ?? ""),
-				rank: Number(props.rank) || 0,
-				at: feature.geometry.coordinates
-			});
-		}
+		}, kind ?? "", (features) => {
+			const list = [];
+			for (const feature of features) {
+				const props = feature.properties, id = feature.id;
+				if (feature.geometry.type !== "Point" || id == null) continue;
+				if (kind && osmKind(props.class, props.subclass) !== kind) continue;
+				list.push({
+					id,
+					name: String(props.name),
+					cls: String(props.class),
+					sub: String(props.subclass ?? ""),
+					rank: Number(props.rank) || 0,
+					at: feature.geometry.coordinates
+				});
+			}
+			return list;
+		}).flat();
 		showOsmShops(map, keptOsmShops(found, cellM, !kind));
 		osmDone = stamp;
 		osmDoneBase = base;
 	};
 	let held = false, missed = false;
 	const refresh = () => {
+		if (quiet && !kind) return;
 		if (held) {
 			missed = true;
 			return;
@@ -317,14 +367,18 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 		const cellM = shopCellM(map.getZoom()), stamp = joinStamps(stampOf("ofm"), stampOf(SHOP_SOURCE), stampOf("bld"), kind ?? "", cellM);
 		if (stamp !== null && stamp === shopsDone) return;
 		const found = /* @__PURE__ */ new Map();
-		for (const feature of map.querySourceFeatures("ofm", { sourceLayer: "poi" })) {
-			const props = feature.properties, name = typeof props.name === "string" ? props.name : "";
-			if (feature.geometry.type !== "Point" || !MALL_NAME.test(name) || !(Number(props.layer) < 0 || Number(props.level) < 0)) continue;
-			if (!found.has(name)) found.set(name, {
-				name,
-				at: feature.geometry.coordinates
-			});
-		}
+		for (const mall of readTiles("malls", "ofm", { sourceLayer: "poi" }, "", (features) => {
+			const list = [];
+			for (const feature of features) {
+				const props = feature.properties, name = typeof props.name === "string" ? props.name : "";
+				if (feature.geometry.type !== "Point" || !MALL_NAME.test(name) || !(Number(props.layer) < 0 || Number(props.level) < 0)) continue;
+				list.push({
+					name,
+					at: feature.geometry.coordinates
+				});
+			}
+			return list;
+		}).flat()) if (!found.has(mall.name)) found.set(mall.name, mall);
 		malls = [...found.values()];
 		const all = shops(), ringOf = ringGrid(), next = /* @__PURE__ */ new Map();
 		const where = new Map(all.map((shop) => [shop, ringOf(shop.at)]));
@@ -436,11 +490,17 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 			setShopKind(map, next);
 			refresh();
 		},
+		setQuiet(on) {
+			if (on === quiet) return;
+			quiet = on;
+			setShopsQuiet(map, on);
+			refresh();
+		},
 		get kind() {
 			return kind;
 		},
 		tap(point, lngLat) {
-			if (off() || !map.getSource("shops") || map.getZoom() < 16) return false;
+			if (quiet || off() || !map.getSource("shops") || map.getZoom() < 16) return false;
 			const labels = map.queryRenderedFeatures(point, { layers: layersHere([
 				SHOP_LAYER,
 				OSM_SHOP_LAYER,

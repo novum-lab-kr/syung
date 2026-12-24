@@ -79,12 +79,62 @@ var GROUND_EXPR = [
 var shopKey = (props) => `${String(props.name)}|${typeof props.branch === "string" ? props.branch : ""}`;
 var hiddenKeys = [];
 var shownKind = null;
+var shopsQuiet = false;
 var kindOnly = (icon) => shownKind ? [[
 	"==",
 	icon,
 	shownKind
 ]] : [];
+var NOT_SHOP = [
+	"all",
+	[
+		"in",
+		["get", "class"],
+		["literal", [
+			"school",
+			"college",
+			"library",
+			"town_hall",
+			"police",
+			"fire_station",
+			"post",
+			"park",
+			"stadium",
+			"castle",
+			"monument",
+			"museum",
+			"attraction",
+			"place_of_worship"
+		]]
+	],
+	[
+		"!=",
+		["get", "subclass"],
+		"books"
+	]
+];
+var BIG_NOT_SHOP = [
+	"any",
+	NOT_SHOP,
+	[
+		"==",
+		["get", "subclass"],
+		"hospital"
+	]
+];
+var BUILDING_NAME_LAYER = "bm-label-bld";
+var buildingNameFilter = () => shopsQuiet ? [
+	"all",
+	["has", "label"],
+	false
+] : ["has", "label"];
+var osmKindOnly = (notShop) => shopsQuiet && !shownKind ? [notShop] : kindOnly(OSM_ICON_EXPR);
 function shopFilter(foreign) {
+	if (shopsQuiet && !shownKind) return [
+		"all",
+		["has", "name"],
+		false
+	];
 	const keyExpr = foreign ? ["get", "key"] : [
 		"concat",
 		["get", "name"],
@@ -134,7 +184,7 @@ function osmShopFilter(base) {
 			["id"],
 			["literal", shownOsm]
 		]
-	]] : [], kind = kindOnly(OSM_ICON_EXPR);
+	]] : [], kind = osmKindOnly(NOT_SHOP);
 	return kept.length || kind.length ? [
 		"all",
 		base,
@@ -144,15 +194,25 @@ function osmShopFilter(base) {
 }
 function bigPoiFilter(base) {
 	bigBase = base;
-	return shownKind ? [
+	const kind = osmKindOnly(BIG_NOT_SHOP);
+	return kind.length ? [
 		"all",
 		base,
-		...kindOnly(OSM_ICON_EXPR)
+		...kind
 	] : base;
 }
 function setShopKind(map, kind) {
 	if (kind === shownKind) return;
 	shownKind = kind;
+	refilter(map);
+}
+function setShopsQuiet(map, on) {
+	if (on === shopsQuiet) return;
+	shopsQuiet = on;
+	if (map.getLayer(BUILDING_NAME_LAYER)) map.setFilter(BUILDING_NAME_LAYER, buildingNameFilter());
+	if (!shownKind) refilter(map);
+}
+function refilter(map) {
 	if (map.getLayer("bm-label-shop-kr")) map.setFilter(SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== void 0));
 	if (osmBase && map.getLayer("bm-label-shop")) map.setFilter(OSM_SHOP_LAYER, osmShopFilter(osmBase));
 	if (bigBase && map.getLayer(BIG_POI_LAYER)) map.setFilter(BIG_POI_LAYER, bigPoiFilter(bigBase));
@@ -304,4 +364,4 @@ function addShopLayer(map, { font, halo, foreign }) {
 		if (foreign) followLatinShops(map);
 	});
 }
-export { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, addShopLayer, bigPoiFilter, hideShops, osmShopBase, osmShopFilter, readShopTiles, setShopKind, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank, showOsmShops };
+export { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, addShopLayer, bigPoiFilter, buildingNameFilter, hideShops, osmShopBase, osmShopFilter, readShopTiles, setShopKind, setShopsQuiet, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank, showOsmShops };

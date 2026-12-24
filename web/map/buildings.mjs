@@ -100,7 +100,7 @@ function setBuildingKind(map, kind) {
 	current = kind;
 	for (const { spec, before } of saved.reverse()) map.addLayer(spec, before && map.getLayer(before) ? before : void 0);
 }
-function addBuildingNames(map, { before, font, halo, foreign }) {
+function addBuildingNames(map, { before, font, halo, foreign, filter }) {
 	map.addSource(BUILDING_NAME_SOURCE, {
 		type: "geojson",
 		data: {
@@ -113,6 +113,7 @@ function addBuildingNames(map, { before, font, halo, foreign }) {
 		type: "symbol",
 		source: BUILDING_NAME_SOURCE,
 		minzoom: NAME_MINZOOM,
+		filter,
 		layout: {
 			"text-field": ["get", "label"],
 			"text-font": font,

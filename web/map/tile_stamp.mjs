@@ -22,4 +22,43 @@ function createTileStamp(map) {
 	};
 }
 var joinStamps = (...parts) => parts.includes(null) ? null : parts.join("|");
-export { createTileStamp, joinStamps };
+function createTileReader(map) {
+	const kept = /* @__PURE__ */ new Map();
+	return (slot, sourceId, query, version, parse) => {
+		const style = map.style, manager = style?.tileManagers?.[sourceId];
+		const tiles = manager?.getRenderableIds && manager.getTileByID ? manager.getRenderableIds().map((id) => manager.getTileByID(id)) : null;
+		if (!tiles?.every((tile) => tile?.tileID && tile.querySourceFeatures)) {
+			kept.delete(slot);
+			return [parse(map.querySourceFeatures(sourceId, query))];
+		}
+		const full = version === null ? null : joinStamps(sourceId, version, JSON.stringify(query)), before = kept.get(slot), old = full !== null && before?.version === full ? before.parts : null;
+		const parts = /* @__PURE__ */ new WeakMap(), seen = /* @__PURE__ */ new Set(), found = [];
+		for (const tile of tiles) {
+			const { canonical: { key }, overscaledZ: zoom } = tile.tileID, raw = tile.latestFeatureIndex?.rawTileData;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			if (!raw) continue;
+			let read = old?.get(raw);
+			if (!read || read.zoom !== zoom) {
+				const features = [];
+				tile.querySourceFeatures(features, {
+					...query,
+					globalState: style?._globalState
+				});
+				read = {
+					zoom,
+					part: parse(features)
+				};
+			}
+			parts.set(raw, read);
+			found.push(read.part);
+		}
+		if (full === null) kept.delete(slot);
+		else kept.set(slot, {
+			version: full,
+			parts
+		});
+		return found;
+	};
+}
+export { createTileReader, createTileStamp, joinStamps };

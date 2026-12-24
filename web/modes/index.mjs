@@ -157,6 +157,7 @@ function createModeRegistry(definitions, { root = "basic", maxDepth = 2, prefere
 		for (const [g, k] of [
 			["map", "verticalGradient"],
 			["map", "buildings3d"],
+			["map", "shops"],
 			["city", "groundTexture"],
 			["city", "xray"],
 			["trains", "timeWarp"]
