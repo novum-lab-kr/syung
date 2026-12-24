@@ -8,7 +8,7 @@
 // - 줄이기(minify) 안 함 — 주석만 빠진다(첫 화면 JS gzip 이 줄어든다). 줄이기는 속도를 재고 따로
 import fs from 'node:fs'
 import path from 'node:path'
-import { defineConfig } from 'vite'
+import { build, defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import { writeShareMetaPages } from './tools/share_meta.mjs'
 
@@ -62,11 +62,77 @@ function isVendor(id: string, importer: string | undefined): boolean {
 // (node_modules 가 링크면 이름 앞에 실제 경로가 붙는다 — 마지막 node_modules/ 뒤만 본다)
 const npmPath = (name: string) => name.replace(/^(?:.*\/)?node_modules\//, 'npm/')
 
+// 모드 코드 다시 받기 묶음 mode_kit_again.mjs(web/modes/kit_again.mts — 왜 필요한지는 그 파일 머리): 모드 코드를 한 파일로 묶는다.
+// 원본이 아니라 방금 나온 결과 파일을 묶는다 — 결과 파일은 안 쓰는 export 가 빠져 있어, 원본을 다시 묶으면 첫 화면 파일과 이름이 어긋난다.
+// 첫 화면 모듈은 이미 받아 실행된 것이라 묶지 않고 원래 주소로 부른다(같은 것을 쓴다). 평소 파일 · 요청 차례는 그대로다
+const KIT_AGAIN = 'mode_kit_again.mjs'
+const kitEntry = path.join(root, 'modes', 'kit_again.mts')
+function modeKitAgain(): Plugin {
+  const files = new Map<string, string>()   // 원본 모듈 → 결과 파일 이름
+  const firstScreen = new Set<string>()     // 그중 첫 화면(본체에서 정적 import 로 닿는 것)의 결과 파일 이름
+  const kitFiles: Plugin = {
+    name: 'syung-mode-kit-files',
+    enforce: 'pre',
+    resolveId(id, importer, options) {
+      if (!importer) return null
+      const target = path.resolve(path.dirname(importer), id)
+      const file = importer === kitEntry ? files.get(target) : path.relative(outDir, target).replaceAll(path.sep, '/')
+      if (!file) throw new Error(`${KIT_AGAIN}: ${id} 의 결과 파일이 없다`)
+      // 모드 코드가 나중에 부르는 것(문화유산 구역 · 3D 석탑)은 지금처럼 필요할 때 원래 주소로 받는다.
+      // 문화유산 그리기(city/monuments)만 같이 묶는다 — 모드 코드(city/zoom_gate)를 정적으로 부른다
+      const later = options.kind === 'dynamic-import' && file !== 'city/monuments.mjs'
+      return later || firstScreen.has(file) ? { id: `./${file}`, external: true } : path.join(outDir, file)
+    },
+    // 묶은 파일은 자리가 달라진다: 제 옆 파일(도시 건물 Worker)을 찾는 주소는 원래 파일 자리로 셈한다
+    transform(code, id) {
+      if (!id.startsWith(outDir + path.sep) || !code.includes('import.meta.url')) return null
+      return { code: code.replaceAll('import.meta.url', `kitFileUrl(${JSON.stringify(path.relative(outDir, id).replaceAll(path.sep, '/'))})`), map: null }
+    },
+  }
+  return {
+    name: 'syung-mode-kit-again',
+    apply: 'build',
+    buildStart() { this.addWatchFile(kitEntry) },
+    generateBundle(_options, bundle) {
+      files.clear()
+      firstScreen.clear()
+      for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.facadeModuleId) files.set(chunk.facadeModuleId, chunk.fileName)
+      const queue = ['maplibre_runtime.mjs']
+      for (let file = queue.pop(); file; file = queue.pop()) {
+        const chunk = bundle[file]
+        if (chunk?.type !== 'chunk' || firstScreen.has(file)) continue
+        firstScreen.add(file)
+        queue.push(...chunk.imports)
+      }
+    },
+    async closeBundle() {
+      if (!firstScreen.size) return   // 앞 단계가 실패한 빌드
+      const built = await build({
+        configFile: false, root, base: './', publicDir: false, logLevel: 'warn',
+        plugins: [kitFiles],
+        build: {
+          outDir, emptyOutDir: false, target: 'es2022', minify: false, reportCompressedSize: false,
+          lib: { entry: kitEntry, formats: ['es'] },   // 결과 파일에는 Vite 의 미리 받기 도우미가 이미 붙어 있다 — lib 은 또 붙이지 않는다
+          rollupOptions: {
+            treeshake: false,
+            output: { format: 'es', codeSplitting: false, entryFileNames: KIT_AGAIN, intro: 'const kitFileUrl = file => new URL(file, import.meta.url).href;' },
+          },
+        },
+      })
+      // 첫 화면 밖 파일을 정적으로 부르면 그 파일의 실패가 또 기억된다 — 한 파일로 다시 받는 뜻이 없어지니 빌드를 멈춘다
+      for (const result of [built].flat()) for (const chunk of 'output' in result ? result.output : []) {
+        const outside = chunk.type === 'chunk' ? chunk.imports.filter(name => !firstScreen.has(name.replace(/^\.\//, ''))) : []
+        if (outside.length) throw new Error(`${KIT_AGAIN}: 첫 화면에 없는 파일을 정적으로 부른다 — ${outside.join(' · ')}`)
+      }
+    },
+  }
+}
+
 export default defineConfig({
   root,
   base: './',
   publicDir: false,
-  plugins: [copyStatic()],
+  plugins: [copyStatic(), modeKitAgain()],
   // 화면 조각(.tsx — Preact): JSX 는 preact/jsx-runtime 으로(tsconfig 의 jsxImportSource 와 같다)
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   // city/worker.mts(도시 건물 Worker) — new Worker(new URL(…), { type: 'module' }) 그대로 모듈 Worker
