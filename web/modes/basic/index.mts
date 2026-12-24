@@ -20,7 +20,8 @@ export default {
       buildings: 'kr',   // buildings: 지도 건물 자료 — kr(수도권은 국토교통부 GIS건물통합정보, 그 밖은 OpenFreeMap) · osm(OpenFreeMap 그대로 — 지금 쓰는 모드 없음. 조선 · 롤코 · 스타 · 레트로 · 나라는 2026-12-15 결정 D2 로 kr). kr 은 국토부 타일에 겹치지 않는 OSM 건물을 더한다(map/building_merge.mts)
       fov: null,
       // view: 시점 — tilt(기울여 보는 3D · 손가락으로 기울이기) · flat(위에서 똑바로 내려다보는 2D — 기울기 0 고정, 평면 모드). buildings3d: 지도 3D 건물(끄면 바닥 윤곽만 — 해 그림자 · 열차 건물 깊이도 같이 꺼진다)
-      view: 'tilt', buildings3d: true },   // fov: 카메라 세로 시야각(도) — null 이면 MapLibre 기본, 작을수록 원근이 없어 아이소메트릭에 가깝다(레트로)   // exitLook: 출구 표지 — pillar(노선색 기둥) · jangseung(장승 + 양쪽 횃불, 조선)
+      view: 'tilt', buildings3d: true,
+      shops: true },   // shops: 가게 · 건물 이름표 · 건물 누르면 뜨는 가게 목록(끄면 상단 줄에서 고른 종류만 지도에 보인다 — 스타크래프트)   // fov: 카메라 세로 시야각(도) — null 이면 MapLibre 기본, 작을수록 원근이 없어 아이소메트릭에 가깝다(레트로)   // exitLook: 출구 표지 — pillar(노선색 기둥) · jangseung(장승 + 양쪽 횃불, 조선)
     // 미니어처 도시(색 · 치수 · 줌 팩): 심시티 · 롤코는 이 팩 그대로(같은 참조), 조선은 덧쓴다. groundTexture: 땅에 흙 질감(팩의 ground.texture)
     // xray: 역 · 열차를 가린 건물을 유리로(치수는 팩의 xray)
     // tone: 팩의 modes 항목 이름(땅 · 건물 · 사람의 채도 · 밝기 · 그림자), lampPool: 가로등 빛 웅덩이 배수(null 이면 그 tone 의 lampPool)

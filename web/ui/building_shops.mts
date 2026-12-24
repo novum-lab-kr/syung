@@ -11,9 +11,9 @@ import { BUILDING_SOURCE } from '../map/buildings.mts';
 import { buildingBaseM, buildingHeightExpr, buildingHeightM } from '../map/building_props.mts';
 import { tr } from '../i18n/index.mts';
 import { grownRing, groupByFloor, headLines, heightOnSight, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops, type OsmShop, type ShopInput } from '../map/shop_floors.mts';
-import { hideShops, OSM_SHOP_LAYER, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, setShopKind, showOsmShops } from '../map/shops.mts';
+import { hideShops, OSM_SHOP_LAYER, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, setShopKind, setShopsQuiet, showOsmShops } from '../map/shops.mts';
 import { osmKind, type ShopKind } from '../map/shop_kinds.mts';
-import { createTileStamp, joinStamps } from '../map/tile_stamp.mts';
+import { createTileReader, createTileStamp, joinStamps } from '../map/tile_stamp.mts';
 import type { BuildingShopsView } from './building_shops_sheet.tsx';
 import { afterTurn } from './heading_up.mts';
 
@@ -41,6 +41,39 @@ const box = (ring:Ring) => {
   return { west, east, south, north };
 };
 
+// 타일 하나의 건물 면 묶음: 점은 배열 하나에 잇고(경도 · 위도 차례) 면마다 시작 자리와 상자(서 · 동 · 남 · 북)만 — 타일이 화면에 있는 동안 쥐니 작게
+interface PackedRings { points:Float64Array; starts:Uint32Array; edges:Float64Array; cells:Map<number, number[]> }
+const ringCell = (col:number, row:number):number => col * 1048576 + row;
+const packRings = (features:{ geometry:GeoJSON.Geometry }[]):PackedRings => {
+  const rings = features.flatMap(ringsOf), starts = new Uint32Array(rings.length + 1), edges = new Float64Array(rings.length * 4), cells = new Map<number, number[]>();
+  rings.forEach((ring, index) => { starts[index + 1] = starts[index]! + ring.length });
+  const points = new Float64Array(starts[rings.length]! * 2);
+  rings.forEach((ring, index) => {
+    let to = starts[index]! * 2;
+    for (const [lng, lat] of ring) { points[to++] = lng; points[to++] = lat }
+    const edge = box(ring);
+    edges.set([edge.west, edge.east, edge.south, edge.north], index * 4);
+    for (let col = Math.floor(edge.west / GRID_DEG); col <= Math.floor(edge.east / GRID_DEG); col++)
+      for (let row = Math.floor(edge.south / GRID_DEG); row <= Math.floor(edge.north / GRID_DEG); row++) {
+        const cell = ringCell(col, row), list = cells.get(cell);
+        if (list) list.push(index); else cells.set(cell, [index]);
+      }
+  });
+  return { points, starts, edges, cells };
+};
+// 그 점이 묶음의 index 번째 면 안인가(map/shop_floors.mts insideRing 과 같은 셈)
+const insidePacked = ({ points, starts, edges }:PackedRings, index:number, at:readonly [number, number]):boolean => {
+  const edge = index * 4;
+  if (at[0] < edges[edge]! || at[0] > edges[edge + 1]! || at[1] < edges[edge + 2]! || at[1] > edges[edge + 3]!) return false;
+  const from = starts[index]!, to = starts[index + 1]!;
+  let inside = false;
+  for (let corner = from, prev = to - 1; corner < to; prev = corner++) {
+    const ax = points[corner * 2]!, ay = points[corner * 2 + 1]!, bx = points[prev * 2]!, by = points[prev * 2 + 1]!;
+    if ((ay > at[1]) !== (by > at[1]) && at[0] < (bx - ax) * (at[1] - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+};
+
 // 누른 건물 칠하기(2026-12-16 사용자 「누른 건물 진하게 칠하게」): 시트가 열린 동안 그 건물 면 · 테두리를 진하게.
 //  건물 타일에 feature id 가 없어(운영 'bld' 타일 2026-12-16 — id null · promoteId 없음) feature-state 대신 고른 고리만 따로 GeoJSON 층으로 덧그린다.
 //  평면(3D 건물 끔)은 바닥 면 + 테두리, 3D 는 같은 높이 식(map/building_props.mts)으로 솟은 진한 건물 + 바닥 테두리
@@ -66,6 +99,7 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
   let malls:Mall[] = [], mallShops = new Map<string, Shop[]>();
   let kind:ShopKind | null = null;   // 상단 줄에서 고른 가게 종류(null = 전체)
   const ofKind = <T extends { icon:string }>(list:T[]):T[] => kind ? list.filter(shop => shop.icon === kind) : list;
+  let quiet = false;                 // 가게를 숨기는 모드(설정 map.shops 거짓): 건물 · 가게를 눌러도 열지 않고, 종류를 고르지 않은 동안은 가게를 고르는 셈도 쉰다
   let picked = false, shown = false, swapping = false;   // shown: 가게 시트가 열려 있다 · swapping: 가게 시트를 새 내용으로 바꾸는 중
 
   // 칠할 층 셋(처음 칠할 때 한 번 — 평면 · 3D 중 보이는 쪽만 켠다)
@@ -129,38 +163,36 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
     });
   };
 
+  const readTiles = createTileReader(map);   // 타일마다 푼 것을 되쓴다(map/tile_stamp.mts)
   const shops = ():Shop[] => {
+    const parts = readTiles('shops', SHOP_SOURCE, { sourceLayer: 'shop' }, '', features => {
+      const list:{ shop:Shop; twin:string }[] = [];
+      for (const feature of features) {
+        const name = shopName(feature.properties);
+        if (feature.geometry.type !== 'Point' || !name) continue;
+        // (겹침 열쇠에 층도 — 같은 자리 같은 이름이 9층 · 1층 두 줄로 오면 1층 줄이 빠져 지도 거르기에서 안 숨겨졌다 · 2026-12-16 강남 베리굿성형외과의원)
+        const at = feature.geometry.coordinates as [number, number], twin = `${name}|${String(feature.properties.floor ?? '')}|${at[0].toFixed(6)},${at[1].toFixed(6)}`;
+        // (name 은 상호만 · 지점은 branch 로 따로 — 시트가 지점을 옅게 그린다. 숨길 열쇠 · 겹침 열쇠는 상호 + 지점 그대로)
+        const branch = typeof feature.properties.branch === 'string' ? feature.properties.branch.trim() : '';
+        list.push({ twin, shop: { name: String(feature.properties.name).trim(), branch, icon: shopIcon(feature.properties), floor: feature.properties.floor, cat: feature.properties.cat, at, rank: shopRank(feature.properties),
+          key: shopKey(feature.properties) } });
+      }
+      return list;
+    });
     const found:Shop[] = [], seen = new Set<string>();
-    for (const feature of map.querySourceFeatures(SHOP_SOURCE, { sourceLayer: 'shop' })) {
-      const name = shopName(feature.properties);
-      if (feature.geometry.type !== 'Point' || !name) continue;
-      // (겹침 열쇠에 층도 — 같은 자리 같은 이름이 9층 · 1층 두 줄로 오면 1층 줄이 빠져 지도 거르기에서 안 숨겨졌다 · 2026-12-16 강남 베리굿성형외과의원)
-      const at = feature.geometry.coordinates as [number, number], key = `${name}|${String(feature.properties.floor ?? '')}|${at[0].toFixed(6)},${at[1].toFixed(6)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      // (name 은 상호만 · 지점은 branch 로 따로 — 시트가 지점을 옅게 그린다. 숨길 열쇠 · 겹침 열쇠는 상호 + 지점 그대로)
-      const branch = typeof feature.properties.branch === 'string' ? feature.properties.branch.trim() : '';
-      found.push({ name: String(feature.properties.name).trim(), branch, icon: shopIcon(feature.properties), floor: feature.properties.floor, cat: feature.properties.cat, at, rank: shopRank(feature.properties),
-        key: shopKey(feature.properties) });
-    }
+    for (const list of parts) for (const { shop, twin } of list) if (!seen.has(twin)) { seen.add(twin); found.push(shop) }
     return found;
   };
-  // 건물 면 칸 나누기(GRID_DEG 칸마다 그 칸에 걸친 면 번호) — 가게 수 × 면 수를 다 대 보지 않게
+  // 건물 면 칸 나누기(타일마다 GRID_DEG 칸에 걸친 면 번호) — 가게 수 × 면 수를 다 대 보지 않게
   const ringGrid = () => {
-    const rings:{ ring:Ring; edge:ReturnType<typeof box> }[] = [], cells = new Map<string, number[]>();
-    for (const feature of map.querySourceFeatures(BUILDING_SOURCE, { sourceLayer: 'building' })) for (const ring of ringsOf(feature)) {
-      const edge = box(ring), index = rings.push({ ring, edge }) - 1;
-      for (let col = Math.floor(edge.west / GRID_DEG); col <= Math.floor(edge.east / GRID_DEG); col++)
-        for (let row = Math.floor(edge.south / GRID_DEG); row <= Math.floor(edge.north / GRID_DEG); row++) {
-          const cell = `${col}/${row}`, list = cells.get(cell);
-          if (list) list.push(index); else cells.set(cell, [index]);
-        }
-    }
+    const parts = readTiles('rings', BUILDING_SOURCE, { sourceLayer: 'building' }, '', packRings);
     // 그 점이 든 면 번호(없으면 -1 — 타일 경계에서 같은 건물이 조각나면 조각마다 다른 번호다)
     return (at:[number, number]):number => {
-      for (const index of cells.get(`${Math.floor(at[0] / GRID_DEG)}/${Math.floor(at[1] / GRID_DEG)}`) ?? []) {
-        const { ring, edge } = rings[index]!;
-        if (at[0] >= edge.west && at[0] <= edge.east && at[1] >= edge.south && at[1] <= edge.north && insideRing(at, ring)) return index;
+      const cell = ringCell(Math.floor(at[0] / GRID_DEG), Math.floor(at[1] / GRID_DEG));
+      let first = 0;   // 앞 타일들의 면 수
+      for (const part of parts) {
+        for (const index of part.cells.get(cell) ?? []) if (insidePacked(part, index, at)) return first + index;
+        first += part.starts.length - 1;
       }
       return -1;
     };
@@ -180,13 +212,16 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
     if (!cellM || !base || !map.getSource('ofm')) { osmDone = null; showOsmShops(map, null); return }
     const stamp = joinStamps(stampOf('ofm'), kind ?? '', cellM);
     if (stamp !== null && stamp === osmDone && base === osmDoneBase) return;
-    const found:OsmShop[] = [];
-    for (const feature of map.querySourceFeatures('ofm', { sourceLayer: 'poi', filter: base as FilterSpecification })) {
-      const props = feature.properties, id = feature.id;
-      if (feature.geometry.type !== 'Point' || id == null) continue;
-      if (kind && osmKind(props.class, props.subclass) !== kind) continue;
-      found.push({ id, name: String(props.name), cls: String(props.class), sub: String(props.subclass ?? ''), rank: Number(props.rank) || 0, at: feature.geometry.coordinates as [number, number] });
-    }
+    const found:OsmShop[] = readTiles('osm', 'ofm', { sourceLayer: 'poi', filter: base as FilterSpecification }, kind ?? '', features => {
+      const list:OsmShop[] = [];
+      for (const feature of features) {
+        const props = feature.properties, id = feature.id;
+        if (feature.geometry.type !== 'Point' || id == null) continue;
+        if (kind && osmKind(props.class, props.subclass) !== kind) continue;
+        list.push({ id, name: String(props.name), cls: String(props.class), sub: String(props.subclass ?? ''), rank: Number(props.rank) || 0, at: feature.geometry.coordinates as [number, number] });
+      }
+      return list;
+    }).flat();
     showOsmShops(map, keptOsmShops(found, cellM, !kind));
     osmDone = stamp; osmDoneBase = base;
   };
@@ -195,17 +230,22 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
   //  안드로이드 흉내(CPU 4배 · z16)에서 그리기가 17~20 → 30장/초로 갈렸다. 붙잡은 동안은 세지 않고, 놓을 때 한 번 센다
   let held = false, missed = false;
   const refresh = () => {
+    if (quiet && !kind) return;
     if (held) { missed = true; return }
     refreshOsm();
     if (!map.getSource(SHOP_SOURCE) || map.getZoom() < 16) return;   // (가게 타일이 없는 곳 · 줌)
     const cellM = shopCellM(map.getZoom()), stamp = joinStamps(stampOf('ofm'), stampOf(SHOP_SOURCE), stampOf(BUILDING_SOURCE), kind ?? '', cellM);
     if (stamp !== null && stamp === shopsDone) return;
     const found = new Map<string, Mall>();
-    for (const feature of map.querySourceFeatures('ofm', { sourceLayer: 'poi' })) {
-      const props = feature.properties, name = typeof props.name === 'string' ? props.name : '';
-      if (feature.geometry.type !== 'Point' || !MALL_NAME.test(name) || !(Number(props.layer) < 0 || Number(props.level) < 0)) continue;
-      if (!found.has(name)) found.set(name, { name, at: feature.geometry.coordinates as [number, number] });
-    }
+    for (const mall of readTiles('malls', 'ofm', { sourceLayer: 'poi' }, '', features => {
+      const list:Mall[] = [];
+      for (const feature of features) {
+        const props = feature.properties, name = typeof props.name === 'string' ? props.name : '';
+        if (feature.geometry.type !== 'Point' || !MALL_NAME.test(name) || !(Number(props.layer) < 0 || Number(props.level) < 0)) continue;
+        list.push({ name, at: feature.geometry.coordinates as [number, number] });
+      }
+      return list;
+    }).flat()) if (!found.has(mall.name)) found.set(mall.name, mall);
     malls = [...found.values()];
     const all = shops(), ringOf = ringGrid(), next = new Map<string, Shop[]>();
     const where = new Map<Shop, number>(all.map(shop => [shop, ringOf(shop.at)]));
@@ -278,10 +318,11 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
     // 상단 줄에서 가게 종류를 골랐다(null = 전체): 지도 이름표를 바로 거르고 칸마다 하나를 다시 고른다(열려 있던 목록은 그대로 — 부르는 쪽이 정한다)
     hold(on:boolean):void { held = on; if (!on && missed) { missed = false; refresh() } },
     setKind(next:ShopKind | null):void { if (next === kind) return; kind = next; setShopKind(map, next); refresh() },
+    setQuiet(on:boolean):void { if (on === quiet) return; quiet = on; setShopsQuiet(map, on); refresh() },   // 나가면 그동안 쉰 셈을 한 번 한다
     get kind():ShopKind | null { return kind },
     // 지도 누름(본체 click — 역 · 열차 · 행사 · 버스 다음): 가게 이름표 → 그 가게가 든 건물(모르면 열지 않는다 — 2026-12-17 사용자 「건물 모르는 가게 누르는 것도 고쳐줘」), 지하상가 이름표 → 상가 목록, 건물 → 그 건물. 열었으면 true
     tap(point:PointLike, lngLat:{ lng:number; lat:number }):boolean {
-      if (off() || !map.getSource(SHOP_SOURCE) || map.getZoom() < 16) return false;
+      if (quiet || off() || !map.getSource(SHOP_SOURCE) || map.getZoom() < 16) return false;
       const labels:MapGeoJSONFeature[] = map.queryRenderedFeatures(point, { layers: layersHere([SHOP_LAYER, OSM_SHOP_LAYER, 'bm-label-poi']) });
       for (const label of labels) {
         const name = typeof label.properties.name === 'string' ? label.properties.name : '';

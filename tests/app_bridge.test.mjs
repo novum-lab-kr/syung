@@ -525,7 +525,7 @@ test('본체: 「문화 · 명소」 — setPref events 하나로 행사 · 즐�
     const sent = [], layers = {events: false, fun: false};
     let closed = 0;
     const run = vm.runInNewContext(`(() => {let eventsOn=false,eventsFailed=false;${runtimeSource.slice(from, to)};return {setEvents,setFunPlaces,setShopKind};})()`, {
-      appMapMode: () => app, menu: {press() {}}, sheet: {classList: {contains: () => false}}, closeSheet() {}, eventSheet: null, sheetBody: null,
+      appMapMode: () => app, shopList: null, menu: {press() {}}, sheet: {classList: {contains: () => false}}, closeSheet() {}, eventSheet: null, sheetBody: null,
       eventLayer: {setKind() {}, setEnabled: on => { layers.events = on; }}, funLayer: {setGroup() {}, setEnabled: on => { layers.fun = on; }}, closeFunPlace: () => { closed++; },
       drawKindBar() {}, drawEvents() {}, prefsState: () => ({...layers}), appBridge: {prefsChanged: state => sent.push(state)},
     });

@@ -108,7 +108,7 @@ interface RuntimeOwnSettings{
   trains:{predictStops:number;timeWarp:boolean;body?:string};
   city:{enabled:boolean;heritage:boolean;tone:string;pack:CityPack;lowRise:{maxHeightM:number;zoom:readonly [number,number]}|null};
   park:{enabled:boolean};
-  map:{exitLook:string;buildings:BuildingKind;fov?:number|null;view:string;buildings3d:boolean;paletteKind:string;pixel:{enabled:boolean;size:number;palette:string;outline:boolean};park:Record<'dark'|'light',{lightK:number;light:string}>};
+  map:{exitLook:string;buildings:BuildingKind;fov?:number|null;view:string;buildings3d:boolean;shops:boolean;paletteKind:string;pixel:{enabled:boolean;size:number;palette:string;outline:boolean};park:Record<'dark'|'light',{lightK:number;light:string}>};
   sun:{light:string;lowHouseM?:number|null};
 }
 // 도시 팩 night(밤 빛): 불빛 · 바닥 빛 · 번짐
@@ -1251,7 +1251,8 @@ const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as Theme
 // 앞에서 만든 층 · 1인칭이 값으로 받아 간 이름이라 끌어올려지는 함수로 남긴다(부르는 건 테마를 만든 뒤)
 function effectiveTheme(){return theme.effectiveTheme()}
 function mapPalette(t?:Theme){return t===undefined?theme.mapPalette():theme.mapPalette(t)}
-function applyTheme(){syncPixels();return theme.applyTheme()}
+let shopList:ReturnType<typeof createBuildingShops>|null=null;   // 건물 가게 시트(지도가 뜬 뒤 만든다) — 아래 applyTheme 가 부팅 때 먼저 불려 여기서 선언
+function applyTheme(){syncPixels();syncShops();return theme.applyTheme()}
 // 도트(모드 설정 map.pixel — 레트로): 지도 캔버스를 size CSS px 한 칸으로 그리고(픽셀 비율 1/size) 브라우저가 이웃 픽셀 그대로 키운다(CSS pixelated).
 // 열차 캔버스는 지도 캔버스 크기를 따라가 같이 도트가 되고, 역 이름표 캔버스는 제 해상도라 글자는 선명하다(overlay). 모드가 바뀔 때마다 applyTheme 가 부른다
 // 시야각(map.fov): 좁히면 원근이 거의 없는 아이소메트릭 시점 — 바뀌어 켤 때 45° 대각선 · 55° 기울기로 돌린다(16비트 거리처럼), 끄면 기본 시야각만 되돌린다
@@ -1435,8 +1436,10 @@ function dropFunPlaces(){if(!funOn)return;funOn=false;funLayer?.setEnabled(false
 function setFunPlaces(on:boolean){if(!on)dropFunPlaces();else{pickShopKind(null);closeShops();if(eventsOn)setEvents(false);funOn=true;funLayer?.setEnabled(true)}
   drawKindBar();appBridge?.prefsChanged(prefsState())}
 // 상단 줄의 가게 종류(기기에 기억하지 않는다 — 지도를 다시 열면 전체): 고른 종류만 지도 · 건물 목록에, 같은 칸을 다시 누르면 전체
-let shopKind:ShopKind|null=null;let shopList:ReturnType<typeof createBuildingShops>|null=null;
+let shopKind:ShopKind|null=null;
 function pickShopKind(kind:ShopKind|null){if(kind===shopKind)return;shopKind=kind;shopList?.setKind(kind);closeShops()}   // 열려 있던 가게 목록은 앞 종류의 것이라 닫는다
+// 가게를 숨기는 모드(map.shops 거짓): 들어가면 열려 있던 가게 목록도 닫는다. 모드가 바뀔 때마다 applyTheme 가 부른다
+function syncShops(){const quiet=!modeCtl.settings().map.shops;if(quiet)closeShops();shopList?.setQuiet(quiet)}
 function closeShops(){if(sheet.classList.contains('shops'))closeSheet()}   // 행사를 켤 때도: 행사가 켜진 동안은 가게 목록이 없다(앱은 행사 시트가 네이티브라 여기서만 닫힌다)
 function setShopKind(kind:ShopKind|null){pickShopKind(kind);if(kind&&eventsOn)setEvents(false);else if(kind&&funOn)setFunPlaces(false);else drawKindBar()}
 const kindBarBox=document.createElement('div');kindBarBox.className='event-kind-float';

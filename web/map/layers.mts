@@ -8,7 +8,7 @@ import { addBuildingSource, addBuildingNames, BUILDING_NAME_LAYER, BUILDING_SOUR
 import { buildingHeightExpr } from './building_props.mts';
 import { addRoadSource, ROAD_SOURCE } from './real_roads.mts';
 import { buildRoadTileOff, mergeBuildingTilesOff } from './tile_jobs.mts';
-import { addShopLayer, bigPoiFilter, osmShopFilter } from './shops.mts';
+import { addShopLayer, bigPoiFilter, buildingNameFilter, osmShopFilter } from './shops.mts';
 import { OSM_ICON_EXPR, osmKind, SHOP_COLOR, SHOP_GLYPH, shopIcon } from './shop_kinds.mts';
 import { addSidewalkLayer, SIDEWALK_LAYER } from './sidewalks.mts';
 import { afterTurn } from '../ui/heading_up.mts';
@@ -207,7 +207,7 @@ export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYL
   map.addLayer({id:'bm-label-poi',type:'symbol',...poiSource,filter:bigPoiFilter(BIG_POI) as FilterSpecification,minzoom:15,layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top',
     'text-offset':['match',['get','class'],'hospital',['literal',[0,.75]],['literal',[0,.3]]],'icon-image':['match',['get','class'],'hospital','poi-hospital',''],'icon-size':1},paint:{...halo,'text-color':'#8a7f6d'}});
   // 건물 이름(줌 17 부터 · 아이콘 없는 작은 회색 글자): 가게 이름표 밑 — 가게 · 큰 곳이 먼저 자리를 잡는다
-  addBuildingNames(map,{before:'bm-label-shop',font,halo,foreign});
+  addBuildingNames(map,{before:'bm-label-shop',font,halo,foreign,filter:buildingNameFilter() as FilterSpecification});
   // 공공 상가정보 가게(2026-12-15 바탕 지도 정밀화 4단계): 서버 자료가 있으면 bm-label-shop 바로 밑에 bm-label-shop-kr 을 붙인다 — OSM 가게가 먼저 자리를 잡고 상가정보는 빈자리만 채운다(map/shops.mts)
   addShopLayer(map,{font,halo,foreign});
   if(map.getLayer('station-labels'))map.moveLayer('station-labels');

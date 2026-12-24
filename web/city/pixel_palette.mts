@@ -5,7 +5,9 @@
 //   fx.render(gl, {palette: 'endesga32', outline: true, alpha: false});   // 3D 를 다 그린 뒤. alpha: 투명 바탕 캔버스(열차) — 반투명은 0 · 1 로 자른다
 //   fx.dispose(gl);                                                        // 레트로를 나가면 부르는 쪽이 치운다
 //
-// GL 상태: 바꾼 것(프레임버퍼 · 뷰포트 · 프로그램 · VAO · 텍스처 · 섞기 · 깊이 · 스텐실 · 가위 · 색 마스크)을 끝에 되돌린다.
+// GL 상태: 바꾼 것(프레임버퍼 · 뷰포트 · 프로그램 · VAO · 텍스처 · 섞기 · 깊이 시험 · 스텐실 · 가위)을 끝에 되돌린다.
+// 깊이 마스크는 건드리지 않고(깊이 시험을 끄면 깊이는 안 써진다) 색 마스크는 켠 채로 둔다(부르는 두 곳 모두 켜져 있다) — 이 둘을 getParameter 로 물으면
+// 크롬은 GPU 프로세스의 답을 매 장 기다린다(2026-12-24 프로파일로 확인 — 나머지 물음은 브라우저가 바로 답한다).
 // 색표는 이름으로 고른다(설정은 데이터만).
 
 export const PALETTES:Record<string, string[]> = {
@@ -42,7 +44,7 @@ type Uniform = 'u_src' | 'u_pal' | 'u_n' | 'u_ink' | 'u_outline' | 'u_alpha';
 // render 가 바꾸고 끝에 되돌리는 GL 상태
 interface SavedGL {
   fb:WebGLFramebuffer | null; rfb:WebGLFramebuffer | null; tex0:WebGLTexture | null; vp:Int32Array; prog:WebGLProgram | null; vao:WebGLVertexArrayObject | null; unit:number;
-  cm:[boolean, boolean, boolean, boolean]; dm:boolean; blend:boolean; depth:boolean; cull:boolean; scissor:boolean; stencil:boolean;
+  blend:boolean; depth:boolean; cull:boolean; scissor:boolean; stencil:boolean;
 }
 export class PixelPalette {
   declare gl:WebGL2RenderingContext; declare broken:boolean; declare tex:WebGLTexture | null; declare w:number; declare h:number;
@@ -70,7 +72,7 @@ export class PixelPalette {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);   // 그린 곳(기본 버퍼)에서 베낀다
     gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, W, H);
-    gl.viewport(0, 0, W, H); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.depthMask(false); gl.colorMask(true, true, true, true);
+    gl.viewport(0, 0, W, H); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.colorMask(true, true, true, true);
     gl.useProgram(this.p); gl.bindVertexArray(this.vao); gl.uniform1i(this.u.u_src, 0);
     if (this.palKey !== palette) { this.palKey = palette; this.pal = new Float32Array(MAX * 3); pal.forEach((h, i) => { for (let j = 0; j < 3; j++) this.pal[i * 3 + j] = parseInt(h.slice(j * 2, j * 2 + 2), 16) / 255 }) }
     gl.uniform3fv(this.u.u_pal, this.pal); gl.uniform1i(this.u.u_n, Math.min(MAX, pal.length)); gl.uniform3fv(this.u.u_ink, INK);
@@ -81,14 +83,13 @@ export class PixelPalette {
   save(gl:WebGL2RenderingContext):SavedGL {
     const g = (k:number) => gl.getParameter(k), on = (k:number) => gl.isEnabled(k);
     gl.activeTexture(gl.TEXTURE0); const tex0 = g(gl.TEXTURE_BINDING_2D);
-    return { fb: g(gl.DRAW_FRAMEBUFFER_BINDING), rfb: g(gl.READ_FRAMEBUFFER_BINDING), tex0, vp: g(gl.VIEWPORT), prog: g(gl.CURRENT_PROGRAM), vao: g(gl.VERTEX_ARRAY_BINDING), unit: g(gl.ACTIVE_TEXTURE), cm: g(gl.COLOR_WRITEMASK), dm: g(gl.DEPTH_WRITEMASK),
+    return { fb: g(gl.DRAW_FRAMEBUFFER_BINDING), rfb: g(gl.READ_FRAMEBUFFER_BINDING), tex0, vp: g(gl.VIEWPORT), prog: g(gl.CURRENT_PROGRAM), vao: g(gl.VERTEX_ARRAY_BINDING), unit: g(gl.ACTIVE_TEXTURE),
       blend: on(gl.BLEND), depth: on(gl.DEPTH_TEST), cull: on(gl.CULL_FACE), scissor: on(gl.SCISSOR_TEST), stencil: on(gl.STENCIL_TEST) };
   }
   restore(gl:WebGL2RenderingContext, s:SavedGL):void {
     const set = (k:number, v:boolean) => v ? gl.enable(k) : gl.disable(k);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, s.fb); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.rfb); gl.viewport(s.vp[0]!, s.vp[1]!, s.vp[2]!, s.vp[3]!); gl.useProgram(s.prog); gl.bindVertexArray(s.vao);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, s.tex0); gl.activeTexture(s.unit);
-    gl.colorMask(...s.cm); gl.depthMask(s.dm);
     set(gl.BLEND, s.blend); set(gl.DEPTH_TEST, s.depth); set(gl.CULL_FACE, s.cull); set(gl.SCISSOR_TEST, s.scissor); set(gl.STENCIL_TEST, s.stencil);
   }
   dispose(gl:WebGL2RenderingContext):void { if (this.tex) gl.deleteTexture(this.tex); if (this.p) gl.deleteProgram(this.p); if (this.vao) gl.deleteVertexArray(this.vao); this.tex = this.p = this.vao = null; this.w = this.h = 0 }

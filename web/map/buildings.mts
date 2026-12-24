@@ -6,7 +6,7 @@
 // 종류가 바뀌면 source 를 지우고 다시 넣는다: setTiles 는 다시 받는 동안 옛 타일이 남아 도시 건물이 옛 자료로 지을 틈이 있다.
 // 다른 화면 파일을 import 하지 않는다(본체가 직접 import — 첫 화면 요청 한 단계).
 
-import type { GeoJSONSource, LayerSpecification, Map as MapLibre, SymbolLayerSpecification, VectorSourceSpecification } from 'maplibre-gl';
+import type { FilterSpecification, GeoJSONSource, LayerSpecification, Map as MapLibre, SymbolLayerSpecification, VectorSourceSpecification } from 'maplibre-gl';
 import { serverUrl } from '../lib/server_url.mts';
 import { romanizeKorean } from '../lib/romanize.mts';
 import { buildingNamePoints, isBuildingTile } from './building_props.mts';
@@ -107,9 +107,9 @@ export function setBuildingKind(map:MapLibre, kind:BuildingKind) {
 // 건물 이름표(2026-12-11 사용자 답 「가게 먼저 · 건물 이름 줌 17」): 아이콘 없이 작은 회색 글자, 가게 · 큰 곳 이름표 밑(그들이 먼저 자리를 잡는다).
 // 이름 거르기 · 같은 이름 하나만은 JS 에서(스타일 식에는 정규식이 없다 — map/building_props.mts). 외국어 화면은 한글을 로마자로(#333 과 같은 규칙).
 // 자료는 지도가 멈추거나 건물 타일이 다 오면 화면(가로 · 세로 반씩 더) 안 'bld' 타일에서 다시 — 보낼 것이 전과 같으면 setData 를 건너뛴다
-export function addBuildingNames(map:MapLibre, { before, font, halo, foreign }:{ before:string; font:string[]; halo:SymbolLayerSpecification['paint']; foreign:boolean }) {
+export function addBuildingNames(map:MapLibre, { before, font, halo, foreign, filter }:{ before:string; font:string[]; halo:SymbolLayerSpecification['paint']; foreign:boolean; filter:FilterSpecification }) {
   map.addSource(BUILDING_NAME_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({ id: BUILDING_NAME_LAYER, type: 'symbol', source: BUILDING_NAME_SOURCE, minzoom: NAME_MINZOOM,
+  map.addLayer({ id: BUILDING_NAME_LAYER, type: 'symbol', source: BUILDING_NAME_SOURCE, minzoom: NAME_MINZOOM, filter,   // filter: 이름을 숨기는 모드(map/shops.mts buildingNameFilter)
     // 가게 이름표(11 · 아이콘)보다 한 단계 작게 · 둘레를 넓혀 덜 빽빽하게, 글자는 진하게 · 테두리 두껍게(어두운 건물 면 위에서도 읽히게 — 2026-12-11 design). 색은 테마가(palette bldName)
     layout: { 'text-field': ['get', 'label'], 'text-font': font, 'text-size': ['interpolate', ['linear'], ['zoom'], 17, 9, 19, 10.5], 'text-max-width': 7, 'text-padding': 6, 'symbol-sort-key': ['get', 'rank'] },
     paint: { ...halo, 'text-halo-width': 1.6, 'text-color': '#66737a' } }, before);

@@ -58,8 +58,20 @@ export const shopKey = (props:Readonly<Record<string, unknown>>):string => `${St
 let hiddenKeys:string[] = [];
 // 상단 줄에서 고른 가게 종류(2026-12-17 사용자 「선택 안하면 전체」 — null = 전체): 가게 층 셋이 그 종류만 그린다. 층을 다시 만들어도(테마 · 언어) 그대로 붙는다
 let shownKind:ShopKind | null = null;
+// 가게를 숨기는 모드(설정 map.shops 거짓 — 스타크래프트 · 2026-12-24 사용자 「가게 이름도 뺄까?」): 종류를 고르지 않은 동안 가게를 그리지 않는다. 종류를 고르면 그 종류만 보인다
+let shopsQuiet = false;
 const kindOnly = (icon:Expr):Expr[] => shownKind ? [['==', icon, shownKind]] : [];
+// 바탕 지도(OSM) 두 층: 숨기는 동안 남길 공공장소만 적는다(「가게가 아닌 것」으로 거르면 방탈출 · 빨래방 · 주유소 · 회사 이름이 남는다). 서점은 class 가 library 라 subclass 로 뺀다.
+// 큰 곳 층은 병원도 남긴다 — 의원 · 클리닉(subclass clinic)은 가게처럼 숨긴다
+const PUBLIC_CLASSES:readonly string[] = ['school', 'college', 'library', 'town_hall', 'police', 'fire_station', 'post', 'park', 'stadium', 'castle', 'monument', 'museum', 'attraction', 'place_of_worship'];
+const NOT_SHOP:Expr = ['all', ['in', ['get', 'class'], ['literal', PUBLIC_CLASSES]], ['!=', ['get', 'subclass'], 'books']];
+const BIG_NOT_SHOP:Expr = ['any', NOT_SHOP, ['==', ['get', 'subclass'], 'hospital']];
+// 건물 이름(국토부 「메디타워」 같은 회색 글자)도 같이 숨긴다(2026-12-24 사용자 「추천으로해!」) — 이 모드에는 그 건물이 없다. 종류를 골라도 숨긴 채 둔다
+const BUILDING_NAME_LAYER = 'bm-label-bld';   // map/buildings.mts 가 만드는 층
+export const buildingNameFilter = ():Expr => shopsQuiet ? ['all', ['has', 'label'], false] as unknown as Expr : ['has', 'label'];
+const osmKindOnly = (notShop:Expr):Expr[] => shopsQuiet && !shownKind ? [notShop] : kindOnly(OSM_ICON_EXPR);
 function shopFilter(foreign:boolean):Expr {
+  if (shopsQuiet && !shownKind) return ['all', ['has', 'name'], false] as unknown as Expr;   // 상가정보 층은 모두 가게
   const keyExpr:Expr = foreign ? ['get', 'key'] : ['concat', ['get', 'name'], '|', ['coalesce', ['get', 'branch'], '']];
   return ['all', ['has', 'name'], GROUND_EXPR, ...(hiddenKeys.length ? [['!', ['in', keyExpr, ['literal', hiddenKeys]]] as Expr] : []), ...kindOnly(SHOP_ICON_EXPR)];
 }
@@ -78,16 +90,26 @@ let shownOsm:(number | string)[] | null = null, osmBase:Expr | null = null, bigB
 export function osmShopFilter(base:Expr):Expr {
   osmBase = base;
   // 가게(OSM_REDUCED_CLASSES)만 고른 번호로 거르고 가게가 아닌 곳은 그대로 통과
-  const kept:Expr[] = shownOsm ? [['any', ['!', ['in', ['get', 'class'], ['literal', OSM_REDUCED_CLASSES]]], ['in', ['id'], ['literal', shownOsm]]]] : [], kind = kindOnly(OSM_ICON_EXPR);
+  const kept:Expr[] = shownOsm ? [['any', ['!', ['in', ['get', 'class'], ['literal', OSM_REDUCED_CLASSES]]], ['in', ['id'], ['literal', shownOsm]]]] : [], kind = osmKindOnly(NOT_SHOP);
   return kept.length || kind.length ? ['all', base, ...kept, ...kind] as Expr : base;
 }
 export function bigPoiFilter(base:Expr):Expr {
   bigBase = base;
-  return shownKind ? ['all', base, ...kindOnly(OSM_ICON_EXPR)] as Expr : base;
+  const kind = osmKindOnly(BIG_NOT_SHOP);
+  return kind.length ? ['all', base, ...kind] as Expr : base;
 }
 export function setShopKind(map:MapLibre, kind:ShopKind | null):void {
   if (kind === shownKind) return;
   shownKind = kind;
+  refilter(map);
+}
+export function setShopsQuiet(map:MapLibre, on:boolean):void {
+  if (on === shopsQuiet) return;
+  shopsQuiet = on;
+  if (map.getLayer(BUILDING_NAME_LAYER)) map.setFilter(BUILDING_NAME_LAYER, buildingNameFilter());
+  if (!shownKind) refilter(map);   // 종류를 고른 동안은 그 종류만 보이는 것이 같다
+}
+function refilter(map:MapLibre):void {
   if (map.getLayer(SHOP_LAYER)) map.setFilter(SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== undefined));
   if (osmBase && map.getLayer(OSM_SHOP_LAYER)) map.setFilter(OSM_SHOP_LAYER, osmShopFilter(osmBase));
   if (bigBase && map.getLayer(BIG_POI_LAYER)) map.setFilter(BIG_POI_LAYER, bigPoiFilter(bigBase));

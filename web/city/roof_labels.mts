@@ -12,7 +12,7 @@ import type { Map as MapLibre, FilterSpecification } from 'maplibre-gl';
 import { buildingHeightM, type BuildingProps } from '../map/building_props.mts';
 import { schoolSignName, SCHOOL_SIGN_ZOOM } from '../map/building_use.mts';   // 학교 건물 이름(옥상 글자 간판과 같은 판정)
 import { lang } from '../i18n/index.mts';
-import { createTileStamp, joinStamps, type TileStamp } from '../map/tile_stamp.mts';
+import { createTileReader, createTileStamp, joinStamps, type TileReader, type TileStamp } from '../map/tile_stamp.mts';
 import { cityGrow, cityFarFade, smoothstep } from './zoom_gate.mts';
 
 const EARTH_M = 40075016.686;   // 적도 둘레(MapLibre MercatorCoordinate 와 같은 값)
@@ -24,6 +24,27 @@ export const mercPerMeter = (lat:number):number => 1 / (EARTH_M * Math.cos(lat *
 // ── 건물 격자 ─────────────────────────────────────────────────────────────
 // 바닥 하나(외곽선 — 메르카토르 x,y 차례) · 상자 · 높이(m, 이미 기본값 · 최저값을 맞춘 값) · 저층 여부(lowRise)
 export interface Footprint { ring:Float64Array; x0:number; y0:number; x1:number; y1:number; h:number; low:boolean }
+// 타일 하나의 건물 바닥들(범위 · 높이 규칙을 보기 전 — raw 는 자료의 높이 그대로). 타일이 화면에 있는 동안 되쓴다
+type RawFootprint = Omit<Footprint, 'h' | 'low'> & { raw:number };
+const packFootprints = (features:{ geometry:GeoJSON.Geometry; properties:Record<string, unknown> }[]):RawFootprint[] => {
+  const found:RawFootprint[] = [];
+  for (const { geometry, properties } of features) {
+    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+    const raw = buildingHeightM(properties as BuildingProps);
+    for (const polygon of polygons) {
+      const outer = polygon[0];
+      if (!outer || outer.length < 3) continue;
+      const ring = new Float64Array(outer.length * 2);
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      outer.forEach((point, index) => {
+        const x = mercX(point[0]!), y = mercY(point[1]!); ring[index * 2] = x; ring[index * 2 + 1] = y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      });
+      found.push({ ring, x0, y0, x1, y1, raw });
+    }
+  }
+  return found;
+};
 export function pointInRing(ring:Float64Array, x:number, y:number):boolean {
   let inside = false;
   for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) {
@@ -214,12 +235,12 @@ export class RoofLabels {
   declare on:boolean; declare grid:BuildingGrid; declare candidates:Candidate[]; declare dirty:boolean; declare timer:ReturnType<typeof setTimeout> | 0;
   declare lastM:number[] | null; declare placedAt:number; declare placed:Shown[]; declare alpha:Map<string, number>; declare fading:boolean; declare frameAt:number;
   declare leaving:Map<string, Shown>; declare measures:Map<string, { lines:string[]; width:number }>; declare icons:Map<string, HTMLCanvasElement | null>; declare shown:boolean; declare stat:RoofLabelStats; declare lookKey:string;
-  declare stampOf:TileStamp; declare gridDone:string | null; declare pointsDone:string | null; declare read:Map<string, { key:string; points:Candidate[] }>;
+  declare stampOf:TileStamp; declare readTiles:TileReader; declare gridDone:string | null; declare pointsDone:string | null; declare read:Map<string, { key:string; points:Candidate[] }>;
   constructor(deps:RoofLabelsDeps) {
     this.deps = deps; this.on = false; this.grid = new BuildingGrid(1); this.candidates = []; this.dirty = false; this.timer = 0;
     this.lastM = null; this.placedAt = 0; this.placed = []; this.alpha = new Map(); this.fading = false; this.frameAt = 0;
     this.leaving = new Map(); this.measures = new Map(); this.icons = new Map(); this.shown = false; this.lookKey = '';
-    this.stampOf = createTileStamp(deps.map); this.gridDone = null; this.pointsDone = null; this.read = new Map();
+    this.stampOf = createTileStamp(deps.map); this.readTiles = createTileReader(deps.map); this.gridDone = null; this.pointsDone = null; this.read = new Map();
     this.stat = { on: false, candidates: 0, buildings: 0, onScreen: 0, hidden: 0, placed: 0, collectMs: 0, placeMs: 0 };
     this.canvas = document.createElement('canvas'); this.canvas.className = 'roof-labels';
     this.canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;visibility:hidden';
@@ -234,7 +255,7 @@ export class RoofLabels {
     if (on === this.on) { if (on) { this.hideLayers(); this.dirty = true; this.deps.map.triggerRepaint() } return }   // (테마가 바뀌었을 수 있다 — 색을 다시 읽어 그린다)
     this.on = on;
     for (const [, id] of SOURCES) if (this.deps.map.getLayer(id)) this.deps.map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
-    if (on) this.collect(); else { this.dropKeep(); this.candidates = []; this.placed = []; this.alpha.clear(); this.leaving.clear(); this.lastM = null; this.grid = new BuildingGrid(1); this.gridDone = null; this.pointsDone = null; this.read.clear(); this.show(false) }
+    if (on) this.collect(); else { this.dropKeep(); this.candidates = []; this.placed = []; this.alpha.clear(); this.leaving.clear(); this.lastM = null; this.grid = new BuildingGrid(1); this.gridDone = null; this.pointsDone = null; this.read.clear(); this.readTiles = createTileReader(this.deps.map); this.show(false) }
     this.deps.map.triggerRepaint();
   }
   hideLayers():void {   // 바탕 지도를 다시 그리면(테마 · 언어) 층이 새로 생긴다
@@ -272,22 +293,10 @@ export class RoofLabels {
   }
   readGrid({ west, east, north, south, mpu }:Area, minH:number, missingH:number, lowMax:number | null):BuildingGrid {
     const grid = new BuildingGrid(24 * mpu);
-    for (const feature of this.deps.map.querySourceFeatures('bld', { sourceLayer: 'building' })) {
-      const geometry = feature.geometry;
-      const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
-      const raw = buildingHeightM(feature.properties), h = Math.max(minH, Number.isFinite(raw) ? raw : missingH);
-      for (const polygon of polygons) {
-        const outer = polygon[0];
-        if (!outer || outer.length < 3) continue;
-        const ring = new Float64Array(outer.length * 2);
-        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        outer.forEach((point, index) => {
-          const x = mercX(point[0]!), y = mercY(point[1]!); ring[index * 2] = x; ring[index * 2 + 1] = y;
-          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-        });
-        if (x1 < west || x0 > east || y1 < north || y0 > south) continue;
-        grid.add({ ring, x0, y0, x1, y1, h, low: lowMax !== null && h < lowMax });
-      }
+    for (const part of this.readTiles('grid', 'bld', { sourceLayer: 'building' }, '', packFootprints)) for (const { ring, x0, y0, x1, y1, raw } of part) {
+      if (x1 < west || x0 > east || y1 < north || y0 > south) continue;
+      const h = Math.max(minH, Number.isFinite(raw) ? raw : missingH);
+      grid.add({ ring, x0, y0, x1, y1, h, low: lowMax !== null && h < lowMax });
     }
     return grid;
   }
@@ -300,15 +309,18 @@ export class RoofLabels {
       const filter = map.getFilter(layerId) as FilterSpecification | undefined, sourceLayer = (layer as { sourceLayer?:string }).sourceLayer;
       const key = joinStamps(layerId, layer.source, sourceLayer ?? '', this.stampOf(layer.source), lang(), JSON.stringify(filter ?? null)), before = this.read.get(layerId);
       if (key !== null && before?.key === key) { found.push(before); continue }
-      const points:Candidate[] = [];
-      for (const feature of map.querySourceFeatures(layer.source, { ...(sourceLayer ? { sourceLayer } : {}), ...(filter ? { filter } : {}) })) {
-        if (feature.geometry.type !== 'Point') continue;
-        const [lng, lat] = feature.geometry.coordinates as [number, number];
-        const props = feature.properties, text = kind === 'bld' ? (typeof props.label === 'string' ? props.label : null) : this.deps.poiText(props);
-        if (!text) continue;
-        const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;
-        points.push({ kind, id, x: mercX(lng), y: mercY(lat), text, rank: Number(props.rank) || 0, icon: kind === 'shop' || (kind === 'poi' && props.class === 'hospital') ? this.deps.poiKind(props) : null, school: kind !== 'bld' && SCHOOL.has(String(props.class)) });
-      }
+      const points = this.readTiles(layerId, layer.source, { ...(sourceLayer ? { sourceLayer } : {}), ...(filter ? { filter } : {}) }, lang(), features => {
+        const list:Candidate[] = [];
+        for (const feature of features) {
+          if (feature.geometry.type !== 'Point') continue;
+          const [lng, lat] = feature.geometry.coordinates as [number, number];
+          const props = feature.properties, text = kind === 'bld' ? (typeof props.label === 'string' ? props.label : null) : this.deps.poiText(props);
+          if (!text) continue;
+          const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;
+          list.push({ kind, id, x: mercX(lng), y: mercY(lat), text, rank: Number(props.rank) || 0, icon: kind === 'shop' || (kind === 'poi' && props.class === 'hospital') ? this.deps.poiKind(props) : null, school: kind !== 'bld' && SCHOOL.has(String(props.class)) });
+        }
+        return list;
+      }).flat();
       if (key === null) this.read.delete(layerId); else this.read.set(layerId, { key, points });
       found.push({ key, points });
     }
