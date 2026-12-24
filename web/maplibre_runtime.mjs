@@ -1343,6 +1343,7 @@ var RoofLabels = null;
 var PixelPalette;
 var kitReady = false;
 var kitLoad = null;
+var kitAgain = 0;
 var cityBuildings = null;
 var cityLandmarks = null;
 var cityOn = () => modeCtl.settings().city.enabled;
@@ -1361,8 +1362,8 @@ var MODE_KIT_DEPS = [
 	"modes/starcraft/building_models"
 ];
 function loadModeKit() {
-	if (!kitLoad) for (const n of MODE_KIT_DEPS) __vitePreload(() => import(`./${n}.mjs`), [], import.meta.url).catch(() => {});
-	return kitLoad ??= Promise.all([
+	if (!kitLoad && !kitAgain) for (const n of MODE_KIT_DEPS) __vitePreload(() => import(`./${n}.mjs`), [], import.meta.url).catch(() => {});
+	return kitLoad ??= (kitAgain ? __vitePreload(() => import(`./mode_kit_again.mjs#${kitAgain}`).then((m) => m.kit), [], import.meta.url) : Promise.all([
 		__vitePreload(() => import("./city/buildings.mjs"), [], import.meta.url),
 		__vitePreload(() => import("./city/landmarks.mjs"), [], import.meta.url),
 		__vitePreload(() => import("./modes/joseon/turtle_ship.mjs"), [], import.meta.url),
@@ -1380,7 +1381,7 @@ function loadModeKit() {
 		__vitePreload(() => import("./modes/starcraft/life_units.mjs"), [], import.meta.url),
 		__vitePreload(() => import("./modes/starcraft/sky_units.mjs"), [], import.meta.url),
 		__vitePreload(() => import("./city/roof_labels.mjs"), [], import.meta.url)
-	]).then(([b, l, t, c, r, p, q, , f, nb, sc, , pp, , lu, sk, rl]) => {
+	])).then(([b, l, t, c, r, p, q, , f, nb, sc, , pp, , lu, sk, rl]) => {
 		({RoofLabels} = rl);
 		({UnitConvoy} = sc);
 		({PixelPalette} = pp);
@@ -1401,6 +1402,7 @@ function loadModeKit() {
 		map.triggerRepaint();
 	}).catch((e) => {
 		kitLoad = null;
+		kitAgain++;
 		console.warn("mode kit: failed to load", e);
 		throw e;
 	});
