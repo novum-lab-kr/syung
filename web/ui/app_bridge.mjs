@@ -345,7 +345,8 @@ function parseAppMessage(raw, facts) {
 			ok: true,
 			command: { type }
 		};
-		case "restoreView": {
+		case "restoreView":
+		case "embedMove": {
 			const { lat, lng, zoom, pitch, bearing, mode } = data;
 			if (!isNumber(lat) || lat < -90 || lat > 90 || !isNumber(lng) || lng < -180 || lng > 180) return bad("lat 은 -90~90 · lng 는 -180~180 의 수");
 			if (!isNumber(zoom) || !isNumber(pitch) || !isNumber(bearing)) return bad("zoom · pitch · bearing 은 수");
@@ -647,6 +648,9 @@ function run(actions, command, reply) {
 		case "restoreView":
 			need(actions.restoreView, command.type).call(actions, command.view, command.mode);
 			return;
+		case "embedMove":
+			need(actions.embedMove, command.type).call(actions, command.view, command.mode);
+			return;
 		case "rideBegin":
 			need(actions.rideBegin, command.type).call(actions, command.to, command.from);
 			return;
@@ -740,9 +744,18 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 			...view
 		});
 	}
-	function receive(raw) {
+	function receive(raw, embed = false) {
 		const parsed = parseAppMessage(raw, facts);
 		if (!parsed) return;
+		if (!embed && (parsed.ok ? parsed.command.type : parsed.request) === "embedMove") {
+			send({
+				type: "error",
+				code: "unknown_type",
+				message: "embedMove 는 소개 사이트만 보낼 수 있다",
+				request: "embedMove"
+			});
+			return;
+		}
 		if (!parsed.ok) {
 			send({
 				type: "error",
@@ -783,7 +796,7 @@ function createAppBridge({ facts, post = defaultPost, targets }) {
 		}
 	}
 	if (targets) for (const target of [targets.window, targets.document]) target.addEventListener("message", (event) => {
-		if (event.target === target) receive(event.data);
+		if (event.target === target) receive(event.data, targets.embed?.(event));
 	});
 	return {
 		receive,

@@ -3,6 +3,18 @@ import "./units.mjs";
 import { UnitConvoy } from "./convoy.mjs";
 // web/modes/starcraft/sky_units.mts
 var SKY_MIN_PX = 26;
+var SKY_SCALE = {
+	battlecruiser: 1.5,
+	scienceVessel: 1.7,
+	valkyrie: 1.15,
+	carrier: 1.5,
+	arbiter: 1.2
+};
+var SKY_BIG_PX = 170;
+function skyWidth(key, sizeM, pxPerM) {
+	const base = Math.max(sizeM * pxPerM, 26);
+	return Math.max(base, Math.min(base * (SKY_SCALE[key] ?? 1), 170 / UNIT_SHAPES[key].len));
+}
 var SkyUnits = class SkyUnits {
 	constructor({ random = Math.random } = {}) {
 		this.flights = [];
@@ -50,7 +62,7 @@ var SkyUnits = class SkyUnits {
 		this.r.begin(ox, oy);
 		for (const f of this.flights) {
 			const s = (t - f.t0) * f.v, x = f.x + f.fx * s, y = f.y + f.fy * s, shape = UNIT_SHAPES[f.key];
-			const W = Math.max((sky.sizeM ?? 28) * mpm / unit, 26), L = W * shape.len;
+			const W = skyWidth(f.key, sky.sizeM ?? 28, mpm / unit), L = W * shape.len;
 			const ox2 = x - f.fx * L / 2 * unit, oy2 = y - f.fy * L / 2 * unit;
 			this.r.unit([
 				ox2,
@@ -96,4 +108,4 @@ var SkyUnits = class SkyUnits {
 	}
 };
 SkyUnits.last = null;
-export { SKY_MIN_PX, SkyUnits, SkyUnits as default };
+export { SKY_BIG_PX, SKY_MIN_PX, SKY_SCALE, SkyUnits, SkyUnits as default, skyWidth };

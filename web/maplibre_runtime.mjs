@@ -73,6 +73,7 @@ import { createRideShareSend } from "./ui/ride_share_send.mjs";
 import { installAppDiag } from "./lib/app_diag.mjs";
 import { startAnalytics } from "./lib/analytics.mjs";
 import { appNoticeLift, createAppBridge } from "./ui/app_bridge.mjs";
+import { createEmbedMove, fromIntroSite } from "./ui/embed_move.mjs";
 import { createHeadingClock, delayText, gapText, platformName, refreshHz } from "./lib/measure.mjs";
 import { createTrainOverlay } from "./map/overlay.mjs";
 import { StaticLayer } from "./map/static_layer.mjs";
@@ -1270,7 +1271,8 @@ var appBridge = appMapMode() ? createAppBridge({
 	},
 	targets: {
 		window,
-		document
+		document,
+		embed: (event) => fromIntroSite(event, window)
 	}
 }) : null;
 var appDiag = appBridge ? installAppDiag({
@@ -3369,7 +3371,8 @@ function needBus() {
 	if (!busLayer) throw Error("버스 층이 아직 없다");
 	return busLayer;
 }
-var appMode = (id) => modeCtl.request(NATIONS.includes(id) ? "basic" : id);
+var appModeId = (id) => NATIONS.includes(id) ? "basic" : id;
+var appMode = (id) => modeCtl.request(appModeId(id));
 var appCamera = () => {
 	if (rider.ride) return null;
 	const center = map.getCenter();
@@ -3381,9 +3384,10 @@ var appCamera = () => {
 		bearing: map.getBearing()
 	};
 };
+var cameraHeld = () => !!rider.ride || !!sheetUI.following || !!sheetUI.followBus || rideAlong.active || !!journeyMap.displayedRoute;
 function restoreView(view, mode) {
 	viewRestored = true;
-	const held = () => !!rider.ride || !!sheetUI.following || !!sheetUI.followBus || rideAlong.active || !!journeyMap.displayedRoute;
+	const held = cameraHeld;
 	const put = () => map.jumpTo({
 		center: [view.lng, view.lat],
 		zoom: view.zoom,
@@ -3407,9 +3411,29 @@ function restoreView(view, mode) {
 		if (done && placed && !held() && now.lng === spot.lng && now.lat === spot.lat && map.getZoom() === zoom && map.getPitch() === pitch && map.getBearing() === bearing) put();
 	});
 }
+var embedMove = createEmbedMove({
+	map,
+	lngLat: (lng, lat) => new maplibregl.LngLat(lng, lat),
+	held: cameraHeld,
+	begin: () => {
+		viewRestored = true;
+		locateDotOnly();
+	},
+	padding: () => ({
+		top: 0,
+		bottom: appPad,
+		left: 0,
+		right: 0
+	}),
+	wanted: () => modeCtl.desired,
+	mode: appMode,
+	modeId: appModeId,
+	still: () => REDUCED.matches
+});
 function appActions() {
 	return {
 		restoreView,
+		embedMove,
 		setTheme: (choice) => theme.choose(choice),
 		setPadding: (bottom) => {
 			appPad = bottom;
