@@ -160,7 +160,7 @@ export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShad
         if(performance.now()-t0<4){draw.push([this.piece(c,lvl),c.e.id]);continue}
         pending=true;let b:BuiltPiece|null|undefined=null;for(const l of near)if((b=hit(c.id+':'+l)))break;
         if(!b&&performance.now()-t0<12)b=this.piece(c,lvl);if(b)draw.push([b,c.e.id])}   // nothing built for it yet (newly on screen): up to 12 ms, rather than a gap
-      if(!pending&&(this.bytes||0)<TRACK_BYTES*.8)for(const [l,pad] of [[lvl*2,w*.6],[lvl/2,0]] as [number, number][])if(LV.includes(l))for(const c of mine){if(performance.now()-t0>=4){pending=true;break}if(inside(c,pad)&&!this.cache.has(c.id+':'+l))this.piece(c,l)}
+      if(!pending&&(this.bytes||0)<TRACK_BYTES*.8)for(const [l,pad] of [[lvl*2,w*.6],[lvl/2,0]] as [number, number][])if(LV.includes(l))for(const c of mine){if(!inside(c,pad)||this.cache.has(c.id+':'+l))continue;if(performance.now()-t0>=4){pending=true;break}this.piece(c,l)}   // 시계는 지을 조각이 있을 때만 본다 — 다 지은 뒤에도 매 장 조각 수천 개마다 시각을 묻던 것이 롤코를 밀 때 이 함수의 대부분이었다(2026-12-24 측정)
       if(pending)trainFrameSoon(16);
       for(const [a] of draw)a.f=frame;
       // least recently drawn out past TRACK_BYTES, never one drawn this frame (dropping the oldest built deleted pieces on screen:

@@ -45,7 +45,7 @@ interface JangTools { proj:Proj; quad:Quad; LOC:number[][]; glyph:(uv:number[], 
 const NAME_PX=40,NAME_ROW=50;   // atlas: each name rendered once at 40 px in a 50 px row
 export class StationNameLayer{
   // 필드는 선언만(declare — 실행 코드 없음)
-  declare d:StationNameDeps; declare id:string; declare type:'custom'; declare renderingMode:'3d'; declare atlasKey:string; declare map:MapLibre;
+  declare d:StationNameDeps; declare id:string; declare type:'custom'; declare renderingMode:'3d'; declare atlasKey:string; declare atlasOf:{ text:string }[] | undefined; declare map:MapLibre;
   declare p:WebGLProgram; declare b:WebGLBuffer; declare tex:WebGLTexture; declare attr:Record<NameAttr, number>; declare uni:Record<NameUniform, WebGLUniformLocation | null>; declare uv:Map<string, number[]>;
   constructor(deps:StationNameDeps){this.d=deps;this.id='station-names';this.type='custom';this.renderingMode='3d';this.atlasKey=''}   // coaster: platforms share the buildings' depth range; actual names are separate symbols
   onAdd(map:MapLibre,gl:WebGL2RenderingContext){
@@ -86,6 +86,7 @@ void main(){
   }
   buildAtlas(gl:WebGL2RenderingContext){
     const labels=this.d.getLabels(),{document}=this.d;
+    if(labels===this.atlasOf)return;this.atlasOf=labels;   // 이름표 목록은 다시 만들 때마다 새 배열이다(labels.mts rebuild) — 같은 배열이면 이름을 매 장 이어 붙이지 않는다
     const texts=[...new Set(labels.map(l=>l.text))],key=texts.join('|');if(key===this.atlasKey)return;this.atlasKey=key;
     const c=document.createElement('canvas'),ctx=c.getContext('2d')!,W=2048;ctx.font=`700 ${NAME_PX}px "Noto Sans KR",sans-serif`;
     let x=0,y=0;const pos=new Map<string, [number, number, number]>();
@@ -213,9 +214,10 @@ export class ExitPillars{
   // 필드는 선언만(declare — 실행 코드 없음)
   declare d:ExitPillarDeps; declare p:WebGLProgram; declare attr:Record<PillarAttr, number>; declare uView:WebGLUniformLocation | null; declare uTex:WebGLUniformLocation | null;
   declare uFace:WebGLUniformLocation | null; declare uTime:WebGLUniformLocation | null; declare b:WebGLBuffer; declare tex:WebGLTexture; declare gl:WebGL2RenderingContext;
-  declare key:string; declare uv:Map<string, number[]>; declare faceTex:WebGLTexture;
+  declare key:string; declare atlasOf:Exits | null; declare uv:Map<string, number[]>; declare faceTex:WebGLTexture;
+  declare verts:Float32Array;   // 꼭짓점을 적는 칸 — 장마다 새로 만들지 않고 되쓴다(모자라면 두 배로)
   declare rawAt:WeakMap<Exits[string][number], XY>;   // 출구 원래 자리(mercator) — 출구 줄마다 한 번만 푼다
-  constructor(deps:ExitPillarDeps){this.d=deps;this.rawAt=new WeakMap()}
+  constructor(deps:ExitPillarDeps){this.d=deps;this.rawAt=new WeakMap();this.verts=new Float32Array(20*6*256)}
   init(gl:WebGL2RenderingContext){
     const vs=`#version 300 es
 in vec3 a_pos;in vec2 a_local;in vec3 a_col;in vec3 a_ink;in vec4 a_glyph;in vec4 a_guv;in float a_mode;uniform vec2 u_view;
@@ -240,11 +242,11 @@ void main(){
     this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(this.p);
     this.attr=Object.fromEntries((['a_pos','a_local','a_col','a_ink','a_glyph','a_guv','a_mode'] as const).map(n=>[n,gl.getAttribLocation(this.p,n)])) as Record<PillarAttr, number>;
     this.uView=gl.getUniformLocation(this.p,'u_view');this.uTex=gl.getUniformLocation(this.p,'u_tex');this.uFace=gl.getUniformLocation(this.p,'u_face');this.uTime=gl.getUniformLocation(this.p,'u_time');
-    this.b=gl.createBuffer();this.tex=gl.createTexture();this.gl=gl;this.key='';
+    this.b=gl.createBuffer();this.tex=gl.createTexture();this.gl=gl;this.key='';this.atlasOf=null;
   }
   // number atlas: each exit ref once, bold, on a row of the texture
   atlas(){
-    const exits=this.d.getExits(),{document}=this.d;
+    const exits=this.d.getExits(),{document}=this.d;if(exits===this.atlasOf)return;this.atlasOf=exits;   // 출구 자료는 받을 때 통째로 바뀐다 — 같은 객체면 출구 3012개의 번호를 매 장 모아 정렬하지 않는다
     const refs=[...new Set(Object.values(exits).flatMap(l=>l.map(e=>String(e[2]))))].sort(),key=refs.join('|');if(key===this.key)return;this.key=key;
     const F=26,ROW=30,W=1024,c=document.createElement('canvas'),x=c.getContext('2d')!;x.font=`800 ${F}px "Noto Sans KR",system-ui,sans-serif`;
     let px=0,py=0;const pos=new Map<string, [number, number, number]>();
@@ -289,7 +291,12 @@ void main(){
     const grow=jang?2**Math.max(0,z-PILLAR_PX[1]![0]):1;   // 장승: 줌 18 위로는 화면 크기 고정을 풀고 지도와 같이 커진다(2026-10-11 행님: 18 부터 줄어들어 너무 작다)
     const sPx=lerp(1)*grow,half=sPx/2*unit,hgt=lerp(2)*grow*unit,St=PILLAR_STYLE,grey=St.grey[document.documentElement.dataset.theme==='dark'?'dark':'light'],onTop=map.getPitch()<30;
     const proj:Proj=(x,y,zz)=>{const X=M[0]!*x+M[4]!*y+M[8]!*zz+M[12]!,Y=M[1]!*x+M[5]!*y+M[9]!*zz+M[13]!,Z=M[2]!*x+M[6]!*y+M[10]!*zz+M[14]!,Wc=M[3]!*x+M[7]!*y+M[11]!*zz+M[15]!;return Wc<=0?null:[(X/Wc+1)/2*W,(1-Y/Wc)/2*H,Z/Wc]};
-    const data:number[]=[],NO=[0,0,0,0],vert=(p:number[],l:number[],col:number[],ink:number[],g:number[],guv:number[],mode:number)=>data.push(p[0]!,p[1]!,p[2]??0,l[0]!,l[1]!,...col,...ink,...g,...guv,mode);
+    let verts=this.verts,used=0;const NO=[0,0,0,0];
+    const vert=(p:readonly number[],l:readonly number[],col:readonly number[],ink:readonly number[],g:readonly number[],guv:readonly number[],mode:number)=>{
+      if(used+20>verts.length){const more=new Float32Array(verts.length*2);more.set(verts);this.verts=verts=more}
+      verts[used]=p[0]!;verts[used+1]=p[1]!;verts[used+2]=p[2]??0;verts[used+3]=l[0]!;verts[used+4]=l[1]!;verts[used+5]=col[0]!;verts[used+6]=col[1]!;verts[used+7]=col[2]!;
+      verts[used+8]=ink[0]!;verts[used+9]=ink[1]!;verts[used+10]=ink[2]!;verts[used+11]=g[0]!;verts[used+12]=g[1]!;verts[used+13]=g[2]!;verts[used+14]=g[3]!;
+      verts[used+15]=guv[0]!;verts[used+16]=guv[1]!;verts[used+17]=guv[2]!;verts[used+18]=guv[3]!;verts[used+19]=mode;used+=20};
     const quad:Quad=(P,Lc,col,ink,g,guv,mode)=>{for(const i of [0,1,2,0,2,3])vert(P[i]!,Lc[i]!,col,ink,g,guv,mode)};
     const LOC=[[0,0],[1,0],[1,1],[0,1]] as [number, number][],mul=(c:number[],k:number)=>c.map(v=>v*k);
     // where the number sits on a face of w×h screen px (local 0..1 across, 0..1 up)
@@ -299,9 +306,12 @@ void main(){
     // 화면 밖 출구는 옮긴 자리(spot)를 묻지 않는다: 3012개 출구마다 매 장 기억 열쇠(소수 → 글자)를 만들던 것이 멈춘 심시티 JS 의 약 1/5(2026-12-14 측정).
     // 옮긴 자리는 원래 자리에서 SPOT_MOVE_M 안이라(city/life.mts EXIT_CLEAR.maxMoveM 25 m · spotAt 15 m) 그 둘레 네모가 통째로 화면 밖이면 옮겨도 밖이다 — 그림은 그대로
     const R=SPOT_MOVE_M*maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits();
-    const offScreen=(x:number,y:number)=>{let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
-      for(const [dx,dy] of NEAR_SQUARE){const q=proj(x+dx*R,y+dy*R,0);if(!q)return false;x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}   // 카메라 뒤에 걸치면 모른다 — 묻는다
-      return x1<-40||x0>W+40||y1<-60||y0>H+40};
+    // (배열 없이 셈한다 — 출구 3012개 × 네 모서리라 proj 를 부르면 장마다 배열 만 개를 만들었다 · 2026-12-24)
+    const offScreen=(x:number,y:number)=>{let left=true,right=true,above=true,below=true;
+      for(const [dx,dy] of NEAR_SQUARE){const px=x+dx*R,py=y+dy*R,depth=M[3]!*px+M[7]!*py+M[15]!;if(depth<=0)return false;   // 카메라 뒤에 걸치면 모른다 — 묻는다
+        const sx=((M[0]!*px+M[4]!*py+M[12]!)/depth+1)/2*W,sy=(1-(M[1]!*px+M[5]!*py+M[13]!)/depth)/2*H;
+        left&&=sx<-40;right&&=sx>W+40;above&&=sy<-60;below&&=sy>H+40;if(!left&&!right&&!above&&!below)return false}
+      return true};
     for(const id of ids)for(const row of exits[id]||[]){const [lon,lat,ref]=row;
       let raw=this.rawAt.get(row);if(!raw){raw=maplibregl.MercatorCoordinate.fromLngLat([lon,lat]);this.rawAt.set(row,raw)}
       if(spot&&offScreen(raw.x,raw.y))continue;
@@ -332,15 +342,15 @@ void main(){
       const TL=T.map(p=>[(p![0]-x0)/Math.max(1e-3,x1-x0),(y1-p![1])/Math.max(1e-3,y1-y0)]);   // screen-upright, so the number reads from above
       quad(T as P3[],TL,St.cap===1?lc:St.cap as unknown as number[],ink,onTop?glyph(uv,x1-x0,y1-y0,.78):NO,guv,onTop?2:1);   // the cap: 노선색, 위에서 볼 때 번호
     }
-    if(!data.length)return;
-    gl.useProgram(this.p);gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+    if(!used)return;
+    gl.useProgram(this.p);gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.bufferData(gl.ARRAY_BUFFER,verts.subarray(0,used),gl.DYNAMIC_DRAW);
     const st=20*4,ptr=(n:PillarAttr,size:number,off:number)=>{gl.enableVertexAttribArray(this.attr[n]);gl.vertexAttribPointer(this.attr[n],size,gl.FLOAT,false,st,off*4)};
     ptr('a_pos',3,0);ptr('a_local',2,3);ptr('a_col',3,5);ptr('a_ink',3,8);ptr('a_glyph',4,11);ptr('a_guv',4,15);ptr('a_mode',1,19);
     gl.uniform2f(this.uView,W,H);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.tex);gl.uniform1i(this.uTex,0);
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.faceTex||this.tex);gl.uniform1i(this.uFace,1);gl.activeTexture(gl.TEXTURE0);gl.uniform1f(this.uTime,(performance.now()%1e6)/1000);
     if(solid){gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(false)}else gl.disable(gl.DEPTH_TEST);   // solid park buildings hide them; through see-through ones they show
     gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArrays(gl.TRIANGLES,0,data.length/20);
+    gl.drawArrays(gl.TRIANGLES,0,used/20);
     for(const n of Object.keys(this.attr) as PillarAttr[])gl.disableVertexAttribArray(this.attr[n]);
   }
   // 조선 출구: 장승 한 기(기둥보다 25 % 높게) — 아래 몸통에 출구 번호(밝은 나무에 먹 글자), 위에 얼굴(홀수 번 천하대장군 · 짝수 지하여장군),
