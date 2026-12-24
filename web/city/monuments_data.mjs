@@ -3035,13 +3035,49 @@ function regionInView(bounds, REGION) {
 	const [lng, lat] = REGION.lngLat, x = (lng + 180) / 360, y = (1 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / Math.PI) / 2, r = REGION.radiusM / (40075016.686 * Math.cos(lat * Math.PI / 180));
 	return bounds[0] - r <= x && x <= bounds[2] + r && bounds[1] - r <= y && y <= bounds[3] + r;
 }
+var KEEP_AT = [
+	[
+		"bukchon",
+		BC_AT,
+		BC_ORIGIN
+	],
+	[
+		"myeongdong",
+		MD_AT,
+		MD_ORIGIN
+	],
+	[
+		"jogyesa",
+		JG_AT,
+		JG_ORIGIN
+	],
+	[
+		"seodaemun",
+		SD_AT,
+		SD_ORIGIN
+	],
+	[
+		"heonin",
+		HIN_AT,
+		HIN_ORIGIN
+	]
+];
+function monumentHides(keeps) {
+	return MONUMENT_HIDES.map((hide) => {
+		const zone = hide.area && KEEP_AT.find(([, at]) => at === hide.lngLat);
+		return zone ? {
+			...hide,
+			keep: ringOf(keeps[zone[0]].points, zone[2])
+		} : hide;
+	});
+}
 var withHides = /* @__PURE__ */ new WeakMap();
-function withMonumentHides(pack) {
+function withMonumentHides(pack, keeps) {
 	let out = withHides.get(pack);
 	if (!out) {
 		out = {
 			...pack,
-			landmarkHide: [...pack.landmarkHide || [], ...MONUMENT_HIDES]
+			landmarkHide: [...pack.landmarkHide || [], ...monumentHides(keeps)]
 		};
 		withHides.set(pack, out);
 	}
@@ -3062,4 +3098,4 @@ function monumentBuildingFilter() {
 		})
 	}]];
 }
-export { BC_AT, BC_ORIGIN, BC_RING, BE_AT, BE_ORIGIN, BE_RING, CDG_AT, CDG_ORIGIN, CDG_RING, CGG_AT, CGG_ORIGIN, CGG_RING, CUM_AT, DSG_AT, DSG_ORIGIN, DSG_RING, GATE_BASE_D, GATE_DECK_Z, GATE_YARDS, GHG_AT, GHG_ORIGIN, GHG_RING, HG_AT, HG_ORIGIN, HG_RING, HHM_RING, HIN_AT, HIN_ORIGIN, HIN_RINGS, JG_AT, JG_ORIGIN, JG_RING, JMJ_RING, JM_AT, JM_ORIGIN, JM_RING, JNG_AT, JNG_ORIGIN, JNG_RINGS, MCN_AT, MCN_ORIGIN, MCN_RINGS, MD_AT, MD_ORIGIN, MD_RING, MONUMENTS, MONUMENT_HIDES, PALACE_AT, PALACE_ORIGIN, PALACE_RING, PNP_AT, PNP_ORIGIN, PNP_RINGS, S2_AT, S2_ORIGIN, S2_RING, SD_AT, SD_ORIGIN, SD_RING, SJM_AT, SJN_AT, SJN_ORIGIN, SJN_RINGS, SJ_AT, SJ_ORIGIN, SJ_RING, SKC_AT, SKC_ORIGIN, SKC_RINGS, TGN_AT, TGN_ORIGIN, TGN_RINGS, UHG_AT, UHG_HIDE_RINGS, UHG_ORIGIN, UHG_RING, UIR_AT, UIR_ORIGIN, UIR_RINGS, WG_AT, WG_ORIGIN, WG_RING, bcRing, beRing, cdgRing, cggRing, dsgRing, ghgRing, hgRing, hhmRing, hinRings, jgRing, jmRing, jmjRing, jngRings, mcnRings, mdRing, monumentBuildingFilter, monumentsInView, palaceRing, pnpRings, s2Ring, sdRing, sjRing, sjnRings, skcRings, tgnRings, tombRings, uhgHideRings, uhgRing, uirRings, wgRing, withMonumentHides };
+export { BC_AT, BC_ORIGIN, BC_RING, BE_AT, BE_ORIGIN, BE_RING, CDG_AT, CDG_ORIGIN, CDG_RING, CGG_AT, CGG_ORIGIN, CGG_RING, CUM_AT, DSG_AT, DSG_ORIGIN, DSG_RING, GATE_BASE_D, GATE_DECK_Z, GATE_YARDS, GHG_AT, GHG_ORIGIN, GHG_RING, HG_AT, HG_ORIGIN, HG_RING, HHM_RING, HIN_AT, HIN_ORIGIN, HIN_RINGS, JG_AT, JG_ORIGIN, JG_RING, JMJ_RING, JM_AT, JM_ORIGIN, JM_RING, JNG_AT, JNG_ORIGIN, JNG_RINGS, MCN_AT, MCN_ORIGIN, MCN_RINGS, MD_AT, MD_ORIGIN, MD_RING, MONUMENTS, MONUMENT_HIDES, PALACE_AT, PALACE_ORIGIN, PALACE_RING, PNP_AT, PNP_ORIGIN, PNP_RINGS, S2_AT, S2_ORIGIN, S2_RING, SD_AT, SD_ORIGIN, SD_RING, SJM_AT, SJN_AT, SJN_ORIGIN, SJN_RINGS, SJ_AT, SJ_ORIGIN, SJ_RING, SKC_AT, SKC_ORIGIN, SKC_RINGS, TGN_AT, TGN_ORIGIN, TGN_RINGS, UHG_AT, UHG_HIDE_RINGS, UHG_ORIGIN, UHG_RING, UIR_AT, UIR_ORIGIN, UIR_RINGS, WG_AT, WG_ORIGIN, WG_RING, bcRing, beRing, cdgRing, cggRing, dsgRing, ghgRing, hgRing, hhmRing, hinRings, jgRing, jmRing, jmjRing, jngRings, mcnRings, mdRing, monumentBuildingFilter, monumentHides, monumentsInView, palaceRing, pnpRings, s2Ring, sdRing, sjRing, sjnRings, skcRings, tgnRings, tombRings, uhgHideRings, uhgRing, uirRings, wgRing, withMonumentHides };

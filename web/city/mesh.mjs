@@ -667,6 +667,7 @@ var Writer = class {
 		return this.u8.subarray(0, this.n * 32);
 	}
 };
+var insideRings = (x, y, rings) => rings.reduce((inside, ring) => inside !== pointInRing(x, y, ring), false);
 function insideArea(px, py, area) {
 	let inside = false;
 	for (let i = 0, j = area.length - 2; i < area.length; j = i, i += 2) {
@@ -755,7 +756,11 @@ var TileBuilder = class {
 				area: L.hide.area?.flatMap(([lng, lat]) => {
 					const [ax, ay] = landmarkMerc({ lngLat: [lng, lat] });
 					return [(ax - this.ox) / this.unit, (ay - this.oy) / this.unit];
-				})
+				}),
+				keep: "keep" in L.hide ? L.hide.keep?.map(([lng, lat]) => {
+					const [kx, ky] = landmarkMerc({ lngLat: [lng, lat] });
+					return [(kx - this.ox) / this.unit, (ky - this.oy) / this.unit];
+				}) : void 0
 			};
 		}).filter((m) => m.x > -m.r - this.E && m.x < 2 * this.E + m.r && m.y > -m.r - this.E && m.y < 2 * this.E + m.r);
 	}
@@ -768,7 +773,7 @@ var TileBuilder = class {
 			if (a[i + 1] > y1) y1 = a[i + 1];
 		}
 		const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-		return this.marks.some((m) => H >= m.minH && (m.area ? insideArea(cx, cy, m.area) : Math.hypot(cx - m.x, cy - m.y) < m.r && Math.max(x1 - x0, y1 - y0) < 2.5 * m.r));
+		return this.marks.some((m) => H >= m.minH && (m.area ? insideArea(cx, cy, m.area) && !m.keep?.some(([kx, ky]) => kx >= x0 && kx <= x1 && ky >= y0 && ky <= y1 && insideRings(kx, ky, flat)) : Math.hypot(cx - m.x, cy - m.y) < m.r && Math.max(x1 - x0, y1 - y0) < 2.5 * m.r));
 	}
 	overPassage(outer) {
 		const pts = this.src.passages;
@@ -831,7 +836,7 @@ var TileBuilder = class {
 			}
 			while (this.pi < this.polys.length) {
 				const poly = this.polys[this.pi++];
-				if (this.marks.length && this.landmarkPart([poly.outer], num(this.cur.H, 0))) continue;
+				if (this.marks.length && this.landmarkPart([poly.outer, ...poly.holes], num(this.cur.H, 0))) continue;
 				try {
 					this.prepare(poly);
 				} catch (e) {

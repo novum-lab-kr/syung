@@ -439,7 +439,7 @@ var heightOf = (b, fallback = 8) => b.h > 0 ? b.h : b.lv > 0 ? b.lv * 3.3 + 1 : 
 function neutralBuilding(w, pts, height, opts = {}) {
 	prismPoly(w, pts, 0, height, opts.wall ?? K.cream, opts.roof ?? K.stone);
 	belt(w, pts, height, height + .35, K.trim, .1);
-	if (opts.windows === false || height < 6) return;
+	if (height < 6) return;
 	const floors = Math.max(2, Math.round(height / 3.4)), storey = height / floors;
 	for (let floor = 0; floor < floors; floor++) edgeWindows(w, pts, {
 		bay: 3.6,

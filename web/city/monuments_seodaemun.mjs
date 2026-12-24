@@ -1,4 +1,5 @@
 import { SD_AT, SD_ORIGIN } from "./monuments_data.mjs";
+import { MONUMENT_KEEP } from "./monuments_keep_data.mjs";
 import { K, MeshWriter } from "./monument_parts.mjs";
 import { frameOf, local, place, rectOf } from "./monuments_hanok.mjs";
 import { belt, capPolygon, ccw, edgeWindows, extrude, fenceLine, gableRoof, heightOf, neutralBuilding, wallLine } from "./monument_modern.mjs";
@@ -116,7 +117,7 @@ function buildHalls(w) {
 }
 function buildFrames(w) {
 	for (const b of SD_BUILDINGS) {
-		if (BRICK[b.name] || b.name === "사형장" || b.name === "격벽장") continue;
+		if (!MONUMENT_KEEP.seodaemun.frames.includes(b.id)) continue;
 		neutralBuilding(w, ccw(rectOf(b.p, FRAME).pts), heightOf(b, 4.5));
 	}
 }

@@ -1,4 +1,5 @@
 import { JG_AT, JG_ORIGIN } from "./monuments_data.mjs";
+import { MONUMENT_KEEP } from "./monuments_keep_data.mjs";
 import { K, MeshWriter } from "./monument_parts.mjs";
 import { FINE, MID, frameOf, hall, place, rectOf } from "./monuments_hanok.mjs";
 import { ccw, faceSouth, heightOf, neutralBuilding, ptsOf, revolve } from "./monument_modern.mjs";
@@ -117,7 +118,7 @@ function buildHalls(w) {
 }
 function buildFrames(w) {
 	w.xf = null;
-	for (const b of JG_BUILDINGS.filter((each) => each.name !== "대웅전" && each.name !== "일주문")) neutralBuilding(w, ccw(ptsOf(b.p, FRAME)), heightOf(b, 5));
+	for (const b of JG_BUILDINGS.filter((each) => MONUMENT_KEEP.jogyesa.frames.includes(each.id))) neutralBuilding(w, ccw(ptsOf(b.p, FRAME)), heightOf(b, 5));
 }
 function buildMonument(id) {
 	const w = new MeshWriter();

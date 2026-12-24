@@ -5,6 +5,7 @@ import { passagePoints } from "../map/real_roads.mjs";
 import { PUBLIC_MARK_PX, SCHOOL_TRACKING, publicKind, schoolSignName } from "../map/building_use.mjs";
 import { cityPart } from "./parts.mjs";
 import { EARTH, INST_STRIDES, RAD, RAIL_Q, S, TileBuilder, classifyBuilding, hexRGB, num, resolvePack } from "./mesh.mjs";
+import { MONUMENT_KEEP } from "./monuments_keep_data.mjs";
 import { cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./zoom_gate.mjs";
 import { NAME_ATLAS, NameSlots, PUBLIC_LOOK, SIGN_ATLAS, buildSignAtlas, drawNameCell } from "./sign_text.mjs";
 import through_buildings_default from "./through_buildings.mjs";
@@ -891,7 +892,7 @@ var CityBuildings = class {
 			if (o.pack) this.basePack = o.pack;
 			if (o.heritage != null) this.heritage = o.heritage;
 			if (o.passageLift != null) this.passageLift = o.passageLift;
-			const kept = this.heritage ? withMonumentHides(this.basePack) : this.basePack, want = this.passageLift ? withPassageLift(kept) : kept;
+			const kept = this.heritage ? withMonumentHides(this.basePack, MONUMENT_KEEP) : this.basePack, want = this.passageLift ? withPassageLift(kept) : kept;
 			if (want !== this.P.pack) this.setPack(want);
 		}
 		if (o.on != null) this.on = o.on;
@@ -1102,7 +1103,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-2j4pRBJp.js", import.meta.url).href,
+					new URL("../assets/worker-SyoFZ6cX.js", import.meta.url).href,
 					"" + import.meta.url
 				), { type: "module" });
 				w.busy = null;

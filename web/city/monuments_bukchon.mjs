@@ -1,4 +1,5 @@
 import { BC_AT, BC_ORIGIN } from "./monuments_data.mjs";
+import { BC_NOT_HANOK, MONUMENT_KEEP } from "./monuments_keep_data.mjs";
 import { K, MeshWriter } from "./monument_parts.mjs";
 import { clamp, frameOf, place, rectOf } from "./monuments_hanok.mjs";
 import { ccw, gableRoof, heightOf, neutralBuilding } from "./monument_modern.mjs";
@@ -21,11 +22,11 @@ function hanok(w, flat) {
 function buildMonument(id) {
 	const w = new MeshWriter();
 	if (id === "bc-halls") {
-		for (const each of BC_BUILDINGS) if (each.name === "한옥") hanok(w, each.p);
+		for (const each of BC_BUILDINGS) if (each.name === "한옥" && !BC_NOT_HANOK.includes(each.id)) hanok(w, each.p);
 	} else if (id === "bc-frames") for (const each of BC_BUILDINGS) {
-		if (each.name === "한옥" || each.p.length < 6) continue;
+		if (!MONUMENT_KEEP.bukchon.frames.includes(each.id) || each.p.length < 6) continue;
 		const pts = ccw(rectOf(each.p, FRAME).pts);
-		neutralBuilding(w, pts, heightOf(each, 8), { windows: false });
+		neutralBuilding(w, pts, heightOf(each, 8));
 	}
 	return new Float32Array(w.data);
 }

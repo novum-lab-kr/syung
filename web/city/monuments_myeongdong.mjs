@@ -1,4 +1,5 @@
 import { MD_AT, MD_ORIGIN } from "./monuments_data.mjs";
+import { MONUMENT_KEEP } from "./monuments_keep_data.mjs";
 import { K, MeshWriter } from "./monument_parts.mjs";
 import { frameOf, place, rectOf } from "./monuments_hanok.mjs";
 import { belt, capPolygon, ccw, edgeWindows, extrude, gableRoof, heightOf, neutralBuilding, pilasters, ptsOf, spire } from "./monument_modern.mjs";
@@ -149,7 +150,7 @@ function tower(w) {
 }
 function compound(w) {
 	for (const b of MD_BUILDINGS) {
-		if (b.id === NAVE_ID || b.id === TOWER_ID) continue;
+		if (!MONUMENT_KEEP.myeongdong.frames.includes(b.id)) continue;
 		const pts = ccw(ptsOf(b.p, FRAME));
 		neutralBuilding(w, pts, heightOf(b, 6));
 	}

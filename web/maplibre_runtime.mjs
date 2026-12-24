@@ -1357,6 +1357,7 @@ var MODE_KIT_DEPS = [
 	"city/through_buildings",
 	"city/landmarks_data",
 	"city/zoom_gate",
+	"city/monuments_keep_data",
 	"modes/coaster/badges",
 	"modes/coaster/ride_sites",
 	"modes/starcraft/building_models"
