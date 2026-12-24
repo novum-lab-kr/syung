@@ -76,7 +76,7 @@ export interface MeshPack {
   signs?:SignsSpec | null; hanok?:unknown; race?:unknown; nation?:unknown;
   xray?:{ alpha?:number; edgeAlpha?:number; edgePx?:number; featherPx?:number; fadeMs?:number; maxTargets?:number; pieceM?:number; platformMarginM?:number; platformBelowM?:number; platformAboveM?:number; trainHalfWidthM?:number; trainBelowM?:number; trainAboveM?:number; trains?:boolean } | null;
   viaduct?:{ railHeightM?:number };
-  landmarkHide?:{ lngLat:[number, number]; radiusM:number; minH:number; area?:[number, number][] }[];   // 그 팩에서만 빼는 랜드마크 자리
+  landmarkHide?:{ lngLat:[number, number]; radiusM:number; minH:number; area?:[number, number][]; keep?:[number, number][] }[];   // 그 팩에서만 빼는 랜드마크 자리
   passageLift?:boolean;   // 길이 밑으로 지나는 건물(낙원상가처럼 · 실폭도로 모드)은 몸통을 PASSAGE_CLEAR_M 위로 띄운다(web/city/buildings.mts withPassageLift)
 }
 // 재질 칸 하나(가족 × 변형, 또는 가족 없이 유형마다 벽 넷) — bayEff 는 다 모은 뒤 덧붙인다
@@ -360,6 +360,8 @@ class Writer {
   bytes() { return this.u8.subarray(0, this.n * STRIDE) }
 }
 
+// 고리 여럿(바깥 · 구멍)의 짝홀 셈: 중정처럼 구멍에 든 점은 밖이다
+const insideRings = (x:number, y:number, rings:readonly (readonly number[])[]) => rings.reduce((inside, ring) => inside !== pointInRing(x, y, ring), false);
 // 다각형(평평한 x y 목록) 안의 점인가(경복궁 둘레처럼 원으로 못 덮는 자리를 비울 때)
 function insideArea(px:number, py:number, area:readonly number[]):boolean {
   let inside = false;
@@ -379,7 +381,7 @@ export class TileBuilder {
   declare landuse:LanduseArea[] | null; declare done:boolean; declare seen:Set<string>; declare items:Item[]; declare blockers:{ ring:Ring; item:number }[] | null;
   declare ei:number; declare grid:Map<number, number[]> | null; declare cell:number; declare goff:number; declare models:number[][] | null;
   declare modelTops:readonly number[] | null;   // 모형 템플릿의 꼭대기(높이 단위)
-  declare marks:{ x:number; y:number; r:number; minH:number; area?:number[] }[]; declare throughHere:{ x:number; y:number; entry:ThroughEntry }[] | undefined; declare cur:{ idLo:number; idHi:number; H:number; minH:number; use:UseGroup | null; floors:number; name:string | null; nbhd:boolean }; declare warned:boolean | undefined;
+  declare marks:{ x:number; y:number; r:number; minH:number; area?:number[]; keep?:(readonly [number, number])[] }[]; declare throughHere:{ x:number; y:number; entry:ThroughEntry }[] | undefined; declare cur:{ idLo:number; idHi:number; H:number; minH:number; use:UseGroup | null; floors:number; name:string | null; nbhd:boolean }; declare warned:boolean | undefined;
   declare names:string[];   // 공공 시설 이름 간판의 이름들(이 타일 차례 — 간판 꼭짓점은 번호만, 글자는 메인 스레드가 그린다 · buildings.mts nameText)
   declare schools:Map<string, { area:number; key:number[] }>;   // 학교 이름 → 옥상 글자 간판을 달 건물(자르기 전 윤곽이 가장 넓은 것 — 같은 학교 건물은 모두 같은 이름이라 하나만 · roofSign)
   declare schoolRings:Map<string, { r:Ring; sign:boolean }[]>;   // 학교 이름 → 그 이름 건물의 자르기 전 윤곽 모두와 옥상 글자가 설 수 있는지(canSign — 운동장 바로 앞 벽 고르기 · schoolFront)
@@ -398,15 +400,15 @@ export class TileBuilder {
     this.items = []; this.blockers = []; this.ei = 0; this.grid = null; this.modelTops = null; this.models = null;   // models: 모형 기록(부품 'race' — 스타크래프트 종족 건물, 꼭짓점 대신 템플릿 번호 · 자리)
     // 랜드마크 자리(타일 단위): 그 안에 중심이 있는 높은 조각 건물은 빼고 전용 모델(city_landmarks.mjs)이 그린다
     // (팩 landmarkHide: 그 팩에서만 빼는 자리 — 조선: 남산타워 자리에 석탑, 2026-10-11)
-    this.marks = [...LANDMARKS, ...(P.pack?.landmarkHide || []).map(h => ({ lngLat: h.lngLat, hide: h }))].map(L => { const [mx, my] = landmarkMerc(L); return { x: (mx - this.ox) / this.unit, y: (my - this.oy) / this.unit, r: L.hide.radiusM / this.mPerUnit, minH: L.hide.minH, area: L.hide.area?.flatMap(([lng, lat]) => { const [ax, ay] = landmarkMerc({ lngLat: [lng, lat] }); return [(ax - this.ox) / this.unit, (ay - this.oy) / this.unit] }) } })
+    this.marks = [...LANDMARKS, ...(P.pack?.landmarkHide || []).map(h => ({ lngLat: h.lngLat, hide: h }))].map(L => { const [mx, my] = landmarkMerc(L); return { x: (mx - this.ox) / this.unit, y: (my - this.oy) / this.unit, r: L.hide.radiusM / this.mPerUnit, minH: L.hide.minH, area: L.hide.area?.flatMap(([lng, lat]) => { const [ax, ay] = landmarkMerc({ lngLat: [lng, lat] }); return [(ax - this.ox) / this.unit, (ay - this.oy) / this.unit] }), keep: 'keep' in L.hide ? L.hide.keep?.map(([lng, lat]) => { const [kx, ky] = landmarkMerc({ lngLat: [lng, lat] }); return [(kx - this.ox) / this.unit, (ky - this.oy) / this.unit] as const }) : undefined } })
       .filter(m => m.x > -m.r - this.E && m.x < 2 * this.E + m.r && m.y > -m.r - this.E && m.y < 2 * this.E + m.r);   // phase 1 reads every footprint (items; blockers = raw outlines, also those in the tile's buffer), phase 2 writes the meshes
   }
-  // 랜드마크 자리의 조각 건물인가: 외곽 전체의 가운데가 그 반경 안이고 높이가 minH 이상
+  // 랜드마크 자리의 조각 건물인가: 외곽 전체의 가운데가 그 반경 안이고 높이가 minH 이상(둘레(area) 안이어도 남길 점(keep)이 든 건물은 아니다)
   landmarkPart(flat:readonly (readonly number[])[], H:number):boolean {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const a of flat) for (let i = 0; i < a.length; i += 2) { if (a[i]! < x0) x0 = a[i]!; if (a[i]! > x1) x1 = a[i]!; if (a[i + 1]! < y0) y0 = a[i + 1]!; if (a[i + 1]! > y1) y1 = a[i + 1]! }
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    return this.marks.some(m => H >= m.minH && (m.area ? insideArea(cx, cy, m.area) : Math.hypot(cx - m.x, cy - m.y) < m.r && Math.max(x1 - x0, y1 - y0) < 2.5 * m.r));
+    return this.marks.some(m => H >= m.minH && (m.area ? insideArea(cx, cy, m.area) && !m.keep?.some(([kx, ky]) => kx >= x0 && kx <= x1 && ky >= y0 && ky <= y1 && insideRings(kx, ky, flat)) : Math.hypot(cx - m.x, cy - m.y) < m.r && Math.max(x1 - x0, y1 - y0) < 2.5 * m.r));
   }
   // 건물 통로 점(src.passages)이 이 외곽 안에 PASSAGE_HITS 개 넘게 들었나(가장자리만 스친 통로는 아니다)
   overPassage(outer:Ring):boolean {
@@ -434,7 +436,7 @@ export class TileBuilder {
       }
       while (this.pi < this.polys.length) {
         const poly = this.polys[this.pi++]!;
-        if (this.marks.length && this.landmarkPart([poly.outer], num(this.cur.H, 0))) continue;   // 여러 건물을 한 feature 로 묶은 타일(OFM)도 그 자리 조각만 뺀다(2026-10-11 남산 광장)
+        if (this.marks.length && this.landmarkPart([poly.outer, ...poly.holes], num(this.cur.H, 0))) continue;   // 여러 건물을 한 feature 로 묶은 타일(OFM)도 그 자리 조각만 뺀다(2026-10-11 남산 광장)
         try { this.prepare(poly) } catch (e) { this.warn(e) }
         if (performance.now() - t0 > budget) return false;
       }

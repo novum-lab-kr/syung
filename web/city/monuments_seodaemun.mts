@@ -9,6 +9,7 @@
 import { MeshWriter, K } from './monument_parts.mts';
 import { SD_AT, SD_ORIGIN } from './monuments_data.mts';
 import { SD_BUILDINGS, SD_WALLS } from './monuments_seodaemun_data.mts';
+import { MONUMENT_KEEP } from './monuments_keep_data.mts';
 import { SD_TREES } from './monuments_seodaemun_trees_data.mts';
 import { frameOf, rectOf, place, local } from './monuments_hanok.mts';
 import { ccw, extrude, capPolygon, belt, edgeWindows, gableRoof, wallLine, fenceLine, neutralBuilding, heightOf } from './monument_modern.mts';
@@ -67,7 +68,7 @@ function buildHalls(w:MeshWriter):void {
 }
 function buildFrames(w:MeshWriter):void {
   for (const b of SD_BUILDINGS) {
-    if (BRICK[b.name] || b.name === '사형장' || b.name === '격벽장') continue;
+    if (!MONUMENT_KEEP.seodaemun.frames.includes(b.id)) continue;   // 나머지는 그 모드의 도시 건물이 선다(monuments_keep_data.mts)
     neutralBuilding(w, ccw(rectOf(b.p, FRAME).pts), heightOf(b, 4.5));   // 모양을 확인하지 못한 건물: 윤곽 · 높이만(근사)
   }
 }

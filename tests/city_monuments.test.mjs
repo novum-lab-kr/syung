@@ -13,6 +13,7 @@ import retro from '../web/modes/retro/index.mts';
 import starcraft from '../web/modes/starcraft/index.mts';
 import nations from '../web/modes/nations/index.mts';
 import * as dataModule from '../web/city/monuments_data.mts';
+import { MONUMENT_KEEP } from '../web/city/monuments_keep_data.mts';
 import { PALACE_TREES } from '../web/city/monuments_trees_data.mts';
 import { PALACE_BUILDINGS } from '../web/city/monuments_gyeongbok_data.mts';
 import { PALACE_AT, PALACE_ORIGIN, palaceRing } from '../web/city/monuments_data.mts';
@@ -45,8 +46,8 @@ test('광화문 메시: 월대 윗면에서 용마루 꼭대기 19 m · 월대 4
 });
 test('기념물 자리 비우기: 항상 기존 팩에 덧붙인 복사본(같은 팩은 같은 복사본) · 원본은 그대로', () => {
   const pack = { landmarkHide: [{ lngLat: [126.9, 37.5], radiusM: 10, minH: 0 }] };
-  const merged = withMonumentHides(pack);
-  assert.notEqual(merged, pack); assert.equal(merged, withMonumentHides(pack));
+  const merged = withMonumentHides(pack, MONUMENT_KEEP);
+  assert.notEqual(merged, pack); assert.equal(merged, withMonumentHides(pack, MONUMENT_KEEP));
   assert.equal(merged.landmarkHide.length, 1 + MONUMENT_HIDES.length); assert.equal(pack.landmarkHide.length, 1);
 });
 const heightOf = (id) => { const data = buildMonument(id); let top = 0; for (let i = 0; i < data.length; i += STRIDE) { assert.ok(Number.isFinite(data[i + 2])); top = Math.max(top, data[i + 2]); } return top; };
@@ -152,8 +153,8 @@ test('고정 규칙: 기념물 모듈은 모드를 import 하지 않고 그리�
 });
 test('고정 규칙: 어떤 팩이든 기념물 자리 비우기가 붙는다', () => {
   for (const pack of [{ landmarkHide: [] }, { landmarkHide: undefined }, {}]) {
-    const merged = withMonumentHides(pack);
-    for (const hide of MONUMENT_HIDES) assert.ok(merged.landmarkHide.includes(hide));
+    const merged = withMonumentHides(pack, MONUMENT_KEEP);
+    for (const hide of MONUMENT_HIDES) assert.ok(merged.landmarkHide.some(each => each === hide || each.keep && each.area === hide.area));
   }
 });
 test('고정 규칙: 지도 건물 층 필터는 자리 비우기마다 감싸는 다각형을 갖는다(궁 · 종묘 · 사직단 · 환구단은 둘레 그대로)', () => {

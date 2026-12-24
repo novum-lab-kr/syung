@@ -4,7 +4,8 @@
 // 중앙 육축 앞면 31 m(동서 -21.3 ~ 9.7 m) · 깊이 13.3 m, 앞면이 동쪽으로 갈수록 1.3° 남쪽으로 기운다(시계 방향 · 아래 yawDeg).
 // zone: 이 기념물 모델이 든 구역 파일(monuments_<zone>.mts — 구역마다 따로 지연 로드한다)
 // 모델 · 담장 · 궁 안 건물 · 나무 · 횃불이 보이는 줌 · 자라기 · 폰의 먼 곳 줄이기는 도시 건물과 같은 공용 셈(zoom_gate.mts)을 쓴다 —
-// 원래 건물을 숨기는 목록(MONUMENT_HIDES)은 줌과 상관없이 늘 적용되니 같은 줌에서 함께 나타나고 사라져 비거나 겹치는 구간이 없다
+// 원래 건물을 숨기는 목록(MONUMENT_HIDES)은 줌과 상관없이 늘 적용되니 같은 줌에서 함께 나타나고 사라진다.
+// 단 둘레 안에 되살린 도시 건물(monuments_keep_data.mts)은 다른 동네와 같은 저층 규칙(모드 설정 city.lowRise)을 따른다: 심시티 값이면 14 m 미만은 줌 17 → 17.5 에서 나타나 그 전에는 그 자리가 비어 보인다
 export interface Monument { id:string; zone:string; lngLat:[number, number]; yawDeg:number; openingsOnly?:boolean }
 export const GATE_DECK_Z = 1.1, GATE_BASE_D = 13.3;   // 광화문 월대 윗면 높이(맞춤) · 육축 깊이(지도 외곽)
 // 경복궁 모델의 기준점(지도 좌표) · 둘레와 건물 자리의 정수 좌표 원점
@@ -12,7 +13,7 @@ export const PALACE_AT:[number, number] = [126.977, 37.579];
 export const PALACE_ORIGIN:[number, number] = [126.97, 37.57];
 // 경복궁 둘레: OSM relation 5501517(경복궁)의 바깥 경계(좌표는 원점 기준 정수 짝 — monuments_gyeongbok_data.mts 머리 주석). 담장 모델과 지도 건물 비우기가 같이 쓴다
 export const PALACE_RING:number[] = [4036,8690,4073,8376,4111,8054,4234,7300,4301,6962,4387,6427,4445,6097,4446,6088,4592,6006,4698,6005,4742,6004,5139,5984,5448,5972,6197,5941,6640,5931,6639,5880,6638,5872,6733,5870,6829,5869,6927,5866,6990,5865,6990,5871,6991,5908,7019,5907,7935,5925,8173,5930,8339,5940,8601,5976,8861,6008,9126,6295,9318,6458,9317,6507,9316,6564,9296,6563,9296,6580,9266,6579,9269,6753,9295,6753,9295,6770,9328,6771,9354,7936,9348,8071,9357,8200,9411,9013,9425,9497,9329,9500,9327,9566,9325,9620,9325,9631,9323,9686,9443,9692,9462,9986,9689,9980,10017,11036,10049,12170,9968,12615,9780,12941,9298,13289,7413,13565,6716,13667,6446,13651,6127,13632,5609,13552,5432,13523,4511,13350,4119,13277,3945,13226,3936,13000,3755,12912,3755,12743,3786,11975,3822,11071,3834,10761,3910,9816,4015,8900,4022,8830,3998,8829,4007,8801,4013,8778,4014,8758,4015,8738,4015,8714,4013,8686,4036,8690];
-const ringOf = (flat:number[], origin:[number, number]):[number, number][] => { const ring:[number, number][] = []; for (let i = 0; i < flat.length; i += 2) ring.push([origin[0] + flat[i]! / 1e6, origin[1] + flat[i + 1]! / 1e6]); return ring };
+const ringOf = (flat:readonly number[], origin:[number, number]):[number, number][] => { const ring:[number, number][] = []; for (let i = 0; i < flat.length; i += 2) ring.push([origin[0] + flat[i]! / 1e6, origin[1] + flat[i + 1]! / 1e6]); return ring };
 export const palaceRing = ():[number, number][] => ringOf(PALACE_RING, PALACE_ORIGIN);
 // 창덕궁 모델의 기준점 · 정수 좌표 원점 · 둘레: OSM way 789965985(창덕궁 · heritage=1)의 경계 — 좌표는 원점 기준 정수 짝. 둘레만 여기(첫 화면 쪽)에 두고 건물 · 나무 자료는 구역 파일(지연 로드)에 있다
 export const CDG_AT:[number, number] = [126.991, 37.5825];
@@ -259,7 +260,8 @@ export const MONUMENTS:Monument[] = [
 // 모델이 앉는 자리의 지도 건물(OSM 광화문 외곽 49.5 × 13.3 m — 육축과 양옆 궁장 도막)을 뺀다: 그 안에 중심이 있는 조각 건물
 // 도성문 둘레(OSM 육축 · 옹성 전체를 감싸는 원): 지도 건물 비우기와 도시 나무 비우기가 같이 쓴다.
 // exact: 이 원은 문 외곽에 딱 맞아(tests/city_monuments.test.mjs) 기본 모드 필터가 반경을 1.5배로 키우지 않는다 — 키우면 바로 옆 건물까지 지워진다
-export interface MonumentHide { lngLat:[number, number]; radiusM:number; minH:number; area?:[number, number][]; exact?:boolean }
+// keep: 둘레 안이어도 숨기지 않을 도시 건물마다 안쪽 점 하나(monuments_keep_data.mts — withMonumentHides 가 붙인다)
+export interface MonumentHide { lngLat:[number, number]; radiusM:number; minH:number; area?:[number, number][]; exact?:boolean; keep?:[number, number][] }
 export const GATE_YARDS:MonumentHide[] = [
   { lngLat: [126.97536025, 37.559986249999994] as [number, number], radiusM: 27, minH: 0, exact: true },
   { lngLat: [127.009594975, 37.571153975] as [number, number], radiusM: 43, minH: 0, exact: true },
@@ -348,11 +350,23 @@ function regionInView(bounds:[number, number, number, number], REGION:{ lngLat:[
 }
 
 // 팩에 기념물 자리 비우기를 덧붙인 복사본(한 번만 만들어 둔다 — 팩 참조가 바뀌면 건물 타일을 전부 다시 짓는다)
-interface HidePack { landmarkHide?:{ lngLat:[number, number]; radiusM:number; minH:number; area?:[number, number][] }[] }
+// keeps: 구역마다 되살릴 도시 건물의 안쪽 점(monuments_keep_data.mts MONUMENT_KEEP — 모드를 켤 때 받는 자료라 부른 쪽이 넘긴다)
+interface HidePack { landmarkHide?:{ lngLat:[number, number]; radiusM:number; minH:number; area?:[number, number][]; keep?:[number, number][] }[] }
+export type KeepZone = 'bukchon' | 'myeongdong' | 'jogyesa' | 'seodaemun' | 'heonin';
+export type MonumentKeeps = Readonly<Record<KeepZone, { readonly points:readonly number[] }>>;
+const KEEP_AT:[KeepZone, [number, number], [number, number]][] = [
+  ['bukchon', BC_AT, BC_ORIGIN], ['myeongdong', MD_AT, MD_ORIGIN], ['jogyesa', JG_AT, JG_ORIGIN], ['seodaemun', SD_AT, SD_ORIGIN], ['heonin', HIN_AT, HIN_ORIGIN],
+];
+export function monumentHides(keeps:MonumentKeeps):MonumentHide[] {
+  return MONUMENT_HIDES.map(hide => {
+    const zone = hide.area && KEEP_AT.find(([, at]) => at === hide.lngLat);
+    return zone ? { ...hide, keep: ringOf(keeps[zone[0]].points, zone[2]) } : hide;
+  });
+}
 const withHides = new WeakMap<object, object>();
-export function withMonumentHides<P extends HidePack>(pack:P):P {
+export function withMonumentHides<P extends HidePack>(pack:P, keeps:MonumentKeeps):P {
   let out = withHides.get(pack) as P | undefined;
-  if (!out) { out = { ...pack, landmarkHide: [...(pack.landmarkHide || []), ...MONUMENT_HIDES] }; withHides.set(pack, out) }
+  if (!out) { out = { ...pack, landmarkHide: [...(pack.landmarkHide || []), ...monumentHides(keeps)] }; withHides.set(pack, out) }
   return out;
 }
 

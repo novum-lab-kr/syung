@@ -664,7 +664,7 @@ let CityBuildings!:typeof import('./city/buildings.mts').CityBuildings,CityLandm
   NightBloom!:typeof import('./city/bloom.mts').NightBloom,RoofLabels:typeof import('./city/roof_labels.mts').RoofLabels|null=null,PixelPalette!:typeof import('./city/pixel_palette.mts').PixelPalette,kitReady=false,kitLoad:Promise<void>|null=null,kitAgain=0;
 let cityBuildings:import('./city/buildings.mts').CityBuildings|null=null,cityLandmarks:import('./city/landmarks.mts').CityLandmarks|null=null;const cityOn=()=>modeCtl.settings().city.enabled;
 // 모드 코드가 다시 정적으로 부르는 모듈: 함께 바로 요청한다(안 그러면 city_buildings 를 다 받고 읽은 뒤에야 city_mesh 를 요청 — 맥 측정 1.8 s 차례 대기)
-const MODE_KIT_DEPS=['city/mesh','modes/nations/models','city/sign_text','city/parts','city/geom','city/mvt','city/through_buildings','city/landmarks_data','city/zoom_gate','modes/coaster/badges','modes/coaster/ride_sites','modes/starcraft/building_models'];   // (web/ 기준 경로)
+const MODE_KIT_DEPS=['city/mesh','modes/nations/models','city/sign_text','city/parts','city/geom','city/mvt','city/through_buildings','city/landmarks_data','city/zoom_gate','city/monuments_keep_data','modes/coaster/badges','modes/coaster/ride_sites','modes/starcraft/building_models'];   // (web/ 기준 경로)
 // 한 번 못 받으면(kitAgain) 그다음부터는 빌드가 한 파일로 묶어 둔 같은 코드를 받는다: 브라우저가 실패한 import 를 기억해 원래 주소로는 다시 요청하지 않는다(web/modes/kit_again.mts).
 // 번호(#)를 바꿀 때마다 새로 받는다 — 서버에 가는 주소는 같다
 function loadModeKit(){

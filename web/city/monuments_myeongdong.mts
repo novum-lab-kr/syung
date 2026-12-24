@@ -7,6 +7,7 @@
 import { MeshWriter, K } from './monument_parts.mts';
 import { MD_AT, MD_ORIGIN } from './monuments_data.mts';
 import { MD_BUILDINGS } from './monuments_myeongdong_data.mts';
+import { MONUMENT_KEEP } from './monuments_keep_data.mts';
 import { frameOf, rectOf, place } from './monuments_hanok.mts';
 import type { Rect } from './monuments_hanok.mts';
 import { ptsOf, ccw, extrude, capPolygon, belt, edgeWindows, pilasters, gableRoof, spire, neutralBuilding, heightOf } from './monument_modern.mts';
@@ -60,7 +61,7 @@ function tower(w:MeshWriter):void {
 }
 function compound(w:MeshWriter):void {
   for (const b of MD_BUILDINGS) {
-    if (b.id === NAVE_ID || b.id === TOWER_ID) continue;
+    if (!MONUMENT_KEEP.myeongdong.frames.includes(b.id)) continue;   // 나머지는 그 모드의 도시 건물이 선다(monuments_keep_data.mts)
     const pts:P2[] = ccw(ptsOf(b.p, FRAME));
     neutralBuilding(w, pts, heightOf(b, 6));   // 모양을 확인하지 못한 건물: 윤곽 · 높이만(근사)
   }

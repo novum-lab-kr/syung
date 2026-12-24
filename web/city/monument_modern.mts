@@ -190,11 +190,11 @@ export function fenceLine(w:MeshWriter, line:P2[], height = 1.5):void {
 // 높이: OSM height > building:levels × 3.3 + 1 > 대체값(근사 — 건물마다 근거 없는 값은 이 대체값으로)
 export const heightOf = (b:{ h:number; lv:number }, fallback = 8):number => (b.h > 0 ? b.h : b.lv > 0 ? b.lv * 3.3 + 1 : fallback);
 // 중립 건물: 미색 벽 + 평지붕 + 처마띠 + 가는 창 줄 — 사진 · 자료로 모양을 확인하지 못한 건물(윤곽과 높이만 맞춘다)
-export function neutralBuilding(w:MeshWriter, pts:P2[], height:number, opts:{ wall?:number; roof?:number; windows?:boolean } = {}):void {
+export function neutralBuilding(w:MeshWriter, pts:P2[], height:number, opts:{ wall?:number; roof?:number } = {}):void {
   const wall = opts.wall ?? K.cream;
   prismPoly(w, pts, 0, height, wall, opts.roof ?? K.stone);
   belt(w, pts, height, height + .35, K.trim, .1);
-  if (opts.windows === false || height < 6) return;
+  if (height < 6) return;
   const floors = Math.max(2, Math.round(height / 3.4)), storey = height / floors;   // 층마다 창 한 줄(층 수는 높이에서 — 근사)
   for (let floor = 0; floor < floors; floor++) edgeWindows(w, pts, { bay: 3.6, width: 1.5, z0: storey * floor + .9, z1: storey * (floor + 1) - .7, arch: 'flat', pane: K.pane, minEdge: 5 });
 }

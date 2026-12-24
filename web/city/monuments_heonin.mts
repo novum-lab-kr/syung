@@ -4,8 +4,11 @@
 import { buildBySuffix, tombZone } from './monuments_tomb_kit.mts';
 import { HIN_AT, HIN_ORIGIN } from './monuments_data.mts';
 import { HIN_BUILDINGS, HIN_TOMBS, HIN_WALLS, HIN_BANKS } from './monuments_heonin_data.mts';
+import { MONUMENT_KEEP } from './monuments_keep_data.mts';
 import { HIN_TORCHES } from './monuments_heonin_torches_data.mts';
 
 export const torches = { at: HIN_AT, data: HIN_TORCHES };
-const ZONE = tombZone({ at: HIN_AT, origin: HIN_ORIGIN, buildings: HIN_BUILDINGS, tombs: HIN_TOMBS, walls: HIN_WALLS, banks: HIN_BANKS, torches: HIN_TORCHES });
+// 관리사무소는 그 모드의 도시 건물이 선다(monuments_keep_data.mts — 도시 건물이 없어지면 frames 에 들어 상자로 짓는다)
+const BUILDINGS = HIN_BUILDINGS.filter(each => each.name !== '헌인릉 관리사무소' || MONUMENT_KEEP.heonin.frames.includes(each.id));
+const ZONE = tombZone({ at: HIN_AT, origin: HIN_ORIGIN, buildings: BUILDINGS, tombs: HIN_TOMBS, walls: HIN_WALLS, banks: HIN_BANKS, torches: HIN_TORCHES });
 export const buildMonument = (id:string):Float32Array => buildBySuffix(id, ZONE);

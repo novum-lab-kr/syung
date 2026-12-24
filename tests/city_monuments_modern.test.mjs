@@ -38,7 +38,8 @@ test('여섯 구역 메시: 정점이 유한하고 법선이 단위 길이 · �
   for (const [name, site] of Object.entries(SITES)) {
     for (const id of site.ids) {
       const mesh = mods[name].buildMonument(id);
-      assert.ok(mesh.length > 0 && mesh.length % (STRIDE * 3) === 0, `${id} 정점 수`);
+      // (조계사의 중립 상자는 모두 도시 건물로 바뀌어 빈 메시 — monuments_keep_data.mts)
+      assert.ok((mesh.length > 0 || id === 'jg-frames') && mesh.length % (STRIDE * 3) === 0, `${id} 정점 수`);
       assert.ok(mesh.byteLength < 1.5 * 1024 * 1024, `${id} 메시 ${mesh.byteLength} B`);
       for (let i = 0; i < mesh.length; i += STRIDE) {
         for (let field = 0; field < STRIDE; field++) assert.ok(Number.isFinite(mesh[i + field]), `${id} 유한 ${i}+${field}`);
@@ -210,7 +211,7 @@ test('봉은사: 미륵대불 — 높이 23 m(위키) · 밝은 돌 입상과 �
 });
 test('고정 규칙: 여섯 구역 파일과 근현대 부품은 모드 · 다른 구역 · 경복궁 자료를 import 하지 않는다', () => {
   const files = [...Object.keys(SITES).map(name => `monuments_${name}.mts`), 'monument_modern.mts'];
-  const allowed = /^\.\/(monument_parts|monument_modern|monuments_hanok|monuments_western_modern|monuments_data|life|monuments_(wongaksa|myeongdong|seoul284|seodaemun|jogyesa|bongeunsa)(_trees)?_data)\.mts$/;
+  const allowed = /^\.\/(monument_parts|monument_modern|monuments_hanok|monuments_western_modern|monuments_data|monuments_keep_data|life|monuments_(wongaksa|myeongdong|seoul284|seodaemun|jogyesa|bongeunsa)(_trees)?_data)\.mts$/;
   for (const file of files) {
     const source = readFileSync(new URL(`../web/city/${file}`, import.meta.url), 'utf8');
     for (const match of source.matchAll(/from '([^']+)'/g)) assert.ok(allowed.test(match[1]), `${file} 이 ${match[1]} 를 부른다`);

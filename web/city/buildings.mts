@@ -22,6 +22,7 @@
 import { cityPart } from './parts.mts';
 import { MODEL_STRIDE } from './mesh.mts';   // 조선 한옥 템플릿은 부품 'hanok'(web/modes/joseon/hanok.mts 가 등록 — 모드 코드 받기에 들어 있다)
 import { withMonumentHides } from './monuments_data.mts';
+import { MONUMENT_KEEP } from './monuments_keep_data.mts';
 import { passagePoints } from '../map/real_roads.mts';   // 길이 밑으로 지나는 건물(낙원상가) 띄우기 — 바탕 · 건물 타일에서 통로 점
 import { smoothstep, cityMinZoom, cityGrow, cityFarLimit } from './zoom_gate.mts';   // 보이는 줌 · 자라기 · 폰의 먼 곳: 문화유산 모델과 같은 셈
 import { TileBuilder, resolvePack, classifyBuilding, STRIDE, INST_STRIDES, LOD_HI, GROW_MS, RAIL_Q, EARTH, RAD, S, num, hexRGB, POSTS } from './mesh.mts';
@@ -840,7 +841,7 @@ export class CityBuildings {
     // 문화유산 모델을 넣는 모드(heritage — 모드 설정 city.heritage)에서는 모드가 준 팩(basePack)에 기념물 자리 비우기를 덧붙여 쓴다(monuments.mts 머리)
     // 길이 밑으로 지나는 건물 띄우기(passageLift — 실폭도로가 그 길을 그린다 · 2026-12-15 부터 모든 도시 모드)도 팩에 덧붙여 바뀌면 다시 짓는다
     if (o.pack || o.heritage != null || o.passageLift != null) { if (o.pack) this.basePack = o.pack; if (o.heritage != null) this.heritage = o.heritage; if (o.passageLift != null) this.passageLift = o.passageLift;
-      const kept = this.heritage ? withMonumentHides(this.basePack) : this.basePack, want = this.passageLift ? withPassageLift(kept) : kept; if (want !== this.P.pack) this.setPack(want) }
+      const kept = this.heritage ? withMonumentHides(this.basePack, MONUMENT_KEEP) : this.basePack, want = this.passageLift ? withPassageLift(kept) : kept; if (want !== this.P.pack) this.setPack(want) }
     if (o.on != null) this.on = o.on; if (o.tone) this.tone = o.tone; if (o.theme) this.theme = o.theme; if (o.maxHeight != null) this.maxHeight = o.maxHeight; if (o.night) this.night = o.night; if (o.lowRise !== undefined) this.lowRise = o.lowRise && o.lowRise.maxHeightM > 0 ? o.lowRise : null;   // night: {lights} 밤 불빛 켬(팩 night.lights)
     this.palette = null; this.map?.triggerRepaint();
   }

@@ -15,6 +15,7 @@
 import { MeshWriter, K } from './monument_parts.mts';
 import { JG_AT, JG_ORIGIN } from './monuments_data.mts';
 import { JG_BUILDINGS } from './monuments_jogyesa_data.mts';
+import { MONUMENT_KEEP } from './monuments_keep_data.mts';
 import { JG_TREES } from './monuments_jogyesa_trees_data.mts';
 import { frameOf, rectOf, place, hall, FINE, MID } from './monuments_hanok.mts';
 import { ptsOf, ccw, faceSouth, neutralBuilding, heightOf, revolve } from './monument_modern.mts';
@@ -77,7 +78,7 @@ function buildHalls(w:MeshWriter):void {
 }
 function buildFrames(w:MeshWriter):void {
   w.xf = null;
-  for (const b of JG_BUILDINGS.filter(each => each.name !== '대웅전' && each.name !== '일주문')) neutralBuilding(w, ccw(ptsOf(b.p, FRAME)), heightOf(b, 5));   // 모양을 확인하지 못한 건물: 윤곽 · 높이만(근사)
+  for (const b of JG_BUILDINGS.filter(each => MONUMENT_KEEP.jogyesa.frames.includes(each.id))) neutralBuilding(w, ccw(ptsOf(b.p, FRAME)), heightOf(b, 5));   // 모양을 확인하지 못한 건물: 윤곽 · 높이만(근사) — 나머지는 그 모드의 도시 건물이 선다(monuments_keep_data.mts)
 }
 
 export function buildMonument(id:string):Float32Array {
