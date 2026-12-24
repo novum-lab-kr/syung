@@ -18,7 +18,7 @@ import {createRideAlong} from './ui/ride_along.mts';import {forgetRideHere,loadR
 import {browserLocationConsent,markLocationPress} from './user/location_consent.mts';   // 위치를 처음 쓰기 전 동의(2026-12-01)
 import {serverUrl,appMapMode,APP_SERVER_ORIGIN} from './lib/server_url.mts';import {installAppDiag} from './lib/app_diag.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
 import {startAnalytics} from './lib/analytics.mts';   // GA4(운영 지도 주소의 웹에서만 · 앱 지도 #app 은 부르지 않는다)
-import {createAppBridge,appNoticeLift,type NativeMeasure} from './ui/app_bridge.mts';import {createEmbedMove,fromIntroSite} from './ui/embed_move.mts';import {createHeadingClock,delayText,gapText,platformName,refreshHz} from './lib/measure.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
+import {createAppBridge,appNoticeLift,type NativeMeasure} from './ui/app_bridge.mts';import {createEmbedMove,fromIntroSite,inIntroSite} from './ui/embed_move.mts';import {createHeadingClock,delayText,gapText,platformName,refreshHz} from './lib/measure.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
 import {createTrainOverlay} from './map/overlay.mts';   // 열차 캔버스 · 역 이름표 캔버스 그리기 차례
 import {StaticLayer} from './map/static_layer.mts';   // 열차 캔버스의 정적 층 캐시(멈춘 화면에서 나무 · 고가 · 랜드마크를 담아 두고 되살림)
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
@@ -1249,7 +1249,7 @@ const prefs=createUserPrefs();   // 내 설정: 이 기기에 고른 테마 · �
 // 해 그림자(설정 「지도에 보기 · 그림자」 · 기본 꺼짐(2026-12-13 사용자 결정 — 켬으로 고른 때만 켬) — 끄면 updateSun 이 건물 그림자를 셈하지 않는다). updateSun 보다 먼저 정한다
 let shadowsOn=prefs.get('shadows')==='on';
 saverOn=prefs.get('saver')==='on'||location.hash.includes('saver');   // 절전: 이 기기에 고른 값(주소 #saver 로도 — 폰 비교용)
-const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as ThemeDeps['cityPalette'],applyCityStyle:(m,o)=>applyCityStyle(m as unknown as CityStyleMap,{...o,groundLight:nightNow().ground}),applyGroundTexture:applyGroundTexture as unknown as ThemeDeps['applyGroundTexture'],syncCity,updateSun,focusRoute,journeyMap,rider,prefs,onTheme:state=>appBridge?.themeChanged(state),onSky:sky=>appBridge?.sky(sky),live:{get settings(){return modeCtl.settings()},get busLayer(){return busLayer},get eventLayer(){return eventLayer},get funLayer(){return funLayer},get crowdLayer(){return crowdLayer},get ready(){return ready},get myLocation(){return myLocation}}});
+const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as ThemeDeps['cityPalette'],applyCityStyle:(m,o)=>applyCityStyle(m as unknown as CityStyleMap,{...o,groundLight:nightNow().ground}),applyGroundTexture:applyGroundTexture as unknown as ThemeDeps['applyGroundTexture'],syncCity,updateSun,focusRoute,journeyMap,rider,prefs,followSky:inIntroSite(window),onTheme:state=>appBridge?.themeChanged(state),onSky:sky=>appBridge?.sky(sky),live:{get settings(){return modeCtl.settings()},get busLayer(){return busLayer},get eventLayer(){return eventLayer},get funLayer(){return funLayer},get crowdLayer(){return crowdLayer},get ready(){return ready},get myLocation(){return myLocation}}});
 // 앞에서 만든 층 · 1인칭이 값으로 받아 간 이름이라 끌어올려지는 함수로 남긴다(부르는 건 테마를 만든 뒤)
 function effectiveTheme(){return theme.effectiveTheme()}
 function mapPalette(t?:Theme){return t===undefined?theme.mapPalette():theme.mapPalette(t)}

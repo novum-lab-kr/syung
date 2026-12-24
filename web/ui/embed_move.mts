@@ -11,9 +11,19 @@ const EASE_ID = 'embed';
 const PARENTS = new Set(['https://syung.novum-lab.com']);
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
+const introOrigin = (origin:string):boolean => PARENTS.has(origin) || LOCAL.test(origin);
+
+// 이 창이 소개 사이트(또는 개발용 로컬)에 끼워졌나 — 부모가 메시지를 보내기 전(첫 그리기)에 알아야 할 때. 앱 웹뷰는 끼운 창이 아니다.
+// 부모 주소는 ancestorOrigins, 없는 브라우저(파이어폭스)는 referrer. web/index.html 첫 스크립트가 같은 셈을 한다(tests/embed_move.test.mjs 가 맞춰 본다).
+export function inIntroSite(self:{ parent:unknown; location:{ ancestorOrigins?:ArrayLike<string> }; document:{ referrer:string } }):boolean {
+  if (self.parent === self) return false;
+  const referrer = self.document.referrer;
+  return introOrigin(self.location.ancestorOrigins?.[0] ?? (URL.canParse(referrer) ? new URL(referrer).origin : ''));
+}
+
 // 이 창을 끼운 부모가 소개 사이트(또는 개발용 로컬)일 때만
 export function fromIntroSite(event:{ source:unknown; origin:string }, self:{ parent:unknown }):boolean {
-  return self.parent !== self && event.source === self.parent && (PARENTS.has(event.origin) || LOCAL.test(event.origin));
+  return self.parent !== self && event.source === self.parent && introOrigin(event.origin);
 }
 
 const turn = (from:number, to:number):number => ((to - from) % 360 + 540) % 360 - 180;

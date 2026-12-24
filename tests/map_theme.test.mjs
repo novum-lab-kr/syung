@@ -7,12 +7,12 @@ import {mergeSettings} from '../web/modes/merge.mts';
 const defs=await Promise.all(['basic','simcity','joseon','coaster'].map(n=>import(`../web/modes/${n}/index.mts`).then(m=>m.default)));
 
 // 테마는 지금 모드 설정(live.settings)의 색 자료를 읽는다: 모드가 map.themes 를 덧쓰면 그 색(4-6)
-function theme(S,t,prefs={get:()=>null,set:(_k,v)=>v}){
+function theme(S,t,prefs={get:()=>null,set:(_k,v)=>v},followSky){
   const el={closest:()=>({}),setAttribute(){},innerHTML:''};
   globalThis.document??={head:{insertAdjacentHTML(){}},querySelectorAll:()=>[],querySelector:()=>null,documentElement:{dataset:{}}};
   globalThis.localStorage??={getItem:()=>null,setItem(){}};
   t.mock.method(globalThis,'setInterval',()=>0);
-  return createMapTheme({map:{},$:()=>el,menu:{theme(){},sky(){},on(){}},ICONS:{},seoulSun:()=>({rise:new Date(0),set:new Date(1)}),sunPosition:()=>({elevation:30,azimuth:180}),
+  return createMapTheme({followSky,map:{},$:()=>el,menu:{theme(){},sky(){},on(){}},ICONS:{},seoulSun:()=>({rise:new Date(0),set:new Date(1)}),sunPosition:()=>({elevation:30,azimuth:180}),
     cityPalette:(_t,{pack})=>({cityPack:pack.id}),applyCityStyle(){},applyGroundTexture(){},syncCity(){},updateSun(){},focusRoute(){},journeyMap:{},rider:{},prefs,
     live:{get settings(){return S()},coaster:false,busLayer:null,ready:false}});
 }
@@ -41,4 +41,11 @@ test('테마: 고른 값이 없으면 지금 모드의 기본값을 그때그때
   prefs.set('themeChoice','light');assert.equal(T.themeChoice,'light','고른 테마가 이긴다');
   prefs.set('mapColor','calm');assert.equal(T.mapColor,'color','저장된 지도 색은 읽지 않는다(2026-10-26 메뉴에서 뺌)');
   id='basic';assert.deepEqual([T.themeChoice,T.mapColor],['light','calm']);
+});
+
+test('테마: 소개 사이트에 끼운 지도(followSky)는 저장한 테마를 읽지 않고 늘 자동 · 저장값은 그대로', t => {
+  const R=createModeRegistry(defs);const store={themeChoice:'light'};const prefs={get:k=>store[k]??null,set:(k,v)=>(store[k]=v)};
+  const T=theme(()=>R.settings('basic'),t,prefs,true);
+  assert.deepEqual([T.themeChoice,T.effectiveTheme()],['auto','dark']);   // 가짜 해: 1970년에 지고 끝 — 지금은 밤
+  assert.equal(store.themeChoice,'light');
 });

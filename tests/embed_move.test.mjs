@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {approach, createEmbedMove, fromIntroSite, REST_MS, PULSE_MS, FOLLOW_MS} from '../web/ui/embed_move.mts';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {approach, createEmbedMove, fromIntroSite, inIntroSite, REST_MS, PULSE_MS, FOLLOW_MS} from '../web/ui/embed_move.mts';
 
 const home = {lat: 37.55, lng: 126.93, zoom: 14, pitch: 58, bearing: -60};
 
@@ -105,4 +107,24 @@ test('보낸 곳: 이 창을 끼운 소개 사이트 · 로컬만', () => {
   assert.equal(from('https://syung.novum-lab.com', {}), false);
   const top = {}; top.parent = top;
   assert.equal(fromIntroSite({origin: 'https://syung.novum-lab.com', source: top}, top), false);
+});
+
+// index.html 첫 스크립트(그리기 전 테마) — 모듈을 못 부르니 같은 셈을 따로 한다. 둘이 갈라지지 않게 같이 본다
+const firstPaint = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8').match(/<script>\/\* theme before the first paint[\s\S]*?<\/script>/)[0].slice('<script>'.length, -'</script>'.length);
+function paint({embedded, ancestor, referrer = '', saved, time}) {
+  class Clock extends Date { constructor(...args) { super(...(args.length ? args : [time])) } }
+  const root = {dataset: {}}, location = ancestor === undefined ? {} : {ancestorOrigins: [ancestor]};
+  const window = {location, document: {referrer, documentElement: root}};
+  window.parent = embedded ? {} : window;
+  vm.runInNewContext(firstPaint, {window, location, document: window.document, URL, Date: Clock, Math, localStorage: {getItem: () => saved, setItem: () => assert.fail('저장값을 쓰면 안 된다')}});
+  return {theme: root.dataset.theme, intro: inIntroSite(window)};
+}
+
+test('끼운 지도 판단: 부모 주소가 소개 사이트 · 로컬일 때만 저장된 테마 대신 서울 시각', () => {
+  const night = '2026-12-24T14:00:00Z', day = '2026-12-24T03:00:00Z', intro = 'https://syung.novum-lab.com';
+  assert.deepEqual(paint({embedded: true, ancestor: intro, saved: 'light', time: night}), {theme: 'dark', intro: true});
+  assert.deepEqual(paint({embedded: true, referrer: `${intro}/en/`, saved: 'dark', time: day}), {theme: 'light', intro: true}, 'ancestorOrigins 가 없으면 referrer');
+  assert.deepEqual(paint({embedded: true, ancestor: 'http://localhost:8097', saved: 'light', time: night}), {theme: 'dark', intro: true});
+  for (const other of [{embedded: false, referrer: `${intro}/`}, {embedded: true, ancestor: 'https://evil.example'}, {embedded: true}, {embedded: true, referrer: 'https://syung.novum-lab.com.evil.example/'}])
+    assert.deepEqual(paint({...other, saved: 'light', time: night}), {theme: 'light', intro: false}, JSON.stringify(other));
 });
