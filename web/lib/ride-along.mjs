@@ -371,9 +371,15 @@ var minutes = (seconds) => Math.max(1, Math.round(seconds / 60));
 var roundM = (value) => Math.max(10, Math.round(value / 10) * 10);
 var shownStop = (leg, name) => leg.type === "bus" ? placeLabel(name) : stationName(name);
 var placeOf = (leg, name) => leg.type === "bus" ? tr("{station} 정류장", { station: placeLabel(name) }) : tr("{station}역", { station: stationName(name) });
+function goalLabel(to) {
+	const station = stationName(to);
+	if (station === to) return placeLabel(to);
+	const suffix = tr("{station}역", { station: "" }).trim().toLowerCase();
+	return to.endsWith("역") && !station.toLowerCase().endsWith(suffix) ? tr("{station}역", { station }) : station;
+}
 function walkTitle(legs, index, toName) {
 	const leg = legs[index], next = legs[index + 1];
-	if (!next) return tr("{place}까지 걸어요", { place: placeLabel(toName) });
+	if (!next) return tr("{place}까지 걸어요", { place: goalLabel(toName) });
 	if (next.type === "walk") return leg?.type === "walk" && leg.label ? tr("{label} 걸어요", { label: leg.label }) : tr("다음 곳까지 걸어요");
 	if (index === 0 && leg?.type === "walk" && leg.label) return tr("{label} 걸어요", { label: leg.label });
 	return tr("{place}까지 걸어요", { place: placeOf(next, next.from) });
@@ -737,7 +743,7 @@ function rideSub(legs, index, stopsLeft, where = null, arrives = null) {
 function doneParts(toName, now, startedMs) {
 	const pad = (value) => String(value).padStart(2, "0");
 	return {
-		to: placeLabel(toName),
+		to: goalLabel(toName),
 		time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
 		took: minutes((+now - startedMs) / 1e3)
 	};
