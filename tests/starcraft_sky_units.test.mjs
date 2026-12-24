@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SkyUnits } from '../web/modes/starcraft/sky_units.mts';
+import { SkyUnits, SKY_BIG_PX, SKY_SCALE, skyWidth } from '../web/modes/starcraft/sky_units.mts';
+import { UNIT_SHAPES } from '../web/modes/starcraft/unit_shapes.mts';
 
 test('스타크래프트 하늘: 화면 밖에서 나타나 화면 가운데 근처를 지나 밖으로 — 모양 이름이 없으면 안 나타난다', () => {
   let k = 0; const R = () => [.13, .71, .42, .9, .05, .66, .3][k++ % 7];
@@ -15,5 +16,17 @@ test('스타크래프트 하늘: 화면 밖에서 나타나 화면 가운데 근
     // 지나는 길에서 가운데까지 가장 가까운 거리: 화면 안
     const t = Math.max(0, (cx - f.x) * f.fx + (cy - f.y) * f.fy), near = Math.hypot(f.x + f.fx * t - cx, f.y + f.fy * t - cy);
     assert.ok(near < half, '화면을 지난다');
+  }
+});
+
+test('스타크래프트 하늘: 큰 유닛만 키우고, 가까운 줌에서는 키우기 전보다 커지지 않는다', () => {
+  assert.equal(skyWidth('wraith', 28, 1), 28);
+  assert.equal(skyWidth('battlecruiser', 28, 1), 28 * SKY_SCALE.battlecruiser);
+  for (const key of Object.keys(SKY_SCALE)) {
+    assert.ok(UNIT_SHAPES[key]?.fly, `${key} 는 나는 유닛`);
+    for (let pxPerM = .2; pxPerM < 12; pxPerM += .2) {
+      const width = skyWidth(key, 28, pxPerM), plain = skyWidth('wraith', 28, pxPerM);
+      assert.ok(width >= plain && (width === plain || width * UNIT_SHAPES[key].len <= SKY_BIG_PX + 1e-9));
+    }
   }
 });
