@@ -40,6 +40,9 @@
 // 지도 자리 되살리기(2026-12-17 더하기만 · version 2 그대로 · 계획서 plans/task/20261217-syung-fe-슝-앱-심시티-지도를-오래-밀면-발열-지도가-처음으로-돌아가는-것-원인-.md): 웹뷰가 죽어 지도가 처음부터 다시 떴을 때 보던 자리로 —
 //   viewChanged(지도 → 앱 · lat · lng · zoom · pitch · bearing): 지도가 멈춘 자리. 계속 움직이면(따라가기는 장면마다 멈춤 알림이 온다) VIEW_GAP_MS 에 한 번 · 마지막 자리는 늦게라도. ready 전 · 롤코 1인칭으로 타는 중은 안 보낸다 ·
 //   restoreView(앱 → 지도 · 같은 다섯 칸 + mode): 다시 뜬 뒤 ready 를 받으면 한 번. 움직임 없이 옮기고 모드를 켠다. 경로 · 따라가기 · 타고 가기가 이미 화면을 잡고 있으면 모드만. 칸 하나라도 틀리면 통째로 무시하고 error bad_field
+// 소개 사이트에 끼운 지도(2026-12-24 더하기만 · version 2 그대로 · 계획서 plans/task/20261224-syung-fe-소개-사이트에-끼운-지도가-움직일-때-끊기는-것-고치기.md):
+//   embedMove(소개 사이트 → 지도 · restoreView 와 같은 여섯 칸): 목표 자리. 첫 번은 바로 놓고, 다음부터는 지도가 프레임마다 부드럽게 쫓는다(부모가 사이 자리를 셈해 보내지 않는다 · 바뀔 때만 보내면 된다).
+//   모드는 지금과 다를 때만 켠다. 이 창을 끼운 부모가 https://syung.novum-lab.com(개발은 로컬)일 때만 받는다 — 앱 · 다른 창에는 없는 명령(unknown_type). 셈은 ui/embed_move
 // 버그 신고 진단(2026-12-22 더하기만 · version 2 그대로 · 계획서 plans/task/20261222-syung-be-슝-앱-버그-신고-폰에-7일-진단-기록-메뉴-버그-신고-버튼-모든-사용자.md · syung-app 과 맞춤):
 //   diagBeat(지도 → 앱 · at: 보낸 시각 유닉스 ms): ready 뒤 1초마다 · 탭이 숨겨진 동안은 안 보낸다 — 앱이 간격 2초 넘으면 stall{where:'web'} ·
 //   diagEvent(지도 → 앱 · event): {k:'error', msg, stack?} 잡히지 않은 오류 · {k:'net', path, status, ms} 슝 API 실패 — ready 전에도 보낸다(뜨다 죽은 오류가 가장 쓸모 있다). 고르기는 lib/app_diag
@@ -178,6 +181,7 @@ export type AppCommand =
   | { type:'focusPoint'; lat:number; lng:number; zoom:number }
   | { type:'askView' }
   | { type:'restoreView'; view:MapCamera; mode:string }
+  | { type:'embedMove'; view:MapCamera; mode:string }
   | { type:'placeMarker'; at:Position|null }
   | { type:'centerPin'; on:boolean }
   | { type:'heading'; heading:number|null; accuracy:number|null; pitch:number|null; at:number|null }
@@ -341,7 +345,8 @@ export function parseAppMessage(raw:unknown, facts:BridgeFacts):Parsed {
       if (data.zoom !== undefined && (!isNumber(data.zoom) || data.zoom < 7 || data.zoom > 20)) return bad('zoom 은 7~20');
       return { ok:true, command:{ type, lat:data.lat, lng:data.lng, zoom:isNumber(data.zoom) ? data.zoom : FOCUS_POINT_ZOOM } };
     case 'askView': return { ok:true, command:{ type } };
-    case 'restoreView': {
+    case 'restoreView':
+    case 'embedMove': {
       const { lat, lng, zoom, pitch, bearing, mode } = data;
       if (!isNumber(lat) || lat < -90 || lat > 90 || !isNumber(lng) || lng < -180 || lng > 180) return bad('lat 은 -90~90 · lng 는 -180~180 의 수');
       if (!isNumber(zoom) || !isNumber(pitch) || !isNumber(bearing)) return bad('zoom · pitch · bearing 은 수');
@@ -431,6 +436,7 @@ export interface BridgeActions {
   centerPin?(on:boolean):void;   // 「지도에서 고르기」 가운데 슝 마커 켜기 · 끄기
   view?():MapView;
   restoreView?(view:MapCamera, mode:string):void;
+  embedMove?(view:MapCamera, mode:string):void;
   rideBegin?(to:string, from:string|null):void;
   // 지금 카드의 단추 묶음(타고 가는 중이 아니면 null — rideAct 는 failed)
   rideActions?():RideCardActionsLike | null;
@@ -443,7 +449,7 @@ export interface BridgeActions {
   forgetHere?():void;
 }
 // 받는 곳: iOS 는 window, Android 는 document 에 message 이벤트(react-native-webview). 한 메시지가 두 번 오지 않게 각자 제 대상에서 생긴 것만
-interface MessageTargets { window:EventTarget; document:EventTarget }
+interface MessageTargets { window:EventTarget; document:EventTarget; embed?(event:MessageEvent):boolean }   // embed: 소개 사이트가 보낸 것인가
 type Post = (text:string) => void;
 
 declare global { interface Window { ReactNativeWebView?:{ postMessage(text:string):void } } }
@@ -487,6 +493,7 @@ function run(actions:BridgeActions, command:AppCommand, reply:(message:MapMessag
     case 'centerPin': need(actions.centerPin, command.type).call(actions, command.on); return;
     case 'askView': { const view = need(actions.view, command.type).call(actions); reply({ type:'view', lat:view.lat, lng:view.lng, zoom:view.zoom }); return }
     case 'restoreView': need(actions.restoreView, command.type).call(actions, command.view, command.mode); return;
+    case 'embedMove': need(actions.embedMove, command.type).call(actions, command.view, command.mode); return;
     case 'rideBegin': need(actions.rideBegin, command.type).call(actions, command.to, command.from); return;
     case 'rideAct': {
       const card = need(actions.rideActions, command.type).call(actions);
@@ -533,9 +540,11 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
   function flushStatus():void { statusTimer = null; if (!statusNext) return; statusAt = Date.now(); state({ type:'status', ...statusNext }); statusNext = null }
   let viewRead:(() => MapCamera | null) | null = null, viewAt = 0, viewTimer:ReturnType<typeof setTimeout>|null = null;
   function flushView():void { viewTimer = null; const view = viewRead?.(); viewRead = null; if (!view) return; viewAt = Date.now(); state({ type:'viewChanged', ...view }) }
-  function receive(raw:unknown):void {
+  // embed: 이 창을 끼운 소개 사이트가 보냈다(fromIntroSite) — embedMove 는 이때만
+  function receive(raw:unknown, embed = false):void {
     const parsed = parseAppMessage(raw, facts);
     if (!parsed) return;
+    if (!embed && (parsed.ok ? parsed.command.type : parsed.request) === 'embedMove') { send({ type:'error', code:'unknown_type', message:'embedMove 는 소개 사이트만 보낼 수 있다', request:'embedMove' }); return }
     if (!parsed.ok) { send({ type:'error', code:parsed.code, message:parsed.message, ...(parsed.request ? { request:parsed.request } : {}) }); return }
     const command = parsed.command;
     if (!actions && command.type === 'rideLogDeveloper') { developerSoon = command; return }
@@ -551,7 +560,7 @@ export function createAppBridge({ facts, post = defaultPost, targets }:{ facts:B
       send({ type:'error', code:'failed', message:String((error as Error)?.message ?? error), request:command.type });
     }
   }
-  if (targets) for (const target of [targets.window, targets.document]) target.addEventListener('message', event => { if (event.target === target) receive((event as MessageEvent).data) });
+  if (targets) for (const target of [targets.window, targets.document]) target.addEventListener('message', event => { if (event.target === target) receive((event as MessageEvent).data, targets.embed?.(event as MessageEvent)) });
   return {
     receive,
     // 지도가 다 떴다: 이때부터 명령을 받는다. 테마 · 내 설정은 ready 에 실어 보내고, 기다리던 하늘 · 상태는 바로 뒤에

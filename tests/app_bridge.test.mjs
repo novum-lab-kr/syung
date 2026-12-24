@@ -912,6 +912,19 @@ test('다리 restoreView: 자리 · 모드가 다 맞을 때만 한 번 넘긴�
   assert.equal(done.length, 1);
 });
 
+test('다리 embedMove: 끼운 소개 사이트가 보낸 것만 · 칸 검사는 restoreView 와 같다', () => {
+  const sent = [], done = [], win = new EventTarget(), doc = new EventTarget();
+  const bridge = createAppBridge({facts, post: text => sent.push(JSON.parse(text)), targets: {window: win, document: doc, embed: event => event.origin === 'https://syung.novum-lab.com'}});
+  bridge.ready({embedMove: (view, mode) => done.push([view, mode])}, info()); sent.length = 0;
+  const post = (origin, part = {}) => win.dispatchEvent(new MessageEvent('message', {origin, data: JSON.stringify({type: 'embedMove', ...camera, mode: 'simcity', ...part})}));
+  post('https://evil.example'); post(''); bridge.receive({type: 'embedMove', ...camera, mode: 'simcity'});
+  assert.deepEqual([done.length, sent.map(message => message.code)], [0, ['unknown_type', 'unknown_type', 'unknown_type']]);
+  post('https://syung.novum-lab.com');
+  assert.deepEqual(done, [[camera, 'simcity']]);
+  sent.length = 0; post('https://syung.novum-lab.com', {lat: 91}); post('https://syung.novum-lab.com', {mode: 'nope'});
+  assert.deepEqual([done.length, sent.map(message => [message.code, message.request])], [1, [['bad_field', 'embedMove'], ['bad_field', 'embedMove']]]);
+});
+
 test('다리 viewChanged: ready 뒤에만 · 계속 움직여도 간격에 한 번 · 멈춘 마지막 자리는 꼭 · 값은 보낼 때만 읽는다', t => {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: 1e6});
   const sent = [];

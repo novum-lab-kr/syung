@@ -18,7 +18,7 @@ import {createRideAlong} from './ui/ride_along.mts';import {forgetRideHere,loadR
 import {browserLocationConsent,markLocationPress} from './user/location_consent.mts';   // 위치를 처음 쓰기 전 동의(2026-12-01)
 import {serverUrl,appMapMode,APP_SERVER_ORIGIN} from './lib/server_url.mts';import {installAppDiag} from './lib/app_diag.mts';   // 서버 주소 한 곳(앱 지도 모드면 운영 서비스 주소)
 import {startAnalytics} from './lib/analytics.mts';   // GA4(운영 지도 주소의 웹에서만 · 앱 지도 #app 은 부르지 않는다)
-import {createAppBridge,appNoticeLift,type NativeMeasure} from './ui/app_bridge.mts';import {createHeadingClock,delayText,gapText,platformName,refreshHz} from './lib/measure.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
+import {createAppBridge,appNoticeLift,type NativeMeasure} from './ui/app_bridge.mts';import {createEmbedMove,fromIntroSite} from './ui/embed_move.mts';import {createHeadingClock,delayText,gapText,platformName,refreshHz} from './lib/measure.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
 import {createTrainOverlay} from './map/overlay.mts';   // 열차 캔버스 · 역 이름표 캔버스 그리기 차례
 import {StaticLayer} from './map/static_layer.mts';   // 열차 캔버스의 정적 층 캐시(멈춘 화면에서 나무 · 고가 · 랜드마크를 담아 두고 되살림)
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
@@ -638,7 +638,7 @@ const smooth=(x:number)=>x*x*(3-2*x);
 // 앱 지도 모드(주소 #app — 슝 앱의 웹뷰): 웹 메뉴 · 아래 시트 · 정보창은 숨기고(syung.css html[data-app=map]) 역 · 열차 누름은 앱에 알린다, 앱은 경로 · 역 · 모드를 보낸다(ui/app_bridge.mts).
 // 일반 웹(#app 없음)에서는 다리를 만들지 않는다 — 메시지를 받지도 보내지도 않는다
 startAnalytics();
-const appBridge=appMapMode()?createAppBridge({facts:{hasStation:id=>byId.has(id),hasLine:line=>line in paths,hasMode:id=>modes.has(id)},targets:{window,document}}):null;
+const appBridge=appMapMode()?createAppBridge({facts:{hasStation:id=>byId.has(id),hasLine:line=>line in paths,hasMode:id=>modes.has(id)},targets:{window,document,embed:event=>fromIntroSite(event,window)}}):null;
 // 버그 신고 진단(lib/app_diag): 오류 · 슝 API 실패는 지금부터 앱에 · 심장박동은 ready 뒤(아래 appDiag?.startBeat)
 const appDiag=appBridge?installAppDiag({origin:APP_SERVER_ORIGIN,beat:at=>appBridge.diagBeat(at),event:found=>appBridge.diagEvent(found)}):null;
 // 다리 v2(앱 지도 모드): 앱 시트 높이(setPadding — 시트 따라가기 · 맞추기가 웹 시트 대신 이 값) · 줌 · 실시간 글(status) · 따라가는 것(followChanged)
@@ -1160,13 +1160,14 @@ function watchTick(){
 const hasTrain=(id:string)=>planner.plans.some(p=>p.id===id);
 function needBus(){if(!busLayer)throw Error('버스 층이 아직 없다');return busLayer}
 // 세계 여행 임시 숨김: 앱이 나라 모드를 보내도 메뉴로 끌 수 없으니 기본 지도로
-const appMode=(id:string)=>modeCtl.request(NATIONS.includes(id)?'basic':id);
+const appModeId=(id:string)=>NATIONS.includes(id)?'basic':id,appMode=(id:string)=>modeCtl.request(appModeId(id));
 // 앱이 적어 둘 자리(viewChanged): 롤코 1인칭 카메라는 되살릴 자리가 아니다(내리면 원래 자리로 멈춰 다시 불린다)
 const appCamera=():MapCamera|null=>{if(rider.ride)return null;const center=map.getCenter();return {lat:center.lat,lng:center.lng,zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()}};
 // 다시 뜬 지도를 앱이 적어 둔 자리 · 모드로(restoreView). 경로 · 따라가기 · 타고 가기가 화면을 잡고 있으면 자리는 그대로 두고 모드만
+const cameraHeld=()=>!!rider.ride||!!sheetUI.following||!!sheetUI.followBus||rideAlong.active||!!journeyMap.displayedRoute;
 function restoreView(view:MapCamera,mode:string){
   viewRestored=true;
-  const held=()=>!!rider.ride||!!sheetUI.following||!!sheetUI.followBus||rideAlong.active||!!journeyMap.displayedRoute;
+  const held=cameraHeld;
   const put=()=>map.jumpTo({center:[view.lng,view.lat],zoom:view.zoom,pitch:view.pitch,bearing:view.bearing,padding:{top:0,bottom:appPad,left:0,right:0}});
   const placed=!held();if(placed){locateDotOnly();put()}
   const spot=map.getCenter(),zoom=map.getZoom(),pitch=map.getPitch(),bearing=map.getBearing();
@@ -1174,8 +1175,11 @@ function restoreView(view:MapCamera,mode:string){
   void Promise.resolve(appMode(mode)).then(done=>{const now=map.getCenter();
     if(done&&placed&&!held()&&now.lng===spot.lng&&now.lat===spot.lat&&map.getZoom()===zoom&&map.getPitch()===pitch&&map.getBearing()===bearing)put()});
 }
+// 소개 사이트에 끼운 지도의 이동(embedMove — ui/embed_move.mts): 화면을 잡은 것이 있으면 모드만(restoreView 와 같다)
+const embedMove=createEmbedMove({map,lngLat:(lng,lat)=>new maplibregl.LngLat(lng,lat),held:cameraHeld,begin:()=>{viewRestored=true;locateDotOnly()},padding:()=>({top:0,bottom:appPad,left:0,right:0}),
+  wanted:()=>modeCtl.desired,mode:appMode,modeId:appModeId,still:()=>REDUCED.matches});
 function appActions(){return {
-  restoreView,
+  restoreView,embedMove,
   setTheme:(choice:string)=>theme.choose(choice),
   setPadding:(bottom:number)=>{appPad=bottom;appSheetLift=bottom;liftAppNotice();if(!rider.ride&&!sheetUI.following&&!sheetUI.followBus&&!sheet.classList.contains('open')&&!rideAlong.repad())map.easeTo({padding:{top:0,bottom,left:0,right:0},duration:300})},   // 따라가는 중이면 다음 프레임이 이 값으로 · 웹 가게 시트가 열려 있으면 값만 적는다(누른 건물을 옮기는 중일 수 있다 — 닫힐 때 이 값으로) · 타고 가기로 내 위치를 따라가면 새 패딩으로 내 위치에 다시 맞춘다(패딩만 옮기면 출발 때의 내 위치 이동이 끊긴다 — ui/ride_along repad)
   setInsets:(insets:SafeInsets)=>{const root=document.documentElement.style;for(const [side,px] of Object.entries(insets))root.setProperty(`--app-inset-${side}`,`${px}px`)},   // 앱이 아는 안전 영역(Android 웹뷰 env() 는 0) — syung.css --safe-* 가 env() 와 큰 쪽을 쓴다
