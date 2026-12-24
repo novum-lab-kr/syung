@@ -3,8 +3,14 @@ var MODE_RETRY_MS = 3e3;
 var EASE_ID = "embed";
 var PARENTS = /* @__PURE__ */ new Set(["https://syung.novum-lab.com"]);
 var LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+var introOrigin = (origin) => PARENTS.has(origin) || LOCAL.test(origin);
+function inIntroSite(self) {
+	if (self.parent === self) return false;
+	const referrer = self.document.referrer;
+	return introOrigin(self.location.ancestorOrigins?.[0] ?? (URL.canParse(referrer) ? new URL(referrer).origin : ""));
+}
 function fromIntroSite(event, self) {
-	return self.parent !== self && event.source === self.parent && (PARENTS.has(event.origin) || LOCAL.test(event.origin));
+	return self.parent !== self && event.source === self.parent && introOrigin(event.origin);
 }
 var turn = (from, to) => ((to - from) % 360 + 540) % 360 - 180;
 function approach(from, goal, dt) {
@@ -153,4 +159,4 @@ function createEmbedMove({ map, lngLat, held, begin, padding, wanted, mode, mode
 		askMode(id);
 	};
 }
-export { MODE_RETRY_MS, PULSE_MS, approach, createEmbedMove, fromIntroSite };
+export { MODE_RETRY_MS, PULSE_MS, approach, createEmbedMove, fromIntroSite, inIntroSite };

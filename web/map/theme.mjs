@@ -1,7 +1,7 @@
 import { tr } from "../i18n/index.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 // web/map/theme.mts
-function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, applyGroundTexture, syncCity, updateSun, focusRoute, journeyMap, rider, prefs, live, onTheme, onSky }) {
+function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, applyGroundTexture, syncCity, updateSun, focusRoute, journeyMap, rider, prefs, live, followSky, onTheme, onSky }) {
 	const mixHex = (a, b, t) => "#" + [
 		1,
 		3,
@@ -12,7 +12,7 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 			return live.settings.mapColor;
 		},
 		get themeChoice() {
-			return prefs.get("themeChoice") ?? live.settings.themeChoice;
+			return followSky ? "auto" : prefs.get("themeChoice") ?? live.settings.themeChoice;
 		}
 	};
 	const mapPalette = (t = effectiveTheme()) => {

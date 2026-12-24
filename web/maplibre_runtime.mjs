@@ -74,7 +74,7 @@ import { createRideShareSend } from "./ui/ride_share_send.mjs";
 import { installAppDiag } from "./lib/app_diag.mjs";
 import { startAnalytics } from "./lib/analytics.mjs";
 import { appNoticeLift, createAppBridge } from "./ui/app_bridge.mjs";
-import { createEmbedMove, fromIntroSite } from "./ui/embed_move.mjs";
+import { createEmbedMove, fromIntroSite, inIntroSite } from "./ui/embed_move.mjs";
 import { createHeadingClock, delayText, gapText, platformName, refreshHz } from "./lib/measure.mjs";
 import { createTrainOverlay } from "./map/overlay.mjs";
 import { StaticLayer } from "./map/static_layer.mjs";
@@ -3621,6 +3621,7 @@ var theme = createMapTheme({
 	journeyMap,
 	rider,
 	prefs,
+	followSky: inIntroSite(window),
 	onTheme: (state) => appBridge?.themeChanged(state),
 	onSky: (sky) => appBridge?.sky(sky),
 	live: {
