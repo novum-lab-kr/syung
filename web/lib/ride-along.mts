@@ -366,11 +366,20 @@ const roundM = (value:number) => Math.max(10, Math.round(value / 10) * 10);
 const shownStop = (leg:RideTrainLeg | RideBusLeg, name:string):string => leg.type === 'bus' ? placeLabel(name) : stationName(name);
 const placeOf = (leg:RideTrainLeg | RideBusLeg, name:string) => leg.type === 'bus' ? tr('{station} 정류장', { station: placeLabel(name) }) : tr('{station}역', { station: stationName(name) });
 
+// 목적지 이름 — 서버(services/i18n.py place) · 앱 잠금 화면(liveActivity.ts goalPlace)과 같은 글. 우리 역은 공식 이름(placeLabel 만 쓰면 「역」 없는 「서울숲」이 소리대로 바뀐다),
+//  「…역」은 그 언어의 역 꼴(번역이 이미 Station · 駅 · 站 으로 끝나면 다시 붙이지 않는다). 그 밖은 장소 이름
+function goalLabel(to:string):string {
+  const station = stationName(to);
+  if (station === to) return placeLabel(to);
+  const suffix = tr('{station}역', { station: '' }).trim().toLowerCase();
+  return to.endsWith('역') && !station.toLowerCase().endsWith(suffix) ? tr('{station}역', { station }) : station;
+}
+
 // 카드 아래 글에 「2/5 · 」 같은 단계 번호는 붙이지 않는다(2026-11-26 사용자 「이걸 길찾기 단계 번호라고 사용자가 어캐 아냐」 → 숫자 빼기)
 // 걷기 카드: 「서울역 15번 출구까지 걸어요」 · 「70m · 1분」. 첫 걷기는 서버 글(출구까지), 갈아타기 걷기는 다음 타는 곳, 마지막은 목적지
 export function walkTitle(legs:readonly RideLeg[], index:number, toName:string):string {
   const leg = legs[index], next = legs[index + 1];
-  if (!next) return tr('{place}까지 걸어요', { place: placeLabel(toName) });
+  if (!next) return tr('{place}까지 걸어요', { place: goalLabel(toName) });
   if (next.type === 'walk') return leg?.type === 'walk' && leg.label ? tr('{label} 걸어요', { label: leg.label }) : tr('다음 곳까지 걸어요');
   if (index === 0 && leg?.type === 'walk' && leg.label) return tr('{label} 걸어요', { label: leg.label });
   return tr('{place}까지 걸어요', { place: placeOf(next, next.from) });
@@ -685,7 +694,7 @@ export interface RideWhere { now:string; next:string | null; ahead?:boolean; sha
 // 도착 카드: 「슝 도착!」 · 「강남역 · 08:40 · 32분 걸렸어요」
 export function doneParts(toName:string, now:Date, startedMs:number):RideArrivalParts {
   const pad = (value:number) => String(value).padStart(2, '0');
-  return {to: placeLabel(toName), time: `${pad(now.getHours())}:${pad(now.getMinutes())}`, took: minutes((+now - startedMs) / 1000)};
+  return {to: goalLabel(toName), time: `${pad(now.getHours())}:${pad(now.getMinutes())}`, took: minutes((+now - startedMs) / 1000)};
 }
 // 길의 끝(도착 표시 · 도착 때 카메라): 끝에서부터 — 걷기 · 버스는 길 끝점, 지하철은 내린 역(stationSpot). 모르면 null
 export function rideEndSpot(legs:readonly RideLeg[], stationSpot:(id:number) => LngLat | null):LngLat | null {

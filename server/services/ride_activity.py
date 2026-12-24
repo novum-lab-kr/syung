@@ -37,6 +37,10 @@
 언어(2026-12-09 다국어): 맡기기 본문 lang(ko · en · ja · zh-Hans · zh-Hant — 언어 태그도 받는다 · 모르면 en · 없으면 ko).
   ko 는 위 글 그대로, 그 밖은 services/i18n_messages.py LIVE 글 + 역 · 노선 이름 번역(title · now · next · 알림). line 은 한국어 그대로.
   위치 공유(ride_share.py)는 lang 을 읽지 않는다 — 받는 화면이 이름을 바꾼다.
+표시 이름(2026-12-24 외국어 카드에 남은 한국어): 버스 정류장 · 버스 번호 · 목적지는 번역표에 없는 이름이 많아 앱이 화면과 같은 셈
+  (web/lib/place-name.mts — 로마자 · 가타카나)으로 만든 글을 원문 옆에 같이 보낸다: 본문 toLabel, 버스 구간 fromLabel · toLabel ·
+  towardLabel · routeLabel. 외국어 카드 · 알림은 그 글을 그대로 쓰고(앱이 arrivalName 을 같은 글인지 견준다), 칸이 없으면(옛 앱)
+  전과 같다. 한국어 카드 · 위치 공유 · 같은 길인지 견주기는 늘 원문(to · from …)이다.
 푸시 토큰은 기록하지 않는다.
 """
 from __future__ import annotations
@@ -74,6 +78,8 @@ MAX_ACTIVITIES = 300
 MAX_LEGS = 40
 MAX_STATIONS = 300
 MAX_TEXT = 100
+MAX_LABEL = 200             # 표시 이름 — 로마자는 한글보다 길다
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")   # 줄바꿈 · 제어 글자(표시 이름에는 받지 않는다)
 LOST_AFTER = 180            # 탄 열차를 이만큼 못 보면 live:false(Q3)
 TIME_GRACE = 120            # 실시간으로 못 넘길 때 계획 시각에서 이만큼 더 기다린 뒤 넘긴다(자료가 20초~1분 늦다)
 STALE_AFTER = 180           # 받은 지 이만큼 지난 열차 자료로는 내릴 역 시각을 셈하지 않는다(받기 실패 · 하루 한도 — 근거 없이 밀린다)
@@ -204,6 +210,10 @@ class Leg:
     stops: list[str] = field(default_factory=lambda: cast("list[str]", []))   # 버스 정류장 이름(탄 → 내릴 · 양 끝 포함) — 모르면 빈 목록
     seconds: float = 0.0        # 걷는 시간(길찾기 답 seconds)
     color: str | None = None    # 버스 노선 색(#rrggbb · 길찾기 답 color) — 지하철은 받는 쪽이 노선 이름으로 안다
+    origin_label: str = ""      # 버스 구간의 외국어 표시 이름(앱이 만든 글 · 없으면 빈 글) — 카드 · 알림 글에만 쓴다
+    to_label: str = ""
+    toward_label: str = ""
+    line_label: str = ""
 
 
 @dataclass
@@ -234,6 +244,7 @@ class Activity:
     platform: str = "ios"
     alarm: tuple[str, str, str] | None = None   # 마지막으로 보낸 알림(열쇠 · 제목 · 본문) — content-state alarm 칸
     alerted: set[tuple[int, int]] = field(default_factory=lambda: cast("set[tuple[int, int]]", set()))   # 알린 (구간, 역)
+    to_label: str = ""          # 목적지의 외국어 표시 이름(앱이 만든 글 · 없으면 빈 글)
     lang: str = "ko"            # 카드 · 알림 글 언어(맡기기 본문 lang · 없으면 ko · services/i18n.py)
     sent: dict[str, Any] | None = None
     read_key: str = ""          # 주인 열쇠(맡길 때 돌려준다 · 바로잡기 · 지우기 머리말 X-Ride-Key · 찍지 않는다)
@@ -246,6 +257,16 @@ def _text(value: object, name: str, required: bool = True) -> str:
     if value is None and not required:
         return ""
     if not isinstance(value, str) or (required and not value.strip()) or len(value) > MAX_TEXT:
+        raise RideActivityError(400, "bad_request", f"{name} 이 맞지 않아요")
+    return value.strip()
+
+
+def _label(row: Row, name: str) -> str:
+    """표시 이름 칸 — 없거나 null 이면 빈 글(옛 앱). 빈 글 · MAX_LABEL 자 넘음 · 제어 글자면 RideActivityError(400)."""
+    value: object = row.get(name)
+    if value is None:
+        return ""
+    if not isinstance(value, str) or not value.strip() or len(value) > MAX_LABEL or CONTROL.search(value):
         raise RideActivityError(400, "bad_request", f"{name} 이 맞지 않아요")
     return value.strip()
 
@@ -316,6 +337,8 @@ def parse_legs(raw: object, ref: float) -> list[Leg]:
         else:
             leg.line, leg.toward = _text(row.get("route"), "route"), _text(row.get("toward"), "toward")
             leg.stops, leg.color = _bus_stops(row.get("stations")), _bus_color(row.get("color"))
+            leg.origin_label, leg.to_label = _label(row, "fromLabel"), _label(row, "toLabel")
+            leg.toward_label, leg.line_label = _label(row, "towardLabel"), _label(row, "routeLabel")
         legs.append(leg)
     # 걷기 시각: 앞 구간이 끝난 때부터 — 다음이 탈 것이면 그 기다리기 시작까지, 아니면 걷는 시간만큼(Q5 계획 시각)
     moment = ref
@@ -342,6 +365,7 @@ class RideRequest:
     hold: bool = False          # 폰이 살아 있다 — 이 자리를 HOLD_FOR 동안 붙든다
     follow: bool = False        # 본문에 alightAt 칸이 있다(null 이어도)
     alight: float | None = None   # 폰이 셈한 시각 — 타는 중이면 내릴 역, 마지막 걷기면 목적지(그 밖의 자리면 버린다)
+    to_label: str = ""          # 목적지의 외국어 표시 이름(본문 toLabel)
 
     def activity(self, activity_id: str, token: str, created: float, expires: float, now: float) -> Activity:
         """이 길로 따라가기 장부 한 줄을 만든다(앱이 붙든 열차가 있으면 서버가 다시 짐작하지 않는다)."""
@@ -349,7 +373,7 @@ class RideRequest:
         activity = Activity(activity_id, token, self.to_name, self.legs, round(self.arrival), created, expires, leg=self.leg, step=self.step,
                             train=self.train or (leg.train if leg.kind == "ride" else None), pinned=bool(self.train), seen_at=now,
                             held_until=now + HOLD_FOR if self.hold else 0.0, follow=self.follow, alight_at=riding,
-                            alight_phone=riding is not None)
+                            alight_phone=riding is not None, to_label=self.to_label)
         if walks_home(self.legs, self.leg):
             walk_home(activity, now, self.alight)
         return activity
@@ -391,7 +415,8 @@ def parse_ride(row: Row, now: float) -> RideRequest:
     raw_alight = row.get("alightAt")
     alight = None if raw_alight is None else _number(raw_alight, "alightAt", now - ALIGHT_RANGE, now + ALIGHT_RANGE)
     return RideRequest(to_name, legs, arrival, leg_index, cast("str", step), _train_number(row.get("trainNo")), hold,
-                       follow="alightAt" in row, alight=alight if step == "ride" or walks_home(legs, leg_index) else None)
+                       follow="alightAt" in row, alight=alight if step == "ride" or walks_home(legs, leg_index) else None,
+                       to_label=_label(row, "toLabel"))
 
 
 def keep_display(activity: Activity, old: Activity, alight: float | None = None) -> bool:
@@ -430,22 +455,27 @@ def _train_number(value: object) -> str | None:
 # ---- 카드 글(웹 web/lib/ride-along.mts 와 같은 셈) -----------------------------------------------------------
 def _place(leg: Leg, lang: str = "ko") -> str:
     if lang != "ko":
-        return live("bus_stop", lang, leg.origin) if leg.kind == "bus" else station_place(leg.origin, lang)
+        return live("bus_stop", lang, leg.origin_label or leg.origin) if leg.kind == "bus" else station_place(leg.origin, lang)
     return f"{leg.origin} 정류장" if leg.kind == "bus" else f"{leg.origin}역"
+
+
+def _bus_to(leg: Leg, lang: str) -> str:
+    """카드에 이름만 보일 버스 내릴 정류장 — 외국어면 앱이 준 표시 이름, 없으면 원문(옛 앱이 원문과 견준다)."""
+    return leg.to_label or leg.to if lang != "ko" else leg.to
 
 
 def _alight_name(leg: Leg, lang: str) -> str:
     """도착 시각 옆에 그대로 보일 내릴 역(정류장) 이름 — 「강남역」."""
     if leg.kind == "bus":
-        return leg.to
+        return _bus_to(leg, lang)
     return station_place(leg.to, lang) if lang != "ko" else f"{leg.to}역"
 
 
-def walk_title(legs: list[Leg], index: int, to_name: str, lang: str = "ko") -> str:
+def walk_title(legs: list[Leg], index: int, to_name: str, lang: str = "ko", to_label: str = "") -> str:
     leg, following = legs[index], legs[index + 1] if index + 1 < len(legs) else None
     if lang != "ko":   # 걷기 글(label)은 길찾기가 준 한국어라 쓰지 않는다
         if following is None:
-            return live("walk_to", lang, place_name(to_name, lang))
+            return live("walk_to", lang, to_label or place_name(to_name, lang))
         return live("walk_next", lang) if following.kind == "walk" else live("walk_to", lang, _place(following, lang))
     if following is None:
         return f"{to_name}까지 걸어요"
@@ -458,14 +488,14 @@ def walk_title(legs: list[Leg], index: int, to_name: str, lang: str = "ko") -> s
 
 def wait_title(leg: Leg, lang: str = "ko") -> str:
     if lang != "ko":
-        return (live("wait_bus", lang, leg.line, station_name(leg.toward, lang)) if leg.kind == "bus"
+        return (live("wait_bus", lang, leg.line_label or leg.line, leg.toward_label or station_name(leg.toward, lang)) if leg.kind == "bus"
                 else live("wait", lang, line_name(leg.line, lang), station_name(leg.to, lang)))
     return f"{leg.line} {leg.toward} 방면 타는 곳으로" if leg.kind == "bus" else f"{leg.line} {leg.to} 방면 타는 곳으로"
 
 
 def ride_title(leg: Leg, lang: str = "ko") -> str:
     if lang != "ko":
-        return live("ride", lang, station_name(leg.to, lang))
+        return live("ride", lang, leg.to_label or station_name(leg.to, lang))
     return f"{leg.to}에서 내려요"
 
 
@@ -477,7 +507,8 @@ def _toward(word: str) -> str:
     return "로" if code % 28 in (0, 8) else "으로"
 
 
-def stop_alert(legs: list[Leg], index: int, to_name: str, lang: str = "ko", left: int = 1) -> dict[str, str]:
+def stop_alert(legs: list[Leg], index: int, to_name: str, lang: str = "ko", left: int = 1,
+               to_label: str = "") -> dict[str, str]:
     """내리기 전 알림 글(웹 rideTalk 「다음 역에서 내려요!」 · rideNextText 「내리면 2호선으로 갈아타요」 말투).
     left: 내릴 역까지 남은 역 수 — 2 이상이면 제목만 「교대까지 2역 남았어요」(본문은 같다)."""
     leg = legs[index]
@@ -486,8 +517,8 @@ def stop_alert(legs: list[Leg], index: int, to_name: str, lang: str = "ko", left
     if lang != "ko":
         title = live("alert_title", lang, station_name(leg.to, lang)) if left <= 1 else live("alert_left", lang, station_name(leg.to, lang), str(left))
         if board is None or board.kind == "walk":
-            return {"title": title, "body": live("alert_arrive", lang, place_name(to_name, lang))}
-        name = live("bus_line", lang, board.line) if board.kind == "bus" else line_name(board.line, lang)
+            return {"title": title, "body": live("alert_arrive", lang, to_label or place_name(to_name, lang))}
+        name = live("bus_line", lang, board.line_label or board.line) if board.kind == "bus" else line_name(board.line, lang)
         return {"title": title, "body": live("alert_transfer", lang, name)}
     title = f"다음 역 {leg.to}에서 내려요!" if left <= 1 else f"{leg.to}까지 {left}역 남았어요"
     if board is None or board.kind == "walk":
@@ -510,7 +541,7 @@ def _alert(activity: Activity) -> tuple[tuple[int, int], dict[str, str]] | None:
     key = (activity.leg, leg.stations[-1])
     if left > activity.alert_before or key in activity.alerted:
         return None
-    return key, stop_alert(activity.legs, activity.leg, activity.to_name, activity.lang, left)
+    return key, stop_alert(activity.legs, activity.leg, activity.to_name, activity.lang, left, activity.to_label)
 
 
 def _alarm_fields(alarm: tuple[str, str, str] | None) -> dict[str, str | None]:
@@ -924,18 +955,19 @@ def content_state(activity: Activity, view: RailView) -> dict[str, Any]:
     leg = activity.legs[activity.leg]
     content["step"] = activity.step
     if leg.kind == "walk":
-        content["title"] = walk_title(activity.legs, activity.leg, activity.to_name, lang)
+        content["title"] = walk_title(activity.legs, activity.leg, activity.to_name, lang, activity.to_label)
         return content
     content["line"] = leg.line
     if activity.step == "wait":
-        content.update(title=wait_title(leg, lang), now=station_name(leg.origin, lang) if leg.kind == "ride" else leg.origin)
+        bus_from = leg.origin_label or leg.origin if lang != "ko" else leg.origin
+        content.update(title=wait_title(leg, lang), now=station_name(leg.origin, lang) if leg.kind == "ride" else bus_from)
         return content
     content["title"] = ride_title(leg, lang)
     if activity.follow:   # 옛 앱(15 · 16번)은 시각 옆 이름이 목적지로 박혀 있어 목적지 시각 그대로 둔다
         content["arrivalAt"] = ride_alight(activity)
         content["arrivalName"] = _alight_name(leg, lang)
     if leg.kind == "bus":
-        content["next"] = leg.to
+        content["next"] = _bus_to(leg, lang)
         return content
     now_name = view.station_name(activity.now_at) if activity.now_at is not None else None
     next_name = view.station_name(activity.next_at) if activity.next_at is not None else None

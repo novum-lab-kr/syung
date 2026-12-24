@@ -11,7 +11,7 @@ import type { RideCardView } from '../../../web/lib/ride-along.mts';
 import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS } from '../i18n/t';
 import type { RideLeg, RoutePlan } from './bridge';
-import { alightForServer, planForServer, rideCardArrived } from './liveActivity';
+import { alightForServer, rideCardArrived, rideForServer } from './liveActivity';
 import { alarmRide, alertPermitted, askAlertPermission, pushToken, stopAlertHere } from './stopAlarm';
 import { alertBody, stopAlertOn, subscribeStopAlert } from './stopAlert';
 
@@ -58,7 +58,7 @@ async function put(ride: Ride) {
   const where = place && place.leg < ride.plan.legs.length ? { leg: place.leg, step: place.step, trainNo: place.trainNo } : {};
   const hold = (AppState.currentState === 'active' || lockedHold) && 'leg' in where;
   sentHold = hold;
-  const body = { activityId: ride.id, platform: 'android', fcmToken: token, to: ride.to, plan: planForServer(ride.plan), ...where, alightAt: alightForServer(place, ride.plan), ...alertBody(), lang: LANG, ...(hold ? { hold: true } : {}) };
+  const body = { activityId: ride.id, platform: 'android', fcmToken: token, ...rideForServer(ride.plan, ride.to), ...where, alightAt: alightForServer(place, ride.plan), ...alertBody(), lang: LANG, ...(hold ? { hold: true } : {}) };
   // 다시 맡길 때(바로잡기)는 받은 열쇠를 머리말로 — 주인임을 보인다(없거나 틀리면 409)
   const keyHeader: Record<string, string> = ride.key ? { 'X-Ride-Key': ride.key } : {};
   const response = await fetch(`${SERVER_ORIGIN}/api/ride/activity`, { method: 'PUT', headers: { ...HEADERS, ...keyHeader, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

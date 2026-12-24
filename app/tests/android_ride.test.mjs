@@ -36,7 +36,7 @@ const STUBS = {
   'expo-secure-store': 'export const getItem = () => null; export const setItem = () => undefined; export const setItemAsync = async () => undefined;',
   '../config': "export const SERVER_ORIGIN = 'https://test.invalid';",
   // 맡기는 길 모양 · 도착 판정은 liveActivity 시험 몫 — 여기서는 그대로 넘긴다
-  './liveActivity': 'export const planForServer = (plan) => plan; export const alightForServer = (now) => now?.alightAt ?? null; export const rideCardArrived = (view) => !!view.arrived;',
+  './liveActivity': 'export const rideForServer = (plan, to) => ({ to, plan }); export const alightForServer = (now) => now?.alightAt ?? null; export const rideCardArrived = (view) => !!view.arrived;',
 };
 registerHooks({
   resolve(specifier, context, nextResolve) {

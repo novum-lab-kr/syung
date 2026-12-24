@@ -12,6 +12,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { AppState } from 'react-native';
 import { lang, stationName, tr } from '../../../web/i18n/index.mts';
 import { walksHome, type RideCardView } from '../../../web/lib/ride-along.mts';
+import { busLabel, placeLabel } from '../../../web/lib/place-name.mts';
 import { shareBusStops } from '../../../web/lib/ride-share-send.mts';
 import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS } from '../i18n/t';
@@ -115,6 +116,43 @@ export function planForServer(plan: RoutePlan): { legs: Record<string, unknown>[
   return typeof plan.arrives === 'string' ? { legs, arrives: plan.arrives } : { legs };
 }
 
+// ---- 외국어 표시 이름(2026-12-24 — 잠금 화면에 버스 정류장 · 목적지가 한국어로 남던 것) ----
+// 앱이 화면과 같은 이름을 만들어 시작 값 · 도착 시각 옆 이름에 쓰고, 맡기기 본문의 …Label 칸으로도 보낸다 — 서버는 받은 글을 그대로 낸다(arrivalName 을 같은 글인지 견줄 수 있게).
+// 서버 모양(services/ride_activity.py _label): 1~200자 · 줄바꿈 · 제어 글자 없음. 틀리면 요청 전체가 400 이라 안 맞으면 칸을 빼고 원문을 쓴다. 한국어면 칸이 없다
+const MAX_LABEL = 200;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;   // 서버가 막는 글자 그대로
+function labelOf(name: unknown, read: (name: string) => string): string | undefined {
+  if (lang() === 'ko' || typeof name !== 'string') return undefined;
+  const label = read(name).trim();
+  return label && label.length <= MAX_LABEL && !CONTROL.test(label) ? label : undefined;
+}
+
+// 역 이름에 「역」을 붙인 글 — 다른 말은 이름이 이미 역 · 駅 · 站 으로 끝나면 안 붙인다(서버 services/i18n.py station_place 와 같다)
+function stationPlace(ko: string): string {
+  const name = stationName(ko), suffix = tr('{station}역', { station: '' }).trim();
+  return lang() !== 'ko' && name.toLowerCase().endsWith(suffix.toLowerCase()) ? name : tr('{station}역', { station: name });
+}
+// 목적지: 우리 역이면 역 이름 번역(서버 services/i18n.py place 와 같은 글 — placeLabel 만 쓰면 「역」 없는 「서울숲」이 소리대로 바뀐다), 그 밖은 화면과 같은 장소 이름
+const goalPlace = (to: string): string => {
+  const station = stationName(to);
+  if (station === to) return placeLabel(to);
+  return to.endsWith('역') ? stationPlace(to) : station;
+};
+const goalName = (to: string): string => labelOf(to, goalPlace) ?? to;
+
+// 맡기기 본문의 목적지 · 길(iOS · Android 공통) — 원문 칸 옆에 표시 이름을 매번 다시 싣는다(안 실으면 서버가 원문으로 돌아간다).
+//  위치 공유는 Label 을 안 받으니 planForServer 를 그대로 쓴다
+export function rideForServer(plan: RoutePlan, to: string) {
+  const { legs, ...rest } = planForServer(plan);
+  const labelled = legs.map((leg) => (leg.type !== 'bus' ? leg : withLabels(leg, {
+    fromLabel: labelOf(leg.from, placeLabel), toLabel: labelOf(leg.to, placeLabel), towardLabel: labelOf(leg.toward, placeLabel), routeLabel: labelOf(leg.route, busLabel),
+  })));
+  return { ...withLabels({ to }, { toLabel: labelOf(to, goalPlace) }), plan: { legs: labelled, ...rest } };
+}
+// 만들지 못한 이름은 칸째 뺀다
+const withLabels = (part: Record<string, unknown>, labels: Record<string, string | undefined>): Record<string, unknown> =>
+  ({ ...part, ...Object.fromEntries(Object.entries(labels).filter(([, label]) => label !== undefined)) });
+
 // 맡기기 본문의 alightAt(칸은 늘 싣는다 — 이 칸이 있어야 서버가 탄 뒤 내릴 역 시각을 따라간다): 앱이 앞이면 웹이 셈한 값,
 // 뒤면 웹이 멈춰 옛 값이라 null(서버가 열차 소식으로 셈한다). 서버는 타는 중이 아니면 버린다
 //  마지막 걷기는 뒤에서도 앱이 셈한 목적지 시각(rideLockJudge createWalkGoal)을 싣는다
@@ -129,12 +167,10 @@ function walkingHome(now: { leg: number; step: string }, plan: RoutePlan): boole
   return now.step === 'walk' && legs !== null && walksHome(legs, now.leg);
 }
 
-// 내릴 역 이름 — 서버 services/ride_activity.py _alight_name 과 같은 글(버스는 정류장 이름 그대로 · 다른 말은 이름이 이미 역 · 駅 · 站 으로 끝나면 안 붙인다)
+// 내릴 역 이름 — 서버 services/ride_activity.py _alight_name 과 같은 글(버스는 정류장 이름 — 외국어면 맡기기 본문 toLabel 과 같은 표시 이름)
 function alightName(leg: Record<string, unknown>): string | null {
   if (typeof leg.to !== 'string' || !leg.to) return null;
-  if (leg.type === 'bus') return leg.to;
-  const name = stationName(leg.to), suffix = tr('{station}역', { station: '' }).trim();
-  return lang() !== 'ko' && name.toLowerCase().endsWith(suffix.toLowerCase()) ? name : tr('{station}역', { station: name });
+  return leg.type === 'bus' ? labelOf(leg.to, placeLabel) ?? leg.to : stationPlace(leg.to);
 }
 
 // 지금 떠 있는 Live Activity(이 앱이 켜진 동안 · 없으면 null). id 는 시작이 끝나야 생긴다
@@ -188,7 +224,7 @@ async function register(activity: Shown) {
   const where = place && place.leg < activity.plan.legs.length ? { leg: place.leg, step: place.step, trainNo: place.trainNo } : {};
   const hold = (AppState.currentState === 'active' || lockedHold) && 'leg' in where;
   sentHold = hold;
-  const body = { activityId: activity.id, pushToken: activity.token, to: activity.to, plan: planForServer(activity.plan), ...where, alightAt: alightForServer(place, activity.plan), ...alertBody(), lang: LANG, ...(hold ? { hold: true } : {}) };
+  const body = { activityId: activity.id, pushToken: activity.token, ...rideForServer(activity.plan, activity.to), ...where, alightAt: alightForServer(place, activity.plan), ...alertBody(), lang: LANG, ...(hold ? { hold: true } : {}) };
   const response = await fetch(`${SERVER_ORIGIN}/api/ride/activity`, {
     method: 'PUT',
     headers: { ...LANG_HEADERS, 'Content-Type': 'application/json', 'X-Requested-With': 'syung' },
@@ -198,9 +234,10 @@ async function register(activity: Shown) {
 }
 
 // 서버가 「슝 도착!」으로 끝냈나 — 끝났고(active 아님) 마지막 단계가 done. 시간이 다 돼 끝낸 것(step 그대로)은 아니다. to 가 있으면 목적지도 같아야 한다
+//  (띄울 때 적은 표시 이름 · 업데이트 전 앱이 띄운 활동은 원문)
 function endedByServer(id: string | null, to?: string): boolean {
   const status = native?.status(id);
-  return !!status && status.state !== 'active' && status.step === 'done' && (to === undefined || status.destination === to);
+  return !!status && status.state !== 'active' && status.step === 'done' && (to === undefined || status.destination === goalName(to) || status.destination === to);
 }
 
 // 띄운 활동이 있는 동안 1분마다 다시 맡긴다(register 가 hold 여부를 고른다 · 자리 바뀜은 followRideLeg 가 바로 보낸다)
@@ -375,7 +412,7 @@ async function begin(title: string, plan: RoutePlan, to: string, arrival: number
   const pending: Shown = { id: null, token: null, title, state, to, plan, rode: null };
   shown = pending;
   const first = arrivalNow(pending);
-  const started = await native.start(to, JSON.stringify({ ...state, arrivalAt: first.at, arrivalName: first.name }), LANG);   // 위젯 고정 낱말도 앱과 같은 언어(설정에서 고른 값 포함)
+  const started = await native.start(goalName(to), JSON.stringify({ ...state, arrivalAt: first.at, arrivalName: first.name }), LANG);   // 위젯 고정 낱말도 앱과 같은 언어(설정에서 고른 값 포함)
   forget(started.ended);
   // 시작하는 동안 끝났거나 다른 것으로 바뀌었으면 방금 띄운 것을 치운다
   if (shown !== pending) { if (started.id) forget(await native.end(null, 0)); return; }

@@ -178,6 +178,92 @@ class WalkHomeTest(unittest.TestCase):
         self.assertEqual(self.state(box)["arrivalAt"], self.at(8, 17))
 
 
+class LabelTest(unittest.TestCase):
+    """외국어 표시 이름(toLabel · fromLabel · towardLabel · routeLabel) — 앱이 보낸 글이 카드에 그대로 나온다."""
+    LABELS = {
+        "en": {"from": "Yeoksamchogyo", "to": "Sejongmunhwahoegwan", "toward": "Sanggye-dong", "route": "65 Namyangju", "goal": "Gwanghwamun Gyobomungo"},
+        "ja": {"from": "ヨクサムチョギョ", "to": "セジョンムンファフェグァン", "toward": "サンゲドン", "route": "65 ナミャンジュ", "goal": "クァンファムン キョボムンゴ"},
+        "zh-Hans": {"from": "Yeoksamchogyo", "to": "Sejongmunhwahoegwan", "toward": "Sanggye-dong", "route": "65 南杨州", "goal": "Gwanghwamun Gyobomungo"},
+    }
+
+    def request(self, lang: str, labels: dict[str, str] | None) -> dict[str, Any]:
+        bus: dict[str, Any] = {"type": "bus", "route": "65남양주", "from": "역삼초교", "to": "세종문화회관", "toward": "상계동",
+                               "departs": "08:05", "arrives": "08:20", "wait": 60}
+        more: dict[str, Any] = {}
+        if labels:
+            bus.update({f"{key}Label": labels[key] for key in ("from", "to", "toward", "route")})
+            more["toLabel"] = labels["goal"]
+        return {**body(alightAt=None, lang=lang, **more), "to": "광화문 교보문고",
+                "plan": {"legs": [{"type": "walk", "seconds": 60}, bus, {"type": "walk", "seconds": 120}]}}
+
+    def cards(self, lang: str, labels: dict[str, str] | None) -> list[dict[str, Any]]:
+        """걷기 · 기다리기 · 타는 중 · 마지막 걷기 카드."""
+        box = Harness()
+        box.at(8, 0)
+        box.service.register(self.request(lang, labels))
+        out: list[dict[str, Any]] = []
+        for minute in (0, 4, 10, 21):
+            box.at(8, minute)
+            box.service.tick()
+            out.append(box.last()["content-state"])
+        self.assertEqual([card["step"] for card in out], ["walk", "wait", "ride", "walk"])
+        return out
+
+    def test_labels_are_shown_as_sent(self):
+        for lang, labels in self.LABELS.items():
+            with self.subTest(lang):
+                cards = self.cards(lang, labels)
+                walk, wait, ride, home = cards
+                self.assertIn(labels["from"], walk["title"])
+                self.assertEqual(wait["now"], labels["from"])
+                self.assertIn(labels["route"], wait["title"])
+                self.assertIn(labels["toward"], wait["title"])
+                self.assertIn(labels["to"], ride["title"])
+                self.assertEqual((ride["next"], ride["arrivalName"]), (labels["to"], labels["to"]))   # 앱이 같은 글인지 견준다
+                self.assertIn(labels["goal"], home["title"])
+                for card in cards:
+                    self.assertNotRegex(" ".join(str(card[key]) for key in ("title", "now", "next", "arrivalName")), "[가-힣]")
+
+    def test_old_app_without_labels_is_unchanged(self):
+        _, wait, ride, home = self.cards("en", None)
+        self.assertEqual((wait["title"], wait["now"]), ("To the Bus 65남양주 stop toward 상계동", "역삼초교"))
+        self.assertEqual((ride["title"], ride["next"], ride["arrivalName"]), ("Get off at 세종문화회관", "세종문화회관", "세종문화회관"))
+        self.assertEqual(home["title"], "Walk to 광화문 교보문고")
+
+    def test_korean_ignores_labels(self):
+        self.assertEqual(self.cards("ko", self.LABELS["en"]), self.cards("ko", None))
+
+    def test_alert_uses_labels(self):
+        legs = [rides.Leg("ride", line="2호선", origin="역삼", to="교대", stations=[1, 2, 3]), rides.Leg("bus", line="65남양주", line_label="65 Namyangju")]
+        self.assertEqual(rides.stop_alert(legs, 0, "회사", "en")["body"], "Transfer to Bus 65 Namyangju after you get off")
+        self.assertEqual(rides.stop_alert(legs[:1], 0, "회사", "en", to_label="Hoesa")["body"], "You're almost at Hoesa")
+        self.assertEqual(rides.stop_alert(legs[:1], 0, "회사", to_label="Hoesa")["body"], "회사에 거의 다 왔어요")
+        # 맡긴 toLabel 이 실제 알림까지 간다
+        box = Harness()
+        box.at(8, 12)
+        box.view.rows = [train("2233", "강남", "출발")]
+        box.service.register(body(leg=1, step="ride", trainNo="2233", lang="en", toLabel="Hoesa"))
+        box.service.tick()
+        self.assertEqual(box.last()["alert"]["body"], "You're almost at Hoesa")
+
+    def test_bad_labels(self):
+        for bad in ("", "  ", "a" * (rides.MAX_LABEL + 1), "a\nb", "a\u2028b", 3, ["a"]):
+            for where in ("goal", "from", "to", "toward", "route"):
+                with self.subTest(bad=bad, where=where):
+                    request = self.request("en", self.LABELS["en"])
+                    if where == "goal":
+                        request["toLabel"] = bad
+                    else:
+                        request["plan"]["legs"][1][f"{where}Label"] = bad
+                    box = Harness()
+                    with self.assertRaises(rides.RideActivityError) as caught:
+                        box.service.register(request)
+                    self.assertEqual((caught.exception.status, box.service.count()), (400, 0))
+        request = self.request("en", {**self.LABELS["en"], "goal": "a" * rides.MAX_LABEL})
+        request["plan"]["legs"][1]["toLabel"] = None   # null 은 없는 것과 같다
+        Harness().service.register(request)
+
+
 class ProgressTest(unittest.TestCase):
     def test_walk_wait_ride_walk_done(self):
         box = Harness()
