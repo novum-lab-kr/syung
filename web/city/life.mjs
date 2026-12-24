@@ -1,3 +1,4 @@
+import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
 import { measureLines, roadAreaIndex } from "./road_width.mjs";
 import { RoadGraph, TrafficSim, VehicleRenderer, compileProgram, hashi, sampleS, visibleRanges } from "./traffic.mjs";
@@ -883,11 +884,12 @@ void main(){
 }`;
 var CROSS_VS = `#version 300 es
 layout(location=0) in vec2 a_q;   // along the band (across the road) -1..1, across the band (along the road) -1..1
-layout(location=3) in vec4 i_a;   // x, y, yaw (the arm's heading), road width
-uniform mat4 u_matrix; uniform float u_mu, u_fade, u_depth; out vec2 v_q; out float v_w;
+layout(location=3) in vec4 i_a;   // x, y, yaw (the road's heading — 걷는 축과 직각), walking length
+layout(location=4) in float i_depth;   // 폭 m(걷는 축과 직각 — 흰 줄 길이)
+uniform mat4 u_matrix; uniform float u_mu, u_fade; out vec2 v_q; out float v_w;
 void main(){
   float c = cos(i_a.z), sn = sin(i_a.z);
-  vec2 p = vec2(a_q.y * u_depth * .5, a_q.x * i_a.w * .5); p = vec2(p.x * c - p.y * sn, p.x * sn + p.y * c);
+  vec2 p = vec2(a_q.y * i_depth * .5, a_q.x * i_a.w * .5); p = vec2(p.x * c - p.y * sn, p.x * sn + p.y * c);
   gl_Position = u_matrix * vec4((i_a.xy + p) * u_mu, .02 * u_mu, 1.); gl_Position.z -= 1e-5 * gl_Position.w;
   v_q = a_q; v_w = i_a.w;
 }`;
@@ -1115,7 +1117,6 @@ var CityLife = class {
 			"u_matrix",
 			"u_mu",
 			"u_fade",
-			"u_depth",
 			"u_rgb",
 			"u_alpha",
 			"u_stripe",
@@ -1619,7 +1620,7 @@ var CityLife = class {
 		};
 		mark("zones+poi");
 		yield;
-		const T = P.trees, trees = [], lamps = [], cross = [], walks = [];
+		const T = P.trees, trees = [], lamps = [], walks = [];
 		const hsh = (x, y, c) => hashi(Math.round(x * 2), Math.round(y * 2), c);
 		const treeAt = (x, y, kind, hMin, hMax, cMin, cMax) => {
 			const r = hsh(x, y, 1), up = hsh(x, y, 2) < T.shapeWeights.upright ? 1 : 0;
@@ -1671,26 +1672,6 @@ var CityLife = class {
 		}
 		mark("lamps");
 		yield;
-		const XW = R.crossing, seenN = /* @__PURE__ */ new Set(), MAJORX = /* @__PURE__ */ new Set([
-			"primary",
-			"secondary",
-			"tertiary"
-		]);
-		for (const e of edges) for (const node of [e.a, e.b]) {
-			if (seenN.has(node) || node.boundary || node.x < bx0 || node.x >= bx1 || node.y < by0 || node.y >= by1) continue;
-			seenN.add(node);
-			if (node.out.length < 3 || node.out.some((o) => o.e.cls === "motorway" || o.e.cls === "trunk" || o.e.level !== 0) || node.out.filter((o) => MAJORX.has(o.e.cls)).length < 2) continue;
-			for (const o of node.out) {
-				if (o.e.cls === "service") continue;
-				let back = 0;
-				for (const q of node.out) if (q.e !== o.e) back = Math.max(back, q.e.width / 2);
-				const d = back + XW.cornerSetbackM + XW.depthM / 2;
-				if (o.e.len < d + XW.depthM) continue;
-				const hd = RoadGraph.heading(o);
-				const sh = (o.e.shift || 0) * (o.end === 0 ? 1 : -1);
-				cross.push(node.x + Math.cos(hd) * d - Math.sin(hd) * sh, node.y + Math.sin(hd) * d + Math.cos(hd) * sh, hd, o.e.width);
-			}
-		}
 		for (const e of edges) {
 			if (e.level !== 0 || e.cls === "motorway" || e.cls === "trunk" || e.ramp) continue;
 			const p = this.graph.poseAt(e, e.len / 2, 0, 1), z = zoneAt(p.x, p.y), live = liveliness(p.x, p.y);
@@ -1745,59 +1726,88 @@ var CityLife = class {
 				path: true
 			});
 		}
-		mark("crossings+walks");
+		mark("walks");
 		yield;
-		const gl = this.gl, SUB = 8, sx = (bx1 - bx0) / SUB, sy = (by1 - by0) / SUB;
-		const binned = (arr, stride) => {
-			const n = arr.length / stride, idx = new Array(n);
-			for (let i = 0; i < n; i++) idx[i] = i;
-			const sub = (i) => Math.min(7, Math.max(0, Math.floor((arr[i * stride + 1] - by0) / sy))) * SUB + Math.min(7, Math.max(0, Math.floor((arr[i * stride] - bx0) / sx)));
-			idx.sort((a, b) => sub(a) - sub(b));
-			const data = new Float32Array(n * stride), start = (/* @__PURE__ */ new Int32Array(65)).fill(-1);
-			for (let k = 0; k < n; k++) {
-				const i = idx[k];
-				for (let j = 0; j < stride; j++) data[k * stride + j] = arr[i * stride + j];
-				const s = sub(i);
-				if (start[s] < 0) start[s] = k;
-			}
-			start[64] = n;
-			for (let s = 63; s >= 0; s--) if (start[s] < 0) start[s] = start[s + 1];
-			const b = gl.createBuffer();
-			gl.bindBuffer(gl.ARRAY_BUFFER, b);
-			gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-			return {
-				b,
-				n,
-				start,
-				stride
-			};
-		};
+		const gl = this.gl, binned = (arr, stride) => this.binned(cell, arr, stride);
 		const street = [], park = [];
 		for (let i = 0; i < trees.length; i += 9) (trees[i + 8] < .5 ? street : park).push(...trees.slice(i, i + 9));
 		cell.trees = binned(street, 9);
 		cell.ptrees = binned(park, 9);
 		cell.lamps = binned(lamps, 4);
-		cell.cross = binned(cross, 4);
 		cell.walks = walks;
 		cell.hot = hot;
 		gl.bindBuffer(gl.ARRAY_BUFFER, null);
-		cell.sub = {
-			SUB,
-			sx,
-			sy
-		};
 		cell.ms = performance.now() - t0;
 		cell.counts = {
 			trees: trees.length / 9,
 			street: street.length / 9,
 			lamps: lamps.length / 4,
-			cross: cross.length / 4,
 			edges: edges.length,
 			walks: walks.length
 		};
 		mark("gpu");
 		cell.state = "ready";
 		this.spotsChanged();
+	}
+	binned(cell, arr, stride) {
+		const gl = this.gl, SUB = 8, [bx0, by0, bx1, by1] = cell.box, sx = (bx1 - bx0) / SUB, sy = (by1 - by0) / SUB;
+		cell.sub = {
+			SUB,
+			sx,
+			sy
+		};
+		const n = arr.length / stride, idx = new Array(n);
+		for (let i = 0; i < n; i++) idx[i] = i;
+		const sub = (i) => Math.min(7, Math.max(0, Math.floor((arr[i * stride + 1] - by0) / sy))) * SUB + Math.min(7, Math.max(0, Math.floor((arr[i * stride] - bx0) / sx)));
+		idx.sort((a, b) => sub(a) - sub(b));
+		const data = new Float32Array(n * stride), start = (/* @__PURE__ */ new Int32Array(65)).fill(-1);
+		for (let k = 0; k < n; k++) {
+			const i = idx[k];
+			for (let j = 0; j < stride; j++) data[k * stride + j] = arr[i * stride + j];
+			const s = sub(i);
+			if (start[s] < 0) start[s] = k;
+		}
+		start[64] = n;
+		for (let s = 63; s >= 0; s--) if (start[s] < 0) start[s] = start[s + 1];
+		const b = gl.createBuffer();
+		gl.bindBuffer(gl.ARRAY_BUFFER, b);
+		gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+		return {
+			b,
+			n,
+			start,
+			stride
+		};
+	}
+	crossCells(ready, now) {
+		for (const cell of ready) {
+			if (cell.bare) continue;
+			if (cell.crossIn) {
+				const [bx0, by0, bx1, by1] = cell.box, list = cell.crossIn, cross = [];
+				delete cell.crossIn;
+				for (let i = 0; i < list.length; i += 5) cross.push(bx0 + list[i] * (bx1 - bx0), by0 + list[i + 1] * (by1 - by0), list[i + 2], list[i + 3], list[i + 4] || this.pack.roads.crossing.depthM);
+				cell.cross = this.binned(cell, cross, 5);
+				this.gl.bindBuffer(this.gl.ARRAY_BUFFER, null);
+				(cell.counts ??= {}).cross = cross.length / 5;
+			}
+			if (cell.cross || cell.crossAsk > now) continue;
+			cell.crossAsk = Infinity;
+			__vitePreload(async () => {
+				const { crosswalksAt, RETRY_MS } = await import("./crosswalks.mjs");
+				return {
+					crosswalksAt,
+					RETRY_MS
+				};
+			}, [], import.meta.url).then(async ({ crosswalksAt, RETRY_MS }) => {
+				const list = await crosswalksAt(cell.x, cell.y);
+				if (list) {
+					cell.crossIn = list;
+					this.map.triggerRepaint?.();
+				} else cell.crossAsk = performance.now() + RETRY_MS * 1.1;
+			}).catch(() => {
+				cell.crossAsk = performance.now() + 6e4;
+			});
+		}
 	}
 	dropCell(cell) {
 		const gl = this.gl;
@@ -2216,6 +2226,7 @@ var CityLife = class {
 		gl.depthMask(false);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+		if (doS && crossings && !moving && zoom > pack.roads.crossing.minZoom - .5) this.crossCells(ready, now);
 		if (doS && fadeCross > 0 && crossings) {
 			const X = pack.roads.crossing, draws = [];
 			let total = 0;
@@ -2233,7 +2244,6 @@ var CityLife = class {
 				gl.uniformMatrix4fv(this.uX.u_matrix, false, MT);
 				gl.uniform1f(this.uX.u_mu, MU);
 				gl.uniform1f(this.uX.u_fade, fadeCross);
-				gl.uniform1f(this.uX.u_depth, X.depthM);
 				gl.uniform3fv(this.uX.u_rgb, col(pack.roads.lane.colors[theme]));
 				gl.uniform1f(this.uX.u_alpha, (dark ? .55 : .9) * fadeCross);
 				gl.uniform1f(this.uX.u_stripe, X.stripeM);
@@ -2242,10 +2252,14 @@ var CityLife = class {
 				for (const [c, a, n] of draws) {
 					gl.bindBuffer(gl.ARRAY_BUFFER, c.cross.b);
 					gl.enableVertexAttribArray(3);
-					gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 16, a * 16);
+					gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 20, a * 20);
 					gl.vertexAttribDivisor(3, 1);
+					gl.enableVertexAttribArray(4);
+					gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 20, a * 20 + 16);
+					gl.vertexAttribDivisor(4, 1);
 					gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
 				}
+				gl.disableVertexAttribArray(4);
 			}
 		}
 		if (dark && lampDraws.length) {

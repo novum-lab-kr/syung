@@ -667,6 +667,21 @@ var SourceList = () => /* @__PURE__ */ a("ul", {
 			})
 		] }),
 		/* @__PURE__ */ a("li", { children: [
+			/* @__PURE__ */ a("b", { children: tr("횡단보도(수도권)") }),
+			/* @__PURE__ */ a("span", { children: [
+				tr("서울특별시 교통안전시설물 횡단보도"),
+				" · ",
+				/* @__PURE__ */ a(Out, {
+					href: "https://www.openstreetmap.org/copyright",
+					children: "© OpenStreetMap contributors"
+				})
+			] }),
+			/* @__PURE__ */ a(SourceLink, {
+				href: "https://data.seoul.go.kr/",
+				children: "data.seoul.go.kr"
+			})
+		] }),
+		/* @__PURE__ */ a("li", { children: [
 			/* @__PURE__ */ a("b", { children: tr("가게(수도권 · 강원 · 충남)") }),
 			/* @__PURE__ */ a("span", { children: tr("소상공인시장진흥공단 상가(상권)정보(공공데이터포털) · 이용허락범위 제한 없음") }),
 			/* @__PURE__ */ a(SourceLink, {

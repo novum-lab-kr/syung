@@ -300,6 +300,8 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "행정안전부 도로명주소 실폭도로(V-World)": "Ministry of the Interior and Safety road-name address road surface data (V-World)",
   "인도(수도권 · 강원 · 충남)": "Sidewalks (capital area · Gangwon · South Chungcheong)",
   "국토지리정보원 국가기본도 보도경계면(V-World) · CC BY": "NGII national base map sidewalk boundaries (V-World) · CC BY",
+  "횡단보도(수도권)": "Crosswalks (capital area)",
+  "서울특별시 교통안전시설물 횡단보도": "Seoul Metropolitan Government traffic safety facilities: crosswalks",
   "가게(수도권 · 강원 · 충남)": "Shops (capital area · Gangwon · South Chungcheong)",
   "소상공인시장진흥공단 상가(상권)정보(공공데이터포털) · 이용허락범위 제한 없음": "SEMAS commercial district shop data (Public Data Portal) · no usage restrictions",
   "배경 지도 · 선로": "Base map · tracks",
