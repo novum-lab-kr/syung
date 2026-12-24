@@ -70,6 +70,8 @@ void main(){
 	}
 	buildAtlas(gl) {
 		const labels = this.d.getLabels(), { document } = this.d;
+		if (labels === this.atlasOf) return;
+		this.atlasOf = labels;
 		const texts = [...new Set(labels.map((l) => l.text))], key = texts.join("|");
 		if (key === this.atlasKey) return;
 		this.atlasKey = key;
@@ -466,6 +468,7 @@ var ExitPillars = class {
 	constructor(deps) {
 		this.d = deps;
 		this.rawAt = /* @__PURE__ */ new WeakMap();
+		this.verts = /* @__PURE__ */ new Float32Array(30720);
 	}
 	init(gl) {
 		const vs = `#version 300 es
@@ -515,9 +518,12 @@ void main(){
 		this.tex = gl.createTexture();
 		this.gl = gl;
 		this.key = "";
+		this.atlasOf = null;
 	}
 	atlas() {
 		const exits = this.d.getExits(), { document } = this.d;
+		if (exits === this.atlasOf) return;
+		this.atlasOf = exits;
 		const refs = [...new Set(Object.values(exits).flatMap((l) => l.map((e) => String(e[2]))))].sort(), key = refs.join("|");
 		if (key === this.key) return;
 		this.key = key;
@@ -719,12 +725,41 @@ void main(){
 				Z / Wc
 			];
 		};
-		const data = [], NO = [
+		let verts = this.verts, used = 0;
+		const NO = [
 			0,
 			0,
 			0,
 			0
-		], vert = (p, l, col, ink, g, guv, mode) => data.push(p[0], p[1], p[2] ?? 0, l[0], l[1], ...col, ...ink, ...g, ...guv, mode);
+		];
+		const vert = (p, l, col, ink, g, guv, mode) => {
+			if (used + 20 > verts.length) {
+				const more = new Float32Array(verts.length * 2);
+				more.set(verts);
+				this.verts = verts = more;
+			}
+			verts[used] = p[0];
+			verts[used + 1] = p[1];
+			verts[used + 2] = p[2] ?? 0;
+			verts[used + 3] = l[0];
+			verts[used + 4] = l[1];
+			verts[used + 5] = col[0];
+			verts[used + 6] = col[1];
+			verts[used + 7] = col[2];
+			verts[used + 8] = ink[0];
+			verts[used + 9] = ink[1];
+			verts[used + 10] = ink[2];
+			verts[used + 11] = g[0];
+			verts[used + 12] = g[1];
+			verts[used + 13] = g[2];
+			verts[used + 14] = g[3];
+			verts[used + 15] = guv[0];
+			verts[used + 16] = guv[1];
+			verts[used + 17] = guv[2];
+			verts[used + 18] = guv[3];
+			verts[used + 19] = mode;
+			used += 20;
+		};
 		const quad = (P, Lc, col, ink, g, guv, mode) => {
 			for (const i of [
 				0,
@@ -758,16 +793,18 @@ void main(){
 		const items = [];
 		const R = SPOT_MOVE_M * maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits();
 		const offScreen = (x, y) => {
-			let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+			let left = true, right = true, above = true, below = true;
 			for (const [dx, dy] of NEAR_SQUARE) {
-				const q = proj(x + dx * R, y + dy * R, 0);
-				if (!q) return false;
-				x0 = Math.min(x0, q[0]);
-				x1 = Math.max(x1, q[0]);
-				y0 = Math.min(y0, q[1]);
-				y1 = Math.max(y1, q[1]);
+				const px = x + dx * R, py = y + dy * R, depth = M[3] * px + M[7] * py + M[15];
+				if (depth <= 0) return false;
+				const sx = ((M[0] * px + M[4] * py + M[12]) / depth + 1) / 2 * W, sy = (1 - (M[1] * px + M[5] * py + M[13]) / depth) / 2 * H;
+				left &&= sx < -40;
+				right &&= sx > W + 40;
+				above &&= sy < -60;
+				below &&= sy > H + 40;
+				if (!left && !right && !above && !below) return false;
 			}
-			return x1 < -40 || x0 > W + 40 || y1 < -60 || y0 > H + 40;
+			return true;
 		};
 		for (const id of ids) for (const row of exits[id] || []) {
 			const [lon, lat, ref] = row;
@@ -887,10 +924,10 @@ void main(){
 			const xs = T.map((p) => p[0]), ys = T.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
 			quad(T, T.map((p) => [(p[0] - x0) / Math.max(.001, x1 - x0), (y1 - p[1]) / Math.max(.001, y1 - y0)]), St.cap === 1 ? lc : St.cap, ink, onTop ? glyph(uv, x1 - x0, y1 - y0, .78) : NO, guv, onTop ? 2 : 1);
 		}
-		if (!data.length) return;
+		if (!used) return;
 		gl.useProgram(this.p);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.b);
-		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
+		gl.bufferData(gl.ARRAY_BUFFER, verts.subarray(0, used), gl.DYNAMIC_DRAW);
 		const st = 80, ptr = (n, size, off) => {
 			gl.enableVertexAttribArray(this.attr[n]);
 			gl.vertexAttribPointer(this.attr[n], size, gl.FLOAT, false, st, off * 4);
@@ -919,7 +956,7 @@ void main(){
 		gl.disable(gl.CULL_FACE);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		gl.drawArrays(gl.TRIANGLES, 0, data.length / 20);
+		gl.drawArrays(gl.TRIANGLES, 0, used / 20);
 		for (const n of Object.keys(this.attr)) gl.disableVertexAttribArray(this.attr[n]);
 	}
 	jangseung(m, b, ref, lc, { proj, quad, LOC, glyph, unit, sPx, half, hgt, onTop, Ld, night, NO }) {

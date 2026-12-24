@@ -410,11 +410,12 @@ function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, C
 			}
 			if (!pending && (this.bytes || 0) < TRACK_BYTES * .8) {
 				for (const [l, pad] of [[lvl * 2, w * .6], [lvl / 2, 0]]) if (LV.includes(l)) for (const c of mine) {
+					if (!inside(c, pad) || this.cache.has(c.id + ":" + l)) continue;
 					if (performance.now() - t0 >= 4) {
 						pending = true;
 						break;
 					}
-					if (inside(c, pad) && !this.cache.has(c.id + ":" + l)) this.piece(c, l);
+					this.piece(c, l);
 				}
 			}
 			if (pending) trainFrameSoon(16);
