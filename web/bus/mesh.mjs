@@ -742,6 +742,13 @@ function registerBusLook(name, { build, carriers = false, headlights = false, st
 function busStopGrowFrom(look) {
 	return BUS_LOOKS.get(look)?.stopGrowFrom ?? null;
 }
+function labelLines(label) {
+	const words = label.split(" ");
+	if (words.length < 2) return [label];
+	const splits = words.slice(1).map((_, at) => [words.slice(0, at + 1).join(" "), words.slice(at + 1).join(" ")]);
+	const longest = (lines) => Math.max(...lines.map((line) => line.length));
+	return splits.reduce((best, lines) => longest(lines) < longest(best) ? lines : best);
+}
 var BusRenderer = class {
 	constructor() {
 		this.matrix = /* @__PURE__ */ new Float32Array(16);
@@ -862,7 +869,11 @@ var BusRenderer = class {
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
 		ctx.fillStyle = "#fff";
-		labels.forEach((label, i) => ctx.fillText(label, (i % 4 + .5) * 192, (Math.floor(i / 4) + .5) * 64, 178));
+		labels.forEach((label, i) => {
+			const x = (i % 4 + .5) * 192, y = (Math.floor(i / 4) + .5) * 64, lines = labelLines(label);
+			ctx.font = `800 ${lines.length > 1 ? 31 : 48}px "Noto Sans KR",sans-serif`;
+			lines.forEach((line, at) => ctx.fillText(line, x, y + (at - (lines.length - 1) / 2) * 30, 178));
+		});
 		const gl = this.gl;
 		gl.bindTexture(gl.TEXTURE_2D, this.texture);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -968,4 +979,4 @@ var BusRenderer = class {
 		this.gl = null;
 	}
 };
-export { BusRenderer, buildBusDotMesh, buildBusMesh, buildBusPostMesh, busMercator, busModelScale, busPostScale, busStopGrowFrom, meshBuilder, projectBusPoint, registerBusLook };
+export { BusRenderer, buildBusDotMesh, buildBusMesh, buildBusPostMesh, busMercator, busModelScale, busPostScale, busStopGrowFrom, labelLines, meshBuilder, projectBusPoint, registerBusLook };

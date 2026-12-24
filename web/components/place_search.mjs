@@ -1,11 +1,11 @@
-import { lineName, liveText, tr } from "../i18n/index.mjs";
-import { placeWords } from "../lib/place-name.mjs";
+import { lineName, tr } from "../i18n/index.mjs";
+import { addressLabel, placeWords } from "../lib/place-name.mjs";
 import { distanceText, inkOn } from "../lib/place-search.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { startWhereMotion } from "../lib/where_motion.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { EVENT_PIN } from "./icons.mjs";
-import { eventKindColor } from "../map/events.mjs";
+import { eventKindColor, eventKindLabel } from "../map/events.mjs";
 import { CrowdNowLine } from "./crowd_line.mjs";
 // web/components/place_search.tsx
 var SEARCH = /* @__PURE__ */ a("svg", {
@@ -183,10 +183,10 @@ var tileOf = (hit) => {
 var metresText = (hit) => hit.metres === void 0 ? "" : distanceText(hit.metres);
 function SubLine({ hit, query }) {
 	if (hit.lines) return /* @__PURE__ */ a(Chips, { hit });
-	if (!hit.event) return /* @__PURE__ */ a("small", { children: [hit.address, metresText(hit)].filter(Boolean).join(" · ") });
+	if (!hit.event) return /* @__PURE__ */ a("small", { children: [addressLabel(hit.address ?? ""), metresText(hit)].filter(Boolean).join(" · ") });
 	const parts = [
 		{
-			text: liveText(hit.event.kind),
+			text: eventKindLabel(hit.event.kind),
 			mark: false
 		},
 		{
@@ -346,7 +346,7 @@ var PlacePickedSheet = ({ hit, notice = "", crowd = null, only = null, onEnd = n
 	class: "ps-picked",
 	children: [
 		/* @__PURE__ */ a("h3", { children: [wordsOf(hit).main, /* @__PURE__ */ a(KoName, { ko: wordsOf(hit).ko })] }),
-		hit.lines ? /* @__PURE__ */ a(Chips, { hit }) : hit.address && /* @__PURE__ */ a("p", { children: hit.address }),
+		hit.lines ? /* @__PURE__ */ a(Chips, { hit }) : hit.address && /* @__PURE__ */ a("p", { children: addressLabel(hit.address) }),
 		crowd && /* @__PURE__ */ a(CrowdNowLine, { view: crowd }),
 		notice && /* @__PURE__ */ a("p", {
 			class: "ps-notice",

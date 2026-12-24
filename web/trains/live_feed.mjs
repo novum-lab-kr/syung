@@ -1,4 +1,4 @@
-import { locale, tr, withLang } from "../i18n/index.mjs";
+import { lineName, locale, tr, withLang } from "../i18n/index.mjs";
 import { key } from "../lib/routing.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
 var LONG_LAST_LEG_SECONDS = 1200;
@@ -154,7 +154,7 @@ function createLiveFeed({ map, stations, liveState, getSelected, getSheetTrain, 
 		key = k;
 		at = Date.now();
 		if (!hasPlans()) liveState.parentElement.dataset.state = "loading";
-		liveState.textContent = tr("{lines} 열차 위치 확인 중", { lines: lines.join(" · ") });
+		liveState.textContent = tr("{lines} 열차 위치 확인 중", { lines: lines.map(lineName).join(" · ") });
 		onState?.();
 		try {
 			const r = await fetch(serverUrl(`./api/live?lines=${encodeURIComponent(lines.join(","))}${focus ? `&focus=${encodeURIComponent(focus)}` : ""}`), withLang({ cache: "no-store" })), d = await r.json();
@@ -174,7 +174,7 @@ function createLiveFeed({ map, stations, liveState, getSelected, getSheetTrain, 
 			updateLiveNotice(d.quotaExhausted ? tr("오늘 실시간 조회 한도를 다 썼어요. 내일 첫차 무렵부터 다시 보여요.") : d.warnings && d.warnings.length ? tr("실시간 정보 일부가 지연되고 있어요. 이전 자료로 표시 중이에요.") : null);
 			const placed = onTrains(trains), unplaced = trains.length - placed, shown = d.lines || lines;
 			liveState.parentElement.dataset.state = "ok";
-			liveState.textContent = `${tr("추정 위치 {n}대", { n: placed })}${unplaced ? ` ${tr("(역 미확인 {n})", { n: unplaced })}` : ""}${stale ? ` ${tr("(오래된 기록 {n} 제외)", { n: stale })}` : ""} · ${shown.join(" · ")} · ${new Date(d.fetchedAt).toLocaleTimeString(locale(), {
+			liveState.textContent = `${tr("추정 위치 {n}대", { n: placed })}${unplaced ? ` ${tr("(역 미확인 {n})", { n: unplaced })}` : ""}${stale ? ` ${tr("(오래된 기록 {n} 제외)", { n: stale })}` : ""} · ${shown.map(lineName).join(" · ")} · ${new Date(d.fetchedAt).toLocaleTimeString(locale(), {
 				hour: "2-digit",
 				minute: "2-digit",
 				timeZone: "Asia/Seoul"

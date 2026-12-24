@@ -1,11 +1,13 @@
 import { serverUrl } from "../lib/server_url.mjs";
-import { romanizeKorean } from "../lib/romanize.mjs";
+import { nameReader } from "../lib/place-name.mjs";
 import { afterTurn } from "../ui/heading_up.mjs";
+import { linesText, linesWidth, withLines } from "../lib/label-lines.mjs";
 import { readTileJson, tileUrl } from "./tilejson.mjs";
 import { GROUND_FLOORS, OSM_REDUCED_CLASSES } from "./shop_floors.mjs";
 import { OSM_ICON_EXPR, SHOP_ICON_EXPR, shopIcon } from "./shop_kinds.mjs";
 // web/map/shops.mts
 var SHOP_SOURCE = "shops";
+var NAME_EM = 8;
 var SHOP_LAYER = "bm-label-shop-kr";
 var SHOP_LATIN_SOURCE = "bm-shop-latin";
 var SHOP_LOAD_LAYER = "bm-shop-load";
@@ -236,7 +238,7 @@ function shopLatinFeatures(found, box, labels) {
 		seen.add(key);
 		let label = labels.get(name);
 		if (label === void 0) {
-			label = romanizeKorean(name);
+			label = nameReader().korean(name);
 			labels.set(name, label);
 		}
 		if (!label) continue;
@@ -273,7 +275,7 @@ function followLatinShops(map) {
 			south: bounds.getSouth() - padLat,
 			north: bounds.getNorth() + padLat
 		};
-		const features = shopLatinFeatures(map.querySourceFeatures(SHOP_SOURCE, { sourceLayer: "shop" }), box, labels);
+		const features = withLines(shopLatinFeatures(map.querySourceFeatures(SHOP_SOURCE, { sourceLayer: "shop" }), box, labels), "label", NAME_EM);
 		const setKey = JSON.stringify(features);
 		if (setKey === lastKey) return;
 		lastKey = setKey;
@@ -338,12 +340,12 @@ function addShopLayer(map, { font, halo, foreign }) {
 			minzoom: MINZOOM,
 			filter: shopFilter(foreign),
 			layout: {
-				"text-field": foreign ? ["get", "label"] : NAME_EXPR,
+				"text-field": foreign ? linesText("label") : NAME_EXPR,
 				"text-font": font,
 				"text-size": 11,
 				"text-anchor": "top",
 				"text-offset": [0, .75],
-				"text-max-width": 8,
+				"text-max-width": linesWidth(NAME_EM),
 				"icon-image": [
 					"concat",
 					"poi-",

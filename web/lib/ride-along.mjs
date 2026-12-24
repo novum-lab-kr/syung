@@ -1,5 +1,5 @@
 import { lineName, stationName, tr, trPieces } from "../i18n/index.mjs";
-import { placeLabel } from "./place-name.mjs";
+import { busLabel, placeLabel } from "./place-name.mjs";
 var NEAR_HOLD_MS = 5e3;
 var REROUTE_GAP_MS = 1e4;
 var HURRY_SHARE = .8;
@@ -369,8 +369,8 @@ var CHARACTER = {
 var characterOf = (look) => CHARACTER[look ?? ""] ?? CHARACTER.sprout;
 var minutes = (seconds) => Math.max(1, Math.round(seconds / 60));
 var roundM = (value) => Math.max(10, Math.round(value / 10) * 10);
-var shownStop = (leg, name) => leg.type === "bus" ? name : stationName(name);
-var placeOf = (leg, name) => leg.type === "bus" ? tr("{station} 정류장", { station: name }) : tr("{station}역", { station: stationName(name) });
+var shownStop = (leg, name) => leg.type === "bus" ? placeLabel(name) : stationName(name);
+var placeOf = (leg, name) => leg.type === "bus" ? tr("{station} 정류장", { station: placeLabel(name) }) : tr("{station}역", { station: stationName(name) });
 function walkTitle(legs, index, toName) {
 	const leg = legs[index], next = legs[index + 1];
 	if (!next) return tr("{place}까지 걸어요", { place: placeLabel(toName) });
@@ -381,8 +381,8 @@ function walkTitle(legs, index, toName) {
 var walkSub = (leftM, leftS) => `${roundM(leftM)}m · ${tr("{n}분", { n: minutes(leftS) })}`;
 function waitTitle(leg) {
 	return leg.type === "bus" ? tr("{line} {place} 방면 타는 곳으로", {
-		line: leg.route,
-		place: leg.toward
+		line: busLabel(leg.route),
+		place: placeLabel(leg.toward)
 	}) : tr("{line} {place} 방면 타는 곳으로", {
 		line: lineName(leg.line),
 		place: stationName(leg.to)
@@ -397,7 +397,7 @@ function waitText(legs, index, walkS, arrivalsS, turn, arrived = false, gone = f
 	};
 	const leg = legs[index];
 	const caught = catchable(arrivalsS, walkS, leg?.type === "ride" ? 60 : 0), missed = caught.missed || gone, [first, second] = caught.next;
-	const noun = leg?.type === "bus" ? tr("{line}번", { line: leg.route }) : tr("열차");
+	const noun = leg?.type === "bus" ? tr("{line}번", { line: busLabel(leg.route) }) : tr("열차");
 	if (first !== void 0) parts.push(firstTrainText(first, missed, arrived, noun));
 	if (second !== void 0) parts.push(missed && !arrived ? tr("그다음 {n}분 뒤", { n: minutes(second) }) : tr("다음 {n}분 뒤", { n: minutes(second) }));
 	return {
@@ -430,7 +430,7 @@ function rideNextText(legs, index) {
 		mark: "bold"
 	} : null;
 	if (board && board.type !== "walk") {
-		const isBus = board.type === "bus", name = isBus ? tr("{line}번", { line: board.route }) : board.line;
+		const isBus = board.type === "bus", name = isBus ? tr("{line}번", { line: busLabel(board.route) }) : board.line;
 		const time = {
 			text: board.departs,
 			mark: "bold"
@@ -516,7 +516,7 @@ function rideList(legs, index, where, namesOf, colorOf, trains = null) {
 		if (!names) {
 			rows.push({
 				kind: "leg",
-				text: `${leg.type === "bus" ? tr("{line}번", { line: leg.route }) : lineName(leg.line)} ${shownStop(leg, leg.from)} → ${shownStop(leg, leg.to)}`,
+				text: `${leg.type === "bus" ? tr("{line}번", { line: busLabel(leg.route) }) : lineName(leg.line)} ${shownStop(leg, leg.from)} → ${shownStop(leg, leg.to)}`,
 				color
 			});
 			return;
@@ -1014,7 +1014,7 @@ function alightPlanMs(leg, boardMs) {
 }
 function boardAlertText(leg) {
 	return leg.type === "bus" ? {
-		title: `🚌 ${tr("{line} 버스가 곧 와요", { line: leg.route })}`,
+		title: `🚌 ${tr("{line} 버스가 곧 와요", { line: busLabel(leg.route) })}`,
 		body: ""
 	} : {
 		title: `🚇 ${tr("{line} {place} 방면 열차가 곧 와요", {
@@ -1026,7 +1026,7 @@ function boardAlertText(leg) {
 }
 function alightAlertText(leg) {
 	return {
-		title: leg.type === "bus" ? `🚌 ${tr("다음 정류장 {place}에서 내리세요", { place: leg.to })}` : `🚇 ${tr("다음 역 {place}에서 내리세요", { place: leg.to })}`,
+		title: leg.type === "bus" ? `🚌 ${tr("다음 정류장 {place}에서 내리세요", { place: shownStop(leg, leg.to) })}` : `🚇 ${tr("다음 역 {place}에서 내리세요", { place: shownStop(leg, leg.to) })}`,
 		body: ""
 	};
 }

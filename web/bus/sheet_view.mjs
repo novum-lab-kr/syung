@@ -1,6 +1,7 @@
 import { tr } from "../i18n/index.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
+import { KoName } from "../components/place_search.mjs";
 // web/bus/sheet_view.tsx
 var BUS_ICON = /* @__PURE__ */ a("svg", {
 	viewBox: "0 0 24 24",
@@ -68,7 +69,7 @@ function Hero({ hero }) {
 			/* @__PURE__ */ a(Badge, { badge: hero.badges[0] }),
 			/* @__PURE__ */ a("span", {
 				class: "bus-hero-dir",
-				children: hero.direction
+				children: [hero.direction, /* @__PURE__ */ a(KoName, { ko: hero.badges[0].ko })]
 			}),
 			hero.onMap && /* @__PURE__ */ a("span", {
 				class: "bus-hero-on",
@@ -182,7 +183,7 @@ function Row({ row }) {
 	] });
 	return row.live ? /* @__PURE__ */ a("button", {
 		type: "button",
-		class: "bus-row",
+		class: row.badge.ko ? "bus-row has-ko" : "bus-row",
 		"data-bus-route": row.routeId,
 		"aria-pressed": row.pressed,
 		children: [inner, /* @__PURE__ */ a("span", {
@@ -190,7 +191,7 @@ function Row({ row }) {
 			children: tr(", 곧 올 버스 따라가기")
 		})]
 	}) : /* @__PURE__ */ a("div", {
-		class: "bus-row",
+		class: row.badge.ko ? "bus-row has-ko" : "bus-row",
 		children: inner
 	});
 }
@@ -251,8 +252,8 @@ function StopSheet({ view }) {
 					type: "button",
 					"data-bus-route": item.routeId,
 					"aria-pressed": item.pressed,
-					children: item.name
-				}) : /* @__PURE__ */ a("span", { children: item.name }))]
+					children: [item.name, /* @__PURE__ */ a(KoName, { ko: item.ko })]
+				}) : /* @__PURE__ */ a("span", { children: [item.name, /* @__PURE__ */ a(KoName, { ko: item.ko })] }))]
 			})
 		]
 	});
@@ -261,11 +262,15 @@ function RouteSheet({ view }) {
 	return /* @__PURE__ */ a(M, { children: [
 		/* @__PURE__ */ a("h3", {
 			tabIndex: -1,
-			children: [/* @__PURE__ */ a("span", {
-				class: "bus-type",
-				style: `--bus-color:${view.typeColor}`,
-				children: view.typeName
-			}), ` ${tr("{line}번", { line: view.name })}`]
+			children: [
+				/* @__PURE__ */ a("span", {
+					class: "bus-type",
+					style: `--bus-color:${view.typeColor}`,
+					children: view.typeName
+				}),
+				` ${tr("{line}번", { line: view.name })}`,
+				/* @__PURE__ */ a(KoName, { ko: view.ko })
+			]
 		}),
 		view.grid && /* @__PURE__ */ a("dl", {
 			class: "bus-detail-grid",

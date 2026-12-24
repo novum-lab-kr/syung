@@ -1,6 +1,8 @@
 import { lang } from "../i18n/index.mjs";
-import { latinPoiFeatures } from "../lib/romanize.mjs";
+import { latinBaseFeatures, latinPoiFeatures } from "../lib/romanize.mjs";
+import { nameReader } from "../lib/place-name.mjs";
 import { afterTurn } from "../ui/heading_up.mjs";
+import { linesText, linesWidth, withLines } from "../lib/label-lines.mjs";
 import { buildingHeightExpr } from "./building_props.mjs";
 import { addBuildingNames, addBuildingSource } from "./buildings.mjs";
 import { ROAD_SOURCE, addRoadSource } from "./real_roads.mjs";
@@ -355,24 +357,68 @@ function addPoiIcons(map) {
 }
 var POI_LATIN_SOURCE = "bm-poi-latin";
 var POI_LATIN_MINZOOM = 15;
+var POI_EM = 8;
+var BASE_EM = 10;
 function followLatinPoi(map, keys) {
 	const labels = /* @__PURE__ */ new Map();
+	followTileNames(map, POI_LATIN_SOURCE, POI_LATIN_MINZOOM, (box) => withLines(latinPoiFeatures(map.querySourceFeatures("ofm", {
+		sourceLayer: "poi",
+		filter: ["has", "name"]
+	}), keys, box, labels, nameReader()), "label", POI_EM));
+}
+var BASE_LATIN_SOURCE = "bm-base-latin";
+var BASE_LATIN_LAYERS = [
+	{
+		kind: "place",
+		layer: "place",
+		minzoom: 10
+	},
+	{
+		kind: "water",
+		layer: "water_name",
+		minzoom: 11
+	},
+	{
+		kind: "road",
+		layer: "transportation_name",
+		minzoom: 13
+	},
+	{
+		kind: "park",
+		layer: "park",
+		minzoom: 14
+	}
+];
+var tileNameKeys = (code) => code === "ja" ? ["name:ja"] : placeNameKeys(code);
+function followLatinBase(map, keys) {
+	const labels = /* @__PURE__ */ new Map();
+	followTileNames(map, BASE_LATIN_SOURCE, 10, (box) => BASE_LATIN_LAYERS.filter(({ minzoom }) => map.getZoom() >= minzoom).flatMap(({ kind, layer }) => {
+		const own = BASE_LABEL_FILTER[kind];
+		const features = latinBaseFeatures(map.querySourceFeatures("ofm", {
+			sourceLayer: layer,
+			filter: [
+				"all",
+				["has", "name:nonlatin"],
+				...keys.map((key) => ["!", ["has", key]]),
+				...own ? [own] : []
+			]
+		}), kind, box, labels, placeNameKeys(lang()), nameReader());
+		return kind === "road" ? features : withLines(features, "label", BASE_EM);
+	}));
+}
+function followTileNames(map, sourceId, minzoom, build) {
 	let lastKey = "", timer = 0;
 	const rebuild = () => {
 		timer = 0;
-		const source = map.getSource(POI_LATIN_SOURCE);
-		if (!source || map.getZoom() < POI_LATIN_MINZOOM) return;
+		const source = map.getSource(sourceId);
+		if (!source || map.getZoom() < minzoom) return;
 		const bounds = map.getBounds(), padLng = (bounds.getEast() - bounds.getWest()) / 2, padLat = (bounds.getNorth() - bounds.getSouth()) / 2;
-		const west = bounds.getWest() - padLng, east = bounds.getEast() + padLng, south = bounds.getSouth() - padLat, north = bounds.getNorth() + padLat;
-		const features = latinPoiFeatures(map.querySourceFeatures("ofm", {
-			sourceLayer: "poi",
-			filter: ["has", "name"]
-		}), keys, {
-			west,
-			east,
-			south,
-			north
-		}, labels);
+		const features = build({
+			west: bounds.getWest() - padLng,
+			east: bounds.getEast() + padLng,
+			south: bounds.getSouth() - padLat,
+			north: bounds.getNorth() + padLat
+		});
 		const setKey = JSON.stringify(features);
 		if (setKey === lastKey) return;
 		lastKey = setKey;
@@ -391,6 +437,30 @@ function followLatinPoi(map, keys) {
 	});
 	soon();
 }
+var BASE_LABEL_FILTER = {
+	road: [
+		"in",
+		["get", "class"],
+		["literal", [
+			"motorway",
+			"trunk",
+			"primary",
+			"secondary",
+			"tertiary"
+		]]
+	],
+	place: [
+		"in",
+		["get", "class"],
+		["literal", [
+			"city",
+			"town",
+			"suburb",
+			"quarter",
+			"neighbourhood"
+		]]
+	]
+};
 var BASE_ROAD_LAYERS = [
 	"bm-road-far",
 	"bm-road-path",
@@ -761,10 +831,17 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 	try {
 		if (!map.getGlyphs?.()) map.setGlyphs("https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf");
 	} catch {}
+	const foreign = lang() !== "ko";
+	const plain = foreign ? [
+		"case",
+		["has", "name:nonlatin"],
+		"",
+		["get", "name"]
+	] : ["get", "name"];
 	const name = [
 		"coalesce",
-		...placeNameKeys(lang()).map((key) => ["get", key]),
-		["get", "name"]
+		...tileNameKeys(lang()).map((key) => ["get", key]),
+		plain
 	], font = ["Noto Sans Regular"], halo = {
 		"text-halo-color": "rgba(255,255,255,.9)",
 		"text-halo-width": 1.4
@@ -786,42 +863,60 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 			"line-dasharray": [3, 2]
 		}
 	});
-	const sym = (id, layer, filter, minzoom, layout, paint) => map.addLayer({
-		id,
-		type: "symbol",
-		source: "ofm",
-		"source-layer": layer,
-		...filter ? { filter } : {},
-		minzoom,
-		layout: {
-			"text-field": name,
-			"text-font": font,
-			...layout
-		},
-		paint: {
-			...halo,
-			...paint
+	if (foreign) map.addSource(BASE_LATIN_SOURCE, {
+		type: "geojson",
+		data: {
+			type: "FeatureCollection",
+			features: []
 		}
-	}, "routes");
-	sym("bm-label-water", "water_name", null, 11, {
+	});
+	const sym = (kind, layer, minzoom, layout, paint) => {
+		const id = `bm-label-${kind}`, own = BASE_LABEL_FILTER[kind], look = {
+			type: "symbol",
+			minzoom,
+			paint: {
+				...halo,
+				...paint
+			}
+		};
+		map.addLayer({
+			...look,
+			id,
+			source: "ofm",
+			"source-layer": layer,
+			...own ? { filter: own } : {},
+			layout: {
+				"text-field": name,
+				"text-font": font,
+				...layout
+			}
+		}, "routes");
+		if (foreign) map.addLayer({
+			...look,
+			id: `${id}-latin`,
+			source: BASE_LATIN_SOURCE,
+			filter: [
+				"==",
+				["get", "kind"],
+				kind
+			],
+			layout: {
+				"text-field": linesText("label"),
+				"text-font": font,
+				"text-max-width": linesWidth(BASE_EM),
+				...layout
+			}
+		}, "routes");
+	};
+	sym("water", "water_name", 11, {
 		"text-size": 12,
 		"text-letter-spacing": .1
 	}, { "text-color": "#5d8aa3" });
-	sym("bm-label-park", "park", null, 14, {
+	sym("park", "park", 14, {
 		"text-size": 11,
 		"symbol-placement": "point"
 	}, { "text-color": "#5f8a5a" });
-	sym("bm-label-road", "transportation_name", [
-		"in",
-		["get", "class"],
-		["literal", [
-			"motorway",
-			"trunk",
-			"primary",
-			"secondary",
-			"tertiary"
-		]]
-	], 13, {
+	sym("road", "transportation_name", 13, {
 		"text-size": [
 			"interpolate",
 			["linear"],
@@ -858,7 +953,6 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 			]]
 		]
 	];
-	const foreign = lang() !== "ko";
 	if (foreign) map.addSource(POI_LATIN_SOURCE, {
 		type: "geojson",
 		data: {
@@ -870,7 +964,7 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 		source: "ofm",
 		"source-layer": "poi"
 	};
-	const poiText = foreign ? ["get", "label"] : name;
+	const poiText = foreign ? linesText("label") : name;
 	map.addLayer({
 		id: "bm-label-shop",
 		type: "symbol",
@@ -909,7 +1003,7 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 			"text-size": 11,
 			"text-anchor": "top",
 			"text-offset": [0, .75],
-			"text-max-width": 8,
+			"text-max-width": linesWidth(POI_EM),
 			"icon-image": [
 				"concat",
 				"poi-",
@@ -933,6 +1027,7 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 			"text-field": poiText,
 			"text-font": font,
 			"text-size": 11,
+			"text-max-width": linesWidth(BASE_EM),
 			"text-anchor": "top",
 			"text-offset": [
 				"match",
@@ -968,17 +1063,7 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 		foreign
 	});
 	if (map.getLayer("station-labels")) map.moveLayer("station-labels");
-	sym("bm-label-place", "place", [
-		"in",
-		["get", "class"],
-		["literal", [
-			"city",
-			"town",
-			"suburb",
-			"quarter",
-			"neighbourhood"
-		]]
-	], 10, {
+	sym("place", "place", 10, {
 		"text-size": [
 			"match",
 			["get", "class"],
@@ -992,7 +1077,10 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 		],
 		"text-letter-spacing": .05
 	}, { "text-color": "#56656a" });
-	if (foreign) followLatinPoi(map, placeNameKeys(lang()));
+	if (foreign) {
+		followLatinPoi(map, placeNameKeys(lang()));
+		followLatinBase(map, tileNameKeys(lang()));
+	}
 	addCityLayers(map, { pack: CITY_STYLE });
 	applyTheme();
 }

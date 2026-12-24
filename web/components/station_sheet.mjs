@@ -1,7 +1,7 @@
-import { liveText, tr } from "../i18n/index.mjs";
+import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
-import { eventKindColor } from "../map/events.mjs";
+import { eventKindColor, eventKindLabel } from "../map/events.mjs";
 import { CrowdNowLine } from "./crowd_line.mjs";
 // web/components/station_sheet.tsx
 function Head({ name, chips, sub, crowd }) {
@@ -116,7 +116,7 @@ function CoursePlaceCard({ place }) {
 					/* @__PURE__ */ a("span", {
 						class: "muted",
 						style: place.kind ? { background: eventKindColor(place.kind) } : void 0,
-						children: [liveText(place.kind), place.walk].filter(Boolean).join(" · ")
+						children: [eventKindLabel(place.kind), place.walk].filter(Boolean).join(" · ")
 					}),
 					place.event && /* @__PURE__ */ a("span", {
 						class: "course-event",

@@ -69,10 +69,10 @@ function createPopups({ map, maplibregl, planner, colors, age, destLabel, trainP
 			hour12: false
 		}) : "-";
 		return {
-			station: String(t.station),
-			status: String(t.status),
-			direction: String(t.direction),
-			destination: String(t.destination || "-"),
+			station: stationName(String(t.station)),
+			status: liveText(String(t.status)),
+			direction: liveText(String(t.direction)),
+			destination: stationName(String(t.destination || "-")),
 			recorded: String(t.receivedAt || "-").slice(11),
 			ageSec: Math.round(age(t.receivedAt)),
 			fetched: kst(live.feed.fetchedAt)

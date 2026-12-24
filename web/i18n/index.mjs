@@ -77,11 +77,13 @@ function trPieces(ko, vars, pieces) {
 }
 var names = {};
 var live = {};
+var looseNames = null;
 var livePatterns = [];
 function setPublicWords(nextNames, nextLive) {
 	names = nextNames && typeof nextNames === "object" ? nextNames : {};
 	live = nextLive && typeof nextLive === "object" ? nextLive : {};
 	livePatterns = [];
+	looseNames = null;
 	for (const pattern of Array.isArray(live.patterns) ? live.patterns : []) try {
 		livePatterns.push({
 			re: new RegExp(pattern.re, "u"),
@@ -95,8 +97,24 @@ function publicWordsReady() {
 	if (current === "ko" || !pending || typeof pending.then !== "function") return Promise.resolve();
 	return pending.then(([nextNames, nextLive]) => setPublicWords(nextNames, nextLive), () => {});
 }
+var looseKey = (ko) => ko.replace(/\s*\([^)]*\)$/, "").replace(/[\s.·]/g, "");
+function looseName(ko) {
+	if (!looseNames) {
+		looseNames = /* @__PURE__ */ new Map();
+		for (const [key, name] of Object.entries(names.stations ?? {})) if (!looseNames.has(looseKey(key))) looseNames.set(looseKey(key), name);
+	}
+	return looseNames.get(looseKey(ko));
+}
 function stationName(ko) {
 	if (current === "ko" || !ko) return ko;
+	const known = knownStation(ko);
+	if (known) return known;
+	const [, place = "", tail = ""] = /^(.+?)(종착|지선|순환)$/.exec(ko.trim()) ?? [];
+	const base = place && knownStation(place);
+	if (!base) return ko;
+	return tail === "종착" ? base : `${base} (${tail === "지선" ? tr("지선") : tr("순환")})`;
+}
+function knownStation(ko) {
 	const table = names.stations ?? {};
 	const plain = ko.trim();
 	const alias = live.stationAliases?.[plain];
@@ -111,7 +129,7 @@ function stationName(ko) {
 		const hit = key ? table[key] : void 0;
 		if (hit) return hit;
 	}
-	return ko;
+	return looseName(plain);
 }
 function lineName(ko) {
 	if (current === "ko" || !ko) return ko;

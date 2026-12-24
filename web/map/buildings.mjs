@@ -1,6 +1,7 @@
 import { serverUrl } from "../lib/server_url.mjs";
-import { romanizeKorean } from "../lib/romanize.mjs";
+import { nameReader } from "../lib/place-name.mjs";
 import { afterTurn } from "../ui/heading_up.mjs";
+import { linesText, linesWidth, withLines } from "../lib/label-lines.mjs";
 import { buildingNamePoints, isBuildingTile } from "./building_props.mjs";
 var BUILDING_NAME_LAYER = "bm-label-bld";
 var BUILDING_NAME_SOURCE = "bm-bld-name";
@@ -100,6 +101,7 @@ function setBuildingKind(map, kind) {
 	current = kind;
 	for (const { spec, before } of saved.reverse()) map.addLayer(spec, before && map.getLayer(before) ? before : void 0);
 }
+var NAME_EM = 7;
 function addBuildingNames(map, { before, font, halo, foreign, filter }) {
 	map.addSource(BUILDING_NAME_SOURCE, {
 		type: "geojson",
@@ -115,7 +117,7 @@ function addBuildingNames(map, { before, font, halo, foreign, filter }) {
 		minzoom: NAME_MINZOOM,
 		filter,
 		layout: {
-			"text-field": ["get", "label"],
+			"text-field": linesText("label"),
 			"text-font": font,
 			"text-size": [
 				"interpolate",
@@ -126,7 +128,7 @@ function addBuildingNames(map, { before, font, halo, foreign, filter }) {
 				19,
 				10.5
 			],
-			"text-max-width": 7,
+			"text-max-width": linesWidth(NAME_EM),
 			"text-padding": 6,
 			"symbol-sort-key": ["get", "rank"]
 		},
@@ -136,7 +138,7 @@ function addBuildingNames(map, { before, font, halo, foreign, filter }) {
 			"text-color": "#66737a"
 		}
 	}, before);
-	const label = foreign ? (name) => romanizeKorean(name) : (name) => name;
+	const label = foreign ? nameReader().korean : (name) => name;
 	let lastKey = "", timer = 0;
 	const rebuild = () => {
 		timer = 0;
@@ -158,7 +160,7 @@ function addBuildingNames(map, { before, font, halo, foreign, filter }) {
 		} catch {
 			return;
 		}
-		const features = buildingNamePoints(found, box, label);
+		const features = withLines(buildingNamePoints(found, box, label), "label", NAME_EM);
 		const setKey = JSON.stringify(features);
 		if (setKey === lastKey) return;
 		lastKey = setKey;

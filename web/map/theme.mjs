@@ -183,9 +183,9 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 			["bm-label-shop", P.poi],
 			["bm-label-shop-kr", P.poi],
 			["bm-label-bld", P.bldName]
-		]) {
-			set(id, "text-color", c);
-			set(id, "text-halo-color", P.halo);
+		]) for (const layer of [id, `${id}-latin`]) {
+			set(layer, "text-color", c);
+			set(layer, "text-halo-color", P.halo);
 		}
 		set("station-labels", "text-color", P.stationText);
 		set("station-labels", "text-halo-color", P.halo);

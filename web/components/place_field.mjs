@@ -1,5 +1,5 @@
 import { tr } from "../i18n/index.mjs";
-import { placeWords } from "../lib/place-name.mjs";
+import { addressLabel, placeWords } from "../lib/place-name.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { KoName } from "./place_search.mjs";
 // web/components/place_field.tsx
@@ -22,7 +22,7 @@ function PlaceResults({ id, label, hidden, rows, onPick }) {
 					event.stopPropagation();
 					onPick(found);
 				},
-				children: [/* @__PURE__ */ a("b", { children: [main, /* @__PURE__ */ a(KoName, { ko })] }), /* @__PURE__ */ a("small", { children: found.address })]
+				children: [/* @__PURE__ */ a("b", { children: [main, /* @__PURE__ */ a(KoName, { ko })] }), /* @__PURE__ */ a("small", { children: addressLabel(found.address) })]
 			}) });
 		})
 	});

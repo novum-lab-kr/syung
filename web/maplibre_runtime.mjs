@@ -3,6 +3,7 @@ import { NEW_NAMES, createRouter, key, normStatus } from "./lib/routing.mjs";
 import { seoulSun, sunPosition as sunPosition$1 } from "./lib/sun.mjs";
 import { APP_SERVER_ORIGIN, appMapMode, serverUrl } from "./lib/server_url.mjs";
 import "./lib/romanize.mjs";
+import "./lib/katakana.mjs";
 import "./lib/place-name.mjs";
 import "./lib/course.mjs";
 import "./lib/place-search.mjs";
@@ -78,6 +79,7 @@ import { createHeadingClock, delayText, gapText, platformName, refreshHz } from 
 import { createTrainOverlay } from "./map/overlay.mjs";
 import { StaticLayer } from "./map/static_layer.mjs";
 import { monumentBuildingFilter } from "./city/monuments_data.mjs";
+import "./lib/label-lines.mjs";
 import { buildingHeightM, nearBox as nearBox$1 } from "./map/building_props.mjs";
 import { BUILDING_NAME_LAYER, setBuildingKind } from "./map/buildings.mjs";
 import "./city/road_width.mjs";
@@ -125,7 +127,7 @@ import { ExitPillars, StationNameLayer } from "./map/platform.mjs";
 import { createTrainPlanner } from "./trains/plan.mjs";
 import { buildingDepthClass, trainLayerClass } from "./trains/draw.mjs";
 import { clearEventModal, drawEventModal } from "./components/event_modal.mjs";
-import { createFunPlaceLayer, funPlaceRowView, funPlaceRows, funPlaceTapInfo, funPlaceView } from "./map/fun_places.mjs";
+import { createFunPlaceLayer, funPlaceRouteName, funPlaceRowView, funPlaceRows, funPlaceTapInfo, funPlaceView } from "./map/fun_places.mjs";
 import { drawEventList } from "./components/event_list.mjs";
 import { createEventSheet } from "./ui/event_sheet.mjs";
 import "./components/shop_glyph.mjs";
@@ -4348,10 +4350,9 @@ function showFunPlace(place, others) {
 			if (next) showFunPlace(next, [place, ...others.filter((other) => other !== next)]);
 		},
 		onRoute: () => {
-			const { name } = funPlaceView(place, null, []);
 			closeFunPlace();
 			routeToEvent({
-				name,
+				name: funPlaceRouteName(place),
 				lat: place.lat,
 				lng: place.lng
 			});

@@ -1,4 +1,5 @@
 import { lineName, stationName, tr, trPieces } from "../i18n/index.mjs";
+import { busLabel, placeLabel, placeWords } from "./place-name.mjs";
 import { rideList } from "./ride-along.mjs";
 // web/lib/ride-share.mts
 var SHARE_PATH = /^\/(share|s)\/([^/]*)\/?$/;
@@ -106,12 +107,12 @@ function toward(word) {
 	const final = code % 28;
 	return final === 0 || final === 8 ? "로" : "으로";
 }
-var busName = (line) => tr("{line}번", { line });
+var busName = (line) => tr("{line}번", { line: busLabel(line) });
 var vehicleName = (line, vehicle) => vehicle === "bus" ? busName(line) : lineName(line);
 function shareNames(reply) {
 	if (reply.status === "ended") return reply;
-	const named = (name, vehicle) => vehicle === "bus" ? name : stationName(name);
-	const listed = (names, vehicle) => vehicle === "bus" ? names : names && names.map(stationName);
+	const named = (name, vehicle) => vehicle === "bus" ? placeLabel(name) : stationName(name);
+	const listed = (names, vehicle) => names && names.map((name) => named(name, vehicle));
 	const legs = reply.legs && reply.legs.map((leg) => ({
 		...leg,
 		from: named(leg.from, leg.vehicle),
@@ -133,8 +134,8 @@ function shareNames(reply) {
 	};
 	return {
 		...reply,
-		to: stationName(reply.to),
-		from: reply.from && stationName(reply.from),
+		to: placeWords(reply.to, true).main,
+		from: reply.from && placeWords(reply.from, true).main,
 		now: reply.now && named(reply.now, reply.vehicle),
 		next: reply.next && named(reply.next, reply.vehicle),
 		stations: listed(reply.stations, reply.vehicle),

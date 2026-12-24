@@ -144,7 +144,6 @@ var WORD_BREAK = /[\s(·\-/]/;
 function capitalize(text) {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
-var JOINT = "";
 var LATIN_OR_DIGIT = /[A-Za-z0-9\u00c0-\u024f]/;
 var UNITS = /* @__PURE__ */ new Set([
 	"동",
@@ -251,9 +250,9 @@ var endsWithAny = (text, endings) => endings.some((ending) => text.endsWith(endi
 function jointWord(word) {
 	if (word.length >= 3 && word.endsWith("점")) {
 		const place = word.slice(0, -1);
-		return endsWithAny(word, SHOP_NOUNS) && !endsWithAny(place, BRANCH_PLACES) ? word : `${place}${JOINT}점`;
+		return endsWithAny(word, SHOP_NOUNS) && !endsWithAny(place, BRANCH_PLACES) ? word : `${place}점`;
 	}
-	if (word.length >= 4 && word.endsWith("거리") && !endsWithAny(word, STREET_NOUNS)) return `${word.slice(0, -2)}${JOINT}거리`;
+	if (word.length >= 4 && word.endsWith("거리") && !endsWithAny(word, STREET_NOUNS)) return `${word.slice(0, -2)}거리`;
 	return word;
 }
 function spaceOut(text) {
@@ -261,7 +260,7 @@ function spaceOut(text) {
 	for (const run of text.match(/[가-힣]+|[^가-힣]+/g) ?? []) {
 		const touching = LATIN_OR_DIGIT.test(spaced.slice(-1));
 		if (!hasHangul(run)) spaced += /[가-힣]$/.test(spaced) && LATIN_OR_DIGIT.test(run.charAt(0)) ? ` ${run}` : run;
-		else if (touching && UNITS.has(run)) spaced += JOINT + run;
+		else if (touching && UNITS.has(run)) spaced += "" + run;
 		else spaced += (touching ? " " : "") + jointWord(run);
 	}
 	return spaced;
@@ -276,7 +275,7 @@ function romanizeKorean(text) {
 		if (offset < 0 || offset >= SYLLABLE_COUNT) {
 			if (pendingFinal) pieces.push(FINAL[pendingFinal] ?? "");
 			pendingFinal = 0;
-			pieces.push(char === JOINT ? "-" : char);
+			pieces.push(char === "" ? "-" : char);
 			wordStart = WORD_BREAK.test(char);
 			continue;
 		}
@@ -292,20 +291,32 @@ function romanizeKorean(text) {
 	return pieces.join("");
 }
 function romanizeRoad(name) {
-	return romanizeKorean(name.replace(/(\d)([가-힣])길/g, (_, digit, branch) => `${digit}${romanizeKorean(branch).toLowerCase()}-gil`).replace(/([가-힣])(대로|로|길)(?![가-힣])/g, (found, before, kind) => before === "도" && kind === "로" ? found : `${before}${JOINT}${kind}`));
+	return romanizeKorean(name.replace(/(\d)([가-힣])길/g, (_, digit, branch) => `${digit}${romanizeKorean(branch).toLowerCase()}-gil`).replace(/([가-힣])(대로|로|길)(?![가-힣])/g, (found, before, kind) => before === "도" && kind === "로" ? found : `${before}${kind}`));
 }
-function latinPlaceLabel(properties, keys) {
-	for (const key of [
-		...keys,
-		"name:ko-Latn",
-		"name"
-	]) {
+var LATIN_READER = {
+	korean: romanizeKorean,
+	road: romanizeRoad,
+	latin: true
+};
+var ADDRESS_TAIL = /-(?:daero|ro|gil|dong|ri|ga|gu|eup|myeon)$/i;
+var lettersOnly = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+function isRomanized(name, value) {
+	if (ADDRESS_TAIL.test(value.trim()) && !/\s(?:of|and|the)\s/i.test(value)) return true;
+	const letters = lettersOnly(value);
+	return letters === lettersOnly(romanizeKorean(name)) || letters === lettersOnly(romanizeRoad(name));
+}
+function latinPlaceLabel(properties, keys, reader = LATIN_READER, road = false) {
+	const name = typeof properties.name === "string" ? properties.name : "";
+	for (const key of [...keys, ...reader.latin ? ["name:ko-Latn"] : []]) {
 		const value = properties[key];
-		if (typeof value === "string" && value.trim()) return romanizeKorean(value);
+		if (typeof value !== "string" || !value.trim()) continue;
+		if (!reader.latin && key !== "name:ja" && hasHangul(name) && (road || isRomanized(name, value))) continue;
+		return reader.korean(value);
 	}
-	return null;
+	if (!name.trim()) return null;
+	return road ? reader.road(name) : reader.korean(name);
 }
-function latinPoiFeatures(found, keys, box, labels) {
+function latinPoiFeatures(found, keys, box, labels, reader = LATIN_READER) {
 	const seen = /* @__PURE__ */ new Set();
 	const features = [];
 	const nameKeys = [
@@ -321,7 +332,7 @@ function latinPoiFeatures(found, keys, box, labels) {
 		const labelKey = nameKeys.map((name) => String(props[name] ?? "")).join("|");
 		let label = labels.get(labelKey);
 		if (label === void 0) {
-			label = latinPlaceLabel(props, keys);
+			label = latinPlaceLabel(props, keys, reader);
 			labels.set(labelKey, label);
 		}
 		if (!label) continue;
@@ -351,4 +362,49 @@ function latinPoiFeatures(found, keys, box, labels) {
 	}
 	return features;
 }
-export { hasHangul, latinPlaceLabel, latinPoiFeatures, romanizeKorean, romanizeRoad };
+function touches(coordinates, box) {
+	let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+	for (const value of coordinates.flat(Infinity).entries()) {
+		const [at, degree] = value;
+		if (at % 2 === 0) {
+			west = Math.min(west, degree);
+			east = Math.max(east, degree);
+		} else {
+			south = Math.min(south, degree);
+			north = Math.max(north, degree);
+		}
+	}
+	return west <= box.east && east >= box.west && south <= box.north && north >= box.south;
+}
+function latinBaseFeatures(found, kind, box, labels, keys = [], reader = LATIN_READER) {
+	const seen = /* @__PURE__ */ new Set();
+	const features = [];
+	for (const { properties, geometry } of found) {
+		const name = properties.name;
+		if (typeof name !== "string" || !name.trim() || !("coordinates" in geometry) || !touches(geometry.coordinates, box)) continue;
+		const labelKey = [
+			kind,
+			name,
+			...[...keys, "name:ko-Latn"].map((key) => String(properties[key] ?? ""))
+		].join("|");
+		let label = labels.get(labelKey);
+		if (label === void 0) {
+			label = latinPlaceLabel(properties, keys, reader, kind === "road") ?? name;
+			labels.set(labelKey, label);
+		}
+		const copyKey = `${label}|${JSON.stringify(geometry.coordinates)}`;
+		if (seen.has(copyKey)) continue;
+		seen.add(copyKey);
+		features.push({
+			type: "Feature",
+			geometry,
+			properties: {
+				kind,
+				label,
+				class: properties.class
+			}
+		});
+	}
+	return features;
+}
+export { LATIN_READER, hasHangul, isRomanized, latinBaseFeatures, latinPlaceLabel, latinPoiFeatures, romanizeKorean, romanizeRoad, spaceOut };

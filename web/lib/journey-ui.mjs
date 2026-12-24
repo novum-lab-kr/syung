@@ -1,6 +1,6 @@
-import { lineName, stationName, tr, withLang } from "../i18n/index.mjs";
+import { lang, lineName, liveText, stationName, tr, withLang } from "../i18n/index.mjs";
 import { appMapMode, serverUrl } from "./server_url.mjs";
-import { placeLabel } from "./place-name.mjs";
+import { busLabel, placeLabel } from "./place-name.mjs";
 import { courseView } from "./course.mjs";
 import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, sharedFromName, swappedEnds } from "./place-search.mjs";
 import { createTimeWheel } from "./time-wheel.mjs";
@@ -66,9 +66,13 @@ var hm = (t) => {
 };
 var legSecs = (l) => l.type === "walk" ? l.seconds : Math.max(60, (hm(l.arrives) - hm(l.departs) + 1440) % 1440 * 60);
 var legColorOf = (l, colors) => l.type === "bus" ? l.color : colors[l.line] || "#888";
-var legName = (l) => l.type === "bus" ? l.route : lineName(l.line);
+var trainSpot = (text) => {
+	const [, station, status] = /^(.+?) ((?:전전역 |전역 )?(?:진입|도착|출발)|운행 중)$/.exec(text) ?? [];
+	return lang() === "ko" || !station || !status ? stationName(text) : `${stationName(station)} (${liveText(status)})`;
+};
+var legName = (l) => l.type === "bus" ? busLabel(l.route) : lineName(l.line);
 var legShort = (l) => {
-	if (l.type === "bus") return l.route;
+	if (l.type === "bus") return busLabel(l.route);
 	const short = l.line.replace(/호선$/, "").replace(/선$/, "");
 	return /^\d+$/.test(short) || lineName(l.line) === l.line ? short : lineName(l.line);
 };
@@ -80,7 +84,7 @@ function walkText(prev, next, exit, label) {
 	const out = prev?.type === "ride" && door ? tr("{exit}로 나와 ", { exit: door }) : "";
 	if (!next) return `${out}${tr("목적지까지 걸어서")}`;
 	if (next.type === "walk") return `${out}${label ? tr("{label} 걸어서", { label }) : tr("걸어서 이동")}`;
-	if (next.type === "bus") return `${out}${tr("{stop} 정류장까지 걸어서", { stop: next.from ?? "" })}`;
+	if (next.type === "bus") return `${out}${tr("{stop} 정류장까지 걸어서", { stop: placeLabel(next.from ?? "") })}`;
 	return prev?.type !== "ride" && door ? tr("{station}역 {exit}까지 걸어서", {
 		station: stationName(next.from ?? ""),
 		exit: door
@@ -105,7 +109,7 @@ function routeSteps(legs, ends, colors, times = null) {
 			});
 			return;
 		}
-		const bus = leg.type === "bus", place = (name) => bus ? name ?? "" : tr("{station}역", { station: stationName(name ?? "") });
+		const bus = leg.type === "bus", place = (name) => bus ? placeLabel(name ?? "") : tr("{station}역", { station: stationName(name ?? "") });
 		const color = bus ? leg.color ?? "#888" : colors[leg.line ?? ""] || "#888", ink = inkOn(color);
 		const others = bus ? leg.alternatives ?? [] : [];
 		const chips = bus ? [{
@@ -119,7 +123,7 @@ function routeSteps(legs, ends, colors, times = null) {
 			color: other.color,
 			ink: inkOn(other.color),
 			side: other.boardAt ? tr("옆 {far}", { far: sideStop(other.boardAt) }) : null,
-			detail: other.boardAt ? `${other.boardAt.name}${other.boardAt.ars ? ` ${other.boardAt.ars}` : ""} · ${tr("걸어서 {far}", { far: sideStop(other.boardAt) })}${other.boardAt.exit ? ` · ${tr("{n}번 출구 쪽", { n: other.boardAt.exit })}` : ""}` : null
+			detail: other.boardAt ? `${placeLabel(other.boardAt.name)}${other.boardAt.ars ? ` ${other.boardAt.ars}` : ""} · ${tr("걸어서 {far}", { far: sideStop(other.boardAt) })}${other.boardAt.exit ? ` · ${tr("{n}번 출구 쪽", { n: other.boardAt.exit })}` : ""}` : null
 		}))] : [];
 		const minutes = rideMinutes(leg), waits = times && (leg.wait ?? 0) > 60 ? tr("{n}분 기다림", { n: min(leg.wait ?? 0) }) : null;
 		const info = [
@@ -127,7 +131,7 @@ function routeSteps(legs, ends, colors, times = null) {
 			minutes ? tr("{n}분", { n: minutes }) : null,
 			waits
 		].filter(Boolean).join(" · ");
-		const toward = bus ? leg.toward ? tr("{place} 방면", { place: leg.toward }) : null : leg.destination ? tr("{place} 방면", { place: stationName(leg.destination) }) : leg.direction || null;
+		const toward = bus ? leg.toward ? tr("{place} 방면", { place: placeLabel(leg.toward) }) : null : leg.destination ? tr("{place} 방면", { place: stationName(leg.destination) }) : leg.direction ? liveText(leg.direction) : null;
 		rows.push({
 			kind: "board",
 			name: tr("{place} 승차", { place: place(leg.from) }),
@@ -138,11 +142,11 @@ function routeSteps(legs, ends, colors, times = null) {
 			color,
 			ink,
 			bus,
-			chip: bus ? leg.route ?? "" : lineName(leg.line ?? ""),
+			chip: bus ? busLabel(leg.route ?? "") : lineName(leg.line ?? ""),
 			toward,
 			chips,
 			info,
-			live: times && !bus && leg.realtime ? tr("실시간 · 지금 {place}", { place: stationName(leg.trainNow ?? "") }) : null
+			live: times && !bus && leg.realtime ? tr("실시간 · 지금 {place}", { place: trainSpot(leg.trainNow ?? "") }) : null
 		}, {
 			kind: "alight",
 			name: tr("{place} 하차", { place: place(leg.to) }),
@@ -152,7 +156,7 @@ function routeSteps(legs, ends, colors, times = null) {
 				route: other.route,
 				color: other.color,
 				ink: inkOn(other.color),
-				where: other.alightAt.name
+				where: placeLabel(other.alightAt.name)
 			}] : [])
 		});
 	});

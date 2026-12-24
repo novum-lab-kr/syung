@@ -1,5 +1,7 @@
+import { placeLabel, placeWords } from "../lib/place-name.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
+import { KoName } from "../components/place_search.mjs";
 import { SHOP_COLOR } from "../map/shop_kinds.mjs";
 import { ShopGlyph } from "../components/shop_glyph.mjs";
 // web/ui/building_shops_sheet.tsx
@@ -338,6 +340,7 @@ function fitTitle(text) {
 	return () => watch.disconnect();
 }
 function Header({ view }) {
+	const title = placeWords(view.title);
 	return /* @__PURE__ */ a("div", {
 		class: "bshop-head",
 		children: [/* @__PURE__ */ a("div", {
@@ -345,7 +348,7 @@ function Header({ view }) {
 			ref: fitTitle,
 			children: [/* @__PURE__ */ a("div", {
 				class: "tp-dest",
-				children: view.title
+				children: [title.main, /* @__PURE__ */ a(KoName, { ko: title.ko })]
 			}), view.sub ? /* @__PURE__ */ a("div", {
 				class: "tp-now",
 				children: view.sub
@@ -353,6 +356,7 @@ function Header({ view }) {
 		}, view.title), /* @__PURE__ */ a(Scene, { floors: view.floors })]
 	});
 }
+var signName = (shop) => placeWords(`${shop.name} ${shop.branch}`.trim()).ko;
 function BuildingShops({ view }) {
 	return /* @__PURE__ */ a("div", {
 		class: "train-inspect bshop-sheet",
@@ -373,14 +377,14 @@ function BuildingShops({ view }) {
 								class: "bshop-main",
 								children: [/* @__PURE__ */ a("b", {
 									class: "bshop-name",
-									children: shop.name
+									children: [placeLabel(shop.name), /* @__PURE__ */ a(KoName, { ko: signName(shop) })]
 								}), shop.floors.length > 1 ? /* @__PURE__ */ a("span", {
 									class: "bshop-floor",
 									children: shop.floors.join(" · ")
 								}) : null]
 							}), shop.branch ? /* @__PURE__ */ a("span", {
 								class: "bshop-branch",
-								children: shop.branch
+								children: placeLabel(shop.branch)
 							}) : null]
 						}), /* @__PURE__ */ a(ShopIcon, { kind: shop.icon })]
 					}))

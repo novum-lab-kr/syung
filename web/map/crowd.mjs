@@ -1,4 +1,5 @@
 import { tr } from "../i18n/index.mjs";
+import { crowdPlaceLabel } from "../lib/place-name.mjs";
 // web/map/crowd.mts
 var CROWD_URL = "/api/crowd";
 var CROWD_LEVELS = [
@@ -199,7 +200,7 @@ function mapData(body) {
 			geometry: feature.geometry,
 			properties: {
 				code: feature.properties.code,
-				name: feature.properties.name,
+				name: crowdPlaceLabel(feature.properties.name),
 				level: feature.properties.level,
 				levelName: CROWD_LEVELS[feature.properties.level],
 				size: feature.properties.areaM2

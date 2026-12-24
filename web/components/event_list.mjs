@@ -1,7 +1,7 @@
-import { lang, liveText, tr } from "../i18n/index.mjs";
+import { lang, tr } from "../i18n/index.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
-import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventLookId } from "../map/events.mjs";
+import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventKindLabel, eventLookId } from "../map/events.mjs";
 import { Segmented } from "./segmented.mjs";
 import { FUN_PLACE_LOOK, SIGHT_GROUPS } from "../map/fun_places.mjs";
 // web/components/event_list.tsx
@@ -158,7 +158,7 @@ var EventRowInner = ({ place, color }) => /* @__PURE__ */ a(M, { children: [/* @
 		/* @__PURE__ */ a("span", {
 			class: "muted",
 			style: place.kind ? { background: color ?? eventKindColor(place.kind) } : void 0,
-			children: [color ? place.kind : liveText(place.kind), place.walk].filter(Boolean).join(" · ")
+			children: [color ? place.kind : eventKindLabel(place.kind), place.walk].filter(Boolean).join(" · ")
 		}),
 		place.event && /* @__PURE__ */ a("span", {
 			class: "course-event",

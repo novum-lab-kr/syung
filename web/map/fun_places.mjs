@@ -1,7 +1,9 @@
 import { lang, tr } from "../i18n/index.mjs";
+import { addressLabel, placeLabel } from "../lib/place-name.mjs";
 import { safeLink } from "../lib/course.mjs";
 import { metresBetween } from "../lib/place-search.mjs";
 import { distanceText, eventLabel } from "./events.mjs";
+import { linesText, linesWidth, withLines } from "../lib/label-lines.mjs";
 // web/map/fun_places.mts
 var FUN_PLACES_URL = "/api/fun-places";
 var SOURCE = "fun-places";
@@ -156,35 +158,41 @@ var SIGHT_GROUPS = [
 ];
 var kindsOf = (group) => SIGHT_GROUPS.find(({ id }) => id === group)?.kinds ?? [];
 var inGroup = (kind, group) => group === "all" || kindsOf(group).includes(kind);
+var unsaid = (key, korean) => {
+	if (key === "name") return placeLabel(korean);
+	return key === "address" ? addressLabel(korean) : korean;
+};
 var wordOf = (place, key) => {
 	const said = place.i18n?.[lang()]?.[key];
-	return typeof said === "string" && said.trim() ? said.trim() : (place[key] ?? "").trim();
+	return typeof said === "string" && said.trim() ? said.trim() : unsaid(key, (place[key] ?? "").trim());
 };
 var LATIN_CHARS = 28;
+var NAME_EM = 9;
 function funPlaceLabel(name) {
 	if (/[^\u0000-\u024f\u2010-\u2027]/.test(name)) return eventLabel(name);
 	return name.length <= LATIN_CHARS ? name : `${name.slice(0, LATIN_CHARS).trimEnd()}…`;
 }
 function funPlacePoints(body) {
+	const features = (body?.ok ? body.places : []).flatMap((place, i) => {
+		const name = wordOf(place, "name");
+		if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng) || !name) return [];
+		return [{
+			type: "Feature",
+			geometry: {
+				type: "Point",
+				coordinates: [place.lng, place.lat]
+			},
+			properties: {
+				i,
+				name: funPlaceLabel(name),
+				kind: lookId(place.kind),
+				lat: place.lat
+			}
+		}];
+	});
 	return {
 		type: "FeatureCollection",
-		features: (body?.ok ? body.places : []).flatMap((place, i) => {
-			const name = wordOf(place, "name");
-			if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng) || !name) return [];
-			return [{
-				type: "Feature",
-				geometry: {
-					type: "Point",
-					coordinates: [place.lng, place.lat]
-				},
-				properties: {
-					i,
-					name: funPlaceLabel(name),
-					kind: lookId(place.kind),
-					lat: place.lat
-				}
-			}];
-		})
+		features: withLines(features, "name", NAME_EM)
 	};
 }
 function funPlaceRows(body, from, group = "all") {
@@ -241,6 +249,7 @@ var funPlaceTapInfo = (place) => ({
 	lat: place.lat,
 	lng: place.lng
 });
+var funPlaceRouteName = (place) => place.i18n?.[lang()]?.name?.trim() || place.name.trim();
 var LABEL = {
 	light: {
 		color: "#6b675c",
@@ -290,12 +299,12 @@ function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }) {
 			minzoom: 15,
 			layout: {
 				visibility: visibility(),
-				"text-field": ["get", "name"],
+				"text-field": linesText("name"),
 				"text-font": ["Noto Sans Regular"],
 				"text-size": 11,
 				"text-anchor": "top",
 				"text-offset": [0, .4],
-				"text-max-width": 9,
+				"text-max-width": linesWidth(NAME_EM),
 				"symbol-sort-key": ["get", "lat"]
 			},
 			paint: {
@@ -382,4 +391,4 @@ function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }) {
 		}
 	};
 }
-export { FUN_PLACES_URL, FUN_PLACE_LAYERS, FUN_PLACE_LOOK, SIGHT_GROUPS, createFunPlaceLayer, funPlaceLabel, funPlaceLook, funPlacePoints, funPlaceRowView, funPlaceRows, funPlaceTapInfo, funPlaceView };
+export { FUN_PLACES_URL, FUN_PLACE_LAYERS, FUN_PLACE_LOOK, SIGHT_GROUPS, createFunPlaceLayer, funPlaceLabel, funPlaceLook, funPlacePoints, funPlaceRouteName, funPlaceRowView, funPlaceRows, funPlaceTapInfo, funPlaceView };

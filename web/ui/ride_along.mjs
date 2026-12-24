@@ -1,5 +1,6 @@
 import { lineName, stationName, tr, withLang } from "../i18n/index.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
+import { placeLabel } from "../lib/place-name.mjs";
 import { nextTurn } from "../lib/walk_turns.mjs";
 import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, alightMs, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, boardingAway, catchFromS, catchable, characterOf, clockMs, clockText, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, mapArrived, measuredPace, metres, nearBoarding, nearestM, nextAlightMs, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitNote, waitStillHere, waitText, waitTitle, walkGoalMs, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkStepJudge, walkSub, walkTitle } from "../lib/ride-along.mjs";
 import { markLocationPress } from "../user/location_consent.mjs";
@@ -975,7 +976,7 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 				talk: rideTalk(ride.legs, current.leg, left, arrives),
 				list,
 				...skyAt ? { sky: {
-					name: transit.type === "bus" ? transit.to : stationName(transit.to),
+					name: transit.type === "bus" ? placeLabel(transit.to) : stationName(transit.to),
 					at: skyAt
 				} } : {}
 			}

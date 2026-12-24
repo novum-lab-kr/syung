@@ -1,4 +1,5 @@
 import { liveText, locale, tr, trPieces } from "../i18n/index.mjs";
+import { busLabel, busWords, placeLabel } from "../lib/place-name.mjs";
 import { afterTurn } from "../ui/heading_up.mjs";
 import { BusRenderer, busMercator, busModelScale, busPostScale, busStopGrowFrom, projectBusPoint } from "./mesh.mjs";
 import { buildBusPath, busKstHour, busLeadDistance, busMotionDistance, busPaceLead, busPathPasses, busPathSlice, busPointAt, contains, intersects, nextBusMotion, retimeBusMotion, snapBusToPath, validCoordinate } from "./motion.mjs";
@@ -165,13 +166,27 @@ var boundsOf = (points) => points.reduce((b, p) => [
 	-Infinity
 ]);
 var color = (route, theme) => (BUS_TYPES[route.type] || BUS_TYPES.other)[theme];
-var routeBadge = (route) => `<span class="bus-num${[...String(route.name)].length > 4 ? " bus-num-long" : ""}" style="--c:${color(route, "light")}">${text(route.name)}</span>`;
+var vehicleLabels = /* @__PURE__ */ new Map();
+var vehicleLabel = (name) => {
+	let shown = vehicleLabels.get(name);
+	if (shown === void 0) vehicleLabels.set(name, shown = busLabel(name));
+	return shown;
+};
+var isLongNumber = (shown) => [...shown].length > 4;
+var routeBadge = (route) => {
+	const shown = busLabel(String(route.name ?? ""));
+	return `<span class="bus-num${isLongNumber(shown) ? " bus-num-long" : ""}" style="--c:${color(route, "light")}">${text(shown)}</span>`;
+};
 var typeName = (route) => (BUS_TYPES[route.type] || BUS_TYPES.other).name;
-var badgeView = (route) => ({
-	name: String(route.name ?? ""),
-	long: [...String(route.name)].length > 4,
-	color: color(route, "light")
-});
+var badgeView = (route) => {
+	const { main, ko } = busWords(String(route.name ?? ""));
+	return {
+		name: main,
+		ko,
+		long: isLongNumber(main),
+		color: color(route, "light")
+	};
+};
 var ARRIVAL_POLL_MS = 3e4;
 var ARRIVAL_POLLS = 10;
 function arrivalParts(bus) {
@@ -843,7 +858,7 @@ var BusLayer = class {
 		for (const route of this.data.routeById.values()) {
 			const properties = {
 				routeId: route.id,
-				name: route.name,
+				name: busLabel(route.name),
 				color: color(route, this.theme)
 			}, line = this.lineGeometry(route);
 			if (!detail || !line) {
@@ -1544,7 +1559,7 @@ var BusLayer = class {
 				scale,
 				rgb: body,
 				alpha: bus.stale ? .55 : 1,
-				label: bus.route.name,
+				label: vehicleLabel(bus.route.name),
 				selected: routeView ? this.stopFollow === bus.row.id ? 3 : 2 : selected,
 				moving: run,
 				phase: stepPhase(bus.row.id)
@@ -1919,14 +1934,14 @@ var BusLayer = class {
 			}
 		};
 		const open = !!this.followExpanded, whole = this.stopView === "route";
-		const more = `<button type="button" class="bfu-more${whole ? " icon" : ""}" data-bfu-more aria-expanded="${open}" aria-label="${text(tr("{line}번 방면 · 다음 정류장 · 위치 자료", { line: route.name }))} ${open ? tr("접기") : tr("펼치기")}">${whole ? "" : `<span>${open ? tr("접기") : tr("자세히")}</span>`}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`;
-		const ends = route.start && route.end ? `${text(route.start)} ↔ ${text(route.end)}` : tr("노선 전체");
-		set("summary", whole ? `<div class="bfu-line">${routeBadge(route)}<b class="bfu-stop">${ends}</b>${more}</div><div class="bfu-line2"><span class="bfu-lead"><b>${text(stop.name)}</b> ${this.stopFollow ? eta ? `<b class="bfu-eta-s">${text(eta)}</b>` : "" : `· ${tr("위치 확인 불가")}`}</span>${this.stopNote ? `<span class="bfu-sub"><b class="bfu-note">${text(this.stopNote)}</b></span>` : this.stopFollow && ahead.length ? `<span class="bfu-sub">${tr("{n}정거장 전", { n: ahead.length })}</span>` : ""}</div>` : `<div class="bfu-line">${routeBadge(route)}${trPieces("{stop}까지", {}, { stop: { html: `<b class="bfu-stop">${text(stop.name)}</b>` } }).map((part) => typeof part === "string" ? `<span class="bfu-to">${text(part)}</span>` : part.html).join("")}${eta ? `<b class="bfu-eta">${text(eta)}</b>` : ""}</div><div class="bfu-line2"><span class="bfu-lead">${ahead.length ? tr("{n}정거장 전", { n: ahead.length }) : ""}</span><span class="bfu-state${following ? "" : " off"}"><i aria-hidden="true"></i>${following ? tr("따라가는 중") : tr("따라가기 멈춤")}</span>${more}</div>`);
+		const more = `<button type="button" class="bfu-more${whole ? " icon" : ""}" data-bfu-more aria-expanded="${open}" aria-label="${text(tr("{line}번 방면 · 다음 정류장 · 위치 자료", { line: busLabel(route.name) }))} ${open ? tr("접기") : tr("펼치기")}">${whole ? "" : `<span>${open ? tr("접기") : tr("자세히")}</span>`}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`;
+		const ends = route.start && route.end ? `${text(placeLabel(route.start))} ↔ ${text(placeLabel(route.end))}` : tr("노선 전체");
+		set("summary", whole ? `<div class="bfu-line">${routeBadge(route)}<b class="bfu-stop">${ends}</b>${more}</div><div class="bfu-line2"><span class="bfu-lead"><b>${text(placeLabel(stop.name))}</b> ${this.stopFollow ? eta ? `<b class="bfu-eta-s">${text(eta)}</b>` : "" : `· ${tr("위치 확인 불가")}`}</span>${this.stopNote ? `<span class="bfu-sub"><b class="bfu-note">${text(this.stopNote)}</b></span>` : this.stopFollow && ahead.length ? `<span class="bfu-sub">${tr("{n}정거장 전", { n: ahead.length })}</span>` : ""}</div>` : `<div class="bfu-line">${routeBadge(route)}${trPieces("{stop}까지", {}, { stop: { html: `<b class="bfu-stop">${text(placeLabel(stop.name))}</b>` } }).map((part) => typeof part === "string" ? `<span class="bfu-to">${text(part)}</span>` : part.html).join("")}${eta ? `<b class="bfu-eta">${text(eta)}</b>` : ""}</div><div class="bfu-line2"><span class="bfu-lead">${ahead.length ? tr("{n}정거장 전", { n: ahead.length }) : ""}</span><span class="bfu-state${following ? "" : " off"}"><i aria-hidden="true"></i>${following ? tr("따라가는 중") : tr("따라가기 멈춤")}</span>${more}</div>`);
 		const next = ahead[0]?.stop.name, running = [...this.fleet.values()].filter((b) => b.route.id === route.id && !b.stale).length;
-		set("details", open ? `<p><b>${text(tr("{line}번", { line: route.name }))}${row?.direction ? ` · ${text(tr("{place} 방면", { place: row.direction }))}` : ""}</b></p>${route.start && route.end ? `<p>${ends}</p>` : ""}${next ? `<p>${tr("다음 정류장")} · ${text(next)}</p>` : ""}${whole && running ? `<p>${tr("지금 다니는 버스 {n}대", { n: running })}</p>` : ""}${age != null ? `<p>${age < 60 ? tr("위치 자료 {s}초 전에 받음", { s: age }) : tr("위치 자료 {m}분 전에 받음", { m: Math.round(age / 60) })}</p>` : ""}<p>${tr("실제 위치는 20~60초 늦을 수 있어요.")}</p>` : "");
+		set("details", open ? `<p><b>${text(tr("{line}번", { line: busLabel(route.name) }))}${row?.direction ? ` · ${text(tr("{place} 방면", { place: placeLabel(row.direction) }))}` : ""}</b></p>${route.start && route.end ? `<p>${ends}</p>` : ""}${next ? `<p>${tr("다음 정류장")} · ${text(placeLabel(next))}</p>` : ""}${whole && running ? `<p>${tr("지금 다니는 버스 {n}대", { n: running })}</p>` : ""}${age != null ? `<p>${age < 60 ? tr("위치 자료 {s}초 전에 받음", { s: age }) : tr("위치 자료 {m}분 전에 받음", { m: Math.round(age / 60) })}</p>` : ""}<p>${tr("실제 위치는 20~60초 늦을 수 있어요.")}</p>` : "");
 		parts.details.hidden = !open;
 		const btn = (what, label, cls, aria) => `<button type="button" data-bus-stop-view="${what}" class="${cls}"${aria ? ` aria-label="${text(aria)}"` : ""}>${label}</button>`;
-		set("controls", whole ? btn("follow", tr("버스 따라가기"), "primary", tr("{line}번 곧 올 버스 따라가기", { line: route.name })) + btn("stop", tr("정류장으로"), "outline") : following ? btn("route", tr("노선 전체"), "primary") + btn("stop", tr("정류장으로"), "outline") : btn("follow", tr("다시 따라가기"), "primary", tr("{line}번 다시 따라가기", { line: route.name })) + btn("route", tr("노선 전체"), "outline") + btn("stop", tr("정류장으로"), "outline"));
+		set("controls", whole ? btn("follow", tr("버스 따라가기"), "primary", tr("{line}번 곧 올 버스 따라가기", { line: busLabel(route.name) })) + btn("stop", tr("정류장으로"), "outline") : following ? btn("route", tr("노선 전체"), "primary") + btn("stop", tr("정류장으로"), "outline") : btn("follow", tr("다시 따라가기"), "primary", tr("{line}번 다시 따라가기", { line: busLabel(route.name) })) + btn("route", tr("노선 전체"), "outline") + btn("stop", tr("정류장으로"), "outline"));
 	}
 	followLine(rowOf) {
 		const route = this.selectedRoute && this.data?.routeById.get(this.selectedRoute);
@@ -1940,7 +1955,7 @@ var BusLayer = class {
 		});
 		const paused = !following && this.stopView === "follow" && !!this.stopFollow;
 		const buttons = [
-			following ? btn("route", tr("노선 전체")) : btn("follow", paused ? tr("다시 따라가기") : tr("버스 따라가기"), tr("{line}번 곧 올 버스 따라가기", { line: route.name })),
+			following ? btn("route", tr("노선 전체")) : btn("follow", paused ? tr("다시 따라가기") : tr("버스 따라가기"), tr("{line}번 곧 올 버스 따라가기", { line: busLabel(route.name) })),
 			...paused ? [btn("route", tr("노선 전체"))] : [],
 			btn("stop", tr("정류장으로"))
 		];
@@ -2118,7 +2133,7 @@ var BusLayer = class {
 			const lead = soon[0], near = this.approach(lead.live ? lead.route : null, stop.id), one = soon.length === 1;
 			const nextBus = one && lead.row.buses?.[1] ? arrivalParts(lead.row.buses[1]).when : "";
 			const width = (name) => {
-				const chars = [...String(name)], long = chars.length > 4;
+				const chars = [...busLabel(String(name))], long = chars.length > 4;
 				return (long ? 12 : 16) + chars.reduce((w, c) => w + (c.charCodeAt(0) < 128 ? 9 : 15), 0) * (long ? 13 / 16 : 1) + 5;
 			};
 			const fits = (list) => list.reduce((w, i) => w + width(i.route.name), 0) <= 300;
@@ -2139,14 +2154,14 @@ var BusLayer = class {
 				pressed: lead.route.id === this.selectedRoute,
 				badges: (one ? [lead] : shown).map((i) => badgeView(i.route)),
 				more: one ? 0 : soon.length - shown.length,
-				direction: lead.row.direction ? tr("{place} 방면", { place: lead.row.direction }) : typeName(lead.route),
+				direction: lead.row.direction ? tr("{place} 방면", { place: placeLabel(lead.row.direction) }) : typeName(lead.route),
 				onMap: lead.live && lead.route.id === this.selectedRoute,
 				next,
 				trackRoute: lead.live ? lead.route.id : null,
 				ratio: near.ratio,
-				prev: near.prev || "",
-				stop: stop.name,
-				after: near.next || ""
+				prev: placeLabel(near.prev || ""),
+				stop: placeLabel(stop.name),
+				after: placeLabel(near.next || "")
 			};
 		}
 		const rowView = ({ route, row, live }) => {
@@ -2167,18 +2182,18 @@ var BusLayer = class {
 				live,
 				pressed: route.id === this.selectedRoute,
 				badge: badgeView(route),
-				direction: row?.direction ? tr("{place} 방면", { place: row.direction }) : typeName(route),
+				direction: row?.direction ? tr("{place} 방면", { place: placeLabel(row.direction) }) : typeName(route),
 				tag,
 				time
 			};
 		};
 		const followLine = this.followLine((id) => {
 			const r = rows.get(id), first = r?.buses?.[0];
-			return [r?.direction ? tr("{place} 방면", { place: r.direction }) : "", isSoon(r) ? tr("곧 도착") : first ? shownWhen(arrivalParts(first).when) : ""].filter(Boolean).join(" · ");
+			return [r?.direction ? tr("{place} 방면", { place: placeLabel(r.direction) }) : "", isSoon(r) ? tr("곧 도착") : first ? shownWhen(arrivalParts(first).when) : ""].filter(Boolean).join(" · ");
 		});
 		return {
 			kind: "stop",
-			name: stop.name,
+			name: placeLabel(stop.name),
 			arsId: stop.arsId || "",
 			compact: this.stopView === "follow" && !!followLine,
 			refresh: stop.arsId ? {
@@ -2193,7 +2208,8 @@ var BusLayer = class {
 			rows: list.map(rowView),
 			ended: ended.map(({ route, live }) => ({
 				routeId: route.id,
-				name: route.name ?? "",
+				name: busLabel(route.name ?? ""),
+				ko: busWords(route.name ?? "").ko,
 				live,
 				pressed: route.id === this.selectedRoute
 			}))
@@ -2217,7 +2233,8 @@ var BusLayer = class {
 			kind: "route",
 			typeName: BUS_TYPES[route.type].name,
 			typeColor: color(route, this.theme),
-			name: route.name,
+			name: busLabel(route.name),
+			ko: busWords(route.name).ko,
 			approx: !!route.approximate
 		};
 		if (!bus) return {
@@ -2238,7 +2255,7 @@ var BusLayer = class {
 		return {
 			...head,
 			grid: {
-				next: next?.name || tr("정보 없음"),
+				next: next ? placeLabel(next.name) : tr("정보 없음"),
 				onPath: !!next,
 				clockLabel: bus.received ? tr("수신 시각") : tr("조회 시각"),
 				time

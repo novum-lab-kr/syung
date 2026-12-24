@@ -1,4 +1,5 @@
 import { tr } from "../i18n/index.mjs";
+import { busLabel } from "../lib/place-name.mjs";
 import "../lib/journey-ui.mjs";
 import { Component as x, Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
@@ -21,7 +22,7 @@ var BusChips = class extends x {
 				color: chip.color,
 				ink: chip.ink,
 				icon: BUS,
-				children: chip.route
+				children: busLabel(chip.route)
 			}) : /* @__PURE__ */ a("button", {
 				type: "button",
 				class: "js-chip side",
@@ -33,7 +34,7 @@ var BusChips = class extends x {
 				},
 				children: [
 					BUS,
-					chip.route,
+					busLabel(chip.route),
 					/* @__PURE__ */ a("small", { children: chip.side })
 				]
 			})), hidden > 0 && /* @__PURE__ */ a("button", {
@@ -61,7 +62,7 @@ function AlightChips({ chips }) {
 				color: chip.color,
 				ink: chip.ink,
 				icon: BUS,
-				children: chip.route
+				children: busLabel(chip.route)
 			}), chip.where]
 		}))
 	});

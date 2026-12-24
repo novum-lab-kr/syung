@@ -1,4 +1,4 @@
-import { tr } from "../i18n/index.mjs";
+import { lang, liveText, tr } from "../i18n/index.mjs";
 import { eventText, eventWords, safeLink } from "../lib/course.mjs";
 // web/map/events.mts
 var wordsOf = (event) => eventWords(event, event.i18n);
@@ -178,6 +178,10 @@ var EVENT_LOOK = {
 };
 var eventLookId = (kind) => kind === "" || kind === "all" ? "etc" : kind;
 var eventKindColor = (category) => EVENT_LOOK[eventLookId(eventKind(category))].color;
+function eventKindLabel(category) {
+	const shown = liveText(category);
+	return category && lang() !== "ko" && shown === category && /[가-힣]/.test(category) ? eventKind(category) === "festival" ? tr("축제") : tr("기타") : shown;
+}
 var signName = (name) => eventLabel(name.replace(/^\s*\[[^\]]*\]\s*/, "") || name);
 function eventPoints(body) {
 	return {
@@ -526,4 +530,4 @@ function createEventLayer({ map, fetcher, beforeId, theme, onLoad }) {
 		}
 	};
 }
-export { EVENTS_URL, EVENT_KINDS, EVENT_LAYERS, EVENT_LOOK, createEventLayer, distanceText, eventCardView, eventEnd, eventKind, eventKindColor, eventLabel, eventLookId, eventModalView, eventPoints, eventRowView, eventRows, eventTapInfo, wordsOf };
+export { EVENTS_URL, EVENT_KINDS, EVENT_LAYERS, EVENT_LOOK, createEventLayer, distanceText, eventCardView, eventEnd, eventKind, eventKindColor, eventKindLabel, eventLabel, eventLookId, eventModalView, eventPoints, eventRowView, eventRows, eventTapInfo, wordsOf };

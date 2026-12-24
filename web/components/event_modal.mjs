@@ -1,8 +1,8 @@
-import { liveText, tr } from "../i18n/index.mjs";
+import { tr } from "../i18n/index.mjs";
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { EXTERNAL, ROUTE } from "./icons.mjs";
-import { eventKindColor } from "../map/events.mjs";
+import { eventKindColor, eventKindLabel } from "../map/events.mjs";
 import { useEffect as A, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";
 import { LayerSheet } from "./layer_sheet.mjs";
 // web/components/event_modal.tsx
@@ -124,7 +124,7 @@ function EventModal({ view, onRoute, onClose }) {
 				view.kind && /* @__PURE__ */ a("span", {
 					class: "em-kind",
 					style: { background: eventKindColor(view.kind) },
-					children: liveText(view.kind)
+					children: eventKindLabel(view.kind)
 				}),
 				facts.length > 0 && /* @__PURE__ */ a("dl", {
 					class: "em-facts",
