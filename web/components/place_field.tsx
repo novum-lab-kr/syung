@@ -2,7 +2,7 @@
 // 목록에서 고른 단추가 문서에서 빠지면 서랍의 '밖을 눌렀나' 검사가 서랍을 닫는다 — 목록은 늘 문서에 두고 숨기기만 하고, 누름은 거기서 멈춘다
 // 내 위치 단추의 핀
 import { tr } from '../i18n/index.mts';
-import { placeWords } from '../lib/place-name.mts';
+import { addressLabel, placeWords } from '../lib/place-name.mts';
 import { KoName } from './place_search.tsx';
 const PIN = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>';
 
@@ -15,7 +15,7 @@ export interface PlaceResultsProps<Row extends PlaceRow> {
 }
 export function PlaceResults<Row extends PlaceRow>({ id, label, hidden, rows, onPick }:PlaceResultsProps<Row>) {
   return <ul id={id} class="pp-list tf-list" aria-label={label} hidden={hidden}>{typeof rows === 'string' ? <li class="empty">{rows}</li>
-    : rows.map(found => { const { main, ko } = placeWords(found.name); return <li><button type="button" onMouseDown={event => event.preventDefault()} onClick={event => { event.stopPropagation(); onPick(found) }}><b>{main}<KoName ko={ko} /></b><small>{found.address}</small></button></li>; })}</ul>;
+    : rows.map(found => { const { main, ko } = placeWords(found.name); return <li><button type="button" onMouseDown={event => event.preventDefault()} onClick={event => { event.stopPropagation(); onPick(found) }}><b>{main}<KoName ko={ko} /></b><small>{addressLabel(found.address)}</small></button></li>; })}</ul>;
 }
 
 export interface PlaceFieldProps<Row extends PlaceRow> {

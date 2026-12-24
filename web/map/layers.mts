@@ -3,7 +3,9 @@
 
 import type { Feature } from 'geojson';
 import { lang, type Lang } from '../i18n/index.mts';
-import { latinPoiFeatures } from '../lib/romanize.mts';
+import { nameReader } from '../lib/place-name.mts';
+import { linesText, linesWidth, withLines } from '../lib/label-lines.mts';
+import { latinBaseFeatures, latinPoiFeatures, type LatinBaseKind, type LngLatBox } from '../lib/romanize.mts';
 import { addBuildingSource, addBuildingNames, BUILDING_NAME_LAYER, BUILDING_SOURCE, type BuildingKind } from './buildings.mts';
 import { buildingHeightExpr } from './building_props.mts';
 import { addRoadSource, ROAD_SOURCE } from './real_roads.mts';
@@ -105,16 +107,33 @@ function addPoiIcons(map:MapLibre){
 // 줌 15(큰 곳 층 minzoom) 밑에서는 안 짓는다. 보낼 것이 전과 같으면 setData 를 건너뛴다(다시 그리기 · worker 일 줄이기). 자료 고르기 · 겹침 거르기는 lib/romanize.mts latinPoiFeatures
 const POI_LATIN_SOURCE='bm-poi-latin';
 const POI_LATIN_MINZOOM=15;
+const POI_EM=8,BASE_EM=10;   // 이름표 최대 폭(글자 — text-max-width · BASE_EM 은 지도 기본값)
 function followLatinPoi(map:MapLibre,keys:readonly string[]){
   const labels=new Map<string,string|null>();
+  followTileNames(map,POI_LATIN_SOURCE,POI_LATIN_MINZOOM,box=>withLines(latinPoiFeatures(map.querySourceFeatures('ofm',{sourceLayer:'poi',filter:['has','name']}),keys,box,labels,nameReader()),'label',POI_EM));
+}
+// 외국어 화면의 지명 · 길 · 물 · 공원 이름 중 한글뿐인 것(타일에 화면 언어 · 영어 · 로마자 칸이 없다 — name:nonlatin 만): 로마자로 옮겨 GeoJSON 으로 넘기고 bm-label-*-latin 층이 그린다(2026-12-24 사용자 「지도 지명들도!」).
+// 공식 외국어 이름이 있는 것은 타일 층(bm-label-*)이 그대로 그린다 — 타일을 다시 만들지 않는다
+const BASE_LATIN_SOURCE='bm-base-latin';
+const BASE_LATIN_LAYERS:readonly { kind:LatinBaseKind; layer:string; minzoom:number }[]=[{kind:'place',layer:'place',minzoom:10},{kind:'water',layer:'water_name',minzoom:11},{kind:'road',layer:'transportation_name',minzoom:13},{kind:'park',layer:'park',minzoom:14}];
+// 일본어 화면은 영어 칸이 거의 로마자라(퇴계로 Toegye-ro) 타일 층에는 name:ja 만 맡기고 나머지는 여기서 고른다: 길은 가타카나, 지명 · 물 · 공원은 뜻을 옮긴 영어 이름이 있으면 그것 · 없으면 가타카나(lib/romanize.mts latinPlaceLabel)
+const tileNameKeys=(code:Lang):string[]=>code==='ja'?['name:ja']:placeNameKeys(code);
+function followLatinBase(map:MapLibre,keys:readonly string[]){
+  const labels=new Map<string,string>();
+  followTileNames(map,BASE_LATIN_SOURCE,10,box=>BASE_LATIN_LAYERS.filter(({minzoom})=>map.getZoom()>=minzoom).flatMap(({kind,layer})=>{
+    const own=BASE_LABEL_FILTER[kind];
+    const features=latinBaseFeatures(map.querySourceFeatures('ofm',{sourceLayer:layer,filter:['all',['has','name:nonlatin'],...keys.map((key):Expr=>['!',['has',key]]),...(own?[own]:[])] as FilterSpecification}),kind,box,labels,placeNameKeys(lang()),nameReader());
+    return kind==='road'?features:withLines(features,'label',BASE_EM);   // 길은 선을 따라 한 줄
+  }));
+}
+function followTileNames(map:MapLibre,sourceId:string,minzoom:number,build:(box:LngLatBox)=>Feature[]){
   let lastKey='',timer=0;
   const rebuild=()=>{
     timer=0;
-    const source=map.getSource<GeoJSONSource>(POI_LATIN_SOURCE);
-    if(!source||map.getZoom()<POI_LATIN_MINZOOM)return;
+    const source=map.getSource<GeoJSONSource>(sourceId);
+    if(!source||map.getZoom()<minzoom)return;
     const bounds=map.getBounds(),padLng=(bounds.getEast()-bounds.getWest())/2,padLat=(bounds.getNorth()-bounds.getSouth())/2;
-    const west=bounds.getWest()-padLng,east=bounds.getEast()+padLng,south=bounds.getSouth()-padLat,north=bounds.getNorth()+padLat;
-    const features=latinPoiFeatures(map.querySourceFeatures('ofm',{sourceLayer:'poi',filter:['has','name']}),keys,{west,east,south,north},labels);
+    const features=build({west:bounds.getWest()-padLng,east:bounds.getEast()+padLng,south:bounds.getSouth()-padLat,north:bounds.getNorth()+padLat});
     const setKey=JSON.stringify(features);   // 보낼 좌표 · 글 · 분류 전부로 바뀜을 본다(번역명 · 분류만 바뀌어도 다시 넣는다)
     if(setKey===lastKey)return;
     lastKey=setKey;
@@ -126,6 +145,11 @@ function followLatinPoi(map:MapLibre,keys:readonly string[]){
   map.on('sourcedata',event=>{if(event.sourceId==='ofm'&&event.isSourceLoaded)later()});
   soon();
 }
+// 바탕 이름표가 그리는 종류(타일 층과 로마자 층이 같은 것을 고른다)
+const BASE_LABEL_FILTER:Partial<Record<LatinBaseKind,Expr>>={
+  road:['in',['get','class'],['literal',['motorway','trunk','primary','secondary','tertiary']]],
+  place:['in',['get','class'],['literal',['city','town','suburb','quarter','neighbourhood']]],
+};
 
 // 바탕 도로 층(아래부터): 먼 줌 큰길 · 인도 길 · 인도 띠 · 골목 테두리 · 골목 · 연석 · 차도. 도시 모드는 숨기고 city/style.mts 의 실폭 층(city-real-*)을 쓴다(city/style.mts applyCityStyle)
 export const BASE_ROAD_LAYERS=['bm-road-far','bm-road-path','bm-road-walk','bm-road-alley-case','bm-road-alley','bm-road-case','bm-road-car'];
@@ -151,7 +175,7 @@ function addBaseRoads(L:(o:AddLayerObject)=>void){
   L({id:'bm-road-case',...line,filter:road,paint:{'line-color':'#b9c4c9','line-width':byGround(z=>['+',1,['max',1,groundPx(cw,z)]]),'line-offset':off}});
   L({id:'bm-road-car',...line,filter:road,paint:{'line-color':['match',cls,['motorway','trunk','primary'],'#fff1c2','#ffffff'],'line-width':byGround(z=>['max',1,groundPx(cw,z)]),'line-offset':off}});
 }
-export const BASEMAP_LAYERS=['bm-landcover','bm-park','bm-water','bm-bld','bm-bld-line','bm-bld3d',SIDEWALK_LAYER,...BASE_ROAD_LAYERS,'bm-rail','bm-label-water','bm-label-park','bm-label-road',BUILDING_NAME_LAYER,'bm-label-shop-kr','bm-label-shop','bm-label-poi','bm-label-place'];
+export const BASEMAP_LAYERS=['bm-landcover','bm-park','bm-water','bm-bld','bm-bld-line','bm-bld3d',SIDEWALK_LAYER,...BASE_ROAD_LAYERS,'bm-rail','bm-label-water','bm-label-water-latin','bm-label-park','bm-label-park-latin','bm-label-road','bm-label-road-latin',BUILDING_NAME_LAYER,'bm-label-shop-kr','bm-label-shop','bm-label-poi','bm-label-place','bm-label-place-latin'];
 export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYLE,addCityLayers,applyTheme}:{map:MapLibre,maplibre:Parameters<typeof addBuildingSource>[1],buildingKind:BuildingKind,sunShadows:CustomLayerInterface,PHONE:boolean,CITY_STYLE:unknown,addCityLayers:(map:MapLibre,options:{pack:unknown})=>void,applyTheme:()=>void}){
   map.addSource('ofm',{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'});
   // 건물은 source 'bld'(map/buildings.mts — 수도권은 국토부 GIS건물통합정보, 그 밖은 OpenFreeMap 타일 그대로)
@@ -179,13 +203,21 @@ export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYL
   try{addPoiIcons(map)}catch(err){console.warn('가게 아이콘을 못 그렸다 — 이름만 보인다',err)}   // 아이콘이 실패해도 아래 이름표 · 도시 층은 그대로 등록한다
   // labels: glyphs from OpenFreeMap for Latin; Hangul is drawn with the device's own font (localIdeographFontFamily)
   try{if(!map.getGlyphs?.())map.setGlyphs('https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf')}catch{}
-  const name:Expr=['coalesce',...placeNameKeys(lang()).map((key):Expr=>['get',key]),['get','name']],font=['Noto Sans Regular'],halo={'text-halo-color':'rgba(255,255,255,.9)','text-halo-width':1.4};
+  const foreign=lang()!=='ko';
+  // 외국어 화면: 한글뿐인 이름(name:nonlatin)은 비우고 로마자 층(bm-label-*-latin)이 그린다
+  const plain:Expr=foreign?['case',['has','name:nonlatin'],'',['get','name']]:['get','name'];
+  const name:Expr=['coalesce',...tileNameKeys(lang()).map((key):Expr=>['get',key]),plain],font=['Noto Sans Regular'],halo={'text-halo-color':'rgba(255,255,255,.9)','text-halo-width':1.4};
   L({id:'bm-rail',type:'line',source:'ofm','source-layer':'transportation',filter:['==',['get','class'],'rail'],minzoom:12,paint:{'line-color':'#c3cbcf','line-width':1.2,'line-dasharray':[3,2]}});
   // symbols sit under the route lines so map text never covers lines, stations or trains
-  const sym=(id:string,layer:string,filter:FilterSpecification|null,minzoom:number,layout:SymbolLayerSpecification['layout'],paint:SymbolLayerSpecification['paint'])=>map.addLayer({id,type:'symbol',source:'ofm','source-layer':layer,...(filter?{filter}:{}),minzoom,layout:{'text-field':name,'text-font':font,...layout},paint:{...halo,...paint}},'routes');
-  sym('bm-label-water','water_name',null,11,{'text-size':12,'text-letter-spacing':.1},{'text-color':'#5d8aa3'});
-  sym('bm-label-park','park',null,14,{'text-size':11,'symbol-placement':'point'},{'text-color':'#5f8a5a'});
-  sym('bm-label-road','transportation_name',['in',['get','class'],['literal',['motorway','trunk','primary','secondary','tertiary']]],13,{'text-size':['interpolate',['linear'],['zoom'],13,10,17,13],'symbol-placement':'line','text-max-angle':30},{'text-color':'#7a8589'});
+  if(foreign)map.addSource(BASE_LATIN_SOURCE,{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  const sym=(kind:LatinBaseKind,layer:string,minzoom:number,layout:SymbolLayerSpecification['layout'],paint:SymbolLayerSpecification['paint'])=>{
+    const id=`bm-label-${kind}`,own=BASE_LABEL_FILTER[kind],look={type:'symbol' as const,minzoom,paint:{...halo,...paint}};
+    map.addLayer({...look,id,source:'ofm','source-layer':layer,...(own?{filter:own as FilterSpecification}:{}),layout:{'text-field':name,'text-font':font,...layout}},'routes');
+    if(foreign)map.addLayer({...look,id:`${id}-latin`,source:BASE_LATIN_SOURCE,filter:['==',['get','kind'],kind],layout:{'text-field':linesText('label'),'text-font':font,'text-max-width':linesWidth(BASE_EM),...layout}},'routes');
+  };
+  sym('water','water_name',11,{'text-size':12,'text-letter-spacing':.1},{'text-color':'#5d8aa3'});
+  sym('park','park',14,{'text-size':11,'symbol-placement':'point'},{'text-color':'#5f8a5a'});
+  sym('road','transportation_name',13,{'text-size':['interpolate',['linear'],['zoom'],13,10,17,13],'symbol-placement':'line','text-max-angle':30},{'text-color':'#7a8589'});
   // 큰 곳(학교 · 병원 · 공원 · 경기장 · 박물관 …): 줌 15 부터 이름만 — 병원만 십자 그림도(2026-12-17 — 순위가 높은 동네 의원도 이 층에 와서 옆 병원과 달리 그림이 없었다)
   const BIG_POI:FilterSpecification=['all',['<=',['get','rank'],8],['in',['get','class'],['literal',['college','school','hospital','park','stadium','castle','monument','museum','townhall','attraction']]]];
   // 가게 · 건물 이름(2026-12-10 사용자 「건물만 띡있으니깐 지도에서 찾기가 힘드네」 · 카카오맵처럼): 줌 16 부터 작은 종류 아이콘 + 이름. 겹치면 rank(타일 안 중요한 차례 — 작을수록 앞)가 먼저 자리를 잡는다.
@@ -195,24 +227,23 @@ export function addBasemap({map,maplibre,buildingKind,sunShadows,PHONE,CITY_STYL
   //  MapLibre 는 위 층부터 자리를 잡으니, 보이지 않는 역 이름표 자리(station-labels)는 그 위로 다시 올려 역 이름이 먼저 자리를 잡게 한다
   // 외국어 화면(2026-12-11 사용자 안 A): 타일 가게 이름은 대부분 한글뿐이고 로마자 칸이 없다 — 가게 · 큰 곳 두 층만 같은 id 로 GeoJSON(bm-poi-latin)에서 읽고
   //  글은 화면 언어 → 영어 · 로마자 → 한글을 로마자로 옮긴 이름(lib/romanize.mts). 자료는 followLatinPoi 가 화면 근처 타일 poi 에서 채운다. 한국어 화면은 전과 같다(타일 그대로)
-  const foreign=lang()!=='ko';
   if(foreign)map.addSource(POI_LATIN_SOURCE,{type:'geojson',data:{type:'FeatureCollection',features:[]}});
   const poiSource=foreign?{source:POI_LATIN_SOURCE}:{source:'ofm','source-layer':'poi'};
-  const poiText:Expr=foreign?['get','label']:name;
+  const poiText:Expr=foreign?linesText('label'):name;
   map.addLayer({id:'bm-label-shop',type:'symbol',...poiSource,minzoom:16,
     // (줌 18 아래는 순위 높은 가게만 거리 칸마다 하나 — 고른 번호를 osmShopFilter 가 붙인다 · map/shops.mts)
     filter:osmShopFilter(['all',['has','name'],['!',BIG_POI],['!',['in',['get','class'],['literal',['bus','parking','entrance','bicycle_rental','railway','recycling','garden','playground','gate','toilets','pitch','shelter','waste_basket','bollard','bench','drinking_water']]]]] as Expr) as FilterSpecification,
-    layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.75],'text-max-width':8,'icon-image':['concat','poi-',OSM_ICON_EXPR],'icon-size':1,'symbol-sort-key':['get','rank']},
+    layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.75],'text-max-width':linesWidth(POI_EM),'icon-image':['concat','poi-',OSM_ICON_EXPR],'icon-size':1,'symbol-sort-key':['get','rank']},
     paint:{...halo,'text-color':'#8a7f6d'}});
-  map.addLayer({id:'bm-label-poi',type:'symbol',...poiSource,filter:bigPoiFilter(BIG_POI) as FilterSpecification,minzoom:15,layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-anchor':'top',
+  map.addLayer({id:'bm-label-poi',type:'symbol',...poiSource,filter:bigPoiFilter(BIG_POI) as FilterSpecification,minzoom:15,layout:{'text-field':poiText,'text-font':font,'text-size':11,'text-max-width':linesWidth(BASE_EM),'text-anchor':'top',
     'text-offset':['match',['get','class'],'hospital',['literal',[0,.75]],['literal',[0,.3]]],'icon-image':['match',['get','class'],'hospital','poi-hospital',''],'icon-size':1},paint:{...halo,'text-color':'#8a7f6d'}});
   // 건물 이름(줌 17 부터 · 아이콘 없는 작은 회색 글자): 가게 이름표 밑 — 가게 · 큰 곳이 먼저 자리를 잡는다
   addBuildingNames(map,{before:'bm-label-shop',font,halo,foreign,filter:buildingNameFilter() as FilterSpecification});
   // 공공 상가정보 가게(2026-12-15 바탕 지도 정밀화 4단계): 서버 자료가 있으면 bm-label-shop 바로 밑에 bm-label-shop-kr 을 붙인다 — OSM 가게가 먼저 자리를 잡고 상가정보는 빈자리만 채운다(map/shops.mts)
   addShopLayer(map,{font,halo,foreign});
   if(map.getLayer('station-labels'))map.moveLayer('station-labels');
-  sym('bm-label-place','place',['in',['get','class'],['literal',['city','town','suburb','quarter','neighbourhood']]],10,{'text-size':['match',['get','class'],'suburb',14,'quarter',12,'neighbourhood',11,15],'text-letter-spacing':.05},{'text-color':'#56656a'});
-  if(foreign)followLatinPoi(map,placeNameKeys(lang()));
+  sym('place','place',10,{'text-size':['match',['get','class'],'suburb',14,'quarter',12,'neighbourhood',11,15],'text-letter-spacing':.05},{'text-color':'#56656a'});
+  if(foreign){followLatinPoi(map,placeNameKeys(lang()));followLatinBase(map,tileNameKeys(lang()))}
   addCityLayers(map,{pack:CITY_STYLE});   // city-life: the city ground's layers (hidden until a city mode is on)
   applyTheme();
 }

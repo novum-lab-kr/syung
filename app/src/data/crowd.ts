@@ -3,6 +3,7 @@
 // 웹을 바꾸면 여기도 같이 바꾼다. 자료가 없거나 못 받으면 null(줄을 안 그린다 — 가짜 값 없음).
 import { LANG_HEADERS, t } from '../i18n/t';
 import { SERVER_ORIGIN } from '../config';
+import { crowdPlaceLabel } from '../../../web/lib/place-name.mts';
 
 const CROWD_LEVELS = [t('crowd.relaxed'), t('crowd.normal'), t('crowd.busyish'), t('crowd.busy')] as const;
 // 점 색(웹 CROWD_COLORS · syung.css --crowd-0~3 — 지도 혼잡 층과 같은 색)
@@ -78,7 +79,7 @@ function crowdNowView(place: CrowdPlace | null): CrowdNowView | null {
   const now = Date.parse(place.updatedAt);
   const change = place.forecast.find((item) => item.level !== place.level && Date.parse(item.time) > now);
   const next = change ? t('crowd.from', { hour: kstHour(Date.parse(change.time)), level: CROWD_LEVELS[change.level] ?? '' }) : '';
-  return { level: place.level, name: place.name, levelName: CROWD_LEVELS[place.level]!, next };
+  return { level: place.level, name: crowdPlaceLabel(place.name), levelName: CROWD_LEVELS[place.level]!, next };
 }
 
 // 받아 둔 응답(앱 전체에 하나): 서버가 5분마다 한 바퀴 모으니 그보다 자주 받지 않고, 30분 넘게 못 받으면 버린다(웹 REFRESH_MS · STALE_MS)

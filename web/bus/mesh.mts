@@ -244,6 +244,12 @@ const BUS_LOOKS = new Map<string, BusLook>([['bus', { build: buildBusMesh, carri
 export function registerBusLook(name:string, { build, carriers = false, headlights = false, stop = null, stopGlow = null, stopGrowFrom = null, palette = null, effects = true }:BusLook) { BUS_LOOKS.set(name, { build, carriers, headlights, stop, stopGlow, stopGrowFrom, palette, effects }) }
 export function busStopGrowFrom(look:string) { return BUS_LOOKS.get(look)?.stopGrowFrom ?? null }
 
+export function labelLines(label:string):string[]{
+  const words=label.split(' ');if(words.length<2)return [label];
+  const splits=words.slice(1).map((_,at)=>[words.slice(0,at+1).join(' '),words.slice(at+1).join(' ')]);
+  const longest=(lines:string[])=>Math.max(...lines.map(line=>line.length));
+  return splits.reduce((best,lines)=>longest(lines)<longest(best)?lines:best);
+}
 export class BusRenderer {
   declare matrix:Float32Array; declare stats:{ vehicles:number; stops:number; drawCalls:number }; declare gl:WebGL2RenderingContext | null; declare p:WebGLProgram | null;
   declare texture:WebGLTexture; declare atlasKey:string | null; declare u:Record<BusUniform, WebGLUniformLocation | null>; declare looks:Map<string, LookSlots>; declare batches:Batch[];
@@ -272,7 +278,10 @@ export class BusRenderer {
     this.atlasKey=key;this.labels=new Map(labels.map((s,i)=>[s,i]));this.rows=Math.max(1,Math.ceil(labels.length/4));
     const canvas=document.createElement('canvas');canvas.width=4*192;canvas.height=this.rows*64;
     const ctx=canvas.getContext('2d')!;ctx.font='800 48px "Noto Sans KR",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';
-    labels.forEach((label,i)=>ctx.fillText(label!,(i%4+.5)*192,(Math.floor(i/4)+.5)*64,178));
+    // 띄어 쓴 번호(외국어 화면의 「65 Namyangju」 · 「Seoul 07 Morning」)는 한 줄에 누르면 못 읽는다 — 길이가 비슷하게 두 줄로
+    labels.forEach((label,i)=>{const x=(i%4+.5)*192,y=(Math.floor(i/4)+.5)*64,lines=labelLines(label!);
+      ctx.font=`800 ${lines.length>1?31:48}px "Noto Sans KR",sans-serif`;
+      lines.forEach((line,at)=>ctx.fillText(line,x,y+(at-(lines.length-1)/2)*30,178))});
     const gl=this.gl!;gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);

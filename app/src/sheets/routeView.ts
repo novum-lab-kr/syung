@@ -3,6 +3,7 @@ import { lineName, liveText, stationName } from '../i18n/names';
 import { endLabel } from '../i18n/placeName';
 import { routeTagText } from '../i18n/serverWords';
 import { LANG, t } from '../i18n/t';
+import { busLabel, placeLabel } from '../../../web/lib/place-name.mts';
 import { foundPlaceOf, isRecord, planOf, type Plan as AccountPlan, type PlanLeg } from '../account/api';
 import type { LineColors } from './types';
 import { sheetColors } from './webColors';
@@ -27,6 +28,7 @@ export interface Place { name: string; address: string; lat: number; lng: number
 
 export type TrackSegView = { kind: 'walk'; flex: number } | { kind: 'wait'; flex: number } | { kind: 'ride'; flex: number; need: number; color: string; ink: string; bus: boolean; icon: boolean; label: string };
 export interface DurationView { hours: number | null; minutes: number }
+// route: 원문(누름 · 줄 열쇠) — 보일 때 busLabel
 export interface BusChipView { route: string; color: string; ink: string; side: string | null; detail: string | null }
 export interface AlightChipView { route: string; color: string; ink: string; where: string }
 export type StepView =
@@ -47,10 +49,15 @@ const spanMinutes = (departs: string, arrives: string) => (clockMinutes(arrives)
 const legSeconds = (leg: Leg) => (leg.type === 'walk' ? leg.seconds : Math.max(60, spanMinutes(leg.departs, leg.arrives) * 60));
 const legColor = (leg: TrainLeg | BusLeg, colors: LineColors) => (leg.type === 'bus' ? leg.color : colors[leg.line] || sheetColors.fallbackLeg);
 // 노선 이름은 보일 때만 바꾼다(leg.line 은 색 · 비교 열쇠라 한국어 그대로)
-const legName = (leg: TrainLeg | BusLeg) => (leg.type === 'bus' ? leg.route : lineName(leg.line));
+const legName = (leg: TrainLeg | BusLeg) => (leg.type === 'bus' ? busLabel(leg.route) : lineName(leg.line));
+// 지금 열차 자리: 서버는 「상갈 운행 중」 · 「사당 전역 출발」 처럼 역과 상태를 한 글로 준다. 외국어 화면은 「역 (상태)」(웹 journey-ui trainSpot)
+function trainSpot(text: string): string {
+  const [, station, status] = /^(.+?) ((?:전전역 |전역 )?(?:진입|도착|출발)|운행 중)$/.exec(text) ?? [];
+  return LANG === 'ko' || !station || !status ? stationName(text) : `${stationName(station)} (${liveText(status)})`;
+}
 // 짧은 이름: 「2호선」 → 「2」 · 「경의중앙선」 → 「경의중앙」. 외국어 화면은 숫자만 남는 노선만 줄이고 나머지는 바꾼 이름 그대로
 function legShort(leg: TrainLeg | BusLeg): string {
-  if (leg.type === 'bus') return leg.route;
+  if (leg.type === 'bus') return busLabel(leg.route);
   const short = leg.line.replace(/호선$/, '').replace(/선$/, '');
   return LANG === 'ko' || /^\d+$/.test(short) ? short : lineName(leg.line);
 }
@@ -72,7 +79,7 @@ function walkText(prev: Leg | undefined, next: Leg | undefined, exit: string, la
   if (!next) return out + t('step.walkToGoal');
   // label 은 서버가 Accept-Language 따라 번역해 보낸다(계약 「앱 · 웹 → 서버」)
   if (next.type === 'walk') return out + (label ? t('step.walkLabel', { label }) : t('step.walkMove'));
-  if (next.type === 'bus') return out + t('step.walkToStop', { stop: next.from });
+  if (next.type === 'bus') return out + t('step.walkToStop', { stop: placeLabel(next.from) });
   return t('step.walkToStation', { station: t('station.named', { name: stationName(next.from) }) + (prev?.type !== 'ride' && door ? ` ${door}` : '') });
 }
 
@@ -81,7 +88,7 @@ function busChip(other: BusAlternative): BusChipView {
   const stop = other.boardAt;
   return {
     route: other.route, color: other.color, ink: inkOn(other.color), side: stop ? t('step.sideStop', { dist: sideStop(stop) }) : null,
-    detail: stop ? `${stop.name}${stop.ars ? ` ${stop.ars}` : ''} · ${t('step.walkDist', { dist: sideStop(stop) })}${stop.exit ? ` · ${t('step.exitSide', { n: stop.exit })}` : ''}` : null,
+    detail: stop ? `${placeLabel(stop.name)}${stop.ars ? ` ${stop.ars}` : ''} · ${t('step.walkDist', { dist: sideStop(stop) })}${stop.exit ? ` · ${t('step.exitSide', { n: stop.exit })}` : ''}` : null,
   };
 }
 
@@ -94,7 +101,7 @@ export function routeSteps(legs: readonly Leg[], ends: { from: string; to: strin
       return;
     }
     const bus = leg.type === 'bus';
-    const place = (name: string) => (bus ? name : t('station.named', { name: stationName(name) }));
+    const place = (name: string) => (bus ? placeLabel(name) : t('station.named', { name: stationName(name) }));
     const color = legColor(leg, colors);
     const ink = inkOn(color);
     const others = bus ? leg.alternatives ?? [] : [];
@@ -106,12 +113,12 @@ export function routeSteps(legs: readonly Leg[], ends: { from: string; to: strin
     rows.push(
       { kind: 'board', name: t('step.board', { place: place(leg.from) }), color, time: leg.departs },
       {
-        kind: 'ride', color, ink, bus, chip: legName(leg), toward: leg.type === 'bus' ? (leg.toward ? t('step.toward', { dir: leg.toward }) : null) : towardTrain, chips, info,
-        live: leg.type === 'ride' && leg.realtime ? t('step.liveNow', { now: leg.trainNow ?? '' }) : null,
+        kind: 'ride', color, ink, bus, chip: legName(leg), toward: leg.type === 'bus' ? (leg.toward ? t('step.toward', { dir: placeLabel(leg.toward) }) : null) : towardTrain, chips, info,
+        live: leg.type === 'ride' && leg.realtime ? t('step.liveNow', { now: trainSpot(leg.trainNow ?? '') }) : null,
       },
       {
         kind: 'alight', name: t('step.alight', { place: place(leg.to) }), color, time: leg.arrives,
-        chips: others.flatMap((other) => (other.alightAt ? [{ route: other.route, color: other.color, ink: inkOn(other.color), where: other.alightAt.name }] : [])),
+        chips: others.flatMap((other) => (other.alightAt ? [{ route: other.route, color: other.color, ink: inkOn(other.color), where: placeLabel(other.alightAt.name) }] : [])),
       },
     );
   });

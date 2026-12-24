@@ -6,6 +6,7 @@ import { Runner } from '../sheets/RouteParts';
 import { lineName, liveText, stationName } from '../i18n/names';
 import { endLabel } from '../i18n/placeName';
 import { LANG, t } from '../i18n/t';
+import { busLabel, placeLabel } from '../../../web/lib/place-name.mts';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import type { BusAlternative, PlanLeg } from './api';
@@ -98,7 +99,7 @@ export function Track({ legs, colors, width = 330, height }: { legs: readonly Le
         if (leg.type === 'walk') return [<View key={index} style={[styles.walk, fill]}><View style={styles.walkDots}>{Array.from({ length: 24 }, (_item, dot) => <View key={dot} style={styles.dot} />)}</View></View>];
         const color = colorOf(leg, colors, theme.literal.lineFallback);
         const bus = leg.type === 'bus';
-        const full = bus ? leg.route ?? '' : lineName(leg.line ?? '');   // 노선 이름은 보일 때만 바꾼다(색 열쇠는 한국어 leg.line)
+        const full = bus ? busLabel(leg.route ?? '') : lineName(leg.line ?? '');   // 노선 이름은 보일 때만 바꾼다(색 열쇠는 한국어 leg.line)
         const short = bus ? full : lineShort(leg.line ?? '');
         const pixels = (secs / seconds) * width;
         const ink = inkOn(color);
@@ -121,7 +122,7 @@ function walkText(prev: Leg | undefined, next: Leg | undefined, leg: Leg) {
   const out = prev?.type === 'ride' && door ? t('step.outVia', { door }) : '';
   if (!next) return out + t('step.walkToGoal');
   if (next.type === 'walk') { const label = 'label' in leg ? leg.label : undefined; return out + (label ? t('step.walkLabel', { label }) : t('step.walkMove')); }   // label 은 서버가 Accept-Language 따라 번역
-  if (next.type === 'bus') return out + t('step.walkToStop', { stop: next.from ?? '' });
+  if (next.type === 'bus') return out + t('step.walkToStop', { stop: placeLabel(next.from ?? '') });
   return t('step.walkToStation', { station: t('station.named', { name: stationName(next.from ?? '') }) + (prev?.type !== 'ride' && door ? ` ${door}` : '') });
 }
 
@@ -143,22 +144,22 @@ function stepsOf(legs: readonly Leg[], ends: { from: string; to: string }, color
       return;
     }
     const bus = leg.type === 'bus';
-    const place = (name: string | undefined) => (bus ? name ?? '' : t('station.named', { name: stationName(name ?? '') }));
+    const place = (name: string | undefined) => (bus ? placeLabel(name ?? '') : t('station.named', { name: stationName(name ?? '') }));
     const color = colorOf(leg, colors, fallback);
     const ink = inkOn(color);
     const others = bus ? alternativesOf(leg) : [];
     const chips: BusChip[] = bus ? [{ route: leg.route ?? '', color, ink, side: null, detail: null }, ...others.map(other => {
       const stop = other.boardAt;
       return { route: other.route, color: other.color, ink: inkOn(other.color), side: stop ? t('step.sideStop', { dist: sideStop(stop) }) : null,
-        detail: stop ? `${fieldText(stop.name)}${fieldText(stop.ars) ? ` ${fieldText(stop.ars)}` : ''} · ${t('step.walkDist', { dist: sideStop(stop) })}${fieldText(stop.exit) ? ` · ${t('step.exitSide', { n: fieldText(stop.exit) })}` : ''}` : null };
+        detail: stop ? `${placeLabel(fieldText(stop.name))}${fieldText(stop.ars) ? ` ${fieldText(stop.ars)}` : ''} · ${t('step.walkDist', { dist: sideStop(stop) })}${fieldText(stop.exit) ? ` · ${t('step.exitSide', { n: fieldText(stop.exit) })}` : ''}` : null };
     })] : [];
     const stops = 'stops' in leg ? leg.stops : undefined;
     const minutes = leg.departs && leg.arrives ? Math.max(1, (hm(leg.arrives) - hm(leg.departs) + 1440) % 1440) : null;
     const info = [stops ? t(bus ? 'step.stopsBus' : 'step.stopsTrain', { n: stops }) : null, minutes ? t('unit.min', { n: minutes }) : null].filter(Boolean).join(' · ');
-    const towardBus = 'toward' in leg && leg.toward ? t('step.toward', { dir: leg.toward }) : null;
+    const towardBus = 'toward' in leg && leg.toward ? t('step.toward', { dir: placeLabel(leg.toward) }) : null;
     const towardTrain = 'destination' in leg && leg.destination ? t('step.toward', { dir: stationName(leg.destination) }) : ('direction' in leg && leg.direction && liveText(leg.direction)) || null;
     rows.push({ kind: 'board', name: t('step.board', { place: place(leg.from) }), color },
-      { kind: 'ride', color, ink, bus, chip: bus ? leg.route ?? '' : lineName(leg.line ?? ''), toward: bus ? towardBus : towardTrain, chips, info },
+      { kind: 'ride', color, ink, bus, chip: bus ? busLabel(leg.route ?? '') : lineName(leg.line ?? ''), toward: bus ? towardBus : towardTrain, chips, info },
       { kind: 'alight', name: t('step.alight', { place: place(leg.to) }), color });
   });
   rows.push({ kind: 'place', at: 'end', name: endLabel(ends.to) });
@@ -181,7 +182,7 @@ function BusChips({ chips }: { chips: BusChip[] }) {
       <View style={styles.chips}>
         {shown.map(chip => (
           <Pressable key={chip.route} disabled={!chip.detail} onPress={() => setNote(current => (current === chip.detail ? null : chip.detail))} accessibilityRole={chip.detail ? 'button' : 'text'} style={[styles.chip, { backgroundColor: chip.color }]}>
-            <BusIcon color={chip.ink} /><Text style={[styles.chipText, { color: chip.ink }]}>{chip.route}</Text>
+            <BusIcon color={chip.ink} /><Text style={[styles.chipText, { color: chip.ink }]}>{busLabel(chip.route)}</Text>
             {chip.side && <Text style={[styles.chipSide, { color: chip.ink }]}>{chip.side}</Text>}
           </Pressable>
         ))}

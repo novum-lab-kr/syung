@@ -2,7 +2,7 @@
 // 응답 모양은 서버 server/services/course.py `events_today` 그대로(계획서 plans/feature/20261129-슝-데이트-코스-외국인-관광-제휴.md ←7 계약).
 // 셈(응답 → 점 · 카드 글자)은 위쪽 함수들(Node 시험이 부른다), 지도에 붙이기는 createEventLayer. 누른 행사의 자세히 보기는 화면 가운데 모달(components/event_modal.tsx).
 // 출처(attribution)는 화면에 안 쓴다 — 메뉴 「데이터 출처」에 모음. 이름 · 장소 · 링크 · 그림 주소는 글자 · 속성으로만 넘긴다(innerHTML 안 씀).
-import { tr } from '../i18n/index.mts';
+import { lang, liveText, tr } from '../i18n/index.mts';
 import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, PointLike, SymbolLayerSpecification } from 'maplibre-gl';
 import { eventText, eventWords, safeLink } from '../lib/course.mts';
 import type { CoursePlaceView, EventI18n, EventWords } from '../lib/course.mts';
@@ -84,6 +84,11 @@ export const EVENT_LOOK:Record<EventLookId, { name:string; color:string; icon:Ev
 export const eventLookId = (kind:EventKind | ''):EventLookId => kind === '' || kind === 'all' ? 'etc' : kind;
 // 분류 글자 → 그 분류 색(목록 줄 · 모달의 분류 딱지 바탕 — 지도 핀과 같은 색)
 export const eventKindColor = (category:string):string => EVENT_LOOK[eventLookId(eventKind(category))].color;
+// 화면에 보이는 분류 글자: 자료 글 표(i18n/live)에 없는 분류(「축제-기타」 등 뒤가 늘어난다)는 외국어 화면이면 축제 · 기타로
+export function eventKindLabel(category:string):string {
+  const shown = liveText(category);
+  return category && lang() !== 'ko' && shown === category && /[가-힣]/.test(category) ? (eventKind(category) === 'festival' ? tr('축제') : tr('기타')) : shown;
+}
 // 칸마다 개수(지도에 놓이는 행사만 — 좌표 · 이름 없는 것은 뺀다). 전체 = 모두
 export function eventKindCounts(body:EventsResponse | null):Record<EventKind, number> {
   const counts:Record<EventKind, number> = { all: 0, exhibit: 0, program: 0, stage: 0, film: 0, festival: 0 };

@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
-export function KoName({ ko, size }: { ko: string; size: number }) {
+export function KoName({ ko, size, color }: { ko: string; size: number; color?: string }) {
   const theme = useTheme();
-  return ko ? <Text style={{ fontSize: size * 0.8, fontWeight: tokens.weight.regular, color: theme.color.secondary, fontFamily: theme.font.body }}> {ko}</Text> : null;
+  return ko ? <Text style={{ fontSize: size * 0.8, fontWeight: tokens.weight.regular, color: color ?? theme.color.secondary, fontFamily: theme.font.body }}> {ko}</Text> : null;
 }

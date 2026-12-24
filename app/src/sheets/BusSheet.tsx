@@ -4,6 +4,7 @@ import { t } from '../i18n/t';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FollowButton, Sheet } from '../components/Sheet';
+import { KoName } from '../components/KoName';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme, type Theme } from '../theme/useTheme';
 import { BusOutlineIcon, RefreshIcon } from './icons';
@@ -135,7 +136,7 @@ function Hero({ hero, send }: { hero: BusHeroView; send: SendCommand }) {
       {hero.one && firstBadge ? (
         <View style={styles.heroHead}>
           <Badge badge={firstBadge} place="heroOne" />
-          <Text numberOfLines={1} style={[styles.heroDirection, body]}>{hero.direction}</Text>
+          <Text numberOfLines={1} style={[styles.heroDirection, body]}>{hero.direction}<KoName ko={firstBadge.ko ?? ''} size={styles.heroDirection.fontSize} color={sheetColors.heroText} /></Text>
           {hero.onMap ? <Text style={[styles.heroOnMap, body, { color: theme.color.syung }]}>{t('bus.onMap')}</Text> : null}
         </View>
       ) : (
@@ -196,7 +197,7 @@ function Row({ row, now, send }: { row: BusRowView; now: number; send: SendComma
   const theme = useTheme();
   const inner: ReactNode = (
     <>
-      <View style={styles.rowBadge}><Badge badge={row.badge} place="row" /></View>
+      <View style={row.badge.ko ? styles.rowBadgeKo : styles.rowBadge}><Badge badge={row.badge} place="row" /></View>
       <View style={styles.rowDirection}>
         <Text numberOfLines={1} style={[styles.rowDirectionText, { color: theme.color.ink, fontFamily: theme.font.body }]}>{row.direction}</Text>
         {row.tag ? <Text style={[styles.tag, { color: theme.color.secondary, borderColor: theme.color.rule, fontFamily: theme.font.body }]}>{row.tag}</Text> : null}
@@ -271,7 +272,7 @@ function StopSheet({ view, send }: { view: BusStopSheetView; send: SendCommand }
         <View style={styles.ended}>
           <Text style={[styles.endedTitle, body, { color: theme.color.secondary }]}>{t('bus.ended')}</Text>
           {view.ended.map((item) => {
-            const text = <Text style={[styles.endedText, body, { color: item.pressed ? theme.color.ink : theme.color.secondary }]}>{item.name}</Text>;
+            const text = <Text style={[styles.endedText, body, { color: item.pressed ? theme.color.ink : theme.color.secondary }]}>{item.name}<KoName ko={item.ko ?? ''} size={styles.endedText.fontSize} /></Text>;
             const box = [styles.endedItem, { borderColor: theme.color.rule }];
             if (!item.live) return <View key={item.routeId} style={box}>{text}</View>;
             return (
@@ -292,7 +293,7 @@ function RouteSheet({ view }: { view: BusRouteSheetView }) {
   return (
     <View>
       <Text accessibilityRole="header" style={[styles.routeTitle, { color: theme.color.ink, fontFamily: theme.font.round }]}>
-        <Text style={[styles.routeType, body, { color: view.typeColor }]}>{view.typeName}</Text>{` ${t('bus.number', { name: view.name })}`}
+        <Text style={[styles.routeType, body, { color: view.typeColor }]}>{view.typeName}</Text>{` ${t('bus.number', { name: view.name })}`}<KoName ko={view.ko ?? ''} size={styles.routeTitle.fontSize} />
       </Text>
       {view.grid ? (
         <View style={styles.grid}>
@@ -363,6 +364,7 @@ const styles = StyleSheet.create({
   trackNext: { flex: 1, textAlign: 'right', color: sheetColors.heroAfter },
   rows: { marginTop: 6 },
   row: { flexDirection: 'row', alignItems: 'center', columnGap: 10, minHeight: 48, marginHorizontal: -tokens.space[2], paddingVertical: 6, paddingHorizontal: tokens.space[2], borderBottomWidth: 1 },
+  rowBadgeKo: { minWidth: 56, flexShrink: 0 },   // 외국어 화면의 긴 번호(65 Namyangju) — 웹 .bus-row.has-ko
   rowBadge: { width: 56 },   // 웹 .bus-row 는 격자라 번호 칸이 56px 를 가득 채운다
   rowDirection: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   rowDirectionText: { flexShrink: 1, minWidth: 0, fontSize: tokens.text[14], fontWeight: tokens.weight.bold },

@@ -37,16 +37,16 @@ test('shareNames: 한국어면 그대로 · 다른 언어면 역 · 목적지 ·
     assert.equal(named.from, 'Seoul Station');
     assert.equal(named.line, '2호선');
     assert.deepEqual(named.legs.map(leg => [leg.from, leg.to, leg.line]), [['Seoul Station', 'City Hall', '1호선'], ['City Hall', 'Gangnam', '2호선']]);
-    // 버스 정류장 이름은 자료가 없어 그대로(「강남」 같은 이름이어도 역 이름으로 바꾸지 않는다)
+    // 버스 정류장 이름은 이름 자료가 없어 로마자(「강남」 이어도 역 이름표는 안 본다 · 2026-12-24 사용자 「한글로 나오는게 아직있는것같아」)
     const bus = shareNames(readShareReply({ ...RIDE, vehicle: 'bus', line: '146', now: '강남', next: '역삼', stations: null, legs: null }));
-    assert.equal(bus.now, '강남');
-    // 버스 정류장 목록(2026-12-13 계약 — 보낸 쪽이 실은 한국어 이름)도 그대로 · 같은 답의 지하철 구간은 바꾼다
+    assert.equal(bus.now, 'Gangnam');
+    // 버스 정류장 목록(2026-12-13 계약 — 보낸 쪽이 실은 한국어 이름)도 같은 길로 · 같은 답의 지하철 구간은 바꾼다
     const busLeg = { line: '146', vehicle: 'bus', color: '#3d5bab', from: '강남', to: '시청', stations: ['강남', '역삼', '시청'], status: 'now' };
     const stops = shareNames(readShareReply({ ...RIDE, status: 'walk', vehicle: null, line: null, now: null, next: null, stations: null, board: { station: '강남', line: '146', vehicle: 'bus', stations: ['강남', '역삼', '시청'] }, legs: [{ ...busLeg, status: 'later' }, RIDE.legs[1]] }));
-    assert.deepEqual(stops.board.stations, ['강남', '역삼', '시청']);
-    assert.deepEqual(stops.legs[0].stations, ['강남', '역삼', '시청']);
+    assert.deepEqual(stops.board.stations, ['Gangnam', 'Yeoksam', 'Sicheong']);
+    assert.deepEqual(stops.legs[0].stations, ['Gangnam', 'Yeoksam', 'Sicheong']);
     assert.deepEqual(stops.legs[1].stations, ['City Hall', 'Yeoksam', 'Gangnam']);
-    assert.deepEqual(shareNames(readShareReply({ ...RIDE, vehicle: 'bus', line: '146', stations: ['강남', '역삼'], legs: [busLeg] })).stations, ['강남', '역삼']);
+    assert.deepEqual(shareNames(readShareReply({ ...RIDE, vehicle: 'bus', line: '146', stations: ['강남', '역삼'], legs: [busLeg] })).stations, ['Gangnam', 'Yeoksam']);
     // 카드: 역 목록 · 제목 · 말풍선에 한국어 역 · 노선 이름이 남지 않고, 노선 색은 그대로 찾는다
     const card = shareCard(named, INPUT);
     const names = card.info.list.rows.filter(row => row.kind === 'stop').map(row => row.name);

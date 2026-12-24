@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS, t } from '../i18n/t';
 import type { FunPlaceInfo } from '../map/bridge';
-import { funPlaceView, readFunPlaceDetail, readFunPlaces, type FunPlace, type FunPlaceDetail, type FunPlaceList } from './funPlaceRead';
+import { funPlaceRouteName, funPlaceView, readFunPlaceDetail, readFunPlaces, type FunPlace, type FunPlaceDetail, type FunPlaceList } from './funPlaceRead';
 
 const REFRESH_MS = 6 * 60 * 60 * 1000;   // 서버가 나루에서 새로 받는 간격(웹 층과 같게)
 const EMPTY: FunPlaceList = { places: [], attribution: [] };
@@ -70,7 +70,7 @@ export function useFunPlaces() {
     id: opened.place.id,
     view: funPlaceView(opened.place, opened.detail, list.attribution, LANG),
     others: opened.others.map((other) => ({ id: other.id, kind: other.kind, name: funPlaceView(other, null, [], LANG).name })),
-    lat: opened.place.lat, lng: opened.place.lng,
+    routeName: funPlaceRouteName(opened.place, LANG), lat: opened.place.lat, lng: opened.place.lng,
   } : null;
   return { places: list.places, failed, shown, load, follow, tap, open, openOther, close: useCallback(() => setOpened(null), []) };
 }

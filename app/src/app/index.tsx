@@ -724,7 +724,7 @@ export default function MapScreen() {
         ) : null}
         </SheetHeightContext.Provider>
         {eventModal ? <EventModal view={eventModal} onRoute={() => placeRoute(eventModal)} onClose={() => setEventModal(null)} /> : null}
-        {funPlace ? <FunPlaceModal id={funPlace.id} view={funPlace.view} others={funPlace.others} onOther={openOtherFunPlace} onRoute={() => placeRoute({ name: funPlace.view.name, lat: funPlace.lat, lng: funPlace.lng })} onClose={closeFunPlace} /> : null}
+        {funPlace ? <FunPlaceModal id={funPlace.id} view={funPlace.view} others={funPlace.others} onOther={openOtherFunPlace} onRoute={() => placeRoute({ name: funPlace.routeName, lat: funPlace.lat, lng: funPlace.lng })} onClose={closeFunPlace} /> : null}
       </View>
       <Menu open={menuOpen} covered={covered} aside={menuOpen && menuAside} onClose={() => openMenu(false)} wantedMode={wantedMode} onAccount={openAccount} onTickets={openTickets} onReport={openReport}
         themeState={themeState} sky={sky} prefs={prefs} onTheme={(choice) => send({ type: 'setTheme', choice })}

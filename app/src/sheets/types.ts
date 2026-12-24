@@ -7,7 +7,8 @@ export interface Seat { car: number; row: number; side: number }   // 칸 1 = �
 export interface TrainRaw { station: string; status: string; direction: string; destination: string; recorded: string; ageSec: number; fetched: string }
 export interface TrainUpdate { id: string; dest: string; now: string; raw: TrainRaw; ride: { cars: number; rows: number; seat: Seat } | null }
 
-export interface BusBadgeView { name: string; long: boolean; color: string }
+// ko: 외국어 화면에서 읽을 번호(65 Namyangju) 옆에 둘 원문(차에 적힌 번호) — 한국어 화면이면 빈 글 · 옛 지도 묶음은 칸이 없다
+export interface BusBadgeView { name: string; ko?: string; long: boolean; color: string }
 export interface BusStopButton { what: string; label: string; aria: string }
 export interface BusFollowLineView { following: boolean; badge: BusBadgeView; state: string; arrival: string; buttons: BusStopButton[] }
 export type BusRowTime = { kind: 'wait' } | { kind: 'none' } | { kind: 'soon' } | { kind: 'eta'; where: string; at: number; left: string } | { kind: 'away'; text: string };
@@ -16,13 +17,13 @@ export interface BusHeroView {
   one: boolean; button: boolean; routeId: string; pressed: boolean; badges: BusBadgeView[]; more: number; direction: string; onMap: boolean; next: string;
   trackRoute: string | null; ratio: number; prev: string; stop: string; after: string;
 }
-export interface BusEndedView { routeId: string; name: string; live: boolean; pressed: boolean }
+export interface BusEndedView { routeId: string; name: string; ko?: string; live: boolean; pressed: boolean }
 export interface BusStopSheetView {
   kind: 'stop'; name: string; arsId: string; compact: boolean; refresh: { clock: string; loading: boolean } | null; followLine: BusFollowLineView | null;
   note: string; stopNote: string; mock: boolean; hero: BusHeroView | null; rows: BusRowView[]; ended: BusEndedView[];
 }
 export interface BusRouteSheetView {
-  kind: 'route'; typeName: string; typeColor: string; name: string; approx: boolean; note: string;
+  kind: 'route'; typeName: string; typeColor: string; name: string; ko?: string; approx: boolean; note: string;
   grid: { next: string; onPath: boolean; clockLabel: string; time: string } | null;
 }
 export type BusSheetView = BusStopSheetView | BusRouteSheetView;

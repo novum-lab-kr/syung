@@ -427,7 +427,7 @@ test('정류장 팝업: 번호 배지 · 새로고침 / 곧 도착 1대 카드(�
   assert.deepEqual([hero.prev, hero.stop, hero.after], ['회차', '출발', ''], '같은 정류장을 두 번 지나는 노선은 앞 정류장이 있는 쪽');
   const soonRow = view.rows.find(row => row.routeId === '100000001'), farRow = view.rows.find(row => row.badge.name === '6100');
   assert.deepEqual([soonRow.live, soonRow.time.kind], [true, 'soon'], '곧 도착은 초 없이');
-  assert.deepEqual(soonRow.badge, {name: '100', long: false, color: '#3567C8'});
+  assert.deepEqual(soonRow.badge, {name: '100', ko: '', long: false, color: '#3567C8'});
   assert.deepEqual([farRow.live, farRow.tag, farRow.time.kind, farRow.time.where], [false, '지도 없음', 'eta', '1번째 전']);
   assert.ok(Number.isInteger(farRow.time.at)); assert.match(farRow.time.left, /^3분 1\d초$/);
   assert.ok(view.rows.indexOf(soonRow) < view.rows.indexOf(farRow), '곧 도착이 3분 뒤보다 먼저');

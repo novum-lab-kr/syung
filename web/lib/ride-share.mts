@@ -2,6 +2,7 @@
 // 카드 · 정보 화면(역 목록)은 타고 가기와 같은 것(components/ride_card drawRideCard)을 쓰고, 여기서는 친구 쪽 글로 RideCardView 를 짓는다(2026-12-04 사용자 「타고 가는 화면처럼」).
 // 계약 정본: server/routes/ride_share.py · server/services/ride_share.py share_view(좌표 없음 — D1 · 도착 시각 arrivesAt 은 타는 중이면 지금 구간 내릴 역, 아니면 목적지 계획 시각 — 2026-12-17)
 import { lineName, stationName, tr, trPieces } from '../i18n/index.mts';
+import { busLabel, placeLabel, placeWords } from './place-name.mts';
 import { rideList, type RideCardView, type RideListRow, type RideListView, type RideSaid, type RideTrainLeg, type RideWhere } from './ride-along.mts';
 
 // 서버 답 — 따라가는 중(status walk · wait · ride) / 도착(30분까지) / 끝(끈 · 바꿔 낀 · 만료 · 없는 번호 · 기능 꺼짐 모두 같은 답)
@@ -107,23 +108,23 @@ function toward(word:string):string {
   const final = code % 28;
   return final === 0 || final === 8 ? '로' : '으로';
 }
-const busName = (line:string) => tr('{line}번', { line });
+const busName = (line:string) => tr('{line}번', { line: busLabel(line) });
 // 노선 칸은 색 열쇠(LINE_COLORS)라 한국어로 두고 보일 때만 외국어 이름(lineName)으로
 const vehicleName = (line:string, vehicle:'subway' | 'bus' | null) => vehicle === 'bus' ? busName(line) : lineName(line);
 
 // 서버 답의 이름을 화면 언어로(계약 「앱 · 웹 → 서버」 — 위치 공유 응답은 한국어 그대로, 받는 쪽이 이름 JSON 으로 바꾼다 · 2026-12-09 사용자 「공유 화면 언어 패치 안 됨」).
-// 지하철 역 이름 · 목적지 · 출발 이름만 stationName — 버스 정류장(이름 · 정류장 목록 stations)은 자료가 없어 그대로, 노선은 색 열쇠라 그대로(vehicleName 이 보일 때 바꾼다).
+// 지하철 역 이름은 stationName · 목적지 · 출발 · 버스 정류장(이름 · 정류장 목록 stations)은 이름표에 없으면 로마자, 노선은 색 열쇠라 그대로(vehicleName 이 보일 때 바꾼다).
 // 한 번에 모두 바꿔 역 목록 · 이번 역 · 다음 역이 같은 이름끼리 맞춰진다(shareWhere · rideList 가 이름으로 자리를 찾는다). 한국어면 그대로
 export function shareNames(reply:ShareReply):ShareReply {
   if (reply.status === 'ended') return reply;
-  const named = (name:string, vehicle:'subway' | 'bus' | null) => vehicle === 'bus' ? name : stationName(name);
-  const listed = (names:string[] | null, vehicle:'subway' | 'bus' | null) => vehicle === 'bus' ? names : names && names.map(stationName);
+  const named = (name:string, vehicle:'subway' | 'bus' | null) => vehicle === 'bus' ? placeLabel(name) : stationName(name);
+  const listed = (names:string[] | null, vehicle:'subway' | 'bus' | null) => names && names.map(name => named(name, vehicle));
   const legs = reply.legs && reply.legs.map(leg => ({ ...leg, from: named(leg.from, leg.vehicle), to: named(leg.to, leg.vehicle), stations: listed(leg.stations, leg.vehicle) }));
   if (reply.status === 'arrived') return { ...reply, legs };
   const place = (spot:ShareTransfer | null) => spot && { ...spot, station: named(spot.station, spot.vehicle) };
   const board = reply.board && { ...reply.board, station: named(reply.board.station, reply.board.vehicle), stations: listed(reply.board.stations, reply.board.vehicle) };
   return {
-    ...reply, to: stationName(reply.to), from: reply.from && stationName(reply.from),
+    ...reply, to: placeWords(reply.to, true).main, from: reply.from && placeWords(reply.from, true).main,
     now: reply.now && named(reply.now, reply.vehicle), next: reply.next && named(reply.next, reply.vehicle),
     stations: listed(reply.stations, reply.vehicle), transfer: place(reply.transfer), board, legs,
   };

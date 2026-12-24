@@ -72,7 +72,7 @@ export function createPopups({map,maplibregl,planner,colors,age,destLabel,trainP
   // 옛 글자와 같게(esc 로 쓰던 칸은 String — 비어 있는 값도 옛것처럼 글자로)
   function rawFeed(t:LiveTrain):TrainRawView{
     const kst=(v:string|null)=>v?new Date(v).toLocaleTimeString(locale(),{timeZone:'Asia/Seoul',hour12:false}):'-';
-    return {station:String(t.station),status:String(t.status),direction:String(t.direction),destination:String(t.destination||'-'),
+    return {station:stationName(String(t.station)),status:liveText(String(t.status)),direction:liveText(String(t.direction)),destination:stationName(String(t.destination||'-')),
       recorded:String(t.receivedAt||'-').slice(11),ageSec:Math.round(age(t.receivedAt)),fetched:kst(live.feed.fetchedAt)};
   }
   // 열차 시트의 바뀌는 칸(1초마다 다시 그리는 것 그대로 — 앱 지도 모드 다리 trainUpdate 도 이 글자)

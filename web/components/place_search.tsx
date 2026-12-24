@@ -1,12 +1,12 @@
 // 장소 검색 부품: 입력칸 · 역과 장소 한 목록 · 빈 상태 · 고른 뒤 작은 시트 · 한쪽이 정해진 칸. props 만 받아 그린다 — 상태 · 찾기는 lib/journey-ui.mts, 합치기 셈은 lib/place-search.mts.
 // 모양 근거: 발권 화면 장소 칸(.tf-route), 「어디로 갈까요?」 단추(.route-cta), 역 시트(.st-journey), 노선 칩. 스타일은 syung.css .ps-*
-import { lineName, liveText, tr } from '../i18n/index.mts';
+import { lineName, tr } from '../i18n/index.mts';
 import type { ComponentChildren, InputHTMLAttributes } from 'preact';
 import { distanceText, inkOn, type PlaceHit } from '../lib/place-search.mts';
-import { placeWords } from '../lib/place-name.mts';
+import { addressLabel, placeWords } from '../lib/place-name.mts';
 import { startWhereMotion } from '../lib/where_motion.mts';
 import { EVENT_PIN } from './icons.tsx';
-import { eventKindColor } from '../map/events.mts';
+import { eventKindColor, eventKindLabel } from '../map/events.mts';
 import type { CrowdNowView } from '../map/crowd.mts';
 import { CrowdNowLine } from './crowd_line.tsx';
 
@@ -42,8 +42,8 @@ const metresText = (hit:PlaceHit) => hit.metres === undefined ? '' : distanceTex
 // 이름 아래 줄: 역은 노선 칩, 행사는 분류 · 장소(장소로 찾았으면 거기에 형광펜) · 거리, 장소는 주소 · 거리
 function SubLine({ hit, query }:{ hit:PlaceHit; query:string }) {
   if (hit.lines) return <Chips hit={hit} />;
-  if (!hit.event) return <small>{[hit.address, metresText(hit)].filter(Boolean).join(' · ')}</small>;
-  const parts = [{ text: liveText(hit.event.kind), mark: false }, { text: hit.event.venue, mark: true }, { text: metresText(hit), mark: false }].filter(part => part.text);
+  if (!hit.event) return <small>{[addressLabel(hit.address ?? ''), metresText(hit)].filter(Boolean).join(' · ')}</small>;
+  const parts = [{ text: eventKindLabel(hit.event.kind), mark: false }, { text: hit.event.venue, mark: true }, { text: metresText(hit), mark: false }].filter(part => part.text);
   return <small>{parts.map((part, index) => <>{index > 0 && ' · '}{part.mark ? marks(part.text, query) : part.text}</>)}</small>;
 }
 const Chips = ({ hit }:{ hit:PlaceHit }) => <span class="ps-chips">{hit.lines!.map(line => <i style={`--c:${line.color};--t:${inkOn(line.color)}`}>{lineName(line.name)}</i>)}</span>;
@@ -96,7 +96,7 @@ export interface PlacePickedSheetProps { hit:PlaceHit; notice?:string; crowd?:Cr
 // 고른 뒤 작은 시트: 역이든 장소든 같은 모양. 역은 주소 없이 노선 칩과 「곧 오는 열차」. only: 그 단추 하나만(한쪽이 정해진 검색의 「지도에서 고르기」)
 export const PlacePickedSheet = ({ hit, notice = '', crowd = null, only = null, onEnd = noop, onArrivals = noop }:PlacePickedSheetProps) => <div class="ps-picked">
   <h3>{wordsOf(hit).main}<KoName ko={wordsOf(hit).ko} /></h3>
-  {hit.lines ? <Chips hit={hit} /> : hit.address && <p>{hit.address}</p>}
+  {hit.lines ? <Chips hit={hit} /> : hit.address && <p>{addressLabel(hit.address)}</p>}
   {crowd && <CrowdNowLine view={crowd} />}
   {notice && <p class="ps-notice" role="alert">{notice}</p>}
   {hit.lines && <button type="button" class="ps-arrivals" onClick={onArrivals}>{tr('곧 오는 열차')}</button>}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setLang} from '../web/i18n/index.mts';
-import {funPlaceRows,funPlaceRowView,createFunPlaceLayer,funPlacePoints,funPlaceTapInfo,funPlaceView,funPlaceLook,funPlaceLabel,FUN_PLACES_URL,FUN_PLACE_LAYERS,FUN_PLACE_LOOK,FUN_PLACE_ZOOM,SIGHT_GROUPS} from '../web/map/fun_places.mts';
+import {funPlaceRows,funPlaceRowView,createFunPlaceLayer,funPlacePoints,funPlaceRouteName,funPlaceTapInfo,funPlaceView,funPlaceLook,funPlaceLabel,FUN_PLACES_URL,FUN_PLACE_LAYERS,FUN_PLACE_LOOK,FUN_PLACE_ZOOM,SIGHT_GROUPS} from '../web/map/fun_places.mts';
 
 const tower={id:'hp-1',kind:'landmark',lat:37.551,lng:126.988,thumbnail:'https://example.com/small.jpg',name:'남산서울타워',i18n:{en:{name:'N Seoul Tower'}}};
 const body=places=>({ok:true,places,attribution:['한국관광공사 TourAPI'],updatedAt:null});
@@ -32,12 +32,22 @@ test('창: 누르자마자 목록 값 · 상세가 오면 채움 · 못 받으�
   assert.equal(funPlaceView(tower,'failed',[]).state,'failed');
 });
 
-test('외국어: 그 언어 글이 있으면 그것 · 빠진 칸은 한국어 · 앱에는 늘 원문',()=>{
+test('외국어: 그 언어 글이 있으면 그것 · 빠진 이름 · 주소는 로마자 · 앱에는 늘 원문',()=>{
   setLang('en');
   try{
     const said=funPlaceView(tower,detail,[]);
-    assert.deepEqual([said.name,said.overview,said.address],['N Seoul Tower','Observatory','서울 용산구']);
+    assert.deepEqual([said.name,said.overview],['N Seoul Tower','Observatory']);assert.doesNotMatch(said.address,/[가-힣]/);assert.match(said.address,/^Seoul /);
     assert.deepEqual(funPlaceTapInfo(tower),{id:'hp-1',kind:'landmark',name:'남산서울타워',thumbnail:'https://example.com/small.jpg',lat:37.551,lng:126.988});
+  }finally{setLang('ko')}
+});
+
+test('가는 길로 넘기는 이름: 번역이 있으면 번역 · 없으면 한국어 원문(저장되는 값이라 로마자로 바꾸지 않는다)',()=>{
+  setLang('en');
+  try{
+    assert.equal(funPlaceRouteName(tower),'N Seoul Tower');
+    const bare={...tower,i18n:undefined};
+    assert.doesNotMatch(funPlaceView(bare,null,[]).name,/[가-힣]/);
+    assert.equal(funPlaceRouteName(bare),'남산서울타워');
   }finally{setLang('ko')}
 });
 

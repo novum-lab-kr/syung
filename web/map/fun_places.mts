@@ -6,6 +6,8 @@ import { lang, tr } from '../i18n/index.mts';
 import type { FilterSpecification, GeoJSONSource, Map as MapLibre, PointLike } from 'maplibre-gl';
 import { safeLink } from '../lib/course.mts';
 import type { CoursePlaceView } from '../lib/course.mts';
+import { addressLabel, placeLabel } from '../lib/place-name.mts';
+import { linesText, linesWidth, withLines } from '../lib/label-lines.mts';
 import { metresBetween } from '../lib/place-search.mts';
 import { distanceText, eventLabel } from './events.mts';
 import type { EventIconPart } from './events.mts';
@@ -58,14 +60,19 @@ export const SIGHT_GROUPS:{ id:SightGroup; look:FunPlaceKind | 'etc'; kinds:FunP
 const kindsOf = (group:SightGroup):string[] => SIGHT_GROUPS.find(({ id }) => id === group)?.kinds ?? [];
 const inGroup = (kind:string, group:SightGroup):boolean => group === 'all' || kindsOf(group).includes(kind);
 
-// 화면 언어의 글(서버가 그 언어 → 영어 차례로 채워 둔다 · 없으면 한국어 원문)
+// 화면 언어의 글(서버가 그 언어 → 영어 차례로 채워 둔다 · 없으면 이름 · 주소는 로마자 — 소개 글은 한국어 원문)
+const unsaid = (key:keyof PlaceWords, korean:string):string => {
+  if (key === 'name') return placeLabel(korean);
+  return key === 'address' ? addressLabel(korean) : korean;
+};
 const wordOf = (place:PlaceWords & { i18n?:PlaceI18n }, key:keyof PlaceWords):string => {
   const said = place.i18n?.[lang()]?.[key];
-  return typeof said === 'string' && said.trim() ? said.trim() : (place[key] ?? '').trim();
+  return typeof said === 'string' && said.trim() ? said.trim() : unsaid(key, (place[key] ?? '').trim());
 };
 
 // 핀 이름: 한글 · 한자는 행사와 같은 길이, 라틴 글자는 폭이 좁고 앞 낱말이 같은 곳이 많아(National Museum of …) 길게 두고 줄을 바꾼다
 const LATIN_CHARS = 28;
+const NAME_EM = 9;   // 이름표 최대 폭(글자)
 export function funPlaceLabel(name:string):string {
   if (/[^\u0000-\u024f\u2010-\u2027]/.test(name)) return eventLabel(name);
   return name.length <= LATIN_CHARS ? name : `${name.slice(0, LATIN_CHARS).trimEnd()}…`;
@@ -78,7 +85,7 @@ export function funPlacePoints(body:FunPlacesResponse | null) {
     if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng) || !name) return [];
     return [{ type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [place.lng, place.lat] as [number, number] }, properties: { i, name: funPlaceLabel(name), kind: lookId(place.kind), lat: place.lat } }];
   });
-  return { type: 'FeatureCollection' as const, features };
+  return { type: 'FeatureCollection' as const, features: withLines(features, 'name', NAME_EM) };
 }
 
 // 「문화 · 명소」 시트의 명소 탭 줄: 기준점(내 위치 · 없으면 지도 가운데)에서 가까운 차례 · 고른 묶음만. 지도 점과 같은 곳만(자리 · 이름 없는 곳은 뺀다) · i 는 응답 places 의 자리
@@ -107,6 +114,9 @@ export function funPlaceView(place:FunPlace, detail:FunPlaceDetail | null | 'fai
 // 앱 지도 모드에서 누른 곳 → 앱에 보낼 칸(ui/app_bridge.mts FunPlaceTapInfo). 이름은 한국어 원문 — 번역 · 상세는 앱이 id 로 제 목록 · 상세 API 에서
 export const funPlaceTapInfo = (place:FunPlace) => ({ id: place.id, kind: place.kind, name: place.name.trim(), thumbnail: safeLink(place.thumbnail), lat: place.lat, lng: place.lng });
 
+// [가는 길]로 길찾기에 넘기는 이름: 번역이 있으면 그것, 없으면 한국어 원문 — 승차권 · 타고 가기에 저장되는 값이라 로마자로 바꾼 글(funPlaceView)을 넘기지 않는다
+export const funPlaceRouteName = (place:FunPlace):string => place.i18n?.[lang()]?.name?.trim() || place.name.trim();
+
 const LABEL = { light: { color: '#6b675c', halo: '#ffffff' }, dark: { color: '#c9c4b6', halo: '#141414' } } as const;
 type Theme = keyof typeof LABEL;
 export interface FunPlaceLayerOptions { map:MapLibre; fetcher:typeof fetch; theme:Theme; beforeId?:string; onLoad?:() => void }   // beforeId: 이 층 바로 아래에 넣는다(역 이름표) · onLoad: 받기가 끝날 때마다(못 받아도) — 상단 줄의 「불러오지 못했어요」 를 맞추게
@@ -124,7 +134,7 @@ export function createFunPlaceLayer({ map, fetcher, theme, beforeId, onLoad }:Fu
     map.addLayer({ id: PIN, type: 'circle', source: SOURCE, minzoom: FUN_PLACE_ZOOM, layout: { visibility: visibility() },
       paint: { 'circle-radius': 3, 'circle-color': '#8a8676', 'circle-stroke-width': 1.5, 'circle-stroke-color': '#ffffff', 'circle-opacity': alpha, 'circle-stroke-opacity': alpha } }, before);
     map.addLayer({ id: NAME, type: 'symbol', source: SOURCE, minzoom: FUN_PLACE_ZOOM,
-      layout: { visibility: visibility(), 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, 0.4], 'text-max-width': 9, 'symbol-sort-key': ['get', 'lat'] },
+      layout: { visibility: visibility(), 'text-field': linesText('name'), 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, 0.4], 'text-max-width': linesWidth(NAME_EM), 'symbol-sort-key': ['get', 'lat'] },
       paint: { 'text-color': LABEL[look].color, 'text-halo-color': LABEL[look].halo, 'text-halo-width': 1.4, 'text-opacity': alpha } }, before);
     if (group !== 'all') applyFilter();
   }

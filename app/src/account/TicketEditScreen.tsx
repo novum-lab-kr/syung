@@ -11,6 +11,7 @@ import { t } from '../i18n/t';
 import { routeTagText } from '../i18n/serverWords';
 import { currentFix } from '../map/useMyLocation';
 import { PinIcon } from '../sheets/icons';
+import { addressLabel } from '../../../web/lib/place-name.mts';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion } from '../theme/useTheme';
 import { call, foundPlaceOf, type FoundPlace, type Place, type Plan, type SlimRoute } from './api';
@@ -468,7 +469,7 @@ function PlaceField({ which, place, inputRef, onPick, onHere, onChanging, onLeav
             <Pressable key={`${row.lat},${row.lng},${row.name}`} accessibilityRole="button" style={[styles.listRow, index === rows.length - 1 && styles.listRowLast]}
               onPress={() => { onPick({ name: row.name, lat: row.lat, lng: row.lng }); setActive(false); setQuery(''); setTyped(false); }}>
               <Text style={styles.listName} numberOfLines={1}>{endLabel(row.name)}<KoName ko={endWords(row.name).ko} size={tokens.text[14]} /></Text>
-              {row.address ? <Text style={styles.listAddress} numberOfLines={1}>{row.address}</Text> : null}
+              {row.address ? <Text style={styles.listAddress} numberOfLines={1}>{addressLabel(row.address)}</Text> : null}
             </Pressable>
           ))}
         </ScrollView>

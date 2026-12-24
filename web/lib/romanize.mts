@@ -58,7 +58,7 @@ function capitalize(text: string): string {
 }
 
 // ---- 띄우기 · 붙임표(2026-12-18 사용자 「지도 위 가게 이름 로마자 표기가 붙어 써져서 읽기 어려운 것」): 낱말 나누기(홍대 / 솔래길)는 사전이 없어 하지 않는다 ----
-const JOINT = '\u0001';   // 붙임표 자리(옮길 때 '-' 로 — 이름에 원래 있던 '-' 와 달리 뒤 글자를 대문자로 만들지 않는다)
+export const JOINT = '\u0001';   // 붙임표 자리(옮길 때 '-' 로 — 이름에 원래 있던 '-' 와 달리 뒤 글자를 대문자로 만들지 않는다)
 const LATIN_OR_DIGIT = /[A-Za-z0-9\u00c0-\u024f]/;
 // 숫자 · 로마자 뒤에 이 말만 붙어 있으면 떼지 않고 붙임표로: 논현1동 → Nonhyeon 1-dong, 홍대2호점 → Hongdae 2-hojeom
 const UNITS = new Set(['동', '가', '로', '길', '가길', '번길', '호', '호점', '호선', '층', '관', '번', '번지', '차', '단지', '시', '시간', '구역']);
@@ -80,7 +80,7 @@ function jointWord(word: string): string {
   return word;
 }
 // 로마자 · 숫자와 한글이 붙은 자리를 띄운다: GS25홍대솔래길점 → GS25 홍대솔래길-점
-function spaceOut(text: string): string {
+export function spaceOut(text: string): string {
   let spaced = '';
   for (const run of text.match(/[가-힣]+|[^가-힣]+/g) ?? []) {
     const touching = LATIN_OR_DIGIT.test(spaced.slice(-1));
@@ -125,13 +125,31 @@ export function romanizeRoad(name: string): string {
   return romanizeKorean(numbered.replace(/([가-힣])(대로|로|길)(?![가-힣])/g, (found, before: string, kind: string) => before === '도' && kind === '로' ? found : `${before}${JOINT}${kind}`));
 }
 
-// 외국어 화면의 바탕 지도 이름표 글: 화면 언어 이름 칸들(keys — map/layers.mts placeNameKeys 차례) → OSM 로마자 이름(name:ko-Latn) → 원래 이름(한글이면 로마자로 옮겨서)
-export function latinPlaceLabel(properties: Readonly<Record<string, unknown>>, keys: readonly string[]): string | null {
-  for (const key of [...keys, 'name:ko-Latn', 'name']) {
+// 한글을 읽는 법(화면 언어마다 하나 — lib/place-name.mts nameReader): 이름 · 길 이름. latin 이 false(일본어 가타카나)면 소리만 적은 로마자 이름은 쓰지 않는다
+export interface NameReader { korean: (text: string) => string; road: (name: string) => string; latin: boolean }
+export const LATIN_READER: NameReader = { korean: romanizeKorean, road: romanizeRoad, latin: true };
+
+// 영어 칸 값이 뜻을 옮긴 이름(Hyatt Hotel)이 아니라 소리만 적은 로마자(퇴계로 Toegye-ro · 배양리 Baeyang-ri)인가: 옮긴 글과 글자가 같거나, 주소 꼬리로 끝나는 꼴(Sajik-dong Community Center 는 뜻을 옮긴 이름)
+const ADDRESS_TAIL = /-(?:daero|ro|gil|dong|ri|ga|gu|eup|myeon)$/i;
+const lettersOnly = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+export function isRomanized(name: string, value: string): boolean {
+  if (ADDRESS_TAIL.test(value.trim()) && !/\s(?:of|and|the)\s/i.test(value)) return true;
+  const letters = lettersOnly(value);
+  return letters === lettersOnly(romanizeKorean(name)) || letters === lettersOnly(romanizeRoad(name));
+}
+
+// 외국어 화면의 바탕 지도 이름표 글: 화면 언어 이름 칸들(keys — map/layers.mts placeNameKeys 차례) → OSM 로마자 이름(name:ko-Latn · 로마자로 읽는 언어만) → 원래 이름(한글이면 옮겨서)
+export function latinPlaceLabel(properties: Readonly<Record<string, unknown>>, keys: readonly string[], reader: NameReader = LATIN_READER, road = false): string | null {
+  const name = typeof properties.name === 'string' ? properties.name : '';
+  for (const key of [...keys, ...(reader.latin ? ['name:ko-Latn'] : [])]) {
     const value = properties[key];
-    if (typeof value === 'string' && value.trim()) return romanizeKorean(value);
+    if (typeof value !== 'string' || !value.trim()) continue;
+    // 가타카나로 읽는 화면: 길은 일본어 이름이 없으면 늘 가타카나(Gyeongbu Expressway 가 사이에 섞이지 않게), 그 밖은 소리만 적은 로마자를 건너뛴다
+    if (!reader.latin && key !== 'name:ja' && hasHangul(name) && (road || isRomanized(name, value))) continue;
+    return reader.korean(value);
   }
-  return null;
+  if (!name.trim()) return null;
+  return road ? reader.road(name) : reader.korean(name);
 }
 
 // 외국어 화면 가게 · 큰 곳 이름표 자료(map/layers.mts followLatinPoi 가 화면 안 타일 poi 로 부른다 — 지도 없이 시험할 수 있게 여기 둔다)
@@ -140,7 +158,7 @@ export interface LngLatBox { west: number; east: number; south: number; north: n
 // 점만 · 범위 안만 · 이름표 글이 있는 것만 GeoJSON 점으로. class · subclass · rank 는 타일 그대로(층 filter · 종류 아이콘 · 겹침 차례).
 // 타일 경계의 같은 점은 이웃 타일에 겹쳐 들어 있어 하나만 남긴다: 타일 피처 id 가 있으면 id 로, 없으면 좌표와 실을 값 전부로(다르게 보일 피처는 남긴다).
 // labels 는 옮긴 이름 기억(부르는 쪽이 계속 들고 있는다)
-export function latinPoiFeatures(found: Iterable<TilePoi>, keys: readonly string[], box: LngLatBox, labels: Map<string, string | null>) {
+export function latinPoiFeatures(found: Iterable<TilePoi>, keys: readonly string[], box: LngLatBox, labels: Map<string, string | null>, reader: NameReader = LATIN_READER) {
   const seen = new Set<string>();
   const features: { type: 'Feature'; id?: string | number; geometry: { type: 'Point'; coordinates: [number, number] }; properties: Record<string, unknown> }[] = [];
   const nameKeys = [...keys, 'name:ko-Latn', 'name'];
@@ -151,7 +169,7 @@ export function latinPoiFeatures(found: Iterable<TilePoi>, keys: readonly string
     if (lng < box.west || lng > box.east || lat < box.south || lat > box.north) continue;
     const labelKey = nameKeys.map(name => String(props[name] ?? '')).join('|');
     let label = labels.get(labelKey);
-    if (label === undefined) { label = latinPlaceLabel(props, keys); labels.set(labelKey, label); }
+    if (label === undefined) { label = latinPlaceLabel(props, keys, reader); labels.set(labelKey, label); }
     if (!label) continue;
     const properties = { name: props.name, label, class: props.class, subclass: props.subclass, rank: props.rank };
     const copyKey = poi.id == null ? JSON.stringify([lng, lat, properties]) : `id:${poi.id}`;
@@ -159,6 +177,39 @@ export function latinPoiFeatures(found: Iterable<TilePoi>, keys: readonly string
     seen.add(copyKey);
     // (feature id = 타일 번호 — 지도 가게 층이 줌 18 아래에서 고른 번호로 거른다 · map/shops.mts showOsmShops)
     features.push({ type: 'Feature', ...(poi.id == null ? {} : { id: poi.id }), geometry: { type: 'Point', coordinates: [lng, lat] }, properties });
+  }
+  return features;
+}
+
+// 외국어 화면의 바탕 지명 · 길 · 물 · 공원 중 타일 층이 안 그리는 이름 → 옮긴 이름표 피처(map/layers.mts followLatinBase). 길은 도로 표지판 표기.
+// keys 는 먼저 볼 이름 칸(일본어 화면의 영어 칸 — 뜻을 옮긴 이름만 쓴다)
+// 도형은 타일 그대로(점 · 선 · 면 — 이름표 자리를 타일 층과 같은 법으로 잡는다), 이웃 타일에 겹쳐 든 같은 것은 하나만
+export type LatinBaseKind = 'place' | 'road' | 'water' | 'park';
+export interface TileName<Shape> { properties: Readonly<Record<string, unknown>>; geometry: Shape }
+function touches(coordinates: unknown, box: LngLatBox): boolean {
+  let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+  for (const value of (coordinates as unknown[]).flat(Infinity).entries()) {
+    const [at, degree] = value as [number, number];
+    if (at % 2 === 0) { west = Math.min(west, degree); east = Math.max(east, degree); } else { south = Math.min(south, degree); north = Math.max(north, degree); }
+  }
+  return west <= box.east && east >= box.west && south <= box.north && north >= box.south;
+}
+export function latinBaseFeatures<Shape extends { type: string }>(found: Iterable<TileName<Shape>>, kind: LatinBaseKind, box: LngLatBox, labels: Map<string, string>, keys: readonly string[] = [], reader: NameReader = LATIN_READER) {
+  const seen = new Set<string>();
+  const features: { type: 'Feature'; geometry: Shape; properties: Record<string, unknown> }[] = [];
+  for (const { properties, geometry } of found) {
+    const name = properties.name;
+    if (typeof name !== 'string' || !name.trim() || !('coordinates' in geometry) || !touches(geometry.coordinates, box)) continue;
+    const labelKey = [kind, name, ...[...keys, 'name:ko-Latn'].map(key => String(properties[key] ?? ''))].join('|');
+    let label = labels.get(labelKey);
+    if (label === undefined) {
+      label = latinPlaceLabel(properties, keys, reader, kind === 'road') ?? name;
+      labels.set(labelKey, label);
+    }
+    const copyKey = `${label}|${JSON.stringify(geometry.coordinates)}`;
+    if (seen.has(copyKey)) continue;
+    seen.add(copyKey);
+    features.push({ type: 'Feature', geometry, properties: { kind, label, class: properties.class } });
   }
   return features;
 }

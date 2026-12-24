@@ -1,5 +1,6 @@
 // 문화행사 분류 표(웹 web/map/events.mts EVENT_KINDS · KIND_OF · EVENT_LOOK 와 같은 값): 분류 이름 · 색 · 그림 조각. 칩 · 목록 · 행사 창 · 역 시트 카드가 같이 쓴다.
-import { t } from '../i18n/t';
+import { liveText } from '../i18n/names';
+import { LANG, t } from '../i18n/t';
 export type EventKind = 'all' | 'exhibit' | 'program' | 'stage' | 'film' | 'festival';
 export const EVENT_KINDS: { id: EventKind; name: string }[] = [
   { id: 'all', name: t('eventKind.all') }, { id: 'exhibit', name: t('eventKind.exhibit') }, { id: 'program', name: t('eventKind.program') }, { id: 'stage', name: t('eventKind.stage') }, { id: 'film', name: t('eventKind.film') }, { id: 'festival', name: t('eventKind.festival') },
@@ -23,5 +24,11 @@ export const EVENT_LOOK: Record<EventLookId, { name: string; color: string; icon
   etc: { name: t('eventKind.etc'), color: '#6b7280', icon: [{ d: 'm12 2.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z', fill: true }] },
 };
 export const eventLookId = (kind: EventKind | ''): EventLookId => (kind === '' || kind === 'all' ? 'etc' : kind);
+// 화면에 보이는 분류 글자: 자료 글 표에 없는 분류(「축제-기타」 등 뒤가 늘어난다)는 외국어 화면이면 축제 · 기타로(웹 eventKindLabel)
+export function eventKindLabel(category: string): string {
+  const shown = liveText(category);
+  if (LANG === 'ko' || shown !== category || !/[가-힣]/.test(category)) return shown;
+  return EVENT_LOOK[eventKind(category) === 'festival' ? 'festival' : 'etc'].name;
+}
 export const eventKindColor = (category: string): string => EVENT_LOOK[eventLookId(eventKind(category))].color;
 

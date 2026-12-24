@@ -7,6 +7,7 @@ import { BlurView } from 'expo-blur';
 import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { SheetScrollContext } from '../components/Sheet';
+import { busLabel } from '../../../web/lib/place-name.mts';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
 import { BusFilledIcon, WalkIcon } from './icons';
@@ -73,13 +74,13 @@ function BusChips({ chips }: { chips: BusChipView[] }) {
     <>
       <View style={styles.chips}>
         {shown.map((chip) => {
-          if (chip.detail === null) return <LineChip key={chip.route} color={chip.color} ink={chip.ink} bus>{chip.route}</LineChip>;
+          if (chip.detail === null) return <LineChip key={chip.route} color={chip.color} ink={chip.ink} bus>{busLabel(chip.route)}</LineChip>;
           const open = tapped === chip.route;
           return (
             <Pressable key={chip.route} accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setTapped(open ? null : chip.route)}
               style={[styles.chip, { backgroundColor: chip.color }, open ? { boxShadow: `0 0 0 2px ${theme.color.paper}, 0 0 0 3.5px ${chip.color}` } : null]}>
               <BusFilledIcon color={chip.ink} size={12} />
-              <Text style={[styles.chipText, { color: chip.ink, fontFamily: theme.font.body }]}>{chip.route}</Text>
+              <Text style={[styles.chipText, { color: chip.ink, fontFamily: theme.font.body }]}>{busLabel(chip.route)}</Text>
               <View style={styles.chipSide}><Text style={[styles.chipSideText, { color: chip.ink, fontFamily: theme.font.body }]}>{chip.side}</Text></View>
             </Pressable>
           );
@@ -171,7 +172,7 @@ function Step({ step, next }: { step: StepView; next: StepView | undefined }) {
           <View style={styles.alightChips}>
             {step.chips.map((chip) => (
               <View key={chip.route} style={styles.alt}>
-                <LineChip color={chip.color} ink={chip.ink} bus>{chip.route}</LineChip>
+                <LineChip color={chip.color} ink={chip.ink} bus>{busLabel(chip.route)}</LineChip>
                 <Text style={small}>{chip.where}</Text>
               </View>
             ))}

@@ -8,7 +8,8 @@
 
 import type { FilterSpecification, GeoJSONSource, LayerSpecification, Map as MapLibre, SymbolLayerSpecification, VectorSourceSpecification } from 'maplibre-gl';
 import { serverUrl } from '../lib/server_url.mts';
-import { romanizeKorean } from '../lib/romanize.mts';
+import { nameReader } from '../lib/place-name.mts';
+import { linesText, linesWidth, withLines } from '../lib/label-lines.mts';
 import { buildingNamePoints, isBuildingTile } from './building_props.mts';
 import { afterTurn } from '../ui/heading_up.mts';
 
@@ -104,6 +105,7 @@ export function setBuildingKind(map:MapLibre, kind:BuildingKind) {
   for (const { spec, before } of saved.reverse()) map.addLayer(spec, before && map.getLayer(before) ? before : undefined);   // 뒤에서부터: 바로 뒤 층이 먼저 돌아와 있다
 }
 
+const NAME_EM = 7;   // 이름표 최대 폭(글자)
 // 건물 이름표(2026-12-11 사용자 답 「가게 먼저 · 건물 이름 줌 17」): 아이콘 없이 작은 회색 글자, 가게 · 큰 곳 이름표 밑(그들이 먼저 자리를 잡는다).
 // 이름 거르기 · 같은 이름 하나만은 JS 에서(스타일 식에는 정규식이 없다 — map/building_props.mts). 외국어 화면은 한글을 로마자로(#333 과 같은 규칙).
 // 자료는 지도가 멈추거나 건물 타일이 다 오면 화면(가로 · 세로 반씩 더) 안 'bld' 타일에서 다시 — 보낼 것이 전과 같으면 setData 를 건너뛴다
@@ -111,9 +113,9 @@ export function addBuildingNames(map:MapLibre, { before, font, halo, foreign, fi
   map.addSource(BUILDING_NAME_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: BUILDING_NAME_LAYER, type: 'symbol', source: BUILDING_NAME_SOURCE, minzoom: NAME_MINZOOM, filter,   // filter: 이름을 숨기는 모드(map/shops.mts buildingNameFilter)
     // 가게 이름표(11 · 아이콘)보다 한 단계 작게 · 둘레를 넓혀 덜 빽빽하게, 글자는 진하게 · 테두리 두껍게(어두운 건물 면 위에서도 읽히게 — 2026-12-11 design). 색은 테마가(palette bldName)
-    layout: { 'text-field': ['get', 'label'], 'text-font': font, 'text-size': ['interpolate', ['linear'], ['zoom'], 17, 9, 19, 10.5], 'text-max-width': 7, 'text-padding': 6, 'symbol-sort-key': ['get', 'rank'] },
+    layout: { 'text-field': linesText('label'), 'text-font': font, 'text-size': ['interpolate', ['linear'], ['zoom'], 17, 9, 19, 10.5], 'text-max-width': linesWidth(NAME_EM), 'text-padding': 6, 'symbol-sort-key': ['get', 'rank'] },
     paint: { ...halo, 'text-halo-width': 1.6, 'text-color': '#66737a' } }, before);
-  const label = foreign ? (name:string) => romanizeKorean(name) : (name:string) => name;
+  const label = foreign ? nameReader().korean : (name:string) => name;
   let lastKey = '', timer = 0;
   const rebuild = () => {
     timer = 0;
@@ -123,7 +125,7 @@ export function addBuildingNames(map:MapLibre, { before, font, halo, foreign, fi
     const box = { west: bounds.getWest() - padLng, east: bounds.getEast() + padLng, south: bounds.getSouth() - padLat, north: bounds.getNorth() + padLat };
     let found:ReturnType<MapLibre['querySourceFeatures']> = [];
     try { found = map.querySourceFeatures(BUILDING_SOURCE, { sourceLayer: 'building', filter: ['has', 'name'] }) } catch { return }   // (source 를 갈아 끼우는 중)
-    const features = buildingNamePoints(found, box, label);
+    const features = withLines(buildingNamePoints(found, box, label), 'label', NAME_EM);
     const setKey = JSON.stringify(features);
     if (setKey === lastKey) return;
     lastKey = setKey;

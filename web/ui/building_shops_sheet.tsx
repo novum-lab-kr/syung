@@ -5,6 +5,8 @@
 // 머리 두 줄은 자료의 건물 이름 · 없으면 용도 · 가게 종류 공통 말 + 자료에서 센 가게 수 · 층수(map/shop_floors.mts headLines). 목록은 .bshop-*(syung.css)
 import { render } from 'preact';
 import { ShopGlyph } from '../components/shop_glyph.tsx';
+import { KoName } from '../components/place_search.tsx';
+import { placeLabel, placeWords } from '../lib/place-name.mts';
 import { SHOP_COLOR, type ShopIconId } from '../map/shop_kinds.mts';
 import type { FloorGroup } from '../map/shop_floors.mts';
 
@@ -121,14 +123,18 @@ function fitTitle(text:HTMLDivElement | null):(() => void) | void {
 
 // 머리 띠(8차): 왼쪽 글 칸(첫 줄 크고 굵게 · 둘째 줄 작고 옅게)과 오른쪽 그림 자리를 떼어 둔다 — 글은 map/shop_floors.mts headLines
 function Header({ view }:{ view:BuildingShopsView }) {
+  const title = placeWords(view.title);
   return <div class="bshop-head">
     <div class="bshop-head-text" key={view.title} ref={fitTitle}>
-      <div class="tp-dest">{view.title}</div>
+      <div class="tp-dest">{title.main}<KoName ko={title.ko} /></div>
       {view.sub ? <div class="tp-now">{view.sub}</div> : null}
     </div>
     <Scene floors={view.floors} />
   </div>;
 }
+
+// 외국어 화면: 이름 · 지점은 화면 언어 글, 간판과 맞춰 볼 원문(이름 지점)은 이름 뒤에 한 번
+const signName = (shop:{ name:string; branch:string }) => placeWords(`${shop.name} ${shop.branch}`.trim()).ko;
 
 function BuildingShops({ view }:{ view:BuildingShopsView }) {
   return <div class="train-inspect bshop-sheet">
@@ -138,10 +144,10 @@ function BuildingShops({ view }:{ view:BuildingShopsView }) {
       <ul class="bshop">{group.shops.map(shop => <li style={`--k:${colorOf(shop.icon)}`}>
         <span class="bshop-text">
           <span class="bshop-main">
-            <b class="bshop-name">{shop.name}</b>
+            <b class="bshop-name">{placeLabel(shop.name)}<KoName ko={signName(shop)} /></b>
             {shop.floors.length > 1 ? <span class="bshop-floor">{shop.floors.join(' · ')}</span> : null}
           </span>
-          {shop.branch ? <span class="bshop-branch">{shop.branch}</span> : null}
+          {shop.branch ? <span class="bshop-branch">{placeLabel(shop.branch)}</span> : null}
         </span>
         <ShopIcon kind={shop.icon} />
       </li>)}</ul>

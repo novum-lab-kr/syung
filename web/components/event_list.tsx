@@ -3,10 +3,10 @@
 // 목록은 내 위치(없으면 지도 가운데)에서 가까운 차례. 줄을 누르면 목록은 그대로 두고 그 위에 자세히 보기 모달(event_modal.tsx — 「가는 길」 · 행사 페이지는 거기서) — 목록 줄에는 단추가 없다(2026-11-29 사용자 결정).
 // 줄 모양은 역 시트 「오늘 뭐 하지?」 카드 그대로(course-place · 썸네일 · 이름 · 분류 · 거리 · 행사 줄) — 썸네일만 그림이 없을 때 새싹 얼굴.
 // 글자 만들기 · 정렬은 map/events.mts(eventRows · eventRowView), 높이 · 손잡이는 ui/event_sheet.mts — 이 파일은 그리기만. 글자 · 주소는 텍스트 · 속성으로만(innerHTML 안 씀)
-import { lang, liveText, tr } from '../i18n/index.mts';
+import { lang, tr } from '../i18n/index.mts';
 import { render } from 'preact';
 import type { CoursePlaceView } from '../lib/course.mts';
-import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventLookId } from '../map/events.mts';
+import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventKindLabel, eventLookId } from '../map/events.mts';
 import type { EventIconPart, EventKind } from '../map/events.mts';
 import { FUN_PLACE_LOOK, SIGHT_GROUPS } from '../map/fun_places.mts';
 import type { SightGroup } from '../map/fun_places.mts';
@@ -62,7 +62,7 @@ const EventRowInner = ({ place, color }:{ place:CoursePlaceView; color?:string |
   <span class="course-thumb event-face">{place.image && <img src={place.image} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onError={hideBroken} />}</span>
   <span class="course-text">
     <b>{place.name}</b>
-    <span class="muted" style={place.kind ? { background: color ?? eventKindColor(place.kind) } : undefined}>{[color ? place.kind : liveText(place.kind), place.walk].filter(Boolean).join(' · ')}</span>
+    <span class="muted" style={place.kind ? { background: color ?? eventKindColor(place.kind) } : undefined}>{[color ? place.kind : eventKindLabel(place.kind), place.walk].filter(Boolean).join(' · ')}</span>
     {place.event && <span class="course-event">{place.event}</span>}
   </span>
 </>;

@@ -2,6 +2,7 @@
 // 길찾기 시트의 경로 카드 · 승차권(경로 고르기 · 뒷면)이 같이 쓴다(옛 DOM 그대로). 그릴 거리(StepView)는 lib/journey-ui.mts 의 routeSteps 가 만든다
 import { Component } from 'preact';
 import { tr } from '../i18n/index.mts';
+import { busLabel } from '../lib/place-name.mts';
 import { ALT_SHOWN } from '../lib/journey-ui.mts';
 import type { AlightChipView, BusChipView, StepView } from '../lib/journey-ui.mts';
 import { Chip } from './chip.tsx';
@@ -17,8 +18,8 @@ class BusChips extends Component<{ chips:BusChipView[] }, { all:boolean; tapped:
     const note = chips.find(chip => chip.route === this.state.tapped)?.detail;
     return <>
       <span class="js-chips">{shown.map(chip => chip.detail === null
-        ? <Chip kind="line" color={chip.color} ink={chip.ink} icon={BUS}>{chip.route}</Chip>
-        : <button type="button" class="js-chip side" style={`--c:${chip.color};--t:${chip.ink}`} aria-expanded={this.state.tapped === chip.route} onClick={event => { event.stopPropagation(); this.setState({ tapped: this.state.tapped === chip.route ? null : chip.route }); }}>{BUS}{chip.route}<small>{chip.side}</small></button>)}
+        ? <Chip kind="line" color={chip.color} ink={chip.ink} icon={BUS}>{busLabel(chip.route)}</Chip>
+        : <button type="button" class="js-chip side" style={`--c:${chip.color};--t:${chip.ink}`} aria-expanded={this.state.tapped === chip.route} onClick={event => { event.stopPropagation(); this.setState({ tapped: this.state.tapped === chip.route ? null : chip.route }); }}>{BUS}{busLabel(chip.route)}<small>{chip.side}</small></button>)}
         {hidden > 0 && <button type="button" class="jp-more" onClick={event => { event.stopPropagation(); this.setState({ all: true }); }}>{tr('외 {n}대', { n: hidden })}</button>}</span>
       {note != null && <small class="js-side">{note}</small>}
     </>;
@@ -27,7 +28,7 @@ class BusChips extends Component<{ chips:BusChipView[] }, { all:boolean; tapped:
 
 // 하차에서: 다른 버스가 다른 정류장에 내리면 그 칩에 정류장 이름을 작게
 function AlightChips({ chips }:{ chips:AlightChipView[] }) {
-  return <small class="js-chips">{chips.map(chip => <span class="js-alt"><Chip kind="line" color={chip.color} ink={chip.ink} icon={BUS}>{chip.route}</Chip>{chip.where}</span>)}</small>;
+  return <small class="js-chips">{chips.map(chip => <span class="js-alt"><Chip kind="line" color={chip.color} ink={chip.ink} icon={BUS}>{busLabel(chip.route)}</Chip>{chip.where}</span>)}</small>;
 }
 
 function Step({ step, timed }:{ step:StepView; timed:boolean }) {

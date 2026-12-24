@@ -4,6 +4,7 @@
 // 표시(DOM 모양 · class · 문구 · aria)는 옛 HTML 글자와 같다: 스타일(syung.css)과 단추 찾기가 그대로 맞는다.
 import { tr } from '../i18n/index.mts';
 import { render } from 'preact';
+import { KoName } from '../components/place_search.tsx';
 import type { BusBadgeView, BusFollowLineView, BusHeroView, BusRouteSheetView, BusRowView, BusSheetView, BusStopSheetView } from './layer.mts';
 
 const BUS_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 21v-3M17 21v-3"/></svg>;
@@ -21,7 +22,7 @@ function FollowLine({ line }:{ line:BusFollowLineView }) {
 
 function Hero({ hero }:{ hero:BusHeroView }) {
   const head = hero.one
-    ? <span class="bus-hero-head"><Badge badge={hero.badges[0]!} /><span class="bus-hero-dir">{hero.direction}</span>{hero.onMap && <span class="bus-hero-on">{tr('지도에 표시 중')}</span>}</span>
+    ? <span class="bus-hero-head"><Badge badge={hero.badges[0]!} /><span class="bus-hero-dir">{hero.direction}<KoName ko={hero.badges[0]!.ko} /></span>{hero.onMap && <span class="bus-hero-on">{tr('지도에 표시 중')}</span>}</span>
     : <span class="bus-hero-head is-many">{hero.badges.map(badge => <Badge badge={badge} />)}{hero.more > 0 && <span class="bus-num bus-num-more">{`+${hero.more}`}</span>}</span>;
   const body = <>
     {head}
@@ -46,8 +47,8 @@ function RowTime({ row }:{ row:BusRowView }) {
 function Row({ row }:{ row:BusRowView }) {
   const inner = <><Badge badge={row.badge} /><span class="bus-row-dir"><span>{row.direction}</span>{row.tag && <span class="bus-tag">{row.tag}</span>}</span><RowTime row={row} /></>;
   return row.live
-    ? <button type="button" class="bus-row" data-bus-route={row.routeId} aria-pressed={row.pressed}>{inner}<span class="bus-sr">{tr(', 곧 올 버스 따라가기')}</span></button>
-    : <div class="bus-row">{inner}</div>;
+    ? <button type="button" class={row.badge.ko ? 'bus-row has-ko' : 'bus-row'} data-bus-route={row.routeId} aria-pressed={row.pressed}>{inner}<span class="bus-sr">{tr(', 곧 올 버스 따라가기')}</span></button>
+    : <div class={row.badge.ko ? 'bus-row has-ko' : 'bus-row'}>{inner}</div>;
 }
 
 function StopSheet({ view }:{ view:BusStopSheetView }) {
@@ -66,14 +67,14 @@ function StopSheet({ view }:{ view:BusStopSheetView }) {
     {view.hero && <Hero hero={view.hero} />}
     <div class="bus-rows">{view.rows.map(row => <Row row={row} />)}</div>
     {view.ended.length > 0 && <div class="bus-ended"><span>{tr('운행 종료')}</span>{view.ended.map(item => item.live
-      ? <button type="button" data-bus-route={item.routeId} aria-pressed={item.pressed}>{item.name}</button>
-      : <span>{item.name}</span>)}</div>}
+      ? <button type="button" data-bus-route={item.routeId} aria-pressed={item.pressed}>{item.name}<KoName ko={item.ko} /></button>
+      : <span>{item.name}<KoName ko={item.ko} /></span>)}</div>}
   </div>;
 }
 
 function RouteSheet({ view }:{ view:BusRouteSheetView }) {
   return <>
-    <h3 tabIndex={-1}><span class="bus-type" style={`--bus-color:${view.typeColor}`}>{view.typeName}</span>{` ${tr('{line}번', { line: view.name })}`}</h3>
+    <h3 tabIndex={-1}><span class="bus-type" style={`--bus-color:${view.typeColor}`}>{view.typeName}</span>{` ${tr('{line}번', { line: view.name })}`}<KoName ko={view.ko} /></h3>
     {view.grid && <dl class="bus-detail-grid"><dt>{tr('다음 정류장')}</dt><dd>{view.grid.next}{view.grid.onPath && <small>{tr('경로 기준')}</small>}</dd><dt>{view.grid.clockLabel}</dt><dd>{view.grid.time}</dd></dl>}
     <p class="bus-detail-note">{view.note}</p>
     {view.approx && <p class="bus-detail-note">{tr('정류장을 연결한 근사 경로예요.')}</p>}

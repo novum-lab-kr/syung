@@ -8,6 +8,7 @@
 import { tr } from '../i18n/index.mts';
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { placeLabel } from '../lib/place-name.mts';   // 외국어 화면의 장소 이름(보이는 글만 — 보내는 값은 원문)
 import { SHARE_ASK, SHARE_COPY_BY_HAND, SHARE_LABEL, SHARE_LOGIN, SHARE_ON_LABEL, SHARE_ON_TICKET, SHARE_TICKET, shareUntil, type ShareRoute } from '../lib/ride-share-send.mts';
 import type { RideShareSend, ShareState } from '../ui/ride_share_send.mts';
 
@@ -58,7 +59,7 @@ function ShareTicket({ sender, state, route }:{ sender:RideShareSend; state:Shar
     <div class="rg-ticket" role="dialog" aria-modal="true" aria-labelledby="rgShareTitle">
       <div class="rg-ticket-front">
         <p class="rg-ticket-kind">{SHARE_TICKET.kind}</p>
-        <p class="rg-ticket-route"><span>{route.from}</span><i aria-hidden="true">→</i><span>{route.to}</span></p>
+        <p class="rg-ticket-route"><span>{placeLabel(route.from)}</span><i aria-hidden="true">→</i><span>{placeLabel(route.to)}</span></p>
         <h2 id="rgShareTitle" class="rg-ticket-title">{title}</h2>
         {(state.stage === 'ask' || making) && <ul class="rg-share-points">{SHARE_ASK.points.map(point => <li key={point}>{point}</li>)}</ul>}
         {state.login && <p class="rg-ticket-login">{SHARE_LOGIN.text}</p>}

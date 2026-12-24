@@ -1,12 +1,12 @@
 // 장소 검색 화면 조각: 웹 components/place_search.tsx + syung.css .ps-* · .jstep 와 같은 구조 · 문구 · 크기. 상태 · 찾기는 JourneySheet 가 들고 여기는 그리기만.
-import { lineName, liveText } from '../i18n/names';
+import { lineName } from '../i18n/names';
 import { endLabel, endWords } from '../i18n/placeName';
 import { ONE_LINE, t } from '../i18n/t';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
 import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { placeWords } from '../../../web/lib/place-name.mts';
+import { addressLabel, placeWords } from '../../../web/lib/place-name.mts';
 import { distanceText, inkOn, type PlaceHit } from '../../../web/lib/place-search.mts';
 import { BackIcon, CloseIcon, SearchIcon } from '../components/Icons';
 import type { Ticket } from '../account/api';
@@ -15,7 +15,7 @@ import { LoginLogo } from '../account/LoginMotion';
 import { KoName } from '../components/KoName';
 import { SheetScrollContext } from '../components/Sheet';
 import { EventKindMark } from '../components/EventKindMark';
-import { eventKind } from './eventKinds';
+import { eventKind, eventKindLabel } from './eventKinds';
 import { PastMark, TicketMark } from './icons';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -155,8 +155,8 @@ function SubLine({ hit, query }: { hit: PlaceHit; query: string }) {
   const body = { fontFamily: theme.font.body };
   if (hit.lines) return <Chips hit={hit} />;
   const metres = hit.metres === undefined ? '' : distanceText(hit.metres);
-  if (!hit.event) return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[hit.address, metres].filter(Boolean).join(' · ')}</Text>;
-  return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[liveText(hit.event.kind), hit.event.venue, metres].filter(Boolean).join(' · ')}</Text>;
+  if (!hit.event) return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[hit.address && addressLabel(hit.address), metres].filter(Boolean).join(' · ')}</Text>;
+  return <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{[eventKindLabel(hit.event.kind), hit.event.venue, metres].filter(Boolean).join(' · ')}</Text>;
 }
 
 function Tile({ hit, here }: { hit: PlaceHit; here?: boolean }) {
@@ -318,7 +318,7 @@ export function PlacePickedSheet({ hit, notice, only = null, onEnd, onArrivals }
   return (
     <View style={styles.picked}>
       <Text accessibilityRole="header" style={[styles.pickedName, round, { color: theme.color.ink }]}>{main}<KoName ko={ko} size={styles.pickedName.fontSize} /></Text>
-      {hit.lines ? <Chips hit={hit} /> : hit.address ? <Text style={[styles.pickedAddress, body, { color: theme.color.secondary }]}>{hit.address}</Text> : null}
+      {hit.lines ? <Chips hit={hit} /> : hit.address ? <Text style={[styles.pickedAddress, body, { color: theme.color.secondary }]}>{addressLabel(hit.address)}</Text> : null}
       {notice ? <Text accessibilityRole="alert" style={[styles.note, body, { color: theme.color.ink }]}>{notice}</Text> : null}
       {hit.lines && hit.stationId !== undefined ? (
         <Pressable accessibilityRole="button" onPress={onArrivals} style={[styles.arrivals, { backgroundColor: theme.color.control }]}><Text style={[styles.arrivalsText, round, { color: theme.color.ink }]}>{t('station.coming')}</Text></Pressable>

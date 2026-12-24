@@ -39,11 +39,9 @@ for (const code of LANGS) test(`${code}: 말풍선 · 목록 · 카드 글에 �
     assert.doesNotMatch(text, HANGUL);
 }));
 
-test('버스 정류장 이름은 역 이름과 글자가 같아도 바꾸지 않는다', () => within('en', () => {
-  assert.deepEqual(stops(rideList([bus], 0, { now: '강남', next: '서울역' }, namesOf, colorOf)), ['강남', '서울역']);
-  assert.ok(plain(rideTalk([bus], 0, 2).title).includes('서울역'));
-  assert.ok(rideTitle(bus).includes('서울역'));
-  assert.ok(rideSub([bus], 0, 2, { now: '강남', next: '서울역' }).includes('강남'));
+test('버스 정류장 이름도 외국어 화면에 한국어로 남지 않는다', () => within('en', () => {
+  for (const text of [...stops(rideList([bus], 0, { now: '강남', next: '서울역' }, namesOf, colorOf)), plain(rideTalk([bus], 0, 2).title), rideTitle(bus), rideSub([bus], 0, 2, { now: '강남', next: '서울역' })])
+    assert.doesNotMatch(text, HANGUL);
 }));
 
 test('한국어 화면은 그대로 · 이름표에 없는 역은 원래 이름', () => {

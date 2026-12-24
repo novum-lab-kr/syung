@@ -4,6 +4,7 @@
 // 색 · 투명도 · 층 차례는 시안(plans/artifacts/20261201-syung-crowd-mockup) 값. 자료가 없거나 못 받으면 층도 줄도 그리지 않는다(가짜 값 없음).
 // 셈(응답 → 영역 찾기 · 글 한 줄)은 위쪽 함수들(Node 시험이 부른다), 지도에 붙이기는 createCrowdLayer.
 import { tr } from '../i18n/index.mts';
+import { crowdPlaceLabel } from '../lib/place-name.mts';
 import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre } from 'maplibre-gl';
 
 export const CROWD_URL = '/api/crowd';
@@ -156,7 +157,7 @@ function look(theme:Theme) {
 // 지도에 올리는 점 속성: 이름표 글자에 단계 이름을 붙이고, 작은 영역 이름표가 먼저 자리를 잡게 면적을 둔다 · 누른 영역을 응답에서 다시 찾게 장소 코드
 function mapData(body:CrowdResponse | null) {
   return { type: 'FeatureCollection' as const, features: crowdPlaces(body).map(feature => ({ type: 'Feature' as const, geometry: feature.geometry,
-    properties: { code: feature.properties.code, name: feature.properties.name, level: feature.properties.level, levelName: CROWD_LEVELS[feature.properties.level], size: feature.properties.areaM2 } })) };
+    properties: { code: feature.properties.code, name: crowdPlaceLabel(feature.properties.name), level: feature.properties.level, levelName: CROWD_LEVELS[feature.properties.level], size: feature.properties.areaM2 } })) };
 }
 
 // 누른 자리의 칠한 영역들(지도가 돌려준 속성) 중 가장 작은 곳의 장소 — 응답에서 코드로 다시 찾는다(예보는 지도 속성에 없다)

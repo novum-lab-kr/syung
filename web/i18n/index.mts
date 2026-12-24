@@ -131,12 +131,14 @@ export interface LivePattern { ko?: string; re: string; slots: readonly string[]
 export interface LiveWords { words?: Readonly<Record<string, string>>; patterns?: readonly LivePattern[]; stationSlots?: readonly string[]; stationAliases?: Readonly<Record<string, string>> }
 let names: StationNames = {}
 let live: LiveWords = {}
+let looseNames: Map<string, string> | null = null   // 느슨한 열쇠 → 이름(처음 못 찾은 이름이 올 때 한 번 만든다)
 let livePatterns: { re: RegExp; slots: readonly string[]; text: string }[] = []
 
 export function setPublicWords(nextNames: StationNames | null | undefined, nextLive: LiveWords | null | undefined): void {
   names = nextNames && typeof nextNames === 'object' ? nextNames : {}
   live = nextLive && typeof nextLive === 'object' ? nextLive : {}
   livePatterns = []
+  looseNames = null
   for (const pattern of Array.isArray(live.patterns) ? live.patterns : []) {
     try { livePatterns.push({ re: new RegExp(pattern.re, 'u'), slots: pattern.slots, text: pattern.text }) } catch { /* 못 읽는 꼴은 건너뛴다(그 글은 한국어) */ }
   }
@@ -149,9 +151,28 @@ export function publicWordsReady(): Promise<void> {
   return (pending as Promise<[StationNames | null, LiveWords | null]>).then(([nextNames, nextLive]) => setPublicWords(nextNames, nextLive), () => {})
 }
 
-// 역 이름: 그대로 → 바뀐 이름(stationAliases) → 끝 (…) 떼기(군자(능동) → 군자) → 끝 「역」 떼기(서울역 → 서울) — 못 찾으면 한국어 그대로
+// 실시간 자료와 이름표가 다르게 적는 이름: 끝 (…) · 빈칸 · 점을 뗀 열쇠(구일 = 구일(동양미래대학) · 4.19 민주묘지 = 4·19민주묘지)
+const looseKey = (ko: string): string => ko.replace(/\s*\([^)]*\)$/, '').replace(/[\s.·]/g, '')
+function looseName(ko: string): string | undefined {
+  if (!looseNames) {
+    looseNames = new Map()
+    for (const [key, name] of Object.entries(names.stations ?? {})) if (!looseNames.has(looseKey(key))) looseNames.set(looseKey(key), name)
+  }
+  return looseNames.get(looseKey(ko))
+}
+
+// 역 이름: 그대로 → 바뀐 이름(stationAliases) → 끝 (…) 떼기(군자(능동) → 군자) → 끝 「역」 떼기(서울역 → 서울) → 느슨한 열쇠
+//  → 2호선 · 6호선 자료의 꼬리(성수종착 → 성수 · 성수지선 · 응암순환 → 이름 (지선 · 순환)) — 못 찾으면 한국어 그대로
 export function stationName(ko: string): string {
   if (current === 'ko' || !ko) return ko
+  const known = knownStation(ko)
+  if (known) return known
+  const [, place = '', tail = ''] = /^(.+?)(종착|지선|순환)$/.exec(ko.trim()) ?? []
+  const base = place && knownStation(place)
+  if (!base) return ko
+  return tail === '종착' ? base : `${base} (${tail === '지선' ? tr('지선') : tr('순환')})`
+}
+function knownStation(ko: string): string | undefined {
   const table = names.stations ?? {}
   const plain = ko.trim()
   const alias = live.stationAliases?.[plain]
@@ -161,7 +182,7 @@ export function stationName(ko: string): string {
     const hit = key ? table[key] : undefined
     if (hit) return hit
   }
-  return ko
+  return looseName(plain)
 }
 
 // 노선 이름(2호선 · 경의중앙선 …) — 없으면 한국어 그대로

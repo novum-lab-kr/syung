@@ -1,6 +1,7 @@
 // 역 · 노선 외국어 이름(D2)과 공공 자료 글(D7)을 화면에 보일 때만 바꾼다 — 계약 정본 「역 · 노선 외국어 이름」 · 「공공 자료 글(D7)」.
 // 표는 서버 쪽이 만든 web/i18n/names/<코드>.json · web/i18n/live/<코드>.json(pipeline/build_station_names.py · build_live_words.py).
 // 비교 · 파싱 · 서버에 보내는 값은 늘 한국어 원문이다. 표에 없으면 한국어 그대로 보인다. 한국어 화면은 표를 쓰지 않는다.
+import { stationName } from '../../../web/i18n/index.mts';
 import { LANG, t, type Lang } from './t';
 
 interface NameTable { stations: Readonly<Record<string, string>>; lines: Readonly<Record<string, string>> }
@@ -23,18 +24,8 @@ const TABLES = tablesOf(LANG);
 export const PUBLIC_TABLES = TABLES;
 const PATTERNS = (TABLES?.live.patterns ?? []).map((pattern) => ({ ...pattern, regex: new RegExp(pattern.re, 'u') }));
 
-// 역 이름: 그대로 → 자료가 바뀐 이름(stationAliases) → 끝 괄호 떼기(군자(능동) → 군자) → 끝 「역」 떼기(서울역 → 서울) · 못 찾으면 한국어
-export function stationName(name: string): string {
-  if (!TABLES) return name;
-  const { stations } = TABLES.names;
-  const key = name.trim();
-  const tries = [key, TABLES.live.stationAliases[key], key.replace(/\s*\([^)]*\)$/, ''), key.replace(/역$/, '')];
-  for (const attempt of tries) {
-    const found = attempt ? stations[attempt] : undefined;
-    if (found) return found;
-  }
-  return name;
-}
+// 역 이름은 웹 함수 그대로(끝 괄호 · 「역」 · 빈칸 · 점 · 「성수종착」 꼬리까지 같은 셈) — 표와 언어는 앱 진입점이 먼저 부르는 webLang.ts 가 넘긴다. 못 찾으면 한국어
+export { stationName };
 
 // 노선 이름(「2호선」 · 「경의중앙선」 — 우리 노선 이름 그대로가 열쇠)
 export function lineName(name: string): string {

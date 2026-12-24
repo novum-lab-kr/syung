@@ -2,7 +2,6 @@
 // 내 위치(없으면 지도 가운데)에서 가까운 차례. 줄을 누르면 자세히 보기 창(목록은 그대로). 고른 종류는 지도 핀도 같이 따른다.
 // 제목 아래 탭 둘(행사 · 명소 — 2026-12-23 사용자 결정 · 웹과 같다). 명소 탭도 같은 모양의 종류 줄(전체 + 핀 색 다섯 묶음 — 2026-12-23 사용자 결정 시안 A)과 즐길 곳을 가까운 차례로 — 수백 곳이라 아래로 밀 때마다 PAGE 줄씩 더 그린다.
 // 줄 모양 = 역 시트 「오늘 뭐 하지?」 카드(썸네일 · 이름 · 분류 · 거리 · 행사 줄) — 썸네일은 그림이 없거나 못 받으면 새싹 얼굴.
-import { liveText } from '../i18n/names';
 import { LANG, t } from '../i18n/t';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -11,7 +10,7 @@ import { FoldSheet } from '../components/FoldSheet';
 import { distanceText, eventText, type EventRow } from '../data/events';
 import { wordOf, type FunPlaceRow } from '../data/funPlaceRead';
 import { FUN_PLACE_LOOK, funPlaceLookId, SIGHT_GROUPS, type SightGroup } from './funPlaceKinds';
-import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventLookId, type EventIconPart, type EventKind } from './eventKinds';
+import { EVENT_KINDS, EVENT_LOOK, eventKindColor, eventKindLabel, eventLookId, type EventIconPart, type EventKind } from './eventKinds';
 import type { EventPlace } from './eventSheetPlace';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -41,7 +40,7 @@ function Thumb({ uri }: { uri: string }) {
 interface RowView { name: string; image: string; tag: string; color: string; line: string }
 const eventView = ({ event, metres }: EventRow): RowView => ({
   name: event.name, image: event.image, color: eventKindColor(event.category),
-  tag: [liveText(event.category), distanceText(metres)].filter(Boolean).join(' · '),
+  tag: [eventKindLabel(event.category), distanceText(metres)].filter(Boolean).join(' · '),
   line: eventText({ venue: event.venue, date: event.date, free: event.free, fee: event.fee }),
 });
 const sightView = ({ place, metres }: FunPlaceRow): RowView => {

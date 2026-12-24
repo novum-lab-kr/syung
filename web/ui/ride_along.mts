@@ -5,6 +5,7 @@
 // 버스: 기다리는 동안은 정류장 도착(남은 시간)과 노선 버스 위치(곧 올 차가 정류장에 들어오면 탄 것 · 승강장 시간 전이면 놓침 — 2026-11-07 사용자 결정),
 // 탄 뒤에는 내 위치와 남은 정거장으로 · 탄 차는 슝 실시간 위치 대신 내 위치에 그린다(버스 안 GPS 가 더 정확 — 2026-11-07 사용자 결정)
 import { lineName, stationName, tr, withLang } from '../i18n/index.mts';
+import { placeLabel } from '../lib/place-name.mts';
 import { serverUrl } from '../lib/server_url.mts';
 import { nextTurn } from '../lib/walk_turns.mts';   // 걷는 동안의 다음 회전(본체가 같은 단계에서 요청)
 import type { RideAlertSink } from './ride_alerts.mts';
@@ -737,7 +738,7 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
     if (!list) return card;
     const skyAt = alightSpot(transit);
     return {...card, info: {talk: rideTalk(ride.legs, current.leg, left, arrives), list,
-      ...(skyAt ? {sky: {name: transit.type === 'bus' ? transit.to : stationName(transit.to), at: skyAt}} : {})}};
+      ...(skyAt ? {sky: {name: transit.type === 'bus' ? placeLabel(transit.to) : stationName(transit.to), at: skyAt}} : {})}};
   }
   // 목록의 다른 열차 이름(누르면 뜨는 확인 팝업 — 「7호선 장암행」 · 행선지를 모르면 노선만)
   const trainName = (leg:RideTrainLeg, id:string):string => { const dest = planOf(id)?.t?.destination; return dest ? tr('{line} {station}행', {line: lineName(leg.line), station: stationName(dest)}) : lineName(leg.line); };

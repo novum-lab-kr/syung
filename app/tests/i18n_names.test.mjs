@@ -32,6 +32,7 @@ globalThis.require = createRequire(new URL('../src/i18n/names.ts', import.meta.u
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const NAMES = readJson('../../web/i18n/names/en.json');
 const LIVE = readJson('../../web/i18n/live/en.json');
+await import('../src/i18n/webLang.ts');   // 앱 진입점(app/index.ts)과 같은 차례 — 역 이름은 웹 stationName 이 읽는다
 const { stationName, lineName, liveText, towardText } = await import('../src/i18n/names.ts');
 const { arrivalText, arrivalCards } = await import('../src/data/arrivals.ts');
 

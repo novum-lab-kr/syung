@@ -8,7 +8,8 @@
 
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 import { serverUrl } from '../lib/server_url.mts';
-import { romanizeKorean } from '../lib/romanize.mts';
+import { nameReader } from '../lib/place-name.mts';
+import { linesText, linesWidth, withLines } from '../lib/label-lines.mts';
 import { readTileJson, tileUrl, type TileJson } from './tilejson.mts';
 import { GROUND_FLOORS, OSM_REDUCED_CLASSES } from './shop_floors.mts';
 import { OSM_ICON_EXPR, SHOP_ICON_EXPR, type ShopKind } from './shop_kinds.mts';
@@ -16,6 +17,7 @@ import { afterTurn } from '../ui/heading_up.mts';
 
 type Expr = ExpressionSpecification;
 export const SHOP_SOURCE = 'shops';
+const NAME_EM = 8;   // 이름표 최대 폭(글자)
 export const SHOP_LAYER = 'bm-label-shop-kr';
 const SHOP_LATIN_SOURCE = 'bm-shop-latin';
 const SHOP_LOAD_LAYER = 'bm-shop-load';   // 외국어 화면: 이름표는 GeoJSON 을 읽으니 타일을 받게 하는 보이지 않는 층
@@ -135,7 +137,7 @@ export function shopLatinFeatures(found:Iterable<TileShop>, box:{ west:number; e
     if (seen.has(key)) continue;
     seen.add(key);
     let label = labels.get(name);
-    if (label === undefined) { label = romanizeKorean(name); labels.set(name, label); }
+    if (label === undefined) { label = nameReader().korean(name); labels.set(name, label); }
     if (!label) continue;
     const { cat, kind, floor } = shop.properties;
     features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: { name, label, key: shopKey(shop.properties), cat, kind, ...(floor === undefined ? {} : { floor }) } });
@@ -153,7 +155,7 @@ function followLatinShops(map:MapLibre) {
     if (!source || map.getZoom() < MINZOOM - .5) return;
     const bounds = map.getBounds(), padLng = (bounds.getEast() - bounds.getWest()) / 2, padLat = (bounds.getNorth() - bounds.getSouth()) / 2;
     const box = { west: bounds.getWest() - padLng, east: bounds.getEast() + padLng, south: bounds.getSouth() - padLat, north: bounds.getNorth() + padLat };
-    const features = shopLatinFeatures(map.querySourceFeatures(SHOP_SOURCE, { sourceLayer: 'shop' }), box, labels);
+    const features = withLines(shopLatinFeatures(map.querySourceFeatures(SHOP_SOURCE, { sourceLayer: 'shop' }), box, labels), 'label', NAME_EM);
     const setKey = JSON.stringify(features);
     if (setKey === lastKey) return;
     lastKey = setKey;
@@ -183,7 +185,7 @@ export function addShopLayer(map:MapLibre, { font, halo, foreign }:{ font:string
       map.addLayer({ id: SHOP_LOAD_LAYER, type: 'circle', source: SHOP_SOURCE, 'source-layer': 'shop', minzoom: MINZOOM, paint: { 'circle-opacity': 0, 'circle-stroke-opacity': 0, 'circle-radius': 0 } }, osm);
     }
     map.addLayer({ id: SHOP_LAYER, type: 'symbol', ...source, minzoom: MINZOOM, filter: shopFilter(foreign),
-      layout: { 'text-field': foreign ? ['get', 'label'] : NAME_EXPR, 'text-font': font, 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, .75], 'text-max-width': 8,
+      layout: { 'text-field': foreign ? linesText('label') : NAME_EXPR, 'text-font': font, 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, .75], 'text-max-width': linesWidth(NAME_EM),
         'icon-image': ['concat', 'poi-', SHOP_ICON_EXPR], 'icon-size': 1, 'symbol-sort-key': RANK_EXPR, visibility: map.getLayoutProperty(osm, 'visibility') === 'none' ? 'none' : 'visible' },
       paint: { ...halo, 'text-color': textColor, ...(haloColor === undefined ? {} : { 'text-halo-color': haloColor }), ...(textOpacity === undefined ? {} : { 'text-opacity': textOpacity }), ...(iconOpacity === undefined ? {} : { 'icon-opacity': iconOpacity }) } }, osm);
     if (foreign) followLatinShops(map);

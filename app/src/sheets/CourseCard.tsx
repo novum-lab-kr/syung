@@ -1,7 +1,7 @@
 // 「오늘 뭐 하지?」 칸: 웹 components/station_sheet.tsx Course · CoursePlaceCard + syung.css .course*(B 노선도 모양)을 네이티브로.
 // 역 시트(출구 아래)와 길찾기 결과(도착역 근처 — 이름판 아래 「○○역 근처」)가 같이 쓴다. 그릴 거리는 data/events.ts courseView(웹 lib/course.mts 그대로).
 // 행사 = 굵은 노란 세로 노선 위의 역 동그라미(그림 · 없거나 못 받으면 빈 동그라미) · 분류는 지도 핀과 같은 분류 색 칩 · 「자세히」는 앱 위 브라우저. 글자 · 주소는 텍스트 · 속성으로만.
-import { liveText, stationName } from '../i18n/names';
+import { stationName } from '../i18n/names';
 import { t } from '../i18n/t';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
@@ -9,7 +9,7 @@ import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import type { CoursePlaceView, CourseView } from '../data/events';
 import { tokens } from '../theme/tokens';
 import { useTheme, type Theme } from '../theme/useTheme';
-import { eventKindColor } from './eventKinds';
+import { eventKindColor, eventKindLabel } from './eventKinds';
 
 // 분류 글자가 없을 때의 칩 색(웹 .course-text .muted 바탕)
 const CHIP_PINK = '#e8467c';
@@ -52,7 +52,7 @@ export function CourseSection({ course, where = '' }: { course: CourseView; wher
 
 function PlaceCard({ theme, place, first }: { theme: Theme; place: CoursePlaceView; first: boolean }) {
   const [broken, setBroken] = useState(false);
-  const label = [liveText(place.kind), place.walk].filter(Boolean).join(' · ');
+  const label = [eventKindLabel(place.kind), place.walk].filter(Boolean).join(' · ');
   const body = { fontFamily: theme.font.body };
   return (
     <View style={styles.place}>

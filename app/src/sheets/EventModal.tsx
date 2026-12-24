@@ -1,13 +1,12 @@
 // 행사 자세히 보기 창: 웹 components/event_modal.tsx + syung.css .event-modal. 화면 가운데 카드(RN Modal).
 // 그림은 정사각 틀 안에 contain(잘리지 않게) + 같은 그림을 흐리게 깐 바탕, 없거나 못 받으면 새싹 얼굴. 그림을 누르면 크게 보기. 글자는 모두 텍스트로만.
-import { liveText } from '../i18n/names';
 import { ONE_LINE, t } from '../i18n/t';
 import { useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CloseIcon, ExternalIcon, RouteIcon, ZoomIcon } from '../components/Icons';
 import { EventKindMark } from '../components/EventKindMark';
-import { eventKind, eventKindColor } from './eventKinds';
+import { eventKind, eventKindColor, eventKindLabel } from './eventKinds';
 import type { EventModalView } from '../data/events';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -55,7 +54,7 @@ export function EventModal({ view, onRoute, onClose }: EventModalProps) {
             {view.kind ? (
               <View style={[styles.chip, { backgroundColor: eventKindColor(view.kind) }]}>
                 <EventKindMark kind={eventKind(view.kind)} size={14} />
-                <Text style={[styles.chipText, body]}>{liveText(view.kind)}</Text>
+                <Text style={[styles.chipText, body]}>{eventKindLabel(view.kind)}</Text>
               </View>
             ) : null}
             {facts.map((fact) => (
