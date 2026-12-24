@@ -21,7 +21,8 @@ SYUNG_DEV_LOGIN=1 일 때만 주인으로 치고(아니면 401), /admin/<이름>
 도로 면 타일(/api/roads/{z}/{x}/{y}.pbf)도 같다 — server/routes/roads.py · build/kr-roads.mbtiles(pipeline/build_kr_roads.py · SYUNG_ROADS_MBTILES 로 바꿈).
 가게 타일(/api/shops/{z}/{x}/{y}.pbf)도 같다 — server/routes/shops.py · build/kr-shops.mbtiles(pipeline/build_kr_shops.py · SYUNG_SHOPS_MBTILES 로 바꿈).
 인도 면 타일(/api/sidewalks/{z}/{x}/{y}.pbf)도 같다 — server/routes/sidewalks.py · build/kr-sidewalks.mbtiles(pipeline/build_kr_sidewalks.py · SYUNG_SIDEWALKS_MBTILES 로 바꿈).
-넷 다 판 주소(<판>/{z}/{x}/{y}.pbf)와 tiles.json 도 서버와 같다(캐시 머리만 내지 않는다).
+횡단보도 타일(/api/crosswalks/{z}/{x}/{y}.pbf)도 같다 — server/routes/crosswalks.py · build/kr-crosswalks.mbtiles(pipeline/build_kr_crosswalks.py · SYUNG_CROSSWALKS_MBTILES 로 바꿈).
+다섯 다 판 주소(<판>/{z}/{x}/{y}.pbf)와 tiles.json 도 서버와 같다(캐시 머리만 내지 않는다).
 """
 
 from __future__ import annotations
@@ -110,6 +111,7 @@ _buildings = None
 _roads = None
 _shops = None
 _sidewalks = None
+_crosswalks = None
 
 
 def buildings():
@@ -150,6 +152,16 @@ def sidewalks():
         from server.store.mbtiles import MBTilesFile
         _sidewalks = SidewalkTileService(MBTilesFile(Path(os.environ.get("SYUNG_SIDEWALKS_MBTILES") or ROOT / "build" / "kr-sidewalks.mbtiles")))
     return _sidewalks
+
+
+def crosswalks():
+    """횡단보도 타일 서비스(로컬 build/ 의 MBTiles — 운영 경로 /var/lib/subway-live 가 아니다)."""
+    global _crosswalks
+    if _crosswalks is None:
+        from server.services.crosswalks import CrosswalkTileService
+        from server.store.mbtiles import MBTilesFile
+        _crosswalks = CrosswalkTileService(MBTilesFile(Path(os.environ.get("SYUNG_CROSSWALKS_MBTILES") or ROOT / "build" / "kr-crosswalks.mbtiles")))
+    return _crosswalks
 
 
 def ride_shares(port: int):
@@ -270,6 +282,7 @@ class Handler(SimpleHTTPRequestHandler):
         from server.routes import roads as road_routes
         from server.routes import shops as shop_routes
         from server.routes import sidewalks as sidewalk_routes
+        from server.routes import crosswalks as crosswalk_routes
         accept = self.headers.get("Accept-Encoding") or ""
         if path.startswith(building_routes.PREFIX):
             response = building_routes.tile(SimpleNamespace(buildings=buildings()), path, accept)
@@ -279,6 +292,8 @@ class Handler(SimpleHTTPRequestHandler):
             response = shop_routes.tile(SimpleNamespace(shops=shops()), path, accept)
         elif path.startswith(sidewalk_routes.PREFIX):
             response = sidewalk_routes.tile(SimpleNamespace(sidewalks=sidewalks()), path, accept)
+        elif path.startswith(crosswalk_routes.PREFIX):
+            response = crosswalk_routes.tile(SimpleNamespace(crosswalks=crosswalks()), path, accept)
         else:
             return False
         self.send_response(response.status)

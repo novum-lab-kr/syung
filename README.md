@@ -125,6 +125,7 @@ python3 pipeline/build_stations.py              # web/index.html 안 역 데이�
 
 - 노선·역·시간표: 한국교통연구원(KTDB) 대중교통 GTFS — 상업 이용 조건 확인 필요
 - 선로·역·도로·배경 지도: © OpenStreetMap contributors (ODbL), © OpenMapTiles, OpenFreeMap
+- 횡단보도: 서울 열린데이터광장 서울시 교통안전시설물 횡단보도 정보(OA-15554, 이용허락범위 제한 없음), 서울 밖은 © OpenStreetMap contributors(ODbL). 신호등(OA-15546)은 자료만 만들어 두고 화면에는 아직 쓰지 않음
 - 실시간 열차: 서울 열린데이터광장 지하철 실시간 도착·위치 정보
 
 ## 브랜드 (슝)

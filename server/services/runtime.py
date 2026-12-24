@@ -15,6 +15,7 @@ from server.services.buildings import BuildingTileService
 from server.services.bus import BusArrivalService, BusLiveService
 from server.services.commute_alert import CommuteAlertService, live_trains
 from server.services.course import CourseService
+from server.services.crosswalks import CrosswalkTileService
 from server.services.crowd import CrowdService
 from server.services.debug import DebugService
 from server.services.fun_places import FunPlacesService
@@ -44,7 +45,7 @@ class Services:
                  ride_activity: RideActivityService | None = None, crowd: CrowdService | None = None,
                  ride_share: RideShareService | None = None, buildings: BuildingTileService | None = None,
                  roads: RoadTileService | None = None, shops: ShopTileService | None = None,
-                 sidewalks: SidewalkTileService | None = None, bug_reports: BugReportService | None = None,
+                 sidewalks: SidewalkTileService | None = None, crosswalks: CrosswalkTileService | None = None, bug_reports: BugReportService | None = None,
                  fun_places: FunPlacesService | None = None):
         self._lock = threading.RLock()   # journey 를 만들 때 live 를 같이 꺼낸다
         self._bus, self._arrivals, self._live = bus, arrivals, live
@@ -53,7 +54,7 @@ class Services:
         self._course, self._crowd = course, crowd
         self._ride_activity, self._ride_share = ride_activity, ride_share
         self._commute_alert: CommuteAlertService | None = None
-        self._buildings, self._roads, self._shops, self._sidewalks = buildings, roads, shops, sidewalks
+        self._buildings, self._roads, self._shops, self._sidewalks, self._crosswalks = buildings, roads, shops, sidewalks, crosswalks
         self._bug_reports = bug_reports
         self._fun_places = fun_places
         self.started_at = time.time()   # 관리 화면 '서버 시작 시각'
@@ -166,6 +167,14 @@ class Services:
             if self._sidewalks is None:
                 self._sidewalks = SidewalkTileService()
             return self._sidewalks
+
+    @property
+    def crosswalks(self) -> CrosswalkTileService:
+        """횡단보도 벡터 타일(/api/crosswalks/… — 서울시 자료 + OpenStreetMap · 파일이 없으면 503)."""
+        with self._lock:
+            if self._crosswalks is None:
+                self._crosswalks = CrosswalkTileService()
+            return self._crosswalks
 
     @property
     def auth(self) -> OwnerAuth:

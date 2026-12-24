@@ -1,6 +1,6 @@
 // 심시티 생활 — what makes the miniature city live: street trees and park trees, street lamps (lit after
 // dark, with their pools of light), little cars driving the streets, people on the pavements, zebra
-// crossings at the junctions. Drawn on the train overlay canvas (WebGL2), after the building walls have
+// crossings where the real ones are (city/crosswalks.mts — none where the data has none). Drawn on the train overlay canvas (WebGL2), after the building walls have
 // written their depth, so everything hides behind the buildings as the trains do.
 //
 // Everything is placed from the vector tiles' own data: streets (transportation), buildings, water,
@@ -78,7 +78,7 @@ interface LifeCell {
   gen?:Generator<undefined, void> | null; s0?:number; cur?:number; maxStep?:number; cpuMs?:number; phases?:[string, number][]; ms?:number;
   counts?:Partial<Record<'trees' | 'street' | 'lamps' | 'cross' | 'edges' | 'walks', number>>;
   inGraph?:boolean; inBuilding?:(x:number, y:number, m:number) => boolean; exitSpots?:Map<string, XY>;
-  trees?:Binned; ptrees?:Binned; lamps?:Binned; cross?:Binned; walks?:Walk[]; hot?:XY[]; sub?:{ SUB:number; sx:number; sy:number };
+  trees?:Binned; ptrees?:Binned; lamps?:Binned; cross?:Binned; crossAsk?:number; crossIn?:number[]; walks?:Walk[]; hot?:XY[]; sub?:{ SUB:number; sx:number; sy:number };
 }
 // 보도 위 사람 한 명(x · y · fx · fy 는 만들자마자 at(p) 가 넣는다 · hop: 길모퉁이를 돌아 다음 보도로 가는 중)
 interface Person {
@@ -106,7 +106,7 @@ interface LifeStats {
   cells:number; ready:number; trees:number; lamps:number; cross:number; cars:number; people:number; building:boolean; waiting:number; buildMs:number; cpuMs:number; maxStep:number;
   phases:LifeCell['phases'][]; counts:LifeCell['counts'][]; treeCand?:number; traffic?:TrafficSim['stats']; units?:number; ms?:number;
 }
-interface MapLike { querySourceFeatures(source:string, o:{ sourceLayer:string }):Feature[]; isSourceLoaded?(source:string):boolean }
+interface MapLike { querySourceFeatures(source:string, o:{ sourceLayer:string }):Feature[]; isSourceLoaded?(source:string):boolean; triggerRepaint?():void }
 
 const EARTH = 40075016.685578488, ORIGIN:XY = [126.978, 37.5665];
 const mercX = (lon:number) => lon / 360 + .5, mercY = (lat:number) => .5 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / (2 * Math.PI);
@@ -337,14 +337,15 @@ void main(){
   gl_Position = u_matrix * vec4((i_a.xy + p) * u_mu, (u_h - .2) * u_mu, 1.); gl_Position.z -= 3e-4 * gl_Position.w;
   gl_PointSize = u_size * s; v_rgb = u_rgb; v_mix = vec2(u_core, .9);
 }`;
-// a zebra crossing: a band across an arm of a junction, stripes along the road
+// a zebra crossing: a band across a road, stripes along the road(자리 · 방향 · 길이는 실제 자료 city/crosswalks.mts)
 const CROSS_VS = `#version 300 es
 layout(location=0) in vec2 a_q;   // along the band (across the road) -1..1, across the band (along the road) -1..1
-layout(location=3) in vec4 i_a;   // x, y, yaw (the arm's heading), road width
-uniform mat4 u_matrix; uniform float u_mu, u_fade, u_depth; out vec2 v_q; out float v_w;
+layout(location=3) in vec4 i_a;   // x, y, yaw (the road's heading — 걷는 축과 직각), walking length
+layout(location=4) in float i_depth;   // 폭 m(걷는 축과 직각 — 흰 줄 길이)
+uniform mat4 u_matrix; uniform float u_mu, u_fade; out vec2 v_q; out float v_w;
 void main(){
   float c = cos(i_a.z), sn = sin(i_a.z);
-  vec2 p = vec2(a_q.y * u_depth * .5, a_q.x * i_a.w * .5); p = vec2(p.x * c - p.y * sn, p.x * sn + p.y * c);
+  vec2 p = vec2(a_q.y * i_depth * .5, a_q.x * i_a.w * .5); p = vec2(p.x * c - p.y * sn, p.x * sn + p.y * c);
   gl_Position = u_matrix * vec4((i_a.xy + p) * u_mu, .02 * u_mu, 1.); gl_Position.z -= 1e-5 * gl_Position.w;
   v_q = a_q; v_w = i_a.w;
 }`;
@@ -429,7 +430,7 @@ type TreeUniform = 'u_matrix' | 'u_mu' | 'u_keep' | 'u_trunkR' | 'u_shadow' | 'u
 type LampUniform = 'u_matrix' | 'u_mu' | 'u_fade' | 'u_keep' | 'u_night' | 'u_thick' | 'u_time' | 'u_lit' | 'u_pole' | 'u_glow' | 'u_light' | 'u_flame' | 'u_alpha';
 type PoolUniform = 'u_matrix' | 'u_mu' | 'u_fade' | 'u_keep' | 'u_arm' | 'u_radius' | 'u_rgb' | 'u_alpha';
 type BulbUniform = 'u_matrix' | 'u_mu' | 'u_fade' | 'u_keep' | 'u_arm' | 'u_h' | 'u_size' | 'u_core' | 'u_rgb' | 'u_wt';
-type CrossUniform = 'u_matrix' | 'u_mu' | 'u_fade' | 'u_depth' | 'u_rgb' | 'u_alpha' | 'u_stripe' | 'u_gap';
+type CrossUniform = 'u_matrix' | 'u_mu' | 'u_fade' | 'u_rgb' | 'u_alpha' | 'u_stripe' | 'u_gap';
 type PersonUniform = 'u_matrix' | 'u_mu' | 'u_time' | 'u_unit' | 'u_right' | 'u_lit' | 'u_shirt' | 'u_pants' | 'u_hair' | 'u_skin' | 'u_light' | 'u_alpha' | 'u_era' | 'u_face' | 'u_jshirt' | 'u_jlow' | 'u_jcum' | 'u_deck' | 'u_deckR';
 type Uniforms<K extends string> = Record<K, WebGLUniformLocation | null>;
 interface Mesh { b:WebGLBuffer; n:number }
@@ -470,7 +471,7 @@ export class CityLife {
     this.pL = compileProgram(gl, LAMP_VS, FLAT_FS); this.uL = U(this.pL, ['u_matrix', 'u_mu', 'u_fade', 'u_keep', 'u_night', 'u_thick', 'u_time', 'u_lit', 'u_pole', 'u_glow', 'u_light', 'u_flame', 'u_alpha'] as const);
     this.pP = compileProgram(gl, POOL_VS, POOL_FS); this.uP = U(this.pP, ['u_matrix', 'u_mu', 'u_fade', 'u_keep', 'u_arm', 'u_radius', 'u_rgb', 'u_alpha'] as const);
     this.pB = compileProgram(gl, BULB_VS, BULB_FS); this.uB = U(this.pB, ['u_matrix', 'u_mu', 'u_fade', 'u_keep', 'u_arm', 'u_h', 'u_size', 'u_core', 'u_rgb', 'u_wt'] as const);
-    this.pX = compileProgram(gl, CROSS_VS, CROSS_FS); this.uX = U(this.pX, ['u_matrix', 'u_mu', 'u_fade', 'u_depth', 'u_rgb', 'u_alpha', 'u_stripe', 'u_gap'] as const);
+    this.pX = compileProgram(gl, CROSS_VS, CROSS_FS); this.uX = U(this.pX, ['u_matrix', 'u_mu', 'u_fade', 'u_rgb', 'u_alpha', 'u_stripe', 'u_gap'] as const);
     this.pH = compileProgram(gl, PERSON_VS, FLAT_FS); this.uH = U(this.pH, ['u_matrix', 'u_mu', 'u_time', 'u_unit', 'u_right', 'u_lit', 'u_shirt', 'u_pants', 'u_hair', 'u_skin', 'u_light', 'u_alpha', 'u_era', 'u_face', 'u_jshirt', 'u_jlow', 'u_jcum', 'u_deck', 'u_deckR'] as const);
     const vbo = (data:Float32Array) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b };
     this.meshT = [0, 1].map(lod => { const m = treeMesh(lod); return { b: vbo(m), n: m.length / 7 } });
@@ -513,7 +514,7 @@ export class CityLife {
     return by;
   }
   // Build a cell from its features, in slices (a generator): streets → graph, then the buildings' and water's
-  // masks, then the trees, lamps, crossings and the pavements people walk, then the GPU buffers.
+  // masks, then the trees, lamps and the pavements people walk, then the GPU buffers.
   *build(cell:LifeCell, F:CellFeatures):Generator<undefined, void> {
     const pack = this.pack, P = pack.props, R = pack.roads, box = cell.box, [bx0, by0, bx1, by1] = box, t0 = performance.now();
     const spec = (c:string) => R.classes[R.aliases?.[c] ?? c] || R.classes.service, mark = (n:string) => { const t = performance.now(), cpu = (cell.cur || 0) + (t - (cell.s0 || t)); (cell.phases || (cell.phases = [])).push([n, Math.round(cpu)]); cell.cur = -(t - (cell.s0 || t)) };
@@ -603,7 +604,7 @@ export class CityLife {
     const liveliness = (x:number, y:number) => { let n = 0; const cx = Math.floor(x / PC), cy = Math.floor(y / PC); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) n += PG.get((cx + dx) + ',' + (cy + dy)) || 0; let h = 1; for (const [hx, hy] of hot) if (Math.hypot(hx - x, hy - y) < 160) { h = 2.5; break } return h * (1 + Math.min(2, n / 12)) };
     mark('zones+poi'); yield;
     // street trees along the pavements: both sides, the pack's spacing by class, clear of junctions, buildings, water, other streets
-    const T = P.trees, trees:number[] = [], lamps:number[] = [], cross:number[] = [], walks:Walk[] = [];
+    const T = P.trees, trees:number[] = [], lamps:number[] = [], walks:Walk[] = [];
     const hsh = (x:number, y:number, c:number) => hashi(Math.round(x * 2), Math.round(y * 2), c);
     const treeAt = (x:number, y:number, kind:number, hMin:number, hMax:number, cMin:number, cMax:number) => { const r = hsh(x, y, 1), up = hsh(x, y, 2) < T.shapeWeights.upright ? 1 : 0; trees.push(x, y, hMin + (hMax - hMin) * r, cMin + (cMax - cMin) * hsh(x, y, 3), up, PICK(T.weights, hsh(x, y, 4)), hsh(x, y, 5), hsh(x, y, 6) * 6.283, kind) };
     const keepOut = this.keepOut, okTree = (x:number, y:number, self:Edge | null, margin:number, rail = 4) => !keepOut?.(x, y) && x >= bx0 && x < bx1 && y >= by0 && y < by1 && !(maskAt(x, y) & 1) && !inBuilding(x, y, 1.2) && roadClear(x, y, self, margin) && railClear(x, y, rail) && exitClear(x, y);
@@ -637,17 +638,6 @@ export class CityLife {
         lamps.push(p.x, p.y, Math.atan2(-side * p.fx, side * p.fy), hashi(Math.round(p.x), Math.round(p.y), 31)) }   // yaw: the arm toward the road (−side × right)
     }
     mark('lamps'); yield;
-    // zebra crossings at the junctions of two or more real streets (no motorways), one band per arm, set back round the corner
-    const XW = R.crossing, seenN = new Set<Edge['a']>(), MAJORX = new Set(['primary', 'secondary', 'tertiary']);
-    for (const e of edges) for (const node of [e.a, e.b]) {
-      if (seenN.has(node) || node.boundary || node.x < bx0 || node.x >= bx1 || node.y < by0 || node.y >= by1) continue; seenN.add(node);
-      if (node.out.length < 3 || node.out.some(o => o.e.cls === 'motorway' || o.e.cls === 'trunk' || o.e.level !== 0) || node.out.filter(o => MAJORX.has(o.e.cls)).length < 2) continue;
-      for (const o of node.out) { if (o.e.cls === 'service') continue; let back = 0; for (const q of node.out) if (q.e !== o.e) back = Math.max(back, q.e.width / 2); const d = back + XW.cornerSetbackM + XW.depthM / 2;
-        if (o.e.len < d + XW.depthM) continue; const hd = RoadGraph.heading(o);
-        // 반쪽 길은 차도가 shift 만큼 비켜 있다(poseAt 의 + 쪽 = 선 방향 a→b 의 (−fy, fx)) — 이 끝에서 나가는 방향이 b→a 면 쪽이 뒤집힌다
-        const sh = (o.e.shift || 0) * (o.end === 0 ? 1 : -1);
-        cross.push(node.x + Math.cos(hd) * d - Math.sin(hd) * sh, node.y + Math.sin(hd) * d + Math.cos(hd) * sh, hd, o.e.width) }
-    }
     // the pavements people walk: each street's two sides (streets with a pavement; the alleys themselves), park paths
     for (const e of edges) { if (e.level !== 0 || e.cls === 'motorway' || e.cls === 'trunk' || e.ramp) continue; const p = this.graph.poseAt(e, e.len / 2, 0, 1), z = zoneAt(p.x, p.y), live = liveliness(p.x, p.y);
       for (const side of e.sidewalk ? kerbSides(e) : [1]) walks.push({ e, side, off: e.sidewalk ? e.width / 2 + e.sidewalk * .5 + side * (e.shift || 0) : 0, zone: z, live, len: e.len, path: false }) }   // side × off = 비켜난 차도 끝 너머 인도
@@ -655,20 +645,40 @@ export class CityLife {
       const bb:number[] = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < pth.pts.length; i++) { xs[i] = pth.pts[i]![0]; ys[i] = pth.pts[i]![1]; if (i) cum[i] = cum[i - 1]! + Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!); if (xs[i]! < bb[0]!) bb[0] = xs[i]!; if (xs[i]! > bb[2]!) bb[2] = xs[i]!; if (ys[i]! < bb[1]!) bb[1] = ys[i]!; if (ys[i]! > bb[3]!) bb[3] = ys[i]! }
       const len = cum[cum.length - 1]!; if (len < 10) continue; const mx = xs[xs.length >> 1]!, my = ys[ys.length >> 1]!; if (mx < bx0 || mx >= bx1 || my < by0 || my >= by1) continue;
       walks.push({ e: { xs, ys, cum, len, a: null, b: null, width: 0, box: bb }, side: 0, off: 0, zone: 7, live: liveliness(mx, my), len, path: true }) }
-    mark('crossings+walks'); yield;
+    mark('walks'); yield;
     // onto the GPU: each prop sorted into an 8×8 sub-grid of the cell, so the view draws only the rows and columns it covers
-    const gl = this.gl!, SUB = 8, sx = (bx1 - bx0) / SUB, sy = (by1 - by0) / SUB;
-    const binned = (arr:number[], stride:number):Binned => { const n = arr.length / stride, idx = new Array<number>(n); for (let i = 0; i < n; i++) idx[i] = i;
-      const sub = (i:number) => Math.min(SUB - 1, Math.max(0, Math.floor((arr[i * stride + 1]! - by0) / sy))) * SUB + Math.min(SUB - 1, Math.max(0, Math.floor((arr[i * stride]! - bx0) / sx)));
-      idx.sort((a, b) => sub(a) - sub(b)); const data = new Float32Array(n * stride), start = new Int32Array(SUB * SUB + 1).fill(-1);
-      for (let k = 0; k < n; k++) { const i = idx[k]!; for (let j = 0; j < stride; j++) data[k * stride + j] = arr[i * stride + j]!; const s = sub(i); if (start[s]! < 0) start[s] = k } start[SUB * SUB] = n;
-      for (let s = SUB * SUB - 1; s >= 0; s--) if (start[s]! < 0) start[s] = start[s + 1]!;
-      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return { b, n, start, stride } };
+    const gl = this.gl!, binned = (arr:number[], stride:number) => this.binned(cell, arr, stride);
     const street:number[] = [], park:number[] = []; for (let i = 0; i < trees.length; i += 9) (trees[i + 8]! < .5 ? street : park).push(...trees.slice(i, i + 9));
-    cell.trees = binned(street, 9); cell.ptrees = binned(park, 9); cell.lamps = binned(lamps, 4); cell.cross = binned(cross, 4); cell.walks = walks; cell.hot = hot;
+    cell.trees = binned(street, 9); cell.ptrees = binned(park, 9); cell.lamps = binned(lamps, 4); cell.walks = walks; cell.hot = hot;
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
-    cell.sub = { SUB, sx, sy }; cell.ms = performance.now() - t0; cell.counts = { trees: trees.length / 9, street: street.length / 9, lamps: lamps.length / 4, cross: cross.length / 4, edges: edges.length, walks: walks.length };
+    cell.ms = performance.now() - t0; cell.counts = { trees: trees.length / 9, street: street.length / 9, lamps: lamps.length / 4, edges: edges.length, walks: walks.length };
     mark('gpu'); cell.state = 'ready'; this.spotsChanged();
+  }
+  // 소품 목록을 칸의 8×8 작은 칸 차례로 줄 세워 GPU 에 올린다(cell.sub 도 여기서 정한다)
+  binned(cell:LifeCell, arr:number[], stride:number):Binned {
+    const gl = this.gl!, SUB = 8, [bx0, by0, bx1, by1] = cell.box, sx = (bx1 - bx0) / SUB, sy = (by1 - by0) / SUB; cell.sub = { SUB, sx, sy };
+    const n = arr.length / stride, idx = new Array<number>(n); for (let i = 0; i < n; i++) idx[i] = i;
+    const sub = (i:number) => Math.min(SUB - 1, Math.max(0, Math.floor((arr[i * stride + 1]! - by0) / sy))) * SUB + Math.min(SUB - 1, Math.max(0, Math.floor((arr[i * stride]! - bx0) / sx)));
+    idx.sort((a, b) => sub(a) - sub(b)); const data = new Float32Array(n * stride), start = new Int32Array(SUB * SUB + 1).fill(-1);
+    for (let k = 0; k < n; k++) { const i = idx[k]!; for (let j = 0; j < stride; j++) data[k * stride + j] = arr[i * stride + j]!; const s = sub(i); if (start[s]! < 0) start[s] = k } start[SUB * SUB] = n;
+    for (let s = SUB * SUB - 1; s >= 0; s--) if (start[s]! < 0) start[s] = start[s + 1]!;
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return { b, n, start, stride }
+  }
+  // (목록 하나 = 5칸: crosswalks.mts CROSS_STRIDE — 첫 화면에서 안 받으려고 정적 import 하지 않는다)
+  // 횡단보도: 다 지은 칸마다 실제 위치 자료를 한 번 묻고(못 받으면 비워 두고 1분 뒤 다시), 오면 다음 장에 한 번 올린다. 지어 그리지 않는다
+  crossCells(ready:LifeCell[], now:number):void {
+    for (const cell of ready) {
+      if (cell.bare) continue;
+      if (cell.crossIn) { const [bx0, by0, bx1, by1] = cell.box, list = cell.crossIn, cross:number[] = []; delete cell.crossIn;
+        // 걷는 축이 진북에서 시계 방향 dir 이면 차도 방향(yaw)은 x 동 · y 남 좌표에서 같은 값이다
+        for (let i = 0; i < list.length; i += 5) cross.push(bx0 + list[i]! * (bx1 - bx0), by0 + list[i + 1]! * (by1 - by0), list[i + 2]!, list[i + 3]!, list[i + 4]! || this.pack.roads.crossing.depthM);
+        cell.cross = this.binned(cell, cross, 5); this.gl!.bindBuffer(this.gl!.ARRAY_BUFFER, null); (cell.counts ??= {}).cross = cross.length / 5 }
+      if (cell.cross || cell.crossAsk! > now) continue;
+      cell.crossAsk = Infinity;
+      void import('./crosswalks.mts').then(async ({ crosswalksAt, RETRY_MS }) => { const list = await crosswalksAt(cell.x, cell.y);
+        if (list) { cell.crossIn = list; this.map.triggerRepaint?.() } else cell.crossAsk = performance.now() + RETRY_MS * 1.1 })   // 지도가 다시 그리면 정적 캐시도 새로 담는다(map/overlay.mts)
+        .catch(() => { cell.crossAsk = performance.now() + 60_000 });
+    }
   }
   dropCell(cell:LifeCell):void { const gl = this.gl!; for (const k of ['trees', 'ptrees', 'lamps', 'cross'] as const) if (cell[k]?.b) gl.deleteBuffer(cell[k].b); this.graph.removeCell(cell.key); this.cells.delete(cell.key); this.spotsChanged() }
   // the sub-grid ranges of a cell the view box touches: [rowStart, rowEnd) as instance ranges
@@ -793,11 +803,13 @@ export class CityLife {
       if (!reducedMotion && stats.units) this._animM = true }
     // ── decals: zebra crossings close up; after dark the lamps' pools and bulbs ──
     gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (doS && crossings && !moving && zoom > pack.roads.crossing.minZoom - .5) this.crossCells(ready, now);
     if (doS && fadeCross > 0 && crossings) {
       const X = pack.roads.crossing, draws:[LifeCell, number, number][] = []; let total = 0; for (const c of ready) for (const [a, n] of this.ranges(c, 'cross', vbox)) { draws.push([c, a, n]); total += n } stats.cross = total;
-      if (total) { gl.useProgram(this.pX); gl.uniformMatrix4fv(this.uX.u_matrix, false, MT); gl.uniform1f(this.uX.u_mu, MU); gl.uniform1f(this.uX.u_fade, fadeCross); gl.uniform1f(this.uX.u_depth, X.depthM);
+      if (total) { gl.useProgram(this.pX); gl.uniformMatrix4fv(this.uX.u_matrix, false, MT); gl.uniform1f(this.uX.u_mu, MU); gl.uniform1f(this.uX.u_fade, fadeCross);
         gl.uniform3fv(this.uX.u_rgb, col(pack.roads.lane.colors[theme])); gl.uniform1f(this.uX.u_alpha, (dark ? .55 : .9) * fadeCross); gl.uniform1f(this.uX.u_stripe, X.stripeM); gl.uniform1f(this.uX.u_gap, X.gapM);
-        gl.bindVertexArray(this.vaQ); for (const [c, a, n] of draws) { gl.bindBuffer(gl.ARRAY_BUFFER, c.cross!.b); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 16, a * 16); gl.vertexAttribDivisor(3, 1); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n) } }
+        gl.bindVertexArray(this.vaQ); for (const [c, a, n] of draws) { gl.bindBuffer(gl.ARRAY_BUFFER, c.cross!.b); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 20, a * 20); gl.vertexAttribDivisor(3, 1); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 20, a * 20 + 16); gl.vertexAttribDivisor(4, 1); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n) }
+        gl.disableVertexAttribArray(4) }   // (같은 VAO 를 쓰는 웅덩이 · 전구는 4번을 안 쓴다)
     }
     if (dark && lampDraws.length) {
       const LM = look.props.lamps, keep = phone ? .5 : 1.01, lp = lampPool ?? (pack.modes![mode] as LifeModeTone).lampPool, glow = hexRgb(LM.light), LPn = NL?.lampPool;

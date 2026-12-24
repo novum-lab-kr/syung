@@ -13,7 +13,7 @@ import sys
 
 # 웹만 바뀌었을 때 도는 Python 시험: web/ 을 읽거나 web/ 에 쓰는 pipeline 을 부르는 것(tests/test_deploy_select.py 가 빠진 것을 잡는다)
 WEB_PYTHON_TESTS = ("test_build_stations", "test_station_names", "test_live_words", "test_learning_replay_scores", "test_platform_fit", "test_viaduct_flags",
-                    "test_kr_buildings", "test_kr_roads", "test_kr_shops", "test_kr_sidewalks",   # 타일 칸(건물 use · 도로 w · 가게 cat · 인도 층 이름 등)은 웹이 읽는 계약
+                    "test_kr_buildings", "test_kr_roads", "test_kr_shops", "test_kr_sidewalks", "test_kr_crosswalks",   # 타일 칸(건물 use · 도로 w · 가게 cat · 인도 층 이름 · 횡단보도 dir 등)은 웹이 읽는 계약
                     "test_map_mode_names")   # 서버가 받는 지도 모드 id = 웹 모드 목록
 PYTHON_ORDER = {"none": 0, "web": 1, "all": 2}
 FULL = (True, "all")

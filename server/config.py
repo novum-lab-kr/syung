@@ -535,3 +535,15 @@ class SidewalksConfig:
     @classmethod
     def from_env(cls) -> SidewalksConfig:
         return cls(tiles_file=Path(_env("SYUNG_SIDEWALKS_MBTILES", "/var/lib/subway-live/kr-sidewalks.mbtiles")))
+
+
+@dataclass
+class CrosswalksConfig:
+    """횡단보도 벡터 타일(/api/crosswalks/{z}/{x}/{y}.pbf, 2026-12-24): 서울시 교통안전시설물 횡단보도 + OpenStreetMap 횡단선을
+    pipeline/build_kr_crosswalks.py 가 만든 MBTiles 한 파일. 건물 · 도로 타일과 같이 git · 릴리스에 싣지 않고 서버에 따로 올려
+    옆 이름 → 이름 바꿔 끼우기로 바꾼다. 파일이 없으면 타일 주소가 503."""
+    tiles_file: Path = Path("/var/lib/subway-live/kr-crosswalks.mbtiles")
+
+    @classmethod
+    def from_env(cls) -> CrosswalksConfig:
+        return cls(tiles_file=Path(_env("SYUNG_CROSSWALKS_MBTILES", "/var/lib/subway-live/kr-crosswalks.mbtiles")))
