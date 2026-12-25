@@ -9,7 +9,7 @@ import type { MapStation } from '../trains/types.mts';
 type XY = { x:number; y:number };
 type LngLat = [number, number];
 // 역 승강장 사각형(본체 stationRects): 좌표 · 차선 비킴 px · 고가 리본 가운데 · 통로 끝, 화면 상자는 처음 그릴 때 붙인다
-export interface StationRect { coords:LngLat[]; offset:number; center?:LngLatLike; reach?:LngLatLike | null; box?:[number, number, number, number] }
+export interface StationRect { coords:LngLat[]; offset:number; center?:LngLatLike; reach?:LngLatLike | null; box?:[number, number, number, number]; line?:string; id?:string }
 // 출구(역 id → [경도, 위도, 번호])
 type Exits = Record<string, [number, number, string | number, number?][]>;   // [경도, 위도, 출구 번호, 휠체어](exits.json)
 // 승강장 리본 꼭짓점
@@ -43,8 +43,10 @@ type Proj = (x:number, y:number, z:number)=>P3 | null;
 type Quad = (P:readonly number[][], Lc:readonly number[][], col:number[], ink:number[], g:number[], guv:number[], mode:number)=>void;
 interface JangTools { proj:Proj; quad:Quad; LOC:number[][]; glyph:(uv:number[], w:number, h:number, fill?:number)=>number[]; unit:number; sPx:number; half:number; hgt:number; onTop:boolean; Ld:number[]; night:boolean; NO:number[] }
 const NAME_PX=40,NAME_ROW=50;   // atlas: each name rendered once at 40 px in a 50 px row
+const QUAD_CORNERS=[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]] as const;   // 네모 하나 = 삼각형 둘
 export class StationNameLayer{
   // 필드는 선언만(declare — 실행 코드 없음)
+  declare verts:Float32Array<ArrayBuffer> | undefined;   // 막대 꼭짓점을 적는 칸(render)
   declare d:StationNameDeps; declare id:string; declare type:'custom'; declare renderingMode:'3d'; declare atlasKey:string; declare atlasOf:{ text:string }[] | undefined; declare map:MapLibre;
   declare p:WebGLProgram; declare b:WebGLBuffer; declare tex:WebGLTexture; declare attr:Record<NameAttr, number>; declare uni:Record<NameUniform, WebGLUniformLocation | null>; declare uv:Map<string, number[]>;
   constructor(deps:StationNameDeps){this.d=deps;this.id='station-names';this.type='custom';this.renderingMode='3d';this.atlasKey=''}   // coaster: platforms share the buildings' depth range; actual names are separate symbols
@@ -104,12 +106,15 @@ void main(){
     const selected=this.d.getSelected(),exits=this.d.getExits(),stationAlpha=this.d.getStationAlpha(),kind=this.d.getTrack().kind,bright=stationAlpha<1?this.d.getBright():null;   // 선로 종류(지금 모드 설정)
     if(!stationRects.size)return;
     this.buildAtlas(gl);
-    const z=map.getZoom(),unit=1/(512*2**z),data:number[]=[],hgt=stationWidthPx(z);
+    const z=map.getZoom(),unit=1/(512*2**z),hgt=stationWidthPx(z);
+    let data=this.verts??=new Float32Array(15*6*256),used=0;   // 꼭짓점 그릇은 장마다 되쓴다(배열로 모으면 미는 31초에 350 MB 를 만들었다 버렸다 · 2026-12-25)
+    const room=(more:number)=>{if(used+more>data.length){const next=new Float32Array(Math.max(data.length*2,used+more));next.set(data);data=this.verts=next}};
     const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),ox=O.x,oy=O.y;
     // a box on the ground: centre (mercator), unit axis, length/height in CSS px at this zoom
-    const quad=(cx:number,cy:number,ax:number,ay:number,bw:number,h:number,uv:[number, number, number, number],col:number[],tw:number,th:number)=>{const nx=-ay,ny=ax,hw=bw/2,hh=h/2;
-      const corner=(lx:number,ly:number)=>[cx-ox+(ax*lx+nx*ly)*unit,cy-oy+(ay*lx+ny*ly)*unit,lx,ly,bw,h,uv[0],uv[1],uv[2],uv[3],...col,tw,th];
-      const q=[corner(-hw,-hh),corner(hw,-hh),corner(hw,hh),corner(-hw,hh)];for(const i of [0,1,2,0,2,3])data.push(...q[i]!)};
+    const quad=(cx:number,cy:number,ax:number,ay:number,bw:number,h:number,uv:[number, number, number, number],col:number[],tw:number,th:number)=>{const nx=-ay,ny=ax,hw=bw/2,hh=h/2;room(90);
+      for(const [sx,sy] of QUAD_CORNERS){const lx=sx*hw,ly=sy*hh;
+        data[used]=cx-ox+(ax*lx+nx*ly)*unit;data[used+1]=cy-oy+(ay*lx+ny*ly)*unit;data[used+2]=lx;data[used+3]=ly;data[used+4]=bw;data[used+5]=h;
+        data[used+6]=uv[0];data[used+7]=uv[1];data[used+8]=uv[2];data[used+9]=uv[3];data[used+10]=col[0]!;data[used+11]=col[1]!;data[used+12]=col[2]!;data[used+13]=tw;data[used+14]=th;used+=15}};
     // zoomed out (phone ≤ 12, desktop ≤ 13): each platform is just a dot, no names
     const pointsOnly=z<=(matchMedia('(max-width:720px),(pointer:coarse)').matches?12:13),dot=Math.max(7,Math.min(10,hgt*.55));
     const b=map.getBounds(),lo=maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()),hi=maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()),pad=(hi.x-lo.x)*.2;
@@ -118,13 +123,13 @@ void main(){
     // 출구가 어느 노선 막대에 붙을지가 화면 범위(회전 · 이동)에 따라 바뀌지 않게(잠실 2호선 · 8호선)
     const shown=new Set<string>();
     for(const [k,r] of stationRects){
-      const line=k.slice(0,k.lastIndexOf(':'));if(selected!=='all'&&line!==selected)continue;
+      const cut=r.id===undefined?k.lastIndexOf(':'):0,line=r.line??=k.slice(0,cut),id=r.id??=k.slice(cut+1);if(selected!=='all'&&line!==selected)continue;   // 노선 · 역 id 는 처음 한 번만 자른다
       if(!r.box){let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const c of r.coords){const m=maplibregl.MercatorCoordinate.fromLngLat(c);x0=Math.min(x0,m.x);x1=Math.max(x1,m.x);y0=Math.min(y0,m.y);y1=Math.max(y1,m.y)}r.box=[x0,y0,x1,y1]}
-      const [x0,y0,x1,y1]=r.box;if(!(x1<lo.x-pad||x0>hi.x+pad||y0>lo.y+pad||y1<hi.y-pad))shown.add(k.slice(k.lastIndexOf(':')+1));
+      const [x0,y0,x1,y1]=r.box;if(!(x1<lo.x-pad||x0>hi.x+pad||y0>lo.y+pad||y1<hi.y-pad))shown.add(id);
     }
     for(const [k,r] of stationRects){
-      const line=k.slice(0,k.lastIndexOf(':'));if(selected!=='all'&&line!==selected)continue;
-      if(!shown.has(k.slice(k.lastIndexOf(':')+1)))continue;
+      const line=r.line!,id=r.id!;if(selected!=='all'&&line!==selected)continue;
+      if(!shown.has(id))continue;
       const m0=maplibregl.MercatorCoordinate.fromLngLat(r.coords[0]!),m1=maplibregl.MercatorCoordinate.fromLngLat(r.coords[r.coords.length-1]!);
       let ax=m1.x-m0.x,ay=m1.y-m0.y;const lenU=Math.hypot(ax,ay)||1e-12;ax/=lenU;ay/=lenU;
       const mid=r.center?maplibregl.MercatorCoordinate.fromLngLat(r.center):null,cx=(mid?.x??(m0.x+m1.x)/2)-ay*r.offset*unit,cy=(mid?.y??(m0.y+m1.y)/2)+ax*r.offset*unit;   // line-offset: right of drawing direction
@@ -135,7 +140,7 @@ void main(){
       if(points&&r.offset){const P=points,o=r.offset*unit;points=P.map((p,i)=>{const a=P[Math.max(0,i-1)]!,b=P[Math.min(P.length-1,i+1)]!,dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1e-12;return {x:p.x-dy/d*o,y:p.y+dx/d*o}})}   // 고가 모드 리본: 상판 중심선 → 이 노선의 칸(line-offset 처럼 그리는 방향 오른쪽)
       // 출구가 한쪽 끝 밖에 몰린 역: 가까운 막대 끝 → 통로 끝(stopReach)을 이 역 출구가 붙을 수 있는 통로로
       let reach:[XY, XY] | null=null;if(points&&r.reach){const q=maplibregl.MercatorCoordinate.fromLngLat(r.reach),a=points[0]!,b=points[points.length-1]!;reach=[Math.hypot(q.x-a.x,q.y-a.y)<Math.hypot(q.x-b.x,q.y-b.y)?a:b,q]}
-      geo.set(k,{points,reach,cx,cy,ax:ax*flip,ay:ay*flip,len,h,col,id:k.slice(k.lastIndexOf(':')+1)});
+      geo.set(k,{points,reach,cx,cy,ax:ax*flip,ay:ay*flip,len,h,col,id});
     }
     // zoom 16+: each exit hangs off its station by a short passage (drawn first, so the box covers its root)
     if(!pointsOnly&&z>=EXIT_MINZOOM){
@@ -176,27 +181,29 @@ void main(){
     const ordered=[...geo.values()].filter(g=>!bright?.has(g.id)),lit=bright?[...geo.values()].filter(g=>bright.has(g.id)):[];
     let litFrom=-1;
     for(const g of [...ordered,...lit]){
-      if(litFrom<0&&lit.length&&g===lit[0])litFrom=data.length;
+      if(litFrom<0&&lit.length&&g===lit[0])litFrom=used;
       if(pointsOnly){quad(g.cx,g.cy,1,0,dot,dot,[0,0,0,0],g.col,0,0);continue}
       if(g.points){
         const stroke=platformStroke(g.points,unit,g.h);
-        for(const v of stroke.vertices)data.push(v.x-ox,v.y-oy,v.s,v.t,stroke.length,g.h,0,0,0,0,...g.col,-4,0);
+        room(stroke.vertices.length*15);
+        for(const v of stroke.vertices){data[used]=v.x-ox;data[used+1]=v.y-oy;data[used+2]=v.s;data[used+3]=v.t;data[used+4]=stroke.length;data[used+5]=g.h;data.fill(0,used+6,used+10);
+          data[used+10]=g.col[0]!;data[used+11]=g.col[1]!;data[used+12]=g.col[2]!;data[used+13]=-4;data[used+14]=0;used+=15}
         continue;
       }
       quad(g.cx,g.cy,g.ax,g.ay,Math.max(g.len,g.h),g.h,[0,0,0,0],g.col,0,0);   // one bar: platform and passages out to the exits
     }
-    if(!data.length)return;
+    if(!used)return;
     const M=options.defaultProjectionData.mainMatrix,MT=Array.from(M);for(let r=0;r<4;r++)MT[12+r]=M[r]!*ox+M[4+r]!*oy+M[12+r]!;
-    gl.useProgram(this.p);gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+    gl.useProgram(this.p);gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,used),gl.DYNAMIC_DRAW);
     const S=15*4,ptr=(n:NameAttr,size:number,off:number)=>{gl.enableVertexAttribArray(this.attr[n]);gl.vertexAttribPointer(this.attr[n],size,gl.FLOAT,false,S,off*4)};
     ptr('a_px',2,0);ptr('a_local',2,2);ptr('a_size',2,4);ptr('a_uv',4,6);ptr('a_color',3,10);ptr('a_tw',2,13);
     gl.uniformMatrix4fv(this.uni.u_matrix,false,new Float32Array(MT));gl.uniform1f(this.uni.u_dpr,1);gl.uniform1f(this.uni.u_dark,document.documentElement.dataset.theme==='dark'?1:0);gl.uniform1f(this.uni.u_alpha,stationAlpha);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.tex);gl.uniform1i(this.uni.u_tex,0);
     if(kind!=='ground'){gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(false)}else gl.disable(gl.DEPTH_TEST);   // coaster: platforms and exit passages follow the exit pillars' building occlusion   // city-life: cityOn — 심시티 too (its buildings are opaque; the bars floated over them, and over the viaduct)
     gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    if(litFrom<0){gl.drawArrays(gl.TRIANGLES,0,data.length/15);return}
+    if(litFrom<0){gl.drawArrays(gl.TRIANGLES,0,used/15);return}
     if(litFrom)gl.drawArrays(gl.TRIANGLES,0,litFrom/15);
-    gl.uniform1f(this.uni.u_alpha,1);gl.drawArrays(gl.TRIANGLES,litFrom/15,(data.length-litFrom)/15);
+    gl.uniform1f(this.uni.u_alpha,1);gl.drawArrays(gl.TRIANGLES,litFrom/15,(used-litFrom)/15);
   }
 }
 // Exit pillars (zoom 16+), drawn on the train canvas above the trains: a square column standing on the exit,
@@ -210,14 +217,16 @@ const PILLAR_PX=[[16,11,22],[18,17,38]] as [number, number, number][];   // [zoo
 // grey: a slightly dark grey by day; lighter at night so the pillar stands off the dark map
 const PILLAR_STYLE={ink:[1,1,1],inkOnLight:[.08,.08,.08],cap:1,grey:{light:[.4,.42,.44],dark:[.56,.59,.62]},segs:[[0,.38,'grey'],[.38,1,1,1]] as [number, number, number[] | 1 | 'grey', number?][]};   // 노선색 면에 흰 번호(밝은 노선색이면 검은 번호), 아래만 회색 기둥
 const SPOT_MOVE_M=30,NEAR_SQUARE=[[-1,-1],[1,-1],[1,1],[-1,1]] as const;   // 도시 모드가 출구 기둥을 옮기는 가장 먼 거리(25 m)에 여유 · 그 둘레 네모 꼭짓점
+interface FlatExit { id:string; row:Exits[string][number]; raw:XY; station:MapStation | undefined }
 export class ExitPillars{
   // 필드는 선언만(declare — 실행 코드 없음)
   declare d:ExitPillarDeps; declare p:WebGLProgram; declare attr:Record<PillarAttr, number>; declare uView:WebGLUniformLocation | null; declare uTex:WebGLUniformLocation | null;
   declare uFace:WebGLUniformLocation | null; declare uTime:WebGLUniformLocation | null; declare b:WebGLBuffer; declare tex:WebGLTexture; declare gl:WebGL2RenderingContext;
   declare key:string; declare atlasOf:Exits | null; declare uv:Map<string, number[]>; declare faceTex:WebGLTexture;
   declare verts:Float32Array;   // 꼭짓점을 적는 칸 — 장마다 새로 만들지 않고 되쓴다(모자라면 두 배로)
-  declare rawAt:WeakMap<Exits[string][number], XY>;   // 출구 원래 자리(mercator) — 출구 줄마다 한 번만 푼다
-  constructor(deps:ExitPillarDeps){this.d=deps;this.rawAt=new WeakMap();this.verts=new Float32Array(20*6*256)}
+  // 고른 노선의 출구를 한 줄로 편 것(원래 자리 mercator · 역) — 출구 자료 · 역 자료 · 고른 노선이 바뀔 때만 다시 편다
+  declare flat:{ exits:Exits; stations:readonly MapStation[]; size:number; selected:string; rows:FlatExit[] } | null;
+  constructor(deps:ExitPillarDeps){this.d=deps;this.flat=null;this.verts=new Float32Array(20*6*256)}
   init(gl:WebGL2RenderingContext){
     const vs=`#version 300 es
 in vec3 a_pos;in vec2 a_local;in vec3 a_col;in vec3 a_ink;in vec4 a_glyph;in vec4 a_guv;in float a_mode;uniform vec2 u_view;
@@ -282,6 +291,13 @@ void main(){
   clearM(zoom:number):number{
     const z=Math.min(PILLAR_PX[1]![0],Math.floor(zoom*2)/2),f=Math.max(0,Math.min(1,(z-PILLAR_PX[0]![0])/(PILLAR_PX[1]![0]-PILLAR_PX[0]![0]))),side=PILLAR_PX[0]![1]!+(PILLAR_PX[1]![1]!-PILLAR_PX[0]![1]!)*f;
     return Math.round((side/2*Math.SQRT2*SEOUL_M_PER_PX/2**z+.5)*10)/10}
+  exitRows(exits:Exits,selected:string):FlatExit[]{
+    const {stations,maplibregl}=this.d,old=this.flat;
+    if(old&&old.exits===exits&&old.stations===stations&&old.size===stations.length&&old.selected===selected)return old.rows;
+    const byId=new Map<string, MapStation>();for(const station of stations)if(!byId.has(String(station.id)))byId.set(String(station.id),station);
+    const ids=new Set(selected==='all'?Object.keys(exits):stations.filter(s=>s.lines.some(x=>x.name===selected)).map(s=>String(s.id))),rows:FlatExit[]=[];
+    for(const id of ids)for(const row of exits[id]||[])rows.push({id,row,raw:maplibregl.MercatorCoordinate.fromLngLat([row[0],row[1]]),station:byId.get(id)});
+    this.flat={exits,stations,size:stations.length,selected,rows};return rows}
   render(gl:WebGL2RenderingContext,M:ArrayLike<number>,W:number,H:number,dpr:number,solid=false,spot:((id:string, lon:number, lat:number)=>XY | null)|null=null){   // spot(id, lon, lat): 도시 모드 — 건물 안 · 벽에 붙거나 고가 밑에 찍힌 출구를 옮긴 자리(CityLife.exitSpot, 고가 역 계단이 내려오는 출구는 null = 그대로)
     const {map,maplibregl,stations,exitCol,colors,hexRGB3,EXIT_MINZOOM,document}=this.d,exits=this.d.getExits(),selected=this.d.getSelected();
     const z=map.getZoom();if(z<EXIT_MINZOOM||!Object.keys(exits).length)return;
@@ -301,7 +317,6 @@ void main(){
     const LOC=[[0,0],[1,0],[1,1],[0,1]] as [number, number][],mul=(c:number[],k:number)=>c.map(v=>v*k);
     // where the number sits on a face of w×h screen px (local 0..1 across, 0..1 up)
     const glyph=(uv:number[],w:number,h:number,fill=.8)=>{let gh=h*fill,gw=gh*uv[4]!;if(gw>w*.92){gh*=w*.92/gw;gw=w*.92}return [.5-gw/w/2,.5-gh/h/2,.5+gw/w/2,.5+gh/h/2]};
-    const ids=new Set(selected==='all'?Object.keys(exits):stations.filter(s=>s.lines.some(x=>x.name===selected)).map(s=>String(s.id)));
     const items:[XY, P3, string, number[]][]=[];
     // 화면 밖 출구는 옮긴 자리(spot)를 묻지 않는다: 3012개 출구마다 매 장 기억 열쇠(소수 → 글자)를 만들던 것이 멈춘 심시티 JS 의 약 1/5(2026-12-14 측정).
     // 옮긴 자리는 원래 자리에서 SPOT_MOVE_M 안이라(city/life.mts EXIT_CLEAR.maxMoveM 25 m · spotAt 15 m) 그 둘레 네모가 통째로 화면 밖이면 옮겨도 밖이다 — 그림은 그대로
@@ -312,12 +327,14 @@ void main(){
         const sx=((M[0]!*px+M[4]!*py+M[12]!)/depth+1)/2*W,sy=(1-(M[1]!*px+M[5]!*py+M[13]!)/depth)/2*H;
         left&&=sx<-40;right&&=sx>W+40;above&&=sy<-60;below&&=sy>H+40;if(!left&&!right&&!above&&!below)return false}
       return true};
-    for(const id of ids)for(const row of exits[id]||[]){const [lon,lat,ref]=row;
-      let raw=this.rawAt.get(row);if(!raw){raw=maplibregl.MercatorCoordinate.fromLngLat([lon,lat]);this.rawAt.set(row,raw)}
-      if(spot&&offScreen(raw.x,raw.y))continue;
-      const m=spot?.(id,lon,lat)||raw,b=proj(m.x,m.y,0);if(!b||b[0]!<-40||b[0]!>W+40||b[1]!<-60||b[1]!>H+40)continue;
-      const st=stations.find(s=>String(s.id)===id);
-      items.push([m,b,String(ref),exitCol.get(lon+','+lat)||hexRGB3(colors[st?.lines[0]?.name as string]||'#52646a')]);
+    // proj(x,y,0) 이 화면 둘레 안인가 — 같은 셈을 배열 없이(기본 지도는 출구 3012개를 매 장 묻는다 · 2026-12-24)
+    const near=(x:number,y:number)=>{const depth=M[3]!*x+M[7]!*y+M[15]!;if(depth<=0)return false;
+      const sx=((M[0]!*x+M[4]!*y+M[12]!)/depth+1)/2*W,sy=(1-(M[1]!*x+M[5]!*y+M[13]!)/depth)/2*H;return !(sx<-40||sx>W+40||sy<-60||sy>H+40)};
+    for(const {id,row,raw,station} of this.exitRows(exits,selected)){
+      if(spot?offScreen(raw.x,raw.y):!near(raw.x,raw.y))continue;
+      const [lon,lat,ref]=row,m=spot?.(id,lon,lat)||raw;if(m!==raw&&!near(m.x,m.y))continue;
+      const b=proj(m.x,m.y,0);if(!b||b[0]!<-40||b[0]!>W+40||b[1]!<-60||b[1]!>H+40)continue;
+      items.push([m,b,String(ref),exitCol.get(lon+','+lat)||hexRGB3(colors[station?.lines[0]?.name as string]||'#52646a')]);
     }
     items.sort((a,b)=>a[1]![1]-b[1]![1]);   // far (higher on screen) first, near ones drawn over them
     const Ld=[-.6,.8];   // light from the south-west (map y runs south)

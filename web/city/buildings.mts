@@ -43,7 +43,7 @@ type Uniform = 'u_ao' | 'u_art' | 'u_artBelt' | 'u_artDim' | 'u_artDL' | 'u_artT
   | 'u_grow' | 'u_hk' | 'u_hk2' | 'u_hkE' | 'u_hkG' | 'u_hkP' | 'u_lightCol' | 'u_lit' | 'u_litMean' | 'u_lodPx' | 'u_matrix' | 'u_maxH' | 'u_low' | 'u_mbay' | 'u_mfac' | 'u_mglass' | 'u_mpu'
   | 'u_mwall' | 'u_name' | 'u_nameText' | 'u_pub' | 'u_nightF' | 'u_nightK' | 'u_nightUp' | 'u_pitched' | 'u_post' | 'u_rd' | 'u_refl' | 'u_reflB' | 'u_reflD' | 'u_reflH' | 'u_rf' | 'u_roofPal' | 'u_S' | 'u_shade'
   | 'u_sign' | 'u_signHW' | 'u_signInk' | 'u_signNight' | 'u_signOn' | 'u_signText' | 'u_signVL' | 'u_sk' | 'u_sky' | 'u_sun' | 'u_tA' | 'u_tB' | 'u_tC' | 'u_tD' | 'u_tE' | 'u_tF'
-  | 'u_tG' | 'u_thBand' | 'u_thFrame' | 'u_thGlass' | 'u_thInside' | 'u_thMix' | 'u_through' | 'u_wo' | 'u_xa' | 'u_xd' | 'u_xn' | 'u_xr' | 'u_xv' | 'u_ztop';
+  | 'u_tG' | 'u_thBand' | 'u_thFrame' | 'u_thGlass' | 'u_thInside' | 'u_thMix' | 'u_through' | 'u_wo' | 'u_xa' | 'u_xd' | 'u_xm' | 'u_xn' | 'u_xr' | 'u_xv' | 'u_ztop';
 type Uniforms = Record<Uniform, WebGLUniformLocation | null>;   // (compile 의 Proxy 가 처음 읽을 때 위치를 찾아 둔다)
 interface Prog { p:WebGLProgram; u:Uniforms }
 type InstKind = 'skirt' | 'roof' | 'box';
@@ -112,7 +112,7 @@ export function readmitHeld(held:readonly { key:string; prio:number }[], over:Re
 type WorkerReply = { type:'done'; key:string; mesh:Built } | { type:'fail'; key:string; error:string };   // (worker.mts 가 보낸다)
 // 심시티 x-ray 대상(본체가 매 프레임): 메르카토르 선분 · 밑 · 위 높이 · 반폭, m = 1 m
 interface XrayTarget { id:string | number; ax:number; ay:number; bx:number; by:number; z0:number; z1:number; w:number; m:number }
-interface Xray { R:Float32Array; D:Float32Array; n:number; U:number[]; fading:boolean }
+interface Xray { R:Float32Array; D:Float32Array; n:number; U:number[]; fading:boolean; layers:number }
 interface SkirtDraw { g:GpuTile; m:TileMesh; M:Float32Array; chunks:(BuiltChunk | number)[] }
 interface ModelDraw { g:GpuModels; m:TileMesh; M:Float32Array; grow:number }
 // 팩의 모드 칸(modes.simcity · coaster …) 중 색 · 밤 창 빛 — 읽는 자리에서만 이 모양으로(D-W11)
@@ -332,11 +332,16 @@ void main(){
 // x-ray (심시티): the screen boxes of the station platforms and running trains this frame (NDC x0,y0,x1,y1; their farthest window
 // depth and fade weight): a building fragment inside one (feathered by u_xv.z px) and nearer than the target turns to glass
 const XR_N = 48;
-const XR_GLSL = `uniform vec4 u_xr[${XR_N}];uniform vec2 u_xd[${XR_N}];uniform int u_xn;uniform vec4 u_xv;
+// 조각마다 상자를 다 훑으면 심시티를 가만히 둘 때 GPU 시간의 약 70% 였다(2026-12-24 잼) → 화면을 XR_GW × XR_GH 칸으로 나눠 그 칸에 닿는 상자 번호만 u_xm 에 적고(xrayCells)
+//  그것만 훑는다. 빠진 상자는 그 칸에서 어차피 0 이라 그림이 같다. 겹 k(세로로 이어 붙임)의 값 = k 번째 상자 번호 + 1, 0 은 끝
+export const XR_GW = 32, XR_GH = 40;
+const XR_UNIT = 13;   // 텍스처 칸(14 · 15 는 간판 글자)
+const XR_GLSL = `uniform vec4 u_xr[${XR_N}];uniform vec2 u_xd[${XR_N}];uniform int u_xn;uniform vec4 u_xv;uniform highp usampler2D u_xm;
 float xray(){
   if(u_xn<=0)return 0.0;
   vec2 p=gl_FragCoord.xy/u_xv.xy*2.0-1.0,fe=u_xv.z*2.0/u_xv.xy;float f=0.0;
-  for(int i=0;i<${XR_N};i++){if(i>=u_xn)break;if(gl_FragCoord.z>=u_xd[i].x)continue;vec4 r=u_xr[i];
+  ivec2 cell=ivec2(gl_FragCoord.xy/u_xv.xy*vec2(${XR_GW}.0,${XR_GH}.0));
+  for(int k=0;k<${XR_N};k++){int i=int(texelFetch(u_xm,ivec2(cell.x,cell.y+k*${XR_GH}),0).r)-1;if(i<0)break;if(gl_FragCoord.z>=u_xd[i].x)continue;vec4 r=u_xr[i];
     vec2 a=smoothstep(r.xy-fe,r.xy,p)*(1.0-smoothstep(r.zw,r.zw+fe,p));f=max(f,a.x*a.y*u_xd[i].y);}
   return f;
 }`;
@@ -806,6 +811,27 @@ export function xrayFeather(px:number, w:number, h:number, cssW:number):[number,
   const f = px * (w / Math.max(1, cssW || w));
   return [f * 2 / Math.max(1, w), f * 2 / Math.max(1, h), f];
 }
+// 길이가 같은 두 바이트 배열이 같은가(길이는 4의 배수 — 네 바이트씩 본다)
+export function sameBytes(one:Uint8Array<ArrayBuffer>, two:Uint8Array<ArrayBuffer>):boolean {
+  const left = new Uint32Array(one.buffer, one.byteOffset, one.length >> 2), right = new Uint32Array(two.buffer, two.byteOffset, two.length >> 2);
+  for (let at = 0; at < left.length; at++) if (left[at] !== right[at]) return false;
+  return true;
+}
+// x-ray 상자마다 흐림 폭까지 닿는 칸에 번호를 적는다(한 픽셀 여유). cells 는 XR_GW × XR_GH × XR_N 칸, 돌려주는 값은 쓴 겹 수(가장 많이 겹친 칸)
+export function xrayCells(boxes:ArrayLike<number>, count:number, feather:readonly [number, number], w:number, h:number, cells:Uint8Array):number {
+  const used = new Uint8Array(XR_GW * XR_GH), padX = feather[0] + 2 / w, padY = feather[1] + 2 / h;
+  const at = (v:number, n:number) => Math.min(n - 1, Math.max(0, Math.floor((v * .5 + .5) * n)));
+  cells.fill(0); let layers = 0;
+  for (let i = 0; i < count; i++) {
+    const left = boxes[i * 4]! - padX, low = boxes[i * 4 + 1]! - padY, right = boxes[i * 4 + 2]! + padX, high = boxes[i * 4 + 3]! + padY;
+    if (right < -1 || left > 1 || high < -1 || low > 1) continue;
+    const x1 = at(right, XR_GW), y1 = at(high, XR_GH);
+    for (let y = at(low, XR_GH); y <= y1; y++) for (let x = at(left, XR_GW); x <= x1; x++) {
+      const c = y * XR_GW + x, k = used[c]!++; cells[k * XR_GW * XR_GH + c] = i + 1; if (k >= layers) layers = k + 1;
+    }
+  }
+  return layers;
+}
 export class CityBuildings {
   // 필드는 선언만(declare — 실행 코드 없음, 값은 constructor · 쓰는 곳이 넣는다)
   declare id:string; declare type:'custom'; declare renderingMode:'3d';
@@ -822,7 +848,7 @@ export class CityBuildings {
   declare map:MapLibreMap | null; declare gl:WebGL2RenderingContext | undefined;
   declare signAtlas:SignAtlas | undefined; declare signTex:WeakMap<WebGL2RenderingContext, WebGLTexture> | undefined;
   declare nameAtlas:NameAtlas | null | undefined; declare nameTex:WeakMap<WebGL2RenderingContext, { t:WebGLTexture; ver:Int32Array }> | undefined; declare nameBuf:Float32Array | undefined;
-  declare xrayIn:XrayTarget[] | null | undefined; declare xr:Xray | null | undefined; declare xrSeen:Map<string, number> | undefined;
+  declare xrayIn:XrayTarget[] | null | undefined; declare xr:Xray | null | undefined; declare xrSeen:Map<string, number> | undefined; declare xrCells:Uint8Array<ArrayBuffer> | undefined; declare xrSpare:Uint8Array<ArrayBuffer> | undefined; xrTurn = 0; declare xrTex:WeakMap<WebGL2RenderingContext, { t:WebGLTexture; turn:number; layers:number }> | undefined;
   constructor(opts:CityBuildingsOptions = {}) {
     this.id = 'city-buildings'; this.type = 'custom'; this.renderingMode = '3d';
     this.opts = opts; this.phone = !!opts.phone; this.basePack = (opts.stylePack || SEOUL_CITY_STYLE) as MeshPack; this.heritage = false; this.passageLift = false; this.P = resolvePack(this.basePack);
@@ -1222,11 +1248,31 @@ export class CityBuildings {
     const U:[number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
     for (let i = 0; i < n; i++) { const t = cand[i]!, w = Math.min(1, (now - seen.get(t.id)) / Math.max(1, X.fadeMs)); if (w < 1) fading = true; R.set(t.r, i * 4); D[i * 2] = t.d; D[i * 2 + 1] = w * w * (3 - 2 * w); U[0] = Math.min(U[0]!, t.r[0]!); U[1] = Math.min(U[1]!, t.r[1]!); U[2] = Math.max(U[2]!, t.r[2]!); U[3] = Math.max(U[3]!, t.r[3]!) }
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, [fx, fy] = xrayFeather(X.featherPx, w, h, (gl.canvas as HTMLCanvasElement).clientWidth); U[0] -= fx; U[1] -= fy; U[2] += fx; U[3] += fy;
-    this.xr = { R, D, n, U, fading };
+    // 상자가 조금 움직여도 닿는 칸은 대개 그대로다 → 칸이 달라진 때만 번호(xrTurn)를 올려 텍스처를 다시 올리게 한다
+    const cells = this.xrSpare ||= new Uint8Array(XR_GW * XR_GH * XR_N), layers = xrayCells(R, n, [fx, fy], w, h, cells);
+    if (!this.xrCells || !sameBytes(cells, this.xrCells)) { this.xrSpare = this.xrCells; this.xrCells = cells; this.xrTurn++ }
+    this.xr = { R, D, n, U, fading, layers };
     // fading: 흐려지는 중 — 열차 캔버스(map/overlay.mts)가 다음 장을 바로 부른다. 지도 쪽 건물 패스는 x-ray 를 읽지 않아(u_xv.w 0) 지도를 다시 그릴 일이 아니다(전에는 지도 전체를 다시 그리게 했다 — 2026-12-01 배터리 조사)
   }
-  xrayUniforms(gl:WebGL2RenderingContext, u:Uniforms, glass:boolean) {
+  // 칸 번호 텍스처: GL 마다 한 장. 칸 13 에 늘 묶어 둔다(정수 텍스처라 다른 sampler 와 칸을 같이 쓰면 그리기가 막힌다). 그 GL 이 x-ray 를 읽을 때, 칸이 달라졌을 때만 새로 올린다(가만히 둘 때 매 장 올리면 GPU 프로세스 CPU 가 는다)
+  xrayTexture(gl:WebGL2RenderingContext, xr:Xray | null) {
+    let T = (this.xrTex ||= new WeakMap()).get(gl); if (T && (!xr || T.turn === this.xrTurn)) return;
+    const act = gl.getParameter(gl.ACTIVE_TEXTURE); gl.activeTexture(gl.TEXTURE0 + XR_UNIT);
+    if (!T) {
+      T = { t: gl.createTexture()!, turn: -1, layers: 0 }; this.xrTex.set(gl, T); gl.bindTexture(gl.TEXTURE_2D, T.t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, XR_GW, XR_GH * XR_N);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as [number, number][]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    }
+    if (xr) {
+      const fy = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL), pm = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      const rows = Math.min(XR_N, Math.max(xr.layers + 1, T.layers)) * XR_GH;   // 끝 표시(0) 한 겹까지 · 지난번에 쓴 겹은 비운다
+      gl.bindTexture(gl.TEXTURE_2D, T.t); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, XR_GW, rows, gl.RED_INTEGER, gl.UNSIGNED_BYTE, this.xrCells!);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, fy); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pm); T.turn = this.xrTurn; T.layers = xr.layers;
+    }
+    gl.activeTexture(act);
+  }
+  xrayUniforms(gl:WebGL2RenderingContext, u:Uniforms, glass:boolean, reads:boolean) {
     const xr = this.xr, X = this.P.xray;
+    this.xrayTexture(gl, reads && xr ? xr : null); gl.uniform1i(u.u_xm, XR_UNIT);
     if (!xr) { gl.uniform1i(u.u_xn, 0); gl.uniform4f(u.u_xv, 1, 1, 1, 0); return }
     gl.uniform4fv(u.u_xr, xr.R); gl.uniform2fv(u.u_xd, xr.D); gl.uniform1i(u.u_xn, xr.n);
     gl.uniform4f(u.u_xv, gl.drawingBufferWidth, gl.drawingBufferHeight, xrayFeather(X.featherPx, gl.drawingBufferWidth, gl.drawingBufferHeight, (gl.canvas as HTMLCanvasElement).clientWidth)[2], glass ? 1 : 0);
@@ -1255,7 +1301,7 @@ export class CityBuildings {
     gl.uniform2f(u.u_detail, sm(lodE[0]!, lodE[1]!, zoom), sm(lodE[1]!, lodE[1]! + .5, zoom)); gl.uniform1f(u.u_maxH, this.maxHeight); gl.uniform1f(u.u_S, S);
     const LR = this.lowRise; gl.uniform2f(u.u_low, LR ? LR.maxHeightM : 0, LR ? sm(LR.zoom[0], LR.zoom[1], zoom) : 1);
     if (!depthOnly) { gl.uniform1f(u.u_debug, this.debug); gl.uniform1f(u.u_door, this.P.doors ? 1 : 0); gl.uniform1f(u.u_litLand, this.P.litLand / 255) }
-    this.xrayUniforms(gl, u, glass);   // x-ray boxes: the depth pass and the glass pass on the train canvas; none in the map's own pass (it has no boxes then)
+    this.xrayUniforms(gl, u, glass, depthOnly || glass);   // x-ray boxes: the depth pass and the glass pass on the train canvas; none in the map's own pass (it has no boxes then)
   }
   draw(gl:WebGL2RenderingContext, M:ArrayLike<number>, depthOnly:boolean, glass = false, erase = false, box:number[] | null = null) {
     const t0 = performance.now(), map = this.map!, C = this.context(gl), prog = depthOnly ? C.depth : C.color, u = prog.u, zoom = map.getZoom(), now = this.now || performance.now();

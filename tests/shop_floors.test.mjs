@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { stripTypeScriptTypes } from 'node:module';
 import { readFloor, isGroundFloor, sameShopKind, sortShops, groupByFloor, heightOnSight, headLines, buildingWord, insideRing, grownRing, hiddenShopKeys, shopCellM, keptOsmShops, GROUND_FLOORS } from '../web/map/shop_floors.mts';
-import { hideShops, shopKey, shopLatinFeatures, SHOP_LAYER, OSM_SHOP_LAYER, osmShopFilter, showOsmShops } from '../web/map/shops.mts';
+import { hideShops, nextPicked, shopKey, shopLatinFeatures, SHOP_LAYER, OSM_SHOP_LAYER, osmShopFilter, showOsmShops } from '../web/map/shops.mts';
 
 test('층 칸 읽기: 지하 · 1층 · 위층 · 빈 칸 · 이상값', () => {
   assert.deepEqual(readFloor('B1'), { kind: 'under', level: -1, label: 'B1' });
@@ -134,19 +134,29 @@ test('가게 열쇠: 상호 + 지점 — 외국어 화면 자료도 같은 열�
 test('숨기기: 바뀌었을 때만 필터를 다시 건다 · 1층 거르기는 늘 · 외국어 층은 key 칸으로', () => {
   const calls = [];
   const map = (latin) => ({ getLayer: id => id === SHOP_LAYER, getSource: () => latin ? {} : undefined, setFilter: (id, filter) => calls.push([id, filter]) });
-  hideShops(map(false), ['가|', '나|지점']);
+  hideShops(map(false), ['가|', '나|지점'], new Set(['가|', '나|지점', '다|']), '');
   assert.equal(calls.length, 1);
   const [id, filter] = calls[0];
   assert.equal(id, SHOP_LAYER);
   const text = JSON.stringify(filter);
   assert.match(text, /"in",\["coalesce",\["get","floor"\],""\],\["literal",\["","1","01"\]\]/, '1층(빈 칸 포함)만');
-  assert.match(text, /\["!",\["in",\["concat",\["get","name"\],"\|",\["coalesce",\["get","branch"\],""\]\],\["literal",\["가\|","나\|지점"\]\]\]\]/);
-  hideShops(map(false), ['가|', '나|지점']);
+  assert.ok(text.includes('["match",["concat",["get","name"],"|",["coalesce",["get","branch"],""]],["가|","나|지점"],false,true]'), text);
+  hideShops(map(false), ['가|', '나|지점'], new Set(['가|', '나|지점', '다|']), '');
   assert.equal(calls.length, 1, '같은 목록이면 건너뛴다');
-  hideShops(map(true), ['다|']);
-  assert.match(JSON.stringify(calls[1][1]), /\["!",\["in",\["get","key"\],\["literal",\["다\|"\]\]\]\]/);
-  hideShops(map(false), []);
-  assert.equal(JSON.stringify(calls[2][1]).includes('"!"'), false, '숨길 것이 없으면 빼기 조건 없음');
+  hideShops(map(true), ['다|'], new Set(['가|', '나|지점', '다|']), '');
+  assert.ok(JSON.stringify(calls[1][1]).includes('["match",["get","key"],["다|"],false,true]'));
+  hideShops(map(false), [], new Set(['다|']), '');
+  assert.equal(JSON.stringify(calls[2][1]).includes('"match",["concat"'), false, '숨길 것이 없으면 빼기 조건 없음');
+});
+
+test('고른 목록 잇기: 지금 있는 것의 보임이 그대로면 그대로 · 나간 것은 남긴다 · 규칙이 바뀌면 버린다', () => {
+  const pick = (was, ...rest) => { const found = nextPicked(new Set(was), ...rest); return found && [[...found.picked], [...found.changed].sort()] };
+  assert.equal(pick(['가', '나'], ['가'], new Set(['가', '다']), true), null, '나는 나간 타일의 것 — 필터를 안 바꾼다');
+  assert.deepEqual(pick(['가', '나'], ['다'], new Set(['가', '다']), true), [['다', '나'], ['가', '다']]);
+  assert.deepEqual(pick(['가', '나'], ['가'], new Set(['가', '다']), false), [['가'], ['나']], '종류 · 칸 크기가 바뀌면 남기지 않는다');
+  assert.equal(pick(['가'], ['가'], new Set(['가']), false), null);
+  const many = Array.from({ length: 8000 }, (_, index) => `옛${index}`), full = nextPicked(new Set(many), ['새'], new Set(['새']), true), list = [...full.picked];
+  assert.deepEqual([list.length, list[0], list.at(-1), [...full.changed]], [8000, '새', '옛7998', ['새', '옛7999']], '너무 길면 오래된 것부터 버린다');
 });
 
 const osm = (id, cls, rank, at, name = `가게${id}`, sub = cls) => ({ id, name, cls, sub, rank, at });
@@ -169,7 +179,7 @@ test('바탕 지도(OSM) 가게 층 필터: 가게만 고른 번호로 거르고
   const calls = [];
   const map = { getLayer: id => id === OSM_SHOP_LAYER, setFilter: (id, filter) => calls.push([id, filter]) };
   assert.deepEqual(osmShopFilter(base), base);
-  showOsmShops(map, [5, 3]);
+  showOsmShops(map, [5, 3], new Set([3, 5, 7, 8]));
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], OSM_SHOP_LAYER);
   // 필터 식을 풀어 본다(CI 는 npm 패키지 없이 시험을 돌린다 — 이 필터에 쓰는 연산만): 고른 가게(5) 보임 · 안 고른 가게(7 · 미용실 8) 숨김 · 경찰 · 도서관(안 고름)은 보임
@@ -183,6 +193,7 @@ test('바탕 지도(OSM) 가게 층 필터: 가게만 고른 번호로 거르고
     if (op === 'get') return feature.properties[args[0]];
     if (op === 'id') return feature.id;
     if (op === 'literal') return args[0];
+    if (op === 'match') return args[1].includes(solve(args[0], feature)) ? args[2] : args[3];
     if (op === 'in') return solve(args[1], feature).includes(solve(args[0], feature));
     throw new Error(`시험이 모르는 연산: ${op}`);
   };
@@ -193,7 +204,7 @@ test('바탕 지도(OSM) 가게 층 필터: 가게만 고른 번호로 거르고
   assert.equal(shown(filter, 8, 'hairdresser'), false);
   assert.equal(shown(filter, 9, 'police'), true);
   assert.equal(shown(filter, 10, 'library'), true);
-  showOsmShops(map, [5, 3]);   // 같으면 다시 안 건다
+  showOsmShops(map, [5, 3], new Set([3, 5, 7, 8]));   // 같으면 다시 안 건다
   assert.equal(calls.length, 1);
   // 층을 다시 만들 때(테마 · 언어) 고른 번호가 그대로 붙는다
   assert.deepEqual(osmShopFilter(base), filter);

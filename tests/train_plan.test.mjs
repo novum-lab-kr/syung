@@ -7,25 +7,25 @@ import {createTrainPlanner} from '../web/trains/plan.mts';
 
 const record=(extra={})=>({line:'9호선',trainNo:'9001',station:'나',destination:'라',direction:'하행',status:'출발',...extra});
 
-async function setup(t,timing={}){
+async function setup(t,timing={},extra={}){
   // 가 → 나 → 다 → 라, 역 사이 1 km. 급행은 나를 통과한다.
   const stations=['가','나','다','라'].map((name,i)=>({id:i+1,name,lines:[{name:'9호선'}],express:i===1?[]:['9호선']}));
   const {stationByLine,route}=createRouter({stations,paths:{'9호선':[[1,2,3,4]]}});
   const merc=s=>({x:(s.id-1)*1000,y:0,meterInMercatorCoordinateUnits:()=>1});
   const geom=(_line,a,b)=>({total:Math.abs(b-a)*1000});
-  let trains=[],ride=false;
+  let trains=[],ride=false,poseOf=null;
   const poses=new WeakMap(),requests=[];
   t.mock.method(globalThis,'fetch',async url=>{
     requests.push(url);
     return {ok:true,json:async()=>url==='./live-timing.json'?timing:{}};
   });
   const planner=createTrainPlanner({stations,stationByLine,key,normStatus,route,merc,geom,realGeom:geom,
-    trainPose:p=>{assert.ok(poses.has(p),'보정할 계획의 자세가 준비되어 있음');return {dist:poses.get(p)}},
-    mercStop:(_line,s)=>merc(s),catchup,catchupAt,predictStops:()=>3,isRide:()=>ride,getTrains:()=>trains});   // 기본 모드 설정 trains.predictStops
+    trainPose:p=>{if(poseOf)return {dist:poseOf(p)};assert.ok(poses.has(p),'보정할 계획의 자세가 준비되어 있음');return {dist:poses.get(p)}},
+    mercStop:(_line,s)=>merc(s),catchup,catchupAt,predictStops:()=>3,isRide:()=>ride,getTrains:()=>trains,...extra});   // 기본 모드 설정 trains.predictStops
   // 두 비동기 초기화를 끝낸 뒤 계획을 바꿔야 늦게 온 자료가 테스트 배열을 덮지 않는다.
   await setImmediate();
   assert.deepEqual(requests,['./live-timing.json','./edge_times.json']);
-  return {planner,stations,poses,setTrains:v=>{trains=v},setRide:v=>{ride=v}};
+  return {planner,stations,poses,setTrains:v=>{trains=v},setRide:v=>{ride=v},poseOf:v=>{poseOf=v}};
 }
 
 // 단계의 역과 진행률만 비교하고, 시간은 정차 · 주행과 마지막 대기를 따로 확인한다.
@@ -211,4 +211,38 @@ test('타고 가기 내릴 역 시각 재료: 마지막 소식(alightNews) · �
   assert.equal(planner.alightNews({t:{...row,station:'없는역'}}),null);
   assert.equal(planner.hopSeconds('9호선',2,1),117);
   assert.equal(planner.hopSeconds('9호선',1,3),null);
+});
+
+// 모드 전환: 바꾸기 전 자리를 적어 두고(keep) 새 예측에 옮긴다(rebuild(kept)). rebuild 안의 자세는 새 계획의 예측 자리라 trainPose 를 덮어쓴다.
+async function switching(t,at,predicted,status='출발'){
+  const r=await setup(t);r.setTrains([record({status})]);r.planner.rebuild();
+  const old=r.planner.plans[0];r.poses.set(old,at);const kept=r.planner.keep();
+  r.poseOf(p=>p===old?at:predicted);r.planner.rebuild(kept);
+  return {...r,kept,plan:r.planner.plans[0],old};
+}
+test('모드 전환: 새 예측이 앞이면 보이던 자리에서 따라잡는다',async t=>{
+  const {plan,old}=await switching(t,1200,1300);
+  assert.notEqual(plan,old);assert.equal(plan.hold,undefined);
+  assert.ok(Math.abs(catchupAt(plan.glide.c,0).left-100)<1e-6,'처음 그리는 자리 = 바꾸기 직전 자리');
+  assert.equal(catchupAt(plan.glide.c,600).done,true,'끝나면 새 예측과 차이 0');
+});
+test('모드 전환: 보이던 자리가 조금 앞이면 뒤로 가지 않고 예측을 기다린다',async t=>{
+  const {plan}=await switching(t,1210,1200);
+  assert.equal(plan.creep.from,1210);assert.equal(plan.hold,2000);assert.equal(plan.glide,undefined);
+});
+test('모드 전환: 예측이 한참 뒤면(롤코 배속에서 나올 때) 새 예측 자리로 바로 간다',async t=>{
+  const {plan}=await switching(t,2900,1200);
+  assert.equal(plan.hold,undefined);assert.equal(plan.creep,undefined);assert.equal(plan.glide,undefined);
+});
+test('모드 전환: 차이가 없으면 아무것도 붙이지 않고, 적어 둔 것이 없으면 처음부터 다시',async t=>{
+  const {plan,planner}=await switching(t,1200,1200);assert.equal(plan.glide,undefined);assert.equal(plan.hold,undefined);
+  planner.rebuild();assert.equal(planner.plans[0].glide,undefined);
+});
+test('모드 전환: 화면 근처 열차만 잇고, 새 자리는 그 열차 하나만 셈한다',async t=>{
+  const asked=[],r=await setup(t,{},{near:(_p,dist)=>dist<2000,rawPose:p=>{asked.push(p.id);return {dist:1300}}});
+  r.setTrains([record(),record({trainNo:'9002'})]);r.planner.rebuild();
+  r.planner.plans.forEach((p,i)=>r.poses.set(p,i?2500:1200));   // 새 계획에는 자세가 없다: 모두를 셈하는 trainPose 를 부르면 여기서 실패한다
+  const kept=r.planner.keep();assert.deepEqual([...kept.keys()],['9호선:9001']);
+  r.planner.rebuild(kept);assert.deepEqual(asked,['9호선:9001']);
+  assert.ok(r.planner.plans[0].glide);assert.equal(r.planner.plans[1].glide,undefined);
 });

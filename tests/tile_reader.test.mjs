@@ -78,7 +78,7 @@ test('가게 이름표 거르기: 나눠 읽기 = 한 번에 읽기', context =>
   const split = make(true), whole = make(false);
   for (let step = 0; step < 8; step++) {
     const layers = batch();
-    for (const map of [split, whole]) { map.load(`t${step}`, layers); if (step > 3) map.drop(`t${step - 4}`); hideShops(map, []); map.filters.clear(); map.moved() }   // (숨긴 열쇠는 모듈이 하나로 쥔다 — 비우고 견준다)
+    for (const map of [split, whole]) { map.load(`t${step}`, layers); if (step > 3) map.drop(`t${step - 4}`); hideShops(map, [], new Set(), `비우기${step}`); map.filters.clear(); map.moved() }   // (숨긴 열쇠는 모듈이 하나로 쥔다 — 비우고 견준다)
     assert.ok(split.filters.size > 0, '필터가 걸렸다');
     assert.deepEqual([...split.filters], [...whole.filters], `${step}번째`);
   }

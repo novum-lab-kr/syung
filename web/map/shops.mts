@@ -6,13 +6,14 @@
 //   상가정보 점이 온 칸의 OSM 가게를 지우던 때 강남 · 광화문 · 성수 z16 에서 전에 보이던 가게 60~64곳이 사라졌다 · 2026-12-15 사용자 「옛날부터 있던 가게들도 안 보여」)
 // 모든 모드가 같이 쓰는 바탕 층이다. 다른 화면 파일을 import 하지 않는다(본체가 같은 단계에서 요청 — map/layers.mts 가 부른다).
 
-import type { ExpressionSpecification, GeoJSONSource, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 import { serverUrl } from '../lib/server_url.mts';
 import { nameReader } from '../lib/place-name.mts';
 import { linesText, linesWidth, withLines } from '../lib/label-lines.mts';
 import { readTileJson, tileUrl, type TileJson } from './tilejson.mts';
 import { GROUND_FLOORS, OSM_REDUCED_CLASSES } from './shop_floors.mts';
 import { OSM_ICON_EXPR, SHOP_ICON_EXPR, type ShopKind } from './shop_kinds.mts';
+import { createTouched, refilterTiles } from './tile_refilter.mts';
 import { afterTurn } from '../ui/heading_up.mts';
 
 type Expr = ExpressionSpecification;
@@ -57,7 +58,7 @@ const FLOOR_EXPR:Expr = ['coalesce', ['get', 'floor'], ''];
 const GROUND_EXPR:Expr = ['in', FLOOR_EXPR, ['literal', GROUND_FLOORS]];
 // 숨길 가게는 상호 + 지점 글자로 고른다(타일에 가게 번호가 없다) — 외국어 화면 자료는 같은 글자를 key 칸에 담아 둔다(shopLatinFeatures)
 export const shopKey = (props:Readonly<Record<string, unknown>>):string => `${String(props.name)}|${typeof props.branch === 'string' ? props.branch : ''}`;
-let hiddenKeys:string[] = [];
+let hiddenKeys:ReadonlySet<string> = new Set();
 // 상단 줄에서 고른 가게 종류(2026-12-17 사용자 「선택 안하면 전체」 — null = 전체): 가게 층 셋이 그 종류만 그린다. 층을 다시 만들어도(테마 · 언어) 그대로 붙는다
 let shownKind:ShopKind | null = null;
 // 가게를 숨기는 모드(설정 map.shops 거짓 — 스타크래프트 · 2026-12-24 사용자 「가게 이름도 뺄까?」): 종류를 고르지 않은 동안 가게를 그리지 않는다. 종류를 고르면 그 종류만 보인다
@@ -75,12 +76,36 @@ const osmKindOnly = (notShop:Expr):Expr[] => shopsQuiet && !shownKind ? [notShop
 function shopFilter(foreign:boolean):Expr {
   if (shopsQuiet && !shownKind) return ['all', ['has', 'name'], false] as unknown as Expr;   // 상가정보 층은 모두 가게
   const keyExpr:Expr = foreign ? ['get', 'key'] : ['concat', ['get', 'name'], '|', ['coalesce', ['get', 'branch'], '']];
-  return ['all', ['has', 'name'], GROUND_EXPR, ...(hiddenKeys.length ? [['!', ['in', keyExpr, ['literal', hiddenKeys]]] as Expr] : []), ...kindOnly(SHOP_ICON_EXPR)];
+  return ['all', ['has', 'name'], GROUND_EXPR, ...(hiddenKeys.size ? [['match', keyExpr, [...hiddenKeys], false, true] as unknown as Expr] : []), ...kindOnly(SHOP_ICON_EXPR)];
 }
-export function hideShops(map:MapLibre, keys:string[]):void {
-  if (keys.join('\n') === hiddenKeys.join('\n') || !map.getLayer(SHOP_LAYER)) { hiddenKeys = keys; return }
-  hiddenKeys = keys;
-  map.setFilter(SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== undefined));
+// 숨길 목록은 타일이 드나들 때마다 달라진다. 지금 있는 가게(present)의 보임이 그대로면 필터를 안 바꾸고, 바꿀 때는 답이 달라지는 타일만 다시 짓는다(tile_refilter.mts).
+//  나간 타일의 결정은 목록에 남겨 둔다 — 되돌아오면 처음부터 맞게 지어진다. scope(고른 종류 · 칸 크기)가 바뀌면 남긴 것은 버리고, KEEP_MAX 를 넘으면 오래된 것부터 버린다. 바꿀 것이 없으면 null
+const KEEP_MAX = 8000;   // 강남 화면 하나에 숨길 1층 가게 3~6천 곳. 길수록 되돌아온 타일이 처음부터 맞지만 필터를 거는 값이 는다(16천이면 31초 미는 동안 메인 0.25초 더)
+export function nextPicked<Key>(was:ReadonlySet<Key>, wanted:readonly Key[], present:ReadonlySet<Key>, keep:boolean):{ picked:Set<Key>; changed:Set<Key> } | null {
+  const next = new Set(wanted), changed = new Set<Key>();
+  if (keep) {
+    let same = true;
+    for (const key of present) if (was.has(key) !== next.has(key)) { same = false; break }
+    if (same) return null;
+  }
+  for (const key of next) if (!was.has(key)) changed.add(key);
+  // 넣은 차례가 새것 먼저라 오래된 것부터 버려진다
+  for (const key of was) if (!next.has(key)) { if (keep && !present.has(key) && next.size < KEEP_MAX) next.add(key); else changed.add(key) }
+  return changed.size ? { picked: next, changed } : null;
+}
+// (위층 · 지하 가게는 열쇠가 어느 쪽이든 GROUND_EXPR 가 빼니 셈하지 않는다 — 이미 온 타일이 거듭 다시 지어진 것은 대부분 같은 상호의 위층 가게 때문이었다)
+export const shopTouched = createTouched('shop', ({ properties }) => {
+  if (!GROUND_FLOORS.includes(properties.floor ?? '')) return null;
+  return typeof properties.key === 'string' ? properties.key : shopKey(properties);   // 외국어 화면은 name 에 지점까지 붙어 있어 필터(shopFilter)처럼 key 칸을 본다
+});
+const osmTouched = createTouched('poi', feature => feature.id ?? null);
+let hiddenScope = '', shownScope = '';
+export function hideShops(map:MapLibre, keys:string[], present:ReadonlySet<string>, scope:string):void {
+  const next = nextPicked(hiddenKeys, keys, present, scope === hiddenScope);
+  hiddenScope = scope;
+  if (!next) return;
+  hiddenKeys = next.picked;
+  if (map.getLayer(SHOP_LAYER)) refilterTiles(map, SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== undefined) as FilterSpecification, shopTouched(next.changed));
 }
 
 // 바탕 지도(OSM) 가게 층도 같은 기준으로 줄인다(2026-12-16 사용자 「OSM 이름표도 같이 줄여」): 줌 18 아래는 ui/building_shops.mts 가 고른 번호(keptOsmShops)만 보인다.
@@ -88,11 +113,13 @@ export function hideShops(map:MapLibre, keys:string[]):void {
 //  base: map/layers.mts 가 층을 만들 때 넘긴 원래 필터(테마 · 언어로 층을 다시 만들면 그때 고른 번호를 그대로 붙인다)
 export const OSM_SHOP_LAYER = 'bm-label-shop';
 const BIG_POI_LAYER = 'bm-label-poi';   // 큰 곳(rank 앞자리) — 줄이지는 않고 고른 종류로만 거른다
-let shownOsm:(number | string)[] | null = null, osmBase:Expr | null = null, bigBase:Expr | null = null;
+let shownOsm:ReadonlySet<number | string> | null = null, osmBase:Expr | null = null, bigBase:Expr | null = null;
+// 번호 고르기: 모두 숫자면 match(표에서 바로 찾기), 아니면 · 비었으면 in(목록 훑기)
+const pickedIds = (ids:(number | string)[]):Expr => ids.length && ids.every(id => Number.isSafeInteger(id)) ? ['match', ['id'], ids, true, false] as unknown as Expr : ['in', ['id'], ['literal', ids]];
 export function osmShopFilter(base:Expr):Expr {
   osmBase = base;
   // 가게(OSM_REDUCED_CLASSES)만 고른 번호로 거르고 가게가 아닌 곳은 그대로 통과
-  const kept:Expr[] = shownOsm ? [['any', ['!', ['in', ['get', 'class'], ['literal', OSM_REDUCED_CLASSES]]], ['in', ['id'], ['literal', shownOsm]]]] : [], kind = osmKindOnly(NOT_SHOP);
+  const kept:Expr[] = shownOsm ? [['any', ['!', ['in', ['get', 'class'], ['literal', OSM_REDUCED_CLASSES]]], pickedIds([...shownOsm])]] : [], kind = osmKindOnly(NOT_SHOP);
   return kept.length || kind.length ? ['all', base, ...kept, ...kind] as Expr : base;
 }
 export function bigPoiFilter(base:Expr):Expr {
@@ -117,10 +144,18 @@ function refilter(map:MapLibre):void {
   if (bigBase && map.getLayer(BIG_POI_LAYER)) map.setFilter(BIG_POI_LAYER, bigPoiFilter(bigBase));
 }
 export const osmShopBase = ():Expr | null => osmBase;
-export function showOsmShops(map:MapLibre, ids:(number | string)[] | null):void {
-  if ((ids?.join('\n') ?? null) === (shownOsm?.join('\n') ?? null)) return;
-  shownOsm = ids;
-  if (osmBase && map.getLayer(OSM_SHOP_LAYER)) map.setFilter(OSM_SHOP_LAYER, osmShopFilter(osmBase));
+export function showOsmShops(map:MapLibre, ids:(number | string)[] | null, present:ReadonlySet<number | string> = new Set(), scope = ''):void {
+  if (!ids || !shownOsm) {   // 고르기를 켜고 끌 때는 모든 타일의 답이 달라진다
+    if (!ids && !shownOsm) return;
+    shownOsm = ids && new Set(ids); shownScope = scope;
+    if (osmBase && map.getLayer(OSM_SHOP_LAYER)) map.setFilter(OSM_SHOP_LAYER, osmShopFilter(osmBase));
+    return;
+  }
+  const next = nextPicked(shownOsm, ids, present, scope === shownScope);
+  shownScope = scope;
+  if (!next) return;
+  shownOsm = next.picked;
+  if (osmBase && map.getLayer(OSM_SHOP_LAYER)) refilterTiles(map, OSM_SHOP_LAYER, osmShopFilter(osmBase) as FilterSpecification, osmTouched(next.changed));
 }
 
 // 외국어 화면 자료: 화면 근처 가게 점 → 로마자 이름표 GeoJSON 점(타일 경계에서 겹쳐 오는 같은 가게는 하나만). labels 는 옮긴 이름 기억

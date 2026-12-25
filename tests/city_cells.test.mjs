@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TileBuilder, resolvePack, MODEL_STRIDE } from '../web/city/mesh.mts';
-import { xrayFeather } from '../web/city/buildings.mts';
+import { XR_GH, XR_GW, sameBytes, xrayCells, xrayFeather } from '../web/city/buildings.mts';
 import { SEOUL_CITY_STYLE } from '../web/modes/basic/city.mts';
 import { raceTemplates } from '../web/modes/starcraft/race_buildings.mts';
 import { BUILDING_MODELS } from '../web/modes/starcraft/building_models.mts';
@@ -54,4 +54,26 @@ test('x-ray 유리: 거르는 상자의 여유가 셰이더의 흐림 폭과 같
   for (const [w, h, css] of [[390, 844, 390], [1170, 2532, 390], [2880, 1800, 1440], [1000, 700, 0]]) {
     const [fx, fy, px] = xrayFeather(24, w, h, css); assert.equal(px, 24 * w / (css || w)); assert.equal(fx, px * 2 / w); assert.equal(fy, px * 2 / h);
   }
+});
+
+test('x-ray 칸: 상자가 흐림 폭까지 닿는 점의 칸에는 그 번호가 꼭 있다 · 닿지 않는 상자는 넣지 않는다', () => {
+  let seed = 7; const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const [w, h] = [1170, 2532], [fx, fy] = xrayFeather(24, w, h, 390), cells = new Uint8Array(XR_GW * XR_GH * 48).fill(9);
+  const boxes = Float32Array.from(Array.from({ length: 48 }, () => { const x = rand() * 2.6 - 1.3, y = rand() * 2.6 - 1.3; return [x, y, x + rand() * .5, y + rand() * .5] }).flat());
+  const layers = xrayCells(boxes, 48, [fx, fy], w, h, cells);
+  const listed = (x, y) => { const c = Math.floor(y / h * XR_GH) * XR_GW + Math.floor(x / w * XR_GW), out = []; for (let k = 0; k < 48; k++) { const v = cells[k * XR_GW * XR_GH + c]; if (!v) break; out.push(v - 1) } return out };
+  let hits = 0, spare = 0;
+  for (let y = .5; y < h; y += 13) for (let x = .5; x < w; x += 11) {
+    const px = x / w * 2 - 1, py = y / h * 2 - 1, list = listed(x, y); spare += list.length;
+    assert.equal(new Set(list).size, list.length); assert.ok(list.length <= layers);
+    for (let i = 0; i < 48; i++) { const [a, b, c, d] = boxes.subarray(i * 4, i * 4 + 4); if (px > a - fx && px < c + fx && py > b - fy && py < d + fy) { hits++; assert.ok(list.includes(i), `${x} ${y} ${i}`) } }
+  }
+  assert.ok(hits > 0 && spare < hits * 1.6, `${hits} ${spare}`);
+  assert.equal(xrayCells(boxes, 0, [fx, fy], w, h, cells), 0); assert.ok(cells.every(v => v === 0));
+});
+
+test('x-ray 칸 비교: 한 칸이라도 다르면 다르다(같을 때만 텍스처를 안 올린다)', () => {
+  const one = new Uint8Array(XR_GW * XR_GH * 48).fill(3), two = one.slice();
+  assert.ok(sameBytes(one, two));
+  for (const at of [0, 1, 2, 3, one.length - 1]) { two[at] = 4; assert.ok(!sameBytes(one, two), String(at)); two[at] = 3 }
 });

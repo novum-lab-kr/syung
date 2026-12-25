@@ -2,9 +2,11 @@
 //   node tools/perf/modes.mjs --port 8251 --modes simcity,joseon --pass count|cpu --tag base1 --out 폴더
 // 먼저 빌드 결과를 띄운다: python3 deploy/dev_server.py 8251(전 · 후는 빌드 둘을 다른 포트로 띄워 번갈아 잰다)
 //   count — WebGL 호출을 세는 도구를 끼운다: 그리기 호출 · 삼각형 · GL 메모리 · 올린 양(맥 부하와 상관없는 값)
+//   GPU 시간(gpuTime 초) — 맥의 그림 장치가 크롬 GPU 프로세스 몫으로 실제 일한 시간(ioreg · 맥에서만, 다른 곳은 null). gpu 는 GPU 프로세스의 CPU 시간이라 다른 값이다. 메모리(rssMB)는 렌더러 · GPU 프로세스의 실제 크기
 //   cpu   — 아무것도 안 끼우고 프로세스 CPU 시간 · 로딩 시간만(다른 무거운 일이 도는 동안에는 재지 않는다 — 부하를 같이 적는다)
 // 바깥 자료(지도 타일 · 실시간 열차)는 처음 한 번 받아 --cache 폴더에 두고 돌려준다 → 전 · 후가 같은 자료를 본다. 시계도 그 자료를 받은 때로 맞춘다.
 // 맥 크롬으로 흉내 낸 값이다 — 아이폰의 발열 · 배터리 % 로 바꿔 읽지 않는다. playwright 자리는 PLAYWRIGHT_DIR(node_modules 폴더).
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -95,6 +97,19 @@ function countGL() {
   wrap('texStorage2D', (meter, [target, , format, width, height], gl) => resize(meter, 'textureBytes', boundTexture(gl, target), width * height * pixelBytes(format)));
 }
 
+// ── 프로세스 바깥에서 읽는 값 ──
+function gpuSeconds(pids) {
+  if (process.platform !== 'darwin') return null;
+  const text = execFileSync('ioreg', ['-c', 'AGXDeviceUserClient', '-r', '-l'], { encoding: 'utf8', maxBuffer: 1 << 28 });
+  let total = 0;
+  for (const part of text.split('+-o AGXDeviceUserClient').slice(1)) {
+    const pid = Number(part.match(/"IOUserClientCreator" = "pid (\d+)/)?.[1]);
+    if (pids.includes(pid)) for (const [, value] of part.matchAll(/"accumulatedGPUTime"=(\d+)/g)) total += Number(value);
+  }
+  return total / 1e9;
+}
+const rssMB = (pids) => pids.length ? execFileSync('ps', ['-o', 'rss=', '-p', pids.join(',')], { encoding: 'utf8' }).trim().split('\n').reduce((sum, line) => sum + Number(line), 0) / 1024 : 0;
+
 const PAN_SECONDS = Number(opt.laps) * (WAY.length - 1) * (LEG_MS + 500) / 1000;   // 왕복이 이보다 10% 넘게 늘어진 줄은 stretched 로 표시하고 표에 안 쓴다
 const round = (value, digits = 1) => Number(value.toFixed(digits));
 
@@ -114,18 +129,19 @@ async function measure(browser, id) {
   pageCdp.on('Network.loadingFinished', (event) => { received += event.encodedDataLength });
   const read = async () => {
     const { processInfo } = await browserCdp.send('SystemInfo.getProcessInfo'), { metrics } = await pageCdp.send('Performance.getMetrics');
+    const pids = (type) => processInfo.filter((entry) => entry.type === type).map((entry) => entry.id);
     const cpu = (type) => processInfo.filter((entry) => entry.type === type).reduce((sum, entry) => sum + entry.cpuTime, 0);
     const inside = await page.evaluate(() => {
       const view = window.__subwayWebGL, buildings = view.cityBuildings;
       return { at: performance.now(), frames: view.frames, meters: (window.__meter ?? []).map(({ draws, tris, upload, bufferBytes, textureBytes }) => ({ draws, tris, upload, bufferBytes, textureBytes })),
         built: buildings?.stats.built ?? 0, buildMs: buildings?.stats.buildMs ?? 0, meshBytes: [...(buildings?.tiles.values() ?? [])].reduce((sum, tile) => sum + (tile.bytes ?? 0), 0), tiles: buildings?.tiles.size ?? 0 };
     });
-    return { renderer: cpu('renderer'), gpu: cpu('GPU'), main: metrics.find((metric) => metric.name === 'TaskDuration').value, ...inside };
+    return { renderer: cpu('renderer'), gpu: cpu('GPU'), gpuTime: gpuSeconds(pids('GPU')), rss: { renderer: Math.round(rssMB(pids('renderer'))), gpu: Math.round(rssMB(pids('GPU'))) }, main: metrics.find((metric) => metric.name === 'TaskDuration').value, ...inside };
   };
   const between = (before, after) => {
     const seconds = (after.at - before.at) / 1000, sum = (key) => after.meters.reduce((total, meter, index) => total + meter[key] - (before.meters[index]?.[key] ?? 0), 0);
     const mapFrames = after.frames.mapRenders - before.frames.mapRenders, trainFrames = after.frames.trains - before.frames.trains;
-    return { seconds: round(seconds), renderer: round(after.renderer - before.renderer, 2), main: round(after.main - before.main, 2), gpu: round(after.gpu - before.gpu, 2),
+    return { seconds: round(seconds), renderer: round(after.renderer - before.renderer, 2), main: round(after.main - before.main, 2), gpu: round(after.gpu - before.gpu, 2), gpuTime: after.gpuTime === null ? null : round(after.gpuTime - before.gpuTime, 3), rssMB: after.rss,
       mapFps: round(mapFrames / seconds), trainFps: round(trainFrames / seconds), draws: sum('draws'), tris: Math.round(sum('tris')), uploadMB: round(sum('upload') / 1e6),
       drawsPerFrame: Math.round(sum('draws') / Math.max(1, mapFrames, trainFrames)), trisPerFrame: Math.round(sum('tris') / Math.max(1, mapFrames, trainFrames)), built: after.built - before.built, buildMs: Math.round(after.buildMs - before.buildMs) };
   };

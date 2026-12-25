@@ -126,17 +126,18 @@ export function edgeOverlaps(edges:readonly LevelEdge[], nearM:number, step = 8)
     out.push(...overlapRegions(A, B, nearM, step)) }
   return out;
 }
-// the nearest point of edge B's polyline to p: {d, s}
-function nearestOn(B:LevelEdge, p:Pt):{ d:number; s:number; dir:Pt } {
+// the nearest point of edge B's polyline to p: {d, s} — nearM 보다 먼 조각은 재지 않고 건너뛴다(부르는 쪽이 d < nearM 만 쓴다 · 다 멀면 d = Infinity)
+function nearestOn(B:LevelEdge, p:Pt, nearM:number):{ d:number; s:number; dir:Pt } {
   const R = B.rows; let best = Infinity, bs = 0, dir:Pt = [1, 0];
-  for (let i = 0; i + 1 < R.length; i++) { const a = R[i]!, b = R[i + 1]!, dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a.x) * dx + (p[1] - a.y) * dy) / l2)), d = Math.hypot(p[0] - a.x - dx * t, p[1] - a.y - dy * t); if (d < best) { best = d; bs = a.s + (b.s - a.s) * t; dir = [dx, dy] } }
+  for (let i = 0; i + 1 < R.length; i++) { const a = R[i]!, b = R[i + 1]!; if (Math.min(a.x, b.x) - p[0] > nearM || p[0] - Math.max(a.x, b.x) > nearM || Math.min(a.y, b.y) - p[1] > nearM || p[1] - Math.max(a.y, b.y) > nearM) continue;
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a.x) * dx + (p[1] - a.y) * dy) / l2)), d = Math.hypot(p[0] - a.x - dx * t, p[1] - a.y - dy * t); if (d < best) { best = d; bs = a.s + (b.s - a.s) * t; dir = [dx, dy] } }
   return { d: best, s: bs, dir };
 }
 function overlapRegions(A:LevelEdge, B:LevelEdge, nearM:number, step:number):OverlapRegion[] {
   const rows = A.rows, total = rows[rows.length - 1]!.s, out:OverlapRegion[] = []; let run:{ sa0:number; sa1:number; sb0:number; sb1:number; d:number; ang:number } | null = null;
   const flush = () => { if (run) { out.push({ a: A.id, b: B.id, sa0: run.sa0, sa1: run.sa1, sb0: Math.min(run.sb0, run.sb1), sb1: Math.max(run.sb0, run.sb1), d: run.d, ang: run.ang }); run = null } };
   for (let s = 0; s <= total + 1e-9; s += step) {
-    const q = rowAtRows(rows, Math.min(s, total)), n = nearestOn(B, [q.x, q.y]);
+    const q = rowAtRows(rows, Math.min(s, total)), n = nearestOn(B, [q.x, q.y], nearM);
     if (n.d < nearM) {
       const q2 = rowAtRows(rows, Math.min(total, s + 4)), q1 = rowAtRows(rows, Math.max(0, s - 4)), ang = segmentAngle([q1.x, q1.y], [q2.x, q2.y], [0, 0], n.dir);
       if (!run) run = { sa0: s, sa1: s, sb0: n.s, sb1: n.s, d: n.d, ang }; else { run.sa1 = s; run.sb1 = n.s; if (n.d < run.d) { run.d = n.d; run.ang = ang } }

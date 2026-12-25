@@ -36,7 +36,7 @@ if (!opt.table) for (const id of ids) {
   }
 }
 
-const VALUES = [['로딩 ms', (run) => run.load.ms], ['로딩 CPU 초', (run) => run.load.renderer], ['짓기 ms', (run) => run.pan.buildMs], ['가만히 렌더러', (run) => run.idle.renderer], ['가만히 GPU', (run) => run.idle.gpu], ['밀 때 렌더러', (run) => run.pan.renderer], ['밀 때 GPU', (run) => run.pan.gpu], ['밀 때 지도 fps', (run) => run.pan.mapFps]];
+const VALUES = [['로딩 ms', (run) => run.load.ms], ['로딩 CPU 초', (run) => run.load.renderer], ['짓기 ms', (run) => run.pan.buildMs], ['가만히 렌더러', (run) => run.idle.renderer], ['가만히 GPU 프로세스 CPU', (run) => run.idle.gpu], ['가만히 GPU 일한 초', (run) => run.idle.gpuTime], ['밀 때 렌더러', (run) => run.pan.renderer], ['밀 때 GPU 프로세스 CPU', (run) => run.pan.gpu], ['밀 때 GPU 일한 초', (run) => run.pan.gpuTime], ['민 뒤 렌더러 MB', (run) => run.pan.rssMB?.renderer], ['밀 때 지도 fps', (run) => run.pan.mapFps]];
 const middle = (list) => { const sorted = [...list].sort((one, two) => one - two), half = sorted.length >> 1; return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2 };
 const spread = (list) => Math.max(...list) - Math.min(...list);
 const lines = fs.readFileSync(book, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
@@ -46,6 +46,7 @@ for (const id of ids) {
   const cells = VALUES.map(([, value]) => {
     if (good.length < Number(opt.need)) return '안 잼';
     const before = good.map((line) => value(line.a)), after = good.map((line) => value(line.b)), one = middle(before), two = middle(after);
+    if (![...before, ...after].every(Number.isFinite)) return '안 잼';   // (맥이 아니면 GPU 시간이 없다 · 예전에 잰 줄에는 칸이 없다)
     const same = Math.abs(two - one) <= Math.max(spread(before), spread(after)), percent = one ? `${two > one ? '+' : ''}${Math.round((two / one - 1) * 100)}%` : '—';
     return `${+one.toFixed(2)} → ${+two.toFixed(2)} (${same ? '차이 없음' : percent})`;
   });

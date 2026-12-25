@@ -5,6 +5,7 @@ import {seoulSun,sunPosition as sunAt} from './lib/sun.mts';
 import {learnPlaces} from './lib/place-name.mts';import './lib/place-book.mts';import {initJourney,forgetDraftHere} from './lib/journey-ui.mts';import {drawJourney,clearJourney} from './ui/journey_sheet.tsx';   // 길찾기 시트 몸통은 화면 조각(Preact)이 그린다
 import {createCoasterTrack} from './modes/coaster/track.mts';   // 롤코 선로 층
 import {createCoasterGeometry} from './modes/coaster/geometry.mts';   // 롤코 길 · 언덕 계산
+import {createCoasterEnter} from './modes/coaster/enter.mts';   // 롤코 켤 때: 자료 미리 받기 · 첫 선로 뒤 기울이기
 import {createCoasterMotion} from './modes/coaster/motion.mts';   // 롤코 주행 속도 · 탄 거리
 import {createCoasterRide} from './modes/coaster/ride.mts';   // 롤코 1인칭 타기
 import {createBottomSheet} from './ui/sheet.mts';import './ui/sheet_grab.mts';   // 아래 시트 · 따라가기 · 손잡이 공용 규칙(같은 단계에서 요청)
@@ -21,10 +22,11 @@ import {startAnalytics} from './lib/analytics.mts';   // GA4(운영 지도 주�
 import {createAppBridge,appNoticeLift,type NativeMeasure} from './ui/app_bridge.mts';import {createEmbedMove,fromIntroSite,inIntroSite} from './ui/embed_move.mts';import {createHeadingClock,delayText,gapText,platformName,refreshHz} from './lib/measure.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
 import {createTrainOverlay} from './map/overlay.mts';   // 열차 캔버스 · 역 이름표 캔버스 그리기 차례
 import {StaticLayer} from './map/static_layer.mts';   // 열차 캔버스의 정적 층 캐시(멈춘 화면에서 나무 · 고가 · 랜드마크를 담아 두고 되살림)
+import {createSmoothTarget} from './map/smooth_target.mts';   // 휴대폰 롤코 1인칭 동안만 가장자리를 매끈하게(그림판에 그려 화면으로)
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
 import {registerTransitLayers,registerLocationLayers,registerExitLayers,addBasemap as addBasemapLayers,BASEMAP_LAYERS,placeNameKeys,poiKind} from './map/layers.mts';   // 정적 층 등록 · 바탕 지도
 import {setBuildingKind,BUILDING_NAME_LAYER,BUILDING_SOURCE,type BuildingKind} from './map/buildings.mts';import {buildingHeightM,nearBox as nearBuildings} from './map/building_props.mts';   // 지도 건물 source 'bld'(수도권 국토부 · 그 밖 OpenFreeMap) · 건물 높이 규칙 — layers.mts · draw.mts 가 부르니 같은 단계에서 요청
-import './map/real_roads.mts';import './map/tile_stamp.mts';import './city/road_width.mts';import './map/tile_jobs.mts';import './map/building_merge.mts';import {shopName} from './map/shops.mts';import './map/sidewalks.mts';import './map/tilejson.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 · 타일 셈 Worker 창구 · 건물 타일 합치기 · 공공 상가정보 가게 층 — layers · 도시 생활 · 버스 · tile_jobs 가 부른다: 같은 단계에서 요청)
+import './map/real_roads.mts';import './map/tile_stamp.mts';import './map/tile_refilter.mts';import './city/road_width.mts';import './map/tile_jobs.mts';import './map/building_merge.mts';import {shopName} from './map/shops.mts';import './map/sidewalks.mts';import './map/tilejson.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 · 타일 셈 Worker 창구 · 건물 타일 합치기 · 공공 상가정보 가게 층 — layers · 도시 생활 · 버스 · tile_jobs 가 부른다: 같은 단계에서 요청)
 import './lib/place-name.mts';import './lib/romanize.mts';import './lib/katakana.mts';import './lib/label-lines.mts';   // (외국어 화면 가게 이름 로마자 — layers 가 부른다: 같은 단계에서 요청)
 import {ownGpsWatch,type GpsWatchControl} from './map/gps_watch.mts';   // 내 위치 단추의 GPS 옵션(켤 때마다 · 타고 가기 낮춤)
 import {createMapTheme} from './map/theme.mts';   // 테마 · 지도 색 · 해 위치 아이콘
@@ -323,7 +325,7 @@ function buildStationFeatures(){
       const ah=outgoing?trackStart(outgoing,half) as LngLat[]:incoming?[incoming[0]!,extendStart(incoming,half) as LngLat]:[stopPos(line,s)];
       const coords=[...bk,...(metresBetween(bk.at(-1)!,ah[0]!)<.01?ah.slice(1):ah)],center=(outgoing||incoming)?.[0]||stopPos(line,s);
       const ref:[MapStation,MapStation]|null=next?[s,next]:prev?[prev,s]:null,offset=ground||!ref?0:edgeOffset(line,ref[0].id,ref[1].id)*(ref[0].id<ref[1].id?1:-1);   // 곧은 상자와 같은 칸(prev→next 오른쪽)
-      stationRects.set(`${line}:${s.id}`,{coords,center,offset,widthM:stopWidth[`${line}:${s.id}`]||0,plat:1,half,reach:stopReach[`${line}:${s.id}`]||null});   // reach: 그쪽 끝에서 출구까지 늘린 통로 끝
+      stationRects.set(`${line}:${s.id}`,(ground?freshRect:keepRect)(`${line}:${s.id}`,{coords,center,offset,widthM:stopWidth[`${line}:${s.id}`]||0,plat:1,half,reach:stopReach[`${line}:${s.id}`]||null}));   // reach: 그쪽 끝에서 출구까지 늘린 통로 끝
       return {type:'Feature',properties:{id:s.id,name:s.name,line,lines:s.lines.map(y=>y.name).join('|'),color:colors[line],transfer:s.lines.length>1?1:0,offset},geometry:{type:'LineString',coordinates:coords}};
     }
     // A straight platform laid on the straight line that best fits the track through the station
@@ -355,11 +357,21 @@ function buildStationFeatures(){
     const ref:[MapStation,MapStation]|null=next?[s,next]:prev?[prev,s]:null,offset=ref?edgeOffset(line,ref[0].id,ref[1].id)*(ref[0].id<ref[1].id?1:-1):0;
     // plat: platform share of the station length (the rest is passages out to the exits)
     const ph=platformHalf[`${line}:${s.id}`];
-    stationRects.set(`${line}:${s.id}`,{coords,offset,widthM:stopWidth[`${line}:${s.id}`]||0,plat:ph?Math.min(1,ph/h):1});   // widthM: metres across, from the exits
+    stationRects.set(`${line}:${s.id}`,(ground?freshRect:keepRect)(`${line}:${s.id}`,{coords,offset,widthM:stopWidth[`${line}:${s.id}`]||0,plat:ph?Math.min(1,ph/h):1}));   // widthM: metres across, from the exits
     return {type:'Feature',properties:{id:s.id,name:s.name,line,lines:s.lines.map(y=>y.name).join('|'),color:colors[line],transfer:s.lines.length>1?1:0,offset},geometry:{type:'LineString',coordinates:coords}};
   }));
 }
 
+// 고가 승강장은 내용이 같으면 옛 객체를 그대로 쓴다: 고가 층은 객체가 바뀌면 높이를 다시 풀고, 그러면 롤코 언덕 · 선로도 처음부터 다시 짓는다(모드를 바꿀 때 두 번 짓던 까닭).
+// 땅 위 승강장(기본)은 고가가 그리지 않으니 기억하지 않는다. 비교는 여기서 넣는 칸만(그리는 쪽이 box · ends 를 나중에 붙인다 — 모두 좌표에서 나온 값)
+const cityRects=new Map<string,Rect>(),sameSpots=(a:readonly LngLat[],b:readonly LngLat[])=>a.length===b.length&&a.every((c,i)=>c[0]===b[i]![0]&&c[1]===b[i]![1]);
+const spots=(p:LngLat|null|undefined)=>p?[p]:[];
+function freshRect(_key:string,rect:Rect):Rect{return rect}
+function keepRect(key:string,rect:Rect):Rect{
+  const old=cityRects.get(key);
+  if(old&&old.offset===rect.offset&&old.widthM===rect.widthM&&old.plat===rect.plat&&old.half===rect.half&&sameSpots(spots(old.center),spots(rect.center))&&sameSpots(spots(old.reach),spots(rect.reach))&&sameSpots(old.coords,rect.coords))return old;
+  cityRects.set(key,rect);return rect;
+}
 const shapesReady=fetch(serverUrl('./track_shapes.json'),{cache:'no-cache'}).then(r=>r.ok?r.json():{}).then((d:TrackShapes|null)=>{d=d||{};shapes=d.edges||(d.stops?{}:d as unknown as Record<string,LngLat[]>);stops=d.stops||{};stopDirs=d.stopDirs||{};stopHalf=d.stopHalf||{};platformHalf=d.platformHalf||{};stopWidth=d.stopWidth||{};stopReach=d.stopReach||{};smoothCache.clear();basicRouteCache.clear();stationRects.clear();rectsV++;edgeGeom.clear();cityGeoms.clear();coasterMotion.clear();coasterGeo.reset();stopMerc.clear();if(Object.keys(shapes).length)document.querySelector('.provenance')?.insertAdjacentHTML('beforeend',' '+tr('선로 형태는 © OpenStreetMap contributors 자료를 사용했습니다.'));planner.rebuild()}).catch(()=>{});
 // Phones (touch devices): render at most 2× device pixels and raise 3D buildings from zoom 16 (map/layers.mts).
 const PHONE=matchMedia('(max-width:720px),(pointer:coarse)').matches;
@@ -403,7 +415,10 @@ let repaintTimer=0,repaintAt=0;   // coaster: keep map repaint scheduling outsid
 function repaintSoon(ms:number){const at=performance.now()+ms;if(repaintTimer&&repaintAt<=at)return;clearTimeout(repaintTimer);repaintAt=at;repaintTimer=setTimeout(()=>{repaintTimer=0;for(const f of animFrame)f();map.triggerRepaint()},ms)}
 // 한자 · 가나를 기기 글꼴로 그릴 때 그 언어 글꼴을 앞에(한국어 글꼴로 그리면 일본 · 중국 글자 모양이 어긋난다) — 한글은 뒤의 한국어 글꼴로
 const IDEOGRAPH_FONTS:Record<ReturnType<typeof lang>,string>={ko:'',en:'',ja:'"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",','zh-Hans':'"PingFang SC","Noto Sans SC","Microsoft YaHei",','zh-Hant':'"PingFang TC","Noto Sans TC","Microsoft JhengHei",'};
-const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:IDEOGRAPH_FONTS[lang()]+'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:45,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!ANDROID&&!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':tr('내 위치 찾기'),'GeolocateControl.LocationNotAvailable':tr('내 위치를 쓸 수 없어요')}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
+const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:IDEOGRAPH_FONTS[lang()]+'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:45,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!PHONE&&!ANDROID&&!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':tr('내 위치 찾기'),'GeolocateControl.LocationNotAvailable':tr('내 위치를 쓸 수 없어요')}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). 휴대폰은 끈다 — 발열 · 배터리(사선에 작은 계단이 보이는 것을 보고 사용자가 고름, 2026-12-25). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
+// 휴대폰 롤코 1인칭: 타는 동안만 지도 캔버스도 매끈하게(rider onRide 가 켜고 끈다). 안드로이드 지도 캔버스는 전부터 꺼져 있던 대로 둔다
+const rideSmooth=PHONE&&!ANDROID&&!location.hash.includes('noaa')?createSmoothTarget(map.getCanvas().getContext('webgl2') as WebGL2RenderingContext):null;
+if(rideSmooth){map.on('render',()=>rideSmooth.show());map.on('resize',()=>rideSmooth.fit())}
 const BASE_PR=map.getPixelRatio(),BASE_FOV=map.getVerticalFieldOfView(),BASE_MAX_PITCH=map.getMaxPitch();   // 지도 캔버스 픽셀 비율 · 시야각(레트로일 때만 바꾼다 — syncPixels)
 let crowdLayer:ReturnType<typeof createCrowdLayer>|null=null;   // 서울 실시간 혼잡도 층(지도가 뜬 뒤 만든다)
 const crowdTip=document.createElement('div');crowdTip.className='crowd-tip';crowdTip.hidden=true;let crowdTipOn:{view:CrowdNowView;lngLat:{lng:number;lat:number}}|null=null;   // 칠한 영역을 누르면 그 자리 위 말풍선(지도 칸 안 · 웹 · 앱 지도 모드 같은 것) · 누른 땅 자리를 따라간다
@@ -619,7 +634,7 @@ const liveState=document.querySelector<HTMLElement>('#liveState span');   // the
 // ---- live train routing -------------------------------------------------------------
 // 열차 예측(trains/plan.mjs): plans · 시계 · 시간표와 학습 자료의 주인. 본체는 planner.plans 로 읽는다
 const planner=createTrainPlanner({stations,stationByLine,key,normStatus,route,merc,realGeom,geom,trainPose,mercStop,catchup,catchupAt,
-  predictStops:()=>modeCtl.settings().trains.predictStops,isRide:()=>rider.ride,getTrains:()=>feed.trains});
+  predictStops:()=>modeCtl.settings().trains.predictStops,isRide:()=>rider.ride,getTrains:()=>feed.trains,rawPose,near:(plan,dist)=>trainNear(plan,dist)});
 const {age,clock}=planner;
 // Station exits (OSM subway_entrance, built by pipeline/build_entrances.py): {station id: [[lon,lat,ref,wheelchair]]}
 let exits:Record<string,Exit[]>={};const exitCol=new Map<string,number[]>();   // exit "lon,lat" → the colour of the line its passage joins
@@ -930,7 +945,7 @@ const ticketRoute={show(plan:JourneyPlan,pad?:{bottom:number;right:number}){jour
 // 오르내림 · 루프 · 코르크스크루를 칸과 함께 돌아요. 카메라와 내 열차는 같은 순간의 자리(ride.snap)로 그려 서로 밀리지 않아요.
 // 지도를 끌거나 확대하면 · '내리기' · Esc · 롤코 끄기로 내려서 타기 전 카메라로 돌아가요.
 const rider=createCoasterRide({map,maplibregl,RIDE_PX,planner,colors,cityViaduct,sheetBody,closeSheet,showTrainPopup:plan=>showTrainPopup(plan),applyTheme,effectiveTheme,coasterBodyPx,TRAIN_MIN_PX,mercStop,trainPose,trackPoint,blendShift,toRide,fromRide,coasterCarFrame,coasterRailFrames,riderState:plan=>riderState(plan),trainLngLat,
-  stopFollowing:()=>{sheetUI.easing=false;sheetUI.following=null},isCoaster:canRide,getSheetTrain:()=>sheetUI.sheetTrain,getSleeperM:()=>SLEEPER_M,onRide:state=>appBridge?.rideChanged(state)});
+  stopFollowing:()=>{sheetUI.easing=false;sheetUI.following=null},isCoaster:canRide,getSheetTrain:()=>sheetUI.sheetTrain,getSleeperM:()=>SLEEPER_M,onRide:state=>{rideSmooth?.use(state.riding);appBridge?.rideChanged(state)}});
 const {riding,rideRows,startRide,stopRide,rideFrame,rideBar}=rider;
 animFrame.push(rideFrame);
 // #fps: 실제 기기에서 지도 프레임 — 초당 프레임, 늦은 프레임(20 · 33 ms 넘게) 수, 가장 긴 간격, 지도 한 프레임 · 1인칭 카메라 JS 시간(ms). 서버 캡처로는 잴 수 없어서(2026-10-06 덕배)
@@ -1071,7 +1086,7 @@ function refreshLive(force=false){return feed.refresh(force)}
 map.on('load',()=>{
   registerTransitLayers({map,shapesReady,buildLineFeatures,buildStationFeatures,basicRouteCache,rebuildLabels,stationNames,STATION_WIDTH_STOPS,PHONE,signCollisionLayout:signCollisionLayout as TransitDeps['signCollisionLayout'],live:{get track(){return modeCtl.settings().track}}});   // 노선 · 승강장 · 역 이름표 자리(web/map/layers.mjs)
   // trains: their own canvas over the map (see TRAIN_FPS) — web/map/overlay.mjs
-  const overlay=createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiveRatio,signRows,drawStationSigns,signBounds,dodgeSign,effectiveTheme,REDUCED,TRAIN_FPS,TrainLayer,BuildingDepth,cityOn,cityXrayTargets,mapPalette:mapPalette as unknown as TrainOverlayDeps['mapPalette'],coasterGeo,coasterTrack,geom,edgeOffset,coasterBodyPx,trainBodyPx,cityViaduct,StaticLayer,CORK_HEART,PHONE,trainFrameSoon,CityLife,CITY_STYLE:CITY_STYLE as unknown as CityPack,cityPack,$,sunPosition,NightLayer,journeyMap,exitPillars,RIDE_ZOOM,nearMatrix,COCKPIT_NEAR_M,AvatarRenderer,avatarScale,AVATAR_MINZOOM,busStopClearM,
+  const overlay=createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiveRatio,signRows,drawStationSigns,signBounds,dodgeSign,effectiveTheme,REDUCED,TRAIN_FPS,TrainLayer,BuildingDepth,cityOn,cityXrayTargets,mapPalette:mapPalette as unknown as TrainOverlayDeps['mapPalette'],coasterGeo,coasterTrack,geom,edgeOffset,coasterBodyPx,trainBodyPx,cityViaduct,StaticLayer,createSmoothTarget,CORK_HEART,PHONE,trainFrameSoon,CityLife,CITY_STYLE:CITY_STYLE as unknown as CityPack,cityPack,$,sunPosition,NightLayer,journeyMap,exitPillars,RIDE_ZOOM,nearMatrix,COCKPIT_NEAR_M,AvatarRenderer,avatarScale,AVATAR_MINZOOM,busStopClearM,
     live:{get roofLabels(){return roofLabels},get coveredFrom(){return drawerCover()},get placeMarker(){return placeMarker},get centerPin(){return centerPin},get me(){return me},get meHidden(){return meHidden},get headingUp(){return headingUp.on},get frameStats(){return frameStats},get frameMs(){return frameMs()},get saver(){return saverOn},get trainFrameDue(){return trainTimer?trainAt:Infinity},get LifeUnits(){return LifeUnits},get night(){return nightNow() as TrainOverlayDeps['live']['night']},get bloomTune(){return nightLook.bloomTune},get NightBloom(){return NightBloom},get PixelPalette(){return PixelPalette},get CoasterRidePlacement(){return CoasterRidePlacement},get FestoonLayer(){return FestoonLayer},get RideLayer(){return RideLayer},get busLayer(){return busLayer},get cityBuildings(){return cityBuildings},get cityLandmarks(){return cityLandmarks},get settings(){return modeCtl.settings()},get kitReady(){return kitReady},get sampleRideTracks(){return sampleRideTracks},get selected(){return selected},get stationAlpha(){return stationAlpha},get brightStations(){return rideAlong.stationIds},get drawTrains(){return drawTrains},set drawTrains(v){drawTrains=v},get wallsNow(){return wallsNow},set wallsNow(v){wallsNow=v}}});
   trainCanvas=overlay.trainCanvas;syncRoofLabels();   // 지붕 이름표 캔버스 자리(모드 코드가 먼저 와 있으면 여기서 켠다)
   registerLocationLayers({map,geolocate,dotMaxzoom:AVATAR_MINZOOM,live:{get myLocation(){return myLocation},set myLocation(v){myLocation=v}}});   // 내 위치 점
@@ -1175,11 +1190,11 @@ function restoreView(view:MapCamera,mode:string){
   const spot=map.getCenter(),zoom=map.getZoom(),pitch=map.getPitch(),bearing=map.getBearing();
   // 롤코 · 레트로는 켜지며 지도를 기울이고 돌린다: 그 사이 아무도 지도를 옮기지 않았으면 적어 둔 기울기 · 방향으로 되돌린다
   void Promise.resolve(appMode(mode)).then(done=>{const now=map.getCenter();
-    if(done&&placed&&!held()&&now.lng===spot.lng&&now.lat===spot.lat&&map.getZoom()===zoom&&map.getPitch()===pitch&&map.getBearing()===bearing)put()});
+    if(done&&placed&&!held()&&now.lng===spot.lng&&now.lat===spot.lat&&map.getZoom()===zoom&&map.getPitch()===pitch&&map.getBearing()===bearing){coasterEnter.cancel();put()}});
 }
 // 소개 사이트에 끼운 지도의 이동(embedMove — ui/embed_move.mts): 화면을 잡은 것이 있으면 모드만(restoreView 와 같다)
 const embedMove=createEmbedMove({map,lngLat:(lng,lat)=>new maplibregl.LngLat(lng,lat),held:cameraHeld,begin:()=>{viewRestored=true;locateDotOnly()},padding:()=>({top:0,bottom:appPad,left:0,right:0}),
-  wanted:()=>modeCtl.desired,mode:appMode,modeId:appModeId,still:()=>REDUCED.matches});
+  wanted:()=>modeCtl.desired,mode:id=>Promise.resolve(appMode(id)).then(done=>{coasterEnter.cancel();return done}),modeId:appModeId,still:()=>REDUCED.matches});
 function appActions(){return {
   restoreView,embedMove,
   setTheme:(choice:string)=>theme.choose(choice),
@@ -1266,7 +1281,7 @@ function syncPixels(){const M=modeCtl.settings().map,X=M.pixel,size=X.enabled?X.
   if(!ready)return;const want=!!size&&X.palette!=='none';   // 색표 · 윤곽 층: 지도 캔버스 맨 위(나중에 붙은 도시 층보다도 위로 다시 올린다)
   if(want){if(!map.getLayer('retro-pixels'))map.addLayer(mapPixels);else map.moveLayer('retro-pixels')}else if(map.getLayer('retro-pixels'))map.removeLayer('retro-pixels')}
 const mapPixels:FxLayer<import('./city/pixel_palette.mts').PixelPalette>={id:'retro-pixels',type:'custom',renderingMode:'2d',fx:null,onAdd(){},onRemove(m,gl){this.fx?.dispose(gl as WebGL2RenderingContext);this.fx=null},   // 나가면 GL 을 치운다
-  render(gl){const X=modeCtl.settings().map.pixel;if(!X.enabled||X.palette==='none'||!PixelPalette)return;if(!this.fx){this.fx=new PixelPalette();this.fx.init(gl)}this.fx.render(gl,{palette:X.palette,outline:X.outline})}};
+  render(gl){const X=modeCtl.settings().map.pixel;if(!X.enabled||X.palette==='none'||!PixelPalette)return;if(!this.fx){this.fx=new PixelPalette();this.fx.init(gl)}this.fx.render(gl,{palette:X.palette,outline:X.outline,soft:PHONE&&!ANDROID})}};   // soft: 휴대폰은 antialias 를 꺼서 먹선이 진해진다(안드로이드는 전부터 꺼져 있었다 — 그대로)
 
 // ---- sun light and shadows ----------------------------------------------------------------
 // Real-time sun position over Seoul drives building face lighting (map light) and ground shadows:
@@ -1325,9 +1340,12 @@ applyTheme();
 function addBasemap(){addBasemapLayers({map,maplibre:maplibregl,buildingKind:modeCtl.settings().map.buildings,sunShadows,PHONE,CITY_STYLE,addCityLayers:addCityLayers as unknown as Parameters<typeof addBasemapLayers>[0]['addCityLayers'],applyTheme})}
 // ---- 모드 전환 (상태의 주인: modeCtl — web/modes/transition.mjs) ----------------------------------------
 // 준비: 모드 코드(심시티 · 조선 · 롤코 — 첫 화면에서는 받지 않았다), 롤코는 언덕을 정할 건물 높이도. 이미 있으면 true(바로 바꾼다)
+const coasterEnter=createCoasterEnter({map,urls:['./coaster_buildings.bin','./coaster_towers.json'].map(url=>serverUrl(url)),loaded:()=>!!coasterGeo.bld,
+  trackReady:()=>!coasterTrack.stale&&[...coasterTrack.cache?.values()??[]].some(piece=>piece.b),blocked:()=>!!rider.ride});
 function prepareMode(id:string){
   if(id==='basic'||id==='flat')return true;   // 평면은 기본 선로 · 그리기만 써서 모드 킷(도시 건물 · 랜드마크 …)을 받지 않는다
-  if(id==='coaster')return coasterGeo.bld&&kitReady?true:Promise.all([loadCoasterBuildings(),loadModeKit()]);   // its courses need the buildings: wait for them
+  if(id==='coaster'){const load=coasterGeo.bld&&kitReady?true:Promise.all([coasterEnter.ready(loadCoasterBuildings),loadModeKit()]);   // its courses need the buildings: wait for them
+    return modeCtl.current==='coaster'?load:coasterEnter.shown(load)}   // 배속만 바꿀 때는 그대로 바로
   return kitReady?true:loadModeKit();
 }
 // 모드 바꾸는 중 게이지(행님 2026-10-11: 바꾸면 2~3초 아무 표시 없이 그대로라 고장 난 줄 알았다): 받는 중(모드 코드 · 롤코 건물 높이) →
@@ -1378,24 +1396,25 @@ function commitMode(prev:string,next:string,{speed}:{speed?:number}={}){
 // 롤코 속도 안내 한 줄(메뉴 · 다리 prefs 가 같이 쓴다)
 function speedNote(){return modeCtl.speed>1?tr('실제보다 앞서 달려요'):tr('실시간')}
 function applyCoaster(on:boolean,speed?:number){
-  if(!on)stopRide(false);   // 롤코를 끄면 1인칭에서도 내려요(옛 상태를 읽을 수 있는 동안)
+  if(!on){stopRide(false);coasterEnter.cancel()}   // 롤코를 끄면 1인칭에서도 내려요(옛 상태를 읽을 수 있는 동안)
+  const kept=on===(modeCtl.current==='coaster')?undefined:planner.keep();   // 열차가 지금 보이는 자리 — 선로 모양이 바뀌기 전에 적는다
   if(on&&modeCtl.current!=='basic'&&modeCtl.current!=='coaster'){modeCtl.enter('basic');menu.press('toggleSimcity',false);menu.press('toggleJoseon',false);showRace('coaster')}
   const was=modeCtl.current==='coaster';modeCtl.enter(on?'coaster':'basic');modeCtl.setSpeed(on?speed!:1);
   menu.press('toggleCoaster',on);menu.hide('coasterSpeed',!on);
   menu.speed(modeCtl.speed,speedNote());appBridge?.prefsChanged(prefsState());
-  if(was!==on){stopMerc.clear();cityViaduct.setGaps(on?coasterGaps as Parameters<typeof cityViaduct.setGaps>[0]:null);setRouteOpacity();map.getSource<GeoJSONSource>('routes')?.setData({type:'FeatureCollection',features:buildLineFeatures()});planner.rebuild();lastPose.clear();
+  if(was!==on){stopMerc.clear();cityViaduct.setGaps(on?coasterGaps as Parameters<typeof cityViaduct.setGaps>[0]:null);setRouteOpacity();map.getSource<GeoJSONSource>('routes')?.setData({type:'FeatureCollection',features:buildLineFeatures()});
     if(map.getSource('stations')){map.getSource<GeoJSONSource>('stations')!.setData({type:'FeatureCollection',features:buildStationFeatures()});rebuildLabels()}
+    planner.rebuild(kept);lastPose.clear();   // 승강장 뒤에: 이어 달릴 자리를 셈하며 롤코 길을 짓는데, 승강장 높이가 나중에 바뀌면 그 길을 버리고 다시 짓는다
     if(journeyMap.displayedRoute)showRoute(journeyMap.displayedRoute.plan,journeyMap.displayedRoute.busSelection,false);
-    if(on&&map.getPitch()<50)map.easeTo({pitch:60,zoom:Math.max(map.getZoom(),14.5),duration:900});   // 문턱 50: 처음 기울기(45)에서 켜도 60 으로 기울인다
-    applyTheme();updateSun();wallsNow()}   // the park colours, and the towers out of the shadows and walls
+    applyTheme();updateSun();wallsNow();if(on)coasterEnter.tilt()}   // the park colours, and the towers out of the shadows and walls
   map.triggerRepaint();
 }
 // 조선 · 스타크래프트 종족 are 심시티 in another pack or look (id: CITY_FAMILY 의 하나): switching between them changes only the look — 선로 설정(track)이 같으면(같은 참조) 경로 · 승강장은 그대로,
 // 예측 정차 수(trains.predictStops)만 다르면 예측만 다시
 function applySimcity(on:boolean,id='simcity'){
-  const was=modeCtl.settings(),next=on?id:'basic',same=modeCtl.current===next;modeCtl.enter(next);const now=modeCtl.settings();
-  if(now.track===was.track){if(now.trains.predictStops!==was.trains.predictStops){planner.rebuild();lastPose.clear()}if(!same){applyTheme();updateSun();map.triggerRepaint()}return}
-  setRouteOpacity();planner.rebuild();lastPose.clear();map.getSource<GeoJSONSource>('routes')?.setData({type:'FeatureCollection',features:buildLineFeatures()});if(map.getSource('stations')){map.getSource<GeoJSONSource>('stations')!.setData({type:'FeatureCollection',features:buildStationFeatures()});rebuildLabels()}applyTheme();updateSun();wallsNow();map.triggerRepaint()}   // 심시티에서는 노선 선의 투명도와 고가 표시를 바꾸고 같은 도로 맞춤 경로를 유지해요.
+  const was=modeCtl.settings(),next=on?id:'basic',same=modeCtl.current===next,kept=same?undefined:planner.keep();modeCtl.enter(next);const now=modeCtl.settings();
+  if(now.track===was.track){if(now.trains.predictStops!==was.trains.predictStops){planner.rebuild(kept);lastPose.clear()}if(!same){applyTheme();updateSun();map.triggerRepaint()}return}
+  setRouteOpacity();planner.rebuild(kept);lastPose.clear();map.getSource<GeoJSONSource>('routes')?.setData({type:'FeatureCollection',features:buildLineFeatures()});if(map.getSource('stations')){map.getSource<GeoJSONSource>('stations')!.setData({type:'FeatureCollection',features:buildStationFeatures()});rebuildLabels()}applyTheme();updateSun();wallsNow();map.triggerRepaint()}   // 심시티에서는 노선 선의 투명도와 고가 표시를 바꾸고 같은 도로 맞춤 경로를 유지해요.
 // 축소하면 기본 지하철(city.zoomOutBasic — web/modes/zoom_out.mts): 고가 상판이 나오기 시작하는 줌(고가 팩 lod.deck[0])을 넘나들면
 // 보이는 선로 설정이 바뀌니 노선 · 역 · 열차 예측을 다시 짓는다(applySimcity 의 선로가 바뀔 때와 같다). 그 키가 없는 모드는 참조가 같아 할 일이 없다
 function syncZoomOut(){const want=map.getZoom()<cityViaduct.deckFrom();if(want===zoomedOut)return;const was=modeCtl.settings().track;zoomedOut=want;if(modeCtl.settings().track===was)return;
@@ -1543,7 +1562,7 @@ menu.on({language:choice=>{if(choice===(prefs.get('lang')??'auto'))return;prefs.
     else{slide(root,'menu-out');pageFrom?.focus({preventScroll:true})}
     panel.querySelector('.menu-body')!.scrollTop=0;
   };
-  for(const item of root.querySelectorAll<HTMLElement>('[data-menu-page]'))item.onclick=()=>{pageFrom=item;showPage(item.dataset.menuPage)};
+  for(const item of root.querySelectorAll<HTMLElement>('[data-menu-page]'))item.onclick=()=>{pageFrom=item;showPage(item.dataset.menuPage);if(item.dataset.menuPage==='menuModes')coasterEnter.warm()};   // 모드 메뉴를 연 사람만 롤코 자료를 미리 받는다
   back.onclick=()=>showPage(null);
   const slideMs=matchMedia('(prefers-reduced-motion: reduce)').matches?0:260;let closeTimer=0;
   const setOpen=(o:boolean)=>{

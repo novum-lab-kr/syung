@@ -17,6 +17,7 @@ export interface TrainPlannerDeps {
   geom:(line:string, a:number, b:number)=>TrackGeom; trainPose:(plan:TrainPlan)=>{ dist:number }; mercStop:(line:string, s:MapStation)=>Merc;
   catchup:(gap:number, v0?:number)=>Catchup; catchupAt:(c:Catchup, t:number)=>{ v:number }; predictStops:()=>number; isRide:()=>unknown;   // isRide: 탄 열차(있으면 참)
   getTrains:()=>LiveTrain[];
+  rawPose?:(plan:TrainPlan)=>{ dist:number }; near?:(plan:TrainPlan, dist:number)=>boolean;   // 모드를 바꿀 때만: 간격 맞추기 없이 이 열차 하나의 자리 · 화면 근처인가(없으면 trainPose · 모두)
 }
 // 역 하나의 서기 · 떠나기 셈(planTrain 과 화면 재현 채점 pipeline/replay_score.mjs 가 같이 쓴다). zone = 피드 도착→출발(승강장 구간에 든 때 → 나간 때).
 // 피드 도착 뒤 brake 초 감속해 서고, stand 초 서 있다가, 도착 뒤 dwell 초에 떠난다 — 피드 출발보다 pullOut(= zone − dwell) 초 먼저
@@ -24,7 +25,7 @@ export function stopTiming(tm:{ zone:number; stand?:number }):{ dwell:number; st
   const dwell=Math.max(15,tm.zone-20),stand=Math.min(dwell,Math.max(20,Math.min(tm.stand||30,dwell-20)));
   return {dwell,stand,brake:dwell-stand,pullOut:tm.zone-dwell};
 }
-export function createTrainPlanner({stations,stationByLine,key,normStatus,route,merc,realGeom,geom,trainPose,mercStop,catchup,catchupAt,predictStops,isRide,getTrains}:TrainPlannerDeps){
+export function createTrainPlanner({stations,stationByLine,key,normStatus,route,merc,realGeom,geom,trainPose,mercStop,catchup,catchupAt,predictStops,isRide,getTrains,rawPose=trainPose,near=()=>true}:TrainPlannerDeps){
   // 시각 글자 → ms. 열차마다 프레임에 몇 번씩 같은 글자를 묻는다: 글자만으로 정해지는 값이라 기억해 두고, 새 시각이 계속 오니 KST_MAX 개에서 비운다
   const KST_MAX=2000,kstSeen=new Map<string,number>();
   function kstMs(v:unknown):number{
@@ -126,21 +127,50 @@ export function createTrainPlanner({stations,stationByLine,key,normStatus,route,
     // 출발 is sent as the train leaves the station section, ~15 s into its run
     return {t,id:`${t.line}:${t.trainNo}`,phases,seq,cum,cars,carMetres,lead:status==='출발'?15:0};
   }
+  interface PlanSpot{a:number;b:number;f:number;len:number;v0:number}
   let plans:TrainPlan[]=[];
   // Swap in plans from fresh data, carrying each train's drawn position over so it moves on continuously.
   // 앞으로의 보정은 원래 주행 위에 최대 CATCHUP_MPS 를 더해 메워요(질주하지 않게). 따라잡는 도중 새 자료가 오면 그때 더하던 속도에서 이어 가요.
   const GLIDE_MAX_M=1000,HOLD_MAX_M=3000,STOP_M=40,NEAR_PLATFORM_M=150,CREEP_MPS=4;   // STOP_M: 앞선 열차가 서는 거리(약 4초) · NEAR_PLATFORM_M: 이만큼 안이면 승강장까지 가서 선다   // bigger corrections than these still jump (GLIDE_MAX_M: 상한 속도로 1 km 를 메우는 데 약 110초 — 그보다 멀면 바로 옮겨요)
+  // 지금 그리는 자리: a → b 역 사이의 몫 f(선로 길이가 모드마다 달라 거리로는 옮기지 못한다) · 그 구간 길이 · 따라잡는 중이면 더하던 속도
+  function spotOf(o:TrainPlan):PlanSpot{
+    const d=trainPose(o).dist;let i=0;while(i<o.seq.length-2&&o.cum[i+1]!<d)i++;
+    const len=o.cum[i+1]!-o.cum[i]!;
+    return {a:o.seq[i]!.id,b:o.seq[i+1]!.id,f:(d-o.cum[i]!)/(len||1),len,v0:o.glide?catchupAt(o.glide.c,(clock()-o.glide.at)/1000).v:0};
+  }
+  const KEEP_WAIT_S=30;   // 모드를 바꿀 때: 예측이 이만큼 안에 그 자리까지 오면 기다리고, 더 걸리면 새 자리로(롤코 배속 · 끝없는 예측에서 나올 때 한참 앞선 채 서 있지 않게)
+  // 새 예측이 a → b 의 f 자리에 오기까지 초(그 길이 예측에 없으면 Infinity)
+  function secondsUntil(p:TrainPlan,{a,b,f}:PlanSpot):number{
+    let at=-(age(p.t.receivedAt)+p.lead);
+    for(const x of p.phases){
+      if(x.from.id===a&&x.to.id===b&&x.k1>x.k0&&f<=x.k1+1e-9)return at+x.dur*Math.max(0,f-x.k0)/(x.k1-x.k0);
+      at+=x.dur;
+    }
+    return Infinity;
+  }
+  // 화면 근처 열차만 적는다: 멀리 있는 열차는 옮겨도 보이지 않는데, 잇는 셈이 그 구간의 롤코 길까지 지어 바꾸는 순간이 길게 멈췄다(기본 → 롤코 0.5 → 2.4초, 2026-12-25)
+  function keep():Map<string,PlanSpot>{return new Map(plans.filter(p=>p.seq.length>1&&near(p,trainPose(p).dist)).map(p=>[p.id,spotOf(p)]))}
+  // 모드 · 선로가 바뀌면 처음부터 다시. kept(바꾸기 전에 keep 으로 적어 둔 자리)를 주면 거기서 이어 달려 새 예측에 맞춰진다
+  function rebuild(kept?:Map<string,PlanSpot>):void{
+    const next=getTrains().map(planTrain).filter(Boolean) as TrainPlan[];
+    if(kept)carry(next,p=>kept.get(p.id),true);
+    plans=next;
+  }
   function replacePlans(next:TrainPlan[]):void{
     const old=new Map(plans.map(p=>[p.id,p]));
+    carry(next,p=>{const o=old.get(p.id);return o&&o.seq.length>1?spotOf(o):undefined},false);
+    plans=next;
+  }
+  // 열차마다 보이던 자리(spot)를 새 계획에 옮긴다. switched: 모드를 바꾼 것(같은 자료 — 1 m 안은 그대로, KEEP_WAIT_S 넘게 앞서면 새 자리 · trainPose 는 모든 열차를 셈하니 rawPose 로 이 열차만)
+  function carry(next:TrainPlan[],spot:(p:TrainPlan)=>PlanSpot|undefined,switched:boolean):void{
     for(const p of next){
-      const o=old.get(p.id);if(!o||o.seq.length<2)continue;
-      const d=trainPose(o).dist;let i=0;while(i<o.seq.length-2&&o.cum[i+1]!<d)i++;
-      const a=o.seq[i]!.id,b=o.seq[i+1]!.id,f=(d-o.cum[i]!)/((o.cum[i+1]!-o.cum[i]!)||1);
+      const s0=spot(p);if(!s0)continue;const {a,b,f,len,v0}=s0;
       // the same stretch of track in the new route, or else the station it was heading to
       let from:number;const j=p.seq.findIndex((s,k)=>s.id===a&&p.seq[k+1]?.id===b);
       if(j>=0)from=p.cum[j]!+(p.cum[j+1]!-p.cum[j]!)*f;
-      else{const k=p.seq.findIndex(s=>s.id===b);if(k<0)continue;from=Math.max(0,p.cum[k]!-(1-f)*(o.cum[i+1]!-o.cum[i]!))}   // different route: nothing to carry over
-      const to=trainPose(p).dist,m=mercStop(p.t.line,p.seq[0]!).meterInMercatorCoordinateUnits();
+      else{const k=p.seq.findIndex(s=>s.id===b);if(k<0)continue;from=Math.max(0,p.cum[k]!-(1-f)*len)}   // different route: nothing to carry over
+      const to=(switched?rawPose:trainPose)(p).dist,m=mercStop(p.t.line,p.seq[0]!).meterInMercatorCoordinateUnits();
+      if(switched&&(Math.abs(from-to)/m<=1||from>to&&secondsUntil(p,s0)>KEEP_WAIT_S))continue;
       if(from>to){if((from-to)/m<HOLD_MAX_M){
         // 자료보다 앞서 있으면 그 자리에서 부드럽게 서서(STOP_M 안) 예측이 지나가길 기다린다. 승강장에 거의 다 왔으면(NEAR_PLATFORM_M) 승강장에 선다.
         // 다음 역까지 달려가 기다리던 것은 실제 열차보다 한 역 앞서 갔다(7277 천왕 → 온수 1 km, 7호선 강남구청 → 청담, 2026-10-08).
@@ -150,9 +180,8 @@ export function createTrainPlanner({stations,stationByLine,key,normStatus,route,
         const k=p.cum.findIndex(c=>c>=from-1e-9),next=k>=0?p.cum[k]!:from;
         p.hold=next;if(next>from)p.creep={from,at:clock(),ms:Math.max(2000,(next-from)/m/CREEP_MPS*1000),linear:true};
       }}
-      else if((to-from)/m>1&&(to-from)/m<GLIDE_MAX_M){const v0=o.glide?catchupAt(o.glide.c,(clock()-o.glide.at)/1000).v:0;p.glide={c:catchup((to-from)/m,v0),at:clock()}}
+      else if((to-from)/m>1&&(to-from)/m<GLIDE_MAX_M){p.glide={c:catchup((to-from)/m,v0),at:clock()}}
     }
-    plans=next;
   }
   // 이 기록이 행선지와 얼마나 가까운가(지도에서 끝난 열차를 빼는 기준 — live_feed staleLimit). 구간 시간은 시간표(edge_times)만 쓴다: 없으면 null
   function destinationLeg(t:LiveTrain):DestinationLeg{
@@ -173,8 +202,7 @@ export function createTrainPlanner({stations,stationByLine,key,normStatus,route,
     const run=edgeTimes[`${line}:${Math.min(a,b)}:${Math.max(a,b)}`];
     return run?Math.round(dayTiming(line).pace*(run+30)):null;
   }
-  return {planTrain,replacePlans,age,clock,destinationLeg,timingFor,alightNews,hopSeconds,get plans(){return plans},get frameClock(){return frameClock},
-    rebuild(){plans=getTrains().map(planTrain).filter(Boolean) as TrainPlan[]},   // 모드 · 선로가 바뀌면 처음부터 다시(이어 그리지 않는다)
+  return {planTrain,replacePlans,keep,rebuild,age,clock,destinationLeg,timingFor,alightNews,hopSeconds,get plans(){return plans},get frameClock(){return frameClock},
     clear(){plans=[]},
     setFrame(ts:number){frameClock=ts;frameEpoch=Date.now()-(performance.now()-ts)}};   // 1인칭: 이 화면 프레임의 시각
 }

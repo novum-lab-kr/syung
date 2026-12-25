@@ -16,7 +16,7 @@ function setup(defs=modeDefs){
   const snapped=[[127,37],[127.001,37.001]],base=[[127,37],[127.001,37]];
   const stations=[{id:1,name:'출발',lon:127,lat:37,lines:[{name:'L'}]},{id:2,name:'도착',lon:127.001,lat:37,lines:[{name:'L'}]}];
   const sources=new Map(['stations','journey','routes'].map(id=>[id,{data:null,setData(data){this.data=plain(data)}}]));
-  let labels=0,fits=0,rides=0,rebuilds=0;const buttons={},views=[],maxPitch=[],moveEnd=[];   // easeTo 는 동작 줄이기(duration 0)처럼 그 자리에서 moveend 를 부른다
+  let labels=0,fits=0,rides=0,rebuilds=0,tilts=0,cancels=0;const keeps=[],carried=[],platformsFirst=[], buttons={},views=[],maxPitch=[],moveEnd=[];   // easeTo 는 동작 줄이기(duration 0)처럼 그 자리에서 moveend 를 부른다
   const races=STARCRAFT.map(race=>({dataset:{race}}));   // 종족 줄의 버튼
   const nationBtns=NATIONS.map(nation=>({dataset:{nation}}));   // 나라 줄의 버튼
   class Bounds{extend(){return this}}
@@ -30,7 +30,7 @@ function setup(defs=modeDefs){
     // 설정 서랍의 몸통 칸(ui/settings_menu.tsx) 창구: 옛 DOM 처럼 버튼마다 눌림(글자) · 줄마다 숨김을 남긴다
     menu:{press:(id,on)=>{(buttons[id]??={}).pressed=String(on)},hide:(id,hidden)=>{(buttons[id]??={}).hidden=hidden},
       race:want=>{for(const b of races)b.pressed=String(b.dataset.race===want)},nation:want=>{for(const b of nationBtns)b.pressed=String(b.dataset.nation===want)},speed(){}},
-    buildLineFeatures:()=>[],planner:{rebuild(){rebuilds++}},lastPose:new Map(),applyTheme(){},updateSun(){},wallsNow(){},rebuildLabels(){labels++},
+    buildLineFeatures:()=>[],planner:{keep(){keeps.push(context.modeCtl.current);return keeps.length},rebuild(kept){rebuilds++;carried.push(kept);platformsFirst.push(sources.get('stations').data!==null)}},coasterEnter:{ready:load=>load(),shown:load=>context.waitShown?context.waitShown(load):load,tilt(){tilts++},cancel(){cancels++}},lastPose:new Map(),applyTheme(){},updateSun(){},wallsNow(){},rebuildLabels(){labels++},
   });
   vm.runInContext([
     part('const PLATFORM_HALF=', 'function metresBetween('),
@@ -53,7 +53,7 @@ function setup(defs=modeDefs){
   Object.assign(context,{journeyMap,showRoute:journeyMap.showRoute,clearRoute:journeyMap.clearRoute,setRouteOpacity:journeyMap.setRouteOpacity,focusRoute:journeyMap.focusRoute,setSubwayOff:journeyMap.setSubwayOff});
   const run=code=>vm.runInContext(code,context);
   run("map.getSource('stations').setData({type:'FeatureCollection',features:buildStationFeatures()});showRoute({legs:[{type:'ride',line:'L',stations:[1,2]}]})");
-  return {views,maxPitch,buttons,run,sources,base,snapped,rect:()=>plain(run("stationRects.get('L:1')")),labels:()=>labels,fits:()=>fits,rides:()=>rides,rebuilds:()=>rebuilds,
+  return {views,maxPitch,buttons,run,sources,base,snapped,rect:()=>plain(run("stationRects.get('L:1')")),labels:()=>labels,fits:()=>fits,rides:()=>rides,rebuilds:()=>rebuilds,keeps,carried,platformsFirst,waitShown:wait=>{context.waitShown=wait},tilts:()=>tilts,cancels:()=>cancels,
     pressed:()=>Object.fromEntries(['toggleSimcity','toggleJoseon','toggleCoaster'].map(id=>[id,buttons[id]?.pressed])),
     star:()=>({on:buttons.toggleStarcraft?.pressed,row:buttons.starcraftRace?.hidden,race:races.filter(b=>b.pressed==='true').map(b=>b.dataset.race)}),
     nation:()=>({on:buttons.toggleNation?.pressed,row:buttons.nationRow?.hidden,pick:nationBtns.filter(b=>b.pressed==='true').map(b=>b.dataset.nation)})};
@@ -156,4 +156,33 @@ test('평면: 켜면 위에서 똑바로(기울기 0 · 북쪽 위로) — 선�
   assert.equal(t.run("modeCtl.settings().trains.look"),'commuter','열차는 기본 모양 그대로');assert.equal(t.run("modeCtl.settings().buses.look"),'dot');assert.equal(t.run("modeCtl.settings().map.buildings3d"),false);
   t.run("setFlat(false)");
   assert.equal(t.run('modeCtl.current'),'basic');assert.equal(t.buttons.toggleFlat.pressed,'false');assert.deepEqual(t.maxPitch,[0,85]);
+});
+
+test('고가 승강장: 내용이 같으면 옛 객체를 그대로 써 고가 · 선로를 다시 짓지 않고, 내용이 바뀌면 새 객체를 쓴다',()=>{
+  const r=setup(),same=()=>r.run("stationRects.get('L:1')");
+  r.run('setSimcity(true)');const city=same();
+  r.run('setCoaster(true)');assert.equal(same(),city,'심시티 → 롤코');
+  r.run('setCoaster(false)');const ground=same();assert.notEqual(ground,city,'땅 위 승강장은 따로');
+  r.run('setCoaster(true)');assert.equal(same(),city,'두 번째 롤코');
+  r.run("stopWidth['L:1']=30;buildStationFeatures()");const wide=same();assert.notEqual(wide,city);assert.equal(wide.widthM,30);
+  r.run("stopReach['L:1']=[127,37.1];buildStationFeatures()");const reach=same();assert.notEqual(reach,wide);
+  r.run("stopReach['L:1']=[127,37.1];buildStationFeatures()");assert.equal(same(),reach,'좌표는 값으로 견준다');
+});
+
+test('모드 전환: 바꾸기 전 모드에서 열차 자리를 적어 두고 한 번씩만 다시 셈한다',()=>{
+  const r=setup();
+  r.run('setCoaster(true)');assert.equal(r.rebuilds(),1);assert.deepEqual(r.keeps,['basic']);assert.equal(r.tilts(),1);assert.equal(r.platformsFirst[0],true,'승강장이 바뀐 뒤에 셈한다(먼저 셈하면 롤코 길을 두 번 짓는다)');
+  r.run('setCoaster(true,5)');assert.equal(r.rebuilds(),1,'배속만 바꾸면 그대로');assert.equal(r.keeps.length,1);assert.equal(r.tilts(),1);
+  r.run('setCoaster(false)');assert.equal(r.rebuilds(),2);assert.equal(r.keeps[1],'coaster');assert.equal(r.cancels(),1);
+  r.run('setSimcity(true)');assert.equal(r.rebuilds(),3);assert.equal(r.keeps[2],'basic');
+  r.run('setCoaster(true)');assert.equal(r.rebuilds(),4);assert.equal(r.keeps[3],'simcity','심시티를 끄기 전에 적는다');
+  assert.deepEqual(r.carried,[1,2,3,4],'적어 둔 것을 그대로 넘긴다');
+});
+
+test('롤코 켜기: 표시가 그려지길 기다리는 동안 다른 모드를 누르면 롤코로 바꾸지 않고, 배속은 바로 바꾼다',async()=>{
+  const r=setup();let go;r.waitShown(()=>new Promise(done=>{go=done}));
+  const first=r.run('setCoaster(true)');assert.equal(r.pressed().toggleCoaster,'true','눌림은 바로');assert.equal(r.run('modeCtl.current'),'basic');assert.equal(r.rebuilds(),0);
+  r.run('setSimcity(true)');go();assert.equal(await first,false);assert.equal(r.run('modeCtl.current'),'simcity');
+  const second=r.run('setCoaster(true)');go();assert.equal(await second,true);assert.equal(r.run('modeCtl.current'),'coaster');
+  assert.equal(r.run('setCoaster(true,5)'),true);assert.equal(r.run('modeCtl.speed'),5);
 });

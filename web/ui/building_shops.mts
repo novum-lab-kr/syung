@@ -222,7 +222,7 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
       }
       return list;
     }).flat();
-    showOsmShops(map, keptOsmShops(found, cellM, !kind));
+    showOsmShops(map, keptOsmShops(found, cellM, !kind), new Set(found.map(shop => shop.id)), `${kind ?? ''}|${cellM}`);
     osmDone = stamp; osmDoneBase = base;
   };
 
@@ -255,7 +255,7 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
     mallShops = next;
     const inMall = new Set<Shop>([...next.values()].flat());
     // (종류를 골랐으면 그 종류만 놓고 건물 · 칸마다 하나를 고른다 — 모두 같은 종류라 순위는 0 으로 맞춘다. 다른 종류는 층 필터가 뺀다)
-    hideShops(map, hiddenShopKeys(ofKind(all).map(shop => ({ ...shop, rank: kind ? 0 : shop.rank, name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name, ring: where.get(shop) ?? -1, mall: inMall.has(shop) })), cellM));
+    hideShops(map, hiddenShopKeys(ofKind(all).map(shop => ({ ...shop, rank: kind ? 0 : shop.rank, name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name, ring: where.get(shop) ?? -1, mall: inMall.has(shop) })), cellM), new Set(all.map(shop => shop.key)), `${kind ?? ''}|${cellM}`);
     shopsDone = stamp;
   };
   let timer = 0;

@@ -26,6 +26,7 @@ import type { ExitPillars } from './platform.mts';
 import type { createJourneyMap } from '../ui/journey.mts';
 import type { createBusLayer, BusSize } from '../bus/layer.mts';
 import type { StaticLayer } from './static_layer.mts';
+import type { createSmoothTarget } from './smooth_target.mts';
 import type { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signRows, signTextSize, StationSign } from '../lib/station_signs.mts';
 
 type LifeOptions = NonNullable<Parameters<CityLife['render']>[2]>;
@@ -62,7 +63,7 @@ export interface TrainOverlayDeps {
   cityViaduct:CityViaduct; CORK_HEART:number; PHONE:boolean; trainFrameSoon:(ms:number)=>void; CityLife:typeof CityLife; CITY_STYLE:NonNullable<ConstructorParameters<typeof CityLife>[0]>['pack']; cityPack:()=>LifeOptions['look'];
   $:unknown; sunPosition:()=>LifeOptions['sun']; NightLayer:typeof NightLayer; journeyMap:ReturnType<typeof createJourneyMap>; exitPillars:ExitPillars; RIDE_ZOOM:number;
   nearMatrix:(M:ArrayLike<number>, near:number)=>ArrayLike<number>; COCKPIT_NEAR_M:number; AvatarRenderer:typeof AvatarRenderer; avatarScale:(zoom:number)=>number; AVATAR_MINZOOM:number;
-  StaticLayer:typeof StaticLayer; busStopClearM:(zoom:number)=>number;
+  StaticLayer:typeof StaticLayer; createSmoothTarget:typeof createSmoothTarget; busStopClearM:(zoom:number)=>number;
   live:OverlayLive;
 }
 type Towers = ConstructorParameters<typeof RideLayer>[0];
@@ -79,10 +80,11 @@ const ME_BEHIND=.5;
 // 화면 윤곽 → 상자(지붕 이름표가 비켜 갈 자리)
 const shapeBox=(shape:readonly (readonly [number, number])[])=>{const xs=shape.map(([x])=>x),ys=shape.map(([,y])=>y);return{left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)}};
 const LIFE_PHONE_FPS=15;   // 휴대폰에서 도시 생활(차 · 사람)만 움직일 때 열차 캔버스를 다시 그리는 횟수(1초) — 절전 SAVER_FPS 와 같은 값
-export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiveRatio,signRows,drawStationSigns,signBounds,dodgeSign,effectiveTheme,REDUCED,TRAIN_FPS,TrainLayer,BuildingDepth,cityOn,cityXrayTargets,mapPalette,coasterGeo,coasterTrack,geom,edgeOffset,coasterBodyPx,trainBodyPx,cityViaduct,StaticLayer,CORK_HEART,PHONE,trainFrameSoon,CityLife,CITY_STYLE,cityPack,$,sunPosition,NightLayer,journeyMap,exitPillars,RIDE_ZOOM,nearMatrix,COCKPIT_NEAR_M,AvatarRenderer,avatarScale,AVATAR_MINZOOM,busStopClearM,live}:TrainOverlayDeps){
+export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiveRatio,signRows,drawStationSigns,signBounds,dodgeSign,effectiveTheme,REDUCED,TRAIN_FPS,TrainLayer,BuildingDepth,cityOn,cityXrayTargets,mapPalette,coasterGeo,coasterTrack,geom,edgeOffset,coasterBodyPx,trainBodyPx,cityViaduct,StaticLayer,createSmoothTarget,CORK_HEART,PHONE,trainFrameSoon,CityLife,CITY_STYLE,cityPack,$,sunPosition,NightLayer,journeyMap,exitPillars,RIDE_ZOOM,nearMatrix,COCKPIT_NEAR_M,AvatarRenderer,avatarScale,AVATAR_MINZOOM,busStopClearM,live}:TrainOverlayDeps){
   const c=document.createElement('canvas');c.className='train-overlay';map.getCanvas().after(c);   // right above the map, under markers and popups
   c.style.cssText='position:absolute;left:0;top:0;pointer-events:none';
-  const gl=c.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:true})!;
+  const gl=c.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:!PHONE})!;   // 휴대폰은 끈다 — 발열 · 배터리(지도 캔버스와 같이, 2026-12-25 사용자 선택)
+  const smooth=PHONE?createSmoothTarget(gl):null;   // 롤코 1인칭으로 타는 동안만 다시 매끈하게(레일 · 침목이 이 캔버스에 있다)
   // 역 이름표 캔버스: 열차 캔버스 바로 위(마커 · 팝업 아래)
   const sc=document.createElement('canvas');sc.className='station-signs';c.after(sc);sc.style.cssText='position:absolute;left:0;top:0;pointer-events:none';
   const SIGN_PR=Math.min(globalThis.devicePixelRatio||1,PHONE?2:3);   // 이름표 캔버스는 제 해상도(지도 캔버스가 도트로 낮아져도 글자는 선명하게)
@@ -156,7 +158,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     if(!city){if(statik){statik.dispose();statik=null;delete window.__subwayWebGL.staticLayer}lastKey=null;return null}
     const n=live.night,sun=sunPosition(),key=[...Array.from(M),c.width,c.height,S,effectiveTheme(),Math.round((sun?.azimuth??0)*2),Math.round((sun?.elevation??0)*2),cityPack(),n.lights,n.ground,n.bloom,n.N,live.selected,journeyMap.journeyRides(),S.city.heritage?live.cityLandmarks?.mon?.inPalace??null:null,REDUCED.matches];   // (월대 deck 은 사람만 쓰고 부를 때마다 새 객체라 넣지 않는다)
     const same=!!lastKey&&lastKey.length===key.length&&lastKey.every((v,i)=>Object.is(v,key[i]));lastKey=key;
-    if(mapFrame||!same||map.isMoving()){statik?.invalidate();return null}   // 지도가 다시 그린 장(타일 …) · 카메라가 움직인 장
+    if(mapFrame||!same||map.isMoving()||smooth?.on){statik?.invalidate();return null}   // 지도가 다시 그린 장(타일 …) · 카메라가 움직인 장 · 매끈한 그림판에 그리는 장(담는 깊이 형식이 화면과 다르다)
     if(!statik){statik=new StaticLayer(gl);window.__subwayWebGL.staticLayer=statik}if(statik.broken)return null;   // (점검 스크립트: staticLayer.broken=true 면 지금 길 — 전 · 후 캡처 견주기)
     return statik.has(key,c.width,c.height)&&performance.now()-statik.at<STATIC_MAX_MS?'reuse':'build'};
   live.drawTrains=()=>{
@@ -164,6 +166,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     const S=live.settings,K=S.track.kind,park=S.park.enabled;   // 지금 모드 설정: 선로 종류(고가 · 롤코 길), 공원(놀이기구 · 밤 선로 · 1인칭)
     const m=map.getCanvas();if(c.width!==m.width||c.height!==m.height){c.width=m.width;c.height=m.height}
     c.style.width=m.style.width;c.style.height=m.style.height;
+    smooth?.use(!!rider.ride);
     gl.viewport(0,0,c.width,c.height);gl.clearColor(0,0,0,0);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);   // bus: clear instanced geometry depth even after a no-write pass
     const pd=map.painter.transform.getProjectionDataForCustomLayer(true);   // the transform the map just drew with
     if(cityOn()&&live.cityBuildings)live.cityBuildings.setXray(S.city.xray?cityXrayTargets():null);   // city-build: 심시티 x-ray boxes (none on the coaster)
@@ -216,7 +219,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     if(rider.ride&&park&&layer.c88ride?.n){   // 롤코 1인칭: 내 칸은 맨 마지막에, 깊이를 비우고 눈앞 10 cm 까지 그린다(지도는 기본에 가까운 가까운 면 — RIDE_NEAR_M)
       const ppm=512*2**RIDE_ZOOM*maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits();
       gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);layer.c88ride.draw(gl,nearMatrix(pd.mainMatrix,COCKPIT_NEAR_M*ppm),layer.ox,layer.oy,{...layer.c88o,part:'body',occlude:0})}
-    {const X=S.map.pixel;if(X.enabled&&X.palette!=='none'&&live.PixelPalette){if(!pixels){pixels=new live.PixelPalette();pixels.init(gl)}pixels.render(gl,{palette:X.palette,outline:X.outline,alpha:true})}else if(pixels){pixels.dispose(gl);pixels=null}}   // 레트로: 열차 캔버스도 색표 · 윤곽(투명 바탕은 그대로, 나가면 치운다)
+    {const X=S.map.pixel;if(X.enabled&&X.palette!=='none'&&live.PixelPalette){if(!pixels){pixels=new live.PixelPalette();pixels.init(gl)}pixels.render(gl,{palette:X.palette,outline:X.outline,alpha:true,soft:PHONE})}else if(pixels){pixels.dispose(gl);pixels=null}}   // 레트로: 열차 캔버스도 색표 · 윤곽(투명 바탕은 그대로, 나가면 치운다)
     if(S.city.heritage&&live.cityLandmarks){if(!monStatic)monumentsDraw(pd.mainMatrix)}   // 우리나라 문화유산 모델(레트로 도트 색표 뒤에 그려 색표가 실물 색을 바꾸지 못한다): 모드 · 선로 종류와 상관없이 늘 같은 모델(landmarks.mts renderMonuments) — 정적 캐시 장은 위에서 담아 두었다
     else if(live.cityLandmarks?.mon||live.cityLandmarks?.monp)live.cityLandmarks.releaseMonuments();   // 문화유산 모드를 나가면 모델 · 나무 GL 을 치운다(받던 코드도 무효)
     // 내 위치 캐릭터: 줌 15 부터 점 대신. 앞서 그린 깊이를 비우고 건물 깊이만 다시 써, 건물 뒤인 부분은 반투명으로 비친다(2026-12-22 사용자).
@@ -255,6 +258,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
       avatar.renderMarker(gl,pd.mainMatrix,{world:[q.x,q.y],origin:[O.x,O.y],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),dark:effectiveTheme()==='dark'});
       if(live.roofLabels)markShape=avatar.markerOutline(pd.mainMatrix,{world:[q.x,q.y],zoom:map.getZoom(),bearing:map.getBearing()},m.clientWidth,m.clientHeight)}
     live.roofLabels?.draw(pd.mainMatrix,()=>[...drawnSigns.map(sign=>signBounds(sctx,sign)),...[meShape,markShape].flatMap(shape=>shape&&shape.length>2?[shapeBox(shape)]:[])]);   // 심시티 지붕 이름표: 지도 캔버스와 열차 캔버스 사이 캔버스(열차 · 노선이 위) — 지난 프레임 팻말 자리 · 내 위치 캐릭터 · 고른 곳 마커 자리는 비운다
+    smooth?.show();
     drawSigns(pd.mainMatrix);   // 역 이름표: 3D 를 다 그린 뒤 그 위 캔버스에
   };
   map.on('render',()=>{live.frameStats.mapRenders++;mapFrame=true;try{live.drawTrains()}finally{mapFrame=false}});   // the camera moved or the map redrew: trains follow in the same frame
