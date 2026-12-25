@@ -4,7 +4,7 @@
 //  땅 위↔승강장 90초(STATION_ACCESS)는 지하철 바로 앞뒤 걷기(출발 · 도착 역 걷기 · 역 ↔ 정류장 갈아타기 · 경유지 앞뒤 역 걷기)에 들어 있고 정류장끼리 · 걷기만 · 다시 찾은 걷기(walk=1)에는 없다(walkAccessS).
 //  같은 역 갈아타기는 구간 사이 시각 차(GTFS 최소 환승)
 import { lineName, stationName, tr, trPieces } from '../i18n/index.mts';
-import { busLabel, placeLabel, spotLabel } from './place-name.mts';
+import { busLabel, placeLabel, spotLabel, walkLabel } from './place-name.mts';
 import type { TurnView } from './walk_turns.mts';
 export type LngLat = readonly [number, number];
 
@@ -376,12 +376,12 @@ function goalLabel(to:string):string {
 }
 
 // 카드 아래 글에 「2/5 · 」 같은 단계 번호는 붙이지 않는다(2026-11-26 사용자 「이걸 길찾기 단계 번호라고 사용자가 어캐 아냐」 → 숫자 빼기)
-// 걷기 카드: 「서울역 15번 출구까지 걸어요」 · 「70m · 1분」. 첫 걷기는 서버 글(출구까지), 갈아타기 걷기는 다음 타는 곳, 마지막은 목적지
+// 걷기 카드: 「서울역 15번 출구까지 걸어요」 · 「70m · 1분」. 첫 걷기는 서버 글(출구까지 — 버스를 타러 가면 정류장 이름, 서버 글은 정류장 이름을 번역하지 않는다), 갈아타기 걷기는 다음 타는 곳, 마지막은 목적지
 export function walkTitle(legs:readonly RideLeg[], index:number, toName:string):string {
   const leg = legs[index], next = legs[index + 1];
   if (!next) return tr('{place}까지 걸어요', { place: goalLabel(toName) });
-  if (next.type === 'walk') return leg?.type === 'walk' && leg.label ? tr('{label} 걸어요', { label: leg.label }) : tr('다음 곳까지 걸어요');
-  if (index === 0 && leg?.type === 'walk' && leg.label) return tr('{label} 걸어요', { label: leg.label });
+  if (next.type === 'walk') return leg?.type === 'walk' && leg.label ? tr('{label} 걸어요', { label: walkLabel(leg.label, legs[index - 1]) }) : tr('다음 곳까지 걸어요');
+  if (index === 0 && next.type === 'ride' && leg?.type === 'walk' && leg.label) return tr('{label} 걸어요', { label: leg.label });
   return tr('{place}까지 걸어요', { place: placeOf(next, next.from) });
 }
 export const walkSub = (leftM:number, leftS:number):string => `${roundM(leftM)}m · ${tr('{n}분', { n: minutes(leftS) })}`;

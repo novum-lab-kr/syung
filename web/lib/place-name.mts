@@ -36,6 +36,9 @@ export function placeWords(name:string, station = false):PlaceWords {
 export const roadWords = (name:string):PlaceWords => lang() === 'ko' || !hasHangul(name) ? {main: name, ko: ''} : {main: nameReader().road(name), ko: name};
 // 문장 속 · 한 줄 칸에 넣을 이름(원문 없이)
 export const placeLabel = (name:string):string => placeWords(name).main;
+// 서버가 준 걷기 글(label 「From 종로2가 bus stop to your stopover」)은 틀과 역 이름만 번역돼 온다 — 앞에서 내린 버스 정류장 이름을 읽는 이름으로 바꾼다
+export const walkLabel = (label:string, previous:{ type:string; to?:string } | undefined):string =>
+  previous?.type === 'bus' && previous.to ? label.replace(previous.to, () => placeLabel(previous.to!)) : label;
 
 // ---- 길 안내의 출발 · 도착 이름(2026-12-25 사용자 — 「서울역사박물관」 이 「Seouryeoksabangmulgwan」 으로 나와 못 알아봄): 행사 · 명소는 서버 목록의 번역된 이름으로.
 // 장부: 원문 이름 → 자리 · 화면 언어 이름. 이름이 같고 1km 안인 곳에만 붙인다(비슷한 이름 · 가까운 곳으로 짐작하지 않는다). 받기는 lib/place-book.mts · 앱은 제 목록으로 learnPlaces

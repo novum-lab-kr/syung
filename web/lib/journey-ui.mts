@@ -5,7 +5,7 @@
 // 서버 응답(server/services/journey_graph.py · sources/kakao.py) 중 이 파일이 읽는 칸(path · stations · trainNo 는 여정 지도 표시 ui/journey 가 읽는다)
 import { lang, lineName, liveText, stationName, tr, withLang } from '../i18n/index.mts';
 import { appMapMode, serverUrl } from './server_url.mts';   // 앱 지도 모드면 운영 서비스 주소로 · 브라우저 뒤로는 웹에서만
-import { busLabel, noteSpot, onPlaceNames, placeLabel, spotLabel, type PlaceAt } from './place-name.mts';
+import { busLabel, noteSpot, onPlaceNames, placeLabel, spotLabel, walkLabel, type PlaceAt } from './place-name.mts';
 import { loadPlaceNames } from './place-book.mts';   // 행사 · 명소의 번역된 이름(외국어 화면만 · 본체가 같은 단계에서 요청)
 import { endName, findEvents, sharedFromName, findStations, inkOn, mergeHits, sameSpot, swappedEnds, type FoundPlace, type PlaceHit, type PlaceKind, type SearchableEvent, type SearchableStation } from './place-search.mts';
 import type { PlaceHistory } from './place-history.mts';   // 전에 고른 장소(이 기기에만 · 본체가 만들어 넘긴다)
@@ -178,7 +178,7 @@ function walkText(prev:StepLeg | undefined, next:StepLeg | undefined, exit:strin
   const door = exit ? tr('{n}번 출구', { n: exit }) : '';
   const out = prev?.type === 'ride' && door ? tr('{exit}로 나와 ', { exit: door }) : '';
   if (!next) return `${out}${tr('목적지까지 걸어서')}`;
-  if (next.type === 'walk') return `${out}${label ? tr('{label} 걸어서', { label }) : tr('걸어서 이동')}`;   // 경유지 앞뒤로 걷기가 이어질 때: 다음이 역인지 모르니 서버 글(label)을 따른다(저장한 구간에는 없다)
+  if (next.type === 'walk') return `${out}${label ? tr('{label} 걸어서', { label: walkLabel(label, prev) }) : tr('걸어서 이동')}`;   // 경유지 앞뒤로 걷기가 이어질 때: 다음이 역인지 모르니 서버 글(label)을 따른다(저장한 구간에는 없다)
   if (next.type === 'bus') return `${out}${tr('{stop} 정류장까지 걸어서', { stop: placeLabel(next.from ?? '') })}`;
   return prev?.type !== 'ride' && door ? tr('{station}역 {exit}까지 걸어서', { station: stationName(next.from ?? ''), exit: door }) : tr('{station}역까지 걸어서', { station: stationName(next.from ?? '') });
 }

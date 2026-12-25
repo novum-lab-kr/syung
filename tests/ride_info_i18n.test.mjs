@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { lineName, setLang, setPublicWords, stationName } from '../web/i18n/index.mts';
-import { rideList, rideNextText, rideSub, rideTalk, rideTitle, transferList } from '../web/lib/ride-along.mts';
+import { rideList, rideNextText, rideSub, rideTalk, rideTitle, transferList, walkTitle } from '../web/lib/ride-along.mts';
+import { routeSteps } from '../web/lib/journey-ui.mts';
+import { placeLabel } from '../web/lib/place-name.mts';
 
 const LANGS = ['en', 'ja', 'zh-Hans', 'zh-Hant'];
 const file = path => fs.readFileSync(new URL(`../web/i18n/${path}`, import.meta.url), 'utf8');
@@ -52,4 +54,30 @@ test('한국어 화면은 그대로 · 이름표에 없는 역은 원래 이름'
     assert.equal(rideList([first, second], 0, where, leg => leg === first ? namesOf(leg) : null, colorOf).rows.at(-1).text, '5호선 충무로 → 서울역');
   });
   within('en', () => assert.ok(rideTitle({ ...first, to: '없는역이름' }).includes('없는역이름')));
+});
+
+// 2026-12-25 운영: 서버가 걷기 글의 틀 · 역 이름만 번역해 출발 카드에 「To 광화문역 bus stop on foot」 이 나왔다. 서버 글 모양은 server/services/i18n.py walk_label
+const SERVER_WALK = {
+  en: ['To 광화문역 bus stop', 'From 종로2가 bus stop to your stopover'], ja: ['광화문역停留所まで', '종로2가停留所から経由地まで'],
+  'zh-Hans': ['前往광화문역公交站', '从종로2가公交站前往途经地'], 'zh-Hant': ['前往광화문역公車站', '從종로2가公車站前往途經地'],
+};
+const stopRoute = ([toStop, toVia]) => {
+  const walk = label => ({ type: 'walk', seconds: 120, metres: 210, label });
+  return [walk(toStop), { ...bus, route: '271', from: '광화문역', to: '종로2가' }, walk(toVia), walk('')];
+};
+const walkRows = legs => routeSteps(legs, { from: '', to: '' }, {}).filter(row => row.kind === 'walk').map(row => row.text);
+for (const code of LANGS) test(`${code}: 출발 카드 · 안내 목록의 걷기 글에 버스 정류장 이름이 한글로 남지 않는다`, () => within(code, () => {
+  const legs = stopRoute(SERVER_WALK[code]), first = walkTitle(legs, 0, ''), toVia = walkTitle(legs, 2, '');
+  assert.ok(first.includes(placeLabel('광화문역')), first);
+  assert.ok(toVia.includes(placeLabel('종로2가')), toVia);
+  for (const text of [first, toVia, ...walkRows(legs)]) assert.doesNotMatch(text, HANGUL);
+}));
+
+test('한국어 걷기 글 · 역까지 걷기의 서버 글(출구)은 그대로', () => {
+  within('ko', () => {
+    const legs = stopRoute(['광화문역 정류장까지', '종로2가 정류장에서 경유지까지']);
+    assert.equal(walkTitle(legs, 0, ''), '광화문역 정류장까지 걸어요');
+    assert.equal(walkTitle(legs, 2, ''), '종로2가 정류장에서 경유지까지 걸어요');
+  });
+  within('en', () => assert.equal(walkTitle([{ type: 'walk', seconds: 60, metres: 70, label: 'To Gwanghwamun Station Exit 6' }, first], 0, ''), 'To Gwanghwamun Station Exit 6 on foot'));
 });
