@@ -1,12 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MONUMENT_HIDES, monumentHides, withMonumentHides, BC_AT, MD_AT, JG_AT, SD_AT, HIN_AT, bcRing } from '../web/city/monuments_data.mts';
+import { MONUMENT_HIDES, monumentHides, withMonumentHides, BC_AT, MD_AT, JG_AT, SD_AT, HIN_AT, WG_AT, BC_ORIGIN, MD_ORIGIN, JG_ORIGIN, SD_ORIGIN, WG_ORIGIN, bcRing } from '../web/city/monuments_data.mts';
 import { MONUMENT_KEEP, BC_NOT_HANOK } from '../web/city/monuments_keep_data.mts';
-import { pointInRing } from '../web/city/geom.mts';
+import { pointInRing, edgeDistance } from '../web/city/geom.mts';
+import { toM } from '../web/city/life.mts';
 import { TileBuilder } from '../web/city/mesh.mts';
 import { BC_BUILDINGS } from '../web/city/monuments_bukchon_data.mts';
 import { JG_BUILDINGS } from '../web/city/monuments_jogyesa_data.mts';
+import { MD_BUILDINGS } from '../web/city/monuments_myeongdong_data.mts';
+import { SD_BUILDINGS } from '../web/city/monuments_seodaemun_data.mts';
+import { WG_BUILDINGS } from '../web/city/monuments_wongaksa_data.mts';
 import { buildMonument as bukchon } from '../web/city/monuments_bukchon.mts';
+import { buildMonument as myeongdong } from '../web/city/monuments_myeongdong.mts';
+import { buildMonument as jogyesa } from '../web/city/monuments_jogyesa.mts';
+import { buildMonument as seodaemun } from '../web/city/monuments_seodaemun.mts';
+import { buildMonument as wongaksa } from '../web/city/monuments_wongaksa.mts';
+import { neutralBuilding } from '../web/city/monument_modern.mts';
+import { MeshWriter, K } from '../web/city/monument_parts.mts';
 
 const ZONES = { bukchon: BC_AT, myeongdong: MD_AT, jogyesa: JG_AT, seodaemun: SD_AT, heonin: HIN_AT };
 
@@ -35,6 +45,39 @@ test('중립 상자는 남길 목록(frames)만큼만 짓고, 한옥은 상자�
   const homes = new Set(BC_BUILDINGS.filter(each => each.name === '한옥').map(each => each.id));
   assert.ok(MONUMENT_KEEP.bukchon.frames.length > 0 && MONUMENT_KEEP.bukchon.frames.every(id => !homes.has(id) && BC_BUILDINGS.some(each => each.id === id)));
   assert.ok(bukchon('bc-frames').length > 0);
+});
+
+const PLACES = [[BC_AT, BC_ORIGIN], [MD_AT, MD_ORIGIN], [JG_AT, JG_ORIGIN], [SD_AT, SD_ORIGIN], [WG_AT, WG_ORIGIN]].map(([at, origin]) => ({ at, origin }));   // 아래 groups 와 같은 차례
+// 메시에서 그 재질의 삼각형 가운데 점(구역 기준점 기준 m)
+const centersOf = (mesh, kind) => { const out = []; for (let i = 0; i < mesh.length; i += 24) if (mesh[i + 6] === kind) out.push([(mesh[i] + mesh[i + 8] + mesh[i + 16]) / 3, (mesh[i + 1] + mesh[i + 9] + mesh[i + 17]) / 3]); return out };
+test('중립 건물은 쉼터 · 자동발권기만 빼고 모두 창이 있고, 지붕은 모두 평지붕 재질이에요', () => {
+  const framesOf = (buildings, zone) => buildings.filter(each => MONUMENT_KEEP[zone].frames.includes(each.id));
+  const parks = WG_BUILDINGS.filter(each => ['', '탑골공원 관리실'].includes(each.name));
+  const groups = [[bukchon('bc-frames'), framesOf(BC_BUILDINGS, 'bukchon')], [myeongdong('md-frames'), framesOf(MD_BUILDINGS, 'myeongdong')], [jogyesa('jg-frames'), framesOf(JG_BUILDINGS, 'jogyesa')], [seodaemun('sd-frames'), framesOf(SD_BUILDINGS, 'seodaemun')], [wongaksa('wg-frames'), parks]];
+  for (const [mesh, buildings] of groups) {
+    const roofs = centersOf(mesh, K.flatRoof), corners = buildings.reduce((sum, each) => sum + each.p.length / 2, 0);
+    assert.ok(roofs.length >= buildings.length * 2 && roofs.length <= corners, `지붕 ${roofs.length}`);
+    assert.equal(centersOf(mesh, K.stone).length, 0, '옛 무늬 없는 지붕');
+  }
+  // 건물마다: 윤곽 둘레(창은 벽에서 0.08 m 앞) 0.3 m 안에 창 유리가 있나 — 구역 기준점 기준 m 로 옮겨 본다
+  const bare = [];
+  for (const [[mesh, buildings], { at, origin }] of groups.map((group, i) => [group, PLACES[i]])) {
+    const panes = centersOf(mesh, K.pane), [ox, oy] = toM(at[0], at[1]);
+    for (const each of buildings) {
+      const ring = Array.from({ length: each.p.length / 2 }, (_, i) => { const [x, y] = toM(origin[0] + each.p[i * 2] / 1e6, origin[1] + each.p[i * 2 + 1] / 1e6); return [x - ox, oy - y] }).flat();
+      if (!panes.some(([x, y]) => edgeDistance(x, y, [ring]) < .3)) bare.push(each.name);
+    }
+  }
+  assert.deepEqual(bare.sort(), ['쉼터', '자동발권기'].sort());
+});
+
+test('낮은 건물 · 변이 모두 짧은 건물에도 창이 있고, 옥탑은 높고 넓은 건물에만 있어요', () => {
+  const box = (size, height, opts) => { const w = new MeshWriter(); neutralBuilding(w, [[0, 0], [size, 0], [size, size], [0, size]], height, opts); return w.data };
+  assert.ok(centersOf(box(6, 4.3), K.pane).length > 0);
+  assert.ok(centersOf(box(2.5, 8), K.pane).length > 0);
+  assert.equal(centersOf(box(6, 4.5, { windows: false }), K.pane).length, 0);
+  assert.equal(centersOf(box(20, 8), K.ridge).length, 0);
+  assert.ok(centersOf(box(20, 20), K.ridge).length > 0);
 });
 
 test('타일이 높이를 몰라 낮아질 건물은 상자로 남고, 그 자리에 되살릴 점이 없어요', () => {

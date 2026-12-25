@@ -211,7 +211,8 @@ test('봉은사: 미륵대불 — 높이 23 m(위키) · 밝은 돌 입상과 �
 });
 test('고정 규칙: 여섯 구역 파일과 근현대 부품은 모드 · 다른 구역 · 경복궁 자료를 import 하지 않는다', () => {
   const files = [...Object.keys(SITES).map(name => `monuments_${name}.mts`), 'monument_modern.mts'];
-  const allowed = /^\.\/(monument_parts|monument_modern|monuments_hanok|monuments_western_modern|monuments_data|monuments_keep_data|life|monuments_(wongaksa|myeongdong|seoul284|seodaemun|jogyesa|bongeunsa)(_trees)?_data)\.mts$/;
+  // geom: 자료 · 모드를 모르는 순수 도형 셈(아무것도 import 하지 않는다)
+  const allowed = /^\.\/(geom|monument_parts|monument_modern|monuments_hanok|monuments_western_modern|monuments_data|monuments_keep_data|life|monuments_(wongaksa|myeongdong|seoul284|seodaemun|jogyesa|bongeunsa)(_trees)?_data)\.mts$/;
   for (const file of files) {
     const source = readFileSync(new URL(`../web/city/${file}`, import.meta.url), 'utf8');
     for (const match of source.matchAll(/from '([^']+)'/g)) assert.ok(allowed.test(match[1]), `${file} 이 ${match[1]} 를 부른다`);

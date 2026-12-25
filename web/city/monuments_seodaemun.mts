@@ -69,7 +69,7 @@ function buildHalls(w:MeshWriter):void {
 function buildFrames(w:MeshWriter):void {
   for (const b of SD_BUILDINGS) {
     if (!MONUMENT_KEEP.seodaemun.frames.includes(b.id)) continue;   // 나머지는 그 모드의 도시 건물이 선다(monuments_keep_data.mts)
-    neutralBuilding(w, ccw(rectOf(b.p, FRAME).pts), heightOf(b, 4.5));   // 모양을 확인하지 못한 건물: 윤곽 · 높이만(근사)
+    neutralBuilding(w, ccw(rectOf(b.p, FRAME).pts), heightOf(b, 4.5), { windows: !['쉼터', '자동발권기'].includes(b.name) });   // 모양을 확인하지 못한 건물: 윤곽 · 높이만(근사) — 쉼터 · 자동발권기는 실제 모습을 몰라 창도 지어내지 않는다
   }
 }
 function buildWall(w:MeshWriter):void {

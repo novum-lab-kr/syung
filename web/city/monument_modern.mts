@@ -4,6 +4,7 @@
 import { MeshWriter, K } from './monument_parts.mts';
 import type { V3 } from './monument_parts.mts';
 import { rectOf } from './monuments_hanok.mts';
+import { deepestPoint, orientedBox } from './geom.mts';
 import type { Frame, Rect } from './monuments_hanok.mts';
 
 export type P2 = [number, number];
@@ -189,12 +190,38 @@ export function fenceLine(w:MeshWriter, line:P2[], height = 1.5):void {
 // ── 이름 모를 건물 ─────────────────────────────────────────────────────────────────────────────────────────────
 // 높이: OSM height > building:levels × 3.3 + 1 > 대체값(근사 — 건물마다 근거 없는 값은 이 대체값으로)
 export const heightOf = (b:{ h:number; lv:number }, fallback = 8):number => (b.h > 0 ? b.h : b.lv > 0 ? b.lv * 3.3 + 1 : fallback);
-// 중립 건물: 미색 벽 + 평지붕 + 처마띠 + 가는 창 줄 — 사진 · 자료로 모양을 확인하지 못한 건물(윤곽과 높이만 맞춘다)
-export function neutralBuilding(w:MeshWriter, pts:P2[], height:number, opts:{ wall?:number; roof?:number } = {}):void {
-  const wall = opts.wall ?? K.cream;
-  prismPoly(w, pts, 0, height, wall, opts.roof ?? K.stone);
-  belt(w, pts, height, height + .35, K.trim, .1);
-  if (height < 6) return;
-  const floors = Math.max(2, Math.round(height / 3.4)), storey = height / floors;   // 층마다 창 한 줄(층 수는 높이에서 — 근사)
-  for (let floor = 0; floor < floors; floor++) edgeWindows(w, pts, { bay: 3.6, width: 1.5, z0: storey * floor + .9, z1: storey * (floor + 1) - .7, arch: 'flat', pane: K.pane, minEdge: 5 });
+// 중립 건물: 미색 벽 + 층마다 창 줄 + 난간벽 안쪽으로 내려앉은 평지붕 + (넓은 건물만) 옥탑 · 실외기 — 사진 · 자료로 모양을 확인하지 못한 건물(윤곽과 높이만 맞춘다).
+// 지붕 · 옥탑은 도시 건물(mesh.mts flatRoof · plant)과 같은 꼴 · 같은 크기 기준. windows:false — 실제 모습을 모르는 작은 시설(쉼터 · 발권기)은 창을 지어내지 않는다
+const PARAPET = .35, SILL = .9, PANE_MAX = 1.8;   // 난간벽 높이 · 창턱 · 창 높이 상한(m)
+const PLANT = { minH: 12, minArea: 120, share: .055, height: 1.8, clear: .6 };   // 옥탑(값은 modes/basic/city.mts equipment): 이보다 높고 넓은 건물만 · 지붕 넓이의 몫 · 높이 · 가장자리에서 떨어질 거리
+export function neutralBuilding(w:MeshWriter, pts:P2[], height:number, opts:{ windows?:boolean } = {}):void {
+  extrude(w, pts, 0, height, K.cream);
+  flatRoof(w, pts, height);
+  if (opts.windows === false) return;
+  const longest = Math.max(...pts.map((p, i) => { const q = pts[(i + 1) % pts.length]!; return Math.hypot(q[0] - p[0], q[1] - p[1]) }));
+  const minEdge = Math.min(3, longest);   // 변이 모두 짧은 작은 건물도 가장 긴 변에는 창이 있다
+  const floors = height < 6 ? 1 : Math.max(2, Math.round(height / 3.4)), storey = height / floors;   // 층마다 창 한 줄(층 수는 높이에서 — 근사)
+  for (let floor = 0; floor < floors; floor++) {
+    const base = storey * floor;
+    edgeWindows(w, pts, { bay: 3.6, width: 1.5, z0: base + SILL, z1: Math.min(base + storey - .7, base + SILL + PANE_MAX), arch: 'flat', pane: K.pane, minEdge });
+  }
+}
+function flatRoof(w:MeshWriter, pts:P2[], height:number):void {
+  const top = height + PARAPET, outer = offsetPoly(pts, .1), inner = offsetPoly(pts, -.2);
+  extrude(w, outer, height, top, K.trim);
+  extrude(w, [...inner].reverse(), height, top, K.trim);   // 난간벽 안쪽 면(지붕을 본다)
+  for (let i = 0; i < pts.length; i++) {
+    const j = (i + 1) % pts.length, [a, b, c, d] = [outer[i]!, outer[j]!, inner[j]!, inner[i]!];
+    w.quad([a[0], a[1], top], [b[0], b[1], top], [c[0], c[1], top], [d[0], d[1], top], K.trim, [0, 0, 1]);
+  }
+  capPolygon(w, inner, height, K.flatRoof);
+  const area = signedArea(pts);
+  if (height < PLANT.minH || area < PLANT.minArea) return;
+  const flat = inner.flat(), deep = deepestPoint(flat, [], 8), box = orientedBox(flat), room = deep.d - PLANT.clear;
+  if (!box || !(room >= PLANT.clear)) return;
+  const wide = Math.sqrt(area * PLANT.share * 1.3) / 2, fit = Math.min(1, room / Math.hypot(wide, wide / 1.3)), hx = wide * fit, hy = hx / 1.3;
+  w.xf = { x: deep.x, y: deep.y, cos: box.ux, sin: box.uy };
+  w.box(-hx, hx, -hy, hy, height, height + PLANT.height, K.ridge, { bottom: true });
+  if (deep.d > hx + 3.2) for (const y of [-1.3, 1.3]) w.box(hx + .8, hx + 2.2, y - .5, y + .5, height, height + 1.1, K.ridge, { bottom: true });   // 실외기 둘
+  w.xf = null;
 }
