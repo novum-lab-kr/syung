@@ -1,7 +1,7 @@
 // 지도 「즐길 곳」의 앱 몫(2026-12-22 · 계획서 20261222 즐길 곳 함께 쓰기): 다리 칸 · 종류 표 · 응답 읽기 · 창 글자 셈. 실행: app/ 에서 npm test
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { funPlaceRows, funPlaceView, readFunPlaceDetail, readFunPlaces } from '../src/data/funPlaceRead.ts';
+import { funPlaceRouteName, funPlaceRows, funPlaceView, readFunPlaceDetail, readFunPlaces } from '../src/data/funPlaceRead.ts';
 import { ko } from '../src/i18n/ko.ts';
 import { BRIDGE_VERSION, parseMapMessage } from '../src/map/bridge.ts';
 import { FUN_PLACE_LOOK, funPlaceLookId, SIGHT_GROUPS } from '../src/sheets/funPlaceKinds.ts';
@@ -76,4 +76,18 @@ test('홈페이지: 그 언어 → 한국어 차례 · http(s) 가 아니거나 
   const homepage = (place, lang) => funPlaceView(tower, readFunPlaceDetail({ ok: true, place: { ...tower, ...place }, attribution: [] }), [], lang).homepage;
   const both = { homepage: 'http://tower.example/ko', i18n: { en: { homepage: 'https://tower.example/en' } } };
   assert.deepEqual([homepage(both, 'en'), homepage(both, 'ja'), homepage({}, 'ko'), homepage({ homepage: 'javascript:alert(1)' }, 'ko')], ['https://tower.example/en', 'http://tower.example/ko', '', '']);
+});
+
+test('목록의 틀린 외국어 이름: 창 제목 · 「가는 길」에 다른 곳 이름을 쓰지 않고, 맞는 이름은 그대로 둔다', () => {
+  const named = (name, shown) => ({ ...tower, name, i18n: { en: { name: shown } } });
+  const buk = named('서울시립 북서울미술관', 'Seoul Museum of Art (SeMA)');
+  assert.equal(funPlaceRouteName(buk, 'en'), 'Seoul Museum of Art Buk Seoul');
+  assert.equal(funPlaceView(buk, null, [], 'en').name, 'Seoul Museum of Art Buk Seoul');
+  const wrong = "Sookmyung Women's University Chung Young Yang Embroidery Museum", sookmyung = named('숙명여자대학교 박물관', wrong);
+  assert.equal(funPlaceRouteName(sookmyung, 'en'), '숙명여자대학교 박물관');
+  assert.notEqual(funPlaceView(sookmyung, null, [], 'en').name, wrong);
+  for (const [name, shown] of [['북촌생활사박물관', 'Bukchon Museum'], ['남산서울타워', 'N Seoul Tower']]) {
+    assert.equal(funPlaceRouteName(named(name, shown), 'en'), shown);
+    assert.equal(funPlaceView(named(name, shown), null, [], 'en').name, shown);
+  }
 });

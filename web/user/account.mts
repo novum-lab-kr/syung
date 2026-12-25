@@ -22,6 +22,7 @@ import type {Plan, TicketDraft, TicketPicks, TicketDesk, TicketReturn} from '../
 // 승차권 창구 + 로그인 팝업 열기(위치 공유 단추가 로그인 안 했을 때 — ui/ride_share_send askLogin)
 export interface AccountDesk extends TicketDesk { askLogin(message:string):void }
 import {ticketTime, type SearchableStation} from '../lib/place-search.mts';   // 본체가 이미 받은 파일
+import {onPlaceNames} from '../lib/place-name.mts';import {loadPlaceNames} from '../lib/place-book.mts';   // 행사 · 명소의 번역된 이름(본체가 이미 받은 파일)
 import {createTicketStart} from './ticket_start.mts';   // 「어디로 갈까요?」에서 고른 승차권의 차례 · 다시 찾기
 import {bindSheetGrab, growSteps, SHEET_HIGH} from '../ui/sheet_grab.mts';   // 아래 시트 손잡이 공용 규칙(본체가 이미 받은 파일)
 import {createTimeWheel} from '../lib/time-wheel.mts';   // 길찾기 시각 고르기와 같은 바퀴(본체가 이미 받은 파일)
@@ -118,24 +119,25 @@ function chainHTML(t:Ticket, legs:readonly SlimLeg[]) {
   const rides = legs.filter(l => l.type !== 'walk');
   const names = [stationOnly(t.from.name), ...rides.slice(0, -1).map(l => l.to), stationOnly(t.to.name)], middle = (at:number) => at > 0 && at < names.length - 1 && rides[at - 1]?.type !== 'bus';   // middle: 갈아타는 지하철역
   const tag = rides.length > 1 ? tr('환승 {n}', { n: rides.length - 1 }) : rides.length ? tr('바로') : tr('걸어서');
-  return names.map((n, at) => `<span title="${esc(n)}">${esc(chainName(n!, middle(at)))}</span>`).join('<em>→</em>') + `<small>${tag}</small>`;
+  return names.map((n, at) => `<span title="${esc(n)}">${esc(chainName(n!, middle(at), at === 0 ? t.from : at === names.length - 1 ? t.to : undefined))}</span>`).join('<em>→</em>') + `<small>${tag}</small>`;
 }
-const chains = new Map<string, string>();   // 승차권 번호 + 출발 · 도착 · 물은 시각(다음 탈 날) → 그린 HTML(한 화면에서 다시 안 부름)
+const chains = new Map<string, readonly SlimLeg[]>();   // 승차권 번호 + 출발 · 도착 · 물은 시각(다음 탈 날) → 찾은 길(한 화면에서 다시 안 부름 · 이름이 늦게 오면 이것으로 다시 그린다)
 // put: 뒷면 첫 줄에 넣을 HTML(고른 경로 · 이미 찾은 길이면 바로, 아니면 길을 찾은 뒤)
 async function fillChain(t:Ticket, put:(html:string)=>void) {
   if (t.route) { put(chainHTML(t, t.route.legs)); return; }
   const at = routeAt(nextRideDay(t.days, t.depart, new Date()));   // 발권 화면의 경로 고르기와 같은 날 · 같은 거르기
   const key = `${t.id}|${t.from.lat},${t.from.lng}|${t.to.lat},${t.to.lng}|${at}`;   // 다음 탈 날이 바뀌면(화면을 오래 열어 두면) 다시 찾는다
-  if (chains.has(key)) { put(chains.get(key)!); return; }
+  const found = chains.get(key);
+  if (found) { put(chainHTML(t, found)); return; }
   let html:string;
   try {
     const {status, body} = await getJson<RouteAnswer>(routeUrl(t.from, t.to, at));
     const plan = status === 200 && body?.ok ? quickestRoute(body.plans || []) : null;
     if (!plan) throw new Error('no plan');
     html = chainHTML(t, plan.legs);
-    chains.set(key, html);
+    chains.set(key, plan.legs);
   } catch {
-    html = `<span>${esc(chainName(t.from.name))}</span><em>→</em><span>${esc(chainName(t.to.name))}</span><small>${tr('길을 찾지 못했어요')}</small>`;
+    html = `<span>${esc(chainName(t.from.name, false, t.from))}</span><em>→</em><span>${esc(chainName(t.to.name, false, t.to))}</span><small>${tr('길을 찾지 못했어요')}</small>`;
   }
   put(html);
 }
@@ -400,16 +402,26 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     savedTickets?.(tickets.length ? ticketStart.picks(tickets) : null);   // 「어디로 갈까요?」 펼침 목록도 같은 목록으로
     ticketsView.set({tickets, listTurn: ticketsView.state.listTurn + 1, flipped: tickets.map(() => false), chains: tickets.map(() => null)});
   }
-  function flipTicket(index:number) {
-    const view = ticketsView.state, ticket = view.tickets[index]!, turn = view.listTurn;
-    const flipped = [...view.flipped]; flipped[index] = !flipped[index];
-    ticketsView.set({flipped});
-    if (!flipped[index]) return;
+  function showChain(ticket:Ticket, index:number, turn:number) {
     fillChain(ticket, html => {   // 그사이 목록을 다시 받았으면(옛 카드가 빠졌으면) 그리지 않는다
       if (ticketsView.state.listTurn !== turn) return;
       const chains = [...ticketsView.state.chains]; chains[index] = html;
       ticketsView.set({chains});
     });
+  }
+  // 행사 · 명소의 번역된 이름이 늦게 왔다: 뒤집힌 카드의 첫 줄 · 발권 화면의 이름을 다시
+  onPlaceNames(() => {
+    const {tickets: shown, flipped, listTurn} = ticketsView.state;
+    ticketsView.set({});
+    flipped.forEach((back, index) => { const ticket = shown[index]; if (back && ticket) showChain(ticket, index, listTurn); });
+  });
+  function flipTicket(index:number) {
+    const view = ticketsView.state, ticket = view.tickets[index]!, turn = view.listTurn;
+    const flipped = [...view.flipped]; flipped[index] = !flipped[index];
+    ticketsView.set({flipped});
+    if (!flipped[index]) return;
+    void loadPlaceNames();
+    showChain(ticket, index, turn);
     countUse('ticket');
   }
   async function loadTickets() {
@@ -745,6 +757,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
 
   let deleteArmed = false, prefillSeq = 0;   // prefillSeq: 길찾기에서 연 발권 화면의 경로 채우기 — 다른 승차권을 열면 늦은 답을 버린다
   function openTicket(t:Ticket | null) {
+    void loadPlaceNames();
     prefillSeq++; editing = t || null; deleteArmed = false; lastField = null; routeSeq++; spotEpoch++; clearTimeout(placeTimer); placeSeq++; routeKind = 'all';   // 이전 승차권의 검색 · 위치 · 경로 답은 모두 버린다
     $('menuTicket').setAttribute('aria-label', t ? tr('승차권 고치기') : tr('승차권 발권'));
     closeWheel(false);

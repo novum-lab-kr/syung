@@ -6,7 +6,7 @@ import { lang, tr } from '../i18n/index.mts';
 import type { FilterSpecification, GeoJSONSource, Map as MapLibre, PointLike } from 'maplibre-gl';
 import { safeLink } from '../lib/course.mts';
 import type { CoursePlaceView } from '../lib/course.mts';
-import { addressLabel, placeLabel } from '../lib/place-name.mts';
+import { addressLabel, placeLabel, trustedShown } from '../lib/place-name.mts';
 import { linesText, linesWidth, withLines } from '../lib/label-lines.mts';
 import { metresBetween } from '../lib/place-search.mts';
 import { distanceText, eventLabel } from './events.mts';
@@ -66,8 +66,9 @@ const unsaid = (key:keyof PlaceWords, korean:string):string => {
   return key === 'address' ? addressLabel(korean) : korean;
 };
 const wordOf = (place:PlaceWords & { i18n?:PlaceI18n }, key:keyof PlaceWords):string => {
-  const said = place.i18n?.[lang()]?.[key];
-  return typeof said === 'string' && said.trim() ? said.trim() : unsaid(key, (place[key] ?? '').trim());
+  const said = place.i18n?.[lang()]?.[key], korean = (place[key] ?? '').trim();
+  if (typeof said !== 'string') return unsaid(key, korean);
+  return (key === 'name' ? trustedShown(korean, said) : said.trim()) || unsaid(key, korean);
 };
 
 // 핀 이름: 한글 · 한자는 행사와 같은 길이, 라틴 글자는 폭이 좁고 앞 낱말이 같은 곳이 많아(National Museum of …) 길게 두고 줄을 바꾼다
@@ -115,7 +116,7 @@ export function funPlaceView(place:FunPlace, detail:FunPlaceDetail | null | 'fai
 export const funPlaceTapInfo = (place:FunPlace) => ({ id: place.id, kind: place.kind, name: place.name.trim(), thumbnail: safeLink(place.thumbnail), lat: place.lat, lng: place.lng });
 
 // [가는 길]로 길찾기에 넘기는 이름: 번역이 있으면 그것, 없으면 한국어 원문 — 승차권 · 타고 가기에 저장되는 값이라 로마자로 바꾼 글(funPlaceView)을 넘기지 않는다
-export const funPlaceRouteName = (place:FunPlace):string => place.i18n?.[lang()]?.name?.trim() || place.name.trim();
+export const funPlaceRouteName = (place:FunPlace):string => trustedShown(place.name, place.i18n?.[lang()]?.name ?? '') || place.name.trim();
 
 const LABEL = { light: { color: '#6b675c', halo: '#ffffff' }, dark: { color: '#c9c4b6', halo: '#141414' } } as const;
 type Theme = keyof typeof LABEL;

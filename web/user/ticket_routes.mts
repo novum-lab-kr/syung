@@ -3,7 +3,7 @@
 // (한참 느린 길 빼기 · 환승 적게 / 덜 걷기 정렬은 뺐다 — 사용자 결정 2026-10-29). '가장 빠른 길' 태그 길은 늘 남는다.
 // 길찾기("어디로 갈까요?")는 이 거르기를 쓰지 않는다 — 서버(/api/route) 응답 모양도 그대로.
 import { lang, tr } from '../i18n/index.mts';
-import { placeWords } from '../lib/place-name.mts';
+import { spotWords } from '../lib/place-name.mts';
 import type { Plan } from '../lib/journey-ui.mts';
 import type { SlimRoute } from './tickets_view.tsx';
 
@@ -101,4 +101,5 @@ export function routeUrl(from:Spot, to:Spot, at?:string) {
 // 카드 · 뒷면 첫 줄의 이름 줄이기: 띄어쓰기를 뺀 글자가 10 이하면 그대로(띄어쓰기 포함), 11 이상이면 앞 3 ‥ 뒤 2 (사용자 요청 2026-10-29)
 export const shortName = (name:string) => name.replace(/\s/g, '').length >= 11 ? `${name.slice(0, 3)}‥${name.slice(-2)}` : name;
 // 승차권 뒷면 첫 줄의 이름: 한국어는 줄여 쓰고(shortName — 한글 길이 기준), 외국어는 읽을 이름으로 바꿔 줄이지 않는다(앱 app/src/account/tickets.ts chainName 과 같게)
-export const chainName = (name:string, station = false) => lang() === 'ko' ? shortName(name) : placeWords(name, station).main;
+// at: 출발 · 도착의 자리(행사 · 명소면 번역된 이름) · station: 가운데 갈아타는 역
+export const chainName = (name:string, station = false, at?:{ lat?:number; lng?:number }) => lang() === 'ko' ? shortName(name) : spotWords(name, at, station).main;

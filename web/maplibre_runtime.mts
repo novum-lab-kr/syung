@@ -2,7 +2,7 @@ import * as maplibregl from './vendor/maplibre-gl.mjs';
 import {tr,localizeDom,lang,withLang,publicWordsReady,stationName,lineName,liveText} from './i18n/index.mts';   // 화면 글 다국어(한국어 원문이 열쇠 · 사전은 index.html 첫 스크립트가 먼저 끼운 i18n/<언어>.js 전역)
 import {key,normStatus,createRouter,NEW_NAMES} from './lib/routing.mts';
 import {seoulSun,sunPosition as sunAt} from './lib/sun.mts';
-import {initJourney,forgetDraftHere} from './lib/journey-ui.mts';import {drawJourney,clearJourney} from './ui/journey_sheet.tsx';   // 길찾기 시트 몸통은 화면 조각(Preact)이 그린다
+import {learnPlaces} from './lib/place-name.mts';import './lib/place-book.mts';import {initJourney,forgetDraftHere} from './lib/journey-ui.mts';import {drawJourney,clearJourney} from './ui/journey_sheet.tsx';   // 길찾기 시트 몸통은 화면 조각(Preact)이 그린다
 import {createCoasterTrack} from './modes/coaster/track.mts';   // 롤코 선로 층
 import {createCoasterGeometry} from './modes/coaster/geometry.mts';   // 롤코 길 · 언덕 계산
 import {createCoasterMotion} from './modes/coaster/motion.mts';   // 롤코 주행 속도 · 탄 거리
@@ -1109,9 +1109,9 @@ map.on('load',()=>{
     let wheelAt=-Infinity;map.getCanvasContainer().addEventListener('wheel',()=>{wheelAt=performance.now()},{passive:true,capture:true});
     map.on('movestart',e=>pinFollow.start(!!e.originalEvent||performance.now()-wheelAt<250));map.on('move',()=>pinFollow.move());map.on('moveend',()=>pinFollow.end())}
   // 문화행사 층: 역 이름표 밑 · 켜져 있을 때만 받는다(설정에서 켠 이 기기 값 그대로)
-  eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),theme:effectiveTheme(),beforeId:'station-labels',onLoad:()=>drawEvents()});eventLayer.setEnabled(eventsOn);
+  eventLayer=createEventLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),theme:effectiveTheme(),beforeId:'station-labels',onLoad:()=>{if(eventLayer?.body?.events.length)learnPlaces('events',eventLayer.body.events);drawEvents()}});eventLayer.setEnabled(eventsOn);
   // 즐길 곳 층: 행사 층 바로 위 · 켜져 있을 때만 받는다. 줌 15 를 넘나들면 상단 줄의 「확대해서 보기」를 맞춘다
-  funLayer=createFunPlaceLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),theme:effectiveTheme(),beforeId:'station-labels',onLoad:()=>{if(funOn){drawKindBar();if(listTab==='sights')drawEvents()}}});funLayer.setEnabled(funOn);map.on('zoomend',()=>{if(funOn)drawKindBar()});
+  funLayer=createFunPlaceLayer({map,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),theme:effectiveTheme(),beforeId:'station-labels',onLoad:()=>{if(funLayer?.body?.places.length)learnPlaces('sights',funLayer.body.places);if(funOn){drawKindBar();if(listTab==='sights')drawEvents()}}});funLayer.setEnabled(funOn);map.on('zoomend',()=>{if(funOn)drawKindBar()});
   drawKindBar();   // 상단 줄(행사 · 가게 종류)
   // bus: below subway lines, using the existing detail sheet and settings controls.
   busLayer=createBusLayer({map,phone:PHONE,fetcher:(input,init)=>fetch(typeof input==='string'?serverUrl(input):input,withLang(init)),frameMs,requestRender:()=>trainFrameSoon(0),vehiclesOff:routeBrowsing,getExitCoordinates:()=>Object.values(exits).flat() as unknown as ReturnType<BusDeps['getExitCoordinates']&{}>,standAt:overlay.standAt,standKey:overlay.standKey,standFree:overlay.standFree,onSelect:view=>{   // bus: redraw only the train canvas; reserve exit pillars

@@ -9,10 +9,11 @@
 // 계획서 plans/task/20261204-syung-app-타고-가기-도착-맞추기-잠금-화면이-도착으로-끝났으면-앱으로-돌아올-때-.md "공통 스펙").
 // 네이티브 모듈은 iOS 에만 있다(modules/live-activity) — 없으면 아무것도 안 한다.
 import { requireOptionalNativeModule } from 'expo';
+import * as SecureStore from 'expo-secure-store';
 import { AppState } from 'react-native';
 import { lang, stationName, tr } from '../../../web/i18n/index.mts';
 import { walksHome, type RideCardView } from '../../../web/lib/ride-along.mts';
-import { busLabel, placeLabel } from '../../../web/lib/place-name.mts';
+import { busLabel, placeLabel, spotLabel } from '../../../web/lib/place-name.mts';
 import { shareBusStops } from '../../../web/lib/ride-share-send.mts';
 import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS } from '../i18n/t';
@@ -132,13 +133,24 @@ function stationPlace(ko: string): string {
   const name = stationName(ko), suffix = tr('{station}역', { station: '' }).trim();
   return lang() !== 'ko' && name.toLowerCase().endsWith(suffix.toLowerCase()) ? name : tr('{station}역', { station: name });
 }
-// 목적지: 우리 역이면 역 이름 번역(서버 services/i18n.py place 와 같은 글 — placeLabel 만 쓰면 「역」 없는 「서울숲」이 소리대로 바뀐다), 그 밖은 화면과 같은 장소 이름
+// 목적지: 우리 역이면 역 이름 번역(서버 services/i18n.py place 와 같은 글 — placeLabel 만 쓰면 「역」 없는 「서울숲」이 소리대로 바뀐다), 그 밖은 화면과 같은 장소 이름(행사 · 명소는 번역된 이름)
 const goalPlace = (to: string): string => {
   const station = stationName(to);
-  if (station === to) return placeLabel(to);
+  if (station === to) return spotLabel(to);
   return to.endsWith('역') ? stationPlace(to) : station;
 };
 const goalName = (to: string): string => labelOf(to, goalPlace) ?? to;
+// 띄울 때 적은 목적지 이름: 띄운 활동의 이름은 못 바꾸는데 번역된 이름 목록은 늦게 올 수 있어, 앱이 새로 떠도 그 활동을 알아보게 원문과 함께 기기에 둔다
+const GOAL_KEY = 'syung.ride-goal';
+function keepGoal(to: string, name: string) { try { SecureStore.setItem(GOAL_KEY, JSON.stringify([to, name])); } catch { /* 못 적으면 지금 이름 · 원문으로만 견준다 */ } }
+// 타고 가기가 끝나면(로그아웃 포함) 비운다. 덮어쓰기로 — 비동기 지우기(deleteItemAsync)는 바로 이어 적은 새 이름까지 지울 수 있다(account/placeHistory.ts 와 같다)
+function dropGoal() { try { if (SecureStore.getItem(GOAL_KEY)) SecureStore.setItem(GOAL_KEY, 'null'); } catch { /* 못 비우면 다음에 끝날 때 다시 */ } }
+function keptGoal(to: string): string | null {
+  try {
+    const kept: unknown = JSON.parse(SecureStore.getItem(GOAL_KEY) || 'null');
+    return Array.isArray(kept) && kept[0] === to && typeof kept[1] === 'string' ? kept[1] : null;
+  } catch { return null; }
+}
 
 // 맡기기 본문의 목적지 · 길(iOS · Android 공통) — 원문 칸 옆에 표시 이름을 매번 다시 싣는다(안 실으면 서버가 원문으로 돌아간다).
 //  위치 공유는 Label 을 안 받으니 planForServer 를 그대로 쓴다
@@ -234,10 +246,10 @@ async function register(activity: Shown) {
 }
 
 // 서버가 「슝 도착!」으로 끝냈나 — 끝났고(active 아님) 마지막 단계가 done. 시간이 다 돼 끝낸 것(step 그대로)은 아니다. to 가 있으면 목적지도 같아야 한다
-//  (띄울 때 적은 표시 이름 · 업데이트 전 앱이 띄운 활동은 원문)
+//  (띄울 때 적어 둔 이름 · 지금 표시 이름 · 업데이트 전 앱이 띄운 활동은 원문)
 function endedByServer(id: string | null, to?: string): boolean {
   const status = native?.status(id);
-  return !!status && status.state !== 'active' && status.step === 'done' && (to === undefined || status.destination === goalName(to) || status.destination === to);
+  return !!status && status.state !== 'active' && status.step === 'done' && (to === undefined || [to, goalName(to), keptGoal(to)].includes(status.destination));
 }
 
 // 띄운 활동이 있는 동안 1분마다 다시 맡긴다(register 가 hold 여부를 고른다 · 자리 바뀜은 followRideLeg 가 바로 보낸다)
@@ -412,7 +424,9 @@ async function begin(title: string, plan: RoutePlan, to: string, arrival: number
   const pending: Shown = { id: null, token: null, title, state, to, plan, rode: null };
   shown = pending;
   const first = arrivalNow(pending);
-  const started = await native.start(goalName(to), JSON.stringify({ ...state, arrivalAt: first.at, arrivalName: first.name }), LANG);   // 위젯 고정 낱말도 앱과 같은 언어(설정에서 고른 값 포함)
+  const goal = goalName(to);
+  if (goal !== to) keepGoal(to, goal);   // 한국어 화면은 원문 그대로라 적지 않는다
+  const started = await native.start(goal, JSON.stringify({ ...state, arrivalAt: first.at, arrivalName: first.name }), LANG);   // 위젯 고정 낱말도 앱과 같은 언어(설정에서 고른 값 포함)
   forget(started.ended);
   // 시작하는 동안 끝났거나 다른 것으로 바뀌었으면 방금 띄운 것을 치운다
   if (shown !== pending) { if (started.id) forget(await native.end(null, 0)); return; }
@@ -435,7 +449,7 @@ export function rideCardArrived(view: RideCardView | null): boolean {
 // 타고 가기 카드가 올 때마다 부른다. plan · to: 지금 타고 가는 경로와 목적지(모르면 시작하지 않는다)
 export function followRideCard(view: RideCardView | null, plan: RoutePlan | null, to: string) {
   if (!native) return;
-  if (!view) { serverDone = false; if (arrived) arrived = false; else endRideActivity(); return; }
+  if (!view) { serverDone = false; if (arrived) { arrived = false; dropGoal(); } else endRideActivity(); return; }
   if (rideCardArrived(view)) { serverDone = false; arriveRideActivity(view.title); return; }
   if (serverDone) return;   // 웹이 rideArrived 를 받아 곧 도착 카드를 보낸다
   arrived = false;
@@ -466,6 +480,7 @@ function arriveRideActivity(title: string) {
 // 타고 가기가 끝났다(그만두기 · 지도가 다시 떴는데 이어 갈 타고 가기가 없을 때도 — 앱이 꺼졌다 켜져 남은 것까지 치운다)
 export function endRideActivity() {
   if (!native) return;
+  dropGoal();
   const wasShown = !!shown?.id;
   shown = null;
   lockedHold = false;

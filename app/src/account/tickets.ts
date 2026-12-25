@@ -1,7 +1,7 @@
 // 내 승차권 목록(모듈 저장소 — 목록 화면과 발권 화면이 같이 본다). 서버 /api/me/tickets(웹과 같은 주소 · 모양).
 import { useSyncExternalStore } from 'react';
 import { call, errorMessage, planOf, ticketOf, type Place, type Plan, type PlanLeg, type SlimLeg, type SlimRoute, type Ticket, type TicketBody } from './api';
-import { endLabel } from '../i18n/placeName';
+import { endLabel, stopLabel } from '../i18n/placeName';
 import { LANG, t } from '../i18n/t';
 import type { TicketAlert } from './alert/time';
 import { readToken } from './token';
@@ -143,29 +143,38 @@ export async function findPlans(from: { lat: number; lng: number }, to: { lat: n
 const stationOnly = (name: string) => name.replace(/^(.+역)\s+\S*선$/, '$1');
 export interface Chain { names: string[]; tag: string }
 // 뒷면 이름: 한국어는 전처럼 줄여 쓰고(shortName — 한글 길이 기준), 외국어는 읽을 이름(역 이름 표 · 로마자)으로 바꿔 줄이지 않는다(줄이면 「Gas‥ex」 처럼 못 읽는다)
-export const chainName = (name: string) => (LANG === 'ko' ? shortName(name) : endLabel(name));
+export const chainName = ({ name, lat, lng }: Place) => (LANG === 'ko' ? shortName(name) : endLabel(name, { lat, lng }));
+const chainStop = (name: string) => (LANG === 'ko' ? shortName(name) : stopLabel(name));   // 사이의 역 · 정류장
 export function chainOf(ticket: Pick<Ticket, 'from' | 'to'>, legs: readonly { type: string; to?: string }[]): Chain {
   const rides = legs.filter(leg => leg.type !== 'walk');
-  const names = [stationOnly(ticket.from.name), ...rides.slice(0, -1).map(leg => leg.to ?? ''), stationOnly(ticket.to.name)].map(chainName);
+  const end = (place: Place) => chainName({ ...place, name: stationOnly(place.name) });
+  const names = [end(ticket.from), ...rides.slice(0, -1).map(leg => chainStop(leg.to ?? '')), end(ticket.to)];
   let tag = t('tickets.chainWalk');
   if (rides.length > 1) tag = t('tickets.chainTransfers', { n: rides.length - 1 });
   else if (rides.length) tag = t('tickets.chainDirect');
   return { names, tag };
 }
 // 고른 경로가 없는 옛 승차권: 다음 탈 날 그 시각으로 찾아 거른 뒤 가장 빠른 길로(웹 fillChain 과 같다)
-const chainCache = new Map<string, Chain>();
-export async function fillChain(ticket: Ticket): Promise<Chain> {
-  if (ticket.route) return chainOf(ticket, ticket.route.legs);
+// 이름은 그릴 때 만든다 — 번역된 이름 목록이 늦게 와도 뒷면이 따라 바뀌게 여기서는 길만 준다(못 찾으면 null)
+type ChainLegs = readonly { type: string; to?: string }[];
+const chainCache = new Map<string, ChainLegs>();
+export async function findChainLegs(ticket: Ticket): Promise<ChainLegs | null> {
+  if (ticket.route) return ticket.route.legs;
   const at = routeAt(nextRideDay(ticket.days, ticket.depart, new Date()));
   const key = `${ticket.id}|${ticket.from.lat},${ticket.from.lng}|${ticket.to.lat},${ticket.to.lng}|${at}`;
   const cached = chainCache.get(key);
   if (cached) return cached;
   const found = await findPlans(ticket.from, ticket.to, at);
   const plan = found.ok ? quickestRoute(found.plans) : null;
-  if (!plan) return { names: [chainName(ticket.from.name), chainName(ticket.to.name)], tag: t('tickets.noRoute') };
-  const chain = chainOf(ticket, plan.legs);
-  chainCache.set(key, chain);
-  return chain;
+  if (!plan) return null;
+  const legs = plan.legs.map(({ type, to: stop }) => ({ type, to: stop }));   // 이름 만들 칸만 둔다(길 모양까지 들고 있지 않게)
+  chainCache.set(key, legs);
+  return legs;
+}
+// legs: undefined 는 아직 찾는 중 · null 은 길 없음
+export function chainView(ticket: Ticket, legs: ChainLegs | null | undefined): Chain {
+  if (legs) return chainOf(ticket, legs);
+  return { names: [chainName(ticket.from), chainName(ticket.to)], tag: legs === null ? t('tickets.noRoute') : '' };
 }
 
 export const DAYS = [t('day.mon'), t('day.tue'), t('day.wed'), t('day.thu'), t('day.fri'), t('day.sat'), t('day.sun')];   // 1(월) … 7(일)

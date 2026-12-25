@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setLang} from '../web/i18n/index.mts';
+import {FAMOUS_PLACES} from '../web/lib/famous-places.mts';
+import {placeLabel} from '../web/lib/place-name.mts';
 import {funPlaceRows,funPlaceRowView,createFunPlaceLayer,funPlacePoints,funPlaceRouteName,funPlaceTapInfo,funPlaceView,funPlaceLook,funPlaceLabel,FUN_PLACES_URL,FUN_PLACE_LAYERS,FUN_PLACE_LOOK,FUN_PLACE_ZOOM,SIGHT_GROUPS} from '../web/map/fun_places.mts';
 
 const tower={id:'hp-1',kind:'landmark',lat:37.551,lng:126.988,thumbnail:'https://example.com/small.jpg',name:'남산서울타워',i18n:{en:{name:'N Seoul Tower'}}};
@@ -128,4 +130,33 @@ test('자세히 보기 주소: 그 언어 → 한국어 쪽 · http(s) 만 · �
   try{assert.equal(funPlaceView(tower,linked,[]).homepage,'http://ko.example.com')}finally{setLang('ko')}
   assert.equal(funPlaceView(tower,{...detail,homepage:'javascript:alert(1)'},[]).homepage,'');
   assert.equal(funPlaceView(tower,detail,[]).homepage,'');
+});
+
+test('목록의 틀린 외국어 이름은 지도 이름표 · 목록 줄 · 창 제목 · 가는 길 어디에도 안 나온다: 공식 이름 · 없으면 소리대로',()=>{
+  const wrongChung="Sookmyung Women's University Chung Young Yang Embroidery Museum";
+  const sight=(name,wrong,ja)=>({...tower,name,i18n:{en:{name:wrong},ja:{name:ja},'zh-Hans':{name:wrong},'zh-Hant':{name:wrong}}});
+  const daily=sight('북촌생활사박물관','Bukchon Museum','北村生活史博物館'),sookmyung=sight('숙명여자대학교 박물관',wrongChung,'スンミョン女子大学博物館'),buk=sight('서울시립 북서울미술관','Seoul Museum of Art (SeMA)','ソウル市立北ソウル美術館');
+  const shownAt=place=>[funPlaceView(place,null,[]).name,funPlaceView(place,{...detail,name:place.name,i18n:place.i18n},[]).name,funPlaceRowView({i:0,place,metres:10}).place.name];
+  const pin=place=>funPlacePoints(body([place])).features[0].properties.name.replace(/\s+/g,' ');
+  const official={en:'Seoul Museum of Art Buk Seoul','zh-Hans':'首尔市立北首尔美术馆','zh-Hant':'北首爾市立美術館'};
+  try{
+    for(const code of ['en','zh-Hans','zh-Hant']){
+      setLang(code);
+      const read=placeLabel(sookmyung.name);
+      assert.deepEqual(shownAt(sookmyung),[read,read,read]);
+      assert.equal(pin(sookmyung),funPlaceLabel(read).replace(/\s+/g,' '));
+      assert.equal(funPlaceRouteName(sookmyung),sookmyung.name);   // 번역이 없는 곳처럼 원문을 넘긴다(길 안내가 소리대로 적는다)
+      // 북촌박물관과 글이 같아도 이 박물관 이름이 맞다 — 목록 값 그대로
+      assert.deepEqual([...shownAt(daily),funPlaceRouteName(daily)],Array(4).fill('Bukchon Museum'));
+      assert.equal(pin(daily),funPlaceLabel('Bukchon Museum').replace(/\s+/g,' '));
+      assert.deepEqual([...shownAt(buk),funPlaceRouteName(buk)],Array(4).fill(official[code]));
+      assert.equal(pin(buk),funPlaceLabel(official[code]).replace(/\s+/g,' '));
+      assert.equal(FAMOUS_PLACES.find(place=>place.name===buk.name).i18n[code].name,official[code],'길 안내 장부와 같은 이름');
+      // 같은 외국어 이름의 진짜 주인은 그대로
+      assert.equal(funPlaceRouteName(sight('북촌박물관','Bukchon Museum','')),'Bukchon Museum');
+      assert.equal(funPlaceRouteName(sight('숙명여자대학교 정영양자수박물관',wrongChung,'')),wrongChung);
+    }
+    setLang('ja');for(const place of [daily,sookmyung,buk])assert.deepEqual([...shownAt(place),funPlaceRouteName(place)],Array(4).fill(place.i18n.ja.name));
+    setLang('ko');for(const place of [daily,sookmyung,buk])assert.deepEqual([...shownAt(place),funPlaceRouteName(place)],Array(4).fill(place.name));
+  }finally{setLang('ko')}
 });

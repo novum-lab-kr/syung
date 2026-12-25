@@ -3,6 +3,7 @@ import { LANG, LANG_HEADERS, t } from '../i18n/t';
 import { SERVER_ORIGIN } from '../config';
 import { eventKind, type EventKind } from '../sheets/eventKinds';
 import { courseView, eventText, eventWords, safeLink, type CoursePlaceView, type CourseResponse, type CourseView, type EventI18n, type EventWords } from '../../../web/lib/course.mts';
+import { learnPlaces, type NamedPlace } from '../../../web/lib/place-name.mts';
 import { findEvents, type PlaceHit } from '../../../web/lib/place-search.mts';
 
 export { courseView, eventText, safeLink };
@@ -33,6 +34,8 @@ export async function fetchEvents(): Promise<DayEvent[]> {
   const response = await fetch(`${SERVER_ORIGIN}/api/course/events`, { cache: 'no-store', headers: LANG_HEADERS });
   const answer: unknown = await response.json();
   if (!response.ok || !isRecord(answer) || answer.ok !== true || !Array.isArray(answer.events)) throw new Error('행사 응답이 다르다');
+  // 길 안내 이름도 이 번역으로. 이상한 줄이 섞여 못 배워도 행사 목록은 그대로 낸다
+  try { if (answer.events.length) learnPlaces('events', answer.events as NamedPlace[]); } catch { /* 이름은 소리대로 */ }
   return answer.events.flatMap((item: unknown) => eventOf(item) ?? []);
 }
 

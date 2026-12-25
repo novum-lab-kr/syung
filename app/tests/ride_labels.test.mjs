@@ -13,12 +13,14 @@ const HANGUL = /[가-힣]/;
 const GOAL = '광화문 교보문고';
 const BUS = { type: 'bus', route: '65남양주', from: '역삼초교', to: '세종문화회관', toward: '상계동', departs: '08:10', arrives: '08:30' };
 const PLAN = { arrives: '23:59', legs: [{ type: 'walk', seconds: 300 }, { type: 'ride', line: '2호선', from: '선릉', to: '교대', stations: [220, 221, 222, 223], departs: '08:00', arrives: '08:05' }, BUS, { type: 'walk', seconds: 60 }] };
+const GOAL_KEY = 'syung.ride-goal';
 const ON_BUS = { leg: 2, step: 'ride', trainNo: null, alightAt: null };
 
 async function rideNames(tag) {
   const card = { now: null, ended: [] };
   const fake = globalThis.fakeRide = {
     os: 'ios',
+    box: new Map(),
     modules: {
       LiveActivity: {
         isEnabled: () => true,
@@ -33,7 +35,7 @@ async function rideNames(tag) {
   };
   const stubs = {
     'expo-localization': `export const getLocales = () => [{ languageTag: '${tag}' }];`,
-    'expo-secure-store': 'export const getItem = () => null; export const setItem = () => undefined; export const setItemAsync = async () => undefined;',
+    'expo-secure-store': 'export const getItem = (key) => globalThis.fakeRide.box.get(key) ?? null; export const setItem = (key, value) => { globalThis.fakeRide.box.set(key, value); }; export const setItemAsync = async () => undefined;',
     'expo-crypto': "export const randomUUID = () => '11111111-2222-4333-8444-000000000001';",
     expo: 'export const requireOptionalNativeModule = (name) => globalThis.fakeRide.modules[name] ?? globalThis.fakeRide.modules.StopAlarm;',
     'react-native': 'export const Platform = { get OS() { return globalThis.fakeRide.os; } }; export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };',
@@ -64,7 +66,7 @@ async function rideNames(tag) {
   const { LANG } = await import('../src/i18n/t.ts');
   const live = await import('../src/map/liveActivity.ts');
   const android = await import('../src/map/androidRide.ts');
-  const { busLabel, placeLabel } = await import('../../web/lib/place-name.mts');
+  const { busLabel, learnPlaces, noteSpot, placeLabel } = await import('../../web/lib/place-name.mts');
   const settle = async () => { for (let round = 0; round < 12; round++) await new Promise((resolve) => setImmediate(resolve)); };
   const view = { title: 'card', sub: '', image: '', detour: false, flip: false, following: true };
   // 목적지 to 로 하나 띄워 맡긴 뒤 치운다 → 시작 값의 목적지 · 버스에 탔을 때 이름 · 맡긴 본문
@@ -75,7 +77,7 @@ async function rideNames(tag) {
     fake.onPushToken({ activityId: 'act-1', token: 'aa' });
     live.followRideLeg(ON_BUS);
     await settle();
-    const got = { destination, arrivalName: card.now.arrivalName, body: puts.at(-1), extra: await after() };
+    const got = { destination, arrivalName: card.now.arrivalName, body: puts.at(-1), extra: await after(), kept: fake.box.get(GOAL_KEY) };
     live.endRideActivity();
     live.followRideLeg(null);
     await settle();
@@ -107,6 +109,28 @@ async function rideNames(tag) {
   };
   const ended = { raw: resumed(GOAL), label: resumed(main.destination), other: resumed('서울숲') };
 
+  // 명소: 목록이 온 뒤 띄우면 번역된 이름 · 앱이 새로 떠 목록이 아직 없어도(장부를 비움) 띄울 때 적은 이름으로 그 활동을 알아본다
+  const PALACE = '창덕궁', at = { lat: 37.5794, lng: 126.991 };
+  learnPlaces('sights', [{ name: PALACE, ...at, i18n: { [LANG]: { name: 'Official Palace' } } }]);
+  noteSpot(PALACE, at);
+  const palace = await ride({ ...PLAN, legs: PLAN.legs.map((leg) => (leg.type === 'bus' ? { ...leg, to: PALACE } : leg)) }, PALACE);
+  const dropped = [fake.box.get(GOAL_KEY)];   // 그만두면(로그아웃도 같은 함수) 비운다
+  live.followRideCard(view, PLAN, PALACE);
+  await settle();
+  live.followRideCard({ ...view, done: true }, PLAN, PALACE);   // 도착 카드를 닫을 때도 비운다
+  await settle();
+  const arrivedKept = fake.box.get(GOAL_KEY);
+  live.followRideCard(null, null, '');
+  await settle();
+  dropped.push(fake.box.get(GOAL_KEY));
+  learnPlaces('sights', []);
+  if (palace.kept) fake.box.set(GOAL_KEY, palace.kept);   // 끝내지 못한 채 앱이 꺼졌다 새로 뜬 것
+  arrivals = 0;
+  live.forgetServerArrival();
+  card.now = { state: 'ended', step: 'done', destination: palace.destination };
+  live.resumeRideActivity(PALACE);
+  const sight = { destination: palace.destination, stop: palace.arrivalName, body: palace.body, kept: palace.kept, arrivedKept, dropped, arrivals, sound: placeLabel(PALACE) };
+
   fake.os = 'android';
   const count = puts.length;
   android.followAndroidRide(view, PLAN, GOAL);
@@ -116,7 +140,7 @@ async function rideNames(tag) {
   const androidPuts = puts.slice(count);
   android.followAndroidRide(null, null, '');
   await settle();
-  return { lang: LANG, main, odd, goals, ended, androidPuts, shared: live.planForServer(PLAN),
+  return { lang: LANG, main, sight, odd, goals, ended, androidPuts, shared: live.planForServer(PLAN),
     web: { goal: placeLabel(GOAL), from: placeLabel(BUS.from), to: placeLabel(BUS.to), toward: placeLabel(BUS.toward), route: busLabel(BUS.route) } };
 }
 
@@ -133,6 +157,17 @@ if (childLang) {
 
   for (const lang of ['en', 'ja', 'zh-Hans', 'zh-Hant']) {
     const got = run(lang), { main, web } = got;
+    test(`${lang}: 명소가 목적지면 잠금 화면 · 맡기기에 번역된 이름, 같은 이름의 정류장은 소리대로, 새로 뜬 앱도 도착을 알아본다`, () => {
+      const { sight } = got;
+      assert.equal(sight.destination, 'Official Palace');
+      assert.equal(sight.body.toLabel, 'Official Palace');
+      assert.equal(sight.body.to, '창덕궁');
+      assert.equal(sight.stop, sight.sound);
+      assert.equal(sight.arrivals, 1);
+      assert.equal(sight.kept, JSON.stringify(['창덕궁', 'Official Palace']));
+      assert.equal(sight.arrivedKept, sight.kept);
+      assert.deepEqual(sight.dropped, ['null', 'null']);   // 끝나면 목적지가 기기에 남지 않는다
+    });
     test(`${lang}: 시작 값 · 버스 내릴 곳 · 맡기기 본문이 같은 표시 이름이고 원문 칸은 그대로다`, () => {
       assert.equal(got.lang, lang);
       assert.equal(main.destination, web.goal);

@@ -16,7 +16,8 @@ const daysText = (days:number[]) => days.length ? days.map(day => DAYS[day - 1])
 
 // 앞면에 쓰는 칸(id 가 없으면 발권 화면의 미리보기) · 뒷면은 출발 · 도착 이름과 저장한 경로가 있는지까지 본다
 export interface TicketFaceData { id?:number | string | undefined; name:string; depart:string; days:number[] }
-export interface TicketCardData extends TicketFaceData { from:{ name:string }; to:{ name:string }; route?:object | null }
+interface TicketEnd { name:string; lat?:number; lng?:number }
+export interface TicketCardData extends TicketFaceData { from:TicketEnd; to:TicketEnd; route?:object | null }
 
 export function TicketFront({ ticket, today }:{ ticket:TicketFaceData; today:boolean }) {
   const name = ticket.name || tr('승차권'), label = ticket.name ? tr('{name}권', { name }) : name;   // 이름이 없으면 '승차권'(승차권권 아님)
@@ -39,7 +40,7 @@ export interface TicketCardProps {
 }
 // 누르면 뒤집기. '고치기 ›' · '지도에서 보기' · '경로 자세히' 는 카드를 뒤집지 않는다 — 누름은 카드의 onClick 이 class 로 나눈다
 export function TicketCard({ ticket, today, flipped, chain, mapping, steps, onFlip, onEdit, onMap, onSteps }:TicketCardProps) {
-  const waiting = `<span>${esc(chainName(ticket.from.name))}</span><em>→</em><span>${esc(chainName(ticket.to.name))}</span>`;
+  const waiting = `<span>${esc(chainName(ticket.from.name, false, ticket.from))}</span><em>→</em><span>${esc(chainName(ticket.to.name, false, ticket.to))}</span>`;
   return <><div class={flipped ? 'ticket flipped' : 'ticket'} onClick={event => {
     if ((event.target as Element).closest('.tk-steps-btn')) { event.stopPropagation(); onSteps(); return }
     if ((event.target as Element).closest('.tk-edit')) { event.stopPropagation(); onEdit(); return }

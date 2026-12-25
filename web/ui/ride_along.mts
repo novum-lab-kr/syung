@@ -5,7 +5,8 @@
 // 버스: 기다리는 동안은 정류장 도착(남은 시간)과 노선 버스 위치(곧 올 차가 정류장에 들어오면 탄 것 · 승강장 시간 전이면 놓침 — 2026-11-07 사용자 결정),
 // 탄 뒤에는 내 위치와 남은 정거장으로 · 탄 차는 슝 실시간 위치 대신 내 위치에 그린다(버스 안 GPS 가 더 정확 — 2026-11-07 사용자 결정)
 import { lineName, stationName, tr, withLang } from '../i18n/index.mts';
-import { placeLabel } from '../lib/place-name.mts';
+import { noteSpot, placeLabel } from '../lib/place-name.mts';
+import { loadPlaceNames } from '../lib/place-book.mts';
 import { serverUrl } from '../lib/server_url.mts';
 import { nextTurn } from '../lib/walk_turns.mts';   // 걷는 동안의 다음 회전(본체가 같은 단계에서 요청)
 import type { RideAlertSink } from './ride_alerts.mts';
@@ -992,11 +993,18 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
     train: null, zeroSince: 0, arrivals: null, arrivalsFor: -1, picked: null, pickedSaw: false, ringPick: null, due: null, arrivalsAt: 0, missed: new Set(), guessed: new Set(), stayed: 0, backed: false, busBoard: null, etas: null, etasAt: 0, car: null, missedAt: 0, ridden: null, busAt: 0, busFrom: null, walkBack: null, boardedMs: 0, settled: false, undo: null, choosing: false, waitFrom: {s: 0, at: Date.now()}, leftM: 0, waitByTime: false});
   // 「이 길로 출발」
   // fromName: 찾은 길의 출발 이름(개발자 기록 start 의 origin — 모르면 null · 앱 다리 rideBegin 의 from 이 없을 때)
+  // 목적지의 번역된 이름(외국어 화면 — 행사 · 명소): 목록을 받고, 이름만 아는 곳(앱 다리 · 이어 가기)도 같은 이름의 다른 곳과 가르게 길 끝 자리를 적는다. 늦게 오면 다음 tick 이 다시 그린다
+  function noteGoal(ride:Ride) {
+    void loadPlaceNames();
+    const end = endSpot();
+    if (end) noteSpot(ride.toName, {lng: end[0], lat: end[1]}, true);
+  }
   function start(plan:RidePlan, toName:string, fromName:string | null = null) {
     alerts?.ask();   // 브라우저 알림 권한: 누름 안에서 묻는다(D4 — 아직 안 정했을 때만)
     stop();
     ride = freshRide(plan, toName, Date.now());
     begin(plan);
+    noteGoal(ride);
     bus.routeOnly?.(true);
     const legs = ride.legs;
     following = true; cam = null;
@@ -1024,6 +1032,7 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
     stop();
     const legs = saved.plan.legs as RideLeg[];
     ride = {...freshRide(saved.plan, saved.toName, saved.startedMs), legs, steps: rideSteps(legs), at: saved.at, train: saved.train, boardedMs: saved.boardedMs, missed: new Set(saved.missed), waitFrom: {...saved.waitFrom}};
+    noteGoal(ride);
     const now = step()!;
     if (now.kind === 'done') { ride = null; keep(); return; }
     if (now.leg > 0) walked(now.leg - 1, null);   // 지나온 걷기는 흐리게(지금 걷기는 위치가 오면 tick 이 나눈다)

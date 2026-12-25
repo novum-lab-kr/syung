@@ -2,7 +2,7 @@
 // 줄 높이 고정(보통 40 · 이번 역 72) · 역 이름 20 / 34 · 노선 선 폭 4 · 역 점 14 — 선 · 점 · 글씨는 색연필(Crayon.tsx 알갱이 마스크 + 잔물결),
 // 위 끝 빗금 · 아래 끝 색연필 한 자루 · 역 점 왼쪽의 열차 그림(탄 것 34 · 다른 열차 26 반투명 · 1초 미끄러짐)까지 웹 그대로.
 // 이번 역이 바뀔 때 그 줄을 말풍선 위로 보이는 부분의 가운데로 스크롤한다(웹 scrollTop = 줄 번호 × 40 과 같은 자리).
-import { endLabel } from '../i18n/placeName';
+import { stopLabel } from '../i18n/placeName';
 import { t } from '../i18n/t';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
@@ -182,7 +182,7 @@ const ListRow = memo(function ListRow({ row, order, height, top, now, past, ahea
   }
   const color = row.color;
   const isLeg = row.kind === 'leg';
-  const name = isLeg ? row.text : endLabel(row.name);   // 역 줄 이름은 보일 때만 역 이름 표로(표에 없는 버스 정류장은 읽을 글로)
+  const name = isLeg ? row.text : stopLabel(row.name);   // 역 줄 이름은 보일 때만 역 이름 표로(표에 없는 버스 정류장은 읽을 글로)
   const edgeKind = row.kind === 'stop' ? row.edge : null;
   const marks = row.kind === 'stop' ? row.marks ?? [] : [];
   const others = marks.filter((mark) => !mark.mine);

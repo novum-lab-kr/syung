@@ -1,7 +1,7 @@
 // 즐길 곳 응답 읽기 · 창에 그릴 글자 셈(화면 · 네트워크 없음 — node 시험이 그대로 읽는다). 셈은 웹 web/map/fun_places.mts funPlaceView 와 같은 값.
 // 응답 모양은 서버 server/services/fun_places.py(계획서 20261222 「계약 정본」): 목록 GET /api/fun-places · 상세 GET /api/fun-places/detail?id=
 import { safeLink } from '../../../web/lib/course.mts';
-import { addressLabel, placeLabel } from '../../../web/lib/place-name.mts';
+import { addressLabel, placeLabel, trustedShown } from '../../../web/lib/place-name.mts';
 import { metresBetween } from '../../../web/lib/place-search.mts';
 import { inSightGroup, type SightGroup } from '../sheets/funPlaceKinds.ts';
 
@@ -50,9 +50,12 @@ function unsaid(key: keyof FunPlaceWords, korean: string): string {
   if (key === 'name') return placeLabel(korean);
   return key === 'address' ? addressLabel(korean) : korean;
 }
-export const wordOf = (place: FunPlaceWords & { i18n?: FunPlaceI18n }, key: keyof FunPlaceWords, lang: string): string => place.i18n?.[lang]?.[key] || unsaid(key, place[key] ?? '');
+export const wordOf = (place: FunPlaceWords & { i18n?: FunPlaceI18n }, key: keyof FunPlaceWords, lang: string): string => {
+  const shown = place.i18n?.[lang]?.[key] ?? '';
+  return (key === 'name' ? trustedShown(place.name ?? '', shown, lang) : shown) || unsaid(key, place[key] ?? '');   // 목록의 틀린 외국어 이름은 거른다(웹과 같은 함수)
+};
 // [가는 길]로 길찾기에 넘기는 이름: 번역이 없으면 한국어 원문 — 승차권 · 타고 가기에 저장되는 값이다(웹 funPlaceRouteName)
-export const funPlaceRouteName = (place: FunPlace, lang: string): string => place.i18n?.[lang]?.name || place.name;
+export const funPlaceRouteName = (place: FunPlace, lang: string): string => trustedShown(place.name, place.i18n?.[lang]?.name ?? '', lang) || place.name;
 
 // 「문화 · 명소」 시트의 명소 탭 줄: 기준점에서 가까운 차례 · 고른 묶음만(웹 funPlaceRows 와 같은 차례)
 export interface FunPlaceRow { place: FunPlace; metres: number }

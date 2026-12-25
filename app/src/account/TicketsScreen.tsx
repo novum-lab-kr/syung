@@ -3,6 +3,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Easing, Pressable, Text, View, type AccessibilityActionEvent } from 'react-native';
+import { loadPlaceNames, usePlaceNames } from '../data/placeBook';
+import { endLabel } from '../i18n/placeName';
 import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
@@ -12,7 +14,7 @@ import { LINE_COLORS, StepList } from './journey';
 import { size, ticket as look } from './literals';
 import { countUse } from './session';
 import { body, makeStyles, round } from './style';
-import { DAYS, chainName, daysText, fillChain, loadTickets, ticketListTurn, todayDay, useTickets, type Chain } from './tickets';
+import { DAYS, chainView, daysText, findChainLegs, loadTickets, ticketListTurn, todayDay, useTickets } from './tickets';
 import { Message, Screen } from './ui';
 import { TimeBell, bellLabel, openAlertSheet } from './alert/parts';
 import { commuteAlertHere } from './commuteAlert';
@@ -78,7 +80,7 @@ export function TicketsScreen() {
   const styles = useStyles();
   const theme = useTheme();
   // 발권 화면에서 돌아올 때마다 다시 받는다(웹도 서랍을 열 때 받는다)
-  useFocusEffect(useCallback(() => { void loadTickets(); }, []));
+  useFocusEffect(useCallback(() => { void loadTickets(); void loadPlaceNames(); }, []));
   return (
     <Screen title={t('tickets.title')}>
       {list.status === 'loading' && <ActivityIndicator color={theme.color.ink} style={styles.wait} />}
@@ -126,17 +128,18 @@ function Card({ ticket }: { ticket: Ticket }) {
   const reduced = useReducedMotion();
   const [turn] = useState(() => new Animated.Value(0));
   const [flipped, setFlipped] = useState(false);
-  const [chain, setChain] = useState<Chain | null>(null);
+  const [legs, setLegs] = useState<Awaited<ReturnType<typeof findChainLegs>> | undefined>(undefined);
+  usePlaceNames();   // 번역된 이름이 늦게 오면 뒷면을 다시 그린다
   const [opened, setOpened] = useState(false);
   const flip = () => {
     const next = !flipped;
     setFlipped(next);
     Animated.timing(turn, { toValue: next ? 1 : 0, duration: reduced ? 0 : FLIP_MS, easing: Easing.bezier(0.3, 0.7, 0.2, 1.1), useNativeDriver: true }).start();
     if (!next) return;
-    void fillChain(ticket).then(setChain);
+    void findChainLegs(ticket).then(setLegs);
     countUse('ticket');
   };
-  const names = chain?.names ?? [chainName(ticket.from.name), chainName(ticket.to.name)];
+  const chain = chainView(ticket, legs);
   // 화면 읽기는 카드를 단추 하나로 읽어 안쪽 도장을 짚지 못한다 — 카드의 동작으로도 같은 시트를 연다
   const alertAction = commuteAlertHere ? {
     accessibilityActions: [{ name: 'alert', label: bellLabel(ticket) }],
@@ -150,9 +153,9 @@ function Card({ ticket }: { ticket: Ticket }) {
         </Animated.View>
         <Animated.View pointerEvents={flipped ? 'auto' : 'none'} style={[styles.face, styles.back, { transform: [{ perspective: 900 }, { rotateY: turn.interpolate(BACK_TURN) }] }]}>
           <View style={styles.perforation} />
-          <Text style={[styles.chain, !chain && styles.chainWait]} numberOfLines={2}>
-            {names.map((each, index) => <Text key={`${index}${each}`}>{index > 0 && <Text style={styles.arrow}>{' → '}</Text>}{each}</Text>)}
-            {chain?.tag ? <Text style={styles.chainTag}>{`  ${chain.tag}`}</Text> : null}
+          <Text style={[styles.chain, legs === undefined && styles.chainWait]} numberOfLines={2}>
+            {chain.names.map((each, index) => <Text key={`${index}${each}`}>{index > 0 && <Text style={styles.arrow}>{' → '}</Text>}{each}</Text>)}
+            {chain.tag ? <Text style={styles.chainTag}>{`  ${chain.tag}`}</Text> : null}
           </Text>
           {ticket.route && (
             <Pressable onPress={() => setOpened(!opened)} accessibilityRole="button" accessibilityState={{ expanded: opened }} hitSlop={6} style={styles.alts}>
@@ -169,7 +172,7 @@ function Card({ ticket }: { ticket: Ticket }) {
           </View>
         </Animated.View>
       </Pressable>
-      {opened && ticket.route && <View style={styles.steps}><StepList legs={ticket.route.legs} ends={{ from: ticket.from.name, to: ticket.to.name }} colors={LINE_COLORS} /></View>}
+      {opened && ticket.route && <View style={styles.steps}><StepList legs={ticket.route.legs} ends={{ from: endLabel(ticket.from.name, ticket.from), to: endLabel(ticket.to.name, ticket.to) }} colors={LINE_COLORS} /></View>}
     </>
   );
 }

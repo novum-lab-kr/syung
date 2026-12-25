@@ -6,7 +6,7 @@ import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type 
 import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { addressLabel, placeWords } from '../../../web/lib/place-name.mts';
+import { addressLabel, spotWords } from '../../../web/lib/place-name.mts';
 import { distanceText, inkOn, type PlaceHit } from '../../../web/lib/place-search.mts';
 import { BackIcon, CloseIcon, SearchIcon } from '../components/Icons';
 import type { Ticket } from '../account/api';
@@ -24,7 +24,7 @@ import { useTheme } from '../theme/useTheme';
 export const PLACE_SEARCH_LABEL = t('search.label');
 const MIN_ASK = 2;
 // 외국어 화면은 읽을 이름 + 흐린 한국어 원문(웹 place_search wordsOf 와 같다 · 행사 제목은 장소 이름이 아니라 그대로) — 고른 값 · 찾기 맞춤은 한국어 원문(hit.name) 그대로
-const wordsOf = (hit: PlaceHit) => (hit.event ? { main: hit.name, ko: '' } : placeWords(hit.name, Boolean(hit.lines)));
+const wordsOf = (hit: PlaceHit) => (hit.event ? { main: hit.name, ko: '' } : spotWords(hit.name, hit, Boolean(hit.lines)));
 
 // 웹 .jstep: 시트 맨 위 모서리 44 단추(손잡이 줄에 얹는다 — Sheet corner 로 넘겨 시트 기준 top 0 · 옆 6) — 돌아갈 곳이 있으면 왼쪽 「뒤로」, 없으면 오른쪽 「닫기」
 export function JourneyStep({ canBack, onPress }: { canBack: boolean; onPress(): void }) {
@@ -102,7 +102,7 @@ function SearchCombo({ open, picks, onPast, children }: { open: boolean; picks: 
         <Animated.View onLayout={({ nativeEvent: { layout } }) => setListHeight(layout.height)} accessibilityLabel={t('picks.label')} style={[styles.picks, room, { top: fieldHeight + PICK_GAP, borderColor: theme.color.rule, backgroundColor: theme.color.paper, boxShadow: dark ? '0 6px 18px rgba(0,0,0,.45)' : '0 6px 18px rgba(20,20,20,.12)' }]}>
           <Animated.ScrollView ref={scroll?.innerList} onLayout={({ nativeEvent: { layout } }) => fit({ view: layout.height })} onContentSizeChange={(_width, content) => fit({ content })}
             nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.picksBody}>
-            {picks.tickets.map((ticket, index) => row(`ticket-${ticket.id}`, `${ticket.name}, ${endLabel(ticket.from.name)} → ${endLabel(ticket.to.name)}`,
+            {picks.tickets.map((ticket, index) => row(`ticket-${ticket.id}`, `${ticket.name}, ${endLabel(ticket.from.name, ticket.from)} → ${endLabel(ticket.to.name, ticket.to)}`,
               (rowColor) => <TicketMark dark={dark} gap={rowColor} />, ticket.name, () => picks.onTicket(index)))}
             {picks.places.map((hit) => {
               const { main, ko } = wordsOf(hit);

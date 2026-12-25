@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { tr } from '../i18n/index.mts';
 import type { SavedTicket } from '../lib/journey-ui.mts';
-import { placeLabel, placeWords } from '../lib/place-name.mts';
+import { spotLabel, spotWords } from '../lib/place-name.mts';
 import type { PlaceHit } from '../lib/place-search.mts';
 import { PAST_CLOCK, TICKET_PAIR } from './icons.tsx';
 import { KoName, PlaceSearchField } from './place_search.tsx';
@@ -72,8 +72,8 @@ export function SearchCombo({ tickets, history, value, onInput, onClear, onEnter
       combo={count ? { role: 'combobox', 'aria-expanded': open, 'aria-controls': LIST_ID, 'aria-autocomplete': 'none', ...(active >= 0 ? {'aria-activedescendant': `${LIST_ID}${active}`} : {}) } : {}} />
     {/* 줄을 누르는 순간 입력칸 포커스가 먼저 빠져 목록이 사라지지 않게 mousedown 을 막는다 */}
     {open && <ul class="psc-list" id={LIST_ID} ref={list} role="listbox" aria-label={tr('승차권과 지난 장소')} onMouseDown={event => event.preventDefault()}>
-      {tickets.map((ticket, index) => <li {...row(index, `${ticket.name}, ${placeLabel(ticket.from.name)} → ${placeLabel(ticket.to.name)}`)}>{TICKET_PAIR}<span>{ticket.name}</span></li>)}
-      {history.map((hit, at) => { const { main, ko } = placeWords(hit.name, !!hit.lines); return <li {...row(tickets.length + at, `${tr('지난 장소')}, ${main}`)}>{PAST_CLOCK}<span>{main}<KoName ko={ko} /></span></li>; })}
+      {tickets.map((ticket, index) => <li {...row(index, `${ticket.name}, ${spotLabel(ticket.from.name, ticket.from)} → ${spotLabel(ticket.to.name, ticket.to)}`)}>{TICKET_PAIR}<span>{ticket.name}</span></li>)}
+      {history.map((hit, at) => { const { main, ko } = spotWords(hit.name, hit, !!hit.lines); return <li {...row(tickets.length + at, `${tr('지난 장소')}, ${main}`)}>{PAST_CLOCK}<span>{main}<KoName ko={ko} /></span></li>; })}
     </ul>}
   </div>;
 }

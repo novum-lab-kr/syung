@@ -2,7 +2,7 @@
 // 카드 · 정보 화면(역 목록)은 타고 가기와 같은 것(components/ride_card drawRideCard)을 쓰고, 여기서는 친구 쪽 글로 RideCardView 를 짓는다(2026-12-04 사용자 「타고 가는 화면처럼」).
 // 계약 정본: server/routes/ride_share.py · server/services/ride_share.py share_view(좌표 없음 — D1 · 도착 시각 arrivesAt 은 타는 중이면 지금 구간 내릴 역, 아니면 목적지 계획 시각 — 2026-12-17)
 import { lineName, stationName, tr, trPieces } from '../i18n/index.mts';
-import { busLabel, placeLabel, placeWords } from './place-name.mts';
+import { busLabel, placeLabel, spotWords } from './place-name.mts';
 import { rideList, type RideCardView, type RideListRow, type RideListView, type RideSaid, type RideTrainLeg, type RideWhere } from './ride-along.mts';
 
 // 서버 답 — 따라가는 중(status walk · wait · ride) / 도착(30분까지) / 끝(끈 · 바꿔 낀 · 만료 · 없는 번호 · 기능 꺼짐 모두 같은 답)
@@ -124,7 +124,7 @@ export function shareNames(reply:ShareReply):ShareReply {
   const place = (spot:ShareTransfer | null) => spot && { ...spot, station: named(spot.station, spot.vehicle) };
   const board = reply.board && { ...reply.board, station: named(reply.board.station, reply.board.vehicle), stations: listed(reply.board.stations, reply.board.vehicle) };
   return {
-    ...reply, to: placeWords(reply.to, true).main, from: reply.from && placeWords(reply.from, true).main,
+    ...reply, to: spotWords(reply.to, null, true).main, from: reply.from && spotWords(reply.from, null, true).main,
     now: reply.now && named(reply.now, reply.vehicle), next: reply.next && named(reply.next, reply.vehicle),
     stations: listed(reply.stations, reply.vehicle), transfer: place(reply.transfer), board, legs,
   };

@@ -3,7 +3,7 @@
 import { lineName, tr } from '../i18n/index.mts';
 import type { ComponentChildren, InputHTMLAttributes } from 'preact';
 import { distanceText, inkOn, type PlaceHit } from '../lib/place-search.mts';
-import { addressLabel, placeWords } from '../lib/place-name.mts';
+import { addressLabel, spotWords } from '../lib/place-name.mts';
 import { startWhereMotion } from '../lib/where_motion.mts';
 import { EVENT_PIN } from './icons.tsx';
 import { eventKindColor, eventKindLabel } from '../map/events.mts';
@@ -34,7 +34,7 @@ function marks(text:string, query:string) {
   return at < 0 ? text : <>{text.slice(0, at)}<mark>{wanted}</mark>{text.slice(at + wanted.length)}</>;
 }
 // 외국어 화면은 읽을 이름 옆에 흐린 한국어 원문(간판과 맞춰 보게) — 행사 제목은 장소 이름이 아니라 그대로
-const wordsOf = (hit:PlaceHit) => hit.event ? {main: hit.name, ko: ''} : placeWords(hit.name, !!hit.lines);
+const wordsOf = (hit:PlaceHit) => hit.event ? {main: hit.name, ko: ''} : spotWords(hit.name, hit, !!hit.lines);
 export const KoName = ({ ko }:{ ko:string }) => ko ? <> <small class="ko-name" lang="ko">{ko}</small></> : null;
 const Marked = ({ hit, query }:{ hit:PlaceHit; query:string }) => { const { main, ko } = wordsOf(hit); return <span class="ps-name"><b>{marks(main, query)}</b>{ko && <> <small class="ko-name" lang="ko">{marks(ko, query)}</small></>}</span>; };
 const tileOf = (hit:PlaceHit) => { if (hit.lines) return <span class="ps-tile station">{TRAIN}</span>; return hit.event ? <span class="ps-tile event" style={`--ev:${eventKindColor(hit.event.kind)}`}>{EVENT}</span> : <span class="ps-tile">{PIN}</span>; };   // 행사 칸 색 = 그 분류 색(--ev · 지도 핀과 같은 색)
@@ -106,7 +106,7 @@ export const PlacePickedSheet = ({ hit, notice = '', crowd = null, only = null, 
 export interface PlaceEndsCardProps { fixedName:string; fixed:'from' | 'to'; value?:string; onInput?:(text:string)=>void; onClear?:()=>void; onEnter?:()=>void }
 // 한쪽이 정해지고 다른 쪽을 찾는 칸(발권 화면 장소 칸처럼 점선으로 나눈다)
 export const PlaceEndsCard = ({ fixedName, fixed, value = '', onInput = noop, onClear = noop, onEnter = noop }:PlaceEndsCardProps) => {
-  const fixedWords = placeWords(fixedName);
+  const fixedWords = spotWords(fixedName);
   const row = <div class="ps-end"><i class={`jdot ${fixed}`} aria-hidden="true"></i><span><small>{fixed === 'from' ? tr('출발') : tr('도착')}</small><b>{fixedWords.main}</b><KoName ko={fixedWords.ko} /></span></div>;
   const field = <PlaceSearchField value={value} label={fixed === 'from' ? tr('도착지') : tr('출발지')} onInput={onInput} onClear={onClear} onEnter={onEnter} />;
   return <div class="ps-route">{fixed === 'from' ? <>{row}{field}</> : <>{field}{row}</>}</div>;

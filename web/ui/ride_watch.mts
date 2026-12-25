@@ -2,6 +2,7 @@
 // 지도는 보여 주지 않는다(2026-12-04 23:55 사용자 · 지도 앱과 떼어 냄 2026-12-08 d1) — 타고 가기 정보 화면(풍경 + 역 목록 + 새싹이 말풍선 · components/ride_card drawRideCard)만 보기 전용으로 그린다.
 // 서버 답(GET /api/ride/share/<번호> · 20초마다)을 lib/ride-share shareCard 로 카드(RideCardView)로 바꾼다. 좌표는 서버가 주지 않는다(D1).
 import { publicWordsReady, withLang } from '../i18n/index.mts';
+import { loadPlaceNames } from '../lib/place-book.mts';
 import { serverUrl } from '../lib/server_url.mts';
 import { characterOf, type RideCardView } from '../lib/ride-along.mts';
 import { readShareReply, shareCard, shareDevice, shareEndedView, shareNames, shareSettled, shareStoreLinks, SHARE_POLL_MS, type ShareReply } from '../lib/ride-share.mts';
@@ -74,5 +75,6 @@ export function createRideWatch({ id, drawRideCard, look, lineColor }:RideWatchD
   draw();
   // 한국어가 아니면 첫 스크립트가 받기 시작한 역 · 노선 이름(i18n/names · live)을 기다렸다 다시 그린다(같은 글이면 draw 가 건너뛴다)
   void publicWordsReady().then(draw);
+  void loadPlaceNames().then(draw);   // 행사 · 명소의 번역된 이름
   if (!reply || !shareSettled(reply)) void poll();
 }

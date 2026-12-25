@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KoName } from '../components/KoName';
+import { loadPlaceNames, usePlaceNames } from '../data/placeBook';
 import { endLabel, endWords } from '../i18n/placeName';
 import { t } from '../i18n/t';
 import { routeTagText } from '../i18n/serverWords';
@@ -169,6 +170,8 @@ export function TicketEditScreen() {
   const newAlert = useAlertDraft().alert;
   // 시트에서 바꾼 알림이 이 화면의 줄에도 바로 보이게 목록에서 읽는다(editing 은 화면을 연 때의 값이다)
   const list = useTickets();
+  usePlaceNames();   // 번역된 이름이 늦게 오면 두 칸 · 경로를 다시 그린다
+  useEffect(() => { void loadPlaceNames(); }, []);
   const savedAlert = (list.status === 'ready' && list.tickets.find(ticket => ticket.id === editing?.id)?.alert) || null;
   useEffect(() => { clearAlertDraft(); return clearAlertDraft; }, []);
   useEffect(() => { setAlertDraft({ name: name.trim(), depart: time, route }); }, [name, time, route]);
@@ -457,7 +460,7 @@ function PlaceField({ which, place, inputRef, onPick, onHere, onChanging, onLeav
         <View style={[styles.placeDot, which === 'to' && styles.placeDotTo]} />
         <View style={styles.placeBody}>
           <Text style={styles.placeLabel}>{label}</Text>
-          <TextInput ref={inputRef} value={active ? query : endLabel(place?.name ?? '')} onChangeText={text => { setQuery(text); setTyped(true); onChanging(); }} placeholder={empty} placeholderTextColor={form.placeholder} maxLength={40}
+          <TextInput ref={inputRef} value={active ? query : endLabel(place?.name ?? '', place)} onChangeText={text => { setQuery(text); setTyped(true); onChanging(); }} placeholder={empty} placeholderTextColor={form.placeholder} maxLength={40}
             selectTextOnFocus accessibilityLabel={aria} returnKeyType="search" autoComplete="off" style={styles.placeInput}
             onFocus={() => { setQuery(place?.name ?? ''); setTyped(false); setRows([]); setActive(true); onChanging(); }} onBlur={() => { setActive(false); if (typed) onLeave(query.trim()); }} />
         </View>
@@ -468,7 +471,7 @@ function PlaceField({ which, place, inputRef, onPick, onHere, onChanging, onLeav
           {typeof rows === 'string' ? <Text style={styles.listEmpty}>{rows}</Text> : rows.map((row, index) => (
             <Pressable key={`${row.lat},${row.lng},${row.name}`} accessibilityRole="button" style={[styles.listRow, index === rows.length - 1 && styles.listRowLast]}
               onPress={() => { onPick({ name: row.name, lat: row.lat, lng: row.lng }); setActive(false); setQuery(''); setTyped(false); }}>
-              <Text style={styles.listName} numberOfLines={1}>{endLabel(row.name)}<KoName ko={endWords(row.name).ko} size={tokens.text[14]} /></Text>
+              <Text style={styles.listName} numberOfLines={1}>{endLabel(row.name, row)}<KoName ko={endWords(row.name, row).ko} size={tokens.text[14]} /></Text>
               {row.address ? <Text style={styles.listAddress} numberOfLines={1}>{addressLabel(row.address)}</Text> : null}
             </Pressable>
           ))}
@@ -500,7 +503,7 @@ function RoutePicker({ pick, from, to, time, onKind, onChoose, onBack, onUse }: 
   useEffect(() => clearRoutePreview, []);
   const parts = timeParts(time);
   const weekday = DAYS[(pick.when.getDay() + 6) % 7];
-  const ends = { from: endLabel(from?.name ?? t('place.from')), to: endLabel(to?.name ?? t('place.to')) };
+  const ends = { from: endLabel(from?.name ?? t('place.from'), from), to: endLabel(to?.name ?? t('place.to'), to) };
   const foot = chosen && filter?.order.length ? (
     <View style={[styles.foot, { paddingBottom: tokens.space[3] + insets.bottom }]}>
       <Pressable onPress={() => onUse(chosen)} accessibilityRole="button" style={styles.save}><Text style={styles.saveText}>{t('ticketEdit.useRoute')}</Text></Pressable>

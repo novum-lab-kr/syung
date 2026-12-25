@@ -4,7 +4,7 @@
 //  땅 위↔승강장 90초(STATION_ACCESS)는 지하철 바로 앞뒤 걷기(출발 · 도착 역 걷기 · 역 ↔ 정류장 갈아타기 · 경유지 앞뒤 역 걷기)에 들어 있고 정류장끼리 · 걷기만 · 다시 찾은 걷기(walk=1)에는 없다(walkAccessS).
 //  같은 역 갈아타기는 구간 사이 시각 차(GTFS 최소 환승)
 import { lineName, stationName, tr, trPieces } from '../i18n/index.mts';
-import { busLabel, placeLabel } from './place-name.mts';
+import { busLabel, placeLabel, spotLabel } from './place-name.mts';
 import type { TurnView } from './walk_turns.mts';
 export type LngLat = readonly [number, number];
 
@@ -370,7 +370,7 @@ const placeOf = (leg:RideTrainLeg | RideBusLeg, name:string) => leg.type === 'bu
 //  「…역」은 그 언어의 역 꼴(번역이 이미 Station · 駅 · 站 으로 끝나면 다시 붙이지 않는다). 그 밖은 장소 이름
 function goalLabel(to:string):string {
   const station = stationName(to);
-  if (station === to) return placeLabel(to);
+  if (station === to) return spotLabel(to);
   const suffix = tr('{station}역', { station: '' }).trim().toLowerCase();
   return to.endsWith('역') && !station.toLowerCase().endsWith(suffix) ? tr('{station}역', { station }) : station;
 }

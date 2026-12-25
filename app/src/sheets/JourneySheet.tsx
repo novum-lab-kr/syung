@@ -1,6 +1,8 @@
 // 길찾기 시트: web/ui/journey_sheet.tsx(구조 · 문구) + web/lib/journey-ui.mts(상태 · 셈 · 요청) + syung.css(.j*).
 // 마지막 검색(JourneyMemory)은 다른 시트(역 · 발권)가 잠깐 자리를 차지하거나 타고 가는 동안에도 경로와 함께 남아야 하니 부모가 들고, 시트는 열릴 때 받아 되돌리고 바뀌면 onMemory 로 알린다. 시트를 닫으면(onClose) 부모가 길찾기를 끝낸다.
 import { endLabel, endWords } from '../i18n/placeName';
+import { noteSpot } from '../../../web/lib/place-name.mts';
+import { loadPlaceNames, usePlaceNames } from '../data/placeBook';
 import { LANG_HEADERS, t } from '../i18n/t';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Animated, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -165,10 +167,13 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const here = myLocation !== null;
+  const placeNames = usePlaceNames();   // 행사 · 명소의 번역된 이름(외국어 화면)
+  useEffect(() => { void loadPlaceNames(); }, []);
   const [last, setLast] = useState<JourneyMemory | null>(initial ? null : memory);
   const [texts, setTexts] = useState<Record<EndKind, string>>(() => {
     if (!initial && memory) return { from: memory.from, to: memory.to };
     const start = here ? HERE : '';
+    if (initial) noteSpot(initial.place.name, initial.place);
     if (initial?.end === 'from') return { from: initial.place.name, to: '' };
     if (initial?.end === 'to') return { from: start, to: initial.place.name };
     return { from: start, to: '' };
@@ -306,6 +311,16 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
     return fromText.trim() === HERE && myLocation ? { lat: myLocation[1], lng: myLocation[0], live: true } : null;
   };
 
+  // 고른 끝의 자리를 이름과 함께 적어 둔다 — 요약 · 경로 · 타고 가기 · 잠금 화면이 같은 이름의 다른 곳과 가른다(웹 journey-ui noteEnds)
+  function noteEnds(now: Record<EndKind, string>) {
+    for (const end of ['from', 'to'] as const) { const place = picked.current[end]; if (place) noteSpot(now[end], place); }
+  }
+  // 경로의 끝으로 쓸 이름: 행사는 보이는 번역이 아니라 한국어 원문으로(서버 · 지도 · 저장에 그대로 간다)
+  const endNameOf = (hit: PlaceHit) => {
+    const event = hit.event && events?.[hit.event.i];
+    return event && event.lat === hit.lat && event.lng === hit.lng ? event.original.name : endName(hit);
+  };
+
   function next(now: Record<EndKind, string>, whenNow: When) {
     const missing = missingEnd(fromOf(now.from), picked.current.to);
     if (!missing) { void go(now, whenNow); return; }
@@ -327,6 +342,7 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
   async function go(now: Record<EndKind, string>, whenNow: When) {
     const from = fromOf(now.from);
     const to = picked.current.to;
+    noteEnds(now);
     goSeq.current += 1;
     chosen.current = null;
     const mine = goSeq.current;
@@ -391,6 +407,7 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
       const start = fromSaved ? { ...item.from } : spot && !here && hasConsent() ? { ...spot, name: HERE, live: true as const } : null;
       picked.current = { from: start, to: { ...item.to } };
       setTexts(now);
+      noteEnds(now);
       return now;
     };
     fill(false, null);
@@ -476,7 +493,7 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
   }
   // 「여기서 출발」 · 「여기로 도착」: 도착이고 내 위치를 알면 바로 경로, 아니면 다른 쪽을 찾는다
   function chooseEnd(which: EndKind, hit: PlaceHit) {
-    const name = endName(hit);
+    const name = endNameOf(hit);
     const other = which === 'from' ? 'to' : 'from';
     if (stage === 'picked' && placeHit) setTrail({ hit, search });   // 받은 hit(주소를 기다렸다 넣은 이름까지) — 보통은 placeHit 그대로
     picked.current = { ...picked.current, [which]: { lat: hit.lat, lng: hit.lng, name, ...(hit.kind ? { kind: hit.kind } : {}) } };
@@ -487,6 +504,7 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
       void go(now, when);
       return;
     }
+    noteSpot(name, hit);
     picked.current[other] = null;
     setTexts((before) => ({ ...before, [which]: name, [other]: '' }));
     openSearch(other, { end: which, name });
@@ -497,7 +515,7 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
     if (!fixed) { setPlaceHit(hit); setStage('picked'); setMarker(hit); onPlace(hit); return; }
     const fixedEnd = picked.current[fixed.end];
     if (fixedEnd && Math.abs(fixedEnd.lat - hit.lat) < 0.0003 && Math.abs(fixedEnd.lng - hit.lng) < 0.0003) { setNotice(t('journey.sameEnds')); return; }
-    const name = endName(hit);
+    const name = endNameOf(hit);
     picked.current[search.which] = { lat: hit.lat, lng: hit.lng, name, ...(hit.kind ? { kind: hit.kind } : {}) };
     const now = { ...texts, [search.which]: name };
     setTexts(now);
@@ -813,7 +831,8 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
     if (moved && moveTo) showRoute(moveTo);
   }
 
-  const views = useMemo(() => (last ? last.plans.map((plan) => planView(plan, { from: last.from, to: last.to }, colors)) : []), [colors, last]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- placeNames: 번역된 이름 목록이 늦게 오면 끝 이름을 다시 만든다
+  const views = useMemo(() => (last ? last.plans.map((plan) => planView(plan, { from: last.from, to: last.to }, colors)) : []), [colors, last, placeNames]);
   const tabs: SegmentItem[] | null = useMemo(() => {
     if (!last) return null;
     const count = (kind: string) => last.plans.filter((plan) => kind === 'all' || plan.kind === kind).length;

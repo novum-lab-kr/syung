@@ -1,6 +1,7 @@
 // 지도 「즐길 곳」 층의 앱 몫: 켜지면 목록(번역 · 출처)을 받고, 핀을 누르면 창에 그릴 것을 만든다. 핀은 웹 지도가 따로 받아 그린다.
 // 켜짐 · 꺼짐은 지도가 알려 준 값(다리 prefs.funPlaces)만 따른다 — 기기에 기억하지 않는다(웹과 같음).
 import { useCallback, useRef, useState } from 'react';
+import { learnPlaces } from '../../../web/lib/place-name.mts';
 import { SERVER_ORIGIN } from '../config';
 import { LANG, LANG_HEADERS, t } from '../i18n/t';
 import type { FunPlaceInfo } from '../map/bridge';
@@ -34,7 +35,7 @@ export function useFunPlaces() {
     setFailed(false);
     getJson('/api/fun-places').then(readFunPlaces).catch(() => null).then((next) => {
       loading.current = false;
-      if (next?.places.length) { listNow.current = { ...next, attribution: sourceNames(next.attribution) }; fetchedAt.current = Date.now(); setList(listNow.current); }
+      if (next?.places.length) { learnPlaces('sights', next.places); listNow.current = { ...next, attribution: sourceNames(next.attribution) }; fetchedAt.current = Date.now(); setList(listNow.current); }
       setFailed(!listNow.current.places.length);   // 새로 받기에 실패해도 있던 목록은 그대로 쓴다
     });
   }, []);

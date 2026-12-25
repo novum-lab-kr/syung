@@ -6,7 +6,7 @@
 // 서랍 껍데기 · 쪽(section) 숨기기 · 쪽 이름(aria-label)은 본체 · account.mts 그대로.
 import { render } from 'preact';
 import { tr } from '../i18n/index.mts';
-import { placeLabel } from '../lib/place-name.mts';   // 외국어 화면의 장소 이름(보이는 글만 — 저장 값은 원문)
+import { spotLabel } from '../lib/place-name.mts';   // 외국어 화면의 장소 이름(보이는 글만 — 저장 값은 원문)
 import { routeSteps, routeTrack } from '../lib/journey-ui.mts';   // 경로 띠: 길찾기 결과와 같은 그림(본체가 이미 받은 파일)
 import type { Plan, TrackLeg } from '../lib/journey-ui.mts';
 // 승차권 · 발권 부품(값과 콜백만 받는다 — 상태 · 누름 전달은 이 파일)
@@ -81,7 +81,7 @@ const isToday = (ticket:{ id?:number | string | undefined; days:number[] }) => !
 function Card({ ticket, index }:{ ticket:Ticket; index:number }) {
   const stepsKey = `${view.listTurn}-${index}`, opened = view.stepsOpen === stepsKey;
   return <TicketCard ticket={ticket} today={isToday(ticket)} flipped={!!view.flipped[index]} chain={view.chains[index] ?? null} mapping={view.mapping === index}
-    steps={opened && ticket.route ? routeSteps(ticket.route.legs, { from: ticket.from.name, to: ticket.to.name }, view.colors) : null}
+    steps={opened && ticket.route ? routeSteps(ticket.route.legs, { from: ticket.from.name, to: ticket.to.name, fromAt: ticket.from, toAt: ticket.to }, view.colors) : null}
     onFlip={() => call('ticketFlip')(index)} onEdit={() => call('ticketEdit')(index)} onMap={() => call('ticketMap')(index)} onSteps={() => set({ stepsOpen: opened ? null : stepsKey })} />;
 }
 function TicketsPage() {
@@ -91,7 +91,7 @@ function TicketsPage() {
 // 장소 칸(출발 · 도착): 칸을 누르거나 글자를 치면 칸 바로 아래에 찾은 곳이 펼쳐지고 고르면 접힌다(길찾기 시트의 출발 · 도착 칸과 같은 방식)
 function Place({ which }:{ which:PlaceKey }) {
   const spot = view[which], active = view.placeFor === which, [head, empty, name, id] = PLACE_TEXT[which];
-  return <PlaceField id={id} head={head} name={name} placeholder={view.opened ? empty : ''} to={which === 'to'} value={active ? view.placeQuery : placeLabel(spot?.name ?? '')} listHidden={!active || view.placeHidden} rows={view.placeRows}
+  return <PlaceField id={id} head={head} name={name} placeholder={view.opened ? empty : ''} to={which === 'to'} value={active ? view.placeQuery : spotLabel(spot?.name ?? '', spot)} listHidden={!active || view.placeHidden} rows={view.placeRows}
     onFocus={() => call('placeFocus')(which)} onInput={value => call('placeInput')(value)} onPick={found => call('placePick')(found)} onLeave={() => call('placeBlur')(which)} onHere={() => call('here')(which)} onCloseList={() => set({ placeHidden: true })} />;
 }
 // 발권 화면의 경로 칸 속(옛 showRoute 의 innerHTML 글자) — 경로 목록과 같이 도착 시각은 빼고 '약 N분'(2026-10-29)
@@ -114,9 +114,9 @@ function RoutePage() {
   const filter = view.routeFilter, order = filter ? filter.order : view.plans.map((_plan, index) => index);
   const rows = order.map(index => {
     const plan = view.plans[index]!;
-    return { index, plan, chosen: index === view.chosen, steps: view.stepsOf === plan ? routeSteps(plan.legs, { from: view.from?.name ?? tr('출발'), to: view.to?.name ?? tr('도착') }, view.colors) : null };
+    return { index, plan, chosen: index === view.chosen, steps: view.stepsOf === plan ? routeSteps(plan.legs, { from: view.from?.name ?? tr('출발'), to: view.to?.name ?? tr('도착'), fromAt: view.from, toAt: view.to }, view.colors) : null };
   });
-  return <RoutePicker when={view.routeWhen} from={view.from ? placeLabel(view.from.name) : undefined} to={view.to ? placeLabel(view.to.name) : undefined} filter={filter} rows={rows} colors={view.colors} message={view.routeMsg} loading={view.routeLoading}
+  return <RoutePicker when={view.routeWhen} from={view.from ? spotLabel(view.from.name, view.from) : undefined} to={view.to ? spotLabel(view.to.name, view.to) : undefined} filter={filter} rows={rows} colors={view.colors} message={view.routeMsg} loading={view.routeLoading}
     onKind={kind => call('routeKind')(kind)} onPlan={index => call('plan')(index)} onSteps={plan => set({ stepsOf: view.stepsOf === plan ? null : plan })} onPick={call('planPick')} />;
 }
 

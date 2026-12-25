@@ -58,6 +58,7 @@ import { useHeadingMeasure } from '../map/useHeadingMeasure';
 import { usePhoneHeading } from '../map/usePhoneHeading';
 import { useMyLocation } from '../map/useMyLocation';
 import { noteRide } from '../diag/ride';
+import { noteRideGoal } from '../data/placeBook';
 import { useFunPlaces } from '../data/useFunPlaces';
 import { FunPlaceModal } from '../sheets/FunPlaceModal';
 import { useDiagScreen } from '../diag/screen';
@@ -87,8 +88,9 @@ const HEADING_TOP_RIDE = 14 + 2 * (44 + 8);
 function readEventPlace(): EventSheetPlace { try { return storedPlace(SecureStore.getItem(EVENT_PLACE_KEY)); } catch { return 'head'; } }
 function writeEventPlace(place: EventSheetPlace): void { try { SecureStore.setItem(EVENT_PLACE_KEY, String(place)); } catch { /* 못 적으면 다음 실행은 머리 높이 */ } }
 // 행사 창에 넘기는 행사 한 건: 지도 핀(eventTap)이든 목록 줄이든 같은 모양
-type EventPlace = ReturnType<typeof eventModalView> & { lat: number; lng: number };
-const placeOfEvent = (event: DayEvent): EventPlace => ({ ...eventModalView(event), lat: event.lat, lng: event.lng });
+// routeName: 「가는 길」에 넘길 한국어 원문(창의 name 은 화면 언어 글 — 웹 routeToEvent 도 원문을 넘긴다)
+type EventPlace = ReturnType<typeof eventModalView> & { routeName: string; lat: number; lng: number };
+const placeOfEvent = (event: DayEvent): EventPlace => ({ ...eventModalView(event), routeName: event.original.name, lat: event.lat, lng: event.lng });
 type EventsLoad = { kind: 'idle' } | { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; events: DayEvent[] };
 
 export default function MapScreen() {
@@ -229,7 +231,7 @@ export default function MapScreen() {
         // 웹이 타고 가기를 이어 가면 경로는 웹이 이미 그렸다 — showRoute · clearRoute(타고 가기를 끈다) · rideBegin(처음 단계부터 다시)을 보내지 않고
         // 그 경로를 그린 경로로 삼는다. 카드는 뒤이어 rideCard 로 온다
         // 잠금 화면을 서버가 이미 도착으로 끝냈으면 rideArrived 로 알린다(onServerArrival)
-        if (message.ride && !dropRideOnReady.current) { previewed.current = null; shownPlan.current = message.ride.plan; rideTo.current = message.ride.to; setRideBusStops(null); resumeRideActivity(message.ride.to); setResuming(true); break; }
+        if (message.ride && !dropRideOnReady.current) { previewed.current = null; shownPlan.current = message.ride.plan; rideTo.current = message.ride.to; setRideBusStops(null); noteRideGoal(message.ride.to, message.ride.plan); resumeRideActivity(message.ride.to); setResuming(true); break; }
         endRideActivity();   // 이어 갈 타고 가기가 없다 — 잠금 화면에 남은 것을 치운다
         rideShareEnded(false);   // 위치 공유도(공유 중이었으면 서버에서 끈다)
         // 로그아웃 뒤 다시 뜬 지도: 웹이 이어 간 타고 가기를 끝내(웹 이어 가기 저장도 지운다) 그 경로까지 지운다
@@ -255,7 +257,7 @@ export default function MapScreen() {
         const { event } = message;
         const known = eventsNow.current.find((item) => item.lat === event.lat && item.lng === event.lng && item.original.name === event.name.trim());
         if (known) { setEventModal(placeOfEvent(known)); break; }
-        setEventModal({ ...eventModalView({ ...event, free: event.free === true, fee: event.fee ?? '', link: event.link ?? '', image: event.image ?? '' }), lat: event.lat, lng: event.lng });
+        setEventModal({ ...eventModalView({ ...event, free: event.free === true, fee: event.fee ?? '', link: event.link ?? '', image: event.image ?? '' }), routeName: event.name.trim(), lat: event.lat, lng: event.lng });
         break;
       }
       case 'rideCard':
@@ -723,7 +725,7 @@ export default function MapScreen() {
             onRide={(to, from, sharedFrom) => { setSelected(null); beginRide(to, from, sharedFrom); }} onTicket={openTicketFrom} backKeyRef={journeyBack} pressRef={journeyPress} halfRef={journeyHalf} />
         ) : null}
         </SheetHeightContext.Provider>
-        {eventModal ? <EventModal view={eventModal} onRoute={() => placeRoute(eventModal)} onClose={() => setEventModal(null)} /> : null}
+        {eventModal ? <EventModal view={eventModal} onRoute={() => placeRoute({ name: eventModal.routeName, lat: eventModal.lat, lng: eventModal.lng })} onClose={() => setEventModal(null)} /> : null}
         {funPlace ? <FunPlaceModal id={funPlace.id} view={funPlace.view} others={funPlace.others} onOther={openOtherFunPlace} onRoute={() => placeRoute({ name: funPlace.routeName, lat: funPlace.lat, lng: funPlace.lng })} onClose={closeFunPlace} /> : null}
       </View>
       <Menu open={menuOpen} covered={covered} aside={menuOpen && menuAside} onClose={() => openMenu(false)} wantedMode={wantedMode} onAccount={openAccount} onTickets={openTickets} onReport={openReport}
