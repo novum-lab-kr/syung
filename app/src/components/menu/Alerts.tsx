@@ -1,7 +1,9 @@
-// 「하차 알림」(앱만): 타고 가는 동안 갈아탈 역 · 내릴 역 N역 전에 알린다(iOS 서버 푸시 · Android 앱이 물어 띄움).
-// 계획서 plans/task/20261225-syung-app-슝-앱-하차-알림-화면-UI-개선-시안-먼저.md 시안 B: 노선 그림에서 몇 역 전을 누르고, 지금 설정을 문장으로 보인다.
+// 「하차 알림」(앱만): 타고 가는 동안 환승역 · 내릴 역 몇 정거장 전에 알린다(iOS 서버 푸시 · Android 앱이 물어 띄움).
+// 계획서 plans/task/20261225-syung-app-슝-앱-하차-알림-화면-움직임-없애기-흐름-다시-잡기-시안-먼저.md 시안 D: 세로 노선에서 줄을 눌러 고른다.
+// 무엇을 바꿔도 다른 칸이 움직이지 않게 고른 값에 따라 길이가 달라지는 글을 두지 않는다. 글자 시작선은 하나(왼쪽 아이콘 없음), 조작 칸은 오른쪽 폭 44 한 축.
 // 값은 기기에 적는다(map/stopAlert.ts). 알림을 끄면 아래는 흐리게 두고 값은 그대로 둔다(다시 켜면 그 값).
 // menu.stopAlert · menu.stopAlarm 은 Android 알림 채널 이름이라(map/stopAlarm.ts) 이 화면 글은 menu.alert… 를 쓴다.
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { t } from '../../i18n/t';
 import { alarmSupported, chooseAlarm } from '../../map/stopAlarm';
@@ -9,18 +11,53 @@ import { setStopAlert, useStopAlert, type StopAlertSettings, type StopsBefore } 
 import { tokens } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 import { AlarmIcon, BellIcon } from '../Icons';
-import { Switch } from './Switch';
+import { SwitchTrack } from './Switch';
 
-// 노선에 놓이는 차례 — 오른쪽 끝이 내릴 역이다
+// 노선에 놓이는 차례 — 맨 아래가 내릴 역이다
 const STOPS: readonly StopsBefore[] = [3, 2, 1];
-const stopName = (before: StopsBefore) => (before === 1 ? t('menu.stopBefore') : t('menu.stopsBefore', { n: before }));
+const STOP_NAMES: Record<StopsBefore, string> = { 1: t('menu.alertBefore1'), 2: t('menu.alertBefore2'), 3: t('menu.alertBefore3') };
 
-// 지금 설정이면 언제 어떻게 울리는지 한 문장
-function summary({ on, before, where }: StopAlertSettings, alarm: boolean): string {
-  if (!on) return t('menu.alertsOff');
-  const when = before === 1 ? t('menu.alertLeadOne') : t('menu.alertLeadMany', { n: before });
-  if (where === 'all') return t(alarm ? 'menu.alertSayAllAlarm' : 'menu.alertSayAllOnce', { when });
-  return t(alarm ? 'menu.alertSayFinalAlarm' : 'menu.alertSayFinalOnce', { when });
+function Title({ children }: { children: string }) {
+  const theme = useTheme();
+  return <Text accessibilityRole="header" style={[styles.title, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{children}</Text>;
+}
+
+function Rule() {
+  return <View style={[styles.rule, { backgroundColor: useTheme().color.rule }]} />;
+}
+
+function Words({ name, note, dim = false }: { name: string; note: string; dim?: boolean }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.words}>
+      <Text lineBreakStrategyIOS="hangul-word" style={[styles.name, { color: theme.color.ink, fontFamily: theme.font.body }, dim && styles.dim]}>{name}</Text>
+      <Text lineBreakStrategyIOS="hangul-word" style={[styles.note, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{note}</Text>
+    </View>
+  );
+}
+
+function SwitchRow({ name, note, pressed, disabled = false, onPress }: { name: string; note: string; pressed: boolean; disabled?: boolean; onPress(): void }) {
+  return (
+    <Pressable disabled={disabled} onPress={onPress} accessibilityRole="switch" accessibilityState={{ checked: pressed, disabled }} accessibilityLabel={name} accessibilityHint={note} style={styles.row}>
+      <Words name={name} note={note} />
+      <SwitchTrack pressed={pressed} />
+    </Pressable>
+  );
+}
+
+// 노선 한 줄: 왼쪽 이름 · 오른쪽 선과 역 점. above · below 는 점 위아래 선의 색(없으면 선이 없다)
+function RouteLine({ name, strong, above, below, children }: { name: string; strong: boolean; above?: string; below?: string; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <>
+      <Text style={[styles.stopName, { color: strong ? theme.color.ink : theme.color.secondary, fontFamily: theme.font.body }, strong && styles.strong]}>{name}</Text>
+      <View style={styles.track}>
+        {above ? <View style={[styles.rail, styles.railAbove, { backgroundColor: above }]} /> : null}
+        {below ? <View style={[styles.rail, styles.railBelow, { backgroundColor: below }]} /> : null}
+        {children}
+      </View>
+    </>
+  );
 }
 
 function RouteStop({ before, settings, alarm }: { before: StopsBefore; settings: StopAlertSettings; alarm: boolean }) {
@@ -29,49 +66,32 @@ function RouteStop({ before, settings, alarm }: { before: StopsBefore; settings:
   // 알림이 울린 뒤 지나는 역 — 노란 선으로 잇는다
   const after = before < settings.before;
   const Mark = alarm ? AlarmIcon : BellIcon;
+  const lineAbove = after ? theme.color.syung : theme.color.rule;
   return (
     <Pressable disabled={!settings.on} onPress={() => setStopAlert({ before })} accessibilityRole="radio" accessibilityState={{ selected: chosen, disabled: !settings.on }}
-      accessibilityLabel={stopName(before)} style={styles.stop}>
-      <View style={[styles.rail, { backgroundColor: after ? theme.color.syung : theme.color.rule }]} />
-      {chosen && <View style={[styles.rail, styles.railAfter, { backgroundColor: theme.color.syung }]} />}
-      <View style={styles.mark}>
+      accessibilityLabel={STOP_NAMES[before]} style={styles.stop}>
+      <RouteLine name={STOP_NAMES[before]} strong={chosen} above={before === STOPS[0] ? undefined : lineAbove} below={chosen || after ? theme.color.syung : theme.color.rule}>
         {chosen
-          ? <View style={[styles.chosen, { backgroundColor: theme.color.syung }]}><Mark size={22} color={theme.color.syungInk} /></View>
+          ? <View style={[styles.chosen, { backgroundColor: theme.color.syung }]}><Mark size={20} color={theme.color.syungInk} /></View>
           : <View style={[styles.dot, { backgroundColor: theme.color.paper, borderColor: after ? theme.color.syung : theme.color.muted }]} />}
-      </View>
-      <Text lineBreakStrategyIOS="hangul-word" style={[styles.under, { color: chosen ? theme.color.ink : theme.color.secondary, fontFamily: theme.font.body }, chosen && styles.strong]}>{stopName(before)}</Text>
+      </RouteLine>
     </Pressable>
   );
 }
 
-function RouteEnd({ transfers }: { transfers: boolean }) {
-  const theme = useTheme();
-  const name = transfers ? t('menu.alertEndAll') : t('menu.alertEndFinal');
-  return (
-    <View style={[styles.stop, styles.last]}>
-      <View style={[styles.rail, styles.railBefore, { backgroundColor: theme.color.syung }]} />
-      <View style={styles.mark}>
-        <View style={[styles.end, { backgroundColor: theme.color.paper, borderColor: theme.color.ink }]}>
-          <View style={[styles.endDot, { backgroundColor: theme.color.ink }]} />
-        </View>
-      </View>
-      <Text accessibilityLabel={name.replace('\n', ' ')} style={[styles.under, styles.strong, { color: theme.color.ink, fontFamily: theme.font.body }]}>{name}</Text>
-    </View>
-  );
-}
-
 // unavailable: 이 기기에서 못 쓰는 방법 — 이름만 흐리게 두고 까닭(note)은 또렷하게 보인다
-function SoundCard({ name, note, Icon, chosen, disabled, unavailable = false, onPress }: { name: string; note: string; Icon: typeof BellIcon; chosen: boolean; disabled: boolean; unavailable?: boolean; onPress(): void }) {
+function SoundRow({ name, note, chosen, disabled, unavailable = false, onPress }: { name: string; note: string; chosen: boolean; disabled: boolean; unavailable?: boolean; onPress(): void }) {
   const theme = useTheme();
   const off = disabled || unavailable;
+  const dim = unavailable && !disabled;
   return (
-    <Pressable disabled={off} onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected: chosen, disabled: off }} accessibilityLabel={name} accessibilityHint={note}
-      style={[styles.card, { borderColor: chosen ? theme.color.syung : theme.color.rule }, chosen && { backgroundColor: theme.color.selected }]}>
-      <View style={unavailable && !disabled && styles.dim}>
-        <Icon size={24} color={theme.color.ink} />
-        <Text lineBreakStrategyIOS="hangul-word" style={[styles.cardName, { color: theme.color.ink, fontFamily: theme.font.body }]}>{name}</Text>
+    <Pressable disabled={off} onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected: chosen, disabled: off }} accessibilityLabel={name} accessibilityHint={note} style={styles.row}>
+      <Words name={name} note={note} dim={dim} />
+      <View style={styles.pick}>
+        <View style={[styles.circle, { borderColor: chosen ? theme.color.ink : theme.color.muted }, dim && styles.dim]}>
+          {chosen ? <View style={[styles.circleDot, { backgroundColor: theme.color.ink }]} /> : null}
+        </View>
       </View>
-      <Text lineBreakStrategyIOS="hangul-word" style={[styles.cardNote, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{note}</Text>
     </Pressable>
   );
 }
@@ -86,51 +106,55 @@ export function Alerts() {
   const transfers = settings.where === 'all';
   return (
     <View style={styles.all}>
-      <Switch plain name={t('menu.alerts')} description={t('menu.alertsRide')} icon={<BellIcon size={18} color={theme.color.secondary} />} pressed={settings.on} onPress={() => setStopAlert({ on: off })} />
+      <SwitchRow name={t('menu.alerts')} note={t('menu.alertsRide')} pressed={settings.on} onPress={() => setStopAlert({ on: off })} />
       <View style={off && styles.dim}>
-        <View style={[styles.board, { backgroundColor: theme.color.control }]}>
-          <Text lineBreakStrategyIOS="hangul-word" style={[styles.summary, { color: theme.color.ink, fontFamily: theme.font.body }]}>{summary(settings, alarm)}</Text>
-          <View style={styles.route} accessibilityRole="radiogroup" accessibilityLabel={t('menu.alertWhen')}>
-            {STOPS.map((before) => <RouteStop key={before} before={before} settings={settings} alarm={alarm} />)}
-            <RouteEnd transfers={transfers} />
+        <Rule />
+        <Title>{t('menu.alertWhen')}</Title>
+        <View accessibilityRole="radiogroup" accessibilityLabel={t('menu.alertWhen')}>
+          {STOPS.map((before) => <RouteStop key={before} before={before} settings={settings} alarm={alarm} />)}
+          <View style={styles.stop}>
+            <RouteLine name={t('menu.alertEndFinal')} strong above={theme.color.syung}>
+              <View style={[styles.end, { backgroundColor: theme.color.paper, borderColor: theme.color.ink }]}>
+                <View style={[styles.endDot, { backgroundColor: theme.color.ink }]} />
+              </View>
+            </RouteLine>
           </View>
         </View>
-        <View style={styles.transfer}>
-          <Switch plain disabled={off} name={t('menu.alertTransfer')} description={t('menu.alertTransferNote')} icon={null} pressed={transfers} onPress={() => setStopAlert({ where: transfers ? 'final' : 'all' })} />
+        <Rule />
+        <Title>{t('menu.alertHow')}</Title>
+        <View accessibilityRole="radiogroup" accessibilityLabel={t('menu.alertHow')}>
+          <SoundRow name={t('menu.alertOnce')} note={t('menu.alertOnceNote')} chosen={!alarm} disabled={off} onPress={() => void chooseAlarm(false)} />
+          <SoundRow name={t('menu.alertAlarm')} note={canAlarm ? t('menu.alertAlarmNote') : t('menu.stopAlarmOld')} chosen={alarm} disabled={off} unavailable={!canAlarm} onPress={() => void chooseAlarm(true)} />
         </View>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{t('menu.alertHow')}</Text>
-        <View style={styles.cards} accessibilityRole="radiogroup" accessibilityLabel={t('menu.alertHow')}>
-          <SoundCard name={t('menu.alertOnce')} note={t('menu.alertOnceNote')} Icon={BellIcon} chosen={!alarm} disabled={off} onPress={() => void chooseAlarm(false)} />
-          <SoundCard name={t('menu.alertAlarm')} note={canAlarm ? t('menu.alertAlarmNote') : t('menu.stopAlarmOld')} Icon={AlarmIcon} chosen={alarm} disabled={off} unavailable={!canAlarm} onPress={() => void chooseAlarm(true)} />
-        </View>
+        <Rule />
+        <SwitchRow name={t('menu.alertTransfer')} note={t('menu.alertTransferNote')} pressed={transfers} disabled={off} onPress={() => setStopAlert({ where: transfers ? 'final' : 'all' })} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  all: { paddingHorizontal: 4 },
+  all: { paddingHorizontal: 10 },
   dim: { opacity: 0.45 },
-  board: { marginTop: tokens.space[2], paddingHorizontal: tokens.space[1], paddingVertical: tokens.space[4], borderRadius: tokens.radius[16] },
-  summary: { paddingHorizontal: tokens.space[3], fontSize: tokens.text[16], lineHeight: 23, fontWeight: tokens.weight.bold },
-  route: { flexDirection: 'row', marginTop: tokens.space[4] },
-  stop: { flex: 1, alignItems: 'center' },
-  last: { flex: 1.3 },
-  rail: { position: 'absolute', top: 20, left: 0, right: 0, height: 6 },
-  railAfter: { left: '50%' },
-  railBefore: { right: '50%' },
-  mark: { height: 46, justifyContent: 'center' },
-  chosen: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
-  dot: { width: 18, height: 18, borderWidth: 3, borderRadius: 9 },
-  end: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderRadius: 13 },
-  endDot: { width: 8, height: 8, borderRadius: 4 },
-  // 늘 두 줄 자리 — 갈아탈 역 스위치를 켜고 꺼도 아래 칸이 움직이지 않는다
-  under: { minHeight: 34, marginTop: tokens.space[1], fontSize: tokens.text[13], lineHeight: 17, fontWeight: tokens.weight.medium, textAlign: 'center' },
+  rule: { height: 1, marginVertical: tokens.space[2] },
+  title: { paddingTop: tokens.space[2], paddingBottom: tokens.space[1], fontSize: tokens.text[13], fontWeight: tokens.weight.semibold },
+  row: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[3], minHeight: 56 },
+  words: { flex: 1, minWidth: 0 },
+  name: { fontSize: tokens.text[15], fontWeight: tokens.weight.semibold },
+  note: { marginTop: 2, fontSize: tokens.text[12], fontWeight: tokens.weight.medium },
+  stop: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[3], minHeight: 48 },
+  stopName: { flex: 1, minWidth: 0, fontSize: tokens.text[15], fontWeight: tokens.weight.medium },
   strong: { fontWeight: tokens.weight.bold },
-  transfer: { marginTop: tokens.space[2] },
-  title: { paddingHorizontal: 10, paddingTop: tokens.space[3], paddingBottom: tokens.space[2], fontSize: tokens.text[13], fontWeight: tokens.weight.semibold },
-  cards: { flexDirection: 'row', gap: tokens.space[2] },
-  card: { flex: 1, padding: tokens.space[3], borderWidth: 2, borderRadius: tokens.radius[14] },
-  cardName: { marginTop: tokens.space[2], fontSize: tokens.text[15], fontWeight: tokens.weight.bold },
-  cardNote: { marginTop: 2, fontSize: tokens.text[12], lineHeight: 17 },
+  // 줄 높이만큼 늘어난다 — 글자를 키워 줄이 높아져도 선이 끊기지 않는다
+  track: { width: 44, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  rail: { position: 'absolute', width: 6 },
+  railAbove: { top: 0, bottom: '50%' },
+  railBelow: { top: '50%', bottom: 0 },
+  chosen: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
+  dot: { width: 16, height: 16, borderWidth: 3, borderRadius: 8 },
+  end: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderRadius: 12 },
+  endDot: { width: 6, height: 6, borderRadius: 3 },
+  pick: { width: 44, alignItems: 'center' },
+  circle: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderRadius: 11 },
+  circleDot: { width: 12, height: 12, borderRadius: 6 },
 });
