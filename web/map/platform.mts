@@ -20,7 +20,7 @@ export interface StationNameDeps {
   cityViaduct:CityViaduct; colors:Record<string, string>; hexRGB3:(v:string)=>number[]; stationWidthPx:(zoom:number)=>number; platformPx:(r:StationRect, h:number)=>number;
   PLATFORM_SCALE:number; closestPlatformPoint:typeof ClosestPoint; platformStroke:PlatformStroke; EXIT_MINZOOM:number; EXIT_MAX_M:number; EXIT_PASSAGES:boolean;
   document:Document; matchMedia:(q:string)=>{ matches:boolean };
-  getLabels:()=>{ text:string }[]; getSelected:()=>string; getExits:()=>Exits; getStationAlpha:()=>number; getTrack:()=>{ kind:string };
+  getLabels:()=>{ text:string }[]; getSelected:()=>string; getExits:()=>Exits; getStationAlpha:()=>number; getTrack:()=>{ kind:string; platformHideZoom?:readonly number[] | null };
   getBright:()=>ReadonlySet<string>;   // 흐리게 하지 않을 역 번호(타고 가기 중 내가 타는 지하철 구간의 역) — 막대만 흐림 없이 따로 그린다
 }
 export interface ExitPillarDeps {
@@ -107,6 +107,7 @@ void main(){
     if(!stationRects.size)return;
     this.buildAtlas(gl);
     const z=map.getZoom(),unit=1/(512*2**z),hgt=stationWidthPx(z);
+    const hide=this.d.getTrack().platformHideZoom;if(hide&&z>=hide[0]!&&z<hide[1]!)return;   // 이 모드가 막대를 숨기는 줌(롤코: 선로가 띠 하나로 보일 때 — 출구 통로는 줌 16 부터라 이 범위 밖)
     let data=this.verts??=new Float32Array(15*6*256),used=0;   // 꼭짓점 그릇은 장마다 되쓴다(배열로 모으면 미는 31초에 350 MB 를 만들었다 버렸다 · 2026-12-25)
     const room=(more:number)=>{if(used+more>data.length){const next=new Float32Array(Math.max(data.length*2,used+more));next.set(data);data=this.verts=next}};
     const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),ox=O.x,oy=O.y;

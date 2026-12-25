@@ -12,6 +12,10 @@ export const PARK_DEFAULTS = {
     spineWidthM:.55, spineDepthM:1.2, spineWidthPx:[.65,1.5], spineDepthPx:[1.2,2.6],
     girderDepthM:1.8, girderDepthPx:[3,7], girderBody:.5,   // 2026-10-05 덕배: 고가에서 솟는 레일 — 차선마다 노선색 상자 거더(폭 = 열차 폭, 위는 밝게), 두 차선이 붙어 넓은 상판처럼
     tieEveryM:7.5, tieBodyWidth:.78, tieThicknessM:.22, tieThicknessPx:[.7,1.2] },
+  // 가까이서만 얹는 디테일(롤코 선로 층 — lod.detail 줌부터, 화면에서 작아지면 사라진다): 레일 사이 가로대 간격 · 높이 · 굵기(레일 굵기의 배수), 기둥 이음 간격 · 고리 크기,
+  // A 프레임 가로대 간격, 발 받침 크기. fadePx: 화면에서 가로대 사이가 이 값(CSS px) 아래로 좁아지면 안 그린다(먼 곳의 물결 무늬 막기)
+  // 가로대 간격은 지도에서 선로를 실제보다 넓게 그리는 데 맞춘 값이다(실제 치수 아님 — 그려지는 레일 사이 폭쯤)
+  fine: { crossEveryM:3, crossTop:.35, crossWidth:1.2, jointEveryM:18, jointHalfM:.4, jointWidth:.85, braceEveryM:22, pedestal:.6, pedestalTop:2.2, fadePx:3 },
   supports: { minHeightM:3, yHeightM:30, yBranchM:6, aHeightM:80, spanM:[60,80,100], clearM:15,
     diameterM:1.25, diameterPx:[1.1,2.8], aDiameterM:1.5, aSpread:.18, aMaxSpreadM:28, beamHeightM:1,
     footSizeM:3.2, footHeightM:.6 },
@@ -33,7 +37,7 @@ export const PARK_DEFAULTS = {
     chaseLengthM:180, chasePeriodS:10, chaseAmplitude:.15,
     beamMinZoom:15.5, beamPeriodS:24, beamOpacity:.055, beamCap:2, phoneBeamCap:1,
     fireworksPeriodS:28, phoneFireworks:false },
-  lod: { hysteresis:.15, canopy:[15.5,16.1], gate:[16.5,17.1], ties:[16.6,17.2], detail:[17.2,17.8] },
+  lod: { hysteresis:.15, canopy:[15.5,16.1], gate:[16.5,17.1], ties:[16.6,17.2], detail:[17.2,17.8], lineTop:[13.7,14.0] },
   performance: { stationBytes:16e6, phoneStationBytes:8e6, stationDraws:4,
     trackBytes:192e6, phoneTrackBytes:96e6 }
 };

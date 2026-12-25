@@ -396,6 +396,7 @@ html[data-theme=dark] .train-inspect .sec{color:var(--ink);border-bottom-color:v
 .ride-bar[hidden]{display:none}
 body.riding .map{background-image:none!important;background-color:var(--ride-ground,#D3D6CC)!important} /* 타는 동안: 타일이 끝난 먼 땅에 바탕 격자 대신 땅빛 */
 body.riding .route-cta{display:none} /* 타는 동안: 화면은 앞 풍경, 위에는 탄 자리 띠만 */
+body.riding .event-kind-float,body.riding .maplibregl-ctrl-top-right .maplibregl-ctrl-group:has(.maplibregl-ctrl-geolocate){display:none} /* 상단 줄(행사 · 가게 종류)과 내 위치 단추도(2026-12-25 사용자) — 내리면 돌아온다 */
 .ride-bar .dot{flex:none;width:9px;height:9px;border-radius:var(--radius-circle);background:var(--c)}
 .ride-bar .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ride-bar .ride-off{flex:none;height:32px;padding:0 14px;border:0;border-radius:var(--radius-pill);background:var(--syung);color:var(--syung-ink);font-family:var(--round);font-size:var(--text-14);cursor:pointer}

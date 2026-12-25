@@ -37,8 +37,11 @@ const EARTH=40075016.685578488,TILE_Z=14;
 const railCache=new WeakMap<CoasterTrack, Map<string, RideTrackSeg[]>>();
 // The canonical sampler includes hills, loops, corkscrews and tower spirals. A conservative
 // corridor covers both rail lanes, screen-size offsets and the rolled spine at z14 through z18.
-export function sampleRideTracks(track:CoasterTrack,bounds:Bounds,{geometry,offset,bodyPx,lanePx,heart}:RideTrackOptions){
+// 선로 준비(조각 목록)가 아직이면 끝날 때까지 기다렸다 고른다 — 여기서 끝까지 셈하게 하면 그 장이 멈춘다(준비는 선로 층이 장마다 조금씩 한다)
+export function sampleRideTracks(track:CoasterTrack,bounds:Bounds,options:RideTrackOptions):RideTrackSeg[] | Promise<RideTrackSeg[]>{
   if(!track.edges)throw Error('coaster placement: rail sampler is not ready');
+  const waiting=track.ready();if(waiting)return waiting.then(()=>sampleRideTracks(track,bounds,options));
+  const {geometry,offset,bodyPx,lanePx,heart}=options;
   let cache=railCache.get(track);if(!cache){cache=new Map();railCache.set(track,cache)}
   const out:RideTrackSeg[]=[];
   for(const c of track.pieces()){

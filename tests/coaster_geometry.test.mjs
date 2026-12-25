@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { distanceGrid, trackMetrics } from '../web/modes/coaster/metrics.mts';
 import { buildCoasterTrackMesh } from '../web/modes/coaster/track_mesh.mts';
+import { dropSideNeed, easeRises, filletRises, FILLET_LEAD, RISE_EASES, sideLimit } from '../web/modes/coaster/geometry.mts';
 
 test('track ties stay on the same edge grid across chunk and LOD boundaries',()=>{
   const whole=distanceGrid(0,407,7.5), chunks=[...distanceGrid(0,200,7.5),...distanceGrid(200,407,7.5)];
@@ -24,4 +25,77 @@ test('줌 19.5 이상에서는 선로 · 기둥을 실제 굵기로 그린다(�
   const m=trackMetrics(20),mpp=m.mpp;
   assert.ok(Math.abs(m.post-1.25/mpp)<1e-9&&Math.abs(m.rail-.32/mpp)<1e-9&&Math.abs(m.spineDepth-1.2/mpp)<1e-9);
   assert.ok(trackMetrics(19).post>trackMetrics(18).post);
+});
+
+// 솟기 시작 · 끝을 둥글게 낮추는 완화가 건물 여유보다 선로를 낮추지 않는지(2026-12-25 리뷰: 160 m 완화가 역에서 가까운 높은 건물 위에서 최대 약 25 m 낮췄다)
+const STEP=10,riseOf=(count,heightAt)=>Float32Array.from({length:count+1},(_,index)=>index===0||index===count?0:heightAt(index));
+test('솟기 완화: 건물이 없으면 가장 긴 거리로 둥글게 하고, 양 끝은 기울기 0 에서 시작한다',()=>{
+  const ex=riseOf(60,()=>40),need=new Float32Array(61);easeRises(ex,need,STEP);
+  const steps=RISE_EASES[0]/STEP,part=1/steps;
+  assert.ok(Math.abs(ex[1]-40*part*(2-part))<1e-3,String(ex[1]));assert.ok(Math.abs(ex[59]-ex[1])<1e-3,'양 끝이 같은 모양');
+  assert.equal(ex[steps],40);assert.equal(ex[30],40);assert.equal(ex[0],0);assert.equal(ex[60],0);
+});
+test('솟기 완화: 솟자마자 높은 건물이 있으면 그 구간만 완화 거리를 줄여 여유를 지킨다',()=>{
+  // 솟기 시작 50 m 자리에 30 m 여유가 필요한 건물 — 160 m 완화면 40·u(2-u) = 21.1 m 로 모자라고, 80 m 면 34.4 m 로 넘는다
+  const ex=riseOf(60,()=>40),need=new Float32Array(61);need[5]=30;const orig=ex.slice();easeRises(ex,need,STEP);
+  for(let index=0;index<=60;index++)assert.ok(ex[index]>=Math.min(orig[index],need[index])-.01,`칸 ${index}: ${ex[index]} < ${need[index]}`);
+  const part=5/(80/STEP);assert.ok(Math.abs(ex[5]-40*part*(2-part))<1e-3,`80 m 완화를 고른다 — ${ex[5]}`);
+  assert.ok(ex[1]<orig[1],'여전히 둥글게(원래보다 낮게) 시작한다');
+});
+test('솟기 완화: 어떤 거리로도 모자란 쪽은 완화하지 않고(칸만 올려 맞추지 않는다), 반대쪽 · 다른 솟는 구간은 그대로 가장 긴 거리',()=>{
+  const ex=new Float32Array(121);for(let index=1;index<60;index++)ex[index]=40;for(let index=61;index<120;index++)ex[index]=40;
+  const need=new Float32Array(121);need[1]=35;const orig=ex.slice();easeRises(ex,need,STEP);
+  assert.equal(ex[1],40);assert.equal(ex[2],40,'모자란 칸만 올려 다음 칸과 꺾이지 않게 그 쪽 전체를 그대로 둔다');
+  for(let index=0;index<=120;index++)assert.ok(ex[index]>=Math.min(orig[index],need[index])-.01&&ex[index]<=orig[index]+1e-6,`칸 ${index}`);
+  const part=1/(RISE_EASES[0]/STEP);assert.ok(Math.abs(ex[59]-40*part*(2-part))<1e-3,'같은 구간의 반대쪽은 160 m 완화');
+  assert.ok(Math.abs(ex[61]-40*part*(2-part))<1e-3,'둘째 구간은 160 m 완화');
+  // 원래 높이가 이미 여유보다 낮던 자리(승강장 앞 상한)는 원래 높이까지만 본다
+  const low=riseOf(60,()=>40),lowNeed=new Float32Array(61).fill(90);easeRises(low,lowNeed,STEP);assert.equal(low[30],40);
+});
+test('솟기 완화: 배열 끝에 닿은 쪽은 완화하지 않는다(이웃 구간과 이어지는 자리)',()=>{
+  const ex=new Float32Array(41).fill(40);ex[40]=0;const need=new Float32Array(41);easeRises(ex,need,STEP);
+  assert.equal(ex[0],40);assert.ok(ex[39]<40);
+});
+
+// 솟기 시작을 올려서 둥글게: 0 에서 잘려 꺾이는 자리 앞의 빈 구간에 포물선을 깐다(2026-12-25 금호역 끝 — 낮추는 완화만으로는 건물 여유에 걸려 꺾임이 되살아났다)
+const bendsOf=heights=>{const out=[];for(let index=1;index<heights.length-1;index++){const before=Math.atan((heights[index]-heights[index-1])/STEP),after=Math.atan((heights[index+1]-heights[index])/STEP);out.push(Math.abs(after-before)*180/Math.PI)}return out};
+// 칸 10 까지 0, 거기서 기울기 .65 로 40 m 까지 오르는 꺾인 오르막. 칸 5 까지는 상판 위에 있어야 한다(승강장 평평한 구간)
+const kinked=()=>Float32Array.from({length:61},(_,index)=>index<=10||index===60?0:Math.min(40,.65*(index-10)*STEP));
+const deckOf=(count,free)=>Float32Array.from({length:count+1},(_,index)=>Math.max(0,free(index)));
+test('솟기 이음: 빈 구간으로 포물선을 깔아 꺾임을 없애고, 원래보다 낮추지 않으며, 상판 위에 있어야 하는 칸은 그대로 0',()=>{
+  const ex=kinked(),orig=ex.slice(),deckBefore=deckOf(60,index=>(index-5)*STEP),deckAfter=deckOf(60,index=>(60-index)*STEP-50);
+  assert.ok(Math.max(...bendsOf(orig).slice(3,15))>30,'고치기 전에는 솟기 시작에서 한 칸에 30° 넘게 꺾인다');   // 칸 4~15(40 m 꼭대기 모서리는 뺀다)
+  filletRises(ex,deckBefore,deckAfter,STEP);
+  for(let index=0;index<=60;index++)assert.ok(ex[index]>=orig[index]-1e-6,`칸 ${index} 는 낮아지지 않는다`);
+  for(let index=0;index<=5;index++)assert.equal(ex[index],0,`칸 ${index} 는 상판 위`);
+  assert.ok(ex[6]>0&&ex[6]<1,'평평한 구간 바로 다음 칸부터 조금씩');
+  assert.ok(Math.abs(ex[10]-8.125)<1e-3,`원점에서 50 m: 곡률 .0065 → 8.125 m — ${ex[10]}`);assert.equal(ex[15],orig[15]);assert.equal(ex[30],40);
+  assert.ok(Math.max(...bendsOf(ex).slice(3,15))<5,`한 칸 꺾임 5° 아래 — ${Math.max(...bendsOf(ex).slice(3,15))}`);
+});
+test('솟기 이음: 빈 구간이 없으면(엇갈리는 노선 구역 바로 옆) 그대로 두고, 멀리 비어 있어도 FILLET_LEAD m 까지만 미리 올린다',()=>{
+  const ex=kinked(),orig=ex.slice(),none=new Float32Array(61),far=new Float32Array(61).fill(Infinity);
+  filletRises(ex,deckOf(60,index=>(index-10)*STEP),none,STEP);assert.deepEqual(ex,orig);
+  filletRises(ex,far,none,STEP);const lead=FILLET_LEAD/STEP;
+  assert.equal(ex[10-lead],0);assert.ok(ex[10-lead+1]>0);for(let index=0;index<10-lead;index++)assert.equal(ex[index],0);
+});
+test('솟기 이음 + 완화: 둘을 이어 써도 건물 여유(원래 높이가 그보다 낮던 자리는 원래 높이) 아래로 내려가지 않는다',()=>{
+  const ex=kinked(),orig=ex.slice(),need=new Float32Array(61);need[11]=30;need[12]=12;need[40]=38;
+  filletRises(ex,deckOf(60,index=>(index-5)*STEP),new Float32Array(61),STEP);easeRises(ex,need,STEP);
+  for(let index=0;index<=60;index++)assert.ok(ex[index]>=Math.min(orig[index],need[index])-.01,`칸 ${index}: ${ex[index]}`);
+  assert.ok(Math.max(...bendsOf(ex).slice(3,15))<8,`이음은 둥근 채 — ${Math.max(...bendsOf(ex).slice(3,15))}`);
+});
+test('옆 건물 빼기: 상판 가까이의 옆 건물은 보통 기울기로 닿는 높이까지만, 선로와 겹치는 건물은 다 지킨다',()=>{
+  // 역 평평한 구간 끝이 칸 0, 10 m 칸 · 여유를 넓히는 거리 90 m. 칸 10(100 m) 옆 건물 55 m · 칸 12 겹치는 건물 40 m · 칸 50(500 m) 옆 건물 55 m
+  const count=60,need=new Float32Array(count+1),over=new Float32Array(count+1),deckBefore=Float32Array.from({length:count+1},(_,index)=>index*STEP),deckAfter=new Float32Array(count+1).fill(Infinity);
+  need[10]=55;need[12]=55;over[12]=40;need[50]=55;dropSideNeed(need,over,deckBefore,deckAfter,90);
+  assert.ok(Math.abs(need[10]-sideLimit(10))<1e-6&&need[10]<1,`100 m 자리 옆 건물은 거의 안 올린다 — ${need[10]}`);
+  assert.equal(need[12],40,'겹치는 건물의 여유는 그대로');
+  assert.equal(need[50],55,'상판에서 먼 옆 건물은 그대로(보통 기울기로 닿는다)');
+  for(let index=0;index<=count;index++)assert.ok(need[index]>=over[index],`칸 ${index}`);
+});
+test('옆 건물 빼기: 한도는 0 에서 둥글게 시작해 기울기 .7 을 넘지 않고, 엇갈리는 노선 쪽(뒤쪽) 거리도 같이 본다',()=>{
+  assert.equal(sideLimit(-5),0);assert.equal(sideLimit(0),0);assert.ok(Math.abs(sideLimit(60)-21)<1e-9);assert.ok(Math.abs(sideLimit(160)-91)<1e-9);
+  for(let metres=0;metres<300;metres+=5)assert.ok(sideLimit(metres+5)-sideLimit(metres)<=.7*5+1e-9,`${metres} m`);
+  const need=new Float32Array([30,30,30]),far=[400,400,400],close=[400,95,400];dropSideNeed(need,new Float32Array(3),far,close,90);
+  assert.equal(need[0],30);assert.ok(Math.abs(need[1]-sideLimit(5))<1e-6);assert.equal(need[2],30);
 });

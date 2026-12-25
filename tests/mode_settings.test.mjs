@@ -163,7 +163,9 @@ test('실제 모드 정의: 넷 다 검사를 지나고, 지도 색은 기본 �
   assert.throws(city({tone:'coaster',lampPool:null,pack:mergeSettings(P0,{modes:{coaster:{lampPool:0}}})}),/lampPool/,'톤의 lampPool 도 검사');
   assert.doesNotThrow(city({tone:'coaster',lampPool:null}));
   for(const v of [0,-1,'bad',false])assert.throws(()=>createModeRegistry([{id:'basic',settings:{city:{lampPool:v}}}]),/lampPool/,`톤 없이도 ${v}`);
-  assert.throws(badS({trains:{look:'tram'}}),/허용되지 않는/);assert.throws(badS({trains:{predictStops:0}}),/predictStops/);assert.throws(badS({track:{kind:'air'}}),/허용되지 않는/);
+  assert.throws(badS({trains:{look:'tram'}}),/허용되지 않는/);assert.throws(badS({trains:{predictStops:0}}),/predictStops/);assert.throws(badS({trains:{carFit:{ratio:1.2,zoom:[14.8,15.4]}}}),/carFit/);assert.throws(badS({trains:{carFit:{ratio:.7,zoom:[15,15]}}}),/carFit/);assert.throws(badS({track:{kind:'air'}}),/허용되지 않는/);
+  for(const v of [[15,15],[16,14],[13.6],[13.6,30],'13.6',true])assert.throws(badS({track:{platformHideZoom:v}}),/platformHideZoom/,JSON.stringify(v));
+  assert.equal(B.track.platformHideZoom,null);{const V=B.city.pack.viaduct;assert.deepEqual(R.settings('coaster').track.platformHideZoom,[V.lod.deck[0],15.4],'롤코: 상판이 나오는 줌 ~ 15.4(레일이 보이는 줌을 옮겨도 그대로)')}assert.equal(R.settings('simcity').track.platformHideZoom,null);
   const {MAP_THEMES,MAP_COLORS,PARK_COLORS}=await import('../web/modes/basic/palette.mts');
   assert.equal(B.map.themes,MAP_THEMES);assert.equal(B.map.colors,MAP_COLORS);assert.equal(B.map.park,PARK_COLORS);
   assert.equal(B.themeChoice,'auto');assert.equal(B.mapColor,'calm');
@@ -180,10 +182,11 @@ test('도시 팩: 옮긴 원본 · 조선 합친 결과가 옮기기 전 값과 
   const R=createModeRegistry(defs),{default:CITY}=await import('../web/modes/basic/city.mts');
   // 옮기기 전(3529628) JSON.stringify 의 SHA-256 — 4단계 설계서의 독립 기준. 그 뒤 더한 것(night: 2026-10-11 밤 빛, 골목 가로등 lamps.minorSpacingM,
   // useLook · groundDoors: 2026-12-12 국토부 건물 용도(간판 상가만) · 1층 문 — 테마 모드는 false · false)은 빼고 견준다
-  const before=({night,useLook,groundDoors,...o})=>{const {minorSpacingM,...lamps}=o.props.lamps;return {...o,props:{...o.props,lamps}}};
+  // viaduct.gapTrack: 2026-12-25 롤코에서 남은 상판(역 · 평지) 선로를 코스 선로와 같은 치수로 — 이것도 빼고 견준다
+  const before=({night,useLook,groundDoors,...o})=>{const {minorSpacingM,...lamps}=o.props.lamps,{gapTrack,...viaduct}=o.viaduct;return {...o,viaduct,props:{...o.props,lamps}}};
   assert.equal(sha(before(CITY)),'f62442b8b7887c4d012dab5cfe451e31b56e481f6124b516bdfa207180fa999e');
   // 조선 횃불(props.lamps) · 옷차림(props.people.outfits) · 석탑 자리(landmarkHide)는 2026-10-11 행님 요청으로 더했다 — 그것만 빼고 견준다(그 밖은 옮기기 전 그대로)
-  const noLamps=({night,landmarkHide,useLook,groundDoors,...o})=>{const {lamps,...props}=o.props;const {outfits,outfitWeights,...people}=props.people;return {...o,props:{...props,people}}};   // (조선 옷차림 people.outfits 도 2026-10-11 더함)
+  const noLamps=({night,landmarkHide,useLook,groundDoors,...o})=>{const {lamps,...props}=o.props;const {outfits,outfitWeights,...people}=props.people,{gapTrack,...viaduct}=o.viaduct;return {...o,viaduct,props:{...props,people}}};   // (조선 옷차림 people.outfits 도 2026-10-11 더함)
   assert.equal(sha(noLamps(R.settings('joseon').city.pack)),'1be56617e0779d5e4b38bc112a468eab92b3624bcd42a28ce69283a4b907f94c');
   const {JOSEON_CITY_STYLE:J_TEST}=await import('./joseon_pack.mjs');assert.equal(sha(J_TEST),sha(R.settings('joseon').city.pack),'시험용 조선 팩도 같은 값');
   for(const id of ['basic','simcity','coaster'])assert.equal(R.settings(id).city.pack,CITY,`${id} 도시 팩 = 원본 그대로`);
@@ -203,7 +206,9 @@ test('공원 자료: 옮긴 원본이 옮기기 전 값과 같고, 롤코만 켠
   const crypto=await import('node:crypto'),sha=o=>crypto.createHash('sha256').update(JSON.stringify(o)).digest('hex');
   const defs=await Promise.all(['basic','simcity','joseon','coaster'].map(n=>import(`../web/modes/${n}/index.mts`).then(m=>m.default)));
   const R=createModeRegistry(defs),{default:PARK}=await import('../web/modes/basic/park.mts');
-  assert.equal(sha(PARK),'31c26c9c23d4bc944e8b81a65e082b85aea67ed6cc00c58247f2748dc70512aa');
+  // 그 뒤 더한 것(fine · lod.lineTop: 2026-12-25 가까이서 얹는 선로 디테일 · 축소 화면 노선색 윗면)은 빼고 견준다
+  const before=({fine,...o})=>{const {lineTop,...lod}=o.lod;return {...o,lod}};
+  assert.equal(sha(before(PARK)),'31c26c9c23d4bc944e8b81a65e082b85aea67ed6cc00c58247f2748dc70512aa');
   const M=await import('../web/modes/coaster/metrics.mts');assert.equal(typeof M.trackMetrics,'function');assert.deepEqual(M.ridePalette(false),M.ridePalette(false,PARK),'계산 함수의 기본 자료 = 기본 공원 자료');
   for(const id of ['basic','simcity','joseon'])assert.equal(R.settings(id).park.enabled,false,id);
   assert.equal(R.settings('coaster').park.enabled,true);assert.equal(R.settings('coaster').park.style,PARK);assert.equal(R.settings('coaster').park.towerM,150);

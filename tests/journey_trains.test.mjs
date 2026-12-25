@@ -68,7 +68,7 @@ test('in a viaduct mode the ground journey line fades out where the decks come i
     setLayoutProperty() {}, setPaintProperty: (id, k, v) => {paint[id + ' ' + k] = v}, moveLayer() {}};
   const fade = ['interpolate', ['linear'], ['zoom'], 13.6, 1, 14.2, 0];
   const j = createJourneyMap({map, maplibregl: {LngLatBounds: Bounds}, colors: {}, byId: new Map(), cityCoords: () => [[127, 37.5], [127.01, 37.5]], stopPos: () => [127, 37.5],
-    cityViaduct: {routeOpacity: () => 0, deckFade: () => fade}, sheetPad: () => 0, journeyCasingPaint: () => ({}), journeyRidePaint: () => ({}), journeyStopPaint: () => ({}),
+    cityViaduct: {routeOpacity: () => 0, railOpacity: () => 1, deckFade: () => fade}, sheetPad: () => 0, journeyCasingPaint: () => ({}), journeyRidePaint: () => ({}), journeyStopPaint: () => ({}),
     live: {busLayer: null, get settings() {return settings}, stationAlpha: 1}});
   const plan = {legs: [walk, {type: 'ride', line: '1호선', stations: [1, 2]}, walk]};
   j.showRoute(plan);

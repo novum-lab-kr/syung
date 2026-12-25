@@ -69,7 +69,10 @@ export interface ViaductSpec extends ExitsV {
   train:{ laneGapPx:number }; performance:{ bytes:number; phoneBytes:number; buildMs:number; buildMsMoving:number };
   levels:LevelsSpec; exits:ExitsSpec; lodExits:{ stairs:number; steps:number };
   aqueduct?:{ water:Record<Theme, Hex | undefined> & { light:Hex } };   // 조선 공중 수로
+  gapTrack?:GapTrackSpec;   // 상판이 끊기는 모드(setGaps)에서 남은 상판의 선로 모양
 }
+// 솟은 코스 선로와 같은 치수: 바닥 띠 폭 · 레일 간격(차 폭의 몫) · 레일 굵기(px), 레일 사이 가로대 간격(m) · 선로 방향 굵기(px) · 가로대를 짓는 줌
+export interface GapTrackSpec { bedWidthRatio:number; railGaugeRatio:number; railPx:number; tieEveryM:number; tiePx:number; tieZoom:number; leadM:number; lineTopZoom:readonly number[] }   // leadM: 솟은 선로가 상판 위로 겹쳐 오는 길이(modes/coaster/track.mts RAIL_LEAD 와 같은 값)
 // 고가가 읽는 팩: 도시 팩(style.mts 의 toneRGB 에 그대로 넘긴다) + viaduct · 빛 칸
 export interface ViaductPack extends CityStylePack {
   viaduct?:ViaductSpec;
@@ -100,6 +103,7 @@ interface PlatGeom { rect:StationRect; row:Frame; rows:Row[]; L:number; H:number
 interface Piece {
   vao:WebGLVertexArrayObject; b:WebGLBuffer; n:number; bytes:number; f:number;
   partial?:boolean; at?:number; count?:number; tries?:number; spots?:number[]; skipped?:number; lay?:PlacedLayout;
+  gapV?:number; cut?:boolean;   // 상판 몸통 · 교각: 지을 때의 setGaps 차례와, 그때 끊는 구간이 있었는지(kept 가 본다)
 }
 // 출구 계단 배치(exitLayout) — layoutExits 결과에 높이 · 승강장 · 출구 자리를 붙인 것
 type PlacedExit = ExitPoint & { lon:number; lat:number };
@@ -112,7 +116,7 @@ export interface ViaductRenderOptions {
   selected?:string; moving?:boolean; bodyPx?:number; journey?:Journey | null;
   part?:'still' | 'water';   // 조선 수로를 나눠 그릴 때: 'still' 물 빼고 전부(정적 층 캐시에) · 'water' 흐르는 물만. 없으면 전부. 수로가 아니면 뜻이 없다(전부 그린다)
 }
-interface DrawItem { e:ViaductEdge; deck:Piece | undefined; det:Piece | null | undefined; pier:Piece | null }
+interface DrawItem { e:ViaductEdge; deck:Piece | undefined; det:Piece | null | undefined; tie:Piece | null | undefined; pier:Piece | null }
 interface PierObstacle { seg:[XY, XY]; half:number; h:number }
 type ViaductUniform = typeof UNIFORMS[number];
 // 지도의 투영 행렬(map.painter — MapLibre 의 공개 타입에 없는 안쪽 칸)
@@ -128,8 +132,9 @@ export const toLL = (x:number, y:number):XY => { const mx = O.x + x * MU, my = O
 // the trains in this mode: the body the runtime gives (its slim coaster width) and a lane half a body plus the pack's gap off the line
 export function trainMetrics(zoom:number, bodyPx:number, pack:ViaductPack = SEOUL as ViaductPack) { const V = V_OF(pack); return { bodyPx, lanePx: bodyPx / 2 + V.train.laneGapPx } }
 // the deck's lane and body (px) at this zoom: the trains' own where cars drive on the streets, slimmer zoomed out
-export function deckWidths(zoom:number, bodyPx:number, pack:ViaductPack = SEOUL as ViaductPack) {
-  const V = V_OF(pack), { lanePx } = trainMetrics(zoom, bodyPx, pack), k = smooth(V.widthZoom[0]!, V.widthZoom[1]!, zoom);
+// widthZoom: 줄어드는 줌 구간(없으면 팩의 값) — 상판이 끊기는 모드(롤코)는 띠로 보이는 줌에서만 줄인다: 차선이 따로 보이는 줌에 줄이면 열차가 제 차선 밖으로 나간다
+export function deckWidths(zoom:number, bodyPx:number, pack:ViaductPack = SEOUL as ViaductPack, widthZoom:readonly number[] = V_OF(pack).widthZoom) {
+  const V = V_OF(pack), { lanePx } = trainMetrics(zoom, bodyPx, pack), k = smooth(widthZoom[0]!, widthZoom[1]!, zoom);
   return { lane: V.lowZoomLanePx + (lanePx - V.lowZoomLanePx) * k, body: V.lowZoomBodyPx + (bodyPx - V.lowZoomBodyPx) * k };
 }
 // the platform's outer edge from the deck's centre, in metres at a zoom (px-sized, so it varies with the zoom)
@@ -205,7 +210,8 @@ const fnOf = (h:Height) => typeof h === 'function' ? h : () => h;
 // ── meshes ──────────────────────────────────────────────────────────────────────────────────────
 // the deck along an edge: base = top, underside, sides and the parapets; detail = the two track beds and their rails.
 // hT: the rail height in metres, a number or a function of s (the distance along) for an edge that ramps
-export function buildDeck(rows:readonly Row[], eo:number, V:ViaductSpec, flags:readonly Range[] | null | undefined, detail:boolean, hT:Height = V.railHeightM):Float32Array {
+// track: 바닥 띠 · 레일 치수(없으면 팩의 기본 치수 — 상판이 끊기는 모드에서만 gapTrack 을 넘긴다)
+export function buildDeck(rows:readonly Row[], eo:number, V:ViaductSpec, flags:readonly Range[] | null | undefined, detail:boolean, hT:Height = V.railHeightM, track:Pick<GapTrackSpec, 'bedWidthRatio' | 'railGaugeRatio' | 'railPx'> = V):Float32Array {
   const H = fnOf(hT), M = new Mesh(rows.length * (detail ? 36 : 60)), mg = V.marginPx, pp = V.parapetPx, total = rows[rows.length - 1]!.s || 1, K = V.elevatedConcreteK;
   for (let i = 0; i + 1 < rows.length; i++) {
     const a = rows[i]!, b = rows[i + 1]!, sh = elevatedAt(flags, (a.s + b.s) / 2 / total) ? K : 1, hA = H(a.s), hB = H(b.s);
@@ -222,12 +228,24 @@ export function buildDeck(rows:readonly Row[], eo:number, V:ViaductSpec, flags:r
         M.quad(P(a, hA + hP, px, kl, kb, MAT.PARAPET, 0, 1), P(b, hB + hP, px, kl, kb, MAT.PARAPET, 0, 1), P(b, hB + hP, pi, kl, kb, MAT.PARAPET, 0, 1), P(a, hA + hP, pi, kl, kb, MAT.PARAPET, 0, 1));
       }
     } else for (const d of [-1, 1]) {   // the track beds and the rails, at ±lane where the trains run
-      const w = V.bedWidthRatio / 2, g = V.railGaugeRatio / 2, rp = V.railPx / 2;
+      const w = track.bedWidthRatio / 2, g = track.railGaugeRatio / 2, rp = track.railPx / 2;
       M.quad(P(a, hA + .08, eo, d, w, MAT.BED, 0, 1), P(b, hB + .08, eo, d, w, MAT.BED, 0, 1), P(b, hB + .08, eo, d, -w, MAT.BED, 0, 1), P(a, hA + .08, eo, d, -w, MAT.BED, 0, 1));
       for (const e of [-1, 1]) M.quad(P(a, hA + .16, eo + rp, d, e * g, MAT.RAIL, 0, 1), P(b, hB + .16, eo + rp, d, e * g, MAT.RAIL, 0, 1), P(b, hB + .16, eo - rp, d, e * g, MAT.RAIL, 0, 1), P(a, hA + .16, eo - rp, d, e * g, MAT.RAIL, 0, 1));
     }
   }
   return M.data();
+}
+// 레일 사이 가로대(상판이 끊기는 모드의 남은 상판 — 솟은 코스 선로의 가로대와 같은 격자): 구간 lo 끝에서 tieEveryM 의 배수 자리마다
+// 차선마다 납작한 판 하나(레일 색 · 바닥 띠와 레일 사이 높이). 반열린 격자라 이웃 조각과 한 번씩만 놓인다
+export function buildTies(rows:readonly Row[], eo:number, T:GapTrackSpec, hT:Height):Float32Array {
+  const heightAt = fnOf(hT), from = rows[0]!.s, to = rows[rows.length - 1]!.s, every = T.tieEveryM, gauge = T.railGaugeRatio / 2, halfPx = T.tiePx / 2;
+  const mesh = new Mesh(Math.max(1, Math.ceil((to - from) / every) + 1) * 12);
+  for (let index = Math.ceil((from - 1e-8) / every); index * every < to - 1e-8; index++) {
+    const along = index * every, frame = rowAt(rows, along), top = heightAt(along) + .12;
+    const corner = (lane:number, body:number, alongPx:number):Vertex => [frame, top, eo, lane, body, alongPx, 0, 0, 0, 0, 0, 0, MAT.RAIL, .78, 0];
+    for (const lane of [-1, 1]) mesh.quad(corner(lane, -gauge, -halfPx), corner(lane, gauge, -halfPx), corner(lane, gauge, halfPx), corner(lane, -gauge, halfPx));
+  }
+  return mesh.data();
 }
 // the piers of an edge at the spots given: a square column (metres, px floor) under a cap as wide as the deck
 export function buildPiers(rows:readonly Row[], spots:readonly number[], eo:number, V:ViaductSpec, flags:readonly Range[] | null | undefined, hT:Height = V.railHeightM):Float32Array {
@@ -292,12 +310,13 @@ export function buildPlatform(p:{ rows?:Row[] | null; row:Frame; L:number }, eo:
 const VS = `#version 300 es
 layout(location=0) in vec3 a_pos; layout(location=1) in vec2 a_r; layout(location=2) in vec2 a_f; layout(location=3) in vec2 a_px; layout(location=4) in vec2 a_k;
 layout(location=5) in vec2 a_m; layout(location=6) in vec2 a_sz; layout(location=7) in vec2 a_min; layout(location=8) in vec2 a_mat; layout(location=9) in float a_n; layout(location=10) in float a_s;
-uniform mat4 u_matrix; uniform float u_mu, u_unit, u_lane, u_body, u_night, u_alpha, u_shadow, u_railH, u_water, u_part; uniform vec2 u_shift, u_lit; uniform vec4 u_glowK; uniform vec3 u_line, u_light, u_tint, u_glow, u_shade, u_wcol; uniform vec3 u_col[16]; uniform float u_route; uniform vec3 u_veil;
+uniform mat4 u_matrix; uniform float u_mu, u_unit, u_lane, u_body, u_night, u_alpha, u_shadow, u_railH, u_water, u_part, u_flat, u_far; uniform vec2 u_shift, u_lit; uniform vec4 u_glowK; uniform vec3 u_line, u_raw, u_light, u_tint, u_glow, u_shade, u_wcol; uniform vec3 u_col[16]; uniform float u_route; uniform vec3 u_veil;
 out vec3 v_col; out float v_a; out vec2 v_w; out vec3 v_q; flat out float v_wat; flat out float v_wood;
 float lit(vec3 n, vec3 L, vec2 k){ float d = max(dot(n, L), 0.); return k.x + k.y * (.5 + .5 * d); }
 float sz(float m, float p){ float a = m * u_mu, b = p * u_unit; return abs(b) > abs(a) ? b : a; }   // a size in metres, never under its px floor
 void main(){
   int m = int(a_mat.x + .5);
+  if (u_flat > .5 && m == 3) { gl_Position = vec4(2., 2., 2., 1.); return; }   // 상판이 끊기는 모드: 난간은 그리지 않는다 — 솟은 선로에는 난간이 없어 역 끝에서 바깥 노선색 줄이 한 단 어긋났다(2026-12-25 줌 15.6)
   if (u_shadow > .5 && m != 0 && m != 7 && m != 8 && m != 14) { gl_Position = vec4(2., 2., 2., 1.); return; }   // the shadow: the deck's top, the platforms, the roofs, the walkways
   vec2 R = a_r, F = a_f;
   float lat = a_m.x * u_mu + sz(a_sz.x, a_min.x) + (a_px.x + a_k.x * u_lane + a_k.y * u_body) * u_unit, alo = a_m.y * u_mu + sz(a_sz.y, a_min.y) + a_px.y * u_unit;
@@ -317,7 +336,18 @@ void main(){
     if (m == 1 || m == 3) c = u_line; else if (m == 0) c = mix(c, u_line, u_water > .5 ? .5 : .75);
     else if (m == 8) c = mix(c, u_line, .85); else if (m == 7) c = mix(c, u_line, .2);
   }
-  c = c * a_mat.y * lit(n, u_light, u_lit) * u_tint;
+  // 상판이 끊기는 모드의 축소 화면(u_far 0~1): 윗면 · 바닥 띠를 노선색 쪽으로 — 솟은 선로 층(track_mesh.mts u_far)과 같은 몫이라 역 앞뒤에서 색이 이어진다
+  if (u_route < .5 && u_far > 0. && (m == 5 || m == 0)) c = mix(c, u_line, .75 * u_far);
+  if (u_flat > .5 && (m == 5 || m == 6)) c = c * a_mat.y;   // 상판이 끊기는 모드: 바닥 띠 · 레일은 솟은 선로처럼 조명 · 밤 색 없이(이어져 보이게)
+  else c = c * a_mat.y * lit(n, u_light, u_lit) * u_tint;
+  // 그 축소 화면에서는 윗면 · 난간도 솟은 선로 띠와 같은 셈으로(보정 없는 노선색 u_raw · 조명과 밤 색 없이) — 어두운 화면에서 역 띠만 어둡던 것
+  // 윗면 · 난간은 한 색(축소 띠에서는 솟은 선로 띠 윗면과 같은 노선색 75 % — 난간만 밝은 테두리로 남아 이음에서 끊겨 보였다)이고, 띠가 풀리면 보정 없는 노선색으로 간다.
+  // lod.beds 아래 줌(u_flat 2 → 그 위 .6 줌에 걸쳐 1)에서도 그 노선색을 둔다: 이 모드는 바닥 띠 · 레일을 띠가 풀리는 줌부터 그려서(_render wantDet) 노선색 윗면 위에
+  // 바닥 띠 두 줄 = 솟은 선로의 거더 윗면 둘 + 가운데 틈 · 옆의 노선색 줄과 같은 자리 · 같은 폭의 줄무늬가 된다(2026-12-25 줌 15.6: 통짜 회색 상판에서 줄무늬가 뚝 시작해 보였다)
+  if (u_flat > .5 && u_route < .5 && m == 0) c = mix(c, mix(u_col[5], u_raw, 1. - .25 * u_far), max(u_far, u_flat - 1.));
+  // 상판 옆면은 솟은 선로 거더 옆면처럼 노선색(조명 없이) — 바깥 노선색 줄이 역 끝을 지나 한 줄로 이어진다. 띠 줌에서는 옆면도, 바닥 띠 · 레일도 윗면 색에 묻힌다:
+  // 솟은 선로는 띠 몫 .4 부터 레일이 윗면에 덮여 안 보이는데 역에만 회색 레일 줄 · 밝은 옆 줄이 남으면 역 끝에서 달라 보인다(2026-12-25 줌 14.9)
+  if (u_flat > .5 && u_route < .5 && (m == 1 || m == 5 || m == 6)) { vec3 top = mix(u_col[5], u_raw, 1. - .25 * u_far); c = m == 1 ? mix(u_raw * .9, top, u_far) : mix(c, top, smoothstep(.1, .4, u_far)); }
   if (m == 2) c = mix(c, u_glow, u_night * u_glowK.x);                       // under the deck: lit softly at night
   if (m == 9 || m == 7) c = mix(c, u_glow, u_night * u_glowK.y * (m == 7 ? .6 : 1.));   // the platforms and under their roofs (the stairs' roofs too)
   if (m == 12) c = mix(c, u_glow, u_night * u_glowK.z);                      // the stairs' treads
@@ -349,7 +379,7 @@ void main(){
   }
   o = vec4(clamp(c, 0., 1.) * v_a, v_a);
 }`;
-const UNIFORMS = ['u_matrix', 'u_mu', 'u_unit', 'u_lane', 'u_body', 'u_night', 'u_alpha', 'u_shadow', 'u_railH', 'u_water', 'u_part', 'u_wcol', 'u_time', 'u_shift', 'u_lit', 'u_glowK', 'u_line', 'u_light', 'u_tint', 'u_glow', 'u_shade', 'u_col', 'u_route', 'u_veil'] as const;
+const UNIFORMS = ['u_matrix', 'u_mu', 'u_unit', 'u_lane', 'u_body', 'u_night', 'u_alpha', 'u_shadow', 'u_railH', 'u_water', 'u_part', 'u_flat', 'u_far', 'u_wcol', 'u_time', 'u_shift', 'u_lit', 'u_glowK', 'u_line', 'u_raw', 'u_light', 'u_tint', 'u_glow', 'u_shade', 'u_col', 'u_route', 'u_veil'] as const;
 const ATTRS:[number, number, number][] = [[0, 3, 0], [1, 2, 3], [2, 2, 5], [3, 2, 7], [4, 2, 9], [5, 2, 11], [6, 2, 13], [7, 2, 15], [8, 2, 17], [9, 1, 19], [10, 1, 20]];
 
 type Notes = ReturnType<typeof resolveCrossings>['notes'];
@@ -383,11 +413,31 @@ export class CityViaduct {
   setPack(pack:ViaductPack | null | undefined) { if (!pack || pack === this.pack) return; const was = this.aqueduct; this.pack = pack; this.V = V_OF(pack); this.rgb.clear(); if (this.gl && was !== this.aqueduct) for (const k of [...this.cache.keys()]) if (k.startsWith('pier:')) this.del(k) }   // 교각 모양은 팩마다 다르다(수로: 팔각 통나무)
   get aqueduct() { return !!this.V.aqueduct }
   // 상판을 끊을 구간 (line, lo, hi) → [[f0, f1]…] | null (롤코 모드에서만): 바뀌면 상판 · 레일 · 교각을 다시 짓는다
-  setGaps(fn:((line:string, lo:number, hi:number) => Range[] | null) | null) { this.gapFn = fn || null; this.gapV = (this.gapV || 0) + 1; for (const k of [...this.cache.keys()]) if (/^(deck|det|pier):/.test(k)) this.del(k) }
+  // 바닥 띠 · 레일 · 가로대는 선로 치수(gapTrack)가 달라져 바로 지운다. 상판 몸통 · 교각은 끊는 구간이 없는 구간이면 같은 모양이라
+  // 남겨 두고 꺼낼 때 가른다(kept) — 여기서 한꺼번에 묻지 않는다(gapFn 은 구간마다 언덕 높이를 셈해 전환하는 장이 길어진다)
+  setGaps(fn:((line:string, lo:number, hi:number) => Range[] | null) | null) { this.gapFn = fn || null; this.gapV = (this.gapV || 0) + 1; for (const k of [...this.cache.keys()]) if (/^(det|tie):/.test(k)) this.del(k) }
   gapsOf(e:ViaductEdge) { return this.gapFn ? this.gapFn(e.line, e.lo, e.hi) : null }
-  deckMesh(e:ViaductEdge, rows:Row[], detail:boolean, H:Height):Float32Array {
-    const gaps = this.gapsOf(e), parts = !gaps || !gaps.length ? [buildDeck(rows, e.eo, this.V, e.flags, detail, H)] : rowsBetweenGaps(rows, gaps).filter(p => p.length >= 2).map(p => buildDeck(p, e.eo, this.V, e.flags, detail, H));
-    for (const st of this.stubsOpen(e, gaps)) parts.push(buildDeck(st.rows, e.eo, this.V, st.elevated ? [[-Infinity, Infinity]] : null, detail, H));   // 끝역: 승강장 끝까지 늘린 상판
+  // setGaps 를 넘긴 상판 몸통 · 교각 조각: 지을 때도 지금도 끊는 구간이 없으면 그대로 쓰고, 아니면 지운다(부른 쪽이 다시 짓는다).
+  // ok: 이번 장에 물을 시간이 남았는지 — 없으면 조각은 둔 채 없는 것으로 돌려주고 다음 장에 가른다
+  kept(k:string, e:ViaductEdge, ok:boolean):Piece | undefined {
+    const piece = this.get(k); if (!piece || piece.gapV === this.gapV) return piece;
+    if (!ok) return undefined;
+    if (piece.cut || this.gapsOf(e)?.length) { this.del(k); return undefined }
+    piece.gapV = this.gapV; return piece;
+  }
+  // 상판이 끊기는 모드(setGaps 가 켜진 동안)의 선로 치수 — 그 밖의 모드는 null(팩의 기본 치수 그대로)
+  get gapTrack():GapTrackSpec | null { return this.gapFn && this.V.gapTrack || null }
+  // ties: 상판 대신 레일 사이 가로대만(gapTrack 이 있을 때만 부른다)
+  deckMesh(e:ViaductEdge, rows:Row[], detail:boolean, H:Height, ties = false):Float32Array {
+    const track = this.gapTrack, V = this.V, one = (part:readonly Row[], flags:readonly Range[] | null | undefined) => ties ? buildTies(part, e.eo, track!, H) : buildDeck(part, e.eo, V, flags, detail, H, track || V);
+    const gaps = this.gapsOf(e), cut = (ranges:readonly Range[]) => rowsBetweenGaps(rows, ranges).filter(p => p.length >= 2).map(p => one(p, e.flags));
+    let parts:Float32Array[];
+    if (!gaps || !gaps.length) parts = [one(rows, e.flags)];
+    else if (track && (detail || ties)) {   // 솟은 선로가 상판 위로 leadM 만큼 겹쳐 오는 자리: 바닥 띠 · 레일 · 가로대는 그쪽 것만 보이게 비운다(상판 몸통은 끊긴 곳까지)
+      const total = rows[rows.length - 1]!.s || 1, lead = track.leadM / total, wide = gaps.map(([from, to]):Range => [from - lead, to + lead]);
+      parts = cut(wide);
+    } else parts = cut(gaps);
+    for (const st of this.stubsOpen(e, gaps)) parts.push(one(st.rows, st.elevated ? [[-Infinity, Infinity]] : null));   // 끝역: 승강장 끝까지 늘린 상판
     if (parts.length === 1) return parts[0]!;
     let n = 0; for (const q of parts) n += q.length; const out = new Float32Array(Math.max(n, STRIDE)); n = 0; for (const q of parts) { out.set(q, n); n += q.length } return out.subarray(0, n);
   }
@@ -410,7 +460,12 @@ export class CityViaduct {
   // the edge's path moved onto its street (built offline), or nothing
   snapped(line:string, lo:number, hi:number):XY[] | null { return (SNAP as unknown as Record<string, XY[] | undefined>)[`${line}:${lo}:${hi}`] || null }
   train(zoom:number, bodyPx:number) { return trainMetrics(zoom, bodyPx, this.pack) }
-  routeOpacity(focus:unknown) { return routeOpacityExpr(focus, this.pack) }
+  deck(zoom:number, bodyPx:number) { return deckWidths(zoom, bodyPx, this.pack, this.gapTrack?.lineTopZoom) }   // 상판 폭(축소 줌에서 줄어든 값) — 솟은 선로 층이 역 띠와 폭을 맞출 때
+  // 상판이 끊기는 모드: 상판이 나오는 줌부터 땅 위 노선 줄을 바로 끈다 — 솟은 선로는 옆으로 휘어 가서 그 밑 땅에 남은 줄과 갈라져 두 줄로 보였다(줌 13.7).
+  // 계단 식(step): 그 줌 바로 아래까지는 온전히 보인다 — 0.1 줌에 걸쳐 흐리게 하면 상판이 아직 없는 13.5~13.6 에서 역 · 평지 구간이 거의 안 보였다
+  routeOpacity(focus:unknown) { if (this.gapTrack) return ['step', ['zoom'], focus ? .25 : .9, this.V.lod.deck[0]!, 0]; return routeOpacityExpr(focus, this.pack) }
+  // 바탕 지도의 철도 점선(bm-rail)도 같다: 상판이 끊기는 모드는 땅 위 노선 줄을 끄면 그 밑의 실제 철도 점선이 솟은 선로 옆에 따로 드러났다(경의중앙선 응봉 · 줌 13.6~, 2026-12-25)
+  railOpacity():unknown { return this.gapTrack ? ['step', ['zoom'], 1, this.V.lod.deck[0]!, 0] : 1 }
   deckFrom() { return this.V.lod.deck[0]! }   // 상판이 나오기 시작하는 줌(이보다 멀면 상판을 그리지 않는다 — 축소하면 기본 지하철의 경계)
   deckFade() { const [z0, z1] = this.V.lod.deck; return ['interpolate', ['linear'], ['zoom'], z0, 1, z1, 0] }   // 길찾기 탄 구간의 땅 위 선: 상판이 나오면 사라진다
   // where a thing hM metres up casts its shadow: away from the sun by its height (mercator units; nothing when the sun is down)
@@ -456,7 +511,7 @@ export class CityViaduct {
     const g = this.net.geom(e.line, e.lo, e.hi); if (e.g === g && e.rows) return e.rows;
     e.g = g; e.rows = ribbonRows(g.pts.map((q):XY => [(q.x - O.x) / MU, (q.y - O.y) / MU])); e.flags = (FLAGS as unknown as Record<string, Range[] | undefined>)[e.id] || null; e.eo = this.net.offset(e.line, e.lo, e.hi); e.prof = null; e.dense = null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const r of e.rows) { x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x); y1 = Math.max(y1, r.y) } e.box = [x0, y0, x1, y1]; e.stubKey = null;
-    for (const k of ['deck', 'det', 'pier']) this.del(k + ':' + e.id);
+    for (const k of ['deck', 'det', 'tie', 'pier']) this.del(k + ':' + e.id);
     for (const end of this.terminalEnds(e)) { const A = end === 'lo' ? e.rows[0]! : e.rows[e.rows.length - 1]!, k = (end === 'lo' ? -1 : 1) * STUB_MAX_M, x = A.x + A.fx * k, y = A.y + A.fy * k; e.box = [Math.min(e.box[0], x), Math.min(e.box[1], y), Math.max(e.box[2], x), Math.max(e.box[3], y)] }   // 끝역: 늘릴 수 있는 데까지 미리(조각은 승강장 · gaps 에 따라 deckMesh · spots 가 stubsOf 로)
     return e.rows;
   }
@@ -477,7 +532,7 @@ export class CityViaduct {
       const st = end === 'lo' ? [rowAtX(rows, -ext), rowAtX(rows, 0)] : [rowAtX(rows, total), rowAtX(rows, total + ext)];
       out.push({ end, ext, rows: st, elevated: elevatedAt(e.flags, end === 'lo' ? 0 : 1) });
     }
-    if (e.stubKey) (this.staleKeys ||= []).push(...['deck', 'det', 'pier'].map((k):[string, number] => [k + ':' + e.id, this.frame]));   // 승강장이 바뀌었다: 다음 프레임 첫머리(levelsOf)에 지우고 다시 짓는다(이 프레임에 꺼낸 조각은 그대로 그린다)
+    if (e.stubKey) (this.staleKeys ||= []).push(...['deck', 'det', 'tie', 'pier'].map((k):[string, number] => [k + ':' + e.id, this.frame]));   // 승강장이 바뀌었다: 다음 프레임 첫머리(levelsOf)에 지우고 다시 짓는다(이 프레임에 꺼낸 조각은 그대로 그린다)
     e.stubs = out; e.stubKey = key; return out;
   }
   // 끝역 조각 중 롤코 상판이 그 끝에서 끊기지 않은 것(gaps: 이 구간 길이의 몫 [[f0, f1]…])
@@ -587,9 +642,11 @@ export class CityViaduct {
   put(k:string, data:Float32Array):Piece {
     const gl = this.gl!, vao = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     for (const [loc, n, off] of ATTRS) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, STRIDE * 4, off * 4) } gl.bindVertexArray(null);
-    const a:Piece = { vao, b, n: data.length / STRIDE, bytes: data.byteLength, f: this.frame }; this.cache.set(k, a); this.bytes += a.bytes; if (k.startsWith('ex:')) this.stairMemo.clear(); return a;
+    const a:Piece = { vao, b, n: data.length / STRIDE, bytes: data.byteLength, f: this.frame, gapV: this.gapV }; this.cache.set(k, a); this.bytes += a.bytes; if (k.startsWith('ex:')) this.stairMemo.clear(); return a;
   }
   del(k:string) { const a = this.cache.get(k); if (!a) return; this.gl!.deleteVertexArray(a.vao); this.gl!.deleteBuffer(a.b); this.bytes -= a.bytes; this.cache.delete(k); if (k.startsWith('ex:')) this.stairMemo.clear() }
+  // 보정하지 않은 노선색(상판이 끊기는 모드의 축소 화면 띠 — 솟은 선로 층이 쓰는 색과 같은 값)
+  lineRaw(line:string):number[] { const k = line + ':raw'; let c = this.rgb.get(k); if (!c) { c = hexRgb(this.net.colors[line] || '#888888'); this.rgb.set(k, c) } return c }
   lineRGB(line:string, theme:Theme):number[] { const k = line + theme; let c = this.rgb.get(k); if (!c) { c = toneRGB(hexRgb(this.net.colors[line] || '#888888'), this.pack, 'simcity', theme); this.rgb.set(k, c) } return c }
 
   render(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, opts:ViaductRenderOptions = {}):boolean {
@@ -601,23 +658,24 @@ export class CityViaduct {
     const { now = performance.now(), zoom = 15, dark = false, phone = false, bounds, sun, life = null, selected = 'all', moving = false, bodyPx = 7, journey = null, part } = opts, V = this.V, pack = this.pack, theme:Theme = dark ? 'dark' : 'light';
     if (!bounds || zoom < V.lod.deck[0]! || !this.net?.paths) { this.stats = { idle: true }; return false }
     const t0 = performance.now(); this.frame++;
-    const mpp = MPP(zoom), unit = 1 / (512 * 2 ** zoom), W = deckWidths(zoom, bodyPx, pack), halfPx = W.lane + W.body * .5 + V.marginPx;
+    const mpp = MPP(zoom), unit = 1 / (512 * 2 ** zoom), W = this.deck(zoom, bodyPx), halfPx = W.lane + W.body * .5 + V.marginPx;
     const box:Box = [(bounds[0]! - O.x) / MU, (bounds[1]! - O.y) / MU, (bounds[2]! - O.x) / MU, (bounds[3]! - O.y) / MU], pad = (halfPx * 2 + V.pier.capOverhangPx) * mpp + 40;
     const inView = (b:readonly number[], extra = 0) => !(b[2]! < box[0]! - pad - extra || b[0]! > box[2]! + pad + extra || b[3]! < box[1]! - pad - extra || b[1]! > box[3]! + pad + extra);
     const budget = moving ? V.performance.buildMsMoving : V.performance.buildMs, time = () => performance.now() - t0 < budget;
-    const wantDet = zoom >= V.lod.beds && !V.aqueduct, wantPiers = zoom >= V.lod.piers && !!life, solo = selected !== 'all', draw:DrawItem[] = [], plats:[Piece, string, string][] = [], exitsDraw:[Piece, string][] = [];
+    const gapTrack = this.gapTrack, wantDet = zoom >= (gapTrack ? Math.min(V.lod.beds, gapTrack.lineTopZoom[0]!) : V.lod.beds) && !V.aqueduct, wantTies = wantDet && !!gapTrack && zoom >= gapTrack.tieZoom, wantPiers = zoom >= V.lod.piers && !!life, solo = selected !== 'all', draw:DrawItem[] = [], plats:[Piece, string, string][] = [], exitsDraw:[Piece, string][] = [];
     let pending = false, piers = 0, open = 0, levelsOn = 0;
     this.levelsOf();   // the stations' levels, before anything is built on them
     const J = this.journeyFocus(journey);   // 길찾기로 탈 구간 · 타고 내리는 승강장(그 둘은 상판이 나오는 줌부터 그린다 — 땅 위 표시점이 상판과 함께 사라지므로)
     for (const e of this.edgeList()) {
       if (solo && e.line !== selected) continue; const rows = this.rowsOf(e); if (rows.length < 2 || !inView(e.box)) continue;
-      const it:DrawItem = { e, deck: this.get('deck:' + e.id), det: null, pier: null }, H = this.profileOf(e), dr = this.deckRows(e); if (e.ramp) levelsOn++;
-      if (!it.deck) { if (time()) it.deck = this.put('deck:' + e.id, this.deckMesh(e, dr, false, H)); else pending = true }
+      const it:DrawItem = { e, deck: this.kept('deck:' + e.id, e, time()), det: null, tie: null, pier: null }, H = this.profileOf(e), dr = this.deckRows(e); if (e.ramp) levelsOn++;
+      if (!it.deck) { if (time()) { it.deck = this.put('deck:' + e.id, this.deckMesh(e, dr, false, H)); it.deck.cut = !!this.gapsOf(e)?.length } else pending = true }
       if (wantDet) { it.det = this.get('det:' + e.id); if (!it.det) { if (time()) it.det = this.put('det:' + e.id, this.deckMesh(e, dr, true, H)); else pending = true } }
+      if (wantTies) { it.tie = this.get('tie:' + e.id); if (!it.tie) { if (time()) it.tie = this.put('tie:' + e.id, this.deckMesh(e, dr, false, H, true)); else pending = true } }   // 가까이서만: 레일 사이 가로대(상판이 끊기는 모드)
       if (wantPiers) {
-        const k = 'pier:' + e.id; let c:Piece | null | undefined = this.get(k);
+        const k = 'pier:' + e.id; let c:Piece | null | undefined = this.kept(k, e, time());
         if (c && c.partial && now - c.at! > 1500 * 2 ** Math.min(c.tries || 0, 5) && time()) { this.pierTries = (c.tries || 0) + 1; this.del(k); c = null }   // a tile has had time to come: place the piers it was waiting for (again more and more rarely)
-        if (!c) { if (time()) { const sp = this.spots(e, life); c = this.put(k, buildPiers(rows, sp.spots, e.eo, V, e.flags, H)); c.partial = sp.unknown; c.at = now; c.count = sp.spots.length; c.spots = sp.spots; c.tries = this.pierTries || 0; this.pierTries = 0 } else pending = true }
+        if (!c) { if (time()) { const sp = this.spots(e, life); c = this.put(k, buildPiers(rows, sp.spots, e.eo, V, e.flags, H)); c.cut = !!this.gapsOf(e)?.length; c.partial = sp.unknown; c.at = now; c.count = sp.spots.length; c.spots = sp.spots; c.tries = this.pierTries || 0; this.pierTries = 0 } else pending = true }
         if (c) { it.pier = c; piers += c.count || 0; if (c.partial) open++ }
       }
       draw.push(it);
@@ -657,7 +715,8 @@ export class CityViaduct {
     gl.useProgram(this.p); gl.uniformMatrix4fv(u.u_matrix, false, MT); gl.uniform1f(u.u_mu, MU); gl.uniform1f(u.u_unit, unit); gl.uniform1f(u.u_lane, W.lane); gl.uniform1f(u.u_body, W.body); gl.uniform1f(u.u_railH, V.railHeightM);
     gl.uniform3f(u.u_light, Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)); gl.uniform2f(u.u_lit, Lg.ambient ?? .64, Lg.directional ?? .36); gl.uniform3fv(u.u_tint, hexRgb(Lg.color || '#ffffff'));
     gl.uniform1f(u.u_night, dark ? 1 : 0); gl.uniform3fv(u.u_glow, col(N.glow)); gl.uniform4f(u.u_glowK, N.underK, N.platformK, N.stairK ?? .5, N.walkK ?? .35); gl.uniform3fv(u.u_shade, hexRgb(pack.lighting?.shadow?.color || '#394D4B'));
-    gl.uniform3fv(u.u_col, new Float32Array(COLOR_KEYS.flatMap(k => col(C[k] || C.concrete)))); gl.uniform1f(u.u_alpha, 1); gl.uniform1f(u.u_shadow, 0); gl.uniform2f(u.u_shift, 0, 0);
+    gl.uniform1f(u.u_flat, gapTrack ? 2 - smooth(V.lod.beds, V.lod.beds + .6, zoom) : 0); gl.uniform1f(u.u_far, gapTrack ? 1 - smooth(gapTrack.lineTopZoom[0]!, gapTrack.lineTopZoom[1]!, zoom) : 0);   // 바닥 띠 · 레일 색을 솟은 선로 층과 같은 값으로(색 보정 · 조명 없이)
+    gl.uniform3fv(u.u_col, new Float32Array(COLOR_KEYS.flatMap((k, i) => gapTrack && (i === MAT.BED || i === MAT.RAIL) ? hexRgb(C[k] || C.concrete) : col(C[k] || C.concrete)))); gl.uniform1f(u.u_alpha, 1); gl.uniform1f(u.u_shadow, 0); gl.uniform2f(u.u_shift, 0, 0);
     const Q = V.aqueduct; gl.uniform1f(u.u_water, Q ? 1 : 0); gl.uniform3fv(u.u_wcol, col(Q ? Q.water[theme] || Q.water.light : '#000000')); gl.uniform1f(u.u_time, (now % 1e6) / 1000);   // 조선 수로: 물 색 · 물결 시각
     gl.uniform1f(u.u_part, 0);   // (그림자는 늘 통째로)
     gl.uniform1f(u.u_route, 0); gl.uniform3fv(u.u_veil, dark ? [.043, .047, .055] : [.984, .98, .957]);   // journey-veil 의 색(#0b0c0e · #fbfaf4)
@@ -672,7 +731,7 @@ export class CityViaduct {
     }
     gl.uniform1f(u.u_part, !Q || !part ? 0 : part === 'water' ? 2 : 1);
     // 2) the viaduct, each edge with its line's colour on the parapets; the platforms and stairs with theirs on the roof edges
-    for (const it of draw) { gl.uniform3fv(u.u_line, this.lineRGB(it.e.line, theme)); gl.uniform1f(u.u_route, route(it.e.id, J?.edges)); if (it.deck) one(it.deck); if (it.det) one(it.det); if (it.pier) one(it.pier) }
+    for (const it of draw) { gl.uniform3fv(u.u_line, this.lineRGB(it.e.line, theme)); if (gapTrack) gl.uniform3fv(u.u_raw, this.lineRaw(it.e.line)); gl.uniform1f(u.u_route, route(it.e.id, J?.edges)); if (it.deck) one(it.deck); if (it.det) one(it.det); if (it.tie) one(it.tie); if (it.pier) one(it.pier) }
     for (const [c, line, key] of plats) { gl.uniform3fv(u.u_line, this.lineRGB(line, theme)); gl.uniform1f(u.u_route, route(key, J?.stops)); one(c) }
     gl.uniform1f(u.u_route, J ? 2 : 0);
     for (const [c, line] of exitsDraw) { gl.uniform3fv(u.u_line, this.lineRGB(line, theme)); one(c) }

@@ -34,11 +34,14 @@ export default {
     park: { enabled: false, towerM: 150, style: PARK_DEFAULTS, landmarkRides: [] },   // landmarkRides: 늘 그 자리에 서는 큰 놀이기구 [{kind:'ferris', lngLat:[경도, 위도], diameterM, yawDeg?}]
     // 선로: kind 는 노선 · 열차가 달리는 길 — ground(땅 위 노선, 도로 맞춤 · 공유 선로 칸은 경로 안), viaduct(심시티 고가 위, 공유 선로 칸은 옆으로 벌림),
     // coaster(롤코 언덕 길). platform 은 승강장 모양 — ribbon(노선을 따라 휘는 띠, 모든 모드), straight(선로에 맞춘 곧은 상자, 지금 쓰는 모드 없음)
-    track: { kind: 'ground', platform: 'ribbon' },
+    // platformHideZoom: 땅 위 승강장 막대를 그리지 않는 줌 [시작, 끝)(null = 늘 그린다) — 역 누르기(투명 층 stations)는 그대로
+    track: { kind: 'ground', platform: 'ribbon', platformHideZoom: null },
     // 열차: look 은 모양 — commuter(전동차) · fleet(배 선단, 맨 앞 거북선) · coaster88(88열차 칸) · units(스타크래프트 유닛 행렬), body 는 굵기 — wide(지도 위) · slim(고가 · 공원),
+    // farCars 는 축소 화면에서 그릴 칸 수(coaster88 만 · null = 늘 전체 칸): zoom 위로는 전체 칸, zoom - ease 아래로는 cars 칸(가운데), 그 사이는 한 칸씩 줄어든다
+    // carFit 은 칸을 제 차선보다 좁게 그리기(coaster88 만 · null = 차선 폭 그대로): zoom[1] 위로는 칸 폭 · 길이가 ratio 배, zoom[0] 아래로는 1 배, 그 사이는 이어진다 — 켜면 띠 하나로 보이는 줌에서 칸을 띠 안(줄어든 차선 · 띠 폭 안 크기)으로 모은다
     // predictStops 는 새 자료 없이 미리 달려 갈 정차 역 수, timeWarp 는 배속으로 앞서 달리기(롤코 배속 버튼)
     // units: look 이 units(스타크래프트 유닛 행렬)일 때 맨 앞 · 뒤 유닛 모양 이름(web/modes/starcraft/unit_shapes.mts)
-    trains: { look: 'commuter', body: 'wide', predictStops: 3, timeWarp: false, units: { lead: 'siegeTank', rest: 'siegeTank' } },
+    trains: { look: 'commuter', body: 'wide', predictStops: 3, timeWarp: false, farCars: null, carFit: null, units: { lead: 'siegeTank', rest: 'siegeTank' } },
     // 버스: look 은 모양 — bus · palanquin(가마) · siegeTank · ultralisk · reaver(스타크래프트 유닛) · dot(버스 종류 색 점 + 가는 쪽 화살표, 평면),
     // size 는 멀리서 크기 — screen(화면 크기를 지킨다 — 축소하면 땅 위에선 커진다) · ground(땅 위 크기 — 도시 차와 같이, web/bus/layer.mts busRoadScale)
     buses: { look: 'bus', size: 'screen' },

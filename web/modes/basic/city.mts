@@ -537,6 +537,9 @@ export const SEOUL_CITY_STYLE = {
     "railHeightM": 11.3, "lineStepM": 0.03, "deckThicknessM": 1.6, "parapetHeightM": 1.1, "parapetPx": 2, "marginPx": 1.5,
     "lowZoomLanePx": 2, "lowZoomBodyPx": 4, "widthZoom": [15, 16],
     "bedWidthRatio": 0.55, "railGaugeRatio": 0.3, "railPx": 0.9,
+    // 선로가 솟아 상판이 끊기는 모드(setGaps — 롤코)에서 남은 상판(역 · 평지)의 선로 모양: 솟은 코스 선로와 같은 치수로 이어지게
+    // (park.mts track.girderBody · railBodyOffset · railDiameterPx · fine.crossEveryM · crossWidth · lod.detail 과 같은 값). 가로대는 tieZoom 부터만 짓는다
+    "gapTrack": {"bedWidthRatio": 1, "railGaugeRatio": 0.6, "railPx": 1, "tieEveryM": 3, "tiePx": 1.2, "tieZoom": 17.2, "leadM": 12, "lineTopZoom": [13.7, 14.0]},
     "elevatedConcreteK": 0.88,
     "pier": {"everyM": 28, "searchM": 12, "sideM": 2.2, "minPx": 1.6, "capDepthM": 1.4, "capLengthM": 1.8, "capOverhangPx": 0.6},
     "station": {"platformRiseM": 0.3, "floorM": 0.5, "platformDepthRatio": 0.6, "gapPx": 0.6, "canopyHeightM": 4.2, "canopyThicknessM": 0.3,

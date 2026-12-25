@@ -25,7 +25,7 @@ interface SkyLike { frame(gl:WebGL2RenderingContext, M:ArrayLike<number>, ox:num
 interface KitClass<T> { new (options?:unknown):T; last:unknown }
 // 지금 모드 설정에서 이 파일이 읽는 칸
 type TrainSettings = Settings & {
-  track:{ kind:string }; trains:{ look:string; body?:string; units:{ lead:string; rest:string } };
+  track:{ kind:string }; trains:{ look:string; body?:string; farCars?:{ cars:number; zoom:number; ease:number } | null; carFit?:{ ratio:number; zoom:readonly number[] } | null; units:{ lead:string; rest:string } };
   sky?:{ units?:readonly unknown[] };
 };
 // 1인칭(롤코): 탄 열차의 이 순간 자리(riding) · 1인칭 레일 · 눈
@@ -326,7 +326,15 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
       const icon=K==='ground'&&look==='commuter';
       const zoom=map.getZoom(),unit=1/(512*2**zoom),bodyPx=trainBodyPx(zoom),MIN_PX=TRAIN_MIN_PX,MARGIN=3;   // city-life: 심시티 — the slim body too (the viaduct's deck is cut to it)
       // Lane: clear of the route line (its drawn width) by a visible gap, then half a car body.
+      // 칸 줄이기(trains.carFit): 칸이 차선 폭을 꽉 채우면 제 차선을 통째로 가려 열차가 선로 옆에 나와 보인다 — 차선이 따로 보이는 줌에서 칸(폭 · 길이 같은 비율)만 줄여 양옆으로 제 레일이 보이게.
+      // 차선 자리 · 누르는 범위(bodyPx)는 그대로고, 띠 하나로 보이는 줌으로 내려가면 1 로 이어진다. 1인칭은 줄이지 않는다
+      const CF=c88&&!live.rider.ride?S.trains.carFit:null,wide=CF?1-(1-CF.ratio)*smooth(Math.max(0,Math.min(1,(zoom-CF.zoom[0]!)/(CF.zoom[1]!-CF.zoom[0]!)))):1;
       const lanePx=K!=='ground'?cityViaduct.train(zoom,bodyPx).lanePx:laneOffsetPx(zoom,bodyPx);   // city-life: 심시티 — no route line on the ground to keep clear of: the two lanes close up on the deck
+      // 띠 안에 넣기(칸 줄이기를 켠 모드 · 1인칭 아님): 띠 하나로 보이는 줌에서는 선로가 역 상판 반폭(줄어든 차선 + 몸 반 + 여백)의 한 줄로 모여, 제 차선(lanePx)에 둔 칸이 띠 밖에 걸친다 —
+      // 칸 크기를 띠 폭 안으로 막고, 자리는 띠 가운데 쪽으로 모은다: 기울여 본 화면에서는 칸이 제 높이만큼 옆으로 솟아 보여(폭의 절반쯤) 바깥 끝에 칸 폭 하나만큼 자리를 남긴다(반폭 − 칸 폭).
+      // 두 차선이 다 벌어진 줌에서는 deck 이 제 차선 · 몸 폭과 같고 남는 자리가 차선보다 넓어 제 차선 그대로 이어진다(튀지 않는다). 누르는 범위(lanePx · bodyPx)는 그대로
+      const band=CF?cityViaduct.deck(zoom,bodyPx):null,fit=band?Math.min(wide,(band.body+2*cityViaduct.V.marginPx)/bodyPx):wide;
+      const carLanePx=band?Math.min(band.lane,Math.max(0,band.lane+band.body*.5+cityViaduct.V.marginPx-bodyPx*fit)):lanePx;
       const view=map.getBounds(),lo=maplibregl.MercatorCoordinate.fromLngLat(view.getSouthWest()),hi=maplibregl.MercatorCoordinate.fromLngLat(view.getNorthEast()),pad=(hi.x-lo.x)*.1;
       // Keep world coordinates in double precision until subtracting the view-centre origin.
       const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),ox=O.x,oy=O.y;
@@ -351,7 +359,7 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
         const covered=live.coveredFrom!==null&&!snap&&map.project(new maplibregl.MercatorCoordinate(mid.x+shiftX,mid.y+shiftY).toLngLat()).x-(reach+COVER_RUN_M*m+Math.hypot(shiftX,shiftY))/unit>live.coveredFrom;   // 1초 안에 서랍 밖 띠로 나올 수 있는 열차(달리는 거리 + 남은 미끄러짐)는 가린 것으로 치지 않는다
         if(shift&&!covered)animating=true;
         if((pose.moving||snap&&trainPose(plan).moving)&&!covered)animating=true;else waiting=true;   // only trains on screen keep the map redrawing (탄 열차: 멈춘 순간에 그려도 지금 떠났으면 카메라를 다시 놓아요)
-        const n=plan.cars,real=n*plan.carMetres*m,total=icon?bodyPx*TRAIN_ICON_RATIO*unit:Math.max(real,MIN_PX*unit,c88?n*bodyPx*1.6*unit:0),car=total/n,tail=(K==='coaster'?toRide(plan,pose.dist):pose.dist)-total/2;   // on the coaster: car positions in ride distance
+        const n=plan.cars,real=n*plan.carMetres*m,total=icon?bodyPx*TRAIN_ICON_RATIO*unit:Math.max(real,MIN_PX*unit,c88?n*bodyPx*1.6*unit:0)*fit,car=total/n,tail=(K==='coaster'?toRide(plan,pose.dist):pose.dist)-total/2;   // on the coaster: car positions in ride distance
         let color=this.rgb.get(plan.t.line);if(!color){color=hexRGB(colors[plan.t.line]!);this.rgb.set(plan.t.line,color)}this.color=color;
         // 고른 열차 · 길찾기로 탈 열차 둘레 파장은 뺐다(2026-11-26 사용자 「파장빼줘」 · 「모두 빼기」) — 파장은 내 위치에만 남는다
         const P=(d:number)=>{const q=trackPoint(plan,K==='coaster'?fromRide(plan,d):d);q.x+=shiftX;q.y+=shiftY;return q};
@@ -370,6 +378,8 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
           continue}
         const ratio=car/unit/bodyPx,separate=!icon&&(c88||ratio>=1.5);   // on the coaster: always car by car, so the train bends over the hills
         const unfold=c88?1:smooth(Math.max(0,Math.min(1,(ratio-1.5)/.9))),gap=1.4*unit*unfold;
+        // 축소 화면(trains.farCars): 가운데 몇 칸만 그린다 — 줌이 farCars.zoom 아래로 ease 만큼 내려가는 동안 양 끝에서 한 칸씩 줄어 툭 바뀌지 않는다. 칸 자리(tail · car)는 그대로라 남는 칸은 열차 가운데. 1인칭은 전체 칸
+        const far=c88&&!live.rider.ride?S.trains.farCars:null,shown=far?Math.min(n,Math.ceil(far.cars+(n-far.cars)*Math.max(0,Math.min(1,(zoom-far.zoom+far.ease)/far.ease)))):n,skip=(n-shown)>>1;
         const start=P(tail),finish=P(tail+total);
         // 칸 끝은 늘 선로 위 점(P(d))에 둔다 — 곡선에서 곧은 막대로 모으지 않는다(심시티 고가도 2026-11-27). 틈 · 지붕 이음만 unfold 로 자란다.
         // 낮은 줌: 칸이 짧으면 몇 칸을 한 마디(몸 폭 0.8배 이상)로 묶어 휘게 그린다 — 기본 · 심시티 고가 같이(롤코는 늘 칸마다라 뺀다)
@@ -378,8 +388,8 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
           // Painter order follows camera ground direction; no hidden back wall can bleed through.
           const forward=mid.f[0]!*camX+mid.f[1]!*camY>=0;
           for(let k=0;k<n;k++){
-            const j=forward?k:n-1-k;
-            if(c88){const c=coasterCarFrame(P,tail,car,j,n,unit,bodyPx,lanePx,gap);if(c){this.fr=c.fr;(snap&&snap.j===j?this.c88ride:this.c88)?.car(c.fr,c.L,bodyPx,color,j===n-1,j===0,plan.id,j,plan.t.line,snap&&snap.j===j?snap.k:-1)}continue}   // coaster-train: route badge + stable riders on the 88열차 car; no beam or gangways (1인칭: 내 자리는 비워요)
+            const j=forward?k:n-1-k;if(j<skip||j>=skip+shown)continue;
+            if(c88){const c=coasterCarFrame(P,tail,car,j,n,unit,bodyPx,carLanePx,gap);if(c){this.fr=c.fr;(snap&&snap.j===j?this.c88ride:this.c88)?.car(c.fr,c.L,bodyPx*fit,color,j===skip+shown-1,j===skip,plan.id,j,plan.t.line,snap&&snap.j===j?snap.k:-1)}continue}   // coaster-train: route badge + stable riders on the 88열차 car; no beam or gangways (1인칭: 내 자리는 비워요)
             const A=P(tail+j*car+(j?gap/2:0)),B=P(tail+(j+1)*car-(j<n-1?gap/2:0));if(K==='viaduct')this.h0=(A.h+B.h)/2;   // city-life: 심시티 — each car at the deck's height under it (on a ramp between levels the train tilts car by car)
             const dx=B.x-A.x,dy=B.y-A.y,len=Math.hypot(dx,dy);if(len<unit*.1)continue;
             const gl2=Math.hypot(dx,dy)||1e-12,tx=dx/gl2,ty=dy/gl2,L=len/unit,off=((A.off+B.off)/2+lanePx)*unit;

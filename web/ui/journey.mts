@@ -30,7 +30,7 @@ export interface JourneyMapDeps {
   map:MapLibre; maplibregl:typeof import('../vendor/maplibre-gl.mjs'); colors:Record<string,string>; byId:Map<number, StationLike>;
   cityCoords:(line:string, a:number, b:number)=>Position[]; stopPos:(line:string, station:StationLike)=>Position;
   stationTrack:(line:string, station:StationLike, reach:number)=>Position[];   // 그 역을 지나는 선로 한 줄(앞 · 뒤로 reach m) — 역 안 걷기가 따라간다
-  cityViaduct:{ routeOpacity(focus:boolean):unknown; deckFade():unknown }; sheetPad:()=>number;   // (둘 다 MapLibre 식 — 그대로 paint 에 넣는다)
+  cityViaduct:{ routeOpacity(focus:boolean):unknown; railOpacity():unknown; deckFade():unknown }; sheetPad:()=>number;   // (둘 다 MapLibre 식 — 그대로 paint 에 넣는다)
   journeyCasingPaint:()=>object; journeyRidePaint:()=>object; journeyStopPaint:()=>object; live:JourneyLive;
   unlockLocation?:()=>void;   // 경로 전체를 보일 때 내 위치 따라가기를 푼다(점은 그대로 · 본체 — 안 주면 아무것도 안 함)
 }
@@ -161,6 +161,7 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
     live.stationAlpha=on?0:routeFocus?ROUTE_FADE:1;map.triggerRepaint();
   }
   const setRouteOpacity=()=>{if(map.getLayer('routes'))map.setPaintProperty('routes','line-opacity',live.settings.track.kind!=='ground'?cityViaduct.routeOpacity(routeFocus) as Opacity:routeFocus?.25:.9);   // 롤코도 고가 위: 상판이 나오면 땅 위 노선은 사라져요
+    if(map.getLayer('bm-rail'))map.setPaintProperty('bm-rail','line-opacity',live.settings.track.kind!=='ground'?cityViaduct.railOpacity() as Opacity:1);   // 롤코: 노선 줄을 끈 줌부터 바탕 철도 점선도 끈다(솟은 선로 옆에 따로 남는다)
     // 길찾기 탄 구간도 같다: 상판이 나오면 땅 위 선 · 타고 내리는 점은 사라지고 고가가 노선색으로 밝아진다(viaduct journeyFocus, 2026-10-11 행님)
     if(map.getLayer('journey-ride')){const o=live.settings.track.kind!=='ground'?cityViaduct.deckFade() as Opacity:1;for(const id of ['journey-casing','journey-ride'])map.setPaintProperty(id,'line-opacity',o);for(const k of ['circle-opacity','circle-stroke-opacity'] as const)map.setPaintProperty('journey-stop',k,o)}};
   // 길찾기 중에는 내가 가는 방향의 열차만(2026-10-11): 탈 노선에서, 지금 자리(dist — 그리는 거리)부터의 앞길(seq, 최대 8정거장)에

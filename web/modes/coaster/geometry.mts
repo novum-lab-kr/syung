@@ -8,6 +8,56 @@ import type { LinePaths } from '../../lib/routing.mts';
 import type { MapStation } from '../../trains/types.mts';
 import type { CoasterPoint, CoasterProfile, EdgeCache, EdgeGeom, PathPt } from './types.mts';
 
+// 솟기 시작 · 끝 둥글게(낮추는 쪽): 덧높이 ex(칸 간격 st m)가 0 인 자리에서 잰 거리 u(0~1 · 완화 거리로 나눈 값)로 u(2-u) 를 곱한다 — 기울기 0 에서 시작해
+// 완화 거리에서 원래 높이 · 기울기로 돌아간다(그 사이는 원래보다 낮다). 낮아진 값이 건물 여유 need(원래 높이가 이미 그보다 낮던 자리는 원래 높이) 아래로
+// 내려가면 그 쪽만 완화 거리를 줄인다(RISE_EASES 차례 · 시작 쪽과 끝 쪽을 따로 고른다). 끝의 0 = 완화 안 함 — 모자란 칸만 올려 맞추면 그 자리가 다시 꺾인다
+// (2026-12-25 잼: 올려 맞추던 판은 한 칸 꺾임 16° 넘는 이음이 0 → 442 곳). 배열 끝에 닿은 쪽은 완화하지 않는다(이웃 구간과 이어지는 자리). ex 를 그 자리에서 고친다
+export const RISE_EASES=[160,120,80,40,0];
+export function easeRises(ex:Float32Array,need:Float32Array,st:number):void{
+  const last=ex.length-1,orig=ex.slice();
+  const round=(metres:number,cells:number)=>{if(!(metres>0)||!Number.isFinite(cells))return 1;const part=Math.min(1,cells*st/metres);return part*(2-part)};
+  for(let from=0;from<=last;from++){
+    if(!(orig[from]!>0))continue;
+    let to=from;while(to<last&&orig[to+1]!>0)to++;
+    const left=from>0?from-1:-Infinity,right=to<last?to+1:Infinity;   // 덧높이가 0 인 양옆 칸
+    const eased=(at:number,before:number,after:number)=>orig[at]!*round(before,at-left)*round(after,right-at);
+    const clears=(before:number,after:number)=>{for(let at=from;at<=to;at++)if(eased(at,before,after)<Math.min(orig[at]!,need[at]!)-.01)return false;return true};
+    const before=RISE_EASES.find(metres=>clears(metres,0))??0,after=RISE_EASES.find(metres=>clears(before,metres))??0;
+    for(let at=from;at<=to;at++)ex[at]=eased(at,before,after);
+    from=to;
+  }
+}
+// 솟기 시작 · 끝 둥글게(올리는 쪽): 덧높이가 0 에서 잘려 꺾이는 자리 앞의 빈 구간(상판 위에 있지 않아도 되는 0 칸)으로 포물선을 미리 깔아 잇는다.
+// 원점은 솟기 시작 칸에서 바깥으로 FILLET_LEAD m 까지(상판 위에 있어야 하는 자리 — deckBefore · deckAfter 가 0 인 곳 — 는 넘지 않고, 이웃 솟는 구간과는 반씩),
+// 곡률은 솟은 쪽 FILLET_REACH m 안의 원래 높이를 모두 덮는 가장 작은 값 — 그 포물선이 원래 높이에 닿는 칸까지만 올린다(닿는 자리에서 기울기가 같다).
+// 올리기만 하므로 건물 여유는 그대로 지켜진다. deckBefore · deckAfter: 그 칸에서 앞 · 뒤쪽으로 가장 가까운 「상판 위에 있어야 하는 자리」까지 m(없으면 Infinity)
+export const FILLET_LEAD=60,FILLET_REACH=160;
+// 상판에서 x m 떨어진 자리에 보통 기울기 grade(둥글게 시작하는 거리 round m)로 닿는 높이 — 옆 건물을 지키는 한도
+export const sideLimit=(x:number,grade=.7,round=60):number=>x<=0?0:x<round?grade*x*x/(2*round):grade*(x-round/2);
+// 건물 여유 need(둘레 약 30 m 의 가장 높은 건물 기준) 가운데 선로와 겹치지 않는 옆 건물 몫을 줄인다: 겹치는 건물의 여유 over 는 그대로 두고,
+// 나머지는 상판 위여야 하는 자리(deckBefore · deckAfter 가 0 인 곳)에서 lead m 를 뺀 거리에 보통 기울기로 닿는 높이(sideLimit)까지만.
+// lead = 뒤에서 여유를 앞뒤로 넓히는 거리(넓힌 뒤에도 보통 기울기 안에 들게). 상판에서 멀면 한도가 커서 need 그대로다
+export function dropSideNeed(need:Float32Array,over:ArrayLike<number>,deckBefore:ArrayLike<number>,deckAfter:ArrayLike<number>,lead:number):void{
+  for(let at=0;at<need.length;at++)need[at]=Math.max(over[at]!,Math.min(need[at]!,sideLimit(Math.min(deckBefore[at]!,deckAfter[at]!)-lead)));
+}
+export function filletRises(ex:Float32Array,deckBefore:ArrayLike<number>,deckAfter:ArrayLike<number>,st:number):void{
+  const last=ex.length-1,orig=ex.slice(),inside=(at:number)=>at>=0&&at<=last;
+  for(let from=0;from<=last;from++){
+    if(!(orig[from]!>0))continue;
+    let to=from;while(to<last&&orig[to+1]!>0)to++;
+    for(const side of [{zero:from-1,into:1,deck:deckBefore},{zero:to+1,into:-1,deck:deckAfter}]){
+      const {zero,into,deck}=side;if(!inside(zero))continue;
+      let empty=0;while(inside(zero-into*(empty+1))&&!(orig[zero-into*(empty+1)]!>0))empty++;
+      const shared=inside(zero-into*(empty+1)),room=Math.max(0,Math.min(deck[zero]!,FILLET_LEAD,(shared?empty/2:empty)*st));
+      let curve=0,touch=zero;
+      for(let at=zero+into;at>=from&&at<=to&&Math.abs(at-zero)*st<=FILLET_REACH;at+=into){
+        const reach=room+Math.abs(at-zero)*st,bend=2*orig[at]!/(reach*reach);if(bend>curve){curve=bend;touch=at}}
+      for(let at=zero-into*Math.floor(room/st);at!==touch;at+=into){const reach=room+(at-zero)*into*st;if(reach>0)ex[at]=Math.max(ex[at]!,curve*reach*reach/2)}
+    }
+    from=to;
+  }
+}
+
 type V3 = [number, number, number];   // 3차원 방향(메르카토르 x · y · 높이)
 // 본체가 넘기는 것(이 파일이 쓰는 칸만)
 export interface CoasterGeometryDeps {
@@ -129,12 +179,20 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
     for(let iy=cy-1;iy<=cy+1;iy++)for(let ix=cx-1;ix<=cx+1;ix++){if(ix<0||iy<0)continue;const blk=B.blocks.get((iy>>5)*65536+(ix>>5));if(blk){const v=blk[(iy&31)*32+(ix&31)]!;if(v>h)h=v}}
     return h;
   }
+  // 선로 자리에서 reach(mercator) 안에 칸 가운데가 드는 건물만 — 선로와 실제로 겹치는 건물(옆으로 비켜 선 건물은 뺀다). 자료가 20 m 칸이라
+  // 「겹친다」는 COASTER_OVER m 안으로 본다(실물 선로 반폭 약 6 m + 옆 여유 5 m + 칸 반 대각선 14 m)
+  function buildingOver(x:number,y:number,reach:number){
+    const B=coasterBld;if(!B?.W)return 0;const cell=B.C!,span=Math.ceil(reach/cell),cx=Math.floor((x-B.x0!)/cell),cy=Math.floor((y-B.y0!)/cell);let h=0;
+    for(let iy=cy-span;iy<=cy+span;iy++)for(let ix=cx-span;ix<=cx+span;ix++){if(ix<0||iy<0)continue;const blk=B.blocks.get((iy>>5)*65536+(ix>>5));if(!blk)continue;
+      const v=blk[(iy&31)*32+(ix&31)]!;if(v>h&&Math.hypot(B.x0!+(ix+.5)*cell-x,B.y0!+(iy+.5)*cell-y)<=reach)h=v}
+    return h;
+  }
   // An edge's heights, every 10 m of s, over the 심시티 고가 (2026-10-05 덕배: 롤코도 고가화): the base is the viaduct's rail
   // height there (cityViaduct.heightAt: the stations' levels and the ramps between), and only on some edges (riseEdge) the
   // track leaves the deck: the hills, raised to clear the buildings (8 m over the tallest within ~30 m) with ramps of at most
   // COASTER_GRADE, smoothed; level with the deck through the platforms (COASTER_FLAT), climbing from there at COASTER_GRADE
   // at most. Where it crosses another line it comes back down to the deck (the viaduct's levels keep the two apart). Metres.
-  const COASTER_GRADE=.7,COASTER_DROP=2.2,COASTER_CLEAR=8;
+  const COASTER_GRADE=.7,COASTER_DROP=2.2,COASTER_CLEAR=8,COASTER_OVER=25;
   // 덧높이가 붙는(고가를 떠나는) 역 사이: RISE_MIN m 이상인 것 가운데 RISE_SHARE 몫과 루프 · 코르크스크루가 뽑힌 곳, 타워 코스
   const RISE_MIN=600,RISE_SHARE=.35,RISE_EPS=.4;   // 2026-10-06 덕배: 더 활발하게(10 → 35 %)
   const riseEdge=(line:string,lo:number,hi:number,L:number)=>!!towerCourse(line,lo,hi)||L>=RISE_MIN&&(hash(lo,hi,20)<RISE_SHARE||!!inversion(lo,hi));
@@ -187,18 +245,29 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
     for(let i=0;i<=n;i++)base[i]=cityViaduct.heightAt(line,lo,hi,i/n);
     const SW=rise&&!g.spiral?swayOf(line,lo,hi,L):null;let sw:Float32Array|null=null;
     if(rise){
-      const need=new Float32Array(n+1),h=new Float32Array(n+1);
+      const need=new Float32Array(n+1),over=new Float32Array(n+1),h=new Float32Array(n+1),reach=COASTER_OVER*mu;
       let j=1;for(let i=0;i<=n;i++){const s=g.total*i/n;while(j<g.pts.length-1&&g.cum[j]!<s)j++;const A=g.pts[j-1]!,B=g.pts[j]!,u=Math.max(0,Math.min(1,(s-g.cum[j-1]!)/((g.cum[j]!-g.cum[j-1]!)||1)));
         // (a tower course does not count its own tower)
         const X=A.x+(B.x-A.x)*u,Y=A.y+(B.y-A.y)*u,S=g.spiral,sl=Math.hypot(B.x-A.x,B.y-A.y)||1,sw=SW?SW(i*st)*mu:0,bx=-(B.y-A.y)/sl*sw,by=(B.x-A.x)/sl*sw;   // 옆으로 비키는 자리(다 비킨 곳과 그 중간)의 건물도
-        const b=S&&Math.hypot(X-S.T.x,Y-S.T.y)<(S.tower+40)*mu?0:Math.max(buildingNear(X,Y),SW?buildingNear(X+bx,Y+by):0,SW?buildingNear(X+bx/2,Y+by/2):0);need[i]=b?Math.max(0,b+COASTER_CLEAR-base[i]!):0;h[i]=hillsAt(lo,hi,L,i/n)}
+        const b=S&&Math.hypot(X-S.T.x,Y-S.T.y)<(S.tower+40)*mu?0:Math.max(buildingNear(X,Y),SW?buildingNear(X+bx,Y+by):0,SW?buildingNear(X+bx/2,Y+by/2):0);need[i]=b?Math.max(0,b+COASTER_CLEAR-base[i]!):0;h[i]=hillsAt(lo,hi,L,i/n);
+        if(b&&!S){let o=buildingOver(X,Y,reach);if(SW)for(const part of [.25,.5,.75,1])o=Math.max(o,buildingOver(X+bx*part,Y+by*part,reach));   // 비키는 길 위 어디에 있든(비킴 최대 약 135 m 를 넷으로 — 칸 사이가 reach 두 배를 넘지 않게)
+          over[i]=o?Math.max(0,o+COASTER_CLEAR-base[i]!):0}}
       // crossing lines: down on the deck (ceiling 0) within CROSS_NEAR m of each
       const ceil=new Float32Array(n+1).fill(Infinity);
-      for(const m of crossings().get(`${line}:${lo}:${hi}`)||[]){const a=Math.max(0,Math.floor((m-CROSS_NEAR)/st)),b=Math.min(n,Math.ceil((m+CROSS_NEAR)/st));for(let i=a;i<=b;i++){ceil[i]=0;need[i]=0}}
+      for(const m of crossings().get(`${line}:${lo}:${hi}`)||[]){const a=Math.max(0,Math.floor((m-CROSS_NEAR)/st)),b=Math.min(n,Math.ceil((m+CROSS_NEAR)/st));for(let i=a;i<=b;i++){ceil[i]=0;need[i]=0;over[i]=0}}
       // Over the buildings without corners (clamping to them after rounding, or rounding only ±20 m, bent the climbs at sharp
       // elbows): what they need, sloped off at COASTER_GRADE either side, widened by 3·W and rounded over ±W three times — so
       // never under it — then joined to the hills and to the platforms' cap with a soft max / min (no corner where they meet).
-      const G=COASTER_GRADE*st,W=Math.max(1,Math.round(30/st)),env=need.slice();
+      // 상판 위여야 하는 자리(승강장 평평한 구간 · 엇갈리는 노선 구역)에서 떨어진 거리 m — 앞쪽 · 뒤쪽
+      const deckBefore=new Float32Array(n+1),deckAfter=new Float32Array(n+1);{let gap=Infinity;
+        for(let i=0;i<=n;i++){gap=ceil[i]===0?0:gap+st;deckBefore[i]=Math.max(0,Math.min(gap,i*st-COASTER_FLAT))}gap=Infinity;
+        for(let i=n;i>=0;i--){gap=ceil[i]===0?0:gap+st;deckAfter[i]=Math.max(0,Math.min(gap,(n-i)*st-COASTER_FLAT))}}
+      const G=COASTER_GRADE*st,W=Math.max(1,Math.round(30/st));
+      // 옆 건물 때문에 급히 솟지 않게(2026-12-25 금호: 선로에서 28 m 떨어진 59 m 건물 탓에 역 끝 90 m 안에 53 m 를 올랐다): 선로와 겹치지 않는
+      // 건물(need 에만 있고 over 에는 없는 몫)은 상판에서 보통 기울기(COASTER_GRADE)로 닿는 높이까지만 지킨다 — 아래에서 여유를 3·W 칸
+      // 넓히니 그만큼 당겨서 잰다. 겹치는 건물(over)은 그대로 다 지킨다(거기서만 COASTER_DROP 까지 급해진다). 타워 코스는 그대로
+      if(!g.spiral)dropSideNeed(need,over,deckBefore,deckAfter,3*W*st);
+      const env=need.slice();
       for(let i=1;i<=n;i++)env[i]=Math.max(env[i]!,env[i-1]!-G);for(let i=n-1;i>=0;i--)env[i]=Math.max(env[i]!,env[i+1]!-G);
       {const c=env.slice();for(let i=0;i<=n;i++){let m=0;for(let j=Math.max(0,i-3*W);j<=Math.min(n,i+3*W);j++)m=Math.max(m,c[j]!);env[i]=m}}
       for(let pass=0;pass<3;pass++){const c=env.slice(),at=(i:number)=>c[Math.max(0,Math.min(n,i))]!;let sum=0;for(let i=-W;i<=W;i++)sum+=at(i);
@@ -215,14 +284,23 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
       // at a crossing line: the ceiling sloped off at COASTER_GRADE either side, met softly (a soft min under 0 is clamped back to the deck)
       if(ceil.some(Number.isFinite)){for(let i=1;i<=n;i++)ceil[i]=Math.min(ceil[i]!,ceil[i-1]!+G);for(let i=n-1;i>=0;i--)ceil[i]=Math.min(ceil[i]!,ceil[i+1]!+G);
         for(let i=0;i<=n;i++)if(Number.isFinite(ceil[i]))ex[i]=Math.max(0,Math.min(ex[i]!,smin(ex[i]!,ceil[i]!)))}
+      // 솟기 시작 · 끝(덧높이가 0 이 되는 자리 — 역 앞뒤 · 엇갈리는 노선 앞뒤)을 둥글게: 위 식은 0 에서 잘려(Math.max) 오르막 기울기가 0 에서 약 .65 로
+      // 한 번에 꺾였다(2026-12-25 식으로 셈: 역에서 150 m 자리 1.0 m → 160 m 자리 7.6 m) — 고가 상판과 이어지는 자리가 각져 보였다.
+      // ① 올리는 쪽(filletRises): 승강장 평평한 구간 끝 · 엇갈리는 노선 구역 끝에서 솟기 시작까지 비어 있던 구간에 포물선을 깔아 잇는다 — 건물 여유를 건드리지 않는다
+      // ② 낮추는 쪽(easeRises): 그래도 남는 꺾임(빈 구간이 없는 엇갈림 앞뒤 등)은 건물 여유(need)를 지키는 가장 긴 거리로 낮춰 둥글린다
+      filletRises(ex,deckBefore,deckAfter,st);
+      easeRises(ex,need,st);
       const S=g.spiral;if(S){   // a tower course: up off the platform, along the ring to S.top, then the long drop (quintic eases, level at the joins)
         const E=(u:number)=>{u=Math.max(0,Math.min(1,u));return u*u*u*(10-15*u+6*u*u)},h0=30,end=g.total-COASTER_FLAT*mu;
         for(let i=0;i<=n;i++){const s=g.total*i/n;let v=s<=S.r0?h0*E((s-COASTER_FLAT*mu)/(S.r0-COASTER_FLAT*mu)):s<=S.r1?h0+(S.top-h0)*(s-S.r0)/(S.r1-S.r0):S.top*(1-E((s-S.r1)/(end-S.r1)));
           ex[i]=Math.max(v,s>S.r1?need[i]!:0)}}
-      if(SW){   // 옆으로 비키는 몫: 덧높이로 0..1, 0 인 곳(역 · 엇갈리는 곳)을 SWAY_EASE/2 m 넓히고 ±SWAY_EASE/2 m 로 두 번 고르게(S 자로 서서히)
-        sw=new Float32Array(n+1);for(let i=0;i<=n;i++)sw[i]=smooth(Math.max(0,Math.min(1,ex[i]!/SWAY_UP)));
-        const k=Math.max(1,Math.round(SWAY_EASE/2/st));{const c=sw.slice();for(let i=0;i<=n;i++){let m=1;for(let j=Math.max(0,i-k);j<=Math.min(n,i+k);j++)m=Math.min(m,c[j]!);sw[i]=m}}
-        for(let pass=0;pass<2;pass++){const c=sw.slice(),at=(i:number)=>c[Math.max(0,Math.min(n,i))]!;let sum=0;for(let i=-k;i<=k;i++)sum+=at(i);for(let i=0;i<=n;i++){if(i)sum+=at(i+k)-at(i-k-1);sw[i]=sum/(2*k+1)}}
+      if(SW){   // 옆으로 비키는 몫: 덧높이로 0..1, 고가 상판 위(덧높이 RISE_EPS 아래 — 역 · 엇갈리는 곳)는 0, 거기서 SWAY_EASE m 에 걸쳐 S 자로 서서히
+        // 0 인 곳을 고르는 폭(±kb 두 번 = 2·kb)보다 한 칸 더 넓힌 뒤 고른다 — 고른 값이 0 인 곳 안쪽으로 번지지 않아 상판 위 · 솟은 레일이 겹쳐 오는 자리는 정확히 0 이고
+        // 거기서 기울기 0 으로 시작한다. 전에는 ±60 m 만 넓히고 ±60 m 로 두 번 골라 0 인 곳 안쪽까지 값이 번졌고(2026-12-25 잼: 겹친 12 m 안 최대 5.6 m ·
+        // 460 구간 중 344 곳이 0.5 m 넘게 고가 차선과 어긋남), 거리로 다시 눌렀더니 솟자마자 30 m 안에 꺾였다
+        sw=new Float32Array(n+1);for(let i=0;i<=n;i++)sw[i]=ex[i]!>RISE_EPS?smooth(Math.max(0,Math.min(1,ex[i]!/SWAY_UP))):0;
+        const kb=Math.max(1,Math.round(SWAY_EASE/4/st)),k=2*kb+1;{const c=sw.slice();for(let i=0;i<=n;i++){let m=1;for(let j=Math.max(0,i-k);j<=Math.min(n,i+k);j++)m=Math.min(m,c[j]!);sw[i]=m}}
+        for(let pass=0;pass<2;pass++){const c=sw.slice(),at=(i:number)=>c[Math.max(0,Math.min(n,i))]!;let sum=0;for(let i=-kb;i<=kb;i++)sum+=at(i);for(let i=0;i<=n;i++){if(i)sum+=at(i+kb)-at(i-kb-1);sw[i]=sum<1e-6?0:sum/(2*kb+1)}}
         sw[0]=sw[n]=0}
     }
     const h=new Float32Array(n+1);for(let i=0;i<=n;i++)h[i]=base[i]!+ex[i]!;

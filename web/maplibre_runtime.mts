@@ -524,6 +524,7 @@ const PLACE_LABEL_LAYERS=['bm-label-shop-kr','bm-label-shop','bm-label-poi'],TUR
 // 숨긴 가게 층 → 그 층 객체 · 되돌리기. 층 객체가 바뀌면(가게 층 bm-label-shop-kr 은 tiles.json 을 받은 뒤 늦게 붙는다) 새 객체를 다시 덮는다
 const placeHidden=new Map<string,{layer:unknown,undo:()=>void}>(),lineUndo:(()=>void)[]=[];
 let placesAway=false,linesAway=false,labelRest:ReturnType<typeof setTimeout>|0=0;
+let ridingNow=false;   // 롤코 1인칭으로 탄 동안(rider onRide): 가게 이름표 · 지붕 이름표도 같이 쉰다 — 배치 · 그리기 · 가게 타일 받기(2026-12-25 사용자 「1인칭 시점일때는 가게 이름 보여주지말자」)
 function lowerLabel(id:string):(()=>void)|null{
   const layer=map.getLayer(id) as unknown as {minzoom?:number;serialize():unknown}|undefined;if(!layer)return null;
   const serialize=Object.getPrototypeOf(layer).serialize as ()=>unknown;let real=layer.minzoom,saving=false;
@@ -548,7 +549,8 @@ function syncPlaceLabels(){   // 켜진 동안 층이 늦게 붙거나 바뀌어
 }
 map.on('styledata',()=>{if(placesAway)syncPlaceLabels()});
 function turnLabels(){
-  if(headingUp.on!==placesAway){placesAway=headingUp.on;syncPlaceLabels();shopList?.hold(placesAway)}   // 숨긴 가게 층은 다시 세지 않는다(놓을 때 한 번 — ui/building_shops hold)
+  const away=headingUp.on||ridingNow;
+  if(away!==placesAway){placesAway=away;syncPlaceLabels();shopList?.hold(placesAway)}   // 숨긴 가게 층은 다시 세지 않는다(놓을 때 한 번 — ui/building_shops hold)
   if(ANDROID&&headingUp.turning){if(labelRest){clearTimeout(labelRest);labelRest=0}hideLineLabels(true)}
   else if(linesAway&&!labelRest)labelRest=setTimeout(()=>{labelRest=0;if(!headingUp.turning)hideLineLabels(false)},TURN_LABEL_REST);
 }
@@ -945,7 +947,7 @@ const ticketRoute={show(plan:JourneyPlan,pad?:{bottom:number;right:number}){jour
 // 오르내림 · 루프 · 코르크스크루를 칸과 함께 돌아요. 카메라와 내 열차는 같은 순간의 자리(ride.snap)로 그려 서로 밀리지 않아요.
 // 지도를 끌거나 확대하면 · '내리기' · Esc · 롤코 끄기로 내려서 타기 전 카메라로 돌아가요.
 const rider=createCoasterRide({map,maplibregl,RIDE_PX,planner,colors,cityViaduct,sheetBody,closeSheet,showTrainPopup:plan=>showTrainPopup(plan),applyTheme,effectiveTheme,coasterBodyPx,TRAIN_MIN_PX,mercStop,trainPose,trackPoint,blendShift,toRide,fromRide,coasterCarFrame,coasterRailFrames,riderState:plan=>riderState(plan),trainLngLat,
-  stopFollowing:()=>{sheetUI.easing=false;sheetUI.following=null},isCoaster:canRide,getSheetTrain:()=>sheetUI.sheetTrain,getSleeperM:()=>SLEEPER_M,onRide:state=>{rideSmooth?.use(state.riding);appBridge?.rideChanged(state)}});
+  stopFollowing:()=>{sheetUI.easing=false;sheetUI.following=null},isCoaster:canRide,getSheetTrain:()=>sheetUI.sheetTrain,getSleeperM:()=>SLEEPER_M,onRide:state=>{rideSmooth?.use(state.riding);if(state.riding!==ridingNow){ridingNow=state.riding;turnLabels()}appBridge?.rideChanged(state)}});
 const {riding,rideRows,startRide,stopRide,rideFrame,rideBar}=rider;
 animFrame.push(rideFrame);
 // #fps: 실제 기기에서 지도 프레임 — 초당 프레임, 늦은 프레임(20 · 33 ms 넘게) 수, 가장 긴 간격, 지도 한 프레임 · 1인칭 카메라 JS 시간(ms). 서버 캡처로는 잴 수 없어서(2026-10-06 덕배)

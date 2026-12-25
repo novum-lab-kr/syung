@@ -86,6 +86,12 @@ export function createModeRegistry(definitions:readonly ModeDefinition[] | Reado
     }
     if (S.city && S.city.lampPool != null && !(typeof S.city.lampPool === 'number' && S.city.lampPool > 0)) throw new Error(`${id}.city.lampPool: 0 보다 큰 수 또는 null — ${S.city.lampPool}`);
     if (S.trains && 'predictStops' in S.trains && !(Number.isInteger(S.trains.predictStops) && (S.trains.predictStops as number) >= 1)) throw new Error(`${id}.trains.predictStops: 1 이상 정수`);
+    const PH = S.track?.platformHideZoom as unknown;   // 승강장 막대 숨기는 줌: null(늘 그린다) 또는 [시작, 끝] 0~24 · 시작 < 끝
+    if (PH != null && !(Array.isArray(PH) && PH.length === 2 && PH.every(z => typeof z === 'number' && z >= 0 && z <= 24) && (PH[0] as number) < (PH[1] as number))) throw new Error(`${id}.track.platformHideZoom: null 또는 [시작, 끝] 줌 — ${JSON.stringify(PH)}`);
+    const FC = S.trains?.farCars as Group | null | undefined;   // 축소 화면 칸 수: null(늘 전체 칸) 또는 {cars: 1 이상 정수, zoom: 수, ease: 0 보다 큰 수 — 0 이면 그리는 쪽이 0 으로 나눈다}
+    if (FC != null && (typeof FC !== 'object' || Array.isArray(FC) || !(Number.isInteger(FC.cars) && (FC.cars as number) >= 1) || typeof FC.zoom !== 'number' || !(typeof FC.ease === 'number' && FC.ease > 0))) throw new Error(`${id}.trains.farCars: null 또는 {cars: 1 이상 정수, zoom: 수, ease: 0 보다 큰 수} — ${JSON.stringify(FC)}`);
+    const CF = S.trains?.carFit as Group | null | undefined;   // 칸 줄이기: null(차선 폭 그대로) 또는 {ratio: 0 초과 1 이하, zoom: [아래, 위] 아래 < 위 — 같으면 그리는 쪽이 0 으로 나눈다}
+    if (CF != null && (typeof CF !== 'object' || Array.isArray(CF) || !(typeof CF.ratio === 'number' && CF.ratio > 0 && CF.ratio <= 1) || !(Array.isArray(CF.zoom) && CF.zoom.length === 2 && CF.zoom.every(z => typeof z === 'number') && (CF.zoom[0] as number) < (CF.zoom[1] as number)))) throw new Error(`${id}.trains.carFit: null 또는 {ratio: 0 초과 1 이하, zoom: [아래, 위]} — ${JSON.stringify(CF)}`);
     for (const [g, k] of [['map', 'verticalGradient'], ['map', 'buildings3d'], ['map', 'shops'], ['city', 'groundTexture'], ['city', 'xray'], ['trains', 'timeWarp']] as [string, string][]) if (S[g] && k in S[g] && typeof S[g][k] !== 'boolean') throw new Error(`${id}.${g}.${k}: 참 · 거짓`);
     if (S.sun && S.sun.lowHouseM != null && !(typeof S.sun.lowHouseM === 'number' && S.sun.lowHouseM > 0)) throw new Error(`${id}.sun.lowHouseM: 0 보다 큰 수 또는 null`);
     if (S.city?.pack) checkPack(S.city.pack, `${id}.city.pack`);
