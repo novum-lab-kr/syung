@@ -4,7 +4,7 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tokens } from '../../theme/tokens';
 import { useTheme } from '../../theme/useTheme';
 
-export function Switch({ name, description, icon, pressed, onPress, plain = false }: { name: string; description: string; icon: ReactNode; pressed: boolean; onPress(): void; plain?: boolean }) {
+export function Switch({ name, description, icon, pressed, onPress, plain = false, disabled = false }: { name: string; description: string; icon: ReactNode; pressed: boolean; onPress(): void; plain?: boolean; disabled?: boolean }) {
   const theme = useTheme();
   const [knob] = useState(() => new Animated.Value(pressed ? 18 : 0));
   useEffect(() => {
@@ -12,7 +12,7 @@ export function Switch({ name, description, icon, pressed, onPress, plain = fals
   }, [knob, pressed]);
   const offTrack = theme.name === 'dark' ? theme.literal.switchOffDark : theme.color.rule;
   return (
-    <Pressable onPress={onPress} accessibilityRole="switch" accessibilityState={{ checked: pressed }} accessibilityLabel={name} accessibilityHint={description}
+    <Pressable disabled={disabled} onPress={onPress} accessibilityRole="switch" accessibilityState={{ checked: pressed, disabled }} accessibilityLabel={name} accessibilityHint={description}
       style={({ pressed: touching }) => (plain ? styles.plainRow : [styles.row, pressed && { backgroundColor: theme.color.selected }, touching && styles.touching])}>
       <View style={styles.icon}>{icon}</View>
       <View style={styles.names}>
