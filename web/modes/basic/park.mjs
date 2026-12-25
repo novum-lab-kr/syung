@@ -47,6 +47,18 @@ var PARK_DEFAULTS = {
 		tieThicknessM: .22,
 		tieThicknessPx: [.7, 1.2]
 	},
+	fine: {
+		crossEveryM: 3,
+		crossTop: .35,
+		crossWidth: 1.2,
+		jointEveryM: 18,
+		jointHalfM: .4,
+		jointWidth: .85,
+		braceEveryM: 22,
+		pedestal: .6,
+		pedestalTop: 2.2,
+		fadePx: 3
+	},
 	supports: {
 		minHeightM: 3,
 		yHeightM: 30,
@@ -167,7 +179,8 @@ var PARK_DEFAULTS = {
 		canopy: [15.5, 16.1],
 		gate: [16.5, 17.1],
 		ties: [16.6, 17.2],
-		detail: [17.2, 17.8]
+		detail: [17.2, 17.8],
+		lineTop: [13.7, 14]
 	},
 	performance: {
 		stationBytes: 16e6,

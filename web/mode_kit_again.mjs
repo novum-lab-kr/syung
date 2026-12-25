@@ -15388,8 +15388,11 @@ var ride_placement_exports = /* @__PURE__ */ __exportAll({
 var EARTH$1 = 40075016.68557849;
 var TILE_Z$1 = 14;
 var railCache = /* @__PURE__ */ new WeakMap();
-function sampleRideTracks(track, bounds, { geometry, offset, bodyPx, lanePx, heart }) {
+function sampleRideTracks(track, bounds, options) {
 	if (!track.edges) throw Error("coaster placement: rail sampler is not ready");
+	const waiting = track.ready();
+	if (waiting) return waiting.then(() => sampleRideTracks(track, bounds, options));
+	const { geometry, offset, bodyPx, lanePx, heart } = options;
 	let cache = railCache.get(track);
 	if (!cache) {
 		cache = /* @__PURE__ */ new Map();

@@ -970,6 +970,7 @@ var lineUndo = [];
 var placesAway = false;
 var linesAway = false;
 var labelRest = 0;
+var ridingNow = false;
 function lowerLabel(id) {
 	const layer = map.getLayer(id);
 	if (!layer) return null;
@@ -1037,8 +1038,9 @@ map.on("styledata", () => {
 	if (placesAway) syncPlaceLabels();
 });
 function turnLabels() {
-	if (headingUp.on !== placesAway) {
-		placesAway = headingUp.on;
+	const away = headingUp.on || ridingNow;
+	if (away !== placesAway) {
+		placesAway = away;
 		syncPlaceLabels();
 		shopList?.hold(placesAway);
 	}
@@ -2246,6 +2248,10 @@ var rider = createCoasterRide({
 	getSleeperM: () => SLEEPER_M,
 	onRide: (state) => {
 		rideSmooth?.use(state.riding);
+		if (state.riding !== ridingNow) {
+			ridingNow = state.riding;
+			turnLabels();
+		}
 		appBridge?.rideChanged(state);
 	}
 });

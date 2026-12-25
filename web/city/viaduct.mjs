@@ -25,8 +25,8 @@ function trainMetrics(zoom, bodyPx, pack = SEOUL_CITY_STYLE) {
 		lanePx: bodyPx / 2 + V.train.laneGapPx
 	};
 }
-function deckWidths(zoom, bodyPx, pack = SEOUL_CITY_STYLE) {
-	const V = V_OF(pack), { lanePx } = trainMetrics(zoom, bodyPx, pack), k = smooth(V.widthZoom[0], V.widthZoom[1], zoom);
+function deckWidths(zoom, bodyPx, pack = SEOUL_CITY_STYLE, widthZoom = V_OF(pack).widthZoom) {
+	const V = V_OF(pack), { lanePx } = trainMetrics(zoom, bodyPx, pack), k = smooth(widthZoom[0], widthZoom[1], zoom);
 	return {
 		lane: V.lowZoomLanePx + (lanePx - V.lowZoomLanePx) * k,
 		body: V.lowZoomBodyPx + (bodyPx - V.lowZoomBodyPx) * k
@@ -195,7 +195,7 @@ function routeOpacityExpr(focus, pack = SEOUL_CITY_STYLE) {
 	];
 }
 var fnOf = (h) => typeof h === "function" ? h : () => h;
-function buildDeck(rows, eo, V, flags, detail, hT = V.railHeightM) {
+function buildDeck(rows, eo, V, flags, detail, hT = V.railHeightM, track = V) {
 	const H = fnOf(hT), M = new Mesh(rows.length * (detail ? 36 : 60)), mg = V.marginPx, pp = V.parapetPx, total = rows[rows.length - 1].s || 1, K = V.elevatedConcreteK;
 	for (let i = 0; i + 1 < rows.length; i++) {
 		const a = rows[i], b = rows[i + 1], sh = elevatedAt(flags, (a.s + b.s) / 2 / total) ? K : 1, hA = H(a.s), hB = H(b.s);
@@ -228,12 +228,38 @@ function buildDeck(rows, eo, V, flags, detail, hT = V.railHeightM) {
 				M.quad(P(a, hA + hP, px, kl, kb, MAT.PARAPET, 0, 1), P(b, hB + hP, px, kl, kb, MAT.PARAPET, 0, 1), P(b, hB + hP, pi, kl, kb, MAT.PARAPET, 0, 1), P(a, hA + hP, pi, kl, kb, MAT.PARAPET, 0, 1));
 			}
 		} else for (const d of [-1, 1]) {
-			const w = V.bedWidthRatio / 2, g = V.railGaugeRatio / 2, rp = V.railPx / 2;
+			const w = track.bedWidthRatio / 2, g = track.railGaugeRatio / 2, rp = track.railPx / 2;
 			M.quad(P(a, hA + .08, eo, d, w, MAT.BED, 0, 1), P(b, hB + .08, eo, d, w, MAT.BED, 0, 1), P(b, hB + .08, eo, d, -w, MAT.BED, 0, 1), P(a, hA + .08, eo, d, -w, MAT.BED, 0, 1));
 			for (const e of [-1, 1]) M.quad(P(a, hA + .16, eo + rp, d, e * g, MAT.RAIL, 0, 1), P(b, hB + .16, eo + rp, d, e * g, MAT.RAIL, 0, 1), P(b, hB + .16, eo - rp, d, e * g, MAT.RAIL, 0, 1), P(a, hA + .16, eo - rp, d, e * g, MAT.RAIL, 0, 1));
 		}
 	}
 	return M.data();
+}
+function buildTies(rows, eo, T, hT) {
+	const heightAt = fnOf(hT), from = rows[0].s, to = rows[rows.length - 1].s, every = T.tieEveryM, gauge = T.railGaugeRatio / 2, halfPx = T.tiePx / 2;
+	const mesh = new Mesh(Math.max(1, Math.ceil((to - from) / every) + 1) * 12);
+	for (let index = Math.ceil((from - 1e-8) / every); index * every < to - 1e-8; index++) {
+		const along = index * every, frame = rowAt(rows, along), top = heightAt(along) + .12;
+		const corner = (lane, body, alongPx) => [
+			frame,
+			top,
+			eo,
+			lane,
+			body,
+			alongPx,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			MAT.RAIL,
+			.78,
+			0
+		];
+		for (const lane of [-1, 1]) mesh.quad(corner(lane, -gauge, -halfPx), corner(lane, gauge, -halfPx), corner(lane, gauge, halfPx), corner(lane, -gauge, halfPx));
+	}
+	return mesh.data();
 }
 function buildPiers(rows, spots, eo, V, flags, hT = V.railHeightM) {
 	const H = fnOf(hT), M = new Mesh(spots.length * 54), half = V.pier.sideM / 2, mp = V.pier.minPx / 2, cl = V.pier.capLengthM / 2, total = rows[rows.length - 1].s || 1, K = V.elevatedConcreteK;
@@ -390,12 +416,13 @@ function buildPlatform(p, eo, V, detail, hT = V.railHeightM) {
 var VS = `#version 300 es
 layout(location=0) in vec3 a_pos; layout(location=1) in vec2 a_r; layout(location=2) in vec2 a_f; layout(location=3) in vec2 a_px; layout(location=4) in vec2 a_k;
 layout(location=5) in vec2 a_m; layout(location=6) in vec2 a_sz; layout(location=7) in vec2 a_min; layout(location=8) in vec2 a_mat; layout(location=9) in float a_n; layout(location=10) in float a_s;
-uniform mat4 u_matrix; uniform float u_mu, u_unit, u_lane, u_body, u_night, u_alpha, u_shadow, u_railH, u_water, u_part; uniform vec2 u_shift, u_lit; uniform vec4 u_glowK; uniform vec3 u_line, u_light, u_tint, u_glow, u_shade, u_wcol; uniform vec3 u_col[16]; uniform float u_route; uniform vec3 u_veil;
+uniform mat4 u_matrix; uniform float u_mu, u_unit, u_lane, u_body, u_night, u_alpha, u_shadow, u_railH, u_water, u_part, u_flat, u_far; uniform vec2 u_shift, u_lit; uniform vec4 u_glowK; uniform vec3 u_line, u_raw, u_light, u_tint, u_glow, u_shade, u_wcol; uniform vec3 u_col[16]; uniform float u_route; uniform vec3 u_veil;
 out vec3 v_col; out float v_a; out vec2 v_w; out vec3 v_q; flat out float v_wat; flat out float v_wood;
 float lit(vec3 n, vec3 L, vec2 k){ float d = max(dot(n, L), 0.); return k.x + k.y * (.5 + .5 * d); }
 float sz(float m, float p){ float a = m * u_mu, b = p * u_unit; return abs(b) > abs(a) ? b : a; }   // a size in metres, never under its px floor
 void main(){
   int m = int(a_mat.x + .5);
+  if (u_flat > .5 && m == 3) { gl_Position = vec4(2., 2., 2., 1.); return; }   // 상판이 끊기는 모드: 난간은 그리지 않는다 — 솟은 선로에는 난간이 없어 역 끝에서 바깥 노선색 줄이 한 단 어긋났다(2026-12-25 줌 15.6)
   if (u_shadow > .5 && m != 0 && m != 7 && m != 8 && m != 14) { gl_Position = vec4(2., 2., 2., 1.); return; }   // the shadow: the deck's top, the platforms, the roofs, the walkways
   vec2 R = a_r, F = a_f;
   float lat = a_m.x * u_mu + sz(a_sz.x, a_min.x) + (a_px.x + a_k.x * u_lane + a_k.y * u_body) * u_unit, alo = a_m.y * u_mu + sz(a_sz.y, a_min.y) + a_px.y * u_unit;
@@ -415,7 +442,18 @@ void main(){
     if (m == 1 || m == 3) c = u_line; else if (m == 0) c = mix(c, u_line, u_water > .5 ? .5 : .75);
     else if (m == 8) c = mix(c, u_line, .85); else if (m == 7) c = mix(c, u_line, .2);
   }
-  c = c * a_mat.y * lit(n, u_light, u_lit) * u_tint;
+  // 상판이 끊기는 모드의 축소 화면(u_far 0~1): 윗면 · 바닥 띠를 노선색 쪽으로 — 솟은 선로 층(track_mesh.mts u_far)과 같은 몫이라 역 앞뒤에서 색이 이어진다
+  if (u_route < .5 && u_far > 0. && (m == 5 || m == 0)) c = mix(c, u_line, .75 * u_far);
+  if (u_flat > .5 && (m == 5 || m == 6)) c = c * a_mat.y;   // 상판이 끊기는 모드: 바닥 띠 · 레일은 솟은 선로처럼 조명 · 밤 색 없이(이어져 보이게)
+  else c = c * a_mat.y * lit(n, u_light, u_lit) * u_tint;
+  // 그 축소 화면에서는 윗면 · 난간도 솟은 선로 띠와 같은 셈으로(보정 없는 노선색 u_raw · 조명과 밤 색 없이) — 어두운 화면에서 역 띠만 어둡던 것
+  // 윗면 · 난간은 한 색(축소 띠에서는 솟은 선로 띠 윗면과 같은 노선색 75 % — 난간만 밝은 테두리로 남아 이음에서 끊겨 보였다)이고, 띠가 풀리면 보정 없는 노선색으로 간다.
+  // lod.beds 아래 줌(u_flat 2 → 그 위 .6 줌에 걸쳐 1)에서도 그 노선색을 둔다: 이 모드는 바닥 띠 · 레일을 띠가 풀리는 줌부터 그려서(_render wantDet) 노선색 윗면 위에
+  // 바닥 띠 두 줄 = 솟은 선로의 거더 윗면 둘 + 가운데 틈 · 옆의 노선색 줄과 같은 자리 · 같은 폭의 줄무늬가 된다(2026-12-25 줌 15.6: 통짜 회색 상판에서 줄무늬가 뚝 시작해 보였다)
+  if (u_flat > .5 && u_route < .5 && m == 0) c = mix(c, mix(u_col[5], u_raw, 1. - .25 * u_far), max(u_far, u_flat - 1.));
+  // 상판 옆면은 솟은 선로 거더 옆면처럼 노선색(조명 없이) — 바깥 노선색 줄이 역 끝을 지나 한 줄로 이어진다. 띠 줌에서는 옆면도, 바닥 띠 · 레일도 윗면 색에 묻힌다:
+  // 솟은 선로는 띠 몫 .4 부터 레일이 윗면에 덮여 안 보이는데 역에만 회색 레일 줄 · 밝은 옆 줄이 남으면 역 끝에서 달라 보인다(2026-12-25 줌 14.9)
+  if (u_flat > .5 && u_route < .5 && (m == 1 || m == 5 || m == 6)) { vec3 top = mix(u_col[5], u_raw, 1. - .25 * u_far); c = m == 1 ? mix(u_raw * .9, top, u_far) : mix(c, top, smoothstep(.1, .4, u_far)); }
   if (m == 2) c = mix(c, u_glow, u_night * u_glowK.x);                       // under the deck: lit softly at night
   if (m == 9 || m == 7) c = mix(c, u_glow, u_night * u_glowK.y * (m == 7 ? .6 : 1.));   // the platforms and under their roofs (the stairs' roofs too)
   if (m == 12) c = mix(c, u_glow, u_night * u_glowK.z);                      // the stairs' treads
@@ -459,12 +497,15 @@ var UNIFORMS = [
 	"u_railH",
 	"u_water",
 	"u_part",
+	"u_flat",
+	"u_far",
 	"u_wcol",
 	"u_time",
 	"u_shift",
 	"u_lit",
 	"u_glowK",
 	"u_line",
+	"u_raw",
 	"u_light",
 	"u_tint",
 	"u_glow",
@@ -570,14 +611,35 @@ var CityViaduct = class {
 	setGaps(fn) {
 		this.gapFn = fn || null;
 		this.gapV = (this.gapV || 0) + 1;
-		for (const k of [...this.cache.keys()]) if (/^(deck|det|pier):/.test(k)) this.del(k);
+		for (const k of [...this.cache.keys()]) if (/^(det|tie):/.test(k)) this.del(k);
 	}
 	gapsOf(e) {
 		return this.gapFn ? this.gapFn(e.line, e.lo, e.hi) : null;
 	}
-	deckMesh(e, rows, detail, H) {
-		const gaps = this.gapsOf(e), parts = !gaps || !gaps.length ? [buildDeck(rows, e.eo, this.V, e.flags, detail, H)] : rowsBetweenGaps(rows, gaps).filter((p) => p.length >= 2).map((p) => buildDeck(p, e.eo, this.V, e.flags, detail, H));
-		for (const st of this.stubsOpen(e, gaps)) parts.push(buildDeck(st.rows, e.eo, this.V, st.elevated ? [[-Infinity, Infinity]] : null, detail, H));
+	kept(k, e, ok) {
+		const piece = this.get(k);
+		if (!piece || piece.gapV === this.gapV) return piece;
+		if (!ok) return void 0;
+		if (piece.cut || this.gapsOf(e)?.length) {
+			this.del(k);
+			return;
+		}
+		piece.gapV = this.gapV;
+		return piece;
+	}
+	get gapTrack() {
+		return this.gapFn && this.V.gapTrack || null;
+	}
+	deckMesh(e, rows, detail, H, ties = false) {
+		const track = this.gapTrack, V = this.V, one = (part, flags) => ties ? buildTies(part, e.eo, track, H) : buildDeck(part, e.eo, V, flags, detail, H, track || V);
+		const gaps = this.gapsOf(e), cut = (ranges) => rowsBetweenGaps(rows, ranges).filter((p) => p.length >= 2).map((p) => one(p, e.flags));
+		let parts;
+		if (!gaps || !gaps.length) parts = [one(rows, e.flags)];
+		else if (track && (detail || ties)) {
+			const total = rows[rows.length - 1].s || 1, lead = track.leadM / total;
+			parts = cut(gaps.map(([from, to]) => [from - lead, to + lead]));
+		} else parts = cut(gaps);
+		for (const st of this.stubsOpen(e, gaps)) parts.push(one(st.rows, st.elevated ? [[-Infinity, Infinity]] : null));
 		if (parts.length === 1) return parts[0];
 		let n = 0;
 		for (const q of parts) n += q.length;
@@ -621,8 +683,27 @@ var CityViaduct = class {
 	train(zoom, bodyPx) {
 		return trainMetrics(zoom, bodyPx, this.pack);
 	}
+	deck(zoom, bodyPx) {
+		return deckWidths(zoom, bodyPx, this.pack, this.gapTrack?.lineTopZoom);
+	}
 	routeOpacity(focus) {
+		if (this.gapTrack) return [
+			"step",
+			["zoom"],
+			focus ? .25 : .9,
+			this.V.lod.deck[0],
+			0
+		];
 		return routeOpacityExpr(focus, this.pack);
+	}
+	railOpacity() {
+		return this.gapTrack ? [
+			"step",
+			["zoom"],
+			1,
+			this.V.lod.deck[0],
+			0
+		] : 1;
 	}
 	deckFrom() {
 		return this.V.lod.deck[0];
@@ -748,6 +829,7 @@ var CityViaduct = class {
 		for (const k of [
 			"deck",
 			"det",
+			"tie",
 			"pier"
 		]) this.del(k + ":" + e.id);
 		for (const end of this.terminalEnds(e)) {
@@ -786,6 +868,7 @@ var CityViaduct = class {
 		if (e.stubKey) (this.staleKeys ||= []).push(...[
 			"deck",
 			"det",
+			"tie",
 			"pier"
 		].map((k) => [k + ":" + e.id, this.frame]));
 		e.stubs = out;
@@ -1103,7 +1186,8 @@ var CityViaduct = class {
 			b,
 			n: data.length / 21,
 			bytes: data.byteLength,
-			f: this.frame
+			f: this.frame,
+			gapV: this.gapV
 		};
 		this.cache.set(k, a);
 		this.bytes += a.bytes;
@@ -1118,6 +1202,15 @@ var CityViaduct = class {
 		this.bytes -= a.bytes;
 		this.cache.delete(k);
 		if (k.startsWith("ex:")) this.stairMemo.clear();
+	}
+	lineRaw(line) {
+		const k = line + ":raw";
+		let c = this.rgb.get(k);
+		if (!c) {
+			c = hexRgb(this.net.colors[line] || "#888888");
+			this.rgb.set(k, c);
+		}
+		return c;
 	}
 	lineRGB(line, theme) {
 		const k = line + theme;
@@ -1155,7 +1248,7 @@ var CityViaduct = class {
 		}
 		const t0 = performance.now();
 		this.frame++;
-		const mpp = MPP(zoom), unit = 1 / (512 * 2 ** zoom), W = deckWidths(zoom, bodyPx, pack), halfPx = W.lane + W.body * .5 + V.marginPx;
+		const mpp = MPP(zoom), unit = 1 / (512 * 2 ** zoom), W = this.deck(zoom, bodyPx), halfPx = W.lane + W.body * .5 + V.marginPx;
 		const box = [
 			(bounds[0] - O.x) / MU,
 			(bounds[1] - O.y) / MU,
@@ -1164,7 +1257,7 @@ var CityViaduct = class {
 		], pad = (halfPx * 2 + V.pier.capOverhangPx) * mpp + 40;
 		const inView = (b, extra = 0) => !(b[2] < box[0] - pad - extra || b[0] > box[2] + pad + extra || b[3] < box[1] - pad - extra || b[1] > box[3] + pad + extra);
 		const budget = moving ? V.performance.buildMsMoving : V.performance.buildMs, time = () => performance.now() - t0 < budget;
-		const wantDet = zoom >= V.lod.beds && !V.aqueduct, wantPiers = zoom >= V.lod.piers && !!life, solo = selected !== "all", draw = [], plats = [], exitsDraw = [];
+		const gapTrack = this.gapTrack, wantDet = zoom >= (gapTrack ? Math.min(V.lod.beds, gapTrack.lineTopZoom[0]) : V.lod.beds) && !V.aqueduct, wantTies = wantDet && !!gapTrack && zoom >= gapTrack.tieZoom, wantPiers = zoom >= V.lod.piers && !!life, solo = selected !== "all", draw = [], plats = [], exitsDraw = [];
 		let pending = false, piers = 0, open = 0, levelsOn = 0;
 		this.levelsOf();
 		const J = this.journeyFocus(journey);
@@ -1174,14 +1267,17 @@ var CityViaduct = class {
 			if (rows.length < 2 || !inView(e.box)) continue;
 			const it = {
 				e,
-				deck: this.get("deck:" + e.id),
+				deck: this.kept("deck:" + e.id, e, time()),
 				det: null,
+				tie: null,
 				pier: null
 			}, H = this.profileOf(e), dr = this.deckRows(e);
 			if (e.ramp) levelsOn++;
 			if (!it.deck) {
-				if (time()) it.deck = this.put("deck:" + e.id, this.deckMesh(e, dr, false, H));
-				else pending = true;
+				if (time()) {
+					it.deck = this.put("deck:" + e.id, this.deckMesh(e, dr, false, H));
+					it.deck.cut = !!this.gapsOf(e)?.length;
+				} else pending = true;
 			}
 			if (wantDet) {
 				it.det = this.get("det:" + e.id);
@@ -1190,9 +1286,16 @@ var CityViaduct = class {
 					else pending = true;
 				}
 			}
+			if (wantTies) {
+				it.tie = this.get("tie:" + e.id);
+				if (!it.tie) {
+					if (time()) it.tie = this.put("tie:" + e.id, this.deckMesh(e, dr, false, H, true));
+					else pending = true;
+				}
+			}
 			if (wantPiers) {
 				const k = "pier:" + e.id;
-				let c = this.get(k);
+				let c = this.kept(k, e, time());
 				if (c && c.partial && now - c.at > 1500 * 2 ** Math.min(c.tries || 0, 5) && time()) {
 					this.pierTries = (c.tries || 0) + 1;
 					this.del(k);
@@ -1202,6 +1305,7 @@ var CityViaduct = class {
 					if (time()) {
 						const sp = this.spots(e, life);
 						c = this.put(k, buildPiers(rows, sp.spots, e.eo, V, e.flags, H));
+						c.cut = !!this.gapsOf(e)?.length;
 						c.partial = sp.unknown;
 						c.at = now;
 						c.count = sp.spots.length;
@@ -1331,7 +1435,9 @@ var CityViaduct = class {
 		gl.uniform3fv(u.u_glow, col(N.glow));
 		gl.uniform4f(u.u_glowK, N.underK, N.platformK, N.stairK ?? .5, N.walkK ?? .35);
 		gl.uniform3fv(u.u_shade, hexRgb(pack.lighting?.shadow?.color || "#394D4B"));
-		gl.uniform3fv(u.u_col, new Float32Array(COLOR_KEYS.flatMap((k) => col(C[k] || C.concrete))));
+		gl.uniform1f(u.u_flat, gapTrack ? 2 - smooth(V.lod.beds, V.lod.beds + .6, zoom) : 0);
+		gl.uniform1f(u.u_far, gapTrack ? 1 - smooth(gapTrack.lineTopZoom[0], gapTrack.lineTopZoom[1], zoom) : 0);
+		gl.uniform3fv(u.u_col, new Float32Array(COLOR_KEYS.flatMap((k, i) => gapTrack && (i === MAT.BED || i === MAT.RAIL) ? hexRgb(C[k] || C.concrete) : col(C[k] || C.concrete))));
 		gl.uniform1f(u.u_alpha, 1);
 		gl.uniform1f(u.u_shadow, 0);
 		gl.uniform2f(u.u_shift, 0, 0);
@@ -1380,9 +1486,11 @@ var CityViaduct = class {
 		gl.uniform1f(u.u_part, !Q || !part ? 0 : part === "water" ? 2 : 1);
 		for (const it of draw) {
 			gl.uniform3fv(u.u_line, this.lineRGB(it.e.line, theme));
+			if (gapTrack) gl.uniform3fv(u.u_raw, this.lineRaw(it.e.line));
 			gl.uniform1f(u.u_route, route(it.e.id, J?.edges));
 			if (it.deck) one(it.deck);
 			if (it.det) one(it.det);
+			if (it.tie) one(it.tie);
 			if (it.pier) one(it.pier);
 		}
 		for (const [c, line, key] of plats) {
@@ -1568,4 +1676,4 @@ var CityViaduct = class {
 		this.gl = null;
 	}
 };
-export { CityViaduct, CityViaduct as default, MAT, buildDeck, buildPiers, buildPlatform, deckWidths, densify, elevatedAt, pierSpots, platformEdgeM, ribbonRows, routeOpacityExpr, rowAt, rowAtX, rowsBetweenGaps, sliceRows, toLL, trainMetrics };
+export { CityViaduct, CityViaduct as default, MAT, buildDeck, buildPiers, buildPlatform, buildTies, deckWidths, densify, elevatedAt, pierSpots, platformEdgeM, ribbonRows, routeOpacityExpr, rowAt, rowAtX, rowsBetweenGaps, sliceRows, toLL, trainMetrics };

@@ -15,11 +15,23 @@ var coaster_default = {
 			lampPool: null,
 			zoomOutBasic: false
 		},
-		track: { kind: "coaster" },
+		track: {
+			kind: "coaster",
+			platformHideZoom: [13.6, 15.4]
+		},
 		trains: {
 			look: "coaster88",
 			predictStops: 99,
-			timeWarp: true
+			timeWarp: true,
+			farCars: {
+				cars: 2,
+				zoom: 15.4,
+				ease: .8
+			},
+			carFit: {
+				ratio: .62,
+				zoom: [13.7, 14]
+			}
 		},
 		park: {
 			enabled: true,

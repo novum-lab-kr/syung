@@ -128,6 +128,8 @@ void main(){
 		if (!stationRects.size) return;
 		this.buildAtlas(gl);
 		const z = map.getZoom(), unit = 1 / (512 * 2 ** z), hgt = stationWidthPx(z);
+		const hide = this.d.getTrack().platformHideZoom;
+		if (hide && z >= hide[0] && z < hide[1]) return;
 		let data = this.verts ??= /* @__PURE__ */ new Float32Array(23040), used = 0;
 		const room = (more) => {
 			if (used + more > data.length) {

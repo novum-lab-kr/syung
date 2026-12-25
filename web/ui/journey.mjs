@@ -432,6 +432,7 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 	}
 	const setRouteOpacity = () => {
 		if (map.getLayer("routes")) map.setPaintProperty("routes", "line-opacity", live.settings.track.kind !== "ground" ? cityViaduct.routeOpacity(routeFocus) : routeFocus ? .25 : .9);
+		if (map.getLayer("bm-rail")) map.setPaintProperty("bm-rail", "line-opacity", live.settings.track.kind !== "ground" ? cityViaduct.railOpacity() : 1);
 		if (map.getLayer("journey-ride")) {
 			const o = live.settings.track.kind !== "ground" ? cityViaduct.deckFade() : 1;
 			for (const id of ["journey-casing", "journey-ride"]) map.setPaintProperty(id, "line-opacity", o);

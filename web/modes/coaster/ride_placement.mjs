@@ -5,8 +5,11 @@ import { RIDE_SITE_RULES, selectRideSites, withRideKind } from "./ride_sites.mjs
 var EARTH = 40075016.68557849;
 var TILE_Z = 14;
 var railCache = /* @__PURE__ */ new WeakMap();
-function sampleRideTracks(track, bounds, { geometry, offset, bodyPx, lanePx, heart }) {
+function sampleRideTracks(track, bounds, options) {
 	if (!track.edges) throw Error("coaster placement: rail sampler is not ready");
+	const waiting = track.ready();
+	if (waiting) return waiting.then(() => sampleRideTracks(track, bounds, options));
+	const { geometry, offset, bodyPx, lanePx, heart } = options;
 	let cache = railCache.get(track);
 	if (!cache) {
 		cache = /* @__PURE__ */ new Map();

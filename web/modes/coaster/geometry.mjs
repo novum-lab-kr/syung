@@ -1,5 +1,74 @@
 import { serverUrl } from "../../lib/server_url.mjs";
 // web/modes/coaster/geometry.mts
+var RISE_EASES = [
+	160,
+	120,
+	80,
+	40,
+	0
+];
+function easeRises(ex, need, st) {
+	const last = ex.length - 1, orig = ex.slice();
+	const round = (metres, cells) => {
+		if (!(metres > 0) || !Number.isFinite(cells)) return 1;
+		const part = Math.min(1, cells * st / metres);
+		return part * (2 - part);
+	};
+	for (let from = 0; from <= last; from++) {
+		if (!(orig[from] > 0)) continue;
+		let to = from;
+		while (to < last && orig[to + 1] > 0) to++;
+		const left = from > 0 ? from - 1 : -Infinity, right = to < last ? to + 1 : Infinity;
+		const eased = (at, before, after) => orig[at] * round(before, at - left) * round(after, right - at);
+		const clears = (before, after) => {
+			for (let at = from; at <= to; at++) if (eased(at, before, after) < Math.min(orig[at], need[at]) - .01) return false;
+			return true;
+		};
+		const before = RISE_EASES.find((metres) => clears(metres, 0)) ?? 0, after = RISE_EASES.find((metres) => clears(before, metres)) ?? 0;
+		for (let at = from; at <= to; at++) ex[at] = eased(at, before, after);
+		from = to;
+	}
+}
+var sideLimit = (x, grade = .7, round = 60) => x <= 0 ? 0 : x < round ? grade * x * x / (2 * round) : grade * (x - round / 2);
+function dropSideNeed(need, over, deckBefore, deckAfter, lead) {
+	for (let at = 0; at < need.length; at++) need[at] = Math.max(over[at], Math.min(need[at], sideLimit(Math.min(deckBefore[at], deckAfter[at]) - lead)));
+}
+function filletRises(ex, deckBefore, deckAfter, st) {
+	const last = ex.length - 1, orig = ex.slice(), inside = (at) => at >= 0 && at <= last;
+	for (let from = 0; from <= last; from++) {
+		if (!(orig[from] > 0)) continue;
+		let to = from;
+		while (to < last && orig[to + 1] > 0) to++;
+		for (const side of [{
+			zero: from - 1,
+			into: 1,
+			deck: deckBefore
+		}, {
+			zero: to + 1,
+			into: -1,
+			deck: deckAfter
+		}]) {
+			const { zero, into, deck } = side;
+			if (!inside(zero)) continue;
+			let empty = 0;
+			while (inside(zero - into * (empty + 1)) && !(orig[zero - into * (empty + 1)] > 0)) empty++;
+			const shared = inside(zero - into * (empty + 1)), room = Math.max(0, Math.min(deck[zero], 60, (shared ? empty / 2 : empty) * st));
+			let curve = 0, touch = zero;
+			for (let at = zero + into; at >= from && at <= to && Math.abs(at - zero) * st <= 160; at += into) {
+				const reach = room + Math.abs(at - zero) * st, bend = 2 * orig[at] / (reach * reach);
+				if (bend > curve) {
+					curve = bend;
+					touch = at;
+				}
+			}
+			for (let at = zero - into * Math.floor(room / st); at !== touch; at += into) {
+				const reach = room + (at - zero) * into * st;
+				if (reach > 0) ex[at] = Math.max(ex[at], curve * reach * reach / 2);
+			}
+		}
+		from = to;
+	}
+}
 function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom, geom, cityGeom, withCum, metresBetween, smooth, onFresh }) {
 	function coasterPath(line, a, b) {
 		const lo = Math.min(a, b), hi = Math.max(a, b), T = towerCourse(line, lo, hi);
@@ -259,7 +328,21 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 		}
 		return h;
 	}
-	const COASTER_GRADE = .7, COASTER_DROP = 2.2, COASTER_CLEAR = 8;
+	function buildingOver(x, y, reach) {
+		const B = coasterBld;
+		if (!B?.W) return 0;
+		const cell = B.C, span = Math.ceil(reach / cell), cx = Math.floor((x - B.x0) / cell), cy = Math.floor((y - B.y0) / cell);
+		let h = 0;
+		for (let iy = cy - span; iy <= cy + span; iy++) for (let ix = cx - span; ix <= cx + span; ix++) {
+			if (ix < 0 || iy < 0) continue;
+			const blk = B.blocks.get((iy >> 5) * 65536 + (ix >> 5));
+			if (!blk) continue;
+			const v = blk[(iy & 31) * 32 + (ix & 31)];
+			if (v > h && Math.hypot(B.x0 + (ix + .5) * cell - x, B.y0 + (iy + .5) * cell - y) <= reach) h = v;
+		}
+		return h;
+	}
+	const COASTER_GRADE = .7, COASTER_DROP = 2.2, COASTER_CLEAR = 8, COASTER_OVER = 25;
 	const RISE_MIN = 600, RISE_SHARE = .35, RISE_EPS = .4;
 	const riseEdge = (line, lo, hi, L) => !!towerCourse(line, lo, hi) || L >= RISE_MIN && (hash(lo, hi, 20) < RISE_SHARE || !!inversion(lo, hi));
 	const CROSS_NEAR = 35;
@@ -361,7 +444,7 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 		const SW = rise && !g.spiral ? swayOf(line, lo, hi, L) : null;
 		let sw = null;
 		if (rise) {
-			const need = new Float32Array(n + 1), h = new Float32Array(n + 1);
+			const need = new Float32Array(n + 1), over = new Float32Array(n + 1), h = new Float32Array(n + 1), reach = COASTER_OVER * mu;
 			let j = 1;
 			for (let i = 0; i <= n; i++) {
 				const s = g.total * i / n;
@@ -371,6 +454,16 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 				const b = S && Math.hypot(X - S.T.x, Y - S.T.y) < (S.tower + 40) * mu ? 0 : Math.max(buildingNear(X, Y), SW ? buildingNear(X + bx, Y + by) : 0, SW ? buildingNear(X + bx / 2, Y + by / 2) : 0);
 				need[i] = b ? Math.max(0, b + COASTER_CLEAR - base[i]) : 0;
 				h[i] = hillsAt(lo, hi, L, i / n);
+				if (b && !S) {
+					let o = buildingOver(X, Y, reach);
+					if (SW) for (const part of [
+						.25,
+						.5,
+						.75,
+						1
+					]) o = Math.max(o, buildingOver(X + bx * part, Y + by * part, reach));
+					over[i] = o ? Math.max(0, o + COASTER_CLEAR - base[i]) : 0;
+				}
 			}
 			const ceil = new Float32Array(n + 1).fill(Infinity);
 			for (const m of crossings().get(`${line}:${lo}:${hi}`) || []) {
@@ -378,9 +471,25 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 				for (let i = a; i <= b; i++) {
 					ceil[i] = 0;
 					need[i] = 0;
+					over[i] = 0;
 				}
 			}
-			const G = COASTER_GRADE * st, W = Math.max(1, Math.round(30 / st)), env = need.slice();
+			const deckBefore = new Float32Array(n + 1), deckAfter = new Float32Array(n + 1);
+			{
+				let gap = Infinity;
+				for (let i = 0; i <= n; i++) {
+					gap = ceil[i] === 0 ? 0 : gap + st;
+					deckBefore[i] = Math.max(0, Math.min(gap, i * st - COASTER_FLAT));
+				}
+				gap = Infinity;
+				for (let i = n; i >= 0; i--) {
+					gap = ceil[i] === 0 ? 0 : gap + st;
+					deckAfter[i] = Math.max(0, Math.min(gap, (n - i) * st - COASTER_FLAT));
+				}
+			}
+			const G = COASTER_GRADE * st, W = Math.max(1, Math.round(30 / st));
+			if (!g.spiral) dropSideNeed(need, over, deckBefore, deckAfter, 3 * W * st);
+			const env = need.slice();
 			for (let i = 1; i <= n; i++) env[i] = Math.max(env[i], env[i - 1] - G);
 			for (let i = n - 1; i >= 0; i--) env[i] = Math.max(env[i], env[i + 1] - G);
 			{
@@ -421,6 +530,8 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 				for (let i = n - 1; i >= 0; i--) ceil[i] = Math.min(ceil[i], ceil[i + 1] + G);
 				for (let i = 0; i <= n; i++) if (Number.isFinite(ceil[i])) ex[i] = Math.max(0, Math.min(ex[i], smin(ex[i], ceil[i])));
 			}
+			filletRises(ex, deckBefore, deckAfter, st);
+			easeRises(ex, need, st);
 			const S = g.spiral;
 			if (S) {
 				const E = (u) => {
@@ -435,8 +546,8 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 			}
 			if (SW) {
 				sw = new Float32Array(n + 1);
-				for (let i = 0; i <= n; i++) sw[i] = smooth(Math.max(0, Math.min(1, ex[i] / SWAY_UP)));
-				const k = Math.max(1, Math.round(SWAY_EASE / 2 / st));
+				for (let i = 0; i <= n; i++) sw[i] = ex[i] > RISE_EPS ? smooth(Math.max(0, Math.min(1, ex[i] / SWAY_UP))) : 0;
+				const kb = Math.max(1, Math.round(SWAY_EASE / 4 / st)), k = 2 * kb + 1;
 				{
 					const c = sw.slice();
 					for (let i = 0; i <= n; i++) {
@@ -448,10 +559,10 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 				for (let pass = 0; pass < 2; pass++) {
 					const c = sw.slice(), at = (i) => c[Math.max(0, Math.min(n, i))];
 					let sum = 0;
-					for (let i = -k; i <= k; i++) sum += at(i);
+					for (let i = -kb; i <= kb; i++) sum += at(i);
 					for (let i = 0; i <= n; i++) {
-						if (i) sum += at(i + k) - at(i - k - 1);
-						sw[i] = sum / (2 * k + 1);
+						if (i) sum += at(i + kb) - at(i - kb - 1);
+						sw[i] = sum < 1e-6 ? 0 : sum / (2 * kb + 1);
 					}
 				}
 				sw[0] = sw[n] = 0;
@@ -578,4 +689,4 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 		}
 	};
 }
-export { createCoasterGeometry };
+export { RISE_EASES, createCoasterGeometry, dropSideNeed, easeRises, filletRises, sideLimit };

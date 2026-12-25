@@ -154,6 +154,12 @@ function createModeRegistry(definitions, { root = "basic", maxDepth = 2, prefere
 		}
 		if (S.city && S.city.lampPool != null && !(typeof S.city.lampPool === "number" && S.city.lampPool > 0)) throw new Error(`${id}.city.lampPool: 0 보다 큰 수 또는 null — ${S.city.lampPool}`);
 		if (S.trains && "predictStops" in S.trains && !(Number.isInteger(S.trains.predictStops) && S.trains.predictStops >= 1)) throw new Error(`${id}.trains.predictStops: 1 이상 정수`);
+		const PH = S.track?.platformHideZoom;
+		if (PH != null && !(Array.isArray(PH) && PH.length === 2 && PH.every((z) => typeof z === "number" && z >= 0 && z <= 24) && PH[0] < PH[1])) throw new Error(`${id}.track.platformHideZoom: null 또는 [시작, 끝] 줌 — ${JSON.stringify(PH)}`);
+		const FC = S.trains?.farCars;
+		if (FC != null && (typeof FC !== "object" || Array.isArray(FC) || !(Number.isInteger(FC.cars) && FC.cars >= 1) || typeof FC.zoom !== "number" || !(typeof FC.ease === "number" && FC.ease > 0))) throw new Error(`${id}.trains.farCars: null 또는 {cars: 1 이상 정수, zoom: 수, ease: 0 보다 큰 수} — ${JSON.stringify(FC)}`);
+		const CF = S.trains?.carFit;
+		if (CF != null && (typeof CF !== "object" || Array.isArray(CF) || !(typeof CF.ratio === "number" && CF.ratio > 0 && CF.ratio <= 1) || !(Array.isArray(CF.zoom) && CF.zoom.length === 2 && CF.zoom.every((z) => typeof z === "number") && CF.zoom[0] < CF.zoom[1]))) throw new Error(`${id}.trains.carFit: null 또는 {ratio: 0 초과 1 이하, zoom: [아래, 위]} — ${JSON.stringify(CF)}`);
 		for (const [g, k] of [
 			["map", "verticalGradient"],
 			["map", "buildings3d"],

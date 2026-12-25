@@ -1378,6 +1378,16 @@ var SEOUL_CITY_STYLE = {
 		"bedWidthRatio": .55,
 		"railGaugeRatio": .3,
 		"railPx": .9,
+		"gapTrack": {
+			"bedWidthRatio": 1,
+			"railGaugeRatio": .6,
+			"railPx": 1,
+			"tieEveryM": 3,
+			"tiePx": 1.2,
+			"tieZoom": 17.2,
+			"leadM": 12,
+			"lineTopZoom": [13.7, 14]
+		},
 		"elevatedConcreteK": .88,
 		"pier": {
 			"everyM": 28,

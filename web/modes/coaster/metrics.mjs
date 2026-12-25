@@ -18,6 +18,11 @@ function trackMetrics(zoom, lat = 37.55, pack = PARK_DEFAULTS) {
 		post: px(S.diameterM, S.diameterPx)
 	};
 }
+function distanceGrid(startM, endM, everyM, stride = 1) {
+	const out = [], step = everyM * Math.max(1, stride);
+	for (let i = Math.ceil((startM - 1e-8) / step); i * step < endM - 1e-8; i++) out.push(i * step);
+	return out;
+}
 function ridePalette(dark = false, pack = PARK_DEFAULTS) {
 	const P = pack.palette[dark ? "dark" : "light"];
 	return [
@@ -33,4 +38,4 @@ function ridePalette(dark = false, pack = PARK_DEFAULTS) {
 		P.red
 	];
 }
-export { clamp, metresPerPixel, ridePalette, trackMetrics, zoomFade };
+export { clamp, distanceGrid, metresPerPixel, ridePalette, trackMetrics, zoomFade };

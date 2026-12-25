@@ -353,7 +353,10 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 			const S = live.settings, K = S.track.kind, look = S.trains.look, c88 = look === "coaster88";
 			const icon = K === "ground" && look === "commuter";
 			const zoom = map.getZoom(), unit = 1 / (512 * 2 ** zoom), bodyPx = trainBodyPx(zoom), MIN_PX = TRAIN_MIN_PX, MARGIN = 3;
+			const CF = c88 && !live.rider.ride ? S.trains.carFit : null, wide = CF ? 1 - (1 - CF.ratio) * smooth(Math.max(0, Math.min(1, (zoom - CF.zoom[0]) / (CF.zoom[1] - CF.zoom[0])))) : 1;
 			const lanePx = K !== "ground" ? cityViaduct.train(zoom, bodyPx).lanePx : laneOffsetPx(zoom, bodyPx);
+			const band = CF ? cityViaduct.deck(zoom, bodyPx) : null, fit = band ? Math.min(wide, (band.body + 2 * cityViaduct.V.marginPx) / bodyPx) : wide;
+			const carLanePx = band ? Math.min(band.lane, Math.max(0, band.lane + band.body * .5 + cityViaduct.V.marginPx - bodyPx * fit)) : lanePx;
 			const view = map.getBounds(), lo = maplibregl.MercatorCoordinate.fromLngLat(view.getSouthWest()), hi = maplibregl.MercatorCoordinate.fromLngLat(view.getNorthEast()), pad = (hi.x - lo.x) * .1;
 			const O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()), ox = O.x, oy = O.y;
 			this.ox = ox;
@@ -409,7 +412,7 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 				if (shift && !covered) animating = true;
 				if ((pose.moving || snap && trainPose(plan).moving) && !covered) animating = true;
 				else waiting = true;
-				const n = plan.cars, real = n * plan.carMetres * m, total = icon ? bodyPx * TRAIN_ICON_RATIO * unit : Math.max(real, MIN_PX * unit, c88 ? n * bodyPx * 1.6 * unit : 0), car = total / n, tail = (K === "coaster" ? toRide(plan, pose.dist) : pose.dist) - total / 2;
+				const n = plan.cars, real = n * plan.carMetres * m, total = icon ? bodyPx * TRAIN_ICON_RATIO * unit : Math.max(real, MIN_PX * unit, c88 ? n * bodyPx * 1.6 * unit : 0) * fit, car = total / n, tail = (K === "coaster" ? toRide(plan, pose.dist) : pose.dist) - total / 2;
 				let color = this.rgb.get(plan.t.line);
 				if (!color) {
 					color = hexRGB(colors[plan.t.line]);
@@ -449,17 +452,19 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 				}
 				const ratio = car / unit / bodyPx, separate = !icon && (c88 || ratio >= 1.5);
 				const unfold = c88 ? 1 : smooth(Math.max(0, Math.min(1, (ratio - 1.5) / .9))), gap = 1.4 * unit * unfold;
+				const far = c88 && !live.rider.ride ? S.trains.farCars : null, shown = far ? Math.min(n, Math.ceil(far.cars + (n - far.cars) * Math.max(0, Math.min(1, (zoom - far.zoom + far.ease) / far.ease)))) : n, skip = n - shown >> 1;
 				const start = P(tail), finish = P(tail + total);
 				const bends = K === "coaster" || icon ? 1 : Math.max(1, Math.min(n, Math.floor(total / unit / (bodyPx * .8))));
 				if (separate) {
 					const forward = mid.f[0] * camX + mid.f[1] * camY >= 0;
 					for (let k = 0; k < n; k++) {
 						const j = forward ? k : n - 1 - k;
+						if (j < skip || j >= skip + shown) continue;
 						if (c88) {
-							const c = coasterCarFrame(P, tail, car, j, n, unit, bodyPx, lanePx, gap);
+							const c = coasterCarFrame(P, tail, car, j, n, unit, bodyPx, carLanePx, gap);
 							if (c) {
 								this.fr = c.fr;
-								(snap && snap.j === j ? this.c88ride : this.c88)?.car(c.fr, c.L, bodyPx, color, j === n - 1, j === 0, plan.id, j, plan.t.line, snap && snap.j === j ? snap.k : -1);
+								(snap && snap.j === j ? this.c88ride : this.c88)?.car(c.fr, c.L, bodyPx * fit, color, j === skip + shown - 1, j === skip, plan.id, j, plan.t.line, snap && snap.j === j ? snap.k : -1);
 							}
 							continue;
 						}

@@ -56,13 +56,16 @@ var basic_default = {
 		},
 		track: {
 			kind: "ground",
-			platform: "ribbon"
+			platform: "ribbon",
+			platformHideZoom: null
 		},
 		trains: {
 			look: "commuter",
 			body: "wide",
 			predictStops: 3,
 			timeWarp: false,
+			farCars: null,
+			carFit: null,
 			units: {
 				lead: "siegeTank",
 				rest: "siegeTank"
