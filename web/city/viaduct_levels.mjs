@@ -148,11 +148,13 @@ function edgeOverlaps(edges, nearM, step = 8) {
 	}
 	return out;
 }
-function nearestOn(B, p) {
+function nearestOn(B, p, nearM) {
 	const R = B.rows;
 	let best = Infinity, bs = 0, dir = [1, 0];
 	for (let i = 0; i + 1 < R.length; i++) {
-		const a = R[i], b = R[i + 1], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a.x) * dx + (p[1] - a.y) * dy) / l2)), d = Math.hypot(p[0] - a.x - dx * t, p[1] - a.y - dy * t);
+		const a = R[i], b = R[i + 1];
+		if (Math.min(a.x, b.x) - p[0] > nearM || p[0] - Math.max(a.x, b.x) > nearM || Math.min(a.y, b.y) - p[1] > nearM || p[1] - Math.max(a.y, b.y) > nearM) continue;
+		const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a.x) * dx + (p[1] - a.y) * dy) / l2)), d = Math.hypot(p[0] - a.x - dx * t, p[1] - a.y - dy * t);
 		if (d < best) {
 			best = d;
 			bs = a.s + (b.s - a.s) * t;
@@ -184,7 +186,7 @@ function overlapRegions(A, B, nearM, step) {
 		}
 	};
 	for (let s = 0; s <= total + 1e-9; s += step) {
-		const q = rowAtRows(rows, Math.min(s, total)), n = nearestOn(B, [q.x, q.y]);
+		const q = rowAtRows(rows, Math.min(s, total)), n = nearestOn(B, [q.x, q.y], nearM);
 		if (n.d < nearM) {
 			const q2 = rowAtRows(rows, Math.min(total, s + 4)), q1 = rowAtRows(rows, Math.max(0, s - 4)), ang = segmentAngle([q1.x, q1.y], [q2.x, q2.y], [0, 0], n.dir);
 			if (!run) run = {

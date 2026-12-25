@@ -9,7 +9,7 @@ function stopTiming(tm) {
 		pullOut: tm.zone - dwell
 	};
 }
-function createTrainPlanner({ stations, stationByLine, key, normStatus, route, merc, realGeom, geom, trainPose, mercStop, catchup, catchupAt, predictStops, isRide, getTrains }) {
+function createTrainPlanner({ stations, stationByLine, key, normStatus, route, merc, realGeom, geom, trainPose, mercStop, catchup, catchupAt, predictStops, isRide, getTrains, rawPose = trainPose, near = () => true }) {
 	const KST_MAX = 2e3, kstSeen = /* @__PURE__ */ new Map();
 	function kstMs(v) {
 		if (typeof v !== "string") return parseKst(v);
@@ -200,24 +200,59 @@ function createTrainPlanner({ stations, stationByLine, key, normStatus, route, m
 	}
 	let plans = [];
 	const GLIDE_MAX_M = 1e3, HOLD_MAX_M = 3e3, CREEP_MPS = 4;
+	function spotOf(o) {
+		const d = trainPose(o).dist;
+		let i = 0;
+		while (i < o.seq.length - 2 && o.cum[i + 1] < d) i++;
+		const len = o.cum[i + 1] - o.cum[i];
+		return {
+			a: o.seq[i].id,
+			b: o.seq[i + 1].id,
+			f: (d - o.cum[i]) / (len || 1),
+			len,
+			v0: o.glide ? catchupAt(o.glide.c, (clock() - o.glide.at) / 1e3).v : 0
+		};
+	}
+	const KEEP_WAIT_S = 30;
+	function secondsUntil(p, { a, b, f }) {
+		let at = -(age(p.t.receivedAt) + p.lead);
+		for (const x of p.phases) {
+			if (x.from.id === a && x.to.id === b && x.k1 > x.k0 && f <= x.k1 + 1e-9) return at + x.dur * Math.max(0, f - x.k0) / (x.k1 - x.k0);
+			at += x.dur;
+		}
+		return Infinity;
+	}
+	function keep() {
+		return new Map(plans.filter((p) => p.seq.length > 1 && near(p, trainPose(p).dist)).map((p) => [p.id, spotOf(p)]));
+	}
+	function rebuild(kept) {
+		const next = getTrains().map(planTrain).filter(Boolean);
+		if (kept) carry(next, (p) => kept.get(p.id), true);
+		plans = next;
+	}
 	function replacePlans(next) {
 		const old = new Map(plans.map((p) => [p.id, p]));
-		for (const p of next) {
+		carry(next, (p) => {
 			const o = old.get(p.id);
-			if (!o || o.seq.length < 2) continue;
-			const d = trainPose(o).dist;
-			let i = 0;
-			while (i < o.seq.length - 2 && o.cum[i + 1] < d) i++;
-			const a = o.seq[i].id, b = o.seq[i + 1].id, f = (d - o.cum[i]) / (o.cum[i + 1] - o.cum[i] || 1);
+			return o && o.seq.length > 1 ? spotOf(o) : void 0;
+		}, false);
+		plans = next;
+	}
+	function carry(next, spot, switched) {
+		for (const p of next) {
+			const s0 = spot(p);
+			if (!s0) continue;
+			const { a, b, f, len, v0 } = s0;
 			let from;
 			const j = p.seq.findIndex((s, k) => s.id === a && p.seq[k + 1]?.id === b);
 			if (j >= 0) from = p.cum[j] + (p.cum[j + 1] - p.cum[j]) * f;
 			else {
 				const k = p.seq.findIndex((s) => s.id === b);
 				if (k < 0) continue;
-				from = Math.max(0, p.cum[k] - (1 - f) * (o.cum[i + 1] - o.cum[i]));
+				from = Math.max(0, p.cum[k] - (1 - f) * len);
 			}
-			const to = trainPose(p).dist, m = mercStop(p.t.line, p.seq[0]).meterInMercatorCoordinateUnits();
+			const to = (switched ? rawPose : trainPose)(p).dist, m = mercStop(p.t.line, p.seq[0]).meterInMercatorCoordinateUnits();
+			if (switched && (Math.abs(from - to) / m <= 1 || from > to && secondsUntil(p, s0) > KEEP_WAIT_S)) continue;
 			if (from > to) {
 				if ((from - to) / m < HOLD_MAX_M) {
 					const k = p.cum.findIndex((c) => c >= from - 1e-9), next = k >= 0 ? p.cum[k] : from;
@@ -229,15 +264,11 @@ function createTrainPlanner({ stations, stationByLine, key, normStatus, route, m
 						linear: true
 					};
 				}
-			} else if ((to - from) / m > 1 && (to - from) / m < GLIDE_MAX_M) {
-				const v0 = o.glide ? catchupAt(o.glide.c, (clock() - o.glide.at) / 1e3).v : 0;
-				p.glide = {
-					c: catchup((to - from) / m, v0),
-					at: clock()
-				};
-			}
+			} else if ((to - from) / m > 1 && (to - from) / m < GLIDE_MAX_M) p.glide = {
+				c: catchup((to - from) / m, v0),
+				at: clock()
+			};
 		}
-		plans = next;
 	}
 	function destinationLeg(t) {
 		const s = stationByLine.get(`${t.line}:${key(t.station)}`), dest = stationByLine.get(`${t.line}:${key(t.destination)}`);
@@ -280,6 +311,8 @@ function createTrainPlanner({ stations, stationByLine, key, normStatus, route, m
 	return {
 		planTrain,
 		replacePlans,
+		keep,
+		rebuild,
 		age,
 		clock,
 		destinationLeg,
@@ -291,9 +324,6 @@ function createTrainPlanner({ stations, stationByLine, key, normStatus, route, m
 		},
 		get frameClock() {
 			return frameClock;
-		},
-		rebuild() {
-			plans = getTrains().map(planTrain).filter(Boolean);
 		},
 		clear() {
 			plans = [];

@@ -1,6 +1,14 @@
 // web/map/platform.mts
 var NAME_PX = 40;
 var NAME_ROW = 50;
+var QUAD_CORNERS = [
+	[-1, -1],
+	[1, -1],
+	[1, 1],
+	[-1, -1],
+	[1, 1],
+	[-1, 1]
+];
 var StationNameLayer = class {
 	constructor(deps) {
 		this.d = deps;
@@ -119,46 +127,45 @@ void main(){
 		const selected = this.d.getSelected(), exits = this.d.getExits(), stationAlpha = this.d.getStationAlpha(), kind = this.d.getTrack().kind, bright = stationAlpha < 1 ? this.d.getBright() : null;
 		if (!stationRects.size) return;
 		this.buildAtlas(gl);
-		const z = map.getZoom(), unit = 1 / (512 * 2 ** z), data = [], hgt = stationWidthPx(z);
+		const z = map.getZoom(), unit = 1 / (512 * 2 ** z), hgt = stationWidthPx(z);
+		let data = this.verts ??= /* @__PURE__ */ new Float32Array(23040), used = 0;
+		const room = (more) => {
+			if (used + more > data.length) {
+				const next = new Float32Array(Math.max(data.length * 2, used + more));
+				next.set(data);
+				data = this.verts = next;
+			}
+		};
 		const O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()), ox = O.x, oy = O.y;
 		const quad = (cx, cy, ax, ay, bw, h, uv, col, tw, th) => {
 			const nx = -ay, ny = ax, hw = bw / 2, hh = h / 2;
-			const corner = (lx, ly) => [
-				cx - ox + (ax * lx + nx * ly) * unit,
-				cy - oy + (ay * lx + ny * ly) * unit,
-				lx,
-				ly,
-				bw,
-				h,
-				uv[0],
-				uv[1],
-				uv[2],
-				uv[3],
-				...col,
-				tw,
-				th
-			];
-			const q = [
-				corner(-hw, -hh),
-				corner(hw, -hh),
-				corner(hw, hh),
-				corner(-hw, hh)
-			];
-			for (const i of [
-				0,
-				1,
-				2,
-				0,
-				2,
-				3
-			]) data.push(...q[i]);
+			room(90);
+			for (const [sx, sy] of QUAD_CORNERS) {
+				const lx = sx * hw, ly = sy * hh;
+				data[used] = cx - ox + (ax * lx + nx * ly) * unit;
+				data[used + 1] = cy - oy + (ay * lx + ny * ly) * unit;
+				data[used + 2] = lx;
+				data[used + 3] = ly;
+				data[used + 4] = bw;
+				data[used + 5] = h;
+				data[used + 6] = uv[0];
+				data[used + 7] = uv[1];
+				data[used + 8] = uv[2];
+				data[used + 9] = uv[3];
+				data[used + 10] = col[0];
+				data[used + 11] = col[1];
+				data[used + 12] = col[2];
+				data[used + 13] = tw;
+				data[used + 14] = th;
+				used += 15;
+			}
 		};
 		const pointsOnly = z <= (matchMedia("(max-width:720px),(pointer:coarse)").matches ? 12 : 13), dot = Math.max(7, Math.min(10, hgt * .55));
 		const b = map.getBounds(), lo = maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()), hi = maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()), pad = (hi.x - lo.x) * .2;
 		const geo = /* @__PURE__ */ new Map();
 		const shown = /* @__PURE__ */ new Set();
 		for (const [k, r] of stationRects) {
-			const line = k.slice(0, k.lastIndexOf(":"));
+			const cut = r.id === void 0 ? k.lastIndexOf(":") : 0, line = r.line ??= k.slice(0, cut), id = r.id ??= k.slice(cut + 1);
 			if (selected !== "all" && line !== selected) continue;
 			if (!r.box) {
 				let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -177,12 +184,12 @@ void main(){
 				];
 			}
 			const [x0, y0, x1, y1] = r.box;
-			if (!(x1 < lo.x - pad || x0 > hi.x + pad || y0 > lo.y + pad || y1 < hi.y - pad)) shown.add(k.slice(k.lastIndexOf(":") + 1));
+			if (!(x1 < lo.x - pad || x0 > hi.x + pad || y0 > lo.y + pad || y1 < hi.y - pad)) shown.add(id);
 		}
 		for (const [k, r] of stationRects) {
-			const line = k.slice(0, k.lastIndexOf(":"));
+			const line = r.line, id = r.id;
 			if (selected !== "all" && line !== selected) continue;
-			if (!shown.has(k.slice(k.lastIndexOf(":") + 1))) continue;
+			if (!shown.has(id)) continue;
 			const m0 = maplibregl.MercatorCoordinate.fromLngLat(r.coords[0]), m1 = maplibregl.MercatorCoordinate.fromLngLat(r.coords[r.coords.length - 1]);
 			let ax = m1.x - m0.x, ay = m1.y - m0.y;
 			const lenU = Math.hypot(ax, ay) || 1e-12;
@@ -217,7 +224,7 @@ void main(){
 				len,
 				h,
 				col,
-				id: k.slice(k.lastIndexOf(":") + 1)
+				id
 			});
 		}
 		if (!pointsOnly && z >= EXIT_MINZOOM) {
@@ -350,7 +357,7 @@ void main(){
 		const ordered = [...geo.values()].filter((g) => !bright?.has(g.id)), lit = bright ? [...geo.values()].filter((g) => bright.has(g.id)) : [];
 		let litFrom = -1;
 		for (const g of [...ordered, ...lit]) {
-			if (litFrom < 0 && lit.length && g === lit[0]) litFrom = data.length;
+			if (litFrom < 0 && lit.length && g === lit[0]) litFrom = used;
 			if (pointsOnly) {
 				quad(g.cx, g.cy, 1, 0, dot, dot, [
 					0,
@@ -362,7 +369,22 @@ void main(){
 			}
 			if (g.points) {
 				const stroke = platformStroke(g.points, unit, g.h);
-				for (const v of stroke.vertices) data.push(v.x - ox, v.y - oy, v.s, v.t, stroke.length, g.h, 0, 0, 0, 0, ...g.col, -4, 0);
+				room(stroke.vertices.length * 15);
+				for (const v of stroke.vertices) {
+					data[used] = v.x - ox;
+					data[used + 1] = v.y - oy;
+					data[used + 2] = v.s;
+					data[used + 3] = v.t;
+					data[used + 4] = stroke.length;
+					data[used + 5] = g.h;
+					data.fill(0, used + 6, used + 10);
+					data[used + 10] = g.col[0];
+					data[used + 11] = g.col[1];
+					data[used + 12] = g.col[2];
+					data[used + 13] = -4;
+					data[used + 14] = 0;
+					used += 15;
+				}
 				continue;
 			}
 			quad(g.cx, g.cy, g.ax, g.ay, Math.max(g.len, g.h), g.h, [
@@ -372,12 +394,12 @@ void main(){
 				0
 			], g.col, 0, 0);
 		}
-		if (!data.length) return;
+		if (!used) return;
 		const M = options.defaultProjectionData.mainMatrix, MT = Array.from(M);
 		for (let r = 0; r < 4; r++) MT[12 + r] = M[r] * ox + M[4 + r] * oy + M[12 + r];
 		gl.useProgram(this.p);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.b);
-		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
+		gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, used), gl.DYNAMIC_DRAW);
 		const S = 60, ptr = (n, size, off) => {
 			gl.enableVertexAttribArray(this.attr[n]);
 			gl.vertexAttribPointer(this.attr[n], size, gl.FLOAT, false, S, off * 4);
@@ -404,12 +426,12 @@ void main(){
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		if (litFrom < 0) {
-			gl.drawArrays(gl.TRIANGLES, 0, data.length / 15);
+			gl.drawArrays(gl.TRIANGLES, 0, used / 15);
 			return;
 		}
 		if (litFrom) gl.drawArrays(gl.TRIANGLES, 0, litFrom / 15);
 		gl.uniform1f(this.uni.u_alpha, 1);
-		gl.drawArrays(gl.TRIANGLES, litFrom / 15, (data.length - litFrom) / 15);
+		gl.drawArrays(gl.TRIANGLES, litFrom / 15, (used - litFrom) / 15);
 	}
 };
 var SEOUL_M_PER_PX = 40075016.686 * Math.cos(37.5665 * Math.PI / 180) / 512;
@@ -467,7 +489,7 @@ var NEAR_SQUARE = [
 var ExitPillars = class {
 	constructor(deps) {
 		this.d = deps;
-		this.rawAt = /* @__PURE__ */ new WeakMap();
+		this.flat = null;
 		this.verts = /* @__PURE__ */ new Float32Array(30720);
 	}
 	init(gl) {
@@ -705,6 +727,27 @@ void main(){
 		const z = Math.min(PILLAR_PX[1][0], Math.floor(zoom * 2) / 2), f = Math.max(0, Math.min(1, (z - PILLAR_PX[0][0]) / (PILLAR_PX[1][0] - PILLAR_PX[0][0]))), side = PILLAR_PX[0][1] + (PILLAR_PX[1][1] - PILLAR_PX[0][1]) * f;
 		return Math.round((side / 2 * Math.SQRT2 * SEOUL_M_PER_PX / 2 ** z + .5) * 10) / 10;
 	}
+	exitRows(exits, selected) {
+		const { stations, maplibregl } = this.d, old = this.flat;
+		if (old && old.exits === exits && old.stations === stations && old.size === stations.length && old.selected === selected) return old.rows;
+		const byId = /* @__PURE__ */ new Map();
+		for (const station of stations) if (!byId.has(String(station.id))) byId.set(String(station.id), station);
+		const ids = new Set(selected === "all" ? Object.keys(exits) : stations.filter((s) => s.lines.some((x) => x.name === selected)).map((s) => String(s.id))), rows = [];
+		for (const id of ids) for (const row of exits[id] || []) rows.push({
+			id,
+			row,
+			raw: maplibregl.MercatorCoordinate.fromLngLat([row[0], row[1]]),
+			station: byId.get(id)
+		});
+		this.flat = {
+			exits,
+			stations,
+			size: stations.length,
+			selected,
+			rows
+		};
+		return rows;
+	}
 	render(gl, M, W, H, dpr, solid = false, spot = null) {
 		const { map, maplibregl, stations, exitCol, colors, hexRGB3, EXIT_MINZOOM, document } = this.d, exits = this.d.getExits(), selected = this.d.getSelected();
 		const z = map.getZoom();
@@ -789,7 +832,6 @@ void main(){
 				.5 + gh / h / 2
 			];
 		};
-		const ids = new Set(selected === "all" ? Object.keys(exits) : stations.filter((s) => s.lines.some((x) => x.name === selected)).map((s) => String(s.id)));
 		const items = [];
 		const R = SPOT_MOVE_M * maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits();
 		const offScreen = (x, y) => {
@@ -806,22 +848,23 @@ void main(){
 			}
 			return true;
 		};
-		for (const id of ids) for (const row of exits[id] || []) {
-			const [lon, lat, ref] = row;
-			let raw = this.rawAt.get(row);
-			if (!raw) {
-				raw = maplibregl.MercatorCoordinate.fromLngLat([lon, lat]);
-				this.rawAt.set(row, raw);
-			}
-			if (spot && offScreen(raw.x, raw.y)) continue;
-			const m = spot?.(id, lon, lat) || raw, b = proj(m.x, m.y, 0);
+		const near = (x, y) => {
+			const depth = M[3] * x + M[7] * y + M[15];
+			if (depth <= 0) return false;
+			const sx = ((M[0] * x + M[4] * y + M[12]) / depth + 1) / 2 * W, sy = (1 - (M[1] * x + M[5] * y + M[13]) / depth) / 2 * H;
+			return !(sx < -40 || sx > W + 40 || sy < -60 || sy > H + 40);
+		};
+		for (const { id, row, raw, station } of this.exitRows(exits, selected)) {
+			if (spot ? offScreen(raw.x, raw.y) : !near(raw.x, raw.y)) continue;
+			const [lon, lat, ref] = row, m = spot?.(id, lon, lat) || raw;
+			if (m !== raw && !near(m.x, m.y)) continue;
+			const b = proj(m.x, m.y, 0);
 			if (!b || b[0] < -40 || b[0] > W + 40 || b[1] < -60 || b[1] > H + 40) continue;
-			const st = stations.find((s) => String(s.id) === id);
 			items.push([
 				m,
 				b,
 				String(ref),
-				exitCol.get(lon + "," + lat) || hexRGB3(colors[st?.lines[0]?.name] || "#52646a")
+				exitCol.get(lon + "," + lat) || hexRGB3(colors[station?.lines[0]?.name] || "#52646a")
 			]);
 		}
 		items.sort((a, b) => a[1][1] - b[1][1]);

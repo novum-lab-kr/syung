@@ -5661,9 +5661,13 @@ var buildings_exports = /* @__PURE__ */ __exportAll({
 	MODEL_SKINS: () => MODEL_SKINS,
 	ROOF_SLOTS: () => 76,
 	TileBuilder: () => TileBuilder,
+	XR_GH: () => 40,
+	XR_GW: () => 32,
 	classifyBuilding: () => classifyBuilding,
 	farFirstDrops: () => farFirstDrops,
 	readmitHeld: () => readmitHeld,
+	sameBytes: () => sameBytes,
+	xrayCells: () => xrayCells,
 	xrayFeather: () => xrayFeather
 });
 var CELL_JOIN = 2e3;
@@ -5877,11 +5881,13 @@ void main(){
   v_bld=vec4(a_d.x,a_d.y,a_w.x,solid?2.0:door);v_misc=vec4(a_w.y,a_w.z,mod(Hq,256.0),floor(Hq/256.0));v_kind=9.0;
 }`;
 var XR_N = 48;
-var XR_GLSL = `uniform vec4 u_xr[${XR_N}];uniform vec2 u_xd[${XR_N}];uniform int u_xn;uniform vec4 u_xv;
+var XR_UNIT = 13;
+var XR_GLSL = `uniform vec4 u_xr[${XR_N}];uniform vec2 u_xd[${XR_N}];uniform int u_xn;uniform vec4 u_xv;uniform highp usampler2D u_xm;
 float xray(){
   if(u_xn<=0)return 0.0;
   vec2 p=gl_FragCoord.xy/u_xv.xy*2.0-1.0,fe=u_xv.z*2.0/u_xv.xy;float f=0.0;
-  for(int i=0;i<${XR_N};i++){if(i>=u_xn)break;if(gl_FragCoord.z>=u_xd[i].x)continue;vec4 r=u_xr[i];
+  ivec2 cell=ivec2(gl_FragCoord.xy/u_xv.xy*vec2(32.0,40.0));
+  for(int k=0;k<${XR_N};k++){int i=int(texelFetch(u_xm,ivec2(cell.x,cell.y+k*40),0).r)-1;if(i<0)break;if(gl_FragCoord.z>=u_xd[i].x)continue;vec4 r=u_xr[i];
     vec2 a=smoothstep(r.xy-fe,r.xy,p)*(1.0-smoothstep(r.zw,r.zw+fe,p));f=max(f,a.x*a.y*u_xd[i].y);}
   return f;
 }`;
@@ -6484,7 +6490,30 @@ function xrayFeather(px, w, h, cssW) {
 		f
 	];
 }
+function sameBytes(one, two) {
+	const left = new Uint32Array(one.buffer, one.byteOffset, one.length >> 2), right = new Uint32Array(two.buffer, two.byteOffset, two.length >> 2);
+	for (let at = 0; at < left.length; at++) if (left[at] !== right[at]) return false;
+	return true;
+}
+function xrayCells(boxes, count, feather, w, h, cells) {
+	const used = /* @__PURE__ */ new Uint8Array(1280), padX = feather[0] + 2 / w, padY = feather[1] + 2 / h;
+	const at = (v, n) => Math.min(n - 1, Math.max(0, Math.floor((v * .5 + .5) * n)));
+	cells.fill(0);
+	let layers = 0;
+	for (let i = 0; i < count; i++) {
+		const left = boxes[i * 4] - padX, low = boxes[i * 4 + 1] - padY, right = boxes[i * 4 + 2] + padX, high = boxes[i * 4 + 3] + padY;
+		if (right < -1 || left > 1 || high < -1 || low > 1) continue;
+		const x1 = at(right, 32), y1 = at(high, 40);
+		for (let y = at(low, 40); y <= y1; y++) for (let x = at(left, 32); x <= x1; x++) {
+			const c = y * 32 + x, k = used[c]++;
+			cells[k * 32 * 40 + c] = i + 1;
+			if (k >= layers) layers = k + 1;
+		}
+	}
+	return layers;
+}
 var CityBuildings = class {
+	xrTurn = 0;
 	constructor(opts = {}) {
 		this.id = "city-buildings";
 		this.type = "custom";
@@ -7551,16 +7580,60 @@ var CityBuildings = class {
 		U[1] -= fy;
 		U[2] += fx;
 		U[3] += fy;
+		const cells = this.xrSpare ||= new Uint8Array(1280 * XR_N), layers = xrayCells(R, n, [fx, fy], w, h, cells);
+		if (!this.xrCells || !sameBytes(cells, this.xrCells)) {
+			this.xrSpare = this.xrCells;
+			this.xrCells = cells;
+			this.xrTurn++;
+		}
 		this.xr = {
 			R,
 			D,
 			n,
 			U,
-			fading
+			fading,
+			layers
 		};
 	}
-	xrayUniforms(gl, u, glass) {
+	xrayTexture(gl, xr) {
+		let T = (this.xrTex ||= /* @__PURE__ */ new WeakMap()).get(gl);
+		if (T && (!xr || T.turn === this.xrTurn)) return;
+		const act = gl.getParameter(gl.ACTIVE_TEXTURE);
+		gl.activeTexture(gl.TEXTURE0 + XR_UNIT);
+		if (!T) {
+			T = {
+				t: gl.createTexture(),
+				turn: -1,
+				layers: 0
+			};
+			this.xrTex.set(gl, T);
+			gl.bindTexture(gl.TEXTURE_2D, T.t);
+			gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, 32, 40 * XR_N);
+			for (const [k, v] of [
+				[gl.TEXTURE_MIN_FILTER, gl.NEAREST],
+				[gl.TEXTURE_MAG_FILTER, gl.NEAREST],
+				[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+				[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]
+			]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+		}
+		if (xr) {
+			const fy = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL), pm = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+			gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+			const rows = Math.min(XR_N, Math.max(xr.layers + 1, T.layers)) * 40;
+			gl.bindTexture(gl.TEXTURE_2D, T.t);
+			gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, rows, gl.RED_INTEGER, gl.UNSIGNED_BYTE, this.xrCells);
+			gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, fy);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pm);
+			T.turn = this.xrTurn;
+			T.layers = xr.layers;
+		}
+		gl.activeTexture(act);
+	}
+	xrayUniforms(gl, u, glass, reads) {
 		const xr = this.xr, X = this.P.xray;
+		this.xrayTexture(gl, reads && xr ? xr : null);
+		gl.uniform1i(u.u_xm, XR_UNIT);
 		if (!xr) {
 			gl.uniform1i(u.u_xn, 0);
 			gl.uniform4f(u.u_xv, 1, 1, 1, 0);
@@ -7644,7 +7717,7 @@ var CityBuildings = class {
 			gl.uniform1f(u.u_door, this.P.doors ? 1 : 0);
 			gl.uniform1f(u.u_litLand, this.P.litLand / 255);
 		}
-		this.xrayUniforms(gl, u, glass);
+		this.xrayUniforms(gl, u, glass, depthOnly || glass);
 	}
 	draw(gl, M, depthOnly, glass = false, erase = false, box = null) {
 		const t0 = performance.now(), map = this.map, C = this.context(gl), prog = depthOnly ? C.depth : C.color, u = prog.u, zoom = map.getZoom(), now = this.now || performance.now();
@@ -20444,7 +20517,7 @@ var VS$1 = `#version 300 es
 void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 var FS$1 = `#version 300 es
 precision highp float;
-uniform sampler2D u_src; uniform vec3 u_pal[${MAX}]; uniform int u_n; uniform vec3 u_ink; uniform float u_outline, u_alpha; out vec4 o;
+uniform sampler2D u_src; uniform vec3 u_pal[${MAX}]; uniform int u_n; uniform vec3 u_ink; uniform float u_outline, u_alpha, u_soft; out vec4 o;
 vec4 at(ivec2 p) { ivec2 s = textureSize(u_src, 0); vec4 c = texelFetch(u_src, clamp(p, ivec2(0), s - 1), 0); if (u_alpha > .5 && c.a > 0.) c.rgb /= c.a; return c; }   // 미리 곱한 알파를 풀어 제 색으로
 float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
 void main(){
@@ -20457,7 +20530,9 @@ void main(){
     float l = lum(c.rgb), e = 0.; bool edge = false;
     for (int k = 0; k < 4; k++) { ivec2 d = k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1); vec4 n = at(p + d);
       if (u_alpha > .5 && n.a < .5) edge = true; else e = max(e, lum(n.rgb) - l); }
-    if (edge || e > .3) best = u_ink;
+    // u_soft: 가장자리 처리(antialias)를 끈 캔버스. 켰을 때는 경계 픽셀이 섞여 밝기 차가 문턱을 띄엄띄엄 넘었는데, 끄면 차가 문턱을 갓 넘는 지붕(잔디 위 빨강 · 파랑)도 둘레가 통째로 까맣다.
+    // 그래서 켰을 때 먹선이 되던 비율(경계 자리가 고르게 흩어졌다고 보면 2 - 2 × 문턱 / 차)만큼만 섞는다. 다 지워지지 않게 .2 는 남긴다.
+    if (edge || e > .3) best = edge || u_soft < .5 ? u_ink : mix(best, u_ink, clamp(2. - .6 / e, .2, 1.));
   }
   o = vec4(best * a, a);
 }`;
@@ -20498,7 +20573,8 @@ var PixelPalette = class {
 				"u_n",
 				"u_ink",
 				"u_outline",
-				"u_alpha"
+				"u_alpha",
+				"u_soft"
 			]) this.u[k] = gl.getUniformLocation(p, k);
 		} catch (e) {
 			console.warn("pixel-palette: off", e);
@@ -20508,7 +20584,7 @@ var PixelPalette = class {
 		this.vao = gl.createVertexArray();
 		this.palKey = "";
 	}
-	render(gl, { palette = "endesga32", outline = true, alpha = false } = {}) {
+	render(gl, { palette = "endesga32", outline = true, alpha = false, soft = false } = {}) {
 		const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, pal = PALETTES[palette];
 		if (this.broken || !pal || W < 2 || H < 2) return;
 		const s = this.save(gl);
@@ -20552,6 +20628,7 @@ var PixelPalette = class {
 		gl.uniform3fv(this.u.u_ink, INK);
 		gl.uniform1f(this.u.u_outline, outline ? 1 : 0);
 		gl.uniform1f(this.u.u_alpha, alpha ? 1 : 0);
+		gl.uniform1f(this.u.u_soft, soft ? 1 : 0);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 		this.restore(gl, s);
 	}

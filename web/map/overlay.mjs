@@ -10,7 +10,7 @@ var shapeBox = (shape) => {
 	};
 };
 var LIFE_PHONE_FPS = 15;
-function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveRatio, signRows, drawStationSigns, signBounds, dodgeSign, effectiveTheme, REDUCED, TRAIN_FPS, TrainLayer, BuildingDepth, cityOn, cityXrayTargets, mapPalette, coasterGeo, coasterTrack, geom, edgeOffset, coasterBodyPx, trainBodyPx, cityViaduct, StaticLayer, CORK_HEART, PHONE, trainFrameSoon, CityLife, CITY_STYLE, cityPack, $, sunPosition, NightLayer, journeyMap, exitPillars, RIDE_ZOOM, nearMatrix, COCKPIT_NEAR_M, AvatarRenderer, avatarScale, AVATAR_MINZOOM, busStopClearM, live }) {
+function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveRatio, signRows, drawStationSigns, signBounds, dodgeSign, effectiveTheme, REDUCED, TRAIN_FPS, TrainLayer, BuildingDepth, cityOn, cityXrayTargets, mapPalette, coasterGeo, coasterTrack, geom, edgeOffset, coasterBodyPx, trainBodyPx, cityViaduct, StaticLayer, createSmoothTarget, CORK_HEART, PHONE, trainFrameSoon, CityLife, CITY_STYLE, cityPack, $, sunPosition, NightLayer, journeyMap, exitPillars, RIDE_ZOOM, nearMatrix, COCKPIT_NEAR_M, AvatarRenderer, avatarScale, AVATAR_MINZOOM, busStopClearM, live }) {
 	const c = document.createElement("canvas");
 	c.className = "train-overlay";
 	map.getCanvas().after(c);
@@ -18,8 +18,9 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 	const gl = c.getContext("webgl2", {
 		alpha: true,
 		premultipliedAlpha: true,
-		antialias: true
+		antialias: !PHONE
 	});
+	const smooth = PHONE ? createSmoothTarget(gl) : null;
 	const sc = document.createElement("canvas");
 	sc.className = "station-signs";
 	c.after(sc);
@@ -280,7 +281,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		];
 		const same = !!lastKey && lastKey.length === key.length && lastKey.every((v, i) => Object.is(v, key[i]));
 		lastKey = key;
-		if (mapFrame || !same || map.isMoving()) {
+		if (mapFrame || !same || map.isMoving() || smooth?.on) {
 			statik?.invalidate();
 			return null;
 		}
@@ -301,6 +302,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		}
 		c.style.width = m.style.width;
 		c.style.height = m.style.height;
+		smooth?.use(!!rider.ride);
 		gl.viewport(0, 0, c.width, c.height);
 		gl.clearColor(0, 0, 0, 0);
 		gl.depthMask(true);
@@ -504,7 +506,8 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 				pixels.render(gl, {
 					palette: X.palette,
 					outline: X.outline,
-					alpha: true
+					alpha: true,
+					soft: PHONE
 				});
 			} else if (pixels) {
 				pixels.dispose(gl);
@@ -594,6 +597,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			}, m.clientWidth, m.clientHeight);
 		}
 		live.roofLabels?.draw(pd.mainMatrix, () => [...drawnSigns.map((sign) => signBounds(sctx, sign)), ...[meShape, markShape].flatMap((shape) => shape && shape.length > 2 ? [shapeBox(shape)] : [])]);
+		smooth?.show();
 		drawSigns(pd.mainMatrix);
 	};
 	map.on("render", () => {

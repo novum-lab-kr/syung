@@ -5,6 +5,7 @@ import { linesText, linesWidth, withLines } from "../lib/label-lines.mjs";
 import { readTileJson, tileUrl } from "./tilejson.mjs";
 import { GROUND_FLOORS, OSM_REDUCED_CLASSES } from "./shop_floors.mjs";
 import { OSM_ICON_EXPR, SHOP_ICON_EXPR, shopIcon } from "./shop_kinds.mjs";
+import { createTouched, refilterTiles } from "./tile_refilter.mjs";
 // web/map/shops.mts
 var SHOP_SOURCE = "shops";
 var NAME_EM = 8;
@@ -79,7 +80,7 @@ var GROUND_EXPR = [
 	["literal", GROUND_FLOORS]
 ];
 var shopKey = (props) => `${String(props.name)}|${typeof props.branch === "string" ? props.branch : ""}`;
-var hiddenKeys = [];
+var hiddenKeys = /* @__PURE__ */ new Set();
 var shownKind = null;
 var shopsQuiet = false;
 var kindOnly = (icon) => shownKind ? [[
@@ -151,27 +152,67 @@ function shopFilter(foreign) {
 		"all",
 		["has", "name"],
 		GROUND_EXPR,
-		...hiddenKeys.length ? [["!", [
-			"in",
+		...hiddenKeys.size ? [[
+			"match",
 			keyExpr,
-			["literal", hiddenKeys]
-		]]] : [],
+			[...hiddenKeys],
+			false,
+			true
+		]] : [],
 		...kindOnly(SHOP_ICON_EXPR)
 	];
 }
-function hideShops(map, keys) {
-	if (keys.join("\n") === hiddenKeys.join("\n") || !map.getLayer("bm-label-shop-kr")) {
-		hiddenKeys = keys;
-		return;
+var KEEP_MAX = 8e3;
+function nextPicked(was, wanted, present, keep) {
+	const next = new Set(wanted), changed = /* @__PURE__ */ new Set();
+	if (keep) {
+		let same = true;
+		for (const key of present) if (was.has(key) !== next.has(key)) {
+			same = false;
+			break;
+		}
+		if (same) return null;
 	}
-	hiddenKeys = keys;
-	map.setFilter(SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== void 0));
+	for (const key of next) if (!was.has(key)) changed.add(key);
+	for (const key of was) if (!next.has(key)) {
+		if (keep && !present.has(key) && next.size < KEEP_MAX) next.add(key);
+		else changed.add(key);
+	}
+	return changed.size ? {
+		picked: next,
+		changed
+	} : null;
+}
+var shopTouched = createTouched("shop", ({ properties }) => {
+	if (!GROUND_FLOORS.includes(properties.floor ?? "")) return null;
+	return typeof properties.key === "string" ? properties.key : shopKey(properties);
+});
+var osmTouched = createTouched("poi", (feature) => feature.id ?? null);
+var hiddenScope = "";
+var shownScope = "";
+function hideShops(map, keys, present, scope) {
+	const next = nextPicked(hiddenKeys, keys, present, scope === hiddenScope);
+	hiddenScope = scope;
+	if (!next) return;
+	hiddenKeys = next.picked;
+	if (map.getLayer("bm-label-shop-kr")) refilterTiles(map, SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== void 0), shopTouched(next.changed));
 }
 var OSM_SHOP_LAYER = "bm-label-shop";
 var BIG_POI_LAYER = "bm-label-poi";
 var shownOsm = null;
 var osmBase = null;
 var bigBase = null;
+var pickedIds = (ids) => ids.length && ids.every((id) => Number.isSafeInteger(id)) ? [
+	"match",
+	["id"],
+	ids,
+	true,
+	false
+] : [
+	"in",
+	["id"],
+	["literal", ids]
+];
 function osmShopFilter(base) {
 	osmBase = base;
 	const kept = shownOsm ? [[
@@ -181,11 +222,7 @@ function osmShopFilter(base) {
 			["get", "class"],
 			["literal", OSM_REDUCED_CLASSES]
 		]],
-		[
-			"in",
-			["id"],
-			["literal", shownOsm]
-		]
+		pickedIds([...shownOsm])
 	]] : [], kind = osmKindOnly(NOT_SHOP);
 	return kept.length || kind.length ? [
 		"all",
@@ -220,10 +257,19 @@ function refilter(map) {
 	if (bigBase && map.getLayer(BIG_POI_LAYER)) map.setFilter(BIG_POI_LAYER, bigPoiFilter(bigBase));
 }
 var osmShopBase = () => osmBase;
-function showOsmShops(map, ids) {
-	if ((ids?.join("\n") ?? null) === (shownOsm?.join("\n") ?? null)) return;
-	shownOsm = ids;
-	if (osmBase && map.getLayer("bm-label-shop")) map.setFilter(OSM_SHOP_LAYER, osmShopFilter(osmBase));
+function showOsmShops(map, ids, present = /* @__PURE__ */ new Set(), scope = "") {
+	if (!ids || !shownOsm) {
+		if (!ids && !shownOsm) return;
+		shownOsm = ids && new Set(ids);
+		shownScope = scope;
+		if (osmBase && map.getLayer("bm-label-shop")) map.setFilter(OSM_SHOP_LAYER, osmShopFilter(osmBase));
+		return;
+	}
+	const next = nextPicked(shownOsm, ids, present, scope === shownScope);
+	shownScope = scope;
+	if (!next) return;
+	shownOsm = next.picked;
+	if (osmBase && map.getLayer("bm-label-shop")) refilterTiles(map, OSM_SHOP_LAYER, osmShopFilter(osmBase), osmTouched(next.changed));
 }
 function shopLatinFeatures(found, box, labels) {
 	const seen = /* @__PURE__ */ new Set();
@@ -366,4 +412,4 @@ function addShopLayer(map, { font, halo, foreign }) {
 		if (foreign) followLatinShops(map);
 	});
 }
-export { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, addShopLayer, bigPoiFilter, buildingNameFilter, hideShops, osmShopBase, osmShopFilter, readShopTiles, setShopKind, setShopsQuiet, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank, showOsmShops };
+export { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, addShopLayer, bigPoiFilter, buildingNameFilter, hideShops, nextPicked, osmShopBase, osmShopFilter, readShopTiles, setShopKind, setShopsQuiet, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank, shopTouched, showOsmShops };

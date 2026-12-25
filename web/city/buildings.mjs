@@ -221,11 +221,15 @@ void main(){
   v_bld=vec4(a_d.x,a_d.y,a_w.x,solid?2.0:door);v_misc=vec4(a_w.y,a_w.z,mod(Hq,256.0),floor(Hq/256.0));v_kind=9.0;
 }`;
 var XR_N = 48;
-var XR_GLSL = `uniform vec4 u_xr[${XR_N}];uniform vec2 u_xd[${XR_N}];uniform int u_xn;uniform vec4 u_xv;
+var XR_GW = 32;
+var XR_GH = 40;
+var XR_UNIT = 13;
+var XR_GLSL = `uniform vec4 u_xr[${XR_N}];uniform vec2 u_xd[${XR_N}];uniform int u_xn;uniform vec4 u_xv;uniform highp usampler2D u_xm;
 float xray(){
   if(u_xn<=0)return 0.0;
   vec2 p=gl_FragCoord.xy/u_xv.xy*2.0-1.0,fe=u_xv.z*2.0/u_xv.xy;float f=0.0;
-  for(int i=0;i<${XR_N};i++){if(i>=u_xn)break;if(gl_FragCoord.z>=u_xd[i].x)continue;vec4 r=u_xr[i];
+  ivec2 cell=ivec2(gl_FragCoord.xy/u_xv.xy*vec2(32.0,40.0));
+  for(int k=0;k<${XR_N};k++){int i=int(texelFetch(u_xm,ivec2(cell.x,cell.y+k*40),0).r)-1;if(i<0)break;if(gl_FragCoord.z>=u_xd[i].x)continue;vec4 r=u_xr[i];
     vec2 a=smoothstep(r.xy-fe,r.xy,p)*(1.0-smoothstep(r.zw,r.zw+fe,p));f=max(f,a.x*a.y*u_xd[i].y);}
   return f;
 }`;
@@ -830,7 +834,30 @@ function xrayFeather(px, w, h, cssW) {
 		f
 	];
 }
+function sameBytes(one, two) {
+	const left = new Uint32Array(one.buffer, one.byteOffset, one.length >> 2), right = new Uint32Array(two.buffer, two.byteOffset, two.length >> 2);
+	for (let at = 0; at < left.length; at++) if (left[at] !== right[at]) return false;
+	return true;
+}
+function xrayCells(boxes, count, feather, w, h, cells) {
+	const used = /* @__PURE__ */ new Uint8Array(1280), padX = feather[0] + 2 / w, padY = feather[1] + 2 / h;
+	const at = (v, n) => Math.min(n - 1, Math.max(0, Math.floor((v * .5 + .5) * n)));
+	cells.fill(0);
+	let layers = 0;
+	for (let i = 0; i < count; i++) {
+		const left = boxes[i * 4] - padX, low = boxes[i * 4 + 1] - padY, right = boxes[i * 4 + 2] + padX, high = boxes[i * 4 + 3] + padY;
+		if (right < -1 || left > 1 || high < -1 || low > 1) continue;
+		const x1 = at(right, 32), y1 = at(high, 40);
+		for (let y = at(low, 40); y <= y1; y++) for (let x = at(left, 32); x <= x1; x++) {
+			const c = y * 32 + x, k = used[c]++;
+			cells[k * 32 * 40 + c] = i + 1;
+			if (k >= layers) layers = k + 1;
+		}
+	}
+	return layers;
+}
 var CityBuildings = class {
+	xrTurn = 0;
 	constructor(opts = {}) {
 		this.id = "city-buildings";
 		this.type = "custom";
@@ -1897,16 +1924,60 @@ var CityBuildings = class {
 		U[1] -= fy;
 		U[2] += fx;
 		U[3] += fy;
+		const cells = this.xrSpare ||= new Uint8Array(1280 * XR_N), layers = xrayCells(R, n, [fx, fy], w, h, cells);
+		if (!this.xrCells || !sameBytes(cells, this.xrCells)) {
+			this.xrSpare = this.xrCells;
+			this.xrCells = cells;
+			this.xrTurn++;
+		}
 		this.xr = {
 			R,
 			D,
 			n,
 			U,
-			fading
+			fading,
+			layers
 		};
 	}
-	xrayUniforms(gl, u, glass) {
+	xrayTexture(gl, xr) {
+		let T = (this.xrTex ||= /* @__PURE__ */ new WeakMap()).get(gl);
+		if (T && (!xr || T.turn === this.xrTurn)) return;
+		const act = gl.getParameter(gl.ACTIVE_TEXTURE);
+		gl.activeTexture(gl.TEXTURE0 + XR_UNIT);
+		if (!T) {
+			T = {
+				t: gl.createTexture(),
+				turn: -1,
+				layers: 0
+			};
+			this.xrTex.set(gl, T);
+			gl.bindTexture(gl.TEXTURE_2D, T.t);
+			gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, 32, 40 * XR_N);
+			for (const [k, v] of [
+				[gl.TEXTURE_MIN_FILTER, gl.NEAREST],
+				[gl.TEXTURE_MAG_FILTER, gl.NEAREST],
+				[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+				[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]
+			]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+		}
+		if (xr) {
+			const fy = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL), pm = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+			gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+			const rows = Math.min(XR_N, Math.max(xr.layers + 1, T.layers)) * 40;
+			gl.bindTexture(gl.TEXTURE_2D, T.t);
+			gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, rows, gl.RED_INTEGER, gl.UNSIGNED_BYTE, this.xrCells);
+			gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, fy);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pm);
+			T.turn = this.xrTurn;
+			T.layers = xr.layers;
+		}
+		gl.activeTexture(act);
+	}
+	xrayUniforms(gl, u, glass, reads) {
 		const xr = this.xr, X = this.P.xray;
+		this.xrayTexture(gl, reads && xr ? xr : null);
+		gl.uniform1i(u.u_xm, XR_UNIT);
 		if (!xr) {
 			gl.uniform1i(u.u_xn, 0);
 			gl.uniform4f(u.u_xv, 1, 1, 1, 0);
@@ -1990,7 +2061,7 @@ var CityBuildings = class {
 			gl.uniform1f(u.u_door, this.P.doors ? 1 : 0);
 			gl.uniform1f(u.u_litLand, this.P.litLand / 255);
 		}
-		this.xrayUniforms(gl, u, glass);
+		this.xrayUniforms(gl, u, glass, depthOnly || glass);
 	}
 	draw(gl, M, depthOnly, glass = false, erase = false, box = null) {
 		const t0 = performance.now(), map = this.map, C = this.context(gl), prog = depthOnly ? C.depth : C.color, u = prog.u, zoom = map.getZoom(), now = this.now || performance.now();
@@ -2395,4 +2466,4 @@ var CityBuildings = class {
 		};
 	}
 };
-export { CityBuildings, MAT_SLOTS, MODEL_SKINS, ROOF_SLOTS, TileBuilder, classifyBuilding, farFirstDrops, readmitHeld, xrayFeather };
+export { CityBuildings, MAT_SLOTS, MODEL_SKINS, ROOF_SLOTS, TileBuilder, XR_GH, XR_GW, classifyBuilding, farFirstDrops, readmitHeld, sameBytes, xrayCells, xrayFeather };

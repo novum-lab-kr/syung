@@ -351,7 +351,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 			}
 			return list;
 		}).flat();
-		showOsmShops(map, keptOsmShops(found, cellM, !kind));
+		showOsmShops(map, keptOsmShops(found, cellM, !kind), new Set(found.map((shop) => shop.id)), `${kind ?? ""}|${cellM}`);
 		osmDone = stamp;
 		osmDoneBase = base;
 	};
@@ -395,7 +395,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 			name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name,
 			ring: where.get(shop) ?? -1,
 			mall: inMall.has(shop)
-		})), cellM));
+		})), cellM), new Set(all.map((shop) => shop.key)), `${kind ?? ""}|${cellM}`);
 		shopsDone = stamp;
 	};
 	let timer = 0;

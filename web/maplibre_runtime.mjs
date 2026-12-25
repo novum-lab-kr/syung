@@ -39,6 +39,7 @@ import "./modes/coaster/metrics.mjs";
 import { SEOUL_CITY_STYLE } from "./modes/basic/city.mjs";
 import { createCoasterTrack } from "./modes/coaster/track.mjs";
 import { createCoasterGeometry } from "./modes/coaster/geometry.mjs";
+import { createCoasterEnter } from "./modes/coaster/enter.mjs";
 import { createCoasterMotion } from "./modes/coaster/motion.mjs";
 import { COCKPIT_NEAR_M, nearMatrix, seatLabel, seatPickerHTML } from "./modes/coaster/first_person.mjs";
 import { createCoasterRide } from "./modes/coaster/ride.mjs";
@@ -79,6 +80,7 @@ import { createEmbedMove, fromIntroSite, inIntroSite } from "./ui/embed_move.mjs
 import { createHeadingClock, delayText, gapText, platformName, refreshHz } from "./lib/measure.mjs";
 import { createTrainOverlay } from "./map/overlay.mjs";
 import { StaticLayer } from "./map/static_layer.mjs";
+import { createSmoothTarget } from "./map/smooth_target.mjs";
 import { monumentBuildingFilter } from "./city/monuments_data.mjs";
 import "./lib/label-lines.mjs";
 import { buildingHeightM, nearBox as nearBox$1 } from "./map/building_props.mjs";
@@ -91,6 +93,7 @@ import "./map/tilejson.mjs";
 import "./map/building_use.mjs";
 import "./map/shop_floors.mjs";
 import "./map/shop_kinds.mjs";
+import "./map/tile_refilter.mjs";
 import { shopName } from "./map/shops.mjs";
 import "./map/sidewalks.mjs";
 import { addBasemap as addBasemap$1, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
@@ -507,7 +510,7 @@ function buildStationFeatures() {
 			const ah = outgoing ? trackStart(outgoing, half) : incoming ? [incoming[0], extendStart(incoming, half)] : [stopPos(line, s)];
 			const coords = [...bk, ...metresBetween(bk.at(-1), ah[0]) < .01 ? ah.slice(1) : ah], center = (outgoing || incoming)?.[0] || stopPos(line, s);
 			const ref = next ? [s, next] : prev ? [prev, s] : null, offset = ground || !ref ? 0 : edgeOffset(line, ref[0].id, ref[1].id) * (ref[0].id < ref[1].id ? 1 : -1);
-			stationRects.set(`${line}:${s.id}`, {
+			stationRects.set(`${line}:${s.id}`, (ground ? freshRect : keepRect)(`${line}:${s.id}`, {
 				coords,
 				center,
 				offset,
@@ -515,7 +518,7 @@ function buildStationFeatures() {
 				plat: 1,
 				half,
 				reach: stopReach[`${line}:${s.id}`] || null
-			});
+			}));
 			return {
 				type: "Feature",
 				properties: {
@@ -600,12 +603,12 @@ function buildStationFeatures() {
 		const toLL = (x, y) => [c[0] + x / (kx * M), c[1] + y / M], coords = [toLL(cxm - dx * h, cym - dy * h), toLL(cxm + dx * h, cym + dy * h)];
 		const ref = next ? [s, next] : prev ? [prev, s] : null, offset = ref ? edgeOffset(line, ref[0].id, ref[1].id) * (ref[0].id < ref[1].id ? 1 : -1) : 0;
 		const ph = platformHalf[`${line}:${s.id}`];
-		stationRects.set(`${line}:${s.id}`, {
+		stationRects.set(`${line}:${s.id}`, (ground ? freshRect : keepRect)(`${line}:${s.id}`, {
 			coords,
 			offset,
 			widthM: stopWidth[`${line}:${s.id}`] || 0,
 			plat: ph ? Math.min(1, ph / h) : 1
-		});
+		}));
 		return {
 			type: "Feature",
 			properties: {
@@ -623,6 +626,18 @@ function buildStationFeatures() {
 			}
 		};
 	}));
+}
+var cityRects = /* @__PURE__ */ new Map();
+var sameSpots = (a, b) => a.length === b.length && a.every((c, i) => c[0] === b[i][0] && c[1] === b[i][1]);
+var spots = (p) => p ? [p] : [];
+function freshRect(_key, rect) {
+	return rect;
+}
+function keepRect(key, rect) {
+	const old = cityRects.get(key);
+	if (old && old.offset === rect.offset && old.widthM === rect.widthM && old.plat === rect.plat && old.half === rect.half && sameSpots(spots(old.center), spots(rect.center)) && sameSpots(spots(old.reach), spots(rect.reach)) && sameSpots(old.coords, rect.coords)) return old;
+	cityRects.set(key, rect);
+	return rect;
 }
 var shapesReady = fetch(serverUrl("./track_shapes.json"), { cache: "no-cache" }).then((r) => r.ok ? r.json() : {}).then((d) => {
 	d = d || {};
@@ -746,12 +761,17 @@ var map = new maplibregl.Map({
 		}]
 	},
 	attributionControl: false,
-	canvasContextAttributes: { antialias: !ANDROID && !location.hash.includes("noaa") },
+	canvasContextAttributes: { antialias: !PHONE && !ANDROID && !location.hash.includes("noaa") },
 	locale: {
 		"GeolocateControl.FindMyLocation": tr("내 위치 찾기"),
 		"GeolocateControl.LocationNotAvailable": tr("내 위치를 쓸 수 없어요")
 	}
 });
+var rideSmooth = PHONE && !ANDROID && !location.hash.includes("noaa") ? createSmoothTarget(map.getCanvas().getContext("webgl2")) : null;
+if (rideSmooth) {
+	map.on("render", () => rideSmooth.show());
+	map.on("resize", () => rideSmooth.fit());
+}
 var BASE_PR = map.getPixelRatio();
 var BASE_FOV = map.getVerticalFieldOfView();
 var BASE_MAX_PITCH = map.getMaxPitch();
@@ -1239,7 +1259,9 @@ var planner = createTrainPlanner({
 	catchupAt,
 	predictStops: () => modeCtl.settings().trains.predictStops,
 	isRide: () => rider.ride,
-	getTrains: () => feed.trains
+	getTrains: () => feed.trains,
+	rawPose,
+	near: (plan, dist) => trainNear(plan, dist)
 });
 var { age, clock } = planner;
 var exits = {};
@@ -2222,7 +2244,10 @@ var rider = createCoasterRide({
 	isCoaster: canRide,
 	getSheetTrain: () => sheetUI.sheetTrain,
 	getSleeperM: () => SLEEPER_M,
-	onRide: (state) => appBridge?.rideChanged(state)
+	onRide: (state) => {
+		rideSmooth?.use(state.riding);
+		appBridge?.rideChanged(state);
+	}
 });
 var { riding, rideRows, startRide, stopRide, rideFrame, rideBar } = rider;
 animFrame.push(rideFrame);
@@ -2879,6 +2904,7 @@ map.on("load", () => {
 		trainBodyPx,
 		cityViaduct,
 		StaticLayer,
+		createSmoothTarget,
 		CORK_HEART,
 		PHONE,
 		trainFrameSoon,
@@ -3418,7 +3444,10 @@ function restoreView(view, mode) {
 	const spot = map.getCenter(), zoom = map.getZoom(), pitch = map.getPitch(), bearing = map.getBearing();
 	Promise.resolve(appMode(mode)).then((done) => {
 		const now = map.getCenter();
-		if (done && placed && !held() && now.lng === spot.lng && now.lat === spot.lat && map.getZoom() === zoom && map.getPitch() === pitch && map.getBearing() === bearing) put();
+		if (done && placed && !held() && now.lng === spot.lng && now.lat === spot.lat && map.getZoom() === zoom && map.getPitch() === pitch && map.getBearing() === bearing) {
+			coasterEnter.cancel();
+			put();
+		}
 	});
 }
 var embedMove = createEmbedMove({
@@ -3436,7 +3465,10 @@ var embedMove = createEmbedMove({
 		right: 0
 	}),
 	wanted: () => modeCtl.desired,
-	mode: appMode,
+	mode: (id) => Promise.resolve(appMode(id)).then((done) => {
+		coasterEnter.cancel();
+		return done;
+	}),
 	modeId: appModeId,
 	still: () => REDUCED.matches
 });
@@ -3714,7 +3746,8 @@ var mapPixels = {
 		}
 		this.fx.render(gl, {
 			palette: X.palette,
-			outline: X.outline
+			outline: X.outline,
+			soft: PHONE && !ANDROID
 		});
 	}
 };
@@ -3801,9 +3834,19 @@ function addBasemap() {
 		applyTheme
 	});
 }
+var coasterEnter = createCoasterEnter({
+	map,
+	urls: ["./coaster_buildings.bin", "./coaster_towers.json"].map((url) => serverUrl(url)),
+	loaded: () => !!coasterGeo.bld,
+	trackReady: () => !coasterTrack.stale && [...coasterTrack.cache?.values() ?? []].some((piece) => piece.b),
+	blocked: () => !!rider.ride
+});
 function prepareMode(id) {
 	if (id === "basic" || id === "flat") return true;
-	if (id === "coaster") return coasterGeo.bld && kitReady ? true : Promise.all([loadCoasterBuildings(), loadModeKit()]);
+	if (id === "coaster") {
+		const load = coasterGeo.bld && kitReady ? true : Promise.all([coasterEnter.ready(loadCoasterBuildings), loadModeKit()]);
+		return modeCtl.current === "coaster" ? load : coasterEnter.shown(load);
+	}
 	return kitReady ? true : loadModeKit();
 }
 var modeBusy = (() => {
@@ -3938,7 +3981,11 @@ function speedNote() {
 	return modeCtl.speed > 1 ? tr("실제보다 앞서 달려요") : tr("실시간");
 }
 function applyCoaster(on, speed) {
-	if (!on) stopRide(false);
+	if (!on) {
+		stopRide(false);
+		coasterEnter.cancel();
+	}
+	const kept = on === (modeCtl.current === "coaster") ? void 0 : planner.keep();
 	if (on && modeCtl.current !== "basic" && modeCtl.current !== "coaster") {
 		modeCtl.enter("basic");
 		settingsMenu.press("toggleSimcity", false);
@@ -3960,8 +4007,6 @@ function applyCoaster(on, speed) {
 			type: "FeatureCollection",
 			features: buildLineFeatures()
 		});
-		planner.rebuild();
-		lastPose.clear();
 		if (map.getSource("stations")) {
 			map.getSource("stations").setData({
 				type: "FeatureCollection",
@@ -3969,25 +4014,23 @@ function applyCoaster(on, speed) {
 			});
 			rebuildLabels();
 		}
+		planner.rebuild(kept);
+		lastPose.clear();
 		if (journeyMap.displayedRoute) showRoute(journeyMap.displayedRoute.plan, journeyMap.displayedRoute.busSelection, false);
-		if (on && map.getPitch() < 50) map.easeTo({
-			pitch: 60,
-			zoom: Math.max(map.getZoom(), 14.5),
-			duration: 900
-		});
 		applyTheme();
 		updateSun();
 		wallsNow();
+		if (on) coasterEnter.tilt();
 	}
 	map.triggerRepaint();
 }
 function applySimcity(on, id = "simcity") {
-	const was = modeCtl.settings(), next = on ? id : "basic", same = modeCtl.current === next;
+	const was = modeCtl.settings(), next = on ? id : "basic", same = modeCtl.current === next, kept = same ? void 0 : planner.keep();
 	modeCtl.enter(next);
 	const now = modeCtl.settings();
 	if (now.track === was.track) {
 		if (now.trains.predictStops !== was.trains.predictStops) {
-			planner.rebuild();
+			planner.rebuild(kept);
 			lastPose.clear();
 		}
 		if (!same) {
@@ -3998,7 +4041,7 @@ function applySimcity(on, id = "simcity") {
 		return;
 	}
 	setRouteOpacity();
-	planner.rebuild();
+	planner.rebuild(kept);
 	lastPose.clear();
 	map.getSource("routes")?.setData({
 		type: "FeatureCollection",
@@ -4489,6 +4532,7 @@ settingsMenu.on({ language: (choice) => {
 	for (const item of root.querySelectorAll("[data-menu-page]")) item.onclick = () => {
 		pageFrom = item;
 		showPage(item.dataset.menuPage);
+		if (item.dataset.menuPage === "menuModes") coasterEnter.warm();
 	};
 	back.onclick = () => showPage(null);
 	const slideMs = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260;
