@@ -1,12 +1,14 @@
 import { lang, localizeDom, publicWordsReady, stationName, tr, withLang } from "./i18n/index.mjs";
 import { NEW_NAMES, createRouter, key, normStatus } from "./lib/routing.mjs";
 import { seoulSun, sunPosition as sunPosition$1 } from "./lib/sun.mjs";
-import { APP_SERVER_ORIGIN, appMapMode, serverUrl } from "./lib/server_url.mjs";
 import "./lib/romanize.mjs";
 import "./lib/katakana.mjs";
-import "./lib/place-name.mjs";
 import "./lib/course.mjs";
 import "./lib/place-search.mjs";
+import { learnPlaces } from "./lib/place-name.mjs";
+import { APP_SERVER_ORIGIN, appMapMode, serverUrl } from "./lib/server_url.mjs";
+import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
+import "./lib/place-book.mjs";
 import "./lib/time-wheel.mjs";
 import "./lib/walk_turns.mjs";
 import "./lib/ride-along.mjs";
@@ -14,7 +16,6 @@ import { createCrowdLayer } from "./map/crowd.mjs";
 import { createMapPress, createPinFollow } from "./ui/map_press.mjs";
 import { forgetDraftHere, initJourney } from "./lib/journey-ui.mjs";
 import { createElement as k, render as K } from "./npm/preact/dist/preact.mjs";
-import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
 import "./lib/where_motion.mjs";
 import "./npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import "./components/icons.mjs";
@@ -3161,7 +3162,10 @@ map.on("load", () => {
 		fetcher: (input, init) => fetch(typeof input === "string" ? serverUrl(input) : input, withLang(init)),
 		theme: effectiveTheme(),
 		beforeId: "station-labels",
-		onLoad: () => drawEvents()
+		onLoad: () => {
+			if (eventLayer?.body?.events.length) learnPlaces("events", eventLayer.body.events);
+			drawEvents();
+		}
 	});
 	eventLayer.setEnabled(eventsOn);
 	funLayer = createFunPlaceLayer({
@@ -3170,6 +3174,7 @@ map.on("load", () => {
 		theme: effectiveTheme(),
 		beforeId: "station-labels",
 		onLoad: () => {
+			if (funLayer?.body?.places.length) learnPlaces("sights", funLayer.body.places);
 			if (funOn) {
 				drawKindBar();
 				if (listTab === "sights") drawEvents();

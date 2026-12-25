@@ -1,5 +1,5 @@
 import { lineName, stationName, tr, trPieces } from "../i18n/index.mjs";
-import { busLabel, placeLabel, placeWords } from "./place-name.mjs";
+import { busLabel, placeLabel, spotWords } from "./place-name.mjs";
 import { rideList } from "./ride-along.mjs";
 // web/lib/ride-share.mts
 var SHARE_PATH = /^\/(share|s)\/([^/]*)\/?$/;
@@ -134,8 +134,8 @@ function shareNames(reply) {
 	};
 	return {
 		...reply,
-		to: placeWords(reply.to, true).main,
-		from: reply.from && placeWords(reply.from, true).main,
+		to: spotWords(reply.to, null, true).main,
+		from: reply.from && spotWords(reply.from, null, true).main,
 		now: reply.now && named(reply.now, reply.vehicle),
 		next: reply.next && named(reply.next, reply.vehicle),
 		stations: listed(reply.stations, reply.vehicle),

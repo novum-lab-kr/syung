@@ -1,5 +1,5 @@
 import { tr } from "../i18n/index.mjs";
-import { placeWords } from "../lib/place-name.mjs";
+import { spotWords } from "../lib/place-name.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { KoName } from "./place_search.mjs";
 // web/components/journey_summary.tsx
@@ -14,7 +14,7 @@ var SWAP = /* @__PURE__ */ a("svg", {
 	children: /* @__PURE__ */ a("path", { d: "M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4" })
 });
 function JourneySummary({ summary, onEnd, onSwap }) {
-	const from = placeWords(summary?.from ?? ""), to = placeWords(summary?.to ?? "");
+	const from = spotWords(summary?.from ?? ""), to = spotWords(summary?.to ?? "");
 	return /* @__PURE__ */ a("div", {
 		class: "jsum",
 		id: "jSum",

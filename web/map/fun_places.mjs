@@ -1,7 +1,7 @@
 import { lang, tr } from "../i18n/index.mjs";
-import { addressLabel, placeLabel } from "../lib/place-name.mjs";
 import { safeLink } from "../lib/course.mjs";
 import { metresBetween } from "../lib/place-search.mjs";
+import { addressLabel, placeLabel, trustedShown } from "../lib/place-name.mjs";
 import { distanceText, eventLabel } from "./events.mjs";
 import { linesText, linesWidth, withLines } from "../lib/label-lines.mjs";
 // web/map/fun_places.mts
@@ -163,8 +163,9 @@ var unsaid = (key, korean) => {
 	return key === "address" ? addressLabel(korean) : korean;
 };
 var wordOf = (place, key) => {
-	const said = place.i18n?.[lang()]?.[key];
-	return typeof said === "string" && said.trim() ? said.trim() : unsaid(key, (place[key] ?? "").trim());
+	const said = place.i18n?.[lang()]?.[key], korean = (place[key] ?? "").trim();
+	if (typeof said !== "string") return unsaid(key, korean);
+	return (key === "name" ? trustedShown(korean, said) : said.trim()) || unsaid(key, korean);
 };
 var LATIN_CHARS = 28;
 var NAME_EM = 9;
@@ -249,7 +250,7 @@ var funPlaceTapInfo = (place) => ({
 	lat: place.lat,
 	lng: place.lng
 });
-var funPlaceRouteName = (place) => place.i18n?.[lang()]?.name?.trim() || place.name.trim();
+var funPlaceRouteName = (place) => trustedShown(place.name, place.i18n?.[lang()]?.name ?? "") || place.name.trim();
 var LABEL = {
 	light: {
 		color: "#6b675c",

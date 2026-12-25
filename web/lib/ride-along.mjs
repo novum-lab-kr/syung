@@ -1,5 +1,5 @@
 import { lineName, stationName, tr, trPieces } from "../i18n/index.mjs";
-import { busLabel, placeLabel } from "./place-name.mjs";
+import { busLabel, placeLabel, spotLabel } from "./place-name.mjs";
 var NEAR_HOLD_MS = 5e3;
 var REROUTE_GAP_MS = 1e4;
 var HURRY_SHARE = .8;
@@ -373,7 +373,7 @@ var shownStop = (leg, name) => leg.type === "bus" ? placeLabel(name) : stationNa
 var placeOf = (leg, name) => leg.type === "bus" ? tr("{station} 정류장", { station: placeLabel(name) }) : tr("{station}역", { station: stationName(name) });
 function goalLabel(to) {
 	const station = stationName(to);
-	if (station === to) return placeLabel(to);
+	if (station === to) return spotLabel(to);
 	const suffix = tr("{station}역", { station: "" }).trim().toLowerCase();
 	return to.endsWith("역") && !station.toLowerCase().endsWith(suffix) ? tr("{station}역", { station }) : station;
 }

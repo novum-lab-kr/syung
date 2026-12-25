@@ -1,6 +1,7 @@
 import { lineName, stationName, tr, withLang } from "../i18n/index.mjs";
+import { noteSpot, placeLabel } from "../lib/place-name.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
-import { placeLabel } from "../lib/place-name.mjs";
+import { loadPlaceNames } from "../lib/place-book.mjs";
 import { nextTurn } from "../lib/walk_turns.mjs";
 import { BOARD_GIVE_UP_MS, RIDE_NO_LOCATION_SAY, RING_SWAP_STATION, alightMs, arrivalFits, arriveOutcome, arrivedEarly, boardNow, boardWalkS, boardedPick, boardingAway, catchFromS, catchable, characterOf, clockMs, clockText, doneParts, doneSub, gotOff, leftBehind, leftStation, legOverByTime, mapArrived, measuredPace, metres, nearBoarding, nearestM, nextAlightMs, offFixes, offTrainFixes, onPath, onPathFrom, pickedArrived, pickedLeft, reached, rideAhead, rideAlerts, rideEndSpot, rideFixView, rideLegState, rideList, rideOver, ridePickable, ridePlanProblem, rideShare, rideSteps, rideStops, rideSub, rideTalk, rideTitle, rideTrainSpots, ringEnded, ringSuccessor, ringSwapAhead, shouldReroute, splitPath, stayedFixes, stillComing, stopsLeft, stopsLeftByTime, transferList, transferS, waitNote, waitStillHere, waitText, waitTitle, walkGoalMs, walkLeftM, walkLeftS, walkLengthM, walkOverByTime, walkPaceRatio, walkStepJudge, walkSub, walkTitle } from "../lib/ride-along.mjs";
 import { markLocationPress } from "../user/location_consent.mjs";
@@ -1426,11 +1427,20 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 		leftM: 0,
 		waitByTime: false
 	});
+	function noteGoal(ride) {
+		loadPlaceNames();
+		const end = endSpot();
+		if (end) noteSpot(ride.toName, {
+			lng: end[0],
+			lat: end[1]
+		}, true);
+	}
 	function start(plan, toName, fromName = null) {
 		alerts?.ask();
 		stop();
 		ride = freshRide(plan, toName, Date.now());
 		begin(plan);
+		noteGoal(ride);
 		bus.routeOnly?.(true);
 		const legs = ride.legs;
 		following = true;
@@ -1473,6 +1483,7 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 			missed: new Set(saved.missed),
 			waitFrom: { ...saved.waitFrom }
 		};
+		noteGoal(ride);
 		const now = step();
 		if (now.kind === "done") {
 			ride = null;

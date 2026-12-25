@@ -1,5 +1,5 @@
 import { tr } from "../i18n/index.mjs";
-import { placeLabel } from "../lib/place-name.mjs";
+import { spotLabel } from "../lib/place-name.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { useEffect as A, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";
@@ -96,12 +96,12 @@ function ShareTicket({ sender, state, route }) {
 						/* @__PURE__ */ a("p", {
 							class: "rg-ticket-route",
 							children: [
-								/* @__PURE__ */ a("span", { children: placeLabel(route.from) }),
+								/* @__PURE__ */ a("span", { children: spotLabel(route.from) }),
 								/* @__PURE__ */ a("i", {
 									"aria-hidden": "true",
 									children: "→"
 								}),
-								/* @__PURE__ */ a("span", { children: placeLabel(route.to) })
+								/* @__PURE__ */ a("span", { children: spotLabel(route.to) })
 							]
 						}),
 						/* @__PURE__ */ a("h2", {

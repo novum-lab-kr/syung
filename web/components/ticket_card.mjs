@@ -58,7 +58,7 @@ function TicketFront({ ticket, today }) {
 	});
 }
 function TicketCard({ ticket, today, flipped, chain, mapping, steps, onFlip, onEdit, onMap, onSteps }) {
-	const waiting = `<span>${esc(chainName(ticket.from.name))}</span><em>→</em><span>${esc(chainName(ticket.to.name))}</span>`;
+	const waiting = `<span>${esc(chainName(ticket.from.name, false, ticket.from))}</span><em>→</em><span>${esc(chainName(ticket.to.name, false, ticket.to))}</span>`;
 	return /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("div", {
 		class: flipped ? "ticket flipped" : "ticket",
 		onClick: (event) => {

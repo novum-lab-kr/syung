@@ -1,8 +1,10 @@
 import { tr, withLang } from "../i18n/index.mjs";
 import { ticketTime } from "../lib/place-search.mjs";
+import { onPlaceNames } from "../lib/place-name.mjs";
+import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
+import { loadPlaceNames } from "../lib/place-book.mjs";
 import { createTimeWheel } from "../lib/time-wheel.mjs";
 import { TICKET_DRAFT_KEY, routeTrack } from "../lib/journey-ui.mjs";
-import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import "../components/time_field.mjs";
 import { SHEET_HIGH, bindSheetGrab, growSteps } from "../ui/sheet_grab.mjs";
 import { LOCATION_CONSENT_EVENT, browserDeviceConsentRecord, markLocationPress } from "./location_consent.mjs";
@@ -112,7 +114,7 @@ function chainHTML(t, legs) {
 		stationOnly(t.to.name)
 	], middle = (at) => at > 0 && at < names.length - 1 && rides[at - 1]?.type !== "bus";
 	const tag = rides.length > 1 ? tr("환승 {n}", { n: rides.length - 1 }) : rides.length ? tr("바로") : tr("걸어서");
-	return names.map((n, at) => `<span title="${esc(n)}">${esc(chainName(n, middle(at)))}</span>`).join("<em>→</em>") + `<small>${tag}</small>`;
+	return names.map((n, at) => `<span title="${esc(n)}">${esc(chainName(n, middle(at), at === 0 ? t.from : at === names.length - 1 ? t.to : void 0))}</span>`).join("<em>→</em>") + `<small>${tag}</small>`;
 }
 var chains = /* @__PURE__ */ new Map();
 async function fillChain(t, put) {
@@ -122,8 +124,9 @@ async function fillChain(t, put) {
 	}
 	const at = routeAt(nextRideDay(t.days, t.depart, /* @__PURE__ */ new Date()));
 	const key = `${t.id}|${t.from.lat},${t.from.lng}|${t.to.lat},${t.to.lng}|${at}`;
-	if (chains.has(key)) {
-		put(chains.get(key));
+	const found = chains.get(key);
+	if (found) {
+		put(chainHTML(t, found));
 		return;
 	}
 	let html;
@@ -132,9 +135,9 @@ async function fillChain(t, put) {
 		const plan = status === 200 && body?.ok ? quickestRoute(body.plans || []) : null;
 		if (!plan) throw new Error("no plan");
 		html = chainHTML(t, plan.legs);
-		chains.set(key, html);
+		chains.set(key, plan.legs);
 	} catch {
-		html = `<span>${esc(chainName(t.from.name))}</span><em>→</em><span>${esc(chainName(t.to.name))}</span><small>${tr("길을 찾지 못했어요")}</small>`;
+		html = `<span>${esc(chainName(t.from.name, false, t.from))}</span><em>→</em><span>${esc(chainName(t.to.name, false, t.to))}</span><small>${tr("길을 찾지 못했어요")}</small>`;
 	}
 	put(html);
 }
@@ -534,18 +537,30 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 			chains: tickets.map(() => null)
 		});
 	}
-	function flipTicket(index) {
-		const view = ticketsView.state, ticket = view.tickets[index], turn = view.listTurn;
-		const flipped = [...view.flipped];
-		flipped[index] = !flipped[index];
-		ticketsView.set({ flipped });
-		if (!flipped[index]) return;
+	function showChain(ticket, index, turn) {
 		fillChain(ticket, (html) => {
 			if (ticketsView.state.listTurn !== turn) return;
 			const chains = [...ticketsView.state.chains];
 			chains[index] = html;
 			ticketsView.set({ chains });
 		});
+	}
+	onPlaceNames(() => {
+		const { tickets: shown, flipped, listTurn } = ticketsView.state;
+		ticketsView.set({});
+		flipped.forEach((back, index) => {
+			const ticket = shown[index];
+			if (back && ticket) showChain(ticket, index, listTurn);
+		});
+	});
+	function flipTicket(index) {
+		const view = ticketsView.state, ticket = view.tickets[index], turn = view.listTurn;
+		const flipped = [...view.flipped];
+		flipped[index] = !flipped[index];
+		ticketsView.set({ flipped });
+		if (!flipped[index]) return;
+		loadPlaceNames();
+		showChain(ticket, index, turn);
 		countUse("ticket");
 	}
 	async function loadTickets() {
@@ -1047,6 +1062,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 	}
 	let deleteArmed = false, prefillSeq = 0;
 	function openTicket(t) {
+		loadPlaceNames();
 		prefillSeq++;
 		editing = t || null;
 		deleteArmed = false;

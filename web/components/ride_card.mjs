@@ -1,7 +1,7 @@
 import { tr, trPieces } from "../i18n/index.mjs";
+import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { RIDE_END_ICON, RIDE_END_LABEL, rideEndAsk, rideNameEm, rideOffText, ridePassedPx, rideSwapAsk, rideTagPx } from "../lib/ride-along.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
-import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { TurnLine } from "./turn_line.mjs";
 import { useCallback as b, useEffect as A, useRef as T, useState as d } from "../npm/preact/hooks/dist/hooks.mjs";

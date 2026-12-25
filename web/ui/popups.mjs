@@ -1,6 +1,6 @@
 import { lang, lineName, liveText, locale, stationName, towardText, tr, withLang } from "../i18n/index.mjs";
-import { serverUrl } from "../lib/server_url.mjs";
 import { courseView } from "../lib/course.mjs";
+import { serverUrl } from "../lib/server_url.mjs";
 import { clearPanel, drawStationSheet } from "./station_sheet.mjs";
 import { TRAIN_SHEET_CSS } from "../components/train_sheet.mjs";
 import { drawTrainSheet } from "./train_sheet.mjs";

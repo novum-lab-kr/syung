@@ -1,8 +1,9 @@
 import { lang, lineName, liveText, stationName, tr, withLang } from "../i18n/index.mjs";
-import { appMapMode, serverUrl } from "./server_url.mjs";
-import { busLabel, placeLabel } from "./place-name.mjs";
 import { courseView } from "./course.mjs";
 import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, sharedFromName, swappedEnds } from "./place-search.mjs";
+import { busLabel, noteSpot, onPlaceNames, placeLabel, spotLabel } from "./place-name.mjs";
+import { appMapMode, serverUrl } from "./server_url.mjs";
+import { loadPlaceNames } from "./place-book.mjs";
 import { createTimeWheel } from "./time-wheel.mjs";
 import { turnList } from "./walk_turns.mjs";
 import { freshWalk, spliceWalk, walkEnd, walkQuery } from "./ride-along.mjs";
@@ -95,7 +96,7 @@ function routeSteps(legs, ends, colors, times = null) {
 	const rows = [{
 		kind: "place",
 		at: "start",
-		name: placeLabel(ends.from),
+		name: spotLabel(ends.from, ends.fromAt),
 		time: times?.start ?? null
 	}];
 	legs.forEach((leg, at) => {
@@ -163,7 +164,7 @@ function routeSteps(legs, ends, colors, times = null) {
 	rows.push({
 		kind: "place",
 		at: "end",
-		name: placeLabel(ends.to),
+		name: spotLabel(ends.to, ends.toAt),
 		time: times?.end ?? null
 	});
 	return rows;
@@ -271,6 +272,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	let picks = null, chosenTicket = null;
 	const paint = () => {
 		if (body) {
+			noteEnds();
 			if (!view.search.fixed) {
 				view.search.tickets = picks?.list ?? [];
 				view.search.history = history?.list() ?? [];
@@ -666,7 +668,21 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		if (last) dropHere(last.picked);
 		if (routeBack?.end?.live) routeBack.end = null;
 	}
+	function noteEnds() {
+		if (picked.from) noteSpot(names.from, picked.from);
+		if (picked.to) noteSpot(names.to, picked.to);
+	}
+	onPlaceNames(() => {
+		if (!body) return;
+		if (view.stage === "route" && view.summary) fold();
+		if (last) cardsOf().forEach((card, index) => {
+			const plan = last?.d.plans[index];
+			if (plan) card.plan = planView(plan);
+		});
+		paint();
+	});
 	function fold() {
+		noteEnds();
 		const label = whenLabel();
 		view.done = true;
 		view.stage = "route";
@@ -675,8 +691,8 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			to: names.to,
 			when: label,
 			aria: tr("{from}에서 {to}까지, {when}", {
-				from: placeLabel(names.from),
-				to: placeLabel(names.to),
+				from: spotLabel(names.from),
+				to: spotLabel(names.to),
 				when: label
 			})
 		};
@@ -1156,6 +1172,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		});
 	}
 	function open() {
+		loadPlaceNames();
 		stopSeeking();
 		const kept = trail?.search ?? (view.search.fixed ? null : view.search), keep = !last && !!kept?.query.trim(), unfinished = keep && (kept.pending || !!kept.cut);
 		view = freshView();
@@ -1504,6 +1521,8 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			} : { k: "now" }
 		};
 		riding = true;
+		if (last.picked.from) noteSpot(last.from, last.picked.from);
+		if (last.picked.to) noteSpot(last.to, last.picked.to);
 		const plan = plans[sel];
 		try {
 			showRoute?.(plan, false, false);

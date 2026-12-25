@@ -1,6 +1,6 @@
 import { lineName, tr } from "../i18n/index.mjs";
-import { addressLabel, placeWords } from "../lib/place-name.mjs";
 import { distanceText, inkOn } from "../lib/place-search.mjs";
+import { addressLabel, spotWords } from "../lib/place-name.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { startWhereMotion } from "../lib/where_motion.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
@@ -149,7 +149,7 @@ function marks(text, query) {
 var wordsOf = (hit) => hit.event ? {
 	main: hit.name,
 	ko: ""
-} : placeWords(hit.name, !!hit.lines);
+} : spotWords(hit.name, hit, !!hit.lines);
 var KoName = ({ ko }) => ko ? /* @__PURE__ */ a(M, { children: [" ", /* @__PURE__ */ a("small", {
 	class: "ko-name",
 	lang: "ko",
@@ -377,7 +377,7 @@ var PlacePickedSheet = ({ hit, notice = "", crowd = null, only = null, onEnd = n
 	]
 });
 var PlaceEndsCard = ({ fixedName, fixed, value = "", onInput = noop, onClear = noop, onEnter = noop }) => {
-	const fixedWords = placeWords(fixedName);
+	const fixedWords = spotWords(fixedName);
 	const row = /* @__PURE__ */ a("div", {
 		class: "ps-end",
 		children: [/* @__PURE__ */ a("i", {

@@ -1,5 +1,5 @@
 import { tr } from "../i18n/index.mjs";
-import { placeLabel } from "../lib/place-name.mjs";
+import { spotLabel } from "../lib/place-name.mjs";
 import { routeSteps, routeTrack } from "../lib/journey-ui.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
@@ -81,7 +81,9 @@ function Card({ ticket, index }) {
 		mapping: view.mapping === index,
 		steps: opened && ticket.route ? routeSteps(ticket.route.legs, {
 			from: ticket.from.name,
-			to: ticket.to.name
+			to: ticket.to.name,
+			fromAt: ticket.from,
+			toAt: ticket.to
 		}, view.colors) : null,
 		onFlip: () => call("ticketFlip")(index),
 		onEdit: () => call("ticketEdit")(index),
@@ -106,7 +108,7 @@ function Place({ which }) {
 		name,
 		placeholder: view.opened ? empty : "",
 		to: which === "to",
-		value: active ? view.placeQuery : placeLabel(spot?.name ?? ""),
+		value: active ? view.placeQuery : spotLabel(spot?.name ?? "", spot),
 		listHidden: !active || view.placeHidden,
 		rows: view.placeRows,
 		onFocus: () => call("placeFocus")(which),
@@ -170,14 +172,16 @@ function RoutePage() {
 			chosen: index === view.chosen,
 			steps: view.stepsOf === plan ? routeSteps(plan.legs, {
 				from: view.from?.name ?? tr("출발"),
-				to: view.to?.name ?? tr("도착")
+				to: view.to?.name ?? tr("도착"),
+				fromAt: view.from,
+				toAt: view.to
 			}, view.colors) : null
 		};
 	});
 	return /* @__PURE__ */ a(RoutePicker, {
 		when: view.routeWhen,
-		from: view.from ? placeLabel(view.from.name) : void 0,
-		to: view.to ? placeLabel(view.to.name) : void 0,
+		from: view.from ? spotLabel(view.from.name, view.from) : void 0,
+		to: view.to ? spotLabel(view.to.name, view.to) : void 0,
 		filter,
 		rows,
 		colors: view.colors,

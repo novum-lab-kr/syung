@@ -1,5 +1,5 @@
 import { tr } from "../i18n/index.mjs";
-import { addressLabel, placeWords } from "../lib/place-name.mjs";
+import { addressLabel, spotWords } from "../lib/place-name.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { KoName } from "./place_search.mjs";
 // web/components/place_field.tsx
@@ -14,7 +14,7 @@ function PlaceResults({ id, label, hidden, rows, onPick }) {
 			class: "empty",
 			children: rows
 		}) : rows.map((found) => {
-			const { main, ko } = placeWords(found.name);
+			const { main, ko } = spotWords(found.name, found);
 			return /* @__PURE__ */ a("li", { children: /* @__PURE__ */ a("button", {
 				type: "button",
 				onMouseDown: (event) => event.preventDefault(),

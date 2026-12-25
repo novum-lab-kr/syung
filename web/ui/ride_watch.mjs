@@ -1,7 +1,8 @@
 import { publicWordsReady, withLang } from "../i18n/index.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
-import { characterOf } from "../lib/ride-along.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
+import { loadPlaceNames } from "../lib/place-book.mjs";
+import { characterOf } from "../lib/ride-along.mjs";
 import { SHARE_POLL_MS, readShareReply, shareCard, shareDevice, shareEndedView, shareNames, shareSettled, shareStoreLinks } from "../lib/ride-share.mjs";
 // web/ui/ride_watch.mts
 function createRideWatch({ id, drawRideCard, look, lineColor }) {
@@ -73,6 +74,7 @@ function createRideWatch({ id, drawRideCard, look, lineColor }) {
 	document.body.classList.add("riding-along");
 	draw();
 	publicWordsReady().then(draw);
+	loadPlaceNames().then(draw);
 	if (!reply || !shareSettled(reply)) poll();
 }
 export { createRideWatch };

@@ -1,5 +1,5 @@
 import { lang, tr } from "../i18n/index.mjs";
-import { placeWords } from "../lib/place-name.mjs";
+import { spotWords } from "../lib/place-name.mjs";
 // web/user/ticket_routes.mts
 var DAYS = [
 	tr("월"),
@@ -87,5 +87,5 @@ function routeUrl(from, to, at) {
 	return `./api/route?from=${from.lat},${from.lng}&to=${to.lat},${to.lng}${at ? `&at=${encodeURIComponent(at)}` : ""}`;
 }
 var shortName = (name) => name.replace(/\s/g, "").length >= 11 ? `${name.slice(0, 3)}‥${name.slice(-2)}` : name;
-var chainName = (name, station = false) => lang() === "ko" ? shortName(name) : placeWords(name, station).main;
+var chainName = (name, station = false, at) => lang() === "ko" ? shortName(name) : spotWords(name, at, station).main;
 export { DAYS, ROUTE_KINDS, chainName, chosenAfter, esc, nextRideDay, quickestRoute, rideSig, routeAt, routeFilterView, routeForTicket, routeOrder, routeUrl, shortName, usefulRoutes };

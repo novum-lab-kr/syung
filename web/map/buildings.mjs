@@ -1,5 +1,5 @@
-import { serverUrl } from "../lib/server_url.mjs";
 import { nameReader } from "../lib/place-name.mjs";
+import { serverUrl } from "../lib/server_url.mjs";
 import { afterTurn } from "../ui/heading_up.mjs";
 import { linesText, linesWidth, withLines } from "../lib/label-lines.mjs";
 import { buildingNamePoints, isBuildingTile } from "./building_props.mjs";
