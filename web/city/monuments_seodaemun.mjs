@@ -118,7 +118,7 @@ function buildHalls(w) {
 function buildFrames(w) {
 	for (const b of SD_BUILDINGS) {
 		if (!MONUMENT_KEEP.seodaemun.frames.includes(b.id)) continue;
-		neutralBuilding(w, ccw(rectOf(b.p, FRAME).pts), heightOf(b, 4.5));
+		neutralBuilding(w, ccw(rectOf(b.p, FRAME).pts), heightOf(b, 4.5), { windows: !["쉼터", "자동발권기"].includes(b.name) });
 	}
 }
 function buildWall(w) {

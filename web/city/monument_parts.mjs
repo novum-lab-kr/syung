@@ -33,7 +33,8 @@ var K = {
 	rubble: 31,
 	greyBrick: 32,
 	copper: 33,
-	shield: 34
+	shield: 34,
+	flatRoof: 35
 };
 var COLORS = [
 	"#E6E0D2",
@@ -70,7 +71,8 @@ var COLORS = [
 	"#A8A08E",
 	"#8F8D88",
 	"#3F7A63",
-	"#9DB8BF"
+	"#9DB8BF",
+	"#8A9291"
 ];
 var hex = (value) => {
 	const v = parseInt(value.slice(1), 16);

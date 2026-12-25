@@ -49,7 +49,7 @@ void main(){
   gl_Position = u_matrix * vec4((u_at + q) * u_mu, a_pos.z * u_mu * u_grow, 1.);
 }`;
 var FS = `#version 300 es
-precision highp float; in vec3 v_n, v_p; in vec2 v_k; uniform vec3 u_light; uniform vec2 u_lit; uniform float u_night; uniform bool u_openingsOnly; uniform vec3 u_col[35];
+precision highp float; in vec3 v_n, v_p; in vec2 v_k; uniform vec3 u_light; uniform vec2 u_lit; uniform float u_night; uniform bool u_openingsOnly; uniform vec3 u_col[36];
 out vec4 o;
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float line(float x, float w){ float f = abs(fract(x) - .5) * 2.; return 1. - smoothstep(1. - w, 1., f); }
@@ -112,6 +112,8 @@ void main(){
     c *= 1. - .1 * line(s / .6, .1);
   } else if (k == 11) {   // 월대 바닥: 큰 판석
     c *= 1. - .1 * max(line(v_p.x / 1.8, .06), line(v_p.y / 1.8, .06));
+  } else if (k == 35) {   // 평지붕: 방수 구획(5 m)마다 조금씩 다른 밝기 + 가는 이음
+    c *= (.95 + .1 * hash(floor(v_p.xy / 5.))) * (1. - .1 * max(line(v_p.x / 5., .03), line(v_p.y / 5., .03)));
   } else if (k == 18) {   // 동상 받침: 큰 판석 줄눈이 아주 옅게
     if (side > .5) c *= 1. - .1 * max(line(v_p.z / 2.6, .035), line(along / 3.4, .035));
   } else if (k == 19) {   // 회벽: 기둥 사이 칸마다 아주 옅은 세로 결

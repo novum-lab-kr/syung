@@ -1,3 +1,4 @@
+import { deepestPoint, orientedBox } from "./geom.mjs";
 import { K } from "./monument_parts.mjs";
 import { rectOf } from "./monuments_hanok.mjs";
 // web/city/monument_modern.mts
@@ -95,10 +96,6 @@ function extrude(w, pts, z0, z1, kind) {
 		], travelled, travelled + len, travelled + len, travelled);
 		travelled += len;
 	}
-}
-function prismPoly(w, pts, z0, z1, wall, cap) {
-	extrude(w, pts, z0, z1, wall);
-	capPolygon(w, pts, z1, cap);
 }
 function offsetPoly(pts, d) {
 	return pts.map((p, i) => {
@@ -436,19 +433,86 @@ function fenceLine(w, line, height = 1.5) {
 	}
 }
 var heightOf = (b, fallback = 8) => b.h > 0 ? b.h : b.lv > 0 ? b.lv * 3.3 + 1 : fallback;
+var PARAPET = .35;
+var SILL = .9;
+var PANE_MAX = 1.8;
+var PLANT = {
+	minH: 12,
+	minArea: 120,
+	share: .055,
+	height: 1.8,
+	clear: .6
+};
 function neutralBuilding(w, pts, height, opts = {}) {
-	prismPoly(w, pts, 0, height, opts.wall ?? K.cream, opts.roof ?? K.stone);
-	belt(w, pts, height, height + .35, K.trim, .1);
-	if (height < 6) return;
-	const floors = Math.max(2, Math.round(height / 3.4)), storey = height / floors;
-	for (let floor = 0; floor < floors; floor++) edgeWindows(w, pts, {
-		bay: 3.6,
-		width: 1.5,
-		z0: storey * floor + .9,
-		z1: storey * (floor + 1) - .7,
-		arch: "flat",
-		pane: K.pane,
-		minEdge: 5
-	});
+	extrude(w, pts, 0, height, K.cream);
+	flatRoof(w, pts, height);
+	if (opts.windows === false) return;
+	const longest = Math.max(...pts.map((p, i) => {
+		const q = pts[(i + 1) % pts.length];
+		return Math.hypot(q[0] - p[0], q[1] - p[1]);
+	}));
+	const minEdge = Math.min(3, longest);
+	const floors = height < 6 ? 1 : Math.max(2, Math.round(height / 3.4)), storey = height / floors;
+	for (let floor = 0; floor < floors; floor++) {
+		const base = storey * floor;
+		edgeWindows(w, pts, {
+			bay: 3.6,
+			width: 1.5,
+			z0: base + SILL,
+			z1: Math.min(base + storey - .7, base + SILL + PANE_MAX),
+			arch: "flat",
+			pane: K.pane,
+			minEdge
+		});
+	}
 }
-export { belt, capPolygon, ccw, dome, edgeWindows, extrude, faceSouth, fenceLine, gableRoof, heightOf, neutralBuilding, offsetPoly, pilasters, prismPoly, ptsOf, revolve, spire, triangulate, wallLine };
+function flatRoof(w, pts, height) {
+	const top = height + PARAPET, outer = offsetPoly(pts, .1), inner = offsetPoly(pts, -.2);
+	extrude(w, outer, height, top, K.trim);
+	extrude(w, [...inner].reverse(), height, top, K.trim);
+	for (let i = 0; i < pts.length; i++) {
+		const j = (i + 1) % pts.length, [a, b, c, d] = [
+			outer[i],
+			outer[j],
+			inner[j],
+			inner[i]
+		];
+		w.quad([
+			a[0],
+			a[1],
+			top
+		], [
+			b[0],
+			b[1],
+			top
+		], [
+			c[0],
+			c[1],
+			top
+		], [
+			d[0],
+			d[1],
+			top
+		], K.trim, [
+			0,
+			0,
+			1
+		]);
+	}
+	capPolygon(w, inner, height, K.flatRoof);
+	const area = signedArea(pts);
+	if (height < PLANT.minH || area < PLANT.minArea) return;
+	const flat = inner.flat(), deep = deepestPoint(flat, [], 8), box = orientedBox(flat), room = deep.d - PLANT.clear;
+	if (!box || !(room >= PLANT.clear)) return;
+	const wide = Math.sqrt(area * PLANT.share * 1.3) / 2, hx = wide * Math.min(1, room / Math.hypot(wide, wide / 1.3)), hy = hx / 1.3;
+	w.xf = {
+		x: deep.x,
+		y: deep.y,
+		cos: box.ux,
+		sin: box.uy
+	};
+	w.box(-hx, hx, -hy, hy, height, height + PLANT.height, K.ridge, { bottom: true });
+	if (deep.d > hx + 3.2) for (const y of [-1.3, 1.3]) w.box(hx + .8, hx + 2.2, y - .5, y + .5, height, height + 1.1, K.ridge, { bottom: true });
+	w.xf = null;
+}
+export { belt, capPolygon, ccw, dome, edgeWindows, extrude, faceSouth, fenceLine, gableRoof, heightOf, neutralBuilding, offsetPoly, pilasters, ptsOf, revolve, spire, triangulate, wallLine };
