@@ -1,5 +1,5 @@
 import { lineName, stationName, tr, trPieces } from "../i18n/index.mjs";
-import { busLabel, placeLabel, spotLabel } from "./place-name.mjs";
+import { busLabel, placeLabel, spotLabel, walkLabel } from "./place-name.mjs";
 var NEAR_HOLD_MS = 5e3;
 var REROUTE_GAP_MS = 1e4;
 var HURRY_SHARE = .8;
@@ -380,8 +380,8 @@ function goalLabel(to) {
 function walkTitle(legs, index, toName) {
 	const leg = legs[index], next = legs[index + 1];
 	if (!next) return tr("{place}까지 걸어요", { place: goalLabel(toName) });
-	if (next.type === "walk") return leg?.type === "walk" && leg.label ? tr("{label} 걸어요", { label: leg.label }) : tr("다음 곳까지 걸어요");
-	if (index === 0 && leg?.type === "walk" && leg.label) return tr("{label} 걸어요", { label: leg.label });
+	if (next.type === "walk") return leg?.type === "walk" && leg.label ? tr("{label} 걸어요", { label: walkLabel(leg.label, legs[index - 1]) }) : tr("다음 곳까지 걸어요");
+	if (index === 0 && next.type === "ride" && leg?.type === "walk" && leg.label) return tr("{label} 걸어요", { label: leg.label });
 	return tr("{place}까지 걸어요", { place: placeOf(next, next.from) });
 }
 var walkSub = (leftM, leftS) => `${roundM(leftM)}m · ${tr("{n}분", { n: minutes(leftS) })}`;

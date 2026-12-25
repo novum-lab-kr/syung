@@ -39,6 +39,7 @@ var roadWords = (name) => lang() === "ko" || !hasHangul(name) ? {
 	ko: name
 };
 var placeLabel = (name) => placeWords(name).main;
+var walkLabel = (label, previous) => previous?.type === "bus" && previous.to ? label.replace(previous.to, () => placeLabel(previous.to)) : label;
 var SAME_PLACE_METRES = 1e3;
 var book = /* @__PURE__ */ new Map();
 var listeners = /* @__PURE__ */ new Set();
@@ -167,4 +168,4 @@ function busWords(name) {
 	};
 }
 var busLabel = (name) => busWords(name).main;
-export { addressLabel, busLabel, busWords, crowdPlaceLabel, learnPlaces, nameReader, noteSpot, onPlaceNames, placeLabel, placeWords, placesLearnedAt, roadWords, spotLabel, spotWords, trustedShown };
+export { addressLabel, busLabel, busWords, crowdPlaceLabel, learnPlaces, nameReader, noteSpot, onPlaceNames, placeLabel, placeWords, placesLearnedAt, roadWords, spotLabel, spotWords, trustedShown, walkLabel };

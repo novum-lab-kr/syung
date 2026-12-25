@@ -1,7 +1,7 @@
 import { lang, lineName, liveText, stationName, tr, withLang } from "../i18n/index.mjs";
 import { courseView } from "./course.mjs";
 import { endName, findEvents, findStations, inkOn, mergeHits, sameSpot, sharedFromName, swappedEnds } from "./place-search.mjs";
-import { busLabel, noteSpot, onPlaceNames, placeLabel, spotLabel } from "./place-name.mjs";
+import { busLabel, noteSpot, onPlaceNames, placeLabel, spotLabel, walkLabel } from "./place-name.mjs";
 import { appMapMode, serverUrl } from "./server_url.mjs";
 import { loadPlaceNames } from "./place-book.mjs";
 import { createTimeWheel } from "./time-wheel.mjs";
@@ -84,7 +84,7 @@ function walkText(prev, next, exit, label) {
 	const door = exit ? tr("{n}번 출구", { n: exit }) : "";
 	const out = prev?.type === "ride" && door ? tr("{exit}로 나와 ", { exit: door }) : "";
 	if (!next) return `${out}${tr("목적지까지 걸어서")}`;
-	if (next.type === "walk") return `${out}${label ? tr("{label} 걸어서", { label }) : tr("걸어서 이동")}`;
+	if (next.type === "walk") return `${out}${label ? tr("{label} 걸어서", { label: walkLabel(label, prev) }) : tr("걸어서 이동")}`;
 	if (next.type === "bus") return `${out}${tr("{stop} 정류장까지 걸어서", { stop: placeLabel(next.from ?? "") })}`;
 	return prev?.type !== "ride" && door ? tr("{station}역 {exit}까지 걸어서", {
 		station: stationName(next.from ?? ""),
