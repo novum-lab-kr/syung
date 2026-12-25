@@ -6,7 +6,7 @@ import { Runner } from '../sheets/RouteParts';
 import { lineName, liveText, stationName } from '../i18n/names';
 import { endLabel } from '../i18n/placeName';
 import { LANG, t } from '../i18n/t';
-import { busLabel, placeLabel } from '../../../web/lib/place-name.mts';
+import { busLabel, placeLabel, walkLabel } from '../../../web/lib/place-name.mts';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import type { BusAlternative, PlanLeg } from './api';
@@ -121,7 +121,7 @@ function walkText(prev: Leg | undefined, next: Leg | undefined, leg: Leg) {
   const door = exit ? t('station.exit', { n: exit }) : '';
   const out = prev?.type === 'ride' && door ? t('step.outVia', { door }) : '';
   if (!next) return out + t('step.walkToGoal');
-  if (next.type === 'walk') { const label = 'label' in leg ? leg.label : undefined; return out + (label ? t('step.walkLabel', { label }) : t('step.walkMove')); }   // label 은 서버가 Accept-Language 따라 번역
+  if (next.type === 'walk') { const label = 'label' in leg ? leg.label : undefined; return out + (label ? t('step.walkLabel', { label: walkLabel(label, prev) }) : t('step.walkMove')); }   // label 은 서버가 Accept-Language 따라 틀 · 역 이름만 번역 — 버스 정류장 이름은 walkLabel
   if (next.type === 'bus') return out + t('step.walkToStop', { stop: placeLabel(next.from ?? '') });
   return t('step.walkToStation', { station: t('station.named', { name: stationName(next.from ?? '') }) + (prev?.type !== 'ride' && door ? ` ${door}` : '') });
 }
