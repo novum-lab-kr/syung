@@ -1038,7 +1038,7 @@ map.on("styledata", () => {
 	if (placesAway) syncPlaceLabels();
 });
 function turnLabels() {
-	const away = headingUp.on || ridingNow;
+	const away = headingUp.on || ridingNow || namesMoving;
 	if (away !== placesAway) {
 		placesAway = away;
 		syncPlaceLabels();
@@ -1055,6 +1055,34 @@ function turnLabels() {
 		if (!headingUp.turning) hideLineLabels(false);
 	}, TURN_LABEL_REST);
 }
+var NAME_REST = 150;
+var namesMoving = false;
+var nameRest = 0;
+var shopTiles;
+function namesRest(on) {
+	if (nameRest) {
+		clearTimeout(nameRest);
+		nameRest = 0;
+	}
+	if (on === namesMoving) return;
+	namesMoving = on;
+	if (on) {
+		shopTiles = map.style.tileManagers.shops;
+		shopTiles?.pause();
+	} else {
+		shopTiles?.resume();
+		shopTiles = void 0;
+	}
+	turnLabels();
+}
+map.on("movestart", (event) => {
+	if (saverOn && event.originalEvent) namesRest(true);
+});
+map.on("moveend", () => {
+	if (!namesMoving) return;
+	if (nameRest) clearTimeout(nameRest);
+	nameRest = setTimeout(() => namesRest(false), NAME_REST);
+});
 {
 	const control = geolocate, fit = control._updateCamera;
 	control._updateCamera = (position) => {
@@ -4143,6 +4171,7 @@ function setSaver(on) {
 	saverOn = on;
 	prefs.set("saver", on ? "on" : "off");
 	settingsMenu.press("toggleSaver", on);
+	if (!on) namesRest(false);
 	trainFrameSoon(0);
 	appBridge?.prefsChanged(prefsState());
 }
