@@ -446,6 +446,7 @@ export class CityLife {
   declare keepOut:((x:number, y:number) => boolean) | null; declare people:{ list:Person[]; poses:Float32Array; count:number; max:number; seq:number; simT:number };
   declare map:MapLike; declare gl:WebGL2RenderingContext | null | undefined; declare broken:boolean | undefined;
   declare sketchTrees:SketchTrees | undefined;
+  declare flatTrees:boolean | undefined;   // 이번 정적 몫에 깊이를 쓰지 않는 붓 그림 나무를 그렸다 — 열차 캔버스의 정적 캐시는 이런 장을 담지 않는다(건물 지우개가 건물 앞 나무까지 지운다)
   declare pT:WebGLProgram; declare pL:WebGLProgram; declare pP:WebGLProgram; declare pB:WebGLProgram; declare pX:WebGLProgram; declare pH:WebGLProgram;
   declare uT:Uniforms<TreeUniform>; declare uL:Uniforms<LampUniform>; declare uP:Uniforms<PoolUniform>; declare uB:Uniforms<BulbUniform>; declare uX:Uniforms<CrossUniform>; declare uH:Uniforms<PersonUniform>;
   declare meshT:Mesh[]; declare meshL:Mesh; declare meshH:Mesh; declare quad:WebGLBuffer; declare vehicles:VehicleRenderer; declare traffic:TrafficSim;
@@ -724,7 +725,7 @@ export class CityLife {
     const doS = opts.part !== 'moving', doM = opts.part !== 'static';   // 이번에 그릴 몫: 정적(칸 · 나무 · 가로등 · 바닥 무늬) · 움직이는 것(차 · 사람 · 전구)
     const sketch = (opts.look || this.pack).props.toy?.sketch; this.useInk(gl, !!sketch);
     const look = opts.look || this.pack, LU = opts.units && opts.lifeUnits || null;   // LU: 사람 · 차 대신 유닛(스타크래프트)   // look: the mode's pack for the lamps' look(조선 팩: 횃불); cars · crossings: 모드 설정 city.life(조선: 차 · 횡단보도 없음)
-    if (doS) this._animS = false; if (doM) this._animM = false; this._anim = this._animS || this._animM; if (!bounds || !mapOn || zoom < MINZ) { this._anim = this._animS = this._animM = false; this.stats.idle = true; return }
+    if (doS) { this._animS = false; this.flatTrees = false } if (doM) this._animM = false; this._anim = this._animS || this._animM; if (!bounds || !mapOn || zoom < MINZ) { this._anim = this._animS = this._animM = false; this.stats.idle = true; return }
     const pack = this.pack, box:Box = [(bounds[0]! - O.x) / MU, (bounds[1]! - O.y) / MU, (bounds[2]! - O.x) / MU, (bounds[3]! - O.y) / MU];
     const pad = Math.min(400, (box[2] - box[0]) * .15), vbox:Box = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];   // a little past the edges: props grow in before they are in frame
     // cells: wanted, waiting, being built
@@ -770,6 +771,7 @@ export class CityLife {
       const lodI = zoom >= 16 ? 1 : 0, va = this.vaT[lodI]!, mesh = this.meshT[lodI]!, toFar = (rgb:number[], hex:Hex) => { const flat = hexRgb(hex); return rgb.map((value, i) => value + (flat[i]! - value) * farK) };
       const pal = T.colors[theme].map(hex => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0]! + (1 - lit[0]!) * farK, lit[1]! * (1 - farK)] : lit;
       const treeFade = (fade:number) => far && fade < .35 ? 0 : fade * treeK;   // 막 돋는 나무는 도트 한 칸도 안 돼 점으로만 보인다 — 어느 만큼 자란 뒤부터
+      if (toy?.sketch) this.flatTrees = draws.length + pdraws.length > 0;
       if (toy?.sketch) this.paintTrees(gl, { matrix: MT, mu: MU, fade: [treeFade(fadeStreet), treeFade(fadePark)], keep: 1, bearing, pitch: opts.pitch ?? 50, colors: pal.flat(), trunk, dark, pen: toy.sketch === 'pen', mpp: MPP(zoom) }, [[draws, keepS], [pdraws, keepP]]);
       else {
       gl.useProgram(this.pT); gl.uniformMatrix4fv(this.uT.u_matrix, false, MT); gl.uniform1f(this.uT.u_mu, MU); gl.uniform1f(this.uT.u_trunkR, Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom)));

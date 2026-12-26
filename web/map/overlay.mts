@@ -158,7 +158,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     if(!city){if(statik){statik.dispose();statik=null;delete window.__subwayWebGL.staticLayer}lastKey=null;return null}
     const n=live.night,sun=sunPosition(),key=[...Array.from(M),c.width,c.height,S,effectiveTheme(),Math.round((sun?.azimuth??0)*2),Math.round((sun?.elevation??0)*2),cityPack(),n.lights,n.ground,n.bloom,n.N,live.selected,journeyMap.journeyRides(),S.city.heritage?live.cityLandmarks?.mon?.inPalace??null:null,REDUCED.matches];   // (월대 deck 은 사람만 쓰고 부를 때마다 새 객체라 넣지 않는다)
     const same=!!lastKey&&lastKey.length===key.length&&lastKey.every((v,i)=>Object.is(v,key[i]));lastKey=key;
-    if(mapFrame||!same||map.isMoving()||smooth?.on){statik?.invalidate();return null}   // 지도가 다시 그린 장(타일 …) · 카메라가 움직인 장 · 매끈한 그림판에 그리는 장(담는 깊이 형식이 화면과 다르다)
+    if(mapFrame||!same||map.isMoving()||smooth?.on||cityLife?.flatTrees){statik?.invalidate();return null}   // 지도가 다시 그린 장(타일 …) · 카메라가 움직인 장 · 매끈한 그림판에 그리는 장(담는 깊이 형식이 화면과 다르다) · 붓 그림 나무가 있는 장(깊이를 안 써서 건물 지우개가 건물 앞 나무까지 지운다 — 멈추면 나무가 사라지고 움직이면 돌아왔다 · 2026-12-26)
     if(!statik){statik=new StaticLayer(gl);window.__subwayWebGL.staticLayer=statik}if(statik.broken)return null;   // (점검 스크립트: staticLayer.broken=true 면 지금 길 — 전 · 후 캡처 견주기)
     return statik.has(key,c.width,c.height)&&performance.now()-statik.at<STATIC_MAX_MS?'reuse':'build'};
   live.drawTrains=()=>{
@@ -170,11 +170,13 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     gl.viewport(0,0,c.width,c.height);gl.clearColor(0,0,0,0);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);   // bus: clear instanced geometry depth even after a no-write pass
     const pd=map.painter.transform.getProjectionDataForCustomLayer(true);   // the transform the map just drew with
     if(cityOn()&&live.cityBuildings)live.cityBuildings.setXray(S.city.xray?cityXrayTargets():null);   // city-build: 심시티 x-ray boxes (none on the coaster)
-    const cache=staticFrame(S,park,pd.mainMatrix);
+    let cache=staticFrame(S,park,pd.mainMatrix);
+    // 멈춘 채 붓 그림 나무 칸이 새로 온 장: 정적만 먼저 그려 보니 깊이 없는 나무가 있다 → 지우고 지금 길로 다시(이 장부터 캐시를 쓰지 않는다)
+    if(cache==='build'){lifeDraw(S,pd.mainMatrix,'static');if(cityLife!.flatTrees){statik!.invalidate();cache=null;gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)}}
     // 문화유산도 정적 묶음에: 색표 · 빛 번짐이 없을 때만(그 둘은 문화유산을 뒤에 그려야 실물 색 · 번짐 없는 그대로). 짓는 중엔 지도에 다시 그리기를 부탁해 캐시가 풀린다
     const monStatic=!!cache&&S.city.heritage&&!!live.cityLandmarks&&!live.night.bloom&&!(S.map.pixel.enabled&&S.map.pixel.palette!=='none');
     if(cache==='build'){   // 정적을 건물 깊이 없이 먼저 그려 담는다(건물이 앞인 곳은 바로 아래 지우개가 지운다 — 원래 차례와 같은 그림). 짓는 중이면 담지 않는다. 조선 수로는 흐르는 물만 빼고 담는다(물은 아래에서 매 장)
-      lifeDraw(S,pd.mainMatrix,'static');const pending=K!=='ground'&&viaductDraw(pd.mainMatrix,'still');landmarksDraw(S,pd.mainMatrix);if(monStatic)monumentsDraw(pd.mainMatrix);
+      const pending=K!=='ground'&&viaductDraw(pd.mainMatrix,'still');landmarksDraw(S,pd.mainMatrix);if(monStatic)monumentsDraw(pd.mainMatrix);
       if(!pending&&!cityLife!._animS)statik!.snapshot(lastKey!,c.width,c.height,performance.now());else statik!.invalidate()}
     else if(cache==='reuse')statik!.restore();
     const drawn=cityOn()&&live.cityBuildings?live.cityBuildings.drawDepth(gl,pd.mainMatrix,!!cache):walls.draw(pd.mainMatrix),behind=drawn&&!cityOn()?1-bld3dOpacity(S):0;   // city-build: in a city mode the city's own (opaque) walls
