@@ -659,7 +659,7 @@ var NightLayer = class {
 		this.gl0 = gl;
 		if (this.track && !this.track.b) this.uploadTrack(gl);
 		const t0 = performance.now();
-		const { now = performance.now(), zoom = 15, phone = false, reducedMotion = false, bounds, pixelRatio = 1 } = opts;
+		const { now = performance.now(), zoom = 15, phone = false, reducedMotion = false, bounds, pixelRatio = 1, trackBulbs = true } = opts;
 		const ts = now / 1e3;
 		let x0 = -Infinity, y0 = -Infinity, x1 = Infinity, y1 = Infinity;
 		if (bounds) {
@@ -674,7 +674,7 @@ var NightLayer = class {
 		lightsOn(gl);
 		let bulbs = 0, sparks = 0, draws = 0;
 		const T = this.track;
-		if (T && T.va) {
+		if (T && T.va && trackBulbs) {
 			const gy0 = Math.floor((y0 - CELL) / CELL), gy1 = Math.floor((y1 + CELL) / CELL);
 			const cx0 = Math.floor((x0 - CELL) / CELL), cx1 = Math.floor((x1 + CELL) / CELL);
 			const runs = [];

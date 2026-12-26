@@ -417,7 +417,8 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 					B.x,
 					A.y
 				],
-				pixelRatio: c.width / Math.max(1, m.clientWidth)
+				pixelRatio: c.width / Math.max(1, m.clientWidth),
+				trackBulbs: coasterTrack.raised()
 			});
 			if (live.kitReady) {
 				if (!festoon) {

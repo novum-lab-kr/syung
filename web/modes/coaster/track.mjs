@@ -8,7 +8,7 @@ var COL_AFRAME = PARK_DEFAULTS.supports.aHeightM;
 var COL_CLEAR = PARK_DEFAULTS.supports.clearM;
 var PREP_MS = 8;
 var NO_BULBS = /* @__PURE__ */ new Float64Array(0);
-function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, COASTER_TRACK_FS, map, maplibregl, HOME, paths, byId, colors, geom, coasterProfile, coasterAt, coasterRises, loopD, corkOf, rolled, CORK_HEART, edgeOffset, hexRGB, coasterBodyPx, cityViaduct, PHONE, trainFrameSoon, isCoaster, getSelected, getJourney = () => null }) {
+function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, COASTER_TRACK_FS, map, maplibregl, HOME, paths, byId, colors, geom, coasterProfile, coasterAt, coasterRises, loopD, corkOf, rolled, CORK_HEART, edgeOffset, hexRGB, coasterBodyPx, cityViaduct, PHONE, trainFrameSoon, isCoaster, isRaised, getSelected, getJourney = () => null }) {
 	const RAIL_LEAD = 12;
 	const TRACK_BYTES = PHONE ? PARK_DEFAULTS.performance.phoneTrackBytes : PARK_DEFAULTS.performance.trackBytes;
 	class CoasterTrack {
@@ -215,6 +215,9 @@ function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, C
 		bulbs() {
 			return this.bulbPts ?? NO_BULBS;
 		}
+		raised() {
+			return isRaised();
+		}
 		edgeBulbs(e, { out, rgb }) {
 			const g = geom(e.line, e.lo, e.hi), mu = g.pts[0].meterInMercatorCoordinateUnits(), pos = this.sampler(e), v = parseInt((colors[e.line] || "#888888").slice(1), 16);
 			for (let s = BULB_EVERY * mu / 2; s < g.total; s += BULB_EVERY * mu) {
@@ -413,6 +416,7 @@ function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, C
 				trainFrameSoon(16);
 				if (!this.list) return;
 			}
+			if (!isRaised()) return;
 			const view = map.getBounds(), lo = maplibregl.MercatorCoordinate.fromLngLat(view.getSouthWest()), hi = maplibregl.MercatorCoordinate.fromLngLat(view.getNorthEast()), w = hi.x - lo.x;
 			const inside = (c, pad) => {
 				const [x0, y0, x1, y1] = c.box;

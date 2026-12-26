@@ -1946,7 +1946,7 @@ function trackPoint(p, dist) {
 			f: [0, -1],
 			r: [1, 0],
 			off: 0,
-			h: kind !== "ground" ? cityViaduct.stationH(line, seq[0].id) * m.meterInMercatorCoordinateUnits() : 0
+			h: kind === "ground" || kind === "coaster" && !coasterRaised() ? 0 : cityViaduct.stationH(line, seq[0].id) * m.meterInMercatorCoordinateUnits()
 		};
 	}
 	const end = cum[cum.length - 1], d = Math.max(0, Math.min(end, dist)), over = dist - d;
@@ -1957,9 +1957,11 @@ function trackPoint(p, dist) {
 	const fw = a.id < b.id ? 1 : -1;
 	if (kind === "coaster") {
 		const lo = Math.min(a.id, b.id), hi = Math.max(a.id, b.id), g = geom(line, lo, hi), [sg, hh, la, ro] = coasterAt(line, lo, hi, (fw > 0 ? k : 1 - k) * g.total), q = g.total ? sg / g.total : 0;
-		h = hh;
-		lat = la * fw;
-		roll = ro * fw;
+		if (coasterRaised()) {
+			h = hh;
+			lat = la * fw;
+			roll = ro * fw;
+		}
 		k = fw > 0 ? q : 1 - q;
 	}
 	const pt = along(line, a, b, k), f = pt.f, r = [-f[1], f[0]], x = pt.x + f[0] * over + r[0] * lat, y = pt.y + f[1] * over + r[1] * lat;
@@ -1978,6 +1980,9 @@ function trackPoint(p, dist) {
 		h,
 		roll
 	};
+}
+function coasterRaised() {
+	return map.getZoom() >= cityViaduct.deckFrom() || !!rider.ride;
 }
 var lastPose = /* @__PURE__ */ new Map();
 var BLEND_MS = 1200;
@@ -2790,6 +2795,7 @@ var coasterTrack = createCoasterTrack({
 	PHONE,
 	trainFrameSoon,
 	isCoaster: () => modeCtl.settings().track.kind === "coaster",
+	isRaised: coasterRaised,
 	getSelected: () => selected,
 	getJourney: () => journeyMap.journeyRides()
 });
@@ -3877,7 +3883,7 @@ var coasterEnter = createCoasterEnter({
 	map,
 	urls: ["./coaster_buildings.bin", "./coaster_towers.json"].map((url) => serverUrl(url)),
 	loaded: () => !!coasterGeo.bld,
-	trackReady: () => !coasterTrack.stale && [...coasterTrack.cache?.values() ?? []].some((piece) => piece.b),
+	trackReady: () => !coasterTrack.stale && (coasterRaised() ? [...coasterTrack.cache?.values() ?? []].some((piece) => piece.b) : !coasterTrack.prep && !!coasterTrack.list),
 	blocked: () => !!rider.ride
 });
 function prepareMode(id) {
