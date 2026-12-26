@@ -4,6 +4,7 @@ const RAD = Math.PI / 180;
 type Vec = readonly number[];   // 메시 점 · 법선 [x, y, z], uv [u, v]
 // 차 모양(registerBusLook): 몸 메시 · 걷는 다리 · 밤 전조등 · 정류장 기둥 · 밤 불빛 · 고정 크기를 푸는 줌 · 재료 40~55 의 색
 type MeshData = Float32Array<ArrayBuffer>;
+import {shaderLook,styledShaders} from '../lib/shader_look.mts';
 export interface BusLook { build:(()=>MeshData) | null | undefined; carriers?:boolean; headlights?:boolean; stop?:(()=>MeshData) | null; stopGlow?:(()=>MeshData) | null; stopGrowFrom?:number | null; palette?:readonly string[] | null; effects?:boolean }
 type LookSlots = BusLook & { batch:number | null; stopBatch:number | null; glowBatch:number | null; pal?:Float32Array };
 interface Batch { vao:WebGLVertexArrayObject; mesh:WebGLBuffer; instances:WebGLBuffer; count:number; capacity:number; staging:Float32Array }
@@ -212,8 +213,9 @@ void main(){vec3 col=v_color.rgb; float alpha=v_color.a;float m=v_material;
 }`;
 
 function program(gl:WebGL2RenderingContext) {
+  const {vs,fs}=styledShaders('bus',VS,FS);
   const shaders:WebGLShader[]=[]; const p=gl.createProgram();
-  for(const [kind,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]] as const) {
+  for(const [kind,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]] as const) {
     const s=gl.createShader(kind)!;gl.shaderSource(s,src);gl.compileShader(s);
     if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)!);
     gl.attachShader(p,s);shaders.push(s);
@@ -251,14 +253,17 @@ export function labelLines(label:string):string[]{
   return splits.reduce((best,lines)=>longest(lines)<longest(best)?lines:best);
 }
 export class BusRenderer {
-  declare matrix:Float32Array; declare stats:{ vehicles:number; stops:number; drawCalls:number }; declare gl:WebGL2RenderingContext | null; declare p:WebGLProgram | null;
+  declare look:string; declare matrix:Float32Array; declare stats:{ vehicles:number; stops:number; drawCalls:number }; declare gl:WebGL2RenderingContext | null; declare p:WebGLProgram | null;
   declare texture:WebGLTexture; declare atlasKey:string | null; declare u:Record<BusUniform, WebGLUniformLocation | null>; declare looks:Map<string, LookSlots>; declare batches:Batch[];
   declare labels:Map<string | undefined, number>; declare rows:number;
   constructor(){this.matrix=new Float32Array(16);this.stats={vehicles:0,stops:0,drawCalls:0};}
-  init(gl:WebGL2RenderingContext){
-    if(this.gl===gl&&this.p)return;
-    this.gl=gl;this.p=program(gl);this.texture=gl.createTexture();this.atlasKey=null;
+  programs(gl:WebGL2RenderingContext){
+    this.look=shaderLook();this.p=program(gl);
     this.u=Object.fromEntries(['matrix','unit','pitch','dark','rows','atlas','fade','time','unitPal'].map(k=>[k,gl.getUniformLocation(this.p!,'u_'+k)])) as Record<BusUniform, WebGLUniformLocation | null>;
+  }
+  init(gl:WebGL2RenderingContext){
+    if(this.gl===gl&&this.p){if(this.look!==shaderLook()){gl.deleteProgram(this.p);this.programs(gl)}return}   // 그림체를 바꾸는 모드(lib/shader_look.mts)
+    this.gl=gl;this.programs(gl);this.texture=gl.createTexture();this.atlasKey=null;
     // 배치: 0 버스 몸 · 1 표지판 · 2 · 3 효과(낮 · 밤 전조등), 4 부터 그때 등록된 다른 모양(조선 가마 …)의 몸 · 정류장 · 밤 불빛 차례로
     const meshes=[buildBusMesh(),buildBusPostMesh(),effectMesh(false),effectMesh(true)],slot=(build:(()=>MeshData) | null | undefined)=>build?meshes.push(build())-1:null;
     this.looks=new Map([...BUS_LOOKS].map(([name,L]):[string, LookSlots]=>[name,name==='bus'?{...L,batch:0,stopBatch:1,glowBatch:null}:

@@ -16,6 +16,7 @@ export const ICON = {
   starcraft: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>,
   flat: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/></svg>,
   retro: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 4h4v4H4zM10 4h4v4h-4zM16 10h4v4h-4zM10 10h4v4h-4zM4 16h4v4H4zM16 16h4v4h-4z"/></svg>,
+  sketch: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19zM14 6.5l3.5 3.5M5 15.5 8.5 19"/></svg>,
   nation: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z"/></svg>,
   prebuild: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V9l5-3v15M9 21V4h8v17M3 21h18M13 2l-2 4h4l-2 4"/></svg>,
   saver: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2M7 10v4M10 10v4"/></svg>,
@@ -50,7 +51,7 @@ export const ThemePicker = ({ theme, sky, onPick }:ThemePickerProps) => <>
 </>;
 
 // ---- 지도 모드 쪽 ----
-export type ModeSwitchId = 'toggleFlat' | 'toggleSimcity' | 'toggleJoseon' | 'toggleStarcraft' | 'toggleRetro' | 'toggleNation' | 'toggleCoaster';
+export type ModeSwitchId = 'toggleFlat' | 'toggleSimcity' | 'toggleJoseon' | 'toggleStarcraft' | 'toggleRetro' | 'toggleSketch' | 'toggleNation' | 'toggleCoaster';
 export type ModeRowId = 'starcraftRace' | 'nationRow' | 'coasterSpeed';
 export interface CityModesProps {
   pressed:Record<ModeSwitchId, boolean>; hidden:Record<ModeRowId, boolean>;
@@ -80,6 +81,7 @@ export function CityModes({ pressed, hidden, race, nation, speed, speedNote, ico
     <div id="starcraftRace" class="setting-row" hidden={hidden.starcraftRace}><Icon /><span class="setting-name">{tr('종족')}</span><div class="segmented" role="group" aria-label={tr('종족')}>
       {RACES.map(([value, label]) => <button type="button" data-race={value} aria-pressed={pressedBy(race, value)} onClick={() => onRace?.(value)}>{label}</button>)}</div></div>
     <ModeSwitch id="toggleRetro" name={tr('레트로')} desc={tr('도트 게임 속 서울을 거닐어요')} icon={<Icon>{ICON.retro}</Icon>} pressed={pressed.toggleRetro} onSwitch={onSwitch} />
+    <ModeSwitch id="toggleSketch" name={tr('스케치')} desc={tr('펜으로 그린 서울을 거닐어요')} icon={<Icon>{ICON.sketch}</Icon>} pressed={pressed.toggleSketch} onSwitch={onSwitch} />
     {SHOW_NATION && <>
       <ModeSwitch id="toggleNation" name={tr('세계 여행')} desc={tr('서울을 다른 나라 풍으로 거닐어요')} icon={<Icon>{ICON.nation}</Icon>} controls="nationRow" pressed={pressed.toggleNation} onSwitch={onSwitch} />
       <div id="nationRow" class="setting-row" hidden={hidden.nationRow}><Icon /><span class="setting-name">{tr('나라')}</span><div class="segmented" role="group" aria-label={tr('나라')}>

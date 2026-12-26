@@ -441,7 +441,7 @@ export class RoofLabels {
     for (const [item, value] of drawn) {
       const look = looks.get(item.c.kind)!;
       pen.globalAlpha = value * look.opacity;
-      if (item.c.icon) { const icon = this.icon(item.c.icon); if (icon) { const snap = (px:number) => pixel ? Math.round(px * pr) / pr : px; pen.imageSmoothingEnabled = !pixel; pen.drawImage(icon, snap(item.sx - 8), snap(item.sy - 8), 16, 16) } }
+      if (item.c.icon) { const icon = this.icon(item.c.icon); if (icon) { const snap = (px:number) => pixel ? Math.round(px * pr) / pr : px; pen.imageSmoothingEnabled = !pixel || !!pixel.smooth; pen.drawImage(icon, snap(item.sx - 8), snap(item.sy - 8), 16, 16) } }
       if (pixel) { pixel.draw(pen, item.lines, item.sx, this.textTop(item.c.kind, item.sy, item.size, item.lines.length), item.size, pr); continue }
       pen.font = `${item.size}px ${FONT}`; pen.lineWidth = look.haloWidth * 2; pen.strokeStyle = look.halo; pen.fillStyle = look.color;
       const lineH = item.size * 1.2, top = this.textTop(item.c.kind, item.sy, item.size, item.lines.length);

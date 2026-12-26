@@ -404,11 +404,13 @@ export function compileProgram(gl:WebGL2RenderingContext, vs:string, fs:string):
 type CarUniform = 'u_matrix' | 'u_mu' | 'u_night' | 'u_grow' | 'u_dims' | 'u_light' | 'u_glass' | 'u_dark' | 'u_head' | 'u_tail' | 'u_lit';
 type BeamUniform = 'u_matrix' | 'u_mu' | 'u_len' | 'u_grow' | 'u_dims' | 'u_rgb' | 'u_alpha';
 // draw 의 그리기 값(city/life.mjs 가 넘긴다)
-export interface VehicleDrawOptions { light?:number[]; lit?:number[]; night?:boolean; glass?:number[]; dark?:number[]; grow?:number; beams?:boolean; beamAlpha?:number | null; pixelRatio?:number }
+export interface VehicleDrawOptions { light?:number[]; lit?:number[]; night?:boolean; glass?:number[]; dark?:number[]; grow?:number; beams?:boolean; beamAlpha?:number | null; pixelRatio?:number; sketch?:VehicleSketch }
+// 수채화의 손 선 도우미는 부르는 쪽(life.mts)이 넘긴다 — 이 파일은 다른 모듈을 import 하지 않는다(시험이 이 파일만 옮겨 실행한다)
+export interface VehicleSketch { pen:boolean; skin(vs:string):string; inked(gl:WebGL2RenderingContext, at:WebGLUniformLocation | null, pen:boolean, dark:boolean, pixelRatio:number, draw:() => void):void }
 export class VehicleRenderer {
   // 필드는 선언만(declare — 실행 코드 없음, 값은 constructor · init 이 넣는다)
   declare pack:TrafficPack; declare dims:Float32Array; declare head:number[]; declare tail:number[]; declare beamLen:number; declare beamA:number;
-  declare p:WebGLProgram | null; declare pB:WebGLProgram; declare u:Record<CarUniform, WebGLUniformLocation | null>; declare uB:Record<BeamUniform, WebGLUniformLocation | null>;
+  declare ink:{ p:WebGLProgram; u:Record<CarUniform | 'u_skInk', WebGLUniformLocation | null> } | undefined; declare p:WebGLProgram | null; declare pB:WebGLProgram; declare u:Record<CarUniform, WebGLUniformLocation | null>; declare uB:Record<BeamUniform, WebGLUniformLocation | null>;
   declare n:number; declare vb:WebGLBuffer; declare qb:WebGLBuffer; declare inst:WebGLBuffer[]; declare ping:number; declare cap:number; declare va:WebGLVertexArrayObject; declare vaB:WebGLVertexArrayObject;
   constructor(pack:TrafficPack) { this.pack = pack; const V = pack.props.vehicles; this.dims = new Float32Array([...V.carSizeM, ...V.suvSizeM, ...(V.bus?.sizeM || V.suvSizeM)]); this.head = hexRgb(V.headlights); this.tail = hexRgb(V.taillights); this.beamLen = V.beamMaxM; this.beamA = V.beamMaxOpacity }
   init(gl:WebGL2RenderingContext):void {
@@ -428,15 +430,19 @@ export class VehicleRenderer {
   }
   instPtr(gl:WebGL2RenderingContext, b:WebGLBuffer):void { gl.bindBuffer(gl.ARRAY_BUFFER, b); for (const [loc, n, off] of [[3, 4, 0], [4, 4, 16], [5, 2, 32]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 40, off); gl.vertexAttribDivisor(loc, 1) } }
   // MT: the matrix with the local origin folded in; mu: mercator units a metre; poses from TrafficSim (10 floats each)
-  draw(gl:WebGL2RenderingContext, MT:Float32List, mu:number, poses:Float32Array, n:number, { light = [-.5, .5, .7], lit = [.64, .36], night = false, glass = [.32, .41, .42], dark = [.16, .18, .2], grow = 1, beams = false, beamAlpha = null, pixelRatio = 1 }:VehicleDrawOptions = {}):void {   // beamAlpha: 앞불 줄기 진하기(밤 불빛, 없으면 팩 값)
+  draw(gl:WebGL2RenderingContext, MT:Float32List, mu:number, poses:Float32Array, n:number, { light = [-.5, .5, .7], lit = [.64, .36], night = false, glass = [.32, .41, .42], dark = [.16, .18, .2], grow = 1, beams = false, beamAlpha = null, pixelRatio = 1, sketch }:VehicleDrawOptions = {}):void {   // beamAlpha: 앞불 줄기 진하기(밤 불빛, 없으면 팩 값)
     if (!this.p || !n) return;
     const b = this.inst[this.ping = this.ping ^ 1]!;   // never the store the last frame may still be drawing from
     gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, poses.byteLength, gl.DYNAMIC_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, poses, 0, n * 10);
-    gl.useProgram(this.p); gl.uniformMatrix4fv(this.u.u_matrix, false, MT); gl.uniform1f(this.u.u_mu, mu); gl.uniform1f(this.u.u_night, night ? 1 : 0); gl.uniform1f(this.u.u_grow, grow);
-    gl.uniform3fv(this.u.u_dims, this.dims); gl.uniform3fv(this.u.u_light, light); gl.uniform2fv(this.u.u_lit, lit); gl.uniform3fv(this.u.u_glass, glass); gl.uniform3fv(this.u.u_dark, dark); gl.uniform3fv(this.u.u_head, this.head); gl.uniform3fv(this.u.u_tail, this.tail);
+    // 수채화(sketch): 차 둘레에 손 선을 붙인 프로그램을 따로 지어 쓴다(다른 모드는 원래 프로그램 그대로)
+    if (sketch && !this.ink) { const prog = compileProgram(gl, sketch.skin(CAR_VS), CAR_FS); this.ink = { p: prog, u: Object.fromEntries([...Object.keys(this.u), 'u_skInk'].map(name => [name, gl.getUniformLocation(prog, name)])) as Record<CarUniform | 'u_skInk', WebGLUniformLocation | null> } }
+    const uni = sketch ? this.ink!.u : this.u;
+    gl.useProgram(sketch ? this.ink!.p : this.p); gl.uniformMatrix4fv(uni.u_matrix, false, MT); gl.uniform1f(uni.u_mu, mu); gl.uniform1f(uni.u_night, night ? 1 : 0); gl.uniform1f(uni.u_grow, grow);
+    gl.uniform3fv(uni.u_dims, this.dims); gl.uniform3fv(uni.u_light, light); gl.uniform2fv(uni.u_lit, lit); gl.uniform3fv(uni.u_glass, glass); gl.uniform3fv(uni.u_dark, dark); gl.uniform3fv(uni.u_head, this.head); gl.uniform3fv(uni.u_tail, this.tail);
     gl.bindVertexArray(this.va); this.instPtr(gl, b);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.n, n);
+    const body = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, this.n, n);
+    if (sketch) sketch.inked(gl, this.ink!.u.u_skInk, sketch.pen, !!night, pixelRatio, body); else body();
     if (night && beams) {
       gl.useProgram(this.pB); gl.uniformMatrix4fv(this.uB.u_matrix, false, MT); gl.uniform1f(this.uB.u_mu, mu); gl.uniform1f(this.uB.u_len, this.beamLen); gl.uniform1f(this.uB.u_grow, grow);
       gl.uniform3fv(this.uB.u_dims, this.dims); gl.uniform3fv(this.uB.u_rgb, this.head); gl.uniform1f(this.uB.u_alpha, beamAlpha ?? this.beamA);
@@ -448,6 +454,6 @@ export class VehicleRenderer {
     gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
-  dispose(gl:WebGL2RenderingContext):void { if (!this.p) return; gl.deleteProgram(this.p); gl.deleteProgram(this.pB); gl.deleteBuffer(this.vb); gl.deleteBuffer(this.qb); for (const b of this.inst) gl.deleteBuffer(b); gl.deleteVertexArray(this.va); gl.deleteVertexArray(this.vaB); this.p = null }
+  dispose(gl:WebGL2RenderingContext):void { if (!this.p) return; gl.deleteProgram(this.p); gl.deleteProgram(this.pB); if (this.ink) { gl.deleteProgram(this.ink.p); this.ink = undefined } gl.deleteBuffer(this.vb); gl.deleteBuffer(this.qb); for (const b of this.inst) gl.deleteBuffer(b); gl.deleteVertexArray(this.va); gl.deleteVertexArray(this.vaB); this.p = null }
 }
 export default { RoadGraph, TrafficSim, VehicleRenderer };

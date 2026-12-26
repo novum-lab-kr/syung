@@ -45,7 +45,7 @@ STATE_TEXT = 40   # judge 의 state 길이 상한
 MOTION_VALUES = 1500   # motion 한 사건의 m 길이 상한(10 Hz × 5초 × 10칸 = 500)
 THERMAL = ("nominal", "fair", "serious", "critical")   # 발열 단계 — 낮은 것부터(iOS thermalState · Android thermal status 를 앱이 맞춘 이름)
 # 지도 모드 id — 웹 createModeRegistry(web/maplibre_runtime.mts)에 넣는 web/modes/*/index.mts 의 id 와 같다(tests/test_map_mode_names.py 가 맞춰 본다)
-MAP_MODES = ("basic", "simcity", "joseon", "coaster", "terran", "zerg", "protoss", "retro", "greece", "netherlands", "paris", "egypt", "flat")
+MAP_MODES = ("basic", "simcity", "joseon", "coaster", "terran", "zerg", "protoss", "retro", "sketch", "greece", "netherlands", "paris", "egypt", "flat")
 NUMBER = {"t": (1.6e12, 4.1e12), "lat": (33.0, 39.0), "lng": (124.0, 132.0), "acc": (0, 1e5), "speed": (0, 100), "heading": (0, 360)}
 
 

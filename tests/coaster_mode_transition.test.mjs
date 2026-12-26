@@ -8,7 +8,7 @@ import {createJourneyMap} from '../web/ui/journey.mts';
 import {journeyCasingPaint,journeyRidePaint,journeyStopPaint} from '../web/lib/journey_map_style.mts';
 import {createModeRegistry} from '../web/modes/index.mts';
 import {createModeController,STARCRAFT,NATIONS,CITY_FAMILY} from '../web/modes/transition.mts';
-const modeDefs=(await Promise.all(['basic','simcity','joseon','coaster','starcraft','nations','retro','flat'].map(n=>import(`../web/modes/${n}/index.mts`).then(m=>m.default)))).flat();   // (스타크래프트는 종족 셋)
+const modeDefs=(await Promise.all(['basic','simcity','joseon','coaster','starcraft','nations','retro','sketch','flat'].map(n=>import(`../web/modes/${n}/index.mts`).then(m=>m.default)))).flat();   // (스타크래프트는 종족 셋)
 const source=stripTypeScriptTypes(readFileSync(new URL('../web/maplibre_runtime.mts',import.meta.url),'utf8'));   // 본체의 타입을 걷어 낸 JS(vm 은 JS 만 — 자리는 공백으로 남아 표지 글자 그대로)
 const part=(a,b)=>{const start=source.indexOf(a),end=source.indexOf(b,start);assert.ok(start>=0&&end>start);return source.slice(start,end)};
 const plain=x=>JSON.parse(JSON.stringify(x));

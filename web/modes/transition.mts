@@ -22,7 +22,7 @@ export interface ModeControllerOptions {
 }
 export const STARCRAFT = Object.freeze(['terran', 'zerg', 'protoss']);   // 스타크래프트 종족 모드(web/modes/starcraft)
 export const NATIONS = Object.freeze(['greece', 'netherlands', 'paris', 'egypt']);   // 나라 모드(web/modes/nations) — 차례대로 더한다
-export const CITY_FAMILY = Object.freeze(['simcity', 'joseon', 'retro', ...STARCRAFT, ...NATIONS]);   // 심시티 도시 위의 모드(심시티 스위치 · 조선 · 레트로 · 종족 · 나라) — 서로 바꿀 때 롤코처럼 끄고 켜지 않는다
+export const CITY_FAMILY = Object.freeze(['simcity', 'joseon', 'retro', 'sketch', ...STARCRAFT, ...NATIONS]);   // 심시티 도시 위의 모드(심시티 스위치 · 조선 · 레트로 · 스케치 · 종족 · 나라) — 서로 바꿀 때 롤코처럼 끄고 켜지 않는다
 export function createModeController({ registry, prepare, commit, onRequest = () => {}, onFail = () => {}, clock, root = 'basic', view = S => S }: ModeControllerOptions) {
   let current = root, desired = root, seq = 0, speed = 1, warp = 0, warpAt = 0, S = registry.settings(root);   // S: 지금 모드의 설정(자주 묻는다 — 바뀔 때만 고른다)
 

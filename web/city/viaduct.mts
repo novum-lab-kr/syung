@@ -33,6 +33,7 @@ import FLAGS from './viaduct_flags.mjs';
 import SNAP from './viaduct_snap.mjs';
 import { toneRGB, hexRgb, MPP } from './style.mts';
 import { compileProgram, hashi } from './traffic.mts';
+import { shaderLook, styledShaders } from '../lib/shader_look.mts';
 import { MU, MERC_ORIGIN as O, toM } from './life.mts';
 import { STRIDE, MAT, COLOR_KEYS, Mesh } from './viaduct_mesh.mts';
 import { stationLevels, holdLevels, edgeProfile, pointSegmentDistance, edgeOverlaps, resolveCrossings, sameLevelRegions, compareLines } from './viaduct_levels.mts';
@@ -402,7 +403,7 @@ export class CityViaduct {
   declare levelsDirty:boolean | undefined; declare dirtyAt:number | null | undefined; declare levelRects:Map<string, StationRect> | undefined; declare levelCount:number | undefined;
   declare regions:OverlapRegion[] | undefined; declare floors:Map<string, number> | undefined; declare levelNotes:Notes | undefined;
   declare sameLevel:SameLevel | undefined; declare parallel:number | undefined; declare levelsMs:number | undefined;
-  declare p:WebGLProgram; declare u:Record<ViaductUniform, WebGLUniformLocation | null>; declare MT:Float32Array;
+  declare p:WebGLProgram; declare look:string; declare u:Record<ViaductUniform, WebGLUniformLocation | null>; declare MT:Float32Array;
   declare pierTries:number | undefined; declare exitTries:number | undefined;
   constructor({ pack = SEOUL as ViaductPack, net }:{ pack?:ViaductPack; net?:ViaductNet } = {}) {
     this.pack = pack; this.V = V_OF(pack); this.net = net!; this.cache = new Map(); this.plats = new Map(); this.bytes = 0; this.frame = 0; this.stats = {}; this.edges = null; this.edgeIndex = null; this.gl = null; this.broken = false; this.rgb = new Map();
@@ -480,7 +481,8 @@ export class CityViaduct {
     const canvas=map.getCanvas();   // bus: shared picking uses CSS pixels; MapLibre exposes no map.transform
     return { x: ((M[0] * x + M[4] * y + M[8] * h + M[12]) / w + 1) / 2 * canvas.clientWidth, y: (1 - (M[1] * x + M[5] * y + M[9] * h + M[13]) / w) / 2 * canvas.clientHeight };
   }
-  init(gl:WebGL2RenderingContext) { this.p = compileProgram(gl, VS, FS); this.u = Object.fromEntries(UNIFORMS.map(n => [n, gl.getUniformLocation(this.p, n)])) as CityViaduct['u']; this.gl = gl; this.MT = new Float32Array(16) }
+  init(gl:WebGL2RenderingContext) { this.program(gl); this.gl = gl; this.MT = new Float32Array(16) }
+  program(gl:WebGL2RenderingContext) { const { vs, fs } = styledShaders('track', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs); this.u = Object.fromEntries(UNIFORMS.map(n => [n, gl.getUniformLocation(this.p, n)])) as CityViaduct['u'] }
   // every station-to-station edge of every line, as the runtime draws them (lo → hi)
   edgeList():ViaductEdge[] {
     if (this.edges) return this.edges; const { paths, byId } = this.net, seen = new Set<string>(), out:ViaductEdge[] = []; this.edgeIndex = new Map();
@@ -709,6 +711,7 @@ export class CityViaduct {
     if (!draw.length && !plats.length) return pending;
     const route = (k:string, set:Set<string> | undefined) => !J ? 0 : set!.has(k) ? 1 : 2;   // 길찾기: 1 탄 구간 · 승강장, 2 나머지(흐리게)
     // ── draw ──
+    if (this.look !== shaderLook()) { gl.deleteProgram(this.p); this.program(gl) }   // 그림체를 바꾸는 모드(lib/shader_look.mts)
     const MT = this.MT; for (let i = 0; i < 16; i++) MT[i] = matrix[i]!; for (let r = 0; r < 4; r++) MT[12 + r] = matrix[r]! * O.x + matrix[4 + r]! * O.y + matrix[12 + r]!;
     const Lg = pack.lighting?.[theme] || {}, ref = pack.lighting?.referenceSun || { azimuthDeg: 225, elevationDeg: 42 }, az = (sun?.azimuth ?? ref.azimuthDeg) * Math.PI / 180, el = Math.max(sun?.elevation ?? ref.elevationDeg, 12) * Math.PI / 180;
     const col = (h:Hex) => toneRGB(hexRgb(h), pack, 'simcity', theme), C = V.colors[theme] || V.colors.light, u = this.u, N = V.night;

@@ -4,6 +4,7 @@
 // pack (resolvePack flattens it); the building type is one replaceable estimate, classifyBuilding. No GL, no DOM.
 
 import { LANDMARKS, landmarkMerc } from './landmarks_data.mts';
+import type { WatercolorSpec } from './watercolor_skin.mts';
 import { villageRise, VILLAGE_EAVE_M, VILLAGE_TOP, type VillageSpec } from './village_skin.mts';
 import { cityPart } from './parts.mts';   // 조선 모드: every footprint as 기와집 when the pack carries `hanok` — 한옥 짓기는 부품 'hanok'(web/modes/joseon/hanok.mts 가 등록)
 // vertex kinds after the city's (0–7), for the 조선 pieces (web/modes/joseon/hanok.mts): 기와 (roofs, ridges, wall caps), a house's walls (a_bld.z type 1: mud walls of a
@@ -57,6 +58,7 @@ export interface MeshPack {
   buildings?:Record<string, BuildingSpec>;
   useLook?:boolean;   // 국토부 타일 use 칸을 읽나(true 면 간판은 상가 용도에만) — false 면 옛 규칙(테마 모드). 용도별 색 · 종류는 2026-12-13 되돌림(사용자 「건물 색상은 되돌리는게 좋을듯」)
   village?:VillageSpec | null;   // 레트로 게임 마을: 내민 처마의 기와 지붕 · 옥상 물건 + 셰이더 무늬(village_skin.mts). 없으면 지금 그대로
+  watercolor?:WatercolorSpec | null;   // 수채화: 건물 색 위에 번짐 · 펜 선(watercolor_skin.mts). 도형은 그대로. 없으면 지금 그대로
   groundDoors?:boolean;   // 1층 문(셰이더 u_door)
   buildingDefaults?:{
     equipment?:{ minZoom?:number; minHeightM?:number; minAreaM2?:number; penthouseAreaRatio?:[number, number]; penthouseHeightM?:number; hvacCount?:[number, number]; hvacSizeM?:[number, number, number]; colors?:LightDark };

@@ -5,6 +5,7 @@
 // Stainless Korean EMUs: a quiet cab-led icon grows into rigid chord-aligned cars.
 // Pixel-sized details fade in with car length; no textures, depth buffer or bent bodies.
 import { buildingBaseM, buildingHeightM, nearBox } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 · OSM 같이)
+import {shaderLook,styledShaders} from '../lib/shader_look.mts';
 import type { LngLatLike, Map as MapLibre, MercatorCoordinate } from 'maplibre-gl';
 import type { CityViaduct } from '../city/viaduct.mts';
 import type { Settings } from '../modes/merge.mts';
@@ -235,7 +236,7 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
     // 필드는 선언만(declare — 실행 코드 없음, 값은 지금처럼 constructor · onAdd · render 가 넣는다)
     declare id:string; declare type:'custom'; declare renderingMode:'3d'; declare data:Float32Array; declare matrix:Float32Array; declare rgb:Map<string, number[]>;
     declare rideTrack:RideTrack | null; declare c88ride:CoasterTrainLike | null; declare c88:CoasterTrainLike | null; declare ships:ShipsLike | null; declare units:UnitsLike | null; declare sky:SkyLike | null | undefined;
-    declare gl:WebGL2RenderingContext; declare map:MapLibre; declare p:WebGLProgram; declare b:WebGLBuffer; declare attr:Record<TrainAttr, number>; declare uni:Record<TrainUniform, WebGLUniformLocation | null>;
+    declare gl:WebGL2RenderingContext; declare map:MapLibre; declare shaderLook:string; declare p:WebGLProgram; declare b:WebGLBuffer; declare attr:Record<TrainAttr, number>; declare uni:Record<TrainUniform, WebGLUniformLocation | null>;
     declare used:number; declare color:number[]; declare ox:number; declare oy:number; declare unit:number; declare width:number; declare length:number; declare kind:number; declare carPx:number;
     declare fr:number[] | null; declare h0:number; declare cx:number; declare cy:number; declare tx:number; declare ty:number; declare c88o:KitDrawOptions; declare gpuCapacity:number;
     constructor(){
@@ -255,15 +256,17 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
       if(look==='units'&&!this.units){this.units=new live.UnitConvoy();this.units.init(gl)}   // 스타크래프트: 유닛 행렬
       if(look!=='units'&&this.units){this.units.dispose(gl);this.units=null;live.UnitConvoy.last=null}
     }
-    onAdd(map:MapLibre,gl:WebGL2RenderingContext){
-      this.map=map;
+    program(gl:WebGL2RenderingContext){
       const sh=(type:number,src:string)=>{const s=gl.createShader(type)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)!);return s};
-      this.p=gl.createProgram();const vs=sh(gl.VERTEX_SHADER,TRAIN_VS),fs=sh(gl.FRAGMENT_SHADER,TRAIN_FS);
+      const styled=styledShaders('train',TRAIN_VS,TRAIN_FS);this.shaderLook=shaderLook();
+      this.p=gl.createProgram();const vs=sh(gl.VERTEX_SHADER,styled.vs),fs=sh(gl.FRAGMENT_SHADER,styled.fs);
       gl.attachShader(this.p,vs);gl.attachShader(this.p,fs);gl.linkProgram(this.p);gl.deleteShader(vs);gl.deleteShader(fs);
       if(!gl.getProgramParameter(this.p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(this.p)!);
-      this.b=gl.createBuffer();
       this.attr=Object.fromEntries((['a_pos','a_local','a_info','a_color','a_face'] as const).map(n=>[n,gl.getAttribLocation(this.p,n)])) as Record<TrainAttr, number>;
       this.uni=Object.fromEntries((['u_matrix','u_offset','u_shadow','u_glow','u_time','u_alpha'] as const).map(n=>[n,gl.getUniformLocation(this.p,n)])) as Record<TrainUniform, WebGLUniformLocation | null>;
+    }
+    onAdd(map:MapLibre,gl:WebGL2RenderingContext){
+      this.map=map;this.program(gl);this.b=gl.createBuffer();
       this.gl=gl;this.kit(live.settings.trains.look);   // coaster-train: (모드 코드가 왔으면)
     }
     vertex(x:number,y:number,z:number,u:number,v:number,face:number){
@@ -480,6 +483,7 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
       if(c88&&this.c88){this.c88.draw(gl,options.defaultProjectionData.mainMatrix,ox,oy,c88o);this.c88ride!.draw(gl,options.defaultProjectionData.mainMatrix,ox,oy,{...c88o,part:'foot'})}   // 내 칸은 땅 그림자만 여기서(몸은 cockpit)
       if(c88&&this.rideTrack&&live.rider.ride?.rail?.frames.length&&live.rider.ride.eye){const r=live.rider.ride.rail;if(r.dirty){this.rideTrack.set(gl,r.frames,r.mpu,[r.frames[0]!.p[0]!,r.frames[0]!.p[1]!]);r.dirty=false}this.rideTrack.draw(gl,options.defaultProjectionData.mainMatrix,live.rider.ride.eye,document.documentElement.dataset.theme==='dark')}
       if(this.used){
+        if(this.shaderLook!==shaderLook()){gl.deleteProgram(this.p);this.program(gl)}   // 그림체를 바꾸는 모드(lib/shader_look.mts)
         gl.useProgram(this.p);
         const M=options.defaultProjectionData.mainMatrix,MT=this.matrix;MT.set(M);
         for(let r=0;r<4;r++)MT[12+r]=M[r]!*ox+M[4+r]!*oy+M[12+r]!; // M · translate(origin), evaluated in double precision

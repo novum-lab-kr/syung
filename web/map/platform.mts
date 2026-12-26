@@ -1,5 +1,6 @@
 // 승강장 막대와 출구 통로(줌 16+)를 지도 GL 에 그리는 층(StationNameLayer)과 열차 캔버스의 출구 기둥(ExitPillars). StationNameLayer 의 id 는 예전 그대로 'station-names'(역 이름은 따로 symbol 층).
 // 다른 화면 파일을 import 하지 않는다: 지도 · 역 자료 · 함수는 본체가 넘기고, 바뀌는 값은 getter(getLabels · getSelected · getExits · getStationAlpha · isCoaster · isSimcity)로 읽는다.
+import {lookFont,shaderLook,styledShaders} from '../lib/shader_look.mts';
 import type { LngLatLike, Map as MapLibre, MercatorCoordinate } from 'maplibre-gl';
 import type { CityViaduct } from '../city/viaduct.mts';
 import type { closestPlatformPoint as ClosestPoint } from '../lib/platform_route.mts';
@@ -47,11 +48,11 @@ const QUAD_CORNERS=[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]] as const;   // �
 export class StationNameLayer{
   // 필드는 선언만(declare — 실행 코드 없음)
   declare verts:Float32Array<ArrayBuffer> | undefined;   // 막대 꼭짓점을 적는 칸(render)
-  declare d:StationNameDeps; declare id:string; declare type:'custom'; declare renderingMode:'3d'; declare atlasKey:string; declare atlasOf:{ text:string }[] | undefined; declare map:MapLibre;
+  declare d:StationNameDeps; declare id:string; declare type:'custom'; declare renderingMode:'3d'; declare atlasKey:string; declare atlasOf:{ text:string }[] | undefined; declare map:MapLibre; declare look:string;
   declare p:WebGLProgram; declare b:WebGLBuffer; declare tex:WebGLTexture; declare attr:Record<NameAttr, number>; declare uni:Record<NameUniform, WebGLUniformLocation | null>; declare uv:Map<string, number[]>;
-  constructor(deps:StationNameDeps){this.d=deps;this.id='station-names';this.type='custom';this.renderingMode='3d';this.atlasKey=''}   // coaster: platforms share the buildings' depth range; actual names are separate symbols
-  onAdd(map:MapLibre,gl:WebGL2RenderingContext){
-    this.map=map;
+  constructor(deps:StationNameDeps){this.d=deps;this.id='station-names';this.type='custom';this.renderingMode='3d';this.atlasKey='';this.look=shaderLook()}   // coaster: platforms share the buildings' depth range; actual names are separate symbols
+  onAdd(map:MapLibre,gl:WebGL2RenderingContext){this.map=map;this.program(gl);this.b=gl.createBuffer();this.tex=gl.createTexture()}
+  program(gl:WebGL2RenderingContext){
     const vs=`#version 300 es
 in vec2 a_px;in vec2 a_local;in vec2 a_size;in vec4 a_uv;in vec3 a_color;in vec2 a_tw;
 uniform mat4 u_matrix;out vec2 v_local;out vec2 v_size;out vec4 v_uv;out vec3 v_color;out vec2 v_tw;
@@ -80,9 +81,8 @@ void main(){
   o=vec4(col*cover,cover)*u_alpha;   // premultiplied; faded behind a 길찾기 route
 }`;
     const sh=(type:number,src:string)=>{const x=gl.createShader(type)!;gl.shaderSource(x,src);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x)!);return x};
-    this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(this.p);
+    const styled=styledShaders('platform',vs,fs);this.look=shaderLook();this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,styled.vs));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,styled.fs));gl.linkProgram(this.p);
     if(!gl.getProgramParameter(this.p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(this.p)!);
-    this.b=gl.createBuffer();this.tex=gl.createTexture();
     this.attr=Object.fromEntries((['a_px','a_local','a_size','a_uv','a_color','a_tw'] as const).map(n=>[n,gl.getAttribLocation(this.p,n)])) as Record<NameAttr, number>;
     this.uni=Object.fromEntries((['u_matrix','u_tex','u_dpr','u_dark','u_alpha'] as const).map(n=>[n,gl.getUniformLocation(this.p,n)])) as Record<NameUniform, WebGLUniformLocation | null>;
   }
@@ -195,6 +195,7 @@ void main(){
     }
     if(!used)return;
     const M=options.defaultProjectionData.mainMatrix,MT=Array.from(M);for(let r=0;r<4;r++)MT[12+r]=M[r]!*ox+M[4+r]!*oy+M[12+r]!;
+    if(this.look!==shaderLook()){gl.deleteProgram(this.p);this.program(gl)}   // 그림체를 바꾸는 모드(lib/shader_look.mts)
     gl.useProgram(this.p);gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,used),gl.DYNAMIC_DRAW);
     const S=15*4,ptr=(n:NameAttr,size:number,off:number)=>{gl.enableVertexAttribArray(this.attr[n]);gl.vertexAttribPointer(this.attr[n],size,gl.FLOAT,false,S,off*4)};
     ptr('a_px',2,0);ptr('a_local',2,2);ptr('a_size',2,4);ptr('a_uv',4,6);ptr('a_color',3,10);ptr('a_tw',2,13);
@@ -221,7 +222,7 @@ const SPOT_MOVE_M=30,NEAR_SQUARE=[[-1,-1],[1,-1],[1,1],[-1,1]] as const;   // �
 interface FlatExit { id:string; row:Exits[string][number]; raw:XY; station:MapStation | undefined }
 export class ExitPillars{
   // 필드는 선언만(declare — 실행 코드 없음)
-  declare d:ExitPillarDeps; declare p:WebGLProgram; declare attr:Record<PillarAttr, number>; declare uView:WebGLUniformLocation | null; declare uTex:WebGLUniformLocation | null;
+  declare d:ExitPillarDeps; declare look:string; declare p:WebGLProgram; declare attr:Record<PillarAttr, number>; declare uView:WebGLUniformLocation | null; declare uTex:WebGLUniformLocation | null;
   declare uFace:WebGLUniformLocation | null; declare uTime:WebGLUniformLocation | null; declare b:WebGLBuffer; declare tex:WebGLTexture; declare gl:WebGL2RenderingContext;
   declare key:string; declare atlasOf:Exits | null; declare uv:Map<string, number[]>; declare faceTex:WebGLTexture;
   declare verts:Float32Array;   // 꼭짓점을 적는 칸 — 장마다 새로 만들지 않고 되쓴다(모자라면 두 배로)
@@ -249,7 +250,7 @@ void main(){
   o=vec4(col,1.);
 }`;
     const sh=(t:number,src:string)=>{const x=gl.createShader(t)!;gl.shaderSource(x,src);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x)!);return x};
-    this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(this.p);
+    const styled=styledShaders('pillar',vs,fs);this.look=shaderLook();this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,styled.vs));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,styled.fs));gl.linkProgram(this.p);
     this.attr=Object.fromEntries((['a_pos','a_local','a_col','a_ink','a_glyph','a_guv','a_mode'] as const).map(n=>[n,gl.getAttribLocation(this.p,n)])) as Record<PillarAttr, number>;
     this.uView=gl.getUniformLocation(this.p,'u_view');this.uTex=gl.getUniformLocation(this.p,'u_tex');this.uFace=gl.getUniformLocation(this.p,'u_face');this.uTime=gl.getUniformLocation(this.p,'u_time');
     this.b=gl.createBuffer();this.tex=gl.createTexture();this.gl=gl;this.key='';this.atlasOf=null;
@@ -258,10 +259,10 @@ void main(){
   atlas(){
     const exits=this.d.getExits(),{document}=this.d;if(exits===this.atlasOf)return;this.atlasOf=exits;   // 출구 자료는 받을 때 통째로 바뀐다 — 같은 객체면 출구 3012개의 번호를 매 장 모아 정렬하지 않는다
     const refs=[...new Set(Object.values(exits).flatMap(l=>l.map(e=>String(e[2]))))].sort(),key=refs.join('|');if(key===this.key)return;this.key=key;
-    const F=26,ROW=30,W=1024,c=document.createElement('canvas'),x=c.getContext('2d')!;x.font=`800 ${F}px "Noto Sans KR",system-ui,sans-serif`;
+    const F=26,ROW=30,W=1024,c=document.createElement('canvas'),x=c.getContext('2d')!;x.font=`800 ${F}px ${lookFont()??'"Noto Sans KR"'},system-ui,sans-serif`;
     let px=0,py=0;const pos=new Map<string, [number, number, number]>();
     for(const r of refs){const w=Math.ceil(x.measureText(r).width)+4;if(px+w>W){px=0;py+=ROW}pos.set(r,[px,py,w]);px+=w}
-    c.width=W;c.height=py+ROW;x.font=`800 ${F}px "Noto Sans KR",system-ui,sans-serif`;x.textBaseline='middle';x.textAlign='center';x.fillStyle='#000';
+    c.width=W;c.height=py+ROW;x.font=`800 ${F}px ${lookFont()??'"Noto Sans KR"'},system-ui,sans-serif`;x.textBaseline='middle';x.textAlign='center';x.fillStyle='#000';
     for(const [r,[a,b,w]] of pos)x.fillText(r,a+w/2,b+ROW/2+1);
     this.uv=new Map([...pos].map(([r,[a,b,w]])=>[r,[a/W,b/c.height,(a+w)/W,(b+ROW)/c.height,w/ROW]]));
     const gl=this.gl;gl.bindTexture(gl.TEXTURE_2D,this.tex);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
@@ -302,6 +303,7 @@ void main(){
   render(gl:WebGL2RenderingContext,M:ArrayLike<number>,W:number,H:number,dpr:number,solid=false,spot:((id:string, lon:number, lat:number)=>XY | null)|null=null){   // spot(id, lon, lat): 도시 모드 — 건물 안 · 벽에 붙거나 고가 밑에 찍힌 출구를 옮긴 자리(CityLife.exitSpot, 고가 역 계단이 내려오는 출구는 null = 그대로)
     const {map,maplibregl,stations,exitCol,colors,hexRGB3,EXIT_MINZOOM,document}=this.d,exits=this.d.getExits(),selected=this.d.getSelected();
     const z=map.getZoom();if(z<EXIT_MINZOOM||!Object.keys(exits).length)return;
+    if(this.p&&this.look!==shaderLook()){gl.deleteProgram(this.p);gl.deleteTexture(this.tex);gl.deleteBuffer(this.b);this.init(gl)}   // 그림체를 바꾸는 모드(lib/shader_look.mts)
     if(!this.p)this.init(gl);this.atlas();const jang=this.d.getLook?.()==='jangseung';if(jang)this.faceAtlas();const night=document.documentElement.dataset.theme==='dark';
 
     const unit=1/(512*2**z),f=Math.max(0,Math.min(1,(z-PILLAR_PX[0]![0])/(PILLAR_PX[1]![0]-PILLAR_PX[0]![0]))),lerp=(i:number)=>PILLAR_PX[0]![i]!+(PILLAR_PX[1]![i]!-PILLAR_PX[0]![i]!)*f;

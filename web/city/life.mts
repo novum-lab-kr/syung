@@ -16,6 +16,7 @@
 //   life.animating(); life.dispose(gl);
 //   people: both city modes draw them (the same figures on the same pavements; the mode only tones their colours); false hides them.
 
+import { SketchTrees, inked, inkedVS, type SketchTreeView } from './watercolor_trees.mts';
 import SEOUL from '../modes/basic/city.mts';
 import { BULB_FS, bulbSize } from '../modes/coaster/night.mts';
 import { toneRGB, hexRgb, MPP } from './style.mts';
@@ -54,7 +55,7 @@ interface NightLights { lampPool?:{ opacity:number; radiusMul?:number; lod:MinMa
 // 모드마다 색 맞추기 칸(팩 modes.simcity · coaster) 중 이 파일이 읽는 것 — modes 는 이름 칸과 colorMath 가 섞여 읽는 자리에서만 이 모양으로(D-W11)
 interface LifeModeTone { lampPool:number; shadowOpacity:Record<Theme, number> }
 export interface LifePack extends CityStylePack {
-  props:{ trees:TreesSpec; lamps:LampSpec; people:PeopleSpec; vehicles:VehiclesSpec; toy?:{ tree:number; upright:boolean; car:number; far?:{ zoom:MinMax; grow:number; leaf:Hex; trunk:Hex } } };   // toy: 나무 · 차를 장난감처럼 키우는 배수(레트로만). far: 먼 줌 나무(명암 없는 한 색 · 더 크게)
+  props:{ trees:TreesSpec; lamps:LampSpec; people:PeopleSpec; vehicles:VehiclesSpec; toy?:{ tree:number; upright:boolean; car:number; sketch?:'paint' | 'pen'; far?:{ zoom:MinMax; grow:number; leaf:Hex; trunk:Hex } } };   // toy: 나무 · 차를 장난감처럼 키우는 배수(레트로만). far: 먼 줌 나무(명암 없는 한 색 · 더 크게). sketch: 나무를 붓 그림으로(수채화 — watercolor_trees.mts)
   roads:CityStylePack['roads'] & { crossing:{ minZoom:number; stripeM:number; gapM:number; depthM:number; cornerSetbackM:number } };
   lighting:Record<Theme, { ambient:number; directional:number; color:Hex }> & { referenceSun:{ azimuthDeg:number; elevationDeg:number }; shadow:{ color:Hex } };
   lod:Record<'streetTrees' | 'parkTrees' | 'lamps' | 'vehicles' | 'people', MinMax>;
@@ -444,6 +445,7 @@ export class CityLife {
   declare stats:Partial<LifeStats> & { idle?:boolean }; declare _anim:boolean; declare _animS:boolean; declare _animM:boolean; declare lastQuery:number; declare building:LifeCell | null; declare M:Float32Array;
   declare keepOut:((x:number, y:number) => boolean) | null; declare people:{ list:Person[]; poses:Float32Array; count:number; max:number; seq:number; simT:number };
   declare map:MapLike; declare gl:WebGL2RenderingContext | null | undefined; declare broken:boolean | undefined;
+  declare sketchTrees:SketchTrees | undefined;
   declare pT:WebGLProgram; declare pL:WebGLProgram; declare pP:WebGLProgram; declare pB:WebGLProgram; declare pX:WebGLProgram; declare pH:WebGLProgram;
   declare uT:Uniforms<TreeUniform>; declare uL:Uniforms<LampUniform>; declare uP:Uniforms<PoolUniform>; declare uB:Uniforms<BulbUniform>; declare uX:Uniforms<CrossUniform>; declare uH:Uniforms<PersonUniform>;
   declare meshT:Mesh[]; declare meshL:Mesh; declare meshH:Mesh; declare quad:WebGLBuffer; declare vehicles:VehicleRenderer; declare traffic:TrafficSim;
@@ -465,6 +467,28 @@ export class CityLife {
   lampVA(gl:WebGL2RenderingContext, mesh:Mesh):WebGLVertexArrayObject { const va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.b); for (const [loc, k, off] of [[0, 3, 0], [1, 3, 12], [2, 3, 24], [6, 1, 36]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, k, gl.FLOAT, false, 40, off) } return va }
   // the posts for a look's lamps (the 조선 pack's torches), built on first use
   lampFor(gl:WebGL2RenderingContext, LM:LampSpec):LampLook { let e = this.lamps.get(LM); if (!e) { const m = lampMesh(LM), b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, m, gl.STATIC_DRAW); const mesh = { b, n: m.length / 10 }; e = { va: this.lampVA(gl, mesh), mesh }; this.lamps.set(LM, e) } return e }
+  // 수채화: 나무를 붓 그림으로(처음 그릴 때 프로그램을 짓는다)
+  // 수채화(look.props.toy.sketch): 사람 · 가로등 프로그램을 손 선 붙인 것으로 바꿔 끼운다. 다른 모드는 원래 프로그램 그대로(처음 수채화를 켤 때만 짓는다)
+  declare inkOn:boolean | undefined; declare inkSkin:WebGLUniformLocation[] | undefined; declare progsPlain:[WebGLProgram, Uniforms<LampUniform>, WebGLProgram, Uniforms<PersonUniform>] | undefined; declare progsInk:[WebGLProgram, Uniforms<LampUniform>, WebGLProgram, Uniforms<PersonUniform>] | undefined;
+  useInk(gl:WebGL2RenderingContext, on:boolean):void {
+    if (!!this.inkOn === on) return;
+    if (on) {
+      this.progsPlain = [this.pL, this.uL, this.pH, this.uH];
+      if (!this.progsInk) {
+        const again = <K extends string>(vs:string, from:Uniforms<K>):[WebGLProgram, Uniforms<K>] => { const prog = compileProgram(gl, inkedVS(vs), FLAT_FS); return [prog, Object.fromEntries(Object.keys(from).map(name => [name, gl.getUniformLocation(prog, name)])) as Uniforms<K>] };
+        const lamp = again(LAMP_VS, this.uL), person = again(PERSON_VS, this.uH);
+        this.progsInk = [...lamp, ...person]; this.inkSkin = [gl.getUniformLocation(lamp[0], 'u_skInk')!, gl.getUniformLocation(person[0], 'u_skInk')!];
+      }
+    }
+    [this.pL, this.uL, this.pH, this.uH] = (on ? this.progsInk : this.progsPlain)!; this.inkOn = on;
+  }
+  paintTrees(gl:WebGL2RenderingContext, view:SketchTreeView, groups:[[LifeCell, Binned, number, number][], number][]):void {
+    const brush = this.sketchTrees ||= new SketchTrees(gl, compileProgram); brush.begin(gl, view);
+    for (const [list, keep] of groups) { brush.keep(gl, keep); for (const [, bin, first, count] of list) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, bin.b); for (const [loc, size, off] of [[3, 4, 0], [4, 4, 16], [5, 1, 32]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 36, first * 36 + off); gl.vertexAttribDivisor(loc, 1) }
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count) } }
+    brush.end(gl);
+  }
   _init(gl:WebGL2RenderingContext):void {
     const U = <K extends string>(p:WebGLProgram, names:readonly K[]) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)])) as Uniforms<K>;
     this.pT = compileProgram(gl, TREE_VS, FLAT_FS); this.uT = U(this.pT, ['u_matrix', 'u_mu', 'u_keep', 'u_trunkR', 'u_shadow', 'u_form', 'u_fade', 'u_lit', 'u_pal', 'u_trunk', 'u_light', 'u_shade', 'u_alpha'] as const);
@@ -698,6 +722,7 @@ export class CityLife {
     const t0 = performance.now(), { now = t0, zoom = 15, bearing = 0, dark = false, tone = 'simcity', lampPool = 1.4, cars = true, crossings = true, people = true, phone = false, reducedMotion = false, pixelRatio = 1, bounds, mapOn = true, moving = false, sun, peopleDeck = null, treeKeepOut = null } = opts;
     if (!!treeKeepOut !== !!this.keepOut) { this.keepOut = treeKeepOut; this.building = null; for (const cell of [...this.cells.values()]) this.dropCell(cell) }   // 칸의 나무는 지을 때 정해지니 켜고 끌 때 다시 짓는다
     const doS = opts.part !== 'moving', doM = opts.part !== 'static';   // 이번에 그릴 몫: 정적(칸 · 나무 · 가로등 · 바닥 무늬) · 움직이는 것(차 · 사람 · 전구)
+    const sketch = (opts.look || this.pack).props.toy?.sketch; this.useInk(gl, !!sketch);
     const look = opts.look || this.pack, LU = opts.units && opts.lifeUnits || null;   // LU: 사람 · 차 대신 유닛(스타크래프트)   // look: the mode's pack for the lamps' look(조선 팩: 횃불); cars · crossings: 모드 설정 city.life(조선: 차 · 횡단보도 없음)
     if (doS) this._animS = false; if (doM) this._animM = false; this._anim = this._animS || this._animM; if (!bounds || !mapOn || zoom < MINZ) { this._anim = this._animS = this._animM = false; this.stats.idle = true; return }
     const pack = this.pack, box:Box = [(bounds[0]! - O.x) / MU, (bounds[1]! - O.y) / MU, (bounds[2]! - O.x) / MU, (bounds[3]! - O.y) / MU];
@@ -745,6 +770,8 @@ export class CityLife {
       const lodI = zoom >= 16 ? 1 : 0, va = this.vaT[lodI]!, mesh = this.meshT[lodI]!, toFar = (rgb:number[], hex:Hex) => { const flat = hexRgb(hex); return rgb.map((value, i) => value + (flat[i]! - value) * farK) };
       const pal = T.colors[theme].map(hex => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0]! + (1 - lit[0]!) * farK, lit[1]! * (1 - farK)] : lit;
       const treeFade = (fade:number) => far && fade < .35 ? 0 : fade * treeK;   // 막 돋는 나무는 도트 한 칸도 안 돼 점으로만 보인다 — 어느 만큼 자란 뒤부터
+      if (toy?.sketch) this.paintTrees(gl, { matrix: MT, mu: MU, fade: [treeFade(fadeStreet), treeFade(fadePark)], keep: 1, bearing, pitch: opts.pitch ?? 50, colors: pal.flat(), trunk, dark, pen: toy.sketch === 'pen', mpp: MPP(zoom) }, [[draws, keepS], [pdraws, keepP]]);
+      else {
       gl.useProgram(this.pT); gl.uniformMatrix4fv(this.uT.u_matrix, false, MT); gl.uniform1f(this.uT.u_mu, MU); gl.uniform1f(this.uT.u_trunkR, Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom)));
       gl.uniform2f(this.uT.u_fade, treeFade(fadeStreet), treeFade(fadePark)); gl.uniform1f(this.uT.u_form, toy ? Number(toy.upright) : -1); gl.uniform2fv(this.uT.u_lit, treeLit); gl.uniform3fv(this.uT.u_pal, pal.flat()); gl.uniform3fv(this.uT.u_trunk, trunk); gl.uniform3fv(this.uT.u_light, light);
       gl.uniform3fv(this.uT.u_shade, hexRgb(pack.lighting.shadow.color)); gl.uniform1f(this.uT.u_alpha, 1);
@@ -758,6 +785,7 @@ export class CityLife {
         gl.depthMask(true); gl.disable(gl.BLEND); gl.uniform1f(this.uT.u_alpha, 1) }
       gl.uniform1f(this.uT.u_shadow, 0);
       pass(draws, keepS); pass(pdraws, keepP);
+      }
     }
     // ── lamps: the posts by day, glowing heads, pools and bulbs after dark ──
     // 밤 불빛(팩 night.lights, 다크 · 켰을 때): 웅덩이 · 전구는 기둥보다 먼 줌부터(lampPool.lod) 더 넓고 진하게, 차 앞불 줄기도 먼저 · 진하게
@@ -771,7 +799,7 @@ export class CityLife {
       if (LM.torch) { gl.uniform1f(this.uL.u_time, reducedMotion ? 0 : (now % 1e6) / 1000); gl.uniform3fv(this.uL.u_flame, [...hexRgb(LM.torch.flame[0]), ...hexRgb(LM.torch.flame[1])]); }
       // 횃불은 계속 흔들린다 — 불꽃(메시 끝)만 움직이는 몫이라 기둥 · 화로는 정적 층 캐시에 담긴다(한꺼번에 그릴 땐 기둥 → 불꽃 차례 그대로)
       const flameN = LM.torch && !reducedMotion ? TORCH_FLAME_VERTS : 0, bodyN = LP.mesh.n - flameN;
-      if (fadeLamp > 0 && lampDraws.length) { gl.bindVertexArray(LP.va); for (const [c, a, n] of lampDraws) { inst(c, a); if (doS) gl.drawArraysInstanced(gl.TRIANGLES, 0, bodyN, n); if (doM && flameN) gl.drawArraysInstanced(gl.TRIANGLES, bodyN, flameN, n) }
+      if (fadeLamp > 0 && lampDraws.length) { gl.bindVertexArray(LP.va); for (const [c, a, n] of lampDraws) { inst(c, a); if (doS) { const body = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, bodyN, n); if (sketch) inked(gl, this.inkSkin![0]!, sketch === 'pen', dark, pixelRatio, body); else body() } if (doM && flameN) gl.drawArraysInstanced(gl.TRIANGLES, bodyN, flameN, n) }
         if (doM && flameN) this._animM = true }
     }
     // ── cars: the simulation, then the instanced boxes ──
@@ -780,7 +808,7 @@ export class CityLife {
       const toy = look.props.toy, V = toy ? look.props.vehicles : pack.props.vehicles, dt = (now - (this.tick || now)) / 1000, grow = Math.max(toy?.car ?? 1, 5 * MPP(zoom) / V.carSizeM[0]!) * (.2 + .8 * fadeCar);
       // 그리는 배수(페이드 포함) 하나를 시뮬레이션 · 그리기에 같이 넘긴다 — 차로에 맞춰 줄이는 셈이 실제로 그린 크기로 하게
       this.traffic.step(dt, { box: vbox, cap: V.maxVisible[phone ? 'phone' : 'desktop'], fade: fadeCar, now: now / 1000, reducedMotion, grow });
-      if (!LU) this.vehicles.draw(gl, MT, MU, this.traffic.poses, this.traffic.count, { light, lit, night: dark, glass: col(pack.buildingDefaults.glass[theme]), dark: col('#2a2f33'), grow, beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5), beamAlpha: NL?.carBeam?.opacity, pixelRatio });
+      if (!LU) this.vehicles.draw(gl, MT, MU, this.traffic.poses, this.traffic.count, { light, lit, night: dark, glass: col(pack.buildingDefaults.glass[theme]), dark: col('#2a2f33'), grow, sketch: toy?.sketch ? { pen: toy.sketch === 'pen', skin: inkedVS, inked } : undefined, beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5), beamAlpha: NL?.carBeam?.opacity, pixelRatio });
       stats.cars = this.traffic.count; stats.traffic = this.traffic.stats; if (!reducedMotion && this.traffic.count) this._animM = true;
     } else this.traffic.clear();
     if (doM) this.tick = now;
@@ -797,7 +825,9 @@ export class CityLife {
         const OF = PP.outfits; gl.uniform1f(this.uH.u_era, OF ? 1 : 0);   // 조선 팩: 옷차림 6가지(팩 people.outfits · outfitWeights)
         if (OF) { const w = PP.outfitWeights || OF.map(() => 1), tot = w.reduce((a, b) => a + b, 0); let acc = 0; gl.uniform3fv(this.uH.u_jshirt, OF.flatMap(o => col(o.shirt))); gl.uniform3fv(this.uH.u_jlow, OF.flatMap(o => col(o.lower))); gl.uniform1fv(this.uH.u_jcum, w.map(x => (acc += x) / tot)) }
         gl.bindVertexArray(this.vaH); gl.bindBuffer(gl.ARRAY_BUFFER, buf); for (const [loc, k, off] of [[3, 4, 0], [4, 4, 16], [5, 3, 32]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, k, gl.FLOAT, false, 56, off); gl.vertexAttribDivisor(loc, 1) }
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, this.meshH.n, n); if (!reducedMotion) this._animM = true } }
+        const body = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, this.meshH.n, n);
+        if (sketch) inked(gl, this.inkSkin![1]!, sketch === 'pen', dark, pixelRatio, body, true); else body();
+        if (!reducedMotion) this._animM = true } }
     else this.people.list.length = 0;
     // 스타크래프트(opts.lifeUnits · opts.units — 모드 설정 city.life.units): 사람 · 차 자리에 유닛 모형(web/modes/starcraft/life_units.mts)
     if (LU && doM) { const PP = look.props.people, nP = people && fadePeople > 0 ? this.people.count : 0, nC = fadeCar > 0 && cars && !(phone && zoom < 16.3) ? this.traffic.count : 0;
@@ -924,6 +954,8 @@ export class CityLife {
   animating():boolean { return this._anim }
   dispose(gl:WebGL2RenderingContext):void {
     if (!this.gl) return; for (const c of [...this.cells.values()]) this.dropCell(c);
+    this.sketchTrees?.dispose(gl); this.sketchTrees = undefined;
+    this.useInk(gl, false); if (this.progsInk) { gl.deleteProgram(this.progsInk[0]); gl.deleteProgram(this.progsInk[2]); this.progsInk = undefined }
     for (const p of [this.pT, this.pL, this.pP, this.pB, this.pX, this.pH]) gl.deleteProgram(p);
     for (const m of [...this.meshT, ...[...this.lamps.values()].map(e => e.mesh), this.meshH]) gl.deleteBuffer(m.b); for (const e of this.lamps.values()) if (e.va !== this.vaL) gl.deleteVertexArray(e.va); gl.deleteBuffer(this.quad); for (const b of this.peopleInst) gl.deleteBuffer(b);
     for (const va of [this.vaH, this.vaQ, this.vaL, this.vaP, ...this.vaT]) gl.deleteVertexArray(va);

@@ -25,7 +25,7 @@ export const 테마_처음:StoryObj = { name: '테마 · 기준값 없음(처음
 export const 테마_누름:StoryObj = { name: '테마 · 누름', render: () => <Theme />, play: ({ canvasElement }) => freeze(canvasElement, '.theme-seg button', 'is-pressed') };
 export const 테마_포커스:StoryObj = { name: '테마 · 포커스', render: () => <div ref={focusFirst}><Theme /></div> };
 
-const OFF:CityModesProps['pressed'] = { toggleFlat: false, toggleSimcity: false, toggleJoseon: false, toggleStarcraft: false, toggleRetro: false, toggleNation: false, toggleCoaster: false };
+const OFF:CityModesProps['pressed'] = { toggleFlat: false, toggleSimcity: false, toggleJoseon: false, toggleStarcraft: false, toggleRetro: false, toggleSketch: false, toggleNation: false, toggleCoaster: false };
 const HIDDEN:CityModesProps['hidden'] = { starcraftRace: true, nationRow: true, coasterSpeed: true };
 // 롤코 · 속도 아이콘은 화면에서 본체 ICONS 글자로 넘긴다 — 스토리는 보기용 그림
 const ICONS = {

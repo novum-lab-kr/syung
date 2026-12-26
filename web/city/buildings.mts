@@ -28,6 +28,7 @@ import { smoothstep, cityMinZoom, cityGrow, cityFarLimit } from './zoom_gate.mts
 import { TileBuilder, resolvePack, classifyBuilding, STRIDE, INST_STRIDES, LOD_HI, GROW_MS, RAIL_Q, EARTH, RAD, S, num, hexRGB, POSTS } from './mesh.mts';
 import { SEOUL_CITY_STYLE } from '../modes/basic/city.mts';
 import { sunPosition } from '../lib/sun.mts';
+import { WATERCOLOR_GLSL, watercolorShader } from './watercolor_skin.mts';   // 수채화 모드의 번짐 · 펜 선(팩 watercolor)
 import { VILLAGE_GLSL, villageShader } from './village_skin.mts';   // 레트로 게임 마을 무늬(팩 village)
 import { publicKind, PUBLIC_MARK_PX, SCHOOL_SIGN_ZOOM, SCHOOL_TRACKING, schoolSignName } from '../map/building_use.mts';   // 공공 시설 이름 간판 종류(경찰 · 우체국 · 소방) — 색 · 왼쪽 표시 칸
 import { buildSignAtlas, drawNameCell, NAME_ATLAS, NameSlots, PUBLIC_LOOK, SIGN_ATLAS } from './sign_text.mts';   // 간판 글자: 업종 이름을 쓴 글자 묶음 그림(한국 상가 간판처럼)
@@ -58,7 +59,7 @@ interface RacePart { templates(R:unknown):RaceShape }
 interface GlTemplate { key:string; vbo:WebGLBuffer; ibo:WebGLBuffer; far:Range2; near:Range2; nearPhone:Range2; detail:Range2 }
 interface ModelTemplate { key:string; vbo:WebGLBuffer; ibo:WebGLBuffer; ranges:(Range2 | undefined)[]; tops:number[]; box:Range2; bytes:number }
 interface InstProgs { color?:Prog; depth?:Prog }
-interface GlCtx { color:Prog; village?:Prog; depth:Prog; inst:Partial<Record<InstKind, InstProgs>>; tpl:Partial<Record<InstKind, GlTemplate>>; model?:ModelTemplate; modelColor?:Partial<Record<string, Prog>>; modelDepth?:Prog }   // modelColor: 면 무늬(팩 race.skin)마다 하나
+interface GlCtx { color:Prog; village?:Prog; watercolor?:Prog; depth:Prog; inst:Partial<Record<InstKind, InstProgs>>; tpl:Partial<Record<InstKind, GlTemplate>>; model?:ModelTemplate; modelColor?:Partial<Record<string, Prog>>; modelDepth?:Prog }   // modelColor: 면 무늬(팩 race.skin)마다 하나
 // 지은 타일(TileBuilder.result · Worker 가 돌려준 것) — 휴대폰은 두 캔버스에 다 올린 뒤 바이트를 놓는다(null · models 는 크기만)
 type Built = ReturnType<TileBuilder['result']>;
 type BuiltChunk = Built['chunks'][number];
@@ -450,6 +451,7 @@ vec3 skin(vec3 col,vec3 glow,float seed){
 }
 #endif
 #ifdef VILLAGE${VILLAGE_GLSL}#endif
+#ifdef WATERCOLOR${WATERCOLOR_GLSL}#endif
 void shade(){
   int kind=int(v_kind+0.5),tv=int(v_bld.z+0.5),type=tv&7,crown=(tv>>3)&3,flags=int(v_bld.w+0.5),slot=int(v_misc.x+0.5);bool famFac=(tv&32)!=0;
   float seed=v_bld.x+v_bld.y*256.0,H=(v_misc.z+mod(v_misc.w,v_misc.w>=128.0?64.0:128.0)*256.0)*0.1,storeys=v_misc.w>=128.0?v_misc.y:0.0;   // storeys: 국토부 층수(a_misc.w 맨 윗 비트가 켜졌을 때 a_misc.y — mesh.mts storeyRows)
@@ -677,6 +679,19 @@ void shade(){
       else if(tD.z>0.5){wall=u_ground[type].rgb;if(type==4)solid=true;}
       else if(pattern==3){float gy=clamp(tB.y/max(winW,0.05),0.0,0.94);y0=0.5-gy*0.5;y1=0.5+gy*0.5;}   // the lobby: the bays' glass width, as tall as the ground floor's glass share asks
     }
+#ifdef WATERCOLOR
+    // 수채화: 창을 다 그리지 않는다 — 몇 층 · 몇 칸만 남기고, 남긴 창은 작게, 자리와 크기를 조금씩 흔든다. 창 하나가 몇 화소뿐이면(멀면) 아예 안 그린다. 유리벽의 창살 격자도 뺀다
+    float wcWin=1.0;
+    if(pattern==3)wallMul=1.0;
+    if(!(ground&&storefront)){
+      float rowPick=hash(vec3(seed,fIdx,93.0)),pick=hash(vec3(seed,fIdx*17.0+bIdx,91.0));
+      if(rowPick>0.25+WC_WIN||pick>WC_WIN+0.3*step(rowPick,0.3))solid=true;
+      vec2 jit=vec2(hash(vec3(seed,bIdx*3.0+fIdx,95.0)),hash(vec3(seed,bIdx+fIdx*5.0,97.0)))-0.5;
+      float sway=wcCell(vec2(v_u,v_z)*1.1+seed)-0.5,wide=min(x1-x0,0.52)*(0.85+0.3*jit.y),tall=min(y1-y0,0.5)*(0.85+0.3*jit.x),cx=0.5+jit.x*0.2+sway*0.07,cy=0.5+jit.y*0.16+sway*0.07;
+      x0=cx-wide*0.5;x1=cx+wide*0.5;y0=cy-tall*0.5;y1=cy+tall*0.5;
+      wcWin=1.0-smoothstep(0.2,0.42,max(wx,wy));
+    }
+#endif
     if(merged){float pIdx=floor(v_u/11.0+hash(vec3(seed,2.0,5.0)));wallMul*=0.96+0.08*hash(vec3(seed,pIdx,9.0));}
     if(artK>0.0){   // the top zone and the corners toned by the pack's ΔL* (lighter on dark walls, darker on light ones)
       float Yw=lum(wall*light)*wallMul,dir=lum(wall)>0.3?-1.0:1.0;
@@ -710,6 +725,12 @@ void shade(){
       }
     }
     float cov=solid?0.0:pulse(tx,x0,x1,wx)*pulse(ty,y0,y1,wy);
+#ifdef WATERCOLOR
+    cov*=wcWin;
+    // 가까울 때만: 남긴 창에 가는 창살 하나와 창턱 그늘 — 손으로 그린 창
+    float wcNear=solid?0.0:1.0-smoothstep(0.12,0.35,max(fwidth(v_u),fwidth(v_z))),wcFx=fract(tx),wcFy=fract(ty);
+    float wcFrame=wcNear*wcWin*max(0.3*(1.0-smoothstep(0.4,1.2,abs(wcFx-(x0+x1)*0.5)/max(wx,1e-4)))*pulse(wcFy,y0,y1,wy),0.26*pulse(wcFy,y0-0.08,y0-0.01,wy)*pulse(wcFx,x0-0.05,x1+0.05,wx));
+#endif
     // ambient occlusion: the base, and the corners of fitted walls
     float ao=1.0;
     if(!noAO){ao-=u_ao.x*(1.0-smoothstep(0.0,u_ao.y,v_z));if(!absU&&bays>0.0){float d=min(cA?v_u:1e3,cB?len-v_u:1e3);ao-=0.6*u_ao.x*(1.0-smoothstep(0.0,u_ao.y*1.2,d));}}
@@ -743,6 +764,9 @@ void shade(){
     float E=ground?tE.y:tE.x,h3=hash(vec3(seed,bIdx*13.0+fIdx,17.0));
     E*=tG.w>0.0?(h3<tG.w?tG.x:h3<tF.w?tG.y:tG.z):mix(0.72,1.08,h3);   // three tiers when the type has them, else each window its own
     col=mix(wallC,glassC,cov);
+#ifdef WATERCOLOR
+    col*=1.0-wcFrame;
+#endif
     col=mix(col,litC*E,min(1.0,covLit*litV*(1.0+u_nightF.x*(1.0-litMix))));   // (밤 불빛: 멀리서 창 평균으로 섞일 때 그 몫을 키운다 — 넓게 본 동네도 켜진 것처럼)
     if(doorK>0.0||canK>0.0){   // 문: 틀은 벽과 반대 밝기(밝은 벽엔 짙은 틀 · 어두운 벽엔 흰 틀), 안은 종류마다 — 집 칠한 철문(빨강 · 초록 · 남색 · 밤색, 손잡이 밝은 점) ·
       // 공장 밝은 은색 셔터(가로 줄) · 아파트 · 가게 · 사무실 · 공공 밝은 유리문(가운데 세로 틀, 밤엔 환히 켜짐). 차양: 집 짙은 처마(밤엔 문등) · 아파트 흰 콘크리트 · 가게 · 공공 천 색 · 공장 노랑 · 검정 빗금
@@ -767,6 +791,9 @@ void shade(){
     if(u_debug>3.5)col=vec3(hash(vec3(float(slot),1.0,2.0)),hash(vec3(float(slot),3.0,4.0)),hash(vec3(float(slot),5.0,6.0)))*(0.6+0.4*k);}   // 4: the material / roof slot
 #ifdef SKIN
   if(kind==4||kind==0||kind==1)col=mix(col,skin(col,u_sign[0]*(night?0.95:0.62),mod(seed,97.0)),kind==4&&slot==1?0.55:1.0);   // 밝은 조각(색 칸 1 — 흰 장갑 · 상아 · 뼈)은 옅게
+#endif
+#ifdef WATERCOLOR
+  col=watercolor(col,kind,H,seed,night);
 #endif
   o=vec4(toSrgb(col),1.0);
 }
@@ -873,7 +900,7 @@ export class CityBuildings {
     this.through = throughIndex(opts.through || THROUGH_LIST);   // osm id → the points where the viaduct crosses it (opts.through overrides the shipped list)
   }
   onAdd(map:MapLibreMap, gl:WebGL2RenderingContext) { this.map = map; this.gl = gl }   // (programs compiled on first draw: the city may never be switched on — 2026-10-10 첫 화면이 늦게 떴다)
-  onRemove(map:MapLibreMap, gl:WebGL2RenderingContext) { for (const [g, c] of this.ctx) { for (const t of this.tiles.values()) this.free(g, t); g.deleteProgram(c.color.p); if (c.village) g.deleteProgram(c.village.p); g.deleteProgram(c.depth.p) } this.ctx.clear(); this.map = null }
+  onRemove(map:MapLibreMap, gl:WebGL2RenderingContext) { for (const [g, c] of this.ctx) { for (const t of this.tiles.values()) this.free(g, t); g.deleteProgram(c.color.p); if (c.village) g.deleteProgram(c.village.p); if (c.watercolor) g.deleteProgram(c.watercolor.p); g.deleteProgram(c.depth.p) } this.ctx.clear(); this.map = null }
   // on/off, tone 'simcity' | 'coaster'(팩의 modes 항목), 'light' | 'dark', maxHeight (m; the coaster's towers are rides, not buildings)
   set(o:SetOptions) {
     // 문화유산 모델을 넣는 모드(heritage — 모드 설정 city.heritage)에서는 모드가 준 팩(basePack)에 기념물 자리 비우기를 덧붙여 쓴다(monuments.mts 머리)
@@ -918,7 +945,7 @@ export class CityBuildings {
     return c;
   }
   // 건물 색 프로그램: 팩이 게임 마을(village)이면 그 무늬를 켠 것을 처음 그릴 때 짓는다
-  colorProg(gl:WebGL2RenderingContext, C:GlCtx):Prog { return this.P.pack.village ? (C.village ||= compile(gl, VS, villageShader(FS))) : C.color }
+  colorProg(gl:WebGL2RenderingContext, C:GlCtx):Prog { const paint = this.P.pack.watercolor; if (paint) return C.watercolor ||= compile(gl, VS, watercolorShader(FS, paint)); return this.P.pack.village ? (C.village ||= compile(gl, VS, villageShader(FS))) : C.color }
   // an instance kind's template in this context (again when the pack's shape of it changes)
   template(gl:WebGL2RenderingContext, C:GlCtx, kind:InstKind):GlTemplate {
     const T = INST[kind].tpl(this.P), key = Array.from(T.verts).join(',');
