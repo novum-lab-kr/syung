@@ -949,7 +949,7 @@ var CityBuildings = class {
 			for (const t of this.tiles.values()) this.free(g, t);
 			g.deleteProgram(c.color.p);
 			if (c.village) g.deleteProgram(c.village.p);
-			if (c.watercolor) g.deleteProgram(c.watercolor.p);
+			for (const prog of c.watercolor?.values() ?? []) g.deleteProgram(prog.p);
 			g.deleteProgram(c.depth.p);
 		}
 		this.ctx.clear();
@@ -1030,7 +1030,12 @@ var CityBuildings = class {
 	}
 	colorProg(gl, C) {
 		const paint = this.P.pack.watercolor;
-		if (paint) return C.watercolor ||= compile(gl, VS, watercolorShader(FS, paint));
+		if (paint) {
+			const made = C.watercolor ??= /* @__PURE__ */ new Map();
+			let prog = made.get(paint);
+			if (!prog) made.set(paint, prog = compile(gl, VS, watercolorShader(FS, paint)));
+			return prog;
+		}
 		return this.P.pack.village ? C.village ||= compile(gl, VS, villageShader(FS)) : C.color;
 	}
 	template(gl, C, kind) {

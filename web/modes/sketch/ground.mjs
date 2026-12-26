@@ -39,12 +39,15 @@ var VS = `#version 300 es
 in vec2 a_at;uniform mat4 u_matrix;uniform vec2 u_reach,u_phase;uniform float u_tile;out vec2 v_uv;out vec2 v_at;
 void main(){v_at=a_at;vec2 d=a_at*u_reach;v_uv=u_phase+d*u_tile;gl_Position=u_matrix*vec4(d,0.0,1.0);}`;
 var FS = `#version 300 es
-precision highp float;in vec2 v_uv;in vec2 v_at;uniform sampler2D u_wash;uniform float u_mix,u_wet,u_grain,u_moss;out vec4 o;
+precision highp float;in vec2 v_uv;in vec2 v_at;uniform sampler2D u_wash;uniform float u_mix,u_wet,u_grain,u_moss,u_glaze;out vec4 o;
 vec3 paint(vec2 uv){vec4 t=texture(u_wash,uv),w=texture(u_wash,uv*0.37+vec2(0.31,0.73));
   if(u_moss>0.5){float dab=smoothstep(0.50,0.74,t.a)*smoothstep(0.40,0.62,w.r),shade=smoothstep(0.50,0.66,w.r)*0.5;return 1.0-(dab*0.5+shade)*vec3(0.24,0.17,0.24);}   // 이끼 얼룩: 물 아래 층에만
   float cloud=(t.r*0.55+w.r*0.45-0.5)*1.5;
   vec3 c=vec3(1.0+cloud);c*=mix(vec3(1.0),vec3(0.985,1.0,0.97),clamp(cloud*2.0,0.0,1.0));
-  c-=0.07*t.g*vec3(1.0,0.85,0.9);return c;}
+  c-=0.07*t.g*vec3(1.0,0.85,0.9);
+  if(u_glaze>0.0){vec4 s=texture(u_wash,vec2(uv.x*0.23+uv.y*0.09,uv.y*0.61-uv.x*0.05)+0.17);float lap=s.r*0.7+t.a*0.3,over=smoothstep(0.47,0.53,lap),wet=over*(1.0-smoothstep(0.53,0.64,lap));
+    c*=1.0-u_glaze*(0.035*over+0.05*wet)*vec3(1.0,0.9,0.95);}   // 겹친 붓질: 마른 위에 한 번 더 칠한 겹 — 경계 안쪽에 물감이 고인다(경계를 칼같이 자르면 위장 무늬처럼 보여 조금 풀었다)
+  return c;}
 void main(){
   vec3 c=mix(paint(v_uv),paint(v_uv*2.0),u_mix);
   float grain=mix(texture(u_wash,v_uv*3.0).b,texture(u_wash,v_uv*6.0).b,u_mix)-0.5;
@@ -142,6 +145,7 @@ function washLayer(map, spec, theme, moss = false) {
 			gl.uniform1f(built.at("u_wet"), spec.wash * (theme === "dark" ? .8 : 1));
 			gl.uniform1f(built.at("u_grain"), spec.grain);
 			gl.uniform1f(built.at("u_moss"), moss ? 1 : 0);
+			gl.uniform1f(built.at("u_glaze"), moss ? 0 : spec.glaze ?? 0);
 			gl.disable(gl.DEPTH_TEST);
 			gl.disable(gl.STENCIL_TEST);
 			gl.disable(gl.CULL_FACE);
@@ -169,9 +173,13 @@ function strokePattern(hex, look, ink, fine = false) {
 			alpha = edge < at - width ? 0 : 1;
 			if (Math.abs(edge - at) < width) color = line.map((value, i) => value + (fill[i] - value) * (.05 + .3 * bristle));
 		} else if (look === "stain") {
-			const deep = edge < .2 + .06 * ragged;
-			alpha = edge < .03 * ragged ? .6 : 1;
-			color = fill.map((value) => value * (deep ? .66 : .96 + .08 * bristle));
+			const deep = edge < .17 + .07 * ragged, flow = noise(u, .5, 5, 21);
+			alpha = Math.max(0, Math.min(1, (edge - .01 - .07 * ragged) / .09 + (bristle - .5) * .5)) * (.8 + .2 * flow);
+			color = fill.map((value, i) => (value + ([
+				251,
+				248,
+				238
+			][i] - value) * .1) * (deep ? .8 : .95 + .08 * bristle));
 		} else {
 			const start = look === "soft" ? .02 : .015, reach = look === "soft" ? .3 : .12;
 			alpha = Math.max(0, Math.min(1, (edge - start - reach * ragged) / (look === "soft" ? .2 : .05) + (bristle - .5) * .8)) * (look === "soft" ? .5 : .97);

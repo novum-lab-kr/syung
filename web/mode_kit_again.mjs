@@ -4063,9 +4063,9 @@ vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
     line=max((1.0-smoothstep(iw-0.5,iw+0.6,abs(side)))*room,1.0-smoothstep(iw-0.5,iw+0.6,abs(cap)));
     pool=(1.0-smoothstep(0.0,7.0,min(min(left,right),min(top,foot))+wobble*1.5))*room;   // 마르며 가장자리에 고인 물감 테
   }
-  c*=1.0-0.5*WC_BLOTCH*pool*(1.0-0.7*away);
+  c*=1.0-WC_POOL*WC_BLOTCH*pool*(1.0-0.7*away);
   if(kind==0)c*=1.0-0.15*(close+mid)*(1.0-smoothstep(0.2,0.65+1.2*mid,H-v_z+0.25*(fine-0.5)));   // 처마 밑 그늘: 지붕 바로 아래 가는 띠
-  if(!wall&&!night){   // 옥상 결: 한 방향으로 그은 가는 연필 선, 군데군데만
+  if(!wall&&!night&&WC_INK>0.0){   // 옥상 결: 한 방향으로 그은 가는 연필 선, 군데군데만(펜 선이 없는 물감 모드는 긋지 않는다)
     float way=hash(vec3(seed,3.0,5.0))<0.5?v_wm.x:v_wm.y,turn=way/1.7+0.12*wcCell(p*0.3),gap=abs(fract(turn)-0.5)/max(fwidth(turn),1e-4);
     c*=1.0-0.13*close*(1.0-smoothstep(0.3,1.1,gap))*smoothstep(0.4,0.62,wcCell(p*0.17+3.0));
     float far=way/4.6+0.1*wcCell(p*0.12),farGap=abs(fract(far)-0.5)/max(fwidth(far),1e-4);
@@ -4074,6 +4074,7 @@ vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
   line=max(line,0.62*smoothstep(0.05,0.16,jump)*(1.0-smoothstep(0.2,0.5,metre)));
   line*=1.0-0.6*smoothstep(0.7,2.2,metre);   // 멀면 선이 뭉쳐 까매지지 않게 옅게
   c=mix(c,night?vec3(0.66,0.69,0.70):vec3(0.31,0.29,0.28),line*press*WC_INK*(night?0.55:1.0));
+  c*=1.0-WC_RIM*line*(0.55+0.45*press)*(night?0.6:1.0);   // 물감 모드: 먹 선 대신 같은 색이 진하게 고인 테
   return pow(max(c,0.0),vec3(2.2));
 }
 `;
@@ -4086,7 +4087,9 @@ function watercolorShader(source, spec) {
 		WC_MOSS: num(spec.moss),
 		WC_INK: num(spec.ink),
 		WC_INKW: num(spec.inkWidth),
-		WC_WIN: num(spec.windows)
+		WC_WIN: num(spec.windows),
+		WC_POOL: num(spec.pool ?? .5),
+		WC_RIM: num(spec.rim ?? 0)
 	};
 	return source.replace("\n", "\n" + Object.entries(defs).map(([name, value]) => `#define ${name} ${value}\n`).join(""));
 }
@@ -6857,7 +6860,7 @@ var CityBuildings = class {
 			for (const t of this.tiles.values()) this.free(g, t);
 			g.deleteProgram(c.color.p);
 			if (c.village) g.deleteProgram(c.village.p);
-			if (c.watercolor) g.deleteProgram(c.watercolor.p);
+			for (const prog of c.watercolor?.values() ?? []) g.deleteProgram(prog.p);
 			g.deleteProgram(c.depth.p);
 		}
 		this.ctx.clear();
@@ -6938,7 +6941,12 @@ var CityBuildings = class {
 	}
 	colorProg(gl, C) {
 		const paint = this.P.pack.watercolor;
-		if (paint) return C.watercolor ||= compile$1(gl, VS$12, watercolorShader(FS$10, paint));
+		if (paint) {
+			const made = C.watercolor ??= /* @__PURE__ */ new Map();
+			let prog = made.get(paint);
+			if (!prog) made.set(paint, prog = compile$1(gl, VS$12, watercolorShader(FS$10, paint)));
+			return prog;
+		}
 		return this.P.pack.village ? C.village ||= compile$1(gl, VS$12, villageShader(FS$10)) : C.color;
 	}
 	template(gl, C, kind) {

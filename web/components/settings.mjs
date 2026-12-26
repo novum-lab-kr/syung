@@ -129,6 +129,18 @@ var ICON = {
 		"aria-hidden": "true",
 		children: /* @__PURE__ */ a("path", { d: "M4 4h4v4H4zM10 4h4v4h-4zM16 10h4v4h-4zM10 10h4v4h-4zM4 16h4v4H4zM16 16h4v4h-4z" })
 	}),
+	watercolor: /* @__PURE__ */ a("svg", {
+		viewBox: "0 0 24 24",
+		width: "20",
+		height: "20",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.9",
+		"stroke-linecap": "round",
+		"stroke-linejoin": "round",
+		"aria-hidden": "true",
+		children: /* @__PURE__ */ a("path", { d: "M20 4 11.5 12.5M9.5 12a3 3 0 0 1 3 3c0 3-3.5 5-8 4.5 1.5-1 2-2.5 2-4a3 3 0 0 1 3-3.5zM20 4l-5.5 10.5M20 4 9.5 9.5" })
+	}),
 	sketch: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",
 		width: "20",
@@ -460,6 +472,14 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 			desc: tr("펜으로 그린 서울을 거닐어요"),
 			icon: /* @__PURE__ */ a(Icon, { children: ICON.sketch }),
 			pressed: pressed.toggleSketch,
+			onSwitch
+		}),
+		/* @__PURE__ */ a(ModeSwitch, {
+			id: "toggleWatercolor",
+			name: tr("수채화"),
+			desc: tr("물감으로 그린 서울을 거닐어요"),
+			icon: /* @__PURE__ */ a(Icon, { children: ICON.watercolor }),
+			pressed: pressed.toggleWatercolor,
 			onSwitch
 		}),
 		SHOW_NATION && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(ModeSwitch, {

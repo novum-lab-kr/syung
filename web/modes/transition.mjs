@@ -15,6 +15,7 @@ var CITY_FAMILY = Object.freeze([
 	"joseon",
 	"retro",
 	"sketch",
+	"watercolor",
 	...STARCRAFT,
 	...NATIONS
 ]);

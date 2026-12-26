@@ -220,6 +220,7 @@ var loaded = false;
 var asked = false;
 var shown = "";
 var watching = false;
+var inked = "";
 var fonts = /* @__PURE__ */ new Map();
 var icons = /* @__PURE__ */ new Map();
 var painted = /* @__PURE__ */ new Map();
@@ -242,6 +243,15 @@ function nightLetters(map) {
 	}
 }
 function sketchIcons(map) {
+	if (inked && inked !== stroke) {
+		for (const [id, { width, height, data }] of icons) if (map.hasImage(id)) map.updateImage(id, {
+			width,
+			height,
+			data: sketchIcon(data, width, stroke)
+		});
+		registerPlaceLook({ ...placeLook }, `.${SCREEN}`);
+	}
+	inked = stroke;
 	for (const id of map.listImages()) if (id.startsWith("poi-") && !icons.has(id)) {
 		const { width, height, data } = map.getImage(id).data;
 		if (width !== height) continue;
@@ -264,6 +274,7 @@ function restore(map) {
 	fonts.clear();
 	icons.clear();
 	painted.clear();
+	inked = "";
 }
 function applyWatercolorLabels(map, options) {
 	const key = options.stroke ? `${options.stroke}-${options.theme}` : "";

@@ -211,4 +211,4 @@ var SKETCH_DELTA = mergeSettings(COMMON, {
 		"#76656F"
 	], pair("#6B625A", "#4B4C50"), 3, "pen")
 });
-export { SKETCH_DELTA };
+export { COMMON, SKETCH_DELTA, families, pair, roads, roofs, treeProps };

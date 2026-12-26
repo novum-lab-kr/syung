@@ -120,6 +120,8 @@ import { strokeLook } from "./modes/sketch/strokes.mjs";
 import { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signCollisionLayout, signRows, signTextSize } from "./lib/station_signs.mjs";
 import { applyWatercolorLabels } from "./modes/sketch/labels.mjs";
 import { setShaderLook } from "./lib/shader_look.mjs";
+import "./modes/watercolor/style.mjs";
+import watercolor_default from "./modes/watercolor/index.mjs";
 import "./city/watercolor_trees.mjs";
 import "./modes/retro/style.mjs";
 import "./modes/retro/village.mjs";
@@ -183,6 +185,7 @@ var modes = createModeRegistry([
 	...starcraft_default,
 	retro_default,
 	sketch_default,
+	watercolor_default,
 	...nations_default,
 	flat_default
 ]);
@@ -3996,6 +3999,7 @@ function showModeButtons(want) {
 	settingsMenu.press("toggleJoseon", want === "joseon");
 	settingsMenu.press("toggleRetro", want === "retro");
 	settingsMenu.press("toggleSketch", want === "sketch");
+	settingsMenu.press("toggleWatercolor", want === "watercolor");
 	settingsMenu.press("toggleFlat", want === "flat");
 	showNation(want);
 	settingsMenu.press("toggleCoaster", want === "coaster");
@@ -4174,6 +4178,9 @@ function setRetro(on) {
 function setSketch(on) {
 	return on ? modeCtl.request("sketch") : offFamily(["sketch"]);
 }
+function setWatercolor(on) {
+	return on ? modeCtl.request("watercolor") : offFamily(["watercolor"]);
+}
 function setFlat(on) {
 	return on ? modeCtl.request("flat") : offFamily(["flat"]);
 }
@@ -4195,6 +4202,7 @@ settingsMenu.on({
 		toggleStarcraft: () => setStarcraft(!STARCRAFT.includes(modeCtl.desired)),
 		toggleRetro: () => setRetro(modeCtl.desired !== "retro"),
 		toggleSketch: () => setSketch(modeCtl.desired !== "sketch"),
+		toggleWatercolor: () => setWatercolor(modeCtl.desired !== "watercolor"),
 		toggleFlat: () => setFlat(modeCtl.desired !== "flat"),
 		toggleNation: () => setNation(!NATIONS.includes(modeCtl.desired)),
 		toggleCoaster: () => setCoaster(modeCtl.desired !== "coaster")
@@ -4669,6 +4677,7 @@ settingsMenu.on({ language: (choice) => {
 		"toggleStarcraft",
 		"toggleRetro",
 		"toggleSketch",
+		"toggleWatercolor",
 		"toggleFlat",
 		"toggleNation",
 		"toggleCoaster"
@@ -4813,6 +4822,10 @@ window.__subwayWebGL = {
 	setSketch,
 	get sketch() {
 		return modeCtl.current === "sketch";
+	},
+	setWatercolor,
+	get watercolor() {
+		return modeCtl.current === "watercolor";
 	},
 	setFlat,
 	get flat() {
