@@ -75,7 +75,7 @@ interface PathEdge { xs:Float64Array; ys:Float64Array; cum:Float64Array; len:num
 interface Walk { e:Edge | PathEdge; side:number; off:number; zone:number; live:number; len:number; path:boolean }
 // z14 타일 하나(셀): render 가 만들고 build(생성기)가 채운다
 interface LifeCell {
-  key:string; x:number; y:number; box:Box; state:'pending' | 'building' | 'ready'; tries:number; retryAt?:number; bare?:boolean;
+  key:string; x:number; y:number; box:Box; state:'pending' | 'building' | 'ready'; tries:number; retryAt?:number; readyAt?:number; bare?:boolean;
   gen?:Generator<undefined, void> | null; s0?:number; cur?:number; maxStep?:number; cpuMs?:number; phases?:[string, number][]; ms?:number;
   counts?:Partial<Record<'trees' | 'street' | 'lamps' | 'cross' | 'edges' | 'walks', number>>;
   inGraph?:boolean; inBuilding?:(x:number, y:number, m:number) => boolean; exitSpots?:Map<string, XY>;
@@ -113,6 +113,7 @@ const EARTH = 40075016.685578488, ORIGIN:XY = [126.978, 37.5665];
 const mercX = (lon:number) => lon / 360 + .5, mercY = (lat:number) => .5 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / (2 * Math.PI);
 const O = { x: mercX(ORIGIN[0]), y: mercY(ORIGIN[1]) }, MU = 1 / (EARTH * Math.cos(ORIGIN[1] * Math.PI / 180));   // one local metre, in mercator units (a mercator metre: true metres × 0.3 % across Seoul)
 const toM = (lon:number, lat:number):XY => [(mercX(lon) - O.x) / MU, (mercY(lat) - O.y) / MU];
+const GROW_MS = 700;   // 막 지은 칸의 나무가 다 돋는 시간(붓 · 펜 나무만)
 const CELL_Z = 14, MINZ = 14.5, RASTER = 4;   // cells are the source's z14 tiles; nothing below MINZ; the water / landcover mask's cell (m)
 const smooth = (a:number, b:number, x:number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) };
 const ROAD = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service']);
@@ -452,9 +453,9 @@ export class CityLife {
   declare meshT:Mesh[]; declare meshL:Mesh; declare meshH:Mesh; declare quad:WebGLBuffer; declare vehicles:VehicleRenderer; declare traffic:TrafficSim;
   declare peopleInst:WebGLBuffer[]; declare ping:number;
   declare vaH:WebGLVertexArrayObject; declare vaQ:WebGLVertexArrayObject; declare vaL:WebGLVertexArrayObject; declare vaT:WebGLVertexArrayObject[]; declare vaP:WebGLVertexArrayObject;
-  declare lamps:Map<LampSpec, LampLook>; declare lastFrame:number | undefined; declare tick:number | undefined; declare ptick:number | undefined;
+  declare lamps:Map<LampSpec, LampLook>; declare lastFrame:number | undefined; declare fresh:Map<LifeCell, [number, number]>; declare tick:number | undefined; declare ptick:number | undefined;
   constructor({ pack = SEOUL as unknown as LifePack, exits = () => [], deck = () => null }:LifeOptions = {}) {
-    this.pack = pack; this.exits = exits; this.deck = deck; this.cells = new Map(); this.spotMemo = new Map(); this.spotAtMemo = new Map(); this.spotGen = 0; this.keepOut = null; this.graph = new RoadGraph(); this.stats = {}; this._anim = false; this._animS = false; this._animM = false; this.lastQuery = 0; this.building = null;
+    this.fresh = new Map(); this.pack = pack; this.exits = exits; this.deck = deck; this.cells = new Map(); this.spotMemo = new Map(); this.spotAtMemo = new Map(); this.spotGen = 0; this.keepOut = null; this.graph = new RoadGraph(); this.stats = {}; this._anim = false; this._animS = false; this._animM = false; this.lastQuery = 0; this.building = null;
     this.M = new Float32Array(16);
     this.people = { list: [], poses: new Float32Array(400 * 14), count: 0, max: 400, seq: 0, simT: 0 };   // seq: ids; simT: walked time (s)
   }
@@ -485,7 +486,9 @@ export class CityLife {
   }
   paintTrees(gl:WebGL2RenderingContext, view:SketchTreeView, groups:[[LifeCell, Binned, number, number][], number][]):void {
     const brush = this.sketchTrees ||= new SketchTrees(gl, compileProgram); brush.begin(gl, view);
-    for (const [list, keep] of groups) { brush.keep(gl, keep); for (const [, bin, first, count] of list) {
+    let last = NaN;   // 바뀔 때만 넣는다 — 묶음마다 넣으면 값이 같아도 장마다 2~3ms 더 든다(강남 · 2026-12-27)
+    for (const [at, [list, keep]] of groups.entries()) { for (const [cell, bin, first, count] of list) {
+      const own = this.fresh.get(cell)?.[at] ?? keep; if (own !== last) brush.keep(gl, last = own);
       gl.bindBuffer(gl.ARRAY_BUFFER, bin.b); for (const [loc, size, off] of [[3, 4, 0], [4, 4, 16], [5, 1, 32]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 36, first * 36 + off); gl.vertexAttribDivisor(loc, 1) }
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count) } }
     brush.end(gl);
@@ -677,7 +680,7 @@ export class CityLife {
     cell.trees = binned(street, 9); cell.ptrees = binned(park, 9); cell.lamps = binned(lamps, 4); cell.walks = walks; cell.hot = hot;
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     cell.ms = performance.now() - t0; cell.counts = { trees: trees.length / 9, street: street.length / 9, lamps: lamps.length / 4, edges: edges.length, walks: walks.length };
-    mark('gpu'); cell.state = 'ready'; this.spotsChanged();
+    mark('gpu'); cell.state = 'ready'; cell.readyAt = performance.now(); this.spotsChanged();
   }
   // 소품 목록을 칸의 8×8 작은 칸 차례로 줄 세워 GPU 에 올린다(cell.sub 도 여기서 정한다)
   binned(cell:LifeCell, arr:number[], stride:number):Binned {
@@ -712,6 +715,31 @@ export class CityLife {
     const cx0 = Math.max(0, Math.floor((box[0]! - bx0) / sx)), cx1 = Math.min(SUB - 1, Math.floor((box[2]! - bx0) / sx)), cy0 = Math.max(0, Math.floor((box[1]! - by0) / sy)), cy1 = Math.min(SUB - 1, Math.floor((box[3]! - by0) / sy));
     for (let cy = cy0; cy <= cy1; cy++) { const a = B.start[cy * SUB + cx0]!, b = B.start[cy * SUB + cx1 + 1]!; if (b > a) out.push([a, b - a]) }
     return out;
+  }
+  // 상자 안의 수: 걸친 작은 칸은 걸친 넓이만큼만 센다 — 통째로 세면 지도를 조금 밀어 한 줄이 들고 날 때 수가 뛰고, 남기는 비율(keep)도 뛰어 화면의 나무가 한꺼번에 작아지거나 사라진다(2026-12-26)
+  // 상자는 반 칸씩 넓힌다: 통째로 세던 수의 평균과 같아 보이는 나무 수(상한)가 그대로다
+  within(cell:LifeCell, prop:BinnedKey, box:number[]):number {
+    const B = cell[prop]; if (!B || !B.n) return 0; const { SUB, sx, sy } = cell.sub!, [bx0, by0] = cell.box; let total = 0;
+    const part = (at:number, size:number, low:number, high:number) => Math.max(0, Math.min(1, (high - at) / size) - Math.max(0, (low - at) / size));
+    for (let cy = 0; cy < SUB; cy++) { const down = part(by0 + cy * sy, sy, box[1]! - sy / 2, box[3]! + sy / 2); if (!down) continue;
+      for (let cx = 0; cx < SUB; cx++) total += (B.start[cy * SUB + cx + 1]! - B.start[cy * SUB + cx]!) * down * part(bx0 + cx * sx, sx, box[0]! - sx / 2, box[2]! + sx / 2) }
+    return total;
+  }
+  // 붓 · 펜 나무의 남기는 비율: 길 나무 먼저, 공원 나무는 남은 몫. 막 지은 칸은 GROW_MS 동안 고르게 섞는다 — 이미 보이던 나무는 서서히 줄고, 새 칸의 나무(fresh)는 제 비율까지 하나씩 돋는다
+  evenKeep(box:number[], cap:number, fadeStreet:number, fadePark:number):{ keepS:number; keepP:number; nS:number; nP:number } {
+    const cells = [...this.cells.values()].filter(c => c.state === 'ready').sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0))
+      .map(cell => ({ cell, street: this.within(cell, 'trees', box), park: this.within(cell, 'ptrees', box), grown: smooth(0, GROW_MS, this.lastFrame! - (cell.readyAt ?? -Infinity)) }));
+    const most = 1.01, blend = (done?:LifeCell) => {   // done: 이 칸은 다 돋은 것으로 친다
+      let keepS = most, keepP = most, nS = 0, nP = 0;
+      for (const { cell, street, park, grown } of cells) {
+        nS += street; nP += park; const part = cell === done ? 1 : grown, used = nS * fadeStreet;
+        keepS += (Math.min(most, cap / Math.max(1e-6, used)) - keepS) * part; keepP += (Math.min(most, Math.max(0, cap - used) / Math.max(1e-6, nP * fadePark)) - keepP) * part;
+      }
+      return { keepS, keepP, nS, nP };
+    };
+    this.fresh.clear();
+    for (const { cell, grown } of cells) if (grown < 1) { const own = blend(cell), from = (keep:number) => keep * grown - .03 * (1 - grown); this.fresh.set(cell, [from(own.keepS), from(own.keepP)]); this._animS = true }   // -.03: 셰이더의 문턱 폭 밖이라 한 그루도 안 보인다
+    return blend();
   }
 
   // ── the frame ───────────────────────────────────────────────────────────────────────────────
@@ -766,7 +794,8 @@ export class CityLife {
       for (const c of ready) { for (const [a, n] of this.ranges(c, 'trees', box)) nS += n; for (const [a, n] of this.ranges(c, 'ptrees', box)) nP += n;
         for (const r of this.ranges(c, 'trees', vbox)) draws.push([c, c.trees!, ...r]); for (const r of this.ranges(c, 'ptrees', vbox)) pdraws.push([c, c.ptrees!, ...r]) }
       // the cap (what is in frame): the street trees first, the park trees take what is left
-      const keepS = nS * fadeStreet > cap ? cap / (nS * fadeStreet) : 1.01, keepP = nP * fadePark > Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) ? Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) / (nP * fadePark) : 1.01;
+      let keepS = nS * fadeStreet > cap ? cap / (nS * fadeStreet) : 1.01, keepP = nP * fadePark > Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) ? Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) / (nP * fadePark) : 1.01;
+      if (toy?.sketch) ({ keepS, keepP, nS, nP } = this.evenKeep(box, cap, fadeStreet, fadePark));
       stats.trees = Math.round(Math.min(nS * fadeStreet, cap) + Math.min(nP * fadePark, Math.max(0, cap - Math.min(nS * fadeStreet, cap)))); stats.treeCand = nS + nP;
       const lodI = zoom >= 16 ? 1 : 0, va = this.vaT[lodI]!, mesh = this.meshT[lodI]!, toFar = (rgb:number[], hex:Hex) => { const flat = hexRgb(hex); return rgb.map((value, i) => value + (flat[i]! - value) * farK) };
       const pal = T.colors[theme].map(hex => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0]! + (1 - lit[0]!) * farK, lit[1]! * (1 - farK)] : lit;
