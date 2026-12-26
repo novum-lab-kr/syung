@@ -59,7 +59,7 @@ interface RacePart { templates(R:unknown):RaceShape }
 interface GlTemplate { key:string; vbo:WebGLBuffer; ibo:WebGLBuffer; far:Range2; near:Range2; nearPhone:Range2; detail:Range2 }
 interface ModelTemplate { key:string; vbo:WebGLBuffer; ibo:WebGLBuffer; ranges:(Range2 | undefined)[]; tops:number[]; box:Range2; bytes:number }
 interface InstProgs { color?:Prog; depth?:Prog }
-interface GlCtx { color:Prog; village?:Prog; watercolor?:Prog; depth:Prog; inst:Partial<Record<InstKind, InstProgs>>; tpl:Partial<Record<InstKind, GlTemplate>>; model?:ModelTemplate; modelColor?:Partial<Record<string, Prog>>; modelDepth?:Prog }   // modelColor: 면 무늬(팩 race.skin)마다 하나
+interface GlCtx { color:Prog; village?:Prog; watercolor?:Map<object, Prog>; depth:Prog; inst:Partial<Record<InstKind, InstProgs>>; tpl:Partial<Record<InstKind, GlTemplate>>; model?:ModelTemplate; modelColor?:Partial<Record<string, Prog>>; modelDepth?:Prog }   // modelColor: 면 무늬(팩 race.skin)마다 하나
 // 지은 타일(TileBuilder.result · Worker 가 돌려준 것) — 휴대폰은 두 캔버스에 다 올린 뒤 바이트를 놓는다(null · models 는 크기만)
 type Built = ReturnType<TileBuilder['result']>;
 type BuiltChunk = Built['chunks'][number];
@@ -900,7 +900,7 @@ export class CityBuildings {
     this.through = throughIndex(opts.through || THROUGH_LIST);   // osm id → the points where the viaduct crosses it (opts.through overrides the shipped list)
   }
   onAdd(map:MapLibreMap, gl:WebGL2RenderingContext) { this.map = map; this.gl = gl }   // (programs compiled on first draw: the city may never be switched on — 2026-10-10 첫 화면이 늦게 떴다)
-  onRemove(map:MapLibreMap, gl:WebGL2RenderingContext) { for (const [g, c] of this.ctx) { for (const t of this.tiles.values()) this.free(g, t); g.deleteProgram(c.color.p); if (c.village) g.deleteProgram(c.village.p); if (c.watercolor) g.deleteProgram(c.watercolor.p); g.deleteProgram(c.depth.p) } this.ctx.clear(); this.map = null }
+  onRemove(map:MapLibreMap, gl:WebGL2RenderingContext) { for (const [g, c] of this.ctx) { for (const t of this.tiles.values()) this.free(g, t); g.deleteProgram(c.color.p); if (c.village) g.deleteProgram(c.village.p); for (const prog of c.watercolor?.values() ?? []) g.deleteProgram(prog.p); g.deleteProgram(c.depth.p) } this.ctx.clear(); this.map = null }
   // on/off, tone 'simcity' | 'coaster'(팩의 modes 항목), 'light' | 'dark', maxHeight (m; the coaster's towers are rides, not buildings)
   set(o:SetOptions) {
     // 문화유산 모델을 넣는 모드(heritage — 모드 설정 city.heritage)에서는 모드가 준 팩(basePack)에 기념물 자리 비우기를 덧붙여 쓴다(monuments.mts 머리)
@@ -945,7 +945,8 @@ export class CityBuildings {
     return c;
   }
   // 건물 색 프로그램: 팩이 게임 마을(village)이면 그 무늬를 켠 것을 처음 그릴 때 짓는다
-  colorProg(gl:WebGL2RenderingContext, C:GlCtx):Prog { const paint = this.P.pack.watercolor; if (paint) return C.watercolor ||= compile(gl, VS, watercolorShader(FS, paint)); return this.P.pack.village ? (C.village ||= compile(gl, VS, villageShader(FS))) : C.color }
+  colorProg(gl:WebGL2RenderingContext, C:GlCtx):Prog { const paint = this.P.pack.watercolor; if (paint) { const made = C.watercolor ??= new Map(); let prog = made.get(paint); if (!prog) made.set(paint, prog = compile(gl, VS, watercolorShader(FS, paint))); return prog }   // 그림체(팩의 watercolor 묶음)마다 하나 — 한 칸이면 스케치 ↔ 수채화를 바로 오갈 때 앞 모드 셰이더가 남는다(2026-12-27)
+    return this.P.pack.village ? (C.village ||= compile(gl, VS, villageShader(FS))) : C.color }
   // an instance kind's template in this context (again when the pack's shape of it changes)
   template(gl:WebGL2RenderingContext, C:GlCtx, kind:InstKind):GlTemplate {
     const T = INST[kind].tpl(this.P), key = Array.from(T.verts).join(',');

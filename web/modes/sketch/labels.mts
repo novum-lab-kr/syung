@@ -126,7 +126,7 @@ export function sketchIcon(source:ArrayLike<number>, side:number, look:Stroke):U
 }
 
 // ---- 켜고 끄기 ----
-let loaded = false, asked = false, shown = '', watching = false;
+let loaded = false, asked = false, shown = '', watching = false, inked:Stroke | '' = '';   // inked: 장소 아이콘을 지금 어느 그림체로 바꿔 놨나
 const fonts = new Map<string, unknown>(), icons = new Map<string, { width:number; height:number; data:Uint8Array }>(), painted = new Map<string, unknown>();
 function letterLayers(map:MapLibreMap) {
   for (const id of map.getLayersOrder()) {
@@ -140,6 +140,12 @@ function nightLetters(map:MapLibreMap) {
   for (const [name, color] of Object.entries(NIGHT_TEXT)) for (const id of [name, `${name}-latin`]) if (map.getLayer(id)) { map.setPaintProperty(id, 'text-color', color); map.setPaintProperty(id, 'text-halo-color', TONE.dark.halo) }
 }
 function sketchIcons(map:MapLibreMap) {
+  // 스케치 ↔ 수채화를 바로 오가면 이미 바꾼 아이콘이 앞 그림체로 남는다 — 원본에서 새 그림체로 다시 그린다
+  if (inked && inked !== stroke) {
+    for (const [id, { width, height, data }] of icons) if (map.hasImage(id)) map.updateImage(id, { width, height, data: sketchIcon(data, width, stroke) });
+    registerPlaceLook({ ...placeLook }, `.${SCREEN}`);   // 지붕 이름표(city/roof_labels.mts)는 모양 객체가 바뀔 때만 아이콘 캐시를 비운다 — 꼭 지도 그림을 다시 그린 뒤에(거꾸로면 옛 그림이 다시 담긴다)
+  }
+  inked = stroke;
   for (const id of map.listImages()) if (id.startsWith('poi-') && !icons.has(id)) {
     const { width, height, data } = map.getImage(id)!.data;
     if (width !== height) continue;
@@ -150,7 +156,7 @@ function restore(map:MapLibreMap) {
   for (const [id, font] of fonts) if (map.getLayer(id)) map.setLayoutProperty(id, 'text-font', font as string[]);
   for (const [id, image] of icons) map.updateImage(id, image);
   for (const [property, value] of painted) map.setPaintProperty('routes', property as 'line-pattern', value as string);
-  fonts.clear(); icons.clear(); painted.clear();
+  fonts.clear(); icons.clear(); painted.clear(); inked = '';
 }
 // 돌려주는 값: 셰이더 글자판이 쓸 글꼴(아직 안 왔으면 undefined). 글꼴이 오면 onFont 로 다시 부르게 한다
 export function applyWatercolorLabels(map:MapLibreMap, options:{ stroke:Stroke | null; theme:Theme; colors:readonly string[]; onFont:() => void }):string | undefined {

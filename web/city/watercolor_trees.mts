@@ -29,7 +29,7 @@ void main(){
   float soft = max(fwidth(v_q.y), 1e-4), near = 1. - smoothstep(.03, .11, soft), seed = v_tree.x; vec3 ink = u_dark > .5 ? vec3(.62, .66, .66) : vec3(.25, .24, .24);
   // 발치에 번진 먹: 또렷한 그림자 대신
   float smudge = 1. - length(vec2(v_q.x / (v_tree.z > 1.5 ? .52 : .34), (v_q.y - .02) / .085));
-  lay(u_dark > .5 ? vec3(.07, .10, .10) : mix(vec3(.23, .31, .25), v_leaf * .5, .35), smoothstep(0., .75, smudge + (noise(v_q * vec2(9., 26.) + seed) - .5) * .9) * mix(.55, .22, u_pen));
+  lay(u_dark > .5 ? vec3(.07, .10, .10) : mix(vec3(.23, .31, .25), v_leaf * .5, .35), smoothstep(0., .75, smudge + (noise(v_q * vec2(9., 26.) + seed) - .5) * .9) * mix(.4, .22, u_pen));
   if (v_tree.y > 1.5) {   // 벚꽃: 갈라진 가지 위에 성긴 꽃 구름
     vec2 q = v_q + vec2((noise(vec2(v_q.y * 5., seed)) - .5) * .06 * v_q.y, 0.);
     float lean = hash(vec2(seed, 3.)) * .12 - .06, wood = twig(q, vec2(0., -.02), vec2(lean, .42), .032);
@@ -42,6 +42,7 @@ void main(){
     lay(c, cloud * mix(.95, .68, smoothstep(.5, .72, fine) * near));
     lay(u_trunk, (1. - smoothstep(-soft, soft, wood)) * .5 * near);
     lay(ink, u_pen * near * (1. - smoothstep(0., .022 + soft * 1.1, abs(field - .06))) * (.3 + .65 * wide));
+    lay(v_leaf * vec3(.74, .56, .62), (1. - u_pen) * near * cloud * (1. - smoothstep(0., .05 + soft * 1.2, abs(field - .05))) * (.25 + .4 * wide));   // 물감: 펜 선 대신 꽃 구름 가장자리에 고인 짙은 테
   } else {   // 길쭉한 나무: 가는 줄기 위에 세로로 찍은 붓자국. 뒤 그루부터 옅게
     for (float k = v_tree.z - 1.; k > -.5; k -= 1.) {
       float own = seed + k * 17.3, tall = k < .5 ? 1. : .72 + .2 * hash(vec2(own, 1.)), at = k < .5 ? (v_tree.z > 1.5 ? -.04 : 0.) : (k < 1.5 ? .27 : -.3) + .06 * hash(vec2(own, 2.));
@@ -53,8 +54,9 @@ void main(){
       float lit = dab * .55 * near + mass * .6 + (q.x < 0. ? .12 : -.04) + (q.y - .5) * .25; vec3 c = v_leaf * mix(.56, 1.16, (smoothstep(.34, .41, lit) + smoothstep(.56, .63, lit)) * .5) * (1. - .06 * k);   // 잎 뭉치 농담 3단
       if (u_pen > .5) c = mix(c, v_leaf * 1.08, .5);
       lay(c, leaf * mix(.98, .8, smoothstep(.58, .8, dab) * near) * (1. - .08 * k));
-      lay(v_leaf * .5, leaf * near * (1. - smoothstep(0., .035, abs(noise(vec2(q.x * 26. + q.y * 15. * sign(q.x), q.y * 5.) + own) - .5))) * .46);   // 가는 가지: 줄기에서 비껴 나간 짙은 결
+      lay(v_leaf * .5, leaf * near * (1. - smoothstep(0., .035, abs(noise(vec2(q.x * 26. + q.y * 15. * sign(q.x), q.y * 5.) + own) - .5))) * mix(.16, .46, u_pen));   // 가는 가지: 줄기에서 비껴 나간 짙은 결
       lay(ink, u_pen * near * (1. - smoothstep(0., .007 + soft * .9, abs(field - .008))) * step(.12, q.y) * (.4 + .6 * mass));
+      lay(v_leaf * .52, (1. - u_pen) * near * leaf * (1. - smoothstep(0., .02 + soft * 1.2, abs(field - .016))) * (.35 + .4 * mass));   // 물감: 펜 선 대신 잎 덩이 가장자리에 고인 짙은 테 — 겹친 나무가 한 덩어리로 뭉개지지 않게
     }
   }
   if (paint.a < .04) discard;
@@ -95,7 +97,7 @@ void main(){ sk_main();
 const AROUND = [[1, .35], [-.35, 1], [-1, -.35], [.35, -1]] as const;
 // small(사람): 몸이 몇 화소뿐이라 테두리를 얇고 옅게 두르고 옷 색을 밝힌다 — 아니면 어두운 덩어리로 뭉친다
 export function inked(gl:WebGL2RenderingContext, at:WebGLUniformLocation | null, pen:boolean, dark:boolean, pixelRatio:number, draw:() => void, small = false):void {
-  const wide = (pen ? 1.15 : .95) * pixelRatio * (small ? .9 : 1.5), strength = (pen ? .95 : .6) * (small ? .6 : 1) * (dark ? -1 : 1);
+  const wide = (pen ? 1.15 : .95) * pixelRatio * (small ? .9 : 1.5), strength = (pen ? .95 : .14) * (small ? .6 : 1) * (dark ? -1 : 1);   // 물감: 먹은 거의 섞지 않는다 — 테두리는 같은 색의 진한 물감(v_col * .5)
   for (const [x, y] of AROUND) { gl.uniform4f(at, x * wide / gl.drawingBufferWidth, y * wide / gl.drawingBufferHeight, strength, 0); draw() }
   gl.uniform4f(at, small && !dark ? .35 : 0, 0, 0, dark || small ? 0 : pen ? .2 : .12); draw();
 }

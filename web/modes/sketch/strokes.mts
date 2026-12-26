@@ -32,6 +32,23 @@ vec3 skEdge(vec3 c,vec3 deep,float edge,float unit,float along,float size,float 
   return mix(c,deep*mix(.74,1.12,night),(1.-smoothstep(.4,mix(1.8,3.6,fit),px+shake*3.*fit))*press*mix(.45,.7,fit));
 #endif
 }
+#ifndef SK_PEN
+// 아래 셋은 물감(수채화) 전용 — 선로 · 열차 · 버스만 부른다(출구 · 승강장 띠는 위의 skFill · skEdge 그대로)
+// 색을 종이 쪽으로 풀고 채도를 조금 낮춘다: 색조(호선 구분)는 그대로
+vec3 skTone(vec3 c,float night){return mix(mix(c,vec3(dot(c,vec3(.3,.59,.11))),.14),skPaper(night),.16);}
+// 물감 농담: 넓은 얼룩으로 진해졌다 옅어지고(keep 이 작을수록 종이가 더 비친다) 종이 결이 얹힌다. 결은 무늬가 화소보다 촘촘해지면(멀면) 뺀다 — 밀 때 자글거리지 않게
+vec3 skWash(vec3 c,vec2 p,float keep,float night){
+  float wide=skNoise(p*.16+3.),mid=skNoise(p*.55+11.),grain=skNoise(p*3.1+29.),far=smoothstep(.12,.4,(fwidth(p.x)+fwidth(p.y))*3.1);
+  c=mix(skTone(c,night),skPaper(night),clamp(mix(.5,.08,keep)+(wide*.6+mid*.4-.5)*.7,0.,.85));
+  c*=1.-.06*smoothstep(.46,.58,mid)*(1.-smoothstep(.58,.74,mid));   // 물자국 테
+  return c*mix(.95+.1*grain,1.,far);
+}
+// 번진 가장자리: 가는 선 대신 넓게 고인 테 — 가장자리로 갈수록 진하고 굵기 · 세기가 흔들린다(인자는 skEdge 와 같다)
+vec3 skPool(vec3 c,vec3 deep,float edge,float unit,float along,float size,float night){
+  float shake=skNoise(vec2(along*.3,5.))-.5,press=.5+.5*skNoise(vec2(along*.13,9.)),px=edge/max(unit,1e-5),fit=smoothstep(5.,38.,size);
+  return mix(c,mix(c,skTone(deep,night),.7)*mix(.86,1.08,night),(1.-smoothstep(0.,mix(2.2,7.,fit),px+shake*4.*fit))*press*mix(.4,.6,fit));
+}
+#endif
 `;
 const swap = (source:string, from:string, to:string) => { if (!source.includes(from)) throw new Error('수채화 셰이더: 바꿀 자리를 못 찾음 — ' + from.slice(0, 40)); return source.replace(from, to) };
 const FINISH:Record<ShaderKind, string> = {
@@ -40,9 +57,15 @@ const FINISH:Record<ShaderKind, string> = {
   vec3 c=o.rgb/max(o.a,1e-4);int m=int(v_sk+.5);float night=v_skNight;vec2 p=m==0?vec2(v_q.x,v_q.y*4.):v_q.xy;
   if(v_wat>.5||v_wood>.5)return;
   if(m==0){float gap=fwidth(v_q.y),edge=1.-abs(v_q.y);
+#ifdef SK_PEN
     c=skFill(mix(skPaper(night),v_skLine,SK_DECK),p*.55,.62,night);
     c=skEdge(c,v_skLine,edge,gap,v_q.x,2./max(gap,1e-4),night);}
   else if(m==1||m==3||m==11)c=skFill(v_skLine,p*.7,.95,night);
+#else
+    c=skWash(mix(skPaper(night),v_skLine,SK_DECK),p*.55,.6,night);
+    c=skPool(c,v_skLine,edge,gap,v_q.x,2./max(gap,1e-4),night);}
+  else if(m==1||m==3||m==11)c=skWash(v_skLine,p*.7,.62,night);   // 옆 · 난간: 원색 줄 대신 농담이 있는 붓 길
+#endif
   else if(m==5)c=skFill(mix(skPaper(night),v_skLine,SK_DECK*1.35),p*.8,.7,night);
   else if(m==6)c=mix(skInk(night),v_skLine,.25);
   else if(m==7||m==8)c=skFill(mix(mix(c,skPaper(night),m==8?.72:.6),v_skLine,.07),p*.45,.5,night);   // 승강장 바닥 · 지붕: 종이색에 노선색을 아주 옅게
@@ -52,17 +75,30 @@ const FINISH:Record<ShaderKind, string> = {
   train: `void main(){shade();float a=outColor.a;
   if(u_shadow<.5&&a>.01&&v_face<5.5){
     vec3 c=outColor.rgb/a;float L=v_info.x,W=v_info.y,H=W*.68,night=clamp(u_glow,0.,1.);vec2 p=v_local/max(W,1.)*7.;
+#ifdef SK_PEN
     vec3 deep=mix(skInk(0.),v_color,.22);
+#else
+    vec3 deep=skTone(v_color,0.)*.7;   // 물감: 먹 테두리 대신 같은 색이 고인 테
+#endif
     if(v_face<.5){float soft=max(fwidth(v_local.y),1e-4)/max(W,1.);
       c=mix(c,skPaper(0.),.86);
       c=mix(c,v_color,1.-smoothstep(.065-soft,.065+soft,abs(abs(v_local.y)/max(W,1.)-.33)));}
+#ifdef SK_PEN
     c=skFill(c,p,.92,0.);
+#else
+    c=skWash(c,p,.72,0.);
+#endif
     float unit=max(max(fwidth(v_local.x),fwidth(v_local.y)),1e-4),edge=1e4,along=v_local.x;
     if(v_face<.5)edge=min(min(v_local.x,L-v_local.x),W*.5-abs(v_local.y));
     else if(v_face<1.5)edge=min(min(v_local.x,L-v_local.x),min(v_local.y,H-v_local.y));
     else if(v_face<3.5){edge=min(W*.5-abs(v_local.x),min(v_local.y,H-v_local.y));}
+#ifdef SK_PEN
     c=skEdge(c,deep,max(edge,0.),unit,along/max(W,1.)*9.,W/unit,0.);
     if(v_face<1.5)c=mix(c,deep,(1.-smoothstep(.7,1.7,max(edge,0.)/unit))*.85);
+#else
+    c=skPool(c,deep,max(edge,0.),unit,along/max(W,1.)*9.,W/unit,0.);
+    if(v_face<1.5)c=mix(c,deep,(1.-smoothstep(.6,2.6,max(edge,0.)/unit))*.6);   // 칸이 갈리는 윤곽: 옅고 번지게
+#endif
     if(v_info.w>0.&&v_face<1.5)c=skEdge(c,deep,min(v_local.x,v_info.w-v_local.x),unit,v_local.y,W/unit*.6,0.);
     outColor=vec4(clamp(c*mix(1.,.86,night),0.,1.)*a,a);
   }
@@ -85,8 +121,14 @@ const FINISH:Record<ShaderKind, string> = {
   vec3 c=outColor.rgb/a;vec2 unit=max(fwidth(v_uv),vec2(1e-4));
   if(abs(m-8.)<.2){float d=1.-length((v_uv-.5)*2.);c=skFill(c,v_uv*9.,.8,0.);c=skEdge(c,vec3(.62,.44,.10),max(d,0.),max(unit.x,unit.y)*2.,atan(v_uv.y-.5,v_uv.x-.5)*9.,1./max(unit.x,unit.y),0.);}
   else if(abs(m-12.)<.2)c=skFill(c,v_uv*vec2(8.,3.),1.,0.);
-  else{vec2 px=v_uv/unit,rest=(1.-v_uv)/unit;c=skFill(c,v_uv*8.+v_normal.xy*3.,.8,0.);
+  else{vec2 px=v_uv/unit,rest=(1.-v_uv)/unit;
+#ifdef SK_PEN
+    c=skFill(c,v_uv*8.+v_normal.xy*3.,.8,0.);
     if(all(greaterThanEqual(v_uv,vec2(0.)))&&all(lessThanEqual(v_uv,vec2(1.)))&&max(unit.x,unit.y)>1e-3)c=skEdge(c,c,min(min(px.x,rest.x),min(px.y,rest.y)),1.,(px.x+px.y)*.25,min(1./unit.x,1./unit.y),0.);}
+#else
+    c=skWash(c,v_uv*8.+v_normal.xy*3.,.66,0.);
+    if(all(greaterThanEqual(v_uv,vec2(0.)))&&all(lessThanEqual(v_uv,vec2(1.)))&&max(unit.x,unit.y)>1e-3)c=skPool(c,c*.8,min(min(px.x,rest.x),min(px.y,rest.y)),1.,(px.x+px.y)*.25,min(1./unit.x,1./unit.y),0.);}
+#endif
   outColor=vec4(clamp(c,0.,1.)*a,a);}`,
 };
 export function restyle(stroke:Stroke, kind:ShaderKind, { vs, fs }:ShaderPair):ShaderPair {

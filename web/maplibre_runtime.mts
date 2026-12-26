@@ -44,7 +44,7 @@ import JOSEON_MODE from './modes/joseon/index.mts';
 import './modes/joseon/style.mts';   // (조선 모드의 도시 팩 덧쓰기: 같은 단계에서 요청)
 import COASTER_MODE from './modes/coaster/index.mts';
 import STARCRAFT_MODES from './modes/starcraft/index.mts';
-import SKETCH_MODE from './modes/sketch/index.mts';import {applyWatercolorGround} from './modes/sketch/ground.mts';import {strokeLook} from './modes/sketch/strokes.mts';import {applyWatercolorLabels} from './modes/sketch/labels.mts';import {setShaderLook} from './lib/shader_look.mts';import './modes/sketch/style.mts';import './city/watercolor_trees.mts';   // (스케치 도시 팩 · 손으로 그린 나무(city/life 가 부른다): 같은 단계에서 요청) 스케치: 심시티 도시를 펜 스케치로(종이 · 펜 선 · 손글씨 — 그림체 뼈대는 팩 watercolor)
+import SKETCH_MODE from './modes/sketch/index.mts';import {applyWatercolorGround} from './modes/sketch/ground.mts';import {strokeLook} from './modes/sketch/strokes.mts';import {applyWatercolorLabels} from './modes/sketch/labels.mts';import {setShaderLook} from './lib/shader_look.mts';import './modes/sketch/style.mts';import WATERCOLOR_MODE from './modes/watercolor/index.mts';import './modes/watercolor/style.mts';import './city/watercolor_trees.mts';   // (스케치 도시 팩 · 손으로 그린 나무(city/life 가 부른다): 같은 단계에서 요청) 스케치: 심시티 도시를 펜 스케치로(종이 · 펜 선 · 손글씨 — 그림체 뼈대는 팩 watercolor)
 import RETRO_MODE from './modes/retro/index.mts';   // 레트로: 심시티 도시를 도트로
 import FLAT_MODE from './modes/flat/index.mts';   // 평면: 위에서 내려다보는 2D(기울기 없음 · 3D 건물 없음 · 열차 · 버스 점)
 import './modes/retro/style.mts';import './modes/retro/village.mts';import './modes/retro/signs.mts';import './modes/retro/place_names.mts';   // (레트로 도시 팩 덧쓰기 · 게임 마을 팩 · 도트 이름표: 같은 단계에서 요청)
@@ -163,7 +163,7 @@ const fakeGps=fakeGpsPage?await import('./dev/fake_gps.mts').then(mod=>mod.insta
 const fakeGpsSending=()=>fakeGps?.faking()??false;
 
 // 모드 설정: 기본이 원본, 모드는 다른 것만. 시작할 때 한 번 검사 · 합치고 얼려 둔다(잘못된 정의는 여기서 멈춘다)
-const modes=createModeRegistry([BASIC_MODE,SIMCITY_MODE,JOSEON_MODE,COASTER_MODE,...STARCRAFT_MODES,RETRO_MODE,SKETCH_MODE,...NATION_MODES,FLAT_MODE] as ModeDefinition[]) as ModeRegistry;
+const modes=createModeRegistry([BASIC_MODE,SIMCITY_MODE,JOSEON_MODE,COASTER_MODE,...STARCRAFT_MODES,RETRO_MODE,SKETCH_MODE,WATERCOLOR_MODE,...NATION_MODES,FLAT_MODE] as ModeDefinition[]) as ModeRegistry;
 registerAvatar('sprout',sproutAvatar);registerAvatar('builder',builderAvatar);registerAvatar('seonbi',seonbiAvatar);registerAvatar('visitor',visitorAvatar);registerAvatar('scv',scvAvatar);registerAvatar('drone',droneAvatar);registerAvatar('probe',probeAvatar);   // 내 위치 캐릭터 모양(이름 = 모드 설정 me.look)
 for(const k of ['siegeTank','ultralisk','reaver'])registerBusLook(k,unitBusLook(k) as BusLook);   // 스타크래프트 버스: 시즈 탱크 · 울트라리스크 · 리버
 registerBusLook('palanquin',{build:buildPalanquinMesh,carriers:true,headlights:false,stop:buildChorongPostMesh,stopGlow:buildChorongGlowMesh,stopGrowFrom:18});   // 조선 모드의 버스 모양: 가마꾼은 움직이는 동안 걷고, 밤에 전조등 대신 초롱(메시 안) · 정류장은 청사초롱 장대(밤에 불)
@@ -1396,7 +1396,7 @@ const modeBusy=(()=>{
     end};
 })();
 // 버튼: 원하는 모드(받는 중이면 그 모드)를 눌린 것으로, 준비가 실패하면 지금 모드로
-function showModeButtons(want:string){menu.press('toggleSimcity',want==='simcity');menu.press('toggleJoseon',want==='joseon');menu.press('toggleRetro',want==='retro');menu.press('toggleSketch',want==='sketch');menu.press('toggleFlat',want==='flat');showNation(want);menu.press('toggleCoaster',want==='coaster');showRace(want)}
+function showModeButtons(want:string){menu.press('toggleSimcity',want==='simcity');menu.press('toggleJoseon',want==='joseon');menu.press('toggleRetro',want==='retro');menu.press('toggleSketch',want==='sketch');menu.press('toggleWatercolor',want==='watercolor');menu.press('toggleFlat',want==='flat');showNation(want);menu.press('toggleCoaster',want==='coaster');showRace(want)}
 let lastRace='terran';   // 마지막에 고른 종족(처음엔 테란) — 스위치만 켜면 이 종족으로
 // 스타크래프트: 스위치는 종족 하나라도 켜져 있으면 눌림, 그 아래 종족 줄은 켜져 있을 때만(고른 종족이 눌림)
 function showRace(want:string){const on=STARCRAFT.includes(want);if(on)lastRace=want;menu.press('toggleStarcraft',on);menu.hide('starcraftRace',!on);
@@ -1454,6 +1454,7 @@ function setSimcity(on:boolean,asJoseon=false){return on?modeCtl.request(asJoseo
 function setStarcraft(on:boolean,race?:string){return on?modeCtl.request(race??lastRace):offFamily(STARCRAFT)}
 function setRetro(on:boolean){return on?modeCtl.request('retro'):offFamily(['retro'])}
 function setSketch(on:boolean){return on?modeCtl.request('sketch'):offFamily(['sketch'])}
+function setWatercolor(on:boolean){return on?modeCtl.request('watercolor'):offFamily(['watercolor'])}
 function setFlat(on:boolean){return on?modeCtl.request('flat'):offFamily(['flat'])}
 // 나라: 스위치는 나라 하나라도 켜져 있으면 눌림, 그 아래 나라 줄은 켜져 있을 때만. 나라를 안 주면 마지막에 고른 나라
 let lastNation=NATIONS[0]!;
@@ -1462,7 +1463,7 @@ function showNation(want:string){const on=NATIONS.includes(want);if(on)lastNatio
 function setNation(on:boolean,id?:string){return on?modeCtl.request(id??lastNation):offFamily(NATIONS)}
 menu.on({switches:{toggleSimcity:()=>setSimcity(modeCtl.desired!=='simcity'),   // 받는 중에 다시 누르면 취소
   toggleJoseon:()=>setSimcity(modeCtl.desired!=='joseon',true),toggleStarcraft:()=>setStarcraft(!STARCRAFT.includes(modeCtl.desired)),
-  toggleRetro:()=>setRetro(modeCtl.desired!=='retro'),toggleSketch:()=>setSketch(modeCtl.desired!=='sketch'),toggleFlat:()=>setFlat(modeCtl.desired!=='flat'),toggleNation:()=>setNation(!NATIONS.includes(modeCtl.desired)),toggleCoaster:()=>setCoaster(modeCtl.desired!=='coaster')},
+  toggleRetro:()=>setRetro(modeCtl.desired!=='retro'),toggleSketch:()=>setSketch(modeCtl.desired!=='sketch'),toggleWatercolor:()=>setWatercolor(modeCtl.desired!=='watercolor'),toggleFlat:()=>setFlat(modeCtl.desired!=='flat'),toggleNation:()=>setNation(!NATIONS.includes(modeCtl.desired)),toggleCoaster:()=>setCoaster(modeCtl.desired!=='coaster')},
   nation:id=>setNation(true,id),race:race=>setStarcraft(true,race),speed:speed=>setCoaster(true,speed)});
 const setJoseon=(on:boolean)=>setSimcity(on,true);
 // 건물 미리 짓기 버튼: 바꾸면 이 기기에 저장, 켜면 바로 한 번 짓는다(이미 지은 건 끌 때 그대로 — 비교는 바꾼 뒤 새로고침) — 앱의 setPref 도 같은 길
@@ -1610,7 +1611,7 @@ menu.on({language:choice=>{if(choice===(prefs.get('lang')??'auto'))return;prefs.
   $('settingsClose').onclick=close;
   // 지도 모드를 고르면 서랍을 닫아 바뀐 지도를 바로 보인다(2026-11-28 사용성 조사 #7). 스타크래프트 · 세계 여행을 켤 땐 그 아래 종족 · 나라 줄이 열리니 그 줄에서 고를 때 닫는다. 롤코 열차 속도는 모드가 아니라 닫지 않는다
   // 잡는 단계(capture)에서 본다 — 단추의 onClick 이 눌림(aria-pressed)을 바꾸기 전 상태로 '켜는 중'을 가린다
-  const MODE_SWITCHES=['toggleSimcity','toggleJoseon','toggleStarcraft','toggleRetro','toggleSketch','toggleFlat','toggleNation','toggleCoaster'],OPENS_ROW=['toggleStarcraft','toggleNation'];
+  const MODE_SWITCHES=['toggleSimcity','toggleJoseon','toggleStarcraft','toggleRetro','toggleSketch','toggleWatercolor','toggleFlat','toggleNation','toggleCoaster'],OPENS_ROW=['toggleStarcraft','toggleNation'];
   $('menuModes').addEventListener('click',e=>{
     const pick=(e.target as Element).closest<HTMLButtonElement>('button');if(!pick||pick.disabled)return;
     const turningOn=pick.getAttribute('aria-pressed')!=='true';
@@ -1646,4 +1647,4 @@ if(!appBridge){const mapLoaded=new Promise<void>(done=>map.once('load',()=>done(
     for(const type of ['pointerdown','click'])document.getElementById('settingsButton')?.addEventListener(type,goAll,{once:true})}}
 map.on('move',scheduleLabels);map.on('resize',scheduleLabels);
 feed.start();
-window.__subwayWebGL={map,me,get roofLabels(){return roofLabels},setNightLook,get nightLook(){return {...nightLook}},get nightDebug(){return {night:nightNow(),mapLayer:!!map.getLayer('city-night-bloom'),mapFx:!!mapBloom.fx,mapErr:mapBloom.fx?map.painter.context.gl.getError():null,order:map.getStyle().layers.map(l=>l.id).slice(-12)}},modeSettings:(name:string)=>modes.settings(name),explainMode:(name:string)=>modes.explain(name),get cityBuildings(){return cityBuildings},loadModeKit,cityViaduct,setSimcity,setJoseon,setStarcraft,setCoaster,setRetro,get retro(){return modeCtl.current==='retro'},setSketch,get sketch(){return modeCtl.current==='sketch'},setFlat,get flat(){return modeCtl.current==='flat'},setNation,get nation(){return NATIONS.includes(modeCtl.current)?modeCtl.current:null},get simcity(){return modeOn.simcity},get joseon(){return modeOn.joseon},get starcraft(){return modeOn.starcraft?modeCtl.current:null},get coaster(){return modeOn.coaster},refreshLive,updateSun,applyTheme,sunPosition,trackPoint,edgeCoords,coasterRises,coasterProfile,inversion,loopD,get paths(){return paths},get byId(){return byId},get plans(){return planner.plans},get renderer(){return map.getCanvas().getContext('webgl2')?'webgl2':'none'},showTrainPopup,startRide,stopRide,get ride(){return rider.ride},get c88(){return CoasterTrain.last},get ships(){return TurtleShips.last},get convoy(){return UnitConvoy?.last??null},get frames(){return {...frameStats}},get sky(){return SkyUnits?.last??null},rideFrame,set rideSeat(v:typeof rider.seat){rider.seat=v}};
+window.__subwayWebGL={map,me,get roofLabels(){return roofLabels},setNightLook,get nightLook(){return {...nightLook}},get nightDebug(){return {night:nightNow(),mapLayer:!!map.getLayer('city-night-bloom'),mapFx:!!mapBloom.fx,mapErr:mapBloom.fx?map.painter.context.gl.getError():null,order:map.getStyle().layers.map(l=>l.id).slice(-12)}},modeSettings:(name:string)=>modes.settings(name),explainMode:(name:string)=>modes.explain(name),get cityBuildings(){return cityBuildings},loadModeKit,cityViaduct,setSimcity,setJoseon,setStarcraft,setCoaster,setRetro,get retro(){return modeCtl.current==='retro'},setSketch,get sketch(){return modeCtl.current==='sketch'},setWatercolor,get watercolor(){return modeCtl.current==='watercolor'},setFlat,get flat(){return modeCtl.current==='flat'},setNation,get nation(){return NATIONS.includes(modeCtl.current)?modeCtl.current:null},get simcity(){return modeOn.simcity},get joseon(){return modeOn.joseon},get starcraft(){return modeOn.starcraft?modeCtl.current:null},get coaster(){return modeOn.coaster},refreshLive,updateSun,applyTheme,sunPosition,trackPoint,edgeCoords,coasterRises,coasterProfile,inversion,loopD,get paths(){return paths},get byId(){return byId},get plans(){return planner.plans},get renderer(){return map.getCanvas().getContext('webgl2')?'webgl2':'none'},showTrainPopup,startRide,stopRide,get ride(){return rider.ride},get c88(){return CoasterTrain.last},get ships(){return TurtleShips.last},get convoy(){return UnitConvoy?.last??null},get frames(){return {...frameStats}},get sky(){return SkyUnits?.last??null},rideFrame,set rideSeat(v:typeof rider.seat){rider.seat=v}};

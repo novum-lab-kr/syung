@@ -3,26 +3,26 @@
 import { mergeSettings, type Settings } from '../merge.mts';
 
 type Pair = { light:string; dark:string };
-const pair = (light:string, dark:string):Pair => ({ light, dark });
-const roads = (main:Pair, small:Pair) => ({
+export const pair = (light:string, dark:string):Pair => ({ light, dark });
+export const roads = (main:Pair, small:Pair) => ({
   classes: Object.fromEntries(['motorway', 'primary', 'secondary', 'tertiary', 'minor', 'service'].map((cls, rank) => [cls, { colors: rank < 4 ? main : small }])),
   lane: { opacity: { light: 0, dark: 0 } }, centerLine: { opacity: { light: 0, dark: 0 } },   // 차선은 그리지 않는다 — 붓 길 하나
 });
 type Walls = { light:string[]; dark:string[] };
 const family = (wall:Walls, glass:Walls, roof:Walls) => ({ wall, glass, roof, facade: { reflectionScale: 0 } });
-function families(plain:Walls, brick:Walls, glass:Walls, roof:Walls) {
+export function families(plain:Walls, brick:Walls, glass:Walls, roof:Walls) {
   const white = family(plain, glass, roof), red = family(brick, glass, roof);
   return { navyGlass: white, silverGlass: white, blueGlass: white, ivoryStone: white, warmStone: red, redBrick: red, paintedConcrete: white, plaster: white, galvanizedMetal: white };
 }
-const roofs = (variants:Walls, pitched:Walls) => Object.fromEntries(['house', 'apartment', 'shop', 'office', 'industrial', 'civic'].map(type => [type, { roof: { variants, ...(type === 'house' ? { pitched: { colors: pitched } } : {}) } }]));
+export const roofs = (variants:Walls, pitched:Walls) => Object.fromEntries(['house', 'apartment', 'shop', 'office', 'industrial', 'civic'].map(type => [type, { roof: { variants, ...(type === 'house' ? { pitched: { colors: pitched } } : {}) } }]));
 // 그림체가 달라도 같은 것(간판 · 옥상 기계 · 번화가 밤 불빛 없음)
-const COMMON = {
+export const COMMON = {
   useLook: false, groundDoors: false,
   signs: { minHeightM: 9999 },   // 간판 · 옥상 기계 없음: 그림이 어수선해진다
   buildingDefaults: { equipment: { minHeightM: 9999 } },
   night: { ground: { downtown: null } },
 };
-const treeProps = (light:string[], dark:string[], trunk:Pair, size:number, sketch:'paint' | 'pen') => ({
+export const treeProps = (light:string[], dark:string[], trunk:Pair, size:number, sketch:'paint' | 'pen') => ({
   toy: { tree: size, upright: false, car: 1, sketch },
   trees: { colors: { light, dark }, weights: [.45, .33, .22], trunk, maxVisible: { desktop: 1300, phone: 500 } },   // 색 칸 0 · 1 = 침엽수, 2 = 벚꽃
 });

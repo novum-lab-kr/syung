@@ -6,6 +6,8 @@ export interface WatercolorSpec {
   wash:number; grain:number;                 // 땅 번짐 · 종이결 세기(web/modes/sketch/ground.mts)
   plot:{ light:string; dark:string };        // 낮은 집의 바닥 도형 색
   road:'brush' | 'pen';                      // 길: 거친 붓 · 펜 테두리
+  pool?:number; rim?:number;                 // 물감 모드: 마르며 가장자리에 고인 물감 몫(없으면 .5) · 펜 선 자리에 긋는 같은 색 진한 테(없으면 0)
+  glaze?:number;                             // 땅: 겹쳐 칠한 붓질(마른 위에 한 번 더 — 경계가 또렷한 옅은 겹) 세기(없으면 0)
 }
 // col 은 선형 색이라 화면 색으로 바꿔 칠하고 되돌린다. 얼룩은 화소마다 값 잡음 두 겹뿐
 export const WATERCOLOR_GLSL = `
@@ -40,9 +42,9 @@ vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
     line=max((1.0-smoothstep(iw-0.5,iw+0.6,abs(side)))*room,1.0-smoothstep(iw-0.5,iw+0.6,abs(cap)));
     pool=(1.0-smoothstep(0.0,7.0,min(min(left,right),min(top,foot))+wobble*1.5))*room;   // 마르며 가장자리에 고인 물감 테
   }
-  c*=1.0-0.5*WC_BLOTCH*pool*(1.0-0.7*away);
+  c*=1.0-WC_POOL*WC_BLOTCH*pool*(1.0-0.7*away);
   if(kind==0)c*=1.0-0.15*(close+mid)*(1.0-smoothstep(0.2,0.65+1.2*mid,H-v_z+0.25*(fine-0.5)));   // 처마 밑 그늘: 지붕 바로 아래 가는 띠
-  if(!wall&&!night){   // 옥상 결: 한 방향으로 그은 가는 연필 선, 군데군데만
+  if(!wall&&!night&&WC_INK>0.0){   // 옥상 결: 한 방향으로 그은 가는 연필 선, 군데군데만(펜 선이 없는 물감 모드는 긋지 않는다)
     float way=hash(vec3(seed,3.0,5.0))<0.5?v_wm.x:v_wm.y,turn=way/1.7+0.12*wcCell(p*0.3),gap=abs(fract(turn)-0.5)/max(fwidth(turn),1e-4);
     c*=1.0-0.13*close*(1.0-smoothstep(0.3,1.1,gap))*smoothstep(0.4,0.62,wcCell(p*0.17+3.0));
     float far=way/4.6+0.1*wcCell(p*0.12),farGap=abs(fract(far)-0.5)/max(fwidth(far),1e-4);
@@ -51,11 +53,12 @@ vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
   line=max(line,0.62*smoothstep(0.05,0.16,jump)*(1.0-smoothstep(0.2,0.5,metre)));
   line*=1.0-0.6*smoothstep(0.7,2.2,metre);   // 멀면 선이 뭉쳐 까매지지 않게 옅게
   c=mix(c,night?vec3(0.66,0.69,0.70):vec3(0.31,0.29,0.28),line*press*WC_INK*(night?0.55:1.0));
+  c*=1.0-WC_RIM*line*(0.55+0.45*press)*(night?0.6:1.0);   // 물감 모드: 먹 선 대신 같은 색이 진하게 고인 테
   return pow(max(c,0.0),vec3(2.2));
 }
 `;
 const num = (value:number) => value.toFixed(3);
 export function watercolorShader(source:string, spec:WatercolorSpec):string {
-  const defs = { WATERCOLOR: '1', WC_BLOTCH: num(spec.blotch), WC_PALE: num(spec.pale), WC_MOSS: num(spec.moss), WC_INK: num(spec.ink), WC_INKW: num(spec.inkWidth), WC_WIN: num(spec.windows) };
+  const defs = { WATERCOLOR: '1', WC_BLOTCH: num(spec.blotch), WC_PALE: num(spec.pale), WC_MOSS: num(spec.moss), WC_INK: num(spec.ink), WC_INKW: num(spec.inkWidth), WC_WIN: num(spec.windows), WC_POOL: num(spec.pool ?? .5), WC_RIM: num(spec.rim ?? 0) };
   return source.replace('\n', '\n' + Object.entries(defs).map(([name, value]) => `#define ${name} ${value}\n`).join(''));
 }
