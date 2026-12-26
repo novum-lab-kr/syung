@@ -76,9 +76,34 @@ precision mediump float;in vec2 uv;uniform sampler2D t;uniform vec4 c;out vec4 o
 			aComp: gl.getAttribLocation(this.pComp, "a")
 		};
 	}
+	softProgram(gl) {
+		if (this.pSoft && this.locSoft) return this.locSoft;
+		const sh = (t, src) => {
+			const x = gl.createShader(t);
+			gl.shaderSource(x, src);
+			gl.compileShader(x);
+			if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x));
+			return x;
+		};
+		const p = gl.createProgram();
+		gl.attachShader(p, sh(gl.VERTEX_SHADER, `#version 300 es
+in vec2 a;out vec2 uv;void main(){uv=a*.5+.5;gl_Position=vec4(a,0.,1.);}`));
+		gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision mediump float;in vec2 uv;uniform sampler2D t;uniform vec4 c;uniform vec2 d;out vec4 o;
+void main(){float m=(texture(t,uv+d*vec2(.8,.8)).a+texture(t,uv+d*vec2(-.8,.8)).a+texture(t,uv+d*vec2(.8,-.8)).a+texture(t,uv+d*vec2(-.8,-.8)).a)*.25;
+  o=c*smoothstep(0.,1.,m)*(1.-.28*smoothstep(.7,1.,m));}`));
+		gl.linkProgram(p);
+		this.pSoft = p;
+		return this.locSoft = {
+			t: gl.getUniformLocation(p, "t"),
+			c: gl.getUniformLocation(p, "c"),
+			d: gl.getUniformLocation(p, "d"),
+			a: gl.getAttribLocation(p, "a")
+		};
+	}
 	render(gl, options) {
 		if (!this.geo || !this.geo.data.length || this.alpha <= 0) return;
-		const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, L = this.loc;
+		const part = this.soft && this.soft > 1 ? this.soft : 1, FW = gl.drawingBufferWidth, FH = gl.drawingBufferHeight, W = Math.max(1, Math.round(FW / part)), H = Math.max(1, Math.round(FH / part)), L = this.loc;
 		if (W !== this.w || H !== this.h) {
 			gl.bindTexture(gl.TEXTURE_2D, this.tex);
 			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -115,22 +140,32 @@ precision mediump float;in vec2 uv;uniform sampler2D t;uniform vec4 c;out vec4 o
 		gl.vertexAttribPointer(L.aMask, 2, gl.FLOAT, false, 0, 0);
 		gl.drawArrays(gl.TRIANGLES, 0, this.geo.data.length / 2);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		gl.viewport(0, 0, W, H);
+		gl.viewport(0, 0, FW, FH);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		gl.useProgram(this.pComp);
-		gl.activeTexture(gl.TEXTURE0);
-		gl.bindTexture(gl.TEXTURE_2D, this.tex);
-		gl.uniform1i(L.t, 0);
 		const a = this.alpha, C = this.color || [
 			.11,
 			.17,
 			.2
 		];
-		gl.uniform4f(L.c, C[0] * a, C[1] * a, C[2] * a, a);
+		gl.activeTexture(gl.TEXTURE0);
+		gl.bindTexture(gl.TEXTURE_2D, this.tex);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-		gl.enableVertexAttribArray(L.aComp);
-		gl.vertexAttribPointer(L.aComp, 2, gl.FLOAT, false, 0, 0);
+		if (part > 1) {
+			const S = this.softProgram(gl);
+			gl.useProgram(this.pSoft);
+			gl.uniform1i(S.t, 0);
+			gl.uniform4f(S.c, C[0] * a, C[1] * a, C[2] * a, a);
+			gl.uniform2f(S.d, 1 / W, 1 / H);
+			gl.enableVertexAttribArray(S.a);
+			gl.vertexAttribPointer(S.a, 2, gl.FLOAT, false, 0, 0);
+		} else {
+			gl.useProgram(this.pComp);
+			gl.uniform1i(L.t, 0);
+			gl.uniform4f(L.c, C[0] * a, C[1] * a, C[2] * a, a);
+			gl.enableVertexAttribArray(L.aComp);
+			gl.vertexAttribPointer(L.aComp, 2, gl.FLOAT, false, 0, 0);
+		}
 		gl.drawArrays(gl.TRIANGLES, 0, 6);
 	}
 };

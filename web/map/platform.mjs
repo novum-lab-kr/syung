@@ -1,3 +1,4 @@
+import { lookFont, shaderLook, styledShaders } from "../lib/shader_look.mjs";
 // web/map/platform.mts
 var NAME_PX = 40;
 var NAME_ROW = 50;
@@ -16,9 +17,15 @@ var StationNameLayer = class {
 		this.type = "custom";
 		this.renderingMode = "3d";
 		this.atlasKey = "";
+		this.look = shaderLook();
 	}
 	onAdd(map, gl) {
 		this.map = map;
+		this.program(gl);
+		this.b = gl.createBuffer();
+		this.tex = gl.createTexture();
+	}
+	program(gl) {
 		const vs = `#version 300 es
 in vec2 a_px;in vec2 a_local;in vec2 a_size;in vec4 a_uv;in vec3 a_color;in vec2 a_tw;
 uniform mat4 u_matrix;out vec2 v_local;out vec2 v_size;out vec4 v_uv;out vec3 v_color;out vec2 v_tw;
@@ -53,13 +60,13 @@ void main(){
 			if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x));
 			return x;
 		};
+		const styled = styledShaders("platform", vs, fs);
+		this.look = shaderLook();
 		this.p = gl.createProgram();
-		gl.attachShader(this.p, sh(gl.VERTEX_SHADER, vs));
-		gl.attachShader(this.p, sh(gl.FRAGMENT_SHADER, fs));
+		gl.attachShader(this.p, sh(gl.VERTEX_SHADER, styled.vs));
+		gl.attachShader(this.p, sh(gl.FRAGMENT_SHADER, styled.fs));
 		gl.linkProgram(this.p);
 		if (!gl.getProgramParameter(this.p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(this.p));
-		this.b = gl.createBuffer();
-		this.tex = gl.createTexture();
 		this.attr = Object.fromEntries([
 			"a_px",
 			"a_local",
@@ -399,6 +406,10 @@ void main(){
 		if (!used) return;
 		const M = options.defaultProjectionData.mainMatrix, MT = Array.from(M);
 		for (let r = 0; r < 4; r++) MT[12 + r] = M[r] * ox + M[4 + r] * oy + M[12 + r];
+		if (this.look !== shaderLook()) {
+			gl.deleteProgram(this.p);
+			this.program(gl);
+		}
 		gl.useProgram(this.p);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.b);
 		gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, used), gl.DYNAMIC_DRAW);
@@ -521,9 +532,11 @@ void main(){
 			if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x));
 			return x;
 		};
+		const styled = styledShaders("pillar", vs, fs);
+		this.look = shaderLook();
 		this.p = gl.createProgram();
-		gl.attachShader(this.p, sh(gl.VERTEX_SHADER, vs));
-		gl.attachShader(this.p, sh(gl.FRAGMENT_SHADER, fs));
+		gl.attachShader(this.p, sh(gl.VERTEX_SHADER, styled.vs));
+		gl.attachShader(this.p, sh(gl.FRAGMENT_SHADER, styled.fs));
 		gl.linkProgram(this.p);
 		this.attr = Object.fromEntries([
 			"a_pos",
@@ -552,7 +565,7 @@ void main(){
 		if (key === this.key) return;
 		this.key = key;
 		const F = 26, ROW = 30, W = 1024, c = document.createElement("canvas"), x = c.getContext("2d");
-		x.font = `800 ${F}px "Noto Sans KR",system-ui,sans-serif`;
+		x.font = `800 ${F}px ${lookFont() ?? "\"Noto Sans KR\""},system-ui,sans-serif`;
 		let px = 0, py = 0;
 		const pos = /* @__PURE__ */ new Map();
 		for (const r of refs) {
@@ -570,7 +583,7 @@ void main(){
 		}
 		c.width = W;
 		c.height = py + ROW;
-		x.font = `800 ${F}px "Noto Sans KR",system-ui,sans-serif`;
+		x.font = `800 ${F}px ${lookFont() ?? "\"Noto Sans KR\""},system-ui,sans-serif`;
 		x.textBaseline = "middle";
 		x.textAlign = "center";
 		x.fillStyle = "#000";
@@ -754,6 +767,12 @@ void main(){
 		const { map, maplibregl, stations, exitCol, colors, hexRGB3, EXIT_MINZOOM, document } = this.d, exits = this.d.getExits(), selected = this.d.getSelected();
 		const z = map.getZoom();
 		if (z < EXIT_MINZOOM || !Object.keys(exits).length) return;
+		if (this.p && this.look !== shaderLook()) {
+			gl.deleteProgram(this.p);
+			gl.deleteTexture(this.tex);
+			gl.deleteBuffer(this.b);
+			this.init(gl);
+		}
 		if (!this.p) this.init(gl);
 		this.atlas();
 		const jang = this.d.getLook?.() === "jangseung";

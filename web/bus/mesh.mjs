@@ -1,3 +1,4 @@
+import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 // web/bus/mesh.mts
 var RAD = Math.PI / 180;
 function busMercator([lng, lat]) {
@@ -598,9 +599,10 @@ void main(){vec3 col=v_color.rgb; float alpha=v_color.a;float m=v_material;
   alpha*=u_fade;if(alpha<.005)discard;outColor=vec4(col*alpha,alpha);
 }`;
 function program(gl) {
+	const { vs, fs } = styledShaders("bus", VS, FS);
 	const shaders = [];
 	const p = gl.createProgram();
-	for (const [kind, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+	for (const [kind, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
 		const s = gl.createShader(kind);
 		gl.shaderSource(s, src);
 		gl.compileShader(s);
@@ -758,12 +760,9 @@ var BusRenderer = class {
 			drawCalls: 0
 		};
 	}
-	init(gl) {
-		if (this.gl === gl && this.p) return;
-		this.gl = gl;
+	programs(gl) {
+		this.look = shaderLook();
 		this.p = program(gl);
-		this.texture = gl.createTexture();
-		this.atlasKey = null;
 		this.u = Object.fromEntries([
 			"matrix",
 			"unit",
@@ -775,6 +774,19 @@ var BusRenderer = class {
 			"time",
 			"unitPal"
 		].map((k) => [k, gl.getUniformLocation(this.p, "u_" + k)]));
+	}
+	init(gl) {
+		if (this.gl === gl && this.p) {
+			if (this.look !== shaderLook()) {
+				gl.deleteProgram(this.p);
+				this.programs(gl);
+			}
+			return;
+		}
+		this.gl = gl;
+		this.programs(gl);
+		this.texture = gl.createTexture();
+		this.atlasKey = null;
 		const meshes = [
 			buildBusMesh(),
 			buildBusPostMesh(),

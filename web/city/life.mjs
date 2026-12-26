@@ -1,6 +1,7 @@
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
 import { measureLines, roadAreaIndex } from "./road_width.mjs";
+import { SketchTrees, inked, inkedVS } from "./watercolor_trees.mjs";
 import { RoadGraph, TrafficSim, VehicleRenderer, compileProgram, hashi, sampleS, visibleRanges } from "./traffic.mjs";
 import { BULB_FS, bulbSize } from "../modes/coaster/night.mjs";
 import { MPP, hexRgb, toneRGB } from "./style.mjs";
@@ -1055,6 +1056,61 @@ var CityLife = class {
 		}
 		return e;
 	}
+	useInk(gl, on) {
+		if (!!this.inkOn === on) return;
+		if (on) {
+			this.progsPlain = [
+				this.pL,
+				this.uL,
+				this.pH,
+				this.uH
+			];
+			if (!this.progsInk) {
+				const again = (vs, from) => {
+					const prog = compileProgram(gl, inkedVS(vs), FLAT_FS);
+					return [prog, Object.fromEntries(Object.keys(from).map((name) => [name, gl.getUniformLocation(prog, name)]))];
+				};
+				const lamp = again(LAMP_VS, this.uL), person = again(PERSON_VS, this.uH);
+				this.progsInk = [...lamp, ...person];
+				this.inkSkin = [gl.getUniformLocation(lamp[0], "u_skInk"), gl.getUniformLocation(person[0], "u_skInk")];
+			}
+		}
+		[this.pL, this.uL, this.pH, this.uH] = on ? this.progsInk : this.progsPlain;
+		this.inkOn = on;
+	}
+	paintTrees(gl, view, groups) {
+		const brush = this.sketchTrees ||= new SketchTrees(gl, compileProgram);
+		brush.begin(gl, view);
+		for (const [list, keep] of groups) {
+			brush.keep(gl, keep);
+			for (const [, bin, first, count] of list) {
+				gl.bindBuffer(gl.ARRAY_BUFFER, bin.b);
+				for (const [loc, size, off] of [
+					[
+						3,
+						4,
+						0
+					],
+					[
+						4,
+						4,
+						16
+					],
+					[
+						5,
+						1,
+						32
+					]
+				]) {
+					gl.enableVertexAttribArray(loc);
+					gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 36, first * 36 + off);
+					gl.vertexAttribDivisor(loc, 1);
+				}
+				gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+			}
+		}
+		brush.end(gl);
+	}
 	_init(gl) {
 		const U = (p, names) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
 		this.pT = compileProgram(gl, TREE_VS, FLAT_FS);
@@ -1858,6 +1914,8 @@ var CityLife = class {
 			for (const cell of [...this.cells.values()]) this.dropCell(cell);
 		}
 		const doS = opts.part !== "moving", doM = opts.part !== "static";
+		const sketch = (opts.look || this.pack).props.toy?.sketch;
+		this.useInk(gl, !!sketch);
 		const look = opts.look || this.pack, LU = opts.units && opts.lifeUnits || null;
 		if (doS) this._animS = false;
 		if (doM) this._animM = false;
@@ -2008,66 +2066,81 @@ var CityLife = class {
 			};
 			const pal = T.colors[theme].map((hex) => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0] + (1 - lit[0]) * farK, lit[1] * (1 - farK)] : lit;
 			const treeFade = (fade) => far && fade < .35 ? 0 : fade * treeK;
-			gl.useProgram(this.pT);
-			gl.uniformMatrix4fv(this.uT.u_matrix, false, MT);
-			gl.uniform1f(this.uT.u_mu, MU);
-			gl.uniform1f(this.uT.u_trunkR, Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom)));
-			gl.uniform2f(this.uT.u_fade, treeFade(fadeStreet), treeFade(fadePark));
-			gl.uniform1f(this.uT.u_form, toy ? Number(toy.upright) : -1);
-			gl.uniform2fv(this.uT.u_lit, treeLit);
-			gl.uniform3fv(this.uT.u_pal, pal.flat());
-			gl.uniform3fv(this.uT.u_trunk, trunk);
-			gl.uniform3fv(this.uT.u_light, light);
-			gl.uniform3fv(this.uT.u_shade, hexRgb(pack.lighting.shadow.color));
-			gl.uniform1f(this.uT.u_alpha, 1);
-			gl.bindVertexArray(va);
-			const inst = (B, a) => {
-				gl.bindBuffer(gl.ARRAY_BUFFER, B.b);
-				const o = a * 36;
-				for (const [loc, n, off] of [
-					[
-						3,
-						4,
-						0
-					],
-					[
-						4,
-						4,
-						16
-					],
-					[
-						5,
-						1,
-						32
-					]
-				]) {
-					gl.enableVertexAttribArray(loc);
-					gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 36, o + off);
-					gl.vertexAttribDivisor(loc, 1);
+			if (toy?.sketch) this.paintTrees(gl, {
+				matrix: MT,
+				mu: MU,
+				fade: [treeFade(fadeStreet), treeFade(fadePark)],
+				keep: 1,
+				bearing,
+				pitch: opts.pitch ?? 50,
+				colors: pal.flat(),
+				trunk,
+				dark,
+				pen: toy.sketch === "pen",
+				mpp: MPP(zoom)
+			}, [[draws, keepS], [pdraws, keepP]]);
+			else {
+				gl.useProgram(this.pT);
+				gl.uniformMatrix4fv(this.uT.u_matrix, false, MT);
+				gl.uniform1f(this.uT.u_mu, MU);
+				gl.uniform1f(this.uT.u_trunkR, Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom)));
+				gl.uniform2f(this.uT.u_fade, treeFade(fadeStreet), treeFade(fadePark));
+				gl.uniform1f(this.uT.u_form, toy ? Number(toy.upright) : -1);
+				gl.uniform2fv(this.uT.u_lit, treeLit);
+				gl.uniform3fv(this.uT.u_pal, pal.flat());
+				gl.uniform3fv(this.uT.u_trunk, trunk);
+				gl.uniform3fv(this.uT.u_light, light);
+				gl.uniform3fv(this.uT.u_shade, hexRgb(pack.lighting.shadow.color));
+				gl.uniform1f(this.uT.u_alpha, 1);
+				gl.bindVertexArray(va);
+				const inst = (B, a) => {
+					gl.bindBuffer(gl.ARRAY_BUFFER, B.b);
+					const o = a * 36;
+					for (const [loc, n, off] of [
+						[
+							3,
+							4,
+							0
+						],
+						[
+							4,
+							4,
+							16
+						],
+						[
+							5,
+							1,
+							32
+						]
+					]) {
+						gl.enableVertexAttribArray(loc);
+						gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 36, o + off);
+						gl.vertexAttribDivisor(loc, 1);
+					}
+				};
+				const pass = (list, keep) => {
+					gl.uniform1f(this.uT.u_keep, keep);
+					for (const [c, B, a, n] of list) {
+						inst(B, a);
+						gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.n, n);
+					}
+				};
+				if (!dark && (sun ? sun.elevation > 2 : true) && zoom >= 15.5) {
+					gl.uniform1f(this.uT.u_shadow, 1);
+					gl.uniform1f(this.uT.u_alpha, pack.modes[mode].shadowOpacity[theme] * 1.4);
+					gl.depthMask(false);
+					gl.enable(gl.BLEND);
+					gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+					pass(draws, keepS);
+					pass(pdraws, keepP);
+					gl.depthMask(true);
+					gl.disable(gl.BLEND);
+					gl.uniform1f(this.uT.u_alpha, 1);
 				}
-			};
-			const pass = (list, keep) => {
-				gl.uniform1f(this.uT.u_keep, keep);
-				for (const [c, B, a, n] of list) {
-					inst(B, a);
-					gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.n, n);
-				}
-			};
-			if (!dark && (sun ? sun.elevation > 2 : true) && zoom >= 15.5) {
-				gl.uniform1f(this.uT.u_shadow, 1);
-				gl.uniform1f(this.uT.u_alpha, pack.modes[mode].shadowOpacity[theme] * 1.4);
-				gl.depthMask(false);
-				gl.enable(gl.BLEND);
-				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+				gl.uniform1f(this.uT.u_shadow, 0);
 				pass(draws, keepS);
 				pass(pdraws, keepP);
-				gl.depthMask(true);
-				gl.disable(gl.BLEND);
-				gl.uniform1f(this.uT.u_alpha, 1);
 			}
-			gl.uniform1f(this.uT.u_shadow, 0);
-			pass(draws, keepS);
-			pass(pdraws, keepP);
 		}
 		const NL = dark && opts.night?.lights ? (look.night || pack.night)?.lights : null, fadePool = NL?.lampPool ? smooth(NL.lampPool.lod[0], NL.lampPool.lod[1], zoom) : fadeLamp;
 		const lampDraws = [];
@@ -2111,7 +2184,11 @@ var CityLife = class {
 				gl.bindVertexArray(LP.va);
 				for (const [c, a, n] of lampDraws) {
 					inst(c, a);
-					if (doS) gl.drawArraysInstanced(gl.TRIANGLES, 0, bodyN, n);
+					if (doS) {
+						const body = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, bodyN, n);
+						if (sketch) inked(gl, this.inkSkin[0], sketch === "pen", dark, pixelRatio, body);
+						else body();
+					}
 					if (doM && flameN) gl.drawArraysInstanced(gl.TRIANGLES, bodyN, flameN, n);
 				}
 				if (doM && flameN) this._animM = true;
@@ -2134,6 +2211,11 @@ var CityLife = class {
 				glass: col(pack.buildingDefaults.glass[theme]),
 				dark: col("#2a2f33"),
 				grow,
+				sketch: toy?.sketch ? {
+					pen: toy.sketch === "pen",
+					skin: inkedVS,
+					inked
+				} : void 0,
 				beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5),
 				beamAlpha: NL?.carBeam?.opacity,
 				pixelRatio
@@ -2208,7 +2290,9 @@ var CityLife = class {
 					gl.vertexAttribPointer(loc, k, gl.FLOAT, false, 56, off);
 					gl.vertexAttribDivisor(loc, 1);
 				}
-				gl.drawArraysInstanced(gl.TRIANGLES, 0, this.meshH.n, n);
+				const body = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, this.meshH.n, n);
+				if (sketch) inked(gl, this.inkSkin[1], sketch === "pen", dark, pixelRatio, body, true);
+				else body();
 				if (!reducedMotion) this._animM = true;
 			}
 		} else this.people.list.length = 0;
@@ -2642,6 +2726,14 @@ var CityLife = class {
 	dispose(gl) {
 		if (!this.gl) return;
 		for (const c of [...this.cells.values()]) this.dropCell(c);
+		this.sketchTrees?.dispose(gl);
+		this.sketchTrees = void 0;
+		this.useInk(gl, false);
+		if (this.progsInk) {
+			gl.deleteProgram(this.progsInk[0]);
+			gl.deleteProgram(this.progsInk[2]);
+			this.progsInk = void 0;
+		}
 		for (const p of [
 			this.pT,
 			this.pL,

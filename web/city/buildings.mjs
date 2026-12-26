@@ -8,6 +8,7 @@ import { VILLAGE_GLSL, villageShader } from "./village_skin.mjs";
 import { EARTH, INST_STRIDES, RAD, RAIL_Q, S, TileBuilder, classifyBuilding, hexRGB, num, resolvePack } from "./mesh.mjs";
 import { MONUMENT_KEEP } from "./monuments_keep_data.mjs";
 import { cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./zoom_gate.mjs";
+import { WATERCOLOR_GLSL, watercolorShader } from "./watercolor_skin.mjs";
 import { NAME_ATLAS, NameSlots, PUBLIC_LOOK, SIGN_ATLAS, buildSignAtlas, drawNameCell } from "./sign_text.mjs";
 import through_buildings_default from "./through_buildings.mjs";
 // web/city/buildings.mts
@@ -338,6 +339,7 @@ vec3 skin(vec3 col,vec3 glow,float seed){
 }
 #endif
 #ifdef VILLAGE${VILLAGE_GLSL}#endif
+#ifdef WATERCOLOR${WATERCOLOR_GLSL}#endif
 void shade(){
   int kind=int(v_kind+0.5),tv=int(v_bld.z+0.5),type=tv&7,crown=(tv>>3)&3,flags=int(v_bld.w+0.5),slot=int(v_misc.x+0.5);bool famFac=(tv&32)!=0;
   float seed=v_bld.x+v_bld.y*256.0,H=(v_misc.z+mod(v_misc.w,v_misc.w>=128.0?64.0:128.0)*256.0)*0.1,storeys=v_misc.w>=128.0?v_misc.y:0.0;   // storeys: 국토부 층수(a_misc.w 맨 윗 비트가 켜졌을 때 a_misc.y — mesh.mts storeyRows)
@@ -565,6 +567,19 @@ void shade(){
       else if(tD.z>0.5){wall=u_ground[type].rgb;if(type==4)solid=true;}
       else if(pattern==3){float gy=clamp(tB.y/max(winW,0.05),0.0,0.94);y0=0.5-gy*0.5;y1=0.5+gy*0.5;}   // the lobby: the bays' glass width, as tall as the ground floor's glass share asks
     }
+#ifdef WATERCOLOR
+    // 수채화: 창을 다 그리지 않는다 — 몇 층 · 몇 칸만 남기고, 남긴 창은 작게, 자리와 크기를 조금씩 흔든다. 창 하나가 몇 화소뿐이면(멀면) 아예 안 그린다. 유리벽의 창살 격자도 뺀다
+    float wcWin=1.0;
+    if(pattern==3)wallMul=1.0;
+    if(!(ground&&storefront)){
+      float rowPick=hash(vec3(seed,fIdx,93.0)),pick=hash(vec3(seed,fIdx*17.0+bIdx,91.0));
+      if(rowPick>0.25+WC_WIN||pick>WC_WIN+0.3*step(rowPick,0.3))solid=true;
+      vec2 jit=vec2(hash(vec3(seed,bIdx*3.0+fIdx,95.0)),hash(vec3(seed,bIdx+fIdx*5.0,97.0)))-0.5;
+      float sway=wcCell(vec2(v_u,v_z)*1.1+seed)-0.5,wide=min(x1-x0,0.52)*(0.85+0.3*jit.y),tall=min(y1-y0,0.5)*(0.85+0.3*jit.x),cx=0.5+jit.x*0.2+sway*0.07,cy=0.5+jit.y*0.16+sway*0.07;
+      x0=cx-wide*0.5;x1=cx+wide*0.5;y0=cy-tall*0.5;y1=cy+tall*0.5;
+      wcWin=1.0-smoothstep(0.2,0.42,max(wx,wy));
+    }
+#endif
     if(merged){float pIdx=floor(v_u/11.0+hash(vec3(seed,2.0,5.0)));wallMul*=0.96+0.08*hash(vec3(seed,pIdx,9.0));}
     if(artK>0.0){   // the top zone and the corners toned by the pack's ΔL* (lighter on dark walls, darker on light ones)
       float Yw=lum(wall*light)*wallMul,dir=lum(wall)>0.3?-1.0:1.0;
@@ -598,6 +613,12 @@ void shade(){
       }
     }
     float cov=solid?0.0:pulse(tx,x0,x1,wx)*pulse(ty,y0,y1,wy);
+#ifdef WATERCOLOR
+    cov*=wcWin;
+    // 가까울 때만: 남긴 창에 가는 창살 하나와 창턱 그늘 — 손으로 그린 창
+    float wcNear=solid?0.0:1.0-smoothstep(0.12,0.35,max(fwidth(v_u),fwidth(v_z))),wcFx=fract(tx),wcFy=fract(ty);
+    float wcFrame=wcNear*wcWin*max(0.3*(1.0-smoothstep(0.4,1.2,abs(wcFx-(x0+x1)*0.5)/max(wx,1e-4)))*pulse(wcFy,y0,y1,wy),0.26*pulse(wcFy,y0-0.08,y0-0.01,wy)*pulse(wcFx,x0-0.05,x1+0.05,wx));
+#endif
     // ambient occlusion: the base, and the corners of fitted walls
     float ao=1.0;
     if(!noAO){ao-=u_ao.x*(1.0-smoothstep(0.0,u_ao.y,v_z));if(!absU&&bays>0.0){float d=min(cA?v_u:1e3,cB?len-v_u:1e3);ao-=0.6*u_ao.x*(1.0-smoothstep(0.0,u_ao.y*1.2,d));}}
@@ -631,6 +652,9 @@ void shade(){
     float E=ground?tE.y:tE.x,h3=hash(vec3(seed,bIdx*13.0+fIdx,17.0));
     E*=tG.w>0.0?(h3<tG.w?tG.x:h3<tF.w?tG.y:tG.z):mix(0.72,1.08,h3);   // three tiers when the type has them, else each window its own
     col=mix(wallC,glassC,cov);
+#ifdef WATERCOLOR
+    col*=1.0-wcFrame;
+#endif
     col=mix(col,litC*E,min(1.0,covLit*litV*(1.0+u_nightF.x*(1.0-litMix))));   // (밤 불빛: 멀리서 창 평균으로 섞일 때 그 몫을 키운다 — 넓게 본 동네도 켜진 것처럼)
     if(doorK>0.0||canK>0.0){   // 문: 틀은 벽과 반대 밝기(밝은 벽엔 짙은 틀 · 어두운 벽엔 흰 틀), 안은 종류마다 — 집 칠한 철문(빨강 · 초록 · 남색 · 밤색, 손잡이 밝은 점) ·
       // 공장 밝은 은색 셔터(가로 줄) · 아파트 · 가게 · 사무실 · 공공 밝은 유리문(가운데 세로 틀, 밤엔 환히 켜짐). 차양: 집 짙은 처마(밤엔 문등) · 아파트 흰 콘크리트 · 가게 · 공공 천 색 · 공장 노랑 · 검정 빗금
@@ -655,6 +679,9 @@ void shade(){
     if(u_debug>3.5)col=vec3(hash(vec3(float(slot),1.0,2.0)),hash(vec3(float(slot),3.0,4.0)),hash(vec3(float(slot),5.0,6.0)))*(0.6+0.4*k);}   // 4: the material / roof slot
 #ifdef SKIN
   if(kind==4||kind==0||kind==1)col=mix(col,skin(col,u_sign[0]*(night?0.95:0.62),mod(seed,97.0)),kind==4&&slot==1?0.55:1.0);   // 밝은 조각(색 칸 1 — 흰 장갑 · 상아 · 뼈)은 옅게
+#endif
+#ifdef WATERCOLOR
+  col=watercolor(col,kind,H,seed,night);
 #endif
   o=vec4(toSrgb(col),1.0);
 }
@@ -922,6 +949,7 @@ var CityBuildings = class {
 			for (const t of this.tiles.values()) this.free(g, t);
 			g.deleteProgram(c.color.p);
 			if (c.village) g.deleteProgram(c.village.p);
+			if (c.watercolor) g.deleteProgram(c.watercolor.p);
 			g.deleteProgram(c.depth.p);
 		}
 		this.ctx.clear();
@@ -1001,6 +1029,8 @@ var CityBuildings = class {
 		return c;
 	}
 	colorProg(gl, C) {
+		const paint = this.P.pack.watercolor;
+		if (paint) return C.watercolor ||= compile(gl, VS, watercolorShader(FS, paint));
 		return this.P.pack.village ? C.village ||= compile(gl, VS, villageShader(FS)) : C.color;
 	}
 	template(gl, C, kind) {

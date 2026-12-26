@@ -11,6 +11,7 @@ var state = {
 		"toggleJoseon",
 		"toggleStarcraft",
 		"toggleRetro",
+		"toggleSketch",
 		"toggleNation",
 		"toggleCoaster",
 		"togglePrebuild",

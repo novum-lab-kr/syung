@@ -1,4 +1,5 @@
 import { buildingBaseM, buildingHeightM, nearBox } from "../map/building_props.mjs";
+import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 // web/trains/draw.mts
 var TRAIN_VS = `#version 300 es
 in vec3 a_pos;in vec2 a_local;in vec4 a_info;in vec3 a_color;in float a_face;
@@ -216,8 +217,7 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 				live.UnitConvoy.last = null;
 			}
 		}
-		onAdd(map, gl) {
-			this.map = map;
+		program(gl) {
 			const sh = (type, src) => {
 				const s = gl.createShader(type);
 				gl.shaderSource(s, src);
@@ -225,15 +225,16 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 				if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
 				return s;
 			};
+			const styled = styledShaders("train", TRAIN_VS, TRAIN_FS);
+			this.shaderLook = shaderLook();
 			this.p = gl.createProgram();
-			const vs = sh(gl.VERTEX_SHADER, TRAIN_VS), fs = sh(gl.FRAGMENT_SHADER, TRAIN_FS);
+			const vs = sh(gl.VERTEX_SHADER, styled.vs), fs = sh(gl.FRAGMENT_SHADER, styled.fs);
 			gl.attachShader(this.p, vs);
 			gl.attachShader(this.p, fs);
 			gl.linkProgram(this.p);
 			gl.deleteShader(vs);
 			gl.deleteShader(fs);
 			if (!gl.getProgramParameter(this.p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(this.p));
-			this.b = gl.createBuffer();
 			this.attr = Object.fromEntries([
 				"a_pos",
 				"a_local",
@@ -249,6 +250,11 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 				"u_time",
 				"u_alpha"
 			].map((n) => [n, gl.getUniformLocation(this.p, n)]));
+		}
+		onAdd(map, gl) {
+			this.map = map;
+			this.program(gl);
+			this.b = gl.createBuffer();
 			this.gl = gl;
 			this.kit(live.settings.trains.look);
 		}
@@ -648,6 +654,10 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 				this.rideTrack.draw(gl, options.defaultProjectionData.mainMatrix, live.rider.ride.eye, document.documentElement.dataset.theme === "dark");
 			}
 			if (this.used) {
+				if (this.shaderLook !== shaderLook()) {
+					gl.deleteProgram(this.p);
+					this.program(gl);
+				}
 				gl.useProgram(this.p);
 				const M = options.defaultProjectionData.mainMatrix, MT = this.matrix;
 				MT.set(M);

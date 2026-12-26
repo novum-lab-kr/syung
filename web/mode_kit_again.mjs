@@ -63,14 +63,14 @@ var VILLAGE_TOP = {
 	flagBlue: 3,
 	stone: 4
 };
-var num$1 = (value) => value.toFixed(4);
+var num$2 = (value) => value.toFixed(4);
 var linear = (hex) => `vec3(${[
 	1,
 	3,
 	5
-].map((at) => num$1((parseInt(hex.slice(at, at + 2), 16) / 255) ** 2.2)).join(",")})`;
+].map((at) => num$2((parseInt(hex.slice(at, at + 2), 16) / 255) ** 2.2)).join(",")})`;
 var VILLAGE_GLSL = `
-float villageRise(float H){return min(${num$1(VILLAGE_ROOF.maxM)},H*${num$1(VILLAGE_ROOF.ratio)});}
+float villageRise(float H){return min(${num$2(VILLAGE_ROOF.maxM)},H*${num$2(VILLAGE_ROOF.ratio)});}
 bool vIn(float x,float a,float b){return x>=a&&x<b;}
 // 간판 그림(글자 없이 · q 는 -1~1): 하트 · 물약 · 동전 · 별 모양 십자. 5×5 칸 그림은 도트 하나보다 조금 큰 칸이라 뭉개졌다 → 도트 예닐곱 칸을 채우는 큰 도형 하나로
 bool vShape(int i,vec2 q){
@@ -861,7 +861,7 @@ var hexRGB$1 = (h) => {
 		parseInt(h.slice(5, 7), 16) / 255
 	];
 };
-var num = (v, d) => Number.isFinite(+v) ? +v : d;
+var num$1 = (v, d) => Number.isFinite(+v) ? +v : d;
 var COS_CORNER = Math.cos(20 * RAD);
 function segX(ax, ay, bx, by, cx, cy, dx, dy) {
 	const rx = bx - ax, ry = by - ay, sx = dx - cx, sy = dy - cy, den = rx * sy - ry * sx;
@@ -896,24 +896,24 @@ function realCorners(ring) {
 }
 function resolvePack(pack) {
 	const B = pack.buildings || {}, D = pack.buildingDefaults || {}, C = pack.classification || {}, L = pack.lighting || {}, M = pack.modes || {}, LOD = pack.lod || {};
-	const TB = pack.throughBuildings || {}, FF = pack.facadeFaces || {}, FT = FF.byType || {}, mScale = num(FT.office?.masonry?.windowScale, 1);
+	const TB = pack.throughBuildings || {}, FF = pack.facadeFaces || {}, FT = FF.byType || {}, mScale = num$1(FT.office?.masonry?.windowScale, 1);
 	const types = TYPES.map((t) => {
 		const b = B[t] || {}, gf = b.groundFloor || {}, n = b.night || {}, roof = b.roof || {};
 		return {
 			key: t,
-			floorM: num(b.floorM, 3.2),
-			bayM: num(b.bayM, 3),
-			winW: num(b.windowRatio?.[0], .5) * num(FF.windowScale?.[t], 1),
-			winH: num(b.windowRatio?.[1], .5),
+			floorM: num$1(b.floorM, 3.2),
+			bayM: num$1(b.bayM, 3),
+			winW: num$1(b.windowRatio?.[0], .5) * num$1(FF.windowScale?.[t], 1),
+			winH: num$1(b.windowRatio?.[1], .5),
 			pattern: PATTERNS[b.pattern] ?? 5,
-			minPier: num(FF.minPierM?.[t], 0),
+			minPier: num$1(FF.minPierM?.[t], 0),
 			facePolicy: FT[t] || null,
-			groundM: num(gf.heightM, 3.5),
-			groundGlass: num(gf.glassRatio, .5),
+			groundM: num$1(gf.heightM, 3.5),
+			groundGlass: num$1(gf.glassRatio, .5),
 			groundColor: gf.colors || null,
 			storefront: gf.storefrontLanduse || null,
-			litRatio: num(n.litRatio, .3),
-			groundLit: num(n.groundFloorLitRatio, n.litRatio ?? .3),
+			litRatio: num$1(n.litRatio, .3),
+			groundLit: num$1(n.groundFloorLitRatio, n.litRatio ?? .3),
 			tempW: n.temperatureWeights || [
 				.5,
 				.4,
@@ -928,29 +928,29 @@ function resolvePack(pack) {
 				light: "#888888",
 				dark: "#333333"
 			},
-			parapetM: num(roof.parapetM, .5),
+			parapetM: num$1(roof.parapetM, .5),
 			pitched: roof.pitched || null,
 			panel: roof.panel || null,
 			glass: b.glass || null,
-			mullionM: num(b.mullionM, .12),
-			beltEvery: num(b.beltEveryFloors, 0),
-			beltM: num(b.beltHeightM, .35),
-			balconyEvery: num(b.balconyEveryBays, 0),
-			balconyBright: num(b.balconyBrightness, 1.07),
-			spandrelM: num(b.spandrelM, 0),
-			ribM: num(b.ribSpacingM, 0),
+			mullionM: num$1(b.mullionM, .12),
+			beltEvery: num$1(b.beltEveryFloors, 0),
+			beltM: num$1(b.beltHeightM, .35),
+			balconyEvery: num$1(b.balconyEveryBays, 0),
+			balconyBright: num$1(b.balconyBrightness, 1.07),
+			spandrelM: num$1(b.spandrelM, 0),
+			ribM: num$1(b.ribSpacingM, 0),
 			baysPerGroup: b.baysPerGroup || null,
 			awning: b.awning || null,
 			setback: b.setback || null,
 			mix: b.materialMix || null,
 			roofVariants: roof.variants || null,
 			roofVariantW: roof.variantWeights || null,
-			nightEmission: num(n.emission, NaN),
-			nightGroundEmission: num(n.groundFloorEmission, NaN),
+			nightEmission: num$1(n.emission, NaN),
+			nightGroundEmission: num$1(n.groundFloorEmission, NaN),
 			nightFloorMul: n.floorProbabilityMultiplier || null,
 			nightWin: n.windowRatio || null,
 			tiers: n.brightnessTiers || null,
-			maxContig: num(n.maxContiguousLitBays, 0),
+			maxContig: num$1(n.maxContiguousLitBays, 0),
 			articulation: b.articulation || null,
 			dayReflection: b.dayReflection || null
 		};
@@ -986,10 +986,10 @@ function resolvePack(pack) {
 				dark: at(f.roof.dark || f.roof.light, v)
 			} : null,
 			pattern: fac.pattern && fac.pattern !== "type-default" ? PATTERNS[fac.pattern] ?? -1 : -1,
-			winW: num(fac.windowRatio?.[0], 0) * (f.kind === "glass" ? 1 : mScale),
-			winH: num(fac.windowRatio?.[1], 0),
-			refl: num(fac.reflectionScale, .1),
-			bayM: num(fac.bayM, 0),
+			winW: num$1(fac.windowRatio?.[0], 0) * (f.kind === "glass" ? 1 : mScale),
+			winH: num$1(fac.windowRatio?.[1], 0),
+			refl: num$1(fac.reflectionScale, .1),
+			bayM: num$1(fac.bayM, 0),
 			glassKind: f.kind === "glass"
 		});
 	}
@@ -1004,7 +1004,7 @@ function resolvePack(pack) {
 		if (fams && T.mix) for (const m of T.mix) {
 			const F = famIndex[m.family];
 			if (!F) continue;
-			for (let v = 0; v < F.n; v++) T.mats.push([F.base + v, num(m.weight, 0) * num(F.weights[v], 0)]);
+			for (let v = 0; v < F.n; v++) T.mats.push([F.base + v, num$1(m.weight, 0) * num$1(F.weights[v], 0)]);
 		}
 		if (!T.mats.length) {
 			const base = materials.length, cols = T.wall.light || ["#999999"], dcols = T.wall.dark || cols;
@@ -1061,8 +1061,8 @@ function resolvePack(pack) {
 		useLook: pack.useLook === true,
 		doors: pack.groundDoors === true,
 		litLand,
-		variantSalt: num(A.variantSeedSalt, 173),
-		roofSalt: num(A.roofSeedSalt, 431),
+		variantSalt: num$1(A.variantSeedSalt, 173),
+		roofSalt: num$1(A.roofSeedSalt, 431),
 		roofPriority: A.roofPriority || [
 			"waterproof-subset",
 			"type-roof-variants",
@@ -1070,14 +1070,14 @@ function resolvePack(pack) {
 			"legacy-flat"
 		],
 		roofPriorityByType: A.roofPriorityByType || {},
-		floorsPerRow: num(D.floorsPerWindowRow, 1),
-		lodPx: [num(D.windowBandMinPx, .65), num(D.windowCellMinPx, 1.25)],
+		floorsPerRow: num$1(D.floorsPerWindowRow, 1),
+		lodPx: [num$1(D.windowBandMinPx, .65), num$1(D.windowCellMinPx, 1.25)],
 		pack,
 		types,
 		byKey: Object.fromEntries(types.map((t, i) => [t.key, i])),
 		rules: C.rules || [],
-		minH: num(C.minimumHeightM, 3),
-		missingH: num(C.missingHeightM, 9),
+		minH: num$1(C.minimumHeightM, 3),
+		missingH: num$1(C.missingHeightM, 9),
 		merged: C.mergedLowrise || {
 			maxHeightM: 15,
 			areaGreaterThanM2: 1200
@@ -1088,8 +1088,8 @@ function resolvePack(pack) {
 			...C.landuseAliases || {}
 		},
 		wallWeights,
-		parapetT: num(D.parapetThicknessM, .18),
-		edgeClear: num(D.roofEquipmentEdgeClearanceM, .6),
+		parapetT: num$1(D.parapetThicknessM, .18),
+		edgeClear: num$1(D.roofEquipmentEdgeClearanceM, .6),
 		glass: D.glass || {
 			light: "#52696C",
 			dark: "#1B2B33"
@@ -1100,16 +1100,16 @@ function resolvePack(pack) {
 				"#FFE7BD",
 				"#DDEAF0"
 			]).map(hexRGB$1),
-			emission: num(lit.emission, .7),
-			groundEmission: num(lit.groundFloorEmission, .9),
+			emission: num$1(lit.emission, .7),
+			groundEmission: num$1(lit.groundFloorEmission, .9),
 			floorMul: lit.floorProbabilityMultiplier || [.65, 1.2]
 		},
 		equip: {
-			minZoom: num(eq.minZoom, 16),
-			minH: num(eq.minHeightM, 12),
-			minA: num(eq.minAreaM2, 120),
+			minZoom: num$1(eq.minZoom, 16),
+			minH: num$1(eq.minHeightM, 12),
+			minA: num$1(eq.minAreaM2, 120),
 			penthouseArea: eq.penthouseAreaRatio || [.04, .07],
-			penthouseH: num(eq.penthouseHeightM, 1.8),
+			penthouseH: num$1(eq.penthouseHeightM, 1.8),
 			hvacCount: eq.hvacCount || [1, 3],
 			hvacSize: eq.hvacSizeM || [
 				1.6,
@@ -1126,8 +1126,8 @@ function resolvePack(pack) {
 		race: pack.race || null,
 		nation: pack.nation || null,
 		waterproof: {
-			maxH: num(wp.maxHeightM, 15),
-			p: num(wp.probability, .35),
+			maxH: num$1(wp.maxHeightM, 15),
+			p: num$1(wp.probability, .35),
 			colors: wp.colors || {
 				light: "#7D9282",
 				dark: "#3A5047"
@@ -1159,46 +1159,46 @@ function resolvePack(pack) {
 			windows: LOD.windows || [15, 16]
 		},
 		faces: {
-			gap: num(FF.neighbourGapM, 3),
-			open: num(FF.openDistanceM, 8),
-			minFace: num(FF.minFaceWidthM, 6),
-			slab: num(FF.slabAspect, 1.5),
-			primaryOnlyMaxA: num(FF.primaryOnlyMaxAreaM2, 600)
+			gap: num$1(FF.neighbourGapM, 3),
+			open: num$1(FF.openDistanceM, 8),
+			minFace: num$1(FF.minFaceWidthM, 6),
+			slab: num$1(FF.slabAspect, 1.5),
+			primaryOnlyMaxA: num$1(FF.primaryOnlyMaxAreaM2, 600)
 		},
 		xray: (() => {
 			const X = pack.xray || {};
 			return {
-				alpha: num(X.alpha, .3),
-				edgeAlpha: num(X.edgeAlpha, .75),
-				edgePx: num(X.edgePx, 1.5),
-				featherPx: num(X.featherPx, 24),
-				fadeMs: num(X.fadeMs, 200),
-				maxTargets: Math.max(1, num(X.maxTargets, 48)),
-				pieceM: Math.max(5, num(X.pieceM, 30)),
-				platformMarginM: num(X.platformMarginM, 4),
-				platformBelowM: num(X.platformBelowM, 2.5),
-				platformAboveM: num(X.platformAboveM, 6),
-				trainHalfWidthM: num(X.trainHalfWidthM, 3),
-				trainBelowM: num(X.trainBelowM, 1),
-				trainAboveM: num(X.trainAboveM, 4.5),
+				alpha: num$1(X.alpha, .3),
+				edgeAlpha: num$1(X.edgeAlpha, .75),
+				edgePx: num$1(X.edgePx, 1.5),
+				featherPx: num$1(X.featherPx, 24),
+				fadeMs: num$1(X.fadeMs, 200),
+				maxTargets: Math.max(1, num$1(X.maxTargets, 48)),
+				pieceM: Math.max(5, num$1(X.pieceM, 30)),
+				platformMarginM: num$1(X.platformMarginM, 4),
+				platformBelowM: num$1(X.platformBelowM, 2.5),
+				platformAboveM: num$1(X.platformAboveM, 6),
+				trainHalfWidthM: num$1(X.trainHalfWidthM, 3),
+				trainBelowM: num$1(X.trainBelowM, 1),
+				trainAboveM: num$1(X.trainAboveM, 4.5),
 				trains: X.trains !== false,
 				on: pack.xray !== null
 			};
 		})(),
 		through: {
-			railM: num(TB.railHeightM, num(pack.viaduct?.railHeightM, 11)),
-			below: num(TB.bandBelowM, 2),
-			above: num(TB.bandAboveM, 4.6),
+			railM: num$1(TB.railHeightM, num$1(pack.viaduct?.railHeightM, 11)),
+			below: num$1(TB.bandBelowM, 2),
+			above: num$1(TB.bandAboveM, 4.6),
 			glass: TB.glass || {},
 			frame: TB.frame || {},
 			inside: TB.insideLight || {},
-			mullEvery: Math.max(.3, num(TB.mullionEveryM, 1.5)),
-			mull: num(TB.mullionM, .08),
-			portalHalf: Math.max(1, num(TB.portalHalfM, 12)),
-			near: Math.max(0, num(TB.alongsideM, 8)),
-			skyMix: num(TB.skyMix, .4),
-			insideMix: num(TB.insideMix, .3),
-			nightEmission: num(TB.nightEmission, 1.7),
+			mullEvery: Math.max(.3, num$1(TB.mullionEveryM, 1.5)),
+			mull: num$1(TB.mullionM, .08),
+			portalHalf: Math.max(1, num$1(TB.portalHalfM, 12)),
+			near: Math.max(0, num$1(TB.alongsideM, 8)),
+			skyMix: num$1(TB.skyMix, .4),
+			insideMix: num$1(TB.insideMix, .3),
+			nightEmission: num$1(TB.nightEmission, 1.7),
 			depthOpen: TB.depthOpen !== false
 		}
 	};
@@ -1216,7 +1216,7 @@ function classifyBuilding(info, P) {
 		type = r.type;
 		break;
 	}
-	const m = P.merged, mergedLowrise = H <= num(m.maxHeightM, 15) && A > num(m.areaGreaterThanM2, 1200);
+	const m = P.merged, mergedLowrise = H <= num$1(m.maxHeightM, 15) && A > num$1(m.areaGreaterThanM2, 1200);
 	return {
 		type,
 		mergedLowrise
@@ -1570,7 +1570,7 @@ var TileBuilder = class {
 			}
 			while (this.pi < this.polys.length) {
 				const poly = this.polys[this.pi++];
-				if (this.marks.length && this.landmarkPart([poly.outer, ...poly.holes], num(this.cur.H, 0))) continue;
+				if (this.marks.length && this.landmarkPart([poly.outer, ...poly.holes], num$1(this.cur.H, 0))) continue;
 				try {
 					this.prepare(poly);
 				} catch (e) {
@@ -1735,7 +1735,7 @@ var TileBuilder = class {
 	}
 	canSign(raw, h) {
 		const S = this.P.signs, H = Math.max(this.P.minH, Number.isFinite(h) ? h : this.P.missingH);
-		if (!S || H < num(S.minHeightM, 4) || H > num(S.maxHeightM, 32)) return false;
+		if (!S || H < num$1(S.minHeightM, 4) || H > num$1(S.maxHeightM, 32)) return false;
 		return Math.abs(signedArea2(raw)) / 2 * this.mPerUnit * this.mPerUnit >= SCHOOL_FRONT_MIN_AREA_M2;
 	}
 	pickSchool(name, raw, sign) {
@@ -1917,14 +1917,14 @@ var TileBuilder = class {
 		ctx.roofSlot = this.roofSlotOf(ctx);
 		const art = T.articulation;
 		let crown = 0, crownInsets = null;
-		if (art && !clipped && !holes.length && H >= num(art.minHeightM, 60)) {
+		if (art && !clipped && !holes.length && H >= num$1(art.minHeightM, 60)) {
 			const r = unit(seed, 6), w = art.crownWeights || {
 				flatBand: .5,
 				insetCap: .3,
 				steppedCap: .2
 			};
-			crown = r < num(w.flatBand, .5) ? 1 : r < num(w.flatBand, .5) + num(w.insetCap, .3) ? 2 : 3;
-			const d = Math.min(1.2, num(art.maxInsetM, 1.2)) / this.mPerUnit;
+			crown = r < num$1(w.flatBand, .5) ? 1 : r < num$1(w.flatBand, .5) + num$1(w.insetCap, .3) ? 2 : 3;
+			const d = Math.min(1.2, num$1(art.maxInsetM, 1.2)) / this.mPerUnit;
 			if (crown === 2) {
 				const i1 = insetRing(outer, d) || insetRing(outer, d * .6);
 				if (i1) crownInsets = [i1];
@@ -1936,7 +1936,7 @@ var TileBuilder = class {
 			}
 		}
 		let cwQ = 15;
-		if (art && H >= num(art.minHeightM, 60)) {
+		if (art && H >= num$1(art.minHeightM, 60)) {
 			const corner = realCorners(outer), n = outer.length / 2;
 			let per = 0, nc = 0;
 			for (let i = 0; i < n; i++) {
@@ -1946,11 +1946,11 @@ var TileBuilder = class {
 			}
 			per *= this.mPerUnit;
 			const arr = (v, d) => {
-				const a = (Array.isArray(v) ? v : [v]).map((x) => num(x, NaN)).filter(Number.isFinite);
+				const a = (Array.isArray(v) ? v : [v]).map((x) => num$1(x, NaN)).filter(Number.isFinite);
 				return a.length ? a : [d];
 			};
 			const beLo = Math.min(...arr(art.beltEveryFloors, 6)), bhHi = Math.max(...arr(art.beltHeightM, .55)), cwHi = Math.max(...arr(art.cornerWidthM, .65));
-			const budget = num(art.maxAccentFacadeAreaRatio, 1) - bhHi / (Math.max(1, beLo) * T.floorM), use = nc * cwHi / Math.max(per, 1);
+			const budget = num$1(art.maxAccentFacadeAreaRatio, 1) - bhHi / (Math.max(1, beLo) * T.floorM), use = nc * cwHi / Math.max(per, 1);
 			cwQ = Math.round(Math.max(0, Math.min(1, budget / Math.max(use, 1e-6))) * 15);
 		}
 		const th = this.throughLevel(it);
@@ -1987,8 +1987,8 @@ var TileBuilder = class {
 			return;
 		}
 		if (crownInsets) {
-			const tz = art.topZoneHeightRatio || [.06, .1], r0 = num(tz[0], .06), r1 = num(tz[1], .1);
-			this.crown(ctx, crownInsets, Math.min(H * (r0 + (r1 - r0) * ((seed & 65535) % 5) / 4), num(art.maxTopZoneHeightM, 4.5)));
+			const tz = art.topZoneHeightRatio || [.06, .1], r0 = num$1(tz[0], .06), r1 = num$1(tz[1], .1);
+			this.crown(ctx, crownInsets, Math.min(H * (r0 + (r1 - r0) * ((seed & 65535) % 5) / 4), num$1(art.maxTopZoneHeightM, 4.5)));
 			return;
 		}
 		if (!art && this.setback(ctx)) return;
@@ -2011,7 +2011,7 @@ var TileBuilder = class {
 				if (s) segs = segs ? segs.concat(s) : s;
 			}
 			return {
-				railM: num(list[0].railM, this.P.through.railM),
+				railM: num$1(list[0].railM, this.P.through.railM),
 				segs
 			};
 		};
@@ -2369,8 +2369,8 @@ var TileBuilder = class {
 		const g = ctx.T.pitched;
 		if (!g || ctx.clipped || ctx.merged || ctx.holes.length) return false;
 		const [a0, a1] = g.areaM2 || [45, 180];
-		if (ctx.H > num(g.maxHeightM, 9) || ctx.A < a0 || ctx.A > a1) return false;
-		if (unit(ctx.seed, 2) >= num(g.probability, .2)) return false;
+		if (ctx.H > num$1(g.maxHeightM, 9) || ctx.A < a0 || ctx.A > a1) return false;
+		if (unit(ctx.seed, 2) >= num$1(g.probability, .2)) return false;
 		let r = simplifyRing(ctx.outer, .35 / this.mPerUnit);
 		if (r.length !== 8 && !g.boxFit) return false;
 		const obb = orientedBox(r);
@@ -2378,7 +2378,7 @@ var TileBuilder = class {
 		if (r.length !== 8) r = boxRing(obb, r);
 		const len = (i) => Math.hypot(r[(i + 1) % 4 * 2] - r[i * 2], r[(i + 1) % 4 * 2 + 1] - r[i * 2 + 1]);
 		const longFirst = len(0) + len(2) >= len(1) + len(3), L = longFirst ? [0, 2] : [1, 3], Sh = longFirst ? [1, 3] : [0, 2];
-		const H = ctx.H, village = !!this.P.pack.village, rise = village ? villageRise(H) : Math.min(num(g.riseMaxM, 2.2), H * num(g.riseHeightRatio, .2)), eave = H - rise, u = this.unit, W = this.W, ch = ctx.chunk;
+		const H = ctx.H, village = !!this.P.pack.village, rise = village ? villageRise(H) : Math.min(num$1(g.riseMaxM, 2.2), H * num$1(g.riseHeightRatio, .2)), eave = H - rise, u = this.unit, W = this.W, ch = ctx.chunk;
 		if (village && eave < ctx.minH + .5) return false;
 		const pt = (i) => [r[i % 4 * 2], r[i % 4 * 2 + 1]];
 		const mid = (i) => {
@@ -2519,10 +2519,10 @@ var TileBuilder = class {
 	setback(ctx) {
 		const s = ctx.T.setback;
 		if (!s || ctx.clipped || ctx.holes.length) return false;
-		if (ctx.H < num(s.minHeightM, 80) || ctx.A < num(s.minAreaM2, 600) || unit(ctx.seed, 4) >= num(s.probability, .35)) return false;
-		const inset = insetRing(ctx.outer, num(s.maxInsetM, 1.5) / this.mPerUnit) || insetRing(ctx.outer, 1 / this.mPerUnit);
+		if (ctx.H < num$1(s.minHeightM, 80) || ctx.A < num$1(s.minAreaM2, 600) || unit(ctx.seed, 4) >= num$1(s.probability, .35)) return false;
+		const inset = insetRing(ctx.outer, num$1(s.maxInsetM, 1.5) / this.mPerUnit) || insetRing(ctx.outer, 1 / this.mPerUnit);
 		if (!inset) return false;
-		const H = ctx.H, zs = H * (1 - num(s.topHeightRatio, .15)), ch = ctx.chunk;
+		const H = ctx.H, zs = H * (1 - num$1(s.topHeightRatio, .15)), ch = ctx.chunk;
 		this.wallsOf(ctx, ctx.outer, ctx.minH, zs, true);
 		this.cap(ch.lo, ctx.outer, [inset], zs, KIND.ROOF, ctx.roofSlot, 0);
 		this.cap(ch.hi, ctx.outer, [inset], zs, KIND.ROOF, ctx.roofSlot, 0);
@@ -2639,8 +2639,8 @@ var TileBuilder = class {
 	}
 	awning(ctx) {
 		const a = ctx.T.awning;
-		if (!a || this.opts.phone || !ctx.storefront || ctx.H < num(a.baseM, 3.1) + 1) return;
-		if (!(a.landuse || []).includes(ctx.landuse) || unit(ctx.seed, 12) >= num(a.probability, .35)) return;
+		if (!a || this.opts.phone || !ctx.storefront || ctx.H < num$1(a.baseM, 3.1) + 1) return;
+		if (!(a.landuse || []).includes(ctx.landuse) || unit(ctx.seed, 12) >= num$1(a.probability, .35)) return;
 		const r = ctx.outer, n = r.length / 2, E = this.E, mpu = this.mPerUnit;
 		let best = -1, bl = 0;
 		for (let i = 0; i < n; i++) {
@@ -2654,7 +2654,7 @@ var TileBuilder = class {
 		}
 		if (best < 0 || bl * mpu < 4) return;
 		const j = (best + 1) % n, ax = r[best * 2], ay = r[best * 2 + 1], bx = r[j * 2], by = r[j * 2 + 1], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy), ex = dx / l, ey = dy / l, nx = ey, ny = -ex;
-		const [f0, f1] = a.frontageRatio || [.5, .7], span = l * (f0 + (f1 - f0) * unit(ctx.seed, 13)), s0 = (l - span) / 2, depth = num(a.depthM, .8) / mpu, z0 = num(a.baseM, 3.1), z1 = z0 + num(a.heightM, .25);
+		const [f0, f1] = a.frontageRatio || [.5, .7], span = l * (f0 + (f1 - f0) * unit(ctx.seed, 13)), s0 = (l - span) / 2, depth = num$1(a.depthM, .8) / mpu, z0 = num$1(a.baseM, 3.1), z1 = z0 + num$1(a.heightM, .25);
 		const cx = ax + ex * (s0 + span / 2) + nx * depth / 2, cy = ay + ey * (s0 + span / 2) + ny * depth / 2;
 		this.box(ctx.chunk, cx, cy, ex, ey, span / 2, depth / 2, z0, z1, KIND.AWNING, pick$1(a.weights || [
 			.45,
@@ -2742,7 +2742,7 @@ var TileBuilder = class {
 	}
 	signs(ctx) {
 		const S = this.P.signs, T = ctx.T;
-		if (!S || ctx.H < num(S.minHeightM, 4) || ctx.H > num(S.maxHeightM, 32)) return;
+		if (!S || ctx.H < num$1(S.minHeightM, 4) || ctx.H > num$1(S.maxHeightM, 32)) return;
 		const school = schoolSignName(ctx.name);
 		if (school) {
 			this.roofSign(ctx, school);
@@ -2756,13 +2756,13 @@ var TileBuilder = class {
 		if (!ctx.storefront && !(S.types || []).includes(T.key)) return;
 		if (ctx.nbhd && villaName(ctx.name)) return;
 		if (this.hasUse && ctx.use !== "shop") return;
-		if (unit(ctx.seed, 20) >= num(S.probability, .8)) return;
+		if (unit(ctx.seed, 20) >= num$1(S.probability, .8)) return;
 		const r = ctx.outer, n = r.length / 2, E = this.E, mpu = this.mPerUnit, edges = [];
 		for (let i = 0; i < n; i++) {
 			const j = (i + 1) % n, ax = r[i * 2], ay = r[i * 2 + 1], bx = r[j * 2], by = r[j * 2 + 1];
 			if (ax <= 0 || ax >= E || ay <= 0 || ay >= E || bx <= 0 || bx >= E || by <= 0 || by >= E) continue;
 			const l = Math.hypot(bx - ax, by - ay);
-			if (l * mpu >= num(S.minWallM, 4)) edges.push([i, l]);
+			if (l * mpu >= num$1(S.minWallM, 4)) edges.push([i, l]);
 		}
 		if (!edges.length) return;
 		edges.sort((a, b) => b[1] - a[1]);
@@ -2770,32 +2770,32 @@ var TileBuilder = class {
 		const { gEff, nUp, fM } = storeyRows(H, T.floorM, T.groundM, ctx.floors);
 		let k = 0;
 		const rnd = () => unit(ctx.seed, 21 + k++), col = () => pick$1(wts, rnd()), list = ctx.chunk.hi, ch = ctx.chunk;
-		for (const [w, [i, l]] of edges.slice(0, num(S.maxWalls, 2)).entries()) {
+		for (const [w, [i, l]] of edges.slice(0, num$1(S.maxWalls, 2)).entries()) {
 			const j = (i + 1) % n, ax = r[i * 2], ay = r[i * 2 + 1], ex = (r[j * 2] - ax) / l, ey = (r[j * 2 + 1] - ay) / l, nx = ey, ny = -ex, lm = l * mpu;
 			const at = (a, out) => [ax + ex * a + nx * out, ay + ey * a + ny * out];
-			let z1 = nUp ? gEff - num(F.belowM, .1) + num(F.heightM, .9) : H - .25, z0 = z1 - num(F.heightM, .9);
+			let z1 = nUp ? gEff - num$1(F.belowM, .1) + num$1(F.heightM, .9) : H - .25, z0 = z1 - num$1(F.heightM, .9);
 			if (z0 > 2.2) {
-				const shops = Math.max(1, Math.min(num(F.maxShops, 3), Math.round(lm / num(F.shopM, 7)))), gap = num(F.gapM, .35) / mpu, seg = (l - gap * (shops + 1)) / shops, d = num(F.depthM, .22) / mpu;
+				const shops = Math.max(1, Math.min(num$1(F.maxShops, 3), Math.round(lm / num$1(F.shopM, 7)))), gap = num$1(F.gapM, .35) / mpu, seg = (l - gap * (shops + 1)) / shops, d = num$1(F.depthM, .22) / mpu;
 				if (seg * mpu > 1.5) for (let s = 0; s < shops; s++) {
 					const [cx, cy] = at(gap + seg / 2 + s * (seg + gap), d / 2);
 					this.signBox(ch, cx, cy, ex, ey, seg / 2, d / 2, z0, z1, col(), 1, list);
 				}
 			}
-			for (let f = 1; f <= (this.opts.phone || w ? 0 : Math.min(nUp, num(U.maxFloors, 3))); f++) {
-				if (rnd() >= num(U.probability, .55)) continue;
-				z0 = gEff + (f - 1) * fM + num(U.offsetM, .15);
-				z1 = z0 + num(U.heightM, .8);
+			for (let f = 1; f <= (this.opts.phone || w ? 0 : Math.min(nUp, num$1(U.maxFloors, 3))); f++) {
+				if (rnd() >= num$1(U.probability, .55)) continue;
+				z0 = gEff + (f - 1) * fM + num$1(U.offsetM, .15);
+				z1 = z0 + num$1(U.heightM, .8);
 				if (z1 > H - .3) break;
-				const [f0, f1] = U.frontage || [.45, .85], span = l * (f0 + (f1 - f0) * rnd()), a = (l - span) * rnd() + span / 2, d = num(U.depthM, .1) / mpu, [cx, cy] = at(a, d / 2);
+				const [f0, f1] = U.frontage || [.45, .85], span = l * (f0 + (f1 - f0) * rnd()), a = (l - span) * rnd() + span / 2, d = num$1(U.depthM, .1) / mpu, [cx, cy] = at(a, d / 2);
 				this.signBox(ch, cx, cy, ex, ey, span / 2, d / 2, z0, z1, col(), 1, list);
 			}
-			if (H >= num(B.minHeightM, 8) && rnd() < num(B.probability, .6)) {
+			if (H >= num$1(B.minHeightM, 8) && rnd() < num$1(B.probability, .6)) {
 				const [h0, h1] = B.heightM || [3, 9];
-				z0 = gEff + num(B.baseAboveM, .6);
+				z0 = gEff + num$1(B.baseAboveM, .6);
 				z1 = Math.min(H - .4, z0 + h0 + (h1 - h0) * rnd());
 				if (z1 - z0 >= 2) {
-					const a = rnd() < .5 ? num(B.insetM, .5) / mpu : l - num(B.insetM, .5) / mpu, out = num(B.outM, 1) / mpu, [cx, cy] = at(a, out / 2 + .05 / mpu);
-					this.signBox(ch, cx, cy, nx, ny, out / 2, num(B.widthM, .3) / 2 / mpu, z0, z1, col(), 2, list);
+					const a = rnd() < .5 ? num$1(B.insetM, .5) / mpu : l - num$1(B.insetM, .5) / mpu, out = num$1(B.outM, 1) / mpu, [cx, cy] = at(a, out / 2 + .05 / mpu);
+					this.signBox(ch, cx, cy, nx, ny, out / 2, num$1(B.widthM, .3) / 2 / mpu, z0, z1, col(), 2, list);
 				}
 			}
 		}
@@ -2812,7 +2812,7 @@ var TileBuilder = class {
 			const j = (i + 1) % n, ax = r[i * 2], ay = r[i * 2 + 1], bx = r[j * 2], by = r[j * 2 + 1];
 			if (onFrame(ax, bx) || onFrame(ay, by)) continue;
 			const l = Math.hypot(bx - ax, by - ay);
-			if (l * mpu < num(S.minWallM, 4) || l < bl) continue;
+			if (l * mpu < num$1(S.minWallM, 4) || l < bl) continue;
 			const key = [
 				ax + bx,
 				ay + by,
@@ -2845,11 +2845,11 @@ var TileBuilder = class {
 			k = this.names.push(name) - 1;
 		}
 		const F = S.fascia || {}, H = ctx.H, { gEff, nUp } = storeyRows(H, ctx.T.floorM, ctx.T.groundM, ctx.floors);
-		const z1 = nUp ? gEff - num(F.belowM, .1) + num(F.heightM, .9) : H - .25, z0 = z1 - num(F.heightM, .9);
+		const z1 = nUp ? gEff - num$1(F.belowM, .1) + num$1(F.heightM, .9) : H - .25, z0 = z1 - num$1(F.heightM, .9);
 		if (z0 <= 2.2) return;
 		const { i, l } = wall, j = (i + 1) % n, ax = r[i * 2], ay = r[i * 2 + 1], ex = (r[j * 2] - ax) / l, ey = (r[j * 2 + 1] - ay) / l, nx = ey, ny = -ex;
 		const mark = PUBLIC_MARK_PX[publicKind(name)] / 32;
-		const span = Math.min(l - 2 * num(F.gapM, .35) / mpu, (1.2 + .75 * ([...name].length + mark)) / mpu), d = num(F.depthM, .22) / mpu, a = l / 2;
+		const span = Math.min(l - 2 * num$1(F.gapM, .35) / mpu, (1.2 + .75 * ([...name].length + mark)) / mpu), d = num$1(F.depthM, .22) / mpu, a = l / 2;
 		this.signBox(ctx.chunk, ax + ex * a + nx * d / 2, ay + ey * a + ny * d / 2, ex, ey, span / 2, d / 2, z0, z1, 7 | k << 3, 3, ctx.chunk.hi);
 	}
 	schoolFront(name) {
@@ -4029,8 +4029,68 @@ var init_zoom_gate = __esmMin((() => {
 		return 1 - smoothstep(from, to, distM);
 	};
 }));
-// dist/web/city/sign_text.mjs
+// dist/web/city/watercolor_skin.mjs
 init_zoom_gate();
+var WATERCOLOR_GLSL = `
+float wcCell(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(vec3(i,7.0)),hash(vec3(i+vec2(1.0,0.0),7.0)),f.x),mix(hash(vec3(i+vec2(0.0,1.0),7.0)),hash(vec3(i+vec2(1.0,1.0),7.0)),f.x),f.y);}
+vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
+  bool wall=kind==0||kind==2;
+  vec2 p=(wall?vec2(v_u,v_z):v_wm)+seed*3.7;
+  // 붓이 지나간 결: 벽은 세로로 긴 얼룩(위에서 아래로 칠한 붓), 지붕은 한쪽으로 쓸린 얼룩. 넓은 농담 하나 + 결 하나 + 종이 알갱이
+  float wide=wcCell(p*0.045+seed),streak=wcCell(wall?vec2(p.x*0.42,p.y*0.05):vec2((p.x+p.y)*0.3,(p.x-p.y)*0.04)),fine=wcCell(p*0.45+11.0);
+  float metre=wall?max(fwidth(v_u),fwidth(v_z)):max(fwidth(v_wm.x),fwidth(v_wm.y));   // 한 화소가 몇 m 인가
+  float away=smoothstep(0.3,1.0,metre),spread=mix(wide*0.62+streak*0.38,wide,0.8*away);   // 멀면 세로 붓결을 뺀다 — 높은 벽이 커튼 주름처럼 보인다
+  float grain=(wcCell(p*2.6+5.0)-0.5)*(1.0-smoothstep(0.25,0.9,metre));
+  vec3 c=toSrgb(col),paper=night?c*0.92:vec3(0.975,0.965,0.93);
+  float edgeTone=dot(c,vec3(0.3,0.59,0.11));
+  c=mix(c,paper,WC_PALE);
+  float tone=dot(c,vec3(0.3,0.59,0.11));c=mix(vec3(tone),c,1.0+0.35*(spread-0.35));   // 물감이 진한 자리는 색도 진하다
+  c*=1.0+WC_BLOTCH*((spread-0.42)*1.3+grain*0.3)*(night?0.7:1.0);
+  if(wall)c*=1.0-WC_BLOTCH*0.3*(1.0-smoothstep(0.0,1.0,v_z/max(H,1.0)+0.35*(wide-0.5)));   // 아래로 고인 물감: 발치가 조금 진하다
+  if(!night)c=mix(c,paper,smoothstep(0.66,0.86,wcCell(p*0.11+41.0)+0.25*streak)*0.55*WC_BLOTCH/0.28);   // 붓이 안 닿아 종이가 남은 자리
+  c=mix(c,c*vec3(0.95,0.99,1.05),smoothstep(0.55,0.75,wide)*0.6);   // 물이 고인 자리는 조금 차갑게
+  if(wall)c=mix(c,night?vec3(0.16,0.21,0.20):vec3(0.60,0.68,0.55),WC_MOSS*(1.0-smoothstep(0.0,min(7.0,H*0.5),v_z+2.0*fine)));
+  // 손 선: 선은 가장자리에서 조금 안쪽을 흔들리며 가고(손떨림), 눌렀다 뗐다 하며 군데군데 끊긴다(필압)
+  float wobble=((wcCell(p*0.7+31.0)-0.5)*2.4+(wcCell(p*0.19+17.0)-0.5)*2.2)*(1.0-0.85*away),press=smoothstep(0.16,0.5,wcCell(p*0.23+53.0))*(0.6+0.4*wcCell(p*1.1+7.0)),line=0.0,pool=0.0;
+  float iw=WC_INKW*(0.45+0.85*wcCell(p*0.13+71.0)),close=1.0-smoothstep(0.12,0.35,metre),mid=0.5*(1.0-smoothstep(0.35,0.95,metre))*(1.0-close);   // 선 굵기의 강약(눌렀다 뗐다) · close: 가까울 때만 그리는 작은 묘사 · mid: 동네가 한눈에 드는 거리(휴대폰 역 둘레)에서는 성기고 옅게
+  if(kind==0){
+    float len=(v_wall.y+v_wall.z*256.0)*0.05,w=mod(floor(v_wall.w/64.0),2.0);
+    bool absU=(int(v_bld.w+0.5)&1)!=0;   // 지도 타일 가장자리에서 잘린 벽: v_u 가 벽 끝에서 잰 값이 아니라(len 보다 크다) 세로선을 긋지 않는다 — 그대로 재면 벽 전체가 먹으로 찬다
+    float left=!absU&&w>0.5?v_u/max(fwidth(v_u),1e-4):99.0,right=!absU&&v_wall.w>=128.0?(len-v_u)/max(fwidth(v_u),1e-4):99.0,top=(H-v_z)/max(fwidth(v_z),1e-4),foot=v_z/max(fwidth(v_z),1e-4);
+    float room=smoothstep(5.0,14.0,len/max(fwidth(v_u),1e-4));   // 몇 화소뿐인 벽 조각(발코니 꺾임 · 비낀 옆벽)은 세로선을 긋지 않는다 — 먹이 뭉친다
+    float side=min(left,right)-1.0+wobble,cap=min(top,foot+0.4)-1.0+wobble;
+    line=max((1.0-smoothstep(iw-0.5,iw+0.6,abs(side)))*room,1.0-smoothstep(iw-0.5,iw+0.6,abs(cap)));
+    pool=(1.0-smoothstep(0.0,7.0,min(min(left,right),min(top,foot))+wobble*1.5))*room;   // 마르며 가장자리에 고인 물감 테
+  }
+  c*=1.0-0.5*WC_BLOTCH*pool*(1.0-0.7*away);
+  if(kind==0)c*=1.0-0.15*(close+mid)*(1.0-smoothstep(0.2,0.65+1.2*mid,H-v_z+0.25*(fine-0.5)));   // 처마 밑 그늘: 지붕 바로 아래 가는 띠
+  if(!wall&&!night){   // 옥상 결: 한 방향으로 그은 가는 연필 선, 군데군데만
+    float way=hash(vec3(seed,3.0,5.0))<0.5?v_wm.x:v_wm.y,turn=way/1.7+0.12*wcCell(p*0.3),gap=abs(fract(turn)-0.5)/max(fwidth(turn),1e-4);
+    c*=1.0-0.13*close*(1.0-smoothstep(0.3,1.1,gap))*smoothstep(0.4,0.62,wcCell(p*0.17+3.0));
+    float far=way/4.6+0.1*wcCell(p*0.12),farGap=abs(fract(far)-0.5)/max(fwidth(far),1e-4);
+    c*=1.0-0.2*mid*(1.0-smoothstep(0.2,0.9,farGap))*smoothstep(0.38,0.6,wcCell(p*0.07+3.0));}
+  float jump=fwidth(edgeTone);   // 창 · 층 띠의 경계: 색이 뛰는 자리에 가는 선
+  line=max(line,0.62*smoothstep(0.05,0.16,jump)*(1.0-smoothstep(0.2,0.5,metre)));
+  line*=1.0-0.6*smoothstep(0.7,2.2,metre);   // 멀면 선이 뭉쳐 까매지지 않게 옅게
+  c=mix(c,night?vec3(0.66,0.69,0.70):vec3(0.31,0.29,0.28),line*press*WC_INK*(night?0.55:1.0));
+  return pow(max(c,0.0),vec3(2.2));
+}
+`;
+var num = (value) => value.toFixed(3);
+function watercolorShader(source, spec) {
+	const defs = {
+		WATERCOLOR: "1",
+		WC_BLOTCH: num(spec.blotch),
+		WC_PALE: num(spec.pale),
+		WC_MOSS: num(spec.moss),
+		WC_INK: num(spec.ink),
+		WC_INKW: num(spec.inkWidth),
+		WC_WIN: num(spec.windows)
+	};
+	return source.replace("\n", "\n" + Object.entries(defs).map(([name, value]) => `#define ${name} ${value}\n`).join(""));
+}
+// dist/web/city/sign_text.mjs
 var SIGN_WORDS = {
 	fascia: [
 		"치킨",
@@ -6187,6 +6247,7 @@ vec3 skin(vec3 col,vec3 glow,float seed){
 }
 #endif
 #ifdef VILLAGE${VILLAGE_GLSL}#endif
+#ifdef WATERCOLOR${WATERCOLOR_GLSL}#endif
 void shade(){
   int kind=int(v_kind+0.5),tv=int(v_bld.z+0.5),type=tv&7,crown=(tv>>3)&3,flags=int(v_bld.w+0.5),slot=int(v_misc.x+0.5);bool famFac=(tv&32)!=0;
   float seed=v_bld.x+v_bld.y*256.0,H=(v_misc.z+mod(v_misc.w,v_misc.w>=128.0?64.0:128.0)*256.0)*0.1,storeys=v_misc.w>=128.0?v_misc.y:0.0;   // storeys: 국토부 층수(a_misc.w 맨 윗 비트가 켜졌을 때 a_misc.y — mesh.mts storeyRows)
@@ -6414,6 +6475,19 @@ void shade(){
       else if(tD.z>0.5){wall=u_ground[type].rgb;if(type==4)solid=true;}
       else if(pattern==3){float gy=clamp(tB.y/max(winW,0.05),0.0,0.94);y0=0.5-gy*0.5;y1=0.5+gy*0.5;}   // the lobby: the bays' glass width, as tall as the ground floor's glass share asks
     }
+#ifdef WATERCOLOR
+    // 수채화: 창을 다 그리지 않는다 — 몇 층 · 몇 칸만 남기고, 남긴 창은 작게, 자리와 크기를 조금씩 흔든다. 창 하나가 몇 화소뿐이면(멀면) 아예 안 그린다. 유리벽의 창살 격자도 뺀다
+    float wcWin=1.0;
+    if(pattern==3)wallMul=1.0;
+    if(!(ground&&storefront)){
+      float rowPick=hash(vec3(seed,fIdx,93.0)),pick=hash(vec3(seed,fIdx*17.0+bIdx,91.0));
+      if(rowPick>0.25+WC_WIN||pick>WC_WIN+0.3*step(rowPick,0.3))solid=true;
+      vec2 jit=vec2(hash(vec3(seed,bIdx*3.0+fIdx,95.0)),hash(vec3(seed,bIdx+fIdx*5.0,97.0)))-0.5;
+      float sway=wcCell(vec2(v_u,v_z)*1.1+seed)-0.5,wide=min(x1-x0,0.52)*(0.85+0.3*jit.y),tall=min(y1-y0,0.5)*(0.85+0.3*jit.x),cx=0.5+jit.x*0.2+sway*0.07,cy=0.5+jit.y*0.16+sway*0.07;
+      x0=cx-wide*0.5;x1=cx+wide*0.5;y0=cy-tall*0.5;y1=cy+tall*0.5;
+      wcWin=1.0-smoothstep(0.2,0.42,max(wx,wy));
+    }
+#endif
     if(merged){float pIdx=floor(v_u/11.0+hash(vec3(seed,2.0,5.0)));wallMul*=0.96+0.08*hash(vec3(seed,pIdx,9.0));}
     if(artK>0.0){   // the top zone and the corners toned by the pack's ΔL* (lighter on dark walls, darker on light ones)
       float Yw=lum(wall*light)*wallMul,dir=lum(wall)>0.3?-1.0:1.0;
@@ -6447,6 +6521,12 @@ void shade(){
       }
     }
     float cov=solid?0.0:pulse(tx,x0,x1,wx)*pulse(ty,y0,y1,wy);
+#ifdef WATERCOLOR
+    cov*=wcWin;
+    // 가까울 때만: 남긴 창에 가는 창살 하나와 창턱 그늘 — 손으로 그린 창
+    float wcNear=solid?0.0:1.0-smoothstep(0.12,0.35,max(fwidth(v_u),fwidth(v_z))),wcFx=fract(tx),wcFy=fract(ty);
+    float wcFrame=wcNear*wcWin*max(0.3*(1.0-smoothstep(0.4,1.2,abs(wcFx-(x0+x1)*0.5)/max(wx,1e-4)))*pulse(wcFy,y0,y1,wy),0.26*pulse(wcFy,y0-0.08,y0-0.01,wy)*pulse(wcFx,x0-0.05,x1+0.05,wx));
+#endif
     // ambient occlusion: the base, and the corners of fitted walls
     float ao=1.0;
     if(!noAO){ao-=u_ao.x*(1.0-smoothstep(0.0,u_ao.y,v_z));if(!absU&&bays>0.0){float d=min(cA?v_u:1e3,cB?len-v_u:1e3);ao-=0.6*u_ao.x*(1.0-smoothstep(0.0,u_ao.y*1.2,d));}}
@@ -6480,6 +6560,9 @@ void shade(){
     float E=ground?tE.y:tE.x,h3=hash(vec3(seed,bIdx*13.0+fIdx,17.0));
     E*=tG.w>0.0?(h3<tG.w?tG.x:h3<tF.w?tG.y:tG.z):mix(0.72,1.08,h3);   // three tiers when the type has them, else each window its own
     col=mix(wallC,glassC,cov);
+#ifdef WATERCOLOR
+    col*=1.0-wcFrame;
+#endif
     col=mix(col,litC*E,min(1.0,covLit*litV*(1.0+u_nightF.x*(1.0-litMix))));   // (밤 불빛: 멀리서 창 평균으로 섞일 때 그 몫을 키운다 — 넓게 본 동네도 켜진 것처럼)
     if(doorK>0.0||canK>0.0){   // 문: 틀은 벽과 반대 밝기(밝은 벽엔 짙은 틀 · 어두운 벽엔 흰 틀), 안은 종류마다 — 집 칠한 철문(빨강 · 초록 · 남색 · 밤색, 손잡이 밝은 점) ·
       // 공장 밝은 은색 셔터(가로 줄) · 아파트 · 가게 · 사무실 · 공공 밝은 유리문(가운데 세로 틀, 밤엔 환히 켜짐). 차양: 집 짙은 처마(밤엔 문등) · 아파트 흰 콘크리트 · 가게 · 공공 천 색 · 공장 노랑 · 검정 빗금
@@ -6504,6 +6587,9 @@ void shade(){
     if(u_debug>3.5)col=vec3(hash(vec3(float(slot),1.0,2.0)),hash(vec3(float(slot),3.0,4.0)),hash(vec3(float(slot),5.0,6.0)))*(0.6+0.4*k);}   // 4: the material / roof slot
 #ifdef SKIN
   if(kind==4||kind==0||kind==1)col=mix(col,skin(col,u_sign[0]*(night?0.95:0.62),mod(seed,97.0)),kind==4&&slot==1?0.55:1.0);   // 밝은 조각(색 칸 1 — 흰 장갑 · 상아 · 뼈)은 옅게
+#endif
+#ifdef WATERCOLOR
+  col=watercolor(col,kind,H,seed,night);
 #endif
   o=vec4(toSrgb(col),1.0);
 }
@@ -6771,6 +6857,7 @@ var CityBuildings = class {
 			for (const t of this.tiles.values()) this.free(g, t);
 			g.deleteProgram(c.color.p);
 			if (c.village) g.deleteProgram(c.village.p);
+			if (c.watercolor) g.deleteProgram(c.watercolor.p);
 			g.deleteProgram(c.depth.p);
 		}
 		this.ctx.clear();
@@ -6850,6 +6937,8 @@ var CityBuildings = class {
 		return c;
 	}
 	colorProg(gl, C) {
+		const paint = this.P.pack.watercolor;
+		if (paint) return C.watercolor ||= compile$1(gl, VS$12, watercolorShader(FS$10, paint));
 		return this.P.pack.village ? C.village ||= compile$1(gl, VS$12, villageShader(FS$10)) : C.color;
 	}
 	template(gl, C, kind) {
@@ -7352,7 +7441,7 @@ var CityBuildings = class {
 		gl.uniform4fv(u.u_name, buf);
 	}
 	paletteFor() {
-		const P = this.P, th = this.theme, mode = P.modes[this.tone] || P.modes.simcity || {}, sat = num(mode.saturation?.[th], 1), bri = num(mode.brightness?.[th], 1), lw = P.modes.colorMath?.lumaWeights || [
+		const P = this.P, th = this.theme, mode = P.modes[this.tone] || P.modes.simcity || {}, sat = num$1(mode.saturation?.[th], 1), bri = num$1(mode.brightness?.[th], 1), lw = P.modes.colorMath?.lumaWeights || [
 			.2126,
 			.7152,
 			.0722
@@ -7393,7 +7482,7 @@ var CityBuildings = class {
 		}
 		const ground = [], tA = [], tB = [], tC = [], tD = [], tE = [], tF = [], tG = [], litMean = [];
 		const NL = th === "dark" && this.night?.lights ? P.pack?.night?.lights : null;
-		const litCols = P.lit.colors.map((c) => c.map((v) => v ** 2.2)), em = num(mode.windowEmission, 1), emK = NL ? num(NL.emissionMul, 1) : 1, gemK = NL ? num(NL.groundEmissionMul, 1) : 1;
+		const litCols = P.lit.colors.map((c) => c.map((v) => v ** 2.2)), em = num$1(mode.windowEmission, 1), emK = NL ? num$1(NL.emissionMul, 1) : 1, gemK = NL ? num$1(NL.groundEmissionMul, 1) : 1;
 		for (const T of P.types) {
 			const gc = pick(T.groundColor);
 			ground.push(...gc ? L(gc) : [
@@ -7426,7 +7515,7 @@ var CityBuildings = class {
 				2
 			].map((i) => w[0] * litCols[0][i] + w[1] * litCols[1][i] + w[2] * litCols[2][i]));
 			const fm = T.nightFloorMul || P.lit.floorMul;
-			tE.push((Number.isFinite(T.nightEmission) ? T.nightEmission : P.lit.emission) * em * emK, (Number.isFinite(T.nightGroundEmission) ? T.nightGroundEmission : P.lit.groundEmission) * em * gemK, num(fm[0], .65), num(fm[1], 1.2));
+			tE.push((Number.isFinite(T.nightEmission) ? T.nightEmission : P.lit.emission) * em * emK, (Number.isFinite(T.nightGroundEmission) ? T.nightGroundEmission : P.lit.groundEmission) * em * gemK, num$1(fm[0], .65), num$1(fm[1], 1.2));
 			const tiers = T.tiers, tm = tiers?.multipliers || [
 				1,
 				1,
@@ -7436,8 +7525,8 @@ var CityBuildings = class {
 				0,
 				0
 			];
-			tF.push(num(T.nightWin?.[0], 0), num(T.nightWin?.[1], 0), T.maxContig, tiers ? num(tw[0], 0) + num(tw[1], 0) : 0);
-			tG.push(num(tm[0], 1), num(tm[1], 1), num(tm[2], 1), tiers ? num(tw[0], 0) : 0);
+			tF.push(num$1(T.nightWin?.[0], 0), num$1(T.nightWin?.[1], 0), T.maxContig, tiers ? num$1(tw[0], 0) + num$1(tw[1], 0) : 0);
+			tG.push(num$1(tm[0], 1), num$1(tm[1], 1), num$1(tm[2], 1), tiers ? num$1(tw[0], 0) : 0);
 		}
 		const house = P.types[0], shop = P.types[2], office = P.types[P.byKey.office] || P.types[3];
 		const pitched = (pick(house.pitched?.colors) || [
@@ -7455,14 +7544,14 @@ var CityBuildings = class {
 			look.ink,
 			look.panel,
 			look.mark
-		].flatMap(L)), signNight = num(SG.nightEmission, .95) * (NL ? num(NL.signMul, 1) : 1);
+		].flatMap(L)), signNight = num$1(SG.nightEmission, .95) * (NL ? num$1(NL.signMul, 1) : 1);
 		const light = th === "dark" ? P.dark : P.light, lc = hexRGB$1(light.color || "#ffffff").map((v) => v ** 2.2), mx = Math.max(...lc), MN = NL?.moon, mc = MN ? hexRGB$1(MN.color || "#ffffff").map((v) => v ** 2.2) : [
 			1,
 			1,
 			1
-		], mm = Math.max(...mc), lightCol = lc.map((v, i) => v / mx * (MN ? mc[i] / mm * num(MN.k, 1) : 1));
-		const sideDark = th === "dark" ? num(light.maxSideDarken, .15) : num(light.maxSideDarken, .2), roofBright = num(light.maxRoofBrighten, th === "dark" ? .05 : .08);
-		const R = office.dayReflection || {}, on = R.enabled !== false, pair = (v, a, b) => Array.isArray(v) ? [num(v[0], a), num(v[1] ?? v[0], b)] : v != null && Number.isFinite(+v) ? [+v, +v] : [a, b];
+		], mm = Math.max(...mc), lightCol = lc.map((v, i) => v / mx * (MN ? mc[i] / mm * num$1(MN.k, 1) : 1));
+		const sideDark = th === "dark" ? num$1(light.maxSideDarken, .15) : num$1(light.maxSideDarken, .2), roofBright = num$1(light.maxRoofBrighten, th === "dark" ? .05 : .08);
+		const R = office.dayReflection || {}, on = R.enabled !== false, pair = (v, a, b) => Array.isArray(v) ? [num$1(v[0], a), num$1(v[1] ?? v[0], b)] : v != null && Number.isFinite(+v) ? [+v, +v] : [a, b];
 		const dr = pair(R.diffuseRangeLinear, .66, 1.04), mh = pair(R.mixByHeight, .06, .2), bw = pair(R.bandWidthRatio, .2, .35), hr = pair(R.heightRangeRatio, .15, .95), fsr = pair(R.faceStrengthRange, .65, 1), bd = pair(R.bandDeltaLStar, 4, 7);
 		const refl = [
 			dr[0],
@@ -7470,7 +7559,7 @@ var CityBuildings = class {
 			mh[0],
 			mh[1]
 		], reflB = [
-			on ? num(R.maxMix, .24) : 0,
+			on ? num$1(R.maxMix, .24) : 0,
 			bw[0],
 			bw[1],
 			0
@@ -7495,10 +7584,10 @@ var CityBuildings = class {
 			6,
 			8,
 			10
-		]).map((v) => num(v, 6)), tz = pair(AR?.topZoneHeightRatio, .06, .1);
+		]).map((v) => num$1(v, 6)), tz = pair(AR?.topZoneHeightRatio, .06, .1);
 		const art = AR ? [
-			num(AR.minHeightM, 60),
-			num(AR.minDetailZoom, 16.5),
+			num$1(AR.minHeightM, 60),
+			num$1(AR.minDetailZoom, 16.5),
 			0,
 			0
 		] : [
@@ -7510,7 +7599,7 @@ var CityBuildings = class {
 		const artTop = [
 			tz[0],
 			tz[1],
-			num(AR?.maxTopZoneHeightM, 4.5)
+			num$1(AR?.maxTopZoneHeightM, 4.5)
 		], artBelt = [
 			beArr[0],
 			beArr[1] ?? beArr[0],
@@ -7572,45 +7661,45 @@ var CityBuildings = class {
 			hc.glass || "#718887"
 		] : new Array(7).fill("#888888")).flatMap(L);
 		const KG = HK?.tall?.skirtGroup || {}, hkG = [
-			num(KG.widthM, 8),
-			num(KG.gapM, 2.2),
-			num(KG.cornerK, .2),
-			num(KG.cornerM?.[0], 3.5),
-			num(KG.cornerM?.[1], 6.5),
-			num(KG.minM, 4.5),
+			num$1(KG.widthM, 8),
+			num$1(KG.gapM, 2.2),
+			num$1(KG.cornerK, .2),
+			num$1(KG.cornerM?.[0], 3.5),
+			num$1(KG.cornerM?.[1], 6.5),
+			num$1(KG.minM, 4.5),
 			0,
 			0
 		];
 		const hkP = HK ? [
-			num(HK.baseM, .55),
-			num(HK.postM, .24),
-			num(HK.paperShare, .55),
-			num(HK.night?.litShare, .6)
+			num$1(HK.baseM, .55),
+			num$1(HK.postM, .24),
+			num$1(HK.paperShare, .55),
+			num$1(HK.night?.litShare, .6)
 		] : [
 			0,
 			0,
 			0,
 			0
-		], hkE = [HK ? num(HK.night?.emission, .85) : 0, 0];
+		], hkE = [HK ? num$1(HK.night?.emission, .85) : 0, 0];
 		const ST = NL?.street;
 		return {
-			nightUp: [...ST ? hexRGB$1(ST.color || "#FF9F52").map((v) => v ** 2.2 * num(ST.strength, 0)) : [
+			nightUp: [...ST ? hexRGB$1(ST.color || "#FF9F52").map((v) => v ** 2.2 * num$1(ST.strength, 0)) : [
 				0,
 				0,
 				0
-			], ST ? num(ST.heightM, 6) : 1],
+			], ST ? num$1(ST.heightM, 6) : 1],
 			nightK: NL ? [
-				num(NL.litRatioMul, 1),
-				num(NL.litRatioMax, 1),
-				num(NL.groundLitMul, 1),
-				num(NL.groundLitMax, 1)
+				num$1(NL.litRatioMul, 1),
+				num$1(NL.litRatioMax, 1),
+				num$1(NL.groundLitMul, 1),
+				num$1(NL.groundLitMax, 1)
 			] : [
 				1,
 				1e3,
 				1,
 				1e3
 			],
-			nightF: NL ? [num(NL.farGlow, 0), num(MN?.roofK, 1)] : [0, 1],
+			nightF: NL ? [num$1(NL.farGlow, 0), num$1(MN?.roofK, 1)] : [0, 1],
 			hk,
 			hk2,
 			hkG,
@@ -7652,7 +7741,7 @@ var CityBuildings = class {
 				th === "dark" ? 1 : 0,
 				0
 			],
-			ao: [num(P.ao.opacity, .1), num(P.ao.widthM, .5)],
+			ao: [num$1(P.ao.opacity, .1), num$1(P.ao.widthM, .5)],
 			refl,
 			reflB,
 			reflH,
@@ -7676,8 +7765,8 @@ var CityBuildings = class {
 			el = -1;
 		}
 		if (!(el > 3) || this.theme === "dark") {
-			az = num(this.P.refSun.azimuthDeg, 225);
-			el = num(this.P.refSun.elevationDeg, 42);
+			az = num$1(this.P.refSun.azimuthDeg, 225);
+			el = num$1(this.P.refSun.elevationDeg, 42);
 		}
 		const a = az * RAD, e = el * RAD;
 		return [
@@ -8217,13 +8306,13 @@ var CityBuildings = class {
 					gl.useProgram(prog.p);
 					this.uniforms(gl, u, depthOnly, glass, zoom);
 					gl.uniform1f(u.u_S, S);
-					gl.uniform4f(u.u_sk, num(T.skirtRiseM, 1), num(G.upK, .15), num(T.skirtEdgeM, .12), 0);
-					gl.uniform4f(u.u_rf, .5, num(H.gableEndM, .6), num(H.thatch?.edgeM, .32), num(H.detail?.fasciaM, .16));
-					gl.uniform4f(u.u_rd, num(R.halfWidthM, .11), num(R.upM, .18), num(R.downM, .08), num(H.detail?.hipRidgeM, .14));
-					gl.uniform1f(u.u_bay, num(H.bayM, 2.4));
-					gl.uniform4f(u.u_base, num(H.baseM, .55), num(H.thatch?.baseM, .3), num(H.detail?.platformOutM, .45), num(H.detail?.stepWidthM, 1.8));
+					gl.uniform4f(u.u_sk, num$1(T.skirtRiseM, 1), num$1(G.upK, .15), num$1(T.skirtEdgeM, .12), 0);
+					gl.uniform4f(u.u_rf, .5, num$1(H.gableEndM, .6), num$1(H.thatch?.edgeM, .32), num$1(H.detail?.fasciaM, .16));
+					gl.uniform4f(u.u_rd, num$1(R.halfWidthM, .11), num$1(R.upM, .18), num$1(R.downM, .08), num$1(H.detail?.hipRidgeM, .14));
+					gl.uniform1f(u.u_bay, num$1(H.bayM, 2.4));
+					gl.uniform4f(u.u_base, num$1(H.baseM, .55), num$1(H.thatch?.baseM, .3), num$1(H.detail?.platformOutM, .45), num$1(H.detail?.stepWidthM, 1.8));
 					const D = H.detail || {};
-					gl.uniform4f(u.u_post, num(D.postM, .22), num(D.postOutM, .1), num(D.bracketM, .14), num(D.bracketOutM, .32));
+					gl.uniform4f(u.u_post, num$1(D.postM, .22), num$1(D.postOutM, .1), num$1(D.bracketM, .14), num$1(D.bracketOutM, .32));
 				}
 				const tpl = gi.tpl, [i0, n] = !hi ? tpl.far : zoom >= DETAIL_Z ? tpl.detail : this.phone ? tpl.nearPhone : tpl.near;
 				gl.uniformMatrix4fv(u.u_matrix, false, M);
@@ -22983,7 +23072,7 @@ var RoofLabels = class {
 				const icon = this.icon(item.c.icon);
 				if (icon) {
 					const snap = (px) => pixel ? Math.round(px * pr) / pr : px;
-					pen.imageSmoothingEnabled = !pixel;
+					pen.imageSmoothingEnabled = !pixel || !!pixel.smooth;
 					pen.drawImage(icon, snap(item.sx - 8), snap(item.sy - 8), 16, 16);
 				}
 			}

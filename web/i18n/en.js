@@ -228,6 +228,8 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "종족": "Race",
   "레트로": "Retro",
   "도트 게임 속 서울을 거닐어요": "Roam Seoul inside a pixel game",
+  "스케치": "Sketch",
+  "펜으로 그린 서울을 거닐어요": "Stroll through a pen-drawn Seoul",
   "평면": "Flat",
   "위에서 내려다보는 가벼운 2D 지도예요": "A light 2D map seen from straight above",
   "세계 여행": "World tour",

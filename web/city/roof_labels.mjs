@@ -633,7 +633,7 @@ var RoofLabels = class {
 				const icon = this.icon(item.c.icon);
 				if (icon) {
 					const snap = (px) => pixel ? Math.round(px * pr) / pr : px;
-					pen.imageSmoothingEnabled = !pixel;
+					pen.imageSmoothingEnabled = !pixel || !!pixel.smooth;
 					pen.drawImage(icon, snap(item.sx - 8), snap(item.sy - 8), 16, 16);
 				}
 			}

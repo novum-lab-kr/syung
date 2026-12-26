@@ -113,9 +113,16 @@ import joseon_default from "./modes/joseon/index.mjs";
 import coaster_default from "./modes/coaster/index.mjs";
 import "./modes/starcraft/style.mjs";
 import starcraft_default from "./modes/starcraft/index.mjs";
+import "./modes/sketch/style.mjs";
+import sketch_default from "./modes/sketch/index.mjs";
+import { applyWatercolorGround } from "./modes/sketch/ground.mjs";
+import { strokeLook } from "./modes/sketch/strokes.mjs";
+import { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signCollisionLayout, signRows, signTextSize } from "./lib/station_signs.mjs";
+import { applyWatercolorLabels } from "./modes/sketch/labels.mjs";
+import { setShaderLook } from "./lib/shader_look.mjs";
+import "./city/watercolor_trees.mjs";
 import "./modes/retro/style.mjs";
 import "./modes/retro/village.mjs";
-import { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signCollisionLayout, signRows, signTextSize } from "./lib/station_signs.mjs";
 import "./modes/retro/signs.mjs";
 import "./modes/retro/place_names.mjs";
 import retro_default from "./modes/retro/index.mjs";
@@ -175,6 +182,7 @@ var modes = createModeRegistry([
 	coaster_default,
 	...starcraft_default,
 	retro_default,
+	sketch_default,
 	...nations_default,
 	flat_default
 ]);
@@ -1417,7 +1425,8 @@ var MODE_KIT_DEPS = [
 	"modes/coaster/badges",
 	"modes/coaster/ride_sites",
 	"modes/starcraft/building_models",
-	"city/village_skin"
+	"city/village_skin",
+	"city/watercolor_skin"
 ];
 function loadModeKit() {
 	if (!kitLoad && !kitAgain) for (const n of MODE_KIT_DEPS) __vitePreload(() => import(`./${n}.mjs`), [], import.meta.url).catch(() => {});
@@ -3741,7 +3750,25 @@ var shopList = null;
 function applyTheme() {
 	syncPixels();
 	syncShops();
-	return theme.applyTheme();
+	const result = theme.applyTheme();
+	syncWatercolor();
+	return result;
+}
+function syncWatercolor() {
+	if (!ready) return;
+	const pack = modeCtl.settings().city.pack, spec = cityOn() ? pack.watercolor : null;
+	const stroke = spec ? spec.road === "pen" ? "pen" : "paint" : null, font = applyWatercolorLabels(map, {
+		stroke,
+		theme: effectiveTheme(),
+		colors: Object.values(colors),
+		onFont: applyTheme
+	});
+	setShaderLook(stroke ? strokeLook(stroke, font) : null);
+	applyWatercolorGround(map, {
+		on: !!pack.watercolor && cityOn(),
+		theme: effectiveTheme(),
+		pack
+	});
 }
 var pixelSize = null;
 var fovNow = null;
@@ -3858,6 +3885,7 @@ function updateSun() {
 	const fade = Math.max(0, Math.min(1, (el - 2) / 13));
 	const phone = matchMedia("(max-width:720px),(pointer:coarse)").matches ? .35 : 1;
 	const cityA = cityOn() ? +(cityPack().modes?.[S.city.tone]?.shadowOpacity?.[dark ? "dark" : "light"] ?? .14) : null;
+	sunShadows.soft = cityA != null && cityPack().watercolor ? 5 : 1;
 	sunShadows.color = cityA != null ? hexRGB3(cityPack().lighting?.shadow?.color || "#394D4B") : null;
 	sunShadows.set({
 		data: new Float32Array(tris),
@@ -3967,6 +3995,7 @@ function showModeButtons(want) {
 	settingsMenu.press("toggleSimcity", want === "simcity");
 	settingsMenu.press("toggleJoseon", want === "joseon");
 	settingsMenu.press("toggleRetro", want === "retro");
+	settingsMenu.press("toggleSketch", want === "sketch");
 	settingsMenu.press("toggleFlat", want === "flat");
 	showNation(want);
 	settingsMenu.press("toggleCoaster", want === "coaster");
@@ -4142,6 +4171,9 @@ function setStarcraft(on, race) {
 function setRetro(on) {
 	return on ? modeCtl.request("retro") : offFamily(["retro"]);
 }
+function setSketch(on) {
+	return on ? modeCtl.request("sketch") : offFamily(["sketch"]);
+}
 function setFlat(on) {
 	return on ? modeCtl.request("flat") : offFamily(["flat"]);
 }
@@ -4162,6 +4194,7 @@ settingsMenu.on({
 		toggleJoseon: () => setSimcity(modeCtl.desired !== "joseon", true),
 		toggleStarcraft: () => setStarcraft(!STARCRAFT.includes(modeCtl.desired)),
 		toggleRetro: () => setRetro(modeCtl.desired !== "retro"),
+		toggleSketch: () => setSketch(modeCtl.desired !== "sketch"),
 		toggleFlat: () => setFlat(modeCtl.desired !== "flat"),
 		toggleNation: () => setNation(!NATIONS.includes(modeCtl.desired)),
 		toggleCoaster: () => setCoaster(modeCtl.desired !== "coaster")
@@ -4635,6 +4668,7 @@ settingsMenu.on({ language: (choice) => {
 		"toggleJoseon",
 		"toggleStarcraft",
 		"toggleRetro",
+		"toggleSketch",
 		"toggleFlat",
 		"toggleNation",
 		"toggleCoaster"
@@ -4775,6 +4809,10 @@ window.__subwayWebGL = {
 	setRetro,
 	get retro() {
 		return modeCtl.current === "retro";
+	},
+	setSketch,
+	get sketch() {
+		return modeCtl.current === "sketch";
 	},
 	setFlat,
 	get flat() {

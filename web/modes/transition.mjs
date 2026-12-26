@@ -14,6 +14,7 @@ var CITY_FAMILY = Object.freeze([
 	"simcity",
 	"joseon",
 	"retro",
+	"sketch",
 	...STARCRAFT,
 	...NATIONS
 ]);

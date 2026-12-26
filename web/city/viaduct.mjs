@@ -1,4 +1,5 @@
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
+import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { compileProgram, hashi } from "./traffic.mjs";
 import { MPP, hexRgb, toneRGB } from "./style.mjs";
 import { MERC_ORIGIN as O, MU, toM } from "./life.mjs";
@@ -735,10 +736,15 @@ var CityViaduct = class {
 		};
 	}
 	init(gl) {
-		this.p = compileProgram(gl, VS, FS);
-		this.u = Object.fromEntries(UNIFORMS.map((n) => [n, gl.getUniformLocation(this.p, n)]));
+		this.program(gl);
 		this.gl = gl;
 		this.MT = /* @__PURE__ */ new Float32Array(16);
+	}
+	program(gl) {
+		const { vs, fs } = styledShaders("track", VS, FS);
+		this.look = shaderLook();
+		this.p = compileProgram(gl, vs, fs);
+		this.u = Object.fromEntries(UNIFORMS.map((n) => [n, gl.getUniformLocation(this.p, n)]));
 	}
 	edgeList() {
 		if (this.edges) return this.edges;
@@ -1413,6 +1419,10 @@ var CityViaduct = class {
 		};
 		if (!draw.length && !plats.length) return pending;
 		const route = (k, set) => !J ? 0 : set.has(k) ? 1 : 2;
+		if (this.look !== shaderLook()) {
+			gl.deleteProgram(this.p);
+			this.program(gl);
+		}
 		const MT = this.MT;
 		for (let i = 0; i < 16; i++) MT[i] = matrix[i];
 		for (let r = 0; r < 4; r++) MT[12 + r] = matrix[r] * O.x + matrix[4 + r] * O.y + matrix[12 + r];

@@ -181,18 +181,27 @@ function dodgeSign(sign, bounds, avoid, gap = 4) {
 		x: sign.x + (toRight <= toLeft ? toRight : -toLeft)
 	};
 }
-var pixelSignLook = null;
-function registerSignLook(look) {
-	pixelSignLook = look;
+var signLooks = /* @__PURE__ */ new Map();
+var lookOn = (looks, canvas) => {
+	for (const [screen, look] of looks) if (canvas.closest(screen)) return look;
+	return null;
+};
+var setLook = (looks, look, screen) => {
+	if (look) looks.set(screen, look);
+	else looks.delete(screen);
+};
+function registerSignLook(look, screen = ".pixel-art") {
+	setLook(signLooks, look, screen);
 }
-var pixelPlaceLook = null;
-function registerPlaceLook(look) {
-	pixelPlaceLook = look;
+var placeLooks = /* @__PURE__ */ new Map();
+function registerPlaceLook(look, screen = ".pixel-art") {
+	setLook(placeLooks, look, screen);
 }
-var placeLookFor = (canvas) => pixelPlaceLook && canvas.closest(".pixel-art") ? pixelPlaceLook : null;
+var placeLookFor = (canvas) => lookOn(placeLooks, canvas);
 function drawStationSigns(ctx, signs, { dpr = 1, dark = false, alpha = 1, now = 0, still = false } = {}) {
-	if (pixelSignLook && ctx.canvas.closest(".pixel-art")) {
-		pixelSignLook(ctx, signs, {
+	const styled = signLooks.size ? lookOn(signLooks, ctx.canvas) : null;
+	if (styled) {
+		styled(ctx, signs, {
 			dpr,
 			dark,
 			alpha,

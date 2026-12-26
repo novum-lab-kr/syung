@@ -1066,24 +1066,32 @@ var VehicleRenderer = class {
 		.16,
 		.18,
 		.2
-	], grow = 1, beams = false, beamAlpha = null, pixelRatio = 1 } = {}) {
+	], grow = 1, beams = false, beamAlpha = null, pixelRatio = 1, sketch } = {}) {
 		if (!this.p || !n) return;
 		const b = this.inst[this.ping = this.ping ^ 1];
 		gl.bindBuffer(gl.ARRAY_BUFFER, b);
 		gl.bufferData(gl.ARRAY_BUFFER, poses.byteLength, gl.DYNAMIC_DRAW);
 		gl.bufferSubData(gl.ARRAY_BUFFER, 0, poses, 0, n * 10);
-		gl.useProgram(this.p);
-		gl.uniformMatrix4fv(this.u.u_matrix, false, MT);
-		gl.uniform1f(this.u.u_mu, mu);
-		gl.uniform1f(this.u.u_night, night ? 1 : 0);
-		gl.uniform1f(this.u.u_grow, grow);
-		gl.uniform3fv(this.u.u_dims, this.dims);
-		gl.uniform3fv(this.u.u_light, light);
-		gl.uniform2fv(this.u.u_lit, lit);
-		gl.uniform3fv(this.u.u_glass, glass);
-		gl.uniform3fv(this.u.u_dark, dark);
-		gl.uniform3fv(this.u.u_head, this.head);
-		gl.uniform3fv(this.u.u_tail, this.tail);
+		if (sketch && !this.ink) {
+			const prog = compileProgram(gl, sketch.skin(CAR_VS), CAR_FS);
+			this.ink = {
+				p: prog,
+				u: Object.fromEntries([...Object.keys(this.u), "u_skInk"].map((name) => [name, gl.getUniformLocation(prog, name)]))
+			};
+		}
+		const uni = sketch ? this.ink.u : this.u;
+		gl.useProgram(sketch ? this.ink.p : this.p);
+		gl.uniformMatrix4fv(uni.u_matrix, false, MT);
+		gl.uniform1f(uni.u_mu, mu);
+		gl.uniform1f(uni.u_night, night ? 1 : 0);
+		gl.uniform1f(uni.u_grow, grow);
+		gl.uniform3fv(uni.u_dims, this.dims);
+		gl.uniform3fv(uni.u_light, light);
+		gl.uniform2fv(uni.u_lit, lit);
+		gl.uniform3fv(uni.u_glass, glass);
+		gl.uniform3fv(uni.u_dark, dark);
+		gl.uniform3fv(uni.u_head, this.head);
+		gl.uniform3fv(uni.u_tail, this.tail);
 		gl.bindVertexArray(this.va);
 		this.instPtr(gl, b);
 		gl.enable(gl.DEPTH_TEST);
@@ -1091,7 +1099,9 @@ var VehicleRenderer = class {
 		gl.depthMask(true);
 		gl.disable(gl.BLEND);
 		gl.disable(gl.CULL_FACE);
-		gl.drawArraysInstanced(gl.TRIANGLES, 0, this.n, n);
+		const body = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, this.n, n);
+		if (sketch) sketch.inked(gl, this.ink.u.u_skInk, sketch.pen, !!night, pixelRatio, body);
+		else body();
 		if (night && beams) {
 			gl.useProgram(this.pB);
 			gl.uniformMatrix4fv(this.uB.u_matrix, false, MT);
@@ -1118,6 +1128,10 @@ var VehicleRenderer = class {
 		if (!this.p) return;
 		gl.deleteProgram(this.p);
 		gl.deleteProgram(this.pB);
+		if (this.ink) {
+			gl.deleteProgram(this.ink.p);
+			this.ink = void 0;
+		}
 		gl.deleteBuffer(this.vb);
 		gl.deleteBuffer(this.qb);
 		for (const b of this.inst) gl.deleteBuffer(b);
