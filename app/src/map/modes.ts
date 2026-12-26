@@ -9,6 +9,7 @@ const LABELS: Record<string, TextKey> = {
   coaster: 'mode.coaster',
   retro: 'mode.retro',
   sketch: 'mode.sketch',
+  watercolor: 'mode.watercolor',
   terran: 'mode.terran',
   zerg: 'mode.zerg',
   protoss: 'mode.protoss',
