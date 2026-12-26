@@ -25,7 +25,7 @@ import {StaticLayer} from './map/static_layer.mts';   // 열차 캔버스의 정
 import {createSmoothTarget} from './map/smooth_target.mts';   // 휴대폰 롤코 1인칭 동안만 가장자리를 매끈하게(그림판에 그려 화면으로)
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
 import {registerTransitLayers,registerLocationLayers,registerExitLayers,addBasemap as addBasemapLayers,BASEMAP_LAYERS,placeNameKeys,poiKind} from './map/layers.mts';   // 정적 층 등록 · 바탕 지도
-import {setBuildingKind,BUILDING_NAME_LAYER,BUILDING_SOURCE,type BuildingKind} from './map/buildings.mts';import {buildingHeightM,nearBox as nearBuildings} from './map/building_props.mts';   // 지도 건물 source 'bld'(수도권 국토부 · 그 밖 OpenFreeMap) · 건물 높이 규칙 — layers.mts · draw.mts 가 부르니 같은 단계에서 요청
+import {setBuildingKind,BUILDING_NAME_LAYER,BUILDING_SOURCE,type BuildingKind} from './map/buildings.mts';import {buildingHeightM,nearBox as nearBuildings,squeezeHeight} from './map/building_props.mts';   // 지도 건물 source 'bld'(수도권 국토부 · 그 밖 OpenFreeMap) · 건물 높이 규칙 — layers.mts · draw.mts 가 부르니 같은 단계에서 요청
 import './map/real_roads.mts';import './map/tile_stamp.mts';import './map/tile_refilter.mts';import './city/road_width.mts';import './map/tile_jobs.mts';import './map/building_merge.mts';import {shopName} from './map/shops.mts';import './map/sidewalks.mts';import './map/tilejson.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 · 타일 셈 Worker 창구 · 건물 타일 합치기 · 공공 상가정보 가게 층 — layers · 도시 생활 · 버스 · tile_jobs 가 부른다: 같은 단계에서 요청)
 import './lib/place-name.mts';import './lib/romanize.mts';import './lib/katakana.mts';import './lib/label-lines.mts';   // (외국어 화면 가게 이름 로마자 — layers 가 부른다: 같은 단계에서 요청)
 import {ownGpsWatch,type GpsWatchControl} from './map/gps_watch.mts';   // 내 위치 단추의 GPS 옵션(켤 때마다 · 타고 가기 낮춤)
@@ -46,7 +46,7 @@ import COASTER_MODE from './modes/coaster/index.mts';
 import STARCRAFT_MODES from './modes/starcraft/index.mts';
 import RETRO_MODE from './modes/retro/index.mts';   // 레트로: 심시티 도시를 도트로
 import FLAT_MODE from './modes/flat/index.mts';   // 평면: 위에서 내려다보는 2D(기울기 없음 · 3D 건물 없음 · 열차 · 버스 점)
-import './modes/retro/style.mts';   // (레트로 도시 팩 덧쓰기: 같은 단계에서 요청)
+import './modes/retro/style.mts';import './modes/retro/village.mts';import './modes/retro/signs.mts';import './modes/retro/place_names.mts';   // (레트로 도시 팩 덧쓰기 · 게임 마을 팩 · 도트 이름표: 같은 단계에서 요청)
 import NATION_MODES from './modes/nations/index.mts';   // 나라: 나라마다 모드 하나(그리스 …)
 import './modes/nations/greece.mts';import './modes/nations/netherlands.mts';import './modes/nations/paris.mts';import './modes/nations/egypt.mts';   // (나라 도시 팩: 같은 단계에서 요청)
 import './modes/starcraft/style.mts';   // (스타크래프트 종족 도시 팩: 같은 단계에서 요청)
@@ -694,7 +694,7 @@ let CityBuildings!:typeof import('./city/buildings.mts').CityBuildings,CityLandm
   NightBloom!:typeof import('./city/bloom.mts').NightBloom,RoofLabels:typeof import('./city/roof_labels.mts').RoofLabels|null=null,PixelPalette!:typeof import('./city/pixel_palette.mts').PixelPalette,kitReady=false,kitLoad:Promise<void>|null=null,kitAgain=0;
 let cityBuildings:import('./city/buildings.mts').CityBuildings|null=null,cityLandmarks:import('./city/landmarks.mts').CityLandmarks|null=null;const cityOn=()=>modeCtl.settings().city.enabled;
 // 모드 코드가 다시 정적으로 부르는 모듈: 함께 바로 요청한다(안 그러면 city_buildings 를 다 받고 읽은 뒤에야 city_mesh 를 요청 — 맥 측정 1.8 s 차례 대기)
-const MODE_KIT_DEPS=['city/mesh','modes/nations/models','city/sign_text','city/parts','city/geom','city/mvt','city/through_buildings','city/landmarks_data','city/zoom_gate','city/monuments_keep_data','modes/coaster/badges','modes/coaster/ride_sites','modes/starcraft/building_models'];   // (web/ 기준 경로)
+const MODE_KIT_DEPS=['city/mesh','modes/nations/models','city/sign_text','city/parts','city/geom','city/mvt','city/through_buildings','city/landmarks_data','city/zoom_gate','city/monuments_keep_data','modes/coaster/badges','modes/coaster/ride_sites','modes/starcraft/building_models','city/village_skin'];   // (web/ 기준 경로)
 // 한 번 못 받으면(kitAgain) 그다음부터는 빌드가 한 파일로 묶어 둔 같은 코드를 받는다: 브라우저가 실패한 import 를 기억해 원래 주소로는 다시 요청하지 않는다(web/modes/kit_again.mts).
 // 번호(#)를 바꿀 때마다 새로 받는다 — 서버에 가는 주소는 같다
 function loadModeKit(){
@@ -781,7 +781,7 @@ const roofPoiText=(props:Record<string,unknown>)=>{const code=lang();if(code!=='
 function syncRoofLabels(){
   const want=cityOn()&&modeCtl.settings().map.buildings==='kr'&&map.getLayersOrder().includes('city-buildings');
   if(want&&!roofLabels&&RoofLabels&&trainCanvas)roofLabels=new RoofLabels({map,phone:PHONE,before:trainCanvas,poiText:roofPoiText,poiKind,
-    heights:()=>{const C=(cityPack() as {classification?:{minimumHeightM?:number;missingHeightM?:number}}|null)?.classification;return {minH:C?.minimumHeightM??3,missingH:C?.missingHeightM??9}},   // 도시 메시와 같은 기본값(city/mesh.mts)
+    heights:()=>{const pack=cityPack() as {classification?:{minimumHeightM?:number;missingHeightM?:number};village?:{squeeze?:{aboveM:number;ratio:number}|null}|null}|null,C=pack?.classification;return {minH:C?.minimumHeightM??3,missingH:C?.missingHeightM??9,squeeze:pack?.village?.squeeze}},   // 도시 메시와 같은 기본값(city/mesh.mts)
     lowRise:()=>modeCtl.settings().city.lowRise,turning:turningNow,away:()=>placesAway});
   roofLabels?.set(want);
 }
@@ -1322,7 +1322,7 @@ function updateSun(){
   const k=1/Math.tan(el*Math.PI/180),ux=Math.sin(away),uy=Math.cos(away),seen=new Set(),tris=[];
   const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),bb=map.getBounds(),near=nearBuildings({west:bb.getWest(),east:bb.getEast(),south:bb.getSouth(),north:bb.getNorth()},400);   // 화면 둘레 400 m(그림자 최대 250 m · 멈출 때만 다시 만드니 넉넉히) 밖 건물은 건너뜀(building_props nearBox — 외곽선 상자가 겹치는지)
   for(const f of map.querySourceFeatures(BUILDING_SOURCE,{sourceLayer:'building'})){
-    const h0=buildingHeightM(f.properties)||10,h=S.sun.lowHouseM!=null&&h0<S.city.pack.hanok.tall.towerMinH?S.sun.lowHouseM:h0,g=f.geometry;   // 조선: a low building is a low house; a tall one keeps its height (한옥 고층 · 목탑)
+    const h0=buildingHeightM(f.properties)||10,h=squeezeHeight(S.sun.lowHouseM!=null&&h0<S.city.pack.hanok.tall.towerMinH?S.sun.lowHouseM:h0,S.city.pack?.village?.squeeze),g=f.geometry;   // 조선: a low building is a low house; a tall one keeps its height (한옥 고층 · 목탑)
     if(!h||!g)continue;
     const rings=g.type==='Polygon'?[g.coordinates[0]]:g.type==='MultiPolygon'?g.coordinates.map(p=>p[0]):[];
     for(const ring of rings){

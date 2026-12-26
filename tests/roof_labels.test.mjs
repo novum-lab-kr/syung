@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BuildingGrid, entryT, pointInRing, placeBoxes, wrapText, labelOrder, mercPerMeter, snapSchools } from '../web/city/roof_labels.mts';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { squeezeHeight } from '../web/map/building_props.mts';
+import { SEOUL_CITY_STYLE } from '../web/modes/basic/city.mts';
+import { BuildingGrid, entryT, pointInRing, placeBoxes, wrapText, labelOrder, mercPerMeter, snapSchools, RoofLabels } from '../web/city/roof_labels.mts';
+import { registerPlaceLook } from '../web/lib/station_signs.mts';
+import { iconDots } from '../web/modes/retro/place_names.mts';
 
 // 시험 자리: 메르카토르 대신 1 = 1 m 인 평면(mpu 1)
 const square = (x0, y0, size, h, low = false) => ({ ring: Float64Array.from([x0, y0, x0 + size, y0, x0 + size, y0 + size, x0, y0 + size]), x0, y0, x1: x0 + size, y1: y0 + size, h, low });
@@ -106,4 +112,84 @@ test('snapSchools: 학교 점 근처 같은 이름 건물 이름표는 모두 �
   assert.deepEqual([list[0].x, list[0].y, list[0].signed], [60, -70, true]);
   assert.equal(list[4].signed, true);
   assert.equal(list[5].signed, undefined);
+});
+
+// 레트로 도트 이름(lib/station_signs.mts registerPlaceLook): 도트 화면(.pixel-art)이 아니면 지금 글자 그리기 그대로
+function drawOnce({ look = null, pixelArt = false }) {
+  const calls = [], pen = new Proxy({ measureText: text => ({ width: text.length * 11 }) }, {
+    get: (target, key) => target[key] ?? ((...args) => { calls.push([key, ...args]) }),
+    set: (target, key, value) => { calls.push(['set', key, value]); target[key] = value; return true },
+  });
+  const canvas = { style: {}, width: 0, height: 0, getContext: () => pen, closest: selector => pixelArt && selector === '.pixel-art' ? {} : null };
+  const paint = { 'text-color': '#111111', 'text-halo-color': '#ffffff', 'text-halo-width': 1.4, 'text-opacity': 1 };
+  const map = {
+    on() {}, triggerRepaint() {}, getCanvas: () => ({ clientWidth: 400, clientHeight: 400, style: { width: '400px', height: '400px' } }), getZoom: () => 17,
+    getCenter: () => ({ lng: 127, lat: 37.5 }), getLayer: () => ({ minzoom: 15 }), getPaintProperty: (id, key) => paint[key],
+    painter: { transform: { getCameraLngLat: () => ({ lng: 127, lat: 37.4 }), getCameraAltitude: () => 1000 } },
+  };
+  const before = globalThis.document;
+  globalThis.document = { createElement: () => canvas };
+  try {
+    registerPlaceLook(look);
+    const labels = new RoofLabels({ map, phone: false, before: { before() {} }, poiText: () => null, poiKind: () => '', heights: () => ({ minH: 3, missingH: 9 }), lowRise: () => null, turning: () => false, away: () => false });
+    labels.on = true; labels.dirty = true;
+    labels.candidates = [{ kind: 'poi', id: 'park', x: .5, y: .5, text: '아주아주 이름이 긴 어린이 공원', rank: 1, icon: null }];
+    labels.draw([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], () => []);   // 어디서나 화면 가운데(200, 200)
+    return { calls, labels };
+  } finally { registerPlaceLook(null); globalThis.document = before }
+}
+const pixelLook = drawn => ({
+  measure: text => ({ lines: [text], width: 50 }), lineHeight: () => 14, draw: (pen, lines, x, top) => { drawn.push([lines, x, top]) },
+  icon: image => image, keepOnly() {}, clear() {}, stats: () => ({ count: 1, bytes: 4 }),
+});
+
+test('장소 이름: 도트 모양이 등록돼 있어도 도트 화면이 아니면 그리기 명령이 하나도 안 달라진다', () => {
+  const drawn = [], plain = drawOnce({}), other = drawOnce({ look: pixelLook(drawn) });
+  assert.deepEqual(other.calls, plain.calls);
+  assert.deepEqual(drawn, []);
+  assert.equal(other.labels.stats().sprites, undefined);
+  // 글자 크기 11 px · 줄 간격 1.2 em · 점 밑 .3 em
+  assert.ok(plain.calls.some(([kind, key, value]) => kind === 'set' && key === 'font' && value.startsWith('11px ')));
+  const texts = plain.calls.filter(([kind]) => kind === 'fillText');
+  assert.ok(texts.length > 1);
+  texts.forEach(([, , x, y], row) => { assert.equal(x, 200); assert.ok(Math.abs(y - (200 + .3 * 11 + row * 13.2)) < 1e-6) });
+});
+
+test('장소 이름: 도트 화면이면 등록한 모양으로만 그린다', () => {
+  const drawn = [], { calls } = drawOnce({ look: pixelLook(drawn), pixelArt: true });
+  assert.equal(calls.filter(([kind]) => kind === 'fillText' || kind === 'strokeText').length, 0);
+  assert.deepEqual(drawn, [[['아주아주 이름이 긴 어린이 공원'], 200, 200 + .3 * 11]]);
+});
+
+// 고층 누르기(팩 village.squeeze — 레트로 시안): 본체 heights 줄을 그대로 잘라 돌린다
+test('높이 기본값: 누르기 값이 없는 모드는 전과 같은 결과 · 높이도 그대로', () => {
+  const source = stripTypeScriptTypes(readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8'));
+  const body = source.match(/heights:(\(\)=>\{const pack=.*?\}\}),/)[1];
+  const heightsOf = pack => new Function('cityPack', `return (${body})()`)(() => pack);
+  const before = pack => ({ minH: pack?.classification?.minimumHeightM ?? 3, missingH: pack?.classification?.missingHeightM ?? 9 });   // 고치기 전 식
+  for (const pack of [null, {}, SEOUL_CITY_STYLE, { classification: { minimumHeightM: 5, missingHeightM: 12 } }, { village: { squeeze: null } }]) {
+    const { squeeze, ...rest } = heightsOf(pack);
+    assert.deepEqual(rest, before(pack)); assert.equal(squeeze ?? null, null);
+    for (const height of [0, 3, 22, 555]) assert.equal(squeezeHeight(height, squeeze), height);
+  }
+  const { squeeze } = heightsOf({ village: { squeeze: { aboveM: 22, ratio: .25 } } });
+  assert.equal(squeezeHeight(22, squeeze), 22); assert.equal(squeezeHeight(122, squeeze), 47);
+});
+
+test('빼기로 한 것은 자리도 차지하지 않아 뒤의 이름이 들어온다', () => {
+  const box = (left, right) => ({ left, right, top: 0, bottom: 10 });
+  const boxes = [box(0, 20), box(100, 120), box(110, 130)], names = ['역삼공원', '역삼공원', '국기원'];
+  assert.deepEqual(placeBoxes(boxes), [0, 1]);
+  assert.deepEqual(placeBoxes(boxes, [], 64, (index, placed) => placed.some(other => names[other] === names[index])), [0, 2]);
+});
+
+test('레트로 아이콘은 원판 색 · 흰색 · 먹선 · 투명만 남는다', () => {
+  const side = 5, data = new Uint8ClampedArray(side * side * 4);
+  const set = (col, row, color) => data.set(color, (row * side + col) * 4);
+  for (let row = 0; row < side; row++) for (let col = 0; col < side; col++) set(col, row, [220, 60, 70, 255]);
+  set(0, 0, [220, 60, 70, 40]); set(2, 2, [250, 240, 240, 255]); set(1, 2, [228, 100, 108, 255]);
+  iconDots(data, side);
+  const at = (col, row) => [...data.slice((row * side + col) * 4, (row * side + col) * 4 + 4)];
+  assert.deepEqual(at(0, 0), [0, 0, 0, 0]); assert.deepEqual(at(2, 0), [62, 39, 49, 255]);
+  assert.deepEqual(at(2, 2), [255, 255, 255, 255]); assert.deepEqual(at(1, 2), [220, 60, 70, 255]);
 });

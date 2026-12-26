@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TileBuilder, resolvePack, OVERLAP, STRIDE, KIND, INST_STRIDES } from '../web/city/mesh.mts';
 import { SEOUL_CITY_STYLE } from '../web/modes/basic/city.mts';
+import { createModeRegistry } from '../web/modes/index.mts';
 
 const P = resolvePack(SEOUL_CITY_STYLE), Z = 14, TX = 13975, TY = 6346, E = 4096, N = 2 ** Z;
 const UPM = E * N / (40075016.685578488 * Math.cos(37.54 * Math.PI / 180));   // tile units a metre here
@@ -122,4 +123,22 @@ test('조선: 타일 경계에 걸친 건물의 집은 중심이 든 타일 한 
   const roofs = (x, ox) => { const tb = new TileBuilder({ z: Z, x, y: TY, extent: E, buildings: layer([{ id: 3, props: { render_height: 6 }, rings: [ring(ox)] }]), landuse: null }, J, {}); while (!tb.step(1e9)); return tb.result().inst.box.byteLength / INST_STRIDES.box };   // 집마다 벽 상자 하나(인스턴스)
   const a = roofs(TX, 0), b = roofs(TX + 1, -E), whole = roofs(TX, -E / 2);
   assert.ok(a > 0 && b > 0, `both tiles draw some (${a}, ${b})`); assert.equal(a + b, whole, 'together exactly the houses of the whole block');
+});
+
+test('레트로 마을: 바닥이 뜬 건물도 벽이 뒤집히지 않는다(큰 지붕의 처마가 바닥 아래로 내려가면 둘레 지붕으로)', async () => {
+  const defs = await Promise.all(['basic', 'simcity', 'retro'].map(n => import(`../web/modes/${n}/index.mts`).then(m => m.default)));
+  const village = resolvePack(createModeRegistry(defs).settings('retro').city.pack);
+  const draw = (low, top) => {
+    const tb = new TileBuilder({ z: Z, x: TX, y: TY, extent: E, buildings: layer([{ id: 1, props: { render_height: top, render_min_height: low }, rings: [square(2000, 2000, 6 * UPM)] }]), landuse: null }, village, {}), walls = [], roofs = [];
+    const wallsOf = tb.wallsOf.bind(tb), slopes = tb.villageSlopes.bind(tb), hip = tb.villageHip.bind(tb); let hips = 0;
+    tb.wallsOf = (ctx, ring, z0, z1, ...rest) => { walls.push([z0, z1]); return wallsOf(ctx, ring, z0, z1, ...rest) };
+    tb.villageSlopes = (...args) => { roofs.push(args); return slopes(...args) };
+    tb.villageHip = ctx => { hips++; return hip(ctx) };
+    while (!tb.step(1e9));
+    assert.ok(walls.length && roofs.length, `${low}~${top} m: 벽과 지붕을 그린다`);
+    for (const [z0, z1] of walls) assert.ok(z1 > z0, `${low}~${top} m: 벽 ${z0} → ${z1}`);
+    return hips;
+  };
+  assert.equal(draw(0, 9), 0, '땅에 선 집은 그대로 큰 경사 지붕');
+  for (const [low, top] of [[6, 9], [10, 14], [20, 24]]) assert.equal(draw(low, top), 1, `${low}~${top} m: 둘레 지붕`);
 });

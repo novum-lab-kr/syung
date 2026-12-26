@@ -22,6 +22,10 @@ export function buildingBaseM(props:BuildingProps):number {
   const base = Number(props.render_min_height);
   return props.render_min_height != null && Number.isFinite(base) && base > 0 ? base : 0;
 }
+// 도시 팩이 고층을 누를 때(레트로 마을 — 팩 village.squeeze): aboveM 보다 높은 부분은 ratio 만 남긴다. 값이 없으면 높이 그대로.
+// 건물 메시(city/mesh.mts) · 지붕 이름표(city/roof_labels.mts) · 해 그림자(본체 updateSun)가 같은 식을 쓴다
+export type HeightSqueeze = { aboveM:number; ratio:number } | null | undefined;
+export const squeezeHeight = (heightM:number, spec:HeightSqueeze):number => spec && heightM > spec.aboveM ? spec.aboveM + (heightM - spec.aboveM) * spec.ratio : heightM;
 // 같은 규칙의 지도 스타일 식(bm-bld3d · 값이 없으면 missingM). to-number 는 없는 값을 0 으로 읽는다
 export function buildingHeightExpr(missingM:number):unknown[] {
   const height = ['to-number', ['get', 'height'], 0], floors = ['to-number', ['get', 'floors'], 0];

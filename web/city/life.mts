@@ -54,7 +54,7 @@ interface NightLights { lampPool?:{ opacity:number; radiusMul?:number; lod:MinMa
 // 모드마다 색 맞추기 칸(팩 modes.simcity · coaster) 중 이 파일이 읽는 것 — modes 는 이름 칸과 colorMath 가 섞여 읽는 자리에서만 이 모양으로(D-W11)
 interface LifeModeTone { lampPool:number; shadowOpacity:Record<Theme, number> }
 export interface LifePack extends CityStylePack {
-  props:{ trees:TreesSpec; lamps:LampSpec; people:PeopleSpec; vehicles:VehiclesSpec };
+  props:{ trees:TreesSpec; lamps:LampSpec; people:PeopleSpec; vehicles:VehiclesSpec; toy?:{ tree:number; upright:boolean; car:number; far?:{ zoom:MinMax; grow:number; leaf:Hex; trunk:Hex } } };   // toy: 나무 · 차를 장난감처럼 키우는 배수(레트로만). far: 먼 줌 나무(명암 없는 한 색 · 더 크게)
   roads:CityStylePack['roads'] & { crossing:{ minZoom:number; stripeM:number; gapM:number; depthM:number; cornerSetbackM:number } };
   lighting:Record<Theme, { ambient:number; directional:number; color:Hex }> & { referenceSun:{ azimuthDeg:number; elevationDeg:number }; shadow:{ color:Hex } };
   lod:Record<'streetTrees' | 'parkTrees' | 'lamps' | 'vehicles' | 'people', MinMax>;
@@ -262,13 +262,13 @@ layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_nrm; layout(locat
 layout(location=3) in vec4 i_a;   // x, y (local m), height m, crown diameter m
 layout(location=4) in vec4 i_b;   // shape (0 rounded, 1 upright), colour index, rank, yaw
 layout(location=5) in float i_k;  // fade group: 0 street, 1 park
-uniform mat4 u_matrix; uniform float u_mu, u_keep, u_trunkR, u_shadow; uniform vec2 u_fade, u_lit; uniform vec3 u_pal[3], u_trunk, u_light, u_shade;
+uniform mat4 u_matrix; uniform float u_mu, u_keep, u_trunkR, u_shadow, u_form; uniform vec2 u_fade, u_lit; uniform vec3 u_pal[3], u_trunk, u_light, u_shade;
 out vec3 v_col; out float v_a;
 ${LIT}
 void main(){
   float s = (i_k < .5 ? u_fade.x : u_fade.y) * (1. - smoothstep(u_keep - .03, u_keep + .03, i_b.z));
   if (s <= .002) { gl_Position = vec4(2., 2., 2., 1.); return; }
-  float H = i_a.z * s, D = i_a.w * s, up = i_b.x > .5 ? 1. : 0.;
+  float H = i_a.z * s, D = i_a.w * s, up = u_form >= 0. ? u_form : i_b.x > .5 ? 1. : 0.;   // u_form: 모양을 하나로(-1 이면 나무마다)
   float rx = D * .5 * (1. - .12 * up), rz = mix(D * .5 * .84, H * .38, up), cz = H - rz;   // the crown: a flattened ball, or a tall egg
   vec3 p, n = a_nrm;
   if (u_shadow > .5) {                                                        // the ground shadow: the crown's disc, sheared off the sun
@@ -426,7 +426,7 @@ void main(){
 }`;
 
 // ── the layer ───────────────────────────────────────────────────────────────────────────────────
-type TreeUniform = 'u_matrix' | 'u_mu' | 'u_keep' | 'u_trunkR' | 'u_shadow' | 'u_fade' | 'u_lit' | 'u_pal' | 'u_trunk' | 'u_light' | 'u_shade' | 'u_alpha';
+type TreeUniform = 'u_matrix' | 'u_mu' | 'u_keep' | 'u_trunkR' | 'u_shadow' | 'u_form' | 'u_fade' | 'u_lit' | 'u_pal' | 'u_trunk' | 'u_light' | 'u_shade' | 'u_alpha';
 type LampUniform = 'u_matrix' | 'u_mu' | 'u_fade' | 'u_keep' | 'u_night' | 'u_thick' | 'u_time' | 'u_lit' | 'u_pole' | 'u_glow' | 'u_light' | 'u_flame' | 'u_alpha';
 type PoolUniform = 'u_matrix' | 'u_mu' | 'u_fade' | 'u_keep' | 'u_arm' | 'u_radius' | 'u_rgb' | 'u_alpha';
 type BulbUniform = 'u_matrix' | 'u_mu' | 'u_fade' | 'u_keep' | 'u_arm' | 'u_h' | 'u_size' | 'u_core' | 'u_rgb' | 'u_wt';
@@ -467,7 +467,7 @@ export class CityLife {
   lampFor(gl:WebGL2RenderingContext, LM:LampSpec):LampLook { let e = this.lamps.get(LM); if (!e) { const m = lampMesh(LM), b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, m, gl.STATIC_DRAW); const mesh = { b, n: m.length / 10 }; e = { va: this.lampVA(gl, mesh), mesh }; this.lamps.set(LM, e) } return e }
   _init(gl:WebGL2RenderingContext):void {
     const U = <K extends string>(p:WebGLProgram, names:readonly K[]) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)])) as Uniforms<K>;
-    this.pT = compileProgram(gl, TREE_VS, FLAT_FS); this.uT = U(this.pT, ['u_matrix', 'u_mu', 'u_keep', 'u_trunkR', 'u_shadow', 'u_fade', 'u_lit', 'u_pal', 'u_trunk', 'u_light', 'u_shade', 'u_alpha'] as const);
+    this.pT = compileProgram(gl, TREE_VS, FLAT_FS); this.uT = U(this.pT, ['u_matrix', 'u_mu', 'u_keep', 'u_trunkR', 'u_shadow', 'u_form', 'u_fade', 'u_lit', 'u_pal', 'u_trunk', 'u_light', 'u_shade', 'u_alpha'] as const);
     this.pL = compileProgram(gl, LAMP_VS, FLAT_FS); this.uL = U(this.pL, ['u_matrix', 'u_mu', 'u_fade', 'u_keep', 'u_night', 'u_thick', 'u_time', 'u_lit', 'u_pole', 'u_glow', 'u_light', 'u_flame', 'u_alpha'] as const);
     this.pP = compileProgram(gl, POOL_VS, POOL_FS); this.uP = U(this.pP, ['u_matrix', 'u_mu', 'u_fade', 'u_keep', 'u_arm', 'u_radius', 'u_rgb', 'u_alpha'] as const);
     this.pB = compileProgram(gl, BULB_VS, BULB_FS); this.uB = U(this.pB, ['u_matrix', 'u_mu', 'u_fade', 'u_keep', 'u_arm', 'u_h', 'u_size', 'u_core', 'u_rgb', 'u_wt'] as const);
@@ -736,15 +736,17 @@ export class CityLife {
     gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     // ── trees (and their shadows by day): the view's sub-grid ranges of each cell, capped by rank ──
     if (doS && fadePark > 0) {
-      const T = pack.props.trees, cap = T.maxVisible[phone ? 'phone' : 'desktop'], draws:[LifeCell, Binned, number, number][] = [], pdraws:[LifeCell, Binned, number, number][] = []; let nS = 0, nP = 0;
+      const toy = look.props.toy, T = toy ? look.props.trees : pack.props.trees, far = toy?.far, farK = far ? 1 - smooth(far.zoom[0], far.zoom[1], zoom) : 0, treeK = (toy?.tree ?? 1) * (far ? 1 + (far.grow - 1) * farK : 1), cap = T.maxVisible[phone ? 'phone' : 'desktop'], draws:[LifeCell, Binned, number, number][] = [], pdraws:[LifeCell, Binned, number, number][] = []; let nS = 0, nP = 0;
       for (const c of ready) { for (const [a, n] of this.ranges(c, 'trees', box)) nS += n; for (const [a, n] of this.ranges(c, 'ptrees', box)) nP += n;
         for (const r of this.ranges(c, 'trees', vbox)) draws.push([c, c.trees!, ...r]); for (const r of this.ranges(c, 'ptrees', vbox)) pdraws.push([c, c.ptrees!, ...r]) }
       // the cap (what is in frame): the street trees first, the park trees take what is left
       const keepS = nS * fadeStreet > cap ? cap / (nS * fadeStreet) : 1.01, keepP = nP * fadePark > Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) ? Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) / (nP * fadePark) : 1.01;
       stats.trees = Math.round(Math.min(nS * fadeStreet, cap) + Math.min(nP * fadePark, Math.max(0, cap - Math.min(nS * fadeStreet, cap)))); stats.treeCand = nS + nP;
-      const lodI = zoom >= 16 ? 1 : 0, va = this.vaT[lodI]!, mesh = this.meshT[lodI]!, pal = T.colors[theme].map(col);
+      const lodI = zoom >= 16 ? 1 : 0, va = this.vaT[lodI]!, mesh = this.meshT[lodI]!, toFar = (rgb:number[], hex:Hex) => { const flat = hexRgb(hex); return rgb.map((value, i) => value + (flat[i]! - value) * farK) };
+      const pal = T.colors[theme].map(hex => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0]! + (1 - lit[0]!) * farK, lit[1]! * (1 - farK)] : lit;
+      const treeFade = (fade:number) => far && fade < .35 ? 0 : fade * treeK;   // 막 돋는 나무는 도트 한 칸도 안 돼 점으로만 보인다 — 어느 만큼 자란 뒤부터
       gl.useProgram(this.pT); gl.uniformMatrix4fv(this.uT.u_matrix, false, MT); gl.uniform1f(this.uT.u_mu, MU); gl.uniform1f(this.uT.u_trunkR, Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom)));
-      gl.uniform2f(this.uT.u_fade, fadeStreet, fadePark); gl.uniform2fv(this.uT.u_lit, lit); gl.uniform3fv(this.uT.u_pal, pal.flat()); gl.uniform3fv(this.uT.u_trunk, col(T.trunk[theme])); gl.uniform3fv(this.uT.u_light, light);
+      gl.uniform2f(this.uT.u_fade, treeFade(fadeStreet), treeFade(fadePark)); gl.uniform1f(this.uT.u_form, toy ? Number(toy.upright) : -1); gl.uniform2fv(this.uT.u_lit, treeLit); gl.uniform3fv(this.uT.u_pal, pal.flat()); gl.uniform3fv(this.uT.u_trunk, trunk); gl.uniform3fv(this.uT.u_light, light);
       gl.uniform3fv(this.uT.u_shade, hexRgb(pack.lighting.shadow.color)); gl.uniform1f(this.uT.u_alpha, 1);
       gl.bindVertexArray(va);
       const inst = (B:Binned, a:number) => { gl.bindBuffer(gl.ARRAY_BUFFER, B.b); const o = a * 36; for (const [loc, n, off] of [[3, 4, 0], [4, 4, 16], [5, 1, 32]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 36, o + off); gl.vertexAttribDivisor(loc, 1) } };
@@ -775,7 +777,7 @@ export class CityLife {
     // ── cars: the simulation, then the instanced boxes ──
     if (!doM) { /* 차 · 사람 · 유닛: 움직이는 몫에서 */ }
     else if (fadeCar > 0 && cars && !(phone && zoom < 16.3)) {
-      const V = pack.props.vehicles, dt = (now - (this.tick || now)) / 1000, grow = Math.max(1, 5 * MPP(zoom) / V.carSizeM[0]!) * (.2 + .8 * fadeCar);
+      const toy = look.props.toy, V = toy ? look.props.vehicles : pack.props.vehicles, dt = (now - (this.tick || now)) / 1000, grow = Math.max(toy?.car ?? 1, 5 * MPP(zoom) / V.carSizeM[0]!) * (.2 + .8 * fadeCar);
       // 그리는 배수(페이드 포함) 하나를 시뮬레이션 · 그리기에 같이 넘긴다 — 차로에 맞춰 줄이는 셈이 실제로 그린 크기로 하게
       this.traffic.step(dt, { box: vbox, cap: V.maxVisible[phone ? 'phone' : 'desktop'], fade: fadeCar, now: now / 1000, reducedMotion, grow });
       if (!LU) this.vehicles.draw(gl, MT, MU, this.traffic.poses, this.traffic.count, { light, lit, night: dark, glass: col(pack.buildingDefaults.glass[theme]), dark: col('#2a2f33'), grow, beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5), beamAlpha: NL?.carBeam?.opacity, pixelRatio });

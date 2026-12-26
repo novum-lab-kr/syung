@@ -156,8 +156,27 @@ export function dodgeSign<Sign extends StationSign>(sign:Sign, bounds:ScreenBox,
   return {...sign, x: sign.x + (toRight <= toLeft ? toRight : -toLeft)};
 }
 
+// 모드가 등록한 이름표 모양(지금은 레트로만 — modes/retro/signs.mts). 도트 화면(.pixel-art)에서만 쓰고, 없으면 아래 기본 모양이에요.
+type SignLook = (ctx:Ctx, signs:Iterable<StationSign>, options:DrawSignOptions) => void;
+let pixelSignLook:SignLook | null = null;
+export function registerSignLook(look:SignLook | null) { pixelSignLook = look; }
+// 지붕 이름표(city/roof_labels.mts)의 장소 이름 모양도 같은 방식: 등록한 모양(modes/retro/place_names.mts)을 도트 화면에서만 돌려줘요. 다른 모드는 null.
+export interface PlaceLook {
+  measure(text:string, size:number, maxEm:number, dpr:number, wrap:(text:string, max:number, measure:(part:string) => number) => string[]):{lines:string[]; width:number};
+  lineHeight(size:number, dpr:number):number;
+  draw(ctx:CanvasRenderingContext2D, lines:readonly string[], x:number, top:number, size:number, dpr:number):void;
+  icon(image:HTMLCanvasElement):HTMLCanvasElement;   // 종류 아이콘을 도트로 — 16 CSS px 자리에 그대로 놓인다
+  keepOnly(shown:Iterable<readonly string[]>):void;
+  clear():void;
+  stats():{count:number; bytes:number};   // 만들어 둔 그림 장 수 · 바이트(점검용)
+}
+let pixelPlaceLook:PlaceLook | null = null;
+export function registerPlaceLook(look:PlaceLook | null) { pixelPlaceLook = look; }
+export const placeLookFor = (canvas:HTMLCanvasElement):PlaceLook | null => pixelPlaceLook && canvas.closest('.pixel-art') ? pixelPlaceLook : null;
+
 // (x, y)는 승강장 가운데이며, 뒤에 오는 표지를 위에 그려요.
 export function drawStationSigns(ctx:Ctx, signs:Iterable<StationSign>, {dpr = 1, dark = false, alpha = 1, now = 0, still = false}:DrawSignOptions = {}) {
+  if (pixelSignLook && ctx.canvas.closest('.pixel-art')) { pixelSignLook(ctx, signs, {dpr, dark, alpha, now, still}); return; }
   const T = THEMES[dark ? 'dark' : 'light'];
   ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = alpha;
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';

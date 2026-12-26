@@ -5,7 +5,7 @@ import { createModeRegistry } from '../web/modes/index.mts';
 
 // 도시 모드 밤 빛(팩 night, 2026-10-11): 바닥 빛(번화가)은 다크 · 켬일 때만 보이고, 낮 · 꺼짐 · 도시 밖에서는 숨는다.
 // 길을 따라 번지던 빛(city-night-roads*)은 뺐다 — 길 빛은 가로등 웅덩이 · 전구만(행님 2026-10-11: 이유 없이 밝아 이상하다)
-const defs = await Promise.all(['basic', 'simcity', 'joseon', 'coaster'].map(n => import(`../web/modes/${n}/index.mts`).then(m => m.default)));
+const defs = await Promise.all(['basic', 'simcity', 'joseon', 'coaster', 'retro'].map(n => import(`../web/modes/${n}/index.mts`).then(m => m.default)));
 const R = createModeRegistry(defs);
 const fakeMap = () => {
   const layers = new Map(), vis = id => layers.get(id)?.layout?.visibility;
@@ -39,4 +39,12 @@ test('밤 빛 설정: 조선은 기본 위에 다른 것만(횃불 · 등잔), �
   assert.ok(J.ground.downtown.opacity < S.ground.downtown.opacity, '조선 저잣거리 빛은 더 옅다');
   assert.ok(S.lights.lampPool.lod[0] <= 14.5 && S.lights.lampPool.opacity > .22, '가로등 웅덩이 · 전구가 길 빛을 맡는다');
   assert.equal(R.settings('coaster').city.pack, R.settings('simcity').city.pack, '롤코는 심시티 팩 그대로');
+});
+
+test('레트로: 번화가 빛은 끈다(색표에서 땅이 회색 얼룩이 된다) — 심시티로 돌아가면 다시 보인다', () => {
+  const { map, vis } = fakeMap(), retro = R.settings('retro').city.pack, simcity = R.settings('simcity').city.pack;
+  applyCityStyle(map, { on: true, theme: 'dark', pack: retro, groundLight: true });
+  assert.equal(vis('city-night-downtown'), 'none');
+  applyCityStyle(map, { on: true, theme: 'dark', pack: simcity, groundLight: true });
+  assert.equal(vis('city-night-downtown'), 'visible');
 });

@@ -24,7 +24,7 @@ type Rgb = number[];
 // 땅 색 한 벌(용도 → 색): 이 파일이 이름으로 읽는 칸 + 용도 이름으로 찾는 칸
 interface GroundColors { base:Hex; park:Hex; grass:Hex; forest:Hex; water:Hex; sidewalk:Hex; ballast:Hex; [key:string]:Hex | undefined }
 // 흙 질감(조선 팩 ground.texture)
-export interface DirtTexture { size:number; pixelRatio?:number; blotch:number; grain:number; crumbs:number; pebbles:number }
+export interface DirtTexture { size:number; pixelRatio?:number; blotch:number; grain:number; crumbs:number; pebbles:number; dot?:number }   // dot: 흙 대신 게임 마을 도트 무늬(풀 · 꽃 · 흙 · 물결) — 한 칸이 이만큼의 화소
 interface RoadSpec { widthM:number; sidewalkM?:number; colors:Record<Theme, Hex> }
 // 모드마다 색 맞추기(팩 modes.simcity · coaster …)
 interface ModeTone { saturation?:Partial<Record<Theme, number>>; brightness?:Partial<Record<Theme, number>>; shadowOpacity?:Partial<Record<Theme, number>> }
@@ -305,11 +305,39 @@ export function dirtPattern(hex:Hex, T:DirtTexture, dark = false):{ width:number
   }
   return { width: n, height: n, data };
 }
+// ── 게임 마을 땅(레트로 팩 ground.texture.dot) ──
+// 바탕색으로 종류를 정한다: 초록 = 풀 포기 · 꽃, 파랑 = 물결, 그 밖 = 흙 자갈. 도트는 dot 화소 네모라 도트 화면에서 뭉개지지 않는다.
+// 무늬 색은 바탕과 밝기 차 .3 아래로 둔다 — 넘으면 먹선(pixel_palette.mts)이 무늬마다 검은 테를 두른다
+const GROUND_ART = {
+  tuft: ['#...#', '.#.#.', '..#..'], sprig: ['#.#', '.#.'], flower: ['.p.', 'pyp', '.p.'], pebble: ['.oo.', 'oooo', 'dddd'], crumb: ['dd'], wave: ['.oo....', 'o..oo.o', '.....o.'], ripple: ['ooo'],
+};
+export function villagePattern(hex:Hex, T:DirtTexture, dark = false):{ width:number; height:number; data:Uint8ClampedArray } {
+  const dot = T.dot ?? 4, cells = Math.floor(T.size / dot), size = cells * dot, data = new Uint8ClampedArray(size * size * 4), base = hexRgb(hex).map(part => part! * 255);
+  const [red, green, blue] = base as [number, number, number], kind = blue > green && blue > red ? 'water' : green > red ? 'grass' : 'soil', dim = dark ? .5 : 1;
+  const mul = (factor:number) => base.map(part => part * factor), lit = (color:Hex) => hexRgb(color).map(part => part! * 255 * dim);
+  const paint = (col:number, row:number, color:number[]) => {
+    const left = (col + cells) % cells * dot, top = (row + cells) % cells * dot;
+    for (let y = top; y < top + dot; y++) for (let x = left; x < left + dot; x++) data.set([...color.map(Math.round), 255], (y * size + x) * 4);
+  };
+  const stamp = (art:readonly string[], col:number, row:number, colors:Record<string, number[]>) => art.forEach((line, dy) => [...line].forEach((mark, dx) => { const color = colors[mark]; if (color) paint(col + dx, row + dy, color) }));
+  for (let row = 0; row < cells; row++) for (let col = 0; col < cells; col++) paint(col, row, base);
+  const step = 8, slots = Math.floor(cells / step);   // 여덟 칸마다 하나 — 겹치지 않게 칸 안에서만 흔든다
+  for (let row = 0; row < slots; row++) for (let col = 0; col < slots; col++) {
+    const pick = H32(col, row, 21), at = [col * step + Math.floor(H32(col, row, 22) * 3), row * step + Math.floor(H32(col, row, 23) * 4)] as const;
+    if (kind === 'water') stamp(pick < .6 ? GROUND_ART.wave : GROUND_ART.ripple, ...at, { o: mul(1.35) });
+    else if (kind === 'soil') { if (pick < .3) stamp(GROUND_ART.pebble, ...at, { o: mul(1.12), d: mul(.72) }); else if (pick < .75) stamp(GROUND_ART.crumb, ...at, { d: mul(.8) }) }
+    else if (pick < .16) stamp(GROUND_ART.flower, ...at, { p: lit(H32(col, row, 24) < .5 ? '#F6757A' : '#FEE761'), y: lit(H32(col, row, 24) < .5 ? '#FEE761' : '#F77622') });
+    else if (pick < .8) stamp(pick < .5 ? GROUND_ART.tuft : GROUND_ART.sprig, ...at, { '#': mul(.68) });
+  }
+  return { width: size, height: size, data };
+}
 // set (on) or clear the earth patterns on the city's landuse floor and the background
 export function applyGroundTexture(map:CityStyleMap, { on = false, theme = 'light' as Theme, pack = SEOUL as CityStylePack } = {}):boolean {
-  const T = pack.ground?.texture, layers = [['city-landuse', 'fill-pattern'], ['background', 'background-pattern']] as const;
-  if (!on || !T) { for (const [id, prop] of layers) if (map.getLayer?.(id) && map.getPaintProperty(id, prop) != null) map.setPaintProperty(id, prop, undefined); return false }
-  const name = (hex:Hex) => `city-dirt-${theme}-${hex.replace('#', '')}`, need = (hex:Hex) => { const id = name(hex); if (!map.hasImage(id)) map.addImage(id, dirtPattern(hex, T, theme === 'dark'), { pixelRatio: T.pixelRatio }); return id };
+  const T = pack.ground?.texture, layers = [['city-landuse', 'fill-pattern'], ['background', 'background-pattern']] as const, stock = [['bm-water', 'fill-pattern'], ['bm-park', 'fill-pattern'], ['bm-landcover', 'fill-pattern']] as const;   // stock: 바탕 지도의 물 · 공원 · 숲 — 게임 마을(T.dot)만 무늬를 넣는다
+  const clear = (list:readonly (readonly [string, string])[]) => { for (const [id, prop] of list) if (map.getLayer?.(id) && map.getPaintProperty(id, prop) != null) map.setPaintProperty(id, prop, undefined) };
+  if (!on || !T) { clear([...layers, ...stock]); return false }
+  if (!T.dot) clear(stock);
+  const draw = T.dot ? villagePattern : dirtPattern, name = (hex:Hex) => `city-${T.dot ? 'village' : 'dirt'}-${theme}-${hex.replace('#', '')}`, need = (hex:Hex) => { const id = name(hex); if (!map.hasImage(id)) map.addImage(id, draw(hex, T, theme === 'dark'), { pixelRatio: T.pixelRatio }); return id };
   const by = new Map<string, string[]>();
   for (const [cls, key] of Object.entries(LANDUSE_KEY)) { const id = need(tone(groundHex(pack, theme, key), pack, 'simcity', theme)); if (!by.has(id)) by.set(id, []); by.get(id)!.push(cls) }
   const base = need(tone(groundHex(pack, theme, 'unknown'), pack, 'simcity', theme)), expr:unknown[] = ['match', ['get', 'class']];
@@ -317,6 +345,10 @@ export function applyGroundTexture(map:CityStyleMap, { on = false, theme = 'ligh
   expr.push(base);
   if (map.getLayer('city-landuse')) map.setPaintProperty('city-landuse', 'fill-pattern', expr);
   if (map.getLayer('background')) map.setPaintProperty('background', 'background-pattern', base);
+  if (T.dot) {
+    const G = pack.ground[theme], floor = (hex:Hex) => need(tone(hex, pack, 'simcity', theme));
+    for (const [id, pattern] of [['bm-water', floor(G.water)], ['bm-park', floor(G.park)], ['bm-landcover', ['match', ['get', 'class'], 'wood', floor(G.forest), floor(G.grass)]]] as const) if (map.getLayer(id)) map.setPaintProperty(id, 'fill-pattern', pattern);
+  }
   return true;
 }
 
@@ -336,4 +368,4 @@ export function cityPalette(theme:Theme = 'light', { pack = SEOUL as CityStylePa
   };
 }
 
-export default { cityLayers, addCityLayers, applyCityStyle, applyGroundTexture, dirtPattern, cityPalette, tone, toneRGB, groundHex, MPP };
+export default { cityLayers, addCityLayers, applyCityStyle, applyGroundTexture, dirtPattern, villagePattern, cityPalette, tone, toneRGB, groundHex, MPP };

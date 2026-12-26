@@ -4,15 +4,16 @@
 // pack (resolvePack flattens it); the building type is one replaceable estimate, classifyBuilding. No GL, no DOM.
 
 import { LANDMARKS, landmarkMerc } from './landmarks_data.mts';
+import { villageRise, VILLAGE_EAVE_M, VILLAGE_TOP, type VillageSpec } from './village_skin.mts';
 import { cityPart } from './parts.mts';   // 조선 모드: every footprint as 기와집 when the pack carries `hanok` — 한옥 짓기는 부품 'hanok'(web/modes/joseon/hanok.mts 가 등록)
 // vertex kinds after the city's (0–7), for the 조선 pieces (web/modes/joseon/hanok.mts): 기와 (roofs, ridges, wall caps), a house's walls (a_bld.z type 1: mud walls of a
 // 초가), the 기와 담장's walls, 초가 thatch, 돌담 (fieldstone) — 메시 형식의 몫이라 여기에 둔다
 export const HANOK_KIND = { ROOF: 8, WALL: 9, DAM: 10, THATCH: 11, STONE: 12 };
 export const POSTS = 12;   // (조선) 벽 한 면에 세울 수 있는 기둥 수(칸 + 1): 이보다 칸이 많으면 그 면은 기둥 없이 — 한옥 상자 템플릿 · 셰이더가 같이 쓴다
 import { signedArea2, area as ringArea, bbox as ringBbox, pointInPolygon, pointInRing, edgeDistance, interiorPoint, simplifyRing, classifyRings, clipRing, ringInBox, insetRing, orientedBox, deepestPoint, triangulate } from './geom.mts';
-import type { Ring, RingPolygon } from './geom.mts';
+import type { OrientedBox, Ring, RingPolygon } from './geom.mts';
 import type { Layer } from './mvt.mts';
-import { buildingBaseM, buildingHeightM } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 height · floors / OSM render_height — 지도 3D 건물과 같다)
+import { buildingBaseM, buildingHeightM, squeezeHeight } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 height · floors / OSM render_height — 지도 3D 건물과 같다)
 import { useGroup, publicSignName, publicKind, PUBLIC_MARK_PX, villaName, nbhdUse, schoolSignName, SCHOOL_TRACKING, type UseGroup } from '../map/building_use.mts';   // 국토부 건물 용도 묶음(간판 상가만) · 이름으로 공공 시설 · 빌라 · 학교 가르기
 
 // ── 타입(이 파일이 읽는 칸만 — 도시 팩은 web/modes/basic/city.mts, 모드가 다른 값만 덮는다) ──────────────────
@@ -20,7 +21,7 @@ type LightDark = { light:string; dark:string };
 type ColorLists = { light?:string[]; dark?:string[] };
 // 벽 한 면의 창 정책(facadeFaces.byType): 'full' | 'sparse' | 'single' | 'blank' | 'same'(짧은 면을 다르게 하지 않음)
 interface FacePolicy { glass?:string; masonry?:FacePolicy; abutting?:string; shortFaces?:string; near?:string; primaryOnly?:boolean; open?:string; windowScale?:number }
-interface PitchedSpec { areaM2?:[number, number]; maxHeightM?:number; probability?:number; riseMaxM?:number; riseHeightRatio?:number; weights?:number[] }
+interface PitchedSpec { areaM2?:[number, number]; maxHeightM?:number; probability?:number; riseMaxM?:number; riseHeightRatio?:number; weights?:number[]; boxFit?:number }
 interface AwningSpec { baseM?:number; landuse?:string[]; probability?:number; frontageRatio?:[number, number]; depthM?:number; heightM?:number; weights?:number[] }
 interface SetbackSpec { minHeightM?:number; minAreaM2?:number; probability?:number; maxInsetM?:number; topHeightRatio?:number }
 interface ArticulationSpec {
@@ -55,12 +56,14 @@ type LightSpec = { ambient:number; directional:number; color:string; maxSideDark
 export interface MeshPack {
   buildings?:Record<string, BuildingSpec>;
   useLook?:boolean;   // 국토부 타일 use 칸을 읽나(true 면 간판은 상가 용도에만) — false 면 옛 규칙(테마 모드). 용도별 색 · 종류는 2026-12-13 되돌림(사용자 「건물 색상은 되돌리는게 좋을듯」)
+  village?:VillageSpec | null;   // 레트로 게임 마을: 내민 처마의 기와 지붕 · 옥상 물건 + 셰이더 무늬(village_skin.mts). 없으면 지금 그대로
   groundDoors?:boolean;   // 1층 문(셰이더 u_door)
   buildingDefaults?:{
     equipment?:{ minZoom?:number; minHeightM?:number; minAreaM2?:number; penthouseAreaRatio?:[number, number]; penthouseHeightM?:number; hvacCount?:[number, number]; hvacSizeM?:[number, number, number]; colors?:LightDark };
     litWindows?:{ colors?:string[]; emission?:number; groundFloorEmission?:number; floorProbabilityMultiplier?:number[] };
     waterproofRoof?:{ maxHeightM?:number; probability?:number; colors?:LightDark };
     wallWeights?:number[]; parapetThicknessM?:number; roofEquipmentEdgeClearanceM?:number; glass?:LightDark; windowBandMinPx?:number; windowCellMinPx?:number;
+    floorsPerWindowRow?:number;   // 몇 층을 창 한 줄로 묶나(레트로 — 없으면 층마다 한 줄)
   };
   classification?:{ rules?:ClassRule[]; minimumHeightM?:number; missingHeightM?:number; mergedLowrise?:{ maxHeightM?:number; areaGreaterThanM2?:number }; equalAreaPriority?:string[]; landuseAliases?:Record<string, string> };
   lighting?:{ light?:LightSpec; dark?:LightSpec; ao?:{ opacity:number; widthM:number }; referenceSun?:{ azimuthDeg:number; elevationDeg:number } };
@@ -153,6 +156,14 @@ export function storeyRows(H:number, floorM:number, groundM:number, floors:numbe
   }
   const gEff = Math.min(groundM, H), up = H - gEff, nUp = up < floorM * .6 ? 0 : Math.max(1, Math.round(up / floorM)); return { gEff, nUp, fM: nUp ? up / nUp : floorM };
 }
+// 둘러싼 네모의 네 모서리 — 도는 방향은 원래 테(like)와 같게(벽 바깥쪽이 뒤집히지 않게)
+function boxRing(box:OrientedBox, like:Ring):Ring {
+  const at = (u:number, v:number) => [box.cx + box.ux * u - box.uy * v, box.cy + box.uy * u + box.ux * v], [w, h] = [box.hw, box.hh];
+  const corners = [at(-w, -h), at(w, -h), at(w, h), at(-w, h)];
+  return (signedArea2(like) < 0 ? corners.reverse() : corners).flat();
+}
+// 창 줄 수: 층수를 perRow 층씩 묶는다. 층수를 모르거나(0) 단층이면 그대로, 묶어도 1층 + 위층 한 줄은 남긴다
+export const windowRows = (floors:number, perRow:number) => perRow > 1 && floors > 1 ? Math.max(2, Math.round(floors / perRow)) : floors;
 const LANDUSE_ALIASES:Record<string, string> = { library: 'civic', kindergarten: 'school', government: 'civic', townhall: 'civic' };
 // 운동장 앞 벽으로 고를 수 있는 가장 짧은 벽(m) — 학교 이름 6자를 가장 작은 글자(2.4 m)로 쓴 폭(약 19 m)에 가깝게, 그보다 짧으면 셰이더가 글자를 줄인다
 // (가장 긴 벽의 절반으로 재면 들쭉날쭉한 학교(당곡고 — 남쪽 벽 75 m · 북쪽 벽 최대 37 m)는 운동장 쪽 벽이 다 빠졌다 · 2026-12-14)
@@ -247,7 +258,7 @@ export function resolvePack(pack:MeshPack) {
   return {
     materials, famIndex, roofs, waterSlot, useLook: pack.useLook === true, doors: pack.groundDoors === true, litLand, variantSalt: num(A.variantSeedSalt, 173), roofSalt: num(A.roofSeedSalt, 431),
     roofPriority: A.roofPriority || ['waterproof-subset', 'type-roof-variants', 'family-roof', 'legacy-flat'], roofPriorityByType: A.roofPriorityByType || {},
-    lodPx: [num(D.windowBandMinPx, .65), num(D.windowCellMinPx, 1.25)],
+    floorsPerRow: num(D.floorsPerWindowRow, 1), lodPx: [num(D.windowBandMinPx, .65), num(D.windowCellMinPx, 1.25)],
     pack, types, byKey: Object.fromEntries(types.map((t, i) => [t.key, i])),
     rules: C.rules || [], minH: num(C.minimumHeightM, 3), missingH: num(C.missingHeightM, 9), merged: C.mergedLowrise || { maxHeightM: 15, areaGreaterThanM2: 1200 },
     equalAreaPriority: C.equalAreaPriority || [], landuseAliases: { ...LANDUSE_ALIASES, ...(C.landuseAliases || {}) },
@@ -501,8 +512,8 @@ export class TileBuilder {
     holes = holes.map(h => simplifyRing(h, .05)).filter(h => h.length >= 6);
     const m2 = this.mPerUnit * this.mPerUnit, A = (Math.abs(signedArea2(outer)) / 2 - holes.reduce((s, h) => s + ringArea(h), 0)) * m2;
     if (A < 4) return;
-    const H = Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH);
-    let minH = Math.min(cur.minH, H - .5);
+    const squeeze = P.pack?.village?.squeeze, H = squeezeHeight(Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH), squeeze);
+    let minH = Math.min(squeezeHeight(cur.minH, squeeze), H - .5);
     if (P.pack?.passageLift && H >= PASSAGE_CLEAR_M + 3 && this.overPassage(outer)) minH = Math.max(minH, PASSAGE_CLEAR_M);   // 밑으로 길이 지나는 건물: 그 길이 보이게 몸통을 띄운다
     const [ix, iy] = interiorPoint(outer, holes), landuse = this.landuseAt(ix, iy);
     const seed = this.seedOf(outer, clipped);
@@ -624,7 +635,7 @@ export class TileBuilder {
     // 국토부 층수가 있으면 창 줄 수 = 층수: 셰이더에 층수를 a_misc.y 로 넘기고 a_misc.w 맨 윗 비트(128)로 알린다. 층수가 없으면 a_misc.y 는
     // 땅 쓰임별 밤 불빛 비율(병원 땅 — 팩 night.landuseLitRatio). 둘 다면 불빛 비율은 a_misc.w 의 64 비트 + 팩 값 하나(P.litLand · 셰이더 u_litLand)
     // — 높이는 층수 있으면 14비트(1638 m 까지), 없으면 16비트. 팩에 불빛 비율 값이 여럿이면 litLand 와 다른 건물은 불빛을 지키고 창 줄은 옛 규칙
-    const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : it.floors;
+    const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : windowRows(it.floors, P.floorsPerRow);
     const Hq = Math.min(storeys ? 16383 : 65535, Math.round(H * 10));
     const chunk = this.chunks[Math.min(CHUNKS - 1, Math.floor(ix / E * CHUNKS)) + CHUNKS * Math.min(CHUNKS - 1, Math.floor(iy / E * CHUNKS))]!;
     const ctx = { outer, holes, A, H, minH, T, ti, seed, chunk, clipped, landuse, storefront, merged: est.mergedLowrise, mat, item: it.item, ignore: it.containers || null, floors: storeys, use: it.use, name: it.name, nbhd: it.nbhd, raw: it.raw } as BuildCtx;
@@ -660,6 +671,7 @@ export class TileBuilder {
     if (P.nation && (cityPart('nation') as BuildingPart).building(this, ctx, unit)) return;   // 나라 모드: 그 나라 건물(고른 몇 채만)
     // roofs: gabled small houses, crowned office tops, or the flat roof behind its parapet
     if (this.gable(ctx)) return;
+    if (P.pack.village) { this.villageHip(ctx); return }
     if (crownInsets) { const tz = art!.topZoneHeightRatio || [.06, .1], r0 = num(tz[0], .06), r1 = num(tz[1], .1); this.crown(ctx, crownInsets, Math.min(H * (r0 + (r1 - r0) * ((seed & 0xffff) % 5) / 4), num(art!.maxTopZoneHeightM, 4.5))); return }   // the top zone's height: the pack's ratio range, the same stable pick the shader makes from the 16-bit seed it sees
     if (!art && this.setback(ctx)) return;
     this.wallsOf(ctx, outer, minH, H, true); for (const h of holes) this.wallsOf(ctx, h, minH, H, false);
@@ -862,11 +874,13 @@ export class TileBuilder {
     const T = ctx.T, g = T.pitched; if (!g || ctx.clipped || ctx.merged || ctx.holes.length) return false;
     const [a0, a1] = g.areaM2 || [45, 180]; if (ctx.H > num(g.maxHeightM, 9) || ctx.A < a0 || ctx.A > a1) return false;
     if (unit(ctx.seed, 2) >= num(g.probability, .2)) return false;
-    const r = simplifyRing(ctx.outer, .35 / this.mPerUnit); if (r.length !== 8) return false;
-    const obb = orientedBox(r); if (!obb || obb.area * this.mPerUnit * this.mPerUnit > ctx.A * 1.15) return false;
+    let r = simplifyRing(ctx.outer, .35 / this.mPerUnit); if (r.length !== 8 && !g.boxFit) return false;
+    const obb = orientedBox(r); if (!obb || obb.area * this.mPerUnit * this.mPerUnit > ctx.A * (g.boxFit || 1.15)) return false;
+    if (r.length !== 8) r = boxRing(obb, r);   // 팩 pitched.boxFit(레트로): 네모에 가까운 건물은 둘러싼 네모로 편다
     const len = (i:number) => Math.hypot(r[((i + 1) % 4) * 2]! - r[i * 2]!, r[((i + 1) % 4) * 2 + 1]! - r[i * 2 + 1]!);
     const longFirst = len(0) + len(2) >= len(1) + len(3), L = longFirst ? [0, 2] : [1, 3], Sh = longFirst ? [1, 3] : [0, 2];
-    const H = ctx.H, rise = Math.min(num(g.riseMaxM, 2.2), H * num(g.riseHeightRatio, .2)), eave = H - rise, u = this.unit, W = this.W, ch = ctx.chunk;
+    const H = ctx.H, village = !!this.P.pack.village, rise = village ? villageRise(H) : Math.min(num(g.riseMaxM, 2.2), H * num(g.riseHeightRatio, .2)), eave = H - rise, u = this.unit, W = this.W, ch = ctx.chunk;
+    if (village && eave < ctx.minH + .5) return false;   // 바닥이 뜬 건물(밑으로 길이 지나는 건물 · 위층 부분): 처마가 바닥 아래로 내려가 벽이 뒤집힌다 → 둘레 지붕(villageHip)이 처마를 바닥 위로 맞춘다
     const pt = (i:number):[number, number] => [r[(i % 4) * 2]!, r[(i % 4) * 2 + 1]!];
     const mid = (i:number):[number, number] => { const a = pt(i), b = pt(i + 1); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
     const R0 = mid(Sh[0]!), R1 = mid(Sh[1]!);   // ridge ends over the short walls
@@ -880,6 +894,12 @@ export class TileBuilder {
       ch.walls.push(i0, i1, i2);
     }
     W.b[3] = flags;
+    if (village) {   // 처마를 같은 기울기로 벽 밖까지 내린다(벽과 지붕 사이에 틈이 없게)
+      const half = Math.min(len(Sh[0]!), len(Sh[1]!)) / 2, out = Math.min(VILLAGE_EAVE_M / this.mPerUnit, half * .4), wide = insetRing(r, out, -1);
+      this.villageSlopes(ctx, wide || r, null, L, eave - (wide ? rise * out / half : 0), wide ? rise * out / half : 0);
+      if (H > 24 && unit(ctx.seed, 9) < .6) this.villageFlag(ctx, (R0[0] + R1[0]) / 2, (R0[1] + R1[1]) / 2, H - .5);
+      return true;
+    }
     // the two roof planes: from each long eave up to the ridge
     W.kind = KIND.PITCHED; W.m[0] = pick(g.weights || [.55, .3, .15], unit(ctx.seed, 6));
     for (const li of L) {
@@ -898,6 +918,57 @@ export class TileBuilder {
     W.m[0] = ctx.mat;
     const bbx = ringBbox(r); this.extend(ch, bbx[0] * u, bbx[1] * u, bbx[2] * u, bbx[3] * u, H);
     return true;
+  }
+  // ── 게임 마을(팩 village) ──
+  // 기와 면: 처마 고리(low · foot 높이)의 변마다 용마루 쪽(high 고리, 없으면 네모의 양 끝 가운데)으로 H 까지. v_u = 처마를 따라 잰 길이(m)
+  villageSlopes(ctx:BuildCtx, low:Ring, high:Ring | null, edges:number[], foot:number, drop:number) {
+    const W = this.W, u = this.unit, mpu = this.mPerUnit, ch = ctx.chunk, n = low.length / 2, H = ctx.H, near = (at:number) => [(low[at * 2]! + low[((at + 1) % n) * 2]!) / 2, (low[at * 2 + 1]! + low[((at + 1) % n) * 2 + 1]!) / 2];
+    W.kind = KIND.PITCHED; W.m[0] = pick(ctx.T.pitched?.weights || [.55, .3, .15], unit(ctx.seed, 6)); W.w = [Math.min(255, Math.round(drop * 20)), 0, 0, 0];
+    for (const i of edges) {
+      const j = (i + 1) % n, ax = low[i * 2]!, ay = low[i * 2 + 1]!, bx = low[j * 2]!, by = low[j * 2 + 1]!, ex = bx - ax, ey = by - ay, l = Math.hypot(ex, ey); if (l < 1e-6) continue;
+      const ta = high ? [high[i * 2]!, high[i * 2 + 1]!] : near((i + n - 1) % n), tb = high ? [high[j * 2]!, high[j * 2 + 1]!] : near(j);
+      const inx = -ey / l, iny = ex / l, run = Math.max(.05, Math.abs((ta[0]! - ax) * inx + (ta[1]! - ay) * iny) * mpu), rise = H - foot, nl = Math.hypot(run, rise);
+      W.normal(-inx * rise / nl, -iny * rise / nl, run / nl);
+      const along = (p:number[]) => ((p[0]! - ax) * ex + (p[1]! - ay) * ey) / l * mpu;
+      const i0 = W.v(ax * u, ay * u, foot, 0), i1 = W.v(bx * u, by * u, foot, l * mpu), i2 = W.v(tb[0]! * u, tb[1]! * u, H, along(tb)), i3 = W.v(ta[0]! * u, ta[1]! * u, H, along(ta));
+      ch.walls.push(i0, i1, i2, i0, i2, i3);
+    }
+    W.m[0] = ctx.mat;
+    const box = ringBbox(low); this.extend(ch, box[0] * u, box[1] * u, box[2] * u, box[3] * u, H);
+  }
+  // 네모가 아닌 건물: 둘레를 도는 기와 지붕 + 가운데 옥상 마당
+  villageHip(ctx:BuildCtx) {
+    const { outer, holes, H, minH } = ctx, ch = ctx.chunk, E = this.E, mpu = this.mPerUnit, rise = villageRise(H), eave = Math.max(minH + .5, H - rise), n = outer.length / 2;
+    this.wallsOf(ctx, outer, minH, eave, true); for (const hole of holes) this.wallsOf(ctx, hole, minH, H, false);
+    let high:Ring | null = null, runM = 0;
+    for (const share of holes.length ? [.25] : [1, .6, .3, .12]) { runM = Math.max(.6, rise * share); high = insetRing(outer, runM / mpu); if (high) break }
+    if (!high) {   // 안으로 밀 수 없는 가느다란 모양: 벽을 끝까지 세우고 평지붕
+      this.wallsOf(ctx, outer, eave, H, true, true); this.flatRoof(ctx, outer, holes, H, false); this.cutWalls(ctx); return;
+    }
+    const out = Math.min(VILLAGE_EAVE_M, runM * .5), wide = insetRing(outer, out / mpu, -1), low = wide || outer.slice(), drop = wide ? (H - eave) * out / runM : 0, edges:number[] = [];
+    for (let i = 0; i < n; i++) {   // 타일에 잘린 변: 그 끝은 타일 가장자리에 그대로 두고(이웃 타일이 이어 그린다) 기와 면은 세우지 않는다
+      const j = (i + 1) % n; if (!this.cutEdge(outer[i * 2]!, outer[i * 2 + 1]!, outer[j * 2]!, outer[j * 2 + 1]!)) edges.push(i);
+      const x = outer[i * 2]!, y = outer[i * 2 + 1]!; for (const ring of [low, high]) { if (x <= 0 || x >= E) ring[i * 2] = x; if (y <= 0 || y >= E) ring[i * 2 + 1] = y }
+    }
+    this.villageSlopes(ctx, low, high, edges, eave - drop, drop);
+    this.flatRoof(ctx, high, holes, H, false);
+    ctx.roofZ = eave; this.cutWalls(ctx);
+    if (ctx.clipped || holes.length || H < 18) return;
+    const { x, y, d } = deepestPoint(high, holes), roomM = d * mpu, chance = unit(ctx.seed, 9);
+    if (roomM > 4 && chance < .55) this.villageTank(ctx, x, y, Math.min(3.6, roomM * .5)); else if (chance < .8) this.villageFlag(ctx, x, y, H);
+  }
+  // 물탱크: 돌 받침 · 나무통 · 짙은 뚜껑
+  villageTank(ctx:BuildCtx, x:number, y:number, halfM:number) {
+    const ch = ctx.chunk, H = ctx.H, half = halfM / this.mPerUnit;
+    this.box(ch, x, y, 1, 0, half * .7, half * .7, H, H + 2, KIND.EQUIP, VILLAGE_TOP.stone, ch.hi);
+    this.box(ch, x, y, 1, 0, half, half, H + 2, H + 7, KIND.EQUIP, VILLAGE_TOP.wood, ch.hi);
+    this.box(ch, x, y, 1, 0, half * 1.15, half * 1.15, H + 7, H + 8.6, KIND.EQUIP, VILLAGE_TOP.band, ch.hi);
+  }
+  // 깃발: 장대와 천
+  villageFlag(ctx:BuildCtx, x:number, y:number, z:number) {
+    const ch = ctx.chunk, m = 1 / this.mPerUnit;
+    this.box(ch, x, y, 1, 0, .7 * m, .7 * m, z, z + 11, KIND.EQUIP, VILLAGE_TOP.band, ch.hi);
+    this.box(ch, x + 3.7 * m, y, 1, 0, 3 * m, .5 * m, z + 6, z + 11, KIND.EQUIP, unit(ctx.seed, 11) < .5 ? VILLAGE_TOP.flagRed : VILLAGE_TOP.flagBlue, ch.hi);
   }
   // set-back office top: the lower body, a ledge, and the inset upper body with its own roof
   setback(ctx:BuildCtx):boolean {
