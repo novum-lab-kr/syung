@@ -1917,7 +1917,10 @@ var CityLife = class {
 		const sketch = (opts.look || this.pack).props.toy?.sketch;
 		this.useInk(gl, !!sketch);
 		const look = opts.look || this.pack, LU = opts.units && opts.lifeUnits || null;
-		if (doS) this._animS = false;
+		if (doS) {
+			this._animS = false;
+			this.flatTrees = false;
+		}
 		if (doM) this._animM = false;
 		this._anim = this._animS || this._animM;
 		if (!bounds || !mapOn || zoom < MINZ) {
@@ -2066,6 +2069,7 @@ var CityLife = class {
 			};
 			const pal = T.colors[theme].map((hex) => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0] + (1 - lit[0]) * farK, lit[1] * (1 - farK)] : lit;
 			const treeFade = (fade) => far && fade < .35 ? 0 : fade * treeK;
+			if (toy?.sketch) this.flatTrees = draws.length + pdraws.length > 0;
 			if (toy?.sketch) this.paintTrees(gl, {
 				matrix: MT,
 				mu: MU,

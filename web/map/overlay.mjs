@@ -281,7 +281,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		];
 		const same = !!lastKey && lastKey.length === key.length && lastKey.every((v, i) => Object.is(v, key[i]));
 		lastKey = key;
-		if (mapFrame || !same || map.isMoving() || smooth?.on) {
+		if (mapFrame || !same || map.isMoving() || smooth?.on || cityLife?.flatTrees) {
 			statik?.invalidate();
 			return null;
 		}
@@ -309,10 +309,18 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 		const pd = map.painter.transform.getProjectionDataForCustomLayer(true);
 		if (cityOn() && live.cityBuildings) live.cityBuildings.setXray(S.city.xray ? cityXrayTargets() : null);
-		const cache = staticFrame(S, park, pd.mainMatrix);
-		const monStatic = !!cache && S.city.heritage && !!live.cityLandmarks && !live.night.bloom && !(S.map.pixel.enabled && S.map.pixel.palette !== "none");
+		let cache = staticFrame(S, park, pd.mainMatrix);
 		if (cache === "build") {
 			lifeDraw(S, pd.mainMatrix, "static");
+			if (cityLife.flatTrees) {
+				statik.invalidate();
+				cache = null;
+				gl.depthMask(true);
+				gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+			}
+		}
+		const monStatic = !!cache && S.city.heritage && !!live.cityLandmarks && !live.night.bloom && !(S.map.pixel.enabled && S.map.pixel.palette !== "none");
+		if (cache === "build") {
 			const pending = K !== "ground" && viaductDraw(pd.mainMatrix, "still");
 			landmarksDraw(S, pd.mainMatrix);
 			if (monStatic) monumentsDraw(pd.mainMatrix);
