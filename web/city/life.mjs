@@ -16,6 +16,7 @@ var O = {
 };
 var MU = 1 / (EARTH * Math.cos(ORIGIN[1] * Math.PI / 180));
 var toM = (lon, lat) => [(mercX(lon) - O.x) / MU, (mercY(lat) - O.y) / MU];
+var GROW_MS = 700;
 var CELL_Z = 14;
 var MINZ = 14.5;
 var RASTER = 4;
@@ -971,6 +972,7 @@ void main(){
 }`;
 var CityLife = class {
 	constructor({ pack = SEOUL_CITY_STYLE, exits = () => [], deck = () => null } = {}) {
+		this.fresh = /* @__PURE__ */ new Map();
 		this.pack = pack;
 		this.exits = exits;
 		this.deck = deck;
@@ -1081,33 +1083,33 @@ var CityLife = class {
 	paintTrees(gl, view, groups) {
 		const brush = this.sketchTrees ||= new SketchTrees(gl, compileProgram);
 		brush.begin(gl, view);
-		for (const [list, keep] of groups) {
-			brush.keep(gl, keep);
-			for (const [, bin, first, count] of list) {
-				gl.bindBuffer(gl.ARRAY_BUFFER, bin.b);
-				for (const [loc, size, off] of [
-					[
-						3,
-						4,
-						0
-					],
-					[
-						4,
-						4,
-						16
-					],
-					[
-						5,
-						1,
-						32
-					]
-				]) {
-					gl.enableVertexAttribArray(loc);
-					gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 36, first * 36 + off);
-					gl.vertexAttribDivisor(loc, 1);
-				}
-				gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+		let last = NaN;
+		for (const [at, [list, keep]] of groups.entries()) for (const [cell, bin, first, count] of list) {
+			const own = this.fresh.get(cell)?.[at] ?? keep;
+			if (own !== last) brush.keep(gl, last = own);
+			gl.bindBuffer(gl.ARRAY_BUFFER, bin.b);
+			for (const [loc, size, off] of [
+				[
+					3,
+					4,
+					0
+				],
+				[
+					4,
+					4,
+					16
+				],
+				[
+					5,
+					1,
+					32
+				]
+			]) {
+				gl.enableVertexAttribArray(loc);
+				gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 36, first * 36 + off);
+				gl.vertexAttribDivisor(loc, 1);
 			}
+			gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
 		}
 		brush.end(gl);
 	}
@@ -1804,6 +1806,7 @@ var CityLife = class {
 		};
 		mark("gpu");
 		cell.state = "ready";
+		cell.readyAt = performance.now();
 		this.spotsChanged();
 	}
 	binned(cell, arr, stride) {
@@ -1888,6 +1891,50 @@ var CityLife = class {
 			if (b > a) out.push([a, b - a]);
 		}
 		return out;
+	}
+	within(cell, prop, box) {
+		const B = cell[prop];
+		if (!B || !B.n) return 0;
+		const { SUB, sx, sy } = cell.sub, [bx0, by0] = cell.box;
+		let total = 0;
+		const part = (at, size, low, high) => Math.max(0, Math.min(1, (high - at) / size) - Math.max(0, (low - at) / size));
+		for (let cy = 0; cy < SUB; cy++) {
+			const down = part(by0 + cy * sy, sy, box[1] - sy / 2, box[3] + sy / 2);
+			if (!down) continue;
+			for (let cx = 0; cx < SUB; cx++) total += (B.start[cy * SUB + cx + 1] - B.start[cy * SUB + cx]) * down * part(bx0 + cx * sx, sx, box[0] - sx / 2, box[2] + sx / 2);
+		}
+		return total;
+	}
+	evenKeep(box, cap, fadeStreet, fadePark) {
+		const cells = [...this.cells.values()].filter((c) => c.state === "ready").sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0)).map((cell) => ({
+			cell,
+			street: this.within(cell, "trees", box),
+			park: this.within(cell, "ptrees", box),
+			grown: smooth(0, GROW_MS, this.lastFrame - (cell.readyAt ?? -Infinity))
+		}));
+		const most = 1.01, blend = (done) => {
+			let keepS = most, keepP = most, nS = 0, nP = 0;
+			for (const { cell, street, park, grown } of cells) {
+				nS += street;
+				nP += park;
+				const part = cell === done ? 1 : grown, used = nS * fadeStreet;
+				keepS += (Math.min(most, cap / Math.max(1e-6, used)) - keepS) * part;
+				keepP += (Math.min(most, Math.max(0, cap - used) / Math.max(1e-6, nP * fadePark)) - keepP) * part;
+			}
+			return {
+				keepS,
+				keepP,
+				nS,
+				nP
+			};
+		};
+		this.fresh.clear();
+		for (const { cell, grown } of cells) if (grown < 1) {
+			const own = blend(cell), from = (keep) => keep * grown - .03 * (1 - grown);
+			this.fresh.set(cell, [from(own.keepS), from(own.keepP)]);
+			this._animS = true;
+		}
+		return blend();
 	}
 	render(gl, matrix, opts = {}) {
 		if (this.broken || !this.gl) return;
@@ -2060,7 +2107,8 @@ var CityLife = class {
 					...r
 				]);
 			}
-			const keepS = nS * fadeStreet > cap ? cap / (nS * fadeStreet) : 1.01, keepP = nP * fadePark > Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) ? Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) / (nP * fadePark) : 1.01;
+			let keepS = nS * fadeStreet > cap ? cap / (nS * fadeStreet) : 1.01, keepP = nP * fadePark > Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) ? Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) / (nP * fadePark) : 1.01;
+			if (toy?.sketch) ({keepS, keepP, nS, nP} = this.evenKeep(box, cap, fadeStreet, fadePark));
 			stats.trees = Math.round(Math.min(nS * fadeStreet, cap) + Math.min(nP * fadePark, Math.max(0, cap - Math.min(nS * fadeStreet, cap))));
 			stats.treeCand = nS + nP;
 			const lodI = zoom >= 16 ? 1 : 0, va = this.vaT[lodI], mesh = this.meshT[lodI], toFar = (rgb, hex) => {
