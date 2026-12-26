@@ -523,6 +523,7 @@ function turnPixels(){
 const PLACE_LABEL_LAYERS=['bm-label-shop-kr','bm-label-shop','bm-label-poi'],TURN_LABEL_REST=300,HIDE_ZOOM=24;
 // 숨긴 가게 층 → 그 층 객체 · 되돌리기. 층 객체가 바뀌면(가게 층 bm-label-shop-kr 은 tiles.json 을 받은 뒤 늦게 붙는다) 새 객체를 다시 덮는다
 const placeHidden=new Map<string,{layer:unknown,undo:()=>void}>(),lineUndo:(()=>void)[]=[];
+//     절전을 켠 동안은 손으로 지도를 미는 중에도 숨긴다(아래 namesRest — 2026-12-26 사용자)
 let placesAway=false,linesAway=false,labelRest:ReturnType<typeof setTimeout>|0=0;
 let ridingNow=false;   // 롤코 1인칭으로 탄 동안(rider onRide): 가게 이름표 · 지붕 이름표도 같이 쉰다 — 배치 · 그리기 · 가게 타일 받기(2026-12-25 사용자 「1인칭 시점일때는 가게 이름 보여주지말자」)
 function lowerLabel(id:string):(()=>void)|null{
@@ -549,11 +550,23 @@ function syncPlaceLabels(){   // 켜진 동안 층이 늦게 붙거나 바뀌어
 }
 map.on('styledata',()=>{if(placesAway)syncPlaceLabels()});
 function turnLabels(){
-  const away=headingUp.on||ridingNow;
+  const away=headingUp.on||ridingNow||namesMoving;
   if(away!==placesAway){placesAway=away;syncPlaceLabels();shopList?.hold(placesAway)}   // 숨긴 가게 층은 다시 세지 않는다(놓을 때 한 번 — ui/building_shops hold)
   if(ANDROID&&headingUp.turning){if(labelRest){clearTimeout(labelRest);labelRest=0}hideLineLabels(true)}
   else if(linesAway&&!labelRest)labelRest=setTimeout(()=>{labelRest=0;if(!headingUp.turning)hideLineLabels(false)},TURN_LABEL_REST);
 }
+// 절전: 손으로 지도를 옮기는 동안(관성까지) 가게 · 큰 곳 이름을 쉬게 하고, 멈춘 뒤 NAME_REST 지나면 다시 보인다 — 새 가게 타일 받기 · 글자 만들기도 같이 멈춘다.
+//  사람 손(originalEvent)만 본다: 위치 · 열차 따라가기는 카메라가 계속 움직여 이름이 내내 안 보이게 된다
+const NAME_REST=150;let namesMoving=false,nameRest:ReturnType<typeof setTimeout>|0=0,shopTiles:{pause():void;resume():void}|undefined;
+function namesRest(on:boolean){
+  if(nameRest){clearTimeout(nameRest);nameRest=0}
+  if(on===namesMoving)return;namesMoving=on;
+  if(on){shopTiles=(map.style as unknown as {tileManagers:Record<string,typeof shopTiles>}).tileManagers.shops;shopTiles?.pause()}
+  else{shopTiles?.resume();shopTiles=undefined}
+  turnLabels();
+}
+map.on('movestart',event=>{if(saverOn&&event.originalEvent)namesRest(true)});
+map.on('moveend',()=>{if(!namesMoving)return;if(nameRest)clearTimeout(nameRest);nameRest=setTimeout(()=>namesRest(false),NAME_REST)});
 {const control=geolocate as unknown as {_updateCamera:(position:GeolocationPosition)=>void},fit=control._updateCamera;
   control._updateCamera=position=>{if(followFresh||!me.has()){followFresh=false;fit(position)}else headingUp.wake()};
   geolocate.on('trackuserlocationstart',()=>{followFresh=true});
@@ -1443,7 +1456,7 @@ const setJoseon=(on:boolean)=>setSimcity(on,true);
 // 건물 미리 짓기 버튼: 바꾸면 이 기기에 저장, 켜면 바로 한 번 짓는다(이미 지은 건 끌 때 그대로 — 비교는 바꾼 뒤 새로고침) — 앱의 setPref 도 같은 길
 function setPrebuild(on:boolean){prebuildOn=on;prefs.set('prebuild',on?'on':'off');menu.press('togglePrebuild',on);if(on)prebuildCity();appBridge?.prefsChanged(prefsState())}
 // 절전 버튼: 바꾸면 이 기기에 저장, 바로 다음 프레임부터
-function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.press('toggleSaver',on);trainFrameSoon(0);appBridge?.prefsChanged(prefsState())}
+function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.press('toggleSaver',on);if(!on)namesRest(false);trainFrameSoon(0);appBridge?.prefsChanged(prefsState())}
 // 문화행사 층 스위치: 기기에 기억하지 않는다 — 지도를 새로 열면 늘 꺼진 채(2026-12-17 사용자 「행사 클릭하면 열리게」) · 켜면 그때 받는다 — 앱의 setPref events 도 같은 길(prefsState.events)
 let eventsOn=false;let crowdOn=prefs.get('crowd')!=='off';   // 혼잡도 층은 기본 켬(끔으로 고른 때만 끔)
 // 켜면 안내판 · 명소 점 + 행사 시트(머리만 · 열려 있던 다른 시트는 치운다 — 길찾기는 정한 길을 잃지 않게 둔다), 끄면 둘 다 치운다. 상단 줄 · 메뉴 · 앱 setPref 모두 이 길
