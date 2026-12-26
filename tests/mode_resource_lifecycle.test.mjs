@@ -31,7 +31,7 @@ test('열차 층: 그릴 열차가 없거나 열차를 꺼 둬도 모드를 나�
 
 test('롤코 선로: 롤코가 아니면 지은 버퍼만 치우고(CPU 자료 · 셰이더는 남김) 그리지 않는다', () => {
   let coaster=true;const deleted=[];
-  const T=createCoasterTrack({map:{getZoom:()=>15},maplibregl:{},HOME:{},paths:{},byId:new Map(),colors:{},PHONE:true,isCoaster:()=>coaster,getSelected:()=>'all',trainFrameSoon(){},
+  const T=createCoasterTrack({map:{getZoom:()=>15},maplibregl:{},HOME:{},paths:{},byId:new Map(),colors:{},PHONE:true,isCoaster:()=>coaster,isRaised:()=>true,getSelected:()=>'all',trainFrameSoon(){},
     coasterTrackVertexShader:()=>'',COASTER_TRACK_FS:'',buildCoasterTrackMesh(){},geom(){},coasterProfile(){},coasterAt(){},coasterRises(){},loopD(){},corkOf(){},rolled(){},CORK_HEART:0,edgeOffset(){},hexRGB(){},coasterBodyPx(){},cityViaduct:{}});
   T.p={};T.cache=new Map([['a',{b:'buf1',n:2}],['b',{b:'buf2',n:3}],['c',{n:1}]]);T.bytes=500;T.bulbPts=[1];T.list=['x'];
   const gl={deleteBuffer:b=>deleted.push(b)};

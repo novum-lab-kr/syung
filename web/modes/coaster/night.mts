@@ -10,7 +10,7 @@
 //     shader from its index and the clock, so nothing is uploaded while they fly.
 //
 //   const night=new NightLayer(); night.init(gl); night.setTrackBulbs(coasterTrack.bulbs());
-//   night.render(gl,matrix,{now,zoom,phone,reducedMotion,bounds,pixelRatio}); night.animating(); night.dispose(gl);
+//   night.render(gl,matrix,{now,zoom,phone,reducedMotion,bounds,pixelRatio,trackBulbs}); night.animating(); night.dispose(gl);
 
 import { PARK_DEFAULTS as STYLE } from '../basic/park.mts'; import { metresPerPixel } from './metrics.mts';
 
@@ -278,7 +278,7 @@ type BeamUniform = 'u_matrix' | 'u_time' | 'u_anim' | 'u_peak' | 'u_count' | 'u_
 interface TrackRow { cx:number[]; at:number[]; n:number[] }
 interface TrackBulbs { n:number; data:Float32Array | null; rows:Map<number, TrackRow>; ys:number[]; lines:Float32Array; chase:boolean; b?:WebGLBuffer; va?:WebGLVertexArrayObject }
 // render 옵션(본체 overlay 가 넘긴다): bounds 는 메르카토르 [x0, y0, x1, y1]
-export interface NightRenderOptions { now?:number; zoom?:number; phone?:boolean; reducedMotion?:boolean; bounds?:ArrayLike<number> | null; pixelRatio?:number }
+export interface NightRenderOptions { now?:number; zoom?:number; phone?:boolean; reducedMotion?:boolean; bounds?:ArrayLike<number> | null; pixelRatio?:number; trackBulbs?:boolean }   // trackBulbs: 선로 아래 전구 줄을 그리나(선로 띠가 안 솟아 보이는 줌에서는 false — 불꽃 · 놀이기구 불빛은 그대로)
 export class NightLayer {
   // 필드는 선언만(declare — 실행 코드 없음, 값은 지금처럼 constructor · init · set… · render 가 넣는다)
   declare O:{ x:number; y:number }; declare M:Float32Array; declare track:TrackBulbs | null; declare plats:{ n:number; P:Float64Array; box:Float64Array } | null;
@@ -466,7 +466,7 @@ export class NightLayer {
     if (!this.ready) return;
     this.gl0 = gl; if (this.track && !this.track.b) this.uploadTrack(gl);
     const t0 = performance.now();
-    const { now = performance.now(), zoom = 15, phone = false, reducedMotion = false, bounds, pixelRatio = 1 } = opts;
+    const { now = performance.now(), zoom = 15, phone = false, reducedMotion = false, bounds, pixelRatio = 1, trackBulbs = true } = opts;
     const ts = now / 1000;
     let x0 = -Infinity, y0 = -Infinity, x1 = Infinity, y1 = Infinity;
     if (bounds) { x0 = Math.min(bounds[0]!, bounds[2]!); x1 = Math.max(bounds[0]!, bounds[2]!); y0 = Math.min(bounds[1]!, bounds[3]!); y1 = Math.max(bounds[1]!, bounds[3]!) }
@@ -478,7 +478,7 @@ export class NightLayer {
 
     // the string under the track
     const T = this.track;
-    if (T && T.va) {
+    if (T && T.va && trackBulbs) {   // 띠를 안 그리는 줌에서는 전구 줄만 쉰다(올려 둔 버퍼는 그대로 — 솟으면 바로 다시 그린다)
       const gy0 = Math.floor((y0 - CELL) / CELL), gy1 = Math.floor((y1 + CELL) / CELL);
       const cx0 = Math.floor((x0 - CELL) / CELL), cx1 = Math.floor((x1 + CELL) / CELL);
       const runs:number[] = [];

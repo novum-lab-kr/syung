@@ -2,7 +2,7 @@
 // 켜는 순간에는 길 · 선로를 짓느라 화면이 멈춘다. 그때 지도를 움직이면 이동이 통째로 끊겨 보여서, 첫 선로가 그려진 다음에 움직인다.
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
-// TILT_WAIT_MS: 선로가 안 나와도 이만큼이면 기울인다 · MOVE_WAIT_MS: 다른 이동(앱 시트 여백 등)이 끝나길 이만큼까지만 기다린다 · TRACK_ZOOM: 이보다 멀면 선로를 그리지 않는다(track.mts render)
+// TILT_WAIT_MS: 선로가 안 나와도 이만큼이면 기울인다 · MOVE_WAIT_MS: 다른 이동(앱 시트 여백 등)이 끝나길 이만큼까지만 기다린다 · TRACK_ZOOM: 이보다 멀면 선로를 준비하지 않는다(track.mts render — 띠를 그리는 줌은 더 가깝다: 그 사이에서는 본체의 trackReady 가 준비가 끝났나로 답한다)
 const TILT_WAIT_MS = 1500, MOVE_WAIT_MS = 5000, POLL_MS = 50, TRACK_ZOOM = 12.5;
 const SHOWN_WAIT_MS = 300;   // 화면이 안 그려지면(가려진 탭) 이만큼만 기다리고 바꾼다
 // 문턱 50: 처음 기울기(45)에서 켜도 60 으로 기울인다

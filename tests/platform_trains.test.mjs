@@ -56,3 +56,32 @@ test('한 역에만 정차한 기본 모드 열차도 공유 승강장 가운데
  assert.ok(distance(r.toLL(q),r.lines[index].geometry.coordinates)<.1);
  assert.equal(q.off,0);
 });
+
+// 롤코: 선로 띠는 고가 상판이 나오는 줌부터만 그린다 — 그보다 멀면 열차도 바닥의 가는 노선 줄 위(높이 · 옆 흔들림 · 뒤집힘 0), 탄 동안은 줌과 상관없이 솟은 선로
+test('롤코 열차는 띠를 안 그리는 줌에서 바닥 줄 위에 있고, 상판 줌부터 · 탄 동안은 선로 높이를 따라요',()=>{
+ const r=trainRuntime(undefined,13),line='8호선',ground=r.geom(line,24,464),flat=r.point(line,24,464,.5);
+ const HEIGHT=3e-7,SWING=2e-7,ROLL=1.25,DECK_ZOOM=13.6;
+ let zoom=13;r.context.map.getZoom=()=>zoom;
+ Object.assign(r.context,{coasterPath:()=>ground,coasterAt:(_line,_lo,_hi,along)=>[along,HEIGHT,SWING,ROLL],rider:{ride:null}});
+ Object.assign(r.context.cityViaduct,{deckFrom:()=>DECK_ZOOM,stationH:()=>12,heightAt:()=>12});
+ r.context.coaster=true;
+ const low=r.point(line,24,464,.5);
+ assert.equal(low.h,0);assert.equal(low.roll,0);
+ assert.ok(Math.hypot(low.x-flat.x,low.y-flat.y)<1e-12,'바닥 줄 위 그 점');
+ const back=r.point(line,464,24,.5);assert.equal(back.h,0);assert.equal(back.roll,0);
+ r.context.testPlan={seq:[r.context.byId.get(24)],cum:[0],t:{line}};
+ const stopped=()=>vm.runInContext('trackPoint(testPlan,0)',r.context).h;
+ assert.equal(stopped(),0,'한 역에 선 열차도 바닥');
+ zoom=DECK_ZOOM-.01;assert.equal(r.point(line,24,464,.5).h,0,'상판 줌 바로 아래까지 바닥');
+ zoom=DECK_ZOOM;
+ const high=r.point(line,24,464,.5);
+ assert.equal(high.h,HEIGHT,'상판 줌에서 한 번에 선로 높이');assert.equal(high.roll,ROLL);
+ assert.ok(Math.abs(Math.hypot(high.x-flat.x,high.y-flat.y)-SWING)<1e-12,'옆 흔들림도 같이');
+ assert.equal(r.point(line,464,24,.5).roll,-ROLL);
+ assert.ok(stopped()>0);
+ zoom=13;r.context.rider.ride={};
+ assert.equal(r.point(line,24,464,.5).h,HEIGHT,'탄 동안은 멀어도 솟은 선로');assert.ok(stopped()>0);
+ r.context.rider.ride=null;r.context.coaster=false;r.context.simcity=true;
+ assert.ok(stopped()>0,'심시티 고가는 줌과 상관없이 그대로');
+ assert.ok(r.point(line,24,464,.5).h>0);
+});

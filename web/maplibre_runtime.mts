@@ -869,11 +869,11 @@ function trackPoint(p:RuntimePlan,dist:number):TrackPt{
     const s=seq[0]!,{prev,next}=platformNeighbours(line,s),n=next||prev;
     if(n){const q=next?along(line,s,n,0):along(line,n,s,1);return {...q,r:[-q.f[1],q.f[0]],off:0,h:0,roll:0}}
   }
-  if(seq.length<2){const m=mercStop(line,seq[0]!);return {x:m.x,y:m.y,f:[0,-1],r:[1,0],off:0,h:kind!=='ground'?cityViaduct.stationH(line,seq[0]!.id)*m.meterInMercatorCoordinateUnits():0}}   // city-life: 심시티 — on the viaduct, at this station's level
+  if(seq.length<2){const m=mercStop(line,seq[0]!);return {x:m.x,y:m.y,f:[0,-1],r:[1,0],off:0,h:kind==='ground'||(kind==='coaster'&&!coasterRaised())?0:cityViaduct.stationH(line,seq[0]!.id)*m.meterInMercatorCoordinateUnits()}}   // city-life: 심시티 — on the viaduct, at this station's level (롤코는 선로가 솟아 보이는 줌에서만)
   const end=cum[cum.length-1]!,d=Math.max(0,Math.min(end,dist)),over=dist-d; // beyond either end: extend straight
   let i=0;while(i<seq.length-2&&cum[i+1]!<d)i++;
   const a=seq[i]!,b=seq[i+1]!,len=(cum[i+1]!-cum[i]!)||1;let k=(d-cum[i]!)/len,h=0,lat=0,roll=0;const fw=a.id<b.id?1:-1;
-  if(kind==='coaster'){const lo=Math.min(a.id,b.id),hi=Math.max(a.id,b.id),g=geom(line,lo,hi),[sg,hh,la,ro]=coasterAt(line,lo,hi,(fw>0?k:1-k)*g.total),q=g.total?sg/g.total:0;h=hh;lat=la*fw;roll=ro*fw;k=fw>0?q:1-q}   // on the coaster: its ground point, height, and the corkscrew's swing and roll (the way it runs)
+  if(kind==='coaster'){const lo=Math.min(a.id,b.id),hi=Math.max(a.id,b.id),g=geom(line,lo,hi),[sg,hh,la,ro]=coasterAt(line,lo,hi,(fw>0?k:1-k)*g.total),q=g.total?sg/g.total:0;if(coasterRaised()){h=hh;lat=la*fw;roll=ro*fw}k=fw>0?q:1-q}   // on the coaster: its ground point, height, and the corkscrew's swing and roll (the way it runs) — 띠를 안 그리는 줌에서는 바닥 점만
   const pt=along(line,a,b,k),f=pt.f,r:[number,number]=[-f[1],f[0]],x=pt.x+f[0]*over+r[0]*lat,y=pt.y+f[1]*over+r[1]*lat;
   // Shared-track slot changes at stations; ease it over ~60 m either side instead of jumping.
   const o=(j:number)=>edgeOffset(line,seq[j]!.id,seq[j+1]!.id)*(seq[j]!.id<seq[j+1]!.id?1:-1),B=60*(p.m??=mercStop(line,seq[0]!).meterInMercatorCoordinateUnits());
@@ -884,6 +884,10 @@ function trackPoint(p:RuntimePlan,dist:number):TrackPt{
   if(kind==='viaduct')h=cityViaduct.heightAt(line,a.id,b.id,k)*p.m;   // city-life: 심시티 — the trains run on the viaduct's deck: its rail height here (the station's level, or the ramp between two), in mercator units
   return {x,y,f,r,off,h,roll};
 }
+// 롤코 선로가 솟아 보이나: 선로 띠는 고가 상판이 나오는 줌(고가 팩 lod.deck[0])부터만 그린다(modes/coaster/track.mts render). 그보다 멀면 바탕의 가는 노선 줄뿐이라
+// 열차도 그 줄 위에 붙인다(높이 · 옆 흔들림 · 뒤집힘 0 — 그림자는 같은 꼭짓점을 바닥에 눌러 그리니 저절로 붙는다). 줌을 넘는 순간 띠와 열차가 같은 장에 한 번에 올라온다
+// (걸쳐서 올리면 띠 없는 줌에서 열차가 다시 뜬다 — 2026-12-26 찍어 봄). 탄 동안(1인칭)은 줌과 상관없이 늘 솟은 선로
+function coasterRaised():boolean{return map.getZoom()>=cityViaduct.deckFrom()||!!rider.ride}
 const lastPose=new Map<string,{x:number;y:number}>(),BLEND_MS=1200;
 
 // Train body width and lane offset in screen px, shared by the train layer, roof numbers,
@@ -1068,7 +1072,7 @@ const triangulate=()=>{if(!roofCutAsked){roofCutAsked=true;import('./city/geom.m
 const BuildingDepth=buildingDepthClass({cityOn,map,PHONE,maplibregl,live:trainLive,triangulate});
 const exitPillars=new ExitPillars({map,maplibregl,stations,exitCol,colors,hexRGB3,EXIT_MINZOOM,document,getExits:()=>exits,getSelected:()=>selected,getLook:()=>modeCtl.settings().map.exitLook});
 // 롤코 선로(modes/coaster/track.mjs)
-const coasterTrack=createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShader,COASTER_TRACK_FS,map,maplibregl,HOME,paths,byId,colors,geom,coasterProfile,coasterAt,coasterRises,loopD,corkOf,rolled,CORK_HEART,edgeOffset,hexRGB,coasterBodyPx,cityViaduct,PHONE,trainFrameSoon,isCoaster:()=>modeCtl.settings().track.kind==='coaster',getSelected:()=>selected,getJourney:()=>journeyMap.journeyRides()});   // 길찾기 탄 구간: 노선색 · 나머지 물러남
+const coasterTrack=createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShader,COASTER_TRACK_FS,map,maplibregl,HOME,paths,byId,colors,geom,coasterProfile,coasterAt,coasterRises,loopD,corkOf,rolled,CORK_HEART,edgeOffset,hexRGB,coasterBodyPx,cityViaduct,PHONE,trainFrameSoon,isCoaster:()=>modeCtl.settings().track.kind==='coaster',isRaised:coasterRaised,getSelected:()=>selected,getJourney:()=>journeyMap.journeyRides()});   // 길찾기 탄 구간: 노선색 · 나머지 물러남
 let stationAlpha=1;   // station platforms and names: faded behind a 길찾기 route (focusRoute)
 const stationNames=new StationNameLayer({map,maplibregl,stationRects,exitCol,cityViaduct,colors,hexRGB3,stationWidthPx,platformPx,PLATFORM_SCALE,closestPlatformPoint,platformStroke,EXIT_MINZOOM,EXIT_MAX_M,EXIT_PASSAGES,document,matchMedia:q=>matchMedia(q),
   getLabels:()=>stationLabels.list,getSelected:()=>selected,getExits:()=>exits,getStationAlpha:()=>stationAlpha,getTrack:()=>modeCtl.settings().track,getBright:()=>rideAlong.stationIds});   // city-life: 심시티 — the bars take the buildings' depth there too (see its render)
@@ -1356,7 +1360,7 @@ function addBasemap(){addBasemapLayers({map,maplibre:maplibregl,buildingKind:mod
 // ---- 모드 전환 (상태의 주인: modeCtl — web/modes/transition.mjs) ----------------------------------------
 // 준비: 모드 코드(심시티 · 조선 · 롤코 — 첫 화면에서는 받지 않았다), 롤코는 언덕을 정할 건물 높이도. 이미 있으면 true(바로 바꾼다)
 const coasterEnter=createCoasterEnter({map,urls:['./coaster_buildings.bin','./coaster_towers.json'].map(url=>serverUrl(url)),loaded:()=>!!coasterGeo.bld,
-  trackReady:()=>!coasterTrack.stale&&[...coasterTrack.cache?.values()??[]].some(piece=>piece.b),blocked:()=>!!rider.ride});
+  trackReady:()=>!coasterTrack.stale&&(coasterRaised()?[...coasterTrack.cache?.values()??[]].some(piece=>piece.b):!coasterTrack.prep&&!!coasterTrack.list),blocked:()=>!!rider.ride});   // 띠를 안 그리는 줌(상판 줌 아래)에서는 지은 버퍼가 없으니 선로 준비가 끝났나로 본다
 function prepareMode(id:string){
   if(id==='basic'||id==='flat')return true;   // 평면은 기본 선로 · 그리기만 써서 모드 킷(도시 건물 · 랜드마크 …)을 받지 않는다
   if(id==='coaster'){const load=coasterGeo.bld&&kitReady?true:Promise.all([coasterEnter.ready(loadCoasterBuildings),loadModeKit()]);   // its courses need the buildings: wait for them

@@ -206,7 +206,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
       if(!night){night=new NightLayer();night.init(gl)}
       {const bp=coasterTrack.bulbs();if(night.trackSrc!==bp){night.setTrackBulbs(bp,coasterTrack.bulbRgb);night.trackSrc=bp}}   // 레일이 고가를 떠난 곳 아래 전구(다시 지으면 다시); 승강장 불빛은 고가 승강장의 밤 조명이 맡는다
       const b=map.getBounds(),A=maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()),B=maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast());
-      night.render(gl,pd.mainMatrix,{now:performance.now(),zoom:map.getZoom(),phone:PHONE,reducedMotion:REDUCED.matches,bounds:[A.x,B.y,B.x,A.y],pixelRatio:c.width/Math.max(1,m.clientWidth)});
+      night.render(gl,pd.mainMatrix,{now:performance.now(),zoom:map.getZoom(),phone:PHONE,reducedMotion:REDUCED.matches,bounds:[A.x,B.y,B.x,A.y],pixelRatio:c.width/Math.max(1,m.clientWidth),trackBulbs:coasterTrack.raised()});   // 띠를 안 그리는 줌(상판 줌 아래 · 타지 않을 때)에서는 선로 전구 줄도 쉰다 — 솟은 높이에 전구만 떠 보였다(불꽃 · 놀이기구 불빛은 그대로)
       if(live.kitReady){   // 건물 축제 전구(modes/coaster/festoon.mjs): 지도가 받은 z14 건물 타일만(가까운 18장), 쉬는 틈에 한 타일씩 짓는다
         if(!festoon){festoon=new live.FestoonLayer();festoon.init(gl);if(window.__subwayWebGL)window.__subwayWebGL.festoon=festoon}
         festoon.update(map as unknown as FestoonMap);festoon.pump(map as unknown as FestoonMap,()=>map.triggerRepaint());

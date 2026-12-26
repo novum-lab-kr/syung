@@ -21,6 +21,7 @@ export interface CoasterTrackDeps {
   coasterRises:(line:string, lo:number, hi:number)=>[number, number][]; loopD:CoasterGeometry['loopD']; corkOf:CoasterGeometry['corkOf'];
   rolled:CoasterGeometry['rolled']; CORK_HEART:number; edgeOffset:(line:string, a:number, b:number)=>number; hexRGB:(v:string)=>number[];
   coasterBodyPx:(zoom:number)=>number; cityViaduct:CityViaduct; PHONE:boolean; trainFrameSoon:(ms:number)=>void; isCoaster:()=>boolean;
+  isRaised:()=>boolean;   // 선로가 솟아 보이나(본체 coasterRaised — 상판 줌부터 · 탄 동안은 늘): 아니면 띠를 그리지 않는다
   getSelected:()=>string; getJourney?:()=>Parameters<CityViaduct['journeyFocus']>[0];
 }
 // 역 사이 하나(방향 없이 lo < hi) · 그 조각(~400 m — 화면 안인지 볼 상자 box) · 지은 GPU 버퍼(b · 꼭짓점 수 n · 마지막에 그린 프레임 f)
@@ -36,7 +37,7 @@ interface TrackPrep { stage:number; i:number; list:TrackPiece[]; cols:Map<string
 const PREP_MS=8,NO_BULBS=new Float64Array(0);   // 한 장에 준비에 쓰는 시간 · 준비 전의 전구 자리(늘 같은 빈 배열 — 밤 조명이 참조로 바뀐 것을 안다)
 type TrackAttr = 'a_p' | 'a_r' | 'a_o' | 'a_z' | 'a_f' | 'a_u' | 'a_c';
 type TrackUniform = 'u_matrix' | 'u_unit' | 'u_lane' | 'u_body' | 'u_girder' | 'u_post' | 'u_spine' | 'u_concrete' | 'u_rail' | 'u_bed' | 'u_size' | 'u_detail' | 'u_fade' | 'u_alpha' | 'u_route' | 'u_dim' | 'u_veil' | 'u_far' | 'u_band';
-export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShader,COASTER_TRACK_FS,map,maplibregl,HOME,paths,byId,colors,geom,coasterProfile,coasterAt,coasterRises,loopD,corkOf,rolled,CORK_HEART,edgeOffset,hexRGB,coasterBodyPx,cityViaduct,PHONE,trainFrameSoon,isCoaster,getSelected,getJourney=()=>null}:CoasterTrackDeps){
+export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShader,COASTER_TRACK_FS,map,maplibregl,HOME,paths,byId,colors,geom,coasterProfile,coasterAt,coasterRises,loopD,corkOf,rolled,CORK_HEART,edgeOffset,hexRGB,coasterBodyPx,cityViaduct,PHONE,trainFrameSoon,isCoaster,isRaised,getSelected,getJourney=()=>null}:CoasterTrackDeps){
   // 롤러코스터 track (see coasterAt), drawn on the train canvas under the trains: per direction a pair of
   // rails in the line's colour on a box girder, sleepers, and white columns down to the ground.
   // Built per edge in map space once (lane offsets in px are applied in the shader, so zoom needs no rebuild).
@@ -118,6 +119,7 @@ export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShad
     // the girders — none on the ground, in a loop or corkscrew. Absolute mercator x, y and height, for NightLayer.
     // 준비가 끝나기 전에는 빈 배열(다시 준비하는 동안에는 전 것) — 여기서 끝까지 셈하지 않는다(밤 조명이 매 장 부른다)
     bulbs(){return this.bulbPts??NO_BULBS}
+    raised(){return isRaised()}   // 띠가 솟아 보이나(render 가 그리나) — 밤 전구 줄이 띠 없는 줌에서 혼자 떠 있지 않게 overlay 가 묻는다
     edgeBulbs(e:TrackEdge,{out,rgb}:TrackPrep){
       const g=geom(e.line,e.lo,e.hi),mu=g.pts[0]!.meterInMercatorCoordinateUnits(),pos=this.sampler(e),v=parseInt((colors[e.line]||'#888888').slice(1),16);
       for(let s=BULB_EVERY*mu/2;s<g.total;s+=BULB_EVERY*mu){const q=pos(s);if(q.up<6*mu||q.loop)continue;out.push(q.x,q.y,q.h-3*mu);rgb.push(v>>16&255,v>>8&255,v&255)}
@@ -173,6 +175,7 @@ export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShad
       const z=map.getZoom();if(!isCoaster()){if(this.cache?.size)this.free(gl);return}if(z<12.5)return;if(!this.p)this.init(gl);   // 롤코를 나가면 지은 선로 버퍼(GPU, 폰 96 MB 까지)를 치운다 — 다시 오면 보이는 곳부터 다시 짓는다
       if(this.stale){this.stale=false;this.begin()}   // 고가 높이가 바뀌면(역 승강장이 들어오면) 다시 짓는다 — 준비가 끝날 때 버퍼 · 목록 · 기둥 · 전구를 한꺼번에 바꾼다
       const hold=!!this.prep&&!this.step(PREP_MS);if(hold){trainFrameSoon(16);if(!this.list)return}   // 준비 중: 처음이면 아직 그릴 것이 없고, 다시 준비하는 중이면 전에 지은 버퍼만 그린다(새로 짓지 않는다)
+      if(!isRaised())return;   // 상판이 나오기 전 줌: 띠를 짓지도 그리지도 않는다 — 솟은 구간만 굵은 띠라 같은 노선이 굵었다 가늘었다 했다(바탕의 가는 노선 줄만 남긴다). 위의 준비는 그대로 돈다(놀이기구 자리가 준비한 선로에 기댄다)
       const view=map.getBounds(),lo=maplibregl.MercatorCoordinate.fromLngLat(view.getSouthWest()),hi=maplibregl.MercatorCoordinate.fromLngLat(view.getNorthEast()),w=hi.x-lo.x;
       const inside=(c:TrackPiece,pad:number)=>{const [x0,y0,x1,y1]=c.box;return !(x1<lo.x-pad||x0>hi.x+pad||y0>lo.y+pad||y1<hi.y-pad)};
       const sel=getSelected(),mine=(hold?this.list!:this.pieces()).filter(c=>sel==='all'||c.e.line===sel),vis=mine.filter(c=>inside(c,w*.1));
@@ -195,8 +198,8 @@ export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShad
       for(const [k,a] of this.cache){if(this.bytes<=TRACK_BYTES||a.f===frame)break;if(a.b)gl.deleteBuffer(a.b);this.cache.delete(k);this.bytes-=a.n*88}
       if(!draw.length)return;
       this.use(gl,M,z);
-      // 길찾기(고가와 같은 탄 구간 목록 — cityViaduct.journeyFocus): 탄 구간은 노선색(1), 나머지는 흐린 막 색으로 물러난다(2) — 상판이 없는 낮은 줌(lod.deck 아래)에서는
-      // 더 물러나(75 %) 축소해도 탄 구간이 눈에 들어오고, 상판이 다 나오면 고가와 같은 50 %. 길찾기가 없으면 0(원래대로)
+      // 길찾기(고가와 같은 탄 구간 목록 — cityViaduct.journeyFocus): 탄 구간은 노선색(1), 나머지는 흐린 막 색으로 물러난다(2) — 상판이 막 나오는 줌(lod.deck[0])에서는
+      // 더 물러나(75 %) 탄 구간이 눈에 들어오고, 상판이 다 나오면 고가와 같은 50 %. 길찾기가 없으면 0(원래대로). 그 아래 줌에서는 띠를 그리지 않는다(위 isRaised) — 탄 동안에만 여기까지 오고 그때는 75 %
       const J=cityViaduct.net?.paths?cityViaduct.journeyFocus(getJourney()):null,[d0,d1]=cityViaduct.V.lod.deck as [number, number];
       gl.uniform1f(this.uni.u_dim,.75-.25*Math.max(0,Math.min(1,(z-d0)/(d1-d0))));gl.uniform3fv(this.uni.u_veil,document.documentElement.dataset.theme==='dark'?[.043,.047,.055]:[.984,.98,.957]);   // journey-veil 의 색
       const far=1-zoomFade(z,COASTER_STYLE.lod.lineTop),V=cityViaduct.V;gl.uniform1f(this.uni.u_far,far);   // 축소 화면: 윗면을 노선색 쪽으로
