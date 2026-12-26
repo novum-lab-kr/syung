@@ -4,6 +4,7 @@ import { withMonumentHides } from "./monuments_data.mjs";
 import { passagePoints } from "../map/real_roads.mjs";
 import { PUBLIC_MARK_PX, SCHOOL_TRACKING, publicKind, schoolSignName } from "../map/building_use.mjs";
 import { cityPart } from "./parts.mjs";
+import { VILLAGE_GLSL, villageShader } from "./village_skin.mjs";
 import { EARTH, INST_STRIDES, RAD, RAIL_Q, S, TileBuilder, classifyBuilding, hexRGB, num, resolvePack } from "./mesh.mjs";
 import { MONUMENT_KEEP } from "./monuments_keep_data.mjs";
 import { cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./zoom_gate.mjs";
@@ -336,6 +337,7 @@ vec3 skin(vec3 col,vec3 glow,float seed){
   return col;
 }
 #endif
+#ifdef VILLAGE${VILLAGE_GLSL}#endif
 void shade(){
   int kind=int(v_kind+0.5),tv=int(v_bld.z+0.5),type=tv&7,crown=(tv>>3)&3,flags=int(v_bld.w+0.5),slot=int(v_misc.x+0.5);bool famFac=(tv&32)!=0;
   float seed=v_bld.x+v_bld.y*256.0,H=(v_misc.z+mod(v_misc.w,v_misc.w>=128.0?64.0:128.0)*256.0)*0.1,storeys=v_misc.w>=128.0?v_misc.y:0.0;   // storeys: 국토부 층수(a_misc.w 맨 윗 비트가 켜졌을 때 a_misc.y — mesh.mts storeyRows)
@@ -356,6 +358,16 @@ void shade(){
       o=vec4(toSrgb(col),1.0);return;
     }
   }
+#ifdef VILLAGE
+  if(kind==0||kind==1||kind==2||kind==3||kind==4||kind==6){   // 게임 마을(레트로): 벽 · 지붕 · 옥상 물건
+    float span=(v_wall.y+v_wall.z*256.0)*0.05;
+    if(kind==1)col=villageRoof(u_roofPal[slot],vec3(0.0,0.0,1.0),0.0,v_z,H,0.0,v_wm,seed,light)*u_nightF.y;
+    else if(kind==4)col=villageRoof(u_pitched[slot],n,v_u,v_z,H,H-villageRise(H)-v_wall.x*0.05,v_wm,seed,light)*u_nightF.y;
+    else if(kind==3)col=villageTop(slot,light)*u_nightF.y;
+    else col=villageWall(u_mwall[slot],v_u,v_z,H,span,(flags&1)==0,kind==2||v_wall.x<0.5,seed,mod(v_wall.w,16.0),night,light);
+    o=vec4(toSrgb(col),1.0);return;
+  }
+#endif
   if(kind==1){   // flat roof: its colour slot (family roof, the type's variants, the membrane or the plain roof); its axis angle in v_u
     vec3 mat=u_roofPal[slot];
     if((flags&2)!=0){vec2 c=floor(v_wm/10.0);mat*=0.965+0.07*hash(vec3(c,seed));}   // merged low-rise: roof panels
@@ -909,6 +921,7 @@ var CityBuildings = class {
 		for (const [g, c] of this.ctx) {
 			for (const t of this.tiles.values()) this.free(g, t);
 			g.deleteProgram(c.color.p);
+			if (c.village) g.deleteProgram(c.village.p);
 			g.deleteProgram(c.depth.p);
 		}
 		this.ctx.clear();
@@ -986,6 +999,9 @@ var CityBuildings = class {
 			this.ctx.set(gl, c);
 		}
 		return c;
+	}
+	colorProg(gl, C) {
+		return this.P.pack.village ? C.village ||= compile(gl, VS, villageShader(FS)) : C.color;
 	}
 	template(gl, C, kind) {
 		const T = INST[kind].tpl(this.P), key = Array.from(T.verts).join(",");
@@ -1130,7 +1146,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-SyoFZ6cX.js", import.meta.url).href,
+					new URL("../assets/worker-HCQO0NMY.js", import.meta.url).href,
 					"" + import.meta.url
 				), { type: "module" });
 				w.busy = null;
@@ -2064,7 +2080,7 @@ var CityBuildings = class {
 		this.xrayUniforms(gl, u, glass, depthOnly || glass);
 	}
 	draw(gl, M, depthOnly, glass = false, erase = false, box = null) {
-		const t0 = performance.now(), map = this.map, C = this.context(gl), prog = depthOnly ? C.depth : C.color, u = prog.u, zoom = map.getZoom(), now = this.now || performance.now();
+		const t0 = performance.now(), map = this.map, C = this.context(gl), prog = depthOnly ? C.depth : this.colorProg(gl, C), u = prog.u, zoom = map.getZoom(), now = this.now || performance.now();
 		gl.useProgram(prog.p);
 		gl.enable(gl.DEPTH_TEST);
 		gl.depthFunc(gl.LEQUAL);
@@ -2330,7 +2346,7 @@ var CityBuildings = class {
 		gl.bindBuffer(gl.ARRAY_BUFFER, null);
 		gl.bindVertexArray(null);
 		if (cull) gl.enable(gl.CULL_FACE);
-		const P = depthOnly ? C.depth : C.color;
+		const P = depthOnly ? C.depth : this.colorProg(gl, C);
 		gl.useProgram(P.p);
 		this.stats.modelDraws = draws;
 		return draws;
@@ -2399,7 +2415,7 @@ var CityBuildings = class {
 		gl.bindBuffer(gl.ARRAY_BUFFER, null);
 		gl.bindVertexArray(null);
 		if (cull) gl.enable(gl.CULL_FACE);
-		const P = depthOnly ? C.depth : C.color;
+		const P = depthOnly ? C.depth : this.colorProg(gl, C);
 		gl.useProgram(P.p);
 		return draws;
 	}

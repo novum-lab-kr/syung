@@ -953,15 +953,83 @@ function dirtPattern(hex, T, dark = false) {
 		data
 	};
 }
+var GROUND_ART = {
+	tuft: [
+		"#...#",
+		".#.#.",
+		"..#.."
+	],
+	sprig: ["#.#", ".#."],
+	flower: [
+		".p.",
+		"pyp",
+		".p."
+	],
+	pebble: [
+		".oo.",
+		"oooo",
+		"dddd"
+	],
+	crumb: ["dd"],
+	wave: [
+		".oo....",
+		"o..oo.o",
+		".....o."
+	],
+	ripple: ["ooo"]
+};
+function villagePattern(hex, T, dark = false) {
+	const dot = T.dot ?? 4, cells = Math.floor(T.size / dot), size = cells * dot, data = new Uint8ClampedArray(size * size * 4), base = hexRgb(hex).map((part) => part * 255);
+	const [red, green, blue] = base, kind = blue > green && blue > red ? "water" : green > red ? "grass" : "soil", dim = dark ? .5 : 1;
+	const mul = (factor) => base.map((part) => part * factor), lit = (color) => hexRgb(color).map((part) => part * 255 * dim);
+	const paint = (col, row, color) => {
+		const left = (col + cells) % cells * dot, top = (row + cells) % cells * dot;
+		for (let y = top; y < top + dot; y++) for (let x = left; x < left + dot; x++) data.set([...color.map(Math.round), 255], (y * size + x) * 4);
+	};
+	const stamp = (art, col, row, colors) => art.forEach((line, dy) => [...line].forEach((mark, dx) => {
+		const color = colors[mark];
+		if (color) paint(col + dx, row + dy, color);
+	}));
+	for (let row = 0; row < cells; row++) for (let col = 0; col < cells; col++) paint(col, row, base);
+	const step = 8, slots = Math.floor(cells / step);
+	for (let row = 0; row < slots; row++) for (let col = 0; col < slots; col++) {
+		const pick = H32(col, row, 21), at = [col * step + Math.floor(H32(col, row, 22) * 3), row * step + Math.floor(H32(col, row, 23) * 4)];
+		if (kind === "water") stamp(pick < .6 ? GROUND_ART.wave : GROUND_ART.ripple, ...at, { o: mul(1.35) });
+		else if (kind === "soil") {
+			if (pick < .3) stamp(GROUND_ART.pebble, ...at, {
+				o: mul(1.12),
+				d: mul(.72)
+			});
+			else if (pick < .75) stamp(GROUND_ART.crumb, ...at, { d: mul(.8) });
+		} else if (pick < .16) stamp(GROUND_ART.flower, ...at, {
+			p: lit(H32(col, row, 24) < .5 ? "#F6757A" : "#FEE761"),
+			y: lit(H32(col, row, 24) < .5 ? "#FEE761" : "#F77622")
+		});
+		else if (pick < .8) stamp(pick < .5 ? GROUND_ART.tuft : GROUND_ART.sprig, ...at, { "#": mul(.68) });
+	}
+	return {
+		width: size,
+		height: size,
+		data
+	};
+}
 function applyGroundTexture(map, { on = false, theme = "light", pack = SEOUL_CITY_STYLE } = {}) {
-	const T = pack.ground?.texture, layers = [["city-landuse", "fill-pattern"], ["background", "background-pattern"]];
+	const T = pack.ground?.texture, layers = [["city-landuse", "fill-pattern"], ["background", "background-pattern"]], stock = [
+		["bm-water", "fill-pattern"],
+		["bm-park", "fill-pattern"],
+		["bm-landcover", "fill-pattern"]
+	];
+	const clear = (list) => {
+		for (const [id, prop] of list) if (map.getLayer?.(id) && map.getPaintProperty(id, prop) != null) map.setPaintProperty(id, prop, void 0);
+	};
 	if (!on || !T) {
-		for (const [id, prop] of layers) if (map.getLayer?.(id) && map.getPaintProperty(id, prop) != null) map.setPaintProperty(id, prop, void 0);
+		clear([...layers, ...stock]);
 		return false;
 	}
-	const name = (hex) => `city-dirt-${theme}-${hex.replace("#", "")}`, need = (hex) => {
+	if (!T.dot) clear(stock);
+	const draw = T.dot ? villagePattern : dirtPattern, name = (hex) => `city-${T.dot ? "village" : "dirt"}-${theme}-${hex.replace("#", "")}`, need = (hex) => {
 		const id = name(hex);
-		if (!map.hasImage(id)) map.addImage(id, dirtPattern(hex, T, theme === "dark"), { pixelRatio: T.pixelRatio });
+		if (!map.hasImage(id)) map.addImage(id, draw(hex, T, theme === "dark"), { pixelRatio: T.pixelRatio });
 		return id;
 	};
 	const by = /* @__PURE__ */ new Map();
@@ -975,6 +1043,20 @@ function applyGroundTexture(map, { on = false, theme = "light", pack = SEOUL_CIT
 	expr.push(base);
 	if (map.getLayer("city-landuse")) map.setPaintProperty("city-landuse", "fill-pattern", expr);
 	if (map.getLayer("background")) map.setPaintProperty("background", "background-pattern", base);
+	if (T.dot) {
+		const G = pack.ground[theme], floor = (hex) => need(tone(hex, pack, "simcity", theme));
+		for (const [id, pattern] of [
+			["bm-water", floor(G.water)],
+			["bm-park", floor(G.park)],
+			["bm-landcover", [
+				"match",
+				["get", "class"],
+				"wood",
+				floor(G.forest),
+				floor(G.grass)
+			]]
+		]) if (map.getLayer(id)) map.setPaintProperty(id, "fill-pattern", pattern);
+	}
 	return true;
 }
 function cityPalette(theme = "light", { pack = SEOUL_CITY_STYLE, tone: mode = "simcity", ride = false } = {}) {
@@ -1006,4 +1088,4 @@ function cityPalette(theme = "light", { pack = SEOUL_CITY_STYLE, tone: mode = "s
 		cityMode: mode
 	};
 }
-export { CITY_LAYER_IDS, MPP, NIGHT_GROUND_IDS, ONEWAY_K, RAMP_K, REAL_LANE_STOPS, REAL_STOPS, addCityLayers, applyCityStyle, applyGroundTexture, cityLayers, cityPalette, dirtPattern, groundHex, hexRgb, mixHex, rgbHex, tone, toneRGB };
+export { CITY_LAYER_IDS, MPP, NIGHT_GROUND_IDS, ONEWAY_K, RAMP_K, REAL_LANE_STOPS, REAL_STOPS, addCityLayers, applyCityStyle, applyGroundTexture, cityLayers, cityPalette, dirtPattern, groundHex, hexRgb, mixHex, rgbHex, tone, toneRGB, villagePattern };

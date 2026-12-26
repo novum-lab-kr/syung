@@ -83,7 +83,7 @@ import { StaticLayer } from "./map/static_layer.mjs";
 import { createSmoothTarget } from "./map/smooth_target.mjs";
 import { monumentBuildingFilter } from "./city/monuments_data.mjs";
 import "./lib/label-lines.mjs";
-import { buildingHeightM, nearBox as nearBox$1 } from "./map/building_props.mjs";
+import { buildingHeightM, nearBox as nearBox$1, squeezeHeight } from "./map/building_props.mjs";
 import { BUILDING_NAME_LAYER, setBuildingKind } from "./map/buildings.mjs";
 import "./city/road_width.mjs";
 import "./map/real_roads.mjs";
@@ -114,6 +114,10 @@ import coaster_default from "./modes/coaster/index.mjs";
 import "./modes/starcraft/style.mjs";
 import starcraft_default from "./modes/starcraft/index.mjs";
 import "./modes/retro/style.mjs";
+import "./modes/retro/village.mjs";
+import { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signCollisionLayout, signRows, signTextSize } from "./lib/station_signs.mjs";
+import "./modes/retro/signs.mjs";
+import "./modes/retro/place_names.mjs";
 import retro_default from "./modes/retro/index.mjs";
 import flat_default from "./modes/flat/index.mjs";
 import "./modes/nations/greece.mjs";
@@ -125,7 +129,6 @@ import { UNIT_SHAPES } from "./modes/starcraft/unit_shapes.mjs";
 import { buildBusDotMesh, registerBusLook } from "./bus/mesh.mjs";
 import { unitBusLook } from "./modes/starcraft/units.mjs";
 import { SunShadowLayer, hull } from "./map/sun.mjs";
-import { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signCollisionLayout, signRows, signTextSize } from "./lib/station_signs.mjs";
 import { createStationLabels } from "./map/labels.mjs";
 import { ExitPillars, StationNameLayer } from "./map/platform.mjs";
 import { createTrainPlanner } from "./trains/plan.mjs";
@@ -1413,7 +1416,8 @@ var MODE_KIT_DEPS = [
 	"city/monuments_keep_data",
 	"modes/coaster/badges",
 	"modes/coaster/ride_sites",
-	"modes/starcraft/building_models"
+	"modes/starcraft/building_models",
+	"city/village_skin"
 ];
 function loadModeKit() {
 	if (!kitLoad && !kitAgain) for (const n of MODE_KIT_DEPS) __vitePreload(() => import(`./${n}.mjs`), [], import.meta.url).catch(() => {});
@@ -1651,10 +1655,11 @@ function syncRoofLabels() {
 		poiText: roofPoiText,
 		poiKind,
 		heights: () => {
-			const C = cityPack()?.classification;
+			const pack = cityPack(), C = pack?.classification;
 			return {
 				minH: C?.minimumHeightM ?? 3,
-				missingH: C?.missingHeightM ?? 9
+				missingH: C?.missingHeightM ?? 9,
+				squeeze: pack?.village?.squeeze
 			};
 		},
 		lowRise: () => modeCtl.settings().city.lowRise,
@@ -3823,7 +3828,7 @@ function updateSun() {
 		north: bb.getNorth()
 	}, 400);
 	for (const f of map.querySourceFeatures("bld", { sourceLayer: "building" })) {
-		const h0 = buildingHeightM(f.properties) || 10, h = S.sun.lowHouseM != null && h0 < S.city.pack.hanok.tall.towerMinH ? S.sun.lowHouseM : h0, g = f.geometry;
+		const h0 = buildingHeightM(f.properties) || 10, h = squeezeHeight(S.sun.lowHouseM != null && h0 < S.city.pack.hanok.tall.towerMinH ? S.sun.lowHouseM : h0, S.city.pack?.village?.squeeze), g = f.geometry;
 		if (!h || !g) continue;
 		const rings = g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map((p) => p[0]) : [];
 		for (const ring of rings) {

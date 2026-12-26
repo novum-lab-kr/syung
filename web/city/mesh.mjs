@@ -1,7 +1,8 @@
-import { buildingBaseM, buildingHeightM } from "../map/building_props.mjs";
+import { buildingBaseM, buildingHeightM, squeezeHeight } from "../map/building_props.mjs";
 import { PUBLIC_MARK_PX, SCHOOL_TRACKING, nbhdUse, publicKind, publicSignName, schoolSignName, useGroup, villaName } from "../map/building_use.mjs";
 import { cityPart } from "./parts.mjs";
 import { LANDMARKS, landmarkMerc } from "./landmarks_data.mjs";
+import { VILLAGE_EAVE_M, VILLAGE_TOP, villageRise } from "./village_skin.mjs";
 import { area, bbox, classifyRings, clipRing, deepestPoint, edgeDistance, insetRing, interiorPoint, orientedBox, pointInPolygon, pointInRing, ringInBox, signedArea2, simplifyRing, triangulate } from "./geom.mjs";
 // web/city/mesh.mts
 var HANOK_KIND = {
@@ -87,6 +88,17 @@ function storeyRows(H, floorM, groundM, floors) {
 		fM: nUp ? up / nUp : floorM
 	};
 }
+function boxRing(box, like) {
+	const at = (u, v) => [box.cx + box.ux * u - box.uy * v, box.cy + box.uy * u + box.ux * v], [w, h] = [box.hw, box.hh];
+	const corners = [
+		at(-w, -h),
+		at(w, -h),
+		at(w, h),
+		at(-w, h)
+	];
+	return (signedArea2(like) < 0 ? corners.reverse() : corners).flat();
+}
+var windowRows = (floors, perRow) => perRow > 1 && floors > 1 ? Math.max(2, Math.round(floors / perRow)) : floors;
 var LANDUSE_ALIASES = {
 	library: "civic",
 	kindergarten: "school",
@@ -337,6 +349,7 @@ function resolvePack(pack) {
 			"legacy-flat"
 		],
 		roofPriorityByType: A.roofPriorityByType || {},
+		floorsPerRow: num(D.floorsPerWindowRow, 1),
 		lodPx: [num(D.windowBandMinPx, .65), num(D.windowCellMinPx, 1.25)],
 		pack,
 		types,
@@ -955,8 +968,8 @@ var TileBuilder = class {
 		holes = holes.map((h) => simplifyRing(h, .05)).filter((h) => h.length >= 6);
 		const m2 = this.mPerUnit * this.mPerUnit, A = (Math.abs(signedArea2(outer)) / 2 - holes.reduce((s, h) => s + area(h), 0)) * m2;
 		if (A < 4) return;
-		const H = Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH);
-		let minH = Math.min(cur.minH, H - .5);
+		const squeeze = P.pack?.village?.squeeze, H = squeezeHeight(Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH), squeeze);
+		let minH = Math.min(squeezeHeight(cur.minH, squeeze), H - .5);
 		if (P.pack?.passageLift && H >= PASSAGE_CLEAR_M + 3 && this.overPassage(outer)) minH = Math.max(minH, PASSAGE_CLEAR_M);
 		const [ix, iy] = interiorPoint(outer, holes), landuse = this.landuseAt(ix, iy);
 		const seed = this.seedOf(outer, clipped);
@@ -1149,7 +1162,7 @@ var TileBuilder = class {
 		const mat = T.mats[pick(T.mats.map((m) => m[1]), unit(seed, P.variantSalt))][0];
 		const W = this.W, storefront = T.storefront ? T.storefront.includes(landuse) : false;
 		const litOverride = T.litByLanduse && T.litByLanduse[landuse] != null ? Math.round(T.litByLanduse[landuse] * 255) : 0;
-		const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : it.floors;
+		const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : windowRows(it.floors, P.floorsPerRow);
 		const Hq = Math.min(storeys ? 16383 : 65535, Math.round(H * 10));
 		const chunk = this.chunks[Math.min(3, Math.floor(ix / E * 4)) + 4 * Math.min(3, Math.floor(iy / E * 4))];
 		const ctx = {
@@ -1248,6 +1261,10 @@ var TileBuilder = class {
 		if (P.race && cityPart("race").building(this, ctx, unit)) return;
 		if (P.nation && cityPart("nation").building(this, ctx, unit)) return;
 		if (this.gable(ctx)) return;
+		if (P.pack.village) {
+			this.villageHip(ctx);
+			return;
+		}
 		if (crownInsets) {
 			const tz = art.topZoneHeightRatio || [.06, .1], r0 = num(tz[0], .06), r1 = num(tz[1], .1);
 			this.crown(ctx, crownInsets, Math.min(H * (r0 + (r1 - r0) * ((seed & 65535) % 5) / 4), num(art.maxTopZoneHeightM, 4.5)));
@@ -1633,13 +1650,15 @@ var TileBuilder = class {
 		const [a0, a1] = g.areaM2 || [45, 180];
 		if (ctx.H > num(g.maxHeightM, 9) || ctx.A < a0 || ctx.A > a1) return false;
 		if (unit(ctx.seed, 2) >= num(g.probability, .2)) return false;
-		const r = simplifyRing(ctx.outer, .35 / this.mPerUnit);
-		if (r.length !== 8) return false;
+		let r = simplifyRing(ctx.outer, .35 / this.mPerUnit);
+		if (r.length !== 8 && !g.boxFit) return false;
 		const obb = orientedBox(r);
-		if (!obb || obb.area * this.mPerUnit * this.mPerUnit > ctx.A * 1.15) return false;
+		if (!obb || obb.area * this.mPerUnit * this.mPerUnit > ctx.A * (g.boxFit || 1.15)) return false;
+		if (r.length !== 8) r = boxRing(obb, r);
 		const len = (i) => Math.hypot(r[(i + 1) % 4 * 2] - r[i * 2], r[(i + 1) % 4 * 2 + 1] - r[i * 2 + 1]);
 		const longFirst = len(0) + len(2) >= len(1) + len(3), L = longFirst ? [0, 2] : [1, 3], Sh = longFirst ? [1, 3] : [0, 2];
-		const H = ctx.H, rise = Math.min(num(g.riseMaxM, 2.2), H * num(g.riseHeightRatio, .2)), eave = H - rise, u = this.unit, W = this.W, ch = ctx.chunk;
+		const H = ctx.H, village = !!this.P.pack.village, rise = village ? villageRise(H) : Math.min(num(g.riseMaxM, 2.2), H * num(g.riseHeightRatio, .2)), eave = H - rise, u = this.unit, W = this.W, ch = ctx.chunk;
+		if (village && eave < ctx.minH + .5) return false;
 		const pt = (i) => [r[i % 4 * 2], r[i % 4 * 2 + 1]];
 		const mid = (i) => {
 			const a = pt(i), b = pt(i + 1);
@@ -1663,6 +1682,12 @@ var TileBuilder = class {
 			ch.walls.push(i0, i1, i2);
 		}
 		W.b[3] = flags;
+		if (village) {
+			const half = Math.min(len(Sh[0]), len(Sh[1])) / 2, out = Math.min(VILLAGE_EAVE_M / this.mPerUnit, half * .4), wide = insetRing(r, out, -1);
+			this.villageSlopes(ctx, wide || r, null, L, eave - (wide ? rise * out / half : 0), wide ? rise * out / half : 0);
+			if (H > 24 && unit(ctx.seed, 9) < .6) this.villageFlag(ctx, (R0[0] + R1[0]) / 2, (R0[1] + R1[1]) / 2, H - .5);
+			return true;
+		}
 		W.kind = KIND.PITCHED;
 		W.m[0] = pick(g.weights || [
 			.55,
@@ -1688,6 +1713,87 @@ var TileBuilder = class {
 		const bbx = bbox(r);
 		this.extend(ch, bbx[0] * u, bbx[1] * u, bbx[2] * u, bbx[3] * u, H);
 		return true;
+	}
+	villageSlopes(ctx, low, high, edges, foot, drop) {
+		const W = this.W, u = this.unit, mpu = this.mPerUnit, ch = ctx.chunk, n = low.length / 2, H = ctx.H, near = (at) => [(low[at * 2] + low[(at + 1) % n * 2]) / 2, (low[at * 2 + 1] + low[(at + 1) % n * 2 + 1]) / 2];
+		W.kind = KIND.PITCHED;
+		W.m[0] = pick(ctx.T.pitched?.weights || [
+			.55,
+			.3,
+			.15
+		], unit(ctx.seed, 6));
+		W.w = [
+			Math.min(255, Math.round(drop * 20)),
+			0,
+			0,
+			0
+		];
+		for (const i of edges) {
+			const j = (i + 1) % n, ax = low[i * 2], ay = low[i * 2 + 1], bx = low[j * 2], by = low[j * 2 + 1], ex = bx - ax, ey = by - ay, l = Math.hypot(ex, ey);
+			if (l < 1e-6) continue;
+			const ta = high ? [high[i * 2], high[i * 2 + 1]] : near((i + n - 1) % n), tb = high ? [high[j * 2], high[j * 2 + 1]] : near(j);
+			const inx = -ey / l, iny = ex / l, run = Math.max(.05, Math.abs((ta[0] - ax) * inx + (ta[1] - ay) * iny) * mpu), rise = H - foot, nl = Math.hypot(run, rise);
+			W.normal(-inx * rise / nl, -iny * rise / nl, run / nl);
+			const along = (p) => ((p[0] - ax) * ex + (p[1] - ay) * ey) / l * mpu;
+			const i0 = W.v(ax * u, ay * u, foot, 0), i1 = W.v(bx * u, by * u, foot, l * mpu), i2 = W.v(tb[0] * u, tb[1] * u, H, along(tb)), i3 = W.v(ta[0] * u, ta[1] * u, H, along(ta));
+			ch.walls.push(i0, i1, i2, i0, i2, i3);
+		}
+		W.m[0] = ctx.mat;
+		const box = bbox(low);
+		this.extend(ch, box[0] * u, box[1] * u, box[2] * u, box[3] * u, H);
+	}
+	villageHip(ctx) {
+		const { outer, holes, H, minH } = ctx;
+		ctx.chunk;
+		const E = this.E, mpu = this.mPerUnit, rise = villageRise(H), eave = Math.max(minH + .5, H - rise), n = outer.length / 2;
+		this.wallsOf(ctx, outer, minH, eave, true);
+		for (const hole of holes) this.wallsOf(ctx, hole, minH, H, false);
+		let high = null, runM = 0;
+		for (const share of holes.length ? [.25] : [
+			1,
+			.6,
+			.3,
+			.12
+		]) {
+			runM = Math.max(.6, rise * share);
+			high = insetRing(outer, runM / mpu);
+			if (high) break;
+		}
+		if (!high) {
+			this.wallsOf(ctx, outer, eave, H, true, true);
+			this.flatRoof(ctx, outer, holes, H, false);
+			this.cutWalls(ctx);
+			return;
+		}
+		const out = Math.min(VILLAGE_EAVE_M, runM * .5), wide = insetRing(outer, out / mpu, -1), low = wide || outer.slice(), drop = wide ? (H - eave) * out / runM : 0, edges = [];
+		for (let i = 0; i < n; i++) {
+			const j = (i + 1) % n;
+			if (!this.cutEdge(outer[i * 2], outer[i * 2 + 1], outer[j * 2], outer[j * 2 + 1])) edges.push(i);
+			const x = outer[i * 2], y = outer[i * 2 + 1];
+			for (const ring of [low, high]) {
+				if (x <= 0 || x >= E) ring[i * 2] = x;
+				if (y <= 0 || y >= E) ring[i * 2 + 1] = y;
+			}
+		}
+		this.villageSlopes(ctx, low, high, edges, eave - drop, drop);
+		this.flatRoof(ctx, high, holes, H, false);
+		ctx.roofZ = eave;
+		this.cutWalls(ctx);
+		if (ctx.clipped || holes.length || H < 18) return;
+		const { x, y, d } = deepestPoint(high, holes), roomM = d * mpu, chance = unit(ctx.seed, 9);
+		if (roomM > 4 && chance < .55) this.villageTank(ctx, x, y, Math.min(3.6, roomM * .5));
+		else if (chance < .8) this.villageFlag(ctx, x, y, H);
+	}
+	villageTank(ctx, x, y, halfM) {
+		const ch = ctx.chunk, H = ctx.H, half = halfM / this.mPerUnit;
+		this.box(ch, x, y, 1, 0, half * .7, half * .7, H, H + 2, KIND.EQUIP, VILLAGE_TOP.stone, ch.hi);
+		this.box(ch, x, y, 1, 0, half, half, H + 2, H + 7, KIND.EQUIP, VILLAGE_TOP.wood, ch.hi);
+		this.box(ch, x, y, 1, 0, half * 1.15, half * 1.15, H + 7, H + 8.6, KIND.EQUIP, VILLAGE_TOP.band, ch.hi);
+	}
+	villageFlag(ctx, x, y, z) {
+		const ch = ctx.chunk, m = 1 / this.mPerUnit;
+		this.box(ch, x, y, 1, 0, .7 * m, .7 * m, z, z + 11, KIND.EQUIP, VILLAGE_TOP.band, ch.hi);
+		this.box(ch, x + 3.7 * m, y, 1, 0, 3 * m, .5 * m, z + 6, z + 11, KIND.EQUIP, unit(ctx.seed, 11) < .5 ? VILLAGE_TOP.flagRed : VILLAGE_TOP.flagBlue, ch.hi);
 	}
 	setback(ctx) {
 		const s = ctx.T.setback;
@@ -2220,4 +2326,4 @@ var TileBuilder = class {
 		};
 	}
 };
-export { EARTH, G, HANOK_KIND, INST_STRIDES, KIND, OVERLAP, POSTS, RAD, RAIL_Q, S, TileBuilder, classifyBuilding, hexRGB, num, resolvePack, storeyRows };
+export { EARTH, G, HANOK_KIND, INST_STRIDES, KIND, OVERLAP, POSTS, RAD, RAIL_Q, S, TileBuilder, classifyBuilding, hexRGB, num, resolvePack, storeyRows, windowRows };

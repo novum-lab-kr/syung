@@ -15,6 +15,7 @@ function buildingBaseM(props) {
 	const base = Number(props.render_min_height);
 	return props.render_min_height != null && Number.isFinite(base) && base > 0 ? base : 0;
 }
+var squeezeHeight = (heightM, spec) => spec && heightM > spec.aboveM ? spec.aboveM + (heightM - spec.aboveM) * spec.ratio : heightM;
 function buildingHeightExpr(missingM) {
 	const height = [
 		"to-number",
@@ -424,4 +425,4 @@ function readGeometry(bytes, start, end) {
 		else if (id !== 7) throw new Error(`모르는 도형 명령 ${id}`);
 	}
 }
-export { FLOOR_M, buildingBaseM, buildingHeightExpr, buildingHeightM, buildingLabel, buildingNamePoints, isBuildingTile, nearBox };
+export { FLOOR_M, buildingBaseM, buildingHeightExpr, buildingHeightM, buildingLabel, buildingNamePoints, isBuildingTile, nearBox, squeezeHeight };

@@ -808,13 +808,13 @@ layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_nrm; layout(locat
 layout(location=3) in vec4 i_a;   // x, y (local m), height m, crown diameter m
 layout(location=4) in vec4 i_b;   // shape (0 rounded, 1 upright), colour index, rank, yaw
 layout(location=5) in float i_k;  // fade group: 0 street, 1 park
-uniform mat4 u_matrix; uniform float u_mu, u_keep, u_trunkR, u_shadow; uniform vec2 u_fade, u_lit; uniform vec3 u_pal[3], u_trunk, u_light, u_shade;
+uniform mat4 u_matrix; uniform float u_mu, u_keep, u_trunkR, u_shadow, u_form; uniform vec2 u_fade, u_lit; uniform vec3 u_pal[3], u_trunk, u_light, u_shade;
 out vec3 v_col; out float v_a;
 ${LIT}
 void main(){
   float s = (i_k < .5 ? u_fade.x : u_fade.y) * (1. - smoothstep(u_keep - .03, u_keep + .03, i_b.z));
   if (s <= .002) { gl_Position = vec4(2., 2., 2., 1.); return; }
-  float H = i_a.z * s, D = i_a.w * s, up = i_b.x > .5 ? 1. : 0.;
+  float H = i_a.z * s, D = i_a.w * s, up = u_form >= 0. ? u_form : i_b.x > .5 ? 1. : 0.;   // u_form: 모양을 하나로(-1 이면 나무마다)
   float rx = D * .5 * (1. - .12 * up), rz = mix(D * .5 * .84, H * .38, up), cz = H - rz;   // the crown: a flattened ball, or a tall egg
   vec3 p, n = a_nrm;
   if (u_shadow > .5) {                                                        // the ground shadow: the crown's disc, sheared off the sun
@@ -1064,6 +1064,7 @@ var CityLife = class {
 			"u_keep",
 			"u_trunkR",
 			"u_shadow",
+			"u_form",
 			"u_fade",
 			"u_lit",
 			"u_pal",
@@ -1982,7 +1983,7 @@ var CityLife = class {
 		gl.disable(gl.BLEND);
 		gl.disable(gl.CULL_FACE);
 		if (doS && fadePark > 0) {
-			const T = pack.props.trees, cap = T.maxVisible[phone ? "phone" : "desktop"], draws = [], pdraws = [];
+			const toy = look.props.toy, T = toy ? look.props.trees : pack.props.trees, far = toy?.far, farK = far ? 1 - smooth(far.zoom[0], far.zoom[1], zoom) : 0, treeK = (toy?.tree ?? 1) * (far ? 1 + (far.grow - 1) * farK : 1), cap = T.maxVisible[phone ? "phone" : "desktop"], draws = [], pdraws = [];
 			let nS = 0, nP = 0;
 			for (const c of ready) {
 				for (const [a, n] of this.ranges(c, "trees", box)) nS += n;
@@ -2001,15 +2002,21 @@ var CityLife = class {
 			const keepS = nS * fadeStreet > cap ? cap / (nS * fadeStreet) : 1.01, keepP = nP * fadePark > Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) ? Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) / (nP * fadePark) : 1.01;
 			stats.trees = Math.round(Math.min(nS * fadeStreet, cap) + Math.min(nP * fadePark, Math.max(0, cap - Math.min(nS * fadeStreet, cap))));
 			stats.treeCand = nS + nP;
-			const lodI = zoom >= 16 ? 1 : 0, va = this.vaT[lodI], mesh = this.meshT[lodI], pal = T.colors[theme].map(col);
+			const lodI = zoom >= 16 ? 1 : 0, va = this.vaT[lodI], mesh = this.meshT[lodI], toFar = (rgb, hex) => {
+				const flat = hexRgb(hex);
+				return rgb.map((value, i) => value + (flat[i] - value) * farK);
+			};
+			const pal = T.colors[theme].map((hex) => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0] + (1 - lit[0]) * farK, lit[1] * (1 - farK)] : lit;
+			const treeFade = (fade) => far && fade < .35 ? 0 : fade * treeK;
 			gl.useProgram(this.pT);
 			gl.uniformMatrix4fv(this.uT.u_matrix, false, MT);
 			gl.uniform1f(this.uT.u_mu, MU);
 			gl.uniform1f(this.uT.u_trunkR, Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom)));
-			gl.uniform2f(this.uT.u_fade, fadeStreet, fadePark);
-			gl.uniform2fv(this.uT.u_lit, lit);
+			gl.uniform2f(this.uT.u_fade, treeFade(fadeStreet), treeFade(fadePark));
+			gl.uniform1f(this.uT.u_form, toy ? Number(toy.upright) : -1);
+			gl.uniform2fv(this.uT.u_lit, treeLit);
 			gl.uniform3fv(this.uT.u_pal, pal.flat());
-			gl.uniform3fv(this.uT.u_trunk, col(T.trunk[theme]));
+			gl.uniform3fv(this.uT.u_trunk, trunk);
 			gl.uniform3fv(this.uT.u_light, light);
 			gl.uniform3fv(this.uT.u_shade, hexRgb(pack.lighting.shadow.color));
 			gl.uniform1f(this.uT.u_alpha, 1);
@@ -2111,7 +2118,7 @@ var CityLife = class {
 			}
 		}
 		if (!doM) {} else if (fadeCar > 0 && cars && !(phone && zoom < 16.3)) {
-			const V = pack.props.vehicles, dt = (now - (this.tick || now)) / 1e3, grow = Math.max(1, 5 * MPP(zoom) / V.carSizeM[0]) * (.2 + .8 * fadeCar);
+			const toy = look.props.toy, V = toy ? look.props.vehicles : pack.props.vehicles, dt = (now - (this.tick || now)) / 1e3, grow = Math.max(toy?.car ?? 1, 5 * MPP(zoom) / V.carSizeM[0]) * (.2 + .8 * fadeCar);
 			this.traffic.step(dt, {
 				box: vbox,
 				cap: V.maxVisible[phone ? "phone" : "desktop"],

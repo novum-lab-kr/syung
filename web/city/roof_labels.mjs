@@ -1,7 +1,8 @@
 import { lang } from "../i18n/index.mjs";
-import { buildingHeightM } from "../map/building_props.mjs";
+import { buildingHeightM, squeezeHeight } from "../map/building_props.mjs";
 import { schoolSignName } from "../map/building_use.mjs";
 import { createTileReader, createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
+import { placeLookFor } from "../lib/station_signs.mjs";
 import { cityFarFade, cityGrow, smoothstep } from "./zoom_gate.mjs";
 // web/city/roof_labels.mts
 var EARTH_M = 40075016.686;
@@ -120,7 +121,7 @@ var BuildingGrid = class {
 		}
 	}
 };
-function placeBoxes(boxes, avoid = [], cellPx = 64) {
+function placeBoxes(boxes, avoid = [], cellPx = 64, skip) {
 	const cells = /* @__PURE__ */ new Map(), placed = [];
 	const span = (box, visit) => {
 		for (let ix = Math.floor(box.left / cellPx); ix <= Math.floor(box.right / cellPx); ix++) for (let iy = Math.floor(box.top / cellPx); iy <= Math.floor(box.bottom / cellPx); iy++) if (visit(ix * 65536 + iy)) return true;
@@ -137,6 +138,7 @@ function placeBoxes(boxes, avoid = [], cellPx = 64) {
 	for (const box of avoid) put(box);
 	boxes.forEach((box, index) => {
 		if (span(box, (key) => cells.get(key)?.some((other) => hits(box, other)))) return;
+		if (skip?.(index, placed)) return;
 		put(box);
 		placed.push(index);
 	});
@@ -210,6 +212,7 @@ var PAD = {
 var KEEP = "roof-keep-";
 var SCHOOL = /* @__PURE__ */ new Set(["school", "college"]);
 var SCHOOL_NEAR_M = 300;
+var TWIN_M = 500;
 var LIFT_M = .5;
 var FADE_MS = 200;
 var PLACE_MS = 120;
@@ -245,6 +248,9 @@ var RoofLabels = class {
 		this.icons = /* @__PURE__ */ new Map();
 		this.shown = false;
 		this.lookKey = "";
+		this.pixel = null;
+		this.pr = 1;
+		this.sweep = false;
 		this.stampOf = createTileStamp(deps.map);
 		this.readTiles = createTileReader(deps.map);
 		this.gridDone = null;
@@ -294,7 +300,8 @@ var RoofLabels = class {
 		return {
 			...this.stat,
 			on: this.on,
-			placed: this.placed.length
+			placed: this.placed.length,
+			...this.pixel ? { sprites: this.pixel.stats() } : {}
 		};
 	}
 	set(on) {
@@ -310,6 +317,7 @@ var RoofLabels = class {
 		for (const [, id] of SOURCES) if (this.deps.map.getLayer(id)) this.deps.map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
 		if (on) this.collect();
 		else {
+			this.pixel?.clear();
 			this.dropKeep();
 			this.candidates = [];
 			this.placed = [];
@@ -374,10 +382,10 @@ var RoofLabels = class {
 			south: mercY(bounds.getSouth() - padLat),
 			mpu: mercPerMeter(map.getCenter().lat)
 		}, areaKey = Object.values(area).join();
-		const { minH, missingH } = this.deps.heights(), lowMax = this.deps.lowRise()?.maxHeightM ?? null;
-		const gridKey = joinStamps(this.stampOf("bld"), areaKey, minH, missingH, lowMax ?? "none");
+		const { minH, missingH, squeeze } = this.deps.heights(), lowMax = this.deps.lowRise()?.maxHeightM ?? null;
+		const gridKey = joinStamps(this.stampOf("bld"), areaKey, minH, missingH, lowMax ?? "none", squeeze ? `${squeeze.aboveM}x${squeeze.ratio}` : "flat");
 		if (gridKey === null || gridKey !== this.gridDone) {
-			this.grid = this.readGrid(area, minH, missingH, lowMax);
+			this.grid = this.readGrid(area, minH, missingH, lowMax, squeeze);
 			this.gridDone = gridKey;
 		}
 		const layers = this.readPoints(), pointsKey = joinStamps(areaKey, ...layers.map((layer) => layer.key));
@@ -386,16 +394,17 @@ var RoofLabels = class {
 			this.pointsDone = pointsKey;
 		}
 		this.dirty = true;
+		this.sweep = true;
 		this.stat.candidates = this.candidates.length;
 		this.stat.buildings = this.grid.count;
 		this.stat.collectMs = Math.round((performance.now() - t0) * 10) / 10;
 		map.triggerRepaint();
 	}
-	readGrid({ west, east, north, south, mpu }, minH, missingH, lowMax) {
+	readGrid({ west, east, north, south, mpu }, minH, missingH, lowMax, squeeze) {
 		const grid = new BuildingGrid(24 * mpu);
 		for (const part of this.readTiles("grid", "bld", { sourceLayer: "building" }, "", packFootprints)) for (const { ring, x0, y0, x1, y1, raw } of part) {
 			if (x1 < west || x0 > east || y1 < north || y0 > south) continue;
-			const h = Math.max(minH, Number.isFinite(raw) ? raw : missingH);
+			const h = squeezeHeight(Math.max(minH, Number.isFinite(raw) ? raw : missingH), squeeze);
 			grid.add({
 				ring,
 				x0,
@@ -477,6 +486,7 @@ var RoofLabels = class {
 		return kind === "bld" ? 9 + 1.5 * Math.max(0, Math.min(1, (zoom - 17) / 2)) : 11;
 	}
 	measure(text, size, kind) {
+		if (this.pixel) return this.pixel.measure(text, size, kind === "shop" ? 8 : 7, this.pr, wrapText);
 		const key = `${size}|${kind}|${text}`;
 		let found = this.measures.get(key);
 		if (!found) {
@@ -491,6 +501,9 @@ var RoofLabels = class {
 		}
 		return found;
 	}
+	lineH(size) {
+		return this.pixel ? this.pixel.lineHeight(size, this.pr) : size * 1.2;
+	}
 	icon(kind) {
 		if (this.icons.has(kind)) return this.icons.get(kind);
 		const image = this.deps.map.getImage(`poi-${kind}`);
@@ -502,6 +515,7 @@ var RoofLabels = class {
 			canvas.height = height;
 			canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
 		}
+		if (canvas && this.pixel) canvas = this.pixel.icon(canvas);
 		this.icons.set(kind, canvas);
 		return canvas;
 	}
@@ -512,6 +526,13 @@ var RoofLabels = class {
 			this.lastM = null;
 			return;
 		}
+		const pixel = placeLookFor(this.canvas);
+		if (pixel !== this.pixel) {
+			this.pixel?.clear();
+			this.pixel = pixel;
+			this.icons.clear();
+			this.dirty = true;
+		}
 		const map = this.deps.map, view = map.getCanvas(), W = view.clientWidth, H = view.clientHeight, now = performance.now();
 		const moved = !this.lastM || this.lastM.some((value, index) => value !== M[index]);
 		const looks = new Map(Object.keys(LAYERS).map((kind) => [kind, this.look(kind)])), lookKey = JSON.stringify([...looks.values()]);
@@ -519,6 +540,7 @@ var RoofLabels = class {
 		this.lookKey = lookKey;
 		if (!moved && !this.dirty && !this.fading && !restyled) return;
 		const zoom = map.getZoom(), pr = Math.min(globalThis.devicePixelRatio || 1, this.deps.phone ? 2 : 3), CW = Math.round(W * pr), CH = Math.round(H * pr);
+		this.pr = pr;
 		if (this.canvas.width !== CW || this.canvas.height !== CH) {
 			this.canvas.width = CW;
 			this.canvas.height = CH;
@@ -553,7 +575,11 @@ var RoofLabels = class {
 				}
 				items.push(this.layout(candidate, at.sx, at.sy, zoom));
 			}
-			this.placed = placeBoxes(items.map((item) => item.box), avoid()).map((index) => items[index]);
+			const twin = (index, placed) => placed.some((other) => {
+				const one = items[index].c, two = items[other].c;
+				return one.text === two.text && Math.hypot(one.x - two.x, one.y - two.y) < TWIN_M * mpu;
+			});
+			this.placed = placeBoxes(items.map((item) => item.box), avoid(), 64, pixel ? twin : void 0).map((index) => items[index]);
 			this.placedAt = now;
 			this.dirty = false;
 			this.stat.onScreen = onScreen;
@@ -586,6 +612,10 @@ var RoofLabels = class {
 			if (next !== target) this.fading = true;
 			drawn.push([item, next]);
 		}
+		if (pixel && this.sweep && !this.fading) {
+			this.sweep = false;
+			pixel.keepOnly(drawn.map(([item]) => item.lines));
+		}
 		const pen = this.pen;
 		pen.setTransform(1, 0, 0, 1, 0, 0);
 		pen.clearRect(0, 0, CW, CH);
@@ -601,7 +631,15 @@ var RoofLabels = class {
 			pen.globalAlpha = value * look.opacity;
 			if (item.c.icon) {
 				const icon = this.icon(item.c.icon);
-				if (icon) pen.drawImage(icon, item.sx - 8, item.sy - 8, 16, 16);
+				if (icon) {
+					const snap = (px) => pixel ? Math.round(px * pr) / pr : px;
+					pen.imageSmoothingEnabled = !pixel;
+					pen.drawImage(icon, snap(item.sx - 8), snap(item.sy - 8), 16, 16);
+				}
+			}
+			if (pixel) {
+				pixel.draw(pen, item.lines, item.sx, this.textTop(item.c.kind, item.sy, item.size, item.lines.length), item.size, pr);
+				continue;
 			}
 			pen.font = `${item.size}px ${FONT}`;
 			pen.lineWidth = look.haloWidth * 2;
@@ -617,12 +655,12 @@ var RoofLabels = class {
 		if (this.fading) map.triggerRepaint();
 	}
 	textTop(kind, sy, size, lines) {
-		if (kind === "bld") return sy - lines * size * 1.2 / 2;
+		if (kind === "bld") return sy - lines * this.lineH(size) / 2;
 		return sy + (kind === "shop" ? .75 : .3) * size;
 	}
 	layout(candidate, sx, sy, zoom) {
 		const size = this.textSize(candidate.kind, zoom), { lines, width } = this.measure(candidate.text, size, candidate.kind), pad = PAD[candidate.kind];
-		const top = this.textTop(candidate.kind, sy, size, lines.length), bottom = top + lines.length * size * 1.2;
+		const top = this.textTop(candidate.kind, sy, size, lines.length), bottom = top + lines.length * this.lineH(size);
 		const box = {
 			left: sx - width / 2 - pad,
 			right: sx + width / 2 + pad,

@@ -181,7 +181,26 @@ function dodgeSign(sign, bounds, avoid, gap = 4) {
 		x: sign.x + (toRight <= toLeft ? toRight : -toLeft)
 	};
 }
+var pixelSignLook = null;
+function registerSignLook(look) {
+	pixelSignLook = look;
+}
+var pixelPlaceLook = null;
+function registerPlaceLook(look) {
+	pixelPlaceLook = look;
+}
+var placeLookFor = (canvas) => pixelPlaceLook && canvas.closest(".pixel-art") ? pixelPlaceLook : null;
 function drawStationSigns(ctx, signs, { dpr = 1, dark = false, alpha = 1, now = 0, still = false } = {}) {
+	if (pixelSignLook && ctx.canvas.closest(".pixel-art")) {
+		pixelSignLook(ctx, signs, {
+			dpr,
+			dark,
+			alpha,
+			now,
+			still
+		});
+		return;
+	}
 	const T = THEMES[dark ? "dark" : "light"];
 	ctx.save();
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -344,4 +363,4 @@ function signAnchor(platforms) {
 	} else anchor = nearest.length ? mean(nearest) : mean(local.map(midpoint));
 	return [origin[0] + anchor[0] / longitude, origin[1] + anchor[1] / meters];
 }
-export { SIGN, SIGN_FONT, borderSegments, dodgeSign, dotLayout, drawStationSigns, perspectiveRatio, placeholderText, routeTextColor, signAnchor, signBounds, signCollisionLayout, signDimensions, signRows, signTextSize, sortLines, stationLabelName, whiteContrast };
+export { SIGN, SIGN_FONT, borderSegments, dodgeSign, dotLayout, drawStationSigns, perspectiveRatio, placeLookFor, placeholderText, registerPlaceLook, registerSignLook, routeTextColor, signAnchor, signBounds, signCollisionLayout, signDimensions, signRows, signTextSize, sortLines, stationLabelName, whiteContrast };

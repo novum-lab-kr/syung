@@ -4,7 +4,7 @@ import { SEOUL_CITY_STYLE } from "./modes/basic/city.mjs";
 import { GATE_BASE_D, GATE_DECK_Z, GATE_YARDS, MONUMENTS, bcRing, beRing, cdgRing, cggRing, dsgRing, ghgRing, hgRing, hhmRing, jgRing, jmRing, jmjRing, mdRing, monumentsInView, palaceRing, s2Ring, sdRing, sjRing, tombRings, wgRing, withMonumentHides } from "./city/monuments_data.mjs";
 import { passagePoints } from "./map/real_roads.mjs";
 import { PUBLIC_KIND, PUBLIC_MARK_PX, SCHOOL_TRACKING, nbhdUse, publicKind, publicSignName, schoolSignName, useGroup, villaName } from "./map/building_use.mjs";
-import { buildingBaseM, buildingHeightM } from "./map/building_props.mjs";
+import { buildingBaseM, buildingHeightM, squeezeHeight } from "./map/building_props.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
 import { compileProgram } from "./city/traffic.mjs";
 import { MERC_ORIGIN, MU, toM } from "./city/life.mjs";
@@ -15,6 +15,7 @@ import { UNIT_SHAPES } from "./modes/starcraft/unit_shapes.mjs";
 import { shapeTriangles } from "./modes/starcraft/units.mjs";
 import { lang } from "./i18n/index.mjs";
 import { createTileReader, createTileStamp, joinStamps } from "./map/tile_stamp.mjs";
+import { placeLookFor } from "./lib/station_signs.mjs";
 // \0rolldown/runtime.js
 var __defProp = Object.defineProperty;
 var __esmMin = (fn, res, err) => () => {
@@ -48,6 +49,94 @@ function cityPart(key) {
 	if (!p) throw new Error(`도시 부품 ${key} 없음 — 그 콘텐츠 모듈을 먼저 불러야 한다`);
 	return p.part;
 }
+// dist/web/city/village_skin.mjs
+var VILLAGE_ROOF = {
+	maxM: 9,
+	ratio: .36
+};
+var villageRise = (heightM) => Math.min(VILLAGE_ROOF.maxM, heightM * VILLAGE_ROOF.ratio);
+var VILLAGE_EAVE_M = 1.5;
+var VILLAGE_TOP = {
+	wood: 0,
+	band: 1,
+	flagRed: 2,
+	flagBlue: 3,
+	stone: 4
+};
+var num$1 = (value) => value.toFixed(4);
+var linear = (hex) => `vec3(${[
+	1,
+	3,
+	5
+].map((at) => num$1((parseInt(hex.slice(at, at + 2), 16) / 255) ** 2.2)).join(",")})`;
+var VILLAGE_GLSL = `
+float villageRise(float H){return min(${num$1(VILLAGE_ROOF.maxM)},H*${num$1(VILLAGE_ROOF.ratio)});}
+bool vIn(float x,float a,float b){return x>=a&&x<b;}
+// 간판 그림(글자 없이 · q 는 -1~1): 하트 · 물약 · 동전 · 별 모양 십자. 5×5 칸 그림은 도트 하나보다 조금 큰 칸이라 뭉개졌다 → 도트 예닐곱 칸을 채우는 큰 도형 하나로
+bool vShape(int i,vec2 q){
+  if(i==0){vec2 p=vec2(abs(q.x),q.y);return length(p-vec2(0.45,0.35))<0.52||(p.y<0.35&&p.x<0.95+(p.y-0.2)*0.85);}
+  if(i==1)return length(q-vec2(0.0,-0.3))<0.7||(abs(q.x)<0.26&&vIn(q.y,0.0,1.0));
+  if(i==2)return length(q)<0.95&&!(abs(q.x)<0.2&&abs(q.y)<0.45);
+  return (abs(q.x)<0.36||abs(q.y)<0.36)&&max(abs(q.x),abs(q.y))<0.95;
+}
+vec3 vCloth(float h){return h<0.34?${linear("#E43B44")}:h<0.67?${linear("#0099DB")}:${linear("#F77622")};}
+vec3 vAwning(float h){return h<0.34?${linear("#F6757A")}:h<0.67?${linear("#FEAE34")}:${linear("#F77622")};}   // 차양은 벽과 밝기가 가까운 색만 — 얇은 띠라 어두우면 통째로 먹선이 된다
+// 벽: 큰 창(위층은 14 m 에 한 줄 · 16 m 에 한 칸), 1층 문 · 가게 창 · 차양, 글자 없는 그림 간판.
+// 먹선(pixel_palette)은 이웃보다 많이 어두운 칸에만 생긴다 — 위층 창은 짙은 테를 도트 한 칸 넘게 둘러 네 변이 고르게, 1층 창 · 차양은 밝은 색이라 먹선 없이
+vec3 villageWall(vec3 wall,float u,float z,float H,float len,bool whole,bool blank,float seed,float face,bool night,vec3 light){
+  const vec3 WOOD=${linear("#733E39")},CREAM=${linear("#EAD4AA")},GLASS=${linear("#0099DB")},PANE=${linear("#2CE8F5")},FRAME=${linear("#262B44")},LEAF=${linear("#3E8948")},LAMP=${linear("#FEAE34")};
+  float du=fwidth(u),dz=fwidth(z),eave=H-villageRise(H);bool tall=eave>15.0;float G=tall?min(10.0,eave*0.5):eave;
+  vec3 c=wall;bool glow=false;
+  if(!blank&&len>3.5){
+    float bay=tall?16.0:9.0,cells=max(1.0,floor(len/bay+0.5)),bw=whole?len/cells:bay,cell=floor(u/bw),x=u-(cell+0.5)*bw,ax=abs(x);
+    float doorAt=whole?floor(hash(vec3(seed,face,3.0))*cells):cell-mod(cell,3.0);bool door=cell==doorAt;
+    if(z<G){
+      if(!tall){   // 낮은 집: 문 하나와 밝은 창 — 벽이 도트 서너 칸이라 먹선이 안 생기는 밝은 하늘색으로
+        float low=eave*0.3,top=min(eave*0.8,low+5.0);
+        if(door&&cells<1.5?vIn(x,-bw*0.3,-bw*0.3+2.6):door&&ax<1.5){if(z<min(eave-0.8,5.0))c=WOOD;}
+        else if((cells<1.5?vIn(x,bw*0.05,bw*0.05+3.2):ax<1.8)&&vIn(z,low,top)){c=night?LAMP:PANE;glow=night;}
+      }else{
+        float sill=G*0.62,w=door?1.9:min(5.0,bw*0.34);
+        if(ax<w&&vIn(z,door?0.0:1.4,sill)){c=door?WOOD:night?LAMP:PANE;glow=night&&!door;}
+        if(ax<min(6.2,bw*0.42)&&vIn(z,sill,G*0.94))c=vAwning(hash(vec3(seed,face,5.0)));   // 차양
+      }
+    }else{
+      float rows=max(1.0,floor((eave-G)/14.0+0.5)),rh=(eave-G)/rows,row=floor((z-G)/rh),y=z-G-(row+0.5)*rh;
+      if(door&&row<0.5&&rh>10.0&&bw>13.0){   // 그림 간판
+        vec2 half_=vec2(6.6,min(6.0,rh*0.46)),edge=half_-max(vec2(1.3),vec2(du,dz)*1.1);
+        if(ax<half_.x&&abs(y)<half_.y)c=WOOD;
+        if(ax<edge.x&&abs(y)<edge.y)c=vShape(int(hash(vec3(seed,face,9.0))*4.0),vec2(x,y)/(edge.y*0.92))?vCloth(hash(vec3(seed,face,13.0))):CREAM;
+      }else{
+        vec2 half_=vec2(min(4.4,bw*0.32),min(4.4,rh*0.38)),edge=half_-min(max(vec2(1.2),vec2(du,dz)*1.05),half_*0.45);
+        if(ax<half_.x&&abs(y)<half_.y){
+          c=FRAME;
+          if(ax<edge.x&&abs(y)<edge.y){
+            bool lit=night&&hash(vec3(cell,row,seed+face))<0.62;
+            c=lit?LAMP:night?GLASS*0.25:GLASS;glow=lit;if(!night&&x-y<-edge.x*0.5)c=PANE;   // 안쪽 한 귀퉁이만 반짝임
+          }
+        }
+        if(rh>11.0&&hash(vec3(cell,seed,face))<0.4&&ax<half_.x+0.8&&vIn(y,-half_.y-2.0,-half_.y))c=LEAF;   // 창가 화분
+      }
+    }
+  }
+  if(tall&&vIn(z,eave-min(2.4,eave*0.08),eave))c*=0.6;   // 처마 그늘
+  return glow?c*1.1:c*light;
+}
+// 지붕: 엇갈린 기와 줄, 처마 끝 짙은 테, 밝은 용마루. 위를 보는 면은 옥상 마당
+vec3 villageRoof(vec3 tile,vec3 n,float u,float z,float H,float foot,vec2 wm,float seed,vec3 light){   // foot: 처마 끝 높이(m)
+  if(n.z>0.97){vec2 q=floor(wm/3.4);float h=hash(vec3(q,seed));return (mod(q.x+q.y,2.0)<0.5?tile*0.62:tile*0.72)*(h>0.93?0.75:1.0)*light;}
+  float rise=villageRise(H),down=(H-z)/max(sqrt(1.0-n.z*n.z),0.25),P=5.0,far=1.0-smoothstep(0.35,0.7,max(fwidth(u),fwidth(down))/P);
+  float row=floor(down/P),x=u/P+0.5*mod(row,2.0),fy=fract(down/P),fx=fract(x),h=hash(vec3(floor(x),row,seed));
+  vec3 c=tile*(h>0.82?1.35:h<0.16?0.78:1.0);
+  if(fy>0.62||(fx<0.3&&fy>0.25))c=tile*0.45;   // 기와 끝 그늘 — 둥근 비늘처럼 보인다
+  c=mix(tile*0.8,c,far);
+  if(H-z<min(1.3,rise*0.25))c=tile*1.7;   // 용마루
+  if(z<foot+1.1)c=tile*0.22;             // 처마 끝
+  return c*light;
+}
+vec3 villageTop(int slot,vec3 light){return (slot==1?${linear("#3E2731")}:slot==2?${linear("#FF0044")}:slot==3?${linear("#0099DB")}:slot==4?${linear("#C0CBDC")}:${linear("#B86F50")})*light;}
+`;
+var villageShader = (source) => source.replace("\n", "\n#define VILLAGE 1\n");
 // dist/web/city/landmarks_data.mjs
 var LANDMARKS = [{
 	id: "lotte",
@@ -720,6 +809,17 @@ function storeyRows(H, floorM, groundM, floors) {
 		fM: nUp ? up / nUp : floorM
 	};
 }
+function boxRing(box, like) {
+	const at = (u, v) => [box.cx + box.ux * u - box.uy * v, box.cy + box.uy * u + box.ux * v], [w, h] = [box.hw, box.hh];
+	const corners = [
+		at(-w, -h),
+		at(w, -h),
+		at(w, h),
+		at(-w, h)
+	];
+	return (signedArea2(like) < 0 ? corners.reverse() : corners).flat();
+}
+var windowRows = (floors, perRow) => perRow > 1 && floors > 1 ? Math.max(2, Math.round(floors / perRow)) : floors;
 var LANDUSE_ALIASES = {
 	library: "civic",
 	kindergarten: "school",
@@ -970,6 +1070,7 @@ function resolvePack(pack) {
 			"legacy-flat"
 		],
 		roofPriorityByType: A.roofPriorityByType || {},
+		floorsPerRow: num(D.floorsPerWindowRow, 1),
 		lodPx: [num(D.windowBandMinPx, .65), num(D.windowCellMinPx, 1.25)],
 		pack,
 		types,
@@ -1588,8 +1689,8 @@ var TileBuilder = class {
 		holes = holes.map((h) => simplifyRing(h, .05)).filter((h) => h.length >= 6);
 		const m2 = this.mPerUnit * this.mPerUnit, A = (Math.abs(signedArea2(outer)) / 2 - holes.reduce((s, h) => s + area(h), 0)) * m2;
 		if (A < 4) return;
-		const H = Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH);
-		let minH = Math.min(cur.minH, H - .5);
+		const squeeze = P.pack?.village?.squeeze, H = squeezeHeight(Math.max(P.minH, Number.isFinite(cur.H) ? cur.H : P.missingH), squeeze);
+		let minH = Math.min(squeezeHeight(cur.minH, squeeze), H - .5);
 		if (P.pack?.passageLift && H >= PASSAGE_CLEAR_M + 3 && this.overPassage(outer)) minH = Math.max(minH, PASSAGE_CLEAR_M);
 		const [ix, iy] = interiorPoint(outer, holes), landuse = this.landuseAt(ix, iy);
 		const seed = this.seedOf(outer, clipped);
@@ -1782,7 +1883,7 @@ var TileBuilder = class {
 		const mat = T.mats[pick$1(T.mats.map((m) => m[1]), unit(seed, P.variantSalt))][0];
 		const W = this.W, storefront = T.storefront ? T.storefront.includes(landuse) : false;
 		const litOverride = T.litByLanduse && T.litByLanduse[landuse] != null ? Math.round(T.litByLanduse[landuse] * 255) : 0;
-		const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : it.floors;
+		const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : windowRows(it.floors, P.floorsPerRow);
 		const Hq = Math.min(storeys ? 16383 : 65535, Math.round(H * 10));
 		const chunk = this.chunks[Math.min(3, Math.floor(ix / E * 4)) + 4 * Math.min(3, Math.floor(iy / E * 4))];
 		const ctx = {
@@ -1881,6 +1982,10 @@ var TileBuilder = class {
 		if (P.race && cityPart("race").building(this, ctx, unit)) return;
 		if (P.nation && cityPart("nation").building(this, ctx, unit)) return;
 		if (this.gable(ctx)) return;
+		if (P.pack.village) {
+			this.villageHip(ctx);
+			return;
+		}
 		if (crownInsets) {
 			const tz = art.topZoneHeightRatio || [.06, .1], r0 = num(tz[0], .06), r1 = num(tz[1], .1);
 			this.crown(ctx, crownInsets, Math.min(H * (r0 + (r1 - r0) * ((seed & 65535) % 5) / 4), num(art.maxTopZoneHeightM, 4.5)));
@@ -2266,13 +2371,15 @@ var TileBuilder = class {
 		const [a0, a1] = g.areaM2 || [45, 180];
 		if (ctx.H > num(g.maxHeightM, 9) || ctx.A < a0 || ctx.A > a1) return false;
 		if (unit(ctx.seed, 2) >= num(g.probability, .2)) return false;
-		const r = simplifyRing(ctx.outer, .35 / this.mPerUnit);
-		if (r.length !== 8) return false;
+		let r = simplifyRing(ctx.outer, .35 / this.mPerUnit);
+		if (r.length !== 8 && !g.boxFit) return false;
 		const obb = orientedBox(r);
-		if (!obb || obb.area * this.mPerUnit * this.mPerUnit > ctx.A * 1.15) return false;
+		if (!obb || obb.area * this.mPerUnit * this.mPerUnit > ctx.A * (g.boxFit || 1.15)) return false;
+		if (r.length !== 8) r = boxRing(obb, r);
 		const len = (i) => Math.hypot(r[(i + 1) % 4 * 2] - r[i * 2], r[(i + 1) % 4 * 2 + 1] - r[i * 2 + 1]);
 		const longFirst = len(0) + len(2) >= len(1) + len(3), L = longFirst ? [0, 2] : [1, 3], Sh = longFirst ? [1, 3] : [0, 2];
-		const H = ctx.H, rise = Math.min(num(g.riseMaxM, 2.2), H * num(g.riseHeightRatio, .2)), eave = H - rise, u = this.unit, W = this.W, ch = ctx.chunk;
+		const H = ctx.H, village = !!this.P.pack.village, rise = village ? villageRise(H) : Math.min(num(g.riseMaxM, 2.2), H * num(g.riseHeightRatio, .2)), eave = H - rise, u = this.unit, W = this.W, ch = ctx.chunk;
+		if (village && eave < ctx.minH + .5) return false;
 		const pt = (i) => [r[i % 4 * 2], r[i % 4 * 2 + 1]];
 		const mid = (i) => {
 			const a = pt(i), b = pt(i + 1);
@@ -2296,6 +2403,12 @@ var TileBuilder = class {
 			ch.walls.push(i0, i1, i2);
 		}
 		W.b[3] = flags;
+		if (village) {
+			const half = Math.min(len(Sh[0]), len(Sh[1])) / 2, out = Math.min(VILLAGE_EAVE_M / this.mPerUnit, half * .4), wide = insetRing(r, out, -1);
+			this.villageSlopes(ctx, wide || r, null, L, eave - (wide ? rise * out / half : 0), wide ? rise * out / half : 0);
+			if (H > 24 && unit(ctx.seed, 9) < .6) this.villageFlag(ctx, (R0[0] + R1[0]) / 2, (R0[1] + R1[1]) / 2, H - .5);
+			return true;
+		}
 		W.kind = KIND.PITCHED;
 		W.m[0] = pick$1(g.weights || [
 			.55,
@@ -2321,6 +2434,87 @@ var TileBuilder = class {
 		const bbx = bbox(r);
 		this.extend(ch, bbx[0] * u, bbx[1] * u, bbx[2] * u, bbx[3] * u, H);
 		return true;
+	}
+	villageSlopes(ctx, low, high, edges, foot, drop) {
+		const W = this.W, u = this.unit, mpu = this.mPerUnit, ch = ctx.chunk, n = low.length / 2, H = ctx.H, near = (at) => [(low[at * 2] + low[(at + 1) % n * 2]) / 2, (low[at * 2 + 1] + low[(at + 1) % n * 2 + 1]) / 2];
+		W.kind = KIND.PITCHED;
+		W.m[0] = pick$1(ctx.T.pitched?.weights || [
+			.55,
+			.3,
+			.15
+		], unit(ctx.seed, 6));
+		W.w = [
+			Math.min(255, Math.round(drop * 20)),
+			0,
+			0,
+			0
+		];
+		for (const i of edges) {
+			const j = (i + 1) % n, ax = low[i * 2], ay = low[i * 2 + 1], bx = low[j * 2], by = low[j * 2 + 1], ex = bx - ax, ey = by - ay, l = Math.hypot(ex, ey);
+			if (l < 1e-6) continue;
+			const ta = high ? [high[i * 2], high[i * 2 + 1]] : near((i + n - 1) % n), tb = high ? [high[j * 2], high[j * 2 + 1]] : near(j);
+			const inx = -ey / l, iny = ex / l, run = Math.max(.05, Math.abs((ta[0] - ax) * inx + (ta[1] - ay) * iny) * mpu), rise = H - foot, nl = Math.hypot(run, rise);
+			W.normal(-inx * rise / nl, -iny * rise / nl, run / nl);
+			const along = (p) => ((p[0] - ax) * ex + (p[1] - ay) * ey) / l * mpu;
+			const i0 = W.v(ax * u, ay * u, foot, 0), i1 = W.v(bx * u, by * u, foot, l * mpu), i2 = W.v(tb[0] * u, tb[1] * u, H, along(tb)), i3 = W.v(ta[0] * u, ta[1] * u, H, along(ta));
+			ch.walls.push(i0, i1, i2, i0, i2, i3);
+		}
+		W.m[0] = ctx.mat;
+		const box = bbox(low);
+		this.extend(ch, box[0] * u, box[1] * u, box[2] * u, box[3] * u, H);
+	}
+	villageHip(ctx) {
+		const { outer, holes, H, minH } = ctx;
+		ctx.chunk;
+		const E = this.E, mpu = this.mPerUnit, rise = villageRise(H), eave = Math.max(minH + .5, H - rise), n = outer.length / 2;
+		this.wallsOf(ctx, outer, minH, eave, true);
+		for (const hole of holes) this.wallsOf(ctx, hole, minH, H, false);
+		let high = null, runM = 0;
+		for (const share of holes.length ? [.25] : [
+			1,
+			.6,
+			.3,
+			.12
+		]) {
+			runM = Math.max(.6, rise * share);
+			high = insetRing(outer, runM / mpu);
+			if (high) break;
+		}
+		if (!high) {
+			this.wallsOf(ctx, outer, eave, H, true, true);
+			this.flatRoof(ctx, outer, holes, H, false);
+			this.cutWalls(ctx);
+			return;
+		}
+		const out = Math.min(VILLAGE_EAVE_M, runM * .5), wide = insetRing(outer, out / mpu, -1), low = wide || outer.slice(), drop = wide ? (H - eave) * out / runM : 0, edges = [];
+		for (let i = 0; i < n; i++) {
+			const j = (i + 1) % n;
+			if (!this.cutEdge(outer[i * 2], outer[i * 2 + 1], outer[j * 2], outer[j * 2 + 1])) edges.push(i);
+			const x = outer[i * 2], y = outer[i * 2 + 1];
+			for (const ring of [low, high]) {
+				if (x <= 0 || x >= E) ring[i * 2] = x;
+				if (y <= 0 || y >= E) ring[i * 2 + 1] = y;
+			}
+		}
+		this.villageSlopes(ctx, low, high, edges, eave - drop, drop);
+		this.flatRoof(ctx, high, holes, H, false);
+		ctx.roofZ = eave;
+		this.cutWalls(ctx);
+		if (ctx.clipped || holes.length || H < 18) return;
+		const { x, y, d } = deepestPoint(high, holes), roomM = d * mpu, chance = unit(ctx.seed, 9);
+		if (roomM > 4 && chance < .55) this.villageTank(ctx, x, y, Math.min(3.6, roomM * .5));
+		else if (chance < .8) this.villageFlag(ctx, x, y, H);
+	}
+	villageTank(ctx, x, y, halfM) {
+		const ch = ctx.chunk, H = ctx.H, half = halfM / this.mPerUnit;
+		this.box(ch, x, y, 1, 0, half * .7, half * .7, H, H + 2, KIND.EQUIP, VILLAGE_TOP.stone, ch.hi);
+		this.box(ch, x, y, 1, 0, half, half, H + 2, H + 7, KIND.EQUIP, VILLAGE_TOP.wood, ch.hi);
+		this.box(ch, x, y, 1, 0, half * 1.15, half * 1.15, H + 7, H + 8.6, KIND.EQUIP, VILLAGE_TOP.band, ch.hi);
+	}
+	villageFlag(ctx, x, y, z) {
+		const ch = ctx.chunk, m = 1 / this.mPerUnit;
+		this.box(ch, x, y, 1, 0, .7 * m, .7 * m, z, z + 11, KIND.EQUIP, VILLAGE_TOP.band, ch.hi);
+		this.box(ch, x + 3.7 * m, y, 1, 0, 3 * m, .5 * m, z + 6, z + 11, KIND.EQUIP, unit(ctx.seed, 11) < .5 ? VILLAGE_TOP.flagRed : VILLAGE_TOP.flagBlue, ch.hi);
 	}
 	setback(ctx) {
 		const s = ctx.T.setback;
@@ -5992,6 +6186,7 @@ vec3 skin(vec3 col,vec3 glow,float seed){
   return col;
 }
 #endif
+#ifdef VILLAGE${VILLAGE_GLSL}#endif
 void shade(){
   int kind=int(v_kind+0.5),tv=int(v_bld.z+0.5),type=tv&7,crown=(tv>>3)&3,flags=int(v_bld.w+0.5),slot=int(v_misc.x+0.5);bool famFac=(tv&32)!=0;
   float seed=v_bld.x+v_bld.y*256.0,H=(v_misc.z+mod(v_misc.w,v_misc.w>=128.0?64.0:128.0)*256.0)*0.1,storeys=v_misc.w>=128.0?v_misc.y:0.0;   // storeys: 국토부 층수(a_misc.w 맨 윗 비트가 켜졌을 때 a_misc.y — mesh.mts storeyRows)
@@ -6012,6 +6207,16 @@ void shade(){
       o=vec4(toSrgb(col),1.0);return;
     }
   }
+#ifdef VILLAGE
+  if(kind==0||kind==1||kind==2||kind==3||kind==4||kind==6){   // 게임 마을(레트로): 벽 · 지붕 · 옥상 물건
+    float span=(v_wall.y+v_wall.z*256.0)*0.05;
+    if(kind==1)col=villageRoof(u_roofPal[slot],vec3(0.0,0.0,1.0),0.0,v_z,H,0.0,v_wm,seed,light)*u_nightF.y;
+    else if(kind==4)col=villageRoof(u_pitched[slot],n,v_u,v_z,H,H-villageRise(H)-v_wall.x*0.05,v_wm,seed,light)*u_nightF.y;
+    else if(kind==3)col=villageTop(slot,light)*u_nightF.y;
+    else col=villageWall(u_mwall[slot],v_u,v_z,H,span,(flags&1)==0,kind==2||v_wall.x<0.5,seed,mod(v_wall.w,16.0),night,light);
+    o=vec4(toSrgb(col),1.0);return;
+  }
+#endif
   if(kind==1){   // flat roof: its colour slot (family roof, the type's variants, the membrane or the plain roof); its axis angle in v_u
     vec3 mat=u_roofPal[slot];
     if((flags&2)!=0){vec2 c=floor(v_wm/10.0);mat*=0.965+0.07*hash(vec3(c,seed));}   // merged low-rise: roof panels
@@ -6565,6 +6770,7 @@ var CityBuildings = class {
 		for (const [g, c] of this.ctx) {
 			for (const t of this.tiles.values()) this.free(g, t);
 			g.deleteProgram(c.color.p);
+			if (c.village) g.deleteProgram(c.village.p);
 			g.deleteProgram(c.depth.p);
 		}
 		this.ctx.clear();
@@ -6642,6 +6848,9 @@ var CityBuildings = class {
 			this.ctx.set(gl, c);
 		}
 		return c;
+	}
+	colorProg(gl, C) {
+		return this.P.pack.village ? C.village ||= compile$1(gl, VS$12, villageShader(FS$10)) : C.color;
 	}
 	template(gl, C, kind) {
 		const T = INST$5[kind].tpl(this.P), key = Array.from(T.verts).join(",");
@@ -6786,7 +6995,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-SyoFZ6cX.js", kitFileUrl("city/buildings.mjs")).href,
+					new URL("../assets/worker-HCQO0NMY.js", kitFileUrl("city/buildings.mjs")).href,
 					"" + kitFileUrl("city/buildings.mjs")
 				), { type: "module" });
 				w.busy = null;
@@ -7720,7 +7929,7 @@ var CityBuildings = class {
 		this.xrayUniforms(gl, u, glass, depthOnly || glass);
 	}
 	draw(gl, M, depthOnly, glass = false, erase = false, box = null) {
-		const t0 = performance.now(), map = this.map, C = this.context(gl), prog = depthOnly ? C.depth : C.color, u = prog.u, zoom = map.getZoom(), now = this.now || performance.now();
+		const t0 = performance.now(), map = this.map, C = this.context(gl), prog = depthOnly ? C.depth : this.colorProg(gl, C), u = prog.u, zoom = map.getZoom(), now = this.now || performance.now();
 		gl.useProgram(prog.p);
 		gl.enable(gl.DEPTH_TEST);
 		gl.depthFunc(gl.LEQUAL);
@@ -7986,7 +8195,7 @@ var CityBuildings = class {
 		gl.bindBuffer(gl.ARRAY_BUFFER, null);
 		gl.bindVertexArray(null);
 		if (cull) gl.enable(gl.CULL_FACE);
-		const P = depthOnly ? C.depth : C.color;
+		const P = depthOnly ? C.depth : this.colorProg(gl, C);
 		gl.useProgram(P.p);
 		this.stats.modelDraws = draws;
 		return draws;
@@ -8055,7 +8264,7 @@ var CityBuildings = class {
 		gl.bindBuffer(gl.ARRAY_BUFFER, null);
 		gl.bindVertexArray(null);
 		if (cull) gl.enable(gl.CULL_FACE);
-		const P = depthOnly ? C.depth : C.color;
+		const P = depthOnly ? C.depth : this.colorProg(gl, C);
 		gl.useProgram(P.p);
 		return draws;
 	}
@@ -22262,7 +22471,7 @@ var BuildingGrid = class {
 		}
 	}
 };
-function placeBoxes(boxes, avoid = [], cellPx = 64) {
+function placeBoxes(boxes, avoid = [], cellPx = 64, skip) {
 	const cells = /* @__PURE__ */ new Map(), placed = [];
 	const span = (box, visit) => {
 		for (let ix = Math.floor(box.left / cellPx); ix <= Math.floor(box.right / cellPx); ix++) for (let iy = Math.floor(box.top / cellPx); iy <= Math.floor(box.bottom / cellPx); iy++) if (visit(ix * 65536 + iy)) return true;
@@ -22279,6 +22488,7 @@ function placeBoxes(boxes, avoid = [], cellPx = 64) {
 	for (const box of avoid) put(box);
 	boxes.forEach((box, index) => {
 		if (span(box, (key) => cells.get(key)?.some((other) => hits(box, other)))) return;
+		if (skip?.(index, placed)) return;
 		put(box);
 		placed.push(index);
 	});
@@ -22352,6 +22562,7 @@ var PAD = {
 var KEEP = "roof-keep-";
 var SCHOOL = /* @__PURE__ */ new Set(["school", "college"]);
 var SCHOOL_NEAR_M = 300;
+var TWIN_M = 500;
 var LIFT_M = .5;
 var FADE_MS = 200;
 var PLACE_MS = 120;
@@ -22387,6 +22598,9 @@ var RoofLabels = class {
 		this.icons = /* @__PURE__ */ new Map();
 		this.shown = false;
 		this.lookKey = "";
+		this.pixel = null;
+		this.pr = 1;
+		this.sweep = false;
 		this.stampOf = createTileStamp(deps.map);
 		this.readTiles = createTileReader(deps.map);
 		this.gridDone = null;
@@ -22436,7 +22650,8 @@ var RoofLabels = class {
 		return {
 			...this.stat,
 			on: this.on,
-			placed: this.placed.length
+			placed: this.placed.length,
+			...this.pixel ? { sprites: this.pixel.stats() } : {}
 		};
 	}
 	set(on) {
@@ -22452,6 +22667,7 @@ var RoofLabels = class {
 		for (const [, id] of SOURCES) if (this.deps.map.getLayer(id)) this.deps.map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
 		if (on) this.collect();
 		else {
+			this.pixel?.clear();
 			this.dropKeep();
 			this.candidates = [];
 			this.placed = [];
@@ -22516,10 +22732,10 @@ var RoofLabels = class {
 			south: mercY(bounds.getSouth() - padLat),
 			mpu: mercPerMeter(map.getCenter().lat)
 		}, areaKey = Object.values(area).join();
-		const { minH, missingH } = this.deps.heights(), lowMax = this.deps.lowRise()?.maxHeightM ?? null;
-		const gridKey = joinStamps(this.stampOf("bld"), areaKey, minH, missingH, lowMax ?? "none");
+		const { minH, missingH, squeeze } = this.deps.heights(), lowMax = this.deps.lowRise()?.maxHeightM ?? null;
+		const gridKey = joinStamps(this.stampOf("bld"), areaKey, minH, missingH, lowMax ?? "none", squeeze ? `${squeeze.aboveM}x${squeeze.ratio}` : "flat");
 		if (gridKey === null || gridKey !== this.gridDone) {
-			this.grid = this.readGrid(area, minH, missingH, lowMax);
+			this.grid = this.readGrid(area, minH, missingH, lowMax, squeeze);
 			this.gridDone = gridKey;
 		}
 		const layers = this.readPoints(), pointsKey = joinStamps(areaKey, ...layers.map((layer) => layer.key));
@@ -22528,16 +22744,17 @@ var RoofLabels = class {
 			this.pointsDone = pointsKey;
 		}
 		this.dirty = true;
+		this.sweep = true;
 		this.stat.candidates = this.candidates.length;
 		this.stat.buildings = this.grid.count;
 		this.stat.collectMs = Math.round((performance.now() - t0) * 10) / 10;
 		map.triggerRepaint();
 	}
-	readGrid({ west, east, north, south, mpu }, minH, missingH, lowMax) {
+	readGrid({ west, east, north, south, mpu }, minH, missingH, lowMax, squeeze) {
 		const grid = new BuildingGrid(24 * mpu);
 		for (const part of this.readTiles("grid", "bld", { sourceLayer: "building" }, "", packFootprints)) for (const { ring, x0, y0, x1, y1, raw } of part) {
 			if (x1 < west || x0 > east || y1 < north || y0 > south) continue;
-			const h = Math.max(minH, Number.isFinite(raw) ? raw : missingH);
+			const h = squeezeHeight(Math.max(minH, Number.isFinite(raw) ? raw : missingH), squeeze);
 			grid.add({
 				ring,
 				x0,
@@ -22619,6 +22836,7 @@ var RoofLabels = class {
 		return kind === "bld" ? 9 + 1.5 * Math.max(0, Math.min(1, (zoom - 17) / 2)) : 11;
 	}
 	measure(text, size, kind) {
+		if (this.pixel) return this.pixel.measure(text, size, kind === "shop" ? 8 : 7, this.pr, wrapText);
 		const key = `${size}|${kind}|${text}`;
 		let found = this.measures.get(key);
 		if (!found) {
@@ -22633,6 +22851,9 @@ var RoofLabels = class {
 		}
 		return found;
 	}
+	lineH(size) {
+		return this.pixel ? this.pixel.lineHeight(size, this.pr) : size * 1.2;
+	}
 	icon(kind) {
 		if (this.icons.has(kind)) return this.icons.get(kind);
 		const image = this.deps.map.getImage(`poi-${kind}`);
@@ -22644,6 +22865,7 @@ var RoofLabels = class {
 			canvas.height = height;
 			canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
 		}
+		if (canvas && this.pixel) canvas = this.pixel.icon(canvas);
 		this.icons.set(kind, canvas);
 		return canvas;
 	}
@@ -22654,6 +22876,13 @@ var RoofLabels = class {
 			this.lastM = null;
 			return;
 		}
+		const pixel = placeLookFor(this.canvas);
+		if (pixel !== this.pixel) {
+			this.pixel?.clear();
+			this.pixel = pixel;
+			this.icons.clear();
+			this.dirty = true;
+		}
 		const map = this.deps.map, view = map.getCanvas(), W = view.clientWidth, H = view.clientHeight, now = performance.now();
 		const moved = !this.lastM || this.lastM.some((value, index) => value !== M[index]);
 		const looks = new Map(Object.keys(LAYERS).map((kind) => [kind, this.look(kind)])), lookKey = JSON.stringify([...looks.values()]);
@@ -22661,6 +22890,7 @@ var RoofLabels = class {
 		this.lookKey = lookKey;
 		if (!moved && !this.dirty && !this.fading && !restyled) return;
 		const zoom = map.getZoom(), pr = Math.min(globalThis.devicePixelRatio || 1, this.deps.phone ? 2 : 3), CW = Math.round(W * pr), CH = Math.round(H * pr);
+		this.pr = pr;
 		if (this.canvas.width !== CW || this.canvas.height !== CH) {
 			this.canvas.width = CW;
 			this.canvas.height = CH;
@@ -22695,7 +22925,11 @@ var RoofLabels = class {
 				}
 				items.push(this.layout(candidate, at.sx, at.sy, zoom));
 			}
-			this.placed = placeBoxes(items.map((item) => item.box), avoid()).map((index) => items[index]);
+			const twin = (index, placed) => placed.some((other) => {
+				const one = items[index].c, two = items[other].c;
+				return one.text === two.text && Math.hypot(one.x - two.x, one.y - two.y) < TWIN_M * mpu;
+			});
+			this.placed = placeBoxes(items.map((item) => item.box), avoid(), 64, pixel ? twin : void 0).map((index) => items[index]);
 			this.placedAt = now;
 			this.dirty = false;
 			this.stat.onScreen = onScreen;
@@ -22728,6 +22962,10 @@ var RoofLabels = class {
 			if (next !== target) this.fading = true;
 			drawn.push([item, next]);
 		}
+		if (pixel && this.sweep && !this.fading) {
+			this.sweep = false;
+			pixel.keepOnly(drawn.map(([item]) => item.lines));
+		}
 		const pen = this.pen;
 		pen.setTransform(1, 0, 0, 1, 0, 0);
 		pen.clearRect(0, 0, CW, CH);
@@ -22743,7 +22981,15 @@ var RoofLabels = class {
 			pen.globalAlpha = value * look.opacity;
 			if (item.c.icon) {
 				const icon = this.icon(item.c.icon);
-				if (icon) pen.drawImage(icon, item.sx - 8, item.sy - 8, 16, 16);
+				if (icon) {
+					const snap = (px) => pixel ? Math.round(px * pr) / pr : px;
+					pen.imageSmoothingEnabled = !pixel;
+					pen.drawImage(icon, snap(item.sx - 8), snap(item.sy - 8), 16, 16);
+				}
+			}
+			if (pixel) {
+				pixel.draw(pen, item.lines, item.sx, this.textTop(item.c.kind, item.sy, item.size, item.lines.length), item.size, pr);
+				continue;
 			}
 			pen.font = `${item.size}px ${FONT}`;
 			pen.lineWidth = look.haloWidth * 2;
@@ -22759,12 +23005,12 @@ var RoofLabels = class {
 		if (this.fading) map.triggerRepaint();
 	}
 	textTop(kind, sy, size, lines) {
-		if (kind === "bld") return sy - lines * size * 1.2 / 2;
+		if (kind === "bld") return sy - lines * this.lineH(size) / 2;
 		return sy + (kind === "shop" ? .75 : .3) * size;
 	}
 	layout(candidate, sx, sy, zoom) {
 		const size = this.textSize(candidate.kind, zoom), { lines, width } = this.measure(candidate.text, size, candidate.kind), pad = PAD[candidate.kind];
-		const top = this.textTop(candidate.kind, sy, size, lines.length), bottom = top + lines.length * size * 1.2;
+		const top = this.textTop(candidate.kind, sy, size, lines.length), bottom = top + lines.length * this.lineH(size);
 		const box = {
 			left: sx - width / 2 - pad,
 			right: sx + width / 2 + pad,
