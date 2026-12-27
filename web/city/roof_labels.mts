@@ -9,7 +9,7 @@
 // 고르기 · 셈(격자 · 가림 · 겹침 · 줄 나누기)은 위쪽 순수 함수 — Node 시험(tests/roof_labels.test.mjs)이 그대로 부른다.
 // 모드 코드 묶음(본체 loadModeKit)으로 받는다 — 첫 화면에서 받지 않는다.
 import type { Map as MapLibre, FilterSpecification } from 'maplibre-gl';
-import { buildingHeightM, squeezeHeight, type BuildingProps, type HeightSqueeze } from '../map/building_props.mts';
+import { buildingHeightM, isLargeUnknownHeight, squeezeHeight, type BuildingProps, type HeightSqueeze } from '../map/building_props.mts';
 import { schoolSignName, SCHOOL_SIGN_ZOOM } from '../map/building_use.mts';   // 학교 건물 이름(옥상 글자 간판과 같은 판정)
 import { lang } from '../i18n/index.mts';
 import { placeLookFor, type PlaceLook } from '../lib/station_signs.mts';   // 레트로 도트 이름(다른 모드는 null — 아래 글자 그대로)
@@ -47,6 +47,12 @@ const packFootprints = (features:{ geometry:GeoJSON.Geometry; properties:Record<
   }
   return found;
 };
+// 윤곽 넓이(메르카토르 단위² — 첫 꼭짓점 기준이라 자릿수를 잃지 않는다)
+function ringArea(ring:Float64Array):number {
+  let twice = 0; const ox = ring[0]!, oy = ring[1]!;
+  for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) twice += (ring[prev]! - ox) * (ring[index + 1]! - oy) - (ring[index]! - ox) * (ring[prev + 1]! - oy);
+  return Math.abs(twice) / 2;
+}
 export function pointInRing(ring:Float64Array, x:number, y:number):boolean {
   let inside = false;
   for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) {
@@ -303,7 +309,7 @@ export class RoofLabels {
     for (const part of this.readTiles('grid', 'bld', { sourceLayer: 'building' }, '', packFootprints)) for (const { ring, x0, y0, x1, y1, raw } of part) {
       if (x1 < west || x0 > east || y1 < north || y0 > south) continue;
       const h = squeezeHeight(Math.max(minH, Number.isFinite(raw) ? raw : missingH), squeeze);
-      grid.add({ ring, x0, y0, x1, y1, h, low: lowMax !== null && h < lowMax });
+      grid.add({ ring, x0, y0, x1, y1, h, low: lowMax !== null && h < lowMax && !isLargeUnknownHeight(raw, ringArea(ring) / (mpu * mpu)) });
     }
     return grid;
   }

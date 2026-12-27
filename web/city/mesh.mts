@@ -14,7 +14,7 @@ export const POSTS = 12;   // (조선) 벽 한 면에 세울 수 있는 기둥 �
 import { signedArea2, area as ringArea, bbox as ringBbox, pointInPolygon, pointInRing, edgeDistance, interiorPoint, simplifyRing, classifyRings, clipRing, ringInBox, insetRing, orientedBox, deepestPoint, triangulate } from './geom.mts';
 import type { OrientedBox, Ring, RingPolygon } from './geom.mts';
 import type { Layer } from './mvt.mts';
-import { buildingBaseM, buildingHeightM, squeezeHeight } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 height · floors / OSM render_height — 지도 3D 건물과 같다)
+import { buildingBaseM, buildingHeightM, isLargeUnknownHeight, squeezeHeight } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 height · floors / OSM render_height — 지도 3D 건물과 같다)
 import { useGroup, publicSignName, publicKind, PUBLIC_MARK_PX, villaName, nbhdUse, schoolSignName, SCHOOL_TRACKING, type UseGroup } from '../map/building_use.mts';   // 국토부 건물 용도 묶음(간판 상가만) · 이름으로 공공 시설 · 빌라 · 학교 가르기
 
 // ── 타입(이 파일이 읽는 칸만 — 도시 팩은 web/modes/basic/city.mts, 모드가 다른 값만 덮는다) ──────────────────
@@ -117,7 +117,7 @@ interface Chunk { lo:number[]; walls:number[]; hi:number[]; inst:InstLists; inst
 // 1단계에서 읽은 외곽 하나
 interface Item {
   item:number; outer:Ring; holes:Ring[]; clipped:boolean; A:number; H:number; minH:number; landuse:string; seed:number; ix:number; iy:number;
-  idLo:number; idHi:number; use:UseGroup | null; floors:number; name:string | null; nbhd:boolean; raw:Ring; rawHoles:Ring[]; fi:number; ri:number; drop?:boolean; containers?:Set<number>; depth?:number; lower?:number;
+  idLo:number; idHi:number; use:UseGroup | null; floors:number; name:string | null; nbhd:boolean; unknownH:boolean; raw:Ring; rawHoles:Ring[]; fi:number; ri:number; drop?:boolean; containers?:Set<number>; depth?:number; lower?:number;
 }
 interface LanduseArea { cls:string; outer:Ring; holes:Ring[]; bbox:[number, number, number, number]; area:number }
 interface FaceView { abut:number; near:number; dist:number; short?:boolean }
@@ -393,8 +393,8 @@ function growCell(c:Cell, x0:number, y0:number, x1:number, y1:number, z:number) 
 }
 class Writer {
   declare cap:number; declare buf:ArrayBuffer; declare f:Float32Array; declare u8:Uint8Array; declare i8:Int8Array; declare n:number; declare kind:number;
-  declare nx:number; declare ny:number; declare nz:number; declare w:Quad; declare b:Quad; declare m:Quad;
-  constructor() { this.cap = 1 << 15; this.buf = new ArrayBuffer(this.cap * STRIDE); this.view(); this.n = 0; this.kind = 0; this.nx = 0; this.ny = 0; this.nz = 1; this.w = [0, 0, 0, 0]; this.b = [0, 0, 0, 0]; this.m = [0, 0, 0, 0] }
+  declare nx:number; declare ny:number; declare nz:number; declare w:Quad; declare b:Quad; declare m:Quad; declare keepLow:number;   // keepLow: 높이를 모르는 큰 건물이면 64 — 이 건물의 모든 꼭짓점 a_misc.w 에 싣는다(셰이더가 저층 숨김에서 뺀다)
+  constructor() { this.cap = 1 << 15; this.buf = new ArrayBuffer(this.cap * STRIDE); this.view(); this.n = 0; this.kind = 0; this.nx = 0; this.ny = 0; this.nz = 1; this.w = [0, 0, 0, 0]; this.b = [0, 0, 0, 0]; this.m = [0, 0, 0, 0]; this.keepLow = 0 }
   view() { this.f = new Float32Array(this.buf); this.u8 = new Uint8Array(this.buf); this.i8 = new Int8Array(this.buf) }
   grow() { const nb = new ArrayBuffer(this.cap * 2 * STRIDE); new Uint8Array(nb).set(this.u8); this.buf = nb; this.cap *= 2; this.view() }
   normal(nx:number, ny:number, nz:number) { this.nx = nx; this.ny = ny; this.nz = nz }
@@ -405,7 +405,7 @@ class Writer {
     this.i8[o + 12] = Math.round(this.nx * 127); this.i8[o + 13] = Math.round(this.ny * 127); this.i8[o + 14] = Math.round(this.nz * 127); this.i8[o + 15] = this.kind;
     const u8 = this.u8; u8[o + 20] = this.w[0]; u8[o + 21] = this.w[1]; u8[o + 22] = this.w[2]; u8[o + 23] = this.w[3];
     u8[o + 24] = this.b[0]; u8[o + 25] = this.b[1]; u8[o + 26] = this.b[2]; u8[o + 27] = this.b[3];
-    u8[o + 28] = this.m[0]; u8[o + 29] = this.m[1]; u8[o + 30] = this.m[2]; u8[o + 31] = this.m[3];
+    u8[o + 28] = this.m[0]; u8[o + 29] = this.m[1]; u8[o + 30] = this.m[2]; u8[o + 31] = this.m[3] | this.keepLow;
     return i;
   }
   bytes() { return this.u8.subarray(0, this.n * STRIDE) }
@@ -559,7 +559,7 @@ export class TileBuilder {
     const seed = this.seedOf(outer, clipped);
     const key = seed + ':' + H; if (this.seen.has(key)) return; this.seen.add(key);   // the same outline twice (duplicate features)
     const item = this.items.length;
-    this.items.push({ item, outer, holes, clipped, A, H, minH, landuse, seed, ix, iy, idLo: cur.idLo, idHi: cur.idHi, use: cur.use, floors: cur.floors, name: cur.name, nbhd: cur.nbhd, raw, rawHoles: poly.holes, fi: this.fi, ri: poly.idx });
+    this.items.push({ item, outer, holes, clipped, A, H, minH, landuse, seed, ix, iy, idLo: cur.idLo, idHi: cur.idHi, use: cur.use, floors: cur.floors, name: cur.name, nbhd: cur.nbhd, unknownH: isLargeUnknownHeight(cur.H, ringArea(raw) * m2), raw, rawHoles: poly.holes, fi: this.fi, ri: poly.idx });
     this.blockers!.push({ ring: raw, item });
   }
   // 학교 건물 겨루기: 넓이가 크면, 같으면 가운데 x · y 가 작은 쪽(nameSign 의 벽 고르기처럼 — 타일마다 좌표가 같은 만큼 옮겨질 뿐이라 이웃 타일도 같은 건물을 고른다)
@@ -674,9 +674,9 @@ export class TileBuilder {
     const litOverride = T.litByLanduse && T.litByLanduse[landuse] != null ? Math.round(T.litByLanduse[landuse]! * 255) : 0;
     // 국토부 층수가 있으면 창 줄 수 = 층수: 셰이더에 층수를 a_misc.y 로 넘기고 a_misc.w 맨 윗 비트(128)로 알린다. 층수가 없으면 a_misc.y 는
     // 땅 쓰임별 밤 불빛 비율(병원 땅 — 팩 night.landuseLitRatio). 둘 다면 불빛 비율은 a_misc.w 의 64 비트 + 팩 값 하나(P.litLand · 셰이더 u_litLand)
-    // — 높이는 층수 있으면 14비트(1638 m 까지), 없으면 16비트. 팩에 불빛 비율 값이 여럿이면 litLand 와 다른 건물은 불빛을 지키고 창 줄은 옛 규칙
+    // — 높이는 14비트(1638 m 까지). 층수가 없을 때 64 비트는 「높이를 모르는 큰 건물」(keepLow — 저층 늦게 보이기에서 뺀다). 팩에 불빛 비율 값이 여럿이면 litLand 와 다른 건물은 불빛을 지키고 창 줄은 옛 규칙
     const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : windowRows(it.floors, P.floorsPerRow);
-    const Hq = Math.min(storeys ? 16383 : 65535, Math.round(H * 10));
+    const Hq = Math.min(16383, Math.round(H * 10));
     const chunk = this.chunks[Math.min(CHUNKS - 1, Math.floor(ix / E * CHUNKS)) + CHUNKS * Math.min(CHUNKS - 1, Math.floor(iy / E * CHUNKS))]!;
     const ctx = { outer, holes, A, H, minH, T, ti, seed, chunk, clipped, landuse, storefront, merged: est.mergedLowrise, mat, item: it.item, ignore: it.containers || null, floors: storeys, use: it.use, name: it.name, nbhd: it.nbhd, raw: it.raw } as BuildCtx;
     const obb = outer.length <= 400 ? orientedBox(outer) : null;   // a slab (long/short ≥ slabAspect): its ends are the short faces
@@ -706,6 +706,7 @@ export class TileBuilder {
     ctx.th = th && th.segs ? { segs: th.segs, half: P.through.portalHalf, near: P.through.near / this.mPerUnit, rq: Math.max(0, Math.min(63, Math.round((th.railM - RAIL_Q.base) / RAIL_Q.step))) } : null;
     W.b = [seed & 255, (seed >>> 8) & 255, ti | (crown << 3) | (T.famFacade ? 32 : 0), (est.mergedLowrise ? FLAG.MERGED : 0) | (storefront ? FLAG.STOREFRONT : 0) | (cwQ << 4)];
     W.m = storeys ? [mat, storeys, Hq & 255, (Hq >>> 8) | 128 | (litBit ? 64 : 0)] : [mat, litOverride, Hq & 255, Hq >>> 8];
+    W.keepLow = it.unknownH ? 64 : 0;
     this.count++; chunk.n++;
     if (P.race && (cityPart('race') as BuildingPart).building(this, ctx, unit)) return;   // 스타크래프트: 종족 건물(못 지으면 아래 보통 건물)
     if (P.nation && (cityPart('nation') as BuildingPart).building(this, ctx, unit)) return;   // 나라 모드: 그 나라 건물(고른 몇 채만)

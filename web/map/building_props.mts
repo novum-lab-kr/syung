@@ -17,6 +17,11 @@ export function buildingHeightM(props:BuildingProps):number {
   const osm = Number(props.render_height);
   return props.render_height != null && Number.isFinite(osm) ? osm : NaN;
 }
+// 높이를 모르는 큰 건물인가(바깥 윤곽 넓이 m²). 국토부 자료에 높이 · 층수가 빈 아파트 단지가 있다(수락리버시티 …) — 기본값 9 m 로 세우지만
+// 「저층」인지는 모르니 저층 늦게 보이기(모드 설정 city.lowRise)로 숨기지 않는다(2026-12-27 — 롤코 줌 17 에서 단지가 바닥만 보였다).
+// 작은 것(경비실 · 창고 — 높이 모르는 건물의 절반 남짓이 50 m² 미만)은 저층처럼 숨긴다. 건물 메시(city/mesh.mts)와 지붕 이름표(city/roof_labels.mts)가 같이 쓴다
+export const UNKNOWN_HEIGHT_MIN_M2 = 100;
+export const isLargeUnknownHeight = (rawHeightM:number, footprintM2:number):boolean => !Number.isFinite(rawHeightM) && footprintM2 >= UNKNOWN_HEIGHT_MIN_M2;
 // 바닥 높이(OSM 의 위층만 있는 부분 — 국토부 자료는 늘 땅에서)
 export function buildingBaseM(props:BuildingProps):number {
   const base = Number(props.render_min_height);
