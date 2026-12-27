@@ -1,5 +1,5 @@
 import { lang } from "../i18n/index.mjs";
-import { buildingHeightM, squeezeHeight } from "../map/building_props.mjs";
+import { buildingHeightM, isLargeUnknownHeight, squeezeHeight } from "../map/building_props.mjs";
 import { schoolSignName } from "../map/building_use.mjs";
 import { pickTag, splitPicked } from "../map/shops.mjs";
 import { createTileReader, createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
@@ -41,6 +41,12 @@ var packFootprints = (features) => {
 	}
 	return found;
 };
+function ringArea(ring) {
+	let twice = 0;
+	const ox = ring[0], oy = ring[1];
+	for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) twice += (ring[prev] - ox) * (ring[index + 1] - oy) - (ring[index] - ox) * (ring[prev + 1] - oy);
+	return Math.abs(twice) / 2;
+}
 function pointInRing(ring, x, y) {
 	let inside = false;
 	for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) {
@@ -413,7 +419,7 @@ var RoofLabels = class {
 				x1,
 				y1,
 				h,
-				low: lowMax !== null && h < lowMax
+				low: lowMax !== null && h < lowMax && !isLargeUnknownHeight(raw, ringArea(ring) / (mpu * mpu))
 			});
 		}
 		return grid;

@@ -1,4 +1,4 @@
-import { buildingBaseM, buildingHeightM, squeezeHeight } from "../map/building_props.mjs";
+import { buildingBaseM, buildingHeightM, isLargeUnknownHeight, squeezeHeight } from "../map/building_props.mjs";
 import { PUBLIC_MARK_PX, SCHOOL_TRACKING, nbhdUse, publicKind, publicSignName, schoolSignName, useGroup, villaName } from "../map/building_use.mjs";
 import { cityPart } from "./parts.mjs";
 import { LANDMARKS, landmarkMerc } from "./landmarks_data.mjs";
@@ -714,6 +714,7 @@ var Writer = class {
 			0,
 			0
 		];
+		this.keepLow = 0;
 	}
 	view() {
 		this.f = new Float32Array(this.buf);
@@ -755,7 +756,7 @@ var Writer = class {
 		u8[o + 28] = this.m[0];
 		u8[o + 29] = this.m[1];
 		u8[o + 30] = this.m[2];
-		u8[o + 31] = this.m[3];
+		u8[o + 31] = this.m[3] | this.keepLow;
 		return i;
 	}
 	bytes() {
@@ -1077,6 +1078,7 @@ var TileBuilder = class {
 			floors: cur.floors,
 			name: cur.name,
 			nbhd: cur.nbhd,
+			unknownH: isLargeUnknownHeight(cur.H, area(raw) * m2),
 			raw,
 			rawHoles: poly.holes,
 			fi: this.fi,
@@ -1245,7 +1247,7 @@ var TileBuilder = class {
 		const W = this.W, storefront = T.storefront ? T.storefront.includes(landuse) : false;
 		const litOverride = T.litByLanduse && T.litByLanduse[landuse] != null ? Math.round(T.litByLanduse[landuse] * 255) : 0;
 		const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : windowRows(it.floors, P.floorsPerRow);
-		const Hq = Math.min(storeys ? 16383 : 65535, Math.round(H * 10));
+		const Hq = Math.min(16383, Math.round(H * 10));
 		const chunk = this.chunks[Math.min(3, Math.floor(ix / E * 4)) + 4 * Math.min(3, Math.floor(iy / E * 4))];
 		const ctx = {
 			outer,
@@ -1338,6 +1340,7 @@ var TileBuilder = class {
 			Hq & 255,
 			Hq >>> 8
 		];
+		W.keepLow = it.unknownH ? 64 : 0;
 		this.count++;
 		chunk.n++;
 		if (P.race && cityPart("race").building(this, ctx, unit)) return;

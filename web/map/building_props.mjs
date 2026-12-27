@@ -11,6 +11,7 @@ function buildingHeightM(props) {
 	const osm = Number(props.render_height);
 	return props.render_height != null && Number.isFinite(osm) ? osm : NaN;
 }
+var isLargeUnknownHeight = (rawHeightM, footprintM2) => !Number.isFinite(rawHeightM) && footprintM2 >= 100;
 function buildingBaseM(props) {
 	const base = Number(props.render_min_height);
 	return props.render_min_height != null && Number.isFinite(base) && base > 0 ? base : 0;
@@ -425,4 +426,4 @@ function readGeometry(bytes, start, end) {
 		else if (id !== 7) throw new Error(`모르는 도형 명령 ${id}`);
 	}
 }
-export { FLOOR_M, buildingBaseM, buildingHeightExpr, buildingHeightM, buildingLabel, buildingNamePoints, isBuildingTile, nearBox, squeezeHeight };
+export { FLOOR_M, buildingBaseM, buildingHeightExpr, buildingHeightM, buildingLabel, buildingNamePoints, isBuildingTile, isLargeUnknownHeight, nearBox, squeezeHeight };

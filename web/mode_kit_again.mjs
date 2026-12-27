@@ -6,7 +6,7 @@ import { passagePoints } from "./map/real_roads.mjs";
 import { PUBLIC_KIND, PUBLIC_MARK_PX, SCHOOL_TRACKING, nbhdUse, publicKind, publicSignName, schoolSignName, useGroup, villaName } from "./map/building_use.mjs";
 import { PAPER_GLSL, wirePaper } from "./lib/paper_grain.mjs";
 import { cityFarFade, cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./city/zoom_gate.mjs";
-import { buildingBaseM, buildingHeightM, squeezeHeight } from "./map/building_props.mjs";
+import { buildingBaseM, buildingHeightM, isLargeUnknownHeight, squeezeHeight } from "./map/building_props.mjs";
 import { PEN_LINES_GLSL } from "./lib/pen_lines.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
 import { compileProgram } from "./city/traffic.mjs";
@@ -1440,6 +1440,7 @@ var Writer = class {
 			0,
 			0
 		];
+		this.keepLow = 0;
 	}
 	view() {
 		this.f = new Float32Array(this.buf);
@@ -1481,7 +1482,7 @@ var Writer = class {
 		u8[o + 28] = this.m[0];
 		u8[o + 29] = this.m[1];
 		u8[o + 30] = this.m[2];
-		u8[o + 31] = this.m[3];
+		u8[o + 31] = this.m[3] | this.keepLow;
 		return i;
 	}
 	bytes() {
@@ -1803,6 +1804,7 @@ var TileBuilder = class {
 			floors: cur.floors,
 			name: cur.name,
 			nbhd: cur.nbhd,
+			unknownH: isLargeUnknownHeight(cur.H, area(raw) * m2),
 			raw,
 			rawHoles: poly.holes,
 			fi: this.fi,
@@ -1971,7 +1973,7 @@ var TileBuilder = class {
 		const W = this.W, storefront = T.storefront ? T.storefront.includes(landuse) : false;
 		const litOverride = T.litByLanduse && T.litByLanduse[landuse] != null ? Math.round(T.litByLanduse[landuse] * 255) : 0;
 		const litBit = litOverride && litOverride === P.litLand, storeys = litOverride && !litBit ? 0 : windowRows(it.floors, P.floorsPerRow);
-		const Hq = Math.min(storeys ? 16383 : 65535, Math.round(H * 10));
+		const Hq = Math.min(16383, Math.round(H * 10));
 		const chunk = this.chunks[Math.min(3, Math.floor(ix / E * 4)) + 4 * Math.min(3, Math.floor(iy / E * 4))];
 		const ctx = {
 			outer,
@@ -2064,6 +2066,7 @@ var TileBuilder = class {
 			Hq & 255,
 			Hq >>> 8
 		];
+		W.keepLow = it.unknownH ? 64 : 0;
 		this.count++;
 		chunk.n++;
 		if (P.race && cityPart("race").building(this, ctx, unit)) return;
@@ -6108,14 +6111,15 @@ out vec3 v_n;out float v_z;out float v_u;out vec2 v_wm;flat out vec4 v_wall;flat
 uniform vec4 u_xv;flat out float v_back;
 #endif
 void main(){
-  float kind=floor(a_nk.w*127.0+0.5),H=(a_misc.z+mod(a_misc.w,a_misc.w>=128.0?64.0:128.0)*256.0)*0.1,z=a_z;
+  float kind=floor(a_nk.w*127.0+0.5),H=(a_misc.z+mod(a_misc.w,64.0)*256.0)*0.1,z=a_z;
   if(kind==3.0)z=a_u+(a_z-a_u)*u_detail.x;   // roof plant grows out of the roof as the view comes closer
   if(kind==5.0)z=a_u+(a_z-a_u)*u_detail.y;   // awnings likewise
   if(kind==7.0){float z0=a_misc.y*0.2;z=z0+(a_z-z0)*u_detail.y;}   // 간판도(밑면 z0 에서 자라난다)
   z*=u_grow;
   vec4 pos=u_matrix*vec4(a_xy,z*u_mpu,1.0);
   if(H>=u_maxH)pos=vec4(0.0,0.0,2.0,1.0);   // the towers that are rides on the coaster: not drawn
-  if(H<u_low.x&&(a_bld.x+a_bld.y*256.0)/65536.0>=u_low.y)pos=vec4(0.0,0.0,2.0,1.0);   // 저층(높이 u_low.x 미만): 확대해야 보인다 — 건물 씨앗 차례로 u_low.y 비율만(set lowRise)
+  bool lateLow=H<u_low.x&&!(a_misc.w>=64.0&&a_misc.w<128.0)&&(a_bld.x+a_bld.y*256.0)/65536.0>=u_low.y;   // a_misc.w 64 비트(층수 없을 때) = 높이를 모르는 큰 건물: 저층으로 치지 않는다(mesh.mts keepLow)
+  if(lateLow)pos=vec4(0.0,0.0,2.0,1.0);   // 저층(높이 u_low.x 미만): 확대해야 보인다 — 건물 씨앗 차례로 u_low.y 비율만(set lowRise)
 #ifdef WC_LINES
   // 펜 그림: 카메라를 등진 벽은 윗변만 남긴 가는 띠로 접어 지붕 위로 조금 올린다 — 지붕 뒤쪽 끝의 펜 선(벽 자체는 지붕 뒤라 안 보인다)
   v_back=0.0;
@@ -6126,7 +6130,7 @@ void main(){
       float corner=a_u>len*0.5?step(128.0,a_wall.w):-mod(floor(a_wall.w/64.0),2.0);if((int(a_bld.w+0.5)&1)!=0)corner=0.0;
       bool high=a_z>H-0.05;vec2 side=vec2(-way.y,way.x);if(side.y<0.0)side=-side;
       pos=top;pos.xy+=(side*(high?mix(0.8,1.7,smoothstep(12.0,60.0,room)):-0.3)+way*corner*min(4.0,room*0.05))*px*top.w;pos.z-=6e-5*top.w;if(top.w<1e-5||room>1e5)pos=top;   // 카메라 뒤로 넘어간 꼭짓점: 띠를 접어 없앤다(그대로 두면 화면을 덮는다)
-      if(H>=u_maxH||(H<u_low.x&&(a_bld.x+a_bld.y*256.0)/65536.0>=u_low.y)||u_grow<0.02)pos=vec4(0.0,0.0,2.0,1.0);
+      if(H>=u_maxH||lateLow||u_grow<0.02)pos=vec4(0.0,0.0,2.0,1.0);
     }
   }
 #endif
@@ -6417,7 +6421,7 @@ vec3 skin(vec3 col,vec3 glow,float seed){
 #ifdef WATERCOLOR${WATERCOLOR_GLSL}#endif
 void shade(){
   int kind=int(v_kind+0.5),tv=int(v_bld.z+0.5),type=tv&7,crown=(tv>>3)&3,flags=int(v_bld.w+0.5),slot=int(v_misc.x+0.5);bool famFac=(tv&32)!=0;
-  float seed=v_bld.x+v_bld.y*256.0,H=(v_misc.z+mod(v_misc.w,v_misc.w>=128.0?64.0:128.0)*256.0)*0.1,storeys=v_misc.w>=128.0?v_misc.y:0.0;   // storeys: 국토부 층수(a_misc.w 맨 윗 비트가 켜졌을 때 a_misc.y — mesh.mts storeyRows)
+  float seed=v_bld.x+v_bld.y*256.0,H=(v_misc.z+mod(v_misc.w,64.0)*256.0)*0.1,storeys=v_misc.w>=128.0?v_misc.y:0.0;   // storeys: 국토부 층수(a_misc.w 맨 윗 비트가 켜졌을 때 a_misc.y — mesh.mts storeyRows)
   bool night=u_shade.z>0.5;
   vec3 n=normalize(v_n);
   // light: a world direction; faces away from it at most u_shade.x darker (linear), roofs up to u_shade.y brighter
@@ -6773,7 +6777,7 @@ void main(){
   float f=xray();if(f<0.01)discard;
   shade();
   int kind=int(v_kind+0.5);float a=u_xa.x;
-  if(kind==0||kind==6){float H=(v_misc.z+mod(v_misc.w,v_misc.w>=128.0?64.0:128.0)*256.0)*0.1,len=(v_wall.y+v_wall.z*256.0)*0.05;bool absU=(int(v_bld.w+0.5)&1)!=0;
+  if(kind==0||kind==6){float H=(v_misc.z+mod(v_misc.w,64.0)*256.0)*0.1,len=(v_wall.y+v_wall.z*256.0)*0.05;bool absU=(int(v_bld.w+0.5)&1)!=0;
     float dz=(H-v_z)/max(wz,1e-4),du=absU?1e4:min(v_u,len-v_u)/max(wu,1e-4);a=mix(u_xa.y,a,smoothstep(u_xa.z,u_xa.z+1.0,min(dz,du)));}
   else if(kind==2)a=u_xa.y;
   a=mix(1.0,a,f);o=vec4(o.rgb*a,a);
@@ -7272,7 +7276,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-ClM4SFg2.js", kitFileUrl("city/buildings.mjs")).href,
+					new URL("../assets/worker-IF91hiWI.js", kitFileUrl("city/buildings.mjs")).href,
 					"" + kitFileUrl("city/buildings.mjs")
 				), { type: "module" });
 				w.busy = null;
@@ -22957,6 +22961,12 @@ var packFootprints = (features) => {
 	}
 	return found;
 };
+function ringArea(ring) {
+	let twice = 0;
+	const ox = ring[0], oy = ring[1];
+	for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) twice += (ring[prev] - ox) * (ring[index + 1] - oy) - (ring[index] - ox) * (ring[prev + 1] - oy);
+	return Math.abs(twice) / 2;
+}
 function pointInRing(ring, x, y) {
 	let inside = false;
 	for (let index = 0, prev = ring.length - 2; index < ring.length; prev = index, index += 2) {
@@ -23329,7 +23339,7 @@ var RoofLabels = class {
 				x1,
 				y1,
 				h,
-				low: lowMax !== null && h < lowMax
+				low: lowMax !== null && h < lowMax && !isLargeUnknownHeight(raw, ringArea(ring) / (mpu * mpu))
 			});
 		}
 		return grid;
