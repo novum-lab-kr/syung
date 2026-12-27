@@ -532,9 +532,88 @@ function buildRoadTile(roads, ofm, at) {
 	}
 	return out;
 }
+// web/map/building_props.mts
+const FLOOR_M = 3.2;
+const positive = (value) => {
+	const n = Number(value);
+	return value != null && Number.isFinite(n) && n > 0 ? n : NaN;
+};
+function buildingHeightM(props) {
+	const height = positive(props.height), floors = positive(props.floors);
+	if (height > 0 && !(floors > 0 && height / floors > 10)) return height;
+	if (floors > 0) return floors * FLOOR_M;
+	const osm = Number(props.render_height);
+	return props.render_height != null && Number.isFinite(osm) ? osm : NaN;
+}
+function buildingBaseM(props) {
+	const base = Number(props.render_min_height);
+	return props.render_min_height != null && Number.isFinite(base) && base > 0 ? base : 0;
+}
+[
+	"근린생활시설",
+	"근생",
+	"다세대주택",
+	"다가구주택",
+	"단독주택",
+	"공동주택",
+	"연립주택",
+	"주택",
+	"다세대",
+	"다가구",
+	"연립",
+	"일반음식점",
+	"휴게음식점",
+	"음식점",
+	"사무소",
+	"사무실",
+	"업무시설",
+	"창고시설",
+	"창고",
+	"공장",
+	"상가",
+	"점포",
+	"주차장",
+	"경비실",
+	"관리동",
+	"관리사무소",
+	"부속건물",
+	"부속동",
+	"화장실",
+	"기계실",
+	"전기실",
+	"노유자시설",
+	"교육연구시설",
+	"판매시설",
+	"숙박시설",
+	"위락시설",
+	"종교시설",
+	"의료시설",
+	"운동시설",
+	"축사",
+	"차고",
+	"오피스텔",
+	"아파트",
+	"빌라",
+	"원룸",
+	"도시형생활주택",
+	"근생시설",
+	"빌딩",
+	"임대주택",
+	"복합주택",
+	"다중주택"
+].flatMap((word) => word === "근린생활시설" ? [
+	"제1종",
+	"제2종",
+	"1종",
+	"2종",
+	""
+].map((kind) => kind + word) : [word]).sort((left, right) => right.length - left.length);
 // web/map/building_merge.mts
 const GRID = 512;
 const OVERLAP_SHARE = .3;
+const SAME_SHARE = .5;
+const OTHER_SHARE = .2;
+const OFM_DEFAULT_M = 5;
 function eachCell(rings, cell, visit) {
 	let top = Infinity, bottom = -Infinity;
 	for (const ring of rings) for (const [, y] of ring) {
@@ -568,28 +647,139 @@ function centerCell(rings, cell) {
 	const col = Math.floor(sumX / outer.length / cell), row = Math.floor(sumY / outer.length / cell);
 	return col >= 0 && col < GRID && row >= 0 && row < GRID ? row * GRID + col : -1;
 }
+function signedArea(ring) {
+	let twice = 0;
+	for (let i = 1; i < ring.length; i++) twice += ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1];
+	return twice / 2;
+}
+function shapeOf(rings) {
+	let area = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+	for (const ring of rings) {
+		area += signedArea(ring);
+		for (const [x, y] of ring) {
+			x0 = Math.min(x0, x);
+			y0 = Math.min(y0, y);
+			x1 = Math.max(x1, x);
+			y1 = Math.max(y1, y);
+		}
+	}
+	return {
+		rings,
+		area: Math.abs(area),
+		x0,
+		y0,
+		x1,
+		y1
+	};
+}
+function splitPolygons(rings) {
+	const out = [];
+	let outerSign = 0;
+	for (const ring of rings) {
+		const sign = Math.sign(signedArea(ring));
+		if (!sign) continue;
+		outerSign ||= sign;
+		if (sign === outerSign) out.push([ring]);
+		else out.at(-1).push(ring);
+	}
+	return out;
+}
+function crossings(rings, y) {
+	const cross = [];
+	for (const ring of rings) for (let i = 1; i < ring.length; i++) {
+		const [ax, ay] = ring[i - 1], [bx, by] = ring[i];
+		if (ay <= y !== by <= y) cross.push(ax + (y - ay) / (by - ay) * (bx - ax));
+	}
+	return cross.sort((left, right) => left - right);
+}
+function sharedArea(one, two) {
+	const top = Math.max(one.y0, two.y0), bottom = Math.min(one.y1, two.y1);
+	if (bottom <= top || Math.min(one.x1, two.x1) <= Math.max(one.x0, two.x0)) return 0;
+	const rows = Math.ceil(bottom - top), step = (bottom - top) / rows;
+	let sum = 0;
+	for (let row = 0; row < rows; row++) {
+		const y = top + (row + .5) * step, left = crossings(one.rings, y), right = crossings(two.rings, y);
+		for (let i = 0, k = 0; i + 1 < left.length && k + 1 < right.length;) {
+			sum += Math.max(0, Math.min(left[i + 1], right[k + 1]) - Math.max(left[i], right[k]));
+			if (left[i + 1] < right[k + 1]) i += 2;
+			else k += 2;
+		}
+	}
+	return sum * step;
+}
+const INDEX = 32;
+function shapeIndex(items, extent) {
+	const cells = /* @__PURE__ */ new Map(), slot = (value) => Math.min(31, Math.max(0, Math.floor(value / extent * INDEX)));
+	const visit = (at, each) => {
+		for (let row = slot(at.y0); row <= slot(at.y1); row++) for (let col = slot(at.x0); col <= slot(at.x1); col++) each(row * INDEX + col);
+	};
+	for (const item of items) visit(item.shape, (key) => {
+		const list = cells.get(key);
+		if (list) list.push(item);
+		else cells.set(key, [item]);
+	});
+	return (at) => {
+		const found = /* @__PURE__ */ new Set();
+		visit(at, (key) => {
+			for (const item of cells.get(key) ?? []) found.add(item);
+		});
+		return found;
+	};
+}
+function fillHeights(own, osm, extent) {
+	const unknown = own.filter(({ shape, feat }) => shape.area > 0 && Number.isNaN(buildingHeightM(feat.props)));
+	if (!unknown.length || !osm.length) return 0;
+	const osmNear = shapeIndex(osm, extent), ownNear = shapeIndex(own, extent), found = [];
+	for (const building of unknown) {
+		const { shape } = building, shares = [...osmNear(shape)].map((item) => ({
+			item,
+			area: sharedArea(shape, item.shape)
+		}));
+		const match = shares.find(({ item, area }) => area >= shape.area * SAME_SHARE && area >= item.shape.area * SAME_SHARE);
+		if (!match) continue;
+		const { heightM, baseM, shape: osmShape } = match.item;
+		if (!(heightM > 0) || heightM === OFM_DEFAULT_M || baseM > 0) continue;
+		if (shares.some(({ item, area }) => item.heightM !== heightM && area > shape.area * OTHER_SHARE)) continue;
+		if ([...ownNear(osmShape)].some((other) => other !== building && sharedArea(other.shape, osmShape) > osmShape.area * OTHER_SHARE)) continue;
+		found.push([building, heightM]);
+	}
+	for (const [{ feat }, heightM] of found) feat.props = {
+		...feat.props,
+		render_height: heightM
+	};
+	return found.length;
+}
 const cleanProps = (props) => Object.fromEntries(Object.entries(props).filter((entry) => entry[1] !== null));
 function mergeBuildingTiles(kr, ofm) {
 	const own = readLayer(kr, "building"), extra = readLayer(ofm, "building");
 	if (!extra.feats.length) return kr;
 	const extent = own.extent, cell = extent / GRID, scale = extent / extra.extent;
-	const taken = new Uint8Array(GRID * GRID), ownFeats = [];
+	const taken = new Uint8Array(GRID * GRID), ownBuildings = [];
 	for (const feat of own.feats) {
 		if (feat.type !== 3) continue;
 		const rings = ringsOf(feat.geom);
 		eachCell(rings, cell, (index) => {
 			taken[index] = 1;
 		});
-		ownFeats.push({
-			type: 3,
-			parts: rings,
-			props: cleanProps(feat.props)
+		ownBuildings.push({
+			shape: shapeOf(rings),
+			feat: {
+				type: 3,
+				parts: rings,
+				props: cleanProps(feat.props)
+			}
 		});
 	}
-	const added = [];
+	const added = [], osm = [];
 	for (const feat of extra.feats) {
 		if (feat.type !== 3) continue;
 		const rings = ringsOf(feat.geom).map((ring) => ring.map(([x, y]) => [Math.round(x * scale), Math.round(y * scale)]));
+		const heightM = buildingHeightM(feat.props), baseM = buildingBaseM(feat.props);
+		for (const polygon of splitPolygons(rings)) osm.push({
+			shape: shapeOf(polygon),
+			heightM,
+			baseM
+		});
 		let cells = 0, covered = 0;
 		eachCell(rings, cell, (index) => {
 			cells++;
@@ -608,8 +798,9 @@ function mergeBuildingTiles(kr, ofm) {
 			props: cleanProps(feat.props)
 		});
 	}
-	if (!added.length) return kr;
-	return encodeLayer("building", [...ownFeats, ...added], extent);
+	const filled = fillHeights(ownBuildings, osm, extent);
+	if (!added.length && !filled) return kr;
+	return encodeLayer("building", [...ownBuildings.map(({ feat }) => feat), ...added], extent);
 }
 // web/map/tile_worker.mts
 function runTileJob(job) {
