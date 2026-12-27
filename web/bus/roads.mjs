@@ -1,8 +1,8 @@
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
 import { measureLines, roadAreaIndex } from "../city/road_width.mjs";
+import { RoadGraph } from "../city/traffic.mjs";
 import { busMercator } from "./mesh.mjs";
 import { busPointAt } from "./motion.mjs";
-import { RoadGraph } from "../city/traffic.mjs";
 // web/bus/roads.mts
 var EARTH = 40075016.68557849;
 var LAT = 37.5665;

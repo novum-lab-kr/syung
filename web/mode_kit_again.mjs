@@ -9,8 +9,8 @@ import { cityFarFade, cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./
 import { buildingBaseM, buildingHeightM, squeezeHeight } from "./map/building_props.mjs";
 import { PEN_LINES_GLSL } from "./lib/pen_lines.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
-import { lookEdges, shaderLook, styledShaders } from "./lib/shader_look.mjs";
 import { compileProgram } from "./city/traffic.mjs";
+import { lookEdges, shaderLook, styledShaders } from "./lib/shader_look.mjs";
 import { MERC_ORIGIN, MU, toM } from "./city/life.mjs";
 import { BULB_FS, BULB_PAL, BULB_TWINKLE, NEON, ORIGIN, RIBBON, RIBBON_FS, bulbSize, compile, hexRGB, lightsOff, lightsOn } from "./modes/coaster/night.mjs";
 import { PARK_DEFAULTS } from "./modes/basic/park.mjs";
@@ -8857,15 +8857,7 @@ void main(){
 		groves = [];
 		init(gl) {
 			this.gl = gl;
-			this.p = compileProgram(gl, VS$11, FS$9);
-			this.u = Object.fromEntries([
-				"u_matrix",
-				"u_mu",
-				"u_grow",
-				"u_at",
-				"u_time",
-				"u_col"
-			].map((name) => [name, gl.getUniformLocation(this.p, name)]));
+			this.program(gl);
 			for (const data of [buildSolid(), buildPool()]) {
 				const b = gl.createBuffer();
 				gl.bindBuffer(gl.ARRAY_BUFFER, b);
@@ -8876,6 +8868,20 @@ void main(){
 					n: data.length / TORCH_STRIDE
 				});
 			}
+		}
+		program(gl) {
+			const { vs, fs } = styledShaders("torch", VS$11, FS$9);
+			this.look = shaderLook();
+			this.p = compileProgram(gl, vs, fs);
+			wirePaper(gl, this.p);
+			this.u = Object.fromEntries([
+				"u_matrix",
+				"u_mu",
+				"u_grow",
+				"u_at",
+				"u_time",
+				"u_col"
+			].map((name) => [name, gl.getUniformLocation(this.p, name)]));
 		}
 		addGrove(zone, lngLat, points) {
 			if (this.groves.some((each) => each.zone === zone)) return;
@@ -8938,6 +8944,10 @@ void main(){
 		}
 		render(gl, MT, { dark, grow }) {
 			if (!dark || !this.groves.length) return;
+			if (this.look !== shaderLook()) {
+				gl.deleteProgram(this.p);
+				this.program(gl);
+			}
 			const u = this.u;
 			gl.useProgram(this.p);
 			gl.uniformMatrix4fv(u.u_matrix, false, MT);

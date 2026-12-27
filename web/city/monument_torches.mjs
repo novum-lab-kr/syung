@@ -1,4 +1,6 @@
+import { wirePaper } from "../lib/paper_grain.mjs";
 import { compileProgram } from "./traffic.mjs";
+import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { MU, toM } from "./life.mjs";
 import { splitPoints } from "./monument_cells.mjs";
 // web/city/monument_torches.mts
@@ -192,15 +194,7 @@ var PalaceTorches = class {
 	groves = [];
 	init(gl) {
 		this.gl = gl;
-		this.p = compileProgram(gl, VS, FS);
-		this.u = Object.fromEntries([
-			"u_matrix",
-			"u_mu",
-			"u_grow",
-			"u_at",
-			"u_time",
-			"u_col"
-		].map((name) => [name, gl.getUniformLocation(this.p, name)]));
+		this.program(gl);
 		for (const data of [buildSolid(), buildPool()]) {
 			const b = gl.createBuffer();
 			gl.bindBuffer(gl.ARRAY_BUFFER, b);
@@ -211,6 +205,20 @@ var PalaceTorches = class {
 				n: data.length / TORCH_STRIDE
 			});
 		}
+	}
+	program(gl) {
+		const { vs, fs } = styledShaders("torch", VS, FS);
+		this.look = shaderLook();
+		this.p = compileProgram(gl, vs, fs);
+		wirePaper(gl, this.p);
+		this.u = Object.fromEntries([
+			"u_matrix",
+			"u_mu",
+			"u_grow",
+			"u_at",
+			"u_time",
+			"u_col"
+		].map((name) => [name, gl.getUniformLocation(this.p, name)]));
 	}
 	addGrove(zone, lngLat, points) {
 		if (this.groves.some((each) => each.zone === zone)) return;
@@ -273,6 +281,10 @@ var PalaceTorches = class {
 	}
 	render(gl, MT, { dark, grow }) {
 		if (!dark || !this.groves.length) return;
+		if (this.look !== shaderLook()) {
+			gl.deleteProgram(this.p);
+			this.program(gl);
+		}
 		const u = this.u;
 		gl.useProgram(this.p);
 		gl.uniformMatrix4fv(u.u_matrix, false, MT);

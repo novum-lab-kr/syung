@@ -123,6 +123,7 @@ import { applyWatercolorGround } from "./modes/sketch/ground.mjs";
 import { strokeLook } from "./modes/sketch/strokes.mjs";
 import { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signCollisionLayout, signRows, signTextSize } from "./lib/station_signs.mjs";
 import { applyWatercolorLabels } from "./modes/sketch/labels.mjs";
+import { applyPenMarks } from "./modes/sketch/pen_marks.mjs";
 import { setShaderLook } from "./lib/shader_look.mjs";
 import "./modes/watercolor/style.mjs";
 import watercolor_default from "./modes/watercolor/index.mjs";
@@ -3333,10 +3334,7 @@ map.on("load", () => {
 				journeyMap.displayedRoute = null;
 				journeyMap.busRouteFocus = false;
 				journeyMap.routeBounds = null;
-				map.getSource("journey")?.setData({
-					type: "FeatureCollection",
-					features: []
-				});
+				journeyMap.emptyRoute();
 				focusRoute(false);
 			}
 		},
@@ -3789,6 +3787,11 @@ function syncWatercolor() {
 		onFont: applyTheme
 	});
 	setShaderLook(stroke ? strokeLook(stroke, font) : null);
+	applyPenMarks(map, {
+		on: stroke === "ink",
+		theme: effectiveTheme(),
+		here: () => myLocation
+	});
 	applyWatercolorGround(map, {
 		on: !!pack.watercolor && cityOn(),
 		theme: effectiveTheme(),

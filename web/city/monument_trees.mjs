@@ -1,6 +1,6 @@
 import { wirePaper } from "../lib/paper_grain.mjs";
-import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { compileProgram } from "./traffic.mjs";
+import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { MU, toM } from "./life.mjs";
 import { edgeMasks, splitPoints } from "./monument_cells.mjs";
 // web/city/monument_trees.mts

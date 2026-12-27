@@ -1,3 +1,5 @@
+import { wirePaper } from "../lib/paper_grain.mjs";
+import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 // web/map/avatar.mts
 var RAD = Math.PI / 180;
 var AVATAR_SIZE = .7;
@@ -347,11 +349,20 @@ var AvatarRenderer = class {
 		this.matrix = /* @__PURE__ */ new Float32Array(16);
 	}
 	init(gl) {
-		if (this.gl === gl && this.p) return;
+		if (this.gl === gl && this.p && this.look === shaderLook()) return;
+		if (this.gl === gl && this.p) {
+			gl.deleteProgram(this.p);
+			if (this.beam) {
+				gl.deleteProgram(this.beam.p);
+				gl.deleteVertexArray(this.beam.vao);
+			}
+		} else this.meshes = /* @__PURE__ */ new Map();
+		const { vs, fs } = styledShaders("avatar", VS, FS);
+		this.look = shaderLook();
 		this.gl = gl;
-		this.p = buildProgram(gl, VS, FS);
-		this.meshes = /* @__PURE__ */ new Map();
+		this.p = buildProgram(gl, vs, fs);
 		this.beam = null;
+		wirePaper(gl, this.p);
 		this.u = Object.fromEntries([
 			"matrix",
 			"pose",
@@ -490,7 +501,7 @@ var AvatarRenderer = class {
 	renderBeam(gl, matrix, { world, origin, yaw, zoom, faint, dark = false }) {
 		this.init(gl);
 		if (!this.beam) {
-			const p = buildProgram(gl, BEAM_VS, BEAM_FS);
+			const { vs, fs } = styledShaders("beam", BEAM_VS, BEAM_FS), p = buildProgram(gl, vs, fs);
 			this.beam = {
 				p,
 				vao: gl.createVertexArray(),

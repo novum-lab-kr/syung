@@ -148,7 +148,10 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 		});
 		const data = {
 			type: "FeatureCollection",
-			features: [...feats, ...pts]
+			features: feats
+		}, dots = {
+			type: "FeatureCollection",
+			features: pts
 		};
 		routeData = data;
 		if (!map.getSource("journey")) {
@@ -181,6 +184,10 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 			map.addSource("journey", {
 				type: "geojson",
 				data
+			});
+			map.addSource("journey-dots", {
+				type: "geojson",
+				data: dots
 			});
 			map.addLayer({
 				id: "journey-casing",
@@ -295,7 +302,7 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 			map.addLayer({
 				id: "journey-stop",
 				type: "circle",
-				source: "journey",
+				source: "journey-dots",
 				filter: [
 					"==",
 					["get", "kind"],
@@ -306,7 +313,7 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 			map.addLayer({
 				id: "journey-ends",
 				type: "circle",
-				source: "journey",
+				source: "journey-dots",
 				filter: [
 					"in",
 					["get", "kind"],
@@ -319,10 +326,13 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 					"circle-stroke-width": 3
 				}
 			});
-		} else map.getSource("journey").setData(data);
+		} else {
+			map.getSource("journey").setData(data);
+			map.getSource("journey-dots").setData(dots);
+		}
 		live.busLayer?.raiseRoute();
 		focusRoute(true);
-		const all = data.features.flatMap((f) => f.geometry.type === "Point" ? [f.geometry.coordinates] : f.geometry.coordinates);
+		const all = [...feats, ...pts].flatMap((f) => f.geometry.type === "Point" ? [f.geometry.coordinates] : f.geometry.coordinates);
 		all.push(...plan.legs.filter((l) => l.type === "bus").flatMap((l) => l.path));
 		routeBounds = all.length ? all.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(all[0], all[0])) : null;
 		if (refit) fitRoute(sheetPad() + 30);
@@ -386,15 +396,18 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 			duration: 800
 		});
 	}
+	function emptyRoute() {
+		for (const id of ["journey", "journey-dots"]) map.getSource(id)?.setData({
+			type: "FeatureCollection",
+			features: []
+		});
+	}
 	function clearRoute() {
 		displayedRoute = null;
 		routeData = null;
 		live.busLayer?.clearSelection({ journey: true });
 		routeBounds = null;
-		if (map.getSource("journey")) map.getSource("journey").setData({
-			type: "FeatureCollection",
-			features: []
-		});
+		emptyRoute();
 		focusRoute(false);
 	}
 	const veilColor = () => document.documentElement.dataset.theme === "dark" ? "#0b0c0e" : "#fbfaf4";
@@ -528,6 +541,7 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 		showRoute,
 		fitRoute,
 		clearRoute,
+		emptyRoute,
 		markWalked,
 		setSubwayOff,
 		setRouteOpacity,

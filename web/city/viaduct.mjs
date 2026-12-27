@@ -1,7 +1,7 @@
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
 import { wirePaper } from "../lib/paper_grain.mjs";
-import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { compileProgram, hashi } from "./traffic.mjs";
+import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { MPP, hexRgb, toneRGB } from "./style.mjs";
 import { MERC_ORIGIN as O, MU, toM } from "./life.mjs";
 import viaduct_flags_default from "./viaduct_flags.mjs";
