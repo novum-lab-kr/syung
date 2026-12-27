@@ -13,6 +13,7 @@ import { WATERCOLOR_GLSL, watercolorShader } from "./watercolor_skin.mjs";
 import { NAME_ATLAS, NameSlots, PUBLIC_LOOK, SIGN_ATLAS, buildSignAtlas, drawNameCell } from "./sign_text.mjs";
 import through_buildings_default from "./through_buildings.mjs";
 // web/city/buildings.mts
+var GLASS_PULL = 1 << 20;
 var CELL_JOIN = 2e3;
 var INST_JOIN = 12e3;
 function seenRuns(part, seen, join) {
@@ -95,6 +96,24 @@ void main(){
 #endif
   gl_Position=pos;
   v_n=a_nk.xyz;v_z=z;v_u=a_u;v_wm=u_wo+a_xy*u_S;v_wall=a_wall;v_bld=a_bld;v_misc=a_misc;v_kind=kind;
+}`;
+var VS_DEPTH = `#version 300 es
+precision highp float;precision highp int;
+layout(location=0) in vec2 a_xy;layout(location=1) in float a_z;layout(location=2) in uvec2 a_d;
+uniform mat4 u_matrix;uniform float u_mpu;uniform float u_grow;uniform vec2 u_detail;uniform float u_maxH;uniform vec2 u_low;
+out float v_z;flat out vec4 v_wall;flat out vec4 v_bld;flat out float v_kind;
+void main(){
+  uint cls=a_d.y>>29;float H=float((a_d.y>>16)&8191u)*0.1,z=a_z,a_u=uintBitsToFloat(a_d.x);
+  float kind=cls==1u?3.0:cls==2u?5.0:cls==3u||cls==4u?7.0:cls==5u?6.0:0.0;
+  if(kind==3.0)z=a_u+(a_z-a_u)*u_detail.x;
+  if(kind==5.0)z=a_u+(a_z-a_u)*u_detail.y;
+  if(kind==7.0){float z0=float(a_d.x)*0.2;z=z0+(a_z-z0)*u_detail.y;}
+  z*=u_grow;
+  vec4 pos=u_matrix*vec4(a_xy,z*u_mpu,1.0);
+  if(H>=u_maxH)pos=vec4(0.0,0.0,2.0,1.0);
+  if(H<u_low.x&&float(a_d.y&65535u)/65536.0>=u_low.y)pos=vec4(0.0,0.0,2.0,1.0);
+  gl_Position=pos;
+  v_z=z;v_kind=kind;v_wall=vec4(cls==4u?5.0:0.0,0.0,0.0,0.0);v_bld=cls==5u?vec4(0.0,0.0,float(a_d.x&255u),float((a_d.x>>8)&255u)):vec4(0.0);
 }`;
 var VS_SKIRT = `#version 300 es
 precision highp float;
@@ -283,6 +302,7 @@ var MODEL_SKINS = {
 	flesh: 2,
 	gold: 3
 };
+var hanokShader = (src) => src.replace("\n", "\n#define HANOK 1\n");
 var skinned = (src, skin) => skin ? src.replace("\n", `\n#define SKIN ${skin}\n`) : src;
 var FS_DEPTH = `#version 300 es
 precision highp float;in float v_z;flat in vec4 v_bld;flat in vec4 v_wall;flat in float v_kind;uniform vec4 u_through;uniform vec4 u_thBand;out vec4 o;
@@ -309,6 +329,11 @@ ${XR_GLSL}
 uniform vec4 u_xa;   // the glass pass: opacity, outline opacity, outline width (px)
 uniform vec4 u_through;uniform vec4 u_thBand;uniform vec3 u_thGlass;uniform vec3 u_thFrame;uniform vec3 u_thInside;uniform vec3 u_thMix;   // buildings the viaduct passes through: rail height code base/step (m) + depth-open flag; band below/above, post width/spacing; glass, posts, the lit hall by day; sky mix, hall mix by day, night brightness relative to the type's lit windows
 out vec4 o;
+#ifdef HANOK
+#define LIT_ON true   // 조선은 밤 불빛 셈을 낮에도 둔다: 셰이더 구성이 바뀌면 처마 가장자리 화소가 달라진다(2026-12-27)
+#else
+#define LIT_ON night
+#endif
 float hash(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 // coverage of {fract(x) in [a,b]} box-filtered over a pixel w wide (cell units): windows never alias or moiré
 float pint(float x,float a,float b){float f=floor(x),r=x-f;return f*(b-a)+clamp(r-a,0.0,b-a);}
@@ -396,6 +421,7 @@ void shade(){
   }else if(kind==3){col=u_equip*light*u_nightF.y;}
   else if(kind==4){col=u_pitched[slot]*light*u_nightF.y;}
   else if(kind==5){col=u_awning[slot]*light;}
+#ifdef HANOK
   else if(kind==8){   // 조선: 기와 — the joints between the tile rows down the slope (v_u: along the eave, m), the ridge dark; underneath, the eave's rafters. slot 3: the 목탑's golden 상륜
     if(slot==3)col=u_giwa[3]*u_lightCol*(0.7+0.45*clamp(dot(n,u_sun),0.0,1.0));
     else if(n.z<-0.2){float p=v_u/0.32;col=u_hk[5]*u_lightCol*(0.55+0.2*k)*mix(1.0,1.9,pulse(p,0.0,0.45,fwidth(p)));}   // 처마 밑: 어두운 바탕에 서까래 줄
@@ -514,6 +540,7 @@ void shade(){
     if(v_z<0.8){vec2 q=vec2(v_u/0.7,v_z/0.27);q.x+=0.5*floor(q.y);float j=max(pulse(q.x,0.0,0.07,fwidth(q.x)),pulse(q.y,0.0,0.09,fwidth(q.y)));c=u_hk[3]*(0.9+0.12*hash(vec3(floor(q),seed)))*(1.0-0.22*j);}
     col=c*light;
   }
+#endif
   else if(kind==7){   // 간판: 바탕색, 긴 면엔 글자 무늬(axis 1 가로 글줄 · 2 세로 글줄)와 어두운 테두리. 밤에는 스스로 빛난다
     vec3 bg=u_sign[slot&7],inkC=lum(bg)>0.3?u_signInk[1]:u_signInk[0];int ax=int(v_wall.x+0.5);bool rs=ax==6,rf=ax==5||rs,nm=ax==3||rf,ne=ax==4;if(nm)ax=1;if(ne)ax=0;   // axis 3: 공공 시설 이름 간판(가로) — 글자는 이름 글자 그림에서 · 4: 그 간판의 글자 없는 면 · 5: 학교 옥상 입체 글자의 앞면(판 없이 글자만) · 6: 그 글자의 옆면(두께)
     if(ne){vec4 q=u_name[(slot>>3)>>1];int nk=int((((slot>>3)&1)==1?q.z:q.x)+0.5)/128;if(nk>0)bg=u_pub[(nk-1)*4];}   // 옆 · 위아래 면도 판 바탕색(공공 시설 종류가 있을 때)
@@ -656,24 +683,27 @@ void shade(){
     }
     // night: the lit mask (the type's own ratios when it has them, never outside the day window), the floor's share,
     // runs of lit bays cut, brightness tiers; far away the lit share blends to its mean (no shimmer)
+    vec3 litC=vec3(0.0);float covLit=0.0,litV=0.0,litMix=0.0,E=0.0;
+    if(LIT_ON){   // 낮에는 건너뛴다 — 곱하는 몫(litV)이 0 이라 색이 같다(벽 셈의 약 1/5)
     float lx0=x0,lx1=x1,ly0=y0,ly1=y1;
     if(tF.x>0.0&&!(ground&&storefront)){lx0=max(x0,0.5-tF.x*0.5);lx1=min(x1,0.5+tF.x*0.5);ly0=max(y0,0.5-tF.y*0.5);ly1=min(y1,0.5+tF.y*0.5);}
-    float covLit=(solid||lx1<=lx0||ly1<=ly0)?0.0:pulse(tx,lx0,lx1,wx)*pulse(ty,ly0,ly1,wy);
+    covLit=(solid||lx1<=lx0||ly1<=ly0)?0.0:pulse(tx,lx0,lx1,wx)*pulse(ty,ly0,ly1,wy);
     float litRatio=ground?gLit:litR;if(v_misc.y>0.5&&storeys<0.5)litRatio=v_misc.y/255.0;else if(storeys>0.5&&mod(v_misc.w,128.0)>=64.0)litRatio=u_litLand;   // 층수가 있으면 땅 쓰임 불빛 비율은 a_misc.w 의 64 비트 + 팩 값 하나(mesh.mts litLand)
     litRatio*=ground?u_nightK.z:u_nightK.x;   // 밤 불빛(팩 night.lights): 켜진 몫 ×
     float pr=min(litRatio*mix(tE.z,tE.w,hash(vec3(seed,fIdx,3.0))),ground?u_nightK.w:u_nightK.y);   // (층마다 곱한 뒤의 상한: 끄면 1)
     float isLit=hash(vec3(seed,fIdx*131.0+bIdx,7.0))<pr?1.0:0.0;
     if(isLit>0.5&&tF.z>0.0){float run=0.0;for(float j=1.0;j<=3.0;j+=1.0)run+=hash(vec3(seed,fIdx*131.0+bIdx-j,7.0))<pr?1.0:0.0;if(run>=tF.z)isLit=0.0;}
-    float litPx=(ly1-ly0)*cellH/max(fwidth(v_z),1e-5),litMix=smoothstep(u_lodPx.x,u_lodPx.y,litPx);
-    float litV=night?mix(min(1.0,pr),isLit,litMix):0.0;
-    float h2=hash(vec3(seed,bIdx*7.0+fIdx,11.0));vec3 litC=h2<tD.x?u_lit[0]:h2<tD.y?u_lit[1]:u_lit[2];litC=mix(u_litMean[type],litC,litMix);
-    float E=ground?tE.y:tE.x,h3=hash(vec3(seed,bIdx*13.0+fIdx,17.0));
+    float litPx=(ly1-ly0)*cellH/max(fwidth(v_z),1e-5);litMix=smoothstep(u_lodPx.x,u_lodPx.y,litPx);
+    litV=night?mix(min(1.0,pr),isLit,litMix):0.0;
+    float h2=hash(vec3(seed,bIdx*7.0+fIdx,11.0));litC=h2<tD.x?u_lit[0]:h2<tD.y?u_lit[1]:u_lit[2];litC=mix(u_litMean[type],litC,litMix);
+    E=ground?tE.y:tE.x;float h3=hash(vec3(seed,bIdx*13.0+fIdx,17.0));
     E*=tG.w>0.0?(h3<tG.w?tG.x:h3<tF.w?tG.y:tG.z):mix(0.72,1.08,h3);   // three tiers when the type has them, else each window its own
+    }
     col=mix(wallC,glassC,cov);
 #ifdef WATERCOLOR
     col*=1.0-wcFrame;
 #endif
-    col=mix(col,litC*E,min(1.0,covLit*litV*(1.0+u_nightF.x*(1.0-litMix))));   // (밤 불빛: 멀리서 창 평균으로 섞일 때 그 몫을 키운다 — 넓게 본 동네도 켜진 것처럼)
+    if(LIT_ON)col=mix(col,litC*E,min(1.0,covLit*litV*(1.0+u_nightF.x*(1.0-litMix))));   // (밤 불빛: 멀리서 창 평균으로 섞일 때 그 몫을 키운다 — 넓게 본 동네도 켜진 것처럼)
     if(doorK>0.0||canK>0.0){   // 문: 틀은 벽과 반대 밝기(밝은 벽엔 짙은 틀 · 어두운 벽엔 흰 틀), 안은 종류마다 — 집 칠한 철문(빨강 · 초록 · 남색 · 밤색, 손잡이 밝은 점) ·
       // 공장 밝은 은색 셔터(가로 줄) · 아파트 · 가게 · 사무실 · 공공 밝은 유리문(가운데 세로 틀, 밤엔 환히 켜짐). 차양: 집 짙은 처마(밤엔 문등) · 아파트 흰 콘크리트 · 가게 · 공공 천 색 · 공장 노랑 · 검정 빗금
       float hd=hash(vec3(seed,doorCell+mod(v_wall.w,16.0)*7.0,67.0)),uw=max(fwidth(v_u),1e-4);
@@ -915,6 +945,8 @@ function xrayCells(boxes, count, feather, w, h, cells) {
 	return layers;
 }
 var CityBuildings = class {
+	xrayOn = true;
+	glassWait = false;
 	xrTurn = 0;
 	constructor(opts = {}) {
 		this.id = "city-buildings";
@@ -970,6 +1002,7 @@ var CityBuildings = class {
 			if (c.village) g.deleteProgram(c.village.p);
 			for (const prog of c.watercolor?.values() ?? []) g.deleteProgram(prog.p);
 			g.deleteProgram(c.depth.p);
+			if (c.depthSlim) g.deleteProgram(c.depthSlim.p);
 		}
 		this.ctx.clear();
 		this.map = null;
@@ -983,6 +1016,7 @@ var CityBuildings = class {
 			if (want !== this.P.pack) this.setPack(want);
 		}
 		if (o.on != null) this.on = o.on;
+		if (o.xray != null) this.xrayOn = o.xray;
 		if (o.tone) this.tone = o.tone;
 		if (o.theme) this.theme = o.theme;
 		if (o.maxHeight != null) this.maxHeight = o.maxHeight;
@@ -1003,6 +1037,12 @@ var CityBuildings = class {
 			pack,
 			through: this.through
 		});
+	}
+	get glassy() {
+		return this.xrayOn && !!this.P.xray;
+	}
+	get wantDepth() {
+		return !this.glassy && (this.on || this.phone);
 	}
 	shown() {
 		return this.on && this.canShow();
@@ -1055,7 +1095,7 @@ var CityBuildings = class {
 			if (!prog) made.set(paint, prog = compile(gl, paint.lines ? watercolorShader(VS, paint) : VS, watercolorShader(FS, paint)));
 			return prog;
 		}
-		return this.P.pack.village ? C.village ||= compile(gl, VS, villageShader(FS)) : C.color;
+		return this.P.pack.village ? C.village ||= compile(gl, VS, villageShader(FS)) : this.P.pack.hanok ? C.hanok ||= compile(gl, VS, hanokShader(FS)) : C.color;
 	}
 	template(gl, C, kind) {
 		const T = INST[kind].tpl(this.P), key = Array.from(T.verts).join(",");
@@ -1200,7 +1240,7 @@ var CityBuildings = class {
 			for (let i = 0; i < n; i++) {
 				const w = new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/worker-HCQO0NMY.js", import.meta.url).href,
+					new URL("../assets/worker-ClM4SFg2.js", import.meta.url).href,
 					"" + import.meta.url
 				), { type: "module" });
 				w.busy = null;
@@ -1282,7 +1322,8 @@ var CityBuildings = class {
 					y: e.y,
 					pbf,
 					bpbf,
-					phone: this.phone
+					phone: this.phone,
+					depth: this.wantDepth
 				}, [pbf, bpbf]);
 			}
 			return;
@@ -1322,7 +1363,7 @@ var CityBuildings = class {
 			const left = budget - (performance.now() - t0), ts = performance.now(), done = e.builder.step(Math.max(1, left));
 			this.stats.mainBuildMs = (this.stats.mainBuildMs || 0) + performance.now() - ts;
 			if (done) {
-				e.mesh = e.builder.result();
+				e.mesh = e.builder.result(this.wantDepth);
 				e.bytes = meshBytes(e.mesh);
 				e.builder = null;
 				e.state = "ready";
@@ -1338,34 +1379,14 @@ var CityBuildings = class {
 	farLimit(zoom) {
 		return cityFarLimit(zoom);
 	}
-	upload(gl, e) {
-		const t0 = performance.now(), m = e.mesh, vao = gl.createVertexArray(), vbo = gl.createBuffer(), ibo = gl.createBuffer();
-		gl.bindVertexArray(vao);
-		gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-		gl.bufferData(gl.ARRAY_BUFFER, m.verts.byteLength, gl.STATIC_DRAW);
-		const A = (i, n, type, norm, off) => {
-			gl.enableVertexAttribArray(i);
-			gl.vertexAttribPointer(i, n, type, norm, 32, off);
-		};
-		A(0, 2, gl.FLOAT, false, 0);
-		A(1, 1, gl.FLOAT, false, 8);
-		A(2, 4, gl.BYTE, true, 12);
-		A(3, 1, gl.FLOAT, false, 16);
-		A(4, 4, gl.UNSIGNED_BYTE, false, 20);
-		A(5, 4, gl.UNSIGNED_BYTE, false, 24);
-		A(6, 4, gl.UNSIGNED_BYTE, false, 28);
-		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-		gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx.byteLength, gl.STATIC_DRAW);
-		gl.bindVertexArray(null);
-		gl.bindBuffer(gl.ARRAY_BUFFER, null);
-		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+	upload(gl, e, depth) {
+		const t0 = performance.now(), m = e.mesh, D = depth ? m.depth : null, mesh = this.meshBuffers(gl, (D || m).verts.byteLength, (D || m).idx.byteLength);
+		const vaos = D ? D.base.map((first) => this.depthVao(gl, mesh, first)) : [this.colorVao(gl, mesh)];
 		const g = {
-			vao,
-			vbo,
-			ibo,
-			vOff: 0,
-			iOff: 0,
-			done: false
+			...mesh,
+			vaos,
+			wide: !D || D.idx.BYTES_PER_ELEMENT === 4,
+			depth: !!D
 		};
 		e.gpu.set(gl, g);
 		g.inst = {};
@@ -1398,36 +1419,212 @@ var CityBuildings = class {
 		this.stats.uploads = (this.stats.uploads || 0) + 1;
 		return g;
 	}
+	meshBuffers(gl, vSize, iSize) {
+		const vbo = gl.createBuffer(), ibo = gl.createBuffer();
+		gl.bindVertexArray(null);
+		gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+		gl.bufferData(gl.ARRAY_BUFFER, vSize, gl.STATIC_DRAW);
+		gl.bindBuffer(gl.ARRAY_BUFFER, null);
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+		gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, iSize, gl.STATIC_DRAW);
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+		return {
+			vbo,
+			ibo,
+			vOff: 0,
+			iOff: 0,
+			done: false
+		};
+	}
+	colorVao(gl, g) {
+		const vao = gl.createVertexArray();
+		gl.bindVertexArray(vao);
+		gl.bindBuffer(gl.ARRAY_BUFFER, g.vbo);
+		const A = (i, n, type, norm, off) => {
+			gl.enableVertexAttribArray(i);
+			gl.vertexAttribPointer(i, n, type, norm, 32, off);
+		};
+		A(0, 2, gl.FLOAT, false, 0);
+		A(1, 1, gl.FLOAT, false, 8);
+		A(2, 4, gl.BYTE, true, 12);
+		A(3, 1, gl.FLOAT, false, 16);
+		A(4, 4, gl.UNSIGNED_BYTE, false, 20);
+		A(5, 4, gl.UNSIGNED_BYTE, false, 24);
+		A(6, 4, gl.UNSIGNED_BYTE, false, 28);
+		return this.closeVao(gl, vao, g);
+	}
+	depthVao(gl, g, first) {
+		const vao = gl.createVertexArray(), o = first * 20;
+		gl.bindVertexArray(vao);
+		gl.bindBuffer(gl.ARRAY_BUFFER, g.vbo);
+		for (const i of [
+			0,
+			1,
+			2
+		]) gl.enableVertexAttribArray(i);
+		gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 20, o);
+		gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, o + 8);
+		gl.vertexAttribIPointer(2, 2, gl.UNSIGNED_INT, 20, o + 12);
+		return this.closeVao(gl, vao, g);
+	}
+	closeVao(gl, vao, g) {
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ibo);
+		gl.bindVertexArray(null);
+		gl.bindBuffer(gl.ARRAY_BUFFER, null);
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+		return vao;
+	}
 	feed(gl, g, m, budget) {
-		const t0 = performance.now();
+		const t0 = performance.now(), wide = m.idx.BYTES_PER_ELEMENT, V = new Uint8Array(m.verts.buffer, m.verts.byteOffset, m.verts.byteLength);
 		let used = 0;
-		if (g.vOff < m.verts.byteLength) {
-			const n = Math.min(budget, m.verts.byteLength - g.vOff);
+		if (g.vOff < V.length) {
+			const n = Math.min(budget, V.length - g.vOff);
 			gl.bindBuffer(gl.ARRAY_BUFFER, g.vbo);
-			gl.bufferSubData(gl.ARRAY_BUFFER, g.vOff, m.verts, g.vOff, n);
+			gl.bufferSubData(gl.ARRAY_BUFFER, g.vOff, V, g.vOff, n);
 			gl.bindBuffer(gl.ARRAY_BUFFER, null);
 			g.vOff += n;
 			used += n;
 		}
-		if (used < budget && g.vOff >= m.verts.byteLength && g.iOff < m.idx.length) {
-			const n = Math.min(Math.max(1, budget - used >> 2), m.idx.length - g.iOff);
+		if (used < budget && g.vOff >= V.length && g.iOff < m.idx.length) {
+			const n = Math.min(Math.max(1, Math.floor((budget - used) / wide)), m.idx.length - g.iOff);
 			gl.bindVertexArray(null);
 			gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ibo);
-			gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, g.iOff * 4, m.idx, g.iOff, n);
+			gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, g.iOff * wide, m.idx, g.iOff, n);
 			gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
 			g.iOff += n;
-			used += n * 4;
+			used += n * wide;
 		}
-		g.done = g.vOff >= m.verts.byteLength && g.iOff >= m.idx.length;
+		g.done = g.vOff >= V.length && g.iOff >= m.idx.length;
 		const st = this.stats, dt = performance.now() - t0;
 		st.uploadMs = (st.uploadMs || 0) + dt;
 		st.feedMaxMs = Math.max(st.feedMaxMs || 0, dt);
 		return used;
 	}
+	fullReady(gl, e, g, budget) {
+		const m = e.mesh, src = this.gl && this.gl !== gl ? e.gpu.get(this.gl) : null;
+		let G = g.full;
+		if (!G) {
+			if (!m.verts && !src?.done) {
+				this.glassWait = true;
+				return 0;
+			}
+			const iSize = m.chunks.reduce((n, c) => Math.max(n, c.i1), 0) * 4, vSize = m.vBytes;
+			if (!vSize || !iSize) return 0;
+			const mesh = this.meshBuffers(gl, vSize, iSize);
+			G = g.full = {
+				...mesh,
+				vao: this.colorVao(gl, mesh),
+				vSize,
+				iSize
+			};
+		}
+		let used = 0;
+		if (m.verts && m.idx) {
+			this.dropPull(G);
+			used = this.feed(gl, G, {
+				verts: m.verts,
+				idx: m.idx
+			}, budget);
+		} else if (src?.done) used = this.glassPull(this.gl, src, gl, G);
+		if (!G.done) {
+			this.glassWait = true;
+			return used;
+		}
+		for (const vao of g.vaos) gl.deleteVertexArray(vao);
+		gl.deleteBuffer(g.vbo);
+		gl.deleteBuffer(g.ibo);
+		g.vbo = G.vbo;
+		g.ibo = G.ibo;
+		g.vaos = [G.vao];
+		g.wide = true;
+		g.depth = false;
+		g.full = null;
+		return used;
+	}
+	glassPull(from, src, gl, G) {
+		let used = 0;
+		const P = G.pull;
+		if (P) {
+			const state = from.clientWaitSync(P.sync, 0, 0);
+			if (state === from.TIMEOUT_EXPIRED) return 0;
+			if (state !== from.WAIT_FAILED) {
+				const bytes = new Uint8Array(P.n);
+				from.bindBuffer(from.COPY_READ_BUFFER, P.buf);
+				from.getBufferSubData(from.COPY_READ_BUFFER, 0, bytes);
+				from.bindBuffer(from.COPY_READ_BUFFER, null);
+				const target = P.index ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER;
+				gl.bindVertexArray(null);
+				gl.bindBuffer(target, P.index ? G.ibo : G.vbo);
+				gl.bufferSubData(target, P.at, bytes);
+				gl.bindBuffer(target, null);
+				if (P.index) G.iOff = (P.at + P.n) / 4;
+				else G.vOff = P.at + P.n;
+				used = P.n;
+			}
+			this.dropPull(G);
+			G.done = G.vOff >= G.vSize && G.iOff * 4 >= G.iSize;
+			if (G.done) return used;
+		}
+		const index = G.vOff >= G.vSize, at = index ? G.iOff * 4 : G.vOff, n = Math.min(GLASS_PULL, (index ? G.iSize : G.vSize) - at), buf = from.createBuffer();
+		if (index) {
+			const vao = from.getParameter(from.VERTEX_ARRAY_BINDING);
+			from.bindVertexArray(null);
+			const was = from.getParameter(from.ELEMENT_ARRAY_BUFFER_BINDING);
+			from.bindBuffer(from.ELEMENT_ARRAY_BUFFER, buf);
+			from.bindBuffer(from.ELEMENT_ARRAY_BUFFER, was);
+			from.bindVertexArray(vao);
+		}
+		from.bindBuffer(from.COPY_WRITE_BUFFER, buf);
+		from.bufferData(from.COPY_WRITE_BUFFER, n, from.STREAM_READ);
+		from.bindBuffer(from.COPY_READ_BUFFER, index ? src.ibo : src.vbo);
+		from.copyBufferSubData(from.COPY_READ_BUFFER, from.COPY_WRITE_BUFFER, at, 0, n);
+		from.bindBuffer(from.COPY_READ_BUFFER, null);
+		from.bindBuffer(from.COPY_WRITE_BUFFER, null);
+		const sync = from.fenceSync(from.SYNC_GPU_COMMANDS_COMPLETE, 0);
+		from.flush();
+		if (sync) G.pull = {
+			buf,
+			sync,
+			index,
+			at,
+			n
+		};
+		else from.deleteBuffer(buf);
+		return used;
+	}
+	dropPull(G) {
+		const P = G.pull;
+		if (!P) return;
+		this.gl?.deleteBuffer(P.buf);
+		this.gl?.deleteSync(P.sync);
+		G.pull = null;
+	}
+	freeFull(gl, g) {
+		const G = g.full;
+		if (!G) return;
+		this.dropPull(G);
+		gl.deleteVertexArray(G.vao);
+		gl.deleteBuffer(G.vbo);
+		gl.deleteBuffer(G.ibo);
+		g.full = null;
+	}
+	release(e) {
+		const m = e.mesh;
+		m.depth = null;
+		if (!this.phone || !m.verts || e.gpu.size < 2 || ![...e.gpu.values()].every((x) => x.done)) return;
+		m.verts = null;
+		m.idx = null;
+		m.inst = null;
+		m.models = m.models && {
+			...m.models,
+			data: { byteLength: m.models.data.byteLength }
+		};
+	}
 	free(gl, e) {
 		const g = e.gpu.get(gl);
 		if (!g) return;
-		gl.deleteVertexArray(g.vao);
+		this.freeFull(gl, g);
+		for (const vao of g.vaos) gl.deleteVertexArray(vao);
 		gl.deleteBuffer(g.vbo);
 		gl.deleteBuffer(g.ibo);
 		if (g.models) {
@@ -2005,7 +2202,7 @@ var CityBuildings = class {
 			D,
 			n,
 			U,
-			fading,
+			fading: fading || this.glassWait,
 			layers
 		};
 	}
@@ -2061,6 +2258,7 @@ var CityBuildings = class {
 		if (glass) gl.uniform4f(u.u_xa, X.alpha, X.edgeAlpha, X.edgePx * (gl.drawingBufferWidth / Math.max(1, gl.canvas.clientWidth || gl.drawingBufferWidth)), 0);
 	}
 	drawGlass(gl, M) {
+		this.glassWait = false;
 		if (!this.xr || !this.shown() || !this.visible.length) return false;
 		return this.draw(gl, M, false, true);
 	}
@@ -2135,7 +2333,8 @@ var CityBuildings = class {
 		this.xrayUniforms(gl, u, glass, depthOnly || glass);
 	}
 	draw(gl, M, depthOnly, glass = false, erase = false, box = null) {
-		const t0 = performance.now(), map = this.map, C = this.context(gl), prog = depthOnly ? C.depth : this.colorProg(gl, C), u = prog.u, zoom = map.getZoom(), now = this.now || performance.now();
+		const t0 = performance.now(), map = this.map, C = this.context(gl), zoom = map.getZoom(), now = this.now || performance.now();
+		let prog = depthOnly ? C.depth : this.colorProg(gl, C), u = prog.u;
 		gl.useProgram(prog.p);
 		gl.enable(gl.DEPTH_TEST);
 		gl.depthFunc(gl.LEQUAL);
@@ -2164,33 +2363,27 @@ var CityBuildings = class {
 		let budget = this.phone ? 15e5 : 3e6;
 		for (const e of this.visible) {
 			let g = e.gpu.get(gl);
+			if (glass && g?.depth && !g.done) continue;
 			if (!g || !g.done) {
 				if (budget <= 0) {
 					growing = true;
 					continue;
 				}
-				if (!e.mesh.verts) {
+				if (!(g?.depth ? e.mesh.depth : e.mesh.verts)) {
 					this.tiles.delete(e.key);
 					for (const g2 of this.ctx.keys()) this.free(g2, e);
 					this.schedule();
 					continue;
 				}
-				if (!g) g = this.upload(gl, e);
-				budget -= this.feed(gl, g, e.mesh, budget);
+				if (!g) g = this.upload(gl, e, depthOnly && !this.glassy);
+				budget -= this.feed(gl, g, g.depth ? e.mesh.depth : e.mesh, budget);
 				if (!g.done) {
 					growing = true;
 					continue;
 				}
-				if (this.phone && e.gpu.size >= 2 && [...e.gpu.values()].every((x) => x.done)) {
-					e.mesh.verts = null;
-					e.mesh.idx = null;
-					e.mesh.inst = null;
-					e.mesh.models = e.mesh.models && {
-						...e.mesh.models,
-						data: { byteLength: e.mesh.models.data.byteLength }
-					};
-				}
 			}
+			if (depthOnly && (e.mesh.depth || this.phone && e.mesh.verts)) this.release(e);
+			if (depthOnly && g.full && !this.glassy) this.freeFull(gl, g);
 			const m = e.mesh;
 			const t = Math.min(1, (now - e.readyAt) / 420), grow = zoomGrow * (t < 1 ? (growing = true, t * t * (3 - 2 * t)) : 1);
 			if (grow <= 0) continue;
@@ -2198,19 +2391,29 @@ var CityBuildings = class {
 			for (let i = 0; i < 16; i++) M64[i] = M[i];
 			for (let r = 0; r < 4; r++) M64[12 + r] = M[r] * m.ox + M[4 + r] * m.oy + M[12 + r];
 			M32.set(M64);
+			if (depthOnly) {
+				const next = g.depth ? C.depthSlim ||= compile(gl, VS_DEPTH, FS_DEPTH) : C.depth;
+				if (next !== prog) {
+					prog = next;
+					u = prog.u;
+					gl.useProgram(prog.p);
+					this.uniforms(gl, u, true, false, zoom);
+				}
+			}
 			gl.uniformMatrix4fv(u.u_matrix, false, M32);
 			gl.uniform1f(u.u_mpu, m.mpu);
 			gl.uniform2f(u.u_wo, m.wox, m.woy);
 			gl.uniform1f(u.u_grow, grow);
 			if (!depthOnly && m.names?.length) this.nameUniforms(gl, u, m.names);
-			gl.bindVertexArray(g.vao);
+			let ready = !glass;
+			if (!g.depth) gl.bindVertexArray(g.vaos[0]);
 			const sk = Object.keys(g.inst || {}).length ? {
 				g,
 				m,
 				M: Float32Array.from(M32),
 				chunks: []
 			} : null;
-			for (const c of m.chunks) {
+			for (const [ci, c] of m.chunks.entries()) {
 				if (!this.noCull && !this.inView(M64, c, m.mpu * grow)) continue;
 				if (box && !this.hitsBox(M64, c, m.mpu * grow, box)) continue;
 				if (glass && !this.hitsBox(M64, c, m.mpu * grow, this.xr.U)) continue;
@@ -2225,11 +2428,25 @@ var CityBuildings = class {
 				}
 				if (nk) sk.chunks.push(c, grow * f);
 				if (b > a) {
+					if (!ready) {
+						if (g.depth) {
+							if (budget <= 0) {
+								this.glassWait = true;
+								break;
+							}
+							budget -= this.fullReady(gl, e, g, budget);
+							if (g.depth) break;
+						}
+						ready = true;
+						gl.bindVertexArray(g.vaos[0]);
+					}
+					if (g.depth) gl.bindVertexArray(g.vaos[ci]);
+					const bytes = g.wide ? 4 : 2, type = g.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
 					drawn = true;
 					const runs = this.cellRuns(M64, c.cells, a, b, m.mpu * grow, CELL_JOIN * 3, box, glass);
 					for (let k = 0; k < runs.length; k += 2) {
 						const from = runs[k], to = runs[k + 1];
-						if (!this.skipDraw) gl.drawElements(gl.TRIANGLES, to - from, gl.UNSIGNED_INT, from * 4);
+						if (!this.skipDraw) gl.drawElements(gl.TRIANGLES, to - from, type, from * bytes);
 						draws++;
 					}
 				}
@@ -2413,7 +2630,7 @@ var CityBuildings = class {
 		let draws = 0;
 		for (const [kind, I] of Object.entries(INST)) {
 			if (!list.some((t) => t.g.inst[kind])) continue;
-			const C2 = C.inst[kind] || (C.inst[kind] = {}), prog = depthOnly ? C2.depth ||= compile(gl, I.vs, FS_DEPTH) : C2.color ||= compile(gl, I.vs, FS), u = prog.u, stride = INST_STRIDES[kind];
+			const C2 = C.inst[kind] || (C.inst[kind] = {}), prog = depthOnly ? C2.depth ||= compile(gl, I.vs, FS_DEPTH) : C2.color ||= compile(gl, I.vs, hanokShader(FS)), u = prog.u, stride = INST_STRIDES[kind];
 			let used = false;
 			for (const { g, m, M, chunks } of list) {
 				const gi = g.inst[kind];

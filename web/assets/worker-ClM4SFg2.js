@@ -168,7 +168,7 @@ function decodeTile(buffer, wanted) {
 }
 // web/city/road_width.mts
 const CELL = 40;
-const key = (cx, cy) => cx + "," + cy;
+const key = (cx, cy) => (cx + 1e6) * 2e6 + cy + 1e6;
 function roadAreaIndex(polys) {
 	const areas = [], grid = /* @__PURE__ */ new Map();
 	for (const p of polys) {
@@ -1734,6 +1734,88 @@ function classifyBuilding(info, P) {
 	return {
 		type,
 		mergedLowrise
+	};
+}
+const DEPTH_CLASS = {
+	PLAIN: 0,
+	EQUIP: 1,
+	AWNING: 2,
+	SIGN: 3,
+	LETTERS: 4,
+	HALL: 5
+};
+const DEPTH_H_MAX = 8191;
+function depthMesh(bytes, idx, chunks) {
+	const W = 8, D = 5, U = new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4), n = U.length / W;
+	let out = new Uint32Array(n * D);
+	const local = new Uint32Array(idx.length), base = [];
+	let used = 0, wide = false;
+	let bits = 4;
+	while (1 << bits < n * 2) bits++;
+	const table = new Int32Array(1 << bits), mask = table.length - 1, slots = [], map = new Int32Array(n).fill(-1), touched = [];
+	for (const c of chunks) {
+		const first = used;
+		base.push(first);
+		for (let i = c.i0; i < c.i1; i++) {
+			const v = idx[i];
+			let to = map[v];
+			if (to < 0) {
+				const o = v * W, b = v * 32, kind = bytes[b + 15], top = bytes[b + 31], H = Math.min(DEPTH_H_MAX, bytes[b + 30] + top % (top >= 128 ? 64 : 128) * 256);
+				let cls = DEPTH_CLASS.PLAIN, cell = 0;
+				if (kind === KIND.EQUIP || kind === KIND.AWNING) {
+					cls = kind === KIND.EQUIP ? DEPTH_CLASS.EQUIP : DEPTH_CLASS.AWNING;
+					cell = U[o + 4];
+				} else if (kind === KIND.SIGN) {
+					cls = bytes[b + 20] >= 5 ? DEPTH_CLASS.LETTERS : DEPTH_CLASS.SIGN;
+					cell = bytes[b + 29];
+				} else if (kind === KIND.HALL) {
+					cls = DEPTH_CLASS.HALL;
+					cell = bytes[b + 26] | bytes[b + 27] << 8;
+				}
+				const x = U[o], y = U[o + 1], z = U[o + 2], pack = (bytes[b + 24] | bytes[b + 25] << 8 | H << 16 | cls << 29) >>> 0;
+				let h = Math.imul(x, 2654435761) ^ Math.imul(y, 2246822519) ^ Math.imul(z, 3266489917) ^ Math.imul(cell, 668265263) ^ Math.imul(pack, 374761393);
+				h = Math.imul(h ^ h >>> 15, 739982445);
+				h = (h ^ h >>> 13) & mask;
+				for (;; h = h + 1 & mask) {
+					const at = table[h] - 1;
+					if (at < 0) {
+						if ((used + 1) * D > out.length) {
+							const more = new Uint32Array(out.length * 2 + D);
+							more.set(out);
+							out = more;
+						}
+						to = used++;
+						table[h] = to + 1;
+						slots.push(h);
+						const q = to * D;
+						out[q] = x;
+						out[q + 1] = y;
+						out[q + 2] = z;
+						out[q + 3] = cell;
+						out[q + 4] = pack;
+						break;
+					}
+					const q = at * D;
+					if (out[q] === x && out[q + 1] === y && out[q + 2] === z && out[q + 3] === cell && out[q + 4] === pack) {
+						to = at;
+						break;
+					}
+				}
+				map[v] = to;
+				touched.push(v);
+			}
+			local[i] = to - first;
+		}
+		if (used - first > 65535) wide = true;
+		for (const h of slots) table[h] = 0;
+		slots.length = 0;
+		for (const v of touched) map[v] = -1;
+		touched.length = 0;
+	}
+	return {
+		verts: out.slice(0, used * D),
+		idx: wide ? local : Uint16Array.from(local),
+		base
 	};
 }
 const INST_STRIDES = {
@@ -3454,7 +3536,7 @@ var TileBuilder = class {
 			this.box(ch, cx + ex * a, cy + ey * a, ex, ey, .05 / mpu, .05 / mpu, ctx.H - .1, z0 + .2, KIND.EQUIP, 0, ch.hi);
 		}
 	}
-	result() {
+	result(depth = true) {
 		const chunks = [], idx = new Uint32Array(this.chunks.reduce((n, c) => n + (c.n ? c.lo.length + c.walls.length + c.hi.length : 0), 0)), inst = {}, at = {};
 		let off = 0;
 		for (const [kind, stride] of Object.entries(INST_STRIDES)) {
@@ -3541,9 +3623,12 @@ var TileBuilder = class {
 				zmax: c.zmax
 			});
 		}
+		const verts = this.W.bytes().slice();
 		return {
-			verts: this.W.bytes().slice(),
+			verts,
 			idx,
+			vBytes: verts.byteLength,
+			depth: depth ? depthMesh(verts, idx, chunks) : null,
 			inst,
 			chunks,
 			models: packModels(this.models, this.E * this.unit, this.mpu, (t) => this.modelTops?.[t] ?? 1),
@@ -8296,7 +8381,7 @@ self.onmessage = (e) => {
 			through: TH
 		});
 		while (!tb.step(1e9));
-		const r = tb.result();
+		const r = tb.result(m.depth);
 		self.postMessage({
 			type: "done",
 			key: m.key,
@@ -8304,6 +8389,7 @@ self.onmessage = (e) => {
 		}, [
 			r.verts.buffer,
 			r.idx.buffer,
+			...r.depth ? [r.depth.verts.buffer, r.depth.idx.buffer] : [],
 			...Object.values(r.inst).map((b) => b.buffer),
 			...r.models ? [r.models.data.buffer] : []
 		]);

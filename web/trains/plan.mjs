@@ -24,9 +24,12 @@ function createTrainPlanner({ stations, stationByLine, key, normStatus, route, m
 		const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);
 		return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 9, +m[5], +m[6]) : NaN;
 	}
-	function age(v) {
+	function now() {
+		return clock() === frameClock ? frameEpoch : Date.now();
+	}
+	function age(v, at = now()) {
 		const t = kstMs(v);
-		return t === t ? Math.max(0, ((clock() === frameClock ? frameEpoch : Date.now()) - t) / 1e3) : 0;
+		return t === t ? Math.max(0, (at - t) / 1e3) : 0;
 	}
 	let frameClock = -1e9, frameEpoch = 0;
 	function clock() {
@@ -314,6 +317,7 @@ function createTrainPlanner({ stations, stationByLine, key, normStatus, route, m
 		keep,
 		rebuild,
 		age,
+		now,
 		clock,
 		destinationLeg,
 		timingFor,

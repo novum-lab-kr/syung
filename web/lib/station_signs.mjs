@@ -162,9 +162,27 @@ function bubblePath(ctx, x, top, w, h) {
 	ctx.beginPath();
 	ctx.roundRect(x - w / 2, top, w, h, h / 2);
 }
+var TEXT_PX = 14;
+var TEXT_FONT = `700 ${TEXT_PX}px ${SIGN_FONT}`;
+var nameSizes = /* @__PURE__ */ new WeakMap();
+function nameSize(ctx, name) {
+	let sizes = nameSizes.get(ctx);
+	if (!sizes) nameSizes.set(ctx, sizes = /* @__PURE__ */ new Map());
+	let found = sizes.get(name);
+	if (!found) {
+		ctx.font = TEXT_FONT;
+		const metrics = ctx.measureText(name);
+		found = {
+			width: metrics.width / TEXT_PX,
+			ascent: metrics.actualBoundingBoxAscent / TEXT_PX,
+			descent: metrics.actualBoundingBoxDescent / TEXT_PX
+		};
+		sizes.set(name, found);
+	}
+	return found;
+}
 function signBounds(ctx, { x, y, scale: s, size, rows }) {
-	ctx.font = `700 ${size * s}px ${SIGN_FONT}`;
-	const box = signDimensions(ctx.measureText(stationLabelName(rows.name)).width, size, rows.dots.length, s);
+	const box = signDimensions(nameSize(ctx, stationLabelName(rows.name)).width * size * s, size, rows.dots.length, s);
 	const bottom = y - SIGN.gap * s + SIGN.bob * s, top = bottom - box.height - 2 * SIGN.bob * s - box.above;
 	return {
 		left: x - box.boundsWidth / 2,
@@ -216,10 +234,10 @@ function drawStationSigns(ctx, signs, { dpr = 1, dark = false, alpha = 1, now = 
 	ctx.globalAlpha = alpha;
 	ctx.textAlign = "center";
 	ctx.textBaseline = "alphabetic";
+	ctx.font = TEXT_FONT;
 	for (const { x, y, scale: s, size, rows, phase = 0 } of signs) {
 		const S = size * s, name = stationLabelName(rows.name);
-		ctx.font = `700 ${S}px ${SIGN_FONT}`;
-		const metrics = ctx.measureText(name), box = signDimensions(metrics.width, size, rows.dots.length, s);
+		const measured = nameSize(ctx, name), box = signDimensions(measured.width * S, size, rows.dots.length, s);
 		const lift = still ? 0 : Math.sin(now / SIGN.bobPeriod * Math.PI * 2 + phase) * SIGN.bob * s;
 		const top = y - SIGN.gap * s - box.height - lift;
 		const k = 1 - lift / (SIGN.gap * s) * .25;
@@ -248,9 +266,11 @@ function drawStationSigns(ctx, signs, { dpr = 1, dark = false, alpha = 1, now = 
 			ctx.strokeStyle = color;
 			ctx.stroke();
 		}
-		const ascent = metrics.actualBoundingBoxAscent ?? S * .8, descent = metrics.actualBoundingBoxDescent ?? S * .2;
 		ctx.fillStyle = routeTextColor(color);
-		ctx.fillText(name, x, top + box.height / 2 + (ascent - descent) / 2);
+		const grow = S / TEXT_PX * dpr, baseline = top + box.height / 2 + (measured.ascent - measured.descent) * S / 2;
+		ctx.setTransform(grow, 0, 0, grow, x * dpr, baseline * dpr);
+		ctx.fillText(name, 0, 0);
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		const dotY = top - (SIGN.rim / 2 + SIGN.dotRise) * s - (SIGN.dot + SIGN.dotRim) * s / 2;
 		rows.dots.forEach((dot, i) => {
 			ctx.fillStyle = dot.color;

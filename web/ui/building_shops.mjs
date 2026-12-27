@@ -2,9 +2,9 @@ import { tr } from "../i18n/index.mjs";
 import { afterTurn } from "./heading_up.mjs";
 import { buildingBaseM, buildingHeightExpr, buildingHeightM } from "../map/building_props.mjs";
 import "../map/buildings.mjs";
-import { groupByFloor, grownRing, headLines, heightOnSight, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops } from "../map/shop_floors.mjs";
+import { groupByFloor, grownRing, headLines, heightOnSight, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops } from "../map/shop_floors.mjs";
 import { osmKind, shopIcon } from "../map/shop_kinds.mjs";
-import { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, hideShops, osmShopBase, setShopKind, setShopsQuiet, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
+import { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, hideShops, isFirstCat, osmShopBase, setShopKind, setShopsQuiet, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
 import { createTileReader, createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
 // web/ui/building_shops.mts
 var MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
@@ -276,6 +276,7 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 		});
 	};
 	const readTiles = createTileReader(map);
+	let twoCats = /* @__PURE__ */ new Set();
 	const shops = () => {
 		const parts = readTiles("shops", SHOP_SOURCE, { sourceLayer: "shop" }, "", (features) => {
 			const list = [];
@@ -300,10 +301,14 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 			}
 			return list;
 		});
-		const found = [], seen = /* @__PURE__ */ new Set();
-		for (const list of parts) for (const { shop, twin } of list) if (!seen.has(twin)) {
-			seen.add(twin);
-			found.push(shop);
+		const found = [], seen = /* @__PURE__ */ new Map();
+		twoCats = /* @__PURE__ */ new Set();
+		for (const list of parts) for (const { shop, twin } of list) {
+			const kept = seen.get(twin);
+			if (!kept) {
+				seen.set(twin, shop);
+				found.push(shop);
+			} else if (isFirstCat(kept.cat) !== isFirstCat(shop.cat)) twoCats.add(shop.key);
 		}
 		return found;
 	};
@@ -389,13 +394,21 @@ function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, off, onS
 		for (const mall of malls) next.set(mall.name, all.filter((shop) => where.get(shop) === -1 && mallFloor(shop.floor) && metersBetween(shop.at, mall.at) <= MALL_RADIUS_M));
 		mallShops = next;
 		const inMall = new Set([...next.values()].flat());
-		hideShops(map, hiddenShopKeys(ofKind(all).map((shop) => ({
+		const hidden = hiddenShopKeys(ofKind(all).map((shop) => ({
 			...shop,
 			rank: kind ? 0 : shop.rank,
 			name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name,
 			ring: where.get(shop) ?? -1,
 			mall: inMall.has(shop)
-		})), cellM), new Set(all.map((shop) => shop.key)), `${kind ?? ""}|${cellM}`);
+		})), cellM);
+		const present = new Set(all.map((shop) => shop.key)), scope = `${kind ?? ""}|${cellM}`;
+		if (kind || !cellM) hideShops(map, hidden, present, scope);
+		else {
+			const gone = new Set(hidden), ground = all.filter((shop) => isGroundFloor(shop.floor));
+			const firsts = /* @__PURE__ */ new Set([...ground.filter((shop) => isFirstCat(shop.cat)).map((shop) => shop.key), ...twoCats]);
+			const also = [.../* @__PURE__ */ new Set([...ground.filter((shop) => !isFirstCat(shop.cat)).map((shop) => shop.key), ...twoCats])].filter((key) => !gone.has(key)).sort();
+			hideShops(map, hidden.filter((key) => firsts.has(key)), present, scope, also);
+		}
 		shopsDone = stamp;
 	};
 	let timer = 0;

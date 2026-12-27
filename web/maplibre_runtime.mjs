@@ -99,6 +99,7 @@ import { shopName } from "./map/shops.mjs";
 import "./map/sidewalks.mjs";
 import { addBasemap as addBasemap$1, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
 import { capTileCache } from "./map/tile_cache.mjs";
+import { LABEL_GRAPHEMES_URL } from "./map/label_graphemes.mjs";
 import "./map/tile_stamp.mjs";
 import { ownGpsWatch } from "./map/gps_watch.mjs";
 import { createMapTheme } from "./map/theme.mjs";
@@ -169,7 +170,7 @@ import { scv_exports } from "./map/avatars/scv.mjs";
 import { drone_exports } from "./map/avatars/drone.mjs";
 import { probe_exports } from "./map/avatars/probe.mjs";
 import { buildChorongGlowMesh, buildChorongPostMesh, buildPalanquinMesh } from "./modes/joseon/palanquin.mjs";
-import { COASTER_TRACK_FS, buildCoasterTrackMesh, coasterTrackVertexShader } from "./modes/coaster/track_mesh.mjs";
+import { COASTER_TRACK_FS, buildCoasterTrackMesh, coasterTrackVertexShader, packCoasterTrack, quadIndex } from "./modes/coaster/track_mesh.mjs";
 import { NightLayer } from "./modes/coaster/night.mjs";
 import { addCityLayers, applyCityStyle, applyGroundTexture, cityPalette } from "./city/style.mjs";
 import "./city/zoom_gate.mjs";
@@ -249,10 +250,18 @@ Object.entries(paths).forEach(([line, chunks]) => chunks.forEach((ids) => ids.sl
 	if (!edgeLines.has(k)) edgeLines.set(k, /* @__PURE__ */ new Set());
 	edgeLines.get(k).add(line);
 })));
-var edgeOffset = (line, a, b) => {
+var edgeOffsets = /* @__PURE__ */ new Map();
+function edgeOffset(line, a, b) {
+	const pair = Math.min(a, b) * 1e6 + Math.max(a, b);
+	let known = edgeOffsets.get(line);
+	if (!known) edgeOffsets.set(line, known = /* @__PURE__ */ new Map());
+	let offset = known.get(pair);
+	if (offset !== void 0) return offset;
 	const shared = [...edgeLines.get(edgeKey(a, b)) || [line]].sort((x, y) => x.localeCompare(y, "ko"));
-	return (shared.indexOf(line) - (shared.length - 1) / 2) * LINE_GAP;
-};
+	offset = (shared.indexOf(line) - (shared.length - 1) / 2) * LINE_GAP;
+	known.set(pair, offset);
+	return offset;
+}
 var shapes = {};
 var stops = {};
 var stopDirs = {};
@@ -320,8 +329,26 @@ function stopSlot(line, id, lo, hi) {
 	}
 	return best ? best.o : edgeOffset(line, lo, hi);
 }
+var trackSlots = /* @__PURE__ */ new Map();
+function slotsOf(line, lo, hi) {
+	const pair = lo * 1e6 + hi;
+	let known = trackSlots.get(line);
+	if (!known) trackSlots.set(line, known = /* @__PURE__ */ new Map());
+	let slots = known.get(pair);
+	if (slots) return slots;
+	const mid = edgeOffset(line, lo, hi), sLo = stopSlot(line, lo, lo, hi), sHi = stopSlot(line, hi, lo, hi);
+	slots = {
+		key: `${line}:${lo}:${hi}`,
+		mid,
+		sLo,
+		sHi,
+		shifted: Boolean(mid || sLo || sHi)
+	};
+	known.set(pair, slots);
+	return slots;
+}
 function basicTrack(line, lo, hi) {
-	const key = `${line}:${lo}:${hi}`, mid = edgeOffset(line, lo, hi), sLo = stopSlot(line, lo, lo, hi), sHi = stopSlot(line, hi, lo, hi), shifted = Boolean(mid || sLo || sHi), zoom = shifted ? map.getZoom() : 0;
+	const { key, mid, sLo, sHi, shifted } = slotsOf(line, lo, hi), zoom = shifted ? map.getZoom() : 0;
 	let cached = basicRouteCache.get(key);
 	if (cached?.zoom === zoom) return cached;
 	const hLo = (platformHalf[`${line}:${lo}`] || PLATFORM_HALF) + 5, hHi = (platformHalf[`${line}:${hi}`] || PLATFORM_HALF) + 5, ease = (t) => {
@@ -790,6 +817,7 @@ var map = new maplibregl.Map({
 		"GeolocateControl.LocationNotAvailable": tr("내 위치를 쓸 수 없어요")
 	}
 });
+maplibregl.importScriptInWorkers(LABEL_GRAPHEMES_URL).catch(() => {});
 if (PHONE) capTileCache(map, {
 	roads: 8,
 	bld: 8
@@ -1648,7 +1676,8 @@ function syncCity() {
 		heritage,
 		night: { lights: nightNow().lights },
 		lowRise,
-		passageLift: true
+		passageLift: true,
+		xray: modeCtl.settings().city.xray
 	});
 	const filterOn = !!modeCtl.settings().city.heritage;
 	if (filterOn !== heritageFilterOn) {
@@ -1866,9 +1895,9 @@ function spaceTrains() {
 		e.x = q.x;
 		e.y = q.y;
 		e.f = q.f;
-	}, box = spacedBox = spaceBox();
+	}, box = spacedBox = spaceBox(), now = planner.now();
 	for (const p of planner.plans) {
-		const pose = rawPose(p);
+		const pose = rawPose(p, now);
 		spaced.set(p, pose);
 		if (p.seq.length < 2 || !nearBox(p, pose.dist, box)) continue;
 		const m = mercStop(p.t.line, p.seq[0]).meterInMercatorCoordinateUnits(), k = `${p.t.line}|${p.t.direction}|${p.t.express ? 1 : 0}`, e = {
@@ -1904,9 +1933,9 @@ function trainLeaves(p, id) {
 	}
 	return null;
 }
-function rawPose(p) {
+function rawPose(p, now) {
 	const S = modeCtl.settings();
-	let el = age(p.t.receivedAt) + p.lead + (S.trains.timeWarp ? warpNow() : 0), ph = p.phases[p.phases.length - 1];
+	let el = age(p.t.receivedAt, now) + p.lead + (S.trains.timeWarp ? warpNow() : 0), ph = p.phases[p.phases.length - 1];
 	for (const x of p.phases) {
 		if (el < x.dur) {
 			ph = x;
@@ -2808,6 +2837,8 @@ var exitPillars = new ExitPillars({
 });
 var coasterTrack = createCoasterTrack({
 	buildCoasterTrackMesh,
+	packCoasterTrack,
+	quadIndex,
 	coasterTrackVertexShader,
 	COASTER_TRACK_FS,
 	map,
@@ -2859,7 +2890,8 @@ var stationNames = new StationNameLayer({
 	getExits: () => exits,
 	getStationAlpha: () => stationAlpha,
 	getTrack: () => modeCtl.settings().track,
-	getBright: () => rideAlong.stationIds
+	getBright: () => rideAlong.stationIds,
+	getRectsVersion: () => rectsV
 });
 var stationLabels = createStationLabels({
 	map,

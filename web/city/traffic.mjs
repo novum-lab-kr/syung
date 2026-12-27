@@ -119,7 +119,7 @@ var RoadGraph = class RoadGraph {
 			...ln,
 			pts: part
 		});
-		const segs = [], grid = /* @__PURE__ */ new Map(), CELL = 24;
+		const segs = [], CELL = 24, grid = /* @__PURE__ */ new Map(), gk = (cx, cy) => (cx + 1e6) * 2e6 + cy + 1e6;
 		L.forEach((ln, li) => {
 			for (let i = 0; i + 1 < ln.pts.length; i++) {
 				const A = ln.pts[i], B = ln.pts[i + 1];
@@ -136,10 +136,13 @@ var RoadGraph = class RoadGraph {
 				segs.push(s);
 				const cx0 = Math.floor(Math.min(A[0], B[0]) / CELL), cx1 = Math.floor(Math.max(A[0], B[0]) / CELL), cy0 = Math.floor(Math.min(A[1], B[1]) / CELL), cy1 = Math.floor(Math.max(A[1], B[1]) / CELL);
 				for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
-					const k = cx + "," + cy;
-					let a = grid.get(k);
-					if (!a) grid.set(k, a = []);
-					a.push(s);
+					const k = gk(cx, cy), a = grid.get(k);
+					if (a) a.list.push(s);
+					else grid.set(k, {
+						cx,
+						cy,
+						list: [s]
+					});
 				}
 			}
 		});
@@ -149,10 +152,10 @@ var RoadGraph = class RoadGraph {
 			if (t > 1e-6 && t < 1 - 1e-6) splits[li].push([si, t]);
 		};
 		let n = 0;
-		for (const [k, list] of grid) {
+		for (const { cx, cy, list } of grid.values()) {
 			if (++n % 500 === 0) yield;
 			if (list.length < 2) continue;
-			const [cx, cy] = k.split(",").map(Number), x0 = cx * CELL, y0 = cy * CELL;
+			const x0 = cx * CELL, y0 = cy * CELL;
 			for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
 				const A = list[i], B = list[j];
 				if (A.li === B.li && Math.abs(A.si - B.si) <= 1) continue;
@@ -171,7 +174,7 @@ var RoadGraph = class RoadGraph {
 		L.forEach((ln, li) => {
 			for (const P of [ln.pts[0], ln.pts[ln.pts.length - 1]]) {
 				const cx = Math.floor(P[0] / CELL), cy = Math.floor(P[1] / CELL);
-				for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const s of grid.get(cx + dx + "," + (cy + dy)) || []) {
+				for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const s of grid.get(gk(cx + dx, cy + dy))?.list || []) {
 					if (s.li === li) continue;
 					const ex = s.bx - s.ax, ey = s.by - s.ay, l2 = ex * ex + ey * ey || 1, u = ((P[0] - s.ax) * ex + (P[1] - s.ay) * ey) / l2;
 					if (u <= 1e-6 || u >= 1 - 1e-6) continue;

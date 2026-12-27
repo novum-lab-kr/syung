@@ -265,9 +265,10 @@ function icosphere(subdiv) {
 	}
 	return tris;
 }
+var trunkSides = (lod) => lod ? 5 : 4;
 function treeMesh(lod) {
 	const d = [], push = (p, n, part) => d.push(p[0], p[1], p[2], n[0], n[1], n[2], part);
-	const sides = lod ? 5 : 4;
+	const sides = trunkSides(lod);
 	for (let i = 0; i < sides; i++) {
 		const a0 = i / sides * 2 * Math.PI, a1 = (i + 1) / sides * 2 * Math.PI, n = [
 			Math.cos((a0 + a1) / 2),
@@ -305,6 +306,38 @@ function treeMesh(lod) {
 		for (const p of tri) push(p, n.map((c) => c / l), 1);
 	}
 	return new Float32Array(d);
+}
+var TREE_STRIDE = 9;
+function treesInView(out, at, data, from, count, { matrix: M, keep, fade, shadow, trunkR }) {
+	const last = keep + .0301, reach = fade * (shadow ? 1.53 : .53), least = trunkR * fade, slack = 2;
+	const sides = [
+		[0, 1],
+		[0, -1],
+		[1, 1],
+		[1, -1]
+	].map(([row, sign]) => {
+		const at4 = (k) => M[k * 4 + 3] + sign * M[k * 4 + row], a = at4(0) * MU, b = at4(1) * MU;
+		return [
+			a,
+			b,
+			Math.max(0, at4(2) * MU),
+			at4(3),
+			Math.abs(a) + Math.abs(b)
+		];
+	});
+	for (let i = from * TREE_STRIDE, end = i + count * TREE_STRIDE; i < end; i += TREE_STRIDE) {
+		if (data[i + 6] >= last) continue;
+		const x = data[i], y = data[i + 1], high = data[i + 2] * fade, wide = Math.max(data[i + 3] * reach, least) + slack;
+		let seen = true;
+		for (const [a, b, up, d, around] of sides) if (a * x + b * y + up * high + d + around * wide < 0) {
+			seen = false;
+			break;
+		}
+		if (!seen) continue;
+		for (let k = 0; k < TREE_STRIDE; k++) out[at + k] = data[i + k];
+		at += TREE_STRIDE;
+	}
+	return at;
 }
 var TORCH_FLAME_VERTS = 24;
 function lampMesh(L) {
@@ -1269,6 +1302,9 @@ var CityLife = class {
 		this.vehicles = new VehicleRenderer(this.pack);
 		this.vehicles.init(gl);
 		this.traffic = new TrafficSim(this.graph, { pack: this.pack });
+		this.treeInst = [gl.createBuffer(), gl.createBuffer()];
+		this.treePing = 0;
+		this.treePick = /* @__PURE__ */ new Float32Array(0);
 		this.peopleInst = [gl.createBuffer(), gl.createBuffer()];
 		this.ping = 0;
 		this.vaH = gl.createVertexArray();
@@ -1859,7 +1895,8 @@ var CityLife = class {
 			b,
 			n,
 			start,
-			stride
+			stride,
+			data: stride === TREE_STRIDE ? data : void 0
 		};
 	}
 	crossCells(ready, now) {
@@ -2161,66 +2198,92 @@ var CityLife = class {
 				if (opts.treesLater) this.treesLater = paint;
 				else paint();
 			} else {
-				gl.useProgram(this.pT);
-				gl.uniformMatrix4fv(this.uT.u_matrix, false, MT);
-				gl.uniform1f(this.uT.u_mu, MU);
-				gl.uniform1f(this.uT.u_trunkR, Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom)));
-				gl.uniform2f(this.uT.u_fade, treeFade(fadeStreet), treeFade(fadePark));
-				gl.uniform1f(this.uT.u_form, toy ? Number(toy.upright) : -1);
-				gl.uniform2fv(this.uT.u_lit, treeLit);
-				gl.uniform3fv(this.uT.u_pal, pal.flat());
-				gl.uniform3fv(this.uT.u_trunk, trunk);
-				gl.uniform3fv(this.uT.u_light, light);
-				gl.uniform3fv(this.uT.u_shade, hexRgb(pack.lighting.shadow.color));
-				gl.uniform1f(this.uT.u_alpha, 1);
-				gl.bindVertexArray(va);
-				const inst = (B, a) => {
-					gl.bindBuffer(gl.ARRAY_BUFFER, B.b);
-					const o = a * 36;
-					for (const [loc, n, off] of [
-						[
-							3,
-							4,
-							0
-						],
-						[
-							4,
-							4,
-							16
-						],
-						[
-							5,
-							1,
-							32
-						]
-					]) {
-						gl.enableVertexAttribArray(loc);
-						gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 36, o + off);
-						gl.vertexAttribDivisor(loc, 1);
-					}
+				const shadows = !dark && (sun ? sun.elevation > 2 : true) && zoom >= 15.5, trunkR = Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom));
+				let room = 0;
+				for (const [, , , n] of draws) room += n;
+				for (const [, , , n] of pdraws) room += n;
+				if (this.treePick.length < room * TREE_STRIDE) this.treePick = new Float32Array(Math.ceil(room * 1.25) * TREE_STRIDE);
+				const pick = (list, at, keep, fade) => {
+					if (fade > 0) for (const [, B, a, n] of list) at = treesInView(this.treePick, at, B.data, a, n, {
+						matrix: MT,
+						keep,
+						fade,
+						shadow: shadows,
+						trunkR
+					});
+					return at;
 				};
-				const pass = (list, keep) => {
-					gl.uniform1f(this.uT.u_keep, keep);
-					for (const [c, B, a, n] of list) {
-						inst(B, a);
-						gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.n, n);
-					}
-				};
-				if (!dark && (sun ? sun.elevation > 2 : true) && zoom >= 15.5) {
-					gl.uniform1f(this.uT.u_shadow, 1);
-					gl.uniform1f(this.uT.u_alpha, pack.modes[mode].shadowOpacity[theme] * 1.4);
-					gl.depthMask(false);
-					gl.enable(gl.BLEND);
-					gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-					pass(draws, keepS);
-					pass(pdraws, keepP);
-					gl.depthMask(true);
-					gl.disable(gl.BLEND);
+				const streetEnd = pick(draws, 0, keepS, treeFade(fadeStreet)), parkEnd = pick(pdraws, streetEnd, keepP, treeFade(fadePark)), streetN = streetEnd / TREE_STRIDE, parkN = parkEnd / TREE_STRIDE - streetN;
+				stats.treeDrawn = streetN + parkN;
+				if (parkEnd) {
+					gl.useProgram(this.pT);
+					gl.uniformMatrix4fv(this.uT.u_matrix, false, MT);
+					gl.uniform1f(this.uT.u_mu, MU);
+					gl.uniform1f(this.uT.u_trunkR, trunkR);
+					gl.uniform2f(this.uT.u_fade, treeFade(fadeStreet), treeFade(fadePark));
+					gl.uniform1f(this.uT.u_form, toy ? Number(toy.upright) : -1);
+					gl.uniform2fv(this.uT.u_lit, treeLit);
+					gl.uniform3fv(this.uT.u_pal, pal.flat());
+					gl.uniform3fv(this.uT.u_trunk, trunk);
+					gl.uniform3fv(this.uT.u_light, light);
+					gl.uniform3fv(this.uT.u_shade, hexRgb(pack.lighting.shadow.color));
 					gl.uniform1f(this.uT.u_alpha, 1);
+					gl.bindVertexArray(va);
+					gl.bindBuffer(gl.ARRAY_BUFFER, this.treeInst[this.treePing ^= 1]);
+					gl.bufferData(gl.ARRAY_BUFFER, this.treePick, gl.STREAM_DRAW, 0, parkEnd);
+					const inst = (a) => {
+						const o = a * 36;
+						for (const [loc, n, off] of [
+							[
+								3,
+								4,
+								0
+							],
+							[
+								4,
+								4,
+								16
+							],
+							[
+								5,
+								1,
+								32
+							]
+						]) {
+							gl.enableVertexAttribArray(loc);
+							gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 36, o + off);
+							gl.vertexAttribDivisor(loc, 1);
+						}
+					};
+					const pass = (from) => {
+						for (const [a, n, keep] of [[
+							0,
+							streetN,
+							keepS
+						], [
+							streetN,
+							parkN,
+							keepP
+						]]) if (n) {
+							gl.uniform1f(this.uT.u_keep, keep);
+							inst(a);
+							gl.drawArraysInstanced(gl.TRIANGLES, from, mesh.n - from, n);
+						}
+					};
+					if (shadows) {
+						gl.uniform1f(this.uT.u_shadow, 1);
+						gl.uniform1f(this.uT.u_alpha, pack.modes[mode].shadowOpacity[theme] * 1.4);
+						gl.depthMask(false);
+						gl.enable(gl.BLEND);
+						gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+						pass(trunkSides(lodI) * 6);
+						gl.depthMask(true);
+						gl.disable(gl.BLEND);
+						gl.uniform1f(this.uT.u_alpha, 1);
+					}
+					gl.uniform1f(this.uT.u_shadow, 0);
+					pass(0);
 				}
-				gl.uniform1f(this.uT.u_shadow, 0);
-				pass(draws, keepS);
-				pass(pdraws, keepP);
 			}
 		}
 		const NL = dark && opts.night?.lights ? (look.night || pack.night)?.lights : null, fadePool = NL?.lampPool ? smooth(NL.lampPool.lod[0], NL.lampPool.lod[1], zoom) : fadeLamp;
@@ -2831,7 +2894,7 @@ var CityLife = class {
 		]) gl.deleteBuffer(m.b);
 		for (const e of this.lamps.values()) if (e.va !== this.vaL) gl.deleteVertexArray(e.va);
 		gl.deleteBuffer(this.quad);
-		for (const b of this.peopleInst) gl.deleteBuffer(b);
+		for (const b of [...this.peopleInst, ...this.treeInst]) gl.deleteBuffer(b);
 		for (const va of [
 			this.vaH,
 			this.vaQ,
@@ -2843,4 +2906,4 @@ var CityLife = class {
 		this.gl = null;
 	}
 };
-export { CityLife, CityLife as default, EXIT_CLEAR, O as MERC_ORIGIN, MU, ORIGIN, clearSpot, toM };
+export { CityLife, CityLife as default, EXIT_CLEAR, O as MERC_ORIGIN, MU, ORIGIN, clearSpot, toM, treesInView };

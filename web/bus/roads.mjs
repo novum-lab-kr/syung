@@ -15,7 +15,6 @@ var metric = (p) => {
 	return [(w[0] - ORIGIN[0]) / MU, (w[1] - ORIGIN[1]) / MU];
 };
 var coordinate = ([x, y]) => [(ORIGIN[0] + x * MU - .5) * 360, Math.atan(Math.sinh(Math.PI * (1 - 2 * (ORIGIN[1] + y * MU)))) * 180 / Math.PI];
-var gridKey = (x, y) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`;
 var cellId = (cx, cy) => (cx + 1e6) * 2e6 + (cy + 1e6);
 var busMetresPerPixel = (zoom, lat = 37.5) => EARTH * Math.cos(lat * Math.PI / 180) / (512 * 2 ** zoom);
 var laneCount = (width, oneway) => oneway ? width < 7 ? 1 : Math.max(2, 2 * Math.round(width / 6.6)) : Math.max(1, Math.round(width / 3.5 / 2));
@@ -54,7 +53,6 @@ var BusRoadNetwork = class {
 		this.graph = new RoadGraph();
 		this.tiles = /* @__PURE__ */ new Map();
 		this.grid = /* @__PURE__ */ new Map();
-		this.cells = /* @__PURE__ */ new Set();
 		this.version = 0;
 	}
 	update(features, areas = null, drawn = []) {
@@ -143,7 +141,6 @@ var BusRoadNetwork = class {
 		}
 		if (!changed) return false;
 		this.grid.clear();
-		this.cells.clear();
 		for (const e of this.graph.edges) for (let i = 1; i < e.xs.length; i++) {
 			const a = [e.xs[i - 1], e.ys[i - 1]], b = [e.xs[i], e.ys[i]], len = e.cum[i] - e.cum[i - 1];
 			if (len < .01) continue;
@@ -155,10 +152,9 @@ var BusRoadNetwork = class {
 				s: e.cum[i - 1]
 			};
 			for (let x = Math.floor(Math.min(a[0], b[0]) / CELL); x <= Math.floor(Math.max(a[0], b[0]) / CELL); x++) for (let y = Math.floor(Math.min(a[1], b[1]) / CELL); y <= Math.floor(Math.max(a[1], b[1]) / CELL); y++) {
-				const key = `${x},${y}`;
-				if (!this.grid.has(key)) this.grid.set(key, []);
-				this.grid.get(key).push(seg);
-				this.cells.add(cellId(x, y));
+				const key = cellId(x, y), list = this.grid.get(key);
+				if (list) list.push(seg);
+				else this.grid.set(key, [seg]);
 			}
 		}
 		this.version++;
@@ -166,12 +162,12 @@ var BusRoadNetwork = class {
 	}
 	near(x, y) {
 		const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-		for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) if (this.cells.has(cellId(cx + gx, cy + gy))) return true;
+		for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) if (this.grid.has(cellId(cx + gx, cy + gy))) return true;
 		return false;
 	}
 	candidates(p, heading) {
-		const [x, y] = metric(p), h = heading * Math.PI / 180, hx = Math.sin(h), hy = -Math.cos(h), found = [], seen = /* @__PURE__ */ new Set();
-		for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const seg of this.grid.get(gridKey(x + gx * CELL, y + gy * CELL)) || []) {
+		const [x, y] = metric(p), h = heading * Math.PI / 180, hx = Math.sin(h), hy = -Math.cos(h), found = [], seen = /* @__PURE__ */ new Set(), cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+		for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const seg of this.grid.get(cellId(cx + gx, cy + gy)) || []) {
 			if (seen.has(seg)) continue;
 			seen.add(seg);
 			const { e, a, b, len } = seg, dx = (b[0] - a[0]) / len, dy = (b[1] - a[1]) / len, dot = dx * hx + dy * hy, dir = e.oneway || (dot >= 0 ? 1 : -1);
@@ -254,9 +250,9 @@ var BusRoadNetwork = class {
 		if (length > 45 || (q[0] - p[0]) * A.fx + (q[1] - p[1]) * A.fy < -.1) return null;
 		const steps = Math.max(1, Math.ceil(length));
 		for (let i = 0; i <= steps; i++) {
-			const x = p[0] + (q[0] - p[0]) * i / steps, y = p[1] + (q[1] - p[1]) * i / steps;
+			const x = p[0] + (q[0] - p[0]) * i / steps, y = p[1] + (q[1] - p[1]) * i / steps, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
 			let inside = false;
-			for (let gx = -1; gx <= 1 && !inside; gx++) for (let gy = -1; gy <= 1 && !inside; gy++) for (const seg of this.grid.get(gridKey(x + gx * CELL, y + gy * CELL)) || []) {
+			for (let gx = -1; gx <= 1 && !inside; gx++) for (let gy = -1; gy <= 1 && !inside; gy++) for (const seg of this.grid.get(cellId(cx + gx, cy + gy)) || []) {
 				if (seg.e.level !== a.e.level) continue;
 				const dx = seg.b[0] - seg.a[0], dy = seg.b[1] - seg.a[1], t = clamp(((x - seg.a[0]) * dx + (y - seg.a[1]) * dy) / (seg.len * seg.len), 0, 1);
 				if (Math.hypot(x - seg.a[0] - dx * t, y - seg.a[1] - dy * t) + laneWidth * .46 <= seg.e.width / 2 + Math.abs(seg.e.shift || 0)) {
@@ -388,7 +384,8 @@ var BusRoadNetwork = class {
 	}
 	roadAt(x, y, decks = true) {
 		let hit = null;
-		for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const seg of this.grid.get(gridKey(x + gx * CELL, y + gy * CELL)) || []) {
+		const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+		for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const seg of this.grid.get(cellId(cx + gx, cy + gy)) || []) {
 			if (seg.e.cls === "service" || !decks && seg.e.level !== 0) continue;
 			const dx = (seg.b[0] - seg.a[0]) / seg.len, dy = (seg.b[1] - seg.a[1]) / seg.len, t = (x - seg.a[0]) * dx + (y - seg.a[1]) * dy;
 			if (t < 0 || t > seg.len) continue;

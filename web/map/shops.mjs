@@ -81,6 +81,7 @@ var GROUND_EXPR = [
 ];
 var shopKey = (props) => `${String(props.name)}|${typeof props.branch === "string" ? props.branch : ""}`;
 var hiddenKeys = /* @__PURE__ */ new Set();
+var alsoKeys = null;
 var shownKind = null;
 var shopsQuiet = false;
 var kindOnly = (icon) => shownKind ? [[
@@ -132,6 +133,14 @@ var buildingNameFilter = () => shopsQuiet ? [
 	false
 ] : ["has", "label"];
 var osmKindOnly = (notShop) => shopsQuiet && !shownKind ? [notShop] : kindOnly(OSM_ICON_EXPR);
+var FIRST_EXPR = [
+	"match",
+	["get", "cat"],
+	CAT_FIRST,
+	true,
+	false
+];
+var isFirstCat = (cat) => CAT_FIRST.includes(String(cat));
 var FOREIGN_KEY = ["get", "key"];
 var OWN_KEY = [
 	"concat",
@@ -154,6 +163,15 @@ function shopFilter(foreign) {
 		"all",
 		["has", "name"],
 		GROUND_EXPR,
+		...alsoKeys && !shownKind ? [[
+			"any",
+			FIRST_EXPR,
+			[
+				"in",
+				keyExpr,
+				["literal", [...alsoKeys]]
+			]
+		]] : [],
 		...hiddenKeys.size ? [[
 			"match",
 			keyExpr,
@@ -192,12 +210,19 @@ var shopTouched = createTouched("shop", ({ properties }) => {
 var osmTouched = createTouched("poi", (feature) => feature.id ?? null);
 var hiddenScope = "";
 var shownScope = "";
-function hideShops(map, keys, present, scope) {
-	const next = nextPicked(hiddenKeys, keys, present, scope === hiddenScope);
+function hideShops(map, keys, present, scope, also = null) {
+	const turned = also === null !== (alsoKeys === null), next = nextPicked(hiddenKeys, keys, present, scope === hiddenScope && !turned);
+	const wasAlso = alsoKeys ?? /* @__PURE__ */ new Set(), nextAlso = new Set(also ?? []), changed = new Set(next?.changed);
+	for (const key of nextAlso) if (!wasAlso.has(key)) changed.add(key);
+	for (const key of wasAlso) if (!nextAlso.has(key)) changed.add(key);
 	hiddenScope = scope;
-	if (!next) return;
-	hiddenKeys = next.picked;
-	if (map.getLayer("bm-label-shop-kr")) refilterTiles(map, SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== void 0), shopTouched(next.changed));
+	if (!changed.size && !turned) return;
+	if (next) hiddenKeys = next.picked;
+	alsoKeys = also && nextAlso;
+	if (!map.getLayer("bm-label-shop-kr")) return;
+	const filter = shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== void 0);
+	if (turned) map.setFilter(SHOP_LAYER, filter, { validate: false });
+	else refilterTiles(map, SHOP_LAYER, filter, shopTouched(changed));
 }
 var OSM_SHOP_LAYER = "bm-label-shop";
 var BIG_POI_LAYER = "bm-label-poi";
@@ -237,7 +262,8 @@ function osmShopFilter(base) {
 var pickTag = (props, id) => ({
 	key: typeof props.key === "string" ? props.key : shopKey(props),
 	id,
-	reduced: OSM_REDUCED_CLASSES.includes(String(props.class))
+	reduced: OSM_REDUCED_CLASSES.includes(String(props.class)),
+	first: isFirstCat(props.cat)
 });
 function splitPicked(filter) {
 	if (!Array.isArray(filter) || filter[0] !== "all") return {
@@ -250,6 +276,13 @@ function splitPicked(filter) {
 		if (part[0] === "match" && Array.isArray(part[2]) && part[3] === false && part[4] === true && (same(part[1], OWN_KEY) || same(part[1], FOREIGN_KEY))) {
 			const hidden = new Set(part[2]);
 			tests.push((tag) => !hidden.has(tag.key));
+			return false;
+		}
+		if (part[0] === "any" && part.length === 3 && same(part[1], FIRST_EXPR)) {
+			const [, input, list] = part[2];
+			if (!same(input, OWN_KEY) && !same(input, FOREIGN_KEY)) return true;
+			const also = new Set(list[1]);
+			tests.push((tag) => tag.first || also.has(tag.key));
 			return false;
 		}
 		if (part[0] === "any" && part.length === 3 && same(part[1], NOT_REDUCED)) {
@@ -450,4 +483,4 @@ function addShopLayer(map, { font, halo, foreign }) {
 		if (foreign) followLatinShops(map);
 	});
 }
-export { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, addShopLayer, bigPoiFilter, buildingNameFilter, hideShops, nextPicked, osmShopBase, osmShopFilter, pickTag, readShopTiles, setShopKind, setShopsQuiet, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank, shopTouched, showOsmShops, splitPicked };
+export { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, addShopLayer, bigPoiFilter, buildingNameFilter, hideShops, isFirstCat, nextPicked, osmShopBase, osmShopFilter, pickTag, readShopTiles, setShopKind, setShopsQuiet, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank, shopTouched, showOsmShops, splitPicked };

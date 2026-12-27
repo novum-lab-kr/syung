@@ -8,10 +8,12 @@ var COL_AFRAME = PARK_DEFAULTS.supports.aHeightM;
 var COL_CLEAR = PARK_DEFAULTS.supports.clearM;
 var PREP_MS = 8;
 var NO_BULBS = /* @__PURE__ */ new Float64Array(0);
-function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, COASTER_TRACK_FS, map, maplibregl, HOME, paths, byId, colors, geom, coasterProfile, coasterAt, coasterRises, loopD, corkOf, rolled, CORK_HEART, edgeOffset, hexRGB, coasterBodyPx, cityViaduct, PHONE, trainFrameSoon, isCoaster, isRaised, getSelected, getJourney = () => null }) {
+function createCoasterTrack({ buildCoasterTrackMesh, packCoasterTrack, quadIndex, coasterTrackVertexShader, COASTER_TRACK_FS, map, maplibregl, HOME, paths, byId, colors, geom, coasterProfile, coasterAt, coasterRises, loopD, corkOf, rolled, CORK_HEART, edgeOffset, hexRGB, coasterBodyPx, cityViaduct, PHONE, trainFrameSoon, isCoaster, isRaised, getSelected, getJourney = () => null }) {
 	const RAIL_LEAD = 12;
 	const TRACK_BYTES = PHONE ? PARK_DEFAULTS.performance.phoneTrackBytes : PARK_DEFAULTS.performance.trackBytes;
 	class CoasterTrack {
+		ibo = null;
+		quadN = 0;
 		init(gl) {
 			const vs = coasterTrackVertexShader(CORK_HEART), fs = COASTER_TRACK_FS;
 			const sh = (t, src) => {
@@ -26,13 +28,13 @@ function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, C
 			gl.attachShader(this.p, sh(gl.FRAGMENT_SHADER, fs));
 			gl.linkProgram(this.p);
 			this.attr = Object.fromEntries([
-				"a_p",
+				"a_pg",
 				"a_r",
-				"a_o",
-				"a_z",
+				"a_hs",
+				"a_zc",
 				"a_f",
 				"a_u",
-				"a_c"
+				"a_off"
 			].map((n) => [n, gl.getAttribLocation(this.p, n)]));
 			this.uni = Object.fromEntries([
 				"u_matrix",
@@ -343,11 +345,13 @@ function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, C
 			}
 			const gl = this.gl, b = gl.createBuffer();
 			gl.bindBuffer(gl.ARRAY_BUFFER, b);
-			gl.bufferData(gl.ARRAY_BUFFER, out.subarray(0, o), gl.STATIC_DRAW);
+			gl.bufferData(gl.ARRAY_BUFFER, packCoasterTrack(out), gl.STATIC_DRAW);
 			a = {
 				b,
-				n: o / 22
+				n: o / 22,
+				off: eo
 			};
+			this.quads(gl, a.n / 6);
 			this.cache.set(ck, a);
 			this.bytes = (this.bytes || 0) + o * 4;
 			return a;
@@ -381,23 +385,33 @@ function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, C
 			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 			gl.enable(gl.DEPTH_TEST);
 		}
+		quads(gl, n) {
+			if (n <= this.quadN) return;
+			this.quadN = Math.max(n, this.quadN * 2, 4096);
+			this.ibo ??= gl.createBuffer();
+			gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
+			gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, quadIndex(this.quadN), gl.STATIC_DRAW);
+			gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+		}
 		ptrs(gl) {
-			const S = 88, ptr = (n, size, off) => {
+			const ptr = (n, size, type, unit, off) => {
 				gl.enableVertexAttribArray(this.attr[n]);
-				gl.vertexAttribPointer(this.attr[n], size, gl.FLOAT, false, S, off * 4);
+				gl.vertexAttribPointer(this.attr[n], size, type, unit, 48, off);
 			};
-			ptr("a_p", 4, 0);
-			ptr("a_r", 2, 4);
-			ptr("a_o", 4, 6);
-			ptr("a_z", 2, 10);
-			ptr("a_f", 3, 12);
-			ptr("a_u", 3, 15);
-			ptr("a_c", 4, 18);
+			ptr("a_pg", 4, gl.FLOAT, false, 0);
+			ptr("a_r", 2, gl.SHORT, true, 16);
+			ptr("a_f", 3, gl.SHORT, true, 20);
+			ptr("a_u", 3, gl.SHORT, true, 26);
+			ptr("a_hs", 4, gl.HALF_FLOAT, false, 32);
+			ptr("a_zc", 4, gl.HALF_FLOAT, false, 40);
 		}
 		free(gl) {
 			for (const a of this.cache.values()) if (a.b) gl.deleteBuffer(a.b);
 			this.cache.clear();
 			this.bytes = 0;
+			if (this.ibo) gl.deleteBuffer(this.ibo);
+			this.ibo = null;
+			this.quadN = 0;
 		}
 		render(gl, M, occlude) {
 			const z = map.getZoom();
@@ -525,9 +539,11 @@ function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, C
 					}
 					gl.bindBuffer(gl.ARRAY_BUFFER, a.b);
 					this.ptrs(gl);
-					gl.drawArrays(gl.TRIANGLES, 0, a.n);
+					gl.vertexAttrib1f(this.attr.a_off, a.off);
+					gl.drawElements(gl.TRIANGLES, a.n, gl.UNSIGNED_INT, 0);
 				}
 			};
+			gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
 			gl.disable(gl.CULL_FACE);
 			gl.enable(gl.BLEND);
 			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -543,6 +559,7 @@ function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, C
 			gl.uniform1f(this.uni.u_alpha, 1);
 			each();
 			gl.depthMask(false);
+			gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
 			for (const n of Object.keys(this.attr)) gl.disableVertexAttribArray(this.attr[n]);
 		}
 	}

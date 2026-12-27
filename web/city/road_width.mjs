@@ -9,7 +9,7 @@ var kerbBand = (w) => w < KERB.minW ? 0 : Math.min(KERB.maxM, KERB.baseM + (w - 
 var laneCount = (width, oneway) => oneway ? width < 7 ? 1 : Math.max(2, 2 * Math.round(width / 6.6)) : Math.max(1, Math.round(width / 3.5 / 2));
 var MIN_CARRIAGE = 2.5;
 var CELL = 40;
-var key = (cx, cy) => cx + "," + cy;
+var key = (cx, cy) => (cx + 1e6) * 2e6 + cy + 1e6;
 function roadAreaIndex(polys) {
 	const areas = [], grid = /* @__PURE__ */ new Map();
 	for (const p of polys) {

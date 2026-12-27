@@ -19,9 +19,12 @@ var StationNameLayer = class {
 		this.renderingMode = "3d";
 		this.atlasKey = "";
 		this.look = shaderLook();
+		this.built = null;
+		this.lastZoom = NaN;
 	}
 	onAdd(map, gl) {
 		this.map = map;
+		this.built = null;
 		this.program(gl);
 		this.b = gl.createBuffer();
 		this.tex = gl.createTexture();
@@ -131,14 +134,9 @@ void main(){
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	}
-	render(gl, options) {
-		const { map, maplibregl, stationRects, exitCol, cityViaduct, colors, hexRGB3, stationWidthPx, platformPx, PLATFORM_SCALE, closestPlatformPoint, platformStroke, EXIT_MINZOOM, EXIT_MAX_M, EXIT_PASSAGES, document, matchMedia } = this.d;
-		const selected = this.d.getSelected(), exits = this.d.getExits(), stationAlpha = this.d.getStationAlpha(), kind = this.d.getTrack().kind, bright = stationAlpha < 1 ? this.d.getBright() : null;
-		if (!stationRects.size) return;
-		this.buildAtlas(gl);
-		const z = map.getZoom(), unit = 1 / (512 * 2 ** z), hgt = stationWidthPx(z);
-		const hide = this.d.getTrack().platformHideZoom;
-		if (hide && z >= hide[0] && z < hide[1]) return;
+	layout(z, pointsOnly, box, ox, oy, bright) {
+		const { map, maplibregl, stationRects, exitCol, cityViaduct, colors, hexRGB3, stationWidthPx, platformPx, PLATFORM_SCALE, closestPlatformPoint, platformStroke, EXIT_MINZOOM, EXIT_MAX_M, EXIT_PASSAGES } = this.d;
+		const selected = this.d.getSelected(), exits = this.d.getExits(), kind = this.d.getTrack().kind, unit = 1 / (512 * 2 ** z), hgt = stationWidthPx(z);
 		let data = this.verts ??= /* @__PURE__ */ new Float32Array(23040), used = 0;
 		const room = (more) => {
 			if (used + more > data.length) {
@@ -147,7 +145,6 @@ void main(){
 				data = this.verts = next;
 			}
 		};
-		const O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()), ox = O.x, oy = O.y;
 		const quad = (cx, cy, ax, ay, bw, h, uv, col, tw, th) => {
 			const nx = -ay, ny = ax, hw = bw / 2, hh = h / 2;
 			room(90);
@@ -171,8 +168,7 @@ void main(){
 				used += 15;
 			}
 		};
-		const pointsOnly = z <= (matchMedia("(max-width:720px),(pointer:coarse)").matches ? 12 : 13), dot = Math.max(7, Math.min(10, hgt * .55));
-		const b = map.getBounds(), lo = maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()), hi = maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()), pad = (hi.x - lo.x) * .2;
+		const dot = Math.max(7, Math.min(10, hgt * .55));
 		const geo = /* @__PURE__ */ new Map();
 		const shown = /* @__PURE__ */ new Set();
 		for (const [k, r] of stationRects) {
@@ -195,7 +191,7 @@ void main(){
 				];
 			}
 			const [x0, y0, x1, y1] = r.box;
-			if (!(x1 < lo.x - pad || x0 > hi.x + pad || y0 > lo.y + pad || y1 < hi.y - pad)) shown.add(id);
+			if (!(x1 < box[0] || x0 > box[2] || y0 > box[3] || y1 < box[1])) shown.add(id);
 		}
 		for (const [k, r] of stationRects) {
 			const line = r.line, id = r.id;
@@ -405,6 +401,51 @@ void main(){
 				0
 			], g.col, 0, 0);
 		}
+		return {
+			used,
+			litFrom
+		};
+	}
+	render(gl, options) {
+		const { map, maplibregl, stationRects, matchMedia, document } = this.d;
+		const selected = this.d.getSelected(), exits = this.d.getExits(), stationAlpha = this.d.getStationAlpha(), kind = this.d.getTrack().kind, bright = stationAlpha < 1 ? this.d.getBright() : null;
+		if (!stationRects.size) return;
+		this.buildAtlas(gl);
+		const z = map.getZoom(), still = z === this.lastZoom;
+		this.lastZoom = z;
+		const hide = this.d.getTrack().platformHideZoom;
+		if (hide && z >= hide[0] && z < hide[1]) return;
+		const pointsOnly = z <= ((this.phone ??= matchMedia("(max-width:720px),(pointer:coarse)")).matches ? 12 : 13);
+		const b = map.getBounds(), lo = maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()), hi = maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()), width = hi.x - lo.x;
+		const view = (pad) => [
+			lo.x - pad,
+			hi.y - pad,
+			hi.x + pad,
+			lo.y + pad
+		];
+		const key = [
+			z,
+			selected,
+			exits,
+			kind,
+			pointsOnly,
+			stationRects.size,
+			this.d.getRectsVersion?.(),
+			bright && [...bright].join()
+		], near = view(width * .2), old = this.built;
+		let bars = kind !== "viaduct" && this.d.getRectsVersion && old && key.every((value, i) => value === old.key[i]) && near[0] >= old.box[0] && near[1] >= old.box[1] && near[2] <= old.box[2] && near[3] <= old.box[3] ? old : null;
+		const fresh = !bars;
+		if (!bars) {
+			const box = still ? view(width * .6) : near, O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+			bars = this.built = {
+				key,
+				box,
+				ox: O.x,
+				oy: O.y,
+				...this.layout(z, pointsOnly, box, O.x, O.y, bright)
+			};
+		}
+		const { used, litFrom, ox, oy } = bars;
 		if (!used) return;
 		const M = options.defaultProjectionData.mainMatrix, MT = Array.from(M);
 		for (let r = 0; r < 4; r++) MT[12 + r] = M[r] * ox + M[4 + r] * oy + M[12 + r];
@@ -414,7 +455,7 @@ void main(){
 		}
 		gl.useProgram(this.p);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.b);
-		gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, used), gl.DYNAMIC_DRAW);
+		if (fresh) gl.bufferData(gl.ARRAY_BUFFER, this.verts.subarray(0, used), gl.DYNAMIC_DRAW);
 		const S = 60, ptr = (n, size, off) => {
 			gl.enableVertexAttribArray(this.attr[n]);
 			gl.vertexAttribPointer(this.attr[n], size, gl.FLOAT, false, S, off * 4);
