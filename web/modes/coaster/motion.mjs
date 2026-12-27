@@ -45,17 +45,17 @@ function createCoasterMotion({ geom, coasterAt, isCoaster }) {
 		if (E) return E;
 		const g = geom(line, lo, hi), mu = g.pts[0].meterInMercatorCoordinateUnits(), n = Math.max(1, Math.ceil(g.total / (2 * mu))), A = new Float64Array(n + 1);
 		const at = (s) => {
-			const [sg, h, lat] = coasterAt(line, lo, hi, s);
+			const [sg, h, , , , ox, oy] = coasterAt(line, lo, hi, s);
 			let i = 1, j = g.pts.length - 1;
 			while (i < j) {
 				const m = i + j >> 1;
 				if (g.cum[m] < sg) i = m + 1;
 				else j = m;
 			}
-			const P = g.pts[i - 1], Q = g.pts[i], l = g.cum[i] - g.cum[i - 1] || 1, u = Math.max(0, Math.min(1, (sg - g.cum[i - 1]) / l)), fx = (Q.x - P.x) / l, fy = (Q.y - P.y) / l;
+			const P = g.pts[i - 1], Q = g.pts[i], l = g.cum[i] - g.cum[i - 1] || 1, u = Math.max(0, Math.min(1, (sg - g.cum[i - 1]) / l));
 			return [
-				P.x + (Q.x - P.x) * u - fy * lat,
-				P.y + (Q.y - P.y) * u + fx * lat,
+				P.x + (Q.x - P.x) * u + ox,
+				P.y + (Q.y - P.y) * u + oy,
 				h
 			];
 		};

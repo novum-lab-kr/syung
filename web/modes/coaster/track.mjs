@@ -171,9 +171,9 @@ function createCoasterTrack({ buildCoasterTrackMesh, coasterTrackVertexShader, C
 				};
 			};
 			return (s) => {
-				const [sg, h, lat, roll, up] = coasterAt(e.line, e.lo, e.hi, s), q = ground(sg);
-				q.x -= q.fy * lat;
-				q.y += q.fx * lat;
+				const [sg, h, , roll, up, ox, oy] = coasterAt(e.line, e.lo, e.hi, s), q = ground(sg);
+				q.x += ox;
+				q.y += oy;
 				q.h = h;
 				q.up = up;
 				q.roll = roll;

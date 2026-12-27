@@ -1987,18 +1987,19 @@ function trackPoint(p, dist) {
 	let i = 0;
 	while (i < seq.length - 2 && cum[i + 1] < d) i++;
 	const a = seq[i], b = seq[i + 1], len = cum[i + 1] - cum[i] || 1;
-	let k = (d - cum[i]) / len, h = 0, lat = 0, roll = 0;
+	let k = (d - cum[i]) / len, h = 0, ox = 0, oy = 0, roll = 0;
 	const fw = a.id < b.id ? 1 : -1;
 	if (kind === "coaster") {
-		const lo = Math.min(a.id, b.id), hi = Math.max(a.id, b.id), g = geom(line, lo, hi), [sg, hh, la, ro] = coasterAt(line, lo, hi, (fw > 0 ? k : 1 - k) * g.total), q = g.total ? sg / g.total : 0;
+		const lo = Math.min(a.id, b.id), hi = Math.max(a.id, b.id), g = geom(line, lo, hi), [sg, hh, , ro, , sx, sy] = coasterAt(line, lo, hi, (fw > 0 ? k : 1 - k) * g.total), q = g.total ? sg / g.total : 0;
 		if (coasterRaised()) {
 			h = hh;
-			lat = la * fw;
+			ox = sx;
+			oy = sy;
 			roll = ro * fw;
 		}
 		k = fw > 0 ? q : 1 - q;
 	}
-	const pt = along(line, a, b, k), f = pt.f, r = [-f[1], f[0]], x = pt.x + f[0] * over + r[0] * lat, y = pt.y + f[1] * over + r[1] * lat;
+	const pt = along(line, a, b, k), f = pt.f, r = [-f[1], f[0]], x = pt.x + f[0] * over + ox, y = pt.y + f[1] * over + oy;
 	const o = (j) => edgeOffset(line, seq[j].id, seq[j + 1].id) * (seq[j].id < seq[j + 1].id ? 1 : -1), B = 60 * (p.m ??= mercStop(line, seq[0]).meterInMercatorCoordinateUnits());
 	let off = o(i);
 	if (i > 0 && d - cum[i] < B) off += (o(i - 1) - off) * .5 * (1 - (d - cum[i]) / B);
