@@ -36,7 +36,6 @@ const MU=1/(EARTH*Math.cos(LAT*Math.PI/180)), CELL=64;
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const metric=(p:readonly number[]):XY=>{const w=busMercator(p);return[(w[0]-ORIGIN[0])/MU,(w[1]-ORIGIN[1])/MU];};
 const coordinate=([x,y]:readonly number[]):LngLatPt=>[(ORIGIN[0]+x!*MU-.5)*360,Math.atan(Math.sinh(Math.PI*(1-2*(ORIGIN[1]+y!*MU))))*180/Math.PI];
-const gridKey=(x:number,y:number)=>`${Math.floor(x/CELL)},${Math.floor(y/CELL)}`;
 const cellId=(cx:number,cy:number)=>(cx+1e6)*2e6+(cy+1e6); // 문자열 없이 칸을 찾는 숫자 키(서울 반경 수백 km 안에서 겹치지 않는다)
 export const busMetresPerPixel=(zoom:number,lat=37.5)=>EARTH*Math.cos(lat*Math.PI/180)/(512*2**zoom);
 
@@ -57,10 +56,10 @@ export function busRoadLane(road:{ width:number; lanes:number; oneway:number; sh
 }
 
 export class BusRoadNetwork {
-  declare graph:RoadGraph; declare tiles:Map<string, string>; declare grid:Map<string, GridSeg[]>; declare cells:Set<number>; declare version:number;
+  declare graph:RoadGraph; declare tiles:Map<string, string>; declare grid:Map<number, GridSeg[]>; declare version:number;
   // keep: 쥐고 있는 타일 수의 한도(휴대폰은 layer 가 줄여 넘긴다 — 한 칸이 약 1.5 MB, 새 동네로 계속 밀면 32칸까지 차 49 MB 가 늘었다 · 2026-12-26). 지금 받은 타일은 한도를 넘어도 버리지 않는다
   declare keep:number;
-  constructor(keep=32){this.keep=keep;this.graph=new RoadGraph();this.tiles=new Map();this.grid=new Map();this.cells=new Set();this.version=0;}
+  constructor(keep=32){this.keep=keep;this.graph=new RoadGraph();this.tiles=new Map();this.grid=new Map();this.version=0;}
   // areas: 실폭도로 면(바탕 지도 source 'roads' — 도시 생활과 같은 폭 셈 city/road_width.mts). 없으면 등급 폭 그대로
   // drawn: features 가 바뀐 타일 것뿐일 때 지금 그리는 타일 전부의 열쇠(map/tile_stamp.mts createChangedTiles) — 안 바뀐 타일은 쥔 것을 그대로 두고 버릴 차례만 뒤로 옮긴다
   update(features:Iterable<RoadFeature>,areas:Iterable<RoadAreaFeature> | null=null,drawn:readonly string[]=[]){
@@ -101,25 +100,25 @@ export class BusRoadNetwork {
     const limit=Math.max(this.keep,groups.size+kept);   // 이번에 받은 것은 위에서 끝으로 옮겨져 있다 → 앞의 오래된 것부터 버린다
     while(this.tiles.size>limit){const key=this.tiles.keys().next().value!;this.tiles.delete(key);this.graph.removeCell(key);changed=true;}
     if(!changed)return false;
-    this.grid.clear();this.cells.clear();
+    this.grid.clear();
     for(const e of this.graph.edges)for(let i=1;i<e.xs.length;i++){
       const a:XY=[e.xs[i-1]!,e.ys[i-1]!],b:XY=[e.xs[i]!,e.ys[i]!],len=e.cum[i]!-e.cum[i-1]!;if(len<.01)continue;
       const seg:GridSeg={e,a,b,len,s:e.cum[i-1]!};
       for(let x=Math.floor(Math.min(a[0],b[0])/CELL);x<=Math.floor(Math.max(a[0],b[0])/CELL);x++)
         for(let y=Math.floor(Math.min(a[1],b[1])/CELL);y<=Math.floor(Math.max(a[1],b[1])/CELL);y++){
-          const key=`${x},${y}`;if(!this.grid.has(key))this.grid.set(key,[]);this.grid.get(key)!.push(seg);this.cells.add(cellId(x,y));
+          const key=cellId(x,y),list=this.grid.get(key);if(list)list.push(seg);else this.grid.set(key,[seg]);
         }
     }
     this.version++;return true;
   }
   near(x:number,y:number){
     const cx=Math.floor(x/CELL),cy=Math.floor(y/CELL);
-    for(let gx=-1;gx<=1;gx++)for(let gy=-1;gy<=1;gy++)if(this.cells.has(cellId(cx+gx,cy+gy)))return true;
+    for(let gx=-1;gx<=1;gx++)for(let gy=-1;gy<=1;gy++)if(this.grid.has(cellId(cx+gx,cy+gy)))return true;
     return false;
   }
   candidates(p:readonly number[],heading:number){
-    const [x,y]=metric(p),h=heading*Math.PI/180,hx=Math.sin(h),hy=-Math.cos(h),found:Candidate[]=[],seen=new Set<GridSeg>();
-    for(let gx=-1;gx<=1;gx++)for(let gy=-1;gy<=1;gy++)for(const seg of this.grid.get(gridKey(x+gx*CELL,y+gy*CELL))||[]){
+    const [x,y]=metric(p),h=heading*Math.PI/180,hx=Math.sin(h),hy=-Math.cos(h),found:Candidate[]=[],seen=new Set<GridSeg>(),cx=Math.floor(x/CELL),cy=Math.floor(y/CELL);
+    for(let gx=-1;gx<=1;gx++)for(let gy=-1;gy<=1;gy++)for(const seg of this.grid.get(cellId(cx+gx,cy+gy))||[]){
       if(seen.has(seg))continue;seen.add(seg);
       const {e,a,b,len}=seg,dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len,dot=dx*hx+dy*hy,dir=e.oneway|| (dot>=0?1:-1);
       if(dot*dir<.15)continue;
@@ -159,8 +158,8 @@ export class BusRoadNetwork {
     if(length>45||(q[0]-p[0])*A.fx+(q[1]-p[1])*A.fy<-.1)return null;
     const steps=Math.max(1,Math.ceil(length));
     for(let i=0;i<=steps;i++){
-      const x=p[0]+(q[0]-p[0])*i/steps,y=p[1]+(q[1]-p[1])*i/steps;let inside=false;
-      for(let gx=-1;gx<=1&&!inside;gx++)for(let gy=-1;gy<=1&&!inside;gy++)for(const seg of this.grid.get(gridKey(x+gx*CELL,y+gy*CELL))||[]){
+      const x=p[0]+(q[0]-p[0])*i/steps,y=p[1]+(q[1]-p[1])*i/steps,cx=Math.floor(x/CELL),cy=Math.floor(y/CELL);let inside=false;
+      for(let gx=-1;gx<=1&&!inside;gx++)for(let gy=-1;gy<=1&&!inside;gy++)for(const seg of this.grid.get(cellId(cx+gx,cy+gy))||[]){
         if(seg.e.level!==a.e.level)continue;
         const dx=seg.b[0]-seg.a[0],dy=seg.b[1]-seg.a[1],t=clamp(((x-seg.a[0])*dx+(y-seg.a[1])*dy)/(seg.len*seg.len),0,1);
         if(Math.hypot(x-seg.a[0]-dx*t,y-seg.a[1]-dy*t)+laneWidth*.46<=seg.e.width/2+Math.abs(seg.e.shift||0)){inside=true;break;}
@@ -242,8 +241,8 @@ export class BusRoadNetwork {
   // 덮으므로 함께 피한다(화랑대역: 북부간선 고가 밑). 양쪽으로 밀어 보고 덜 움직이는 쪽을 고른다.
   // 한 방향으로 계속 밀어서 분리 차도 · 고가가 이어지면 그 너머까지 간다. 차도 끝 1.5 m 안(좁은 틈)도 도로 위로 본다.
   roadAt(x:number,y:number,decks=true){
-    let hit:Hit | null=null;
-    for(let gx=-1;gx<=1;gx++)for(let gy=-1;gy<=1;gy++)for(const seg of this.grid.get(gridKey(x+gx*CELL,y+gy*CELL))||[]){
+    let hit:Hit | null=null;const cx=Math.floor(x/CELL),cy=Math.floor(y/CELL);
+    for(let gx=-1;gx<=1;gx++)for(let gy=-1;gy<=1;gy++)for(const seg of this.grid.get(cellId(cx+gx,cy+gy))||[]){
       if(seg.e.cls==='service'||(!decks&&seg.e.level!==0))continue;
       const dx=(seg.b[0]-seg.a[0])/seg.len,dy=(seg.b[1]-seg.a[1])/seg.len,t=(x-seg.a[0])*dx+(y-seg.a[1])*dy;
       if(t<0||t>seg.len)continue;

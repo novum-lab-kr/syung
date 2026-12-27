@@ -50,12 +50,19 @@ test('이름표은 이름에 좌우 7px 상하 4px 여백을 더하고 점 줄�
 });
 
 // 그리기 명령을 기록해서 브라우저 없이 테마와 위치를 확인해요.
+const fontPx = font => Number(/([\d.]+)px/.exec(font)[1]);
 function recordingContext() {
   const calls = [];
-  const ctx = {calls, measureText: text => ({width: text.length * 14, actualBoundingBoxAscent: 11, actualBoundingBoxDescent: 3})};
+  // 브라우저처럼 글자 크기에 비례해요(14px 에서 글자마다 14 · 위 11 · 아래 3)
+  const ctx = {calls, measured: 0, font: '14px x', measureText: text => { ctx.measured++; const k = fontPx(ctx.font) / 14; return {width: text.length * 14 * k, actualBoundingBoxAscent: 11 * k, actualBoundingBoxDescent: 3 * k}; }};
   for (const method of ['save', 'restore', 'setTransform', 'beginPath', 'moveTo', 'lineTo', 'arcTo', 'closePath', 'fill', 'stroke', 'ellipse', 'arc', 'roundRect', 'rect', 'clip', 'fillText']) {
     ctx[method] = (...args) => calls.push({method, args, fill: ctx.fillStyle, stroke: ctx.strokeStyle, lineWidth: ctx.lineWidth});
   }
+  // 글자는 변환으로 키워 그리니 화면 자리로 바꿔 적어요
+  let at = [1, 0, 0, 1, 0, 0];
+  const {setTransform, fillText} = ctx;
+  ctx.setTransform = (...m) => { at = m; setTransform(...m); };
+  ctx.fillText = (text, x, y) => fillText(text, at[0] * x + at[4], at[3] * y + at[5]);
   return ctx;
 }
 
@@ -346,11 +353,20 @@ test('내 위치 캐릭터와 겹친 이름표만 덜 옮기는 옆으로 비켜
 });
 
 test('이름표 화면 상자는 알약 · 점 줄 · 둥둥 높이를 담고 승강장 x 가운데예요', () => {
-  const ctx = {font: '', measureText: () => ({width: 30})};
+  const ctx = {font: '10px x', measureText: () => ({width: 30 * fontPx(ctx.font) / 12.5})};
   const sign = {x: 100, y: 200, scale: 1, size: 12.5, rows: {dots: [{color: '#00a84d'}, {color: '#d4003b'}], name: '강남'}};
   const b = signBounds(ctx, sign), d = signDimensions(30, 12.5, 2, 1);
   assert.equal(b.right - b.left, d.boundsWidth);
   assert.equal((b.left + b.right) / 2, 100);
   assert.equal(b.bottom, 200 - SIGN.gap + SIGN.bob);
   assert.equal(b.bottom - b.top, d.height + 2 * SIGN.bob + d.above);
+});
+
+test('같은 이름은 크기가 달라져도 글자 폭을 한 번만 재고, 폭은 크기에 비례해요', () => {
+  const ctx = recordingContext(), rows = signRows({text: '강남', ln: '2호선', lc: '#00A84D'});
+  const width = scale => { const box = signBounds(ctx, {x: 0, y: 0, scale, size: 14, rows}); return box.right - box.left; };
+  const one = width(1);
+  for (const scale of [1.1, 1.37, 2]) assert.ok(Math.abs(width(scale) - one * scale) < 1e-9);
+  drawStationSigns(ctx, [{x: 0, y: 0, scale: 1.2, size: 14, rows}], {still: true});
+  assert.equal(ctx.measured, 1);
 });

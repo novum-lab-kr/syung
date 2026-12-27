@@ -35,7 +35,8 @@ export function createTrainPlanner({stations,stationByLine,key,normStatus,route,
     ms=parseKst(v);kstSeen.set(v,ms);return ms;
   }
   function parseKst(v:unknown):number{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);return m?Date.UTC(+m[1]!,+m[2]!-1,+m[3]!,+m[4]!-9,+m[5]!,+m[6]!):NaN}
-  function age(v:unknown):number{const t=kstMs(v);return t===t?Math.max(0,((clock()===frameClock?frameEpoch:Date.now())-t)/1000):0}
+  function now():number{return clock()===frameClock?frameEpoch:Date.now()}   // 열차 자리를 셈하는 지금(ms)
+  function age(v:unknown,at=now()):number{const t=kstMs(v);return t===t?Math.max(0,(at-t)/1000):0}   // at: 열차 여럿을 한꺼번에 셈할 때 한 번 잰 지금
   // 열차 위치를 정하는 시계. 1인칭으로 탈 때는 그 화면 프레임의 시각(rAF): 부르는 순간의 시각을 쓰면 프레임마다 몇 ms 씩 들쭉날쭉하고,
   // 120 Hz 화면에서는 10 ms 묶음(trainPose) 때문에 두 프레임에 한 번만 움직였다(탈 때 끊겨 보인다 — 2026-10-06 덕배). 프레임이 멈추면(250 ms — 역에 서 있을 때 등) 지금 시각.
   let frameClock=-1e9,frameEpoch=0;
@@ -202,7 +203,7 @@ export function createTrainPlanner({stations,stationByLine,key,normStatus,route,
     const run=edgeTimes[`${line}:${Math.min(a,b)}:${Math.max(a,b)}`];
     return run?Math.round(dayTiming(line).pace*(run+30)):null;
   }
-  return {planTrain,replacePlans,keep,rebuild,age,clock,destinationLeg,timingFor,alightNews,hopSeconds,get plans(){return plans},get frameClock(){return frameClock},
+  return {planTrain,replacePlans,keep,rebuild,age,now,clock,destinationLeg,timingFor,alightNews,hopSeconds,get plans(){return plans},get frameClock(){return frameClock},
     clear(){plans=[]},
     setFrame(ts:number){frameClock=ts;frameEpoch=Date.now()-(performance.now()-ts)}};   // 1인칭: 이 화면 프레임의 시각
 }

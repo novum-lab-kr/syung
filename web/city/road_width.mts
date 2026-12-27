@@ -20,17 +20,17 @@ export const laneCount = (width:number, oneway:boolean):number => oneway ? (widt
 const MIN_CARRIAGE = 2.5;   // 차가 다니는 폭의 바닥(m) — 이보다 좁게 재지면 이 값
 
 export interface RoadArea { rings:XY[][]; w:number; box:[number, number, number, number] }
-export interface RoadAreaIndex { areas:RoadArea[]; grid:Map<string, number[]>; cell:number }
+export interface RoadAreaIndex { areas:RoadArea[]; grid:Map<number, number[]>; cell:number }
 // area: 가장 길게 지난 면 번호 · off: 차도 가운데가 선에서 비켜난 거리(m) · outer: 인도가 있는 쪽(0 = 양쪽, ±1 = 한쪽만).
 //  off · outer 의 + 는 선 방향(점 차례) (dx, dy) 의 (−dy, dx) 쪽 — city/traffic.mts poseAt 의 offset 과 같은 쪽(지도 타일 좌표로는 선 방향 오른쪽)
 export interface MeasuredRoad { width:number; sidewalk:number; total:number; half:boolean; area:number; off:number; outer:number }
 
 const CELL = 40;
-const key = (cx:number, cy:number) => cx + ',' + cy;
+const key = (cx:number, cy:number) => (cx + 1e6) * 2e6 + cy + 1e6;   // 칸 → 숫자 하나: 점마다 글자를 만들지 않는다(칸 번호가 ±1e6 = 4만 km 안이라 겹치지 않는다)
 
 // 면 목록 → 격자(한 칸 40 m). w 가 없거나 0 이하인 면은 뺀다
 export function roadAreaIndex(polys:Iterable<{ rings:XY[][]; w:number }>):RoadAreaIndex {
-  const areas:RoadArea[] = [], grid = new Map<string, number[]>();
+  const areas:RoadArea[] = [], grid = new Map<number, number[]>();
   for (const p of polys) {
     if (!(p.w > 0) || !p.rings[0]?.length) continue;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;

@@ -10,8 +10,8 @@ import type { FilterSpecification, GeoJSONSource, Map as MapLibre, MapGeoJSONFea
 import { BUILDING_SOURCE } from '../map/buildings.mts';
 import { buildingBaseM, buildingHeightExpr, buildingHeightM } from '../map/building_props.mts';
 import { tr } from '../i18n/index.mts';
-import { grownRing, groupByFloor, headLines, heightOnSight, hiddenShopKeys, insideRing, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops, type OsmShop, type ShopInput } from '../map/shop_floors.mts';
-import { hideShops, OSM_SHOP_LAYER, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, setShopKind, setShopsQuiet, showOsmShops } from '../map/shops.mts';
+import { grownRing, groupByFloor, headLines, heightOnSight, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops, type OsmShop, type ShopInput } from '../map/shop_floors.mts';
+import { hideShops, isFirstCat, OSM_SHOP_LAYER, osmShopBase, SHOP_LAYER, SHOP_SOURCE, shopIcon, shopKey, shopName, shopRank, setShopKind, setShopsQuiet, showOsmShops } from '../map/shops.mts';
 import { osmKind, type ShopKind } from '../map/shop_kinds.mts';
 import { createTileReader, createTileStamp, joinStamps } from '../map/tile_stamp.mts';
 import type { BuildingShopsView } from './building_shops_sheet.tsx';
@@ -164,6 +164,8 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
   };
 
   const readTiles = createTileReader(map);   // 타일마다 푼 것을 되쓴다(map/tile_stamp.mts)
+  // 같은 자리 · 같은 상호가 음식 · 소매와 다른 업종으로 두 번 든 가게의 열쇠(아래 겹침 거르기가 한쪽만 남기니 따로 적어 둔다 — 층 필터는 둘을 따로 본다)
+  let twoCats = new Set<string>();
   const shops = ():Shop[] => {
     const parts = readTiles('shops', SHOP_SOURCE, { sourceLayer: 'shop' }, '', features => {
       const list:{ shop:Shop; twin:string }[] = [];
@@ -179,8 +181,13 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
       }
       return list;
     });
-    const found:Shop[] = [], seen = new Set<string>();
-    for (const list of parts) for (const { shop, twin } of list) if (!seen.has(twin)) { seen.add(twin); found.push(shop) }
+    const found:Shop[] = [], seen = new Map<string, Shop>();
+    twoCats = new Set();
+    for (const list of parts) for (const { shop, twin } of list) {
+      const kept = seen.get(twin);
+      if (!kept) { seen.set(twin, shop); found.push(shop) }
+      else if (isFirstCat(kept.cat) !== isFirstCat(shop.cat)) twoCats.add(shop.key);
+    }
     return found;
   };
   // 건물 면 칸 나누기(타일마다 GRID_DEG 칸에 걸친 면 번호) — 가게 수 × 면 수를 다 대 보지 않게
@@ -255,7 +262,16 @@ export function createBuildingShops({ map, open, sheet, sheetPad, solid, dark, o
     mallShops = next;
     const inMall = new Set<Shop>([...next.values()].flat());
     // (종류를 골랐으면 그 종류만 놓고 건물 · 칸마다 하나를 고른다 — 모두 같은 종류라 순위는 0 으로 맞춘다. 다른 종류는 층 필터가 뺀다)
-    hideShops(map, hiddenShopKeys(ofKind(all).map(shop => ({ ...shop, rank: kind ? 0 : shop.rank, name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name, ring: where.get(shop) ?? -1, mall: inMall.has(shop) })), cellM), new Set(all.map(shop => shop.key)), `${kind ?? ''}|${cellM}`);
+    const hidden = hiddenShopKeys(ofKind(all).map(shop => ({ ...shop, rank: kind ? 0 : shop.rank, name: shop.branch ? `${shop.name} ${shop.branch}` : shop.name, ring: where.get(shop) ?? -1, mall: inMall.has(shop) })), cellM);
+    const present = new Set(all.map(shop => shop.key)), scope = `${kind ?? ''}|${cellM}`;
+    if (kind || !cellM) hideShops(map, hidden, present, scope);
+    else {
+      // 거리 칸으로 고를 때는 순위 0 만 남는다 — 나머지는 층 조건이 빼고(map/shops.mts alsoKeys), 목록에는 그 조건을 지나는 가게만 적는다
+      const gone = new Set(hidden), ground = all.filter(shop => isGroundFloor(shop.floor));
+      const firsts = new Set([...ground.filter(shop => isFirstCat(shop.cat)).map(shop => shop.key), ...twoCats]);
+      const also = [...new Set([...ground.filter(shop => !isFirstCat(shop.cat)).map(shop => shop.key), ...twoCats])].filter(key => !gone.has(key)).sort();
+      hideShops(map, hidden.filter(key => firsts.has(key)), present, scope, also);
+    }
     shopsDone = stamp;
   };
   let timer = 0;

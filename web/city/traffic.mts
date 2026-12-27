@@ -95,18 +95,18 @@ export class RoadGraph {
     if (this.cells.has(key)) this.removeCell(key);
     const L:RoadLine[] = [];
     for (const ln of lines) for (const part of clipPolyline(ln.pts, box)) L.push({ ...ln, pts: part });
-    const segs:Seg[] = [], grid = new Map<string, Seg[]>(), CELL = 24, gk = (x:number, y:number) => Math.floor(x / CELL) + ',' + Math.floor(y / CELL);
+    const segs:Seg[] = [], CELL = 24, grid = new Map<number, { cx:number; cy:number; list:Seg[] }>(), gk = (cx:number, cy:number) => (cx + 1e6) * 2e6 + cy + 1e6;   // 칸 → 숫자 하나(글자를 만들지 않는다)
     L.forEach((ln, li) => { for (let i = 0; i + 1 < ln.pts.length; i++) { const A = ln.pts[i]!, B = ln.pts[i + 1]!; const s = { li, si: i, ax: A[0], ay: A[1], bx: B[0], by: B[1], level: ln.level || 0, idx: segs.length }; segs.push(s);
       const cx0 = Math.floor(Math.min(A[0], B[0]) / CELL), cx1 = Math.floor(Math.max(A[0], B[0]) / CELL), cy0 = Math.floor(Math.min(A[1], B[1]) / CELL), cy1 = Math.floor(Math.max(A[1], B[1]) / CELL);
-      for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) { const k = cx + ',' + cy; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(s) } } });
+      for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) { const k = gk(cx, cy), a = grid.get(k); if (a) a.list.push(s); else grid.set(k, { cx, cy, list: [s] }) } } });
     yield;
     const splits = L.map(():[number, number][] => []);
     const addSplit = (li:number, si:number, t:number) => { if (t > 1e-6 && t < 1 - 1e-6) splits[li]!.push([si, t]) };
     let n = 0;
-    for (const [k, list] of grid) {
+    for (const { cx, cy, list } of grid.values()) {
       if (++n % 500 === 0) yield;
       if (list.length < 2) continue;
-      const [cx, cy] = k.split(',').map(Number), x0 = cx! * CELL, y0 = cy! * CELL;
+      const x0 = cx * CELL, y0 = cy * CELL;
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
         const A = list[i]!, B = list[j]!; if (A.li === B.li && Math.abs(A.si - B.si) <= 1) continue; if (A.level !== B.level) continue;
         const d = (A.bx - A.ax) * (B.by - B.ay) - (A.by - A.ay) * (B.bx - B.ax); if (Math.abs(d) < 1e-9) continue;
@@ -121,7 +121,7 @@ export class RoadGraph {
     // a street's end on another street's side (any level: a ramp lands on the road below at its end)
     L.forEach((ln, li) => { for (const P of [ln.pts[0]!, ln.pts[ln.pts.length - 1]!]) {
       const cx = Math.floor(P[0] / CELL), cy = Math.floor(P[1] / CELL);
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const s of grid.get((cx + dx) + ',' + (cy + dy)) || []) {
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const s of grid.get(gk(cx + dx, cy + dy))?.list || []) {
         if (s.li === li) continue; const ex = s.bx - s.ax, ey = s.by - s.ay, l2 = ex * ex + ey * ey || 1, u = ((P[0] - s.ax) * ex + (P[1] - s.ay) * ey) / l2;
         if (u <= 1e-6 || u >= 1 - 1e-6) continue; if (Math.hypot(s.ax + ex * u - P[0], s.ay + ey * u - P[1]) <= SNAP) addSplit(s.li, s.si, u) } } });
     yield;

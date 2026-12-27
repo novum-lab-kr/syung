@@ -59,6 +59,10 @@ const GROUND_EXPR:Expr = ['in', FLOOR_EXPR, ['literal', GROUND_FLOORS]];
 // 숨길 가게는 상호 + 지점 글자로 고른다(타일에 가게 번호가 없다) — 외국어 화면 자료는 같은 글자를 key 칸에 담아 둔다(shopLatinFeatures)
 export const shopKey = (props:Readonly<Record<string, unknown>>):string => `${String(props.name)}|${typeof props.branch === 'string' ? props.branch : ''}`;
 let hiddenKeys:ReadonlySet<string> = new Set();
+// 거리 칸으로 고르는 줌(18 아래 · 종류를 안 골랐을 때)에서는 음식 · 소매가 아닌 가게가 끝에 모두 숨는다(shop_floors.mts hiddenShopKeys — 순위 0 만). 그 가게를 숨길 목록에 하나씩 적는 대신
+//  층 조건으로 처음부터 뺀다: 새 타일이 이름표 300~1100 개를 다 짓고 곧 45 개만 남겨 다시 짓던 양이 절반으로 줄고, 숨길 목록도 짧아져 되돌아온 타일이 처음부터 맞는다(2026-12-27 강남 밀기에서 잼).
+//  alsoKeys: 그래도 보이는 가게(고른 가게와 상호 · 지점이 같은 다른 업종 — 강남 화면에 0~2 곳). null = 이 조건을 안 쓴다
+let alsoKeys:ReadonlySet<string> | null = null;
 // 상단 줄에서 고른 가게 종류(2026-12-17 사용자 「선택 안하면 전체」 — null = 전체): 가게 층 셋이 그 종류만 그린다. 층을 다시 만들어도(테마 · 언어) 그대로 붙는다
 let shownKind:ShopKind | null = null;
 // 가게를 숨기는 모드(설정 map.shops 거짓 — 스타크래프트 · 2026-12-24 사용자 「가게 이름도 뺄까?」): 종류를 고르지 않은 동안 가게를 그리지 않는다. 종류를 고르면 그 종류만 보인다
@@ -73,11 +77,13 @@ const BIG_NOT_SHOP:Expr = ['any', NOT_SHOP, ['==', ['get', 'subclass'], 'hospita
 const BUILDING_NAME_LAYER = 'bm-label-bld';   // map/buildings.mts 가 만드는 층
 export const buildingNameFilter = ():Expr => shopsQuiet ? ['all', ['has', 'label'], false] as unknown as Expr : ['has', 'label'];
 const osmKindOnly = (notShop:Expr):Expr[] => shopsQuiet && !shownKind ? [notShop] : kindOnly(OSM_ICON_EXPR);
+const FIRST_EXPR:Expr = ['match', ['get', 'cat'], CAT_FIRST, true, false];
+export const isFirstCat = (cat:unknown):boolean => CAT_FIRST.includes(String(cat));
 const FOREIGN_KEY:Expr = ['get', 'key'], OWN_KEY:Expr = ['concat', ['get', 'name'], '|', ['coalesce', ['get', 'branch'], '']];
 function shopFilter(foreign:boolean):Expr {
   if (shopsQuiet && !shownKind) return ['all', ['has', 'name'], false] as unknown as Expr;   // 상가정보 층은 모두 가게
   const keyExpr = foreign ? FOREIGN_KEY : OWN_KEY;
-  return ['all', ['has', 'name'], GROUND_EXPR, ...(hiddenKeys.size ? [['match', keyExpr, [...hiddenKeys], false, true] as unknown as Expr] : []), ...kindOnly(SHOP_ICON_EXPR)];
+  return ['all', ['has', 'name'], GROUND_EXPR, ...(alsoKeys && !shownKind ? [['any', FIRST_EXPR, ['in', keyExpr, ['literal', [...alsoKeys]]]] as Expr] : []), ...(hiddenKeys.size ? [['match', keyExpr, [...hiddenKeys], false, true] as unknown as Expr] : []), ...kindOnly(SHOP_ICON_EXPR)];
 }
 // 숨길 목록은 타일이 드나들 때마다 달라진다. 지금 있는 가게(present)의 보임이 그대로면 필터를 안 바꾸고, 바꿀 때는 답이 달라지는 타일만 다시 짓는다(tile_refilter.mts).
 //  나간 타일의 결정은 목록에 남겨 둔다 — 되돌아오면 처음부터 맞게 지어진다. scope(고른 종류 · 칸 크기)가 바뀌면 남긴 것은 버리고, KEEP_MAX 를 넘으면 오래된 것부터 버린다. 바꿀 것이 없으면 null
@@ -101,12 +107,20 @@ export const shopTouched = createTouched('shop', ({ properties }) => {
 });
 const osmTouched = createTouched('poi', feature => feature.id ?? null);
 let hiddenScope = '', shownScope = '';
-export function hideShops(map:MapLibre, keys:string[], present:ReadonlySet<string>, scope:string):void {
-  const next = nextPicked(hiddenKeys, keys, present, scope === hiddenScope);
+// also: 순위 0 이 아닌데 보이는 가게 열쇠(null = 순위를 가리지 않는다)
+export function hideShops(map:MapLibre, keys:string[], present:ReadonlySet<string>, scope:string, also:readonly string[] | null = null):void {
+  const turned = (also === null) !== (alsoKeys === null), next = nextPicked(hiddenKeys, keys, present, scope === hiddenScope && !turned);
+  const wasAlso = alsoKeys ?? new Set<string>(), nextAlso = new Set(also ?? []), changed = new Set(next?.changed);
+  for (const key of nextAlso) if (!wasAlso.has(key)) changed.add(key);
+  for (const key of wasAlso) if (!nextAlso.has(key)) changed.add(key);
   hiddenScope = scope;
-  if (!next) return;
-  hiddenKeys = next.picked;
-  if (map.getLayer(SHOP_LAYER)) refilterTiles(map, SHOP_LAYER, shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== undefined) as FilterSpecification, shopTouched(next.changed));
+  if (!changed.size && !turned) return;
+  if (next) hiddenKeys = next.picked;
+  alsoKeys = also && nextAlso;
+  if (!map.getLayer(SHOP_LAYER)) return;
+  const filter = shopFilter(map.getSource(SHOP_LATIN_SOURCE) !== undefined);
+  if (turned) map.setFilter(SHOP_LAYER, filter, { validate: false });   // 조건 자체가 켜지고 꺼지면 모든 타일의 답이 달라진다
+  else refilterTiles(map, SHOP_LAYER, filter as FilterSpecification, shopTouched(changed));
 }
 
 // 바탕 지도(OSM) 가게 층도 같은 기준으로 줄인다(2026-12-16 사용자 「OSM 이름표도 같이 줄여」): 줌 18 아래는 ui/building_shops.mts 가 고른 번호(keptOsmShops)만 보인다.
@@ -126,9 +140,9 @@ export function osmShopFilter(base:Expr):Expr {
 }
 // 가게 층 필터 = 늘 같은 조건 + 지도가 멈출 때마다 바뀌는 목록(숨길 가게 · 고른 번호). 읽는 쪽(city/roof_labels.mts)이 목록을 떼고 읽어 두면 목록이 바뀌어도
 //  타일을 다시 풀지 않는다: 심시티 24초 밀기에서 이 두 층이 가게 55만 개를 풀어 8만 7천 개만 썼다(2026-12-26). keeps 가 뗀 목록과 같은 답을 낸다
-export interface PickTag { key:string; id:number | string | undefined; reduced:boolean }
+export interface PickTag { key:string; id:number | string | undefined; reduced:boolean; first:boolean }
 export const pickTag = (props:Readonly<Record<string, unknown>>, id:number | string | undefined):PickTag =>
-  ({ key: typeof props.key === 'string' ? props.key : shopKey(props), id, reduced: OSM_REDUCED_CLASSES.includes(String(props.class)) });
+  ({ key: typeof props.key === 'string' ? props.key : shopKey(props), id, reduced: OSM_REDUCED_CLASSES.includes(String(props.class)), first: isFirstCat(props.cat) });
 export function splitPicked(filter:FilterSpecification | undefined):{ base:FilterSpecification | undefined; keeps:((tag:PickTag)=>boolean) | null } {
   if (!Array.isArray(filter) || filter[0] !== 'all') return { base: filter, keeps: null };
   const same = (one:unknown, other:Expr) => JSON.stringify(one) === JSON.stringify(other), tests:((tag:PickTag)=>boolean)[] = [];
@@ -136,6 +150,11 @@ export function splitPicked(filter:FilterSpecification | undefined):{ base:Filte
     if (!Array.isArray(part)) return true;
     if (part[0] === 'match' && Array.isArray(part[2]) && part[3] === false && part[4] === true && (same(part[1], OWN_KEY) || same(part[1], FOREIGN_KEY))) {
       const hidden = new Set<unknown>(part[2]); tests.push(tag => !hidden.has(tag.key)); return false;
+    }
+    if (part[0] === 'any' && part.length === 3 && same(part[1], FIRST_EXPR)) {
+      const [, input, list] = part[2] as [string, unknown, unknown[]];
+      if (!same(input, OWN_KEY) && !same(input, FOREIGN_KEY)) return true;
+      const also = new Set<unknown>(list[1] as unknown[]); tests.push(tag => tag.first || also.has(tag.key)); return false;
     }
     if (part[0] === 'any' && part.length === 3 && same(part[1], NOT_REDUCED)) {
       const [name, input, list] = part[2] as [string, unknown, unknown], ids = name === 'match' ? list : (list as unknown[] | undefined)?.[1];

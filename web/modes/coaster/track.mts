@@ -7,14 +7,14 @@ import type { CityViaduct } from '../../city/viaduct.mts';
 import type { LinePaths } from '../../lib/routing.mts';
 import type { MapStation } from '../../trains/types.mts';
 import type { createCoasterGeometry } from './geometry.mts';
-import type { buildCoasterTrackMesh as BuildMesh, coasterTrackVertexShader as TrackVS, TrackSample } from './track_mesh.mts';
+import type { buildCoasterTrackMesh as BuildMesh, packCoasterTrack as PackMesh, quadIndex as QuadIndex, coasterTrackVertexShader as TrackVS, TrackSample } from './track_mesh.mts';
 import type { CoasterPoint, CoasterProfile, EdgeGeom } from './types.mts';
 const BULB_EVERY=COASTER_STYLE.night.bulbEveryM;const COL_SPAN=COASTER_STYLE.supports.spanM[0]!,COL_AFRAME=COASTER_STYLE.supports.aHeightM,COL_CLEAR=COASTER_STYLE.supports.clearM;   // supports (CoasterTrack.columns): m between them low down, A-frames from, clear of another line's
 // 메시 · 셰이더(coaster_track_mesh)는 본체가 직접 import 해서 넘긴다: 여기서 import 하면 이 파일을 받은 뒤에야 요청해 첫 화면 요청이 한 단계 늦어진다
 type CoasterGeometry = ReturnType<typeof createCoasterGeometry>;
 // 본체가 넘기는 것(이 파일이 쓰는 칸만)
 export interface CoasterTrackDeps {
-  buildCoasterTrackMesh:typeof BuildMesh; coasterTrackVertexShader:typeof TrackVS; COASTER_TRACK_FS:string;
+  buildCoasterTrackMesh:typeof BuildMesh; packCoasterTrack:typeof PackMesh; quadIndex:typeof QuadIndex; coasterTrackVertexShader:typeof TrackVS; COASTER_TRACK_FS:string;
   map:MapLibre; maplibregl:{ MercatorCoordinate:typeof MercatorCoordinate }; HOME:{ center:LngLatLike };
   paths:LinePaths; byId:Map<number, MapStation>; colors:Record<string, string>; geom:(line:string, a:number, b:number)=>EdgeGeom;
   coasterProfile:(line:string, lo:number, hi:number)=>CoasterProfile; coasterAt:(line:string, lo:number, hi:number, s:number)=>CoasterPoint;
@@ -27,7 +27,8 @@ export interface CoasterTrackDeps {
 // 역 사이 하나(방향 없이 lo < hi) · 그 조각(~400 m — 화면 안인지 볼 상자 box) · 지은 GPU 버퍼(b · 꼭짓점 수 n · 마지막에 그린 프레임 f)
 interface TrackEdge { id:string; line:string; lo:number; hi:number }
 interface TrackPiece { id:string; e:TrackEdge; s0:number; s1:number; box:[number, number, number, number] }
-interface BuiltPiece { b:WebGLBuffer | null; n:number; f?:number }
+// n: 그릴 색인 수(풀어 쓴 꼭짓점 수) · off: 차선 어긋남(px)
+interface BuiltPiece { b:WebGLBuffer | null; n:number; off?:number; f?:number }
 // 선로 위 점(sampler): 땅 점 x · y · 앞 fx · fy, 높이 h · 고가 위 높이 up · 기울기 roll, 루프 · 코르크스크루 · 타워 고리 안이면 loop
 interface TrackPos { x:number; y:number; fx:number; fy:number; h:number; up:number; roll:number; loop:boolean }
 // 선로 메시에 넘기는 점(piece 의 at): 루프 · 기울기도 담는다(줄일 때 본다)
@@ -35,9 +36,9 @@ interface TrackAt extends TrackSample { loop:boolean; roll:number }
 // 준비(전 노선 조각 목록 → 기둥 자리 → 전구 자리)를 여러 장에 나눠 셈하는 동안의 상태: 단계 stage(0 목록 · 1 기둥 · 2 전구) · 그 단계에서 다음에 볼 가장자리 i
 interface TrackPrep { stage:number; i:number; list:TrackPiece[]; cols:Map<string, number[]>; grid:Map<string, {X:number;Y:number;line:string}[]>; order:TrackEdge[]; out:number[]; rgb:number[]; wait:(()=>void)[] }
 const PREP_MS=8,NO_BULBS=new Float64Array(0);   // 한 장에 준비에 쓰는 시간 · 준비 전의 전구 자리(늘 같은 빈 배열 — 밤 조명이 참조로 바뀐 것을 안다)
-type TrackAttr = 'a_p' | 'a_r' | 'a_o' | 'a_z' | 'a_f' | 'a_u' | 'a_c';
+type TrackAttr = 'a_pg' | 'a_r' | 'a_hs' | 'a_zc' | 'a_f' | 'a_u' | 'a_off';
 type TrackUniform = 'u_matrix' | 'u_unit' | 'u_lane' | 'u_body' | 'u_girder' | 'u_post' | 'u_spine' | 'u_concrete' | 'u_rail' | 'u_bed' | 'u_size' | 'u_detail' | 'u_fade' | 'u_alpha' | 'u_route' | 'u_dim' | 'u_veil' | 'u_far' | 'u_band';
-export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShader,COASTER_TRACK_FS,map,maplibregl,HOME,paths,byId,colors,geom,coasterProfile,coasterAt,coasterRises,loopD,corkOf,rolled,CORK_HEART,edgeOffset,hexRGB,coasterBodyPx,cityViaduct,PHONE,trainFrameSoon,isCoaster,isRaised,getSelected,getJourney=()=>null}:CoasterTrackDeps){
+export function createCoasterTrack({buildCoasterTrackMesh,packCoasterTrack,quadIndex,coasterTrackVertexShader,COASTER_TRACK_FS,map,maplibregl,HOME,paths,byId,colors,geom,coasterProfile,coasterAt,coasterRises,loopD,corkOf,rolled,CORK_HEART,edgeOffset,hexRGB,coasterBodyPx,cityViaduct,PHONE,trainFrameSoon,isCoaster,isRaised,getSelected,getJourney=()=>null}:CoasterTrackDeps){
   // 롤러코스터 track (see coasterAt), drawn on the train canvas under the trains: per direction a pair of
   // rails in the line's colour on a box girder, sleepers, and white columns down to the ground.
   // Built per edge in map space once (lane offsets in px are applied in the shader, so zoom needs no rebuild).
@@ -48,11 +49,12 @@ export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShad
     declare p:WebGLProgram; declare attr:Record<TrackAttr, number>; declare uni:Record<TrackUniform, WebGLUniformLocation | null>; declare gl:WebGL2RenderingContext;
     declare M:Float32Array; declare cache:Map<string, BuiltPiece>; declare O:MercatorCoordinate; declare edges:TrackEdge[]; declare list:TrackPiece[] | null;
     declare cols:Map<string, number[]> | null; declare bulbPts:Float64Array | null; declare bulbRgb:Uint8Array; declare bytes:number; declare frame:number; declare stale:boolean; declare prep:TrackPrep | null;
+    ibo:WebGLBuffer | null=null; quadN=0;
     init(gl:WebGL2RenderingContext){
       const vs=coasterTrackVertexShader(CORK_HEART),fs=COASTER_TRACK_FS;   // coaster: geometry/materials live outside the shared runtime
       const sh=(t:number,src:string)=>{const x=gl.createShader(t)!;gl.shaderSource(x,src);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x)!);return x};
       this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(this.p);
-      this.attr=Object.fromEntries((['a_p','a_r','a_o','a_z','a_f','a_u','a_c'] as const).map(n=>[n,gl.getAttribLocation(this.p,n)])) as Record<TrackAttr, number>;
+      this.attr=Object.fromEntries((['a_pg','a_r','a_hs','a_zc','a_f','a_u','a_off'] as const).map(n=>[n,gl.getAttribLocation(this.p,n)])) as Record<TrackAttr, number>;
       this.uni=Object.fromEntries((['u_matrix','u_unit','u_lane','u_body','u_girder','u_post','u_spine','u_concrete','u_rail','u_bed','u_size','u_detail','u_fade','u_alpha','u_route','u_dim','u_veil','u_far','u_band'] as const).map(n=>[n,gl.getUniformLocation(this.p,n)])) as Record<TrackUniform, WebGLUniformLocation | null>;
       this.gl=gl;this.M=new Float32Array(16);this.cache=new Map();
       this.O=maplibregl.MercatorCoordinate.fromLngLat(HOME.center);
@@ -150,8 +152,8 @@ export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShad
       }
       let o=0;for(const q of parts)o+=q.length;const out=new Float32Array(o);o=0;for(const q of parts){out.set(q,o);o+=q.length}
       if(!o){a={b:null,n:0};this.cache.set(ck,a);return a}
-      const gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,out.subarray(0,o),gl.STATIC_DRAW);
-      a={b,n:o/22};this.cache.set(ck,a);this.bytes=(this.bytes||0)+o*4;
+      const gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,packCoasterTrack(out),gl.STATIC_DRAW);
+      a={b,n:o/22,off:eo};this.quads(gl,a.n/6);this.cache.set(ck,a);this.bytes=(this.bytes||0)+o*4;   // 한도 셈은 풀어 쓴 크기 그대로(실제는 약 1/3) — 줄인 만큼 조각을 더 쌓아 두지 않게
       return a;
     }
     use(gl:WebGL2RenderingContext,M:ArrayLike<number>,z:number){
@@ -166,11 +168,16 @@ export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShad
       gl.uniform4f(this.uni.u_fade,COASTER_STYLE.fine.crossEveryM/dims.mpp,cv.clientWidth/2,cv.clientHeight/2,COASTER_STYLE.fine.fadePx);   // 화면 크기는 CSS px(기기 배율과 상관없이 같은 거리에서 사라진다)
       gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.enable(gl.DEPTH_TEST);
     }
-    ptrs(gl:WebGL2RenderingContext){const S=88,ptr=(n:TrackAttr,size:number,off:number)=>{gl.enableVertexAttribArray(this.attr[n]);gl.vertexAttribPointer(this.attr[n],size,gl.FLOAT,false,S,off*4)};
-      ptr('a_p',4,0);ptr('a_r',2,4);ptr('a_o',4,6);ptr('a_z',2,10);ptr('a_f',3,12);ptr('a_u',3,15);ptr('a_c',4,18)}
+    // 사각형 색인 한 벌(모든 조각이 같이 쓴다) — 모자라면 두 배로
+    quads(gl:WebGL2RenderingContext,n:number){
+      if(n<=this.quadN)return;this.quadN=Math.max(n,this.quadN*2,4096);this.ibo??=gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,quadIndex(this.quadN),gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);
+    }
+    ptrs(gl:WebGL2RenderingContext){const ptr=(n:TrackAttr,size:number,type:number,unit:boolean,off:number)=>{gl.enableVertexAttribArray(this.attr[n]);gl.vertexAttribPointer(this.attr[n],size,type,unit,48,off)};   // 자리는 track_mesh packCoasterTrack
+      ptr('a_pg',4,gl.FLOAT,false,0);ptr('a_r',2,gl.SHORT,true,16);ptr('a_f',3,gl.SHORT,true,20);ptr('a_u',3,gl.SHORT,true,26);ptr('a_hs',4,gl.HALF_FLOAT,false,32);ptr('a_zc',4,gl.HALF_FLOAT,false,40)}
     // city-life: the little people on the streets are city_life.mjs's now, in both city modes (the same figures in the same places, only toned by the mode); the walkers that strolled here (streets/snap/spawn/place/people) went with them.
     // 지은 선로 버퍼만 치운다(길 · 전구 자리 같은 CPU 자료와 셰이더는 그대로)
-    free(gl:WebGL2RenderingContext){for(const a of this.cache.values())if(a.b)gl.deleteBuffer(a.b);this.cache.clear();this.bytes=0}
+    free(gl:WebGL2RenderingContext){for(const a of this.cache.values())if(a.b)gl.deleteBuffer(a.b);this.cache.clear();this.bytes=0;if(this.ibo)gl.deleteBuffer(this.ibo);this.ibo=null;this.quadN=0}
     render(gl:WebGL2RenderingContext,M:ArrayLike<number>,occlude:number){
       const z=map.getZoom();if(!isCoaster()){if(this.cache?.size)this.free(gl);return}if(z<12.5)return;if(!this.p)this.init(gl);   // 롤코를 나가면 지은 선로 버퍼(GPU, 폰 96 MB 까지)를 치운다 — 다시 오면 보이는 곳부터 다시 짓는다
       if(this.stale){this.stale=false;this.begin()}   // 고가 높이가 바뀌면(역 승강장이 들어오면) 다시 짓는다 — 준비가 끝날 때 버퍼 · 목록 · 기둥 · 전구를 한꺼번에 바꾼다
@@ -204,10 +211,12 @@ export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShad
       gl.uniform1f(this.uni.u_dim,.75-.25*Math.max(0,Math.min(1,(z-d0)/(d1-d0))));gl.uniform3fv(this.uni.u_veil,document.documentElement.dataset.theme==='dark'?[.043,.047,.055]:[.984,.98,.957]);   // journey-veil 의 색
       const far=1-zoomFade(z,COASTER_STYLE.lod.lineTop),V=cityViaduct.V;gl.uniform1f(this.uni.u_far,far);   // 축소 화면: 윗면을 노선색 쪽으로
       const W=cityViaduct.deck(z,coasterBodyPx(z));gl.uniform3f(this.uni.u_band,far,W.lane+W.body*.5+V.marginPx,V.deckThicknessM/mpp);   // 띠 하나: 역 상판과 같은 반폭(고가 _render 의 halfPx) · 같은 두께
-      let was=-1;const each=()=>{for(const [a,id] of draw){if(!a.n)continue;const r=!J?0:J.edges.has(id)?1:2;if(r!==was){gl.uniform1f(this.uni.u_route,r);was=r}gl.bindBuffer(gl.ARRAY_BUFFER,a.b);this.ptrs(gl);gl.drawArrays(gl.TRIANGLES,0,a.n)}};
+      let was=-1;const each=()=>{for(const [a,id] of draw){if(!a.n)continue;const r=!J?0:J.edges.has(id)?1:2;if(r!==was){gl.uniform1f(this.uni.u_route,r);was=r}gl.bindBuffer(gl.ARRAY_BUFFER,a.b);this.ptrs(gl);gl.vertexAttrib1f(this.attr.a_off,a.off!);gl.drawElements(gl.TRIANGLES,a.n,gl.UNSIGNED_INT,0)}};
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.ibo);
       gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.enable(gl.DEPTH_TEST);
       if(occlude){gl.depthMask(false);gl.depthFunc(gl.GREATER);gl.uniform1f(this.uni.u_alpha,occlude);each()}   // behind building walls: faint
       gl.depthMask(true);gl.depthFunc(gl.LEQUAL);gl.uniform1f(this.uni.u_alpha,1);each();gl.depthMask(false);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);
       for(const n of Object.keys(this.attr) as TrackAttr[])gl.disableVertexAttribArray(this.attr[n]);
     }
   }

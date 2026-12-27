@@ -16,7 +16,7 @@ function world({ view }) {
   const station = x => ({ id: Math.round(x * 1e6), x });
   const plan = (id, x0, raw) => ({ id, raw, x0, cars: 1, carMetres: 100, t: { line: '2호선', direction: '내선', express: false },
     seq: [station(x0), station(x0 + 1000 * M), station(x0 + 2000 * M)], cum: [0, 1000 * M, 2000 * M] });
-  const planner = { plans: [], frameClock: 1000 };
+  const planner = { plans: [], frameClock: 1000, now: () => 1000 };
   const ctx = {
     planner, clock: () => 1000, Map, Math, Infinity,
     rawPose: p => ({ dist: p.raw, moving: true }),

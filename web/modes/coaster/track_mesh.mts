@@ -6,10 +6,11 @@ import type { ParkPack } from './metrics.mts';
 // 1 supports, 2 ties, 3 spine, 4 V brackets, 5 concrete feet, 6 girder sides (green: the line colour packed 0xRRGGBB),
 // 7 girder top. +16: 가까이서만 얹는 디테일(같은 재질 — 가로대 18 은 레일 색) — u_detail.z 줌과 화면 크기(u_fade)로 사라진다. Green holds stable tie ID. 레일(0)의 rgb 는 면 밝기만 — 색은 u_rail(고가 레일 색), 침목 · 거더 윗면은 u_bed.
 export function coasterTrackVertexShader(heart:number) { return `#version 300 es
-in vec4 a_p;in vec2 a_r;in vec4 a_o;in vec2 a_z;in vec3 a_f;in vec3 a_u;in vec4 a_c;
+in vec4 a_pg;in vec2 a_r;in vec4 a_hs;in vec4 a_zc;in vec3 a_f;in vec3 a_u;in float a_off;
 uniform mat4 u_matrix;uniform float u_unit,u_lane,u_body,u_girder,u_route,u_dim,u_far;uniform vec3 u_band;uniform vec3 u_post,u_spine,u_concrete,u_detail,u_rail,u_bed,u_veil;uniform vec4 u_size,u_fade;
 out vec3 v_c;out float v_alpha;
 void main(){
+  vec4 a_p=vec4(a_pg.xyz,a_hs.x),a_o=vec4(a_off,a_hs.yzw),a_c=vec4(a_zc.z,a_pg.w,a_zc.zw);vec2 a_z=a_zc.xy;   // packCoasterTrack 이 줄여 담은 것을 풀어 쓴다
   float kind=max(0.,-a_c.r),fine=step(15.5,kind);kind-=16.*fine;
   // 축소 화면의 띠 하나(u_band.x 0~1): 두 차선 거더를 가운데로 모으고 안쪽 모서리는 0, 바깥 모서리는 역 상판 반폭(u_band.y px · 고가 deckWidths 와 같은 셈)에 놓고, 거더 깊이는 상판 두께(u_band.z px)로 줄여
   // 역 구간 띠와 같은 폭의 한 줄로 — 꼭짓점 수는 그대로, 줌을 당기면 서서히 두 거더로 돌아간다
@@ -157,4 +158,34 @@ export function buildCoasterTrackMesh({points:P,at,columns,s0,s1,mu,offset,lvl,c
   }
   if(o>out.length)throw Error('coaster track mesh capacity exceeded');
   return out.subarray(0,o);
+}
+
+// GPU 에 올리는 꼴: 사각형마다 점 여섯(a b c a c d)을 넷(a b c d)으로 — 색인은 모든 조각이 한 벌을 같이 쓴다(quadIndex) — 한 점 88 → 48바이트.
+// x · y · h 와 초록(노선색 24비트 · 침목 번호)은 float 그대로, 방향(R · F · U)은 16비트 정규화(어긋남 1/65000), px 배수와 밝기는 half(1/2000 아래 — 화면에서 .01 px 쯤).
+// 파랑은 버린다(레일은 세 색이 같고 다른 재질은 안 쓴다 — 셰이더가 빨강으로 채운다). 차선 어긋남(offset)은 조각마다 하나라 따로 준다
+export const TRACK_STRIDE = 48, TRACK_FLOATS = 22;
+const halfF = new Float32Array(1), halfU = new Uint32Array(halfF.buffer);
+export function toHalf(value:number) {
+  halfF[0] = value; const bits = halfU[0]!, sign = bits >>> 16 & 0x8000, exp = (bits >>> 23 & 255) - 112, man = bits & 0x7fffff;
+  if (exp <= 0) return exp < -10 ? sign : sign | (((man | 0x800000) >> (13 - exp)) + 1 >> 1);
+  return exp >= 31 ? sign | 0x7bff : sign + ((exp << 10 | man >> 13) + (man >> 12 & 1));   // 범위를 넘으면 가장 큰 값(65504)
+}
+export function packCoasterTrack(mesh:Float32Array):Uint8Array<ArrayBuffer> {
+  const quads = mesh.length / (TRACK_FLOATS * 6), out = new ArrayBuffer(quads * 4 * TRACK_STRIDE), F = new Float32Array(out), H = new Uint16Array(out), N = new Int16Array(out);
+  const unit = (value:number) => Math.round(Math.max(-1, Math.min(1, value)) * 32767); let at = 0;
+  for (let quad = 0; quad < quads; quad++) for (const corner of [0, 1, 2, 5]) {
+    const from = (quad * 6 + corner) * TRACK_FLOATS, f = at / 4, h = at / 2; at += TRACK_STRIDE;
+    F[f] = mesh[from]!; F[f + 1] = mesh[from + 1]!; F[f + 2] = mesh[from + 2]!; F[f + 3] = mesh[from + 19]!;   // x y h · 초록
+    for (let k = 0; k < 2; k++) N[h + 8 + k] = unit(mesh[from + 4 + k]!);   // R
+    for (let k = 0; k < 6; k++) N[h + 10 + k] = unit(mesh[from + 12 + k]!);   // F · U
+    H[h + 16] = toHalf(mesh[from + 3]!);   // hf
+    for (let k = 0; k < 5; k++) H[h + 17 + k] = toHalf(mesh[from + 7 + k]!);   // side kb kp kf zp
+    H[h + 22] = toHalf(mesh[from + 18]!); H[h + 23] = toHalf(mesh[from + 21]!);   // 빨강(재질) · 밝기
+  }
+  return new Uint8Array(out);
+}
+export function quadIndex(quads:number) {
+  const idx = new Uint32Array(quads * 6);
+  for (let quad = 0; quad < quads; quad++) { const p = quad * 4; idx.set([p, p + 1, p + 2, p, p + 2, p + 3], quad * 6) }
+  return idx;
 }

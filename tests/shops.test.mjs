@@ -138,6 +138,12 @@ test('가게 목록 떼기: 뗀 필터로 읽고 keeps 로 거른 것이 원래 
   hideShops(map, ['가집|', '나집|본점'], new Set(), 'b'); assert.equal(same(SHOP_LAYER), first);
   showOsmShops(map, [1, 4], new Set([1, 4]), 'a'); const second = same(OSM_SHOP_LAYER);
   showOsmShops(map, [8, 10, 19], new Set([8, 10, 19]), 'b'); assert.equal(same(OSM_SHOP_LAYER), second);
+  // 음식 · 소매가 아닌 가게를 층 조건으로 빼는 동안(also) — 예외 목록만 바뀌면 뗀 필터는 그대로다
+  for (const cat of ['I2', 'Q1']) features.push({ type: 1, id: features.length, properties: { name: '라집', cat } }, { type: 1, id: features.length + 1, properties: { name: '마집', cat } });
+  hideShops(map, ['가집|'], new Set(), 'd', []); assert.equal(same(SHOP_LAYER), first);
+  assert.deepEqual(ask(filters.get(SHOP_LAYER)).map(({ properties }) => properties.name + properties.cat), ['라집I2', '마집I2']);
+  hideShops(map, ['가집|'], new Set(), 'd', ['라집|']); assert.equal(same(SHOP_LAYER), first);
+  assert.deepEqual(ask(filters.get(SHOP_LAYER)).map(({ properties }) => properties.name + properties.cat), ['라집I2', '마집I2', '라집Q1']);
   showOsmShops(map, null); hideShops(map, [], new Set(), 'c');
   assert.equal(splitPicked(['has', 'name']).keeps, null); assert.equal(splitPicked(undefined).base, undefined);
 });

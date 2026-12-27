@@ -149,6 +149,18 @@ test('숨기기: 바뀌었을 때만 필터를 다시 건다 · 1층 거르기�
   assert.equal(JSON.stringify(calls[2][1]).includes('"match",["concat"'), false, '숨길 것이 없으면 빼기 조건 없음');
 });
 
+test('숨기기: 음식 · 소매만 보는 조건은 켜질 때 · 예외가 바뀔 때 · 꺼질 때만 다시 건다', () => {
+  const calls = [], map = { getLayer: id => id === SHOP_LAYER, getSource: () => undefined, setFilter: (id, filter) => calls.push(JSON.stringify(filter)) };
+  const now = new Set(['가|', '나|']), only = '["match",["get","cat"]';
+  hideShops(map, ['가|'], now, 'also', []); const on = calls.length;
+  assert.ok(on >= 1 && calls.at(-1).includes(only));
+  hideShops(map, ['가|'], now, 'also', []); assert.equal(calls.length, on, '같으면 건너뛴다');
+  hideShops(map, ['가|'], now, 'also', ['나|']); assert.equal(calls.length, on + 1);
+  assert.ok(calls.at(-1).includes('["literal",["나|"]]'));
+  hideShops(map, ['가|'], now, 'also'); assert.equal(calls.length, on + 2);
+  assert.equal(calls.at(-1).includes(only), false);
+});
+
 test('고른 목록 잇기: 지금 있는 것의 보임이 그대로면 그대로 · 나간 것은 남긴다 · 규칙이 바뀌면 버린다', () => {
   const pick = (was, ...rest) => { const found = nextPicked(new Set(was), ...rest); return found && [[...found.picked], [...found.changed].sort()] };
   assert.equal(pick(['가', '나'], ['가'], new Set(['가', '다']), true), null, '나는 나간 타일의 것 — 필터를 안 바꾼다');

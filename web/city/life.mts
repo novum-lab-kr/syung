@@ -70,7 +70,7 @@ type Feature = MapGeoJSONFeature & { tile?:{ z:number; x:number; y:number } };
 type LayerName = 'transportation' | 'building' | 'water' | 'landcover' | 'landuse' | 'poi';
 type CellFeatures = Record<LayerName, Feature[]> & { road?:Feature[] };   // road: 실폭도로 면(source 'roads' — 바탕 지도가 늘 싣는다 map/layers.mts)
 // 셀 하나의 소품을 8×8 칸으로 나눠 GPU 에 올린 것(start: 칸마다 처음 순번, 끝에 전체 수)
-interface Binned { b:WebGLBuffer; n:number; start:Int32Array; stride:number }
+interface Binned { b:WebGLBuffer; n:number; start:Int32Array; stride:number; data?:Float32Array }   // data: 그리기 직전에 고르는 나무만(treesInView)
 type BinnedKey = 'trees' | 'ptrees' | 'lamps' | 'cross';
 // 사람이 걷는 길: 거리 한쪽 보도(e 는 길 그래프의 길) 또는 공원길(e 는 그 자리에서 만든 점 목록 — 마디 없음)
 interface PathEdge { xs:Float64Array; ys:Float64Array; cum:Float64Array; len:number; a:null; b:null; width:number; box:number[] }
@@ -108,7 +108,7 @@ export interface PeopleDeck { x:number; y:number; cos:number; sin:number; center
 // 한 장면의 셈(점검 스크립트 · 화면 밖 확인용 — window.__subwayWebGL.cityLife.stats)
 interface LifeStats {
   cells:number; ready:number; trees:number; lamps:number; cross:number; cars:number; people:number; building:boolean; waiting:number; buildMs:number; cpuMs:number; maxStep:number;
-  phases:LifeCell['phases'][]; counts:LifeCell['counts'][]; treeCand?:number; traffic?:TrafficSim['stats']; units?:number; ms?:number;
+  phases:LifeCell['phases'][]; counts:LifeCell['counts'][]; treeCand?:number; treeDrawn?:number; traffic?:TrafficSim['stats']; units?:number; ms?:number;
 }
 interface MapLike { querySourceFeatures(source:string, o:{ sourceLayer:string }):Feature[]; isSourceLoaded?(source:string):boolean; triggerRepaint?():void }
 
@@ -156,14 +156,35 @@ function icosphere(subdiv:number):Tri[] {
   return tris;
 }
 // tree: part 0 the trunk (a prism, radius 1, z 0..1), part 1 the crown (a unit sphere about the origin). 7 floats a vertex.
+const trunkSides = (lod:number) => lod ? 5 : 4;   // 줄기 꼭짓점(면마다 6개)이 메시 맨 앞이다 — 그림자는 그 뒤 수관만 그린다
 function treeMesh(lod:number):Float32Array {
   const d:number[] = [], push = (p:number[], n:number[], part:number) => d.push(p[0]!, p[1]!, p[2]!, n[0]!, n[1]!, n[2]!, part);
-  const sides = lod ? 5 : 4;
+  const sides = trunkSides(lod);
   for (let i = 0; i < sides; i++) { const a0 = i / sides * 2 * Math.PI, a1 = (i + 1) / sides * 2 * Math.PI, n:V3 = [Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2), 0];
     const A:V3 = [Math.cos(a0), Math.sin(a0), 0], B:V3 = [Math.cos(a1), Math.sin(a1), 0], C:V3 = [Math.cos(a1), Math.sin(a1), 1], D:V3 = [Math.cos(a0), Math.sin(a0), 1];
     for (const p of [A, B, C, A, C, D]) push(p, n, 0) }
   for (const tri of icosphere(lod ? 1 : 0)) { const n = tri[0].map((c, k) => (c + tri[1][k]! + tri[2][k]!) / 3), l = Math.hypot(...n); for (const p of tri) push(p, n.map(c => c / l), 1) }
   return new Float32Array(d);
+}
+const TREE_STRIDE = 9;   // 나무 기록 하나의 칸 수(x, y, 키, 수관 지름 · 모양, 색, 차례, 방향 · 길/공원)
+// 나무 기록 from 부터 count 그루 가운데 화면에 나올 수 있는 것만 out[at…] 에 차례 그대로 옮기고 다음 자리를 돌려준다.
+// 빼는 것은 셰이더(TREE_VS)가 크기 0 으로 접는 나무(차례가 keep 뒤)와, 그림자까지 화면 네 변 가운데 한 변의 바깥에 통째로 있는 나무뿐 — 남는 그림은 같다.
+// fade: 가장 크게 그릴 때의 배수 · shadow: 그림자도 그린다(수관 지름만큼 더 뻗는다) · trunkR: 줄기 반지름(m)
+export interface TreeView { matrix:ArrayLike<number>; keep:number; fade:number; shadow:boolean; trunkR:number }
+export function treesInView(out:Float32Array, at:number, data:Float32Array, from:number, count:number, { matrix:M, keep, fade, shadow, trunkR }:TreeView):number {
+  const last = keep + .0301, reach = fade * (shadow ? 1.53 : .53), least = trunkR * fade, slack = 2;   // slack: 셰이더의 낮은 정밀도 몫(m)
+  // 화면 네 변: w ± x · w ± y 가 0 보다 작으면 바깥(M 은 mercator → 화면, 자리는 m). 변마다 [x, y, 위로 뻗는 몫, 상수, 둘레 몫]
+  const sides = [[0, 1], [0, -1], [1, 1], [1, -1]].map(([row, sign]) => { const at4 = (k:number) => M[k * 4 + 3]! + sign! * M[k * 4 + row!]!, a = at4(0) * MU, b = at4(1) * MU; return [a, b, Math.max(0, at4(2) * MU), at4(3), Math.abs(a) + Math.abs(b)] as const });
+  for (let i = from * TREE_STRIDE, end = i + count * TREE_STRIDE; i < end; i += TREE_STRIDE) {
+    if (data[i + 6]! >= last) continue;
+    const x = data[i]!, y = data[i + 1]!, high = data[i + 2]! * fade, wide = Math.max(data[i + 3]! * reach, least) + slack;
+    let seen = true;
+    for (const [a, b, up, d, around] of sides) if (a * x + b * y + up * high + d + around * wide < 0) { seen = false; break }
+    if (!seen) continue;
+    for (let k = 0; k < TREE_STRIDE; k++) out[at + k] = data[i + k]!;
+    at += TREE_STRIDE;
+  }
+  return at;
 }
 // lamp: part 0 the pole and the arm, part 2 the head, part 1 the head's underside (the lamp, lit at night). The arm
 // points +x. Vertices carry the centre-line point and the offset from it separately, so the shader can thicken a
@@ -457,7 +478,8 @@ export class CityLife {
   declare pT:WebGLProgram; declare pL:WebGLProgram; declare pP:WebGLProgram; declare pB:WebGLProgram; declare pX:WebGLProgram; declare pH:WebGLProgram;
   declare uT:Uniforms<TreeUniform>; declare uL:Uniforms<LampUniform>; declare uP:Uniforms<PoolUniform>; declare uB:Uniforms<BulbUniform>; declare uX:Uniforms<CrossUniform>; declare uH:Uniforms<PersonUniform>;
   declare meshT:Mesh[]; declare meshL:Mesh; declare meshH:Mesh; declare quad:WebGLBuffer; declare vehicles:VehicleRenderer; declare traffic:TrafficSim;
-  declare peopleInst:WebGLBuffer[]; declare ping:number;
+  declare treeInst:WebGLBuffer[]; declare treePick:Float32Array;   // 이번 장에 보이는 나무만 모은 것(treesInView)
+  declare peopleInst:WebGLBuffer[]; declare ping:number; declare treePing:number;
   declare vaH:WebGLVertexArrayObject; declare vaQ:WebGLVertexArrayObject; declare vaL:WebGLVertexArrayObject; declare vaT:WebGLVertexArrayObject[]; declare vaP:WebGLVertexArrayObject;
   declare lamps:Map<LampSpec, LampLook>; declare lastFrame:number | undefined; declare fresh:Map<LifeCell, [number, number]>; declare tick:number | undefined; declare ptick:number | undefined;
   constructor({ pack = SEOUL as unknown as LifePack, exits = () => [], deck = () => null }:LifeOptions = {}) {
@@ -521,6 +543,7 @@ export class CityLife {
     this.quad = vbo(new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]));
     this.vehicles = new VehicleRenderer(this.pack); this.vehicles.init(gl);
     this.traffic = new TrafficSim(this.graph, { pack: this.pack });
+    this.treeInst = [gl.createBuffer(), gl.createBuffer()]; this.treePing = 0; this.treePick = new Float32Array(0);
     this.peopleInst = [gl.createBuffer(), gl.createBuffer()]; this.ping = 0;
     this.vaH = gl.createVertexArray(); gl.bindVertexArray(this.vaH); gl.bindBuffer(gl.ARRAY_BUFFER, this.meshH.b); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
     this.vaQ = gl.createVertexArray(); gl.bindVertexArray(this.vaQ); gl.bindBuffer(gl.ARRAY_BUFFER, this.quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
@@ -705,7 +728,7 @@ export class CityLife {
     idx.sort((a, b) => sub(a) - sub(b)); const data = new Float32Array(n * stride), start = new Int32Array(SUB * SUB + 1).fill(-1);
     for (let k = 0; k < n; k++) { const i = idx[k]!; for (let j = 0; j < stride; j++) data[k * stride + j] = arr[i * stride + j]!; const s = sub(i); if (start[s]! < 0) start[s] = k } start[SUB * SUB] = n;
     for (let s = SUB * SUB - 1; s >= 0; s--) if (start[s]! < 0) start[s] = start[s + 1]!;
-    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return { b, n, start, stride }
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return { b, n, start, stride, data: stride === TREE_STRIDE ? data : undefined }
   }
   // (목록 하나 = 5칸: crosswalks.mts CROSS_STRIDE — 첫 화면에서 안 받으려고 정적 import 하지 않는다)
   // 횡단보도: 다 지은 칸마다 실제 위치 자료를 한 번 묻고(못 받으면 비워 두고 1분 뒤 다시), 오면 다음 장에 한 번 올린다. 지어 그리지 않는다
@@ -819,20 +842,28 @@ export class CityLife {
       if (toy?.sketch) this.flatTrees = draws.length + pdraws.length > 0;
       if (toy?.sketch) { const paint = () => this.paintTrees(gl, { matrix: MT, mu: MU, fade: [treeFade(fadeStreet), treeFade(fadePark)], keep: 1, bearing, pitch: opts.pitch ?? 50, colors: pal.flat(), trunk, dark, pen: toy.sketch === 'pen', ink: toy.sketch === 'ink', mpp: MPP(zoom) }, [[draws, keepS], [pdraws, keepP]]); if (opts.treesLater) this.treesLater = paint; else paint() }
       else {
-      gl.useProgram(this.pT); gl.uniformMatrix4fv(this.uT.u_matrix, false, MT); gl.uniform1f(this.uT.u_mu, MU); gl.uniform1f(this.uT.u_trunkR, Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom)));
+      const shadows = !dark && (sun ? sun.elevation > 2 : true) && zoom >= 15.5, trunkR = Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom));
+      // 화면에 나올 나무만 한 버퍼에 모은다(길 나무 먼저, 공원 나무 뒤 — 그리던 차례 그대로): 상한에 걸려 크기 0 인 나무 · 기울인 화면 밖 나무까지 꼭짓점을 셈하던 것
+      let room = 0; for (const [, , , n] of draws) room += n; for (const [, , , n] of pdraws) room += n;
+      if (this.treePick.length < room * TREE_STRIDE) this.treePick = new Float32Array(Math.ceil(room * 1.25) * TREE_STRIDE);
+      const pick = (list:typeof draws, at:number, keep:number, fade:number) => { if (fade > 0) for (const [, B, a, n] of list) at = treesInView(this.treePick, at, B.data!, a, n, { matrix: MT, keep, fade, shadow: shadows, trunkR }); return at };
+      const streetEnd = pick(draws, 0, keepS, treeFade(fadeStreet)), parkEnd = pick(pdraws, streetEnd, keepP, treeFade(fadePark)), streetN = streetEnd / TREE_STRIDE, parkN = parkEnd / TREE_STRIDE - streetN;
+      stats.treeDrawn = streetN + parkN;
+      if (parkEnd) {
+      gl.useProgram(this.pT); gl.uniformMatrix4fv(this.uT.u_matrix, false, MT); gl.uniform1f(this.uT.u_mu, MU); gl.uniform1f(this.uT.u_trunkR, trunkR);
       gl.uniform2f(this.uT.u_fade, treeFade(fadeStreet), treeFade(fadePark)); gl.uniform1f(this.uT.u_form, toy ? Number(toy.upright) : -1); gl.uniform2fv(this.uT.u_lit, treeLit); gl.uniform3fv(this.uT.u_pal, pal.flat()); gl.uniform3fv(this.uT.u_trunk, trunk); gl.uniform3fv(this.uT.u_light, light);
       gl.uniform3fv(this.uT.u_shade, hexRgb(pack.lighting.shadow.color)); gl.uniform1f(this.uT.u_alpha, 1);
       gl.bindVertexArray(va);
-      const inst = (B:Binned, a:number) => { gl.bindBuffer(gl.ARRAY_BUFFER, B.b); const o = a * 36; for (const [loc, n, off] of [[3, 4, 0], [4, 4, 16], [5, 1, 32]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 36, o + off); gl.vertexAttribDivisor(loc, 1) } };
-      const pass = (list:[LifeCell, Binned, number, number][], keep:number) => { gl.uniform1f(this.uT.u_keep, keep); for (const [c, B, a, n] of list) { inst(B, a); gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.n, n) } };
-      const shadows = !dark && (sun ? sun.elevation > 2 : true) && zoom >= 15.5;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.treeInst[this.treePing ^= 1]!); gl.bufferData(gl.ARRAY_BUFFER, this.treePick, gl.STREAM_DRAW, 0, parkEnd);
+      const inst = (a:number) => { const o = a * 36; for (const [loc, n, off] of [[3, 4, 0], [4, 4, 16], [5, 1, 32]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 36, o + off); gl.vertexAttribDivisor(loc, 1) } };
+      const pass = (from:number) => { for (const [a, n, keep] of [[0, streetN, keepS], [streetN, parkN, keepP]] as const) if (n) { gl.uniform1f(this.uT.u_keep, keep); inst(a); gl.drawArraysInstanced(gl.TRIANGLES, from, mesh.n - from, n) } };
       if (shadows) {   // the shadows first, blended onto the ground, no depth written
         gl.uniform1f(this.uT.u_shadow, 1); gl.uniform1f(this.uT.u_alpha, (pack.modes![mode] as LifeModeTone).shadowOpacity[theme] * 1.4); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        pass(draws, keepS); pass(pdraws, keepP);
+        pass(trunkSides(lodI) * 6);
         gl.depthMask(true); gl.disable(gl.BLEND); gl.uniform1f(this.uT.u_alpha, 1) }
       gl.uniform1f(this.uT.u_shadow, 0);
-      pass(draws, keepS); pass(pdraws, keepP);
-      }
+      pass(0);
+      } }
     }
     // ── lamps: the posts by day, glowing heads, pools and bulbs after dark ──
     // 밤 불빛(팩 night.lights, 다크 · 켰을 때): 웅덩이 · 전구는 기둥보다 먼 줌부터(lampPool.lod) 더 넓고 진하게, 차 앞불 줄기도 먼저 · 진하게
@@ -1004,7 +1035,7 @@ export class CityLife {
     this.sketchTrees?.dispose(gl); this.sketchTrees = undefined;
     this.useInk(gl, false); if (this.progsInk) { gl.deleteProgram(this.progsInk[0]); gl.deleteProgram(this.progsInk[2]); this.progsInk = undefined }
     for (const p of [this.pT, this.pL, this.pP, this.pB, this.pX, this.pH]) gl.deleteProgram(p);
-    for (const m of [...this.meshT, ...[...this.lamps.values()].map(e => e.mesh), this.meshH]) gl.deleteBuffer(m.b); for (const e of this.lamps.values()) if (e.va !== this.vaL) gl.deleteVertexArray(e.va); gl.deleteBuffer(this.quad); for (const b of this.peopleInst) gl.deleteBuffer(b);
+    for (const m of [...this.meshT, ...[...this.lamps.values()].map(e => e.mesh), this.meshH]) gl.deleteBuffer(m.b); for (const e of this.lamps.values()) if (e.va !== this.vaL) gl.deleteVertexArray(e.va); gl.deleteBuffer(this.quad); for (const b of [...this.peopleInst, ...this.treeInst]) gl.deleteBuffer(b);
     for (const va of [this.vaH, this.vaQ, this.vaL, this.vaP, ...this.vaT]) gl.deleteVertexArray(va);
     this.vehicles.dispose(gl); this.gl = null;
   }

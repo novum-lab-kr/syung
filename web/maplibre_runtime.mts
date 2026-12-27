@@ -27,7 +27,7 @@ import {createSmoothTarget} from './map/smooth_target.mts';   // 휴대폰 롤�
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
 import {registerTransitLayers,registerLocationLayers,registerExitLayers,addBasemap as addBasemapLayers,BASEMAP_LAYERS,placeNameKeys,poiKind} from './map/layers.mts';   // 정적 층 등록 · 바탕 지도
 import {setBuildingKind,BUILDING_NAME_LAYER,BUILDING_SOURCE,type BuildingKind} from './map/buildings.mts';import {buildingHeightM,nearBox as nearBuildings,squeezeHeight} from './map/building_props.mts';   // 지도 건물 source 'bld'(수도권 국토부 · 그 밖 OpenFreeMap) · 건물 높이 규칙 — layers.mts · draw.mts 가 부르니 같은 단계에서 요청
-import {capTileCache} from './map/tile_cache.mts';import './map/real_roads.mts';import './map/tile_stamp.mts';import './map/tile_refilter.mts';import './city/road_width.mts';import './map/tile_jobs.mts';import './map/building_merge.mts';import {shopName} from './map/shops.mts';import './map/sidewalks.mts';import './map/tilejson.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 · 타일 셈 Worker 창구 · 건물 타일 합치기 · 공공 상가정보 가게 층 — layers · 도시 생활 · 버스 · tile_jobs 가 부른다: 같은 단계에서 요청)
+import {capTileCache} from './map/tile_cache.mts';import {LABEL_GRAPHEMES_URL} from './map/label_graphemes.mts';import './map/real_roads.mts';import './map/tile_stamp.mts';import './map/tile_refilter.mts';import './city/road_width.mts';import './map/tile_jobs.mts';import './map/building_merge.mts';import {shopName} from './map/shops.mts';import './map/sidewalks.mts';import './map/tilejson.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 · 타일 셈 Worker 창구 · 건물 타일 합치기 · 공공 상가정보 가게 층 — layers · 도시 생활 · 버스 · tile_jobs 가 부른다: 같은 단계에서 요청)
 import './lib/place-name.mts';import './lib/romanize.mts';import './lib/katakana.mts';import './lib/label-lines.mts';   // (외국어 화면 가게 이름 로마자 — layers 가 부른다: 같은 단계에서 요청)
 import {ownGpsWatch,type GpsWatchControl} from './map/gps_watch.mts';   // 내 위치 단추의 GPS 옵션(켤 때마다 · 타고 가기 낮춤)
 import {createMapTheme} from './map/theme.mts';   // 테마 · 지도 색 · 해 위치 아이콘
@@ -75,7 +75,7 @@ import {buildPalanquinMesh,buildChorongPostMesh,buildChorongGlowMesh} from './mo
 import {journeyCasingPaint,journeyRidePaint,journeyStopPaint} from './lib/journey_map_style.mts';   // bus: one journey presentation for route numbers and search results
 import './modes/basic/park.mts';   // coaster: shared park palette and metre/pixel dimensions — 기본 모드의 공원 자료(같은 단계에서 요청)
 import './modes/coaster/metrics.mts';   // (공원 치수 계산: 같은 단계에서 요청)
-import {buildCoasterTrackMesh,coasterTrackVertexShader,COASTER_TRACK_FS} from './modes/coaster/track_mesh.mts';   // 롤코 선로 메시 · 셰이더(선로 층에 넘김)
+import {buildCoasterTrackMesh,packCoasterTrack,quadIndex,coasterTrackVertexShader,COASTER_TRACK_FS} from './modes/coaster/track_mesh.mts';   // 롤코 선로 메시 · 셰이더(선로 층에 넘김)
 import {NightLayer} from './modes/coaster/night.mts';
 import {RIDE_ZOOM,rideFov,RIDE_NEAR_M,COCKPIT_NEAR_M,nearMatrix,RIDE_FAR_M,seatRows,seatIndex,seatNumber,seatEye,rideCamera,seatPickerHTML,seatLabel} from './modes/coaster/first_person.mts';   // 롤코 1인칭: 자리 고르기 · 그 자리 눈의 카메라
 import {addCityLayers,applyCityStyle,applyGroundTexture,cityPalette} from './city/style.mts';   // city-life: the miniature city's ground (zone floors, roads, lane marks)
@@ -184,7 +184,13 @@ const merc=(s:MapStation&{m?:Merc})=>(s.m??=maplibregl.MercatorCoordinate.fromLn
 // each line on the same side no matter which way its GTFS path runs.
 const edgeLines=new Map<string,Set<string>>();
 Object.entries(paths).forEach(([line,chunks])=>chunks.forEach(ids=>ids.slice(1).forEach((b,i)=>{const k=edgeKey(ids[i]!,b);if(!edgeLines.has(k))edgeLines.set(k,new Set());edgeLines.get(k)!.add(line)})));
-const edgeOffset=(line:string,a:number,b:number)=>{const shared=[...(edgeLines.get(edgeKey(a,b))||[line])].sort((x,y)=>x.localeCompare(y,'ko'));return (shared.indexOf(line)-(shared.length-1)/2)*LINE_GAP};
+// 열차마다 프레임에 몇 번씩 묻는데 답은 안 바뀐다(paths 고정): 노선 → 두 역 번호를 합친 숫자로 기억한다(칸 수 = 노선의 구간 수 안팎)
+const edgeOffsets=new Map<string,Map<number,number>>();
+function edgeOffset(line:string,a:number,b:number):number{
+  const pair=Math.min(a,b)*1e6+Math.max(a,b);let known=edgeOffsets.get(line);if(!known)edgeOffsets.set(line,known=new Map());
+  let offset=known.get(pair);if(offset!==undefined)return offset;
+  const shared=[...(edgeLines.get(edgeKey(a,b))||[line])].sort((x,y)=>x.localeCompare(y,'ko'));offset=(shared.indexOf(line)-(shared.length-1)/2)*LINE_GAP;known.set(pair,offset);return offset;
+}
 // Real track geometry (OSM, built by build_track_shapes.py), keyed line:lo:hi and drawn lo→hi.
 // Edges without a shape fall back to a straight station-to-station segment.
 // Stops are each station projected onto that line's track, so a transfer station has one on-track point per line.
@@ -225,8 +231,17 @@ function stopSlot(line:string,id:number,lo:number,hi:number){
   }
   return best?best.o:edgeOffset(line,lo,hi);
 }
+// 구간의 열쇠와 칸(가운데 · 양 끝 역): 노선도로만 정해져 안 바뀐다 — 열차마다 프레임에 몇 번씩 물어 기억해 둔다
+interface TrackSlots { key:string; mid:number; sLo:number; sHi:number; shifted:boolean }
+const trackSlots=new Map<string,Map<number,TrackSlots>>();
+function slotsOf(line:string,lo:number,hi:number):TrackSlots{
+  const pair=lo*1e6+hi;let known=trackSlots.get(line);if(!known)trackSlots.set(line,known=new Map());
+  let slots=known.get(pair);if(slots)return slots;
+  const mid=edgeOffset(line,lo,hi),sLo=stopSlot(line,lo,lo,hi),sHi=stopSlot(line,hi,lo,hi);
+  slots={key:`${line}:${lo}:${hi}`,mid,sLo,sHi,shifted:Boolean(mid||sLo||sHi)};known.set(pair,slots);return slots;
+}
 function basicTrack(line:string,lo:number,hi:number):BasicTrack{
-  const key=`${line}:${lo}:${hi}`,mid=edgeOffset(line,lo,hi),sLo=stopSlot(line,lo,lo,hi),sHi=stopSlot(line,hi,lo,hi),shifted=Boolean(mid||sLo||sHi),zoom=shifted?map.getZoom():0;
+  const {key,mid,sLo,sHi,shifted}=slotsOf(line,lo,hi),zoom=shifted?map.getZoom():0;
   let cached=basicRouteCache.get(key);if(cached?.zoom===zoom)return cached;
   const hLo=(platformHalf[`${line}:${lo}`]||PLATFORM_HALF)+5,hHi=(platformHalf[`${line}:${hi}`]||PLATFORM_HALF)+5,ease=(t:number)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
   const slot=(d:number,total:number)=>{const a=1-ease((d-hLo)/SLOT_EASE_M),b=1-ease((total-d-hHi)/SLOT_EASE_M);return (sLo*a+sHi*b+mid*Math.max(0,1-a-b))/Math.max(1,a+b)};
@@ -418,6 +433,7 @@ function repaintSoon(ms:number){const at=performance.now()+ms;if(repaintTimer&&r
 // 한자 · 가나를 기기 글꼴로 그릴 때 그 언어 글꼴을 앞에(한국어 글꼴로 그리면 일본 · 중국 글자 모양이 어긋난다) — 한글은 뒤의 한국어 글꼴로
 const IDEOGRAPH_FONTS:Record<ReturnType<typeof lang>,string>={ko:'',en:'',ja:'"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",','zh-Hans':'"PingFang SC","Noto Sans SC","Microsoft YaHei",','zh-Hant':'"PingFang TC","Noto Sans TC","Microsoft JhengHei",'};
 const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:IDEOGRAPH_FONTS[lang()]+'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:45,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!PHONE&&!ANDROID&&!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':tr('내 위치 찾기'),'GeolocateControl.LocationNotAvailable':tr('내 위치를 쓸 수 없어요')}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). 휴대폰은 끈다 — 발열 · 배터리(사선에 작은 계단이 보이는 것을 보고 사용자가 고름, 2026-12-25). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
+maplibregl.importScriptInWorkers(LABEL_GRAPHEMES_URL).catch(()=>{});   // 한글 이름표 글자 나누기를 빠르게(못 실으면 원래 길 — map/label_graphemes.mts)
 if(PHONE)capTileCache(map,{roads:8,bld:8});   // 화면 밖 도로 · 건물 타일은 8장까지만(까닭 · 숫자는 map/tile_cache.mts)
 useFirstVertex(map.getCanvas().getContext('webgl2') as WebGL2RenderingContext);
 // 휴대폰 롤코 1인칭: 타는 동안만 지도 캔버스도 매끈하게(rider onRide 가 켜고 끈다). 안드로이드 지도 캔버스는 전부터 꺼져 있던 대로 둔다
@@ -767,7 +783,7 @@ function syncCity(){if(ready)setBuildingKind(map,modeCtl.settings().map.building
   // 문화유산 모델: 기본 모드는 도시를 미리 짓는 중이라 심시티 설정을 따른다(바꿔 끼울 때 다시 짓지 않게)
   const heritage=!!(cityOn()?modeCtl.settings():modes.settings('simcity')).city.heritage;
   const lowRise=modeCtl.settings().map.buildings==='kr'?modeCtl.settings().city.lowRise:null;   // 저층 늦게 보이기는 국토부 건물(촘촘)일 때만
-  cityBuildings.set({on:cityOn(),tone:modeCtl.settings().city.tone,theme:effectiveTheme(),pack:cityPack(),heritage,night:{lights:nightNow().lights},lowRise,passageLift:true});
+  cityBuildings.set({on:cityOn(),tone:modeCtl.settings().city.tone,theme:effectiveTheme(),pack:cityPack(),heritage,night:{lights:nightNow().lights},lowRise,passageLift:true,xray:modeCtl.settings().city.xray});
   const filterOn=!!modeCtl.settings().city.heritage;   // 지도 건물 층도 같은 자리를 비운다
   if(filterOn!==heritageFilterOn){heritageFilterOn=filterOn;for(const id of ['bm-bld','bm-bld3d'])if(map.getLayer(id))map.setFilter(id,(filterOn?monumentBuildingFilter():null) as never)}
   syncNightBloom();
@@ -833,8 +849,8 @@ let spacedBox:number[]=[-Infinity,-Infinity,Infinity,Infinity];
 const trainNear=(p:RuntimePlan,dist:number)=>nearBox(p,dist,spacedBox);
 function spaceBox():number[]{const b=map.getBounds(),A=maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()),B=maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()),pad=Math.max(B.x-A.x,A.y-B.y,SPACE_NEAR_M*A.meterInMercatorCoordinateUnits());return [A.x-pad,B.y-pad,B.x+pad,A.y+pad]}
 function spaceTrains(){
-  spaced.clear();midAt.clear();const groups=new Map<string,Spaced[]>(),at=(e:Spaced)=>{const q=trainMid(e.p,e.pose.dist);e.x=q.x;e.y=q.y;e.f=q.f},box=spacedBox=spaceBox();
-  for(const p of planner.plans){const pose=rawPose(p);spaced.set(p,pose);if(p.seq.length<2||!nearBox(p,pose.dist,box))continue;
+  spaced.clear();midAt.clear();const groups=new Map<string,Spaced[]>(),at=(e:Spaced)=>{const q=trainMid(e.p,e.pose.dist);e.x=q.x;e.y=q.y;e.f=q.f},box=spacedBox=spaceBox(),now=planner.now();   // 시각은 한 번만 잰다(열차마다 재면 그 값이 셈의 반 남짓)
+  for(const p of planner.plans){const pose=rawPose(p,now);spaced.set(p,pose);if(p.seq.length<2||!nearBox(p,pose.dist,box))continue;
     const m=mercStop(p.t.line,p.seq[0]!).meterInMercatorCoordinateUnits(),k=`${p.t.line}|${p.t.direction}|${p.t.express?1:0}`,e={p,pose,half:p.cars*p.carMetres*m/2,m} as Spaced;at(e);
     if(!groups.has(k))groups.set(k,[]);groups.get(k)!.push(e)}
   for(const g of groups.values())if(g.length>1)for(let pass=0;pass<2;pass++)for(const a of g)for(const b of g){if(a===b)continue;
@@ -844,8 +860,8 @@ function spaceTrains(){
 }
 // 열차가 그 역을 떠날 때(ms — rawPose 와 같은 단계 시각: 받은 때부터 지난 초 + lead. 예측 단계에 그 역을 떠나는 칸이 없으면 null) — 타고 가기 내림 준비 알림(ui/ride_along)
 function trainLeaves(p:RuntimePlan,id:number):number|null{let at=-(age(p.t.receivedAt)+p.lead);for(const x of p.phases){if(x.from.id===id&&x.to!==x.from)return Date.now()+at*1000;if(!Number.isFinite(x.dur))return null;at+=x.dur}return null}
-function rawPose(p:RuntimePlan):Pose{
-  const S=modeCtl.settings();let el=age(p.t.receivedAt)+p.lead+(S.trains.timeWarp?warpNow():0),ph=p.phases[p.phases.length-1]!;
+function rawPose(p:RuntimePlan,now?:number):Pose{
+  const S=modeCtl.settings();let el=age(p.t.receivedAt,now)+p.lead+(S.trains.timeWarp?warpNow():0),ph=p.phases[p.phases.length-1]!;
   for(const x of p.phases){if(el<x.dur){ph=x;break}el-=x.dur}
   const u=ph.dur===Infinity?1:Math.min(1,el/ph.dur),e=ph.ease==='both'||(ph.ease as unknown)===true?smooth(u):ph.ease==='in'?u*u:ph.ease==='out'?1-(1-u)*(1-u):u,k=S.track.kind==='coaster'&&ph.from!==ph.to?ridePace(p.t.line,ph.from.id,ph.to.id,ph.k0,ph.k1,e):ph.k0+(ph.k1-ph.k0)*e;
   const i=Math.max(0,p.seq.indexOf(ph.from)),len=(p.cum[i+1]??p.cum[i]!)-p.cum[i]!;
@@ -1078,10 +1094,10 @@ const triangulate=()=>{if(!roofCutAsked){roofCutAsked=true;import('./city/geom.m
 const BuildingDepth=buildingDepthClass({cityOn,map,PHONE,maplibregl,live:trainLive,triangulate});
 const exitPillars=new ExitPillars({map,maplibregl,stations,exitCol,colors,hexRGB3,EXIT_MINZOOM,document,getExits:()=>exits,getSelected:()=>selected,getLook:()=>modeCtl.settings().map.exitLook});
 // 롤코 선로(modes/coaster/track.mjs)
-const coasterTrack=createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShader,COASTER_TRACK_FS,map,maplibregl,HOME,paths,byId,colors,geom,coasterProfile,coasterAt,coasterRises,loopD,corkOf,rolled,CORK_HEART,edgeOffset,hexRGB,coasterBodyPx,cityViaduct,PHONE,trainFrameSoon,isCoaster:()=>modeCtl.settings().track.kind==='coaster',isRaised:coasterRaised,getSelected:()=>selected,getJourney:()=>journeyMap.journeyRides()});   // 길찾기 탄 구간: 노선색 · 나머지 물러남
+const coasterTrack=createCoasterTrack({buildCoasterTrackMesh,packCoasterTrack,quadIndex,coasterTrackVertexShader,COASTER_TRACK_FS,map,maplibregl,HOME,paths,byId,colors,geom,coasterProfile,coasterAt,coasterRises,loopD,corkOf,rolled,CORK_HEART,edgeOffset,hexRGB,coasterBodyPx,cityViaduct,PHONE,trainFrameSoon,isCoaster:()=>modeCtl.settings().track.kind==='coaster',isRaised:coasterRaised,getSelected:()=>selected,getJourney:()=>journeyMap.journeyRides()});   // 길찾기 탄 구간: 노선색 · 나머지 물러남
 let stationAlpha=1;   // station platforms and names: faded behind a 길찾기 route (focusRoute)
 const stationNames=new StationNameLayer({map,maplibregl,stationRects,exitCol,cityViaduct,colors,hexRGB3,stationWidthPx,platformPx,PLATFORM_SCALE,closestPlatformPoint,platformStroke,EXIT_MINZOOM,EXIT_MAX_M,EXIT_PASSAGES,document,matchMedia:q=>matchMedia(q),
-  getLabels:()=>stationLabels.list,getSelected:()=>selected,getExits:()=>exits,getStationAlpha:()=>stationAlpha,getTrack:()=>modeCtl.settings().track,getBright:()=>rideAlong.stationIds});   // city-life: 심시티 — the bars take the buildings' depth there too (see its render)
+  getLabels:()=>stationLabels.list,getSelected:()=>selected,getExits:()=>exits,getStationAlpha:()=>stationAlpha,getTrack:()=>modeCtl.settings().track,getBright:()=>rideAlong.stationIds,getRectsVersion:()=>rectsV});   // city-life: 심시티 — the bars take the buildings' depth there too (see its render)
 // 역 이름표(map/labels.mjs): 보이는 역의 이름표 자료와 그 자리. labels 의 주인
 const stationLabels=createStationLabels({map,stations,stationRects,colors,getSelected:()=>selected});
 const scheduleLabels=stationLabels.schedule;

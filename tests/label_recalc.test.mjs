@@ -109,6 +109,22 @@ test('가게 계산: 자료가 같으면 건너뛰고 타일 · 종류 · 칸 �
   assert.equal(settle(), 3, '모르면 늘 다시'); assert.equal(settle(), 3);
 });
 
+test('가게 계산: 같은 자리 · 상호가 두 업종으로 들어 있으면 보일 때 둘 다 층 조건을 지난다', context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const map = fakeMap();
+  for (const id of ['bm-label-shop', 'bm-label-shop-kr']) map.layers.set(id, { id });
+  osmShopFilter(['has', 'name']);
+  const shop = (name, cat) => point([127.0001, 37.5001], { name, cat, kind: cat === 'I2' ? 'I20101' : 'Q10101', floor: '1' });
+  const settle = tiles => {
+    map.load('shops', 'a', { shop: tiles });
+    const shops = createBuildingShops({ map, open() {}, sheet: { classList: { contains: () => false } }, sheetPad: () => 0, solid: () => true, dark: () => false, off: () => false });
+    map.handlers.moveend(); context.mock.timers.tick(300);
+    return JSON.stringify(map.filters.get('bm-label-shop-kr'));
+  };
+  assert.match(settle([shop('가집', 'I2'), shop('가집', 'Q1')]), /\["literal",\["가집\|"\]\]/);
+  assert.doesNotMatch(settle([shop('나집', 'I2')]), /나집\|/);
+});
+
 // 지붕 이름표
 const NAMES = ['bm-label-poi', 'bm-label-shop', 'bm-label-shop-kr', 'bm-label-bld'];
 function roofOn(map, rules, away = () => false) {

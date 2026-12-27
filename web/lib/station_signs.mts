@@ -140,12 +140,28 @@ function bubblePath(ctx:Ctx, x:number, top:number, w:number, h:number) {
   ctx.beginPath(); ctx.roundRect(x - w / 2, top, w, h, h / 2);
 }
 
+// 이름 글자는 늘 같은 글꼴 크기(TEXT_PX)로 재고, 그릴 때 변환으로 키워요. 원근 때문에 글자 크기가 매 장 달라서 크기를 글꼴에 넣으면
+// 크롬이 measureText · fillText 마다 글자를 새로 놓았어요(둘 중 하나만 빼면 남은 쪽이 같은 일을 해요 — 고정 글꼴은 약 10분의 1).
+// 폭 · 높이는 크기에 비례해요(5~30px 에서 폭 차이 0.08px 안). SIGN_FONT 는 늦게 실리는 웹폰트가 아니라 다시 잴 일이 없어요.
+interface NameSize { width:number; ascent:number; descent:number }   // 글자 크기 1px 당 값
+const TEXT_PX = 14, TEXT_FONT = `700 ${TEXT_PX}px ${SIGN_FONT}`, nameSizes = new WeakMap<Ctx, Map<string, NameSize>>();
+function nameSize(ctx:Ctx, name:string):NameSize {
+  let sizes = nameSizes.get(ctx); if (!sizes) nameSizes.set(ctx, sizes = new Map());
+  let found = sizes.get(name);
+  if (!found) {
+    ctx.font = TEXT_FONT;
+    const metrics = ctx.measureText(name);
+    found = {width: metrics.width / TEXT_PX, ascent: metrics.actualBoundingBoxAscent / TEXT_PX, descent: metrics.actualBoundingBoxDescent / TEXT_PX};
+    sizes.set(name, found);
+  }
+  return found;
+}
+
 // 화면 상자(CSS px — left · right · top · bottom)
 export interface ScreenBox { left:number; right:number; top:number; bottom:number }
 // 그린 이름표가 차지하는 화면 상자: 알약 · 점 줄, 둥둥 오르내림까지. 땅 그림자는 빼요(승강장 자리에 그대로 남아요).
 export function signBounds(ctx:Ctx, {x, y, scale: s, size, rows}:StationSign):ScreenBox {
-  ctx.font = `700 ${size * s}px ${SIGN_FONT}`;
-  const box = signDimensions(ctx.measureText(stationLabelName(rows.name)).width, size, rows.dots.length, s);
+  const box = signDimensions(nameSize(ctx, stationLabelName(rows.name)).width * size * s, size, rows.dots.length, s);
   const bottom = y - SIGN.gap * s + SIGN.bob * s, top = bottom - box.height - 2 * SIGN.bob * s - box.above;
   return {left: x - box.boundsWidth / 2, right: x + box.boundsWidth / 2, top, bottom};
 }
@@ -183,11 +199,10 @@ export function drawStationSigns(ctx:Ctx, signs:Iterable<StationSign>, {dpr = 1,
   if (styled) { styled(ctx, signs, {dpr, dark, alpha, now, still}); return; }
   const T = THEMES[dark ? 'dark' : 'light'];
   ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = alpha;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.font = TEXT_FONT;
   for (const {x, y, scale: s, size, rows, phase = 0} of signs) {
     const S = size * s, name = stationLabelName(rows.name);
-    ctx.font = `700 ${S}px ${SIGN_FONT}`;
-    const metrics = ctx.measureText(name), box = signDimensions(metrics.width, size, rows.dots.length, s);
+    const measured = nameSize(ctx, name), box = signDimensions(measured.width * S, size, rows.dots.length, s);
     const lift = still ? 0 : Math.sin(now / SIGN.bobPeriod * Math.PI * 2 + phase) * SIGN.bob * s;
     const top = y - SIGN.gap * s - box.height - lift;
     const k = 1 - lift / (SIGN.gap * s) * .25;
@@ -208,9 +223,9 @@ export function drawStationSigns(ctx:Ctx, signs:Iterable<StationSign>, {dpr = 1,
     } else {
       ctx.strokeStyle = color; ctx.stroke();
     }
-    const ascent = metrics.actualBoundingBoxAscent ?? S * .8, descent = metrics.actualBoundingBoxDescent ?? S * .2;
     ctx.fillStyle = routeTextColor(color);
-    ctx.fillText(name, x, top + box.height / 2 + (ascent - descent) / 2);
+    const grow = S / TEXT_PX * dpr, baseline = top + box.height / 2 + (measured.ascent - measured.descent) * S / 2;
+    ctx.setTransform(grow, 0, 0, grow, x * dpr, baseline * dpr); ctx.fillText(name, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const dotY = top - (SIGN.rim / 2 + SIGN.dotRise) * s - (SIGN.dot + SIGN.dotRim) * s / 2;
     rows.dots.forEach((dot, i) => {
       ctx.fillStyle = dot.color; ctx.strokeStyle = T.dotRim; ctx.lineWidth = SIGN.dotRim * s;

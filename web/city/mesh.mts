@@ -308,6 +308,44 @@ export function classifyBuilding(info:BuildingInfo, P:ResolvedPack):Estimate {
 //  roof: its axis angle; plant/awning: base height) · 20 wall u8×4 (bays (0 = no windows), length lo/hi in 5 cm, edge seed (4 bits) | faceClass<<4 (0 all bays, 1 every other, 2 one narrow column) | corner-at-start<<6 | corner-at-end<<7)
 //  · 24 building u8×4 (seed lo/hi, type|crown<<3|famFacade<<5, flags | cornerWidthShare<<4) · 28 misc u8×4 (colour pick, lit override, H lo/hi in 10 cm)
 export const STRIDE = 32;
+// 열차 캔버스용 깊이 도형(가리기만): 색 · 무늬 칸을 뺀 20바이트 — xy f32×2 · z f32 · 칸 u32 · 묶음 u32(씨앗 16비트 | 높이 0.1 m 13비트 | 종류 3비트).
+// 같은 점은 하나로 합치고 색인은 조각(chunk)마다 0부터 센다(대개 Uint16). 삼각형 · 차례 · 값은 원래 도형 그대로(반올림 없음) — 푸는 쪽은 buildings.mts VS_DEPTH(바꾸면 둘 다)
+export const DEPTH_STRIDE = 20, DEPTH_CLASS = { PLAIN: 0, EQUIP: 1, AWNING: 2, SIGN: 3, LETTERS: 4, HALL: 5 };
+const DEPTH_H_MAX = 8191;   // 13비트(819.1 m) — 높이는 롤코 maxHeight · 저층 높이와 견주기만 한다
+export interface DepthMesh { verts:Uint32Array<ArrayBuffer>; idx:Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>; base:number[] }   // base: 조각마다 첫 점
+export function depthMesh(bytes:Uint8Array<ArrayBuffer>, idx:Uint32Array, chunks:readonly { i0:number; i1:number }[]):DepthMesh {
+  const W = STRIDE / 4, D = DEPTH_STRIDE / 4, U = new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4), n = U.length / W;
+  let out = new Uint32Array(n * D); const local = new Uint32Array(idx.length), base:number[] = []; let used = 0, wide = false;
+  let bits = 4; while (1 << bits < n * 2) bits++;
+  const table = new Int32Array(1 << bits), mask = table.length - 1, slots:number[] = [], map = new Int32Array(n).fill(-1), touched:number[] = [];
+  for (const c of chunks) {
+    const first = used; base.push(first);
+    for (let i = c.i0; i < c.i1; i++) {
+      const v = idx[i]!; let to = map[v]!;
+      if (to < 0) {
+        const o = v * W, b = v * STRIDE, kind = bytes[b + 15]!, top = bytes[b + 31]!, H = Math.min(DEPTH_H_MAX, bytes[b + 30]! + top % (top >= 128 ? 64 : 128) * 256);
+        let cls = DEPTH_CLASS.PLAIN, cell = 0;
+        if (kind === KIND.EQUIP || kind === KIND.AWNING) { cls = kind === KIND.EQUIP ? DEPTH_CLASS.EQUIP : DEPTH_CLASS.AWNING; cell = U[o + 4]! }   // 밑면(a_u)의 f32 비트 그대로
+        else if (kind === KIND.SIGN) { cls = bytes[b + 20]! >= 5 ? DEPTH_CLASS.LETTERS : DEPTH_CLASS.SIGN; cell = bytes[b + 29]! }
+        else if (kind === KIND.HALL) { cls = DEPTH_CLASS.HALL; cell = bytes[b + 26]! | bytes[b + 27]! << 8 }
+        const x = U[o]!, y = U[o + 1]!, z = U[o + 2]!, pack = (bytes[b + 24]! | bytes[b + 25]! << 8 | H << 16 | cls << 29) >>> 0;
+        let h = Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca77) ^ Math.imul(z, 0xc2b2ae3d) ^ Math.imul(cell, 0x27d4eb2f) ^ Math.imul(pack, 0x165667b1);
+        h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = (h ^ h >>> 13) & mask;
+        for (;; h = h + 1 & mask) {
+          const at = table[h]! - 1;
+          if (at < 0) { if ((used + 1) * D > out.length) { const more = new Uint32Array(out.length * 2 + D); more.set(out); out = more } to = used++; table[h] = to + 1; slots.push(h); const q = to * D; out[q] = x; out[q + 1] = y; out[q + 2] = z; out[q + 3] = cell; out[q + 4] = pack; break }
+          const q = at * D; if (out[q] === x && out[q + 1] === y && out[q + 2] === z && out[q + 3] === cell && out[q + 4] === pack) { to = at; break }
+        }
+        map[v] = to; touched.push(v);
+      }
+      local[i] = to - first;
+    }
+    if (used - first > 65535) wide = true;   // 0xFFFF 는 WebGL2 에서 늘 '끊기' 표시라 쓸 수 없다
+    for (const h of slots) table[h] = 0; slots.length = 0;   // 합치기는 조각 안에서만
+    for (const v of touched) map[v] = -1; touched.length = 0;
+  }
+  return { verts: out.slice(0, used * D), idx: wide ? local : Uint16Array.from(local), base };
+}
 export const INST_STRIDES = { skirt: 32, roof: 64, box: 40 };
 // 모형 기록(스타크래프트 종족 건물): 템플릿 번호 차례로 모아 한 판 — f32 x · y(타일 메르카토르) · 바닥 z(m) · 긴 축 ux, uy · 반 길이 · 반 폭 · 높이 단위(m),
 // u8 재질 · 지붕 색 · 높이(10 cm) 둘 · 건물 바이트 넷. groups: [템플릿, 첫 기록, 수]
@@ -1228,7 +1266,7 @@ export class TileBuilder {
   // pack the result: one vertex buffer, one index buffer in chunk order [lo][walls][hi]; the instances (조선: city_hanok.mjs
   // skirtInst · roofInst · boxInst) one buffer a kind in chunk order, each chunk's far ones first: c.k[kind] = [k0, kF, k1],
   // [k0, kF) drawn from afar too, [kF, k1) near only
-  result() {
+  result(depth = true) {   // depth: 열차 캔버스용 깊이 도형도(유리가 없는 모드만)
     const chunks:{ i0:number; iLo:number; iW:number; i1:number; k:Record<string, [number, number, number]>; cells:Cell[]; kc:Record<string, Cell[]>; x0:number; y0:number; x1:number; y1:number; zmax:number }[] = [], idx = new Uint32Array(this.chunks.reduce((n, c) => n + (c.n ? c.lo.length + c.walls.length + c.hi.length : 0), 0)), inst:Record<string, Uint8Array> = {}, at:Record<string, number> = {}; let off = 0;
     for (const [kind, stride] of Object.entries(INST_STRIDES)) {
       let n = 0; for (const c of this.chunks) n += c.instFar[kind]!.length + c.inst[kind]!.length;
@@ -1261,7 +1299,8 @@ export class TileBuilder {
       }
       chunks.push({ i0, iLo, iW, i1: off, k, cells, kc, x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1, zmax: c.zmax });
     }
-    return { verts: this.W.bytes().slice(), idx, inst, chunks, models: packModels(this.models, this.E * this.unit, this.mpu, t => this.modelTops?.[t] ?? 1), names: this.names, count: this.count, zmax: this.zmax, ox: this.ox, oy: this.oy, mpu: this.mpu, wox: this.wox, woy: this.woy, z: this.src.z, x: this.src.x, y: this.src.y };
+    const verts = this.W.bytes().slice();
+    return { verts, idx, vBytes: verts.byteLength, depth: depth ? depthMesh(verts, idx, chunks) : null, inst, chunks, models: packModels(this.models, this.E * this.unit, this.mpu, t => this.modelTops?.[t] ?? 1), names: this.names, count: this.count, zmax: this.zmax, ox: this.ox, oy: this.oy, mpu: this.mpu, wox: this.wox, woy: this.woy, z: this.src.z, x: this.src.x, y: this.src.y };
   }
 }
 

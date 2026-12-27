@@ -25,7 +25,7 @@ import { withMonumentHides } from './monuments_data.mts';
 import { MONUMENT_KEEP } from './monuments_keep_data.mts';
 import { passagePoints } from '../map/real_roads.mts';   // 길이 밑으로 지나는 건물(낙원상가) 띄우기 — 바탕 · 건물 타일에서 통로 점
 import { smoothstep, cityMinZoom, cityGrow, cityFarLimit } from './zoom_gate.mts';   // 보이는 줌 · 자라기 · 폰의 먼 곳: 문화유산 모델과 같은 셈
-import { TileBuilder, resolvePack, classifyBuilding, STRIDE, INST_STRIDES, LOD_HI, GROW_MS, RAIL_Q, EARTH, RAD, S, num, hexRGB, POSTS } from './mesh.mts';
+import { TileBuilder, resolvePack, classifyBuilding, STRIDE, DEPTH_STRIDE, INST_STRIDES, LOD_HI, GROW_MS, RAIL_Q, EARTH, RAD, S, num, hexRGB, POSTS } from './mesh.mts';
 import { SEOUL_CITY_STYLE } from '../modes/basic/city.mts';
 import { sunPosition } from '../lib/sun.mts';
 import { wirePaper } from '../lib/paper_grain.mts';
@@ -60,11 +60,12 @@ interface RacePart { templates(R:unknown):RaceShape }
 interface GlTemplate { key:string; vbo:WebGLBuffer; ibo:WebGLBuffer; far:Range2; near:Range2; nearPhone:Range2; detail:Range2 }
 interface ModelTemplate { key:string; vbo:WebGLBuffer; ibo:WebGLBuffer; ranges:(Range2 | undefined)[]; tops:number[]; box:Range2; bytes:number }
 interface InstProgs { color?:Prog; depth?:Prog }
-interface GlCtx { color:Prog; village?:Prog; watercolor?:Map<object, Prog>; depth:Prog; inst:Partial<Record<InstKind, InstProgs>>; tpl:Partial<Record<InstKind, GlTemplate>>; model?:ModelTemplate; modelColor?:Partial<Record<string, Prog>>; modelDepth?:Prog }   // modelColor: 면 무늬(팩 race.skin)마다 하나
+interface GlCtx { color:Prog; village?:Prog; hanok?:Prog; watercolor?:Map<object, Prog>; depth:Prog; depthSlim?:Prog; inst:Partial<Record<InstKind, InstProgs>>; tpl:Partial<Record<InstKind, GlTemplate>>; model?:ModelTemplate; modelColor?:Partial<Record<string, Prog>>; modelDepth?:Prog }   // modelColor: 면 무늬(팩 race.skin)마다 하나
 // 지은 타일(TileBuilder.result · Worker 가 돌려준 것) — 휴대폰은 두 캔버스에 다 올린 뒤 바이트를 놓는다(null · models 는 크기만)
 type Built = ReturnType<TileBuilder['result']>;
 type BuiltChunk = Built['chunks'][number];
 type BoxLike = Pick<Cell, 'x0' | 'y0' | 'x1' | 'y1' | 'zmax'>;
+const GLASS_PULL = 1 << 20;   // 롤코 → 심시티: 지도 캔버스에서 색 도형을 되읽는 한 토막(바이트)
 const CELL_JOIN = 2000;   // 안 보이는 삼각형이 이만큼까지면 끊지 않고 이어 그린다(그리기 호출 하나가 이만큼보다 비싸다)
 const INST_JOIN = 12000;   // 조선 조각(인스턴스)은 호출마다 속성 여섯 안팎을 다시 걸어 더 비싸다 — 2000 이면 가만히 둘 때 CPU 가 기준보다 늘었다(2026-12-24 짝 재기)
 // 모형 묶음의 [칸, 첫 기록, 수] … 에서 보이는 칸의 기록 구간들
@@ -76,13 +77,19 @@ function seenRuns(part:readonly number[], seen:readonly boolean[], join:number):
   }
   return out;
 }
-interface TileMesh extends Omit<Built, 'verts' | 'idx' | 'inst' | 'models'> {
-  verts:Built['verts'] | null; idx:Built['idx'] | null; inst:Built['inst'] | null;
+interface TileMesh extends Omit<Built, 'verts' | 'idx' | 'depth' | 'inst' | 'models'> {
+  verts:Built['verts'] | null; idx:Built['idx'] | null; depth:Built['depth'] | null; inst:Built['inst'] | null;   // depth: 열차 캔버스에 다 올리면 놓는다
   models:NonNullable<Built['models']> | { groups:[number, number, number][]; data:{ byteLength:number } } | null;
 }
 interface GpuInst { vao:WebGLVertexArrayObject; vbo:WebGLBuffer; tpl:GlTemplate }
 interface GpuModels { vao:WebGLVertexArrayObject; vbo:WebGLBuffer; tpl:ModelTemplate; groups:[number, number, number][]; cells:Cell[]; parts:number[][] }
-interface GpuTile { vao:WebGLVertexArrayObject; vbo:WebGLBuffer; ibo:WebGLBuffer; vOff:number; iOff:number; done:boolean; inst:Partial<Record<InstKind, GpuInst>>; models?:GpuModels }
+interface GpuMesh { vbo:WebGLBuffer; ibo:WebGLBuffer; vOff:number; iOff:number; done:boolean }
+interface MeshBytes { verts:ArrayBufferView; idx:Uint16Array | Uint32Array }
+// 지도 캔버스 · 유리(x-ray)가 있는 모드의 열차 캔버스: 색 도형(vaos 하나). 유리가 없는 모드(롤코)의 열차 캔버스: 깊이 도형(depth — 조각마다 vao 하나 · wide: 색인이 Uint32).
+// full: 롤코에서 심시티로 넘어와 깊이 도형을 색 도형으로 바꿔 끼우는 중
+interface GpuFull extends GpuMesh { vao:WebGLVertexArrayObject; vSize:number; iSize:number; pull?:GlassPull | null }
+interface GlassPull { buf:WebGLBuffer; sync:WebGLSync; index:boolean; at:number; n:number }   // 지도 캔버스에서 되읽는 중인 한 토막
+interface GpuTile extends GpuMesh { vaos:WebGLVertexArrayObject[]; wide:boolean; depth:boolean; full?:GpuFull | null; inst:Partial<Record<InstKind, GpuInst>>; models?:GpuModels }
 
 interface TileEntry {
   key:string; z:number; x:number; y:number; state:'queued' | 'building' | 'ready'; tile:Tile | null; btile:Tile | null; builder:TileBuilder | null; mesh:TileMesh | null;
@@ -145,7 +152,7 @@ const liftPacks = new WeakMap<MeshPack, MeshPack>();
 function withPassageLift(pack:MeshPack):MeshPack {
   let out = liftPacks.get(pack); if (!out) { out = { ...pack, passageLift: true }; liftPacks.set(pack, out) } return out;
 }
-interface SetOptions { pack?:MeshPack; heritage?:boolean; on?:boolean | null; tone?:string; theme?:Theme; maxHeight?:number | null; night?:{ lights?:boolean }; lowRise?:LowRise | null; passageLift?:boolean }
+interface SetOptions { pack?:MeshPack; heritage?:boolean; on?:boolean | null; tone?:string; theme?:Theme; maxHeight?:number | null; night?:{ lights?:boolean }; lowRise?:LowRise | null; passageLift?:boolean; xray?:boolean }
 interface Stats { built:number; buildMs:number; verts:number; mainBuildMs?:number; uploadMs?:number; uploads?:number; feedMaxMs?:number; glassDraws?:number; modelDraws?:number; draws?:number; [k:string]:number | undefined }
 type SignAtlas = ReturnType<typeof buildSignAtlas>;
 // 이름 간판 글자 그림(CPU 쪽 — GL 마다 텍스처로 올린다): 이름 ↔ 칸(NameSlots), 칸마다 쓴 폭 · 판 번호(바뀌면 다시 올린다)
@@ -195,6 +202,25 @@ void main(){
 #endif
   gl_Position=pos;
   v_n=a_nk.xyz;v_z=z;v_u=a_u;v_wm=u_wo+a_xy*u_S;v_wall=a_wall;v_bld=a_bld;v_misc=a_misc;v_kind=kind;
+}`;
+// 깊이 도형(mesh.mts depthMesh)의 꼭짓점: VS 와 같은 자리 · 같은 값을 FS_DEPTH 가 읽는 칸만 풀어낸다 — 자리 셈은 VS 와 한 글자도 다르지 않게(유리 패스가 LEQUAL 로 견준다)
+const VS_DEPTH = `#version 300 es
+precision highp float;precision highp int;
+layout(location=0) in vec2 a_xy;layout(location=1) in float a_z;layout(location=2) in uvec2 a_d;
+uniform mat4 u_matrix;uniform float u_mpu;uniform float u_grow;uniform vec2 u_detail;uniform float u_maxH;uniform vec2 u_low;
+out float v_z;flat out vec4 v_wall;flat out vec4 v_bld;flat out float v_kind;
+void main(){
+  uint cls=a_d.y>>29;float H=float((a_d.y>>16)&8191u)*0.1,z=a_z,a_u=uintBitsToFloat(a_d.x);
+  float kind=cls==1u?3.0:cls==2u?5.0:cls==3u||cls==4u?7.0:cls==5u?6.0:0.0;
+  if(kind==3.0)z=a_u+(a_z-a_u)*u_detail.x;
+  if(kind==5.0)z=a_u+(a_z-a_u)*u_detail.y;
+  if(kind==7.0){float z0=float(a_d.x)*0.2;z=z0+(a_z-z0)*u_detail.y;}
+  z*=u_grow;
+  vec4 pos=u_matrix*vec4(a_xy,z*u_mpu,1.0);
+  if(H>=u_maxH)pos=vec4(0.0,0.0,2.0,1.0);
+  if(H<u_low.x&&float(a_d.y&65535u)/65536.0>=u_low.y)pos=vec4(0.0,0.0,2.0,1.0);
+  gl_Position=pos;
+  v_z=z;v_kind=kind;v_wall=vec4(cls==4u?5.0:0.0,0.0,0.0,0.0);v_bld=cls==5u?vec4(0.0,0.0,float(a_d.x&255u),float((a_d.x>>8)&255u)):vec4(0.0);
 }`;
 // 조선 고층의 처마 조각, 인스턴스로 (city_hanok.mjs skirtTemplate · skirtInst — 바꾸면 셋 다): 조각 하나의 점(열 sc 0 · .5 · 1,
 // 행 t 벽 → 처마 끝, part 0 경사 · 1 끝 두께 위 · 2 아래)을 기록(a_p: 벽 시작 xy · 윗면 z · 각도, a_l: 길이 · u 시작, a_e: 처마
@@ -394,6 +420,8 @@ void main(){
 }`;
 // 모형 면 무늬(팩 race.skin): 이름 → 셰이더 갈래 번호. 없으면 0 — 지금 그대로(나라 모형)
 export const MODEL_SKINS:Record<string, number> = { steel: 1, flesh: 2, gold: 3 };
+// 조선(팩 hanok): 기와 · 한옥 벽 · 담장 · 초가 · 돌담(kind 8~12) 무늬를 켠다 — 다른 모드는 그 셈을 싣지 않는다
+const hanokShader = (src:string) => src.replace('\n', '\n#define HANOK 1\n');
 const skinned = (src:string, skin:number) => skin ? src.replace('\n', `\n#define SKIN ${skin}\n`) : src;
 const FS_DEPTH = `#version 300 es
 precision highp float;in float v_z;flat in vec4 v_bld;flat in vec4 v_wall;flat in float v_kind;uniform vec4 u_through;uniform vec4 u_thBand;out vec4 o;
@@ -421,6 +449,11 @@ ${XR_GLSL}
 uniform vec4 u_xa;   // the glass pass: opacity, outline opacity, outline width (px)
 uniform vec4 u_through;uniform vec4 u_thBand;uniform vec3 u_thGlass;uniform vec3 u_thFrame;uniform vec3 u_thInside;uniform vec3 u_thMix;   // buildings the viaduct passes through: rail height code base/step (m) + depth-open flag; band below/above, post width/spacing; glass, posts, the lit hall by day; sky mix, hall mix by day, night brightness relative to the type's lit windows
 out vec4 o;
+#ifdef HANOK
+#define LIT_ON true   // 조선은 밤 불빛 셈을 낮에도 둔다: 셰이더 구성이 바뀌면 처마 가장자리 화소가 달라진다(2026-12-27)
+#else
+#define LIT_ON night
+#endif
 float hash(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 // coverage of {fract(x) in [a,b]} box-filtered over a pixel w wide (cell units): windows never alias or moiré
 float pint(float x,float a,float b){float f=floor(x),r=x-f;return f*(b-a)+clamp(r-a,0.0,b-a);}
@@ -508,6 +541,7 @@ void shade(){
   }else if(kind==3){col=u_equip*light*u_nightF.y;}
   else if(kind==4){col=u_pitched[slot]*light*u_nightF.y;}
   else if(kind==5){col=u_awning[slot]*light;}
+#ifdef HANOK
   else if(kind==8){   // 조선: 기와 — the joints between the tile rows down the slope (v_u: along the eave, m), the ridge dark; underneath, the eave's rafters. slot 3: the 목탑's golden 상륜
     if(slot==3)col=u_giwa[3]*u_lightCol*(0.7+0.45*clamp(dot(n,u_sun),0.0,1.0));
     else if(n.z<-0.2){float p=v_u/0.32;col=u_hk[5]*u_lightCol*(0.55+0.2*k)*mix(1.0,1.9,pulse(p,0.0,0.45,fwidth(p)));}   // 처마 밑: 어두운 바탕에 서까래 줄
@@ -626,6 +660,7 @@ void shade(){
     if(v_z<0.8){vec2 q=vec2(v_u/0.7,v_z/0.27);q.x+=0.5*floor(q.y);float j=max(pulse(q.x,0.0,0.07,fwidth(q.x)),pulse(q.y,0.0,0.09,fwidth(q.y)));c=u_hk[3]*(0.9+0.12*hash(vec3(floor(q),seed)))*(1.0-0.22*j);}
     col=c*light;
   }
+#endif
   else if(kind==7){   // 간판: 바탕색, 긴 면엔 글자 무늬(axis 1 가로 글줄 · 2 세로 글줄)와 어두운 테두리. 밤에는 스스로 빛난다
     vec3 bg=u_sign[slot&7],inkC=lum(bg)>0.3?u_signInk[1]:u_signInk[0];int ax=int(v_wall.x+0.5);bool rs=ax==6,rf=ax==5||rs,nm=ax==3||rf,ne=ax==4;if(nm)ax=1;if(ne)ax=0;   // axis 3: 공공 시설 이름 간판(가로) — 글자는 이름 글자 그림에서 · 4: 그 간판의 글자 없는 면 · 5: 학교 옥상 입체 글자의 앞면(판 없이 글자만) · 6: 그 글자의 옆면(두께)
     if(ne){vec4 q=u_name[(slot>>3)>>1];int nk=int((((slot>>3)&1)==1?q.z:q.x)+0.5)/${NAME_KIND};if(nk>0)bg=u_pub[(nk-1)*4];}   // 옆 · 위아래 면도 판 바탕색(공공 시설 종류가 있을 때)
@@ -768,24 +803,27 @@ void shade(){
     }
     // night: the lit mask (the type's own ratios when it has them, never outside the day window), the floor's share,
     // runs of lit bays cut, brightness tiers; far away the lit share blends to its mean (no shimmer)
+    vec3 litC=vec3(0.0);float covLit=0.0,litV=0.0,litMix=0.0,E=0.0;
+    if(LIT_ON){   // 낮에는 건너뛴다 — 곱하는 몫(litV)이 0 이라 색이 같다(벽 셈의 약 1/5)
     float lx0=x0,lx1=x1,ly0=y0,ly1=y1;
     if(tF.x>0.0&&!(ground&&storefront)){lx0=max(x0,0.5-tF.x*0.5);lx1=min(x1,0.5+tF.x*0.5);ly0=max(y0,0.5-tF.y*0.5);ly1=min(y1,0.5+tF.y*0.5);}
-    float covLit=(solid||lx1<=lx0||ly1<=ly0)?0.0:pulse(tx,lx0,lx1,wx)*pulse(ty,ly0,ly1,wy);
+    covLit=(solid||lx1<=lx0||ly1<=ly0)?0.0:pulse(tx,lx0,lx1,wx)*pulse(ty,ly0,ly1,wy);
     float litRatio=ground?gLit:litR;if(v_misc.y>0.5&&storeys<0.5)litRatio=v_misc.y/255.0;else if(storeys>0.5&&mod(v_misc.w,128.0)>=64.0)litRatio=u_litLand;   // 층수가 있으면 땅 쓰임 불빛 비율은 a_misc.w 의 64 비트 + 팩 값 하나(mesh.mts litLand)
     litRatio*=ground?u_nightK.z:u_nightK.x;   // 밤 불빛(팩 night.lights): 켜진 몫 ×
     float pr=min(litRatio*mix(tE.z,tE.w,hash(vec3(seed,fIdx,3.0))),ground?u_nightK.w:u_nightK.y);   // (층마다 곱한 뒤의 상한: 끄면 1)
     float isLit=hash(vec3(seed,fIdx*131.0+bIdx,7.0))<pr?1.0:0.0;
     if(isLit>0.5&&tF.z>0.0){float run=0.0;for(float j=1.0;j<=3.0;j+=1.0)run+=hash(vec3(seed,fIdx*131.0+bIdx-j,7.0))<pr?1.0:0.0;if(run>=tF.z)isLit=0.0;}
-    float litPx=(ly1-ly0)*cellH/max(fwidth(v_z),1e-5),litMix=smoothstep(u_lodPx.x,u_lodPx.y,litPx);
-    float litV=night?mix(min(1.0,pr),isLit,litMix):0.0;
-    float h2=hash(vec3(seed,bIdx*7.0+fIdx,11.0));vec3 litC=h2<tD.x?u_lit[0]:h2<tD.y?u_lit[1]:u_lit[2];litC=mix(u_litMean[type],litC,litMix);
-    float E=ground?tE.y:tE.x,h3=hash(vec3(seed,bIdx*13.0+fIdx,17.0));
+    float litPx=(ly1-ly0)*cellH/max(fwidth(v_z),1e-5);litMix=smoothstep(u_lodPx.x,u_lodPx.y,litPx);
+    litV=night?mix(min(1.0,pr),isLit,litMix):0.0;
+    float h2=hash(vec3(seed,bIdx*7.0+fIdx,11.0));litC=h2<tD.x?u_lit[0]:h2<tD.y?u_lit[1]:u_lit[2];litC=mix(u_litMean[type],litC,litMix);
+    E=ground?tE.y:tE.x;float h3=hash(vec3(seed,bIdx*13.0+fIdx,17.0));
     E*=tG.w>0.0?(h3<tG.w?tG.x:h3<tF.w?tG.y:tG.z):mix(0.72,1.08,h3);   // three tiers when the type has them, else each window its own
+    }
     col=mix(wallC,glassC,cov);
 #ifdef WATERCOLOR
     col*=1.0-wcFrame;
 #endif
-    col=mix(col,litC*E,min(1.0,covLit*litV*(1.0+u_nightF.x*(1.0-litMix))));   // (밤 불빛: 멀리서 창 평균으로 섞일 때 그 몫을 키운다 — 넓게 본 동네도 켜진 것처럼)
+    if(LIT_ON)col=mix(col,litC*E,min(1.0,covLit*litV*(1.0+u_nightF.x*(1.0-litMix))));   // (밤 불빛: 멀리서 창 평균으로 섞일 때 그 몫을 키운다 — 넓게 본 동네도 켜진 것처럼)
     if(doorK>0.0||canK>0.0){   // 문: 틀은 벽과 반대 밝기(밝은 벽엔 짙은 틀 · 어두운 벽엔 흰 틀), 안은 종류마다 — 집 칠한 철문(빨강 · 초록 · 남색 · 밤색, 손잡이 밝은 점) ·
       // 공장 밝은 은색 셔터(가로 줄) · 아파트 · 가게 · 사무실 · 공공 밝은 유리문(가운데 세로 틀, 밤엔 환히 켜짐). 차양: 집 짙은 처마(밤엔 문등) · 아파트 흰 콘크리트 · 가게 · 공공 천 색 · 공장 노랑 · 검정 빗금
       float hd=hash(vec3(seed,doorCell+mod(v_wall.w,16.0)*7.0,67.0)),uw=max(fwidth(v_u),1e-4);
@@ -839,7 +877,7 @@ function compile(gl:WebGL2RenderingContext, vs:string, fs:string):Prog {
   return { p, u };
 }
 
-// a built tile's size in memory (one copy): its vertex and index bytes
+// a built tile's size in memory (one copy): its vertex and index bytes — 깊이 도형(depth)은 넣지 않는다: 이 값으로 버릴 타일을 고르니 보이는 타일이 전과 같게
 const meshBytes = (m:Built) => m.verts.byteLength + m.idx.byteLength + (m.inst ? Object.values(m.inst).reduce((n, b) => n + b.byteLength, 0) : 0) + (m.models ? m.models.data.byteLength : 0);
 
 // the through list (web/city/through_buildings.mjs, or opts.through: [{id, lng, lat, line, railM}]) as the builders want it: osm id → its crossing points
@@ -906,7 +944,7 @@ export class CityBuildings {
   declare map:MapLibreMap | null; declare gl:WebGL2RenderingContext | undefined;
   declare signAtlas:SignAtlas | undefined; declare signTex:WeakMap<WebGL2RenderingContext, WebGLTexture> | undefined;
   declare nameAtlas:NameAtlas | null | undefined; declare nameTex:WeakMap<WebGL2RenderingContext, { t:WebGLTexture; ver:Int32Array }> | undefined; declare nameBuf:Float32Array | undefined;
-  declare xrayIn:XrayTarget[] | null | undefined; declare xr:Xray | null | undefined; declare xrSeen:Map<string, number> | undefined; declare xrCells:Uint8Array<ArrayBuffer> | undefined; declare xrSpare:Uint8Array<ArrayBuffer> | undefined; xrTurn = 0; declare xrTex:WeakMap<WebGL2RenderingContext, { t:WebGLTexture; turn:number; layers:number }> | undefined;
+  declare xrayIn:XrayTarget[] | null | undefined; xrayOn = true; glassWait = false; declare xr:Xray | null | undefined; declare xrSeen:Map<string, number> | undefined; declare xrCells:Uint8Array<ArrayBuffer> | undefined; declare xrSpare:Uint8Array<ArrayBuffer> | undefined; xrTurn = 0; declare xrTex:WeakMap<WebGL2RenderingContext, { t:WebGLTexture; turn:number; layers:number }> | undefined;
   constructor(opts:CityBuildingsOptions = {}) {
     this.id = 'city-buildings'; this.type = 'custom'; this.renderingMode = '3d';
     this.opts = opts; this.phone = !!opts.phone; this.basePack = (opts.stylePack || SEOUL_CITY_STYLE) as MeshPack; this.heritage = false; this.passageLift = false; this.P = resolvePack(this.basePack);
@@ -919,14 +957,14 @@ export class CityBuildings {
     this.through = throughIndex(opts.through || THROUGH_LIST);   // osm id → the points where the viaduct crosses it (opts.through overrides the shipped list)
   }
   onAdd(map:MapLibreMap, gl:WebGL2RenderingContext) { this.map = map; this.gl = gl }   // (programs compiled on first draw: the city may never be switched on — 2026-10-10 첫 화면이 늦게 떴다)
-  onRemove(map:MapLibreMap, gl:WebGL2RenderingContext) { for (const [g, c] of this.ctx) { for (const t of this.tiles.values()) this.free(g, t); g.deleteProgram(c.color.p); if (c.village) g.deleteProgram(c.village.p); for (const prog of c.watercolor?.values() ?? []) g.deleteProgram(prog.p); g.deleteProgram(c.depth.p) } this.ctx.clear(); this.map = null }
+  onRemove(map:MapLibreMap, gl:WebGL2RenderingContext) { for (const [g, c] of this.ctx) { for (const t of this.tiles.values()) this.free(g, t); g.deleteProgram(c.color.p); if (c.village) g.deleteProgram(c.village.p); for (const prog of c.watercolor?.values() ?? []) g.deleteProgram(prog.p); g.deleteProgram(c.depth.p); if (c.depthSlim) g.deleteProgram(c.depthSlim.p) } this.ctx.clear(); this.map = null }
   // on/off, tone 'simcity' | 'coaster'(팩의 modes 항목), 'light' | 'dark', maxHeight (m; the coaster's towers are rides, not buildings)
   set(o:SetOptions) {
     // 문화유산 모델을 넣는 모드(heritage — 모드 설정 city.heritage)에서는 모드가 준 팩(basePack)에 기념물 자리 비우기를 덧붙여 쓴다(monuments.mts 머리)
     // 길이 밑으로 지나는 건물 띄우기(passageLift — 실폭도로가 그 길을 그린다 · 2026-12-15 부터 모든 도시 모드)도 팩에 덧붙여 바뀌면 다시 짓는다
     if (o.pack || o.heritage != null || o.passageLift != null) { if (o.pack) this.basePack = o.pack; if (o.heritage != null) this.heritage = o.heritage; if (o.passageLift != null) this.passageLift = o.passageLift;
       const kept = this.heritage ? withMonumentHides(this.basePack, MONUMENT_KEEP) : this.basePack, want = this.passageLift ? withPassageLift(kept) : kept; if (want !== this.P.pack) this.setPack(want) }
-    if (o.on != null) this.on = o.on; if (o.tone) this.tone = o.tone; if (o.theme) this.theme = o.theme; if (o.maxHeight != null) this.maxHeight = o.maxHeight; if (o.night) this.night = o.night; if (o.lowRise !== undefined) this.lowRise = o.lowRise && o.lowRise.maxHeightM > 0 ? o.lowRise : null;   // night: {lights} 밤 불빛 켬(팩 night.lights)
+    if (o.on != null) this.on = o.on; if (o.xray != null) this.xrayOn = o.xray; if (o.tone) this.tone = o.tone; if (o.theme) this.theme = o.theme; if (o.maxHeight != null) this.maxHeight = o.maxHeight; if (o.night) this.night = o.night; if (o.lowRise !== undefined) this.lowRise = o.lowRise && o.lowRise.maxHeightM > 0 ? o.lowRise : null;   // night: {lights} 밤 불빛 켬(팩 night.lights)
     this.palette = null; this.map?.triggerRepaint();
   }
   // another style pack (조선 모드 ↔ 심시티): every tile built again with it; a build already in a worker comes back to no tile and is dropped
@@ -936,6 +974,10 @@ export class CityBuildings {
     this.tiles.clear(); this.visible = []; this.over.clear();
     for (const w of this.workers || []) w.postMessage({ type: 'pack', pack, through: this.through });
   }
+  // 이 모드가 건물을 유리로 바꾸나: 그러면 열차 캔버스에도 색 도형이 있어야 한다(유리와 가림이 한 벌을 같이 쓴다)
+  get glassy() { return this.xrayOn && !!this.P.xray }
+  // 깊이 도형도 지을까: 컴퓨터가 기본 모드에서 미리 짓는 타일에는 안 붙인다(안 쓰는 채로 JS 메모리만 는다)
+  get wantDepth() { return !this.glassy && (this.on || this.phone) }
   shown() { return this.on && this.canShow() }
   // 켜면 보일 줌 · 지도인가(켜짐은 묻지 않는다)
   canShow() {
@@ -965,7 +1007,7 @@ export class CityBuildings {
   }
   // 건물 색 프로그램: 팩이 게임 마을(village)이면 그 무늬를 켠 것을 처음 그릴 때 짓는다
   colorProg(gl:WebGL2RenderingContext, C:GlCtx):Prog { const paint = this.P.pack.watercolor; if (paint) { const made = C.watercolor ??= new Map(); let prog = made.get(paint); if (!prog) made.set(paint, prog = compile(gl, paint.lines ? watercolorShader(VS, paint) : VS, watercolorShader(FS, paint))); return prog }   // 그림체(팩의 watercolor 묶음)마다 하나 — 한 칸이면 스케치 ↔ 수채화를 바로 오갈 때 앞 모드 셰이더가 남는다(2026-12-27)
-    return this.P.pack.village ? (C.village ||= compile(gl, VS, villageShader(FS))) : C.color }
+    return this.P.pack.village ? (C.village ||= compile(gl, VS, villageShader(FS))) : this.P.pack.hanok ? (C.hanok ||= compile(gl, VS, hanokShader(FS))) : C.color }
   // an instance kind's template in this context (again when the pack's shape of it changes)
   template(gl:WebGL2RenderingContext, C:GlCtx, kind:InstKind):GlTemplate {
     const T = INST[kind].tpl(this.P), key = Array.from(T.verts).join(',');
@@ -1068,7 +1110,7 @@ export class CityBuildings {
           const raw = e.tile?.latestFeatureIndex?.rawTileData, braw = e.btile?.latestFeatureIndex?.rawTileData;
           if (!raw || !braw) { this.tiles.delete(e.key); pending.splice(pending.indexOf(e), 1); continue }   // gone before we got to it: again when it is back
           const pbf = raw.slice(0), bpbf = braw.slice(0); e.state = 'building'; e.t0 = performance.now(); e.tile = null; e.btile = null; w.busy = e;
-          w.postMessage({ type: 'build', key: e.key, z: e.z, x: e.x, y: e.y, pbf, bpbf, phone: this.phone }, [pbf, bpbf]);   // pbf: 땅 쓰임새 · bpbf: 건물
+          w.postMessage({ type: 'build', key: e.key, z: e.z, x: e.x, y: e.y, pbf, bpbf, phone: this.phone, depth: this.wantDepth }, [pbf, bpbf]);   // pbf: 땅 쓰임새 · bpbf: 건물
         }
       }
       return;
@@ -1084,7 +1126,7 @@ export class CityBuildings {
       }
       const left = budget - (performance.now() - t0), ts = performance.now(), done = e.builder.step(Math.max(1, left)); this.stats.mainBuildMs = (this.stats.mainBuildMs || 0) + performance.now() - ts;   // main-thread time spent in slices (0 with workers)
       if (done) {
-        e.mesh = e.builder.result(); e.bytes = meshBytes(e.mesh as Built); e.builder = null; e.state = 'ready'; e.readyAt = performance.now();
+        e.mesh = e.builder.result(this.wantDepth); e.bytes = meshBytes(e.mesh as Built); e.builder = null; e.state = 'ready'; e.readyAt = performance.now();
         this.stats.built++; this.stats.buildMs += e.readyAt - e.t0!; this.stats.verts += e.mesh.verts!.byteLength / STRIDE;
         map.triggerRepaint();
       }
@@ -1095,14 +1137,11 @@ export class CityBuildings {
   farLimit(zoom:number):Range2 { return cityFarLimit(zoom) }
   // a tile's buffers: made at their full size, then filled a few MB a frame (feed) — a 조선 tile is 10–20 MB, and putting it
   // up whole in one frame (twice: the map's canvas and the trains') stalled zooming out (2026-10-10)
-  upload(gl:WebGL2RenderingContext, e:TileEntry):GpuTile {
-    const t0 = performance.now(), m = e.mesh as Built, vao = gl.createVertexArray(), vbo = gl.createBuffer(), ibo = gl.createBuffer();
-    gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, m.verts.byteLength, gl.STATIC_DRAW);
-    const A = (i:number, n:number, type:number, norm:boolean, off:number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, type, norm, STRIDE, off) };
-    A(0, 2, gl.FLOAT, false, 0); A(1, 1, gl.FLOAT, false, 8); A(2, 4, gl.BYTE, true, 12); A(3, 1, gl.FLOAT, false, 16); A(4, 4, gl.UNSIGNED_BYTE, false, 20); A(5, 4, gl.UNSIGNED_BYTE, false, 24); A(6, 4, gl.UNSIGNED_BYTE, false, 28);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx.byteLength, gl.STATIC_DRAW);
-    gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
-    const g = { vao, vbo, ibo, vOff: 0, iOff: 0, done: false } as GpuTile; e.gpu.set(gl, g);
+  // depth: 깊이 도형이 있으면 그것만 — 유리가 없는 모드의 열차 캔버스
+  upload(gl:WebGL2RenderingContext, e:TileEntry, depth:boolean):GpuTile {
+    const t0 = performance.now(), m = e.mesh as Built, D = depth ? m.depth : null, mesh = this.meshBuffers(gl, (D || m).verts.byteLength, (D || m).idx.byteLength);
+    const vaos = D ? D.base.map(first => this.depthVao(gl, mesh, first)) : [this.colorVao(gl, mesh)];
+    const g = { ...mesh, vaos, wide: !D || D.idx.BYTES_PER_ELEMENT === 4, depth: !!D } as GpuTile; e.gpu.set(gl, g);
     g.inst = {};   // 조선 인스턴스: the template's points + the tile's records (their pointers moved to each run's first record when drawn)
     for (const kind of Object.keys(INST) as InstKind[]) {
       const buf = m.inst?.[kind]; if (!buf || !buf.byteLength) continue;
@@ -1116,24 +1155,94 @@ export class CityBuildings {
     }
     if (m.models?.data.byteLength) g.models = this.uploadModels(gl, this.context(gl), m.models); this.stats.uploadMs = (this.stats.uploadMs || 0) + performance.now() - t0; this.stats.uploads = (this.stats.uploads || 0) + 1; return g;
   }
+  meshBuffers(gl:WebGL2RenderingContext, vSize:number, iSize:number):GpuMesh {
+    const vbo = gl.createBuffer(), ibo = gl.createBuffer(); gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, vSize, gl.STATIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, iSize, gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+    return { vbo, ibo, vOff: 0, iOff: 0, done: false };
+  }
+  colorVao(gl:WebGL2RenderingContext, g:GpuMesh) {
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, g.vbo);
+    const A = (i:number, n:number, type:number, norm:boolean, off:number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, type, norm, STRIDE, off) };
+    A(0, 2, gl.FLOAT, false, 0); A(1, 1, gl.FLOAT, false, 8); A(2, 4, gl.BYTE, true, 12); A(3, 1, gl.FLOAT, false, 16); A(4, 4, gl.UNSIGNED_BYTE, false, 20); A(5, 4, gl.UNSIGNED_BYTE, false, 24); A(6, 4, gl.UNSIGNED_BYTE, false, 28);
+    return this.closeVao(gl, vao, g);
+  }
+  depthVao(gl:WebGL2RenderingContext, g:GpuMesh, first:number) {
+    const vao = gl.createVertexArray(), o = first * DEPTH_STRIDE; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, g.vbo);
+    for (const i of [0, 1, 2]) gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, DEPTH_STRIDE, o); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, DEPTH_STRIDE, o + 8); gl.vertexAttribIPointer(2, 2, gl.UNSIGNED_INT, DEPTH_STRIDE, o + 12);
+    return this.closeVao(gl, vao, g);
+  }
+  closeVao(gl:WebGL2RenderingContext, vao:WebGLVertexArrayObject, g:GpuMesh) {
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ibo); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); return vao;
+  }
   // fill the buffers on: at most `budget` bytes; the bytes put up
-  feed(gl:WebGL2RenderingContext, g:GpuTile, m:Built, budget:number) {
-    const t0 = performance.now(); let used = 0;
-    if (g.vOff < m.verts.byteLength) {
-      const n = Math.min(budget, m.verts.byteLength - g.vOff);
-      gl.bindBuffer(gl.ARRAY_BUFFER, g.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, g.vOff, m.verts, g.vOff, n); gl.bindBuffer(gl.ARRAY_BUFFER, null);
+  feed(gl:WebGL2RenderingContext, g:GpuMesh, m:MeshBytes, budget:number) {
+    const t0 = performance.now(), wide = m.idx.BYTES_PER_ELEMENT, V = new Uint8Array(m.verts.buffer, m.verts.byteOffset, m.verts.byteLength); let used = 0;
+    if (g.vOff < V.length) {
+      const n = Math.min(budget, V.length - g.vOff);
+      gl.bindBuffer(gl.ARRAY_BUFFER, g.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, g.vOff, V, g.vOff, n); gl.bindBuffer(gl.ARRAY_BUFFER, null);
       g.vOff += n; used += n;
     }
-    if (used < budget && g.vOff >= m.verts.byteLength && g.iOff < m.idx.length) {
-      const n = Math.min(Math.max(1, (budget - used) >> 2), m.idx.length - g.iOff);
-      gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ibo); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, g.iOff * 4, m.idx, g.iOff, n); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
-      g.iOff += n; used += n * 4;
+    if (used < budget && g.vOff >= V.length && g.iOff < m.idx.length) {
+      const n = Math.min(Math.max(1, Math.floor((budget - used) / wide)), m.idx.length - g.iOff);
+      gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ibo); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, g.iOff * wide, m.idx, g.iOff, n); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+      g.iOff += n; used += n * wide;
     }
-    g.done = g.vOff >= m.verts.byteLength && g.iOff >= m.idx.length;
+    g.done = g.vOff >= V.length && g.iOff >= m.idx.length;
     const st = this.stats, dt = performance.now() - t0; st.uploadMs = (st.uploadMs || 0) + dt; st.feedMaxMs = Math.max(st.feedMaxMs || 0, dt);
     return used;
   }
-  free(gl:WebGL2RenderingContext, e:TileEntry) { const g = e.gpu.get(gl); if (!g) return; gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.vbo); gl.deleteBuffer(g.ibo); if (g.models) { gl.deleteVertexArray(g.models.vao); gl.deleteBuffer(g.models.vbo) } for (const I of Object.values(g.inst || {})) { gl.deleteVertexArray(I.vao); gl.deleteBuffer(I.vbo) } e.gpu.delete(gl) }
+  // 롤코에서 심시티로 넘어온 타일: 깊이 도형만 있는 열차 캔버스에 색 도형을 올리고, 다 오르면 바꿔 끼운다. JS 원본이 있으면 거기서, 놓은 뒤(휴대폰)면 지도 캔버스의 버퍼를 되읽어서
+  // 이번 장에 올린 바이트를 돌려준다(한도에서 뺀다). 다 바꿔 끼우면 g.depth 가 꺼진다
+  fullReady(gl:WebGL2RenderingContext, e:TileEntry, g:GpuTile, budget:number):number {
+    const m = e.mesh!, src = this.gl && this.gl !== gl ? e.gpu.get(this.gl) : null; let G = g.full;
+    if (!G) {
+      if (!m.verts && !src?.done) { this.glassWait = true; return 0 }
+      const iSize = m.chunks.reduce((n, c) => Math.max(n, c.i1), 0) * 4, vSize = m.vBytes; if (!vSize || !iSize) return 0;
+      const mesh = this.meshBuffers(gl, vSize, iSize); G = g.full = { ...mesh, vao: this.colorVao(gl, mesh), vSize, iSize };
+    }
+    let used = 0;
+    if (m.verts && m.idx) { this.dropPull(G); used = this.feed(gl, G, { verts: m.verts, idx: m.idx }, budget) }
+    else if (src?.done) used = this.glassPull(this.gl!, src, gl, G);
+    if (!G.done) { this.glassWait = true; return used }
+    for (const vao of g.vaos) gl.deleteVertexArray(vao); gl.deleteBuffer(g.vbo); gl.deleteBuffer(g.ibo);
+    g.vbo = G.vbo; g.ibo = G.ibo; g.vaos = [G.vao]; g.wide = true; g.depth = false; g.full = null;
+    return used;
+  }
+  // 되읽기 한 토막: GPU 안에서 임시 버퍼로 베끼고(fence), 끝난 뒤의 장에서 읽는다 — 바로 읽으면 화면이 멈춘다
+  glassPull(from:WebGL2RenderingContext, src:GpuMesh, gl:WebGL2RenderingContext, G:GpuFull):number {
+    let used = 0;   // 이번 장에 이 캔버스로 올린 바이트
+    const P = G.pull;
+    if (P) {
+      const state = from.clientWaitSync(P.sync, 0, 0); if (state === from.TIMEOUT_EXPIRED) return 0;
+      if (state !== from.WAIT_FAILED) {
+        const bytes = new Uint8Array(P.n); from.bindBuffer(from.COPY_READ_BUFFER, P.buf); from.getBufferSubData(from.COPY_READ_BUFFER, 0, bytes); from.bindBuffer(from.COPY_READ_BUFFER, null);
+        const target = P.index ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER; gl.bindVertexArray(null); gl.bindBuffer(target, P.index ? G.ibo : G.vbo); gl.bufferSubData(target, P.at, bytes); gl.bindBuffer(target, null);
+        if (P.index) G.iOff = (P.at + P.n) / 4; else G.vOff = P.at + P.n; used = P.n;
+      }
+      this.dropPull(G); G.done = G.vOff >= G.vSize && G.iOff * 4 >= G.iSize; if (G.done) return used;
+    }
+    const index = G.vOff >= G.vSize, at = index ? G.iOff * 4 : G.vOff, n = Math.min(GLASS_PULL, (index ? G.iSize : G.vSize) - at), buf = from.createBuffer();   // 임시 버퍼는 토막마다 새로: 색인을 받은 버퍼는 꼭짓점을 못 받는다
+    if (index) {   // 색인 버퍼는 색인으로 묶인 적 있는 버퍼로만 베낄 수 있다(WebGL) — 지도가 묶어 둔 것은 그대로 되돌린다
+      const vao = from.getParameter(from.VERTEX_ARRAY_BINDING); from.bindVertexArray(null);
+      const was = from.getParameter(from.ELEMENT_ARRAY_BUFFER_BINDING); from.bindBuffer(from.ELEMENT_ARRAY_BUFFER, buf); from.bindBuffer(from.ELEMENT_ARRAY_BUFFER, was); from.bindVertexArray(vao);
+    }
+    from.bindBuffer(from.COPY_WRITE_BUFFER, buf); from.bufferData(from.COPY_WRITE_BUFFER, n, from.STREAM_READ); from.bindBuffer(from.COPY_READ_BUFFER, index ? src.ibo : src.vbo);
+    from.copyBufferSubData(from.COPY_READ_BUFFER, from.COPY_WRITE_BUFFER, at, 0, n); from.bindBuffer(from.COPY_READ_BUFFER, null); from.bindBuffer(from.COPY_WRITE_BUFFER, null);
+    const sync = from.fenceSync(from.SYNC_GPU_COMMANDS_COMPLETE, 0); from.flush();
+    if (sync) G.pull = { buf, sync, index, at, n }; else from.deleteBuffer(buf);
+    return used;
+  }
+  dropPull(G:GpuFull) { const P = G.pull; if (!P) return; this.gl?.deleteBuffer(P.buf); this.gl?.deleteSync(P.sync); G.pull = null }
+  freeFull(gl:WebGL2RenderingContext, g:GpuTile) { const G = g.full; if (!G) return; this.dropPull(G); gl.deleteVertexArray(G.vao); gl.deleteBuffer(G.vbo); gl.deleteBuffer(G.ibo); g.full = null }
+  // 다 올린 뒤 JS 원본을 놓는다: 깊이 도형은 바로, 휴대폰은 두 캔버스가 다 들면 색 도형도(a third copy of the city)
+  release(e:TileEntry) {
+    const m = e.mesh!; m.depth = null;
+    if (!this.phone || !m.verts || e.gpu.size < 2 || ![...e.gpu.values()].every(x => x.done)) return;
+    m.verts = null; m.idx = null; m.inst = null; m.models = m.models && { ...m.models, data: { byteLength: m.models.data.byteLength } };
+  }
+  free(gl:WebGL2RenderingContext, e:TileEntry) { const g = e.gpu.get(gl); if (!g) return; this.freeFull(gl, g); for (const vao of g.vaos) gl.deleteVertexArray(vao); gl.deleteBuffer(g.vbo); gl.deleteBuffer(g.ibo); if (g.models) { gl.deleteVertexArray(g.models.vao); gl.deleteBuffer(g.models.vbo) } for (const I of Object.values(g.inst || {})) { gl.deleteVertexArray(I.vao); gl.deleteBuffer(I.vbo) } e.gpu.delete(gl) }
   // ── the look: the pack's colours for this theme and mode, linear, as uniform tables ──
   // 간판 글자 그림: 처음 쓸 때 한 번 만들고(메인 스레드 캔버스), GL 마다 R8 텍스처 한 장(밉맵 — 멀어도 반짝이지 않게)을 칸 14 에 묶는다.
   // 지금 칸(ACTIVE_TEXTURE) · 풀기 설정은 되돌린다(MapLibre 가 기억한 상태와 어긋나지 않게). 캔버스가 없으면 예전 획 무늬
@@ -1312,7 +1421,7 @@ export class CityBuildings {
     // 상자가 조금 움직여도 닿는 칸은 대개 그대로다 → 칸이 달라진 때만 번호(xrTurn)를 올려 텍스처를 다시 올리게 한다
     const cells = this.xrSpare ||= new Uint8Array(XR_GW * XR_GH * XR_N), layers = xrayCells(R, n, [fx, fy], w, h, cells);
     if (!this.xrCells || !sameBytes(cells, this.xrCells)) { this.xrSpare = this.xrCells; this.xrCells = cells; this.xrTurn++ }
-    this.xr = { R, D, n, U, fading, layers };
+    this.xr = { R, D, n, U, fading: fading || this.glassWait, layers };   // glassWait: 색 도형을 바꿔 끼우는 중이어도 다음 장을 부른다
     // fading: 흐려지는 중 — 열차 캔버스(map/overlay.mts)가 다음 장을 바로 부른다. 지도 쪽 건물 패스는 x-ray 를 읽지 않아(u_xv.w 0) 지도를 다시 그릴 일이 아니다(전에는 지도 전체를 다시 그리게 했다 — 2026-12-01 배터리 조사)
   }
   // 칸 번호 텍스처: GL 마다 한 장. 칸 13 에 늘 묶어 둔다(정수 텍스처라 다른 sampler 와 칸을 같이 쓰면 그리기가 막힌다). 그 GL 이 x-ray 를 읽을 때, 칸이 달라졌을 때만 새로 올린다(가만히 둘 때 매 장 올리면 GPU 프로세스 CPU 가 는다)
@@ -1341,6 +1450,7 @@ export class CityBuildings {
   }
   // after the train canvas has drawn the decks and trains: the hiding buildings again, at the pack's opacity, over them
   drawGlass(gl:WebGL2RenderingContext, M:ArrayLike<number>) {
+    this.glassWait = false;
     if (!this.xr || !this.shown() || !this.visible.length) return false;
     return this.draw(gl, M, false, true);
   }
@@ -1365,7 +1475,8 @@ export class CityBuildings {
     this.xrayUniforms(gl, u, glass, depthOnly || glass);   // x-ray boxes: the depth pass and the glass pass on the train canvas; none in the map's own pass (it has no boxes then)
   }
   draw(gl:WebGL2RenderingContext, M:ArrayLike<number>, depthOnly:boolean, glass = false, erase = false, box:number[] | null = null) {
-    const t0 = performance.now(), map = this.map!, C = this.context(gl), prog = depthOnly ? C.depth : this.colorProg(gl, C), u = prog.u, zoom = map.getZoom(), now = this.now || performance.now();
+    const t0 = performance.now(), map = this.map!, C = this.context(gl), zoom = map.getZoom(), now = this.now || performance.now();
+    let prog = depthOnly ? C.depth : this.colorProg(gl, C), u = prog.u;
     gl.useProgram(prog.p);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); if (this.cull === 'none' || (!depthOnly && this.P.pack.watercolor?.lines)) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(this.cull === 'ccw' ? gl.CCW : gl.CW) } gl.disable(gl.BLEND); gl.disable(gl.STENCIL_TEST); if (!box) gl.disable(gl.SCISSOR_TEST);   // box: 부르는 쪽이 잘라 둔 그대로
     if (depthOnly) gl.colorMask(erase, erase, erase, erase); else gl.colorMask(true, true, true, true);   // (깊이 셰이더는 색 0 을 낸다 — erase 면 그 0 이 써진다)
@@ -1377,15 +1488,16 @@ export class CityBuildings {
     let budget = this.phone ? 1.5e6 : 3e6;   // bytes put up to the GPU this pass; the rest next frame (growing: a repaint follows)
     for (const e of this.visible) {
       let g = e.gpu.get(gl);
+      if (glass && g?.depth && !g.done) continue;   // 깊이 도형은 깊이 패스가 올린다 — 여기서 이으면 색 도형이 깊이 버퍼에 써진다
       if (!g || !g.done) {
         if (budget <= 0) { growing = true; continue }
-        if (!e.mesh!.verts) { this.tiles.delete(e.key); for (const g2 of this.ctx.keys()) this.free(g2, e); this.schedule(); continue }   // its bytes already let go (phones): built again
-        if (!g) g = this.upload(gl, e);
-        budget -= this.feed(gl, g, e.mesh as Built, budget);
+        if (!(g?.depth ? e.mesh!.depth : e.mesh!.verts)) { this.tiles.delete(e.key); for (const g2 of this.ctx.keys()) this.free(g2, e); this.schedule(); continue }   // its bytes already let go (phones): built again
+        if (!g) g = this.upload(gl, e, depthOnly && !this.glassy);
+        budget -= this.feed(gl, g, g.depth ? e.mesh!.depth! : e.mesh as Built, budget);
         if (!g.done) { growing = true; continue }
-        // phones: once both canvases (the map's and the trains') hold it, the JS copy is let go — a third copy of the city
-        if (this.phone && e.gpu.size >= 2 && [...e.gpu.values()].every(x => x.done)) { e.mesh!.verts = null; e.mesh!.idx = null; e.mesh!.inst = null; e.mesh!.models = e.mesh!.models && { ...e.mesh!.models, data: { byteLength: e.mesh!.models.data.byteLength } } }
       }
+      if (depthOnly && (e.mesh!.depth || (this.phone && e.mesh!.verts))) this.release(e);
+      if (depthOnly && g.full && !this.glassy) this.freeFull(gl, g);   // 바꿔 끼우다 롤코로 돌아갔다
       const m = e.mesh!;
       const t = Math.min(1, (now - e.readyAt) / GROW_MS), grow = zoomGrow * (t < 1 ? (growing = true, t * t * (3 - 2 * t)) : 1);
       if (grow <= 0) continue;
@@ -1393,11 +1505,16 @@ export class CityBuildings {
       for (let i = 0; i < 16; i++) M64[i] = M[i]!;
       for (let r = 0; r < 4; r++) M64[12 + r] = M[r]! * m.ox + M[4 + r]! * m.oy + M[12 + r]!;   // M · translate(tile origin), in double
       M32.set(M64);
+      if (depthOnly) {   // 깊이 도형과 색 도형은 꼭짓점 셰이더가 다르다(롤코 ↔ 심시티를 오간 뒤에는 섞여 있을 수 있다)
+        const next = g.depth ? C.depthSlim ||= compile(gl, VS_DEPTH, FS_DEPTH) : C.depth;
+        if (next !== prog) { prog = next; u = prog.u; gl.useProgram(prog.p); this.uniforms(gl, u, true, false, zoom) }
+      }
       gl.uniformMatrix4fv(u.u_matrix, false, M32); gl.uniform1f(u.u_mpu, m.mpu); gl.uniform2f(u.u_wo, m.wox, m.woy); gl.uniform1f(u.u_grow, grow);
       if (!depthOnly && m.names?.length) this.nameUniforms(gl, u, m.names);   // 공공 시설 이름 간판이 있는 타일만
-      gl.bindVertexArray(g.vao);
+      let ready = !glass;   // ready: 유리는 상자가 닿는 첫 조각에서 색 도형을 챙긴다
+      if (!g.depth) gl.bindVertexArray(g.vaos[0]!);
       const sk:SkirtDraw | null = Object.keys(g.inst || {}).length ? { g, m, M: Float32Array.from(M32), chunks: [] } : null;   // 조선 instances: drawn after, by their own programs
-      for (const c of m.chunks) {
+      for (const [ci, c] of m.chunks.entries()) {
         if (!this.noCull && !this.inView(M64, c, m.mpu * grow)) continue;
         if (box && !this.hitsBox(M64, c, m.mpu * grow, box)) continue;
         if (glass && !this.hitsBox(M64, c, m.mpu * grow, this.xr!.U)) continue;   // the glass pass: only chunks under an x-ray box
@@ -1409,9 +1526,15 @@ export class CityBuildings {
         }
         if (nk) sk!.chunks.push(c, grow * f);
         if (b > a) {
+          if (!ready) {
+            if (g.depth) { if (budget <= 0) { this.glassWait = true; break } budget -= this.fullReady(gl, e, g, budget); if (g.depth) break }
+            ready = true; gl.bindVertexArray(g.vaos[0]!);
+          }
+          if (g.depth) gl.bindVertexArray(g.vaos[ci]!);
+          const bytes = g.wide ? 4 : 2, type = g.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;   // 바로 위에서 색 도형으로 바꿔 끼우면 색인 크기도 바뀐다
           drawn = true;
           const runs = this.cellRuns(M64, c.cells, a, b, m.mpu * grow, CELL_JOIN * 3, box, glass);
-          for (let k = 0; k < runs.length; k += 2) { const from = runs[k]!, to = runs[k + 1]!; if (!this.skipDraw) gl.drawElements(gl.TRIANGLES, to - from, gl.UNSIGNED_INT, from * 4); draws++ }
+          for (let k = 0; k < runs.length; k += 2) { const from = runs[k]!, to = runs[k + 1]!; if (!this.skipDraw) gl.drawElements(gl.TRIANGLES, to - from, type, from * bytes); draws++ }
         }
       }
       if (sk && sk.chunks.length) skirts.push(sk);
@@ -1493,7 +1616,7 @@ export class CityBuildings {
     let draws = 0;
     for (const [kind, I] of Object.entries(INST) as [InstKind, typeof INST[InstKind]][]) {
       if (!list.some(t => t.g.inst[kind])) continue;
-      const C2 = C.inst[kind] || (C.inst[kind] = {}), prog = depthOnly ? (C2.depth ||= compile(gl, I.vs, FS_DEPTH)) : (C2.color ||= compile(gl, I.vs, FS)), u = prog.u, stride = INST_STRIDES[kind];   // (each compiled when first drawn: the big FS takes long to compile on some GPUs)
+      const C2 = C.inst[kind] || (C.inst[kind] = {}), prog = depthOnly ? (C2.depth ||= compile(gl, I.vs, FS_DEPTH)) : (C2.color ||= compile(gl, I.vs, hanokShader(FS))), u = prog.u, stride = INST_STRIDES[kind];   // (each compiled when first drawn: the big FS takes long to compile on some GPUs)
       let used = false;
       for (const { g, m, M, chunks } of list) {
         const gi = g.inst[kind]; if (!gi) continue;
