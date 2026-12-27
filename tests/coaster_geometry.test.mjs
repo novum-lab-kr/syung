@@ -190,3 +190,20 @@ test('타워 코스: 내려온 역의 승강장 앞 건물 때문에 선로가 �
   assert.ok(Math.max(...ex)>400,'타워를 오른다');
   for(let index=0;index<=n;index++)if((n-index)*st<=110)assert.ok(ex[index]<.5,`역에서 ${((n-index)*st).toFixed(0)} m: 덧높이 ${ex[index].toFixed(1)} m`);
 });
+// 급꺾임(2026-12-27 · 4호선 평촌→범계): 도착 역 승강장 바로 위 높은 건물은 넘을 수 없는데(승강장에서는 상판 위) 그 여유를 향해 다시 오르다가 한 칸에 40° 꺾여 떨어졌다
+test('승강장 위 높은 건물: 역 앞에서 다시 솟았다가 꺾여 떨어지지 않고, 역 앞 낮은 건물 위 높이는 지킨다',async()=>{
+  const length=1267,count=127,base=11.4,pts=Array.from({length:count+1},(_,index)=>({x:index*length/count,y:0,meterInMercatorCoordinateUnits:()=>1})),cum=pts.map(q=>q.x);
+  const WIDE=1024,tall=new Map();for(let column=32;column<=36;column++)tall.set(column,156);for(let column=47;column<=55;column++)tall.set(column,20);tall.set(63,143);   // 20 m 칸(실제 자리와 같은 배치): 가운데 156 m · 역 앞 20 m · 마지막 20 m(승강장 위) 143 m
+  const cells=[...tall.keys()],bytes=new ArrayBuffer(44+6*cells.length),view=new DataView(bytes);
+  [...'CBLD'].forEach((letter,index)=>view.setUint8(index,letter.charCodeAt(0)));view.setFloat64(8,7,true);view.setFloat64(16,-210,true);view.setFloat64(24,20,true);view.setUint32(32,WIDE,true);view.setUint32(40,cells.length,true);
+  cells.forEach((column,index)=>{view.setUint32(44+4*index,10*WIDE+column,true);view.setUint16(44+4*cells.length+2*index,tall.get(column),true)});
+  const ground=()=>({pts,cum,total:length}),byId=new Map([[211,{id:211,lon:126.96,lat:37.394}],[212,{id:212,lon:126.95,lat:37.389}]]);
+  const geo=createCoasterGeometry({maplibregl:{MercatorCoordinate:{fromLngLat:()=>({x:0,y:0})}},paths:{'4호선':[[211,212]]},byId,cityViaduct:{levelsOf(){},levelsVersion:1,heightAt:()=>base},edgeGeom:new Map(),geom:ground,cityGeom:ground,withCum:list=>list,metresBetween:()=>length,smooth:x=>x*x*(3-2*x),onFresh(){}});
+  const realFetch=globalThis.fetch;globalThis.fetch=async url=>String(url).includes('.bin')?{ok:true,arrayBuffer:async()=>bytes}:{ok:true,json:async()=>[]};
+  try{await geo.loadCoasterBuildings()}finally{globalThis.fetch=realFetch}
+  const {ex,n,st}=geo.coasterProfile('4호선',211,212),row=Array.from(ex);
+  assert.ok(Math.max(...row)>140,`가운데 건물을 넘는다 ${Math.max(...row)}`);
+  const slope=index=>Math.atan((row[index+1]-row[index])/st)*180/Math.PI;
+  for(let index=1;index<n;index++)if((n-index)*st<320)assert.ok(slope(index-1)-slope(index)<25,`역에서 ${((n-index)*st).toFixed(0)} m: ${(slope(index-1)-slope(index)).toFixed(0)}° 꺾임`);
+  for(let index=0;index<=n;index++){const left=(n-index)*st;if(left>150&&left<320)assert.ok(row[index]+base>=20+8-.1,`역에서 ${left.toFixed(0)} m: 20 m 건물 위 여유 모자람 ${row[index].toFixed(1)}`)}
+});

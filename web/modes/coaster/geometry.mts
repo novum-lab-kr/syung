@@ -81,6 +81,17 @@ export function roundCrests(ex:Float32Array,ceil:ArrayLike<number>,need:ArrayLik
   }
 }
 
+// 승강장 위 건물이 만든 헛언덕(2026-12-27): 역 바로 위 건물의 여유는 지킬 수 없다(선로는 승강장에서 상판 위여야 한다) — 그런데도 그 여유를 향해 오르다가 승강장 쪽 한도에 눌려
+// 한 칸에 -8° → -48° 로 꺾였다(4호선 평촌→범계 · 범계역 위 140 m 건물). 이렇게 PLATFORM_CREST 넘게 꺾인 역 사이만 승강장 위 여유를 PLATFORM_SHARE 만큼만 친다. 문턱 아래(다음은 합정→홍대입구 39.5°)는 그대로 둔다.
+// 0 으로 없애면 역 앞 낮은 건물까지 급히 내려와 다시 꺾인다(절반 16° · 0 이면 32°)
+export const PLATFORM_CREST=40*Math.PI/180,PLATFORM_SHARE=.5;
+// 한 칸(st m)에 아래로 가장 크게 꺾이는 각도(라디안)
+export function sharpestCrest(ex:ArrayLike<number>,st:number):number{
+  let most=0,before=Math.atan((ex[1]!-ex[0]!)/st);
+  for(let at=1;at<ex.length-1;at++){const after=Math.atan((ex[at+1]!-ex[at]!)/st);most=Math.max(most,before-after);before=after}
+  return most;
+}
+
 // 루프 벌림(2026-12-27): 한 바퀴의 들어가는 선로와 나오는 선로는 아래쪽에서 같은 땅 자리 · 같은 높이를 지난다(루프 식으로 u ≈ .138 · .862) — 그 자리에서
 // 두 선로 가운데가 LOOP_APART m 떨어지게 옆으로 나눠 비킨다. 솟은 레일에서 루프 앞까지 다 비켜 두고, 교차점을 지난 뒤 꼭대기를 넘으며 반대쪽으로 옮기고, 루프를
 // 나와서 되돌린다. 옮기는 곳마다 5차 곡선이라 이음 자리(루프 양 끝 · 교차점)에서 비킴의 기울기 · 굽음이 0 이다 — 열차 길이가 땅 거리의 몇 배로 늘어나는 루프 경계에서도 꺾이지 않는다.
@@ -330,11 +341,12 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
       // 건물(need 에만 있고 over 에는 없는 몫)은 상판에서 보통 기울기(COASTER_GRADE)로 닿는 높이까지만 지킨다 — 아래에서 여유를 3·W 칸
       // 넓히니 그만큼 당겨서 잰다. 겹치는 건물(over)은 그대로 다 지킨다(거기서만 COASTER_DROP 까지 급해진다). 타워 코스는 그대로
       if(!g.spiral)dropSideNeed(need,over,deckBefore,deckAfter,3*W*st);
-      const env=need.slice();
-      for(let i=1;i<=n;i++)env[i]=Math.max(env[i]!,env[i-1]!-G);for(let i=n-1;i>=0;i--)env[i]=Math.max(env[i]!,env[i+1]!-G);
-      {const c=env.slice();for(let i=0;i<=n;i++){let m=0;for(let j=Math.max(0,i-3*W);j<=Math.min(n,i+3*W);j++)m=Math.max(m,c[j]!);env[i]=m}}
-      for(let pass=0;pass<3;pass++){const c=env.slice(),at=(i:number)=>c[Math.max(0,Math.min(n,i))]!;let sum=0;for(let i=-W;i<=W;i++)sum+=at(i);
-        for(let i=0;i<=n;i++){if(i)sum+=at(i+W)-at(i-W-1);env[i]=sum/(2*W+1)}}
+      const lift=(wants:Float32Array)=>{const env=wants.slice();
+        for(let i=1;i<=n;i++)env[i]=Math.max(env[i]!,env[i-1]!-G);for(let i=n-1;i>=0;i--)env[i]=Math.max(env[i]!,env[i+1]!-G);
+        {const c=env.slice();for(let i=0;i<=n;i++){let m=0;for(let j=Math.max(0,i-3*W);j<=Math.min(n,i+3*W);j++)m=Math.max(m,c[j]!);env[i]=m}}
+        for(let pass=0;pass<3;pass++){const c=env.slice(),at=(i:number)=>c[Math.max(0,Math.min(n,i))]!;let sum=0;for(let i=-W;i<=W;i++)sum+=at(i);
+          for(let i=0;i<=n;i++){if(i)sum+=at(i+W)-at(i-W-1);env[i]=sum/(2*W+1)}}
+        return env};
       // the hills, sloped off at COASTER_GRADE at most (close knots climbed at 0.9) and rounded twice over ±W
       for(let i=1;i<=n;i++)h[i]=Math.max(h[i]!,h[i-1]!-G);for(let i=n-1;i>=0;i--)h[i]=Math.max(h[i]!,h[i+1]!-G);
       for(let pass=0;pass<2;pass++){const c=h.slice(),at=(i:number)=>c[Math.max(0,Math.min(n,i))]!;let sum=0;for(let i=-W;i<=W;i++)sum+=at(i);
@@ -343,7 +355,8 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
       // the platforms: level with the deck, eased off it
       // (the hills keep to COASTER_GRADE off the platform; over a building it may drop as steep as COASTER_DROP, a coaster's
       // first drop — at 0.7 a tall block 200–300 m from a station stood through the track: 7호선 태릉입구→먹골, 118 m)
-      for(let i=0;i<=n;i++){const x=Math.min(i,n-i)*st-COASTER_FLAT,cap=(G:number,R:number)=>x<=0?0:x<R?G*x*x/(2*R):G*(x-R/2);ex[i]=Math.max(0,sminK(smax(smin(h[i]!,cap(COASTER_GRADE,60)),env[i]!),cap(COASTER_DROP,80),30))}
+      const join=(env:Float32Array,out:Float32Array)=>{for(let i=0;i<=n;i++){const x=Math.min(i,n-i)*st-COASTER_FLAT,cap=(G:number,R:number)=>x<=0?0:x<R?G*x*x/(2*R):G*(x-R/2);out[i]=Math.max(0,sminK(smax(smin(h[i]!,cap(COASTER_GRADE,60)),env[i]!),cap(COASTER_DROP,80),30))}};
+      join(lift(need),ex);
       // at a crossing line: the ceiling sloped off at COASTER_GRADE either side, met softly (a soft min under 0 is clamped back to the deck)
       if(ceil.some(Number.isFinite)){for(let i=1;i<=n;i++)ceil[i]=Math.min(ceil[i]!,ceil[i-1]!+G);for(let i=n-1;i>=0;i--)ceil[i]=Math.min(ceil[i]!,ceil[i+1]!+G);
         for(let i=0;i<=n;i++)if(Number.isFinite(ceil[i]))ex[i]=Math.max(0,Math.min(ex[i]!,smin(ex[i]!,ceil[i]!)))}
@@ -353,6 +366,11 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
       // ② 낮추는 쪽(easeRises): 그래도 남는 꺾임(빈 구간이 없는 엇갈림 앞뒤 등)은 건물 여유(need)를 지키는 가장 긴 거리로 낮춰 둥글린다
       filletRises(ex,deckBefore,deckAfter,st);
       easeRises(ex,need,st);
+      // 승강장 위 건물이 만든 헛언덕: 그 여유를 줄여 다시 그리되, 다른 건물 위에서 지키던 높이는 그대로 지킨다. 엇갈리는 노선이 있으면 한도(ceil)가 만든 꼭대기라 아래 ③ 이 본다
+      if(!g.spiral&&!ceil.some(Number.isFinite)&&sharpestCrest(ex,st)>PLATFORM_CREST){
+        const calm=new Float32Array(n+1);join(lift(need.map((v,i)=>deckBefore[i]&&deckAfter[i]?v:v*PLATFORM_SHARE)),calm);
+        filletRises(calm,deckBefore,deckAfter,st);easeRises(calm,need,st);
+        for(let i=0;i<=n;i++)ex[i]=Math.max(calm[i]!,Math.min(ex[i]!,need[i]!))}
       if(ceil.some(Number.isFinite))roundCrests(ex,ceil,need,st,COASTER_CLEAR);   // ③ 엇갈리는 노선 쪽 내리막 한도가 만든 뾰족한 꼭대기
       const S=g.spiral;if(S){   // a tower course: up off the platform, along the ring to S.top, then the long drop (quintic eases, level at the joins)
         const E=(u:number)=>{u=Math.max(0,Math.min(1,u));return u*u*u*(10-15*u+6*u*u)},h0=30,end=g.total-COASTER_FLAT*mu;
