@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { GestureStateManager, useNativeGesture, usePanGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
 import { measure, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import type Animated from 'react-native-reanimated';
+import type { FlatList } from 'react-native';
 import { scheduleOnRN } from 'react-native-worklets';
 import { bodyMove, holdsList } from './bodyMove';
 
@@ -20,8 +21,8 @@ interface Options {
   onDrop: (drop: BodyDrop) => void;          // 놓았다(JS)
 }
 
-export function useBodyDrag({ enabled, low, high, height, resize, pulled, onDrop }: Options) {
-  const list = useAnimatedRef<Animated.ScrollView>();
+export function useBodyDrag<List extends Animated.ScrollView | FlatList = Animated.ScrollView>({ enabled, low, high, height, resize, pulled, onDrop }: Options) {
+  const list = useAnimatedRef<List>();
   const scrollY = useSharedValue(0);
   const range = useSharedValue({ low, high });
   useEffect(() => { range.set({ low, high }); }, [high, low, range]);
@@ -84,6 +85,8 @@ export function useBodyDrag({ enabled, low, high, height, resize, pulled, onDrop
     },
     onFinalize: () => { touching.set(false); },
   });
-  const gesture = useSimultaneousGestures(pan, useNativeGesture());
+  // 기본값이면 안드로이드에서 손가락이 목록 밖(머리 · 지도 위)으로 나가는 순간 스크롤이 취소돼 미끄러지지 않고 뚝 멈춘다
+  const native = useNativeGesture({ shouldCancelWhenOutside: false });
+  const gesture = useSimultaneousGestures(pan, native);
   return { gesture, list, onScroll, scrollY, innerList, innerFull };
 }

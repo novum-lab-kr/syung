@@ -1,8 +1,8 @@
 // 행사 시트 껍데기: 머리(제목 + 종류 줄)는 늘 고정 · 목록만 스크롤 · 높이 셋(머리만 ↔ 낮음 44% ↔ 높음 최대 80%). 닫기가 없다(끄기는 상단 「행사」 칸).
 // 다른 시트(Sheet.tsx)와 손잡이 규칙이 달라 따로 둔다 — 놓을 · 누를 때 높이 셈은 웹과 같이 쓰는 sheet_grab.mts 의 foldRest · foldTap.
 // 목록을 밀어도 높이가 따라온다(useBodyDrag — 2026-12-17): 닫지 않으니 머리만 남는 높이까지만 줄어든다.
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { type FlatList, type ListRenderItem, PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, Easing, interpolate, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -20,12 +20,12 @@ const SLIDE = Easing.bezier(x1, y1, x2, y2);
 const SLIDE_MS = 320;
 const STEP_MS = tokens.duration[260];
 const GRAB_SPACE = 28;   // 손잡이 자리(Sheet.tsx 와 같다: 위 여백 10 + 손잡이 칸 26 − 10 + 2)
-const NEAR_END = 800;    // 목록 끝이 이만큼(px) 남으면 onNearEnd
 const BODY_FADE = 24;    // 머리 높이에서 이만큼 올라오면 목록이 다 보인다 — 머리만 남았을 때 아래 안전 여백에 목록이 비치지 않게
 
-interface Props { head: ReactNode; children: ReactNode; place: EventPlace; onPlace(place: EventPlace): void; listKey: string; onNearEnd?: (() => void) | undefined }   // listKey 가 바뀌면 목록을 맨 위부터 · onNearEnd: 목록 끝에 다가갔다(더 그릴 것이 있을 때만 준다)
+// 목록은 보이는 곳 근처의 줄만 그린다(FlatList) — 수백 줄을 다 붙여 두면 안드로이드에서 줄 수만큼 스크롤이 느려진다. empty: 줄이 없을 때 · listKey 가 바뀌면 목록을 맨 위부터
+interface Props<Item> { head: ReactNode; rows: readonly Item[]; keyOf(row: Item): string; renderRow: ListRenderItem<Item>; empty: ReactElement; place: EventPlace; onPlace(place: EventPlace): void; listKey: string }
 
-export function FoldSheet({ head, children, place, onPlace, listKey, onNearEnd }: Props) {
+export function FoldSheet<Item>({ head, rows, keyOf, renderRow, empty, place, onPlace, listKey }: Props<Item>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -80,7 +80,7 @@ export function FoldSheet({ head, children, place, onPlace, listKey, onNearEnd }
     };
   });
   const tap = () => onPlace(placeOf(foldTap(height, now.steps), now.steps));
-  const { gesture, list, onScroll, scrollY } = useBodyDrag({
+  const { gesture, list, onScroll, scrollY } = useBodyDrag<FlatList>({
     enabled: measured, low: headPx, high,
     height: () => { 'worklet'; return tall.get(); },
     resize: (px) => { 'worklet'; tall.set(px); },
@@ -90,12 +90,8 @@ export function FoldSheet({ head, children, place, onPlace, listKey, onNearEnd }
       onPlace(placeOf(to, now.steps)); move(to);
     },
   });
-  useEffect(() => { list.current?.scrollTo({ y: 0, animated: false }); }, [list, listKey]);
+  useEffect(() => { list.current?.scrollToOffset({ offset: 0, animated: false }); }, [list, listKey]);
   useAnimatedReaction(() => scrollY.get() > 1, (next, before) => { if (next !== before) scheduleOnRN(setScrolled, next); });
-  // 끝에 다가갔나는 목록 길이가 바뀌면 다시 센다 — 더 그려서 길어지면 false 로 돌아가 다음에 또 부른다
-  const more = onNearEnd !== undefined && content > 0;
-  const nearEnd = useCallback(() => onNearEnd?.(), [onNearEnd]);
-  useAnimatedReaction(() => more && scrollY.get() + tall.get() > content - NEAR_END, (next, before) => { if (next && next !== before) scheduleOnRN(nearEnd); }, [more, content, nearEnd]);
   const size = useAnimatedStyle(() => ({ height: tall.get() }));
   const fade = useAnimatedStyle(() => ({ opacity: interpolate(tall.get(), [headPx, headPx + BODY_FADE], [0, 1], 'clamp') }));
   return (
@@ -111,8 +107,8 @@ export function FoldSheet({ head, children, place, onPlace, listKey, onNearEnd }
         <View {...pans.head.panHandlers} style={[styles.head, { borderColor: scrolled && !folded ? theme.color.rule : 'transparent' }]} onLayout={(event) => setHeadHeight(event.nativeEvent.layout.height)}>{head}</View>
         <Animated.View style={[styles.body, fade]} pointerEvents={folded ? 'none' : 'auto'} accessibilityElementsHidden={folded} importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
           <GestureDetector gesture={gesture}>
-            <Animated.ScrollView ref={list} bounces={false} scrollEventThrottle={1} onScroll={onScroll}
-              contentContainerStyle={[styles.list, { paddingBottom: endPad }]} onContentSizeChange={(_width, contentH) => setContent(contentH)}>{children}</Animated.ScrollView>
+            <Animated.FlatList ref={list} data={rows} keyExtractor={keyOf} renderItem={renderRow} ListEmptyComponent={empty} initialNumToRender={12} windowSize={9} bounces={false} scrollEventThrottle={1} onScroll={onScroll}
+              contentContainerStyle={[styles.list, { paddingBottom: endPad }]} onContentSizeChange={(_width: number, contentH: number) => setContent(contentH)} />
           </GestureDetector>
         </Animated.View>
       </Animated.View>

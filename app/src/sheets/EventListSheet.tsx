@@ -1,9 +1,9 @@
 // 오늘 문화행사 목록(아래 시트): 웹 components/event_list.tsx. 제목 · 종류 동그라미 줄은 위에 고정(FoldSheet 머리) · 목록만 스크롤한다.
 // 내 위치(없으면 지도 가운데)에서 가까운 차례. 줄을 누르면 자세히 보기 창(목록은 그대로). 고른 종류는 지도 핀도 같이 따른다.
-// 제목 아래 탭 둘(행사 · 명소 — 2026-12-23 사용자 결정 · 웹과 같다). 명소 탭도 같은 모양의 종류 줄(전체 + 핀 색 다섯 묶음 — 2026-12-23 사용자 결정 시안 A)과 즐길 곳을 가까운 차례로 — 수백 곳이라 아래로 밀 때마다 PAGE 줄씩 더 그린다.
+// 제목 아래 탭 둘(행사 · 명소 — 2026-12-23 사용자 결정 · 웹과 같다). 명소 탭도 같은 모양의 종류 줄(전체 + 핀 색 다섯 묶음 — 2026-12-23 사용자 결정 시안 A)과 즐길 곳을 가까운 차례로 — 수백 곳이라 보이는 곳 근처의 줄만 그린다(FoldSheet).
 // 줄 모양 = 역 시트 「오늘 뭐 하지?」 카드(썸네일 · 이름 · 분류 · 거리 · 행사 줄) — 썸네일은 그림이 없거나 못 받으면 새싹 얼굴.
 import { LANG, t } from '../i18n/t';
-import { useCallback, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CALENDAR, EventPicture } from '../components/EventKindMark';
 import { FoldSheet } from '../components/FoldSheet';
@@ -48,12 +48,18 @@ const sightView = ({ place, metres }: FunPlaceRow): RowView => {
   return { name: wordOf(place, 'name', LANG), image: place.thumbnail, color: FUN_PLACE_LOOK[look].color, tag: `${t(`funPlaceKind.${look}`)} · ${distanceText(metres)}`, line: '' };
 };
 
-function Row({ view, onPick, first }: { view: RowView; onPick(): void; first: boolean }) {
+type ListRow = EventRow | FunPlaceRow;
+const rowKey = (row: ListRow): string => ('place' in row ? row.place.id : `${row.event.original.name}|${row.event.date}|${row.event.lat}`);
+// 왼쪽 노선은 줄마다 이어 그린다(목록이 보이는 줄만 붙이니 전체를 감싸는 칸이 없다): 첫 줄은 사진 가운데쯤에서 시작 · 마지막 줄은 점 넷 앞에서 끝
+interface RowProps { row: ListRow; index: number; first: boolean; last: boolean; onPick(row: ListRow, index: number): void }
+const Row = memo(function Row({ row, index, first, last, onPick }: RowProps) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
-  const { name, image, tag, color, line } = view;
+  const { name, image, tag, color, line } = 'place' in row ? sightView(row) : eventView(row);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPick} style={styles.row}>
+    <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={() => onPick(row, index)} style={styles.row}>
+      <View pointerEvents="none" style={[styles.rail, first && styles.railFirst, last && styles.railLast, { backgroundColor: theme.color.syung }]} />
+      {last ? <View style={styles.dots} pointerEvents="none">{[0, 1, 2, 3].map((order) => <View key={order} style={[styles.dot, { backgroundColor: theme.color.secondary }]} />)}</View> : null}
       {first ? null : <View pointerEvents="none" style={[styles.divider, { borderColor: theme.color.rule }]} />}
       <Thumb uri={image} />
       <View style={styles.text}>
@@ -63,7 +69,7 @@ function Row({ view, onPick, first }: { view: RowView; onPick(): void; first: bo
       </View>
     </Pressable>
   );
-}
+});
 
 const ALL_COLOR = '#141414';   // 「전체」를 골랐을 때(웹 --syung-ink)
 // 종류 동그라미 하나: 안 고르면 종이색 바탕 + 종류 색 그림, 고르면 종류 색 바탕 + 흰 그림 + 노란 고리. color null = 「전체」
@@ -116,29 +122,21 @@ function TabRow({ tab, onTab }: { tab: ListTab; onTab(tab: ListTab): void }) {
   );
 }
 
-const PAGE = 40;   // 명소를 한 번에 더 그리는 줄 수
 interface Props { tab: ListTab; onTab(tab: ListTab): void; sights: SightListState; group: SightGroup; onGroup(group: SightGroup): void; onSight(row: FunPlaceRow): void; state: EventListState; kind: EventKind; onKind(kind: EventKind): void; place: EventPlace; onPlace(place: EventPlace): void; onPick(index: number): void }
 
 export function EventListSheet({ tab, onTab, sights, group, onGroup, onSight, state, kind, onKind, place, onPlace, onPick }: Props) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const onSights = tab === 'sights';
-  const [shownSights, setShownSights] = useState(PAGE);
-  const more = useCallback(() => setShownSights((count) => count + PAGE), []);
-  const pickTab = (next: ListTab) => { setShownSights(PAGE); onTab(next); };
-  const pickGroup = (next: SightGroup) => { setShownSights(PAGE); onGroup(next); };
   const note = (text: string) => <Text style={[styles.empty, body, { color: theme.color.muted }]}>{text}</Text>;
-  const eventContent = () => {
-    if (state.kind === 'loading') return note(t('events.loading'));
-    if (state.kind === 'failed') return note(t('events.failed'));
-    if (!state.rows.length) return note(state.filtered ? t('events.noneKind') : t('events.none'));
-    return state.rows.map((row, index) => <Row key={`${row.event.original.name}|${row.event.date}|${row.event.lat}`} view={eventView(row)} first={index === 0} onPick={() => onPick(index)} />);
-  };
-  const sightContent = () => {
-    if (sights.kind === 'loading') return note(t('funPlaces.listLoading'));
-    if (sights.kind === 'failed') return note(t('funPlaces.listFailed'));
-    if (!sights.rows.length) return note(t('funPlaces.noneGroup'));
-    return sights.rows.slice(0, shownSights).map((row, index) => <Row key={row.place.id} view={sightView(row)} first={index === 0} onPick={() => onSight(row)} />);
+  const emptyText = () => {
+    if (onSights) {
+      if (sights.kind === 'loading') return t('funPlaces.listLoading');
+      return sights.kind === 'failed' ? t('funPlaces.listFailed') : t('funPlaces.noneGroup');
+    }
+    if (state.kind === 'loading') return t('events.loading');
+    if (state.kind === 'failed') return t('events.failed');
+    return state.filtered ? t('events.noneKind') : t('events.none');
   };
   const head = (
     <>
@@ -149,22 +147,19 @@ export function EventListSheet({ tab, onTab, sights, group, onGroup, onSight, st
         </View>
         <View style={[styles.bar, styles.barRight, { backgroundColor: theme.color.syung }]} />
       </View>
-      <TabRow tab={tab} onTab={pickTab} />
-      {onSights ? <GroupRow group={group} onGroup={pickGroup} /> : <KindRow kind={kind} onKind={onKind} />}
+      <TabRow tab={tab} onTab={onTab} />
+      {onSights ? <GroupRow group={group} onGroup={onGroup} /> : <KindRow kind={kind} onKind={onKind} />}
     </>
   );
   const list = onSights ? sights : state;
-  const listed = list.kind === 'rows' && list.rows.length > 0;
-  const moreLeft = onSights && sights.kind === 'rows' && shownSights < sights.rows.length;
-  return (
-    <FoldSheet head={head} place={place} onPlace={onPlace} listKey={onSights ? `${tab}-${group}` : kind} onNearEnd={moreLeft ? more : undefined}>
-      <View>
-        {listed ? <View style={[styles.rail, { backgroundColor: theme.color.syung }]} /> : null}
-        {listed ? <View style={styles.dots} pointerEvents="none">{[0, 1, 2, 3].map((order) => <View key={order} style={[styles.dot, { backgroundColor: theme.color.secondary }]} />)}</View> : null}
-        {onSights ? sightContent() : eventContent()}
-      </View>
-    </FoldSheet>
-  );
+  const rows: readonly ListRow[] = list.kind === 'rows' ? list.rows : [];
+  // 누름 처리는 늘 같은 함수로 넘긴다 — 바뀌면 떠 있는 줄이 모두 다시 그려진다
+  const live = useRef({ onSight, onPick });
+  useEffect(() => { live.current = { onSight, onPick }; });
+  const pick = useCallback((row: ListRow, index: number) => { if ('place' in row) live.current.onSight(row); else live.current.onPick(index); }, []);
+  const lastIndex = rows.length - 1;
+  const renderRow = useCallback(({ item, index }: { item: ListRow; index: number }) => <Row row={item} index={index} first={index === 0} last={index === lastIndex} onPick={pick} />, [lastIndex, pick]);
+  return <FoldSheet head={head} place={place} onPlace={onPlace} listKey={onSights ? `${tab}-${group}` : kind} rows={rows} keyOf={rowKey} renderRow={renderRow} empty={note(emptyText())} />;
 }
 
 const styles = StyleSheet.create({
@@ -177,7 +172,9 @@ const styles = StyleSheet.create({
   circle: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   circleOn: { width: 48, height: 48, borderRadius: 24, borderWidth: 4, margin: -2 },
   kindName: { fontSize: tokens.text[14], lineHeight: 17 },
-  rail: { position: 'absolute', left: 31, top: 32, bottom: 30, width: 8, borderRadius: 4 },
+  rail: { position: 'absolute', left: 31, top: 0, bottom: 0, width: 8 },
+  railFirst: { top: 32, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
+  railLast: { bottom: 30, borderBottomLeftRadius: 4, borderBottomRightRadius: 4 },
   dots: { position: 'absolute', left: 33, bottom: 4, height: 22, width: 4, justifyContent: 'space-between', alignItems: 'center', opacity: 0.6 },
   dot: { width: 2.6, height: 2.6, borderRadius: 1.3 },
   band: { zIndex: 1, flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
