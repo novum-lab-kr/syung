@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { distanceGrid, trackMetrics } from '../web/modes/coaster/metrics.mts';
 import { buildCoasterTrackMesh } from '../web/modes/coaster/track_mesh.mts';
-import { dropSideNeed, easeRises, filletRises, FILLET_LEAD, RISE_EASES, sideLimit } from '../web/modes/coaster/geometry.mts';
+import {dropSideNeed, easeRises, filletRises, FILLET_LEAD, RISE_EASES, sideLimit,createCoasterGeometry,splitLoop,splitAt,LOOP_APART,LOOP_CROSS} from '../web/modes/coaster/geometry.mts';
 
 test('track ties stay on the same edge grid across chunk and LOD boundaries',()=>{
   const whole=distanceGrid(0,407,7.5), chunks=[...distanceGrid(0,200,7.5),...distanceGrid(200,407,7.5)];
@@ -98,4 +98,37 @@ test('옆 건물 빼기: 한도는 0 에서 둥글게 시작해 기울기 .7 을
   for(let metres=0;metres<300;metres+=5)assert.ok(sideLimit(metres+5)-sideLimit(metres)<=.7*5+1e-9,`${metres} m`);
   const need=new Float32Array([30,30,30]),far=[400,400,400],close=[400,95,400];dropSideNeed(need,new Float32Array(3),far,close,90);
   assert.equal(need[0],30);assert.ok(Math.abs(need[1]-sideLimit(5))<1e-6);assert.equal(need[2],30);
+});
+
+// 루프 벌림(2026-12-27): 들어가는 선로와 나오는 선로가 아래쪽 같은 자리 · 같은 높이에서 뚫고 지나가던 것
+test('루프 벌림: 교차점에서 LOOP_APART m 떨어지고, 옆 굽이로 벌어진 만큼은 덜 벌린다',()=>{
+  for(const side of [0,5,-5,12,-40])for(const [before,after] of [[300,300],[52,181],[0,200]]){
+    const split=splitLoop(400,600,side,before,after,-1),cross=[400+200*LOOP_CROSS,600-200*LOOP_CROSS].map(metre=>splitAt(split,metre));
+    assert.ok(Math.abs(side+cross[1]-cross[0])>=LOOP_APART-1e-6,`옆 ${side} · 자리 ${before}/${after}: ${side+cross[1]-cross[0]}`);
+    if(Math.abs(side)>=LOOP_APART)assert.deepEqual(cross.map(Math.abs),[0,0]);
+  }
+});
+test('루프 벌림: 비키고 되돌리는 길 밖은 0, 루프 양 끝에서 자리도 기울기도 이어진다',()=>{
+  const split=splitLoop(400,600,0,120,300,1),at=metre=>splitAt(split,metre);
+  for(const metre of [0,279,280,750,751,1000])assert.equal(Math.abs(at(metre)),0,`${metre} m`);
+  for(let metre=250;metre<800;metre+=.5)assert.ok(Math.abs(at(metre+.5)-at(metre))<.2,`${metre} m 에서 건너뜀`);
+  for(const edge of [280,400,600,750])for(const way of [-1,1])assert.ok(Math.abs(at(edge+way*.5)-at(edge))/.5<.01,`${edge} m 이음에서 꺾임`);
+});
+test('루프 벌림: 실제 선로 계산(coasterAt)에서도 같은 땅 자리를 지나는 두 선로가 상판 폭보다 멀다',()=>{
+  const length=1600,mu=1,point=x=>({x,y:0,meterInMercatorCoordinateUnits:()=>mu}),count=160;
+  const pts=Array.from({length:count+1},(_,index)=>point(index*length/count)),edge={pts,cum:pts.map(q=>q.x),total:length},ids=Array.from({length:80},(_,index)=>index+1);
+  const byId=new Map(ids.map(id=>[id,{id,lon:id*.02,lat:0}])),metresBetween=(from,to)=>Math.hypot(from[0]-to[0],from[1]-to[1])*8e4;
+  // 역 사이마다 멀리 떨어진 자리(엇갈리는 노선 없음)
+  const geom=(line,a,b)=>{const id=Math.min(a,b);return {...edge,pts:pts.map(q=>({...q,y:id*5000}))}};
+  const geo=createCoasterGeometry({maplibregl:{},paths:{'시험선':[ids]},byId,cityViaduct:{levelsOf(){},levelsVersion:1,heightAt:()=>12},edgeGeom:new Map(),geom,cityGeom:geom,withCum:q=>q,metresBetween,smooth:x=>x*x*(3-2*x),onFresh(){}});
+  let loops=0;
+  for(let id=1;id<80;id++){
+    const D=geo.loopD(length,id,id+1,'시험선');if(!D)continue;loops++;
+    const from=length/2-D/2,at=u=>geo.coasterAt('시험선',id,id+1,from+D*u);
+    // 들어가는 쪽과 나오는 쪽에서 (땅 자리, 높이) 가 2 m 안으로 만나는 표본끼리 옆 거리를 잰다
+    let least=Infinity;for(let enter=.05;enter<.3;enter+=.002){const P=at(enter);for(let leave=.7;leave<.95;leave+=.002){const Q=at(leave);if(Math.hypot(P[0]-Q[0],P[1]-Q[1])<2)least=Math.min(least,Math.abs(P[2]-Q[2]))}}
+    assert.ok(least>18&&least<Infinity,`역 ${id} → ${id+1}: ${least} m`);
+    for(const end of [from,from+D]){const step=.01,before=geo.coasterAt('시험선',id,id+1,end-step),after=geo.coasterAt('시험선',id,id+1,end+step);assert.ok(Math.hypot(before[0]-after[0],before[1]-after[1],before[2]-after[2])<.1,'루프 양 끝이 이어진다')}
+  }
+  assert.ok(loops>=5,`루프 ${loops}`);
 });

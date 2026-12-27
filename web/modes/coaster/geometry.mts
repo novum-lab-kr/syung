@@ -6,7 +6,7 @@ import type { MercatorCoordinate } from 'maplibre-gl';
 import type { CityViaduct } from '../../city/viaduct.mts';
 import type { LinePaths } from '../../lib/routing.mts';
 import type { MapStation } from '../../trains/types.mts';
-import type { CoasterPoint, CoasterProfile, EdgeCache, EdgeGeom, PathPt } from './types.mts';
+import type { CoasterPoint, CoasterProfile, EdgeCache, EdgeGeom, LoopSplit, PathPt } from './types.mts';
 
 // 솟기 시작 · 끝 둥글게(낮추는 쪽): 덧높이 ex(칸 간격 st m)가 0 인 자리에서 잰 거리 u(0~1 · 완화 거리로 나눈 값)로 u(2-u) 를 곱한다 — 기울기 0 에서 시작해
 // 완화 거리에서 원래 높이 · 기울기로 돌아간다(그 사이는 원래보다 낮다). 낮아진 값이 건물 여유 need(원래 높이가 이미 그보다 낮던 자리는 원래 높이) 아래로
@@ -56,6 +56,23 @@ export function filletRises(ex:Float32Array,deckBefore:ArrayLike<number>,deckAft
     }
     from=to;
   }
+}
+
+// 루프 벌림(2026-12-27): 한 바퀴의 들어가는 선로와 나오는 선로는 아래쪽에서 같은 땅 자리 · 같은 높이를 지난다(루프 식으로 u ≈ .138 · .862) — 그 자리에서
+// 두 선로 가운데가 LOOP_APART m 떨어지게 옆으로 나눠 비킨다. 솟은 레일에서 루프 앞까지 다 비켜 두고, 교차점을 지난 뒤 꼭대기를 넘으며 반대쪽으로 옮기고, 루프를
+// 나와서 되돌린다. 옮기는 곳마다 5차 곡선이라 이음 자리(루프 양 끝 · 교차점)에서 비킴의 기울기 · 굽음이 0 이다 — 열차 길이가 땅 거리의 몇 배로 늘어나는 루프 경계에서도 꺾이지 않는다.
+export const LOOP_APART=22,LOOP_LEAD=150,LOOP_CROSS=.138;   // APART: 가까이 본 화면(줌 17 이상)의 상판 폭 최대 10.6 m, 줌 16.5 에서 20.4 m + 여유(더 축소하면 상판이 화면 px 굵기라 28 m 넘게 넓어진다 — 거기까지는 벌리지 않는다)
+const ease5=(x:number)=>{const u=Math.max(0,Math.min(1,x));return u*u*u*(10-15*u+6*u*u)};
+// side: 옆 굽이만으로 교차점에서 이미 벌어진 폭(나오는 쪽 − 들어가는 쪽, m), roomBefore · roomAfter: 루프 앞뒤로 레일이 솟아 있는 길이
+export function splitLoop(start:number,end:number,side:number,roomBefore:number,roomAfter:number,turn:number):LoopSplit{
+  const extra=Math.max(0,LOOP_APART-Math.abs(side))*(side?Math.sign(side):turn),leadBefore=Math.min(LOOP_LEAD,Math.max(0,roomBefore)),leadAfter=Math.min(LOOP_LEAD,Math.max(0,roomAfter)),room=leadBefore+leadAfter||1;
+  return {start,end,before:-extra*leadBefore/room,after:extra*leadAfter/room,leadBefore,leadAfter};   // 자리가 있는 쪽이 더 비킨다 — 양쪽 비탈이 같다
+}
+export function splitAt(split:LoopSplit,m:number):number{
+  const {start,end,before,after,leadBefore,leadAfter}=split;
+  if(m<=start)return leadBefore?before*ease5((m-start+leadBefore)/leadBefore):0;
+  if(m>=end)return leadAfter?after*ease5((end+leadAfter-m)/leadAfter):0;
+  return before+(after-before)*ease5(((m-start)/(end-start)-LOOP_CROSS)/(1-2*LOOP_CROSS));
 }
 
 type V3 = [number, number, number];   // 3차원 방향(메르카토르 x · y · 높이)
@@ -306,6 +323,9 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
     const h=new Float32Array(n+1);for(let i=0;i<=n;i++)h[i]=base[i]!+ex[i]!;
     P={h,ex,n,st,mu,rise,sw,SW};edgeGeom.set(id,P);return P;
   }
+  // m 에서 한쪽(way −1 lo 쪽 · 1 hi 쪽)으로 레일이 고가 상판에서 떠 있는 길이 m
+  const LOOP_DECK=30;   // 상판에 닿기 전 이만큼은 비키지 않는다(솟은 레일이 상판 위로 겹쳐 오는 자리는 차선과 맞아야 한다)
+  const risenFrom=(P:CoasterProfile,m:number,way:number)=>{let i=way<0?Math.floor(m/P.st):Math.ceil(m/P.st);while(i>=0&&i<=P.n&&P.ex[i]!>RISE_EPS)i+=way;return Math.max(0,(i*P.st-m)*way)};
   // [ground distance, height, lateral, roll, height over the deck] (mercator units, lo→hi) where the track is at distance s along that line's edge
   function coasterAt(line:string,lo:number,hi:number,s:number):CoasterPoint{
     const g=geom(line,lo,hi),mu=g.pts[0]!.meterInMercatorCoordinateUnits(),L=g.total/mu,k=g.total?s/g.total:0;
@@ -322,7 +342,9 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
       const latAt=(m:number)=>{const y=Math.max(0,Math.min(P.n,m/L*P.n)),j=Math.min(P.n-1,Math.floor(y));return P.SW!(m)*(P.sw![j]!+(P.sw![j+1]!-P.sw![j]!)*(y-j))};
       const across=(a:number,D:number,m:number)=>{const u=(m-a)/D,A=latAt(a),B=latAt(a+D),dA=(A-latAt(a-1))*D,dB=(latAt(a+D+1)-B)*D,u2=u*u,u3=u2*u;
         return (2*u3-3*u2+1)*A+(u3-2*u2+u)*dA+(-2*u3+3*u2)*B+(u3-u2)*dB};
-      const m=s/mu;lat=(LD&&Math.abs(m-L/2)<LD/2?across(L/2-LD/2,LD,m):C&&m>C[0]&&m<C[0]+C[1]?across(C[0],C[1],m):latAt(m))*mu}
+      const m=s/mu;lat=LD&&Math.abs(m-L/2)<LD/2?across(L/2-LD/2,LD,m):C&&m>C[0]&&m<C[0]+C[1]?across(C[0],C[1],m):latAt(m);
+      if(LD){const a=L/2-LD/2;P.split??=splitLoop(a,a+LD,across(a,LD,a+LD*(1-LOOP_CROSS))-across(a,LD,a+LD*LOOP_CROSS),risenFrom(P,a,-1)-LOOP_DECK,risenFrom(P,a+LD,1)-LOOP_DECK,hash(lo,hi,7)<.5?-1:1);lat+=splitAt(P.split,m)}
+      lat*=mu}
     return [sg,h,lat,roll,up];   // lat: across (+ to the right going lo→hi; 솟은 구간의 굽이 · 출렁임), roll: about the way lo→hi
   }
   // 고가 상판을 끊는 구간(가장자리 길이의 몫): 레일이 떠난 곳

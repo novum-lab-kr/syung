@@ -8,10 +8,13 @@ export interface PathPt { x:number; y:number; meterInMercatorCoordinateUnits():n
 export interface Spiral { a:number; r0:number; r1:number; b:number; T:MercatorCoordinate; tower:number; top:number }
 // 역 사이 선로 도형(본체 withCum 결과 — geom · cityGeom · coasterPath)
 export interface EdgeGeom extends TrackGeom { pts:PathPt[]; cum:number[]; spiral?:Spiral }
+// 루프 벌림(geometry.mts splitLoop): m: 루프 자리 · 앞뒤 비킴(옆 +/−) · 비키고 되돌리는 길이
+export interface LoopSplit { start:number; end:number; before:number; after:number; leadBefore:number; leadAfter:number }
 // 역 사이 높이(geometry coasterProfile): 10 m 마다 높이 h · 고가 위 덧높이 ex(m), 옆으로 비키는 몫 sw 와 모양 SW
 export interface CoasterProfile {
   h:Float32Array; ex:Float32Array; n:number; st:number; mu:number; rise:boolean;
   sw:Float32Array | null; SW:((m:number)=>number) | null;
+  split?:LoopSplit;   // 루프 벌림(처음 물을 때 한 번 셈)
 }
 // coasterAt 의 값: [땅 거리, 높이, 옆, 기울기, 고가 위 높이](메르카토르 · lo → hi)
 export type CoasterPoint = [sg:number, h:number, lat:number, roll:number, up:number];
