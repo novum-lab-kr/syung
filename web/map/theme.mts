@@ -31,6 +31,7 @@ export interface MapThemeDeps {
   followSky?:boolean;   // 소개 사이트에 끼운 지도: 저장한 테마를 읽지 않고 늘 자동(저장값은 그대로 둔다)
   // 앱 지도 모드(ui/app_bridge.mts): 테마 · 하늘 그림이 바뀌면 알린다(같은 값 걸러 내기는 다리가 한다)
   onTheme?:(state:{ choice:string; theme:Theme; note:string })=>void; onSky?:(sky:SkyReport)=>void;
+  afterApply?:()=>void;   // 지도 색을 다 칠한 뒤 부른다(그림체 길 · 노선 · 글자) — 메뉴 · 앱 · 자동 전환도 빠지지 않게 applyTheme 안에서
 }
 // 하늘 그림 조각(sunPathHTML 이 이어 붙이는 것 그대로) — 앱은 SVG 셋 사이에 Lottie 를 끼운다
 interface SkyParts { back:string; sun:string; front:string; temp:string|null; sunset:string; sunrise:string }
@@ -38,7 +39,7 @@ export interface SkyReport {
   layers:{ back:string; sun:string; front:string }; temp:string|null; sunset:string; sunrise:string; night:boolean; label:string|null;
   motion:{ clouds:string|null; fall:string|null; trainSpeed:number };   // sky_motion.mts showMotion 과 같은 고르기
 }
-export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,applyGroundTexture,syncCity,updateSun,focusRoute,journeyMap,rider,prefs,live,followSky,onTheme,onSky}:MapThemeDeps){
+export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,applyGroundTexture,syncCity,updateSun,focusRoute,journeyMap,rider,prefs,live,followSky,onTheme,onSky,afterApply}:MapThemeDeps){
   // ---- light / dark theme --------------------------------------------------------------------
   // 자동 (default): light from sunrise to sunset in Seoul, dark at night; 라이트 / 다크: fixed by the viewer.
   const mixHex=(a:string,b:string,t:number)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,'0')).join('');
@@ -98,6 +99,7 @@ export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,a
     if(solid3d)set('bm-bld-line','line-opacity',bldOp);   // 건물 테두리도 바닥과 같이 끈다(applyCityStyle 이 도시 모드 아니면 1 로 되돌린 뒤에)
     applyGroundTexture(map,{on:S.city.groundTexture,theme:t,pack:S.city.pack});   // 조선: 흙 질감 (packed earth instead of a flat floor)
     syncCity();   // city-build: the buildings follow the mode and theme
+    afterApply?.();
   }
   document.head.insertAdjacentHTML('beforeend',`<style>
 html[data-theme=dark]{--board:#0f171b;--paper:#152026;--ink:#e2ebee;--secondary:#a2b3b8;--muted:#8799a0;--rule:#28383f;--navy:#0a171d;--control:#1b2930;--selected:#213d48;color-scheme:dark}

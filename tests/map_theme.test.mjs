@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {createModeRegistry} from '../web/modes/index.mts';
 import {createMapTheme} from '../web/map/theme.mts';
 import {mergeSettings} from '../web/modes/merge.mts';
@@ -48,4 +49,30 @@ test('테마: 소개 사이트에 끼운 지도(followSky)는 저장한 테마�
   const T=theme(()=>R.settings('basic'),t,prefs,true);
   assert.deepEqual([T.themeChoice,T.effectiveTheme()],['auto','dark']);   // 가짜 해: 1970년에 지고 끝 — 지금은 밤
   assert.equal(store.themeChoice,'light');
+});
+
+// 낮에 스케치 · 수채화를 켠 채 밤으로 바꾸면 길만 낮 색으로 하얗게 남던 것(2026-12-27): 테마가 바뀌는 길마다 그림체도 다시 칠한다
+test('테마: 메뉴 · 앱에서 고르기, 5분 자동 전환, 본체의 applyTheme 모두 지도 색을 칠한 뒤 afterApply 를 부른다', t => {
+  t.mock.method(globalThis,'queueMicrotask',()=>{});
+  const R=createModeRegistry(defs),calls=[],store={};let pick,tick,day=true,ready=true;
+  t.mock.method(globalThis,'setInterval',run=>{tick=run;return 0});
+  globalThis.document={head:{insertAdjacentHTML(){}},querySelectorAll:()=>[],querySelector:()=>null,documentElement:{dataset:{}}};
+  t.after(()=>{delete globalThis.document});
+  const T=createMapTheme({map:{getLayer:()=>undefined,triggerRepaint(){}},$:()=>null,menu:{theme(){},sky(){},on(handlers){pick=handlers.theme}},
+    seoulSun:()=>day?{rise:new Date(0),set:new Date(Date.now()+36e5)}:{rise:new Date(0),set:new Date(1)},
+    cityPalette:()=>({}),applyCityStyle(){},applyGroundTexture(){},syncCity(){calls.push('city')},updateSun(){},focusRoute(){},journeyMap:{},rider:{},
+    prefs:{get:key=>store[key]??null,set:(key,value)=>(store[key]=value)},afterApply:()=>calls.push(T.effectiveTheme()),
+    live:{get settings(){return R.settings('simcity')},get ready(){return ready}}});
+  const seen=run=>{calls.length=0;run();return calls.slice()};
+  assert.deepEqual(seen(()=>T.applyTheme()),['city','light']);
+  day=false;assert.deepEqual(seen(()=>tick()),['city','dark'],'해가 져서 자동으로 밤');
+  day=true;assert.deepEqual(seen(()=>tick()),['city','light'],'해가 떠서 자동으로 낮');
+  assert.deepEqual(seen(()=>pick('dark')),['city','dark'],'메뉴');
+  assert.deepEqual(seen(()=>T.choose('light')),['city','light'],'앱 setTheme');
+  ready=false;assert.deepEqual(seen(()=>T.choose('dark')),[],'지도가 뜨기 전에는 칠하지 않는다');
+});
+
+test('테마: 본체는 그림체 맞추기(syncWatercolor)를 afterApply 로 넘긴다', async () => {
+  const runtime=await readFile(new URL('../web/maplibre_runtime.mts',import.meta.url),'utf8');
+  assert.match(runtime,/createMapTheme\(\{[^\n]*afterApply:\(\)=>syncWatercolor\(\)/);
 });

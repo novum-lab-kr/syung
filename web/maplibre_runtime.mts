@@ -1289,12 +1289,12 @@ const prefs=createUserPrefs();   // 내 설정: 이 기기에 고른 테마 · �
 // 해 그림자(설정 「지도에 보기 · 그림자」 · 기본 꺼짐(2026-12-13 사용자 결정 — 켬으로 고른 때만 켬) — 끄면 updateSun 이 건물 그림자를 셈하지 않는다). updateSun 보다 먼저 정한다
 let shadowsOn=prefs.get('shadows')==='on';
 saverOn=prefs.get('saver')==='on'||location.hash.includes('saver');   // 절전: 이 기기에 고른 값(주소 #saver 로도 — 폰 비교용)
-const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as ThemeDeps['cityPalette'],applyCityStyle:(m,o)=>applyCityStyle(m as unknown as CityStyleMap,{...o,groundLight:nightNow().ground}),applyGroundTexture:applyGroundTexture as unknown as ThemeDeps['applyGroundTexture'],syncCity,updateSun,focusRoute,journeyMap,rider,prefs,followSky:inIntroSite(window),onTheme:state=>appBridge?.themeChanged(state),onSky:sky=>appBridge?.sky(sky),live:{get settings(){return modeCtl.settings()},get busLayer(){return busLayer},get eventLayer(){return eventLayer},get funLayer(){return funLayer},get crowdLayer(){return crowdLayer},get ready(){return ready},get myLocation(){return myLocation}}});
+const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as ThemeDeps['cityPalette'],applyCityStyle:(m,o)=>applyCityStyle(m as unknown as CityStyleMap,{...o,groundLight:nightNow().ground}),applyGroundTexture:applyGroundTexture as unknown as ThemeDeps['applyGroundTexture'],syncCity,updateSun,focusRoute,journeyMap,rider,prefs,followSky:inIntroSite(window),onTheme:state=>appBridge?.themeChanged(state),onSky:sky=>appBridge?.sky(sky),afterApply:()=>syncWatercolor(),live:{get settings(){return modeCtl.settings()},get busLayer(){return busLayer},get eventLayer(){return eventLayer},get funLayer(){return funLayer},get crowdLayer(){return crowdLayer},get ready(){return ready},get myLocation(){return myLocation}}});
 // 앞에서 만든 층 · 1인칭이 값으로 받아 간 이름이라 끌어올려지는 함수로 남긴다(부르는 건 테마를 만든 뒤)
 function effectiveTheme(){return theme.effectiveTheme()}
 function mapPalette(t?:Theme){return t===undefined?theme.mapPalette():theme.mapPalette(t)}
 let shopList:ReturnType<typeof createBuildingShops>|null=null;   // 건물 가게 시트(지도가 뜬 뒤 만든다) — 아래 applyTheme 가 부팅 때 먼저 불려 여기서 선언
-function applyTheme(){syncPixels();syncShops();const result=theme.applyTheme();syncWatercolor();return result}
+function applyTheme(){syncPixels();syncShops();return theme.applyTheme()}   // 도트 · 가게는 모드 설정만 보니 여기서, 테마를 따르는 그림체는 theme 의 afterApply 에서
 // 그림체 땅(종이결 · 번짐 층 · 펜 길 — 팩 watercolor 가 있는 모드만: 지금은 스케치). 다른 모드에서는 더한 것을 되돌리기만 한다
 function syncWatercolor(){if(!ready)return;const pack=modeCtl.settings().city.pack as {watercolor?:{road:string;lines?:boolean}|null},spec=cityOn()?pack.watercolor:null;
   const pen=spec?.lines?'ink':'pen',stroke=spec?(spec.road==='pen'?pen:'paint'):null,font=applyWatercolorLabels(map,{stroke,theme:effectiveTheme(),colors:Object.values(colors),onFont:applyTheme});
