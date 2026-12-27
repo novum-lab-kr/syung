@@ -1,5 +1,6 @@
 // 해 그림자: 건물마다 해 반대쪽으로 늘린 볼록 껍질(hull)을 화면 밖 마스크에 한 번씩 그려 겹쳐도 진해지지 않게, 한 투명도로 지도에 얹는 층.
 // 바깥 값을 읽지 않는다(그림자 자료는 본체 updateSun 이 set 으로 넣는다).
+import { PEN_LINES_GLSL, groundFromScreen, penPhase } from '../lib/pen_lines.mts';
 import type { CustomRenderMethodInput, Map as MapLibre } from 'maplibre-gl';
 
 type XY = [number, number];
@@ -13,7 +14,7 @@ export function hull(pts:XY[]):XY[]{pts=[...pts].sort((a,b)=>a[0]-b[0]||a[1]-b[1
 interface ShadowGeo { data:Float32Array; ox:number; oy:number }
 export class SunShadowLayer{
   // 필드는 선언만(declare — 실행 코드 없음, 값은 지금처럼 constructor · onAdd 가 넣는다)
-  declare id:string; declare type:'custom'; declare renderingMode:'2d'; declare geo:ShadowGeo|null; declare alpha:number; declare dirty:boolean; declare color?:[number,number,number] | null; declare soft?:number; declare pSoft?:WebGLProgram; declare locSoft?:{t:WebGLUniformLocation|null;c:WebGLUniformLocation|null;d:WebGLUniformLocation|null;a:number};
+  declare id:string; declare type:'custom'; declare renderingMode:'2d'; declare geo:ShadowGeo|null; declare alpha:number; declare dirty:boolean; declare color?:[number,number,number] | null; declare soft?:number; declare hatch?:number; declare pHatch?:WebGLProgram; declare locHatch?:Record<'t'|'c'|'d'|'g'|'o',WebGLUniformLocation|null>; declare pSoft?:WebGLProgram; declare locSoft?:{t:WebGLUniformLocation|null;c:WebGLUniformLocation|null;d:WebGLUniformLocation|null;a:number};
   declare map:MapLibre; declare pMask:WebGLProgram; declare pComp:WebGLProgram; declare buf:WebGLBuffer; declare quad:WebGLBuffer; declare tex:WebGLTexture; declare fbo:WebGLFramebuffer; declare w:number; declare h:number;
   declare loc:{m:WebGLUniformLocation|null;t:WebGLUniformLocation|null;c:WebGLUniformLocation|null;aMask:number;aComp:number};
   constructor(){this.id='sun-shadows';this.type='custom';this.renderingMode='2d';this.geo=null;this.alpha=0}
@@ -44,6 +45,18 @@ void main(){float m=(texture(t,uv+d*vec2(.8,.8)).a+texture(t,uv+d*vec2(-.8,.8)).
   o=c*smoothstep(0.,1.,m)*(1.-.28*smoothstep(.7,1.,m));}`));gl.linkProgram(p);
     this.pSoft=p;return this.locSoft={t:gl.getUniformLocation(p,'t'),c:gl.getUniformLocation(p,'c'),d:gl.getUniformLocation(p,'d'),a:gl.getAttribLocation(p,'a')};
   }
+  // 빗금 그림자(색 펜): 마스크 안에만 땅에 붙은 빗금을 긋는다 — 물감처럼 칠하지 않는다
+  hatchProgram(gl:WebGL2RenderingContext){
+    if(this.pHatch&&this.locHatch)return this.locHatch;
+    const sh=(t:number,src:string)=>{const x=gl.createShader(t)!;gl.shaderSource(x,src);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x)!);return x};
+    const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,`#version 300 es
+in vec2 a;uniform mat3 g;out vec2 uv;out highp vec3 at;void main(){uv=a*.5+.5;at=g*vec3(a,1.);gl_Position=vec4(a,0.,1.);}`));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;in vec2 uv;in highp vec3 at;uniform sampler2D t;uniform vec4 c;uniform vec2 d,o;out vec4 k;${PEN_LINES_GLSL}
+void main(){float m=(texture(t,uv+d*vec2(.6,.6)).a+texture(t,uv+d*vec2(-.6,.6)).a+texture(t,uv+d*vec2(.6,-.6)).a+texture(t,uv+d*vec2(-.6,-.6)).a)*.25;
+  vec2 q=at.xy/at.z;float way=q.x*.78+q.y*.62,slope=length(vec2(dFdx(way),dFdy(way)));way+=o.x*.78+o.y*.62;
+  k=c*smoothstep(.25,.75,m)*(penLines(way,slope,8.,.95)*.9+.1);}`));gl.bindAttribLocation(p,this.loc.aComp,'a');gl.linkProgram(p);
+    this.pHatch=p;return this.locHatch={t:gl.getUniformLocation(p,'t'),c:gl.getUniformLocation(p,'c'),d:gl.getUniformLocation(p,'d'),g:gl.getUniformLocation(p,'g'),o:gl.getUniformLocation(p,'o')};
+  }
   render(gl:WebGL2RenderingContext,options:CustomRenderMethodInput){
     if(!this.geo||!this.geo.data.length||this.alpha<=0)return;
     // MapLibre custom 층 render(본체 하나뿐) 안은 기본 버퍼 · 화면 전체에서 시작한다(setBaseState) — 읽지 않고 그리로 돌아간다.
@@ -68,7 +81,10 @@ void main(){float m=(texture(t,uv+d*vec2(.8,.8)).a+texture(t,uv+d*vec2(-.8,.8)).
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     const a=this.alpha,C=this.color||[.11,.17,.2];   // city-build: colour settable
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.tex);gl.bindBuffer(gl.ARRAY_BUFFER,this.quad);
-    if(part>1){const S=this.softProgram(gl);gl.useProgram(this.pSoft!);gl.uniform1i(S.t,0);gl.uniform4f(S.c,C[0]!*a,C[1]!*a,C[2]!*a,a);gl.uniform2f(S.d,1/W,1/H);gl.enableVertexAttribArray(S.a);gl.vertexAttribPointer(S.a,2,gl.FLOAT,false,0,0)}
+    if(this.hatch){const S=this.hatchProgram(gl),centre=this.map.getCenter(),lat=centre.lat*Math.PI/180,x=centre.lng/360+.5,y=.5-Math.log(Math.tan(Math.PI/4+lat/2))/(2*Math.PI),k=this.hatch;
+      gl.useProgram(this.pHatch!);gl.uniform1i(S.t,0);gl.uniform4f(S.c,C[0]!*k,C[1]!*k,C[2]!*k,k);gl.uniform2f(S.d,1/W,1/H);gl.uniformMatrix3fv(S.g,false,groundFromScreen(M as ArrayLike<number>,x,y));gl.uniform2f(S.o,...penPhase(x,y));
+      gl.enableVertexAttribArray(L.aComp);gl.vertexAttribPointer(L.aComp,2,gl.FLOAT,false,0,0)}
+    else if(part>1){const S=this.softProgram(gl);gl.useProgram(this.pSoft!);gl.uniform1i(S.t,0);gl.uniform4f(S.c,C[0]!*a,C[1]!*a,C[2]!*a,a);gl.uniform2f(S.d,1/W,1/H);gl.enableVertexAttribArray(S.a);gl.vertexAttribPointer(S.a,2,gl.FLOAT,false,0,0)}
     else{gl.useProgram(this.pComp);gl.uniform1i(L.t,0);gl.uniform4f(L.c,C[0]!*a,C[1]!*a,C[2]!*a,a);gl.enableVertexAttribArray(L.aComp);gl.vertexAttribPointer(L.aComp,2,gl.FLOAT,false,0,0)}
     gl.drawArrays(gl.TRIANGLES,0,6);
   }

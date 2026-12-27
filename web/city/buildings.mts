@@ -166,6 +166,9 @@ layout(location=0) in vec2 a_xy;layout(location=1) in float a_z;layout(location=
 layout(location=4) in vec4 a_wall;layout(location=5) in vec4 a_bld;layout(location=6) in vec4 a_misc;
 uniform mat4 u_matrix;uniform float u_mpu;uniform vec2 u_wo;uniform float u_S;uniform float u_grow;uniform vec2 u_detail;uniform float u_maxH;uniform vec2 u_low;
 out vec3 v_n;out float v_z;out float v_u;out vec2 v_wm;flat out vec4 v_wall;flat out vec4 v_bld;flat out vec4 v_misc;flat out float v_kind;
+#ifdef WC_LINES
+uniform vec4 u_xv;flat out float v_back;
+#endif
 void main(){
   float kind=floor(a_nk.w*127.0+0.5),H=(a_misc.z+mod(a_misc.w,a_misc.w>=128.0?64.0:128.0)*256.0)*0.1,z=a_z;
   if(kind==3.0)z=a_u+(a_z-a_u)*u_detail.x;   // roof plant grows out of the roof as the view comes closer
@@ -175,6 +178,20 @@ void main(){
   vec4 pos=u_matrix*vec4(a_xy,z*u_mpu,1.0);
   if(H>=u_maxH)pos=vec4(0.0,0.0,2.0,1.0);   // the towers that are rides on the coaster: not drawn
   if(H<u_low.x&&(a_bld.x+a_bld.y*256.0)/65536.0>=u_low.y)pos=vec4(0.0,0.0,2.0,1.0);   // 저층(높이 u_low.x 미만): 확대해야 보인다 — 건물 씨앗 차례로 u_low.y 비율만(set lowRise)
+#ifdef WC_LINES
+  // 펜 그림: 카메라를 등진 벽은 윗변만 남긴 가는 띠로 접어 지붕 위로 조금 올린다 — 지붕 뒤쪽 끝의 펜 선(벽 자체는 지붕 뒤라 안 보인다)
+  v_back=0.0;
+  if(kind==0.0){
+    vec2 along=vec2(-a_nk.y,a_nk.x);vec4 top=u_matrix*vec4(a_xy,H*u_grow*u_mpu,1.0),run=u_matrix*vec4(along,0.0,0.0),up=u_matrix*vec4(0.0,0.0,1.0,0.0);
+    if(dot(top.xyw,cross(run.xyw,up.xyw))*WC_FACING<0.0){
+      v_back=1.0;vec2 px=2.0/u_xv.xy,way=(run.xy*top.w-top.xy*run.w)/px;float len=(a_wall.y+a_wall.z*256.0)*0.05,reach=max(length(way),1e-9),room=len*u_mpu*reach/(top.w*top.w);way/=reach;   // room: 화면에서 이 변의 길이(px) — 작은 집은 선이 가늘고 삐침이 짧다
+      float corner=a_u>len*0.5?step(128.0,a_wall.w):-mod(floor(a_wall.w/64.0),2.0);if((int(a_bld.w+0.5)&1)!=0)corner=0.0;
+      bool high=a_z>H-0.05;vec2 side=vec2(-way.y,way.x);if(side.y<0.0)side=-side;
+      pos=top;pos.xy+=(side*(high?mix(0.8,1.7,smoothstep(12.0,60.0,room)):-0.3)+way*corner*min(4.0,room*0.05))*px*top.w;pos.z-=6e-5*top.w;if(top.w<1e-5||room>1e5)pos=top;   // 카메라 뒤로 넘어간 꼭짓점: 띠를 접어 없앤다(그대로 두면 화면을 덮는다)
+      if(H>=u_maxH||(H<u_low.x&&(a_bld.x+a_bld.y*256.0)/65536.0>=u_low.y)||u_grow<0.02)pos=vec4(0.0,0.0,2.0,1.0);
+    }
+  }
+#endif
   gl_Position=pos;
   v_n=a_nk.xyz;v_z=z;v_u=a_u;v_wm=u_wo+a_xy*u_S;v_wall=a_wall;v_bld=a_bld;v_misc=a_misc;v_kind=kind;
 }`;
@@ -945,7 +962,7 @@ export class CityBuildings {
     return c;
   }
   // 건물 색 프로그램: 팩이 게임 마을(village)이면 그 무늬를 켠 것을 처음 그릴 때 짓는다
-  colorProg(gl:WebGL2RenderingContext, C:GlCtx):Prog { const paint = this.P.pack.watercolor; if (paint) { const made = C.watercolor ??= new Map(); let prog = made.get(paint); if (!prog) made.set(paint, prog = compile(gl, VS, watercolorShader(FS, paint))); return prog }   // 그림체(팩의 watercolor 묶음)마다 하나 — 한 칸이면 스케치 ↔ 수채화를 바로 오갈 때 앞 모드 셰이더가 남는다(2026-12-27)
+  colorProg(gl:WebGL2RenderingContext, C:GlCtx):Prog { const paint = this.P.pack.watercolor; if (paint) { const made = C.watercolor ??= new Map(); let prog = made.get(paint); if (!prog) made.set(paint, prog = compile(gl, paint.lines ? watercolorShader(VS, paint) : VS, watercolorShader(FS, paint))); return prog }   // 그림체(팩의 watercolor 묶음)마다 하나 — 한 칸이면 스케치 ↔ 수채화를 바로 오갈 때 앞 모드 셰이더가 남는다(2026-12-27)
     return this.P.pack.village ? (C.village ||= compile(gl, VS, villageShader(FS))) : C.color }
   // an instance kind's template in this context (again when the pack's shape of it changes)
   template(gl:WebGL2RenderingContext, C:GlCtx, kind:InstKind):GlTemplate {
@@ -1315,7 +1332,7 @@ export class CityBuildings {
   xrayUniforms(gl:WebGL2RenderingContext, u:Uniforms, glass:boolean, reads:boolean) {
     const xr = this.xr, X = this.P.xray;
     this.xrayTexture(gl, reads && xr ? xr : null); gl.uniform1i(u.u_xm, XR_UNIT);
-    if (!xr) { gl.uniform1i(u.u_xn, 0); gl.uniform4f(u.u_xv, 1, 1, 1, 0); return }
+    if (!xr) { gl.uniform1i(u.u_xn, 0); if (this.P.pack.watercolor?.lines) gl.uniform4f(u.u_xv, gl.drawingBufferWidth, gl.drawingBufferHeight, 1, 0); else gl.uniform4f(u.u_xv, 1, 1, 1, 0); return }   // 색 펜: 지붕 뒤 끝선(VS)이 화소 크기로 쓰니 비침이 없어도 화면 크기를 넣는다
     gl.uniform4fv(u.u_xr, xr.R); gl.uniform2fv(u.u_xd, xr.D); gl.uniform1i(u.u_xn, xr.n);
     gl.uniform4f(u.u_xv, gl.drawingBufferWidth, gl.drawingBufferHeight, xrayFeather(X.featherPx, gl.drawingBufferWidth, gl.drawingBufferHeight, (gl.canvas as HTMLCanvasElement).clientWidth)[2], glass ? 1 : 0);
     if (glass) gl.uniform4f(u.u_xa, X.alpha, X.edgeAlpha, X.edgePx * (gl.drawingBufferWidth / Math.max(1, (gl.canvas as HTMLCanvasElement).clientWidth || gl.drawingBufferWidth)), 0);
@@ -1348,7 +1365,7 @@ export class CityBuildings {
   draw(gl:WebGL2RenderingContext, M:ArrayLike<number>, depthOnly:boolean, glass = false, erase = false, box:number[] | null = null) {
     const t0 = performance.now(), map = this.map!, C = this.context(gl), prog = depthOnly ? C.depth : this.colorProg(gl, C), u = prog.u, zoom = map.getZoom(), now = this.now || performance.now();
     gl.useProgram(prog.p);
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); if (this.cull === 'none') gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(this.cull === 'ccw' ? gl.CCW : gl.CW) } gl.disable(gl.BLEND); gl.disable(gl.STENCIL_TEST); if (!box) gl.disable(gl.SCISSOR_TEST);   // box: 부르는 쪽이 잘라 둔 그대로
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); if (this.cull === 'none' || (!depthOnly && this.P.pack.watercolor?.lines)) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(this.cull === 'ccw' ? gl.CCW : gl.CW) } gl.disable(gl.BLEND); gl.disable(gl.STENCIL_TEST); if (!box) gl.disable(gl.SCISSOR_TEST);   // box: 부르는 쪽이 잘라 둔 그대로
     if (depthOnly) gl.colorMask(erase, erase, erase, erase); else gl.colorMask(true, true, true, true);   // (깊이 셰이더는 색 0 을 낸다 — erase 면 그 0 이 써진다)
     this.uniforms(gl, u, depthOnly, glass, zoom);
     if (glass) { gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.DST_ALPHA, gl.ONE_MINUS_SRC_ALPHA) }   // premultiplied, and only where the train canvas drew something behind (a deck, a platform, a train): elsewhere the map's own opaque building and the labels over it stay as they are

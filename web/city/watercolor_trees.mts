@@ -1,6 +1,7 @@
 // 수채화 모드의 나무: 공 · 원뿔 모형 대신 카메라를 보는 납작한 붓 그림 한 장(나무 하나 = 네모 하나 — 꼭짓점 자료 없음). 자리 · 키 · 나타나는 차례는 life.mts 의 나무 기록 그대로.
 // 색 칸 0 = 풀빛 나무 · 1 = 먹빛 나무 · 2 = 벚꽃. 공원 나무는 두세 그루가 겹친 무리로 그린다.
-export interface SketchTreeView { matrix:Float32List; mu:number; fade:readonly [number, number]; keep:number; bearing:number; pitch:number; colors:number[]; trunk:number[]; dark:boolean; pen:boolean; mpp:number }
+export interface SketchTreeView { matrix:Float32List; mu:number; fade:readonly [number, number]; keep:number; bearing:number; pitch:number; colors:number[]; trunk:number[]; dark:boolean; pen:boolean; ink?:boolean; mpp:number }   // ink: 색 펜(종이색 몸 + 색 펜 선) — pen 보다 먼저 본다
+import { PEN_LINES_GLSL } from '../lib/pen_lines.mts';
 const VS = `#version 300 es
 layout(location=3) in vec4 i_a;   // x, y (local m), 키 m, 수관 지름 m
 layout(location=4) in vec4 i_b;   // 모양, 색 칸, 차례, 방향
@@ -25,7 +26,37 @@ float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
 float twig(vec2 q, vec2 a, vec2 b, float wide){ vec2 d = b - a, e = q - a; float t = clamp(dot(e, d) / dot(d, d), 0., 1.); return length(e - d * t) - wide * (1. - .6 * t); }
 vec4 paint = vec4(0.);
 void lay(vec3 c, float a){ a = clamp(a, 0., 1.); paint = vec4(c * a + paint.rgb * (1. - a), a + paint.a * (1. - a)); }
+${PEN_LINES_GLSL}
+// 꽃송이 고리: 값 잡음의 등고선 — 굵기는 한 화소 남짓
+float curl(vec2 q, float fine, float unit){ float way = noise(q * fine), slope = length(vec2(dFdx(way), dFdy(way))); return (1. - smoothstep(.35, 1.25, abs(way - .5) / max(slope, 1e-5))) * smoothstep(.12, .45, slope / (fine * unit)); }   // 실제 기울기로 재고, 평평한 자리는 비운다(면으로 뭉치지 않게)
+// 색 펜 나무(u_pen 2): 종이색 몸에 색 펜 선만 — 굽이치는 둘레 선, 그늘 쪽에 짧은 빗금, 줄기 두 획. 벚꽃은 분홍 펜으로 꽃송이 고리
+void penTree(){
+  float soft = max(fwidth(v_q.y), 1e-4), near = 1. - smoothstep(.04, .13, soft), seed = v_tree.x; vec3 white = u_dark > .5 ? vec3(.15, .165, .195) : vec3(.995, .992, .982), pen = v_leaf;
+  bool bloom = v_tree.y > 1.5;
+  for (float k = bloom ? 0. : v_tree.z - 1.; k > -.5; k -= 1.) {
+    float own = seed + k * 17.3, tall = k < .5 ? 1. : .72 + .2 * hash(vec2(own, 1.)), at = bloom ? 0. : k < .5 ? (v_tree.z > 1.5 ? -.04 : 0.) : (k < 1.5 ? .27 : -.3) + .06 * hash(vec2(own, 2.));
+    vec2 q = vec2(v_q.x - at, v_q.y - k * .015) / tall; float unit = soft / tall; if (!bloom && abs(q.x) > .44) continue;
+    float mass = noise(q * 6. + own * 1.7), dab = noise(vec2(q.x * 15., q.y * 11.) + own), field;
+    if (bloom) field = (1. - length((q - vec2(0., .64)) / vec2(.47, .36)) + (mass - .5) * .55 + (dab - .5) * .3) * .3;
+    else { float t = clamp((q.y - .2) / .8, 0., 1.); field = .3 * pow(1. - t, .55) * smoothstep(-.02, .24, t + .03) - abs(q.x) + ((dab - .5) * .15 + (mass - .5) * .1) * step(.13, q.y) * smoothstep(1.06, .9, q.y); }
+    float level = log2(1. / (unit * 11.)), base = floor(level), fine = exp2(base);   // 화면에서 11~22px 짜리 굽이(간격은 두 배씩, 사이는 섞는다)
+    field += (mix(noise(q * fine + own), noise(q * fine * 2. + own), level - base) - .5) * unit * 9. * step(.13, q.y);
+    float rise = length(vec2(dFdx(field), dFdy(field)));   // 둘레 선도 실제 기울기로 — 완만한 자리에서 굵게 뭉치지 않는다
+    float inside = smoothstep(-unit * .5, unit * .5, field) * step(.12, q.y);
+    float wood = min(abs(q.x + .014 + (noise(vec2(q.y * 7., own)) - .5) * .03), abs(q.x - .016)), low = bloom ? .5 : .26;
+    lay(u_trunk, (1. - smoothstep(unit * .3, unit * 1.2, wood)) * step(-.02, q.y) * step(q.y, low) * .9);
+    if (bloom) { float limb = min(twig(q, vec2(0., .3), vec2(-.22, .6), .004), twig(q, vec2(0., .34), vec2(.24, .62), .004)); lay(u_trunk, (1. - smoothstep(0., unit * 1.1, limb)) * .8); }
+    lay(white, inside * (bloom ? .9 : .94));
+    float turn = q.x * .75 + q.y * .66 + .03 * mass, shade = smoothstep(-.10, .12, q.x + (mass - .5) * .3 - (q.y - .5) * .12);
+    if (bloom) lay(pen, inside * near * mix(curl(q + own, fine, unit), curl(q + own, fine * 2., unit), level - base) * .85);   // 꽃송이 고리
+    lay(pen, inside * penLines(turn, unit, bloom ? 6. : 4.2, 1.) * mix(.28, 1., shade) * smoothstep(.30, .46, noise(q * vec2(17., 23.) + own * 2.)) * (bloom ? .5 : .95));
+    lay(pen * mix(.82, 1., u_dark), (1. - smoothstep(.5, 1.5, abs(field / max(rise, 1e-5) - .6))) * smoothstep(.1, .4, rise / unit) * step(.12, q.y) * (.7 + .3 * mass));
+  }
+  if (paint.a < .04) discard;
+  o = paint;
+}
 void main(){
+  if (u_pen > 1.5) { penTree(); return; }
   float soft = max(fwidth(v_q.y), 1e-4), near = 1. - smoothstep(.03, .11, soft), seed = v_tree.x; vec3 ink = u_dark > .5 ? vec3(.62, .66, .66) : vec3(.25, .24, .24);
   // 발치에 번진 먹: 또렷한 그림자 대신
   float smudge = 1. - length(vec2(v_q.x / (v_tree.z > 1.5 ? .52 : .34), (v_q.y - .02) / .085));
@@ -74,7 +105,7 @@ export class SketchTrees {
     const u = this.u, turn = view.bearing * Math.PI / 180, lean = Math.max(view.pitch, 28) * Math.PI / 180;   // 위에서 내려다봐도 그림이 눕지 않게 화면 위쪽으로 기댄다
     gl.useProgram(this.p); gl.bindVertexArray(this.va); gl.uniformMatrix4fv(u.u_matrix, false, view.matrix); gl.uniform1f(u.u_mu, view.mu); gl.uniform1f(u.u_mpp, view.mpp); gl.uniform2f(u.u_fade, ...view.fade as [number, number]);
     gl.uniform2f(u.u_tilt, Math.cos(lean), Math.sin(lean)); gl.uniform4f(u.u_axes, Math.cos(turn), Math.sin(turn), Math.sin(turn), -Math.cos(turn));
-    gl.uniform3fv(u.u_pal, view.colors); gl.uniform3fv(u.u_trunk, view.trunk); gl.uniform1f(u.u_pen, view.pen ? 1 : 0); gl.uniform1f(u.u_dark, view.dark ? 1 : 0);
+    gl.uniform3fv(u.u_pal, view.colors); gl.uniform3fv(u.u_trunk, view.trunk); gl.uniform1f(u.u_pen, view.ink ? 2 : view.pen ? 1 : 0); gl.uniform1f(u.u_dark, view.dark ? 1 : 0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   }
   keep(gl:WebGL2RenderingContext, value:number) { gl.uniform1f(this.u.u_keep, value) }
@@ -83,20 +114,27 @@ export class SketchTrees {
 }
 
 // 사람 · 차 · 가로등의 손 선: 모형은 그대로 두고, 같은 도형을 먹색으로 네 번 살짝 밀어 먼저 그린 뒤(조금 뒤쪽 깊이) 그 위에 원래 색을 옅게 다시 그린다 — 둘레에 펜 선이 남는다. 수 · 자리 · 움직임은 원래 셰이더 그대로.
-// u_skInk: 밀기 x · y(화면 비율), 먹 몫(0 이면 색 칠), 종이로 바래는 몫. 먹 몫이 음수면 밤(밝은 선).
+// u_skInk: 밀기 x · y(화면 비율), 먹 몫(0 이면 색 칠), 종이로 바래는 몫. 먹 몫이 음수면 밤(밝은 선). 색 펜: 먹을 그릴 때 넷째 칸 1 = 자기 색을 진하게 한 잉크로 두르고, 색을 칠할 때 둘째 칸 1 = 색연필처럼 종이빛을 더.
 export function inkedVS(vs:string):string {
   if (!vs.includes('void main(){')) throw new Error('수채화 손 선: main 을 못 찾음');
   return vs.replace('void main(){', 'void sk_main(){') + `
 uniform vec4 u_skInk;
 void main(){ sk_main();
   float lift = max(max(v_col.r, v_col.g), v_col.b), low = min(min(v_col.r, v_col.g), v_col.b);
-  if (u_skInk.z != 0.) { gl_Position.xy += u_skInk.xy * gl_Position.w; gl_Position.z += 8e-5 * gl_Position.w; v_col = mix(v_col * .5, u_skInk.z < 0. ? vec3(.74, .77, .78) : vec3(.27, .25, .25), abs(u_skInk.z)); }
-  else v_col = mix(mix(v_col, vec3(lift), -.25 * step(.08, lift - low)) * (1. + u_skInk.x), u_skInk.z < 0. ? v_col : vec3(.975, .965, .93), u_skInk.w);   // 색은 조금 진하게 살리고 종이빛을 섞는다
+  if (u_skInk.z != 0.) { gl_Position.xy += u_skInk.xy * gl_Position.w; gl_Position.z += 8e-5 * gl_Position.w; v_col = u_skInk.w > .5 && u_skInk.z > 0. ? mix(vec3(.09, .09, .11), (v_col - low * .92) * .85, smoothstep(.10, .30, lift - low)) : mix(v_col * .5, u_skInk.z < 0. ? vec3(.74, .77, .78) : vec3(.27, .25, .25), abs(u_skInk.z)); }
+  else v_col = mix(mix(v_col, vec3(lift), u_skInk.y > .5 ? .12 : -.25 * step(.08, lift - low)) * (1. + u_skInk.x), u_skInk.z < 0. ? v_col : u_skInk.y > .5 ? vec3(1., .995, .985) : vec3(.975, .965, .93), u_skInk.w);   // 색은 조금 진하게 살리고 종이빛을 섞는다
 }`;
 }
 const AROUND = [[1, .35], [-.35, 1], [-1, -.35], [.35, -1]] as const;
 // small(사람): 몸이 몇 화소뿐이라 테두리를 얇고 옅게 두르고 옷 색을 밝힌다 — 아니면 어두운 덩어리로 뭉친다
-export function inked(gl:WebGL2RenderingContext, at:WebGLUniformLocation | null, pen:boolean, dark:boolean, pixelRatio:number, draw:() => void, small = false):void {
+// pen 'ink' = 색 펜: 굵기 · 세기는 펜과 같고, 테두리는 자기 색 잉크 · 몸은 종이빛
+export function inked(gl:WebGL2RenderingContext, at:WebGLUniformLocation | null, pen:boolean | 'ink', dark:boolean, pixelRatio:number, draw:() => void, small = false):void {
+  const ink = pen === 'ink';
+  if (ink) {
+    const wide = 1.15 * pixelRatio * (small ? .9 : 1.5), strength = .95 * (small ? .6 : 1) * (dark ? -1 : 1);
+    for (const [x, y] of AROUND) { gl.uniform4f(at, x * wide / gl.drawingBufferWidth, y * wide / gl.drawingBufferHeight, strength, 1); draw() }
+    gl.uniform4f(at, small && !dark ? .35 : 0, 1, 0, dark ? 0 : small ? .62 : .88); draw(); return;
+  }
   const wide = (pen ? 1.15 : .95) * pixelRatio * (small ? .9 : 1.5), strength = (pen ? .95 : .14) * (small ? .6 : 1) * (dark ? -1 : 1);   // 물감: 먹은 거의 섞지 않는다 — 테두리는 같은 색의 진한 물감(v_col * .5)
   for (const [x, y] of AROUND) { gl.uniform4f(at, x * wide / gl.drawingBufferWidth, y * wide / gl.drawingBufferHeight, strength, 0); draw() }
   gl.uniform4f(at, small && !dark ? .35 : 0, 0, 0, dark || small ? 0 : pen ? .2 : .12); draw();

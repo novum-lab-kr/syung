@@ -3,7 +3,8 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { SIGN, SIGN_FONT, borderSegments, registerPlaceLook, registerSignLook, routeTextColor, signDimensions, stationLabelName } from '../../lib/station_signs.mts';
 import type { DrawSignOptions, StationSign } from '../../lib/station_signs.mts';
-import { strokePattern } from './ground.mts';
+import { hatchPattern, strokePattern } from './ground.mts';
+import { CROWD_COLORS } from '../../map/crowd.mts';
 import type { Stroke } from './strokes.mts';
 
 type Theme = 'light' | 'dark';
@@ -33,7 +34,7 @@ function handPill(ctx:Ctx, x:number, top:number, width:number, height:number, wo
   ctx.closePath();
 }
 function drawSigns(ctx:Ctx, signs:Iterable<StationSign>, { dpr = 1, dark = false, alpha = 1, now = 0, still = false }:DrawSignOptions) {
-  const tone = TONE[dark ? 'dark' : 'light'], pen = stroke === 'pen';
+  const tone = TONE[dark ? 'dark' : 'light'], pen = stroke !== 'paint';   // 색 펜(ink)의 이름표 · 아이콘 · 노선 줄은 스케치 펜 그대로
   ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = ctx.lineCap = 'round';
   for (const { x, y, scale, size, rows, phase = 0 } of signs) {
     const letter = size * scale, name = stationLabelName(rows.name), seed = seedOf(name), dots = rows.dots;
@@ -108,7 +109,8 @@ const placeLook = {
 
 // ---- 종류 아이콘 ----
 // 색 원판을 물감 얼룩으로, 둘레를 울퉁불퉁하게. 흰 그림은 그대로 읽힌다
-export function sketchIcon(source:ArrayLike<number>, side:number, look:Stroke):Uint8Array {
+export function sketchIcon(source:ArrayLike<number>, side:number, stroke:Stroke):Uint8Array {
+  const look = stroke === 'paint' ? 'paint' : 'pen';
   const out = new Uint8Array(side * side * 4), center = side / 2, plate = (Math.floor(side / 2) * side + Math.max(2, Math.round(side * .11))) * 4, disc = [0, 1, 2].map(channel => source[plate + channel]!);
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
     const at = (y * side + x) * 4, turn = Math.atan2(y + .5 - center, x + .5 - center), away = Math.hypot(x + .5 - center, y + .5 - center);
@@ -152,7 +154,23 @@ function sketchIcons(map:MapLibreMap) {
     icons.set(id, { width, height, data: Uint8Array.from(data) }); map.updateImage(id, { width, height, data: sketchIcon(data, width, stroke) });
   }
 }
+// 혼잡도 구역: 색 펜에서는 면을 칠하지 않고 같은 단계 색의 빗금으로(누르기 · 테두리는 그대로). 테마가 바뀌면 혼잡도 층이 제 투명도를 다시 쓰므로 부를 때마다 맞춘다
+const CROWD = 'crowd-fill', CROWD_PEN = .8;
+let crowdOpacity:unknown;
+export function hatchCrowd(map:MapLibreMap, on:boolean) {
+  if (!map.getLayer(CROWD)) return;
+  const opacity = map.getPaintProperty(CROWD, 'fill-opacity');
+  if (!on) {   // 모드를 바꿀 때 혼잡도 층이 투명도를 먼저 되돌리기도 한다 — 빗금이 있는지로 가른다
+    if (map.getPaintProperty(CROWD, 'fill-pattern') !== undefined) map.setPaintProperty(CROWD, 'fill-pattern', undefined);
+    if (opacity === CROWD_PEN) map.setPaintProperty(CROWD, 'fill-opacity', crowdOpacity as number);
+    return;
+  }
+  if (opacity !== CROWD_PEN) { crowdOpacity = opacity; map.setPaintProperty(CROWD, 'fill-opacity', CROWD_PEN) }
+  const ids = CROWD_COLORS[theme].map(hex => { const id = `watercolor-crowd-${hex}`; if (!map.hasImage(id)) map.addImage(id, hatchPattern(hex), { pixelRatio: 2 }); return id });
+  map.setPaintProperty(CROWD, 'fill-pattern', ['match', ['get', 'level'], 0, ids[0]!, 1, ids[1]!, 2, ids[2]!, ids[3]!]);
+}
 function restore(map:MapLibreMap) {
+  hatchCrowd(map, false);
   for (const [id, font] of fonts) if (map.getLayer(id)) map.setLayoutProperty(id, 'text-font', font as string[]);
   for (const [id, image] of icons) map.updateImage(id, image);
   for (const [property, value] of painted) map.setPaintProperty('routes', property as 'line-pattern', value as string);
@@ -174,10 +192,10 @@ export function applyWatercolorLabels(map:MapLibreMap, options:{ stroke:Stroke |
     shown = key;
     if (!painted.size && map.getLayer('routes')) painted.set('line-pattern', map.getPaintProperty('routes', 'line-pattern'));
     const ink = options.theme === 'dark' ? '#d5d6d2' : '#4b4744', id = (hex:string) => `watercolor-route-${options.stroke}-${options.theme}-${hex}`;
-    for (const hex of new Set(options.colors)) if (!map.hasImage(id(hex))) map.addImage(id(hex), strokePattern(hex, options.stroke === 'pen' ? 'pen' : 'stain', ink), { pixelRatio: 2 });
+    for (const hex of new Set(options.colors)) if (!map.hasImage(id(hex))) map.addImage(id(hex), strokePattern(hex, options.stroke === 'paint' ? 'stain' : 'pen', ink), { pixelRatio: 2 });
     if (map.getLayer('routes')) map.setPaintProperty('routes', 'line-pattern', ['concat', id(''), ['get', 'color']]);
   }
-  letterLayers(map); sketchIcons(map); if (options.theme === 'dark') nightLetters(map);
-  if (!watching) { watching = true; let count = 0; map.on('styledata', () => { const now = map.getLayersOrder().length; if (shown && now !== count) { count = now; letterLayers(map); sketchIcons(map) } }) }   // 늦게 붙는 층(버스 정류장 · 행사 …)
+  letterLayers(map); sketchIcons(map); hatchCrowd(map, stroke === 'ink'); if (options.theme === 'dark') nightLetters(map);
+  if (!watching) { watching = true; let count = 0; map.on('styledata', () => { const now = map.getLayersOrder().length; if (shown && now !== count) { count = now; letterLayers(map); sketchIcons(map); hatchCrowd(map, stroke === 'ink') } }) }   // 늦게 붙는 층(버스 정류장 · 행사 …)
   return loaded ? `"${FAMILY}"` : undefined;
 }

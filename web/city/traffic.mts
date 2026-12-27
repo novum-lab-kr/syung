@@ -406,7 +406,7 @@ type BeamUniform = 'u_matrix' | 'u_mu' | 'u_len' | 'u_grow' | 'u_dims' | 'u_rgb'
 // draw 의 그리기 값(city/life.mjs 가 넘긴다)
 export interface VehicleDrawOptions { light?:number[]; lit?:number[]; night?:boolean; glass?:number[]; dark?:number[]; grow?:number; beams?:boolean; beamAlpha?:number | null; pixelRatio?:number; sketch?:VehicleSketch }
 // 수채화의 손 선 도우미는 부르는 쪽(life.mts)이 넘긴다 — 이 파일은 다른 모듈을 import 하지 않는다(시험이 이 파일만 옮겨 실행한다)
-export interface VehicleSketch { pen:boolean; skin(vs:string):string; inked(gl:WebGL2RenderingContext, at:WebGLUniformLocation | null, pen:boolean, dark:boolean, pixelRatio:number, draw:() => void):void }
+export interface VehicleSketch { pen:boolean | 'ink'; skin(vs:string):string; inked(gl:WebGL2RenderingContext, at:WebGLUniformLocation | null, pen:boolean | 'ink', dark:boolean, pixelRatio:number, draw:() => void):void }
 export class VehicleRenderer {
   // 필드는 선언만(declare — 실행 코드 없음, 값은 constructor · init 이 넣는다)
   declare pack:TrafficPack; declare dims:Float32Array; declare head:number[]; declare tail:number[]; declare beamLen:number; declare beamA:number;

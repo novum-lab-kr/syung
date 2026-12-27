@@ -56,7 +56,7 @@ interface NightLights { lampPool?:{ opacity:number; radiusMul?:number; lod:MinMa
 // 모드마다 색 맞추기 칸(팩 modes.simcity · coaster) 중 이 파일이 읽는 것 — modes 는 이름 칸과 colorMath 가 섞여 읽는 자리에서만 이 모양으로(D-W11)
 interface LifeModeTone { lampPool:number; shadowOpacity:Record<Theme, number> }
 export interface LifePack extends CityStylePack {
-  props:{ trees:TreesSpec; lamps:LampSpec; people:PeopleSpec; vehicles:VehiclesSpec; toy?:{ tree:number; upright:boolean; car:number; sketch?:'paint' | 'pen'; far?:{ zoom:MinMax; grow:number; leaf:Hex; trunk:Hex } } };   // toy: 나무 · 차를 장난감처럼 키우는 배수(레트로만). far: 먼 줌 나무(명암 없는 한 색 · 더 크게). sketch: 나무를 붓 그림으로(수채화 — watercolor_trees.mts)
+  props:{ trees:TreesSpec; lamps:LampSpec; people:PeopleSpec; vehicles:VehiclesSpec; toy?:{ tree:number; upright:boolean; car:number; sketch?:'paint' | 'pen' | 'ink'; far?:{ zoom:MinMax; grow:number; leaf:Hex; trunk:Hex } } };   // toy: 나무 · 차를 장난감처럼 키우는 배수(레트로만). far: 먼 줌 나무(명암 없는 한 색 · 더 크게). sketch: 나무를 붓 그림으로(수채화 — watercolor_trees.mts · ink 는 색 펜)
   roads:CityStylePack['roads'] & { crossing:{ minZoom:number; stripeM:number; gapM:number; depthM:number; cornerSetbackM:number } };
   lighting:Record<Theme, { ambient:number; directional:number; color:Hex }> & { referenceSun:{ azimuthDeg:number; elevationDeg:number }; shadow:{ color:Hex } };
   lod:Record<'streetTrees' | 'parkTrees' | 'lamps' | 'vehicles' | 'people', MinMax>;
@@ -806,7 +806,7 @@ export class CityLife {
       const pal = T.colors[theme].map(hex => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0]! + (1 - lit[0]!) * farK, lit[1]! * (1 - farK)] : lit;
       const treeFade = (fade:number) => far && fade < .35 ? 0 : fade * treeK;   // 막 돋는 나무는 도트 한 칸도 안 돼 점으로만 보인다 — 어느 만큼 자란 뒤부터
       if (toy?.sketch) this.flatTrees = draws.length + pdraws.length > 0;
-      if (toy?.sketch) this.paintTrees(gl, { matrix: MT, mu: MU, fade: [treeFade(fadeStreet), treeFade(fadePark)], keep: 1, bearing, pitch: opts.pitch ?? 50, colors: pal.flat(), trunk, dark, pen: toy.sketch === 'pen', mpp: MPP(zoom) }, [[draws, keepS], [pdraws, keepP]]);
+      if (toy?.sketch) this.paintTrees(gl, { matrix: MT, mu: MU, fade: [treeFade(fadeStreet), treeFade(fadePark)], keep: 1, bearing, pitch: opts.pitch ?? 50, colors: pal.flat(), trunk, dark, pen: toy.sketch === 'pen', ink: toy.sketch === 'ink', mpp: MPP(zoom) }, [[draws, keepS], [pdraws, keepP]]);
       else {
       gl.useProgram(this.pT); gl.uniformMatrix4fv(this.uT.u_matrix, false, MT); gl.uniform1f(this.uT.u_mu, MU); gl.uniform1f(this.uT.u_trunkR, Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom)));
       gl.uniform2f(this.uT.u_fade, treeFade(fadeStreet), treeFade(fadePark)); gl.uniform1f(this.uT.u_form, toy ? Number(toy.upright) : -1); gl.uniform2fv(this.uT.u_lit, treeLit); gl.uniform3fv(this.uT.u_pal, pal.flat()); gl.uniform3fv(this.uT.u_trunk, trunk); gl.uniform3fv(this.uT.u_light, light);
@@ -835,7 +835,7 @@ export class CityLife {
       if (LM.torch) { gl.uniform1f(this.uL.u_time, reducedMotion ? 0 : (now % 1e6) / 1000); gl.uniform3fv(this.uL.u_flame, [...hexRgb(LM.torch.flame[0]), ...hexRgb(LM.torch.flame[1])]); }
       // 횃불은 계속 흔들린다 — 불꽃(메시 끝)만 움직이는 몫이라 기둥 · 화로는 정적 층 캐시에 담긴다(한꺼번에 그릴 땐 기둥 → 불꽃 차례 그대로)
       const flameN = LM.torch && !reducedMotion ? TORCH_FLAME_VERTS : 0, bodyN = LP.mesh.n - flameN;
-      if (fadeLamp > 0 && lampDraws.length) { gl.bindVertexArray(LP.va); for (const [c, a, n] of lampDraws) { inst(c, a); if (doS) { const body = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, bodyN, n); if (sketch) inked(gl, this.inkSkin![0]!, sketch === 'pen', dark, pixelRatio, body); else body() } if (doM && flameN) gl.drawArraysInstanced(gl.TRIANGLES, bodyN, flameN, n) }
+      if (fadeLamp > 0 && lampDraws.length) { gl.bindVertexArray(LP.va); for (const [c, a, n] of lampDraws) { inst(c, a); if (doS) { const body = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, bodyN, n); if (sketch) inked(gl, this.inkSkin![0]!, (sketch === 'ink' ? 'ink' : sketch === 'pen'), dark, pixelRatio, body); else body() } if (doM && flameN) gl.drawArraysInstanced(gl.TRIANGLES, bodyN, flameN, n) }
         if (doM && flameN) this._animM = true }
     }
     // ── cars: the simulation, then the instanced boxes ──
@@ -844,7 +844,7 @@ export class CityLife {
       const toy = look.props.toy, V = toy ? look.props.vehicles : pack.props.vehicles, dt = (now - (this.tick || now)) / 1000, grow = Math.max(toy?.car ?? 1, 5 * MPP(zoom) / V.carSizeM[0]!) * (.2 + .8 * fadeCar);
       // 그리는 배수(페이드 포함) 하나를 시뮬레이션 · 그리기에 같이 넘긴다 — 차로에 맞춰 줄이는 셈이 실제로 그린 크기로 하게
       this.traffic.step(dt, { box: vbox, cap: V.maxVisible[phone ? 'phone' : 'desktop'], fade: fadeCar, now: now / 1000, reducedMotion, grow });
-      if (!LU) this.vehicles.draw(gl, MT, MU, this.traffic.poses, this.traffic.count, { light, lit, night: dark, glass: col(pack.buildingDefaults.glass[theme]), dark: col('#2a2f33'), grow, sketch: toy?.sketch ? { pen: toy.sketch === 'pen', skin: inkedVS, inked } : undefined, beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5), beamAlpha: NL?.carBeam?.opacity, pixelRatio });
+      if (!LU) this.vehicles.draw(gl, MT, MU, this.traffic.poses, this.traffic.count, { light, lit, night: dark, glass: col(pack.buildingDefaults.glass[theme]), dark: col('#2a2f33'), grow, sketch: toy?.sketch ? { pen: (sketch === 'ink' ? 'ink' : sketch === 'pen'), skin: inkedVS, inked } : undefined, beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5), beamAlpha: NL?.carBeam?.opacity, pixelRatio });
       stats.cars = this.traffic.count; stats.traffic = this.traffic.stats; if (!reducedMotion && this.traffic.count) this._animM = true;
     } else this.traffic.clear();
     if (doM) this.tick = now;
@@ -862,7 +862,7 @@ export class CityLife {
         if (OF) { const w = PP.outfitWeights || OF.map(() => 1), tot = w.reduce((a, b) => a + b, 0); let acc = 0; gl.uniform3fv(this.uH.u_jshirt, OF.flatMap(o => col(o.shirt))); gl.uniform3fv(this.uH.u_jlow, OF.flatMap(o => col(o.lower))); gl.uniform1fv(this.uH.u_jcum, w.map(x => (acc += x) / tot)) }
         gl.bindVertexArray(this.vaH); gl.bindBuffer(gl.ARRAY_BUFFER, buf); for (const [loc, k, off] of [[3, 4, 0], [4, 4, 16], [5, 3, 32]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, k, gl.FLOAT, false, 56, off); gl.vertexAttribDivisor(loc, 1) }
         const body = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, this.meshH.n, n);
-        if (sketch) inked(gl, this.inkSkin![1]!, sketch === 'pen', dark, pixelRatio, body, true); else body();
+        if (sketch) inked(gl, this.inkSkin![1]!, (sketch === 'ink' ? 'ink' : sketch === 'pen'), dark, pixelRatio, body, true); else body();
         if (!reducedMotion) this._animM = true } }
     else this.people.list.length = 0;
     // 스타크래프트(opts.lifeUnits · opts.units — 모드 설정 city.life.units): 사람 · 차 자리에 유닛 모형(web/modes/starcraft/life_units.mts)

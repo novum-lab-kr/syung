@@ -22,7 +22,7 @@ export const COMMON = {
   buildingDefaults: { equipment: { minHeightM: 9999 } },
   night: { ground: { downtown: null } },
 };
-export const treeProps = (light:string[], dark:string[], trunk:Pair, size:number, sketch:'paint' | 'pen') => ({
+export const treeProps = (light:string[], dark:string[], trunk:Pair, size:number, sketch:'paint' | 'pen' | 'ink') => ({
   toy: { tree: size, upright: false, car: 1, sketch },
   trees: { colors: { light, dark }, weights: [.45, .33, .22], trunk, maxVisible: { desktop: 1300, phone: 500 } },   // 색 칸 0 · 1 = 침엽수, 2 = 벚꽃
 });
