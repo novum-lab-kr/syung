@@ -10,7 +10,7 @@ type LookSlots = BusLook & { batch:number | null; stopBatch:number | null; glowB
 interface Batch { vao:WebGLVertexArrayObject; mesh:WebGLBuffer; instances:WebGLBuffer; count:number; capacity:number; staging:Float32Array }
 // 그릴 차 · 정류장 하나(버스 층이 만든다)
 export interface BusItem { world:readonly number[]; yaw:number; scale:number; rgb:readonly number[]; alpha?:number; label?:string; selected?:number | boolean; phase?:number; moving?:boolean }
-export interface BusRenderOptions { origin:readonly number[]; unit:number; pitch?:number; dark:boolean; vehicles:BusItem[]; stops:BusItem[]; occlude?:number; look?:string; time?:number }
+export interface BusRenderOptions { origin:readonly number[]; unit:number; pitch?:number; dark:boolean; vehicles:BusItem[]; stops:BusItem[]; occlude?:number; look?:string; time?:number; only?:'vehicles' | 'stops' | undefined }   // only: 차와 정류장 표시를 두 번에 나눠 그릴 때 이번 몫(붓 그림 나무를 그 사이에 그린다 — map/overlay)
 type BusUniform = 'matrix' | 'unit' | 'pitch' | 'dark' | 'rows' | 'atlas' | 'fade' | 'time' | 'unitPal';
 export function busMercator([lng, lat]:readonly number[]):[number, number] {
   return [lng! / 360 + .5, .5 - Math.log(Math.tan(Math.PI / 4 + lat! * RAD / 2)) / (2 * Math.PI)];
@@ -294,10 +294,11 @@ export class BusRenderer {
   }
   // occlude: 건물 뒤에 가린 부분을 비치게 그릴 불투명도(열차와 같은 값 — 1 - 건물 불투명도, 심시티 · 롤코의 꽉 찬 건물이면 0)
   // look: 'bus' · 'palanquin'(모드 설정 buses.look — 조선: 버스 대신 가마, 가마꾼은 v.moving 인 동안 달린다, v.phase 로 저마다 다른 걸음, 밤의 전조등 대신 초롱)
-  render(gl:WebGL2RenderingContext,matrix:ArrayLike<number>,{origin,unit,pitch=Math.PI/4,dark,vehicles,stops,occlude=0,look='bus',time=0}:BusRenderOptions){
-    this.stats={vehicles:vehicles.length,stops:stops.length,drawCalls:0};
-    if(!vehicles.length&&!stops.length)return;
-    this.init(gl);this.atlas(vehicles.map(v=>v.label));
+  render(gl:WebGL2RenderingContext,matrix:ArrayLike<number>,{origin,unit,pitch=Math.PI/4,dark,vehicles:fleet,stops:signs,occlude=0,look='bus',time=0,only}:BusRenderOptions){
+    if(only!=='stops')this.stats={vehicles:fleet.length,stops:signs.length,drawCalls:0};   // 나눠 그린 둘째 몫은 첫 몫의 셈에 이어 센다
+    if(!fleet.length&&!signs.length)return;
+    this.init(gl);this.atlas(fleet.map(v=>v.label));   // 번호판 글자판은 어느 몫이든 차 전부로(몫마다 다시 만들지 않게)
+    const vehicles=only==='stops'?[]:fleet,stops=only==='vehicles'?[]:signs;
     const L=(this.looks.get(look)||this.looks.get('bus'))!;   // 이 모양의 배치 · 가마꾼 걸음 · 전조등(등록 안 된 이름이면 버스)
     this.matrix.set(matrix);for(let i=0;i<4;i++)this.matrix[12+i]=matrix[i]!*origin[0]!+matrix[4+i]!*origin[1]!+matrix[12+i]!;
     gl.useProgram(this.p);gl.uniformMatrix4fv(this.u.matrix,false,this.matrix);gl.uniform1f(this.u.unit,unit);gl.uniform1f(this.u.dark,dark?1:0);

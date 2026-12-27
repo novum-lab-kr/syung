@@ -470,6 +470,7 @@ class BusLayer {
   declare lineZoom:number; declare roadLines:boolean; declare box:Box | undefined; declare checkDetail:boolean | null | undefined; declare loading:boolean; declare staticController:AbortController | null | undefined;
   declare exitCoordinates:LngLatPt[] | undefined; declare requestKey:string | null | undefined; declare liveController:AbortController | null | undefined; declare routeStates:Record<string, RouteState> | undefined;
   declare changedRoads:ReturnType<typeof createChangedTiles>;   // 지난번 뒤로 바뀐 타일의 길만(refreshView)
+  declare stopsLater:(() => void) | undefined;   // 담아 둔 정류장 표시 그리기(render stopsLater) — paintStops 가 그리고 비운다
   declare stopPlace:{ key:unknown[]; result:ReturnType<typeof placeStopPosts> } | undefined;   // 정류장 기둥 자리 기억(render)
   declare stopFeatures:StopFeature[] | undefined; declare ends:{ legs:BusLeg[]; data:BusData; map:Map<string, [number, number][]> } | undefined; declare look:string; size:BusSize='screen'; declare restoreFocus:HTMLElement | null | undefined;
   declare arrivals:Arrivals | null | undefined; declare arrivalTick:ReturnType<typeof setInterval> | 0 | undefined; declare arrivalTimer:Timer | undefined; declare arrivalController:AbortController | null | undefined;
@@ -991,6 +992,7 @@ class BusLayer {
     this.liveController?.abort(); this.liveController = null; this.requestKey = null;
   }
   clearScene() { this.hits=[];this.stopHits=[]; }
+  paintStops() { const paint=this.stopsLater;this.stopsLater=undefined;paint?.(); }   // 담아 둔 정류장 표시(render 의 stopsLater)를 지금 그린다
 
   selectedLeg(){
     const r=this.data?.routeById.get(this.selectedRoute!);
@@ -1013,8 +1015,9 @@ class BusLayer {
   draw(){if(this.disposed)return;this.refreshAnimatedDetail(performance.now());this.requestRender();}
 
   // Called from drawTrains, after its building depth pass. Never creates another canvas.
-  render(gl:WebGL2RenderingContext,matrix:ArrayLike<number>,occlude=0) {   // occlude: 건물 뒤를 비치게 그릴 불투명도(열차와 같은 값)
-    this.clearScene();
+  // stopsLater: 정류장 표시는 이번에 그리지 않고 담아만 둔다 — 부른 쪽이 붓 그림 나무를 그린 뒤 paintStops 로 그린다(차는 나무 뒤로 가려지고 정류장 표시는 전처럼 나무 위)
+  render(gl:WebGL2RenderingContext,matrix:ArrayLike<number>,occlude=0,stopsLater=false) {   // occlude: 건물 뒤를 비치게 그릴 불투명도(열차와 같은 값)
+    this.clearScene();this.stopsLater=undefined;
     if(this.disposed||document.hidden||!this.data||this.map.getZoom()<BUS_ZOOM.stops&&!this.active()){this.renderer.stats={vehicles:0,stops:0,drawCalls:0};return;}
     const now=performance.now(),wall=Date.now(),zoom=this.map.getZoom(),canvas=this.map.getCanvas();
     const width=canvas.clientWidth,height=canvas.clientHeight,unit=1/(512*2**zoom),box=boundsArray(this.map.getBounds());
@@ -1070,7 +1073,9 @@ class BusLayer {
           tint:f=>rgb(color({type:f.properties.type},this.theme)),growFrom:busStopGrowFrom(this.look),stand:standAt?(kind,c)=>standAt(kind,c,zoom,kind==='stop'?onRoad:null):null,free:this.standFree?.()??null,road:w=>roads.onRoad(w[0],w[1])});   // 정류장 색 = 버스 종류 색(BUS 기둥은 쓰지 않고, 조선 청사초롱 비단이 쓴다)
     this.stopPlace={key:placeKey,result:placement};
     posts.push(...placement.posts);this.stopHits.push(...placement.hits);
-    this.renderer.render(gl,matrix,{origin,unit,pitch:(this.map.getPitch?.()||0)*Math.PI/180,dark:this.theme==='dark',vehicles,stops:posts,occlude,look:this.look,time:now/1000});
+    const scene={origin,unit,pitch:(this.map.getPitch?.()||0)*Math.PI/180,dark:this.theme==='dark',vehicles,stops:posts,occlude,look:this.look,time:now/1000};
+    this.renderer.render(gl,matrix,{...scene,only:stopsLater?'vehicles':undefined});
+    if(stopsLater)this.stopsLater=()=>this.renderer.render(gl,matrix,{...scene,only:'stops'});
     moving=this.refreshAnimatedDetail(now)||moving;
     if(moving&&this.active()&&!this.frameTimer&&!this.frame){
       this.frameTimer=setTimeout(()=>{this.frameTimer=0;this.draw();},Math.max(1000/(this.phone?24:30),this.frameMs()||0));

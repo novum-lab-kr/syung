@@ -120,7 +120,7 @@ const FINISH:Record<ShaderKind, string> = {
 #ifdef SK_PEN
     c=skFill(mix(skPaper(night),v_skLine,SK_DECK),p*.55,.62,night);
     c=skEdge(c,v_skLine,edge,gap,v_q.x,2./max(gap,1e-4),night);}
-  else if(m==1||m==3||m==11)c=skFill(v_skLine,p*.7,.95,night);
+  else if(m==1||m==3||m==11)c=skFill(v_skLine,p*.7,.36,night);   // 옆 · 난간: 원색 띠가 건물 · 나무보다 튀어서 종이가 비치는 옅은 칠 + 빗금으로(색조는 그대로 · 2026-12-27)
 #else
     c=skWash(mix(skPaper(night),v_skLine,SK_DECK),p*.55,.6,night);
     c=skPool(c,v_skLine,edge,gap,v_q.x,2./max(gap,1e-4),night);}
@@ -154,7 +154,7 @@ const FINISH:Record<ShaderKind, string> = {
     c=mix(skPaper(0.),skPen(v_color,0.),band*max(skHatch(p,3.6,1.5),.10));
     if(v_face>.5)c=mix(c,skInk(0.),(1.-band)*dim*skHatch(p*vec2(1.,-1.),4.,1.)*.8);
 #elif defined(SK_PEN)
-    c=skFill(c,p,.92,0.);
+    c=skFill(c,p,.45,0.);   // 건물처럼 종이가 비치게(노선 색조는 그대로 · 먹 테두리가 윤곽을 잡는다)
 #else
     c=skWash(c,p,.72,0.);
 #endif
@@ -211,7 +211,11 @@ const FINISH:Record<ShaderKind, string> = {
   }
   else{vec2 px=v_uv/unit,rest=(1.-v_uv)/unit;
 #ifdef SK_PEN
-    c=skFill(c,v_uv*8.+v_normal.xy*3.,.8,0.);
+#ifdef SK_INK
+    c=skFill(c,v_uv*8.+v_normal.xy*3.,.8,0.);   // 색 펜의 버스 칠은 전 그대로
+#else
+    c=skFill(c,v_uv*8.+v_normal.xy*3.,.45,0.);
+#endif
     if(all(greaterThanEqual(v_uv,vec2(0.)))&&all(lessThanEqual(v_uv,vec2(1.)))&&max(unit.x,unit.y)>1e-3)c=skEdge(c,c,min(min(px.x,rest.x),min(px.y,rest.y)),1.,(px.x+px.y)*.25,min(1./unit.x,1./unit.y),0.);}
 #else
     c=skWash(c,v_uv*8.+v_normal.xy*3.,.66,0.);
