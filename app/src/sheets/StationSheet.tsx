@@ -56,7 +56,8 @@ export function StationSheet({ station, colors, onClose, onPick }: Props) {
 
   if (load.kind === 'waiting') return null;
   return (
-    <Sheet onClose={onClose}>
+    // bleed: 코스 동그라미의 바깥 테가 줄 왼쪽으로 2px 나간다 — 여백을 스크롤 칸 안에 둬야 안 잘린다
+    <Sheet onClose={onClose} bleed>
       <Head theme={theme} station={station} colors={colors} sub={subtitle(load)} crowd={crowd?.id === station.id ? crowd.view : null} onPick={onPick} />
       {load.kind === 'failed' ? null : <SectionTitle theme={theme} title={t('station.coming')} />}
       {load.kind === 'loading' ? <Skeleton theme={theme} rows={Math.min(4, Math.max(2, station.lines.length * 2))} /> : null}
