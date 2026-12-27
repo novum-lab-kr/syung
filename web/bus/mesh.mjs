@@ -895,15 +895,16 @@ var BusRenderer = class {
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	}
-	render(gl, matrix, { origin, unit, pitch = Math.PI / 4, dark, vehicles, stops, occlude = 0, look = "bus", time = 0 }) {
-		this.stats = {
-			vehicles: vehicles.length,
-			stops: stops.length,
+	render(gl, matrix, { origin, unit, pitch = Math.PI / 4, dark, vehicles: fleet, stops: signs, occlude = 0, look = "bus", time = 0, only }) {
+		if (only !== "stops") this.stats = {
+			vehicles: fleet.length,
+			stops: signs.length,
 			drawCalls: 0
 		};
-		if (!vehicles.length && !stops.length) return;
+		if (!fleet.length && !signs.length) return;
 		this.init(gl);
-		this.atlas(vehicles.map((v) => v.label));
+		this.atlas(fleet.map((v) => v.label));
+		const vehicles = only === "stops" ? [] : fleet, stops = only === "vehicles" ? [] : signs;
 		const L = this.looks.get(look) || this.looks.get("bus");
 		this.matrix.set(matrix);
 		for (let i = 0; i < 4; i++) this.matrix[12 + i] = matrix[i] * origin[0] + matrix[4 + i] * origin[1] + matrix[12 + i];

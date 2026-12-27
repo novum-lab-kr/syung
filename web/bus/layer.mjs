@@ -1480,6 +1480,11 @@ var BusLayer = class {
 		this.hits = [];
 		this.stopHits = [];
 	}
+	paintStops() {
+		const paint = this.stopsLater;
+		this.stopsLater = void 0;
+		paint?.();
+	}
 	selectedLeg() {
 		const r = this.data?.routeById.get(this.selectedRoute);
 		return r ? {
@@ -1511,8 +1516,9 @@ var BusLayer = class {
 		this.refreshAnimatedDetail(performance.now());
 		this.requestRender();
 	}
-	render(gl, matrix, occlude = 0) {
+	render(gl, matrix, occlude = 0, stopsLater = false) {
 		this.clearScene();
+		this.stopsLater = void 0;
 		if (this.disposed || document.hidden || !this.data || this.map.getZoom() < BUS_ZOOM.stops && !this.active()) {
 			this.renderer.stats = {
 				vehicles: 0,
@@ -1635,7 +1641,7 @@ var BusLayer = class {
 		};
 		posts.push(...placement.posts);
 		this.stopHits.push(...placement.hits);
-		this.renderer.render(gl, matrix, {
+		const scene = {
 			origin,
 			unit,
 			pitch: (this.map.getPitch?.() || 0) * Math.PI / 180,
@@ -1645,6 +1651,14 @@ var BusLayer = class {
 			occlude,
 			look: this.look,
 			time: now / 1e3
+		};
+		this.renderer.render(gl, matrix, {
+			...scene,
+			only: stopsLater ? "vehicles" : void 0
+		});
+		if (stopsLater) this.stopsLater = () => this.renderer.render(gl, matrix, {
+			...scene,
+			only: "stops"
 		});
 		moving = this.refreshAnimatedDetail(now) || moving;
 		if (moving && this.active() && !this.frameTimer && !this.frame) this.frameTimer = setTimeout(() => {

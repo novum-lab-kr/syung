@@ -200,7 +200,8 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			mapOn: true,
 			moving: map.isMoving(),
 			sun: sunPosition(),
-			part
+			part,
+			treesLater: !!cityPack()?.props.toy?.sketch
 		});
 	};
 	const viaductDraw = (M, part) => {
@@ -395,7 +396,12 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			live.busLayer.look = S.buses.look;
 			live.busLayer.size = S.buses.size;
 		}
-		live.busLayer?.render(gl, pd.mainMatrix, behind);
+		const brush = S.city.enabled && !!cityPack()?.props.toy?.sketch;
+		live.busLayer?.render(gl, pd.mainMatrix, behind, brush);
+		if (brush) {
+			cityLife?.paintLater(gl);
+			live.busLayer?.paintStops();
+		}
 		if (K !== "ground" && (!cache || cityViaduct.aqueduct)) viaductDraw(pd.mainMatrix, cache ? "water" : void 0);
 		if (S.city.enabled && !cache && !early) landmarksDraw(S, pd.mainMatrix);
 		coasterTrack.render(gl, pd.mainMatrix, behind);

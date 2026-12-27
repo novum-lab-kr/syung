@@ -150,8 +150,13 @@ uniform vec4 u_skInk;
 void main(){ sk_main();
   float lift = max(max(v_col.r, v_col.g), v_col.b), low = min(min(v_col.r, v_col.g), v_col.b);
   if (u_skInk.z != 0.) { gl_Position.xy += u_skInk.xy * gl_Position.w; gl_Position.z += 8e-5 * gl_Position.w; v_col = u_skInk.w > .5 && u_skInk.z > 0. ? mix(vec3(.09, .09, .11), (v_col - low * .92) * .85, smoothstep(.10, .30, lift - low)) : mix(v_col * .5, u_skInk.z < 0. ? vec3(.74, .77, .78) : vec3(.27, .25, .25), abs(u_skInk.z)); }
-  else v_col = mix(mix(v_col, vec3(lift), u_skInk.y > .5 ? .12 : -.25 * step(.08, lift - low)) * (1. + u_skInk.x), u_skInk.z < 0. ? v_col : u_skInk.y > .5 ? vec3(1., .995, .985) : vec3(.975, .965, .93), u_skInk.w);   // 색은 조금 진하게 살리고 종이빛을 섞는다
+  else v_col = mix(mix(v_col, vec3(lift), u_skInk.y > .5 ? .12 : (u_skInk.y - .25) * step(.08, lift - low)) * (1. + u_skInk.x), u_skInk.z < 0. ? v_col : u_skInk.y > .5 ? vec3(1., .995, .985) : vec3(.975, .965, .93), u_skInk.w);   // 색은 조금 진하게 살리고 종이빛을 섞는다
 }`;
+}
+function paperShare(pen, dark, small) {
+	if (dark) return 0;
+	if (small) return pen ? .12 : 0;
+	return pen ? .3 : .12;
 }
 var AROUND = [
 	[1, .35],
@@ -175,7 +180,8 @@ function inked(gl, at, pen, dark, pixelRatio, draw, small = false) {
 		gl.uniform4f(at, x * wide / gl.drawingBufferWidth, y * wide / gl.drawingBufferHeight, strength, 0);
 		draw();
 	}
-	gl.uniform4f(at, small && !dark ? .35 : 0, 0, 0, dark || small ? 0 : pen ? .2 : .12);
+	const day = pen && !dark;
+	gl.uniform4f(at, small && !dark ? .35 : 0, day ? .25 : 0, 0, paperShare(pen, dark, small));
 	draw();
 }
 export { SketchTrees, inked, inkedVS };

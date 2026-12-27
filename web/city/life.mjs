@@ -1082,6 +1082,25 @@ var CityLife = class {
 		[this.pL, this.uL, this.pH, this.uH] = on ? this.progsInk : this.progsPlain;
 		this.inkOn = on;
 	}
+	paintLater(gl) {
+		const paint = this.treesLater;
+		if (!paint || this.broken) return;
+		this.treesLater = void 0;
+		gl.bindVertexArray(null);
+		gl.enable(gl.DEPTH_TEST);
+		gl.depthFunc(gl.LEQUAL);
+		gl.disable(gl.CULL_FACE);
+		try {
+			paint();
+		} catch (e) {
+			console.error("city-life: 나무 —", e);
+		}
+		gl.bindVertexArray(null);
+		gl.bindBuffer(gl.ARRAY_BUFFER, null);
+		gl.depthMask(true);
+		gl.enable(gl.BLEND);
+		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+	}
 	paintTrees(gl, view, groups) {
 		const brush = this.sketchTrees ||= new SketchTrees(gl, compileProgram);
 		brush.begin(gl, view);
@@ -1967,6 +1986,7 @@ var CityLife = class {
 		const sketch = (opts.look || this.pack).props.toy?.sketch;
 		this.useInk(gl, !!sketch);
 		const look = opts.look || this.pack, LU = opts.units && opts.lifeUnits || null;
+		this.treesLater = void 0;
 		if (doS) {
 			this._animS = false;
 			this.flatTrees = false;
@@ -2121,21 +2141,24 @@ var CityLife = class {
 			const pal = T.colors[theme].map((hex) => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0] + (1 - lit[0]) * farK, lit[1] * (1 - farK)] : lit;
 			const treeFade = (fade) => far && fade < .35 ? 0 : fade * treeK;
 			if (toy?.sketch) this.flatTrees = draws.length + pdraws.length > 0;
-			if (toy?.sketch) this.paintTrees(gl, {
-				matrix: MT,
-				mu: MU,
-				fade: [treeFade(fadeStreet), treeFade(fadePark)],
-				keep: 1,
-				bearing,
-				pitch: opts.pitch ?? 50,
-				colors: pal.flat(),
-				trunk,
-				dark,
-				pen: toy.sketch === "pen",
-				ink: toy.sketch === "ink",
-				mpp: MPP(zoom)
-			}, [[draws, keepS], [pdraws, keepP]]);
-			else {
+			if (toy?.sketch) {
+				const paint = () => this.paintTrees(gl, {
+					matrix: MT,
+					mu: MU,
+					fade: [treeFade(fadeStreet), treeFade(fadePark)],
+					keep: 1,
+					bearing,
+					pitch: opts.pitch ?? 50,
+					colors: pal.flat(),
+					trunk,
+					dark,
+					pen: toy.sketch === "pen",
+					ink: toy.sketch === "ink",
+					mpp: MPP(zoom)
+				}, [[draws, keepS], [pdraws, keepP]]);
+				if (opts.treesLater) this.treesLater = paint;
+				else paint();
+			} else {
 				gl.useProgram(this.pT);
 				gl.uniformMatrix4fv(this.uT.u_matrix, false, MT);
 				gl.uniform1f(this.uT.u_mu, MU);
