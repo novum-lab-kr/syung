@@ -14,6 +14,7 @@ import { schoolSignName, SCHOOL_SIGN_ZOOM } from '../map/building_use.mts';   //
 import { lang } from '../i18n/index.mts';
 import { placeLookFor, type PlaceLook } from '../lib/station_signs.mts';   // 레트로 도트 이름(다른 모드는 null — 아래 글자 그대로)
 import { createTileReader, createTileStamp, joinStamps, type TileReader, type TileStamp } from '../map/tile_stamp.mts';
+import { pickTag, splitPicked, type PickTag } from '../map/shops.mts';
 import { cityGrow, cityFarFade, smoothstep } from './zoom_gate.mts';
 
 const EARTH_M = 40075016.686;   // 적도 둘레(MapLibre MercatorCoordinate 와 같은 값)
@@ -306,7 +307,7 @@ export class RoofLabels {
     }
     return grid;
   }
-  // 층마다 그 층이 그릴 점 전부(범위 거르기 전). 타일 · 필터 · 언어가 그대로면 지난번에 읽은 점을 쓴다 — 지금 그리는 타일의 것만 쥔다(바뀌면 갈아 끼운다)
+  // 층마다 그 층이 그릴 점 전부(범위 거르기 전). 타일 · 필터 · 언어가 그대로면 지난번에 읽은 점을, 가게 목록만 바뀌면 타일마다 읽어 둔 점을 쓴다 — 지금 그리는 타일의 것만 쥔다(바뀌면 갈아 끼운다)
   readPoints():{ key:string | null; points:Candidate[] }[] {
     const map = this.deps.map, zoom = map.getZoom(), found:{ key:string | null; points:Candidate[] }[] = [];
     for (const [kind, layerId] of SOURCES) {
@@ -315,18 +316,20 @@ export class RoofLabels {
       const filter = map.getFilter(layerId) as FilterSpecification | undefined, sourceLayer = (layer as { sourceLayer?:string }).sourceLayer;
       const key = joinStamps(layerId, layer.source, sourceLayer ?? '', this.stampOf(layer.source), lang(), JSON.stringify(filter ?? null)), before = this.read.get(layerId);
       if (key !== null && before?.key === key) { found.push(before); continue }
-      const points = this.readTiles(layerId, layer.source, { ...(sourceLayer ? { sourceLayer } : {}), ...(filter ? { filter } : {}) }, lang(), features => {
-        const list:Candidate[] = [];
+      const { base, keeps } = splitPicked(filter);   // (멈출 때마다 바뀌는 가게 목록은 떼고 읽는다 — 목록만 바뀌면 타일을 다시 풀지 않는다)
+      const read = this.readTiles(layerId, layer.source, { ...(sourceLayer ? { sourceLayer } : {}), ...(base ? { filter: base } : {}) }, lang(), features => {
+        const list:{ point:Candidate; tag:PickTag | null }[] = [];
         for (const feature of features) {
           if (feature.geometry.type !== 'Point') continue;
           const [lng, lat] = feature.geometry.coordinates as [number, number];
           const props = feature.properties, text = kind === 'bld' ? (typeof props.label === 'string' ? props.label : null) : this.deps.poiText(props);
           if (!text) continue;
           const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;
-          list.push({ kind, id, x: mercX(lng), y: mercY(lat), text, rank: Number(props.rank) || 0, icon: kind === 'shop' || (kind === 'poi' && props.class === 'hospital') ? this.deps.poiKind(props) : null, school: kind !== 'bld' && SCHOOL.has(String(props.class)) });
+          list.push({ tag: kind === 'shop' ? pickTag(props, feature.id) : null, point: { kind, id, x: mercX(lng), y: mercY(lat), text, rank: Number(props.rank) || 0, icon: kind === 'shop' || (kind === 'poi' && props.class === 'hospital') ? this.deps.poiKind(props) : null, school: kind !== 'bld' && SCHOOL.has(String(props.class)) } });
         }
         return list;
       }).flat();
+      const points = read.filter(({ tag }) => !keeps || !tag || keeps(tag)).map(({ point }) => point);
       if (key === null) this.read.delete(layerId); else this.read.set(layerId, { key, points });
       found.push({ key, points });
     }

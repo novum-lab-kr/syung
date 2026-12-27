@@ -154,6 +154,6 @@ test('승강장 유리 자리: 끝 좌표를 기억해도 새로 셈한 것과 �
   const rects = shift => [['1호선:1', { coords: [[100 + shift, 1], [101 + shift, 2]], offset: 1, widthM: 12, plat: .5 }], ['2호선:1', { coords: [[200 + shift, 1], [201, 3], [203, 4]], center: [201, 3], offset: 0, widthM: 0, plat: 1 }], ['3호선:7', { coords: [[400, 1], [401, 1]], offset: 0, widthM: 9, plat: 1 }]];
   const draw = () => JSON.stringify(xray(X, inV, .01, .001)), load = shift => { for (const [key, rect] of rects(shift)) context.stationRects.set(key, rect) };
   load(0); const fresh = draw(); assert.ok(JSON.parse(fresh).length > 5);
-  MercatorCoordinate.made = 0; assert.equal(draw(), fresh); assert.equal(MercatorCoordinate.made, 3, '끝 좌표는 다시 셈하지 않는다(휜 승강장의 호 3점만)');
+  MercatorCoordinate.made = 0; assert.equal(draw(), fresh); assert.equal(MercatorCoordinate.made, 0, '끝 좌표도 휜 승강장의 호도 다시 셈하지 않는다');
   load(.5); const moved = draw(); assert.notEqual(moved, fresh); load(.5); assert.equal(draw(), moved);
 });

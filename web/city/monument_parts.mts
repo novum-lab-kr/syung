@@ -30,7 +30,7 @@ export class MeshWriter {
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const len = Math.hypot(nx, ny, nz);
     if (len < 1e-9) return;   // 모서리가 겹친 삼각형(지붕 꼭대기 선)은 건너뛴다
     nx /= len; ny /= len; nz /= len; if (nx * hint[0] + ny * hint[1] + nz * hint[2] < 0) { nx = -nx; ny = -ny; nz = -nz }
-    for (const [p, s] of [[a, sa], [b, sb], [c, sc]] as const) this.data.push(p[0], p[1], p[2], nx, ny, nz, kind, s);
+    this.data.push(a[0], a[1], a[2], nx, ny, nz, kind, sa, b[0], b[1], b[2], nx, ny, nz, kind, sb, c[0], c[1], c[2], nx, ny, nz, kind, sc);
   }
   // 곡면용: 법선을 직접 준다(정점마다 매끈한 법선 — monument_curves.mts). 높이 옮김 · 자리 옮김 · 종류 바꿔치기는 tri 와 같다
   triN(a:V3, b:V3, c:V3, na:V3, nb:V3, nc:V3, kind:number, sa = 0, sb = 0, sc = 0):void {
@@ -40,7 +40,7 @@ export class MeshWriter {
       const { x, y, cos, sin } = this.xf, mv = (p:V3):V3 => [x + p[0] * cos - p[1] * sin, y + p[0] * sin + p[1] * cos, p[2]], rv = (p:V3):V3 => [p[0] * cos - p[1] * sin, p[0] * sin + p[1] * cos, p[2]];
       a = mv(a); b = mv(b); c = mv(c); na = rv(na); nb = rv(nb); nc = rv(nc);
     }
-    for (const [p, n, s] of [[a, na, sa], [b, nb, sb], [c, nc, sc]] as const) this.data.push(p[0], p[1], p[2], n[0], n[1], n[2], kind, s);
+    this.data.push(a[0], a[1], a[2], na[0], na[1], na[2], kind, sa, b[0], b[1], b[2], nb[0], nb[1], nb[2], kind, sb, c[0], c[1], c[2], nc[0], nc[1], nc[2], kind, sc);
   }
   quad(a:V3, b:V3, c:V3, e:V3, kind:number, hint:V3, sa = 0, sb = 0, sc = 0, se = 0):void { this.tri(a, b, c, kind, hint, sa, sb, sc); this.tri(a, c, e, kind, hint, sa, sc, se) }
   // 직육면체(아래 · 위 면을 뺄 수 있다)

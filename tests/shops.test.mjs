@@ -1,7 +1,7 @@
 // 바탕 지도 공공 상가정보 가게 층(web/map/shops.mts)의 고르기 · 셈
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readShopTiles, shopIcon, shopRank, shopName, shopLatinFeatures, addShopLayer, SHOP_LAYER } from '../web/map/shops.mts';
+import { readShopTiles, shopIcon, shopRank, shopName, shopLatinFeatures, addShopLayer, SHOP_LAYER, OSM_SHOP_LAYER, SHOP_SOURCE, hideShops, osmShopFilter, pickTag, showOsmShops, splitPicked } from '../web/map/shops.mts';
 
 const TILEJSON = { tilejson: '3.0.0', name: 'kr-shops', version: 'abcdef012345', tiles: ['/api/shops/abcdef012345/{z}/{x}/{y}.pbf'], minzoom: 15, maxzoom: 16,
   bounds: [124.61892, 35.984229, 129.362227, 38.732946], attribution: '소상공인시장진흥공단 상가(상권)정보', vector_layers: [{ id: 'shop', fields: {} }] };
@@ -97,4 +97,47 @@ test('tiles.json 공용 읽기 · 판 주소: 인도처럼 줌 14 하나인 자�
   const had = globalThis.location;
   globalThis.location = { href: 'https://map.syung.novum-lab.com/' };
   try { assert.equal(tileUrl('/api/shops/abc/{z}/{x}/{y}.pbf'), 'https://map.syung.novum-lab.com/api/shops/abc/{z}/{x}/{y}.pbf') } finally { globalThis.location = had }
+});
+
+// 필터 식 계산기 — 이 층들이 쓰는 식만(CI 는 npm ci 전에 시험을 돌려 npm 패키지의 해석기를 못 부른다)
+function evaluate(expr, feature) {
+  if (!Array.isArray(expr)) return expr;
+  const [op, ...args] = expr, run = sub => evaluate(sub, feature);
+  switch (op) {
+    case 'literal': return args[0];
+    case 'id': return feature.id ?? null;
+    case 'get': return feature.properties[args[0]] ?? null;
+    case 'has': return args[0] in feature.properties;
+    case '!': return !run(args[0]);
+    case 'all': return args.every(run);
+    case 'any': return args.some(run);
+    case 'in': return run(args[1]).includes(run(args[0]));
+    case 'coalesce': { for (const sub of args) { const value = run(sub); if (value !== null) return value } return null }
+    case 'concat': return args.map(sub => run(sub) ?? '').join('');
+    case 'match': { const [input, labels, hit, miss] = args; assert.equal(args.length, 4, 'match 는 목록 하나만'); return [labels].flat().includes(run(input)) ? run(hit) : run(miss) }
+    default: throw new Error(`계산기에 없는 식 ${op}`);
+  }
+}
+
+test('가게 목록 떼기: 뗀 필터로 읽고 keeps 로 거른 것이 원래 필터의 답과 같고, 목록만 바뀌면 뗀 필터는 그대로다', () => {
+  const filters = new Map([[OSM_SHOP_LAYER, osmShopFilter(['has', 'name'])], [SHOP_LAYER, ['has', 'name']]]), sources = new Set([SHOP_SOURCE]);
+  const map = { getLayer: id => filters.has(id) ? { id } : undefined, getSource: id => sources.has(id) ? {} : undefined, setFilter: (id, filter) => filters.set(id, filter) };
+  const features = [];
+  for (const name of ['가집', '나집', '다집', undefined]) for (const branch of [undefined, '본점']) for (const floor of [undefined, '1', '2']) for (const cls of [undefined, 'cafe', 'park'])
+    features.push({ type: 1, id: features.length % 7 ? features.length : undefined, properties: { ...(name && { name }), ...(branch && { branch }), ...(floor && { floor }), ...(cls && { class: cls }) } });
+  const ask = filter => features.filter(feature => evaluate(filter, feature));
+  const same = id => {
+    const filter = filters.get(id), { base, keeps } = splitPicked(filter);
+    assert.ok(keeps, id);
+    const usable = ask(filter);
+    assert.deepEqual(ask(base).filter(({ properties, id: number }) => keeps(pickTag(properties, number))), usable);
+    assert.ok(usable.length > 0 && usable.length < ask(base).length);
+    return JSON.stringify(base);
+  };
+  hideShops(map, ['가집|'], new Set(), 'a'); const first = same(SHOP_LAYER);
+  hideShops(map, ['가집|', '나집|본점'], new Set(), 'b'); assert.equal(same(SHOP_LAYER), first);
+  showOsmShops(map, [1, 4], new Set([1, 4]), 'a'); const second = same(OSM_SHOP_LAYER);
+  showOsmShops(map, [8, 10, 19], new Set([8, 10, 19]), 'b'); assert.equal(same(OSM_SHOP_LAYER), second);
+  showOsmShops(map, null); hideShops(map, [], new Set(), 'c');
+  assert.equal(splitPicked(['has', 'name']).keeps, null); assert.equal(splitPicked(undefined).base, undefined);
 });

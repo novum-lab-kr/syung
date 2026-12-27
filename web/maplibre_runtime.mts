@@ -26,7 +26,7 @@ import {createSmoothTarget} from './map/smooth_target.mts';   // 휴대폰 롤�
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
 import {registerTransitLayers,registerLocationLayers,registerExitLayers,addBasemap as addBasemapLayers,BASEMAP_LAYERS,placeNameKeys,poiKind} from './map/layers.mts';   // 정적 층 등록 · 바탕 지도
 import {setBuildingKind,BUILDING_NAME_LAYER,BUILDING_SOURCE,type BuildingKind} from './map/buildings.mts';import {buildingHeightM,nearBox as nearBuildings,squeezeHeight} from './map/building_props.mts';   // 지도 건물 source 'bld'(수도권 국토부 · 그 밖 OpenFreeMap) · 건물 높이 규칙 — layers.mts · draw.mts 가 부르니 같은 단계에서 요청
-import './map/real_roads.mts';import './map/tile_stamp.mts';import './map/tile_refilter.mts';import './city/road_width.mts';import './map/tile_jobs.mts';import './map/building_merge.mts';import {shopName} from './map/shops.mts';import './map/sidewalks.mts';import './map/tilejson.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 · 타일 셈 Worker 창구 · 건물 타일 합치기 · 공공 상가정보 가게 층 — layers · 도시 생활 · 버스 · tile_jobs 가 부른다: 같은 단계에서 요청)
+import {capTileCache} from './map/tile_cache.mts';import './map/real_roads.mts';import './map/tile_stamp.mts';import './map/tile_refilter.mts';import './city/road_width.mts';import './map/tile_jobs.mts';import './map/building_merge.mts';import {shopName} from './map/shops.mts';import './map/sidewalks.mts';import './map/tilejson.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 · 타일 셈 Worker 창구 · 건물 타일 합치기 · 공공 상가정보 가게 층 — layers · 도시 생활 · 버스 · tile_jobs 가 부른다: 같은 단계에서 요청)
 import './lib/place-name.mts';import './lib/romanize.mts';import './lib/katakana.mts';import './lib/label-lines.mts';   // (외국어 화면 가게 이름 로마자 — layers 가 부른다: 같은 단계에서 요청)
 import {ownGpsWatch,type GpsWatchControl} from './map/gps_watch.mts';   // 내 위치 단추의 GPS 옵션(켤 때마다 · 타고 가기 낮춤)
 import {createMapTheme} from './map/theme.mts';   // 테마 · 지도 색 · 해 위치 아이콘
@@ -148,7 +148,7 @@ type CityStyleMap=import('./city/style.mts').CityStyleMap;
 type RuntimePlan=Omit<TrainPlan,'hold'|'creep'|'glide'>&{hold?:number|null;creep?:TrainPlan['creep']|null;glide?:TrainPlan['glide']|null;m?:number;blend?:{at:number;x:number;y:number}|null};
 interface Pose{dist:number;moving:boolean;stand?:{t:number;dur:number;st:MapStation}|null}
 // 승강장 자리(buildStationFeatures): 선 · 노선 칸 · 폭(m) · 승강장 몫 — 리본은 가운데 · 반 길이 · 출구 쪽 통로 끝도
-interface Rect{coords:LngLat[];offset:number;widthM:number;plat:number;center?:LngLat;half?:number;reach?:LngLat|null;ends?:[Merc,Merc]}
+interface Rect{coords:LngLat[];offset:number;widthM:number;plat:number;center?:LngLat;half?:number;reach?:LngLat|null;ends?:[Merc,Merc];ribbon?:{M:Merc[];cum:number[]}}
 // track_shapes.json(pipeline/build_track_shapes.py) — 옛 판은 edges 없이 이 묶음 자체가 edges
 interface TrackShapes{edges?:Record<string,LngLat[]>;stops?:Record<string,LngLat>;stopDirs?:Record<string,LngLat>;stopHalf?:Record<string,number>;platformHalf?:Record<string,number>;stopWidth?:Record<string,number>;stopReach?:Record<string,LngLat>}
 // 점검 창구(window.__subwayWebGL — 점검 스크립트가 쓴다) · 해 시각 미리 보기(__sunTime)
@@ -417,6 +417,7 @@ function repaintSoon(ms:number){const at=performance.now()+ms;if(repaintTimer&&r
 // 한자 · 가나를 기기 글꼴로 그릴 때 그 언어 글꼴을 앞에(한국어 글꼴로 그리면 일본 · 중국 글자 모양이 어긋난다) — 한글은 뒤의 한국어 글꼴로
 const IDEOGRAPH_FONTS:Record<ReturnType<typeof lang>,string>={ko:'',en:'',ja:'"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",','zh-Hans':'"PingFang SC","Noto Sans SC","Microsoft YaHei",','zh-Hant':'"PingFang TC","Noto Sans TC","Microsoft JhengHei",'};
 const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:IDEOGRAPH_FONTS[lang()]+'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:45,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!PHONE&&!ANDROID&&!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':tr('내 위치 찾기'),'GeolocateControl.LocationNotAvailable':tr('내 위치를 쓸 수 없어요')}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). 휴대폰은 끈다 — 발열 · 배터리(사선에 작은 계단이 보이는 것을 보고 사용자가 고름, 2026-12-25). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
+if(PHONE)capTileCache(map,{roads:8,bld:8});   // 화면 밖 도로 · 건물 타일은 8장까지만(까닭 · 숫자는 map/tile_cache.mts)
 // 휴대폰 롤코 1인칭: 타는 동안만 지도 캔버스도 매끈하게(rider onRide 가 켜고 끈다). 안드로이드 지도 캔버스는 전부터 꺼져 있던 대로 둔다
 const rideSmooth=PHONE&&!ANDROID&&!location.hash.includes('noaa')?createSmoothTarget(map.getCanvas().getContext('webgl2') as WebGL2RenderingContext):null;
 if(rideSmooth){map.on('render',()=>rideSmooth.show());map.on('resize',()=>rideSmooth.fit())}
@@ -726,7 +727,8 @@ function xrayPlatforms(X:XrayPack,inV:(x:number,y:number)=>boolean,m:number,unit
     const [P,Q]=r.ends??=[maplibregl.MercatorCoordinate.fromLngLat(c[0]!),maplibregl.MercatorCoordinate.fromLngLat(c[c.length-1]!)],cx=(P.x+Q.x)/2,cy=(P.y+Q.y)/2;if(!inV(cx,cy))continue;
     const h=cityViaduct.stationH(line,id)*m,box={z0:h-X.platformBelowM*m,z1:h+X.platformAboveM*m,w:(Math.max(r.widthM||0,10)/2+X.platformMarginM)*m+Math.abs(r.offset||0)*unit,m};
     if(r.center&&c.length>2){   // 리본(선로 따라 휜 승강장): 호를 고르게 pieceM 이하 조각으로 — 건물 층이 조각을 다시 자르지 않게(곧은 막대와 같은 조각 수)
-      const M=c.map(q=>maplibregl.MercatorCoordinate.fromLngLat(q)),cum=[0];for(let j=1;j<M.length;j++)cum.push(cum[j-1]!+Math.hypot(M[j]!.x-M[j-1]!.x,M[j]!.y-M[j-1]!.y));
+      let ribbon=r.ribbon;if(!ribbon){const M=c.map(q=>maplibregl.MercatorCoordinate.fromLngLat(q)),cum=[0];for(let j=1;j<M.length;j++)cum.push(cum[j-1]!+Math.hypot(M[j]!.x-M[j-1]!.x,M[j]!.y-M[j-1]!.y));ribbon=r.ribbon={M,cum}}
+      const {M,cum}=ribbon;
       const total=cum.at(-1)!,n=Math.max(1,Math.ceil(total/((X.pieceM||30)*m*.98)));let j=1;
       const at=(s:number):[number,number]=>{while(j<M.length-1&&cum[j]!<s)j++;const A=M[j-1]!,B=M[j]!,u=Math.max(0,Math.min(1,(s-cum[j-1]!)/((cum[j]!-cum[j-1]!)||1)));return [A.x+(B.x-A.x)*u,A.y+(B.y-A.y)*u]};
       let a=at(0);for(let i=1;i<=n;i++){const b=at(total*i/n);out.push({id:'s'+k+':'+i,ax:a[0],ay:a[1],bx:b[0],by:b[1],...box});a=b}
@@ -736,11 +738,12 @@ function xrayPlatforms(X:XrayPack,inV:(x:number,y:number)=>boolean,m:number,unit
   return out}
 // 고가가 지나는 건물(city/through_buildings — 낙원상가 같은 관통 건물): 그 안을 지나는 고가 길도 상자로 — 지붕 · 앞벽이 고가를 덮던 것을 유리로 비친다
 // (2026-12-13 사용자 「5호선 고가가 낙원상가에 가림」). 높이는 고가 바닥 밑 ~ 열차 지붕 위, 폭은 상판(두 줄 차로 + 열차 폭) + 승강장 여백
+const xrayPaths=new WeakMap<object,Merc[]>();   // 관통 건물 길의 지도 좌표 — 미는 동안 프레임마다 다시 바꾸지 않는다(자료는 안 바뀐다)
 function xrayThrough(X:XrayPack,inV:(x:number,y:number)=>boolean,m:number,unit:number,zoom:number){
   const out:XrayBox[]=[],T=cityBuildings!.through,seen=new Set<object>();if(!T)return out;
   const bodyPx=trainBodyPx(zoom),lane=cityViaduct.train(zoom,bodyPx).lanePx,w=X.platformMarginM*m+(lane+bodyPx)*unit;
   let n=0;for(const list of [...T.byId.values(),...T.byRing.values()])for(const e of list){if(seen.has(e)||!e.path)continue;seen.add(e);n++;
-    const P=e.path.map(q=>maplibregl.MercatorCoordinate.fromLngLat(q));if(!P.some(q=>inV(q.x,q.y)))continue;
+    let P=xrayPaths.get(e.path);if(!P)xrayPaths.set(e.path,P=e.path.map(q=>maplibregl.MercatorCoordinate.fromLngLat(q)));if(!P.some(q=>inV(q.x,q.y)))continue;
     for(let i=1;i<P.length;i++){const A=P[i-1]!,B=P[i]!;out.push({id:'h'+n+':'+i,ax:A.x,ay:A.y,bx:B.x,by:B.y,z0:(e.railM-X.trainBelowM)*m,z1:(e.railM+X.trainAboveM)*m,w,m})}}
   return out}
 // 열차: 가운데 자리는 간격 맞추기 · 열차 층과 같이 쓰고(trainMid), 두 역 상자가 화면 여백 밖인 열차는 자리를 셈하지 않는다(nearBox)

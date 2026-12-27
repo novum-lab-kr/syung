@@ -10,14 +10,17 @@ interface StampTile { latestFeatureIndex?:{ rawTileData?:object | null } | null 
 interface StampManager { getRenderableIds?():string[]; getTileByID?(id:string):StampTile | undefined }
 export type TileStamp = (sourceId:string) => string | null;
 
-export function createTileStamp(map:object):TileStamp {
+const createNumbers = ():((thing:object) => number) => {
   const numbers = new WeakMap<object, number>();
   let last = 0;
-  const numberOf = (thing:object):number => {
+  return thing => {
     let found = numbers.get(thing);
     if (!found) { found = ++last; numbers.set(thing, found) }
     return found;
   };
+};
+export function createTileStamp(map:object):TileStamp {
+  const numberOf = createNumbers();
   return sourceId => {
     const manager = (map as { style?:{ tileManagers?:Record<string, StampManager | undefined> } }).style?.tileManagers?.[sourceId];
     if (!manager?.getRenderableIds || !manager.getTileByID) return null;
@@ -65,5 +68,51 @@ export function createTileReader(map:Pick<MapLibre, 'querySourceFeatures'>):Tile
     }
     if (full === null) kept.delete(slot); else kept.set(slot, { version: full, parts });
     return found;
+  };
+}
+
+// 고른 타일만 묻기: map.querySourceFeatures 와 같은 feature 를 지금 그리는 타일 가운데 keys('z/x/y')의 것만 받는다. 안쪽 칸이 없으면 null = 모른다 → 부르는 쪽이 전부 묻는다
+//  (도시 생활은 아직 안 지은 칸 하나를 물으려고 화면의 타일 모두의 길 · 건물을 feature 로 만들었다 — 2026-12-27)
+interface KeyedTile extends StampTile { tileID?:{ canonical:{ z:number; x:number; y:number } }; querySourceFeatures?(result:GeoJSONFeature[], query:object):void }
+const drawnTiles = (map:object, sourceId:string):Map<string, KeyedTile> | null => {
+  const manager = (map as { style?:{ tileManagers?:Record<string, { getRenderableIds?():string[]; getTileByID?(id:string):KeyedTile | undefined } | undefined> } }).style?.tileManagers?.[sourceId];
+  if (!manager?.getRenderableIds || !manager.getTileByID) return null;
+  const found = new Map<string, KeyedTile>();
+  for (const id of manager.getRenderableIds()) {
+    const tile = manager.getTileByID(id);
+    if (!tile?.tileID || !tile.querySourceFeatures) return null;
+    const { z, x, y } = tile.tileID.canonical, key = `${z}/${x}/${y}`;
+    if (!found.has(key)) found.set(key, tile);   // (같은 타일이 두 번 그려지면 한 번만 — maplibre 와 같다)
+  }
+  return found;
+};
+export function queryTiles(map:object, sourceId:string, sourceLayer:string, keys:ReadonlySet<string>):GeoJSONFeature[] | null {
+  const tiles = drawnTiles(map, sourceId);
+  if (!tiles) return null;
+  const features:GeoJSONFeature[] = [];
+  for (const [key, tile] of tiles) if (keys.has(key)) tile.querySourceFeatures!(features, { sourceLayer });
+  return features;
+}
+
+// 지난번 뒤로 받은 자료가 바뀐 타일만 읽기(버스 도로망 — 멈출 때마다 화면의 도로를 모두 다시 풀었다 · 2026-12-27).
+// 첫 source 의 타일마다, 같은 타일의 source 원자료 가운데 하나라도 바뀌었으면 changed 에 넣고 모든 source 를 다시 읽는다(둘이 늦게 따로 오면 두 번).
+//  · keys: 지금 그리는 첫 source 의 타일(차례 그대로) · 화면에서 나갔다 오면 다시 바뀐 것으로 본다 · null = 모른다 → 부르는 쪽이 전부 묻는다
+export interface ChangedTiles { keys:string[]; changed:Set<string>; features:GeoJSONFeature[][] }
+export function createChangedTiles(map:object, sources:readonly (readonly [sourceId:string, sourceLayer:string])[]):() => ChangedTiles | null {
+  const numberOf = createNumbers();
+  let before = new Map<string, string>();
+  return () => {
+    const drawn = sources.map(([sourceId]) => drawnTiles(map, sourceId)), first = drawn[0];
+    if (!first) { before = new Map(); return null }
+    const now = new Map<string, string>(), changed = new Set<string>();
+    for (const [key, tile] of first) {
+      if (!tile.latestFeatureIndex?.rawTileData) continue;   // (아직 안 온 타일)
+      const stamp = drawn.map(tiles => { const raw = tiles?.get(key)?.latestFeatureIndex?.rawTileData; return raw ? numberOf(raw) : 0 }).join();
+      if (before.get(key) !== stamp) changed.add(key);
+      now.set(key, stamp);
+    }
+    const features = sources.map(([sourceId, sourceLayer]) => changed.size ? queryTiles(map, sourceId, sourceLayer, changed) ?? [] : []);
+    before = now;   // (다 읽은 뒤에 — 읽다가 던지면 다음에 다시 바뀐 것으로 본다)
+    return { keys: [...now.keys()], changed, features };
   };
 }

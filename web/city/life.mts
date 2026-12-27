@@ -25,6 +25,7 @@ import { RoadGraph, TrafficSim, VehicleRenderer, compileProgram, hashi, visibleR
 import type { Box, Edge, RoadLine, TrafficPack, Visible } from './traffic.mts';
 import type { MapGeoJSONFeature } from 'maplibre-gl';
 import { roadAreaIndex, measureLines } from './road_width.mts';
+import { queryTiles } from '../map/tile_stamp.mts';
 
 type Theme = 'light' | 'dark';
 type Hex = string;
@@ -437,6 +438,8 @@ type PersonUniform = 'u_matrix' | 'u_mu' | 'u_time' | 'u_unit' | 'u_right' | 'u_
 type Uniforms<K extends string> = Record<K, WebGLUniformLocation | null>;
 interface Mesh { b:WebGLBuffer; n:number }
 interface LampLook { va:WebGLVertexArrayObject; mesh:Mesh }
+// 격자 칸 열쇠(칸 짓기의 길 · 철길 · 산책로 · 건물 격자): 나무 · 사람 자리 하나마다 9~25칸을 물어 글자 열쇠면 칸 하나에 수십만 개가 생겼다(2026-12-27). 칸 번호는 ±52만 안
+const gridKey = (cx:number, cy:number):number => cx * 1048576 + cy;
 export class CityLife {
   // 필드는 선언만(declare — 실행 코드 없음, 값은 constructor · init · _init · render 가 넣는다)
   declare pack:LifePack; declare exits:() => XY[]; declare deck:(x:number, y:number, r:number) => ExitDeck; declare cells:Map<string, LifeCell>; declare graph:RoadGraph;
@@ -527,17 +530,19 @@ export class CityLife {
     return out;
   }
   // the tiles' features by cell: queried for every source layer at once, at most every 400 ms, only while a cell waits
-  gather():Map<string, CellFeatures> {
+  // keys: 물을 칸(타일 열쇠)만 — 화면의 다른 타일(이미 지은 칸)은 feature 를 만들지 않는다. 안쪽 칸이 없는 지도(시험의 가짜 지도)면 전부 묻는다
+  gather(keys:ReadonlySet<string> = new Set()):Map<string, CellFeatures> {
     const map = this.map, by = new Map<string, CellFeatures>(), key = (f:Feature) => { const t = f.tile; return t ? `${t.z}/${t.x}/${t.y}` : '' };
     // 칸 하나를 길 · 물 · 땅('ofm')과 건물('bld') 두 source 에서 모은다 — 한쪽만 와 있으면 다른 쪽이 빈 채로 칸을 지어(건물이 없으면 사람 · 나무가 건물 안에,
     // 길이 없으면 칸이 빈 채로) 다시 짓지 않으니, 둘 다 다 올 때까지 빈 것(칸은 다시 묻는다). 모드 전환으로 'bld' 가 잠깐 없으면 던진다
     // 길 폭을 잴 실폭도로 면 'roads' 도 다 올 때까지(안 오면 등급 폭으로 지어 다시 짓지 않는다)
     try { if (map.isSourceLoaded?.('ofm') === false || map.isSourceLoaded?.('bld') === false || map.isSourceLoaded?.('roads') === false) return by } catch { return by }
+    const ask = (source:string, sourceLayer:string):Feature[] => (queryTiles(map, source, sourceLayer, keys) as Feature[] | null) ?? map.querySourceFeatures(source, { sourceLayer });
     for (const layer of ['transportation', 'building', 'water', 'landcover', 'landuse', 'poi'] as const) {
-      let fs:Feature[] = []; try { fs = map.querySourceFeatures(layer === 'building' ? 'bld' : 'ofm', { sourceLayer: layer }) } catch { }   // 건물은 지도 건물 source 'bld'(map/buildings.mts — 같은 z14 타일 열쇠)
+      let fs:Feature[] = []; try { fs = ask(layer === 'building' ? 'bld' : 'ofm', layer) } catch { }   // 건물은 지도 건물 source 'bld'(map/buildings.mts — 같은 z14 타일 열쇠)
       for (const f of fs) { const k = key(f); if (!k) continue; let g = by.get(k); if (!g) by.set(k, g = { transportation: [], building: [], water: [], landcover: [], landuse: [], poi: [] }); g[layer].push(f) }
     }
-    { let fs:Feature[] = []; try { fs = map.querySourceFeatures('roads', { sourceLayer: 'road' }) } catch { }   // (같은 z14 타일 열쇠 — source 줌 13~14)
+    { let fs:Feature[] = []; try { fs = ask('roads', 'road') } catch { }   // (같은 z14 타일 열쇠 — source 줌 13~14)
       for (const f of fs) { const g = by.get(key(f)); if (g) (g.road || (g.road = [])).push(f) } }
     return by;
   }
@@ -568,31 +573,31 @@ export class CityLife {
     const G = yield* this.graph.addCellGen(cell.key, lines, box), edges = G.edges; cell.inGraph = true;
     yield;
     // a grid of edge segments for "how close is the nearest street"
-    const SG = new Map<string, [Edge, number][]>(), SC = 20, sk = (x:number, y:number) => Math.floor(x / SC) + ',' + Math.floor(y / SC);
+    const SG = new Map<number, [Edge, number][]>(), SC = 20, sk = (x:number, y:number) => gridKey(Math.floor(x / SC), Math.floor(y / SC));
     for (const e of edges) for (let i = 0; i + 1 < e.xs.length; i++) { const x0 = Math.min(e.xs[i]!, e.xs[i + 1]!), x1 = Math.max(e.xs[i]!, e.xs[i + 1]!), y0 = Math.min(e.ys[i]!, e.ys[i + 1]!), y1 = Math.max(e.ys[i]!, e.ys[i + 1]!);
-      for (let cx = Math.floor(x0 / SC); cx <= Math.floor(x1 / SC); cx++) for (let cy = Math.floor(y0 / SC); cy <= Math.floor(y1 / SC); cy++) { const k = cx + ',' + cy; let a = SG.get(k); if (!a) SG.set(k, a = []); a.push([e, i]) } }
+      for (let cx = Math.floor(x0 / SC); cx <= Math.floor(x1 / SC); cx++) for (let cy = Math.floor(y0 / SC); cy <= Math.floor(y1 / SC); cy++) { const k = gridKey(cx, cy); let a = SG.get(k); if (!a) SG.set(k, a = []); a.push([e, i]) } }
     yield;
     const segDist = (x:number, y:number, e:Edge, i:number) => { const ax = e.xs[i]!, ay = e.ys[i]!, dx = e.xs[i + 1]! - ax, dy = e.ys[i + 1]! - ay, l2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); return Math.hypot(ax + dx * u - x, ay + dy * u - y) };
     // clear of every street but `self` by `margin` beyond its half width?
     const roadClear = (x:number, y:number, self:Edge | null, margin:number) => { const cx = Math.floor(x / SC), cy = Math.floor(y / SC);
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [e, i] of SG.get((cx + dx) + ',' + (cy + dy)) || []) { if (e === self) continue; if (segDist(x, y, e, i) < e.width / 2 + Math.abs(e.shift || 0) + margin) return false } return true };   // 반쪽 길은 차도가 선에서 비켜난 만큼 넓게
-    const railGrid = new Map<string, [XY, XY][]>(); for (const pts of rails) for (let i = 0; i + 1 < pts.length; i++) { const k = sk((pts[i]![0] + pts[i + 1]![0]) / 2, (pts[i]![1] + pts[i + 1]![1]) / 2); let a = railGrid.get(k); if (!a) railGrid.set(k, a = []); a.push([pts[i]!, pts[i + 1]!]) }
-    const railClear = (x:number, y:number, m:number) => { const cx = Math.floor(x / SC), cy = Math.floor(y / SC); for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (const [A, B] of railGrid.get((cx + dx) + ',' + (cy + dy)) || []) { const ex = B[0] - A[0], ey = B[1] - A[1], l2 = ex * ex + ey * ey || 1, u = Math.max(0, Math.min(1, ((x - A[0]) * ex + (y - A[1]) * ey) / l2)); if (Math.hypot(A[0] + ex * u - x, A[1] + ey * u - y) < m) return false } return true };
-    const pathGrid = new Map<string, [XY, XY][]>(); for (const pth of paths) for (let i = 0; i + 1 < pth.pts.length; i++) { const A = pth.pts[i]!, B = pth.pts[i + 1]!; const k = sk((A[0]! + B[0]!) / 2, (A[1]! + B[1]!) / 2); let a = pathGrid.get(k); if (!a) pathGrid.set(k, a = []); a.push([A, B]) }
-    const pathClear = (x:number, y:number, m:number) => { const cx = Math.floor(x / SC), cy = Math.floor(y / SC); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [A, B] of pathGrid.get((cx + dx) + ',' + (cy + dy)) || []) { const ex = B[0] - A[0], ey = B[1] - A[1], l2 = ex * ex + ey * ey || 1, u = Math.max(0, Math.min(1, ((x - A[0]) * ex + (y - A[1]) * ey) / l2)); if (Math.hypot(A[0] + ex * u - x, A[1] + ey * u - y) < m) return false } return true };
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [e, i] of SG.get(gridKey(cx + dx, cy + dy)) || []) { if (e === self) continue; if (segDist(x, y, e, i) < e.width / 2 + Math.abs(e.shift || 0) + margin) return false } return true };   // 반쪽 길은 차도가 선에서 비켜난 만큼 넓게
+    const railGrid = new Map<number, [XY, XY][]>(); for (const pts of rails) for (let i = 0; i + 1 < pts.length; i++) { const k = sk((pts[i]![0] + pts[i + 1]![0]) / 2, (pts[i]![1] + pts[i + 1]![1]) / 2); let a = railGrid.get(k); if (!a) railGrid.set(k, a = []); a.push([pts[i]!, pts[i + 1]!]) }
+    const railClear = (x:number, y:number, m:number) => { const cx = Math.floor(x / SC), cy = Math.floor(y / SC); for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (const [A, B] of railGrid.get(gridKey(cx + dx, cy + dy)) || []) { const ex = B[0] - A[0], ey = B[1] - A[1], l2 = ex * ex + ey * ey || 1, u = Math.max(0, Math.min(1, ((x - A[0]) * ex + (y - A[1]) * ey) / l2)); if (Math.hypot(A[0] + ex * u - x, A[1] + ey * u - y) < m) return false } return true };
+    const pathGrid = new Map<number, [XY, XY][]>(); for (const pth of paths) for (let i = 0; i + 1 < pth.pts.length; i++) { const A = pth.pts[i]!, B = pth.pts[i + 1]!; const k = sk((A[0]! + B[0]!) / 2, (A[1]! + B[1]!) / 2); let a = pathGrid.get(k); if (!a) pathGrid.set(k, a = []); a.push([A, B]) }
+    const pathClear = (x:number, y:number, m:number) => { const cx = Math.floor(x / SC), cy = Math.floor(y / SC); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [A, B] of pathGrid.get(gridKey(cx + dx, cy + dy)) || []) { const ex = B[0] - A[0], ey = B[1] - A[1], l2 = ex * ex + ey * ey || 1, u = Math.max(0, Math.min(1, ((x - A[0]) * ex + (y - A[1]) * ey) / l2)); if (Math.hypot(A[0] + ex * u - x, A[1] + ey * u - y) < m) return false } return true };
     mark('graph+grids'); yield;
     // buildings: polygons on a grid, point-in-polygon with a margin to the walls
-    const polys:{ rings:XY[][]; box:number[] }[] = [], BG = new Map<string, number[]>(), BC = 30;
+    const polys:{ rings:XY[][]; box:number[] }[] = [], BG = new Map<number, number[]>(), BC = 30;
     const ringsOf = (g:Feature['geometry']):number[][][][] => g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
     let nb = 0; for (const f of F.building) { if (++nb % 12 === 0) yield; for (const poly of ringsOf(f.geometry)) { const rings = poly.map(r => r.map(c => toM(c[0]!, c[1]!))); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of rings[0]!) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]) }
       if (x1 < bx0 - 5 || x0 > bx1 + 5 || y1 < by0 - 5 || y0 > by1 + 5) continue; const id = polys.length; polys.push({ rings, box: [x0, y0, x1, y1] });
-      for (let cx = Math.floor((x0 - 2) / BC); cx <= Math.floor((x1 + 2) / BC); cx++) for (let cy = Math.floor((y0 - 2) / BC); cy <= Math.floor((y1 + 2) / BC); cy++) { const k = cx + ',' + cy; let a = BG.get(k); if (!a) BG.set(k, a = []); a.push(id) } } }
+      for (let cx = Math.floor((x0 - 2) / BC); cx <= Math.floor((x1 + 2) / BC); cx++) for (let cy = Math.floor((y0 - 2) / BC); cy <= Math.floor((y1 + 2) / BC); cy++) { const k = gridKey(cx, cy); let a = BG.get(k); if (!a) BG.set(k, a = []); a.push(id) } } }
     const pip = (x:number, y:number, rings:XY[][]) => { let inside = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const yi = r[i]![1], yj = r[j]![1]; if ((yi > y) !== (yj > y) && x < (r[j]![0] - r[i]![0]) * (y - yi) / (yj - yi) + r[i]![0]) inside = !inside } return inside };
     const edgeNear = (x:number, y:number, rings:XY[][], m:number) => { for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const ax = r[j]![0], ay = r[j]![1], dx = r[i]![0] - ax, dy = r[i]![1] - ay, l2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); if (Math.hypot(ax + dx * u - x, ay + dy * u - y) < m) return true } return false };
     const inGrid = (a:number[] | undefined, x:number, y:number, m:number) => { if (a) for (const id of a) { const P = polys[id]!, b = P.box; if (x < b[0]! - m || x > b[2]! + m || y < b[1]! - m || y > b[3]! + m) continue; if (pip(x, y, P.rings) || (m > 0 && edgeNear(x, y, P.rings, m))) return true } return false };
     // 격자는 건물 둘레 2 m 까지만 담는다 — 여유가 2 m 를 넘으면 그 둘레 칸도 본다(옆 칸 벽을 놓치지 않게 — 2 m 넘는 여유를 한 칸만 보면 경계 너머 벽을 놓쳤다, 리뷰 2026-12-13)
-    const inBuilding = (x:number, y:number, m:number) => { if (m <= 2) return inGrid(BG.get(Math.floor(x / BC) + ',' + Math.floor(y / BC)), x, y, m);
-      for (let cx = Math.floor((x - m) / BC); cx <= Math.floor((x + m) / BC); cx++) for (let cy = Math.floor((y - m) / BC); cy <= Math.floor((y + m) / BC); cy++) if (inGrid(BG.get(cx + ',' + cy), x, y, m)) return true; return false };
+    const inBuilding = (x:number, y:number, m:number) => { if (m <= 2) return inGrid(BG.get(gridKey(Math.floor(x / BC), Math.floor(y / BC))), x, y, m);
+      for (let cx = Math.floor((x - m) / BC); cx <= Math.floor((x + m) / BC); cx++) for (let cy = Math.floor((y - m) / BC); cy <= Math.floor((y + m) / BC); cy++) if (inGrid(BG.get(gridKey(cx, cy)), x, y, m)) return true; return false };
     cell.inBuilding = inBuilding;   // kept on the cell: the viaduct's piers ask it (CityLife.inBuilding)
     // 지하철 출구: 건물 안 · 벽에 붙은 표지는 가장 가까운 바깥으로(EXIT_CLEAR), 옮긴 자리를 셀에 둔다(CityLife.exitSpot)
     const exitSpots = new Map<string, XY>(), exitPts:XY[] = [];
@@ -764,7 +769,7 @@ export class CityLife {
     const due = pending.filter(c => !(c.retryAt! > now));   // (retryAt 이 없으면 undefined > now 는 false — 바로 물을 셀)
     // 끄는 동안(moving)에는 칸을 묻지도 짓지도 않는다 — 멈춘 뒤에 짓는다(짓는 칸이 남아 있으면 stillBuilding 이 프레임을 계속 부른다). 끌기 프레임의 12~16 % · 최장 400 ms 멈칫(2026-11-27 잼)
     if (!moving && due.length && now - this.lastQuery > 400) {
-      this.lastQuery = now; const by = this.gather();
+      this.lastQuery = now; const by = this.gather(new Set(due.map(c => c.key)));
       // a tile that is there but bare (water, say) is finished at once; one whose features have not come (not loaded yet, or
       // only in the padding — the map does not fetch what is off screen) is asked after again, less and less often, and is
       // built when they do come. (Settling for empty after a few tries left whole tiles bare after a pan: no trees, cars or people.)
@@ -940,7 +945,7 @@ export class CityLife {
   flush():number {
     if (!this.gl) return 0; let n = 0;
     for (let round = 0; round < 3; round++) {
-      const by = this.gather(); for (const c of this.cells.values()) if (c.state === 'pending') { const F = by.get(c.key); if (F && (F.transportation.length || F.building.length || F.landcover.length)) { c.state = 'building'; c.gen = this.build(c, F) } }
+      const by = this.gather(new Set([...this.cells.values()].filter(c => c.state === 'pending').map(c => c.key))); for (const c of this.cells.values()) if (c.state === 'pending') { const F = by.get(c.key); if (F && (F.transportation.length || F.building.length || F.landcover.length)) { c.state = 'building'; c.gen = this.build(c, F) } }
       for (const c of this.cells.values()) if (c.state === 'building' && c.gen) { let r; do { c.s0 = performance.now(); r = c.gen.next() } while (!r.done); c.gen = null; if (this.building === c) this.building = null; n++ }
       if (![...this.cells.values()].some(c => c.state === 'pending')) break;
     }

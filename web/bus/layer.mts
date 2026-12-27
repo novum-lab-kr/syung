@@ -6,13 +6,14 @@ import {buildBusPath, busPointAt, busPathSlice, busPathPasses, snapBusToPath, ne
   validCoordinate, intersects, contains} from './motion.mts';
 import {BusRenderer, busMercator, projectBusPoint, busModelScale, busPostScale, busStopGrowFrom} from './mesh.mts';
 import {BusRoadNetwork,busLinePointAt,busMetresPerPixel} from './roads.mts';
+import {createChangedTiles} from '../map/tile_stamp.mts';
 import {journeyCasingPaint,journeyRidePaint,journeyStopPaint} from '../lib/journey_map_style.mts';
 import {afterTurn} from '../ui/heading_up.mts';
 import type {ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, MapSourceDataEvent} from 'maplibre-gl';
 import type {FeatureCollection} from 'geojson';
 import type {Box, BusMotion, BusPath, BusPoint, LngLatPt} from './motion.mts';
 import type {BusItem} from './mesh.mts';
-import type {SnappedLine, LineSample} from './roads.mts';
+import type {SnappedLine, LineSample, RoadFeature, RoadAreaFeature} from './roads.mts';
 
 // 버스 자료 v1(/data/bus/routes.json · stops.json · /api/bus/live) 가운데 이 파일이 읽는 칸
 interface RawStop { id:unknown; name?:unknown; lng:number; lat:number; arsId?:string }
@@ -393,12 +394,16 @@ export function placeStopPosts(features:StopFeature[], exits:readonly LngLatPt[]
   // 겹침은 보이는 기둥끼리만 본다. 손가락 칸(44px)으로 보면 붙어 있는 정류장을 빼서 강남역 줌 16 에서 24곳 중 13곳이 안 보였다(2026-10-08 덕배).
   // 손가락 칸은 겹쳐도 된다: 누르면 가운데가 가장 가까운 정류장이 골라진다
   // 줌 16 부터는 기둥이 반쯤 겹치는 것까지 그린다: 기둥이 실제 크기(약 15 m)로 커져 13 m 떨어진 정류장(강남역7번출구 · 강남역.삼성전자)은 어느 줌에서도 하나만 보였다
+  const at:XY=[0,0];   // (모서리 하나 — project 는 읽기만 한다)
   const fits=(world:Readonly<XY>):Spot | null=>{
-    const points:ScreenPt[]=[];
-    for(const x of [-7.5,7.5])for(const y of [-7.5,7.5])for(const z of [0,25.5]){
-      const p=project([world[0]+(c*x-s*y)*scale*unit,world[1]+(s*x+c*y)*scale*unit],z*scale*unit);if(p)points.push(p);
+    // 기둥 상자 여덟 모서리의 화면 사각(하나라도 안 보이면 null). 지도를 미는 동안 매 장 · 정류장마다 돌아 배열 없이 셈한다(2026-12-27)
+    let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+    for(let corner=0;corner<8;corner++){
+      const x=corner&4?7.5:-7.5,y=corner&2?7.5:-7.5;at[0]=world[0]+(c*x-s*y)*scale*unit;at[1]=world[1]+(s*x+c*y)*scale*unit;
+      const p=project(at,(corner&1?25.5:0)*scale*unit);if(!p)return null;
+      left=Math.min(left,p.x);top=Math.min(top,p.y);right=Math.max(right,p.x);bottom=Math.max(bottom,p.y);
     }
-    if(points.length!==8)return null;const rectangle=bounds(points);
+    const rectangle:Rect=[left,top,right,bottom];
     if(!intersects(rectangle,[0,0,width,height]))return null;
     const spacing=pad(rectangle,2),base=project(world,0)!,postWidth=rectangle[2]-rectangle[0];
     const exit=occupied.find(r=>intersects(spacing,r));
@@ -464,6 +469,7 @@ class BusLayer {
   declare stopNote:string; declare followNote:(text:string)=>void; declare stopNoteTimer:Timer | undefined; declare roadSoon:(ms:number)=>void; declare roadTimer:Timer | undefined; declare roadData:(e:MapSourceDataEvent)=>void;
   declare lineZoom:number; declare roadLines:boolean; declare box:Box | undefined; declare checkDetail:boolean | null | undefined; declare loading:boolean; declare staticController:AbortController | null | undefined;
   declare exitCoordinates:LngLatPt[] | undefined; declare requestKey:string | null | undefined; declare liveController:AbortController | null | undefined; declare routeStates:Record<string, RouteState> | undefined;
+  declare changedRoads:ReturnType<typeof createChangedTiles>;   // 지난번 뒤로 바뀐 타일의 길만(refreshView)
   declare stopPlace:{ key:unknown[]; result:ReturnType<typeof placeStopPosts> } | undefined;   // 정류장 기둥 자리 기억(render)
   declare stopFeatures:StopFeature[] | undefined; declare ends:{ legs:BusLeg[]; data:BusData; map:Map<string, [number, number][]> } | undefined; declare look:string; size:BusSize='screen'; declare restoreFocus:HTMLElement | null | undefined;
   declare arrivals:Arrivals | null | undefined; declare arrivalTick:ReturnType<typeof setInterval> | 0 | undefined; declare arrivalTimer:Timer | undefined; declare arrivalController:AbortController | null | undefined;
@@ -473,7 +479,7 @@ class BusLayer {
     this.fetcher = (...args:Parameters<typeof fetch>) => fetcher(...args); // Window.fetch must not receive the BusLayer as its receiver.
     this.requestRender=requestRender;this.vehiclesOff=vehiclesOff;this.getExitCoordinates=getExitCoordinates;this.standAt=standAt;this.standKey=standKey;this.standFree=standFree;this.renderer=new BusRenderer();
     this.stopHits=[];this.requested=[];this.journeyLegs=[];this.journeyIds=[];this.ridden=null;this.watchId=null;this.routeOnly=false;
-    this.roads=new BusRoadNetwork();this.onRouteSelect=onRouteSelect;this.onFollow=onFollow;this.followedBus=followedBus;this.sheetPad=sheetPad;this.onFollowView=onFollowView;this.followOn=false;this.followUI=null;this.followKeys={};
+    this.roads=new BusRoadNetwork(phone?8:32);this.changedRoads=createChangedTiles(map,[['ofm','transportation'],['roads','road']]);this.onRouteSelect=onRouteSelect;this.onFollow=onFollow;this.followedBus=followedBus;this.sheetPad=sheetPad;this.onFollowView=onFollowView;this.followOn=false;this.followUI=null;this.followKeys={};
     this.stopView=null;this.stopFollow=null;this.stopCamera=null;   // 정류장 시트에서 고른 번호: 'follow'(곧 올 버스 따라가기) | 'route'(노선 전체) · 그 버스 · 번호를 누르기 전 카메라([정류장으로])
     this.theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
     this.enabled = false; this.disposed = false; this.data = null; this.visible = []; this.fleet = new Map(); this.hits = [];
@@ -613,7 +619,7 @@ class BusLayer {
     // 버스 켜기(enabled)는 늘 꺼져 있어, 노선을 고르기 전엔 도로가 비어 기둥이 차도 위에 섰다(강남역 줌 17.6 · 2026-12-13)
     const zoom=this.map.getZoom();
     if(zoom>=Math.min(BUS_ZOOM.buses,BUS_ROAD_LINE.from)&&(this.enabled||this.check||this.chosenIds().length||zoom>=BUS_ZOOM.stops)){
-      try{this.roads.update(this.map.querySourceFeatures?.('ofm',{sourceLayer:'transportation'})||[],this.map.querySourceFeatures?.('roads',{sourceLayer:'road'})||[]);}catch{/* Tiles may still be loading. */}   // 실폭도로 면으로 폭(도시 생활과 같은 셈 — 모든 모드)
+      try{const read=this.changedRoads();if(!read)this.roads.update(this.map.querySourceFeatures?.('ofm',{sourceLayer:'transportation'})||[],this.map.querySourceFeatures?.('roads',{sourceLayer:'road'})||[]);else if(read.changed.size)this.roads.update(read.features[0] as RoadFeature[],read.features[1] as RoadAreaFeature[],read.keys);}catch{/* Tiles may still be loading. */}   // 실폭도로 면으로 폭(도시 생활과 같은 셈 — 모든 모드)
     }
     this.exitCoordinates=this.getExitCoordinates().filter(p=>contains(this.box!,p));
     const canvas=this.map.getCanvas(),screen=this.map.project?{project:(p:LngLatPt)=>this.map.project!(p),width:canvas.clientWidth,height:canvas.clientHeight}:null;

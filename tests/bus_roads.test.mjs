@@ -173,3 +173,28 @@ test('실폭도로 반쪽 길: 차도가 선에서 비켜난 만큼 정류장도
   const [,y]=xy(n.kerbside(coord(0,-14.5)));assert.ok(y<-15.4,`y ${y}`);
 });
 
+
+test('쥐는 타일 수에 한도가 있다: 새 동네로 계속 가도 오래된 것부터 버리고, 지금 받은 타일은 한도를 넘어도 남긴다',()=>{
+  const X=13970,Y=6340,N=2**14,lon=x=>x/N*360-180,lat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/N)))*180/Math.PI;
+  const tileRoad=x=>({type:'Feature',tile:{z:14,x,y:Y},properties:{class:'primary'},geometry:{type:'LineString',coordinates:[[lon(x+.2),lat(Y+.5)],[lon(x+.8),lat(Y+.5)]]}});
+  const keys=n=>[...n.tiles.keys()].map(k=>Number(k.split('/')[1])-X),n=new BusRoadNetwork(4);
+  let most=0;
+  for(let i=0;i<40;i++){n.update([tileRoad(X+i),tileRoad(X+i+1)]);assert.ok(n.tiles.size<=4);most=Math.max(most,n.graph.edges.size);assert.ok(keys(n).includes(i)&&keys(n).includes(i+1),'지금 받은 타일은 있다')}
+  assert.deepEqual(keys(n),[37,38,39,40]);
+  const four=new BusRoadNetwork();four.update([37,38,39,40].map(i=>tileRoad(X+i)));
+  assert.equal(n.graph.edges.size,four.graph.edges.size,'버린 타일의 길은 그래프에도 남지 않는다');assert.ok(most<=four.graph.edges.size);
+  n.update([0,1,2,3,4,5].map(i=>tileRoad(X+i)));
+  assert.deepEqual(keys(n),[0,1,2,3,4,5]);
+});
+
+test('바뀐 타일만 받아도(drawn) 전부 받은 것과 같다: 안 바뀐 타일은 남고, 버리는 차례도 같다',()=>{
+  const X=13970,Y=6340,N=2**14,lon=x=>x/N*360-180,lat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/N)))*180/Math.PI;
+  const tileRoad=x=>({type:'Feature',tile:{z:14,x,y:Y},properties:{class:'primary'},geometry:{type:'LineString',coordinates:[[lon(x+.2),lat(Y+.5)],[lon(x+.8),lat(Y+.5)]]}});
+  const whole=new BusRoadNetwork(4),part=new BusRoadNetwork(4);let before=new Set();
+  for(const view of [[0,1,2],[1,2,3],[2,3,4],[0,1],[5,6,7,8,9,10],[9,10],[9,10],[0,9]]){
+    whole.update(view.map(i=>tileRoad(X+i)));
+    part.update(view.filter(i=>!before.has(i)).map(i=>tileRoad(X+i)),[],view.map(i=>`14/${X+i}/${Y}`));before=new Set(view);
+    assert.deepEqual([...part.tiles.keys()].sort(),[...whole.tiles.keys()].sort(),`화면 ${view}`);
+    assert.equal(part.graph.edges.size,whole.graph.edges.size);
+  }
+});

@@ -21,14 +21,17 @@ export function splitPoints(at:[number, number], lists:readonly (readonly number
 
 // 메시(삼각형 3개 단위 = stride 3개)를 칸으로 나눈다. world: 정점 i 의 지역 미터 (x, y)
 export function splitTriangles(data:Float32Array, stride:number, world:(index:number) => [number, number]):Cell<Float32Array>[] {
-  const groups = new Map<string, { floats:number[]; rect:Rect4 }>();
-  for (let i = 0; i < data.length; i += stride * 3) {
+  // 삼각형마다 칸 번호를 먼저 정하고 칸마다 딱 맞는 배열에 옮긴다 — 숫자 배열에 하나씩 넣으면 큰 건물 하나에 수십 MB 의 임시 배열이 생겼다(2026-12-27)
+  const groups = new Map<string, { count:number; at:number; rect:Rect4; items:Float32Array | null }>(), size = stride * 3, owner:{ count:number; at:number; rect:Rect4; items:Float32Array | null }[] = [];
+  for (let i = 0; i < data.length; i += size) {
     const a = world(i), b = world(i + stride), c = world(i + stride * 2), key = cellOf((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3);
-    let group = groups.get(key); if (!group) { group = { floats: [], rect: [Infinity, -Infinity, Infinity, -Infinity] }; groups.set(key, group) }
-    for (let k = 0; k < stride * 3; k++) group.floats.push(data[i + k]!);
-    for (const [x, y] of [a, b, c]) { const r = group.rect; r[0] = Math.min(r[0], x); r[1] = Math.max(r[1], x); r[2] = Math.min(r[2], y); r[3] = Math.max(r[3], y) }
+    let group = groups.get(key); if (!group) { group = { count: 0, at: 0, rect: [Infinity, -Infinity, Infinity, -Infinity], items: null }; groups.set(key, group) }
+    group.count++; owner.push(group);
+    const r = group.rect;
+    r[0] = Math.min(r[0], a[0], b[0], c[0]); r[1] = Math.max(r[1], a[0], b[0], c[0]); r[2] = Math.min(r[2], a[1], b[1], c[1]); r[3] = Math.max(r[3], a[1], b[1], c[1]);
   }
-  return [...groups.values()].map(group => ({ rect: group.rect, items: new Float32Array(group.floats) }));
+  owner.forEach((group, triangle) => { (group.items ??= new Float32Array(group.count * size)).set(data.subarray(triangle * size, (triangle + 1) * size), group.at); group.at += size });
+  return [...groups.values()].map(group => ({ rect: group.rect, items: group.items! }));
 }
 
 // 칸(사각 · 높이 zTop m)이 화면 밖이면 거짓 — 여덟 모서리가 모두 같은 쪽(왼 · 오 · 위 · 아래)으로 벗어나거나 모두 카메라 뒤면 그리지 않는다.

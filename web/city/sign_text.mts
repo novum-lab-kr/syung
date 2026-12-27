@@ -36,9 +36,10 @@ export function buildSignAtlas():{ data:Uint8Array; hWidth:Float32Array; vLen:Fl
   return { data, hWidth, vLen };
 }
 
-// 공공 시설 이름 간판 글자(2026-12-13): 낱말 묶음에 없는 이름(「먹골파출소」)을 칸 하나에 그때그때 쓴다. 칸 512 × 40 px, 2열 × 25줄 = 50칸
-// (1024 × 1024 한 채널 — buildings.mts 가 GL 마다 텍스처 한 장으로 두고 바뀐 칸만 올린다). 글자 크기는 가로 간판과 같은 꼴(칸 높이의 80 %)
-export const NAME_ATLAS = { size: 1024, W: 512, H: 40, cols: 2, slots: 50 };
+// 공공 시설 이름 간판 글자(2026-12-13): 낱말 묶음에 없는 이름(「먹골파출소」)을 칸 하나에 그때그때 쓴다. 칸 512 × 40 px, 2열 × 51줄 = 102칸
+// (1024 × 2048 한 채널 — buildings.mts 가 GL 마다 텍스처 한 장으로 두고 바뀐 칸만 올린다. 50칸일 때는 한 화면 이름이 최대 110개라 넘칠 때마다 매 프레임 다시 써서 1분에 3.7만 번 · 임시 배열 750 MB 였다 · 2026-12-27). 글자 크기는 가로 간판과 같은 꼴(칸 높이의 80 %)
+export const NAME_ATLAS = { size: 1024, height: 2048, W: 512, H: 40, cols: 2, slots: 102 };
+export const NAME_KIND = 128;   // u_name 한 칸 = (칸 번호 + 1) + 간판 종류 × 이 값 — 칸 수 + 1 보다 큰 2의 거듭제곱(셰이더가 비트로 나눈다)
 // 공공 시설 간판 모습(publicKind 1 경찰 · 2 우체국 · 3 소방 차례): 바탕 · 글자 · 왼쪽 표시 칸 바탕 · 표시 그림 색.
 // 근거(2026-12-13 — 위키미디어 공용 간판 사진 · 기관 상징 SVG 색 값):
 //  경찰 — 파랑 판 · 흰 글자 · 금색 상징(「Seoul Mapo Police Station Yeonnam Police Box.jpg」 · 「중곡2파출소.jpg」), 색 값은 경찰청 상징 파랑 #0054A6 · 노랑 #FFCB05

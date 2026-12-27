@@ -73,9 +73,10 @@ const BIG_NOT_SHOP:Expr = ['any', NOT_SHOP, ['==', ['get', 'subclass'], 'hospita
 const BUILDING_NAME_LAYER = 'bm-label-bld';   // map/buildings.mts 가 만드는 층
 export const buildingNameFilter = ():Expr => shopsQuiet ? ['all', ['has', 'label'], false] as unknown as Expr : ['has', 'label'];
 const osmKindOnly = (notShop:Expr):Expr[] => shopsQuiet && !shownKind ? [notShop] : kindOnly(OSM_ICON_EXPR);
+const FOREIGN_KEY:Expr = ['get', 'key'], OWN_KEY:Expr = ['concat', ['get', 'name'], '|', ['coalesce', ['get', 'branch'], '']];
 function shopFilter(foreign:boolean):Expr {
   if (shopsQuiet && !shownKind) return ['all', ['has', 'name'], false] as unknown as Expr;   // 상가정보 층은 모두 가게
-  const keyExpr:Expr = foreign ? ['get', 'key'] : ['concat', ['get', 'name'], '|', ['coalesce', ['get', 'branch'], '']];
+  const keyExpr = foreign ? FOREIGN_KEY : OWN_KEY;
   return ['all', ['has', 'name'], GROUND_EXPR, ...(hiddenKeys.size ? [['match', keyExpr, [...hiddenKeys], false, true] as unknown as Expr] : []), ...kindOnly(SHOP_ICON_EXPR)];
 }
 // 숨길 목록은 타일이 드나들 때마다 달라진다. 지금 있는 가게(present)의 보임이 그대로면 필터를 안 바꾸고, 바꿀 때는 답이 달라지는 타일만 다시 짓는다(tile_refilter.mts).
@@ -116,11 +117,34 @@ const BIG_POI_LAYER = 'bm-label-poi';   // 큰 곳(rank 앞자리) — 줄이지
 let shownOsm:ReadonlySet<number | string> | null = null, osmBase:Expr | null = null, bigBase:Expr | null = null;
 // 번호 고르기: 모두 숫자면 match(표에서 바로 찾기), 아니면 · 비었으면 in(목록 훑기)
 const pickedIds = (ids:(number | string)[]):Expr => ids.length && ids.every(id => Number.isSafeInteger(id)) ? ['match', ['id'], ids, true, false] as unknown as Expr : ['in', ['id'], ['literal', ids]];
+const NOT_REDUCED:Expr = ['!', ['in', ['get', 'class'], ['literal', OSM_REDUCED_CLASSES]]];
 export function osmShopFilter(base:Expr):Expr {
   osmBase = base;
   // 가게(OSM_REDUCED_CLASSES)만 고른 번호로 거르고 가게가 아닌 곳은 그대로 통과
-  const kept:Expr[] = shownOsm ? [['any', ['!', ['in', ['get', 'class'], ['literal', OSM_REDUCED_CLASSES]]], pickedIds([...shownOsm])]] : [], kind = osmKindOnly(NOT_SHOP);
+  const kept:Expr[] = shownOsm ? [['any', NOT_REDUCED, pickedIds([...shownOsm])]] : [], kind = osmKindOnly(NOT_SHOP);
   return kept.length || kind.length ? ['all', base, ...kept, ...kind] as Expr : base;
+}
+// 가게 층 필터 = 늘 같은 조건 + 지도가 멈출 때마다 바뀌는 목록(숨길 가게 · 고른 번호). 읽는 쪽(city/roof_labels.mts)이 목록을 떼고 읽어 두면 목록이 바뀌어도
+//  타일을 다시 풀지 않는다: 심시티 24초 밀기에서 이 두 층이 가게 55만 개를 풀어 8만 7천 개만 썼다(2026-12-26). keeps 가 뗀 목록과 같은 답을 낸다
+export interface PickTag { key:string; id:number | string | undefined; reduced:boolean }
+export const pickTag = (props:Readonly<Record<string, unknown>>, id:number | string | undefined):PickTag =>
+  ({ key: typeof props.key === 'string' ? props.key : shopKey(props), id, reduced: OSM_REDUCED_CLASSES.includes(String(props.class)) });
+export function splitPicked(filter:FilterSpecification | undefined):{ base:FilterSpecification | undefined; keeps:((tag:PickTag)=>boolean) | null } {
+  if (!Array.isArray(filter) || filter[0] !== 'all') return { base: filter, keeps: null };
+  const same = (one:unknown, other:Expr) => JSON.stringify(one) === JSON.stringify(other), tests:((tag:PickTag)=>boolean)[] = [];
+  const base = (filter as unknown[]).filter(part => {
+    if (!Array.isArray(part)) return true;
+    if (part[0] === 'match' && Array.isArray(part[2]) && part[3] === false && part[4] === true && (same(part[1], OWN_KEY) || same(part[1], FOREIGN_KEY))) {
+      const hidden = new Set<unknown>(part[2]); tests.push(tag => !hidden.has(tag.key)); return false;
+    }
+    if (part[0] === 'any' && part.length === 3 && same(part[1], NOT_REDUCED)) {
+      const [name, input, list] = part[2] as [string, unknown, unknown], ids = name === 'match' ? list : (list as unknown[] | undefined)?.[1];
+      if (!same(input, ['id']) || !Array.isArray(ids)) return true;
+      const shown = new Set<unknown>(ids); tests.push(tag => !tag.reduced || shown.has(tag.id)); return false;
+    }
+    return true;
+  });
+  return tests.length ? { base: base as unknown as FilterSpecification, keeps: tag => tests.every(test => test(tag)) } : { base: filter, keeps: null };
 }
 export function bigPoiFilter(base:Expr):Expr {
   bigBase = base;

@@ -58,9 +58,12 @@ export function busRoadLane(road:{ width:number; lanes:number; oneway:number; sh
 
 export class BusRoadNetwork {
   declare graph:RoadGraph; declare tiles:Map<string, string>; declare grid:Map<string, GridSeg[]>; declare cells:Set<number>; declare version:number;
-  constructor(){this.graph=new RoadGraph();this.tiles=new Map();this.grid=new Map();this.cells=new Set();this.version=0;}
+  // keep: 쥐고 있는 타일 수의 한도(휴대폰은 layer 가 줄여 넘긴다 — 한 칸이 약 1.5 MB, 새 동네로 계속 밀면 32칸까지 차 49 MB 가 늘었다 · 2026-12-26). 지금 받은 타일은 한도를 넘어도 버리지 않는다
+  declare keep:number;
+  constructor(keep=32){this.keep=keep;this.graph=new RoadGraph();this.tiles=new Map();this.grid=new Map();this.cells=new Set();this.version=0;}
   // areas: 실폭도로 면(바탕 지도 source 'roads' — 도시 생활과 같은 폭 셈 city/road_width.mts). 없으면 등급 폭 그대로
-  update(features:Iterable<RoadFeature>,areas:Iterable<RoadAreaFeature> | null=null){
+  // drawn: features 가 바뀐 타일 것뿐일 때 지금 그리는 타일 전부의 열쇠(map/tile_stamp.mts createChangedTiles) — 안 바뀐 타일은 쥔 것을 그대로 두고 버릴 차례만 뒤로 옮긴다
+  update(features:Iterable<RoadFeature>,areas:Iterable<RoadAreaFeature> | null=null,drawn:readonly string[]=[]){
     const areaBy=new Map<string, { rings:XY[][]; w:number }[]>();
     for(const f of areas||[]){
       const t=f.tile,g=f.geometry,w=Number(f.properties?.w);if(!t||t.z<14||!g)continue;
@@ -81,7 +84,8 @@ export class BusRoadNetwork {
         group.lines.push({...profile,pts:cs.map(metric)});
       }
     }
-    let changed=false;
+    let changed=false,kept=0;
+    for(const key of drawn){const old=groups.has(key)?undefined:this.tiles.get(key);if(old===undefined)continue;this.tiles.delete(key);this.tiles.set(key,old);kept++;}
     for(const [key,g] of groups){
       const polys=areaBy.get(key),signature=[...g.seen].sort().join('|')+(polys?`|areas:${polys.length}`:''),old=this.tiles.get(key);
       this.tiles.delete(key);this.tiles.set(key,signature);
@@ -94,7 +98,8 @@ export class BusRoadNetwork {
       const box:[number, number, number, number]=g.t?[(g.t.x/n-ORIGIN[0])/MU,(g.t.y/n-ORIGIN[1])/MU,((g.t.x+1)/n-ORIGIN[0])/MU,((g.t.y+1)/n-ORIGIN[1])/MU]:[-1e6,-1e6,1e6,1e6];
       this.graph.addCell(key,g.lines,box);changed=true;
     }
-    while(this.tiles.size>32){const key=this.tiles.keys().next().value!;this.tiles.delete(key);this.graph.removeCell(key);changed=true;}
+    const limit=Math.max(this.keep,groups.size+kept);   // 이번에 받은 것은 위에서 끝으로 옮겨져 있다 → 앞의 오래된 것부터 버린다
+    while(this.tiles.size>limit){const key=this.tiles.keys().next().value!;this.tiles.delete(key);this.graph.removeCell(key);changed=true;}
     if(!changed)return false;
     this.grid.clear();this.cells.clear();
     for(const e of this.graph.edges)for(let i=1;i<e.xs.length;i++){
