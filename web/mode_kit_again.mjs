@@ -6,6 +6,7 @@ import { passagePoints } from "./map/real_roads.mjs";
 import { PUBLIC_KIND, PUBLIC_MARK_PX, SCHOOL_TRACKING, nbhdUse, publicKind, publicSignName, schoolSignName, useGroup, villaName } from "./map/building_use.mjs";
 import { buildingBaseM, buildingHeightM, squeezeHeight } from "./map/building_props.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
+import { lookEdges, shaderLook, styledShaders } from "./lib/shader_look.mjs";
 import { compileProgram } from "./city/traffic.mjs";
 import { MERC_ORIGIN, MU, toM } from "./city/life.mjs";
 import { BULB_FS, BULB_PAL, BULB_TWINKLE, NEON, ORIGIN, RIBBON, RIBBON_FS, bulbSize, compile, hexRGB, lightsOff, lightsOn } from "./modes/coaster/night.mjs";
@@ -8551,9 +8552,60 @@ function cellInView(MT, mu, rect, zTop) {
 	}
 	return !(behind || outside);
 }
-var cellOf;
+function edgeMasks(data, stride, kindAt = -1) {
+	const triangles = Math.floor(data.length / (stride * 3)), masks = new Uint8Array(triangles), ids = /* @__PURE__ */ new Map(), corner = new Int32Array(triangles * 3), normals = new Float32Array(triangles * 3);
+	for (let vertex = 0; vertex < triangles * 3; vertex++) {
+		const at = vertex * stride, key = `${Math.round(data[at] * 1e3)},${Math.round(data[at + 1] * 1e3)},${Math.round(data[at + 2] * 1e3)}`;
+		let id = ids.get(key);
+		if (id === void 0) {
+			id = ids.size;
+			ids.set(key, id);
+		}
+		corner[vertex] = id;
+	}
+	for (let tri = 0; tri < triangles; tri++) {
+		const a = tri * 3 * stride, b = a + stride, c = b + stride;
+		const ux = data[b] - data[a], uy = data[b + 1] - data[a + 1], uz = data[b + 2] - data[a + 2], vx = data[c] - data[a], vy = data[c + 1] - data[a + 1], vz = data[c + 2] - data[a + 2];
+		const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, length = Math.hypot(nx, ny, nz) || 1;
+		normals.set([
+			nx / length,
+			ny / length,
+			nz / length
+		], tri * 3);
+	}
+	const count = ids.size, first = /* @__PURE__ */ new Map();
+	const sharp = (one, other) => Math.abs(normals[one * 3] * normals[other * 3] + normals[one * 3 + 1] * normals[other * 3 + 1] + normals[one * 3 + 2] * normals[other * 3 + 2]) < EDGE_COS || kindAt >= 0 && data[one * 3 * stride + kindAt] !== data[other * 3 * stride + kindAt];
+	for (let tri = 0; tri < triangles; tri++) for (let edge = 0; edge < 3; edge++) {
+		const from = corner[tri * 3 + (edge + 1) % 3], to = corner[tri * 3 + (edge + 2) % 3];
+		if (from === to) continue;
+		const key = Math.min(from, to) * count + Math.max(from, to), seen = first.get(key);
+		masks[tri] |= 1 << edge;
+		if (seen === void 0) {
+			first.set(key, tri * 4 + edge);
+			continue;
+		}
+		if (seen < 0) continue;
+		const other = seen >> 2;
+		if (!sharp(tri, other)) {
+			masks[tri] &= ~(1 << edge);
+			masks[other] &= ~(1 << (seen & 3));
+		}
+		first.set(key, -1);
+	}
+	return masks;
+}
+function withEdges(data, stride, kindAt = -1) {
+	const masks = edgeMasks(data, stride, kindAt), vertices = masks.length * 3, out = new Float32Array(vertices * (stride + 1));
+	for (let vertex = 0; vertex < vertices; vertex++) {
+		for (let k = 0; k < stride; k++) out[vertex * (stride + 1) + k] = data[vertex * stride + k];
+		out[vertex * (stride + 1) + stride] = masks[Math.floor(vertex / 3)];
+	}
+	return out;
+}
+var cellOf, EDGE_COS;
 var init_monument_cells = __esmMin((() => {
 	cellOf = (x, y) => `${Math.floor(x / 150)},${Math.floor(y / 150)}`;
+	EDGE_COS = .8;
 }));
 // dist/web/city/monument_torches.mjs
 function pushTri(data, a, b, c, kind, center) {
@@ -9094,7 +9146,12 @@ void main(){
 		groves = [];
 		init(gl) {
 			this.gl = gl;
-			this.p = compileProgram(gl, VS$10, FS$8);
+			this.program(gl);
+		}
+		program(gl) {
+			const { vs, fs } = styledShaders("grove", VS$10, FS$8);
+			this.look = shaderLook();
+			this.p = compileProgram(gl, vs, fs);
 			this.u = Object.fromEntries([
 				"u_matrix",
 				"u_mu",
@@ -9111,13 +9168,16 @@ void main(){
 			const gl = this.gl, at = toM(lngLat[0], lngLat[1]), cells = [];
 			for (const key of SPECIES) {
 				if (this.templates.has(key)) continue;
-				const data = buildTemplate(key), b = gl.createBuffer();
+				const data = buildTemplate(key), b = gl.createBuffer(), edge = gl.createBuffer(), masks = edgeMasks(data, TREE_STRIDE, 6);
 				gl.bindBuffer(gl.ARRAY_BUFFER, b);
 				gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+				gl.bindBuffer(gl.ARRAY_BUFFER, edge);
+				gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from({ length: masks.length * 3 }, (_, vertex) => masks[Math.floor(vertex / 3)]), gl.STATIC_DRAW);
 				let reach = 0;
 				for (let i = 0; i < data.length; i += TREE_STRIDE) reach = Math.max(reach, Math.hypot(data[i], data[i + 1]));
 				this.templates.set(key, {
 					b,
+					edge,
 					n: data.length / TREE_STRIDE,
 					reach: reach * TREE_SCALE_MAX
 				});
@@ -9170,6 +9230,9 @@ void main(){
 					gl.enableVertexAttribArray(3);
 					gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 16, 0);
 					gl.vertexAttribDivisor(3, 1);
+					gl.bindBuffer(gl.ARRAY_BUFFER, template.edge);
+					gl.enableVertexAttribArray(4);
+					gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 4, 0);
 					gl.bindVertexArray(null);
 					species.push({
 						va,
@@ -9190,6 +9253,10 @@ void main(){
 			});
 		}
 		render(gl, MT, { light, lit, dark, grow }) {
+			if (this.look !== shaderLook()) {
+				gl.deleteProgram(this.p);
+				this.program(gl);
+			}
 			const u = this.u;
 			gl.useProgram(this.p);
 			gl.uniformMatrix4fv(u.u_matrix, false, MT);
@@ -9224,7 +9291,10 @@ void main(){
 				gl.deleteBuffer(each.inst);
 				gl.deleteVertexArray(each.va);
 			}
-			for (const template of this.templates.values()) gl.deleteBuffer(template.b);
+			for (const template of this.templates.values()) {
+				gl.deleteBuffer(template.b);
+				gl.deleteBuffer(template.edge);
+			}
 			this.groves = [];
 			this.templates.clear();
 			gl.deleteProgram(this.p);
@@ -9381,11 +9451,10 @@ void main(){
 	Monuments = class {
 		trees = new PalaceTrees();
 		torches = new PalaceTorches();
-		init(gl) {
-			this.gl = gl;
-			this.disposed = false;
-			this.epoch++;
-			this.p = compileProgram(gl, VS$9, FS$7);
+		program(gl) {
+			const { vs, fs } = styledShaders("monument", VS$9, FS$7);
+			this.look = shaderLook();
+			this.p = compileProgram(gl, vs, fs);
 			this.u = Object.fromEntries([
 				"u_matrix",
 				"u_mu",
@@ -9398,6 +9467,12 @@ void main(){
 				"u_col",
 				"u_openingsOnly"
 			].map((name) => [name, gl.getUniformLocation(this.p, name)]));
+		}
+		init(gl) {
+			this.gl = gl;
+			this.disposed = false;
+			this.epoch++;
+			this.program(gl);
 			this.trees.init(gl);
 			this.torches.init(gl);
 			this.items = MONUMENTS.map((M) => {
@@ -9419,7 +9494,8 @@ void main(){
 		deferred = false;
 		palette = new Float32Array(COLORS.flatMap(hex$2));
 		mesh(item) {
-			if (item.mesh) return item.mesh;
+			const edges = lookEdges();
+			if (item.mesh && (item.mesh.edges || !edges)) return item.mesh;
 			if (this.disposed) return null;
 			const zone = item.M.zone, got = this.zones.get(zone), epoch = this.epoch;
 			if (!got || got instanceof Promise || got === "fail") {
@@ -9434,15 +9510,15 @@ void main(){
 					this.zones.set(zone, "fail");
 					console.warn("기념물 구역 못 받음", zone, error);
 				}));
-				return null;
+				return item.mesh;
 			}
 			if (this.builtThisFrame) {
 				this.deferred = true;
-				return null;
+				return item.mesh;
 			}
 			this.builtThisFrame = true;
-			const gl = this.gl, data = got.buildMonument(item.M.id), [cos, sin] = item.rot, chunks = [];
-			for (const piece of splitTriangles(data, 8, (index) => {
+			const gl = this.gl, plain = got.buildMonument(item.M.id), stride = edges ? 9 : 8, data = edges ? withEdges(plain, 8, 6) : plain, [cos, sin] = item.rot, chunks = [];
+			for (const piece of splitTriangles(data, stride, (index) => {
 				const px = data[index], py = data[index + 1];
 				return [item.x + px * cos - py * sin, item.y - (px * sin + py * cos)];
 			})) {
@@ -9468,20 +9544,34 @@ void main(){
 					]
 				]) {
 					gl.enableVertexAttribArray(loc);
-					gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 32, off * 4);
+					gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride * 4, off * 4);
+				}
+				if (edges) {
+					gl.enableVertexAttribArray(3);
+					gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride * 4, 32);
 				}
 				let top = 0;
-				for (let z = 2; z < piece.items.length; z += 8) if (piece.items[z] > top) top = piece.items[z];
+				for (let z = 2; z < piece.items.length; z += stride) if (piece.items[z] > top) top = piece.items[z];
 				gl.bindVertexArray(null);
 				chunks.push({
 					va,
 					b,
-					n: piece.items.length / 8,
+					n: piece.items.length / stride,
 					rect: piece.rect,
 					top
 				});
 			}
-			return item.mesh = { chunks };
+			if (item.mesh) this.free(item.mesh);
+			return item.mesh = {
+				chunks,
+				edges
+			};
+		}
+		free(mesh) {
+			for (const chunk of mesh.chunks) {
+				this.gl.deleteBuffer(chunk.b);
+				this.gl.deleteVertexArray(chunk.va);
+			}
 		}
 		palaceM = null;
 		gateM = null;
@@ -9554,6 +9644,10 @@ void main(){
 			if (grow <= 0) return;
 			const [cx, cy] = toM(center[0], center[1]);
 			const keep = (rect) => phone ? cityFarFade(Math.hypot(Math.max(rect[0] - cx, 0, cx - rect[1]), Math.max(rect[2] - cy, 0, cy - rect[3])), zoom) : 1;
+			if (this.look !== shaderLook()) {
+				gl.deleteProgram(this.p);
+				this.program(gl);
+			}
 			const u = this.u, palette = this.palette;
 			this.builtThisFrame = false;
 			this.deferred = false;
@@ -9609,10 +9703,7 @@ void main(){
 			this.epoch++;
 			this.zones.clear();
 			for (const item of this.items) if (item.mesh) {
-				for (const chunk of item.mesh.chunks) {
-					gl.deleteBuffer(chunk.b);
-					gl.deleteVertexArray(chunk.va);
-				}
+				this.free(item.mesh);
 				item.mesh = null;
 			}
 			gl.deleteProgram(this.p);
@@ -10436,9 +10527,10 @@ var CityLandmarks = class {
 		this.broken = false;
 		this.MT = /* @__PURE__ */ new Float32Array(16);
 	}
-	init(gl) {
-		this.gl = gl;
-		this.p = compileProgram(gl, VS$8, FS$6);
+	program(gl) {
+		const { vs, fs } = styledShaders("landmark", VS$8, FS$6);
+		this.look = shaderLook();
+		this.p = compileProgram(gl, vs, fs);
 		this.u = Object.fromEntries([
 			"u_matrix",
 			"u_mu",
@@ -10465,6 +10557,10 @@ var CityLandmarks = class {
 			"u_blue",
 			"u_stoneB"
 		].map((n) => [n, gl.getUniformLocation(this.p, n)]));
+	}
+	init(gl) {
+		this.gl = gl;
+		this.program(gl);
 		this.items = LANDMARKS.map((L) => {
 			const [x, y] = toM(L.lngLat[0], L.lngLat[1]), a = L.seamDeg * Math.PI / 180;
 			return {
@@ -10604,7 +10700,12 @@ var CityLandmarks = class {
 		const MT = this.MT;
 		for (let i = 0; i < 16; i++) MT[i] = matrix[i];
 		for (let r = 0; r < 4; r++) MT[12 + r] = matrix[r] * MERC_ORIGIN.x + matrix[4 + r] * MERC_ORIGIN.y + matrix[12 + r];
-		const az = (sun?.azimuth ?? 225) * Math.PI / 180, el = Math.max(sun?.elevation ?? 42, 12) * Math.PI / 180, C = LOOK$1[dark ? "dark" : "light"], u = this.u;
+		const az = (sun?.azimuth ?? 225) * Math.PI / 180, el = Math.max(sun?.elevation ?? 42, 12) * Math.PI / 180, C = LOOK$1[dark ? "dark" : "light"];
+		if (this.look !== shaderLook()) {
+			gl.deleteProgram(this.p);
+			this.program(gl);
+		}
+		const u = this.u;
 		gl.useProgram(this.p);
 		gl.uniformMatrix4fv(u.u_matrix, false, MT);
 		gl.uniform1f(u.u_mu, MU);

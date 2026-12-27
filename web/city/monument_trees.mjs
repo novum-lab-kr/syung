@@ -1,6 +1,7 @@
+import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { compileProgram } from "./traffic.mjs";
 import { MU, toM } from "./life.mjs";
-import { splitPoints } from "./monument_cells.mjs";
+import { edgeMasks, splitPoints } from "./monument_cells.mjs";
 // web/city/monument_trees.mts
 var TREE_COLORS = [
 	"#5B4A3A",
@@ -209,7 +210,12 @@ var PalaceTrees = class {
 	groves = [];
 	init(gl) {
 		this.gl = gl;
-		this.p = compileProgram(gl, VS, FS);
+		this.program(gl);
+	}
+	program(gl) {
+		const { vs, fs } = styledShaders("grove", VS, FS);
+		this.look = shaderLook();
+		this.p = compileProgram(gl, vs, fs);
 		this.u = Object.fromEntries([
 			"u_matrix",
 			"u_mu",
@@ -226,13 +232,16 @@ var PalaceTrees = class {
 		const gl = this.gl, at = toM(lngLat[0], lngLat[1]), cells = [];
 		for (const key of SPECIES) {
 			if (this.templates.has(key)) continue;
-			const data = buildTemplate(key), b = gl.createBuffer();
+			const data = buildTemplate(key), b = gl.createBuffer(), edge = gl.createBuffer(), masks = edgeMasks(data, TREE_STRIDE, 6);
 			gl.bindBuffer(gl.ARRAY_BUFFER, b);
 			gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+			gl.bindBuffer(gl.ARRAY_BUFFER, edge);
+			gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from({ length: masks.length * 3 }, (_, vertex) => masks[Math.floor(vertex / 3)]), gl.STATIC_DRAW);
 			let reach = 0;
 			for (let i = 0; i < data.length; i += TREE_STRIDE) reach = Math.max(reach, Math.hypot(data[i], data[i + 1]));
 			this.templates.set(key, {
 				b,
+				edge,
 				n: data.length / TREE_STRIDE,
 				reach: reach * TREE_SCALE_MAX
 			});
@@ -285,6 +294,9 @@ var PalaceTrees = class {
 				gl.enableVertexAttribArray(3);
 				gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 16, 0);
 				gl.vertexAttribDivisor(3, 1);
+				gl.bindBuffer(gl.ARRAY_BUFFER, template.edge);
+				gl.enableVertexAttribArray(4);
+				gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 4, 0);
 				gl.bindVertexArray(null);
 				species.push({
 					va,
@@ -305,6 +317,10 @@ var PalaceTrees = class {
 		});
 	}
 	render(gl, MT, { light, lit, dark, grow }) {
+		if (this.look !== shaderLook()) {
+			gl.deleteProgram(this.p);
+			this.program(gl);
+		}
 		const u = this.u;
 		gl.useProgram(this.p);
 		gl.uniformMatrix4fv(u.u_matrix, false, MT);
@@ -339,7 +355,10 @@ var PalaceTrees = class {
 			gl.deleteBuffer(each.inst);
 			gl.deleteVertexArray(each.va);
 		}
-		for (const template of this.templates.values()) gl.deleteBuffer(template.b);
+		for (const template of this.templates.values()) {
+			gl.deleteBuffer(template.b);
+			gl.deleteBuffer(template.edge);
+		}
 		this.groves = [];
 		this.templates.clear();
 		gl.deleteProgram(this.p);

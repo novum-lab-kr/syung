@@ -5,6 +5,7 @@ function setShaderLook(next) {
 }
 var shaderLook = () => look?.key ?? "";
 var lookFont = () => look?.font ?? null;
+var lookEdges = () => !!look?.edges;
 var styledShaders = (kind, vs, fs) => look ? look.restyle(kind, {
 	vs,
 	fs
@@ -12,4 +13,4 @@ var styledShaders = (kind, vs, fs) => look ? look.restyle(kind, {
 	vs,
 	fs
 };
-export { lookFont, setShaderLook, shaderLook, styledShaders };
+export { lookEdges, lookFont, setShaderLook, shaderLook, styledShaders };

@@ -27,6 +27,23 @@ vec3 skEdge(vec3 c,vec3 deep,float edge,float unit,float along,float size,float 
   return mix(c,deep*mix(.74,1.12,night),(1.-smoothstep(.4,mix(1.8,3.6,fit),px+shake*3.*fit))*press*mix(.45,.7,fit));
 #endif
 }
+// 모델(문화유산 · 궁 나무 · 명소): 모양 · 무늬는 그대로 두고 칠만 옅게 + 무늬 경계(밝기가 뛰는 자리)에 가는 펜 선. 밤에는 등불이 죽지 않게 칠을 덜 바꾼다
+vec3 skModel(vec3 c,vec2 p,float keep,float night){
+  float jump=fwidth(dot(c,vec3(.3,.59,.11)));
+  vec3 fill=skFill(c,p,keep,night);if(night>.5)fill=mix(c,fill,.45);
+  return mix(fill,mix(skInk(night),c,.3),smoothstep(.035,.14,jump)*SK_DETAIL);
+}
+// 메시 모서리 펜 선: bary 는 삼각형 안 자리, mask 는 선을 그을 변(비트 i = 꼭짓점 i 맞은편 — city/monument_cells.mts edgeMasks). 화면에서 삼각형이 작으면(멀면) 옅어진다
+vec3 skMesh(vec3 c,vec3 bary,float mask,vec2 p,float strength,float night){
+  vec3 unit=max(fwidth(bary),vec3(1e-5)),px=bary/unit;int bits=int(mask+.5);float edge=1e4;
+  if((bits&1)!=0)edge=min(edge,px.x);if((bits&2)!=0)edge=min(edge,px.y);if((bits&4)!=0)edge=min(edge,px.z);
+  float shake=skNoise(p*1.9+3.)-.5,press=.55+.45*skNoise(p*.55+9.),fit=1.-smoothstep(.1,.42,max(unit.x,max(unit.y,unit.z)));
+#ifdef SK_PEN
+  return mix(c,skInk(night),(1.-smoothstep(.55,1.45,edge+shake*.9))*press*fit*strength);
+#else
+  return mix(c,c*mix(.6,1.25,night),(1.-smoothstep(.6,2.6,edge+shake*1.6))*press*fit*strength);
+#endif
+}
 #ifndef SK_PEN
 // 아래 셋은 물감(수채화) 전용 — 선로 · 열차 · 버스만 부른다(출구 · 승강장 띠는 위의 skFill · skEdge 그대로)
 // 색을 종이 쪽으로 풀고 채도를 조금 낮춘다: 색조(호선 구분)는 그대로
@@ -45,6 +62,7 @@ vec3 skPool(vec3 c,vec3 deep,float edge,float unit,float along,float size,float 
 }
 #endif
 `;
+var FACE = "vec3 skN=normalize(v_n);vec2 p=(abs(skN.z)<.5?vec2(abs(skN.y)>abs(skN.x)?v_p.x:v_p.y,v_p.z):v_p.xy)*2.2;";
 var swap = (source, from, to) => {
 	if (!source.includes(from)) throw new Error("수채화 셰이더: 바꿀 자리를 못 찾음 — " + from.slice(0, 40));
 	return source.replace(from, to);
@@ -122,10 +140,21 @@ var FINISH = {
     c=skWash(c,v_uv*8.+v_normal.xy*3.,.66,0.);
     if(all(greaterThanEqual(v_uv,vec2(0.)))&&all(lessThanEqual(v_uv,vec2(1.)))&&max(unit.x,unit.y)>1e-3)c=skPool(c,c*.8,min(min(px.x,rest.x),min(px.y,rest.y)),1.,(px.x+px.y)*.25,min(1./unit.x,1./unit.y),0.);}
 #endif
-  outColor=vec4(clamp(c,0.,1.)*a,a);}`
+  outColor=vec4(clamp(c,0.,1.)*a,a);}`,
+	monument: `void main(){skBase();${FACE}
+  vec3 c=skModel(o.rgb,p,.55,u_night);
+  o=vec4(clamp(skMesh(c,v_bary,v_edge,p,.85,u_night),0.,1.),1.);}`,
+	grove: `void main(){skBase();${FACE}
+  vec3 c=skModel(o.rgb,p,.5,u_night);
+  o=vec4(clamp(skMesh(c,v_bary,v_edge,p,.5,u_night),0.,1.),1.);}`,
+	landmark: `void main(){skBase();
+  o=vec4(clamp(skModel(o.rgb,vec2(v_m.x*90.,v_p.z*.35),.5,u_night),0.,1.),1.);}`
 };
+var EDGE_OUT = " flat out float v_edge; out vec3 v_bary;";
+var EDGE_IN = " flat in float v_edge; in vec3 v_bary;";
+var EDGE_SET = " v_edge = a_edge; v_bary = vec3(equal(ivec3(gl_VertexID % 3), ivec3(0, 1, 2)));";
 function restyle(stroke, kind, { vs, fs }) {
-	const defs = `#define SK_DECK ${stroke === "pen" ? ".2" : ".3"}\n${stroke === "pen" ? "#define SK_PEN 1\n" : ""}`;
+	const defs = `#define SK_DECK ${stroke === "pen" ? ".2" : ".3"}\n#define SK_DETAIL ${stroke === "pen" ? ".6" : ".35"}\n${stroke === "pen" ? "#define SK_PEN 1\n" : ""}`;
 	let vertex = vs, body = fs;
 	if (kind === "track") {
 		vertex = swap(vertex, "out vec3 v_col;", "flat out float v_sk,v_skNight; flat out vec3 v_skLine; out vec3 v_col;");
@@ -133,6 +162,18 @@ function restyle(stroke, kind, { vs, fs }) {
 		vertex = swap(vertex, "v_col = c; v_a = u_alpha;", "v_sk = u_route > 1.5 ? -1. : float(m); v_col = c; v_a = u_alpha;");
 		vertex = swap(vertex, "v_q = m == 0 ?", "v_q = m != 0 && (a_n == 0. || a_n == 3.) ? vec3(v_w, 0.) : m == 0 ?");
 		body = swap(body, "in vec3 v_col;", "flat in float v_sk,v_skNight; flat in vec3 v_skLine; in vec3 v_col;");
+	}
+	if (kind === "monument") {
+		vertex = swap(vertex, "layout(location=2) in vec2 a_kind;", "layout(location=2) in vec2 a_kind; layout(location=3) in float a_edge;");
+		vertex = swap(vertex, "out vec3 v_n, v_p; out vec2 v_k;", "out vec3 v_n, v_p; out vec2 v_k;" + EDGE_OUT);
+		vertex = swap(vertex, "v_p = a_pos; v_k = a_kind;", "v_p = a_pos; v_k = a_kind;" + EDGE_SET);
+		body = swap(body, "in vec3 v_n, v_p; in vec2 v_k;", "in vec3 v_n, v_p; in vec2 v_k;" + EDGE_IN);
+	}
+	if (kind === "grove") {
+		vertex = swap(vertex, "in vec4 a_inst;", "in vec4 a_inst; layout(location=4) in float a_edge;");
+		vertex = swap(vertex, "out vec3 v_n; out float v_k; out float v_h;", "out vec3 v_n, v_p; out float v_k; out float v_h;" + EDGE_OUT);
+		vertex = swap(vertex, "v_k = a_kind;", "v_k = a_kind; v_p = vec3(q, p.z);" + EDGE_SET);
+		body = swap(body, "in vec3 v_n; in float v_k; in float v_h;", "in vec3 v_n, v_p; in float v_k; in float v_h;" + EDGE_IN);
 	}
 	if (kind === "train") body = swap(body, "void main(){shade();outColor*=u_alpha;}", defs + COMMON + FINISH.train);
 	else body = swap(body, "void main(){", "void skBase(){") + "\n" + defs + COMMON + FINISH[kind];
@@ -144,6 +185,7 @@ function restyle(stroke, kind, { vs, fs }) {
 var strokeLook = (stroke, font) => ({
 	key: `watercolor-${stroke}${font ? "-font" : ""}`,
 	...font ? { font } : {},
+	edges: true,
 	restyle: (kind, pair) => restyle(stroke, kind, pair)
 });
 export { restyle, strokeLook };

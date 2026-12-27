@@ -1,5 +1,6 @@
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { monumentsInView } from "./monuments_data.mjs";
+import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { compileProgram } from "./traffic.mjs";
 import { MERC_ORIGIN as O, MU, toM } from "./life.mjs";
 import { LANDMARKS, STUPAS } from "./landmarks_data.mjs";
@@ -813,9 +814,10 @@ var CityLandmarks = class {
 		this.broken = false;
 		this.MT = /* @__PURE__ */ new Float32Array(16);
 	}
-	init(gl) {
-		this.gl = gl;
-		this.p = compileProgram(gl, VS, FS);
+	program(gl) {
+		const { vs, fs } = styledShaders("landmark", VS, FS);
+		this.look = shaderLook();
+		this.p = compileProgram(gl, vs, fs);
 		this.u = Object.fromEntries([
 			"u_matrix",
 			"u_mu",
@@ -842,6 +844,10 @@ var CityLandmarks = class {
 			"u_blue",
 			"u_stoneB"
 		].map((n) => [n, gl.getUniformLocation(this.p, n)]));
+	}
+	init(gl) {
+		this.gl = gl;
+		this.program(gl);
 		this.items = LANDMARKS.map((L) => {
 			const [x, y] = toM(L.lngLat[0], L.lngLat[1]), a = L.seamDeg * Math.PI / 180;
 			return {
@@ -981,7 +987,12 @@ var CityLandmarks = class {
 		const MT = this.MT;
 		for (let i = 0; i < 16; i++) MT[i] = matrix[i];
 		for (let r = 0; r < 4; r++) MT[12 + r] = matrix[r] * O.x + matrix[4 + r] * O.y + matrix[12 + r];
-		const az = (sun?.azimuth ?? 225) * Math.PI / 180, el = Math.max(sun?.elevation ?? 42, 12) * Math.PI / 180, C = LOOK[dark ? "dark" : "light"], u = this.u;
+		const az = (sun?.azimuth ?? 225) * Math.PI / 180, el = Math.max(sun?.elevation ?? 42, 12) * Math.PI / 180, C = LOOK[dark ? "dark" : "light"];
+		if (this.look !== shaderLook()) {
+			gl.deleteProgram(this.p);
+			this.program(gl);
+		}
+		const u = this.u;
 		gl.useProgram(this.p);
 		gl.uniformMatrix4fv(u.u_matrix, false, MT);
 		gl.uniform1f(u.u_mu, MU);

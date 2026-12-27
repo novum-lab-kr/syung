@@ -384,6 +384,9 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			rides = null;
 			if (window.__subwayWebGL) delete window.__subwayWebGL.rides;
 		}
+		const early = !cache && S.city.enabled && !!cityPack()?.props.toy?.sketch, monEarly = early && S.city.heritage && !!live.cityLandmarks && !(S.map.pixel.enabled && S.map.pixel.palette !== "none");
+		if (early) landmarksDraw(S, pd.mainMatrix);
+		if (monEarly) monumentsDraw(pd.mainMatrix);
 		if (S.city.enabled) {
 			lifeDraw(S, pd.mainMatrix, cache ? "moving" : void 0);
 			if (cityLife.animating()) trainFrameSoon(1e3 / (PHONE ? LIFE_PHONE_FPS : TRAIN_FPS));
@@ -394,7 +397,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		}
 		live.busLayer?.render(gl, pd.mainMatrix, behind);
 		if (K !== "ground" && (!cache || cityViaduct.aqueduct)) viaductDraw(pd.mainMatrix, cache ? "water" : void 0);
-		if (S.city.enabled && !cache) landmarksDraw(S, pd.mainMatrix);
+		if (S.city.enabled && !cache && !early) landmarksDraw(S, pd.mainMatrix);
 		coasterTrack.render(gl, pd.mainMatrix, behind);
 		layer.render(gl, {
 			defaultProjectionData: pd,
@@ -524,7 +527,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			}
 		}
 		if (S.city.heritage && live.cityLandmarks) {
-			if (!monStatic) monumentsDraw(pd.mainMatrix);
+			if (!monStatic && !monEarly) monumentsDraw(pd.mainMatrix);
 		} else if (live.cityLandmarks?.mon || live.cityLandmarks?.monp) live.cityLandmarks.releaseMonuments();
 		meShape = null;
 		const markAt = live.centerPin ? map.getCenter().toArray() : live.placeMarker;

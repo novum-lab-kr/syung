@@ -1,10 +1,11 @@
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { GATE_BASE_D, GATE_DECK_Z, GATE_YARDS, MONUMENTS, bcRing, beRing, cdgRing, cggRing, dsgRing, ghgRing, hgRing, hhmRing, jgRing, jmRing, jmjRing, mdRing, monumentsInView, palaceRing, s2Ring, sdRing, sjRing, tombRings, wgRing } from "./monuments_data.mjs";
+import { lookEdges, shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { compileProgram } from "./traffic.mjs";
 import { MU, toM } from "./life.mjs";
 import { cityFarFade, cityGrow, cityMinZoom } from "./zoom_gate.mjs";
 import { COLORS, hex } from "./monument_parts.mjs";
-import { cellInView, splitTriangles } from "./monument_cells.mjs";
+import { cellInView, splitTriangles, withEdges } from "./monument_cells.mjs";
 import { PalaceTorches } from "./monument_torches.mjs";
 import { PalaceTrees } from "./monument_trees.mjs";
 // web/city/monuments.mts
@@ -149,11 +150,10 @@ var RING_PAD_M = .01;
 var Monuments = class {
 	trees = new PalaceTrees();
 	torches = new PalaceTorches();
-	init(gl) {
-		this.gl = gl;
-		this.disposed = false;
-		this.epoch++;
-		this.p = compileProgram(gl, VS, FS);
+	program(gl) {
+		const { vs, fs } = styledShaders("monument", VS, FS);
+		this.look = shaderLook();
+		this.p = compileProgram(gl, vs, fs);
 		this.u = Object.fromEntries([
 			"u_matrix",
 			"u_mu",
@@ -166,6 +166,12 @@ var Monuments = class {
 			"u_col",
 			"u_openingsOnly"
 		].map((name) => [name, gl.getUniformLocation(this.p, name)]));
+	}
+	init(gl) {
+		this.gl = gl;
+		this.disposed = false;
+		this.epoch++;
+		this.program(gl);
 		this.trees.init(gl);
 		this.torches.init(gl);
 		this.items = MONUMENTS.map((M) => {
@@ -187,7 +193,8 @@ var Monuments = class {
 	deferred = false;
 	palette = new Float32Array(COLORS.flatMap(hex));
 	mesh(item) {
-		if (item.mesh) return item.mesh;
+		const edges = lookEdges();
+		if (item.mesh && (item.mesh.edges || !edges)) return item.mesh;
 		if (this.disposed) return null;
 		const zone = item.M.zone, got = this.zones.get(zone), epoch = this.epoch;
 		if (!got || got instanceof Promise || got === "fail") {
@@ -202,15 +209,15 @@ var Monuments = class {
 				this.zones.set(zone, "fail");
 				console.warn("기념물 구역 못 받음", zone, error);
 			}));
-			return null;
+			return item.mesh;
 		}
 		if (this.builtThisFrame) {
 			this.deferred = true;
-			return null;
+			return item.mesh;
 		}
 		this.builtThisFrame = true;
-		const gl = this.gl, data = got.buildMonument(item.M.id), [cos, sin] = item.rot, chunks = [];
-		for (const piece of splitTriangles(data, 8, (index) => {
+		const gl = this.gl, plain = got.buildMonument(item.M.id), stride = edges ? 9 : 8, data = edges ? withEdges(plain, 8, 6) : plain, [cos, sin] = item.rot, chunks = [];
+		for (const piece of splitTriangles(data, stride, (index) => {
 			const px = data[index], py = data[index + 1];
 			return [item.x + px * cos - py * sin, item.y - (px * sin + py * cos)];
 		})) {
@@ -236,20 +243,34 @@ var Monuments = class {
 				]
 			]) {
 				gl.enableVertexAttribArray(loc);
-				gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 32, off * 4);
+				gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride * 4, off * 4);
+			}
+			if (edges) {
+				gl.enableVertexAttribArray(3);
+				gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride * 4, 32);
 			}
 			let top = 0;
-			for (let z = 2; z < piece.items.length; z += 8) if (piece.items[z] > top) top = piece.items[z];
+			for (let z = 2; z < piece.items.length; z += stride) if (piece.items[z] > top) top = piece.items[z];
 			gl.bindVertexArray(null);
 			chunks.push({
 				va,
 				b,
-				n: piece.items.length / 8,
+				n: piece.items.length / stride,
 				rect: piece.rect,
 				top
 			});
 		}
-		return item.mesh = { chunks };
+		if (item.mesh) this.free(item.mesh);
+		return item.mesh = {
+			chunks,
+			edges
+		};
+	}
+	free(mesh) {
+		for (const chunk of mesh.chunks) {
+			this.gl.deleteBuffer(chunk.b);
+			this.gl.deleteVertexArray(chunk.va);
+		}
 	}
 	palaceM = null;
 	gateM = null;
@@ -322,6 +343,10 @@ var Monuments = class {
 		if (grow <= 0) return;
 		const [cx, cy] = toM(center[0], center[1]);
 		const keep = (rect) => phone ? cityFarFade(Math.hypot(Math.max(rect[0] - cx, 0, cx - rect[1]), Math.max(rect[2] - cy, 0, cy - rect[3])), zoom) : 1;
+		if (this.look !== shaderLook()) {
+			gl.deleteProgram(this.p);
+			this.program(gl);
+		}
 		const u = this.u, palette = this.palette;
 		this.builtThisFrame = false;
 		this.deferred = false;
@@ -377,10 +402,7 @@ var Monuments = class {
 		this.epoch++;
 		this.zones.clear();
 		for (const item of this.items) if (item.mesh) {
-			for (const chunk of item.mesh.chunks) {
-				gl.deleteBuffer(chunk.b);
-				gl.deleteVertexArray(chunk.va);
-			}
+			this.free(item.mesh);
 			item.mesh = null;
 		}
 		gl.deleteProgram(this.p);
