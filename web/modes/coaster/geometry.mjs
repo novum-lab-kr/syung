@@ -69,6 +69,40 @@ function filletRises(ex, deckBefore, deckAfter, st) {
 		from = to;
 	}
 }
+var CREST_BENDS = [
+	.0275,
+	.04,
+	.06,
+	.1
+];
+function roundCrests(ex, ceil, need, st, clear) {
+	const last = ex.length - 1;
+	for (const bend of CREST_BENDS) {
+		const span = Math.ceil(Math.sqrt(2 * Math.max(...ex) / bend) / st), drop = (cells) => bend * (cells * st) ** 2 / 2;
+		const under = new Float32Array(last + 1), round = new Float32Array(last + 1);
+		for (let at = 0; at <= last; at++) {
+			let low = Infinity;
+			for (let to = Math.max(0, at - span); to <= Math.min(last, at + span); to++) low = Math.min(low, ex[to] + drop(to - at));
+			under[at] = low;
+		}
+		for (let at = 0; at <= last; at++) {
+			let high = 0;
+			for (let from = Math.max(0, at - span); from <= Math.min(last, at + span); from++) high = Math.max(high, under[from] - drop(from - at));
+			round[at] = Math.min(ex[at], high);
+		}
+		const cut = (at) => ex[at] - round[at] > .001;
+		for (let from = 0; from <= last; from++) {
+			if (!cut(from)) continue;
+			let to = from, capped = false, clears = true;
+			for (; to <= last && cut(to); to++) {
+				capped ||= ex[to] > ceil[to] - 12;
+				if (ex[to] > need[to] - clear && round[to] < Math.min(ex[to], need[to]) - .01) clears = false;
+			}
+			if (capped && clears) for (let at = from; at < to; at++) ex[at] = round[at];
+			from = to;
+		}
+	}
+}
 var LOOP_CROSS = .138;
 var ease5 = (x) => {
 	const u = Math.max(0, Math.min(1, x));
@@ -592,6 +626,7 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 			}
 			filletRises(ex, deckBefore, deckAfter, st);
 			easeRises(ex, need, st);
+			if (ceil.some(Number.isFinite)) roundCrests(ex, ceil, need, st, COASTER_CLEAR);
 			const S = g.spiral;
 			if (S) {
 				const E = (u) => {
@@ -601,7 +636,7 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 				for (let i = 0; i <= n; i++) {
 					const s = g.total * i / n;
 					let v = s <= S.r0 ? h0 * E((s - COASTER_FLAT * mu) / (S.r0 - COASTER_FLAT * mu)) : s <= S.r1 ? h0 + (S.top - h0) * (s - S.r0) / (S.r1 - S.r0) : S.top * (1 - E((s - S.r1) / (end - S.r1)));
-					ex[i] = Math.max(v, s > S.r1 ? need[i] : 0);
+					ex[i] = Math.max(v, s > S.r1 && deckAfter[i] ? need[i] : 0);
 				}
 			}
 			if (SW) {
@@ -771,4 +806,4 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 		}
 	};
 }
-export { LOOP_CROSS, RISE_EASES, createCoasterGeometry, dropSideNeed, easeHeadings, easeRises, filletRises, sideLimit, splitAt, splitLoop };
+export { CREST_BENDS, LOOP_CROSS, RISE_EASES, createCoasterGeometry, dropSideNeed, easeHeadings, easeRises, filletRises, roundCrests, sideLimit, splitAt, splitLoop };
