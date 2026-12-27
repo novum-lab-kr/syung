@@ -8,7 +8,7 @@ import { tr } from '../../i18n/index.mts';
 export default {
   id: 'colorpen',
   from: 'simcity',
-  label: tr('색 펜'),
+  label: tr('스케치'),   // 메뉴의 「스케치」 — 옛 펜 스케치(sketch)와 이름이 같다(그쪽은 앱만 켠다)
   // shops · zoomOutBasic: 스케치와 같다(가게 이름 없음 · 축소해도 기본 지하철 모습으로 안 바꾼다)
   settings: { map: { shops: false }, city: { zoomOutBasic: false, pack: COLORPEN_DELTA } },
 } as ModeDefinition;

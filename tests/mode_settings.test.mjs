@@ -120,6 +120,14 @@ test('출처 보기: 키마다 마지막으로 적은 모드', () => {
   const c=R.explain('coaster');assert.equal(c.sources['show.enabled'],'coaster');assert.equal(c.sources['show'],undefined);
 });
 
+test('건물 비침: 수채화 · 색 펜은 열차만 끄고 역은 남긴다 — 다른 도시 모드는 둘 다', async () => {
+  const { resolvePack }=await import('../web/city/mesh.mts');
+  const defs=await Promise.all(['basic','simcity','joseon','retro','sketch','watercolor','colorpen'].map(n=>import(`../web/modes/${n}/index.mts`).then(m=>m.default)));
+  const R=createModeRegistry(defs),xray=id=>{const C=R.settings(id).city,X=resolvePack(C.pack).xray;return [C.xray,X.on,X.trains]};
+  for(const id of ['watercolor','colorpen'])assert.deepEqual(xray(id),[true,true,false],id);
+  for(const id of ['simcity','joseon','retro','sketch'])assert.deepEqual(xray(id),[true,true,true],id);
+});
+
 test('실제 모드 정의: 넷 다 검사를 지나고, 지도 색은 기본 하나를 같이 쓴다', async () => {
   const defs=await Promise.all(['basic','simcity','joseon','coaster'].map(n=>import(`../web/modes/${n}/index.mts`).then(m=>m.default)));
   const R=createModeRegistry(defs);

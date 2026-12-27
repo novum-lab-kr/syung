@@ -5,6 +5,7 @@ import { COMMON, families, pair, roads, roofs, treeProps } from '../sketch/style
 
 export const WATERCOLOR_DELTA = mergeSettings(COMMON, {
   id: 'watercolor',
+  xray: { trains: false },   // 열차를 가린 건물은 그대로 둔다 — 열차를 따라 건물에 구멍이 생겨 모양이 변해 보였다(2026-12-27). 역 비침은 그대로
   // ink 0: 펜 선 없음 — 대신 rim(같은 색이 고인 테) · pool(가장자리 고임) · glaze(땅의 겹친 붓질)
   watercolor: { blotch: .24, pale: .34, moss: .3, ink: 0, inkWidth: 1.1, rim: .3, pool: 1.3, windows: .5, wash: 1.3, grain: .5, glaze: 1, plot: pair('#D9DCCB', '#46524E'), road: 'brush' },
   ground: {

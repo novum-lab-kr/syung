@@ -5,6 +5,7 @@ import { COMMON, families, pair, roads, roofs, treeProps } from '../sketch/style
 
 export const COLORPEN_DELTA = mergeSettings(COMMON, {
   id: 'colorpen',
+  xray: { trains: false },   // 열차를 가린 건물은 그대로 둔다 — 열차를 따라 건물에 구멍이 생겨 모양이 변해 보였다(2026-12-27). 역 비침은 그대로
   // lines: 물감 대신 흰 종이 + 빗금 + 끊기지 않는 윤곽선(wash 0 · moss 0 — 땅 번짐 없음)
   watercolor: { lines: true, blotch: .1, pale: .95, moss: 0, ink: 1, inkWidth: 1.35, windows: .6, wash: 0, grain: .22, plot: pair('#FCFBF7', '#262A31'), road: 'pen' },
   ground: {

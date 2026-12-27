@@ -1400,7 +1400,7 @@ const modeBusy=(()=>{
     end};
 })();
 // 버튼: 원하는 모드(받는 중이면 그 모드)를 눌린 것으로, 준비가 실패하면 지금 모드로
-function showModeButtons(want:string){menu.press('toggleSimcity',want==='simcity');menu.press('toggleJoseon',want==='joseon');menu.press('toggleRetro',want==='retro');menu.press('toggleSketch',want==='sketch');menu.press('toggleWatercolor',want==='watercolor');menu.press('toggleColorpen',want==='colorpen');menu.press('toggleFlat',want==='flat');showNation(want);menu.press('toggleCoaster',want==='coaster');showRace(want)}
+function showModeButtons(want:string){menu.press('toggleSimcity',want==='simcity');menu.press('toggleJoseon',want==='joseon');menu.press('toggleRetro',want==='retro');menu.press('toggleWatercolor',want==='watercolor');menu.press('toggleColorpen',want==='colorpen');menu.press('toggleFlat',want==='flat');showNation(want);menu.press('toggleCoaster',want==='coaster');showRace(want)}
 let lastRace='terran';   // 마지막에 고른 종족(처음엔 테란) — 스위치만 켜면 이 종족으로
 // 스타크래프트: 스위치는 종족 하나라도 켜져 있으면 눌림, 그 아래 종족 줄은 켜져 있을 때만(고른 종족이 눌림)
 function showRace(want:string){const on=STARCRAFT.includes(want);if(on)lastRace=want;menu.press('toggleStarcraft',on);menu.hide('starcraftRace',!on);
@@ -1468,7 +1468,7 @@ function showNation(want:string){const on=NATIONS.includes(want);if(on)lastNatio
 function setNation(on:boolean,id?:string){return on?modeCtl.request(id??lastNation):offFamily(NATIONS)}
 menu.on({switches:{toggleSimcity:()=>setSimcity(modeCtl.desired!=='simcity'),   // 받는 중에 다시 누르면 취소
   toggleJoseon:()=>setSimcity(modeCtl.desired!=='joseon',true),toggleStarcraft:()=>setStarcraft(!STARCRAFT.includes(modeCtl.desired)),
-  toggleRetro:()=>setRetro(modeCtl.desired!=='retro'),toggleSketch:()=>setSketch(modeCtl.desired!=='sketch'),toggleWatercolor:()=>setWatercolor(modeCtl.desired!=='watercolor'),toggleColorpen:()=>setColorpen(modeCtl.desired!=='colorpen'),toggleFlat:()=>setFlat(modeCtl.desired!=='flat'),toggleNation:()=>setNation(!NATIONS.includes(modeCtl.desired)),toggleCoaster:()=>setCoaster(modeCtl.desired!=='coaster')},
+  toggleRetro:()=>setRetro(modeCtl.desired!=='retro'),toggleWatercolor:()=>setWatercolor(modeCtl.desired!=='watercolor'),toggleColorpen:()=>setColorpen(modeCtl.desired!=='colorpen'),toggleFlat:()=>setFlat(modeCtl.desired!=='flat'),toggleNation:()=>setNation(!NATIONS.includes(modeCtl.desired)),toggleCoaster:()=>setCoaster(modeCtl.desired!=='coaster')},
   nation:id=>setNation(true,id),race:race=>setStarcraft(true,race),speed:speed=>setCoaster(true,speed)});
 const setJoseon=(on:boolean)=>setSimcity(on,true);
 // 건물 미리 짓기 버튼: 바꾸면 이 기기에 저장, 켜면 바로 한 번 짓는다(이미 지은 건 끌 때 그대로 — 비교는 바꾼 뒤 새로고침) — 앱의 setPref 도 같은 길
@@ -1616,7 +1616,7 @@ menu.on({language:choice=>{if(choice===(prefs.get('lang')??'auto'))return;prefs.
   $('settingsClose').onclick=close;
   // 지도 모드를 고르면 서랍을 닫아 바뀐 지도를 바로 보인다(2026-11-28 사용성 조사 #7). 스타크래프트 · 세계 여행을 켤 땐 그 아래 종족 · 나라 줄이 열리니 그 줄에서 고를 때 닫는다. 롤코 열차 속도는 모드가 아니라 닫지 않는다
   // 잡는 단계(capture)에서 본다 — 단추의 onClick 이 눌림(aria-pressed)을 바꾸기 전 상태로 '켜는 중'을 가린다
-  const MODE_SWITCHES=['toggleSimcity','toggleJoseon','toggleStarcraft','toggleRetro','toggleSketch','toggleWatercolor','toggleColorpen','toggleFlat','toggleNation','toggleCoaster'],OPENS_ROW=['toggleStarcraft','toggleNation'];
+  const MODE_SWITCHES=['toggleSimcity','toggleJoseon','toggleStarcraft','toggleRetro','toggleWatercolor','toggleColorpen','toggleFlat','toggleNation','toggleCoaster'],OPENS_ROW=['toggleStarcraft','toggleNation'];
   $('menuModes').addEventListener('click',e=>{
     const pick=(e.target as Element).closest<HTMLButtonElement>('button');if(!pick||pick.disabled)return;
     const turningOn=pick.getAttribute('aria-pressed')!=='true';
