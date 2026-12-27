@@ -5,6 +5,8 @@ import { splitPoints } from './monument_cells.mts';
 import type { Rect4 } from './monument_cells.mts';
 import { toM, MU } from './life.mts';
 import { compileProgram } from './traffic.mts';
+import { shaderLook, styledShaders } from '../lib/shader_look.mts';
+import { wirePaper } from '../lib/paper_grain.mts';
 
 const TORCH_STRIDE = 7;   // x y z · 법선 3 · 종류(0 기둥 · 1 쇠 불통 · 2 불꽃 · 3 빛 웅덩이)
 const POOL_RADIUS = 4.6;  // 빛 웅덩이 반지름(m)
@@ -69,15 +71,18 @@ interface TorchCell { rect:Rect4; inst:WebGLBuffer; count:number; vas:WebGLVerte
 interface TorchGrove { zone:string; at:[number, number]; cells:TorchCell[] }
 // 구역(경복궁 · 창덕궁)마다 자리 묶음(숲)을 두고 모양 둘(기둥+불통+불꽃 · 빛 웅덩이)은 같이 쓴다
 export class PalaceTorches {
-  declare gl:WebGL2RenderingContext; declare p:WebGLProgram; declare u:Record<string, WebGLUniformLocation | null>;
+  declare gl:WebGL2RenderingContext; declare p:WebGLProgram; declare u:Record<string, WebGLUniformLocation | null>; declare look:string;
   parts:TorchGl[] = []; groves:TorchGrove[] = [];
   init(gl:WebGL2RenderingContext):void {
-    this.gl = gl; this.p = compileProgram(gl, VS, FS);
-    this.u = Object.fromEntries(['u_matrix', 'u_mu', 'u_grow', 'u_at', 'u_time', 'u_col'].map(name => [name, gl.getUniformLocation(this.p, name)]));
+    this.gl = gl; this.program(gl);
     for (const data of [buildSolid(), buildPool()]) {
       const b = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       this.parts.push({ va: null as unknown as WebGLVertexArrayObject, b, n: data.length / TORCH_STRIDE });
     }
+  }
+  program(gl:WebGL2RenderingContext):void {
+    const { vs, fs } = styledShaders('torch', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs); wirePaper(gl, this.p);
+    this.u = Object.fromEntries(['u_matrix', 'u_mu', 'u_grow', 'u_at', 'u_time', 'u_col'].map(name => [name, gl.getUniformLocation(this.p, name)]));
   }
   addGrove(zone:string, lngLat:[number, number], points:readonly number[]):void {
     if (this.groves.some(each => each.zone === zone)) return;
@@ -100,6 +105,7 @@ export class PalaceTorches {
   // 밤(dark)에만 그린다 — 낮 · 라이트에서는 곧바로 돌아간다. grow: 구역마다 도시 건물과 같은 줌 · 거리 높이 비율(0 이면 건너뜀 · 빛 웅덩이는 그만큼 옅게)
   render(gl:WebGL2RenderingContext, MT:Float32Array, { dark, grow }:{ dark:boolean; grow:(zone:string, rect:Rect4, top:number) => number }):void {
     if (!dark || !this.groves.length) return;
+    if (this.look !== shaderLook()) { gl.deleteProgram(this.p); this.program(gl) }   // 그림체가 바뀌었다(모드 전환)
     const u = this.u;
     gl.useProgram(this.p); gl.uniformMatrix4fv(u.u_matrix!, false, MT); gl.uniform1f(u.u_mu!, MU); gl.uniform1f(u.u_time!, performance.now() / 1000 % 1000);
     gl.uniform3fv(u.u_col!, new Float32Array([.36, .25, .17, .2, .19, .18, 0, 0, 0]));   // 기둥 · 쇠 불통 색(불꽃은 셰이더가 만든다)

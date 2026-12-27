@@ -360,13 +360,14 @@ function draftReturn() {
   const from = source.indexOf('// 승차권 등록하러 로그인을 다녀왔다'), tail = '} else dropDraft();', code = source.slice(from, source.indexOf(tail, from) + tail.length);
   assert.ok(from > 0 && code.length > tail.length && code.length < 2000);
   const opened = [], back = [], warned = [];
+  let ranLater; const later = new Promise(done => { ranLater = done; });   // 지도가 뜬 뒤로 미룬 일이 끝난 때 — 정해진 시간만 기다리면 느린 CI 에서 먼저 읽는다
   let showMap; const mapLoaded = new Promise(done => { showMap = done; });
   const deps = {succeeded: true, me: {id: 1}, TICKET_DRAFT_KEY: journeyUi.TICKET_DRAFT_KEY, MAP_WAIT_MS: 1, mapLoaded, console: {warn: (...words) => warned.push(words)},
     // 15초 상한은 시험에서 오지 않는다(지도가 뜨는 것만 본다)
-    setTimeout: (run, ms) => { if (!ms) setTimeout(run, 0); },
+    setTimeout: (run, ms) => { if (!ms) setTimeout(() => { run(); ranLater(); }, 0); },
     journeyReturn: search => ({back: () => back.push(search)}), openFromJourney: async (draft, search) => { opened.push({draft, search}); }};
   new Function(...Object.keys(deps), code)(...Object.values(deps));
-  return {opened, back, warned, async mapUp() { showMap(); await new Promise(done => setTimeout(done, 5)); }};
+  return {opened, back, warned, async mapUp() { showMap(); await later; }};
 }
 const draftText = (from, to, fromHere = false) => JSON.stringify({draft: {from, to, fromHere}, search: search(from, to)});
 

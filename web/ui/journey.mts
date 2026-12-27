@@ -97,7 +97,7 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
     const first=plan.legs[0]!,last=plan.legs[plan.legs.length-1]!;   // 여정은 늘 구간이 있다
     if(first.path&&!busSelection)pts.push({type:'Feature',properties:{kind:'start'},geometry:{type:'Point',coordinates:first.path[0]!}});   // bus: a route number has stops, not journey origin/destination pins
     if(last.path&&!busSelection)pts.push({type:'Feature',properties:{kind:'end'},geometry:{type:'Point',coordinates:last.path[last.path.length-1]!}});   // bus
-    const data:FeatureCollection={type:'FeatureCollection',features:[...feats,...pts]};
+    const data:FeatureCollection={type:'FeatureCollection',features:feats},dots:FeatureCollection={type:'FeatureCollection',features:pts};
     routeData=data;
     if(!map.getSource('journey')){
       // veil: everything under the route (base map, other lines, station names) fades back
@@ -107,16 +107,18 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
       // by their own opacity in focusRoute
       map.addLayer({id:'journey-veil',type:'fill',source:'journey-veil',paint:{'fill-color':veilColor(),'fill-opacity':.45,'fill-opacity-transition':{duration:300}}},map.getLayer('bm-label-water')?'bm-label-water':undefined);
       map.addSource('journey',{type:'geojson',data});
+      // 점은 따로 둔다: 타고 가기로 걷는 동안 선만 1초마다 바뀐다(markWalked) — 같이 두면 스케치의 점 그림(symbol)이 그때마다 다시 배치돼 지도를 스무 장쯤 더 그린다
+      map.addSource('journey-dots',{type:'geojson',data:dots});
       map.addLayer({id:'journey-casing',type:'line',source:'journey',filter:['==',['get','kind'],'ride'],layout:{'line-cap':'round','line-join':'round'},paint:journeyCasingPaint()});   // bus: shared casing
       map.addLayer({id:'journey-ride',type:'line',source:'journey',filter:['==',['get','kind'],'ride'],layout:{'line-cap':'round','line-join':'round'},paint:journeyRidePaint()});   // bus: shared stroke
       map.addLayer({id:'journey-walk',type:'line',source:'journey',filter:['==',['get','kind'],'walk'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':walkColor(),'line-width':['interpolate',['linear'],['zoom'],10,3,16,6],'line-dasharray':[0.1,1.8]}});
       map.addLayer({id:'journey-walked',type:'line',source:'journey',filter:['==',['get','kind'],'walked'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':walkColor(),'line-opacity':.25,'line-width':['interpolate',['linear'],['zoom'],10,3,16,6],'line-dasharray':[0.1,1.8]}});   // 타고 가기: 지나온 걷기 길은 흐리게(markWalked)
       map.addLayer({id:'journey-inside',type:'line',source:'journey',filter:['==',['get','kind'],'inside'],layout:{'line-cap':'round'},paint:{'line-color':walkColor(),'line-opacity':.45,'line-width':['interpolate',['linear'],['zoom'],10,2,16,4],'line-dasharray':[0.1,2.2]}});
-      map.addLayer({id:'journey-stop',type:'circle',source:'journey',filter:['==',['get','kind'],'stop'],paint:journeyStopPaint()});   // bus: shared stop marker
-      map.addLayer({id:'journey-ends',type:'circle',source:'journey',filter:['in',['get','kind'],['literal',['start','end']]],paint:{'circle-radius':8,'circle-color':endFill(),'circle-stroke-color':endRim(),'circle-stroke-width':3}});
-    }else map.getSource<GeoJSONSource>('journey')!.setData(data);
+      map.addLayer({id:'journey-stop',type:'circle',source:'journey-dots',filter:['==',['get','kind'],'stop'],paint:journeyStopPaint()});   // bus: shared stop marker
+      map.addLayer({id:'journey-ends',type:'circle',source:'journey-dots',filter:['in',['get','kind'],['literal',['start','end']]],paint:{'circle-radius':8,'circle-color':endFill(),'circle-stroke-color':endRim(),'circle-stroke-width':3}});
+    }else{map.getSource<GeoJSONSource>('journey')!.setData(data);map.getSource<GeoJSONSource>('journey-dots')!.setData(dots)}
     live.busLayer?.raiseRoute();focusRoute(true);   // bus: keep selected lanes above the lazily created veil
-    const all=data.features.flatMap(f=>f.geometry.type==='Point'?[f.geometry.coordinates as Position]:(f.geometry as LineString).coordinates as Position[]);   // 점 · 선만 넣었다
+    const all=[...feats,...pts].flatMap(f=>f.geometry.type==='Point'?[f.geometry.coordinates as Position]:(f.geometry as LineString).coordinates as Position[]);   // 점 · 선만 넣었다
     all.push(...plan.legs.filter(l=>l.type==='bus').flatMap(l=>l.path));   // bus: retain journey fitting without a duplicate line
     routeBounds=all.length?all.reduce((bb,c)=>bb.extend(c),new maplibregl.LngLatBounds(all[0],all[0])):null;
     if(refit)fitRoute(sheetPad()+30);
@@ -143,7 +145,9 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
   //  카메라가 내 위치로 돌아갔다(2026-12-02 사용자 「경로 선택하면 전체 경로 보여줬다가 바로 내 위치로」 · 가짜 GPS 는 1초마다라 곧바로). 경로를 보일 땐 먼저 푼다
   function fitRoute(bottom:number,right=40):void{if(!routeBounds)return;unlockLocation?.();const p:Partial<PaddingOptions>=map.getPadding?.()||{},less=(v:number,k:keyof PaddingOptions)=>Math.max(0,v-(p[k]||0));
     map.fitBounds(routeBounds,{padding:{top:less(90,'top'),bottom:less(bottom,'bottom'),left:less(40,'left'),right:less(right,'right')},maxZoom:16,pitch:0,duration:800})}
-  function clearRoute(){displayedRoute=null;routeData=null;live.busLayer?.clearSelection({journey:true});routeBounds=null;if(map.getSource('journey'))map.getSource<GeoJSONSource>('journey')!.setData({type:'FeatureCollection',features:[]});focusRoute(false)}   // bus: clear journey selection with its route
+  // 지도의 여정 선 · 점을 비운다
+  function emptyRoute(){for(const id of ['journey','journey-dots'])map.getSource<GeoJSONSource>(id)?.setData({type:'FeatureCollection',features:[]})}
+  function clearRoute(){displayedRoute=null;routeData=null;live.busLayer?.clearSelection({journey:true});routeBounds=null;emptyRoute();focusRoute(false)}   // bus: clear journey selection with its route
   const veilColor=()=>document.documentElement.dataset.theme==='dark'?'#0b0c0e':'#fbfaf4';
   const walkColor=()=>document.documentElement.dataset.theme==='dark'?'#f1efe6':'#141414';
   // 경로 양끝 점: 출발은 노란 속 · 도착은 노란 테두리(다크는 덜 쨍한 노랑)
@@ -193,5 +197,5 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
     for(const id of ['bm-label-shop-kr','bm-label-shop','bm-label-poi','bm-label-bld'])if(map.getLayer(id)){map.setPaintProperty(id,'text-opacity',on?ROUTE_FADE:1);map.setPaintProperty(id,'icon-opacity',on?ROUTE_FADE:1)}   // 가게 · 큰 곳 · 건물 이름표(map/buildings.mts BUILDING_NAME_LAYER)는 3D 건물 위(가림막 위)라 가림막에 안 흐려진다 — 길찾기 동안만 같은 만큼 흐리게
     if(on)for(const id of ['me-ring','me-dot'])if(map.getLayer(id))map.moveLayer(id);
   }
-  return {rideCoords,showRoute,fitRoute,clearRoute,markWalked,setSubwayOff,setRouteOpacity,focusRoute,trainShown,rideLines,journeyRides,get displayedRoute(){return displayedRoute},set displayedRoute(v:DisplayedRoute|null){displayedRoute=v},get routeBounds(){return routeBounds},set routeBounds(v:LngLatBounds|null){routeBounds=v},get busRouteFocus(){return busRouteFocus},set busRouteFocus(v:boolean){busRouteFocus=v},get routeFocus(){return routeFocus},set routeFocus(v:boolean){routeFocus=v},get subwayOff(){return subwayOff},set subwayOff(v:boolean){subwayOff=v}};
+  return {rideCoords,showRoute,fitRoute,clearRoute,emptyRoute,markWalked,setSubwayOff,setRouteOpacity,focusRoute,trainShown,rideLines,journeyRides,get displayedRoute(){return displayedRoute},set displayedRoute(v:DisplayedRoute|null){displayedRoute=v},get routeBounds(){return routeBounds},set routeBounds(v:LngLatBounds|null){routeBounds=v},get busRouteFocus(){return busRouteFocus},set busRouteFocus(v:boolean){busRouteFocus=v},get routeFocus(){return routeFocus},set routeFocus(v:boolean){routeFocus=v},get subwayOff(){return subwayOff},set subwayOff(v:boolean){subwayOff=v}};
 }

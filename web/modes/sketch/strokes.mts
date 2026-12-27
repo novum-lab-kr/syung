@@ -312,11 +312,38 @@ const FINISH:Record<ShaderKind, string> = {
     o=vec4(clamp(drawn,0.,1.),1.);return;}
 #endif
   o=vec4(clamp(skModel(o.rgb,vec2(v_m.x*90.,v_p.z*.35),.5,u_night),0.,1.),1.);}`,
+  // 아래 셋은 색 펜에서만 쓴다(restyle 이 수채화 · 옛 펜은 원래 글자를 돌려준다)
+  // 내 위치 캐릭터: 자기 색을 옅게 칠한 위에 같은 색 빗금, 상자 모서리는 먹 선(작은 면 — 볼 · 눈빛 — 은 선이 면을 덮지 않게 뺀다). 알파는 원래 것 그대로(가림 비침)
+  avatar: `in vec2 v_quad,v_face;
+void main(){skBase();float a=o.a,night=u_dark;
+  if(v_part>4.5&&v_part<5.5){float d=length(v_disc)+.09*(skNoise(v_disc*3.+4.)-.5),wide=max(fwidth(d),1e-4);   // 발밑: 빗금 그늘 + 손으로 그린 고리
+    float ring=1.-smoothstep(.7,1.5,abs(d-.84)/wide),core=skHatch(v_disc,3.6,1.2)*(1.-smoothstep(.5,.66,d));a=max(ring*.85,core*.7)*u_fade;if(a<.005)discard;o=vec4(skInk(night)*a,a);return;}
+  vec3 c=v_color;float lum=dot(c,vec3(.3,.59,.11)),sat=max(max(c.r,c.g),c.b)-min(min(c.r,c.g),c.b),lit=o.g/max(a*max(c.g,.02),1e-4);
+  vec3 deep=mix(c*.72,skPen(c,0.),.25);float dark=1.-smoothstep(.12,.3,lum);
+  vec3 drawn=mix(mix(vec3(.995,.992,.982),c,sat>.2?.72:.5),deep,skHatch(v_face,4.2,1.3)*(.35+.6*(1.-smoothstep(.78,.98,lit)))*smoothstep(.02,.2,sat));
+  drawn=mix(drawn,c,dark);
+  vec2 unit=max(fwidth(v_quad),vec2(1e-5)),px=min(v_quad,1.-v_quad)/unit;float size=1./max(unit.x,unit.y),shake=skNoise(v_face*2.3+3.)-.5;
+  drawn=mix(drawn,vec3(.08,.08,.10),(1.-smoothstep(.5,1.5,min(px.x,px.y)+shake*.8))*smoothstep(3.5,8.,size)*(1.-dark));
+  drawn=paperOver(drawn,vec3(.995,.992,.982),v_face,false);
+  o=vec4(clamp(drawn,0.,1.)*a,a);}`,
+  // 폰이 향한 쪽 부채꼴: 발밑에서 퍼져 나가는 펜 줄
+  beam: `void main(){skBase();float way=atan(v_at.y,v_at.x)*14.+.5*skNoise(v_at*5.),line=1.-smoothstep(.16,.3,abs(fract(way)-.5));o*=mix(.22,1.25,line);o=min(o,vec4(1.));}`,
+  // 궁 횃불(밤에만 그린다): 기둥 · 불통은 자기 색 펜 선, 불꽃은 주황 · 노랑으로 겹쳐 그은 줄. 땅에 번지는 빛(3)은 그대로
+  torch: `in vec3 v_bary;flat in float v_edge;
+void main(){skBase();int k=int(v_k+.5);if(k==3)return;
+  vec2 p=vec2(v_p.x+v_p.y,v_p.z)*9.;vec3 pen,drawn;
+  if(k==2){float t=clamp((v_p.z-2.)/.72,0.,1.);pen=mix(vec3(1.,.50,.10),vec3(1.,.90,.46),t);
+    float lick=skHatch(vec2(p.x*1.3+.5*sin(v_p.z*9.+u_time*5.+v_ph),p.y*.25),3.4,1.5);
+    drawn=mix(mix(vec3(.95,.36,.06),vec3(1.,.72,.24),t),vec3(1.,.95,.66),max(lick,inkMeshLine(v_bary,v_edge,p)));o=vec4(drawn,1.);return;}
+  pen=k==0?vec3(.86,.62,.42):vec3(.84,.86,.88);float near=exp(-max(1.9-v_p.z,0.)*1.4);
+  drawn=mix(skPaper(1.),pen,max(skHatch(p,3.6,1.2)*.75,inkMeshLine(v_bary,v_edge,p)));drawn=mix(drawn,vec3(1.,.66,.32),near*.3);
+  o=vec4(clamp(paperOver(drawn,skPaper(1.),p,true),0.,1.),1.);}`,
 };
 // 모서리 펜 선을 긋는 모델: 변 표시(a_edge)와 삼각형 안 자리를 조각 셰이더까지 넘긴다
 const EDGE_OUT = ' flat out float v_edge; out vec3 v_bary;', EDGE_IN = ' flat in float v_edge; in vec3 v_bary;', EDGE_SET = ' v_edge = a_edge; v_bary = vec3(equal(ivec3(gl_VertexID % 3), ivec3(0, 1, 2)));';
 export function restyle(stroke:Stroke, kind:ShaderKind, { vs, fs }:ShaderPair):ShaderPair {
   const ink = stroke === 'ink', pen = stroke !== 'paint';
+  if (!ink && (kind === 'avatar' || kind === 'beam' || kind === 'torch')) return { vs, fs };
   const defs = `#define SK_DECK ${pen ? '.2' : '.3'}\n#define SK_DETAIL ${pen ? '.6' : '.35'}\n${pen ? '#define SK_PEN 1\n' : ''}${ink ? '#define SK_INK 1\n' + (kind === 'track' ? LAY : '') + PEN_LINES_GLSL + PAPER_GLSL : ''}`;
   let vertex = vs, body = fs;
   if (kind === 'track' && ink) {   // 선로 밑 그늘(−2)과 빗금 자리(길이 · 폭 m)를 넘긴다
@@ -348,6 +375,12 @@ export function restyle(stroke:Stroke, kind:ShaderKind, { vs, fs }:ShaderPair):S
     vertex = swap(vertex, 'out vec3 v_n; out float v_k; out float v_h;', 'out vec3 v_n, v_p; out float v_k; out float v_h;' + EDGE_OUT);
     vertex = swap(vertex, 'v_k = a_kind;', 'v_k = a_kind; v_p = vec3(q, p.z);' + EDGE_SET);
     body = swap(body, 'in vec3 v_n; in float v_k; in float v_h;', 'in vec3 v_n, v_p; in float v_k; in float v_h;' + EDGE_IN);
+  }
+  if (kind === 'avatar') {   // 면마다 네모 안 자리(꼭짓점 여섯 = 0 1 2 · 0 2 3)와 몸에 붙은 무늬 자리
+    vertex = swap(vertex, 'void main(){vec3 p=a_pos,n=a_normal;', 'out vec2 v_quad,v_face;\nvoid main(){int corner=gl_VertexID%6;v_quad=vec2(corner==1||corner==2||corner==4?1.:0.,corner==2||corner==4||corner==5?1.:0.);vec3 side=abs(a_normal);v_face=(side.z>.5?a_pos.xy:side.y>.5?a_pos.xz:a_pos.yz)*24.;vec3 p=a_pos,n=a_normal;');
+  }
+  if (kind === 'torch') {   // 삼각형 안 자리 · 그을 변(네모를 둘로 나눈 대각선은 뺀다 — 기둥 · 불통은 둘씩, 불꽃은 한 면이 셋: monument_torches.mts buildSolid)
+    vertex = swap(vertex, 'void main(){', 'out vec3 v_bary; flat out float v_edge;\nvoid main(){ v_bary = vec3(equal(ivec3(gl_VertexID % 3), ivec3(0, 1, 2))); int face = gl_VertexID / 3; v_edge = (a_kind > 1.5 ? (face - 20) % 3 : face % 2) == 0 ? 5. : 3.;');
   }
   if (kind === 'train') body = swap(body, 'void main(){shade();outColor*=u_alpha;}', defs + COMMON + FINISH.train);
   else body = swap(body, 'void main(){', 'void skBase(){') + '\n' + defs + COMMON + FINISH[kind];

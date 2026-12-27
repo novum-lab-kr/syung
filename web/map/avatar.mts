@@ -1,6 +1,8 @@
 // 내 위치 캐릭터: 줌 15 부터 노란 점 대신 열차 캔버스에 서 있는 작은 3D 사람. 걸으면 다리 · 팔을 흔들고, 서 있으면 가만히 선다.
 // 모양은 이름으로 등록해 바꿔 쓴다(registerAvatar — 모양 파일은 web/map/avatars/, 본체가 첫 화면에서 등록한다). 어느 모양인지는 모드 설정 me.look.
 // 다른 화면 파일을 import 하지 않는다: 본체가 위치를 넣고(createMyMotion) overlay 가 그린다(AvatarRenderer).
+import { shaderLook, styledShaders } from '../lib/shader_look.mts';
+import { wirePaper } from '../lib/paper_grain.mts';
 const RAD = Math.PI / 180;
 
 // 모양 파일(web/map/avatars/*.mts)이 받는 짓기 도구와 넘기는 모양
@@ -170,11 +172,14 @@ const BEAM_PX = 62;   // 줌 15 이하에서 부채꼴 길이(px) — 캐릭터�
 
 export class AvatarRenderer {
   // 필드는 선언만(declare — 실행 코드 없음)
-  declare matrix:Float32Array; declare gl:WebGL2RenderingContext | null; declare p:WebGLProgram | null; declare meshes:Map<string, AvatarMesh>; declare u:Uniforms<AvatarUniform>; declare beam:{ p:WebGLProgram; vao:WebGLVertexArrayObject; u:Uniforms<'matrix' | 'pose' | 'tint'> } | null;
+  declare matrix:Float32Array; declare gl:WebGL2RenderingContext | null; declare p:WebGLProgram | null; declare look:string; declare meshes:Map<string, AvatarMesh>; declare u:Uniforms<AvatarUniform>; declare beam:{ p:WebGLProgram; vao:WebGLVertexArrayObject; u:Uniforms<'matrix' | 'pose' | 'tint'> } | null;
   constructor() { this.matrix = new Float32Array(16) }
   init(gl:WebGL2RenderingContext) {
-    if (this.gl === gl && this.p) return;
-    this.gl = gl; this.p = buildProgram(gl, VS, FS); this.meshes = new Map(); this.beam = null;
+    if (this.gl === gl && this.p && this.look === shaderLook()) return;
+    if (this.gl === gl && this.p) { gl.deleteProgram(this.p); if (this.beam) { gl.deleteProgram(this.beam.p); gl.deleteVertexArray(this.beam.vao) } }   // 그림체만 바뀌었다(모드 전환): 모양은 그대로 쓴다
+    else this.meshes = new Map();
+    const { vs, fs } = styledShaders('avatar', VS, FS); this.look = shaderLook();
+    this.gl = gl; this.p = buildProgram(gl, vs, fs); this.beam = null; wirePaper(gl, this.p);
     this.u = Object.fromEntries((['matrix', 'pose', 'unit', 'walk', 'phase', 'fade', 'dark', 'nod', 'shade', 'stand'] as const).map(k => [k, gl.getUniformLocation(this.p!, 'u_' + k)])) as Uniforms<AvatarUniform>;
   }
   // 모양마다 한 번 짓는다(몸 · 그림자 두 묶음). 다크 색이 따로 있는 모양은 다크 한 벌을 더(테마가 바뀌어도 두 벌을 재사용)
@@ -230,7 +235,7 @@ export class AvatarRenderer {
   // 폰이 향한 쪽 부채꼴(캐릭터 · 노란 점보다 먼저 부른다 — 발밑에 깔린다)
   renderBeam(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, { world, origin, yaw, zoom, faint, dark = false }:{ world:readonly number[]; origin:readonly number[]; yaw:number; zoom:number; faint:boolean; dark?:boolean }) {
     this.init(gl);
-    if (!this.beam) { const p = buildProgram(gl, BEAM_VS, BEAM_FS); this.beam = { p, vao: gl.createVertexArray(), u: Object.fromEntries((['matrix', 'pose', 'tint'] as const).map(name => [name, gl.getUniformLocation(p, 'u_' + name)])) as Uniforms<'matrix' | 'pose' | 'tint'> }; }
+    if (!this.beam) { const { vs, fs } = styledShaders('beam', BEAM_VS, BEAM_FS), p = buildProgram(gl, vs, fs); this.beam = { p, vao: gl.createVertexArray(), u: Object.fromEntries((['matrix', 'pose', 'tint'] as const).map(name => [name, gl.getUniformLocation(p, 'u_' + name)])) as Uniforms<'matrix' | 'pose' | 'tint'> }; }
     this.matrix.set(matrix); for (let i = 0; i < 4; i++) this.matrix[12 + i] = matrix[i]! * origin[0]! + matrix[4 + i]! * origin[1]! + matrix[12 + i]!;
     gl.useProgram(this.beam.p); gl.uniformMatrix4fv(this.beam.u.matrix, false, this.matrix);
     gl.uniform4f(this.beam.u.pose, world[0]! - origin[0]!, world[1]! - origin[1]!, yaw, BEAM_PX * avatarScale(zoom) / avatarScale(AVATAR_MINZOOM) / (512 * 2 ** zoom));

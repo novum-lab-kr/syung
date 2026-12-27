@@ -15,7 +15,7 @@ const plain=x=>JSON.parse(JSON.stringify(x));
 function setup(defs=modeDefs){
   const snapped=[[127,37],[127.001,37.001]],base=[[127,37],[127.001,37]];
   const stations=[{id:1,name:'출발',lon:127,lat:37,lines:[{name:'L'}]},{id:2,name:'도착',lon:127.001,lat:37,lines:[{name:'L'}]}];
-  const sources=new Map(['stations','journey','routes'].map(id=>[id,{data:null,setData(data){this.data=plain(data)}}]));
+  const sources=new Map(['stations','journey','journey-dots','routes'].map(id=>[id,{data:null,setData(data){this.data=plain(data)}}]));
   let labels=0,fits=0,rides=0,rebuilds=0,tilts=0,cancels=0;const keeps=[],carried=[],platformsFirst=[], buttons={},views=[],maxPitch=[],moveEnd=[];   // easeTo 는 동작 줄이기(duration 0)처럼 그 자리에서 moveend 를 부른다
   const races=STARCRAFT.map(race=>({dataset:{race}}));   // 종족 줄의 버튼
   const nationBtns=NATIONS.map(nation=>({dataset:{nation}}));   // 나라 줄의 버튼
@@ -78,7 +78,7 @@ test('표시 중인 여정도 기본→롤코→기본 경로를 따르고 전�
   r.run('setCoaster(false)');assert.deepEqual(ride(),r.snapped);
   assert.equal(r.fits(),1);
   r.run('clearRoute();setCoaster(true)');
-  assert.deepEqual(r.sources.get('journey').data.features,[]);
+  assert.deepEqual(r.sources.get('journey').data.features,[]);assert.deepEqual(r.sources.get('journey-dots').data.features,[]);
 });
 
 test('롤코 → 심시티: 1인칭에서 한 번 내리고(옛 상태에서), 롤코 경로를 지운 뒤 심시티 승강장, 버튼은 원하는 모드',()=>{
@@ -185,4 +185,12 @@ test('롤코 켜기: 표시가 그려지길 기다리는 동안 다른 모드를
   r.run('setSimcity(true)');go();assert.equal(await first,false);assert.equal(r.run('modeCtl.current'),'simcity');
   const second=r.run('setCoaster(true)');go();assert.equal(await second,true);assert.equal(r.run('modeCtl.current'),'coaster');
   assert.equal(r.run('setCoaster(true,5)'),true);assert.equal(r.run('modeCtl.speed'),5);
+});
+
+test('타고 가기로 걷는 동안 지나온 길을 나눠도 점 자료는 다시 넣지 않는다(스케치의 점 그림이 매번 다시 배치되지 않게)',()=>{
+  const r=setup(),dots=r.sources.get('journey-dots').data;
+  assert.deepEqual(dots.features.map(f=>f.properties.kind),['stop','stop']);
+  assert.ok(r.sources.get('journey').data.features.every(f=>f.geometry.type==='LineString'));
+  r.run('journeyMap.markWalked(0,null)');
+  assert.equal(r.sources.get('journey-dots').data,dots);
 });

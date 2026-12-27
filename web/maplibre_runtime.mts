@@ -45,7 +45,7 @@ import JOSEON_MODE from './modes/joseon/index.mts';
 import './modes/joseon/style.mts';   // (조선 모드의 도시 팩 덧쓰기: 같은 단계에서 요청)
 import COASTER_MODE from './modes/coaster/index.mts';
 import STARCRAFT_MODES from './modes/starcraft/index.mts';
-import SKETCH_MODE from './modes/sketch/index.mts';import {applyWatercolorGround} from './modes/sketch/ground.mts';import {strokeLook} from './modes/sketch/strokes.mts';import {applyWatercolorLabels} from './modes/sketch/labels.mts';import {setShaderLook} from './lib/shader_look.mts';import './modes/sketch/style.mts';import WATERCOLOR_MODE from './modes/watercolor/index.mts';import './modes/watercolor/style.mts';import COLORPEN_MODE from './modes/colorpen/index.mts';import './modes/colorpen/style.mts';import './lib/pen_lines.mts';import './lib/paper_grain.mts';import './city/watercolor_trees.mts';   // (스케치 도시 팩 · 손으로 그린 나무(city/life 가 부른다): 같은 단계에서 요청) 스케치: 심시티 도시를 펜 스케치로(종이 · 펜 선 · 손글씨 — 그림체 뼈대는 팩 watercolor)
+import SKETCH_MODE from './modes/sketch/index.mts';import {applyWatercolorGround} from './modes/sketch/ground.mts';import {strokeLook} from './modes/sketch/strokes.mts';import {applyWatercolorLabels} from './modes/sketch/labels.mts';import {applyPenMarks} from './modes/sketch/pen_marks.mts';import {setShaderLook} from './lib/shader_look.mts';import './modes/sketch/style.mts';import WATERCOLOR_MODE from './modes/watercolor/index.mts';import './modes/watercolor/style.mts';import COLORPEN_MODE from './modes/colorpen/index.mts';import './modes/colorpen/style.mts';import './lib/pen_lines.mts';import './lib/paper_grain.mts';import './city/watercolor_trees.mts';   // (스케치 도시 팩 · 손으로 그린 나무(city/life 가 부른다): 같은 단계에서 요청) 스케치: 심시티 도시를 펜 스케치로(종이 · 펜 선 · 손글씨 — 그림체 뼈대는 팩 watercolor)
 import RETRO_MODE from './modes/retro/index.mts';   // 레트로: 심시티 도시를 도트로
 import FLAT_MODE from './modes/flat/index.mts';   // 평면: 위에서 내려다보는 2D(기울기 없음 · 3D 건물 없음 · 열차 · 버스 점)
 import './modes/retro/style.mts';import './modes/retro/village.mts';import './modes/retro/signs.mts';import './modes/retro/place_names.mts';   // (레트로 도시 팩 덧쓰기 · 게임 마을 팩 · 도트 이름표: 같은 단계에서 요청)
@@ -1162,7 +1162,7 @@ map.on('load',()=>{
   },onRouteSelect:(leg,{fit}:{fit?:boolean}={})=>{   // bus: reuse journey's fitting/focus; closing or deselecting clears only this route-number presentation
     setSubwayOff(!!leg);
     if(leg){ticketRouteGone?.();showRoute({legs:[leg as JourneyLeg]},true,fit??busLayer?.selection?.kind!=='bus')}   // 버스를 눌렀거나 정류장에서 곧 올 버스를 따라가면(fit:false) 노선 전체로 멀어지지 않는다
-    else if(journeyMap.busRouteFocus){journeyMap.displayedRoute=null;journeyMap.busRouteFocus=false;journeyMap.routeBounds=null;map.getSource<GeoJSONSource>('journey')?.setData({type:'FeatureCollection',features:[]});focusRoute(false)}
+    else if(journeyMap.busRouteFocus){journeyMap.displayedRoute=null;journeyMap.busRouteFocus=false;journeyMap.routeBounds=null;journeyMap.emptyRoute();focusRoute(false)}
   },onFollow:id=>{if(id)followBusStart(id,{zoom:17});else sheetUI.followBus=null},followedBus:()=>sheetUI.followBus,sheetPad,onFollowView:on=>{sheetUI.tuck(on);document.body.classList.toggle('bus-following',on)},   // 정류장 시트: 같은 번호를 두 번째 누르면 곧 올 버스를 따라간다
   onClear:()=>{if(sheetBody.querySelector('.bus-detail'))closeSheet()},onRelease:()=>appBridge?.busClosed()});
   window.__subwayWebGL.busLayer=busLayer;
@@ -1298,7 +1298,7 @@ function applyTheme(){syncPixels();syncShops();return theme.applyTheme()}   // �
 // 그림체 땅(종이결 · 번짐 층 · 펜 길 — 팩 watercolor 가 있는 모드만: 지금은 스케치). 다른 모드에서는 더한 것을 되돌리기만 한다
 function syncWatercolor(){if(!ready)return;const pack=modeCtl.settings().city.pack as {watercolor?:{road:string;lines?:boolean}|null},spec=cityOn()?pack.watercolor:null;
   const pen=spec?.lines?'ink':'pen',stroke=spec?(spec.road==='pen'?pen:'paint'):null,font=applyWatercolorLabels(map,{stroke,theme:effectiveTheme(),colors:Object.values(colors),onFont:applyTheme});
-  setShaderLook(stroke?strokeLook(stroke,font):null);
+  setShaderLook(stroke?strokeLook(stroke,font):null);applyPenMarks(map,{on:stroke==='ink',theme:effectiveTheme(),here:()=>myLocation});
   applyWatercolorGround(map,{on:!!pack.watercolor&&cityOn(),theme:effectiveTheme(),pack})}
 // 도트(모드 설정 map.pixel — 레트로): 지도 캔버스를 size CSS px 한 칸으로 그리고(픽셀 비율 1/size) 브라우저가 이웃 픽셀 그대로 키운다(CSS pixelated).
 // 열차 캔버스는 지도 캔버스 크기를 따라가 같이 도트가 되고, 역 이름표 캔버스는 제 해상도라 글자는 선명하다(overlay). 모드가 바뀔 때마다 applyTheme 가 부른다
