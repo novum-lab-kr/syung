@@ -171,6 +171,32 @@ void main(){shade();outColor*=u_alpha;}`;
 var RIDE_RIPPLE_MS = 125;
 var COVER_RUN_M = 75;
 var NOSE_Z = .3;
+function secondsToDist({ phases, seq, cum }, dist, elapsed, paced = false) {
+	let at = -elapsed;
+	for (const { from, to, k0, k1, dur, ease } of phases) {
+		if (from !== to && k1 > k0) {
+			const i = Math.max(0, seq.indexOf(from)), len = (cum[i + 1] ?? cum[i]) - cum[i], want = (dist - cum[i]) / (len || 1);
+			if (want <= k1) {
+				if (paced || want <= k0) return at;
+				const share = (want - k0) / (k1 - k0), run = (u) => ease === "both" ? u * u * (3 - 2 * u) : ease === "in" ? u * u : ease === "out" ? 1 - (1 - u) * (1 - u) : u;
+				let early = 0, late = 1;
+				for (let n = 0; n < 24; n++) {
+					const u = (early + late) / 2;
+					if (run(u) < share) early = u;
+					else late = u;
+				}
+				return at + late * dur;
+			}
+		}
+		at += dur;
+		if (at === Infinity) break;
+	}
+	return Infinity;
+}
+var ARRIVE_RETRY_MS = 1e3;
+var ARRIVE_MOVING_MS = 250;
+var ARRIVE_LATE_MS = 50;
+var WARP_MAX = 20;
 function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX, TRAIN_ICON_RATIO, cityViaduct, laneOffsetPx, maplibregl, trainPose, trackPoint, trainMid, trainNear, mercStop, blendShift, lastPose, toRide, hexRGB, colors, fromRide, coasterCarFrame, smooth, sunPosition, followSoon, trainFrameSoon, TRAIN_FPS, live }) {
 	class TrainLayer {
 		constructor() {
@@ -380,6 +406,8 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 			this.units?.begin(ox, oy);
 			const bearing = map.getBearing() * Math.PI / 180, camX = -Math.sin(bearing), camY = Math.cos(bearing), pitched = map.getPitch() > .1, H = bodyPx * .68;
 			let animating = false, waiting = false, rippling = false;
+			const reachOf = (plan, m) => pad + Math.max(plan.cars * plan.carMetres * m, MIN_PX * unit, icon ? bodyPx * TRAIN_ICON_RATIO * unit : 0) / 2 + lanePx * unit;
+			const onView = (q, reach) => q.x >= lo.x - reach && q.x <= hi.x + reach && q.y <= lo.y + reach && q.y >= hi.y - reach;
 			if (live.myLocation && map.getBounds().contains(live.myLocation)) {
 				const q = maplibregl.MercatorCoordinate.fromLngLat(live.myLocation);
 				this.color = [
@@ -414,8 +442,8 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 					x: mid.x + shiftX,
 					y: mid.y + shiftY
 				});
-				const reach = pad + Math.max(plan.cars * plan.carMetres * m, MIN_PX * unit, icon ? bodyPx * TRAIN_ICON_RATIO * unit : 0) / 2 + lanePx * unit;
-				if (!snap && (mid.x < lo.x - reach || mid.x > hi.x + reach || mid.y > lo.y + reach || mid.y < hi.y - reach)) continue;
+				const reach = reachOf(plan, m);
+				if (!snap && !onView(mid, reach)) continue;
 				const covered = live.coveredFrom !== null && !snap && map.project(new maplibregl.MercatorCoordinate(mid.x + shiftX, mid.y + shiftY).toLngLat()).x - (reach + COVER_RUN_M * m + Math.hypot(shiftX, shiftY)) / unit > live.coveredFrom;
 				if (shift && !covered) animating = true;
 				if ((pose.moving || snap && trainPose(plan).moving) && !covered) animating = true;
@@ -713,6 +741,64 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 			else if (animating) trainFrameSoon(1e3 / TRAIN_FPS);
 			else if (rippling) trainFrameSoon(live.ridingAlong ? RIDE_RIPPLE_MS : 1e3 / TRAIN_FPS);
 			else if (waiting) trainFrameSoon(1e3);
+			else if (drawTrainsToo && planner.plans.length) {
+				if (map.isMoving()) trainFrameSoon(ARRIVE_MOVING_MS);
+				else {
+					const now = performance.now(), view = `${lo.x},${lo.y},${hi.x},${hi.y},${K}`;
+					let next = this.next;
+					if (!next || next.plans !== planner.plans || next.view !== view || now - next.from >= 1e3 || now >= next.at) next = this.next = {
+						plans: planner.plans,
+						view,
+						from: now,
+						at: now + this.arrivesIn(lo, hi, reachOf, onView)
+					};
+					if (next.at < Infinity) trainFrameSoon(Math.max(0, next.at - now));
+				}
+			}
+		}
+		arrivesIn(lo, hi, reachOf, onView) {
+			const { track, trains } = live.settings, warp = trains.timeWarp, paced = track.kind === "coaster";
+			let soonest = Infinity;
+			for (const plan of planner.plans) {
+				const { seq, cum } = plan;
+				if (seq.length < 2) continue;
+				const line = plan.t.line, m = mercStop(line, seq[0]).meterInMercatorCoordinateUnits(), reach = reachOf(plan, m), here = trainPose(plan).dist, elapsed = planner.age(plan.t.receivedAt) + plan.lead;
+				const step = Math.max(5 * m, Math.min(50 * m, (Math.min(hi.x - lo.x, lo.y - hi.y) / 2 + reach) / 2)), around = reach + 1e3 * m;
+				const seen = (d) => onView(trackPoint(plan, d), reach) && live.trainShown(plan, d);
+				const begun = warp ? secondsToDist(plan, here, elapsed, paced) : 0;
+				const waitFor = (d) => {
+					const seconds = secondsToDist(plan, d, elapsed, paced);
+					if (warp) return seconds === Infinity ? Infinity : (seconds - begun) / WARP_MAX * 1e3;
+					const { creep, hold } = plan, slow = creep && hold != null && d <= hold ? creep.at + creep.ms * (d - creep.from) / (hold - creep.from) - planner.clock() : Infinity;
+					return Math.min(seconds * 1e3, slow);
+				};
+				for (let i = 0; i < seq.length - 1; i++) {
+					if (cum[i + 1] <= here) continue;
+					const first = Math.max(here, cum[i]);
+					if (waitFor(first) >= soonest) break;
+					const a = mercStop(line, seq[i]), b = mercStop(line, seq[i + 1]);
+					if (Math.max(a.x, b.x) < lo.x - around || Math.min(a.x, b.x) > hi.x + around || Math.max(a.y, b.y) < hi.y - around || Math.min(a.y, b.y) > lo.y + around) continue;
+					let out = first, found = -1;
+					for (let d = Math.min(first + step, cum[i + 1]);; d = Math.min(d + step, cum[i + 1])) {
+						if (seen(d)) {
+							found = d;
+							break;
+						}
+						out = d;
+						if (d >= cum[i + 1]) break;
+					}
+					if (found < 0) continue;
+					for (let n = 0; n < 8; n++) {
+						const d = (out + found) / 2;
+						if (seen(d)) found = d;
+						else out = d;
+					}
+					const wait = waitFor(found);
+					soonest = Math.min(soonest, wait > 0 ? wait + ARRIVE_LATE_MS : ARRIVE_RETRY_MS);
+					break;
+				}
+			}
+			return warp && soonest < Infinity ? Math.max(ARRIVE_RETRY_MS, soonest) : soonest;
 		}
 		onRemove(map, gl) {
 			gl.deleteBuffer(this.b);
@@ -864,4 +950,4 @@ function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live, triangulate 
 	}
 	return BuildingDepth;
 }
-export { buildingDepthClass, trainLayerClass };
+export { buildingDepthClass, secondsToDist, trainLayerClass };
