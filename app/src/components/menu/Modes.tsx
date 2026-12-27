@@ -57,7 +57,8 @@ export function Modes({ wanted, onPick, prefs, onSpeed }: { wanted: string; onPi
       <Switch name={t('mode.starcraft')} description={t('mode.starcraftNote')} icon={<StarcraftIcon size={18} color={iconColor} />} pressed={raceOn} onPress={() => toggle(raceOn, lastRace.current)} />
       {raceOn ? <Segments label={t('mode.race')} items={RACES} want={wanted} onPick={onPick} /> : null}
       <Switch name={t('mode.retro')} description={t('mode.retroNote')} icon={<RetroIcon size={18} color={iconColor} />} pressed={wanted === 'retro'} onPress={() => toggle(wanted === 'retro', 'retro')} />
-      <Switch name={t('mode.sketch')} description={t('mode.sketchNote')} icon={<SketchIcon size={18} color={iconColor} />} pressed={wanted === 'sketch'} onPress={() => toggle(wanted === 'sketch', 'sketch')} />
+      {/* 「스케치」 = 색 펜 모드(colorpen · 웹 web/components/settings.tsx 와 같게). 옛 펜 스케치(sketch)는 메뉴에서만 뺐다 */}
+      <Switch name={t('mode.sketch')} description={t('mode.sketchNote')} icon={<SketchIcon size={18} color={iconColor} />} pressed={wanted === 'colorpen'} onPress={() => toggle(wanted === 'colorpen', 'colorpen')} />
       <Switch name={t('mode.watercolor')} description={t('mode.watercolorNote')} icon={<WatercolorIcon size={18} color={iconColor} />} pressed={wanted === 'watercolor'} onPress={() => toggle(wanted === 'watercolor', 'watercolor')} />
       {SHOW_NATIONS ? <Switch name={t('mode.nations')} description={t('mode.nationsNote')} icon={<NationIcon size={18} color={iconColor} />} pressed={nationOn} onPress={() => toggle(nationOn, lastNation.current)} /> : null}
       {SHOW_NATIONS && nationOn ? <Segments label={t('mode.nation')} items={NATIONS} want={wanted} onPick={onPick} /> : null}

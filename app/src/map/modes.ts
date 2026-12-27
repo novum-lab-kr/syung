@@ -9,6 +9,7 @@ const LABELS: Record<string, TextKey> = {
   coaster: 'mode.coaster',
   retro: 'mode.retro',
   sketch: 'mode.sketch',
+  colorpen: 'mode.sketch',   // 메뉴의 「스케치」 — 웹 label 도 스케치
   watercolor: 'mode.watercolor',
   terran: 'mode.terran',
   zerg: 'mode.zerg',
