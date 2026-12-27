@@ -1,5 +1,5 @@
 // 궁 안 길가 횃불(경복궁): 밤(다크 · 야간 — 기존 effectiveTheme() === 'dark' 판단 그대로 `dark`)에만 그린다. 낮 · 라이트에는 아무것도 그리지 않는다.
-// 한 개 = 나무 기둥 + 쇠 불통 + 불꽃(스스로 빛나는 색) + 땅 위에 번지는 따뜻한 빛 웅덩이(더하기 섞기). 모양 둘을 인스턴스로 한 번에 그린다.
+// 한 개 = 나무 기둥 + 쇠 불통 + 불꽃(스스로 빛나는 색) + 땅 위에 번지는 따뜻한 빛 웅덩이(반투명). 모양 둘을 인스턴스로 한 번에 그린다.
 // 자리 자료는 monuments_torches_data.mts(길 가장자리 밖 · 16 m 간격 — 건물 · 담장 · 연못 · 다른 길 · 나무 위는 뺐다). 모드 이름을 묻지 않는다 — 켜고 끄는 건 부르는 쪽(city.heritage).
 import { splitPoints } from './monument_cells.mts';
 import type { Rect4 } from './monument_cells.mts';
@@ -58,7 +58,9 @@ void main(){
   float flick = .86 + .1 * sin(u_time * 9. + v_ph) + .06 * sin(u_time * 23. + v_ph * 2.3);
   if (k == 3) {   // 땅에 번지는 따뜻한 빛: 가운데가 밝고 가장자리로 부드럽게
     float r = length(v_p.xy) / ${POOL_RADIUS.toFixed(1)}; float a = pow(max(1. - r, 0.), 2.2) * .55 * flick * u_grow;
-    o = vec4(vec3(1., .6, .26) * a, 0.); return;   // 알파는 건드리지 않는 더하기(오버레이 캔버스의 투명이 까맣게 막히지 않게)
+    // 알파 = 가장 진한 채널. 알파 0 에 색만 두면 색 프로필을 바꾸는 화면(P3 맥 · 휴대폰)에서 브라우저가 색을 버려 빛이 뚝 잘리거나 사라진다.
+    // 알파만큼 밑의 어두운 땅(약 .17)이 가려지는 몫을 색에 더해, 그냥 더한 것과 같은 밝기로 보인다
+    o = vec4(vec3(1.2, .8, .46), 1.2) * a; return;
   }
   if (k == 2) { float t = clamp((v_p.z - 2.) / .72, 0., 1.); o = vec4(mix(vec3(1., .62, .18), vec3(1., .93, .6), t) * (.9 + .15 * flick), 1.); return; }
   vec3 n = normalize(v_n); float up = .3 + .7 * max(n.z, 0.), near = exp(-max(v_p.z - 1.7, 0.) * 2.2);
@@ -116,7 +118,7 @@ export class PalaceTorches {
         const g = grow(grove.zone, cell.rect, TORCH_TOP); if (g <= 0 || !cell.count) continue;
         gl.uniform1f(u.u_grow!, g);
         gl.disable(gl.BLEND); gl.depthMask(true); gl.bindVertexArray(cell.vas[0]!); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.parts[0]!.n, cell.count);
-        gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false); gl.bindVertexArray(cell.vas[1]!); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.parts[1]!.n, cell.count);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(cell.vas[1]!); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.parts[1]!.n, cell.count);
       }
     }
     gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
