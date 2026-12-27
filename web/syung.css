@@ -496,6 +496,8 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .event-tabs button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--radius-8)}
 .event-rows{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain}
 .event-rows-in{padding-bottom:var(--sheet-end)}
+/* 동그라미 테두리(2px) · 초점 테두리(4px)가 글 칸 왼쪽으로 나간다 — 스크롤 칸만 양옆으로 넓혀 잘리지 않게(안쪽 여백으로 되돌려 자리는 그대로). 역 시트 「오늘 뭐 하지?」도 같다 */
+.event-rows,.sheet-body:has(.course){margin:0 -4px;padding:0 4px}
 .event-sheet.folded .event-rows{visibility:hidden}
 .event-safe{position:absolute;bottom:0;width:0;height:max(10px,var(--safe-bottom));visibility:hidden}   /* 머리만 남았을 때 종류 줄 아래 자리(높이만 잰다) */
 .sheet.event-sheet .course{margin-top:0;padding-top:0}
