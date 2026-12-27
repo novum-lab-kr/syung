@@ -3740,6 +3740,7 @@ var theme = createMapTheme({
 	followSky: inIntroSite(window),
 	onTheme: (state) => appBridge?.themeChanged(state),
 	onSky: (sky) => appBridge?.sky(sky),
+	afterApply: () => syncWatercolor(),
 	live: {
 		get settings() {
 			return modeCtl.settings();
@@ -3774,9 +3775,7 @@ var shopList = null;
 function applyTheme() {
 	syncPixels();
 	syncShops();
-	const result = theme.applyTheme();
-	syncWatercolor();
-	return result;
+	return theme.applyTheme();
 }
 function syncWatercolor() {
 	if (!ready) return;

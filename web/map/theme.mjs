@@ -1,7 +1,7 @@
 import { tr } from "../i18n/index.mjs";
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 // web/map/theme.mts
-function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, applyGroundTexture, syncCity, updateSun, focusRoute, journeyMap, rider, prefs, live, followSky, onTheme, onSky }) {
+function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, applyGroundTexture, syncCity, updateSun, focusRoute, journeyMap, rider, prefs, live, followSky, onTheme, onSky, afterApply }) {
 	const mixHex = (a, b, t) => "#" + [
 		1,
 		3,
@@ -206,6 +206,7 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 			pack: S.city.pack
 		});
 		syncCity();
+		afterApply?.();
 	}
 	document.head.insertAdjacentHTML("beforeend", `<style>
 html[data-theme=dark]{--board:#0f171b;--paper:#152026;--ink:#e2ebee;--secondary:#a2b3b8;--muted:#8799a0;--rule:#28383f;--navy:#0a171d;--control:#1b2930;--selected:#213d48;color-scheme:dark}
