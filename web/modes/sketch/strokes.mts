@@ -1,4 +1,4 @@
-// 수채화 그림체를 지하철 · 출구 · 버스 셰이더에 입힌다: 도형 · 자리 · 움직임은 그대로, 마지막 색만 다시 칠한다.
+// 수채화 그림체를 지하철 · 출구 · 버스 · 문화유산 · 궁 나무 · 명소 셰이더에 입힌다: 도형 · 자리 · 움직임은 그대로, 마지막 색만 다시 칠한다.
 // paint(시안 A): 물감이 번진 얼룩 · 마르며 고인 가장자리. pen(시안 B): 옅은 칠 · 빗금 · 흔들리는 펜 선. 호선 색상(색조)은 지킨다.
 import type { ShaderKind, ShaderLook, ShaderPair } from '../../lib/shader_look.mts';
 
@@ -32,6 +32,23 @@ vec3 skEdge(vec3 c,vec3 deep,float edge,float unit,float along,float size,float 
   return mix(c,deep*mix(.74,1.12,night),(1.-smoothstep(.4,mix(1.8,3.6,fit),px+shake*3.*fit))*press*mix(.45,.7,fit));
 #endif
 }
+// 모델(문화유산 · 궁 나무 · 명소): 모양 · 무늬는 그대로 두고 칠만 옅게 + 무늬 경계(밝기가 뛰는 자리)에 가는 펜 선. 밤에는 등불이 죽지 않게 칠을 덜 바꾼다
+vec3 skModel(vec3 c,vec2 p,float keep,float night){
+  float jump=fwidth(dot(c,vec3(.3,.59,.11)));
+  vec3 fill=skFill(c,p,keep,night);if(night>.5)fill=mix(c,fill,.45);
+  return mix(fill,mix(skInk(night),c,.3),smoothstep(.035,.14,jump)*SK_DETAIL);
+}
+// 메시 모서리 펜 선: bary 는 삼각형 안 자리, mask 는 선을 그을 변(비트 i = 꼭짓점 i 맞은편 — city/monument_cells.mts edgeMasks). 화면에서 삼각형이 작으면(멀면) 옅어진다
+vec3 skMesh(vec3 c,vec3 bary,float mask,vec2 p,float strength,float night){
+  vec3 unit=max(fwidth(bary),vec3(1e-5)),px=bary/unit;int bits=int(mask+.5);float edge=1e4;
+  if((bits&1)!=0)edge=min(edge,px.x);if((bits&2)!=0)edge=min(edge,px.y);if((bits&4)!=0)edge=min(edge,px.z);
+  float shake=skNoise(p*1.9+3.)-.5,press=.55+.45*skNoise(p*.55+9.),fit=1.-smoothstep(.1,.42,max(unit.x,max(unit.y,unit.z)));
+#ifdef SK_PEN
+  return mix(c,skInk(night),(1.-smoothstep(.55,1.45,edge+shake*.9))*press*fit*strength);
+#else
+  return mix(c,c*mix(.6,1.25,night),(1.-smoothstep(.6,2.6,edge+shake*1.6))*press*fit*strength);
+#endif
+}
 #ifndef SK_PEN
 // 아래 셋은 물감(수채화) 전용 — 선로 · 열차 · 버스만 부른다(출구 · 승강장 띠는 위의 skFill · skEdge 그대로)
 // 색을 종이 쪽으로 풀고 채도를 조금 낮춘다: 색조(호선 구분)는 그대로
@@ -50,6 +67,8 @@ vec3 skPool(vec3 c,vec3 deep,float edge,float unit,float along,float size,float 
 }
 #endif
 `;
+// 면을 따라 잰 무늬 자리(미터): 벽은 가로 · 높이, 눕힌 면은 땅 위 자리
+const FACE = 'vec3 skN=normalize(v_n);vec2 p=(abs(skN.z)<.5?vec2(abs(skN.y)>abs(skN.x)?v_p.x:v_p.y,v_p.z):v_p.xy)*2.2;';
 const swap = (source:string, from:string, to:string) => { if (!source.includes(from)) throw new Error('수채화 셰이더: 바꿀 자리를 못 찾음 — ' + from.slice(0, 40)); return source.replace(from, to) };
 const FINISH:Record<ShaderKind, string> = {
   // 선로 · 역: 상판은 노선색으로 칠한 띠(v_q 는 길이 · 폭 −1~1), 레일은 가는 선, 난간 · 옆은 진한 노선색, 나머지는 종이에 옅은 칠
@@ -130,9 +149,22 @@ const FINISH:Record<ShaderKind, string> = {
     if(all(greaterThanEqual(v_uv,vec2(0.)))&&all(lessThanEqual(v_uv,vec2(1.)))&&max(unit.x,unit.y)>1e-3)c=skPool(c,c*.8,min(min(px.x,rest.x),min(px.y,rest.y)),1.,(px.x+px.y)*.25,min(1./unit.x,1./unit.y),0.);}
 #endif
   outColor=vec4(clamp(c,0.,1.)*a,a);}`,
+  // 문화유산(궁 · 문 · 동상 …): 재질 무늬(기와골 · 줄눈 · 단청)는 원래 셰이더가 그린 그대로, 그 위에 옅은 칠 · 무늬 경계 선 · 모서리 펜 선
+  monument: `void main(){skBase();${FACE}
+  vec3 c=skModel(o.rgb,p,.55,u_night);
+  o=vec4(clamp(skMesh(c,v_bary,v_edge,p,.85,u_night),0.,1.),1.);}`,
+  // 궁 안 나무: 수관은 면이 잘아 모서리 선을 옅게(철망처럼 보이지 않게)
+  grove: `void main(){skBase();${FACE}
+  vec3 c=skModel(o.rgb,p,.5,u_night);
+  o=vec4(clamp(skMesh(c,v_bary,v_edge,p,.5,u_night),0.,1.),1.);}`,
+  // 롯데월드타워: 둘레 몫 · 높이로 무늬 자리. 세로줄 · 층 줄 · 왕관 격자가 펜 선이 된다
+  landmark: `void main(){skBase();
+  o=vec4(clamp(skModel(o.rgb,vec2(v_m.x*90.,v_p.z*.35),.5,u_night),0.,1.),1.);}`,
 };
+// 모서리 펜 선을 긋는 모델: 변 표시(a_edge)와 삼각형 안 자리를 조각 셰이더까지 넘긴다
+const EDGE_OUT = ' flat out float v_edge; out vec3 v_bary;', EDGE_IN = ' flat in float v_edge; in vec3 v_bary;', EDGE_SET = ' v_edge = a_edge; v_bary = vec3(equal(ivec3(gl_VertexID % 3), ivec3(0, 1, 2)));';
 export function restyle(stroke:Stroke, kind:ShaderKind, { vs, fs }:ShaderPair):ShaderPair {
-  const defs = `#define SK_DECK ${stroke === 'pen' ? '.2' : '.3'}\n${stroke === 'pen' ? '#define SK_PEN 1\n' : ''}`;
+  const defs = `#define SK_DECK ${stroke === 'pen' ? '.2' : '.3'}\n#define SK_DETAIL ${stroke === 'pen' ? '.6' : '.35'}\n${stroke === 'pen' ? '#define SK_PEN 1\n' : ''}`;
   let vertex = vs, body = fs;
   if (kind === 'track') {   // 재질 번호 · 노선색 · 밤을 조각 셰이더까지 넘긴다(그림자는 −1: 손대지 않는다)
     vertex = swap(vertex, 'out vec3 v_col;', 'flat out float v_sk,v_skNight; flat out vec3 v_skLine; out vec3 v_col;');
@@ -141,9 +173,21 @@ export function restyle(stroke:Stroke, kind:ShaderKind, { vs, fs }:ShaderPair):S
     vertex = swap(vertex, 'v_q = m == 0 ?', 'v_q = m != 0 && (a_n == 0. || a_n == 3.) ? vec3(v_w, 0.) : m == 0 ?');   // 눕힌 면은 원래 무늬 자리가 한 점뿐이라(단색으로 칠해졌다) 땅 위 자리로
     body = swap(body, 'in vec3 v_col;', 'flat in float v_sk,v_skNight; flat in vec3 v_skLine; in vec3 v_col;');
   }
+  if (kind === 'monument') {
+    vertex = swap(vertex, 'layout(location=2) in vec2 a_kind;', 'layout(location=2) in vec2 a_kind; layout(location=3) in float a_edge;');
+    vertex = swap(vertex, 'out vec3 v_n, v_p; out vec2 v_k;', 'out vec3 v_n, v_p; out vec2 v_k;' + EDGE_OUT);
+    vertex = swap(vertex, 'v_p = a_pos; v_k = a_kind;', 'v_p = a_pos; v_k = a_kind;' + EDGE_SET);
+    body = swap(body, 'in vec3 v_n, v_p; in vec2 v_k;', 'in vec3 v_n, v_p; in vec2 v_k;' + EDGE_IN);
+  }
+  if (kind === 'grove') {   // 나무는 무늬 자리(숲 기준 미터)도 넘긴다
+    vertex = swap(vertex, 'in vec4 a_inst;', 'in vec4 a_inst; layout(location=4) in float a_edge;');
+    vertex = swap(vertex, 'out vec3 v_n; out float v_k; out float v_h;', 'out vec3 v_n, v_p; out float v_k; out float v_h;' + EDGE_OUT);
+    vertex = swap(vertex, 'v_k = a_kind;', 'v_k = a_kind; v_p = vec3(q, p.z);' + EDGE_SET);
+    body = swap(body, 'in vec3 v_n; in float v_k; in float v_h;', 'in vec3 v_n, v_p; in float v_k; in float v_h;' + EDGE_IN);
+  }
   if (kind === 'train') body = swap(body, 'void main(){shade();outColor*=u_alpha;}', defs + COMMON + FINISH.train);
   else body = swap(body, 'void main(){', 'void skBase(){') + '\n' + defs + COMMON + FINISH[kind];
   return { vs: vertex, fs: body };
 }
 // font 가 없으면(손글씨가 아직 안 왔으면) 기본 글꼴 — 오면 열쇠가 달라져 글자판까지 다시 짓는다
-export const strokeLook = (stroke:Stroke, font?:string):ShaderLook => ({ key: `watercolor-${stroke}${font ? '-font' : ''}`, ...(font ? { font } : {}), restyle: (kind, pair) => restyle(stroke, kind, pair) });
+export const strokeLook = (stroke:Stroke, font?:string):ShaderLook => ({ key: `watercolor-${stroke}${font ? '-font' : ''}`, ...(font ? { font } : {}), edges: true, restyle: (kind, pair) => restyle(stroke, kind, pair) });

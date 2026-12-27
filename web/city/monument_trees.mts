@@ -1,7 +1,8 @@
 // 궁 안 나무(경복궁): 수종별 낮은 면 모형 넷을 한 번 짓고 자리마다 인스턴스로 그린다. 모양 근거: 소나무 = 굽은 줄기 + 층진 납작한 수관 덩어리,
 // 활엽수(수종 미상) = 둥근 수관 · 퍼진 수관 둘, 감나무 = 낮은 줄기에 넓은 수관 + 주황 열매(건청궁 뜰 — 위키 건청궁). 자리 자료는 monuments_trees_data.mts.
-// 고정 규칙: 어느 모드 · 테마에서나 같은 모양 · 같은 색, 낮 · 밤 조명만 다르다. 멀리서는 안 그린다(Monuments.render 가 도시 건물과 같은 줌 · 자라기 · 거리 줄이기로 부른다 — zoom_gate.mts).
-import { splitPoints } from './monument_cells.mts';
+// 고정 규칙: 어느 모드 · 테마에서나 같은 모양 · 같은 색표, 낮 · 밤 조명만 다르다(단 스케치 · 수채화는 마지막 칠만 다시 한다 — lib/shader_look.mts). 멀리서는 안 그린다(Monuments.render 가 도시 건물과 같은 줌 · 자라기 · 거리 줄이기로 부른다 — zoom_gate.mts).
+import { splitPoints, edgeMasks } from './monument_cells.mts';
+import { shaderLook, styledShaders } from '../lib/shader_look.mts';
 import type { Rect4 } from './monument_cells.mts';
 import { toM, MU } from './life.mts';
 import { compileProgram } from './traffic.mts';
@@ -109,11 +110,12 @@ interface TreeCell { rect:Rect4; species:SpeciesGl[] }
 interface Grove { zone:string; at:[number, number]; cells:TreeCell[] }
 // 나무 숲: 모양 넷(템플릿)은 한 번 짓고, 구역(경복궁 · 창덕궁 …)이 자기 자리 묶음을 구역 모듈로 내놓으면 공간 칸(약 150 m)으로 나눠 숲을 더한다. 자리는 숲의 기준점에서 잰 0.1 m 정수
 export class PalaceTrees {
-  declare gl:WebGL2RenderingContext; declare p:WebGLProgram; declare u:Record<string, WebGLUniformLocation | null>;
-  templates = new Map<Species, { b:WebGLBuffer; n:number; reach:number }>();
+  declare gl:WebGL2RenderingContext; declare p:WebGLProgram; declare u:Record<string, WebGLUniformLocation | null>; declare look:string;
+  templates = new Map<Species, { b:WebGLBuffer; edge:WebGLBuffer; n:number; reach:number }>();   // edge: 정점마다 모서리 선 표시(그림체를 바꾸는 모드만 읽는다 — lib/shader_look.mts)
   groves:Grove[] = [];
-  init(gl:WebGL2RenderingContext):void {
-    this.gl = gl; this.p = compileProgram(gl, VS, FS);
+  init(gl:WebGL2RenderingContext):void { this.gl = gl; this.program(gl) }
+  program(gl:WebGL2RenderingContext):void {
+    const { vs, fs } = styledShaders('grove', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs);
     this.u = Object.fromEntries(['u_matrix', 'u_mu', 'u_grow', 'u_at', 'u_light', 'u_lit', 'u_night', 'u_col'].map(name => [name, gl.getUniformLocation(this.p, name)]));
   }
   addGrove(zone:string, lngLat:[number, number], trees:TreeData):void {
@@ -121,10 +123,11 @@ export class PalaceTrees {
     const gl = this.gl, at = toM(lngLat[0], lngLat[1]), cells:TreeCell[] = [];
     for (const key of SPECIES) {   // 모양 넷은 칸 범위(수관이 점 밖으로 나가는 길이)를 알아야 해서 먼저 짓는다
       if (this.templates.has(key)) continue;
-      const data = buildTemplate(key), b = gl.createBuffer()!;
+      const data = buildTemplate(key), b = gl.createBuffer()!, edge = gl.createBuffer()!, masks = edgeMasks(data, TREE_STRIDE, 6);
       gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, edge); gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from({ length: masks.length * 3 }, (_, vertex) => masks[Math.floor(vertex / 3)]!), gl.STATIC_DRAW);
       let reach = 0; for (let i = 0; i < data.length; i += TREE_STRIDE) reach = Math.max(reach, Math.hypot(data[i]!, data[i + 1]!));
-      this.templates.set(key, { b, n: data.length / TREE_STRIDE, reach: reach * TREE_SCALE_MAX });   // 돌려도 반지름 안(원)
+      this.templates.set(key, { b, edge, n: data.length / TREE_STRIDE, reach: reach * TREE_SCALE_MAX });   // 돌려도 반지름 안(원)
     }
     const reach = Math.max(...[...this.templates.values()].map(each => each.reach));
     for (const cell of splitPoints(at, SPECIES.map(key => trees[key] ?? []))) {
@@ -143,6 +146,7 @@ export class PalaceTrees {
         for (const [loc, size, off] of [[0, 3, 0], [1, 3, 3], [2, 1, 6]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, TREE_STRIDE * 4, off * 4) }
         gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, inst, gl.STATIC_DRAW);
         gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 16, 0); gl.vertexAttribDivisor(3, 1);
+        gl.bindBuffer(gl.ARRAY_BUFFER, template.edge); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 4, 0);
         gl.bindVertexArray(null); species.push({ va: va!, inst: ib!, n: template.n, count });
       });
       cells.push({ rect: cell.rect, species });
@@ -151,6 +155,7 @@ export class PalaceTrees {
   }
   // grow: 구역마다 도시 건물과 같은 줌 · 거리 높이 비율(0 이면 그 구역은 건너뜀)
   render(gl:WebGL2RenderingContext, MT:Float32Array, { light, lit, dark, grow }:{ light:[number, number, number]; lit:number[]; dark:boolean; grow:(zone:string, rect:Rect4, top:number) => number }):void {
+    if (this.look !== shaderLook()) { gl.deleteProgram(this.p); this.program(gl) }
     const u = this.u;
     gl.useProgram(this.p); gl.uniformMatrix4fv(u.u_matrix!, false, MT); gl.uniform1f(u.u_mu!, MU); gl.uniform3fv(u.u_light!, light); gl.uniform2fv(u.u_lit!, lit); gl.uniform1f(u.u_night!, dark ? 1 : 0);
     gl.uniform3fv(u.u_col!, new Float32Array(TREE_COLORS.flatMap(toRgb)));
@@ -168,7 +173,7 @@ export class PalaceTrees {
   dispose():void {
     const gl = this.gl;
     for (const grove of this.groves) for (const cell of grove.cells) for (const each of cell.species) { gl.deleteBuffer(each.inst); gl.deleteVertexArray(each.va) }
-    for (const template of this.templates.values()) gl.deleteBuffer(template.b);
+    for (const template of this.templates.values()) { gl.deleteBuffer(template.b); gl.deleteBuffer(template.edge) }
     this.groves = []; this.templates.clear(); gl.deleteProgram(this.p);
   }
 }

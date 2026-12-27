@@ -1,6 +1,6 @@
 // 기념물(우리나라 문화유산) 그리기: 셰이더 · 배치 · 구역별 메시 올리기. 모델은 구역 파일(monuments_gyeongbok.mts …)이 짓고
 // 이 파일은 화면에 닿은 구역만 import() 로 받는다(web/city/landmarks.mts 가 이 파일을 부른다 — 첫 화면에는 없다).
-// 고정 규칙: 어느 모드 · 테마에서나 같은 모델 · 같은 실물 색(색표는 monument_parts.mts COLORS 하나). 낮 · 밤 조명만 달라진다.
+// 고정 규칙: 어느 모드 · 테마에서나 같은 모델 · 같은 실물 색표(monument_parts.mts COLORS 하나). 낮 · 밤 조명만 달라진다. 단 스케치 · 수채화는 모양 · 색표는 그대로 두고 마지막 칠만 다시 한다(옅은 칠 · 펜 선 — lib/shader_look.mts).
 // 자리 · 방향 · 구역은 monuments_data.mts. three.js 를 쓰지 않는 날 WebGL 메시(데스크톱 · 휴대폰 같은 모델).
 import { MONUMENTS, GATE_DECK_Z, GATE_BASE_D, palaceRing, cdgRing, dsgRing, jmjRing, cggRing, ghgRing, hhmRing, jmRing, sjRing, hgRing, wgRing, mdRing, s2Ring, sdRing, jgRing, beRing, bcRing, tombRings, GATE_YARDS, monumentsInView } from './monuments_data.mts';
 import { MU, toM } from './life.mts';
@@ -8,7 +8,8 @@ import { compileProgram } from './traffic.mts';
 import { STRIDE, COLORS, hex } from './monument_parts.mts';
 import { PalaceTorches } from './monument_torches.mts';
 import { PalaceTrees } from './monument_trees.mts';
-import { splitTriangles, cellInView } from './monument_cells.mts';
+import { splitTriangles, cellInView, withEdges } from './monument_cells.mts';
+import { shaderLook, styledShaders, lookEdges } from '../lib/shader_look.mts';
 import type { Rect4 } from './monument_cells.mts';
 import { cityMinZoom, cityGrow, cityFarFade } from './zoom_gate.mts';   // 도시 건물과 같은 보이는 줌 · 자라기 · 폰의 먼 곳 줄이기
 
@@ -156,17 +157,21 @@ void main(){
 
 const RING_PAD_M = .01;   // inPalace 의 네모를 이만큼 넓힌다 — 테두리 바로 위의 점은 늘 본 셈(테두리 돌기)이 정한다
 interface GLChunk { va:WebGLVertexArrayObject; b:WebGLBuffer; n:number; rect:Rect4; top:number }   // rect: 지역 미터에서 이 조각이 덮는 사각 [x0, x1, y0, y1] — 폰의 거리 줄이기에 쓴다
-interface GLMesh { chunks:GLChunk[] }   // 모델 하나를 공간 칸(약 150 m)으로 나눈 조각들 — 칸마다 먼 곳 줄이기를 받는다
+interface GLMesh { chunks:GLChunk[]; edges:boolean }   // 모델 하나를 공간 칸(약 150 m)으로 나눈 조각들 — 칸마다 먼 곳 줄이기를 받는다 · edges: 정점마다 모서리 선 표시(a_edge)가 붙었나
 interface Placed { M:(typeof MONUMENTS)[number]; x:number; y:number; rot:[number, number]; mesh:GLMesh | null }
 export interface MonumentRender { light:[number, number, number]; lit:number[]; dark:boolean; zoom:number; phone:boolean; center:[number, number]; bounds?:[number, number, number, number] }   // center: 지도 가운데(경위도) — 폰은 도시 건물처럼 멀리 있을수록 줄이다 뺀다 · bounds: 화면 경위도 상자 — 구역별로 닿을 때만 받고 그린다
 
 export class Monuments {
   trees = new PalaceTrees();   // 궁 안 나무(경복궁 · 창덕궁) — 인스턴스로 한 번에
   torches = new PalaceTorches();   // 궁 안 길가 횃불(경복궁 · 창덕궁) — 밤에만
-  declare gl:WebGL2RenderingContext; declare p:WebGLProgram; declare items:Placed[]; declare u:Record<string, WebGLUniformLocation | null>;
-  init(gl:WebGL2RenderingContext):void {
-    this.gl = gl; this.disposed = false; this.epoch++; this.p = compileProgram(gl, VS, FS);
+  declare gl:WebGL2RenderingContext; declare p:WebGLProgram; declare items:Placed[]; declare u:Record<string, WebGLUniformLocation | null>; declare look:string;
+  // 그림체를 바꾸는 모드(lib/shader_look.mts)는 마지막 색만 다시 칠한다 — 모델 · 색표 · 재질 무늬는 그대로
+  program(gl:WebGL2RenderingContext):void {
+    const { vs, fs } = styledShaders('monument', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs);
     this.u = Object.fromEntries(['u_matrix', 'u_mu', 'u_grow', 'u_at', 'u_rot', 'u_light', 'u_lit', 'u_night', 'u_col', 'u_openingsOnly'].map(name => [name, gl.getUniformLocation(this.p, name)]));
+  }
+  init(gl:WebGL2RenderingContext):void {
+    this.gl = gl; this.disposed = false; this.epoch++; this.program(gl);
     this.trees.init(gl); this.torches.init(gl);
     this.items = MONUMENTS.map(M => { const [x, y] = toM(M.lngLat[0], M.lngLat[1]), a = M.yawDeg * Math.PI / 180; return { M, x, y, rot: [Math.cos(a), Math.sin(a)], mesh: null } });
   }
@@ -179,24 +184,29 @@ export class Monuments {
   palette = new Float32Array(COLORS.flatMap(hex));   // 색표는 한 번만(프레임마다 새 배열을 만들지 않는다)
   // 구역 파일이 아직이면 받기 시작하고 null(그릴 건 다음 프레임부터), 실패하면 그 구역은 그리지 않는다
   mesh(item:Placed):GLMesh | null {
-    if (item.mesh) return item.mesh;
+    const edges = lookEdges();   // 모서리 펜 선을 긋는 그림체면 변 표시가 붙은 메시로 다시 짓는다(그때까지는 옛 메시 그대로 — 선만 없다)
+    if (item.mesh && (item.mesh.edges || !edges)) return item.mesh;
     if (this.disposed) return null;
     const zone = item.M.zone, got = this.zones.get(zone), epoch = this.epoch;
     if (!got || got instanceof Promise || got === 'fail') {
       if (!got) this.zones.set(zone, ZONES[zone]!().then(mod => { if (epoch !== this.epoch) return; this.zones.set(zone, mod); if (mod.trees) this.trees.addGrove(zone, mod.trees.at, mod.trees.data); if (mod.torches) this.torches.addGrove(zone, mod.torches.at, mod.torches.data); this.onLoad?.() }).catch(error => { if (epoch !== this.epoch) return; this.zones.set(zone, 'fail'); console.warn('기념물 구역 못 받음', zone, error) }));
-      return null;
+      return item.mesh;
     }
-    if (this.builtThisFrame) { this.deferred = true; return null }
+    if (this.builtThisFrame) { this.deferred = true; return item.mesh }
     this.builtThisFrame = true;
-    const gl = this.gl, data = got.buildMonument(item.M.id), [cos, sin] = item.rot, chunks:GLChunk[] = [];
-    for (const piece of splitTriangles(data, STRIDE, index => { const px = data[index]!, py = data[index + 1]!; return [item.x + px * cos - py * sin, item.y - (px * sin + py * cos)] })) {
+    const gl = this.gl, plain = got.buildMonument(item.M.id), stride = edges ? STRIDE + 1 : STRIDE, data = edges ? withEdges(plain, STRIDE, 6) : plain, [cos, sin] = item.rot, chunks:GLChunk[] = [];
+    for (const piece of splitTriangles(data, stride, index => { const px = data[index]!, py = data[index + 1]!; return [item.x + px * cos - py * sin, item.y - (px * sin + py * cos)] })) {
       const va = gl.createVertexArray()!, b = gl.createBuffer()!;
       gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, piece.items, gl.STATIC_DRAW);
-      for (const [loc, size, off] of [[0, 3, 0], [1, 3, 3], [2, 2, 6]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE * 4, off * 4) }
-      let top = 0; for (let z = 2; z < piece.items.length; z += STRIDE) if (piece.items[z]! > top) top = piece.items[z]!;   // 화면 밖 거르기용 칸 높이
-      gl.bindVertexArray(null); chunks.push({ va, b, n: piece.items.length / STRIDE, rect: piece.rect, top });
+      for (const [loc, size, off] of [[0, 3, 0], [1, 3, 3], [2, 2, 6]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride * 4, off * 4) }
+      if (edges) { gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride * 4, STRIDE * 4) }
+      let top = 0; for (let z = 2; z < piece.items.length; z += stride) if (piece.items[z]! > top) top = piece.items[z]!;   // 화면 밖 거르기용 칸 높이
+      gl.bindVertexArray(null); chunks.push({ va, b, n: piece.items.length / stride, rect: piece.rect, top });
     }
-    return (item.mesh = { chunks });
+    if (item.mesh) this.free(item.mesh);
+    return (item.mesh = { chunks, edges });
+  }
+  free(mesh:GLMesh):void { for (const chunk of mesh.chunks) { this.gl.deleteBuffer(chunk.b); this.gl.deleteVertexArray(chunk.va) }
   }
   // 궁(경복궁 · 창덕궁) 안 · 도성문 둘레인지(지역 미터) — 도시 나무가 이 안을 비켜 전용 나무에 자리를 내주고 문 육축 위에 서지 않는다
   palaceM:{ ring:[number, number][]; box:Rect4 }[] | null = null;   // box: 테두리를 감싼 네모(x0 · x1 · y0 · y1)
@@ -226,6 +236,7 @@ export class Monuments {
     const [cx, cy] = toM(center[0], center[1]);
     // 폰: 도시 건물처럼 화면 가운데에서 멀수록 땅으로 가라앉다 뺀다(사각까지의 거리 — 건물 조각의 가까운 가장자리와 같은 잣대)
     const keep = (rect:Rect4) => phone ? cityFarFade(Math.hypot(Math.max(rect[0] - cx, 0, cx - rect[1]), Math.max(rect[2] - cy, 0, cy - rect[3])), zoom) : 1;
+    if (this.look !== shaderLook()) { gl.deleteProgram(this.p); this.program(gl) }
     const u = this.u, palette = this.palette; this.builtThisFrame = false; this.deferred = false;
     gl.useProgram(this.p); gl.uniformMatrix4fv(u.u_matrix!, false, MT); gl.uniform1f(u.u_mu!, MU); gl.uniform3fv(u.u_light!, light); gl.uniform2fv(u.u_lit!, lit); gl.uniform1f(u.u_night!, dark ? 1 : 0); gl.uniform3fv(u.u_col!, palette);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
@@ -248,7 +259,7 @@ export class Monuments {
     this.trees.render(gl, MT, { light, lit, dark, grow: palaceGrow }); this.torches.render(gl, MT, { dark, grow: palaceGrow });
   }
   dispose():void {   // 모드를 나가면 GL 자원을 치운다
-    const gl = this.gl; this.disposed = true; this.epoch++; this.zones.clear(); for (const item of this.items) if (item.mesh) { for (const chunk of item.mesh.chunks) { gl.deleteBuffer(chunk.b); gl.deleteVertexArray(chunk.va) } item.mesh = null }
+    const gl = this.gl; this.disposed = true; this.epoch++; this.zones.clear(); for (const item of this.items) if (item.mesh) { this.free(item.mesh); item.mesh = null }
     gl.deleteProgram(this.p); this.trees.dispose(); this.torches.dispose();
   }
 }

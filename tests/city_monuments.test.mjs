@@ -760,7 +760,8 @@ test('나무 칸 범위: 수관이 점 밖으로 나가도 칸 안에 든다(가
   } });
   const trees = new PalaceTrees(); trees.init(graphics);
   trees.addGrove('probe', [126.977, 37.579], { pine: [], broad: [], wide: [0, 0], persimmon: [] });   // 나무 한 그루(점 하나)
-  const templates = buffers.filter(each => each.length > 100);   // 모양 넷(7개씩 한 정점)
+  const templates = buffers.filter((each, index) => each.length > 100 && buffers[index + 1]?.length === each.length / 7);   // 모양 넷(7개씩 한 정점) — 바로 뒤에 올라가는 모서리 선 표시(정점마다 한 칸)는 뺀다
+  assert.equal(templates.length, 4, '모양 버퍼 넷을 골랐다');
   let reach = 0; for (const data of templates) for (let i = 0; i < data.length; i += 7) reach = Math.max(reach, Math.hypot(data[i], data[i + 1]) * 1.25);   // 가장 큰 나무(크기 1.25)
   assert.ok(reach > 3, `수관이 점 ±3 m 를 넘는다(${reach.toFixed(2)} m) — 옛 칸 범위로는 모자란 경우`);
   const [x0, x1, y0, y1] = trees.groves[0].cells[0].rect;

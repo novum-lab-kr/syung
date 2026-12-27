@@ -195,12 +195,16 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
       rides.render(gl,pd.mainMatrix,{now:performance.now(),dark:effectiveTheme()==='dark',night:effectiveTheme()==='dark',pixelRatio:c.width/Math.max(1,m.clientWidth),zoom:map.getZoom(),phone:PHONE,reducedMotion:REDUCED.matches,bounds:[A.x,B.y,B.x,A.y]});
       if(rides.animating())trainFrameSoon(1000/TRAIN_FPS)}
     else if(!park&&rides){rides.dispose(gl);rides=null;if(window.__subwayWebGL)delete window.__subwayWebGL.rides}   // 공원을 나가면 놀이기구 GL 을 치운다(자리 계산 ridePlacement 은 남긴다)
+    // 붓 그림 나무(스케치 팩 — 깊이를 쓰지 않는다)가 있는 모드: 나무보다 뒤에 그린 것은 앞에 선 나무까지 덮는다(궁 담장이 담장 앞 가로수 잎을 가로로 잘랐다 · 2026-12-26).
+    // 그런 장은 랜드마크 · 문화유산을 나무보다 먼저 그려 나무가 그 깊이에 가려지게 한다 — 앞 나무는 온전히, 뒤 나무는 가려진다. 색표(레트로)가 있으면 문화유산은 원래 자리(색표 뒤)에 그린다
+    const early=!cache&&S.city.enabled&&!!cityPack()?.props.toy?.sketch,monEarly=early&&S.city.heritage&&!!live.cityLandmarks&&!(S.map.pixel.enabled&&S.map.pixel.palette!=='none');
+    if(early)landmarksDraw(S,pd.mainMatrix);if(monEarly)monumentsDraw(pd.mainMatrix);
     if(S.city.enabled){   // city-life: the living city (trees, lamps, cars, people) once the walls and rides have their depth, before the track and the trains. The people walk in both modes (LIFE-01): the same figures in the same places, only toned by the mode
       lifeDraw(S,pd.mainMatrix,cache?'moving':undefined);   // (정적 캐시 장: 차 · 사람 · 전구만)
       if(cityLife!.animating())trainFrameSoon(1000/(PHONE?LIFE_PHONE_FPS:TRAIN_FPS))}   // 휴대폰: 차 · 사람만 움직이면 15번(발열 — 2026-12-14 사용자 선택). 열차 · 버스 · 내 위치가 움직이면 그쪽이 더 이른 장을 부른다
     if(live.busLayer){live.busLayer.look=S.buses.look;live.busLayer.size=S.buses.size}live.busLayer?.render(gl,pd.mainMatrix,behind);   // 조선 모드: 버스 대신 가마   // bus: shared walls/depth, instanced road vehicles and BUS posts in every mode — 건물 뒤는 열차와 같은 투명도로 비친다
     if(K!=='ground'&&(!cache||cityViaduct.aqueduct))viaductDraw(pd.mainMatrix,cache?'water':undefined);   // city-life: 심시티 고가 — (롤코도 이 고가 위를 달린다) the viaduct the trains ride (deck; piers kept off the buildings' footprints through cityLife; roofed platforms), once the cars and buses have their depth, before the trains (정적 캐시 장은 위에서 담아 두었다)
-    if(S.city.enabled&&!cache)landmarksDraw(S,pd.mainMatrix);   // 랜드마크는 도시 쪽: 멀리 축소해 선로가 기본 모습이 되어도(city.zoomOutBasic) 그대로 그린다(정적 캐시 장은 위에서 담아 두었다)
+    if(S.city.enabled&&!cache&&!early)landmarksDraw(S,pd.mainMatrix);   // 랜드마크는 도시 쪽: 멀리 축소해 선로가 기본 모습이 되어도(city.zoomOutBasic) 그대로 그린다(정적 캐시 장은 위에서 담아 두었다)
     coasterTrack.render(gl,pd.mainMatrix,behind);   // under the trains
     layer.render(gl,{defaultProjectionData:pd,walls:drawn||!!rides&&park,occlude:behind});
     // the park at night (dark theme): bulbs under the track and fireworks over the river — after everything solid has its depth
@@ -222,7 +226,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
       const ppm=512*2**RIDE_ZOOM*maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits();
       gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);layer.c88ride.draw(gl,nearMatrix(pd.mainMatrix,COCKPIT_NEAR_M*ppm),layer.ox,layer.oy,{...layer.c88o,part:'body',occlude:0})}
     {const X=S.map.pixel;if(X.enabled&&X.palette!=='none'&&live.PixelPalette){if(!pixels){pixels=new live.PixelPalette();pixels.init(gl)}pixels.render(gl,{palette:X.palette,outline:X.outline,alpha:true,soft:PHONE})}else if(pixels){pixels.dispose(gl);pixels=null}}   // 레트로: 열차 캔버스도 색표 · 윤곽(투명 바탕은 그대로, 나가면 치운다)
-    if(S.city.heritage&&live.cityLandmarks){if(!monStatic)monumentsDraw(pd.mainMatrix)}   // 우리나라 문화유산 모델(레트로 도트 색표 뒤에 그려 색표가 실물 색을 바꾸지 못한다): 모드 · 선로 종류와 상관없이 늘 같은 모델(landmarks.mts renderMonuments) — 정적 캐시 장은 위에서 담아 두었다
+    if(S.city.heritage&&live.cityLandmarks){if(!monStatic&&!monEarly)monumentsDraw(pd.mainMatrix)}   // 우리나라 문화유산 모델(레트로 도트 색표 뒤에 그려 색표가 실물 색을 바꾸지 못한다): 모드 · 선로 종류와 상관없이 늘 같은 모델(landmarks.mts renderMonuments) — 정적 캐시 장은 위에서 담아 두었다
     else if(live.cityLandmarks?.mon||live.cityLandmarks?.monp)live.cityLandmarks.releaseMonuments();   // 문화유산 모드를 나가면 모델 · 나무 GL 을 치운다(받던 코드도 무효)
     // 내 위치 캐릭터: 줌 15 부터 점 대신. 앞서 그린 깊이를 비우고 건물 깊이만 다시 써, 건물 뒤인 부분은 반투명으로 비친다(2026-12-22 사용자).
     // 열차 · 고가 · 문화유산 모델에는 가리지 않고(슝 마커처럼 3D 를 다 그린 뒤),

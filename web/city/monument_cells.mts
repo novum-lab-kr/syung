@@ -45,3 +45,48 @@ export function cellInView(MT:ArrayLike<number>, mu:number, rect:Rect4, zTop:num
   }
   return !(behind || outside);
 }
+
+// 손그림 모드의 모서리 펜 선(lib/shader_look.mts edges): 삼각형마다 「선을 그을 변」 표시(비트 i = 꼭짓점 i 의 맞은편 변).
+// 긋는 변 = 이웃 면이 없거나(끝) · 꺾였거나(면 법선 각이 약 37° 넘게) · 재질이 다른 변. 한 평면을 나눈 대각선 · 둥근 면의 잔 모서리는 긋지 않는다.
+// data: 정점마다 stride 칸(앞 셋이 자리 m) · kindAt: 재질 번호 칸(없으면 −1). 한 번(메시 지을 때)만 돈다 — 정점 수에 비례
+const EDGE_COS = .8;
+export function edgeMasks(data:ArrayLike<number>, stride:number, kindAt = -1):Uint8Array {
+  const triangles = Math.floor(data.length / (stride * 3)), masks = new Uint8Array(triangles), ids = new Map<string, number>(), corner = new Int32Array(triangles * 3), normals = new Float32Array(triangles * 3);
+  for (let vertex = 0; vertex < triangles * 3; vertex++) {   // 같은 자리(㎜)의 정점은 한 번호
+    const at = vertex * stride, key = `${Math.round(data[at]! * 1000)},${Math.round(data[at + 1]! * 1000)},${Math.round(data[at + 2]! * 1000)}`;
+    let id = ids.get(key); if (id === undefined) { id = ids.size; ids.set(key, id) }
+    corner[vertex] = id;
+  }
+  for (let tri = 0; tri < triangles; tri++) {   // 면 법선(자리로 — 둥글게 보이려고 정점 법선을 고르게 한 면도 실제 꺾임으로 본다)
+    const a = tri * 3 * stride, b = a + stride, c = b + stride;
+    const ux = data[b]! - data[a]!, uy = data[b + 1]! - data[a + 1]!, uz = data[b + 2]! - data[a + 2]!, vx = data[c]! - data[a]!, vy = data[c + 1]! - data[a + 1]!, vz = data[c + 2]! - data[a + 2]!;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, length = Math.hypot(nx, ny, nz) || 1;
+    normals.set([nx / length, ny / length, nz / length], tri * 3);
+  }
+  const count = ids.size, first = new Map<number, number>();   // 변(작은 번호 · 큰 번호) → 처음 본 삼각형 × 4 + 변 번호
+  const sharp = (one:number, other:number) => Math.abs(normals[one * 3]! * normals[other * 3]! + normals[one * 3 + 1]! * normals[other * 3 + 1]! + normals[one * 3 + 2]! * normals[other * 3 + 2]!) < EDGE_COS   // 감긴 방향이 섞여 있어 부호는 보지 않는다
+    || (kindAt >= 0 && data[one * 3 * stride + kindAt] !== data[other * 3 * stride + kindAt]);
+  for (let tri = 0; tri < triangles; tri++) {
+    for (let edge = 0; edge < 3; edge++) {
+      const from = corner[tri * 3 + (edge + 1) % 3]!, to = corner[tri * 3 + (edge + 2) % 3]!;
+      if (from === to) continue;   // 찌그러진 삼각형
+      const key = Math.min(from, to) * count + Math.max(from, to), seen = first.get(key);
+      masks[tri]! |= 1 << edge;   // 이웃을 만나기 전까지는 끝 변
+      if (seen === undefined) { first.set(key, tri * 4 + edge); continue }
+      if (seen < 0) continue;   // 셋 이상이 만나는 변: 그대로 긋는다
+      const other = seen >> 2;
+      if (!sharp(tri, other)) { masks[tri]! &= ~(1 << edge); masks[other]! &= ~(1 << (seen & 3)) }
+      first.set(key, -1);
+    }
+  }
+  return masks;
+}
+// 정점 자료 끝에 변 표시 한 칸을 붙인다(stride + 1) — 칸으로 나눠도 삼각형을 따라간다
+export function withEdges(data:ArrayLike<number>, stride:number, kindAt = -1):Float32Array {
+  const masks = edgeMasks(data, stride, kindAt), vertices = masks.length * 3, out = new Float32Array(vertices * (stride + 1));
+  for (let vertex = 0; vertex < vertices; vertex++) {
+    for (let k = 0; k < stride; k++) out[vertex * (stride + 1) + k] = data[vertex * stride + k]!;
+    out[vertex * (stride + 1) + stride] = masks[Math.floor(vertex / 3)]!;
+  }
+  return out;
+}

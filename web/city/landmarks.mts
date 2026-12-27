@@ -11,6 +11,7 @@ import { monumentsInView } from './monuments_data.mts';
 import { cityMinZoom } from './zoom_gate.mts';
 import { MU, MERC_ORIGIN as O, toM } from './life.mts';
 import { compileProgram } from './traffic.mts';
+import { shaderLook, styledShaders } from '../lib/shader_look.mts';
 
 type Pt = number[];   // 점 [x, y, z, …] — 고리 점은 넷째 칸에 둘레 몫
 type Theme = 'light' | 'dark';
@@ -330,13 +331,17 @@ const LOOK:Record<Theme, Record<LookKey, string>> = {
 export class CityLandmarks {
   // 필드는 선언만(declare — 실행 코드 없음, 값은 constructor · init · render 가 넣는다)
   declare gl:WebGL2RenderingContext | null; declare items:TowerItem[] | null; declare broken:boolean; declare MT:Float32Array;
-  declare p:WebGLProgram; declare u:Uniforms<TowerUniform>; declare pS:WebGLProgram; declare uS:Uniforms<StupaUniform>; declare stupas:StupaItem[];
+  declare p:WebGLProgram; declare look:string; declare u:Uniforms<TowerUniform>; declare pS:WebGLProgram; declare uS:Uniforms<StupaUniform>; declare stupas:StupaItem[];
   declare mon:import('./monuments.mts').Monuments | null | undefined; declare monp:Promise<void> | null | undefined; declare monFail:boolean | undefined; declare monMT:Float32Array | undefined; monGen = 0;   // monGen: 모델 코드 받기의 세대(문화유산 모드를 나가면 올려 받던 것을 무효로 한다)
   declare s3:Stupa3DLayer | null | undefined; declare s3p:Promise<void> | null | undefined; declare s3fail:boolean | undefined;
   constructor() { this.gl = null; this.items = null; this.broken = false; this.MT = new Float32Array(16) }
-  init(gl:WebGL2RenderingContext):void {
-    this.gl = gl; this.p = compileProgram(gl, VS, FS);
+  // 탑 프로그램: 그림체를 바꾸는 모드(lib/shader_look.mts)는 마지막 색만 다시 칠한다(석탑은 조선 전용이라 그대로)
+  program(gl:WebGL2RenderingContext):void {
+    const { vs, fs } = styledShaders('landmark', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs);
     this.u = Object.fromEntries((['u_matrix', 'u_mu', 'u_at', 'u_rot', 'u_light', 'u_lit', 'u_night', 'u_woodTower', 'u_split', 'u_lattice', 'u_H', 'u_glass', 'u_frame', 'u_seamC', 'u_crownC', 'u_wood', 'u_plaster', 'u_giwa', 'u_gold', 'u_win', 'u_dan', 'u_green', 'u_blue', 'u_stoneB'] as const).map(n => [n, gl.getUniformLocation(this.p, n)])) as Uniforms<TowerUniform>;
+  }
+  init(gl:WebGL2RenderingContext):void {
+    this.gl = gl; this.program(gl);
     this.items = LANDMARKS.map(L => { const [x, y] = toM(L.lngLat[0], L.lngLat[1]), a = L.seamDeg * Math.PI / 180; return { L, x, y, rot: [Math.cos(a), Math.sin(a)], meshes: {} } });
     this.pS = compileProgram(gl, STUPA_VS, STUPA_FS);
     this.uS = Object.fromEntries((['u_matrix', 'u_mu', 'u_scale', 'u_wmul', 'u_at', 'u_rot', 'u_light', 'u_stone', 'u_lit', 'u_night', 'u_H0', 'u_relief'] as const).map(n => [n, gl.getUniformLocation(this.pS, n)])) as Uniforms<StupaUniform>;
@@ -359,7 +364,8 @@ export class CityLandmarks {
     this.monGen++; this.monp = null;
     if (this.mon) { this.mon.dispose(); this.mon = null }
   }
-  // 우리나라 문화유산 모델(광화문 · 궁장 · 동상 …): 어느 모드에서나 같은 모델 · 같은 실물 색으로 그린다(2026-10-31 사용자 결정 — 모드 설정 · 스타일이 덮지 못한다).
+  // 우리나라 문화유산 모델(광화문 · 궁장 · 동상 …): 어느 모드에서나 같은 모델 · 같은 실물 색표로 그린다(2026-10-31 사용자 결정 — 모드 설정 · 스타일이 덮지 못한다).
+  // 단 스케치 · 수채화는 모양 · 색표는 그대로 두고 마지막 칠만 다시 한다(옅은 칠 · 펜 선 — lib/shader_look.mts · 2026-12-27 사용자 결정).
   // 이 길은 탑(render)과 따로다: 선로 종류(track.kind)와 상관없이 부르고, 보이는 자리에 들어올 때 코드를 받는다. 못 받으면 그 층만 빠진다
   renderMonuments(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, { zoom = 15, dark = false, sun = null, lit = [.64, .36], bounds, phone = false, center = [126.978, 37.5665] }:{ zoom?:number; dark?:boolean; phone?:boolean; center?:[number, number]; sun?:{ azimuth:number; elevation:number } | null; lit?:number[]; bounds:[number, number, number, number] }):void {
     if (this.monFail || zoom < cityMinZoom(phone) || !monumentsInView(bounds)) return;   // 다른 건물과 같은 줌에서 함께 사라진다
@@ -376,8 +382,9 @@ export class CityLandmarks {
     const wood = look === 'wood-tower';   // 나무 탑(조선): 나무 기둥 · 회벽 · 기와 처마
     if (zoom < 11) return;
     const MT = this.MT; for (let i = 0; i < 16; i++) MT[i] = matrix[i]!; for (let r = 0; r < 4; r++) MT[12 + r] = matrix[r]! * O.x + matrix[4 + r]! * O.y + matrix[12 + r]!;
-    const az = (sun?.azimuth ?? 225) * Math.PI / 180, el = Math.max(sun?.elevation ?? 42, 12) * Math.PI / 180, C = LOOK[dark ? 'dark' : 'light'], u = this.u;
-    gl.useProgram(this.p); gl.uniformMatrix4fv(u.u_matrix, false, MT); gl.uniform1f(u.u_mu, MU);
+    const az = (sun?.azimuth ?? 225) * Math.PI / 180, el = Math.max(sun?.elevation ?? 42, 12) * Math.PI / 180, C = LOOK[dark ? 'dark' : 'light'];
+    if (this.look !== shaderLook()) { gl.deleteProgram(this.p); this.program(gl) }
+    const u = this.u; gl.useProgram(this.p); gl.uniformMatrix4fv(u.u_matrix, false, MT); gl.uniform1f(u.u_mu, MU);
     gl.uniform3f(u.u_light, Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)); gl.uniform2fv(u.u_lit, lit);
     gl.uniform1f(u.u_night, dark ? 1 : 0); gl.uniform1f(u.u_woodTower, wood ? 1 : 0);
     for (const k of ['glass', 'frame', 'seamC', 'crownC', 'win', 'wood', 'plaster', 'giwa', 'gold', 'dan', 'green', 'blue', 'stoneB'] as const) gl.uniform3fv(u['u_' + k as TowerUniform], hex(C[k]));
