@@ -17,5 +17,5 @@ export const WATERCOLOR_DELTA = mergeSettings(COMMON, {
     { light: ['#F4F3EA', '#ECEDE4', '#F1EBDD'], dark: ['#5F6A70', '#59646A', '#5F6567'] }, { light: ['#D9AE9B', '#E3C2B0', '#EBDCCB'], dark: ['#6B5854', '#6C5F5B', '#66625F'] },
     { light: ['#A9BCC4', '#B7C6C6', '#D9CFA4'], dark: ['#33434F', '#38474F', '#3B4850'] }, { light: ['#C3CBC0', '#D5D8CC', '#C9B3A4'], dark: ['#434F52', '#495457', '#504E4E'] }),
   buildings: roofs({ light: ['#C6CDC2', '#B9C6CB', '#D3B3A2', '#DCDCCF'], dark: ['#454F52', '#3F4B55', '#534945', '#50554F'] }, { light: ['#C79C89', '#AAB7AB', '#D2B79E'], dark: ['#54443F', '#414E4B', '#574B41'] }),
-  props: treeProps(['#9CAF7E', '#6F8F6C', '#F3DADE'], ['#1F2E29', '#1D2B24', '#6F5F6B'], pair('#5B5148', '#24272A'), 4.6, 'paint'),
+  props: treeProps(['#9CAF7E', '#6F8F6C', '#F3DADE'], ['#1F2E29', '#1D2B24', '#6F5F6B'], pair('#5B5148', '#24272A'), 4.6, 'paint', { near: { zoom: [15.5, 20], size: .3, park: .08 }, withBuildings: true }),   // 멀어지면 건물과 같이 사라진다 · 확대하면 나무를 작게 · 공원은 드물게 — 그대로 두면 서울숲이 나무로 덮인다(줌 18.5 에서 화면의 78%)
 } as Settings);

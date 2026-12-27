@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CityLife } from '../web/city/life.mts';
+import { WATERCOLOR_DELTA } from '../web/modes/watercolor/style.mts';
+import { SKETCH_DELTA } from '../web/modes/sketch/style.mts';
+import { COLORPEN_DELTA } from '../web/modes/colorpen/style.mts';
 
 // 8×8 칸(한 칸 100 m) · 칸마다 나무 수가 다르다
 const SUB = 8, counts = Array.from({ length: SUB * SUB }, (_, i) => (i * 37) % 90), start = [0];
@@ -31,4 +34,15 @@ test('막 지은 칸: 보이던 나무는 서서히 줄고 새 나무는 서서�
   const end = 300 / (64 + start.at(-1));
   for (let ms = 16; ms <= 720; ms += 16) { const now = at(ms); assert.ok(now.keepP <= last.keepP && last.keepP - now.keepP < .05); assert.ok(now.own >= last.own - 1e-9 && now.own - last.own < .05 && now.own <= end + 1e-9); assert.equal(now.more, ms < 700); last = now }
   assert.ok(Math.abs(last.keepP - end) < 1e-9);
+});
+
+test('공원 나무 상한(capPark): 길 나무 몫은 그대로 두고 공원만 줄인다 · 안 주면 예전과 같다', () => {
+  const life = Object.assign(Object.create(CityLife.prototype), { cells: new Map([['a', { ...cell, state: 'ready', readyAt: 0, ptrees: cell.trees }]]), fresh: new Map(), lastFrame: 9000 }), all = [-60, -60, 900, 900], total = start.at(-1), cap = total + 200;
+  const whole = life.evenKeep(all, cap, 1, 1), less = life.evenKeep(all, cap, 1, 1, 50);
+  assert.ok(Math.abs(whole.keepP - 200 / total) < 1e-9); assert.ok(Math.abs(less.keepP - 50 / total) < 1e-9); assert.equal(less.keepS, whole.keepS);
+});
+
+test('확대할수록 나무 줄이기(near) · 건물과 같이 사라지기(withBuildings)는 수채화에만 있다', () => {
+  assert.ok(WATERCOLOR_DELTA.props.toy.near); assert.equal(SKETCH_DELTA.props.toy.near, undefined); assert.equal(COLORPEN_DELTA.props.toy.near, undefined);
+  assert.equal(WATERCOLOR_DELTA.props.toy.withBuildings, true); assert.equal(SKETCH_DELTA.props.toy.withBuildings, undefined); assert.equal(COLORPEN_DELTA.props.toy.withBuildings, undefined);
 });

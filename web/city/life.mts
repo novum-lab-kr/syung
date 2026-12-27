@@ -20,6 +20,7 @@ import { SketchTrees, inked, inkedVS, type SketchTreeView } from './watercolor_t
 import SEOUL from '../modes/basic/city.mts';
 import { BULB_FS, bulbSize } from '../modes/coaster/night.mts';
 import { toneRGB, hexRgb, MPP } from './style.mts';
+import { cityGrow } from './zoom_gate.mts';
 import type { CityStylePack } from './style.mts';
 import { RoadGraph, TrafficSim, VehicleRenderer, compileProgram, hashi, visibleRanges, sampleS } from './traffic.mts';
 import type { Box, Edge, RoadLine, TrafficPack, Visible } from './traffic.mts';
@@ -56,7 +57,7 @@ interface NightLights { lampPool?:{ opacity:number; radiusMul?:number; lod:MinMa
 // 모드마다 색 맞추기 칸(팩 modes.simcity · coaster) 중 이 파일이 읽는 것 — modes 는 이름 칸과 colorMath 가 섞여 읽는 자리에서만 이 모양으로(D-W11)
 interface LifeModeTone { lampPool:number; shadowOpacity:Record<Theme, number> }
 export interface LifePack extends CityStylePack {
-  props:{ trees:TreesSpec; lamps:LampSpec; people:PeopleSpec; vehicles:VehiclesSpec; toy?:{ tree:number; upright:boolean; car:number; sketch?:'paint' | 'pen' | 'ink'; far?:{ zoom:MinMax; grow:number; leaf:Hex; trunk:Hex } } };   // toy: 나무 · 차를 장난감처럼 키우는 배수(레트로만). far: 먼 줌 나무(명암 없는 한 색 · 더 크게). sketch: 나무를 붓 그림으로(수채화 — watercolor_trees.mts · ink 는 색 펜)
+  props:{ trees:TreesSpec; lamps:LampSpec; people:PeopleSpec; vehicles:VehiclesSpec; toy?:{ tree:number; upright:boolean; car:number; sketch?:'paint' | 'pen' | 'ink'; far?:{ zoom:MinMax; grow:number; leaf:Hex; trunk:Hex }; near?:{ zoom:MinMax; size:number; park:number }; withBuildings?:boolean } };   // toy: 나무 · 차를 장난감처럼 키우는 배수(레트로만). far: 먼 줌 나무(명암 없는 한 색 · 더 크게). sketch: 나무를 붓 그림으로(수채화 — watercolor_trees.mts · ink 는 색 펜). near: 확대할수록 줌 zoom[0] → [1] 동안 나무 크기를 size 배 · 공원 나무 상한을 park 배까지 줄인다(수채화 — 화면을 덮는 정도가 비슷하게). withBuildings: 멀어지면 도시 건물과 같은 줌에서 같이 작아지다 사라진다(수채화 — 건물 없이 나무만 남지 않게)
   roads:CityStylePack['roads'] & { crossing:{ minZoom:number; stripeM:number; gapM:number; depthM:number; cornerSetbackM:number } };
   lighting:Record<Theme, { ambient:number; directional:number; color:Hex }> & { referenceSun:{ azimuthDeg:number; elevationDeg:number }; shadow:{ color:Hex } };
   lod:Record<'streetTrees' | 'parkTrees' | 'lamps' | 'vehicles' | 'people', MinMax>;
@@ -740,14 +741,14 @@ export class CityLife {
     return total;
   }
   // 붓 · 펜 나무의 남기는 비율: 길 나무 먼저, 공원 나무는 남은 몫. 막 지은 칸은 GROW_MS 동안 고르게 섞는다 — 이미 보이던 나무는 서서히 줄고, 새 칸의 나무(fresh)는 제 비율까지 하나씩 돋는다
-  evenKeep(box:number[], cap:number, fadeStreet:number, fadePark:number):{ keepS:number; keepP:number; nS:number; nP:number } {
+  evenKeep(box:number[], cap:number, fadeStreet:number, fadePark:number, capPark = cap):{ keepS:number; keepP:number; nS:number; nP:number } {
     const cells = [...this.cells.values()].filter(c => c.state === 'ready').sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0))
       .map(cell => ({ cell, street: this.within(cell, 'trees', box), park: this.within(cell, 'ptrees', box), grown: smooth(0, GROW_MS, this.lastFrame! - (cell.readyAt ?? -Infinity)) }));
     const most = 1.01, blend = (done?:LifeCell) => {   // done: 이 칸은 다 돋은 것으로 친다
       let keepS = most, keepP = most, nS = 0, nP = 0;
       for (const { cell, street, park, grown } of cells) {
         nS += street; nP += park; const part = cell === done ? 1 : grown, used = nS * fadeStreet;
-        keepS += (Math.min(most, cap / Math.max(1e-6, used)) - keepS) * part; keepP += (Math.min(most, Math.max(0, cap - used) / Math.max(1e-6, nP * fadePark)) - keepP) * part;
+        keepS += (Math.min(most, cap / Math.max(1e-6, used)) - keepS) * part; keepP += (Math.min(most, Math.max(0, Math.min(capPark, cap - used)) / Math.max(1e-6, nP * fadePark)) - keepP) * part;
       }
       return { keepS, keepP, nS, nP };
     };
@@ -803,17 +804,18 @@ export class CityLife {
     const stats:LifeStats = { cells: this.cells.size, ready: ready.length, trees: 0, lamps: 0, cross: 0, cars: 0, people: 0, building: stillBuilding, waiting, buildMs: Math.round(Math.max(0, ...ready.map(c => c.ms || 0))), cpuMs: Math.round(Math.max(0, ...ready.map(c => c.cpuMs || 0))), maxStep: Math.round(Math.max(0, ...ready.map(c => c.maxStep || 0))), phases: ready.map(c => c.phases), counts: ready.map(c => c.counts) };
     gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     // ── trees (and their shadows by day): the view's sub-grid ranges of each cell, capped by rank ──
-    if (doS && fadePark > 0) {
-      const toy = look.props.toy, T = toy ? look.props.trees : pack.props.trees, far = toy?.far, farK = far ? 1 - smooth(far.zoom[0], far.zoom[1], zoom) : 0, treeK = (toy?.tree ?? 1) * (far ? 1 + (far.grow - 1) * farK : 1), cap = T.maxVisible[phone ? 'phone' : 'desktop'], draws:[LifeCell, Binned, number, number][] = [], pdraws:[LifeCell, Binned, number, number][] = []; let nS = 0, nP = 0;
+    const treeGrow = look.props.toy?.withBuildings ? cityGrow(phone, zoom) : 1;   // 그리는 크기에만 곱한다 — 남기는 비율에 넣으면 자라는 동안 나무가 솎였다 돋았다 한다
+    if (doS && fadePark > 0 && treeGrow > 0) {
+      const toy = look.props.toy, T = toy ? look.props.trees : pack.props.trees, far = toy?.far, farK = far ? 1 - smooth(far.zoom[0], far.zoom[1], zoom) : 0, near = toy?.near, nearK = near ? Math.max(0, Math.min(1, (zoom - near.zoom[0]) / (near.zoom[1] - near.zoom[0]))) : 0, treeK = (toy?.tree ?? 1) * (far ? 1 + (far.grow - 1) * farK : 1) * (near ? near.size ** nearK : 1), cap = T.maxVisible[phone ? 'phone' : 'desktop'], draws:[LifeCell, Binned, number, number][] = [], pdraws:[LifeCell, Binned, number, number][] = []; let nS = 0, nP = 0;
       for (const c of ready) { for (const [a, n] of this.ranges(c, 'trees', box)) nS += n; for (const [a, n] of this.ranges(c, 'ptrees', box)) nP += n;
         for (const r of this.ranges(c, 'trees', vbox)) draws.push([c, c.trees!, ...r]); for (const r of this.ranges(c, 'ptrees', vbox)) pdraws.push([c, c.ptrees!, ...r]) }
       // the cap (what is in frame): the street trees first, the park trees take what is left
       let keepS = nS * fadeStreet > cap ? cap / (nS * fadeStreet) : 1.01, keepP = nP * fadePark > Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) ? Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) / (nP * fadePark) : 1.01;
-      if (toy?.sketch) ({ keepS, keepP, nS, nP } = this.evenKeep(box, cap, fadeStreet, fadePark));
+      if (toy?.sketch) ({ keepS, keepP, nS, nP } = this.evenKeep(box, cap, fadeStreet, fadePark, near ? cap * near.park ** nearK : cap));
       stats.trees = Math.round(Math.min(nS * fadeStreet, cap) + Math.min(nP * fadePark, Math.max(0, cap - Math.min(nS * fadeStreet, cap)))); stats.treeCand = nS + nP;
       const lodI = zoom >= 16 ? 1 : 0, va = this.vaT[lodI]!, mesh = this.meshT[lodI]!, toFar = (rgb:number[], hex:Hex) => { const flat = hexRgb(hex); return rgb.map((value, i) => value + (flat[i]! - value) * farK) };
       const pal = T.colors[theme].map(hex => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0]! + (1 - lit[0]!) * farK, lit[1]! * (1 - farK)] : lit;
-      const treeFade = (fade:number) => far && fade < .35 ? 0 : fade * treeK;   // 막 돋는 나무는 도트 한 칸도 안 돼 점으로만 보인다 — 어느 만큼 자란 뒤부터
+      const treeFade = (fade:number) => far && fade < .35 ? 0 : Math.min(fade, treeGrow) * treeK;   // 막 돋는 나무는 도트 한 칸도 안 돼 점으로만 보인다 — 어느 만큼 자란 뒤부터
       if (toy?.sketch) this.flatTrees = draws.length + pdraws.length > 0;
       if (toy?.sketch) { const paint = () => this.paintTrees(gl, { matrix: MT, mu: MU, fade: [treeFade(fadeStreet), treeFade(fadePark)], keep: 1, bearing, pitch: opts.pitch ?? 50, colors: pal.flat(), trunk, dark, pen: toy.sketch === 'pen', ink: toy.sketch === 'ink', mpp: MPP(zoom) }, [[draws, keepS], [pdraws, keepP]]); if (opts.treesLater) this.treesLater = paint; else paint() }
       else {
