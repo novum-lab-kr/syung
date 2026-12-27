@@ -98,7 +98,7 @@ export function createCoasterTrack({buildCoasterTrackMesh,coasterTrackVertexShad
       const g=geom(e.line,e.lo,e.hi);
       const ground=(s:number)=>{let i=1,j=g.pts.length-1;while(i<j){const m=(i+j)>>1;if(g.cum[m]!<s)i=m+1;else j=m}const A=g.pts[i-1]!,B=g.pts[i]!,u=Math.max(0,Math.min(1,(s-g.cum[i-1]!)/((g.cum[i]!-g.cum[i-1]!)||1))),l=Math.hypot(B.x-A.x,B.y-A.y)||1;
         return {x:A.x+(B.x-A.x)*u,y:A.y+(B.y-A.y)*u,fx:(B.x-A.x)/l,fy:(B.y-A.y)/l}};   // i: first point at or past s, found by halving
-      return (s:number)=>{const [sg,h,lat,roll,up]=coasterAt(e.line,e.lo,e.hi,s),q=ground(sg) as TrackPos;q.x-=q.fy*lat;q.y+=q.fx*lat;q.h=h;q.up=up;q.roll=roll;q.loop=sg!==s||roll!==0||!!(g.spiral&&s>g.spiral.r0&&s<g.spiral.r1);return q};   // loop: no columns under it (nor under a tower ring: its turns are stacked)
+      return (s:number)=>{const [sg,h,,roll,up,ox,oy]=coasterAt(e.line,e.lo,e.hi,s),q=ground(sg) as TrackPos;q.x+=ox;q.y+=oy;q.h=h;q.up=up;q.roll=roll;q.loop=sg!==s||roll!==0||!!(g.spiral&&s>g.spiral.r0&&s<g.spiral.r1);return q};   // loop: no columns under it (nor under a tower ring: its turns are stacked)
     }
     // Supports: one under both directions (a crossbeam carries the two girders) a span apart by height — COL_SPAN m low,
     // more higher up, an A-frame from COL_AFRAME m — placed along each edge the same at every zoom (zoomed out every k-th:

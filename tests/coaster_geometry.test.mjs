@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { distanceGrid, trackMetrics } from '../web/modes/coaster/metrics.mts';
 import { buildCoasterTrackMesh } from '../web/modes/coaster/track_mesh.mts';
-import {dropSideNeed, easeRises, filletRises, FILLET_LEAD, RISE_EASES, sideLimit,createCoasterGeometry,splitLoop,splitAt,LOOP_APART,LOOP_CROSS} from '../web/modes/coaster/geometry.mts';
+import {dropSideNeed, easeRises, filletRises, FILLET_LEAD, RISE_EASES, sideLimit,createCoasterGeometry,splitLoop,splitAt,LOOP_APART,LOOP_CROSS,easeHeadings} from '../web/modes/coaster/geometry.mts';
 
 test('track ties stay on the same edge grid across chunk and LOD boundaries',()=>{
   const whole=distanceGrid(0,407,7.5), chunks=[...distanceGrid(0,200,7.5),...distanceGrid(200,407,7.5)];
@@ -131,4 +131,30 @@ test('루프 벌림: 실제 선로 계산(coasterAt)에서도 같은 땅 자리�
     for(const end of [from,from+D]){const step=.01,before=geo.coasterAt('시험선',id,id+1,end-step),after=geo.coasterAt('시험선',id,id+1,end+step);assert.ok(Math.hypot(before[0]-after[0],before[1]-after[1],before[2]-after[2])<.1,'루프 양 끝이 이어진다')}
   }
   assert.ok(loops>=5,`루프 ${loops}`);
+});
+
+// 옆 비킴의 방향(2026-12-27): 땅 길 꺾은선의 선분마다 옆 방향이 계단처럼 바뀌어, 비킨 선로가 그 자리마다 몇 m 씩 건너뛰거나 뒤로 갔다(5호선 오금→방이 루프)
+test('옆 방향: 꺾은선 모서리에서 한 번에 돌지 않고, 단위 길이로 매끈하게 돈다',()=>{
+  const step=10,corner=50,bend=Math.PI/6,pts=Array.from({length:101},(_,index)=>{const past=Math.max(0,index-corner)*step;return {x:Math.min(index,corner)*step+past*Math.cos(bend),y:past*Math.sin(bend)}});
+  const side=easeHeadings(pts,step),angle=index=>Math.atan2(side[2*index+1],side[2*index]);
+  assert.ok(Math.abs(angle(0))<1e-9);assert.ok(Math.abs(angle(100)-bend)<1e-9);assert.ok(Math.abs(angle(corner)-bend/2)<.02);
+  for(let index=0;index<100;index++){assert.ok(Math.abs(Math.hypot(side[2*index],side[2*index+1])-1)<1e-9);const turn=angle(index+1)-angle(index);assert.ok(turn>=-1e-9&&turn<bend/8,`${index}: ${turn}`)}
+});
+test('옆 비킴: 굽은 꺾은선 길에서도 비킨 선로가 건너뛰거나 뒤로 가지 않는다',()=>{
+  const length=1600,radius=300,parts=40,ids=Array.from({length:80},(_,index)=>index+1);   // 반지름 300 m 굽이를 40 m 선분(모서리마다 약 8°)으로
+  const cum=[0],raw=[{x:0,y:0}];for(let index=0;index<parts;index++){const heading=(index+.5)*length/parts/radius,last=raw[index];raw.push({x:last.x+length/parts*Math.cos(heading),y:last.y+length/parts*Math.sin(heading)});cum.push(cum[index]+length/parts)}
+  const geom=(line,a,b)=>{const id=Math.min(a,b);return {pts:raw.map(q=>({x:q.x,y:q.y+id*5000,meterInMercatorCoordinateUnits:()=>1})),cum,total:length}};
+  const byId=new Map(ids.map(id=>[id,{id,lon:id*.02,lat:0}])),metresBetween=(from,to)=>Math.hypot(from[0]-to[0],from[1]-to[1])*8e4;
+  const geo=createCoasterGeometry({maplibregl:{},paths:{'시험선':[ids]},byId,cityViaduct:{levelsOf(){},levelsVersion:1,heightAt:()=>12},edgeGeom:new Map(),geom,cityGeom:geom,withCum:q=>q,metresBetween,smooth:x=>x*x*(3-2*x),onFresh(){}});
+  const spot=(id,s)=>{const [sg,h,lat,,,ox,oy]=geo.coasterAt('시험선',id,id+1,s),index=Math.min(parts-1,Math.floor(sg/length*parts)),share=sg/length*parts-index,A=raw[index],B=raw[index+1];
+    assert.ok(Math.abs(Math.hypot(ox,oy)-Math.abs(lat))<=Math.abs(lat)*.01+1e-9,'비킨 거리는 옆 값 그대로');return {at:[A.x+(B.x-A.x)*share+ox,A.y+(B.y-A.y)*share+oy,h],lat}};
+  let widest=0;
+  for(let id=1;id<80;id++){
+    const loop=geo.loopD(length,id,id+1,'시험선');   // 루프에서는 땅 거리 한 걸음의 길이가 원래 달라진다(뒤로 가는지만 본다)
+    let before=null,last=spot(id,0);
+    for(let s=1;s<=length;s++){const now=spot(id,s),move=now.at.map((value,axis)=>value-last.at[axis]);widest=Math.max(widest,Math.abs(now.lat));
+      if(before){const change=Math.hypot(...move.map((value,axis)=>value-before[axis]));if(!loop)assert.ok(change<.5,`역 ${id} ${s} m: 한 걸음에 ${change.toFixed(1)} m 건너뜀`);assert.ok(move[0]*before[0]+move[1]*before[1]+move[2]*before[2]>0,`역 ${id} ${s} m: 뒤로 감`)}
+      before=move;last=now}
+  }
+  assert.ok(widest>60,`가장 넓은 비킴 ${widest}`);
 });

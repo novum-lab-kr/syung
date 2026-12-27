@@ -39,9 +39,9 @@ export function createCoasterMotion({geom,coasterAt,isCoaster}:CoasterMotionDeps
   function edgeArc(line:string,lo:number,hi:number){
     const id=`${line}:${lo}:${hi}`;let E=edgeArcs.get(id);if(E)return E;
     const g=geom(line,lo,hi),mu=g.pts[0]!.meterInMercatorCoordinateUnits(),n=Math.max(1,Math.ceil(g.total/(2*mu))),A=new Float64Array(n+1);
-    const at=(s:number)=>{const [sg,h,lat]=coasterAt(line,lo,hi,s);let i=1,j=g.pts.length-1;while(i<j){const m=(i+j)>>1;if(g.cum[m]!<sg)i=m+1;else j=m}
-      const P=g.pts[i-1]!,Q=g.pts[i]!,l=(g.cum[i]!-g.cum[i-1]!)||1,u=Math.max(0,Math.min(1,(sg-g.cum[i-1]!)/l)),fx=(Q.x-P.x)/l,fy=(Q.y-P.y)/l;
-      return [P.x+(Q.x-P.x)*u-fy*lat,P.y+(Q.y-P.y)*u+fx*lat,h]};
+    const at=(s:number)=>{const [sg,h,,,,ox,oy]=coasterAt(line,lo,hi,s);let i=1,j=g.pts.length-1;while(i<j){const m=(i+j)>>1;if(g.cum[m]!<sg)i=m+1;else j=m}
+      const P=g.pts[i-1]!,Q=g.pts[i]!,l=(g.cum[i]!-g.cum[i-1]!)||1,u=Math.max(0,Math.min(1,(sg-g.cum[i-1]!)/l));
+      return [P.x+(Q.x-P.x)*u+ox,P.y+(Q.y-P.y)*u+oy,h]};
     let q=at(0);for(let k=1;k<=n;k++){const r=at(g.total*k/n);A[k]=A[k-1]!+Math.hypot(r[0]!-q[0]!,r[1]!-q[1]!,r[2]!-q[2]!);q=r}
     E={A,step:g.total/n,total:A[n]!};edgeArcs.set(id,E);return E;
   }

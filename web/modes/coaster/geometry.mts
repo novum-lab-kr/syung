@@ -75,6 +75,23 @@ export function splitAt(split:LoopSplit,m:number):number{
   return before+(after-before)*ease5(((m-start)/(end-start)-LOOP_CROSS)/(1-2*LOOP_CROSS));
 }
 
+// 옆으로 비키는 방향(2026-12-27): 땅 길은 꺾은선이라 선분이 바뀌는 자리마다 옆 방향이 계단처럼 바뀐다 — 거기에 옆 비킴(최대 백여 m)을 곱하면 선로가 그 자리마다 몇 m 씩
+// 건너뛰거나 뒤로 갔다(5호선 오금→방이 루프가 톱니처럼 들쭉날쭉). 칸(st m)마다 땅 길이 나아간 방향을 앞뒤 SIDE_EASE m 로 두 번 고르게 해서 매끈하게 돌린다.
+// 값: 칸 i 의 [x, y] 단위 방향(lo → hi)을 차례로
+export const SIDE_EASE=90;
+export function easeHeadings(pts:readonly {x:number;y:number}[],st:number):Float64Array{   // pts: 땅 길 위 st m 마다의 점 n + 1개
+  const n=pts.length-1,reach=Math.max(1,Math.round(SIDE_EASE/st)),out=new Float64Array(2*(n+1));
+  for(let axis=0;axis<2;axis++){
+    const value=(i:number)=>axis?pts[i]!.y:pts[i]!.x;
+    let row=Float64Array.from({length:n+1},(_,i)=>{const a=Math.max(0,i-1),b=Math.min(n,i+1);return (value(b)-value(a))/(b-a)});
+    for(let pass=0;pass<2;pass++){const sum=new Float64Array(n+2);for(let i=0;i<=n;i++)sum[i+1]=sum[i]!+row[i]!;
+      row=row.map((_,i)=>{const a=Math.max(0,i-reach),b=Math.min(n,i+reach);return (sum[b+1]!-sum[a]!)/(b+1-a)})}
+    for(let i=0;i<=n;i++)out[2*i+axis]=row[i]!;
+  }
+  for(let i=0;i<=n;i++){const l=Math.hypot(out[2*i]!,out[2*i+1]!)||1;out[2*i]!/=l;out[2*i+1]!/=l}
+  return out;
+}
+
 type V3 = [number, number, number];   // 3차원 방향(메르카토르 x · y · 높이)
 // 본체가 넘기는 것(이 파일이 쓰는 칸만)
 export interface CoasterGeometryDeps {
@@ -256,16 +273,22 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
     const sway=Math.min(SWAY_WAVE[0]!*L,SWAY_WAVE[1]!)*r(6),waves=Math.max(1,Math.min(1+(r(7)*3|0),Math.floor(L/SWAY_WAVE_M))),ph=r(8)*6.283;
     return (m:number)=>{const u=Math.max(0,Math.min(1,m/L)),v=1-u;return 3*v*v*u*o1+3*v*u*u*o2+sway*Math.sin(2*Math.PI*waves*u+ph)*Math.sin(Math.PI*u)};   // m 옆(lo→hi 오른쪽 +), m 은 lo 에서 m
   }
+  // 땅 길을 n 칸으로 고르게 나눈 점 n + 1개
+  function groundPoints(g:EdgeGeom,n:number){
+    let j=1;return Array.from({length:n+1},(_,i)=>{const s=g.total*i/n;while(j<g.pts.length-1&&g.cum[j]!<s)j++;const A=g.pts[j-1]!,B=g.pts[j]!,u=Math.max(0,Math.min(1,(s-g.cum[j-1]!)/((g.cum[j]!-g.cum[j-1]!)||1)));
+      return {x:A.x+(B.x-A.x)*u,y:A.y+(B.y-A.y)*u}});
+  }
   function coasterProfile(line:string,lo:number,hi:number):CoasterProfile{
     coasterFresh();const id=`h:${line}:${lo}:${hi}`;let P=edgeGeom.get(id) as CoasterProfile|undefined;if(P)return P;
     const g=geom(line,lo,hi),mu=g.pts[0]!.meterInMercatorCoordinateUnits(),L=g.total/mu,n=Math.max(2,Math.ceil(L/10)),st=L/n,base=new Float32Array(n+1),ex=new Float32Array(n+1),rise=riseEdge(line,lo,hi,L);
     for(let i=0;i<=n;i++)base[i]=cityViaduct.heightAt(line,lo,hi,i/n);
     const SW=rise&&!g.spiral?swayOf(line,lo,hi,L):null;let sw:Float32Array|null=null;
+    const side=SW?easeHeadings(groundPoints(g,n),st):null;
     if(rise){
       const need=new Float32Array(n+1),over=new Float32Array(n+1),h=new Float32Array(n+1),reach=COASTER_OVER*mu;
       let j=1;for(let i=0;i<=n;i++){const s=g.total*i/n;while(j<g.pts.length-1&&g.cum[j]!<s)j++;const A=g.pts[j-1]!,B=g.pts[j]!,u=Math.max(0,Math.min(1,(s-g.cum[j-1]!)/((g.cum[j]!-g.cum[j-1]!)||1)));
         // (a tower course does not count its own tower)
-        const X=A.x+(B.x-A.x)*u,Y=A.y+(B.y-A.y)*u,S=g.spiral,sl=Math.hypot(B.x-A.x,B.y-A.y)||1,sw=SW?SW(i*st)*mu:0,bx=-(B.y-A.y)/sl*sw,by=(B.x-A.x)/sl*sw;   // 옆으로 비키는 자리(다 비킨 곳과 그 중간)의 건물도
+        const X=A.x+(B.x-A.x)*u,Y=A.y+(B.y-A.y)*u,S=g.spiral,sw=SW?SW(i*st)*mu:0,bx=side?-side[2*i+1]!*sw:0,by=side?side[2*i]!*sw:0;   // 옆으로 비키는 자리(다 비킨 곳과 그 중간)의 건물도
         const b=S&&Math.hypot(X-S.T.x,Y-S.T.y)<(S.tower+40)*mu?0:Math.max(buildingNear(X,Y),SW?buildingNear(X+bx,Y+by):0,SW?buildingNear(X+bx/2,Y+by/2):0);need[i]=b?Math.max(0,b+COASTER_CLEAR-base[i]!):0;h[i]=hillsAt(lo,hi,L,i/n);
         if(b&&!S){let o=buildingOver(X,Y,reach);if(SW)for(const part of [.25,.5,.75,1])o=Math.max(o,buildingOver(X+bx*part,Y+by*part,reach));   // 비키는 길 위 어디에 있든(비킴 최대 약 135 m 를 넷으로 — 칸 사이가 reach 두 배를 넘지 않게)
           over[i]=o?Math.max(0,o+COASTER_CLEAR-base[i]!):0}}
@@ -321,21 +344,21 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
         sw[0]=sw[n]=0}
     }
     const h=new Float32Array(n+1);for(let i=0;i<=n;i++)h[i]=base[i]!+ex[i]!;
-    P={h,ex,n,st,mu,rise,sw,SW};edgeGeom.set(id,P);return P;
+    P={h,ex,n,st,mu,rise,sw,SW,side};edgeGeom.set(id,P);return P;
   }
   // m 에서 한쪽(way −1 lo 쪽 · 1 hi 쪽)으로 레일이 고가 상판에서 떠 있는 길이 m
   const LOOP_DECK=30;   // 상판에 닿기 전 이만큼은 비키지 않는다(솟은 레일이 상판 위로 겹쳐 오는 자리는 차선과 맞아야 한다)
   const risenFrom=(P:CoasterProfile,m:number,way:number)=>{let i=way<0?Math.floor(m/P.st):Math.ceil(m/P.st);while(i>=0&&i<=P.n&&P.ex[i]!>RISE_EPS)i+=way;return Math.max(0,(i*P.st-m)*way)};
-  // [ground distance, height, lateral, roll, height over the deck] (mercator units, lo→hi) where the track is at distance s along that line's edge
+  // [ground distance, height, lateral, roll, height over the deck, 옆 비킴의 x · y] (mercator units, lo→hi) where the track is at distance s along that line's edge
   function coasterAt(line:string,lo:number,hi:number,s:number):CoasterPoint{
     const g=geom(line,lo,hi),mu=g.pts[0]!.meterInMercatorCoordinateUnits(),L=g.total/mu,k=g.total?s/g.total:0;
     const P=coasterProfile(line,lo,hi),x=Math.max(0,Math.min(P.n,k*P.n)),i=Math.min(P.n-1,Math.floor(x));
     let sg=s,h=(P.h[i]!+(P.h[i+1]!-P.h[i]!)*(x-i))*mu,up=(P.ex[i]!+(P.ex[i+1]!-P.ex[i]!)*(x-i))*mu;
-    if(!P.rise)return [s,h,0,0,0];
+    if(!P.rise)return [s,h,0,0,0,0,0];
     const LD=loopD(L,lo,hi,line);
     if(LD){const D=LD*mu,s0=g.total/2-D/2,u=(s-s0)/D;
       if(u>0&&u<1){const t=2*Math.PI*u,r=D/LOOP_DR,dh=r*(1-Math.cos(t));sg=s0+D*u+r*Math.sin(t);h+=dh;up+=dh}}
-    const C=corkOf(L,lo,hi,line);let lat=0,roll=0;
+    const C=corkOf(L,lo,hi,line);let lat=0,roll=0,ox=0,oy=0;
     if(C){const u=(s/mu-C[0])/C[1];if(u>0&&u<1)roll=corkTheta(u,C[2])}
     if(P.sw){   // 옆으로 비킴: 루프 · 코르크스크루 안에서는 들어가는 자리 값에서 나오는 자리 값으로 3차 곡선(양 끝 기울기 맞춤)으로 옮겨 간다
       // (2026-10-10 덕배: 들어가는 자리 값에 묶어 두었더니 나오는 순간 옆으로 최대 62 m 건너뛰어 "한 바퀴 돌고 뚝 떨어지게" 이어졌다 — 군자→아차산 27 m)
@@ -344,8 +367,9 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
         return (2*u3-3*u2+1)*A+(u3-2*u2+u)*dA+(-2*u3+3*u2)*B+(u3-u2)*dB};
       const m=s/mu;lat=LD&&Math.abs(m-L/2)<LD/2?across(L/2-LD/2,LD,m):C&&m>C[0]&&m<C[0]+C[1]?across(C[0],C[1],m):latAt(m);
       if(LD){const a=L/2-LD/2;P.split??=splitLoop(a,a+LD,across(a,LD,a+LD*(1-LOOP_CROSS))-across(a,LD,a+LD*LOOP_CROSS),risenFrom(P,a,-1)-LOOP_DECK,risenFrom(P,a+LD,1)-LOOP_DECK,hash(lo,hi,7)<.5?-1:1);lat+=splitAt(P.split,m)}
-      lat*=mu}
-    return [sg,h,lat,roll,up];   // lat: across (+ to the right going lo→hi; 솟은 구간의 굽이 · 출렁임), roll: about the way lo→hi
+      lat*=mu;
+      if(P.side&&lat){const y=Math.max(0,Math.min(P.n,sg/g.total*P.n)),j=Math.min(P.n-1,Math.floor(y)),part=(axis:number)=>P.side![2*j+axis]!+(P.side![2*j+2+axis]!-P.side![2*j+axis]!)*(y-j);ox=-part(1)*lat;oy=part(0)*lat}}
+    return [sg,h,lat,roll,up,ox,oy];   // lat: across (+ to the right going lo→hi; 솟은 구간의 굽이 · 출렁임), roll: about the way lo→hi
   }
   // 고가 상판을 끊는 구간(가장자리 길이의 몫): 레일이 떠난 곳
   const coasterGaps=(line:string,lo:number,hi:number)=>{const P=coasterProfile(line,lo,hi),L=P.n*P.st;return coasterRises(line,lo,hi).map(([a,b])=>[a/L,b/L])};

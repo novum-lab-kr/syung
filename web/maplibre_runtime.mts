@@ -878,9 +878,9 @@ function trackPoint(p:RuntimePlan,dist:number):TrackPt{
   if(seq.length<2){const m=mercStop(line,seq[0]!);return {x:m.x,y:m.y,f:[0,-1],r:[1,0],off:0,h:kind==='ground'||(kind==='coaster'&&!coasterRaised())?0:cityViaduct.stationH(line,seq[0]!.id)*m.meterInMercatorCoordinateUnits()}}   // city-life: 심시티 — on the viaduct, at this station's level (롤코는 선로가 솟아 보이는 줌에서만)
   const end=cum[cum.length-1]!,d=Math.max(0,Math.min(end,dist)),over=dist-d; // beyond either end: extend straight
   let i=0;while(i<seq.length-2&&cum[i+1]!<d)i++;
-  const a=seq[i]!,b=seq[i+1]!,len=(cum[i+1]!-cum[i]!)||1;let k=(d-cum[i]!)/len,h=0,lat=0,roll=0;const fw=a.id<b.id?1:-1;
-  if(kind==='coaster'){const lo=Math.min(a.id,b.id),hi=Math.max(a.id,b.id),g=geom(line,lo,hi),[sg,hh,la,ro]=coasterAt(line,lo,hi,(fw>0?k:1-k)*g.total),q=g.total?sg/g.total:0;if(coasterRaised()){h=hh;lat=la*fw;roll=ro*fw}k=fw>0?q:1-q}   // on the coaster: its ground point, height, and the corkscrew's swing and roll (the way it runs) — 띠를 안 그리는 줌에서는 바닥 점만
-  const pt=along(line,a,b,k),f=pt.f,r:[number,number]=[-f[1],f[0]],x=pt.x+f[0]*over+r[0]*lat,y=pt.y+f[1]*over+r[1]*lat;
+  const a=seq[i]!,b=seq[i+1]!,len=(cum[i+1]!-cum[i]!)||1;let k=(d-cum[i]!)/len,h=0,ox=0,oy=0,roll=0;const fw=a.id<b.id?1:-1;
+  if(kind==='coaster'){const lo=Math.min(a.id,b.id),hi=Math.max(a.id,b.id),g=geom(line,lo,hi),[sg,hh,,ro,,sx,sy]=coasterAt(line,lo,hi,(fw>0?k:1-k)*g.total),q=g.total?sg/g.total:0;if(coasterRaised()){h=hh;ox=sx;oy=sy;roll=ro*fw}k=fw>0?q:1-q}   // on the coaster: its ground point, height, and the corkscrew's swing and roll (the way it runs) — 띠를 안 그리는 줌에서는 바닥 점만
+  const pt=along(line,a,b,k),f=pt.f,r:[number,number]=[-f[1],f[0]],x=pt.x+f[0]*over+ox,y=pt.y+f[1]*over+oy;
   // Shared-track slot changes at stations; ease it over ~60 m either side instead of jumping.
   const o=(j:number)=>edgeOffset(line,seq[j]!.id,seq[j+1]!.id)*(seq[j]!.id<seq[j+1]!.id?1:-1),B=60*(p.m??=mercStop(line,seq[0]!).meterInMercatorCoordinateUnits());
   let off=o(i);

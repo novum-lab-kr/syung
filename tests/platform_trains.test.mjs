@@ -62,7 +62,7 @@ test('롤코 열차는 띠를 안 그리는 줌에서 바닥 줄 위에 있고, 
  const r=trainRuntime(undefined,13),line='8호선',ground=r.geom(line,24,464),flat=r.point(line,24,464,.5);
  const HEIGHT=3e-7,SWING=2e-7,ROLL=1.25,DECK_ZOOM=13.6;
  let zoom=13;r.context.map.getZoom=()=>zoom;
- Object.assign(r.context,{coasterPath:()=>ground,coasterAt:(_line,_lo,_hi,along)=>[along,HEIGHT,SWING,ROLL],rider:{ride:null}});
+ Object.assign(r.context,{coasterPath:()=>ground,coasterAt:(_line,_lo,_hi,along)=>[along,HEIGHT,SWING,ROLL,HEIGHT,SWING,0],rider:{ride:null}});
  Object.assign(r.context.cityViaduct,{deckFrom:()=>DECK_ZOOM,stationH:()=>12,heightAt:()=>12});
  r.context.coaster=true;
  const low=r.point(line,24,464,.5);

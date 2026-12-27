@@ -14,10 +14,11 @@ export interface LoopSplit { start:number; end:number; before:number; after:numb
 export interface CoasterProfile {
   h:Float32Array; ex:Float32Array; n:number; st:number; mu:number; rise:boolean;
   sw:Float32Array | null; SW:((m:number)=>number) | null;
+  side:Float64Array | null;   // 옆으로 비킬 때 쓰는 매끈한 진행 방향(칸마다 x · y · easeHeadings)
   split?:LoopSplit;   // 루프 벌림(처음 물을 때 한 번 셈)
 }
-// coasterAt 의 값: [땅 거리, 높이, 옆, 기울기, 고가 위 높이](메르카토르 · lo → hi)
-export type CoasterPoint = [sg:number, h:number, lat:number, roll:number, up:number];
+// coasterAt 의 값: [땅 거리, 높이, 옆, 기울기, 고가 위 높이, 옆 비킴 x, 옆 비킴 y](메르카토르 · lo → hi) — 선로 자리는 땅 거리의 점 + (ox, oy)
+export type CoasterPoint = [sg:number, h:number, lat:number, roll:number, up:number, ox:number, oy:number];
 // 본체 edgeGeom 캐시: 선로 도형과 높이(id 'h:…')가 같은 Map 에 든다
 export type EdgeCache = Map<string, EdgeGeom | CoasterProfile>;
 // 롤코 주행 계획: 탄 거리 누적(motion rideCum)을 계획에 붙여 둔다
