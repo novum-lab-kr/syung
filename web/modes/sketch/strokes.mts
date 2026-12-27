@@ -1,6 +1,6 @@
 // 수채화 그림체를 지하철 · 출구 · 버스 · 문화유산 · 궁 나무 · 명소 셰이더에 입힌다: 도형 · 자리 · 움직임은 그대로, 마지막 색만 다시 칠한다.
 // paint(시안 A): 물감이 번진 얼룩 · 마르며 고인 가장자리. pen(시안 B): 옅은 칠 · 빗금 · 흔들리는 펜 선. 호선 색상(색조)은 지킨다.
-// ink(색 펜 모드): 면은 흰 종이, 노선 · 차의 자기 색 잉크로 그은 선과 빗금. 펜(SK_PEN) 갈래 위에 얹는다 — 문화유산 · 궁 나무 · 명소는 펜 칠 그대로.
+// ink(색 펜 모드): 면은 흰 종이, 노선 · 차의 자기 색 잉크로 그은 선과 빗금. 펜(SK_PEN) 갈래 위에 얹는다 — 문화유산 · 궁 나무 · 명소도 면 없이 검은 윤곽 + 자기 색 펜 선 · 빗금.
 import { PEN_LINES_GLSL } from '../../lib/pen_lines.mts';
 import type { ShaderKind, ShaderLook, ShaderPair } from '../../lib/shader_look.mts';
 
@@ -86,6 +86,14 @@ vec3 inkFill(vec3 c,vec2 p,float keep,float night){
 vec3 inkEdge(vec3 c,vec3 deep,float edge,float unit,float along,float size,float night){
   float shake=skNoise(vec2(along*.35,3.))-.5,press=.6+.4*skNoise(vec2(along*.17,9.)),px=edge/max(unit,1e-5),fit=smoothstep(5.,38.,size);
   return mix(c,skPen(deep,night),(1.-smoothstep(mix(.3,.7,fit),mix(1.1,1.8,fit),abs(px-mix(.5,1.,fit)+shake*1.4*fit)))*mix(press,1.,.5)*mix(.5,1.,fit));}
+// 메시 모서리 선의 세기(0…1): skMesh 와 같은 자리 · 굵기
+float inkMeshLine(vec3 bary,float mask,vec2 p){
+  vec3 unit=max(fwidth(bary),vec3(1e-5)),px=bary/unit;int bits=int(mask+.5);float edge=1e4;
+  if((bits&1)!=0)edge=min(edge,px.x);if((bits&2)!=0)edge=min(edge,px.y);if((bits&4)!=0)edge=min(edge,px.z);
+  float shake=skNoise(p*1.9+3.)-.5,press=.7+.3*skNoise(p*.55+9.),fit=1.-smoothstep(.3,.8,max(unit.x,max(unit.y,unit.z)));
+  return (1.-smoothstep(.8,1.8,edge+shake*.8))*press*fit;}
+// 무늬 줄(기와골 · 줄눈 · 살): way 가 정수를 지나는 자리에 한 화소 남짓한 선, 줄이 화소보다 촘촘해지면(멀면) 사라진다
+float inkRule(float way){float unit=max(fwidth(way),1e-5);return (1.-smoothstep(.45,1.3,abs(fract(way)-.5)/unit))*(1.-smoothstep(.16,.4,unit));}
 #define skFill inkFill
 #define skEdge inkEdge
 #define skPaper inkPaper
@@ -223,22 +231,81 @@ const FINISH:Record<ShaderKind, string> = {
 #endif
   outColor=vec4(clamp(c,0.,1.)*a,a);}`,
   // 문화유산(궁 · 문 · 동상 …): 재질 무늬(기와골 · 줄눈 · 단청)는 원래 셰이더가 그린 그대로, 그 위에 옅은 칠 · 무늬 경계 선 · 모서리 펜 선
+  // 색 펜: 면은 종이로 비우고 선만 — 검은 윤곽(메시 모서리) · 재질 무늬 줄(기와골 · 돌 줄눈 · 벽돌 · 창살 · 단청 칸) · 그늘 빗금. 무늬 줄 · 빗금은 그 재질 색(u_col)의 펜, 무채색 재질은 먹
   monument: `void main(){skBase();${FACE}
+#ifdef SK_INK
+  int k=int(v_k.x+.5);float s=v_k.y,night=u_night,side=1.-abs(skN.z),along=abs(skN.y)>abs(skN.x)?v_p.x:v_p.y,rule=0.,shade=0.,tint=0.,gap=4.,rim=0.;
+  vec3 mat=u_col[k],own=mat;float facing=max(dot(skN,u_light),0.);
+  if(k==5){float way=s/.5;rule=penLines(way,fwidth(way),5.,1.1)*.9*step(1e-5,fwidth(way));own=vec3(.22,.36,.56);tint=.12;}   // 기와골: 쪽빛 펜(잿빛 기와를 먹으로 그으면 지붕이 까매진다)
+  else if(k==21){float way=s/.5;rule=penLines(way,fwidth(way),5.,1.1)*.9*step(1e-5,fwidth(way));tint=.2;}   // 청기와: 제 색
+  else if(k==0){float rows=v_p.z/.62;if(side>.5)rule=max(inkRule(rows),inkRule((along+floor(rows)*.83)/1.6)*.7)*.7;}   // 화강암 줄눈
+  else if(k==14||k==25||k==32){float rows=v_p.z/.33;rule=max(inkRule(rows),inkRule((along+floor(rows)*.39)/.78)*.6)*.5;if(k==25)tint=.3;}   // 벽돌: 세 단에 한 줄(다 그으면 까매진다) · 붉은 벽돌은 붉은 빗금
+  else if(k==11)rule=max(inkRule(v_p.x/1.8),inkRule(v_p.y/1.8))*.32;   // 월대 판석
+  else if(k==20)rule=max(inkRule(along/.42),inkRule(v_p.z/.52))*.6;   // 창살
+  else if(k==7){if(side>.5)rule=inkRule(along/.34)*.6;tint=.3;}   // 판문 널
+  else if(k==3||k==15){rule=inkRule(along/1.55)*.8;own=o.rgb;tint=1.;}   // 단청 · 공포: 칸마다 붉고 푸르게(원래 셰이더가 칠한 칸 색)
+  else if(k==8){rule=inkRule(s/.4)*.8;own=u_col[2];tint=.8;}   // 처마 끝 서까래
+  else if(k==10){rule=inkRule(s/.36)*.6;own=u_col[2];tint=.5;}   // 처마 밑
+  else if(k==2)tint=.9;   // 기둥
+  else if(k==9){own=vec3(.85,.65,.24);rule=smoothstep(.3,.5,dot(o.rgb,vec3(.3,.59,.11)));shade=.5;}   // 현판: 금빛 테두리 · 글자는 선으로, 검은 바탕은 빗금
+  else if(k==12)shade=.9;   // 문 안 · 홍예 속: 어둡게
+  else if(k==4)shade=.6;
+  else if(k==16||k==17){tint=.5;gap=8.;if(k==16)own=clamp(mix(vec3(dot(mat,vec3(.3,.59,.11))),mat,2.6),0.,1.);   // 동상: 금빛 펜 · 청동은 제 빛깔을 진하게 올린 펜(그대로면 먹과 안 갈린다). 빗금은 성기게
+    if(night>.5)own/=max(max(own.r,own.g),max(own.b,.05));   // 밤 팔레트는 어두워 펜이 종이에 묻힌다 — 빛깔은 두고 밝기만 올린다
+    float turn=abs(dot(skN,normalize(v_view)));rim=(1.-smoothstep(1.,2.4,turn/max(fwidth(turn),1e-5)))*.95;}   // 둥근 몸(머리 · 팔 · 옷자락)마다 보는 쪽에서 돌아 넘어가는 자리에 먹 윤곽선 — 모서리가 없는 곡면이라 메시 모서리 선이 안 생긴다
+  else if(k==30||k==22||k==23||k==28||k==33)tint=.5;   // 풀 · 초가 · 나무 뼈대 · 청록 칠 · 동판: 제 색 빗금
+  else if(k==18)rule=max(inkRule(v_p.z/2.6),inkRule(along/3.4))*.4;
+  else if(k==24){rule=inkRule(s/.6)*.5;tint=.25;}
+  else if(k==26||k==34||k==27){rule=max(inkRule(along/1.4),inkRule(v_p.z/1.4))*.5;tint=.2;}
+  else if(k==31){float rows=v_p.z/.42;if(side>.5)rule=max(inkRule(rows),inkRule((along+floor(rows)*.37)/.8)*.7)*.6;}
+  shade=max(shade,side*(1.-smoothstep(.05,.45,facing))*.55);   // 해를 등진 벽
+  if(night>.5&&(k==12||k==20||k==27)){own=vec3(1.,.62,.28);tint=1.;shade=0.;}   // 밤: 문 안 · 창호 · 유리창의 등불은 주황 펜 빗금으로
+  vec3 black=skInk(night),pen=skPen(own,night);
+  float hatch=max(shade*skHatch(p,5.,1.),tint*.75*skHatch(p*vec2(1.,-1.)+3.,gap,1.2));
+  vec3 drawn=mix(skPaper(night),pen,clamp(max(rule,hatch),0.,1.));
+  drawn=mix(drawn,black,max(inkMeshLine(v_bary,v_edge,p)*.95,rim));
+  o=vec4(clamp(drawn,0.,1.),1.);return;
+#endif
   vec3 c=skModel(o.rgb,p,.55,u_night);
   o=vec4(clamp(skMesh(c,v_bary,v_edge,p,.85,u_night),0.,1.),1.);}`,
   // 궁 안 나무: 수관은 면이 잘아 모서리 선을 옅게(철망처럼 보이지 않게)
+  // 색 펜: 둘레 나무와 같은 초록 · 분홍 펜(modes/colorpen/style.mts props) — 종이 몸에 자기 색 윤곽 · 그늘 쪽 빗금. 줄기는 갈색, 감은 주황
   grove: `void main(){skBase();${FACE}
+#ifdef SK_INK
+  int k=int(v_k+.5);float night=u_night,facing=max(dot(skN,u_light),0.);
+  vec3 pen=v_h>.74?vec3(.85,.34,.54):v_h>.37?vec3(.18,.55,.29):vec3(.12,.48,.33);
+  if(k==1)pen=vec3(.12,.48,.33);else if(k==0||k==6)pen=vec3(.36,.27,.21);else if(k==5)pen=vec3(.85,.45,.12);
+  pen=mix(pen,mix(pen,vec3(1.),.35),night);
+  float hatch=skHatch(p,4.5,1.1)*mix(.2,.8,1.-smoothstep(.1,.6,facing));
+  vec3 drawn=mix(skPaper(night),pen,max(hatch,inkMeshLine(v_bary,v_edge,p)*.9));
+  o=vec4(clamp(drawn,0.,1.),1.);return;
+#endif
   vec3 c=skModel(o.rgb,p,.5,u_night);
   o=vec4(clamp(skMesh(c,v_bary,v_edge,p,.5,u_night),0.,1.),1.);}`,
   // 롯데월드타워: 둘레 몫 · 높이로 무늬 자리. 세로줄 · 층 줄 · 왕관 격자가 펜 선이 된다
+  // 색 펜: 종이 몸에 유리 색(u_glass)의 펜으로 세로줄 · 층 줄 · 그늘 빗금, 솔기 · 왕관 격자 · 몸 가장자리는 먹. 밤엔 불 켠 칸만 창 빛(u_win) 펜. 조선 목탑(u_woodTower)은 펜 칠 그대로
   landmark: `void main(){skBase();
+#ifdef SK_INK
+  if(u_woodTower<.5){
+    float s=v_m.x,kind=v_m.y,z=v_p.z,night=u_night,slope=max(fwidth(s),1e-6);vec3 skN=normalize(v_n);vec2 p=vec2(s*260.,z);
+    vec3 black=skInk(night),glass=skPen(clamp(mix(vec3(dot(u_glass,vec3(.3,.59,.11))),u_glass,mix(3.,1.6,night)),0.,1.),night);
+    float post=s*64.,level=z/4.3,ribs=penLines(post,fwidth(post),7.,1.1)*.85,floors=penLines(level,fwidth(level),9.,1.)*.45;
+    float shade=(1.-smoothstep(.05,.5,max(dot(skN,u_light),0.)))*(1.-abs(skN.z))*.6*skHatch(p,5.,1.);
+    vec3 drawn=mix(skPaper(night),glass,clamp(max(max(ribs,floors),shade),0.,1.));
+    if(night>.5){vec2 cell=vec2(floor(s*128.),floor(level));if(skHash(cell)<.16)drawn=mix(drawn,skPen(u_win,night),skHatch(p*vec2(1.,-1.),3.,1.2)*.9);}
+    float crown=smoothstep(u_lattice-60.,u_lattice+10.,z);
+    if(crown>0.){float up=s*40.+z/9.,down=s*40.-z/9.;drawn=mix(drawn,black,max(inkRule(up),inkRule(down))*crown*.8);}
+    if(kind>.5)drawn=mix(skPaper(night),black,kind>1.5?0.:skHatch(p,4.,1.)*.8);   // 윗면은 종이, 두 갈래 사이 안쪽 면은 먹 빗금
+    float seam=min(min(abs(s),abs(s-.5)),abs(s-1.))/slope;
+    drawn=mix(drawn,black,(1.-smoothstep(.6,1.8,seam))*.95);   // 솔기 모서리
+    o=vec4(clamp(drawn,0.,1.),1.);return;}
+#endif
   o=vec4(clamp(skModel(o.rgb,vec2(v_m.x*90.,v_p.z*.35),.5,u_night),0.,1.),1.);}`,
 };
 // 모서리 펜 선을 긋는 모델: 변 표시(a_edge)와 삼각형 안 자리를 조각 셰이더까지 넘긴다
 const EDGE_OUT = ' flat out float v_edge; out vec3 v_bary;', EDGE_IN = ' flat in float v_edge; in vec3 v_bary;', EDGE_SET = ' v_edge = a_edge; v_bary = vec3(equal(ivec3(gl_VertexID % 3), ivec3(0, 1, 2)));';
-const MODELS:ShaderKind[] = ['monument', 'grove', 'landmark'];
 export function restyle(stroke:Stroke, kind:ShaderKind, { vs, fs }:ShaderPair):ShaderPair {
-  const ink = stroke === 'ink' && !MODELS.includes(kind), pen = stroke !== 'paint';   // 색 펜의 문화유산 · 궁 나무 · 명소는 스케치의 펜 칠 그대로(따로 그림체를 만들지 않았다)
+  const ink = stroke === 'ink', pen = stroke !== 'paint';
   const defs = `#define SK_DECK ${pen ? '.2' : '.3'}\n#define SK_DETAIL ${pen ? '.6' : '.35'}\n${pen ? '#define SK_PEN 1\n' : ''}${ink ? '#define SK_INK 1\n' + (kind === 'track' ? LAY : '') + PEN_LINES_GLSL : ''}`;
   let vertex = vs, body = fs;
   if (kind === 'track' && ink) {   // 선로 밑 그늘(−2)과 빗금 자리(길이 · 폭 m)를 넘긴다
@@ -257,7 +324,13 @@ export function restyle(stroke:Stroke, kind:ShaderKind, { vs, fs }:ShaderPair):S
     vertex = swap(vertex, 'layout(location=2) in vec2 a_kind;', 'layout(location=2) in vec2 a_kind; layout(location=3) in float a_edge;');
     vertex = swap(vertex, 'out vec3 v_n, v_p; out vec2 v_k;', 'out vec3 v_n, v_p; out vec2 v_k;' + EDGE_OUT);
     vertex = swap(vertex, 'v_p = a_pos; v_k = a_kind;', 'v_p = a_pos; v_k = a_kind;' + EDGE_SET);
-    body = swap(body, 'in vec3 v_n, v_p; in vec2 v_k;', 'in vec3 v_n, v_p; in vec2 v_k;' + EDGE_IN);
+    body = swap(body, 'in vec3 v_n, v_p; in vec2 v_k;', 'in vec3 v_n, v_p; in vec2 v_k;' + EDGE_IN + (ink ? ' in vec3 v_view;' : ''));
+    if (ink) {   // 보는 방향(지역 미터): 화면 자리가 안 바뀌는 쪽 = 두 평면(행 0 − x·행 3, 행 1 − y·행 3)이 만나는 선. 동상 윤곽선이 쓴다
+      vertex = swap(vertex, 'out vec3 v_n, v_p; out vec2 v_k;', 'out vec3 v_n, v_p; out vec2 v_k; out vec3 v_view;');
+      vertex = swap(vertex, 'gl_Position = u_matrix * vec4((u_at + q) * u_mu, a_pos.z * u_mu * u_grow, 1.);', 'gl_Position = u_matrix * vec4((u_at + q) * u_mu, a_pos.z * u_mu * u_grow, 1.);'
+        + ' vec3 skDepth = vec3(u_matrix[0][3], u_matrix[1][3], u_matrix[2][3]); vec2 skAt = gl_Position.xy / gl_Position.w;'
+        + ' vec3 skSee = cross(vec3(u_matrix[0][0], u_matrix[1][0], u_matrix[2][0]) - skAt.x * skDepth, vec3(u_matrix[0][1], u_matrix[1][1], u_matrix[2][1]) - skAt.y * skDepth); v_view = vec3(skSee.xy, skSee.z / max(u_grow, 1e-3));');
+    }
   }
   if (kind === 'grove') {   // 나무는 무늬 자리(숲 기준 미터)도 넘긴다
     vertex = swap(vertex, 'in vec4 a_inst;', 'in vec4 a_inst; layout(location=4) in float a_edge;');
