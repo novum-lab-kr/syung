@@ -1,3 +1,4 @@
+import { useFirstVertex } from "./first_vertex.mjs";
 // web/map/overlay.mts
 var ME_BEHIND = .5;
 var shapeBox = (shape) => {
@@ -20,6 +21,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		premultipliedAlpha: true,
 		antialias: !PHONE
 	});
+	useFirstVertex(gl);
 	const smooth = PHONE ? createSmoothTarget(gl) : null;
 	const sc = document.createElement("canvas");
 	sc.className = "station-signs";

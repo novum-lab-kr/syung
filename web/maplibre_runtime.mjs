@@ -78,6 +78,7 @@ import { startAnalytics } from "./lib/analytics.mjs";
 import { appNoticeLift, createAppBridge } from "./ui/app_bridge.mjs";
 import { createEmbedMove, fromIntroSite, inIntroSite } from "./ui/embed_move.mjs";
 import { createHeadingClock, delayText, gapText, platformName, refreshHz } from "./lib/measure.mjs";
+import { useFirstVertex } from "./map/first_vertex.mjs";
 import { createTrainOverlay } from "./map/overlay.mjs";
 import { StaticLayer } from "./map/static_layer.mjs";
 import { createSmoothTarget } from "./map/smooth_target.mjs";
@@ -790,6 +791,7 @@ if (PHONE) capTileCache(map, {
 	roads: 8,
 	bld: 8
 });
+useFirstVertex(map.getCanvas().getContext("webgl2"));
 var rideSmooth = PHONE && !ANDROID && !location.hash.includes("noaa") ? createSmoothTarget(map.getCanvas().getContext("webgl2")) : null;
 if (rideSmooth) {
 	map.on("render", () => rideSmooth.show());
