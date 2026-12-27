@@ -1,7 +1,10 @@
+import { PEN_LINES_GLSL, groundFromScreen, penPhase } from "../../lib/pen_lines.mjs";
 // web/modes/sketch/ground.mts
 var WASH = "watercolor-wash";
 var MOSS = "watercolor-moss";
 var SHORE = "watercolor-shore";
+var TIDE = "watercolor-tide";
+var TIDE_START = "watercolor-tide-start";
 var UNDER = [
 	"sun-shadows",
 	"bm-rail",
@@ -157,7 +160,115 @@ function washLayer(map, spec, theme, moss = false) {
 		}
 	};
 }
-function strokePattern(hex, look, ink, fine = false) {
+var TIDE_VS = `#version 300 es
+in vec2 a_at;uniform mat3 u_ground;out highp vec3 v_at;void main(){v_at=u_ground*vec3(a_at,1.);gl_Position=vec4(a_at,0.,1.);}`;
+var TIDE_FS = `#version 300 es
+precision highp float;in highp vec3 v_at;uniform vec2 u_phase;uniform vec4 u_ink;out vec4 o;${PEN_LINES_GLSL}
+float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+float cell(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+// 한 단계의 물결: 줄마다 어긋난 짧은 물결 획. size 줄 간격(땅 단위)
+float waves(vec2 p,float size,float unit){
+  vec2 q=p/size;float row=floor(q.y),shift=hash(vec2(row,7.))*9.,along=q.x*.5+shift,part=floor(along),t=fract(along);
+  float keep=step(.26,hash(vec2(part,row))),half_w=.24+.20*hash(vec2(row,part+3.)),body=1.-smoothstep(half_w*.55,half_w,abs(t-.5));
+  float bend=sin(q.x*4.2+shift*3.)*.13,d=abs(fract(q.y)-.5-bend-(hash(vec2(part,row+5.))-.5)*.3)*size/unit;
+  return (1.-smoothstep(.1,1.15,d))*body*keep;}
+void main(){
+  if(v_at.z<=0.){o=vec4(0.);return;}
+  vec2 q=v_at.xy/v_at.z;float unit=max(length(vec2(dFdx(q.y),dFdy(q.y))),1e-7),level=log2(unit*13.),base=floor(level),size=exp2(base);vec2 p=q+u_phase;
+  float line=mix(waves(p,size,unit),waves(p,size*2.,unit),smoothstep(.0,1.,level-base));
+  o=u_ink*line;}`;
+function tideLayer(map, theme, start) {
+	let program = null, quad = null, vao = null, at = {};
+	return {
+		id: start ? TIDE_START : TIDE,
+		type: "custom",
+		renderingMode: "2d",
+		onRemove(_map, context) {
+			const gl = context;
+			gl.deleteProgram(program);
+			gl.deleteBuffer(quad);
+			gl.deleteVertexArray(vao);
+			program = quad = vao = null;
+		},
+		render(context, options) {
+			const gl = context;
+			gl.disable(gl.SCISSOR_TEST);
+			if (start) {
+				gl.colorMask(false, false, false, true);
+				gl.clearColor(0, 0, 0, 0);
+				gl.clear(gl.COLOR_BUFFER_BIT);
+				gl.colorMask(true, true, true, true);
+				return;
+			}
+			if (!program) {
+				program = gl.createProgram();
+				for (const [type, source] of [[gl.VERTEX_SHADER, TIDE_VS], [gl.FRAGMENT_SHADER, TIDE_FS]]) {
+					const shader = gl.createShader(type);
+					gl.shaderSource(shader, source);
+					gl.compileShader(shader);
+					gl.attachShader(program, shader);
+					gl.deleteShader(shader);
+				}
+				gl.bindAttribLocation(program, 0, "a_at");
+				gl.linkProgram(program);
+				if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error("물결 셰이더: " + gl.getProgramInfoLog(program));
+				at = Object.fromEntries([
+					"u_ground",
+					"u_phase",
+					"u_ink"
+				].map((name) => [name, gl.getUniformLocation(program, name)]));
+				vao = gl.createVertexArray();
+				quad = gl.createBuffer();
+				gl.bindVertexArray(vao);
+				gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+				gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+					-1,
+					-1,
+					1,
+					-1,
+					-1,
+					1,
+					1,
+					1
+				]), gl.STATIC_DRAW);
+				gl.enableVertexAttribArray(0);
+				gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+			}
+			const centre = map.getCenter(), rad = centre.lat * Math.PI / 180, x = centre.lng / 360 + .5, y = .5 - Math.log(Math.tan(Math.PI / 4 + rad / 2)) / (2 * Math.PI), night = theme === "dark", ink = night ? [
+				.22,
+				.46,
+				.72,
+				.8
+			] : [
+				.88,
+				.62,
+				.2,
+				1
+			];
+			gl.useProgram(program);
+			gl.bindVertexArray(vao);
+			gl.uniformMatrix3fv(at.u_ground, false, groundFromScreen(options.defaultProjectionData.mainMatrix, x, y));
+			gl.uniform2f(at.u_phase, ...penPhase(x, y));
+			gl.uniform4f(at.u_ink, ink[0] * ink[3], ink[1] * ink[3], ink[2] * ink[3], ink[3]);
+			gl.disable(gl.DEPTH_TEST);
+			gl.disable(gl.STENCIL_TEST);
+			gl.disable(gl.CULL_FACE);
+			gl.enable(gl.BLEND);
+			gl.blendEquation(gl.FUNC_ADD);
+			gl.blendEquationSeparate(night ? gl.FUNC_ADD : gl.FUNC_REVERSE_SUBTRACT, gl.FUNC_ADD);
+			gl.blendFuncSeparate(gl.DST_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
+			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+			gl.blendEquation(gl.FUNC_ADD);
+			gl.bindVertexArray(null);
+			gl.colorMask(false, false, false, true);
+			gl.clearColor(0, 0, 0, 1);
+			gl.clear(gl.COLOR_BUFFER_BIT);
+			gl.colorMask(true, true, true, true);
+			gl.clearColor(0, 0, 0, 0);
+		}
+	};
+}
+function strokePattern(hex, look, ink, fine = false, lines = false, wide = false) {
 	const ROAD_W = fine ? 768 : 256, ROAD_H = fine ? 96 : 32;
 	const rgb = (color) => [
 		1,
@@ -167,12 +278,14 @@ function strokePattern(hex, look, ink, fine = false) {
 	for (let y = 0; y < ROAD_H; y++) for (let x = 0; x < ROAD_W; x++) {
 		const u = x / ROAD_W, side = y < ROAD_H / 2 ? 1 : 2, edge = Math.min(y + .5, ROAD_H - y - .5) / ROAD_H;
 		const ragged = noise(u, side * .37, 14, side) * .6 + noise(u, side * .61, 52, side + 4) * .4, bristle = noise(u, y / ROAD_H, 64, 9);
+		const sway = lines && fine ? noise(u, side * .37, 4, side) * .7 + noise(u, side * .61, 13, side + 4) * .3 : ragged;
 		let alpha = 1, color = fill;
 		if (look === "pen") {
-			const at = fine ? .03 + .025 * ragged : .07 + .03 * ragged, width = fine ? .009 : .03;
+			const at = fine ? .03 + (lines ? .018 : .025) * sway : .07 + .03 * ragged, width = wide ? .0055 : fine ? .009 : .03;
 			alpha = edge < at - width ? 0 : 1;
 			if (Math.abs(edge - at) < width) color = line.map((value, i) => value + (fill[i] - value) * (.05 + .3 * bristle));
-		} else if (look === "stain") {
+		} else if (look === "plain") alpha = edge < (fine ? .06 : .135) ? 0 : 1;
+		else if (look === "stain") {
 			const deep = edge < .17 + .07 * ragged, flow = noise(u, .5, 5, 21);
 			alpha = Math.max(0, Math.min(1, (edge - .01 - .07 * ragged) / .09 + (bristle - .5) * .5)) * (.8 + .2 * flow);
 			color = fill.map((value, i) => (value + ([
@@ -192,36 +305,84 @@ function strokePattern(hex, look, ink, fine = false) {
 		data
 	};
 }
+function hatchPattern(hex, size = 128, gap = 16) {
+	const color = [
+		1,
+		3,
+		5
+	].map((at) => parseInt(hex.slice(at, at + 2), 16)), data = new Uint8Array(size * size * 4);
+	for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+		const u = x / size, v = y / size, way = x + y + (noise(u, v, 4, 21) - .5) * 5, away = Math.abs(way / gap - Math.round(way / gap)) * gap / Math.SQRT2;
+		const alpha = Math.max(0, Math.min(1, 1.5 - away)) * (.7 + .3 * noise(u, v, 16, 22));
+		data.set([...color.map((value) => Math.round(value * alpha)), Math.round(alpha * 255)], (y * size + x) * 4);
+	}
+	return {
+		width: size,
+		height: size,
+		data
+	};
+}
 var shown = "";
+var waterOpacity;
+var tided = false;
 function applyWatercolorGround(map, { on, theme, pack }) {
 	const city = pack, spec = on ? city.watercolor : null;
 	if (spec && map.getLayer("bm-bld")) {
 		map.setPaintProperty("bm-bld", "fill-color", spec.plot[theme]);
 		map.setPaintProperty("bm-bld", "fill-opacity", .5);
 	}
-	const key = spec ? `${theme}-${spec.road}` : "";
+	const key = spec ? `${theme}-${spec.road}${spec.lines ? "-lines" : ""}` : "";
 	if (key === shown) return;
 	shown = key;
 	const roads = map.getStyle().layers.filter((layer) => layer.id.startsWith("city-real-road"));
 	for (const id of [
 		WASH,
 		MOSS,
-		SHORE
+		SHORE,
+		TIDE,
+		TIDE_START
 	]) if (map.getLayer(id)) map.removeLayer(id);
+	const lines = !!spec?.lines;
+	if (map.getLayer("bm-water") && lines !== tided) {
+		if (lines) {
+			waterOpacity = map.getPaintProperty("bm-water", "fill-opacity");
+			map.setPaintProperty("bm-water", "fill-opacity", .999);
+		} else map.setPaintProperty("bm-water", "fill-opacity", waterOpacity);
+		tided = lines;
+	}
 	if (!spec) {
 		for (const { id } of roads) map.setPaintProperty(id, "line-pattern", void 0);
 		return;
 	}
-	const main = city.roads.classes.primary.colors[theme], small = city.roads.classes.minor.colors[theme], ink = theme === "dark" ? "#9AA0A6" : "#56524E";
-	const need = (hex, look, fine = false) => {
-		const id = `watercolor-${look}-${theme}-${hex.slice(1)}${fine ? "-fine" : ""}`;
-		if (!map.hasImage(id)) map.addImage(id, strokePattern(hex, look, ink, fine), { pixelRatio: fine ? 6 : 2 });
+	const main = city.roads.classes.primary.colors[theme], small = city.roads.classes.minor.colors[theme], ink = lines ? theme === "dark" ? "#B9BEC4" : "#22222A" : theme === "dark" ? "#9AA0A6" : "#56524E";
+	const need = (hex, look, fine = false, wide = false) => {
+		const id = `watercolor-${look}-${theme}-${hex.slice(1)}${lines ? `-ink${wide ? "-wide" : ""}` : ""}${fine ? "-fine" : ""}`;
+		if (!map.hasImage(id)) map.addImage(id, strokePattern(hex, look, ink, fine, lines, wide), { pixelRatio: fine ? 6 : 2 });
 		return id;
 	};
 	for (const { id } of roads) {
 		const edge = id.includes("-case"), color = /minor|service/.test(id) ? small : main;
-		const look = spec.road === "pen" ? edge ? "pen" : "brush" : edge ? "soft" : "brush";
-		map.setPaintProperty(id, "line-pattern", look === "pen" ? [
+		const look = spec.road === "pen" ? edge ? "pen" : lines ? "plain" : "brush" : edge ? "soft" : "brush";
+		const big = [
+			"motorway",
+			"trunk",
+			"primary",
+			"secondary"
+		], pick = (wide, rest) => [
+			"match",
+			["get", "class"],
+			big,
+			wide,
+			rest
+		];
+		if (look === "pen" && lines) map.setPaintProperty(id, "line-pattern", [
+			"step",
+			["zoom"],
+			need(color, look),
+			17,
+			pick(need(color, look, true, true), need(color, look, true))
+		]);
+		else map.setPaintProperty(id, "line-pattern", look === "pen" || look === "plain" ? [
 			"step",
 			["zoom"],
 			need(color, look),
@@ -236,7 +397,11 @@ function applyWatercolorGround(map, { on, theme, pack }) {
 		source: "ofm",
 		"source-layer": "water",
 		layout: { "line-join": "round" },
-		paint: spec.road === "pen" ? {
+		paint: lines ? {
+			"line-color": theme === "dark" ? "#7DB4EA" : "#1F5FC4",
+			"line-width": 1.7,
+			"line-opacity": .95
+		} : spec.road === "pen" ? {
 			"line-color": ink,
 			"line-width": .8,
 			"line-opacity": .75
@@ -263,7 +428,10 @@ function applyWatercolorGround(map, { on, theme, pack }) {
 			"line-opacity": .6
 		}
 	}, next);
-	if (water) map.addLayer(washLayer(map, spec, theme, true), water);
+	if (water && lines) {
+		map.addLayer(tideLayer(map, theme, true), water);
+		map.addLayer(tideLayer(map, theme, false), SHORE);
+	} else if (water) map.addLayer(washLayer(map, spec, theme, true), water);
 	map.addLayer(washLayer(map, spec, theme), UNDER.find((id) => map.getLayer(id)));
 }
-export { applyWatercolorGround, strokePattern, washTexture };
+export { applyWatercolorGround, hatchPattern, strokePattern, washTexture };

@@ -1,4 +1,5 @@
-import { strokePattern } from "./ground.mjs";
+import { CROWD_COLORS } from "../../map/crowd.mjs";
+import { hatchPattern, strokePattern } from "./ground.mjs";
 import { SIGN, SIGN_FONT, borderSegments, registerPlaceLook, registerSignLook, routeTextColor, signDimensions, stationLabelName } from "../../lib/station_signs.mjs";
 // web/modes/sketch/labels.mts
 var FAMILY = "Gaegu";
@@ -56,7 +57,7 @@ function handPill(ctx, x, top, width, height, wobble, seed) {
 	ctx.closePath();
 }
 function drawSigns(ctx, signs, { dpr = 1, dark = false, alpha = 1, now = 0, still = false }) {
-	const tone = TONE[dark ? "dark" : "light"], pen = stroke === "pen";
+	const tone = TONE[dark ? "dark" : "light"], pen = stroke !== "paint";
 	ctx.save();
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	ctx.textAlign = "center";
@@ -189,7 +190,8 @@ var placeLook = {
 		bytes: 0
 	})
 };
-function sketchIcon(source, side, look) {
+function sketchIcon(source, side, stroke) {
+	const look = stroke === "paint" ? "paint" : "pen";
 	const out = new Uint8Array(side * side * 4), center = side / 2, plate = (Math.floor(side / 2) * side + Math.max(2, Math.round(side * .11))) * 4, disc = [
 		0,
 		1,
@@ -267,7 +269,40 @@ function sketchIcons(map) {
 		});
 	}
 }
+var CROWD = "crowd-fill";
+var CROWD_PEN = .8;
+var crowdOpacity;
+function hatchCrowd(map, on) {
+	if (!map.getLayer(CROWD)) return;
+	const opacity = map.getPaintProperty(CROWD, "fill-opacity");
+	if (!on) {
+		if (map.getPaintProperty(CROWD, "fill-pattern") !== void 0) map.setPaintProperty(CROWD, "fill-pattern", void 0);
+		if (opacity === CROWD_PEN) map.setPaintProperty(CROWD, "fill-opacity", crowdOpacity);
+		return;
+	}
+	if (opacity !== CROWD_PEN) {
+		crowdOpacity = opacity;
+		map.setPaintProperty(CROWD, "fill-opacity", CROWD_PEN);
+	}
+	const ids = CROWD_COLORS[theme].map((hex) => {
+		const id = `watercolor-crowd-${hex}`;
+		if (!map.hasImage(id)) map.addImage(id, hatchPattern(hex), { pixelRatio: 2 });
+		return id;
+	});
+	map.setPaintProperty(CROWD, "fill-pattern", [
+		"match",
+		["get", "level"],
+		0,
+		ids[0],
+		1,
+		ids[1],
+		2,
+		ids[2],
+		ids[3]
+	]);
+}
 function restore(map) {
+	hatchCrowd(map, false);
 	for (const [id, font] of fonts) if (map.getLayer(id)) map.setLayoutProperty(id, "text-font", font);
 	for (const [id, image] of icons) map.updateImage(id, image);
 	for (const [property, value] of painted) map.setPaintProperty("routes", property, value);
@@ -308,7 +343,7 @@ function applyWatercolorLabels(map, options) {
 		shown = key;
 		if (!painted.size && map.getLayer("routes")) painted.set("line-pattern", map.getPaintProperty("routes", "line-pattern"));
 		const ink = options.theme === "dark" ? "#d5d6d2" : "#4b4744", id = (hex) => `watercolor-route-${options.stroke}-${options.theme}-${hex}`;
-		for (const hex of new Set(options.colors)) if (!map.hasImage(id(hex))) map.addImage(id(hex), strokePattern(hex, options.stroke === "pen" ? "pen" : "stain", ink), { pixelRatio: 2 });
+		for (const hex of new Set(options.colors)) if (!map.hasImage(id(hex))) map.addImage(id(hex), strokePattern(hex, options.stroke === "paint" ? "stain" : "pen", ink), { pixelRatio: 2 });
 		if (map.getLayer("routes")) map.setPaintProperty("routes", "line-pattern", [
 			"concat",
 			id(""),
@@ -317,6 +352,7 @@ function applyWatercolorLabels(map, options) {
 	}
 	letterLayers(map);
 	sketchIcons(map);
+	hatchCrowd(map, stroke === "ink");
 	if (options.theme === "dark") nightLetters(map);
 	if (!watching) {
 		watching = true;
@@ -327,9 +363,10 @@ function applyWatercolorLabels(map, options) {
 				count = now;
 				letterLayers(map);
 				sketchIcons(map);
+				hatchCrowd(map, stroke === "ink");
 			}
 		});
 	}
 	return loaded ? `"${FAMILY}"` : void 0;
 }
-export { applyWatercolorLabels, sketchIcon };
+export { applyWatercolorLabels, hatchCrowd, sketchIcon };

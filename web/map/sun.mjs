@@ -1,3 +1,4 @@
+import { PEN_LINES_GLSL, groundFromScreen, penPhase } from "../lib/pen_lines.mjs";
 // web/map/sun.mts
 function hull(pts) {
 	pts = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -101,6 +102,34 @@ void main(){float m=(texture(t,uv+d*vec2(.8,.8)).a+texture(t,uv+d*vec2(-.8,.8)).
 			a: gl.getAttribLocation(p, "a")
 		};
 	}
+	hatchProgram(gl) {
+		if (this.pHatch && this.locHatch) return this.locHatch;
+		const sh = (t, src) => {
+			const x = gl.createShader(t);
+			gl.shaderSource(x, src);
+			gl.compileShader(x);
+			if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x));
+			return x;
+		};
+		const p = gl.createProgram();
+		gl.attachShader(p, sh(gl.VERTEX_SHADER, `#version 300 es
+in vec2 a;uniform mat3 g;out vec2 uv;out highp vec3 at;void main(){uv=a*.5+.5;at=g*vec3(a,1.);gl_Position=vec4(a,0.,1.);}`));
+		gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float;in vec2 uv;in highp vec3 at;uniform sampler2D t;uniform vec4 c;uniform vec2 d,o;out vec4 k;${PEN_LINES_GLSL}
+void main(){float m=(texture(t,uv+d*vec2(.6,.6)).a+texture(t,uv+d*vec2(-.6,.6)).a+texture(t,uv+d*vec2(.6,-.6)).a+texture(t,uv+d*vec2(-.6,-.6)).a)*.25;
+  vec2 q=at.xy/at.z;float way=q.x*.78+q.y*.62,slope=length(vec2(dFdx(way),dFdy(way)));way+=o.x*.78+o.y*.62;
+  k=c*smoothstep(.25,.75,m)*(penLines(way,slope,8.,.95)*.9+.1);}`));
+		gl.bindAttribLocation(p, this.loc.aComp, "a");
+		gl.linkProgram(p);
+		this.pHatch = p;
+		return this.locHatch = {
+			t: gl.getUniformLocation(p, "t"),
+			c: gl.getUniformLocation(p, "c"),
+			d: gl.getUniformLocation(p, "d"),
+			g: gl.getUniformLocation(p, "g"),
+			o: gl.getUniformLocation(p, "o")
+		};
+	}
 	render(gl, options) {
 		if (!this.geo || !this.geo.data.length || this.alpha <= 0) return;
 		const part = this.soft && this.soft > 1 ? this.soft : 1, FW = gl.drawingBufferWidth, FH = gl.drawingBufferHeight, W = Math.max(1, Math.round(FW / part)), H = Math.max(1, Math.round(FH / part)), L = this.loc;
@@ -151,7 +180,17 @@ void main(){float m=(texture(t,uv+d*vec2(.8,.8)).a+texture(t,uv+d*vec2(-.8,.8)).
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindTexture(gl.TEXTURE_2D, this.tex);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-		if (part > 1) {
+		if (this.hatch) {
+			const S = this.hatchProgram(gl), centre = this.map.getCenter(), lat = centre.lat * Math.PI / 180, x = centre.lng / 360 + .5, y = .5 - Math.log(Math.tan(Math.PI / 4 + lat / 2)) / (2 * Math.PI), k = this.hatch;
+			gl.useProgram(this.pHatch);
+			gl.uniform1i(S.t, 0);
+			gl.uniform4f(S.c, C[0] * k, C[1] * k, C[2] * k, k);
+			gl.uniform2f(S.d, 1 / W, 1 / H);
+			gl.uniformMatrix3fv(S.g, false, groundFromScreen(M, x, y));
+			gl.uniform2f(S.o, ...penPhase(x, y));
+			gl.enableVertexAttribArray(L.aComp);
+			gl.vertexAttribPointer(L.aComp, 2, gl.FLOAT, false, 0, 0);
+		} else if (part > 1) {
 			const S = this.softProgram(gl);
 			gl.useProgram(this.pSoft);
 			gl.uniform1i(S.t, 0);

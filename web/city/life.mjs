@@ -2132,6 +2132,7 @@ var CityLife = class {
 				trunk,
 				dark,
 				pen: toy.sketch === "pen",
+				ink: toy.sketch === "ink",
 				mpp: MPP(zoom)
 			}, [[draws, keepS], [pdraws, keepP]]);
 			else {
@@ -2241,7 +2242,7 @@ var CityLife = class {
 					inst(c, a);
 					if (doS) {
 						const body = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, bodyN, n);
-						if (sketch) inked(gl, this.inkSkin[0], sketch === "pen", dark, pixelRatio, body);
+						if (sketch) inked(gl, this.inkSkin[0], sketch === "ink" ? "ink" : sketch === "pen", dark, pixelRatio, body);
 						else body();
 					}
 					if (doM && flameN) gl.drawArraysInstanced(gl.TRIANGLES, bodyN, flameN, n);
@@ -2267,7 +2268,7 @@ var CityLife = class {
 				dark: col("#2a2f33"),
 				grow,
 				sketch: toy?.sketch ? {
-					pen: toy.sketch === "pen",
+					pen: sketch === "ink" ? "ink" : sketch === "pen",
 					skin: inkedVS,
 					inked
 				} : void 0,
@@ -2346,7 +2347,7 @@ var CityLife = class {
 					gl.vertexAttribDivisor(loc, 1);
 				}
 				const body = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, this.meshH.n, n);
-				if (sketch) inked(gl, this.inkSkin[1], sketch === "pen", dark, pixelRatio, body, true);
+				if (sketch) inked(gl, this.inkSkin[1], sketch === "ink" ? "ink" : sketch === "pen", dark, pixelRatio, body, true);
 				else body();
 				if (!reducedMotion) this._animM = true;
 			}

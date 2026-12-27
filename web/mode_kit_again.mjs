@@ -5,6 +5,7 @@ import { GATE_BASE_D, GATE_DECK_Z, GATE_YARDS, MONUMENTS, bcRing, beRing, cdgRin
 import { passagePoints } from "./map/real_roads.mjs";
 import { PUBLIC_KIND, PUBLIC_MARK_PX, SCHOOL_TRACKING, nbhdUse, publicKind, publicSignName, schoolSignName, useGroup, villaName } from "./map/building_use.mjs";
 import { buildingBaseM, buildingHeightM, squeezeHeight } from "./map/building_props.mjs";
+import { PEN_LINES_GLSL } from "./lib/pen_lines.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
 import { lookEdges, shaderLook, styledShaders } from "./lib/shader_look.mjs";
 import { compileProgram } from "./city/traffic.mjs";
@@ -4033,9 +4034,52 @@ var init_zoom_gate = __esmMin((() => {
 }));
 // dist/web/city/watercolor_skin.mjs
 init_zoom_gate();
-var WATERCOLOR_GLSL = `
+var WATERCOLOR_GLSL = PEN_LINES_GLSL + `
 float wcCell(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(hash(vec3(i,7.0)),hash(vec3(i+vec2(1.0,0.0),7.0)),f.x),mix(hash(vec3(i+vec2(0.0,1.0),7.0)),hash(vec3(i+vec2(1.0,1.0),7.0)),f.x),f.y);}
+#ifdef WC_LINES
+// 펜으로 그린 건물: 면은 빈 종이, 명암은 빗금(더 어두운 면은 겹빗금), 모서리 · 처마 · 발치는 굵고 강약 있는 선, 창 · 층은 가는 선
+flat in float v_back;   // 1 = 등진 벽의 윗변 띠(정점 셰이더가 접은 것): 통째로 펜 선
+vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
+  bool wall=kind==0||kind==2;vec3 c=toSrgb(col),n=normalize(v_n);
+  vec3 paper=night?vec3(0.150,0.165,0.195):vec3(0.995,0.992,0.982),ink=night?vec3(0.86,0.88,0.90):vec3(0.085,0.085,0.105);
+  if(v_back>0.5)return pow(mix(paper,ink,night?0.62:0.94),vec3(2.2));
+  vec2 p=(wall?vec2(v_u,v_z):v_wm)+seed*3.7;
+  float metre=wall?max(fwidth(v_u),fwidth(v_z)):max(fwidth(v_wm.x),fwidth(v_wm.y)),tone=dot(c,vec3(0.3,0.59,0.11)),jump=fwidth(tone);
+  bool lamp=night&&tone>0.45;   // 밤에 켜진 창은 색을 남긴다
+  c=lamp?c:mix(paper,c,WC_TINT);
+  float line=0.0,shake=(wcCell(p*0.6+31.0)-0.5)*1.5*(1.0-smoothstep(0.35,1.1,metre));
+  if(kind==0){
+    float len=(v_wall.y+v_wall.z*256.0)*0.05,w=mod(floor(v_wall.w/64.0),2.0);bool absU=(int(v_bld.w+0.5)&1)!=0,sharpL=w>0.5,sharpR=v_wall.w>=128.0;   // 타일 가장자리에서 잘린 벽은 세로선 없음
+    float uw=max(fwidth(v_u),1e-4),zw=max(fwidth(v_z),1e-4),left=!absU&&sharpL?v_u/uw:99.0,right=!absU&&sharpR?(len-v_u)/uw:99.0,top=(H-v_z)/zw,foot=v_z/zw;
+    // 빛을 해에서 40도 비껴 받게 해, 보이는 두 면이 같은 밝기로 비지 않게 한다
+    vec2 sun=normalize(u_sun.xy+vec2(1e-4));sun=vec2(sun.x*0.77-sun.y*0.64,sun.x*0.64+sun.y*0.77);
+    float dark=1.0-smoothstep(0.05,0.55,dot(n.xy,sun)),face=smoothstep(5.0,16.0,len/uw);
+    // 빗금 자리: 평평한 벽은 벽을 따라, 둥근 벽(모서리 없이 이어진 조각)은 땅 자리로 재어 조각 사이에서 줄이 끊기지 않게
+    float walk=sharpL&&sharpR?v_u:v_wm.x*0.86+v_wm.y*0.5,bend=0.22*wcCell(p*0.30),lay=0.72+0.28*wcCell(p*0.17+9.0);
+    float one=walk*0.80+v_z*0.60+bend+1.1*wcCell(p*0.06+4.0),two=walk*0.74-v_z*0.67+bend,room=mix(0.55,1.0,max(face,1.0-step(1.5,float(sharpL)+float(sharpR))));
+    float s1=length(vec2(dFdx(one),dFdy(one))),s2=length(vec2(dFdx(two),dFdy(two)));
+    line=penLines(one,s1,7.0,1.0)*smoothstep(0.15,0.5,dark)*0.66*room*lay;
+    line=max(line,penLines(two,s2,7.0,0.9)*smoothstep(0.93,1.0,dark)*0.62*room*smoothstep(0.50,0.66,wcCell(vec2(v_u*0.05,v_z*0.035)+seed)*0.7+0.55*(1.0-v_z/max(H,1.0))));   // 겹빗금: 가장 어두운 면, 아래쪽일수록
+    // 층 선: 밝은 면에 끊어 그은 가는 가로 획
+    float floorSlope=length(vec2(dFdx(v_z),dFdy(v_z))),dash=smoothstep(0.44,0.56,wcCell(vec2(v_u*0.16+seed,floor(v_z/3.4)*3.1)));
+    line=max(line,penLines(v_z+0.10*wcCell(p*0.4),floorSlope,8.0,0.7)*dash*0.40*face*(1.0-smoothstep(0.1,0.5,dark))*smoothstep(4.0,9.0,min(min(left,right),min(top,foot))));
+    // 바깥 윤곽: 눌렀다 뗀 굵은 선 + 안쪽에 한 번 더 스친 가는 선
+    float press=wcCell(p*0.16+53.0),wide=WC_INKW*(0.72+0.62*press)*mix(0.62,1.0,smoothstep(12.0,60.0,len/uw)),side=min(left,right)-0.6+shake*0.6,cap=min(top,foot+0.3)-0.6+shake*0.6;
+    line=max(line,max((1.0-smoothstep(wide-0.5,wide+0.5,side))*face,1.0-smoothstep(wide-0.5,wide+0.5,cap))*(0.84+0.16*press)*WC_INK);
+    float again=min(min(left,right),top)-4.2+shake*1.9;
+    line=max(line,(1.0-smoothstep(0.2,1.0,abs(again)))*0.52*face*smoothstep(0.42,0.6,wcCell(p*0.12+77.0)));
+  }else if(!wall){   // 옥상: 군데군데 스친 빗금
+    float way=v_wm.x*0.6+v_wm.y*0.8,slope=length(vec2(dFdx(way),dFdy(way)));
+    line=penLines(way+0.2*wcCell(p*0.3),slope,8.0,0.7)*0.30*smoothstep(0.60,0.70,wcCell(p*0.06+seed));
+  }
+  // 창 · 지붕 가장자리: 색이 뛰는 자리에 가는 선(가까울 때만)
+  line=max(line,(wall?0.50:0.6)*smoothstep(0.04,0.13,jump)*(1.0-smoothstep(0.2,0.55,metre)));
+  line*=1.0-0.35*smoothstep(1.0,3.0,metre);   // 아주 멀면 조금 옅게(까맣게 뭉치지 않게)
+  c=mix(c,ink,line*(night?0.66:1.0));
+  return pow(max(c,0.0),vec3(2.2));
+}
+#else
 vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
   bool wall=kind==0||kind==2;
   vec2 p=(wall?vec2(v_u,v_z):v_wm)+seed*3.7;
@@ -4079,10 +4123,16 @@ vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
   c*=1.0-WC_RIM*line*(0.55+0.45*press)*(night?0.6:1.0);   // 물감 모드: 먹 선 대신 같은 색이 진하게 고인 테
   return pow(max(c,0.0),vec3(2.2));
 }
+#endif
 `;
 var num = (value) => value.toFixed(3);
 function watercolorShader(source, spec) {
 	const defs = {
+		...spec.lines ? {
+			WC_LINES: "1",
+			WC_FACING: "(-1.0)",
+			WC_TINT: num(1 - spec.pale)
+		} : {},
 		WATERCOLOR: "1",
 		WC_BLOTCH: num(spec.blotch),
 		WC_PALE: num(spec.pale),
@@ -5984,6 +6034,9 @@ layout(location=0) in vec2 a_xy;layout(location=1) in float a_z;layout(location=
 layout(location=4) in vec4 a_wall;layout(location=5) in vec4 a_bld;layout(location=6) in vec4 a_misc;
 uniform mat4 u_matrix;uniform float u_mpu;uniform vec2 u_wo;uniform float u_S;uniform float u_grow;uniform vec2 u_detail;uniform float u_maxH;uniform vec2 u_low;
 out vec3 v_n;out float v_z;out float v_u;out vec2 v_wm;flat out vec4 v_wall;flat out vec4 v_bld;flat out vec4 v_misc;flat out float v_kind;
+#ifdef WC_LINES
+uniform vec4 u_xv;flat out float v_back;
+#endif
 void main(){
   float kind=floor(a_nk.w*127.0+0.5),H=(a_misc.z+mod(a_misc.w,a_misc.w>=128.0?64.0:128.0)*256.0)*0.1,z=a_z;
   if(kind==3.0)z=a_u+(a_z-a_u)*u_detail.x;   // roof plant grows out of the roof as the view comes closer
@@ -5993,6 +6046,20 @@ void main(){
   vec4 pos=u_matrix*vec4(a_xy,z*u_mpu,1.0);
   if(H>=u_maxH)pos=vec4(0.0,0.0,2.0,1.0);   // the towers that are rides on the coaster: not drawn
   if(H<u_low.x&&(a_bld.x+a_bld.y*256.0)/65536.0>=u_low.y)pos=vec4(0.0,0.0,2.0,1.0);   // 저층(높이 u_low.x 미만): 확대해야 보인다 — 건물 씨앗 차례로 u_low.y 비율만(set lowRise)
+#ifdef WC_LINES
+  // 펜 그림: 카메라를 등진 벽은 윗변만 남긴 가는 띠로 접어 지붕 위로 조금 올린다 — 지붕 뒤쪽 끝의 펜 선(벽 자체는 지붕 뒤라 안 보인다)
+  v_back=0.0;
+  if(kind==0.0){
+    vec2 along=vec2(-a_nk.y,a_nk.x);vec4 top=u_matrix*vec4(a_xy,H*u_grow*u_mpu,1.0),run=u_matrix*vec4(along,0.0,0.0),up=u_matrix*vec4(0.0,0.0,1.0,0.0);
+    if(dot(top.xyw,cross(run.xyw,up.xyw))*WC_FACING<0.0){
+      v_back=1.0;vec2 px=2.0/u_xv.xy,way=(run.xy*top.w-top.xy*run.w)/px;float len=(a_wall.y+a_wall.z*256.0)*0.05,reach=max(length(way),1e-9),room=len*u_mpu*reach/(top.w*top.w);way/=reach;   // room: 화면에서 이 변의 길이(px) — 작은 집은 선이 가늘고 삐침이 짧다
+      float corner=a_u>len*0.5?step(128.0,a_wall.w):-mod(floor(a_wall.w/64.0),2.0);if((int(a_bld.w+0.5)&1)!=0)corner=0.0;
+      bool high=a_z>H-0.05;vec2 side=vec2(-way.y,way.x);if(side.y<0.0)side=-side;
+      pos=top;pos.xy+=(side*(high?mix(0.8,1.7,smoothstep(12.0,60.0,room)):-0.3)+way*corner*min(4.0,room*0.05))*px*top.w;pos.z-=6e-5*top.w;if(top.w<1e-5||room>1e5)pos=top;   // 카메라 뒤로 넘어간 꼭짓점: 띠를 접어 없앤다(그대로 두면 화면을 덮는다)
+      if(H>=u_maxH||(H<u_low.x&&(a_bld.x+a_bld.y*256.0)/65536.0>=u_low.y)||u_grow<0.02)pos=vec4(0.0,0.0,2.0,1.0);
+    }
+  }
+#endif
   gl_Position=pos;
   v_n=a_nk.xyz;v_z=z;v_u=a_u;v_wm=u_wo+a_xy*u_S;v_wall=a_wall;v_bld=a_bld;v_misc=a_misc;v_kind=kind;
 }`;
@@ -6947,7 +7014,7 @@ var CityBuildings = class {
 		if (paint) {
 			const made = C.watercolor ??= /* @__PURE__ */ new Map();
 			let prog = made.get(paint);
-			if (!prog) made.set(paint, prog = compile$1(gl, VS$12, watercolorShader(FS$10, paint)));
+			if (!prog) made.set(paint, prog = compile$1(gl, paint.lines ? watercolorShader(VS$12, paint) : VS$12, watercolorShader(FS$10, paint)));
 			return prog;
 		}
 		return this.P.pack.village ? C.village ||= compile$1(gl, VS$12, villageShader(FS$10)) : C.color;
@@ -7945,7 +8012,8 @@ var CityBuildings = class {
 		gl.uniform1i(u.u_xm, XR_UNIT);
 		if (!xr) {
 			gl.uniform1i(u.u_xn, 0);
-			gl.uniform4f(u.u_xv, 1, 1, 1, 0);
+			if (this.P.pack.watercolor?.lines) gl.uniform4f(u.u_xv, gl.drawingBufferWidth, gl.drawingBufferHeight, 1, 0);
+			else gl.uniform4f(u.u_xv, 1, 1, 1, 0);
 			return;
 		}
 		gl.uniform4fv(u.u_xr, xr.R);
@@ -8034,7 +8102,7 @@ var CityBuildings = class {
 		gl.enable(gl.DEPTH_TEST);
 		gl.depthFunc(gl.LEQUAL);
 		gl.depthMask(true);
-		if (this.cull === "none") gl.disable(gl.CULL_FACE);
+		if (this.cull === "none" || !depthOnly && this.P.pack.watercolor?.lines) gl.disable(gl.CULL_FACE);
 		else {
 			gl.enable(gl.CULL_FACE);
 			gl.cullFace(gl.BACK);

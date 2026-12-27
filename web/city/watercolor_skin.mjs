@@ -1,7 +1,51 @@
+import { PEN_LINES_GLSL } from "../lib/pen_lines.mjs";
 // web/city/watercolor_skin.mts
-var WATERCOLOR_GLSL = `
+var WATERCOLOR_GLSL = PEN_LINES_GLSL + `
 float wcCell(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(hash(vec3(i,7.0)),hash(vec3(i+vec2(1.0,0.0),7.0)),f.x),mix(hash(vec3(i+vec2(0.0,1.0),7.0)),hash(vec3(i+vec2(1.0,1.0),7.0)),f.x),f.y);}
+#ifdef WC_LINES
+// 펜으로 그린 건물: 면은 빈 종이, 명암은 빗금(더 어두운 면은 겹빗금), 모서리 · 처마 · 발치는 굵고 강약 있는 선, 창 · 층은 가는 선
+flat in float v_back;   // 1 = 등진 벽의 윗변 띠(정점 셰이더가 접은 것): 통째로 펜 선
+vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
+  bool wall=kind==0||kind==2;vec3 c=toSrgb(col),n=normalize(v_n);
+  vec3 paper=night?vec3(0.150,0.165,0.195):vec3(0.995,0.992,0.982),ink=night?vec3(0.86,0.88,0.90):vec3(0.085,0.085,0.105);
+  if(v_back>0.5)return pow(mix(paper,ink,night?0.62:0.94),vec3(2.2));
+  vec2 p=(wall?vec2(v_u,v_z):v_wm)+seed*3.7;
+  float metre=wall?max(fwidth(v_u),fwidth(v_z)):max(fwidth(v_wm.x),fwidth(v_wm.y)),tone=dot(c,vec3(0.3,0.59,0.11)),jump=fwidth(tone);
+  bool lamp=night&&tone>0.45;   // 밤에 켜진 창은 색을 남긴다
+  c=lamp?c:mix(paper,c,WC_TINT);
+  float line=0.0,shake=(wcCell(p*0.6+31.0)-0.5)*1.5*(1.0-smoothstep(0.35,1.1,metre));
+  if(kind==0){
+    float len=(v_wall.y+v_wall.z*256.0)*0.05,w=mod(floor(v_wall.w/64.0),2.0);bool absU=(int(v_bld.w+0.5)&1)!=0,sharpL=w>0.5,sharpR=v_wall.w>=128.0;   // 타일 가장자리에서 잘린 벽은 세로선 없음
+    float uw=max(fwidth(v_u),1e-4),zw=max(fwidth(v_z),1e-4),left=!absU&&sharpL?v_u/uw:99.0,right=!absU&&sharpR?(len-v_u)/uw:99.0,top=(H-v_z)/zw,foot=v_z/zw;
+    // 빛을 해에서 40도 비껴 받게 해, 보이는 두 면이 같은 밝기로 비지 않게 한다
+    vec2 sun=normalize(u_sun.xy+vec2(1e-4));sun=vec2(sun.x*0.77-sun.y*0.64,sun.x*0.64+sun.y*0.77);
+    float dark=1.0-smoothstep(0.05,0.55,dot(n.xy,sun)),face=smoothstep(5.0,16.0,len/uw);
+    // 빗금 자리: 평평한 벽은 벽을 따라, 둥근 벽(모서리 없이 이어진 조각)은 땅 자리로 재어 조각 사이에서 줄이 끊기지 않게
+    float walk=sharpL&&sharpR?v_u:v_wm.x*0.86+v_wm.y*0.5,bend=0.22*wcCell(p*0.30),lay=0.72+0.28*wcCell(p*0.17+9.0);
+    float one=walk*0.80+v_z*0.60+bend+1.1*wcCell(p*0.06+4.0),two=walk*0.74-v_z*0.67+bend,room=mix(0.55,1.0,max(face,1.0-step(1.5,float(sharpL)+float(sharpR))));
+    float s1=length(vec2(dFdx(one),dFdy(one))),s2=length(vec2(dFdx(two),dFdy(two)));
+    line=penLines(one,s1,7.0,1.0)*smoothstep(0.15,0.5,dark)*0.66*room*lay;
+    line=max(line,penLines(two,s2,7.0,0.9)*smoothstep(0.93,1.0,dark)*0.62*room*smoothstep(0.50,0.66,wcCell(vec2(v_u*0.05,v_z*0.035)+seed)*0.7+0.55*(1.0-v_z/max(H,1.0))));   // 겹빗금: 가장 어두운 면, 아래쪽일수록
+    // 층 선: 밝은 면에 끊어 그은 가는 가로 획
+    float floorSlope=length(vec2(dFdx(v_z),dFdy(v_z))),dash=smoothstep(0.44,0.56,wcCell(vec2(v_u*0.16+seed,floor(v_z/3.4)*3.1)));
+    line=max(line,penLines(v_z+0.10*wcCell(p*0.4),floorSlope,8.0,0.7)*dash*0.40*face*(1.0-smoothstep(0.1,0.5,dark))*smoothstep(4.0,9.0,min(min(left,right),min(top,foot))));
+    // 바깥 윤곽: 눌렀다 뗀 굵은 선 + 안쪽에 한 번 더 스친 가는 선
+    float press=wcCell(p*0.16+53.0),wide=WC_INKW*(0.72+0.62*press)*mix(0.62,1.0,smoothstep(12.0,60.0,len/uw)),side=min(left,right)-0.6+shake*0.6,cap=min(top,foot+0.3)-0.6+shake*0.6;
+    line=max(line,max((1.0-smoothstep(wide-0.5,wide+0.5,side))*face,1.0-smoothstep(wide-0.5,wide+0.5,cap))*(0.84+0.16*press)*WC_INK);
+    float again=min(min(left,right),top)-4.2+shake*1.9;
+    line=max(line,(1.0-smoothstep(0.2,1.0,abs(again)))*0.52*face*smoothstep(0.42,0.6,wcCell(p*0.12+77.0)));
+  }else if(!wall){   // 옥상: 군데군데 스친 빗금
+    float way=v_wm.x*0.6+v_wm.y*0.8,slope=length(vec2(dFdx(way),dFdy(way)));
+    line=penLines(way+0.2*wcCell(p*0.3),slope,8.0,0.7)*0.30*smoothstep(0.60,0.70,wcCell(p*0.06+seed));
+  }
+  // 창 · 지붕 가장자리: 색이 뛰는 자리에 가는 선(가까울 때만)
+  line=max(line,(wall?0.50:0.6)*smoothstep(0.04,0.13,jump)*(1.0-smoothstep(0.2,0.55,metre)));
+  line*=1.0-0.35*smoothstep(1.0,3.0,metre);   // 아주 멀면 조금 옅게(까맣게 뭉치지 않게)
+  c=mix(c,ink,line*(night?0.66:1.0));
+  return pow(max(c,0.0),vec3(2.2));
+}
+#else
 vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
   bool wall=kind==0||kind==2;
   vec2 p=(wall?vec2(v_u,v_z):v_wm)+seed*3.7;
@@ -45,10 +89,16 @@ vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
   c*=1.0-WC_RIM*line*(0.55+0.45*press)*(night?0.6:1.0);   // 물감 모드: 먹 선 대신 같은 색이 진하게 고인 테
   return pow(max(c,0.0),vec3(2.2));
 }
+#endif
 `;
 var num = (value) => value.toFixed(3);
 function watercolorShader(source, spec) {
 	const defs = {
+		...spec.lines ? {
+			WC_LINES: "1",
+			WC_FACING: "(-1.0)",
+			WC_TINT: num(1 - spec.pale)
+		} : {},
 		WATERCOLOR: "1",
 		WC_BLOTCH: num(spec.blotch),
 		WC_PALE: num(spec.pale),

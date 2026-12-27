@@ -13,6 +13,7 @@ var state = {
 		"toggleRetro",
 		"toggleSketch",
 		"toggleWatercolor",
+		"toggleColorpen",
 		"toggleNation",
 		"toggleCoaster",
 		"togglePrebuild",

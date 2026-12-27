@@ -116,6 +116,7 @@ import "./modes/starcraft/style.mjs";
 import starcraft_default from "./modes/starcraft/index.mjs";
 import "./modes/sketch/style.mjs";
 import sketch_default from "./modes/sketch/index.mjs";
+import "./lib/pen_lines.mjs";
 import { applyWatercolorGround } from "./modes/sketch/ground.mjs";
 import { strokeLook } from "./modes/sketch/strokes.mjs";
 import { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signCollisionLayout, signRows, signTextSize } from "./lib/station_signs.mjs";
@@ -123,6 +124,8 @@ import { applyWatercolorLabels } from "./modes/sketch/labels.mjs";
 import { setShaderLook } from "./lib/shader_look.mjs";
 import "./modes/watercolor/style.mjs";
 import watercolor_default from "./modes/watercolor/index.mjs";
+import "./modes/colorpen/style.mjs";
+import colorpen_default from "./modes/colorpen/index.mjs";
 import "./city/watercolor_trees.mjs";
 import "./modes/retro/style.mjs";
 import "./modes/retro/village.mjs";
@@ -187,6 +190,7 @@ var modes = createModeRegistry([
 	retro_default,
 	sketch_default,
 	watercolor_default,
+	colorpen_default,
 	...nations_default,
 	flat_default
 ]);
@@ -3775,7 +3779,7 @@ function applyTheme() {
 function syncWatercolor() {
 	if (!ready) return;
 	const pack = modeCtl.settings().city.pack, spec = cityOn() ? pack.watercolor : null;
-	const stroke = spec ? spec.road === "pen" ? "pen" : "paint" : null, font = applyWatercolorLabels(map, {
+	const pen = spec?.lines ? "ink" : "pen", stroke = spec ? spec.road === "pen" ? pen : "paint" : null, font = applyWatercolorLabels(map, {
 		stroke,
 		theme: effectiveTheme(),
 		colors: Object.values(colors),
@@ -3903,7 +3907,9 @@ function updateSun() {
 	const fade = Math.max(0, Math.min(1, (el - 2) / 13));
 	const phone = matchMedia("(max-width:720px),(pointer:coarse)").matches ? .35 : 1;
 	const cityA = cityOn() ? +(cityPack().modes?.[S.city.tone]?.shadowOpacity?.[dark ? "dark" : "light"] ?? .14) : null;
-	sunShadows.soft = cityA != null && cityPack().watercolor ? 5 : 1;
+	const penned = cityA != null && !!cityPack().watercolor?.lines;
+	sunShadows.soft = cityA != null && cityPack().watercolor ? penned ? 2 : 5 : 1;
+	sunShadows.hatch = penned ? .4 * fade * (dark ? .7 : 1) : 0;
 	sunShadows.color = cityA != null ? hexRGB3(cityPack().lighting?.shadow?.color || "#394D4B") : null;
 	sunShadows.set({
 		data: new Float32Array(tris),
@@ -4015,6 +4021,7 @@ function showModeButtons(want) {
 	settingsMenu.press("toggleRetro", want === "retro");
 	settingsMenu.press("toggleSketch", want === "sketch");
 	settingsMenu.press("toggleWatercolor", want === "watercolor");
+	settingsMenu.press("toggleColorpen", want === "colorpen");
 	settingsMenu.press("toggleFlat", want === "flat");
 	showNation(want);
 	settingsMenu.press("toggleCoaster", want === "coaster");
@@ -4196,6 +4203,9 @@ function setSketch(on) {
 function setWatercolor(on) {
 	return on ? modeCtl.request("watercolor") : offFamily(["watercolor"]);
 }
+function setColorpen(on) {
+	return on ? modeCtl.request("colorpen") : offFamily(["colorpen"]);
+}
 function setFlat(on) {
 	return on ? modeCtl.request("flat") : offFamily(["flat"]);
 }
@@ -4218,6 +4228,7 @@ settingsMenu.on({
 		toggleRetro: () => setRetro(modeCtl.desired !== "retro"),
 		toggleSketch: () => setSketch(modeCtl.desired !== "sketch"),
 		toggleWatercolor: () => setWatercolor(modeCtl.desired !== "watercolor"),
+		toggleColorpen: () => setColorpen(modeCtl.desired !== "colorpen"),
 		toggleFlat: () => setFlat(modeCtl.desired !== "flat"),
 		toggleNation: () => setNation(!NATIONS.includes(modeCtl.desired)),
 		toggleCoaster: () => setCoaster(modeCtl.desired !== "coaster")
@@ -4693,6 +4704,7 @@ settingsMenu.on({ language: (choice) => {
 		"toggleRetro",
 		"toggleSketch",
 		"toggleWatercolor",
+		"toggleColorpen",
 		"toggleFlat",
 		"toggleNation",
 		"toggleCoaster"
@@ -4841,6 +4853,10 @@ window.__subwayWebGL = {
 	setWatercolor,
 	get watercolor() {
 		return modeCtl.current === "watercolor";
+	},
+	setColorpen,
+	get colorpen() {
+		return modeCtl.current === "colorpen";
 	},
 	setFlat,
 	get flat() {
