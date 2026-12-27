@@ -46,7 +46,7 @@ export interface TrainLive {
 type TrainPlanB = TrainPlan & { blend?:unknown };
 // 본체가 넘기는 것(이 파일이 쓰는 칸만)
 export interface TrainLayerDeps {
-  map:MapLibre; JOSEON_STYLE:{ train?:{ turtleShip?:unknown } }; planner:{ plans:TrainPlanB[] }; trainBodyPx:(zoom:number)=>number;
+  map:MapLibre; JOSEON_STYLE:{ train?:{ turtleShip?:unknown } }; planner:{ plans:TrainPlanB[]; age:(receivedAt:unknown)=>number; clock:()=>number }; trainBodyPx:(zoom:number)=>number;
   TRAIN_MIN_PX:number; TRAIN_ICON_RATIO:number; cityViaduct:CityViaduct; laneOffsetPx:(zoom:number, bodyPx:number)=>number; maplibregl:{ MercatorCoordinate:typeof MercatorCoordinate };
   trainPose:(plan:TrainPlan)=>{ dist:number; moving:boolean }; trackPoint:(plan:TrainPlan, dist:number)=>TrackPt;
   // trainMid: 이번 차례 열차 가운데 자리(본체가 간격 맞추기 · x-ray 와 같이 쓴다 — 고치지 않는다) · trainNear: 화면 근처일 수 있나(아니면 자리도 셈하지 않는다)
@@ -232,6 +232,23 @@ const RIDE_RIPPLE_MS=125;
 // (가장 빠른 GTX-A 180 km/h = 50 m/s × 타이머가 늦을 몫까지 1.5초)
 const COVER_RUN_M=75;
 const NOSE_Z=.3;   // the leading nose slopes down to (almost) the ground, so the headlights meet their beam
+// 화면에 열차가 없을 때 다음에 들어올 때를 셈한다(2026-12-28) — 전에는 아무도 다시 그리기를 부르지 않아, 다음 자료(약 20초마다)가 올 때까지 들어온 열차가 안 보였다(잰 값 최대 19초).
+// 예측이 선로 거리 dist 에 닿기까지 남은 초 · 이미 지났으면 0 이하 · 이 예측으로는 닿지 않으면 Infinity. elapsed: 단계 처음부터 지난 초(본체 rawPose 의 age + lead).
+// paced: 달리는 빠르기를 따로 정하는 모드(롤코 ridePace) — 구간 안의 때를 모르니 그 구간을 달리기 시작하는 때(실제보다 이르다)
+export function secondsToDist({phases,seq,cum}:TrainPlan,dist:number,elapsed:number,paced=false):number{
+  let at=-elapsed;
+  for(const {from,to,k0,k1,dur,ease} of phases){
+    if(from!==to&&k1>k0){const i=Math.max(0,seq.indexOf(from)),len=(cum[i+1]??cum[i]!)-cum[i]!,want=(dist-cum[i]!)/(len||1);
+      if(want<=k1){
+        if(paced||want<=k0)return at;
+        const share=(want-k0)/(k1-k0),run=(u:number)=>ease==='both'?u*u*(3-2*u):ease==='in'?u*u:ease==='out'?1-(1-u)*(1-u):u;
+        let early=0,late=1;for(let n=0;n<24;n++){const u=(early+late)/2;if(run(u)<share)early=u;else late=u}
+        return at+late*dur}}
+    at+=dur;if(at===Infinity)break}
+  return Infinity;
+}
+// 다시 볼 때까지 ms: 예측이 벌써 지났는데 아직 화면 밖이면(따라잡는 중 · 앞 열차에 막힘) 1초 뒤, 지도가 움직이는 동안은 멈춘 뒤에 셈한다. 배속은 가장 빠른 20배로 나눈다(일찍 깨어 다시 셈한다)
+const ARRIVE_RETRY_MS=1000,ARRIVE_MOVING_MS=250,ARRIVE_LATE_MS=50,WARP_MAX=20;
 export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_PX,TRAIN_ICON_RATIO,cityViaduct,laneOffsetPx,maplibregl,trainPose,trackPoint,trainMid,trainNear,mercStop,blendShift,lastPose,toRide,hexRGB,colors,fromRide,coasterCarFrame,smooth,sunPosition,followSoon,trainFrameSoon,TRAIN_FPS,live}:TrainLayerDeps){
   class TrainLayer{
     // 필드는 선언만(declare — 실행 코드 없음, 값은 지금처럼 constructor · onAdd · render 가 넣는다)
@@ -240,6 +257,7 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
     declare gl:WebGL2RenderingContext; declare map:MapLibre; declare shaderLook:string; declare p:WebGLProgram; declare b:WebGLBuffer; declare attr:Record<TrainAttr, number>; declare uni:Record<TrainUniform, WebGLUniformLocation | null>;
     declare used:number; declare color:number[]; declare ox:number; declare oy:number; declare unit:number; declare width:number; declare length:number; declare kind:number; declare carPx:number;
     declare fr:number[] | null; declare h0:number; declare cx:number; declare cy:number; declare tx:number; declare ty:number; declare c88o:KitDrawOptions; declare gpuCapacity:number;
+    declare next:{ plans:readonly TrainPlan[]; view:string; from:number; at:number } | undefined;   // 화면에 열차가 없을 때 셈해 둔 다음 들어올 때
     constructor(){
       this.id='webgl-trains';this.type='custom';this.renderingMode='3d';
       // Reuse the staging array and matrix: no JS vertex arrays or per-vertex objects each frame.
@@ -346,6 +364,8 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
       this.ox=ox;this.oy=oy;this.unit=unit;this.width=bodyPx;this.used=0;this.fr=null;this.h0=0;this.c88?.begin(ox,oy);this.c88ride?.begin(ox,oy);this.ships?.begin(ox,oy);this.units?.begin(ox,oy);   // city-life: h0 — the height the model stands at (the viaduct's deck in 심시티)   // coaster-train: this frame's 88열차 cars start empty
       const bearing=map.getBearing()*Math.PI/180,camX=-Math.sin(bearing),camY=Math.cos(bearing),pitched=map.getPitch()>.1,H=bodyPx*.68;
       let animating=false,waiting=false,rippling=false;
+      const reachOf=(plan:TrainPlan,m:number)=>pad+Math.max(plan.cars*plan.carMetres*m,MIN_PX*unit,icon?bodyPx*TRAIN_ICON_RATIO*unit:0)/2+lanePx*unit;
+      const onView=(q:{ x:number; y:number },reach:number)=>q.x>=lo.x-reach&&q.x<=hi.x+reach&&q.y<=lo.y+reach&&q.y>=hi.y-reach;
       // my-location pulse: the ripple, in 슝 yellow, under the trains
       if(live.myLocation&&map.getBounds().contains(live.myLocation)){const q=maplibregl.MercatorCoordinate.fromLngLat(live.myLocation);this.color=[1,.83,0];this.width=8;this.length=0;this.kind=0;this.carPx=0;this.ripple(q.x,q.y,8*3.4);this.width=bodyPx;rippling=true}
       for(const plan of drawTrainsToo?planner.plans:[]){
@@ -358,8 +378,8 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
         const previous=lastPose.get(plan.id);
         if(previous){previous.x=mid.x+shiftX;previous.y=mid.y+shiftY}else lastPose.set(plan.id,{x:mid.x+shiftX,y:mid.y+shiftY});
         // off-screen test with the train's half length as margin: zoomed in, a train is longer than the screen
-        const reach=pad+Math.max(plan.cars*plan.carMetres*m,MIN_PX*unit,icon?bodyPx*TRAIN_ICON_RATIO*unit:0)/2+lanePx*unit;
-        if(!snap&&(mid.x<lo.x-reach||mid.x>hi.x+reach||mid.y>lo.y+reach||mid.y<hi.y-reach))continue;
+        const reach=reachOf(plan,m);
+        if(!snap&&!onView(mid,reach))continue;
         // 메뉴 서랍에 통째로 가려진 열차(뒤 끝까지 서랍 안)는 그리기는 하되 다음 프레임은 서 있는 열차처럼 1초 뒤 — 서랍 밖 띠에 보이는 열차는 그대로 20번(2026-11-28 사용성 조사 #8 · A안)
         const covered=live.coveredFrom!==null&&!snap&&map.project(new maplibregl.MercatorCoordinate(mid.x+shiftX,mid.y+shiftY).toLngLat()).x-(reach+COVER_RUN_M*m+Math.hypot(shiftX,shiftY))/unit>live.coveredFrom;   // 1초 안에 서랍 밖 띠로 나올 수 있는 열차(달리는 거리 + 남은 미끄러짐)는 가린 것으로 치지 않는다
         if(shift&&!covered)animating=true;
@@ -514,6 +534,38 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
       if(animating&&(live.following||live.rider.ride||live.rideFollow)&&!live.easing)followSoon();
       else if(animating)trainFrameSoon(1000/TRAIN_FPS);
       else if(rippling)trainFrameSoon(live.ridingAlong?RIDE_RIPPLE_MS:1000/TRAIN_FPS);else if(waiting)trainFrameSoon(1000);
+      else if(drawTrainsToo&&planner.plans.length){
+        if(map.isMoving())trainFrameSoon(ARRIVE_MOVING_MS);
+        else{
+          // 도시 생활 · 버스가 계속 그리는 화면에서 프레임마다 다시 셈하지 않는다: 같은 자료 · 같은 화면이면 1초 동안 앞서 셈한 때를 쓴다
+          const now=performance.now(),view=`${lo.x},${lo.y},${hi.x},${hi.y},${K}`;let next=this.next;
+          if(!next||next.plans!==planner.plans||next.view!==view||now-next.from>=1000||now>=next.at)next=this.next={plans:planner.plans,view,from:now,at:now+this.arrivesIn(lo,hi,reachOf,onView)};
+          if(next.at<Infinity)trainFrameSoon(Math.max(0,next.at-now))}}
+    }
+    // 화면 밖 열차 가운데 가장 먼저 들어올 열차까지 ms(없으면 Infinity). 앞 선로를 짚어 화면에 처음 드는 자리를 찾고, 예측이 그 자리에 닿는 때를 본다
+    arrivesIn(lo:{ x:number; y:number },hi:{ x:number; y:number },reachOf:(plan:TrainPlan,m:number)=>number,onView:(q:{ x:number; y:number },reach:number)=>boolean):number{
+      const {track,trains}=live.settings,warp=(trains as { timeWarp?:boolean }).timeWarp,paced=track.kind==='coaster';let soonest=Infinity;
+      for(const plan of planner.plans){
+        const {seq,cum}=plan;if(seq.length<2)continue;
+        const line=plan.t.line,m=mercStop(line,seq[0]!).meterInMercatorCoordinateUnits(),reach=reachOf(plan,m),here=trainPose(plan).dist,elapsed=planner.age(plan.t.receivedAt)+plan.lead;
+        const step=Math.max(5*m,Math.min(50*m,(Math.min(hi.x-lo.x,lo.y-hi.y)/2+reach)/2)),around=reach+1000*m;   // 휜 선로가 두 역 사각형 밖으로 나가는 몫 1 km(본체 간격 맞추기 상자와 같다)
+        const seen=(d:number)=>onView(trackPoint(plan,d),reach)&&live.trainShown(plan,d);
+        const begun=warp?secondsToDist(plan,here,elapsed,paced):0;   // 배속은 앞서 달린 시간을 모르니 지금 자리에서부터 잰다
+        const waitFor=(d:number)=>{const seconds=secondsToDist(plan,d,elapsed,paced);if(warp)return seconds===Infinity?Infinity:(seconds-begun)/WARP_MAX*1000;
+          const {creep,hold}=plan,slow=creep&&hold!=null&&d<=hold?creep.at+creep.ms*(d-creep.from)/(hold-creep.from)-planner.clock():Infinity;   // 예측보다 앞서 천천히 가는 열차(plan.mts CREEP_MPS)는 예측보다 먼저 닿는다
+          return Math.min(seconds*1000,slow)};
+        for(let i=0;i<seq.length-1;i++){
+          if(cum[i+1]!<=here)continue;
+          const first=Math.max(here,cum[i]!);if(waitFor(first)>=soonest)break;   // 여기부터는 예측이 닿지 않거나 다른 열차가 먼저 온다
+          const a=mercStop(line,seq[i]!),b=mercStop(line,seq[i+1]!);
+          if(Math.max(a.x,b.x)<lo.x-around||Math.min(a.x,b.x)>hi.x+around||Math.max(a.y,b.y)<hi.y-around||Math.min(a.y,b.y)>lo.y+around)continue;
+          let out=first,found=-1;
+          for(let d=Math.min(first+step,cum[i+1]!);;d=Math.min(d+step,cum[i+1]!)){if(seen(d)){found=d;break}out=d;if(d>=cum[i+1]!)break}
+          if(found<0)continue;
+          for(let n=0;n<8;n++){const d=(out+found)/2;if(seen(d))found=d;else out=d}
+          const wait=waitFor(found);soonest=Math.min(soonest,wait>0?wait+ARRIVE_LATE_MS:ARRIVE_RETRY_MS);break}
+      }
+      return warp&&soonest<Infinity?Math.max(ARRIVE_RETRY_MS,soonest):soonest;
     }
     onRemove(map:MapLibre,gl:WebGL2RenderingContext){gl.deleteBuffer(this.b);gl.deleteProgram(this.p);this.c88?.dispose(gl);this.c88ride?.dispose(gl);this.ships?.dispose(gl);this.units?.dispose(gl);this.sky?.dispose(gl);this.rideTrack?.dispose(gl)}   // coaster-train: and the 88열차's
   }

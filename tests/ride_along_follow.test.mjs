@@ -256,7 +256,7 @@ test('sheet.mts followLoop: 타고 가기만 따라갈 때는 1초에 2번 — �
 });
 
 test('draw.mts: 타고 가기 중 파장만 남았으면 느리게(1초 8번), 그 밖은 예전 그대로(배터리 추천안 F)', () => {
-  const decide = vm.runInContext(`(function(animating, rippling, waiting, live, followSoon, trainFrameSoon, TRAIN_FPS) {\n${part(drawSource, '      if(animating&&(live.following', '\n    }\n    onRemove(')}\n})`, vm.createContext({RIDE_RIPPLE_MS: 125}));
+  const decide = vm.runInContext(`(function(animating, rippling, waiting, live, followSoon, trainFrameSoon, TRAIN_FPS) {\n${part(drawSource, '      if(animating&&(live.following', '\n    }\n')}\n})`, vm.createContext({RIDE_RIPPLE_MS: 125}));
   const run = (live, animating, rippling) => { const calls = []; decide(animating, rippling, false, live, () => calls.push('follow'), ms => calls.push(ms), 20); return calls; };
   const idle = {following: null, rider: {ride: null}, rideFollow: false, easing: false, ridingAlong: false};
   assert.deepEqual(run(idle, false, true), [50], '타고 가기가 아니면 파장도 TRAIN_FPS');
@@ -266,7 +266,7 @@ test('draw.mts: 타고 가기 중 파장만 남았으면 느리게(1초 8번), �
 });
 
 test('draw.mts: 열차가 움직이는 프레임에 타고 가기(rideFollow)면 followSoon 으로 깨우고, 아니면 열차 프레임만', () => {
-  const decide = vm.runInContext(`(function(animating, rippling, waiting, live, followSoon, trainFrameSoon, TRAIN_FPS) {\n${part(drawSource, '      if(animating&&(live.following', '\n    }\n    onRemove(')}\n})`, vm.createContext({}));
+  const decide = vm.runInContext(`(function(animating, rippling, waiting, live, followSoon, trainFrameSoon, TRAIN_FPS) {\n${part(drawSource, '      if(animating&&(live.following', '\n    }\n')}\n})`, vm.createContext({}));
   const run = live => { const calls = {follow: 0, train: []}; decide(true, false, false, live, () => calls.follow++, ms => calls.train.push(ms), 20); return calls; };
   const idle = {following: null, rider: {ride: null}, rideFollow: false, easing: false};
   assert.deepEqual(run(idle), {follow: 0, train: [50]}, '따라가기가 없으면 열차 프레임만');
