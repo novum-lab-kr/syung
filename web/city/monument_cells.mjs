@@ -28,38 +28,39 @@ function splitPoints(at, lists) {
 	return [...cells.values()];
 }
 function splitTriangles(data, stride, world) {
-	const groups = /* @__PURE__ */ new Map();
-	for (let i = 0; i < data.length; i += stride * 3) {
+	const groups = /* @__PURE__ */ new Map(), size = stride * 3, owner = [];
+	for (let i = 0; i < data.length; i += size) {
 		const a = world(i), b = world(i + stride), c = world(i + stride * 2), key = cellOf((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3);
 		let group = groups.get(key);
 		if (!group) {
 			group = {
-				floats: [],
+				count: 0,
+				at: 0,
 				rect: [
 					Infinity,
 					-Infinity,
 					Infinity,
 					-Infinity
-				]
+				],
+				items: null
 			};
 			groups.set(key, group);
 		}
-		for (let k = 0; k < stride * 3; k++) group.floats.push(data[i + k]);
-		for (const [x, y] of [
-			a,
-			b,
-			c
-		]) {
-			const r = group.rect;
-			r[0] = Math.min(r[0], x);
-			r[1] = Math.max(r[1], x);
-			r[2] = Math.min(r[2], y);
-			r[3] = Math.max(r[3], y);
-		}
+		group.count++;
+		owner.push(group);
+		const r = group.rect;
+		r[0] = Math.min(r[0], a[0], b[0], c[0]);
+		r[1] = Math.max(r[1], a[0], b[0], c[0]);
+		r[2] = Math.min(r[2], a[1], b[1], c[1]);
+		r[3] = Math.max(r[3], a[1], b[1], c[1]);
 	}
+	owner.forEach((group, triangle) => {
+		(group.items ??= new Float32Array(group.count * size)).set(data.subarray(triangle * size, (triangle + 1) * size), group.at);
+		group.at += size;
+	});
 	return [...groups.values()].map((group) => ({
 		rect: group.rect,
-		items: new Float32Array(group.floats)
+		items: group.items
 	}));
 }
 function cellInView(MT, mu, rect, zTop) {

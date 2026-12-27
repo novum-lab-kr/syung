@@ -498,18 +498,18 @@ void shade(){
   }
   else if(kind==7){   // 간판: 바탕색, 긴 면엔 글자 무늬(axis 1 가로 글줄 · 2 세로 글줄)와 어두운 테두리. 밤에는 스스로 빛난다
     vec3 bg=u_sign[slot&7],inkC=lum(bg)>0.3?u_signInk[1]:u_signInk[0];int ax=int(v_wall.x+0.5);bool rs=ax==6,rf=ax==5||rs,nm=ax==3||rf,ne=ax==4;if(nm)ax=1;if(ne)ax=0;   // axis 3: 공공 시설 이름 간판(가로) — 글자는 이름 글자 그림에서 · 4: 그 간판의 글자 없는 면 · 5: 학교 옥상 입체 글자의 앞면(판 없이 글자만) · 6: 그 글자의 옆면(두께)
-    if(ne){vec4 q=u_name[(slot>>3)>>1];int nk=int((((slot>>3)&1)==1?q.z:q.x)+0.5)>>6;if(nk>0)bg=u_pub[(nk-1)*4];}   // 옆 · 위아래 면도 판 바탕색(공공 시설 종류가 있을 때)
+    if(ne){vec4 q=u_name[(slot>>3)>>1];int nk=int((((slot>>3)&1)==1?q.z:q.x)+0.5)/128;if(nk>0)bg=u_pub[(nk-1)*4];}   // 옆 · 위아래 면도 판 바탕색(공공 시설 종류가 있을 때)
     float len=(v_wall.y+v_wall.z*256.0)*0.05,h=max(v_wall.w*0.05,0.05),z0=v_misc.y*0.2,t=v_z-z0,ink=0.0,rim=0.0;
     if(ax>0&&u_signOn>0.5){   // 진짜 한글: 간판마다 업종 이름 하나(1층 가로 · 2층 창 · 세로 돌출 낱말 묶음에서), 간판 크기에 맞춰 가운데에(web/city/sign_text.mjs)
       float A=ax==1?v_u:t,Bv=ax==1?t:v_u,LA=ax==1?len:h,LB=ax==1?h:len;
       float hs=hash(vec3(seed+len*3.1+float(slot),z0,float(ax)));
       int wi=ax==1?(z0>4.5?40+min(23,int(hs*24.0)):min(39,int(hs*40.0))):min(23,int(hs*24.0));   // 2층부터는 학원 · 병원 · 사무실 이름
       float ww=ax==1?u_signHW[wi]:u_signVL[wi],aspect=ww*${SIGN_ATLAS.hW.toFixed(1)}/${SIGN_ATLAS.hH.toFixed(1)};   // 낱말 길이 ÷ 글자 높이
-      int ns=-1,nk=0;if(nm){int k=slot>>3;vec4 q=u_name[k>>1];bool od=(k&1)==1;int rv=int((od?q.z:q.x)+0.5);ns=(rv&63)-1;nk=rv>>6;ww=od?q.w:q.y;aspect=ww*${NAME_ATLAS.W.toFixed(1)}/${NAME_ATLAS.H.toFixed(1)};}   // 이름 칸(없으면 -1 — 글자 없이 바탕만) · 간판 종류(×64 — 0 그 밖 · 1 경찰 · 2 우체국 · 3 소방) · 쓴 폭
+      int ns=-1,nk=0;if(nm){int k=slot>>3;vec4 q=u_name[k>>1];bool od=(k&1)==1;int rv=int((od?q.z:q.x)+0.5);ns=(rv&127)-1;nk=rv/128;ww=od?q.w:q.y;aspect=ww*${NAME_ATLAS.W.toFixed(1)}/${NAME_ATLAS.H.toFixed(1)};}   // 이름 칸(없으면 -1 — 글자 없이 바탕만) · 간판 종류(×NAME_KIND — 0 그 밖 · 1 경찰 · 2 우체국 · 3 소방) · 쓴 폭
       float gh=LB*(rf?0.98:0.68),gw=gh*aspect;if(gw>LA*0.98){gw=LA*0.98;gh=gw/aspect;}
       float uA=(A-(LA-gw)*0.5)/gw,vB=(Bv-(LB-gh)*0.5)/gh;bool band=uA>0.0&&uA<1.0&&vB>0.0&&vB<1.0;
       bool mk=false;if(nm&&!rf&&nk>0){float mp=nk==1?${PUBLIC_MARK_PX[1].toFixed(1)}:nk==2?${PUBLIC_MARK_PX[2].toFixed(1)}:${PUBLIC_MARK_PX[3].toFixed(1)};mk=(1.0-uA)*ww*${NAME_ATLAS.W.toFixed(1)}<mp;int pb=(nk-1)*4;bg=u_pub[mk?pb+2:pb];inkC=u_pub[mk?pb+3:pb+1];}   // 공공 시설 색(sign_text.mts PUBLIC_LOOK): 글 앞쪽 끝 ~ 표시 칸은 칸 바탕 · 표시 색, 그 뒤는 판 바탕 · 글자 색
-      if(nm){band=band&&ns>=0;if(band){vec2 tc=vec2((float(ns%${NAME_ATLAS.cols})*${NAME_ATLAS.W.toFixed(1)}+(1.0-uA)*ww*${NAME_ATLAS.W.toFixed(1)})/${NAME_ATLAS.size.toFixed(1)},(float(ns/${NAME_ATLAS.cols})*${NAME_ATLAS.H.toFixed(1)}+(1.0-vB)*${NAME_ATLAS.H.toFixed(1)})/${NAME_ATLAS.size.toFixed(1)});ink=smoothstep(0.25,0.6,texture(u_nameText,tc).r);if(rs){vec2 o=vec2(1.6/${NAME_ATLAS.size.toFixed(1)},0.0);ink=max(ink,smoothstep(0.25,0.6,max(max(texture(u_nameText,tc+o).r,texture(u_nameText,tc-o).r),max(texture(u_nameText,tc+o.yx).r,texture(u_nameText,tc-o.yx).r))));}}}   // 옆면은 글자를 조금 굵게 — 앞면 둘레에 짙은 테두리가 남아 밝은 지붕에서도 글자가 떨어져 보인다
+      if(nm){band=band&&ns>=0;if(band){vec2 tc=vec2((float(ns%${NAME_ATLAS.cols})*${NAME_ATLAS.W.toFixed(1)}+(1.0-uA)*ww*${NAME_ATLAS.W.toFixed(1)})/${NAME_ATLAS.size.toFixed(1)},(float(ns/${NAME_ATLAS.cols})*${NAME_ATLAS.H.toFixed(1)}+(1.0-vB)*${NAME_ATLAS.H.toFixed(1)})/${NAME_ATLAS.height.toFixed(1)});ink=smoothstep(0.25,0.6,texture(u_nameText,tc).r);if(rs){vec2 o=vec2(1.6/${NAME_ATLAS.size.toFixed(1)},0.0),oy=vec2(0.0,1.6/${NAME_ATLAS.height.toFixed(1)});ink=max(ink,smoothstep(0.25,0.6,max(max(texture(u_nameText,tc+o).r,texture(u_nameText,tc-o).r),max(texture(u_nameText,tc+oy).r,texture(u_nameText,tc-oy).r))));}}}   // 옆면은 글자를 조금 굵게 — 앞면 둘레에 짙은 테두리가 남아 밝은 지붕에서도 글자가 떨어져 보인다
       else if(band){vec2 tc=ax==1?vec2((float(wi%${SIGN_ATLAS.hCols})*${SIGN_ATLAS.hW.toFixed(1)}+(1.0-uA)*ww*${SIGN_ATLAS.hW.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)},(float(wi/${SIGN_ATLAS.hCols})*${SIGN_ATLAS.hH.toFixed(1)}+(1.0-vB)*${SIGN_ATLAS.hH.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)})
         :vec2((float(wi)*${SIGN_ATLAS.vW.toFixed(1)}+(1.0-vB)*${SIGN_ATLAS.vW.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)},(${SIGN_ATLAS.vY.toFixed(1)}+(1.0-uA)*ww*${SIGN_ATLAS.vH.toFixed(1)})/${SIGN_ATLAS.size.toFixed(1)});
         ink=smoothstep(0.25,0.6,texture(u_signText,tc).r);}
@@ -1460,7 +1460,7 @@ var CityBuildings = class {
 				slots: new NameSlots(A.slots),
 				width: new Float32Array(A.slots),
 				ver: new Int32Array(A.slots),
-				data: new Uint8Array(A.size * A.size)
+				data: new Uint8Array(A.size * A.height)
 			} : null;
 		}
 		return this.nameAtlas;
@@ -1481,7 +1481,7 @@ var CityBuildings = class {
 		const N = this.nameAtlasOf();
 		if (!N) {
 			names.forEach((name, k) => {
-				if (k < 32) buf[k * 2] = publicKind(name) * 64;
+				if (k < 32) buf[k * 2] = publicKind(name) * 128;
 			});
 			gl.uniform4fv(u.u_name, buf);
 			return;
@@ -1490,7 +1490,7 @@ var CityBuildings = class {
 		names.forEach((name, k) => {
 			if (k >= 32) return;
 			const s = this.nameSlot(N, name);
-			buf[k * 2] = s + 1 + publicKind(name) * 64;
+			buf[k * 2] = s + 1 + publicKind(name) * 128;
 			buf[k * 2 + 1] = s >= 0 ? N.width[s] : .5;
 		});
 		const A = NAME_ATLAS, unit = 15;
@@ -1507,7 +1507,7 @@ var CityBuildings = class {
 		if (!T) {
 			const t = gl.createTexture();
 			gl.bindTexture(gl.TEXTURE_2D, t);
-			gl.texStorage2D(gl.TEXTURE_2D, Math.log2(A.size) + 1, gl.R8, A.size, A.size);
+			gl.texStorage2D(gl.TEXTURE_2D, Math.log2(A.height) + 1, gl.R8, A.size, A.height);
 			for (const [k, v] of [
 				[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR],
 				[gl.TEXTURE_MAG_FILTER, gl.LINEAR],

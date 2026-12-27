@@ -132,22 +132,24 @@ var buildingNameFilter = () => shopsQuiet ? [
 	false
 ] : ["has", "label"];
 var osmKindOnly = (notShop) => shopsQuiet && !shownKind ? [notShop] : kindOnly(OSM_ICON_EXPR);
+var FOREIGN_KEY = ["get", "key"];
+var OWN_KEY = [
+	"concat",
+	["get", "name"],
+	"|",
+	[
+		"coalesce",
+		["get", "branch"],
+		""
+	]
+];
 function shopFilter(foreign) {
 	if (shopsQuiet && !shownKind) return [
 		"all",
 		["has", "name"],
 		false
 	];
-	const keyExpr = foreign ? ["get", "key"] : [
-		"concat",
-		["get", "name"],
-		"|",
-		[
-			"coalesce",
-			["get", "branch"],
-			""
-		]
-	];
+	const keyExpr = foreign ? FOREIGN_KEY : OWN_KEY;
 	return [
 		"all",
 		["has", "name"],
@@ -213,15 +215,16 @@ var pickedIds = (ids) => ids.length && ids.every((id) => Number.isSafeInteger(id
 	["id"],
 	["literal", ids]
 ];
+var NOT_REDUCED = ["!", [
+	"in",
+	["get", "class"],
+	["literal", OSM_REDUCED_CLASSES]
+]];
 function osmShopFilter(base) {
 	osmBase = base;
 	const kept = shownOsm ? [[
 		"any",
-		["!", [
-			"in",
-			["get", "class"],
-			["literal", OSM_REDUCED_CLASSES]
-		]],
+		NOT_REDUCED,
 		pickedIds([...shownOsm])
 	]] : [], kind = osmKindOnly(NOT_SHOP);
 	return kept.length || kind.length ? [
@@ -230,6 +233,41 @@ function osmShopFilter(base) {
 		...kept,
 		...kind
 	] : base;
+}
+var pickTag = (props, id) => ({
+	key: typeof props.key === "string" ? props.key : shopKey(props),
+	id,
+	reduced: OSM_REDUCED_CLASSES.includes(String(props.class))
+});
+function splitPicked(filter) {
+	if (!Array.isArray(filter) || filter[0] !== "all") return {
+		base: filter,
+		keeps: null
+	};
+	const same = (one, other) => JSON.stringify(one) === JSON.stringify(other), tests = [];
+	const base = filter.filter((part) => {
+		if (!Array.isArray(part)) return true;
+		if (part[0] === "match" && Array.isArray(part[2]) && part[3] === false && part[4] === true && (same(part[1], OWN_KEY) || same(part[1], FOREIGN_KEY))) {
+			const hidden = new Set(part[2]);
+			tests.push((tag) => !hidden.has(tag.key));
+			return false;
+		}
+		if (part[0] === "any" && part.length === 3 && same(part[1], NOT_REDUCED)) {
+			const [name, input, list] = part[2], ids = name === "match" ? list : list?.[1];
+			if (!same(input, ["id"]) || !Array.isArray(ids)) return true;
+			const shown = new Set(ids);
+			tests.push((tag) => !tag.reduced || shown.has(tag.id));
+			return false;
+		}
+		return true;
+	});
+	return tests.length ? {
+		base,
+		keeps: (tag) => tests.every((test) => test(tag))
+	} : {
+		base: filter,
+		keeps: null
+	};
 }
 function bigPoiFilter(base) {
 	bigBase = base;
@@ -412,4 +450,4 @@ function addShopLayer(map, { font, halo, foreign }) {
 		if (foreign) followLatinShops(map);
 	});
 }
-export { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, addShopLayer, bigPoiFilter, buildingNameFilter, hideShops, nextPicked, osmShopBase, osmShopFilter, readShopTiles, setShopKind, setShopsQuiet, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank, shopTouched, showOsmShops };
+export { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, addShopLayer, bigPoiFilter, buildingNameFilter, hideShops, nextPicked, osmShopBase, osmShopFilter, pickTag, readShopTiles, setShopKind, setShopsQuiet, shopIcon, shopKey, shopLatinFeatures, shopName, shopRank, shopTouched, showOsmShops, splitPicked };

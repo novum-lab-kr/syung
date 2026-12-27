@@ -1,6 +1,7 @@
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
 import { measureLines, roadAreaIndex } from "./road_width.mjs";
+import { queryTiles } from "../map/tile_stamp.mjs";
 import { SketchTrees, inked, inkedVS } from "./watercolor_trees.mjs";
 import { RoadGraph, TrafficSim, VehicleRenderer, compileProgram, hashi, sampleS, visibleRanges } from "./traffic.mjs";
 import { BULB_FS, bulbSize } from "../modes/coaster/night.mjs";
@@ -970,6 +971,7 @@ void main(){
   else if (k == 43) c = vec3(.43, .29, .25);                       // 입
   v_col = c * (u_lit.x + u_lit.y * .8); v_a = 1.;
 }`;
+var gridKey = (cx, cy) => cx * 1048576 + cy;
 var CityLife = class {
 	constructor({ pack = SEOUL_CITY_STYLE, exits = () => [], deck = () => null } = {}) {
 		this.fresh = /* @__PURE__ */ new Map();
@@ -1303,7 +1305,7 @@ var CityLife = class {
 		]);
 		return out;
 	}
-	gather() {
+	gather(keys = /* @__PURE__ */ new Set()) {
 		const map = this.map, by = /* @__PURE__ */ new Map(), key = (f) => {
 			const t = f.tile;
 			return t ? `${t.z}/${t.x}/${t.y}` : "";
@@ -1313,6 +1315,7 @@ var CityLife = class {
 		} catch {
 			return by;
 		}
+		const ask = (source, sourceLayer) => queryTiles(map, source, sourceLayer, keys) ?? map.querySourceFeatures(source, { sourceLayer });
 		for (const layer of [
 			"transportation",
 			"building",
@@ -1323,7 +1326,7 @@ var CityLife = class {
 		]) {
 			let fs = [];
 			try {
-				fs = map.querySourceFeatures(layer === "building" ? "bld" : "ofm", { sourceLayer: layer });
+				fs = ask(layer === "building" ? "bld" : "ofm", layer);
 			} catch {}
 			for (const f of fs) {
 				const k = key(f);
@@ -1343,7 +1346,7 @@ var CityLife = class {
 		{
 			let fs = [];
 			try {
-				fs = map.querySourceFeatures("roads", { sourceLayer: "road" });
+				fs = ask("roads", "road");
 			} catch {}
 			for (const f of fs) {
 				const g = by.get(key(f));
@@ -1414,11 +1417,11 @@ var CityLife = class {
 		const edges = (yield* this.graph.addCellGen(cell.key, lines, box)).edges;
 		cell.inGraph = true;
 		yield;
-		const SG = /* @__PURE__ */ new Map(), SC = 20, sk = (x, y) => Math.floor(x / SC) + "," + Math.floor(y / SC);
+		const SG = /* @__PURE__ */ new Map(), SC = 20, sk = (x, y) => gridKey(Math.floor(x / SC), Math.floor(y / SC));
 		for (const e of edges) for (let i = 0; i + 1 < e.xs.length; i++) {
 			const x0 = Math.min(e.xs[i], e.xs[i + 1]), x1 = Math.max(e.xs[i], e.xs[i + 1]), y0 = Math.min(e.ys[i], e.ys[i + 1]), y1 = Math.max(e.ys[i], e.ys[i + 1]);
 			for (let cx = Math.floor(x0 / SC); cx <= Math.floor(x1 / SC); cx++) for (let cy = Math.floor(y0 / SC); cy <= Math.floor(y1 / SC); cy++) {
-				const k = cx + "," + cy;
+				const k = gridKey(cx, cy);
 				let a = SG.get(k);
 				if (!a) SG.set(k, a = []);
 				a.push([e, i]);
@@ -1431,7 +1434,7 @@ var CityLife = class {
 		};
 		const roadClear = (x, y, self, margin) => {
 			const cx = Math.floor(x / SC), cy = Math.floor(y / SC);
-			for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [e, i] of SG.get(cx + dx + "," + (cy + dy)) || []) {
+			for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [e, i] of SG.get(gridKey(cx + dx, cy + dy)) || []) {
 				if (e === self) continue;
 				if (segDist(x, y, e, i) < e.width / 2 + Math.abs(e.shift || 0) + margin) return false;
 			}
@@ -1446,7 +1449,7 @@ var CityLife = class {
 		}
 		const railClear = (x, y, m) => {
 			const cx = Math.floor(x / SC), cy = Math.floor(y / SC);
-			for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (const [A, B] of railGrid.get(cx + dx + "," + (cy + dy)) || []) {
+			for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (const [A, B] of railGrid.get(gridKey(cx + dx, cy + dy)) || []) {
 				const ex = B[0] - A[0], ey = B[1] - A[1], l2 = ex * ex + ey * ey || 1, u = Math.max(0, Math.min(1, ((x - A[0]) * ex + (y - A[1]) * ey) / l2));
 				if (Math.hypot(A[0] + ex * u - x, A[1] + ey * u - y) < m) return false;
 			}
@@ -1462,7 +1465,7 @@ var CityLife = class {
 		}
 		const pathClear = (x, y, m) => {
 			const cx = Math.floor(x / SC), cy = Math.floor(y / SC);
-			for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [A, B] of pathGrid.get(cx + dx + "," + (cy + dy)) || []) {
+			for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [A, B] of pathGrid.get(gridKey(cx + dx, cy + dy)) || []) {
 				const ex = B[0] - A[0], ey = B[1] - A[1], l2 = ex * ex + ey * ey || 1, u = Math.max(0, Math.min(1, ((x - A[0]) * ex + (y - A[1]) * ey) / l2));
 				if (Math.hypot(A[0] + ex * u - x, A[1] + ey * u - y) < m) return false;
 			}
@@ -1496,7 +1499,7 @@ var CityLife = class {
 					]
 				});
 				for (let cx = Math.floor((x0 - 2) / BC); cx <= Math.floor((x1 + 2) / BC); cx++) for (let cy = Math.floor((y0 - 2) / BC); cy <= Math.floor((y1 + 2) / BC); cy++) {
-					const k = cx + "," + cy;
+					const k = gridKey(cx, cy);
 					let a = BG.get(k);
 					if (!a) BG.set(k, a = []);
 					a.push(id);
@@ -1527,8 +1530,8 @@ var CityLife = class {
 			return false;
 		};
 		const inBuilding = (x, y, m) => {
-			if (m <= 2) return inGrid(BG.get(Math.floor(x / BC) + "," + Math.floor(y / BC)), x, y, m);
-			for (let cx = Math.floor((x - m) / BC); cx <= Math.floor((x + m) / BC); cx++) for (let cy = Math.floor((y - m) / BC); cy <= Math.floor((y + m) / BC); cy++) if (inGrid(BG.get(cx + "," + cy), x, y, m)) return true;
+			if (m <= 2) return inGrid(BG.get(gridKey(Math.floor(x / BC), Math.floor(y / BC))), x, y, m);
+			for (let cx = Math.floor((x - m) / BC); cx <= Math.floor((x + m) / BC); cx++) for (let cy = Math.floor((y - m) / BC); cy <= Math.floor((y + m) / BC); cy++) if (inGrid(BG.get(gridKey(cx, cy)), x, y, m)) return true;
 			return false;
 		};
 		cell.inBuilding = inBuilding;
@@ -2003,7 +2006,7 @@ var CityLife = class {
 			const due = [...this.cells.values()].filter((c) => c.state === "pending").filter((c) => !(c.retryAt > now));
 			if (!moving && due.length && now - this.lastQuery > 400) {
 				this.lastQuery = now;
-				const by = this.gather();
+				const by = this.gather(new Set(due.map((c) => c.key)));
 				for (const c of due) {
 					const F = by.get(c.key);
 					if (F && (F.transportation.length || F.building.length || F.landcover.length)) {
@@ -2651,7 +2654,7 @@ var CityLife = class {
 		if (!this.gl) return 0;
 		let n = 0;
 		for (let round = 0; round < 3; round++) {
-			const by = this.gather();
+			const by = this.gather(new Set([...this.cells.values()].filter((c) => c.state === "pending").map((c) => c.key)));
 			for (const c of this.cells.values()) if (c.state === "pending") {
 				const F = by.get(c.key);
 				if (F && (F.transportation.length || F.building.length || F.landcover.length)) {

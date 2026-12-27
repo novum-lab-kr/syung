@@ -1,6 +1,7 @@
 import { lang } from "../i18n/index.mjs";
 import { buildingHeightM, squeezeHeight } from "../map/building_props.mjs";
 import { schoolSignName } from "../map/building_use.mjs";
+import { pickTag, splitPicked } from "../map/shops.mjs";
 import { createTileReader, createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
 import { placeLookFor } from "../lib/station_signs.mjs";
 import { cityFarFade, cityGrow, smoothstep } from "./zoom_gate.mjs";
@@ -431,9 +432,10 @@ var RoofLabels = class {
 				found.push(before);
 				continue;
 			}
+			const { base, keeps } = splitPicked(filter);
 			const points = this.readTiles(layerId, layer.source, {
 				...sourceLayer ? { sourceLayer } : {},
-				...filter ? { filter } : {}
+				...base ? { filter: base } : {}
 			}, lang(), (features) => {
 				const list = [];
 				for (const feature of features) {
@@ -443,18 +445,21 @@ var RoofLabels = class {
 					if (!text) continue;
 					const id = `${kind}|${text}|${lng.toFixed(5)},${lat.toFixed(5)}`;
 					list.push({
-						kind,
-						id,
-						x: mercX(lng),
-						y: mercY(lat),
-						text,
-						rank: Number(props.rank) || 0,
-						icon: kind === "shop" || kind === "poi" && props.class === "hospital" ? this.deps.poiKind(props) : null,
-						school: kind !== "bld" && SCHOOL.has(String(props.class))
+						tag: kind === "shop" ? pickTag(props, feature.id) : null,
+						point: {
+							kind,
+							id,
+							x: mercX(lng),
+							y: mercY(lat),
+							text,
+							rank: Number(props.rank) || 0,
+							icon: kind === "shop" || kind === "poi" && props.class === "hospital" ? this.deps.poiKind(props) : null,
+							school: kind !== "bld" && SCHOOL.has(String(props.class))
+						}
 					});
 				}
 				return list;
-			}).flat();
+			}).flat().filter(({ tag }) => !keeps || !tag || keeps(tag)).map(({ point }) => point);
 			if (key === null) this.read.delete(layerId);
 			else this.read.set(layerId, {
 				key,

@@ -1,6 +1,7 @@
 import { liveText, locale, tr, trPieces } from "../i18n/index.mjs";
 import { busLabel, busWords, placeLabel } from "../lib/place-name.mjs";
 import { afterTurn } from "../ui/heading_up.mjs";
+import { createChangedTiles } from "../map/tile_stamp.mjs";
 import { BusRenderer, busMercator, busModelScale, busPostScale, busStopGrowFrom, projectBusPoint } from "./mesh.mjs";
 import { buildBusPath, busKstHour, busLeadDistance, busMotionDistance, busPaceLead, busPathPasses, busPathSlice, busPointAt, contains, intersects, nextBusMotion, retimeBusMotion, snapBusToPath, validCoordinate } from "./motion.mjs";
 import { BusRoadNetwork, busLinePointAt, busMetresPerPixel } from "./roads.mjs";
@@ -476,14 +477,26 @@ function placeStopPosts(features, exits, view) {
 	}));
 	candidates.sort((a, b) => Number(b.f.properties.id === selected) - Number(a.f.properties.id === selected) || (a.world[0] - origin[0]) ** 2 + (a.world[1] - origin[1]) ** 2 - ((b.world[0] - origin[0]) ** 2 + (b.world[1] - origin[1]) ** 2));
 	const placed = [];
+	const at = [0, 0];
 	const fits = (world) => {
-		const points = [];
-		for (const x of [-7.5, 7.5]) for (const y of [-7.5, 7.5]) for (const z of [0, 25.5]) {
-			const p = project([world[0] + (c * x - s * y) * scale * unit, world[1] + (s * x + c * y) * scale * unit], z * scale * unit);
-			if (p) points.push(p);
+		let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+		for (let corner = 0; corner < 8; corner++) {
+			const x = corner & 4 ? 7.5 : -7.5, y = corner & 2 ? 7.5 : -7.5;
+			at[0] = world[0] + (c * x - s * y) * scale * unit;
+			at[1] = world[1] + (s * x + c * y) * scale * unit;
+			const p = project(at, (corner & 1 ? 25.5 : 0) * scale * unit);
+			if (!p) return null;
+			left = Math.min(left, p.x);
+			top = Math.min(top, p.y);
+			right = Math.max(right, p.x);
+			bottom = Math.max(bottom, p.y);
 		}
-		if (points.length !== 8) return null;
-		const rectangle = bounds(points);
+		const rectangle = [
+			left,
+			top,
+			right,
+			bottom
+		];
 		if (!intersects(rectangle, [
 			0,
 			0,
@@ -607,7 +620,8 @@ var BusLayer = class {
 		this.ridden = null;
 		this.watchId = null;
 		this.routeOnly = false;
-		this.roads = new BusRoadNetwork();
+		this.roads = new BusRoadNetwork(phone ? 8 : 32);
+		this.changedRoads = createChangedTiles(map, [["ofm", "transportation"], ["roads", "road"]]);
 		this.onRouteSelect = onRouteSelect;
 		this.onFollow = onFollow;
 		this.followedBus = followedBus;
@@ -945,7 +959,9 @@ var BusLayer = class {
 		this.visible = visibleBusRoutes(this.data, this.box, this.selectedRoute);
 		const zoom = this.map.getZoom();
 		if (zoom >= Math.min(BUS_ZOOM.buses, BUS_ROAD_LINE.from) && (this.enabled || this.check || this.chosenIds().length || zoom >= BUS_ZOOM.stops)) try {
-			this.roads.update(this.map.querySourceFeatures?.("ofm", { sourceLayer: "transportation" }) || [], this.map.querySourceFeatures?.("roads", { sourceLayer: "road" }) || []);
+			const read = this.changedRoads();
+			if (!read) this.roads.update(this.map.querySourceFeatures?.("ofm", { sourceLayer: "transportation" }) || [], this.map.querySourceFeatures?.("roads", { sourceLayer: "road" }) || []);
+			else if (read.changed.size) this.roads.update(read.features[0], read.features[1], read.keys);
 		} catch {}
 		this.exitCoordinates = this.getExitCoordinates().filter((p) => contains(this.box, p));
 		const canvas = this.map.getCanvas(), screen = this.map.project ? {

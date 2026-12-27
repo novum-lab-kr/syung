@@ -155,10 +155,11 @@ function buildSignAtlas() {
 }
 var NAME_ATLAS = {
 	size: 1024,
+	height: 2048,
 	W: 512,
 	H: 40,
 	cols: 2,
-	slots: 50
+	slots: 102
 };
 var PUBLIC_LOOK = [
 	{

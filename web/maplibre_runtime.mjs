@@ -97,6 +97,7 @@ import "./map/tile_refilter.mjs";
 import { shopName } from "./map/shops.mjs";
 import "./map/sidewalks.mjs";
 import { addBasemap as addBasemap$1, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
+import { capTileCache } from "./map/tile_cache.mjs";
 import "./map/tile_stamp.mjs";
 import { ownGpsWatch } from "./map/gps_watch.mjs";
 import { createMapTheme } from "./map/theme.mjs";
@@ -780,6 +781,10 @@ var map = new maplibregl.Map({
 		"GeolocateControl.FindMyLocation": tr("내 위치 찾기"),
 		"GeolocateControl.LocationNotAvailable": tr("내 위치를 쓸 수 없어요")
 	}
+});
+if (PHONE) capTileCache(map, {
+	roads: 8,
+	bld: 8
 });
 var rideSmooth = PHONE && !ANDROID && !location.hash.includes("noaa") ? createSmoothTarget(map.getCanvas().getContext("webgl2")) : null;
 if (rideSmooth) {
@@ -1518,8 +1523,16 @@ function xrayPlatforms(X, inV, m, unit) {
 			m
 		};
 		if (r.center && c.length > 2) {
-			const M = c.map((q) => maplibregl.MercatorCoordinate.fromLngLat(q)), cum = [0];
-			for (let j = 1; j < M.length; j++) cum.push(cum[j - 1] + Math.hypot(M[j].x - M[j - 1].x, M[j].y - M[j - 1].y));
+			let ribbon = r.ribbon;
+			if (!ribbon) {
+				const M = c.map((q) => maplibregl.MercatorCoordinate.fromLngLat(q)), cum = [0];
+				for (let j = 1; j < M.length; j++) cum.push(cum[j - 1] + Math.hypot(M[j].x - M[j - 1].x, M[j].y - M[j - 1].y));
+				ribbon = r.ribbon = {
+					M,
+					cum
+				};
+			}
+			const { M, cum } = ribbon;
 			const total = cum.at(-1), n = Math.max(1, Math.ceil(total / ((X.pieceM || 30) * m * .98)));
 			let j = 1;
 			const at = (s) => {
@@ -1554,6 +1567,7 @@ function xrayPlatforms(X, inV, m, unit) {
 	}
 	return out;
 }
+var xrayPaths = /* @__PURE__ */ new WeakMap();
 function xrayThrough(X, inV, m, unit, zoom) {
 	const out = [], T = cityBuildings.through, seen = /* @__PURE__ */ new Set();
 	if (!T) return out;
@@ -1563,7 +1577,8 @@ function xrayThrough(X, inV, m, unit, zoom) {
 		if (seen.has(e) || !e.path) continue;
 		seen.add(e);
 		n++;
-		const P = e.path.map((q) => maplibregl.MercatorCoordinate.fromLngLat(q));
+		let P = xrayPaths.get(e.path);
+		if (!P) xrayPaths.set(e.path, P = e.path.map((q) => maplibregl.MercatorCoordinate.fromLngLat(q)));
 		if (!P.some((q) => inV(q.x, q.y))) continue;
 		for (let i = 1; i < P.length; i++) {
 			const A = P[i - 1], B = P[i];

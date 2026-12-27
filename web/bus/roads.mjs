@@ -49,14 +49,15 @@ function busRoadLane(road, dir = 1) {
 	};
 }
 var BusRoadNetwork = class {
-	constructor() {
+	constructor(keep = 32) {
+		this.keep = keep;
 		this.graph = new RoadGraph();
 		this.tiles = /* @__PURE__ */ new Map();
 		this.grid = /* @__PURE__ */ new Map();
 		this.cells = /* @__PURE__ */ new Set();
 		this.version = 0;
 	}
-	update(features, areas = null) {
+	update(features, areas = null, drawn = []) {
 		const areaBy = /* @__PURE__ */ new Map();
 		for (const f of areas || []) {
 			const t = f.tile, g = f.geometry, w = Number(f.properties?.w);
@@ -93,7 +94,14 @@ var BusRoadNetwork = class {
 				});
 			}
 		}
-		let changed = false;
+		let changed = false, kept = 0;
+		for (const key of drawn) {
+			const old = groups.has(key) ? void 0 : this.tiles.get(key);
+			if (old === void 0) continue;
+			this.tiles.delete(key);
+			this.tiles.set(key, old);
+			kept++;
+		}
 		for (const [key, g] of groups) {
 			const polys = areaBy.get(key), signature = [...g.seen].sort().join("|") + (polys ? `|areas:${polys.length}` : ""), old = this.tiles.get(key);
 			this.tiles.delete(key);
@@ -126,7 +134,8 @@ var BusRoadNetwork = class {
 			this.graph.addCell(key, g.lines, box);
 			changed = true;
 		}
-		while (this.tiles.size > 32) {
+		const limit = Math.max(this.keep, groups.size + kept);
+		while (this.tiles.size > limit) {
 			const key = this.tiles.keys().next().value;
 			this.tiles.delete(key);
 			this.graph.removeCell(key);

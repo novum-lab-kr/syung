@@ -141,11 +141,7 @@ var MeshWriter = class {
 			ny = -ny;
 			nz = -nz;
 		}
-		for (const [p, s] of [
-			[a, sa],
-			[b, sb],
-			[c, sc]
-		]) this.data.push(p[0], p[1], p[2], nx, ny, nz, kind, s);
+		this.data.push(a[0], a[1], a[2], nx, ny, nz, kind, sa, b[0], b[1], b[2], nx, ny, nz, kind, sb, c[0], c[1], c[2], nx, ny, nz, kind, sc);
 	}
 	triN(a, b, c, na, nb, nc, kind, sa = 0, sb = 0, sc = 0) {
 		if (this.remap) kind = this.remap[kind] ?? kind;
@@ -183,23 +179,7 @@ var MeshWriter = class {
 			nb = rv(nb);
 			nc = rv(nc);
 		}
-		for (const [p, n, s] of [
-			[
-				a,
-				na,
-				sa
-			],
-			[
-				b,
-				nb,
-				sb
-			],
-			[
-				c,
-				nc,
-				sc
-			]
-		]) this.data.push(p[0], p[1], p[2], n[0], n[1], n[2], kind, s);
+		this.data.push(a[0], a[1], a[2], na[0], na[1], na[2], kind, sa, b[0], b[1], b[2], nb[0], nb[1], nb[2], kind, sb, c[0], c[1], c[2], nc[0], nc[1], nc[2], kind, sc);
 	}
 	quad(a, b, c, e, kind, hint, sa = 0, sb = 0, sc = 0, se = 0) {
 		this.tri(a, b, c, kind, hint, sa, sb, sc);

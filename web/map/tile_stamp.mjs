@@ -1,8 +1,8 @@
 // web/map/tile_stamp.mts
-function createTileStamp(map) {
+var createNumbers = () => {
 	const numbers = /* @__PURE__ */ new WeakMap();
 	let last = 0;
-	const numberOf = (thing) => {
+	return (thing) => {
 		let found = numbers.get(thing);
 		if (!found) {
 			found = ++last;
@@ -10,6 +10,9 @@ function createTileStamp(map) {
 		}
 		return found;
 	};
+};
+function createTileStamp(map) {
+	const numberOf = createNumbers();
 	return (sourceId) => {
 		const manager = map.style?.tileManagers?.[sourceId];
 		if (!manager?.getRenderableIds || !manager.getTileByID) return null;
@@ -61,4 +64,51 @@ function createTileReader(map) {
 		return found;
 	};
 }
-export { createTileReader, createTileStamp, joinStamps };
+var drawnTiles = (map, sourceId) => {
+	const manager = map.style?.tileManagers?.[sourceId];
+	if (!manager?.getRenderableIds || !manager.getTileByID) return null;
+	const found = /* @__PURE__ */ new Map();
+	for (const id of manager.getRenderableIds()) {
+		const tile = manager.getTileByID(id);
+		if (!tile?.tileID || !tile.querySourceFeatures) return null;
+		const { z, x, y } = tile.tileID.canonical, key = `${z}/${x}/${y}`;
+		if (!found.has(key)) found.set(key, tile);
+	}
+	return found;
+};
+function queryTiles(map, sourceId, sourceLayer, keys) {
+	const tiles = drawnTiles(map, sourceId);
+	if (!tiles) return null;
+	const features = [];
+	for (const [key, tile] of tiles) if (keys.has(key)) tile.querySourceFeatures(features, { sourceLayer });
+	return features;
+}
+function createChangedTiles(map, sources) {
+	const numberOf = createNumbers();
+	let before = /* @__PURE__ */ new Map();
+	return () => {
+		const drawn = sources.map(([sourceId]) => drawnTiles(map, sourceId)), first = drawn[0];
+		if (!first) {
+			before = /* @__PURE__ */ new Map();
+			return null;
+		}
+		const now = /* @__PURE__ */ new Map(), changed = /* @__PURE__ */ new Set();
+		for (const [key, tile] of first) {
+			if (!tile.latestFeatureIndex?.rawTileData) continue;
+			const stamp = drawn.map((tiles) => {
+				const raw = tiles?.get(key)?.latestFeatureIndex?.rawTileData;
+				return raw ? numberOf(raw) : 0;
+			}).join();
+			if (before.get(key) !== stamp) changed.add(key);
+			now.set(key, stamp);
+		}
+		const features = sources.map(([sourceId, sourceLayer]) => changed.size ? queryTiles(map, sourceId, sourceLayer, changed) ?? [] : []);
+		before = now;
+		return {
+			keys: [...now.keys()],
+			changed,
+			features
+		};
+	};
+}
+export { createChangedTiles, createTileReader, createTileStamp, joinStamps, queryTiles };
