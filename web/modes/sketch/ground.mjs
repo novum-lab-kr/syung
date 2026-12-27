@@ -1,5 +1,5 @@
 import { PEN_LINES_GLSL, groundFromScreen, penPhase } from "../../lib/pen_lines.mjs";
-import { noise, paperLift, paperSheet } from "../../lib/paper_grain.mjs";
+import { noise, noiseGrid, paperLift, paperSheet } from "../../lib/paper_grain.mjs";
 // web/modes/sketch/ground.mts
 var WASH = "watercolor-wash";
 var MOSS = "watercolor-moss";
@@ -13,19 +13,17 @@ var UNDER = [
 ];
 var SIZE = 512;
 var pixels = null;
+var byte = (value) => Math.round(Math.max(0, Math.min(1, value)) * 255);
 function washTexture(size = SIZE) {
-	const data = new Uint8Array(size * size * 4);
-	for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-		const u = x / size, v = y / size, bendU = u + .05 * (noise(u, v, 6, 1) - .5), bendV = v + .05 * (noise(u, v, 6, 2) - .5);
-		const cloud = .5 * noise(bendU, bendV, 4, 3) + .27 * noise(bendU, bendV, 9, 4) + .15 * noise(bendU, bendV, 21, 5) + .08 * noise(u, v, 47, 6);
-		const pool = noise(bendU, bendV, 5, 7) * .7 + noise(bendU, bendV, 17, 8) * .3, rim = Math.max(0, 1 - Math.abs(pool - .52) / .035) * (pool > .52 ? .45 : 1);
-		const paper = .5 * noise(u, v, 128, 9) + .5 * noise(u, v, 256, 10), dabs = noise(bendU, bendV, 13, 11) * .55 + noise(u, v, 83, 12) * .45;
-		data.set([
-			cloud,
-			rim,
-			paper,
-			dabs
-		].map((value) => Math.round(Math.max(0, Math.min(1, value)) * 255)), (y * size + x) * 4);
+	const data = new Uint8Array(size * size * 4), bendX = noiseGrid(6, 1), bendY = noiseGrid(6, 2), wide = noiseGrid(4, 3), middle = noiseGrid(9, 4), small = noiseGrid(21, 5), tiny = noiseGrid(47, 6);
+	const poolWide = noiseGrid(5, 7), poolSmall = noiseGrid(17, 8), paperWide = noiseGrid(128, 9), paperFine = noiseGrid(256, 10), dabWide = noiseGrid(13, 11), dabFine = noiseGrid(83, 12);
+	for (let y = 0, at = 0; y < size; y++) for (let x = 0; x < size; x++, at += 4) {
+		const u = x / size, v = y / size, bendU = u + .05 * (bendX(u, v) - .5), bendV = v + .05 * (bendY(u, v) - .5);
+		const pool = poolWide(bendU, bendV) * .7 + poolSmall(bendU, bendV) * .3;
+		data[at] = byte(.5 * wide(bendU, bendV) + .27 * middle(bendU, bendV) + .15 * small(bendU, bendV) + .08 * tiny(u, v));
+		data[at + 1] = byte(Math.max(0, 1 - Math.abs(pool - .52) / .035) * (pool > .52 ? .45 : 1));
+		data[at + 2] = byte(.5 * paperWide(u, v) + .5 * paperFine(u, v));
+		data[at + 3] = byte(dabWide(bendU, bendV) * .55 + dabFine(u, v) * .45);
 	}
 	return data;
 }
@@ -285,10 +283,16 @@ function strokePattern(hex, look, ink, fine = false, lines = false, wide = false
 		3,
 		5
 	].map((at) => parseInt(color.slice(at, at + 2), 16)), fill = rgb(hex), line = rgb(ink), data = new Uint8Array(ROAD_W * ROAD_H * 4);
+	const sides = (wide, fine, most, rest) => [1, 2].map((side) => {
+		const wideAt = noiseGrid(wide, side), fineAt = noiseGrid(fine, side + 4);
+		return Float64Array.from({ length: ROAD_W }, (_, x) => wideAt(x / ROAD_W, side * .37) * most + fineAt(x / ROAD_W, side * .61) * rest);
+	});
+	const raggedOf = sides(14, 52, .6, .4), swayOf = lines && fine ? sides(4, 13, .7, .3) : null;
+	const bristleAt = noiseGrid(64, 9), flowAt = look === "stain" ? noiseGrid(5, 21) : null;
 	for (let y = 0; y < ROAD_H; y++) for (let x = 0; x < ROAD_W; x++) {
-		const u = x / ROAD_W, side = y < ROAD_H / 2 ? 1 : 2, edge = Math.min(y + .5, ROAD_H - y - .5) / ROAD_H;
-		const ragged = noise(u, side * .37, 14, side) * .6 + noise(u, side * .61, 52, side + 4) * .4, bristle = noise(u, y / ROAD_H, 64, 9);
-		const sway = lines && fine ? noise(u, side * .37, 4, side) * .7 + noise(u, side * .61, 13, side + 4) * .3 : ragged;
+		const u = x / ROAD_W, edge = Math.min(y + .5, ROAD_H - y - .5) / ROAD_H;
+		const ragged = raggedOf[y < ROAD_H / 2 ? 0 : 1][x], bristle = bristleAt(u, y / ROAD_H);
+		const sway = swayOf ? swayOf[y < ROAD_H / 2 ? 0 : 1][x] : ragged;
 		let alpha = 1, color = fill;
 		if (look === "pen") {
 			const at = fine ? .03 + (lines ? .018 : .025) * sway : .07 + .03 * ragged, width = wide ? .0055 : fine ? .009 : .03;
@@ -296,7 +300,7 @@ function strokePattern(hex, look, ink, fine = false, lines = false, wide = false
 			if (Math.abs(edge - at) < width) color = line.map((value, i) => value + (fill[i] - value) * (.05 + .3 * bristle));
 		} else if (look === "plain") alpha = edge < (fine ? .06 : .135) ? 0 : 1;
 		else if (look === "stain") {
-			const deep = edge < .17 + .07 * ragged, flow = noise(u, .5, 5, 21);
+			const deep = edge < .17 + .07 * ragged, flow = flowAt(u, .5);
 			alpha = Math.max(0, Math.min(1, (edge - .01 - .07 * ragged) / .09 + (bristle - .5) * .5)) * (.8 + .2 * flow);
 			color = fill.map((value, i) => (value + ([
 				251,
@@ -307,7 +311,9 @@ function strokePattern(hex, look, ink, fine = false, lines = false, wide = false
 			const start = look === "soft" ? .02 : .015, reach = look === "soft" ? .3 : .12;
 			alpha = Math.max(0, Math.min(1, (edge - start - reach * ragged) / (look === "soft" ? .2 : .05) + (bristle - .5) * .8)) * (look === "soft" ? .5 : .97);
 		}
-		data.set([...color.map((value) => Math.min(255, Math.round(value * alpha))), Math.round(alpha * 255)], (y * ROAD_W + x) * 4);
+		const at = (y * ROAD_W + x) * 4;
+		for (let i = 0; i < 3; i++) data[at + i] = Math.min(255, Math.round(color[i] * alpha));
+		data[at + 3] = Math.round(alpha * 255);
 	}
 	return {
 		width: ROAD_W,

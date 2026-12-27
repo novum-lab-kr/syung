@@ -77,7 +77,7 @@ var StaticLayer = class {
 		this.at = now;
 		return true;
 	}
-	restore() {
+	restore(how = "whole") {
 		const gl = this.gl;
 		if (!this.prog) {
 			const sh = (type, src) => {
@@ -107,18 +107,31 @@ var StaticLayer = class {
 		gl.bindTexture(gl.TEXTURE_2D, this.color);
 		gl.activeTexture(gl.TEXTURE1);
 		gl.bindTexture(gl.TEXTURE_2D, this.depth);
-		gl.disable(gl.BLEND);
 		gl.disable(gl.CULL_FACE);
 		gl.enable(gl.DEPTH_TEST);
-		gl.depthFunc(gl.ALWAYS);
-		gl.depthMask(true);
 		gl.colorMask(true, true, true, true);
+		if (how === "over") {
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+			gl.depthFunc(gl.LEQUAL);
+			gl.depthMask(false);
+		} else if (how === "erase") {
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+			gl.depthFunc(gl.ALWAYS);
+			gl.depthMask(false);
+		} else {
+			gl.disable(gl.BLEND);
+			gl.depthFunc(gl.ALWAYS);
+			gl.depthMask(true);
+		}
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 		gl.bindTexture(gl.TEXTURE_2D, null);
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindTexture(gl.TEXTURE_2D, null);
 		gl.bindVertexArray(null);
 		gl.depthFunc(gl.LEQUAL);
+		gl.depthMask(true);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		return true;

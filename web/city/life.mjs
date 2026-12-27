@@ -1135,36 +1135,43 @@ var CityLife = class {
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	}
-	paintTrees(gl, view, groups) {
+	paintTrees(gl, view, groups, depth = false) {
 		const brush = this.sketchTrees ||= new SketchTrees(gl, compileProgram);
 		brush.begin(gl, view);
 		let last = NaN;
-		for (const [at, [list, keep]] of groups.entries()) for (const [cell, bin, first, count] of list) {
-			const own = this.fresh.get(cell)?.[at] ?? keep;
-			if (own !== last) brush.keep(gl, last = own);
-			gl.bindBuffer(gl.ARRAY_BUFFER, bin.b);
-			for (const [loc, size, off] of [
-				[
-					3,
-					4,
-					0
-				],
-				[
-					4,
-					4,
-					16
-				],
-				[
-					5,
-					1,
-					32
-				]
-			]) {
-				gl.enableVertexAttribArray(loc);
-				gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 36, first * 36 + off);
-				gl.vertexAttribDivisor(loc, 1);
+		const pass = () => {
+			for (const [at, [list, keep]] of groups.entries()) for (const [cell, bin, first, count] of list) {
+				const own = this.fresh.get(cell)?.[at] ?? keep;
+				if (own !== last) brush.keep(gl, last = own);
+				gl.bindBuffer(gl.ARRAY_BUFFER, bin.b);
+				for (const [loc, size, off] of [
+					[
+						3,
+						4,
+						0
+					],
+					[
+						4,
+						4,
+						16
+					],
+					[
+						5,
+						1,
+						32
+					]
+				]) {
+					gl.enableVertexAttribArray(loc);
+					gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 36, first * 36 + off);
+					gl.vertexAttribDivisor(loc, 1);
+				}
+				gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
 			}
-			gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+		};
+		pass();
+		if (depth) {
+			brush.depthOnly(gl);
+			pass();
 		}
 		brush.end(gl);
 	}
@@ -1361,16 +1368,23 @@ var CityLife = class {
 		]);
 		return out;
 	}
+	sourcesReady() {
+		try {
+			return [
+				"ofm",
+				"bld",
+				"roads"
+			].every((id) => this.map.isSourceLoaded?.(id) !== false);
+		} catch {
+			return false;
+		}
+	}
 	gather(keys = /* @__PURE__ */ new Set()) {
 		const map = this.map, by = /* @__PURE__ */ new Map(), key = (f) => {
 			const t = f.tile;
 			return t ? `${t.z}/${t.x}/${t.y}` : "";
 		};
-		try {
-			if (map.isSourceLoaded?.("ofm") === false || map.isSourceLoaded?.("bld") === false || map.isSourceLoaded?.("roads") === false) return by;
-		} catch {
-			return by;
-		}
+		if (!this.sourcesReady()) return by;
 		const ask = (source, sourceLayer) => queryTiles(map, source, sourceLayer, keys) ?? map.querySourceFeatures(source, { sourceLayer });
 		for (const layer of [
 			"transportation",
@@ -2020,7 +2034,7 @@ var CityLife = class {
 			this.building = null;
 			for (const cell of [...this.cells.values()]) this.dropCell(cell);
 		}
-		const doS = opts.part !== "moving", doM = opts.part !== "static";
+		const doT = opts.part === "trees", doS = opts.part !== "moving" && !doT, doM = opts.part !== "static" && !doT;
 		const sketch = (opts.look || this.pack).props.toy?.sketch;
 		this.useInk(gl, !!sketch);
 		const look = opts.look || this.pack, LU = opts.units && opts.lifeUnits || null;
@@ -2048,6 +2062,7 @@ var CityLife = class {
 			box[2] + pad,
 			box[3] + pad
 		];
+		const view = bounds.join();
 		if (doS) {
 			const need = this.needed(vbox), wanted = /* @__PURE__ */ new Set();
 			for (const [key, x, y] of need) {
@@ -2061,10 +2076,16 @@ var CityLife = class {
 					tries: 0
 				});
 			}
-			const due = [...this.cells.values()].filter((c) => c.state === "pending").filter((c) => !(c.retryAt > now));
+			const pending = [...this.cells.values()].filter((c) => c.state === "pending");
+			for (const c of pending) if (c.absent && c.absent !== view) {
+				c.absent = "";
+				c.missed = 0;
+				c.retryAt = 0;
+			}
+			const due = pending.filter((c) => !(c.retryAt > now));
 			if (!moving && due.length && now - this.lastQuery > 400) {
 				this.lastQuery = now;
-				const by = this.gather(new Set(due.map((c) => c.key)));
+				const by = this.gather(new Set(due.map((c) => c.key))), came = by.size > 0 || [...this.cells.values()].some((c) => c.state !== "pending"), loading = !this.sourcesReady() || this.map.areTilesLoaded?.() === false, settled = came && !loading;
 				for (const c of due) {
 					const F = by.get(c.key);
 					if (F && (F.transportation.length || F.building.length || F.landcover.length)) {
@@ -2077,8 +2098,17 @@ var CityLife = class {
 						c.bare = true;
 						this.spotsChanged();
 					} else {
-						c.tries++;
-						c.retryAt = now + Math.min(8e3, 400 * 2 ** Math.min(c.tries, 5));
+						if (loading) c.retryAt = now + 800;
+						else {
+							c.tries++;
+							c.retryAt = now + Math.min(8e3, 400 * 2 ** Math.min(c.tries, 5));
+						}
+						c.missed = settled ? (c.missed ?? 0) + 1 : 0;
+						if (c.missed === 1) c.retryAt = now + 800;
+						if (c.missed >= 2) {
+							c.absent = view;
+							c.retryAt = now + 6e4;
+						}
 					}
 				}
 			}
@@ -2108,7 +2138,7 @@ var CityLife = class {
 			}
 			this.lastFrame = now;
 		}
-		const stillBuilding = [...this.cells.values()].some((c) => c.state === "building" || c.state === "pending" && !(c.box[2] < box[0] || c.box[0] > box[2] || c.box[3] < box[1] || c.box[1] > box[3])), waiting = [...this.cells.values()].filter((c) => c.state === "pending").length;
+		const stillBuilding = [...this.cells.values()].some((c) => c.state === "building" || c.state === "pending" && c.absent !== view && !(c.box[2] < box[0] || c.box[0] > box[2] || c.box[3] < box[1] || c.box[1] > box[3])), waiting = [...this.cells.values()].filter((c) => c.state === "pending").length;
 		const MT = this.M;
 		MT.set(matrix);
 		for (let r = 0; r < 4; r++) MT[12 + r] = matrix[r] * O.x + matrix[4 + r] * O.y + matrix[12 + r];
@@ -2152,7 +2182,7 @@ var CityLife = class {
 		gl.disable(gl.BLEND);
 		gl.disable(gl.CULL_FACE);
 		const treeGrow = look.props.toy?.withBuildings ? cityGrow(phone, zoom) : 1;
-		if (doS && fadePark > 0 && treeGrow > 0) {
+		if ((doS || doT) && fadePark > 0 && treeGrow > 0) {
 			const toy = look.props.toy, T = toy ? look.props.trees : pack.props.trees, far = toy?.far, farK = far ? 1 - smooth(far.zoom[0], far.zoom[1], zoom) : 0, near = toy?.near, nearK = near ? Math.max(0, Math.min(1, (zoom - near.zoom[0]) / (near.zoom[1] - near.zoom[0]))) : 0, treeK = (toy?.tree ?? 1) * (far ? 1 + (far.grow - 1) * farK : 1) * (near ? near.size ** nearK : 1), cap = T.maxVisible[phone ? "phone" : "desktop"], draws = [], pdraws = [];
 			let nS = 0, nP = 0;
 			for (const c of ready) {
@@ -2179,25 +2209,27 @@ var CityLife = class {
 			};
 			const pal = T.colors[theme].map((hex) => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0] + (1 - lit[0]) * farK, lit[1] * (1 - farK)] : lit;
 			const treeFade = (fade) => far && fade < .35 ? 0 : Math.min(fade, treeGrow) * treeK;
-			if (toy?.sketch) this.flatTrees = draws.length + pdraws.length > 0;
+			if (toy?.sketch && doS) this.flatTrees = draws.length + pdraws.length > 0;
 			if (toy?.sketch) {
-				const paint = () => this.paintTrees(gl, {
-					matrix: MT,
-					mu: MU,
-					fade: [treeFade(fadeStreet), treeFade(fadePark)],
-					keep: 1,
-					bearing,
-					pitch: opts.pitch ?? 50,
-					colors: pal.flat(),
-					trunk,
-					dark,
-					pen: toy.sketch === "pen",
-					ink: toy.sketch === "ink",
-					mpp: MPP(zoom)
-				}, [[draws, keepS], [pdraws, keepP]]);
-				if (opts.treesLater) this.treesLater = paint;
-				else paint();
-			} else {
+				if (!(doS && opts.holdFlat)) {
+					const paint = () => this.paintTrees(gl, {
+						matrix: MT,
+						mu: MU,
+						fade: [treeFade(fadeStreet), treeFade(fadePark)],
+						keep: 1,
+						bearing,
+						pitch: opts.pitch ?? 50,
+						colors: pal.flat(),
+						trunk,
+						dark,
+						pen: toy.sketch === "pen",
+						ink: toy.sketch === "ink",
+						mpp: MPP(zoom)
+					}, [[draws, keepS], [pdraws, keepP]], doT);
+					if (opts.treesLater && !doT) this.treesLater = paint;
+					else paint();
+				}
+			} else if (doS) {
 				const shadows = !dark && (sun ? sun.elevation > 2 : true) && zoom >= 15.5, trunkR = Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom));
 				let room = 0;
 				for (const [, , , n] of draws) room += n;
@@ -2285,6 +2317,17 @@ var CityLife = class {
 					pass(0);
 				}
 			}
+		}
+		if (doT) {
+			gl.bindVertexArray(null);
+			gl.bindBuffer(gl.ARRAY_BUFFER, null);
+			gl.depthMask(true);
+			gl.depthFunc(gl.LEQUAL);
+			gl.enable(gl.DEPTH_TEST);
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+			gl.disable(gl.CULL_FACE);
+			return;
 		}
 		const NL = dark && opts.night?.lights ? (look.night || pack.night)?.lights : null, fadePool = NL?.lampPool ? smooth(NL.lampPool.lod[0], NL.lampPool.lod[1], zoom) : fadeLamp;
 		const lampDraws = [];

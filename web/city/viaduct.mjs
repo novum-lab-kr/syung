@@ -1267,6 +1267,7 @@ var CityViaduct = class {
 		const budget = moving ? V.performance.buildMsMoving : V.performance.buildMs, time = () => performance.now() - t0 < budget;
 		const gapTrack = this.gapTrack, wantDet = zoom >= (gapTrack ? Math.min(V.lod.beds, gapTrack.lineTopZoom[0]) : V.lod.beds) && !V.aqueduct, wantTies = wantDet && !!gapTrack && zoom >= gapTrack.tieZoom, wantPiers = zoom >= V.lod.piers && !!life, solo = selected !== "all", draw = [], plats = [], exitsDraw = [];
 		let pending = false, piers = 0, open = 0, levelsOn = 0;
+		const retry = (a) => !!a.partial && a.gen !== life?.spotGen && (!life?._animS || now - a.at > 1500 * 2 ** Math.min(a.tries || 0, 5));
 		this.levelsOf();
 		const J = this.journeyFocus(journey);
 		for (const e of this.edgeList()) {
@@ -1304,10 +1305,12 @@ var CityViaduct = class {
 			if (wantPiers) {
 				const k = "pier:" + e.id;
 				let c = this.kept(k, e, time());
-				if (c && c.partial && now - c.at > 1500 * 2 ** Math.min(c.tries || 0, 5) && time()) {
-					this.pierTries = (c.tries || 0) + 1;
-					this.del(k);
-					c = null;
+				if (c && retry(c)) {
+					if (time()) {
+						this.pierTries = (c.tries || 0) + 1;
+						this.del(k);
+						c = null;
+					} else pending = true;
 				}
 				if (!c) {
 					if (time()) {
@@ -1315,6 +1318,7 @@ var CityViaduct = class {
 						c = this.put(k, buildPiers(rows, sp.spots, e.eo, V, e.flags, H));
 						c.cut = !!this.gapsOf(e)?.length;
 						c.partial = sp.unknown;
+						c.gen = life.spotGen;
 						c.at = now;
 						c.count = sp.spots.length;
 						c.spots = sp.spots;
@@ -1360,12 +1364,14 @@ var CityViaduct = class {
 			if (!wantExits) continue;
 			const ek = "ex:" + key + (solo ? ":s" : ":a") + (exitDetail ? ":d" : "");
 			let x = this.get(ek);
-			if (x && x.partial && now - x.at > 1500 * 2 ** Math.min(x.tries || 0, 5) && time()) {
-				const tries = (x.tries || 0) + 1;
-				this.del(ek);
-				this.exitLayouts.delete(key + (solo ? ":s" : ":a"));
-				x = null;
-				this.exitTries = tries;
+			if (x && retry(x)) {
+				if (time()) {
+					const tries = (x.tries || 0) + 1;
+					this.del(ek);
+					this.exitLayouts.delete(key + (solo ? ":s" : ":a"));
+					x = null;
+					this.exitTries = tries;
+				} else pending = true;
 			}
 			if (!x) {
 				if (time()) {
@@ -1381,6 +1387,7 @@ var CityViaduct = class {
 					if (lay && lay.items.length) {
 						x = this.put(ek, buildExits(lay, p.row, rect.offset || 0, V, exitDetail));
 						x.partial = lay.unknown;
+						x.gen = life.spotGen;
 						x.at = now;
 						x.count = lay.items.filter((q) => !q.skip).length;
 						x.skipped = lay.items.filter((q) => q.skip).length;

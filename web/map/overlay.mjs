@@ -158,8 +158,9 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		return null;
 	};
 	let avatar = null, rides = null, night = null, festoon = null, cityLife = null, ridePlacement = null, bloom = null, pixels = null;
-	let statik = null, lastKey = null, mapFrame = false;
+	let statik = null, treeLayer = null, lastKey = null, mapFrame = false, treeWait = false, viaWait = false, stirred = 0;
 	const STATIC_MAX_MS = 2e3;
+	const STATIC_QUIET_MS = 500;
 	const lifeNow = () => {
 		if (!cityLife) {
 			cityLife = new CityLife({
@@ -172,7 +173,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		}
 		return cityLife;
 	};
-	const lifeDraw = (S, M, part) => {
+	const lifeDraw = (S, M, part, holdFlat = false) => {
 		const b = map.getBounds(), A = maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()), B = maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()), m = map.getCanvas();
 		lifeNow().render(gl, M, {
 			peopleDeck: S.city.heritage ? live.cityLandmarks?.mon?.deck ?? null : null,
@@ -203,6 +204,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			moving: map.isMoving(),
 			sun: sunPosition(),
 			part,
+			holdFlat,
 			treesLater: !!cityPack()?.props.toy?.sketch
 		});
 	};
@@ -261,6 +263,8 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 				statik = null;
 				delete window.__subwayWebGL.staticLayer;
 			}
+			treeLayer?.dispose();
+			treeLayer = null;
 			lastKey = null;
 			return null;
 		}
@@ -284,16 +288,25 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		];
 		const same = !!lastKey && lastKey.length === key.length && lastKey.every((v, i) => Object.is(v, key[i]));
 		lastKey = key;
-		if (mapFrame || !same || map.isMoving() || smooth?.on || cityLife?.flatTrees) {
+		if (mapFrame || !same || map.isMoving() || smooth?.on || cityLife?.flatTrees && treeLayer?.broken) {
 			statik?.invalidate();
+			stirred = performance.now();
 			return null;
+		}
+		if (treeWait) {
+			if (cityLife?._animS || viaWait) {
+				statik?.invalidate();
+				return null;
+			}
+			treeWait = false;
 		}
 		if (!statik) {
 			statik = new StaticLayer(gl);
 			window.__subwayWebGL.staticLayer = statik;
 		}
 		if (statik.broken) return null;
-		return statik.has(key, c.width, c.height) && performance.now() - statik.at < STATIC_MAX_MS ? "reuse" : "build";
+		if (statik.has(key, c.width, c.height) && performance.now() - statik.at < STATIC_MAX_MS) return "reuse";
+		return performance.now() - stirred < STATIC_QUIET_MS ? null : "build";
 	};
 	live.drawTrains = () => {
 		live.frameStats.trains++;
@@ -313,23 +326,57 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		const pd = map.painter.transform.getProjectionDataForCustomLayer(true);
 		if (cityOn() && live.cityBuildings) live.cityBuildings.setXray(S.city.xray ? cityXrayTargets() : null);
 		let cache = staticFrame(S, park, pd.mainMatrix);
+		const monOk = S.city.heritage && !!live.cityLandmarks && !live.night.bloom && !(S.map.pixel.enabled && S.map.pixel.palette !== "none");
+		let flat = false;
 		if (cache === "build") {
-			lifeDraw(S, pd.mainMatrix, "static");
-			if (cityLife.flatTrees) {
-				statik.invalidate();
-				cache = null;
-				gl.depthMask(true);
-				gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-			}
-		}
-		const monStatic = !!cache && S.city.heritage && !!live.cityLandmarks && !live.night.bloom && !(S.map.pixel.enabled && S.map.pixel.palette !== "none");
-		if (cache === "build") {
+			lifeDraw(S, pd.mainMatrix, "static", true);
 			const pending = K !== "ground" && viaductDraw(pd.mainMatrix, "still");
 			landmarksDraw(S, pd.mainMatrix);
-			if (monStatic) monumentsDraw(pd.mainMatrix);
-			if (!pending && !cityLife._animS) statik.snapshot(lastKey, c.width, c.height, performance.now());
-			else statik.invalidate();
-		} else if (cache === "reuse") statik.restore();
+			if (monOk) monumentsDraw(pd.mainMatrix);
+			const kept = !pending && !cityLife._animS && statik.snapshot(lastKey, c.width, c.height, performance.now());
+			if (!kept) statik.invalidate();
+			if (cityLife.flatTrees) {
+				const wipe = () => {
+					gl.depthMask(true);
+					gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+				}, keep = () => treeLayer.snapshot(lastKey, c.width, c.height, performance.now());
+				if (kept) {
+					treeLayer ??= new StaticLayer(gl);
+					let deck = K === "ground";
+					if (!deck) {
+						wipe();
+						live.cityBuildings.drawDepth(gl, pd.mainMatrix);
+						viaductDraw(pd.mainMatrix, "still");
+						deck = keep();
+					}
+					if (deck) {
+						wipe();
+						live.cityBuildings.drawDepth(gl, pd.mainMatrix);
+						landmarksDraw(S, pd.mainMatrix);
+						if (monOk) monumentsDraw(pd.mainMatrix);
+						gl.colorMask(true, true, true, true);
+						gl.clear(gl.COLOR_BUFFER_BIT);
+						lifeDraw(S, pd.mainMatrix, "trees");
+						if (K !== "ground") treeLayer.restore("erase");
+						flat = keep();
+					}
+				}
+				wipe();
+				if (flat) statik.restore();
+				else {
+					treeWait = !kept;
+					statik.invalidate();
+					cache = null;
+				}
+			} else if (treeLayer) {
+				treeLayer.dispose();
+				treeLayer = null;
+			}
+		} else if (cache === "reuse") {
+			statik.restore();
+			flat = !!treeLayer?.has(lastKey, c.width, c.height);
+		}
+		const monStatic = !!cache && monOk;
 		const drawn = cityOn() && live.cityBuildings ? live.cityBuildings.drawDepth(gl, pd.mainMatrix, !!cache) : walls.draw(pd.mainMatrix), behind = drawn && !cityOn() ? 1 - bld3dOpacity(S) : 0;
 		if (cityOn() && live.cityBuildings?.xr?.fading) trainFrameSoon(0);
 		if (park && live.kitReady && coasterGeo.bld?.towers?.length) {
@@ -401,10 +448,15 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		const brush = S.city.enabled && !!cityPack()?.props.toy?.sketch;
 		live.busLayer?.render(gl, pd.mainMatrix, behind, brush);
 		if (brush) {
-			cityLife?.paintLater(gl);
+			if (flat) treeLayer.restore("over");
+			else cityLife?.paintLater(gl);
 			live.busLayer?.paintStops();
 		}
-		if (K !== "ground" && (!cache || cityViaduct.aqueduct)) viaductDraw(pd.mainMatrix, cache ? "water" : void 0);
+		viaWait = false;
+		if (K !== "ground" && (!cache || cityViaduct.aqueduct)) {
+			const pending = viaductDraw(pd.mainMatrix, cache ? "water" : void 0);
+			viaWait = !cache && pending;
+		}
 		if (S.city.enabled && !cache && !early) landmarksDraw(S, pd.mainMatrix);
 		coasterTrack.render(gl, pd.mainMatrix, behind);
 		layer.render(gl, {

@@ -27,6 +27,15 @@ function noise(u, v, cells, seed) {
 	const at = (i, j) => hash((i % cells + cells) % cells, (j % cells + cells) % cells, seed);
 	return (at(col, row) * (1 - sx) + at(col + 1, row) * sx) * (1 - sy) + (at(col, row + 1) * (1 - sx) + at(col + 1, row + 1) * sx) * sy;
 }
+function noiseGrid(cells, seed) {
+	const table = new Float64Array(cells * cells), wrap = (at) => at >= 0 && at < cells ? at : (at % cells + cells) % cells;
+	for (let row = 0; row < cells; row++) for (let col = 0; col < cells; col++) table[row * cells + col] = hash(col, row, seed);
+	return (u, v) => {
+		const x = u * cells, y = v * cells, col = Math.floor(x) | 0, row = Math.floor(y) | 0, fx = x - col, fy = y - row, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+		const left = wrap(col), right = wrap(col + 1), top = wrap(row) * cells, below = wrap(row + 1) * cells;
+		return (table[top + left] * (1 - sx) + table[top + right] * sx) * (1 - sy) + (table[below + left] * (1 - sx) + table[below + right] * sx) * sy;
+	};
+}
 function paperTexture(size = SIZE) {
 	const data = new Uint8Array(size * size * 4), height = new Float32Array(size * size), fibre = new Float32Array(size * size), wrap = (value) => (value % size + size) % size;
 	for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -112,4 +121,4 @@ function wirePaper(gl, program) {
 	gl.uniform3f(gl.getUniformLocation(program, "u_paperFit"), 350 * ratio, bumpMean, hairMean);
 	gl.useProgram(before);
 }
-export { PAPER, PAPER_GLSL, noise, paperLift, paperSheet, paperTexture, wirePaper };
+export { PAPER, PAPER_GLSL, noise, noiseGrid, paperLift, paperSheet, paperTexture, wirePaper };

@@ -141,9 +141,15 @@ var SketchTrees = class {
 	keep(gl, value) {
 		gl.uniform1f(this.u.u_keep, value);
 	}
+	depthOnly(gl) {
+		gl.disable(gl.BLEND);
+		gl.depthMask(true);
+		gl.colorMask(false, false, false, false);
+	}
 	end(gl) {
 		gl.depthMask(true);
 		gl.disable(gl.BLEND);
+		gl.colorMask(true, true, true, true);
 	}
 	dispose(gl) {
 		gl.deleteProgram(this.p);
