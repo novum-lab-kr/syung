@@ -12,6 +12,16 @@ export function noise(u:number, v:number, cells:number, seed:number):number {
   const at = (i:number, j:number) => hash(((i % cells) + cells) % cells, ((j % cells) + cells) % cells, seed);
   return (at(col, row) * (1 - sx) + at(col + 1, row) * sx) * (1 - sy) + (at(col, row + 1) * (1 - sx) + at(col + 1, row + 1) * sx) * sy;
 }
+// 같은 값 잡음을 한 장 통째로 셈할 때: 칸 모서리 값을 표로 만들어 읽는다(화소마다 다시 셈하면 켤 때 한꺼번에 걸린다)
+export function noiseGrid(cells:number, seed:number):(u:number, v:number) => number {
+  const table = new Float64Array(cells * cells), wrap = (at:number) => at >= 0 && at < cells ? at : ((at % cells) + cells) % cells;
+  for (let row = 0; row < cells; row++) for (let col = 0; col < cells; col++) table[row * cells + col] = hash(col, row, seed);
+  return (u, v) => {
+    const x = u * cells, y = v * cells, col = Math.floor(x) | 0, row = Math.floor(y) | 0, fx = x - col, fy = y - row, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const left = wrap(col), right = wrap(col + 1), top = wrap(row) * cells, below = wrap(row + 1) * cells;
+    return (table[top + left]! * (1 - sx) + table[top + right]! * sx) * (1 - sy) + (table[below + left]! * (1 - sx) + table[below + right]! * sx) * sy;
+  };
+}
 // 도화지 한 장(색 펜): R 요철(오돌토돌한 결 · 왼쪽 위에서 빛을 조금 받는다 · 가운데 .5) · G 섬유(짧고 휜 실 · 0 없음). 켤 때 한 번만 셈하고 사방으로 이어진다
 export function paperTexture(size = SIZE):Uint8Array {
   const data = new Uint8Array(size * size * 4), height = new Float32Array(size * size), fibre = new Float32Array(size * size), wrap = (value:number) => ((value % size) + size) % size;

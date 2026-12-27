@@ -140,11 +140,13 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
   let avatar:AvatarRenderer | null=null,rides:RideLayer | null=null,night:(NightLayer & { trackSrc?:unknown }) | null=null,festoon:FestoonLayer | null=null,cityLife:CityLife | null=null,ridePlacement:CoasterRidePlacement | null=null,bloom:NightBloom | null=null,pixels:PixelPalette | null=null;   // bloom: 밤 빛 번짐(도시 모드 · 다크에서만, 나가면 치운다)   // coaster: checked ride sites; cityLife: city-life's props
   // 정적 층 캐시(심시티 성능 ⑤ — map/static_layer.mts): 카메라가 멈춘 타이머 장에서는 도시 생활의 정적 몫 · 고가 · 랜드마크를 담아 둔 것으로 되살리고,
   // 건물은 지우개(깊이 + 색 0)로 그 위에, 움직이는 것(차 · 사람 · 버스 · 열차 …)만 새로 그린다. 지도가 다시 그린 장 · 카메라가 움직인 장 · 공원은 지금 길 그대로
-  let statik:StaticLayer | null=null,lastKey:unknown[] | null=null,mapFrame=false;
+  // 붓 그림 나무(스케치 · 수채화 — 깊이를 안 쓴다)는 건물 지우개가 건물 앞 것까지 지우므로 둘째 층(treeLayer)에 색 + 깊이로 따로 담아, 차 · 버스 다음에 깐다(2026-12-26 · 차례 2026-12-28)
+  let statik:StaticLayer | null=null,treeLayer:StaticLayer | null=null,lastKey:unknown[] | null=null,mapFrame=false,treeWait=false,viaWait=false,stirred=0;   // treeWait: 붓 그림 나무 장인데 짓는 중이라 못 담았다 — 다 지어질 때까지 지금 길(viaWait: 그 장의 고가가 짓는 중)
   const STATIC_MAX_MS=2000;   // 멈춰 있어도 이만큼 지나면 정적을 새로 그린다(교각 재시도 · 화면 밖 칸 묻기 같은 속사정이 따라오게)
+  const STATIC_QUIET_MS=500;   // 지도가 이만큼 조용한 뒤에 정적을 담는다
   const lifeNow=()=>{if(!cityLife){cityLife=new CityLife({pack:CITY_STYLE,exits:()=>Object.values(exitPillars.d.getExits()).flat() as unknown as XY[],deck:(x,y,r)=>cityViaduct.deckProbe(x,y,r)});cityLife.init(gl,maplibregl,map as unknown as LifeMap);window.__subwayWebGL.cityLife=cityLife}return cityLife};
-  const lifeDraw=(S:OverlaySettings,M:ArrayLike<number>,part?:LifeOptions['part'])=>{const b=map.getBounds(),A=maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()),B=maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()),m=map.getCanvas();
-    lifeNow().render(gl,M,{peopleDeck:S.city.heritage?live.cityLandmarks?.mon?.deck??null:null,treeKeepOut:S.city.heritage?live.cityLandmarks?.mon?.inPalace??null:null,look:cityPack(),night:live.night,now:performance.now(),zoom:map.getZoom(),bearing:map.getBearing(),dark:effectiveTheme()==='dark',tone:S.city.tone,lampPool:S.city.lampPool,cars:S.city.life.cars,crossings:S.city.life.crossings,people:true,units:S.city.life.units,lifeUnits:lifeUnitsFor(gl,S) as LifeOptions['lifeUnits'],phone:PHONE,reducedMotion:REDUCED.matches,pixelRatio:c.width/Math.max(1,m.clientWidth),bounds:[A.x,B.y,B.x,A.y],mapOn:true,moving:map.isMoving(),sun:sunPosition(),part,treesLater:!!cityPack()?.props.toy?.sketch})};
+  const lifeDraw=(S:OverlaySettings,M:ArrayLike<number>,part?:LifeOptions['part'],holdFlat=false)=>{const b=map.getBounds(),A=maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()),B=maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()),m=map.getCanvas();
+    lifeNow().render(gl,M,{peopleDeck:S.city.heritage?live.cityLandmarks?.mon?.deck??null:null,treeKeepOut:S.city.heritage?live.cityLandmarks?.mon?.inPalace??null:null,look:cityPack(),night:live.night,now:performance.now(),zoom:map.getZoom(),bearing:map.getBearing(),dark:effectiveTheme()==='dark',tone:S.city.tone,lampPool:S.city.lampPool,cars:S.city.life.cars,crossings:S.city.life.crossings,people:true,units:S.city.life.units,lifeUnits:lifeUnitsFor(gl,S) as LifeOptions['lifeUnits'],phone:PHONE,reducedMotion:REDUCED.matches,pixelRatio:c.width/Math.max(1,m.clientWidth),bounds:[A.x,B.y,B.x,A.y],mapOn:true,moving:map.isMoving(),sun:sunPosition(),part,holdFlat,treesLater:!!cityPack()?.props.toy?.sketch})};
   // 고가. 아직 짓는 중이면 true
   const viaductDraw=(M:ArrayLike<number>,part?:'still'|'water')=>{   // part: 조선 수로를 나눠 그릴 때(정적 캐시 장 — 'still' 물 빼고 · 'water' 흐르는 물만)
     const b=map.getBounds(),A=maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest()),B=maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast()),zoom=map.getZoom();
@@ -157,12 +159,14 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
   // 이번 장의 길: 'reuse' 담아 둔 정적을 되살림 · 'build' 정적을 그려 담음 · null 지금 길(차례 그대로)
   const staticFrame=(S:OverlaySettings,park:boolean,M:ArrayLike<number>):'reuse' | 'build' | null=>{
     const city=S.city.enabled&&!park&&cityOn()&&!!live.cityBuildings;
-    if(!city){if(statik){statik.dispose();statik=null;delete window.__subwayWebGL.staticLayer}lastKey=null;return null}
+    if(!city){if(statik){statik.dispose();statik=null;delete window.__subwayWebGL.staticLayer}treeLayer?.dispose();treeLayer=null;lastKey=null;return null}
     const n=live.night,sun=sunPosition(),key=[...Array.from(M),c.width,c.height,S,effectiveTheme(),Math.round((sun?.azimuth??0)*2),Math.round((sun?.elevation??0)*2),cityPack(),n.lights,n.ground,n.bloom,n.N,live.selected,journeyMap.journeyRides(),S.city.heritage?live.cityLandmarks?.mon?.inPalace??null:null,REDUCED.matches];   // (월대 deck 은 사람만 쓰고 부를 때마다 새 객체라 넣지 않는다)
     const same=!!lastKey&&lastKey.length===key.length&&lastKey.every((v,i)=>Object.is(v,key[i]));lastKey=key;
-    if(mapFrame||!same||map.isMoving()||smooth?.on||cityLife?.flatTrees){statik?.invalidate();return null}   // 지도가 다시 그린 장(타일 …) · 카메라가 움직인 장 · 매끈한 그림판에 그리는 장(담는 깊이 형식이 화면과 다르다) · 붓 그림 나무가 있는 장(깊이를 안 써서 건물 지우개가 건물 앞 나무까지 지운다 — 멈추면 나무가 사라지고 움직이면 돌아왔다 · 2026-12-26)
+    if(mapFrame||!same||map.isMoving()||smooth?.on||cityLife?.flatTrees&&treeLayer?.broken){statik?.invalidate();stirred=performance.now();return null}   // 지도가 다시 그린 장(타일 …) · 카메라가 움직인 장 · 매끈한 그림판에 그리는 장(담는 깊이 형식이 화면과 다르다) · 붓 그림 나무가 있는데 나무 층을 못 담는 기기(건물 지우개가 건물 앞 나무까지 지운다 — 멈추면 나무가 사라지고 움직이면 돌아왔다 · 2026-12-26)
+    if(treeWait){if(cityLife?._animS||viaWait){statik?.invalidate();return null}treeWait=false}   // 붓 그림 나무 장은 못 담으면 지우고 다시 그린다 — 짓는 동안 장마다 두 번 그리지 않게, 다 지어진 다음 장부터 다시 담아 본다(휴대폰 폭에서 타일을 기다리는 칸이 남아 호출이 1.7배였다 · 2026-12-26)
     if(!statik){statik=new StaticLayer(gl);window.__subwayWebGL.staticLayer=statik}if(statik.broken)return null;   // (점검 스크립트: staticLayer.broken=true 면 지금 길 — 전 · 후 캡처 견주기)
-    return statik.has(key,c.width,c.height)&&performance.now()-statik.at<STATIC_MAX_MS?'reuse':'build'};
+    if(statik.has(key,c.width,c.height)&&performance.now()-statik.at<STATIC_MAX_MS)return'reuse';
+    return performance.now()-stirred<STATIC_QUIET_MS?null:'build'};   // 밀다 잠깐 멈춘 사이에는 지도가 이름표 · 타일로 또 그려 담자마자 버린다(0.4초씩 10번 멈추는 동안 25~42번 · 수채화 밀기 CPU +2~3 % · 2026-12-28)
   live.drawTrains=()=>{
     live.frameStats.trains++;
     const S=live.settings,K=S.track.kind,park=S.park.enabled;   // 지금 모드 설정: 선로 종류(고가 · 롤코 길), 공원(놀이기구 · 밤 선로 · 1인칭)
@@ -173,14 +177,25 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     const pd=map.painter.transform.getProjectionDataForCustomLayer(true);   // the transform the map just drew with
     if(cityOn()&&live.cityBuildings)live.cityBuildings.setXray(S.city.xray?cityXrayTargets():null);   // city-build: 심시티 x-ray boxes (none on the coaster)
     let cache=staticFrame(S,park,pd.mainMatrix);
-    // 멈춘 채 붓 그림 나무 칸이 새로 온 장: 정적만 먼저 그려 보니 깊이 없는 나무가 있다 → 지우고 지금 길로 다시(이 장부터 캐시를 쓰지 않는다)
-    if(cache==='build'){lifeDraw(S,pd.mainMatrix,'static');if(cityLife!.flatTrees){statik!.invalidate();cache=null;gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)}}
     // 문화유산도 정적 묶음에: 색표 · 빛 번짐이 없을 때만(그 둘은 문화유산을 뒤에 그려야 실물 색 · 번짐 없는 그대로). 짓는 중엔 지도에 다시 그리기를 부탁해 캐시가 풀린다
-    const monStatic=!!cache&&S.city.heritage&&!!live.cityLandmarks&&!live.night.bloom&&!(S.map.pixel.enabled&&S.map.pixel.palette!=='none');
+    const monOk=S.city.heritage&&!!live.cityLandmarks&&!live.night.bloom&&!(S.map.pixel.enabled&&S.map.pixel.palette!=='none');
+    let flat=false;   // 이번 장은 담아 둔 붓 그림 나무 층을 차 · 버스 다음에 깐다
     if(cache==='build'){   // 정적을 건물 깊이 없이 먼저 그려 담는다(건물이 앞인 곳은 바로 아래 지우개가 지운다 — 원래 차례와 같은 그림). 짓는 중이면 담지 않는다. 조선 수로는 흐르는 물만 빼고 담는다(물은 아래에서 매 장)
-      const pending=K!=='ground'&&viaductDraw(pd.mainMatrix,'still');landmarksDraw(S,pd.mainMatrix);if(monStatic)monumentsDraw(pd.mainMatrix);
-      if(!pending&&!cityLife!._animS)statik!.snapshot(lastKey!,c.width,c.height,performance.now());else statik!.invalidate()}
-    else if(cache==='reuse')statik!.restore();
+      lifeDraw(S,pd.mainMatrix,'static',true);   // (붓 그림 나무는 빼고 — 아래에서 따로 담는다)
+      const pending=K!=='ground'&&viaductDraw(pd.mainMatrix,'still');landmarksDraw(S,pd.mainMatrix);if(monOk)monumentsDraw(pd.mainMatrix);
+      const kept=!pending&&!cityLife!._animS&&statik!.snapshot(lastKey!,c.width,c.height,performance.now());if(!kept)statik!.invalidate();
+      if(cityLife!.flatTrees){   // 붓 그림 나무가 있는 장: 나무만 색 + 깊이로 둘째 층에 담고 정적을 되살린다. 못 담았으면(짓는 중 …) 지우고 지금 길로 다시
+        const wipe=()=>{gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)},keep=()=>treeLayer!.snapshot(lastKey!,c.width,c.height,performance.now());
+        if(kept){   // 고가는 나무 위에 보여야 한다(지금 길에선 나무 다음에 그린다) — 건물에 안 가린 고가를 잠깐 담았다가, 그 화소의 나무를 지우고 나무 층으로 다시 담는다
+          treeLayer??=new StaticLayer(gl);let deck=K==='ground';
+          if(!deck){wipe();live.cityBuildings!.drawDepth(gl,pd.mainMatrix);viaductDraw(pd.mainMatrix,'still');deck=keep()}
+          if(deck){   // 나무마다 건물 · 랜드마크 뒤인지 가려서 담는다 — 담은 깊이는 맨 앞 나무 하나뿐이라, 안 가리고 담으면 앞 나무의 비치는 자리로 건물 뒤 나무가 보였다(2026-12-28)
+            wipe();live.cityBuildings!.drawDepth(gl,pd.mainMatrix);landmarksDraw(S,pd.mainMatrix);if(monOk)monumentsDraw(pd.mainMatrix);gl.colorMask(true,true,true,true);gl.clear(gl.COLOR_BUFFER_BIT);
+            lifeDraw(S,pd.mainMatrix,'trees');if(K!=='ground')treeLayer.restore('erase');flat=keep()}}
+        wipe();if(flat)statik!.restore();else{treeWait=!kept;statik!.invalidate();cache=null}}
+      else if(treeLayer){treeLayer.dispose();treeLayer=null}}
+    else if(cache==='reuse'){statik!.restore();flat=!!treeLayer?.has(lastKey!,c.width,c.height)}
+    const monStatic=!!cache&&monOk;
     const drawn=cityOn()&&live.cityBuildings?live.cityBuildings.drawDepth(gl,pd.mainMatrix,!!cache):walls.draw(pd.mainMatrix),behind=drawn&&!cityOn()?1-bld3dOpacity(S):0;   // city-build: in a city mode the city's own (opaque) walls
     if(cityOn()&&live.cityBuildings?.xr?.fading)trainFrameSoon(0);   // x-ray 가 흐려지는 동안은 화면 장마다(열차 캔버스만 — 지도 쪽 건물 패스는 x-ray 를 읽지 않아 지도는 그대로)
     if(park&&live.kitReady&&coasterGeo.bld?.towers?.length){   // the rides: one for each tower, in the parks round it (the towers stay buildings) — first, so the track and trains depth-test against them
@@ -207,8 +222,9 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     if(live.busLayer){live.busLayer.look=S.buses.look;live.busLayer.size=S.buses.size}const brush=S.city.enabled&&!!cityPack()?.props.toy?.sketch;live.busLayer?.render(gl,pd.mainMatrix,behind,brush);   // 조선 모드: 버스 대신 가마   // bus: shared walls/depth, instanced road vehicles and BUS posts in every mode — 건물 뒤는 열차와 같은 투명도로 비친다
     // 붓 그림 나무(스케치 팩 — 깊이를 안 쓴다): 차 · 사람 · 가로등 · 버스가 깊이를 쓴 뒤에 그려 나무 뒤의 차가 잎 위에 뜨지 않게 한다(2026-12-27).
     // 정류장 표시 · 고가 · 선로 · 열차는 나무 다음에 그려 전처럼 나무 위에 보인다 — 고가를 나무보다 먼저 그리면 앞 나무에 노선이 끊겨 보였다
-    if(brush){cityLife?.paintLater(gl);live.busLayer?.paintStops()}
-    if(K!=='ground'&&(!cache||cityViaduct.aqueduct))viaductDraw(pd.mainMatrix,cache?'water':undefined);   // city-life: 심시티 고가 — (롤코도 이 고가 위를 달린다) the viaduct the trains ride (deck; piers kept off the buildings' footprints through cityLife; roofed platforms), once the cars and buses have their depth, before the trains (정적 캐시 장은 위에서 담아 두었다)
+    // 담아 둔 장은 그 자리에 나무 층(treeLayer)을 깔아 차례가 같다: 깊이 시험으로 차 · 건물 뒤 나무는 떨어지고, 고가가 보이는 화소는 담을 때 비워 두었다
+    if(brush){if(flat)treeLayer!.restore('over');else cityLife?.paintLater(gl);live.busLayer?.paintStops()}
+    viaWait=false;if(K!=='ground'&&(!cache||cityViaduct.aqueduct)){const pending=viaductDraw(pd.mainMatrix,cache?'water':undefined);viaWait=!cache&&pending}   // city-life: 심시티 고가 — (롤코도 이 고가 위를 달린다) the viaduct the trains ride (deck; piers kept off the buildings' footprints through cityLife; roofed platforms), once the cars and buses have their depth, before the trains (정적 캐시 장은 위에서 담아 두었다)
     if(S.city.enabled&&!cache&&!early)landmarksDraw(S,pd.mainMatrix);   // 랜드마크는 도시 쪽: 멀리 축소해 선로가 기본 모습이 되어도(city.zoomOutBasic) 그대로 그린다(정적 캐시 장은 위에서 담아 두었다)
     coasterTrack.render(gl,pd.mainMatrix,behind);   // under the trains
     layer.render(gl,{defaultProjectionData:pd,walls:drawn||!!rides&&park,occlude:behind});

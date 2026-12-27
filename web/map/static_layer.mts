@@ -53,7 +53,9 @@ export class StaticLayer {
     this.key = key; this.at = now; return true;
   }
   // 담아 둔 색 · 깊이를 기본 프레임버퍼에 그대로 되살린다(섞지 않고 덮는다)
-  restore() {
+  // 'over': 덮지 않고 지금 그림 위에 섞는다 — 담아 둔 깊이로 깊이 시험만 한다(깊이는 쓰지 않는다). 깊이를 안 쓰는 붓 그림 나무 층(스케치 · 수채화)을 차 · 버스 다음에 까는 데 쓴다
+  // 'erase': 담아 둔 그림이 있는 화소를 지운다(깊이는 그대로)
+  restore(how:'whole' | 'over' | 'erase' = 'whole') {
     const gl = this.gl;
     if (!this.prog) {
       const sh = (type:number, src:string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s };
@@ -64,11 +66,14 @@ export class StaticLayer {
     }
     gl.useProgram(this.prog); gl.bindVertexArray(this.vao);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.color); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.depth);
-    gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true); gl.colorMask(true, true, true, true);
+    gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.colorMask(true, true, true, true);
+    if (how === 'over') { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); gl.depthMask(false) }
+    else if (how === 'erase') { gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.ALWAYS); gl.depthMask(false) }
+    else { gl.disable(gl.BLEND); gl.depthFunc(gl.ALWAYS); gl.depthMask(true) }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // back to what the track and the trains expect(도시 생활 · 고가가 끝에 두는 상태와 같게)
     gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindVertexArray(null);
-    gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     return true;
   }
   alloc(w:number, h:number) {

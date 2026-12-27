@@ -77,7 +77,7 @@ interface PathEdge { xs:Float64Array; ys:Float64Array; cum:Float64Array; len:num
 interface Walk { e:Edge | PathEdge; side:number; off:number; zone:number; live:number; len:number; path:boolean }
 // z14 타일 하나(셀): render 가 만들고 build(생성기)가 채운다
 interface LifeCell {
-  key:string; x:number; y:number; box:Box; state:'pending' | 'building' | 'ready'; tries:number; retryAt?:number; readyAt?:number; bare?:boolean;
+  key:string; x:number; y:number; box:Box; state:'pending' | 'building' | 'ready'; tries:number; retryAt?:number; missed?:number; absent?:string; readyAt?:number; bare?:boolean;
   gen?:Generator<undefined, void> | null; s0?:number; cur?:number; maxStep?:number; cpuMs?:number; phases?:[string, number][]; ms?:number;
   counts?:Partial<Record<'trees' | 'street' | 'lamps' | 'cross' | 'edges' | 'walks', number>>;
   inGraph?:boolean; inBuilding?:(x:number, y:number, m:number) => boolean; exitSpots?:Map<string, XY>;
@@ -101,7 +101,9 @@ export interface LifeRenderOptions {
   peopleDeck?:PeopleDeck | null;   // 기념물 월대처럼 땅보다 높은 바닥(있으면 그 위의 사람을 그 높이만큼 들어 올린다 — 광화문 월대, 2026-10-31)
   // 나눠 그리기(열차 캔버스의 정적 캐시 — map/static_layer.mts): 'static' 은 칸 짓기 · 나무 · 가로등 · 횡단보도 · 밤 웅덩이만, 'moving' 은 차 · 사람 · 유닛 · 밤 전구만
   // (전구는 높이 떠 있어 앞을 지나는 열차 · 차보다 나중에 섞여야 해서 움직이는 쪽). 없으면 지금처럼 한 번에 다
-  part?:'static' | 'moving';
+  // 'trees' 는 붓 그림 나무(스케치 · 수채화 — 깊이를 안 쓴다)만 색 + 깊이로: 정적 캐시가 나무 층을 따로 담는다. 그때 'static' 은 holdFlat 으로 붓 그림 나무를 빼고 그린다
+  part?:'static' | 'moving' | 'trees';
+  holdFlat?:boolean;
   treesLater?:boolean;   // 붓 그림 나무(깊이를 안 쓴다)는 이번에 그리지 않고 담아만 둔다 — 부른 쪽이 차 · 버스까지 그린 뒤(고가 앞에서) paintLater 로 그린다
 }
 export interface PeopleDeck { x:number; y:number; cos:number; sin:number; centerY:number; halfX:number; halfY:number; z:number }
@@ -110,7 +112,7 @@ interface LifeStats {
   cells:number; ready:number; trees:number; lamps:number; cross:number; cars:number; people:number; building:boolean; waiting:number; buildMs:number; cpuMs:number; maxStep:number;
   phases:LifeCell['phases'][]; counts:LifeCell['counts'][]; treeCand?:number; treeDrawn?:number; traffic?:TrafficSim['stats']; units?:number; ms?:number;
 }
-interface MapLike { querySourceFeatures(source:string, o:{ sourceLayer:string }):Feature[]; isSourceLoaded?(source:string):boolean; triggerRepaint?():void }
+interface MapLike { querySourceFeatures(source:string, o:{ sourceLayer:string }):Feature[]; isSourceLoaded?(source:string):boolean; areTilesLoaded?():boolean; triggerRepaint?():void }
 
 const EARTH = 40075016.685578488, ORIGIN:XY = [126.978, 37.5665];
 const mercX = (lon:number) => lon / 360 + .5, mercY = (lat:number) => .5 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / (2 * Math.PI);
@@ -519,13 +521,14 @@ export class CityLife {
     try { paint() } catch (e) { console.error('city-life: 나무 —', e) }
     gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.depthMask(true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
-  paintTrees(gl:WebGL2RenderingContext, view:SketchTreeView, groups:[[LifeCell, Binned, number, number][], number][]):void {
+  paintTrees(gl:WebGL2RenderingContext, view:SketchTreeView, groups:[[LifeCell, Binned, number, number][], number][], depth = false):void {
     const brush = this.sketchTrees ||= new SketchTrees(gl, compileProgram); brush.begin(gl, view);
     let last = NaN;   // 바뀔 때만 넣는다 — 묶음마다 넣으면 값이 같아도 장마다 2~3ms 더 든다(강남 · 2026-12-27)
-    for (const [at, [list, keep]] of groups.entries()) { for (const [cell, bin, first, count] of list) {
+    const pass = () => { for (const [at, [list, keep]] of groups.entries()) { for (const [cell, bin, first, count] of list) {
       const own = this.fresh.get(cell)?.[at] ?? keep; if (own !== last) brush.keep(gl, last = own);
       gl.bindBuffer(gl.ARRAY_BUFFER, bin.b); for (const [loc, size, off] of [[3, 4, 0], [4, 4, 16], [5, 1, 32]] as const) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 36, first * 36 + off); gl.vertexAttribDivisor(loc, 1) }
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count) } }
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count) } } };
+    pass(); if (depth) { brush.depthOnly(gl); pass() }
     brush.end(gl);
   }
   _init(gl:WebGL2RenderingContext):void {
@@ -562,6 +565,8 @@ export class CityLife {
     for (let x = tx(box[0]!); x <= tx(box[2]!); x++) for (let y = ty(box[1]!); y <= ty(box[3]!); y++) out.push([`${CELL_Z}/${x}/${y}`, x, y]);
     return out;
   }
+  // 칸을 지을 세 source 가 다 준비됐나(모드 전환으로 'bld' 가 잠깐 없으면 던진다 — 아직으로 본다)
+  sourcesReady():boolean { try { return ['ofm', 'bld', 'roads'].every(id => this.map.isSourceLoaded?.(id) !== false) } catch { return false } }
   // the tiles' features by cell: queried for every source layer at once, at most every 400 ms, only while a cell waits
   // keys: 물을 칸(타일 열쇠)만 — 화면의 다른 타일(이미 지은 칸)은 feature 를 만들지 않는다. 안쪽 칸이 없는 지도(시험의 가짜 지도)면 전부 묻는다
   gather(keys:ReadonlySet<string> = new Set()):Map<string, CellFeatures> {
@@ -569,7 +574,7 @@ export class CityLife {
     // 칸 하나를 길 · 물 · 땅('ofm')과 건물('bld') 두 source 에서 모은다 — 한쪽만 와 있으면 다른 쪽이 빈 채로 칸을 지어(건물이 없으면 사람 · 나무가 건물 안에,
     // 길이 없으면 칸이 빈 채로) 다시 짓지 않으니, 둘 다 다 올 때까지 빈 것(칸은 다시 묻는다). 모드 전환으로 'bld' 가 잠깐 없으면 던진다
     // 길 폭을 잴 실폭도로 면 'roads' 도 다 올 때까지(안 오면 등급 폭으로 지어 다시 짓지 않는다)
-    try { if (map.isSourceLoaded?.('ofm') === false || map.isSourceLoaded?.('bld') === false || map.isSourceLoaded?.('roads') === false) return by } catch { return by }
+    if (!this.sourcesReady()) return by;
     const ask = (source:string, sourceLayer:string):Feature[] => (queryTiles(map, source, sourceLayer, keys) as Feature[] | null) ?? map.querySourceFeatures(source, { sourceLayer });
     for (const layer of ['transportation', 'building', 'water', 'landcover', 'landuse', 'poi'] as const) {
       let fs:Feature[] = []; try { fs = ask(layer === 'building' ? 'bld' : 'ofm', layer) } catch { }   // 건물은 지도 건물 source 'bld'(map/buildings.mts — 같은 z14 타일 열쇠)
@@ -788,25 +793,31 @@ export class CityLife {
   _render(gl:WebGL2RenderingContext, matrix:ArrayLike<number>, opts:LifeRenderOptions):void {
     const t0 = performance.now(), { now = t0, zoom = 15, bearing = 0, dark = false, tone = 'simcity', lampPool = 1.4, cars = true, crossings = true, people = true, phone = false, reducedMotion = false, pixelRatio = 1, bounds, mapOn = true, moving = false, sun, peopleDeck = null, treeKeepOut = null } = opts;
     if (!!treeKeepOut !== !!this.keepOut) { this.keepOut = treeKeepOut; this.building = null; for (const cell of [...this.cells.values()]) this.dropCell(cell) }   // 칸의 나무는 지을 때 정해지니 켜고 끌 때 다시 짓는다
-    const doS = opts.part !== 'moving', doM = opts.part !== 'static';   // 이번에 그릴 몫: 정적(칸 · 나무 · 가로등 · 바닥 무늬) · 움직이는 것(차 · 사람 · 전구)
+    const doT = opts.part === 'trees', doS = opts.part !== 'moving' && !doT, doM = opts.part !== 'static' && !doT;   // 이번에 그릴 몫(doT: 붓 그림 나무만 — 칸 · 셈은 건드리지 않는다): 정적(칸 · 나무 · 가로등 · 바닥 무늬) · 움직이는 것(차 · 사람 · 전구)
     const sketch = (opts.look || this.pack).props.toy?.sketch; this.useInk(gl, !!sketch);
     const look = opts.look || this.pack, LU = opts.units && opts.lifeUnits || null;   // LU: 사람 · 차 대신 유닛(스타크래프트)   // look: the mode's pack for the lamps' look(조선 팩: 횃불); cars · crossings: 모드 설정 city.life(조선: 차 · 횡단보도 없음)
     this.treesLater = undefined; if (doS) { this._animS = false; this.flatTrees = false } if (doM) this._animM = false; this._anim = this._animS || this._animM; if (!bounds || !mapOn || zoom < MINZ) { this._anim = this._animS = this._animM = false; this.stats.idle = true; return }
     const pack = this.pack, box:Box = [(bounds[0]! - O.x) / MU, (bounds[1]! - O.y) / MU, (bounds[2]! - O.x) / MU, (bounds[3]! - O.y) / MU];
     const pad = Math.min(400, (box[2] - box[0]) * .15), vbox:Box = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];   // a little past the edges: props grow in before they are in frame
+    const view = bounds.join();   // 칸을 물은 화면(같은 화면에서 지도가 안 받는 칸을 되풀이해 기다리지 않게)
     // cells: wanted, waiting, being built
     if (doS) {   // 칸 고르기 · 짓기 · 버리기는 정적 몫만(움직이는 몫은 지은 칸을 읽기만) — 안쪽 들여쓰기는 그대로 둔다
     const need = this.needed(vbox), wanted = new Set();
     for (const [key, x, y] of need) { wanted.add(key); if (!this.cells.has(key)) this.cells.set(key, { key, x, y, box: this.cellBox(x, y), state: 'pending', tries: 0 }) }
     const pending = [...this.cells.values()].filter(c => c.state === 'pending');
+    for (const c of pending) if (c.absent && c.absent !== view) { c.absent = ''; c.missed = 0; c.retryAt = 0 }   // 화면이 바뀌었다 — 이제 받을 수도 있으니 바로 다시 묻는다
     const due = pending.filter(c => !(c.retryAt! > now));   // (retryAt 이 없으면 undefined > now 는 false — 바로 물을 셀)
     // 끄는 동안(moving)에는 칸을 묻지도 짓지도 않는다 — 멈춘 뒤에 짓는다(짓는 칸이 남아 있으면 stillBuilding 이 프레임을 계속 부른다). 끌기 프레임의 12~16 % · 최장 400 ms 멈칫(2026-11-27 잼)
     if (!moving && due.length && now - this.lastQuery > 400) {
-      this.lastQuery = now; const by = this.gather(new Set(due.map(c => c.key)));
+      this.lastQuery = now; const by = this.gather(new Set(due.map(c => c.key))), came = by.size > 0 || [...this.cells.values()].some(c => c.state !== 'pending'), loading = !this.sourcesReady() || this.map.areTilesLoaded?.() === false, settled = came && !loading;   // settled: 지도가 받는 중인 타일이 없다(느린 망에서 오는 중인 칸을 없는 칸으로 보지 않게). 안 지은 칸만 물으니 by 가 비어도 이미 온 칸(came)이 있으면 된다
       // a tile that is there but bare (water, say) is finished at once; one whose features have not come (not loaded yet, or
       // only in the padding — the map does not fetch what is off screen) is asked after again, less and less often, and is
       // built when they do come. (Settling for empty after a few tries left whole tiles bare after a pan: no trees, cars or people.)
-      for (const c of due) { const F = by.get(c.key); if (F && (F.transportation.length || F.building.length || F.landcover.length)) { c.state = 'building'; c.gen = this.build(c, F) } else if (F) { c.state = 'ready'; c.counts = {}; c.walks = []; c.bare = true; this.spotsChanged() } else { c.tries++; c.retryAt = now + Math.min(8000, 400 * 2 ** Math.min(c.tries, 5)) } }
+      for (const c of due) { const F = by.get(c.key); if (F && (F.transportation.length || F.building.length || F.landcover.length)) { c.state = 'building'; c.gen = this.build(c, F) } else if (F) { c.state = 'ready'; c.counts = {}; c.walks = []; c.bare = true; this.spotsChanged() } else { if (loading) c.retryAt = now + 800; else { c.tries++; c.retryAt = now + Math.min(8000, 400 * 2 ** Math.min(c.tries, 5)) }   // 받는 중이면 간격을 벌리지 않는다 — 느린 망에서 기다린 만큼 타일이 온 뒤에도 최대 8초 늦었다(2026-12-28)
+        // 지도가 받을 타일을 다 받았는데(settled) 이 칸만 두 번 없으면 지도가 안 받는 귀퉁이다: 화면 네모 경계는 기울고 돌린 화면보다 넓다. 기다리지 않는다 —
+        // 기다리면 짓는 중으로 남아 멈춘 화면의 정적 캐시가 끝내 안 담겼다(휴대폰 폭 서울숲 · 심시티도 · 2026-12-27). 화면이 바뀌면 바로, 그대로면 1분 뒤 다시 묻는다
+        c.missed = settled ? (c.missed ?? 0) + 1 : 0; if (c.missed === 1) c.retryAt = now + 800;   // 두 번째 확인은 곧 — tries 는 화면을 옮겨도 쌓여 있어 그대로 두면 최대 8초 뒤다
+        if (c.missed >= 2) { c.absent = view; c.retryAt = now + 60_000 } } }
     }
     // one cell at a time, nearest the centre first, within this frame's budget
     if (!this.building || this.building.state !== 'building') { const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2; this.building = [...this.cells.values()].filter(c => c.state === 'building').sort((a, b) => Math.hypot((a.box[0] + a.box[2]) / 2 - cx, (a.box[1] + a.box[3]) / 2 - cy) - Math.hypot((b.box[0] + b.box[2]) / 2 - cx, (b.box[1] + b.box[3]) / 2 - cy))[0] || null }
@@ -815,7 +826,7 @@ export class CityLife {
     if (this.cells.size > 10) for (const c of [...this.cells.values()]) { if (this.cells.size <= 8) break; if (!wanted.has(c.key) && c.state !== 'building') this.dropCell(c) }
     this.lastFrame = now;
     }
-    const stillBuilding = [...this.cells.values()].some(c => c.state === 'building' || (c.state === 'pending' && !(c.box[2] < box[0] || c.box[0] > box[2] || c.box[3] < box[1] || c.box[1] > box[3]))), waiting = [...this.cells.values()].filter(c => c.state === 'pending').length;   // building: the view still lacks props (being built, or its tile not here yet); waiting: cells (in view or not) without their tile
+    const stillBuilding = [...this.cells.values()].some(c => c.state === 'building' || (c.state === 'pending' && c.absent !== view && !(c.box[2] < box[0] || c.box[0] > box[2] || c.box[3] < box[1] || c.box[1] > box[3]))), waiting = [...this.cells.values()].filter(c => c.state === 'pending').length;   // building: the view still lacks props (being built, or its tile not here yet); waiting: cells (in view or not) without their tile
     // the frame's matrix (the local origin folded in, in double precision) and lighting
     const MT = this.M; MT.set(matrix); for (let r = 0; r < 4; r++) MT[12 + r] = matrix[r]! * O.x + matrix[4 + r]! * O.y + matrix[12 + r]!;
     const theme = dark ? 'dark' : 'light', mode = pack.modes![tone] ? tone : 'simcity', Lg = pack.lighting[theme], ref = pack.lighting.referenceSun;
@@ -828,7 +839,7 @@ export class CityLife {
     gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     // ── trees (and their shadows by day): the view's sub-grid ranges of each cell, capped by rank ──
     const treeGrow = look.props.toy?.withBuildings ? cityGrow(phone, zoom) : 1;   // 그리는 크기에만 곱한다 — 남기는 비율에 넣으면 자라는 동안 나무가 솎였다 돋았다 한다
-    if (doS && fadePark > 0 && treeGrow > 0) {
+    if ((doS || doT) && fadePark > 0 && treeGrow > 0) {
       const toy = look.props.toy, T = toy ? look.props.trees : pack.props.trees, far = toy?.far, farK = far ? 1 - smooth(far.zoom[0], far.zoom[1], zoom) : 0, near = toy?.near, nearK = near ? Math.max(0, Math.min(1, (zoom - near.zoom[0]) / (near.zoom[1] - near.zoom[0]))) : 0, treeK = (toy?.tree ?? 1) * (far ? 1 + (far.grow - 1) * farK : 1) * (near ? near.size ** nearK : 1), cap = T.maxVisible[phone ? 'phone' : 'desktop'], draws:[LifeCell, Binned, number, number][] = [], pdraws:[LifeCell, Binned, number, number][] = []; let nS = 0, nP = 0;
       for (const c of ready) { for (const [a, n] of this.ranges(c, 'trees', box)) nS += n; for (const [a, n] of this.ranges(c, 'ptrees', box)) nP += n;
         for (const r of this.ranges(c, 'trees', vbox)) draws.push([c, c.trees!, ...r]); for (const r of this.ranges(c, 'ptrees', vbox)) pdraws.push([c, c.ptrees!, ...r]) }
@@ -839,9 +850,9 @@ export class CityLife {
       const lodI = zoom >= 16 ? 1 : 0, va = this.vaT[lodI]!, mesh = this.meshT[lodI]!, toFar = (rgb:number[], hex:Hex) => { const flat = hexRgb(hex); return rgb.map((value, i) => value + (flat[i]! - value) * farK) };
       const pal = T.colors[theme].map(hex => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0]! + (1 - lit[0]!) * farK, lit[1]! * (1 - farK)] : lit;
       const treeFade = (fade:number) => far && fade < .35 ? 0 : Math.min(fade, treeGrow) * treeK;   // 막 돋는 나무는 도트 한 칸도 안 돼 점으로만 보인다 — 어느 만큼 자란 뒤부터
-      if (toy?.sketch) this.flatTrees = draws.length + pdraws.length > 0;
-      if (toy?.sketch) { const paint = () => this.paintTrees(gl, { matrix: MT, mu: MU, fade: [treeFade(fadeStreet), treeFade(fadePark)], keep: 1, bearing, pitch: opts.pitch ?? 50, colors: pal.flat(), trunk, dark, pen: toy.sketch === 'pen', ink: toy.sketch === 'ink', mpp: MPP(zoom) }, [[draws, keepS], [pdraws, keepP]]); if (opts.treesLater) this.treesLater = paint; else paint() }
-      else {
+      if (toy?.sketch && doS) this.flatTrees = draws.length + pdraws.length > 0;
+      if (toy?.sketch) { if (!(doS && opts.holdFlat)) { const paint = () => this.paintTrees(gl, { matrix: MT, mu: MU, fade: [treeFade(fadeStreet), treeFade(fadePark)], keep: 1, bearing, pitch: opts.pitch ?? 50, colors: pal.flat(), trunk, dark, pen: toy.sketch === 'pen', ink: toy.sketch === 'ink', mpp: MPP(zoom) }, [[draws, keepS], [pdraws, keepP]], doT); if (opts.treesLater && !doT) this.treesLater = paint; else paint() } }
+      else if (doS) {
       const shadows = !dark && (sun ? sun.elevation > 2 : true) && zoom >= 15.5, trunkR = Math.max(T.trunkDiameterM / 2, .45 * MPP(zoom));
       // 화면에 나올 나무만 한 버퍼에 모은다(길 나무 먼저, 공원 나무 뒤 — 그리던 차례 그대로): 상한에 걸려 크기 0 인 나무 · 기울인 화면 밖 나무까지 꼭짓점을 셈하던 것
       let room = 0; for (const [, , , n] of draws) room += n; for (const [, , , n] of pdraws) room += n;
@@ -865,6 +876,7 @@ export class CityLife {
       pass(0);
       } }
     }
+    if (doT) { gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.CULL_FACE); return }
     // ── lamps: the posts by day, glowing heads, pools and bulbs after dark ──
     // 밤 불빛(팩 night.lights, 다크 · 켰을 때): 웅덩이 · 전구는 기둥보다 먼 줌부터(lampPool.lod) 더 넓고 진하게, 차 앞불 줄기도 먼저 · 진하게
     const NL = dark && opts.night?.lights ? (look.night || pack.night)?.lights : null, fadePool = NL?.lampPool ? smooth(NL.lampPool.lod[0], NL.lampPool.lod[1], zoom) : fadeLamp;

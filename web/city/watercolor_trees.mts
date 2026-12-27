@@ -113,7 +113,9 @@ export class SketchTrees {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   }
   keep(gl:WebGL2RenderingContext, value:number) { gl.uniform1f(this.u.u_keep, value) }
-  end(gl:WebGL2RenderingContext) { gl.depthMask(true); gl.disable(gl.BLEND) }
+  // 같은 그림을 깊이만 한 번 더(색은 안 쓴다) — 열차 캔버스의 정적 캐시가 나무 층을 따로 담을 때, 건물 뒤인지 가릴 깊이
+  depthOnly(gl:WebGL2RenderingContext) { gl.disable(gl.BLEND); gl.depthMask(true); gl.colorMask(false, false, false, false) }
+  end(gl:WebGL2RenderingContext) { gl.depthMask(true); gl.disable(gl.BLEND); gl.colorMask(true, true, true, true) }
   dispose(gl:WebGL2RenderingContext) { gl.deleteProgram(this.p); gl.deleteVertexArray(this.va) }
 }
 

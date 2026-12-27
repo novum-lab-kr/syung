@@ -3,7 +3,7 @@
 // 끄면(다른 모드) 층을 빼고 무늬를 되돌린다.
 import type { CustomLayerInterface, ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
 import { PEN_LINES_GLSL, groundFromScreen, penPhase } from '../../lib/pen_lines.mts';
-import { noise, paperLift, paperSheet } from '../../lib/paper_grain.mts';
+import { noise, noiseGrid, paperLift, paperSheet } from '../../lib/paper_grain.mts';
 import type { WatercolorSpec } from '../../city/watercolor_skin.mts';
 
 type Theme = 'light' | 'dark';
@@ -11,15 +11,18 @@ const WASH = 'watercolor-wash', MOSS = 'watercolor-moss', SHORE = 'watercolor-sh
 const SIZE = 512;
 let pixels:Uint8Array | null = null;   // 질감 화소: 한 번만 셈해 층 둘이 같이 쓴다
 
+const byte = (value:number) => Math.round(Math.max(0, Math.min(1, value)) * 255);
 // R 넓은 번짐(구름결) · G 물자국(번진 끝에 고인 진한 테) · B 종이결 · A 붓 점(이끼 얼룩)
 export function washTexture(size = SIZE):Uint8Array {
-  const data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const u = x / size, v = y / size, bendU = u + .05 * (noise(u, v, 6, 1) - .5), bendV = v + .05 * (noise(u, v, 6, 2) - .5);
-    const cloud = .5 * noise(bendU, bendV, 4, 3) + .27 * noise(bendU, bendV, 9, 4) + .15 * noise(bendU, bendV, 21, 5) + .08 * noise(u, v, 47, 6);
-    const pool = noise(bendU, bendV, 5, 7) * .7 + noise(bendU, bendV, 17, 8) * .3, rim = Math.max(0, 1 - Math.abs(pool - .52) / .035) * (pool > .52 ? .45 : 1);
-    const paper = .5 * noise(u, v, 128, 9) + .5 * noise(u, v, 256, 10), dabs = noise(bendU, bendV, 13, 11) * .55 + noise(u, v, 83, 12) * .45;
-    data.set([cloud, rim, paper, dabs].map(value => Math.round(Math.max(0, Math.min(1, value)) * 255)), (y * size + x) * 4);
+  const data = new Uint8Array(size * size * 4), bendX = noiseGrid(6, 1), bendY = noiseGrid(6, 2), wide = noiseGrid(4, 3), middle = noiseGrid(9, 4), small = noiseGrid(21, 5), tiny = noiseGrid(47, 6);
+  const poolWide = noiseGrid(5, 7), poolSmall = noiseGrid(17, 8), paperWide = noiseGrid(128, 9), paperFine = noiseGrid(256, 10), dabWide = noiseGrid(13, 11), dabFine = noiseGrid(83, 12);
+  for (let y = 0, at = 0; y < size; y++) for (let x = 0; x < size; x++, at += 4) {
+    const u = x / size, v = y / size, bendU = u + .05 * (bendX(u, v) - .5), bendV = v + .05 * (bendY(u, v) - .5);
+    const pool = poolWide(bendU, bendV) * .7 + poolSmall(bendU, bendV) * .3;
+    data[at] = byte(.5 * wide(bendU, bendV) + .27 * middle(bendU, bendV) + .15 * small(bendU, bendV) + .08 * tiny(u, v));
+    data[at + 1] = byte(Math.max(0, 1 - Math.abs(pool - .52) / .035) * (pool > .52 ? .45 : 1));
+    data[at + 2] = byte(.5 * paperWide(u, v) + .5 * paperFine(u, v));
+    data[at + 3] = byte(dabWide(bendU, bendV) * .55 + dabFine(u, v) * .45);
   }
   return data;
 }
@@ -152,20 +155,24 @@ function tideLayer(map:MapLibreMap, theme:Theme, start:boolean):CustomLayerInter
 export function strokePattern(hex:string, look:'brush' | 'pen' | 'plain' | 'soft' | 'stain', ink:string, fine = false, lines = false, wide = false):{ width:number; height:number; data:Uint8Array } {
   const ROAD_W = fine ? 768 : 256, ROAD_H = fine ? 96 : 32;
   const rgb = (color:string) => [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16)), fill = rgb(hex), line = rgb(ink), data = new Uint8Array(ROAD_W * ROAD_H * 4);
+  // 뜯긴 정도는 위 · 아래 가장자리마다 한 줄이라 가로로만 셈해 둔다
+  const sides = (wide:number, fine:number, most:number, rest:number) => [1, 2].map(side => { const wideAt = noiseGrid(wide, side), fineAt = noiseGrid(fine, side + 4); return Float64Array.from({ length: ROAD_W }, (_, x) => wideAt(x / ROAD_W, side * .37) * most + fineAt(x / ROAD_W, side * .61) * rest) });
+  const raggedOf = sides(14, 52, .6, .4), swayOf = lines && fine ? sides(4, 13, .7, .3) : null;
+  const bristleAt = noiseGrid(64, 9), flowAt = look === 'stain' ? noiseGrid(5, 21) : null;
   for (let y = 0; y < ROAD_H; y++) for (let x = 0; x < ROAD_W; x++) {
-    const u = x / ROAD_W, side = y < ROAD_H / 2 ? 1 : 2, edge = Math.min(y + .5, ROAD_H - y - .5) / ROAD_H;   // 0 가장자리 ~ .5 가운데
-    const ragged = noise(u, side * .37, 14, side) * .6 + noise(u, side * .61, 52, side + 4) * .4, bristle = noise(u, y / ROAD_H, 64, 9);
-    const sway = lines && fine ? noise(u, side * .37, 4, side) * .7 + noise(u, side * .61, 13, side + 4) * .3 : ragged;   // 색 펜의 가까운 줌: 길이 넓어 잔 흔들림이 번져 보인다 — 느린 흔들림만
+    const u = x / ROAD_W, edge = Math.min(y + .5, ROAD_H - y - .5) / ROAD_H;   // 0 가장자리 ~ .5 가운데
+    const ragged = raggedOf[y < ROAD_H / 2 ? 0 : 1]![x]!, bristle = bristleAt(u, y / ROAD_H);
+    const sway = swayOf ? swayOf[y < ROAD_H / 2 ? 0 : 1]![x]! : ragged;   // 색 펜의 가까운 줌: 길이 넓어 잔 흔들림이 번져 보인다 — 느린 흔들림만
     let alpha = 1, color = fill;
     if (look === 'pen') { const at = fine ? .03 + (lines ? .018 : .025) * sway : .07 + .03 * ragged, width = wide ? .0055 : fine ? .009 : .03; alpha = edge < at - width ? 0 : 1; if (Math.abs(edge - at) < width) color = line.map((value, i) => value + (fill[i]! - value) * (.05 + .3 * bristle)) }
     else if (look === 'plain') alpha = edge < (fine ? .06 : .135) ? 0 : 1;   // 색 펜의 길 바닥: 테두리 층의 펜 선 안쪽만 종이색으로 또렷하게(반투명 가장자리는 회색으로 비친다)
     else if (look === 'stain') {   // 노선 줄(수채화): 붓으로 그은 물감 줄 — 가장자리가 번지고, 줄을 따라 진해졌다 옅어지고, 양옆에 물감이 조금 고인다. 색조는 노선색 그대로(종이색만 조금 섞는다)
-      const deep = edge < .17 + .07 * ragged, flow = noise(u, .5, 5, 21);
+      const deep = edge < .17 + .07 * ragged, flow = flowAt!(u, .5);
       alpha = Math.max(0, Math.min(1, (edge - .01 - .07 * ragged) / .09 + (bristle - .5) * .5)) * (.8 + .2 * flow);
       color = fill.map((value, i) => (value + ([251, 248, 238][i]! - value) * .1) * (deep ? .8 : .95 + .08 * bristle));
     }
     else { const start = look === 'soft' ? .02 : .015, reach = look === 'soft' ? .3 : .12; alpha = Math.max(0, Math.min(1, (edge - start - reach * ragged) / (look === 'soft' ? .2 : .05) + (bristle - .5) * .8)) * (look === 'soft' ? .5 : .97) }
-    data.set([...color.map(value => Math.min(255, Math.round(value * alpha))), Math.round(alpha * 255)], (y * ROAD_W + x) * 4);
+    const at = (y * ROAD_W + x) * 4; for (let i = 0; i < 3; i++) data[at + i] = Math.min(255, Math.round(color[i]! * alpha)); data[at + 3] = Math.round(alpha * 255);
   }
   return { width: ROAD_W, height: ROAD_H, data };
 }

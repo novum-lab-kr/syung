@@ -104,7 +104,7 @@ interface PlatGeom { rect:StationRect; row:Frame; rows:Row[]; L:number; H:number
 // GPU 조각 하나(VAO + 버퍼) — 교각 · 출구 조각은 점검용 칸을 더 가진다
 interface Piece {
   vao:WebGLVertexArrayObject; b:WebGLBuffer; n:number; bytes:number; f:number;
-  partial?:boolean; at?:number; count?:number; tries?:number; spots?:number[]; skipped?:number; lay?:PlacedLayout;
+  partial?:boolean; gen?:number; at?:number; count?:number; tries?:number; spots?:number[]; skipped?:number; lay?:PlacedLayout;
   gapV?:number; cut?:boolean;   // 상판 몸통 · 교각: 지을 때의 setGaps 차례와, 그때 끊는 구간이 있었는지(kept 가 본다)
 }
 // 출구 계단 배치(exitLayout) — layoutExits 결과에 높이 · 승강장 · 출구 자리를 붙인 것
@@ -667,6 +667,9 @@ export class CityViaduct {
     const budget = moving ? V.performance.buildMsMoving : V.performance.buildMs, time = () => performance.now() - t0 < budget;
     const gapTrack = this.gapTrack, wantDet = zoom >= (gapTrack ? Math.min(V.lod.beds, gapTrack.lineTopZoom[0]!) : V.lod.beds) && !V.aqueduct, wantTies = wantDet && !!gapTrack && zoom >= gapTrack.tieZoom, wantPiers = zoom >= V.lod.piers && !!life, solo = selected !== 'all', draw:DrawItem[] = [], plats:[Piece, string, string][] = [], exitsDraw:[Piece, string][] = [];
     let pending = false, piers = 0, open = 0, levelsOn = 0;
+    // 건물 칸을 몰라 비워 둔 교각 · 출구: 그 뒤로 지은 칸이 있을 때만 다시 놓는다(없으면 다시 놓아도 같다). 짓는 동안은 점점 드물게, 다 지었으면 바로 —
+    // 시간만 보고 기다리면 멈춘 화면에는 다음 장이 안 와서 교각이 빠진 채 남았다(2026-12-27)
+    const retry = (a:Piece) => !!a.partial && a.gen !== life?.spotGen && (!life?._animS || now - a.at! > 1500 * 2 ** Math.min(a.tries || 0, 5));
     this.levelsOf();   // the stations' levels, before anything is built on them
     const J = this.journeyFocus(journey);   // 길찾기로 탈 구간 · 타고 내리는 승강장(그 둘은 상판이 나오는 줌부터 그린다 — 땅 위 표시점이 상판과 함께 사라지므로)
     for (const e of this.edgeList()) {
@@ -677,8 +680,8 @@ export class CityViaduct {
       if (wantTies) { it.tie = this.get('tie:' + e.id); if (!it.tie) { if (time()) it.tie = this.put('tie:' + e.id, this.deckMesh(e, dr, false, H, true)); else pending = true } }   // 가까이서만: 레일 사이 가로대(상판이 끊기는 모드)
       if (wantPiers) {
         const k = 'pier:' + e.id; let c:Piece | null | undefined = this.kept(k, e, time());
-        if (c && c.partial && now - c.at! > 1500 * 2 ** Math.min(c.tries || 0, 5) && time()) { this.pierTries = (c.tries || 0) + 1; this.del(k); c = null }   // a tile has had time to come: place the piers it was waiting for (again more and more rarely)
-        if (!c) { if (time()) { const sp = this.spots(e, life); c = this.put(k, buildPiers(rows, sp.spots, e.eo, V, e.flags, H)); c.cut = !!this.gapsOf(e)?.length; c.partial = sp.unknown; c.at = now; c.count = sp.spots.length; c.spots = sp.spots; c.tries = this.pierTries || 0; this.pierTries = 0 } else pending = true }
+        if (c && retry(c)) { if (time()) { this.pierTries = (c.tries || 0) + 1; this.del(k); c = null } else pending = true }   // a cell it was waiting for has been built: place its piers
+        if (!c) { if (time()) { const sp = this.spots(e, life); c = this.put(k, buildPiers(rows, sp.spots, e.eo, V, e.flags, H)); c.cut = !!this.gapsOf(e)?.length; c.partial = sp.unknown; c.gen = life.spotGen; c.at = now; c.count = sp.spots.length; c.spots = sp.spots; c.tries = this.pierTries || 0; this.pierTries = 0 } else pending = true }
         if (c) { it.pier = c; piers += c.count || 0; if (c.partial) open++ }
       }
       draw.push(it);
@@ -695,11 +698,11 @@ export class CityViaduct {
       if (c) plats.push([c, line, key]);
       if (!wantExits) continue;
       const ek = 'ex:' + key + (solo ? ':s' : ':a') + (exitDetail ? ':d' : ''); let x:Piece | null | undefined = this.get(ek);
-      if (x && x.partial && now - x.at! > 1500 * 2 ** Math.min(x.tries || 0, 5) && time()) { const tries = (x.tries || 0) + 1; this.del(ek); this.exitLayouts.delete(key + (solo ? ':s' : ':a')); x = null; this.exitTries = tries }   // a tile may still come: built again, more and more rarely
+      if (x && retry(x)) { if (time()) { const tries = (x.tries || 0) + 1; this.del(ek); this.exitLayouts.delete(key + (solo ? ':s' : ':a')); x = null; this.exitTries = tries } else pending = true }   // the same for the exits' stairs
       if (!x) {
         if (time()) {
           const lk = key + (solo ? ':s' : ':a'); let lay:PlacedLayout | null | undefined = this.exitLayouts.get(lk); if (!lay || lay.partial) { lay = this.exitLayout(key, p, line, id, life, solo, selected); if (lay) { lay.partial = lay.unknown; this.exitLayouts.set(lk, lay) } }
-          if (lay && lay.items.length) { x = this.put(ek, buildExits(lay, p.row, rect.offset || 0, V, exitDetail)); x.partial = lay.unknown; x.at = now; x.count = lay.items.filter(q => !q.skip).length; x.skipped = lay.items.filter(q => q.skip).length; x.lay = lay; x.tries = this.exitTries || 0 }
+          if (lay && lay.items.length) { x = this.put(ek, buildExits(lay, p.row, rect.offset || 0, V, exitDetail)); x.partial = lay.unknown; x.gen = life.spotGen; x.at = now; x.count = lay.items.filter(q => !q.skip).length; x.skipped = lay.items.filter(q => q.skip).length; x.lay = lay; x.tries = this.exitTries || 0 }
           else x = this.put(ek, new Float32Array(0));
           this.exitTries = 0;
         } else pending = true;
