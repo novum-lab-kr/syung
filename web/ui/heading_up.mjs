@@ -45,7 +45,7 @@ var nextFrame = (run) => typeof requestAnimationFrame === "function" ? requestAn
 var clock = () => typeof performance === "object" ? performance.now() : Date.now();
 var metres = (from, to) => Math.hypot((to[0] - from[0]) * M_PER_DEG * Math.cos((from[1] + to[1]) / 2 * Math.PI / 180), (to[1] - from[1]) * M_PER_DEG);
 function createHeadingUp({ map, here, paused, changed, follow = () => null, frame = nextFrame, now = clock, pace = false, coast = false }) {
-	let on = false, heading = null, timer = null, running = false, last = 0, chasing = false;
+	let on = false, heading = null, timer = null, running = false, last = 0, chasing = false, touched = false;
 	let gap = 0, pushedAt = 0;
 	let rate = 0, movedAt = 0, unwound = 0, speed = 0;
 	const moves = [];
@@ -75,7 +75,7 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 		running = false;
 		const seconds = last ? Math.min(.1, Math.max(1 / 120, (time - last) / 1e3)) : 1 / 60;
 		last = time;
-		if (map.isMoving()) {
+		if (touched || map.isMoving()) {
 			running = true;
 			frame(step, false);
 			return;
@@ -189,6 +189,12 @@ function createHeadingUp({ map, here, paused, changed, follow = () => null, fram
 	map.on("dragstart", byHand);
 	map.on("rotatestart", byHand);
 	map.on("pitchstart", byHand);
+	const byTouch = (event) => {
+		touched = event.originalEvent.targetTouches.length > 0;
+	};
+	map.on("touchstart", byTouch);
+	map.on("touchend", byTouch);
+	map.on("touchcancel", byTouch);
 	return {
 		set,
 		push(next, pitch = null) {
