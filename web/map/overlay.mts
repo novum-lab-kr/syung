@@ -2,6 +2,7 @@
 // → 롤코 선로 → 열차 → 밤 공원 → 유리 건물 → 출구 기둥 → 1인칭 내 칸 → 역 이름표. 지도 load 안에서 한 번 만들고, render · idle · moveend · sourcedata 에 붙는다.
 // 캔버스 · 이름표 배치 · 놀이기구 · 도시 생활 · 밤 공원 · 벽 타이머의 주인. 본체의 drawTrains · wallsNow 를 live setter 로 채운다(그 전엔 빈 함수).
 // 다른 화면 파일을 import 하지 않는다: 열차 · 건물 깊이 클래스(trains/draw.mjs)와 lib 클래스는 본체가 넘기고, 바뀌는 값은 live.<이름> 으로 그때그때 읽는다.
+import {useFirstVertex} from './first_vertex.mts';
 import type { Map as MapLibre, MapGeoJSONFeature, MercatorCoordinate } from 'maplibre-gl';
 import type { Point } from 'geojson';
 import type { EdgeGeom } from '../modes/coaster/types.mts';
@@ -84,6 +85,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
   const c=document.createElement('canvas');c.className='train-overlay';map.getCanvas().after(c);   // right above the map, under markers and popups
   c.style.cssText='position:absolute;left:0;top:0;pointer-events:none';
   const gl=c.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:!PHONE})!;   // 휴대폰은 끈다 — 발열 · 배터리(지도 캔버스와 같이, 2026-12-25 사용자 선택)
+  useFirstVertex(gl);
   const smooth=PHONE?createSmoothTarget(gl):null;   // 롤코 1인칭으로 타는 동안만 다시 매끈하게(레일 · 침목이 이 캔버스에 있다)
   // 역 이름표 캔버스: 열차 캔버스 바로 위(마커 · 팝업 아래)
   const sc=document.createElement('canvas');sc.className='station-signs';c.after(sc);sc.style.cssText='position:absolute;left:0;top:0;pointer-events:none';

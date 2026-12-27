@@ -22,6 +22,7 @@ import {startAnalytics} from './lib/analytics.mts';   // GA4(운영 지도 주�
 import {createAppBridge,appNoticeLift,type NativeMeasure} from './ui/app_bridge.mts';import {createEmbedMove,fromIntroSite,inIntroSite} from './ui/embed_move.mts';import {createHeadingClock,delayText,gapText,platformName,refreshHz} from './lib/measure.mts';   // 앱 ↔ 지도 다리(앱 지도 모드에서만 켠다)
 import {createTrainOverlay} from './map/overlay.mts';   // 열차 캔버스 · 역 이름표 캔버스 그리기 차례
 import {StaticLayer} from './map/static_layer.mts';   // 열차 캔버스의 정적 층 캐시(멈춘 화면에서 나무 · 고가 · 랜드마크를 담아 두고 되살림)
+import {useFirstVertex} from './map/first_vertex.mts';   // flat 값을 첫 꼭짓점에서(애플 기기 그래픽 메모리)
 import {createSmoothTarget} from './map/smooth_target.mts';   // 휴대폰 롤코 1인칭 동안만 가장자리를 매끈하게(그림판에 그려 화면으로)
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
 import {registerTransitLayers,registerLocationLayers,registerExitLayers,addBasemap as addBasemapLayers,BASEMAP_LAYERS,placeNameKeys,poiKind} from './map/layers.mts';   // 정적 층 등록 · 바탕 지도
@@ -418,6 +419,7 @@ function repaintSoon(ms:number){const at=performance.now()+ms;if(repaintTimer&&r
 const IDEOGRAPH_FONTS:Record<ReturnType<typeof lang>,string>={ko:'',en:'',ja:'"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",','zh-Hans':'"PingFang SC","Noto Sans SC","Microsoft YaHei",','zh-Hant':'"PingFang TC","Noto Sans TC","Microsoft JhengHei",'};
 const map:MapLibre=new maplibregl.Map({container:'map',pixelRatio:Math.min(devicePixelRatio||1,PHONE?2:3),localIdeographFontFamily:IDEOGRAPH_FONTS[lang()]+'"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif',...HOME,pitch:45,bearing:0,maxZoom:20,minZoom:7,zoomLevelsToOverscale:undefined,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#edf2f1'}}]},attributionControl:false,canvasContextAttributes:{antialias:!PHONE&&!ANDROID&&!location.hash.includes('noaa')},locale:{'GeolocateControl.FindMyLocation':tr('내 위치 찾기'),'GeolocateControl.LocationNotAvailable':tr('내 위치를 쓸 수 없어요')}});   // 내 위치 단추 글(aria-label · title — 라이브러리 기본은 영어, 2026-11-28 사용성 조사 #5)   // 모서리 계단 현상: 지도 캔버스도 MSAA(기본 꺼짐 — 1인칭에서 건물 · 고가 모서리가 깨지고 움직이면 반짝였다, 2026-10-06 덕배). 휴대폰은 끈다 — 발열 · 배터리(사선에 작은 계단이 보이는 것을 보고 사용자가 고름, 2026-12-25). #noaa: 끄고 비교(끊김 원인 찾기)   // 줌 20까지: zoomLevelsToOverscale(기본 4)을 끈다 — 켜 두면 줌 상한 20에서 바탕 타일을 z16 조각으로 잘라 받아 z14 타일만 쓰는 건물 · 버스 도로가 비었다(2026-10-09)
 if(PHONE)capTileCache(map,{roads:8,bld:8});   // 화면 밖 도로 · 건물 타일은 8장까지만(까닭 · 숫자는 map/tile_cache.mts)
+useFirstVertex(map.getCanvas().getContext('webgl2') as WebGL2RenderingContext);
 // 휴대폰 롤코 1인칭: 타는 동안만 지도 캔버스도 매끈하게(rider onRide 가 켜고 끈다). 안드로이드 지도 캔버스는 전부터 꺼져 있던 대로 둔다
 const rideSmooth=PHONE&&!ANDROID&&!location.hash.includes('noaa')?createSmoothTarget(map.getCanvas().getContext('webgl2') as WebGL2RenderingContext):null;
 if(rideSmooth){map.on('render',()=>rideSmooth.show());map.on('resize',()=>rideSmooth.fit())}
