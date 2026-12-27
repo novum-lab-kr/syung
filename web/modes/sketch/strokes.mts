@@ -1,6 +1,7 @@
 // 수채화 그림체를 지하철 · 출구 · 버스 · 문화유산 · 궁 나무 · 명소 셰이더에 입힌다: 도형 · 자리 · 움직임은 그대로, 마지막 색만 다시 칠한다.
 // paint(시안 A): 물감이 번진 얼룩 · 마르며 고인 가장자리. pen(시안 B): 옅은 칠 · 빗금 · 흔들리는 펜 선. 호선 색상(색조)은 지킨다.
 // ink(색 펜 모드): 면은 흰 종이, 노선 · 차의 자기 색 잉크로 그은 선과 빗금. 펜(SK_PEN) 갈래 위에 얹는다 — 문화유산 · 궁 나무 · 명소도 면 없이 검은 윤곽 + 자기 색 펜 선 · 빗금.
+import { PAPER_GLSL } from '../../lib/paper_grain.mts';
 import { PEN_LINES_GLSL } from '../../lib/pen_lines.mts';
 import type { ShaderKind, ShaderLook, ShaderPair } from '../../lib/shader_look.mts';
 
@@ -122,6 +123,7 @@ const FINISH:Record<ShaderKind, string> = {
   else if(m==6)c=pen;
   else if(m==7||m==8)c=mix(skPaper(night),pen,skHatch(p*vec2(1.,-1.),9.,.9)*.55);
   else c=skFill(mix(c,v_skLine*.8,.5),p*.6,.35,night);
+  c=paperOver(c,skPaper(night),m==0||m==5?v_lay:v_q.xy,night>.5);
   o=vec4(clamp(c,0.,1.)*o.a,o.a);return;
 #endif
   if(m==0){float gap=fwidth(v_q.y),edge=1.-abs(v_q.y);
@@ -178,6 +180,9 @@ const FINISH:Record<ShaderKind, string> = {
     if(v_face<1.5)c=mix(c,deep,(1.-smoothstep(.6,2.6,max(edge,0.)/unit))*.6);   // 칸이 갈리는 윤곽: 옅고 번지게
 #endif
     if(v_info.w>0.&&v_face<1.5)c=skEdge(c,deep,min(v_local.x,v_info.w-v_local.x),unit,v_local.y,W/unit*.6,0.);
+#ifdef SK_INK
+    c=paperOver(c,skPaper(0.),p,false);
+#endif
     outColor=vec4(clamp(c*mix(1.,.86,night),0.,1.)*a,a);
   }
   outColor*=u_alpha;}`,
@@ -185,12 +190,15 @@ const FINISH:Record<ShaderKind, string> = {
   platform: `void main(){skBase();if(v_tw.x>0.||(v_tw.x<-1.5&&v_tw.x>-2.5)||o.a<=.001)return;
   float a=o.a;vec3 c=o.rgb/a;float unit=max(fwidth(v_local.x),fwidth(v_local.y));vec2 q=v_size*.5-abs(v_local),p=v_local/max(unit*7.,1e-4);
   c=skFill(c,p,.75,u_dark);c=skEdge(c,v_color,max(min(q.x,q.y),0.),unit,(v_local.x+v_local.y)/max(unit*5.,1e-4),min(v_size.x,v_size.y)/max(unit,1e-4),u_dark);
+#ifdef SK_INK
+  c=paperOver(c,skPaper(u_dark),v_local,u_dark>.5);
+#endif
   o=vec4(clamp(c,0.,1.)*a,a);}`,
   // 출구 기둥: 면마다 v_local 0~1
   pillar: `void main(){skBase();if(v_mode<.5||v_mode>2.5)return;
   vec2 unit=max(fwidth(v_local),vec2(1e-4)),px=v_local/unit,rest=(1.-v_local)/unit;vec3 c=o.rgb;
 #ifdef SK_INK
-  c=v_mode>1.5?skPaper(0.):skFill(v_col,px*.32,.82,0.);   // 번호가 있는 면은 종이로 비워 읽히게
+  c=v_mode>1.5?skPaper(0.):paperOver(skFill(v_col,px*.32,.82,0.),skPaper(0.),v_local,false);   // 번호가 있는 면은 종이로 비워 읽히게
 #else
   c=skFill(c,px*.32,.82,0.);
 #endif
@@ -220,7 +228,7 @@ const FINISH:Record<ShaderKind, string> = {
   else{vec2 px=v_uv/unit,rest=(1.-v_uv)/unit;
 #ifdef SK_PEN
 #ifdef SK_INK
-    c=skFill(c,v_uv*8.+v_normal.xy*3.,.8,0.);   // 색 펜의 버스 칠은 전 그대로
+    c=paperOver(skFill(c,v_uv*8.+v_normal.xy*3.,.8,0.),skPaper(0.),v_uv*8.,false);
 #else
     c=skFill(c,v_uv*8.+v_normal.xy*3.,.45,0.);
 #endif
@@ -264,6 +272,7 @@ const FINISH:Record<ShaderKind, string> = {
   float hatch=max(shade*skHatch(p,5.,1.),tint*.75*skHatch(p*vec2(1.,-1.)+3.,gap,1.2));
   vec3 drawn=mix(skPaper(night),pen,clamp(max(rule,hatch),0.,1.));
   drawn=mix(drawn,black,max(inkMeshLine(v_bary,v_edge,p)*.95,rim));
+  drawn=paperOver(drawn,skPaper(night),p,night>.5);
   o=vec4(clamp(drawn,0.,1.),1.);return;
 #endif
   vec3 c=skModel(o.rgb,p,.55,u_night);
@@ -278,6 +287,7 @@ const FINISH:Record<ShaderKind, string> = {
   pen=mix(pen,mix(pen,vec3(1.),.35),night);
   float hatch=skHatch(p,4.5,1.1)*mix(.2,.8,1.-smoothstep(.1,.6,facing));
   vec3 drawn=mix(skPaper(night),pen,max(hatch,inkMeshLine(v_bary,v_edge,p)*.9));
+  drawn=paperOver(drawn,skPaper(night),p,night>.5);
   o=vec4(clamp(drawn,0.,1.),1.);return;
 #endif
   vec3 c=skModel(o.rgb,p,.5,u_night);
@@ -298,6 +308,7 @@ const FINISH:Record<ShaderKind, string> = {
     if(kind>.5)drawn=mix(skPaper(night),black,kind>1.5?0.:skHatch(p,4.,1.)*.8);   // 윗면은 종이, 두 갈래 사이 안쪽 면은 먹 빗금
     float seam=min(min(abs(s),abs(s-.5)),abs(s-1.))/slope;
     drawn=mix(drawn,black,(1.-smoothstep(.6,1.8,seam))*.95);   // 솔기 모서리
+    drawn=paperOver(drawn,skPaper(night),p,night>.5);
     o=vec4(clamp(drawn,0.,1.),1.);return;}
 #endif
   o=vec4(clamp(skModel(o.rgb,vec2(v_m.x*90.,v_p.z*.35),.5,u_night),0.,1.),1.);}`,
@@ -306,7 +317,7 @@ const FINISH:Record<ShaderKind, string> = {
 const EDGE_OUT = ' flat out float v_edge; out vec3 v_bary;', EDGE_IN = ' flat in float v_edge; in vec3 v_bary;', EDGE_SET = ' v_edge = a_edge; v_bary = vec3(equal(ivec3(gl_VertexID % 3), ivec3(0, 1, 2)));';
 export function restyle(stroke:Stroke, kind:ShaderKind, { vs, fs }:ShaderPair):ShaderPair {
   const ink = stroke === 'ink', pen = stroke !== 'paint';
-  const defs = `#define SK_DECK ${pen ? '.2' : '.3'}\n#define SK_DETAIL ${pen ? '.6' : '.35'}\n${pen ? '#define SK_PEN 1\n' : ''}${ink ? '#define SK_INK 1\n' + (kind === 'track' ? LAY : '') + PEN_LINES_GLSL : ''}`;
+  const defs = `#define SK_DECK ${pen ? '.2' : '.3'}\n#define SK_DETAIL ${pen ? '.6' : '.35'}\n${pen ? '#define SK_PEN 1\n' : ''}${ink ? '#define SK_INK 1\n' + (kind === 'track' ? LAY : '') + PEN_LINES_GLSL + PAPER_GLSL : ''}`;
   let vertex = vs, body = fs;
   if (kind === 'track' && ink) {   // 선로 밑 그늘(−2)과 빗금 자리(길이 · 폭 m)를 넘긴다
     vertex = swap(vertex, 'v_col = u_shade; v_a = u_alpha; return;', 'v_sk = -2.; v_w = p.xy / u_mu; v_col = u_shade; v_a = u_alpha; return;');

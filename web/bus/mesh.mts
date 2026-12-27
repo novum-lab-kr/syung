@@ -4,6 +4,7 @@ const RAD = Math.PI / 180;
 type Vec = readonly number[];   // 메시 점 · 법선 [x, y, z], uv [u, v]
 // 차 모양(registerBusLook): 몸 메시 · 걷는 다리 · 밤 전조등 · 정류장 기둥 · 밤 불빛 · 고정 크기를 푸는 줌 · 재료 40~55 의 색
 type MeshData = Float32Array<ArrayBuffer>;
+import {wirePaper} from '../lib/paper_grain.mts';
 import {shaderLook,styledShaders} from '../lib/shader_look.mts';
 export interface BusLook { build:(()=>MeshData) | null | undefined; carriers?:boolean; headlights?:boolean; stop?:(()=>MeshData) | null; stopGlow?:(()=>MeshData) | null; stopGrowFrom?:number | null; palette?:readonly string[] | null; effects?:boolean }
 type LookSlots = BusLook & { batch:number | null; stopBatch:number | null; glowBatch:number | null; pal?:Float32Array };
@@ -221,7 +222,7 @@ function program(gl:WebGL2RenderingContext) {
     gl.attachShader(p,s);shaders.push(s);
   }
   gl.linkProgram(p);for(const s of shaders)gl.deleteShader(s);
-  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)!);return p;
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)!);wirePaper(gl,p);return p;
 }
 function effectMesh(beam:boolean) {
   const {data,quad}=meshBuilder();

@@ -34,6 +34,7 @@ import SNAP from './viaduct_snap.mjs';
 import { toneRGB, hexRgb, MPP } from './style.mts';
 import { compileProgram, hashi } from './traffic.mts';
 import { shaderLook, styledShaders } from '../lib/shader_look.mts';
+import { wirePaper } from '../lib/paper_grain.mts';
 import { MU, MERC_ORIGIN as O, toM } from './life.mts';
 import { STRIDE, MAT, COLOR_KEYS, Mesh } from './viaduct_mesh.mts';
 import { stationLevels, holdLevels, edgeProfile, pointSegmentDistance, edgeOverlaps, resolveCrossings, sameLevelRegions, compareLines } from './viaduct_levels.mts';
@@ -482,7 +483,7 @@ export class CityViaduct {
     return { x: ((M[0] * x + M[4] * y + M[8] * h + M[12]) / w + 1) / 2 * canvas.clientWidth, y: (1 - (M[1] * x + M[5] * y + M[9] * h + M[13]) / w) / 2 * canvas.clientHeight };
   }
   init(gl:WebGL2RenderingContext) { this.program(gl); this.gl = gl; this.MT = new Float32Array(16) }
-  program(gl:WebGL2RenderingContext) { const { vs, fs } = styledShaders('track', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs); this.u = Object.fromEntries(UNIFORMS.map(n => [n, gl.getUniformLocation(this.p, n)])) as CityViaduct['u'] }
+  program(gl:WebGL2RenderingContext) { const { vs, fs } = styledShaders('track', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs); wirePaper(gl, this.p); this.u = Object.fromEntries(UNIFORMS.map(n => [n, gl.getUniformLocation(this.p, n)])) as CityViaduct['u'] }
   // every station-to-station edge of every line, as the runtime draws them (lo → hi)
   edgeList():ViaductEdge[] {
     if (this.edges) return this.edges; const { paths, byId } = this.net, seen = new Set<string>(), out:ViaductEdge[] = []; this.edgeIndex = new Map();

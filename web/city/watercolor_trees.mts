@@ -1,6 +1,7 @@
 // 수채화 모드의 나무: 공 · 원뿔 모형 대신 카메라를 보는 납작한 붓 그림 한 장(나무 하나 = 네모 하나 — 꼭짓점 자료 없음). 자리 · 키 · 나타나는 차례는 life.mts 의 나무 기록 그대로.
 // 색 칸 0 = 풀빛 나무 · 1 = 먹빛 나무 · 2 = 벚꽃. 공원 나무는 두세 그루가 겹친 무리로 그린다.
 export interface SketchTreeView { matrix:Float32List; mu:number; fade:readonly [number, number]; keep:number; bearing:number; pitch:number; colors:number[]; trunk:number[]; dark:boolean; pen:boolean; ink?:boolean; mpp:number }   // ink: 색 펜(종이색 몸 + 색 펜 선) — pen 보다 먼저 본다
+import { PAPER_GLSL, wirePaper } from '../lib/paper_grain.mts';
 import { PEN_LINES_GLSL } from '../lib/pen_lines.mts';
 const VS = `#version 300 es
 layout(location=3) in vec4 i_a;   // x, y (local m), 키 m, 수관 지름 m
@@ -26,7 +27,7 @@ float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
 float twig(vec2 q, vec2 a, vec2 b, float wide){ vec2 d = b - a, e = q - a; float t = clamp(dot(e, d) / dot(d, d), 0., 1.); return length(e - d * t) - wide * (1. - .6 * t); }
 vec4 paint = vec4(0.);
 void lay(vec3 c, float a){ a = clamp(a, 0., 1.); paint = vec4(c * a + paint.rgb * (1. - a), a + paint.a * (1. - a)); }
-${PEN_LINES_GLSL}
+${PEN_LINES_GLSL}${PAPER_GLSL}
 // 꽃송이 고리: 값 잡음의 등고선 — 굵기는 한 화소 남짓
 float curl(vec2 q, float fine, float unit){ float way = noise(q * fine), slope = length(vec2(dFdx(way), dFdy(way))); return (1. - smoothstep(.35, 1.25, abs(way - .5) / max(slope, 1e-5))) * smoothstep(.12, .45, slope / (fine * unit)); }   // 실제 기울기로 재고, 평평한 자리는 비운다(면으로 뭉치지 않게)
 // 색 펜 나무(u_pen 2): 종이색 몸에 색 펜 선만 — 굽이치는 둘레 선, 그늘 쪽에 짧은 빗금, 줄기 두 획. 벚꽃은 분홍 펜으로 꽃송이 고리
@@ -52,8 +53,9 @@ void penTree(){
     lay(pen, inside * penLines(turn, unit, bloom ? 6. : 4.2, 1.) * mix(.28, 1., shade) * smoothstep(.30, .46, noise(q * vec2(17., 23.) + own * 2.)) * (bloom ? .5 : .95));
     lay(pen * mix(.82, 1., u_dark), (1. - smoothstep(.5, 1.5, abs(field / max(rise, 1e-5) - .6))) * smoothstep(.1, .4, rise / unit) * step(.12, q.y) * (.7 + .3 * mass));
   }
+  vec3 grained = paperOver(paint.rgb / max(paint.a, .01), white, v_q + v_tree.x * .37, u_dark > .5);
   if (paint.a < .04) discard;
-  o = paint;
+  o = vec4(grained * paint.a, paint.a);
 }
 void main(){
   if (u_pen > 1.5) { penTree(); return; }
@@ -101,7 +103,9 @@ export class SketchTrees {
     this.u = Object.fromEntries(NAMES.map(name => [name, gl.getUniformLocation(this.p, name)])) as SketchTrees['u'];
   }
   // 겹치는 가장자리는 섞고 깊이는 쓰지 않는다(건물 뒤에는 숨는다)
+  private papered = false;
   begin(gl:WebGL2RenderingContext, view:SketchTreeView) {
+    if (view.ink && !this.papered) { wirePaper(gl, this.p); this.papered = true }   // 도화지 결은 색 펜만 읽는다 — 다른 그림 모드는 질감을 만들지 않는다
     const u = this.u, turn = view.bearing * Math.PI / 180, lean = Math.max(view.pitch, 28) * Math.PI / 180;   // 위에서 내려다봐도 그림이 눕지 않게 화면 위쪽으로 기댄다
     gl.useProgram(this.p); gl.bindVertexArray(this.va); gl.uniformMatrix4fv(u.u_matrix, false, view.matrix); gl.uniform1f(u.u_mu, view.mu); gl.uniform1f(u.u_mpp, view.mpp); gl.uniform2f(u.u_fade, ...view.fade as [number, number]);
     gl.uniform2f(u.u_tilt, Math.cos(lean), Math.sin(lean)); gl.uniform4f(u.u_axes, Math.cos(turn), Math.sin(turn), Math.sin(turn), -Math.cos(turn));
@@ -126,6 +130,12 @@ void main(){ sk_main();
   else v_col = mix(mix(v_col, vec3(lift), u_skInk.y > .5 ? .12 : (u_skInk.y - .25) * step(.08, lift - low)) * (1. + u_skInk.x), u_skInk.z < 0. ? v_col : u_skInk.y > .5 ? vec3(1., .995, .985) : vec3(.975, .965, .93), u_skInk.w);   // 색은 조금 진하게 살리고 종이빛을 섞는다
 }`;
 }
+// 색 펜의 차: 몸에 땅과 같은 도화지 결(lib/paper_grain.mts). 자리는 차 몸에 붙은 미터 — 달려도 결이 미끄러지지 않는다. 사람 · 가로등은 몸이 몇 화소뿐이라 넣지 않는다. 밤은 밝은 몸이 얼룩져 보여 잉크 빠짐을 4분의 1만
+export const paperCarVS = (vs:string):string => inkedVS(vs).replace('uniform vec4 u_skInk;', 'uniform vec4 u_skInk;out vec2 v_skAt;').replace('sk_main();', 'sk_main();v_skAt=vec2(a_pos.x*4.4+a_pos.z*.8,a_pos.y*1.9+a_pos.z*1.3);');
+export const PAPER_CAR = { wire: wirePaper, fs: `#version 300 es
+precision highp float; in vec3 v_col; in vec2 v_skAt; uniform float u_night; out vec4 o;
+${PAPER_GLSL}
+void main(){ bool night = u_night > .5; vec3 c = clamp(v_col, 0., 1.); o = vec4(clamp(paperOver(c, night ? mix(c, vec3(.15, .165, .195), .25) : vec3(.995, .992, .982), v_skAt, night), 0., 1.), 1.); }` };
 // 색 위에 섞는 종이 몫
 function paperShare(pen:boolean, dark:boolean, small:boolean):number {
   if (dark) return 0;

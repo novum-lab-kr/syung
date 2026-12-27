@@ -406,11 +406,12 @@ type BeamUniform = 'u_matrix' | 'u_mu' | 'u_len' | 'u_grow' | 'u_dims' | 'u_rgb'
 // draw 의 그리기 값(city/life.mjs 가 넘긴다)
 export interface VehicleDrawOptions { light?:number[]; lit?:number[]; night?:boolean; glass?:number[]; dark?:number[]; grow?:number; beams?:boolean; beamAlpha?:number | null; pixelRatio?:number; sketch?:VehicleSketch }
 // 수채화의 손 선 도우미는 부르는 쪽(life.mts)이 넘긴다 — 이 파일은 다른 모듈을 import 하지 않는다(시험이 이 파일만 옮겨 실행한다)
-export interface VehicleSketch { pen:boolean | 'ink'; skin(vs:string):string; inked(gl:WebGL2RenderingContext, at:WebGLUniformLocation | null, pen:boolean | 'ink', dark:boolean, pixelRatio:number, draw:() => void):void }
+// paper: 색 펜만 — 몸에 도화지 결을 얹는 조각 셰이더와 질감 잇기(skin 은 결의 자리 v_skAt 를 낸다)
+export interface VehicleSketch { pen:boolean | 'ink'; skin(vs:string):string; paper?:{ fs:string; wire(gl:WebGL2RenderingContext, program:WebGLProgram):void }; inked(gl:WebGL2RenderingContext, at:WebGLUniformLocation | null, pen:boolean | 'ink', dark:boolean, pixelRatio:number, draw:() => void):void }
 export class VehicleRenderer {
   // 필드는 선언만(declare — 실행 코드 없음, 값은 constructor · init 이 넣는다)
   declare pack:TrafficPack; declare dims:Float32Array; declare head:number[]; declare tail:number[]; declare beamLen:number; declare beamA:number;
-  declare ink:{ p:WebGLProgram; u:Record<CarUniform | 'u_skInk', WebGLUniformLocation | null> } | undefined; declare p:WebGLProgram | null; declare pB:WebGLProgram; declare u:Record<CarUniform, WebGLUniformLocation | null>; declare uB:Record<BeamUniform, WebGLUniformLocation | null>;
+  declare ink:{ p:WebGLProgram; fs:string; u:Record<CarUniform | 'u_skInk', WebGLUniformLocation | null> } | undefined; declare p:WebGLProgram | null; declare pB:WebGLProgram; declare u:Record<CarUniform, WebGLUniformLocation | null>; declare uB:Record<BeamUniform, WebGLUniformLocation | null>;
   declare n:number; declare vb:WebGLBuffer; declare qb:WebGLBuffer; declare inst:WebGLBuffer[]; declare ping:number; declare cap:number; declare va:WebGLVertexArrayObject; declare vaB:WebGLVertexArrayObject;
   constructor(pack:TrafficPack) { this.pack = pack; const V = pack.props.vehicles; this.dims = new Float32Array([...V.carSizeM, ...V.suvSizeM, ...(V.bus?.sizeM || V.suvSizeM)]); this.head = hexRgb(V.headlights); this.tail = hexRgb(V.taillights); this.beamLen = V.beamMaxM; this.beamA = V.beamMaxOpacity }
   init(gl:WebGL2RenderingContext):void {
@@ -435,7 +436,8 @@ export class VehicleRenderer {
     const b = this.inst[this.ping = this.ping ^ 1]!;   // never the store the last frame may still be drawing from
     gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, poses.byteLength, gl.DYNAMIC_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, poses, 0, n * 10);
     // 수채화(sketch): 차 둘레에 손 선을 붙인 프로그램을 따로 지어 쓴다(다른 모드는 원래 프로그램 그대로)
-    if (sketch && !this.ink) { const prog = compileProgram(gl, sketch.skin(CAR_VS), CAR_FS); this.ink = { p: prog, u: Object.fromEntries([...Object.keys(this.u), 'u_skInk'].map(name => [name, gl.getUniformLocation(prog, name)])) as Record<CarUniform | 'u_skInk', WebGLUniformLocation | null> } }
+    if (sketch && this.ink && this.ink.fs !== (sketch.paper?.fs ?? CAR_FS)) { gl.deleteProgram(this.ink.p); this.ink = undefined }   // 색 펜 ↔ 다른 그림 모드: 조각 셰이더가 다르다
+    if (sketch && !this.ink) { const fs = sketch.paper?.fs ?? CAR_FS, prog = compileProgram(gl, sketch.skin(CAR_VS), fs); sketch.paper?.wire(gl, prog); this.ink = { p: prog, fs, u: Object.fromEntries([...Object.keys(this.u), 'u_skInk'].map(name => [name, gl.getUniformLocation(prog, name)])) as Record<CarUniform | 'u_skInk', WebGLUniformLocation | null> } }
     const uni = sketch ? this.ink!.u : this.u;
     gl.useProgram(sketch ? this.ink!.p : this.p); gl.uniformMatrix4fv(uni.u_matrix, false, MT); gl.uniform1f(uni.u_mu, mu); gl.uniform1f(uni.u_night, night ? 1 : 0); gl.uniform1f(uni.u_grow, grow);
     gl.uniform3fv(uni.u_dims, this.dims); gl.uniform3fv(uni.u_light, light); gl.uniform2fv(uni.u_lit, lit); gl.uniform3fv(uni.u_glass, glass); gl.uniform3fv(uni.u_dark, dark); gl.uniform3fv(uni.u_head, this.head); gl.uniform3fv(uni.u_tail, this.tail);

@@ -12,6 +12,7 @@ import { cityMinZoom } from './zoom_gate.mts';
 import { MU, MERC_ORIGIN as O, toM } from './life.mts';
 import { compileProgram } from './traffic.mts';
 import { shaderLook, styledShaders } from '../lib/shader_look.mts';
+import { wirePaper } from '../lib/paper_grain.mts';
 
 type Pt = number[];   // 점 [x, y, z, …] — 고리 점은 넷째 칸에 둘레 몫
 type Theme = 'light' | 'dark';
@@ -337,7 +338,7 @@ export class CityLandmarks {
   constructor() { this.gl = null; this.items = null; this.broken = false; this.MT = new Float32Array(16) }
   // 탑 프로그램: 그림체를 바꾸는 모드(lib/shader_look.mts)는 마지막 색만 다시 칠한다(석탑은 조선 전용이라 그대로)
   program(gl:WebGL2RenderingContext):void {
-    const { vs, fs } = styledShaders('landmark', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs);
+    const { vs, fs } = styledShaders('landmark', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs); wirePaper(gl, this.p);
     this.u = Object.fromEntries((['u_matrix', 'u_mu', 'u_at', 'u_rot', 'u_light', 'u_lit', 'u_night', 'u_woodTower', 'u_split', 'u_lattice', 'u_H', 'u_glass', 'u_frame', 'u_seamC', 'u_crownC', 'u_wood', 'u_plaster', 'u_giwa', 'u_gold', 'u_win', 'u_dan', 'u_green', 'u_blue', 'u_stoneB'] as const).map(n => [n, gl.getUniformLocation(this.p, n)])) as Uniforms<TowerUniform>;
   }
   init(gl:WebGL2RenderingContext):void {

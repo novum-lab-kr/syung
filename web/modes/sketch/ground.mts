@@ -3,6 +3,7 @@
 // 끄면(다른 모드) 층을 빼고 무늬를 되돌린다.
 import type { CustomLayerInterface, ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
 import { PEN_LINES_GLSL, groundFromScreen, penPhase } from '../../lib/pen_lines.mts';
+import { noise, paperLift, paperSheet } from '../../lib/paper_grain.mts';
 import type { WatercolorSpec } from '../../city/watercolor_skin.mts';
 
 type Theme = 'light' | 'dark';
@@ -10,13 +11,6 @@ const WASH = 'watercolor-wash', MOSS = 'watercolor-moss', SHORE = 'watercolor-sh
 const SIZE = 512;
 let pixels:Uint8Array | null = null;   // 질감 화소: 한 번만 셈해 층 둘이 같이 쓴다
 
-const hash = (x:number, y:number, seed:number) => { let mix = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2246822519); mix = Math.imul(mix ^ (mix >>> 13), 1274126177); return ((mix ^ (mix >>> 16)) >>> 0) / 4294967296 };
-// 이어 붙는 값 잡음: cells 칸마다 되풀이
-function noise(u:number, v:number, cells:number, seed:number):number {
-  const x = u * cells, y = v * cells, col = Math.floor(x), row = Math.floor(y), fx = x - col, fy = y - row, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-  const at = (i:number, j:number) => hash(((i % cells) + cells) % cells, ((j % cells) + cells) % cells, seed);
-  return (at(col, row) * (1 - sx) + at(col + 1, row) * sx) * (1 - sy) + (at(col, row + 1) * (1 - sx) + at(col + 1, row + 1) * sx) * sy;
-}
 // R 넓은 번짐(구름결) · G 물자국(번진 끝에 고인 진한 테) · B 종이결 · A 붓 점(이끼 얼룩)
 export function washTexture(size = SIZE):Uint8Array {
   const data = new Uint8Array(size * size * 4);
@@ -51,16 +45,29 @@ void main(){
   c=1.0+((c-1.0)*u_wet+grain*u_grain*0.22*(1.0-u_moss))*far;
   o=vec4(clamp(c*0.5,0.0,1.0),1.0);
 }`;
+// 색 펜의 종이결: 도화지 한 장을 줌 두 단계로 읽어 섞는다(섞인 만큼 옅어지는 것은 되돌린다 — 확대하는 동안 결이 흐려졌다 진해지지 않게).
+// u_up: 밝아지는 쪽 몫 — 낮 종이는 거의 흰색이라 밝은 쪽이 잘린다. 어두운 쪽 위주로 두고 u_lift 로 평균을 되돌린다
+const PAPER_FS = `#version 300 es
+precision highp float;in vec2 v_uv;in vec2 v_at;uniform sampler2D u_wash;uniform float u_mix,u_tooth,u_fibre,u_up,u_lift;out vec4 o;
+void main(){
+  vec2 near=texture(u_wash,v_uv*2.0).rg-vec2(0.5,0.0),fine=texture(u_wash,v_uv*4.0).rg-vec2(0.5,0.0);
+  float bump=mix(near.r,fine.r,u_mix)/sqrt(u_mix*u_mix+(1.0-u_mix)*(1.0-u_mix)),hair=mix(near.g,fine.g,u_mix);
+  float far=1.0-smoothstep(0.75,1.0,length(v_at));
+  float c=1.0+(bump*(bump>0.0?u_up:1.0)*u_tooth+hair*u_fibre+u_lift)*far;
+  o=vec4(vec3(clamp(c*0.5,0.0,1.0)),1.0);
+}`;
 interface WashGl { program:WebGLProgram; texture:WebGLTexture; quad:WebGLBuffer; vao:WebGLVertexArrayObject; at:(name:string) => WebGLUniformLocation | null }
-function build(gl:WebGL2RenderingContext):WashGl {
+function build(gl:WebGL2RenderingContext, paper:boolean):WashGl {
   const program = gl.createProgram()!;
-  for (const [type, source] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]] as const) { const shader = gl.createShader(type)!; gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader); gl.deleteShader(shader) }
+  for (const [type, source] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, paper ? PAPER_FS : FS]] as const) { const shader = gl.createShader(type)!; gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader); gl.deleteShader(shader) }
   gl.bindAttribLocation(program, 0, 'a_at'); gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('수채화 번짐 셰이더: ' + gl.getProgramInfoLog(program));
-  const texture = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, SIZE, SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels ??= washTexture()); gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  const texture = paper ? paperSheet(gl) : gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, texture);   // 도화지는 그린 것(건물 · 나무 · 노선)과 같이 쓰는 한 장
+  if (!paper) {
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, SIZE, SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels ??= washTexture()); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  }
   const vao = gl.createVertexArray()!, quad = gl.createBuffer()!; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
   const places = new Map<string, WebGLUniformLocation | null>();
@@ -68,11 +75,12 @@ function build(gl:WebGL2RenderingContext):WashGl {
 }
 function washLayer(map:MapLibreMap, spec:WatercolorSpec, theme:Theme, moss = false):CustomLayerInterface {
   let built:WashGl | null = null;
+  const paper = moss ? undefined : spec.paper?.[theme];   // 색 펜만: 번짐 대신 도화지 결
   return {
     id: moss ? MOSS : WASH, type: 'custom', renderingMode: '2d',
-    onRemove(_map, context) { const gl = context as WebGL2RenderingContext; if (built) { gl.deleteProgram(built.program); gl.deleteTexture(built.texture); gl.deleteBuffer(built.quad); gl.deleteVertexArray(built.vao) } built = null },
+    onRemove(_map, context) { const gl = context as WebGL2RenderingContext; if (built) { gl.deleteProgram(built.program); if (!paper) gl.deleteTexture(built.texture); gl.deleteBuffer(built.quad); gl.deleteVertexArray(built.vao) } built = null },
     render(context, options) {
-      const gl = context as WebGL2RenderingContext; built ??= build(gl);
+      const gl = context as WebGL2RenderingContext; built ??= build(gl, !!paper);
       // 화면 가운데를 원점으로 옮긴 행렬(배정밀도로 셈 — 메르카토르 0~1 을 그대로 쓰면 가까운 줌에서 떨린다)
       const main = options.defaultProjectionData.mainMatrix, centre = map.getCenter(), rad = centre.lat * Math.PI / 180, x = centre.lng / 360 + .5, y = .5 - Math.log(Math.tan(Math.PI / 4 + rad / 2)) / (2 * Math.PI);
       const matrix = Float32Array.from(main as ArrayLike<number>); for (let row = 0; row < 4; row++) matrix[12 + row] = main[row]! * x + main[4 + row]! * y + main[12 + row]!;
@@ -81,6 +89,7 @@ function washLayer(map:MapLibreMap, spec:WatercolorSpec, theme:Theme, moss = fal
       gl.useProgram(built.program); gl.bindVertexArray(built.vao); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, built.texture);
       gl.uniformMatrix4fv(built.at('u_matrix'), false, matrix); gl.uniform2f(built.at('u_reach'), reach, reach); gl.uniform2f(built.at('u_phase'), phase(x), phase(y)); gl.uniform1f(built.at('u_tile'), tiles);
       gl.uniform1i(built.at('u_wash'), 0); gl.uniform1f(built.at('u_mix'), zoom - step); gl.uniform1f(built.at('u_wet'), spec.wash * (theme === 'dark' ? .8 : 1)); gl.uniform1f(built.at('u_grain'), spec.grain); gl.uniform1f(built.at('u_moss'), moss ? 1 : 0); gl.uniform1f(built.at('u_glaze'), moss ? 0 : spec.glaze ?? 0);
+      if (paper) { const fibre = theme === 'dark' ? paper.fibre : -paper.fibre; gl.uniform1f(built.at('u_tooth'), paper.tooth); gl.uniform1f(built.at('u_fibre'), fibre); gl.uniform1f(built.at('u_up'), paper.up); gl.uniform1f(built.at('u_lift'), paperLift(paper, theme)) }
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFuncSeparate(gl.DST_COLOR, gl.SRC_COLOR, gl.ZERO, gl.ONE);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindVertexArray(null);
     },

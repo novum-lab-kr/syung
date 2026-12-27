@@ -16,7 +16,7 @@
 //   life.animating(); life.dispose(gl);
 //   people: both city modes draw them (the same figures on the same pavements; the mode only tones their colours); false hides them.
 
-import { SketchTrees, inked, inkedVS, type SketchTreeView } from './watercolor_trees.mts';
+import { PAPER_CAR, SketchTrees, inked, inkedVS, paperCarVS, type SketchTreeView } from './watercolor_trees.mts';
 import SEOUL from '../modes/basic/city.mts';
 import { BULB_FS, bulbSize } from '../modes/coaster/night.mts';
 import { toneRGB, hexRgb, MPP } from './style.mts';
@@ -855,7 +855,7 @@ export class CityLife {
       const toy = look.props.toy, V = toy ? look.props.vehicles : pack.props.vehicles, dt = (now - (this.tick || now)) / 1000, grow = Math.max(toy?.car ?? 1, 5 * MPP(zoom) / V.carSizeM[0]!) * (.2 + .8 * fadeCar);
       // 그리는 배수(페이드 포함) 하나를 시뮬레이션 · 그리기에 같이 넘긴다 — 차로에 맞춰 줄이는 셈이 실제로 그린 크기로 하게
       this.traffic.step(dt, { box: vbox, cap: V.maxVisible[phone ? 'phone' : 'desktop'], fade: fadeCar, now: now / 1000, reducedMotion, grow });
-      if (!LU) this.vehicles.draw(gl, MT, MU, this.traffic.poses, this.traffic.count, { light, lit, night: dark, glass: col(pack.buildingDefaults.glass[theme]), dark: col('#2a2f33'), grow, sketch: toy?.sketch ? { pen: (sketch === 'ink' ? 'ink' : sketch === 'pen'), skin: inkedVS, inked } : undefined, beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5), beamAlpha: NL?.carBeam?.opacity, pixelRatio });
+      if (!LU) this.vehicles.draw(gl, MT, MU, this.traffic.poses, this.traffic.count, { light, lit, night: dark, glass: col(pack.buildingDefaults.glass[theme]), dark: col('#2a2f33'), grow, sketch: toy?.sketch ? { pen: (sketch === 'ink' ? 'ink' : sketch === 'pen'), skin: sketch === 'ink' ? paperCarVS : inkedVS, paper: sketch === 'ink' ? PAPER_CAR : undefined, inked } : undefined, beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5), beamAlpha: NL?.carBeam?.opacity, pixelRatio });
       stats.cars = this.traffic.count; stats.traffic = this.traffic.stats; if (!reducedMotion && this.traffic.count) this._animM = true;
     } else this.traffic.clear();
     if (doM) this.tick = now;

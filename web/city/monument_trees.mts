@@ -3,6 +3,7 @@
 // 고정 규칙: 어느 모드 · 테마에서나 같은 모양 · 같은 색표, 낮 · 밤 조명만 다르다(단 스케치 · 수채화는 마지막 칠만 다시 한다 — lib/shader_look.mts). 멀리서는 안 그린다(Monuments.render 가 도시 건물과 같은 줌 · 자라기 · 거리 줄이기로 부른다 — zoom_gate.mts).
 import { splitPoints, edgeMasks } from './monument_cells.mts';
 import { shaderLook, styledShaders } from '../lib/shader_look.mts';
+import { wirePaper } from '../lib/paper_grain.mts';
 import type { Rect4 } from './monument_cells.mts';
 import { toM, MU } from './life.mts';
 import { compileProgram } from './traffic.mts';
@@ -115,7 +116,7 @@ export class PalaceTrees {
   groves:Grove[] = [];
   init(gl:WebGL2RenderingContext):void { this.gl = gl; this.program(gl) }
   program(gl:WebGL2RenderingContext):void {
-    const { vs, fs } = styledShaders('grove', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs);
+    const { vs, fs } = styledShaders('grove', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs); wirePaper(gl, this.p);
     this.u = Object.fromEntries(['u_matrix', 'u_mu', 'u_grow', 'u_at', 'u_light', 'u_lit', 'u_night', 'u_col'].map(name => [name, gl.getUniformLocation(this.p, name)]));
   }
   addGrove(zone:string, lngLat:[number, number], trees:TreeData):void {

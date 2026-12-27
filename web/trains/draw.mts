@@ -5,6 +5,7 @@
 // Stainless Korean EMUs: a quiet cab-led icon grows into rigid chord-aligned cars.
 // Pixel-sized details fade in with car length; no textures, depth buffer or bent bodies.
 import { buildingBaseM, buildingHeightM, nearBox } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 · OSM 같이)
+import {wirePaper} from '../lib/paper_grain.mts';
 import {shaderLook,styledShaders} from '../lib/shader_look.mts';
 import type { LngLatLike, Map as MapLibre, MercatorCoordinate } from 'maplibre-gl';
 import type { CityViaduct } from '../city/viaduct.mts';
@@ -262,6 +263,7 @@ export function trainLayerClass({map,JOSEON_STYLE,planner,trainBodyPx,TRAIN_MIN_
       this.p=gl.createProgram();const vs=sh(gl.VERTEX_SHADER,styled.vs),fs=sh(gl.FRAGMENT_SHADER,styled.fs);
       gl.attachShader(this.p,vs);gl.attachShader(this.p,fs);gl.linkProgram(this.p);gl.deleteShader(vs);gl.deleteShader(fs);
       if(!gl.getProgramParameter(this.p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(this.p)!);
+      wirePaper(gl,this.p);
       this.attr=Object.fromEntries((['a_pos','a_local','a_info','a_color','a_face'] as const).map(n=>[n,gl.getAttribLocation(this.p,n)])) as Record<TrainAttr, number>;
       this.uni=Object.fromEntries((['u_matrix','u_offset','u_shadow','u_glow','u_time','u_alpha'] as const).map(n=>[n,gl.getUniformLocation(this.p,n)])) as Record<TrainUniform, WebGLUniformLocation | null>;
     }

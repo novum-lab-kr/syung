@@ -10,6 +10,7 @@ import { PalaceTorches } from './monument_torches.mts';
 import { PalaceTrees } from './monument_trees.mts';
 import { splitTriangles, cellInView, withEdges } from './monument_cells.mts';
 import { shaderLook, styledShaders, lookEdges } from '../lib/shader_look.mts';
+import { wirePaper } from '../lib/paper_grain.mts';
 import type { Rect4 } from './monument_cells.mts';
 import { cityMinZoom, cityGrow, cityFarFade } from './zoom_gate.mts';   // 도시 건물과 같은 보이는 줌 · 자라기 · 폰의 먼 곳 줄이기
 
@@ -167,7 +168,7 @@ export class Monuments {
   declare gl:WebGL2RenderingContext; declare p:WebGLProgram; declare items:Placed[]; declare u:Record<string, WebGLUniformLocation | null>; declare look:string;
   // 그림체를 바꾸는 모드(lib/shader_look.mts)는 마지막 색만 다시 칠한다 — 모델 · 색표 · 재질 무늬는 그대로
   program(gl:WebGL2RenderingContext):void {
-    const { vs, fs } = styledShaders('monument', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs);
+    const { vs, fs } = styledShaders('monument', VS, FS); this.look = shaderLook(); this.p = compileProgram(gl, vs, fs); wirePaper(gl, this.p);
     this.u = Object.fromEntries(['u_matrix', 'u_mu', 'u_grow', 'u_at', 'u_rot', 'u_light', 'u_lit', 'u_night', 'u_col', 'u_openingsOnly'].map(name => [name, gl.getUniformLocation(this.p, name)]));
   }
   init(gl:WebGL2RenderingContext):void {

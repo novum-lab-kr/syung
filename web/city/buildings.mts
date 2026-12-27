@@ -28,6 +28,7 @@ import { smoothstep, cityMinZoom, cityGrow, cityFarLimit } from './zoom_gate.mts
 import { TileBuilder, resolvePack, classifyBuilding, STRIDE, INST_STRIDES, LOD_HI, GROW_MS, RAIL_Q, EARTH, RAD, S, num, hexRGB, POSTS } from './mesh.mts';
 import { SEOUL_CITY_STYLE } from '../modes/basic/city.mts';
 import { sunPosition } from '../lib/sun.mts';
+import { wirePaper } from '../lib/paper_grain.mts';
 import { WATERCOLOR_GLSL, watercolorShader } from './watercolor_skin.mts';   // 수채화 모드의 번짐 · 펜 선(팩 watercolor)
 import { VILLAGE_GLSL, villageShader } from './village_skin.mts';   // 레트로 게임 마을 무늬(팩 village)
 import { publicKind, PUBLIC_MARK_PX, SCHOOL_SIGN_ZOOM, SCHOOL_TRACKING, schoolSignName } from '../map/building_use.mts';   // 공공 시설 이름 간판 종류(경찰 · 우체국 · 소방) — 색 · 왼쪽 표시 칸
@@ -833,6 +834,7 @@ function compile(gl:WebGL2RenderingContext, vs:string, fs:string):Prog {
   const sh = (t:number, src:string) => { const x = gl.createShader(t)!; gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error('city-build shader: ' + gl.getShaderInfoLog(x)); return x };
   const p = gl.createProgram()!; const a = sh(gl.VERTEX_SHADER, vs), b = sh(gl.FRAGMENT_SHADER, fs); gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p); gl.deleteShader(a); gl.deleteShader(b);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error('city-build link: ' + gl.getProgramInfoLog(p));
+  wirePaper(gl, p);
   const u = new Proxy({} as Record<string, WebGLUniformLocation | null>, { get: (o, k:string) => k in o ? o[k] : (o[k] = gl.getUniformLocation(p, k)) }) as Uniforms;
   return { p, u };
 }

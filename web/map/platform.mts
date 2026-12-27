@@ -1,5 +1,6 @@
 // 승강장 막대와 출구 통로(줌 16+)를 지도 GL 에 그리는 층(StationNameLayer)과 열차 캔버스의 출구 기둥(ExitPillars). StationNameLayer 의 id 는 예전 그대로 'station-names'(역 이름은 따로 symbol 층).
 // 다른 화면 파일을 import 하지 않는다: 지도 · 역 자료 · 함수는 본체가 넘기고, 바뀌는 값은 getter(getLabels · getSelected · getExits · getStationAlpha · isCoaster · isSimcity)로 읽는다.
+import {wirePaper} from '../lib/paper_grain.mts';
 import {lookFont,shaderLook,styledShaders} from '../lib/shader_look.mts';
 import type { LngLatLike, Map as MapLibre, MercatorCoordinate } from 'maplibre-gl';
 import type { CityViaduct } from '../city/viaduct.mts';
@@ -81,7 +82,7 @@ void main(){
   o=vec4(col*cover,cover)*u_alpha;   // premultiplied; faded behind a 길찾기 route
 }`;
     const sh=(type:number,src:string)=>{const x=gl.createShader(type)!;gl.shaderSource(x,src);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x)!);return x};
-    const styled=styledShaders('platform',vs,fs);this.look=shaderLook();this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,styled.vs));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,styled.fs));gl.linkProgram(this.p);
+    const styled=styledShaders('platform',vs,fs);this.look=shaderLook();this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,styled.vs));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,styled.fs));gl.linkProgram(this.p);wirePaper(gl,this.p);
     if(!gl.getProgramParameter(this.p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(this.p)!);
     this.attr=Object.fromEntries((['a_px','a_local','a_size','a_uv','a_color','a_tw'] as const).map(n=>[n,gl.getAttribLocation(this.p,n)])) as Record<NameAttr, number>;
     this.uni=Object.fromEntries((['u_matrix','u_tex','u_dpr','u_dark','u_alpha'] as const).map(n=>[n,gl.getUniformLocation(this.p,n)])) as Record<NameUniform, WebGLUniformLocation | null>;
@@ -250,7 +251,7 @@ void main(){
   o=vec4(col,1.);
 }`;
     const sh=(t:number,src:string)=>{const x=gl.createShader(t)!;gl.shaderSource(x,src);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x)!);return x};
-    const styled=styledShaders('pillar',vs,fs);this.look=shaderLook();this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,styled.vs));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,styled.fs));gl.linkProgram(this.p);
+    const styled=styledShaders('pillar',vs,fs);this.look=shaderLook();this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,styled.vs));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,styled.fs));gl.linkProgram(this.p);wirePaper(gl,this.p);
     this.attr=Object.fromEntries((['a_pos','a_local','a_col','a_ink','a_glyph','a_guv','a_mode'] as const).map(n=>[n,gl.getAttribLocation(this.p,n)])) as Record<PillarAttr, number>;
     this.uView=gl.getUniformLocation(this.p,'u_view');this.uTex=gl.getUniformLocation(this.p,'u_tex');this.uFace=gl.getUniformLocation(this.p,'u_face');this.uTime=gl.getUniformLocation(this.p,'u_time');
     this.b=gl.createBuffer();this.tex=gl.createTexture();this.gl=gl;this.key='';this.atlasOf=null;
