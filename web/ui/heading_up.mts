@@ -52,6 +52,7 @@ interface CameraMap {
   getContainer():{ clientWidth:number; clientHeight:number };
   easeTo(options:{ bearing?:number; pitch?:number; center?:LngLat; around?:LngLat; zoom?:number; duration:number }, data?:object):unknown;
   on(type:'dragstart' | 'rotatestart' | 'pitchstart', listener:(event:{ originalEvent?:unknown }) => void):unknown;
+  on(type:'touchstart' | 'touchend' | 'touchcancel', listener:(event:{ originalEvent:{ targetTouches:{ length:number } } }) => void):unknown;
 }
 // 따라갈 자리: 슝이 그려진 곳 · 걷는 중인가(서 있으면 STILL_M 안 흔들림은 무시)
 export interface FollowSpot { at:LngLat; walking:boolean }
@@ -65,7 +66,7 @@ const metres = (from:LngLat, to:LngLat) => Math.hypot((to[0] - from[0]) * M_PER_
 export function createHeadingUp({ map, here, paused, changed, follow = () => null, frame = nextFrame, now = clock, pace = false, coast = false }:{
   map:CameraMap; here:() => LngLat | null; paused:() => boolean; changed:(on:boolean) => void; follow?:() => FollowSpot | null; frame?:Frame; now?:() => number; pace?:boolean; coast?:boolean;
 }) {
-  let on = false, heading:number | null = null, timer:ReturnType<typeof setTimeout> | null = null, running = false, last = 0, chasing = false;
+  let on = false, heading:number | null = null, timer:ReturnType<typeof setTimeout> | null = null, running = false, last = 0, chasing = false, touched = false;   // touched: 손가락이 지도에 닿아 있다
   let gap = 0, pushedAt = 0;   // 방향 값이 오는 간격(초 — GAP_K 설명) · 마지막 값이 온 때(ms · 0 = 아직)
   let rate = 0, movedAt = 0, unwound = 0, speed = 0;   // 갈 방위가 도는 빠르기(도/초 — 이어 돌기 · RATE_S 동안 · 0 = 모름) · 갈 방위가 마지막으로 바뀐 때(ms) · 펼친 갈 방위(360 을 넘어 센다) · 지난 프레임 지도 빠르기(도/초)
   const moves:[number, number][] = [];   // 갈 방위가 바뀐 때 · 펼친 갈 방위(RATE_S 안 것만)
@@ -82,7 +83,9 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
     running = false;
     const seconds = last ? Math.min(0.1, Math.max(1 / 120, (time - last) / 1000)) : 1 / 60;
     last = time;
-    if (map.isMoving()) { running = true; frame(step, false); return; }   // 다른 이동을 끊지 않고 다음 프레임에
+    // 다른 이동을 끊지 않고 다음 프레임에. 손가락이 닿아 있는 동안도 기다린다 — easeTo 는 duration 0 이어도 라이브러리의 손 제스처를 지워(_stopHandlers),
+    //  지도가 도는 동안에는 밀어도 끌기가 시작되지 않았다(2026-12-28 브라우저 재현 0/5 — 절전 켬 · 끔 같음)
+    if (touched || map.isMoving()) { running = true; frame(step, false); return; }
     const move:{ bearing?:number; pitch?:number; center?:LngLat; around?:LngLat } = {};
     if (on && goal !== null && !paused()) {
       const at = here();
@@ -150,6 +153,8 @@ export function createHeadingUp({ map, here, paused, changed, follow = () => nul
   }
   const byHand = (event:{ originalEvent?:unknown }) => { if (!event.originalEvent) return; stop(); set(false); };
   map.on('dragstart', byHand); map.on('rotatestart', byHand); map.on('pitchstart', byHand);   // 손으로 기울여도 손으로 돌릴 때처럼 끈다(폰 기울기와 다투지 않게)
+  const byTouch = (event:{ originalEvent:{ targetTouches:{ length:number } } }) => { touched = event.originalEvent.targetTouches.length > 0; };
+  map.on('touchstart', byTouch); map.on('touchend', byTouch); map.on('touchcancel', byTouch);
   return {
     set,
     // next: 방위(모르면 null) · pitch: 폰 앞뒤 기울기 0~180(모르면 null — 지도 기울기는 그대로)

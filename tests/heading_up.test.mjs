@@ -18,7 +18,7 @@ function fakeMap(timers) {
     project: () => ({x: 100, y: 100}), getContainer: () => ({clientWidth: 390, clientHeight: 844}),
     easeTo(options) { this.last = options; if (options.pitch !== undefined) pitch = Math.max(0, Math.min(maxPitch, options.pitch)); if (options.bearing === undefined) return; const from = at(); if (!options.duration) { bearing = options.bearing; ease = null; return; } ease = {from, to: options.bearing, start: timers.now(), ms: options.duration}; },
     on(type, listener) { listeners[type] = listener; },
-    cut() { bearing = at(); ease = null; }, drag() { listeners.dragstart({originalEvent: {}}); }, tiltByHand() { listeners.pitchstart({originalEvent: {}}); },
+    cut() { bearing = at(); ease = null; }, drag() { listeners.dragstart({originalEvent: {}}); }, touch(type, fingers) { listeners[type]({originalEvent: {targetTouches: {length: fingers}}}); }, tiltByHand() { listeners.pitchstart({originalEvent: {}}); },
   };
 }
 function setup(t) {
@@ -44,6 +44,18 @@ test('돌아가는 사이 손으로 끌면 그 자리에 둔다 · 다시 켜면
   assert.equal(map.getBearing(), left);
   up.set(true); pass(50); up.set(false, {north: true}); pass(50); up.set(true); pass(2000);
   assert.equal(map.getBearing(), 90);
+});
+
+test('손가락이 닿아 있는 동안 지도를 돌리지 않는다(easeTo 가 손 제스처를 지운다) · 밀지 않고 떼면 이어 돌고, 밀면 꺼진다', t => {
+  const {map, up, seen, pass} = setup(t), ease = map.easeTo; let eases = 0;
+  map.easeTo = function (options) { eases++; ease.call(this, options); };
+  up.push(150); pass(50); assert.ok(eases > 0);
+  map.touch('touchstart', 1); eases = 0; up.push(200); pass(500); assert.equal(eases, 0);
+  map.touch('touchend', 0); pass(3000); assert.ok(Math.abs(map.getBearing() - 200) <= 3); assert.deepEqual(seen, [true]);
+  map.touch('touchstart', 1); up.push(260); map.drag(); map.touch('touchend', 0); const left = map.getBearing(); pass(2000);
+  assert.equal(map.getBearing(), left); assert.deepEqual(seen, [true, false]);
+  up.set(true); pass(1000); map.touch('touchstart', 2); map.touch('touchend', 1); eases = 0; up.push(300); pass(300); assert.equal(eases, 0);   // 한 손가락이 남았다
+  map.touch('touchcancel', 0); pass(300); assert.ok(eases > 0);
 });
 
 test('기울기: 켜진 동안 지도 기울기가 폰 기울기를 따라간다 · 상한에서 멈춘다 · 떨림엔 쉰다 · 손으로 기울이면 꺼진다', t => {
