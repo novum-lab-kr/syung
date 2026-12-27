@@ -3,6 +3,7 @@ import { COMMON, families, pair, roads, roofs, treeProps } from "../sketch/style
 // web/modes/colorpen/style.mts
 var COLORPEN_DELTA = mergeSettings(COMMON, {
 	id: "colorpen",
+	xray: { trains: false },
 	watercolor: {
 		lines: true,
 		blotch: .1,

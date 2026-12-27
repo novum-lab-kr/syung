@@ -3,6 +3,7 @@ import { COMMON, families, pair, roads, roofs, treeProps } from "../sketch/style
 // web/modes/watercolor/style.mts
 var WATERCOLOR_DELTA = mergeSettings(COMMON, {
 	id: "watercolor",
+	xray: { trains: false },
 	watercolor: {
 		blotch: .24,
 		pale: .34,

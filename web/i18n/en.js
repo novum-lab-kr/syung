@@ -232,8 +232,6 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "펜으로 그린 서울을 거닐어요": "Stroll through a pen-drawn Seoul",
   "수채화": "Watercolor",
   "물감으로 그린 서울을 거닐어요": "Stroll through a watercolor Seoul",
-  "색 펜": "Color pen",
-  "색 펜으로 그린 서울을 거닐어요": "Stroll through a Seoul drawn in color pens",
   "평면": "Flat",
   "위에서 내려다보는 가벼운 2D 지도예요": "A light 2D map seen from straight above",
   "세계 여행": "World tour",

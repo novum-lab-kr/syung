@@ -4,7 +4,7 @@ import { COLORPEN_DELTA } from "./style.mjs";
 var colorpen_default = {
 	id: "colorpen",
 	from: "simcity",
-	label: tr("색 펜"),
+	label: tr("스케치"),
 	settings: {
 		map: { shops: false },
 		city: {

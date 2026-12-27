@@ -4019,7 +4019,6 @@ function showModeButtons(want) {
 	settingsMenu.press("toggleSimcity", want === "simcity");
 	settingsMenu.press("toggleJoseon", want === "joseon");
 	settingsMenu.press("toggleRetro", want === "retro");
-	settingsMenu.press("toggleSketch", want === "sketch");
 	settingsMenu.press("toggleWatercolor", want === "watercolor");
 	settingsMenu.press("toggleColorpen", want === "colorpen");
 	settingsMenu.press("toggleFlat", want === "flat");
@@ -4226,7 +4225,6 @@ settingsMenu.on({
 		toggleJoseon: () => setSimcity(modeCtl.desired !== "joseon", true),
 		toggleStarcraft: () => setStarcraft(!STARCRAFT.includes(modeCtl.desired)),
 		toggleRetro: () => setRetro(modeCtl.desired !== "retro"),
-		toggleSketch: () => setSketch(modeCtl.desired !== "sketch"),
 		toggleWatercolor: () => setWatercolor(modeCtl.desired !== "watercolor"),
 		toggleColorpen: () => setColorpen(modeCtl.desired !== "colorpen"),
 		toggleFlat: () => setFlat(modeCtl.desired !== "flat"),
@@ -4702,7 +4700,6 @@ settingsMenu.on({ language: (choice) => {
 		"toggleJoseon",
 		"toggleStarcraft",
 		"toggleRetro",
-		"toggleSketch",
 		"toggleWatercolor",
 		"toggleColorpen",
 		"toggleFlat",
