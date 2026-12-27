@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { distanceGrid, trackMetrics } from '../web/modes/coaster/metrics.mts';
 import { buildCoasterTrackMesh } from '../web/modes/coaster/track_mesh.mts';
-import {dropSideNeed, easeRises, filletRises, FILLET_LEAD, RISE_EASES, sideLimit,createCoasterGeometry,splitLoop,splitAt,LOOP_APART,LOOP_CROSS,easeHeadings} from '../web/modes/coaster/geometry.mts';
+import {dropSideNeed, easeRises, filletRises, FILLET_LEAD, RISE_EASES, sideLimit,createCoasterGeometry,splitLoop,splitAt,LOOP_APART,LOOP_CROSS,easeHeadings,roundCrests} from '../web/modes/coaster/geometry.mts';
 
 test('track ties stay on the same edge grid across chunk and LOD boundaries',()=>{
   const whole=distanceGrid(0,407,7.5), chunks=[...distanceGrid(0,200,7.5),...distanceGrid(200,407,7.5)];
@@ -157,4 +157,36 @@ test('옆 비킴: 굽은 꺾은선 길에서도 비킨 선로가 건너뛰거나
       before=move;last=now}
   }
   assert.ok(widest>60,`가장 넓은 비킴 ${widest}`);
+});
+
+// 급꺾임(2026-12-27): 건물 때문에 급히 오르던 길이 엇갈리는 노선 쪽 내리막 한도(기울기 .7)와 만나는 꼭대기가 한 칸 만에 60° 넘게 꺾였다(6호선 삼각지→효창공원앞)
+const crest=()=>{const ceil=Float32Array.from({length:41},(_,index)=>index>=36?0:.7*(36-index)*STEP),ex=Float32Array.from({length:41},(_,index)=>Math.max(0,Math.min(1.6*(index-8)*STEP,ceil[index])));return {ex,ceil}};
+test('꼭대기 둥글리기: 엇갈리는 노선 한도가 만든 뾰족한 꼭대기를 낮추기만 해서 매끈하게 한다',()=>{
+  const {ex,ceil}=crest(),before=ex.slice(),top=before.indexOf(Math.max(...before));
+  assert.ok(Math.max(...bendsOf(before).slice(top-3,top+3))>60);
+  roundCrests(ex,ceil,new Float32Array(41),STEP,8);
+  assert.ok(Math.max(...bendsOf(ex).slice(top-6,top+6))<20,`꼭대기 꺾임 ${Math.max(...bendsOf(ex).slice(top-6,top+6))}`);
+  for(let index=0;index<=40;index++)assert.ok(ex[index]<=before[index]+1e-4&&ex[index]>=0,`${index}: 올라감`);
+});
+test('꼭대기 둥글리기: 건물 여유 아래로는 깎지 않고, 엇갈리는 노선과 상관없는 꼭대기는 그대로 둔다',()=>{
+  const {ex,ceil}=crest(),before=ex.slice(),top=before.indexOf(Math.max(...before)),need=new Float32Array(41);need[top]=before[top];
+  roundCrests(ex,ceil,need,STEP,8);assert.deepEqual(ex,before);
+  roundCrests(ex,new Float32Array(41).fill(Infinity),new Float32Array(41),STEP,8);assert.deepEqual(ex,before);
+});
+test('타워 코스: 내려온 역의 승강장 앞 건물 때문에 선로가 상자처럼 솟지 않는다',async()=>{
+  const length=3000,count=300,point=(x,y)=>({x,y,meterInMercatorCoordinateUnits:()=>1}),pts=Array.from({length:count+1},(_,index)=>point(index*length/count,0)),cum=pts.map(q=>q.x);
+  // 20 m 칸 건물 자료(CBLD): 역 앞 마지막 100 m 가운데 두 칸에 30 m 건물
+  const WIDE=1024,cells=[145,147].map(column=>10*WIDE+column),bytes=new ArrayBuffer(44+6*cells.length),view=new DataView(bytes);
+  [...'CBLD'].forEach((letter,index)=>view.setUint8(index,letter.charCodeAt(0)));view.setFloat64(8,0,true);view.setFloat64(16,-210,true);view.setFloat64(24,20,true);view.setUint32(32,WIDE,true);view.setUint32(40,cells.length,true);
+  cells.forEach((cell,index)=>{view.setUint32(44+4*index,cell,true);view.setUint16(44+4*cells.length+2*index,30,true)});
+  const withCum=list=>{const sums=[0];for(let index=1;index<list.length;index++)sums.push(sums[index-1]+Math.hypot(list[index].x-list[index-1].x,list[index].y-list[index-1].y));return {pts:list,cum:sums,total:sums.at(-1)}};
+  const ground=()=>({pts,cum,total:length}),byId=new Map([[24,{id:24,lon:127.1,lat:37.513}],[465,{id:465,lon:127.107,lat:37.505}]]);
+  const edgeGeom=new Map();let geo=null;
+  geo=createCoasterGeometry({maplibregl:{MercatorCoordinate:{fromLngLat:()=>({x:400,y:200})}},paths:{'8호선':[[24,465]]},byId,cityViaduct:{levelsOf(){},levelsVersion:1,heightAt:()=>12},edgeGeom,geom:(line,from,to)=>geo.coasterPath(line,from,to),cityGeom:ground,withCum,metresBetween:()=>length,smooth:x=>x*x*(3-2*x),onFresh(){}});
+  const realFetch=globalThis.fetch;globalThis.fetch=async url=>String(url).includes('.bin')?{ok:true,arrayBuffer:async()=>bytes}:{ok:true,json:async()=>[]};
+  try{await geo.loadCoasterBuildings()}finally{globalThis.fetch=realFetch}
+  assert.equal(geo.bld.blocks.size,1);
+  const {ex,n,st}=geo.coasterProfile('8호선',24,465);
+  assert.ok(Math.max(...ex)>400,'타워를 오른다');
+  for(let index=0;index<=n;index++)if((n-index)*st<=110)assert.ok(ex[index]<.5,`역에서 ${((n-index)*st).toFixed(0)} m: 덧높이 ${ex[index].toFixed(1)} m`);
 });

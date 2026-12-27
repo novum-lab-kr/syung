@@ -58,6 +58,29 @@ export function filletRises(ex:Float32Array,deckBefore:ArrayLike<number>,deckAft
   }
 }
 
+// 엇갈리는 노선 앞뒤의 뾰족한 꼭대기 둥글리기(2026-12-27): 역에서 급히 오르던 길(건물 때문에 기울기 COASTER_DROP 까지)이 엇갈림 쪽 내리막 한도(곧은 기울기 COASTER_GRADE)와
+// 만나는 자리는 한 칸 만에 +47° → -20° 로 꺾였다(6호선 삼각지→효창공원앞 · 2호선 홍대입구→신촌). 꼭대기 밑에 들어가는 포물선(굽음 bend /m)까지 깎는다 — 낮추기만 하고,
+// 깎이는 자리의 양 끝은 기울기가 이어진다. 한도가 만든 꼭대기(ceil 이 덧높이에서 CREST_NEAR m 안)만 깎고, 건물 위를 지나던 칸이 건물 여유(need) 아래로 내려가면 그 꼭대기는 더 뾰족한 굽음으로
+// 다시 본다(여유 clear m 를 통째로 잃어 이미 건물 속이던 칸은 막지 않는다). ex 를 그 자리에서 고친다
+export const CREST_BENDS=[.0275,.04,.06,.1],CREST_NEAR=12;   // .0275 = 승강장에서 솟기 시작하는 굽음(COASTER_DROP / 80 m)
+export function roundCrests(ex:Float32Array,ceil:ArrayLike<number>,need:ArrayLike<number>,st:number,clear:number):void{
+  const last=ex.length-1;
+  for(const bend of CREST_BENDS){
+    const span=Math.ceil(Math.sqrt(2*Math.max(...ex)/bend)/st),drop=(cells:number)=>bend*(cells*st)**2/2;   // span: 포물선이 가장 높은 꼭대기에서 0 까지 내려오는 칸 수
+    const under=new Float32Array(last+1),round=new Float32Array(last+1);
+    for(let at=0;at<=last;at++){let low=Infinity;for(let to=Math.max(0,at-span);to<=Math.min(last,at+span);to++)low=Math.min(low,ex[to]!+drop(to-at));under[at]=low}   // at 에 꼭대기를 둔 포물선이 선로 밑에 들어가는 가장 높은 자리
+    for(let at=0;at<=last;at++){let high=0;for(let from=Math.max(0,at-span);from<=Math.min(last,at+span);from++)high=Math.max(high,under[from]!-drop(from-at));round[at]=Math.min(ex[at]!,high)}
+    const cut=(at:number)=>ex[at]!-round[at]!>.001;
+    for(let from=0;from<=last;from++){
+      if(!cut(from))continue;
+      let to=from,capped=false,clears=true;
+      for(;to<=last&&cut(to);to++){capped||=ex[to]!>ceil[to]!-CREST_NEAR;if(ex[to]!>need[to]!-clear&&round[to]!<Math.min(ex[to]!,need[to]!)-.01)clears=false}
+      if(capped&&clears)for(let at=from;at<to;at++)ex[at]=round[at]!;
+      from=to;
+    }
+  }
+}
+
 // 루프 벌림(2026-12-27): 한 바퀴의 들어가는 선로와 나오는 선로는 아래쪽에서 같은 땅 자리 · 같은 높이를 지난다(루프 식으로 u ≈ .138 · .862) — 그 자리에서
 // 두 선로 가운데가 LOOP_APART m 떨어지게 옆으로 나눠 비킨다. 솟은 레일에서 루프 앞까지 다 비켜 두고, 교차점을 지난 뒤 꼭대기를 넘으며 반대쪽으로 옮기고, 루프를
 // 나와서 되돌린다. 옮기는 곳마다 5차 곡선이라 이음 자리(루프 양 끝 · 교차점)에서 비킴의 기울기 · 굽음이 0 이다 — 열차 길이가 땅 거리의 몇 배로 늘어나는 루프 경계에서도 꺾이지 않는다.
@@ -330,10 +353,11 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
       // ② 낮추는 쪽(easeRises): 그래도 남는 꺾임(빈 구간이 없는 엇갈림 앞뒤 등)은 건물 여유(need)를 지키는 가장 긴 거리로 낮춰 둥글린다
       filletRises(ex,deckBefore,deckAfter,st);
       easeRises(ex,need,st);
+      if(ceil.some(Number.isFinite))roundCrests(ex,ceil,need,st,COASTER_CLEAR);   // ③ 엇갈리는 노선 쪽 내리막 한도가 만든 뾰족한 꼭대기
       const S=g.spiral;if(S){   // a tower course: up off the platform, along the ring to S.top, then the long drop (quintic eases, level at the joins)
         const E=(u:number)=>{u=Math.max(0,Math.min(1,u));return u*u*u*(10-15*u+6*u*u)},h0=30,end=g.total-COASTER_FLAT*mu;
         for(let i=0;i<=n;i++){const s=g.total*i/n;let v=s<=S.r0?h0*E((s-COASTER_FLAT*mu)/(S.r0-COASTER_FLAT*mu)):s<=S.r1?h0+(S.top-h0)*(s-S.r0)/(S.r1-S.r0):S.top*(1-E((s-S.r1)/(end-S.r1)));
-          ex[i]=Math.max(v,s>S.r1?need[i]!:0)}}
+          ex[i]=Math.max(v,s>S.r1&&deckAfter[i]!?need[i]!:0)}}   // 승강장 평평한 구간(deckAfter 0)의 건물은 다른 줄처럼 보지 않는다 — 석촌역 앞에서 37 m 상자처럼 솟았다 떨어졌다
       if(SW){   // 옆으로 비키는 몫: 덧높이로 0..1, 고가 상판 위(덧높이 RISE_EPS 아래 — 역 · 엇갈리는 곳)는 0, 거기서 SWAY_EASE m 에 걸쳐 S 자로 서서히
         // 0 인 곳을 고르는 폭(±kb 두 번 = 2·kb)보다 한 칸 더 넓힌 뒤 고른다 — 고른 값이 0 인 곳 안쪽으로 번지지 않아 상판 위 · 솟은 레일이 겹쳐 오는 자리는 정확히 0 이고
         // 거기서 기울기 0 으로 시작한다. 전에는 ±60 m 만 넓히고 ±60 m 로 두 번 골라 0 인 곳 안쪽까지 값이 번졌고(2026-12-25 잼: 겹친 12 m 안 최대 5.6 m ·
