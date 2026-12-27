@@ -170,6 +170,7 @@ import { buildChorongGlowMesh, buildChorongPostMesh, buildPalanquinMesh } from "
 import { COASTER_TRACK_FS, buildCoasterTrackMesh, coasterTrackVertexShader } from "./modes/coaster/track_mesh.mjs";
 import { NightLayer } from "./modes/coaster/night.mjs";
 import { addCityLayers, applyCityStyle, applyGroundTexture, cityPalette } from "./city/style.mjs";
+import "./city/zoom_gate.mjs";
 import { CityLife } from "./city/life.mjs";
 import { platformStroke } from "./lib/platform_stroke.mjs";
 import { catchup, catchupAt } from "./lib/train_catchup.mjs";
@@ -1434,7 +1435,6 @@ var MODE_KIT_DEPS = [
 	"city/mvt",
 	"city/through_buildings",
 	"city/landmarks_data",
-	"city/zoom_gate",
 	"city/monuments_keep_data",
 	"modes/coaster/badges",
 	"modes/coaster/ride_sites",

@@ -60,12 +60,13 @@ var COMMON = {
 	buildingDefaults: { equipment: { minHeightM: 9999 } },
 	night: { ground: { downtown: null } }
 };
-var treeProps = (light, dark, trunk, size, sketch) => ({
+var treeProps = (light, dark, trunk, size, sketch, extra = {}) => ({
 	toy: {
 		tree: size,
 		upright: false,
 		car: 1,
-		sketch
+		sketch,
+		...extra
 	},
 	trees: {
 		colors: {

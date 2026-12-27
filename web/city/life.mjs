@@ -6,6 +6,7 @@ import { SketchTrees, inked, inkedVS } from "./watercolor_trees.mjs";
 import { RoadGraph, TrafficSim, VehicleRenderer, compileProgram, hashi, sampleS, visibleRanges } from "./traffic.mjs";
 import { BULB_FS, bulbSize } from "../modes/coaster/night.mjs";
 import { MPP, hexRgb, toneRGB } from "./style.mjs";
+import { cityGrow } from "./zoom_gate.mjs";
 // web/city/life.mts
 var EARTH = 40075016.68557849;
 var ORIGIN = [126.978, 37.5665];
@@ -1927,7 +1928,7 @@ var CityLife = class {
 		}
 		return total;
 	}
-	evenKeep(box, cap, fadeStreet, fadePark) {
+	evenKeep(box, cap, fadeStreet, fadePark, capPark = cap) {
 		const cells = [...this.cells.values()].filter((c) => c.state === "ready").sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0)).map((cell) => ({
 			cell,
 			street: this.within(cell, "trees", box),
@@ -1941,7 +1942,7 @@ var CityLife = class {
 				nP += park;
 				const part = cell === done ? 1 : grown, used = nS * fadeStreet;
 				keepS += (Math.min(most, cap / Math.max(1e-6, used)) - keepS) * part;
-				keepP += (Math.min(most, Math.max(0, cap - used) / Math.max(1e-6, nP * fadePark)) - keepP) * part;
+				keepP += (Math.min(most, Math.max(0, Math.min(capPark, cap - used)) / Math.max(1e-6, nP * fadePark)) - keepP) * part;
 			}
 			return {
 				keepS,
@@ -2113,8 +2114,9 @@ var CityLife = class {
 		gl.depthMask(true);
 		gl.disable(gl.BLEND);
 		gl.disable(gl.CULL_FACE);
-		if (doS && fadePark > 0) {
-			const toy = look.props.toy, T = toy ? look.props.trees : pack.props.trees, far = toy?.far, farK = far ? 1 - smooth(far.zoom[0], far.zoom[1], zoom) : 0, treeK = (toy?.tree ?? 1) * (far ? 1 + (far.grow - 1) * farK : 1), cap = T.maxVisible[phone ? "phone" : "desktop"], draws = [], pdraws = [];
+		const treeGrow = look.props.toy?.withBuildings ? cityGrow(phone, zoom) : 1;
+		if (doS && fadePark > 0 && treeGrow > 0) {
+			const toy = look.props.toy, T = toy ? look.props.trees : pack.props.trees, far = toy?.far, farK = far ? 1 - smooth(far.zoom[0], far.zoom[1], zoom) : 0, near = toy?.near, nearK = near ? Math.max(0, Math.min(1, (zoom - near.zoom[0]) / (near.zoom[1] - near.zoom[0]))) : 0, treeK = (toy?.tree ?? 1) * (far ? 1 + (far.grow - 1) * farK : 1) * (near ? near.size ** nearK : 1), cap = T.maxVisible[phone ? "phone" : "desktop"], draws = [], pdraws = [];
 			let nS = 0, nP = 0;
 			for (const c of ready) {
 				for (const [a, n] of this.ranges(c, "trees", box)) nS += n;
@@ -2131,7 +2133,7 @@ var CityLife = class {
 				]);
 			}
 			let keepS = nS * fadeStreet > cap ? cap / (nS * fadeStreet) : 1.01, keepP = nP * fadePark > Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) ? Math.max(0, cap - nS * fadeStreet * Math.min(1, keepS)) / (nP * fadePark) : 1.01;
-			if (toy?.sketch) ({keepS, keepP, nS, nP} = this.evenKeep(box, cap, fadeStreet, fadePark));
+			if (toy?.sketch) ({keepS, keepP, nS, nP} = this.evenKeep(box, cap, fadeStreet, fadePark, near ? cap * near.park ** nearK : cap));
 			stats.trees = Math.round(Math.min(nS * fadeStreet, cap) + Math.min(nP * fadePark, Math.max(0, cap - Math.min(nS * fadeStreet, cap))));
 			stats.treeCand = nS + nP;
 			const lodI = zoom >= 16 ? 1 : 0, va = this.vaT[lodI], mesh = this.meshT[lodI], toFar = (rgb, hex) => {
@@ -2139,7 +2141,7 @@ var CityLife = class {
 				return rgb.map((value, i) => value + (flat[i] - value) * farK);
 			};
 			const pal = T.colors[theme].map((hex) => far ? toFar(col(hex), far.leaf) : col(hex)), trunk = far ? toFar(col(T.trunk[theme]), far.trunk) : col(T.trunk[theme]), treeLit = far ? [lit[0] + (1 - lit[0]) * farK, lit[1] * (1 - farK)] : lit;
-			const treeFade = (fade) => far && fade < .35 ? 0 : fade * treeK;
+			const treeFade = (fade) => far && fade < .35 ? 0 : Math.min(fade, treeGrow) * treeK;
 			if (toy?.sketch) this.flatTrees = draws.length + pdraws.length > 0;
 			if (toy?.sketch) {
 				const paint = () => this.paintTrees(gl, {

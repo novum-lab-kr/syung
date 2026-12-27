@@ -1,7 +1,7 @@
 import { BULB_FS, ORIGIN, bulbSize, compile, hexRGB, lightsOff, lightsOn } from "./night.mjs";
+import { cityGrow } from "../../city/zoom_gate.mjs";
 import { LANDMARKS, landmarkMerc } from "../../city/landmarks_data.mjs";
 import { classifyRings } from "../../city/geom.mjs";
-import { cityGrow } from "../../city/zoom_gate.mjs";
 import { decodeTile } from "../../city/mvt.mjs";
 // web/modes/coaster/festoon.mts
 var EARTH = 40075016.68557849;

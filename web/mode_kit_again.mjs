@@ -4,6 +4,7 @@ import { SEOUL_CITY_STYLE } from "./modes/basic/city.mjs";
 import { GATE_BASE_D, GATE_DECK_Z, GATE_YARDS, MONUMENTS, bcRing, beRing, cdgRing, cggRing, dsgRing, ghgRing, hgRing, hhmRing, jgRing, jmRing, jmjRing, mdRing, monumentsInView, palaceRing, s2Ring, sdRing, sjRing, tombRings, wgRing, withMonumentHides } from "./city/monuments_data.mjs";
 import { passagePoints } from "./map/real_roads.mjs";
 import { PUBLIC_KIND, PUBLIC_MARK_PX, SCHOOL_TRACKING, nbhdUse, publicKind, publicSignName, schoolSignName, useGroup, villaName } from "./map/building_use.mjs";
+import { cityFarFade, cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./city/zoom_gate.mjs";
 import { buildingBaseM, buildingHeightM, squeezeHeight } from "./map/building_props.mjs";
 import { PEN_LINES_GLSL } from "./lib/pen_lines.mjs";
 import { __vitePreload } from "./_virtual/_vite/preload-helper.mjs";
@@ -4013,27 +4014,7 @@ var MONUMENT_KEEP = {
 		frames: []
 	}
 };
-// dist/web/city/zoom_gate.mjs
-var smoothstep, GROW_ZOOM_SPAN, cityMinZoom, cityGrow, cityFarLimit, cityFarFade;
-var init_zoom_gate = __esmMin((() => {
-	smoothstep = (from, to, x) => {
-		const t = Math.max(0, Math.min(1, (x - from) / (to - from)));
-		return t * t * (3 - 2 * t);
-	};
-	GROW_ZOOM_SPAN = .6;
-	cityMinZoom = (phone) => phone ? 15.5 : 15;
-	cityGrow = (phone, zoom) => smoothstep(cityMinZoom(phone), cityMinZoom(phone) + GROW_ZOOM_SPAN, zoom);
-	cityFarLimit = (zoom) => {
-		const end = Math.min(2600, 1200 * 2 ** ((zoom - 15) * .5));
-		return [end * .7, end];
-	};
-	cityFarFade = (distM, zoom) => {
-		const [from, to] = cityFarLimit(zoom);
-		return 1 - smoothstep(from, to, distM);
-	};
-}));
 // dist/web/city/watercolor_skin.mjs
-init_zoom_gate();
 var WATERCOLOR_GLSL = PEN_LINES_GLSL + `
 float wcCell(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(hash(vec3(i,7.0)),hash(vec3(i+vec2(1.0,0.0),7.0)),f.x),mix(hash(vec3(i+vec2(0.0,1.0),7.0)),hash(vec3(i+vec2(1.0,1.0),7.0)),f.x),f.y);}
@@ -9376,7 +9357,6 @@ void main(){
 var monuments_exports = /* @__PURE__ */ __exportAll({ Monuments: () => Monuments });
 var ZONES, VS$9, FS$7, RING_PAD_M, Monuments;
 var init_monuments = __esmMin((() => {
-	init_zoom_gate();
 	init_monument_parts();
 	init_monument_cells();
 	init_monument_torches();
@@ -9789,7 +9769,6 @@ var landmarks_exports = /* @__PURE__ */ __exportAll({
 	buildStupa: () => buildStupa,
 	buildTower: () => buildTower
 });
-init_zoom_gate();
 var N = 56;
 var STRIDE$1 = 9;
 function profileAt(P, h) {
@@ -17284,7 +17263,6 @@ var festoon_exports = /* @__PURE__ */ __exportAll({
 	keepAt: () => keepAt,
 	survivors: () => survivors
 });
-init_zoom_gate();
 var EARTH = 40075016.68557849;
 var TILE_Z = 14;
 var FESTOON = Object.freeze({
@@ -22623,7 +22601,6 @@ var roof_labels_exports = /* @__PURE__ */ __exportAll({
 	snapSchools: () => snapSchools,
 	wrapText: () => wrapText
 });
-init_zoom_gate();
 var EARTH_M = 40075016.686;
 var mercX = (lng) => (180 + lng) / 360;
 var mercY = (lat) => (180 - 180 / Math.PI * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360;

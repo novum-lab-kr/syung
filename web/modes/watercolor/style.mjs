@@ -130,6 +130,13 @@ var WATERCOLOR_DELTA = mergeSettings(COMMON, {
 		"#1F2E29",
 		"#1D2B24",
 		"#6F5F6B"
-	], pair("#5B5148", "#24272A"), 4.6, "paint")
+	], pair("#5B5148", "#24272A"), 4.6, "paint", {
+		near: {
+			zoom: [15.5, 20],
+			size: .3,
+			park: .08
+		},
+		withBuildings: true
+	})
 });
 export { WATERCOLOR_DELTA };
