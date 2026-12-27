@@ -1,4 +1,5 @@
 import { PEN_LINES_GLSL } from "../lib/pen_lines.mjs";
+import { PAPER_GLSL, wirePaper } from "../lib/paper_grain.mjs";
 // web/city/watercolor_trees.mts
 var VS = `#version 300 es
 layout(location=3) in vec4 i_a;   // x, y (local m), 키 m, 수관 지름 m
@@ -24,7 +25,7 @@ float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
 float twig(vec2 q, vec2 a, vec2 b, float wide){ vec2 d = b - a, e = q - a; float t = clamp(dot(e, d) / dot(d, d), 0., 1.); return length(e - d * t) - wide * (1. - .6 * t); }
 vec4 paint = vec4(0.);
 void lay(vec3 c, float a){ a = clamp(a, 0., 1.); paint = vec4(c * a + paint.rgb * (1. - a), a + paint.a * (1. - a)); }
-${PEN_LINES_GLSL}
+${PEN_LINES_GLSL}${PAPER_GLSL}
 // 꽃송이 고리: 값 잡음의 등고선 — 굵기는 한 화소 남짓
 float curl(vec2 q, float fine, float unit){ float way = noise(q * fine), slope = length(vec2(dFdx(way), dFdy(way))); return (1. - smoothstep(.35, 1.25, abs(way - .5) / max(slope, 1e-5))) * smoothstep(.12, .45, slope / (fine * unit)); }   // 실제 기울기로 재고, 평평한 자리는 비운다(면으로 뭉치지 않게)
 // 색 펜 나무(u_pen 2): 종이색 몸에 색 펜 선만 — 굽이치는 둘레 선, 그늘 쪽에 짧은 빗금, 줄기 두 획. 벚꽃은 분홍 펜으로 꽃송이 고리
@@ -50,8 +51,9 @@ void penTree(){
     lay(pen, inside * penLines(turn, unit, bloom ? 6. : 4.2, 1.) * mix(.28, 1., shade) * smoothstep(.30, .46, noise(q * vec2(17., 23.) + own * 2.)) * (bloom ? .5 : .95));
     lay(pen * mix(.82, 1., u_dark), (1. - smoothstep(.5, 1.5, abs(field / max(rise, 1e-5) - .6))) * smoothstep(.1, .4, rise / unit) * step(.12, q.y) * (.7 + .3 * mass));
   }
+  vec3 grained = paperOver(paint.rgb / max(paint.a, .01), white, v_q + v_tree.x * .37, u_dark > .5);
   if (paint.a < .04) discard;
-  o = paint;
+  o = vec4(grained * paint.a, paint.a);
 }
 void main(){
   if (u_pen > 1.5) { penTree(); return; }
@@ -113,7 +115,12 @@ var SketchTrees = class {
 		this.va = gl.createVertexArray();
 		this.u = Object.fromEntries(NAMES.map((name) => [name, gl.getUniformLocation(this.p, name)]));
 	}
+	papered = false;
 	begin(gl, view) {
+		if (view.ink && !this.papered) {
+			wirePaper(gl, this.p);
+			this.papered = true;
+		}
 		const u = this.u, turn = view.bearing * Math.PI / 180, lean = Math.max(view.pitch, 28) * Math.PI / 180;
 		gl.useProgram(this.p);
 		gl.bindVertexArray(this.va);
@@ -153,6 +160,14 @@ void main(){ sk_main();
   else v_col = mix(mix(v_col, vec3(lift), u_skInk.y > .5 ? .12 : (u_skInk.y - .25) * step(.08, lift - low)) * (1. + u_skInk.x), u_skInk.z < 0. ? v_col : u_skInk.y > .5 ? vec3(1., .995, .985) : vec3(.975, .965, .93), u_skInk.w);   // 색은 조금 진하게 살리고 종이빛을 섞는다
 }`;
 }
+var paperCarVS = (vs) => inkedVS(vs).replace("uniform vec4 u_skInk;", "uniform vec4 u_skInk;out vec2 v_skAt;").replace("sk_main();", "sk_main();v_skAt=vec2(a_pos.x*4.4+a_pos.z*.8,a_pos.y*1.9+a_pos.z*1.3);");
+var PAPER_CAR = {
+	wire: wirePaper,
+	fs: `#version 300 es
+precision highp float; in vec3 v_col; in vec2 v_skAt; uniform float u_night; out vec4 o;
+${PAPER_GLSL}
+void main(){ bool night = u_night > .5; vec3 c = clamp(v_col, 0., 1.); o = vec4(clamp(paperOver(c, night ? mix(c, vec3(.15, .165, .195), .25) : vec3(.995, .992, .982), v_skAt, night), 0., 1.), 1.); }`
+};
 function paperShare(pen, dark, small) {
 	if (dark) return 0;
 	if (small) return pen ? .12 : 0;
@@ -184,4 +199,4 @@ function inked(gl, at, pen, dark, pixelRatio, draw, small = false) {
 	gl.uniform4f(at, small && !dark ? .35 : 0, day ? .25 : 0, 0, paperShare(pen, dark, small));
 	draw();
 }
-export { SketchTrees, inked, inkedVS };
+export { PAPER_CAR, SketchTrees, inked, inkedVS, paperCarVS };

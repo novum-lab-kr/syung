@@ -1,5 +1,6 @@
 import { mergeSettings } from "../merge.mjs";
 import { COMMON, families, pair, roads, roofs, treeProps } from "../sketch/style.mjs";
+import { PAPER } from "../../lib/paper_grain.mjs";
 // web/modes/colorpen/style.mts
 var COLORPEN_DELTA = mergeSettings(COMMON, {
 	id: "colorpen",
@@ -15,7 +16,8 @@ var COLORPEN_DELTA = mergeSettings(COMMON, {
 		wash: 0,
 		grain: .22,
 		plot: pair("#FCFBF7", "#262A31"),
-		road: "pen"
+		road: "pen",
+		paper: PAPER
 	},
 	ground: {
 		light: {

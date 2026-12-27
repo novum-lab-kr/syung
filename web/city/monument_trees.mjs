@@ -1,3 +1,4 @@
+import { wirePaper } from "../lib/paper_grain.mjs";
 import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { compileProgram } from "./traffic.mjs";
 import { MU, toM } from "./life.mjs";
@@ -216,6 +217,7 @@ var PalaceTrees = class {
 		const { vs, fs } = styledShaders("grove", VS, FS);
 		this.look = shaderLook();
 		this.p = compileProgram(gl, vs, fs);
+		wirePaper(gl, this.p);
 		this.u = Object.fromEntries([
 			"u_matrix",
 			"u_mu",

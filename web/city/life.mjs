@@ -2,7 +2,7 @@ import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
 import { measureLines, roadAreaIndex } from "./road_width.mjs";
 import { queryTiles } from "../map/tile_stamp.mjs";
-import { SketchTrees, inked, inkedVS } from "./watercolor_trees.mjs";
+import { PAPER_CAR, SketchTrees, inked, inkedVS, paperCarVS } from "./watercolor_trees.mjs";
 import { RoadGraph, TrafficSim, VehicleRenderer, compileProgram, hashi, sampleS, visibleRanges } from "./traffic.mjs";
 import { BULB_FS, bulbSize } from "../modes/coaster/night.mjs";
 import { MPP, hexRgb, toneRGB } from "./style.mjs";
@@ -2294,7 +2294,8 @@ var CityLife = class {
 				grow,
 				sketch: toy?.sketch ? {
 					pen: sketch === "ink" ? "ink" : sketch === "pen",
-					skin: inkedVS,
+					skin: sketch === "ink" ? paperCarVS : inkedVS,
+					paper: sketch === "ink" ? PAPER_CAR : void 0,
 					inked
 				} : void 0,
 				beams: zoom >= (NL?.carBeam?.minZoom ?? 16.5),

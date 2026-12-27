@@ -4,6 +4,7 @@ import { SEOUL_CITY_STYLE } from "./modes/basic/city.mjs";
 import { GATE_BASE_D, GATE_DECK_Z, GATE_YARDS, MONUMENTS, bcRing, beRing, cdgRing, cggRing, dsgRing, ghgRing, hgRing, hhmRing, jgRing, jmRing, jmjRing, mdRing, monumentsInView, palaceRing, s2Ring, sdRing, sjRing, tombRings, wgRing, withMonumentHides } from "./city/monuments_data.mjs";
 import { passagePoints } from "./map/real_roads.mjs";
 import { PUBLIC_KIND, PUBLIC_MARK_PX, SCHOOL_TRACKING, nbhdUse, publicKind, publicSignName, schoolSignName, useGroup, villaName } from "./map/building_use.mjs";
+import { PAPER_GLSL, wirePaper } from "./lib/paper_grain.mjs";
 import { cityFarFade, cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./city/zoom_gate.mjs";
 import { buildingBaseM, buildingHeightM, squeezeHeight } from "./map/building_props.mjs";
 import { PEN_LINES_GLSL } from "./lib/pen_lines.mjs";
@@ -4019,6 +4020,7 @@ var WATERCOLOR_GLSL = PEN_LINES_GLSL + `
 float wcCell(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(hash(vec3(i,7.0)),hash(vec3(i+vec2(1.0,0.0),7.0)),f.x),mix(hash(vec3(i+vec2(0.0,1.0),7.0)),hash(vec3(i+vec2(1.0,1.0),7.0)),f.x),f.y);}
 #ifdef WC_LINES
+${PAPER_GLSL}
 // 펜으로 그린 건물: 면은 빈 종이, 명암은 빗금(더 어두운 면은 겹빗금), 모서리 · 처마 · 발치는 굵고 강약 있는 선, 창 · 층은 가는 선
 flat in float v_back;   // 1 = 등진 벽의 윗변 띠(정점 셰이더가 접은 것): 통째로 펜 선
 vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
@@ -4058,6 +4060,7 @@ vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
   line=max(line,(wall?0.50:0.6)*smoothstep(0.04,0.13,jump)*(1.0-smoothstep(0.2,0.55,metre)));
   line*=1.0-0.35*smoothstep(1.0,3.0,metre);   // 아주 멀면 조금 옅게(까맣게 뭉치지 않게)
   c=mix(c,ink,line*(night?0.66:1.0));
+  c=paperOver(c,lamp?c:paper,p,night);   // 땅과 같은 도화지 결 · 요철에 덜 묻은 잉크(불 켠 창은 색을 지킨다)
   return pow(max(c,0.0),vec3(2.2));
 }
 #else
@@ -6676,6 +6679,7 @@ function compile$1(gl, vs, fs) {
 	gl.deleteShader(a);
 	gl.deleteShader(b);
 	if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error("city-build link: " + gl.getProgramInfoLog(p));
+	wirePaper(gl, p);
 	return {
 		p,
 		u: new Proxy({}, { get: (o, k) => k in o ? o[k] : o[k] = gl.getUniformLocation(p, k) })
@@ -9204,6 +9208,7 @@ void main(){
 			const { vs, fs } = styledShaders("grove", VS$10, FS$8);
 			this.look = shaderLook();
 			this.p = compileProgram(gl, vs, fs);
+			wirePaper(gl, this.p);
 			this.u = Object.fromEntries([
 				"u_matrix",
 				"u_mu",
@@ -9506,6 +9511,7 @@ void main(){
 			const { vs, fs } = styledShaders("monument", VS$9, FS$7);
 			this.look = shaderLook();
 			this.p = compileProgram(gl, vs, fs);
+			wirePaper(gl, this.p);
 			this.u = Object.fromEntries([
 				"u_matrix",
 				"u_mu",
@@ -10581,6 +10587,7 @@ var CityLandmarks = class {
 		const { vs, fs } = styledShaders("landmark", VS$8, FS$6);
 		this.look = shaderLook();
 		this.p = compileProgram(gl, vs, fs);
+		wirePaper(gl, this.p);
 		this.u = Object.fromEntries([
 			"u_matrix",
 			"u_mu",

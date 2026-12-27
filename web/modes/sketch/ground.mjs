@@ -1,4 +1,5 @@
 import { PEN_LINES_GLSL, groundFromScreen, penPhase } from "../../lib/pen_lines.mjs";
+import { noise, paperLift, paperSheet } from "../../lib/paper_grain.mjs";
 // web/modes/sketch/ground.mts
 var WASH = "watercolor-wash";
 var MOSS = "watercolor-moss";
@@ -12,16 +13,6 @@ var UNDER = [
 ];
 var SIZE = 512;
 var pixels = null;
-var hash = (x, y, seed) => {
-	let mix = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2246822519);
-	mix = Math.imul(mix ^ mix >>> 13, 1274126177);
-	return ((mix ^ mix >>> 16) >>> 0) / 4294967296;
-};
-function noise(u, v, cells, seed) {
-	const x = u * cells, y = v * cells, col = Math.floor(x), row = Math.floor(y), fx = x - col, fy = y - row, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-	const at = (i, j) => hash((i % cells + cells) % cells, (j % cells + cells) % cells, seed);
-	return (at(col, row) * (1 - sx) + at(col + 1, row) * sx) * (1 - sy) + (at(col, row + 1) * (1 - sx) + at(col + 1, row + 1) * sx) * sy;
-}
 function washTexture(size = SIZE) {
 	const data = new Uint8Array(size * size * 4);
 	for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -58,9 +49,18 @@ void main(){
   c=1.0+((c-1.0)*u_wet+grain*u_grain*0.22*(1.0-u_moss))*far;
   o=vec4(clamp(c*0.5,0.0,1.0),1.0);
 }`;
-function build(gl) {
+var PAPER_FS = `#version 300 es
+precision highp float;in vec2 v_uv;in vec2 v_at;uniform sampler2D u_wash;uniform float u_mix,u_tooth,u_fibre,u_up,u_lift;out vec4 o;
+void main(){
+  vec2 near=texture(u_wash,v_uv*2.0).rg-vec2(0.5,0.0),fine=texture(u_wash,v_uv*4.0).rg-vec2(0.5,0.0);
+  float bump=mix(near.r,fine.r,u_mix)/sqrt(u_mix*u_mix+(1.0-u_mix)*(1.0-u_mix)),hair=mix(near.g,fine.g,u_mix);
+  float far=1.0-smoothstep(0.75,1.0,length(v_at));
+  float c=1.0+(bump*(bump>0.0?u_up:1.0)*u_tooth+hair*u_fibre+u_lift)*far;
+  o=vec4(vec3(clamp(c*0.5,0.0,1.0)),1.0);
+}`;
+function build(gl, paper) {
 	const program = gl.createProgram();
-	for (const [type, source] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+	for (const [type, source] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, paper ? PAPER_FS : FS]]) {
 		const shader = gl.createShader(type);
 		gl.shaderSource(shader, source);
 		gl.compileShader(shader);
@@ -70,16 +70,18 @@ function build(gl) {
 	gl.bindAttribLocation(program, 0, "a_at");
 	gl.linkProgram(program);
 	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error("수채화 번짐 셰이더: " + gl.getProgramInfoLog(program));
-	const texture = gl.createTexture();
+	const texture = paper ? paperSheet(gl) : gl.createTexture();
 	gl.bindTexture(gl.TEXTURE_2D, texture);
-	gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-	gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, SIZE, SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels ??= washTexture());
-	gl.generateMipmap(gl.TEXTURE_2D);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+	if (!paper) {
+		gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, SIZE, SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels ??= washTexture());
+		gl.generateMipmap(gl.TEXTURE_2D);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+	}
 	const vao = gl.createVertexArray(), quad = gl.createBuffer();
 	gl.bindVertexArray(vao);
 	gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -110,6 +112,7 @@ function build(gl) {
 }
 function washLayer(map, spec, theme, moss = false) {
 	let built = null;
+	const paper = moss ? void 0 : spec.paper?.[theme];
 	return {
 		id: moss ? MOSS : WASH,
 		type: "custom",
@@ -118,7 +121,7 @@ function washLayer(map, spec, theme, moss = false) {
 			const gl = context;
 			if (built) {
 				gl.deleteProgram(built.program);
-				gl.deleteTexture(built.texture);
+				if (!paper) gl.deleteTexture(built.texture);
 				gl.deleteBuffer(built.quad);
 				gl.deleteVertexArray(built.vao);
 			}
@@ -126,7 +129,7 @@ function washLayer(map, spec, theme, moss = false) {
 		},
 		render(context, options) {
 			const gl = context;
-			built ??= build(gl);
+			built ??= build(gl, !!paper);
 			const main = options.defaultProjectionData.mainMatrix, centre = map.getCenter(), rad = centre.lat * Math.PI / 180, x = centre.lng / 360 + .5, y = .5 - Math.log(Math.tan(Math.PI / 4 + rad / 2)) / (2 * Math.PI);
 			const matrix = Float32Array.from(main);
 			for (let row = 0; row < 4; row++) matrix[12 + row] = main[row] * x + main[4 + row] * y + main[12 + row];
@@ -149,6 +152,13 @@ function washLayer(map, spec, theme, moss = false) {
 			gl.uniform1f(built.at("u_grain"), spec.grain);
 			gl.uniform1f(built.at("u_moss"), moss ? 1 : 0);
 			gl.uniform1f(built.at("u_glaze"), moss ? 0 : spec.glaze ?? 0);
+			if (paper) {
+				const fibre = theme === "dark" ? paper.fibre : -paper.fibre;
+				gl.uniform1f(built.at("u_tooth"), paper.tooth);
+				gl.uniform1f(built.at("u_fibre"), fibre);
+				gl.uniform1f(built.at("u_up"), paper.up);
+				gl.uniform1f(built.at("u_lift"), paperLift(paper, theme));
+			}
 			gl.disable(gl.DEPTH_TEST);
 			gl.disable(gl.STENCIL_TEST);
 			gl.disable(gl.CULL_FACE);

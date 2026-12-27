@@ -1,5 +1,6 @@
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { GATE_BASE_D, GATE_DECK_Z, GATE_YARDS, MONUMENTS, bcRing, beRing, cdgRing, cggRing, dsgRing, ghgRing, hgRing, hhmRing, jgRing, jmRing, jmjRing, mdRing, monumentsInView, palaceRing, s2Ring, sdRing, sjRing, tombRings, wgRing } from "./monuments_data.mjs";
+import { wirePaper } from "../lib/paper_grain.mjs";
 import { lookEdges, shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { compileProgram } from "./traffic.mjs";
 import { cityFarFade, cityGrow, cityMinZoom } from "./zoom_gate.mjs";
@@ -154,6 +155,7 @@ var Monuments = class {
 		const { vs, fs } = styledShaders("monument", VS, FS);
 		this.look = shaderLook();
 		this.p = compileProgram(gl, vs, fs);
+		wirePaper(gl, this.p);
 		this.u = Object.fromEntries([
 			"u_matrix",
 			"u_mu",

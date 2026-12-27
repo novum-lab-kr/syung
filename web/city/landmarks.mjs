@@ -1,5 +1,6 @@
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { monumentsInView } from "./monuments_data.mjs";
+import { wirePaper } from "../lib/paper_grain.mjs";
 import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 import { compileProgram } from "./traffic.mjs";
 import { cityMinZoom } from "./zoom_gate.mjs";
@@ -818,6 +819,7 @@ var CityLandmarks = class {
 		const { vs, fs } = styledShaders("landmark", VS, FS);
 		this.look = shaderLook();
 		this.p = compileProgram(gl, vs, fs);
+		wirePaper(gl, this.p);
 		this.u = Object.fromEntries([
 			"u_matrix",
 			"u_mu",

@@ -118,6 +118,7 @@ import starcraft_default from "./modes/starcraft/index.mjs";
 import "./modes/sketch/style.mjs";
 import sketch_default from "./modes/sketch/index.mjs";
 import "./lib/pen_lines.mjs";
+import "./lib/paper_grain.mjs";
 import { applyWatercolorGround } from "./modes/sketch/ground.mjs";
 import { strokeLook } from "./modes/sketch/strokes.mjs";
 import { dodgeSign, drawStationSigns, perspectiveRatio, signBounds, signCollisionLayout, signRows, signTextSize } from "./lib/station_signs.mjs";

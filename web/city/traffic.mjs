@@ -1072,10 +1072,16 @@ var VehicleRenderer = class {
 		gl.bindBuffer(gl.ARRAY_BUFFER, b);
 		gl.bufferData(gl.ARRAY_BUFFER, poses.byteLength, gl.DYNAMIC_DRAW);
 		gl.bufferSubData(gl.ARRAY_BUFFER, 0, poses, 0, n * 10);
+		if (sketch && this.ink && this.ink.fs !== (sketch.paper?.fs ?? CAR_FS)) {
+			gl.deleteProgram(this.ink.p);
+			this.ink = void 0;
+		}
 		if (sketch && !this.ink) {
-			const prog = compileProgram(gl, sketch.skin(CAR_VS), CAR_FS);
+			const fs = sketch.paper?.fs ?? CAR_FS, prog = compileProgram(gl, sketch.skin(CAR_VS), fs);
+			sketch.paper?.wire(gl, prog);
 			this.ink = {
 				p: prog,
+				fs,
 				u: Object.fromEntries([...Object.keys(this.u), "u_skInk"].map((name) => [name, gl.getUniformLocation(prog, name)]))
 			};
 		}

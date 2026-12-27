@@ -3,6 +3,7 @@ import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
 import { withMonumentHides } from "./monuments_data.mjs";
 import { passagePoints } from "../map/real_roads.mjs";
 import { PUBLIC_MARK_PX, SCHOOL_TRACKING, publicKind, schoolSignName } from "../map/building_use.mjs";
+import { wirePaper } from "../lib/paper_grain.mjs";
 import { cityFarLimit, cityGrow, cityMinZoom, smoothstep } from "./zoom_gate.mjs";
 import { cityPart } from "./parts.mjs";
 import { VILLAGE_GLSL, villageShader } from "./village_skin.mjs";
@@ -731,6 +732,7 @@ function compile(gl, vs, fs) {
 	gl.deleteShader(a);
 	gl.deleteShader(b);
 	if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error("city-build link: " + gl.getProgramInfoLog(p));
+	wirePaper(gl, p);
 	return {
 		p,
 		u: new Proxy({}, { get: (o, k) => k in o ? o[k] : o[k] = gl.getUniformLocation(p, k) })

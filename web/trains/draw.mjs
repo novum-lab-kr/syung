@@ -1,4 +1,5 @@
 import { buildingBaseM, buildingHeightM, nearBox } from "../map/building_props.mjs";
+import { wirePaper } from "../lib/paper_grain.mjs";
 import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 // web/trains/draw.mts
 var TRAIN_VS = `#version 300 es
@@ -235,6 +236,7 @@ function trainLayerClass({ map, JOSEON_STYLE, planner, trainBodyPx, TRAIN_MIN_PX
 			gl.deleteShader(vs);
 			gl.deleteShader(fs);
 			if (!gl.getProgramParameter(this.p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(this.p));
+			wirePaper(gl, this.p);
 			this.attr = Object.fromEntries([
 				"a_pos",
 				"a_local",

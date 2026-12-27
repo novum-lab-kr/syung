@@ -1,3 +1,4 @@
+import { wirePaper } from "../lib/paper_grain.mjs";
 import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 // web/bus/mesh.mts
 var RAD = Math.PI / 180;
@@ -613,6 +614,7 @@ function program(gl) {
 	gl.linkProgram(p);
 	for (const s of shaders) gl.deleteShader(s);
 	if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+	wirePaper(gl, p);
 	return p;
 }
 function effectMesh(beam) {

@@ -1,9 +1,11 @@
 import { PEN_LINES_GLSL } from "../lib/pen_lines.mjs";
+import { PAPER_GLSL } from "../lib/paper_grain.mjs";
 // web/city/watercolor_skin.mts
 var WATERCOLOR_GLSL = PEN_LINES_GLSL + `
 float wcCell(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(hash(vec3(i,7.0)),hash(vec3(i+vec2(1.0,0.0),7.0)),f.x),mix(hash(vec3(i+vec2(0.0,1.0),7.0)),hash(vec3(i+vec2(1.0,1.0),7.0)),f.x),f.y);}
 #ifdef WC_LINES
+${PAPER_GLSL}
 // 펜으로 그린 건물: 면은 빈 종이, 명암은 빗금(더 어두운 면은 겹빗금), 모서리 · 처마 · 발치는 굵고 강약 있는 선, 창 · 층은 가는 선
 flat in float v_back;   // 1 = 등진 벽의 윗변 띠(정점 셰이더가 접은 것): 통째로 펜 선
 vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
@@ -43,6 +45,7 @@ vec3 watercolor(vec3 col,int kind,float H,float seed,bool night){
   line=max(line,(wall?0.50:0.6)*smoothstep(0.04,0.13,jump)*(1.0-smoothstep(0.2,0.55,metre)));
   line*=1.0-0.35*smoothstep(1.0,3.0,metre);   // 아주 멀면 조금 옅게(까맣게 뭉치지 않게)
   c=mix(c,ink,line*(night?0.66:1.0));
+  c=paperOver(c,lamp?c:paper,p,night);   // 땅과 같은 도화지 결 · 요철에 덜 묻은 잉크(불 켠 창은 색을 지킨다)
   return pow(max(c,0.0),vec3(2.2));
 }
 #else

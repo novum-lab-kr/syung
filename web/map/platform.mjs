@@ -1,3 +1,4 @@
+import { wirePaper } from "../lib/paper_grain.mjs";
 import { lookFont, shaderLook, styledShaders } from "../lib/shader_look.mjs";
 // web/map/platform.mts
 var NAME_PX = 40;
@@ -66,6 +67,7 @@ void main(){
 		gl.attachShader(this.p, sh(gl.VERTEX_SHADER, styled.vs));
 		gl.attachShader(this.p, sh(gl.FRAGMENT_SHADER, styled.fs));
 		gl.linkProgram(this.p);
+		wirePaper(gl, this.p);
 		if (!gl.getProgramParameter(this.p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(this.p));
 		this.attr = Object.fromEntries([
 			"a_px",
@@ -538,6 +540,7 @@ void main(){
 		gl.attachShader(this.p, sh(gl.VERTEX_SHADER, styled.vs));
 		gl.attachShader(this.p, sh(gl.FRAGMENT_SHADER, styled.fs));
 		gl.linkProgram(this.p);
+		wirePaper(gl, this.p);
 		this.attr = Object.fromEntries([
 			"a_pos",
 			"a_local",
