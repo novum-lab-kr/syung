@@ -127,7 +127,7 @@ export function busRoadScale(zoom:number, lat:number, laneWidth:number, look:Bus
 }
 
 // 정류장은 줌 16 부터(2026-12-10 사용자 「버스정류장은 너무 많으니 확대했을 때만」 — 정류장 이름도 정류장과 같이) — 버스는 15 그대로
-export const BUS_ZOOM = {routes: 0, buses: 15, stops: 16, labels: 16};
+export const BUS_ZOOM = {routes: 0, buses: 15, stops: 16, labels: 16, nearby: 16};   // nearby: 노선을 안 골라도 주변 버스를 받아 그리는 줌
 // 노선 선은 줌 from~to 사이에서 미리 맞춘 표시선(lod 'plan') → 심시티 도로에 붙인 선(lod 'road')으로 엇갈려 바뀐다(2026-10-11 행님: 15 에서
 // 선이 툭 바뀜). 도로 선은 진하게 밑에 깔고 위의 표시선이 from → to 동안 사라진다 — 둘 다 반투명해 흐려지는 때가 없게. 도로 모으기도 from 부터.
 // 차량 차로 · BUS 기둥은 BUS_ZOOM 그대로. (속성 따라 다른 줌 식은 타일 줌 · 그 +1 에서만 값을 구하므로 멈춤점은 정수 줌 둘만)
@@ -149,6 +149,9 @@ const SOURCE_ROUTES = 'bus-routes';
 const LAYERS = ['bus-route-casing','bus-route-road','bus-route-approx','bus-route-stop'] as const;
 const STALE_MS = 120000, EXPIRE_MS = 600000;
 const MOTION_SLACK_MS = 2000;   // 서버가 retryAfter 보다 조금 늦게 받는 차례(호출 간격 대기)에도 닿아서 서 있지 않게
+// 주변 버스 노선 묶음: 가운데가 화면 짧은 변의 이만큼 옮겨지거나 줌이 이만큼 바뀌어야 다시 고른다(조금 밀 때마다 버스가 바뀌고 요청이 나가지 않게).
+// 묶음이 바뀌어도 주변 버스 요청끼리는 이 간격을 둔다
+const NEARBY_KEEP = {move: .25, zoom: .5}, NEARBY_GAP_MS = 2000;
 const VIEW_MAX_WAIT_MS = 1000;   // 카메라가 쉬지 않고 움직일 때(따라가기) 화면 상자 · 도로 · 정류장 · 노선 선을 새로 잡는 간격
 // #buslines: 노선 점검용. 서울 버스 노선 전체를 종류 색으로, z14 부터 번호까지 그린다(정류장은 BUS 간판이 있어 점을 찍지 않는다).
 // 실제 화면과 같은 선: 도로에 맞춘 표시선, z15 부터는 화면 안을 심시티 도로 중심선에 붙인다.
@@ -457,6 +460,7 @@ class BusLayer {
   // 타고 가기로 탄 차와 그 차를 그릴 노선 선 위 거리(내 GPS 를 비춘 자리 — rideWith)
   declare ridden:{ id:string; distance:number } | null;
   declare watchId:string | null;
+  declare nearbySet:{ data:BusData; at:readonly number[]; zoom:number; ids:string[] } | null; declare nearbyAt:number;   // 지금 주변 노선 묶음과 고른 자리 · 마지막 주변 요청 시각
   declare routeOnly:boolean; declare routeStops:{ legs:BusLeg[]; data:BusData; ids:Set<string> } | undefined;   // 타고 가기 동안 정류장 기둥은 경로 것만(setRouteOnly)
   declare onRouteSelect:NonNullable<BusLayerOptions['onRouteSelect']>; declare onFollow:(id:string | null)=>void; declare followedBus:()=>string | null; declare sheetPad:()=>number; declare onFollowView:(on:boolean)=>void;
   declare followOn:boolean; declare followUI:HTMLDivElement | null; declare followKeys:Record<string, string>; declare followParts:Record<'summary' | 'details' | 'controls', HTMLDivElement>; declare followExpanded:boolean;
@@ -479,7 +483,7 @@ class BusLayer {
     this.map = map; this.phone = phone; this.frameMs = frameMs; this.beforeId = beforeId; this.onSelect = onSelect; this.onClear = onClear; this.onRelease = onRelease;   // onRelease: 고른 정류장 · 노선 · 버스를 놓았다(앱 지도 모드 다리 busClosed)
     this.fetcher = (...args:Parameters<typeof fetch>) => fetcher(...args); // Window.fetch must not receive the BusLayer as its receiver.
     this.requestRender=requestRender;this.vehiclesOff=vehiclesOff;this.getExitCoordinates=getExitCoordinates;this.standAt=standAt;this.standKey=standKey;this.standFree=standFree;this.renderer=new BusRenderer();
-    this.stopHits=[];this.requested=[];this.journeyLegs=[];this.journeyIds=[];this.ridden=null;this.watchId=null;this.routeOnly=false;
+    this.stopHits=[];this.requested=[];this.journeyLegs=[];this.journeyIds=[];this.ridden=null;this.watchId=null;this.routeOnly=false;this.nearbySet=null;this.nearbyAt=-Infinity;
     this.roads=new BusRoadNetwork(phone?8:32);this.changedRoads=createChangedTiles(map,[['ofm','transportation'],['roads','road']]);this.onRouteSelect=onRouteSelect;this.onFollow=onFollow;this.followedBus=followedBus;this.sheetPad=sheetPad;this.onFollowView=onFollowView;this.followOn=false;this.followUI=null;this.followKeys={};
     this.stopView=null;this.stopFollow=null;this.stopCamera=null;   // 정류장 시트에서 고른 번호: 'follow'(곧 올 버스 따라가기) | 'route'(노선 전체) · 그 버스 · 번호를 누르기 전 카메라([정류장으로])
     this.theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
@@ -531,8 +535,8 @@ class BusLayer {
     document.addEventListener('visibilitychange', this.visibility); this.reduced.addEventListener('change', this.motionChanged);
     document.addEventListener('click',this.routeClick);
     this.nearby?.addEventListener('click', this.inspect);
-    // 화면 근처 버스를 늘 받지 않는다: 정류장을 누르면 도착 정보, 노선 번호를 누르면 그 노선 버스만 실시간(2026-10-07 행님)
-    this.setEnabled(false);
+    // 노선을 안 골라도 줌 BUS_ZOOM.nearby 부터 주변 노선(최대 8개) 버스를 보인다(2026-12-28 사용자 결정 — 2026-10-07 에 껐던 것을 줌을 좁혀 다시)
+    this.setEnabled(true);
     if (this.check) this.loadStatic();
   }
 
@@ -617,20 +621,37 @@ class BusLayer {
     this.box = padded(boundsArray(this.map.getBounds()));
     this.visible = visibleBusRoutes(this.data, this.box, this.selectedRoute);
     // 정류장 기둥이 보이는 줌(BUS_ZOOM.stops)이면 노선을 안 골라도 도로를 불러온다 — 차도 안에 찍힌 정류장을 인도로 옮기는(kerbside) 기준이다.
-    // 버스 켜기(enabled)는 늘 꺼져 있어, 노선을 고르기 전엔 도로가 비어 기둥이 차도 위에 섰다(강남역 줌 17.6 · 2026-12-13)
+    // 노선을 고르기 전엔 도로가 비어 기둥이 차도 위에 섰다(강남역 줌 17.6 · 2026-12-13)
     const zoom=this.map.getZoom();
-    if(zoom>=Math.min(BUS_ZOOM.buses,BUS_ROAD_LINE.from)&&(this.enabled||this.check||this.chosenIds().length||zoom>=BUS_ZOOM.stops)){
+    if(zoom>=Math.min(BUS_ZOOM.buses,BUS_ROAD_LINE.from)&&(this.check||this.chosenIds().length||zoom>=BUS_ZOOM.stops)){
       try{const read=this.changedRoads();if(!read)this.roads.update(this.map.querySourceFeatures?.('ofm',{sourceLayer:'transportation'})||[],this.map.querySourceFeatures?.('roads',{sourceLayer:'road'})||[]);else if(read.changed.size)this.roads.update(read.features[0] as RoadFeature[],read.features[1] as RoadAreaFeature[],read.keys);}catch{/* Tiles may still be loading. */}   // 실폭도로 면으로 폭(도시 생활과 같은 셈 — 모든 모드)
     }
     this.exitCoordinates=this.getExitCoordinates().filter(p=>contains(this.box!,p));
     const canvas=this.map.getCanvas(),screen=this.map.project?{project:(p:LngLatPt)=>this.map.project!(p),width:canvas.clientWidth,height:canvas.clientHeight}:null;
-    this.requested=this.enabled||this.liveIds().length?busRoutesNearStops(this.data,boundsArray(this.map.getBounds()),this.liveIds(),screen):[];
+    const nearby=this.nearbyOn();
+    this.requested=nearby?this.nearbyRoutes(this.data,screen):this.liveIds().length?busRoutesNearStops(this.data,boundsArray(this.map.getBounds()),this.liveIds(),screen):[];
     this.renderStatic(); this.renderCheck(); this.draw(); this.updateStatus();
     const ids = this.requested, key = `${ids.join(',')}|${this.selectedRoute || this.journeyIds[0] || ''}`;
     if (!this.active() || !ids.length) { this.stopLive(); return; }
-    if (key !== this.requestKey) { this.stopLive(); this.requestKey = key; this.pollLive(); }
+    if (key !== this.requestKey) { 
+      this.stopLive(); this.requestKey = key;
+      const wait = nearby ? this.nearbyAt + NEARBY_GAP_MS - performance.now() : 0;
+      if (wait > 0) this.pollTimer = setTimeout(() => this.pollLive(), wait); else this.pollLive();
+    }
     else if (!this.liveController && !this.pollTimer) this.pollLive();
     if (!this.freshnessTimer) this.freshnessTimer = setInterval(() => this.checkFreshness(), 30000);
+  }
+
+  // 주변 버스를 보일 때: 고른 노선 · 길찾기 · 타고 가기가 없고(그 화면은 자기 버스만) 줌이 BUS_ZOOM.nearby 이상
+  nearbyOn() { return this.enabled && !this.liveIds().length && !this.journeyLegs.length && !this.routeOnly && this.map.getZoom() >= BUS_ZOOM.nearby && !this.vehiclesOff(); }
+  nearbyRoutes(data:BusData, screen:Parameters<typeof busRoutesNearStops>[3]) {
+    const box = boundsArray(this.map.getBounds()), zoom = this.map.getZoom(), centre = this.map.getCenter?.(), canvas = this.map.getCanvas();
+    const at = busMercator(centre ? [centre.lng, centre.lat] : [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]), last = this.nearbySet;
+    if (last?.data === data && last.ids.length && Math.abs(zoom - last.zoom) < NEARBY_KEEP.zoom
+      && Math.hypot(at[0]! - last.at[0]!, at[1]! - last.at[1]!) * 512 * 2 ** zoom < Math.min(canvas.clientWidth, canvas.clientHeight) * NEARBY_KEEP.move) return last.ids;
+    const ids = busRoutesNearStops(data, box, [], screen);
+    this.nearbySet = {data, at, zoom, ids};
+    return ids;
   }
 
   renderStatic() {
@@ -712,6 +733,7 @@ class BusLayer {
     if (this.liveController || !this.active() || !this.requested.length) return;
     const ids = this.requested, controller = new AbortController();
     this.liveController = controller;
+    if (this.nearbyOn()) this.nearbyAt = performance.now();
     const timeout = setTimeout(() => controller.abort(), 12000), started = performance.now();
     try {
       const r = await this.fetcher(busRequestURL(ids, this.selectedRoute||this.journeyIds[0]), {cache: 'no-store', signal: controller.signal});
@@ -809,7 +831,7 @@ class BusLayer {
       this.fleet.set(row.id, bus);
     }
     for (const [id, bus] of this.fleet) {
-      if (allowed.has(bus.route.id) && !seen.has(id)) this.fleet.delete(id);
+      if (!seen.has(id) && (allowed.has(bus.route.id) || this.nearbyOn())) this.fleet.delete(id);   // 주변 버스: 묶음에서 빠진 노선의 버스도 치운다(지도를 밀고 다니는 동안 쌓이지 않게)
       else if (wall - bus.receivedWall > EXPIRE_MS) this.fleet.delete(id);
     }
     this.updateStatus(); this.refreshDetail(); this.draw();
@@ -984,7 +1006,7 @@ class BusLayer {
   }
   // 정류장 팝업에서 고른 노선 하나는 노선 전체가 보이게 멀리 빼도 그 노선 버스를 계속 받는다(호출은 노선 1개)
   // 길찾기 버스 노선(맞춘 것만)도 고른 노선처럼 멀리서도 받는다(경로 전체를 보는 줌에서 탈 버스가 보이게, 2026-10-11) — 1~2개 노선
-  active() { return !this.disposed && !document.hidden && (!!this.selectedRoute || this.journeyIds.length>0 || !!this.watchId || (this.enabled||this.chosenIds().length>0) && this.map.getZoom() >= BUS_ZOOM.buses); }
+  active() { return !this.disposed && !document.hidden && (this.liveIds().length>0 || this.nearbyOn()); }
   stopAnimation() { clearTimeout(this.frameTimer); cancelAnimationFrame(this.frame); this.frameTimer = 0; this.frame = 0; }
   stopLive() {
     clearTimeout(this.pollTimer); this.pollTimer = 0; this.stopAnimation();
@@ -1152,7 +1174,10 @@ class BusLayer {
   // 시트를 닫거나 다른 시트를 열면 정류장 · 노선 번호 · 버스 선택만 놓는다. 길찾기 버스 구간은 여정과 함께 지도에 남고
   // 여정을 지울 때(journey:true)만 지운다(2026-10-11 행님: 경로를 고르면 시트가 닫히며 버스 경로만 사라졌다)
   clearSelection({journey=false}={}) {
-    if (!this.selection&&!this.selectedRoute&&!(journey&&this.journeyLegs.length)) return;
+    if (!this.selection&&!this.selectedRoute&&!(journey&&this.journeyLegs.length)) {
+      if (journey) this.refreshView();   // 버스 없는 길찾기를 지웠다 — 쉬던 주변 버스를 지도를 밀기 전에 다시
+      return;
+    }
     if (document.activeElement?.closest?.('.bus-detail')) this.restoreFocus?.focus({preventScroll: true});
     this.restoreFocus=null;this.selection=null;this.selectedRoute=null;this.updateDetail=null;this.stopView=null;this.stopFollow=null;this.stopCamera=null;this.followNote?.('');
     if(journey){this.journeyLegs=[];this.journeyIds=[];}
@@ -1425,13 +1450,14 @@ class BusLayer {
     if (this.disposed) return;
     const zoom = this.map.getZoom();
     // 지연 알림은 우리 쪽(노선을 못 받았거나 늦음)만. 버스 한 대의 위치가 오래된 건(차고지 대기 등, 2026-10-07 149대 중 2대) 그 버스만 흐리게
-    const delayed = this.mode === 'error' ||
-      Object.values(this.routeStates || {}).some(s => ['stale', 'deferred', 'error'].includes(s.status!));
+    // 주변 버스는 알리지 않는다(노선 여럿을 차례로 받아 늘 몇 개는 늦고, 사용자가 고른 것이 아니다)
+    const delayed = this.liveIds().length>0 && (this.mode === 'error' ||
+      Object.values(this.routeStates || {}).some(s => ['stale', 'deferred', 'error'].includes(s.status!)));
     if (this.nearby) { this.nearby.hidden = false; this.nearby.disabled = !this.stopFeatures?.length || zoom < BUS_ZOOM.stops; }
     const chosen=new Set(this.chosenIds()),approximate=this.visible.some(v=>chosen.has(v.route.id)&&v.route.approximate),mock=this.mode==='mock'||[...this.fleet.values()].some(b=>b.mock);
     const notice = this.status || (mock ? tr('버스 예시 데이터 · 실제 운행 정보 아님') : delayed ? tr('버스 위치 갱신 지연') : '');   // 스위치 설명이 없어져 불러오기 실패도 지도 알림으로
     this.notice.textContent = [notice, approximate ? (notice ? tr('정류장 연결선') : tr('버스 · 정류장 연결선')) : ''].filter(Boolean).join(' · ');
-    this.notice.hidden = !(this.enabled||chosen.size||this.journeyLegs.length) || !this.active() || !this.notice.textContent;
+    this.notice.hidden = !(chosen.size||this.journeyLegs.length||mock&&this.nearbyOn()) || !this.active() || !this.notice.textContent;
   }
 
   destroy() {

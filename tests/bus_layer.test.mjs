@@ -405,13 +405,83 @@ test('한 대의 오래된 위치는 지도 전체 지연 알림을 켜지 않�
   assert.equal(layer.notice.textContent, '', '그 버스만 흐리게 그린다');
   layer.routeStates = {[route.id]: {status: 'stale'}};
   layer.updateStatus();
-  assert.equal(layer.notice.textContent, '버스 위치 갱신 지연');
+  assert.equal(layer.notice.textContent, '', '고르지 않은 주변 버스가 늦은 것은 알리지 않는다');
+  layer.selectedRoute = route.id;
+  layer.updateStatus();
+  assert.match(layer.notice.textContent, /^버스 위치 갱신 지연/);
 }));
 
-test('처음부터 화면 근처 버스를 받지 않는다: 정적 노선 · 정류장만', () => withLayerFixture((layer, requested) => {
-  assert.equal(layer.enabled, false);
-  assert.equal(layer.active(), false);
-  assert.equal(requested.filter(url => url.startsWith('/api/bus/live')).length, 0);
+// 2026-12-28 사용자 결정: 노선을 안 골라도 줌 16 부터 가운데에서 가까운 노선 최대 8개의 버스를 보인다(2026-10-07 에 껐던 것)
+const liveAsks = requested => requested.filter(url => url.startsWith('/api/bus/live?') && !url.includes('stop='));
+const askedRoutes = url => new URL(url, 'http://test').searchParams.get('routes').split(',');
+const turn = () => new Promise(resolve => setImmediate(resolve));
+// 정류장 01 에 노선 12개 · 02 에 노선 하나(가운데가 02 로 옮겨지면 묶음이 바뀐다)
+const manyRoutes = () => prepareBusData({schemaVersion: 1, routes: [
+  ...Array.from({length: 12}, (_, i) => ({...route, id: String(100000010 + i), stopIds: ['01', '01']})), {...route, id: '100000099', stopIds: ['02', '02']}]}, stops);
+function movable(layer) {
+  const view = {zoom: 16, lng: 127, lat: 37.5};
+  Object.assign(layer.map, {getZoom: () => view.zoom, getCenter: () => ({lng: view.lng, lat: view.lat}),
+    getBounds: () => ({getWest: () => view.lng - .012, getSouth: () => view.lat - .012, getEast: () => view.lng + .012, getNorth: () => view.lat + .012})});
+  return view;
+}
+
+test('주변 버스는 줌 16부터: 16 아래에서는 요청이 없고, 나가면 받기를 멈추고 그리지 않는다', () => withLayerFixture(async (layer, requested) => {
+  assert.equal(layer.enabled, true, '스위치 없이 처음부터');
+  const view = movable(layer);
+  view.zoom = 15.99; layer.zoom(); layer.refreshView();
+  requested.length = 0; layer.nearbyAt = -Infinity;
+  await layer.pollLive(); await turn();
+  assert.equal(layer.active(), false); assert.deepEqual(layer.requested, []); assert.equal(layer.pollTimer, 0);
+  assert.deepEqual(liveAsks(requested), []);
+  view.zoom = 16; layer.refreshView(); await turn();
+  assert.equal(layer.active(), true); assert.deepEqual(liveAsks(requested).map(askedRoutes), [[route.id]]);
+  assert.ok(layer.pollTimer, '다음 받기가 걸려 있다');
+  layer.hits = [{}]; view.zoom = 15.9; layer.zoom();   // 핀치 중(moveend 전)
+  assert.equal(layer.pollTimer, 0); assert.equal(layer.liveController, null);
+  layer.render({}, new Float32Array(16)); assert.deepEqual(layer.hits, []); assert.equal(layer.renderer.stats.vehicles, 0);
+}, null));
+
+test('주변 노선은 최대 8개, 고른 노선이 먼저이고 놓으면 주변 버스로 돌아온다', () => withLayerFixture(async (layer, requested) => {
+  movable(layer); layer.data = manyRoutes(); layer.nearbyAt = -Infinity; requested.length = 0;
+  layer.refreshView(); await turn();
+  const near = askedRoutes(liveAsks(requested)[0]);
+  assert.equal(near.length, 8); assert.ok(!near.includes('100000099'), '가운데에서 먼 노선은 빠진다');
+  layer.select({kind: 'route', id: '100000099'}, '100000099'); await turn();
+  assert.deepEqual(askedRoutes(liveAsks(requested).at(-1)), ['100000099'], '고른 노선만 · 기다리지 않고 바로');
+  layer.clearSelection();
+  assert.deepEqual(layer.requested, near); assert.equal(layer.active(), true);
+}, null));
+
+test('지도를 조금 밀면 노선 묶음 · 요청이 그대로, 크게 밀면 바뀌되 요청 사이를 띄운다', () => withLayerFixture(async (layer, requested) => {
+  const view = movable(layer); layer.data = manyRoutes(); layer.nearbyAt = -Infinity; requested.length = 0;
+  layer.refreshView(); await turn();
+  const near = layer.requested;
+  view.lng += .0005; view.zoom = 16.3; layer.refreshView(); await turn();
+  assert.equal(layer.requested, near); assert.equal(liveAsks(requested).length, 1);
+  view.lng = 127.01; view.lat = 37.51; layer.refreshView(); await turn();
+  assert.notDeepEqual(layer.requested, near); assert.equal(layer.requested.length, 8);
+  assert.equal(layer.requested[0], '100000099', '새 가운데에서 가까운 노선부터');
+  assert.equal(liveAsks(requested).length, 1, '바로 앞 요청에서 2초가 안 지났으면 기다린다'); assert.ok(layer.pollTimer);
+  layer.fleet.set('gone', {route: layer.data.routeById.get(near[0]), motion: {}, receivedWall: Date.now()});
+  layer.nearbyAt = -Infinity; await layer.pollLive();
+  assert.equal(liveAsks(requested).length, 2);
+  assert.equal(layer.fleet.size, 0, '묶음에서 빠진 노선의 버스는 쌓이지 않는다');
+}, null));
+
+test('탭이 가려졌거나 길찾기 · 타고 가기 중이면 주변 버스를 받지 않는다', () => withLayerFixture(async (layer, requested) => {
+  movable(layer); assert.equal(layer.active(), true);
+  requested.length = 0; layer.nearbyAt = -Infinity;
+  document.hidden = true; layer.visibility(); await layer.pollLive();
+  assert.equal(layer.active(), false); assert.equal(layer.pollTimer, 0); assert.deepEqual(requested, []);
+  document.hidden = false; layer.setRouteOnly(true);
+  assert.equal(layer.active(), false, '타고 가기 동안(지하철만 타도)'); layer.setRouteOnly(false); assert.equal(layer.active(), true);
+  layer.setJourney([{type: 'bus', route: '없는번호', path: route.path}]);
+  assert.equal(layer.active(), false, '노선을 못 맞춘 버스 길찾기도 그대로');
+  layer.clearSelection({journey: true}); assert.equal(layer.active(), true);
+  let browsing = true; layer.vehiclesOff = () => browsing; layer.setJourney([{type: 'subway'}]);
+  assert.equal(layer.active(), false, '지하철만 있는 경로를 보는 중'); assert.equal(layer.pollTimer, 0);
+  browsing = false; layer.nearbyAt = -Infinity; layer.clearSelection({journey: true});
+  assert.equal(layer.active(), true); assert.ok(layer.liveController, '경로를 지우면 지도를 밀지 않아도 다시 받는다');
 }, null));
 
 test('정류장 팝업: 번호 배지 · 새로고침 / 곧 도착 1대 카드(다음 버스 · 앞뒤 정류장) / 한 줄 목록과 흐르는 남은 시간', () => withLayerFixture(async (layer, requested) => {
