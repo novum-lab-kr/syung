@@ -5,22 +5,24 @@
 
 const VS = `#version 300 es
 void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+// 깊이 0(맨 앞)은 나무 층에서 고가가 막은 자리의 표시다(overlay 의 depthRange(0,0)) — 고가 가장자리는 여러 표본을 합쳐 나무 색이 조금 남으니 깔지 않는다(깔면 건물 벽에 한 줄로 비쳤다 · 2026-12-28)
 const FS = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D u_c, u_d; out vec4 o;
-void main(){ ivec2 q = ivec2(gl_FragCoord.xy); o = texelFetch(u_c, q, 0); gl_FragDepth = texelFetch(u_d, q, 0).r; }`;
+uniform sampler2D u_c, u_d; uniform bool u_hole; out vec4 o;
+void main(){ ivec2 q = ivec2(gl_FragCoord.xy); float d = texelFetch(u_d, q, 0).r; o = texelFetch(u_c, q, 0); if (d == 0. || u_hole && o.a == 0.) discard; gl_FragDepth = d; }`;
 
-// 기본 프레임버퍼의 깊이와 같은 형식이어야 blit 이 된다 — 브라우저 · 기기마다 달라 앞에서부터 해 본다
+// 기본 프레임버퍼의 깊이와 같은 형식이어야 blit 이 된다 — 브라우저 · 기기마다 달라 앞에서부터 해 본다.
+// 크롬은 stencil 을 안 달라고 해도 깊이를 DEPTH24_STENCIL8 로 만든다 → 그것부터(24 부터 하면 층마다 콘솔에 glBlitFramebuffer 오류가 한 줄씩 남았다 · 2026-12-28)
 type DepthFormat = [internal:number, format:number, type:number];
 
 export class StaticLayer {
   declare gl:WebGL2RenderingContext; declare broken:boolean; declare w:number; declare h:number;
   declare fbo:WebGLFramebuffer | null; declare color:WebGLTexture | null; declare depth:WebGLTexture | null;
-  declare prog:WebGLProgram | null; declare vao:WebGLVertexArrayObject | null; declare fmt:DepthFormat | null;
+  declare prog:WebGLProgram | null; declare hole:WebGLUniformLocation | null; declare vao:WebGLVertexArrayObject | null; declare fmt:DepthFormat | null;
   // 담아 둔 그림의 열쇠(같은 열쇠 · 같은 크기일 때만 되살린다)와 담은 시각(오래되면 다시 그린다)
   declare key:readonly unknown[] | null; declare at:number;
   constructor(gl:WebGL2RenderingContext) {
-    this.gl = gl; this.broken = false; this.w = 0; this.h = 0; this.fbo = this.color = this.depth = this.prog = this.vao = null; this.fmt = null; this.key = null; this.at = 0;
+    this.gl = gl; this.broken = false; this.w = 0; this.h = 0; this.fbo = this.color = this.depth = this.prog = this.vao = this.hole = null; this.fmt = null; this.key = null; this.at = 0;
   }
   // 열쇠가 같고 담아 둔 그림이 있으면 true
   has(key:readonly unknown[], w:number, h:number) {
@@ -34,7 +36,7 @@ export class StaticLayer {
     if (this.broken) return false;
     if (this.w !== w || this.h !== h || !this.fbo) this.alloc(w, h);
     const tries:DepthFormat[] = this.fmt ? [this.fmt] : [
-      [gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT], [gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL, gl.UNSIGNED_INT_24_8],
+      [gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL, gl.UNSIGNED_INT_24_8], [gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT],
       [gl.DEPTH_COMPONENT16, gl.DEPTH_COMPONENT, gl.UNSIGNED_SHORT], [gl.DEPTH_COMPONENT32F, gl.DEPTH_COMPONENT, gl.FLOAT]];
     while (gl.getError() !== gl.NO_ERROR) { /* 앞서 남은 오류를 비운다(이 검사에 섞이지 않게) */ }
     let ok = false;
@@ -55,16 +57,17 @@ export class StaticLayer {
   // 담아 둔 색 · 깊이를 기본 프레임버퍼에 그대로 되살린다(섞지 않고 덮는다)
   // 'over': 덮지 않고 지금 그림 위에 섞는다 — 담아 둔 깊이로 깊이 시험만 한다(깊이는 쓰지 않는다). 깊이를 안 쓰는 붓 그림 나무 층(스케치 · 수채화)을 차 · 버스 다음에 까는 데 쓴다
   // 'erase': 담아 둔 그림이 있는 화소를 지운다(깊이는 그대로)
-  restore(how:'whole' | 'over' | 'erase' = 'whole') {
+  // 'fill': 담아 둔 그림이 있는 화소만 색 · 깊이를 덮는다(빈 화소는 지금 그림 그대로)
+  restore(how:'whole' | 'over' | 'erase' | 'fill' = 'whole') {
     const gl = this.gl;
     if (!this.prog) {
       const sh = (type:number, src:string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s };
       const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.error('static-layer: shader —', gl.getProgramInfoLog(p)); this.broken = true; return false }
-      this.prog = p; this.vao = gl.createVertexArray();
+      this.prog = p; this.vao = gl.createVertexArray(); this.hole = gl.getUniformLocation(p, 'u_hole');
       gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'u_c'), 0); gl.uniform1i(gl.getUniformLocation(p, 'u_d'), 1);
     }
-    gl.useProgram(this.prog); gl.bindVertexArray(this.vao);
+    gl.useProgram(this.prog); gl.bindVertexArray(this.vao); gl.uniform1i(this.hole, how === 'fill' ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.color); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.depth);
     gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.colorMask(true, true, true, true);
     if (how === 'over') { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); gl.depthMask(false) }
@@ -109,6 +112,6 @@ export class StaticLayer {
   }
   dispose() {
     const gl = this.gl; this.free();
-    if (this.prog) gl.deleteProgram(this.prog); if (this.vao) gl.deleteVertexArray(this.vao); this.prog = this.vao = null;
+    if (this.prog) gl.deleteProgram(this.prog); if (this.vao) gl.deleteVertexArray(this.vao); this.prog = this.vao = this.hole = null;
   }
 }

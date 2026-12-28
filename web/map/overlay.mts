@@ -191,7 +191,12 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
           if(!deck){wipe();live.cityBuildings!.drawDepth(gl,pd.mainMatrix);viaductDraw(pd.mainMatrix,'still');deck=keep()}
           if(deck){   // 나무마다 건물 · 랜드마크 뒤인지 가려서 담는다 — 담은 깊이는 맨 앞 나무 하나뿐이라, 안 가리고 담으면 앞 나무의 비치는 자리로 건물 뒤 나무가 보였다(2026-12-28)
             wipe();live.cityBuildings!.drawDepth(gl,pd.mainMatrix);landmarksDraw(S,pd.mainMatrix);if(monOk)monumentsDraw(pd.mainMatrix);gl.colorMask(true,true,true,true);gl.clear(gl.COLOR_BUFFER_BIT);
-            lifeDraw(S,pd.mainMatrix,'trees');if(K!=='ground')treeLayer.restore('erase');flat=keep()}}
+            lifeDraw(S,pd.mainMatrix,'trees');if(K!=='ground')treeLayer.restore('erase');flat=keep();
+            const X=live.cityBuildings!.P.xray;
+            if(flat&&S.city.xray&&X?.on&&X.trains){   // 열차가 뒤를 지나면 건물이 유리가 되는 모드(스케치): 건물에 가린 나무도 제 깊이로 담아 둔다 — 건물이 서 있으면 깊이에 가려지고 유리가 되면 그 장에 바로 비친다(전에는 다음에 담을 때까지 최대 2초 빈 채였다 · 2026-12-28)
+              wipe();landmarksDraw(S,pd.mainMatrix);if(monOk)monumentsDraw(pd.mainMatrix);
+              if(K!=='ground'){gl.depthRange(0,0);viaductDraw(pd.mainMatrix,'still');gl.depthRange(0,1)}   // 고가 자리는 맨 앞 깊이를 찍어 나무를 막는다(고가가 나무 위)
+              gl.colorMask(true,true,true,true);gl.clear(gl.COLOR_BUFFER_BIT);lifeDraw(S,pd.mainMatrix,'trees');treeLayer.restore('fill');flat=keep()}}}   // 건물 앞 나무가 있는 화소는 위에서 담은 그대로
         wipe();if(flat)statik!.restore();else{treeWait=!kept;statik!.invalidate();cache=null}}
       else if(treeLayer){treeLayer.dispose();treeLayer=null}}
     else if(cache==='reuse'){statik!.restore();flat=!!treeLayer?.has(lastKey!,c.width,c.height)}
