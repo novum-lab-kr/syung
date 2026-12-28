@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {buildBusPath, snapBusToPath, busLeadDistance, busPaceLead, busKstHour, nextBusMotion, retimeBusMotion, busMotionDistance} from '../web/bus/motion.mts';
+import {buildBusPath, busPointAt, snapBusToPath, busLeadDistance, busPaceLead, busKstHour, nextBusMotion, retimeBusMotion, busMotionDistance} from '../web/bus/motion.mts';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const STATE = '/var/lib/subway-live';
@@ -100,18 +100,46 @@ export function paceSums(trackMap, routes, {bin = PACE_BIN_M, minGap = 5000, max
   return out;
 }
 
-// 여러 날 합을 더한다(선 길이가 1 % 넘게 다른 날은 노선 자료가 바뀐 것이라 뺀다)
+// 노선 선의 모양: 처음부터 끝까지 고르게 나눈 점 [경도, 위도]. 합에 같이 적어 두면 길이가 비슷한 다른 길로 바뀐 노선을 알아본다
+const SHAPE_STEPS = 40;
+export const lineShape = path => Array.from({length: SHAPE_STEPS + 1}, (_, i) => busPointAt(path, path.total * i / SHAPE_STEPS).coordinate.map(v => +v.toFixed(5)));
+
+// 같은 선인가: 길이가 1 % 안이고, 둘 다 모양이 있으면 같은 차례의 점이 150 m(+ 길이 차이로 밀릴 수 있는 1 %) 안
+export function sameLine(a, b) {
+  if (Math.abs(a.total - b.total) > a.total * .01) return false;
+  if (!a.shape || !b.shape) return true;
+  return a.shape.every(([lng, lat], i) => Math.hypot((lng - b.shape[i][0]) * 88300, (lat - b.shape[i][1]) * 111320) <= 150 + a.total * .01);
+}
+
+// 한 노선의 시간대별 합을 acc 에 더한다. 칸 수는 노선 안에서 하나로 맞춘다(선 길이가 1 % 안에서 다르면 칸 수가 다를 수 있다)
+function addHours(acc, hours) {
+  for (const [hour, [time, dist]] of Object.entries(hours)) {
+    const size = Object.values(acc.hours)[0]?.[0].length ?? time.length;
+    const h = (acc.hours[hour] ??= [new Array(size).fill(0), new Array(size).fill(0)]);
+    for (let k = 0; k < Math.min(time.length, size); k++) { h[0][k] += time[k]; h[1][k] += dist[k]; }
+  }
+}
+
+// 여러 날 합을 더한다(지금 노선 자료에 없거나 선이 바뀐 노선의 합은 뺀다)
 export function addSums(days, routes) {
-  const out = {};
+  const out = {}, now = new Map();
   for (const day of days) for (const [rid, r] of Object.entries(day)) {
-    const route = routes.get(rid); if (!route || Math.abs(route.path.total - r.total) > route.path.total * .01) continue;
-    const acc = (out[rid] ??= {total: r.total, hours: {}});
-    for (const [hour, [time, dist]] of Object.entries(r.hours)) {
-      const h = (acc.hours[hour] ??= [new Array(time.length).fill(0), new Array(time.length).fill(0)]);
-      for (let k = 0; k < Math.min(time.length, h[0].length); k++) { h[0][k] += time[k]; h[1][k] += dist[k]; }
-    }
+    const route = routes.get(rid); if (!route) continue;
+    if (!now.has(rid)) now.set(rid, {total: route.path.total, shape: route.path.points && lineShape(route.path)});
+    if (!sameLine(now.get(rid), r)) continue;
+    addHours(out[rid] ??= {total: r.total, hours: {}}, r.hours);
   }
   return out;
+}
+
+// 하루 합을 모아 둔 합(kept)에 더한다 — 기간이 지난 날을 버리지 않으려고. 그 사이 선이 바뀐 노선은 옛 합을 버리고 새 것으로 시작한다
+export function keepSums(kept, day) {
+  for (const [rid, r] of Object.entries(day)) {
+    if (!kept[rid] || !sameLine(kept[rid], r)) kept[rid] = {total: r.total, hours: {}};
+    if (r.shape) kept[rid].shape = r.shape;
+    addHours(kept[rid], r.hours);
+  }
+  return kept;
 }
 
 // 합 → 노선마다 {bin, hours: {h: [칸마다 ms/m 정수]}}. 노선을 한 번도 다 못 지난 시간대는 뺀다(화면은 그때 최근 2분 속도로)

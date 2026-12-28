@@ -49,3 +49,66 @@ test('replayDay scores a day against the observations: learned pace beats not le
   assert.ok(pace.meanAbs < none.meanAbs / 2, `배운 빠르기는 훨씬 가깝다 (${pace.meanAbs} vs ${none.meanAbs} m)`);
   assert.equal(replayDay(rows, rmap, {}).trainedRoutes, 0, '배운 노선이 없으면 매기지 않는다');
 });
+
+test('sums older than the window are kept, and a route whose road changed starts over', async () => {
+  const {keepSums, sameLine, lineShape} = await import('../pipeline/bus_records.mjs');
+  const {buildBusPath} = await import('../web/bus/motion.mts');
+  const line = coords => { const path = buildBusPath(coords); return {path, total: Math.round(path.total), shape: lineShape(path)}; };
+  const east = line([[127.0, 37.5], [127.05, 37.5]]), north = line([[127.0, 37.5], [127.0, 37.5 + east.path.total / 111320]]);
+  assert.ok(Math.abs(east.total - north.total) < east.total * .01, '길이는 같다');
+  assert.equal(sameLine(east, east), true);
+  assert.equal(sameLine(east, north), false, '길이가 같아도 다른 길이면 다른 선');
+  assert.equal(sameLine({total: east.total}, north), true, '모양을 모르면 길이만 본다');
+  const bins = Math.ceil(east.path.total / 50) + 1, full = (of, ms) => ({R: {total: of.total, shape: of.shape, hours: {8: [new Array(bins).fill(50 * ms), new Array(bins).fill(50)]}}});
+  const at = of => new Map([['R', {path: of.path}]]);
+  const kept = keepSums(keepSums({}, full(east, 100)), full(east, 200));
+  assert.equal(paceTable(addSums([kept], at(east))).R.hours[8][3], 150, '두 날의 평균');
+  assert.deepEqual(addSums([kept], at(north)), {}, '길이 바뀌면 옛 값은 안 쓴다');
+  keepSums(kept, full(north, 300));
+  assert.equal(paceTable(addSums([kept], at(north))).R.hours[8][3], 300, '바뀐 길은 새 관측으로만');
+});
+
+test('bus_pace.mjs keeps a learned route after 120 newer days without it, counts no day twice, and still learns', async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), nodePath = await import('node:path');
+  const {execFileSync} = await import('node:child_process');
+  const {loadRoutes, ROOT} = await import('../pipeline/bus_records.mjs');
+  const {busPointAt} = await import('../web/bus/motion.mts');
+  const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'bus-pace-'));
+  try {
+    const routes = loadRoutes(), [first, second, third] = ['100100022', '100100075', '100100029'];
+    fs.mkdirSync(`${dir}/bus`);
+    const name = i => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10).replaceAll('-', '');
+    const write = (i, rid, metres) => {   // 08시(KST)부터 25 m/s, 20초마다 — 한 시간대 안에 노선을 다 지난다
+      const path = routes.get(rid).path, rows = [];
+      for (let d = 0, k = 0; d < Math.min(metres, path.total) + 500; d += 500, k++) {   // 끝점까지(busPointAt 이 끝에서 멈춘다)
+        const [lng, lat] = busPointAt(path, d).coordinate, sec = 8 * 3600 + k * 20, two = n => String(Math.floor(n)).padStart(2, '0');
+        const clock = [sec / 3600, sec / 60 % 60, sec % 60].map(two), today = name(i);
+        rows.push(JSON.stringify({routeId: rid, vehId: '1', isrunyn: '1', gpsX: String(lng), gpsY: String(lat), dataTm: today + clock.join(''),
+          fetchedAt: `${today.slice(0, 4)}-${today.slice(4, 6)}-${today.slice(6)}T${clock.join(':')}+09:00`}));
+      }
+      fs.writeFileSync(`${dir}/bus/${name(i)}.jsonl`, rows.join('\n') + '\n');
+    };
+    const run = () => JSON.parse(execFileSync(process.execPath, [`${ROOT}/pipeline/bus_pace.mjs`, '--out', `${dir}/out`, '--records', `${dir}/bus`], {encoding: 'utf8', stdio: 'pipe'}));
+    const web = () => JSON.parse(fs.readFileSync(`${dir}/out/web/index.json`, 'utf8'));
+    const pace = rid => JSON.parse(fs.readFileSync(`${dir}/out/web/${rid}.json`, 'utf8')).hours;
+    write(0, first, Infinity);
+    run();
+    assert.deepEqual(web().routes, [first]);
+    const before = pace(first);
+    for (let i = 1; i <= 125; i++) write(i, second, i === 1 ? Infinity : 1500);
+    const out = run();
+    assert.equal(out.archived, 6);
+    assert.deepEqual(web(), {...web(), days: 126, routes: [first, second].sort()}, '120일이 넘어도 배운 노선이 남는다');
+    assert.deepEqual(pace(first), before, '배운 값도 그대로');
+    assert.equal(fs.readdirSync(`${dir}/out/days`).length, 120, '날 파일은 120개까지만');
+    const again = pace(second);
+    assert.equal(run().archived, 6, '다시 돌려도 두 번 더하지 않는다');
+    assert.deepEqual(pace(second), again);
+    write(126, third, Infinity);
+    assert.equal(run().archived, 7);
+    assert.deepEqual(web().routes, [first, second, third].sort(), '새로 관측한 노선은 계속 배운다');
+    fs.writeFileSync(`${dir}/out/archive.json.gz`, 'broken');
+    assert.throws(run, '모아 둔 합을 못 읽으면 멈춘다');
+    assert.deepEqual(web().routes, [first, second, third].sort(), '그때도 낸 표는 그대로');
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});

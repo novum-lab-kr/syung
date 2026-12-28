@@ -1,5 +1,7 @@
 """버스 배경 수집: 보는 중인 노선을 먼저 새로, 남는 차례에 학습용 노선을 번갈아.
 
+학습용 호출은 BUS_LIVE_SAMPLE=1 일 때만 한다(기본 끔 2026-12-28 — 보는 중인 노선 받기는 늘 돈다). 아래는 켰을 때 이야기다.
+
 학습용 노선은 날마다 바뀐다(BUS_LIVE_SAMPLE_ROTATE, 덕배 2026-10-14): 모든 노선을 고정된 섞인 차례로 돌며 하루 학습 몫
 (BUS_LIVE_DAILY_LIMIT − BUS_LIVE_SAMPLE_RESERVE)에 맞는 수만큼. 노선 하나를 하루(05~24시, 약 75초마다) 받으면 구간 빠르기를
 배우기에 충분했다(pipeline/bus_replay.mjs: 하루치로 배운 것 ≈ 이레치). 끄면(0) 예전처럼 BUS_LIVE_SAMPLE_ROUTES 만.

@@ -310,6 +310,34 @@ class ProxyTest(unittest.TestCase):
             bus.background_loop(proxy, sleep=sleep)
         self.assertEqual(self.calls, [expected[0], expected[0]], "900번 몫이면 노선 하나 — 고정 목록(R1)은 안 쓴다")
 
+    def test_learning_calls_are_off_by_default_but_watched_routes_keep_refreshing(self):
+        """운영 설정에 학습 노선이 적혀 있어도 BUS_LIVE_SAMPLE=1 이 아니면 학습 호출은 0번, 보는 노선은 계속 받는다."""
+        self.now += 6 * 3600
+        env = {"BUS_LIVE_SAMPLE_ROUTES": f"{R1},{R2}", "BUS_LIVE_SAMPLE_RESERVE": "100", "BUS_LIVE_DAILY_LIMIT": "9500"}
+        with patch.dict("os.environ", env, clear=True):
+            off = bus.Config.from_env()
+        with patch.dict("os.environ", {**env, "BUS_LIVE_SAMPLE": "1"}, clear=True):
+            on = bus.Config.from_env()
+        self.assertEqual((off.sample_routes, off.sample_rotate), ((), False))
+        self.assertEqual((on.sample_routes, on.sample_rotate), ((R1, R2), True))
+        proxy = self.proxy(sample_routes=off.sample_routes, sample_rotate=off.sample_rotate, daily_limit=9500)
+        def run_for(seconds, watch=None):
+            end = self.now + seconds
+            def sleep(wait):
+                self.now += wait
+                if watch:
+                    proxy.watched[watch] = self.now
+                if self.now >= end:
+                    raise StopIteration
+            with self.assertRaises(StopIteration):
+                bus.background_loop(proxy, sleep=sleep)
+        run_for(1800)
+        self.assertEqual(self.calls, [], "보는 사람이 없으면 부르지 않는다")
+        proxy.watched[R2] = self.now
+        run_for(600, watch=R2)
+        self.assertEqual(set(self.calls), {R2})
+        self.assertGreater(len(self.calls), 10, "보는 노선은 배경에서 계속 새로 받는다")
+
     def test_round_robin_does_not_starve_visible_routes(self):
         self.now += 6 * 3600   # 낮(밤에는 간격이 4배)
         proxy = self.proxy()
