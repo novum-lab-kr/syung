@@ -171,7 +171,8 @@ class BusLessWalkTest(unittest.TestCase):
             return sorted((graph._meters(point, (stop[1], stop[2])), i) for i, stop in enumerate(stops)
                           if graph._meters(point, (stop[1], stop[2])) <= radius)
         patches = [patch.object(graph, "OSRM", _Osrm()), patch.object(graph, "BUS", True), patch.object(graph, "BSTOPS", stops),
-                   patch.object(graph, "BSTOPS_RAW", {}), patch.object(graph, "BPATS", pats), patch.object(graph, "BROUTES", routes),
+                   patch.object(graph, "BSTOPS_RAW", {}), patch.object(graph, "_back_kept", {}), patch.object(graph, "_least_kept", {}),
+                   patch.object(graph, "BPATS", pats), patch.object(graph, "BROUTES", routes),
                    patch.object(graph, "SEOUL", {}), patch.object(graph, "BUS_AT", graph.bus_boardings(pats, routes)),
                    patch.object(graph, "BUS_WALK", [[] for _ in stops]), patch.object(graph, "BUS_SHAPES", {}),
                    patch.object(graph, "_stops_near", stops_near),

@@ -49,6 +49,7 @@ class MergedStopTest(unittest.TestCase):
         def near_nodes(point):
             return [("bs", i) for i, stop in enumerate(stops) if graph._meters(point, (stop[1], stop[2])) <= graph.BUS_RADIUS_M]
         self.patches = [patch.object(graph, "OSRM", _NoRouter()), patch.object(graph, "BUS", True), patch.object(graph, "BSTOPS", stops),
+                        patch.object(graph, "_back_kept", {}), patch.object(graph, "_least_kept", {}),
                         patch.object(graph, "BPATS", pats), patch.object(graph, "BROUTES", KTDB_ROUTES), patch.object(graph, "SEOUL", runs),
                         patch.object(graph, "SEOUL_AT", {sid: (row["lat"], row["lng"]) for sid, row in SEOUL_STOPS.items()}),
                         patch.object(graph, "BUS_AT", graph.bus_boardings(pats, KTDB_ROUTES, runs)), patch.object(graph, "BUS_WALK", [[], [], []]),

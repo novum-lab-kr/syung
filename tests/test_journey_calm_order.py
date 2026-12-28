@@ -80,7 +80,8 @@ class BusNetwork(unittest.TestCase):
             for k, stop in enumerate(p["s"][:-1]):
                 at.setdefault(stop, []).append((pi, k))
         for name, value in (("BSTOPS", stops), ("BROUTES", routes), ("BPATS", pats), ("BUS_AT", at), ("BUS_WALK", [[] for _ in stops]),
-                            ("BUS_STATION", {}), ("STATION_BUS", {}), ("_alights", lambda pi, j: True), ("_bus_path", lambda pi, k, j: []),
+                            ("_back_kept", {}), ("_least_kept", {}), ("BUS_STATION", {}), ("STATION_BUS", {}),
+                            ("_alights", lambda pi, j: True), ("_bus_path", lambda pi, k, j: []),
                             ("_bus_shaped", lambda pi: False), ("_seoul_ids", lambda pi, k, j: {})):
             active = patch.object(graph, name, value)
             active.start()

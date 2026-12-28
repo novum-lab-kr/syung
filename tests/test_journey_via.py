@@ -399,6 +399,7 @@ class StationViaSearchTest(unittest.TestCase):
             return [("at", sid) for sid in graph._near_stations(point)] + \
                    [("bs", i) for i, stop in enumerate(stops) if graph._meters(point, (stop[1], stop[2])) <= graph.BUS_RADIUS_M]
         patches = [patch.object(graph, "OSRM", _NoRouter()), patch.object(graph, "BUS", True), patch.object(graph, "BSTOPS", stops),
+                   patch.object(graph, "_back_kept", {}), patch.object(graph, "_least_kept", {}),
                    patch.object(graph, "BPATS", pats), patch.object(graph, "BROUTES", routes),
                    patch.object(graph, "BUS_AT", graph.bus_boardings(pats, routes)), patch.object(graph, "BUS_WALK", [[], []]),
                    patch.object(graph, "BUS_SHAPES", {}), patch.object(graph, "_near_nodes", near_nodes),
@@ -467,6 +468,7 @@ class BusStopViaSearchTest(unittest.TestCase):
         def near_nodes(point):
             return [("bs", i) for i, stop in enumerate(stops) if graph._meters(point, (stop[1], stop[2])) <= graph.BUS_RADIUS_M]
         patches = [patch.object(graph, "OSRM", _NoRouter()), patch.object(graph, "BUS", True), patch.object(graph, "BSTOPS", stops),
+                   patch.object(graph, "_back_kept", {}), patch.object(graph, "_least_kept", {}),
                    patch.object(graph, "BPATS", pats), patch.object(graph, "BROUTES", routes),
                    patch.object(graph, "BUS_AT", graph.bus_boardings(pats, routes)), patch.object(graph, "BUS_WALK", [[], [], []]),
                    patch.object(graph, "BUS_SHAPES", {}), patch.object(graph, "_near_nodes", near_nodes),
