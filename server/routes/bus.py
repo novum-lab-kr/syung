@@ -1,6 +1,7 @@
 """/bus/live · /api/bus/live: 입력 검사와 상태 코드. 응답 본문(schemaVersion 1)은 버스 서비스가 만든다.
 
 GET /api/bus/live?routes=<standard IDs>&focus=<one of those IDs>&follow=<one of those IDs>
+  routes 는 한 지역 것만: 숫자 9자리 = 서울, g + 숫자 9자리 = 경기(services/region_bus.py). 섞으면 400 — 장부 · 상태가 지역마다 따로다
   focus: 먼저 받을 노선. follow: 지도에서 버스를 눌러 따라 보는 노선 하나 — 약 10초마다 새로 받고 routes[id].refreshSeconds 를 더 준다
 GET /api/bus/live?stop=<arsId>   정류장 도착 정보: 같은 주소라 Caddy 설정을 바꾸지 않는다.
 /api/ 아래지만 이미 화면이 읽는 옛 주소라 새 오류 모양({"error":{…}})을 쓰지 않는다.
@@ -32,7 +33,7 @@ def parse_routes(query: dict[str, list[str]], known: dict[str, Any]) -> tuple[li
     follow_values = query.get("follow", [])
     follow = follow_values[0].strip() if follow_values else ""
     if (len(ids) > MAX_ROUTES or len(focus_values) > 1 or len(follow_values) > 1
-            or any(not re.fullmatch(r"\d{9}", rid) or rid not in known for rid in ids)
+            or any(not re.fullmatch(r"g?\d{9}", rid) or rid not in known for rid in ids)
             or (focus and focus not in ids) or (follow and follow not in ids)):
         raise ValueError("routes must contain at most 8 known route IDs; focus and follow must be one of them")
     return ids, focus, follow
@@ -67,7 +68,8 @@ def snapshot(services: Services, query: dict[str, list[str]]) -> tuple[dict[str,
     """stop= 이 있으면(값이 비어도) 정류장 도착 정보, 아니면 버스 위치. (body, status)."""
     if "stop" in query:
         return arrivals(services.arrivals, query)
-    return positions(services.bus, query)
+    gyeonggi = any(value.strip().startswith("g") for entry in query.get("routes", []) for value in entry.split(","))
+    return positions(services.gyeonggi_bus if gyeonggi else services.bus, query)
 
 
 def make_handler(services: Services) -> type[BaseHTTPRequestHandler]:

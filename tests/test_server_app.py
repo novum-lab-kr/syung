@@ -2,18 +2,25 @@
 
 import http.client
 import json
+import tempfile
 import threading
 import unittest
 import urllib.error
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock, call, patch
 
 from server import app
-from server.config import SubwayConfig
+from server.config import ArrivalConfig, BusConfig, SubwayConfig
 from server.jobs import burst
+from server.jobs.bus_samples import background_loop
 from server.jobs.warm_journey import warm_journey
 from server.routes.errors import api_error
 from server.routes import http as http_routes
+from server.services.gyeonggi_samples import GyeonggiSamples
+from server.services.region_bus import GyeonggiLiveService
+from server.sources import gyeonggi_bus
+from server.store.bus_quota import ARRIVAL
 
 
 class StopLoop(Exception):
@@ -148,6 +155,112 @@ class BackgroundTest(unittest.TestCase):
         run.assert_called_once_with(service.bus)
         output.assert_called_once_with("bus samples stopped: RuntimeError", flush=True)
 
+    def test_gyeonggi_failure_prints_only_exception_type(self):
+        service = SimpleNamespace(gyeonggi_bus=object())
+        with patch.object(app, "background_loop", side_effect=RuntimeError("https://fixture.invalid/?key=fixture-secret")) as run, \
+                patch("builtins.print") as output:
+            app._gyeonggi_buses(service)
+        run.assert_called_once_with(service.gyeonggi_bus)
+        output.assert_called_once_with("gyeonggi buses stopped: RuntimeError", flush=True)
+
+    def run_gyeonggi(self, mode, off_after):
+        """진짜 경기 서비스로 스레드를 돌리고 off_after 번째 쉬는 때에 끈다. (스레드, 쉰 횟수, 바깥 호출)"""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root, calls, sleeps, now = Path(directory.name), [], [], [1_798_502_400.0]   # 2026-12-29 09:00 KST
+        (root / "index.json").write_text(json.dumps({"schemaVersion": 1, "routes": [{"id": "g200000001", "name": "1"}]}))
+        (root / "g200000001.json").write_text(json.dumps({"schemaVersion": 1, "id": "g200000001",
+                                                            "path": [12700000, 3750000, 100, 0], "stops": [[0, "11", "가"], [1, "22", "나"]]}))
+        gyeonggi = GyeonggiLiveService(BusConfig(key="test-secret", mode=mode, routes_file=root / "index.json", quota_file=root / "quota.json"),
+                                       fetch=lambda rid, config: calls.append(rid) or [], clock=lambda: now[0])
+        gyeonggi.watched["g200000001"] = now[0]
+
+        def sleep(seconds):
+            sleeps.append(seconds)
+            now[0] += seconds
+            if len(sleeps) >= off_after:
+                gyeonggi.config.mode = "disabled"
+            if len(sleeps) > off_after:
+                raise AssertionError("껐는데도 계속 돈다")
+
+        with patch.object(app, "background_loop", side_effect=lambda proxy: background_loop(proxy, sleep)), \
+                patch("builtins.print") as output:
+            worker = threading.Thread(target=app._gyeonggi_buses, args=(SimpleNamespace(gyeonggi_bus=gyeonggi),), daemon=True)
+            worker.start()
+            worker.join(5)
+        output.assert_not_called()
+        return worker, len(sleeps), calls
+
+    def test_gyeonggi_thread_stops_when_turned_off(self):
+        worker, sleeps, calls = self.run_gyeonggi("live", 3)
+        self.assertEqual((worker.is_alive(), sleeps, calls), (False, 3, ["200000001"]), "끄면 다음 차례에 스레드가 끝난다")
+
+    def test_gyeonggi_thread_ends_at_once_when_off_from_the_start(self):
+        worker, sleeps, calls = self.run_gyeonggi("disabled", 1)
+        self.assertEqual((worker.is_alive(), sleeps, calls), (False, 0, []), "한도 0 이면 돌지도 부르지도 않는다")
+
+    def run_both_gyeonggi(self, env):
+        """지도 위치 받기 · 운행 기록 모으기를 같은 환경값으로 만들어 실제 스레드로 함께 돌리고, 둘 다 두 번 쉬면 끈다. (위치 호출, 기록 호출)"""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root, called = Path(directory.name), {"live": 0, "samples": 0}
+        env = {"GYEONGGI_BUS_LIVE_QUOTA_FILE": str(root / "live.json"), "GYEONGGI_BUS_SAMPLE_QUOTA_FILE": str(root / "samples.json"),
+               "GYEONGGI_BUS_QUOTA_FILE": str(root / "journey.json"), "GYEONGGI_BUS_RECORD_DIR": str(root / "records")} | env
+
+        def fetch(name):
+            def answer(_wanted, _config):
+                called[name] += 1
+                return []
+            return answer
+
+        nows = {"live": 1_798_502_400.0, "samples": 1_798_502_400.0}   # 2026-12-29 09:00 KST
+        with patch.dict("os.environ", env, clear=True):
+            live = GyeonggiLiveService(fetch=fetch("live"), clock=lambda: nows["live"])
+            samples = GyeonggiSamples(fetch=fetch("samples"), clock=lambda: nows["samples"])
+        live.watched["g222000233"] = nows["live"]
+
+        def sleeper(name, service):
+            naps = []
+
+            def sleep(seconds):
+                naps.append(seconds)
+                nows[name] += seconds
+                if len(naps) == 2:
+                    service.config.mode = "disabled"
+                if len(naps) > 2:
+                    raise AssertionError("껐는데도 계속 돈다")
+            return sleep
+
+        with patch.object(app, "background_loop", side_effect=lambda proxy: background_loop(proxy, sleeper("live", live))), \
+                patch("builtins.print") as output:
+            workers = [threading.Thread(target=app._gyeonggi_buses, args=(SimpleNamespace(gyeonggi_bus=live),), daemon=True),
+                       threading.Thread(target=app.gyeonggi_samples_loop, args=(samples, sleeper("samples", samples)), daemon=True)]
+            for worker in workers:
+                worker.start()
+            for worker in workers:
+                worker.join(5)
+        output.assert_not_called()
+        self.assertEqual([worker.is_alive() for worker in workers], [False, False], "끄면 두 스레드가 모두 끝난다")
+        used = [json.loads(path.read_text())["used"] if path.exists() else 0 for path in (root / "live.json", root / "samples.json")]
+        self.assertEqual(used, [called["live"], called["samples"]], "저마다 자기 장부에만 센다")
+        self.assertFalse((root / "journey.json").exists(), "길찾기 장부는 건드리지 않는다")
+        return called["live"] > 0, called["samples"] > 0
+
+    def test_gyeonggi_live_and_samples_turn_on_and_off_together_or_alone(self):
+        key = {"SEOUL_BUS_SERVICE_KEY": "test-secret"}
+        for env, running in ((key, (True, True)), ({}, (False, False)), (key | {"BUS_LIVE_MODE": "disabled"}, (False, False)),
+                             (key | {"GYEONGGI_BUS_LIVE_DAILY_LIMIT": "0"}, (False, True)), (key | {"GYEONGGI_BUS_SAMPLE_LIMIT": "0"}, (True, False))):
+            with self.subTest(env=sorted(env.items() - key.items())):
+                self.assertEqual(self.run_both_gyeonggi(env), running)
+
+    def test_gyeonggi_calls_stay_under_the_portal_limit_for_each_api(self):
+        with patch.dict("os.environ", {}, clear=True):
+            live, journey, samples = BusConfig.gyeonggi_from_env(), ArrivalConfig.gyeonggi_from_env(), ArrivalConfig.gyeonggi_samples_from_env()
+        self.assertEqual(len({live.quota_file, journey.quota_file, samples.quota_file}), 3, "장부 파일이 셋 다 다르다")
+        self.assertNotEqual(gyeonggi_bus.LOCATION_URL, gyeonggi_bus.ARRIVAL_URL, "한도는 API 마다 따로다")
+        self.assertLessEqual(live.daily_limit, 10_000)                            # 15080648 위치
+        self.assertLessEqual(round(journey.daily_limit * ARRIVAL.share) + samples.daily_limit, 10_000)   # 15080346 도착
+
 
 class AppTest(unittest.TestCase):
     def run_main(self, every, *, gyeonggi=False, push=False, share=False, commute=False):
@@ -155,7 +268,7 @@ class AppTest(unittest.TestCase):
         config = SubwayConfig(host="127.0.0.1", port=38199, burst_every=every, response_seconds=1.75)
         services = SimpleNamespace(
             live=SimpleNamespace(load_quota=Mock(side_effect=lambda: events.append("load"))),
-            journey=object(), bus=object(), health=object(), debug=object(), crowd=object(),
+            journey=object(), bus=object(), gyeonggi_bus=object(), health=object(), debug=object(), crowd=object(),
             fun_places=SimpleNamespace(ensure_fresh=Mock()),   # 즐길 곳 미리 받기
             ride_activity=SimpleNamespace(ready=push),   # 길찾기 Live Activity 차례(APNs · FCM 가운데 하나라도 있으면)
             gyeonggi_samples=SimpleNamespace(running=gyeonggi),   # 경기 버스 운행 기록 모으기
@@ -200,10 +313,11 @@ class AppTest(unittest.TestCase):
 
     def test_main_loads_quota_then_starts_warm_burst_bus_then_server(self):
         events, threads, services = self.run_main(7200)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 8 + ["handler", "server", "serve"])
         self.assertEqual(threads, [(app.warm_journey, (services,), True),
                                    (app.burst_loop, (services.live,), True),
                                    (app._bus_samples, (services,), True),
+                                   (app._gyeonggi_buses, (services,), True),
                                    (app.baseline_loop, (services.health,), True),
                                    (app.prune_loop, ("debug",), True),
                                    (app.crowd_loop, (services.crowd,), True),
@@ -211,30 +325,32 @@ class AppTest(unittest.TestCase):
 
     def test_main_without_burst_starts_only_warm_and_bus_threads(self):
         events, threads, services = self.run_main(0)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 6 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
         self.assertEqual(threads, [(app.warm_journey, (services,), True), (app._bus_samples, (services,), True),
+                                   (app._gyeonggi_buses, (services,), True),
                                    (app.baseline_loop, (services.health,), True), (app.prune_loop, ("debug",), True),
                                    (app.crowd_loop, (services.crowd,), True), (app.probe_loop, (services.live, 30), True)])
 
-        # 푸시가 켜지면 꺼진 때(6개)보다 일꾼이 하나 더 — 마지막이 Live Activity 푸시
+        # 푸시가 켜지면 꺼진 때(7개)보다 일꾼이 하나 더 — 마지막이 Live Activity 푸시
     def test_main_starts_ride_activity_loop_only_when_push_is_on(self):
         events, threads, services = self.run_main(0, push=True)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 8 + ["handler", "server", "serve"])
         self.assertEqual(threads[-1], (app.ride_activity_loop, (services.ride_activity,), True))
 
     def test_main_starts_gyeonggi_samples_loop_only_when_it_is_on(self):
         events, threads, services = self.run_main(0, gyeonggi=True)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 8 + ["handler", "server", "serve"])
         self.assertIn((app.gyeonggi_samples_loop, (services.gyeonggi_samples,), True), threads)
+        self.assertIn((app._gyeonggi_buses, (services,), True), threads, "기록 모으기가 켜져도 지도 위치 받기는 그대로 뜬다")
 
     def test_main_starts_ride_share_loop_only_when_share_is_on(self):
         events, threads, services = self.run_main(0, share=True)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 8 + ["handler", "server", "serve"])
         self.assertEqual(threads[-1], (app.ride_share_loop, (services.ride_share,), True))
 
     def test_main_starts_commute_alert_loop_even_when_sending_is_off(self):
         events, threads, services = self.run_main(0, commute=True)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 8 + ["handler", "server", "serve"])
         self.assertEqual(threads[-1], (app.commute_alert_loop, (services.commute_alert,), True))
 
     def test_main_continues_after_journey_creation_fails_in_warm_thread(self):
@@ -265,6 +381,8 @@ class AppTest(unittest.TestCase):
                     target(*args)
                 elif target in (app.baseline_loop, app.prune_loop, app.crowd_loop, app.probe_loop):
                     pass
+                elif target is app._gyeonggi_buses:
+                    events.append("gyeonggi-start")
                 else:
                     self.assertIs(target, app._bus_samples)
                     events.append("bus-start")
@@ -281,11 +399,12 @@ class AppTest(unittest.TestCase):
             server.return_value.serve_forever.side_effect = lambda: events.append("serve")
             app.main()
 
-        self.assertEqual(events, ["load", "warm-start", "journey", "log", "bus-start", "serve"])
+        self.assertEqual(events, ["load", "warm-start", "journey", "log", "bus-start", "gyeonggi-start", "serve"])
         output.assert_called_once_with("journey warm-up failed: invalid JOURNEY_WORKERS", flush=True)
         self.assertEqual(threads.call_args_list,
                          [call(target=app.warm_journey, args=(services,), daemon=True),
                           call(target=app._bus_samples, args=(services,), daemon=True),
+                          call(target=app._gyeonggi_buses, args=(services,), daemon=True),
                           call(target=app.baseline_loop, args=(services.health,), daemon=True),
                           call(target=app.prune_loop, args=ANY, daemon=True),
                           call(target=app.crowd_loop, args=(services.crowd,), daemon=True)])

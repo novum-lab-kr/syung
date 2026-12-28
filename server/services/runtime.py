@@ -26,6 +26,7 @@ from server.services.live import SubwayLiveService
 from server.services.members import MemberService
 from server.services.owner_auth import OwnerAuth
 from server.services.places import PlaceSearch
+from server.services.region_bus import GyeonggiLiveService
 from server.services.ride_activity import LiveRail, RideActivityService
 from server.services.ride_share import RideShareService
 from server.services.roads import RoadTileService
@@ -47,9 +48,10 @@ class Services:
                  ride_share: RideShareService | None = None, buildings: BuildingTileService | None = None,
                  roads: RoadTileService | None = None, shops: ShopTileService | None = None,
                  sidewalks: SidewalkTileService | None = None, crosswalks: CrosswalkTileService | None = None, bug_reports: BugReportService | None = None,
-                 fun_places: FunPlacesService | None = None):
+                 fun_places: FunPlacesService | None = None, gyeonggi_bus: GyeonggiLiveService | None = None):
         self._lock = threading.RLock()   # journey 를 만들 때 live 를 같이 꺼낸다
         self._bus, self._arrivals, self._live = bus, arrivals, live
+        self._gyeonggi_bus = gyeonggi_bus
         self._journey, self._places, self._auth, self._health, self._debug = journey, places, auth, health, debug
         self._members, self._admin, self._weather = members, None, weather
         self._course, self._crowd = course, crowd
@@ -83,6 +85,14 @@ class Services:
             if self._bus is None:
                 self._bus = BusLiveService()
             return self._bus
+
+    @property
+    def gyeonggi_bus(self) -> GyeonggiLiveService:
+        """경기 버스 위치(장부 · 캐시는 서울과 따로)."""
+        with self._lock:
+            if self._gyeonggi_bus is None:
+                self._gyeonggi_bus = GyeonggiLiveService()
+            return self._gyeonggi_bus
 
     @property
     def arrivals(self) -> BusArrivalService:

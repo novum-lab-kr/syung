@@ -110,6 +110,7 @@ else:
         self.write("data/live-timing.json", '{"source":"commit"}')
         for name in ("routes", "stops", "manifest"):
             self.write("data/bus/" + name + ".json", json.dumps({"file": name}))
+        self.write("data/bus/gyeonggi/g222000233.json", '{"id":"g222000233"}')
         self.seed_repo()
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.name", "Deploy fixture")
@@ -187,6 +188,7 @@ class StaticDeployTest(ReleaseFixture):
             self.assertEqual((self.web / published).read_text(), "committed:" + source)
         for name in ("routes", "stops", "manifest"):
             self.assertEqual(json.loads((self.web / "data/bus" / (name + ".json")).read_text()), {"file": name})
+        self.assertEqual(json.loads((self.web / "data/bus/gyeonggi/g222000233.json").read_text()), {"id": "g222000233"})
         self.assertEqual(json.loads((self.web / "live-timing.json").read_text()), {"source": "commit"})
         self.assertEqual(json.loads((self.web / "admin/learning.json").read_text()), {"learned": 1})
         self.assertFalse((self.web / "learning.json").exists(), "옛 자리에서 admin/ 으로 옮겨 온다")

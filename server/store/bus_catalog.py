@@ -1,4 +1,4 @@
-"""버스 정적 자료(data/bus/routes.json · stops.json) 읽기. 틀린 파일은 예외로 알리고, 쓸지 말지는 services 가 정한다."""
+"""버스 정적 자료(data/bus/routes.json · stops.json · gyeonggi/) 읽기. 틀린 파일은 예외로 알리고, 쓸지 말지는 services 가 정한다."""
 from __future__ import annotations
 
 import json
@@ -16,6 +16,19 @@ def read_routes(path: Path) -> dict[str, Any]:
 
 def read_route_list(path: Path) -> list[Any]:
     return json.loads(path.read_text())["routes"]
+
+
+def read_region_route(path: Path) -> dict[str, Any]:
+    """서울 밖 노선 파일 하나(모양은 pipeline/build_gyeonggi_live_bus.py 머리말). path 는 [경도, 위도] 점으로 풀어 준다."""
+    route: dict[str, Any] = json.loads(path.read_text())
+    if route["schemaVersion"] != 1:
+        raise ValueError("schema")
+    lng, lat = 0, 0
+    points: list[tuple[float, float]] = []
+    for step_lng, step_lat in zip(route["path"][::2], route["path"][1::2]):
+        lng, lat = lng + step_lng, lat + step_lat
+        points.append((lng / 100_000, lat / 100_000))
+    return route | {"path": points}
 
 
 def file_stamp(path: Path) -> tuple[int, int]:

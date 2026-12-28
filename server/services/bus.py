@@ -63,9 +63,10 @@ WATCH_SECONDS = 90   # 지도가 이 안에 물은 노선은 '보는 중': 수�
 
 def rest_until(route: Row, now: float) -> float | None:
     """이 노선의 위치를 받지 않는 시간이면 다시 받는 때(04:00), 아니면 None.
-    심야버스는 노선 자료의 type 으로 가른다: 서울시 자료의 유형 칸이 비어 typeCode 가 없다. 새벽A 는 유형이 간선이라 일반 노선이다."""
+    심야버스는 노선 자료의 type 으로 가른다: 서울시 자료의 유형 칸이 비어 typeCode 가 없다. 새벽A 는 유형이 간선이라 일반 노선이다.
+    경기 목록은 이 시간에 다니는 노선에 allNight 를 적어 둔다(pipeline/build_gyeonggi_live_bus.py)."""
     local = datetime.fromtimestamp(now, KST)
-    if route.get("type") == "night" or not REST_HOURS[0] <= local.hour < REST_HOURS[1]:
+    if route.get("type") == "night" or route.get("allNight") or not REST_HOURS[0] <= local.hour < REST_HOURS[1]:
         return None
     return local.replace(hour=REST_HOURS[1], minute=0, second=0, microsecond=0).timestamp()
 
@@ -329,8 +330,8 @@ class BusLiveService:
                         self.pending.add(chosen)
                 except BusError as error:
                     storage_error = error.code
-        if chosen and not self._fetch(chosen) and retry_reserve(self, chosen, lane):
-            self._fetch(chosen)
+        if chosen:
+            self._refresh(chosen, lane)
         now = self.clock()
         follow_at = self._follow_next(now) if follow else None   # 자주 받는 호출을 또 해도 되는 때(None = 평소 간격으로)
         turns = self._watched_turns(now)
@@ -373,12 +374,22 @@ class BusLiveService:
             errors.append(error_entry(None, storage_error))
         return self._body(ids, now, buses=buses, statuses=statuses, errors=errors)
 
+    def _observe(self, rid: str) -> list[Row]:
+        """바깥에 한 번 물어 버스 줄로 푼다(지역마다 다른 부분 — services/region_bus.py)."""
+        items = self.fetch(rid, self.config)
+        buses = normalize_positions(items, rid)
+        record_bus(items, rid, self.clock(), self.config.record_dir)
+        return buses
+
+    def _refresh(self, rid: str, lane: Lane | None) -> None:
+        """지도 요청 안에서 노선 하나를 새로 받는다(자리는 이미 잡았다 — pending). 섞여 온 401 이면 바로 한 번 더."""
+        if not self._fetch(rid) and retry_reserve(self, rid, lane):
+            self._fetch(rid)
+
     def _fetch(self, rid: str) -> bool:
         """One reserved upstream call (rid already in pending): cache, record, or note the failure."""
         try:
-            items = self.fetch(rid, self.config)
-            buses = normalize_positions(items, rid)
-            record_bus(items, rid, self.clock(), self.config.record_dir)
+            buses = self._observe(rid)
             with self.lock:
                 self.cache[rid] = (self.clock(), buses)
                 self.failures.pop(rid, None)

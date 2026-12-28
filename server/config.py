@@ -146,6 +146,20 @@ class BusConfig:
                    sample_rotate=learn and _env("BUS_LIVE_SAMPLE_ROTATE", "1") != "0",
                    sample_reserve=int(_env("BUS_LIVE_SAMPLE_RESERVE", "250")))
 
+    @classmethod
+    def gyeonggi_from_env(cls):
+        """경기 버스 위치(지도). 키는 서울과 같은 포털 계정 키, 하루 한도는 따로(운영계정 10,000번 · 2026-12-29 승인). 한도 0 이면 끈다."""
+        limit = int(_env("GYEONGGI_BUS_LIVE_DAILY_LIMIT", "9500"))
+        return cls(key=_env("SEOUL_BUS_SERVICE_KEY", ""),
+                   mode=_env("BUS_LIVE_MODE", "auto") if limit > 0 else "disabled",
+                   cache_seconds=float(_env("BUS_LIVE_CACHE_SECONDS", "30")),
+                   stale_seconds=float(_env("BUS_LIVE_STALE_SECONDS", "300")),
+                   daily_limit=limit,
+                   min_interval=float(_env("BUS_LIVE_MIN_INTERVAL", "1")),
+                   timeout=float(_env("BUS_LIVE_TIMEOUT", "8")),
+                   quota_file=Path(_env("GYEONGGI_BUS_LIVE_QUOTA_FILE", "/var/lib/subway-live/gyeonggi-bus-quota.json")),
+                   routes_file=ROOT / "data" / "bus" / "gyeonggi" / "index.json")
+
 
 @dataclass
 class ArrivalConfig:

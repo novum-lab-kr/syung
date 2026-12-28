@@ -132,6 +132,8 @@ out=$tmp/web
 for f in "${DATA[@]}"; do mv "$tmp/$f" "$out/"; done
 # bus: v1 정적 주소(/data/bus/*.json)를 길찾기의 bus.json 과 따로 둔다
 if [ -d "$tmp/data/bus" ]; then mkdir -p "$out/data/bus" && mv "$tmp"/data/bus/*.json "$out/data/bus/"; fi
+# 경기 실시간 버스 노선(목록 하나 + 노선마다 한 파일 — pipeline/build_gyeonggi_live_bus.py): /data/bus/gyeonggi/
+if [ -d "$tmp/data/bus/gyeonggi" ]; then mv "$tmp/data/bus/gyeonggi" "$out/data/bus/"; fi
 # live timing: 밤마다 다시 배운 것(pipeline/retrain_live_timing.py)이 있으면 그것
 if [ -f "$STATE/live-timing.json" ]; then cp "$STATE/live-timing.json" "$out/"; else mv "$tmp/data/live-timing.json" "$out/"; fi
 # 공휴일 목록(server/clock.py)을 그 파일에 적는다: 밤 학습이 새 값을 올리지 않은 날에도 지도가 공휴일을 안다. 실패해도 배포는 한다(지도는 요일만 본다)

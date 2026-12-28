@@ -65,6 +65,8 @@ DATA = {
     "/data/bus/stops.json": ROOT / "data" / "bus" / "stops.json",
     "/data/bus/manifest.json": ROOT / "data" / "bus" / "manifest.json",
 }
+# 경기 실시간 버스 노선(pipeline/build_gyeonggi_live_bus.py): 목록 하나 + 노선마다 한 파일
+GYEONGGI_ROUTE = re.compile(r"/data/bus/gyeonggi/(index|g\d{9})\.json")
 
 
 class DevLogin:
@@ -357,8 +359,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if path in DATA:
-            data = DATA[path].read_bytes()
+        if path in DATA or (GYEONGGI_ROUTE.fullmatch(path) and (ROOT / path.lstrip("/")).is_file()):
+            data = DATA.get(path, ROOT / path.lstrip("/")).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream" if path.endswith(".bin") else "application/json")
             self.send_header("Content-Length", str(len(data)))

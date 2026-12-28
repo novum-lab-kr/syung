@@ -38,6 +38,13 @@ def _bus_samples(services: Services) -> None:
         print(f"bus samples stopped: {type(e).__name__}", flush=True)   # 내용은 찍지 않는다(키가 든 주소가 있을 수 있다)
 
 
+def _gyeonggi_buses(services: Services) -> None:
+    try:
+        background_loop(services.gyeonggi_bus)   # 보는 중인 경기 노선을 새로(장부가 따로라 서울과 차례를 다투지 않는다)
+    except Exception as e:  # noqa: BLE001 — 지도의 경기 버스 요청은 그대로 된다
+        print(f"gyeonggi buses stopped: {type(e).__name__}", flush=True)
+
+
 def main() -> None:
     config = SubwayConfig.from_env()
     services = default_services()
@@ -47,6 +54,7 @@ def main() -> None:
     if config.burst_every > 0:
         threading.Thread(target=burst_loop, args=(services.live,), daemon=True).start()
     threading.Thread(target=_bus_samples, args=(services,), daemon=True).start()
+    threading.Thread(target=_gyeonggi_buses, args=(services,), daemon=True).start()
     if services.gyeonggi_samples.running:
         threading.Thread(target=gyeonggi_samples_loop, args=(services.gyeonggi_samples,), daemon=True).start()   # 경기 버스 운행 기록
     threading.Thread(target=baseline_loop, args=(services.health,), daemon=True).start()   # 이상 감지: 평소 기준
