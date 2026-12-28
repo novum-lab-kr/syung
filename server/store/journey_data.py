@@ -19,6 +19,7 @@ TRACK_SHAPES = ROOT / "data/osm-tracks/track_shapes.json"   # 노선별 승강�
 BUS = ROOT / "data/bus.json"   # pipeline/build_bus_data.py; optional
 BUS_GBIS = ROOT / "data/bus-gbis.json"   # bus.json 의 경기 패턴마다 경기 버스 노선 · 정류소 id · 순번(pipeline/add_gyeonggi_bus.py); optional
 BUS_STOP_FIX = ROOT / "data/bus-stop-fix.json"   # pipeline/fix_bus_stops.py; optional
+BUS_RIDE_TIME = ROOT / "data/bus-ride-time.json"   # 시간표의 타는 시간을 실제 운행 기록에 맞추는 계수(pipeline/build_bus_ride_time.mjs); optional
 BUS_CATALOG = ROOT / "data/bus/stops.json"   # 정류장 id · 번호(arsId) — 옆 정류장 안내에 번호를 붙인다; optional
 BUS_SEOUL_ROUTES = ROOT / "data/bus/routes.json"   # 서울 버스 노선마다 서는 정류장(stopIds) — 탐색 자료(KTDB) 정류장이 지금도 그 노선 정류장인지 맞춘다; optional
 BUS_SHAPES = ROOT / "data/bus-shapes.json"   # pipeline/build_bus_shapes.py; optional

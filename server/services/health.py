@@ -17,7 +17,7 @@ import time
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from server.clock import KST
+from server.clock import HOLIDAYS, KST
 from server.services.live import LINE_NAMES, POSITION_PARTIAL_MIN, SubwayLiveService
 from server.store.live_samples import SLOT_SECONDS, SLOTS, LiveSamples, service_slot
 
@@ -32,12 +32,6 @@ MIN_USUAL = 5           # 평소가 이보다 적은 칸은 보지 않는다
 BASELINE_DAYS = 42      # 평소 기준은 최근 6주
 MIN_DAYS = 2            # 같은 종류의 날이 이만큼은 있어야 평소로 친다
 REPORT_SECONDS = 60     # 공개 주소라 한 번 만든 답을 1분 동안 준다
-# 2026년 공휴일 · 대체 공휴일(일휴로 친다) — 해가 바뀌면 더한다
-HOLIDAYS = {
-    "2026-01-01", "2026-02-16", "2026-02-17", "2026-02-18", "2026-03-01", "2026-03-02", "2026-05-05",
-    "2026-05-24", "2026-05-25", "2026-06-03", "2026-06-06", "2026-08-15", "2026-08-17", "2026-09-24",
-    "2026-09-25", "2026-09-26", "2026-10-03", "2026-10-05", "2026-10-09", "2026-12-25",
-}
 LINES = list(dict.fromkeys(LINE_NAMES.values()))
 
 

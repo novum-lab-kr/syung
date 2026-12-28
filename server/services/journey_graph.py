@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
-from server.clock import KST
+from server.clock import HOLIDAYS, KST
 from server.config import JourneyConfig
 from server.services.bus import GYEONGGI_STOP
 from server.services.journey_limits import MAX_ALTERNATIVES
@@ -94,6 +94,7 @@ SNAP_KEEP = 3                 # 그 가운데 후보로 둘 수(같은 점은 �
 SNAP_EXTRA_M = 20.0
 MAX_TRIP = 4 * 3600
 SLOWEST_BUS = 1.6             # 정류장을 지났는지 가를 때 보는 버스 배율의 위쪽 — 시간표보다 이만큼 넘게 늦는 차(드묾)는 찾지 않는다(_bus_next)
+NEXT_RUNS = 20                # 다음 버스를 찾을 때 훑는 운행 수(_bus_next) — 보정한 노선은 최대 14대가 든다(2026-12-28 자료로 6만 번 셈). 모자라면 버스를 놓친다
 ASTAR_SPEED = 35.0            # m/s
 MAX_PLANS = 12                # routes shown(2026-10-29 사용자 결정 — #87 의 5개·일찍 멈추기를 되돌림). 태그 붙은 길은 늘 남긴다
 MAX_FOUND = 24                # 모아 둘 길 상한
@@ -471,6 +472,7 @@ def _seoul_ids(pi: int, k: int, j: int) -> Row:
 
 for _p in BPATS:
     _p["starts"] = [d[0] for d in _p["d"]]
+    _p["slowest"] = min(SLOWEST_BUS, max((d[1] for d in _p["d"]), default=1.0))   # 지난 정류장을 가를 때 볼 배율 — 노선마다 좁혀 훑는 차를 줄인다(_bus_next)
 _catalog = cast("dict[str, Any]", journey_data.read_optional(journey_data.BUS_CATALOG, {}) or {})
 _seoul_routes = cast("dict[str, Any]", journey_data.read_optional(journey_data.BUS_SEOUL_ROUTES, {}) or {}) if BUS else {}
 SEOUL: dict[int, SeoulRun] = seoul_runs(
@@ -478,6 +480,32 @@ SEOUL: dict[int, SeoulRun] = seoul_runs(
     {str(row["id"]): row for row in cast("list[Row]", _catalog.get("stops", ()))} if BUS else {}, BSTOPS_RAW)
 SEOUL_TWICE: set[tuple[str, str]] = {   # (서울 노선 id, 정류장 id): 그 노선이 두 번 서는 정류장
     (str(row["id"]), str(stop)) for row in cast("list[Row]", _seoul_routes.get("routes", [])) for stop, times in Counter(cast("list[str]", row["stopIds"])).items() if times > 1}
+
+
+def pace_runs(patterns: list[Row], seoul: dict[int, SeoulRun], pace: Row | None) -> None:
+    """시간표의 타는 시간을 실제 운행 기록에 맞춘다(pace — pipeline/build_bus_ride_time.mjs, 없으면 시간표 그대로). 시간표는 신호 · 정류장에
+    서는 시간이 모자라 서울 버스가 실제로는 1.7배쯤 걸린다(2026-10 ~ 12월 82일 기록). 이웃한 정류장 사이마다 a × 시간표 + b 로 t 를 다시 쌓고
+    (서울 in · 양 끝이 모두 서울 밖이면 out), 운행의 배율은 요일 × 시간대 표(hours)로 바꾼다(_run_scales).
+    기록이 있는 서울 버스 노선(seoul)만 — 경기 · 인천 노선은 견줄 기록이 없어 시간표 그대로다."""
+    if not pace:
+        return
+    slowest, quickest = max(max(day) for day in pace["hours"]), min(min(day) for day in pace["hours"])
+    for pi, (_route, spots) in seoul.items():
+        pat = patterns[pi]
+        known = next((spot[0] for spot in spots if spot), "1")
+        beyond: list[bool] = []   # 자리마다 서울 밖인가(서울 정류장 id 는 1로 시작) — 못 맞춘 자리는 앞 자리를 따른다
+        for spot in spots:
+            known = spot[0] if spot else known
+            beyond.append(not known.startswith("1"))
+        at, times = 0.0, [0]
+        for k, (leave, reach) in enumerate(zip(pat["t"], pat["t"][1:])):
+            share, stop_sec = pace["out"] if beyond[k] and beyond[k + 1] else pace["in"]
+            at += (reach - leave) * share + stop_sec
+            times.append(round(at))
+        pat["t"], pat["hours"], pat["slowest"], pat["quickest"] = times, pace["hours"], slowest, quickest
+
+
+pace_runs(BPATS, SEOUL, cast("Row | None", journey_data.read_optional(journey_data.BUS_RIDE_TIME)) if BUS else None)
 BUS_AT = bus_boardings(BPATS, BROUTES, SEOUL)
 
 
@@ -587,20 +615,50 @@ def _walk_sec(m: float) -> int:
     return round(m * WALK_DETOUR / WALK_SPEED)
 
 
-def _bus_next(p: Row, k: int, ready: float) -> tuple[int, float, float] | None:
+@lru_cache(maxsize=64)
+def _day_kind(day0: float) -> int:
+    """그날(자정 epoch)의 요일 종류: 0 평일 · 1 토 · 2 일 · 공휴일."""
+    day = datetime.fromtimestamp(day0, KST)
+    if day.weekday() == 6 or day.strftime("%Y-%m-%d") in HOLIDAYS:
+        return 2
+    return 1 if day.weekday() == 5 else 0
+
+
+def _run_scales(p: Row, low: int, high: int, kind: int) -> list[tuple[int, float]]:
+    """패턴 p 의 low ~ high 번째 운행 [(시작, 배율)]. 기록에 맞춘 패턴(pace_runs)의 배율은 요일 종류 × 운행 한가운데 시간대의 값이다."""
+    runs = p["d"][low:high]
+    if "hours" not in p:
+        return runs
+    table, half = p["hours"][kind], p["t"][-1] / 2
+    return [(start, table[int((start + half) // 3600) % 24]) for start, _scale in runs]
+
+
+def _bus_next(p: Row, k: int, ready: float, kind: int = 0) -> tuple[int, float, float] | None:
     """The first trip of pattern p leaving its k-th stop at or after `ready` (seconds from the query
-    day's midnight; GTFS times run past 24:00): (trip start, scale, departure)."""
+    day's midnight; GTFS times run past 24:00): (trip start, scale, departure). kind: 그날의 요일 종류(_day_kind)."""
     tk, found = p["t"][k], cast("tuple[int, float, float] | None", None)
+    table = p["hours"][kind] if "hours" in p else None
     for shift in (0, 86400):   # today's trips, and yesterday's still running after midnight
         r = ready + shift
         starts = p["starts"]
-        i = bisect.bisect_left(starts, r - tk * SLOWEST_BUS)
-        for st, scale in p["d"][i:i + 20]:
+        i = bisect.bisect_left(starts, r - tk * p.get("slowest", SLOWEST_BUS))
+        if table is None:
+            for st, scale in p["d"][i:i + NEXT_RUNS]:
+                dep = st + tk * scale
+                if dep >= r and (found is None or dep - shift < found[2]):
+                    found = (st - shift, scale, dep - shift)
+                if st > r:
+                    break
+            continue
+        # 기록에 맞춘 패턴: 배율은 _run_scales 와 같은 값 — 탐색에서 가장 자주 도는 곳이라 목록을 만들지 않고, 뒤차가 더 이를 수 없으면 멈춘다
+        half, least = p["t"][-1] / 2, tk * p["quickest"]
+        for st in starts[i:i + NEXT_RUNS]:
+            if found is not None and st - shift + least >= found[2]:
+                break
+            scale = table[int((st + half) // 3600) % 24]
             dep = st + tk * scale
             if dep >= r and (found is None or dep - shift < found[2]):
                 found = (st - shift, scale, dep - shift)
-            if st > r:
-                break
     return found
 
 
@@ -637,14 +695,15 @@ def _bus_board(pi: int, k: int, ready: float, day0: float, arrivals: BusTimes | 
     p = BPATS[pi]
     key = _bus_live_key(pi, k) if arrivals else None
     times = arrivals.get(key[0], {}).get(key[1], []) if arrivals and key else []
+    kind = _day_kind(day0)
     if times:
         coming = next((at - day0 for at in times if at - day0 >= ready), None)
         if coming is not None:
-            near = _bus_next(p, k, coming)   # 그 시각 시간표의 빠르기(막히는 때는 느리다)
-            scale = near[1] if near else p["d"][-1][1]
+            near = _bus_next(p, k, coming, kind)   # 그 시각 시간표의 빠르기(막히는 때는 느리다)
+            scale = near[1] if near else _run_scales(p, len(p["d"]) - 1, len(p["d"]), kind)[0][1]
             return coming - p["t"][k] * scale, scale, coming, True
         ready = max(ready, times[-1] - day0 + 1)
-    nxt = _bus_next(p, k, ready)
+    nxt = _bus_next(p, k, ready, kind)
     return (*nxt, False) if nxt else None
 
 
@@ -713,19 +772,19 @@ for _sid in STATIONS:
             EXIT_REF[(_sid, _i)] = _ref
 
 
-def fastest_scales(patterns: list[Row], hour: int) -> list[float]:
-    """패턴마다 hour 시에 떠난 사람이 탈 수 있는 차(그때부터 MAX_TRIP 안에 다니는 차) 가운데 가장 빨리 달리는 차의 배율 —
+def fastest_scales(patterns: list[Row], hour: int, kind: int = 0) -> list[float]:
+    """패턴마다 (요일 종류 kind 인 날) hour 시에 떠난 사람이 탈 수 있는 차(그때부터 MAX_TRIP 안에 다니는 차) 가운데 가장 빨리 달리는 차의 배율 —
     하루 전체로 보면 새벽 · 밤차 때문에 낮의 하한이 느슨하다. 창 바로 뒤의 차 하나도 본다(실시간 버스는 다음 차의 배율을 쓴다 — _bus_board).
     창에 다니는 차가 없으면 하루 전체에서."""
     out: list[float] = []
     for pat in patterns:
-        starts, runs, near = pat["starts"], pat["d"], cast("list[float]", [])
+        starts, near = pat["starts"], cast("list[float]", [])
         for shift in (0, 86400):   # 오늘 차와, 자정 뒤에도 다니는 어제 차(_bus_next)
             begin = hour * 3600 + shift
-            low = bisect.bisect_left(starts, begin - pat["t"][-1] * SLOWEST_BUS)
+            low = bisect.bisect_left(starts, begin - pat["t"][-1] * pat.get("slowest", SLOWEST_BUS))
             high = bisect.bisect_right(starts, begin + 3600 + MAX_TRIP)
-            near += [scale for _start, scale in runs[low:high + 1]]
-        out.append(min(near or [scale for _start, scale in runs], default=1.0))
+            near += [scale for _start, scale in _run_scales(pat, low, high + 1, kind)]
+        out.append(min(near or [scale for _start, scale in _run_scales(pat, 0, len(starts), kind)], default=1.0))
     return out
 
 
@@ -750,19 +809,19 @@ def back_links(patterns: list[Row], walks: list[list[tuple[int, float]]], fastes
 
 
 BusBack = tuple[list[float], list[list[int]]]   # (패턴 → 가장 빠른 배율, 정류장 → 거꾸로 가는 길)
-_back_kept: dict[int, BusBack] = {}   # 떠나는 시 → 표. 하나 만드는 데 0.2초쯤 · 십몇 MB 라 이 프로세스가 마지막으로 쓴 것 몇 개만
+_back_kept: dict[tuple[int, int], BusBack] = {}   # (떠나는 시, 요일 종류) → 표. 하나 만드는 데 0.2초쯤 · 십몇 MB 라 이 프로세스가 마지막으로 쓴 것 몇 개만
 BACK_KEPT = 2
 
 
-def _bus_back(hour: int) -> BusBack:
-    """그 시에 떠나는 탐색의 버스 하한 표(fastest_scales · back_links)."""
-    kept = _back_kept.get(hour)
+def _bus_back(hour: int, kind: int) -> BusBack:
+    """그 요일 종류의 그 시에 떠나는 탐색의 버스 하한 표(fastest_scales · back_links)."""
+    kept = _back_kept.get((hour, kind))
     if kept is None:
-        fastest = fastest_scales(BPATS, hour)
+        fastest = fastest_scales(BPATS, hour, kind)
         kept = fastest, back_links(BPATS, BUS_WALK, fastest)
         while len(_back_kept) >= BACK_KEPT:
             _back_kept.pop(next(iter(_back_kept)), None)
-        _back_kept[hour] = kept
+        _back_kept[(hour, kind)] = kept
     return kept
 
 
@@ -777,16 +836,16 @@ _least_kept: dict[tuple[Any, ...], Least] = {}   # 이 프로세스가 마지막
 LEAST_KEPT = 6
 
 
-def _least_seconds(start: dict[Node, Walk], goal: dict[Node, Walk], rail: bool, hour: int) -> Least:
+def _least_seconds(start: dict[Node, Walk], goal: dict[Node, Walk], rail: bool, hour: int, kind: int = 0) -> Least:
     """정류장 · 역마다 도착지까지 아무리 빨라도 걸리는 초 — _search 의 A* 하한. 도착지에서 거꾸로 다익스트라: 기다림 · 환승 벌점 없이
     구간마다 가장 짧은 초로만 간다. 출발 자리들까지 다 구하면 멈추고, 그보다 먼 곳은 멈춘 때의 초(그보다 가까울 수 없다).
-    rail: 지하철도 타는 탐색인가 — 버스만이면 지하철 없이 구해야 하한이 바짝 붙는다. hour: 떠나는 시(_bus_back)."""
+    rail: 지하철도 타는 탐색인가 — 버스만이면 지하철 없이 구해야 하한이 바짝 붙는다. hour · kind: 떠나는 시와 그날의 요일 종류(_bus_back)."""
     want = {(node[0], node[1]) for node in start if node[0] == "bs" or rail and node[0] == "at"}
-    key = (hour, rail, frozenset(want), frozenset((node, w[0]) for node, w in goal.items()))
+    key = (hour, kind, rail, frozenset(want), frozenset((node, w[0]) for node, w in goal.items()))
     kept = _least_kept.get(key)
     if kept is not None:
         return kept
-    bus_back = _bus_back(hour)[1]
+    bus_back = _bus_back(hour, kind)[1]
     count = len(BSTOPS)   # 정류장은 번호 그대로, 역은 count + 역 번호
     best: dict[int, float] = {node[1] + (count if node[0] == "at" else 0): w[0] for node, w in goal.items()}
     heap = [(sec, spot) for spot, sec in best.items()]
@@ -1363,8 +1422,8 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
     ahead: dict[int, tuple[int, float, float]] = {}   # 패턴 → 마지막으로 훑은 버스 (탄 자리, 운행 시작 + 비용 덧셈, 배율)
 
     hcache: dict[Node, float] = {}
-    least = _least_seconds(start, goal, "subway" in modes, t0.hour) if toward is not None and "bus" in modes else None
-    fastest = _bus_back(t0.hour)[0] if "bus" in modes else []
+    least = _least_seconds(start, goal, "subway" in modes, t0.hour, _day_kind(day0)) if toward is not None and "bus" in modes else None
+    fastest = _bus_back(t0.hour, _day_kind(day0))[0] if "bus" in modes else []
     limit = min(ceiling, T0 + MAX_TRIP)   # 비용 + 하한이 이보다 크면 넣지 않는다(꺼내도 거기서 끝난다). 도착지에 닿으면 그 비용으로 줄인다
 
     def h(s: Node) -> float:
