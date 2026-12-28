@@ -185,7 +185,7 @@ function busPaceLead(pace, bin, distance, observed, at, { horizon = 9e4, cap = 8
 	}
 	return Math.min(pos, distance + cap);
 }
-function followBusPace(previous, now, lead, until) {
+function followBusPace(previous, now, lead, until, closing = 10) {
 	const first = lead(0);
 	if (first == null) return null;
 	const shown = previous ? busMotionDistance(previous, now) : first, gap = Math.abs(shown - first) > 350 ? 0 : shown - first;
@@ -194,7 +194,7 @@ function followBusPace(previous, now, lead, until) {
 		d: first + gap
 	}];
 	for (let t = 2e3; t <= until; t += 2e3) {
-		const rest = Math.sign(gap) * Math.max(0, Math.abs(gap) - t / 100);
+		const rest = Math.sign(gap) * Math.max(0, Math.abs(gap) - t / 1e3 * closing);
 		track.push({
 			t,
 			d: Math.max(track.at(-1).d, (lead(t) ?? first) + rest)

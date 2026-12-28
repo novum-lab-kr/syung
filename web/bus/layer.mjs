@@ -194,6 +194,8 @@ var badgeView = (route) => {
 		color: color(route, "light")
 	};
 };
+var PASSED_M = 20;
+var PASSED_CLOSING = 20;
 var ARRIVAL_POLL_MS = 3e4;
 var ARRIVAL_RETRY_MS = 6e3;
 var ARRIVAL_RETRIES = 10;
@@ -239,6 +241,10 @@ function arrivalRank(row) {
 	return seconds > 0 && /분|초/.test(message) ? seconds : 2e6;
 }
 var isSoon = (row) => /곧 도착/.test(String(row?.buses?.[0]?.message || ""));
+var stopsAway = (row) => {
+	const n = String(row?.buses?.[0]?.message || "").match(/\[(\d+)번째 전\]/);
+	return n ? Number(n[1]) : null;
+};
 var isEnded = (row) => /운행종료/.test(String(row?.buses?.[0]?.message || ""));
 function countdownText(seconds) {
 	const s = Math.max(0, Math.round(seconds));
@@ -1257,8 +1263,10 @@ var BusLayer = class {
 				d: previous.snapped
 			}].filter((h) => observed - h.t <= 12e4 && h.d <= snap.distance + 30);
 			const pace = this.paceFor(row.routeId), hourPace = pace && observed != null ? pace.hours[busKstHour(observed)] : null;
-			const target = stale || observed == null ? snap.distance : busPaceLead(hourPace, pace?.bin, snap.distance, observed, wall + interval) ?? busLeadDistance(history, snap.distance, observed, wall + interval, path.stops.map((s) => s.distance));
-			const motion = (stale ? null : this.follow(row.routeId, previous?.motion, snap.distance, observed)) ?? (same ? retimeBusMotion(previous.motion, now, interval) : nextBusMotion(previous?.motion, target, now, {
+			const passed = this.passedBy(route, path, snap.distance, observed) ?? (previous?.passed && observed != null && previous.passed.t > observed ? previous.passed : null);
+			const lead = stale || observed == null ? snap.distance : busPaceLead(hourPace, pace?.bin, snap.distance, observed, wall + interval) ?? busLeadDistance(history, snap.distance, observed, wall + interval, path.stops.map((s) => s.distance));
+			const target = Math.max(lead, passed?.d ?? 0);
+			const motion = (stale ? null : this.follow(row.routeId, previous?.motion, snap.distance, observed, passed)) ?? (same && (passed?.d ?? 0) <= previous.motion.to ? retimeBusMotion(previous.motion, now, interval) : nextBusMotion(previous?.motion, target, now, {
 				interval,
 				reduced: this.reduced.matches,
 				stale,
@@ -1276,6 +1284,7 @@ var BusLayer = class {
 				receivedWall: wall,
 				snapped: snap.distance,
 				history,
+				passed,
 				mock: payload.mode === "mock" || row.mock === true || row.id.startsWith("mock:"),
 				status: state.status
 			};
@@ -1303,19 +1312,54 @@ var BusLayer = class {
 		this.paces.set(id, pending);
 		return null;
 	}
-	follow(id, previous, distance, observed) {
+	follow(id, previous, distance, observed, passed = null) {
 		const pace = this.paceFor(id);
 		if (!pace || observed == null || this.reduced.matches) return null;
 		const wall = Date.now(), hourPace = pace.hours[busKstHour(observed)];
-		return followBusPace(previous, performance.now(), (ahead) => busPaceLead(hourPace, pace.bin, distance, observed, wall + ahead, {
-			horizon: STALE_MS,
-			cap: 1600
-		}), Math.min(STALE_MS, observed + STALE_MS - wall));
+		return followBusPace(previous, performance.now(), (ahead) => {
+			const lead = busPaceLead(hourPace, pace.bin, distance, observed, wall + ahead, {
+				horizon: STALE_MS,
+				cap: 1600
+			});
+			return lead == null || !passed ? lead : Math.max(lead, busPaceLead(hourPace, pace.bin, passed.d, passed.t, wall + ahead, {
+				horizon: STALE_MS,
+				cap: 1600
+			}) ?? passed.d);
+		}, Math.min(STALE_MS, observed + STALE_MS - wall), passed ? PASSED_CLOSING : void 0);
+	}
+	passedBy(route, path, distance, observed) {
+		const a = this.arrivals;
+		if (observed == null || !a?.gotAt || !["fresh", "cached"].includes(a.state) || a.gotAt <= observed || this.selection?.kind !== "stop" || this.selection.id !== a.stopId) return null;
+		if ((stopsAway(a.rows.find((r) => r.routeId === route.id)) ?? 0) < 2) return null;
+		const at = path.stops.findIndex((s) => s.stop.id === a.stopId);
+		if (at < 1 || path.stops.some((s, i) => i > at && s.stop.id === a.stopId)) return null;
+		const stop = path.stops[at].distance;
+		return distance > path.stops[at - 1].distance && distance < stop + PASSED_M ? {
+			t: a.gotAt,
+			d: Math.min(path.total, stop + PASSED_M)
+		} : null;
+	}
+	applyPassed() {
+		const now = performance.now();
+		for (const bus of this.fleet.values()) {
+			const passed = this.passedBy(bus.route, bus.path, bus.snapped, bus.observed);
+			if (!passed) continue;
+			bus.passed = passed;
+			const shown = busMotionDistance(bus.motion, now), to = Math.max(shown, passed.d);
+			const motion = (bus.stale ? null : this.follow(bus.route.id, bus.motion, bus.snapped, bus.observed, passed)) ?? (to <= bus.motion.to ? bus.motion : {
+				from: bus.stale || this.reduced.matches ? to : shown,
+				to,
+				startedAt: now,
+				duration: bus.stale || this.reduced.matches ? 0 : (to - shown) / PASSED_CLOSING * 1e3
+			});
+			bus.motion = this.reduced.matches ? motion : withBusFade(motion, bus.motion, now);
+		}
+		this.draw();
 	}
 	followWaiting(id) {
 		if (this.disposed) return;
 		for (const bus of this.fleet.values()) if (bus.route.id === id && !bus.stale && bus.snapped != null) {
-			const motion = this.follow(id, bus.motion, bus.snapped, bus.observed);
+			const motion = this.follow(id, bus.motion, bus.snapped, bus.observed, bus.passed);
 			if (motion) bus.motion = withBusFade(motion, bus.motion, performance.now());
 		}
 		this.draw();
@@ -2112,9 +2156,11 @@ var BusLayer = class {
 				state: body.status,
 				mode: body.mode,
 				rows,
+				gotAt: got - age * 1e3,
 				fetchedAt: timestamp(body.fetchedAt),
 				code: body.errors?.[0]?.code || ""
 			};
+			this.applyPassed();
 		} catch {
 			if (controller !== this.arrivalController) return;
 			this.arrivals = {
