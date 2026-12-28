@@ -195,7 +195,8 @@ var badgeView = (route) => {
 	};
 };
 var ARRIVAL_POLL_MS = 3e4;
-var ARRIVAL_POLLS = 10;
+var ARRIVAL_RETRY_MS = 6e3;
+var ARRIVAL_RETRIES = 10;
 function arrivalParts(bus) {
 	let message = String(bus?.message || "").trim(), last = !!bus?.last;
 	if (message.includes("[막차]")) {
@@ -689,8 +690,10 @@ var BusLayer = class {
 		});
 		this.visibility = () => {
 			this.stopLive();
-			if (!document.hidden) this.refreshView();
-			else this.clearScene();
+			if (!document.hidden) {
+				this.refreshView();
+				if (this.arrivals) this.loadArrivals();
+			} else this.clearScene();
 		};
 		this.motionChanged = () => {
 			if (this.reduced.matches) {
@@ -2067,14 +2070,14 @@ var BusLayer = class {
 				stopId: stop.id,
 				state: "none",
 				rows: [],
-				count: 0
+				misses: 0
 			};
 			return;
 		}
 		const previous = this.arrivals?.stopId === stop.id ? this.arrivals : null;
 		const schedule = () => {
-			const wait = ["error", "stale"].includes(this.arrivals.state) ? 6e3 : ARRIVAL_POLL_MS;
-			if (this.selection?.kind === "stop" && this.selection.id === stop.id && this.arrivals.count < ARRIVAL_POLLS) this.arrivalTimer = setTimeout(() => this.loadArrivals(), wait);
+			const missed = this.arrivals.misses, wait = missed && missed <= ARRIVAL_RETRIES ? ARRIVAL_RETRY_MS : ARRIVAL_POLL_MS;
+			if (this.selection?.kind === "stop" && this.selection.id === stop.id) this.arrivalTimer = setTimeout(() => this.loadArrivals(), wait);
 		};
 		if (previous && document.hidden) {
 			schedule();
@@ -2085,7 +2088,7 @@ var BusLayer = class {
 			stopId: stop.id,
 			rows: previous?.rows || [],
 			state: previous?.state || "loading",
-			count: (previous?.count || 0) + 1
+			misses: previous?.misses || 0
 		};
 		this.arrivalController?.abort();
 		const controller = this.arrivalController = new AbortController(), timeout = setTimeout(() => controller.abort(), 12e3);
@@ -2123,6 +2126,7 @@ var BusLayer = class {
 			clearTimeout(timeout);
 			if (controller === this.arrivalController) {
 				this.arrivalController = null;
+				this.arrivals.misses = ["error", "stale"].includes(this.arrivals.state) ? this.arrivals.misses + 1 : 0;
 				schedule();
 			}
 		}
@@ -2130,7 +2134,7 @@ var BusLayer = class {
 	}
 	refreshArrivals() {
 		if (!this.arrivals || this.arrivals.state === "none") return;
-		this.arrivals.count = 0;
+		this.arrivals.misses = 0;
 		this.loadArrivals(true);
 		this.refreshDetail();
 	}
