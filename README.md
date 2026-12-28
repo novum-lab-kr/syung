@@ -116,6 +116,8 @@ python3 pipeline/extract_ktdb_capital_metro.py   # GTFS → capital-metro.json
 python3 pipeline/build_edge_times.py             # 역간 운행 시간
 python3 pipeline/build_track_shapes.py           # OSM 선로 형태 (처음엔 Overpass 조회로 오래 걸림)
 python3 pipeline/build_stations.py              # web/index.html 안 역 데이터 칸만 교체 (--check: 최신인지 확인)
+python3 pipeline/add_gyeonggi_bus.py --fetch YYYYMMDD   # 경기 버스 노선 받기 → data/gbis/ (git 제외)
+python3 pipeline/add_gyeonggi_bus.py YYYYMMDD   # KTDB 버스(build_bus_data.py)에 빠진 경기 노선을 더해 bus.json · bus-shapes.json · bus-gbis.json 쓰기 (--check: 재기만)
 ```
 `ROAD_MATCH=1`을 주면 지하 구간을 도로에 맞추는 실험 기능이 켜집니다(기본 꺼짐).
 
@@ -124,6 +126,8 @@ python3 pipeline/build_stations.py              # web/index.html 안 역 데이�
 ## 출처·라이선스
 
 - 노선·역·시간표: 한국교통연구원(KTDB) 대중교통 GTFS — 상업 이용 조건 확인 필요
+- 경기 버스 노선·정류장: 공공데이터포털 경기도_기반정보 관리(15080658, 이용허락범위 제한 없음). 정류장 사이 시간은 KTDB 시간표에서, 근거가 없는 구간은 도로 거리로 어림
+- 인천 버스 노선(받는 스크립트 `pipeline/fetch_incheon_bus.py` 만 있고 아직 길찾기에 쓰지 않음): 인천광역시_버스노선 조회(15058487, 공공누리 1유형)
 - 선로·역·도로·배경 지도: © OpenStreetMap contributors (ODbL), © OpenMapTiles, OpenFreeMap
 - 횡단보도: 서울 열린데이터광장 서울시 교통안전시설물 횡단보도 정보(OA-15554, 이용허락범위 제한 없음), 서울 밖은 © OpenStreetMap contributors(ODbL). 신호등(OA-15546)은 자료만 만들어 두고 화면에는 아직 쓰지 않음
 - 실시간 열차: 서울 열린데이터광장 지하철 실시간 도착·위치 정보

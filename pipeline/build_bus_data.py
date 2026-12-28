@@ -62,7 +62,29 @@ def sec(hms: str) -> int:
     return int(h) * 3600 + int(m) * 60 + int(s)
 
 
-def main() -> None:
+def walk_links(stops: list[list]) -> list[list[list[int]]]:
+    """Walking links between nearby stops (grid of ~300 m cells)."""
+    cell = defaultdict(list)
+    for i, (_, la, lo) in enumerate(stops):
+        cell[(int(la / 0.0027), int(lo / 0.0034))].append(i)
+    walk = []
+    for i, (_, la, lo) in enumerate(stops):
+        cy, cx, near = int(la / 0.0027), int(lo / 0.0034), []
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                for j in cell.get((cy + dy, cx + dx), ()):
+                    if j != i:
+                        x = math.radians(stops[j][2] - lo) * math.cos(math.radians(la))
+                        m = 6371000 * math.hypot(x, math.radians(stops[j][1] - la))
+                        if m <= WALK_M:
+                            near.append([j, round(m)])
+        walk.append(near)
+    return walk
+
+
+def build() -> tuple[dict, list[str], list[str]]:
+    """(bus.json 내용, 정류장 번호 → KTDB 정류장 id, 노선 번호 → KTDB 노선 id). id 는 파일에 싣지 않는다 —
+    경기 자료를 덧붙일 때(add_gyeonggi_bus.py)만 쓴다."""
     names = {}
     for r in csv.DictReader((SOURCE / "routes.txt").open(encoding="utf-8-sig")):
         if r["route_id"].startswith(PREFIXES):
@@ -119,26 +141,15 @@ def main() -> None:
             patterns.append({"r": ri, "s": [six(s) for s in seq], "t": base,
                              "d": [[t0, round(offs[-1] / mid, 3) if mid else 1] for t0, offs in trips]})
 
-    # walking links between nearby stops (grid of ~300 m cells)
-    cell = defaultdict(list)
-    for i, (_, la, lo) in enumerate(stops):
-        cell[(int(la / 0.0027), int(lo / 0.0034))].append(i)
-    walk = []
-    for i, (_, la, lo) in enumerate(stops):
-        cy, cx, near = int(la / 0.0027), int(lo / 0.0034), []
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                for j in cell.get((cy + dy, cx + dx), ()):
-                    if j != i:
-                        x = math.radians(stops[j][2] - lo) * math.cos(math.radians(la))
-                        m = 6371000 * math.hypot(x, math.radians(stops[j][1] - la))
-                        if m <= WALK_M:
-                            near.append([j, round(m)])
-        walk.append(near)
+    out = {"stops": stops, "routes": routes, "patterns": patterns, "walk": walk_links(stops), "walkMetres": WALK_M}
+    return out, list(stop_ix), sorted(pats)
 
-    out = {"stops": stops, "routes": routes, "patterns": patterns, "walk": walk, "walkMetres": WALK_M}
+
+def main() -> None:
+    out, _, _ = build()
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(json.dumps({"stops": len(stops), "routes": len(routes), "patterns": len(patterns),
+    patterns = out["patterns"]
+    print(json.dumps({"stops": len(out["stops"]), "routes": len(out["routes"]), "patterns": len(patterns),
                       "trips": sum(len(p["d"]) for p in patterns),
                       "medianStops": statistics.median(len(p["s"]) for p in patterns),
                       "bytes": OUT.stat().st_size}, ensure_ascii=False))
