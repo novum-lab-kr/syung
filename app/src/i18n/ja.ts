@@ -385,6 +385,8 @@ export const ja: Record<TextKey, string> = {
   'sources.trainLiveBody': 'ソウル特別市オープンデータ広場 地下鉄リアルタイム到着 · 位置情報',
   'sources.busLines': 'バス路線 · 停留所',
   'sources.busLinesBody': 'ソウル特別市オープンデータ広場 バス路線 · 停留所情報 · 公共ヌリ第1類型(出典表示)',
+  'sources.maeulTime': 'ソウルのマウルバス乗車時間',
+  'sources.maeulTimeBody': 'ソウル交通ビッグデータプラットフォーム 停留所 · 車両運行統計 · 出典表示',
   'sources.busLive': 'リアルタイムバス位置 · 到着',
   'sources.busLiveBody': 'ソウル特別市バス情報API(ws.bus.go.kr)',
   'sources.weather': '天気',

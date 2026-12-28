@@ -385,6 +385,8 @@ export const en: Record<TextKey, string> = {
   'sources.trainLiveBody': 'Seoul Open Data Plaza, real-time subway arrival · location data',
   'sources.busLines': 'Bus routes · Stops',
   'sources.busLinesBody': 'Seoul Open Data Plaza, bus route · stop data · KOGL Type 1 (attribution)',
+  'sources.maeulTime': 'Seoul village bus ride times',
+  'sources.maeulTimeBody': 'Seoul Transport Big Data Platform, stop · vehicle operation statistics · attribution',
   'sources.busLive': 'Live bus locations · Arrivals',
   'sources.busLiveBody': 'Seoul bus information API (ws.bus.go.kr)',
   'sources.weather': 'Weather',

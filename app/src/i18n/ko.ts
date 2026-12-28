@@ -396,6 +396,8 @@ export const ko = {
   'sources.trainLiveBody': '서울특별시 열린데이터광장 지하철 실시간 도착 · 위치 정보',
   'sources.busLines': '버스 노선 · 정류장',
   'sources.busLinesBody': '서울특별시 열린데이터광장 버스 노선 · 정류소 정보 · 공공누리 제1유형(출처표시)',
+  'sources.maeulTime': '서울 마을버스 타는 시간',
+  'sources.maeulTimeBody': '서울 교통빅데이터플랫폼 정류장 · 차량 운행 통계 · 출처표시',
   'sources.busLive': '실시간 버스 위치 · 도착',
   'sources.busLiveBody': '서울특별시 버스 정보 API(ws.bus.go.kr)',
   'sources.weather': '날씨',

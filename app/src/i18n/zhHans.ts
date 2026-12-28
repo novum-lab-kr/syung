@@ -385,6 +385,8 @@ export const zhHans: Record<TextKey, string> = {
   'sources.trainLiveBody': '首尔特别市开放数据广场 地铁实时到站 · 位置信息',
   'sources.busLines': '公交线路 · 车站',
   'sources.busLinesBody': '首尔特别市开放数据广场 公交线路 · 车站信息 · 公共Nuri第1类(注明出处)',
+  'sources.maeulTime': '首尔社区公交乘车时间',
+  'sources.maeulTimeBody': '首尔交通大数据平台 车站 · 车辆运行统计 · 注明出处',
   'sources.busLive': '实时公交位置 · 到站',
   'sources.busLiveBody': '首尔特别市公交信息API(ws.bus.go.kr)',
   'sources.weather': '天气',

@@ -293,6 +293,8 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "서울특별시 열린데이터광장 지하철 실시간 도착 · 위치 정보": "Seoul Open Data Plaza subway real-time arrival · location info",
   "버스 노선 · 정류장": "Bus routes · stops",
   "서울특별시 열린데이터광장 버스 노선 · 정류소 정보 · 공공누리 제1유형(출처표시)": "Seoul Open Data Plaza bus route · stop info · KOGL Type 1 (attribution)",
+  "서울 마을버스 타는 시간": "Seoul village bus ride times",
+  "서울 교통빅데이터플랫폼 정류장 · 차량 운행 통계 · 출처표시": "Seoul Transport Big Data Platform stop · vehicle operation statistics · attribution",
   "실시간 버스 위치 · 도착": "Live bus positions · arrivals",
   "서울특별시 버스 정보 API(ws.bus.go.kr)": "Seoul Metropolitan Government bus info API (ws.bus.go.kr)",
   "날씨": "Weather",

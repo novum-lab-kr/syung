@@ -17,6 +17,7 @@ export function Sources() {
     { title: t('sources.lines'), body: t('sources.linesBody'), link: ['ktdb.go.kr', 'https://www.ktdb.go.kr/'] },
     { title: t('sources.trainLive'), body: t('sources.trainLiveBody'), link: ['data.seoul.go.kr', 'https://data.seoul.go.kr/'] },
     { title: t('sources.busLines'), body: t('sources.busLinesBody'), link: ['data.seoul.go.kr', 'https://data.seoul.go.kr/'] },
+    { title: t('sources.maeulTime'), body: t('sources.maeulTimeBody'), link: ['t-data.seoul.go.kr', 'https://t-data.seoul.go.kr/'] },
     { title: t('sources.busLive'), body: t('sources.busLiveBody') },
     { title: t('sources.weather'), body: t('sources.weatherBody'), link: ['data.go.kr', 'https://www.data.go.kr/data/15084084/openapi.do'] },
     { title: t('sources.events'), body: t('sources.eventsBody'), link: ['data.seoul.go.kr', 'https://data.seoul.go.kr/'] },

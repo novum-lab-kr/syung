@@ -385,6 +385,8 @@ export const zhHant: Record<TextKey, string> = {
   'sources.trainLiveBody': '首爾特別市開放資料廣場 地鐵即時到站 · 位置資訊',
   'sources.busLines': '公車路線 · 站牌',
   'sources.busLinesBody': '首爾特別市開放資料廣場 公車路線 · 站牌資訊 · 公共Nuri第1類(標示出處)',
+  'sources.maeulTime': '首爾社區公車乘車時間',
+  'sources.maeulTimeBody': '首爾交通大數據平台 站牌 · 車輛運行統計 · 標示出處',
   'sources.busLive': '即時公車位置 · 到站',
   'sources.busLiveBody': '首爾特別市公車資訊API(ws.bus.go.kr)',
   'sources.weather': '天氣',

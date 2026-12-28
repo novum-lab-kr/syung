@@ -506,6 +506,24 @@ def pace_runs(patterns: list[Row], seoul: dict[int, SeoulRun], pace: Row | None)
 
 
 pace_runs(BPATS, SEOUL, cast("Row | None", journey_data.read_optional(journey_data.BUS_RIDE_TIME)) if BUS else None)
+
+
+def maeul_runs(patterns: list[Row], routes: list[list[Any]], seoul: dict[int, SeoulRun], pace: Row | None) -> None:
+    """서울 마을버스의 타는 시간을 공개 운행 통계의 실제 값으로 바꾼다(pace — pipeline/build_maeul_ride_time.py, 없으면 시간표 그대로).
+    다른 서울 버스의 계수(pace_runs)는 쓰지 않는다: 운행 기록이 있는 노선(seoul)은 건너뛰어 두 번 걸리지 않는다. 노선 이름과 시간표가 모두 만들 때와
+    같은 패턴만 — 탐색 자료가 바뀌어 달라진 노선은 다시 만들 때까지 시간표 그대로다."""
+    if not pace:
+        return
+    slowest, quickest = max(max(day) for day in pace["hours"]), min(min(day) for day in pace["hours"])
+    measured = cast("dict[str, list[Row]]", pace["routes"])
+    real = {(name, tuple(cast("list[int]", run["t"]))): cast("list[int]", run["real"]) for name, runs in measured.items() for run in runs}
+    for pi, pat in enumerate(patterns):
+        times = real.get((str(routes[pat["r"]][0]), tuple(cast("list[int]", pat["t"])))) if pi not in seoul and routes[pat["r"]][1] == "maeul" else None
+        if times:
+            pat["t"], pat["hours"], pat["slowest"], pat["quickest"] = times, pace["hours"], slowest, quickest
+
+
+maeul_runs(BPATS, BROUTES, SEOUL, cast("Row | None", journey_data.read_optional(journey_data.BUS_MAEUL_TIME)) if BUS else None)
 BUS_AT = bus_boardings(BPATS, BROUTES, SEOUL)
 
 
