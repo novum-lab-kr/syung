@@ -13,8 +13,6 @@ from server.errors import BusError
 if TYPE_CHECKING:   # 타입만(실행 때 config 를 다시 부르지 않는다)
     from server.config import ArrivalConfig, BusConfig
 
-NIGHT_END, NIGHT_WEIGHT = 5 * 60, 0.25   # KST 00~05시는 버스가 거의 없다: 호출 간격을 4배로 두고 아낀 몫을 낮에 쓴다
-
 # 누른 버스의 노선을 자주 받는 호출(follow)이 하루에 쓰는 몫의 상한. 9,500번이면 2,850번 = 10초 간격으로 약 7.9시간.
 # 나머지 70%(6,650번)는 다른 노선 몫: 낮 호출 간격이 7.2초에서 길어져도 약 11초까지다
 FOLLOW_SHARE = 0.3
@@ -24,16 +22,13 @@ FOLLOW_GAP, FOLLOW_BURST = 10 / 3, 3
 
 
 def day_weight(now: float, midnight: float) -> float:
-    """자정까지 남은 시간(초). 밤(00~05시 KST)은 NIGHT_WEIGHT 만큼만 센다."""
-    night_end = midnight - 86400 + NIGHT_END * 60
-    return NIGHT_WEIGHT * max(0.0, night_end - now) + (midnight - max(now, night_end))
+    """자정까지 남은 시간(초). 새벽도 낮과 똑같이 센다(밤 간격 4배 규칙은 2026-12-29 사용자 결정으로 없앴다)."""
+    return midnight - now
 
 
 def pacing(now: float, midnight: float, left: int) -> float:
-    """Seconds between calls so `left` calls last until midnight: the night (00–05 KST) counts
-    NIGHT_WEIGHT of its length, so a night call comes 1/NIGHT_WEIGHT times as far apart."""
-    night = now < midnight - 86400 + NIGHT_END * 60
-    return day_weight(now, midnight) / max(1, left) / (NIGHT_WEIGHT if night else 1)
+    """Seconds between calls so `left` calls last until midnight."""
+    return day_weight(now, midnight) / max(1, left)
 
 
 class QuotaLedger:

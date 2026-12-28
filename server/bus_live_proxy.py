@@ -33,7 +33,7 @@ from server.services.bus import (  # noqa: E402,F401
     BusLiveService as BusProxy, measurement_time, normalize_arrivals, normalize_positions)
 from server.services.runtime import default_services  # noqa: E402
 from server.sources.seoul_bus import fetch_arrivals, fetch_positions, http_error_code, parse_payload  # noqa: E402,F401
-from server.store.bus_quota import NIGHT_WEIGHT, QuotaLedger, pacing  # noqa: E402,F401
+from server.store.bus_quota import QuotaLedger, pacing  # noqa: E402,F401
 
 
 def get_proxy() -> BusProxy:
