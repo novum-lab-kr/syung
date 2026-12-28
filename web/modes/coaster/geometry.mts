@@ -126,6 +126,60 @@ export function easeHeadings(pts:readonly {x:number;y:number}[],st:number):Float
   return out;
 }
 
+// ── 건물 위로 넘는 봉우리(2026-12-28) ──
+// 화면에 서는 건물(국토부 + OSM)을 뚫던 자리만 덧높이를 봉우리로 올린다. 자리 목록 coaster_over.json 은 tools/coaster_over/make.mjs 가 만든다 — 손으로 고치지 않는다.
+// 언덕을 정하는 coaster_buildings.bin 은 OSM 만이라 국토부에만 있는 건물을 모른다. 그것을 다시 만들면 뚫지 않던 언덕의 모양까지 바뀌어, 뚫는 자리만 따로 적는다.
+export interface OverSpot { from:number; to:number; top:number }   // m(lo → hi) · 건물 꼭대기 m
+export interface OverEdge { length:number; spots:OverSpot[] }
+// 받은 JSON 을 읽는다: 모양이 다른 역 사이는 빼고, 통째로 다르면 빈 목록(그러면 선로는 봉우리 없이 전과 같다)
+export function readOver(data:unknown):Map<string, OverEdge>{
+  const out=new Map<string, OverEdge>(),edges=(data as {edges?:unknown}|null)?.edges;
+  if(!edges||typeof edges!=='object')return out;
+  for(const [id,edge] of Object.entries(edges as Record<string, {L?:unknown;at?:unknown}|null>)){
+    if(typeof edge?.L!=='number'||!Array.isArray(edge.at))continue;
+    const spots:OverSpot[]=[];
+    for(const spot of edge.at as unknown[]){
+      if(!Array.isArray(spot)||spot.length!==3||!spot.every(Number.isFinite))continue;
+      const [from,to,top]=spot as [number, number, number];if(from<=to)spots.push({from,to,top})}
+    if(spots.length)out.set(id,{length:edge.L,spots});
+  }
+  return out;
+}
+// 봉우리의 굽음(1/m) — 완만한 것부터 자리에 들어가는 첫 값. 건물 앞뒤로 OVER_EDGE m 까지는 꼭대기 높이 그대로
+export const OVER_BENDS=[.0117,.018,.0275],OVER_EDGE=8;
+// 높이 height m 를 다 내려오는 데 드는 거리 m: 굽음 bend 로 둥글게 시작 · 끝나고 그 사이는 기울기 grade
+export const bumpRun=(height:number,grade:number,bend:number):number=>height>=grade*grade/bend?height/grade+grade/bend:2*Math.sqrt(height/bend);
+// 꼭대기 끝에서 x m 떨어진 자리의 높이(앞 · 뒤 반이 대칭)
+export function bumpAt(height:number,x:number,grade:number,bend:number):number{
+  const run=bumpRun(height,grade,bend);if(x<=0)return height;if(x>=run)return 0;
+  const drop=(far:number)=>far<=grade/bend?bend*far*far/2:grade*far-grade*grade/(2*bend);
+  return x<=run/2?height-drop(x):drop(run-x);
+}
+// 이웃한 봉우리 · 언덕 사이의 뾰족한 골을 메운다: 굽음 bend 의 포물선이 들어가지 못하는 골만 올린다(값이 낮아지는 칸은 없다)
+function fillValleys(row:Float32Array,st:number,bend:number):Float32Array{
+  const last=row.length-1,span=Math.ceil(Math.sqrt(2*Math.max(...row)/bend)/st),lift=(cells:number)=>bend*(cells*st)**2/2,high=new Float32Array(last+1);
+  for(let at=0;at<=last;at++)for(let near=Math.max(0,at-span);near<=Math.min(last,at+span);near++)high[at]=Math.max(high[at]!,row[near]!-lift(near-at));
+  return row.map((_,at)=>{let low=Infinity;for(let near=Math.max(0,at-span);near<=Math.min(last,at+span);near++)low=Math.min(low,high[near]!+lift(near-at));return low});
+}
+// wants 의 자리마다(height = 상판에서 넘어야 할 높이 m) 봉우리를 얹는다. 상판 위여야 하는 자리(deckBefore · deckAfter 가 0 — 승강장 · 엇갈리는 노선)까지
+// 다 내려올 수 없는 건물은 올리지 않는다. ex 를 그 자리에서 고치고 올린 수를 준다
+export function raiseOver(ex:Float32Array,wants:readonly {from:number;to:number;height:number}[],deckBefore:ArrayLike<number>,deckAfter:ArrayLike<number>,st:number,grade:number):number{
+  const last=ex.length-1,top=new Float32Array(last+1);let raised=0;
+  for(const {from,to,height} of wants){
+    const first=Math.max(0,Math.floor((from-OVER_EDGE)/st)),end=Math.min(last,Math.ceil((to+OVER_EDGE)/st));
+    if(!(height>0)||first>end)continue;
+    let free=true;for(let at=first;at<=end;at++)if(!deckBefore[at]||!deckAfter[at])free=false;
+    const room=Math.min(deckBefore[first]!,deckAfter[end]!),bend=OVER_BENDS.find(value=>bumpRun(height,grade,value)<=room);
+    if(!free||!bend)continue;
+    raised++;const reach=Math.ceil(bumpRun(height,grade,bend)/st);
+    for(let at=Math.max(0,first-reach);at<=Math.min(last,end+reach);at++)top[at]=Math.max(top[at]!,bumpAt(height,Math.max(first-at,at-end,0)*st,grade,bend));
+  }
+  if(!raised)return 0;
+  // 원래 언덕의 골은 그대로 둔다: 봉우리를 얹어서 달라진 몫만 더한다
+  const bend=OVER_BENDS.at(-1)!,both=fillValleys(ex.map((value,at)=>Math.max(value,top[at]!)),st,bend),was=fillValleys(ex,st,bend);
+  for(let at=0;at<=last;at++)if(deckBefore[at]&&deckAfter[at])ex[at]=ex[at]!+Math.max(0,both[at]!-was[at]!);
+  return raised;
+}
 type V3 = [number, number, number];   // 3차원 방향(메르카토르 x · y · 높이)
 // 본체가 넘기는 것(이 파일이 쓰는 칸만)
 export interface CoasterGeometryDeps {
@@ -231,9 +285,11 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
   }
   // Building heights along the lines (pipeline/build_coaster_buildings.py: a sparse 20 m grid in web mercator), loaded
   // when the 롤러코스터 first turns on; the courses wait for it, so they never change under a running train.
+  let coasterOver=new Map<string, OverEdge>();   // 봉우리를 얹을 자리(coaster_over.json) — 없거나 못 읽으면 비어 있다
   let coasterBld:CoasterBuildings|null=null,coasterBldLoad:Promise<void>|null=null;
   function loadCoasterBuildings(){
-    return coasterBldLoad??=Promise.all([fetch(serverUrl('./coaster_buildings.bin'),{cache:'no-cache'}).then(r=>r.ok?r.arrayBuffer():null),fetch(serverUrl('./coaster_towers.json'),{cache:'no-cache'}).then(r=>r.ok?r.json():[])]).then(([buf,towers])=>{
+    return coasterBldLoad??=Promise.all([fetch(serverUrl('./coaster_buildings.bin'),{cache:'no-cache'}).then(r=>r.ok?r.arrayBuffer():null),fetch(serverUrl('./coaster_towers.json'),{cache:'no-cache'}).then(r=>r.ok?r.json():[]),
+      fetch('./coaster_over.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null)]).then(([buf,towers,over])=>{coasterOver=readOver(over);
       const B:CoasterBuildings={blocks:new Map(),towers:towers||[]};
       if(buf&&new TextDecoder().decode(new Uint8Array(buf,0,4))==='CBLD'){const v=new DataView(buf);
         Object.assign(B,{x0:v.getFloat64(8,true),y0:v.getFloat64(16,true),C:v.getFloat64(24,true),W:v.getUint32(32,true)});const n=v.getUint32(40,true);
@@ -312,6 +368,15 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
     let j=1;return Array.from({length:n+1},(_,i)=>{const s=g.total*i/n;while(j<g.pts.length-1&&g.cum[j]!<s)j++;const A=g.pts[j-1]!,B=g.pts[j]!,u=Math.max(0,Math.min(1,(s-g.cum[j-1]!)/((g.cum[j]!-g.cum[j-1]!)||1)));
       return {x:A.x+(B.x-A.x)*u,y:A.y+(B.y-A.y)*u}});
   }
+  const OVER_LENGTH=20;   // 목록을 만들 때와 역 사이 길이가 이만큼(m) 달라졌으면 길이 바뀐 것이라 봉우리를 얹지 않는다
+  // 상판 위여야 하는 자리(승강장 평평한 구간 · 엇갈리는 노선 구역)에서 떨어진 거리 m — 앞쪽 · 뒤쪽
+  function deckGaps(line:string,lo:number,hi:number,n:number,st:number){
+    const flat=new Uint8Array(n+1),deckBefore=new Float32Array(n+1),deckAfter=new Float32Array(n+1);
+    for(const m of crossings().get(`${line}:${lo}:${hi}`)||[])flat.fill(1,Math.max(0,Math.floor((m-CROSS_NEAR)/st)),Math.min(n,Math.ceil((m+CROSS_NEAR)/st))+1);
+    let gap=Infinity;for(let i=0;i<=n;i++){gap=flat[i]?0:gap+st;deckBefore[i]=Math.max(0,Math.min(gap,i*st-COASTER_FLAT))}
+    gap=Infinity;for(let i=n;i>=0;i--){gap=flat[i]?0:gap+st;deckAfter[i]=Math.max(0,Math.min(gap,(n-i)*st-COASTER_FLAT))}
+    return {deckBefore,deckAfter};
+  }
   function coasterProfile(line:string,lo:number,hi:number):CoasterProfile{
     coasterFresh();const id=`h:${line}:${lo}:${hi}`;let P=edgeGeom.get(id) as CoasterProfile|undefined;if(P)return P;
     const g=geom(line,lo,hi),mu=g.pts[0]!.meterInMercatorCoordinateUnits(),L=g.total/mu,n=Math.max(2,Math.ceil(L/10)),st=L/n,base=new Float32Array(n+1),ex=new Float32Array(n+1),rise=riseEdge(line,lo,hi,L);
@@ -332,10 +397,7 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
       // Over the buildings without corners (clamping to them after rounding, or rounding only ±20 m, bent the climbs at sharp
       // elbows): what they need, sloped off at COASTER_GRADE either side, widened by 3·W and rounded over ±W three times — so
       // never under it — then joined to the hills and to the platforms' cap with a soft max / min (no corner where they meet).
-      // 상판 위여야 하는 자리(승강장 평평한 구간 · 엇갈리는 노선 구역)에서 떨어진 거리 m — 앞쪽 · 뒤쪽
-      const deckBefore=new Float32Array(n+1),deckAfter=new Float32Array(n+1);{let gap=Infinity;
-        for(let i=0;i<=n;i++){gap=ceil[i]===0?0:gap+st;deckBefore[i]=Math.max(0,Math.min(gap,i*st-COASTER_FLAT))}gap=Infinity;
-        for(let i=n;i>=0;i--){gap=ceil[i]===0?0:gap+st;deckAfter[i]=Math.max(0,Math.min(gap,(n-i)*st-COASTER_FLAT))}}
+      const {deckBefore,deckAfter}=deckGaps(line,lo,hi,n,st);
       const G=COASTER_GRADE*st,W=Math.max(1,Math.round(30/st));
       // 옆 건물 때문에 급히 솟지 않게(2026-12-25 금호: 선로에서 28 m 떨어진 59 m 건물 탓에 역 끝 90 m 안에 53 m 를 올랐다): 선로와 겹치지 않는
       // 건물(need 에만 있고 over 에는 없는 몫)은 상판에서 보통 기울기(COASTER_GRADE)로 닿는 높이까지만 지킨다 — 아래에서 여유를 3·W 칸
@@ -385,8 +447,12 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
         for(let pass=0;pass<2;pass++){const c=sw.slice(),at=(i:number)=>c[Math.max(0,Math.min(n,i))]!;let sum=0;for(let i=-kb;i<=kb;i++)sum+=at(i);for(let i=0;i<=n;i++){if(i)sum+=at(i+kb)-at(i-kb-1);sw[i]=sum<1e-6?0:sum/(2*kb+1)}}
         sw[0]=sw[n]=0}
     }
+    const O=coasterOver.get(`${line}:${lo}:${hi}`);let bumps=0;
+    if(O&&Math.abs(O.length-L)<OVER_LENGTH&&!g.spiral){   // 옆 굽이(swayOf)는 켜지 않는다 — 고가 길 그대로 위로만
+      const {deckBefore,deckAfter}=deckGaps(line,lo,hi,n,st);
+      bumps=raiseOver(ex,O.spots.map(({from,to,top})=>{let low=Infinity;for(let i=Math.max(0,Math.floor(from/st));i<=Math.min(n,Math.ceil(to/st));i++)low=Math.min(low,base[i]!);return {from,to,height:top+COASTER_CLEAR-low}}),deckBefore,deckAfter,st,COASTER_GRADE)}
     const h=new Float32Array(n+1);for(let i=0;i<=n;i++)h[i]=base[i]!+ex[i]!;
-    P={h,ex,n,st,mu,rise,sw,SW,side};edgeGeom.set(id,P);return P;
+    P={h,ex,n,st,mu,rise:rise||bumps>0,sw,SW,side};edgeGeom.set(id,P);return P;
   }
   // m 에서 한쪽(way −1 lo 쪽 · 1 hi 쪽)으로 레일이 고가 상판에서 떠 있는 길이 m
   const LOOP_DECK=30;   // 상판에 닿기 전 이만큼은 비키지 않는다(솟은 레일이 상판 위로 겹쳐 오는 자리는 차선과 맞아야 한다)

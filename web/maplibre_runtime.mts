@@ -1388,7 +1388,7 @@ applyTheme();
 function addBasemap(){addBasemapLayers({map,maplibre:maplibregl,buildingKind:modeCtl.settings().map.buildings,sunShadows,PHONE,CITY_STYLE,addCityLayers:addCityLayers as unknown as Parameters<typeof addBasemapLayers>[0]['addCityLayers'],applyTheme})}
 // ---- 모드 전환 (상태의 주인: modeCtl — web/modes/transition.mjs) ----------------------------------------
 // 준비: 모드 코드(심시티 · 조선 · 롤코 — 첫 화면에서는 받지 않았다), 롤코는 언덕을 정할 건물 높이도. 이미 있으면 true(바로 바꾼다)
-const coasterEnter=createCoasterEnter({map,urls:['./coaster_buildings.bin','./coaster_towers.json'].map(url=>serverUrl(url)),loaded:()=>!!coasterGeo.bld,
+const coasterEnter=createCoasterEnter({map,urls:[...['./coaster_buildings.bin','./coaster_towers.json'].map(url=>serverUrl(url)),'./coaster_over.json'],loaded:()=>!!coasterGeo.bld,
   trackReady:()=>!coasterTrack.stale&&(coasterRaised()?[...coasterTrack.cache?.values()??[]].some(piece=>piece.b):!coasterTrack.prep&&!!coasterTrack.list),blocked:()=>!!rider.ride});   // 띠를 안 그리는 줌(상판 줌 아래)에서는 지은 버퍼가 없으니 선로 준비가 끝났나로 본다
 function prepareMode(id:string){
   if(id==='basic'||id==='flat')return true;   // 평면은 기본 선로 · 그리기만 써서 모드 킷(도시 건물 · 랜드마크 …)을 받지 않는다
