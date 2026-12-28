@@ -43,7 +43,8 @@ var BUS_ZOOM = {
 	routes: 0,
 	buses: 15,
 	stops: 16,
-	labels: 16
+	labels: 16,
+	nearby: 16
 };
 var BUS_ROAD_LINE = {
 	from: 14,
@@ -117,6 +118,11 @@ var LAYERS = [
 var STALE_MS = 12e4;
 var EXPIRE_MS = 6e5;
 var MOTION_SLACK_MS = 2e3;
+var NEARBY_KEEP = {
+	move: .25,
+	zoom: .5
+};
+var NEARBY_GAP_MS = 2e3;
 var VIEW_MAX_WAIT_MS = 1e3;
 var SOURCE_CHECK = "bus-check";
 var CHECK_LAYERS = ["bus-check-line", "bus-check-label"];
@@ -620,6 +626,8 @@ var BusLayer = class {
 		this.ridden = null;
 		this.watchId = null;
 		this.routeOnly = false;
+		this.nearbySet = null;
+		this.nearbyAt = -Infinity;
 		this.roads = new BusRoadNetwork(phone ? 8 : 32);
 		this.changedRoads = createChangedTiles(map, [["ofm", "transportation"], ["roads", "road"]]);
 		this.onRouteSelect = onRouteSelect;
@@ -738,7 +746,7 @@ var BusLayer = class {
 		this.reduced.addEventListener("change", this.motionChanged);
 		document.addEventListener("click", this.routeClick);
 		this.nearby?.addEventListener("click", this.inspect);
-		this.setEnabled(false);
+		this.setEnabled(true);
 		if (this.check) this.loadStatic();
 	}
 	installLayers() {
@@ -958,7 +966,7 @@ var BusLayer = class {
 		this.box = padded(boundsArray(this.map.getBounds()));
 		this.visible = visibleBusRoutes(this.data, this.box, this.selectedRoute);
 		const zoom = this.map.getZoom();
-		if (zoom >= Math.min(BUS_ZOOM.buses, BUS_ROAD_LINE.from) && (this.enabled || this.check || this.chosenIds().length || zoom >= BUS_ZOOM.stops)) try {
+		if (zoom >= Math.min(BUS_ZOOM.buses, BUS_ROAD_LINE.from) && (this.check || this.chosenIds().length || zoom >= BUS_ZOOM.stops)) try {
 			const read = this.changedRoads();
 			if (!read) this.roads.update(this.map.querySourceFeatures?.("ofm", { sourceLayer: "transportation" }) || [], this.map.querySourceFeatures?.("roads", { sourceLayer: "road" }) || []);
 			else if (read.changed.size) this.roads.update(read.features[0], read.features[1], read.keys);
@@ -969,7 +977,8 @@ var BusLayer = class {
 			width: canvas.clientWidth,
 			height: canvas.clientHeight
 		} : null;
-		this.requested = this.enabled || this.liveIds().length ? busRoutesNearStops(this.data, boundsArray(this.map.getBounds()), this.liveIds(), screen) : [];
+		const nearby = this.nearbyOn();
+		this.requested = nearby ? this.nearbyRoutes(this.data, screen) : this.liveIds().length ? busRoutesNearStops(this.data, boundsArray(this.map.getBounds()), this.liveIds(), screen) : [];
 		this.renderStatic();
 		this.renderCheck();
 		this.draw();
@@ -982,9 +991,27 @@ var BusLayer = class {
 		if (key !== this.requestKey) {
 			this.stopLive();
 			this.requestKey = key;
-			this.pollLive();
+			const wait = nearby ? this.nearbyAt + NEARBY_GAP_MS - performance.now() : 0;
+			if (wait > 0) this.pollTimer = setTimeout(() => this.pollLive(), wait);
+			else this.pollLive();
 		} else if (!this.liveController && !this.pollTimer) this.pollLive();
 		if (!this.freshnessTimer) this.freshnessTimer = setInterval(() => this.checkFreshness(), 3e4);
+	}
+	nearbyOn() {
+		return this.enabled && !this.liveIds().length && !this.journeyLegs.length && !this.routeOnly && this.map.getZoom() >= BUS_ZOOM.nearby && !this.vehiclesOff();
+	}
+	nearbyRoutes(data, screen) {
+		const box = boundsArray(this.map.getBounds()), zoom = this.map.getZoom(), centre = this.map.getCenter?.(), canvas = this.map.getCanvas();
+		const at = busMercator(centre ? [centre.lng, centre.lat] : [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]), last = this.nearbySet;
+		if (last?.data === data && last.ids.length && Math.abs(zoom - last.zoom) < NEARBY_KEEP.zoom && Math.hypot(at[0] - last.at[0], at[1] - last.at[1]) * 512 * 2 ** zoom < Math.min(canvas.clientWidth, canvas.clientHeight) * NEARBY_KEEP.move) return last.ids;
+		const ids = busRoutesNearStops(data, box, [], screen);
+		this.nearbySet = {
+			data,
+			at,
+			zoom,
+			ids
+		};
+		return ids;
 	}
 	renderStatic() {
 		if (this.disposed) return;
@@ -1109,6 +1136,7 @@ var BusLayer = class {
 		if (this.liveController || !this.active() || !this.requested.length) return;
 		const ids = this.requested, controller = new AbortController();
 		this.liveController = controller;
+		if (this.nearbyOn()) this.nearbyAt = performance.now();
 		const timeout = setTimeout(() => controller.abort(), 12e3), started = performance.now();
 		try {
 			const r = await this.fetcher(busRequestURL(ids, this.selectedRoute || this.journeyIds[0]), {
@@ -1247,7 +1275,7 @@ var BusLayer = class {
 			if (stale) this.freeze(bus);
 			this.fleet.set(row.id, bus);
 		}
-		for (const [id, bus] of this.fleet) if (allowed.has(bus.route.id) && !seen.has(id)) this.fleet.delete(id);
+		for (const [id, bus] of this.fleet) if (!seen.has(id) && (allowed.has(bus.route.id) || this.nearbyOn())) this.fleet.delete(id);
 		else if (wall - bus.receivedWall > EXPIRE_MS) this.fleet.delete(id);
 		this.updateStatus();
 		this.refreshDetail();
@@ -1458,7 +1486,7 @@ var BusLayer = class {
 		return map;
 	}
 	active() {
-		return !this.disposed && !document.hidden && (!!this.selectedRoute || this.journeyIds.length > 0 || !!this.watchId || (this.enabled || this.chosenIds().length > 0) && this.map.getZoom() >= BUS_ZOOM.buses);
+		return !this.disposed && !document.hidden && (this.liveIds().length > 0 || this.nearbyOn());
 	}
 	stopAnimation() {
 		clearTimeout(this.frameTimer);
@@ -1781,7 +1809,10 @@ var BusLayer = class {
 		this.renderFollowUI();
 	}
 	clearSelection({ journey = false } = {}) {
-		if (!this.selection && !this.selectedRoute && !(journey && this.journeyLegs.length)) return;
+		if (!this.selection && !this.selectedRoute && !(journey && this.journeyLegs.length)) {
+			if (journey) this.refreshView();
+			return;
+		}
 		if (document.activeElement?.closest?.(".bus-detail")) this.restoreFocus?.focus({ preventScroll: true });
 		this.restoreFocus = null;
 		this.selection = null;
@@ -2296,11 +2327,11 @@ var BusLayer = class {
 	updateStatus() {
 		if (this.disposed) return;
 		const zoom = this.map.getZoom();
-		const delayed = this.mode === "error" || Object.values(this.routeStates || {}).some((s) => [
+		const delayed = this.liveIds().length > 0 && (this.mode === "error" || Object.values(this.routeStates || {}).some((s) => [
 			"stale",
 			"deferred",
 			"error"
-		].includes(s.status));
+		].includes(s.status)));
 		if (this.nearby) {
 			this.nearby.hidden = false;
 			this.nearby.disabled = !this.stopFeatures?.length || zoom < BUS_ZOOM.stops;
@@ -2308,7 +2339,7 @@ var BusLayer = class {
 		const chosen = new Set(this.chosenIds()), approximate = this.visible.some((v) => chosen.has(v.route.id) && v.route.approximate), mock = this.mode === "mock" || [...this.fleet.values()].some((b) => b.mock);
 		const notice = this.status || (mock ? tr("버스 예시 데이터 · 실제 운행 정보 아님") : delayed ? tr("버스 위치 갱신 지연") : "");
 		this.notice.textContent = [notice, approximate ? notice ? tr("정류장 연결선") : tr("버스 · 정류장 연결선") : ""].filter(Boolean).join(" · ");
-		this.notice.hidden = !(this.enabled || chosen.size || this.journeyLegs.length) || !this.active() || !this.notice.textContent;
+		this.notice.hidden = !(chosen.size || this.journeyLegs.length || mock && this.nearbyOn()) || !this.active() || !this.notice.textContent;
 	}
 	destroy() {
 		if (this.disposed) return;
