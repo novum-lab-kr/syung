@@ -397,6 +397,7 @@ export class CityViaduct {
   declare gl:WebGL2RenderingContext | null; declare broken:boolean; declare rgb:Map<string, number[]>;
   declare levels:Map<string, number> | null; declare levelsVersion:number; declare exitLayouts:Map<string, PlacedLayout>;
   declare probeChecked:ViaductEdge[] | null;   // deckProbe: 이 간선 목록의 rowsOf(선로 모양이 바뀌었나)를 지금 동기 실행 안에서 이미 확인했다 — microtask 에서 null
+  declare stairGen:number;   // stairMemo 를 비울 때마다 1 씩 — hasStair 답을 기억해 쓰는 쪽(출구 기둥)이 다시 물을 때를 안다
   declare stairMemo:Map<string, Map<number, Map<number, boolean | undefined>>>;   // 역 id → 경도 → 위도(소수를 글자로 바꾼 열쇠는 매 장 출구마다 만드느라 밀 때 JS 의 4% — 2026-12-23). hasStair 결과(출구 기둥이 프레임마다 출구마다 묻는다) — 계단 조각('ex:')이 생기거나 지워질 때 비운다
   declare gapFn:((line:string, lo:number, hi:number) => Range[] | null) | null; declare gapV:number | undefined;
   declare lineSteps:Map<string, number> | undefined; declare focus:Focus | null | undefined; declare nbr:Map<string, number> | undefined;
@@ -408,7 +409,7 @@ export class CityViaduct {
   declare pierTries:number | undefined; declare exitTries:number | undefined;
   constructor({ pack = SEOUL as ViaductPack, net }:{ pack?:ViaductPack; net?:ViaductNet } = {}) {
     this.pack = pack; this.V = V_OF(pack); this.net = net!; this.cache = new Map(); this.plats = new Map(); this.bytes = 0; this.frame = 0; this.stats = {}; this.edges = null; this.edgeIndex = null; this.gl = null; this.broken = false; this.rgb = new Map();
-    this.levels = null; this.levelsVersion = 0; this.exitLayouts = new Map(); this.stairMemo = new Map(); this.probeChecked = null;
+    this.levels = null; this.levelsVersion = 0; this.exitLayouts = new Map(); this.stairMemo = new Map(); this.stairGen = 0; this.probeChecked = null;
   }
   get railM() { return this.V.railHeightM }
   // 조선 모드 ↔ 심시티: 팩만 바꾼다. 두 팩의 치수가 같아서(조선 팩은 색 · aqueduct 만 덧쓴다) 지은 조각은 그대로 쓰고 색만 새로
@@ -645,9 +646,9 @@ export class CityViaduct {
   put(k:string, data:Float32Array):Piece {
     const gl = this.gl!, vao = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     for (const [loc, n, off] of ATTRS) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, STRIDE * 4, off * 4) } gl.bindVertexArray(null);
-    const a:Piece = { vao, b, n: data.length / STRIDE, bytes: data.byteLength, f: this.frame, gapV: this.gapV }; this.cache.set(k, a); this.bytes += a.bytes; if (k.startsWith('ex:')) this.stairMemo.clear(); return a;
+    const a:Piece = { vao, b, n: data.length / STRIDE, bytes: data.byteLength, f: this.frame, gapV: this.gapV }; this.cache.set(k, a); this.bytes += a.bytes; if (k.startsWith('ex:')) this.stairsChanged(); return a;
   }
-  del(k:string) { const a = this.cache.get(k); if (!a) return; this.gl!.deleteVertexArray(a.vao); this.gl!.deleteBuffer(a.b); this.bytes -= a.bytes; this.cache.delete(k); if (k.startsWith('ex:')) this.stairMemo.clear() }
+  del(k:string) { const a = this.cache.get(k); if (!a) return; this.gl!.deleteVertexArray(a.vao); this.gl!.deleteBuffer(a.b); this.bytes -= a.bytes; this.cache.delete(k); if (k.startsWith('ex:')) this.stairsChanged() }
   // 보정하지 않은 노선색(상판이 끊기는 모드의 축소 화면 띠 — 솟은 선로 층이 쓰는 색과 같은 값)
   lineRaw(line:string):number[] { const k = line + ':raw'; let c = this.rgb.get(k); if (!c) { c = hexRgb(this.net.colors[line] || '#888888'); this.rgb.set(k, c) } return c }
   lineRGB(line:string, theme:Theme):number[] { const k = line + theme; let c = this.rgb.get(k); if (!c) { c = toneRGB(hexRgb(this.net.colors[line] || '#888888'), this.pack, 'simcity', theme); this.rgb.set(k, c) } return c }
@@ -770,12 +771,14 @@ export class CityViaduct {
     const edges = this.edgeList(), checked = this.probeChecked === edges;
     if (!checked) { this.probeChecked = edges; queueMicrotask(() => { this.probeChecked = null }) }
     for (const e of edges) { const rows = checked && e.rows ? e.rows : this.rowsOf(e), half = (W.lane + W.body * .5 + this.V.marginPx + Math.abs(e.eo || 0)) * mpp; if (rows.length < 2 || !near(e.box, half)) continue;
-      for (let i = 1; i < rows.length; i++) { const a = rows[i - 1]!, b = rows[i]!; if (near([Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)], half)) segs.push([[a.x, a.y], [b.x, b.y], half]) } }
+      const x0 = x - r - half, x1 = x + r + half, y0 = y - r - half, y1 = y + r + half;   // near 와 같은 셈(점마다 상자 배열을 만들지 않는다)
+      for (let i = 1; i < rows.length; i++) { const a = rows[i - 1]!, b = rows[i]!; if ((a.x < x0 && b.x < x0) || (a.x > x1 && b.x > x1) || (a.y < y0 && b.y < y0) || (a.y > y1 && b.y > y1)) continue; segs.push([[a.x, a.y], [b.x, b.y], half]) } }
     const plat = platformEdgeM(z, bp, this.pack);
     for (const [k, rect] of this.net.rects || []) { const g = this.plats.get(k)?.rect === rect ? this.plats.get(k)! : this.platGeom(rect); if (!near(g.box, plat)) continue;
       for (let i = 1; i < g.rows.length; i++) segs.push([[g.rows[i - 1]!.x, g.rows[i - 1]!.y], [g.rows[i]!.x, g.rows[i]!.y], plat]) }
     return (px, py, m = 0) => { for (const [a, b, h] of segs) if (pointSegmentDistance([px, py], a, b) < h + m) return true; return false };
   }
+  stairsChanged():void { this.stairMemo.clear(); this.stairGen++ }
   // does this exit (of station id, at lon/lat) have a stair standing? true / false (none placed, or blocked) / undefined (not laid out yet)
   hasStair(id:number | string, lon:number, lat:number):boolean | undefined {
     const key = String(id); let byLon = this.stairMemo.get(key); if (!byLon) this.stairMemo.set(key, byLon = new Map());

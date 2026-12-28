@@ -20,7 +20,8 @@ export const laneCount = (width:number, oneway:boolean):number => oneway ? (widt
 const MIN_CARRIAGE = 2.5;   // 차가 다니는 폭의 바닥(m) — 이보다 좁게 재지면 이 값
 
 export interface RoadArea { rings:XY[][]; w:number; box:[number, number, number, number] }
-export interface RoadAreaIndex { areas:RoadArea[]; grid:Map<number, number[]>; cell:number }
+// flat: 면마다 고리를 [x, y, x, y …] 로 편 것(안 판정이 점마다 도니 배열 속 배열을 거치지 않게 — 처음 물을 때 만든다)
+export interface RoadAreaIndex { areas:RoadArea[]; grid:Map<number, number[]>; cell:number; flat:(Float64Array[] | undefined)[] }
 // area: 가장 길게 지난 면 번호 · off: 차도 가운데가 선에서 비켜난 거리(m) · outer: 인도가 있는 쪽(0 = 양쪽, ±1 = 한쪽만).
 //  off · outer 의 + 는 선 방향(점 차례) (dx, dy) 의 (−dy, dx) 쪽 — city/traffic.mts poseAt 의 offset 과 같은 쪽(지도 타일 좌표로는 선 방향 오른쪽)
 export interface MeasuredRoad { width:number; sidewalk:number; total:number; half:boolean; area:number; off:number; outer:number }
@@ -40,25 +41,36 @@ export function roadAreaIndex(polys:Iterable<{ rings:XY[][]; w:number }>):RoadAr
       const k = key(cx, cy); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(id);
     }
   }
-  return { areas, grid, cell: CELL };
+  return { areas, grid, cell: CELL, flat: [] };
 }
 
 // 점이 면 안인가(짝홀 — 구멍 고리도 같이 센다)
-function inside(x:number, y:number, rings:XY[][]):boolean {
+function inside(x:number, y:number, rings:readonly Float64Array[]):boolean {
   let hit = false;
-  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const yi = r[i]![1]!, yj = r[j]![1]!;
-    if ((yi > y) !== (yj > y) && x < (r[j]![0]! - r[i]![0]!) * (y - yi) / (yj - yi) + r[i]![0]!) hit = !hit;
+  for (const r of rings) {
+    let xj = r[r.length - 2]!, yj = r[r.length - 1]!;
+    for (let i = 0; i < r.length; i += 2) {
+      const xi = r[i]!, yi = r[i + 1]!;
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
+      xj = xi; yj = yi;
+    }
   }
   return hit;
 }
+function flatRings(index:RoadAreaIndex, id:number):Float64Array[] {
+  return index.flat[id] ??= index.areas[id]!.rings.map(ring => { const out = new Float64Array(ring.length * 2); ring.forEach((pt, i) => { out[i * 2] = pt[0]!; out[i * 2 + 1] = pt[1]! }); return out });
+}
 // 그 점을 담은 면 번호(여럿이면 w 가 큰 것 — 구 경계에서 겹친 면) · 없으면 -1
 export function areaAt(index:RoadAreaIndex, x:number, y:number):number {
-  let best = -1;
-  for (const id of index.grid.get(key(Math.floor(x / index.cell), Math.floor(y / index.cell))) || []) {
+  return areaIn(index, index.grid.get(key(Math.floor(x / index.cell), Math.floor(y / index.cell))), x, y);
+}
+// 그 격자 칸의 면들 가운데서(면이 없는 칸은 undefined). 지금 답보다 w 가 크지 않은 면은 안인지 볼 것도 없다
+function areaIn(index:RoadAreaIndex, ids:readonly number[] | undefined, x:number, y:number):number {
+  let best = -1, wide = 0; if (!ids) return best;
+  for (const id of ids) {
     const A = index.areas[id]!, b = A.box;
-    if (x < b[0] || x > b[2] || y < b[1] || y > b[3] || !inside(x, y, A.rings)) continue;
-    if (best < 0 || A.w > index.areas[best]!.w) best = id;
+    if ((best >= 0 && !(A.w > wide)) || x < b[0] || x > b[2] || y < b[1] || y > b[3] || !inside(x, y, flatRings(index, id))) continue;
+    best = id; wide = A.w;
   }
   return best;
 }
@@ -69,11 +81,13 @@ function mainArea(index:RoadAreaIndex, pts:readonly XY[]):number {
   const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]![0]! - pts[i - 1]![0]!, pts[i]![1]! - pts[i - 1]![1]!));
   const len = cum[cum.length - 1]!; if (!(len > 0)) return -1;
   const trim = Math.min(12, len / 4), count = new Map<number, number>();
-  let seg = 1;
+  let seg = 1, cellX = NaN, cellY = NaN, ids:readonly number[] | undefined;   // 점 간격(4 m)이 칸(40 m)보다 짧아 앞 점과 같은 칸이 많다 — 칸을 다시 찾지 않는다
   for (let s = trim; s <= len - trim + 1e-9; s += STEP) {
     while (seg < pts.length - 1 && cum[seg]! < s) seg++;
     const a = pts[seg - 1]!, b = pts[seg]!, span = cum[seg]! - cum[seg - 1]! || 1, u = (s - cum[seg - 1]!) / span;
-    const id = areaAt(index, a[0]! + (b[0]! - a[0]!) * u, a[1]! + (b[1]! - a[1]!) * u);
+    const x = a[0]! + (b[0]! - a[0]!) * u, y = a[1]! + (b[1]! - a[1]!) * u, cx = Math.floor(x / index.cell), cy = Math.floor(y / index.cell);
+    if (cx !== cellX || cy !== cellY) { cellX = cx; cellY = cy; ids = index.grid.get(key(cx, cy)) }
+    const id = areaIn(index, ids, x, y);
     if (id >= 0) count.set(id, (count.get(id) || 0) + 1);
   }
   let best = -1, most = 0;

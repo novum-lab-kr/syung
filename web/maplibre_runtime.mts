@@ -274,8 +274,8 @@ function cityGeom(line:string,a:number,b:number):Geom{
   g=snappedGeom(line,a,b);known.set(pair,g);return g;
 }
 // cityGeom 의 빠른 길: 고가가 프레임마다 구간 수백 개를 묻는데 그때마다 글자 열쇠를 만들지 않게, 노선 → 두 역 번호를 합친 숫자로 찾는다.
-// 도형의 주인은 edgeGeom 이라 edgeGeom 을 비우는 곳에서 같이 비운다. 역 번호는 STATION_IDS 보다 작은 정수라 서로 다른 구간이 같은 숫자가 되지 않는다(tests/train_canvas_memo)
-const STATION_IDS=1e6,CITY_GEOMS_MAX=1000,cityGeoms=new Map<string,Map<number,Geom>>();   // CITY_GEOMS_MAX: 노선마다 기억하는 구간 수(노선의 구간은 많아야 백여 개)
+// 도형의 주인은 edgeGeom 이라 edgeGeom 을 비우는 곳에서 같이 비운다. 역 번호는 STATION_IDS 보다 작은 정수라 서로 다른 구간이 같은 숫자가 되지 않고, 32768² = 2^30 이라 열쇠가 늘 작은 정수(Smi)다 — 넘으면 찾을 때마다 소수로 다뤄 느리다(tests/train_canvas_memo)
+const STATION_IDS=32768,CITY_GEOMS_MAX=1000,cityGeoms=new Map<string,Map<number,Geom>>();   // CITY_GEOMS_MAX: 노선마다 기억하는 구간 수(노선의 구간은 많아야 백여 개)
 function snappedGeom(line:string,a:number,b:number):Geom{const lo=Math.min(a,b),hi=Math.max(a,b),sn=cityViaduct.snapped(line,lo,hi);if(!sn)return realGeom(line,a,b);const id=`s:${line}:${lo}:${hi}`;let g=edgeGeom.get(id) as Geom|undefined;if(g)return g;g=withCum(sn.map(c=>maplibregl.MercatorCoordinate.fromLngLat(c)));edgeGeom.set(id,g);return g}
 function basicDrawGeom(line:string,a:number,b:number):Geom{
   const lo=Math.min(a,b),hi=Math.max(a,b),track=basicTrack(line,lo,hi);if(!track.shifted)return cityGeom(line,a,b);

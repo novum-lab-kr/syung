@@ -32,7 +32,8 @@ export interface Edge {
   id:number; cell:string; xs:Float64Array; ys:Float64Array; cum:Float64Array; len:number; cls:string; oneway:number; level:number; width:number;
   lanes:number; speed:number; sidewalk:number; ramp:boolean; shift?:number; kerbSide?:number; a:GraphNode; b:GraphNode; box:Box; q:Car[];
 }
-export interface Cell { key:string; edges:Edge[]; box:Box }
+// reach: 이 칸 간선들이 실제로 차지하는 상자(step 이 화면 밖 칸을 통째로 거른다)
+export interface Cell { key:string; edges:Edge[]; box:Box; reach:Box }
 // 격자에 넣는 선분 하나(교차 찾기)
 interface Seg { li:number; si:number; ax:number; ay:number; bx:number; by:number; level:number; idx:number }
 export interface Pose { x:number; y:number; fx:number; fy:number }
@@ -126,7 +127,7 @@ export class RoadGraph {
         if (u <= 1e-6 || u >= 1 - 1e-6) continue; if (Math.hypot(s.ax + ex * u - P[0], s.ay + ey * u - P[1]) <= SNAP) addSplit(s.li, s.si, u) } } });
     yield;
     // cut and make edges
-    const edges:Edge[] = [], touched = new Set<GraphNode>(), cell:Cell = { key, edges, box };
+    const edges:Edge[] = [], touched = new Set<GraphNode>(), cell:Cell = { key, edges, box, reach: [Infinity, Infinity, -Infinity, -Infinity] }, reach = cell.reach;
     this.cells.set(key, cell);   // 간선을 만들기 전에 등록한다 — 중간에 멈춰 칸을 버려도 removeCell 이 만든 간선을 모두 걷는다
     L.forEach((ln, li) => {
       const S = splits[li]!.sort((a, b) => a[0] - b[0] || a[1] - b[1]), pieces:LinePt[][] = [[ln.pts[0]!]];
@@ -143,7 +144,7 @@ export class RoadGraph {
         if (pts[0]![2]) a.boundary = true; if (pts[pts.length - 1]![2]) b.boundary = true;
         let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity; for (let i = 0; i < pts.length; i++) { bx0 = Math.min(bx0, xs[i]!); by0 = Math.min(by0, ys[i]!); bx1 = Math.max(bx1, xs[i]!); by1 = Math.max(by1, ys[i]!) }
         const e:Edge = { id: ++this._id, cell: key, xs, ys, cum, len, cls: ln.cls, oneway: ln.oneway || 0, level: ln.level || 0, width: ln.width, lanes: ln.lanes || 1, speed: ln.speed || 8, sidewalk: ln.sidewalk || 0, ramp: !!ln.ramp, shift: ln.shift || 0, kerbSide: ln.kerbSide || 0, a, b, box: [bx0, by0, bx1, by1], q: [] };
-        a.out.push({ e, end: 0 }); b.out.push({ e, end: 1 }); edges.push(e); this.edges.add(e); touched.add(a); touched.add(b);
+        a.out.push({ e, end: 0 }); b.out.push({ e, end: 1 }); edges.push(e); this.edges.add(e); reach[0] = Math.min(reach[0], bx0); reach[1] = Math.min(reach[1], by0); reach[2] = Math.max(reach[2], bx1); reach[3] = Math.max(reach[3], by1); touched.add(a); touched.add(b);
       }
     });
     yield;
@@ -203,8 +204,8 @@ const KIND_W = [.8, .2];   // sedan, SUV (pack.suvRatio overrides)
 export function visibleRanges(e:{ xs:ArrayLike<number>; ys:ArrayLike<number>; cum:ArrayLike<number> }, [x0, y0, x1, y1]:Box):Visible {
   const xs = e.xs, ys = e.ys, cum = e.cum, r:[number, number][] = []; let len = 0;
   for (let i = 1; i < xs.length; i++) {
-    const ax = xs[i - 1]!, ay = ys[i - 1]!, dx = xs[i]! - ax, dy = ys[i]! - ay; let t0 = 0, t1 = 1, ok = true;   // Liang–Barsky
-    for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]] as const) { if (p === 0) { if (q < 0) { ok = false; break } continue } const t = q / p; if (p < 0) { if (t > t1) { ok = false; break } if (t > t0) t0 = t } else { if (t < t0) { ok = false; break } if (t < t1) t1 = t } }
+    const ax = xs[i - 1]!, ay = ys[i - 1]!, dx = xs[i]! - ax, dy = ys[i]! - ay; let t0 = 0, t1 = 1, ok = true;   // Liang–Barsky (네 변 — 매 장 화면 안 선분마다 도니 배열을 만들지 않는다)
+    for (let side = 0; side < 4; side++) { const p = side === 0 ? -dx : side === 1 ? dx : side === 2 ? -dy : dy, q = side === 0 ? ax - x0 : side === 1 ? x1 - ax : side === 2 ? ay - y0 : y1 - ay; if (p === 0) { if (q < 0) { ok = false; break } continue } const t = q / p; if (p < 0) { if (t > t1) { ok = false; break } if (t > t0) t0 = t } else { if (t < t0) { ok = false; break } if (t < t1) t1 = t } }
     if (!ok) continue; const L = cum[i]! - cum[i - 1]!, s0 = cum[i - 1]! + t0 * L, s1 = cum[i - 1]! + t1 * L; if (s1 <= s0) continue;
     if (r.length && Math.abs(r[r.length - 1]![1] - s0) < 1e-6) r[r.length - 1]![1] = s1; else r.push([s0, s1]); len += s1 - s0;
   }
@@ -248,7 +249,9 @@ export class TrafficSim {
     const [x0, y0, x1, y1] = box, W = x1 - x0, H = y1 - y0, far = [x0 - Math.max(300, W * .75), y0 - Math.max(300, H * .75), x1 + Math.max(300, W * .75), y1 + Math.max(300, H * .75)];
     // the streets in view and how many cars they call for
     const vis:[Edge, Visible][] = []; let want = 0;
-    for (const e of G.edges) { if (e.level < 0 || e.box[2] < x0 || e.box[0] > x1 || e.box[3] < y0 || e.box[1] > y1) continue; const d = this.per100[e.cls] || 0; if (!d || e.len < 2 * this.clearance + 6) continue; const V = visibleRanges(e, box); if (!V.len) continue; vis.push([e, V]); want += V.len / 100 * d }   // only the part of each street that is in view counts (and gets the cars)
+    // 화면 둘레 길은 수천이라 칸(cell)부터 거른다. 칸마다 간선을 한 번에 넣으니 칸 차례 → 칸 안 차례가 G.edges 의 차례와 같다(차를 놓는 난수의 쓰임이 그대로)
+    for (const { edges, reach } of G.cells.values()) { if (reach[2] < x0 || reach[0] > x1 || reach[3] < y0 || reach[1] > y1) continue;
+      for (const e of edges) { if (e.level < 0 || e.box[2] < x0 || e.box[0] > x1 || e.box[3] < y0 || e.box[1] > y1) continue; const d = this.per100[e.cls] || 0; if (!d || e.len < 2 * this.clearance + 6) continue; const V = visibleRanges(e, box); if (!V.len) continue; vis.push([e, V]); want += V.len / 100 * d } }   // only the part of each street that is in view counts (and gets the cars)
     const target = Math.min(cap, Math.round(want * fade));
     // move
     const busy:Edge[] = [];   // 차가 있는 길만(화면 둘레 길은 수천인데 차는 많아야 몇백) — e.q 는 이 step 안에서만 쓰고 끝에서 비운다

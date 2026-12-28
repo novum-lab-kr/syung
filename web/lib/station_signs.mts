@@ -143,9 +143,10 @@ function bubblePath(ctx:Ctx, x:number, top:number, w:number, h:number) {
 // 이름 글자는 늘 같은 글꼴 크기(TEXT_PX)로 재고, 그릴 때 변환으로 키워요. 원근 때문에 글자 크기가 매 장 달라서 크기를 글꼴에 넣으면
 // 크롬이 measureText · fillText 마다 글자를 새로 놓았어요(둘 중 하나만 빼면 남은 쪽이 같은 일을 해요 — 고정 글꼴은 약 10분의 1).
 // 폭 · 높이는 크기에 비례해요(5~30px 에서 폭 차이 0.08px 안). SIGN_FONT 는 늦게 실리는 웹폰트가 아니라 다시 잴 일이 없어요.
-interface NameSize { width:number; ascent:number; descent:number }   // 글자 크기 1px 당 값
-const TEXT_PX = 14, TEXT_FONT = `700 ${TEXT_PX}px ${SIGN_FONT}`, nameSizes = new WeakMap<Ctx, Map<string, NameSize>>();
-function nameSize(ctx:Ctx, name:string):NameSize {
+export interface NameSize { width:number; ascent:number; descent:number }   // 글자 크기 1px 당 값
+export const TEXT_PX = 14;
+const TEXT_FONT = `700 ${TEXT_PX}px ${SIGN_FONT}`, nameSizes = new WeakMap<Ctx, Map<string, NameSize>>();
+export function nameSize(ctx:Ctx, name:string):NameSize {
   let sizes = nameSizes.get(ctx); if (!sizes) nameSizes.set(ctx, sizes = new Map());
   let found = sizes.get(name);
   if (!found) {

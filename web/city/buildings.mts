@@ -1667,29 +1667,34 @@ export class CityBuildings {
     return out;
   }
   // the chunk's screen box against a box in NDC (x0,y0,x1,y1): false only when every corner is in front of the camera and the boxes miss
+  // (상자는 모서리를 볼수록 커지기만 한다 — 닿은 순간 true. 곱셈은 모서리마다 되풀이하지 않게 먼저, 더하는 차례는 그대로)
   hitsBox(M:ArrayLike<number>, c:BoxLike, zs:number, U:number[]) {
+    const top = c.zmax * zs, u0 = U[0]!, v0 = U[1]!, u1 = U[2]!, v1 = U[3]!;
+    const m0 = M[0]!, m1 = M[1]!, m3 = M[3]!, m4 = M[4]!, m5 = M[5]!, m7 = M[7]!, m8 = M[8]!, m9 = M[9]!, m11 = M[11]!, m12 = M[12]!, m13 = M[13]!, m15 = M[15]!;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < 8; i++) {
-      const x = i & 1 ? c.x1 : c.x0, y = i & 2 ? c.y1 : c.y0, z = i & 4 ? c.zmax * zs : 0, w = M[3]! * x + M[7]! * y + M[11]! * z + M[15]!;
+      const x = i & 1 ? c.x1 : c.x0, y = i & 2 ? c.y1 : c.y0, z = i & 4 ? top : 0, w = m3 * x + m7 * y + m11 * z + m15;
       if (w <= 1e-9) return true;
-      const nx = (M[0]! * x + M[4]! * y + M[8]! * z + M[12]!) / w, ny = (M[1]! * x + M[5]! * y + M[9]! * z + M[13]!) / w;
+      const nx = (m0 * x + m4 * y + m8 * z + m12) / w, ny = (m1 * x + m5 * y + m9 * z + m13) / w;
       if (nx < x0) x0 = nx; if (nx > x1) x1 = nx; if (ny < y0) y0 = ny; if (ny > y1) y1 = ny;
+      if (!(x1 < u0 || x0 > u1 || y1 < v0 || y0 > v1)) return true;
     }
-    return !(x1 < U[0]! || x0 > U[2]! || y1 < U[1]! || y0 > U[3]!);
+    return false;
   }
   // the chunk's box against the clip volume: out when all eight corners lie beyond one plane; a box with a
   // corner behind the camera is kept (its plane tests mean nothing there)
+  // (앞에 있는 모서리들이 함께 넘은 면이 하나도 없어진 순간 나머지와 상관없이 true — 화면 안 조각은 대개 첫 모서리에서 끝난다)
   inView(M:ArrayLike<number>, c:BoxLike, zs:number) {
+    const top = c.zmax * zs, m0 = M[0]!, m1 = M[1]!, m2 = M[2]!, m3 = M[3]!, m4 = M[4]!, m5 = M[5]!, m6 = M[6]!, m7 = M[7]!, m8 = M[8]!, m9 = M[9]!, m10 = M[10]!, m11 = M[11]!, m12 = M[12]!, m13 = M[13]!, m14 = M[14]!, m15 = M[15]!;
     let out = 31, behind = 0;
     for (let i = 0; i < 8; i++) {
-      const x = i & 1 ? c.x1 : c.x0, y = i & 2 ? c.y1 : c.y0, z = i & 4 ? c.zmax * zs : 0;
-      const w = M[3]! * x + M[7]! * y + M[11]! * z + M[15]!;
+      const x = i & 1 ? c.x1 : c.x0, y = i & 2 ? c.y1 : c.y0, z = i & 4 ? top : 0, w = m3 * x + m7 * y + m11 * z + m15;
       if (w <= 0) { behind++; continue }
-      const cx = M[0]! * x + M[4]! * y + M[8]! * z + M[12]!, cy = M[1]! * x + M[5]! * y + M[9]! * z + M[13]!, cz = M[2]! * x + M[6]! * y + M[10]! * z + M[14]!;
+      const cx = m0 * x + m4 * y + m8 * z + m12, cy = m1 * x + m5 * y + m9 * z + m13, cz = m2 * x + m6 * y + m10 * z + m14;
       let o = 0; if (cx < -w) o |= 1; if (cx > w) o |= 2; if (cy < -w) o |= 4; if (cy > w) o |= 8; if (cz > w) o |= 16;
-      out &= o;
+      out &= o; if (out === 0) return true;
     }
-    return behind === 8 ? false : behind > 0 ? true : out === 0;
+    return behind > 0 && behind < 8;
   }
   // for the report / tests
   info() { const t = [...this.tiles.values()]; return { workers: this.workers ? this.workers.length : null, through: this.through.size, tiles: t.length, ready: t.filter(e => e.state === 'ready').length, visible: this.visible.length, buildings: t.reduce((s, e) => s + (e.mesh?.count || 0), 0), bytes: t.reduce((s, e) => s + (e.bytes || 0), 0), ...this.stats } }

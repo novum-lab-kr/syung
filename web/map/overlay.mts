@@ -247,7 +247,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
     else if(night||festoon){night?.dispose(gl);night=null;festoon?.dispose(gl);festoon=null;if(window.__subwayWebGL)delete window.__subwayWebGL.festoon}   // 낮 · 다른 모드: 밤 층 · 축제 전구 GL 을 치운다
     if(S.city.xray&&live.cityBuildings)live.cityBuildings.drawGlass(gl,pd.mainMatrix);   // city-build: 심시티 x-ray — the buildings hiding a station or a train, as glass over what was drawn behind them
     {const n=live.night;if(n.bloom&&live.NightBloom){if(!bloom){bloom=new live.NightBloom();bloom.init(gl)}const B={...n.N.bloom,...n.N.bloom.overlay,...live.bloomTune};bloom.render(gl,{strength:B.strength,threshold:B.threshold,knee:B.knee,levels:B.levels,tint:B.tint?[1,3,5].map(i=>parseInt(B.tint!.slice(i,i+2),16)/255):[1,1,1]})}else if(bloom){bloom.dispose(gl);bloom=null}}   // 밤 빛 번짐(도시 모드 · 다크): 3D(가로등 · 차 불빛 · 고가 · 롤코 전구 · 불꽃)를 다 그린 뒤, 출구 기둥 · 이름표 전에. 지도 캔버스(건물 창)는 본체의 custom layer 가 따로   // city-build: 심시티 x-ray — the buildings hiding a station or a train, as glass over what was drawn behind them
-    if(!journeyMap.subwayOff){const fitM=fitStand()?exitPillars.clearM(map.getZoom()):0;exitPillars.render(gl,pd.mainMatrix,m.clientWidth,m.clientHeight,c.width/Math.max(1,m.clientWidth),cityOn()&&drawn,cityOn()&&cityLife?(id,lon,lat)=>cityViaduct.hasStair(id,lon,lat)?null:fitM?cityLife!.spotAt(lon,lat,fitM,true):cityLife!.exitSpot(lon,lat):null)}   // above the trains   // city-life: 심시티 too: behind the (opaque) buildings and the viaduct
+    if(!journeyMap.subwayOff){const fitM=fitStand()?exitPillars.clearM(map.getZoom()):0;exitPillars.render(gl,pd.mainMatrix,m.clientWidth,m.clientHeight,c.width/Math.max(1,m.clientWidth),cityOn()&&drawn,cityOn()&&cityLife?(id,lon,lat)=>cityViaduct.hasStair(id,lon,lat)?null:fitM?cityLife!.spotAt(lon,lat,fitM,true):cityLife!.exitSpot(lon,lat):null,spotStamp(fitM))}   // above the trains   // city-life: 심시티 too: behind the (opaque) buildings and the viaduct
     if(rider.ride&&park&&layer.c88ride?.n){   // 롤코 1인칭: 내 칸은 맨 마지막에, 깊이를 비우고 눈앞 10 cm 까지 그린다(지도는 기본에 가까운 가까운 면 — RIDE_NEAR_M)
       const ppm=512*2**RIDE_ZOOM*maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits();
       gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);layer.c88ride.draw(gl,nearMatrix(pd.mainMatrix,COCKPIT_NEAR_M*ppm),layer.ox,layer.oy,{...layer.c88o,part:'body',occlude:0})}
@@ -308,6 +308,11 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
   const fitStand=()=>cityOn()&&live.settings.map.buildings==='kr';
   let exitIds:{ of:object; by:Map<string, string> } | null=null;   // 출구 좌표 → 역 id(고가 계단이 내려오는 출구인지 hasStair 가 id 로 묻는다)
   const exitId=(lon:number,lat:number)=>{const E=exitPillars.d.getExits();if(exitIds?.of!==E){const by=new Map<string, string>();for(const [id,list] of Object.entries(E))for(const [x,y] of list as unknown as XY[])by.set(x+','+y,id);exitIds={of:E,by}}return exitIds.by.get(lon+','+lat)};
+  // 출구 자리 답(hasStair · spotAt · exitSpot)이 그대로인 동안 같은 객체: 셋 다 도시 생활의 칸(spotGen) · 고가 계단(stairGen) · 기둥 폭(fitM)이 바뀔 때만 달라진다.
+  // 답을 출구 줄에 붙여 두면(ExitPillars.render) 매 장 출구마다 소수 열쇠 Map 을 다섯 번 찾지 않는다
+  let stampOf:{ life:CityLife | null; spots:number; stairs:number; fitM:number } | null=null;
+  const spotStamp=(fitM:number)=>{const spots=cityLife?.spotGen??-1,stairs=cityViaduct.stairGen;
+    if(!stampOf||stampOf.life!==cityLife||stampOf.spots!==spots||stampOf.stairs!==stairs||stampOf.fitM!==fitM)stampOf={life:cityLife,spots,stairs,fitM};return stampOf};
   // avoid: 더 피할 자리 — 버스 층이 정류장 기둥에 차도를 넘긴다(CityLife.spotAt)
   const standAt=(kind:'exit'|'stop',lngLat:readonly number[],zoom:number,avoid:SpotAvoid | null=null):XY | null=>{
     if(!cityLife||!fitStand())return null;const lon=lngLat[0]!,lat=lngLat[1]!;

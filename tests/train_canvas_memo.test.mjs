@@ -133,7 +133,7 @@ test('구간 도형: 숫자 열쇠가 겹치지 않고 · 선로 자료를 새�
   assert.ok(stationIds.length > 600 && stationIds.every(id => Number.isInteger(id) && id >= 0 && id < limit), '역 번호가 열쇠 자리 안의 정수');
   const top = Math.max(...stationIds), used = new Set(); for (let lo = 0; lo <= top; lo++) for (let hi = lo; hi <= top; hi++) used.add(lo * limit + hi);
   assert.equal(used.size, (top + 1) * (top + 2) / 2);
-  assert.ok(Number.isSafeInteger((limit - 1) * limit + limit - 1));
+  assert.ok((limit - 1) * limit + limit - 1 < 2 ** 30, '열쇠가 작은 정수(Smi) 안');
   const cityGeom = run('cityGeom'), first = cityGeom('가', 1, 2);
   context.bend = 5; run(part('edgeGeom.clear();', 'coasterMotion.clear();'));   // 본체 shapesReady 가 비우는 그 줄
   assert.notEqual(cityGeom('가', 1, 2), first); assert.equal(cityGeom('가', 1, 2).pts[0].y, 5);

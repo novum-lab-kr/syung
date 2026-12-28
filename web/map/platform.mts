@@ -238,7 +238,11 @@ const PILLAR_PX=[[16,11,22],[18,17,38]] as [number, number, number][];   // [zoo
 // grey: a slightly dark grey by day; lighter at night so the pillar stands off the dark map
 const PILLAR_STYLE={ink:[1,1,1],inkOnLight:[.08,.08,.08],cap:1,grey:{light:[.4,.42,.44],dark:[.56,.59,.62]},segs:[[0,.38,'grey'],[.38,1,1,1]] as [number, number, number[] | 1 | 'grey', number?][]};   // 노선색 면에 흰 번호(밝은 노선색이면 검은 번호), 아래만 회색 기둥
 const SPOT_MOVE_M=30,NEAR_SQUARE=[[-1,-1],[1,-1],[1,1],[-1,1]] as const;   // 도시 모드가 출구 기둥을 옮기는 가장 먼 거리(25 m)에 여유 · 그 둘레 네모 꼭짓점
-interface FlatExit { id:string; row:Exits[string][number]; raw:XY; station:MapStation | undefined }
+// place: 좌표 글자(exitCol 열쇠) · group: 가까운 출구 묶음 · stamp · moved: 옮긴 자리의 답과 그 답을 물은 때(render 의 stamp)
+interface FlatExit { id:string; row:Exits[string][number]; raw:XY; station:MapStation | undefined; place:string; group:ExitGroup; stamp:object | null; moved:XY | null }
+// 가까운 출구 묶음(mercator 네모 GROUP_M 한 칸)이 차지하는 상자 · off: 이번 장에 통째로 화면 밖인가
+interface ExitGroup { x0:number; y0:number; x1:number; y1:number; off:boolean }
+const GROUP_UNIT=2**-14;   // 묶음 한 칸(mercator · 서울에서 약 1.9 km)
 export class ExitPillars{
   // 필드는 선언만(declare — 실행 코드 없음)
   declare d:ExitPillarDeps; declare look:string; declare p:WebGLProgram; declare attr:Record<PillarAttr, number>; declare uView:WebGLUniformLocation | null; declare uTex:WebGLUniformLocation | null;
@@ -246,7 +250,7 @@ export class ExitPillars{
   declare key:string; declare atlasOf:Exits | null; declare uv:Map<string, number[]>; declare faceTex:WebGLTexture;
   declare verts:Float32Array;   // 꼭짓점을 적는 칸 — 장마다 새로 만들지 않고 되쓴다(모자라면 두 배로)
   // 고른 노선의 출구를 한 줄로 편 것(원래 자리 mercator · 역) — 출구 자료 · 역 자료 · 고른 노선이 바뀔 때만 다시 편다
-  declare flat:{ exits:Exits; stations:readonly MapStation[]; size:number; selected:string; rows:FlatExit[] } | null;
+  declare flat:{ exits:Exits; stations:readonly MapStation[]; size:number; selected:string; rows:FlatExit[]; groups:ExitGroup[] } | null;
   constructor(deps:ExitPillarDeps){this.d=deps;this.flat=null;this.verts=new Float32Array(20*6*256)}
   init(gl:WebGL2RenderingContext){
     const vs=`#version 300 es
@@ -312,14 +316,18 @@ void main(){
   clearM(zoom:number):number{
     const z=Math.min(PILLAR_PX[1]![0],Math.floor(zoom*2)/2),f=Math.max(0,Math.min(1,(z-PILLAR_PX[0]![0])/(PILLAR_PX[1]![0]-PILLAR_PX[0]![0]))),side=PILLAR_PX[0]![1]!+(PILLAR_PX[1]![1]!-PILLAR_PX[0]![1]!)*f;
     return Math.round((side/2*Math.SQRT2*SEOUL_M_PER_PX/2**z+.5)*10)/10}
-  exitRows(exits:Exits,selected:string):FlatExit[]{
+  exitRows(exits:Exits,selected:string):NonNullable<ExitPillars['flat']>{
     const {stations,maplibregl}=this.d,old=this.flat;
-    if(old&&old.exits===exits&&old.stations===stations&&old.size===stations.length&&old.selected===selected)return old.rows;
+    if(old&&old.exits===exits&&old.stations===stations&&old.size===stations.length&&old.selected===selected)return old;
     const byId=new Map<string, MapStation>();for(const station of stations)if(!byId.has(String(station.id)))byId.set(String(station.id),station);
-    const ids=new Set(selected==='all'?Object.keys(exits):stations.filter(s=>s.lines.some(x=>x.name===selected)).map(s=>String(s.id))),rows:FlatExit[]=[];
-    for(const id of ids)for(const row of exits[id]||[])rows.push({id,row,raw:maplibregl.MercatorCoordinate.fromLngLat([row[0],row[1]]),station:byId.get(id)});
-    this.flat={exits,stations,size:stations.length,selected,rows};return rows}
-  render(gl:WebGL2RenderingContext,M:ArrayLike<number>,W:number,H:number,dpr:number,solid=false,spot:((id:string, lon:number, lat:number)=>XY | null)|null=null){   // spot(id, lon, lat): 도시 모드 — 건물 안 · 벽에 붙거나 고가 밑에 찍힌 출구를 옮긴 자리(CityLife.exitSpot, 고가 역 계단이 내려오는 출구는 null = 그대로)
+    const ids=new Set(selected==='all'?Object.keys(exits):stations.filter(s=>s.lines.some(x=>x.name===selected)).map(s=>String(s.id))),rows:FlatExit[]=[],groups=new Map<string, ExitGroup>();
+    for(const id of ids)for(const row of exits[id]||[]){
+      const raw=maplibregl.MercatorCoordinate.fromLngLat([row[0],row[1]]),at=Math.floor(raw.x/GROUP_UNIT)+','+Math.floor(raw.y/GROUP_UNIT);
+      let group=groups.get(at);if(!group)groups.set(at,group={x0:raw.x,y0:raw.y,x1:raw.x,y1:raw.y,off:false});
+      group.x0=Math.min(group.x0,raw.x);group.y0=Math.min(group.y0,raw.y);group.x1=Math.max(group.x1,raw.x);group.y1=Math.max(group.y1,raw.y);
+      rows.push({id,row,raw,station:byId.get(id),place:row[0]+','+row[1],group,stamp:null,moved:null})}
+    return this.flat={exits,stations,size:stations.length,selected,rows,groups:[...groups.values()]}}
+  render(gl:WebGL2RenderingContext,M:ArrayLike<number>,W:number,H:number,dpr:number,solid=false,spot:((id:string, lon:number, lat:number)=>XY | null)|null=null,stamp:object | null=null){   // spot(id, lon, lat): 도시 모드 — 건물 안 · 벽에 붙거나 고가 밑에 찍힌 출구를 옮긴 자리(CityLife.exitSpot, 고가 역 계단이 내려오는 출구는 null = 그대로) · stamp: spot 의 답이 그대로인 동안 같은 객체(출구마다 답을 붙여 두고 다시 묻지 않는다)
     const {map,maplibregl,stations,exitCol,colors,hexRGB3,EXIT_MINZOOM,document}=this.d,exits=this.d.getExits(),selected=this.d.getSelected();
     const z=map.getZoom();if(z<EXIT_MINZOOM||!Object.keys(exits).length)return;
     if(this.p&&this.look!==shaderLook()){gl.deleteProgram(this.p);gl.deleteTexture(this.tex);gl.deleteBuffer(this.b);this.init(gl)}   // 그림체를 바꾸는 모드(lib/shader_look.mts)
@@ -352,11 +360,22 @@ void main(){
     // proj(x,y,0) 이 화면 둘레 안인가 — 같은 셈을 배열 없이(기본 지도는 출구 3012개를 매 장 묻는다 · 2026-12-24)
     const near=(x:number,y:number)=>{const depth=M[3]!*x+M[7]!*y+M[15]!;if(depth<=0)return false;
       const sx=((M[0]!*x+M[4]!*y+M[12]!)/depth+1)/2*W,sy=(1-(M[1]!*x+M[5]!*y+M[13]!)/depth)/2*H;return !(sx<-40||sx>W+40||sy<-60||sy>H+40)};
-    for(const {id,row,raw,station} of this.exitRows(exits,selected)){
+    // 묶음이 통째로 한쪽 바깥이면 그 안 출구는 하나씩 보지 않는다(네 모서리가 한쪽 밖이면 그 안의 점도 밖이다 · 1 px 더 밖이어야 거른다)
+    const {rows,groups}=this.exitRows(exits,selected),pad=spot?R:0;
+    const groupOff=(x0:number,y0:number,x1:number,y1:number)=>{let left=true,right=true,above=true,below=true;
+      for(let i=0;i<4;i++){const px=i&1?x1:x0,py=i&2?y1:y0,depth=M[3]!*px+M[7]!*py+M[15]!;if(depth<=0)return false;
+        const sx=((M[0]!*px+M[4]!*py+M[12]!)/depth+1)/2*W,sy=(1-(M[1]!*px+M[5]!*py+M[13]!)/depth)/2*H;
+        left&&=sx<-41;right&&=sx>W+41;above&&=sy<-61;below&&=sy>H+41;if(!left&&!right&&!above&&!below)return false}
+      return true};
+    for(const group of groups)group.off=groupOff(group.x0-pad,group.y0-pad,group.x1+pad,group.y1+pad);
+    for(const exit of rows){
+      if(exit.group.off)continue;const {id,row,raw,station}=exit;
       if(spot?offScreen(raw.x,raw.y):!near(raw.x,raw.y))continue;
-      const [lon,lat,ref]=row,m=spot?.(id,lon,lat)||raw;if(m!==raw&&!near(m.x,m.y))continue;
+      const [lon,lat,ref]=row;let m=raw;
+      if(spot){if(!stamp||exit.stamp!==stamp){exit.moved=spot(id,lon,lat);exit.stamp=stamp}m=exit.moved||raw}
+      if(m!==raw&&!near(m.x,m.y))continue;
       const b=proj(m.x,m.y,0);if(!b||b[0]!<-40||b[0]!>W+40||b[1]!<-60||b[1]!>H+40)continue;
-      items.push([m,b,String(ref),exitCol.get(lon+','+lat)||hexRGB3(colors[station?.lines[0]?.name as string]||'#52646a')]);
+      items.push([m,b,String(ref),exitCol.get(exit.place)||hexRGB3(colors[station?.lines[0]?.name as string]||'#52646a')]);
     }
     items.sort((a,b)=>a[1]![1]-b[1]![1]);   // far (higher on screen) first, near ones drawn over them
     const Ld=[-.6,.8];   // light from the south-west (map y runs south)

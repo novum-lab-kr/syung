@@ -1,8 +1,8 @@
 // 수채화 모드의 글씨 · 이름표 · 아이콘 · 노선 줄: 손글씨 글꼴(Gaegu Bold — SIL OFL 1.1, 옆의 OFL.txt)과 흔들리는 테두리.
 // 자리 · 크기 셈은 원래 것 그대로(겹침 · 누르기가 맞게) 그림만 바꾸고, 모드를 나가면 고친 것을 모두 되돌린다.
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { SIGN, SIGN_FONT, borderSegments, registerPlaceLook, registerSignLook, routeTextColor, signDimensions, stationLabelName } from '../../lib/station_signs.mts';
-import type { DrawSignOptions, StationSign } from '../../lib/station_signs.mts';
+import { SIGN, SIGN_FONT, TEXT_PX, borderSegments, nameSize, registerPlaceLook, registerSignLook, routeTextColor, signDimensions, stationLabelName } from '../../lib/station_signs.mts';
+import type { DrawSignOptions, NameSize, StationSign } from '../../lib/station_signs.mts';
 import { hatchPattern, strokePattern } from './ground.mts';
 import { CROWD_COLORS } from '../../map/crowd.mts';
 import type { Stroke } from './strokes.mts';
@@ -33,13 +33,24 @@ function handPill(ctx:Ctx, x:number, top:number, width:number, height:number, wo
   for (let i = 0; i <= points.length; i++) { const [px, py] = at(i), [nx, ny] = at(i + 1); if (i) ctx.quadraticCurveTo(px, py, (px + nx) / 2, (py + ny) / 2); else ctx.moveTo((px + nx) / 2, (py + ny) / 2) }
   ctx.closePath();
 }
+// 손글씨 폭 · 높이(글자 크기 1px 당): lib/station_signs nameSize 처럼 고정 글꼴로 이름마다 한 번만 잰다.
+// 이 모양은 글꼴이 실린 뒤(아래 loaded)에만 켜지는 화면 class 안에서만 쓰여, 뒤 글꼴로 잰 값이 남을 일이 없다
+const HAND_FONT = `700 ${TEXT_PX}px ${HAND}`, handSizes = new Map<string, NameSize>();
+function handSize(ctx:Ctx, name:string):NameSize {
+  let found = handSizes.get(name);
+  if (!found) {
+    ctx.font = HAND_FONT; const metrics = ctx.measureText(name);
+    found = { width: metrics.width / TEXT_PX, ascent: metrics.actualBoundingBoxAscent / TEXT_PX, descent: metrics.actualBoundingBoxDescent / TEXT_PX }; handSizes.set(name, found);
+  }
+  return found;
+}
 function drawSigns(ctx:Ctx, signs:Iterable<StationSign>, { dpr = 1, dark = false, alpha = 1, now = 0, still = false }:DrawSignOptions) {
   const tone = TONE[dark ? 'dark' : 'light'], pen = stroke !== 'paint';   // 색 펜(ink)의 이름표 · 아이콘 · 노선 줄은 스케치 펜 그대로
   ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = ctx.lineCap = 'round';
   for (const { x, y, scale, size, rows, phase = 0 } of signs) {
     const letter = size * scale, name = stationLabelName(rows.name), seed = seedOf(name), dots = rows.dots;
-    ctx.font = `700 ${letter}px ${SIGN_FONT}`;   // 상자는 원래 글꼴 폭으로(자리잡이 셈과 같다)
-    const box = signDimensions(ctx.measureText(name).width, size, dots.length, scale), lift = still ? 0 : Math.sin(now / SIGN.bobPeriod * Math.PI * 2 + phase) * SIGN.bob * scale;
+    // 상자는 원래 글꼴 폭으로(자리잡이 셈과 같다)
+    const box = signDimensions(nameSize(ctx, name).width * letter, size, dots.length, scale), lift = still ? 0 : Math.sin(now / SIGN.bobPeriod * Math.PI * 2 + phase) * SIGN.bob * scale;
     const top = y - SIGN.gap * scale - box.height - lift, small = 1 - lift / (SIGN.gap * scale) * .25;
     ctx.globalAlpha = alpha * small;
     const reach = Math.min(box.width * .32, 18 * scale) * small;
@@ -62,12 +73,9 @@ function drawSigns(ctx:Ctx, signs:Iterable<StationSign>, { dpr = 1, dark = false
     });
     ctx.globalAlpha = alpha;
     // 손글씨는 같은 크기에서 작아 보인다 — 상자 안에 드는 만큼만 키운다
-    ctx.font = `700 ${letter * 1.24}px ${HAND}`;
-    const wide = ctx.measureText(name).width, fit = Math.min(1, (box.width - .5 * letter) / wide);
-    if (fit < 1) ctx.font = `700 ${letter * 1.24 * fit}px ${HAND}`;
-    const metrics = ctx.measureText(name);
+    const hand = handSize(ctx, name), wanted = letter * 1.24, tall = Math.min(wanted, (box.width - .5 * letter) / hand.width), grow = tall / TEXT_PX;
     ctx.fillStyle = routeTextColor(dots.length === 1 ? dots[0]!.color : '#141414');
-    ctx.fillText(name, x, top + box.height / 2 + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
+    ctx.save(); ctx.translate(x, top + box.height / 2 + (hand.ascent - hand.descent) * tall / 2); ctx.scale(grow, grow); ctx.font = HAND_FONT; ctx.fillText(name, 0, 0); ctx.restore();   // 크기는 변환으로(글꼴 크기가 매 장 다르면 글자를 새로 놓는다)
     const dotY = top - (SIGN.rim / 2 + SIGN.dotRise) * scale - (SIGN.dot + SIGN.dotRim) * scale / 2, side = SIGN.dot * scale;
     dots.forEach((dot, index) => {
       handPill(ctx, x + box.dots.centers[index]!, dotY - side / 2, side, side, .5 * scale, seed + 23 + index);
