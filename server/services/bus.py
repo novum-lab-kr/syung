@@ -26,11 +26,13 @@ from server.errors import MESSAGES, BusError
 from server.sources import gyeonggi_bus
 from server.sources.seoul_bus import fetch_arrivals, fetch_positions
 from server.store.bus_catalog import file_stamp, read_route_list, read_routes, read_stops
-from server.store.bus_quota import QuotaLedger
+from server.store.bus_quota import ARRIVAL, COLD, FOLLOW, QuotaLedger
 from server.store.records import record_bus
 
 if TYPE_CHECKING:   # 타입만
     from collections.abc import Callable
+
+    from server.store.bus_quota import Lane
 
     Row = dict[str, Any]   # 바깥 API · 응답의 JSON 한 줄
 
@@ -69,15 +71,15 @@ def note_failure(proxy: BusLiveService | BusArrivalService, key: str, code: str,
         proxy.backoff_until = now + 300
 
 
-def retry_reserve(proxy: BusLiveService | BusArrivalService, key: str, *, follow: bool = False) -> bool:
-    """방금 부른 게 섞여 온 401 이면 바로 한 번 더 부를 자리를 잡는다(장부에 센다).
+def retry_reserve(proxy: BusLiveService | BusArrivalService, key: str, lane: Lane | None) -> bool:
+    """방금 부른 게 섞여 온 401 이면 바로 한 번 더 부를 자리를 잡는다(장부에 센다). lane: 처음 부를 때 쓴 몫(None = 평소 간격).
     사람이 누른 그 응답에서 바로 보이게: 안 그러면 지도가 다시 물을 때(15초)까지 비어 있다."""
     with proxy.lock:
         failure = proxy.failures.get(key)
         if not failure or failure[1] != "upstream_auth" or proxy.backoff_until > proxy.clock() or key in proxy.pending:
             return False
         try:
-            allowed, _, _ = proxy.ledger.reserve(proxy.clock(), paced=False, follow=follow)
+            allowed, _, _ = proxy.ledger.reserve(proxy.clock(), paced=False, lane=lane)
         except BusError:
             return False
         if allowed:
@@ -230,14 +232,14 @@ class BusLiveService:
 
     def _follow_next(self, now: float) -> float | None:
         try:
-            return self.ledger.follow_next(now)
+            return self.ledger.lane_next(now, FOLLOW)
         except BusError:
             return None
 
     def snapshot(self, ids: list[str], focus: str, now: float, follow: str = "") -> Row:
         """검사를 마친 노선들(routes/bus.py)의 버스 · 노선별 상태. 필요하면 한 노선을 새로 받는다.
         follow: 지도에서 버스를 눌러 따라 보는 노선 — FOLLOW_SECONDS 마다 받는다. 같은 노선을 여럿이 봐도 캐시 · pending 을
-        같이 써서 호출은 하나다. 하루 몫을 다 쓰면(QuotaLedger FOLLOW_SHARE) follow 가 없는 것과 같다.
+        같이 써서 호출은 하나다. 하루 몫을 다 쓰면(bus_quota FOLLOW) follow 가 없는 것과 같다.
         now: 요청을 받은 때(routes 가 검사 전에 잡는다)."""
         with self.lock:
             for rid in ids:
@@ -254,16 +256,16 @@ class BusLiveService:
 
         chosen: str | None = None
         storage_error: str | None = None
-        following = False   # 이번 호출이 follow 몫인가
+        lane: Lane | None = None   # 이번 호출이 쓴 몫(None = 평소 간격)
         follow_seconds = min(FOLLOW_SECONDS, self.config.cache_seconds)
         with self.lock:
             if (follow and follow not in self.pending and now >= self.backoff_until
                     and now - self.cache.get(follow, (-math.inf, []))[0] >= follow_seconds
                     and now >= self.failures.get(follow, (0, ""))[0]):
                 try:
-                    following, _, gate = self.ledger.reserve(now, follow=True)
-                    if following:
-                        chosen, self.next_at = follow, gate   # 같이 물은 다른 노선에 공용 차례를 맞게 알린다
+                    allowed, _, gate = self.ledger.reserve(now, lane=FOLLOW)
+                    if allowed:
+                        chosen, lane, self.next_at = follow, FOLLOW, gate   # 같이 물은 다른 노선에 공용 차례를 맞게 알린다
                         self.pending.add(follow)
                 except BusError as error:
                     storage_error = error.code
@@ -274,16 +276,22 @@ class BusLiveService:
             due.sort(key=lambda rid: (0 if rid == focus else 1, self.cache.get(rid, (-math.inf, []))[0], ids.index(rid)))
             if due and now >= self.backoff_until:
                 # 사람이 방금 고른 노선(focus)을 처음(또는 오래 안 받다가) 물으면 하루치를 나눠 쓰는 간격을 기다리지 않는다:
-                # 기다리면 지도가 다시 물을 때(15초, 밤엔 40초 넘게)까지 버스가 0대였다(2026-10-08 덕배). 하루 상한은 그대로
+                # 기다리면 지도가 다시 물을 때(15초, 밤엔 40초 넘게)까지 버스가 0대였다(2026-10-08 덕배).
+                # 노선을 바꿔 가며 물어 하루 한도를 바닥내지 못하게 몫 · 속도 상한(COLD)을 두고, 넘으면 평소 간격으로 받는다
                 cold = due[0] == focus and now - self.cache.get(focus, (-math.inf, []))[0] > self.config.stale_seconds
                 try:
-                    allowed, self.last_block, self.next_at = self.ledger.reserve(now, paced=not cold)
+                    allowed = False
+                    if cold:
+                        allowed, self.last_block, self.next_at = self.ledger.reserve(now, lane=COLD)
+                        lane = COLD if allowed else None
+                    if not allowed:
+                        allowed, self.last_block, self.next_at = self.ledger.reserve(now)
                     if allowed:
                         chosen = due[0]
                         self.pending.add(chosen)
                 except BusError as error:
                     storage_error = error.code
-        if chosen and not self._fetch(chosen) and retry_reserve(self, chosen, follow=following):
+        if chosen and not self._fetch(chosen) and retry_reserve(self, chosen, lane):
             self._fetch(chosen)
         now = self.clock()
         follow_at = self._follow_next(now) if follow else None   # 자주 받는 호출을 또 해도 되는 때(None = 평소 간격으로)
@@ -490,6 +498,7 @@ class BusArrivalService:
             return self._body(stop, now, "mock", now, self._mock(stop, now), [])
 
         call, waiting, block = False, cast("threading.Event | None", None), ""
+        lane: Lane | None = ARRIVAL   # 이번 호출이 쓴 몫(None = 평소 간격)
         with self.lock:
             stamp = self.cache.get(stop, cast("tuple[None, list[Row]]", (None, [])))[0]
             if stamp is None or now - stamp >= window:
@@ -505,8 +514,12 @@ class BusArrivalService:
                     block = "paced"
                 else:
                     try:
-                        # 누른 만큼만 부르니 하루치를 나눠 쓰는 간격은 두지 않는다. 하루 상한은 그대로 지킨다
-                        allowed, reason, _ = self.ledger.reserve(now, paced=False)
+                        # 누른 만큼만 부르니 하루치를 나눠 쓰는 간격을 기다리지 않는다. 정류장을 바꿔 가며 물어
+                        # 하루 한도를 바닥내지 못하게 몫 · 속도 상한(ARRIVAL)을 두고, 넘으면 그 간격으로 받는다
+                        allowed, reason, _ = self.ledger.reserve(now, lane=ARRIVAL)
+                        if not allowed:
+                            lane = None
+                            allowed, reason, _ = self.ledger.reserve(now)
                     except BusError as error:
                         allowed, reason = False, error.code
                     if allowed:
@@ -516,7 +529,7 @@ class BusArrivalService:
                         block = reason
         if call:
             self._fetch(stop, cast("threading.Event", waiting))   # 부르기로 했으면 위에서 Event 를 만들었다
-            if retry_reserve(self, stop):
+            if retry_reserve(self, stop, lane):
                 self._fetch(stop, self.pending[stop])
         elif waiting:
             waiting.wait(self.config.timeout + 1)
@@ -560,7 +573,7 @@ class BusArrivalService:
                         or len(self.pending) >= JOURNEY_PENDING):
                     continue
                 try:
-                    allowed, _, _ = self.ledger.reserve(now, paced=False,
+                    allowed, _, _ = self.ledger.reserve(now, lane=ARRIVAL,   # 넘으면 시간표를 쓴다
                                                         reserve_calls=math.ceil(self.config.daily_limit * JOURNEY_RESERVE))
                 except BusError:
                     break
@@ -594,7 +607,7 @@ class BusArrivalService:
     def _fetch_for_journey(self, stop: str, done: threading.Event) -> None:
         try:
             self._fetch(stop, self.pending[stop])
-            if retry_reserve(self, stop):
+            if retry_reserve(self, stop, ARRIVAL):
                 self._fetch(stop, self.pending[stop])
         finally:
             done.set()

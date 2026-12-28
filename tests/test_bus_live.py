@@ -17,6 +17,7 @@ from server.routes import bus as bus_routes
 from server.services import bus as bus_service
 from server.services.runtime import Services
 from server.sources import gyeonggi_bus, seoul_bus
+from server.store.bus_quota import FOLLOW
 
 R1, R2 = "100100001", "100100002"
 ROUTES = {rid: {"id": rid, "path": [[126.98, 37.57], [126.99, 37.58]], "stopIds": []} for rid in (R1, R2)}
@@ -419,6 +420,7 @@ class ProxyTest(unittest.TestCase):
         self.assertEqual(self.get(proxy, R1, focus=R1)["routes"][R1]["status"], "fresh")
         self.now += 2
         self.assertEqual(self.get(proxy, R2, focus=R2)["routes"][R2]["status"], "fresh", "방금 고른 다른 노선도 바로")
+        self.assertTrue(proxy.ledger.reserve(self.now)[0])   # 평소 간격의 차례는 다른 노선이 썼다
         self.now += 40
         body = self.get(proxy, R1, R2, focus=R1)
         self.assertEqual(body["routes"][R1]["status"], "stale", "이미 받아 둔 노선은 간격을 지킨다")
@@ -511,10 +513,10 @@ class ProxyTest(unittest.TestCase):
         noon = self.now + 12 * 3600
         ledger = bus.QuotaLedger(self.config(daily_limit=9500))
         day = datetime.fromtimestamp(noon, bus_samples_kst()).date().isoformat()
-        need = 6650 * 12 // 24   # 다른 노선 몫 가운데 남은 반나절치(3,325번)
+        need = 4750 * 12 // 24   # 평소 간격 몫 가운데 남은 반나절치(2,375번)
         for left, allowed in ((int(need) + 1, True), (int(need), False)):
             self.path.write_text(json.dumps({"day": day, "used": 9500 - left, "nextAt": 0}))
-            self.assertEqual(ledger.reserve(noon, follow=True)[0], allowed, left)
+            self.assertEqual(ledger.reserve(noon, lane=FOLLOW)[0], allowed, left)
 
     def test_rotating_followed_routes_cannot_drain_the_share_quickly(self):
         self.now += 6 * 3600
@@ -526,6 +528,38 @@ class ProxyTest(unittest.TestCase):
             self.now += 1
         self.assertLessEqual(json.loads(self.path.read_text())["follow"], 600 / 10 * 3 + 3)   # 1분 18번 + 처음 몰아 부르기 셋
 
+    def many(self, count):
+        ids = [f"1001{i:05d}" for i in range(count)]
+        return ids, bus.BusProxy(self.config(daily_limit=9500), routes={rid: ROUTES[R1] for rid in ids}, fetch=self.fetch, clock=lambda: self.now)
+
+    def test_rotating_newly_tapped_routes_cannot_drain_the_day(self):
+        self.now += 9 * 3600
+        ids, proxy = self.many(600)
+        for second in range(3600):   # 한 시간 동안 초마다 다른 노선을 새로 고른다(고치기 전 3,600번)
+            self.get(proxy, ids[second % 600], focus=ids[second % 600])
+            self.now += 1
+        saved = json.loads(self.path.read_text())
+        self.assertLessEqual(saved["cold"], 30 + 3600 / 40)
+        self.assertLessEqual(saved["used"] - saved["cold"], 3600 / 5.5)   # 나머지는 하루치를 나눠 쓰는 간격으로
+        self.assertEqual(self.get(proxy, ids[0], focus=ids[0], follow=ids[0])["routes"][ids[0]]["status"], "fresh", "누른 버스 몫은 그대로")
+
+    def test_thirty_routes_picked_in_a_row_are_all_fetched_at_once(self):
+        self.now += 9 * 3600
+        ids, proxy = self.many(30)
+        for rid in ids:
+            self.assertEqual(self.get(proxy, rid, focus=rid)["routes"][rid]["status"], "fresh")
+            self.now += 1
+
+    def test_a_newly_tapped_route_past_the_cap_takes_the_usual_turn(self):
+        self.now += 9 * 3600
+        ids, proxy = self.many(33)
+        for rid in ids[:31]:   # 30번 + 평소 차례 한 번
+            self.assertEqual(self.get(proxy, rid, focus=rid)["routes"][rid]["status"], "fresh")
+        state = self.get(proxy, ids[31], focus=ids[31])["routes"][ids[31]]
+        self.assertEqual((state["status"], state["reason"]), ("deferred", "paced"))
+        self.now += state["retryAfterSeconds"]
+        self.assertEqual(self.get(proxy, ids[31], focus=ids[31])["routes"][ids[31]]["status"], "fresh")
+
     def test_a_fourth_followed_route_waits_its_turn(self):
         self.now += 6 * 3600
         ids = [f"1001{i:05d}" for i in range(4)]
@@ -536,12 +570,12 @@ class ProxyTest(unittest.TestCase):
             self.assertEqual(self.get(proxy, rid, follow=rid)["routes"][rid]["status"], "fresh")
         self.now += 1
         ledger = proxy.ledger
-        self.assertEqual(ledger.reserve(self.now, follow=True)[1], "follow_paced")
-        ready = ledger.follow_next(self.now)
+        self.assertEqual(ledger.reserve(self.now, lane=FOLLOW)[1], "follow_paced")
+        ready = ledger.lane_next(self.now, FOLLOW)
         self.assertAlmostEqual(ready - self.now, 10 / 3 - 1, places=3)
-        self.assertTrue(ledger.reserve(ready, follow=True)[0])
+        self.assertTrue(ledger.reserve(ready, lane=FOLLOW)[0])
         self.now += 20   # 다 쉬고 나면 다시 셋을 한꺼번에
-        self.assertTrue(all(ledger.reserve(self.now, follow=True)[0] for _ in range(3)))
+        self.assertTrue(all(ledger.reserve(self.now, lane=FOLLOW)[0] for _ in range(3)))
 
     def test_following_all_day_never_passes_the_daily_limit(self):
         proxy = self.proxy(daily_limit=300)
@@ -813,6 +847,30 @@ class ArrivalTest(unittest.TestCase):
         proxy = self.journey_proxy()
         proxy.coming(["07101"])
         self.assertEqual(bus_routes.arrivals(proxy, {"stop": ["07102"]})[0]["status"], "fresh")
+
+    def test_rotating_stops_cannot_drain_the_day(self):
+        self.now -= 5 * 3600   # 09시
+        stops = {f"{i:05d}": {} for i in range(900)}
+        proxy = bus.ArrivalProxy(bus.ArrivalConfig(key="test-secret", quota_file=self.path, daily_limit=9500),
+                                 stops=stops, fetch=self.fetch, clock=lambda: self.now)
+        for second in range(3600):   # 한 시간 동안 초마다 다른 정류장을 누른다(고치기 전 3,600번)
+            body = bus_routes.arrivals(proxy, {"stop": [f"{second % 900:05d}"]})[0]
+            if second < 200:
+                self.assertEqual(body["status"], "fresh", second)
+            self.now += 1
+        saved = json.loads(self.path.read_text())
+        self.assertLessEqual(saved["ask"], 200 + 3600 / 13)
+        self.assertLessEqual(saved["used"] - saved["ask"], 3600 / 5.5)
+        self.assertEqual(body["errors"][0]["code"], "paced")
+
+    def test_journeys_past_the_cap_leave_the_usual_turns_to_the_popup(self):
+        stops = {f"{i:05d}": {} for i in range(900)}
+        proxy = bus.ArrivalProxy(bus.ArrivalConfig(key="test-secret", quota_file=self.path, daily_limit=9500),
+                                 stops=stops, fetch=self.fetch, clock=lambda: self.now)
+        for search in range(50):
+            self.assertEqual(len(proxy.coming([f"{search * 4 + k:05d}" for k in range(4)])), 4)
+        self.assertEqual(proxy.coming(["00800"]), {}, "넘으면 시간표")
+        self.assertEqual(bus_routes.arrivals(proxy, {"stop": ["00800"]})[0]["status"], "fresh")
 
     def test_journey_stop_cap(self):
         proxy = self.journey_proxy()

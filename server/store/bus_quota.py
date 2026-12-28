@@ -5,7 +5,7 @@ import fcntl
 import json
 import math
 import os
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from server.clock import day_bounds
 from server.errors import BusError
@@ -13,12 +13,26 @@ from server.errors import BusError
 if TYPE_CHECKING:   # 타입만(실행 때 config 를 다시 부르지 않는다)
     from server.config import ArrivalConfig, BusConfig
 
-# 누른 버스의 노선을 자주 받는 호출(follow)이 하루에 쓰는 몫의 상한. 9,500번이면 2,850번 = 10초 간격으로 약 7.9시간.
-# 나머지 70%(6,650번)는 다른 노선 몫: 낮 호출 간격이 7.2초에서 길어져도 약 11초까지다
-FOLLOW_SHARE = 0.3
-# follow 호출 전체의 속도 상한(노선 · 사람을 가리지 않는다): 노선 셋을 10초마다 받는 만큼 = 1분 18번, 한꺼번에는 셋까지.
-# 노선을 바꿔 가며 물어도 하루 몫이 2시간 반 안에는 바닥나지 않는다. 넷 이상을 같이 보면 서로 나눠 조금씩 늦게 받는다
-FOLLOW_GAP, FOLLOW_BURST = 10 / 3, 3
+
+class Lane(NamedTuple):
+    """하루치를 나눠 쓰는 간격(nextAt)을 기다리지 않는 호출의 상한. 사람 · 노선 · 정류장을 가리지 않고 모두 합쳐 센다.
+    다 쓰면 평소 간격으로 돌아갈 뿐이라, 노선이나 정류장을 바꿔 가며 물어도 하루 한도가 바닥나지 않는다."""
+    name: str     # 장부에 적는 이름: 쓴 수 <name>, 속도 <name>At
+    share: float  # 하루 한도 가운데 쓸 수 있는 몫
+    keep: float   # 다른 호출에 남기는 몫(남은 하루만큼만 센다)
+    gap: float    # 한 번 쓴 자리가 다시 차는 초
+    burst: int    # 한꺼번에 부를 수 있는 수
+
+
+# 버스 위치: follow 30% + cold 20% + 평소 간격 50%. 9,500번이면 둘을 다 써도 평소 간격은 약 18초(86,400초 / 4,750번)
+# follow = 누른 버스의 노선을 10초마다: 2,850번 = 약 7.9시간. 속도는 노선 셋을 10초마다 받는 만큼(1분 18번)이고 넷 이상이면 나눠 늦게 받는다
+FOLLOW = Lane("follow", share=0.3, keep=0.5, gap=10 / 3, burst=3)
+# cold = 방금 고른 노선을 처음 받는 것: 1,900번. 한꺼번에 30번까지 바로, 그 뒤 40초에 하나 — 쉬지 않고 써도 몫이 약 21시간 간다
+COLD = Lane("cold", share=0.2, keep=0.5, gap=40, burst=30)
+# 정류장 도착(팝업 · 길찾기)은 모두 묻는 즉시 부른다: 6,650번. 한 시간에 약 480번까지 바로(가장 많던 한 시간이 길찾기 40건 = 160번,
+# 2026-12-27), 쉬지 않고 써도 몫이 약 23시간 간다. 나머지 30%는 팝업만 평소 간격(약 30초)으로 쓴다
+ARRIVAL = Lane("ask", share=0.7, keep=0.3, gap=13, burst=200)
+LANES = (FOLLOW, COLD, ARRIVAL)
 
 
 def day_weight(now: float, midnight: float) -> float:
@@ -52,8 +66,9 @@ class QuotaLedger:
         if (type(saved.get("used")) is not int or saved["used"] < 0
                 or not isinstance(saved.get("nextAt"), (int, float))
                 or not math.isfinite(saved["nextAt"])
-                or type(saved.get("follow", 0)) is not int or saved.get("follow", 0) < 0
-                or not isinstance(saved.get("followAt", 0), (int, float)) or not math.isfinite(saved.get("followAt", 0))):
+                or any(type(saved.get(lane.name, 0)) is not int or saved.get(lane.name, 0) < 0
+                       or not isinstance(saved.get(f"{lane.name}At", 0), (int, float))
+                       or not math.isfinite(saved.get(f"{lane.name}At", 0)) for lane in LANES)):
             raise BusError("quota_storage")
         return saved
 
@@ -71,27 +86,26 @@ class QuotaLedger:
         return {"day": saved["day"], "used": saved["used"], "limit": self.limit,
                 "remaining": max(0, self.limit - saved["used"])}
 
-    def _follow_next(self, saved: dict[str, Any], now: float) -> float | None:
-        """follow 호출을 다시 해도 되는 때(속도 상한 FOLLOW_GAP). 오늘 더 못 하면 None: 하루 몫(FOLLOW_SHARE)이 남았고,
-        남은 한도가 다른 노선이 남은 하루를 버틸 만큼보다 많아야 한다."""
+    def _lane_next(self, saved: dict[str, Any], now: float, lane: Lane) -> float | None:
+        """lane 호출을 다시 해도 되는 때(속도 상한). 오늘 더 못 하면 None: 하루 몫이 남았고,
+        남은 한도가 다른 호출이 남은 하루를 버틸 만큼(keep)보다 많아야 한다."""
         _, midnight = day_bounds(now)
-        share = int(self.limit * FOLLOW_SHARE)
-        others = (self.limit - share) * day_weight(now, midnight) / day_weight(midnight - 86400, midnight)
-        if saved.get("follow", 0) >= share or self.limit - saved["used"] <= others:
+        others = self.limit * lane.keep * day_weight(now, midnight) / day_weight(midnight - 86400, midnight)
+        if saved.get(lane.name, 0) >= round(self.limit * lane.share) or self.limit - saved["used"] <= others:
             return None
-        return max(now, saved.get("followAt", 0) - (FOLLOW_BURST - 1) * FOLLOW_GAP)
+        return max(now, saved.get(f"{lane.name}At", 0) - (lane.burst - 1) * lane.gap)
 
-    def follow_next(self, now: float) -> float | None:
-        return self._follow_next(self._read(now), now)
+    def lane_next(self, now: float, lane: Lane) -> float | None:
+        return self._lane_next(self._read(now), now, lane)
 
-    def reserve(self, now: float, *, paced: bool = True, reserve_calls: int = 0, follow: bool = False) -> tuple[bool, str, float]:
+    def reserve(self, now: float, *, paced: bool = True, reserve_calls: int = 0, lane: Lane | None = None) -> tuple[bool, str, float]:
         """paced=False is only for an explicit, bounded static-data collection job.
 
         It still shares the same hard daily limit and advances the live poll gate.
         No HTTP request parameter can change this policy.
 
-        follow=True: 누른 버스의 노선을 자주 받는 호출. 하루 한도에 같이 세고 몫(FOLLOW_SHARE)을 따로 두되,
-        nextAt 은 기다리지도 밀지도 않는다(밀면 10초마다 다른 노선의 차례가 뒤로 간다).
+        lane: 평소 간격을 기다리지 않는 호출(FOLLOW · COLD · ARRIVAL). 하루 한도에 같이 세고 몫 · 속도를 따로 두되,
+        nextAt 은 기다리지도 밀지도 않는다(밀면 다른 노선의 차례가 뒤로 간다).
         """
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -101,14 +115,14 @@ class QuotaLedger:
                 _, midnight = day_bounds(now)
                 if saved["used"] >= self.limit - max(0, reserve_calls):
                     return False, "daily_limit", midnight
-                if follow:
-                    ready = self._follow_next(saved, now)
+                if lane:
+                    ready = self._lane_next(saved, now, lane)
                     if ready is None:
-                        return False, "follow_share", saved["nextAt"]
+                        return False, f"{lane.name}_share", saved["nextAt"]
                     if ready > now + 0.001:   # 소수 셈 오차만 봐준다
-                        return False, "follow_paced", ready
-                    saved.update(used=saved["used"] + 1, follow=saved.get("follow", 0) + 1,
-                                 followAt=max(saved.get("followAt", 0), now) + FOLLOW_GAP)
+                        return False, f"{lane.name}_paced", ready
+                    saved.update({"used": saved["used"] + 1, lane.name: saved.get(lane.name, 0) + 1,
+                                  f"{lane.name}At": max(saved.get(f"{lane.name}At", 0), now) + lane.gap})
                     self._write(saved)
                     return True, "", saved["nextAt"]
                 if paced and now < saved["nextAt"]:
