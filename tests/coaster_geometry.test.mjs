@@ -243,6 +243,29 @@ test('건물 넘기: 이웃한 두 봉우리 사이에 뾰족한 골이 남지 �
   for(let index=1;index<100;index++)assert.ok(ex[index-1]+ex[index+1]-2*ex[index]<=OVER_BENDS.at(-1)*100+.02,`${index*10} m 골`);
   const high=new Float32Array(101).fill(60),kept=high.slice();raiseOver(high,[{from:400,to:410,height:30}],far,far,10,.7);assert.deepEqual(high,kept);
 });
+test('건물 넘기: least 를 준 자리는 여유를 줄여 들어가는 만큼 낮게 올리고, 그것도 least 에 못 미치면 올리지 않는다',()=>{
+  const before=Array.from({length:81},(_,index)=>index*10),after=before.toReversed(),want={from:600,to:770,height:30};   // 뒤쪽 여유 30 m
+  const none=new Float32Array(81);assert.equal(raiseOver(none,[want],before,after,10,.7),0);assert.equal(raiseOver(none,[{...want,least:7}],before,after,10,.7),0);assert.ok(none.every(value=>value===0));
+  const ex=new Float32Array(81);assert.equal(raiseOver(ex,[{...want,least:4}],before,after,10,.7),1);
+  for(let index=60;index<=77;index++)assert.ok(ex[index]>=4&&ex[index]<30,`${index*10} m: ${ex[index]}`);
+  assert.equal(ex[80],0);for(let index=1;index<80;index++)assert.ok(Math.abs(ex[index-1]+ex[index+1]-2*ex[index])<=OVER_BENDS.at(-1)*100+.02,`${index*10} m 꺾임`);
+});
+// DDP(2026-12-28): 지붕 끝이 아래로 지나는 2호선과 엇갈리는 구역에 걸려 봉우리가 통째로 빠지고 선로가 지붕을 뚫었다
+test('건물 넘기: 4호선 동대문~동대문역사문화공원은 2호선과 엇갈려도 DDP 지붕 위로 넘고, 고르지 않은 역 사이는 그대로다',async()=>{
+  const CUT=140,edge=JSON.parse(fs.readFileSync(new URL('../web/coaster_over.json',import.meta.url))).edges['4호선:5:13'],L=edge.L-CUT,at=edge.at.map(([from,to,top])=>[from-CUT,to-CUT,top]);   // 앞쪽 평평한 140 m 를 덜어 언덕을 만들지 않는 길이(600 m 아래)로
+  const path=(length,place)=>{const pts=Array.from({length:Math.ceil(length/10)+1},(_,index,all)=>({...place(index*length/(Math.ceil(length/10))),meterInMercatorCoordinateUnits:()=>1}));return {pts,cum:pts.map((_,index)=>index*length/(pts.length-1)),total:length}};
+  const across=path(980,metre=>({x:630-CUT,y:metre-940})),profile=async hi=>{
+    const along=path(L,metre=>({x:metre,y:0})),ground=line=>line==='2호선'?across:along,byId=new Map([5,12,13,14].map(id=>[id,{id,lon:127+id/1000,lat:37.5}]));
+    const geo=createCoasterGeometry({maplibregl:{},paths:{'4호선':[[5,hi]],'2호선':[[12,hi]]},byId,cityViaduct:{levelsOf(){},levelsVersion:1,heightAt:line=>line==='2호선'?11.3:18.39},edgeGeom:new Map(),geom:ground,cityGeom:ground,withCum:list=>list,metresBetween:()=>L,smooth:x=>x*x*(3-2*x),onFresh(){}});
+    const realFetch=globalThis.fetch;globalThis.fetch=async url=>String(url).includes('coaster_over')?{ok:true,json:async()=>({edges:{[`4호선:5:${hi}`]:{L,at}}})}:{ok:true,arrayBuffer:async()=>new ArrayBuffer(0),json:async()=>[]};
+    try{await geo.loadCoasterBuildings()}finally{globalThis.fetch=realFetch}
+    return geo.coasterProfile('4호선',5,hi)};
+  const roofLow=({h,st},[from,to])=>Math.min(...Array.from(h).filter((_,index)=>index*st>=from-st&&index*st<=to+st)),picked=await profile(13),other=await profile(14);
+  assert.ok(roofLow(picked,at[1])-1.8>at[1][2]+2,`상판 아래면이 지붕 위: ${roofLow(picked,at[1])}`);
+  assert.ok(Math.abs(roofLow(picked,at[0])-28)<.1,'앞 봉우리는 8 m 여유 그대로');
+  for(let index=0;index<=picked.n;index++)if(Math.min(index,picked.n-index)*picked.st<=110)assert.equal(picked.ex[index],0,'승강장 높이 그대로');
+  assert.ok(roofLow(other,at[1])<at[1][2],'엇갈리는 구역에 걸리면 올리지 않는다');
+});
 test('건물 넘기 목록(web/coaster_over.json)은 도구가 쓴 모양 그대로 읽힌다',()=>{
   const data=JSON.parse(fs.readFileSync(new URL('../web/coaster_over.json',import.meta.url))),edges=readOver(data);
   assert.ok(edges.size>0);assert.equal(edges.size,Object.keys(data.edges).length);assert.match(data.make,/tools\/coaster_over\/make\.mjs/);

@@ -155,6 +155,8 @@ export function bumpAt(height:number,x:number,grade:number,bend:number):number{
   const drop=(far:number)=>far<=grade/bend?bend*far*far/2:grade*far-grade*grade/(2*bend);
   return x<=run/2?height-drop(x):drop(run-x);
 }
+// 거리 room m 안에서 다 내려올 수 있는 가장 높은 봉우리 m(bumpRun 의 거꾸로)
+const highestIn=(room:number,grade:number,bend:number):number=>room>=2*grade/bend?grade*room-grade*grade/bend:bend*room*room/4;
 // 이웃한 봉우리 · 언덕 사이의 뾰족한 골을 메운다: 굽음 bend 의 포물선이 들어가지 못하는 골만 올린다(값이 낮아지는 칸은 없다)
 function fillValleys(row:Float32Array,st:number,bend:number):Float32Array{
   const last=row.length-1,span=Math.ceil(Math.sqrt(2*Math.max(...row)/bend)/st),lift=(cells:number)=>bend*(cells*st)**2/2,high=new Float32Array(last+1);
@@ -162,14 +164,17 @@ function fillValleys(row:Float32Array,st:number,bend:number):Float32Array{
   return row.map((_,at)=>{let low=Infinity;for(let near=Math.max(0,at-span);near<=Math.min(last,at+span);near++)low=Math.min(low,high[near]!+lift(near-at));return low});
 }
 // wants 의 자리마다(height = 상판에서 넘어야 할 높이 m) 봉우리를 얹는다. 상판 위여야 하는 자리(deckBefore · deckAfter 가 0 — 승강장 · 엇갈리는 노선)까지
-// 다 내려올 수 없는 건물은 올리지 않는다. ex 를 그 자리에서 고치고 올린 수를 준다
-export function raiseOver(ex:Float32Array,wants:readonly {from:number;to:number;height:number}[],deckBefore:ArrayLike<number>,deckAfter:ArrayLike<number>,st:number,grade:number):number{
+// 다 내려올 수 없는 건물은 올리지 않는다 — least(적어도 올려야 할 높이 m)를 준 자리만 여유를 줄여, 들어가는 만큼 낮게라도 얹는다. ex 를 그 자리에서 고치고 올린 수를 준다
+export function raiseOver(ex:Float32Array,wants:readonly {from:number;to:number;height:number;least?:number}[],deckBefore:ArrayLike<number>,deckAfter:ArrayLike<number>,st:number,grade:number):number{
   const last=ex.length-1,top=new Float32Array(last+1);let raised=0;
-  for(const {from,to,height} of wants){
-    const first=Math.max(0,Math.floor((from-OVER_EDGE)/st)),end=Math.min(last,Math.ceil((to+OVER_EDGE)/st));
+  for(const {from,to,height:full,least} of wants){
+    let height=full,first=Math.max(0,Math.floor((from-OVER_EDGE)/st)),end=Math.min(last,Math.ceil((to+OVER_EDGE)/st));
     if(!(height>0)||first>end)continue;
+    let room=Math.min(deckBefore[first]!,deckAfter[end]!),bend=OVER_BENDS.find(value=>bumpRun(height,grade,value)<=room);
+    if(!bend&&least!==undefined){
+      first=Math.max(0,Math.floor(from/st));end=Math.min(last,Math.ceil(to/st));room=Math.min(deckBefore[first]!,deckAfter[end]!);
+      const steep=OVER_BENDS.at(-1)!;height=Math.min(full,highestIn(room,grade,steep));if(height>=least)bend=steep}
     let free=true;for(let at=first;at<=end;at++)if(!deckBefore[at]||!deckAfter[at])free=false;
-    const room=Math.min(deckBefore[first]!,deckAfter[end]!),bend=OVER_BENDS.find(value=>bumpRun(height,grade,value)<=room);
     if(!free||!bend)continue;
     raised++;const reach=Math.ceil(bumpRun(height,grade,bend)/st);
     for(let at=Math.max(0,first-reach);at<=Math.min(last,end+reach);at++)top[at]=Math.max(top[at]!,bumpAt(height,Math.max(first-at,at-end,0)*st,grade,bend));
@@ -369,10 +374,14 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
       return {x:A.x+(B.x-A.x)*u,y:A.y+(B.y-A.y)*u}});
   }
   const OVER_LENGTH=20;   // 목록을 만들 때와 역 사이 길이가 이만큼(m) 달라졌으면 길이 바뀐 것이라 봉우리를 얹지 않는다
-  // 상판 위여야 하는 자리(승강장 평평한 구간 · 엇갈리는 노선 구역)에서 떨어진 거리 m — 앞쪽 · 뒤쪽
-  function deckGaps(line:string,lo:number,hi:number,n:number,st:number){
+  // 여유를 줄여서라도 넘는 역 사이. 손으로 고른다: 모든 역 사이에 적용하면 그대로 두기로 한 다른 선로 11~13곳의 모양까지 바뀐다(2026-12-28 잼).
+  //  4호선:5:13(동대문 ↔ 동대문역사문화공원) — DDP 지붕 끝이 2호선과 엇갈리는 구역(앞뒤 CROSS_NEAR m)에 걸려 봉우리가 통째로 빠졌다. 4호선이 위(18.4 m)로,
+  //  2호선이 아래(11.3 m)로 지나 더 올려도 부딪히지 않으니 그 구역을 보지 않는다 — 다른 역 사이를 넣을 땐 엇갈리는 노선보다 위인지 먼저 본다
+  const OVER_LOW=new Set(['4호선:5:13']),OVER_DECK=2;   // OVER_DECK: 상판 두께 1.8 m 를 넘는 값 — 이만큼도 지붕 위로 못 올리면 올리지 않는다
+  // 상판 위여야 하는 자리(승강장 평평한 구간 · 엇갈리는 노선 구역 — crossed 가 false 면 승강장만)에서 떨어진 거리 m — 앞쪽 · 뒤쪽
+  function deckGaps(line:string,lo:number,hi:number,n:number,st:number,crossed=true){
     const flat=new Uint8Array(n+1),deckBefore=new Float32Array(n+1),deckAfter=new Float32Array(n+1);
-    for(const m of crossings().get(`${line}:${lo}:${hi}`)||[])flat.fill(1,Math.max(0,Math.floor((m-CROSS_NEAR)/st)),Math.min(n,Math.ceil((m+CROSS_NEAR)/st))+1);
+    if(crossed)for(const m of crossings().get(`${line}:${lo}:${hi}`)||[])flat.fill(1,Math.max(0,Math.floor((m-CROSS_NEAR)/st)),Math.min(n,Math.ceil((m+CROSS_NEAR)/st))+1);
     let gap=Infinity;for(let i=0;i<=n;i++){gap=flat[i]?0:gap+st;deckBefore[i]=Math.max(0,Math.min(gap,i*st-COASTER_FLAT))}
     gap=Infinity;for(let i=n;i>=0;i--){gap=flat[i]?0:gap+st;deckAfter[i]=Math.max(0,Math.min(gap,(n-i)*st-COASTER_FLAT))}
     return {deckBefore,deckAfter};
@@ -449,8 +458,8 @@ export function createCoasterGeometry({maplibregl,paths,byId,cityViaduct,edgeGeo
     }
     const O=coasterOver.get(`${line}:${lo}:${hi}`);let bumps=0;
     if(O&&Math.abs(O.length-L)<OVER_LENGTH&&!g.spiral){   // 옆 굽이(swayOf)는 켜지 않는다 — 고가 길 그대로 위로만
-      const {deckBefore,deckAfter}=deckGaps(line,lo,hi,n,st);
-      bumps=raiseOver(ex,O.spots.map(({from,to,top})=>{let low=Infinity;for(let i=Math.max(0,Math.floor(from/st));i<=Math.min(n,Math.ceil(to/st));i++)low=Math.min(low,base[i]!);return {from,to,height:top+COASTER_CLEAR-low}}),deckBefore,deckAfter,st,COASTER_GRADE)}
+      const low=OVER_LOW.has(`${line}:${lo}:${hi}`),{deckBefore,deckAfter}=deckGaps(line,lo,hi,n,st,!low);
+      bumps=raiseOver(ex,O.spots.map(({from,to,top})=>{let deck=Infinity;for(let i=Math.max(0,Math.floor(from/st));i<=Math.min(n,Math.ceil(to/st));i++)deck=Math.min(deck,base[i]!);return {from,to,height:top+COASTER_CLEAR-deck,...low&&{least:top+OVER_DECK-deck}}}),deckBefore,deckAfter,st,COASTER_GRADE)}
     const h=new Float32Array(n+1);for(let i=0;i<=n;i++)h[i]=base[i]!+ex[i]!;
     P={h,ex,n,st,mu,rise:rise||bumps>0,sw,SW,side};edgeGeom.set(id,P);return P;
   }
