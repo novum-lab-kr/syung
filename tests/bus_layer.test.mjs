@@ -974,3 +974,29 @@ test('busRoadScale: screen 은 줌 15~18 화면 크기 그대로 · ground 는 �
   assert.ok(Math.abs(at15 - at18 * carGrow) < 1e-6 && at15 < 45, `줌 15 몸 길이 ${at15.toFixed(1)} m`);
   assert.ok(groundM(15, busRoadScale(15, 37.5, 3.1, BUS)) > 100, 'screen 은 줌 15 에서 100 m 넘게(기본 모드 그대로)');
 });
+
+test('정류장을 열어 둔 동안 도착정보를 30초마다 계속 받고, 안 볼 때는 쉬었다가 다시 보면 바로 받는다', t => withLayerFixture(async (layer, requested) => {
+  const asks = () => requested.filter(url => url.includes('stop=')).length, settle = () => new Promise(resolve => setImmediate(resolve)), before = arrivalBody;
+  try {
+    await layer.loadStatic(); await settle();
+    t.mock.timers.enable({apis: ['setTimeout']});
+    layer.select({kind: 'stop', id: '01'}); await settle();
+    assert.equal(asks(), 1);
+    for (let k = 0; k < 40; k++) { t.mock.timers.tick(30000); await settle(); }
+    assert.equal(asks(), 41, '20분 동안 30초마다 한 번 — 5분 뒤에도 멈추지 않는다');
+    document.hidden = true; layer.visibility();
+    for (let k = 0; k < 6; k++) { t.mock.timers.tick(30000); await settle(); }
+    assert.equal(asks(), 41, '화면을 안 보는 동안은 부르지 않는다');
+    document.hidden = false; layer.visibility(); await settle();
+    assert.equal(asks(), 42, '다시 보면 바로');
+    t.mock.timers.tick(29000); await settle(); assert.equal(asks(), 42);
+    t.mock.timers.tick(1000); await settle(); assert.equal(asks(), 43, '그 뒤로는 다시 30초마다(타이머가 겹치지 않는다)');
+    // 잇따라 못 받으면 6초 다시 받기는 10번까지만 — 하루 한도를 6초마다 끝없이 쓰지 않는다
+    arrivalBody = {...before, status: 'error', arrivals: []};
+    for (let k = 0; k < 100; k++) { t.mock.timers.tick(6000); await settle(); }
+    assert.ok(asks() - 43 <= 1 + 10 + 18, `10분 오류 동안 ${asks() - 43}번`);
+    assert.ok(asks() - 43 > 20, '오류가 길어도 30초마다 계속 묻는다');
+    layer.clearSelection(); const closed = asks();
+    t.mock.timers.tick(120000); await settle(); assert.equal(asks(), closed, '닫으면 멈춘다');
+  } finally { arrivalBody = before; t.mock.timers.reset(); }
+}, false));

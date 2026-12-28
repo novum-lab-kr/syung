@@ -36,7 +36,7 @@ interface ArrivalRow { routeId:string; name?:string; type?:string; direction?:st
 interface ArrivalsPayload { schemaVersion?:number; arrivals:ArrivalRow[]; status:string; mode?:string; fetchedAt?:unknown; ageSeconds?:unknown; errors?:{ code?:string }[] }
 // 정류장 시트 한 줄: 우리 노선(live) 또는 도착 정보에만 있는 번호
 interface StopItem { route:BusRoute | { id:string; name?:string; type?:string }; row:ArrivalRow | undefined; live:boolean }
-interface Arrivals { stopId:string; state:string; rows:ArrivalRow[]; count:number; mode?:string; fetchedAt?:number | null; code?:string }
+interface Arrivals { stopId:string; state:string; rows:ArrivalRow[]; misses:number; mode?:string; fetchedAt?:number | null; code?:string }
 // 선을 그릴 수 있는 노선(자료의 노선, 또는 노선을 못 맞춘 길찾기 구간의 임시 노선)
 type RouteLike = Pick<BusRoute, 'id' | 'name' | 'path' | 'type' | 'approximate' | 'stopIds'> & Partial<Pick<BusRoute, 'geometry' | 'snapped' | 'line'>>;
 // 길찾기 버스 구간(ui/journey 가 넘긴다) — displayRoute 는 노선을 못 맞췄을 때 이 화면이 붙인다
@@ -173,7 +173,7 @@ const isLongNumber = (shown:string) => [...shown].length > 4;
 const routeBadge = (route:{ name?:string; type?:string }) => { const shown = busLabel(String(route.name ?? '')); return `<span class="bus-num${isLongNumber(shown) ? ' bus-num-long' : ''}" style="--c:${color(route, 'light')}">${text(shown)}</span>`; };
 const typeName = (route:{ type?:string }) => (BUS_TYPES[route.type!] || BUS_TYPES.other!).name;
 const badgeView = (route:{ name?:string; type?:string }):BusBadgeView => { const {main, ko} = busWords(String(route.name ?? '')); return {name: main, ko, long: isLongNumber(main), color: color(route, 'light')}; };
-const ARRIVAL_POLL_MS = 30000, ARRIVAL_POLLS = 10;   // 정류장을 연 동안 30초마다, 5분까지
+const ARRIVAL_POLL_MS = 30000, ARRIVAL_RETRY_MS = 6000, ARRIVAL_RETRIES = 10;   // 정류장을 연 동안 30초마다 계속. 못 받으면 6초 뒤, 잇따라 10번 넘게 못 받으면 다시 30초마다
 // 서울시 도착 문구 '6분후[3번째 전]' · '[막차] 10분후[6번째 전]' · '운행종료' → 크게 쓸 때 · 작게 쓸 덧말
 export function arrivalParts(bus:ArrivalBus | null | undefined) {
   let message = String(bus?.message || '').trim(), last = !!bus?.last;
@@ -507,7 +507,8 @@ class BusLayer {
     });
     this.visibility = () => {
       this.stopLive();
-      if (!document.hidden) this.refreshView(); else this.clearScene();
+      if (!document.hidden) { this.refreshView(); if (this.arrivals) this.loadArrivals(); }   // 다시 보면 도착정보도 30초를 기다리지 않고 바로
+      else this.clearScene();
     };
     this.motionChanged = () => {
       // 움직임 줄이기는 motion.to 에 그린다 — 따라가던 버스를 track 끝(최대 2분 앞)이 아니라 지금 자리에 세운다
@@ -1325,15 +1326,15 @@ class BusLayer {
   async loadArrivals(fresh = false) {
     clearTimeout(this.arrivalTimer); this.arrivalTimer = 0;
     const stop = this.selection?.kind === 'stop' ? this.data?.stopById.get(this.selection.id) : null; if (!stop) return;
-    if (!stop.arsId) { this.arrivals = {stopId: stop.id, state: 'none', rows: [], count: 0}; return; }   // 번호 없는 가상 정류장
+    if (!stop.arsId) { this.arrivals = {stopId: stop.id, state: 'none', rows: [], misses: 0}; return; }   // 번호 없는 가상 정류장
     const previous = this.arrivals?.stopId === stop.id ? this.arrivals : null;
     const schedule = () => {
       // 못 받았으면(서울시 서버가 401 을 가끔 섞어 준다) 6초 뒤 다시, 받았으면 30초 뒤
-      const wait = ['error', 'stale'].includes(this.arrivals!.state) ? 6000 : ARRIVAL_POLL_MS;
-      if (this.selection?.kind === 'stop' && this.selection.id === stop.id && this.arrivals!.count < ARRIVAL_POLLS) this.arrivalTimer = setTimeout(() => this.loadArrivals(), wait);
+      const missed = this.arrivals!.misses, wait = missed && missed <= ARRIVAL_RETRIES ? ARRIVAL_RETRY_MS : ARRIVAL_POLL_MS;
+      if (this.selection?.kind === 'stop' && this.selection.id === stop.id) this.arrivalTimer = setTimeout(() => this.loadArrivals(), wait);
     };
     if (previous && document.hidden) { schedule(); return; }   // 안 보는 동안은 부르지 않는다
-    this.arrivals = {...previous, stopId: stop.id, rows: previous?.rows || [], state: previous?.state || 'loading', count: (previous?.count || 0) + 1};
+    this.arrivals = {...previous, stopId: stop.id, rows: previous?.rows || [], state: previous?.state || 'loading', misses: previous?.misses || 0};
     this.arrivalController?.abort();
     const controller = this.arrivalController = new AbortController(), timeout = setTimeout(() => controller.abort(), 12000);
     try {
@@ -1351,13 +1352,17 @@ class BusLayer {
       this.arrivals = {...this.arrivals, state: this.arrivals.rows.length ? 'stale' : 'error', code: ''};
     } finally {
       clearTimeout(timeout);
-      if (controller === this.arrivalController) { this.arrivalController = null; schedule(); }
+      if (controller === this.arrivalController) {
+        this.arrivalController = null;
+        this.arrivals!.misses = ['error', 'stale'].includes(this.arrivals!.state) ? this.arrivals!.misses + 1 : 0;
+        schedule();
+      }
     }
     this.refreshDetail();
   }
   refreshArrivals() {
     if (!this.arrivals || this.arrivals.state === 'none') return;
-    this.arrivals.count = 0;   // 새로고침하면 30초마다 다시 받기도 처음부터
+    this.arrivals.misses = 0;   // 새로고침하면 6초 다시 받기도 처음부터
     this.loadArrivals(true); this.refreshDetail();
   }
   // 1초마다: 남은 시간 글자와 곧 도착 카드의 버스 아이콘만 고친다(팝업을 다시 그리지 않아 누르던 버튼 포커스가 그대로)
