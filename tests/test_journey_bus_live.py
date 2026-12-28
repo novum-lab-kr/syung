@@ -21,7 +21,7 @@ class LiveNetwork(calm.BusNetwork):
         """노선 이름이 곧 서울 노선 id, 정류장 번호는 'A' + 정류장 차례."""
         self.use(patterns)
         seoul = {pi: (name, [(f"s{stop}", f"A{stop}") for stop in stops]) for pi, (name, stops, *_rest) in enumerate(patterns)}
-        for name, value in (("SEOUL", seoul), ("SEOUL_TWICE", set(twice)), ("BUS", True)):
+        for name, value in (("SEOUL", seoul), ("SEOUL_TWICE", set(twice)), ("GBIS", {}), ("BUS", True)):
             active = patch.object(graph, name, value)
             active.start()
             self.addCleanup(active.stop)
@@ -227,6 +227,39 @@ class RetimeTest(LiveNetwork):
         rows = graph._with_bus_live([row], {"A1": {"1": [T0 + 1200]}}, WHEN, self.start, self.goal, (37.6, 127.1), {}, run)
         self.assertEqual([self.buses(r) for r in rows], [[("2", 300, False)]])
         self.assertEqual(seen[0][-1], frozenset({("bus", 0, 1), ("bus", 1, 1)}))
+
+
+class GyeonggiTest(LiveNetwork):
+    """경기 노선(패턴 0)의 자리: 경기 정류소 · 서울 정류장 · 인천 정류소 · 못 맞춘 자리."""
+    IDS = {"bus": "짝", "patterns": {"0": ["204000079", [["206000683", 74], ["100000001", 75], ["165000001", 76], None]]}}
+
+    def setUp(self):
+        self.connect([("380", [1, 3, 0, 2], [0, 300, 450, 600], [120, 1200])])
+        self.use_ids(graph.gyeonggi_runs(self.IDS, "짝"))
+
+    def use_ids(self, runs, twice=()):
+        for name, value in (("SEOUL", {}), ("GBIS", runs), ("GBIS_TWICE", set(twice)), ("SEOUL_ARS", {"100000001": "01001", "206000683": "47001"})):
+            active = patch.object(graph, name, value)
+            active.start()
+            self.addCleanup(active.stop)
+
+    def test_each_stop_is_asked_where_it_is_known_to_answer(self):
+        self.assertEqual([graph._bus_live_key(0, k) for k in range(4)],
+                         [("g206000683", "204000079:74"), ("01001", "204000079"), None, None])
+
+    def test_a_seoul_stop_served_twice_has_no_live_time_but_a_gyeonggi_one_is_told_apart_by_its_order(self):
+        ids = {"bus": "짝", "patterns": {"0": ["1", [["100000001", 1], ["206000683", 2], ["206000683", 9], ["100000001", 10]]]}}
+        self.use_ids(graph.gyeonggi_runs(ids, "짝"), twice={("1", "100000001")})
+        self.assertEqual([graph._bus_live_key(0, k) for k in range(4)], [None, ("g206000683", "1:2"), ("g206000683", "1:9"), None])
+
+    def test_ids_made_for_another_bus_file_are_not_used(self):
+        self.assertEqual(graph.gyeonggi_runs(self.IDS, "다른 bus.json"), {})
+        self.assertEqual(graph.gyeonggi_runs(None, "짝"), {})
+
+    def test_the_gyeonggi_arrival_moves_the_boarding(self):
+        live = {"g206000683": {"204000079:74": [T0 + 400]}}
+        self.assertEqual(self.buses(self.find(live, start=1)), [("380", 400, True)])
+        self.assertEqual(self.buses(self.find({"g206000683": {"204000079:9": [T0 + 400]}}, start=1)), [("380", 120, False)], "다른 순번의 버스는 쓰지 않는다")
 
 
 class PlannerTest(unittest.TestCase):

@@ -179,6 +179,16 @@ class ArrivalConfig:
                    stops_file=Path(_env("BUS_LIVE_STOPS_FILE", str(ROOT / "data/bus/stops.json"))),
                    routes_file=Path(_env("BUS_LIVE_ROUTES_FILE", str(ROOT / "data/bus/routes.json"))))
 
+    @classmethod
+    def gyeonggi_from_env(cls):
+        """경기 버스도착정보(길찾기만 쓴다). 키는 서울과 같은 포털 계정 키, 하루 한도는 따로(운영계정 10,000번 · 2026-12-28 승인)."""
+        return cls(key=_env("SEOUL_BUS_SERVICE_KEY", ""),
+                   mode=_env("BUS_LIVE_MODE", "auto"),
+                   cache_seconds=float(_env("BUS_ARRIVAL_CACHE_SECONDS", "20")),
+                   daily_limit=int(_env("GYEONGGI_BUS_DAILY_LIMIT", "9500")),
+                   timeout=float(_env("BUS_LIVE_TIMEOUT", "8")),
+                   quota_file=Path(_env("GYEONGGI_BUS_QUOTA_FILE", "/var/lib/subway-live/gyeonggi-bus-arrival-quota.json")))
+
 
 @dataclass
 class BusServerConfig:

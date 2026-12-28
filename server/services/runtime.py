@@ -12,7 +12,7 @@ from server.config import BugReportConfig, DebugConfig
 from server.services.admin import AdminService
 from server.services.bug_reports import BugReportService
 from server.services.buildings import BuildingTileService
-from server.services.bus import BusArrivalService, BusLiveService
+from server.services.bus import BusArrivalService, BusLiveService, GyeonggiArrivalService, RegionArrivals
 from server.services.commute_alert import CommuteAlertService, live_trains
 from server.services.course import CourseService
 from server.services.crosswalks import CrosswalkTileService
@@ -94,7 +94,7 @@ class Services:
         """길찾기(탐색 자료는 warm() 이나 첫 길찾기 때 읽는다)."""
         with self._lock:
             if self._journey is None:
-                self._journey = JourneyPlanner(live=self.live, arrivals=self.arrivals)
+                self._journey = JourneyPlanner(live=self.live, arrivals=RegionArrivals(self.arrivals, GyeonggiArrivalService()))
             return self._journey
 
     @property

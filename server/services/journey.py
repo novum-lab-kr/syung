@@ -31,7 +31,7 @@ from server.config import JourneyConfig
 if TYPE_CHECKING:   # 타입만(실행 때 실시간 서비스를 부르지 않는다)
     from concurrent.futures import Future
 
-    from server.services.bus import BusArrivalService
+    from server.services.bus import RegionArrivals
     from server.services.live import SubwayLiveService
 
 
@@ -95,10 +95,10 @@ class _PoolStream:
 
 class JourneyPlanner:
     def __init__(self, config: JourneyConfig | None = None, *, live: SubwayLiveService | None = None,
-                 arrivals: BusArrivalService | None = None):
+                 arrivals: RegionArrivals | None = None):
         self.config = config or JourneyConfig.from_env()
         self.live = live   # SubwayLiveService: 곧 탈 열차를 실시간으로
-        self.arrivals = arrivals   # BusArrivalService: 곧 탈 버스를 실시간으로
+        self.arrivals = arrivals   # RegionArrivals: 곧 탈 버스를 실시간으로
         self._pool = None
         self._lock = threading.Lock()   # 줄 · 도는 수 · 풀 만들기
         self._waiting: list[tuple[int, int, _Task]] = []   # (rank, 줄 선 차례, 탐색) 힙

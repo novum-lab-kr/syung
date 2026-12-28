@@ -19,6 +19,7 @@ import bisect
 import heapq
 import math
 import re
+import sys
 import threading
 import time
 from collections import Counter, defaultdict
@@ -29,6 +30,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from server.clock import KST
 from server.config import JourneyConfig
+from server.services.bus import GYEONGGI_STOP
 from server.services.journey_limits import MAX_ALTERNATIVES
 from server.services.walk_turns import Turn, step_marks, turns
 from server.sources.osrm import OsrmSource
@@ -43,7 +45,7 @@ if TYPE_CHECKING:   # 타입만
     Node = tuple[Any, ...]   # 탐색 상태 — ("at", 역) · ("bs", 정류장[, "w"]) · (노선, 출발, 다음, 종점) · ("goal",)
     Walk = tuple[int, int, str, float, float]   # 걷기 (초, 미터, 출구, lat, lng)
     Live = dict[str, list[Row]]   # 노선 → 실시간 열차(SubwayLiveService.all_lines)
-    BusTimes = dict[str, dict[str, list[float]]]   # 정류장 번호(arsId) → 서울 노선 id → 버스가 닿는 때(epoch 초, 이른 차례)
+    BusTimes = dict[str, dict[str, list[float]]]   # _bus_live_key 의 정류장 → 노선 → 버스가 닿는 때(epoch 초, 이른 차례)
     Job = tuple[Any, ...]   # _search 인자 한 벌(일꾼에 피클로 보낸다)
 
     class SearchStream(Protocol):
@@ -476,6 +478,24 @@ SEOUL: dict[int, SeoulRun] = seoul_runs(
 SEOUL_TWICE: set[tuple[str, str]] = {   # (서울 노선 id, 정류장 id): 그 노선이 두 번 서는 정류장
     (str(row["id"]), str(stop)) for row in cast("list[Row]", _seoul_routes.get("routes", [])) for stop, times in Counter(cast("list[str]", row["stopIds"])).items() if times > 1}
 BUS_AT = bus_boardings(BPATS, BROUTES, SEOUL)
+
+
+def gyeonggi_runs(ids: Row | None, bus_digest: str) -> dict[int, SeoulRun]:
+    """패턴 번호 → (경기 버스 노선 id, 자리마다 (정류소 id, 순번) | None). 패턴 번호로 이어지니 지금 bus.json 과 짝이 아니면 비운다(시간표를 쓴다)."""
+    if not ids or ids["bus"] != bus_digest:
+        return {}
+    # intern: 19만 자리에 같은 정류소 id · 순번이 되풀이된다 — 글자를 한 벌만 둔다(일꾼마다 이 표를 하나씩 갖는다)
+    return {int(pi): (route, [(sys.intern(spot[0]), sys.intern(str(spot[1]))) if spot else None for spot in spots])
+            for pi, (route, spots) in ids["patterns"].items()}
+
+
+_gbis = cast("Row | None", journey_data.read_optional(journey_data.BUS_GBIS)) if BUS else None
+GBIS = gyeonggi_runs(_gbis, journey_data.digest(journey_data.BUS) if _gbis else "")
+del _gbis
+GBIS_TWICE: set[tuple[str, str]] = {   # (노선 id, 정류소 id): 그 노선이 두 번 서는 정류소
+    stop for stop, times in Counter((route, spot[0]) for route, spot in {
+        (route, spot) for route, spots in GBIS.values() for spot in spots if spot}).items() if times > 1}
+SEOUL_ARS: dict[str, str] = {str(row["id"]): str(row.get("arsId") or "") for row in cast("list[Row]", _catalog.get("stops", ()))}
 # 서울 정류장 id → (lat, lng): 버스가 실제로 서는 자리. KTDB 는 길 양쪽 정류장을 하나로 합친 곳이 있어(노들섬 — 03340 · 03341 이
 # 한 점, bus-stop-fix 가 동쪽 03341 자리에 옮겨 둠) 그 점으로 그리면 남쪽 가는 버스도 길 건너편에 내린다(2026-11-30 운영 재현)
 SEOUL_AT: dict[str, tuple[float, float]] = {str(row["id"]): (row["lat"], row["lng"]) for row in cast("list[Row]", _catalog.get("stops", ()))}
@@ -584,13 +604,29 @@ def _bus_next(p: Row, k: int, ready: float) -> tuple[int, float, float] | None:
 
 
 def _bus_live_key(pi: int, k: int) -> tuple[str, str] | None:
-    """패턴 pi 의 k 번째 자리의 실시간 도착을 찾는 열쇠 (정류장 번호, 서울 노선 id). 서울 자료에 맞추지 못한 자리와,
-    노선이 두 번 서는 정류장(도착 줄이 어느 방향 버스인지 가를 수 없다)은 None — 시간표를 쓴다."""
+    """패턴 pi 의 k 번째 자리의 실시간 도착을 찾는 열쇠 (정류장, 노선): 서울 API 는 (정류장 번호, 노선 id), 경기 API 는 (g + 정류소 id, 노선 id:순번).
+    자료에 맞추지 못한 자리와, 서울 API 에서 노선이 두 번 서는 정류장(도착 줄이 어느 방향 버스인지 가를 수 없다)은 None — 시간표를 쓴다."""
+    if pi in GBIS:
+        return _gyeonggi_key(pi, k)
     run = SEOUL.get(pi)
     spot = run[1][k] if run else None
     if run is None or spot is None or not spot[1] or (run[0], spot[0]) in SEOUL_TWICE:
         return None
     return spot[1], run[0]
+
+
+def _gyeonggi_key(pi: int, k: int) -> tuple[str, str] | None:
+    """경기 노선: 서울 정류장(id 가 1로 시작 · 서울 목록에 있음)은 서울 API 가 같은 노선 id 로 답하고, 경기 정류소(2로 시작)는 경기 API 로 묻는다.
+    그 밖(인천 …)은 어느 쪽이 답하는지 확인하지 못해 시간표를 쓴다."""
+    route, spots = GBIS[pi]
+    spot = spots[k]
+    if spot is None:
+        return None
+    station, order = spot
+    if station.startswith("2"):
+        return GYEONGGI_STOP + station, f"{route}:{order}"
+    ars = SEOUL_ARS.get(station) if station.startswith("1") else None
+    return (ars, route) if ars and (route, station) not in GBIS_TWICE else None
 
 
 def _bus_board(pi: int, k: int, ready: float, day0: float, arrivals: BusTimes | None) -> tuple[float, float, float, bool] | None:
@@ -1608,7 +1644,7 @@ def _gather(when: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], des
 
 
 def _bus_boards(rows: list[Row], when: datetime) -> list[str]:
-    """그 길들이 REALTIME_HORIZON 안에 타는, 실시간을 붙일 수 있는 정류장 번호 — 이른 승차부터."""
+    """그 길들이 REALTIME_HORIZON 안에 타는, 실시간을 붙일 수 있는 정류장(_bus_live_key) — 이른 승차부터."""
     boards: list[tuple[float, str]] = []
     for r in rows:
         for l in r["legs"]:
@@ -1622,7 +1658,7 @@ def _bus_boards(rows: list[Row], when: datetime) -> list[str]:
 
 class _BusLive:
     """검색 하나의 버스 실시간 도착: 탐색이 도는 동안 뒤에서 묻고(ask), 탐색이 끝나면 받은 것을 쓴다(times).
-    ask_stops(정류장 번호들) 는 스스로 기다리는 상한이 있고 오류를 내지 않는다(BusArrivalService.coming). None 이면 묻지 않는다."""
+    ask_stops(정류장들) 는 스스로 기다리는 상한이 있고 오류를 내지 않는다(RegionArrivals.coming). None 이면 묻지 않는다."""
 
     def __init__(self, ask_stops: Callable[[list[str]], BusTimes] | None, when: datetime):
         self.ask_stops, self.when = ask_stops, when
@@ -1953,7 +1989,7 @@ def plan(origin: tuple[float, float], dest: tuple[float, float], when: datetime,
          open_stream: Callable[[], SearchStream] | None = None, bus_arrivals: Callable[[list[str]], BusTimes] | None = None) -> Row:
     """run_batch(jobs, seconds): 탐색 여럿을 나란히(JourneyPlanner._run_batch), workers: 늘 workers*2 개씩 돌린다.
     open_stream: 끝나는 대로 받는 통로(JourneyPlanner.open_stream) — 없으면 run_batch 로 묶어 돌린다(_BatchStream).
-    bus_arrivals: 정류장 번호들 → 실시간 도착(BusArrivalService.coming) — 없으면 버스는 시간표로."""
+    bus_arrivals: 정류장들 → 실시간 도착(RegionArrivals.coming) — 없으면 버스는 시간표로."""
     start_ways, goal_ways = _walk_ways(origin, _near_nodes(origin)), _walk_ways(dest, _near_nodes(dest), reverse=True)
     start, goal = _with_access(_picked(origin, start_ways)), _with_access(_picked(dest, goal_ways))
     straight = _meters(origin, dest)

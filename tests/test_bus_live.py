@@ -16,7 +16,7 @@ from server import bus_live_proxy as bus
 from server.routes import bus as bus_routes
 from server.services import bus as bus_service
 from server.services.runtime import Services
-from server.sources import seoul_bus
+from server.sources import gyeonggi_bus, seoul_bus
 
 R1, R2 = "100100001", "100100002"
 ROUTES = {rid: {"id": rid, "path": [[126.98, 37.57], [126.99, 37.58]], "stopIds": []} for rid in (R1, R2)}
@@ -713,6 +713,53 @@ class ArrivalTest(unittest.TestCase):
         self.assertEqual(bus_routes.arrivals(proxy, {"stop": ["07105"]})[0]["status"], "fresh")
         self.path.write_text("{")   # 장부를 못 읽어도 길찾기는 그대로
         self.assertEqual(proxy.coming(["07106"]), {})
+
+    def gyeonggi(self, fetch, **kwargs):
+        config = bus.ArrivalConfig(key="test-secret", quota_file=self.path.with_name("gyeonggi.json"), **kwargs)
+        return bus_service.GyeonggiArrivalService(config, fetch=fetch, clock=lambda: self.now)
+
+    def test_gyeonggi_times_trust_only_buses_on_the_road(self):
+        def row(order, flag, first, second):
+            return {"routeId": 204000079, "staOrder": order, "flag": flag, "predictTimeSec1": first, "predictTimeSec2": second}
+        rows = [row(74, "PASS", 118, 621), row(9, "RUN", 40, ""), row(10, "WAIT", 300, 900), row(11, "STOP", 5, 6), row(12, "PASS", "", None), row(13, "PASS", 0, 50)]
+        self.assertEqual(self.gyeonggi(lambda stop, config: rows).coming(["206000683"]), {"206000683": {
+            "204000079:74": [self.now + 118, self.now + 621], "204000079:9": [self.now + 40], "204000079:13": [self.now + 50]}})
+
+    def test_seoul_and_gyeonggi_stops_are_asked_side_by_side(self):
+        gate = threading.Barrier(2, timeout=2)   # 차례로 부르면 여기서 깨진다
+        def seoul(stop, config):
+            gate.wait()
+            return [ARRIVAL]
+        def gyeonggi(stop, config):
+            self.calls.append(stop)
+            gate.wait()
+            return [{"routeId": 1, "staOrder": 2, "flag": "PASS", "predictTimeSec1": 30}]
+        both = bus_service.RegionArrivals(self.journey_proxy(seoul), self.gyeonggi(gyeonggi))
+        self.assertEqual(both.coming(["07101", "g206000683"], wait=2),
+                         {"07101": {"100100025": [self.now + 40, self.now + 480]}, "g206000683": {"1:2": [self.now + 30]}})
+        self.assertEqual(self.calls, ["206000683"])
+        self.assertEqual(json.loads(self.path.read_text())["used"], 1, "하루 한도는 지역마다 따로 센다")
+
+    def test_one_region_failing_leaves_the_other(self):
+        def broken(stop, config):
+            raise bus.BusError("upstream_quota")
+        both = bus_service.RegionArrivals(self.journey_proxy(), self.gyeonggi(broken))
+        self.assertEqual(list(both.coming(["g206000683", "07101"])), ["07101"])
+        self.assertEqual(both.coming(["g206000683"]), {})
+
+    def test_gyeonggi_envelopes(self):
+        def reply(code, body=None):
+            return json.dumps({"response": {"msgHeader": {"resultCode": code}, "msgBody": body}}).encode()
+        self.assertEqual(gyeonggi_bus.parse_payload(reply(0, {"busArrivalList": [{"routeId": 1}]})), [{"routeId": 1}])
+        self.assertEqual(gyeonggi_bus.parse_payload(reply(0, {"busArrivalList": {"routeId": 1}})), [{"routeId": 1}], "한 줄이면 객체로 와도")
+        self.assertEqual(gyeonggi_bus.parse_payload(reply(4)), [])
+        for raw, code in ((reply(1), "upstream_error"), (b"{}", "invalid_payload"), (b"[1]", "invalid_payload"), (b"oops", "invalid_payload"),
+                          (reply(0, {"busArrivalList": [1]}), "invalid_payload"),
+                          (b"<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>22</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>", "upstream_quota"),
+                          (b'{"OpenAPI_ServiceResponse":{"cmmMsgHeader":{"returnReasonCode":"30"}}}', "upstream_auth")):
+            with self.subTest(raw=raw), self.assertRaises(bus.BusError) as caught:
+                gyeonggi_bus.parse_payload(raw)
+            self.assertEqual(caught.exception.code, code)
 
     def test_module_snapshot_routes_stop_queries_to_arrivals(self):
         body, status = bus_routes.snapshot(Services(arrivals=self.proxy()), {"stop": ["07103"]})

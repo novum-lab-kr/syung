@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, cast
 from server.clock import KST, day_bounds, iso
 from server.config import ArrivalConfig, BusConfig
 from server.errors import MESSAGES, BusError
+from server.sources import gyeonggi_bus
 from server.sources.seoul_bus import fetch_arrivals, fetch_positions
 from server.store.bus_catalog import file_stamp, read_route_list, read_routes, read_stops
 from server.store.bus_quota import QuotaLedger
@@ -42,6 +43,7 @@ AUTH_RETRY_SECONDS, AUTH_STRIKES, AUTH_SILENT_SECONDS = 5, 5, 600
 FRESH_SECONDS = 5   # 정류장 팝업의 새로고침이 서울시에 새로 묻는 최소 간격
 SAMPLE_HOURS = (5 * 60, 24 * 60)   # KST 분: 버스가 다니는 동안만 모은다
 # 길찾기가 여러 정류장을 한꺼번에 물을 때(BusArrivalService.coming). 서울시 응답은 대개 1초 안, 14번 중 한 번 2초 넘음(2026-12-28)
+GYEONGGI_STOP = "g"       # 길찾기가 쓰는 정류장 열쇠에서 경기 정류소(g + stationId)를 가르는 앞글자 — 서울은 정류장 번호 그대로
 JOURNEY_WAIT = 1.0        # 길찾기가 기다리는 상한(초). 늦은 답은 뒤에서 마저 받아 다음 검색이 쓴다
 JOURNEY_STOPS = 4         # 검색 한 번이 묻는 정류장 수 상한
 JOURNEY_REST = 30         # 새로 부른 정류장이 하나도 제때 안 오면 이만큼은 길찾기가 새로 묻지 않는다
@@ -160,6 +162,22 @@ def running_times(stamp: float, rows: list[Row]) -> dict[str, list[float]]:
         if coming:
             times[row["routeId"]] = coming
     return times
+
+
+def gyeonggi_rows(items: list[Row]) -> list[Row]:
+    """경기 도착 줄 → {"key": "노선 id:정류소 순번", "seconds": [달리는 버스의 남은 초]}. 순번이 있어 같은 정류소를 두 번 지나는 노선도 방향이 갈린다.
+    flag 가 RUN · PASS(운행중)인 줄만 — STOP(운행종료) · WAIT(회차지 대기)는 초가 있어도 떠난 버스가 아니다."""
+    rows: list[Row] = []
+    for item in items:
+        if item.get("flag") not in ("RUN", "PASS"):
+            continue
+        left = [number(item.get(f"predictTimeSec{n}")) for n in ("1", "2")]
+        rows.append({"key": f"{item.get('routeId')}:{item.get('staOrder')}", "seconds": [sec for sec in left if sec is not None and sec > 0]})
+    return rows
+
+
+def gyeonggi_times(stamp: float, rows: list[Row]) -> dict[str, list[float]]:
+    return {row["key"]: sorted(stamp + sec for sec in row["seconds"]) for row in rows if row["seconds"]}
 
 
 def error_entry(route_id: str | None, code: str) -> Row:
@@ -498,7 +516,7 @@ class BusArrivalService:
         받아 둔 것 · 부르는 중인 것은 정류장 팝업과 함께 쓰고, 팝업의 1초 간격(next_at)은 건드리지 않는다."""
         if self.mode != "live":
             return {}
-        wanted = [stop for stop in dict.fromkeys(stops) if stop in self.stops][:JOURNEY_STOPS]
+        wanted = [stop for stop in dict.fromkeys(stops) if self._known(stop)][:JOURNEY_STOPS]
         started: list[str] = []
         waiting: dict[str, threading.Event] = {}
         with self.lock:
@@ -535,7 +553,16 @@ class BusArrivalService:
                 self.journey_rest = now + JOURNEY_REST
             fresh = {stop: self.cache[stop] for stop in wanted
                      if stop in self.cache and now - self.cache[stop][0] < self.config.cache_seconds}
-        return {stop: running_times(stamp, rows) for stop, (stamp, rows) in fresh.items()}
+        return {stop: self._times(stamp, rows) for stop, (stamp, rows) in fresh.items()}
+
+    def _known(self, stop: str) -> bool:
+        return stop in self.stops
+
+    def _rows(self, items: list[Row]) -> list[Row]:
+        return normalize_arrivals(items)
+
+    def _times(self, stamp: float, rows: list[Row]) -> dict[str, list[float]]:
+        return running_times(stamp, rows)
 
     def _fetch_for_journey(self, stop: str, done: threading.Event) -> None:
         try:
@@ -547,7 +574,7 @@ class BusArrivalService:
 
     def _fetch(self, stop: str, done: threading.Event) -> None:
         try:
-            rows = normalize_arrivals(self.fetch(stop, self.config))
+            rows = self._rows(self.fetch(stop, self.config))
             with self.lock:
                 self.cache[stop] = (self.clock(), rows)
                 self.failures.pop(stop, None)
@@ -587,3 +614,42 @@ class BusArrivalService:
                 "stop": stop, "status": status, "fetchedAt": iso(stamp) if stamp is not None else None,
                 "ageSeconds": max(0, round(now - stamp, 1)) if stamp is not None else None,
                 "pollAfterSeconds": 30, "arrivals": rows, "quota": quota, "errors": errors}
+
+
+class GyeonggiArrivalService(BusArrivalService):
+    """경기 정류소(stationId) 도착 — 길찾기(coming)만 쓴다. 정류소 id 는 길찾기 자료(bus-gbis.json)에서만 오니 목록으로 거르지 않는다."""
+
+    def __init__(self, config: ArrivalConfig | None = None, *, fetch: Callable[[str, ArrivalConfig], list[Row]] | None = None,
+                 clock: Callable[[], float] | None = None):
+        super().__init__(config or ArrivalConfig.gyeonggi_from_env(), stops={}, fetch=fetch or gyeonggi_bus.fetch_arrivals, clock=clock)
+
+    def _known(self, stop: str) -> bool:
+        return True
+
+    def _rows(self, items: list[Row]) -> list[Row]:
+        return gyeonggi_rows(items)
+
+    def _times(self, stamp: float, rows: list[Row]) -> dict[str, list[float]]:
+        return gyeonggi_times(stamp, rows)
+
+
+class RegionArrivals:
+    """길찾기가 묻는 정류장을 지역 서비스에 나눠 묻는다: GYEONGGI_STOP 으로 시작하면 경기, 아니면 서울."""
+
+    def __init__(self, seoul: BusArrivalService, gyeonggi: GyeonggiArrivalService):
+        self.seoul, self.gyeonggi = seoul, gyeonggi
+
+    def coming(self, stops: list[str], wait: float = JOURNEY_WAIT) -> dict[str, dict[str, list[float]]]:
+        """BusArrivalService.coming 과 같다. 두 지역을 나란히 물어 모두 합쳐 wait 초만 기다린다."""
+        gyeonggi = [stop.removeprefix(GYEONGGI_STOP) for stop in stops if stop.startswith(GYEONGGI_STOP)]
+        seoul = [stop for stop in stops if not stop.startswith(GYEONGGI_STOP)]
+        if not gyeonggi:
+            return self.seoul.coming(seoul, wait)
+        got: dict[str, dict[str, list[float]]] = {}
+        asking = threading.Thread(target=lambda: got.update(self.seoul.coming(seoul, wait)), daemon=True)
+        if seoul:
+            asking.start()
+        theirs = self.gyeonggi.coming(gyeonggi, wait)
+        if seoul:
+            asking.join()
+        return {**got, **{GYEONGGI_STOP + stop: times for stop, times in theirs.items()}}

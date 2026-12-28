@@ -41,7 +41,7 @@ echo "HEAD $(git rev-parse HEAD), 마지막 성공 ${deployed:-없음} -> $targe
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 git archive "$target" | tar -x -C "$work"
-for f in data/bus.json data/bus-shapes.json data/bus-stop-fix.json data/osm-tracks/line-*.json; do
+for f in data/bus.json data/bus-gbis.json data/bus-shapes.json data/bus-stop-fix.json data/osm-tracks/line-*.json; do
   if [ -f "$f" ] && [ ! -e "$work/$f" ]; then ln -s "$PWD/$f" "$work/$f"; fi
 done
 # 배포 장치(deploy/ · 그 시험 · 워크플로)가 마지막 성공 배포와 같으면 배포 장치 시험은 건너뛴다: 대부분의 시간을 쓰고(가짜 배포를 여러 번),
