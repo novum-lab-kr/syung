@@ -342,20 +342,23 @@ function visibleBusRoutes(data, box, selected = null) {
 	}
 	return found.sort((a, b) => a.rank - b.rank || a.route.id.localeCompare(b.route.id));
 }
-function busRequestURL(routeIds, selected = null) {
+function busRequestURL(routeIds, selected = null, follow = null) {
 	const ids = [...new Set(routeIds)].slice(0, 8);
 	const query = new URLSearchParams({ routes: ids.join(",") });
 	if (selected && ids.includes(selected)) query.set("focus", selected);
+	if (follow && ids.includes(follow)) query.set("follow", follow);
 	return `/api/bus/live?${query}`;
 }
 var POLL_SLACK_MS = 2e3;
 var POLL_MIN_MS = 5e3;
 var POLL_MAX_MS = 6e4;
+var ROUTE_REFRESH_S = 30;
+var pollSlack = (state) => state.refreshSeconds != null && state.refreshSeconds < ROUTE_REFRESH_S ? 0 : POLL_SLACK_MS;
 var busRouteRefreshMs = (state) => state && [
 	"fresh",
 	"cached",
 	"stale"
-].includes(state.status) && Number.isFinite(state.retryAfterSeconds) ? Math.min(POLL_MAX_MS, Math.max(POLL_MIN_MS, state.retryAfterSeconds * 1e3 + POLL_SLACK_MS)) : null;
+].includes(state.status) && Number.isFinite(state.retryAfterSeconds) ? Math.min(POLL_MAX_MS, Math.max(POLL_MIN_MS, state.retryAfterSeconds * 1e3 + pollSlack(state))) : null;
 function busPollDelay(payload, ids = []) {
 	const base = Math.min(POLL_MAX_MS, Math.max(15e3, (Number(payload?.pollAfterSeconds) || 30) * 1e3));
 	return ids.length ? Math.min(...ids.map((id) => busRouteRefreshMs(payload?.routes?.[id]) ?? base)) : base;
@@ -995,7 +998,7 @@ var BusLayer = class {
 		this.renderCheck();
 		this.draw();
 		this.updateStatus();
-		const ids = this.requested, key = `${ids.join(",")}|${this.selectedRoute || this.journeyIds[0] || ""}`;
+		const ids = this.requested, key = `${ids.join(",")}|${this.selectedRoute || this.journeyIds[0] || ""}|${this.pressedBusRoute() || ""}`;
 		if (!this.active() || !ids.length) {
 			this.stopLive();
 			return;
@@ -1151,7 +1154,7 @@ var BusLayer = class {
 		if (this.nearbyOn()) this.nearbyAt = performance.now();
 		const timeout = setTimeout(() => controller.abort(), 12e3), started = performance.now();
 		try {
-			const r = await this.fetcher(busRequestURL(ids, this.selectedRoute || this.journeyIds[0]), {
+			const r = await this.fetcher(busRequestURL(ids, this.selectedRoute || this.journeyIds[0], this.pressedBusRoute()), {
 				cache: "no-store",
 				signal: controller.signal
 			});
@@ -1559,6 +1562,10 @@ var BusLayer = class {
 			map
 		};
 		return map;
+	}
+	pressedBusRoute() {
+		const bus = this.selection?.kind === "bus" ? this.fleet.get(this.selection.id) : null;
+		return bus && bus.route.id === this.selectedRoute ? bus.route.id : null;
 	}
 	active() {
 		return !this.disposed && !document.hidden && (this.liveIds().length > 0 || this.nearbyOn());
