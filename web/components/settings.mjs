@@ -657,6 +657,14 @@ var SourceList = () => /* @__PURE__ */ a("ul", {
 				children: "data.seoul.go.kr"
 			})
 		] }),
+		/* @__PURE__ */ a("li", { children: [
+			/* @__PURE__ */ a("b", { children: tr("서울 마을버스 타는 시간") }),
+			/* @__PURE__ */ a("span", { children: tr("서울 교통빅데이터플랫폼 정류장 · 차량 운행 통계 · 출처표시") }),
+			/* @__PURE__ */ a(SourceLink, {
+				href: "https://t-data.seoul.go.kr/",
+				children: "t-data.seoul.go.kr"
+			})
+		] }),
 		/* @__PURE__ */ a("li", { children: [/* @__PURE__ */ a("b", { children: tr("실시간 버스 위치 · 도착") }), /* @__PURE__ */ a("span", { children: tr("서울특별시 버스 정보 API(ws.bus.go.kr)") })] }),
 		/* @__PURE__ */ a("li", { children: [
 			/* @__PURE__ */ a("b", { children: tr("날씨") }),
