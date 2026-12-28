@@ -47,6 +47,8 @@ test('중립 상자는 남길 목록(frames)만큼만 짓고, 한옥은 상자�
   assert.ok(bukchon('bc-frames').length > 0);
 });
 
+// 건물 윤곽 안에 든 되살릴 점 수
+const pointsIn = (zone, { p }) => { const { points } = MONUMENT_KEEP[zone]; let count = 0; for (let i = 0; i < points.length; i += 2) if (pointInRing(points[i], points[i + 1], p)) count++; return count };
 const PLACES = [[BC_AT, BC_ORIGIN], [MD_AT, MD_ORIGIN], [JG_AT, JG_ORIGIN], [SD_AT, SD_ORIGIN], [WG_AT, WG_ORIGIN]].map(([at, origin]) => ({ at, origin }));   // 아래 groups 와 같은 차례
 // 메시에서 그 재질의 삼각형 가운데 점(구역 기준점 기준 m)
 const centersOf = (mesh, kind) => { const out = []; for (let i = 0; i < mesh.length; i += 24) if (mesh[i + 6] === kind) out.push([(mesh[i] + mesh[i + 8] + mesh[i + 16]) / 3, (mesh[i + 1] + mesh[i + 9] + mesh[i + 17]) / 3]); return out };
@@ -68,7 +70,13 @@ test('중립 건물은 쉼터 · 자동발권기만 빼고 모두 창이 있고,
       if (!panes.some(([x, y]) => edgeDistance(x, y, [ring]) < .3)) bare.push(each.name);
     }
   }
-  assert.deepEqual(bare.sort(), ['쉼터', '자동발권기'].sort());
+  // 창 없는 상자는 쉼터 · 자동발권기만 될 수 있다 — 상자로 남지 않았으면 그 자리에 되살릴 도시 건물이 있다
+  for (const name of ['쉼터', '자동발권기']) {
+    const each = SD_BUILDINGS.find(building => building.name === name), boxed = MONUMENT_KEEP.seodaemun.frames.includes(each.id);
+    assert.equal(bare.includes(name), boxed, name);
+    assert.equal(pointsIn('seodaemun', each) > 0, !boxed, `${name} 되살릴 점`);
+  }
+  assert.deepEqual(bare.filter(name => !['쉼터', '자동발권기'].includes(name)), []);
 });
 
 test('낮은 건물 · 변이 모두 짧은 건물에도 창이 있고, 옥탑은 높고 넓은 건물에만 있어요', () => {
@@ -80,11 +88,11 @@ test('낮은 건물 · 변이 모두 짧은 건물에도 창이 있고, 옥탑�
   assert.ok(centersOf(box(20, 20), K.ridge).length > 0);
 });
 
-test('타일이 높이를 몰라 낮아질 건물은 상자로 남고, 그 자리에 되살릴 점이 없어요', () => {
-  for (const [zone, buildings, id] of [['bukchon', BC_BUILDINGS, 170199437], ['jogyesa', JG_BUILDINGS, 446665397], ['jogyesa', JG_BUILDINGS, 471351367]]) {
-    const { points, frames } = MONUMENT_KEEP[zone], box = buildings.find(each => each.id === id);
-    assert.ok(frames.includes(id), `${id} 상자`);
-    for (let i = 0; i < points.length; i += 2) assert.ok(!pointInRing(points[i], points[i + 1], box.p), `${id} 안 점`);
+// (2026-12-28 건물 자료부터 타일이 현대엔지니어링 35 m · 조계사 옆 건물 15 m 를 안다 — 상자 대신 도시 건물이 제 높이로 선다)
+test('타일이 높이를 몰라 낮아질 건물은 상자로 남아 되살릴 점이 없고, 타일이 높이를 아는 건물은 도시 건물로 서요', () => {
+  for (const [zone, buildings, id, boxed] of [['bukchon', BC_BUILDINGS, 170199437, false], ['jogyesa', JG_BUILDINGS, 446665397, false], ['jogyesa', JG_BUILDINGS, 471351367, true]]) {
+    assert.equal(MONUMENT_KEEP[zone].frames.includes(id), boxed, `${id} 상자`);
+    assert.equal(pointsIn(zone, buildings.find(each => each.id === id)) > 0, !boxed, `${id} 안 점`);
   }
 });
 

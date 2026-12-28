@@ -75,14 +75,14 @@ function polygonsOf(rings) {
   return out;
 }
 
-// 건물 안쪽 점: 겹쳐 있는 숨길 건물(hidden) 안에는 들지 않게 — 벽에서 떨어진 점 → 그냥 빈 점 차례로, 가운데에 가장 가까운 것을 고른다
+// 건물 안쪽 점: 겹쳐 있는 숨길 건물(hidden) 안에는 들지 않게 — 벽에서 떨어진 점 → 그냥 빈 점 차례로, 가운데에 가장 가까운 것을 고른다(빈 점이 없으면 undefined)
 function pointOf(rings, hidden) {
   const first = interiorPoint(rings[0], rings.slice(1)), [x0, y0, x1, y1] = bbox(rings[0]), spots = [first];
   for (let x = x0 + STEP_M / 2; x < x1; x += STEP_M) for (let y = y0 + STEP_M / 2; y < y1; y += STEP_M) spots.push([x, y]);
   spots.sort((a, b) => Math.hypot(a[0] - first[0], a[1] - first[1]) - Math.hypot(b[0] - first[0], b[1] - first[1]));
   const free = (x, y) => inRings(x, y, rings) && !hidden.some(each => inRings(x, y, each.rings));
   const clear = ([x, y]) => free(x, y) && free(x + EDGE_M, y) && free(x - EDGE_M, y) && free(x, y + EDGE_M) && free(x, y - EDGE_M);
-  return spots.find(clear) ?? spots.find(([x, y]) => free(x, y)) ?? first;
+  return spots.find(clear) ?? spots.find(([x, y]) => free(x, y));
 }
 
 const result = {};
@@ -112,9 +112,12 @@ for (const { zone, pre, buildings, neutral, only } of ZONES) {
   for (const piece of pieces) if (piece.keep && (share(piece, tall) >= HIDE_SHARE || tall.some(box => share(box, [piece]) >= HIDE_SHARE))) piece.keep = false;
   for (const box of tall) console.log(`  상자로 둠(타일이 높이를 몰라 낮아짐) ${box.each.id} ${box.each.name} ${heightOf(box.each, 0).toFixed(1)} m`);
   const kept = pieces.filter(piece => piece.keep), hidden = pieces.filter(piece => !piece.keep), points = [];
-  for (const { rings } of kept) {
+  for (const piece of kept) {
+    const { rings } = piece;
     if (points.some(([px, py]) => inRings(px, py, rings))) continue;   // (옆 타일의 같은 건물 조각)
-    points.push(pointOf(rings, hidden));
+    const point = pointOf(rings, hidden);
+    // 숨길 건물 안에 다 든 부스러기 조각(1 m² 아래)은 점을 내면 그 숨길 건물까지 되살아나 한옥과 겹친다 — 되살리지 않는다
+    if (point) points.push(point); else piece.keep = false;
   }
   const packed = points.map(([px, py]) => [Math.round((px / kx + at[0] - origin[0]) * 1e6), Math.round((py / ky + at[1] - origin[1]) * 1e6)]);
   const back = packed.map(([px, py]) => [(px * 1e-6 + origin[0] - at[0]) * kx, (py * 1e-6 + origin[1] - at[1]) * ky]);
