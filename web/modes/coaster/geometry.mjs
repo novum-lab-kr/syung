@@ -161,6 +161,69 @@ function easeHeadings(pts, st) {
 	}
 	return out;
 }
+function readOver(data) {
+	const out = /* @__PURE__ */ new Map(), edges = data?.edges;
+	if (!edges || typeof edges !== "object") return out;
+	for (const [id, edge] of Object.entries(edges)) {
+		if (typeof edge?.L !== "number" || !Array.isArray(edge.at)) continue;
+		const spots = [];
+		for (const spot of edge.at) {
+			if (!Array.isArray(spot) || spot.length !== 3 || !spot.every(Number.isFinite)) continue;
+			const [from, to, top] = spot;
+			if (from <= to) spots.push({
+				from,
+				to,
+				top
+			});
+		}
+		if (spots.length) out.set(id, {
+			length: edge.L,
+			spots
+		});
+	}
+	return out;
+}
+var OVER_BENDS = [
+	.0117,
+	.018,
+	.0275
+];
+var bumpRun = (height, grade, bend) => height >= grade * grade / bend ? height / grade + grade / bend : 2 * Math.sqrt(height / bend);
+function bumpAt(height, x, grade, bend) {
+	const run = bumpRun(height, grade, bend);
+	if (x <= 0) return height;
+	if (x >= run) return 0;
+	const drop = (far) => far <= grade / bend ? bend * far * far / 2 : grade * far - grade * grade / (2 * bend);
+	return x <= run / 2 ? height - drop(x) : drop(run - x);
+}
+function fillValleys(row, st, bend) {
+	const last = row.length - 1, span = Math.ceil(Math.sqrt(2 * Math.max(...row) / bend) / st), lift = (cells) => bend * (cells * st) ** 2 / 2, high = new Float32Array(last + 1);
+	for (let at = 0; at <= last; at++) for (let near = Math.max(0, at - span); near <= Math.min(last, at + span); near++) high[at] = Math.max(high[at], row[near] - lift(near - at));
+	return row.map((_, at) => {
+		let low = Infinity;
+		for (let near = Math.max(0, at - span); near <= Math.min(last, at + span); near++) low = Math.min(low, high[near] + lift(near - at));
+		return low;
+	});
+}
+function raiseOver(ex, wants, deckBefore, deckAfter, st, grade) {
+	const last = ex.length - 1, top = new Float32Array(last + 1);
+	let raised = 0;
+	for (const { from, to, height } of wants) {
+		const first = Math.max(0, Math.floor((from - 8) / st)), end = Math.min(last, Math.ceil((to + 8) / st));
+		if (!(height > 0) || first > end) continue;
+		let free = true;
+		for (let at = first; at <= end; at++) if (!deckBefore[at] || !deckAfter[at]) free = false;
+		const room = Math.min(deckBefore[first], deckAfter[end]), bend = OVER_BENDS.find((value) => bumpRun(height, grade, value) <= room);
+		if (!free || !bend) continue;
+		raised++;
+		const reach = Math.ceil(bumpRun(height, grade, bend) / st);
+		for (let at = Math.max(0, first - reach); at <= Math.min(last, end + reach); at++) top[at] = Math.max(top[at], bumpAt(height, Math.max(first - at, at - end, 0) * st, grade, bend));
+	}
+	if (!raised) return 0;
+	const bend = OVER_BENDS.at(-1), both = fillValleys(ex.map((value, at) => Math.max(value, top[at])), st, bend), was = fillValleys(ex, st, bend);
+	for (let at = 0; at <= last; at++) if (deckBefore[at] && deckAfter[at]) ex[at] = ex[at] + Math.max(0, both[at] - was[at]);
+	return raised;
+}
 function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom, geom, cityGeom, withCum, metresBetween, smooth, onFresh }) {
 	function coasterPath(line, a, b) {
 		const lo = Math.min(a, b), hi = Math.max(a, b), T = towerCourse(line, lo, hi);
@@ -374,9 +437,15 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 		};
 		return g;
 	}
+	let coasterOver = /* @__PURE__ */ new Map();
 	let coasterBld = null, coasterBldLoad = null;
 	function loadCoasterBuildings() {
-		return coasterBldLoad ??= Promise.all([fetch(serverUrl("./coaster_buildings.bin"), { cache: "no-cache" }).then((r) => r.ok ? r.arrayBuffer() : null), fetch(serverUrl("./coaster_towers.json"), { cache: "no-cache" }).then((r) => r.ok ? r.json() : [])]).then(([buf, towers]) => {
+		return coasterBldLoad ??= Promise.all([
+			fetch(serverUrl("./coaster_buildings.bin"), { cache: "no-cache" }).then((r) => r.ok ? r.arrayBuffer() : null),
+			fetch(serverUrl("./coaster_towers.json"), { cache: "no-cache" }).then((r) => r.ok ? r.json() : []),
+			fetch("./coaster_over.json", { cache: "no-cache" }).then((r) => r.ok ? r.json() : null).catch(() => null)
+		]).then(([buf, towers, over]) => {
+			coasterOver = readOver(over);
 			const B = {
 				blocks: /* @__PURE__ */ new Map(),
 				towers: towers || []
@@ -538,6 +607,25 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 			};
 		});
 	}
+	const OVER_LENGTH = 20;
+	function deckGaps(line, lo, hi, n, st) {
+		const flat = new Uint8Array(n + 1), deckBefore = new Float32Array(n + 1), deckAfter = new Float32Array(n + 1);
+		for (const m of crossings().get(`${line}:${lo}:${hi}`) || []) flat.fill(1, Math.max(0, Math.floor((m - CROSS_NEAR) / st)), Math.min(n, Math.ceil((m + CROSS_NEAR) / st)) + 1);
+		let gap = Infinity;
+		for (let i = 0; i <= n; i++) {
+			gap = flat[i] ? 0 : gap + st;
+			deckBefore[i] = Math.max(0, Math.min(gap, i * st - COASTER_FLAT));
+		}
+		gap = Infinity;
+		for (let i = n; i >= 0; i--) {
+			gap = flat[i] ? 0 : gap + st;
+			deckAfter[i] = Math.max(0, Math.min(gap, (n - i) * st - COASTER_FLAT));
+		}
+		return {
+			deckBefore,
+			deckAfter
+		};
+	}
 	function coasterProfile(line, lo, hi) {
 		coasterFresh();
 		const id = `h:${line}:${lo}:${hi}`;
@@ -579,19 +667,7 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 					over[i] = 0;
 				}
 			}
-			const deckBefore = new Float32Array(n + 1), deckAfter = new Float32Array(n + 1);
-			{
-				let gap = Infinity;
-				for (let i = 0; i <= n; i++) {
-					gap = ceil[i] === 0 ? 0 : gap + st;
-					deckBefore[i] = Math.max(0, Math.min(gap, i * st - COASTER_FLAT));
-				}
-				gap = Infinity;
-				for (let i = n; i >= 0; i--) {
-					gap = ceil[i] === 0 ? 0 : gap + st;
-					deckAfter[i] = Math.max(0, Math.min(gap, (n - i) * st - COASTER_FLAT));
-				}
-			}
+			const { deckBefore, deckAfter } = deckGaps(line, lo, hi, n, st);
 			const G = COASTER_GRADE * st, W = Math.max(1, Math.round(30 / st));
 			if (!g.spiral) dropSideNeed(need, over, deckBefore, deckAfter, 3 * W * st);
 			const lift = (wants) => {
@@ -687,6 +763,20 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 				sw[0] = sw[n] = 0;
 			}
 		}
+		const O = coasterOver.get(`${line}:${lo}:${hi}`);
+		let bumps = 0;
+		if (O && Math.abs(O.length - L) < OVER_LENGTH && !g.spiral) {
+			const { deckBefore, deckAfter } = deckGaps(line, lo, hi, n, st);
+			bumps = raiseOver(ex, O.spots.map(({ from, to, top }) => {
+				let low = Infinity;
+				for (let i = Math.max(0, Math.floor(from / st)); i <= Math.min(n, Math.ceil(to / st)); i++) low = Math.min(low, base[i]);
+				return {
+					from,
+					to,
+					height: top + COASTER_CLEAR - low
+				};
+			}), deckBefore, deckAfter, st, COASTER_GRADE);
+		}
 		const h = new Float32Array(n + 1);
 		for (let i = 0; i <= n; i++) h[i] = base[i] + ex[i];
 		P = {
@@ -695,7 +785,7 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 			n,
 			st,
 			mu,
-			rise,
+			rise: rise || bumps > 0,
 			sw,
 			SW,
 			side
@@ -830,4 +920,4 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 		}
 	};
 }
-export { CREST_BENDS, LOOP_CROSS, PLATFORM_CREST, PLATFORM_SHARE, RISE_EASES, createCoasterGeometry, dropSideNeed, easeHeadings, easeRises, filletRises, roundCrests, sharpestCrest, sideLimit, splitAt, splitLoop };
+export { CREST_BENDS, LOOP_CROSS, OVER_BENDS, PLATFORM_CREST, PLATFORM_SHARE, RISE_EASES, bumpAt, bumpRun, createCoasterGeometry, dropSideNeed, easeHeadings, easeRises, filletRises, raiseOver, readOver, roundCrests, sharpestCrest, sideLimit, splitAt, splitLoop };

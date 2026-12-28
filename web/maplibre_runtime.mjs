@@ -3971,7 +3971,7 @@ function addBasemap() {
 }
 var coasterEnter = createCoasterEnter({
 	map,
-	urls: ["./coaster_buildings.bin", "./coaster_towers.json"].map((url) => serverUrl(url)),
+	urls: [...["./coaster_buildings.bin", "./coaster_towers.json"].map((url) => serverUrl(url)), "./coaster_over.json"],
 	loaded: () => !!coasterGeo.bld,
 	trackReady: () => !coasterTrack.stale && (coasterRaised() ? [...coasterTrack.cache?.values() ?? []].some((piece) => piece.b) : !coasterTrack.prep && !!coasterTrack.list),
 	blocked: () => !!rider.ride
