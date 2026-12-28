@@ -91,6 +91,39 @@ test('planTrain: 완행은 배운 대피 대기(waits — 역 · 방향 · 출�
   assert.equal(standAt(rush,3),140,'출퇴근에는 다에서 대피');
 });
 
+test('planTrain: 출퇴근의 완행은 아침(am) · 저녁(pm) 대피를 먼저 읽고, 없으면 rush → stops → zone',async t=>{
+  let now=0;t.mock.method(Date,'now',()=>now);
+  const kst=v=>Date.parse(`${v}+09:00`),halves={'2:하행:am':80,'2:하행:pm':220,'3:하행:am':90};
+  const old={zone:60,stops:{'2':70},waits:{'2:하행:rush':200,'2:하행:day':100,'3:하행:rush':180}};
+  const file=line=>({lines:{'9호선':line},default:{pace:1,zone:62,approach:40}});
+  const {planner}=await setup(t,file({...old,waits:{...old.waits,...halves}}));
+  const train=record({station:'가'}),standAt=(p,id)=>p.phases.find(ph=>Number.isFinite(ph.dur)&&ph.k0===0&&ph.k1===0&&ph.from.id===id).dur;
+  // zone 60: 정차 20 + (배운 값 − 60). 경계는 build_live_timing.py RUSH(평일 07:00–09:30 · 17:30–20:00, 끝 시각은 뺀다)
+  for(const [at,want] of [['06:59:59',60],['07:00:00',40],['09:29:59',40],['09:30:00',60],['17:29:59',60],['17:30:00',180],['19:59:59',180],['20:00:00',60]]){
+    now=kst(`2026-10-21T${at}`);
+    assert.equal(standAt(planner.planTrain(train),2),want,`수요일 ${at}`);
+  }
+  now=kst('2026-10-24T08:00:00');
+  assert.equal(standAt(planner.planTrain(train),2),60,'토요일 아침은 출퇴근 밖(day)');
+  now=kst('2026-10-21T18:00:00');
+  assert.equal(standAt(planner.planTrain(train),3),140,'pm 이 없는 역은 rush');
+  assert.equal(standAt(planner.planTrain({...train,direction:'상행'}),2),30,'배운 대피가 없는 방향은 stops');
+  assert.equal(standAt(planner.planTrain({...train,direction:'상행'}),3),20,'stops 도 없으면 zone');
+  assert.equal(standAt(planner.planTrain({...train,express:true}),3),20,'급행은 읽지 않는다');
+});
+
+test('planTrain: 아침 · 저녁 열쇠가 없는 파일(옛 파일 · 다른 노선)은 rush 그대로',async t=>{
+  let now=0;t.mock.method(Date,'now',()=>now);
+  const {planner}=await setup(t,{lines:{'9호선':{zone:60,stops:{'3':70},waits:{'2:하행:rush':200}}},default:{pace:1,zone:62,approach:40}});
+  const train=record({station:'가'}),standAt=(p,id)=>p.phases.find(ph=>Number.isFinite(ph.dur)&&ph.k0===0&&ph.k1===0&&ph.from.id===id).dur;
+  for(const at of ['08:00:00','18:00:00']){
+    now=Date.parse(`2026-10-21T${at}+09:00`);
+    const plan=planner.planTrain(train);
+    assert.equal(standAt(plan,2),160,`${at} rush`);
+    assert.equal(standAt(plan,3),30,`${at} stops`);
+  }
+});
+
 test('planTrain: 출퇴근 밖(주말 종일)에는 배운 정차(stops · zone)에 dayZone 을 더하고, 대피(waits) 역 · 출퇴근은 그대로',async t=>{
   // 수요일 13:00 KST(낮) · 08:00 KST(출퇴근) · 토요일 08:00 KST(주말은 종일 출퇴근 밖)
   const day=Date.parse('2026-10-21T13:00:00+09:00'),rushAt=Date.parse('2026-10-21T08:00:00+09:00'),weekend=Date.parse('2026-10-24T08:00:00+09:00');let now=day;

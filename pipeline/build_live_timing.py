@@ -22,6 +22,11 @@ Output (data/live-timing.json), read by the map runtime:
   for an express to pass (대피), by direction and rush hour (동작 in the day, 샛강 · 사평 하행 at rush), while stops mixed both
   kinds into one 70–92 s — the map left waiting trains ~2–3 min early and ran them up to three stations ahead (화면 재현 9호선
   p90 63–99 s against 7 · 2호선 24–37 s, 2026-10-22). Only position-feed records say express, so only they teach waits.
+  <direction> is the all-stations feed's (what /live gives the map); load() turns the position feed's around where it is reversed.
+  Lines in HALVES_LINES (9호선) also get {"<station id>:<direction>:am|pm": zone}: rush split into morning and evening, as the
+  express passes at other stations then (샛강 상행 아침 71 · 저녁 217초). Read am|pm → rush → stops → zone. "rush" stays for pages
+  that do not know am|pm; where a rush value exists the halves are written whenever they differ from it, else only when they differ
+  from stops by WAIT_DIFF; a half with fewer than WAIT_MIN_N records is absent and falls back to rush.
 - runs: {"a:b": seconds} per direction of every edge: the median 출발 at a → 도착 at b (RUN_MIN_N of
   them), or for stations whose feed never says 출발 (코레일 sections) the median 도착 → next 도착
   less a's stand. The timetable × pace is only the fallback.
@@ -98,6 +103,11 @@ def rush(stamp: str) -> bool:
     return any(a <= m < b for a, b in RUSH)
 
 
+# 위치 피드의 상 · 하행이 전 역 도착 피드와 반대로 오는 노선(2026-11-29 ~ 12-27 29일, 이동 구간 모두). 지도(/live)는 전 역 도착의 방향을 쓰니
+# 그쪽으로 맞춘다 — 그냥 두면 waits 의 상행 칸에 하행 대피가 섞인다(9호선 두 방향 값이 똑같이 나왔다)
+POSITION_REVERSED = {"9호선", "공항철도"}
+HALVES_LINES = {"9호선"}   # waits 의 출퇴근을 아침(am) · 저녁(pm)으로도 나눠 배우는 노선
+OPPOSITE = {"상행": "하행", "하행": "상행"}
 READ_GAP = 120   # 위치 피드: 앞 읽기와 이만큼(초) 안이어야 이어 본 것(pairs)
 
 
@@ -123,6 +133,8 @@ def load(paths: list[str]) -> dict:
             e = json.loads(row)
             e["source"] = "position" if position else "all"
             if position:
+                if e["line"] in POSITION_REVERSED:
+                    e["direction"] = OPPOSITE.get(e.get("direction"), e.get("direction"))
                 e["read"] = read_at(e.get("fetchedAt"))
                 if e["read"] is not None:
                     reads[e["line"]].add(e["read"])
@@ -180,16 +192,29 @@ def wait_key(a, e: dict) -> str | None:
     return f"{a}:{e.get('direction')}:{'rush' if rush(e['receivedAt']) else 'day'}"
 
 
+def half_key(k: str | None, stamp: str) -> str | None:
+    """wait_key 의 출퇴근 열쇠 → 아침(am, 정오 전) · 저녁(pm) 열쇠. 출퇴근이 아니면 None."""
+    if not k or not k.endswith(":rush"):
+        return None
+    return k.removesuffix("rush") + ("am" if int(stamp[11:13]) < 12 else "pm")
+
+
 def stand(tm: dict, a, e: dict | None = None) -> float:
     """Seconds from 도착 until the train pulls out at station a (출발 comes 15 s later); e: the 도착 record, for a local's wait
     and dayZone outside rush hours."""
     k = wait_key(a, e) if e else None
-    zone = tm.get("waits", {}).get(k) if k else None
+    waits = tm.get("waits", {})
+    zone = (waits.get(half_key(k, e["receivedAt"])) or waits.get(k)) if e and k else None
     if not zone:
         zone = tm.get("stops", {}).get(str(a), tm["zone"])
         if e and not rush(e["receivedAt"]):
             zone += tm.get("dayZone", 0)
     return max(15, zone - 10)
+
+
+def wait_zone(v: list) -> int:
+    """대피 기록의 도착→출발 가운데값 + 5(stops 와 같게), WAIT_CLAMP 안."""
+    return round(min(WAIT_CLAMP[1], max(WAIT_CLAMP[0], statistics.median(v) + 5)))
 
 
 def day_zone(stations: list[list[tuple]], waits: dict) -> int:
@@ -209,6 +234,7 @@ def learn(paths: list[str], verbose: bool = False) -> dict:
     pace, zone, approach, rush_pace = defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)
     zone_at, leave, onward = defaultdict(list), defaultdict(list), defaultdict(list)   # (line, a, b): 출발 → 도착, 도착 → 도착
     wait_at = defaultdict(list)   # (line, wait_key): 완행의 도착 → 출발
+    half_at = defaultdict(list)   # (line, half_key): 같은 기록을 아침 · 저녁으로
     zone_rows = defaultdict(list)   # (line, a): (도착 → 출발, wait_key, 출퇴근 밖) — dayZone 용
     for line, e1, e2, a, b, dt in day_pairs(paths):
         s1, s2, both = e1["status"], e2["status"], e1["event"] and e2["event"]
@@ -219,6 +245,8 @@ def learn(paths: list[str], verbose: bool = False) -> dict:
                 zone_rows[(line, a)].append((dt, wait_key(a, e1), not rush(e1["receivedAt"])))
             if both and (s1, s2) == ("도착", "출발") and dt < WAIT_MAX and (k := wait_key(a, e1)):
                 wait_at[(line, k)].append(dt)
+                if line in HALVES_LINES and (half := half_key(k, e1["receivedAt"])):
+                    half_at[(line, half)].append(dt)
             if both and (s1, s2) == ("진입", "도착") and dt < 180:
                 approach[line].append(dt)
             continue
@@ -256,8 +284,13 @@ def learn(paths: list[str], verbose: bool = False) -> dict:
         waits = {}
         for (l, k), v in sorted(wait_at.items()):
             if l == line and len(v) >= WAIT_MIN_N:
-                w = round(min(WAIT_CLAMP[1], max(WAIT_CLAMP[0], statistics.median(v) + 5)))
+                w = wait_zone(v)
                 if abs(w - stops.get(k.split(":")[0], base)) >= WAIT_DIFF:
+                    waits[k] = w
+        for (l, k), v in sorted(half_at.items()):
+            if l == line and len(v) >= WAIT_MIN_N:
+                w, both_halves = wait_zone(v), waits.get(k[:-2] + "rush")
+                if w != both_halves if both_halves else abs(w - stops.get(k.split(":")[0], base)) >= WAIT_DIFF:
                     waits[k] = w
         if waits:
             out["waits"] = waits

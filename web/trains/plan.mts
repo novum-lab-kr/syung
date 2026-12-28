@@ -52,9 +52,9 @@ export function createTrainPlanner({stations,stationByLine,key,normStatus,route,
   fetch(serverUrl('./live-timing.json'),{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.lines){liveTiming=d;replacePlans(getTrains().map(planTrain).filter(Boolean) as TrainPlan[])}}).catch(()=>{});
   // weekday rush hours (KST minutes of the day; pipeline/build_live_timing.py RUSH): lines that run
   // slower then have their own pace (rushPace)
-  const RUSH:[number,number][]=[[420,570],[1050,1200]];
-  const rushNow=()=>{const k=new Date(Date.now()+9*3600e3),d=k.getUTCDay(),m=k.getUTCHours()*60+k.getUTCMinutes();return d>0&&d<6&&RUSH.some(([a,b])=>m>=a&&m<b)};
-  const timingFor=(line:string):LineTiming=>{const tm={...liveTiming.default,...liveTiming.lines[line]};if(tm.rushPace&&rushNow())tm.pace=tm.rushPace;return tm};
+  const RUSH:['am'|'pm',number,number][]=[['am',420,570],['pm',1050,1200]];
+  const rushHalf=()=>{const k=new Date(Date.now()+9*3600e3),d=k.getUTCDay(),m=k.getUTCHours()*60+k.getUTCMinutes();return d>0&&d<6?RUSH.find(([,a,b])=>m>=a&&m<b)?.[0]:undefined};   // 지금이 아침(am) · 저녁(pm) 출퇴근인가, 아니면 undefined
+  const timingFor=(line:string):LineTiming=>{const tm={...liveTiming.default,...liveTiming.lines[line]};if(tm.rushPace&&rushHalf())tm.pace=tm.rushPace;return tm};
   fetch(serverUrl('./edge_times.json'),{cache:'no-cache'}).then(r=>r.ok?r.json():{}).then((d:{edges?:Record<string,number>,dwell?:Record<string,number>})=>{edgeTimes=d.edges||{};lineDwell=d.dwell||{};plans=getTrains().map(planTrain).filter(Boolean) as TrainPlan[]}).catch(()=>{});
   function segmentSeconds(a:MapStation,b:MapStation,line?:string):number{
     const sched=line&&edgeTimes[`${line}:${Math.min(a.id,b.id)}:${Math.max(a.id,b.id)}`];if(sched)return sched;
@@ -96,8 +96,10 @@ export function createTrainPlanner({stations,stationByLine,key,normStatus,route,
     // 역 하나로 섞어 배운 70~90초만 서면 대피 중인 열차를 2~3분 먼저 떠나보내 세 역 앞까지 갔다(화면 재현 9호선, 2026-10-22)
     // 출퇴근 밖(주말은 종일)은 정차가 짧다(live-timing dayZone — 2호선 −3 s): waits 를 쓰지 않는 역에만 더한다(build_live_timing.py stand 와 같은 규칙).
     // 하루 통틀어 배운 stops 는 출퇴근 쪽으로 기울어 한낮 열차가 늦게 떠났다(화면 재현 2호선 13시 출발 +11, 2026-11-25)
-    const period=rushNow()?'rush':'day',dayZone=period==='day'?tm.dayZone??0:0;
-    const zoneAt=(st:MapStation)=>(t.express?null:tm.waits?.[`${st.id}:${t.direction}:${period}`])??(tm.stops?.[st.id]??tm.zone)+dayZone;
+    const half=rushHalf(),period=half?'rush':'day',dayZone=period==='day'?tm.dayZone??0:0;
+    // 출퇴근은 아침 · 저녁에 대피하는 역이 달라 am · pm 열쇠가 있으면(지금 9호선) 먼저 읽는다: am|pm → rush → stops → zone
+    const waitAt=(st:MapStation,when:string|undefined)=>when&&tm.waits?.[`${st.id}:${t.direction}:${when}`];
+    const zoneAt=(st:MapStation)=>(t.express?null:waitAt(st,half)||waitAt(st,period)||null)??(tm.stops?.[st.id]??tm.zone)+dayZone;
     const more=(st:MapStation)=>zoneAt(st)-tm.zone,stand=(st:MapStation)=>Math.max(5,STAND+more(st));
     // 구간마다 배운 출발→도착 초(live-timing runs, 방향별): 출발은 달리기 시작 15 s 뒤, 도착은 서기 BRAKE s 전이라 달리는 시간은 그만큼 더 길다. 없으면 시간표 × pace
     const paced=(from:MapStation,to:MapStation)=>{const D=tm.runs?.[`${from.id}:${to.id}`];if(D!=null)return Math.max(10,D+15+BRAKE);const R=segmentSeconds(from,to,t.line);return Math.max(.5*R,tm.pace*(R+30)-STAND)};
