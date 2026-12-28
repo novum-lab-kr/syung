@@ -60,9 +60,10 @@ function createTrainPlanner({ stations, stationByLine, key, normStatus, route, m
 		1050,
 		1200
 	]];
+	const isHoliday = (date) => Array.isArray(liveTiming.holidays) && liveTiming.holidays.includes(date);
 	const rushHalf = () => {
 		const k = new Date(Date.now() + 324e5), d = k.getUTCDay(), m = k.getUTCHours() * 60 + k.getUTCMinutes();
-		return d > 0 && d < 6 ? RUSH.find(([, a, b]) => m >= a && m < b)?.[0] : void 0;
+		return d > 0 && d < 6 && !isHoliday(k.toISOString().slice(0, 10)) ? RUSH.find(([, a, b]) => m >= a && m < b)?.[0] : void 0;
 	};
 	const timingFor = (line) => {
 		const tm = {
